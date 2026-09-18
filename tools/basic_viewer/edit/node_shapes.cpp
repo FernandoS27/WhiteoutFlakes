@@ -60,9 +60,15 @@ struct Pen {
     renderer::SceneOverlay* out;
     Vector4f color;
     bool occludable;
+    /// Where the picker's copy of each line goes; null for a line that is not
+    /// a body (a link, a bone's fin).
+    std::vector<NodeBodyEdge>* edges = nullptr;
+    u32 node = 0;
 
     void Line(const Vector3f& a, const Vector3f& b) const {
         out->AddLine(a, b, color, occludable);
+        if (edges)
+            edges->push_back({node, a, b});
     }
 };
 
@@ -109,16 +115,27 @@ void Ring(const Pen& pen, const Vector3f& centre, const Vector3f& u, const Vecto
     }
 }
 
-/// Three rings in the node's own planes: a sphere reads as a sphere from any
-/// angle, and follows the node when it is rotated.
-void WireSphere(const Pen& pen, const Matrix44f& frame, const Vector3f& centre, f32 radius,
+/// Three rings in the three planes of @p space, around @p centre given in that
+/// space: a sphere reads as a sphere from any angle, and follows the node when
+/// it is rotated.
+void WireSphere(const Pen& pen, const Matrix44f& space, const Vector3f& centre, f32 radius,
                 i32 segments = 24) {
-    const Vector3f x = AxisOf(frame, 0);
-    const Vector3f y = AxisOf(frame, 1);
-    const Vector3f z = AxisOf(frame, 2);
-    Ring(pen, centre, x, y, radius, segments);
-    Ring(pen, centre, y, z, radius, segments);
-    Ring(pen, centre, z, x, radius, segments);
+    const Vector3f kAxes[3] = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}};
+    for (i32 a = 0; a < 3; ++a) {
+        const Vector3f& u = kAxes[a];
+        const Vector3f& v = kAxes[(a + 1) % 3];
+        const auto at = [&](i32 i) {
+            const f32 t = (static_cast<f32>(i) / static_cast<f32>(segments)) * 2.0f * kPi;
+            return whiteout::transform_point(
+                centre + u * (std::cos(t) * radius) + v * (std::sin(t) * radius), space);
+        };
+        Vector3f previous = at(0);
+        for (i32 i = 1; i <= segments; ++i) {
+            const Vector3f p = at(i);
+            pen.Line(previous, p);
+            previous = p;
+        }
+    }
 }
 
 /// Two rings and the rails between them, along the shape's local +Z — the axis
@@ -171,35 +188,112 @@ void Diamond(const Pen& pen, const Matrix44f& frame, f32 size) {
         pen.Line(tips[e[0]], tips[e[1]]);
 }
 
-void BuildCollision(const Pen& pen, const wem::Node& node, const Matrix44f& frame, f32 unit) {
+/// A short arrowhead at @p tip pointing along @p dir, barbed in both of the
+/// planes that contain it so it reads as an arrow from any side.
+void ArrowHead(const Pen& pen, const Vector3f& tip, const Vector3f& dir, const Vector3f& u,
+               const Vector3f& v, f32 size) {
+    const Vector3f back = tip - dir * size;
+    pen.Line(tip, back + u * (size * 0.5f));
+    pen.Line(tip, back - u * (size * 0.5f));
+    pen.Line(tip, back + v * (size * 0.5f));
+    pen.Line(tip, back - v * (size * 0.5f));
+}
+
+/// A Warcraft III `PRE2`'s emission area, and the way it fires.
+///
+/// Placed the way the renderer spawns into it: `PlaneShape` samples ±width/2 by
+/// ±length/2 in a frame turned 90° about Z from the node's
+/// (`kPE2SpawnFrameRotation`), which lands LENGTH on the node's X and WIDTH on
+/// its Y, and every particle leaves in a cone around +Z. The plane is a model
+/// fact and is drawn at model size; the normal says only which way, so it is
+/// drawn in marker units — how far a particle travels is speed times lifespan,
+/// not something the plane knows.
+void EmissionPlane(const Pen& pen, const Matrix44f& frame, f32 width, f32 length, f32 unit) {
+    const f32 hx = std::abs(length) * 0.5f;
+    const f32 hy = std::abs(width) * 0.5f;
+    const auto at = [&](f32 x, f32 y) {
+        return whiteout::transform_point(Vector3f{x, y, 0.0f}, frame);
+    };
+    if (hx > 0.0f && hy > 0.0f) {
+        const Vector3f c[4] = {at(-hx, -hy), at(hx, -hy), at(hx, hy), at(-hx, hy)};
+        for (i32 i = 0; i < 4; ++i)
+            pen.Line(c[i], c[(i + 1) % 4]);
+    } else if (hx > 0.0f || hy > 0.0f) {
+        pen.Line(at(-hx, -hy), at(hx, hy)); // one side is zero: the area is a line
+    }
+
+    const Vector3f o = OriginOf(frame);
+    const Vector3f x = AxisOf(frame, 0);
+    const Vector3f y = AxisOf(frame, 1);
+    const Vector3f z = AxisOf(frame, 2);
+    const Vector3f tip = o + z * (unit * 2.0f);
+    pen.Line(o, tip);
+    ArrowHead(pen, tip, z, x, y, unit * 0.4f);
+}
+
+/// The node axis a Warcraft III ribbon's span is drawn along: `heightAbove`
+/// toward +X, `heightBelow` toward -X.
+const Vector3f kRibbonSpanAxis{1.0f, 0.0f, 0.0f};
+
+/// A Warcraft III ribbon, as the edge it lays down: one line through the node,
+/// `heightAbove` to one side and `heightBelow` to the other, in model units,
+/// with a short tick at each end so where the strip stops reads from any angle.
+void RibbonSpan(const Pen& pen, const Matrix44f& frame, f32 above, f32 below, f32 unit) {
+    const Vector3f top = whiteout::transform_point(kRibbonSpanAxis * above, frame);
+    const Vector3f bottom = whiteout::transform_point(kRibbonSpanAxis * -below, frame);
+    const Vector3f tick = AxisOf(frame, 2) * (unit * 0.25f);
+    if ((top - bottom).length_squared() > 1e-10f) {
+        pen.Line(bottom, top);
+        pen.Line(top - tick, top + tick);
+        pen.Line(bottom - tick, bottom + tick);
+    }
+    // The node itself, which is all a ribbon with both heights at zero is —
+    // and which is otherwise easy to lose somewhere along the line.
+    Diamond(pen, frame, unit * 0.22f);
+}
+
+/// A collider, where the file puts it — which is where the renderer's
+/// Collision Markers draw it (`MdxModelAdapter::GetCollisionShapes`).
+///
+/// MDX mixes two conventions, and so does this. A sphere's centre is a MODEL
+/// space point with no tie to the pivot: arthas2's chest sphere hangs 65 units
+/// off its node, and 96 of the corpus's 424 spheres sit off theirs. Every other
+/// shape is corners AROUND the pivot, in model axes. @p bind is the node's rest
+/// world; `inverse(bind) * frame` takes a model-space point to where the node
+/// now stands, so a shape rides its node exactly as the game moves it.
+void BuildCollision(const Pen& pen, const wem::Node& node, const Matrix44f& bind,
+                    const Matrix44f& frame, f32 unit) {
     const auto* payload = std::get_if<wem::CollisionPayload>(&node.payload);
     if (!payload) {
         Diamond(pen, frame, unit * 0.4f);
         return;
     }
+    const Matrix44f toFrame = Matrix44f::inverse(bind) * frame;
+    const Matrix44f aroundPivot = Matrix44f::translation(OriginOf(bind)) * toFrame;
     const wem::CollisionShapeDesc& shape = payload->shape;
     switch (shape.kind) {
     case wem::CollisionShapeKind::Sphere:
-        // The centre is the node. Warcraft III writes a sphere's lone vertex in
-        // MODEL space and it is always the node's own pivot, so the node frame
-        // already stands there; adding `sphere.center` on top would double it.
-        WireSphere(pen, frame, OriginOf(frame), std::max(shape.sphere.radius, unit * 0.1f));
+        WireSphere(pen, toFrame, shape.sphere.center, std::max(shape.sphere.radius, unit * 0.1f));
         break;
     case wem::CollisionShapeKind::Capsule:
     case wem::CollisionShapeKind::Cylinder:
-        WireTube(pen, frame, std::max(shape.sphere.radius, unit * 0.1f),
+        WireTube(pen, aroundPivot, std::max(shape.sphere.radius, unit * 0.1f),
                  shape.height > 0.0f ? shape.height : unit * 2.0f);
         break;
     case wem::CollisionShapeKind::Plane: {
         const f32 half = unit * 1.5f;
-        WireBox(pen, frame, Vector3f{-half, -half, 0.0f}, Vector3f{half, half, 0.0f});
+        WireBox(pen, aroundPivot, Vector3f{-half, -half, 0.0f}, Vector3f{half, half, 0.0f});
         break;
     }
     case wem::CollisionShapeKind::Box:
     case wem::CollisionShapeKind::Hull:
     default:
-        // Corner offsets AROUND the pivot, which is what the node frame is.
-        WireBox(pen, frame, shape.box.minimum, shape.box.maximum);
+        // A box with no size yet (a fresh one) would be twelve lines on one
+        // point: the node itself is drawn instead, so it can still be found.
+        if ((shape.box.maximum - shape.box.minimum).length_squared() < 1e-10f)
+            Diamond(pen, frame, unit * 0.4f);
+        else
+            WireBox(pen, aroundPivot, shape.box.minimum, shape.box.maximum);
         break;
     }
 }
@@ -267,7 +361,7 @@ u32 NodeStateColorRgba(const wem::Node& node, bool selected, bool hovered) {
 
 void BuildNodeShapes(const wem::NodeTree& tree, std::span<const NodeShapeFrame> frames,
                      const NodeSelection& selection, u32 hovered, const NodeViewOptions& view,
-                     renderer::SceneOverlay& out) {
+                     renderer::SceneOverlay& out, std::vector<NodeBodyEdge>* edges) {
     const u32 count = std::min<u32>(tree.size(), static_cast<u32>(frames.size()));
     const bool occludable = !view.xray;
 
@@ -277,7 +371,12 @@ void BuildNodeShapes(const wem::NodeTree& tree, std::span<const NodeShapeFrame> 
             continue;
         const wem::Node& node = tree.nodes[i];
         const bool selected = selection.Contains(i);
-        const Pen pen{&out, ToColor(NodeStateColorRgba(node, selected, hovered == i)), occludable};
+        const Pen pen{&out, ToColor(NodeStateColorRgba(node, selected, hovered == i)), occludable,
+                      nullptr, i};
+        // The same pen, keeping a copy for the picker. A bone draws with the
+        // plain one: its fin is the link test's (see the header).
+        Pen body = pen;
+        body.edges = edges;
         const f32 unit = std::max(here.unit, 1e-4f);
 
         // The link belongs to the CHILD, which is what makes clicking a bone's
@@ -299,19 +398,32 @@ void BuildNodeShapes(const wem::NodeTree& tree, std::span<const NodeShapeFrame> 
             break;
         case wem::NodeKind::Helper:
             // A dummy's box, the one shape 3ds Max gives a helper.
-            WireBox(pen, here.frame, Vector3f{-unit * 0.5f, -unit * 0.5f, -unit * 0.5f},
+            WireBox(body, here.frame, Vector3f{-unit * 0.5f, -unit * 0.5f, -unit * 0.5f},
                     Vector3f{unit * 0.5f, unit * 0.5f, unit * 0.5f});
             break;
         case wem::NodeKind::Attachment:
-            Pyramid(pen, here.frame, unit * 1.8f, unit * 0.45f);
+            Pyramid(body, here.frame, unit * 1.8f, unit * 0.45f);
             break;
         case wem::NodeKind::CollisionShape:
-            BuildCollision(pen, node, here.frame, unit);
+            BuildCollision(body, node, wem::ToMatrix(tree.worldBind(i)), here.frame, unit);
+            break;
+        case wem::NodeKind::Wc3ParticleEmitter2:
+            if (const auto* pe2 = std::get_if<wem::Wc3ParticleEmitter2Payload>(&node.payload))
+                EmissionPlane(body, here.frame, pe2->width, pe2->length, unit);
+            else
+                Diamond(body, here.frame, unit * 0.4f);
+            break;
+        case wem::NodeKind::Wc3RibbonEmitter:
+            if (const auto* ribbon = std::get_if<wem::Wc3RibbonEmitterPayload>(&node.payload))
+                RibbonSpan(body, here.frame, ribbon->heightAbove, ribbon->heightBelow, unit);
+            else
+                Diamond(body, here.frame, unit * 0.4f);
             break;
         default:
-            // Lights, cameras, emitters and events keep their screen glyph: what
-            // they are is a symbol rather than a shape, and a symbol drawn in
-            // perspective is a worse symbol. The link above still places them.
+            // Lights, cameras, events and the emitters with no area of their own
+            // keep their screen glyph: what they are is a symbol rather than a
+            // shape, and a symbol drawn in perspective is a worse symbol. The
+            // link above still places them.
             break;
         }
     }

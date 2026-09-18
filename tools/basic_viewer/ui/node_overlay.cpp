@@ -14,12 +14,14 @@
 #include "renderer/model/model_instance.h"
 #include "renderer/render_service.h"
 #include "renderer/scene_manager.h"
+#include "ui/node_glyphs.h"
 #include "ui/ui_context.h"
 #include "ui/ui_metrics.h"
 #include "whiteout/flakes/util/coordinate_system.h"
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <utility>
 #include <variant>
 
@@ -41,6 +43,8 @@ constexpr ImU32 kHovered = IM_COL32(255, 242, 170, 255);
 constexpr ImU32 kLabel = IM_COL32(226, 228, 236, 235);
 constexpr ImU32 kMarquee = IM_COL32(255, 200, 90, 220);
 constexpr ImU32 kMarqueeFill = IM_COL32(255, 200, 90, 40);
+constexpr ImU32 kRefused = IM_COL32(255, 115, 90, 255);
+constexpr ImU32 kHintPlate = IM_COL32(18, 22, 28, 215);
 
 
 bool KindVisible(const edit::NodeViewOptions& view, wem::NodeKind kind) {
@@ -222,69 +226,21 @@ void NodeOverlay::DrawMarkers(ImDrawList* dl, const wem::NodeTree& tree,
         const ImU32 col = edit::NodeStateColorRgba(node, isSelected, hovered_ == point.node);
 
         const ImVec2 c = point.screen;
-        // Bones, helpers, attachments and collision shapes are 3D bodies in the
-        // scene (node_shapes.h) and are deliberately absent here. What is left
-        // is the four kinds whose marker is a SYMBOL rather than a shape: a
-        // symbol drawn in perspective is a worse symbol, and a light is not a
-        // volume in the model the way a collider is.
-        // Every game's emitter system wears its family's glyph.
-        const wem::NodeKind glyph = wem::IsParticleEmitterKind(node.kind) ? wem::NodeKind::ParticleEmitter
-                                    : wem::IsRibbonEmitterKind(node.kind) ? wem::NodeKind::RibbonEmitter
-                                                                         : node.kind;
-        switch (glyph) {
-        case wem::NodeKind::Light: {
-            dl->AddCircleFilled(c, size * 0.55f, col, 0);
-            for (i32 i = 0; i < 8; ++i) {
-                const f32 a = static_cast<f32>(i) * (kPi / 4.0f);
-                const f32 dx = std::cos(a);
-                const f32 dy = std::sin(a);
-                dl->AddLine(ImVec2(c.x + dx * size * 0.8f, c.y + dy * size * 0.8f),
-                            ImVec2(c.x + dx * size * 1.5f, c.y + dy * size * 1.5f), col, 1.3f);
-            }
-            if (const auto* light = std::get_if<wem::LightPayload>(&node.payload)) {
-                if (light->attenuationEnd > 0.0f)
-                    StrokeCircle(dl, camera_, point.world, camera_.right, camera_.up,
-                                 light->attenuationEnd, WithAlpha(col, 0.45f), 1.1f);
-            }
-            break;
-        }
-        case wem::NodeKind::Camera: {
-            const ImVec2 wedge[3] = {ImVec2(c.x - size, c.y - size * 0.8f),
-                                     ImVec2(c.x + size * 1.3f, c.y),
-                                     ImVec2(c.x - size, c.y + size * 0.8f)};
-            dl->AddPolyline(wedge, 3, col, ImDrawFlags_Closed, 1.6f);
-            break;
-        }
-        case wem::NodeKind::ParticleEmitter: {
-            for (i32 i = 0; i < 4; ++i) {
-                const f32 a = -kPi * 0.5f + (static_cast<f32>(i) - 1.5f) * 0.35f;
-                const f32 dx = std::cos(a);
-                const f32 dy = std::sin(a);
-                dl->AddLine(c, ImVec2(c.x + dx * size * 1.6f, c.y + dy * size * 1.6f), col, 1.6f);
-            }
-            break;
-        }
-        case wem::NodeKind::RibbonEmitter: {
-            for (i32 i = 0; i < 8; ++i) {
-                const f32 t0 = static_cast<f32>(i) / 8.0f;
-                const f32 t1 = static_cast<f32>(i + 1) / 8.0f;
-                const auto curve = [&](f32 t) {
-                    return ImVec2(c.x + (t - 0.5f) * size * 3.0f,
-                                  c.y + std::sin(t * kPi * 2.0f) * size * 0.7f);
-                };
-                dl->AddLine(curve(t0), curve(t1), col, 1.6f);
-            }
-            break;
-        }
-        case wem::NodeKind::Event: {
-            const ImVec2 diamond[4] = {ImVec2(c.x, c.y - size), ImVec2(c.x + size, c.y),
-                                       ImVec2(c.x, c.y + size), ImVec2(c.x - size, c.y)};
-            dl->AddPolyline(diamond, 4, col, ImDrawFlags_Closed, 1.6f);
-            break;
-        }
-        default:
-            break;
-        }
+        // Bones, helpers, attachments, collision shapes and the two Warcraft III
+        // emitters with an area of their own are 3D bodies in the scene
+        // (node_shapes.h) and are deliberately absent here. What is left is the
+        // kinds whose marker is a SYMBOL rather than a shape: a symbol drawn in
+        // perspective is a worse symbol, and a light is not a volume in the
+        // model the way a collider is. Every other emitter system wears its
+        // family's glyph.
+        const bool hasBody = node.kind == wem::NodeKind::Wc3ParticleEmitter2 ||
+                             node.kind == wem::NodeKind::Wc3RibbonEmitter;
+        if (!hasBody)
+            ui::DrawNodeSymbol(dl, node.kind, c, size, col);
+        if (const auto* light = std::get_if<wem::LightPayload>(&node.payload);
+            light && light->attenuationEnd > 0.0f)
+            StrokeCircle(dl, camera_, point.world, camera_.right, camera_.up, light->attenuationEnd,
+                         WithAlpha(col, 0.45f), 1.1f);
 
         if (view.showLabels && !node.name.empty())
             dl->AddText(ImVec2(c.x + size + 3.0f, c.y - ImGui::GetTextLineHeight() * 0.5f),
@@ -309,7 +265,22 @@ void NodeOverlay::SubmitShapes(const wem::NodeTree& tree, const edit::EditSessio
         frame.visible = point.visible;
         shapeFrames_.push_back(frame);
     }
-    edit::BuildNodeShapes(tree, shapeFrames_, session.Selection(), hovered_, view, overlay);
+    bodyEdges_.clear();
+    edit::BuildNodeShapes(tree, shapeFrames_, session.Selection(), hovered_, view, overlay,
+                          &bodyEdges_);
+
+    // The picker's copy, on the screen. An edge with an end behind the eye is
+    // dropped rather than clipped: it is a stroke nobody can see whole, and a
+    // clipped projection is where a stray segment across the view comes from.
+    bodyPicks_.clear();
+    bodyPicks_.reserve(bodyEdges_.size());
+    for (const edit::NodeBodyEdge& edge : bodyEdges_) {
+        edit::PickSegment pick;
+        pick.node = edge.node;
+        if (tools::WorldToScreen(camera_, edge.a, &pick.a) &&
+            tools::WorldToScreen(camera_, edge.b, &pick.b))
+            bodyPicks_.push_back(pick);
+    }
 }
 
 // ---- The gizmo --------------------------------------------------------------
@@ -467,8 +438,8 @@ void NodeOverlay::Interact(ImDrawList* dl, wem::NodeTree& tree, edit::EditSessio
     edit::NodeSelection& selection = session.Selection();
 
     if (drag_ == Drag::None && !blocked)
-        hovered_ = edit::PickAt(picks_, mouse, ui::kNodePickRadius,
-                                ui::kNodeLinkPickRadius);
+        hovered_ = edit::PickAt(picks_, bodyPicks_, mouse, ui::kNodePickRadius,
+                                ui::kNodeLinkPickRadius, ui::kNodeBodyPickRadius);
     else if (drag_ != Drag::None)
         hovered_ = kNoNode;
 
@@ -569,6 +540,72 @@ void NodeOverlay::Interact(ImDrawList* dl, wem::NodeTree& tree, edit::EditSessio
     }
 }
 
+// ---- Link's pick ------------------------------------------------------------
+
+void NodeOverlay::BeginLinkPick() {
+    linkSession_ = ctx_.app.Edit().Session();
+    linkPick_ = linkSession_ != nullptr;
+}
+
+void NodeOverlay::PickParent(ImDrawList* dl, wem::NodeTree& tree, edit::EditSession& session,
+                             bool blocked) {
+    const ImGuiIO& io = ImGui::GetIO();
+    hovered_ = kNoNode;
+    if (!io.WantTextInput && ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
+        linkPick_ = false;
+        return;
+    }
+    // No pointer at all (a headless capture) is nothing to band to.
+    if (blocked || !ImGui::IsMousePosValid())
+        return;
+
+    const ImVec2 mouse = io.MousePos;
+    const u32 pick = edit::PickAt(picks_, bodyPicks_, mouse, ui::kNodePickRadius,
+                                  ui::kNodeLinkPickRadius, ui::kNodeBodyPickRadius);
+    const bool fits = pick != kNoNode && edit::CanLinkTo(tree, session.Selection().Nodes(), pick);
+    // Only a node the selection can hang off lights up; the one it cannot is
+    // said in words beside the pointer instead.
+    if (fits)
+        hovered_ = pick;
+
+    // The rubber band 3ds Max draws: from the node being linked to the pointer.
+    const u32 primary = session.Selection().Primary();
+    if (primary < tree.size() && points_[byNode_[primary]].onScreen)
+        dl->AddLine(points_[byNode_[primary]].screen, mouse, kMarquee, 1.5f);
+
+    char hint[192];
+    if (fits) {
+        const wem::Node& target = tree.nodes[pick];
+        std::snprintf(hint, sizeof(hint), i18n::tr("edit.link.to"),
+                      target.name.empty() ? wem::ToString(target.kind) : target.name.c_str());
+    } else {
+        std::snprintf(hint, sizeof(hint), "%s",
+                      i18n::tr(pick != kNoNode ? "edit.link.refused" : "edit.link.pick"));
+    }
+    // On a plate: the words sit over the model, and a textured mesh is the
+    // worst background a line of text can have.
+    const ImVec2 at(mouse.x + 16.0f, mouse.y + 14.0f);
+    const ImVec2 extent = ImGui::CalcTextSize(hint);
+    dl->AddRectFilled(ImVec2(at.x - 4.0f, at.y - 2.0f),
+                      ImVec2(at.x + extent.x + 4.0f, at.y + extent.y + 2.0f), kHintPlate, 3.0f);
+    dl->AddText(at, fits ? kHovered : (pick != kNoNode ? kRefused : kLabel), hint);
+    ImGui::SetMouseCursor(fits ? ImGuiMouseCursor_Hand
+                               : (pick != kNoNode ? ImGuiMouseCursor_NotAllowed
+                                                  : ImGuiMouseCursor_Arrow));
+
+    if (!ImGui::IsMouseClicked(ImGuiMouseButton_Left))
+        return;
+    // A refused node keeps the pick up, so the next click can be the right
+    // one; empty space is "never mind".
+    if (fits) {
+        session.LinkSelected(pick);
+        hovered_ = kNoNode;
+        linkPick_ = false;
+    } else if (pick == kNoNode) {
+        linkPick_ = false;
+    }
+}
+
 // ---- The frame --------------------------------------------------------------
 
 void NodeOverlay::Build() {
@@ -582,6 +619,11 @@ void NodeOverlay::Build() {
     // so a workspace left behind would leave its rig standing in the viewport.
     app.Service().Scene().Overlay().Clear();
 
+    // Another document's buffer, or none: a pick waiting for a parent belongs
+    // to the selection it was begun on.
+    if (session != linkSession_)
+        linkPick_ = false;
+
     if (state.mode != ViewerMode::Edit || state.workspace != Workspace::Nodes || !tree || !actor) {
         if (drag_ != Drag::None) {
             CancelDrag();
@@ -590,10 +632,13 @@ void NodeOverlay::Build() {
         tools::ResetGizmo();
         hovered_ = kNoNode;
         wantsMouse_ = false;
+        linkPick_ = false;
         points_.clear();
         byNode_.clear();
         picks_.clear();
         shapeFrames_.clear();
+        bodyEdges_.clear();
+        bodyPicks_.clear();
         return;
     }
 
@@ -614,6 +659,17 @@ void NodeOverlay::Build() {
     ImDrawList* dl = ImGui::GetBackgroundDrawList();
     DrawMarkers(dl, *tree, *session);
     SubmitShapes(*tree, *session);
+
+    if (linkPick_ && session->Selection().Empty())
+        linkPick_ = false;
+    if (linkPick_) {
+        // Pressed from the ribbon, never mid-drag, so there is nothing to
+        // cancel — only the gizmo's hover, which it would otherwise keep.
+        tools::ResetGizmo();
+        PickParent(dl, *tree, *session, blocked);
+        wantsMouse_ = !blocked;
+        return;
+    }
 
     const bool gizmoOwns = RunGizmo(dl, *tree, *session, blocked);
     if (!gizmoOwns || drag_ == Drag::Screen || drag_ == Drag::Marquee)

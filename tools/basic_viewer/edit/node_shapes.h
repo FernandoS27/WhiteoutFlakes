@@ -8,8 +8,9 @@
 // stood in front of it. A bone that is inside the mesh it drives then reads the
 // same as one in front of it, and a rig is a picture of depth. So the bodies
 // are real 3D shapes now — an octahedral fin per bone, a dummy's box per
-// helper, the collider's own wireframe — submitted to the scene and tested
-// against its depth buffer, the way 3ds Max draws the same three things.
+// helper, the collider's own wireframe, a Warcraft III emitter's plane and a
+// ribbon's span — submitted to the scene and tested against its depth buffer,
+// the way 3ds Max draws the same things.
 //
 // Device-free on purpose: a `renderer::SceneOverlay` is a pair of vectors, so
 // the gate builds exactly the geometry the viewport does rather than a copy of
@@ -22,16 +23,30 @@
 #include "whiteout/flakes/types.h"
 
 #include <span>
+#include <vector>
 
 namespace whiteout::flakes::edit {
 
 /// One node as the overlay found it. `unit` is the world size of one marker
 /// unit at that node — the caller derives it from the camera, so a helper's box
 /// keeps its size on screen while a bone keeps its size in the model.
+///
+/// `frame` is where the node stands now. A collider's vertices are MODEL-space
+/// values, so they are placed through the node's rest (`NodeTree::worldBind`)
+/// to this frame — the one body that reads the tree as well as the frame.
 struct NodeShapeFrame {
     Matrix44f frame = Matrix44f::identity();
     f32 unit = 1.0f;
     bool visible = false;
+};
+
+/// One edge of a node's body in world space, kept for the picker. What a user
+/// aims at is the drawn body, so the hit area is built from the very lines the
+/// scene was handed rather than from a second description that could drift.
+struct NodeBodyEdge {
+    u32 node = 0;
+    Vector3f a{0, 0, 0};
+    Vector3f b{0, 0, 0};
 };
 
 /// Half the width of the fin drawn for a bone @p length long, at a node whose
@@ -51,8 +66,13 @@ u32 NodeStateColorRgba(const wem::Node& node, bool selected, bool hovered);
 /// Every visible node's body, appended to @p out. Reads `view.xray` to decide
 /// which half of the overlay each line lands in, and nothing else about it —
 /// the kind filter has already been applied to `frames[i].visible`.
+///
+/// @p edges, when given, receives every body line again, tagged with its node.
+/// A bone's fin is left out: the link test already covers it at the width it is
+/// drawn (`BoneFinWidth`), and a second, differently-shaped hit area for the
+/// same pixels would only make the two disagree at the edges.
 void BuildNodeShapes(const wem::NodeTree& tree, std::span<const NodeShapeFrame> frames,
                      const NodeSelection& selection, u32 hovered, const NodeViewOptions& view,
-                     renderer::SceneOverlay& out);
+                     renderer::SceneOverlay& out, std::vector<NodeBodyEdge>* edges = nullptr);
 
 } // namespace whiteout::flakes::edit

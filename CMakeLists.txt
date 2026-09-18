@@ -1959,10 +1959,13 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/basic_viewer/ui/setting_rows.cpp
     # Where the chrome is, and therefore where the 3D view is.
     tools/basic_viewer/ui/ui_layout.cpp
-    # The Nodes workspace: the markers and picking over the viewport, and the
-    # right-edge inspector.
+    # The Nodes workspace: the markers and picking over the viewport, the
+    # right-edge inspector, and Select from List.
     tools/basic_viewer/ui/node_overlay.cpp
     tools/basic_viewer/ui/node_panel.cpp
+    tools/basic_viewer/ui/node_payload_forms.cpp
+    tools/basic_viewer/ui/node_glyphs.cpp
+    tools/basic_viewer/ui/node_list_window.cpp
     # The scalar settings as descriptors: ini key, read rule, page row, reset.
     tools/basic_viewer/settings/setting_descriptors.cpp
     # The animation exporter: the device-free recipe/schedule and its ini, the

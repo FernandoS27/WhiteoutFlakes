@@ -68,11 +68,26 @@ public:
     /// Drop every index at or above @p count. What undoing a node's creation
     /// leaves behind: the node it selected is not there any more.
     void Prune(u32 count);
+    /// Renumber through @p remap (old index -> new, `kInvalidNode` for gone):
+    /// what a removal does to every index above the first node it takes, and a
+    /// link that reorders the tree to the nodes it moves.
+    void Remap(const std::vector<u32>& remap);
 
 private:
     std::vector<u32> nodes_;
     u32 primary_ = ::whiteout::models::wem::kInvalidNode;
 };
+
+/// One click on @p node in a list of them, the way every list takes one: alone
+/// it picks the node, with Ctrl it toggles it, and with Shift it picks the run
+/// of @p rows (the list top to bottom, as shown) from @p anchor to it — added to
+/// the picks with Ctrl held too. The row clicked becomes the primary.
+///
+/// Returns the anchor the next Shift+click runs from: this node, unless this
+/// click was the Shift one. A Shift+click with no anchor in @p rows is a plain
+/// click.
+u32 ListClick(NodeSelection& picks, u32 anchor, u32 node, bool ctrl, bool shift,
+              const std::vector<u32>& rows);
 
 /// What the Nodes workspace shows, per document. Host view state rather than
 /// document content, kept here because it is per tab exactly as the buffer is.
@@ -112,8 +127,9 @@ struct TransformOptions {
 /// drag would be simpler, and would stop being viable at the first format
 /// heavier than a `.mdx`.
 ///
-/// An entry is a `NodeEdit`, so the three writers — the gizmo, the inspector's
-/// forms and the Create button — land in one ordered list and one pair of keys.
+/// An entry is a `NodeEdit`, so the five writers — the gizmo, the inspector's
+/// forms, the Create button, Delete and Link — land in one ordered list and one
+/// pair of keys.
 class EditJournal {
 public:
     bool CanUndo() const {
@@ -129,9 +145,9 @@ public:
     /// Push one edit. Anything that had been undone is dropped, as in every
     /// editor: the redo branch the user walked away from is gone.
     void Push(NodeEdit edit);
-    /// False when there is nothing to step over.
-    bool Undo(wem::NodeTree& tree);
-    bool Redo(wem::NodeTree& tree);
+    /// The entry stepped over, or null when there was nothing to step over.
+    const NodeEdit* Undo(wem::Document& document, u32 model);
+    const NodeEdit* Redo(wem::Document& document, u32 model);
 
 private:
     std::vector<NodeEdit> entries_;
@@ -200,12 +216,28 @@ public:
     void MarkBuilt() {
         builtRevision_ = revision_;
     }
+    /// Bumped by every step that renumbers the nodes — a removal, a link that
+    /// reorders the tree, and the undo or redo of either. The selection is
+    /// renumbered here; a node index anything else holds across frames is stale
+    /// once this moves.
+    u32 Numbering() const {
+        return numbering_;
+    }
 
     // ---- Edits ----
     /// Commit @p edit: journal it and bump the revision. An empty edit — a drag
     /// that ended where it started, a field re-typed to what it held — is
     /// dropped rather than journalled.
     bool Commit(NodeEdit edit);
+    /// Remove the selected nodes as one entry (`RemoveNodes`). The selection is
+    /// renumbered past them; undo selects them again, where they were.
+    bool RemoveSelected();
+    /// Link the selected nodes to @p parent as one entry (`LinkNodes`). The
+    /// selection stays on the same nodes, renumbered with them when the link
+    /// reorders the tree.
+    bool LinkSelected(u32 parent);
+    /// The same to the root: every selected node loses its parent.
+    bool UnlinkSelected();
     bool CanUndo() const {
         return journal_.CanUndo();
     }
@@ -229,6 +261,7 @@ private:
     TransformOptions transform_;
     u32 revision_ = 0;
     u32 builtRevision_ = 0;
+    u32 numbering_ = 0;
 };
 
 } // namespace whiteout::flakes::edit

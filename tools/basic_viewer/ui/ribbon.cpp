@@ -14,6 +14,8 @@
 #include "ui/animation_window.h"
 #include "ui/export_dialogs.h"
 #include "ui/menu_bar.h"
+#include "ui/node_list_window.h"
+#include "ui/node_overlay.h"
 #include "ui/open_dialog.h"
 #include "ui/settings_window.h"
 #include "ui/ui_context.h"
@@ -66,9 +68,11 @@ void Tip(const char* key) {
 } // namespace
 
 Ribbon::Ribbon(UiContext& ctx, MenuBar& menus, AnimationWindow& animationWindow, OpenDialog& openDialog,
-               ExportDialogs& exportDialogs, ExportWindow& exportWindow, SettingsWindow& settings)
+               ExportDialogs& exportDialogs, ExportWindow& exportWindow, SettingsWindow& settings,
+               NodeOverlay& nodeOverlay, NodeListWindow& nodeList)
     : ctx_(ctx), menus_(menus), animationWindow_(animationWindow), openDialog_(openDialog),
-      exportDialogs_(exportDialogs), exportWindow_(exportWindow), settings_(settings) {}
+      exportDialogs_(exportDialogs), exportWindow_(exportWindow), settings_(settings),
+      nodeOverlay_(nodeOverlay), nodeList_(nodeList) {}
 
 bool Ribbon::ShotHolds(const char* popupId) const {
     return shotPopupId_ && std::strcmp(shotPopupId_, popupId) == 0;
@@ -126,6 +130,7 @@ void Ribbon::Build() {
         BuildEditGroup();
         if (ActiveWorkspace() == Workspace::Nodes) {
             BuildSelectionGroup();
+            BuildHierarchyGroup();
             BuildTransformGroup();
             BuildDisplayGroup();
         } else {
@@ -304,7 +309,7 @@ void Ribbon::BuildEditGroup() {
 
 // Four commands in a two-by-two block rather than four large buttons: they are
 // a set, and a row of four would push the Transform group off the strip on a
-// laptop.
+// laptop. List and Delete are the large ones beside them.
 void Ribbon::BuildSelectionGroup() {
     edit::EditSession* session = ctx_.app.Edit().Session();
     ui::RibbonGroup(i18n::tr("ribbon.group.selection"), ui::Icon::Nodes, [&] {
@@ -334,7 +339,60 @@ void Ribbon::BuildSelectionGroup() {
             session->Selection().AddAll(under);
         }
         ui::EndRibbonRows();
+
+        // Every node by name, for the ones a click cannot reach: inside the
+        // mesh, behind another, or one of a dozen on the same joint.
+        if (ui::RibbonButton("##selectlist", ui::Icon::List, i18n::tr("edit.select_list"),
+                             tree != nullptr, nodeList_.IsOpen())) {
+            if (nodeList_.IsOpen())
+                nodeList_.Close();
+            else
+                nodeList_.Open();
+        }
+        Tip("edit.select_list.tip");
+
+        // Beside the commands that make a selection, because it acts on all of
+        // it; the Del key does the same through ViewerUI::HandleShortcuts.
+        if (ui::RibbonButton("##delete", ui::Icon::Delete, i18n::tr("edit.delete"),
+                             session && !session->Selection().Empty(), false))
+            session->RemoveSelected();
+        Tip("edit.delete.tip");
         ImGui::EndDisabled();
+    });
+}
+
+// Link is a mode — the parent is the next node clicked in the view — so its
+// button stays lit while the view waits for that click. Unlink needs no answer
+// and acts at once.
+void Ribbon::BuildHierarchyGroup() {
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    static constexpr std::array<const char*, 2> kKeys = {"edit.link", "edit.unlink"};
+    ui::RibbonGroup(i18n::tr("ribbon.group.hierarchy"), ui::Icon::Link, [&] {
+        const wem::NodeTree* tree = session ? session->Nodes() : nullptr;
+        const bool any = tree && !session->Selection().Empty();
+        // Only a node with a parent has one to lose.
+        bool attached = false;
+        if (any)
+            for (const u32 node : session->Selection().Nodes())
+                attached |= tree->nodes[node].parent != wem::kInvalidNode;
+
+        const f32 w = ColumnWidth(kKeys.data(), static_cast<i32>(kKeys.size()));
+        ui::BeginRibbonRows(2, 0.0f);
+        const bool picking = nodeOverlay_.LinkPicking();
+        if (ui::RibbonSmallButton("##link", ui::Icon::Link, i18n::tr("edit.link"), any, picking, w)) {
+            if (picking)
+                nodeOverlay_.CancelLinkPick();
+            else
+                nodeOverlay_.BeginLinkPick();
+        }
+        Tip("edit.link.tip");
+        if (ui::RibbonSmallButton("##unlink", ui::Icon::Unlink, i18n::tr("edit.unlink"), attached,
+                                  false, w)) {
+            nodeOverlay_.CancelLinkPick();
+            session->UnlinkSelected();
+        }
+        Tip("edit.unlink.tip");
+        ui::EndRibbonRows();
     });
 }
 

@@ -11,7 +11,8 @@
 //       unchanged for every `d` in the subtree, which is the invariant §9.2's
 //       delta exists to hold;
 //   (d) on a `PivotRelative` tree every subtree pivot equals its composed rest
-//       translation, so `toMdx` writes what the overlay drew.
+//       translation, so `toMdx` writes what the overlay drew — and a collision
+//       sphere's centre, which MDX keeps in model space, rides along with it.
 //
 // (d) is the live one in this build. The rest stand in for profiles that cannot
 // be opened yet and are the reason the delta is implemented rather than left as
@@ -27,6 +28,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <cmath>
+#include <variant>
 #include <vector>
 
 using namespace whiteout;
@@ -285,4 +287,73 @@ TEST_CASE("moving a parent and its child in one edit moves the child once", "[ed
     // parent's new world — not onto the old one, and not twice.
     CheckClose(wem::ToMatrix(tree.worldBind(2)),
                wem::ToMatrix(wem::Compose(tree.worldBind(1), thigh)));
+}
+
+TEST_CASE("a collision sphere's centre rides its node, off the pivot as it is", "[edit]") {
+    // MDX writes a sphere's centre in MODEL space, free of the pivot (arthas2's
+    // chest sphere is 65 units off its node). A move writes `local` and the
+    // pivot; the centre has to come along, or the marker moves and the sphere
+    // the game selects by stays where it was.
+    wem::NodeTree tree = BuildTree(wem::RigConvention::PivotRelative);
+    const u32 chest = tree.add(MakeNode("chest", 2, wem::NodeKind::CollisionShape));
+    tree.nodes[chest].local = Trs({0, -6, 4});
+    edit::ConformPivots(tree);
+    auto centreOf = [&]() -> Vector3f& {
+        return std::get<wem::CollisionPayload>(tree.nodes[chest].payload).shape.sphere.center;
+    };
+    std::get<wem::CollisionPayload>(tree.nodes[chest].payload).shape.kind =
+        wem::CollisionShapeKind::Sphere;
+    centreOf() = tree.worldBind(chest).translation + Vector3f{0, 6, 0};
+    const Vector3f original = centreOf();
+    // The centre in the node's own frame: what a rigid move has to keep.
+    const auto inNode = [&] {
+        return whiteout::transform_point(
+            centreOf(), Matrix44f::inverse(wem::ToMatrix(tree.worldBind(chest))));
+    };
+    const Vector3f held = inNode();
+
+    // Its own node moved, and an ancestor turned: either way it rides along.
+    const edit::NodeRestEdit own = edit::SetNodeLocal(tree, chest, Trs({3, -6, 9}));
+    REQUIRE_FALSE(own.empty());
+    CheckClose(inNode(), held);
+    CHECK((centreOf() - original).length() > 1.0f);
+    const edit::NodeRestEdit turned =
+        edit::SetNodeLocal(tree, 1, Trs({0, 0, 40}, AxisAngle({0, 0, 1}, 70.0f)));
+    REQUIRE_FALSE(turned.empty());
+    CheckClose(inNode(), held);
+
+    // And it is part of the rest state, so undo puts it back.
+    edit::RestoreNodeRest(tree, turned.before);
+    edit::RestoreNodeRest(tree, own.before);
+    CheckClose(centreOf(), original, 0.0f);
+    edit::RestoreNodeRest(tree, own.after);
+    CheckClose(inNode(), held);
+}
+
+TEST_CASE("a collider that becomes a sphere gets its centre on its node", "[edit]") {
+    // The centre is a MODEL-space point no other kind reads, so an imported box
+    // carries none and it sits at the model origin; switched to a sphere as it
+    // was, the sphere would land at the model's feet rather than on the thigh.
+    wem::NodeTree tree = BuildTree(wem::RigConvention::PivotRelative);
+    const u32 hitbox = tree.add(MakeNode("hitbox", 2, wem::NodeKind::CollisionShape));
+    tree.nodes[hitbox].local = Trs({0, -6, 4});
+    edit::ConformPivots(tree);
+    wem::CollisionShapeDesc shape = std::get<wem::CollisionPayload>(tree.nodes[hitbox].payload).shape;
+    REQUIRE(shape.kind == wem::CollisionShapeKind::Box);
+    REQUIRE(shape.sphere.center == Vector3f(0, 0, 0));
+    const Vector3f at = tree.worldBind(hitbox).translation;
+    REQUIRE(at.length() > 1.0f);
+
+    edit::SetCollisionKind(tree, hitbox, shape, wem::CollisionShapeKind::Sphere);
+    CHECK(shape.kind == wem::CollisionShapeKind::Sphere);
+    CheckClose(shape.sphere.center, at, 0.0f);
+
+    // A sphere's own centre is the file's, off the pivot or not: re-picking
+    // Sphere, or leaving for another kind, does not touch it.
+    shape.sphere.center = at + Vector3f{0, 65, 0};
+    edit::SetCollisionKind(tree, hitbox, shape, wem::CollisionShapeKind::Sphere);
+    CheckClose(shape.sphere.center, at + Vector3f{0, 65, 0}, 0.0f);
+    edit::SetCollisionKind(tree, hitbox, shape, wem::CollisionShapeKind::Cylinder);
+    CHECK(shape.kind == wem::CollisionShapeKind::Cylinder);
+    CheckClose(shape.sphere.center, at + Vector3f{0, 65, 0}, 0.0f);
 }

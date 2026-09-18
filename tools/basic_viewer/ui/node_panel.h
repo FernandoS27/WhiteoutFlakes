@@ -59,6 +59,15 @@ public:
         shotTab_ = tab;
     }
 
+    /// A node as a list entry: its name (or its kind, for one with none) and
+    /// its index, because plenty of nodes have no name and several share one.
+    static std::string NodeLabel(const edit::wem::NodeTree& tree, u32 node);
+
+    /// The field helpers the payload forms are written in
+    /// (node_payload_forms.cpp). Public only so that file's per-kind form
+    /// functions can take one; nothing else has a way to build one.
+    class Fields;
+
 private:
     /// What a gesture in flight is writing, and therefore what it journals when
     /// it ends. A payload never moves the rest chain, so the two capture
@@ -72,6 +81,7 @@ private:
     void BuildIdentity(edit::EditSession& session, edit::wem::NodeTree& tree, u32 node);
     void BuildTransform(edit::EditSession& session, edit::wem::NodeTree& tree, u32 node);
     void BuildFlags(edit::EditSession& session, edit::wem::NodeTree& tree, u32 node);
+    /// The kind's own values. In node_payload_forms.cpp, with the forms.
     void BuildPayload(edit::EditSession& session, edit::wem::NodeTree& tree, u32 node);
 
     /// Capture the state the gesture started from, once. Called on the frame a

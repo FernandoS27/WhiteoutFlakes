@@ -46,6 +46,15 @@ struct PickPoint {
     f32 linkRadius = 0.0f;
 };
 
+/// One drawn edge of a node's body, projected — a collider's wireframe, an
+/// emitter's plane. A collider is mostly lines far from its own pivot, so the
+/// point alone is not something a user can aim at: the lines are.
+struct PickSegment {
+    u32 node = 0;
+    ImVec2 a{0, 0};
+    ImVec2 b{0, 0};
+};
+
 /// Nearest marker within @p radius px, or @ref kNoPick.
 u32 PickNearestMarker(std::span<const PickPoint> points, ImVec2 at, f32 radius);
 
@@ -54,10 +63,21 @@ u32 PickNearestMarker(std::span<const PickPoint> points, ImVec2 at, f32 radius);
 /// everywhere it is visible. @ref kNoPick when none is close enough.
 u32 PickNearestLink(std::span<const PickPoint> points, ImVec2 at, f32 radius);
 
+/// The node whose drawn body passes nearest @p at, within @p radius px, or
+/// @ref kNoPick.
+u32 PickNearestBody(std::span<const PickSegment> bodies, ImVec2 at, f32 radius);
+
 /// A marker first, then a link. The order §7's table states: a marker sits on
 /// the link that reaches it, and picking the link instead would make the node
 /// itself unreachable.
 u32 PickAt(std::span<const PickPoint> points, ImVec2 at, f32 markerRadius, f32 linkRadius);
+
+/// A marker first; then whichever LINE is nearer, a link or a body edge. Both
+/// are strokes on the screen and neither is reachable only here, so distance is
+/// the fair judge — a collider's ring crossing a bone goes to whichever of the
+/// two the pointer is actually on.
+u32 PickAt(std::span<const PickPoint> points, std::span<const PickSegment> bodies, ImVec2 at,
+           f32 markerRadius, f32 linkRadius, f32 bodyRadius);
 
 /// Every pickable node whose projected point is inside the rectangle, ascending.
 std::vector<u32> PickInRect(std::span<const PickPoint> points, ImVec2 lo, ImVec2 hi);

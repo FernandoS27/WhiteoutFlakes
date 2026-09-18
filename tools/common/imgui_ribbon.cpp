@@ -334,6 +334,78 @@ void DrawUndoArrow(ImDrawList* dl, ImVec2 c, f32 s, ImU32 col, bool mirrored) {
                           ImVec2(head.x + hw, head.y), col);
 }
 
+/// A bin: a lid and its handle over an open body that narrows to the floor,
+/// with two ribs so it reads as a bin and not a cup.
+void DrawBin(ImDrawList* dl, ImVec2 c, f32 s, ImU32 col) {
+    const f32 th = Stroke(s);
+    const f32 lid = c.y - s * 0.19f;
+    const f32 top = c.y - s * 0.11f;
+    const f32 bot = c.y + s * kUnit;
+    const f32 grip = s * 0.08f;
+    dl->AddLine(ImVec2(c.x - s * 0.27f, lid), ImVec2(c.x + s * 0.27f, lid), col, th);
+    dl->PathLineTo(ImVec2(c.x - grip, lid));
+    dl->PathLineTo(ImVec2(c.x - grip, c.y - s * kUnit));
+    dl->PathLineTo(ImVec2(c.x + grip, c.y - s * kUnit));
+    dl->PathLineTo(ImVec2(c.x + grip, lid));
+    dl->PathStroke(col, ImDrawFlags_None, th);
+    dl->PathLineTo(ImVec2(c.x - s * 0.21f, top));
+    dl->PathLineTo(ImVec2(c.x - s * 0.16f, bot));
+    dl->PathLineTo(ImVec2(c.x + s * 0.16f, bot));
+    dl->PathLineTo(ImVec2(c.x + s * 0.21f, top));
+    dl->PathStroke(col, ImDrawFlags_None, th);
+    for (const f32 side : {-1.0f, 1.0f}) {
+        const f32 x = c.x + side * s * 0.065f;
+        dl->AddLine(ImVec2(x, top + s * 0.08f), ImVec2(x, bot - s * 0.07f), col, th * 0.8f);
+    }
+}
+
+/// One link of a chain: a stadium along @p dir (unit), @p half from its centre
+/// to either end's centre, @p r round.
+void StrokeLink(ImDrawList* dl, ImVec2 at, ImVec2 dir, f32 half, f32 r, ImU32 col, f32 th) {
+    const f32 a = std::atan2(dir.y, dir.x);
+    dl->PathArcTo(ImVec2(at.x + dir.x * half, at.y + dir.y * half), r, a - kPi * 0.5f, a + kPi * 0.5f);
+    dl->PathArcTo(ImVec2(at.x - dir.x * half, at.y - dir.y * half), r, a + kPi * 0.5f, a + kPi * 1.5f);
+    dl->PathStroke(col, ImDrawFlags_Closed, th);
+}
+
+/// Two links along the rising diagonal. Closed, they overlap and read as a
+/// chain; @p broken pulls them apart over two sparks, which is what unlinking
+/// looks like in every editor that has a chain for linking.
+void DrawChain(ImDrawList* dl, ImVec2 c, f32 s, ImU32 col, bool broken) {
+    const f32 th = Stroke(s);
+    const ImVec2 dir(0.70710678f, -0.70710678f);
+    const f32 apart = broken ? s * 0.20f : s * 0.12f;
+    const f32 half = broken ? s * 0.06f : s * 0.09f;
+    const f32 r = s * 0.085f;
+    StrokeLink(dl, ImVec2(c.x - dir.x * apart, c.y - dir.y * apart), dir, half, r, col, th);
+    StrokeLink(dl, ImVec2(c.x + dir.x * apart, c.y + dir.y * apart), dir, half, r, col, th);
+    if (!broken)
+        return;
+    const ImVec2 n(-dir.y, dir.x);
+    for (const f32 side : {-1.0f, 1.0f})
+        dl->AddLine(ImVec2(c.x + n.x * side * s * 0.09f, c.y + n.y * side * s * 0.09f),
+                    ImVec2(c.x + n.x * side * s * 0.20f, c.y + n.y * side * s * 0.20f), col, th * 0.8f);
+}
+
+/// A root row and two rows indented under it, joined by the tree's own elbow:
+/// the node list, which is a tree drawn as rows.
+void DrawTreeList(ImDrawList* dl, ImVec2 c, f32 s, ImU32 col) {
+    const f32 th = Stroke(s);
+    const f32 dot = s * 0.05f;
+    const f32 rootX = c.x - s * 0.24f;
+    const f32 childX = c.x - s * 0.06f;
+    const f32 right = c.x + s * kWide;
+    const f32 rows[3] = {c.y - s * 0.22f, c.y, c.y + s * 0.22f};
+    dl->AddRectFilled(ImVec2(rootX - dot, rows[0] - dot), ImVec2(rootX + dot, rows[0] + dot), col);
+    dl->AddLine(ImVec2(rootX + dot * 2.5f, rows[0]), ImVec2(right, rows[0]), col, th);
+    dl->AddLine(ImVec2(rootX, rows[0] + dot), ImVec2(rootX, rows[2]), col, th * 0.8f);
+    for (i32 i = 1; i < 3; ++i) {
+        dl->AddLine(ImVec2(rootX, rows[i]), ImVec2(childX - dot * 1.5f, rows[i]), col, th * 0.8f);
+        dl->AddRectFilled(ImVec2(childX - dot, rows[i] - dot), ImVec2(childX + dot, rows[i] + dot), col);
+        dl->AddLine(ImVec2(childX + dot * 2.5f, rows[i]), ImVec2(right, rows[i]), col, th);
+    }
+}
+
 void DrawTransport(ImDrawList* dl, Icon icon, ImVec2 c, f32 s, ImU32 col) {
     switch (icon) {
     case Icon::Play: {
@@ -518,6 +590,16 @@ void DrawIcon(ImDrawList* dl, Icon icon, ImVec2 centre, f32 size, ImU32 col) {
         break;
     case Icon::Redo:
         DrawUndoArrow(dl, centre, size, col, true);
+        break;
+    case Icon::Delete:
+        DrawBin(dl, centre, size, col);
+        break;
+    case Icon::Link:
+    case Icon::Unlink:
+        DrawChain(dl, centre, size, col, icon == Icon::Unlink);
+        break;
+    case Icon::List:
+        DrawTreeList(dl, centre, size, col);
         break;
     default:
         DrawTransport(dl, icon, centre, size, col);

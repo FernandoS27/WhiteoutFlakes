@@ -1,6 +1,9 @@
 #include "edit/node_edits.h"
 
+#include <whiteout/models/wem/nodes/remove.h>
+
 #include <algorithm>
+#include <span>
 #include <string>
 #include <type_traits>
 #include <utility>
@@ -76,6 +79,19 @@ void RewritePoses(NodeTree& tree, const Moved& moved) {
     }
 }
 
+/// A collision sphere's centre is a model-space point (MDX writes it so, and
+/// the renderer reads it so), so it follows its node's world bind the way a
+/// model-space rest pose does. No other kind reads it: a collider that becomes
+/// a sphere later is given one then (`SetCollisionKind`).
+void CarrySphereCentre(NodeTree& tree, const Moved& moved) {
+    auto* collision = std::get_if<wem::CollisionPayload>(&tree.nodes[moved.node].payload);
+    if (!collision || collision->shape.kind != wem::CollisionShapeKind::Sphere)
+        return;
+    Vector3f& centre = collision->shape.sphere.center;
+    centre = whiteout::transform_point(centre,
+                                       Matrix44f::inverse(moved.worldOld) * moved.worldNew);
+}
+
 /// Runs @p mutate, then carries §9.2's pose delta and §9.3's pivot re-derive
 /// over the subtrees of @p roots. The two rules live here once, so a move and a
 /// flag flip mean the same thing to every exporter.
@@ -109,8 +125,10 @@ NodeRestEdit ApplyToSubtrees(NodeTree& tree, const std::vector<u32>& roots,
         m.localNew = wem::ToMatrix(tree.nodes[m.node].local);
         m.edited = std::find(edited.begin(), edited.end(), m.node) != edited.end();
     }
-    for (const Moved& m : moved)
+    for (const Moved& m : moved) {
         RewritePoses(tree, m);
+        CarrySphereCentre(tree, m);
+    }
 
     // The exporter reads the pivot, so the pivot is what has to agree with the
     // chain that was just rewritten (§9.3). Over the moved set only: every
@@ -308,6 +326,8 @@ NodeRestState CaptureNodeRest(const NodeTree& tree, u32 node) {
     state.local = source.local;
     state.poses = source.poses;
     state.poseMatrices = source.poseMatrices;
+    if (const auto* collision = std::get_if<wem::CollisionPayload>(&source.payload))
+        state.sphereCentre = collision->shape.sphere.center;
     return state;
 }
 
@@ -320,6 +340,9 @@ void RestoreNodeRest(NodeTree& tree, const std::vector<NodeRestState>& states) {
         node.local = state.local;
         node.poses = state.poses;
         node.poseMatrices = state.poseMatrices;
+        if (auto* collision = std::get_if<wem::CollisionPayload>(&node.payload);
+            collision && state.sphereCentre)
+            collision->shape.sphere.center = *state.sphereCentre;
     }
 }
 
@@ -411,7 +434,9 @@ void RestoreNodeProps(NodeTree& tree, u32 node, const NodeProps& props) {
     target.payload = props.payload;
 }
 
-NodePropsEdit SetNodeProps(NodeTree& tree, u32 node, NodeProps props) {
+namespace {
+
+NodePropsEdit WriteNodeProps(NodeTree& tree, u32 node, NodeProps props, bool keepWorld) {
     NodePropsEdit edit;
     if (node >= tree.size())
         return edit;
@@ -424,18 +449,41 @@ NodePropsEdit SetNodeProps(NodeTree& tree, u32 node, NodeProps props) {
 
     // Through the same machinery a move goes through, for the inherit bits:
     // flipping one moves this node's world bind without touching a single
-    // `local`, and the pose rows and the pivots have to follow it.
-    edit.rest = ApplyToSubtrees(tree, {node}, {}, [&] {
+    // `local`, and the pose rows and the pivots have to follow it. Kept in
+    // place, the node's own local is what moves instead, so it is `edited`.
+    const Matrix44f world = wem::ToMatrix(tree.worldBind(node));
+    const std::vector<u32> edited = keepWorld ? std::vector<u32>{node} : std::vector<u32>{};
+    edit.rest = ApplyToSubtrees(tree, {node}, edited, [&] {
         Node& target = tree.nodes[node];
         target.name = props.name;
         target.flags = props.flags;
         target.uniformScaleOnly = props.uniformScaleOnly;
         target.payload = props.payload;
+        if (keepWorld)
+            target.local = wem::FromMatrix(
+                world * Matrix44f::inverse(wem::ToMatrix(EffectiveParentBind(tree, node))));
     });
     edit.node = node;
     edit.before = std::move(before);
     edit.after = std::move(props);
     return edit;
+}
+
+} // namespace
+
+NodePropsEdit SetNodeProps(NodeTree& tree, u32 node, NodeProps props) {
+    return WriteNodeProps(tree, node, std::move(props), false);
+}
+
+NodePropsEdit SetNodePropsInPlace(NodeTree& tree, u32 node, NodeProps props) {
+    return WriteNodeProps(tree, node, std::move(props), true);
+}
+
+void SetCollisionKind(const NodeTree& tree, u32 node, wem::CollisionShapeDesc& shape,
+                      wem::CollisionShapeKind kind) {
+    if (kind == wem::CollisionShapeKind::Sphere && shape.kind != kind)
+        shape.sphere.center = tree.worldBind(node).translation;
+    shape.kind = kind;
 }
 
 // ---- Creation ---------------------------------------------------------------
@@ -452,6 +500,255 @@ NodeAddEdit AddNode(NodeTree& tree, Node node) {
     ConformPivots(tree, {index});
     edit.node = index;
     edit.value = tree.nodes[index];
+    return edit;
+}
+
+bool CreatableNodeKind(wem::ProfileId profile, wem::NodeKind kind) {
+    if (!wem::CarriesNodeKind(profile, kind))
+        return false;
+    const bool particle = kind == wem::NodeKind::ParticleEmitter;
+    const bool ribbon = kind == wem::NodeKind::RibbonEmitter;
+    if (!particle && !ribbon)
+        return true;
+    for (u32 k = 0; k < static_cast<u32>(wem::NodeKind::Count); ++k) {
+        const auto system = static_cast<wem::NodeKind>(k);
+        if (system == kind || !wem::CarriesNodeKind(profile, system))
+            continue;
+        if (particle ? wem::IsParticleEmitterKind(system) : wem::IsRibbonEmitterKind(system))
+            return false;
+    }
+    return true;
+}
+
+// ---- Removal ----------------------------------------------------------------
+
+namespace {
+
+/// Everything but the node list into @p state. Left empty, `RestoreGraph`
+/// restores the node list alone: a link that renumbered nothing wrote nothing
+/// else.
+void CaptureReferencers(const wem::Document& document, u32 model, NodeGraphState& state) {
+    const wem::Model& source = document.models[model];
+    state.skins.reserve(source.meshes.size());
+    state.sections.reserve(source.meshes.size());
+    for (const wem::Mesh& mesh : source.meshes) {
+        state.skins.push_back(mesh.skin);
+        state.sections.push_back(mesh.sections);
+    }
+    state.channelNodes.reserve(source.animChannels.channels.size());
+    for (const wem::AnimChannel& channel : source.animChannels.channels)
+        state.channelNodes.push_back(channel.target.node);
+    state.eventNodes.resize(document.clips.size());
+    for (usize c = 0; c < document.clips.size(); ++c) {
+        if (document.clips[c].model != model)
+            continue;
+        for (const wem::ClipEvent& event : document.clips[c].events)
+            state.eventNodes[c].push_back(event.node);
+    }
+}
+
+NodeGraphState CaptureGraph(const wem::Document& document, u32 model, bool referencers = true) {
+    NodeGraphState state;
+    state.nodes = document.models[model].nodes.nodes;
+    if (referencers)
+        CaptureReferencers(document, model, state);
+    return state;
+}
+
+void RestoreGraph(wem::Document& document, u32 model, const NodeGraphState& state) {
+    if (model >= document.models.size())
+        return;
+    wem::Model& target = document.models[model];
+    target.nodes.nodes = state.nodes;
+    target.nodes.invalidateHierarchy();
+    for (usize m = 0; m < target.meshes.size() && m < state.skins.size(); ++m) {
+        target.meshes[m].skin = state.skins[m];
+        target.meshes[m].sections = state.sections[m];
+    }
+    std::vector<wem::AnimChannel>& channels = target.animChannels.channels;
+    for (usize c = 0; c < channels.size() && c < state.channelNodes.size(); ++c)
+        channels[c].target.node = state.channelNodes[c];
+    for (usize c = 0; c < document.clips.size() && c < state.eventNodes.size(); ++c) {
+        if (document.clips[c].model != model)
+            continue;
+        std::vector<wem::ClipEvent>& events = document.clips[c].events;
+        for (usize e = 0; e < events.size() && e < state.eventNodes[c].size(); ++e)
+            events[e].node = state.eventNodes[c][e];
+    }
+}
+
+/// `ClipEvent::node` through @p remap, by hand: WEM takes the clips as one span,
+/// and this model's clips are wherever they are in the document's list.
+void RemapClipEvents(wem::Document& document, u32 model, const std::vector<u32>& remap) {
+    for (wem::Clip& clip : document.clips) {
+        if (clip.model != model)
+            continue;
+        for (wem::ClipEvent& event : clip.events)
+            if (event.node != wem::kInvalidNode)
+                event.node = event.node < remap.size() ? remap[event.node] : wem::kInvalidNode;
+    }
+}
+
+/// Put @p node back where @p world says it was, against whatever parent it has
+/// now: the one step a removal's orphans and a link's nodes share.
+void KeepWorld(NodeTree& tree, u32 index, const Matrix44f& world) {
+    Node& node = tree.nodes[index];
+    Moved m;
+    m.node = index;
+    m.worldOld = world;
+    m.localOld = wem::ToMatrix(node.local);
+    node.local =
+        wem::FromMatrix(world * Matrix44f::inverse(wem::ToMatrix(EffectiveParentBind(tree, index))));
+    m.worldNew = wem::ToMatrix(tree.worldBind(index));
+    m.localNew = wem::ToMatrix(node.local);
+    m.edited = true;
+    RewritePoses(tree, m);
+}
+
+} // namespace
+
+NodeRemoveEdit RemoveNodes(wem::Document& document, u32 model, const std::vector<u32>& nodes) {
+    NodeRemoveEdit edit;
+    if (model >= document.models.size())
+        return edit;
+    wem::Model& target = document.models[model];
+    NodeTree& tree = target.nodes;
+
+    std::vector<u32> wanted;
+    for (const u32 node : nodes)
+        if (node < tree.size())
+            wanted.push_back(node);
+    std::sort(wanted.begin(), wanted.end());
+    wanted.erase(std::unique(wanted.begin(), wanted.end()), wanted.end());
+    if (wanted.empty())
+        return edit;
+
+    edit.before = CaptureGraph(document, model);
+
+    // Where everything stood, before anything is reparented: a survivor keeps
+    // the world it had, and the only way to know it afterwards is to ask now.
+    std::vector<Matrix44f> worlds(tree.size());
+    std::vector<u32> parents(tree.size());
+    for (u32 i = 0; i < tree.size(); ++i) {
+        worlds[i] = wem::ToMatrix(tree.worldBind(i));
+        parents[i] = tree.nodes[i].parent;
+    }
+
+    wem::NodeReferencers referencers;
+    referencers.meshes = std::span<wem::Mesh>(target.meshes);
+    referencers.channels = &target.animChannels;
+    for (const u32 node : wanted) {
+        // Already taken with an earlier one: a StarCraft II copy goes with the
+        // emitter it copies.
+        if (wem::IsNodeRemoved(tree, node))
+            continue;
+        // `preserveWorld` off: its recompose goes through the parent's plain
+        // world bind, which is wrong for a child with an inherit bit or
+        // `ModelSpace`. The survivors are re-solved below instead.
+        wem::RemoveNode(tree, node, wem::RemovePolicy::ReparentChildren,
+                        wem::SkinPolicy::ReassignToParent, /*preserveWorld=*/false, referencers);
+    }
+
+    // In index order, so a reparented node's new parent — itself possibly
+    // reparented — is already back where it was when its child asks.
+    for (u32 i = 0; i < tree.size(); ++i) {
+        const Node& node = tree.nodes[i];
+        if (node.removed || node.parent == parents[i])
+            continue;
+        KeepWorld(tree, i, worlds[i]);
+    }
+
+    wem::Diagnostics diagnostics;
+    const wem::NodeRemaps remaps = wem::CompactNodes(tree, referencers, diagnostics);
+    RemapClipEvents(document, model, remaps.nodes);
+
+    for (u32 i = 0; i < remaps.nodes.size(); ++i)
+        if (remaps.nodes[i] == wem::kInvalidNode)
+            edit.removed.push_back(i);
+    if (edit.removed.empty()) {
+        RestoreGraph(document, model, edit.before);
+        return NodeRemoveEdit{};
+    }
+    edit.remap = remaps.nodes;
+    for (const wem::geom::SkinBinding& skin : edit.before.skins)
+        for (const wem::geom::Influence& influence : skin.influences)
+            if (influence.bone < edit.remap.size() && edit.remap[influence.bone] == wem::kInvalidNode)
+                ++edit.reassigned;
+    edit.after = CaptureGraph(document, model);
+    return edit;
+}
+
+// ---- Linking ----------------------------------------------------------------
+
+bool CanLinkTo(const NodeTree& tree, const std::vector<u32>& nodes, u32 parent) {
+    if (parent == wem::kInvalidNode)
+        return true;
+    u32 guard = 0;
+    for (u32 walk = parent; walk < tree.size(); walk = tree.nodes[walk].parent) {
+        if (std::find(nodes.begin(), nodes.end(), walk) != nodes.end())
+            return false;
+        if (++guard > tree.size())
+            return false; // the tree is already a loop; do not make it a worse one
+    }
+    return parent < tree.size();
+}
+
+NodeLinkEdit LinkNodes(wem::Document& document, u32 model, const std::vector<u32>& nodes,
+                       u32 parent) {
+    NodeLinkEdit edit;
+    if (model >= document.models.size())
+        return edit;
+    wem::Model& target = document.models[model];
+    NodeTree& tree = target.nodes;
+    if (!CanLinkTo(tree, nodes, parent))
+        return edit;
+
+    std::vector<u32> wanted;
+    for (const u32 node : nodes)
+        if (node < tree.size() && tree.nodes[node].parent != parent)
+            wanted.push_back(node);
+    std::sort(wanted.begin(), wanted.end());
+    wanted.erase(std::unique(wanted.begin(), wanted.end()), wanted.end());
+    if (wanted.empty())
+        return edit;
+
+    edit.before = CaptureGraph(document, model, /*referencers=*/false);
+
+    // Every world first: the new parent is under none of the linked nodes
+    // (`CanLinkTo`), so its world cannot move, but a linked node under another
+    // linked node would be asked for its world after its ancestor's had moved.
+    std::vector<Matrix44f> worlds;
+    worlds.reserve(wanted.size());
+    for (const u32 node : wanted)
+        worlds.push_back(wem::ToMatrix(tree.worldBind(node)));
+    for (const u32 node : wanted)
+        tree.nodes[node].parent = parent;
+    tree.invalidateHierarchy();
+    for (usize i = 0; i < wanted.size(); ++i)
+        KeepWorld(tree, wanted[i], worlds[i]);
+
+    // A node linked under a later one breaks the order, and the renumbering
+    // that restores it is the only step that writes more than the node list —
+    // so the rest of the graph, untouched so far, is captured only now.
+    if (!tree.parentsPrecedeChildren()) {
+        CaptureReferencers(document, model, edit.before);
+        std::vector<u32> remap = tree.sortParentsFirst();
+        if (remap.empty()) { // a loop `CanLinkTo` should have refused
+            RestoreGraph(document, model, edit.before);
+            return NodeLinkEdit{};
+        }
+        wem::NodeReferencers referencers;
+        referencers.meshes = std::span<wem::Mesh>(target.meshes);
+        referencers.channels = &target.animChannels;
+        wem::Diagnostics diagnostics;
+        wem::RemapNodeReferencers(tree, remap, referencers, diagnostics);
+        RemapClipEvents(document, model, remap);
+        edit.remap = std::move(remap);
+    }
+
+    edit.nodes = std::move(wanted);
+    edit.parent = parent;
+    edit.after = CaptureGraph(document, model, !edit.remap.empty());
     return edit;
 }
 
@@ -497,7 +794,37 @@ bool Empty(const NodeEdit& edit) {
         return props->empty();
     if (const auto* add = std::get_if<NodeAddEdit>(&edit))
         return add->empty();
+    if (const auto* remove = std::get_if<NodeRemoveEdit>(&edit))
+        return remove->empty();
+    if (const auto* link = std::get_if<NodeLinkEdit>(&edit))
+        return link->empty();
     return true;
+}
+
+void UndoEdit(wem::Document& document, const NodeEdit& edit, u32 model) {
+    if (const auto* remove = std::get_if<NodeRemoveEdit>(&edit)) {
+        RestoreGraph(document, model, remove->before);
+        return;
+    }
+    if (const auto* link = std::get_if<NodeLinkEdit>(&edit)) {
+        RestoreGraph(document, model, link->before);
+        return;
+    }
+    if (model < document.models.size())
+        UndoEdit(document.models[model].nodes, edit);
+}
+
+void RedoEdit(wem::Document& document, const NodeEdit& edit, u32 model) {
+    if (const auto* remove = std::get_if<NodeRemoveEdit>(&edit)) {
+        RestoreGraph(document, model, remove->after);
+        return;
+    }
+    if (const auto* link = std::get_if<NodeLinkEdit>(&edit)) {
+        RestoreGraph(document, model, link->after);
+        return;
+    }
+    if (model < document.models.size())
+        RedoEdit(document.models[model].nodes, edit);
 }
 
 void UndoEdit(NodeTree& tree, const NodeEdit& edit) {

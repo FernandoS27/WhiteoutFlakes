@@ -354,3 +354,73 @@ TEST_CASE("a redo branch walked away from is gone", "[edit][journal]") {
     CHECK(tree->size() == count + 1);
     CHECK(tree->nodes[count].name == "second");
 }
+
+TEST_CASE("a particle-space bit is written in place, and undone in place", "[edit][props]") {
+    // On a Warcraft III PRE2, ModelSpace is the space the PARTICLES live in; the
+    // game's hierarchy never reads it to place the emitter. WEM reads it as
+    // "detached from the parent", so written like an inherit bit it would move
+    // the node — and with it the pivot `toMdx` writes. In place, the node's
+    // local is re-solved instead and nothing that reaches the file moves.
+    wem::NodeTree tree = BuildTree();
+    const u32 emitter = tree.add(MakeNode("sparks", 1, wem::NodeKind::Wc3ParticleEmitter2));
+    tree.nodes[emitter].local = Trs({5, -2, 3});
+    edit::ConformPivots(tree);
+    const wem::Transform localBefore = tree.nodes[emitter].local;
+    const Vector3f world = tree.worldBind(emitter).translation;
+    const Vector3f pivot = tree.nodes[emitter].pivot;
+
+    edit::NodeProps props = edit::CaptureNodeProps(tree, emitter);
+    props.flags = wem::NodeFlags::ModelSpace;
+
+    // The contrast first, on a copy: the plain write moves the emitter.
+    {
+        wem::NodeTree moved = tree;
+        CHECK_FALSE(edit::SetNodeProps(moved, emitter, props).empty());
+        CHECK((moved.worldBind(emitter).translation - world).length() > 1.0f);
+    }
+
+    edit::NodeEdit entry = edit::SetNodePropsInPlace(tree, emitter, props);
+    REQUIRE_FALSE(edit::Empty(entry));
+    CHECK(wem::hasFlag(tree.nodes[emitter].flags, wem::NodeFlags::ModelSpace));
+    CheckClose(tree.worldBind(emitter).translation, world);
+    CheckClose(tree.nodes[emitter].pivot, pivot);
+    // Detached, so the local IS the world now — which is what "in place" means
+    // for a node that no longer composes onto anything.
+    CheckClose(tree.nodes[emitter].local.translation, world);
+
+    edit::UndoEdit(tree, entry);
+    CHECK_FALSE(wem::hasFlag(tree.nodes[emitter].flags, wem::NodeFlags::ModelSpace));
+    CheckClose(tree.nodes[emitter].local.translation, localBefore.translation);
+    CheckClose(tree.worldBind(emitter).translation, world);
+
+    edit::RedoEdit(tree, entry);
+    CHECK(wem::hasFlag(tree.nodes[emitter].flags, wem::NodeFlags::ModelSpace));
+    CheckClose(tree.worldBind(emitter).translation, world);
+
+    // And back off again, in place: the local is re-solved against the hip.
+    props.flags = wem::NodeFlags::None;
+    CHECK_FALSE(edit::SetNodePropsInPlace(tree, emitter, props).empty());
+    CheckClose(tree.worldBind(emitter).translation, world);
+    CheckClose(tree.nodes[emitter].local.translation, localBefore.translation);
+}
+
+TEST_CASE("Create offers a game's own emitters, not the generic ones", "[edit][create]") {
+    // The generic kinds name an effect file WEM does not hold — a Reforged
+    // PopcornFX emitter imports as one, so Warcraft III still CARRIES them.
+    // Made by hand, one would be an emitter of nothing.
+    for (const wem::ProfileId profile : {wem::ProfileId::Wc3Classic, wem::ProfileId::Wc3Reforged}) {
+        CHECK(wem::CarriesNodeKind(profile, wem::NodeKind::ParticleEmitter));
+        CHECK_FALSE(edit::CreatableNodeKind(profile, wem::NodeKind::ParticleEmitter));
+        CHECK_FALSE(edit::CreatableNodeKind(profile, wem::NodeKind::RibbonEmitter));
+        CHECK(edit::CreatableNodeKind(profile, wem::NodeKind::Wc3ParticleEmitter1));
+        CHECK(edit::CreatableNodeKind(profile, wem::NodeKind::Wc3ParticleEmitter2));
+        CHECK(edit::CreatableNodeKind(profile, wem::NodeKind::Wc3RibbonEmitter));
+        CHECK_FALSE(edit::CreatableNodeKind(profile, wem::NodeKind::Sc2ParticleEmitter));
+        CHECK(edit::CreatableNodeKind(profile, wem::NodeKind::Helper));
+        CHECK(edit::CreatableNodeKind(profile, wem::NodeKind::CollisionShape));
+    }
+    // A game with no system of its own keeps the generic kind: it is the only
+    // emitter that game has.
+    if (wem::CarriesNodeKind(wem::ProfileId::Generic, wem::NodeKind::ParticleEmitter))
+        CHECK(edit::CreatableNodeKind(wem::ProfileId::Generic, wem::NodeKind::ParticleEmitter));
+}

@@ -35,7 +35,9 @@ ViewerUI::ViewerUI(ViewerApp& app)
       menuBar_(ctx_, openDialog_, exportDialogs_, exportWindow_, settings_),
       nodeInspector_(ctx_),
       nodeOverlay_(ctx_),
-      ribbon_(ctx_, menuBar_, animationWindow_, openDialog_, exportDialogs_, exportWindow_, settings_) {
+      nodeList_(ctx_),
+      ribbon_(ctx_, menuBar_, animationWindow_, openDialog_, exportDialogs_, exportWindow_, settings_,
+              nodeOverlay_, nodeList_) {
     // NFD's init / quit can be reference-counted; once, at first UI
     // construction, matches its single-process expectations.
     NFD::Init();
@@ -55,6 +57,7 @@ void ViewerUI::BuildFrame() {
         BuildViewCube();
     settings_.Build();
     animationWindow_.Build();
+    nodeList_.Build();
     exportDialogs_.Build();
     openDialog_.Build();
     exportWindow_.Build();
@@ -75,8 +78,8 @@ void ViewerUI::BuildFrame() {
     }
 }
 
-// The keyboard half of the commands that have a button. Undo and redo are the
-// only two so far, and they are the two nobody looks for in a ribbon.
+// The keyboard half of the commands that have a button: undo and redo, the two
+// nobody looks for in a ribbon, and Delete, the one every editor has on a key.
 void ViewerUI::HandleShortcuts() {
     edit::EditSession* session = ctx_.app.Edit().Session();
     if (!session)
@@ -84,7 +87,16 @@ void ViewerUI::HandleShortcuts() {
     const ImGuiIO& io = ImGui::GetIO();
     // A text field owns every key while it has focus, and a drag in flight is
     // writing the very tree an undo would rewrite under it.
-    if (io.WantTextInput || ImGui::IsMouseDown(ImGuiMouseButton_Left) || !io.KeyCtrl || io.KeyAlt)
+    if (io.WantTextInput || ImGui::IsMouseDown(ImGuiMouseButton_Left) || io.KeyAlt)
+        return;
+    // Bare Delete, and only where the selection it deletes is on screen.
+    if (!io.KeyCtrl && !io.KeyShift && ImGui::IsKeyPressed(ImGuiKey_Delete, false)) {
+        const DocumentState& state = ctx_.app.Documents().ActiveState();
+        if (state.mode == ViewerMode::Edit && state.workspace == Workspace::Nodes)
+            session->RemoveSelected();
+        return;
+    }
+    if (!io.KeyCtrl)
         return;
     // Ctrl+Y and Ctrl+Shift+Z both redo: Windows expects the first, everything
     // that grew up on a Mac expects the second, and neither costs anything.
@@ -202,7 +214,8 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
     // Refused for a model §1.1 does not allow, which is what makes the harness
     // see the gate rather than only the chrome.
     if (panel == "edit-nodes" || panel == "edit-nodes-selected" || panel == "edit-nodes-xray" ||
-        panel == "edit-nodes-inspect") {
+        panel == "edit-nodes-inspect" || panel == "edit-nodes-emitter" ||
+        panel == "edit-nodes-collision" || panel == "edit-nodes-list") {
         if (!app.Edit().Enter())
             return false;
         app.Edit().SetWorkspace(Workspace::Nodes);
@@ -214,13 +227,37 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
         // "nothing is drawn" and "it is all behind the model" look the same in
         // the first one (§5.2).
         session->View().xray = panel == "edit-nodes-xray";
-        nodeInspector_.SelectTabForShot(panel == "edit-nodes-inspect" ? 1 : 0);
-        if (panel == "edit-nodes-selected" || panel == "edit-nodes-inspect") {
+        const bool editTab = panel == "edit-nodes-inspect" || panel == "edit-nodes-emitter" ||
+                             panel == "edit-nodes-collision";
+        nodeInspector_.SelectTabForShot(editTab ? 1 : 0);
+        if (panel == "edit-nodes-emitter" || panel == "edit-nodes-collision") {
+            // The first Warcraft III emitter system — its form is the longest in
+            // the panel, and its body is the one shape a bone never draws — or
+            // the first collider, whose shape has to land where the renderer's
+            // Collision Markers (`--show-collisions`) draw it.
+            const bool collider = panel == "edit-nodes-collision";
+            const wem::NodeTree& tree = *session->Nodes();
+            for (u32 i = 0; i < tree.size(); ++i) {
+                const wem::NodeKind kind = tree.nodes[i].kind;
+                const bool wanted = collider ? kind == wem::NodeKind::CollisionShape
+                                             : kind == wem::NodeKind::Wc3ParticleEmitter2 ||
+                                                   kind == wem::NodeKind::Wc3ParticleEmitter1 ||
+                                                   kind == wem::NodeKind::Wc3RibbonEmitter;
+                if (wanted) {
+                    session->Selection().Set(i);
+                    return true;
+                }
+            }
+            return false;
+        }
+        if (panel == "edit-nodes-selected" || panel == "edit-nodes-inspect" ||
+            panel == "edit-nodes-list") {
             const wem::NodeTree& tree = *session->Nodes();
             if (tree.empty())
                 return false;
             // A node with children, so the gizmo is up in either tool: a
-            // `PivotRelative` leaf refuses the rotate handle (§9.3).
+            // `PivotRelative` leaf refuses the rotate handle (§9.3) — and, in
+            // the list, a picked row with rows under it.
             u32 pick = 0;
             for (u32 i = 0; i < tree.size(); ++i) {
                 if (!tree.children(i).empty()) {
@@ -230,6 +267,8 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
             }
             session->Selection().Set(pick);
         }
+        if (panel == "edit-nodes-list")
+            nodeList_.Open();
         return true;
     }
     if (panel == "dialog-wem")

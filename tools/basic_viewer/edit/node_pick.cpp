@@ -28,6 +28,43 @@ f32 DistanceToSegment(ImVec2 p, ImVec2 a, ImVec2 b) {
 /// Two hits this close together in pixels are a tie, and the tie-breaks decide.
 constexpr f32 kTiePixels = 1.0f;
 
+struct LineHit {
+    u32 node = kNoPick;
+    f32 distance = 0.0f;
+};
+
+LineHit NearestLink(std::span<const PickPoint> points, ImVec2 at, f32 radius) {
+    LineHit best;
+    for (const PickPoint& point : points) {
+        if (!point.pickable || point.parentSlot >= points.size())
+            continue;
+        const PickPoint& parent = points[point.parentSlot];
+        if (!parent.pickable)
+            continue;
+        // The drawn body wins over the caller's default when it is wider: the
+        // hit area is what the user can see, not a constant somebody chose.
+        const f32 limit = std::max(radius, point.linkRadius);
+        const f32 d = DistanceToSegment(at, parent.screen, point.screen);
+        if (d > limit)
+            continue;
+        if (best.node == kNoPick || d < best.distance)
+            best = {point.node, d};
+    }
+    return best;
+}
+
+LineHit NearestBody(std::span<const PickSegment> bodies, ImVec2 at, f32 radius) {
+    LineHit best;
+    for (const PickSegment& edge : bodies) {
+        const f32 d = DistanceToSegment(at, edge.a, edge.b);
+        if (d > radius)
+            continue;
+        if (best.node == kNoPick || d < best.distance)
+            best = {edge.node, d};
+    }
+    return best;
+}
+
 } // namespace
 
 u32 PickNearestMarker(std::span<const PickPoint> points, ImVec2 at, f32 radius) {
@@ -63,33 +100,29 @@ u32 PickNearestMarker(std::span<const PickPoint> points, ImVec2 at, f32 radius) 
 }
 
 u32 PickNearestLink(std::span<const PickPoint> points, ImVec2 at, f32 radius) {
-    u32 best = kNoPick;
-    f32 bestDistance = 0.0f;
-    for (const PickPoint& point : points) {
-        if (!point.pickable || point.parentSlot >= points.size())
-            continue;
-        const PickPoint& parent = points[point.parentSlot];
-        if (!parent.pickable)
-            continue;
-        // The drawn body wins over the caller's default when it is wider: the
-        // hit area is what the user can see, not a constant somebody chose.
-        const f32 limit = std::max(radius, point.linkRadius);
-        const f32 d = DistanceToSegment(at, parent.screen, point.screen);
-        if (d > limit)
-            continue;
-        if (best == kNoPick || d < bestDistance) {
-            bestDistance = d;
-            best = point.node;
-        }
-    }
-    return best;
+    return NearestLink(points, at, radius).node;
+}
+
+u32 PickNearestBody(std::span<const PickSegment> bodies, ImVec2 at, f32 radius) {
+    return NearestBody(bodies, at, radius).node;
 }
 
 u32 PickAt(std::span<const PickPoint> points, ImVec2 at, f32 markerRadius, f32 linkRadius) {
+    return PickAt(points, {}, at, markerRadius, linkRadius, 0.0f);
+}
+
+u32 PickAt(std::span<const PickPoint> points, std::span<const PickSegment> bodies, ImVec2 at,
+           f32 markerRadius, f32 linkRadius, f32 bodyRadius) {
     const u32 marker = PickNearestMarker(points, at, markerRadius);
     if (marker != kNoPick)
         return marker;
-    return PickNearestLink(points, at, linkRadius);
+    const LineHit link = NearestLink(points, at, linkRadius);
+    const LineHit body = NearestBody(bodies, at, bodyRadius);
+    if (body.node == kNoPick)
+        return link.node;
+    if (link.node == kNoPick)
+        return body.node;
+    return body.distance < link.distance ? body.node : link.node;
 }
 
 std::vector<u32> PickInRect(std::span<const PickPoint> points, ImVec2 lo, ImVec2 hi) {

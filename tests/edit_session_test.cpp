@@ -15,7 +15,7 @@
 // Then the buffer: journal undo/redo returns the document to a byte-identical
 // reflection of itself, revision and staleness transition the way the Apply
 // button and §10's rebuild policy read them, and the selection ops behave
-// against a known tree.
+// against a known tree — Select from List's click, Ctrl and Shift included.
 //
 // Device-free: every fixture is built in memory.
 // ============================================================================
@@ -317,6 +317,45 @@ TEST_CASE("the selection is a set with a primary", "[edit]") {
     CHECK(selection.Primary() == 1);
     selection.Clear();
     CHECK(selection.Primary() == wem::kInvalidNode);
+}
+
+TEST_CASE("a list takes a click the way every list does", "[edit]") {
+    // Select from List's rows, top to bottom, as a tree shows them: not in
+    // index order, which is the point of passing them.
+    const std::vector<u32> rows = {0, 3, 4, 1, 5, 2};
+    edit::NodeSelection picks;
+    u32 anchor = wem::kInvalidNode;
+
+    anchor = edit::ListClick(picks, anchor, 3, false, false, rows);
+    CHECK(picks.Nodes() == std::vector<u32>{3});
+    CHECK(anchor == 3);
+
+    // Shift runs from the anchor to the row clicked, in ROW order, and leaves
+    // the anchor where it was so a second Shift+click runs from it again.
+    anchor = edit::ListClick(picks, anchor, 5, false, true, rows);
+    CHECK(picks.Nodes() == std::vector<u32>{1, 3, 4, 5});
+    CHECK(picks.Primary() == 5);
+    CHECK(anchor == 3);
+    anchor = edit::ListClick(picks, anchor, 0, false, true, rows);
+    CHECK(picks.Nodes() == std::vector<u32>{0, 3});
+    CHECK(picks.Primary() == 0);
+
+    // Ctrl toggles one row and moves the anchor to it; Ctrl+Shift adds a run.
+    anchor = edit::ListClick(picks, anchor, 2, true, false, rows);
+    CHECK(picks.Nodes() == std::vector<u32>{0, 2, 3});
+    CHECK(anchor == 2);
+    anchor = edit::ListClick(picks, anchor, 5, true, true, rows);
+    CHECK(picks.Nodes() == std::vector<u32>{0, 2, 3, 5});
+    anchor = edit::ListClick(picks, anchor, 0, true, false, rows);
+    CHECK(picks.Nodes() == std::vector<u32>{2, 3, 5});
+
+    // A plain click starts over, and Shift with an anchor the list no longer
+    // shows (a collapsed row) is a plain click.
+    anchor = edit::ListClick(picks, anchor, 4, false, false, rows);
+    CHECK(picks.Nodes() == std::vector<u32>{4});
+    anchor = edit::ListClick(picks, 7, 1, false, true, rows);
+    CHECK(picks.Nodes() == std::vector<u32>{1});
+    CHECK(anchor == 1);
 }
 
 TEST_CASE("the buffer is one model and says which", "[edit]") {

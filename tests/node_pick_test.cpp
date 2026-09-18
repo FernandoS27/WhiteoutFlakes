@@ -13,6 +13,9 @@
 //   * a marker beats the link that reaches it, or the node itself would be
 //     unreachable;
 //   * a hidden family is not pickable, which is the point of hiding it;
+//   * a body — a collider's wireframe, an emitter's plane — is picked by the
+//     lines that are drawn for it, and a line nearer the pointer beats a link
+//     farther from it;
 //   * the marquee.
 // ============================================================================
 
@@ -29,6 +32,7 @@ namespace {
 
 constexpr f32 kRadius = 9.0f;
 constexpr f32 kLinkRadius = 5.0f;
+constexpr f32 kBodyRadius = 7.0f;
 
 edit::PickPoint At(u32 node, f32 x, f32 y, i32 priority = 0, f32 depth = 100.0f,
                    bool pickable = true, u32 parentSlot = edit::kNoPick) {
@@ -145,6 +149,58 @@ TEST_CASE("a marker beats the link that reaches it", "[edit]") {
     CHECK(edit::PickAt(points, ImVec2(100.0f, 100.0f), kRadius, kLinkRadius) == 7);
     CHECK(edit::PickAt(points, ImVec2(100.0f, 150.0f), kRadius, kLinkRadius) == 9);
     CHECK(edit::PickAt(points, ImVec2(300.0f, 300.0f), kRadius, kLinkRadius) == edit::kNoPick);
+}
+
+edit::PickSegment Edge(u32 node, f32 ax, f32 ay, f32 bx, f32 by) {
+    edit::PickSegment edge;
+    edge.node = node;
+    edge.a = ImVec2(ax, ay);
+    edge.b = ImVec2(bx, by);
+    return edge;
+}
+
+TEST_CASE("a collider is picked by its outline, not only by its pivot", "[edit]") {
+    // A sphere drawn as a ring 100 px across. Its pivot is at the centre, far
+    // from anything the user can see, so the ring has to be the hit area.
+    const std::vector<edit::PickPoint> points = {At(4, 200.0f, 200.0f, 2)};
+    const std::vector<edit::PickSegment> ring = {
+        Edge(4, 150.0f, 200.0f, 200.0f, 150.0f),
+        Edge(4, 200.0f, 150.0f, 250.0f, 200.0f),
+    };
+    // On the stroke, and a few pixels off it — the tolerance the user asked
+    // the line to be widened by.
+    CHECK(edit::PickNearestBody(ring, ImVec2(175.0f, 175.0f), kBodyRadius) == 4);
+    CHECK(edit::PickNearestBody(ring, ImVec2(179.0f, 179.0f), kBodyRadius) == 4);
+    CHECK(edit::PickNearestBody(ring, ImVec2(185.0f, 185.0f), kBodyRadius) == edit::kNoPick);
+    CHECK(edit::PickAt(points, ring, ImVec2(225.0f, 176.0f), kRadius, kLinkRadius, kBodyRadius) ==
+          4);
+    // Without its body the same click finds nothing: the old behaviour.
+    CHECK(edit::PickAt(points, ImVec2(225.0f, 176.0f), kRadius, kLinkRadius) == edit::kNoPick);
+}
+
+TEST_CASE("a marker still beats a body drawn across it", "[edit]") {
+    // A bone joint sitting on a collider's wireframe: the joint is reachable
+    // only here and the wireframe everywhere along it.
+    const std::vector<edit::PickPoint> points = {At(1, 100.0f, 100.0f)};
+    const std::vector<edit::PickSegment> ring = {Edge(4, 50.0f, 100.0f, 150.0f, 100.0f)};
+    CHECK(edit::PickAt(points, ring, ImVec2(102.0f, 100.0f), kRadius, kLinkRadius, kBodyRadius) ==
+          1);
+    CHECK(edit::PickAt(points, ring, ImVec2(130.0f, 100.0f), kRadius, kLinkRadius, kBodyRadius) ==
+          4);
+}
+
+TEST_CASE("between a link and a body, the nearer line wins", "[edit]") {
+    // A bone link running down x = 100 and a collider edge down x = 110.
+    std::vector<edit::PickPoint> points = {
+        At(7, 100.0f, 0.0f),
+        At(9, 100.0f, 200.0f, 0, 100.0f, true, /*parentSlot=*/0),
+    };
+    points[1].linkRadius = 20.0f; // a wide fin, so both are in reach below
+    const std::vector<edit::PickSegment> body = {Edge(4, 110.0f, 0.0f, 110.0f, 200.0f)};
+    CHECK(edit::PickAt(points, body, ImVec2(102.0f, 100.0f), kRadius, kLinkRadius, kBodyRadius) ==
+          9);
+    CHECK(edit::PickAt(points, body, ImVec2(108.0f, 100.0f), kRadius, kLinkRadius, kBodyRadius) ==
+          4);
 }
 
 TEST_CASE("the marquee takes what is inside it, ascending", "[edit]") {

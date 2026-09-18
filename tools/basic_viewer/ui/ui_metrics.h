@@ -44,10 +44,17 @@ inline constexpr f32 kEditSnapStepWidth = 76.0f;
 /// The node inspector down the right edge; §11 pins it rather than letting a
 /// saved layout move it.
 inline constexpr f32 kNodePanelWidth = 320.0f;
+/// Select from List's first size; the user can pull it larger.
+inline constexpr f32 kNodeListWidth = 340.0f;
+inline constexpr f32 kNodeListHeight = 460.0f;
 /// The gizmo's screen-constant radius, and the picker's tolerances, at 100 %.
 inline constexpr f32 kGizmoRadius = 110.0f;
 inline constexpr f32 kNodePickRadius = 9.0f;
 inline constexpr f32 kNodeLinkPickRadius = 5.0f;
+/// A body's edges — a collider's wireframe, an emitter's plane. Wider than a
+/// link's: a collider is thin lines far from anything else, and it is the whole
+/// of what there is to aim at.
+inline constexpr f32 kNodeBodyPickRadius = 7.0f;
 /// One marker unit, in pixels: what a helper's dummy box and a bone's joint
 /// measure on screen before the view's own scale. The node bodies are 3D, so
 /// this is the size they are kept AT — a helper is the same size on a footman

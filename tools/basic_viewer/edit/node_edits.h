@@ -2,11 +2,14 @@
 
 // ============================================================================
 // The edits the editor makes, and their inverses: set a node's rest transform,
-// set the values that are not its transform, and add a node.
+// set the values that are not its transform, add a node, remove some, and link
+// some to a new parent.
 //
-// Device-free and UI-free — it takes a `wem::NodeTree` and returns the before
-// and after values of every node it touched. That is what the journal stores
-// (EDIT_MODE_DESIGN.md §3) and what the gates aim at (§15, G1).
+// Device-free and UI-free — it takes a `wem::NodeTree` (a removal or a link, the
+// model around it) and returns the before and after values of everything it
+// touched.
+// That is what the journal stores (EDIT_MODE_DESIGN.md §3) and what the gates
+// aim at (§15, G1).
 //
 // Two rules live here and nowhere else:
 //
@@ -26,8 +29,11 @@
 
 #include "whiteout/flakes/types.h"
 
+#include <whiteout/models/wem/document.h>
 #include <whiteout/models/wem/nodes/tree.h>
+#include <whiteout/models/wem/profile.h>
 
+#include <optional>
 #include <string>
 #include <variant>
 #include <vector>
@@ -44,6 +50,10 @@ struct NodeRestState {
     wem::Transform local;
     std::vector<wem::Transform> poses;
     std::vector<Matrix44f> poseMatrices;
+    /// A collision node's sphere centre. MDX writes it in MODEL space, so it is
+    /// the one payload value that has to ride a move the way the pivot does —
+    /// left behind, the marker moves and the sphere the game selects by stays.
+    std::optional<Vector3f> sphereCentre;
 };
 
 /// The nodes one edit touched, before and after. `before` and `after` name the
@@ -150,6 +160,25 @@ void RestoreNodeProps(wem::NodeTree& tree, u32 node, const NodeProps& props);
 /// agreed, so re-typing a value journals nothing.
 NodePropsEdit SetNodeProps(wem::NodeTree& tree, u32 node, NodeProps props);
 
+/// `SetNodeProps` for a change that must NOT move the node: its `local` is
+/// re-solved against the parent the new flags leave it with, so its world bind
+/// — and therefore its pivot, and every descendant — stays where it was.
+///
+/// For a bit that says something about what the node CONTAINS rather than where
+/// it is. `ModelSpace` is one: on a Warcraft III `PRE2` it is the space the
+/// particles live in, and the game's hierarchy never reads it to place the
+/// emitter, while WEM reads it as "detached from the parent". Written through
+/// `SetNodeProps` it would move the pivot the exporter writes, and ticking a
+/// particle-space box would relocate the emitter in the saved file.
+NodePropsEdit SetNodePropsInPlace(wem::NodeTree& tree, u32 node, NodeProps props);
+
+/// Set @p shape — @p node's collider — to @p kind. A sphere's centre is a
+/// MODEL-space point no other kind reads (an imported box carries none, so it
+/// sits at the model origin), so a collider that becomes a sphere gets its
+/// centre on its node, where the shape was drawn.
+void SetCollisionKind(const wem::NodeTree& tree, u32 node, wem::CollisionShapeDesc& shape,
+                      wem::CollisionShapeKind kind);
+
 // ---- Creation ---------------------------------------------------------------
 
 /// A node appended to the tree.
@@ -175,6 +204,93 @@ struct NodeAddEdit {
 /// already exists — either would break the order invariant, and a tree that
 /// cannot be evaluated is worse than a node that was not created.
 NodeAddEdit AddNode(wem::NodeTree& tree, wem::Node node);
+
+/// The kinds the Create tab offers for @p profile: what the profile carries,
+/// minus the generic emitter kinds wherever the game runs a system of its own.
+/// A generic emitter names an effect file WEM does not hold (Reforged imports
+/// its PopcornFX emitters as one), so made by hand it is an emitter of nothing.
+bool CreatableNodeKind(wem::ProfileId profile, wem::NodeKind kind);
+
+// ---- Removal ----------------------------------------------------------------
+
+/// Everything a removal can rewrite in one model: the nodes and every §10.6
+/// referencer that names one by index.
+///
+/// Captured whole rather than inverted. A removal renumbers every node after
+/// the first it takes, and a deleted bone's skin weights MERGE into its
+/// parent's; neither has an inverse short of the values it overwrote.
+struct NodeGraphState {
+    std::vector<wem::Node> nodes;
+    std::vector<wem::geom::SkinBinding> skins;          ///< Per mesh.
+    std::vector<std::vector<wem::MeshSection>> sections; ///< Per mesh: `rigidNode`, the gate.
+    std::vector<u32> channelNodes;                      ///< Per channel: `target.node`.
+    /// Per `Document::clips` entry, its events' `node`; empty for a clip that
+    /// drives another model.
+    std::vector<std::vector<u32>> eventNodes;
+};
+
+/// Some nodes taken out of one model.
+struct NodeRemoveEdit {
+    std::vector<u32> removed; ///< Old indices, ascending.
+    std::vector<u32> remap;   ///< Old index -> new, or `kInvalidNode` for a removed one.
+    /// Skin influences that named a removed bone: moved up to its nearest
+    /// surviving ancestor, or dropped where the whole chain went.
+    u32 reassigned = 0;
+    NodeGraphState before, after;
+
+    bool empty() const {
+        return removed.empty();
+    }
+};
+
+/// Remove @p nodes from `document.models[model]`, through WEM's own two-phase
+/// removal (`RemoveNode`, then `CompactNodes` over the §10.6 table).
+///
+/// - A removed node's children go to its parent and keep their world bind:
+///   each local is re-solved against the parent it is left with, inherit bits
+///   and `ModelSpace` included — which `RemoveNode`'s own recompose is not.
+/// - A removed bone's skin weights go to its nearest surviving ancestor and
+///   merge with what that one already had; with no ancestor left they drop.
+/// - A channel that animated a removed node is invalidated, not dropped (WEM's
+///   rule: an id is never reused).
+///
+/// Empty when nothing named exists.
+NodeRemoveEdit RemoveNodes(wem::Document& document, u32 model, const std::vector<u32>& nodes);
+
+// ---- Linking ----------------------------------------------------------------
+
+/// Whether @p parent can take every one of @p nodes as a child: the root
+/// (`kInvalidNode`), or an existing node that is none of them and under none of
+/// them. Either of those would close a loop — walking up from @p parent reaches
+/// a node that now hangs off @p parent.
+bool CanLinkTo(const wem::NodeTree& tree, const std::vector<u32>& nodes, u32 parent);
+
+/// Some nodes given a new parent, or unlinked to the root.
+struct NodeLinkEdit {
+    std::vector<u32> nodes;          ///< Old indices, ascending: the ones relinked.
+    u32 parent = wem::kInvalidNode;  ///< Old index of the new parent; none is the root.
+    /// Old index -> new, or empty when no node moved in the list. A node linked
+    /// under one that comes after it breaks "parents precede children"
+    /// (tree.h), so its subtree moves to the end, and everything that names a
+    /// node by index is renumbered with it.
+    std::vector<u32> remap;
+    /// The node list, before and after; the rest of the graph only when
+    /// `remap` renumbered it.
+    NodeGraphState before, after;
+
+    bool empty() const {
+        return nodes.empty();
+    }
+};
+
+/// Give each of @p nodes the parent @p parent, or none. Every node keeps its
+/// world bind: its `local` is re-solved against the parent it is left with,
+/// inherit bits and `ModelSpace` included, and its subtree rides along.
+///
+/// Empty when @p parent is refused (`CanLinkTo`) or every node already hangs
+/// off it.
+NodeLinkEdit LinkNodes(wem::Document& document, u32 model, const std::vector<u32>& nodes,
+                       u32 parent);
 
 // ---- Gestures ---------------------------------------------------------------
 //
@@ -202,12 +318,21 @@ NodePropsEdit MakePropsEdit(const wem::NodeTree& tree, u32 node, NodeProps befor
 /// One undoable step. A variant rather than a class hierarchy because every
 /// alternative is a plain value the journal copies, and because adding the next
 /// kind of edit should cost a `case` rather than a base class.
-using NodeEdit = std::variant<NodeRestEdit, NodePropsEdit, NodeAddEdit>;
+using NodeEdit =
+    std::variant<NodeRestEdit, NodePropsEdit, NodeAddEdit, NodeRemoveEdit, NodeLinkEdit>;
 
 /// True for an edit that changed nothing — a drag that ended where it started,
 /// a field re-typed to the value it held. Never journalled.
 bool Empty(const NodeEdit& edit);
 
+/// Step @p edit on the model it was made on. What the journal calls.
+void UndoEdit(wem::Document& document, const NodeEdit& edit, u32 model);
+void RedoEdit(wem::Document& document, const NodeEdit& edit, u32 model);
+
+/// The same for the edits that live in the tree alone. A removal or a link can
+/// also rewrite the meshes, channels and clips around it, so either is left
+/// alone here rather than half-restored; step it through the document
+/// overloads.
 void UndoEdit(wem::NodeTree& tree, const NodeEdit& edit);
 void RedoEdit(wem::NodeTree& tree, const NodeEdit& edit);
 

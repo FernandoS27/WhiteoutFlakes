@@ -10,9 +10,10 @@
 // settings-general, settings-{wc3,sc2,wow,d3}[-io], animation, export,
 // d3-equip, wow-customize, dialog-mdx, dialog-m3, dialog-gltf, dialog-saveas,
 // dialog-saveas-mdl, dialog-m3save, dialog-wem, edit-nodes,
-// edit-nodes-selected.
+// edit-nodes-selected, edit-nodes-xray, edit-nodes-inspect, edit-nodes-emitter,
+// edit-nodes-collision, edit-nodes-list.
 //
-// The two `edit-*` panels ENTER Edit Mode, so they also exercise §1.1's gate:
+// The `edit-*` panels ENTER Edit Mode, so they also exercise §1.1's gate:
 // a model the predicate refuses reports "not available" rather than capturing
 // an empty workspace (EDIT_MODE_DESIGN.md §15, G5).
 //

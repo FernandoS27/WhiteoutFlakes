@@ -1,0 +1,1098 @@
+// ============================================================================
+// The inspector's per-kind payload forms (EDIT_MODE_DESIGN.md §11.4).
+//
+// Split from node_panel.cpp because five of the fourteen kinds are whole
+// particle systems (WEM §10.9) and their forms are most of the panel's code.
+// Every field writes straight into the node's payload — the one thing on a node
+// that cannot move it, so there is no chain to carry and nothing to conform —
+// and journals by §11.2's rule: a drag once per gesture, a click once per click.
+// ============================================================================
+
+#include "ui/node_panel.h"
+
+#include "edit/edit_session.h"
+#include "localization.h"
+#include "ui/widgets.h"
+
+#include <imgui.h>
+#include <imgui_stdlib.h>
+
+#include <cfloat>
+#include <cstdio>
+#include <span>
+#include <string>
+#include <utility>
+#include <variant>
+
+namespace whiteout::flakes {
+
+namespace wem = ::whiteout::models::wem;
+
+namespace {
+
+const char* T(const char* key) {
+    return i18n::tr(key);
+}
+
+constexpr f32 kPi = 3.14159265358979323846f;
+constexpr f32 kDegToRad = kPi / 180.0f;
+constexpr f32 kRadToDeg = 180.0f / kPi;
+
+/// What a payload form's label gets. Wider than the transform's: a particle
+/// system's fields are named in phrases, not single words.
+constexpr f32 kFieldLabelWidth = 128.0f;
+
+constexpr const char* kLightKeys[] = {
+    "edit.light.omni",
+    "edit.light.directional",
+    "edit.light.spot",
+    "edit.light.ambient",
+};
+
+constexpr const char* kCollisionShapeKeys[] = {
+    "edit.shape.box",   "edit.shape.sphere",   "edit.shape.capsule",
+    "edit.shape.plane", "edit.shape.cylinder", "edit.shape.hull",
+};
+
+// ---- The emitter systems' own vocabularies, in each enum's value order ----
+
+constexpr const char* kFilterKeys[] = {
+    "edit.filter.blend",      "edit.filter.additive",  "edit.filter.modulate",
+    "edit.filter.modulate2x", "edit.filter.alpha_key",
+};
+
+constexpr const char* kHeadTailKeys[] = {
+    "edit.headtail.head",
+    "edit.headtail.tail",
+    "edit.headtail.both",
+};
+
+constexpr const char* kEmitShapeKeys[] = {
+    "edit.shape.point",    "edit.shape.plane", "edit.shape.sphere", "edit.shape.box",
+    "edit.shape.cylinder", "edit.shape.disc",  "edit.shape.spline", "edit.shape.mesh",
+};
+
+constexpr const char* kInstanceKeys[] = {
+    "edit.instance.billboard", "edit.instance.tail",        "edit.instance.travel",
+    "edit.instance.world_dir", "edit.instance.single_axis", "edit.instance.terrain",
+    "edit.instance.terrain_dir", "edit.instance.emitter",   "edit.instance.physics",
+    "edit.instance.pinned",    "edit.instance.trail",
+};
+
+constexpr const char* kSmoothingKeys[] = {
+    "edit.smoothing.linear",      "edit.smoothing.linear_smooth", "edit.smoothing.bezier",
+    "edit.smoothing.linear_hold", "edit.smoothing.bezier_hold",
+};
+
+constexpr const char* kRibbonTypeKeys[] = {
+    "edit.ribbon_type.billboard",
+    "edit.ribbon_type.planar",
+    "edit.ribbon_type.cylinder",
+    "edit.ribbon_type.star",
+};
+
+/// One named bit of a StarCraft II flag word. The words keep the file's own
+/// bits (`m3::ParticleFlag` and friends), so these are those enums' values.
+struct BitName {
+    u32 bit;
+    const char* key;
+};
+
+constexpr BitName kParticleBits[] = {
+    {0x1, "edit.bit.sort"},
+    {0x2, "edit.bit.collide_terrain"},
+    {0x4, "edit.bit.collide_objects"},
+    {0x8, "edit.bit.collide_emit"},
+    {0x10, "edit.bit.emit_cutout"},
+    {0x20, "edit.bit.inherit_emit"},
+    {0x40, "edit.bit.inherit_velocity"},
+    {0x80, "edit.bit.sort_height"},
+    {0x100, "edit.bit.sort_reverse"},
+    {0x200, "edit.bit.old_rotation_smooth"},
+    {0x400, "edit.bit.old_rotation_bezier"},
+    {0x800, "edit.bit.old_size_smooth"},
+    {0x1000, "edit.bit.old_size_bezier"},
+    {0x2000, "edit.bit.old_colour_smooth"},
+    {0x4000, "edit.bit.old_colour_bezier"},
+    {0x8000, "edit.bit.lit"},
+    {0x10000, "edit.bit.random_flipbook"},
+    {0x20000, "edit.bit.gravity_mass"},
+    {0x40000, "edit.bit.clamp_tail"},
+    {0x80000, "edit.bit.spawn_trails"},
+    {0x100000, "edit.bit.fix_tail"},
+    {0x200000, "edit.bit.vertex_alpha"},
+    {0x400000, "edit.bit.model_particles"},
+    {0x800000, "edit.bit.swap_yz"},
+    {0x1000000, "edit.bit.scale_time"},
+    {0x2000000, "edit.bit.local_time"},
+    {0x4000000, "edit.bit.simulate_init"},
+    {0x8000000, "edit.bit.copy"},
+};
+
+constexpr BitName kRibbonBits[] = {
+    {0x2, "edit.bit.collide_terrain"},
+    {0x4, "edit.bit.collide_objects"},
+    {0x8, "edit.bit.edge_falloff"},
+    {0x10, "edit.bit.inherit_velocity"},
+    {0x20, "edit.bit.smooth_size"},
+    {0x40, "edit.bit.bezier_size"},
+    {0x80, "edit.bit.vertex_alpha"},
+    {0x100, "edit.bit.scale_time"},
+    {0x200, "edit.bit.force_cpu"},
+    {0x400, "edit.bit.local_time"},
+    {0x800, "edit.bit.simulate_init"},
+    {0x1000, "edit.bit.length_and_time"},
+    {0x2000, "edit.bit.gpu_tangents"},
+    {0x4000, "edit.bit.yaw_from_speed"},
+    {0x8000, "edit.bit.use_locator"},
+};
+
+/// `PAR_.additionalFlags` and `RIB_.flags2` name the same four bits.
+constexpr BitName kExtraBits[] = {
+    {0x1, "edit.bit.speed_random"},
+    {0x2, "edit.bit.lifespan_random"},
+    {0x4, "edit.bit.mass_random"},
+    {0x8, "edit.bit.world_space"},
+};
+
+constexpr BitName kRotationBits[] = {
+    {0x2, "edit.bit.rotation_relative"},
+    {0x4, "edit.bit.rotation_always"},
+};
+
+} // namespace
+
+// ============================================================================
+// Fields
+// ============================================================================
+
+/// The helpers every payload form is written in.
+///
+/// Two shapes, by §11.2:
+///
+/// - **Live** — a drag, a typed number, a colour. The widget edits a copy; the
+///   gesture opens the frame the widget takes the mouse (or, for a change that
+///   arrives with no activation at all — a colour picker's popup — the frame of
+///   the first change, still before the write), the value is written every
+///   frame it changes, and the gesture closes when the widget lets go.
+/// - **Discrete** — a checkbox, a combo. One change, one entry, now.
+class NodeInspector::Fields {
+public:
+    Fields(NodeInspector& panel, edit::EditSession& session, wem::NodeTree& tree, u32 node)
+        : panel_(panel), session_(session), tree_(tree), node_(node) {}
+
+    // ---- Sections ----
+
+    /// A collapsing section, with an ID scope of its own so a field that
+    /// appears in two sections ("Middle time" in Size and in Colour) is two
+    /// widgets and not one. Pair a true return with `End()`.
+    bool Begin(const char* key, bool open = false) {
+        if (!ImGui::CollapsingHeader(T(key), open ? ImGuiTreeNodeFlags_DefaultOpen : 0))
+            return false;
+        ImGui::PushID(key);
+        return true;
+    }
+    void End() {
+        ImGui::PopID();
+    }
+
+    // ---- Live ----
+
+    void Float(const char* key, f32& value, f32 speed, f32 lo = 0.0f, f32 hi = 0.0f,
+               const char* format = "%.3f") {
+        Live(key, value, [&](f32& v) {
+            return ImGui::DragFloat(T(key), &v, speed, lo, hi, format,
+                                    lo < hi ? ImGuiSliderFlags_AlwaysClamp : 0);
+        });
+    }
+    /// A non-negative float: a rate, a size, a lifespan.
+    void Positive(const char* key, f32& value, f32 speed) {
+        Float(key, value, speed, 0.0f, FLT_MAX);
+    }
+    /// Radians in the payload, degrees on the screen.
+    void Angle(const char* key, f32& radians) {
+        Live(key, radians, [&](f32& v) {
+            f32 degrees = v * kRadToDeg;
+            if (!ImGui::DragFloat(T(key), &degrees, 0.5f, 0.0f, 0.0f, "%.2f\xC2\xB0"))
+                return false;
+            v = degrees * kDegToRad;
+            return true;
+        });
+    }
+    void Vec2(const char* key, Vector2f& value, f32 speed) {
+        Live(key, value, [&](Vector2f& v) {
+            return ImGui::DragFloat2(T(key), v.data.data(), speed, 0.0f, 0.0f, "%.3f");
+        });
+    }
+    void Vec3(const char* key, Vector3f& value, f32 speed) {
+        Live(key, value, [&](Vector3f& v) {
+            return ImGui::DragFloat3(T(key), v.data.data(), speed, 0.0f, 0.0f, "%.3f");
+        });
+    }
+    /// A MODEL-space point, shown and typed as an offset from the node — the
+    /// frame every other value on the form is in.
+    void Offset(const char* key, Vector3f& point, f32 speed) {
+        const Vector3f origin = tree_.worldBind(node_).translation;
+        Live(key, point, [&](Vector3f& v) {
+            Vector3f offset = v - origin;
+            if (!ImGui::DragFloat3(T(key), offset.data.data(), speed, 0.0f, 0.0f, "%.3f"))
+                return false;
+            v = origin + offset;
+            return true;
+        });
+    }
+    void Color3(const char* key, Vector3f& rgb) {
+        Live(key, rgb, [&](Vector3f& v) { return ImGui::ColorEdit3(T(key), v.data.data()); });
+    }
+    void Color4(const char* key, Vector4f& rgba) {
+        Live(key, rgba, [&](Vector4f& v) {
+            return ImGui::ColorEdit4(T(key), v.data.data(), ImGuiColorEditFlags_AlphaBar);
+        });
+    }
+    void UInt(const char* key, u32& value, u32 lo = 0, u32 hi = 0xFFFFFFFFu, f32 speed = 0.2f) {
+        Live(key, value, [&](u32& v) {
+            return ImGui::DragScalar(T(key), ImGuiDataType_U32, &v, speed, &lo, &hi, "%u",
+                                     ImGuiSliderFlags_AlwaysClamp);
+        });
+    }
+    void U16(const char* key, u16& value) {
+        const u16 lo = 0, hi = 0xFFFF;
+        Live(key, value, [&](u16& v) {
+            return ImGui::DragScalar(T(key), ImGuiDataType_U16, &v, 0.2f, &lo, &hi, "%u",
+                                     ImGuiSliderFlags_AlwaysClamp);
+        });
+    }
+    void U8(const char* key, u8& value) {
+        const u8 lo = 0, hi = 255;
+        Live(key, value, [&](u8& v) {
+            return ImGui::DragScalar(T(key), ImGuiDataType_U8, &v, 0.5f, &lo, &hi, "%u",
+                                     ImGuiSliderFlags_AlwaysClamp);
+        });
+    }
+    void Int(const char* key, i32& value) {
+        Live(key, value, [&](i32& v) { return ImGui::DragInt(T(key), &v, 0.2f); });
+    }
+    /// A force-channel mask: sixteen channels, so it reads as hex.
+    void Mask16(const char* key, u16& value) {
+        Live(key, value, [&](u16& v) {
+            return ImGui::InputScalar(T(key), ImGuiDataType_U16, &v, nullptr, nullptr, "%04X",
+                                      ImGuiInputTextFlags_CharsHexadecimal);
+        });
+    }
+    /// A `u32` id the file keeps -1 in for "none", shown signed so it reads so.
+    void Id(const char* key, u32& value) {
+        Live(key, value, [&](u32& v) {
+            i32 shown = static_cast<i32>(v);
+            if (!ImGui::InputInt(T(key), &shown))
+                return false;
+            v = static_cast<u32>(shown);
+            return true;
+        });
+    }
+    void Text(const char* key, std::string& text) {
+        Live(key, text, [&](std::string& v) { return ImGui::InputText(T(key), &v); });
+    }
+    /// A `PRE2` flipbook run — first cell, last cell, repeats — on one row.
+    void Interval(const char* key, wem::Wc3ParticleInterval& value) {
+        Live(key, value, [&](wem::Wc3ParticleInterval& v) {
+            u32 cells[3] = {v.start, v.end, v.repeat};
+            const u32 lo = 0, hi = 0xFFFFu;
+            if (!ImGui::DragScalarN(T(key), ImGuiDataType_U32, cells, 3, 0.1f, &lo, &hi, "%u",
+                                    ImGuiSliderFlags_AlwaysClamp))
+                return false;
+            v = {cells[0], cells[1], cells[2]};
+            return true;
+        });
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
+            ImGui::SetTooltip("%s", T("edit.field.interval.tip"));
+    }
+
+    // ---- StarCraft II's animatable properties: the rest value, `initValue` ----
+    //
+    // `nullValue` is left alone. It is live — the engine retires an emitter
+    // whose rate rests at it — but every shipped emitter rests it at zero, and a
+    // second number beside every field would double the form to show a value
+    // nobody sets.
+
+    void Prop(const char* key, wem::Sc2Property<f32>& p, f32 speed = 0.01f) {
+        Float(key, p.initValue, speed);
+    }
+    void Prop(const char* key, wem::Sc2Property<u32>& p) {
+        UInt(key, p.initValue);
+    }
+    void Prop(const char* key, wem::Sc2Property<Vector2f>& p, f32 speed = 0.01f) {
+        Vec2(key, p.initValue, speed);
+    }
+    void Prop(const char* key, wem::Sc2Property<Vector3f>& p, f32 speed = 0.01f) {
+        Vec3(key, p.initValue, speed);
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
+            ImGui::SetTooltip("%s", T("edit.field.curve.tip"));
+    }
+    void PropColor(const char* key, wem::Sc2Property<Vector4f>& p) {
+        Color4(key, p.initValue);
+    }
+    /// One per-particle variation channel: its curve, amplitude and frequency.
+    void Variation(const char* key, wem::Sc2Variation& v) {
+        ImGui::PushID(key);
+        if (ImGui::TreeNode(T(key))) {
+            UInt("edit.field.variation_type", v.type, 0, 0xFFFFFFFFu, 0.05f);
+            Prop("edit.field.amplitude", v.amplitude);
+            Prop("edit.field.frequency", v.frequency);
+            ImGui::TreePop();
+        }
+        ImGui::PopID();
+    }
+
+    // ---- Discrete ----
+
+    void Check(const char* key, bool& value) {
+        Discrete(key, value, [&](bool& v) { return ImGui::Checkbox(T(key), &v); });
+    }
+    /// A `u32` the file uses as an on/off switch.
+    void CheckU32(const char* key, u32& value) {
+        Discrete(key, value, [&](u32& v) {
+            bool on = v != 0;
+            if (!ImGui::Checkbox(T(key), &on))
+                return false;
+            v = on ? 1u : 0u;
+            return true;
+        });
+    }
+    template <class E>
+    void Enum(const char* key, E& value, std::span<const char* const> keys) {
+        Discrete(key, value, [&](E& v) {
+            i32 index = static_cast<i32>(v);
+            if (!ui::KeyCombo(T(key), index, keys))
+                return false;
+            v = static_cast<E>(index);
+            return true;
+        });
+    }
+    /// A flag word: a checkbox per named bit, then the word itself in hex, so a
+    /// bit nobody has named is still reachable and still round-trips.
+    void Bits(const char* key, u32& word, std::span<const BitName> names) {
+        ImGui::PushID(key);
+        ImGui::SeparatorText(T(key));
+        for (const BitName& name : names) {
+            Discrete(name.key, word, [&](u32& v) {
+                bool on = (v & name.bit) != 0;
+                if (!ImGui::Checkbox(T(name.key), &on))
+                    return false;
+                v = on ? (v | name.bit) : (v & ~name.bit);
+                return true;
+            });
+        }
+        Live("edit.field.flag_word", word, [&](u32& v) {
+            return ImGui::InputScalar(T("edit.field.flag_word"), ImGuiDataType_U32, &v, nullptr,
+                                      nullptr, "%08X", ImGuiInputTextFlags_CharsHexadecimal);
+        });
+        ImGui::PopID();
+    }
+    /// A collider's kind, through `SetCollisionKind`, so a switch to a sphere
+    /// lands it on the node.
+    void CollisionKind(const char* key, wem::CollisionShapeDesc& shape) {
+        Discrete(key, shape, [&](wem::CollisionShapeDesc& v) {
+            i32 index = static_cast<i32>(v.kind);
+            if (!ui::KeyCombo(T(key), index, kCollisionShapeKeys))
+                return false;
+            edit::SetCollisionKind(tree_, node_, v, static_cast<wem::CollisionShapeKind>(index));
+            return true;
+        });
+    }
+    /// A node flag that must not move the node (`SetNodePropsInPlace`).
+    void NodeFlagInPlace(const char* key, wem::NodeFlags bit) {
+        bool on = wem::hasFlag(tree_.nodes[node_].flags, bit);
+        ImGui::PushID(key);
+        if (ImGui::Checkbox(T(key), &on)) {
+            edit::NodeProps props = edit::CaptureNodeProps(tree_, node_);
+            const u32 flags = static_cast<u32>(props.flags);
+            props.flags = static_cast<wem::NodeFlags>(on ? flags | static_cast<u32>(bit)
+                                                         : flags & ~static_cast<u32>(bit));
+            session_.Commit(edit::SetNodePropsInPlace(tree_, node_, std::move(props)));
+        }
+        ImGui::PopID();
+    }
+    /// A `Model::materialSlots` index.
+    void Material(const char* key, u32& slot) {
+        const std::vector<std::string>* slots = nullptr;
+        const wem::Document& document = session_.Document();
+        if (session_.ModelIndex() < document.models.size())
+            slots = &document.models[session_.ModelIndex()].materialSlots;
+        const auto label = [&](u32 i) {
+            char buffer[160];
+            std::snprintf(buffer, sizeof(buffer), "[%u] %s", i,
+                          slots && i < slots->size() ? (*slots)[i].c_str() : "");
+            return std::string(buffer);
+        };
+        Index(key, slot, slots ? static_cast<u32>(slots->size()) : 0u, label);
+    }
+    /// A `Document::textures` index.
+    void Texture(const char* key, u32& texture) {
+        const std::vector<wem::TextureRef>& textures = session_.Document().textures;
+        const auto label = [&](u32 i) {
+            char buffer[288];
+            if (i < textures.size() && !textures[i].path.empty())
+                std::snprintf(buffer, sizeof(buffer), "[%u] %s", i, textures[i].path.c_str());
+            else if (i < textures.size())
+                std::snprintf(buffer, sizeof(buffer), "[%u] %s %u", i,
+                              T("edit.field.replaceable_id"), textures[i].replaceableId);
+            else
+                std::snprintf(buffer, sizeof(buffer), "[%u]", i);
+            return std::string(buffer);
+        };
+        Index(key, texture, static_cast<u32>(textures.size()), label);
+    }
+    /// A node index. @p kind limits it to the kind the link has to point at
+    /// (`EmitterLink`'s rule); `Count` takes any node.
+    void NodeLink(const char* key, u32& target, wem::NodeKind kind) {
+        Discrete(key, target, [&](u32& v) {
+            bool changed = false;
+            const std::string preview = v < tree_.size() ? NodeInspector::NodeLabel(tree_, v)
+                                                         : std::string(T("edit.panel.none"));
+            if (ImGui::BeginCombo(T(key), preview.c_str())) {
+                if (ImGui::Selectable(T("edit.panel.none"), v == wem::kInvalidNode)) {
+                    v = wem::kInvalidNode;
+                    changed = true;
+                }
+                for (u32 i = 0; i < tree_.size(); ++i) {
+                    if (i == node_ || (kind != wem::NodeKind::Count && tree_.nodes[i].kind != kind))
+                        continue;
+                    ImGui::PushID(static_cast<i32>(i));
+                    if (ImGui::Selectable(NodeInspector::NodeLabel(tree_, i).c_str(), v == i)) {
+                        v = i;
+                        changed = true;
+                    }
+                    ImGui::PopID();
+                }
+                ImGui::EndCombo();
+            }
+            return changed;
+        });
+    }
+
+    wem::NodeTree& Tree() {
+        return tree_;
+    }
+
+private:
+    template <class V, class Widget>
+    void Live(const char* id, V& field, Widget&& widget) {
+        ImGui::PushID(id);
+        V value = field;
+        const bool changed = widget(value);
+        if (ImGui::IsItemActivated())
+            panel_.BeginGesture(tree_, node_, Gesture::Payload);
+        if (changed) {
+            // A change with no activation first still gets its "before":
+            // nothing has been written yet, and BeginGesture is a no-op for a
+            // gesture that is already open.
+            panel_.BeginGesture(tree_, node_, Gesture::Payload);
+            field = std::move(value);
+        }
+        if (ImGui::IsItemDeactivated())
+            panel_.EndGesture(session_, tree_);
+        ImGui::PopID();
+    }
+
+    template <class V, class Widget>
+    void Discrete(const char* id, V& field, Widget&& widget) {
+        ImGui::PushID(id);
+        V value = field;
+        if (widget(value)) {
+            edit::NodeProps before = edit::CaptureNodeProps(tree_, node_);
+            field = std::move(value);
+            session_.Commit(edit::MakePropsEdit(tree_, node_, std::move(before)));
+        }
+        ImGui::PopID();
+    }
+
+    template <class Label>
+    void Index(const char* key, u32& index, u32 count, Label&& label) {
+        Discrete(key, index, [&](u32& v) {
+            bool changed = false;
+            const std::string preview = v < count ? label(v) : std::string(T("edit.panel.none"));
+            if (ImGui::BeginCombo(T(key), preview.c_str())) {
+                if (ImGui::Selectable(T("edit.panel.none"), v == wem::kInvalidIndex)) {
+                    v = wem::kInvalidIndex;
+                    changed = true;
+                }
+                for (u32 i = 0; i < count; ++i) {
+                    ImGui::PushID(static_cast<i32>(i));
+                    if (ImGui::Selectable(label(i).c_str(), v == i)) {
+                        v = i;
+                        changed = true;
+                    }
+                    ImGui::PopID();
+                }
+                ImGui::EndCombo();
+            }
+            return changed;
+        });
+    }
+
+    NodeInspector& panel_;
+    edit::EditSession& session_;
+    wem::NodeTree& tree_;
+    u32 node_;
+};
+
+// ============================================================================
+// The forms
+// ============================================================================
+
+namespace {
+
+using Fields = NodeInspector::Fields;
+
+void BoneForm(Fields& f, wem::BonePayload& bone) {
+    f.Vec3("edit.panel.bounds_min", bone.bounds.minimum, 0.05f);
+    f.Vec3("edit.panel.bounds_max", bone.bounds.maximum, 0.05f);
+    f.Positive("edit.panel.radius", bone.sphere.radius, 0.05f);
+}
+
+void AttachmentForm(Fields& f, wem::AttachmentPayload& attach, const wem::Document& document) {
+    f.Text("edit.panel.asset", attach.asset.path);
+    // A `Document::models` index, not a node: what the attach point carries.
+    std::string rider = T("edit.panel.none");
+    if (attach.model < document.models.size()) {
+        char buffer[160];
+        std::snprintf(buffer, sizeof(buffer), "[%u] %s", attach.model,
+                      document.models[attach.model].name.c_str());
+        rider = buffer;
+    }
+    ImGui::LabelText(T("edit.panel.child_model"), "%s", rider.c_str());
+}
+
+void LightForm(Fields& f, wem::LightPayload& light) {
+    f.Enum("edit.panel.light.kind", light.kind, kLightKeys);
+    f.Color3("edit.panel.color", light.color);
+    f.Float("edit.panel.intensity", light.intensity, 0.01f);
+    f.Positive("edit.panel.atten_start", light.attenuationStart, 0.5f);
+    f.Positive("edit.panel.atten_end", light.attenuationEnd, 0.5f);
+    f.Float("edit.panel.hotspot", light.hotSpot, 0.5f);
+    f.Float("edit.panel.falloff", light.falloff, 0.5f);
+}
+
+void CameraForm(Fields& f, wem::CameraPayload& camera) {
+    f.Float("edit.panel.fov", camera.fov, 0.5f);
+    f.Positive("edit.panel.near_clip", camera.nearClip, 0.5f);
+    f.Positive("edit.panel.far_clip", camera.farClip, 0.5f);
+}
+
+void CollisionForm(Fields& f, wem::CollisionShapeDesc& shape) {
+    f.CollisionKind("edit.panel.shape", shape);
+    // A sphere's lone vertex is its centre in MODEL space, and need not be the
+    // pivot (arthas2's chest sphere is 65 units off its node); every other
+    // shape stores corners around the pivot, which is what the two below are.
+    const bool round = shape.kind == wem::CollisionShapeKind::Sphere ||
+                       shape.kind == wem::CollisionShapeKind::Capsule ||
+                       shape.kind == wem::CollisionShapeKind::Cylinder;
+    if (shape.kind == wem::CollisionShapeKind::Sphere) {
+        f.Offset("edit.panel.centre", shape.sphere.center, 0.05f);
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
+            ImGui::SetTooltip("%s", T("edit.panel.centre.tip"));
+    }
+    if (round)
+        f.Positive("edit.panel.radius", shape.sphere.radius, 0.05f);
+    if (shape.kind != wem::CollisionShapeKind::Sphere) {
+        f.Vec3("edit.panel.bounds_min", shape.box.minimum, 0.05f);
+        f.Vec3("edit.panel.bounds_max", shape.box.maximum, 0.05f);
+    }
+    if (shape.kind == wem::CollisionShapeKind::Capsule ||
+        shape.kind == wem::CollisionShapeKind::Cylinder)
+        f.Positive("edit.panel.height", shape.height, 0.05f);
+}
+
+// ---- Warcraft III ----
+
+void Wc3Particle1Form(Fields& f, wem::Wc3ParticleEmitter1Payload& pe) {
+    if (f.Begin("edit.section.emission", true)) {
+        f.Positive("edit.field.emission_rate", pe.emissionRate, 0.1f);
+        f.Float("edit.field.speed", pe.speed, 0.5f);
+        f.Float("edit.field.gravity", pe.gravity, 0.5f);
+        // `PREM` stores its two angles in radians, unlike `PRE2`'s latitude.
+        f.Angle("edit.field.longitude", pe.longitude);
+        f.Angle("edit.field.latitude", pe.latitude);
+        f.Positive("edit.field.lifespan", pe.lifespan, 0.01f);
+        f.End();
+    }
+    if (f.Begin("edit.section.particle", true)) {
+        f.Text("edit.field.spawn_model", pe.spawnModel.path);
+        f.Check("edit.field.uses_mdl", pe.usesMdl);
+        f.Check("edit.field.uses_tga", pe.usesTga);
+        f.End();
+    }
+}
+
+void Wc3Particle2Form(Fields& f, wem::Wc3ParticleEmitter2Payload& pe) {
+    if (f.Begin("edit.section.emission", true)) {
+        f.Positive("edit.field.emission_rate", pe.emissionRate, 0.1f);
+        f.Float("edit.field.speed", pe.speed, 0.5f);
+        f.Positive("edit.field.variation", pe.variation, 0.01f);
+        f.Float("edit.field.latitude", pe.latitude, 0.5f, 0.0f, 0.0f, "%.2f\xC2\xB0");
+        f.Float("edit.field.gravity", pe.gravity, 0.5f);
+        f.Positive("edit.field.lifespan", pe.lifespan, 0.01f);
+        // The emission area the viewport draws (node_shapes.h): length along
+        // the node's X, width along its Y.
+        f.Positive("edit.field.width", pe.width, 0.5f);
+        f.Positive("edit.field.length", pe.length, 0.5f);
+        f.Check("edit.field.squirt", pe.squirt);
+        f.Check("edit.field.line_emitter", pe.lineEmitter);
+        // A node flag, but only PRE2 gives it a meaning — the particles' space —
+        // so it is edited here and nowhere else, and in place: the game never
+        // reads it to place the emitter (`SetNodePropsInPlace`).
+        f.NodeFlagInPlace("edit.panel.flag.model_space", wem::NodeFlags::ModelSpace);
+        f.End();
+    }
+    if (f.Begin("edit.section.appearance", true)) {
+        f.Texture("edit.field.texture", pe.texture);
+        f.UInt("edit.field.replaceable_id", pe.replaceableId);
+        f.Enum("edit.field.filter", pe.filter, kFilterKeys);
+        f.Int("edit.field.priority_plane", pe.priorityPlane);
+        f.Check("edit.field.unshaded", pe.unshaded);
+        f.Check("edit.field.unfogged", pe.unfogged);
+        f.Check("edit.field.sort_far_z", pe.sortPrimsFarZ);
+        f.Check("edit.field.xy_quad", pe.xyQuad);
+        f.End();
+    }
+    if (f.Begin("edit.section.segments")) {
+        f.Float("edit.field.middle_time", pe.time, 0.005f, 0.0f, 1.0f);
+        const std::pair<const char*, wem::Wc3ParticleSegment*> stages[] = {
+            {"edit.field.stage_start", &pe.start},
+            {"edit.field.stage_middle", &pe.middle},
+            {"edit.field.stage_end", &pe.end},
+        };
+        for (const auto& [key, segment] : stages) {
+            ImGui::PushID(key);
+            ImGui::SeparatorText(T(key));
+            f.Color3("edit.panel.color", segment->color);
+            f.U8("edit.field.alpha", segment->alpha);
+            f.Positive("edit.field.size", segment->scaling, 0.5f);
+            ImGui::PopID();
+        }
+        f.End();
+    }
+    if (f.Begin("edit.section.head_tail")) {
+        f.Enum("edit.field.head_or_tail", pe.headOrTail, kHeadTailKeys);
+        f.Positive("edit.field.tail_length", pe.tailLength, 0.05f);
+        f.End();
+    }
+    if (f.Begin("edit.section.flipbook")) {
+        f.UInt("edit.field.rows", pe.rows, 1, 256, 0.05f);
+        f.UInt("edit.field.columns", pe.columns, 1, 256, 0.05f);
+        f.Interval("edit.field.head_life", pe.headLife);
+        f.Interval("edit.field.head_decay", pe.headDecay);
+        f.Interval("edit.field.tail_life", pe.tailLife);
+        f.Interval("edit.field.tail_decay", pe.tailDecay);
+        f.End();
+    }
+}
+
+void Wc3RibbonForm(Fields& f, wem::Wc3RibbonEmitterPayload& ribbon) {
+    if (f.Begin("edit.section.emission", true)) {
+        // The span the viewport draws (node_shapes.h).
+        f.Positive("edit.field.height_above", ribbon.heightAbove, 0.5f);
+        f.Positive("edit.field.height_below", ribbon.heightBelow, 0.5f);
+        f.UInt("edit.field.emission_rate", ribbon.emissionRate);
+        f.Positive("edit.field.lifespan", ribbon.lifespan, 0.01f);
+        f.Float("edit.field.gravity", ribbon.gravity, 0.5f);
+        f.End();
+    }
+    if (f.Begin("edit.section.appearance", true)) {
+        f.Material("edit.field.material", ribbon.materialSlot);
+        f.Color3("edit.panel.color", ribbon.color);
+        f.Float("edit.field.alpha", ribbon.alpha, 0.005f, 0.0f, 1.0f);
+        f.UInt("edit.field.rows", ribbon.rows, 1, 256, 0.05f);
+        f.UInt("edit.field.columns", ribbon.columns, 1, 256, 0.05f);
+        f.UInt("edit.field.texture_slot", ribbon.textureSlot, 0, 0xFFFFu, 0.05f);
+        f.End();
+    }
+}
+
+// ---- StarCraft II ----
+//
+// Values stay in StarCraft II's basis (WEM §6.4 rebases the node, not the
+// system's parameters), so a direction here is SC2's, not the viewport's.
+
+/// The fields a `PAR_` and a `RIB_` both carry under the same names.
+template <class Payload>
+void Sc2Motion(Fields& f, Payload& p) {
+    f.Prop("edit.field.speed", p.initialSpeed);
+    f.Prop("edit.field.speed_random", p.initialSpeedRandom);
+    f.Prop("edit.field.yaw", p.initialYaw);
+    f.Prop("edit.field.pitch", p.initialPitch);
+    f.Prop("edit.field.spread_horizontal", p.initialHorizontal);
+    f.Prop("edit.field.spread_vertical", p.initialVertical);
+    f.Prop("edit.field.particle_velocity", p.particleVelocity);
+    f.Float("edit.field.gravity", p.gravity, 0.05f);
+    f.Float("edit.field.drag", p.drag, 0.005f);
+    f.Float("edit.field.mass", p.mass, 0.005f);
+    f.Float("edit.field.mass_random", p.massRandom, 0.005f);
+    f.Float("edit.field.mass_size", p.massSizeMultiplier, 0.005f);
+    f.Mask16("edit.field.local_forces", p.localForces);
+    f.Mask16("edit.field.world_forces", p.worldForces);
+    f.Mask16("edit.field.local_forces_fallback", p.localForcesFallback);
+    f.Mask16("edit.field.world_forces_fallback", p.worldForcesFallback);
+    f.Float("edit.field.force_mass", p.worldForcesMassMultiplier, 0.005f);
+}
+
+template <class Payload>
+void Sc2Noise(Fields& f, Payload& p) {
+    f.Float("edit.field.amplitude", p.noiseAmplitude, 0.005f);
+    f.Float("edit.field.frequency", p.noiseFrequency, 0.005f);
+    f.Float("edit.field.coherence", p.noiseCoherence, 0.005f);
+    f.Float("edit.field.edge", p.noiseEdge, 0.005f);
+}
+
+template <class Payload>
+void Sc2Colours(Fields& f, Payload& p) {
+    f.PropColor("edit.field.stage_start", p.colorStart);
+    f.PropColor("edit.field.stage_middle", p.colorMid);
+    f.PropColor("edit.field.stage_end", p.colorEnd);
+    f.Float("edit.field.middle_time", p.colorMidTime, 0.005f, 0.0f, 1.0f);
+    f.Float("edit.field.middle_hold", p.colorMidHoldTime, 0.005f, 0.0f, 1.0f);
+    f.Float("edit.field.alpha_middle_time", p.alphaMidTime, 0.005f, 0.0f, 1.0f);
+    f.Float("edit.field.alpha_middle_hold", p.alphaMidHoldTime, 0.005f, 0.0f, 1.0f);
+    f.Enum("edit.field.smoothing", p.colorSmoothing, kSmoothingKeys);
+}
+
+void Sc2ParticleForm(Fields& f, wem::Sc2ParticleEmitterPayload& pe) {
+    if (pe.isCopy()) {
+        // A `PARC`: another emission point of the source system. It reads its
+        // own rate and squirt and nothing else, so nothing else is offered.
+        const wem::NodeTree& tree = f.Tree();
+        ImGui::LabelText(T("edit.field.copy_of"), "%s",
+                         pe.copyOf < tree.size() ? NodeInspector::NodeLabel(tree, pe.copyOf).c_str()
+                                                 : T("edit.panel.none"));
+        f.Prop("edit.field.emission_rate", pe.emissionRate, 0.1f);
+        f.Prop("edit.field.squirt_amount", pe.squirtAmount);
+        ImGui::TextWrapped("%s", T("edit.panel.copy_note"));
+        return;
+    }
+
+    f.Material("edit.field.material", pe.materialSlot);
+
+    if (f.Begin("edit.section.emission", true)) {
+        f.Prop("edit.field.emission_rate", pe.emissionRate, 0.1f);
+        f.Prop("edit.field.squirt_amount", pe.squirtAmount);
+        f.UInt("edit.field.max_particles", pe.maxParticles);
+        f.Enum("edit.panel.shape", pe.emitterShape, kEmitShapeKeys);
+        f.Prop("edit.field.shape_outer", pe.shapeOuter);
+        f.Prop("edit.field.shape_inner", pe.shapeInner);
+        f.Prop("edit.field.outer_radius", pe.outerRadius);
+        f.Prop("edit.field.inner_radius", pe.innerRadius);
+        if (!pe.splinePoints.empty() && ImGui::TreeNode(T("edit.field.spline_points"))) {
+            for (usize i = 0; i < pe.splinePoints.size(); ++i) {
+                char index[16];
+                std::snprintf(index, sizeof(index), "%zu", i + 1);
+                ImGui::PushID(static_cast<i32>(i));
+                f.Vec3(index, pe.splinePoints[i].initValue, 0.01f);
+                ImGui::PopID();
+            }
+            ImGui::TreePop();
+        }
+        if (!pe.shapeSections.empty()) {
+            std::string list;
+            for (const u32 section : pe.shapeSections)
+                list += (list.empty() ? "" : ", ") + std::to_string(section);
+            ImGui::LabelText(T("edit.field.mesh_sections"), "%s", list.c_str());
+        }
+        f.End();
+    }
+    if (f.Begin("edit.section.motion")) {
+        Sc2Motion(f, pe);
+        f.UInt("edit.field.velocity_type", pe.velocityType, 0, 0xFFFFFFFFu, 0.05f);
+        f.Float("edit.field.wind", pe.windMultiplier, 0.005f);
+        f.End();
+    }
+    if (f.Begin("edit.section.lifetime")) {
+        f.Prop("edit.field.lifespan", pe.lifetime);
+        f.Prop("edit.field.lifespan_random", pe.lifetimeRandom);
+        f.Float("edit.field.kill_radius", pe.killRadius, 0.05f);
+        f.End();
+    }
+    if (f.Begin("edit.section.size")) {
+        f.Prop("edit.field.size", pe.sizeAnimation);
+        f.CheckU32("edit.field.randomise", pe.sizeRandomEnable);
+        f.Prop("edit.field.random", pe.sizeRandomAnimation);
+        f.Float("edit.field.middle_time", pe.sizeMidTime, 0.005f, 0.0f, 1.0f);
+        f.Float("edit.field.middle_hold", pe.sizeMidHoldTime, 0.005f, 0.0f, 1.0f);
+        f.Enum("edit.field.smoothing", pe.sizeSmoothing, kSmoothingKeys);
+        f.End();
+    }
+    if (f.Begin("edit.section.colour")) {
+        Sc2Colours(f, pe);
+        f.CheckU32("edit.field.randomise", pe.colorRandomEnable);
+        if (ImGui::TreeNode(T("edit.field.random"))) {
+            f.PropColor("edit.field.stage_start", pe.colorStartRandom);
+            f.PropColor("edit.field.stage_middle", pe.colorMidRandom);
+            f.PropColor("edit.field.stage_end", pe.colorEndRandom);
+            ImGui::TreePop();
+        }
+        f.CheckU32("edit.field.randomise_alpha", pe.alphaRandomEnable);
+        f.Prop("edit.field.alpha_threshold", pe.alphaThreshold);
+        f.End();
+    }
+    if (f.Begin("edit.section.rotation")) {
+        f.Prop("edit.panel.rotation", pe.rotationAnimation);
+        f.CheckU32("edit.field.randomise", pe.rotationRandomEnable);
+        f.Prop("edit.field.random", pe.rotationRandomAnimation);
+        f.Float("edit.field.middle_time", pe.rotationMidTime, 0.005f, 0.0f, 1.0f);
+        f.Float("edit.field.middle_hold", pe.rotationMidHoldTime, 0.005f, 0.0f, 1.0f);
+        f.Enum("edit.field.smoothing", pe.rotationSmoothing, kSmoothingKeys);
+        f.Bits("edit.field.rotation_flags", pe.rotationFlags, kRotationBits);
+        f.End();
+    }
+    if (f.Begin("edit.section.flipbook")) {
+        f.U16("edit.field.columns", pe.flipbookColumns);
+        f.U16("edit.field.rows", pe.flipbookRows);
+        f.Float("edit.field.column_size", pe.flipbookColumnFraction, 0.005f);
+        f.Float("edit.field.row_size", pe.flipbookRowFraction, 0.005f);
+        f.U8("edit.field.start_first", pe.flipbookStartInitIndex);
+        f.U8("edit.field.start_last", pe.flipbookStartStopIndex);
+        f.U8("edit.field.end_first", pe.flipbookEndInitIndex);
+        f.U8("edit.field.end_last", pe.flipbookEndStopIndex);
+        f.Float("edit.field.middle_time", pe.flipbookMidTime, 0.005f, 0.0f, 1.0f);
+        f.End();
+    }
+    if (f.Begin("edit.section.instance")) {
+        f.Enum("edit.field.instance_type", pe.instanceType, kInstanceKeys);
+        f.Float("edit.field.tail_length", pe.tailLength, 0.01f);
+        f.Vec3("edit.field.instance_angle", pe.instanceAngle, 0.01f);
+        f.Float("edit.field.instance_distance", pe.instanceDistance, 0.01f);
+        f.Prop("edit.field.uv_offset", pe.uvOffset);
+        f.Prop("edit.field.uv_angle", pe.uvAngle);
+        f.Prop("edit.field.uv_tiling", pe.uvTiling);
+        if (!pe.models.empty() && ImGui::TreeNode(T("edit.field.models"))) {
+            for (usize i = 0; i < pe.models.size(); ++i) {
+                char index[16];
+                std::snprintf(index, sizeof(index), "%zu", i + 1);
+                ImGui::PushID(static_cast<i32>(i));
+                f.Text(index, pe.models[i].path);
+                ImGui::PopID();
+            }
+            ImGui::TreePop();
+        }
+        f.End();
+    }
+    if (f.Begin("edit.section.noise")) {
+        Sc2Noise(f, pe);
+        f.End();
+    }
+    if (f.Begin("edit.section.variation")) {
+        f.Variation("edit.field.pitch", pe.pitch);
+        f.Variation("edit.field.yaw", pe.yaw);
+        f.Variation("edit.field.speed", pe.speed);
+        f.Variation("edit.field.size", pe.size);
+        f.Variation("edit.field.alpha", pe.alpha);
+        f.Variation("edit.panel.color", pe.color);
+        f.Variation("edit.panel.rotation", pe.rotation);
+        f.Variation("edit.field.spread_horizontal", pe.horizontal);
+        f.Variation("edit.field.spread_vertical", pe.vertical);
+        f.End();
+    }
+    if (f.Begin("edit.section.collision")) {
+        f.Float("edit.field.bounce", pe.bounce, 0.005f);
+        f.Float("edit.field.friction", pe.friction, 0.005f);
+        f.NodeLink("edit.field.spawn_emitter", pe.collisionSpawn, wem::NodeKind::Sc2ParticleEmitter);
+        f.UInt("edit.field.spawn_min", pe.collisionSpawnMin);
+        f.UInt("edit.field.spawn_max", pe.collisionSpawnMax);
+        f.Float("edit.field.spawn_chance", pe.collisionSpawnChance, 0.005f, 0.0f, 1.0f);
+        f.Float("edit.field.spawn_energy", pe.collisionSpawnEnergy, 0.005f);
+        f.UInt("edit.field.die_bounce", pe.collisionDieBounce);
+        f.NodeLink("edit.field.bounce_ribbon", pe.ribbonLink, wem::NodeKind::Sc2RibbonEmitter);
+        f.Float("edit.field.bounce_ribbon_chance", pe.spawnRibbonOnBounceChance, 0.005f, 0.0f,
+                1.0f);
+        f.End();
+    }
+    if (f.Begin("edit.section.trail")) {
+        f.NodeLink("edit.field.trail_emitter", pe.trailLink, wem::NodeKind::Sc2ParticleEmitter);
+        f.Float("edit.field.trail_chance", pe.trailChance, 0.005f, 0.0f, 1.0f);
+        f.Prop("edit.field.trail_rate", pe.trailEmissionRate, 0.1f);
+        f.End();
+    }
+    if (f.Begin("edit.panel.section.flags")) {
+        f.Bits("edit.field.flags", pe.flags, kParticleBits);
+        f.Bits("edit.field.extra_flags", pe.additionalFlags, kExtraBits);
+        f.End();
+    }
+    if (f.Begin("edit.section.other")) {
+        f.Prop("edit.field.lower_bound", pe.lowerBound);
+        f.Prop("edit.field.upper_bound", pe.upperBound);
+        f.Prop("edit.field.phase_shift", pe.phaseShift);
+        f.UInt("edit.field.lod_reduce", pe.lodReduce, 0, 0xFFFFFFFFu, 0.05f);
+        f.UInt("edit.field.lod_cut", pe.lodCut, 0, 0xFFFFFFFFu, 0.05f);
+        f.Int("edit.field.splat_projector", pe.splatProjectionIndex);
+        f.Float("edit.field.splat_chance", pe.splatChance, 0.005f, 0.0f, 1.0f);
+        f.UInt("edit.field.gravity_x", pe.gravityX);
+        f.UInt("edit.field.gravity_y", pe.gravityY);
+        f.UInt("edit.field.index_plus_length", pe.indexPlusLength);
+        f.Float("edit.field.noise_smoothness", pe.noiseSmoothness, 0.005f);
+        f.End();
+    }
+}
+
+void Sc2RibbonForm(Fields& f, wem::Sc2RibbonEmitterPayload& ribbon) {
+    f.Material("edit.field.material", ribbon.materialSlot);
+
+    if (f.Begin("edit.section.shape", true)) {
+        f.Enum("edit.field.ribbon_type", ribbon.ribbonType, kRibbonTypeKeys);
+        f.UInt("edit.field.emitter_shape", ribbon.emitterShape, 0, 0xFFFFFFFFu, 0.05f);
+        f.Float("edit.field.divisions", ribbon.divisions, 0.05f);
+        f.UInt("edit.field.edges", ribbon.edges, 0, 0xFFFFFFFFu, 0.05f);
+        f.Float("edit.field.inner_radius", ribbon.innerRadius, 0.01f);
+        f.Prop("edit.field.max_length", ribbon.maxLength);
+        f.Prop("edit.field.active", ribbon.active);
+        f.End();
+    }
+    if (f.Begin("edit.section.motion")) {
+        Sc2Motion(f, ribbon);
+        f.Float("edit.field.gravity_x", ribbon.gravityX, 0.05f);
+        f.Float("edit.field.gravity_y", ribbon.gravityY, 0.05f);
+        f.Float("edit.field.friction", ribbon.friction, 0.005f);
+        f.Float("edit.field.bounce", ribbon.bounce, 0.005f);
+        f.End();
+    }
+    if (f.Begin("edit.section.lifetime")) {
+        f.Prop("edit.field.lifespan", ribbon.lifetime);
+        f.Prop("edit.field.lifespan_random", ribbon.lifetimeRandom);
+        f.UInt("edit.field.kill_radius", ribbon.killRadius); // a u32 in RIB_
+        f.End();
+    }
+    if (f.Begin("edit.section.size")) {
+        f.Prop("edit.field.size", ribbon.sizeAnimation);
+        f.Float("edit.field.middle_time", ribbon.sizeMidTime, 0.005f, 0.0f, 1.0f);
+        f.Float("edit.field.middle_hold", ribbon.sizeMidHoldTime, 0.005f, 0.0f, 1.0f);
+        f.Enum("edit.field.smoothing", ribbon.sizeSmoothing, kSmoothingKeys);
+        f.End();
+    }
+    if (f.Begin("edit.section.colour")) {
+        Sc2Colours(f, ribbon);
+        f.End();
+    }
+    if (f.Begin("edit.section.rotation")) {
+        f.Prop("edit.panel.rotation", ribbon.rotationAnimation);
+        f.Float("edit.field.middle_time", ribbon.rotationMidTime, 0.005f, 0.0f, 1.0f);
+        f.Float("edit.field.middle_hold", ribbon.rotationMidHoldTime, 0.005f, 0.0f, 1.0f);
+        f.End();
+    }
+    if (f.Begin("edit.section.noise")) {
+        Sc2Noise(f, ribbon);
+        f.End();
+    }
+    if (f.Begin("edit.section.variation")) {
+        f.Variation("edit.field.yaw", ribbon.yaw);
+        f.Variation("edit.field.pitch", ribbon.pitch);
+        f.Variation("edit.field.speed", ribbon.speed);
+        f.Variation("edit.field.size", ribbon.size);
+        f.Variation("edit.field.alpha", ribbon.alpha);
+        f.End();
+    }
+    if (!ribbon.splinePoints.empty() && f.Begin("edit.section.spline")) {
+        for (usize i = 0; i < ribbon.splinePoints.size(); ++i) {
+            wem::Sc2RibbonSplinePoint& point = ribbon.splinePoints[i];
+            char title[32];
+            std::snprintf(title, sizeof(title), "%zu", i + 1);
+            ImGui::PushID(static_cast<i32>(i));
+            if (ImGui::TreeNode(title)) {
+                f.NodeLink("edit.field.spline_bone", point.node, wem::NodeKind::Count);
+                f.Vec3("edit.field.emission_offset", point.emissionOffset, 0.01f);
+                f.Vec3("edit.field.emission_vector", point.emissionVector, 0.01f);
+                f.Prop("edit.field.velocity", point.velocity);
+                f.Prop("edit.field.velocity_base", point.velocityBaseFactor);
+                f.Prop("edit.field.velocity_end", point.velocityEndFactor);
+                f.Prop("edit.field.yaw", point.yaw);
+                f.Prop("edit.field.pitch", point.pitch);
+                f.Variation("edit.field.yaw", point.yawVariation);
+                f.Variation("edit.field.pitch", point.pitchVariation);
+                f.Variation("edit.field.velocity", point.velocityVariation);
+                f.Float("edit.field.vector_norm", point.emissionVectorNormFactor, 0.0001f);
+                f.Float("edit.field.velocity_norm", point.velocityNormFactor, 0.0001f);
+                ImGui::TreePop();
+            }
+            ImGui::PopID();
+        }
+        f.End();
+    }
+    if (f.Begin("edit.panel.section.flags")) {
+        f.Bits("edit.field.flags", ribbon.flags, kRibbonBits);
+        f.Bits("edit.field.extra_flags", ribbon.additionalFlags, kExtraBits);
+        f.End();
+    }
+    if (f.Begin("edit.section.other")) {
+        f.Prop("edit.field.overlay", ribbon.overlay);
+        f.UInt("edit.field.lod_reduce", ribbon.lodReduce, 0, 0xFFFFFFFFu, 0.05f);
+        f.UInt("edit.field.lod_cut", ribbon.lodCut, 0, 0xFFFFFFFFu, 0.05f);
+        f.UInt("edit.field.index_plus_length", ribbon.indexPlusLength);
+        f.Int("edit.field.legacy_value", ribbon.deprecatedUnknown);
+        f.End();
+    }
+}
+
+} // namespace
+
+// ============================================================================
+// The dispatch
+// ============================================================================
+
+void NodeInspector::BuildPayload(edit::EditSession& session, wem::NodeTree& tree, u32 node) {
+    wem::Node& self = tree.nodes[node];
+
+    // `kind` and the payload alternative are redundant by design and a file is
+    // allowed to disagree about them — it is a validation rule, not a parse
+    // error. Reading the wrong alternative out of the variant is not.
+    if (!self.payloadMatchesKind()) {
+        ImGui::TextWrapped("%s", T("edit.panel.payload_mismatch"));
+        return;
+    }
+
+    Fields f(*this, session, tree, node);
+    ImGui::PushItemWidth(-kFieldLabelWidth);
+    switch (self.kind) {
+    case wem::NodeKind::Bone:
+        BoneForm(f, std::get<wem::BonePayload>(self.payload));
+        break;
+    case wem::NodeKind::Attachment:
+        AttachmentForm(f, std::get<wem::AttachmentPayload>(self.payload), session.Document());
+        break;
+    case wem::NodeKind::Light:
+        LightForm(f, std::get<wem::LightPayload>(self.payload));
+        break;
+    case wem::NodeKind::Camera:
+        CameraForm(f, std::get<wem::CameraPayload>(self.payload));
+        break;
+    case wem::NodeKind::ParticleEmitter:
+        f.Text("edit.panel.system", std::get<wem::ParticlePayload>(self.payload).system.path);
+        break;
+    case wem::NodeKind::RibbonEmitter:
+        f.Text("edit.panel.system", std::get<wem::RibbonPayload>(self.payload).system.path);
+        break;
+    case wem::NodeKind::Event:
+        f.Id("edit.panel.event_id", std::get<wem::EventPayload>(self.payload).id);
+        break;
+    case wem::NodeKind::CollisionShape:
+        CollisionForm(f, std::get<wem::CollisionPayload>(self.payload).shape);
+        break;
+    case wem::NodeKind::Wc3ParticleEmitter1:
+        Wc3Particle1Form(f, std::get<wem::Wc3ParticleEmitter1Payload>(self.payload));
+        break;
+    case wem::NodeKind::Wc3ParticleEmitter2:
+        Wc3Particle2Form(f, std::get<wem::Wc3ParticleEmitter2Payload>(self.payload));
+        break;
+    case wem::NodeKind::Wc3RibbonEmitter:
+        Wc3RibbonForm(f, std::get<wem::Wc3RibbonEmitterPayload>(self.payload));
+        break;
+    case wem::NodeKind::Sc2ParticleEmitter:
+        Sc2ParticleForm(f, std::get<wem::Sc2ParticleEmitterPayload>(self.payload));
+        break;
+    case wem::NodeKind::Sc2RibbonEmitter:
+        Sc2RibbonForm(f, std::get<wem::Sc2RibbonEmitterPayload>(self.payload));
+        break;
+    default:
+        ImGui::TextWrapped("%s", T("edit.panel.no_properties"));
+        break;
+    }
+    ImGui::PopItemWidth();
+}
+
+} // namespace whiteout::flakes

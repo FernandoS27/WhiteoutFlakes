@@ -136,6 +136,16 @@ wdx_add_test(node_edit_test node_edit_test.cpp
 wdx_add_test(node_create_test node_create_test.cpp
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/edit_session.cpp"
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/node_edits.cpp")
+# G9 — removal: the one edit that renumbers the tree, and every referencer
+# (skin, sections, channels, clip events) that has to follow it.
+wdx_add_test(node_remove_test node_remove_test.cpp
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/edit_session.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/node_edits.cpp")
+# G10 — Link and Unlink: a new parent that keeps every node where it was, and
+# the reorder (with every referencer) a link under a later node needs.
+wdx_add_test(node_link_test node_link_test.cpp
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/edit_session.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/node_edits.cpp")
 # G3 — §7's picking rules, over points somebody else projected.
 wdx_add_test(node_pick_test node_pick_test.cpp
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/node_pick.cpp")
@@ -150,8 +160,9 @@ wdx_add_test(node_shapes_test node_shapes_test.cpp
 # marker lands on the model. Header-only apart from the engine.
 wdx_add_test(gizmo_math_test gizmo_math_test.cpp)
 wdx_add_test(edit_space_test edit_space_test.cpp)
-foreach(_edit_test edit_session_test node_edit_test node_create_test node_pick_test
-                   node_shapes_test gizmo_math_test edit_space_test)
+foreach(_edit_test edit_session_test node_edit_test node_create_test node_remove_test
+                   node_link_test node_pick_test node_shapes_test gizmo_math_test
+                   edit_space_test)
     target_include_directories(${_edit_test} PRIVATE
                                "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer"
                                "${WhiteoutFlakes_SOURCE_DIR}/tools/common"

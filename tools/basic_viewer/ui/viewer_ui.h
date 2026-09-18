@@ -10,6 +10,7 @@
 #include "ui/animation_window.h"
 #include "ui/export_dialogs.h"
 #include "ui/menu_bar.h"
+#include "ui/node_list_window.h"
 #include "ui/node_overlay.h"
 #include "ui/node_panel.h"
 #include "ui/open_dialog.h"
@@ -52,7 +53,8 @@ private:
     /// A host-side widget the renderer has no notion of (imgui_viewcube.h),
     /// offset below the ribbon and, with documents open, the tab strip.
     void BuildViewCube();
-    /// Undo and redo from the keyboard (Ctrl+Z, Ctrl+Y / Ctrl+Shift+Z).
+    /// Undo and redo from the keyboard (Ctrl+Z, Ctrl+Y / Ctrl+Shift+Z), and
+    /// Delete in the Nodes workspace.
     void HandleShortcuts();
     /// File ▸ Close Editor and its confirmation: discarding the buffer reloads
     /// the file from disk, so it asks when the journal is non-empty (§2.1).
@@ -73,6 +75,8 @@ private:
     /// already claimed.
     NodeInspector nodeInspector_;
     NodeOverlay nodeOverlay_;
+    /// Select from List, which the Selection group opens.
+    NodeListWindow nodeList_;
     /// Last: it hosts the menus and drives every panel above it.
     Ribbon ribbon_;
 };

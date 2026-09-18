@@ -18,6 +18,8 @@ class AnimationWindow;
 class ExportDialogs;
 class ExportWindow;
 class MenuBar;
+class NodeListWindow;
+class NodeOverlay;
 class OpenDialog;
 class SettingsWindow;
 class WowAppearance;
@@ -26,7 +28,8 @@ struct UiContext;
 class Ribbon {
 public:
     Ribbon(UiContext& ctx, MenuBar& menus, AnimationWindow& animationWindow, OpenDialog& openDialog,
-           ExportDialogs& exportDialogs, ExportWindow& exportWindow, SettingsWindow& settings);
+           ExportDialogs& exportDialogs, ExportWindow& exportWindow, SettingsWindow& settings,
+           NodeOverlay& nodeOverlay, NodeListWindow& nodeList);
 
     void Build();
 
@@ -54,6 +57,8 @@ private:
     void BuildToolsGroup();
     // ---- The Nodes workspace (EDIT_MODE_DESIGN.md §4) ----
     void BuildSelectionGroup();
+    /// Link and Unlink: the selection's parent.
+    void BuildHierarchyGroup();
     void BuildTransformGroup();
     void BuildDisplayGroup();
     void BuildWowControls(WowAppearance& wow);
@@ -72,6 +77,10 @@ private:
     ExportDialogs& exportDialogs_;
     ExportWindow& exportWindow_;
     SettingsWindow& settings_;
+    /// Link's pick lives in the viewport, and Select from List is a window of
+    /// its own; the ribbon only starts them.
+    NodeOverlay& nodeOverlay_;
+    NodeListWindow& nodeList_;
     D3EquipPopup d3Equip_;
     const char* shotPopupId_ = nullptr;
 };

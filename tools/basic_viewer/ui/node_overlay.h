@@ -2,8 +2,8 @@
 
 // ============================================================================
 // The Nodes workspace's viewport half: the markers over the model, the picking
-// that selects them, and the gizmos that move them
-// (EDIT_MODE_DESIGN.md §5.2, §6, §7, §8).
+// that selects them, the gizmos that move them, and the pick Link asks for
+// (EDIT_MODE_DESIGN.md §5.2, §6, §7, §8, §11.7).
 //
 // The picking is screen-space arithmetic over projected node positions — no GPU
 // picking pass and no readback. A Warcraft III model has nodes in the tens to
@@ -59,6 +59,18 @@ public:
         return wantsMouse_;
     }
 
+    /// Link (§11.7): the next click on a node makes it the selection's parent.
+    /// Esc, a click on empty space, or the Link button again leaves it; so does
+    /// anything that takes the selection away. No marquee, drag or gizmo while
+    /// it is up — a click means "this one".
+    void BeginLinkPick();
+    void CancelLinkPick() {
+        linkPick_ = false;
+    }
+    bool LinkPicking() const {
+        return linkPick_;
+    }
+
 private:
     /// One node, projected. Built fresh each frame: the tree is small and a
     /// cache would have to be invalidated by every edit, every camera move and
@@ -91,6 +103,11 @@ private:
     /// Hover, click, ctrl/shift, marquee and the drag-move (§7).
     void Interact(ImDrawList* dl, edit::wem::NodeTree& tree, edit::EditSession& session,
                   bool blocked);
+    /// Link's half of the frame, in place of the gizmo and `Interact`: hover
+    /// only the nodes the selection can hang off, say why the others are
+    /// refused, and link on the click.
+    void PickParent(ImDrawList* dl, edit::wem::NodeTree& tree, edit::EditSession& session,
+                    bool blocked);
 
     void BeginDrag(const edit::wem::NodeTree& tree, const edit::EditSession& session);
     void ApplyDrag(edit::wem::NodeTree& tree, const Matrix44f& delta);
@@ -109,9 +126,18 @@ private:
     /// The same points as the shape builder takes them. A member rather than a
     /// local so a frame of markers is not a frame of allocations.
     std::vector<edit::NodeShapeFrame> shapeFrames_;
+    /// Every body line the shape builder drew, in world space and then on the
+    /// screen: a collider is picked by the wireframe the user is aiming at, not
+    /// by the pivot at its centre (§7).
+    std::vector<edit::NodeBodyEdge> bodyEdges_;
+    std::vector<edit::PickSegment> bodyPicks_;
 
     u32 hovered_ = edit::wem::kInvalidNode;
     bool wantsMouse_ = false;
+    bool linkPick_ = false;
+    /// The buffer the pick was begun on, so one begun on one document tab
+    /// cannot land on the next one's tree.
+    const edit::EditSession* linkSession_ = nullptr;
 
     // ---- One drag ----
     enum class Drag : u8 { None, Marquee, Gizmo, Screen };

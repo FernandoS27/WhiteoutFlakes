@@ -67,6 +67,23 @@ void NodeSelection::Prune(u32 count) {
         primary_ = nodes_.empty() ? wem::kInvalidNode : nodes_.front();
 }
 
+void NodeSelection::Remap(const std::vector<u32>& remap) {
+    const auto through = [&](u32 node) {
+        return node < remap.size() ? remap[node] : wem::kInvalidNode;
+    };
+    std::vector<u32> kept;
+    kept.reserve(nodes_.size());
+    for (const u32 node : nodes_)
+        if (through(node) != wem::kInvalidNode)
+            kept.push_back(through(node));
+    // A removal keeps the order and a link's reorder does not.
+    std::sort(kept.begin(), kept.end());
+    nodes_ = std::move(kept);
+    primary_ = primary_ == wem::kInvalidNode ? wem::kInvalidNode : through(primary_);
+    if (primary_ == wem::kInvalidNode && !nodes_.empty())
+        primary_ = nodes_.front();
+}
+
 void NodeSelection::Invert(u32 count) {
     std::vector<u32> flipped;
     flipped.reserve(count);
@@ -75,6 +92,27 @@ void NodeSelection::Invert(u32 count) {
             flipped.push_back(i);
     nodes_ = std::move(flipped);
     primary_ = nodes_.empty() ? wem::kInvalidNode : nodes_.front();
+}
+
+u32 ListClick(NodeSelection& picks, u32 anchor, u32 node, bool ctrl, bool shift,
+              const std::vector<u32>& rows) {
+    const auto rowOf = [&](u32 n) { return std::find(rows.begin(), rows.end(), n); };
+    const auto from = rowOf(anchor);
+    const auto to = rowOf(node);
+    if (!shift || from == rows.end() || to == rows.end()) {
+        if (ctrl)
+            picks.Toggle(node);
+        else
+            picks.Set(node);
+        return node;
+    }
+    std::vector<u32> run(std::min(from, to), std::max(from, to) + 1);
+    if (ctrl)
+        picks.AddAll(run);
+    else
+        picks.SetAll(run);
+    picks.Add(node); // the row clicked is the primary, whichever end it is
+    return anchor;
 }
 
 // ---- EditJournal ------------------------------------------------------------
@@ -90,23 +128,34 @@ void EditJournal::Push(NodeEdit edit) {
     cursor_ = entries_.size();
 }
 
-bool EditJournal::Undo(wem::NodeTree& tree) {
+const NodeEdit* EditJournal::Undo(wem::Document& document, u32 model) {
     if (!CanUndo())
-        return false;
+        return nullptr;
     --cursor_;
-    UndoEdit(tree, entries_[cursor_]);
-    return true;
+    UndoEdit(document, entries_[cursor_], model);
+    return &entries_[cursor_];
 }
 
-bool EditJournal::Redo(wem::NodeTree& tree) {
+const NodeEdit* EditJournal::Redo(wem::Document& document, u32 model) {
     if (!CanRedo())
-        return false;
-    RedoEdit(tree, entries_[cursor_]);
-    ++cursor_;
-    return true;
+        return nullptr;
+    RedoEdit(document, entries_[cursor_], model);
+    return &entries_[cursor_++];
 }
 
 // ---- EditSession ------------------------------------------------------------
+
+namespace {
+
+/// Whether stepping @p edit, either way, renumbers the nodes.
+bool Renumbers(const NodeEdit& edit) {
+    if (std::holds_alternative<NodeRemoveEdit>(edit))
+        return true;
+    const auto* link = std::get_if<NodeLinkEdit>(&edit);
+    return link && !link->remap.empty();
+}
+
+} // namespace
 
 EditSession::EditSession(wem::Document document, wem::ProfileId profile)
     : document_(std::move(document)), profile_(profile) {}
@@ -126,26 +175,71 @@ const wem::NodeTree* EditSession::Nodes() const {
 bool EditSession::Commit(NodeEdit edit) {
     if (Empty(edit))
         return false;
+    numbering_ += Renumbers(edit) ? 1 : 0;
     journal_.Push(std::move(edit));
     ++revision_;
     return true;
 }
 
+bool EditSession::RemoveSelected() {
+    NodeRemoveEdit remove = RemoveNodes(document_, model_, selection_.Nodes());
+    if (remove.empty())
+        return false;
+    selection_.Remap(remove.remap);
+    return Commit(std::move(remove));
+}
+
+bool EditSession::LinkSelected(u32 parent) {
+    NodeLinkEdit link = LinkNodes(document_, model_, selection_.Nodes(), parent);
+    if (link.empty())
+        return false;
+    if (!link.remap.empty())
+        selection_.Remap(link.remap);
+    return Commit(std::move(link));
+}
+
+bool EditSession::UnlinkSelected() {
+    return LinkSelected(wem::kInvalidNode);
+}
+
 bool EditSession::Undo() {
     wem::NodeTree* tree = Nodes();
-    if (!tree || !journal_.Undo(*tree))
+    const NodeEdit* entry = tree ? journal_.Undo(document_, model_) : nullptr;
+    if (!entry)
         return false;
+    if (const auto* remove = std::get_if<NodeRemoveEdit>(entry)) {
+        // Every index the selection holds moved back up past the nodes that
+        // came back, so it is rebuilt rather than renumbered: the nodes the
+        // user deleted, selected again where they were.
+        selection_.SetAll(remove->removed);
+    }
+    if (const auto* link = std::get_if<NodeLinkEdit>(entry); link && !link->remap.empty()) {
+        // A permutation, so the way back is its inverse: the same nodes stay
+        // selected, at the indices they had.
+        std::vector<u32> back(link->remap.size(), wem::kInvalidNode);
+        for (u32 old = 0; old < link->remap.size(); ++old)
+            if (link->remap[old] < back.size())
+                back[link->remap[old]] = old;
+        selection_.Remap(back);
+    }
     // Undoing a creation drops the node the Create button had just selected.
     selection_.Prune(tree->size());
+    numbering_ += Renumbers(*entry) ? 1 : 0;
     ++revision_;
     return true;
 }
 
 bool EditSession::Redo() {
     wem::NodeTree* tree = Nodes();
-    if (!tree || !journal_.Redo(*tree))
+    const NodeEdit* entry = tree ? journal_.Redo(document_, model_) : nullptr;
+    if (!entry)
         return false;
+    if (const auto* remove = std::get_if<NodeRemoveEdit>(entry))
+        selection_.Remap(remove->remap);
+    if (const auto* link = std::get_if<NodeLinkEdit>(entry); link && !link->remap.empty())
+        selection_.Remap(link->remap);
     selection_.Prune(tree->size());
+    numbering_ += Renumbers(*entry) ? 1 : 0;
     ++revision_;
     return true;
 }

@@ -1,0 +1,34 @@
+#pragma once
+
+// ============================================================================
+// The node kinds as flat drawings: the symbol the viewport draws for a kind with
+// no body (a light, a camera, an event, most emitters), and an icon per kind
+// for a list of nodes (EDIT_MODE_DESIGN.md §5.2, §11.8).
+//
+// One file for both, so a row in Select from List and the marker it names
+// cannot drift apart: a light's icon IS its marker, drawn smaller. A bone, a
+// helper, an attachment and a collider are 3D bodies in the viewport, and their
+// icons are those bodies seen flat; every emitter is its family's symbol, the
+// two with an area of their own included.
+// ============================================================================
+
+#include "whiteout/flakes/types.h"
+
+#include <whiteout/models/wem/nodes/node.h>
+
+#include <imgui.h>
+
+namespace whiteout::flakes::ui {
+
+/// The viewport symbol of @p kind's family at @p at, with @p size the marker's
+/// half-width. An emitter's fan springs FROM @p at, the point it emits from.
+/// Nothing for a bone, a helper, an attachment or a collider, whose marker is
+/// only ever a body.
+void DrawNodeSymbol(ImDrawList* dl, ::whiteout::models::wem::NodeKind kind, ImVec2 at, f32 size,
+                    ImU32 col);
+
+/// @p kind as an icon centred in a square of side @p side.
+void DrawNodeIcon(ImDrawList* dl, ::whiteout::models::wem::NodeKind kind, ImVec2 centre, f32 side,
+                  ImU32 col);
+
+} // namespace whiteout::flakes::ui

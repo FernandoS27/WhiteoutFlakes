@@ -13,16 +13,22 @@
 //
 //   * a bone's fin spans its parent joint to its own, and nothing wider than
 //     the bone it belongs to — the one thing that makes a rig legible;
-//   * a collider is drawn where the collider IS, in the node's own frame, with
-//     Warcraft III's two conventions (a box around the pivot, a sphere at it)
-//     coming out as one picture;
+//   * a collider is drawn where the collider IS, and where the renderer's
+//     Collision Markers draw it: Warcraft III's two conventions (a box around
+//     the pivot, a sphere at its own model-space centre) come out as one
+//     picture, and both ride the node when it moves;
 //   * the kind filter and the hidden flag reach the geometry, not just the
 //     glyphs that used to stand in for it;
 //   * x-ray is the only thing that decides which half of the overlay a line
 //     lands in, because that is the difference between "behind the mesh" and
 //     "over it";
 //   * a marker unit is a size, so a helper's box scales with it — which is what
-//     keeps a screen-constant marker screen-constant.
+//     keeps a screen-constant marker screen-constant;
+//   * a Warcraft III PRE2 is its emission area, placed where the renderer
+//     spawns into it (length on X, width on Y, firing along +Z), and a ribbon
+//     is its span, `heightAbove` to one side and `heightBelow` to the other;
+//   * every body but a bone's is handed back as the picker's hit area, line for
+//     line, so what is clickable is exactly what is drawn.
 //
 // Device-free: a tree built in memory, no renderer, no GPU, no ImGui.
 // ============================================================================
@@ -183,8 +189,11 @@ TEST_CASE("a short bone is still a shape") {
     CHECK(edit::BoneFinWidth(0.05f, 2.0f) == Catch::Approx(0.05f * 0.4f).margin(1e-4f));
 }
 
-TEST_CASE("a collision box is drawn around the pivot, a sphere at it") {
+TEST_CASE("a collision box is drawn around the pivot, a sphere where its centre is") {
+    // The bone really stands ten up, so the collider's rest and its frame
+    // agree — the two readings of a sphere's centre then land apart.
     wem::NodeTree tree = BuildTree();
+    tree.nodes[1].local.translation = Vector3f{0, 0, 10};
     auto& box = std::get<wem::CollisionPayload>(tree.nodes[3].payload);
     box.shape.kind = wem::CollisionShapeKind::Box;
     box.shape.box.minimum = Vector3f{-2, -3, -4};
@@ -206,20 +215,52 @@ TEST_CASE("a collision box is drawn around the pivot, a sphere at it") {
     auto& sphere = std::get<wem::CollisionPayload>(tree.nodes[3].payload);
     sphere.shape.kind = wem::CollisionShapeKind::Sphere;
     sphere.shape.sphere.radius = 5.0f;
-    // Warcraft III writes a sphere's centre in MODEL space and it is always the
-    // node's own pivot, so a centre that disagrees must NOT move the picture —
-    // reading it as a node-relative offset is the trap this rules out.
-    sphere.shape.sphere.center = Vector3f{100, 100, 100};
+    // A sphere's centre is a MODEL-space point with no tie to the pivot —
+    // arthas2's chest sphere is 65 units off its node, and it is the centre,
+    // not the pivot, that the game and the renderer's Collision Markers use.
+    sphere.shape.sphere.center = Vector3f{0, 5, 10};
+    const auto around = [](const std::vector<Vector3f>& points, const Vector3f& centre) {
+        for (const Vector3f& p : points)
+            if (std::abs((p - centre).length() - 5.0f) > 1e-2f)
+                return false;
+        return !points.empty();
+    };
     {
         renderer::SceneOverlay overlay;
         edit::BuildNodeShapes(tree, Only(tree, {3}), selection, wem::kInvalidNode, view, overlay);
         const std::vector<Vector3f> points = Points(overlay);
-        REQUIRE_FALSE(points.empty());
-        for (const Vector3f& p : points) {
-            const Vector3f d = p - Vector3f{0, 0, 10};
-            CHECK(d.length() == Catch::Approx(5.0f).margin(1e-2f));
-        }
+        CHECK(around(points, Vector3f{0, 5, 10}));
+        CHECK_FALSE(around(points, Vector3f{0, 0, 10})); // not at the pivot
     }
+    {
+        // Where the node goes, the sphere goes: a frame five higher than the
+        // rest carries the centre five higher.
+        std::vector<edit::NodeShapeFrame> frames = Only(tree, {3});
+        frames[3].frame = Matrix44f::translation(Vector3f{0, 0, 15});
+        renderer::SceneOverlay overlay;
+        edit::BuildNodeShapes(tree, frames, selection, wem::kInvalidNode, view, overlay);
+        CHECK(around(Points(overlay), Vector3f{0, 5, 15}));
+    }
+}
+
+TEST_CASE("a collision box with no size yet is still something to click") {
+    // A freshly created collider is a zero box; twelve lines on one point would
+    // be nothing at all on screen.
+    const wem::NodeTree tree = BuildTree();
+    edit::NodeSelection selection;
+    edit::NodeViewOptions view;
+    renderer::SceneOverlay overlay;
+    std::vector<edit::NodeBodyEdge> edges;
+    edit::BuildNodeShapes(tree, Only(tree, {3}), selection, wem::kInvalidNode, view, overlay,
+                          &edges);
+    const std::vector<Vector3f> points = Points(overlay);
+    REQUIRE_FALSE(points.empty());
+    f32 reach = 0.0f;
+    for (const Vector3f& p : points)
+        reach = std::max(reach, (p - Vector3f{0, 0, 10}).length());
+    CHECK(reach > 0.1f);
+    CHECK(reach < 1.0f);
+    CHECK_FALSE(edges.empty());
 }
 
 TEST_CASE("the kind filter reaches the geometry") {
@@ -331,4 +372,125 @@ TEST_CASE("a marker unit is a size") {
     // size on screen on a footman and on a siege engine.
     CHECK(reach(2.0f) == Catch::Approx(reach(1.0f) * 2.0f).margin(1e-3f));
     CHECK(reach(1.0f) > 0.0f);
+}
+
+namespace {
+
+/// The shared tree plus one node of @p kind riding the bone, at slot 5, and
+/// frames with only that node visible at the bone's height.
+std::vector<edit::NodeShapeFrame> WithOne(wem::NodeTree& tree, wem::NodeKind kind) {
+    tree.nodes.push_back(MakeNode("extra", 1, kind));
+    std::vector<edit::NodeShapeFrame> frames = Only(tree, {5});
+    frames[5].frame = Matrix44f::translation(Vector3f{0, 0, 10});
+    return frames;
+}
+
+} // namespace
+
+TEST_CASE("a PRE2 is the area it emits from, and the way it fires") {
+    wem::NodeTree tree = BuildTree();
+    const std::vector<edit::NodeShapeFrame> frames =
+        WithOne(tree, wem::NodeKind::Wc3ParticleEmitter2);
+    auto& pe = std::get<wem::Wc3ParticleEmitter2Payload>(tree.nodes[5].payload);
+    pe.width = 4.0f;
+    pe.length = 6.0f;
+
+    edit::NodeSelection selection;
+    edit::NodeViewOptions view;
+    renderer::SceneOverlay overlay;
+    edit::BuildNodeShapes(tree, frames, selection, wem::kInvalidNode, view, overlay);
+    const std::vector<Vector3f> points = Points(overlay);
+
+    // The renderer samples ±width/2 by ±length/2 in a frame turned 90° about Z,
+    // which puts LENGTH on the node's X and WIDTH on its Y. Swapping them is
+    // the mistake this is here for: the picture would be the right size and
+    // the wrong way round.
+    for (i32 i = 0; i < 4; ++i)
+        CHECK(HasPoint(points, Vector3f{(i & 1) ? 3.0f : -3.0f, (i & 2) ? 2.0f : -2.0f, 10.0f}));
+    CHECK_FALSE(HasPoint(points, Vector3f{2.0f, 3.0f, 10.0f}));
+    // The normal leaves the node along +Z, two marker units long.
+    CHECK(HasPoint(points, Vector3f{0.0f, 0.0f, 12.0f}));
+
+    // A line emitter's area with one side at zero is a line, not a rectangle
+    // folded flat on itself.
+    pe.width = 0.0f;
+    renderer::SceneOverlay line;
+    edit::BuildNodeShapes(tree, frames, selection, wem::kInvalidNode, view, line);
+    const std::vector<Vector3f> linePoints = Points(line);
+    CHECK(HasPoint(linePoints, Vector3f{-3.0f, 0.0f, 10.0f}));
+    CHECK(HasPoint(linePoints, Vector3f{3.0f, 0.0f, 10.0f}));
+    CHECK(linePoints.size() < points.size());
+}
+
+TEST_CASE("a ribbon is its span through the node") {
+    wem::NodeTree tree = BuildTree();
+    const std::vector<edit::NodeShapeFrame> frames = WithOne(tree, wem::NodeKind::Wc3RibbonEmitter);
+    auto& ribbon = std::get<wem::Wc3RibbonEmitterPayload>(tree.nodes[5].payload);
+    ribbon.heightAbove = 5.0f;
+    ribbon.heightBelow = 2.0f;
+
+    edit::NodeSelection selection;
+    edit::NodeViewOptions view;
+    renderer::SceneOverlay overlay;
+    edit::BuildNodeShapes(tree, frames, selection, wem::kInvalidNode, view, overlay);
+    const std::vector<Vector3f> points = Points(overlay);
+    // `heightAbove` toward +X, `heightBelow` toward -X — the two are not the
+    // same number, so a span drawn the wrong way round fails here.
+    CHECK(HasPoint(points, Vector3f{5.0f, 0.0f, 10.0f}));
+    CHECK(HasPoint(points, Vector3f{-2.0f, 0.0f, 10.0f}));
+    CHECK_FALSE(HasPoint(points, Vector3f{-5.0f, 0.0f, 10.0f}));
+
+    // Both heights at zero leave the node itself, not nothing.
+    ribbon.heightAbove = 0.0f;
+    ribbon.heightBelow = 0.0f;
+    renderer::SceneOverlay empty;
+    edit::BuildNodeShapes(tree, frames, selection, wem::kInvalidNode, view, empty);
+    CHECK_FALSE(Points(empty).empty());
+}
+
+TEST_CASE("every body but a bone's is its own hit area, line for line") {
+    wem::NodeTree tree = BuildTree();
+    auto& box = std::get<wem::CollisionPayload>(tree.nodes[3].payload);
+    box.shape.kind = wem::CollisionShapeKind::Box;
+    box.shape.box.minimum = Vector3f{-2, -3, -4};
+    box.shape.box.maximum = Vector3f{2, 3, 4};
+
+    edit::NodeSelection selection;
+    edit::NodeViewOptions view;
+    {
+        // The collider alone: every line it draws comes back, tagged with it,
+        // at the same two ends.
+        renderer::SceneOverlay overlay;
+        std::vector<edit::NodeBodyEdge> edges;
+        edit::BuildNodeShapes(tree, Only(tree, {3}), selection, wem::kInvalidNode, view, overlay,
+                              &edges);
+        REQUIRE(edges.size() == 12);
+        const std::vector<Vector3f> points = Points(overlay);
+        for (const edit::NodeBodyEdge& edge : edges) {
+            CHECK(edge.node == 3);
+            CHECK(HasPoint(points, edge.a));
+            CHECK(HasPoint(points, edge.b));
+        }
+    }
+    {
+        // A bone's fin is left to the link test, which already covers it at the
+        // width it is drawn — so a rig of bones hands the picker nothing extra.
+        renderer::SceneOverlay overlay;
+        std::vector<edit::NodeBodyEdge> edges;
+        edit::BuildNodeShapes(tree, Only(tree, {0, 1}), selection, wem::kInvalidNode, view,
+                              overlay, &edges);
+        CHECK_FALSE(Points(overlay).empty());
+        CHECK(edges.empty());
+    }
+    {
+        // And asking for nothing costs nothing: the default draws the same
+        // picture with no copy made.
+        renderer::SceneOverlay with;
+        renderer::SceneOverlay without;
+        std::vector<edit::NodeBodyEdge> edges;
+        edit::BuildNodeShapes(tree, Frames(tree), selection, wem::kInvalidNode, view, with, &edges);
+        edit::BuildNodeShapes(tree, Frames(tree), selection, wem::kInvalidNode, view, without);
+        CHECK(Points(with).size() == Points(without).size());
+        CHECK_FALSE(edges.empty());
+    }
 }

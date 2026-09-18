@@ -69,6 +69,10 @@ enum class Icon {
     Rotate,   ///< A ring around an axis.
     Undo,     ///< An arrow curving back on itself.
     Redo,     ///< The same arrow, mirrored.
+    Delete,   ///< A bin.
+    Link,     ///< Two links of a chain, closed on each other.
+    Unlink,   ///< The same two, pulled apart.
+    List,     ///< Three rows, two indented under the first: a tree as a list.
 };
 
 /// @p size is the box the glyph is drawn to fit, centred on @p centre.
