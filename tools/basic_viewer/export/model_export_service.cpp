@@ -142,6 +142,7 @@ ModelCapabilities ModelExportService::Capabilities() const {
 #endif
     caps.exportGltf = caps.exportWem;
     caps.saveM3 = IsM3Source(actor);
+    caps.saveWem = documents_.ActiveState().edit != nullptr;
 
     // A PopcornFX effect is copied verbatim rather than written, so it answers
     // yes on its own terms. A `.m2` / `.m3` has no MDX to write whatever it holds.
@@ -164,6 +165,24 @@ ModelCapabilities ModelExportService::Capabilities() const {
 }
 
 ExportOutcome ModelExportService::ExportWem(const std::filesystem::path& outPath) {
+    // In Edit Mode the buffer IS the model (EDIT_MODE_DESIGN.md §1), so it is
+    // written as it stands. Converting the actor instead would go through the
+    // `toMdx` it was drawn from: one profile, and none of the names.
+    if (const edit::EditSession* session = documents_.ActiveState().edit.get()) {
+        const wem::Document& document = session->Document();
+        ExportOutcome outcome;
+        wem::Diagnostics writeReport;
+        if (!io::WriteWemDocument(document, outPath, &writeReport, &outcome.error))
+            return outcome;
+        outcome.ok = true;
+        std::string profiles;
+        for (const wem::ProfileId profile : document.profiles)
+            profiles += std::string(profiles.empty() ? "" : ", ") + wem::Profile(profile).displayName;
+        outcome.summary.push_back(
+            Format("Saved WEM (edit buffer: %s): %s", profiles.c_str(), io::PathToUtf8(outPath).c_str()));
+        return outcome;
+    }
+
     model::Actor* actor = playback_.FocusActor();
     if (!actor || !actor->animation.Source())
         return Refused("no model on screen");

@@ -2,8 +2,8 @@
 
 // ============================================================================
 // The Nodes workspace's viewport half: the markers over the model, the picking
-// that selects them, the gizmos that move them, and the pick Link asks for
-// (EDIT_MODE_DESIGN.md §5.2, §6, §7, §8, §11.7).
+// that selects them, the gizmos that move them, the pick Link asks for and the
+// clicks Create takes (EDIT_MODE_DESIGN.md §5.2, §6, §7, §8, §11.7, §11.9).
 //
 // The picking is screen-space arithmetic over projected node positions — no GPU
 // picking pass and no readback. A Warcraft III model has nodes in the tens to
@@ -27,6 +27,7 @@
 #include "edit/node_edits.h"
 #include "edit/node_pick.h"
 #include "edit/node_shapes.h"
+#include "ui/node_create_tool.h"
 #include "whiteout/flakes/types.h"
 
 #include <imgui.h>
@@ -71,6 +72,17 @@ public:
         return linkPick_;
     }
 
+    /// Create (§11.9): the next click in the view places a node of @p tool,
+    /// until it is put down. Link's pick and Create's clicks cannot both be
+    /// waiting, so each one begun ends the other.
+    void BeginCreate(edit::CreateTool tool);
+    void EndCreate() {
+        create_.Disarm();
+    }
+    NodeCreateTool& Create() {
+        return create_;
+    }
+
 private:
     /// One node, projected. Built fresh each frame: the tree is small and a
     /// cache would have to be invalidated by every edit, every camera move and
@@ -108,6 +120,10 @@ private:
     /// refused, and link on the click.
     void PickParent(ImDrawList* dl, edit::wem::NodeTree& tree, edit::EditSession& session,
                     bool blocked);
+    /// Words on a plate beside the pointer — what Link and Create are waiting
+    /// for. @p second, when given, is a quieter line under the first.
+    void DrawPointerHint(ImDrawList* dl, const char* text, ImU32 col,
+                         const char* second = nullptr) const;
 
     void BeginDrag(const edit::wem::NodeTree& tree, const edit::EditSession& session);
     void ApplyDrag(edit::wem::NodeTree& tree, const Matrix44f& delta);
@@ -138,6 +154,7 @@ private:
     /// The buffer the pick was begun on, so one begun on one document tab
     /// cannot land on the next one's tree.
     const edit::EditSession* linkSession_ = nullptr;
+    NodeCreateTool create_;
 
     // ---- One drag ----
     enum class Drag : u8 { None, Marquee, Gizmo, Screen };

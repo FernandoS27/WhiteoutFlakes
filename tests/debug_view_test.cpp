@@ -20,7 +20,7 @@ using renderer::core::ResolveDebugFrame;
 
 namespace {
 
-constexpr u8 kLastView = static_cast<u8>(DebugView::WireframeTeamColor);
+constexpr u8 kLastView = static_cast<u8>(DebugView::SeeThrough);
 
 } // namespace
 
@@ -76,14 +76,13 @@ TEST_CASE("A lighting view keeps the lights and the tonemap", "[debug_view]") {
 }
 
 TEST_CASE("A wireframe view keeps nothing that repaints colour", "[debug_view]") {
-    for (DebugView v :
-         {DebugView::Wireframe, DebugView::WireframeVertices, DebugView::WireframeTeamColor}) {
+    for (DebugView v : {DebugView::Wireframe, DebugView::WireframeVertices,
+                        DebugView::WireframeTeamColor, DebugView::SeeThrough}) {
         CAPTURE(static_cast<int>(v));
         const DebugFrame f = ResolveDebugFrame(v);
         CHECK(KindOf(v) == DebugViewKind::Wireframe);
         CHECK(f.Active());
         CHECK(f.overlay.Any());
-        CHECK(f.overlay.edges);
         CHECK_FALSE(f.gtao);
         CHECK_FALSE(f.deferredLights);
         CHECK_FALSE(f.bloom);
@@ -92,7 +91,49 @@ TEST_CASE("A wireframe view keeps nothing that repaints colour", "[debug_view]")
     }
 }
 
-TEST_CASE("Only the unshaded wireframe draws the surfaces, as Albedo", "[debug_view]") {
+TEST_CASE("The white mesh is lit as the white lighting view, under its edges", "[debug_view]") {
+    const DebugFrame f = ResolveDebugFrame(DebugView::WireframeWhite);
+    CHECK(KindOf(DebugView::WireframeWhite) == DebugViewKind::Wireframe);
+    CHECK(f.drawSurfaces);
+    CHECK(f.debugSurfaces);
+    CHECK(f.surfaceView == DebugView::LightingWhite);
+    // What a lighting view keeps, because these surfaces are lit.
+    CHECK(f.deferredLights);
+    CHECK(f.tonemap);
+    CHECK_FALSE(f.gtao);
+    CHECK_FALSE(f.bloom);
+    CHECK_FALSE(f.effects);
+    CHECK(f.overlay.edges);
+    CHECK(f.overlay.occluded);
+    CHECK_FALSE(f.overlay.faces);
+    CHECK_FALSE(f.overlay.vertices);
+    const auto cb = renderer::core::MakeDebugViewCb(f, {}, 0, 0);
+    CHECK(cb.view == static_cast<u32>(DebugView::LightingWhite));
+}
+
+TEST_CASE("The see-through mesh is the overlay's translucent faces alone", "[debug_view]") {
+    const DebugFrame f = ResolveDebugFrame(DebugView::SeeThrough);
+    CHECK_FALSE(f.drawSurfaces);
+    CHECK_FALSE(f.debugSurfaces);
+    CHECK(f.overlay.faces);
+    CHECK(f.overlay.translucent);
+    CHECK(f.overlay.shaded);
+    // Nothing hidden: the far side shows through the near one.
+    CHECK_FALSE(f.overlay.occluded);
+    CHECK_FALSE(f.overlay.edges);
+    CHECK_FALSE(f.overlay.vertices);
+    // Only the see-through faces blend or shade.
+    for (u8 v = 0; v <= kLastView; ++v) {
+        CAPTURE(int(v));
+        if (static_cast<DebugView>(v) == DebugView::SeeThrough)
+            continue;
+        const DebugFrame other = ResolveDebugFrame(static_cast<DebugView>(v));
+        CHECK_FALSE(other.overlay.translucent);
+        CHECK_FALSE(other.overlay.shaded);
+    }
+}
+
+TEST_CASE("Of the first three wireframes only the unshaded one draws surfaces", "[debug_view]") {
     const DebugFrame bare = ResolveDebugFrame(DebugView::Wireframe);
     CHECK_FALSE(bare.drawSurfaces);
     CHECK_FALSE(bare.debugSurfaces);
@@ -156,7 +197,8 @@ TEST_CASE("Each family lists exactly its views", "[debug_view]") {
     CHECK_FALSE(DebugViewInFamily(DebugView::Opacity, pbr));
     // Geometry has no family.
     for (DebugView v :
-         {DebugView::Wireframe, DebugView::WireframeVertices, DebugView::WireframeTeamColor}) {
+         {DebugView::Wireframe, DebugView::WireframeVertices, DebugView::WireframeTeamColor,
+          DebugView::WireframeWhite, DebugView::SeeThrough}) {
         CHECK(DebugViewInFamily(v, pbr));
         CHECK(DebugViewInFamily(v, legacy));
     }

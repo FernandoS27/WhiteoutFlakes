@@ -50,13 +50,27 @@ ExportDialogs::ExportDialogs(UiContext& ctx) : ctx_(ctx) {}
 // re-saved as the same effect, a StarCraft II model goes back out as `.m3`, and
 // everything else that reaches here is Warcraft III and writes as MDX or MDL.
 // Asked of the source rather than the extension, for the menu gate's reason.
+//
+// Edit Mode is the exception, and it writes `.wem`: the buffer is the model
+// there, and WEM is the one format that holds all of it — both Warcraft III
+// profiles and the names MDX has no field for. An `.mdx` from here saved only
+// the profile on screen; one comes from opening the `.wem` as that profile and
+// saving it, the same as for any other `.wem`.
 
 void ExportDialogs::SaveAs() {
     ViewerApp& app = ctx_.app;
-    // The write comes from whatever is on screen, so the picture must not
-    // be behind the edit buffer when it runs (EDIT_MODE_DESIGN.md §10).
+    // The picture must not be behind the edit buffer when a file is written
+    // from either of them (EDIT_MODE_DESIGN.md §10).
     app.Edit().SyncIfStale();
-    if (app.Exports().Capabilities().saveM3) {
+    const ModelCapabilities caps = app.Exports().Capabilities();
+    if (caps.saveWem) {
+        const nfdu8filteritem_t filter[] = {{"WEM model", "wem"}};
+        const std::filesystem::path target = PickSaveTarget(filter);
+        if (!target.empty())
+            LogOutcome("Save WEM", app.Exports().ExportWem(target));
+        return;
+    }
+    if (caps.saveM3) {
         SaveM3();
         return;
     }

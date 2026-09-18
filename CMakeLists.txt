@@ -1939,6 +1939,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     # The first three are device-free, which is where the gates aim.
     tools/basic_viewer/edit/edit_scope.cpp
     tools/basic_viewer/edit/node_edits.cpp
+    tools/basic_viewer/edit/node_create.cpp
     tools/basic_viewer/edit/node_pick.cpp
     tools/basic_viewer/edit/node_shapes.cpp
     tools/basic_viewer/edit/edit_session.cpp
@@ -1946,6 +1947,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     # The UI: the frame and its panels, and the widgets they share.
     tools/basic_viewer/ui/viewer_ui.cpp
     tools/basic_viewer/ui/menu_bar.cpp
+    tools/basic_viewer/ui/viewport_menu.cpp
     tools/basic_viewer/ui/ribbon.cpp
     tools/basic_viewer/ui/d3_equip_popup.cpp
     tools/basic_viewer/ui/tab_bar.cpp
@@ -1959,9 +1961,10 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/basic_viewer/ui/setting_rows.cpp
     # Where the chrome is, and therefore where the 3D view is.
     tools/basic_viewer/ui/ui_layout.cpp
-    # The Nodes workspace: the markers and picking over the viewport, the
-    # right-edge inspector, and Select from List.
+    # The Nodes workspace: the markers and picking over the viewport, Create's
+    # clicks in it, the right-edge inspector, and Select from List.
     tools/basic_viewer/ui/node_overlay.cpp
+    tools/basic_viewer/ui/node_create_tool.cpp
     tools/basic_viewer/ui/node_panel.cpp
     tools/basic_viewer/ui/node_payload_forms.cpp
     tools/basic_viewer/ui/node_glyphs.cpp

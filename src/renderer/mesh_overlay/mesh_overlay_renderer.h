@@ -73,6 +73,7 @@ private:
         u32 pass = 0;
         bool occluded = false;
         bool markedOnly = false;
+        bool translucent = false;
         gfx::Format rtv = gfx::Format::Unknown;
         gfx::Format extra0 = gfx::Format::Unknown;
         gfx::Format extra1 = gfx::Format::Unknown;
@@ -98,6 +99,7 @@ private:
     bool targetEncodesSrgb_ = false;
     f32 halfViewport_[2] = {0, 0};
     f32 depthPull_ = 0.0f;
+    f32 clipToView_[3] = {0, 0, 0};
     u32 background_ = 0;
     // The (actor, geoset) pairs emitted this frame.
     std::set<std::pair<const model::RenderModel*, i32>> emitted_;

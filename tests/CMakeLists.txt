@@ -132,10 +132,12 @@ wdx_add_test(edit_session_test edit_session_test.cpp
 wdx_add_test(node_edit_test node_edit_test.cpp
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/node_edits.cpp")
 # G8 — creation and the property edits, and the journal stepping through three
-# kinds of entry in both directions.
+# kinds of entry in both directions; and Create's types, their working defaults
+# and what each click measures (§11.9).
 wdx_add_test(node_create_test node_create_test.cpp
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/edit_session.cpp"
-             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/node_edits.cpp")
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/node_edits.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/node_create.cpp")
 # G9 — removal: the one edit that renumbers the tree, and every referencer
 # (skin, sections, channels, clip events) that has to follow it.
 wdx_add_test(node_remove_test node_remove_test.cpp

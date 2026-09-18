@@ -17,6 +17,7 @@
 #include "ui/settings_window.h"
 #include "ui/ribbon.h"
 #include "ui/ui_context.h"
+#include "ui/viewport_menu.h"
 
 #include <string_view>
 
@@ -70,11 +71,13 @@ private:
     SettingsWindow settings_;
     AnimationWindow animationWindow_;
     MenuBar menuBar_;
-    /// The Nodes workspace: the right-edge inspector and, last of all, the
-    /// viewport overlay — it hit-tests against what every panel above has
-    /// already claimed.
-    NodeInspector nodeInspector_;
+    /// The label in the 3D view's corner and every display option behind it.
+    ViewportMenu viewportMenu_;
+    /// The Nodes workspace: the viewport overlay, which the frame builds last
+    /// of all — it hit-tests against what every panel has already claimed —
+    /// and the right-edge inspector, whose Create tab arms the overlay's clicks.
     NodeOverlay nodeOverlay_;
+    NodeInspector nodeInspector_;
     /// Select from List, which the Selection group opens.
     NodeListWindow nodeList_;
     /// Last: it hosts the menus and drives every panel above it.

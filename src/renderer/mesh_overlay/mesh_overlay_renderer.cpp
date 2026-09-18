@@ -85,6 +85,7 @@ void MeshOverlayRenderer::BeginFrame(const core::DebugFrame& frame,
     halfViewport_[0] = 0.5f * static_cast<f32>(width > 0 ? width : 1);
     halfViewport_[1] = 0.5f * static_cast<f32>(height > 0 ? height : 1);
     depthPull_ = core::MeshOverlayDepthPull(projection, kDepthPullFraction);
+    core::MeshOverlayClipToView(projection, clipToView_);
     background_ = backgroundRgb;
     emitted_.clear();
 }
@@ -105,8 +106,8 @@ gfx::PipelineHandle MeshOverlayRenderer::Pso(const PsoKey& key) {
     desc.vs = static_cast<gfx::ShaderHandle>(key.vs);
     desc.ps = ps_;
     desc.topology = gfx::PrimitiveTopology::TriangleList;
-    const bool opaqueFaces =
-        key.pass == static_cast<u32>(core::MeshOverlayPass::Faces) && !key.markedOnly;
+    const bool opaqueFaces = key.pass == static_cast<u32>(core::MeshOverlayPass::Faces) &&
+                             !key.markedOnly && !key.translucent;
     if (!opaqueFaces) {
         desc.blend.enable = true;
         desc.blend.srcColor = gfx::BlendFactor::SrcAlpha;
@@ -270,6 +271,7 @@ void MeshOverlayRenderer::Emit(gfx::IGFXCommandList* cmd, const OverlayDraw& dra
         key.pass = static_cast<u32>(pass);
         key.occluded = style.occluded;
         key.markedOnly = markedOnly;
+        key.translucent = style.translucent && pass == core::MeshOverlayPass::Faces;
         key.rtv = draw.target.rtv;
         key.extra0 = draw.target.extra[0];
         key.extra1 = draw.target.extra[1];
@@ -284,7 +286,8 @@ void MeshOverlayRenderer::Emit(gfx::IGFXCommandList* cmd, const OverlayDraw& dra
             *c = core::MeshOverlayCbData{};
             c->pass = static_cast<u32>(pass);
             c->flags = (targetEncodesSrgb_ ? core::kMeshOverlayTargetEncodesSrgb : 0u) |
-                       (markedOnly ? core::kMeshOverlayMarkedFacesOnly : 0u);
+                       (markedOnly ? core::kMeshOverlayMarkedFacesOnly : 0u) |
+                       (style.shaded ? core::kMeshOverlayShadeFaces : 0u);
             c->vertexBase = g.layout.vertexBase;
             c->edgeBase = g.layout.edgeBase;
             c->faceBase = g.layout.faceBase;
@@ -293,6 +296,7 @@ void MeshOverlayRenderer::Emit(gfx::IGFXCommandList* cmd, const OverlayDraw& dra
             c->edgeWidth = kEdgeWidthPx;
             c->vertexSize = kVertexDotPx;
             c->depthPull = depthPull_;
+            std::memcpy(c->clipToView, clipToView_, sizeof(clipToView_));
             Copy4(c->faceColor, colors.face);
             Copy4(c->edgeColor, colors.edge);
             Copy4(c->vertexColor, colors.vertex);

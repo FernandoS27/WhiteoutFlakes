@@ -594,12 +594,16 @@ void CollisionForm(Fields& f, wem::CollisionShapeDesc& shape) {
     }
     if (round)
         f.Positive("edit.panel.radius", shape.sphere.radius, 0.05f);
+    // A cylinder's two corners are the centres of its ends, which is what MDX
+    // stores and all it has: its length is theirs, and `height` a capsule's.
+    const bool cylinder = shape.kind == wem::CollisionShapeKind::Cylinder;
     if (shape.kind != wem::CollisionShapeKind::Sphere) {
-        f.Vec3("edit.panel.bounds_min", shape.box.minimum, 0.05f);
-        f.Vec3("edit.panel.bounds_max", shape.box.maximum, 0.05f);
+        f.Vec3(cylinder ? "edit.panel.cylinder_base" : "edit.panel.bounds_min", shape.box.minimum,
+               0.05f);
+        f.Vec3(cylinder ? "edit.panel.cylinder_top" : "edit.panel.bounds_max", shape.box.maximum,
+               0.05f);
     }
-    if (shape.kind == wem::CollisionShapeKind::Capsule ||
-        shape.kind == wem::CollisionShapeKind::Cylinder)
+    if (shape.kind == wem::CollisionShapeKind::Capsule)
         f.Positive("edit.panel.height", shape.height, 0.05f);
 }
 

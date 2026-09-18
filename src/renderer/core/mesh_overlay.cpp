@@ -165,13 +165,23 @@ void Set(f32 out[4], f32 r, f32 g, f32 b, f32 a) {
 
 MeshOverlayColors MeshOverlayColorsFor(DebugView view, u32 teamColorRgb, u32 backgroundRgb) {
     MeshOverlayColors c;
-    Rgb(c.face, teamColorRgb, 1.0f);
+    f32 bg[4];
+    Rgb(bg, backgroundRgb, 1.0f);
+    const bool lightBackground = 0.2126f * bg[0] + 0.7152f * bg[1] + 0.0722f * bg[2] > 0.5f;
+    // A see-through mesh is grey whatever team it is on, and has only the
+    // background to read against too; the shader sets how much of it each face
+    // lets through.
+    if (view == DebugView::SeeThrough) {
+        if (lightBackground)
+            Set(c.face, 0.22f, 0.23f, 0.25f, 0.36f);
+        else
+            Set(c.face, 0.80f, 0.81f, 0.84f, 0.36f);
+    } else {
+        Rgb(c.face, teamColorRgb, 1.0f);
+    }
     Set(c.vertex, 0.04f, 0.04f, 0.04f, 1.0f);
     if (view == DebugView::Wireframe) {
-        f32 bg[4];
-        Rgb(bg, backgroundRgb, 1.0f);
-        const f32 luma = 0.2126f * bg[0] + 0.7152f * bg[1] + 0.0722f * bg[2];
-        if (luma > 0.5f)
+        if (lightBackground)
             Set(c.edge, 0.08f, 0.08f, 0.10f, 1.0f);
         else
             Set(c.edge, 0.85f, 0.87f, 0.90f, 1.0f);

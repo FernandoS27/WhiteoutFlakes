@@ -36,6 +36,12 @@ inline constexpr f32 kSkinComboWidth = 160.0f;
 inline constexpr f32 kLightingComboWidth = 120.0f;
 inline constexpr f32 kCustomizeSliderWidth = 140.0f;
 
+// ---- The viewport's menu ----
+/// How far the label sits in from the 3D view's top-left corner.
+inline constexpr f32 kViewportLabelInset = 8.0f;
+/// Its plate: dark and see-through, because it sits over the model.
+inline constexpr Rgba kViewportLabelPlate = {0.07f, 0.09f, 0.11f, 0.72f};
+
 // ---- Edit Mode (EDIT_MODE_DESIGN.md) ----
 /// The Selection group's two-by-two block of commands.
 inline constexpr f32 kEditSelectButtonWidth = 62.0f;

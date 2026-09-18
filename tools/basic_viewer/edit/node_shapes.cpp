@@ -138,21 +138,31 @@ void WireSphere(const Pen& pen, const Matrix44f& space, const Vector3f& centre, 
     }
 }
 
-/// Two rings and the rails between them, along the shape's local +Z — the axis
-/// MDX gives a cylinder and the one a capsule's height runs down.
-void WireTube(const Pen& pen, const Matrix44f& frame, f32 radius, f32 height) {
-    const Vector3f o = OriginOf(frame);
-    const Vector3f x = AxisOf(frame, 0);
-    const Vector3f y = AxisOf(frame, 1);
-    const Vector3f z = AxisOf(frame, 2);
-    const Vector3f a = o;
-    const Vector3f b = o + z * height;
-    Ring(pen, a, x, y, radius, 20);
-    Ring(pen, b, x, y, radius, 20);
+/// Two rings and the rails between them, around the segment @p a -> @p b in
+/// @p space: the two end centres MDX gives a cylinder. A segment with no length
+/// has no axis, and @p space's Z stands in for one.
+void WireTube(const Pen& pen, const Matrix44f& space, const Vector3f& a, const Vector3f& b,
+              f32 radius) {
+    const Vector3f d = b - a;
+    const Vector3f axis = d.length_squared() > 1e-12f ? d.normalized() : Vector3f{0, 0, 1};
+    Vector3f u, v;
+    PerpendicularBasis(axis, &u, &v);
+    constexpr i32 kSegments = 20;
+    const auto at = [&](const Vector3f& centre, f32 t) {
+        return whiteout::transform_point(
+            centre + u * (std::cos(t) * radius) + v * (std::sin(t) * radius), space);
+    };
+    for (const Vector3f& centre : {a, b}) {
+        Vector3f previous = at(centre, 0.0f);
+        for (i32 i = 1; i <= kSegments; ++i) {
+            const Vector3f p = at(centre, static_cast<f32>(i) * 2.0f * kPi / kSegments);
+            pen.Line(previous, p);
+            previous = p;
+        }
+    }
     for (i32 i = 0; i < 4; ++i) {
         const f32 t = static_cast<f32>(i) * (kPi * 0.5f);
-        const Vector3f r = x * (std::cos(t) * radius) + y * (std::sin(t) * radius);
-        pen.Line(a + r, b + r);
+        pen.Line(at(a, t), at(b, t));
     }
 }
 
@@ -275,10 +285,16 @@ void BuildCollision(const Pen& pen, const wem::Node& node, const Matrix44f& bind
     case wem::CollisionShapeKind::Sphere:
         WireSphere(pen, toFrame, shape.sphere.center, std::max(shape.sphere.radius, unit * 0.1f));
         break;
-    case wem::CollisionShapeKind::Capsule:
     case wem::CollisionShapeKind::Cylinder:
-        WireTube(pen, aroundPivot, std::max(shape.sphere.radius, unit * 0.1f),
-                 shape.height > 0.0f ? shape.height : unit * 2.0f);
+        // Its two end centres are corners like a box's, around the pivot —
+        // which is where the Collision Markers draw them.
+        WireTube(pen, aroundPivot, shape.box.minimum, shape.box.maximum,
+                 std::max(shape.sphere.radius, unit * 0.1f));
+        break;
+    case wem::CollisionShapeKind::Capsule:
+        WireTube(pen, aroundPivot, Vector3f{0, 0, 0},
+                 Vector3f{0, 0, shape.height > 0.0f ? shape.height : unit * 2.0f},
+                 std::max(shape.sphere.radius, unit * 0.1f));
         break;
     case wem::CollisionShapeKind::Plane: {
         const f32 half = unit * 1.5f;

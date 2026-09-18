@@ -102,13 +102,19 @@ void PackMeshOverlay(std::span<f32> out, const MeshOverlayGeometry& geometry,
 // ---------------------------------------------------------------------------
 
 struct MeshOverlayStyle {
-    // Flat faces in the actor's team colour, drawn by the overlay instead of
-    // the product's surfaces.
+    // Faces in the view's face colour, drawn by the overlay instead of the
+    // product's surfaces.
     bool faces = false;
     bool edges = false;
     bool vertices = false;
     // Depth-tested against the scene, so the far side of a mesh hides.
     bool occluded = false;
+    // The faces blend and write no depth, so every layer of the mesh shows
+    // through the ones in front of it.
+    bool translucent = false;
+    // The faces are lit by how squarely they face the eye rather than flat,
+    // which is what lets a mesh of one colour read as a shape.
+    bool shaded = false;
 
     bool Any() const {
         return faces || edges || vertices;
@@ -122,14 +128,20 @@ inline constexpr MeshOverlayStyle MeshOverlayStyleFor(DebugView v) {
         s.edges = true;
         break;
     case DebugView::WireframeVertices:
+    case DebugView::WireframeWhite:
         s.edges = true;
-        s.vertices = true;
+        s.vertices = v == DebugView::WireframeVertices;
         s.occluded = true;
         break;
     case DebugView::WireframeTeamColor:
         s.faces = true;
         s.edges = true;
         s.occluded = true;
+        break;
+    case DebugView::SeeThrough:
+        s.faces = true;
+        s.translucent = true;
+        s.shaded = true;
         break;
     default:
         break;
@@ -143,6 +155,7 @@ enum class MeshOverlayPass : u32 { Faces = 0, Edges = 1, Vertices = 2 };
 // MeshOverlayData::ctl.y
 inline constexpr u32 kMeshOverlayTargetEncodesSrgb = 1u;
 inline constexpr u32 kMeshOverlayMarkedFacesOnly = 2u;
+inline constexpr u32 kMeshOverlayShadeFaces = 4u;
 
 // Display colours, 0..1 with alpha.
 struct MeshOverlayColors {
@@ -167,6 +180,27 @@ inline f32 MeshOverlayDepthPull(const Matrix44f& projection, f32 fraction) {
     return fraction * (c < 0.0f ? -c : c);
 }
 
+// What a shaded face scales its clip position by: the reciprocal of the
+// projection's diagonal. A clip position is an affine function of the view-space
+// one, so scaled this way it is the view-space position plus a constant, and its
+// screen derivatives span the face in view space. The camera builds no
+// off-centre frustum, so the diagonal is the whole of the linear part that
+// matters here.
+inline void MeshOverlayClipToView(const Matrix44f& projection, f32 out[3]) {
+    for (i32 i = 0; i < 3; ++i) {
+        const f32 d = projection.data[i][i];
+        out[i] = (d > 1e-12f || d < -1e-12f) ? 1.0f / d : 0.0f;
+    }
+}
+
+// A shaded face's facing term, as psMeshOverlay takes it from two directions
+// across the face in (scaled) view space: 1 face-on, 0 edge-on, either side.
+inline f32 MeshOverlayFacing(const Vector3f& across, const Vector3f& down) {
+    const Vector3f n = whiteout::cross(across, down);
+    const f32 length = n.length();
+    return length > 1e-20f ? (n.z < 0.0f ? -n.z : n.z) / length : 0.0f;
+}
+
 // MeshOverlayData in shaders/mesh_overlay.slang.
 struct MeshOverlayCbData {
     u32 pass = 0;
@@ -181,7 +215,7 @@ struct MeshOverlayCbData {
     f32 edgeWidth = 1.0f;
     f32 vertexSize = 6.0f;
     f32 depthPull = 0.0f;
-    f32 reserved3[3] = {0, 0, 0};
+    f32 clipToView[3] = {0, 0, 0};
     f32 faceColor[4] = {0, 0, 0, 1};
     f32 edgeColor[4] = {0, 0, 0, 1};
     f32 vertexColor[4] = {0, 0, 0, 1};

@@ -1,8 +1,9 @@
 #pragma once
 
 // ============================================================================
-// The ribbon's menus: View, Debug, Tools and Language along its slim top row,
-// and the File items behind the rail's application tile.
+// The ribbon's menus: Tools and Language along its slim top row, and the File
+// items behind the rail's application tile. What the view shows is the
+// viewport's own menu (ui/viewport_menu.h).
 // ============================================================================
 
 namespace whiteout::flakes {
@@ -24,11 +25,7 @@ public:
     /// tile owns the popup and the strip owns the row.
     void BuildFileItems();
 
-    /// View ▸ View Cube.
-    bool ShowViewCube() const {
-        return showViewCube_;
-    }
-    /// Debug ▸ Log Console; the console's own close button writes it back.
+    /// Tools ▸ Log Console; the console's own close button writes it back.
     bool& ShowLogConsole() {
         return showLogConsole_;
     }
@@ -39,16 +36,11 @@ public:
     }
 
 private:
-    void BuildViewMenu();
-    void BuildDebugMenu();
-    void BuildPhysicsMenu();
-
     UiContext& ctx_;
     OpenDialog& openDialog_;
     ExportDialogs& exportDialogs_;
     ExportWindow& exportWindow_;
     SettingsWindow& settings_;
-    bool showViewCube_ = true;
     bool showLogConsole_ = false;
     const char* shotMenuKey_ = nullptr;
 };

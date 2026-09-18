@@ -5,10 +5,10 @@
 // the writes themselves.
 //
 // Save As writes a model back in its own format (MDX/MDL, `.m3`, an effect's
-// bytes); everything else CONVERTS through WEM. Which of those a document
-// offers is asked of the focus actor's SOURCE, once, rather than of the file
-// extension: a `.wem` opened as Warcraft III is an MDX model in memory, and a
-// document with no model is nothing.
+// bytes), or, in Edit Mode, the edit buffer as `.wem`; everything else CONVERTS
+// through WEM. Which of those a document offers is asked of the focus actor's
+// SOURCE, once, rather than of the file extension: a `.wem` opened as Warcraft
+// III is an MDX model in memory, and a document with no model is nothing.
 // ============================================================================
 
 #include "export/export_common.h"
@@ -34,6 +34,10 @@ struct ModelCapabilities {
     bool saveAsMdx = false;
     /// Save As for a source that IS `.m3`.
     bool saveM3 = false;
+    /// Save As in Edit Mode: the buffer written as `.wem`. It takes precedence
+    /// over the two above, because only WEM holds all of an edited document —
+    /// both Warcraft III profiles, and the names MDX has no field for.
+    bool saveWem = false;
     /// Any source WEM reads; the Export submenu's gate.
     bool exportWem = false;
     /// Through WEM, for a source that is not already the target's game — that
@@ -49,6 +53,11 @@ struct ModelCapabilities {
     /// conditions failed, and is empty when none did.
     bool editable = false;
     const char* editRefusalKey = "";
+
+    /// The Save As command's gate, for the menu item and the ribbon button.
+    bool saveAs() const {
+        return saveAsMdx || saveM3 || saveWem;
+    }
 };
 
 /// How one write went, for the log and for a dialog that stays open on failure.
@@ -79,6 +88,8 @@ public:
 
     ModelCapabilities Capabilities() const;
 
+    /// In Edit Mode, the buffer as it stands; otherwise the model on screen,
+    /// converted.
     ExportOutcome ExportWem(const std::filesystem::path& outPath);
     ExportOutcome ExportMdx(const std::filesystem::path& outPath, const MdxExportOptions& options);
     ExportOutcome ExportM3(const std::filesystem::path& outPath, const M3ExportOptions& options);

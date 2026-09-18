@@ -132,7 +132,6 @@ void Ribbon::Build() {
             BuildSelectionGroup();
             BuildHierarchyGroup();
             BuildTransformGroup();
-            BuildDisplayGroup();
         } else {
             BuildPlaybackGroup();
             BuildSceneGroup();
@@ -200,12 +199,12 @@ void Ribbon::BuildDocumentGroup() {
         ui::BeginRibbonRows(3, 0.0f);
 
         // Save As writes a model back in its own format: MDX/MDL, a `.m3` through
-        // the M3 writer, or an effect copied verbatim. A `.m2` has no writer, so the
-        // button greys out rather than opening a dialog that can only fail at the
-        // end — and it asks the SOURCE, because a `.wem` opened as any of these is
-        // that model.
-        if (ui::RibbonSmallButton("##saveas", ui::Icon::Save, i18n::tr("ribbon.save"),
-                                  caps.saveAsMdx || caps.saveM3, false, w))
+        // the M3 writer, or an effect copied verbatim — and in Edit Mode, the
+        // buffer as `.wem`. A `.m2` has no writer, so the button greys out rather
+        // than opening a dialog that can only fail at the end — and it asks the
+        // SOURCE, because a `.wem` opened as any of these is that model.
+        if (ui::RibbonSmallButton("##saveas", ui::Icon::Save, i18n::tr("ribbon.save"), caps.saveAs(),
+                                  false, w))
             exportDialogs_.SaveAs();
         Tip("menu.file.save_as");
 
@@ -435,47 +434,6 @@ void Ribbon::BuildTransformGroup() {
                              rotating ? "%.0f deg" : "%.2f")) {
             step = std::max(step, rotating ? 1.0f : 0.01f);
             (rotating ? opts.rotateStepDeg : opts.translateStep) = step;
-        }
-        ui::EndRibbonRows();
-        ImGui::EndDisabled();
-    });
-}
-
-void Ribbon::BuildDisplayGroup() {
-    edit::EditSession* session = ctx_.app.Edit().Session();
-    ui::RibbonGroup(i18n::tr("ribbon.group.display"), ui::Icon::Cube, [&] {
-        ImGui::BeginDisabled(session == nullptr);
-        edit::NodeViewOptions fallback;
-        edit::NodeViewOptions& view = session ? session->View() : fallback;
-        // The kind filters gate hover, marquee and drag alike, which is the
-        // point of hiding a family.
-        struct Toggle {
-            const char* key;
-            bool* value;
-        };
-        // Four columns, three rows: ten toggles do not fit three by three, and a
-        // fourth ROW would run into the group captions.
-        const Toggle toggles[] = {
-            {"edit.show.bones", &view.showBones},
-            {"edit.show.helpers", &view.showHelpers},
-            {"edit.show.attachments", &view.showAttachments},
-            {"edit.show.lights", &view.showLights},
-            {"edit.show.cameras", &view.showCameras},
-            {"edit.show.emitters", &view.showEmitters},
-            {"edit.show.events", &view.showEvents},
-            {"edit.show.collision", &view.showCollision},
-            {"edit.show.labels", &view.showLabels},
-            // Last because it is not a kind: it is what the depth buffer is
-            // allowed to do to the ones above it.
-            {"edit.show.xray", &view.xray},
-        };
-        ui::BeginRibbonRows(3, 0.0f);
-        for (i32 i = 0; i < 10; ++i) {
-            if (i % 4 == 0)
-                ui::RibbonRow("");
-            else
-                ImGui::SameLine();
-            ImGui::Checkbox(i18n::tr(toggles[i].key), toggles[i].value);
         }
         ui::EndRibbonRows();
         ImGui::EndDisabled();

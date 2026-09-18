@@ -5,8 +5,10 @@
 //
 // Two tabs, because a node editor asks two different questions:
 //
-//   * **Create** — what to add, and where to hang it. One form, no selection
-//     needed, so a model with nothing selected is not a dead panel.
+//   * **Create** — what to add, and where to hang it: a type picked by
+//     category, as 3ds Max's Create panel picks one, and then placed and sized
+//     in the view (ui/node_create_tool.h). No selection needed, so a model
+//     with nothing selected is not a dead panel.
 //   * **Edit** — the base values of the one selected node: its name, its rest
 //     transform, its flags and its per-kind payload. Exactly one node, because
 //     "set this field on eleven nodes of four different kinds" is a different
@@ -41,11 +43,13 @@ class EditSession;
 
 namespace whiteout::flakes {
 
+class NodeOverlay;
 struct UiContext;
 
 class NodeInspector {
 public:
-    explicit NodeInspector(UiContext& ctx);
+    /// @p overlay is where a picked type waits for its clicks.
+    NodeInspector(UiContext& ctx, NodeOverlay& overlay);
 
     /// One frame. Draws nothing outside the Nodes workspace.
     ///
@@ -109,19 +113,12 @@ private:
     void SyncScratch(const edit::wem::NodeTree& tree, u32 node);
 
     UiContext& ctx_;
+    NodeOverlay& overlay_;
     i32 shotTab_ = -1;
 
-    // ---- The Create form ----
-    i32 createKind_ = 0;
-    u32 createParent_ = edit::wem::kInvalidNode;
-    std::string createName_;
-    /// The last name this panel generated. The box is re-seeded only while it
-    /// still holds it, so changing the kind renames an untouched default and
-    /// leaves a name the user typed alone.
-    std::string createAutoName_;
-    /// The selection the parent was last mirrored from. The mirror stops the
-    /// moment a different parent is picked, and resumes when the selection moves.
-    u32 lastPrimary_ = edit::wem::kInvalidNode;
+    /// The Create tab's category. The form's own values are the tool's
+    /// (`NodeCreateTool`), since the click that reads them is in the view.
+    i32 category_ = 0;
 
     // ---- The Edit form's scratch ----
     u32 formNode_ = edit::wem::kInvalidNode;

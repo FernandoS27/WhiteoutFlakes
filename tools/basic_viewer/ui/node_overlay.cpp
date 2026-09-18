@@ -137,6 +137,34 @@ void StrokeCircle(ImDrawList* dl, const tools::CameraProjection& cam, const Vect
         dl->AddLine(previous, first, col, thickness);
 }
 
+/// The node Create has in hand, appended to the tree for one frame's drawing
+/// and taken back out when that frame is done with it, so that nothing outside
+/// it — the journal, a rebuild, an undo, the panels — sees a node that does not
+/// exist yet.
+class DraftInTree {
+public:
+    DraftInTree(wem::NodeTree& tree, const wem::Node* draft) : tree_(tree) {
+        if (draft)
+            index_ = tree.add(*draft);
+    }
+    ~DraftInTree() {
+        if (index_ == kNoNode)
+            return;
+        tree_.nodes.pop_back();
+        tree_.invalidateHierarchy();
+    }
+    DraftInTree(const DraftInTree&) = delete;
+    DraftInTree& operator=(const DraftInTree&) = delete;
+
+    u32 Index() const {
+        return index_;
+    }
+
+private:
+    wem::NodeTree& tree_;
+    u32 index_ = kNoNode;
+};
+
 } // namespace
 
 NodeOverlay::NodeOverlay(UiContext& ctx) : ctx_(ctx) {}
@@ -545,6 +573,28 @@ void NodeOverlay::Interact(ImDrawList* dl, wem::NodeTree& tree, edit::EditSessio
 void NodeOverlay::BeginLinkPick() {
     linkSession_ = ctx_.app.Edit().Session();
     linkPick_ = linkSession_ != nullptr;
+    create_.Disarm();
+}
+
+void NodeOverlay::BeginCreate(edit::CreateTool tool) {
+    linkPick_ = false;
+    create_.Arm(tool, ctx_.app.Edit().Session());
+}
+
+void NodeOverlay::DrawPointerHint(ImDrawList* dl, const char* text, ImU32 col,
+                                  const char* second) const {
+    const ImVec2 mouse = ImGui::GetIO().MousePos;
+    // On a plate: the words sit over the model, and a textured mesh is the
+    // worst background a line of text can have.
+    const ImVec2 at(mouse.x + 16.0f, mouse.y + 14.0f);
+    const ImVec2 first = ImGui::CalcTextSize(text);
+    const ImVec2 under = second ? ImGui::CalcTextSize(second) : ImVec2(0.0f, 0.0f);
+    const ImVec2 extent(std::max(first.x, under.x), first.y + under.y);
+    dl->AddRectFilled(ImVec2(at.x - 4.0f, at.y - 2.0f),
+                      ImVec2(at.x + extent.x + 4.0f, at.y + extent.y + 2.0f), kHintPlate, 3.0f);
+    dl->AddText(at, col, text);
+    if (second)
+        dl->AddText(ImVec2(at.x, at.y + first.y), kLabel, second);
 }
 
 void NodeOverlay::PickParent(ImDrawList* dl, wem::NodeTree& tree, edit::EditSession& session,
@@ -582,13 +632,7 @@ void NodeOverlay::PickParent(ImDrawList* dl, wem::NodeTree& tree, edit::EditSess
         std::snprintf(hint, sizeof(hint), "%s",
                       i18n::tr(pick != kNoNode ? "edit.link.refused" : "edit.link.pick"));
     }
-    // On a plate: the words sit over the model, and a textured mesh is the
-    // worst background a line of text can have.
-    const ImVec2 at(mouse.x + 16.0f, mouse.y + 14.0f);
-    const ImVec2 extent = ImGui::CalcTextSize(hint);
-    dl->AddRectFilled(ImVec2(at.x - 4.0f, at.y - 2.0f),
-                      ImVec2(at.x + extent.x + 4.0f, at.y + extent.y + 2.0f), kHintPlate, 3.0f);
-    dl->AddText(at, fits ? kHovered : (pick != kNoNode ? kRefused : kLabel), hint);
+    DrawPointerHint(dl, hint, fits ? kHovered : (pick != kNoNode ? kRefused : kLabel));
     ImGui::SetMouseCursor(fits ? ImGuiMouseCursor_Hand
                                : (pick != kNoNode ? ImGuiMouseCursor_NotAllowed
                                                   : ImGuiMouseCursor_Arrow));
@@ -633,6 +677,7 @@ void NodeOverlay::Build() {
         hovered_ = kNoNode;
         wantsMouse_ = false;
         linkPick_ = false;
+        create_.Disarm();
         points_.clear();
         byNode_.clear();
         picks_.clear();
@@ -644,7 +689,6 @@ void NodeOverlay::Build() {
 
     const ImGuiViewport* vp = ImGui::GetMainViewport();
     camera_ = tools::MakeCameraProjection(app.Service().Scene().Camera(), vp->Pos, vp->Size);
-    Project(*tree, *actor);
 
     ImGuiIO& io = ImGui::GetIO();
     // Alt+left falls through to the camera, which pans with it: the workspace
@@ -654,11 +698,42 @@ void NodeOverlay::Build() {
     // a selection (§7.1).
     const bool blocked = io.WantCaptureMouse || io.KeyAlt;
 
+    // Create first: a click can finish a node, and the node in hand is drawn
+    // where this frame's pointer put it.
+    if (create_.Armed()) {
+        linkPick_ = false;
+        hovered_ = kNoNode;
+        const Matrix44f toRender = edit::DocumentToRender(actor->worldTransform, actor->worldScale,
+                                                         session->Document().space);
+        create_.Frame(*tree, *session, camera_, Matrix44f::inverse(toRender), blocked);
+    }
+    const DraftInTree draft(*tree, create_.Shown());
+
+    Project(*tree, *actor);
+    if (draft.Index() != kNoNode) {
+        // Shown whatever the Display group hides, and lit: it is what the
+        // pointer is holding.
+        points_[byNode_[draft.Index()]].visible = true;
+        hovered_ = draft.Index();
+    }
+
     // The background draw list, so the markers sit under every panel and over
     // the scene without the renderer knowing about them.
     ImDrawList* dl = ImGui::GetBackgroundDrawList();
     DrawMarkers(dl, *tree, *session);
     SubmitShapes(*tree, *session);
+
+    if (create_.Armed()) {
+        // In place of the gizmo and the picking, as Link's pick is: a click in
+        // the view means "here".
+        tools::ResetGizmo();
+        hovered_ = kNoNode;
+        if (!blocked && ImGui::IsMousePosValid())
+            DrawPointerHint(dl, i18n::tr(create_.StepKey()), kHovered,
+                            i18n::tr(create_.RightClickKey()));
+        wantsMouse_ = !blocked;
+        return;
+    }
 
     if (linkPick_ && session->Selection().Empty())
         linkPick_ = false;

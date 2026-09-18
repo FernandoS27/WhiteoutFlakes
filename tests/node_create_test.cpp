@@ -18,15 +18,20 @@
 // ============================================================================
 
 #include "edit/edit_session.h"
+#include "edit/node_create.h"
 #include "edit/node_edits.h"
 
+#include <whiteout/models/wem/converters.h>
 #include <whiteout/models/wem/document.h>
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <cmath>
+#include <initializer_list>
+#include <span>
 #include <string>
+#include <utility>
 #include <variant>
 #include <vector>
 
@@ -423,4 +428,372 @@ TEST_CASE("Create offers a game's own emitters, not the generic ones", "[edit][c
     // emitter that game has.
     if (wem::CarriesNodeKind(wem::ProfileId::Generic, wem::NodeKind::ParticleEmitter))
         CHECK(edit::CreatableNodeKind(wem::ProfileId::Generic, wem::NodeKind::ParticleEmitter));
+}
+
+// ---- Create's types and clicks (§11.9) ---------------------------------------
+
+namespace {
+
+/// A pointer straight down at (@p x, @p y), from a camera looking straight
+/// down with +Y up the screen: the Top view.
+edit::CreateRay FromAbove(f32 x, f32 y) {
+    edit::CreateRay ray;
+    ray.origin = Vector3f{x, y, 500.0f};
+    ray.direction = Vector3f{0, 0, -1};
+    ray.forward = Vector3f{0, 0, -1};
+    ray.up = Vector3f{0, 1, 0};
+    return ray;
+}
+
+/// A pointer along +Y at (@p x, @p z), from a camera looking along +Y with +Z
+/// up the screen: the Front view.
+edit::CreateRay FromFront(f32 x, f32 z) {
+    edit::CreateRay ray;
+    ray.origin = Vector3f{x, -500.0f, z};
+    ray.direction = Vector3f{0, 1, 0};
+    ray.forward = Vector3f{0, 1, 0};
+    ray.up = Vector3f{0, 0, 1};
+    return ray;
+}
+
+/// @p tool clicked at each ray in turn — the first places it, each after that
+/// closes a step where it points — until it is a finished node.
+wem::Node Drafted(const wem::NodeTree& tree, edit::CreateTool tool, u32 parent,
+                  std::initializer_list<edit::CreateRay> clicks) {
+    edit::NodeDraft draft = edit::BeginDraft(tool, tree, parent, {});
+    for (const edit::CreateRay& ray : clicks) {
+        REQUIRE(edit::AimDraft(draft, tree, ray, 0.0f));
+        if (edit::AdvanceDraft(draft, ray))
+            return draft.node;
+    }
+    FAIL("the clicks ran out before the node was finished");
+    return draft.node;
+}
+
+/// The same, added the way the tool adds it.
+u32 CreateBy(wem::NodeTree& tree, edit::CreateTool tool, u32 parent,
+             std::initializer_list<edit::CreateRay> clicks) {
+    return edit::AddNode(tree, Drafted(tree, tool, parent, clicks)).node;
+}
+
+const wem::CollisionShapeDesc& ShapeOf(const wem::NodeTree& tree, u32 node) {
+    return std::get<wem::CollisionPayload>(tree.nodes[node].payload).shape;
+}
+
+} // namespace
+
+TEST_CASE("Create's types are the tab's five categories", "[edit][create][tool]") {
+    using Tool = edit::CreateTool;
+    using Category = edit::CreateCategory;
+    const std::pair<Tool, Category> expected[] = {
+        {Tool::Bone, Category::Skeleton},       {Tool::Helper, Category::Skeleton},
+        {Tool::Attachment, Category::InGame},   {Tool::Event, Category::InGame},
+        {Tool::OmniLight, Category::Scene},     {Tool::Camera, Category::Scene},
+        {Tool::Box, Category::Collision},       {Tool::Sphere, Category::Collision},
+        {Tool::Cylinder, Category::Collision},  {Tool::Particle, Category::Effects},
+        {Tool::Particle2, Category::Effects},   {Tool::Ribbon, Category::Effects},
+    };
+    STATIC_REQUIRE(std::size(expected) == static_cast<usize>(Tool::Count));
+    for (const auto& [tool, category] : expected) {
+        CHECK(edit::CategoryOf(tool) == category);
+        // Every one of them is Warcraft III's to make, and none is a generic
+        // emitter (`CreatableNodeKind`).
+        CHECK(edit::ToolOffered(wem::ProfileId::Wc3Classic, tool));
+        CHECK(edit::ToolOffered(wem::ProfileId::Wc3Reforged, tool));
+        CHECK(edit::StepsOf(tool).front() == edit::CreateStep::Place);
+    }
+    CHECK(edit::KindOf(Tool::Particle) == wem::NodeKind::Wc3ParticleEmitter1);
+    CHECK(edit::KindOf(Tool::Particle2) == wem::NodeKind::Wc3ParticleEmitter2);
+    CHECK(edit::KindOf(Tool::Ribbon) == wem::NodeKind::Wc3RibbonEmitter);
+    CHECK_FALSE(edit::ToolOffered(wem::ProfileId::Sc2, Tool::Particle2));
+
+    // The steps each type was asked to take.
+    using Step = edit::CreateStep;
+    const auto steps = [](Tool tool) {
+        const std::span<const Step> s = edit::StepsOf(tool);
+        return std::vector<Step>(s.begin(), s.end());
+    };
+    CHECK(steps(Tool::OmniLight) == std::vector<Step>{Step::Place});
+    CHECK(steps(Tool::Bone) == std::vector<Step>{Step::Place});
+    CHECK(steps(Tool::Particle2) == std::vector<Step>{Step::Place, Step::Plane});
+    CHECK(steps(Tool::Ribbon) == std::vector<Step>{Step::Place, Step::Span});
+    CHECK(steps(Tool::Box) == std::vector<Step>{Step::Place, Step::Base, Step::Height});
+    CHECK(steps(Tool::Sphere) == std::vector<Step>{Step::Place, Step::Radius});
+    CHECK(steps(Tool::Cylinder) == std::vector<Step>{Step::Place, Step::Radius, Step::Height});
+}
+
+TEST_CASE("a created node starts as one that works", "[edit][create][tool]") {
+    const wem::NodeTree tree = BuildTree();
+    const auto payload = [&](edit::CreateTool tool) {
+        return edit::BeginDraft(tool, tree, wem::kInvalidNode, {}).node.payload;
+    };
+
+    const auto light = std::get<wem::LightPayload>(payload(edit::CreateTool::OmniLight));
+    CHECK(light.kind == wem::LightKind::Omni);
+    CHECK(light.intensity > 0.0f);
+    CHECK(light.color.length() > 0.0f);
+    CHECK(light.attenuationStart > 0.0f);
+    CHECK(light.attenuationEnd > light.attenuationStart); // a reach that reaches
+
+    const auto camera = std::get<wem::CameraPayload>(payload(edit::CreateTool::Camera));
+    CHECK(camera.fov > 0.0f);
+    CHECK(camera.fov < 3.14159f); // radians, as MDX stores it
+    CHECK(camera.nearClip > 0.0f);
+    CHECK(camera.farClip > camera.nearClip);
+
+    // An event's id is its track's global sequence, and zero names one.
+    CHECK(std::get<wem::EventPayload>(payload(edit::CreateTool::Event)).id == wem::kInvalidIndex);
+
+    const auto prem = std::get<wem::Wc3ParticleEmitter1Payload>(payload(edit::CreateTool::Particle));
+    CHECK(prem.emissionRate > 0.0f);
+    CHECK(prem.lifespan > 0.0f);
+    CHECK(prem.speed > 0.0f);
+    CHECK(prem.usesMdl);
+
+    const auto pe2 = std::get<wem::Wc3ParticleEmitter2Payload>(payload(edit::CreateTool::Particle2));
+    CHECK(pe2.emissionRate > 0.0f);
+    CHECK(pe2.lifespan > 0.0f);
+    CHECK(pe2.speed > 0.0f);
+    CHECK(pe2.start.alpha > 0);
+    CHECK(pe2.middle.alpha > 0);
+    for (const wem::Wc3ParticleSegment* segment : {&pe2.start, &pe2.middle, &pe2.end}) {
+        CHECK(segment->scaling > 0.0f);
+        CHECK(segment->color.length() > 0.0f);
+    }
+    CHECK(pe2.rows >= 1);
+    CHECK(pe2.columns >= 1);
+    CHECK(pe2.headLife.repeat >= 1);
+    // The one thing it cannot have without asking: the export draws the first.
+    CHECK(pe2.texture == wem::kInvalidIndex);
+
+    const auto ribbon = std::get<wem::Wc3RibbonEmitterPayload>(payload(edit::CreateTool::Ribbon));
+    CHECK(ribbon.emissionRate > 0);
+    CHECK(ribbon.lifespan > 0.0f);
+    CHECK(ribbon.alpha > 0.0f);
+    CHECK(ribbon.materialSlot == wem::kInvalidIndex);
+
+    CHECK(std::get<wem::CollisionPayload>(payload(edit::CreateTool::Box)).shape.kind ==
+          wem::CollisionShapeKind::Box);
+    CHECK(std::get<wem::CollisionPayload>(payload(edit::CreateTool::Sphere)).shape.kind ==
+          wem::CollisionShapeKind::Sphere);
+    CHECK(std::get<wem::CollisionPayload>(payload(edit::CreateTool::Cylinder)).shape.kind ==
+          wem::CollisionShapeKind::Cylinder);
+
+    // A camera is a root whatever parent is asked for: MDX gives it none.
+    CHECK(edit::BeginDraft(edit::CreateTool::Camera, tree, 1, {}).node.parent ==
+          wem::kInvalidNode);
+    CHECK(edit::BeginDraft(edit::CreateTool::Helper, tree, 1, {}).node.parent == 1);
+    CHECK(edit::BeginDraft(edit::CreateTool::Helper, tree, 99, {}).node.parent ==
+          wem::kInvalidNode);
+}
+
+TEST_CASE("a created node gets a name nothing has yet", "[edit][create][tool]") {
+    wem::NodeTree tree = BuildTree();
+    CHECK(edit::DefaultNodeName(edit::CreateTool::Bone, tree) == "Bone01");
+    CHECK(edit::DefaultNodeName(edit::CreateTool::Box, tree) == "Collision Box01");
+    tree.add(MakeNode("Bone01", 0));
+    CHECK(edit::DefaultNodeName(edit::CreateTool::Bone, tree) == "Bone02");
+
+    // An attachment is found by name, so it takes an attachment point's.
+    CHECK(edit::DefaultNodeName(edit::CreateTool::Attachment, tree) == "Origin Ref");
+    tree.add(MakeNode("Origin Ref", 0, wem::NodeKind::Attachment));
+    CHECK(edit::DefaultNodeName(edit::CreateTool::Attachment, tree) == "Overhead Ref");
+
+    // A name the user typed wins.
+    CHECK(edit::BeginDraft(edit::CreateTool::Bone, tree, 0, "Spine").node.name == "Spine");
+}
+
+TEST_CASE("the construction plane faces the view", "[edit][create][tool]") {
+    const Vector3f at{1, 2, 3};
+    // The ground, from anywhere that looks down on it at all — the viewer's
+    // own camera, thirty degrees up, included.
+    CHECK(edit::FacingPlane(at, {0.1f, 0.2f, -0.97f}).axis == 2);
+    CHECK(edit::FacingPlane(at, {0.6f, 0.6f, -0.5f}).axis == 2);
+    CHECK(edit::FacingPlane(at, {0.1f, 0.9f, 0.4f}).axis == 2); // from below too
+    // A view too level to hit it well draws on the upright plane it faces.
+    CHECK(edit::FacingPlane(at, {0.1f, 0.95f, -0.3f}).axis == 1); // the front
+    CHECK(edit::FacingPlane(at, {-0.95f, 0.2f, -0.2f}).axis == 0); // the side
+    CheckClose(edit::FacingPlane(at, {0, 0, -1}).origin, at);
+}
+
+TEST_CASE("a click places the node on the plane through its parent", "[edit][create][tool]") {
+    wem::NodeTree tree = BuildTree();
+    // The hip stands 40 up, turned 12 degrees: the new node's local has to be
+    // solved against that turn, or it lands off the pointer.
+    const u32 made = CreateBy(tree, edit::CreateTool::Helper, 1, {FromAbove(7.0f, -3.0f)});
+    REQUIRE(made == 4);
+    CHECK(tree.nodes[made].parent == 1);
+    CheckClose(tree.worldBind(made).translation, Vector3f{7, -3, 40});
+    CheckClose(tree.nodes[made].pivot, Vector3f{7, -3, 40}); // §9.3, conformed on add
+
+    // From the front the plane stands up, still through the parent.
+    const u32 front = CreateBy(tree, edit::CreateTool::Helper, 1, {FromFront(4.0f, 55.0f)});
+    CheckClose(tree.worldBind(front).translation, Vector3f{4, 0, 55});
+
+    // A root's plane goes through the model's origin.
+    const u32 root = CreateBy(tree, edit::CreateTool::OmniLight, wem::kInvalidNode,
+                              {FromAbove(2.0f, 3.0f)});
+    CheckClose(tree.worldBind(root).translation, Vector3f{2, 3, 0});
+
+    // Snapped from the plane's origin, in the plane only.
+    edit::NodeDraft draft = edit::BeginDraft(edit::CreateTool::Helper, tree, 1, {});
+    REQUIRE(edit::AimDraft(draft, tree, FromAbove(7.0f, -3.0f), 5.0f));
+    CheckClose(draft.anchor, Vector3f{5, -5, 40});
+
+    // A ray that runs along the plane gives it no answer, and moves nothing.
+    edit::CreateRay grazing = FromAbove(7.0f, -3.0f);
+    grazing.direction = Vector3f{1, 0, 0};
+    CHECK_FALSE(edit::AimDraft(draft, tree, grazing, 0.0f));
+    CheckClose(draft.anchor, Vector3f{5, -5, 40});
+}
+
+TEST_CASE("each step measures what its type sizes", "[edit][create][tool]") {
+    wem::NodeTree tree = BuildTree();
+    const u32 root = wem::kInvalidNode;
+
+    SECTION("a box: its base about the node, then its height") {
+        const u32 box = CreateBy(tree, edit::CreateTool::Box, root,
+                                 {FromAbove(10, 10), FromAbove(13, 6), FromAbove(0, 16)});
+        const wem::CollisionShapeDesc& shape = ShapeOf(tree, box);
+        // Corners around the pivot (§5.2): half the drag each way in the base,
+        // and the height is how far the pointer moved UP from where the step
+        // began — here 10, from y 6 to y 16.
+        CheckClose(shape.box.minimum, Vector3f{-3, -4, 0});
+        CheckClose(shape.box.maximum, Vector3f{3, 4, 10});
+        // Down is a box that hangs below its node.
+        const u32 low = CreateBy(tree, edit::CreateTool::Box, root,
+                                 {FromAbove(0, 0), FromAbove(2, 2), FromAbove(0, -3)});
+        CheckClose(ShapeOf(tree, low).box.minimum, Vector3f{-2, -2, -5});
+        CheckClose(ShapeOf(tree, low).box.maximum, Vector3f{2, 2, 0});
+    }
+    SECTION("a sphere: its centre where it was placed, in model space") {
+        const u32 sphere = CreateBy(tree, edit::CreateTool::Sphere, 1,
+                                    {FromAbove(10, 10), FromAbove(13, 14)});
+        const wem::CollisionShapeDesc& shape = ShapeOf(tree, sphere);
+        CheckClose(shape.sphere.center, Vector3f{10, 10, 40});
+        CHECK(shape.sphere.radius == Catch::Approx(5.0f));
+    }
+    SECTION("a cylinder stands on the plane and grows along its normal") {
+        const u32 top = CreateBy(tree, edit::CreateTool::Cylinder, root,
+                                 {FromAbove(0, 0), FromAbove(3, 4), FromAbove(0, 12)});
+        CHECK(ShapeOf(tree, top).sphere.radius == Catch::Approx(5.0f));
+        CheckClose(ShapeOf(tree, top).box.minimum, Vector3f{0, 0, 0});
+        CheckClose(ShapeOf(tree, top).box.maximum, Vector3f{0, 0, 8});
+        // From the front the plane is the front's, and the axis points at the
+        // viewer — 3ds Max's own answer for a cylinder drawn there.
+        const u32 front = CreateBy(tree, edit::CreateTool::Cylinder, root,
+                                   {FromFront(0, 0), FromFront(0, 2), FromFront(0, 9)});
+        CHECK(ShapeOf(tree, front).sphere.radius == Catch::Approx(2.0f));
+        CheckClose(ShapeOf(tree, front).box.maximum, Vector3f{0, 7, 0});
+    }
+    SECTION("a cylinder has its axis before its height") {
+        // While only the radius is measured it is a disc, but a disc square to
+        // the axis it will grow along, so its ring is drawn in the right plane.
+        edit::NodeDraft draft = edit::BeginDraft(edit::CreateTool::Cylinder, tree, root, {});
+        REQUIRE(edit::AimDraft(draft, tree, FromFront(0, 0), 0.0f));
+        CHECK_FALSE(edit::AdvanceDraft(draft, FromFront(0, 0)));
+        const auto& shape = std::get<wem::CollisionPayload>(draft.node.payload).shape;
+        CHECK(shape.box.maximum.y > 0.0f);
+        CHECK(shape.box.maximum.x == 0.0f);
+        CHECK(shape.box.maximum.z == 0.0f);
+    }
+    SECTION("a PRE2's plane is its own, whatever the view") {
+        const u32 pe2 = CreateBy(tree, edit::CreateTool::Particle2, root,
+                                 {FromAbove(0, 0), FromAbove(6, -2)});
+        const auto& payload = std::get<wem::Wc3ParticleEmitter2Payload>(tree.nodes[pe2].payload);
+        // LENGTH on the node's X and WIDTH on its Y, as §5.2 draws them.
+        CHECK(payload.length == Catch::Approx(12.0f));
+        CHECK(payload.width == Catch::Approx(4.0f));
+        // Placed from the front, it is still sized in the horizontal plane.
+        edit::CreateRay tilted = FromFront(0, 0);
+        tilted.direction = Vector3f{0.0f, 0.95f, -0.3122f};
+        tilted.forward = tilted.direction;
+        tilted.origin = Vector3f{0, -40, 30};
+        edit::NodeDraft draft = edit::BeginDraft(edit::CreateTool::Particle2, tree, root, {});
+        REQUIRE(edit::AimDraft(draft, tree, tilted, 0.0f));
+        CHECK(draft.plane.axis == 1);
+        CHECK_FALSE(edit::AdvanceDraft(draft, tilted));
+        edit::CreateRay down = tilted;
+        down.origin = draft.anchor + Vector3f{3, 5, 10};
+        down.direction = Vector3f{0, 0, -1};
+        REQUIRE(edit::AimDraft(draft, tree, down, 0.0f));
+        const auto& drawn = std::get<wem::Wc3ParticleEmitter2Payload>(draft.node.payload);
+        CHECK(drawn.length == Catch::Approx(6.0f));
+        CHECK(drawn.width == Catch::Approx(10.0f));
+    }
+    SECTION("a ribbon's height is the same above and below") {
+        const u32 ribbon = CreateBy(tree, edit::CreateTool::Ribbon, root,
+                                    {FromAbove(0, 0), FromAbove(3, 4)});
+        const auto& payload = std::get<wem::Wc3RibbonEmitterPayload>(tree.nodes[ribbon].payload);
+        CHECK(payload.heightAbove == Catch::Approx(5.0f));
+        CHECK(payload.heightBelow == Catch::Approx(5.0f));
+    }
+    SECTION("a size snaps to the grid step") {
+        edit::NodeDraft draft = edit::BeginDraft(edit::CreateTool::Box, tree, root, {});
+        REQUIRE(edit::AimDraft(draft, tree, FromAbove(0, 0), 2.0f));
+        CHECK_FALSE(edit::AdvanceDraft(draft, FromAbove(0, 0)));
+        REQUIRE(edit::AimDraft(draft, tree, FromAbove(2.9f, 4.2f), 2.0f));
+        const auto& shape = std::get<wem::CollisionPayload>(draft.node.payload).shape;
+        CheckClose(shape.box.maximum, Vector3f{2, 4, 0});
+    }
+}
+
+TEST_CASE("a created node is one journal entry, and exports as it was drawn",
+          "[edit][create][tool]") {
+    wem::Document document = DocumentWith(BuildTree());
+    document.declare(wem::ProfileId::Wc3Classic);
+    document.defaultProfile = wem::ProfileId::Wc3Classic;
+    edit::EditSession session(std::move(document), wem::ProfileId::Wc3Classic);
+    wem::NodeTree& tree = *session.Nodes();
+    const u32 before = tree.size();
+
+    // What the tool does with a finished node: `AddNode`, one `Commit`.
+    const auto create = [&](edit::CreateTool tool, u32 parent,
+                            std::initializer_list<edit::CreateRay> clicks) {
+        edit::NodeAddEdit add = edit::AddNode(tree, Drafted(tree, tool, parent, clicks));
+        const u32 made = add.node;
+        REQUIRE(session.Commit(std::move(add)));
+        return made;
+    };
+    const u32 cylinder = create(edit::CreateTool::Cylinder, 1,
+                                {FromAbove(10, 0), FromAbove(13, 4), FromAbove(0, 10)});
+    create(edit::CreateTool::Ribbon, 1, {FromAbove(-5, 0), FromAbove(-5, 7)});
+    const u32 camera = create(edit::CreateTool::Camera, 1, {FromAbove(20, 30)});
+    CHECK(tree.nodes[camera].parent == wem::kInvalidNode);
+    REQUIRE(tree.size() == before + 3);
+
+    const auto values = [&](u32 node) {
+        const auto& shape = ShapeOf(tree, node);
+        return std::vector<f32>{shape.box.maximum.z, shape.sphere.radius, tree.nodes[node].pivot.x,
+                                tree.nodes[node].pivot.z};
+    };
+    const std::vector<f32> cylinderBefore = values(cylinder);
+    for (i32 i = 0; i < 3; ++i)
+        REQUIRE(session.Undo());
+    CHECK(tree.size() == before);
+    for (i32 i = 0; i < 3; ++i)
+        REQUIRE(session.Redo());
+    REQUIRE(tree.size() == before + 3);
+    CHECK(values(cylinder) == cylinderBefore);
+
+    // And the file says what the view drew: a cylinder's two end centres
+    // around its pivot and its radius, a ribbon's heights, a camera where it
+    // was put.
+    const wem::MdxConverter converter;
+    const auto exported = converter.toMdx(session.Document(), wem::ProfileId::Wc3Classic, 800);
+    REQUIRE(exported.ok());
+    REQUIRE(exported->collisionShapes.size() == 1);
+    const mdx::CollisionShape& clid = exported->collisionShapes[0];
+    CHECK(clid.type == mdx::CollisionShape::ShapeType::Cylinder);
+    REQUIRE(clid.vertices.size() == 2);
+    CheckClose(clid.vertices[0], Vector3f{0, 0, 0});
+    CheckClose(clid.vertices[1], Vector3f{0, 0, 6});
+    CHECK(clid.radius == Catch::Approx(5.0f));
+    REQUIRE(clid.node.objectId < exported->pivotPoints.size());
+    CheckClose(exported->pivotPoints[clid.node.objectId], Vector3f{10, 0, 40});
+    REQUIRE(exported->ribbonEmitters.size() == 1);
+    CHECK(exported->ribbonEmitters[0].heightAbove == Catch::Approx(7.0f));
+    CHECK(exported->ribbonEmitters[0].heightBelow == Catch::Approx(7.0f));
+    REQUIRE(exported->cameras.size() == 1);
+    CheckClose(exported->cameras[0].position, Vector3f{20, 30, 0});
 }

@@ -1,0 +1,358 @@
+#include "ui/viewport_menu.h"
+
+#include "app/viewer_app.h"
+#include "edit/edit_document.h"
+#include "edit/edit_session.h"
+#include "imgui_ribbon.h"
+#include "localization.h"
+#include "renderer/assets/replaceable_texture_manager.h"
+#include "renderer/render_service.h"
+#include "settings/setting_descriptors.h"
+#include "ui/ui_context.h"
+#include "ui/ui_layout.h"
+#include "ui/ui_metrics.h"
+#include "whiteout/flakes/display.h"
+#include "whiteout/flakes/util/replaceable_paths.h"
+
+#include <imgui.h>
+
+#include <algorithm>
+#include <array>
+#include <optional>
+
+namespace whiteout::flakes {
+
+namespace {
+
+constexpr const char* kPopupId = "##viewportmenu";
+
+/// How the geometry is drawn, in the order 3ds Max's shading menu lists its
+/// own. Each is a debug view, so one setting still decides the frame
+/// (core::ResolveDebugFrame).
+struct GeometryMode {
+    DebugView view;
+    const char* key;
+};
+constexpr std::array<GeometryMode, 5> kGeometryModes = {{
+    {DebugView::Off, "viewport.shading.shaded"},
+    {DebugView::Albedo, "viewport.shading.unshaded"},
+    {DebugView::Wireframe, "viewport.shading.wireframe"},
+    {DebugView::WireframeWhite, "viewport.shading.wireframe_white"},
+    {DebugView::SeeThrough, "viewport.shading.see_through"},
+}};
+
+// The debug views, in menu order, with the label each wears in the PBR and the
+// legacy menu. Which of the two a model gets is the renderer's call
+// (DebugFamilyOf); which views a family lists is DebugViewInFamily. Off and the
+// bare wireframe are not here: they are Shaded and Wireframe, above. Albedo is
+// both — the unshaded mode, and the first channel a material is checked by.
+struct DebugViewItem {
+    DebugView view;
+    const char* pbrKey;
+    const char* legacyKey;
+};
+constexpr std::array<DebugViewItem, 21> kDebugViews = {{
+    {DebugView::Albedo, "debugvis.albedo", "debugvis.diffuse"},
+    {DebugView::Normal, "debugvis.world_normal", "debugvis.normal_mapped"},
+    {DebugView::VertexNormal, "debugvis.vertex_normal", "debugvis.vertex_normal"},
+    {DebugView::Roughness, "debugvis.roughness", "debugvis.roughness"},
+    {DebugView::Metalness, "debugvis.metalness", "debugvis.metalness"},
+    {DebugView::MaterialAo, "debugvis.material_ao", "debugvis.material_ao"},
+    {DebugView::Specular, "debugvis.specular", "debugvis.specular"},
+    {DebugView::Gloss, "debugvis.gloss", "debugvis.gloss"},
+    {DebugView::Emissive, "debugvis.emissive", "debugvis.emissive"},
+    {DebugView::TeamMask, "debugvis.team_mask", "debugvis.team_mask"},
+    {DebugView::VertexColor, "debugvis.vertex_color", "debugvis.vertex_color"},
+    {DebugView::Opacity, "debugvis.opacity", "debugvis.opacity"},
+    {DebugView::TextureMip, "debugvis.lod_heatmap", "debugvis.lod_heatmap"},
+    {DebugView::LightCount, "debugvis.light_count", "debugvis.light_count"},
+    {DebugView::LightingWhite, "debugvis.shading_white", "debugvis.shading_white"},
+    {DebugView::LightingGrey, "debugvis.shading_grey", "debugvis.shading_grey"},
+    {DebugView::SpecularOnly, "debugvis.specular_only", "debugvis.specular_only"},
+    {DebugView::NoOrm, "debugvis.no_orm", "debugvis.no_orm"},
+    {DebugView::AoOnly, "debugvis.ao_only", "debugvis.ao_only"},
+    // Geometry over a channel. The menu puts a separator before these.
+    {DebugView::WireframeVertices, "debugvis.wireframe_vertices", "debugvis.wireframe_vertices"},
+    {DebugView::WireframeTeamColor, "debugvis.wireframe_team_color", "debugvis.wireframe_team_color"},
+}};
+
+/// Auto, then an explicit level: index 0 is "no override".
+constexpr std::array<const char*, 5> kLodKeys = {"lod.auto", "lod.0", "lod.1", "lod.2", "lod.3"};
+constexpr i32 kHighestLod = 3;
+
+struct ArtTierChoice {
+    const char* key;
+    std::optional<Wc3ArtTier> tier;
+};
+constexpr std::array<ArtTierChoice, 4> kArtTierChoices = {{
+    {"menu.view.art_tier_auto", std::nullopt},
+    {"menu.view.art_tier_classic", Wc3ArtTier::Classic},
+    {"menu.view.art_tier_reforged", Wc3ArtTier::Reforged},
+    {"menu.view.art_tier_definitive", Wc3ArtTier::Definitive},
+}};
+
+ImU32 ToU32(const ui::Rgba& c) {
+    return ImGui::GetColorU32(ImVec4(c.r, c.g, c.b, c.a));
+}
+
+/// The label itself: the view's icon, what it is drawn as, and a caret that
+/// says it opens. On a plate, because it sits over the model.
+bool LabelButton(const char* text, bool open) {
+    const ImGuiStyle& style = ImGui::GetStyle();
+    const f32 h = ImGui::GetFrameHeight();
+    const f32 pad = style.FramePadding.x;
+    const f32 icon = h * 0.62f;
+    const f32 caret = h * 0.26f;
+    const ImVec2 textSize = ImGui::CalcTextSize(text);
+    const ImVec2 size(pad + icon + pad + textSize.x + pad + caret + pad, h);
+    const ImVec2 at = ImGui::GetCursorScreenPos();
+    const bool clicked = ImGui::InvisibleButton("##viewportlabel", size);
+    const bool lit = open || ImGui::IsItemHovered();
+
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    dl->AddRectFilled(at, ImVec2(at.x + size.x, at.y + size.y),
+                      lit ? ImGui::GetColorU32(ImGuiCol_ButtonHovered)
+                          : ToU32(ui::kViewportLabelPlate),
+                      style.FrameRounding);
+    const ImU32 ink = ImGui::GetColorU32(ImGuiCol_Text);
+    const f32 midY = at.y + h * 0.5f;
+    ui::DrawIcon(dl, ui::Icon::Cube, ImVec2(at.x + pad + icon * 0.5f, midY), icon, ink);
+    const f32 textX = at.x + pad + icon + pad;
+    dl->AddText(ImVec2(textX, midY - textSize.y * 0.5f), ink, text);
+    const f32 cx = textX + textSize.x + pad + caret * 0.5f;
+    dl->AddTriangleFilled(ImVec2(cx - caret * 0.5f, midY - caret * 0.3f),
+                          ImVec2(cx + caret * 0.5f, midY - caret * 0.3f),
+                          ImVec2(cx, midY + caret * 0.35f), ink);
+    return clicked;
+}
+
+} // namespace
+
+ViewportMenu::ViewportMenu(UiContext& ctx) : ctx_(ctx) {}
+
+const char* ViewportMenu::LabelText() const {
+    ViewerApp& app = ctx_.app;
+    const DebugView cur = app.Service().Settings().GetDebugView();
+    for (const GeometryMode& mode : kGeometryModes)
+        if (mode.view == cur)
+            return i18n::tr(mode.key);
+    const DebugViewFamily family = app.Service().DebugFamilyOf(app.Documents().ActiveState().focusActor);
+    for (const DebugViewItem& item : kDebugViews)
+        if (item.view == cur)
+            return i18n::tr(family == DebugViewFamily::Pbr ? item.pbrKey : item.legacyKey);
+    return i18n::tr("viewport.shading.shaded");
+}
+
+void ViewportMenu::Build() {
+    // A borderless window of its own, as the view cube is, so hovering it takes
+    // the mouse from the camera and the node editor the way a panel does.
+    const ui::Rect view = ui::ViewportRect(ctx_.app);
+    ImGui::SetNextWindowPos(
+        ImVec2(view.min.x + ui::kViewportLabelInset, view.min.y + ui::kViewportLabelInset));
+    constexpr ImGuiWindowFlags kFlags =
+        ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoBackground |
+        ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_AlwaysAutoResize |
+        ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoBringToFrontOnFocus |
+        ImGuiWindowFlags_NoNavInputs;
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
+    const bool visible = ImGui::Begin("##viewportlabelwindow", nullptr, kFlags);
+    ImGui::PopStyleVar(2);
+    if (visible) {
+        const bool open = LabelButton(LabelText(), ImGui::IsPopupOpen(kPopupId));
+        const ui::PopupAnchor anchor = ui::ItemPopupAnchor();
+        if (open)
+            ImGui::OpenPopup(kPopupId);
+        if (shotHold_)
+            ImGui::OpenPopup(kPopupId, ImGuiPopupFlags_NoReopen);
+        if (ImGui::IsItemHovered() && !ImGui::IsPopupOpen(kPopupId))
+            ImGui::SetTooltip("%s", i18n::tr("viewport.menu.tip"));
+        ui::SetNextPopupUnder(anchor);
+        if (ImGui::BeginPopup(kPopupId)) {
+            BuildItems();
+            ImGui::EndPopup();
+        }
+    }
+    ImGui::End();
+}
+
+void ViewportMenu::BuildItems() {
+    ImGui::SeparatorText(i18n::tr("viewport.section.geometry"));
+    BuildGeometry();
+    if (ImGui::BeginMenu(i18n::tr("menu.debug.debugview"))) {
+        BuildDebugViews();
+        ImGui::EndMenu();
+    }
+    if (ImGui::BeginMenu(i18n::tr("menu.debug.lod"))) {
+        BuildLod();
+        ImGui::EndMenu();
+    }
+
+    ImGui::SeparatorText(i18n::tr("viewport.section.show"));
+    BuildShow();
+    if (ImGui::BeginMenu(i18n::tr("menu.debug.physics"))) {
+        BuildPhysics();
+        ImGui::EndMenu();
+    }
+    const DocumentState& state = ctx_.app.Documents().ActiveState();
+    const edit::EditSession* session = ctx_.app.Edit().Session();
+    if (state.mode == ViewerMode::Edit && state.workspace == Workspace::Nodes && session) {
+        if (ImGui::BeginMenu(i18n::tr("viewport.nodes"))) {
+            BuildNodes();
+            ImGui::EndMenu();
+        }
+    }
+
+    ImGui::SeparatorText(i18n::tr("viewport.section.graphics"));
+    BuildGraphics();
+}
+
+void ViewportMenu::BuildGeometry() {
+    auto& render = ctx_.app.Service().Settings();
+    const DebugView cur = render.GetDebugView();
+    for (const GeometryMode& mode : kGeometryModes) {
+        if (ImGui::MenuItem(i18n::tr(mode.key), nullptr, mode.view == cur) && mode.view != cur) {
+            render.SetDebugView(mode.view);
+            ctx_.MarkSettingsDirty();
+        }
+    }
+}
+
+void ViewportMenu::BuildDebugViews() {
+    ViewerApp& app = ctx_.app;
+    auto& render = app.Service().Settings();
+    // The views the focused model's materials can answer: a Reforged model
+    // drawn in HD gets the PBR set, everything else the legacy one.
+    const DebugViewFamily family = app.Service().DebugFamilyOf(app.Documents().ActiveState().focusActor);
+    ImGui::TextDisabled("%s", i18n::tr(family == DebugViewFamily::Pbr ? "debugvis.family_pbr"
+                                                                      : "debugvis.family_legacy"));
+    ImGui::Separator();
+    const DebugView cur = render.GetDebugView();
+    for (const DebugViewItem& item : kDebugViews) {
+        if (!DebugViewInFamily(item.view, family))
+            continue;
+        if (item.view == DebugView::WireframeVertices)
+            ImGui::Separator();
+        const char* key = family == DebugViewFamily::Pbr ? item.pbrKey : item.legacyKey;
+        if (ImGui::MenuItem(i18n::tr(key), nullptr, item.view == cur)) {
+            render.SetDebugView(item.view);
+            ctx_.MarkSettingsDirty();
+        }
+    }
+}
+
+void ViewportMenu::BuildLod() {
+    auto& render = ctx_.app.Service().Settings();
+    const i32 cur = render.LodOverride();
+    const i32 curIdx = (cur < 0) ? 0 : (1 + std::clamp(cur, 0, kHighestLod));
+    for (i32 i = 0; i < static_cast<i32>(kLodKeys.size()); ++i) {
+        if (ImGui::MenuItem(i18n::tr(kLodKeys[i]), nullptr, i == curIdx)) {
+            render.SetLodOverride(i == 0 ? -1 : (i - 1));
+            ctx_.MarkSettingsDirty();
+        }
+    }
+}
+
+void ViewportMenu::BuildShow() {
+    auto& render = ctx_.app.Service().Settings();
+    DisplayFlags df = render.GetDisplayFlags();
+    bool changed = false;
+    changed |= ImGui::MenuItem(i18n::tr("menu.view.grid"), nullptr, &df.showGrid);
+    // Not persisted: the cube is the viewer's own widget, not a render setting.
+    ImGui::MenuItem(i18n::tr("menu.view.viewcube"), nullptr, &showViewCube_);
+    changed |= ImGui::MenuItem(i18n::tr("menu.view.particles"), nullptr, &df.showParticles);
+    changed |= ImGui::MenuItem(i18n::tr("menu.view.ribbons"), nullptr, &df.showRibbons);
+    changed |= ImGui::MenuItem(i18n::tr("menu.view.events"), nullptr, &df.showEvents);
+    changed |= ImGui::MenuItem(i18n::tr("menu.debug.collisions"), nullptr, &df.showCollisions);
+    changed |= ImGui::MenuItem(i18n::tr("menu.debug.lights"), nullptr, &df.showLights);
+    if (changed) {
+        render.SetDisplayFlags(df);
+        ctx_.MarkSettingsDirty();
+    }
+}
+
+void ViewportMenu::BuildPhysics() {
+    auto& render = ctx_.app.Service().Settings();
+    const auto toggle = [&](const settings::BoolSetting& setting) {
+        const bool on = (render.*setting.get)();
+        if (ImGui::MenuItem(i18n::tr(setting.labelKey), nullptr, on)) {
+            (render.*setting.set)(!on);
+            ctx_.MarkSettingsDirty();
+        }
+    };
+    for (const settings::BoolSetting* overlay : settings::kPhysicsOverlays)
+        toggle(*overlay);
+
+    // Not an overlay: this one changes the picture. A cloth solver is only
+    // judgeable as a difference, so the host needs a way to put the geoset back
+    // on its skinning without a rebuild.
+    ImGui::Separator();
+    toggle(settings::kClothDeform);
+
+    // Everything above draws; this one *runs*. D3 builds a ragdoll on a gameplay
+    // event no model file carries, so the host is the only place it can come
+    // from. Per-actor, so not saved, and greyed rather than hidden so a model
+    // without a rig still shows the viewer has one.
+    ImGui::Separator();
+    D3Wardrobe* d3 = ctx_.app.Features().D3();
+    const bool hasRig = d3 && d3->HasRagdoll();
+    if (ImGui::MenuItem(i18n::tr("menu.debug.physics.ragdoll"), nullptr, hasRig && d3->Ragdoll(), hasRig))
+        d3->SetRagdoll(!d3->Ragdoll());
+}
+
+void ViewportMenu::BuildNodes() {
+    edit::NodeViewOptions& view = ctx_.app.Edit().Session()->View();
+    // The kind filters gate hover, marquee and drag alike, which is the point
+    // of hiding a family.
+    ImGui::MenuItem(i18n::tr("edit.show.bones"), nullptr, &view.showBones);
+    ImGui::MenuItem(i18n::tr("edit.show.helpers"), nullptr, &view.showHelpers);
+    ImGui::MenuItem(i18n::tr("edit.show.attachments"), nullptr, &view.showAttachments);
+    ImGui::MenuItem(i18n::tr("edit.show.lights"), nullptr, &view.showLights);
+    ImGui::MenuItem(i18n::tr("edit.show.cameras"), nullptr, &view.showCameras);
+    ImGui::MenuItem(i18n::tr("edit.show.emitters"), nullptr, &view.showEmitters);
+    ImGui::MenuItem(i18n::tr("edit.show.events"), nullptr, &view.showEvents);
+    ImGui::MenuItem(i18n::tr("edit.show.collision"), nullptr, &view.showCollision);
+    ImGui::Separator();
+    ImGui::MenuItem(i18n::tr("edit.show.labels"), nullptr, &view.showLabels);
+    // Last because it is not a kind: it is what the depth buffer is allowed to
+    // do to the ones above it.
+    ImGui::MenuItem(i18n::tr("edit.show.xray"), nullptr, &view.xray);
+}
+
+void ViewportMenu::BuildGraphics() {
+    ViewerApp& app = ctx_.app;
+    // "Reforged Graphics": the HD pipeline for every model.
+    bool reforged = app.Loader().ForceHd();
+    if (ImGui::MenuItem(i18n::tr("menu.view.reforged"), nullptr, &reforged)) {
+        app.Loader().SetForceHd(reforged);
+        ctx_.MarkSettingsDirty();
+    }
+    // Which of Warcraft III's three CASC overlays a read resolves through.
+    // Separate from the render mode because 3.0.0 made them separate questions:
+    // Reforged and Definitive are different files drawn the same way. "Follow
+    // Render Mode" is the pre-3.0.0 behaviour (SD ⇒ Classic, HD ⇒ Reforged), and
+    // a storage browse still overrides it per model.
+    if (ImGui::BeginMenu(i18n::tr("menu.view.art_tier"))) {
+        const std::optional<Wc3ArtTier> cur = app.Service().Settings().GetArtTier();
+        for (const ArtTierChoice& c : kArtTierChoices) {
+            if (ImGui::MenuItem(i18n::tr(c.key), nullptr, cur == c.tier) && cur != c.tier) {
+                app.Loader().SetArtTier(c.tier);
+                ctx_.MarkSettingsDirty();
+            }
+        }
+        ImGui::EndMenu();
+    }
+    if (ImGui::BeginMenu(i18n::tr("menu.view.tileset"))) {
+        const i32 count = static_cast<i32>(io::Tileset::Count);
+        const i32 cur = static_cast<i32>(io::GetCurrentTileset());
+        for (i32 i = 0; i < count; ++i) {
+            if (ImGui::MenuItem(io::TilesetName(static_cast<io::Tileset>(i)), nullptr, i == cur)) {
+                app.Service().Replaceables().SetTileset(static_cast<io::Tileset>(i));
+                ctx_.MarkSettingsDirty();
+            }
+        }
+        ImGui::EndMenu();
+    }
+}
+
+} // namespace whiteout::flakes

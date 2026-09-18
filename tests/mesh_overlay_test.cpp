@@ -212,6 +212,7 @@ TEST_CASE("MeshOverlayCbData is MeshOverlayData's layout", "[mesh_overlay]") {
     CHECK(offsetof(MeshOverlayCbData, edgeWidth) == 40);
     CHECK(offsetof(MeshOverlayCbData, vertexSize) == 44);
     CHECK(offsetof(MeshOverlayCbData, depthPull) == 48);
+    CHECK(offsetof(MeshOverlayCbData, clipToView) == 52);
     CHECK(offsetof(MeshOverlayCbData, faceColor) == 64);
     CHECK(offsetof(MeshOverlayCbData, edgeColor) == 80);
     CHECK(offsetof(MeshOverlayCbData, vertexColor) == 96);
@@ -237,6 +238,56 @@ TEST_CASE("The depth pull is a fraction of the eye distance either way round", "
     const f32 z = -800.0f;
     const f32 moved = ndc(z * 0.99f) - ndc(z);
     CHECK(std::abs(moved + MeshOverlayDepthPull(rh, 0.01f) / 800.0f) < 2e-5f);
+}
+
+TEST_CASE("A shaded face faces the eye as its view-space normal does", "[mesh_overlay]") {
+    // Clip positions through the projection, scaled as the vertex stage scales
+    // them, differenced as the pixel stage's derivatives difference them.
+    auto clip = [](const Matrix44f& p, const Vector3f& v) {
+        auto row = [&](i32 j) {
+            return v.x * p.data[0][j] + v.y * p.data[1][j] + v.z * p.data[2][j] + p.data[3][j];
+        };
+        return Vector3f{row(0), row(1), row(2)};
+    };
+    auto facing = [&](const Matrix44f& p, const Vector3f& at, const Vector3f& u, const Vector3f& v) {
+        f32 s[3];
+        MeshOverlayClipToView(p, s);
+        auto scaled = [&](const Vector3f& point) {
+            const Vector3f c = clip(p, point);
+            return Vector3f{c.x * s[0], c.y * s[1], c.z * s[2]};
+        };
+        return MeshOverlayFacing(scaled(at + u) - scaled(at), scaled(at + v) - scaled(at));
+    };
+    const f32 h = std::sqrt(0.5f);
+    // A wide window, so x, y and depth all scale differently.
+    for (const Matrix44f& p : {Matrix44f::perspective_fov_rh(0.8f, 1.8f, 10.0f, 5000.0f),
+                               Matrix44f::perspective_fov_lh(0.8f, 1.8f, 10.0f, 5000.0f)}) {
+        const Vector3f at{40.0f, -25.0f, p.data[2][3] < 0.0f ? -600.0f : 600.0f};
+        // Face-on, edge-on either way, and 45 degrees about each screen axis.
+        CHECK(std::abs(facing(p, at, {1, 0, 0}, {0, 1, 0}) - 1.0f) < 1e-4f);
+        CHECK(facing(p, at, {0, 1, 0}, {0, 0, 1}) < 1e-4f);
+        CHECK(facing(p, at, {1, 0, 0}, {0, 0, 1}) < 1e-4f);
+        CHECK(std::abs(facing(p, at, {0, 1, 0}, {h, 0, h}) - h) < 1e-4f);
+        CHECK(std::abs(facing(p, at, {1, 0, 0}, {0, h, h}) - h) < 1e-4f);
+        // Seen from behind it is the same face.
+        CHECK(std::abs(facing(p, at, {0, h, h}, {1, 0, 0}) - h) < 1e-4f);
+    }
+}
+
+TEST_CASE("A see-through mesh is grey and lets the eye through", "[mesh_overlay]") {
+    const auto c = MeshOverlayColorsFor(DebugView::SeeThrough, 0x0000FFu, 0x202020u);
+    // Not the team colour: every see-through actor is the same grey.
+    CHECK(std::abs(c.face[0] - c.face[1]) < 0.05f);
+    CHECK(std::abs(c.face[1] - c.face[2]) < 0.05f);
+    CHECK(c.face[3] > 0.0f);
+    CHECK(c.face[3] < 1.0f);
+    // And, like the bare wireframe, the other brightness from the background.
+    const auto onLight = MeshOverlayColorsFor(DebugView::SeeThrough, 0x0000FFu, 0xE0E0E0u);
+    CHECK(c.face[0] > 0.5f);
+    CHECK(onLight.face[0] < 0.5f);
+    // The white mesh's edges are dark, to read on white.
+    const auto white = MeshOverlayColorsFor(DebugView::WireframeWhite, 0x0000FFu, 0xE0E0E0u);
+    CHECK(white.edge[0] < 0.1f);
 }
 
 TEST_CASE("A bare wireframe reads against the background", "[mesh_overlay]") {

@@ -60,7 +60,6 @@ private:
     /// Link and Unlink: the selection's parent.
     void BuildHierarchyGroup();
     void BuildTransformGroup();
-    void BuildDisplayGroup();
     void BuildWowControls(WowAppearance& wow);
     void BuildD3Equip();
     /// The widest caption of the rows in one group, so its controls line up.

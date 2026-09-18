@@ -6,12 +6,12 @@
 // `--panel-shot`. The only check that can see a UI refactor: the draw-trace
 // gates never build an ImGui frame.
 //
-// Panels: main, menu-file, menu-view, menu-debug, menu-tools, menu-language,
+// Panels: main, menu-file, menu-tools, menu-language, viewport-menu,
 // settings-general, settings-{wc3,sc2,wow,d3}[-io], animation, export,
 // d3-equip, wow-customize, dialog-mdx, dialog-m3, dialog-gltf, dialog-saveas,
 // dialog-saveas-mdl, dialog-m3save, dialog-wem, edit-nodes,
 // edit-nodes-selected, edit-nodes-xray, edit-nodes-inspect, edit-nodes-emitter,
-// edit-nodes-collision, edit-nodes-list.
+// edit-nodes-collision, edit-nodes-list, edit-nodes-create.
 //
 // The `edit-*` panels ENTER Edit Mode, so they also exercise §1.1's gate:
 // a model the predicate refuses reports "not available" rather than capturing

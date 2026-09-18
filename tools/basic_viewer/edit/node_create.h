@@ -1,0 +1,140 @@
+#pragma once
+
+// ============================================================================
+// Creating a node the way 3ds Max creates an object (EDIT_MODE_DESIGN.md
+// §11.9): pick a type, click in the view to place it, then size it one step at
+// a time — each step closed by a left click, the whole node taken back by a
+// right one.
+//
+// This half is the arithmetic, and it is device-free: which types exist and
+// under which category, the steps each takes, the node each starts as, and
+// what a pointer ray means to each step. The clicks, the drawing and the
+// journal are the viewport's (ui/node_create_tool.h), so node_create_test
+// drives exactly what a click does.
+//
+// Every value here is in the DOCUMENT's space. A ray arrives there already;
+// turning a pixel into one is the viewport's job, through the same
+// `DocumentToRender` every marker is drawn with (§6).
+// ============================================================================
+
+#include "whiteout/flakes/types.h"
+
+#include <whiteout/models/wem/nodes/tree.h>
+#include <whiteout/models/wem/profile.h>
+
+#include <span>
+#include <string>
+
+namespace whiteout::flakes::edit {
+
+namespace wem = ::whiteout::models::wem;
+
+/// The Create tab's groups, in the order it shows them.
+enum class CreateCategory : u8 { Skeleton, InGame, Scene, Collision, Effects, Count };
+
+/// One button on the Create tab. A type rather than a `NodeKind`: a collider
+/// is three of them, and a light is one of its four kinds.
+enum class CreateTool : u8 {
+    Bone,
+    Helper,
+    Attachment,
+    Event,
+    OmniLight,
+    Camera,
+    Box,
+    Sphere,
+    Cylinder,
+    Particle,  ///< `PREM`.
+    Particle2, ///< `PRE2`.
+    Ribbon,    ///< `RIBB`.
+    Count
+};
+
+CreateCategory CategoryOf(CreateTool tool);
+wem::NodeKind KindOf(CreateTool tool);
+
+/// Whether the Create tab offers @p tool for @p profile — `CreatableNodeKind`
+/// on the kind it makes.
+bool ToolOffered(wem::ProfileId profile, CreateTool tool);
+
+/// What one step of a creation measures. Every length is in model units.
+enum class CreateStep : u8 {
+    Place,  ///< The node: the pointer on the construction plane.
+    Base,   ///< A box's base, centred on the node, in the construction plane.
+    Plane,  ///< A `PRE2`'s emission area: length along X, width along Y.
+    Radius, ///< A sphere's or a cylinder's.
+    Height, ///< A box's or a cylinder's, along the construction plane's normal.
+    Span,   ///< A ribbon's height, the same above and below.
+};
+
+/// @p tool's steps, `Place` first. A bone has that one step, repeated: each
+/// click adds a joint under the last (the viewport's chain).
+std::span<const CreateStep> StepsOf(CreateTool tool);
+
+/// "Bone01", "Collision Box02", … — the first one no node already answers to.
+/// An attachment takes the first Warcraft III attachment point nothing claims
+/// yet ("Origin Ref", "Overhead Ref", …), since the game finds one by name.
+std::string DefaultNodeName(CreateTool tool, const wem::NodeTree& tree);
+
+/// The plane a creation is drawn on, through @p origin: the ground — level,
+/// square to the model's Z — as 3ds Max's perspective view draws on its home
+/// grid, unless the view is too level to hit the ground well; then the upright
+/// plane that faces it the most, as Max's Front and Left views draw on theirs.
+struct CreatePlane {
+    Vector3f origin{0, 0, 0};
+    u32 axis = 2; ///< The normal's model axis: 0 X, 1 Y, 2 Z.
+};
+
+CreatePlane FacingPlane(const Vector3f& origin, const Vector3f& viewDirection);
+
+/// The pointer as the steps read it: a ray, and the camera it was cast from.
+struct CreateRay {
+    Vector3f origin{0, 0, 0};
+    Vector3f direction{0, 0, 1};
+    Vector3f forward{0, 0, 1}; ///< Where the camera looks.
+    Vector3f up{0, 1, 0};      ///< The screen's up.
+};
+
+/// A node being made.
+struct NodeDraft {
+    CreateTool tool = CreateTool::Helper;
+    /// Kind, name, parent and payload from the start; `local` once placed.
+    wem::Node node;
+    /// Follows the view until the node is placed, then stays.
+    CreatePlane plane;
+    u32 step = 0; ///< Into `StepsOf(tool)`.
+    /// Where the node stands, in model space, once the pointer has placed it.
+    Vector3f anchor{0, 0, 0};
+    /// A height step's starting point: the pointer, on the camera-facing plane
+    /// through `anchor`, when the step began. Moving up from it is the height.
+    Vector3f grab{0, 0, 0};
+};
+
+/// The parent a node of @p tool gets when @p wanted is asked for: @p wanted if
+/// it exists, the root otherwise — and always the root for a camera. A Warcraft
+/// III camera has no parent, and the exporter writes its local translation as
+/// its position.
+u32 CreateParent(CreateTool tool, const wem::NodeTree& tree, u32 wanted);
+
+/// A draft of @p tool under `CreateParent(tool, tree, parent)`, named @p name
+/// (the tool's default when empty). Its payload is one that works in the
+/// preview as it stands: an emitter emits, a light lights. What it cannot have
+/// without asking is left for the Edit tab — a `PRE2`'s texture and a ribbon's
+/// material (the export draws with the first of each), a `PREM`'s model, an
+/// event's keys.
+NodeDraft BeginDraft(CreateTool tool, const wem::NodeTree& tree, u32 parent, std::string name);
+
+/// Measure @p draft's current step from @p ray. @p snap is the grid step, zero
+/// for none: a placement snaps its offset from the plane's origin, a size its
+/// length.
+///
+/// False when the ray gives the step no answer — it runs along the plane the
+/// step measures on, or away from it. The draft then keeps what it had, which
+/// is what stops a grazing ray from throwing the node across the scene.
+bool AimDraft(NodeDraft& draft, const wem::NodeTree& tree, const CreateRay& ray, f32 snap);
+
+/// Close the current step at what it last measured and open the next. True when
+/// that was the last one: `draft.node` is then finished.
+bool AdvanceDraft(NodeDraft& draft, const CreateRay& ray);
+
+} // namespace whiteout::flakes::edit

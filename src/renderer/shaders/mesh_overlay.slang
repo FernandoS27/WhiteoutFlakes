@@ -29,6 +29,8 @@ public static const uint kMeshOverlayTargetEncodesSrgb = 1u;
 // Faces pass that draws only the marked (selected / hovered) faces, as a tint
 // over surfaces the product already drew.
 public static const uint kMeshOverlayMarkedFacesOnly = 2u;
+// Faces lit by how squarely they face the eye (the see-through mesh).
+public static const uint kMeshOverlayShadeFaces = 4u;
 
 // Element state bits (core::MeshElementFlag).
 public static const uint kMeshElementSelected = 1u;
@@ -44,7 +46,9 @@ public struct MeshOverlayData
     public uint4 sections;
     // .xy half the viewport in pixels, .z edge width, .w vertex dot diameter.
     public float4 viewport;
-    // .x clip-space z subtracted so an element wins against its own surface.
+    // .x clip-space z subtracted so an element wins against its own surface;
+    // .yzw what a shaded face scales its clip position by to put it in view
+    // space (core::MeshOverlayClipToView).
     public float4 depth;
     public float4 faceColor;
     public float4 edgeColor;
@@ -83,8 +87,11 @@ public struct MeshOverlayVSOut
     // Dots only: the ring drawn around the fill.
     public float4 rim : COLOR1;
     // .xy pixel offset from the element's centre (lines use .y alone), .z the
-    // half extent in pixels, .w shape: 0 flat, 1 line, 2 dot.
+    // half extent in pixels, .w shape: 0 flat, 1 line, 2 dot, 3 shaded face.
     public noperspective float4 shape : TEXCOORD0;
+    // Shaded faces only: the view-space position plus a constant, whose screen
+    // derivatives span the face.
+    public float3 facet : TEXCOORD1;
 };
 
 static const float kMeshOverlayNearW = 1e-4;
@@ -140,6 +147,7 @@ MeshOverlayVSOut MeshOverlayCulled()
     o.color = float4(0, 0, 0, 0);
     o.rim = float4(0, 0, 0, 0);
     o.shape = float4(0, 0, 0, 0);
+    o.facet = float3(0, 0, 0);
     return o;
 }
 
@@ -223,9 +231,11 @@ MeshOverlayVSOut MeshOverlayFace(MeshOverlayData d, MeshOverlayCorner c, float4 
         if (marked)
             color.rgb = lerp(color.rgb, MeshOverlayStateColor(d, color, c.state).rgb, 0.6);
     }
+    let shaded = !markedOnly && (d.ctl.y & kMeshOverlayShadeFaces) != 0u;
     o.color = MeshOverlayOut(d, color);
     o.rim = float4(0, 0, 0, 0);
-    o.shape = float4(0, 0, 0, 0);
+    o.shape = float4(0, 0, 0, shaded ? 3.0 : 0.0);
+    o.facet = shaded ? clip.xyz * d.depth.yzw : float3(0, 0, 0);
     return o;
 }
 
@@ -257,6 +267,7 @@ MeshOverlayVSOut MeshOverlayEdge(MeshOverlayData d, MeshOverlayCorner c, float4 
     o.color = MeshOverlayOut(d, MeshOverlayStateColor(d, d.edgeColor, c.state));
     o.rim = float4(0, 0, 0, 0);
     o.shape = float4(0, side * halfWidth, d.viewport.z * 0.5 + 0.5, 1);
+    o.facet = float3(0, 0, 0);
     return o;
 }
 
@@ -277,6 +288,7 @@ MeshOverlayVSOut MeshOverlayDot(MeshOverlayData d, MeshOverlayCorner c, float4 c
     o.color = MeshOverlayOut(d, fill);
     o.rim = MeshOverlayOut(d, rim);
     o.shape = float4(offset, radius + 0.5, 2);
+    o.facet = float3(0, 0, 0);
     return o;
 }
 
@@ -305,11 +317,33 @@ public MeshOverlayVSOut MeshOverlayVertexStage<S : IMeshOverlaySkin>(MeshOverlay
     }
 }
 
+// A see-through face: thin face-on and dense edge-on, as an X-ray is, so the
+// outline of every layer shows through the ones in front of it; a little
+// darker as it turns away, so the facets of one colour still read as a shape.
+float4 MeshOverlayShadeFace(float4 c, float facing)
+{
+    return float4(c.rgb * (0.8 + 0.2 * facing), saturate(c.a * (1.75 - 1.25 * facing)));
+}
+
 [shader("fragment")]
 float4 psMeshOverlay(MeshOverlayVSOut input) : SV_Target
 {
+    // Before any branch: a derivative under control flow that differs between
+    // neighbouring pixels is undefined, and WGSL will not compile one.
+    let across = ddx(input.facet);
+    let down = ddy(input.facet);
+
     if (input.shape.w < 0.5)
         return input.color;
+
+    if (input.shape.w > 2.5)
+    {
+        // core::MeshOverlayFacing, which the G0 test holds to the view normal.
+        let n = cross(across, down);
+        let len = length(n);
+        let facing = (len > 1e-20) ? abs(n.z) / len : 1.0;
+        return MeshOverlayShadeFace(input.color, facing);
+    }
 
     if (input.shape.w < 1.5)
     {

@@ -23,8 +23,9 @@ enum class DebugViewKind : u8 {
     Lighting = 2,
     // The real shaders, with GTAO writing its factor over the result.
     AmbientOcclusion = 3,
-    // Geometry: the mesh overlay's edges, vertices and flat faces, over the
-    // unshaded surfaces or instead of them. Nothing after may touch the colour.
+    // Geometry: the mesh overlay's edges, vertices and faces, over surfaces
+    // drawn as another view draws them, or instead of them. Nothing after may
+    // touch the colour, unless those surfaces are lit.
     Wireframe = 4,
 };
 
@@ -42,17 +43,33 @@ inline constexpr DebugViewKind KindOf(DebugView v) {
     case DebugView::Wireframe:
     case DebugView::WireframeVertices:
     case DebugView::WireframeTeamColor:
+    case DebugView::WireframeWhite:
+    case DebugView::SeeThrough:
         return DebugViewKind::Wireframe;
     default:
         return DebugViewKind::Channel;
     }
 }
 
+// The view a geometry view draws its surfaces as, under the overlay: the
+// unshaded one as Albedo, the white mesh as the white lighting view. Off for
+// the three that leave the surfaces to the overlay.
+inline constexpr DebugView GeometrySurfaceView(DebugView v) {
+    switch (v) {
+    case DebugView::WireframeVertices:
+        return DebugView::Albedo;
+    case DebugView::WireframeWhite:
+        return DebugView::LightingWhite;
+    default:
+        return DebugView::Off;
+    }
+}
+
 struct DebugFrame {
     // The view the host picked.
     DebugView view = DebugView::Off;
-    // The channel a debug pixel shader shows: `view`, except that a wireframe
-    // view over unshaded surfaces shows Albedo.
+    // The view a debug pixel shader shows: `view`, except under a geometry
+    // view's overlay (GeometrySurfaceView).
     DebugView surfaceView = DebugView::Off;
     // Surfaces bind their debug pixel shader rather than the real one.
     bool debugSurfaces = false;
@@ -110,17 +127,20 @@ inline constexpr DebugFrame ResolveDebugFrame(DebugView v) {
         f.deferredLights = false;
         f.tonemap = false;
         break;
-    case DebugViewKind::Wireframe:
+    case DebugViewKind::Wireframe: {
         f.overlay = MeshOverlayStyleFor(v);
-        // The unshaded surfaces are the Albedo channel view, drawn as that
-        // view draws them; the other two leave the surfaces to the overlay.
-        f.drawSurfaces = v == DebugView::WireframeVertices;
+        const DebugView surfaces = GeometrySurfaceView(v);
+        f.drawSurfaces = surfaces != DebugView::Off;
         f.debugSurfaces = f.drawSurfaces;
-        f.surfaceView = f.drawSurfaces ? DebugView::Albedo : v;
+        f.surfaceView = f.drawSurfaces ? surfaces : v;
         f.gtao = false;
-        f.deferredLights = false;
-        f.tonemap = false;
+        // Lit surfaces keep what lights them and the tonemap, as a lighting
+        // view does; the overlay's colours are dark enough to come through it.
+        const bool lit = KindOf(surfaces) == DebugViewKind::Lighting;
+        f.deferredLights = lit;
+        f.tonemap = lit;
         break;
+    }
     case DebugViewKind::Off:
         break;
     }

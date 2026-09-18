@@ -243,6 +243,48 @@ TEST_CASE("a collision box is drawn around the pivot, a sphere where its centre 
     }
 }
 
+TEST_CASE("a collision cylinder runs between its two end centres, around the pivot") {
+    // MDX gives a cylinder two vertices — the centres of its ends, corners
+    // around the pivot like a box's — and a radius. That is where the Collision
+    // Markers draw it; `height` is a capsule's, and no importer fills it here.
+    wem::NodeTree tree = BuildTree();
+    tree.nodes[1].local.translation = Vector3f{0, 0, 10};
+    auto& shape = std::get<wem::CollisionPayload>(tree.nodes[3].payload).shape;
+    shape.kind = wem::CollisionShapeKind::Cylinder;
+    shape.box.minimum = Vector3f{0, 0, -2};
+    shape.box.maximum = Vector3f{0, 0, 6};
+    shape.sphere.radius = 3.0f;
+    shape.height = 50.0f;
+
+    edit::NodeSelection selection;
+    edit::NodeViewOptions view;
+    {
+        renderer::SceneOverlay overlay;
+        edit::BuildNodeShapes(tree, Only(tree, {3}), selection, wem::kInvalidNode, view, overlay);
+        const std::vector<Vector3f> points = Points(overlay);
+        CHECK(RadiusAtZ(points, 8.0f) == Catch::Approx(3.0f));
+        CHECK(RadiusAtZ(points, 16.0f) == Catch::Approx(3.0f));
+        for (const Vector3f& p : points) {
+            CHECK(p.z > 8.0f - kEps);
+            CHECK(p.z < 16.0f + kEps);
+        }
+    }
+    {
+        // Its axis is whatever the two centres say, not the node's Z.
+        shape.box.minimum = Vector3f{0, 0, 0};
+        shape.box.maximum = Vector3f{4, 0, 0};
+        renderer::SceneOverlay overlay;
+        edit::BuildNodeShapes(tree, Only(tree, {3}), selection, wem::kInvalidNode, view, overlay);
+        const std::vector<Vector3f> points = Points(overlay);
+        REQUIRE_FALSE(points.empty());
+        for (const Vector3f& p : points) {
+            CHECK(std::sqrt(p.y * p.y + (p.z - 10.0f) * (p.z - 10.0f)) == Catch::Approx(3.0f));
+            CHECK(p.x > -kEps);
+            CHECK(p.x < 4.0f + kEps);
+        }
+    }
+}
+
 TEST_CASE("a collision box with no size yet is still something to click") {
     // A freshly created collider is a zero box; twelve lines on one point would
     // be nothing at all on screen.

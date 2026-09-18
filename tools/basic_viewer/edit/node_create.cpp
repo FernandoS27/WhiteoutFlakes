@@ -1,0 +1,358 @@
+#include "edit/node_create.h"
+
+#include "camera_project.h"
+#include "edit/node_edits.h"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstdio>
+#include <utility>
+
+namespace whiteout::flakes::edit {
+
+namespace {
+
+constexpr f32 kPi = 3.14159265358979323846f;
+
+struct ToolRow {
+    CreateCategory category;
+    wem::NodeKind kind;
+    const char* stem; ///< The default name, before its number.
+};
+
+constexpr std::array<ToolRow, static_cast<usize>(CreateTool::Count)> kTools = {{
+    {CreateCategory::Skeleton, wem::NodeKind::Bone, "Bone"},
+    {CreateCategory::Skeleton, wem::NodeKind::Helper, "Helper"},
+    {CreateCategory::InGame, wem::NodeKind::Attachment, "Attachment"},
+    {CreateCategory::InGame, wem::NodeKind::Event, "Event"},
+    {CreateCategory::Scene, wem::NodeKind::Light, "Omni"},
+    {CreateCategory::Scene, wem::NodeKind::Camera, "Camera"},
+    {CreateCategory::Collision, wem::NodeKind::CollisionShape, "Collision Box"},
+    {CreateCategory::Collision, wem::NodeKind::CollisionShape, "Collision Sphere"},
+    {CreateCategory::Collision, wem::NodeKind::CollisionShape, "Collision Cylinder"},
+    {CreateCategory::Effects, wem::NodeKind::Wc3ParticleEmitter1, "Emitter"},
+    {CreateCategory::Effects, wem::NodeKind::Wc3ParticleEmitter2, "Particle"},
+    {CreateCategory::Effects, wem::NodeKind::Wc3RibbonEmitter, "Ribbon"},
+}};
+
+const ToolRow& Row(CreateTool tool) {
+    return kTools[static_cast<usize>(tool)];
+}
+
+constexpr CreateStep kPlaceOnly[] = {CreateStep::Place};
+constexpr CreateStep kBoxSteps[] = {CreateStep::Place, CreateStep::Base, CreateStep::Height};
+constexpr CreateStep kSphereSteps[] = {CreateStep::Place, CreateStep::Radius};
+constexpr CreateStep kCylinderSteps[] = {CreateStep::Place, CreateStep::Radius,
+                                         CreateStep::Height};
+constexpr CreateStep kPlaneSteps[] = {CreateStep::Place, CreateStep::Plane};
+constexpr CreateStep kSpanSteps[] = {CreateStep::Place, CreateStep::Span};
+
+/// Warcraft III's attachment points, the most asked-for first.
+constexpr const char* kAttachmentPoints[] = {
+    "Origin Ref",    "Overhead Ref",   "Head Ref",      "Chest Ref",      "Hand Left Ref",
+    "Hand Right Ref", "Foot Left Ref", "Foot Right Ref", "Weapon Ref",
+};
+
+/// How far the view has to look down (the sine of its pitch) for the ground to
+/// be the plane: a ray that grazes it lands six times as far off per pixel at
+/// ten degrees, and three times at twenty.
+constexpr f32 kGroundPitch = 0.34f;
+
+/// How tall a cylinder is while only its radius has been measured: enough to
+/// give it an axis, so its ring is drawn square to the one it will grow along.
+constexpr f32 kDiscHeight = 1e-3f;
+
+bool NameTaken(const wem::NodeTree& tree, const char* name) {
+    for (const wem::Node& node : tree.nodes)
+        if (node.name == name)
+            return true;
+    return false;
+}
+
+Vector3f Axis(u32 axis) {
+    Vector3f v{0, 0, 0};
+    v.data[axis] = 1.0f;
+    return v;
+}
+
+f32 Snapped(f32 value, f32 step) {
+    return step > 0.0f ? std::round(value / step) * step : value;
+}
+
+bool Hit(const CreateRay& ray, const Vector3f& point, const Vector3f& normal, Vector3f* hit) {
+    return tools::RayPlane(ray.origin, ray.direction, point, normal, hit);
+}
+
+wem::Transform ParentBind(const wem::NodeTree& tree, u32 parent) {
+    return parent < tree.size() ? tree.worldBind(parent) : wem::Transform::identity();
+}
+
+/// What each type starts as. An emitter that emits nothing, or a light whose
+/// reach ends where it starts, is a node the user has to finish before the
+/// preview shows it — the whole point of these numbers is that it does not.
+void SeedPayload(CreateTool tool, wem::NodePayload& payload) {
+    switch (tool) {
+    case CreateTool::Event:
+        // The id is the event track's global sequence, and zero is one.
+        std::get<wem::EventPayload>(payload).id = wem::kInvalidIndex;
+        break;
+    case CreateTool::OmniLight: {
+        auto& light = std::get<wem::LightPayload>(payload);
+        light.kind = wem::LightKind::Omni;
+        light.attenuationStart = 80.0f;
+        light.attenuationEnd = 200.0f;
+        break;
+    }
+    case CreateTool::Camera: {
+        auto& camera = std::get<wem::CameraPayload>(payload);
+        camera.fov = kPi / 4.0f; // radians, as MDX stores it
+        camera.nearClip = 8.0f;
+        camera.farClip = 1000.0f;
+        break;
+    }
+    case CreateTool::Box:
+        std::get<wem::CollisionPayload>(payload).shape.kind = wem::CollisionShapeKind::Box;
+        break;
+    case CreateTool::Sphere:
+        std::get<wem::CollisionPayload>(payload).shape.kind = wem::CollisionShapeKind::Sphere;
+        break;
+    case CreateTool::Cylinder:
+        std::get<wem::CollisionPayload>(payload).shape.kind = wem::CollisionShapeKind::Cylinder;
+        break;
+    case CreateTool::Particle: {
+        auto& pe = std::get<wem::Wc3ParticleEmitter1Payload>(payload);
+        pe.emissionRate = 10.0f;
+        pe.speed = 50.0f;
+        pe.latitude = 15.0f * kPi / 180.0f; // radians, unlike PRE2's
+        pe.lifespan = 1.0f;
+        pe.usesMdl = true; // a PREM's particles are models
+        break;
+    }
+    case CreateTool::Particle2: {
+        auto& pe = std::get<wem::Wc3ParticleEmitter2Payload>(payload);
+        pe.speed = 50.0f;
+        pe.variation = 0.1f;
+        pe.latitude = 15.0f;
+        pe.lifespan = 1.0f;
+        pe.emissionRate = 20.0f;
+        pe.filter = wem::Wc3ParticleFilter::Additive;
+        pe.time = 0.5f;
+        const Vector3f white{1, 1, 1};
+        pe.start = {white, 255, 10.0f};
+        pe.middle = {white, 255, 15.0f};
+        pe.end = {white, 0, 20.0f};
+        const wem::Wc3ParticleInterval firstCell{0, 0, 1};
+        pe.headLife = firstCell;
+        pe.headDecay = firstCell;
+        pe.tailLife = firstCell;
+        pe.tailDecay = firstCell;
+        pe.unshaded = true;
+        break;
+    }
+    case CreateTool::Ribbon: {
+        auto& ribbon = std::get<wem::Wc3RibbonEmitterPayload>(payload);
+        ribbon.lifespan = 0.5f;
+        ribbon.emissionRate = 30;
+        break;
+    }
+    case CreateTool::Bone:
+    case CreateTool::Helper:
+    case CreateTool::Attachment:
+    case CreateTool::Count:
+        break;
+    }
+}
+
+wem::CollisionShapeDesc* ShapeOf(NodeDraft& draft) {
+    auto* collision = std::get_if<wem::CollisionPayload>(&draft.node.payload);
+    return collision ? &collision->shape : nullptr;
+}
+
+} // namespace
+
+CreateCategory CategoryOf(CreateTool tool) {
+    return Row(tool).category;
+}
+
+wem::NodeKind KindOf(CreateTool tool) {
+    return Row(tool).kind;
+}
+
+bool ToolOffered(wem::ProfileId profile, CreateTool tool) {
+    return CreatableNodeKind(profile, KindOf(tool));
+}
+
+std::span<const CreateStep> StepsOf(CreateTool tool) {
+    switch (tool) {
+    case CreateTool::Box:
+        return kBoxSteps;
+    case CreateTool::Sphere:
+        return kSphereSteps;
+    case CreateTool::Cylinder:
+        return kCylinderSteps;
+    case CreateTool::Particle2:
+        return kPlaneSteps;
+    case CreateTool::Ribbon:
+        return kSpanSteps;
+    default:
+        return kPlaceOnly;
+    }
+}
+
+std::string DefaultNodeName(CreateTool tool, const wem::NodeTree& tree) {
+    if (tool == CreateTool::Attachment)
+        for (const char* point : kAttachmentPoints)
+            if (!NameTaken(tree, point))
+                return point;
+    const char* stem = Row(tool).stem;
+    char buffer[96];
+    for (u32 n = 1; n < 1000; ++n) {
+        std::snprintf(buffer, sizeof(buffer), "%s%02u", stem, n);
+        if (!NameTaken(tree, buffer))
+            return buffer;
+    }
+    return stem;
+}
+
+CreatePlane FacingPlane(const Vector3f& origin, const Vector3f& viewDirection) {
+    const f32 x = std::abs(viewDirection.x);
+    const f32 y = std::abs(viewDirection.y);
+    const f32 z = std::abs(viewDirection.z);
+    CreatePlane plane;
+    plane.origin = origin;
+    plane.axis = z >= kGroundPitch ? 2u : (x >= y ? 0u : 1u);
+    return plane;
+}
+
+u32 CreateParent(CreateTool tool, const wem::NodeTree& tree, u32 wanted) {
+    return (tool == CreateTool::Camera || wanted >= tree.size()) ? wem::kInvalidNode : wanted;
+}
+
+NodeDraft BeginDraft(CreateTool tool, const wem::NodeTree& tree, u32 parent, std::string name) {
+    NodeDraft draft;
+    draft.tool = tool;
+    wem::Node& node = draft.node;
+    node.kind = KindOf(tool);
+    node.parent = CreateParent(tool, tree, parent);
+    node.name = name.empty() ? DefaultNodeName(tool, tree) : std::move(name);
+    node.resetPayloadForKind();
+    SeedPayload(tool, node.payload);
+    draft.plane.origin = ParentBind(tree, node.parent).translation;
+    return draft;
+}
+
+bool AimDraft(NodeDraft& draft, const wem::NodeTree& tree, const CreateRay& ray, f32 snap) {
+    const std::span<const CreateStep> steps = StepsOf(draft.tool);
+    if (draft.step >= steps.size())
+        return false;
+    wem::CollisionShapeDesc* shape = ShapeOf(draft);
+    const u32 n = draft.plane.axis;
+    Vector3f hit;
+
+    switch (steps[draft.step]) {
+    case CreateStep::Place: {
+        // Until the click, the plane follows the view — and the parent, which
+        // is what puts a node made from the front at its parent's depth.
+        const wem::Transform parent = ParentBind(tree, draft.node.parent);
+        draft.plane = FacingPlane(parent.translation, ray.forward);
+        if (!Hit(ray, draft.plane.origin, Axis(draft.plane.axis), &hit))
+            return false;
+        Vector3f offset = hit - draft.plane.origin;
+        for (u32 a = 0; a < 3; ++a)
+            offset.data[a] = a == draft.plane.axis ? 0.0f : Snapped(offset.data[a], snap);
+        draft.anchor = draft.plane.origin + offset;
+        wem::Transform world;
+        world.translation = draft.anchor;
+        draft.node.local = wem::FromMatrix(wem::ToMatrix(world) *
+                                           Matrix44f::inverse(wem::ToMatrix(parent)));
+        // A sphere's centre is a model-space point, not an offset (§5.2).
+        if (shape && shape->kind == wem::CollisionShapeKind::Sphere)
+            shape->sphere.center = draft.anchor;
+        return true;
+    }
+    case CreateStep::Base: {
+        if (!shape || !Hit(ray, draft.anchor, Axis(n), &hit))
+            return false;
+        const Vector3f d = hit - draft.anchor;
+        for (u32 a = 0; a < 3; ++a) {
+            const f32 half = a == n ? 0.0f : Snapped(std::abs(d.data[a]), snap);
+            shape->box.minimum.data[a] = -half;
+            shape->box.maximum.data[a] = half;
+        }
+        return true;
+    }
+    case CreateStep::Plane: {
+        // The emitter's own plane, whatever the view's: a Warcraft III node
+        // has no rest rotation to turn it by (§9.3).
+        auto* pe = std::get_if<wem::Wc3ParticleEmitter2Payload>(&draft.node.payload);
+        if (!pe || !Hit(ray, draft.anchor, Axis(2), &hit))
+            return false;
+        const Vector3f d = hit - draft.anchor;
+        pe->length = Snapped(std::abs(d.x) * 2.0f, snap);
+        pe->width = Snapped(std::abs(d.y) * 2.0f, snap);
+        return true;
+    }
+    case CreateStep::Radius: {
+        if (!shape)
+            return false;
+        // A sphere is sized where it is seen, a cylinder in its own base.
+        const bool sphere = shape->kind == wem::CollisionShapeKind::Sphere;
+        if (!Hit(ray, draft.anchor, sphere ? ray.forward : Axis(n), &hit))
+            return false;
+        shape->sphere.radius = Snapped((hit - draft.anchor).length(), snap);
+        return true;
+    }
+    case CreateStep::Height: {
+        // As 3ds Max measures one: moving the pointer UP, on the plane facing
+        // the camera through the node. The axis it grows along is the one the
+        // view looks down the most, so where it lands under the pointer is no
+        // measure at all.
+        if (!shape || !Hit(ray, draft.anchor, ray.forward, &hit))
+            return false;
+        const f32 h = Snapped((hit - draft.grab).dot(ray.up), snap);
+        if (shape->kind == wem::CollisionShapeKind::Cylinder) {
+            shape->box.minimum = Vector3f{0, 0, 0};
+            shape->box.maximum = Axis(n) * h;
+        } else {
+            shape->box.minimum.data[n] = std::min(h, 0.0f);
+            shape->box.maximum.data[n] = std::max(h, 0.0f);
+        }
+        return true;
+    }
+    case CreateStep::Span: {
+        auto* ribbon = std::get_if<wem::Wc3RibbonEmitterPayload>(&draft.node.payload);
+        if (!ribbon || !Hit(ray, draft.anchor, ray.forward, &hit))
+            return false;
+        const f32 reach = Snapped((hit - draft.anchor).length(), snap);
+        ribbon->heightAbove = reach;
+        ribbon->heightBelow = reach;
+        return true;
+    }
+    }
+    return false;
+}
+
+bool AdvanceDraft(NodeDraft& draft, const CreateRay& ray) {
+    const std::span<const CreateStep> steps = StepsOf(draft.tool);
+    if (++draft.step >= steps.size())
+        return true;
+    wem::CollisionShapeDesc* shape = ShapeOf(draft);
+    switch (steps[draft.step]) {
+    case CreateStep::Height:
+        if (!Hit(ray, draft.anchor, ray.forward, &draft.grab))
+            draft.grab = draft.anchor;
+        break;
+    case CreateStep::Radius:
+        if (shape && shape->kind == wem::CollisionShapeKind::Cylinder) {
+            shape->box.minimum = Vector3f{0, 0, 0};
+            shape->box.maximum = Axis(draft.plane.axis) * kDiscHeight;
+        }
+        break;
+    default:
+        break;
+    }
+    return false;
+}
+
+} // namespace whiteout::flakes::edit

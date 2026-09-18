@@ -4,7 +4,11 @@
 #include "documents/document_manager.h"
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
+#include "edit/node_create.h"
+#include "edit/node_shapes.h"
 #include "localization.h"
+#include "ui/node_glyphs.h"
+#include "ui/node_overlay.h"
 #include "ui/ui_context.h"
 #include "ui/ui_layout.h"
 #include "ui/ui_metrics.h"
@@ -48,26 +52,52 @@ constexpr const char* kKindKeys[] = {
 };
 static_assert(std::size(kKindKeys) == static_cast<usize>(wem::NodeKind::Count));
 
+constexpr const char* kCategoryKeys[] = {
+    "edit.create.category.skeleton",  "edit.create.category.ingame",
+    "edit.create.category.scene",     "edit.create.category.collision",
+    "edit.create.category.effects",
+};
+static_assert(std::size(kCategoryKeys) == static_cast<usize>(edit::CreateCategory::Count));
+
+/// The kind whose icon a category's button wears.
+constexpr wem::NodeKind kCategoryIcons[] = {
+    wem::NodeKind::Bone,           wem::NodeKind::Attachment,          wem::NodeKind::Light,
+    wem::NodeKind::CollisionShape, wem::NodeKind::Wc3ParticleEmitter2,
+};
+static_assert(std::size(kCategoryIcons) == std::size(kCategoryKeys));
+
+constexpr const char* kToolKeys[] = {
+    "edit.create.tool.bone",     "edit.create.tool.helper",    "edit.create.tool.attachment",
+    "edit.create.tool.event",    "edit.create.tool.omni",      "edit.create.tool.camera",
+    "edit.create.tool.box",      "edit.create.tool.sphere",    "edit.create.tool.cylinder",
+    "edit.create.tool.particle", "edit.create.tool.particle2", "edit.create.tool.ribbon",
+};
+static_assert(std::size(kToolKeys) == static_cast<usize>(edit::CreateTool::Count));
+
+/// What each type asks of the view, and what it still needs afterwards.
+constexpr const char* kToolNoteKeys[] = {
+    "edit.create.note.bone",     "edit.create.note.helper",    "edit.create.note.attachment",
+    "edit.create.note.event",    "edit.create.note.omni",      "edit.create.note.camera",
+    "edit.create.note.box",      "edit.create.note.sphere",    "edit.create.note.cylinder",
+    "edit.create.note.particle", "edit.create.note.particle2", "edit.create.note.ribbon",
+};
+static_assert(std::size(kToolNoteKeys) == std::size(kToolKeys));
+
+/// A button drawn lit while what it names is on.
+bool LitButton(const char* label, bool lit, ImVec2 size) {
+    if (lit)
+        ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive));
+    const bool pressed = ImGui::Button(label, size);
+    if (lit)
+        ImGui::PopStyleColor();
+    return pressed;
+}
+
 /// Two quaternions that differ only by the sign of every component are the same
 /// rotation, so a euler scratch that produced either one is still current.
 bool SameRotation(const Quaternion& a, const Quaternion& b) {
     const f32 d = a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w;
     return std::abs(std::abs(d) - 1.0f) < 1e-5f;
-}
-
-/// "Bone01", "Bone02", … — the first one no node already answers to. A format
-/// that keys on names (MDX attachments do) is the reason this bothers.
-std::string DefaultName(const wem::NodeTree& tree, wem::NodeKind kind) {
-    const char* base = wem::ToString(kind);
-    char buffer[96];
-    for (u32 n = 1; n < 1000; ++n) {
-        std::snprintf(buffer, sizeof(buffer), "%s%02u", base, n);
-        const bool taken = std::any_of(tree.nodes.begin(), tree.nodes.end(),
-                                       [&](const wem::Node& node) { return node.name == buffer; });
-        if (!taken)
-            return buffer;
-    }
-    return base;
 }
 
 bool FlagCheckbox(const char* key, wem::NodeFlags& flags, wem::NodeFlags bit) {
@@ -85,7 +115,8 @@ bool Drag3(const char* key, Vector3f& value, f32 speed) {
 
 } // namespace
 
-NodeInspector::NodeInspector(UiContext& ctx) : ctx_(ctx) {}
+NodeInspector::NodeInspector(UiContext& ctx, NodeOverlay& overlay)
+    : ctx_(ctx), overlay_(overlay) {}
 
 std::string NodeInspector::NodeLabel(const wem::NodeTree& tree, u32 node) {
     if (node >= tree.size())
@@ -136,7 +167,9 @@ void NodeInspector::BuildBody(edit::EditSession& session) {
     const ImGuiTabItemFlags editFlags =
         shotTab_ == 1 ? ImGuiTabItemFlags_SetSelected : ImGuiTabItemFlags_None;
 
+    bool creating = false;
     if (ImGui::BeginTabItem(T("edit.panel.tab.create"), nullptr, createFlags)) {
+        creating = true;
         BuildCreateTab(session, *tree);
         ImGui::EndTabItem();
     }
@@ -154,99 +187,103 @@ void NodeInspector::BuildBody(edit::EditSession& session) {
         ImGui::EndTabItem();
     }
     ImGui::EndTabBar();
+    // A click in the view places a node only while the form that says so is up.
+    if (!creating)
+        overlay_.EndCreate();
 }
 
 // ---- Create -----------------------------------------------------------------
 
 void NodeInspector::BuildCreateTab(edit::EditSession& session, wem::NodeTree& tree) {
-    // The parent follows the selection, because "put one under this" is what a
-    // node is usually selected for — and stops following the moment the user
-    // picks a different parent, until the selection moves again.
-    const u32 primary = session.Selection().Primary();
-    if (primary != lastPrimary_) {
-        lastPrimary_ = primary;
-        createParent_ = primary;
-    }
-    if (createName_.empty()) {
-        createAutoName_ = DefaultName(tree, static_cast<wem::NodeKind>(createKind_));
-        createName_ = createAutoName_;
-    }
+    NodeCreateTool& create = overlay_.Create();
+    create.SyncForm(tree, session);
+    // The armed type's category is the one showing, however it was armed.
+    if (create.Armed())
+        category_ = static_cast<i32>(edit::CategoryOf(create.Tool()));
 
+    // The categories as 3ds Max's Create panel opens: a row of icons, the one
+    // chosen named under it, and its types under that.
     ImGui::Spacing();
+    const ImGuiStyle& style = ImGui::GetStyle();
+    constexpr i32 kCategories = static_cast<i32>(edit::CreateCategory::Count);
+    const ImVec2 cell((ImGui::GetContentRegionAvail().x - style.ItemSpacing.x * (kCategories - 1)) /
+                          kCategories,
+                      ImGui::GetFrameHeight() * 1.6f);
+    for (i32 c = 0; c < kCategories; ++c) {
+        if (c > 0)
+            ImGui::SameLine();
+        ImGui::PushID(c);
+        if (LitButton("##category", category_ == c, cell) && category_ != c) {
+            category_ = c;
+            overlay_.EndCreate();
+        }
+        wem::Node icon;
+        icon.kind = kCategoryIcons[c];
+        icon.resetPayloadForKind();
+        const ImVec2 lo = ImGui::GetItemRectMin();
+        const ImVec2 hi = ImGui::GetItemRectMax();
+        ui::DrawNodeIcon(ImGui::GetWindowDrawList(), icon.kind,
+                         ImVec2((lo.x + hi.x) * 0.5f, (lo.y + hi.y) * 0.5f),
+                         std::min(cell.x, cell.y) * 0.8f, edit::NodeKindColorRgba(icon));
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("%s", T(kCategoryKeys[c]));
+        ImGui::PopID();
+    }
+    ImGui::SeparatorText(T(kCategoryKeys[category_]));
+
+    // Its types, two to a row, lit while the view is waiting to place one.
+    const f32 half = (ImGui::GetContentRegionAvail().x - style.ItemSpacing.x) * 0.5f;
+    i32 column = 0;
+    for (u32 t = 0; t < static_cast<u32>(edit::CreateTool::Count); ++t) {
+        const auto tool = static_cast<edit::CreateTool>(t);
+        if (static_cast<i32>(edit::CategoryOf(tool)) != category_ ||
+            !edit::ToolOffered(session.Profile(), tool))
+            continue;
+        if (column++ % 2 != 0)
+            ImGui::SameLine();
+        const bool armed = create.Armed() && create.Tool() == tool;
+        if (LitButton(T(kToolKeys[t]), armed, ImVec2(half, 0.0f))) {
+            if (armed)
+                overlay_.EndCreate();
+            else
+                overlay_.BeginCreate(tool);
+        }
+    }
+
+    ImGui::SeparatorText(T("edit.create.name_parent"));
     ImGui::PushItemWidth(-kLabelWidth);
-
-    // Only the kinds the session's game carries — an emitter system of another
-    // game is a node nothing here could run or save (WEM §10.9) — and of those,
-    // the game's own emitters rather than the generic ones (`CreatableNodeKind`).
-    std::vector<wem::NodeKind> kinds;
-    std::vector<const char*> kindKeys;
-    for (usize k = 0; k < std::size(kKindKeys); ++k) {
-        const auto kind = static_cast<wem::NodeKind>(k);
-        if (edit::CreatableNodeKind(session.Profile(), kind)) {
-            kinds.push_back(kind);
-            kindKeys.push_back(kKindKeys[k]);
-        }
+    // The name is the next node's, so there is none until a type is picked.
+    if (create.Armed()) {
+        ImGui::InputText(T("edit.panel.name"), &create.Name());
+    } else {
+        std::string none;
+        ImGui::BeginDisabled();
+        ImGui::InputText(T("edit.panel.name"), &none);
+        ImGui::EndDisabled();
     }
-    const auto shownOf = [&](i32 kind) {
-        const auto it = std::find(kinds.begin(), kinds.end(), static_cast<wem::NodeKind>(kind));
-        return it == kinds.end() ? -1 : static_cast<i32>(it - kinds.begin());
-    };
-    if (shownOf(createKind_) < 0)
-        createKind_ = static_cast<i32>(wem::NodeKind::Helper);
-    i32 shown = shownOf(createKind_);
-    if (ui::KeyCombo(T("edit.panel.kind"), shown, kindKeys) && shown >= 0 &&
-        static_cast<usize>(shown) < kinds.size()) {
-        createKind_ = static_cast<i32>(kinds[static_cast<usize>(shown)]);
-        // Re-seed a default name, and only a default: a name the user typed is
-        // theirs and survives a change of mind about the kind.
-        if (createName_.empty() || createName_ == createAutoName_) {
-            createAutoName_ = DefaultName(tree, static_cast<wem::NodeKind>(createKind_));
-            createName_ = createAutoName_;
-        }
-    }
-    ImGui::InputText(T("edit.panel.name"), &createName_);
-
-    if (ImGui::BeginCombo(T("edit.panel.parent"), NodeLabel(tree, createParent_).c_str())) {
-        if (ImGui::Selectable(T("edit.panel.parent.root"), createParent_ == wem::kInvalidNode))
-            createParent_ = wem::kInvalidNode;
+    // A camera is always a root (`CreateParent`), so its parent is no choice.
+    const bool camera = create.Armed() && create.Tool() == edit::CreateTool::Camera;
+    u32& parent = create.Parent();
+    ImGui::BeginDisabled(camera);
+    if (ImGui::BeginCombo(T("edit.panel.parent"),
+                          NodeLabel(tree, camera ? wem::kInvalidNode : parent).c_str())) {
+        if (ImGui::Selectable(T("edit.panel.parent.root"), parent == wem::kInvalidNode))
+            parent = wem::kInvalidNode;
         for (u32 i = 0; i < tree.size(); ++i) {
             ImGui::PushID(static_cast<i32>(i));
-            if (ImGui::Selectable(NodeLabel(tree, i).c_str(), createParent_ == i))
-                createParent_ = i;
+            if (ImGui::Selectable(NodeLabel(tree, i).c_str(), parent == i))
+                parent = i;
             ImGui::PopID();
         }
         ImGui::EndCombo();
     }
+    ImGui::EndDisabled();
     ImGui::PopItemWidth();
 
     ImGui::Spacing();
-    if (ImGui::Button(T("edit.panel.create"), ImVec2(-FLT_MIN, 0.0f))) {
-        wem::Node node;
-        node.name = createName_;
-        node.kind = static_cast<wem::NodeKind>(createKind_);
-        node.parent = createParent_ < tree.size() ? createParent_ : wem::kInvalidNode;
-        node.resetPayloadForKind();
-        // Identity local: the node lands exactly on its parent, which is the one
-        // placement that needs no answer from the user and no click in the view.
-        // The gizmo is right there to move it.
-        edit::NodeAddEdit add = edit::AddNode(tree, std::move(node));
-        if (!add.empty()) {
-            const u32 created = add.node;
-            session.Commit(std::move(add));
-            session.Selection().Set(created);
-            lastPrimary_ = created;
-            createParent_ = created;
-            // Free the box for the next one rather than making the user clear a
-            // name that is now taken.
-            createName_.clear();
-        }
-    }
-    if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("%s", T("edit.panel.create.tip"));
-
-    ImGui::Spacing();
     ImGui::Separator();
-    ImGui::TextWrapped("%s", T("edit.panel.create.note"));
+    ImGui::TextWrapped("%s", create.Armed() ? T(kToolNoteKeys[static_cast<usize>(create.Tool())])
+                                            : T("edit.create.pick"));
 }
 
 // ---- Edit -------------------------------------------------------------------

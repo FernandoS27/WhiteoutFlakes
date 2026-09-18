@@ -33,8 +33,9 @@ ViewerUI::ViewerUI(ViewerApp& app)
       settings_(ctx_),
       animationWindow_(ctx_),
       menuBar_(ctx_, openDialog_, exportDialogs_, exportWindow_, settings_),
-      nodeInspector_(ctx_),
+      viewportMenu_(ctx_),
       nodeOverlay_(ctx_),
+      nodeInspector_(ctx_, nodeOverlay_),
       nodeList_(ctx_),
       ribbon_(ctx_, menuBar_, animationWindow_, openDialog_, exportDialogs_, exportWindow_, settings_,
               nodeOverlay_, nodeList_) {
@@ -53,7 +54,8 @@ void ViewerUI::BuildFrame() {
     // Right after the ribbon, per §11: the inspector's claim on the mouse has to
     // be established before the node overlay hit-tests.
     nodeInspector_.Build();
-    if (menuBar_.ShowViewCube())
+    viewportMenu_.Build();
+    if (viewportMenu_.ShowViewCube())
         BuildViewCube();
     settings_.Build();
     animationWindow_.Build();
@@ -150,9 +152,7 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
         std::string_view name;
         const char* key;
     };
-    constexpr MenuShot kMenus[] = {{"menu-view", "menu.view"},
-                                   {"menu-debug", "menu.debug"},
-                                   {"menu-tools", "menu.tools"},
+    constexpr MenuShot kMenus[] = {{"menu-tools", "menu.tools"},
                                    {"menu-language", "menu.language"}};
     struct SettingsShot {
         std::string_view name;
@@ -180,6 +180,10 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
             menuBar_.HoldMenuOpen(m.key);
             return true;
         }
+    }
+    if (panel == "viewport-menu") {
+        viewportMenu_.HoldOpenForShot();
+        return true;
     }
     if (panel == "settings-general") {
         settings_.ShowGeneralForShot();
@@ -215,7 +219,8 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
     // see the gate rather than only the chrome.
     if (panel == "edit-nodes" || panel == "edit-nodes-selected" || panel == "edit-nodes-xray" ||
         panel == "edit-nodes-inspect" || panel == "edit-nodes-emitter" ||
-        panel == "edit-nodes-collision" || panel == "edit-nodes-list") {
+        panel == "edit-nodes-collision" || panel == "edit-nodes-list" ||
+        panel == "edit-nodes-create") {
         if (!app.Edit().Enter())
             return false;
         app.Edit().SetWorkspace(Workspace::Nodes);
@@ -269,6 +274,11 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
         }
         if (panel == "edit-nodes-list")
             nodeList_.Open();
+        // A type picked, so the tab shows its category, the lit button and
+        // what the view is waiting for. The harness has no pointer, so the
+        // node in hand is not drawn.
+        if (panel == "edit-nodes-create")
+            nodeOverlay_.BeginCreate(edit::CreateTool::Box);
         return true;
     }
     if (panel == "dialog-wem")
