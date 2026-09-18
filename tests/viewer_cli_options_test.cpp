@@ -338,14 +338,18 @@ TEST_CASE("Run modes follow the old dispatch order", "[viewer][cli]") {
     CHECK(modeOf({"m.mdx", "--export-gltf", "o.glb", "--save-m3", "o.m3"}) == RunMode::ExportGltf);
     CHECK(modeOf({"m.mdx", "--export-anim", "0", "30", "out"}) == RunMode::CaptureAnimation);
     CHECK(modeOf({"--ui-shot", "s.png"}) == RunMode::UiShot);
+    CHECK(modeOf({"m.mdx", "--material-preview-check", "--export-wem", "o.wem"}) ==
+          RunMode::MaterialPreviewCheck);
     CHECK(NeedsWindow(RunMode::Interactive));
     CHECK_FALSE(NeedsWindow(RunMode::ExportWem));
     CHECK_FALSE(NeedsWindow(RunMode::UiShot));
+    CHECK_FALSE(NeedsWindow(RunMode::MaterialPreviewCheck));
 }
 
 TEST_CASE("The help lists every option", "[viewer][cli]") {
     const std::string help = HelpText();
     for (const char* flag : {"--export-wem", "--draw-trace-anim-switch", "--particle-diff",
-                             "--export-anim", "--d3-equip", "--ui-shot-panel", "-b"})
+                             "--export-anim", "--d3-equip", "--ui-shot-panel",
+                             "--material-preview-check", "-b"})
         CHECK(help.find(flag) != std::string::npos);
 }

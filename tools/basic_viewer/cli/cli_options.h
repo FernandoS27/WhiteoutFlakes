@@ -236,6 +236,8 @@ struct CliOptions {
     /// `.m3a` files merged into the loaded `.m3` before anything else runs.
     std::vector<std::filesystem::path> attachAnims;
     bool listClips = false;
+    /// G14: every material through the Materials preview, checked (harness/material_preview_check.h).
+    bool materialPreviewCheck = false;
     /// Force the collision-shape overlay on, so a headless capture shows it.
     bool showCollisions = false;
 
@@ -268,6 +270,7 @@ enum class RunMode : u8 {
     ListClips,
     UiShot,
     FrameBench,
+    MaterialPreviewCheck,
     ExportWem,
     ExportMdx,
     ExportM3,

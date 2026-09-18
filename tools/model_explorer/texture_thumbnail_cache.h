@@ -46,16 +46,26 @@ struct TextureThumbnail {
     gfx::TextureHandle texture = gfx::TextureHandle::Invalid;
     int width = 0;
     int height = 0;
+    int mips = 0; // the levels the FILE carries, not the upload
     bool hasAlpha = false;
     bool ok = false;
     std::string format; // source pixel format, e.g. "BLP1", "BC3" — for the UI
     std::string error;  // why it did not decode; empty when it did
 };
 
+// Which of the decoded image's channels a thumbnail shows. An ORM or a
+// team-colour mask is illegible as RGB; each other view is one channel spread
+// to grey, swizzled on the CPU before the upload (a separate entry per view,
+// decoded on demand), so the host samples it like any other thumbnail.
+enum class TextureChannel : std::uint8_t { Rgba, R, G, B, A };
+
 class TextureThumbnailCache {
 public:
+    // @p maxEdge is the longest edge an image is stored at: a grid of cells
+    // keeps the default, a preview pane asks for more.
     TextureThumbnailCache(renderer::RenderService& svc,
-                          std::shared_ptr<io::IContentProvider> provider, int cap = 256);
+                          std::shared_ptr<io::IContentProvider> provider, int cap = 256,
+                          int maxEdge = kDefaultMaxEdge);
     ~TextureThumbnailCache();
 
     TextureThumbnailCache(const TextureThumbnailCache&) = delete;
@@ -67,7 +77,8 @@ public:
     // decoded entry, or one with `ok == false` and `error` empty while it is
     // still queued — the caller draws a placeholder for that. A decode that
     // FAILED comes back with `error` set, which a caller can show instead.
-    const TextureThumbnail& Acquire(const std::string& archivePath, std::uint64_t frameId);
+    const TextureThumbnail& Acquire(const std::string& archivePath, std::uint64_t frameId,
+                                    TextureChannel channel = TextureChannel::Rgba);
 
     // Decode up to kDecodeBudget of the files Acquire asked for this frame.
     // Runs after the UI has built its draw list, so the budget is spent on
@@ -84,8 +95,15 @@ public:
     // unit.
     void SetCap(int cap);
 
+    // Longest edge a thumbnail is stored at unless the host asks otherwise.
+    // Terrain and UI sheets ship at 1024² and larger; uploading those whole
+    // would spend a hundred megabytes to draw a 128px cell.
+    static constexpr int kDefaultMaxEdge = 256;
+
 private:
     struct Entry {
+        std::string path;
+        TextureChannel channel = TextureChannel::Rgba;
         TextureThumbnail info;
         std::uint64_t lastVisibleFrame = 0;
         // Frame this entry was last put on the decode queue, so one frame's
@@ -95,7 +113,7 @@ private:
         bool queued = true; // decoded entries clear it; a fresh one is waiting
     };
 
-    void Decode(const std::string& archivePath, Entry& entry);
+    void Decode(Entry& entry);
     void Trim();
     void Release(Entry& entry);
 
@@ -103,14 +121,11 @@ private:
     // on the frame a folder opens is a visible hitch, and the grid fades in
     // over about that many frames anyway.
     static constexpr int kDecodeBudget = 6;
-    // Longest edge a thumbnail is stored at. Terrain and UI sheets ship at
-    // 1024² and larger; uploading those whole would spend a hundred megabytes
-    // to draw a 128px cell.
-    static constexpr int kMaxEdge = 256;
 
     renderer::RenderService& svc_;
     std::shared_ptr<io::IContentProvider> provider_;
     int cap_;
+    int maxEdge_;
     std::unordered_map<std::string, Entry> entries_;
     std::vector<std::string> pending_; // this frame's Acquire misses, in order
     // Handed back from Acquire for an entry that has not been decoded yet, so

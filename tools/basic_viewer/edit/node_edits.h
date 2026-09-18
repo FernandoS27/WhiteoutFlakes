@@ -35,7 +35,6 @@
 
 #include <optional>
 #include <string>
-#include <variant>
 #include <vector>
 
 namespace whiteout::flakes::edit {
@@ -313,27 +312,33 @@ NodeRestEdit MakeRestEdit(std::vector<NodeRestState> before, const wem::NodeTree
 /// on a node that cannot move it.
 NodePropsEdit MakePropsEdit(const wem::NodeTree& tree, u32 node, NodeProps before);
 
-// ---- What the journal stores ------------------------------------------------
+// ---- Stepping ---------------------------------------------------------------
+//
+// Each kind's own undo and redo. The journal holds them as an `EditStep`
+// (edit_step.h), which dispatches here; these are named `Undo` / `Redo` rather
+// than overloading `UndoEdit`, so a kind with no overload of its own can never
+// convert to an `EditStep` and call the dispatcher back.
 
-/// One undoable step. A variant rather than a class hierarchy because every
-/// alternative is a plain value the journal copies, and because adding the next
-/// kind of edit should cost a `case` rather than a base class.
-using NodeEdit =
-    std::variant<NodeRestEdit, NodePropsEdit, NodeAddEdit, NodeRemoveEdit, NodeLinkEdit>;
+/// The edits that live in the tree alone.
+void Undo(wem::NodeTree& tree, const NodeRestEdit& edit);
+void Redo(wem::NodeTree& tree, const NodeRestEdit& edit);
+void Undo(wem::NodeTree& tree, const NodePropsEdit& edit);
+void Redo(wem::NodeTree& tree, const NodePropsEdit& edit);
+void Undo(wem::NodeTree& tree, const NodeAddEdit& edit);
+void Redo(wem::NodeTree& tree, const NodeAddEdit& edit);
 
-/// True for an edit that changed nothing — a drag that ended where it started,
-/// a field re-typed to the value it held. Never journalled.
-bool Empty(const NodeEdit& edit);
-
-/// Step @p edit on the model it was made on. What the journal calls.
-void UndoEdit(wem::Document& document, const NodeEdit& edit, u32 model);
-void RedoEdit(wem::Document& document, const NodeEdit& edit, u32 model);
-
-/// The same for the edits that live in the tree alone. A removal or a link can
-/// also rewrite the meshes, channels and clips around it, so either is left
-/// alone here rather than half-restored; step it through the document
-/// overloads.
-void UndoEdit(wem::NodeTree& tree, const NodeEdit& edit);
-void RedoEdit(wem::NodeTree& tree, const NodeEdit& edit);
+/// Every kind, on the model it was made on. A removal or a link also rewrites
+/// the meshes, channels and clips around the tree, so those two have no tree
+/// overload: half-restored is worse than left alone.
+void Undo(wem::Document& document, const NodeRestEdit& edit, u32 model);
+void Redo(wem::Document& document, const NodeRestEdit& edit, u32 model);
+void Undo(wem::Document& document, const NodePropsEdit& edit, u32 model);
+void Redo(wem::Document& document, const NodePropsEdit& edit, u32 model);
+void Undo(wem::Document& document, const NodeAddEdit& edit, u32 model);
+void Redo(wem::Document& document, const NodeAddEdit& edit, u32 model);
+void Undo(wem::Document& document, const NodeRemoveEdit& edit, u32 model);
+void Redo(wem::Document& document, const NodeRemoveEdit& edit, u32 model);
+void Undo(wem::Document& document, const NodeLinkEdit& edit, u32 model);
+void Redo(wem::Document& document, const NodeLinkEdit& edit, u32 model);
 
 } // namespace whiteout::flakes::edit

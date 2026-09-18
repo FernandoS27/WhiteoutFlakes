@@ -314,7 +314,136 @@ void BuildCollision(const Pen& pen, const wem::Node& node, const Matrix44f& bind
     }
 }
 
+/// A camera's own axes in render space. Up is squared against the view the way
+/// the viewer's direct camera squares it (`Camera::ComputeUpFromLookDirection`),
+/// so the frustum drawn here is the one looking through the camera shows.
+struct CameraBasis {
+    Vector3f eye{0, 0, 0};
+    Vector3f forward{1, 0, 0};
+    Vector3f up{0, 0, 1};
+    Vector3f right{0, -1, 0};
+    Vector3f target{0, 0, 0};
+    bool hasTarget = false;
+};
+
+CameraBasis CameraBasisOf(const wem::CameraPayload& camera, const Matrix44f& bind,
+                          const Matrix44f& frame, const CameraConvention& convention) {
+    CameraBasis b;
+    b.eye = OriginOf(frame);
+    Vector3f upHint{0, 0, 1};
+    if (convention.aimsAtTarget) {
+        // A model-space point, placed the way a collision sphere's centre is,
+        // so the target stays put while the camera is dragged.
+        b.target = whiteout::transform_point(camera.target, Matrix44f::inverse(bind) * frame);
+        const Vector3f toTarget = b.target - b.eye;
+        b.hasTarget = toTarget.length_squared() > 1e-10f;
+        b.forward = b.hasTarget ? toTarget.normalized() : AxisOf(frame, 0);
+    } else {
+        const Vector3f forward = whiteout::transform_normal(convention.forward, frame);
+        b.forward = forward.length_squared() > 1e-10f ? forward.normalized() : Vector3f{1, 0, 0};
+        upHint = whiteout::transform_normal(convention.up, frame);
+    }
+    b.right = ::whiteout::cross(b.forward, upHint);
+    if (b.right.length_squared() < 1e-6f)
+        b.right = ::whiteout::cross(b.forward, Vector3f{1, 0, 0});
+    b.right = b.right.normalized();
+    b.up = ::whiteout::cross(b.right, b.forward).normalized();
+    return b;
+}
+
+/// A film camera, behind the eye and facing down the view: a lens flaring out
+/// to the eye, the body, and two reels on top, which is what says which way is
+/// up. @p s is the size of one camera unit.
+void CameraBody(const Pen& pen, const CameraBasis& b, f32 s) {
+    const auto at = [&](f32 along, f32 side, f32 high) {
+        return b.eye + b.forward * (along * s) + b.right * (side * s) + b.up * (high * s);
+    };
+    const auto square = [&](Vector3f* out, f32 along, f32 halfSide, f32 halfHigh) {
+        out[0] = at(along, -halfSide, -halfHigh);
+        out[1] = at(along, halfSide, -halfHigh);
+        out[2] = at(along, halfSide, halfHigh);
+        out[3] = at(along, -halfSide, halfHigh);
+    };
+    constexpr f32 kLensBack = -0.6f;
+    constexpr f32 kBodyBack = -2.0f;
+    constexpr f32 kBodyHigh = 0.5f;
+    Vector3f lensFront[4], lensBack[4], bodyFront[4], bodyBack[4];
+    square(lensFront, 0.0f, 0.42f, 0.42f);
+    square(lensBack, kLensBack, 0.24f, 0.24f);
+    square(bodyFront, kLensBack, 0.4f, kBodyHigh);
+    square(bodyBack, kBodyBack, 0.4f, kBodyHigh);
+    for (i32 i = 0; i < 4; ++i) {
+        const i32 next = (i + 1) % 4;
+        pen.Line(lensFront[i], lensFront[next]);
+        pen.Line(lensFront[i], lensBack[i]);
+        pen.Line(bodyFront[i], bodyFront[next]);
+        pen.Line(bodyBack[i], bodyBack[next]);
+        pen.Line(bodyFront[i], bodyBack[i]);
+    }
+    constexpr f32 kReel = 0.33f;
+    for (const f32 along : {-0.95f, -1.65f})
+        Ring(pen, at(along, 0.0f, kBodyHigh + kReel), b.forward, b.up, kReel * s, 16);
+}
+
+/// What the camera sees, out to its target — the rectangle there is what it
+/// frames at that depth — or, with no target, out to a length in camera units.
+/// Drawn with a pen that keeps no copy: the frustum is never a hit area.
+void CameraFrustum(const Pen& pen, const CameraBasis& b, const wem::CameraPayload& camera,
+                   const CameraShapeContext& context, f32 s) {
+    const f32 aspect = std::max(context.aspect, 0.01f);
+    // The viewer's projections, both of them: a diagonal angle is scaled to
+    // the vertical one, not its tangent (`perspective_diag_sgcompat`).
+    const f32 fov = std::clamp(camera.fov, 0.01f, kPi - 0.01f);
+    const f32 vertical =
+        context.convention.diagonalFov ? fov / std::sqrt(aspect * aspect + 1.0f) : fov;
+    const f32 halfHigh = std::tan(0.5f * vertical);
+    const f32 halfSide = halfHigh * aspect;
+
+    const f32 toTarget = b.hasTarget ? (b.target - b.eye).length() : 0.0f;
+    const f32 depth = std::max(toTarget, s * 4.0f);
+    const Vector3f centre = b.eye + b.forward * depth;
+    const Vector3f side = b.right * (halfSide * depth);
+    const Vector3f high = b.up * (halfHigh * depth);
+    const Vector3f corner[4] = {centre - side - high, centre + side - high, centre + side + high,
+                                centre - side + high};
+    for (i32 i = 0; i < 4; ++i) {
+        pen.Line(b.eye, corner[i]);
+        pen.Line(corner[i], corner[(i + 1) % 4]);
+    }
+    if (!b.hasTarget)
+        return;
+    pen.Line(b.eye, b.target);
+    const f32 cross = s * 0.3f;
+    pen.Line(b.target - b.right * cross, b.target + b.right * cross);
+    pen.Line(b.target - b.up * cross, b.target + b.up * cross);
+    pen.Line(b.target - b.forward * cross, b.target + b.forward * cross);
+}
+
 } // namespace
+
+CameraConvention CameraConventionOf(wem::ProfileId profile) {
+    CameraConvention convention;
+    switch (profile) {
+    case wem::ProfileId::Sc2:
+    case wem::ProfileId::Heroes:
+        convention.aimsAtTarget = false;
+        convention.diagonalFov = false;
+        convention.forward = Vector3f{0, 0, -1};
+        convention.up = Vector3f{0, 1, 0};
+        break;
+    case wem::ProfileId::Generic:
+        convention.aimsAtTarget = false;
+        convention.diagonalFov = false;
+        convention.forward = Vector3f{-1, 0, 0};
+        convention.up = Vector3f{0, 0, 1};
+        break;
+    default:
+        // Warcraft III and WoW; Diablo III has no cameras of its own, and one
+        // made in the editor is made with a target.
+        break;
+    }
+    return convention;
+}
 
 f32 BoneFinWidth(f32 length, f32 unit) {
     // The width follows the length so a finger does not wear a thigh's fin, with
@@ -377,7 +506,8 @@ u32 NodeStateColorRgba(const wem::Node& node, bool selected, bool hovered) {
 
 void BuildNodeShapes(const wem::NodeTree& tree, std::span<const NodeShapeFrame> frames,
                      const NodeSelection& selection, u32 hovered, const NodeViewOptions& view,
-                     renderer::SceneOverlay& out, std::vector<NodeBodyEdge>* edges) {
+                     renderer::SceneOverlay& out, std::vector<NodeBodyEdge>* edges,
+                     const CameraShapeContext& cameras) {
     const u32 count = std::min<u32>(tree.size(), static_cast<u32>(frames.size()));
     const bool occludable = !view.xray;
 
@@ -435,8 +565,26 @@ void BuildNodeShapes(const wem::NodeTree& tree, std::span<const NodeShapeFrame> 
             else
                 Diamond(body, here.frame, unit * 0.4f);
             break;
+        case wem::NodeKind::Camera:
+            if (const auto* camera = std::get_if<wem::CameraPayload>(&node.payload)) {
+                const CameraBasis basis =
+                    CameraBasisOf(*camera, wem::ToMatrix(tree.worldBind(i)), here.frame,
+                                  cameras.convention);
+                // About three marker units long, so a camera reads as one at a
+                // glance and its lens still shows around the gizmo's centre.
+                const f32 s = unit * 1.8f;
+                CameraBody(body, basis, s);
+                // Dimmer than the body, so the camera reads as the thing and
+                // the frustum as what it sees.
+                Pen sight = pen;
+                sight.color = ToColor(Dim(NodeStateColorRgba(node, selected, hovered == i), 0.6f));
+                CameraFrustum(sight, basis, *camera, cameras, s);
+            } else {
+                Diamond(body, here.frame, unit * 0.4f);
+            }
+            break;
         default:
-            // Lights, cameras, events and the emitters with no area of their own
+            // Lights, events and the emitters with no area of their own
             // keep their screen glyph: what they are is a symbol rather than a
             // shape, and a symbol drawn in perspective is a worse symbol. The
             // link above still places them.

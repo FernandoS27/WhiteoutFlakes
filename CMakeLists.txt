@@ -1943,6 +1943,9 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/basic_viewer/edit/node_pick.cpp
     tools/basic_viewer/edit/node_shapes.cpp
     tools/basic_viewer/edit/edit_session.cpp
+    tools/basic_viewer/edit/edit_step.cpp
+    tools/basic_viewer/edit/material_edits.cpp
+    tools/basic_viewer/edit/material_preview.cpp
     tools/basic_viewer/edit/edit_document.cpp
     # The UI: the frame and its panels, and the widgets they share.
     tools/basic_viewer/ui/viewer_ui.cpp
@@ -1967,6 +1970,9 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/basic_viewer/ui/node_create_tool.cpp
     tools/basic_viewer/ui/node_panel.cpp
     tools/basic_viewer/ui/node_payload_forms.cpp
+    tools/basic_viewer/ui/material_panel.cpp
+    tools/basic_viewer/ui/material_forms.cpp
+    tools/basic_viewer/ui/material_preview_pool.cpp
     tools/basic_viewer/ui/node_glyphs.cpp
     tools/basic_viewer/ui/node_list_window.cpp
     # The scalar settings as descriptors: ini key, read rule, page row, reset.
@@ -1987,6 +1993,8 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/basic_viewer/harness/ui_shot.cpp
     # `--bench`: one clip's frame cost, timed in a hidden window.
     tools/basic_viewer/harness/frame_bench.cpp
+    # `--material-preview-check`: the Materials preview rendered and checked (G14).
+    tools/basic_viewer/harness/material_preview_check.cpp
     # Every extension the viewer opens and what it is: the dialogs, the loader
     # and the game follow read this one table.
     tools/basic_viewer/documents/model_formats.cpp

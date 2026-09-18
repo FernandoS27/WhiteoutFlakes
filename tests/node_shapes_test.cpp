@@ -27,8 +27,12 @@
 //   * a Warcraft III PRE2 is its emission area, placed where the renderer
 //     spawns into it (length on X, width on Y, firing along +Z), and a ribbon
 //     is its span, `heightAbove` to one side and `heightBelow` to the other;
+//   * a camera is a camera-shaped body behind its eye and a frustum in front
+//     of it, aimed and measured each format's way, framing at the target what
+//     the viewer shows through it;
 //   * every body but a bone's is handed back as the picker's hit area, line for
-//     line, so what is clickable is exactly what is drawn.
+//     line, so what is clickable is exactly what is drawn — and a camera's
+//     frustum is not, because it is not the camera.
 //
 // Device-free: a tree built in memory, no renderer, no GPU, no ImGui.
 // ============================================================================
@@ -534,5 +538,234 @@ TEST_CASE("every body but a bone's is its own hit area, line for line") {
         edit::BuildNodeShapes(tree, Frames(tree), selection, wem::kInvalidNode, view, without);
         CHECK(Points(with).size() == Points(without).size());
         CHECK_FALSE(edges.empty());
+    }
+}
+
+namespace {
+
+/// The shared tree plus a camera at slot 5, a root standing at @p eye, and
+/// frames with only the camera visible, placed through @p docToRender.
+std::vector<edit::NodeShapeFrame> WithCamera(wem::NodeTree& tree, const Vector3f& eye,
+                                             const Matrix44f& docToRender, f32 unit = 1.0f) {
+    tree.nodes.push_back(MakeNode("camera", wem::kInvalidNode, wem::NodeKind::Camera));
+    tree.nodes[5].local.translation = eye;
+    std::vector<edit::NodeShapeFrame> frames = Only(tree, {5}, unit);
+    frames[5].frame = Matrix44f::translation(eye) * docToRender;
+    return frames;
+}
+
+/// Every corner of the frustum's far rectangle is in @p points: centred on
+/// @p centre, @p side and @p high out from it along the camera's right and up.
+bool HasRectangle(const std::vector<Vector3f>& points, const Vector3f& centre, const Vector3f& side,
+                  const Vector3f& high) {
+    for (const f32 a : {-1.0f, 1.0f})
+        for (const f32 b : {-1.0f, 1.0f})
+            if (!HasPoint(points, centre + side * a + high * b, 1e-2f))
+                return false;
+    return true;
+}
+
+} // namespace
+
+TEST_CASE("each format aims its cameras its own way") {
+    // Warcraft III and WoW aim at a target and measure the angle across the
+    // diagonal; an M3 camera bone looks down its -Z, a glTF camera down WEM's
+    // -X, and both of those measure it vertically.
+    for (const wem::ProfileId id : {wem::ProfileId::Wc3Classic, wem::ProfileId::Wc3Reforged,
+                                    wem::ProfileId::Wow}) {
+        const edit::CameraConvention c = edit::CameraConventionOf(id);
+        CHECK(c.aimsAtTarget);
+        CHECK(c.diagonalFov);
+    }
+    for (const wem::ProfileId id : {wem::ProfileId::Sc2, wem::ProfileId::Heroes}) {
+        const edit::CameraConvention c = edit::CameraConventionOf(id);
+        CHECK_FALSE(c.aimsAtTarget);
+        CHECK_FALSE(c.diagonalFov);
+        CHECK(c.forward.z == -1.0f);
+        CHECK(c.up.y == 1.0f);
+    }
+    const edit::CameraConvention gltf = edit::CameraConventionOf(wem::ProfileId::Generic);
+    CHECK_FALSE(gltf.aimsAtTarget);
+    CHECK(gltf.forward.x == -1.0f);
+    CHECK(gltf.up.z == 1.0f);
+}
+
+TEST_CASE("a Warcraft III camera's frustum frames what it looks at") {
+    // Fifty units back from the target, looking along +Y. The rectangle at the
+    // target is what the viewer shows through this camera at that depth: the
+    // diagonal angle scaled to a vertical one (the angle, not its tangent, as
+    // `perspective_diag_sgcompat` reads it), and the viewport's aspect across.
+    wem::NodeTree tree = BuildTree();
+    const Vector3f eye{0, -50, 10};
+    const std::vector<edit::NodeShapeFrame> frames = WithCamera(tree, eye, Matrix44f::identity());
+    auto& camera = std::get<wem::CameraPayload>(tree.nodes[5].payload);
+    camera.fov = 1.0f;
+    camera.target = Vector3f{0, 0, 10};
+
+    edit::CameraShapeContext context;
+    context.aspect = 2.0f;
+    edit::NodeSelection selection;
+    edit::NodeViewOptions view;
+    renderer::SceneOverlay overlay;
+    edit::BuildNodeShapes(tree, frames, selection, wem::kInvalidNode, view, overlay, nullptr,
+                          context);
+    const std::vector<Vector3f> points = Points(overlay);
+
+    const f32 halfHigh = std::tan(0.5f * 1.0f / std::sqrt(5.0f));
+    CHECK(HasRectangle(points, Vector3f{0, 0, 10}, Vector3f{halfHigh * 2.0f * 50.0f, 0, 0},
+                       Vector3f{0, 0, halfHigh * 50.0f}));
+    // Up is the world's, as the viewer's own camera has it, so the rectangle
+    // stands level and wide rather than tall.
+    CHECK_FALSE(HasRectangle(points, Vector3f{0, 0, 10}, Vector3f{halfHigh * 50.0f, 0, 0},
+                             Vector3f{0, 0, halfHigh * 2.0f * 50.0f}));
+    // The line of sight reaches the target itself.
+    CHECK(HasPoint(points, eye));
+    CHECK(HasPoint(points, Vector3f{0, 0, 10}));
+}
+
+TEST_CASE("a camera's target is a model-space point") {
+    // The document is scaled and moved on its way to the screen, as a model is
+    // by its actor: the target goes through the same map the camera does.
+    wem::NodeTree tree = BuildTree();
+    const Matrix44f docToRender =
+        Matrix44f::scaling(Vector3f{2, 2, 2}) * Matrix44f::translation(Vector3f{40, 0, 0});
+    const std::vector<edit::NodeShapeFrame> frames =
+        WithCamera(tree, Vector3f{0, -50, 10}, docToRender);
+    auto& camera = std::get<wem::CameraPayload>(tree.nodes[5].payload);
+    camera.fov = 1.0f;
+    camera.target = Vector3f{0, 0, 10};
+
+    edit::NodeSelection selection;
+    edit::NodeViewOptions view;
+    renderer::SceneOverlay overlay;
+    edit::BuildNodeShapes(tree, frames, selection, wem::kInvalidNode, view, overlay);
+    const std::vector<Vector3f> points = Points(overlay);
+    CHECK(HasPoint(points, Vector3f{40, -100, 20})); // the eye
+    CHECK(HasPoint(points, Vector3f{40, 0, 20}));    // the target, mapped
+    CHECK_FALSE(HasPoint(points, Vector3f{0, 0, 10}));
+}
+
+TEST_CASE("an M3 or glTF camera looks down its node's own axis") {
+    edit::NodeSelection selection;
+    edit::NodeViewOptions view;
+    edit::CameraShapeContext context;
+    context.aspect = 1.5f;
+    // No target to reach, so the frustum runs four camera units out, and the
+    // angle is vertical, as CAM_ and glTF give it.
+    const f32 unit = 1.0f;
+    const f32 depth = unit * 1.8f * 4.0f;
+    const f32 halfHigh = std::tan(0.5f);
+
+    SECTION("M3: -Z, with +Y up") {
+        // A camera bone turned so its -Z is the world's +Y and its +Y the
+        // world's +Z: the frustum follows the bone, not the world.
+        wem::NodeTree tree = BuildTree();
+        std::vector<edit::NodeShapeFrame> frames =
+            WithCamera(tree, Vector3f{0, 0, 10}, Matrix44f::identity(), unit);
+        Matrix44f turned = Matrix44f::identity();
+        turned.data[1][1] = 0.0f;
+        turned.data[1][2] = 1.0f;
+        turned.data[2][1] = -1.0f;
+        turned.data[2][2] = 0.0f;
+        frames[5].frame = turned * Matrix44f::translation(Vector3f{0, 0, 10});
+        std::get<wem::CameraPayload>(tree.nodes[5].payload).fov = 1.0f;
+        context.convention = edit::CameraConventionOf(wem::ProfileId::Sc2);
+
+        renderer::SceneOverlay overlay;
+        edit::BuildNodeShapes(tree, frames, selection, wem::kInvalidNode, view, overlay, nullptr,
+                              context);
+        CHECK(HasRectangle(Points(overlay), Vector3f{0, depth, 10},
+                           Vector3f{halfHigh * 1.5f * depth, 0, 0},
+                           Vector3f{0, 0, halfHigh * depth}));
+    }
+    SECTION("glTF: WEM's -X, with +Z up") {
+        wem::NodeTree tree = BuildTree();
+        const std::vector<edit::NodeShapeFrame> frames =
+            WithCamera(tree, Vector3f{0, 0, 10}, Matrix44f::identity(), unit);
+        std::get<wem::CameraPayload>(tree.nodes[5].payload).fov = 1.0f;
+        context.convention = edit::CameraConventionOf(wem::ProfileId::Generic);
+
+        renderer::SceneOverlay overlay;
+        edit::BuildNodeShapes(tree, frames, selection, wem::kInvalidNode, view, overlay, nullptr,
+                              context);
+        CHECK(HasRectangle(Points(overlay), Vector3f{-depth, 0, 10},
+                           Vector3f{0, halfHigh * 1.5f * depth, 0},
+                           Vector3f{0, 0, halfHigh * depth}));
+    }
+}
+
+TEST_CASE("a camera is clicked by its body, never by its frustum") {
+    wem::NodeTree tree = BuildTree();
+    const Vector3f eye{0, -50, 10};
+    const std::vector<edit::NodeShapeFrame> frames = WithCamera(tree, eye, Matrix44f::identity());
+    auto& camera = std::get<wem::CameraPayload>(tree.nodes[5].payload);
+    camera.fov = 1.0f;
+    camera.target = Vector3f{0, 0, 10};
+    const Vector3f forward{0, 1, 0};
+    const Vector3f up{0, 0, 1};
+
+    edit::NodeSelection selection;
+    edit::NodeViewOptions view;
+    renderer::SceneOverlay overlay;
+    std::vector<edit::NodeBodyEdge> edges;
+    edit::BuildNodeShapes(tree, frames, selection, wem::kInvalidNode, view, overlay, &edges);
+    REQUIRE_FALSE(edges.empty());
+
+    f32 reach = 0.0f;
+    f32 top = -1e9f;
+    f32 bottom = 1e9f;
+    for (const edit::NodeBodyEdge& edge : edges) {
+        CHECK(edge.node == 5);
+        for (const Vector3f& p : {edge.a, edge.b}) {
+            // Behind the eye: the lens ends where the view begins.
+            CHECK((p - eye).dot(forward) < kEps);
+            reach = std::max(reach, (p - eye).length());
+            top = std::max(top, (p - eye).dot(up));
+            bottom = std::min(bottom, (p - eye).dot(up));
+        }
+    }
+    // A camera a few marker units long, and nowhere near the target fifty
+    // units out, where the frustum ends.
+    CHECK(reach > 3.0f);
+    CHECK(reach < 5.0f);
+    // The reels are on top, which is what says which way is up.
+    CHECK(top > -bottom * 1.5f);
+    // The frustum is drawn all the same: the overlay reaches the target.
+    CHECK(HasPoint(Points(overlay), Vector3f{0, 0, 10}));
+
+    // And the body is a marker size, where the frustum is the camera's.
+    std::vector<edit::NodeShapeFrame> twice = frames;
+    twice[5].unit = 2.0f;
+    renderer::SceneOverlay scaled;
+    std::vector<edit::NodeBodyEdge> scaledEdges;
+    edit::BuildNodeShapes(tree, twice, selection, wem::kInvalidNode, view, scaled, &scaledEdges);
+    f32 scaledReach = 0.0f;
+    for (const edit::NodeBodyEdge& edge : scaledEdges)
+        for (const Vector3f& p : {edge.a, edge.b})
+            scaledReach = std::max(scaledReach, (p - eye).length());
+    CHECK(scaledReach == Catch::Approx(reach * 2.0f).margin(1e-3f));
+    CHECK(HasPoint(Points(scaled), Vector3f{0, 0, 10}));
+}
+
+TEST_CASE("a camera looking at itself is still a camera") {
+    // A target on the eye has no direction; the camera still draws, down the
+    // node's +X, and is still something to click.
+    wem::NodeTree tree = BuildTree();
+    const std::vector<edit::NodeShapeFrame> frames =
+        WithCamera(tree, Vector3f{0, 0, 10}, Matrix44f::identity());
+    auto& camera = std::get<wem::CameraPayload>(tree.nodes[5].payload);
+    camera.target = Vector3f{0, 0, 10};
+    camera.fov = 1.0f;
+
+    edit::NodeSelection selection;
+    edit::NodeViewOptions view;
+    renderer::SceneOverlay overlay;
+    std::vector<edit::NodeBodyEdge> edges;
+    edit::BuildNodeShapes(tree, frames, selection, wem::kInvalidNode, view, overlay, &edges);
+    CHECK_FALSE(edges.empty());
+    for (const Vector3f& p : Points(overlay)) {
+        CHECK(std::isfinite(p.x));
+        CHECK(std::isfinite(p.y));
+        CHECK(std::isfinite(p.z));
     }
 }

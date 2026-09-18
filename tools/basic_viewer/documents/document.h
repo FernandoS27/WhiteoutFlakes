@@ -27,6 +27,7 @@ namespace whiteout::flakes::renderer {
 using SceneId = u32;
 }
 namespace whiteout::flakes::io {
+class IContentProvider;
 struct WemDocument;
 }
 
@@ -39,8 +40,8 @@ namespace whiteout::flakes {
 enum class ViewerMode : u8 { Preview, Edit };
 
 /// Which rail tab is selected. Only meaningful in `Edit`; later workspaces
-/// (Geometry, Materials, Animation, Looks) append here.
-enum class Workspace : u8 { Preview, Nodes };
+/// (Geometry, Animation, Looks) append here.
+enum class Workspace : u8 { Preview, Nodes, Materials };
 
 /// One extra play the Animation window layers under the sequence dropdown.
 struct AnimTrackInfo {
@@ -64,8 +65,11 @@ struct CameraPresetState {
     std::vector<CameraPreset> presets;
     /// The free orbital camera when empty.
     std::optional<i32> active;
-    /// A live preset drives the camera every frame, so the user cannot orbit.
+    /// The view is a model camera's, so the user cannot orbit it.
     bool locked = false;
+    /// A camera to look through once the model lists it: one just made in the
+    /// editor, which the drawn model has only after the next rebuild.
+    std::string pending;
 };
 
 /// The offset the walk cycle has pushed the model and its camera along X.
@@ -129,6 +133,10 @@ struct Document {
     /// The tab label: the file's stem.
     std::string title;
     DocumentState state;
+    /// What `scene` reads through, kept so whatever resolves a path the way the
+    /// model does — the Materials workspace's texture pane, its preview cells —
+    /// can hold the same provider rather than the scene's raw pointer to it.
+    std::shared_ptr<io::IContentProvider> provider;
 };
 
 } // namespace whiteout::flakes

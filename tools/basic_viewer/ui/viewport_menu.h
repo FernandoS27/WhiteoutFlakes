@@ -2,14 +2,17 @@
 
 // ============================================================================
 // The viewport's menu: a label in the 3D view's top-left corner, where 3ds Max
-// puts its viewport labels, that opens every display option in one place — how
-// the geometry is drawn, the debug views, what else the scene shows, and in the
-// Nodes workspace which nodes it marks. The label names the geometry mode, so
-// the view says how it is drawn without being opened.
+// puts its viewport labels, that opens every display option in one place — the
+// camera the view is seen through, how the geometry is drawn, the debug views,
+// what else the scene shows, and in the Nodes workspace which nodes it marks.
+// The label names the camera and the geometry mode, so the view says what it is
+// without being opened.
 //
 // Everything here writes the setting it names; the renderer draws what the
 // settings say (DEBUG_VIEW_DESIGN.md §9 for the geometry modes).
 // ============================================================================
+
+#include <string>
 
 namespace whiteout::flakes {
 
@@ -34,10 +37,19 @@ public:
         shotHold_ = true;
     }
 
+    /// 3ds Max's "Create Camera From View": a camera node where the view stands,
+    /// looking where it looks, and the view then looking through it. View ▸
+    /// Create Camera From View, and the harness.
+    void CreateCameraFromView();
+
 private:
-    /// What the label says: the geometry mode, or the debug view in its place.
-    const char* LabelText() const;
+    /// What the label says: the camera, then the geometry mode or the debug
+    /// view in its place.
+    const char* LabelText();
     void BuildItems();
+    /// Perspective or one of the model's cameras, and a camera made from the
+    /// view.
+    void BuildView();
     void BuildGeometry();
     void BuildDebugViews();
     void BuildLod();
@@ -48,6 +60,7 @@ private:
     void BuildGraphics();
 
     UiContext& ctx_;
+    std::string label_;
     bool showViewCube_ = true;
     bool shotHold_ = false;
 };

@@ -80,8 +80,9 @@ void BoxDownsample(std::vector<u8>& pixels, int& w, int& h, int factor) {
 
 TextureThumbnailCache::TextureThumbnailCache(renderer::RenderService& svc,
                                              std::shared_ptr<io::IContentProvider> provider,
-                                             int cap)
-    : svc_(svc), provider_(std::move(provider)), cap_(std::max(1, cap)) {}
+                                             int cap, int maxEdge)
+    : svc_(svc), provider_(std::move(provider)), cap_(std::max(1, cap)),
+      maxEdge_(std::max(1, maxEdge)) {}
 
 TextureThumbnailCache::~TextureThumbnailCache() {
     Clear();
@@ -100,18 +101,28 @@ void TextureThumbnailCache::SetCap(int cap) {
 }
 
 const TextureThumbnail& TextureThumbnailCache::Acquire(const std::string& archivePath,
-                                                       std::uint64_t frameId) {
-    Entry& e = entries_[archivePath];
+                                                       std::uint64_t frameId,
+                                                       TextureChannel channel) {
+    // A channel view is an entry of its own; the full-colour one keeps the
+    // plain path as its key.
+    std::string key = archivePath;
+    if (channel != TextureChannel::Rgba) {
+        key.push_back('\x01');
+        key.push_back(static_cast<char>('0' + static_cast<int>(channel)));
+    }
+    Entry& e = entries_[key];
     e.lastVisibleFrame = frameId;
     if (!e.queued)
         return e.info; // decoded, or decoded-and-failed; either way it is settled
+    e.path = archivePath;
+    e.channel = channel;
 
     // Still waiting. Re-queue every frame it is asked for rather than only on
     // the first: BeginFrame drops the previous frame's queue, so a cell that
     // lost the budget race would otherwise sit on an empty entry forever.
     if (e.queuedFrame != frameId) {
         e.queuedFrame = frameId;
-        pending_.push_back(archivePath);
+        pending_.push_back(std::move(key));
     }
     return placeholder_;
 }
@@ -125,7 +136,7 @@ void TextureThumbnailCache::EndFrame() {
         // Gone already — the entry was trimmed between the Acquire and here.
         if (it == entries_.end() || !it->second.queued)
             continue;
-        Decode(path, it->second);
+        Decode(it->second);
         it->second.queued = false;
         --budget;
     }
@@ -133,7 +144,8 @@ void TextureThumbnailCache::EndFrame() {
     Trim();
 }
 
-void TextureThumbnailCache::Decode(const std::string& archivePath, Entry& entry) {
+void TextureThumbnailCache::Decode(Entry& entry) {
+    const std::string& archivePath = entry.path;
     TextureThumbnail& info = entry.info;
     info = TextureThumbnail{};
 
@@ -182,10 +194,11 @@ void TextureThumbnailCache::Decode(const std::string& archivePath, Entry& entry)
 
     // Prefer a mip the file already carries over downsampling ourselves.
     const int mips = static_cast<int>(std::max(1u, decoded->mipCount()));
+    info.mips = mips;
     int level = 0;
     int w = fullW;
     int h = fullH;
-    while (level + 1 < mips && std::max(w, h) > kMaxEdge) {
+    while (level + 1 < mips && std::max(w, h) > maxEdge_) {
         ++level;
         w = std::max(1, fullW >> level);
         h = std::max(1, fullH >> level);
@@ -200,13 +213,24 @@ void TextureThumbnailCache::Decode(const std::string& archivePath, Entry& entry)
     std::vector<u8> pixels(mip.begin(), mip.begin() + static_cast<std::ptrdiff_t>(want));
 
     // Only reached when the file had no small enough mip of its own.
-    if (std::max(w, h) > kMaxEdge)
-        BoxDownsample(pixels, w, h, (std::max(w, h) + kMaxEdge - 1) / kMaxEdge);
+    if (std::max(w, h) > maxEdge_)
+        BoxDownsample(pixels, w, h, (std::max(w, h) + maxEdge_ - 1) / maxEdge_);
 
     for (std::size_t i = 3; i < pixels.size(); i += 4) {
         if (pixels[i] != 255) {
             info.hasAlpha = true;
             break;
+        }
+    }
+
+    // One channel, spread to an opaque grey. Read before the swizzle, the
+    // alpha test above still describes the file.
+    if (entry.channel != TextureChannel::Rgba) {
+        const std::size_t from = static_cast<std::size_t>(entry.channel) - 1;
+        for (std::size_t i = 0; i + 3 < pixels.size(); i += 4) {
+            const u8 v = pixels[i + from];
+            pixels[i] = pixels[i + 1] = pixels[i + 2] = v;
+            pixels[i + 3] = 255;
         }
     }
 

@@ -13,4 +13,7 @@ namespace whiteout::flakes {
 /// File > Open and the startup picker. Nullopt when the user cancels.
 std::optional<std::filesystem::path> PickModelToOpen();
 
+/// An image for a texture entry, opening in @p folder (the model's own).
+std::optional<std::filesystem::path> PickTextureFile(const std::filesystem::path& folder);
+
 } // namespace whiteout::flakes

@@ -1,12 +1,14 @@
 #include "edit/node_edits.h"
 
 #include <whiteout/models/wem/nodes/remove.h>
+#include <whiteout/models/wem/reflect_bytes.h>
 
 #include <algorithm>
 #include <span>
 #include <string>
 #include <type_traits>
 #include <utility>
+#include <variant>
 #include <vector>
 
 namespace whiteout::flakes::edit {
@@ -144,114 +146,10 @@ NodeRestEdit ApplyToSubtrees(NodeTree& tree, const std::vector<u32>& roots,
 
 // ---- Payload equality -------------------------------------------------------
 //
-// The payload alternatives are plain data with no `operator==`, and a variant
-// only compares when all of its alternatives do. Spelling it out per kind is
-// what lets a form say "this changed nothing" and journal nothing for it.
-
-bool Same(const wem::Sphere& a, const wem::Sphere& b) {
-    return a.center == b.center && a.radius == b.radius;
-}
-bool Same(const wem::Extent& a, const wem::Extent& b) {
-    return a.minimum == b.minimum && a.maximum == b.maximum && a.sphereRadius == b.sphereRadius;
-}
-bool Same(const wem::AssetKey& a, const wem::AssetKey& b) {
-    return a.group == b.group && a.id == b.id && a.path == b.path;
-}
-bool Same(const wem::HelperPayload&, const wem::HelperPayload&) {
-    return true;
-}
-bool Same(const wem::BonePayload& a, const wem::BonePayload& b) {
-    return Same(a.bounds, b.bounds) && Same(a.sphere, b.sphere);
-}
-bool Same(const wem::AttachmentPayload& a, const wem::AttachmentPayload& b) {
-    return Same(a.asset, b.asset) && a.model == b.model;
-}
-bool Same(const wem::LightPayload& a, const wem::LightPayload& b) {
-    return a.kind == b.kind && a.color == b.color && a.intensity == b.intensity &&
-           a.attenuationStart == b.attenuationStart && a.attenuationEnd == b.attenuationEnd &&
-           a.hotSpot == b.hotSpot && a.falloff == b.falloff;
-}
-bool Same(const wem::CameraPayload& a, const wem::CameraPayload& b) {
-    return a.fov == b.fov && a.nearClip == b.nearClip && a.farClip == b.farClip;
-}
-bool Same(const wem::ParticlePayload& a, const wem::ParticlePayload& b) {
-    return Same(a.system, b.system);
-}
-bool Same(const wem::RibbonPayload& a, const wem::RibbonPayload& b) {
-    return Same(a.system, b.system);
-}
-bool Same(const wem::EventPayload& a, const wem::EventPayload& b) {
-    return a.id == b.id;
-}
-bool Same(const wem::CollisionShapeDesc& a, const wem::CollisionShapeDesc& b) {
-    return a.kind == b.kind && Same(a.box, b.box) && Same(a.sphere, b.sphere) &&
-           a.height == b.height;
-}
-bool Same(const wem::CollisionPayload& a, const wem::CollisionPayload& b) {
-    return Same(a.shape, b.shape);
-}
-
-/// Every field a `reflect()` names, as bytes: equal bytes, equal payload. The
-/// emitter systems (WEM §10.9) carry a hundred fields each, and spelling them
-/// out here would be one more list to keep in step with the payload's own.
-class FieldBytes {
-public:
-    static constexpr bool kReading = false;
-    std::vector<u8> bytes;
-
-    template <class T>
-    void field(const char* name, const T& value) {
-        if constexpr (std::is_same_v<T, std::string>) {
-            raw(value.size());
-            bytes.insert(bytes.end(), value.begin(), value.end());
-        } else if constexpr (wem::kIsVector<T>) {
-            raw(value.size());
-            for (const auto& element : value)
-                field(name, element);
-        } else if constexpr (wem::kHasReflect<T>) {
-            const_cast<T&>(value).reflect(*this);
-        } else if constexpr (std::is_same_v<T, bool>) {
-            bytes.push_back(value ? 1 : 0);
-        } else {
-            raw(value);
-        }
-    }
-    FieldBytes& since(u32) {
-        return *this;
-    }
-
-private:
-    template <class T>
-    void raw(const T& value) {
-        const auto* at = reinterpret_cast<const u8*>(&value);
-        bytes.insert(bytes.end(), at, at + sizeof(T));
-    }
-};
-
-template <class Payload>
-bool SameFields(const Payload& a, const Payload& b) {
-    FieldBytes left;
-    FieldBytes right;
-    const_cast<Payload&>(a).reflect(left);
-    const_cast<Payload&>(b).reflect(right);
-    return left.bytes == right.bytes;
-}
-
-bool Same(const wem::Wc3ParticleEmitter1Payload& a, const wem::Wc3ParticleEmitter1Payload& b) {
-    return SameFields(a, b);
-}
-bool Same(const wem::Wc3ParticleEmitter2Payload& a, const wem::Wc3ParticleEmitter2Payload& b) {
-    return SameFields(a, b);
-}
-bool Same(const wem::Wc3RibbonEmitterPayload& a, const wem::Wc3RibbonEmitterPayload& b) {
-    return SameFields(a, b);
-}
-bool Same(const wem::Sc2ParticleEmitterPayload& a, const wem::Sc2ParticleEmitterPayload& b) {
-    return SameFields(a, b);
-}
-bool Same(const wem::Sc2RibbonEmitterPayload& a, const wem::Sc2RibbonEmitterPayload& b) {
-    return SameFields(a, b);
-}
+// The payload alternatives are plain data with no `operator==`. Every one has a
+// `reflect()`, so they are compared through it (`SameReflected`): the emitter
+// systems (WEM §10.9) carry a hundred fields each, and a hand-written list would
+// be one more to keep in step with the payload's own.
 
 bool SamePayload(const wem::NodePayload& a, const wem::NodePayload& b) {
     if (a.index() != b.index())
@@ -259,7 +157,7 @@ bool SamePayload(const wem::NodePayload& a, const wem::NodePayload& b) {
     return std::visit(
         [&](const auto& lhs) {
             using T = std::decay_t<decltype(lhs)>;
-            return Same(lhs, std::get<T>(b));
+            return wem::SameReflected(lhs, std::get<T>(b));
         },
         a);
 }
@@ -785,76 +683,86 @@ NodePropsEdit MakePropsEdit(const NodeTree& tree, u32 node, NodeProps before) {
     return edit;
 }
 
-// ---- What the journal stores ------------------------------------------------
+// ---- Stepping ---------------------------------------------------------------
 
-bool Empty(const NodeEdit& edit) {
-    if (const auto* rest = std::get_if<NodeRestEdit>(&edit))
-        return rest->empty();
-    if (const auto* props = std::get_if<NodePropsEdit>(&edit))
-        return props->empty();
-    if (const auto* add = std::get_if<NodeAddEdit>(&edit))
-        return add->empty();
-    if (const auto* remove = std::get_if<NodeRemoveEdit>(&edit))
-        return remove->empty();
-    if (const auto* link = std::get_if<NodeLinkEdit>(&edit))
-        return link->empty();
-    return true;
+void Undo(NodeTree& tree, const NodeRestEdit& edit) {
+    RestoreNodeRest(tree, edit.before);
 }
 
-void UndoEdit(wem::Document& document, const NodeEdit& edit, u32 model) {
-    if (const auto* remove = std::get_if<NodeRemoveEdit>(&edit)) {
-        RestoreGraph(document, model, remove->before);
-        return;
+void Redo(NodeTree& tree, const NodeRestEdit& edit) {
+    RestoreNodeRest(tree, edit.after);
+}
+
+void Undo(NodeTree& tree, const NodePropsEdit& edit) {
+    RestoreNodeProps(tree, edit.node, edit.before);
+    RestoreNodeRest(tree, edit.rest.before);
+}
+
+void Redo(NodeTree& tree, const NodePropsEdit& edit) {
+    RestoreNodeProps(tree, edit.node, edit.after);
+    RestoreNodeRest(tree, edit.rest.after);
+}
+
+void Undo(NodeTree& tree, const NodeAddEdit& edit) {
+    // Only the LAST node can be dropped without remapping every referencer,
+    // and the journal undoes in order, so it is the last node. Anything else
+    // means the journal was stepped out of order, and the safe answer to
+    // that is to leave the tree alone.
+    if (edit.node != wem::kInvalidNode && edit.node + 1 == tree.size()) {
+        tree.nodes.pop_back();
+        tree.invalidateHierarchy();
     }
-    if (const auto* link = std::get_if<NodeLinkEdit>(&edit)) {
-        RestoreGraph(document, model, link->before);
-        return;
-    }
+}
+
+void Redo(NodeTree& tree, const NodeAddEdit& edit) {
+    if (edit.node != wem::kInvalidNode && edit.node == tree.size())
+        tree.add(edit.value);
+}
+
+void Undo(wem::Document& document, const NodeRestEdit& edit, u32 model) {
     if (model < document.models.size())
-        UndoEdit(document.models[model].nodes, edit);
+        Undo(document.models[model].nodes, edit);
 }
 
-void RedoEdit(wem::Document& document, const NodeEdit& edit, u32 model) {
-    if (const auto* remove = std::get_if<NodeRemoveEdit>(&edit)) {
-        RestoreGraph(document, model, remove->after);
-        return;
-    }
-    if (const auto* link = std::get_if<NodeLinkEdit>(&edit)) {
-        RestoreGraph(document, model, link->after);
-        return;
-    }
+void Redo(wem::Document& document, const NodeRestEdit& edit, u32 model) {
     if (model < document.models.size())
-        RedoEdit(document.models[model].nodes, edit);
+        Redo(document.models[model].nodes, edit);
 }
 
-void UndoEdit(NodeTree& tree, const NodeEdit& edit) {
-    if (const auto* rest = std::get_if<NodeRestEdit>(&edit)) {
-        RestoreNodeRest(tree, rest->before);
-    } else if (const auto* props = std::get_if<NodePropsEdit>(&edit)) {
-        RestoreNodeProps(tree, props->node, props->before);
-        RestoreNodeRest(tree, props->rest.before);
-    } else if (const auto* add = std::get_if<NodeAddEdit>(&edit)) {
-        // Only the LAST node can be dropped without remapping every referencer,
-        // and the journal undoes in order, so it is the last node. Anything else
-        // means the journal was stepped out of order, and the safe answer to
-        // that is to leave the tree alone.
-        if (add->node != wem::kInvalidNode && add->node + 1 == tree.size()) {
-            tree.nodes.pop_back();
-            tree.invalidateHierarchy();
-        }
-    }
+void Undo(wem::Document& document, const NodePropsEdit& edit, u32 model) {
+    if (model < document.models.size())
+        Undo(document.models[model].nodes, edit);
 }
 
-void RedoEdit(NodeTree& tree, const NodeEdit& edit) {
-    if (const auto* rest = std::get_if<NodeRestEdit>(&edit)) {
-        RestoreNodeRest(tree, rest->after);
-    } else if (const auto* props = std::get_if<NodePropsEdit>(&edit)) {
-        RestoreNodeProps(tree, props->node, props->after);
-        RestoreNodeRest(tree, props->rest.after);
-    } else if (const auto* add = std::get_if<NodeAddEdit>(&edit)) {
-        if (add->node != wem::kInvalidNode && add->node == tree.size())
-            tree.add(add->value);
-    }
+void Redo(wem::Document& document, const NodePropsEdit& edit, u32 model) {
+    if (model < document.models.size())
+        Redo(document.models[model].nodes, edit);
+}
+
+void Undo(wem::Document& document, const NodeAddEdit& edit, u32 model) {
+    if (model < document.models.size())
+        Undo(document.models[model].nodes, edit);
+}
+
+void Redo(wem::Document& document, const NodeAddEdit& edit, u32 model) {
+    if (model < document.models.size())
+        Redo(document.models[model].nodes, edit);
+}
+
+void Undo(wem::Document& document, const NodeRemoveEdit& edit, u32 model) {
+    RestoreGraph(document, model, edit.before);
+}
+
+void Redo(wem::Document& document, const NodeRemoveEdit& edit, u32 model) {
+    RestoreGraph(document, model, edit.after);
+}
+
+void Undo(wem::Document& document, const NodeLinkEdit& edit, u32 model) {
+    RestoreGraph(document, model, edit.before);
+}
+
+void Redo(wem::Document& document, const NodeLinkEdit& edit, u32 model) {
+    RestoreGraph(document, model, edit.after);
 }
 
 } // namespace whiteout::flakes::edit

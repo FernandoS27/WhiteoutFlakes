@@ -137,4 +137,19 @@ bool AimDraft(NodeDraft& draft, const wem::NodeTree& tree, const CreateRay& ray,
 /// that was the last one: `draft.node` is then finished.
 bool AdvanceDraft(NodeDraft& draft, const CreateRay& ray);
 
+/// The view, in render space: what 3ds Max's "Create Camera From View" copies.
+struct ViewCamera {
+    Vector3f eye{0, 0, 0};
+    Vector3f target{0, 0, 0};
+    f32 fov = 0; ///< Diagonal, in radians: the viewer's camera and MDX measure it alike.
+    f32 nearClip = 0;
+    f32 farClip = 0;
+};
+
+/// @p view as a camera node, taken into the document through @p renderToDoc: a
+/// root at the eye, looking at the view's target, seeing what the view sees.
+/// Named as Create names a camera.
+wem::Node CameraFromView(const wem::NodeTree& tree, const ViewCamera& view,
+                         const Matrix44f& renderToDoc);
+
 } // namespace whiteout::flakes::edit

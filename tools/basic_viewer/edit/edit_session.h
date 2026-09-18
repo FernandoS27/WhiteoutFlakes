@@ -19,6 +19,8 @@
 // scene, which is what lets the gates drive it directly.
 // ============================================================================
 
+#include "edit/edit_step.h"
+#include "edit/material_preview.h"
 #include "edit/node_edits.h"
 #include "whiteout/flakes/types.h"
 
@@ -78,6 +80,15 @@ private:
     u32 primary_ = ::whiteout::models::wem::kInvalidNode;
 };
 
+/// The Materials workspace's selection (EDIT_MODE_MATERIALS_DESIGN.md §10.2):
+/// the row of each list the form, the preview and the Library commands act on.
+/// Not journalled, for the node selection's reason. One row is always selected
+/// while its list is non-empty.
+struct MaterialSelection {
+    u32 slot = ::whiteout::models::wem::kInvalidIndex;
+    u32 texture = ::whiteout::models::wem::kInvalidIndex;
+};
+
 /// One click on @p node in a list of them, the way every list takes one: alone
 /// it picks the node, with Ctrl it toggles it, and with Shift it picks the run
 /// of @p rows (the list top to bottom, as shown) from @p anchor to it — added to
@@ -127,9 +138,9 @@ struct TransformOptions {
 /// drag would be simpler, and would stop being viable at the first format
 /// heavier than a `.mdx`.
 ///
-/// An entry is a `NodeEdit`, so the five writers — the gizmo, the inspector's
-/// forms, the Create button, Delete and Link — land in one ordered list and one
-/// pair of keys.
+/// An entry is an `EditStep`, so every writer — the gizmo, the inspector's
+/// forms, the Create button, Delete and Link — lands in one ordered list and
+/// one pair of keys.
 class EditJournal {
 public:
     bool CanUndo() const {
@@ -144,13 +155,13 @@ public:
     void Clear();
     /// Push one edit. Anything that had been undone is dropped, as in every
     /// editor: the redo branch the user walked away from is gone.
-    void Push(NodeEdit edit);
+    void Push(EditStep edit);
     /// The entry stepped over, or null when there was nothing to step over.
-    const NodeEdit* Undo(wem::Document& document, u32 model);
-    const NodeEdit* Redo(wem::Document& document, u32 model);
+    const EditStep* Undo(wem::Document& document, u32 model);
+    const EditStep* Redo(wem::Document& document, u32 model);
 
 private:
-    std::vector<NodeEdit> entries_;
+    std::vector<EditStep> entries_;
     usize cursor_ = 0;
 };
 
@@ -198,6 +209,21 @@ public:
     const TransformOptions& Gizmo() const {
         return transform_;
     }
+    /// The Materials workspace's selected slot and texture, clamped to what the
+    /// document holds.
+    MaterialSelection& MaterialPicks() {
+        return materialPicks_;
+    }
+    const MaterialSelection& MaterialPicks() const {
+        return materialPicks_;
+    }
+    /// The Materials workspace's Preview group.
+    MaterialPreviewOptions& PreviewOptions() {
+        return preview_;
+    }
+    const MaterialPreviewOptions& PreviewOptions() const {
+        return preview_;
+    }
 
     // ---- Staleness (§3) ----
     u32 Revision() const {
@@ -223,12 +249,23 @@ public:
     u32 Numbering() const {
         return numbering_;
     }
+    /// The same for material slots and textures: bumped by every step that
+    /// changes what one of their indices means — a removal, and an add or its
+    /// undo. A panel holding a slot or texture index across frames re-reads it
+    /// once this moves (§10.2).
+    u32 MaterialNumbering() const {
+        return materialNumbering_;
+    }
+    /// Clamp the material selection to what the document holds: an index past
+    /// the end falls to the last row, and a list that is non-empty always has
+    /// one selected.
+    void PruneMaterialPicks();
 
     // ---- Edits ----
     /// Commit @p edit: journal it and bump the revision. An empty edit — a drag
     /// that ended where it started, a field re-typed to what it held — is
     /// dropped rather than journalled.
-    bool Commit(NodeEdit edit);
+    bool Commit(EditStep edit);
     /// Remove the selected nodes as one entry (`RemoveNodes`). The selection is
     /// renumbered past them; undo selects them again, where they were.
     bool RemoveSelected();
@@ -252,6 +289,10 @@ public:
     }
 
 private:
+    /// §10.2's rules for the material selection, after @p step went forward
+    /// (a commit or a redo) or back (an undo).
+    void FollowMaterials(const EditStep& step, bool forward);
+
     wem::Document document_;
     wem::ProfileId profile_;
     u32 model_ = 0;
@@ -259,9 +300,12 @@ private:
     NodeSelection selection_;
     NodeViewOptions view_;
     TransformOptions transform_;
+    MaterialPreviewOptions preview_;
+    MaterialSelection materialPicks_;
     u32 revision_ = 0;
     u32 builtRevision_ = 0;
     u32 numbering_ = 0;
+    u32 materialNumbering_ = 0;
 };
 
 } // namespace whiteout::flakes::edit

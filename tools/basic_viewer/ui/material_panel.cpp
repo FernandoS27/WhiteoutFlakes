@@ -1,0 +1,732 @@
+#include "ui/material_panel.h"
+
+#include "app/viewer_app.h"
+#include "documents/document_manager.h"
+#include "edit/edit_document.h"
+#include "edit/edit_session.h"
+#include "edit/material_edits.h"
+#include "localization.h"
+#include "texture_thumbnail_cache.h"
+#include "ui/material_preview_pool.h"
+#include "ui/ui_context.h"
+#include "ui/ui_layout.h"
+#include "ui/ui_metrics.h"
+
+#include <whiteout/models/wem/materials/ops.h>
+
+#include <imgui.h>
+#include <imgui_stdlib.h>
+
+#include <algorithm>
+#include <cfloat>
+#include <cstdio>
+#include <string>
+
+namespace whiteout::flakes {
+
+namespace wem = ::whiteout::models::wem;
+
+namespace {
+
+const char* T(const char* key) {
+    return i18n::tr(key);
+}
+
+/// The square a row's thumbnail takes. The preview pool fills it (§9.7).
+constexpr f32 kThumb = 32.0f;
+/// How much of the panel the list takes before it scrolls.
+constexpr f32 kListFraction = 0.42f;
+
+/// The two Warcraft III sets by the word a row's chip and a sentence use.
+const char* ProfileWord(wem::ProfileId profile) {
+    return profile == wem::ProfileId::Wc3Reforged ? "Reforged" : "Classic";
+}
+
+const char* ProfileChip(wem::ProfileId profile) {
+    return profile == wem::ProfileId::Wc3Reforged ? "HD" : "SD";
+}
+
+constexpr ReplaceableTexture kReplaceables[] = {
+    {1, "tex.replaceable.team_colour"},     {2, "tex.replaceable.team_glow"},
+    {11, "tex.replaceable.cliff"},          {31, "tex.replaceable.tree_lordaeron"},
+    {32, "tex.replaceable.tree_ashenvale"}, {33, "tex.replaceable.tree_barrens"},
+    {34, "tex.replaceable.tree_northrend"}, {35, "tex.replaceable.tree_mushroom"},
+    {36, "tex.replaceable.tree_ruins"},     {37, "tex.replaceable.tree_outland"},
+};
+
+/// A texture as its row names it: the file name (the tooltip has the path), or
+/// what a replaceable is (§1.4 — a texture's name is its path).
+std::string TextureLabel(const wem::TextureRef& texture) {
+    if (texture.replaceableId != 0) {
+        for (const ReplaceableTexture& known : kReplaceables)
+            if (known.id == texture.replaceableId)
+                return T(known.key);
+        char buffer[64];
+        std::snprintf(buffer, sizeof(buffer), "%s %u", T("tex.field.replaceable"),
+                      texture.replaceableId);
+        return buffer;
+    }
+    const auto cut = texture.path.find_last_of("/\\");
+    return cut == std::string::npos ? texture.path : texture.path.substr(cut + 1);
+}
+
+std::string SlotLabel(const wem::Model& model, u32 slot) {
+    char buffer[160];
+    std::snprintf(buffer, sizeof(buffer), "[%u] %s", slot,
+                  slot < model.materialSlots.size() ? model.materialSlots[slot].c_str() : "?");
+    return buffer;
+}
+
+std::string UsersText(u32 users) {
+    if (users == 0)
+        return T("mat.panel.unused");
+    if (users == 1)
+        return T("mat.panel.user");
+    char buffer[64];
+    std::snprintf(buffer, sizeof(buffer), T("mat.panel.users"), static_cast<int>(users));
+    return buffer;
+}
+
+void SmallChip(const char* text, bool on) {
+    ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(on ? ImGuiCol_Text
+                                                                     : ImGuiCol_TextDisabled));
+    ImGui::TextUnformatted(text);
+    ImGui::PopStyleColor();
+}
+
+} // namespace
+
+std::span<const ReplaceableTexture> KnownReplaceables() {
+    return kReplaceables;
+}
+
+MaterialPanel::MaterialPanel(UiContext& ctx) : ctx_(ctx) {}
+
+MaterialPanel::~MaterialPanel() = default;
+
+edit::EditSession* MaterialPanel::Session() const {
+    return ctx_.app.Edit().Session();
+}
+
+void MaterialPanel::Build() {
+    ViewerApp& app = ctx_.app;
+    const DocumentState& state = app.Documents().ActiveState();
+    if (state.mode != ViewerMode::Edit || state.workspace != Workspace::Materials) {
+        // Leaving the workspace ends whatever the panel was in the middle of,
+        // a pick waiting on the Storage Explorer included (§5.5).
+        renaming_ = false;
+        deleteRequested_ = purgeRequested_ = renameRequested_ = false;
+        CancelPick();
+        return;
+    }
+    edit::EditSession* session = app.Edit().Session();
+    if (!session)
+        return;
+    session->PruneMaterialPicks();
+
+    EnsureCaches();
+    ++frame_;
+    if (paneCache_)
+        paneCache_->BeginFrame(frame_);
+    if (rowCache_)
+        rowCache_->BeginFrame(frame_);
+    if (!pool_)
+        pool_ = std::make_unique<MaterialPreviewPool>(app.Service());
+    pool_->BeginFrame(frame_);
+    pool_->SetGestureHeld(gestureActive_);
+    ApplyPick(*session);
+    // Esc cancels a pick waiting on the explorer; closing the explorer did so
+    // on its side already.
+    if (pickPurpose_ != PickPurpose::None && !pickArrived_ &&
+        (ImGui::IsKeyPressed(ImGuiKey_Escape, false) || !app.Explorer().Picking())) {
+        CancelPick();
+        notice_.clear();
+    }
+
+    // The Nodes inspector's frame, exactly: the two are never up together, and
+    // `ui::InspectorWidth` is what keeps the view cube out of it.
+    const ImGuiViewport* vp = ImGui::GetMainViewport();
+    const f32 top = ui::ChromeTop(app);
+    ImGui::SetNextWindowPos(
+        ImVec2(vp->WorkPos.x + vp->WorkSize.x - ui::kNodePanelWidth, vp->WorkPos.y + top));
+    ImGui::SetNextWindowSize(ImVec2(ui::kNodePanelWidth, vp->WorkSize.y - top));
+    constexpr ImGuiWindowFlags kFlags = ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize |
+                                        ImGuiWindowFlags_NoCollapse |
+                                        ImGuiWindowFlags_NoSavedSettings |
+                                        ImGuiWindowFlags_NoBringToFrontOnFocus;
+    if (ImGui::Begin(T("ribbon.mode.materials"), nullptr, kFlags))
+        BuildBody(*session);
+    ImGui::End();
+}
+
+void MaterialPanel::BuildBody(edit::EditSession& session) {
+    if (!session.Nodes()) {
+        ImGui::TextUnformatted(T("edit.refused.no_model"));
+        return;
+    }
+    RefreshCounts(session);
+    if (ImGui::BeginTabBar("##materialpanel")) {
+        const auto flagsFor = [&](Tab tab) {
+            return shotTab_ == static_cast<i32>(tab) ? ImGuiTabItemFlags_SetSelected
+                                                     : ImGuiTabItemFlags_None;
+        };
+        if (ImGui::BeginTabItem(T("mat.panel.tab.materials"), nullptr, flagsFor(Tab::Materials))) {
+            if (tab_ != Tab::Materials)
+                notice_.clear();
+            tab_ = Tab::Materials;
+            BuildMaterialsTab(session);
+            ImGui::EndTabItem();
+        }
+        if (ImGui::BeginTabItem(T("mat.panel.tab.textures"), nullptr, flagsFor(Tab::Textures))) {
+            if (tab_ != Tab::Textures)
+                notice_.clear();
+            tab_ = Tab::Textures;
+            BuildTexturesTab(session);
+            ImGui::EndTabItem();
+        }
+        ImGui::EndTabBar();
+    }
+    // The popups belong to this window's ID stack, so a request from the ribbon
+    // or a key is honoured here rather than where it was made.
+    BuildDeletePopup(session);
+    BuildPurgePopup(session);
+}
+
+void MaterialPanel::RefreshCounts(const edit::EditSession& session) {
+    if (countsRevision_ == session.Revision() && countsDocument_ == &session.Document())
+        return;
+    countsRevision_ = session.Revision();
+    countsDocument_ = &session.Document();
+    const wem::Document& document = session.Document();
+    const wem::Model& model = document.models[session.ModelIndex()];
+    slotUsers_.assign(model.materialSlots.size(), 0);
+    for (u32 slot = 0; slot < model.materialSlots.size(); ++slot)
+        slotUsers_[slot] = static_cast<u32>(edit::UsersOfSlot(model, slot).count());
+    textureUsers_.assign(document.textures.size(), 0);
+    for (u32 texture = 0; texture < document.textures.size(); ++texture)
+        textureUsers_[texture] = wem::CountTextureReferencers(document, texture).total();
+}
+
+// ---- Materials --------------------------------------------------------------------
+
+void MaterialPanel::BuildMaterialsTab(edit::EditSession& session) {
+    const wem::Model& model = session.Document().models[session.ModelIndex()];
+    if (model.materialSlots.empty()) {
+        ImGui::TextDisabled("%s", T("mat.panel.empty"));
+        BuildGeosetMaterials(session);
+        return;
+    }
+    BuildPreviewPane(session, session.MaterialPicks().slot);
+    BuildMaterialList(session);
+    if (!notice_.empty())
+        ImGui::TextWrapped("%s", notice_.c_str());
+
+    const u32 slot = session.MaterialPicks().slot;
+    if (slot >= model.materialSlots.size())
+        return;
+    if (!edit::SlotBound(model, slot, session.Profile()))
+        BuildUnbound(session, slot);
+    else
+        BuildMaterialForm(session, slot);
+    BuildUsedBy(session, slot);
+    BuildGeosetMaterials(session);
+}
+
+void MaterialPanel::BuildMaterialList(edit::EditSession& session) {
+    const wem::Model& model = session.Document().models[session.ModelIndex()];
+    const f32 height = ImGui::GetContentRegionAvail().y * kListFraction;
+    if (!ImGui::BeginChild("##materiallist", ImVec2(0.0f, height), ImGuiChildFlags_Borders))
+        return ImGui::EndChild();
+    constexpr ImGuiTableFlags kTable = ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingFixedFit;
+    if (ImGui::BeginTable("##materials", 4, kTable)) {
+        ImGui::TableSetupColumn("##thumb", ImGuiTableColumnFlags_WidthFixed, kThumb);
+        ImGui::TableSetupColumn("##name", ImGuiTableColumnFlags_WidthStretch);
+        ImGui::TableSetupColumn("##sets", ImGuiTableColumnFlags_WidthFixed);
+        ImGui::TableSetupColumn("##users", ImGuiTableColumnFlags_WidthFixed);
+        for (u32 slot = 0; slot < model.materialSlots.size(); ++slot) {
+            ImGui::PushID(static_cast<int>(slot));
+            ImGui::TableNextRow(ImGuiTableRowFlags_None, kThumb);
+            const bool bound = edit::SlotBound(model, slot, session.Profile());
+            const bool selected = session.MaterialPicks().slot == slot;
+
+            ImGui::TableSetColumnIndex(0);
+            // The whole row is the selectable; the cells are drawn over it.
+            if (ImGui::Selectable("##row", selected,
+                                  ImGuiSelectableFlags_SpanAllColumns |
+                                      ImGuiSelectableFlags_AllowOverlap,
+                                  ImVec2(0.0f, kThumb))) {
+                session.MaterialPicks().slot = slot;
+                if (renaming_ && renameSlot_ != slot)
+                    renaming_ = false;
+            }
+            const ImVec2 cell = ImGui::GetItemRectMin();
+            // A row selected from outside the list — New, a copy, an undo —
+            // is brought into view once.
+            if (selected && listedSlot_ != slot)
+                ImGui::SetScrollHereY(0.5f);
+            if (ImGui::BeginPopupContextItem("##rowmenu")) {
+                session.MaterialPicks().slot = slot;
+                if (ImGui::MenuItem(T("mat.rename"), "F2"))
+                    BeginRename();
+                if (ImGui::MenuItem(T("mat.copy")))
+                    Copy();
+                if (ImGui::MenuItem(T("mat.delete"), "Del"))
+                    RequestDelete();
+                ImGui::EndPopup();
+            }
+            DrawMaterialThumbnail(session, slot, cell.x, cell.y, kThumb);
+
+            if (!bound)
+                ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+            ImGui::TableSetColumnIndex(1);
+            ImGui::AlignTextToFramePadding();
+            if (renaming_ && renameSlot_ == slot) {
+                BuildRenameField(session, slot);
+            } else {
+                ImGui::Text("%u", slot);
+                ImGui::SameLine();
+                ImGui::TextUnformatted(model.materialSlots[slot].c_str());
+            }
+            ImGui::TableSetColumnIndex(2);
+            ImGui::AlignTextToFramePadding();
+            bool first = true;
+            for (const wem::ProfileMaterialSet& set : model.profileSets) {
+                if (!edit::IsMaterialProfile(set.profile))
+                    continue;
+                if (!first)
+                    ImGui::SameLine();
+                first = false;
+                SmallChip(ProfileChip(set.profile), edit::SlotBound(model, slot, set.profile));
+            }
+            ImGui::TableSetColumnIndex(3);
+            ImGui::AlignTextToFramePadding();
+            ImGui::TextDisabled("%s", UsersText(slot < slotUsers_.size() ? slotUsers_[slot] : 0).c_str());
+            if (!bound)
+                ImGui::PopStyleColor();
+            ImGui::PopID();
+        }
+        ImGui::EndTable();
+    }
+    listedSlot_ = session.MaterialPicks().slot;
+    ImGui::EndChild();
+}
+
+void MaterialPanel::BuildRenameField(edit::EditSession& session, u32 slot) {
+    const wem::Model& model = session.Document().models[session.ModelIndex()];
+    const edit::NameProblem problem = edit::CheckMaterialName(model, slot, renameBuffer_);
+    if (renameFocus_) {
+        ImGui::SetKeyboardFocusHere();
+        renameFocus_ = false;
+    }
+    // Refused names keep the field open, its frame red, and say why.
+    if (problem != edit::NameProblem::None)
+        ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0.85f, 0.25f, 0.25f, 1.0f));
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, problem != edit::NameProblem::None ? 1.0f : 0.0f);
+    ImGui::SetNextItemWidth(-FLT_MIN);
+    ImGui::InputText("##rename", &renameBuffer_);
+    ImGui::PopStyleVar();
+    if (problem != edit::NameProblem::None) {
+        ImGui::PopStyleColor();
+        ImGui::SetItemTooltip("%s", T(problem == edit::NameProblem::Empty ? "mat.name.empty"
+                                                                           : "mat.name.taken"));
+    }
+    if (ImGui::IsItemDeactivated()) {
+        const bool cancelled = ImGui::IsKeyPressed(ImGuiKey_Escape);
+        if (cancelled || problem == edit::NameProblem::None) {
+            if (!cancelled)
+                session.Commit(edit::RenameMaterial(session.Document(), session.ModelIndex(), slot,
+                                                    renameBuffer_));
+            renaming_ = false;
+        } else {
+            renameFocus_ = true;
+        }
+    }
+}
+
+void MaterialPanel::BuildUnbound(edit::EditSession& session, u32 slot) {
+    char line[128];
+    std::snprintf(line, sizeof(line), T("mat.panel.not_in_profile"), ProfileWord(session.Profile()));
+    ImGui::Spacing();
+    ImGui::TextUnformatted(line);
+    std::snprintf(line, sizeof(line), T("mat.panel.add_to_profile"), ProfileWord(session.Profile()));
+    if (ImGui::Button(line)) {
+        edit::MaterialBindEdit bind = edit::AddMaterialToProfile(
+            session.Document(), session.ModelIndex(), slot, session.Profile());
+        session.Commit(std::move(bind));
+    }
+}
+
+void MaterialPanel::BuildUsedBy(edit::EditSession& session, u32 slot) {
+    const wem::Model& model = session.Document().models[session.ModelIndex()];
+    if (!ImGui::CollapsingHeader(T("mat.section.used_by")))
+        return;
+    const edit::MaterialUsers users = edit::UsersOfSlot(model, slot);
+    if (users.count() == 0) {
+        ImGui::TextDisabled("%s", T("mat.used_by.none"));
+        return;
+    }
+    if (!users.sections.empty()) {
+        ImGui::TextDisabled("%s", T("mat.used_by.geosets"));
+        for (const edit::SectionRef& ref : users.sections)
+            ImGui::BulletText("%s", model.meshes[ref.mesh].sections[ref.section].name.c_str());
+    }
+    if (!users.nodes.empty()) {
+        ImGui::TextDisabled("%s", T("mat.used_by.ribbons"));
+        for (const u32 node : users.nodes)
+            ImGui::BulletText("%s", model.nodes.nodes[node].name.c_str());
+    }
+}
+
+void MaterialPanel::BuildGeosetMaterials(edit::EditSession& session) {
+    wem::Model& model = session.Document().models[session.ModelIndex()];
+    if (!ImGui::CollapsingHeader(T("mat.section.geosets")))
+        return;
+    for (u32 m = 0; m < model.meshes.size(); ++m) {
+        for (u32 s = 0; s < model.meshes[m].sections.size(); ++s) {
+            const wem::MeshSection& section = model.meshes[m].sections[s];
+            ImGui::PushID(static_cast<int>(m * 4096 + s));
+            ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * 0.55f);
+            u32 picked = wem::kInvalidIndex;
+            if (ImGui::BeginCombo(section.name.c_str(), SlotLabel(model, section.materialSlot).c_str())) {
+                for (u32 slot = 0; slot < model.materialSlots.size(); ++slot) {
+                    wem::ProfileId missing = wem::ProfileId::Generic;
+                    // Disabled, with the profile named, rather than accepted and
+                    // reported later by Validate (§4.6).
+                    const bool usable = edit::SectionCanUse(model, section, slot, &missing);
+                    ImGui::BeginDisabled(!usable);
+                    if (ImGui::Selectable(SlotLabel(model, slot).c_str(), slot == section.materialSlot))
+                        picked = slot;
+                    ImGui::EndDisabled();
+                    if (!usable && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+                        char tip[160];
+                        std::snprintf(tip, sizeof(tip), T("mat.assign.not_bound"), ProfileWord(missing));
+                        ImGui::SetTooltip("%s", tip);
+                    }
+                }
+                ImGui::EndCombo();
+            }
+            ImGui::PopID();
+            if (picked != wem::kInvalidIndex)
+                session.Commit(edit::SetSectionMaterials(session.Document(), session.ModelIndex(),
+                                                         {{m, s}}, picked));
+        }
+    }
+}
+
+// ---- Textures -----------------------------------------------------------------------
+
+void MaterialPanel::BuildTexturesTab(edit::EditSession& session) {
+    if (session.Document().textures.empty()) {
+        ImGui::TextDisabled("%s", T("mat.panel.no_textures"));
+        if (!notice_.empty())
+            ImGui::TextWrapped("%s", notice_.c_str());
+        return;
+    }
+    BuildTexturePane(session, session.MaterialPicks().texture);
+    BuildTextureList(session);
+    if (!notice_.empty())
+        ImGui::TextWrapped("%s", notice_.c_str());
+    BuildTextureForm(session, session.MaterialPicks().texture);
+}
+
+void MaterialPanel::BuildTextureList(edit::EditSession& session) {
+    const wem::Document& document = session.Document();
+    const f32 height = ImGui::GetContentRegionAvail().y * kListFraction;
+    if (!ImGui::BeginChild("##texturelist", ImVec2(0.0f, height), ImGuiChildFlags_Borders))
+        return ImGui::EndChild();
+    constexpr ImGuiTableFlags kTable = ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingFixedFit;
+    if (ImGui::BeginTable("##textures", 4, kTable)) {
+        ImGui::TableSetupColumn("##thumb", ImGuiTableColumnFlags_WidthFixed, kThumb);
+        ImGui::TableSetupColumn("##name", ImGuiTableColumnFlags_WidthStretch);
+        ImGui::TableSetupColumn("##wrap", ImGuiTableColumnFlags_WidthFixed);
+        ImGui::TableSetupColumn("##users", ImGuiTableColumnFlags_WidthFixed);
+        for (u32 t = 0; t < document.textures.size(); ++t) {
+            const wem::TextureRef& texture = document.textures[t];
+            ImGui::PushID(static_cast<int>(t));
+            ImGui::TableNextRow(ImGuiTableRowFlags_None, kThumb);
+            ImGui::TableSetColumnIndex(0);
+            if (ImGui::Selectable("##row", session.MaterialPicks().texture == t,
+                                  ImGuiSelectableFlags_SpanAllColumns |
+                                      ImGuiSelectableFlags_AllowOverlap,
+                                  ImVec2(0.0f, kThumb)))
+                session.MaterialPicks().texture = t;
+            const ImVec2 cell = ImGui::GetItemRectMin();
+            if (session.MaterialPicks().texture == t && listedTexture_ != t)
+                ImGui::SetScrollHereY(0.5f);
+            DrawTextureThumbnail(document, t, cell.x, cell.y);
+            if (!texture.path.empty() && ImGui::IsItemHovered())
+                ImGui::SetTooltip("%s", texture.path.c_str());
+            if (ImGui::BeginPopupContextItem("##rowmenu")) {
+                session.MaterialPicks().texture = t;
+                if (ImGui::MenuItem(T("tex.copy")))
+                    Copy();
+                if (ImGui::MenuItem(T("tex.delete"), "Del"))
+                    RequestDelete();
+                ImGui::EndPopup();
+            }
+
+            ImGui::TableSetColumnIndex(1);
+            ImGui::AlignTextToFramePadding();
+            ImGui::Text("%u", t);
+            ImGui::SameLine();
+            ImGui::TextUnformatted(TextureLabel(texture).c_str());
+            // The wrap word as two letters, dimmed where the axis clamps.
+            ImGui::TableSetColumnIndex(2);
+            ImGui::AlignTextToFramePadding();
+            SmallChip("U", (texture.flags & 0x1u) != 0);
+            ImGui::SameLine(0.0f, 2.0f);
+            SmallChip("V", (texture.flags & 0x2u) != 0);
+            ImGui::TableSetColumnIndex(3);
+            ImGui::AlignTextToFramePadding();
+            ImGui::TextDisabled("%s", UsersText(t < textureUsers_.size() ? textureUsers_[t] : 0).c_str());
+            ImGui::PopID();
+        }
+        ImGui::EndTable();
+    }
+    listedTexture_ = session.MaterialPicks().texture;
+    ImGui::EndChild();
+}
+
+// ---- The Library commands -------------------------------------------------------------
+
+MaterialPanel::LibraryState MaterialPanel::Library() const {
+    LibraryState state;
+    const edit::EditSession* session = Session();
+    if (!session || session->ModelIndex() >= session->Document().models.size())
+        return state;
+    const wem::Document& document = session->Document();
+    const wem::Model& model = document.models[session->ModelIndex()];
+    const edit::MaterialSelection& picks = session->MaterialPicks();
+    if (tab_ == Tab::Materials) {
+        state.canNew = picks.texture < document.textures.size();
+        state.newRefusalKey = state.canNew ? nullptr : "mat.new.no_texture";
+        const bool row = picks.slot < model.materialSlots.size();
+        state.canCopy = state.canDelete = state.canRename = row;
+        state.unused = static_cast<u32>(edit::UnusedSlots(model).size());
+    } else {
+        state.canNew = true;
+        const bool row = picks.texture < document.textures.size();
+        state.canCopy = state.canDelete = row;
+        // Relink is the texture form's path field (§5.3); a replaceable has
+        // no path to relink.
+        state.canRename = row && document.textures[picks.texture].replaceableId == 0;
+        state.unused = static_cast<u32>(edit::UnusedTextures(document).size());
+    }
+    return state;
+}
+
+void MaterialPanel::NewMaterial() {
+    edit::EditSession* session = Session();
+    if (!session)
+        return;
+    notice_.clear();
+    session->Commit(edit::AddMaterial(session->Document(), session->ModelIndex(),
+                                      session->MaterialPicks().texture));
+}
+
+void MaterialPanel::AddTextureFrom(const wem::TextureRef& texture) {
+    edit::EditSession* session = Session();
+    if (!session)
+        return;
+    const u32 existing = edit::FindTexture(session->Document(), texture);
+    if (existing != wem::kInvalidIndex) {
+        // A duplicate is found, not made (§5.1); Copy is how one is made on purpose.
+        session->MaterialPicks().texture = existing;
+        notice_ = T("tex.new.found");
+        return;
+    }
+    notice_.clear();
+    session->Commit(edit::AddTexture(session->Document(), texture));
+}
+
+void MaterialPanel::Copy() {
+    edit::EditSession* session = Session();
+    if (!session)
+        return;
+    notice_.clear();
+    if (tab_ == Tab::Materials)
+        session->Commit(edit::CopyMaterial(session->Document(), session->ModelIndex(),
+                                           session->MaterialPicks().slot));
+    else
+        session->Commit(edit::CopyTexture(session->Document(), session->MaterialPicks().texture));
+}
+
+void MaterialPanel::RequestDelete() {
+    deleteRequested_ = true;
+}
+
+void MaterialPanel::BeginRename() {
+    renameRequested_ = true;
+}
+
+void MaterialPanel::RequestPurge() {
+    purgeRequested_ = true;
+}
+
+void MaterialPanel::BuildDeletePopup(edit::EditSession& session) {
+    wem::Document& document = session.Document();
+    const wem::Model& model = document.models[session.ModelIndex()];
+
+    if (renameRequested_) {
+        renameRequested_ = false;
+        const u32 slot = session.MaterialPicks().slot;
+        if (tab_ == Tab::Textures)
+            focusPath_ = true;
+        if (tab_ == Tab::Materials && slot < model.materialSlots.size()) {
+            renaming_ = true;
+            renameFocus_ = true;
+            renameSlot_ = slot;
+            renameBuffer_ = model.materialSlots[slot];
+        }
+    }
+
+    if (deleteRequested_) {
+        deleteRequested_ = false;
+        deleteTab_ = tab_;
+        deleteRefusal_.clear();
+        notice_.clear();
+        const bool materials = tab_ == Tab::Materials;
+        deleteTarget_ = materials ? session.MaterialPicks().slot : session.MaterialPicks().texture;
+        const usize count = materials ? model.materialSlots.size() : document.textures.size();
+        if (deleteTarget_ < count) {
+            const bool used = materials ? edit::UsersOfSlot(model, deleteTarget_).count() != 0
+                                        : wem::CountTextureReferencers(document, deleteTarget_).total() != 0;
+            if (!used) {
+                // Unused: removed at once, as one entry (§4.4, §5.4).
+                if (materials)
+                    session.Commit(edit::RemoveMaterialSlots(document, session.ModelIndex(),
+                                                             {deleteTarget_}, wem::kInvalidIndex));
+                else
+                    session.Commit(edit::RemoveTextures(document, {deleteTarget_}, wem::kInvalidIndex));
+            } else {
+                deleteReplacement_ = wem::kInvalidIndex;
+                ImGui::OpenPopup("##deletepopup");
+            }
+        }
+    }
+
+    if (!ImGui::BeginPopupModal("##deletepopup", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+        return;
+    const bool materials = deleteTab_ == Tab::Materials;
+    ImGui::TextUnformatted(T(materials ? "mat.delete.title" : "tex.delete.title"));
+    ImGui::Separator();
+    char line[256];
+    std::vector<u32> offered;
+    if (materials) {
+        if (deleteTarget_ >= model.materialSlots.size()) {
+            ImGui::CloseCurrentPopup();
+            ImGui::EndPopup();
+            return;
+        }
+        ImGui::TextUnformatted(SlotLabel(model, deleteTarget_).c_str());
+        const edit::MaterialUsers users = edit::UsersOfSlot(model, deleteTarget_);
+        std::snprintf(line, sizeof(line), T("mat.delete.users"), static_cast<int>(users.sections.size()),
+                      static_cast<int>(users.nodes.size()));
+        ImGui::TextUnformatted(line);
+        if (users.channels != 0) {
+            std::snprintf(line, sizeof(line), T("mat.delete.channels"), static_cast<int>(users.channels));
+            ImGui::TextUnformatted(line);
+        }
+        offered = edit::ReplacementSlots(model, deleteTarget_);
+    } else {
+        if (deleteTarget_ >= document.textures.size()) {
+            ImGui::CloseCurrentPopup();
+            ImGui::EndPopup();
+            return;
+        }
+        ImGui::TextUnformatted(TextureLabel(document.textures[deleteTarget_]).c_str());
+        const wem::TextureReferencerCount users = wem::CountTextureReferencers(document, deleteTarget_);
+        std::snprintf(line, sizeof(line), T("tex.delete.users"), static_cast<int>(users.materialLayers),
+                      static_cast<int>(users.payloadLinks), static_cast<int>(users.flipbookKeys));
+        ImGui::TextUnformatted(line);
+        for (u32 t = 0; t < document.textures.size(); ++t)
+            if (t != deleteTarget_)
+                offered.push_back(t);
+    }
+
+    if (offered.empty()) {
+        ImGui::TextWrapped("%s", T(materials ? "mat.delete.no_replacement" : "tex.delete.no_replacement"));
+    } else {
+        // Required, and offered only where WEM would take it (§4.4, §4.6).
+        if (std::find(offered.begin(), offered.end(), deleteReplacement_) == offered.end())
+            deleteReplacement_ = wem::kInvalidIndex;
+        const auto label = [&](u32 index) {
+            if (index == wem::kInvalidIndex)
+                return std::string(T(materials ? "mat.delete.pick" : "tex.delete.pick"));
+            if (materials)
+                return SlotLabel(model, index);
+            char text[160];
+            std::snprintf(text, sizeof(text), "[%u] %s", index,
+                          TextureLabel(document.textures[index]).c_str());
+            return std::string(text);
+        };
+        ImGui::TextUnformatted(T(materials ? "mat.delete.replace_with" : "tex.delete.replace_with"));
+        ImGui::SetNextItemWidth(ui::kNodePanelWidth - 40.0f);
+        if (ImGui::BeginCombo("##replacement", label(deleteReplacement_).c_str())) {
+            for (const u32 index : offered)
+                if (ImGui::Selectable(label(index).c_str(), index == deleteReplacement_))
+                    deleteReplacement_ = index;
+            ImGui::EndCombo();
+        }
+    }
+    if (!deleteRefusal_.empty())
+        ImGui::TextWrapped("%s", deleteRefusal_.c_str());
+
+    ImGui::Separator();
+    ImGui::BeginDisabled(deleteReplacement_ == wem::kInvalidIndex);
+    if (ImGui::Button(T("mat.delete.confirm"), ImVec2(ui::kDialogButtonWidth, 0.0f))) {
+        bool done = false;
+        if (materials) {
+            edit::MaterialRemoveEdit remove = edit::RemoveMaterialSlots(
+                document, session.ModelIndex(), {deleteTarget_}, deleteReplacement_, &deleteRefusal_);
+            done = session.Commit(std::move(remove));
+        } else {
+            edit::TextureRemoveEdit remove =
+                edit::RemoveTextures(document, {deleteTarget_}, deleteReplacement_, &deleteRefusal_);
+            done = session.Commit(std::move(remove));
+        }
+        if (done)
+            ImGui::CloseCurrentPopup();
+    }
+    ImGui::EndDisabled();
+    ImGui::SameLine();
+    if (ImGui::Button(T("app.cancel"), ImVec2(ui::kDialogCancelWidth, 0.0f)))
+        ImGui::CloseCurrentPopup();
+    ImGui::EndPopup();
+}
+
+void MaterialPanel::BuildPurgePopup(edit::EditSession& session) {
+    wem::Document& document = session.Document();
+    const wem::Model& model = document.models[session.ModelIndex()];
+    const bool materials = tab_ == Tab::Materials;
+    const std::vector<u32> unused =
+        materials ? edit::UnusedSlots(model) : edit::UnusedTextures(document);
+    if (purgeRequested_) {
+        purgeRequested_ = false;
+        if (!unused.empty())
+            ImGui::OpenPopup("##purgepopup");
+    }
+    if (!ImGui::BeginPopupModal("##purgepopup", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+        return;
+    char line[128];
+    std::snprintf(line, sizeof(line), T(materials ? "mat.purge.confirm" : "tex.purge.confirm"),
+                  static_cast<int>(unused.size()));
+    ImGui::TextUnformatted(line);
+    ImGui::Separator();
+    if (ImGui::Button(T("mat.delete.confirm"), ImVec2(ui::kDialogButtonWidth, 0.0f))) {
+        // Highest first inside the command, so no removal renumbers one still
+        // to be made; one entry for all of them.
+        if (materials)
+            session.Commit(edit::RemoveMaterialSlots(document, session.ModelIndex(), unused,
+                                                     wem::kInvalidIndex));
+        else
+            session.Commit(edit::RemoveTextures(document, unused, wem::kInvalidIndex));
+        ImGui::CloseCurrentPopup();
+    }
+    ImGui::SameLine();
+    if (ImGui::Button(T("app.cancel"), ImVec2(ui::kDialogCancelWidth, 0.0f)))
+        ImGui::CloseCurrentPopup();
+    ImGui::EndPopup();
+}
+
+} // namespace whiteout::flakes

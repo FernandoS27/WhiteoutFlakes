@@ -170,7 +170,7 @@ TEST_CASE("an added node is exactly undone and exactly redone", "[edit][create]"
     const u32 before = tree.size();
     const std::vector<Vector3f> worlds = Worlds(tree);
 
-    edit::NodeEdit entry = edit::AddNode(tree, MakeNode("tail", 1));
+    edit::EditStep entry = edit::AddNode(tree, MakeNode("tail", 1));
     REQUIRE_FALSE(edit::Empty(entry));
 
     edit::UndoEdit(tree, entry);
@@ -212,7 +212,7 @@ TEST_CASE("a property edit is exactly invertible", "[edit][props]") {
     edit::NodeProps props = LampProps(tree, 3);
     props.name = "torch";
     props.flags = wem::NodeFlags::Hidden;
-    edit::NodeEdit entry = edit::SetNodeProps(tree, 3, props);
+    edit::EditStep entry = edit::SetNodeProps(tree, 3, props);
     REQUIRE_FALSE(edit::Empty(entry));
 
     CHECK(tree.nodes[3].name == "torch");
@@ -250,7 +250,7 @@ TEST_CASE("an inherit flag moves the node, and the pivot follows", "[edit][props
 
     edit::NodeProps props = edit::CaptureNodeProps(tree, 2);
     props.flags = wem::NodeFlags::DontInheritTranslation;
-    edit::NodeEdit entry = edit::SetNodeProps(tree, 2, props);
+    edit::EditStep entry = edit::SetNodeProps(tree, 2, props);
     REQUIRE_FALSE(edit::Empty(entry));
 
     // The flag drops the parent's translation out of the composition, so the
@@ -384,7 +384,7 @@ TEST_CASE("a particle-space bit is written in place, and undone in place", "[edi
         CHECK((moved.worldBind(emitter).translation - world).length() > 1.0f);
     }
 
-    edit::NodeEdit entry = edit::SetNodePropsInPlace(tree, emitter, props);
+    edit::EditStep entry = edit::SetNodePropsInPlace(tree, emitter, props);
     REQUIRE_FALSE(edit::Empty(entry));
     CHECK(wem::hasFlag(tree.nodes[emitter].flags, wem::NodeFlags::ModelSpace));
     CheckClose(tree.worldBind(emitter).translation, world);
@@ -796,4 +796,50 @@ TEST_CASE("a created node is one journal entry, and exports as it was drawn",
     CHECK(exported->ribbonEmitters[0].heightBelow == Catch::Approx(7.0f));
     REQUIRE(exported->cameras.size() == 1);
     CheckClose(exported->cameras[0].position, Vector3f{20, 30, 0});
+}
+
+TEST_CASE("a camera from the view stands at the eye and looks where the view looks",
+          "[edit][create][camera]") {
+    wem::Document document = DocumentWith(BuildTree());
+    document.declare(wem::ProfileId::Wc3Classic);
+    document.defaultProfile = wem::ProfileId::Wc3Classic;
+    edit::EditSession session(std::move(document), wem::ProfileId::Wc3Classic);
+    wem::NodeTree& tree = *session.Nodes();
+
+    // A document drawn at twice its size and moved along X, so a camera that
+    // copied the render-space view would stand in the wrong place and clip at
+    // the wrong depth.
+    const Matrix44f docToRender =
+        Matrix44f::scaling(Vector3f{2, 2, 2}) * Matrix44f::translation(Vector3f{40, 0, 0});
+    edit::ViewCamera view;
+    view.eye = Vector3f{240, -100, 140};
+    view.target = Vector3f{40, 0, 60};
+    view.fov = 0.8f;
+    view.nearClip = 2.0f;
+    view.farClip = 8000.0f;
+    const wem::Node node = edit::CameraFromView(tree, view, Matrix44f::inverse(docToRender));
+
+    CHECK(node.kind == wem::NodeKind::Camera);
+    CHECK(node.parent == wem::kInvalidNode);
+    CHECK(node.name == "Camera01");
+    CheckClose(node.local.translation, Vector3f{100, -50, 70});
+    const auto& camera = std::get<wem::CameraPayload>(node.payload);
+    CheckClose(camera.target, Vector3f{0, 0, 30});
+    CHECK(camera.fov == 0.8f); // an angle, the same in both spaces
+    CHECK(camera.nearClip == Catch::Approx(1.0f));
+    CHECK(camera.farClip == Catch::Approx(4000.0f));
+
+    // One journal entry, and the file looks where the view did.
+    edit::NodeAddEdit add = edit::AddNode(tree, node);
+    REQUIRE(session.Commit(std::move(add)));
+    const wem::MdxConverter converter;
+    const auto exported = converter.toMdx(session.Document(), wem::ProfileId::Wc3Classic, 800);
+    REQUIRE(exported.ok());
+    REQUIRE(exported->cameras.size() == 1);
+    const mdx::Camera& out = exported->cameras[0];
+    CHECK(out.name == "Camera01");
+    CheckClose(out.position, Vector3f{100, -50, 70});
+    CheckClose(out.targetPosition, Vector3f{0, 0, 30});
+    CHECK(out.fieldOfView == 0.8f);
+    CHECK(out.farClippingPlane == Catch::Approx(4000.0f));
 }

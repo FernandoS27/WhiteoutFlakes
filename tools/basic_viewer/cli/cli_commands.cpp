@@ -5,6 +5,7 @@
 #include "cubeb_sound_emitter.h"
 #include "capture/export_ini.h"
 #include "capture/export_recipe.h"
+#include "harness/material_preview_check.h"
 #include "harness/ui_shot.h"
 #include "localization.h"
 #include "renderer/render_service.h"
@@ -35,6 +36,8 @@ const char* ModelFlagOf(RunMode mode) {
     switch (mode) {
     case RunMode::ListClips:
         return "--list-clips";
+    case RunMode::MaterialPreviewCheck:
+        return "--material-preview-check";
     case RunMode::ExportWem:
         return "--export-wem";
     case RunMode::ExportMdx:
@@ -375,6 +378,8 @@ i32 RunViewer(renderer::RenderService& renderer, renderer::SceneManager& scene,
         CloseAndExit(app, RunUiShot(app, options.uiShot));
     case RunMode::FrameBench:
         CloseAndExit(app, RunFrameBench(app, options.bench));
+    case RunMode::MaterialPreviewCheck:
+        CloseAndExit(app, RunMaterialPreviewCheck(app));
     case RunMode::ExportWem:
     case RunMode::ExportMdx:
     case RunMode::ExportM3:

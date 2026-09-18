@@ -9,6 +9,7 @@
 #include "capture/export_window.h"
 #include "ui/animation_window.h"
 #include "ui/export_dialogs.h"
+#include "ui/material_panel.h"
 #include "ui/menu_bar.h"
 #include "ui/node_list_window.h"
 #include "ui/node_overlay.h"
@@ -38,6 +39,17 @@ public:
     /// Between ImGui::NewFrame() and ImGui::Render(). Writes the settings file
     /// once at the end when a panel changed a persisted setting.
     void BuildFrame();
+
+    /// After ImGui::Render(), before the main pass composites the draw data
+    /// that samples them: the Materials workspace's images and preview cells.
+    /// True when it changed the active scene, which the host re-publishes.
+    bool RenderOffscreen(f32 dt) {
+        return materialPanel_.RenderOffscreen(dt);
+    }
+    /// Free what the panels hold on the device, while it is alive.
+    void Shutdown() {
+        materialPanel_.Shutdown();
+    }
 
     /// The `--ui-shot` harness: put the UI in the state that shows @p panel (see
     /// harness/ui_shot.h for the names). False for an unknown name or one the
@@ -80,6 +92,8 @@ private:
     NodeInspector nodeInspector_;
     /// Select from List, which the Selection group opens.
     NodeListWindow nodeList_;
+    /// The Materials workspace's right-edge panel, in the inspector's frame.
+    MaterialPanel materialPanel_;
     /// Last: it hosts the menus and drives every panel above it.
     Ribbon ribbon_;
 };

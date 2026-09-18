@@ -16,7 +16,9 @@ f32 ChromeTop(const ViewerApp& app) {
 
 f32 InspectorWidth(const ViewerApp& app) {
     const DocumentState& state = app.Documents().ActiveState();
-    const bool up = state.mode == ViewerMode::Edit && state.workspace == Workspace::Nodes;
+    // The Nodes inspector and the Materials panel take the same frame.
+    const bool up = state.mode == ViewerMode::Edit &&
+                    (state.workspace == Workspace::Nodes || state.workspace == Workspace::Materials);
     return up ? kNodePanelWidth : 0.0f;
 }
 

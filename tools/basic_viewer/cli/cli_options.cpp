@@ -135,6 +135,9 @@ constexpr std::array kOptions = {
         "--bench: open this as the Storage Explorer does, instead of a model path", ROW_STRING(bench.storagePath)},
     Option{"--bench-explorer", "", "", Group::Viewer, "",
         "--bench: open the Storage Explorer and load its thumbnails first", ROW_FLAG(bench.explorerFirst)},
+    Option{"--material-preview-check", "", "", Group::Viewer, "",
+        "render every material through the Materials preview in a hidden window, check it, and exit",
+        ROW_FLAG(materialPreviewCheck)},
     Option{"--help", "-h", "", Group::Viewer, "", "print this help and exit",
         [](CliOptions&, Values, std::vector<std::string>&) { return Status{0, HelpText(), false}; }},
 
@@ -593,6 +596,8 @@ RunMode SelectRunMode(const CliOptions& o) {
         return RunMode::UiShot;
     if (!o.bench.clip.empty())
         return RunMode::FrameBench;
+    if (o.materialPreviewCheck)
+        return RunMode::MaterialPreviewCheck;
     if (!o.convert.wemPath.empty())
         return RunMode::ExportWem;
     if (!o.convert.mdxPath.empty())

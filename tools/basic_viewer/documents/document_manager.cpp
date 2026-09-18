@@ -49,11 +49,12 @@ bool DocumentManager::Open(std::shared_ptr<io::IContentProvider> provider, std::
 
     // Every document owns its own scene, bound to the caller's provider.
     const renderer::SceneId sid = service_.CreateScene();
-    service_.SceneAt(sid).SetContentProvider(std::move(provider));
+    service_.SceneAt(sid).SetContentProvider(provider);
     service_.SetActiveScene(sid);
 
     Document& doc = documents_.emplace_back();
     doc.scene = sid;
+    doc.provider = std::move(provider);
     doc.title = std::move(title);
     active_ = Count() - 1;
     if (!load(doc)) {

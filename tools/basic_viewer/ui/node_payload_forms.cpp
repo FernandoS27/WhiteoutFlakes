@@ -577,6 +577,9 @@ void CameraForm(Fields& f, wem::CameraPayload& camera) {
     f.Float("edit.panel.fov", camera.fov, 0.5f);
     f.Positive("edit.panel.near_clip", camera.nearClip, 0.5f);
     f.Positive("edit.panel.far_clip", camera.farClip, 0.5f);
+    // In model space, as MDX stores it: a camera is a root, and the point it
+    // looks at does not move with it.
+    f.Vec3("edit.panel.target", camera.target, 0.5f);
 }
 
 void CollisionForm(Fields& f, wem::CollisionShapeDesc& shape) {

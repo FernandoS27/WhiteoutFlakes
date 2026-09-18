@@ -44,6 +44,10 @@ public:
     renderer::SceneId ActiveScene() const;
     /// Tab label for @p index; empty when out of range.
     const std::string& Title(i32 index) const;
+    /// The document at @p index, or null.
+    const Document* At(i32 index) const {
+        return index >= 0 && index < Count() ? &documents_[static_cast<usize>(index)] : nullptr;
+    }
 
     /// Create a scene bound to @p provider, register a document for it and make
     /// it active, then run @p load against it. On failure the scene is destroyed

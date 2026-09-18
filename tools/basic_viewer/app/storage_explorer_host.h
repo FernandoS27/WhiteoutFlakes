@@ -58,16 +58,35 @@ public:
     /// False when there was nothing to render.
     bool RenderThumbnails(f32 dt);
 
+    // ---- Pick mode (EDIT_MODE_MATERIALS_DESIGN.md §5.5) ----
+    //
+    // Host-side only: the explorer does not learn what a pick is for. While one
+    // is armed, the next IMAGE it activates — a double-click, or its preview's
+    // "Use this texture" — goes to @p onPick, as the game names it (the mod
+    // chain dropped: `ToListingPath`), instead of opening a document. Anything
+    // else still opens as it always did.
+
+    /// Arm a pick and show the explorer. A second pick replaces the first.
+    void BeginPick(std::function<void(const std::string& listingPath)> onPick);
+    void CancelPick();
+    bool Picking() const {
+        return static_cast<bool>(pick_);
+    }
+
 private:
     /// Save the panel's ini section once its state stops changing — only while
     /// it is open AND settled: a panel mid-open describes the storage it is
     /// leaving, and saving that would hand the next session the wrong game.
     void PollState(f32 dt);
+    /// Every activation passes here: to an armed pick when it is an image, to
+    /// the host's own handler otherwise.
+    void Route(const tools::ActivatedFile& file);
 
     renderer::RenderService& service_;
     io::LoadTaskRunner& tasks_;
     StorageSession& session_;
     OnActivate onActivate_;
+    std::function<void(const std::string&)> pick_;
     std::unique_ptr<tools::StorageExplorer> explorer_;
     bool open_ = false;
     /// What the ini section last held, and how long until it is rewritten. The

@@ -3,12 +3,15 @@
 #include "app/viewer_app.h"
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
+#include "edit/edit_space.h"
+#include "edit/material_edits.h"
 #include "imgui_ribbon.h"
 #include "imgui_viewcube.h"
 #include "localization.h"
 #include "log_console.h"
 #include "progress_dialog.h"
 #include "renderer/camera.h"
+#include "renderer/model/model_instance.h"
 #include "renderer/render_service.h"
 #include "renderer/scene_manager.h"
 #include "settings_ini.h"
@@ -19,6 +22,8 @@
 #include <imgui.h>
 #include <nfd.hpp>
 
+#include <algorithm>
+#include <cmath>
 #include <cstdio>
 
 namespace whiteout::flakes {
@@ -37,8 +42,9 @@ ViewerUI::ViewerUI(ViewerApp& app)
       nodeOverlay_(ctx_),
       nodeInspector_(ctx_, nodeOverlay_),
       nodeList_(ctx_),
+      materialPanel_(ctx_),
       ribbon_(ctx_, menuBar_, animationWindow_, openDialog_, exportDialogs_, exportWindow_, settings_,
-              nodeOverlay_, nodeList_) {
+              nodeOverlay_, nodeList_, materialPanel_) {
     // NFD's init / quit can be reference-counted; once, at first UI
     // construction, matches its single-process expectations.
     NFD::Init();
@@ -54,8 +60,11 @@ void ViewerUI::BuildFrame() {
     // Right after the ribbon, per §11: the inspector's claim on the mouse has to
     // be established before the node overlay hit-tests.
     nodeInspector_.Build();
+    materialPanel_.Build();
     viewportMenu_.Build();
-    if (viewportMenu_.ShowViewCube())
+    // The cube turns the free camera, so it goes while the view is a model
+    // camera's: a click would move a view nobody is looking through.
+    if (viewportMenu_.ShowViewCube() && !app.Playback().ActiveCameraPreset())
         BuildViewCube();
     settings_.Build();
     animationWindow_.Build();
@@ -91,11 +100,21 @@ void ViewerUI::HandleShortcuts() {
     // writing the very tree an undo would rewrite under it.
     if (io.WantTextInput || ImGui::IsMouseDown(ImGuiMouseButton_Left) || io.KeyAlt)
         return;
-    // Bare Delete, and only where the selection it deletes is on screen.
+    // Bare Delete, and only where the selection it deletes is on screen: the
+    // nodes in Nodes, the row of the list that is up in Materials — which asks
+    // first when something uses it, as the button does.
+    const DocumentState& state = ctx_.app.Documents().ActiveState();
+    const bool editing = state.mode == ViewerMode::Edit;
     if (!io.KeyCtrl && !io.KeyShift && ImGui::IsKeyPressed(ImGuiKey_Delete, false)) {
-        const DocumentState& state = ctx_.app.Documents().ActiveState();
-        if (state.mode == ViewerMode::Edit && state.workspace == Workspace::Nodes)
+        if (editing && state.workspace == Workspace::Nodes)
             session->RemoveSelected();
+        else if (editing && state.workspace == Workspace::Materials)
+            materialPanel_.RequestDelete();
+        return;
+    }
+    if (!io.KeyCtrl && !io.KeyShift && ImGui::IsKeyPressed(ImGuiKey_F2, false)) {
+        if (editing && state.workspace == Workspace::Materials)
+            materialPanel_.BeginRename();
         return;
     }
     if (!io.KeyCtrl)
@@ -185,6 +204,16 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
         viewportMenu_.HoldOpenForShot();
         return true;
     }
+    // The same menu over the editor's scene: as it opens, and after Create
+    // Camera From View — whose picture, outside the menu, must be this one.
+    if (panel == "edit-view" || panel == "edit-view-camera") {
+        if (!app.Edit().Enter())
+            return false;
+        if (panel == "edit-view-camera")
+            viewportMenu_.CreateCameraFromView();
+        viewportMenu_.HoldOpenForShot();
+        return true;
+    }
     if (panel == "settings-general") {
         settings_.ShowGeneralForShot();
         return true;
@@ -220,7 +249,7 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
     if (panel == "edit-nodes" || panel == "edit-nodes-selected" || panel == "edit-nodes-xray" ||
         panel == "edit-nodes-inspect" || panel == "edit-nodes-emitter" ||
         panel == "edit-nodes-collision" || panel == "edit-nodes-list" ||
-        panel == "edit-nodes-create") {
+        panel == "edit-nodes-create" || panel == "edit-nodes-camera") {
         if (!app.Edit().Enter())
             return false;
         app.Edit().SetWorkspace(Workspace::Nodes);
@@ -255,6 +284,32 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
             }
             return false;
         }
+        if (panel == "edit-nodes-camera") {
+            // The first camera, seen from its side so its body, its frustum and
+            // the target it frames are all in the picture: a camera stands well
+            // outside the model the view is fitted to. Not selected, so it wears
+            // its own colour and no gizmo sits on its lens.
+            const wem::NodeTree& tree = *session->Nodes();
+            const renderer::model::Actor* actor = app.Playback().FocusActor();
+            for (u32 i = 0; actor && i < tree.size(); ++i) {
+                const auto* camera = std::get_if<wem::CameraPayload>(&tree.nodes[i].payload);
+                if (!camera)
+                    continue;
+                const Matrix44f toRender = edit::DocumentToRender(
+                    actor->worldTransform, actor->worldScale, session->Document().space);
+                const Vector3f eye = whiteout::transform_point(
+                    Vector3f{0, 0, 0}, wem::ToMatrix(tree.worldBind(i)) * toRender);
+                const Vector3f target = whiteout::transform_point(camera->target, toRender);
+                const Vector3f side = ::whiteout::cross(target - eye, Vector3f{0, 0, 1});
+                renderer::Camera& view = app.Service().Scene().Camera();
+                view.SetTarget(eye + (target - eye) * 0.6f);
+                view.SetYaw(std::atan2(side.y, side.x));
+                view.SetPitch(0.3f);
+                view.SetDistance(std::max((target - eye).length() * 3.0f, 50.0f));
+                return true;
+            }
+            return false;
+        }
         if (panel == "edit-nodes-selected" || panel == "edit-nodes-inspect" ||
             panel == "edit-nodes-list") {
             const wem::NodeTree& tree = *session->Nodes();
@@ -279,6 +334,66 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
         // node in hand is not drawn.
         if (panel == "edit-nodes-create")
             nodeOverlay_.BeginCreate(edit::CreateTool::Box);
+        return true;
+    }
+    // The Materials workspace: the model keeps playing (§2.2), so the harness's
+    // own pause is all that holds the frame still.
+    if (panel == "edit-materials-library") {
+        // The Library through the session, then Apply: a new material on the
+        // first geoset, a copy of it, and the model rebuilt from the buffer —
+        // what the by-hand check does, where the harness can see it.
+        if (!app.Edit().Enter())
+            return false;
+        app.Edit().SetWorkspace(Workspace::Materials);
+        materialPanel_.SelectTabForShot(0);
+        edit::EditSession* session = app.Edit().Session();
+        if (!session || session->Document().textures.empty())
+            return false;
+        wem::Document& document = session->Document();
+        const u32 model = session->ModelIndex();
+        if (!session->Commit(edit::AddMaterial(document, model, 0)))
+            return false;
+        const u32 fresh = session->MaterialPicks().slot;
+        session->Commit(edit::CopyMaterial(document, model, fresh));
+        session->Commit(edit::SetSectionMaterials(document, model, {{0, 0}}, fresh));
+        session->MaterialPicks().slot = fresh;
+        return app.Edit().Apply();
+    }
+    // `-hd` is the same panel, named for the HD model its baseline is taken on:
+    // the six-slot Reforged form (§7.4). `-options` sets the Preview group away
+    // from every default, so the shot shows each option reaching the sample.
+    if (panel == "edit-materials" || panel == "edit-materials-hd" ||
+        panel == "edit-materials-delete" || panel == "edit-materials-textures" ||
+        panel == "edit-materials-options") {
+        if (!app.Edit().Enter())
+            return false;
+        app.Edit().SetWorkspace(Workspace::Materials);
+        const bool textures = panel == "edit-materials-textures";
+        materialPanel_.SelectTabForShot(textures ? 1 : 0);
+        if (textures) {
+            edit::EditSession* session = app.Edit().Session();
+            if (!session || session->Document().textures.empty())
+                return false;
+            session->MaterialPicks().texture = 0;
+            return true;
+        }
+        edit::EditSession* session = app.Edit().Session();
+        if (!session)
+            return false;
+        // The first material a geoset wears: the Delete popup then names its
+        // users and asks for the replacement it requires (§4.4).
+        const wem::Model& model = session->Document().models[session->ModelIndex()];
+        if (model.meshes.empty() || model.meshes[0].sections.empty())
+            return panel == "edit-materials";
+        session->MaterialPicks().slot = model.meshes[0].sections[0].materialSlot;
+        if (panel == "edit-materials-delete")
+            materialPanel_.RequestDelete();
+        if (panel == "edit-materials-options") {
+            edit::MaterialPreviewOptions& options = session->PreviewOptions();
+            options.shape = edit::PreviewShape::Cylinder;
+            options.tiling = 2;
+            options.view = DebugView::Normal;
+        }
         return true;
     }
     if (panel == "dialog-wem")

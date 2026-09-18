@@ -1,0 +1,882 @@
+// G11 — the Materials workspace's edits (EDIT_MODE_MATERIALS_DESIGN.md §14).
+//
+// Every case is driven through `EditSession`, the way the panel drives it, and
+// every undo is checked with `SameReflected` over the whole `wem::Document`:
+// "undo put it back" means byte-identical reflection, not "the fields someone
+// remembered to compare look right".
+//
+// The fixture is §14's: a v1100 file whose materials land in both Warcraft III
+// sets, four slots, a particle emitter with a texture, a ribbon with a material,
+// and keyed alpha, flipbook, fresnel and UV animation. A Reforged model uses SD
+// materials as well as HD ones and a classic model SD alone, so the Reforged set
+// binds every slot and the classic set only the SD ones.
+
+#include "edit/edit_session.h"
+#include "edit/material_edits.h"
+
+#include <whiteout/models/mdx/structures.h>
+#include <whiteout/models/wem/converters.h>
+#include <whiteout/models/wem/materials/ops.h>
+#include <whiteout/models/wem/reflect_bytes.h>
+#include <whiteout/models/wem/validate.h>
+
+#include <catch2/catch_approx.hpp>
+#include <catch2/catch_test_macros.hpp>
+
+#include <string>
+#include <vector>
+
+using namespace whiteout;
+using namespace whiteout::flakes;
+namespace wem = ::whiteout::models::wem;
+namespace mdx = ::whiteout::mdx;
+
+namespace {
+
+template <class T>
+mdx::Track<T> MakeTrack(std::vector<u32> times, std::vector<T> values) {
+    mdx::Track<T> track;
+    track.isUsed = true;
+    track.interpolationType = mdx::InterpolationType::Linear;
+    track.keyCount = times.size();
+    track.timestamps = std::move(times);
+    track.keys_data = std::move(values);
+    return track;
+}
+
+mdx::Layer SdLayer(u32 texture, mdx::Layer::FilterMode filter = mdx::Layer::FilterMode::None) {
+    mdx::Layer layer;
+    layer.filterMode = filter;
+    layer.shader = mdx::Layer::ShaderType::SD;
+    layer.textureAnimationId = 0xFFFFFFFF;
+    mdx::Layer::SubTexture sub;
+    sub.textureId = texture;
+    layer.subTextures.push_back(sub);
+    return layer;
+}
+
+mdx::Layer HdLayer() {
+    mdx::Layer layer;
+    layer.filterMode = mdx::Layer::FilterMode::None;
+    layer.shader = mdx::Layer::ShaderType::HD;
+    layer.is_hd = true;
+    layer.textureAnimationId = 0xFFFFFFFF;
+    for (u32 s = 0; s < 6; ++s) {
+        mdx::Layer::SubTexture sub;
+        sub.textureId = s;
+        sub.slot = static_cast<mdx::Layer::SlotType>(s);
+        layer.subTextures.push_back(sub);
+    }
+    return layer;
+}
+
+mdx::Geoset GeosetOn(u32 material) {
+    mdx::Geoset geoset;
+    geoset.lodName = "geoset" + std::to_string(material);
+    geoset.vertexPositions = {Vector3f{0, 0, 0}, Vector3f{1, 0, 0}, Vector3f{1, 1, 0}};
+    geoset.vertexNormals = {Vector3f{0, 0, 1}, Vector3f{0, 0, 1}, Vector3f{0, 0, 1}};
+    geoset.textureCoordinateSets.push_back({Vector2f{0, 0}, Vector2f{1, 0}, Vector2f{1, 1}});
+    geoset.faces = {0, 1, 2};
+    geoset.materialId = material;
+    return geoset;
+}
+
+/// Slot 0: SD, keyed alpha and a keyed TXAN, worn by geoset 0 and the ribbon.
+/// Slot 1: HD only, a keyed fresnel, geoset 1. Slot 2: an SD layer flipbooking
+/// over textures 0 and 6, and an HD layer, geoset 2. Slot 3: SD, worn by
+/// nothing. Every slot is bound in Reforged; slot 1 is not in classic.
+mdx::Model MakeModel() {
+    mdx::Model model;
+    model.version = 1100;
+    model.modelName = "materials";
+    mdx::Sequence stand;
+    stand.name = "Stand";
+    stand.intervalStart = 0;
+    stand.intervalEnd = 1000;
+    model.sequences.push_back(stand);
+    for (u32 t = 0; t < 7; ++t) {
+        mdx::Texture texture;
+        texture.fileName = "textures/t" + std::to_string(t) + ".blp";
+        texture.flags = mdx::Texture::Flag::WrapWidth | mdx::Texture::Flag::WrapHeight;
+        model.textures.push_back(texture);
+    }
+
+    mdx::Material keyed;
+    keyed.layers.push_back(SdLayer(0));
+    keyed.layers[0].alphaTracks = MakeTrack<f32>({0, 1000}, {1.0f, 0.25f});
+    keyed.layers[0].textureAnimationId = 0;
+    model.materials.push_back(keyed);
+
+    mdx::Material rim;
+    rim.layers.push_back(HdLayer());
+    rim.layers[0].fresnelOpacity = 0.5f;
+    rim.layers[0].fresnelAlphaTracks = MakeTrack<f32>({0, 1000}, {0.5f, 1.0f});
+    model.materials.push_back(rim);
+
+    mdx::Material both;
+    both.layers.push_back(SdLayer(6));
+    both.layers[0].textureIdTracks = MakeTrack<u32>({0, 500}, {0, 6});
+    both.layers.push_back(HdLayer());
+    model.materials.push_back(both);
+
+    mdx::Material spare;
+    spare.layers.push_back(SdLayer(1));
+    model.materials.push_back(spare);
+
+    mdx::TextureAnimation scroll;
+    scroll.translationTracks =
+        MakeTrack<Vector3f>({0, 1000}, {Vector3f{0, 0, 0}, Vector3f{1, 0, 0}});
+    model.textureAnimations.push_back(scroll);
+
+    mdx::Bone root;
+    root.node.name = "root";
+    root.node.objectId = 0;
+    root.node.parentId = mdx::Node::NO_PARENT;
+    model.bones.push_back(root);
+
+    mdx::ParticleEmitter2 particles;
+    particles.node.name = "particles";
+    particles.node.objectId = 1;
+    particles.node.parentId = 0;
+    particles.textureId = 6;
+    model.particleEmitters2.push_back(particles);
+
+    mdx::RibbonEmitter ribbon;
+    ribbon.node.name = "ribbon";
+    ribbon.node.objectId = 2;
+    ribbon.node.parentId = 0;
+    ribbon.materialId = 0;
+    ribbon.rows = 2;
+    ribbon.columns = 2;
+    ribbon.textureSlotTracks = MakeTrack<u32>({0, 500}, {0, 3});
+    model.ribbonEmitters.push_back(ribbon);
+
+    model.pivotPoints = {Vector3f{0, 0, 0}, Vector3f{0, 0, 0}, Vector3f{0, 0, 0}};
+    for (u32 m = 0; m < 3; ++m)
+        model.geosets.push_back(GeosetOn(m));
+    return model;
+}
+
+wem::Document Convert() {
+    const wem::MdxConverter converter;
+    wem::Result<wem::Document> result = converter.fromMdx(MakeModel());
+    REQUIRE(result.ok());
+    return std::move(*result.value);
+}
+
+struct Fixture {
+    edit::EditSession session{Convert(), wem::ProfileId::Wc3Reforged};
+
+    wem::Document& Doc() {
+        return session.Document();
+    }
+    wem::Model& Model() {
+        return session.Document().models[0];
+    }
+    const wem::ProfileMaterialSet& Set(wem::ProfileId profile) {
+        const wem::ProfileMaterialSet* set = Model().setFor(profile);
+        REQUIRE(set != nullptr);
+        return *set;
+    }
+    mdx::Model Export(wem::ProfileId profile) {
+        const wem::MdxConverter converter;
+        wem::Result<mdx::Model> out = converter.toMdx(Doc(), profile, 1100);
+        REQUIRE(out.ok());
+        return std::move(*out.value);
+    }
+};
+
+u32 Bound(const wem::ProfileMaterialSet& set, u32 slot) {
+    return slot < set.slotBindings.size() ? set.slotBindings[slot].byLook[0] : wem::kInvalidIndex;
+}
+
+usize ChannelsOnSlot(const wem::Model& model, u32 slot) {
+    usize count = 0;
+    for (const wem::AnimChannel& channel : model.animChannels.channels)
+        count += wem::IsMaterialTarget(channel.target.kind) && channel.target.material.slot == slot;
+    return count;
+}
+
+u32 ErrorsOf(const wem::Document& document) {
+    u32 errors = 0;
+    for (const wem::Diagnostic& entry : wem::Validate(document, wem::ValidateLevel::Profile).all())
+        errors += entry.severity == wem::Severity::Error;
+    return errors;
+}
+
+} // namespace
+
+TEST_CASE("the fixture carries what the arms need", "[material_edits]") {
+    Fixture f;
+    REQUIRE(f.Model().materialSlots.size() == 4u);
+    CHECK(Bound(f.Set(wem::ProfileId::Wc3Classic), 0) != wem::kInvalidIndex);
+    // An HD model uses SD materials too; a classic one never uses HD.
+    CHECK(Bound(f.Set(wem::ProfileId::Wc3Reforged), 0) != wem::kInvalidIndex);
+    CHECK(Bound(f.Set(wem::ProfileId::Wc3Classic), 1) == wem::kInvalidIndex);
+    CHECK(Bound(f.Set(wem::ProfileId::Wc3Reforged), 1) != wem::kInvalidIndex);
+    CHECK(Bound(f.Set(wem::ProfileId::Wc3Classic), 2) != wem::kInvalidIndex);
+    CHECK(Bound(f.Set(wem::ProfileId::Wc3Reforged), 2) != wem::kInvalidIndex);
+    CHECK(ChannelsOnSlot(f.Model(), 0) >= 2u); // alpha and UV translation
+    CHECK(ChannelsOnSlot(f.Model(), 1) == 1u); // the fresnel alpha
+    CHECK(ChannelsOnSlot(f.Model(), 2) >= 1u); // the flipbook
+    CHECK(edit::UsersOfSlot(f.Model(), 0).nodes.size() == 1u); // the ribbon
+    CHECK(edit::UnusedSlots(f.Model()) == std::vector<u32>{3});
+    CHECK(ErrorsOf(f.Doc()) == 0u);
+}
+
+TEST_CASE("New binds every carried set, interns the neutrals once, and undoes exactly",
+          "[material_edits]") {
+    Fixture f;
+    const wem::Document original = f.Doc();
+    const usize textures = f.Doc().textures.size();
+
+    REQUIRE(f.session.Commit(edit::AddMaterial(f.Doc(), 0, 0)));
+    CHECK(f.Model().materialSlots.size() == 5u);
+    CHECK(f.Model().materialSlots[4] == "Material 1");
+    CHECK(f.session.MaterialPicks().slot == 4u);
+    const wem::ProfileMaterialSet& classic = f.Set(wem::ProfileId::Wc3Classic);
+    const wem::ProfileMaterialSet& hd = f.Set(wem::ProfileId::Wc3Reforged);
+    REQUIRE(Bound(classic, 4) < classic.materials.size());
+    REQUIRE(Bound(hd, 4) < hd.materials.size());
+    CHECK(classic.materials[Bound(classic, 4)].sync() == wem::NativeSync::InSync);
+    CHECK(hd.materials[Bound(hd, 4)].name == "Material 1");
+    // Four neutrals the fixture's own six textures do not already name by path
+    // (normal, ORM, black, environment) plus the team colour replaceable.
+    const usize afterFirst = f.Doc().textures.size();
+    CHECK(afterFirst == textures + 5u);
+
+    REQUIRE(f.session.Commit(edit::AddMaterial(f.Doc(), 0, 1)));
+    CHECK(f.Model().materialSlots[5] == "Material 2");
+    CHECK(f.Doc().textures.size() == afterFirst); // interned once, reused after
+    CHECK(ErrorsOf(f.Doc()) == 0u);
+    const wem::Document added = f.Doc();
+
+    REQUIRE(f.session.Undo());
+    REQUIRE(f.session.Undo());
+    CHECK(wem::SameReflected(f.Doc(), original));
+    CHECK(f.session.MaterialPicks().slot == 3u); // pruned back into the list
+    REQUIRE(f.session.Redo());
+    REQUIRE(f.session.Redo());
+    CHECK(wem::SameReflected(f.Doc(), added));
+}
+
+TEST_CASE("New with no texture to wear is refused", "[material_edits]") {
+    Fixture f;
+    CHECK(edit::AddMaterial(f.Doc(), 0, 99).empty());
+}
+
+TEST_CASE("Copy binds where the source did and animates as it does", "[material_edits]") {
+    Fixture f;
+    const wem::Document original = f.Doc();
+    const usize channels = f.Model().animChannels.channels.size();
+
+    REQUIRE(f.session.Commit(edit::CopyMaterial(f.Doc(), 0, 1)));
+    CHECK(f.Model().materialSlots[4] == "material_1 copy");
+    // Only Reforged binds the source, so only Reforged binds the copy.
+    CHECK(Bound(f.Set(wem::ProfileId::Wc3Classic), 4) == wem::kInvalidIndex);
+    CHECK(Bound(f.Set(wem::ProfileId::Wc3Reforged), 4) != wem::kInvalidIndex);
+    // The fresnel channel duplicated with a fresh id, retargeted.
+    REQUIRE(f.Model().animChannels.channels.size() == channels + 1u);
+    const wem::AnimChannel& copy = f.Model().animChannels.channels.back();
+    CHECK(copy.target.material.slot == 4u);
+    for (usize i = 0; i < channels; ++i)
+        CHECK(f.Model().animChannels.channels[i].id != copy.id);
+
+    // What matters: the copy's exported material carries the same track.
+    const mdx::Model out = f.Export(wem::ProfileId::Wc3Reforged);
+    REQUIRE(out.materials.size() == 5u);
+    const mdx::Track<f32>& source = out.materials[1].layers[0].fresnelAlphaTracks;
+    const mdx::Track<f32>& copied = out.materials[4].layers[0].fresnelAlphaTracks;
+    REQUIRE(source.isUsed);
+    REQUIRE(copied.isUsed);
+    CHECK(copied.keys_data == source.keys_data);
+    CHECK(copied.timestamps == source.timestamps);
+
+    // A second copy is "copy 2".
+    REQUIRE(f.session.Commit(edit::CopyMaterial(f.Doc(), 0, 1)));
+    CHECK(f.Model().materialSlots[5] == "material_1 copy 2");
+
+    REQUIRE(f.session.Undo());
+    REQUIRE(f.session.Undo());
+    CHECK(wem::SameReflected(f.Doc(), original));
+}
+
+TEST_CASE("A copy of a UV-animated material scrolls as the source does", "[material_edits]") {
+    Fixture f;
+    REQUIRE(f.session.Commit(edit::CopyMaterial(f.Doc(), 0, 0)));
+    const mdx::Model out = f.Export(wem::ProfileId::Wc3Classic);
+    REQUIRE(out.materials.size() == 5u);
+    const u32 source = out.materials[0].layers[0].textureAnimationId;
+    const u32 copied = out.materials[4].layers[0].textureAnimationId;
+    REQUIRE(source < out.textureAnimations.size());
+    REQUIRE(copied < out.textureAnimations.size());
+    CHECK(source != copied);
+    CHECK(out.textureAnimations[copied].translationTracks.keys_data ==
+          out.textureAnimations[source].translationTracks.keys_data);
+    CHECK(out.materials[4].layers[0].alphaTracks.keys_data ==
+          out.materials[0].layers[0].alphaTracks.keys_data);
+}
+
+TEST_CASE("Rename refuses an empty or a taken name and mirrors onto the materials",
+          "[material_edits]") {
+    Fixture f;
+    const wem::Document original = f.Doc();
+    CHECK(edit::CheckMaterialName(f.Model(), 2, "") == edit::NameProblem::Empty);
+    CHECK(edit::CheckMaterialName(f.Model(), 2, "material_0") == edit::NameProblem::Taken);
+    CHECK(edit::RenameMaterial(f.Doc(), 0, 2, "material_0").empty());
+    CHECK(edit::RenameMaterial(f.Doc(), 0, 2, "material_2").empty()); // unchanged
+    CHECK(wem::SameReflected(f.Doc(), original));
+
+    REQUIRE(f.session.Commit(edit::RenameMaterial(f.Doc(), 0, 2, "Glow")));
+    CHECK(f.Model().materialSlots[2] == "Glow");
+    const wem::ProfileMaterialSet& classic = f.Set(wem::ProfileId::Wc3Classic);
+    const wem::ProfileMaterialSet& hd = f.Set(wem::ProfileId::Wc3Reforged);
+    CHECK(classic.materials[Bound(classic, 2)].name == "Glow");
+    CHECK(hd.materials[Bound(hd, 2)].name == "Glow");
+    REQUIRE(f.session.Undo());
+    CHECK(wem::SameReflected(f.Doc(), original));
+}
+
+TEST_CASE("Delete: an unused slot at once, a used one only with a replacement",
+          "[material_edits]") {
+    Fixture f;
+    const wem::Document original = f.Doc();
+
+    SECTION("unused") {
+        f.session.MaterialPicks().slot = 3;
+        REQUIRE(f.session.Commit(edit::RemoveMaterialSlots(f.Doc(), 0, {3}, wem::kInvalidIndex)));
+        CHECK(f.Model().materialSlots.size() == 3u);
+        CHECK(f.session.MaterialPicks().slot == 2u); // the one above: it was last
+        REQUIRE(f.session.Undo());
+        CHECK(wem::SameReflected(f.Doc(), original));
+        CHECK(f.session.MaterialPicks().slot == 3u);
+    }
+    SECTION("used, and nothing named for its users: refused, untouched") {
+        std::string why;
+        CHECK(edit::RemoveMaterialSlots(f.Doc(), 0, {0}, wem::kInvalidIndex, &why).empty());
+        CHECK_FALSE(why.empty());
+        CHECK(wem::SameReflected(f.Doc(), original));
+        // Slot 1 is Reforged-only, and slot 0's geoset draws in Classic.
+        CHECK(edit::RemoveMaterialSlots(f.Doc(), 0, {0}, 1).empty());
+        CHECK(wem::SameReflected(f.Doc(), original));
+        const std::vector<u32> offered = edit::ReplacementSlots(f.Model(), 0);
+        CHECK(std::find(offered.begin(), offered.end(), 1u) == offered.end());
+        CHECK(std::find(offered.begin(), offered.end(), 2u) != offered.end());
+    }
+    SECTION("used, with a replacement: users repointed, channels invalidated") {
+        const usize onSlot = ChannelsOnSlot(f.Model(), 0);
+        f.session.MaterialPicks().slot = 0;
+        edit::MaterialRemoveEdit remove = edit::RemoveMaterialSlots(f.Doc(), 0, {0}, 2);
+        REQUIRE_FALSE(remove.empty());
+        CHECK(remove.invalidatedChannels == onSlot);
+        CHECK(remove.remap == std::vector<u32>{wem::kInvalidIndex, 0, 1, 2});
+        REQUIRE(f.session.Commit(std::move(remove)));
+        const wem::Document removed = f.Doc();
+
+        // Geoset 0 took slot 2, which is slot 1 now; so did the ribbon.
+        CHECK(f.Model().meshes[0].sections[0].materialSlot == 1u);
+        CHECK(edit::UsersOfSlot(f.Model(), 1).nodes.size() == 1u);
+        CHECK(f.session.MaterialPicks().slot == 0u);
+        CHECK(ErrorsOf(f.Doc()) == 0u);
+        // Exported, the ribbon names the replacement's material.
+        const mdx::Model out = f.Export(wem::ProfileId::Wc3Classic);
+        REQUIRE(out.ribbonEmitters.size() == 1u);
+        CHECK(out.ribbonEmitters[0].materialId == 1u);
+
+        REQUIRE(f.session.Undo());
+        CHECK(wem::SameReflected(f.Doc(), original));
+        CHECK(f.session.MaterialPicks().slot == 0u);
+        REQUIRE(f.session.Redo());
+        CHECK(wem::SameReflected(f.Doc(), removed));
+    }
+}
+
+TEST_CASE("Purge removes every slot nothing uses, as one entry", "[material_edits]") {
+    Fixture f;
+    const wem::Document original = f.Doc();
+    REQUIRE(f.session.Commit(edit::AddMaterial(f.Doc(), 0, 0)));
+    const std::vector<u32> unused = edit::UnusedSlots(f.Model());
+    CHECK(unused == std::vector<u32>{3, 4});
+    REQUIRE(f.session.Commit(edit::RemoveMaterialSlots(f.Doc(), 0, unused, wem::kInvalidIndex)));
+    CHECK(f.Model().materialSlots.size() == 3u);
+    CHECK(edit::UnusedSlots(f.Model()).empty());
+    REQUIRE(f.session.Undo());
+    REQUIRE(f.session.Undo());
+    CHECK(wem::SameReflected(f.Doc(), original));
+}
+
+TEST_CASE("Add to a profile binds the slot there over the other set's map", "[material_edits]") {
+    Fixture f;
+    const wem::Document original = f.Doc();
+    CHECK(edit::AddMaterialToProfile(f.Doc(), 0, 0, wem::ProfileId::Wc3Classic).empty());
+    // The HD-only slot, into the classic set: an SD default over its map.
+    REQUIRE(f.session.Commit(edit::AddMaterialToProfile(f.Doc(), 0, 1, wem::ProfileId::Wc3Classic)));
+    const wem::ProfileMaterialSet& classic = f.Set(wem::ProfileId::Wc3Classic);
+    REQUIRE(Bound(classic, 1) < classic.materials.size());
+    const wem::Material& added = classic.materials[Bound(classic, 1)];
+    CHECK(added.name == "material_1");
+    CHECK(edit::ColourMapOf(added) == 0u); // the HD material's colour map
+    const auto* block = std::get_if<wem::native::MdxMaterial>(&added.Native());
+    REQUIRE(block != nullptr);
+    REQUIRE(block->layers.size() == 1u);
+    CHECK(block->layers[0].shaderType == wem::native::MdxShaderType::SD);
+    CHECK(ErrorsOf(f.Doc()) == 0u);
+    REQUIRE(f.session.Undo());
+    CHECK(wem::SameReflected(f.Doc(), original));
+}
+
+TEST_CASE("Geoset materials: the coverage rule, and undo", "[material_edits]") {
+    Fixture f;
+    const wem::Document original = f.Doc();
+    // Geoset 0 draws in Classic; slot 1 is Reforged-only.
+    CHECK(edit::SetSectionMaterials(f.Doc(), 0, {{0, 0}}, 1).empty());
+    REQUIRE(f.session.Commit(edit::SetSectionMaterials(f.Doc(), 0, {{0, 0}}, 3)));
+    CHECK(f.Model().meshes[0].sections[0].materialSlot == 3u);
+    REQUIRE(f.session.Undo());
+    CHECK(wem::SameReflected(f.Doc(), original));
+}
+
+TEST_CASE("A value edit writes the block, keeps the material in sync, and undoes",
+          "[material_edits]") {
+    Fixture f;
+    const wem::Document original = f.Doc();
+    const wem::ProfileMaterialSet& classic = f.Set(wem::ProfileId::Wc3Classic);
+    const u32 material = Bound(classic, 0);
+    wem::native::MdxMaterial block =
+        std::get<wem::native::MdxMaterial>(classic.materials[material].Native());
+    block.layers[0].subTextures[0].textureId = 2;
+    REQUIRE(f.session.Commit(edit::SetMaterialBlock(f.Doc(), 0, wem::ProfileId::Wc3Classic,
+                                                    material, block)));
+    CHECK(f.Set(wem::ProfileId::Wc3Classic).materials[material].sync() == wem::NativeSync::InSync);
+    CHECK(f.Export(wem::ProfileId::Wc3Classic).materials[0].layers[0].subTextures[0].textureId == 2u);
+    // The same block again changes nothing and journals nothing.
+    CHECK(edit::SetMaterialBlock(f.Doc(), 0, wem::ProfileId::Wc3Classic, material, block).empty());
+    REQUIRE(f.session.Undo());
+    CHECK(wem::SameReflected(f.Doc(), original));
+}
+
+TEST_CASE("Textures: New finds a duplicate, Copy adds one, Delete repoints and undoes",
+          "[material_edits]") {
+    Fixture f;
+    const wem::Document original = f.Doc();
+
+    wem::TextureRef duplicate;
+    duplicate.path = "Textures\\T3.BLP";
+    CHECK(edit::FindTexture(f.Doc(), duplicate) == 3u);
+    CHECK(edit::AddTexture(f.Doc(), duplicate).empty());
+
+    REQUIRE(f.session.Commit(edit::CopyTexture(f.Doc(), 3)));
+    CHECK(f.Doc().textures.size() == 8u);
+    CHECK(f.session.MaterialPicks().texture == 7u);
+    CHECK(edit::UnusedTextures(f.Doc()) == std::vector<u32>{7});
+
+    // Texture 6: the flipbook's second frame, the SD layer of slot 2 and the
+    // particle emitter. It goes to texture 5.
+    const wem::TextureReferencerCount users = wem::CountTextureReferencers(f.Doc(), 6);
+    CHECK(users.materialLayers >= 1u);
+    CHECK(users.payloadLinks == 1u);
+    CHECK(users.flipbookKeys >= 1u);
+    CHECK(edit::RemoveTextures(f.Doc(), {6}, wem::kInvalidIndex).empty());
+    const mdx::Model before = f.Export(wem::ProfileId::Wc3Classic);
+    REQUIRE(f.session.Commit(edit::RemoveTextures(f.Doc(), {6}, 5)));
+    const mdx::Model after = f.Export(wem::ProfileId::Wc3Classic);
+    REQUIRE(after.particleEmitters2.size() == 1u);
+    CHECK(after.textures[after.particleEmitters2[0].textureId].fileName == "textures/t5.blp");
+    // The ribbon's KRTX keys are cells of its grid, not textures: they stay.
+    CHECK(after.ribbonEmitters[0].textureSlotTracks.keys_data ==
+          before.ribbonEmitters[0].textureSlotTracks.keys_data);
+    CHECK(ErrorsOf(f.Doc()) == 0u);
+
+    REQUIRE(f.session.Undo());
+    REQUIRE(f.session.Undo());
+    CHECK(wem::SameReflected(f.Doc(), original));
+}
+
+TEST_CASE("A texture's wrap word re-derives the materials that sample it, in one entry",
+          "[material_edits]") {
+    Fixture f;
+    const wem::Document original = f.Doc();
+    wem::TextureRef clamped = f.Doc().textures[0];
+    clamped.flags = 0;
+    edit::TextureValueEdit change = edit::SetTexture(f.Doc(), 0, clamped);
+    REQUIRE_FALSE(change.empty());
+    CHECK_FALSE(change.materials.empty());
+    for (const auto& entry : change.materials)
+        CHECK_FALSE(wem::SameReflected(entry.before, entry.after));
+    REQUIRE(f.session.Commit(std::move(change)));
+    REQUIRE(f.session.Undo());
+    CHECK(wem::SameReflected(f.Doc(), original));
+}
+
+TEST_CASE("A mixed history undoes to the start and redoes to the end", "[material_edits]") {
+    Fixture f;
+    const wem::Document original = f.Doc();
+    REQUIRE(f.session.Commit(edit::AddMaterial(f.Doc(), 0, 0)));
+    REQUIRE(f.session.Commit(edit::RenameMaterial(f.Doc(), 0, 4, "Fresh")));
+    REQUIRE(f.session.Commit(edit::RemoveMaterialSlots(f.Doc(), 0, {3}, wem::kInvalidIndex)));
+    const wem::ProfileMaterialSet& classic = f.Set(wem::ProfileId::Wc3Classic);
+    const u32 material = Bound(classic, 3); // "Fresh", renumbered from 4
+    REQUIRE(material < classic.materials.size());
+    wem::native::MdxMaterial block =
+        std::get<wem::native::MdxMaterial>(classic.materials[material].Native());
+    block.layers[0].alpha = 0.5f;
+    REQUIRE(f.session.Commit(edit::SetMaterialBlock(f.Doc(), 0, wem::ProfileId::Wc3Classic,
+                                                    material, block)));
+    REQUIRE(f.session.Commit(edit::CopyMaterial(f.Doc(), 0, 3)));
+    CHECK(f.Model().materialSlots.back() == "Fresh copy");
+    const wem::Document end = f.Doc();
+    const u32 numbering = f.session.MaterialNumbering();
+
+    while (f.session.CanUndo())
+        REQUIRE(f.session.Undo());
+    CHECK(wem::SameReflected(f.Doc(), original));
+    while (f.session.CanRedo())
+        REQUIRE(f.session.Redo());
+    CHECK(wem::SameReflected(f.Doc(), end));
+    CHECK(f.session.MaterialNumbering() > numbering);
+}
+
+// ============================================================================
+// G11 values and stack arms: the form's own arithmetic, through the session,
+// read back where the exporter writes it (§14).
+// ============================================================================
+
+namespace {
+
+/// A small model of @p version with @p material as its only material.
+mdx::Model OneMaterial(u32 version, const mdx::Material& material, u32 textures = 6) {
+    mdx::Model model;
+    model.version = version;
+    model.modelName = "stack";
+    mdx::Sequence stand;
+    stand.name = "Stand";
+    stand.intervalStart = 0;
+    stand.intervalEnd = 1000;
+    model.sequences.push_back(stand);
+    for (u32 t = 0; t < textures; ++t) {
+        mdx::Texture texture;
+        texture.fileName = "textures/s" + std::to_string(t) + ".blp";
+        texture.flags = mdx::Texture::Flag::WrapWidth | mdx::Texture::Flag::WrapHeight;
+        model.textures.push_back(texture);
+    }
+    model.materials.push_back(material);
+    mdx::Bone root;
+    root.node.name = "root";
+    root.node.objectId = 0;
+    root.node.parentId = mdx::Node::NO_PARENT;
+    model.bones.push_back(root);
+    model.pivotPoints = {Vector3f{0, 0, 0}};
+    model.geosets.push_back(GeosetOn(0));
+    return model;
+}
+
+struct Small {
+    edit::EditSession session;
+    wem::ProfileId profile;
+
+    Small(const mdx::Model& model, wem::ProfileId edited)
+        : session(Convert(model), edited), profile(edited) {}
+
+    static wem::Document Convert(const mdx::Model& model) {
+        const wem::MdxConverter converter;
+        wem::Result<wem::Document> result = converter.fromMdx(model);
+        REQUIRE(result.ok());
+        return std::move(*result.value);
+    }
+    wem::Document& Doc() {
+        return session.Document();
+    }
+    wem::native::MdxMaterial Block() {
+        const wem::ProfileMaterialSet* set = Doc().models[0].setFor(profile);
+        REQUIRE(set != nullptr);
+        return std::get<wem::native::MdxMaterial>(set->materials[0].Native());
+    }
+    const wem::Material& Material() {
+        return Doc().models[0].setFor(profile)->materials[0];
+    }
+    bool Write(const wem::native::MdxMaterial& block, const std::vector<u32>& remap = {}) {
+        return session.Commit(edit::SetMaterialBlock(Doc(), 0, profile, 0, block, remap));
+    }
+    mdx::Model Export(u32 version) {
+        const wem::MdxConverter converter;
+        wem::Result<mdx::Model> out = converter.toMdx(Doc(), profile, version);
+        REQUIRE(out.ok());
+        return std::move(*out.value);
+    }
+    const wem::AnimChannel* Alpha() {
+        for (const wem::AnimChannel& channel : Doc().models[0].animChannels.channels)
+            if (channel.target.kind == wem::TrackTarget::Kind::MaterialLayer &&
+                channel.target.channel == wem::Channel::Alpha)
+                return &channel;
+        return nullptr;
+    }
+};
+
+mdx::Layer V800Layer(u32 texture, mdx::Layer::FilterMode filter = mdx::Layer::FilterMode::None) {
+    mdx::Layer layer;
+    layer.filterMode = filter;
+    layer.textureId = texture;
+    layer.textureAnimationId = 0xFFFFFFFF;
+    return layer;
+}
+
+} // namespace
+
+TEST_CASE("A colour map is written where the renderer reads it", "[material_edits][values]") {
+    SECTION("v1100: the first sub-texture") {
+        mdx::Material material;
+        material.layers.push_back(SdLayer(0));
+        Small s(OneMaterial(1100, material), wem::ProfileId::Wc3Classic);
+        wem::native::MdxMaterial block = s.Block();
+        edit::SetColourMap(block.layers[0], 3);
+        REQUIRE(s.Write(block));
+        CHECK(s.Material().sync() == wem::NativeSync::InSync);
+        CHECK(s.Material().Common().inputAt(0)->texture == 3u);
+        CHECK(edit::ColourMapOfLayer(s.Block().layers[0]) == 3u);
+        const mdx::Model out = s.Export(1100);
+        REQUIRE_FALSE(out.materials[0].layers[0].subTextures.empty());
+        CHECK(out.materials[0].layers[0].subTextures[0].textureId == 3u);
+    }
+    SECTION("v800: textureId") {
+        mdx::Material material;
+        material.layers.push_back(V800Layer(0));
+        Small s(OneMaterial(800, material), wem::ProfileId::Wc3Classic);
+        wem::native::MdxMaterial block = s.Block();
+        edit::SetColourMap(block.layers[0], 2);
+        REQUIRE(s.Write(block));
+        CHECK(s.Material().Common().inputAt(0)->texture == 2u);
+        CHECK(s.Export(800).materials[0].layers[0].textureId == 2u);
+    }
+}
+
+TEST_CASE("The stack: a swap moves the alpha track, a removal invalidates it, the last stays",
+          "[material_edits][stack]") {
+    mdx::Material material;
+    material.layers.push_back(V800Layer(0));
+    material.layers.push_back(V800Layer(1, mdx::Layer::FilterMode::Blend));
+    material.layers[1].alphaTracks = MakeTrack<f32>({0, 1000}, {1.0f, 0.25f});
+    Small s(OneMaterial(800, material), wem::ProfileId::Wc3Classic);
+    const wem::Document original = s.Doc();
+    REQUIRE(s.Alpha() != nullptr);
+    REQUIRE(s.Alpha()->target.sub == 1u);
+
+    const edit::LayerEdit up = edit::MoveLayer(s.Block(), 1, true);
+    REQUIRE(up.ok);
+    REQUIRE(s.Write(up.block, up.remap));
+    CHECK(s.Alpha()->target.sub == 0u);
+    mdx::Model out = s.Export(800);
+    CHECK(out.materials[0].layers[0].textureId == 1u);
+    CHECK(out.materials[0].layers[0].alphaTracks.isUsed);
+    CHECK_FALSE(out.materials[0].layers[1].alphaTracks.isUsed);
+
+    const edit::LayerEdit remove = edit::RemoveLayer(s.Block(), 0);
+    REQUIRE(remove.ok);
+    REQUIRE(s.Write(remove.block, remove.remap));
+    CHECK(s.Alpha()->target.material.slot == wem::kInvalidIndex);
+    out = s.Export(800);
+    REQUIRE(out.materials[0].layers.size() == 1u);
+    CHECK_FALSE(out.materials[0].layers[0].alphaTracks.isUsed);
+
+    // The last layer is refused: an empty stack draws untextured white.
+    CHECK_FALSE(edit::RemoveLayer(s.Block(), 0).ok);
+
+    while (s.session.CanUndo())
+        REQUIRE(s.session.Undo());
+    CHECK(wem::SameReflected(s.Doc(), original));
+}
+
+TEST_CASE("The stack: a keyed HD layer duplicated and moved second keeps its track",
+          "[material_edits][stack]") {
+    // WhiteoutLib pins the import half (a second HD layer's ordinal); this is
+    // the same case arrived at through the workspace.
+    mdx::Material material;
+    material.layers.push_back(HdLayer());
+    material.layers[0].alphaTracks = MakeTrack<f32>({0, 1000}, {1.0f, 0.4f});
+    Small s(OneMaterial(1200, material), wem::ProfileId::Wc3Reforged);
+
+    const edit::LayerEdit duplicate = edit::DuplicateLayer(s.Block(), 0);
+    REQUIRE(duplicate.ok);
+    REQUIRE(s.Write(duplicate.block, duplicate.remap));
+    const edit::LayerEdit down = edit::MoveLayer(s.Block(), 0, false);
+    REQUIRE(down.ok);
+    REQUIRE(s.Write(down.block, down.remap));
+    CHECK(s.Alpha()->target.sub == 1u);
+    CHECK(wem::Validate(s.Doc(), wem::ValidateLevel::Profile).countOf(wem::DiagCode::IndexOutOfRange) == 0u);
+    const mdx::Model out = s.Export(1200);
+    REQUIRE(out.materials[0].layers.size() == 2u);
+    CHECK_FALSE(out.materials[0].layers[0].alphaTracks.isUsed);
+    REQUIRE(out.materials[0].layers[1].alphaTracks.isUsed);
+    CHECK(out.materials[0].layers[1].alphaTracks.keys_data.back() == Catch::Approx(0.4f));
+}
+
+TEST_CASE("The stack: two scrolling layers swapped each keep their own scroll",
+          "[material_edits][stack][uv]") {
+    mdx::Material material;
+    material.layers.push_back(V800Layer(0));
+    material.layers.push_back(V800Layer(1, mdx::Layer::FilterMode::Additive));
+    material.layers[0].textureAnimationId = 0;
+    material.layers[1].textureAnimationId = 1;
+    mdx::Model model = OneMaterial(800, material);
+    const auto scroll = [](Vector3f to) {
+        mdx::TextureAnimation animation;
+        animation.translationTracks = MakeTrack<Vector3f>({0, 1000}, {Vector3f{0, 0, 0}, to});
+        return animation;
+    };
+    model.textureAnimations = {scroll(Vector3f{1, 0, 0}), scroll(Vector3f{0, 3, 0})};
+    Small s(model, wem::ProfileId::Wc3Classic);
+
+    const edit::LayerEdit swap = edit::MoveLayer(s.Block(), 0, false);
+    REQUIRE(swap.ok);
+    REQUIRE(s.Write(swap.block, swap.remap));
+    const mdx::Model out = s.Export(800);
+    REQUIRE(out.materials[0].layers.size() == 2u);
+    const auto scrollOf = [&](u32 layer) {
+        const u32 id = out.materials[0].layers[layer].textureAnimationId;
+        REQUIRE(id < out.textureAnimations.size());
+        return out.textureAnimations[id].translationTracks.keys_data.back();
+    };
+    CHECK(out.materials[0].layers[0].textureId == 1u);
+    CHECK(scrollOf(0).y == Catch::Approx(3.0f));
+    CHECK(scrollOf(1).x == Catch::Approx(1.0f));
+}
+
+TEST_CASE("A keyed fresnel typed to zero keeps its feature and its track", "[material_edits][values]") {
+    Fixture f;
+    const wem::ProfileMaterialSet& hd = f.Set(wem::ProfileId::Wc3Reforged);
+    const u32 material = Bound(hd, 1);
+    wem::native::MdxMaterial block =
+        std::get<wem::native::MdxMaterial>(hd.materials[material].Native());
+    block.layers[0].fresnelOpacity = 0.0f;
+    REQUIRE(f.session.Commit(edit::SetMaterialBlock(f.Doc(), 0, wem::ProfileId::Wc3Reforged,
+                                                    material, block)));
+    CHECK(ChannelsOnSlot(f.Model(), 1) == 1u);
+    CHECK(f.Export(wem::ProfileId::Wc3Reforged).materials[1].layers[0].fresnelAlphaTracks.isUsed);
+}
+
+TEST_CASE("Stock puts back a slot's neutral in one entry, interning it when new",
+          "[material_edits][values]") {
+    Fixture f;
+    const wem::Document original = f.Doc();
+    const wem::ProfileMaterialSet& hd = f.Set(wem::ProfileId::Wc3Reforged);
+    const u32 material = Bound(hd, 1);
+    edit::MaterialValueEdit stock =
+        edit::SetSlotToStock(f.Doc(), 0, wem::ProfileId::Wc3Reforged, material, 0, 1);
+    REQUIRE_FALSE(stock.empty());
+    CHECK(stock.textures.size() == 1u); // normal.blp was not in the document
+    REQUIRE(f.session.Commit(std::move(stock)));
+    const wem::native::MdxMaterial& block = std::get<wem::native::MdxMaterial>(
+        f.Set(wem::ProfileId::Wc3Reforged).materials[material].Native());
+    CHECK(f.Doc().textures[block.layers[0].subTextures[1].textureId].path == "Textures/normal.blp");
+    REQUIRE(f.session.Undo());
+    CHECK(wem::SameReflected(f.Doc(), original));
+}
+
+TEST_CASE("Shader: a Reforged layer takes all four, reshaped where it is read; a classic one SD alone",
+          "[material_edits][values]") {
+    using Shader = wem::native::MdxShaderType;
+    mdx::Material material;
+    material.layers.push_back(HdLayer());
+    Small s(OneMaterial(1200, material), wem::ProfileId::Wc3Reforged);
+    const wem::Document original = s.Doc();
+    const usize textures = s.Doc().textures.size();
+
+    // HD -> SD: the colour map alone, and the layer reads back SD.
+    REQUIRE(s.session.Commit(edit::SetLayerShader(s.Doc(), 0, s.profile, 0, 0, Shader::SD)));
+    {
+        const wem::native::MdxMaterial block = s.Block();
+        REQUIRE(block.layers.size() == 1u);
+        CHECK(block.layers[0].shaderType == Shader::SD);
+        CHECK_FALSE(block.layers[0].isHd);
+        REQUIRE(block.layers[0].subTextures.size() == 1u);
+        CHECK(block.layers[0].subTextures[0].textureId == 0u);
+        const mdx::Model out = s.Export(1200);
+        CHECK(out.materials[0].layers[0].shader == mdx::Layer::ShaderType::SD);
+        CHECK(out.materials[0].layers[0].subTextures.size() == 1u);
+        CHECK(ErrorsOf(s.Doc()) == 0u);
+    }
+    // SD -> SD on HD: the shader alone.
+    REQUIRE(s.session.Commit(edit::SetLayerShader(s.Doc(), 0, s.profile, 0, 0, Shader::SDOnHD)));
+    CHECK(s.Block().layers[0].shaderType == Shader::SDOnHD);
+    CHECK(s.Block().layers[0].subTextures.size() == 1u);
+    // -> Crystal: six slots, the map first and the neutrals interned after.
+    edit::MaterialValueEdit crystal = edit::SetLayerShader(s.Doc(), 0, s.profile, 0, 0, Shader::Crystal);
+    REQUIRE_FALSE(crystal.empty());
+    CHECK(crystal.textures.size() == 5u); // four stock paths and the team colour
+    REQUIRE(s.session.Commit(std::move(crystal)));
+    {
+        const wem::native::MdxMaterial block = s.Block();
+        CHECK(block.layers[0].shaderType == Shader::Crystal);
+        CHECK(block.layers[0].isHd);
+        REQUIRE(block.layers[0].subTextures.size() == 6u);
+        CHECK(block.layers[0].subTextures[0].textureId == 0u);
+        CHECK(s.Doc().textures[block.layers[0].subTextures[1].textureId].path == "Textures/normal.blp");
+        CHECK(s.Doc().textures.size() == textures + 5u);
+        CHECK(ErrorsOf(s.Doc()) == 0u);
+    }
+    // Choosing the shader it has is no entry.
+    CHECK(edit::SetLayerShader(s.Doc(), 0, s.profile, 0, 0, Shader::Crystal).empty());
+
+    for (int i = 0; i < 3; ++i)
+        REQUIRE(s.session.Undo());
+    CHECK(wem::SameReflected(s.Doc(), original));
+
+    // A classic model draws SD alone.
+    mdx::Material sd;
+    sd.layers.push_back(SdLayer(0));
+    Small c(OneMaterial(1200, sd), wem::ProfileId::Wc3Classic);
+    const wem::Document before = c.Doc();
+    CHECK(edit::ShaderAllowed(c.Block(), c.profile, Shader::SD));
+    for (const Shader other : {Shader::HD, Shader::Crystal, Shader::SDOnHD}) {
+        CHECK_FALSE(edit::ShaderAllowed(c.Block(), c.profile, other));
+        CHECK(edit::SetLayerShader(c.Doc(), 0, c.profile, 0, 0, other).empty());
+    }
+    CHECK(wem::SameReflected(c.Doc(), before));
+}
+
+TEST_CASE("Shader below v1100 is the material's, and an HD material there is one layer",
+          "[material_edits][values]") {
+    using Shader = wem::native::MdxShaderType;
+    mdx::Material material;
+    material.layers.push_back(SdLayer(0));
+    material.layers.push_back(SdLayer(1, mdx::Layer::FilterMode::Additive));
+    Small s(OneMaterial(1000, material), wem::ProfileId::Wc3Reforged);
+    // Two layers cannot become one positional HD stack.
+    CHECK_FALSE(edit::ShaderAllowed(s.Block(), s.profile, Shader::HD));
+    CHECK(edit::SetLayerShader(s.Doc(), 0, s.profile, 0, 0, Shader::HD).empty());
+    // SD on HD is the material's name, and every layer's.
+    REQUIRE(s.session.Commit(edit::SetLayerShader(s.Doc(), 0, s.profile, 0, 1, Shader::SDOnHD)));
+    const wem::native::MdxMaterial block = s.Block();
+    CHECK(block.shader == "Shader_SD_FixedFunction");
+    CHECK(block.layers[0].shaderType == Shader::SDOnHD);
+    CHECK(block.layers[1].shaderType == Shader::SDOnHD);
+    CHECK(ErrorsOf(s.Doc()) == 0u);
+}
+
+TEST_CASE("G12 session half: a texture delete re-derives its materials and steps both ways",
+          "[material_edits][textures]") {
+    Fixture f;
+    const wem::Document original = f.Doc();
+    // The replacement clamps, so the re-derived commons must read ITS word.
+    wem::TextureRef clamped = f.Doc().textures[5];
+    clamped.flags = 0;
+    REQUIRE(f.session.Commit(edit::SetTexture(f.Doc(), 5, clamped)));
+    REQUIRE(f.session.Commit(edit::RemoveTextures(f.Doc(), {6}, 5)));
+    const wem::Document removed = f.Doc();
+    const wem::ProfileMaterialSet& classic = f.Set(wem::ProfileId::Wc3Classic);
+    const wem::Material& both = classic.materials[Bound(classic, 2)];
+    CHECK(both.sync() == wem::NativeSync::InSync);
+    CHECK(both.Common().inputAt(0)->texture == 5u);
+    // Re-deriving the removed state's material from its own block changes
+    // nothing: the entry holds exactly what a re-import would.
+    {
+        wem::Document probe = f.Doc();
+        const wem::native::MdxMaterial block = std::get<wem::native::MdxMaterial>(both.Native());
+        CHECK(edit::SetMaterialBlock(probe, 0, wem::ProfileId::Wc3Classic, Bound(classic, 2), block).empty());
+    }
+    REQUIRE(f.session.Undo());
+    REQUIRE(f.session.Undo());
+    CHECK(wem::SameReflected(f.Doc(), original));
+    REQUIRE(f.session.Redo());
+    REQUIRE(f.session.Redo());
+    CHECK(wem::SameReflected(f.Doc(), removed));
+}

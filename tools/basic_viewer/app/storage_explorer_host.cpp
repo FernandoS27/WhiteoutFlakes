@@ -2,6 +2,7 @@
 
 #include "app/viewer_tuning.h"
 #include "io/file_content_provider.h"
+#include "io/storage/storage_paths.h"
 #include "renderer/render_service.h"
 #include "renderer/scene_manager.h"
 #include "session/storage_session.h"
@@ -28,7 +29,7 @@ void StorageExplorerHost::SetOpen(bool on) {
         explorer_->SetTaskRunner(&tasks_);
         // A double-clicked model opens as a new tab through the explorer's own
         // provider: the viewer wants the path, not the bytes.
-        explorer_->SetOnActivate(onActivate_);
+        explorer_->SetOnActivate([this](const tools::ActivatedFile& file) { Route(file); });
         // A product's install path and (for World of Warcraft, the difference
         // between a browse and an empty grid) its listfile, answered per product
         // on demand. The live provider is authoritative for the game it serves —
@@ -59,7 +60,30 @@ void StorageExplorerHost::SetOpen(bool on) {
 }
 
 void StorageExplorerHost::Shutdown() {
+    pick_ = nullptr;
     explorer_.reset();
+}
+
+void StorageExplorerHost::BeginPick(std::function<void(const std::string& listingPath)> onPick) {
+    pick_ = std::move(onPick);
+    SetOpen(true);
+}
+
+void StorageExplorerHost::CancelPick() {
+    pick_ = nullptr;
+}
+
+void StorageExplorerHost::Route(const tools::ActivatedFile& file) {
+    if (pick_ && file.isTexture) {
+        // Stored as the game names it: the CASC-native form carries the mod
+        // chain, which resolves in this viewer and nowhere else (§5.5).
+        auto pick = std::move(pick_);
+        pick_ = nullptr;
+        pick(io::ToListingPath(file.path));
+        return;
+    }
+    if (onActivate_)
+        onActivate_(file);
 }
 
 void StorageExplorerHost::NewFrame(f32 dt) {
@@ -72,6 +96,9 @@ void StorageExplorerHost::NewFrame(f32 dt) {
 void StorageExplorerHost::BuildWindow() {
     if (open_ && explorer_)
         explorer_->BuildWindow(&open_);
+    // Closing the explorer is one of the ways a pick is cancelled.
+    if (!open_)
+        pick_ = nullptr;
 }
 
 bool StorageExplorerHost::RenderThumbnails(f32 dt) {

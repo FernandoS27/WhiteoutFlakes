@@ -1,0 +1,55 @@
+#pragma once
+
+// ============================================================================
+// What the journal stores: one undoable step of any kind, and the four
+// questions the journal asks of one — is it empty, undo it, redo it, and does
+// it renumber anything.
+//
+// Every question is a `std::visit` over the kind's own function, with no
+// fallback: a kind added to `EditStep` without an answer to one of them is a
+// compile error here, not an edit `Commit` silently drops
+// (EDIT_MODE_MATERIALS_PLAN.md, C12).
+// ============================================================================
+
+#include "edit/material_edits.h"
+#include "edit/node_edits.h"
+#include "whiteout/flakes/types.h"
+
+#include <whiteout/models/wem/document.h>
+#include <whiteout/models/wem/nodes/tree.h>
+
+#include <variant>
+
+namespace whiteout::flakes::edit {
+
+/// One undoable step. A variant rather than a class hierarchy because every
+/// alternative is a plain value the journal copies, and because adding the next
+/// kind of edit should cost a `case` rather than a base class.
+using EditStep =
+    std::variant<NodeRestEdit, NodePropsEdit, NodeAddEdit, NodeRemoveEdit, NodeLinkEdit,
+                 MaterialAddEdit, MaterialBindEdit, MaterialRenameEdit, MaterialValueEdit,
+                 MaterialRemoveEdit, SectionMaterialEdit, TextureAddEdit, TextureValueEdit,
+                 TextureRemoveEdit>;
+
+/// True for an edit that changed nothing — a drag that ended where it started,
+/// a field re-typed to the value it held. Never journalled.
+bool Empty(const EditStep& edit);
+
+/// Step @p edit on the model it was made on. What the journal calls.
+void UndoEdit(wem::Document& document, const EditStep& edit, u32 model);
+void RedoEdit(wem::Document& document, const EditStep& edit, u32 model);
+
+/// The same for the edits that live in the tree alone. Every other kind is
+/// left alone here rather than half-restored; step it through the document
+/// overloads.
+void UndoEdit(wem::NodeTree& tree, const EditStep& edit);
+void RedoEdit(wem::NodeTree& tree, const EditStep& edit);
+
+/// Whether stepping @p edit, either way, renumbers the nodes.
+bool RenumbersNodes(const EditStep& edit);
+
+/// Whether stepping @p edit, either way, changes what a material slot or texture
+/// index means: a removal, or an add whose undo takes the index away again.
+bool RenumbersMaterials(const EditStep& edit);
+
+} // namespace whiteout::flakes::edit

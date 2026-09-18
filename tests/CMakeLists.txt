@@ -117,6 +117,11 @@ wdx_add_test(export_recipe_test export_recipe_test.cpp
 target_include_directories(export_recipe_test PRIVATE
                            "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer"
                            "${WhiteoutFlakes_SOURCE_DIR}/tools/common")
+# The 11 UI catalogs against AGENTS.md's i18n rules: one key set, UTF-8 with
+# no BOM, and per key the printf conversions and ImGui ids English has.
+wdx_add_test(lang_parity_test lang_parity_test.cpp)
+target_compile_definitions(lang_parity_test PRIVATE
+    WDX_LANG_DIR="${WhiteoutFlakes_SOURCE_DIR}/resources/lang")
 # ---- Edit Mode (EDIT_MODE_DESIGN.md §15) ----
 # Four device-free gates over the editor's own arithmetic. They compile the
 # viewer TUs directly, for the same reason settings_ini_test does: those files
@@ -127,6 +132,8 @@ target_include_directories(export_recipe_test PRIVATE
 wdx_add_test(edit_session_test edit_session_test.cpp
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/edit_scope.cpp"
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/edit_session.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/edit_step.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/material_edits.cpp"
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/node_edits.cpp")
 # G1 — the edit kernel: the pose delta and the pivot re-derive. The important one.
 wdx_add_test(node_edit_test node_edit_test.cpp
@@ -136,17 +143,23 @@ wdx_add_test(node_edit_test node_edit_test.cpp
 # and what each click measures (§11.9).
 wdx_add_test(node_create_test node_create_test.cpp
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/edit_session.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/edit_step.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/material_edits.cpp"
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/node_edits.cpp"
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/node_create.cpp")
 # G9 — removal: the one edit that renumbers the tree, and every referencer
 # (skin, sections, channels, clip events) that has to follow it.
 wdx_add_test(node_remove_test node_remove_test.cpp
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/edit_session.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/edit_step.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/material_edits.cpp"
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/node_edits.cpp")
 # G10 — Link and Unlink: a new parent that keeps every node where it was, and
 # the reorder (with every referencer) a link under a later node needs.
 wdx_add_test(node_link_test node_link_test.cpp
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/edit_session.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/edit_step.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/material_edits.cpp"
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/node_edits.cpp")
 # G3 — §7's picking rules, over points somebody else projected.
 wdx_add_test(node_pick_test node_pick_test.cpp
@@ -156,7 +169,21 @@ wdx_add_test(node_pick_test node_pick_test.cpp
 wdx_add_test(node_shapes_test node_shapes_test.cpp
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/node_shapes.cpp"
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/edit_session.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/edit_step.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/material_edits.cpp"
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/node_edits.cpp")
+# G11 — the Materials workspace (EDIT_MODE_MATERIALS_DESIGN.md §14): make, copy,
+# name and delete materials and textures, each undone to byte-identical
+# reflection, and every value read back where the exporter writes it.
+wdx_add_test(material_edits_test material_edits_test.cpp
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/edit_session.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/edit_step.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/material_edits.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/node_edits.cpp")
+# G13 — the Materials workspace's preview document: a sample wearing a copy of
+# one material, exported through toMdx and read back (§9.1, §9.2).
+wdx_add_test(material_preview_test material_preview_test.cpp
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/material_preview.cpp")
 # G2 — the camera arithmetic the markers, the picker and the gizmo share, and
 # G4/G6 — the space formula and the rest pose, the two that decide whether a
 # marker lands on the model. Header-only apart from the engine.
@@ -164,7 +191,7 @@ wdx_add_test(gizmo_math_test gizmo_math_test.cpp)
 wdx_add_test(edit_space_test edit_space_test.cpp)
 foreach(_edit_test edit_session_test node_edit_test node_create_test node_remove_test
                    node_link_test node_pick_test node_shapes_test gizmo_math_test
-                   edit_space_test)
+                   edit_space_test material_edits_test material_preview_test)
     target_include_directories(${_edit_test} PRIVATE
                                "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer"
                                "${WhiteoutFlakes_SOURCE_DIR}/tools/common"

@@ -30,7 +30,8 @@ struct Rect {
 /// there is a document to tab between.
 f32 ChromeTop(const ViewerApp& app);
 
-/// What the Nodes inspector takes off the right edge — zero unless it is up.
+/// What the right-edge panel takes off the view — the Nodes inspector or the
+/// Materials panel, which share one frame — and zero while neither is up.
 f32 InspectorWidth(const ViewerApp& app);
 
 /// The 3D view's screen rectangle: the main viewport, less the strips above it,

@@ -79,6 +79,8 @@ bool ViewerApp::Open(i32 width, i32 height, gfx::GfxApi api, bool visible) {
 
 void ViewerApp::Close() {
     explorer_.Shutdown();
+    if (ui_)
+        ui_->Shutdown();
     window_.Close();
 }
 
@@ -172,6 +174,8 @@ void ViewerApp::Tick(f32 dt) {
     // composites the draw data that samples them. It juggles the active scene
     // per cell, so the document's is re-published after.
     if (explorer_.RenderThumbnails(dt))
+        service_.SetActiveScene(documents_.ActiveScene());
+    if (ui_->RenderOffscreen(dt))
         service_.SetActiveScene(documents_.ActiveScene());
 
     RenderViewport();

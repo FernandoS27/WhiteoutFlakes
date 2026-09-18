@@ -23,6 +23,23 @@ void DrawBoneIcon(ImDrawList* dl, ImVec2 c, f32 s, ImU32 col) {
     dl->AddCircleFilled(joint, s * 0.09f, col, 0);
 }
 
+/// A camera as the viewport draws one, from the side and facing right: the lens
+/// flaring out to the eye, the body, and the two reels on top. The proportions
+/// are node_shapes' `CameraBody`, in units of @p k.
+void DrawCameraIcon(ImDrawList* dl, ImVec2 c, f32 s, ImU32 col) {
+    const f32 k = s * 0.36f;
+    const f32 eye = c.x + k;
+    const f32 mid = c.y + k * 0.33f; // the reels stand above, so the body sits low
+    const ImVec2 lens[4] = {ImVec2(eye, mid - k * 0.42f), ImVec2(eye, mid + k * 0.42f),
+                            ImVec2(eye - k * 0.6f, mid + k * 0.24f),
+                            ImVec2(eye - k * 0.6f, mid - k * 0.24f)};
+    dl->AddPolyline(lens, 4, col, ImDrawFlags_Closed, 1.4f);
+    dl->AddRect(ImVec2(eye - k * 2.0f, mid - k * 0.5f), ImVec2(eye - k * 0.6f, mid + k * 0.5f), col,
+                0.0f, 0, 1.4f);
+    for (const f32 along : {0.95f, 1.65f})
+        dl->AddCircle(ImVec2(eye - k * along, mid - k * 0.83f), k * 0.33f, col, 0, 1.4f);
+}
+
 } // namespace
 
 void DrawNodeSymbol(ImDrawList* dl, wem::NodeKind kind, ImVec2 at, f32 size, ImU32 col) {
@@ -36,12 +53,6 @@ void DrawNodeSymbol(ImDrawList* dl, wem::NodeKind kind, ImVec2 at, f32 size, ImU
             dl->AddLine(ImVec2(c.x + dx * size * 0.8f, c.y + dy * size * 0.8f),
                         ImVec2(c.x + dx * size * 1.5f, c.y + dy * size * 1.5f), col, 1.3f);
         }
-        return;
-    }
-    if (kind == wem::NodeKind::Camera) {
-        const ImVec2 wedge[3] = {ImVec2(c.x - size, c.y - size * 0.8f), ImVec2(c.x + size * 1.3f, c.y),
-                                 ImVec2(c.x - size, c.y + size * 0.8f)};
-        dl->AddPolyline(wedge, 3, col, ImDrawFlags_Closed, 1.6f);
         return;
     }
     if (wem::IsParticleEmitterKind(kind)) {
@@ -91,6 +102,9 @@ void DrawNodeIcon(ImDrawList* dl, wem::NodeKind kind, ImVec2 centre, f32 side, I
         dl->AddPolyline(cone, 3, col, ImDrawFlags_Closed, 1.4f);
         return;
     }
+    case wem::NodeKind::Camera:
+        DrawCameraIcon(dl, c, s, col);
+        return;
     case wem::NodeKind::CollisionShape:
         // A wire sphere: its outline and its equator.
         dl->AddCircle(c, s * 0.32f, col, 0, 1.4f);
@@ -100,13 +114,11 @@ void DrawNodeIcon(ImDrawList* dl, wem::NodeKind kind, ImVec2 centre, f32 side, I
         break;
     }
     // Every other kind is its viewport symbol, recentred: the fan hangs above
-    // the point it springs from and the camera's wedge runs long to the right.
+    // the point it springs from.
     const f32 size = s * 0.32f;
     ImVec2 at = c;
     if (wem::IsParticleEmitterKind(kind))
         at.y += size * 0.8f;
-    else if (kind == wem::NodeKind::Camera)
-        at.x -= size * 0.15f;
     DrawNodeSymbol(dl, kind, at, size, col);
 }
 

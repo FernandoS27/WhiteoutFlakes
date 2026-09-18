@@ -122,13 +122,13 @@ void EditJournal::Clear() {
     cursor_ = 0;
 }
 
-void EditJournal::Push(NodeEdit edit) {
+void EditJournal::Push(EditStep edit) {
     entries_.resize(cursor_);
     entries_.push_back(std::move(edit));
     cursor_ = entries_.size();
 }
 
-const NodeEdit* EditJournal::Undo(wem::Document& document, u32 model) {
+const EditStep* EditJournal::Undo(wem::Document& document, u32 model) {
     if (!CanUndo())
         return nullptr;
     --cursor_;
@@ -136,7 +136,7 @@ const NodeEdit* EditJournal::Undo(wem::Document& document, u32 model) {
     return &entries_[cursor_];
 }
 
-const NodeEdit* EditJournal::Redo(wem::Document& document, u32 model) {
+const EditStep* EditJournal::Redo(wem::Document& document, u32 model) {
     if (!CanRedo())
         return nullptr;
     RedoEdit(document, entries_[cursor_], model);
@@ -144,18 +144,6 @@ const NodeEdit* EditJournal::Redo(wem::Document& document, u32 model) {
 }
 
 // ---- EditSession ------------------------------------------------------------
-
-namespace {
-
-/// Whether stepping @p edit, either way, renumbers the nodes.
-bool Renumbers(const NodeEdit& edit) {
-    if (std::holds_alternative<NodeRemoveEdit>(edit))
-        return true;
-    const auto* link = std::get_if<NodeLinkEdit>(&edit);
-    return link && !link->remap.empty();
-}
-
-} // namespace
 
 EditSession::EditSession(wem::Document document, wem::ProfileId profile)
     : document_(std::move(document)), profile_(profile) {}
@@ -172,13 +160,57 @@ const wem::NodeTree* EditSession::Nodes() const {
     return &document_.models[model_].nodes;
 }
 
-bool EditSession::Commit(NodeEdit edit) {
+bool EditSession::Commit(EditStep edit) {
     if (Empty(edit))
         return false;
-    numbering_ += Renumbers(edit) ? 1 : 0;
+    numbering_ += RenumbersNodes(edit) ? 1 : 0;
+    materialNumbering_ += RenumbersMaterials(edit) ? 1 : 0;
+    FollowMaterials(edit, true);
     journal_.Push(std::move(edit));
     ++revision_;
     return true;
+}
+
+namespace {
+
+/// Where a selected row goes when a removal renumbers its list: through the
+/// remap when it survived, and otherwise to the row that took its index, or
+/// the one above when it was the last (§4.4).
+u32 FollowRemoval(u32 picked, const std::vector<u32>& remap) {
+    if (picked < remap.size() && remap[picked] != wem::kInvalidIndex)
+        return remap[picked];
+    return picked;
+}
+
+u32 Clamped(u32 picked, usize count) {
+    if (count == 0)
+        return wem::kInvalidIndex;
+    if (picked == wem::kInvalidIndex)
+        return 0;
+    return std::min(picked, static_cast<u32>(count - 1));
+}
+
+} // namespace
+
+void EditSession::PruneMaterialPicks() {
+    const usize slots =
+        model_ < document_.models.size() ? document_.models[model_].materialSlots.size() : 0;
+    materialPicks_.slot = Clamped(materialPicks_.slot, slots);
+    materialPicks_.texture = Clamped(materialPicks_.texture, document_.textures.size());
+}
+
+void EditSession::FollowMaterials(const EditStep& step, bool forward) {
+    if (const auto* add = std::get_if<MaterialAddEdit>(&step); add && forward)
+        materialPicks_.slot = add->slot;
+    if (const auto* remove = std::get_if<MaterialRemoveEdit>(&step))
+        materialPicks_.slot =
+            forward ? FollowRemoval(materialPicks_.slot, remove->remap) : remove->removed.front();
+    if (const auto* add = std::get_if<TextureAddEdit>(&step); add && forward)
+        materialPicks_.texture = add->texture;
+    if (const auto* remove = std::get_if<TextureRemoveEdit>(&step))
+        materialPicks_.texture =
+            forward ? FollowRemoval(materialPicks_.texture, remove->remap) : remove->removed.front();
+    PruneMaterialPicks();
 }
 
 bool EditSession::RemoveSelected() {
@@ -204,7 +236,7 @@ bool EditSession::UnlinkSelected() {
 
 bool EditSession::Undo() {
     wem::NodeTree* tree = Nodes();
-    const NodeEdit* entry = tree ? journal_.Undo(document_, model_) : nullptr;
+    const EditStep* entry = tree ? journal_.Undo(document_, model_) : nullptr;
     if (!entry)
         return false;
     if (const auto* remove = std::get_if<NodeRemoveEdit>(entry)) {
@@ -224,14 +256,16 @@ bool EditSession::Undo() {
     }
     // Undoing a creation drops the node the Create button had just selected.
     selection_.Prune(tree->size());
-    numbering_ += Renumbers(*entry) ? 1 : 0;
+    numbering_ += RenumbersNodes(*entry) ? 1 : 0;
+    materialNumbering_ += RenumbersMaterials(*entry) ? 1 : 0;
+    FollowMaterials(*entry, false);
     ++revision_;
     return true;
 }
 
 bool EditSession::Redo() {
     wem::NodeTree* tree = Nodes();
-    const NodeEdit* entry = tree ? journal_.Redo(document_, model_) : nullptr;
+    const EditStep* entry = tree ? journal_.Redo(document_, model_) : nullptr;
     if (!entry)
         return false;
     if (const auto* remove = std::get_if<NodeRemoveEdit>(entry))
@@ -239,7 +273,9 @@ bool EditSession::Redo() {
     if (const auto* link = std::get_if<NodeLinkEdit>(entry); link && !link->remap.empty())
         selection_.Remap(link->remap);
     selection_.Prune(tree->size());
-    numbering_ += Renumbers(*entry) ? 1 : 0;
+    numbering_ += RenumbersNodes(*entry) ? 1 : 0;
+    materialNumbering_ += RenumbersMaterials(*entry) ? 1 : 0;
+    FollowMaterials(*entry, true);
     ++revision_;
     return true;
 }

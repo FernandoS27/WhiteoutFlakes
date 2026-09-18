@@ -1,0 +1,239 @@
+#pragma once
+
+// ============================================================================
+// The Materials workspace's right-edge panel (EDIT_MODE_MATERIALS_DESIGN.md
+// §3): two tabs, Materials and Textures, because the two lists answer different
+// questions and one per list keeps each form under the thing it edits. Each tab
+// is a preview, the list, and the form of the selected row.
+//
+// It takes the frame the Nodes inspector takes (`ui::InspectorWidth`), so the
+// view cube keeps its corner, and it is built right after the ribbon for the
+// same reason the inspector is: its claim on the mouse has to be settled before
+// anything below it hit-tests.
+//
+// Nothing here decides what an edit writes. Every command is one call into
+// edit/material_edits.h and one `EditSession::Commit`.
+// ============================================================================
+
+#include "edit/material_edits.h"
+#include "whiteout/flakes/types.h"
+
+#include <memory>
+#include <span>
+#include <string>
+#include <vector>
+
+namespace whiteout::flakes::edit {
+class EditSession;
+}
+namespace whiteout::flakes::tools {
+class TextureThumbnailCache;
+enum class TextureChannel : std::uint8_t;
+}
+
+namespace whiteout::flakes {
+
+class MaterialPreviewPool;
+struct UiContext;
+
+/// A replaceable id Warcraft III backs with something, and the catalog key it
+/// is called by (§8.1): what New, the texture form and a row's label offer.
+struct ReplaceableTexture {
+    u32 id;
+    const char* key;
+};
+std::span<const ReplaceableTexture> KnownReplaceables();
+
+class MaterialPanel {
+public:
+    enum class Tab : u8 { Materials, Textures };
+
+    explicit MaterialPanel(UiContext& ctx);
+    ~MaterialPanel();
+
+    /// One frame. Draws nothing outside the Materials workspace.
+    void Build();
+
+    /// After the UI frame, before the main pass composites the draw data that
+    /// samples them: decode the texture images the frame asked for. True when
+    /// it changed the active scene, which the host then re-publishes.
+    bool RenderOffscreen(f32 dt);
+    /// Free every GPU resource the panel holds while the device is alive.
+    void Shutdown();
+
+    /// Which list is up — what the ribbon's Library group acts on, and what its
+    /// captions say.
+    Tab ActiveTab() const {
+        return tab_;
+    }
+
+    // ---- The Library group (§2.3), on whichever list is up ----
+
+    /// What the Library group can do right now, and why not when it cannot.
+    struct LibraryState {
+        bool canNew = false;
+        /// The tooltip of a disabled New; null when it is enabled.
+        const char* newRefusalKey = nullptr;
+        bool canCopy = false;
+        bool canDelete = false;
+        bool canRename = false;
+        u32 unused = 0; ///< What Purge would remove.
+    };
+    LibraryState Library() const;
+
+    /// New material over the selected texture (§4.1). The Textures tab's New is
+    /// a popup of sources the ribbon draws, ending in @ref AddTextureFrom.
+    void NewMaterial();
+    /// Append @p texture unless the document has it already, in which case the
+    /// existing entry is selected and the panel says so (§5.1).
+    void AddTextureFrom(const edit::wem::TextureRef& texture);
+    /// New texture from the Storage Explorer (§5.5) or a file beside the model
+    /// (§5.6).
+    void NewTextureFromStorage();
+    void NewTextureFromDisk();
+    /// Why Browse Disk is refused for the active document, or null: a model
+    /// opened out of storage has no folder to be relative to.
+    const char* DiskPickRefusalKey() const;
+    void Copy();
+    /// Delete the selected row: at once when nothing uses it, after a popup
+    /// naming its users and asking for a replacement when something does.
+    void RequestDelete();
+    /// Rename the selected material in its row (F2).
+    void BeginRename();
+    /// Purge, after a confirmation with the count.
+    void RequestPurge();
+
+    /// `--ui-shot` only: pin the panel to one tab, since which tab is up is
+    /// ImGui state the harness has no other way to reach. -1 leaves it free.
+    void SelectTabForShot(i32 tab) {
+        shotTab_ = tab;
+    }
+
+private:
+    void BuildBody(edit::EditSession& session);
+    void BuildMaterialsTab(edit::EditSession& session);
+    void BuildTexturesTab(edit::EditSession& session);
+    void BuildMaterialList(edit::EditSession& session);
+    void BuildTextureList(edit::EditSession& session);
+    /// A slot the edited profile does not bind: one sentence and one button.
+    void BuildUnbound(edit::EditSession& session, u32 slot);
+    void BuildUsedBy(edit::EditSession& session, u32 slot);
+    void BuildGeosetMaterials(edit::EditSession& session);
+    void BuildDeletePopup(edit::EditSession& session);
+    void BuildPurgePopup(edit::EditSession& session);
+    /// The row being renamed, in place of its name. Commits on the way out.
+    void BuildRenameField(edit::EditSession& session, u32 slot);
+
+    // ---- The forms (material_forms.cpp, §7, §8) ----
+    void BuildMaterialForm(edit::EditSession& session, u32 slot);
+    void BuildLayerStack(edit::EditSession& session, u32 slot, u32 material,
+                         const edit::wem::native::MdxMaterial& block);
+    void BuildLayerForm(edit::EditSession& session, u32 slot, u32 material,
+                        edit::wem::native::MdxMaterial block);
+    void BuildAnimation(edit::EditSession& session, u32 slot);
+    void BuildTextureForm(edit::EditSession& session, u32 texture);
+    /// The selected texture's picture, over checkers, fitted to the pane (§8.2).
+    void BuildTexturePane(edit::EditSession& session, u32 texture);
+    /// The large preview of the selected material (§9): its image, the
+    /// profile it shows, and the orbit camera under the mouse.
+    void BuildPreviewPane(edit::EditSession& session, u32 slot);
+    /// Draw @p slot's still at (@p x, @p y), @p size across.
+    void DrawMaterialThumbnail(edit::EditSession& session, u32 slot, f32 x, f32 y, f32 size);
+    /// A texture combo: every document texture by its label.
+    bool TexturePicker(const char* id, const edit::wem::Document& document, u32& texture);
+    /// A row's thumbnail of document texture @p texture, its top left at
+    /// (@p x, @p y).
+    void DrawTextureThumbnail(const edit::wem::Document& document, u32 texture, f32 x, f32 y,
+                              f32 size = 32.0f);
+
+    /// A material write from a continuous widget: capture on activation, write
+    /// live every frame the value moves, journal once on release (§6.2).
+    void ContinuousWrite(edit::EditSession& session, u32 material, bool changed,
+                         const edit::wem::native::MdxMaterial& block);
+    /// A discrete one — a checkbox, a combo, a stack operation — journalled now.
+    void DiscreteWrite(edit::EditSession& session, u32 material,
+                       const edit::wem::native::MdxMaterial& block,
+                       const std::vector<u32>& remap = {});
+    void CommitTexture(edit::EditSession& session, u32 texture, const edit::wem::TextureRef& value);
+    /// The texture caches, on the active document's provider.
+    void EnsureCaches();
+    /// A pick delivered by the explorer or the file dialog, applied inside the
+    /// panel's frame where the session is current.
+    void ApplyPick(edit::EditSession& session);
+    void CancelPick();
+
+    /// The per-row user counts, recomputed only when the document moved.
+    void RefreshCounts(const edit::EditSession& session);
+
+    edit::EditSession* Session() const;
+
+    UiContext& ctx_;
+    Tab tab_ = Tab::Materials;
+    i32 shotTab_ = -1;
+
+    // ---- Requests made from outside the panel's window (the ribbon, a key),
+    // honoured inside it, where the popups live ----
+    bool deleteRequested_ = false;
+    bool purgeRequested_ = false;
+    bool renameRequested_ = false;
+
+    // ---- Rename ----
+    bool renaming_ = false;
+    bool renameFocus_ = false;
+    u32 renameSlot_ = edit::wem::kInvalidIndex;
+    std::string renameBuffer_;
+
+    // ---- Delete ----
+    Tab deleteTab_ = Tab::Materials;
+    u32 deleteTarget_ = edit::wem::kInvalidIndex;
+    u32 deleteReplacement_ = edit::wem::kInvalidIndex;
+    std::string deleteRefusal_;
+
+    /// A one-line note under the list: a duplicate found, a refusal explained.
+    std::string notice_;
+
+    // ---- The material form's scratch ----
+    u32 formSlot_ = edit::wem::kInvalidIndex;
+    u32 formLayer_ = 0;
+    std::string nameBuffer_;
+    bool gestureActive_ = false;
+    edit::MaterialCapture gestureCapture_;
+
+    // ---- The texture form's scratch ----
+    u32 formTexture_ = edit::wem::kInvalidIndex;
+    std::string pathBuffer_;
+    /// Relink (F2, or the ribbon's button on this tab) puts the caret here.
+    bool focusPath_ = false;
+    std::uint8_t channel_ = 0; ///< `tools::TextureChannel`, as a byte.
+
+    // ---- Picking a file (§5.5, §5.6) ----
+    enum class PickPurpose : u8 { None, NewTexture, Relink };
+    PickPurpose pickPurpose_ = PickPurpose::None;
+    u32 pickTexture_ = edit::wem::kInvalidIndex;
+    bool pickArrived_ = false;
+    std::string pickedPath_;
+
+    // ---- The material preview (§9) ----
+    std::unique_ptr<MaterialPreviewPool> pool_;
+    /// The profile the preview shows: the edited one, or the other set's
+    /// material read-only (§9.5).
+    bool previewOther_ = false;
+
+    // ---- Texture images ----
+    std::unique_ptr<tools::TextureThumbnailCache> paneCache_;
+    std::unique_ptr<tools::TextureThumbnailCache> rowCache_;
+    const void* cacheProvider_ = nullptr;
+    u64 frame_ = 0;
+    /// The rows each list last drew as selected, so one selected from outside
+    /// the list is scrolled to once rather than every frame.
+    u32 listedSlot_ = edit::wem::kInvalidIndex;
+    u32 listedTexture_ = edit::wem::kInvalidIndex;
+
+    // ---- Cached counts ----
+    u32 countsRevision_ = ~0u;
+    const void* countsDocument_ = nullptr;
+    std::vector<u32> slotUsers_;
+    std::vector<u32> textureUsers_;
+};
+
+} // namespace whiteout::flakes

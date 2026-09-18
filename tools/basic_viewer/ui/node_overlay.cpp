@@ -254,15 +254,16 @@ void NodeOverlay::DrawMarkers(ImDrawList* dl, const wem::NodeTree& tree,
         const ImU32 col = edit::NodeStateColorRgba(node, isSelected, hovered_ == point.node);
 
         const ImVec2 c = point.screen;
-        // Bones, helpers, attachments, collision shapes and the two Warcraft III
-        // emitters with an area of their own are 3D bodies in the scene
-        // (node_shapes.h) and are deliberately absent here. What is left is the
-        // kinds whose marker is a SYMBOL rather than a shape: a symbol drawn in
-        // perspective is a worse symbol, and a light is not a volume in the
-        // model the way a collider is. Every other emitter system wears its
-        // family's glyph.
+        // Bones, helpers, attachments, collision shapes, cameras and the two
+        // Warcraft III emitters with an area of their own are 3D bodies in the
+        // scene (node_shapes.h) and are deliberately absent here. What is left
+        // is the kinds whose marker is a SYMBOL rather than a shape: a symbol
+        // drawn in perspective is a worse symbol, and a light is not a volume
+        // in the model the way a collider is. Every other emitter system wears
+        // its family's glyph.
         const bool hasBody = node.kind == wem::NodeKind::Wc3ParticleEmitter2 ||
-                             node.kind == wem::NodeKind::Wc3RibbonEmitter;
+                             node.kind == wem::NodeKind::Wc3RibbonEmitter ||
+                             node.kind == wem::NodeKind::Camera;
         if (!hasBody)
             ui::DrawNodeSymbol(dl, node.kind, c, size, col);
         if (const auto* light = std::get_if<wem::LightPayload>(&node.payload);
@@ -294,8 +295,11 @@ void NodeOverlay::SubmitShapes(const wem::NodeTree& tree, const edit::EditSessio
         shapeFrames_.push_back(frame);
     }
     bodyEdges_.clear();
+    edit::CameraShapeContext cameras;
+    cameras.convention = edit::CameraConventionOf(session.Profile());
+    cameras.aspect = camera_.size.x / camera_.size.y;
     edit::BuildNodeShapes(tree, shapeFrames_, session.Selection(), hovered_, view, overlay,
-                          &bodyEdges_);
+                          &bodyEdges_, cameras);
 
     // The picker's copy, on the screen. An edge with an end behind the eye is
     // dropped rather than clipped: it is a stroke nobody can see whole, and a

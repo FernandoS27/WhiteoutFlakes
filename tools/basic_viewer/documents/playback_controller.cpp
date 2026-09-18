@@ -14,6 +14,7 @@
 
 #include <algorithm>
 #include <iterator>
+#include <string_view>
 
 namespace whiteout::flakes {
 
@@ -309,7 +310,10 @@ void PlaybackController::ActivateCameraPreset(std::optional<i32> index) {
 
     camera.active = *index;
     const CameraPreset& preset = camera.presets[static_cast<usize>(*index)];
-    camera.locked = preset.isLive;
+    // Every preset, not only a live one: a direct pose ignores the orbit, so a
+    // drag would move the free camera unseen and the view would jump on the
+    // way back to it.
+    camera.locked = true;
 
     Vector3f pos;
     Vector3f tgt;
@@ -320,6 +324,54 @@ void PlaybackController::ActivateCameraPreset(std::optional<i32> index) {
     cam.SetFovDiagonal(preset.fovDiagonal > tuning::kPresetFovUnset ? preset.fovDiagonal
                                                                    : Camera::kDefaultFovDiagonal);
     cam.SetClip(preset.zNear, preset.zFar);
+}
+
+namespace {
+
+std::optional<i32> PresetNamed(const std::vector<CameraPreset>& presets, std::string_view name) {
+    if (name.empty())
+        return std::nullopt;
+    for (usize i = 0; i < presets.size(); ++i)
+        if (presets[i].name == name)
+            return static_cast<i32>(i);
+    return std::nullopt;
+}
+
+} // namespace
+
+void PlaybackController::StickToCamera(std::string name) {
+    CameraPresetState& camera = State().camera;
+    if (const std::optional<i32> found = PresetNamed(camera.presets, name)) {
+        camera.pending.clear();
+        ActivateCameraPreset(found);
+        return;
+    }
+    camera.pending = std::move(name);
+}
+
+void PlaybackController::RefreshCameraPresets(model::Actor* hero) {
+    if (!hero)
+        return;
+    // An actor spawned straight from a live source, as every rebuild from the
+    // buffer is, has no template: the source itself lists the cameras.
+    auto* source = dynamic_cast<model::IModelSource*>(hero->animation.Source().get());
+    if (!hero->sourceTemplate && !source)
+        return;
+    CameraPresetState& camera = State().camera;
+    const std::string previous = camera.active && *camera.active >= 0 &&
+                                         *camera.active < static_cast<i32>(camera.presets.size())
+                                     ? camera.presets[static_cast<usize>(*camera.active)].name
+                                     : std::string();
+    camera.presets = hero->sourceTemplate ? hero->sourceTemplate->cameraPresets
+                                          : source->GetCameraPresets();
+    // A camera waiting for this rebuild wins; one it did not bring (an undo took
+    // it back first) is not coming.
+    std::optional<i32> next = PresetNamed(camera.presets, camera.pending);
+    camera.pending.clear();
+    if (!next)
+        next = PresetNamed(camera.presets, previous);
+    if (next || !previous.empty())
+        ActivateCameraPreset(next);
 }
 
 void PlaybackController::UpdateCameraPresetAnimator() {

@@ -406,6 +406,55 @@ void DrawTreeList(ImDrawList* dl, ImVec2 c, f32 s, ImU32 col) {
     }
 }
 
+// The Materials workspace's four.
+
+/// A sample sphere: the outline and the highlight a light puts on its upper
+/// left, which is what makes a disc read as a ball rather than a ring.
+void DrawSampleSphere(ImDrawList* dl, ImVec2 c, f32 s, ImU32 col) {
+    const f32 th = Stroke(s);
+    const f32 r = s * kUnit;
+    dl->AddCircle(c, r, col, 0, th);
+    dl->PathArcTo(c, r * 0.62f, kPi * 1.08f, kPi * 1.42f);
+    dl->PathStroke(col, ImDrawFlags_None, th * 1.4f);
+}
+
+/// A two-by-two checker: the frame and two of its four cells filled.
+void DrawChecker(ImDrawList* dl, ImVec2 c, f32 s, ImU32 col) {
+    const f32 th = Stroke(s);
+    const f32 h = s * kUnit * 0.92f;
+    dl->AddRect(ImVec2(c.x - h, c.y - h), ImVec2(c.x + h, c.y + h), col, 0.0f, 0, th);
+    dl->AddRectFilled(ImVec2(c.x - h, c.y - h), c, col);
+    dl->AddRectFilled(c, ImVec2(c.x + h, c.y + h), col);
+}
+
+/// Two pages, the second offset down and right: upright where Frames' cards
+/// are landscape, so the two do not read as one glyph.
+void DrawCopy(ImDrawList* dl, ImVec2 c, f32 s, ImU32 col) {
+    const f32 th = Stroke(s);
+    const f32 w = s * 0.15f;
+    const f32 h = s * 0.21f;
+    const f32 off = s * 0.085f;
+    // The page behind, as the two edges the front one leaves showing.
+    dl->PathLineTo(ImVec2(c.x - w - off, c.y + h - off));
+    dl->PathLineTo(ImVec2(c.x - w - off, c.y - h - off));
+    dl->PathLineTo(ImVec2(c.x + w - off, c.y - h - off));
+    dl->PathStroke(col, ImDrawFlags_None, th);
+    dl->AddRect(ImVec2(c.x - w + off, c.y - h + off), ImVec2(c.x + w + off, c.y + h + off), col,
+                s * 0.03f, 0, th);
+}
+
+/// Delete's bin, smaller and to the left, with the sweep that empties
+/// everything at once beside it.
+void DrawPurge(ImDrawList* dl, ImVec2 c, f32 s, ImU32 col) {
+    const f32 th = Stroke(s);
+    DrawBin(dl, ImVec2(c.x - s * 0.07f, c.y + s * 0.02f), s * 0.86f, col);
+    for (i32 i = 0; i < 3; ++i) {
+        const f32 y = c.y - s * 0.06f + s * 0.11f * static_cast<f32>(i);
+        const f32 x = c.x + s * (0.18f + 0.03f * static_cast<f32>(i));
+        dl->AddLine(ImVec2(x, y), ImVec2(c.x + s * kWide, y), col, th * 0.85f);
+    }
+}
+
 void DrawTransport(ImDrawList* dl, Icon icon, ImVec2 c, f32 s, ImU32 col) {
     switch (icon) {
     case Icon::Play: {
@@ -600,6 +649,18 @@ void DrawIcon(ImDrawList* dl, Icon icon, ImVec2 centre, f32 size, ImU32 col) {
         break;
     case Icon::List:
         DrawTreeList(dl, centre, size, col);
+        break;
+    case Icon::Material:
+        DrawSampleSphere(dl, centre, size, col);
+        break;
+    case Icon::Texture:
+        DrawChecker(dl, centre, size, col);
+        break;
+    case Icon::Copy:
+        DrawCopy(dl, centre, size, col);
+        break;
+    case Icon::Purge:
+        DrawPurge(dl, centre, size, col);
         break;
     default:
         DrawTransport(dl, icon, centre, size, col);

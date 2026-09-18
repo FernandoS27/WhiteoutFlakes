@@ -73,6 +73,10 @@ enum class Icon {
     Link,     ///< Two links of a chain, closed on each other.
     Unlink,   ///< The same two, pulled apart.
     List,     ///< Three rows, two indented under the first: a tree as a list.
+    Material, ///< A disc with a highlight crescent: a shaded sample sphere.
+    Texture,  ///< A two-by-two checker.
+    Copy,     ///< Two offset pages.
+    Purge,    ///< A bin with a sweep line, so it does not read as Delete's.
 };
 
 /// @p size is the box the glyph is drawn to fit, centred on @p centre.

@@ -197,6 +197,11 @@ void EditService::SetWorkspace(Workspace workspace) {
         // Leaving the workspace is one of §10's rebuild moments.
         SyncIfStale();
     }
+    // Materials neither pauses nor rests the model: materials animate, and an
+    // edit is judged in motion (EDIT_MODE_MATERIALS_DESIGN.md §2.2). Leaving it
+    // is a rebuild moment all the same.
+    if (previous == Workspace::Materials)
+        SyncIfStale();
 }
 
 bool EditService::Apply() {
@@ -246,8 +251,9 @@ bool EditService::RebuildActor(Document& doc) {
     service_.SetActiveScene(doc.scene);
 
     // What survives a rebuild, because a rebuild is not a reload (§10). The
-    // camera, the selection, the tracks and the workspace are not touched at
-    // all; these two live on the actor, which is about to be replaced.
+    // free camera, the selection, the tracks and the workspace are not touched
+    // at all (a model camera is the model's, re-read below); these two live on
+    // the actor, which is about to be replaced.
     const model::Actor* previous = playback_.FocusActor();
     const u32 team = previous ? previous->teamColor : 0x000000FFu;
     const i32 sequence = previous ? previous->animation.ActiveSequenceIndex() : 0;
@@ -281,6 +287,8 @@ bool EditService::RebuildActor(Document& doc) {
     playback_.RefreshSequences(state, hero, /*resetSelection=*/false);
     if (sequence >= 0 && sequence < static_cast<i32>(state.sequences.size()))
         hero->animation.SetActiveSequenceIndex(sequence);
+    // After the sequence: an animated camera samples the one now playing.
+    playback_.RefreshCameraPresets(hero);
     hero->restPose = state.workspace == Workspace::Nodes;
 
     const auto elapsed = std::chrono::steady_clock::now() - started;

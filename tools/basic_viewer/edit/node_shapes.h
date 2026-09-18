@@ -8,9 +8,9 @@
 // stood in front of it. A bone that is inside the mesh it drives then reads the
 // same as one in front of it, and a rig is a picture of depth. So the bodies
 // are real 3D shapes now — an octahedral fin per bone, a dummy's box per
-// helper, the collider's own wireframe, a Warcraft III emitter's plane and a
-// ribbon's span — submitted to the scene and tested against its depth buffer,
-// the way 3ds Max draws the same things.
+// helper, the collider's own wireframe, a Warcraft III emitter's plane, a
+// ribbon's span and a camera with its frustum — submitted to the scene and
+// tested against its depth buffer, the way 3ds Max draws the same things.
 //
 // Device-free on purpose: a `renderer::SceneOverlay` is a pair of vectors, so
 // the gate builds exactly the geometry the viewport does rather than a copy of
@@ -49,6 +49,28 @@ struct NodeBodyEdge {
     Vector3f b{0, 0, 0};
 };
 
+/// Which way a camera node looks and how its field of view is measured, which
+/// the formats disagree on. MDX and M2 aim at the payload's `target` and give a
+/// diagonal angle; an M3 camera bone looks down its own -Z with +Y up, and a
+/// glTF camera down -Z of glTF space, which the import's permutation makes
+/// WEM's -X with +Z up. Both of those give a vertical angle.
+struct CameraConvention {
+    bool aimsAtTarget = true;
+    bool diagonalFov = true;
+    Vector3f forward{0, 0, -1}; ///< The node axis it looks down, with no target.
+    Vector3f up{0, 1, 0};
+};
+
+CameraConvention CameraConventionOf(wem::ProfileId profile);
+
+/// What a camera's frustum needs besides its node: the file's convention, and
+/// the shape of the view it would fill — the viewport's, which is what looking
+/// through it shows.
+struct CameraShapeContext {
+    CameraConvention convention;
+    f32 aspect = 16.0f / 9.0f;
+};
+
 /// Half the width of the fin drawn for a bone @p length long, at a node whose
 /// marker unit is @p unit. Exposed because the PICKER needs it too: a bone that
 /// is drawn twenty pixels wide and clickable within five is a bone that does
@@ -70,9 +92,12 @@ u32 NodeStateColorRgba(const wem::Node& node, bool selected, bool hovered);
 /// @p edges, when given, receives every body line again, tagged with its node.
 /// A bone's fin is left out: the link test already covers it at the width it is
 /// drawn (`BoneFinWidth`), and a second, differently-shaped hit area for the
-/// same pixels would only make the two disagree at the edges.
+/// same pixels would only make the two disagree at the edges. So is a camera's
+/// frustum: it spans half the view, and a click anywhere in it would take the
+/// camera instead of whatever the user was aiming at.
 void BuildNodeShapes(const wem::NodeTree& tree, std::span<const NodeShapeFrame> frames,
                      const NodeSelection& selection, u32 hovered, const NodeViewOptions& view,
-                     renderer::SceneOverlay& out, std::vector<NodeBodyEdge>* edges = nullptr);
+                     renderer::SceneOverlay& out, std::vector<NodeBodyEdge>* edges = nullptr,
+                     const CameraShapeContext& cameras = {});
 
 } // namespace whiteout::flakes::edit

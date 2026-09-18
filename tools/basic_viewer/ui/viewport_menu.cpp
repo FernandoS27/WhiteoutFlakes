@@ -3,10 +3,16 @@
 #include "app/viewer_app.h"
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
+#include "edit/edit_space.h"
+#include "edit/node_create.h"
+#include "edit/node_edits.h"
 #include "imgui_ribbon.h"
 #include "localization.h"
 #include "renderer/assets/replaceable_texture_manager.h"
+#include "renderer/camera.h"
+#include "renderer/model/model_instance.h"
 #include "renderer/render_service.h"
+#include "renderer/scene_manager.h"
 #include "settings/setting_descriptors.h"
 #include "ui/ui_context.h"
 #include "ui/ui_layout.h"
@@ -18,7 +24,10 @@
 
 #include <algorithm>
 #include <array>
+#include <cstdio>
 #include <optional>
+#include <string>
+#include <utility>
 
 namespace whiteout::flakes {
 
@@ -91,6 +100,16 @@ constexpr std::array<ArtTierChoice, 4> kArtTierChoices = {{
     {"menu.view.art_tier_definitive", Wc3ArtTier::Definitive},
 }};
 
+/// A model camera's name, or its number when the file gave it none.
+std::string CameraName(const std::vector<CameraPreset>& presets, i32 index) {
+    const std::string& name = presets[static_cast<usize>(index)].name;
+    if (!name.empty())
+        return name;
+    char numbered[64];
+    std::snprintf(numbered, sizeof(numbered), "%s %d", i18n::tr("edit.kind.camera"), index + 1);
+    return numbered;
+}
+
 ImU32 ToU32(const ui::Rgba& c) {
     return ImGui::GetColorU32(ImVec4(c.r, c.g, c.b, c.a));
 }
@@ -130,17 +149,27 @@ bool LabelButton(const char* text, bool open) {
 
 ViewportMenu::ViewportMenu(UiContext& ctx) : ctx_(ctx) {}
 
-const char* ViewportMenu::LabelText() const {
+const char* ViewportMenu::LabelText() {
     ViewerApp& app = ctx_.app;
+    // 3ds Max's point-of-view label and its shading label, in one.
+    const std::vector<CameraPreset>& presets = app.Playback().CameraPresets();
+    const std::optional<i32> camera = app.Playback().ActiveCameraPreset();
+    label_ = camera && *camera < static_cast<i32>(presets.size())
+                 ? CameraName(presets, *camera)
+                 : std::string(i18n::tr("viewport.view.perspective"));
+    label_ += " \xC2\xB7 ";
+
     const DebugView cur = app.Service().Settings().GetDebugView();
+    const char* shading = nullptr;
     for (const GeometryMode& mode : kGeometryModes)
         if (mode.view == cur)
-            return i18n::tr(mode.key);
+            shading = i18n::tr(mode.key);
     const DebugViewFamily family = app.Service().DebugFamilyOf(app.Documents().ActiveState().focusActor);
     for (const DebugViewItem& item : kDebugViews)
-        if (item.view == cur)
-            return i18n::tr(family == DebugViewFamily::Pbr ? item.pbrKey : item.legacyKey);
-    return i18n::tr("viewport.shading.shaded");
+        if (!shading && item.view == cur)
+            shading = i18n::tr(family == DebugViewFamily::Pbr ? item.pbrKey : item.legacyKey);
+    label_ += shading ? shading : i18n::tr("viewport.shading.shaded");
+    return label_.c_str();
 }
 
 void ViewportMenu::Build() {
@@ -177,6 +206,9 @@ void ViewportMenu::Build() {
 }
 
 void ViewportMenu::BuildItems() {
+    ImGui::SeparatorText(i18n::tr("viewport.section.view"));
+    BuildView();
+
     ImGui::SeparatorText(i18n::tr("viewport.section.geometry"));
     BuildGeometry();
     if (ImGui::BeginMenu(i18n::tr("menu.debug.debugview"))) {
@@ -205,6 +237,65 @@ void ViewportMenu::BuildItems() {
 
     ImGui::SeparatorText(i18n::tr("viewport.section.graphics"));
     BuildGraphics();
+}
+
+void ViewportMenu::BuildView() {
+    PlaybackController& playback = ctx_.app.Playback();
+    const std::vector<CameraPreset>& presets = playback.CameraPresets();
+    const std::optional<i32> active = playback.ActiveCameraPreset();
+    if (ImGui::MenuItem(i18n::tr("viewport.view.perspective"), nullptr, !active) && active)
+        playback.ActivateCameraPreset(std::nullopt);
+    // The model's own cameras. The view holds on one until Perspective is
+    // picked again; orbiting it would move a camera nobody is looking through.
+    for (i32 i = 0; i < static_cast<i32>(presets.size()); ++i) {
+        ImGui::PushID(i);
+        if (ImGui::MenuItem(CameraName(presets, i).c_str(), nullptr, active == i))
+            playback.ActivateCameraPreset(i);
+        ImGui::PopID();
+    }
+
+    // A camera is a node, so it is made in the editor, and only where the
+    // format has cameras at all.
+    const edit::EditSession* session = ctx_.app.Edit().Session();
+    const bool offered = session && edit::ToolOffered(session->Profile(), edit::CreateTool::Camera);
+    if (ImGui::MenuItem(i18n::tr("viewport.view.create_camera"), nullptr, false, offered))
+        CreateCameraFromView();
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+        ImGui::SetTooltip("%s", i18n::tr(!session  ? "viewport.view.create_camera.needs_edit"
+                                         : offered ? "viewport.view.create_camera.tip"
+                                                   : "viewport.view.create_camera.no_cameras"));
+}
+
+void ViewportMenu::CreateCameraFromView() {
+    ViewerApp& app = ctx_.app;
+    edit::EditSession* session = app.Edit().Session();
+    edit::wem::NodeTree* tree = session ? session->Nodes() : nullptr;
+    const renderer::model::Actor* actor = app.Playback().FocusActor();
+    if (!tree || !actor)
+        return;
+    const renderer::Camera& camera = app.Service().Scene().Camera();
+    edit::ViewCamera view;
+    view.eye = camera.GetSource();
+    view.target = camera.GetTarget();
+    view.fov = camera.GetFovDiagonal();
+    view.nearClip = camera.GetNearZ();
+    view.farClip = camera.GetFarZ();
+    const Matrix44f docToRender =
+        edit::DocumentToRender(actor->worldTransform, actor->worldScale, session->Document().space);
+    edit::wem::Node node = edit::CameraFromView(*tree, view, Matrix44f::inverse(docToRender));
+    std::string name = node.name;
+
+    edit::NodeAddEdit add = edit::AddNode(*tree, std::move(node));
+    if (add.empty())
+        return;
+    const u32 made = add.node;
+    session->Commit(std::move(add));
+    session->Selection().Set(made);
+    // The drawn model lists the camera once it is rebuilt from the buffer, which
+    // is asked for now, as Play asks: the picture is the same either way, and
+    // the label names the camera from the next frame.
+    app.Playback().StickToCamera(std::move(name));
+    app.Edit().SyncIfStale();
 }
 
 void ViewportMenu::BuildGeometry() {

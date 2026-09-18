@@ -84,6 +84,14 @@ public:
     bool CameraLocked() const;
     /// A model camera, or the free orbital camera when empty or out of range.
     void ActivateCameraPreset(std::optional<i32> index);
+    /// Look through the model camera named @p name: now if the model lists it,
+    /// otherwise once a rebuild does.
+    void StickToCamera(std::string name);
+    /// Re-read the active document's presets from @p hero, which the editor just
+    /// rebuilt (EDIT_MODE_DESIGN.md §10). The camera the view looks through is
+    /// found again by name and re-applied, so an edit to it shows; one the edit
+    /// removed hands the view back to the free camera.
+    void RefreshCameraPresets(renderer::model::Actor* hero);
     /// Keep an animated preset tracking the sequence.
     void UpdateCameraPresetAnimator();
 

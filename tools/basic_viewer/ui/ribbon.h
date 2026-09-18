@@ -17,6 +17,7 @@ namespace whiteout::flakes {
 class AnimationWindow;
 class ExportDialogs;
 class ExportWindow;
+class MaterialPanel;
 class MenuBar;
 class NodeListWindow;
 class NodeOverlay;
@@ -29,7 +30,7 @@ class Ribbon {
 public:
     Ribbon(UiContext& ctx, MenuBar& menus, AnimationWindow& animationWindow, OpenDialog& openDialog,
            ExportDialogs& exportDialogs, ExportWindow& exportWindow, SettingsWindow& settings,
-           NodeOverlay& nodeOverlay, NodeListWindow& nodeList);
+           NodeOverlay& nodeOverlay, NodeListWindow& nodeList, MaterialPanel& materialPanel);
 
     void Build();
 
@@ -60,6 +61,11 @@ private:
     /// Link and Unlink: the selection's parent.
     void BuildHierarchyGroup();
     void BuildTransformGroup();
+    // ---- The Materials workspace (EDIT_MODE_MATERIALS_DESIGN.md §2.3) ----
+    /// New, Copy, Delete, Rename and Purge, for whichever list the panel shows.
+    void BuildLibraryGroup();
+    /// The sample's options: shape, backdrop, tiling, Animate and the view.
+    void BuildPreviewGroup();
     void BuildWowControls(WowAppearance& wow);
     void BuildD3Equip();
     /// The widest caption of the rows in one group, so its controls line up.
@@ -80,6 +86,8 @@ private:
     /// its own; the ribbon only starts them.
     NodeOverlay& nodeOverlay_;
     NodeListWindow& nodeList_;
+    /// The Library group acts on the list this panel shows.
+    MaterialPanel& materialPanel_;
     D3EquipPopup d3Equip_;
     const char* shotPopupId_ = nullptr;
 };
