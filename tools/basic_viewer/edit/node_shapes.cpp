@@ -234,8 +234,13 @@ u32 NodeKindColorRgba(const wem::Node& node) {
     case wem::NodeKind::Camera:
         return Rgba(232, 190, 92, 235);
     case wem::NodeKind::ParticleEmitter:
+    case wem::NodeKind::Wc3ParticleEmitter1:
+    case wem::NodeKind::Wc3ParticleEmitter2:
+    case wem::NodeKind::Sc2ParticleEmitter:
         return Rgba(240, 150, 70, 235);
     case wem::NodeKind::RibbonEmitter:
+    case wem::NodeKind::Wc3RibbonEmitter:
+    case wem::NodeKind::Sc2RibbonEmitter:
         return Rgba(190, 130, 235, 235);
     case wem::NodeKind::Event:
         return Rgba(240, 226, 92, 235);

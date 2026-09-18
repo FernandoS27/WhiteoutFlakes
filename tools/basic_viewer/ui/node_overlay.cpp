@@ -57,6 +57,11 @@ bool KindVisible(const edit::NodeViewOptions& view, wem::NodeKind kind) {
         return view.showCameras;
     case wem::NodeKind::ParticleEmitter:
     case wem::NodeKind::RibbonEmitter:
+    case wem::NodeKind::Wc3ParticleEmitter1:
+    case wem::NodeKind::Wc3ParticleEmitter2:
+    case wem::NodeKind::Wc3RibbonEmitter:
+    case wem::NodeKind::Sc2ParticleEmitter:
+    case wem::NodeKind::Sc2RibbonEmitter:
         return view.showEmitters;
     case wem::NodeKind::Event:
         return view.showEvents;
@@ -222,7 +227,11 @@ void NodeOverlay::DrawMarkers(ImDrawList* dl, const wem::NodeTree& tree,
         // is the four kinds whose marker is a SYMBOL rather than a shape: a
         // symbol drawn in perspective is a worse symbol, and a light is not a
         // volume in the model the way a collider is.
-        switch (node.kind) {
+        // Every game's emitter system wears its family's glyph.
+        const wem::NodeKind glyph = wem::IsParticleEmitterKind(node.kind) ? wem::NodeKind::ParticleEmitter
+                                    : wem::IsRibbonEmitterKind(node.kind) ? wem::NodeKind::RibbonEmitter
+                                                                         : node.kind;
+        switch (glyph) {
         case wem::NodeKind::Light: {
             dl->AddCircleFilled(c, size * 0.55f, col, 0);
             for (i32 i = 0; i < 8; ++i) {

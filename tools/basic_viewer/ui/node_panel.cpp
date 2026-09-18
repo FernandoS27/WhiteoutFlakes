@@ -40,9 +40,11 @@ constexpr f32 kRadToDeg = 180.0f / kPi;
 constexpr f32 kLabelWidth = 96.0f;
 
 constexpr const char* kKindKeys[] = {
-    "edit.kind.helper", "edit.kind.bone",   "edit.kind.attachment",
-    "edit.kind.light",  "edit.kind.camera", "edit.kind.particle",
-    "edit.kind.ribbon", "edit.kind.event",  "edit.kind.collision",
+    "edit.kind.helper",        "edit.kind.bone",          "edit.kind.attachment",
+    "edit.kind.light",         "edit.kind.camera",        "edit.kind.particle",
+    "edit.kind.ribbon",        "edit.kind.event",         "edit.kind.collision",
+    "edit.kind.wc3_particle1", "edit.kind.wc3_particle2", "edit.kind.wc3_ribbon",
+    "edit.kind.sc2_particle",  "edit.kind.sc2_ribbon",
 };
 static_assert(std::size(kKindKeys) == static_cast<usize>(wem::NodeKind::Count));
 
@@ -192,7 +194,27 @@ void NodeInspector::BuildCreateTab(edit::EditSession& session, wem::NodeTree& tr
     ImGui::Spacing();
     ImGui::PushItemWidth(-kLabelWidth);
 
-    if (ui::KeyCombo(T("edit.panel.kind"), createKind_, kKindKeys)) {
+    // Only the kinds the session's game carries: an emitter system of another
+    // game is a node nothing here could run or save (WEM §10.9).
+    std::vector<wem::NodeKind> kinds;
+    std::vector<const char*> kindKeys;
+    for (usize k = 0; k < std::size(kKindKeys); ++k) {
+        const auto kind = static_cast<wem::NodeKind>(k);
+        if (wem::CarriesNodeKind(session.Profile(), kind)) {
+            kinds.push_back(kind);
+            kindKeys.push_back(kKindKeys[k]);
+        }
+    }
+    const auto shownOf = [&](i32 kind) {
+        const auto it = std::find(kinds.begin(), kinds.end(), static_cast<wem::NodeKind>(kind));
+        return it == kinds.end() ? -1 : static_cast<i32>(it - kinds.begin());
+    };
+    if (shownOf(createKind_) < 0)
+        createKind_ = static_cast<i32>(wem::NodeKind::Helper);
+    i32 shown = shownOf(createKind_);
+    if (ui::KeyCombo(T("edit.panel.kind"), shown, kindKeys) && shown >= 0 &&
+        static_cast<usize>(shown) < kinds.size()) {
+        createKind_ = static_cast<i32>(kinds[static_cast<usize>(shown)]);
         // Re-seed a default name, and only a default: a name the user typed is
         // theirs and survives a change of mind about the kind.
         if (createName_.empty() || createName_ == createAutoName_) {
@@ -457,6 +479,15 @@ void NodeInspector::BuildPayload(edit::EditSession& session, wem::NodeTree& tree
             EndGesture(session, tree);
         break;
     }
+    case wem::NodeKind::Wc3ParticleEmitter1:
+    case wem::NodeKind::Wc3ParticleEmitter2:
+    case wem::NodeKind::Wc3RibbonEmitter:
+    case wem::NodeKind::Sc2ParticleEmitter:
+    case wem::NodeKind::Sc2RibbonEmitter:
+        // A game's whole particle system (WEM §10.9): its placement is edited
+        // above, and its parameters have no form here yet.
+        ImGui::TextWrapped("%s", T("edit.panel.system_payload"));
+        break;
     case wem::NodeKind::Event: {
         auto& event = std::get<wem::EventPayload>(self.payload);
         i32 id = static_cast<i32>(event.id);

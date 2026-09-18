@@ -429,13 +429,26 @@ M3ExportResult ConvertWemToM3(const wem::Document& document, const M3ExportOptio
     result.scale = staged.rescaled;
     result.lodMeshesDropped = staged.lodMeshesDropped;
 
+    // Warcraft III's emitter systems become StarCraft II's in the staged
+    // document, where every length is already StarCraft II's.
+    const wem::Document* toWrite = staged.document;
+    if (options.warcraftEmitters) {
+        if (staged.document != &scratch)
+            scratch = *staged.document;
+        ::whiteout::models::cross::Wc3EmitterOptions emitters = *options.warcraftEmitters;
+        emitters.lengthScale = staged.rescaled;
+        result.emitters = ::whiteout::models::cross::CrossWc3Emitters(scratch, emitters);
+        result.diagnostics.append(result.emitters->diagnostics);
+        toWrite = &scratch;
+    }
+
     wem::M3Converter converter;
     wem::M3ExportSettings settings;
     settings.exactPasses = options.exactPasses;
     settings.textureAlphaClasses = options.textureAlphaClasses;
     settings.effectNodeBones = options.effectNodeBones;
     wem::Result<::whiteout::m3::Model> converted =
-        converter.toM3(*staged.document, options.profile, version, settings, &result.map);
+        converter.toM3(*toWrite, options.profile, version, settings, &result.map);
     result.diagnostics.append(converted.diagnostics);
     if (!converted.ok()) {
         result.error = "the conversion to a StarCraft II model failed";
@@ -443,7 +456,7 @@ M3ExportResult ConvertWemToM3(const wem::Document& document, const M3ExportOptio
     }
     result.model = converted.take();
     if (options.keepStagedDocument)
-        result.staged = *staged.document;
+        result.staged = *toWrite;
     return result;
 }
 

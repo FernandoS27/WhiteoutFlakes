@@ -1,8 +1,10 @@
 #include "edit/node_edits.h"
 
 #include <algorithm>
+#include <string>
 #include <type_traits>
 #include <utility>
+#include <vector>
 
 namespace whiteout::flakes::edit {
 
@@ -169,6 +171,68 @@ bool Same(const wem::CollisionShapeDesc& a, const wem::CollisionShapeDesc& b) {
 }
 bool Same(const wem::CollisionPayload& a, const wem::CollisionPayload& b) {
     return Same(a.shape, b.shape);
+}
+
+/// Every field a `reflect()` names, as bytes: equal bytes, equal payload. The
+/// emitter systems (WEM §10.9) carry a hundred fields each, and spelling them
+/// out here would be one more list to keep in step with the payload's own.
+class FieldBytes {
+public:
+    static constexpr bool kReading = false;
+    std::vector<u8> bytes;
+
+    template <class T>
+    void field(const char* name, const T& value) {
+        if constexpr (std::is_same_v<T, std::string>) {
+            raw(value.size());
+            bytes.insert(bytes.end(), value.begin(), value.end());
+        } else if constexpr (wem::kIsVector<T>) {
+            raw(value.size());
+            for (const auto& element : value)
+                field(name, element);
+        } else if constexpr (wem::kHasReflect<T>) {
+            const_cast<T&>(value).reflect(*this);
+        } else if constexpr (std::is_same_v<T, bool>) {
+            bytes.push_back(value ? 1 : 0);
+        } else {
+            raw(value);
+        }
+    }
+    FieldBytes& since(u32) {
+        return *this;
+    }
+
+private:
+    template <class T>
+    void raw(const T& value) {
+        const auto* at = reinterpret_cast<const u8*>(&value);
+        bytes.insert(bytes.end(), at, at + sizeof(T));
+    }
+};
+
+template <class Payload>
+bool SameFields(const Payload& a, const Payload& b) {
+    FieldBytes left;
+    FieldBytes right;
+    const_cast<Payload&>(a).reflect(left);
+    const_cast<Payload&>(b).reflect(right);
+    return left.bytes == right.bytes;
+}
+
+bool Same(const wem::Wc3ParticleEmitter1Payload& a, const wem::Wc3ParticleEmitter1Payload& b) {
+    return SameFields(a, b);
+}
+bool Same(const wem::Wc3ParticleEmitter2Payload& a, const wem::Wc3ParticleEmitter2Payload& b) {
+    return SameFields(a, b);
+}
+bool Same(const wem::Wc3RibbonEmitterPayload& a, const wem::Wc3RibbonEmitterPayload& b) {
+    return SameFields(a, b);
+}
+bool Same(const wem::Sc2ParticleEmitterPayload& a, const wem::Sc2ParticleEmitterPayload& b) {
+    return SameFields(a, b);
+}
+bool Same(const wem::Sc2RibbonEmitterPayload& a, const wem::Sc2RibbonEmitterPayload& b) {
+    return SameFields(a, b);
 }
 
 bool SamePayload(const wem::NodePayload& a, const wem::NodePayload& b) {

@@ -20,6 +20,7 @@
 #include "whiteout/flakes/model_source.h"
 #include "whiteout/flakes/types.h"
 
+#include <whiteout/models/cross/wc3_sc2_emitters.h>
 #include <whiteout/models/m3/structures.h>
 #include <whiteout/models/mdx/structures.h>
 #include <whiteout/models/wem/converters.h>
@@ -192,6 +193,11 @@ struct M3ExportOptions {
     /// emitter bones, light and camera carriers, visibility leaves.
     bool effectNodeBones = false;
 
+    /// Restate the document's Warcraft III emitter systems as StarCraft II's
+    /// once it is staged (`cross::CrossWc3Emitters`), so `toM3` writes their
+    /// records. Its `lengthScale` is the staging's own rescale.
+    std::optional<::whiteout::models::cross::Wc3EmitterOptions> warcraftEmitters;
+
     /// Hand back the document `toM3` was given -- derived, restated and
     /// rescaled -- beside the model, for a crossing that joins records to it
     /// through @ref M3ExportResult::map. A copy, so only when asked.
@@ -211,6 +217,9 @@ struct M3ExportResult {
     wem::M3ExportMap map;
     /// The staged document, when @ref M3ExportOptions::keepStagedDocument asked.
     std::optional<wem::Document> staged;
+    /// What @ref M3ExportOptions::warcraftEmitters crossed; its diagnostics
+    /// are also in @ref diagnostics.
+    std::optional<::whiteout::models::cross::Wc3EmitterReport> emitters;
     wem::Diagnostics diagnostics;
     std::string error;
 

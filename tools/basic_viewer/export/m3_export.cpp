@@ -18,6 +18,7 @@
 #include "whiteout/flakes/util/path_utf8.h"
 
 #include <whiteout/models/cross/mdx_m3_effects.h>
+#include <whiteout/models/cross/wc3_sc2_emitters.h>
 #include <whiteout/models/m3/writer.h>
 #include <whiteout/models/mdx/parser.h>
 #include <whiteout/textures/texture.h>
@@ -943,18 +944,16 @@ void ExportTextures(const M3ExportRequest& request, const fs::path& assetRoot,
 /// Warcraft III's team glow as a mask: the glow's shape is on its red over a
 /// flat alpha, which an emissive slot would read gamma-decoded, so a texture
 /// with that red moved into alpha carries the shape to the team op
-/// (`mdx_m3_effects.cpp`, row 22). Only when an emitter draws the glow; the
+/// (`wc3_sc2_emitters.cpp`, row 22). Only when an emitter draws the glow; the
 /// mask's document index, or `kInvalidIndex`.
-u32 AddTeamGlowMask(const renderer::model::IModelSource& source, wem::Document& document,
-                    std::map<u32, BakedTexture>& baked) {
-    const auto* mdx = dynamic_cast<const io::MdxModelAdapter*>(&source);
-    if (mdx == nullptr)
+u32 AddTeamGlowMask(wem::Document& document, std::map<u32, BakedTexture>& baked) {
+    if (document.models.empty())
         return wem::kInvalidIndex;
-    const auto& emitters = mdx->SourceModel().particleEmitters2;
-    const bool drawsGlow = std::any_of(emitters.begin(), emitters.end(),
-                                       [](const ::whiteout::mdx::ParticleEmitter2& pe) {
-                                           return pe.replaceableId == kReplaceableTeamGlow;
-                                       });
+    const auto& nodes = document.models.front().nodes.nodes;
+    const bool drawsGlow = std::any_of(nodes.begin(), nodes.end(), [](const wem::Node& node) {
+        const auto* pe = std::get_if<wem::Wc3ParticleEmitter2Payload>(&node.payload);
+        return pe != nullptr && pe->replaceableId == kReplaceableTeamGlow;
+    });
     std::optional<tx::Texture> glow = drawsGlow ? WhiteTeamGlow() : std::nullopt;
     if (!glow)
         return wem::kInvalidIndex;
@@ -1005,14 +1004,23 @@ void StateTargetVolume(const Wc3ToSc2Result& restated, const io::M3ExportResult&
 /// Warcraft III's model-spawning emitters name `.mdl` files, which the viewer
 /// resolves like any model. Each is exported once as a `.m3` of its own under
 /// the chain's asset root, sharing its textures folder, and the model particle
-/// names it by that path (WC3_TO_SC2_COMPLETION_PLAN.md C8.1). Index by index
-/// with `source.particleEmitters`; empty where nothing was written.
-std::vector<std::string> ExportSpawnedModels(const ::whiteout::mdx::Model& source,
-                                             const M3ExportRequest& request, M3ExportChain& chain,
-                                             int depth, M3ExportReport& report) {
+/// names it by that path (WC3_TO_SC2_COMPLETION_PLAN.md C8.1). Keyed by the
+/// path each `Wc3ParticleEmitter1` node names; a model not written is absent.
+std::map<std::string, std::string> ExportSpawnedModels(const wem::Document& document,
+                                                       const M3ExportRequest& request,
+                                                       M3ExportChain& chain, int depth,
+                                                       M3ExportReport& report) {
     io::IContentProvider* provider = request.subject.provider;
-    std::vector<std::string> paths(source.particleEmitters.size());
-    if (source.particleEmitters.empty() || provider == nullptr)
+    std::map<std::string, std::string> paths;
+    std::vector<std::string> spawns;
+    if (!document.models.empty()) {
+        for (const wem::Node& node : document.models.front().nodes.nodes) {
+            const auto* pe = std::get_if<wem::Wc3ParticleEmitter1Payload>(&node.payload);
+            if (pe != nullptr && !pe->spawnModel.path.empty())
+                spawns.push_back(pe->spawnModel.path);
+        }
+    }
+    if (spawns.empty() || provider == nullptr)
         return paths;
     if (depth >= kMaxSpawnDepth) {
         report.diagnostics.warn(wem::DiagCode::FeatureDropped,
@@ -1023,13 +1031,11 @@ std::vector<std::string> ExportSpawnedModels(const ::whiteout::mdx::Model& sourc
         return paths;
     }
     std::map<std::string, std::string>& written = chain.spawnedModels;
-    for (usize i = 0; i < source.particleEmitters.size(); ++i) {
-        const std::string& spawn = source.particleEmitters[i].spawnModelFileName;
-        if (spawn.empty())
-            continue;
+    for (const std::string& spawn : spawns) {
         const std::string key = export_text::ForwardSlashes(export_text::Lower(spawn));
         if (const auto done = written.find(key); done != written.end()) {
-            paths[i] = done->second;
+            if (!done->second.empty())
+                paths[spawn] = done->second;
             continue;
         }
         written[key] = std::string();
@@ -1089,39 +1095,26 @@ std::vector<std::string> ExportSpawnedModels(const ::whiteout::mdx::Model& sourc
                                     " diagnostic(s) of its own)",
                                 wem::ElementRef());
         written[key] = modelPath;
-        paths[i] = modelPath;
+        paths[spawn] = modelPath;
         report.spawnedModels += 1 + made.spawnedModels;
         report.textures += made.textures;
     }
     return paths;
 }
 
-/// Warcraft III's emitters cross native to native, outside WEM, which stores
-/// their nodes and not the systems they run (WEM_DESIGN §18): the records
-/// need the parsed `.mdx` itself.
-void CrossEffects(const ::whiteout::mdx::Model& emitters, const wem::Document& document,
-                  u32 teamGlowMask, const M3ExportRequest& request, M3ExportChain& chain,
-                  int depth, io::M3ExportResult& converted, M3ExportReport& report) {
+/// A Warcraft III camera's aim and a collision shape's hit test cross native
+/// to native: WEM holds no camera target, so these read the parsed `.mdx`.
+/// The emitters crossed inside WEM, in `ConvertWemToM3`.
+void CrossEffects(const ::whiteout::mdx::Model& source, io::M3ExportResult& converted,
+                  M3ExportReport& report) {
     ::whiteout::models::cross::Wc3EffectOptions effects;
     effects.lengthScale = converted.scale;
-    // The document's first textures are the `.mdx`'s, in order, and the plan
-    // has already repointed them at the names this export writes.
-    for (usize t = 0; t < emitters.textures.size(); ++t)
-        effects.texturePaths.push_back(t < document.textures.size() ? document.textures[t].path
-                                                                    : std::string());
-    if (teamGlowMask < document.textures.size())
-        effects.teamGlowMaskPath = document.textures[teamGlowMask].path;
-    effects.modelParticlePaths = ExportSpawnedModels(emitters, request, chain, depth, report);
-
     const ::whiteout::models::cross::Wc3EffectReport crossed =
-        ::whiteout::models::cross::CrossWc3Effects(emitters, *converted.staged, converted.map,
+        ::whiteout::models::cross::CrossWc3Effects(source, *converted.staged, converted.map,
                                                    effects, *converted.model);
     report.diagnostics.append(crossed.diagnostics);
-    report.particleRecords = static_cast<int>(crossed.particleRecords);
-    report.ribbonRecords = static_cast<int>(crossed.ribbonRecords);
     report.cameraRecords = static_cast<int>(crossed.cameraRecords);
     report.hitTests = static_cast<int>(crossed.hitTests);
-    report.modelParticles = static_cast<int>(crossed.modelParticleRecords);
 }
 
 /// War3 (Mod) ships Warcraft III's textures, and only StarCraft II loads it.
@@ -1184,7 +1177,7 @@ M3ExportReport ExportInChain(const M3ExportRequest& request, M3ExportChain& chai
     }
 
     const u32 teamGlowMask = options.effects && options.textures
-                                 ? AddTeamGlowMask(*subject.source, document, baked)
+                                 ? AddTeamGlowMask(document, baked)
                                  : wem::kInvalidIndex;
 
     // A constant-rate UV scroll becomes a keyed global-loop clip; the derive
@@ -1202,17 +1195,17 @@ M3ExportReport ExportInChain(const M3ExportRequest& request, M3ExportChain& chai
     const bool warcraft = document.defaultProfile == wem::ProfileId::Wc3Classic ||
                           document.defaultProfile == wem::ProfileId::Wc3Reforged;
 
+    // Unconditional: it also puts emitter nodes back under their parents, which
+    // their bones need whether or not anything rides them.
+    if (warcraft)
+        ::whiteout::models::cross::PrepareWc3Effects(document, report.diagnostics,
+                                                     options.effects);
+    // Cameras and hit tests still read the parsed `.mdx` (`CrossEffects`).
     const ::whiteout::mdx::Model* source = nullptr;
-    if (warcraft) {
+    if (warcraft && options.effects) {
         if (const auto* mdx = dynamic_cast<const io::MdxModelAdapter*>(subject.source))
             source = &mdx->SourceModel();
     }
-    // Unconditional: it also puts emitter nodes back under their parents, which
-    // their bones need whether or not anything rides them.
-    if (source != nullptr)
-        ::whiteout::models::cross::PrepareWc3Effects(*source, document, report.diagnostics,
-                                                     options.effects);
-    const ::whiteout::mdx::Model* emitters = options.effects ? source : nullptr;
 
     io::M3ExportOptions m3Options;
     m3Options.profile = options.profile;
@@ -1222,7 +1215,14 @@ M3ExportReport ExportInChain(const M3ExportRequest& request, M3ExportChain& chai
     // their own; StarCraft II says that with a bone apiece and a leaf for a
     // visibility that must not reach the node's children.
     m3Options.effectNodeBones = warcraft;
-    m3Options.keepStagedDocument = emitters != nullptr;
+    if (warcraft && options.effects) {
+        ::whiteout::models::cross::Wc3EmitterOptions emitters;
+        emitters.profile = options.profile;
+        emitters.teamGlowMask = teamGlowMask;
+        emitters.spawnedModels = ExportSpawnedModels(document, request, chain, depth, report);
+        m3Options.warcraftEmitters = std::move(emitters);
+    }
+    m3Options.keepStagedDocument = source != nullptr;
     io::M3ExportResult converted = io::ConvertWemToM3(document, m3Options);
     report.diagnostics.append(converted.diagnostics);
     if (!converted.ok()) {
@@ -1230,11 +1230,16 @@ M3ExportReport ExportInChain(const M3ExportRequest& request, M3ExportChain& chai
         return report;
     }
     report.scale = converted.scale;
+    if (converted.emitters) {
+        report.particleRecords = static_cast<int>(converted.emitters->particleRecords);
+        report.ribbonRecords = static_cast<int>(converted.emitters->ribbonRecords);
+        report.modelParticles = static_cast<int>(converted.emitters->modelParticleRecords);
+    }
 
     StateTargetVolume(restated, converted, *converted.model);
 
-    if (emitters != nullptr && converted.staged)
-        CrossEffects(*emitters, document, teamGlowMask, request, chain, depth, converted, report);
+    if (source != nullptr && converted.staged)
+        CrossEffects(*source, converted, report);
 
     std::unique_ptr<War3ModCopies> war3;
     if (options.textures && options.war3ModTextures && warcraft)
