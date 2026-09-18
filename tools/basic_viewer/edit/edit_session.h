@@ -65,6 +65,9 @@ public:
     void SetAll(const std::vector<u32>& nodes);
     /// Every index below @p count that is not currently selected.
     void Invert(u32 count);
+    /// Drop every index at or above @p count. What undoing a node's creation
+    /// leaves behind: the node it selected is not there any more.
+    void Prune(u32 count);
 
 private:
     std::vector<u32> nodes_;
@@ -108,6 +111,9 @@ struct TransformOptions {
 /// Inverse-pair commands, not snapshots. Snapshotting the whole document per
 /// drag would be simpler, and would stop being viable at the first format
 /// heavier than a `.mdx`.
+///
+/// An entry is a `NodeEdit`, so the three writers — the gizmo, the inspector's
+/// forms and the Create button — land in one ordered list and one pair of keys.
 class EditJournal {
 public:
     bool CanUndo() const {
@@ -122,13 +128,13 @@ public:
     void Clear();
     /// Push one edit. Anything that had been undone is dropped, as in every
     /// editor: the redo branch the user walked away from is gone.
-    void Push(NodeRestEdit edit);
+    void Push(NodeEdit edit);
     /// False when there is nothing to step over.
     bool Undo(wem::NodeTree& tree);
     bool Redo(wem::NodeTree& tree);
 
 private:
-    std::vector<NodeRestEdit> entries_;
+    std::vector<NodeEdit> entries_;
     usize cursor_ = 0;
 };
 
@@ -197,8 +203,9 @@ public:
 
     // ---- Edits ----
     /// Commit @p edit: journal it and bump the revision. An empty edit — a drag
-    /// that ended where it started — is dropped rather than journalled.
-    bool Commit(NodeRestEdit edit);
+    /// that ended where it started, a field re-typed to what it held — is
+    /// dropped rather than journalled.
+    bool Commit(NodeEdit edit);
     bool CanUndo() const {
         return journal_.CanUndo();
     }

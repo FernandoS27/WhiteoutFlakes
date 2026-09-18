@@ -59,6 +59,14 @@ void NodeSelection::SetAll(const std::vector<u32>& nodes) {
     AddAll(nodes);
 }
 
+void NodeSelection::Prune(u32 count) {
+    const auto at = std::lower_bound(nodes_.begin(), nodes_.end(), count);
+    if (at != nodes_.end())
+        nodes_.erase(at, nodes_.end());
+    if (primary_ != wem::kInvalidNode && primary_ >= count)
+        primary_ = nodes_.empty() ? wem::kInvalidNode : nodes_.front();
+}
+
 void NodeSelection::Invert(u32 count) {
     std::vector<u32> flipped;
     flipped.reserve(count);
@@ -76,7 +84,7 @@ void EditJournal::Clear() {
     cursor_ = 0;
 }
 
-void EditJournal::Push(NodeRestEdit edit) {
+void EditJournal::Push(NodeEdit edit) {
     entries_.resize(cursor_);
     entries_.push_back(std::move(edit));
     cursor_ = entries_.size();
@@ -86,14 +94,14 @@ bool EditJournal::Undo(wem::NodeTree& tree) {
     if (!CanUndo())
         return false;
     --cursor_;
-    RestoreNodeRest(tree, entries_[cursor_].before);
+    UndoEdit(tree, entries_[cursor_]);
     return true;
 }
 
 bool EditJournal::Redo(wem::NodeTree& tree) {
     if (!CanRedo())
         return false;
-    RestoreNodeRest(tree, entries_[cursor_].after);
+    RedoEdit(tree, entries_[cursor_]);
     ++cursor_;
     return true;
 }
@@ -115,8 +123,8 @@ const wem::NodeTree* EditSession::Nodes() const {
     return &document_.models[model_].nodes;
 }
 
-bool EditSession::Commit(NodeRestEdit edit) {
-    if (edit.empty())
+bool EditSession::Commit(NodeEdit edit) {
+    if (Empty(edit))
         return false;
     journal_.Push(std::move(edit));
     ++revision_;
@@ -127,6 +135,8 @@ bool EditSession::Undo() {
     wem::NodeTree* tree = Nodes();
     if (!tree || !journal_.Undo(*tree))
         return false;
+    // Undoing a creation drops the node the Create button had just selected.
+    selection_.Prune(tree->size());
     ++revision_;
     return true;
 }
@@ -135,6 +145,7 @@ bool EditSession::Redo() {
     wem::NodeTree* tree = Nodes();
     if (!tree || !journal_.Redo(*tree))
         return false;
+    selection_.Prune(tree->size());
     ++revision_;
     return true;
 }

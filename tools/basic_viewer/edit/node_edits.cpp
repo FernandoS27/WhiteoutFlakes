@@ -1,6 +1,8 @@
 #include "edit/node_edits.h"
 
 #include <algorithm>
+#include <type_traits>
+#include <utility>
 
 namespace whiteout::flakes::edit {
 
@@ -70,6 +72,139 @@ void RewritePoses(NodeTree& tree, const Moved& moved) {
             node.poses[i] = wem::FromMatrix(after);
         }
     }
+}
+
+/// Runs @p mutate, then carries §9.2's pose delta and §9.3's pivot re-derive
+/// over the subtrees of @p roots. The two rules live here once, so a move and a
+/// flag flip mean the same thing to every exporter.
+///
+/// @p edited names the nodes whose OWN `local` the mutation writes: a
+/// `ParentRelative` pose row follows only those, because a descendant's local is
+/// by definition untouched by an ancestor moving.
+template <class Mutate>
+NodeRestEdit ApplyToSubtrees(NodeTree& tree, const std::vector<u32>& roots,
+                             const std::vector<u32>& edited, Mutate&& mutate) {
+    NodeRestEdit edit;
+    const std::vector<u32> affected = NodesTouchedBy(tree, roots);
+    if (affected.empty())
+        return edit;
+
+    std::vector<Moved> moved;
+    moved.reserve(affected.size());
+    for (const u32 index : affected) {
+        Moved m;
+        m.node = index;
+        m.worldOld = wem::ToMatrix(tree.worldBind(index));
+        m.localOld = wem::ToMatrix(tree.nodes[index].local);
+        moved.push_back(m);
+        edit.before.push_back(CaptureNodeRest(tree, index));
+    }
+
+    mutate();
+
+    for (Moved& m : moved) {
+        m.worldNew = wem::ToMatrix(tree.worldBind(m.node));
+        m.localNew = wem::ToMatrix(tree.nodes[m.node].local);
+        m.edited = std::find(edited.begin(), edited.end(), m.node) != edited.end();
+    }
+    for (const Moved& m : moved)
+        RewritePoses(tree, m);
+
+    // The exporter reads the pivot, so the pivot is what has to agree with the
+    // chain that was just rewritten (§9.3). Over the moved set only: every
+    // other node's ancestors are untouched, so its pivot cannot have changed —
+    // and writing one anyway would put it outside the journal's reach.
+    ConformPivots(tree, affected);
+
+    edit.after.reserve(affected.size());
+    for (const u32 index : affected)
+        edit.after.push_back(CaptureNodeRest(tree, index));
+    return edit;
+}
+
+// ---- Payload equality -------------------------------------------------------
+//
+// The payload alternatives are plain data with no `operator==`, and a variant
+// only compares when all of its alternatives do. Spelling it out per kind is
+// what lets a form say "this changed nothing" and journal nothing for it.
+
+bool Same(const wem::Sphere& a, const wem::Sphere& b) {
+    return a.center == b.center && a.radius == b.radius;
+}
+bool Same(const wem::Extent& a, const wem::Extent& b) {
+    return a.minimum == b.minimum && a.maximum == b.maximum && a.sphereRadius == b.sphereRadius;
+}
+bool Same(const wem::AssetKey& a, const wem::AssetKey& b) {
+    return a.group == b.group && a.id == b.id && a.path == b.path;
+}
+bool Same(const wem::HelperPayload&, const wem::HelperPayload&) {
+    return true;
+}
+bool Same(const wem::BonePayload& a, const wem::BonePayload& b) {
+    return Same(a.bounds, b.bounds) && Same(a.sphere, b.sphere);
+}
+bool Same(const wem::AttachmentPayload& a, const wem::AttachmentPayload& b) {
+    return Same(a.asset, b.asset) && a.model == b.model;
+}
+bool Same(const wem::LightPayload& a, const wem::LightPayload& b) {
+    return a.kind == b.kind && a.color == b.color && a.intensity == b.intensity &&
+           a.attenuationStart == b.attenuationStart && a.attenuationEnd == b.attenuationEnd &&
+           a.hotSpot == b.hotSpot && a.falloff == b.falloff;
+}
+bool Same(const wem::CameraPayload& a, const wem::CameraPayload& b) {
+    return a.fov == b.fov && a.nearClip == b.nearClip && a.farClip == b.farClip;
+}
+bool Same(const wem::ParticlePayload& a, const wem::ParticlePayload& b) {
+    return Same(a.system, b.system);
+}
+bool Same(const wem::RibbonPayload& a, const wem::RibbonPayload& b) {
+    return Same(a.system, b.system);
+}
+bool Same(const wem::EventPayload& a, const wem::EventPayload& b) {
+    return a.id == b.id;
+}
+bool Same(const wem::CollisionShapeDesc& a, const wem::CollisionShapeDesc& b) {
+    return a.kind == b.kind && Same(a.box, b.box) && Same(a.sphere, b.sphere) &&
+           a.height == b.height;
+}
+bool Same(const wem::CollisionPayload& a, const wem::CollisionPayload& b) {
+    return Same(a.shape, b.shape);
+}
+
+bool SamePayload(const wem::NodePayload& a, const wem::NodePayload& b) {
+    if (a.index() != b.index())
+        return false;
+    return std::visit(
+        [&](const auto& lhs) {
+            using T = std::decay_t<decltype(lhs)>;
+            return Same(lhs, std::get<T>(b));
+        },
+        a);
+}
+
+/// A new Bone in a tree that HAS a bind-pose schema needs one value per row, and
+/// it has no shipped one to carry: the row's own space, read off where the node
+/// was just placed, is the only defensible answer. Writes nothing in the
+/// Warcraft III scope, whose schema is empty.
+void SeedPoses(NodeTree& tree, u32 index) {
+    Node& node = tree.nodes[index];
+    if (node.kind != wem::NodeKind::Bone || tree.poseSchema.empty())
+        return;
+    node.poses.assign(tree.poseSchema.size(), Transform::identity());
+    bool anyMatrix = false;
+    for (usize i = 0; i < tree.poseSchema.size(); ++i) {
+        const wem::PoseSchema& row = tree.poseSchema[i];
+        const Transform value = row.space == PoseSpace::Model ? tree.worldBind(index) : node.local;
+        node.poses[i] = row.inverse ? wem::Inverse(value) : value;
+        anyMatrix |= row.storage == PoseStorage::Matrix;
+    }
+    if (!anyMatrix) {
+        node.poseMatrices.clear();
+        return;
+    }
+    node.poseMatrices.assign(tree.poseSchema.size(), Matrix44f::identity());
+    for (usize i = 0; i < tree.poseSchema.size(); ++i)
+        node.poseMatrices[i] = wem::ToMatrix(node.poses[i]);
 }
 
 } // namespace
@@ -179,45 +314,156 @@ NodeRestEdit SetNodeLocals(NodeTree& tree, const std::vector<u32>& nodes,
     if (!anyChange)
         return edit;
 
-    const std::vector<u32> affected = NodesTouchedBy(tree, nodes);
-    if (affected.empty())
+    return ApplyToSubtrees(tree, nodes, nodes, [&] {
+        for (usize i = 0; i < nodes.size(); ++i) {
+            if (nodes[i] >= tree.size())
+                continue;
+            tree.nodes[nodes[i]].local = locals[i];
+        }
+    });
+}
+
+// ---- Properties -------------------------------------------------------------
+
+NodeProps CaptureNodeProps(const NodeTree& tree, u32 node) {
+    NodeProps props;
+    if (node >= tree.size())
+        return props;
+    const Node& source = tree.nodes[node];
+    props.name = source.name;
+    props.flags = source.flags;
+    props.uniformScaleOnly = source.uniformScaleOnly;
+    props.payload = source.payload;
+    return props;
+}
+
+void RestoreNodeProps(NodeTree& tree, u32 node, const NodeProps& props) {
+    if (node >= tree.size())
+        return;
+    Node& target = tree.nodes[node];
+    target.name = props.name;
+    target.flags = props.flags;
+    target.uniformScaleOnly = props.uniformScaleOnly;
+    target.payload = props.payload;
+}
+
+NodePropsEdit SetNodeProps(NodeTree& tree, u32 node, NodeProps props) {
+    NodePropsEdit edit;
+    if (node >= tree.size())
         return edit;
 
-    std::vector<Moved> moved;
-    moved.reserve(affected.size());
-    for (const u32 index : affected) {
-        Moved m;
-        m.node = index;
-        m.worldOld = wem::ToMatrix(tree.worldBind(index));
-        m.localOld = wem::ToMatrix(tree.nodes[index].local);
-        moved.push_back(m);
-        edit.before.push_back(CaptureNodeRest(tree, index));
-    }
+    NodeProps before = CaptureNodeProps(tree, node);
+    if (before.name == props.name && before.flags == props.flags &&
+        before.uniformScaleOnly == props.uniformScaleOnly &&
+        SamePayload(before.payload, props.payload))
+        return edit;
 
-    for (usize i = 0; i < nodes.size(); ++i) {
-        if (nodes[i] >= tree.size())
-            continue;
-        tree.nodes[nodes[i]].local = locals[i];
-    }
-
-    for (Moved& m : moved) {
-        m.worldNew = wem::ToMatrix(tree.worldBind(m.node));
-        m.localNew = wem::ToMatrix(tree.nodes[m.node].local);
-        m.edited = std::find(nodes.begin(), nodes.end(), m.node) != nodes.end();
-    }
-    for (const Moved& m : moved)
-        RewritePoses(tree, m);
-
-    // The exporter reads the pivot, so the pivot is what has to agree with the
-    // chain that was just rewritten (§9.3). Over the moved set only: every
-    // other node's ancestors are untouched, so its pivot cannot have changed —
-    // and writing one anyway would put it outside the journal's reach.
-    ConformPivots(tree, affected);
-
-    edit.after.reserve(affected.size());
-    for (const u32 index : affected)
-        edit.after.push_back(CaptureNodeRest(tree, index));
+    // Through the same machinery a move goes through, for the inherit bits:
+    // flipping one moves this node's world bind without touching a single
+    // `local`, and the pose rows and the pivots have to follow it.
+    edit.rest = ApplyToSubtrees(tree, {node}, {}, [&] {
+        Node& target = tree.nodes[node];
+        target.name = props.name;
+        target.flags = props.flags;
+        target.uniformScaleOnly = props.uniformScaleOnly;
+        target.payload = props.payload;
+    });
+    edit.node = node;
+    edit.before = std::move(before);
+    edit.after = std::move(props);
     return edit;
+}
+
+// ---- Creation ---------------------------------------------------------------
+
+NodeAddEdit AddNode(NodeTree& tree, Node node) {
+    NodeAddEdit edit;
+    if (node.parent != wem::kInvalidNode && node.parent >= tree.size())
+        return edit;
+    if (!node.payloadMatchesKind())
+        node.resetPayloadForKind();
+
+    const u32 index = tree.add(std::move(node));
+    SeedPoses(tree, index);
+    ConformPivots(tree, {index});
+    edit.node = index;
+    edit.value = tree.nodes[index];
+    return edit;
+}
+
+// ---- Gestures ---------------------------------------------------------------
+
+NodeRestEdit MakeRestEdit(std::vector<NodeRestState> before, const NodeTree& tree) {
+    NodeRestEdit edit;
+    std::vector<NodeRestState> after;
+    after.reserve(before.size());
+    bool changed = false;
+    for (const NodeRestState& state : before) {
+        after.push_back(CaptureNodeRest(tree, state.node));
+        changed |= after.back().pivot != state.pivot || Differs(after.back().local, state.local);
+    }
+    if (!changed)
+        return edit;
+    edit.before = std::move(before);
+    edit.after = std::move(after);
+    return edit;
+}
+
+NodePropsEdit MakePropsEdit(const NodeTree& tree, u32 node, NodeProps before) {
+    NodePropsEdit edit;
+    if (node >= tree.size())
+        return edit;
+    NodeProps after = CaptureNodeProps(tree, node);
+    if (before.name == after.name && before.flags == after.flags &&
+        before.uniformScaleOnly == after.uniformScaleOnly &&
+        SamePayload(before.payload, after.payload))
+        return edit;
+    edit.node = node;
+    edit.before = std::move(before);
+    edit.after = std::move(after);
+    return edit;
+}
+
+// ---- What the journal stores ------------------------------------------------
+
+bool Empty(const NodeEdit& edit) {
+    if (const auto* rest = std::get_if<NodeRestEdit>(&edit))
+        return rest->empty();
+    if (const auto* props = std::get_if<NodePropsEdit>(&edit))
+        return props->empty();
+    if (const auto* add = std::get_if<NodeAddEdit>(&edit))
+        return add->empty();
+    return true;
+}
+
+void UndoEdit(NodeTree& tree, const NodeEdit& edit) {
+    if (const auto* rest = std::get_if<NodeRestEdit>(&edit)) {
+        RestoreNodeRest(tree, rest->before);
+    } else if (const auto* props = std::get_if<NodePropsEdit>(&edit)) {
+        RestoreNodeProps(tree, props->node, props->before);
+        RestoreNodeRest(tree, props->rest.before);
+    } else if (const auto* add = std::get_if<NodeAddEdit>(&edit)) {
+        // Only the LAST node can be dropped without remapping every referencer,
+        // and the journal undoes in order, so it is the last node. Anything else
+        // means the journal was stepped out of order, and the safe answer to
+        // that is to leave the tree alone.
+        if (add->node != wem::kInvalidNode && add->node + 1 == tree.size()) {
+            tree.nodes.pop_back();
+            tree.invalidateHierarchy();
+        }
+    }
+}
+
+void RedoEdit(NodeTree& tree, const NodeEdit& edit) {
+    if (const auto* rest = std::get_if<NodeRestEdit>(&edit)) {
+        RestoreNodeRest(tree, rest->after);
+    } else if (const auto* props = std::get_if<NodePropsEdit>(&edit)) {
+        RestoreNodeProps(tree, props->node, props->after);
+        RestoreNodeRest(tree, props->rest.after);
+    } else if (const auto* add = std::get_if<NodeAddEdit>(&edit)) {
+        if (add->node != wem::kInvalidNode && add->node == tree.size())
+            tree.add(add->value);
+    }
 }
 
 } // namespace whiteout::flakes::edit

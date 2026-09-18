@@ -13,6 +13,7 @@
 #include "renderer/scene_manager.h"
 #include "settings_ini.h"
 #include "ui/tab_bar.h"
+#include "ui/ui_layout.h"
 #include "ui/ui_metrics.h"
 
 #include <imgui.h>
@@ -94,10 +95,10 @@ void ViewerUI::HandleShortcuts() {
 }
 
 void ViewerUI::BuildViewCube() {
-    const f32 tabStripH = ImGui::GetFrameHeight() + ui::kStripPadding;
-    const f32 topOffset =
-        ui::RibbonMetrics().topH + (ctx_.app.Documents().Count() > 0 ? tabStripH : 0.0f);
-    tools::DrawViewCube(ctx_.app.Service().Scene().Camera(), topOffset);
+    // Against the 3D view, not the window: in the Nodes workspace the inspector
+    // owns the right edge, and a cube anchored there would be drawn over it.
+    const ui::Rect view = ui::ViewportRect(ctx_.app);
+    tools::DrawViewCube(ctx_.app.Service().Scene().Camera(), view.min, view.max);
 }
 
 void ViewerUI::BuildCloseEditorModal() {
@@ -200,7 +201,8 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
     // Edit Mode: enter it, then put the workspace in the state the shot wants.
     // Refused for a model §1.1 does not allow, which is what makes the harness
     // see the gate rather than only the chrome.
-    if (panel == "edit-nodes" || panel == "edit-nodes-selected" || panel == "edit-nodes-xray") {
+    if (panel == "edit-nodes" || panel == "edit-nodes-selected" || panel == "edit-nodes-xray" ||
+        panel == "edit-nodes-inspect") {
         if (!app.Edit().Enter())
             return false;
         app.Edit().SetWorkspace(Workspace::Nodes);
@@ -212,7 +214,8 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
         // "nothing is drawn" and "it is all behind the model" look the same in
         // the first one (§5.2).
         session->View().xray = panel == "edit-nodes-xray";
-        if (panel == "edit-nodes-selected") {
+        nodeInspector_.SelectTabForShot(panel == "edit-nodes-inspect" ? 1 : 0);
+        if (panel == "edit-nodes-selected" || panel == "edit-nodes-inspect") {
             const wem::NodeTree& tree = *session->Nodes();
             if (tree.empty())
                 return false;

@@ -55,12 +55,11 @@ inline bool PointInQuad(const ImVec2& p, const ImVec2 q[4]) {
 
 } // namespace detail
 
-// Draws the view-cube as a small borderless overlay near the top-right of the
-// main viewport.
-// `topOffset` pushes the cube down below any host chrome the main viewport's
-// WorkPos doesn't account for (the viewer's toolbar + tab-bar strips); 0 anchors
-// it right under the menu bar (the Max plugin has no extra strips).
-inline void DrawViewCube(renderer::Camera& camera, float topOffset = 0.0f) {
+// Draws the view-cube as a small borderless overlay in the top-right corner of
+// `areaMin..areaMax` — the 3D view's screen rectangle, which is the host's to
+// know: it is the window less whatever chrome overlays it, and a cube that
+// anchored to the window instead would sit on top of a right-edge panel.
+inline void DrawViewCube(renderer::Camera& camera, const ImVec2& areaMin, const ImVec2& areaMax) {
     using renderer::CoordinateSystem;
     using renderer::CoordSpace;
 
@@ -111,9 +110,7 @@ inline void DrawViewCube(renderer::Camera& camera, float topOffset = 0.0f) {
     const f32 boxW = kCube + 2.0f * kPad;
     const f32 boxH = kCube + kHome + 2.0f * kPad;
 
-    const ImGuiViewport* vp = ImGui::GetMainViewport();
-    const ImVec2 boxPos(vp->WorkPos.x + vp->WorkSize.x - boxW - 8.0f,
-                        vp->WorkPos.y + topOffset + 8.0f);
+    const ImVec2 boxPos(areaMax.x - boxW - 8.0f, areaMin.y + 8.0f);
 
     ImGui::SetNextWindowPos(boxPos);
     ImGui::SetNextWindowSize(ImVec2(boxW, boxH));
@@ -282,6 +279,13 @@ inline void DrawViewCube(renderer::Camera& camera, float topOffset = 0.0f) {
 
     ImGui::End();
     ImGui::PopStyleVar(2);
+}
+
+/// For a host whose 3D view IS the window: the main viewport's work rect.
+inline void DrawViewCube(renderer::Camera& camera) {
+    const ImGuiViewport* vp = ImGui::GetMainViewport();
+    DrawViewCube(camera, vp->WorkPos,
+                 ImVec2(vp->WorkPos.x + vp->WorkSize.x, vp->WorkPos.y + vp->WorkSize.y));
 }
 
 } // namespace whiteout::flakes::tools

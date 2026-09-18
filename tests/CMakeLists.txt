@@ -131,6 +131,11 @@ wdx_add_test(edit_session_test edit_session_test.cpp
 # G1 — the edit kernel: the pose delta and the pivot re-derive. The important one.
 wdx_add_test(node_edit_test node_edit_test.cpp
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/node_edits.cpp")
+# G8 — creation and the property edits, and the journal stepping through three
+# kinds of entry in both directions.
+wdx_add_test(node_create_test node_create_test.cpp
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/edit_session.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/node_edits.cpp")
 # G3 — §7's picking rules, over points somebody else projected.
 wdx_add_test(node_pick_test node_pick_test.cpp
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/node_pick.cpp")
@@ -145,8 +150,8 @@ wdx_add_test(node_shapes_test node_shapes_test.cpp
 # marker lands on the model. Header-only apart from the engine.
 wdx_add_test(gizmo_math_test gizmo_math_test.cpp)
 wdx_add_test(edit_space_test edit_space_test.cpp)
-foreach(_edit_test edit_session_test node_edit_test node_pick_test node_shapes_test
-                   gizmo_math_test edit_space_test)
+foreach(_edit_test edit_session_test node_edit_test node_create_test node_pick_test
+                   node_shapes_test gizmo_math_test edit_space_test)
     target_include_directories(${_edit_test} PRIVATE
                                "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer"
                                "${WhiteoutFlakes_SOURCE_DIR}/tools/common"

@@ -3,16 +3,37 @@
 // ============================================================================
 // The Nodes workspace's right-edge inspector (EDIT_MODE_DESIGN.md §11).
 //
-// Its body is deliberately EMPTY in this phase: the frame, the title and the
-// seam exist so the per-kind forms land later without moving furniture. The
-// seam is `NodeInspector::Build(EditSession&)`, called with the session so the
-// eventual forms read and write the document directly and the journal records
-// them as ordinary edits, indistinguishable from a gizmo drag.
+// Two tabs, because a node editor asks two different questions:
+//
+//   * **Create** — what to add, and where to hang it. One form, no selection
+//     needed, so a model with nothing selected is not a dead panel.
+//   * **Edit** — the base values of the one selected node: its name, its rest
+//     transform, its flags and its per-kind payload. Exactly one node, because
+//     "set this field on eleven nodes of four different kinds" is a different
+//     feature with a different form, and pretending otherwise is how a panel
+//     ends up writing a Light's falloff onto a Bone.
+//
+// Nothing here knows how to write the tree. Every field goes through
+// `edit/node_edits.h`, so a value typed into a box and a value dragged out of a
+// gizmo produce the same journal entry and undo identically — which is the seam
+// this panel was left blank for.
+//
+// **One interaction is one journal entry.** A slider reports a change on every
+// frame it is held; the write happens live so the picture follows the mouse,
+// and the entry is made once, when the widget lets go (§8's shape, `Gesture`
+// below).
 //
 // It overlays the 3D view rather than reflowing it — the scene fills the render
 // target and `Viewport` has no sub-rect — which is what the ribbon and the tab
-// strip already do.
+// strip already do. `ui/ui_layout.h` is where that subtraction lives, so the
+// view cube knows to stay out of this panel's corner.
 // ============================================================================
+
+#include "edit/node_edits.h"
+#include "whiteout/flakes/types.h"
+
+#include <string>
+#include <vector>
 
 namespace whiteout::flakes::edit {
 class EditSession;
@@ -32,11 +53,78 @@ public:
     /// established when the node overlay hit-tests.
     void Build();
 
+    /// `--ui-shot` only: pin the panel to one tab, since which tab is up is
+    /// ImGui state the harness has no other way to reach. -1 leaves it free.
+    void SelectTabForShot(i32 tab) {
+        shotTab_ = tab;
+    }
+
 private:
-    /// The seam. Empty in this phase.
+    /// What a gesture in flight is writing, and therefore what it journals when
+    /// it ends. A payload never moves the rest chain, so the two capture
+    /// different things and there is no single "before" that covers both.
+    enum class Gesture : u8 { None, Rest, Payload };
+
     void BuildBody(edit::EditSession& session);
+    void BuildCreateTab(edit::EditSession& session, edit::wem::NodeTree& tree);
+    void BuildEditTab(edit::EditSession& session, edit::wem::NodeTree& tree, u32 node);
+
+    void BuildIdentity(edit::EditSession& session, edit::wem::NodeTree& tree, u32 node);
+    void BuildTransform(edit::EditSession& session, edit::wem::NodeTree& tree, u32 node);
+    void BuildFlags(edit::EditSession& session, edit::wem::NodeTree& tree, u32 node);
+    void BuildPayload(edit::EditSession& session, edit::wem::NodeTree& tree, u32 node);
+
+    /// Capture the state the gesture started from, once. Called on the frame a
+    /// widget takes the mouse, not on the frame it first changes a value: a
+    /// drag's first frame has already moved the node.
+    void BeginGesture(const edit::wem::NodeTree& tree, u32 node, Gesture kind);
+    /// Pair that capture with what the tree holds now and journal it. Drops a
+    /// gesture that put everything back.
+    void EndGesture(edit::EditSession& session, const edit::wem::NodeTree& tree);
+    /// `BeginGesture` on the widget just submitted if it took the mouse, and
+    /// `EndGesture` if it let go having edited. The two lines every float field
+    /// in this panel repeats.
+    void TrackGesture(edit::EditSession& session, edit::wem::NodeTree& tree, u32 node,
+                      Gesture kind);
+
+    /// Write a discrete change — a checkbox, a combo, a committed name. One
+    /// change is one entry, so it journals immediately rather than opening a
+    /// gesture that has nothing to wait for.
+    void CommitProps(edit::EditSession& session, edit::wem::NodeTree& tree, u32 node,
+                     edit::NodeProps props);
+
+    /// Re-read the scratch a form cannot hold in the document: the rotation in
+    /// degrees, and the name being typed. Called when the selection moves, and
+    /// whenever the node's own value stopped agreeing with the scratch.
+    void SyncScratch(const edit::wem::NodeTree& tree, u32 node);
 
     UiContext& ctx_;
+    i32 shotTab_ = -1;
+
+    // ---- The Create form ----
+    i32 createKind_ = 0;
+    u32 createParent_ = edit::wem::kInvalidNode;
+    std::string createName_;
+    /// The last name this panel generated. The box is re-seeded only while it
+    /// still holds it, so changing the kind renames an untouched default and
+    /// leaves a name the user typed alone.
+    std::string createAutoName_;
+    /// The selection the parent was last mirrored from. The mirror stops the
+    /// moment a different parent is picked, and resumes when the selection moves.
+    u32 lastPrimary_ = edit::wem::kInvalidNode;
+
+    // ---- The Edit form's scratch ----
+    u32 formNode_ = edit::wem::kInvalidNode;
+    /// Degrees. A quaternion has many euler triples, so regenerating them from
+    /// the node every frame would make the fields jump mid-drag.
+    Vector3f euler_{0, 0, 0};
+    std::string nameBuffer_;
+
+    // ---- The gesture in flight ----
+    Gesture gesture_ = Gesture::None;
+    u32 gestureNode_ = edit::wem::kInvalidNode;
+    std::vector<edit::NodeRestState> gestureRest_;
+    edit::NodeProps gestureProps_;
 };
 
 } // namespace whiteout::flakes

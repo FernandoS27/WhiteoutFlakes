@@ -1,7 +1,8 @@
 #pragma once
 
 // ============================================================================
-// The one edit this phase makes: "set a node's rest transform", and its inverse.
+// The edits the editor makes, and their inverses: set a node's rest transform,
+// set the values that are not its transform, and add a node.
 //
 // Device-free and UI-free — it takes a `wem::NodeTree` and returns the before
 // and after values of every node it touched. That is what the journal stores
@@ -27,6 +28,8 @@
 
 #include <whiteout/models/wem/nodes/tree.h>
 
+#include <string>
+#include <variant>
 #include <vector>
 
 namespace whiteout::flakes::edit {
@@ -104,5 +107,108 @@ void ConformPivots(wem::NodeTree& tree);
 /// on its ancestors, so nodes outside the moved subtree cannot have changed —
 /// and restricting the write is what keeps the journal's undo complete.
 void ConformPivots(wem::NodeTree& tree, const std::vector<u32>& nodes);
+
+// ---- Properties -------------------------------------------------------------
+
+/// A node's own values, minus its place in the hierarchy and minus its rest
+/// transform: what the inspector's forms write and a gizmo never touches.
+///
+/// Kept apart from `NodeRestState` on purpose. A drag captures one rest state
+/// per moved node per gesture, and folding a name and a payload variant into it
+/// would copy a string and a `NativeBag` a hundred times over to record nothing.
+struct NodeProps {
+    std::string name;
+    wem::NodeFlags flags = wem::NodeFlags::None;
+    bool uniformScaleOnly = false;
+    wem::NodePayload payload;
+};
+
+/// One property write, and what it did to the rest chain.
+///
+/// `rest` is there because the inherit and `ModelSpace` bits are properties that
+/// move the model: they change what `EffectiveParentBind` composes, so the
+/// node's world bind moves without a single `local` changing — and with it the
+/// pivot a `.mdx` exporter actually writes (§9.3).
+struct NodePropsEdit {
+    u32 node = wem::kInvalidNode;
+    NodeProps before, after;
+    NodeRestEdit rest;
+
+    bool empty() const {
+        return node == wem::kInvalidNode;
+    }
+};
+
+/// @p node's properties as they stand.
+NodeProps CaptureNodeProps(const wem::NodeTree& tree, u32 node);
+
+/// Write @p props back — the inverse of a property edit, in either direction.
+void RestoreNodeProps(wem::NodeTree& tree, u32 node, const NodeProps& props);
+
+/// Set @p node's properties, carrying §9.2's pose delta and §9.3's pivot
+/// re-derive for whatever the flags moved. Empty when every field already
+/// agreed, so re-typing a value journals nothing.
+NodePropsEdit SetNodeProps(wem::NodeTree& tree, u32 node, NodeProps props);
+
+// ---- Creation ---------------------------------------------------------------
+
+/// A node appended to the tree.
+///
+/// `NodeTree::add` appends, so "parents precede children" — the tree's one order
+/// invariant — holds for free as long as the parent already exists. The inverse
+/// is "drop the last node": an index that did not exist a moment ago cannot be
+/// referenced, so no row of the WEM design's §10.6 referencer table has to be
+/// walked and no remap is needed. That is true only while the added node IS the
+/// last one, which the journal guarantees by undoing in order.
+struct NodeAddEdit {
+    u32 node = wem::kInvalidNode;
+    wem::Node value;
+
+    bool empty() const {
+        return node == wem::kInvalidNode;
+    }
+};
+
+/// Append @p node, seed the bind poses a new Bone needs and conform its pivot.
+///
+/// Empty when `node.parent` is neither the root marker nor an index that
+/// already exists — either would break the order invariant, and a tree that
+/// cannot be evaluated is worse than a node that was not created.
+NodeAddEdit AddNode(wem::NodeTree& tree, wem::Node node);
+
+// ---- Gestures ---------------------------------------------------------------
+//
+// A slider held down writes the tree on every frame it is held, and has to
+// journal exactly once. Both halves of that are already here — the write is
+// `SetNodeLocals`, the record is a before/after pair — so what is missing is
+// only the pairing, which is what these two do: they take the state captured
+// before the first write and read the state after the last one. The gizmo does
+// the same by hand (§8); the inspector's fields do it through these.
+
+/// Pair @p before with what @p tree holds now. Empty when the gesture put
+/// everything back, so a drag that returned to its start journals nothing.
+///
+/// Only `pivot` and `local` are compared: every other field a rest state holds
+/// is a pure function of those two under §9.2's rewrite, so two states that
+/// agree on them agree entirely.
+NodeRestEdit MakeRestEdit(std::vector<NodeRestState> before, const wem::NodeTree& tree);
+
+/// The same for a payload gesture. No rest fallout: a payload is the one thing
+/// on a node that cannot move it.
+NodePropsEdit MakePropsEdit(const wem::NodeTree& tree, u32 node, NodeProps before);
+
+// ---- What the journal stores ------------------------------------------------
+
+/// One undoable step. A variant rather than a class hierarchy because every
+/// alternative is a plain value the journal copies, and because adding the next
+/// kind of edit should cost a `case` rather than a base class.
+using NodeEdit = std::variant<NodeRestEdit, NodePropsEdit, NodeAddEdit>;
+
+/// True for an edit that changed nothing — a drag that ended where it started,
+/// a field re-typed to the value it held. Never journalled.
+bool Empty(const NodeEdit& edit);
+
+void UndoEdit(wem::NodeTree& tree, const NodeEdit& edit);
+void RedoEdit(wem::NodeTree& tree, const NodeEdit& edit);
 
 } // namespace whiteout::flakes::edit

@@ -1957,6 +1957,8 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/basic_viewer/ui/open_dialog.cpp
     tools/basic_viewer/ui/widgets.cpp
     tools/basic_viewer/ui/setting_rows.cpp
+    # Where the chrome is, and therefore where the 3D view is.
+    tools/basic_viewer/ui/ui_layout.cpp
     # The Nodes workspace: the markers and picking over the viewport, and the
     # right-edge inspector.
     tools/basic_viewer/ui/node_overlay.cpp
