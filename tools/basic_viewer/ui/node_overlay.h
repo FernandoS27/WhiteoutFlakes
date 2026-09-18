@@ -1,0 +1,142 @@
+#pragma once
+
+// ============================================================================
+// The Nodes workspace's viewport half: the markers over the model, the picking
+// that selects them, and the gizmos that move them
+// (EDIT_MODE_DESIGN.md §5.2, §6, §7, §8).
+//
+// The picking is screen-space arithmetic over projected node positions — no GPU
+// picking pass and no readback. A Warcraft III model has nodes in the tens to
+// low hundreds, so the loop is free at frame rate and the result is exact
+// against what the user sees.
+//
+// The markers themselves are not: a node BODY is world-space geometry handed to
+// the scene (node_shapes.h), because a rig drawn over the mesh it lives inside
+// is a picture with no depth in it. What stays here is the symbols, the labels,
+// the marquee and the gizmo — the things that are about the screen.
+//
+// Nothing in a drag touches the journal, the converter or the renderer. The
+// frame does: hit-test a few hundred projected points, solve one intersection,
+// write the locals, draw. One journal entry is committed on release, and the
+// actor is rebuilt only when §10 says so — which under re-bind semantics it
+// usually does not need to be at all, because a bone edit changes nothing about
+// the rest-pose picture.
+// ============================================================================
+
+#include "camera_project.h"
+#include "edit/node_edits.h"
+#include "edit/node_pick.h"
+#include "edit/node_shapes.h"
+#include "whiteout/flakes/types.h"
+
+#include <imgui.h>
+
+#include <vector>
+
+namespace whiteout::flakes::edit {
+class EditSession;
+}
+namespace whiteout::flakes::renderer::model {
+struct Actor;
+}
+
+namespace whiteout::flakes {
+
+struct UiContext;
+
+class NodeOverlay {
+public:
+    explicit NodeOverlay(UiContext& ctx);
+
+    /// One frame. Draws nothing and claims nothing outside the Nodes workspace.
+    void Build();
+
+    /// §7.1: whether the editor owns the left mouse button this frame. Read by
+    /// the orbit camera, which is a frame behind it — the same one-frame lag
+    /// `WantCaptureMouse` already has in this architecture, because the GLFW
+    /// callbacks fire during `glfwPollEvents`, before the ImGui frame decides.
+    bool WantsMouse() const {
+        return wantsMouse_;
+    }
+
+private:
+    /// One node, projected. Built fresh each frame: the tree is small and a
+    /// cache would have to be invalidated by every edit, every camera move and
+    /// every rebuild.
+    struct NodePoint {
+        u32 node = 0;
+        /// The node's frame in RENDER space — §6's formula applied to its world
+        /// bind. Row 3 is its origin, rows 0..2 its axes.
+        Matrix44f frame = Matrix44f::identity();
+        Vector3f world{0, 0, 0};
+        /// The world size of one marker unit here — what keeps a helper's box
+        /// the same size on screen whatever it is riding.
+        f32 unit = 1.0f;
+        ImVec2 screen{0, 0};
+        f32 depth = 0.0f;
+        bool onScreen = false;
+        bool visible = false; ///< Passes the Display group's kind filter.
+    };
+
+    void Project(const edit::wem::NodeTree& tree, const renderer::model::Actor& actor);
+    void DrawMarkers(ImDrawList* dl, const edit::wem::NodeTree& tree,
+                     const edit::EditSession& session);
+    /// The node bodies, as world-space lines in the scene's own overlay — which
+    /// is what puts them behind the mesh they live inside (§5.2).
+    void SubmitShapes(const edit::wem::NodeTree& tree, const edit::EditSession& session);
+    /// The gizmo and its drag. True when it is hovered or dragging, which is
+    /// what stops a marker underneath it from being picked instead.
+    bool RunGizmo(ImDrawList* dl, edit::wem::NodeTree& tree, edit::EditSession& session,
+                  bool blocked);
+    /// Hover, click, ctrl/shift, marquee and the drag-move (§7).
+    void Interact(ImDrawList* dl, edit::wem::NodeTree& tree, edit::EditSession& session,
+                  bool blocked);
+
+    void BeginDrag(const edit::wem::NodeTree& tree, const edit::EditSession& session);
+    void ApplyDrag(edit::wem::NodeTree& tree, const Matrix44f& delta);
+    void EndDrag(edit::wem::NodeTree& tree, edit::EditSession& session);
+    void CancelDrag();
+
+
+    UiContext& ctx_;
+    tools::CameraProjection camera_;
+    std::vector<NodePoint> points_;
+    /// Node index -> its slot in `points_`, for the link draw and the parents.
+    std::vector<u32> byNode_;
+    /// The same points as §7's rules see them. Built beside `points_` so the
+    /// picking the user gets is the picking node_pick_test drives.
+    std::vector<edit::PickPoint> picks_;
+    /// The same points as the shape builder takes them. A member rather than a
+    /// local so a frame of markers is not a frame of allocations.
+    std::vector<edit::NodeShapeFrame> shapeFrames_;
+
+    u32 hovered_ = edit::wem::kInvalidNode;
+    bool wantsMouse_ = false;
+
+    // ---- One drag ----
+    enum class Drag : u8 { None, Marquee, Gizmo, Screen };
+    Drag drag_ = Drag::None;
+    ImVec2 pressAt_{0, 0};
+    bool pressAdditive_ = false;
+    bool moved_ = false;
+
+    /// Captured once at the press, so a camera orbited mid-drag (Alt is still
+    /// live) cannot change what the drag has already meant.
+    Matrix44f docToRender_ = Matrix44f::identity();
+    Matrix44f renderToDoc_ = Matrix44f::identity();
+    /// The nodes the drag moves — the selection with every node whose ancestor
+    /// is also selected dropped, or it would be moved twice.
+    std::vector<u32> dragRoots_;
+    std::vector<Matrix44f> dragWorld_;     ///< Each root's world bind at the press.
+    std::vector<Matrix44f> dragParentInv_; ///< Its effective parent, inverted.
+    /// Everything the edit touches, captured before the first write so the whole
+    /// drag undoes as one step.
+    std::vector<edit::NodeRestState> dragBefore_;
+    std::vector<u32> dragTouched_;
+    /// Screen-plane drag only: where the ray met the plane at the press, and the
+    /// plane's own origin.
+    Vector3f grabPoint_{0, 0, 0};
+    Vector3f grabOrigin_{0, 0, 0};
+};
+
+} // namespace whiteout::flakes

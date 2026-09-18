@@ -10,6 +10,8 @@
 #include "ui/animation_window.h"
 #include "ui/export_dialogs.h"
 #include "ui/menu_bar.h"
+#include "ui/node_overlay.h"
+#include "ui/node_panel.h"
 #include "ui/open_dialog.h"
 #include "ui/settings_window.h"
 #include "ui/ribbon.h"
@@ -40,10 +42,21 @@ public:
     /// loaded model cannot show. Nothing is persisted.
     bool OpenPanelForShot(std::string_view panel);
 
+    /// §7.1: whether the node editor owns the left mouse button. The orbit
+    /// camera stands down for it exactly as it does for ImGui.
+    bool EditorWantsMouse() const {
+        return nodeOverlay_.WantsMouse();
+    }
+
 private:
     /// A host-side widget the renderer has no notion of (imgui_viewcube.h),
     /// offset below the ribbon and, with documents open, the tab strip.
     void BuildViewCube();
+    /// Undo and redo from the keyboard (Ctrl+Z, Ctrl+Y / Ctrl+Shift+Z).
+    void HandleShortcuts();
+    /// File ▸ Close Editor and its confirmation: discarding the buffer reloads
+    /// the file from disk, so it asks when the journal is non-empty (§2.1).
+    void BuildCloseEditorModal();
 
     // Declaration order is construction order: each panel takes the ones above it.
     UiContext ctx_;
@@ -55,6 +68,11 @@ private:
     SettingsWindow settings_;
     AnimationWindow animationWindow_;
     MenuBar menuBar_;
+    /// The Nodes workspace: the right-edge inspector and, last of all, the
+    /// viewport overlay — it hit-tests against what every panel above has
+    /// already claimed.
+    NodeInspector nodeInspector_;
+    NodeOverlay nodeOverlay_;
     /// Last: it hosts the menus and drives every panel above it.
     Ribbon ribbon_;
 };

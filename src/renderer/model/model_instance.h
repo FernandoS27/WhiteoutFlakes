@@ -133,6 +133,22 @@ struct Actor {
 
     animation::AnimationDriver animation;
 
+    // Pin this actor at its rest pose: the ticker evaluates it at the bind
+    // (`ClipRef{.sequence = -1}`, see pose_request.h) and skips the sequence
+    // windowing, whatever the playlist holds.
+    //
+    // The playlist keeps its own index, so clearing this resumes playback where
+    // it was rather than at sequence zero. That is the whole reason this is a
+    // flag here and not a host writing -1 into the playlist: the ticker bounds
+    // the active index with `seqIdx % seqs.size()`, which for -1 indexes
+    // `seqs[-1]`.
+    //
+    // State, in the same category as `ignoreNonLooping` — the engine drives no
+    // policy off it and never knows there is an editor. Deliberately NOT on
+    // ActorView: that is a bound header, and a method there pulls the binding
+    // generator, the C ABI and the Rust crates in behind a host-only need.
+    bool restPose = false;
+
     // Where this actor's turrets should point, in model space. Empty releases
     // them back to their animation, which is the resting state and the default.
     // Host-set: nothing in a model file says what a unit is shooting at.

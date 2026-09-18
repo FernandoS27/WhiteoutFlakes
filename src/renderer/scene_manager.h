@@ -4,6 +4,7 @@
 #include "camera.h"
 #include "model/actor_manager.h"
 #include "model/model_template_manager.h"
+#include "scene_overlay.h"
 #include "whiteout/flakes/enums.h" // ProductId
 #include "whiteout/flakes/model_source.h"
 #include "whiteout/flakes/model_types.h"
@@ -296,6 +297,17 @@ public:
         return *templates_;
     }
 
+    /// World-space lines a host draws in THIS scene's next frame
+    /// (scene_overlay.h). Per scene rather than per service for the reason
+    /// every other piece of scene state is: the model explorer renders a dozen
+    /// scenes a frame, and an editor's rig belongs in exactly one of them.
+    SceneOverlay& Overlay() {
+        return overlay_;
+    }
+    const SceneOverlay& Overlay() const {
+        return overlay_;
+    }
+
     i32 PE1InstanceCount() const {
         return pe1InstanceCount_;
     }
@@ -309,6 +321,7 @@ public:
 
 private:
     model::ActorManager actors_;
+    SceneOverlay overlay_;
     model::ActorId nextActorId_ = 1;
     ProductId product_ = ProductId::Neutral;
     std::optional<::whiteout::flakes::RenderMode> renderMode_;

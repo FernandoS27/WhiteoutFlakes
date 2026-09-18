@@ -1,0 +1,91 @@
+#pragma once
+
+// ============================================================================
+// Move and rotate gizmos drawn and hit-tested entirely with ImGui — a sibling
+// of imgui_viewcube.h, and the same shape of thing: plain ImGui plus a draw
+// list, no new render state, nothing a host does not already link.
+//
+// Host-agnostic on purpose. Nothing here knows about WEM, documents, actors or
+// the scene; it is handed a frame (an origin and three axes, in world space)
+// and hands back the transform the user dragged out of it. The viewer maps that
+// back onto whatever it is editing; another host could point it at something
+// else entirely.
+//
+// A drag never touches anything but this widget's own state. `GizmoResult`
+// carries the TOTAL delta since the drag began, so the caller previews by
+// applying it to the transforms it saved at `began` and commits once at
+// `ended`. That is what makes the drag cost a hit test and one intersection
+// per frame (EDIT_MODE_DESIGN.md §8.4).
+//
+// One gizmo per frame: the drag state is file-static, as the ribbon's layout is.
+// ============================================================================
+
+#include "camera_project.h"
+
+#include <imgui.h>
+
+namespace whiteout::flakes::tools {
+
+enum class GizmoMode : u8 {
+    Move,
+    Rotate,
+};
+
+/// Where the gizmo stands. @ref axis is orthonormal and world-space: the caller
+/// has already resolved Local / Parent / World into three directions.
+struct GizmoFrame {
+    Vector3f origin{0, 0, 0};
+    Vector3f axis[3] = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}};
+};
+
+struct GizmoOptions {
+    GizmoMode mode = GizmoMode::Move;
+    /// Radius the handles are drawn at, whatever the zoom. Already DPI-scaled
+    /// by the caller, as every other pixel constant in the host is.
+    f32 pixelRadius = 110.0f;
+    /// Quantise the DELTA, never the result (§8.3). Zero is off.
+    f32 translateSnap = 0.0f;
+    f32 rotateSnapRad = 0.0f;
+    /// False while something else owns the mouse — a panel, the ribbon, a
+    /// marquee in flight. The gizmo still draws; it just does not grab.
+    bool inputEnabled = true;
+};
+
+/// What the gizmo did this frame.
+///
+/// @ref delta is the total transform since the drag began, in world space and
+/// in this tree's row-vector convention, so a world matrix `M` follows the drag
+/// as `M * delta`. It is the identity when nothing is being dragged.
+struct GizmoResult {
+    bool hovered = false;
+    bool dragging = false;
+    /// The drag started this frame — the caller's cue to snapshot what it is
+    /// about to move.
+    bool began = false;
+    /// Released this frame. @ref delta still holds the final value, so the
+    /// commit and the last preview agree exactly.
+    bool ended = false;
+    /// @ref delta differs from the previous frame's.
+    bool changed = false;
+
+    Matrix44f delta = Matrix44f::identity();
+    /// The same value decomposed, for a caller that wants to read it out.
+    Vector3f translation{0, 0, 0};
+    Vector3f rotationAxis{0, 0, 1};
+    f32 rotationAngle = 0.0f;
+};
+
+/// Draw @p frame's gizmo into @p dl and run one frame of interaction.
+GizmoResult DrawGizmo(ImDrawList* dl, const CameraProjection& camera, const GizmoFrame& frame,
+                      const GizmoOptions& options);
+
+/// Drop any drag in flight. The host calls this when the thing being dragged
+/// stops existing — a workspace change, a document close — so the next frame
+/// does not resume against a stale grab.
+void ResetGizmo();
+
+/// Whether a drag is in flight, for a host arbitrating the mouse before it
+/// reaches this widget.
+bool GizmoIsDragging();
+
+} // namespace whiteout::flakes::tools

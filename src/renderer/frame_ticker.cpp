@@ -346,11 +346,19 @@ void FrameTicker::EvaluateActorTreeRec(Actor& actor, const ActorEvalContext& ctx
             // run a playlist, so the unwrapped elapsed is the pre-window time.
             clip.elapsedMs = childElapsedMs;
         }
+        // A rest-posed actor is evaluated at the bind and nowhere else: the
+        // windowing above had a real sequence index to work with, and this
+        // replaces its answer rather than feeding -1 into it (model_instance.h).
+        if (actor.restPose) {
+            clip = ClipRef{.sequence = -1, .timeMs = 0};
+            localTimeMs = 0;
+            globalTimeMs = 0;
+        }
         PoseRequest req = PoseRequest::OneClip(clip);
         // More than one play only exists once a host asks for a layer through
         // `ActorView::Play`, so the single-clip path above stays the one every
         // existing caller takes.
-        if (playlistClips.size() > 1)
+        if (!actor.restPose && playlistClips.size() > 1)
             req.clips = playlistClips;
         req.globalTimeMs = globalTimeMs;
         req.world = actor.ScaledWorldTransform();

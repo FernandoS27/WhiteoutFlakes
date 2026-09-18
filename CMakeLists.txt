@@ -1934,6 +1934,15 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     # the writes, and Save As for a model that stays in its own format.
     tools/basic_viewer/export/model_export_service.cpp
     tools/basic_viewer/export/mdx_save.cpp
+    # Edit Mode (EDIT_MODE_DESIGN.md): the scope gate, the edit buffer and its
+    # journal, the one edit they make, and when the actor catches up with them.
+    # The first three are device-free, which is where the gates aim.
+    tools/basic_viewer/edit/edit_scope.cpp
+    tools/basic_viewer/edit/node_edits.cpp
+    tools/basic_viewer/edit/node_pick.cpp
+    tools/basic_viewer/edit/node_shapes.cpp
+    tools/basic_viewer/edit/edit_session.cpp
+    tools/basic_viewer/edit/edit_document.cpp
     # The UI: the frame and its panels, and the widgets they share.
     tools/basic_viewer/ui/viewer_ui.cpp
     tools/basic_viewer/ui/menu_bar.cpp
@@ -1948,6 +1957,10 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/basic_viewer/ui/open_dialog.cpp
     tools/basic_viewer/ui/widgets.cpp
     tools/basic_viewer/ui/setting_rows.cpp
+    # The Nodes workspace: the markers and picking over the viewport, and the
+    # right-edge inspector.
+    tools/basic_viewer/ui/node_overlay.cpp
+    tools/basic_viewer/ui/node_panel.cpp
     # The scalar settings as descriptors: ini key, read rule, page row, reset.
     tools/basic_viewer/settings/setting_descriptors.cpp
     # The animation exporter: the device-free recipe/schedule and its ini, the
@@ -1977,6 +1990,8 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     # The ribbon widget: generic ImGui, no viewer types, so a second host can
     # take it without taking the viewer with it.
     tools/common/imgui_ribbon.cpp
+    # The same for the move / rotate gizmos, beside the view cube.
+    tools/common/imgui_gizmo.cpp
     tools/common/imgui_app_icon.cpp
     tools/common/log_console.cpp
     # thumbnail_framing now ships in WhiteoutFlakesExplorerLib (linked below),

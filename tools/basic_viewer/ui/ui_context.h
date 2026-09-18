@@ -16,6 +16,10 @@ class ViewerApp;
 struct UiContext {
     ViewerApp& app;
     bool settingsDirty = false;
+    /// File ▸ Close Editor was picked. Raised inside the ribbon's own popup and
+    /// consumed by ViewerUI after the ribbon is built, because discarding the
+    /// buffer reloads the document and a menu cannot do that from inside itself.
+    bool closeEditorRequested = false;
 
     void MarkSettingsDirty() {
         settingsDirty = true;

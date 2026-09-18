@@ -1,0 +1,65 @@
+#pragma once
+
+// ============================================================================
+// §7's picking rules, over points somebody else projected.
+//
+// Split out of the overlay so the rules are device-free and testable: no
+// renderer, no ImGui context, no document — a span of projected markers and a
+// pointer position. `ImVec2` is only the pair of floats the overlay already has
+// them in.
+//
+// The node count is in the tens to low hundreds for a Warcraft III model and a
+// few hundred at the ceiling of any format this could later open, so these are
+// linear scans and the result is exact against what the user sees.
+// ============================================================================
+
+#include "whiteout/flakes/types.h"
+
+#include <imgui.h>
+
+#include <span>
+#include <vector>
+
+namespace whiteout::flakes::edit {
+
+inline constexpr u32 kNoPick = 0xFFFFFFFFu;
+
+/// One projected marker, as the picker sees it.
+struct PickPoint {
+    u32 node = 0;
+    ImVec2 screen{0, 0};
+    /// View depth, for the nearer-wins tie-break.
+    f32 depth = 0.0f;
+    /// Higher wins a tie: a light or an emitter sitting on a bone wins, because
+    /// the bone is reachable everywhere along its link and they are only
+    /// reachable here.
+    i32 priority = 0;
+    /// False for a node behind the eye or in a family the Display group hid —
+    /// which is the point of hiding it.
+    bool pickable = false;
+    /// The slot in this same span the node's parent link runs to, or @ref
+    /// kNoPick for a root (and for a parent that is itself not pickable).
+    u32 parentSlot = kNoPick;
+    /// Half the width, in pixels, of the body actually drawn for that link — a
+    /// bone's fin is as wide as the bone is long. Zero takes the caller's
+    /// default radius, which is what a link with no body is.
+    f32 linkRadius = 0.0f;
+};
+
+/// Nearest marker within @p radius px, or @ref kNoPick.
+u32 PickNearestMarker(std::span<const PickPoint> points, ImVec2 at, f32 radius);
+
+/// The CHILD of the nearest parent→child link within @p radius px — or within
+/// the link's own `linkRadius` where that is wider, so a bone is clickable
+/// everywhere it is visible. @ref kNoPick when none is close enough.
+u32 PickNearestLink(std::span<const PickPoint> points, ImVec2 at, f32 radius);
+
+/// A marker first, then a link. The order §7's table states: a marker sits on
+/// the link that reaches it, and picking the link instead would make the node
+/// itself unreachable.
+u32 PickAt(std::span<const PickPoint> points, ImVec2 at, f32 markerRadius, f32 linkRadius);
+
+/// Every pickable node whose projected point is inside the rectangle, ascending.
+std::vector<u32> PickInRect(std::span<const PickPoint> points, ImVec2 lo, ImVec2 hi);
+
+} // namespace whiteout::flakes::edit

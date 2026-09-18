@@ -9,6 +9,7 @@
 // this is only what the viewer puts in it.
 // ============================================================================
 
+#include "documents/document.h"
 #include "ui/d3_equip_popup.h"
 
 namespace whiteout::flakes {
@@ -22,10 +23,6 @@ class SettingsWindow;
 class WowAppearance;
 struct UiContext;
 
-/// What the rail's tabs select. One for now: everything the viewer does today
-/// is the Preview. A second mode is a row in kModes plus a case in BuildBody.
-enum class ViewerMode { Preview };
-
 class Ribbon {
 public:
     Ribbon(UiContext& ctx, MenuBar& menus, AnimationWindow& animationWindow, OpenDialog& openDialog,
@@ -33,9 +30,11 @@ public:
 
     void Build();
 
-    ViewerMode Mode() const {
-        return mode_;
-    }
+    /// The active document's mode and workspace, which is what the rail draws
+    /// and what decides the group list. Per document, like every other
+    /// `DocumentState` field: switching tabs moves nothing.
+    ViewerMode Mode() const;
+    Workspace ActiveWorkspace() const;
 
     /// The `--ui-shot` harness: hold one of the ribbon's popups open
     /// ("##file", "##export", "##d3equip", "##customize") — re-requested every
@@ -47,14 +46,23 @@ public:
 private:
     void BuildRail();
     void BuildDocumentGroup();
+    /// Enter Edit Mode in Preview, and Apply / Undo / Redo once in it.
+    void BuildEditGroup();
     void BuildPlaybackGroup();
     void BuildSceneGroup();
     void BuildLookGroup();
     void BuildToolsGroup();
+    // ---- The Nodes workspace (EDIT_MODE_DESIGN.md §4) ----
+    void BuildSelectionGroup();
+    void BuildTransformGroup();
+    void BuildDisplayGroup();
     void BuildWowControls(WowAppearance& wow);
     void BuildD3Equip();
     /// The widest caption of the rows in one group, so its controls line up.
     f32 RowLabelWidth(const char* const* keys, i32 count) const;
+    /// The width a column of small buttons needs for @p keys, so a stack of them
+    /// is one block rather than a ragged edge.
+    f32 ColumnWidth(const char* const* keys, i32 count) const;
     bool ShotHolds(const char* popupId) const;
 
     UiContext& ctx_;
@@ -65,7 +73,6 @@ private:
     ExportWindow& exportWindow_;
     SettingsWindow& settings_;
     D3EquipPopup d3Equip_;
-    ViewerMode mode_ = ViewerMode::Preview;
     const char* shotPopupId_ = nullptr;
 };
 

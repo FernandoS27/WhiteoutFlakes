@@ -572,4 +572,32 @@ void DebugRenderer::RenderLightMarkers() {
     DrawWireLines(rs_.Pipeline().Gfx(), cmd, rs_.Pipeline().CbPerFrame(), verts);
 }
 
+void DebugRenderer::RenderSceneOverlay() {
+    const SceneOverlay& overlay = rs_.Scene().Overlay();
+    if (overlay.Empty())
+        return;
+
+    auto* cmd = rs_.Pipeline().Gfx()->GetImmediateContext();
+    {
+        const f32 aspect = (rs_.Pipeline().Height() > 0)
+                               ? (f32)rs_.Pipeline().Width() / (f32)rs_.Pipeline().Height()
+                               : 1.0f;
+        render_detail::CbPerFrameDesc d;
+        d.view = rs_.Pipeline().FrameCamera().GetViewMatrix();
+        d.projection = rs_.Pipeline().FrameCamera().ProjectionRH(aspect);
+        render_detail::WriteCbPerFrame(rs_.Pipeline().Gfx(), rs_.Pipeline().CbPerFrame(), d);
+    }
+
+    // Depth-tested first: the host's own x-ray lines are meant to sit over
+    // everything, including the ones that lost to the depth buffer.
+    if (!overlay.Occluded().empty()) {
+        cmd->BindPipeline(rs_.Pipeline().CurrentLinePSO());
+        DrawWireLines(rs_.Pipeline().Gfx(), cmd, rs_.Pipeline().CbPerFrame(), overlay.Occluded());
+    }
+    if (!overlay.Always().empty()) {
+        cmd->BindPipeline(rs_.Pipeline().CurrentOverlayLinePSO());
+        DrawWireLines(rs_.Pipeline().Gfx(), cmd, rs_.Pipeline().CbPerFrame(), overlay.Always());
+    }
+}
+
 } // namespace whiteout::flakes::renderer::debug

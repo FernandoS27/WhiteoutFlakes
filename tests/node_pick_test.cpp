@@ -1,0 +1,164 @@
+// ============================================================================
+// G3 — §7's picking rules (EDIT_MODE_DESIGN.md §15, G3).
+//
+// All of picking is screen-space arithmetic over projected node positions — no
+// GPU picking pass, no readback, no renderer change — so all of it is testable
+// against a synthetic set of points:
+//
+//   * the radius, and the nearest-wins rule inside it;
+//   * the tie-breaks: a light or emitter riding a bone wins over the bone,
+//     because the bone is reachable everywhere along its link and the emitter
+//     is only reachable here; then the nearer of two of a kind;
+//   * a link selects the CHILD, which is the node the segment is drawn for;
+//   * a marker beats the link that reaches it, or the node itself would be
+//     unreachable;
+//   * a hidden family is not pickable, which is the point of hiding it;
+//   * the marquee.
+// ============================================================================
+
+#include "edit/node_pick.h"
+
+#include <catch2/catch_test_macros.hpp>
+
+#include <vector>
+
+using namespace whiteout;
+using namespace whiteout::flakes;
+
+namespace {
+
+constexpr f32 kRadius = 9.0f;
+constexpr f32 kLinkRadius = 5.0f;
+
+edit::PickPoint At(u32 node, f32 x, f32 y, i32 priority = 0, f32 depth = 100.0f,
+                   bool pickable = true, u32 parentSlot = edit::kNoPick) {
+    edit::PickPoint point;
+    point.node = node;
+    point.screen = ImVec2(x, y);
+    point.priority = priority;
+    point.depth = depth;
+    point.pickable = pickable;
+    point.parentSlot = parentSlot;
+    return point;
+}
+
+} // namespace
+
+TEST_CASE("a marker is picked within its radius and not outside it", "[edit]") {
+    const std::vector<edit::PickPoint> points = {At(0, 100.0f, 100.0f)};
+    CHECK(edit::PickNearestMarker(points, ImVec2(100.0f, 100.0f), kRadius) == 0);
+    CHECK(edit::PickNearestMarker(points, ImVec2(104.0f, 103.0f), kRadius) == 0);
+    CHECK(edit::PickNearestMarker(points, ImVec2(112.0f, 100.0f), kRadius) == edit::kNoPick);
+}
+
+TEST_CASE("the nearest marker wins when they are not a tie", "[edit]") {
+    const std::vector<edit::PickPoint> points = {
+        At(0, 100.0f, 100.0f),
+        At(1, 106.0f, 100.0f),
+    };
+    CHECK(edit::PickNearestMarker(points, ImVec2(101.0f, 100.0f), kRadius) == 0);
+    CHECK(edit::PickNearestMarker(points, ImVec2(105.0f, 100.0f), kRadius) == 1);
+}
+
+TEST_CASE("an emitter riding a bone wins the tie", "[edit]") {
+    // Same pixel, different kinds: the bone is reachable everywhere along its
+    // link, the emitter only here.
+    const std::vector<edit::PickPoint> bonesFirst = {
+        At(0, 100.0f, 100.0f, /*priority=*/0),
+        At(1, 100.0f, 100.0f, /*priority=*/2),
+    };
+    CHECK(edit::PickNearestMarker(bonesFirst, ImVec2(100.0f, 100.0f), kRadius) == 1);
+
+    // And the order they were submitted in does not decide it.
+    const std::vector<edit::PickPoint> emitterFirst = {
+        At(1, 100.0f, 100.0f, /*priority=*/2),
+        At(0, 100.0f, 100.0f, /*priority=*/0),
+    };
+    CHECK(edit::PickNearestMarker(emitterFirst, ImVec2(100.0f, 100.0f), kRadius) == 1);
+}
+
+TEST_CASE("depth breaks a tie between two of a kind", "[edit]") {
+    const std::vector<edit::PickPoint> points = {
+        At(0, 100.0f, 100.0f, /*priority=*/0, /*depth=*/250.0f),
+        At(1, 100.0f, 100.0f, /*priority=*/0, /*depth=*/120.0f),
+    };
+    CHECK(edit::PickNearestMarker(points, ImVec2(100.0f, 100.0f), kRadius) == 1);
+}
+
+TEST_CASE("a hidden family is not pickable", "[edit]") {
+    // Which is the whole point of hiding it: the Display group's kind filters
+    // gate hover, marquee and drag alike.
+    const std::vector<edit::PickPoint> points = {
+        At(0, 100.0f, 100.0f, 0, 100.0f, /*pickable=*/false),
+        At(1, 140.0f, 100.0f),
+    };
+    CHECK(edit::PickNearestMarker(points, ImVec2(100.0f, 100.0f), kRadius) == edit::kNoPick);
+    CHECK(edit::PickInRect(points, ImVec2(0.0f, 0.0f), ImVec2(200.0f, 200.0f)) ==
+          std::vector<u32>{1});
+}
+
+TEST_CASE("a link selects the child it is drawn for", "[edit]") {
+    // Slot 0 is the parent, slot 1 the child; the segment runs between them.
+    const std::vector<edit::PickPoint> points = {
+        At(7, 100.0f, 100.0f),
+        At(9, 100.0f, 200.0f, 0, 100.0f, true, /*parentSlot=*/0),
+    };
+    // Half way along, well clear of both markers.
+    CHECK(edit::PickNearestLink(points, ImVec2(100.0f, 150.0f), kLinkRadius) == 9);
+    CHECK(edit::PickNearestLink(points, ImVec2(103.0f, 150.0f), kLinkRadius) == 9);
+    CHECK(edit::PickNearestLink(points, ImVec2(110.0f, 150.0f), kLinkRadius) == edit::kNoPick);
+
+    // A link to a parent that is not pickable is not pickable either: the
+    // segment is not drawn, so it must not be hit.
+    std::vector<edit::PickPoint> hiddenParent = points;
+    hiddenParent[0].pickable = false;
+    CHECK(edit::PickNearestLink(hiddenParent, ImVec2(100.0f, 150.0f), kLinkRadius) ==
+          edit::kNoPick);
+}
+
+TEST_CASE("a bone is clickable everywhere it is drawn", "[edit]") {
+    // A bone's body is a fin as wide as the bone is long, so the hit area is
+    // what the user can see rather than a constant chosen for a thin line. The
+    // default radius still applies to a link that has no body.
+    std::vector<edit::PickPoint> points = {
+        At(7, 100.0f, 100.0f),
+        At(9, 100.0f, 200.0f, 0, 100.0f, true, /*parentSlot=*/0),
+    };
+    REQUIRE(edit::PickNearestLink(points, ImVec2(118.0f, 150.0f), kLinkRadius) == edit::kNoPick);
+    points[1].linkRadius = 20.0f;
+    CHECK(edit::PickNearestLink(points, ImVec2(118.0f, 150.0f), kLinkRadius) == 9);
+    // And not past it: a wide bone is not an invitation to pick from anywhere.
+    CHECK(edit::PickNearestLink(points, ImVec2(125.0f, 150.0f), kLinkRadius) == edit::kNoPick);
+    // A body NARROWER than the default does not shrink the hit area: the
+    // default is a floor for the pointer, not a description of the drawing.
+    points[1].linkRadius = 0.5f;
+    CHECK(edit::PickNearestLink(points, ImVec2(103.0f, 150.0f), kLinkRadius) == 9);
+}
+
+TEST_CASE("a marker beats the link that reaches it", "[edit]") {
+    // Otherwise the node itself would be unreachable — every pixel of it sits
+    // on the segment that arrives there.
+    const std::vector<edit::PickPoint> points = {
+        At(7, 100.0f, 100.0f),
+        At(9, 100.0f, 200.0f, 0, 100.0f, true, /*parentSlot=*/0),
+    };
+    CHECK(edit::PickAt(points, ImVec2(100.0f, 100.0f), kRadius, kLinkRadius) == 7);
+    CHECK(edit::PickAt(points, ImVec2(100.0f, 150.0f), kRadius, kLinkRadius) == 9);
+    CHECK(edit::PickAt(points, ImVec2(300.0f, 300.0f), kRadius, kLinkRadius) == edit::kNoPick);
+}
+
+TEST_CASE("the marquee takes what is inside it, ascending", "[edit]") {
+    const std::vector<edit::PickPoint> points = {
+        At(3, 10.0f, 10.0f), At(1, 50.0f, 50.0f), At(2, 500.0f, 50.0f),
+        At(0, 50.0f, 500.0f),
+    };
+    CHECK(edit::PickInRect(points, ImVec2(0.0f, 0.0f), ImVec2(100.0f, 100.0f)) ==
+          std::vector<u32>{1, 3});
+    // Dragged up and to the left is the same rectangle.
+    CHECK(edit::PickInRect(points, ImVec2(100.0f, 100.0f), ImVec2(0.0f, 0.0f)) ==
+          std::vector<u32>{1, 3});
+    // The edge is inside.
+    CHECK(edit::PickInRect(points, ImVec2(50.0f, 50.0f), ImVec2(50.0f, 50.0f)) ==
+          std::vector<u32>{1});
+    CHECK(edit::PickInRect(points, ImVec2(200.0f, 200.0f), ImVec2(300.0f, 300.0f)).empty());
+}

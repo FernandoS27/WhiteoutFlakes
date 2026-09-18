@@ -1,0 +1,227 @@
+#pragma once
+
+// ============================================================================
+// The edit buffer: one `wem::Document` per document, the journal that undoes
+// edits to it, the selection, and the revision the rest of the viewer reads to
+// know the picture is behind the buffer.
+//
+// The rule everything here follows (EDIT_MODE_DESIGN.md §1):
+//
+//   In Edit Mode the `wem::Document` is the truth and the actor is a cached
+//   view of it. Nothing edits the actor.
+//
+// So this owns the document by value, and the actor on screen is rebuilt from
+// it through the existing spawn path when the picture has to catch up (§10).
+// There is no index map between a document node and a renderer bone — the one
+// thing that would otherwise have to be invented and maintained per format.
+//
+// Device-free: nothing in this header knows about the renderer, ImGui or the
+// scene, which is what lets the gates drive it directly.
+// ============================================================================
+
+#include "edit/node_edits.h"
+#include "whiteout/flakes/types.h"
+
+#include <whiteout/models/wem/document.h>
+#include <whiteout/models/wem/profile.h>
+
+#include <vector>
+
+namespace whiteout::flakes::edit {
+
+/// Which document nodes are selected, and which one the gizmo stands on.
+///
+/// Not journalled: it is not part of the document, and restoring it on undo
+/// would fight the user's next click.
+class NodeSelection {
+public:
+    bool Empty() const {
+        return nodes_.empty();
+    }
+    usize Count() const {
+        return nodes_.size();
+    }
+    bool Contains(u32 node) const;
+    /// Ascending, deduplicated.
+    const std::vector<u32>& Nodes() const {
+        return nodes_;
+    }
+    /// The node the gizmo is anchored at, or `kInvalidNode`.
+    u32 Primary() const {
+        return primary_;
+    }
+
+    void Clear();
+    /// Replace the selection with one node, which becomes the primary.
+    void Set(u32 node);
+    /// Add one node; it becomes the primary.
+    void Add(u32 node);
+    /// In or out, whichever it is not.
+    void Toggle(u32 node);
+    void Remove(u32 node);
+    /// Add several at once — a subtree, a marquee. The last one added that was
+    /// not already in becomes the primary, so a shift-click still moves it.
+    void AddAll(const std::vector<u32>& nodes);
+    void SetAll(const std::vector<u32>& nodes);
+    /// Every index below @p count that is not currently selected.
+    void Invert(u32 count);
+
+private:
+    std::vector<u32> nodes_;
+    u32 primary_ = ::whiteout::models::wem::kInvalidNode;
+};
+
+/// What the Nodes workspace shows, per document. Host view state rather than
+/// document content, kept here because it is per tab exactly as the buffer is.
+struct NodeViewOptions {
+    bool showBones = true;
+    bool showHelpers = true;
+    bool showAttachments = true;
+    bool showLights = true;
+    bool showCameras = true;
+    bool showEmitters = true;
+    bool showEvents = true;
+    bool showCollision = true;
+    bool showLabels = false;
+    /// The node bodies are drawn IN the scene and lose to its depth buffer, so
+    /// a rig inside the mesh it drives is hidden by it — which is the point, and
+    /// occasionally the problem. This is the way out, and it is off by default
+    /// because "where is that bone really" is the question the depth test
+    /// answers.
+    bool xray = false;
+    f32 markerScale = 1.0f;
+};
+
+enum class TransformSpace : u8 { Local, Parent, World };
+enum class TransformTool : u8 { Move, Rotate };
+
+/// The transform controls in the ribbon's Transform group.
+struct TransformOptions {
+    TransformTool tool = TransformTool::Move;
+    TransformSpace space = TransformSpace::World;
+    bool snapTranslate = false;
+    f32 translateStep = 1.0f;
+    bool snapRotate = false;
+    f32 rotateStepDeg = 15.0f;
+};
+
+/// Inverse-pair commands, not snapshots. Snapshotting the whole document per
+/// drag would be simpler, and would stop being viable at the first format
+/// heavier than a `.mdx`.
+class EditJournal {
+public:
+    bool CanUndo() const {
+        return cursor_ != 0;
+    }
+    bool CanRedo() const {
+        return cursor_ < entries_.size();
+    }
+    usize Size() const {
+        return entries_.size();
+    }
+    void Clear();
+    /// Push one edit. Anything that had been undone is dropped, as in every
+    /// editor: the redo branch the user walked away from is gone.
+    void Push(NodeRestEdit edit);
+    /// False when there is nothing to step over.
+    bool Undo(wem::NodeTree& tree);
+    bool Redo(wem::NodeTree& tree);
+
+private:
+    std::vector<NodeRestEdit> entries_;
+    usize cursor_ = 0;
+};
+
+class EditSession {
+public:
+    EditSession(wem::Document document, wem::ProfileId profile);
+
+    wem::Document& Document() {
+        return document_;
+    }
+    const wem::Document& Document() const {
+        return document_;
+    }
+    /// What it was entered as, and is drawn as.
+    wem::ProfileId Profile() const {
+        return profile_;
+    }
+    /// Which `Document::models[]` is being edited. Always 0 in this scope —
+    /// `fromMdx` produces exactly one `Model` — and the field exists so the
+    /// multi-model case has somewhere to land (§3, §14.1).
+    u32 ModelIndex() const {
+        return model_;
+    }
+    /// The tree being edited, or null for a document with no model.
+    wem::NodeTree* Nodes();
+    const wem::NodeTree* Nodes() const;
+
+    NodeSelection& Selection() {
+        return selection_;
+    }
+    const NodeSelection& Selection() const {
+        return selection_;
+    }
+    NodeViewOptions& View() {
+        return view_;
+    }
+    const NodeViewOptions& View() const {
+        return view_;
+    }
+    /// Named for the gizmo rather than for the ribbon group it is drawn in, so
+    /// nothing in this namespace has to shadow `wem::Transform` to reach it.
+    TransformOptions& Gizmo() {
+        return transform_;
+    }
+    const TransformOptions& Gizmo() const {
+        return transform_;
+    }
+
+    // ---- Staleness (§3) ----
+    u32 Revision() const {
+        return revision_;
+    }
+    /// True when the actor on screen was built from an older revision — the
+    /// whole staleness story, read by the Apply button, by §10's rebuild policy
+    /// and by Save.
+    bool Stale() const {
+        return revision_ != builtRevision_;
+    }
+    /// How far ahead the buffer is, for the Apply button's tooltip.
+    u32 PendingEdits() const {
+        return revision_ - builtRevision_;
+    }
+    void MarkBuilt() {
+        builtRevision_ = revision_;
+    }
+
+    // ---- Edits ----
+    /// Commit @p edit: journal it and bump the revision. An empty edit — a drag
+    /// that ended where it started — is dropped rather than journalled.
+    bool Commit(NodeRestEdit edit);
+    bool CanUndo() const {
+        return journal_.CanUndo();
+    }
+    bool CanRedo() const {
+        return journal_.CanRedo();
+    }
+    bool Undo();
+    bool Redo();
+    /// Whether anything has been committed at all, for the discard prompt.
+    usize JournalSize() const {
+        return journal_.Size();
+    }
+
+private:
+    wem::Document document_;
+    wem::ProfileId profile_;
+    u32 model_ = 0;
+    EditJournal journal_;
+    NodeSelection selection_;
+    NodeViewOptions view_;
+    TransformOptions transform_;
+    u32 revision_ = 0;
+    u32 builtRevision_ = 0;
+};
+
+} // namespace whiteout::flakes::edit

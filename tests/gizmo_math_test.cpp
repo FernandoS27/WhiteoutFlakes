@@ -1,0 +1,207 @@
+// ============================================================================
+// G2 — the arithmetic every host-side overlay in the editor rests on
+// (EDIT_MODE_DESIGN.md §15, G2).
+//
+// The markers, the picker and the gizmo all project through one header
+// (tools/common/camera_project.h) precisely so they cannot drift apart; this is
+// where that header is held to its claims:
+//
+//   * project / unproject round-trips, so a marker is drawn where it can be
+//     clicked;
+//   * the closest-point and ray-plane solves against hand-computed answers;
+//   * screen-constant sizing across a zoom range;
+//   * the degenerate parallel-ray cases REFUSE rather than answer, which is
+//     what lets a drag hold its last good delta instead of throwing the model
+//     across the scene;
+//   * snapping quantises the delta and not the result.
+//
+// Device-free: a camera object and arithmetic. No window, no ImGui context, no
+// GPU — `ImVec2` is only the pair of floats the overlay already holds pixels in.
+// ============================================================================
+
+#include "camera_project.h"
+
+#include <catch2/catch_approx.hpp>
+#include <catch2/catch_test_macros.hpp>
+
+#include <cmath>
+
+using namespace whiteout;
+using namespace whiteout::flakes;
+
+namespace {
+
+constexpr f32 kWidth = 1280.0f;
+constexpr f32 kHeight = 800.0f;
+
+/// Looking down -X at the origin from 200 units out, which puts the fixture's
+/// points comfortably in front of the near plane.
+renderer::Camera MakeCamera(f32 distance = 200.0f) {
+    renderer::Camera camera;
+    camera.Reset();
+    camera.SetYaw(0.0f);
+    camera.SetPitch(0.0f);
+    camera.SetTarget(0.0f, 0.0f, 0.0f);
+    camera.SetDistance(distance);
+    return camera;
+}
+
+tools::CameraProjection Projection(const renderer::Camera& camera) {
+    return tools::MakeCameraProjection(camera, ImVec2(0.0f, 0.0f), ImVec2(kWidth, kHeight));
+}
+
+f32 DistanceToRay(const Vector3f& point, const Vector3f& origin, const Vector3f& dir) {
+    const Vector3f w = point - origin;
+    return cross(w, dir).length();
+}
+
+} // namespace
+
+TEST_CASE("a projected point unprojects onto the ray that hits it", "[gizmo]") {
+    const renderer::Camera camera = MakeCamera();
+    const tools::CameraProjection cp = Projection(camera);
+
+    const Vector3f points[] = {
+        {0, 0, 0}, {0, 30, 10}, {0, -20, -15}, {-40, 10, 5}, {25, -35, 60},
+    };
+    for (const Vector3f& p : points) {
+        ImVec2 screen;
+        f32 depth = 0.0f;
+        INFO(p.x << ", " << p.y << ", " << p.z);
+        REQUIRE(tools::WorldToScreen(cp, p, &screen, &depth));
+        CHECK(depth > 0.0f);
+
+        Vector3f origin, dir;
+        tools::ScreenToRay(cp, screen, &origin, &dir);
+        // On the ray, and in front of it rather than behind.
+        CHECK(DistanceToRay(p, origin, dir) == Catch::Approx(0.0f).margin(1e-2f));
+        CHECK((p - origin).dot(dir) > 0.0f);
+    }
+}
+
+TEST_CASE("the screen rect is where the projection lands", "[gizmo]") {
+    const renderer::Camera camera = MakeCamera();
+    const tools::CameraProjection cp = Projection(camera);
+    ImVec2 centre;
+    REQUIRE(tools::WorldToScreen(cp, Vector3f{0, 0, 0}, &centre));
+    // The camera's target is the middle of the rect, and the rect is the
+    // caller's rather than the render target's.
+    CHECK(centre.x == Catch::Approx(kWidth * 0.5f).margin(0.5f));
+    CHECK(centre.y == Catch::Approx(kHeight * 0.5f).margin(0.5f));
+
+    // Screen y runs DOWN: a point higher in the world lands nearer the top.
+    ImVec2 above;
+    REQUIRE(tools::WorldToScreen(cp, Vector3f{0, 0, 30}, &above));
+    CHECK(above.y < centre.y);
+
+    const tools::CameraProjection offset =
+        tools::MakeCameraProjection(camera, ImVec2(100.0f, 50.0f), ImVec2(kWidth, kHeight));
+    ImVec2 shifted;
+    REQUIRE(tools::WorldToScreen(offset, Vector3f{0, 0, 0}, &shifted));
+    CHECK(shifted.x == Catch::Approx(centre.x + 100.0f).margin(0.5f));
+    CHECK(shifted.y == Catch::Approx(centre.y + 50.0f).margin(0.5f));
+}
+
+TEST_CASE("a point behind the eye has no screen position", "[gizmo]") {
+    const renderer::Camera camera = MakeCamera();
+    const tools::CameraProjection cp = Projection(camera);
+    // The camera sits at +X looking towards the origin, so this is behind it.
+    ImVec2 screen{-1.0f, -1.0f};
+    CHECK_FALSE(tools::WorldToScreen(cp, Vector3f{400, 0, 0}, &screen));
+    // Untouched, not wrapped round to a plausible-looking pixel.
+    CHECK(screen.x == -1.0f);
+    CHECK(screen.y == -1.0f);
+}
+
+TEST_CASE("ray against a plane, and the degenerate case that refuses", "[gizmo]") {
+    Vector3f hit{9, 9, 9};
+    REQUIRE(tools::RayPlane(Vector3f{0, 0, 10}, Vector3f{0, 0, -1}, Vector3f{0, 0, 0},
+                            Vector3f{0, 0, 1}, &hit));
+    CHECK(hit.x == Catch::Approx(0.0f).margin(1e-4f));
+    CHECK(hit.y == Catch::Approx(0.0f).margin(1e-4f));
+    CHECK(hit.z == Catch::Approx(0.0f).margin(1e-4f));
+
+    // An oblique ray, hand-computed: from (0,0,10) along (1,0,-1)/sqrt2 the
+    // plane z = 0 is met at (10, 0, 0).
+    REQUIRE(tools::RayPlane(Vector3f{0, 0, 10}, Vector3f{1, 0, -1}.normalized(), Vector3f{0, 0, 0},
+                            Vector3f{0, 0, 1}, &hit));
+    CHECK(hit.x == Catch::Approx(10.0f).margin(1e-3f));
+    CHECK(hit.z == Catch::Approx(0.0f).margin(1e-3f));
+
+    // Parallel to the plane: no answer at all, so the caller holds its last
+    // good delta rather than snapping.
+    const Vector3f before = hit;
+    CHECK_FALSE(tools::RayPlane(Vector3f{0, 0, 10}, Vector3f{1, 0, 0}, Vector3f{0, 0, 0},
+                                Vector3f{0, 0, 1}, &hit));
+    CHECK(hit.x == before.x);
+    // Behind the ray's origin is a refusal too.
+    CHECK_FALSE(tools::RayPlane(Vector3f{0, 0, 10}, Vector3f{0, 0, 1}, Vector3f{0, 0, 0},
+                                Vector3f{0, 0, 1}, &hit));
+}
+
+TEST_CASE("closest point between an eye ray and an axis", "[gizmo]") {
+    f32 t = 0.0f;
+    // The X axis through the origin, and a ray crossing it at x = 5.
+    REQUIRE(tools::RayAxisClosest(Vector3f{5, 3, 0}, Vector3f{0, -1, 0}, Vector3f{0, 0, 0},
+                                  Vector3f{1, 0, 0}, &t));
+    CHECK(t == Catch::Approx(5.0f).margin(1e-4f));
+
+    // Offset in z as well: the closest approach is still x = 5.
+    REQUIRE(tools::RayAxisClosest(Vector3f{5, 3, 7}, Vector3f{0, -1, 0}, Vector3f{0, 0, 0},
+                                  Vector3f{1, 0, 0}, &t));
+    CHECK(t == Catch::Approx(5.0f).margin(1e-4f));
+
+    // An axis that does not pass through the origin.
+    REQUIRE(tools::RayAxisClosest(Vector3f{5, 3, 0}, Vector3f{0, -1, 0}, Vector3f{2, 0, 0},
+                                  Vector3f{1, 0, 0}, &t));
+    CHECK(t == Catch::Approx(3.0f).margin(1e-4f));
+
+    // Parallel: refused, for the reason above.
+    const f32 held = t;
+    CHECK_FALSE(tools::RayAxisClosest(Vector3f{0, 3, 0}, Vector3f{1, 0, 0}, Vector3f{0, 0, 0},
+                                      Vector3f{1, 0, 0}, &t));
+    CHECK(t == held);
+}
+
+TEST_CASE("a screen-constant handle is a world size that tracks the zoom", "[gizmo]") {
+    const f32 atNear =
+        tools::WorldSizeForPixels(Projection(MakeCamera(200.0f)), Vector3f{0, 0, 0}, 110.0f);
+    const f32 atFar =
+        tools::WorldSizeForPixels(Projection(MakeCamera(400.0f)), Vector3f{0, 0, 0}, 110.0f);
+    CHECK(atNear > 0.0f);
+    // Twice as far away, twice as big in the world, so the same size on screen.
+    CHECK(atFar == Catch::Approx(atNear * 2.0f).epsilon(0.02));
+
+    // And the size really does cover the pixels it was asked for.
+    const tools::CameraProjection cp = Projection(MakeCamera(200.0f));
+    ImVec2 a, b;
+    REQUIRE(tools::WorldToScreen(cp, Vector3f{0, 0, 0}, &a));
+    REQUIRE(tools::WorldToScreen(cp, Vector3f{0, 0, 0} + cp.right * atNear, &b));
+    const f32 dx = b.x - a.x;
+    const f32 dy = b.y - a.y;
+    CHECK(std::sqrt(dx * dx + dy * dy) == Catch::Approx(110.0f).epsilon(0.01));
+}
+
+TEST_CASE("snapping quantises the delta and not the result", "[gizmo]") {
+    // A drag that started at 0.37 and moved 1.1 lands at 1.37 with a step of 1,
+    // not at 1.0: the handle moves in whole steps from wherever it was grabbed.
+    CHECK(tools::SnapDelta(1.1f, 1.0f) == Catch::Approx(1.0f));
+    CHECK(tools::SnapDelta(1.6f, 1.0f) == Catch::Approx(2.0f));
+    CHECK(tools::SnapDelta(-1.6f, 1.0f) == Catch::Approx(-2.0f));
+    CHECK(tools::SnapDelta(0.4f, 1.0f) == Catch::Approx(0.0f).margin(1e-6f));
+    CHECK(tools::SnapDelta(7.3f, 2.5f) == Catch::Approx(7.5f));
+    // Off is off, at zero and below.
+    CHECK(tools::SnapDelta(1.234f, 0.0f) == Catch::Approx(1.234f));
+    CHECK(tools::SnapDelta(1.234f, -1.0f) == Catch::Approx(1.234f));
+}
+
+TEST_CASE("distance to a segment clamps at both ends", "[gizmo]") {
+    const ImVec2 a(0.0f, 0.0f);
+    const ImVec2 b(10.0f, 0.0f);
+    CHECK(tools::DistanceToSegment(ImVec2(5.0f, 3.0f), a, b) == Catch::Approx(3.0f));
+    // Past the end is measured to the end, not to the infinite line.
+    CHECK(tools::DistanceToSegment(ImVec2(14.0f, 0.0f), a, b) == Catch::Approx(4.0f));
+    CHECK(tools::DistanceToSegment(ImVec2(-3.0f, 4.0f), a, b) == Catch::Approx(5.0f));
+    // A degenerate segment is a point.
+    CHECK(tools::DistanceToSegment(ImVec2(3.0f, 4.0f), a, a) == Catch::Approx(5.0f));
+}

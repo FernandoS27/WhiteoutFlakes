@@ -39,6 +39,7 @@ ViewerApp::ViewerApp(RenderService& service)
       documents_(service),
       playback_(service, documents_),
       loader_(service, documents_, playback_, session_),
+      edit_(service, documents_, playback_, loader_),
       features_(service, tasks_, documents_, playback_, loader_),
       exports_(service, documents_, playback_),
       capture_(service, window_, documents_, playback_),
@@ -143,6 +144,11 @@ void ViewerApp::Tick(f32 dt) {
 
     playback_.AdvanceWalkDrift(dt);
 
+    // Outside the ImGui frame, deliberately: a rebuild from the edit buffer
+    // destroys and respawns the actor, and the frame build must not see that
+    // happen under it (§10).
+    edit_.Tick(dt);
+
     if (auto* dnc = service_.GetDncService())
         dnc->Advance(dt);
 
@@ -153,6 +159,10 @@ void ViewerApp::Tick(f32 dt) {
     window_.BeginImGuiFrame();
     ui_->BuildFrame();
     ImGui::Render();
+
+    // Published for the NEXT frame's GLFW callbacks, which fire during
+    // glfwPollEvents before the ImGui frame that decides (§7.1).
+    cameraInput_.SetEditorCapture(ui_->EditorWantsMouse());
 
     UpdateEngine();
 

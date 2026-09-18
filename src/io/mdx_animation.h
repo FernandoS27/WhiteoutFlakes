@@ -59,11 +59,20 @@ class MdxHierarchy {
 public:
     void Build(const whiteout::mdx::Model& model);
 
+    /// @p bindPose evaluates every node at its REST — the pivot chain with no
+    /// track sampled at all.
+    ///
+    /// Not the same as asking for time zero. MDX has no bind-pose branch of its
+    /// own: a negative sequence index leaves the window at `[0, 0]`, and plenty
+    /// of Warcraft III models key their first sequence at global time 0, so the
+    /// tracks answer with that sequence's first frame instead of the rest. For
+    /// a `RigConvention::PivotRelative` rig the rest is exactly "no track", and
+    /// that is what this says. `M2ModelAdapter` has the same branch by name.
     void Evaluate(i32 timeMs, i32 seqStart, i32 seqEnd,
                   const std::vector<whiteout::u32>& globalSequences,
                   std::vector<Matrix44f>& boneWorldMatrices,
                   std::vector<Matrix44f>& allNodeMatrices, const Vector3f* cameraPos = nullptr,
-                  i32 globalTimeMs = -1) const;
+                  i32 globalTimeMs = -1, bool bindPose = false) const;
 
     i32 BoneCount() const {
         return boneCount_;

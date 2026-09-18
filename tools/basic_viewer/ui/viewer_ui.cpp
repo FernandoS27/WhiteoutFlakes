@@ -1,6 +1,8 @@
 #include "ui/viewer_ui.h"
 
 #include "app/viewer_app.h"
+#include "edit/edit_document.h"
+#include "edit/edit_session.h"
 #include "imgui_ribbon.h"
 #include "imgui_viewcube.h"
 #include "localization.h"
@@ -16,7 +18,11 @@
 #include <imgui.h>
 #include <nfd.hpp>
 
+#include <cstdio>
+
 namespace whiteout::flakes {
+
+namespace wem = ::whiteout::models::wem;
 
 ViewerUI::ViewerUI(ViewerApp& app)
     : ctx_{app},
@@ -26,6 +32,8 @@ ViewerUI::ViewerUI(ViewerApp& app)
       settings_(ctx_),
       animationWindow_(ctx_),
       menuBar_(ctx_, openDialog_, exportDialogs_, exportWindow_, settings_),
+      nodeInspector_(ctx_),
+      nodeOverlay_(ctx_),
       ribbon_(ctx_, menuBar_, animationWindow_, openDialog_, exportDialogs_, exportWindow_, settings_) {
     // NFD's init / quit can be reference-counted; once, at first UI
     // construction, matches its single-process expectations.
@@ -34,8 +42,14 @@ ViewerUI::ViewerUI(ViewerApp& app)
 
 void ViewerUI::BuildFrame() {
     ViewerApp& app = ctx_.app;
+    // Before the ribbon, so a key and the button beside it cannot disagree
+    // about the journal within one frame.
+    HandleShortcuts();
     ribbon_.Build();
     BuildTabBar(app);
+    // Right after the ribbon, per §11: the inspector's claim on the mouse has to
+    // be established before the node overlay hit-tests.
+    nodeInspector_.Build();
     if (menuBar_.ShowViewCube())
         BuildViewCube();
     settings_.Build();
@@ -45,6 +59,10 @@ void ViewerUI::BuildFrame() {
     exportWindow_.Build();
     app.Explorer().BuildWindow();
     tools::LogConsole::Instance().DrawUi(&menuBar_.ShowLogConsole());
+    // The viewport overlay comes after every panel: it draws into the background
+    // draw list (under all of them) and hit-tests against what they claimed.
+    nodeOverlay_.Build();
+    BuildCloseEditorModal();
     // Last, so it lands over everything else — the point of a modal for work the
     // rest of the UI cannot usefully be clicked during.
     tools::DrawProgressModal(app.Tasks());
@@ -56,11 +74,62 @@ void ViewerUI::BuildFrame() {
     }
 }
 
+// The keyboard half of the commands that have a button. Undo and redo are the
+// only two so far, and they are the two nobody looks for in a ribbon.
+void ViewerUI::HandleShortcuts() {
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    if (!session)
+        return;
+    const ImGuiIO& io = ImGui::GetIO();
+    // A text field owns every key while it has focus, and a drag in flight is
+    // writing the very tree an undo would rewrite under it.
+    if (io.WantTextInput || ImGui::IsMouseDown(ImGuiMouseButton_Left) || !io.KeyCtrl || io.KeyAlt)
+        return;
+    // Ctrl+Y and Ctrl+Shift+Z both redo: Windows expects the first, everything
+    // that grew up on a Mac expects the second, and neither costs anything.
+    if (ImGui::IsKeyPressed(ImGuiKey_Z, false))
+        io.KeyShift ? session->Redo() : session->Undo();
+    else if (ImGui::IsKeyPressed(ImGuiKey_Y, false))
+        session->Redo();
+}
+
 void ViewerUI::BuildViewCube() {
     const f32 tabStripH = ImGui::GetFrameHeight() + ui::kStripPadding;
     const f32 topOffset =
         ui::RibbonMetrics().topH + (ctx_.app.Documents().Count() > 0 ? tabStripH : 0.0f);
     tools::DrawViewCube(ctx_.app.Service().Scene().Camera(), topOffset);
+}
+
+void ViewerUI::BuildCloseEditorModal() {
+    ViewerApp& app = ctx_.app;
+    if (ctx_.closeEditorRequested) {
+        ctx_.closeEditorRequested = false;
+        const edit::EditSession* session = app.Edit().Session();
+        // A mode that silently throws away edits is a bug report; one that asks
+        // about a buffer nobody has touched is noise.
+        if (session && session->JournalSize() != 0)
+            ImGui::OpenPopup("##closeeditor");
+        else
+            app.Edit().CloseEditor();
+    }
+    if (!ImGui::BeginPopupModal("##closeeditor", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+        return;
+    const edit::EditSession* session = app.Edit().Session();
+    char line[192];
+    std::snprintf(line, sizeof(line), i18n::tr("edit.confirm_discard"),
+                  session ? static_cast<int>(session->JournalSize()) : 0);
+    ImGui::TextUnformatted(line);
+    ImGui::Separator();
+    if (ImGui::Button(i18n::tr("edit.discard"), ImVec2(ui::kDialogButtonWidth, 0.0f))) {
+        ImGui::CloseCurrentPopup();
+        ImGui::EndPopup();
+        app.Edit().CloseEditor();
+        return;
+    }
+    ImGui::SameLine();
+    if (ImGui::Button(i18n::tr("app.cancel"), ImVec2(ui::kDialogCancelWidth, 0.0f)))
+        ImGui::CloseCurrentPopup();
+    ImGui::EndPopup();
 }
 
 bool ViewerUI::OpenPanelForShot(std::string_view panel) {
@@ -127,6 +196,38 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
         ribbon_.HoldPopupOpen("##customize");
         const WowAppearance* wow = app.Features().Wow();
         return wow && !wow->CharacterOptions().empty();
+    }
+    // Edit Mode: enter it, then put the workspace in the state the shot wants.
+    // Refused for a model §1.1 does not allow, which is what makes the harness
+    // see the gate rather than only the chrome.
+    if (panel == "edit-nodes" || panel == "edit-nodes-selected" || panel == "edit-nodes-xray") {
+        if (!app.Edit().Enter())
+            return false;
+        app.Edit().SetWorkspace(Workspace::Nodes);
+        edit::EditSession* session = app.Edit().Session();
+        if (!session || !session->Nodes())
+            return false;
+        // The depth-tested shot shows the half of the rig that is outside the
+        // mesh; this one shows the rig. Both are worth a baseline, because
+        // "nothing is drawn" and "it is all behind the model" look the same in
+        // the first one (§5.2).
+        session->View().xray = panel == "edit-nodes-xray";
+        if (panel == "edit-nodes-selected") {
+            const wem::NodeTree& tree = *session->Nodes();
+            if (tree.empty())
+                return false;
+            // A node with children, so the gizmo is up in either tool: a
+            // `PivotRelative` leaf refuses the rotate handle (§9.3).
+            u32 pick = 0;
+            for (u32 i = 0; i < tree.size(); ++i) {
+                if (!tree.children(i).empty()) {
+                    pick = i;
+                    break;
+                }
+            }
+            session->Selection().Set(pick);
+        }
+        return true;
     }
     if (panel == "dialog-wem")
         return openDialog_.OpenForShot();

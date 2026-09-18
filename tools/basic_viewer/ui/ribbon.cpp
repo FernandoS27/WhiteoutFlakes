@@ -3,6 +3,8 @@
 #include "app/viewer_app.h"
 #include "capture/export_window.h"
 #include "color_pack.h"
+#include "edit/edit_document.h"
+#include "edit/edit_session.h"
 #include "imgui_app_icon.h"
 #include "imgui_ribbon.h"
 #include "localization.h"
@@ -25,24 +27,34 @@
 #include <array>
 #include <cstdio>
 #include <cstring>
+#include <vector>
 
 namespace whiteout::flakes {
 
 namespace {
 
+namespace wem = ::whiteout::models::wem;
+
 constexpr std::array<const char*, 3> kLightingKeys = {"lighting.ingame", "lighting.glue", "lighting.dynamic"};
 
-/// The rail's tabs, in order. One today; a second game-facing mode is a row
-/// here and a branch in Build.
-struct ModeTab {
-    ViewerMode mode;
+/// The rail's tabs, in order, with the mode each one needs.
+///
+/// Preview mode shows the tile alone — a document with one workspace has
+/// nothing to choose between, which is what "the tabs appear in Edit Mode"
+/// means in terms of the widget. A later workspace (Geometry, Materials,
+/// Animation, Looks) is a row here and a case in BuildBody.
+struct WorkspaceTab {
+    Workspace workspace;
+    ViewerMode needs; ///< The lowest mode this tab is offered in.
     const char* id;
     ui::Icon icon;
     const char* key;
 };
-constexpr std::array<ModeTab, 1> kModes = {{
-    {ViewerMode::Preview, "##mode.preview", ui::Icon::Cube, "ribbon.mode.preview"},
+constexpr std::array<WorkspaceTab, 2> kWorkspaces = {{
+    {Workspace::Preview, ViewerMode::Preview, "##mode.preview", ui::Icon::Cube, "ribbon.mode.preview"},
+    {Workspace::Nodes, ViewerMode::Edit, "##mode.nodes", ui::Icon::Nodes, "ribbon.mode.nodes"},
 }};
+
 
 /// A ribbon button says what it does in two words; the tooltip is where the
 /// sentence goes.
@@ -62,11 +74,31 @@ bool Ribbon::ShotHolds(const char* popupId) const {
     return shotPopupId_ && std::strcmp(shotPopupId_, popupId) == 0;
 }
 
+f32 Ribbon::ColumnWidth(const char* const* keys, i32 count) const {
+    std::vector<const char*> labels;
+    labels.reserve(static_cast<usize>(count));
+    for (i32 i = 0; i < count; ++i)
+        labels.push_back(i18n::tr(keys[i]));
+    return ui::RibbonSmallButtonWidth(labels.data(), count);
+}
+
 f32 Ribbon::RowLabelWidth(const char* const* keys, i32 count) const {
     f32 w = 0.0f;
     for (i32 i = 0; i < count; ++i)
         w = std::max(w, ImGui::CalcTextSize(i18n::tr(keys[i])).x);
     return w + ImGui::GetStyle().ItemSpacing.x;
+}
+
+ViewerMode Ribbon::Mode() const {
+    return ctx_.app.Documents().ActiveState().mode;
+}
+
+Workspace Ribbon::ActiveWorkspace() const {
+    const DocumentState& state = ctx_.app.Documents().ActiveState();
+    // A Preview document has one workspace whatever the field says, so a tab
+    // switched away from mid-edit cannot leave the ribbon showing node tools
+    // over a model that has no buffer.
+    return state.mode == ViewerMode::Edit ? state.workspace : Workspace::Preview;
 }
 
 void Ribbon::Build() {
@@ -79,16 +111,28 @@ void Ribbon::Build() {
             // reports here instead of taking the screen.
             tools::DrawProgressStatus(ctx_.app.Tasks());
             // The one place the whole path of what is loaded is written out; the
-            // document tabs carry the file name alone.
+            // document tabs carry the file name alone. In Edit Mode the entry's
+            // own one-line summary takes precedence: what the conversion cost is
+            // worth more than a path the tab already names.
+            const std::string& editStatus = ctx_.app.Edit().Status();
             const std::filesystem::path& model = ctx_.app.Documents().ActiveState().modelPath;
-            if (!model.empty())
+            if (Mode() == ViewerMode::Edit && !editStatus.empty())
+                ui::RibbonMenuStatus(editStatus.c_str());
+            else if (!model.empty())
                 ui::RibbonMenuStatus(io::PathToUtf8(model).c_str());
             ui::EndRibbonMenus();
         }
         BuildDocumentGroup();
-        BuildPlaybackGroup();
-        BuildSceneGroup();
-        BuildLookGroup();
+        BuildEditGroup();
+        if (ActiveWorkspace() == Workspace::Nodes) {
+            BuildSelectionGroup();
+            BuildTransformGroup();
+            BuildDisplayGroup();
+        } else {
+            BuildPlaybackGroup();
+            BuildSceneGroup();
+            BuildLookGroup();
+        }
         BuildToolsGroup();
     }
     ui::EndRibbon();
@@ -117,36 +161,55 @@ void Ribbon::BuildRail() {
             menus_.BuildFileItems();
             ImGui::EndPopup();
         }
-        for (const ModeTab& tab : kModes) {
-            if (ui::RailTab(tab.id, tab.icon, i18n::tr(tab.key), mode_ == tab.mode))
-                mode_ = tab.mode;
+        // One tab is no choice, so Preview mode draws the tile alone — which is
+        // what "the tabs appear in Edit Mode" means in terms of the widget.
+        const ViewerMode mode = Mode();
+        if (mode == ViewerMode::Edit) {
+            const Workspace active = ActiveWorkspace();
+            for (const WorkspaceTab& tab : kWorkspaces) {
+                if (tab.needs == ViewerMode::Edit && mode != ViewerMode::Edit)
+                    continue;
+                if (ui::RailTab(tab.id, tab.icon, i18n::tr(tab.key), active == tab.workspace))
+                    ctx_.app.Edit().SetWorkspace(tab.workspace);
+            }
         }
     }
     ui::EndRibbonRail();
 }
 
+// Open is the command this group is FOR, and the other three are what you do
+// once something is open. So one large button and a column of three small ones
+// rather than five of equal weight: the group was the widest thing on the strip
+// and most of that width was spent saying the same thing four times.
 void Ribbon::BuildDocumentGroup() {
     ViewerApp& app = ctx_.app;
+    static constexpr std::array<const char*, 3> kCommandKeys = {"ribbon.save", "ribbon.export",
+                                                                "ribbon.frames"};
     ui::RibbonGroup(i18n::tr("ribbon.group.document"), ui::Icon::Open, [&] {
         if (ui::RibbonButton("##open", ui::Icon::Open, i18n::tr("ribbon.open")))
             openDialog_.PickAndOpen();
         Tip("menu.file.open");
+
+        const ModelCapabilities caps = app.Exports().Capabilities();
+        const f32 w = ColumnWidth(kCommandKeys.data(), static_cast<i32>(kCommandKeys.size()));
+        ui::BeginRibbonRows(3, 0.0f);
 
         // Save As writes a model back in its own format: MDX/MDL, a `.m3` through
         // the M3 writer, or an effect copied verbatim. A `.m2` has no writer, so the
         // button greys out rather than opening a dialog that can only fail at the
         // end — and it asks the SOURCE, because a `.wem` opened as any of these is
         // that model.
-        const ModelCapabilities caps = app.Exports().Capabilities();
-        if (ui::RibbonButton("##saveas", ui::Icon::Save, i18n::tr("ribbon.save"), caps.saveAsMdx || caps.saveM3))
+        if (ui::RibbonSmallButton("##saveas", ui::Icon::Save, i18n::tr("ribbon.save"),
+                                  caps.saveAsMdx || caps.saveM3, false, w))
             exportDialogs_.SaveAs();
         Tip("menu.file.save_as");
 
         // Separate from Save As: everything behind this one CONVERTS. Every model
         // this build draws can be written to WEM, which is why the button is gated
         // on the model's source; the game targets keep their own gates inside.
-        const bool openExport =
-            ui::RibbonButton("##export", ui::Icon::Export, i18n::tr("ribbon.export"), caps.exportWem);
+        const bool openExport = ui::RibbonSmallButton("##export", ui::Icon::Export,
+                                                      i18n::tr("ribbon.export"), caps.exportWem,
+                                                      false, w);
         const ui::PopupAnchor exportAnchor = ui::ItemPopupAnchor();
         if (openExport)
             ImGui::OpenPopup("##exportmenu");
@@ -172,14 +235,192 @@ void Ribbon::BuildDocumentGroup() {
 
         const bool hasModel = !app.Documents().ActiveState().modelPath.empty();
         const bool hasAnims = hasModel && !app.Playback().SequenceNames().empty();
-        if (ui::RibbonButton("##frames", ui::Icon::Frames, i18n::tr("ribbon.frames"), hasAnims,
-                             exportWindow_.IsOpen())) {
+        if (ui::RibbonSmallButton("##frames", ui::Icon::Frames, i18n::tr("ribbon.frames"), hasAnims,
+                                  exportWindow_.IsOpen(), w)) {
             if (exportWindow_.IsOpen())
                 exportWindow_.Close();
             else
                 exportWindow_.Open(app.Playback().ActiveSequence());
         }
         Tip("menu.file.export_frames");
+
+        ui::EndRibbonRows();
+    });
+}
+
+// Its own group rather than a tail on Document (EDIT_MODE_DESIGN.md §4): in
+// Preview it is one command, and in Edit Mode it is the three that are about the
+// buffer — which is a different thing from the four that are about the file.
+void Ribbon::BuildEditGroup() {
+    ViewerApp& app = ctx_.app;
+    static constexpr std::array<const char*, 3> kEditKeys = {"ribbon.apply", "edit.undo",
+                                                             "edit.redo"};
+    ui::RibbonGroup(i18n::tr("ribbon.group.edit"), ui::Icon::Nodes, [&] {
+        if (Mode() != ViewerMode::Edit) {
+            // Greyed out with no reason is the support question this avoids: the
+            // tooltip says WHICH of §1.1's three conditions failed.
+            const ModelCapabilities caps = app.Exports().Capabilities();
+            if (ui::RibbonButton("##editmodel", ui::Icon::Nodes, i18n::tr("ribbon.edit"),
+                                 caps.editable))
+                app.Edit().Enter();
+            Tip(caps.editable ? "ribbon.edit.tip" : caps.editRefusalKey);
+            return;
+        }
+
+        edit::EditSession* session = app.Edit().Session();
+        const f32 w = ColumnWidth(kEditKeys.data(), static_cast<i32>(kEditKeys.size()));
+        ui::BeginRibbonRows(3, 0.0f);
+
+        // Apply is the one command with teeth: it rebuilds the actor from the
+        // buffer NOW instead of waiting for §10's policy.
+        const bool stale = session && session->Stale();
+        if (ui::RibbonSmallButton("##apply", ui::Icon::Restart, i18n::tr("ribbon.apply"), stale,
+                                  false, w))
+            app.Edit().Apply();
+        if (ImGui::IsItemHovered()) {
+            char tip[160];
+            std::snprintf(tip, sizeof(tip), i18n::tr("ribbon.apply.tip"),
+                          session ? static_cast<int>(session->PendingEdits()) : 0);
+            ImGui::SetTooltip("%s", tip);
+        }
+
+        // The keys do the same through ViewerUI::HandleShortcuts; these are here
+        // because a command with no button is a command the user has to be told
+        // about, and because the pair is where the journal's state shows.
+        if (ui::RibbonSmallButton("##undo", ui::Icon::Undo, i18n::tr("edit.undo"),
+                                  session && session->CanUndo(), false, w))
+            session->Undo();
+        Tip("edit.undo.tip");
+        if (ui::RibbonSmallButton("##redo", ui::Icon::Redo, i18n::tr("edit.redo"),
+                                  session && session->CanRedo(), false, w))
+            session->Redo();
+        Tip("edit.redo.tip");
+
+        ui::EndRibbonRows();
+    });
+}
+
+// ---- The Nodes workspace ----------------------------------------------------
+
+// Four commands in a two-by-two block rather than four large buttons: they are
+// a set, and a row of four would push the Transform group off the strip on a
+// laptop.
+void Ribbon::BuildSelectionGroup() {
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    ui::RibbonGroup(i18n::tr("ribbon.group.selection"), ui::Icon::Nodes, [&] {
+        wem::NodeTree* tree = session ? session->Nodes() : nullptr;
+        ImGui::BeginDisabled(tree == nullptr);
+        const f32 w = ui::kEditSelectButtonWidth;
+        ui::BeginRibbonRows(2, 0.0f);
+        ui::RibbonRow("");
+        if (ImGui::Button(i18n::tr("edit.select_all"), ImVec2(w, 0.0f)) && tree) {
+            std::vector<u32> all(tree->size());
+            for (u32 i = 0; i < tree->size(); ++i)
+                all[i] = i;
+            session->Selection().SetAll(all);
+        }
+        ImGui::SameLine();
+        if (ImGui::Button(i18n::tr("edit.select_invert"), ImVec2(w, 0.0f)) && tree)
+            session->Selection().Invert(tree->size());
+        ui::RibbonRow("");
+        if (ImGui::Button(i18n::tr("edit.select_none"), ImVec2(w, 0.0f)) && session)
+            session->Selection().Clear();
+        ImGui::SameLine();
+        if (ImGui::Button(i18n::tr("edit.select_subtree"), ImVec2(w, 0.0f)) && tree) {
+            std::vector<u32> under;
+            for (const u32 root : session->Selection().Nodes())
+                for (const u32 node : tree->subtree(root))
+                    under.push_back(node);
+            session->Selection().AddAll(under);
+        }
+        ui::EndRibbonRows();
+        ImGui::EndDisabled();
+    });
+}
+
+void Ribbon::BuildTransformGroup() {
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    static constexpr std::array<const char*, 2> kSpaceRowKeys = {"edit.space", "edit.snap"};
+    ui::RibbonGroup(i18n::tr("ribbon.group.transform"), ui::Icon::Move, [&] {
+        ImGui::BeginDisabled(session == nullptr);
+        edit::TransformOptions fallback;
+        edit::TransformOptions& opts = session ? session->Gizmo() : fallback;
+
+        if (ui::RibbonButton("##move", ui::Icon::Move, i18n::tr("edit.move"), true,
+                             opts.tool == edit::TransformTool::Move))
+            opts.tool = edit::TransformTool::Move;
+        if (ui::RibbonButton("##rotate", ui::Icon::Rotate, i18n::tr("edit.rotate"), true,
+                             opts.tool == edit::TransformTool::Rotate))
+            opts.tool = edit::TransformTool::Rotate;
+
+        ui::BeginRibbonRows(
+            2, RowLabelWidth(kSpaceRowKeys.data(), static_cast<i32>(kSpaceRowKeys.size())));
+        static constexpr std::array<const char*, 3> kSpaceKeys = {
+            "edit.space.local", "edit.space.parent", "edit.space.world"};
+        i32 space = static_cast<i32>(opts.space);
+        ui::RibbonRow(i18n::tr("edit.space"));
+        ImGui::SetNextItemWidth(ui::kEditSpaceComboWidth);
+        if (ui::KeyCombo("##editspace", space, kSpaceKeys))
+            opts.space = static_cast<edit::TransformSpace>(space);
+
+        // One row for both snaps: which one is live follows the tool, so a
+        // second row would sit disabled half the time for no information.
+        const bool rotating = opts.tool == edit::TransformTool::Rotate;
+        ui::RibbonRow(i18n::tr("edit.snap"));
+        bool on = rotating ? opts.snapRotate : opts.snapTranslate;
+        if (ImGui::Checkbox("##editsnap", &on))
+            (rotating ? opts.snapRotate : opts.snapTranslate) = on;
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(ui::kEditSnapStepWidth);
+        f32 step = rotating ? opts.rotateStepDeg : opts.translateStep;
+        if (ImGui::DragFloat("##editsnapstep", &step, rotating ? 1.0f : 0.25f, 0.0f, 0.0f,
+                             rotating ? "%.0f deg" : "%.2f")) {
+            step = std::max(step, rotating ? 1.0f : 0.01f);
+            (rotating ? opts.rotateStepDeg : opts.translateStep) = step;
+        }
+        ui::EndRibbonRows();
+        ImGui::EndDisabled();
+    });
+}
+
+void Ribbon::BuildDisplayGroup() {
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    ui::RibbonGroup(i18n::tr("ribbon.group.display"), ui::Icon::Cube, [&] {
+        ImGui::BeginDisabled(session == nullptr);
+        edit::NodeViewOptions fallback;
+        edit::NodeViewOptions& view = session ? session->View() : fallback;
+        // The kind filters gate hover, marquee and drag alike, which is the
+        // point of hiding a family.
+        struct Toggle {
+            const char* key;
+            bool* value;
+        };
+        // Four columns, three rows: ten toggles do not fit three by three, and a
+        // fourth ROW would run into the group captions.
+        const Toggle toggles[] = {
+            {"edit.show.bones", &view.showBones},
+            {"edit.show.helpers", &view.showHelpers},
+            {"edit.show.attachments", &view.showAttachments},
+            {"edit.show.lights", &view.showLights},
+            {"edit.show.cameras", &view.showCameras},
+            {"edit.show.emitters", &view.showEmitters},
+            {"edit.show.events", &view.showEvents},
+            {"edit.show.collision", &view.showCollision},
+            {"edit.show.labels", &view.showLabels},
+            // Last because it is not a kind: it is what the depth buffer is
+            // allowed to do to the ones above it.
+            {"edit.show.xray", &view.xray},
+        };
+        ui::BeginRibbonRows(3, 0.0f);
+        for (i32 i = 0; i < 10; ++i) {
+            if (i % 4 == 0)
+                ui::RibbonRow("");
+            else
+                ImGui::SameLine();
+            ImGui::Checkbox(i18n::tr(toggles[i].key), toggles[i].value);
+        }
+        ui::EndRibbonRows();
+        ImGui::EndDisabled();
     });
 }
 
@@ -191,12 +432,18 @@ void Ribbon::BuildPlaybackGroup() {
     ui::RibbonGroup(i18n::tr("ribbon.group.playback"), ui::Icon::Play, [&] {
         const bool paused = playback.IsPaused();
         if (ui::RibbonButton("##transport.toggle", paused ? ui::Icon::Play : ui::Icon::Pause,
-                             i18n::tr(paused ? "toolbar.play" : "toolbar.pause")))
+                             i18n::tr(paused ? "toolbar.play" : "toolbar.pause"))) {
+            // A posed model must come from the current buffer (§10).
+            if (paused)
+                ctx_.app.Edit().SyncIfStale();
             playback.SetPaused(!paused);
+        }
         Tip(paused ? "toolbar.play.tip" : "toolbar.pause.tip");
 
-        if (ui::RibbonButton("##transport.restart", ui::Icon::Restart, i18n::tr("toolbar.restart")))
+        if (ui::RibbonButton("##transport.restart", ui::Icon::Restart, i18n::tr("toolbar.restart"))) {
+            ctx_.app.Edit().SyncIfStale();
             playback.RestartPlayback();
+        }
         Tip("toolbar.restart.tip");
 
         // Beside the transport because it is the rest of that control: an `.m3`

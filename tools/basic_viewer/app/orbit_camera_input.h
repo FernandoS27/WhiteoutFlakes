@@ -1,8 +1,18 @@
 #pragma once
 
 // ============================================================================
-// Mouse and scroll input steering the active scene's orbital camera: left drag
-// rotates, right drag pans, middle drag and the wheel zoom.
+// Mouse and scroll input steering the active scene's orbital camera:
+//
+//     right drag   orbit
+//     left drag    pan — unless an editor has claimed the button, and then it
+//                  is that editor's (selection, marquee, gizmo)
+//     middle drag  pan
+//     wheel        zoom
+//
+// Orbit is on the RIGHT button because the left one is the only button a
+// selection can be made with, and an editor that has to fight the camera for it
+// is an editor nobody can orbit. Pan is on both of the others, so the button
+// that is free in Edit Mode does the thing the left one stopped doing.
 //
 // ImGui's GLFW backend already routes the same events into ImGui, so anything
 // ImGui wants (a click in a panel, the ViewCube's invisible button) never
@@ -28,9 +38,21 @@ public:
     void OnCursorPos(f64 x, f64 y);
     void OnScroll(f64 yoffset);
 
+    /// The node editor owns the LEFT button this frame (EDIT_MODE_DESIGN.md
+    /// §7.1). Published once per frame by the host; the callbacks that read it
+    /// fire during `glfwPollEvents`, so it is the previous frame's answer — the
+    /// same one-frame lag `WantCaptureMouse` already has here, and invisible at
+    /// 60 Hz. The right and middle buttons are never claimed: orbit and pan must
+    /// not be stolen by an editor that happens to have a node under the
+    /// pointer.
+    void SetEditorCapture(bool on) {
+        editorCapture_ = on;
+    }
+
 private:
     renderer::RenderService& service_;
     const PlaybackController& playback_;
+    bool editorCapture_ = false;
     bool lmbDown_ = false;
     bool rmbDown_ = false;
     bool mmbDown_ = false;

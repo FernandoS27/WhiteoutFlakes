@@ -17,6 +17,7 @@
 #include "documents/document_loader.h"
 #include "documents/document_manager.h"
 #include "documents/playback_controller.h"
+#include "edit/edit_document.h"
 #include "export/model_export_service.h"
 #include "features/game_features.h"
 #include "io/load_task.h"
@@ -104,6 +105,13 @@ public:
     const DocumentLoader& Loader() const {
         return loader_;
     }
+    /// Edit Mode: the gate, the buffer, and when the actor catches up with it.
+    EditService& Edit() {
+        return edit_;
+    }
+    const EditService& Edit() const {
+        return edit_;
+    }
     StorageSession& Session() {
         return session_;
     }
@@ -149,6 +157,7 @@ private:
     DocumentManager documents_;
     PlaybackController playback_;
     DocumentLoader loader_;
+    EditService edit_;
     GameFeatures features_;
     ModelExportService exports_;
     CaptureController capture_;

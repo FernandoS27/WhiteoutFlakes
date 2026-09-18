@@ -10,11 +10,15 @@
 // nothing, because each document keeps its own.
 // ============================================================================
 
+#include "edit/edit_session.h"
 #include "render_target.h"
 #include "whiteout/flakes/display.h"
 #include "whiteout/flakes/types.h"
 
+#include <whiteout/models/wem/profile.h>
+
 #include <filesystem>
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
@@ -22,8 +26,21 @@
 namespace whiteout::flakes::renderer {
 using SceneId = u32;
 }
+namespace whiteout::flakes::io {
+struct WemDocument;
+}
 
 namespace whiteout::flakes {
+
+/// Whether this document has a live `wem::Document` behind it
+/// (EDIT_MODE_DESIGN.md §1). Independent of @ref Workspace: a document in Edit
+/// mode showing the Preview workspace is still editable, it is just not showing
+/// the editor chrome.
+enum class ViewerMode : u8 { Preview, Edit };
+
+/// Which rail tab is selected. Only meaningful in `Edit`; later workspaces
+/// (Geometry, Materials, Animation, Looks) append here.
+enum class Workspace : u8 { Preview, Nodes };
 
 /// One extra play the Animation window layers under the sequence dropdown.
 struct AnimTrackInfo {
@@ -77,6 +94,34 @@ struct DocumentState {
     /// The last animation-time sample, so the ticker's parent delta needs no
     /// second clock.
     i32 lastParentTimeMs = 0;
+
+    // ---- Edit Mode (EDIT_MODE_DESIGN.md) ----
+    ViewerMode mode = ViewerMode::Preview;
+    Workspace workspace = Workspace::Preview;
+    /// The edit buffer, once this document has been converted. Owning it here
+    /// is what makes Edit Mode per tab: one tab can be editing a footman while
+    /// the next previews an `.m3`. Held by pointer so a Preview document costs
+    /// nothing, and by value-complete type so the implicit destructor works.
+    std::unique_ptr<edit::EditSession> edit;
+    /// The Nodes workspace saved these before it stopped the clock and the
+    /// cloth solver, and puts them back on the way out (§5).
+    bool restoreCloth = false;
+    bool restorePlaying = false;
+    /// How long the last rebuild from the buffer took, and how long since the
+    /// last committed edit. §10's budget is measured, not assumed.
+    f32 lastRebuildMs = 0.0f;
+    f32 sinceLastEdit = 0.0f;
+    /// Cleared once a rebuild ran over budget: the viewer stops rebuilding this
+    /// document on its own and the Apply button lights instead.
+    bool autoRebuild = true;
+
+    /// The interchange document this tab was opened from and the profile it was
+    /// picked at, kept because §1.1's predicate asks the document rather than
+    /// the adapter — a `.wem` of an `.m3` opened as Warcraft III is drawn
+    /// through an `MdxModelAdapter` too. Null for a native model.
+    std::shared_ptr<io::WemDocument> interchangeDocument;
+    ::whiteout::models::wem::ProfileId interchangeProfile =
+        ::whiteout::models::wem::ProfileId::Count;
 };
 
 struct Document {

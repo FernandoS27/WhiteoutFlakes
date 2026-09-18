@@ -706,8 +706,10 @@ FrameState MdxModelAdapter::Evaluate(const ::whiteout::flakes::PoseRequest& req)
     FrameState fs;
 
     std::vector<Matrix44f> boneWorld, allNodes;
+    // A negative sequence is the bind pose (pose_request.h). MDX answers it by
+    // sampling nothing rather than by sampling at t = 0: see MdxHierarchy.
     hierarchy_.Evaluate(timeMs, seqStart, seqEnd, model_.globalSequences, boneWorld, allNodes,
-                        &cameraPos, globalTimeMs);
+                        &cameraPos, globalTimeMs, /*bindPose=*/sequenceIdx < 0);
 
     fs.boneWorldMatrices = std::move(allNodes);
 

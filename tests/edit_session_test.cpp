@@ -1,0 +1,330 @@
+// ============================================================================
+// G0 — the scope gate and the edit buffer (EDIT_MODE_DESIGN.md §15, G0).
+//
+// §1.1's predicate first, because it is the one thing every other part of Edit
+// Mode is downstream of:
+//
+//   Editable(document, profile) :=
+//         profile is Wc3Classic or Wc3Reforged
+//      && document.carries(profile)
+//      && document.models[0].nodes.rig == PivotRelative
+//
+// Four refusals, each with its own reason — "Edit is greyed out" with no reason
+// is the support question the design is trying not to generate.
+//
+// Then the buffer: journal undo/redo returns the document to a byte-identical
+// reflection of itself, revision and staleness transition the way the Apply
+// button and §10's rebuild policy read them, and the selection ops behave
+// against a known tree.
+//
+// Device-free: every fixture is built in memory.
+// ============================================================================
+
+#include "edit/edit_scope.h"
+#include "edit/edit_session.h"
+
+#include <whiteout/models/wem/converters.h>
+#include <whiteout/models/wem/document.h>
+#include <whiteout/models/mdx/structures.h>
+
+#include <catch2/catch_test_macros.hpp>
+
+#include <string>
+#include <vector>
+
+using namespace whiteout;
+using namespace whiteout::flakes;
+namespace wem = ::whiteout::models::wem;
+
+namespace {
+
+mdx::Node MdxNode(const std::string& name, u32 objectId, mdx::Node::NodeType type,
+                  u32 parent = mdx::Node::NO_PARENT) {
+    mdx::Node node;
+    node.name = name;
+    node.objectId = objectId;
+    node.parentId = parent;
+    node.type = type;
+    return node;
+}
+
+/// The smallest Warcraft III model that has a tree worth editing: a root bone,
+/// a child bone and an attachment hanging off the root.
+mdx::Model TinyModel() {
+    mdx::Model model;
+    model.version = 800;
+    model.modelName = "edit_fixture";
+    model.modelExtent.minimum = Vector3f{-1, -1, 0};
+    model.modelExtent.maximum = Vector3f{1, 1, 2};
+    model.modelExtent.boundsRadius = 2.0f;
+
+    mdx::Texture texture;
+    texture.fileName = "textures\\white.blp";
+    model.textures.push_back(texture);
+
+    mdx::Layer layer;
+    layer.filterMode = mdx::Layer::FilterMode::None;
+    layer.textureId = 0;
+    layer.alpha = 1.0f;
+    mdx::Material material;
+    material.layers.push_back(layer);
+    model.materials.push_back(material);
+
+    mdx::Geoset geoset;
+    geoset.vertexPositions = {{-1, -1, 0}, {1, -1, 0}, {1, 1, 0}, {-1, 1, 0}};
+    geoset.vertexNormals = {{0, 0, 1}, {0, 0, 1}, {0, 0, 1}, {0, 0, 1}};
+    geoset.textureCoordinateSets.push_back({{0, 0}, {1, 0}, {1, 1}, {0, 1}});
+    geoset.faces = {0, 1, 2, 0, 2, 3};
+    geoset.faceTypeGroups = {4};
+    geoset.faceGroups = {6};
+    geoset.vertexGroups = {0, 0, 1, 1};
+    geoset.matrixGroups = {1, 1};
+    geoset.matrixIndices = {0, 1};
+    geoset.materialId = 0;
+    geoset.extent = model.modelExtent;
+    model.geosets.push_back(std::move(geoset));
+
+    mdx::Bone root;
+    root.node = MdxNode("root", 0, mdx::Node::NodeType::Bone);
+    mdx::Bone child;
+    child.node = MdxNode("child", 1, mdx::Node::NodeType::Bone, 0);
+    model.bones.push_back(std::move(root));
+    model.bones.push_back(std::move(child));
+
+    mdx::Attachment attachment;
+    attachment.node = MdxNode("hand ref", 2, mdx::Node::NodeType::Attachment, 0);
+    attachment.attachmentId = 0;
+    model.attachments.push_back(std::move(attachment));
+
+    model.pivotPoints = {{0, 0, 0}, {0, 0, 40}, {6, 0, 20}};
+
+    mdx::Sequence sequence;
+    sequence.name = "Stand";
+    sequence.intervalStart = 0;
+    sequence.intervalEnd = 1000;
+    model.sequences.push_back(std::move(sequence));
+    return model;
+}
+
+wem::Document Wc3Document() {
+    wem::MdxConverter converter;
+    wem::Result<wem::Document> exported = converter.fromMdx(TinyModel());
+    REQUIRE(exported.ok());
+    return std::move(*exported);
+}
+
+} // namespace
+
+// ---------------------------------------------------------------------------
+// §1.1 — the scope
+// ---------------------------------------------------------------------------
+
+TEST_CASE("only the two Warcraft III profiles are in scope", "[edit]") {
+    for (u32 i = 0; i < static_cast<u32>(wem::ProfileId::Count); ++i) {
+        const auto profile = static_cast<wem::ProfileId>(i);
+        const bool wanted =
+            profile == wem::ProfileId::Wc3Classic || profile == wem::ProfileId::Wc3Reforged;
+        INFO(wem::Profile(profile).name);
+        CHECK(edit::EditableProfile(profile) == wanted);
+    }
+}
+
+TEST_CASE("a Warcraft III document is editable, and says why when it is not", "[edit]") {
+    const wem::Document document = Wc3Document();
+    // `fromMdx` declares what it drew, so the document carries at least one of
+    // the two, and produces a PivotRelative tree.
+    REQUIRE(document.carries(document.defaultProfile));
+    REQUIRE(edit::EditableProfile(document.defaultProfile));
+    CHECK(edit::EditRefusalFor(document, document.defaultProfile) == edit::EditRefusal::None);
+
+    SECTION("a profile out of scope") {
+        CHECK(edit::EditRefusalFor(document, wem::ProfileId::Sc2) == edit::EditRefusal::Profile);
+        CHECK(edit::EditRefusalFor(document, wem::ProfileId::Wow) == edit::EditRefusal::Profile);
+        CHECK(edit::EditRefusalFor(document, wem::ProfileId::Generic) ==
+              edit::EditRefusal::Profile);
+    }
+
+    SECTION("shown as a profile it does not carry — a derive") {
+        // The picture would come from a scratch copy `DeriveProfile` made, and
+        // the overlay would draw markers from a document nobody is holding.
+        wem::Document derived = document;
+        const wem::ProfileId missing = derived.carries(wem::ProfileId::Wc3Reforged)
+                                           ? wem::ProfileId::Wc3Classic
+                                           : wem::ProfileId::Wc3Reforged;
+        REQUIRE_FALSE(derived.carries(missing));
+        CHECK(edit::EditRefusalFor(derived, missing) == edit::EditRefusal::Derived);
+    }
+
+    SECTION("drawn through a skeleton retarget") {
+        wem::Document retargeted = document;
+        retargeted.models.front().nodes.rig = wem::RigConvention::ExplicitBind;
+        CHECK(edit::EditRefusalFor(retargeted, retargeted.defaultProfile) ==
+              edit::EditRefusal::Retargeted);
+    }
+
+    SECTION("nothing to edit") {
+        wem::Document empty = document;
+        empty.models.clear();
+        CHECK(edit::EditRefusalFor(empty, empty.defaultProfile) == edit::EditRefusal::NoModel);
+    }
+}
+
+TEST_CASE("every refusal names a reason and an acceptance does not", "[edit]") {
+    for (const edit::EditRefusal refusal :
+         {edit::EditRefusal::Profile, edit::EditRefusal::Derived, edit::EditRefusal::Retargeted,
+          edit::EditRefusal::NoModel}) {
+        const std::string key = edit::EditRefusalKey(refusal);
+        INFO(key);
+        CHECK_FALSE(key.empty());
+        CHECK(key.rfind("edit.refused.", 0) == 0);
+    }
+    CHECK(std::string(edit::EditRefusalKey(edit::EditRefusal::None)).empty());
+}
+
+// ---------------------------------------------------------------------------
+// §3 — the buffer
+// ---------------------------------------------------------------------------
+
+namespace {
+
+edit::EditSession MakeSession() {
+    wem::Document document = Wc3Document();
+    const wem::ProfileId profile = document.defaultProfile;
+    return edit::EditSession(std::move(document), profile);
+}
+
+/// Every value an edit can touch, so "byte-identical reflection" is a claim a
+/// test can make rather than a hope.
+std::vector<f32> Fingerprint(const wem::NodeTree& tree) {
+    std::vector<f32> out;
+    for (const wem::Node& node : tree.nodes) {
+        out.insert(out.end(), {node.pivot.x, node.pivot.y, node.pivot.z});
+        out.insert(out.end(), {node.local.translation.x, node.local.translation.y,
+                               node.local.translation.z});
+        out.insert(out.end(), {node.local.rotation.x, node.local.rotation.y, node.local.rotation.z,
+                               node.local.rotation.w});
+        out.insert(out.end(), {node.local.scale.x, node.local.scale.y, node.local.scale.z});
+        for (const wem::Transform& pose : node.poses)
+            out.insert(out.end(), {pose.translation.x, pose.translation.y, pose.translation.z,
+                                   pose.rotation.x, pose.rotation.y, pose.rotation.z,
+                                   pose.rotation.w, pose.scale.x, pose.scale.y, pose.scale.z});
+        for (const Matrix44f& m : node.poseMatrices)
+            for (int r = 0; r < 4; ++r)
+                for (int c = 0; c < 4; ++c)
+                    out.push_back(m.data[r][c]);
+    }
+    return out;
+}
+
+wem::Transform Moved(f32 z) {
+    wem::Transform t;
+    t.translation = Vector3f{0, 0, z};
+    return t;
+}
+
+} // namespace
+
+TEST_CASE("undo and redo return the document to what it was", "[edit]") {
+    edit::EditSession session = MakeSession();
+    wem::NodeTree* tree = session.Nodes();
+    REQUIRE(tree != nullptr);
+    REQUIRE(tree->size() >= 3);
+
+    const std::vector<f32> original = Fingerprint(*tree);
+
+    REQUIRE(session.Commit(edit::SetNodeLocal(*tree, 1, Moved(70.0f))));
+    const std::vector<f32> edited = Fingerprint(*tree);
+    CHECK(edited != original);
+
+    REQUIRE(session.Undo());
+    CHECK(Fingerprint(*tree) == original);
+    REQUIRE(session.Redo());
+    CHECK(Fingerprint(*tree) == edited);
+    REQUIRE(session.Undo());
+    CHECK(Fingerprint(*tree) == original);
+
+    CHECK_FALSE(session.CanUndo());
+    CHECK_FALSE(session.Undo());
+}
+
+TEST_CASE("an undone branch is dropped by the next edit", "[edit]") {
+    edit::EditSession session = MakeSession();
+    wem::NodeTree* tree = session.Nodes();
+    REQUIRE(session.Commit(edit::SetNodeLocal(*tree, 1, Moved(70.0f))));
+    REQUIRE(session.Undo());
+    REQUIRE(session.CanRedo());
+    REQUIRE(session.Commit(edit::SetNodeLocal(*tree, 1, Moved(90.0f))));
+    CHECK_FALSE(session.CanRedo());
+    CHECK(session.JournalSize() == 1);
+}
+
+TEST_CASE("the revision is the whole staleness story", "[edit]") {
+    edit::EditSession session = MakeSession();
+    wem::NodeTree* tree = session.Nodes();
+    CHECK_FALSE(session.Stale());
+    CHECK(session.PendingEdits() == 0);
+
+    REQUIRE(session.Commit(edit::SetNodeLocal(*tree, 1, Moved(70.0f))));
+    CHECK(session.Stale());
+    CHECK(session.PendingEdits() == 1);
+
+    // An undo is a change too: the picture on screen is no longer what the
+    // buffer holds, so it has to be rebuilt to catch up.
+    REQUIRE(session.Undo());
+    CHECK(session.Stale());
+    CHECK(session.PendingEdits() == 2);
+
+    session.MarkBuilt();
+    CHECK_FALSE(session.Stale());
+    CHECK(session.PendingEdits() == 0);
+
+    // A drag that ended where it started is not an edit at all.
+    CHECK_FALSE(session.Commit(edit::SetNodeLocal(*tree, 1, tree->nodes[1].local)));
+    CHECK_FALSE(session.Stale());
+}
+
+TEST_CASE("the selection is a set with a primary", "[edit]") {
+    edit::NodeSelection selection;
+    CHECK(selection.Empty());
+    CHECK(selection.Primary() == wem::kInvalidNode);
+
+    selection.Set(4);
+    CHECK(selection.Count() == 1);
+    CHECK(selection.Primary() == 4);
+
+    selection.Add(2);
+    CHECK(selection.Count() == 2);
+    CHECK(selection.Primary() == 2);
+    // Ascending and deduplicated, so a caller can rely on the order.
+    CHECK(selection.Nodes() == std::vector<u32>{2, 4});
+    selection.Add(2);
+    CHECK(selection.Count() == 2);
+
+    selection.Toggle(4);
+    CHECK(selection.Count() == 1);
+    CHECK(selection.Contains(2));
+    CHECK_FALSE(selection.Contains(4));
+    selection.Toggle(4);
+    CHECK(selection.Primary() == 4);
+
+    selection.Invert(6);
+    CHECK(selection.Nodes() == std::vector<u32>{0, 1, 3, 5});
+    CHECK(selection.Primary() == 0);
+
+    // The primary follows the set out rather than dangling at a node nobody
+    // selected any more.
+    selection.Remove(0);
+    CHECK(selection.Primary() == 1);
+    selection.Clear();
+    CHECK(selection.Primary() == wem::kInvalidNode);
+}
+
+TEST_CASE("the buffer is one model and says which", "[edit]") {
+    // `fromMdx` produces exactly one Model; only Diablo III fills `models[]`
+    // with more, and its re-open path builds `models.front()` and stops (§14.1).
+    edit::EditSession session = MakeSession();
+    CHECK(session.ModelIndex() == 0);
+    CHECK(session.Document().models.size() == 1);
+    CHECK(session.Nodes() == &session.Document().models.front().nodes);
+    CHECK(edit::EditableProfile(session.Profile()));
+}

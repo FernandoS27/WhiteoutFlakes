@@ -57,6 +57,11 @@ public:
     /// cloth shares no geometry with a rigid body.
     void RenderClothOverlay();
     void RenderLightMarkers();
+    /// The host's own world-space lines (scene_overlay.h): whatever the active
+    /// scene's `SceneOverlay` holds, depth-tested half first. Nothing here
+    /// decides what they are — the node editor's rig is the first caller, and
+    /// the renderer is not told that is what it is drawing.
+    void RenderSceneOverlay();
 
 private:
     bool CreateGridResources();

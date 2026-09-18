@@ -2521,6 +2521,10 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
         rs_.Debug().RenderClothOverlay();
     if (rs_.Settings().ShowLights())
         rs_.Debug().RenderLightMarkers();
+    // The host's own lines, last of the scene overlays and gated by nothing but
+    // whether it put any there: no setting to forget to turn on, and an empty
+    // overlay is an empty draw list (scene_overlay.h).
+    rs_.Debug().RenderSceneOverlay();
 
     // SD path lands the scene directly on the swap chain backbuffer, so
     // ImGui draws stay inside this render pass. In HD mode the equivalent

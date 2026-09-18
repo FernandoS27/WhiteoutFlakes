@@ -540,7 +540,7 @@ void MdxHierarchy::Evaluate(i32 timeMs, i32 seqStart, i32 seqEnd,
                             const std::vector<u32>& globalSequences,
                             std::vector<Matrix44f>& boneWorldMatrices,
                             std::vector<Matrix44f>& allNodeMatrices, const Vector3f* cameraPos,
-                            i32 globalTimeMs) const {
+                            i32 globalTimeMs, bool bindPose) const {
     i32 nc = (i32)nodes_.size();
     allNodeMatrices.resize(nc);
 
@@ -578,14 +578,16 @@ void MdxHierarchy::Evaluate(i32 timeMs, i32 seqStart, i32 seqEnd,
         return e;
     };
 
+    // At the rest pose a node contributes nothing: the pivot chain IS the bind
+    // for this rig, so every track answers with its default (see the header).
     auto evalVec3 = [&](const Track<Vector3f>* tr, const Vector3f& def) {
-        if (!tr)
+        if (!tr || bindPose)
             return def;
         auto e = effTime(tr);
         return EvaluateTrackVec3(*tr, e.time, e.start, e.end, def);
     };
     auto evalQuat = [&](const Track<Quaternion>* tr, const Quaternion& def) {
-        if (!tr)
+        if (!tr || bindPose)
             return def;
         auto e = effTime(tr);
         return EvaluateTrackQuat(*tr, e.time, e.start, e.end, def);

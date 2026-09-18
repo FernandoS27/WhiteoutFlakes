@@ -1,6 +1,7 @@
 #include "ui/export_dialogs.h"
 
 #include "app/viewer_app.h"
+#include "edit/edit_document.h"
 #include "documents/model_formats.h"
 #include "export/mdx_save.h"
 #include "export/model_export_service.h"
@@ -52,6 +53,9 @@ ExportDialogs::ExportDialogs(UiContext& ctx) : ctx_(ctx) {}
 
 void ExportDialogs::SaveAs() {
     ViewerApp& app = ctx_.app;
+    // The write comes from whatever is on screen, so the picture must not
+    // be behind the edit buffer when it runs (EDIT_MODE_DESIGN.md §10).
+    app.Edit().SyncIfStale();
     if (app.Exports().Capabilities().saveM3) {
         SaveM3();
         return;
@@ -93,6 +97,7 @@ void ExportDialogs::SaveM3() {
 // ---- Export -------------------------------------------------------------------
 
 void ExportDialogs::ExportWem() {
+    ctx_.app.Edit().SyncIfStale();
     const nfdu8filteritem_t filter[] = {{"WEM model", "wem"}};
     const std::filesystem::path target = PickSaveTarget(filter);
     if (!target.empty())
@@ -104,6 +109,7 @@ void ExportDialogs::ExportWem() {
 // has choices Save As does not: the generation decides both the material
 // vocabulary and the texture container. See mdx_export.h.
 void ExportDialogs::ExportMdx() {
+    ctx_.app.Edit().SyncIfStale();
     const nfdu8filteritem_t filter[] = {{"Warcraft III model", "mdx"}};
     if (std::filesystem::path target = PickSaveTarget(filter); !target.empty())
         mdx_.Open(std::move(target));
@@ -111,6 +117,7 @@ void ExportDialogs::ExportMdx() {
 
 // The MDX export one game over. See m3_export.h.
 void ExportDialogs::ExportM3() {
+    ctx_.app.Edit().SyncIfStale();
     const nfdu8filteritem_t filter[] = {{"StarCraft II model", "m3"}};
     if (std::filesystem::path target = PickSaveTarget(filter); !target.empty())
         m3_.Open(std::move(target));
@@ -119,6 +126,7 @@ void ExportDialogs::ExportM3() {
 // Out of the Blizzard family: any model WEM reads, lowered to metallic-roughness
 // for Blender and everything else. See gltf_export.h and GLTF_DESIGN.md.
 void ExportDialogs::ExportGltf() {
+    ctx_.app.Edit().SyncIfStale();
     const nfdu8filteritem_t filter[] = {{"glTF binary", "glb"}, {"glTF text", "gltf"}};
     if (std::filesystem::path target = PickSaveTarget(filter); !target.empty())
         gltf_.Open(std::move(target));

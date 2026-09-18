@@ -1,0 +1,58 @@
+#pragma once
+
+// ============================================================================
+// The Nodes workspace's marker geometry, as world-space lines
+// (EDIT_MODE_DESIGN.md §5.2).
+//
+// A marker used to be a glyph in screen space, drawn over the model whatever
+// stood in front of it. A bone that is inside the mesh it drives then reads the
+// same as one in front of it, and a rig is a picture of depth. So the bodies
+// are real 3D shapes now — an octahedral fin per bone, a dummy's box per
+// helper, the collider's own wireframe — submitted to the scene and tested
+// against its depth buffer, the way 3ds Max draws the same three things.
+//
+// Device-free on purpose: a `renderer::SceneOverlay` is a pair of vectors, so
+// the gate builds exactly the geometry the viewport does rather than a copy of
+// it. Nothing here touches ImGui, the camera or an actor — the caller projects,
+// this decides what shape goes where.
+// ============================================================================
+
+#include "edit/edit_session.h"
+#include "renderer/scene_overlay.h"
+#include "whiteout/flakes/types.h"
+
+#include <span>
+
+namespace whiteout::flakes::edit {
+
+/// One node as the overlay found it. `unit` is the world size of one marker
+/// unit at that node — the caller derives it from the camera, so a helper's box
+/// keeps its size on screen while a bone keeps its size in the model.
+struct NodeShapeFrame {
+    Matrix44f frame = Matrix44f::identity();
+    f32 unit = 1.0f;
+    bool visible = false;
+};
+
+/// Half the width of the fin drawn for a bone @p length long, at a node whose
+/// marker unit is @p unit. Exposed because the PICKER needs it too: a bone that
+/// is drawn twenty pixels wide and clickable within five is a bone that does
+/// not respond where it looks like it should.
+f32 BoneFinWidth(f32 length, f32 unit);
+
+/// The kind's colour, packed the way `IM_COL32` packs one (0xAABBGGRR), so the
+/// 3D body and the label beside it cannot drift apart.
+u32 NodeKindColorRgba(const wem::Node& node);
+
+/// That colour after the selection state is applied: selected, hovered, both,
+/// and dimmed for a node the model has hidden.
+u32 NodeStateColorRgba(const wem::Node& node, bool selected, bool hovered);
+
+/// Every visible node's body, appended to @p out. Reads `view.xray` to decide
+/// which half of the overlay each line lands in, and nothing else about it —
+/// the kind filter has already been applied to `frames[i].visible`.
+void BuildNodeShapes(const wem::NodeTree& tree, std::span<const NodeShapeFrame> frames,
+                     const NodeSelection& selection, u32 hovered, const NodeViewOptions& view,
+                     renderer::SceneOverlay& out);
+
+} // namespace whiteout::flakes::edit

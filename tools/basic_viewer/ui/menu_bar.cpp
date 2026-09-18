@@ -177,6 +177,15 @@ void MenuBar::BuildFileItems() {
         else
             exportWindow_.Open(app.Playback().ActiveSequence());
     }
+    // The only way out of Edit Mode: it discards the buffer and reloads the file
+    // from disk, so it confirms when the journal is non-empty. There is
+    // deliberately no automatic "back to Preview" — a mode that silently throws
+    // away edits is a bug report (EDIT_MODE_DESIGN.md §2.1).
+    if (app.Documents().ActiveState().mode == ViewerMode::Edit) {
+        ImGui::Separator();
+        if (ImGui::MenuItem(i18n::tr("menu.file.close_editor")))
+            ctx_.closeEditorRequested = true;
+    }
     ImGui::Separator();
     if (ImGui::MenuItem(i18n::tr("menu.file.exit")))
         app.Window().RequestClose();

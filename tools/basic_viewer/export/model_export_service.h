@@ -42,6 +42,13 @@ struct ModelCapabilities {
     bool exportM3 = false;
     /// Any carried profile (GLTF_DESIGN §2): exactly exportWem.
     bool exportGltf = false;
+    /// EDIT_MODE_DESIGN.md §1.1: the document can be opened as an editable
+    /// `wem::Document`. Answered here rather than in the UI so the Edit button
+    /// and the action cannot disagree, the same arrangement `exportWem` already
+    /// has with the Export menu. @ref editRefusalKey says which of the three
+    /// conditions failed, and is empty when none did.
+    bool editable = false;
+    const char* editRefusalKey = "";
 };
 
 /// How one write went, for the log and for a dialog that stays open on failure.

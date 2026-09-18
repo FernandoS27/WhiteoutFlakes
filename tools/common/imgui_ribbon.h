@@ -64,6 +64,11 @@ enum class Icon {
     Storage,  ///< A cylinder: an archive to browse.
     Person,   ///< A head and shoulders: what a character is wearing.
     Cube,     ///< A wireframe box: the 3D view.
+    Nodes,    ///< Three joints and two links: the node tree.
+    Move,     ///< A three-axis cross.
+    Rotate,   ///< A ring around an axis.
+    Undo,     ///< An arrow curving back on itself.
+    Redo,     ///< The same arrow, mirrored.
 };
 
 /// @p size is the box the glyph is drawn to fit, centred on @p centre.
@@ -163,6 +168,18 @@ void RibbonGroup(const char* caption, Icon icon, const std::function<void()>& bo
 /// A large button: the icon over the label, the group's full height. @p active
 /// holds it in its pressed colour (a button that toggles a window).
 bool RibbonButton(const char* id, Icon icon, const char* label, bool enabled = true, bool active = false);
+
+/// A one-row button: the glyph, then the label beside it. What a group is built
+/// from when its commands are worth a word each but not a third of the strip —
+/// three of these stack into the height of one RibbonButton.
+///
+/// Inside BeginRibbonRows/EndRibbonRows, and without RibbonRow: each call takes
+/// its own line. @p width 0 measures the label; pass the column's widest so a
+/// stack of them lines up.
+bool RibbonSmallButton(const char* id, Icon icon, const char* label, bool enabled = true,
+                       bool active = false, f32 width = 0.0f);
+/// The width a column of RibbonSmallButtons needs for @p labels.
+f32 RibbonSmallButtonWidth(const char* const* labels, i32 count);
 
 /// A stack of @p rows small controls inside a group, centred against the large
 /// buttons beside them. @p labelWidth is the column the controls start at, so

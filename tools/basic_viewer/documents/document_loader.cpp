@@ -289,6 +289,16 @@ bool DocumentLoader::LoadModelInto(Document& doc, const fs::path& path) {
             std::fprintf(stderr, "[viewer] SpawnWemDocument FAILED for %s\n", io::PathToUtf8(path).c_str());
             return false;
         }
+        // Kept on the document because Edit Mode's gate asks what the tab was
+        // OPENED from rather than what adapter is drawing it: a `.wem` of an
+        // `.m3` opened as Warcraft III is drawn through an `MdxModelAdapter`
+        // too, and that is the retarget EDIT_MODE_DESIGN.md §1.1 forbids.
+        // Resolved the same way SpawnWemDocument resolved it, so the two agree.
+        doc.state.interchangeDocument = document;
+        doc.state.interchangeProfile =
+            pendingWemProfile_ == ::whiteout::models::wem::ProfileId::Count
+                ? io::DefaultWemProfile(document->document)
+                : pendingWemProfile_;
         playback_.OnModelLoaded(doc.state, hero, path);
         return true;
     }

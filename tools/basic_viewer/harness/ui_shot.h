@@ -9,7 +9,12 @@
 // Panels: main, menu-file, menu-view, menu-debug, menu-tools, menu-language,
 // settings-general, settings-{wc3,sc2,wow,d3}[-io], animation, export,
 // d3-equip, wow-customize, dialog-mdx, dialog-m3, dialog-gltf, dialog-saveas,
-// dialog-saveas-mdl, dialog-m3save, dialog-wem.
+// dialog-saveas-mdl, dialog-m3save, dialog-wem, edit-nodes,
+// edit-nodes-selected.
+//
+// The two `edit-*` panels ENTER Edit Mode, so they also exercise §1.1's gate:
+// a model the predicate refuses reports "not available" rather than capturing
+// an empty workspace (EDIT_MODE_DESIGN.md §15, G5).
 //
 // The capture is deterministic only once assets and background tasks have
 // settled, so the harness pauses the scene and pumps until both are quiet.

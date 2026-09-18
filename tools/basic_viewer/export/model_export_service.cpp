@@ -3,6 +3,7 @@
 #include "documents/document_manager.h"
 #include "documents/model_formats.h"
 #include "documents/playback_controller.h"
+#include "edit/edit_scope.h"
 #include "export/mdx_save.h"
 #include "export/gltf_export.h"
 #include "io/file_content_provider.h"
@@ -150,6 +151,15 @@ ModelCapabilities ModelExportService::Capabilities() const {
             dynamic_cast<const io::MdxModelAdapter*>(actor->sourceTemplate->adapter.get()) != nullptr;
         caps.saveAsMdx = IsModelKind(path, ModelKind::Effect) || templateIsMdx || IsMdxSource(actor);
     }
+
+    // §1.1's predicate, answered by the same function the entry and the tooltip
+    // read. The render mode is its tie-break between the two Warcraft III
+    // profiles, and it is the scene's rather than the global setting's.
+    const edit::EditRefusal refusal = edit::EditRefusalForLoaded(
+        documents_.ActiveState(), actor,
+        service_.EffectiveRenderMode(service_.SceneAt(documents_.ActiveScene())) == RenderMode::HD);
+    caps.editable = refusal == edit::EditRefusal::None;
+    caps.editRefusalKey = edit::EditRefusalKey(refusal);
     return caps;
 }
 

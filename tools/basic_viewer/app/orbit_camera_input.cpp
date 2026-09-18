@@ -13,8 +13,6 @@
 
 namespace whiteout::flakes {
 
-using renderer::Camera;
-
 namespace {
 
 bool ImGuiWantsMouse() {
@@ -35,7 +33,7 @@ void OrbitCameraInput::OnMouseButton(i32 button, i32 action, f64 x, f64 y) {
     }
     const bool pressed = action == GLFW_PRESS;
     if (button == GLFW_MOUSE_BUTTON_LEFT)
-        lmbDown_ = pressed;
+        lmbDown_ = pressed && !editorCapture_;
     else if (button == GLFW_MOUSE_BUTTON_RIGHT)
         rmbDown_ = pressed;
     else if (button == GLFW_MOUSE_BUTTON_MIDDLE)
@@ -54,12 +52,17 @@ void OrbitCameraInput::OnCursorPos(f64 x, f64 y) {
         return;
 
     auto& cam = service_.Scene().Camera();
-    if (lmbDown_)
-        cam.Rotate(static_cast<i32>(dx), static_cast<i32>(dy));
-    if (rmbDown_)
+    // Re-checked here as well as at the press: the editor can claim the button
+    // mid-drag (the pointer crossing a marker), and a pan that kept running
+    // under a gizmo would fight it.
+    if (lmbDown_ && !editorCapture_)
         cam.Pan(static_cast<i32>(-dx), static_cast<i32>(dy));
+    if (rmbDown_)
+        cam.Rotate(static_cast<i32>(dx), static_cast<i32>(dy));
+    // The button the editor never takes, doing what the left one does when it
+    // is free — so a pan is always reachable without letting go of anything.
     if (mmbDown_)
-        cam.ZoomSmooth(static_cast<f32>(dy) * cam.GetDistance() / Camera::kFactorRelDist);
+        cam.Pan(static_cast<i32>(-dx), static_cast<i32>(dy));
 }
 
 void OrbitCameraInput::OnScroll(f64 yoffset) {

@@ -117,6 +117,42 @@ wdx_add_test(export_recipe_test export_recipe_test.cpp
 target_include_directories(export_recipe_test PRIVATE
                            "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer"
                            "${WhiteoutFlakes_SOURCE_DIR}/tools/common")
+# ---- Edit Mode (EDIT_MODE_DESIGN.md §15) ----
+# Four device-free gates over the editor's own arithmetic. They compile the
+# viewer TUs directly, for the same reason settings_ini_test does: those files
+# belong to the viewer executable, not to WhiteoutFlakesLib. None of them needs a
+# device, a window or an ImGui context.
+#
+# G0 — the scope gate and the edit buffer.
+wdx_add_test(edit_session_test edit_session_test.cpp
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/edit_scope.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/edit_session.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/node_edits.cpp")
+# G1 — the edit kernel: the pose delta and the pivot re-derive. The important one.
+wdx_add_test(node_edit_test node_edit_test.cpp
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/node_edits.cpp")
+# G3 — §7's picking rules, over points somebody else projected.
+wdx_add_test(node_pick_test node_pick_test.cpp
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/node_pick.cpp")
+# G7 — §5.2's node bodies: the world-space geometry the scene is handed, which
+# is what the depth buffer then hides half of.
+wdx_add_test(node_shapes_test node_shapes_test.cpp
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/node_shapes.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/edit_session.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/node_edits.cpp")
+# G2 — the camera arithmetic the markers, the picker and the gizmo share, and
+# G4/G6 — the space formula and the rest pose, the two that decide whether a
+# marker lands on the model. Header-only apart from the engine.
+wdx_add_test(gizmo_math_test gizmo_math_test.cpp)
+wdx_add_test(edit_space_test edit_space_test.cpp)
+foreach(_edit_test edit_session_test node_edit_test node_pick_test node_shapes_test
+                   gizmo_math_test edit_space_test)
+    target_include_directories(${_edit_test} PRIVATE
+                               "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer"
+                               "${WhiteoutFlakes_SOURCE_DIR}/tools/common"
+                               "${WhiteoutFlakes_SOURCE_DIR}/src")
+endforeach()
+
 # The viewer's command line: the option table replayed against what the
 # `strcmp` chain it replaced did with 471 argument vectors
 # (tests/data/viewer_cli_characterisation.txt), the run-mode precedence and

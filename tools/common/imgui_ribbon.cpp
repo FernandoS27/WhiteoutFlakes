@@ -255,6 +255,85 @@ void DrawCube(ImDrawList* dl, ImVec2 c, f32 s, ImU32 col) {
         dl->AddLine(c, p[i * 2 + 1], col, th);
 }
 
+// The editor's three. Same grid as the rest: ink inside kUnit along the long
+// axis, kWide across it, one stroke weight.
+void DrawNodes(ImDrawList* dl, ImVec2 c, f32 s, ImU32 col) {
+    // Three joints and the two links between them — a skeleton reduced to what
+    // the Nodes workspace actually draws.
+    const f32 th = Stroke(s);
+    const f32 r = s * 0.085f;
+    const ImVec2 a(c.x - s * kWide, c.y + s * kUnit);
+    const ImVec2 b(c.x - s * 0.02f, c.y - s * 0.02f);
+    const ImVec2 d(c.x + s * kWide, c.y - s * kUnit);
+    dl->AddLine(a, b, col, th);
+    dl->AddLine(b, d, col, th);
+    dl->AddCircleFilled(a, r, col, 0);
+    dl->AddCircleFilled(b, r * 1.3f, col, 0);
+    dl->AddCircleFilled(d, r, col, 0);
+}
+
+void DrawMove(ImDrawList* dl, ImVec2 c, f32 s, ImU32 col) {
+    // Two axes in the plane and a third running down-left, which is how an
+    // isometric third axis reads at this size.
+    const f32 th = Stroke(s);
+    const f32 len = s * kUnit;
+    const ImVec2 dirs[3] = {ImVec2(1.0f, 0.0f), ImVec2(0.0f, -1.0f), ImVec2(-0.72f, 0.69f)};
+    for (const ImVec2& d : dirs) {
+        const ImVec2 tip(c.x + d.x * len, c.y + d.y * len);
+        dl->AddLine(c, tip, col, th);
+        const ImVec2 n(-d.y, d.x);
+        const f32 hl = s * 0.11f;
+        const f32 hw = s * 0.055f;
+        dl->AddTriangleFilled(ImVec2(tip.x + d.x * hl, tip.y + d.y * hl),
+                              ImVec2(tip.x + n.x * hw, tip.y + n.y * hw),
+                              ImVec2(tip.x - n.x * hw, tip.y - n.y * hw), col);
+    }
+}
+
+void DrawRotate(ImDrawList* dl, ImVec2 c, f32 s, ImU32 col) {
+    // A ring seen at an angle with the axis through it: the rotate gizmo's own
+    // silhouette, which is what the button turns on.
+    const f32 th = Stroke(s);
+    const f32 rx = s * kWide;
+    const f32 ry = s * 0.15f;
+    constexpr i32 kSteps = 28;
+    for (i32 i = 0; i < kSteps; ++i) {
+        const f32 a = static_cast<f32>(i) * (2.0f * kPi / kSteps);
+        dl->PathLineTo(ImVec2(c.x + rx * std::cos(a), c.y + s * 0.11f + ry * std::sin(a)));
+    }
+    dl->PathStroke(col, ImDrawFlags_Closed, th * 0.9f);
+    dl->AddLine(ImVec2(c.x, c.y + s * 0.17f), ImVec2(c.x, c.y - s * kUnit), col, th);
+    const f32 hl = s * 0.10f;
+    const f32 hw = s * 0.055f;
+    const ImVec2 tip(c.x, c.y - s * kUnit);
+    dl->AddTriangleFilled(ImVec2(tip.x, tip.y - hl), ImVec2(tip.x + hw, tip.y),
+                          ImVec2(tip.x - hw, tip.y), col);
+}
+
+/// An arrow that turns back the way it came. @p mirrored is redo, which is the
+/// same glyph about the vertical: the pair only reads as a pair if it is.
+void DrawUndoArrow(ImDrawList* dl, ImVec2 c, f32 s, ImU32 col, bool mirrored) {
+    const f32 th = Stroke(s);
+    const f32 dir = mirrored ? -1.0f : 1.0f;
+    const f32 r = s * kWide * 0.78f;
+    const ImVec2 pivot(c.x, c.y + s * 0.10f);
+    // The upper half of a circle, walked from the far side back to the tip, so
+    // the head lands on the end the arrow is travelling to.
+    constexpr i32 kSteps = 16;
+    for (i32 i = 0; i <= kSteps; ++i) {
+        const f32 a = kPi * (static_cast<f32>(i) / kSteps);
+        dl->PathLineTo(ImVec2(pivot.x - dir * r * std::cos(a), pivot.y - r * std::sin(a)));
+    }
+    dl->PathStroke(col, ImDrawFlags_None, th);
+    // Down the near side and into the head: an arrow with no tail is a crescent.
+    const ImVec2 tip(pivot.x - dir * r, pivot.y);
+    dl->AddLine(tip, ImVec2(tip.x, tip.y + s * 0.13f), col, th);
+    const ImVec2 head(tip.x, tip.y + s * 0.13f);
+    const f32 hw = s * 0.10f;
+    dl->AddTriangleFilled(ImVec2(head.x, head.y + s * 0.10f), ImVec2(head.x - hw, head.y),
+                          ImVec2(head.x + hw, head.y), col);
+}
+
 void DrawTransport(ImDrawList* dl, Icon icon, ImVec2 c, f32 s, ImU32 col) {
     switch (icon) {
     case Icon::Play: {
@@ -424,6 +503,21 @@ void DrawIcon(ImDrawList* dl, Icon icon, ImVec2 centre, f32 size, ImU32 col) {
         break;
     case Icon::Cube:
         DrawCube(dl, centre, size, col);
+        break;
+    case Icon::Nodes:
+        DrawNodes(dl, centre, size, col);
+        break;
+    case Icon::Move:
+        DrawMove(dl, centre, size, col);
+        break;
+    case Icon::Rotate:
+        DrawRotate(dl, centre, size, col);
+        break;
+    case Icon::Undo:
+        DrawUndoArrow(dl, centre, size, col, false);
+        break;
+    case Icon::Redo:
+        DrawUndoArrow(dl, centre, size, col, true);
         break;
     default:
         DrawTransport(dl, icon, centre, size, col);
@@ -709,6 +803,51 @@ bool RibbonButton(const char* id, Icon icon, const char* label, bool enabled, bo
     DrawIcon(dl, icon, ImVec2(std::floor(p.x + w * 0.5f), top + iconS * 0.5f), iconS, fg);
     dl->AddText(ImVec2(std::floor(p.x + (w - textW) * 0.5f), top + iconS + gap), fg, label);
     ImGui::SameLine();
+    return clicked;
+}
+
+namespace {
+
+/// The glyph's box inside a one-row button, and the gap after it.
+f32 SmallIconSize() {
+    return std::floor(ImGui::GetFrameHeight() * 0.62f);
+}
+
+} // namespace
+
+f32 RibbonSmallButtonWidth(const char* const* labels, i32 count) {
+    f32 text = 0.0f;
+    for (i32 i = 0; i < count; ++i)
+        text = std::max(text, ImGui::CalcTextSize(labels[i]).x);
+    const ImGuiStyle& style = ImGui::GetStyle();
+    return std::floor(SmallIconSize() + style.ItemInnerSpacing.x + text +
+                      style.FramePadding.x * 3.0f);
+}
+
+bool RibbonSmallButton(const char* id, Icon icon, const char* label, bool enabled, bool active,
+                       f32 width) {
+    const ImGuiStyle& style = ImGui::GetStyle();
+    const f32 h = ImGui::GetFrameHeight();
+    const f32 iconS = SmallIconSize();
+    const f32 w = width > 0.0f ? width : RibbonSmallButtonWidth(&label, 1);
+    const ImVec2 p = ImGui::GetCursorScreenPos();
+
+    ImGui::BeginDisabled(!enabled);
+    ImGui::PushStyleColor(ImGuiCol_Button, active ? ImGui::GetColorU32(ImGuiCol_ButtonActive)
+                                                  : ImGui::GetColorU32(ImGuiCol_MenuBarBg));
+    const bool clicked = ImGui::Button(id, ImVec2(w, h));
+    ImGui::PopStyleColor();
+    ImGui::EndDisabled();
+
+    // Same reason as the large button: BeginDisabled dims through style.Alpha,
+    // which the draw list does not honour.
+    const ImU32 fg = ImGui::GetColorU32(enabled ? ImGuiCol_Text : ImGuiCol_TextDisabled);
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const f32 x = p.x + style.FramePadding.x;
+    DrawIcon(dl, icon, ImVec2(x + iconS * 0.5f, p.y + h * 0.5f), iconS, fg);
+    dl->AddText(ImVec2(std::floor(x + iconS + style.ItemInnerSpacing.x),
+                       std::floor(p.y + (h - ImGui::GetTextLineHeight()) * 0.5f)),
+                fg, label);
     return clicked;
 }
 

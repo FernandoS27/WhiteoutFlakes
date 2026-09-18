@@ -36,6 +36,26 @@ inline constexpr f32 kSkinComboWidth = 160.0f;
 inline constexpr f32 kLightingComboWidth = 120.0f;
 inline constexpr f32 kCustomizeSliderWidth = 140.0f;
 
+// ---- Edit Mode (EDIT_MODE_DESIGN.md) ----
+/// The Selection group's two-by-two block of commands.
+inline constexpr f32 kEditSelectButtonWidth = 62.0f;
+inline constexpr f32 kEditSpaceComboWidth = 96.0f;
+inline constexpr f32 kEditSnapStepWidth = 76.0f;
+/// The node inspector down the right edge; §11 pins it rather than letting a
+/// saved layout move it.
+inline constexpr f32 kNodePanelWidth = 320.0f;
+/// The gizmo's screen-constant radius, and the picker's tolerances, at 100 %.
+inline constexpr f32 kGizmoRadius = 110.0f;
+inline constexpr f32 kNodePickRadius = 9.0f;
+inline constexpr f32 kNodeLinkPickRadius = 5.0f;
+/// One marker unit, in pixels: what a helper's dummy box and a bone's joint
+/// measure on screen before the view's own scale. The node bodies are 3D, so
+/// this is the size they are kept AT — a helper is the same size on a footman
+/// and on a siege engine.
+inline constexpr f32 kNodeMarkerPixels = 15.0f;
+/// A drag shorter than this is a click, not a marquee.
+inline constexpr f32 kMarqueeThreshold = 4.0f;
+
 // ---- Diablo III equip popup ----
 inline constexpr f32 kRegistryProgressWidth = 320.0f;
 inline constexpr f32 kOutfitPresetComboWidth = 150.0f;

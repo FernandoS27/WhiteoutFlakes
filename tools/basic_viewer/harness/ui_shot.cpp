@@ -41,9 +41,16 @@ i32 RunUiShot(ViewerApp& app, const UiShotOptions& options) {
         return 2;
     }
     // The UI is what is being captured. The document still drives every panel;
-    // only its pixels are left out.
+    // only its pixels are left out — a cloth solver keeps stepping while paused,
+    // and those pixels are not what the shot is for.
+    //
+    // The Nodes workspace is the exception, and deliberately: its whole claim is
+    // that the markers land ON the model, and it pins the actor at its rest pose
+    // with the cloth solver off (EDIT_MODE_DESIGN.md §5), so the scene under it
+    // is as deterministic as the chrome over it.
+    const bool editWorkspace = options.panel.rfind("edit-", 0) == 0;
     app.Playback().SetPaused(true);
-    app.SetSceneHiddenForCapture(true);
+    app.SetSceneHiddenForCapture(!editWorkspace);
 
     auto& service = app.Service();
     auto& pipeline = service.Pipeline();
