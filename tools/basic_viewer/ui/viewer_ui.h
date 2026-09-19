@@ -7,6 +7,10 @@
 // ============================================================================
 
 #include "capture/export_window.h"
+#include "ui/animation_manager.h"
+#include "ui/animation_panel.h"
+#include "ui/animation_timeline.h"
+#include "ui/key_properties.h"
 #include "ui/animation_window.h"
 #include "ui/export_dialogs.h"
 #include "ui/material_panel.h"
@@ -66,8 +70,8 @@ private:
     /// A host-side widget the renderer has no notion of (imgui_viewcube.h),
     /// offset below the ribbon and, with documents open, the tab strip.
     void BuildViewCube();
-    /// Undo and redo from the keyboard (Ctrl+Z, Ctrl+Y / Ctrl+Shift+Z), and
-    /// Delete in the Nodes workspace.
+    /// Undo and redo from the keyboard (Ctrl+Z, Ctrl+Y / Ctrl+Shift+Z), Delete
+    /// in the Nodes workspace, and the timeline's keys in Animations.
     void HandleShortcuts();
     /// File ▸ Close Editor and its confirmation: discarding the buffer reloads
     /// the file from disk, so it asks when the journal is non-empty (§2.1).
@@ -82,6 +86,9 @@ private:
     ExportDialogs exportDialogs_;
     SettingsWindow settings_;
     AnimationWindow animationWindow_;
+    /// Manage Animations (EDIT_MODE_ANIMATIONS_DESIGN.md §7), which the menu
+    /// strip and the ribbon's Tools group both open.
+    AnimationManager animationManager_;
     MenuBar menuBar_;
     /// The label in the 3D view's corner and every display option behind it.
     ViewportMenu viewportMenu_;
@@ -94,6 +101,11 @@ private:
     NodeListWindow nodeList_;
     /// The Materials workspace's right-edge panel, in the inspector's frame.
     MaterialPanel materialPanel_;
+    /// The Animations workspace: its (empty) right-edge panel, Key Properties,
+    /// and the timeline under the view, which opens it.
+    AnimationPanel animationPanel_;
+    KeyProperties keyProperties_;
+    AnimationTimeline animationTimeline_;
     /// Last: it hosts the menus and drives every panel above it.
     Ribbon ribbon_;
 };

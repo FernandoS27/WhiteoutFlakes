@@ -1,7 +1,7 @@
 #pragma once
 
 // ============================================================================
-// Move and rotate gizmos drawn and hit-tested entirely with ImGui — a sibling
+// Move, rotate and scale gizmos drawn and hit-tested entirely with ImGui — a sibling
 // of imgui_viewcube.h, and the same shape of thing: plain ImGui plus a draw
 // list, no new render state, nothing a host does not already link.
 //
@@ -29,6 +29,10 @@ namespace whiteout::flakes::tools {
 enum class GizmoMode : u8 {
     Move,
     Rotate,
+    /// Axis boxes, plane handles and a centre handle for uniform scale
+    /// (EDIT_MODE_ANIMATIONS_DESIGN.md §5.2). The factors are along the frame's
+    /// own axes, so the caller hands it the axes the scale is meant along.
+    Scale,
 };
 
 /// Where the gizmo stands. @ref axis is orthonormal and world-space: the caller
@@ -46,9 +50,14 @@ struct GizmoOptions {
     /// Quantise the DELTA, never the result (§8.3). Zero is off.
     f32 translateSnap = 0.0f;
     f32 rotateSnapRad = 0.0f;
+    /// A scale factor quantised to multiples of this (0.1 is 10 %). Zero is off.
+    f32 scaleSnap = 0.0f;
     /// False while something else owns the mouse — a panel, the ribbon, a
     /// marquee in flight. The gizmo still draws; it just does not grab.
     bool inputEnabled = true;
+    /// Drawn faded: the gizmo is up but refuses the drag, and the host says why
+    /// (EDIT_MODE_ANIMATIONS_DESIGN.md §5.7). Implies no input.
+    bool dimmed = false;
 };
 
 /// What the gizmo did this frame.
@@ -73,6 +82,9 @@ struct GizmoResult {
     Vector3f translation{0, 0, 0};
     Vector3f rotationAxis{0, 0, 1};
     f32 rotationAngle = 0.0f;
+    /// Scale: one factor per axis of the frame, 1 where the drag does not
+    /// reach. Never zero or negative.
+    Vector3f scale{1, 1, 1};
 };
 
 /// Draw @p frame's gizmo into @p dl and run one frame of interaction.

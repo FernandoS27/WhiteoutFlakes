@@ -19,6 +19,7 @@
 // scene, which is what lets the gates drive it directly.
 // ============================================================================
 
+#include "edit/anim_edits.h"
 #include "edit/edit_step.h"
 #include "edit/material_preview.h"
 #include "edit/node_edits.h"
@@ -122,7 +123,9 @@ struct NodeViewOptions {
 };
 
 enum class TransformSpace : u8 { Local, Parent, World };
-enum class TransformTool : u8 { Move, Rotate };
+/// Scale exists in the Animations workspace only: Nodes has no rest scale to
+/// write (EDIT_MODE_ANIMATIONS_DESIGN.md §2.3).
+enum class TransformTool : u8 { Move, Rotate, Scale };
 
 /// The transform controls in the ribbon's Transform group.
 struct TransformOptions {
@@ -132,6 +135,33 @@ struct TransformOptions {
     f32 translateStep = 1.0f;
     bool snapRotate = false;
     f32 rotateStepDeg = 15.0f;
+    /// Scale's snap, a percentage: the factor steps by it (§5.2).
+    bool snapScale = false;
+    f32 scaleStepPct = 10.0f;
+};
+
+/// One key of the Animations workspace's key selection
+/// (EDIT_MODE_ANIMATIONS_DESIGN.md §6.4): named by channel and time rather than
+/// by index, because inserting a key renumbers a sub-track without moving any.
+/// Where the Animations workspace is looking (§8.3). Per document, like the rest
+/// of the session, and not journalled: it records where the user is, not what
+/// the model is.
+struct TimelineState {
+    /// The timeline's animation or global loop, a `Document::clips` index.
+    u32 clip = ::whiteout::models::wem::kInvalidIndex;
+    /// The playhead, in whole milliseconds (§1.2): what the file can hold, and
+    /// what the pose request is made at.
+    u32 ms = 0;
+    std::vector<KeyRef> keys;
+    u8 filter = kTrsAll;
+    bool snap = true;
+    f32 snapStep = 0.01f; ///< Seconds.
+    /// Play the animation on repeat whatever its Looping flag says (§4.5).
+    bool loop = true;
+    /// The active sequence the timeline last left the actor on. Another one on
+    /// entering the workspace means a sequence was picked in Preview since, and
+    /// the timeline follows it.
+    i32 sequence = -1;
 };
 
 /// Inverse-pair commands, not snapshots. Snapshotting the whole document per
@@ -224,6 +254,13 @@ public:
     const MaterialPreviewOptions& PreviewOptions() const {
         return preview_;
     }
+    /// The Animations workspace's timeline: its clip, playhead and options.
+    TimelineState& Timeline() {
+        return timeline_;
+    }
+    const TimelineState& Timeline() const {
+        return timeline_;
+    }
 
     // ---- Staleness (§3) ----
     u32 Revision() const {
@@ -256,10 +293,30 @@ public:
     u32 MaterialNumbering() const {
         return materialNumbering_;
     }
+    /// The same for clips (EDIT_MODE_ANIMATIONS_DESIGN.md §8.2): bumped by an
+    /// animation added or removed, and by the undo and redo of either. The
+    /// timeline's clip is renumbered here; a clip index anything else holds
+    /// across frames is re-read once this moves.
+    u32 ClipNumbering() const {
+        return clipNumbering_;
+    }
     /// Clamp the material selection to what the document holds: an index past
     /// the end falls to the last row, and a list that is non-empty always has
     /// one selected.
     void PruneMaterialPicks();
+
+    /// Bumped by every write to the document, live or committed
+    /// (EDIT_MODE_ANIMATIONS_DESIGN.md §4.3). The revision moves on commit
+    /// only, so a cache keyed on it would show the state from before a gesture
+    /// until the gesture ended; one keyed on this follows the drag.
+    u32 Generation() const {
+        return generation_;
+    }
+    /// What a live writer — a drag, a form field — calls after writing the
+    /// document without committing.
+    void MarkWritten() {
+        ++generation_;
+    }
 
     // ---- Edits ----
     /// Commit @p edit: journal it and bump the revision. An empty edit — a drag
@@ -292,6 +349,9 @@ private:
     /// §10.2's rules for the material selection, after @p step went forward
     /// (a commit or a redo) or back (an undo).
     void FollowMaterials(const EditStep& step, bool forward);
+    /// The timeline's clip after @p step went forward or back: renumbered past a
+    /// removal, and moved to the next animation when it was the one removed.
+    void FollowClips(const EditStep& step, bool forward);
 
     wem::Document document_;
     wem::ProfileId profile_;
@@ -302,10 +362,13 @@ private:
     TransformOptions transform_;
     MaterialPreviewOptions preview_;
     MaterialSelection materialPicks_;
+    TimelineState timeline_;
     u32 revision_ = 0;
     u32 builtRevision_ = 0;
     u32 numbering_ = 0;
     u32 materialNumbering_ = 0;
+    u32 clipNumbering_ = 0;
+    u32 generation_ = 0;
 };
 
 } // namespace whiteout::flakes::edit

@@ -76,12 +76,36 @@ struct GizmoState {
     Vector3f translation{0, 0, 0};
     Vector3f rotationAxis{0, 0, 1};
     f32 rotationAngle = 0.0f;
+    Vector3f scale{1, 1, 1};
 };
+
+/// The smallest factor a scale drag hands back: a drag through the origin
+/// would otherwise mirror the node, which no scale handle is for.
+constexpr f32 kMinScale = 0.01f;
+
+f32 SnapScale(f32 factor, f32 step) {
+    if (step > 0.0f)
+        factor = std::max(step, std::round(factor / step) * step);
+    return std::max(factor, kMinScale);
+}
 GizmoState s_gizmo;
 
 Matrix44f DeltaMatrix(const GizmoState& state) {
     if (state.mode == GizmoMode::Move)
         return Matrix44f::translation(state.translation);
+    if (state.mode == GizmoMode::Scale) {
+        // Along the frame's own axes, about its origin: the sum of each axis's
+        // outer product with itself, weighted by its factor.
+        Matrix44f s = Matrix44f::identity();
+        for (i32 r = 0; r < 3; ++r)
+            for (i32 c = 0; c < 3; ++c) {
+                f32 v = 0.0f;
+                for (i32 a = 0; a < 3; ++a)
+                    v += state.scale.data[a] * state.axis[a].data[r] * state.axis[a].data[c];
+                s.data[r][c] = v;
+            }
+        return Matrix44f::translation(-state.origin) * s * Matrix44f::translation(state.origin);
+    }
     // Rotation about the gizmo's own origin: back to the origin, turn, out again.
     const Matrix44f r =
         Matrix44f::rotation(Quaternion::from_axis_angle(state.rotationAxis, state.rotationAngle));
@@ -121,6 +145,7 @@ GizmoResult DrawGizmo(ImDrawList* dl, const CameraProjection& camera, const Gizm
     // they stay grabbable at any zoom (§8.1).
     const f32 length = WorldSizeForPixels(camera, frame.origin, options.pixelRadius);
     const bool rotate = options.mode == GizmoMode::Rotate;
+    const bool scaling = options.mode == GizmoMode::Scale;
 
     // ---- Geometry, projected once and reused by the draw and the hit test ----
     struct AxisView {
@@ -183,7 +208,8 @@ GizmoResult DrawGizmo(ImDrawList* dl, const CameraProjection& camera, const Gizm
         }
     }
 
-    if (options.inputEnabled && s_gizmo.active == kNone) {
+    const bool takesInput = options.inputEnabled && !options.dimmed;
+    if (takesInput && s_gizmo.active == kNone) {
         const f32 dxc = mouse.x - originPx.x;
         const f32 dyc = mouse.y - originPx.y;
         const f32 fromCentre = std::sqrt(dxc * dxc + dyc * dyc);
@@ -223,7 +249,7 @@ GizmoResult DrawGizmo(ImDrawList* dl, const CameraProjection& camera, const Gizm
     }
 
     // ---- Grab ----
-    if (options.inputEnabled && s_gizmo.active == kNone && hot != kNone &&
+    if (takesInput && s_gizmo.active == kNone && hot != kNone &&
         ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
         Vector3f rayO, rayD;
         ScreenToRay(camera, mouse, &rayO, &rayD);
@@ -235,7 +261,13 @@ GizmoResult DrawGizmo(ImDrawList* dl, const CameraProjection& camera, const Gizm
             s_gizmo.axis[a] = frame.axis[a];
         s_gizmo.grabMouse = mouse;
 
-        if (!rotate) {
+        if (scaling) {
+            if (hot >= kAxis0 && hot < kAxis0 + 3) {
+                RayAxisClosest(rayO, rayD, frame.origin, frame.axis[hot - kAxis0], &s_gizmo.grabT);
+            } else if (hot >= kPlane0 && hot < kPlane0 + 3) {
+                RayPlane(rayO, rayD, frame.origin, frame.axis[hot - kPlane0], &s_gizmo.grabPoint);
+            }
+        } else if (!rotate) {
             if (hot >= kAxis0 && hot < kAxis0 + 3) {
                 RayAxisClosest(rayO, rayD, frame.origin, frame.axis[hot - kAxis0], &s_gizmo.grabT);
             } else {
@@ -264,12 +296,40 @@ GizmoResult DrawGizmo(ImDrawList* dl, const CameraProjection& camera, const Gizm
         const Vector3f prevT = s_gizmo.translation;
         const f32 prevA = s_gizmo.rotationAngle;
         const Vector3f prevAxis = s_gizmo.rotationAxis;
+        const Vector3f prevS = s_gizmo.scale;
 
         Vector3f rayO, rayD;
         ScreenToRay(camera, mouse, &rayO, &rayD);
         const i32 h = s_gizmo.active;
 
-        if (s_gizmo.mode == GizmoMode::Move) {
+        if (s_gizmo.mode == GizmoMode::Scale) {
+            if (h >= kAxis0 && h < kAxis0 + 3) {
+                // The pointer's distance along the axis over the grab's.
+                f32 t = 0.0f;
+                const i32 a = h - kAxis0;
+                if (RayAxisClosest(rayO, rayD, s_gizmo.origin, s_gizmo.axis[a], &t) &&
+                    std::abs(s_gizmo.grabT) > 1e-6f) {
+                    s_gizmo.scale = Vector3f{1, 1, 1};
+                    s_gizmo.scale.data[a] = SnapScale(t / s_gizmo.grabT, options.scaleSnap);
+                }
+            } else if (h >= kPlane0 && h < kPlane0 + 3) {
+                // Two axes together, by the distance from the origin in the plane.
+                const i32 a = h - kPlane0;
+                Vector3f hit;
+                const f32 grab = (s_gizmo.grabPoint - s_gizmo.origin).length();
+                if (RayPlane(rayO, rayD, s_gizmo.origin, s_gizmo.axis[a], &hit) && grab > 1e-6f) {
+                    const f32 k = SnapScale((hit - s_gizmo.origin).length() / grab, options.scaleSnap);
+                    s_gizmo.scale = Vector3f{k, k, k};
+                    s_gizmo.scale.data[a] = 1.0f;
+                }
+            } else if (h == kScreen) {
+                // Uniform, and multiplicative, so no drag passes through zero.
+                const f32 travel = (mouse.x - s_gizmo.grabMouse.x) - (mouse.y - s_gizmo.grabMouse.y);
+                const f32 k = SnapScale(std::exp(travel / std::max(options.pixelRadius, 1.0f)),
+                                        options.scaleSnap);
+                s_gizmo.scale = Vector3f{k, k, k};
+            }
+        } else if (s_gizmo.mode == GizmoMode::Move) {
             if (h >= kAxis0 && h < kAxis0 + 3) {
                 const Vector3f axis = s_gizmo.axis[h - kAxis0];
                 f32 t = 0.0f;
@@ -335,7 +395,7 @@ GizmoResult DrawGizmo(ImDrawList* dl, const CameraProjection& camera, const Gizm
         result.dragging = true;
         hot = s_gizmo.active;
         result.changed = (s_gizmo.translation != prevT) || (s_gizmo.rotationAngle != prevA) ||
-                         (s_gizmo.rotationAxis != prevAxis);
+                         (s_gizmo.rotationAxis != prevAxis) || (s_gizmo.scale != prevS);
 
         if (!ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
             result.ended = true;
@@ -345,16 +405,24 @@ GizmoResult DrawGizmo(ImDrawList* dl, const CameraProjection& camera, const Gizm
 
     // ---- Draw ----
     const f32 th = 2.4f;
+    const auto ink = [&](ImU32 c) { return options.dimmed ? Fade(c, 0.3f) : c; };
     if (!rotate) {
         for (i32 a = 0; a < 3; ++a) {
             const bool on = hot == kAxis0 + a;
-            ImU32 col = AxisColor(a, on);
+            ImU32 col = ink(AxisColor(a, on));
             if (!view[a].usable)
                 col = Fade(col, 0.25f);
             if (!view[a].tipOk || (!view[a].usable && !on))
                 continue;
             const ImVec2 tip = view[a].tip;
             dl->AddLine(originPx, tip, col, th);
+            if (scaling) {
+                // A box at the end, which is how every editor tells the scale
+                // handle from the move arrow.
+                const f32 b = 5.0f;
+                dl->AddRectFilled(ImVec2(tip.x - b, tip.y - b), ImVec2(tip.x + b, tip.y + b), col);
+                continue;
+            }
             // The head: a screen-space triangle on the axis's own direction, so
             // it points the way the arrow does at any perspective.
             const f32 dx = tip.x - originPx.x;
@@ -374,18 +442,18 @@ GizmoResult DrawGizmo(ImDrawList* dl, const CameraProjection& camera, const Gizm
             if (!planeOk[a])
                 continue;
             const bool on = hot == kPlane0 + a;
-            const ImU32 col = AxisColor(a, on);
+            const ImU32 col = ink(AxisColor(a, on));
             dl->AddConvexPolyFilled(planeQuad[a], 4, Fade(col, on ? 0.55f : 0.22f));
             dl->AddPolyline(planeQuad[a], 4, col, ImDrawFlags_Closed, 1.4f);
         }
         dl->AddCircleFilled(originPx, discR,
-                            hot == kScreen ? IM_COL32(255, 214, 92, 210) : IM_COL32(210, 210, 216, 150));
+                            ink(hot == kScreen ? IM_COL32(255, 214, 92, 210) : IM_COL32(210, 210, 216, 150)));
     } else {
         for (i32 a = 0; a < 3; ++a) {
             if (!view[a].ringOk)
                 continue;
             const bool on = hot == kAxis0 + a;
-            ImU32 col = AxisColor(a, on);
+            ImU32 col = ink(AxisColor(a, on));
             if (!view[a].usable)
                 col = Fade(col, 0.25f);
             // Back-half culled against the ring's own plane, which is what makes
@@ -402,10 +470,10 @@ GizmoResult DrawGizmo(ImDrawList* dl, const CameraProjection& camera, const Gizm
             }
         }
         dl->AddCircle(originPx, viewRingR,
-                      hot == kViewRing ? IM_COL32(255, 214, 92, 255) : IM_COL32(190, 194, 204, 170),
+                      ink(hot == kViewRing ? IM_COL32(255, 214, 92, 255) : IM_COL32(190, 194, 204, 170)),
                       0, hot == kViewRing ? th : 1.6f);
         dl->AddCircleFilled(originPx, discR,
-                            hot == kScreen ? IM_COL32(255, 214, 92, 210) : IM_COL32(210, 210, 216, 120));
+                            ink(hot == kScreen ? IM_COL32(255, 214, 92, 210) : IM_COL32(210, 210, 216, 120)));
     }
 
     result.hovered = hot != kNone;
@@ -413,10 +481,12 @@ GizmoResult DrawGizmo(ImDrawList* dl, const CameraProjection& camera, const Gizm
     result.translation = s_gizmo.translation;
     result.rotationAxis = s_gizmo.rotationAxis;
     result.rotationAngle = s_gizmo.rotationAngle;
+    result.scale = s_gizmo.scale;
     if (s_gizmo.active == kNone) {
         result.delta = Matrix44f::identity();
         result.translation = Vector3f{0, 0, 0};
         result.rotationAngle = 0.0f;
+        result.scale = Vector3f{1, 1, 1};
     }
     if (result.ended)
         ResetGizmo();

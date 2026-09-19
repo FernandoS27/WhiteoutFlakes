@@ -283,7 +283,9 @@ void FrameTicker::EvaluateActorTreeRec(Actor& actor, const ActorEvalContext& ctx
         if (actor.role == ActorRole::Unit) {
             // Top-level: trust the actor's own clock (set by Actor::Advance).
             localTimeMs = actor.animation.TimeMs();
-            globalTimeMs = ctx.sceneAnimationTimeMs - actor.animation.BirthTimeMs();
+            globalTimeMs = actor.globalClockMs
+                               ? *actor.globalClockMs
+                               : ctx.sceneAnimationTimeMs - actor.animation.BirthTimeMs();
         } else {
             // Child: derive local time from a clock chosen by role.
             //   - Attachment / PE1: use ancestor's actorTimeMs so paused
@@ -375,6 +377,7 @@ void FrameTicker::EvaluateActorTreeRec(Actor& actor, const ActorEvalContext& ctx
         // bone are different sources of the same instruction, and a model can
         // in principle have both.
         std::vector<NodeOverride> ridden = actor.stageOverrides;
+        ridden.insert(ridden.end(), actor.hostOverrides.begin(), actor.hostOverrides.end());
         if (actor.role == ActorRole::Skinned && !parentBones.empty()) {
             ridden.reserve(actor.skinnedParentBone.size());
             for (usize i = 0; i < actor.skinnedParentBone.size(); ++i) {

@@ -6,6 +6,7 @@
 #include "ui/ui_metrics.h"
 
 #include <algorithm>
+#include <cmath>
 
 namespace whiteout::flakes::ui {
 
@@ -16,10 +17,25 @@ f32 ChromeTop(const ViewerApp& app) {
 
 f32 InspectorWidth(const ViewerApp& app) {
     const DocumentState& state = app.Documents().ActiveState();
-    // The Nodes inspector and the Materials panel take the same frame.
-    const bool up = state.mode == ViewerMode::Edit &&
-                    (state.workspace == Workspace::Nodes || state.workspace == Workspace::Materials);
+    // Every editing workspace's panel takes the same frame.
+    const bool up = state.mode == ViewerMode::Edit && state.workspace != Workspace::Preview;
     return up ? kNodePanelWidth : 0.0f;
+}
+
+TimelineRows TimelineRowHeights() {
+    const f32 frame = ImGui::GetFrameHeight();
+    TimelineRows rows;
+    rows.slider = std::floor(frame * kTimelineSliderRows);
+    rows.ruler = std::floor(frame * kTimelineRulerRows);
+    rows.keys = std::floor(frame * kTimelineKeysRows);
+    rows.controls = std::floor(frame * kTimelineControlsRows);
+    return rows;
+}
+
+f32 ChromeBottom(const ViewerApp& app) {
+    const DocumentState& state = app.Documents().ActiveState();
+    const bool up = state.mode == ViewerMode::Edit && state.workspace == Workspace::Animations;
+    return up ? TimelineRowHeights().total() : 0.0f;
 }
 
 Rect ViewportRect(const ViewerApp& app) {
@@ -28,7 +44,7 @@ Rect ViewportRect(const ViewerApp& app) {
     Rect rect;
     rect.min = ImVec2(vp->WorkPos.x + RibbonMetrics().railW, vp->WorkPos.y + top);
     rect.max = ImVec2(vp->WorkPos.x + vp->WorkSize.x - InspectorWidth(app),
-                      vp->WorkPos.y + vp->WorkSize.y);
+                      vp->WorkPos.y + vp->WorkSize.y - ChromeBottom(app));
     // A window narrow enough that the chrome meets itself still has to hand back
     // a rectangle the corner arithmetic can use.
     rect.max.x = std::max(rect.max.x, rect.min.x);

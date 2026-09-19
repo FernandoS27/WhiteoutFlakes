@@ -59,6 +59,9 @@ bool RenumbersNodes(const EditStep& edit) {
                           [](const TextureAddEdit&) { return false; },
                           [](const TextureValueEdit&) { return false; },
                           [](const TextureRemoveEdit&) { return false; },
+                          [](const AnimEdit&) { return false; },
+                          [](const ClipAddEdit&) { return false; },
+                          [](const ClipRemoveEdit&) { return false; },
                       },
                       edit);
 }
@@ -79,6 +82,32 @@ bool RenumbersMaterials(const EditStep& edit) {
                           [](const TextureAddEdit&) { return true; },
                           [](const TextureValueEdit&) { return false; },
                           [](const TextureRemoveEdit&) { return true; },
+                          [](const AnimEdit&) { return false; },
+                          [](const ClipAddEdit&) { return false; },
+                          [](const ClipRemoveEdit&) { return false; },
+                      },
+                      edit);
+}
+
+bool RenumbersClips(const EditStep& edit) {
+    return std::visit(Overloaded{
+                          [](const NodeRestEdit&) { return false; },
+                          [](const NodePropsEdit&) { return false; },
+                          [](const NodeAddEdit&) { return false; },
+                          [](const NodeRemoveEdit&) { return false; },
+                          [](const NodeLinkEdit&) { return false; },
+                          [](const MaterialAddEdit&) { return false; },
+                          [](const MaterialBindEdit&) { return false; },
+                          [](const MaterialRenameEdit&) { return false; },
+                          [](const MaterialValueEdit&) { return false; },
+                          [](const MaterialRemoveEdit&) { return false; },
+                          [](const SectionMaterialEdit&) { return false; },
+                          [](const TextureAddEdit&) { return false; },
+                          [](const TextureValueEdit&) { return false; },
+                          [](const TextureRemoveEdit&) { return false; },
+                          [](const AnimEdit&) { return false; },
+                          [](const ClipAddEdit&) { return true; },
+                          [](const ClipRemoveEdit&) { return true; },
                       },
                       edit);
 }

@@ -488,6 +488,7 @@ private:
             // gesture that is already open.
             panel_.BeginGesture(tree_, node_, Gesture::Payload);
             field = std::move(value);
+            session_.MarkWritten();
         }
         if (ImGui::IsItemDeactivated())
             panel_.EndGesture(session_, tree_);

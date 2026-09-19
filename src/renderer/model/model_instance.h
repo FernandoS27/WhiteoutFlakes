@@ -155,6 +155,12 @@ struct Actor {
     // as `restPose`, because the setting is the user's and outlives the pose.
     bool holdClothDeform = false;
 
+    // When set, global-sequence tracks are evaluated at this time instead of
+    // the scene clock's. The editor pins them to its playhead, so a moment on
+    // a timeline is one picture however long the scene has run. Host policy on
+    // engine state, in the same category as `restPose`.
+    std::optional<i32> globalClockMs;
+
     // Where this actor's turrets should point, in model space. Empty releases
     // them back to their animation, which is the resting state and the default.
     // Host-set: nothing in a model file says what a unit is shooting at.
@@ -171,6 +177,12 @@ struct Actor {
     // not the host. That writer is the part worth building early; the storage
     // is one vector.
     std::vector<NodeOverride> stageOverrides;
+
+    // A host's own overrides, merged into the request beside the stages': the
+    // editor writes the dragged nodes' matrices here while a key drag is in
+    // flight, so the mesh follows the drag before the rebuild. State, not
+    // policy — the renderer is never told a drag is happening.
+    std::vector<NodeOverride> hostOverrides;
 
     // ActorRole::Skinned only: which of the *parent's* nodes drives each of
     // this actor's, or -1 for one it poses itself. Indexed by this actor's node.

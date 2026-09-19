@@ -16,7 +16,10 @@
 // edit-materials,
 // edit-materials-hd, edit-materials-textures, edit-materials-delete,
 // edit-materials-library, edit-materials-options, edit-materials-layer,
-// edit-materials-layer-crystal, edit-materials-layer-sd-on-hd.
+// edit-materials-layer-crystal, edit-materials-layer-sd-on-hd, edit-anim (with
+// the Rotate gizmo), edit-anim-start, edit-anim-keys (columns selected, the
+// context menu open), edit-anim-keyprops (Key Properties on a TCB key),
+// edit-anim-dialog, edit-anim-empty (a model with no animations).
 //
 // The `edit-*` panels ENTER Edit Mode, so they also exercise §1.1's gate:
 // a model the predicate refuses reports "not available" rather than capturing

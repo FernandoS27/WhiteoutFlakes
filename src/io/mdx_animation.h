@@ -1,11 +1,13 @@
 #pragma once
 
 #include <cmath>
+#include <span>
 #include <vector>
 #include <whiteout/models/mdx/structures.h>
 #include <whiteout/models/mdx/types.h>
 #include <whiteout/vector_types.h>
 #include "whiteout/flakes/model_types.h"
+#include "whiteout/flakes/pose_request.h"
 #include "whiteout/flakes/types.h"
 
 namespace whiteout::flakes::io {
@@ -68,11 +70,18 @@ public:
     /// tracks answer with that sequence's first frame instead of the rest. For
     /// a `RigConvention::PivotRelative` rig the rest is exactly "no track", and
     /// that is what this says. `M2ModelAdapter` has the same branch by name.
+    ///
+    /// @p overrides are a host's (pose_request.h). A `replace` override on
+    /// node `i` is its model-space matrix: `allNodeMatrices[i]` is it, its frame
+    /// is `T(pivot_i) · m`, and its children compose from that frame as from any
+    /// other — so its own flags and billboard never come up. A composing
+    /// override is not honoured here: no Warcraft III host writes one.
     void Evaluate(i32 timeMs, i32 seqStart, i32 seqEnd,
                   const std::vector<whiteout::u32>& globalSequences,
                   std::vector<Matrix44f>& boneWorldMatrices,
                   std::vector<Matrix44f>& allNodeMatrices, const Vector3f* cameraPos = nullptr,
-                  i32 globalTimeMs = -1, bool bindPose = false) const;
+                  i32 globalTimeMs = -1, bool bindPose = false,
+                  std::span<const ::whiteout::flakes::NodeOverride> overrides = {}) const;
 
     i32 BoneCount() const {
         return boneCount_;

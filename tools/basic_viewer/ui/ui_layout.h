@@ -30,12 +30,30 @@ struct Rect {
 /// there is a document to tab between.
 f32 ChromeTop(const ViewerApp& app);
 
-/// What the right-edge panel takes off the view — the Nodes inspector or the
-/// Materials panel, which share one frame — and zero while neither is up.
+/// What the right-edge panel takes off the view — the Nodes inspector, the
+/// Materials panel or the Animations panel, which share one frame — and zero
+/// while none is up.
 f32 InspectorWidth(const ViewerApp& app);
 
-/// The 3D view's screen rectangle: the main viewport, less the strips above it,
-/// the rail beside it and the inspector opposite.
+/// The strip under the 3D view: the Animations workspace's timeline, and zero
+/// in every other workspace (EDIT_MODE_ANIMATIONS_DESIGN.md §6.1).
+f32 ChromeBottom(const ViewerApp& app);
+
+/// The timeline's three rows, each derived from the frame height so they follow
+/// the DPI scale the way the ribbon does.
+struct TimelineRows {
+    f32 slider = 0.0f;
+    f32 ruler = 0.0f;
+    f32 keys = 0.0f;
+    f32 controls = 0.0f;
+    f32 total() const {
+        return slider + ruler + keys + controls;
+    }
+};
+TimelineRows TimelineRowHeights();
+
+/// The 3D view's screen rectangle: the main viewport, less the strips above and
+/// below it, the rail beside it and the inspector opposite.
 Rect ViewportRect(const ViewerApp& app);
 
 } // namespace whiteout::flakes::ui

@@ -14,6 +14,9 @@
 #include "renderer/scene_manager.h"
 #include "whiteout/flakes/util/path_utf8.h"
 
+#include <whiteout/models/wem/converters.h>
+
+#include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <utility>
@@ -172,9 +175,52 @@ void EditService::SetWorkspace(Workspace workspace) {
     const Workspace previous = state.workspace;
     if (previous == workspace)
         return;
+    LeaveWorkspace(state, previous);
     state.workspace = workspace;
+    EnterWorkspace(*doc, workspace);
+}
 
-    if (workspace == Workspace::Nodes) {
+void EditService::LeaveWorkspace(DocumentState& state, Workspace workspace) {
+    model::Actor* actor = playback_.FocusActor();
+    switch (workspace) {
+    case Workspace::Nodes:
+        if (actor) {
+            actor->restPose = false;
+            actor->holdClothDeform = false;
+        }
+        if (state.restorePlaying)
+            playback_.SetPaused(false);
+        break;
+    case Workspace::Animations:
+        if (actor) {
+            actor->globalClockMs.reset();
+            actor->holdClothDeform = false;
+            // The timeline's Loop was the actor's while the workspace was up; the
+            // persisted policy is the user's, and every rebuild stamps it (§4.5).
+            actor->ignoreNonLooping = playback_.LoopNonLooping();
+        }
+        state.timelinePose = {};
+        if (state.edit)
+            state.edit->Timeline().sequence = actor ? actor->animation.ActiveSequenceIndex() : -1;
+        if (state.restorePlaying)
+            playback_.SetPaused(false);
+        break;
+    case Workspace::Materials:
+    case Workspace::Preview:
+        break;
+    }
+    // Leaving an editing workspace is one of §10's rebuild moments. Materials
+    // neither pauses nor rests the model — materials animate, and an edit is
+    // judged in motion (EDIT_MODE_MATERIALS_DESIGN.md §2.2) — but leaving it is
+    // a rebuild moment all the same.
+    if (workspace != Workspace::Preview)
+        SyncIfStale();
+}
+
+void EditService::EnterWorkspace(Document& doc, Workspace workspace) {
+    DocumentState& state = doc.state;
+    switch (workspace) {
+    case Workspace::Nodes:
         // The rest pose is the whole point of the workspace: the clock stops,
         // the actor is pinned at its bind, and `Tick` holds its cloth — a solver
         // keeps stepping while the clock is paused, and a cape drooping under a
@@ -183,24 +229,256 @@ void EditService::SetWorkspace(Workspace workspace) {
         // shared by every tab, and never restored for a tab closed from here.
         state.restorePlaying = !playback_.IsPaused();
         playback_.SetPaused(true);
-        service_.SetActiveScene(doc->scene);
+        service_.SetActiveScene(doc.scene);
         service_.RewindScene();
-        service_.SceneAt(doc->scene).SetPlaybackState(PlaybackState::Paused);
-    } else if (previous == Workspace::Nodes) {
-        if (model::Actor* actor = playback_.FocusActor()) {
-            actor->restPose = false;
-            actor->holdClothDeform = false;
-        }
-        if (state.restorePlaying)
-            playback_.SetPaused(false);
-        // Leaving the workspace is one of §10's rebuild moments.
-        SyncIfStale();
+        service_.SceneAt(doc.scene).SetPlaybackState(PlaybackState::Paused);
+        break;
+    case Workspace::Animations:
+        // The model stops at the playhead (EDIT_MODE_ANIMATIONS_DESIGN.md
+        // §2.2): the transport is recorded as Nodes records it and paused, and
+        // `Tick` poses the actor and holds its cloth and global clock.
+        state.restorePlaying = !playback_.IsPaused();
+        playback_.SetPaused(true);
+        ResolveTimelineClip(state);
+        state.timelinePose = {};
+        break;
+    case Workspace::Materials:
+    case Workspace::Preview:
+        break;
     }
-    // Materials neither pauses nor rests the model: materials animate, and an
-    // edit is judged in motion (EDIT_MODE_MATERIALS_DESIGN.md §2.2). Leaving it
-    // is a rebuild moment all the same.
-    if (previous == Workspace::Materials)
-        SyncIfStale();
+}
+
+// ---- The Animations workspace's timeline ----------------------------------------
+
+i32 EditService::TimelineSequence(const DocumentState& state) const {
+    const edit::EditSession* session = state.edit.get();
+    if (!session)
+        return -1;
+    const wem::Document& document = session->Document();
+    const u32 clip = session->Timeline().clip;
+    if (!edit::IsModelClip(document, session->ModelIndex(), clip) ||
+        edit::IsGlobalLoop(document.clips[clip]))
+        return -1;
+    const wem::MdxExportMap map =
+        wem::MdxExportMapOf(document, session->ModelIndex(), session->Profile());
+    return clip < map.clipSequence.size() && map.clipSequence[clip] != wem::kInvalidIndex
+               ? static_cast<i32>(map.clipSequence[clip])
+               : -1;
+}
+
+void EditService::ResolveTimelineClip(DocumentState& state) {
+    edit::EditSession* session = state.edit.get();
+    if (!session)
+        return;
+    edit::TimelineState& timeline = session->Timeline();
+    const wem::Document& document = session->Document();
+    const u32 model = session->ModelIndex();
+    model::Actor* actor = playback_.FocusActor();
+    const i32 active = actor ? actor->animation.ActiveSequenceIndex() : -1;
+
+    const bool kept = edit::IsModelClip(document, model, timeline.clip) && active == timeline.sequence;
+    if (!kept) {
+        timeline.keys.clear();
+        timeline.ms = 0;
+        const wem::MdxExportMap map = wem::MdxExportMapOf(document, model, session->Profile());
+        const u32 playing = edit::ClipOfSequence(map.clipSequence, active);
+        if (playing != wem::kInvalidIndex) {
+            // The model stops where it was, so the playhead starts there.
+            timeline.clip = playing;
+            const std::vector<SequenceInfo> seqs = actor->animation.Sequences();
+            if (active < static_cast<i32>(seqs.size())) {
+                const i32 frame = actor->animation.TimeMs() - seqs[static_cast<usize>(active)].startMs;
+                timeline.ms = static_cast<u32>(std::max(frame, 0));
+            }
+        } else {
+            const edit::TimelineClips clips = edit::ListTimelineClips(document, model);
+            timeline.clip = !clips.animations.empty()   ? clips.animations.front()
+                            : !clips.globalLoops.empty() ? clips.globalLoops.front()
+                                                         : wem::kInvalidIndex;
+        }
+    }
+    if (edit::IsModelClip(document, model, timeline.clip))
+        timeline.ms = std::min(timeline.ms, edit::ClipMs(document.clips[timeline.clip]));
+    // The timeline's clip is the source and the active sequence follows it.
+    const i32 sequence = TimelineSequence(state);
+    if (actor && sequence >= 0)
+        actor->animation.SetActiveSequenceIndex(sequence);
+    timeline.sequence = actor ? actor->animation.ActiveSequenceIndex() : -1;
+}
+
+void EditService::SetTimelineClip(u32 clip) {
+    Document* doc = documents_.Active();
+    edit::EditSession* session = doc ? doc->state.edit.get() : nullptr;
+    if (!session || !edit::IsModelClip(session->Document(), session->ModelIndex(), clip))
+        return;
+    if (TimelinePlaying())
+        StopTimeline();
+    edit::TimelineState& timeline = session->Timeline();
+    if (timeline.clip != clip)
+        timeline.keys.clear();
+    timeline.clip = clip;
+    timeline.ms = 0;
+    doc->state.timelinePose = {};
+    model::Actor* actor = playback_.FocusActor();
+    const i32 sequence = TimelineSequence(doc->state);
+    if (actor && sequence >= 0)
+        actor->animation.SetActiveSequenceIndex(sequence);
+    timeline.sequence = actor ? actor->animation.ActiveSequenceIndex() : -1;
+}
+
+void EditService::SeekTimeline(u32 ms) {
+    Document* doc = documents_.Active();
+    edit::EditSession* session = doc ? doc->state.edit.get() : nullptr;
+    if (!session)
+        return;
+    if (TimelinePlaying())
+        StopTimeline();
+    edit::TimelineState& timeline = session->Timeline();
+    const wem::Document& document = session->Document();
+    timeline.ms = edit::IsModelClip(document, session->ModelIndex(), timeline.clip)
+                      ? std::min(ms, edit::ClipMs(document.clips[timeline.clip]))
+                      : 0;
+}
+
+bool EditService::TimelinePlaying() const {
+    return ActiveWorkspace() == Workspace::Animations && !playback_.IsPaused();
+}
+
+void EditService::PlayTimeline() {
+    Document* doc = documents_.Active();
+    edit::EditSession* session = doc ? doc->state.edit.get() : nullptr;
+    if (!session || ActiveWorkspace() != Workspace::Animations || TimelinePlaying())
+        return;
+    // A posed model must come from the current buffer (EDIT_MODE_DESIGN.md §10).
+    SyncIfStale();
+    model::Actor* actor = playback_.FocusActor();
+    if (!actor)
+        return;
+    edit::TimelineState& timeline = session->Timeline();
+    const wem::Document& document = session->Document();
+    // From the end, a play starts over rather than holding the last frame.
+    if (edit::IsModelClip(document, session->ModelIndex(), timeline.clip) &&
+        timeline.ms >= edit::ClipMs(document.clips[timeline.clip]))
+        timeline.ms = 0;
+    PoseAtPlayhead(doc->state, *actor);
+    actor->globalClockMs.reset();
+    playback_.SetPaused(false);
+}
+
+void EditService::StopTimeline() {
+    Document* doc = documents_.Active();
+    if (!doc || !TimelinePlaying())
+        return;
+    // The playhead is where `Tick` last followed the play to; the next `Tick`
+    // poses there and pins the global loops to it again.
+    playback_.SetPaused(true);
+    doc->state.timelinePose = {};
+}
+
+edit::PoseTime EditService::PlayheadTime() const {
+    edit::PoseTime when;
+    const edit::EditSession* session = Session();
+    const model::Actor* actor = playback_.FocusActor();
+    if (!session || !actor)
+        return when;
+    const edit::TimelineState& timeline = session->Timeline();
+    const wem::Document& document = session->Document();
+    const u32 model = session->ModelIndex();
+    when.globalMs = actor->globalClockMs
+                        ? *actor->globalClockMs
+                        : service_.Scene().GetAnimationTime() - actor->animation.BirthTimeMs();
+    if (edit::IsModelClip(document, model, timeline.clip) &&
+        !edit::IsGlobalLoop(document.clips[timeline.clip])) {
+        when.clip = timeline.clip;
+        when.ms = timeline.ms;
+        return when;
+    }
+    // On a global loop's timeline the actor's own sequence stays where it
+    // was, and the sequence channels are read there.
+    const wem::MdxExportMap map = wem::MdxExportMapOf(document, model, session->Profile());
+    const i32 sequence = actor->animation.ActiveSequenceIndex();
+    when.clip = edit::ClipOfSequence(map.clipSequence, sequence);
+    const std::vector<SequenceInfo> seqs = actor->animation.Sequences();
+    if (sequence >= 0 && sequence < static_cast<i32>(seqs.size()))
+        when.ms = static_cast<u32>(
+            std::max(actor->animation.TimeMs() - seqs[static_cast<usize>(sequence)].startMs, 0));
+    return when;
+}
+
+void EditService::PoseAtPlayhead(DocumentState& state, model::Actor& actor) {
+    const edit::TimelineState& timeline = state.edit->Timeline();
+    state.timelinePose = {actor.handle, timeline.clip, timeline.ms};
+    // A global loop's time IS the global clock, which `Tick` pins; the actor's
+    // own sequence stays where it was.
+    const i32 sequence = TimelineSequence(state);
+    const std::vector<SequenceInfo> seqs = actor.animation.Sequences();
+    // A clip added since the last build has no sequence yet: the rebuild that
+    // brings it re-poses (§4.1). An actor with no sequences is left alone, as
+    // the Frames export leaves it.
+    if (sequence < 0 || sequence >= static_cast<i32>(seqs.size()) || !actor.animation.HasSource())
+        return;
+    const SequenceInfo& seq = seqs[static_cast<usize>(sequence)];
+    // The Frames export's recipe (capture/export_runner.cpp): a pose, not a
+    // simulation. The play wraps at exactly its duration when it loops, so the
+    // end of a looping animation is shown one millisecond short of it.
+    const i32 duration = seq.endMs - seq.startMs;
+    const bool wraps = !seq.nonLooping || actor.ignoreNonLooping;
+    i32 offset = static_cast<i32>(timeline.ms);
+    if (duration > 0 && wraps && offset >= duration)
+        offset = duration - 1;
+    actor.cursor = {};
+    actor.animation.SetActiveSequenceIndex(sequence);
+    actor.animation.Playlist().Restart(0);
+    actor.animation.Advance(0, actor.ignoreNonLooping);
+    actor.animation.Playlist().SetPrimaryTimeMs(seq.startMs + std::clamp(offset, 0, std::max(duration, 0)),
+                                                0, seqs);
+    // Latched now rather than on the next clock step, so the frame being built
+    // is already at the playhead.
+    actor.animation.Advance(0, actor.ignoreNonLooping);
+}
+
+void EditService::TickTimeline(DocumentState& state, model::Actor& actor) {
+    edit::EditSession& session = *state.edit;
+    edit::TimelineState& timeline = session.Timeline();
+    const wem::Document& document = session.Document();
+    // Re-asserted per frame, as the rest pose is: every rebuild stamps the
+    // persisted policy onto the new actor (§4.5).
+    actor.ignoreNonLooping = timeline.loop;
+    if (!edit::IsModelClip(document, session.ModelIndex(), timeline.clip))
+        ResolveTimelineClip(state);
+    if (!edit::IsModelClip(document, session.ModelIndex(), timeline.clip)) {
+        actor.globalClockMs = 0;
+        return;
+    }
+    const wem::Clip& clip = document.clips[timeline.clip];
+    const u32 duration = edit::ClipMs(clip);
+
+    if (!playback_.IsPaused()) {
+        // Playing: the global loops run on the scene clock and the playhead
+        // follows the play (§4.5).
+        actor.globalClockMs.reset();
+        state.timelinePose = {};
+        if (edit::IsGlobalLoop(clip)) {
+            const i32 now = service_.Scene().GetAnimationTime() - actor.animation.BirthTimeMs();
+            timeline.ms = duration > 0 ? static_cast<u32>(std::max(now, 0)) % duration : 0;
+            return;
+        }
+        const i32 sequence = TimelineSequence(state);
+        const std::vector<SequenceInfo> seqs = actor.animation.Sequences();
+        if (sequence >= 0 && sequence < static_cast<i32>(seqs.size())) {
+            const i32 frame = actor.animation.TimeMs() - seqs[static_cast<usize>(sequence)].startMs;
+            timeline.ms = std::min(static_cast<u32>(std::max(frame, 0)), duration);
+        }
+        return;
+    }
+
+    // Paused: every global loop is pinned to the playhead, so a moment on the
+    // timeline is one picture however long the scene has run (§4.1).
+    timeline.ms = std::min(timeline.ms, duration);
+    actor.globalClockMs = static_cast<i32>(timeline.ms);
+    const TimelinePose& posed = state.timelinePose;
+    if (posed.actor != actor.handle || posed.clip != timeline.clip || posed.ms != timeline.ms)
+        PoseAtPlayhead(state, actor);
 }
 
 bool EditService::Apply() {
@@ -227,9 +505,14 @@ void EditService::Tick(f32 dt) {
 
     // Re-asserted per frame rather than stamped once: a rebuild hands back a
     // new actor, and a document switched away from and back keeps its workspace.
+    // Animations holds the cloth as Nodes does: a solver keeps stepping while
+    // the clock is paused (EDIT_MODE_ANIMATIONS_DESIGN.md §2.2).
     if (model::Actor* actor = playback_.FocusActor()) {
         actor->restPose = state.workspace == Workspace::Nodes;
-        actor->holdClothDeform = actor->restPose;
+        actor->holdClothDeform =
+            state.workspace == Workspace::Nodes || state.workspace == Workspace::Animations;
+        if (state.mode == ViewerMode::Edit && state.workspace == Workspace::Animations)
+            TickTimeline(state, *actor);
     }
 
     if (!state.edit->Stale()) {
@@ -286,12 +569,24 @@ bool EditService::RebuildActor(Document& doc) {
     hero->SetTeamColor(static_cast<u8>(team & 0xFFu), static_cast<u8>((team >> 8) & 0xFFu),
                        static_cast<u8>((team >> 16) & 0xFFu));
     playback_.RefreshSequences(state, hero, /*resetSelection=*/false);
-    if (sequence >= 0 && sequence < static_cast<i32>(state.sequences.size()))
-        hero->animation.SetActiveSequenceIndex(sequence);
+    // In Animations the sequence is the timeline clip's, through the export's
+    // own map: an animation added or deleted since the last build renumbers the
+    // renderer's list, so the old actor's index can name another one (§4.4).
+    const bool animating =
+        state.mode == ViewerMode::Edit && state.workspace == Workspace::Animations;
+    const i32 timelineSequence = animating ? TimelineSequence(state) : -1;
+    const i32 restored = timelineSequence >= 0 ? timelineSequence : sequence;
+    if (restored >= 0 && restored < static_cast<i32>(state.sequences.size()))
+        hero->animation.SetActiveSequenceIndex(restored);
     // After the sequence: an animated camera samples the one now playing.
     playback_.RefreshCameraPresets(hero);
     hero->restPose = state.workspace == Workspace::Nodes;
-    hero->holdClothDeform = hero->restPose;
+    hero->holdClothDeform = hero->restPose || animating;
+    // A rebuild would otherwise drop the model to frame 0 under a playhead that
+    // says otherwise: the next `Tick` poses the new actor there (§4.4).
+    state.timelinePose = {};
+    if (animating && !playback_.IsPaused())
+        PoseAtPlayhead(state, *hero);
 
     const auto elapsed = std::chrono::steady_clock::now() - started;
     state.lastRebuildMs =

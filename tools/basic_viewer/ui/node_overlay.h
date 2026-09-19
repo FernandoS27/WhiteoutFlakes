@@ -24,6 +24,7 @@
 // ============================================================================
 
 #include "camera_project.h"
+#include "edit/anim_sample.h"
 #include "edit/node_edits.h"
 #include "edit/node_pick.h"
 #include "edit/node_shapes.h"
@@ -32,6 +33,7 @@
 
 #include <imgui.h>
 
+#include <string>
 #include <vector>
 
 namespace whiteout::flakes::edit {
@@ -49,7 +51,9 @@ class NodeOverlay {
 public:
     explicit NodeOverlay(UiContext& ctx);
 
-    /// One frame. Draws nothing and claims nothing outside the Nodes workspace.
+    /// One frame. Draws nothing and claims nothing outside the Nodes and
+    /// Animations workspaces. In Animations the markers stand where the pose at
+    /// the playhead puts each node (EDIT_MODE_ANIMATIONS_DESIGN.md §4.3).
     void Build();
 
     /// §7.1: whether the editor owns the left mouse button this frame. Read by
@@ -129,7 +133,34 @@ private:
     void ApplyDrag(edit::wem::NodeTree& tree, const Matrix44f& delta);
     void EndDrag(edit::wem::NodeTree& tree, edit::EditSession& session);
     void CancelDrag();
+    /// The document's pose at the Animations workspace's playhead, recomputed
+    /// only when what it was taken at moved (§4.3).
+    const edit::NodePose& PoseAtPlayhead(const edit::EditSession& session,
+                                         const renderer::model::Actor& actor);
 
+    // ---- The Animations workspace's key drag (EDIT_MODE_ANIMATIONS_DESIGN.md §5) ----
+    /// The gizmo in Animations: a drag keys the selection at the playhead
+    /// instead of moving its rest, and a selection that cannot be keyed is
+    /// shown the gizmo dimmed, with the reason beside it (§5.7).
+    bool RunKeyGizmo(ImDrawList* dl, edit::wem::NodeTree& tree, edit::EditSession& session,
+                     bool blocked);
+    /// Why @p tool cannot key the drag roots now, or empty.
+    std::string KeyRefusalText(const edit::EditSession& session, edit::KeyTool tool) const;
+    void BeginKeyDrag(edit::EditSession& session, edit::KeyTool tool);
+    /// One frame: the keys the drag's total @p delta (render space) — or, for
+    /// Scale, @p factors along each node's own axes — implies, written over
+    /// the press's state.
+    void ApplyKeyDrag(edit::EditSession& session, const Matrix44f& delta, const Vector3f& factors);
+    /// Release: one `AnimEdit` for the whole drag, or nothing when it moved nothing.
+    void EndKeyDrag(edit::EditSession& session);
+    /// Esc: the document as it was on the press (§5.4).
+    void CancelKeyDrag(edit::EditSession& session);
+    /// The live mesh (§5.5): each drag root's posed matrix handed to the actor
+    /// as a `replace` override, so the skin follows the drag before the rebuild.
+    void WriteOverrides(const edit::EditSession& session);
+    /// The actor's overrides dropped, when it is still the one they were
+    /// written on.
+    void ClearOverrides();
 
     UiContext& ctx_;
     tools::CameraProjection camera_;
@@ -155,6 +186,43 @@ private:
     /// cannot land on the next one's tree.
     const edit::EditSession* linkSession_ = nullptr;
     NodeCreateTool create_;
+
+    // ---- The Animations workspace ----
+    /// The frames come from the pose at the playhead, not the rest; the gizmo,
+    /// Create, Link's pick and the drag-move are Nodes' until keying arrives.
+    bool animating_ = false;
+    /// What `pose_` was taken at: the buffer and its write counter — not the
+    /// revision, which a live drag does not move — the clip, the playhead and
+    /// the global clock.
+    struct PoseKey {
+        const edit::EditSession* session = nullptr;
+        u32 generation = 0;
+        u32 clip = edit::wem::kInvalidIndex;
+        u32 ms = 0;
+        i32 globalMs = 0;
+        bool valid = false;
+        bool operator==(const PoseKey&) const = default;
+    };
+    PoseKey poseKey_;
+    edit::NodePose pose_;
+    /// A key drag in flight: what it restores and pairs with, the tool, and
+    /// each root's pose and channel value on the press.
+    bool keyDragging_ = false;
+    edit::KeyDrag keyDrag_;
+    edit::KeyTool keyTool_ = edit::KeyTool::Move;
+    std::vector<edit::NodeSolveFrame> keyFrames_;
+    std::vector<std::vector<u8>> keyBefore_;
+    /// Each drag root's node in the actor's hierarchy, through the export's own
+    /// numbering (`MdxExportMap::nodeObjectId`); -1 where it has none. Safe for
+    /// a drag's length: Animations cannot add, remove or reorder nodes.
+    std::vector<i32> keyTargets_;
+    /// The actor the overrides were written on. After a release they are held
+    /// until the rebuild replaces it, so the mesh does not snap back first; an
+    /// undo or a playhead move lets them go sooner.
+    const renderer::model::Actor* overridden_ = nullptr;
+    u32 overriddenGeneration_ = 0;
+    edit::PoseTime overriddenAt_;
+    Vector3f lastScreenDelta_{0, 0, 0};
 
     // ---- One drag ----
     enum class Drag : u8 { None, Marquee, Gizmo, Screen };

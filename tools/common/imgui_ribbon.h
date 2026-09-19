@@ -64,7 +64,8 @@ enum class Icon {
     Storage,  ///< A cylinder: an archive to browse.
     Person,   ///< A head and shoulders: what a character is wearing.
     Cube,     ///< A wireframe box: the 3D view.
-    Nodes,    ///< Three joints and two links: the node tree.
+    Nodes,    ///< A parent box over two children: the node hierarchy.
+    Edit,     ///< A hammer raised over an anvil: into the editor.
     Move,     ///< A three-axis cross.
     Rotate,   ///< A ring around an axis.
     Undo,     ///< An arrow curving back on itself.
@@ -77,6 +78,16 @@ enum class Icon {
     Texture,  ///< A two-by-two checker.
     Copy,     ///< Two offset pages.
     Purge,    ///< A bin with a sweep line, so it does not read as Delete's.
+    Keyframe, ///< A diamond on a line: a key on a timeline.
+    Scale,    ///< A box in the corner of a larger one, an arrow between them.
+    // A timeline's transport, beside Play and Pause, in 3ds Max's shapes.
+    Stop,        ///< A square.
+    GoStart,     ///< A bar, then two triangles pointing at it.
+    GoEnd,       ///< Two triangles, then the bar they point at.
+    StepBack,    ///< One triangle pointing back at a bar.
+    StepForward, ///< A bar, then one triangle pointing away from it.
+    PrevKey,     ///< A triangle pointing back, then a key.
+    NextKey,     ///< A key, then a triangle pointing on.
 };
 
 /// @p size is the box the glyph is drawn to fit, centred on @p centre.

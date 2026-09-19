@@ -40,8 +40,17 @@ namespace whiteout::flakes {
 enum class ViewerMode : u8 { Preview, Edit };
 
 /// Which rail tab is selected. Only meaningful in `Edit`; later workspaces
-/// (Geometry, Animation, Looks) append here.
-enum class Workspace : u8 { Preview, Nodes, Materials };
+/// (Geometry, Looks) append here.
+enum class Workspace : u8 { Preview, Nodes, Materials, Animations };
+
+/// What the Animations workspace last posed the actor at
+/// (EDIT_MODE_ANIMATIONS_DESIGN.md §4.1): it poses again only when one of the
+/// three moved. A rebuild hands back a new actor, which is what re-poses it.
+struct TimelinePose {
+    u32 actor = 0;
+    u32 clip = ~0u;
+    u32 ms = ~0u;
+};
 
 /// One extra play the Animation window layers under the sequence dropdown.
 struct AnimTrackInfo {
@@ -107,9 +116,10 @@ struct DocumentState {
     /// the next previews an `.m3`. Held by pointer so a Preview document costs
     /// nothing, and by value-complete type so the implicit destructor works.
     std::unique_ptr<edit::EditSession> edit;
-    /// The Nodes workspace saved this before it stopped the clock, and puts it
-    /// back on the way out (§5).
+    /// The Nodes and Animations workspaces save this before they stop the
+    /// clock, and put it back on the way out (§5).
     bool restorePlaying = false;
+    TimelinePose timelinePose;
     /// How long the last rebuild from the buffer took, and how long since the
     /// last committed edit. §10's budget is measured, not assumed.
     f32 lastRebuildMs = 0.0f;

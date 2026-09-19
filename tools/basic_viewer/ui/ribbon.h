@@ -14,6 +14,7 @@
 
 namespace whiteout::flakes {
 
+class AnimationManager;
 class AnimationWindow;
 class ExportDialogs;
 class ExportWindow;
@@ -30,7 +31,8 @@ class Ribbon {
 public:
     Ribbon(UiContext& ctx, MenuBar& menus, AnimationWindow& animationWindow, OpenDialog& openDialog,
            ExportDialogs& exportDialogs, ExportWindow& exportWindow, SettingsWindow& settings,
-           NodeOverlay& nodeOverlay, NodeListWindow& nodeList, MaterialPanel& materialPanel);
+           NodeOverlay& nodeOverlay, NodeListWindow& nodeList, MaterialPanel& materialPanel,
+           AnimationManager& animationManager);
 
     void Build();
 
@@ -57,7 +59,9 @@ private:
     void BuildLookGroup();
     void BuildToolsGroup();
     // ---- The Nodes workspace (EDIT_MODE_DESIGN.md §4) ----
-    void BuildSelectionGroup();
+    /// All, None, Invert, Subtree and List; and Delete, in Nodes only — in
+    /// Animations, Del erases keys (EDIT_MODE_ANIMATIONS_DESIGN.md §2.3).
+    void BuildSelectionGroup(bool withDelete);
     /// Link and Unlink: the selection's parent.
     void BuildHierarchyGroup();
     void BuildTransformGroup();
@@ -88,6 +92,8 @@ private:
     NodeListWindow& nodeList_;
     /// The Library group acts on the list this panel shows.
     MaterialPanel& materialPanel_;
+    /// Tools ▸ Animations, in every Edit Mode workspace.
+    AnimationManager& animationManager_;
     D3EquipPopup d3Equip_;
     const char* shotPopupId_ = nullptr;
 };

@@ -11,6 +11,7 @@
 #include "progress_dialog.h"
 #include "renderer/model/model_instance.h"
 #include "renderer/render_service.h"
+#include "ui/animation_manager.h"
 #include "ui/animation_window.h"
 #include "ui/export_dialogs.h"
 #include "ui/material_panel.h"
@@ -53,11 +54,13 @@ struct WorkspaceTab {
     ui::Icon icon;
     const char* key;
 };
-constexpr std::array<WorkspaceTab, 3> kWorkspaces = {{
+constexpr std::array<WorkspaceTab, 4> kWorkspaces = {{
     {Workspace::Preview, ViewerMode::Preview, "##mode.preview", ui::Icon::Cube, "ribbon.mode.preview"},
     {Workspace::Nodes, ViewerMode::Edit, "##mode.nodes", ui::Icon::Nodes, "ribbon.mode.nodes"},
     {Workspace::Materials, ViewerMode::Edit, "##mode.materials", ui::Icon::Material,
      "ribbon.mode.materials"},
+    {Workspace::Animations, ViewerMode::Edit, "##mode.animations", ui::Icon::Keyframe,
+     "ribbon.mode.animations"},
 }};
 
 /// The preview's channel views (§9.4), each with the viewport menu's label for
@@ -93,10 +96,12 @@ void Tip(const char* key) {
 
 Ribbon::Ribbon(UiContext& ctx, MenuBar& menus, AnimationWindow& animationWindow, OpenDialog& openDialog,
                ExportDialogs& exportDialogs, ExportWindow& exportWindow, SettingsWindow& settings,
-               NodeOverlay& nodeOverlay, NodeListWindow& nodeList, MaterialPanel& materialPanel)
+               NodeOverlay& nodeOverlay, NodeListWindow& nodeList, MaterialPanel& materialPanel,
+               AnimationManager& animationManager)
     : ctx_(ctx), menus_(menus), animationWindow_(animationWindow), openDialog_(openDialog),
       exportDialogs_(exportDialogs), exportWindow_(exportWindow), settings_(settings),
-      nodeOverlay_(nodeOverlay), nodeList_(nodeList), materialPanel_(materialPanel) {}
+      nodeOverlay_(nodeOverlay), nodeList_(nodeList), materialPanel_(materialPanel),
+      animationManager_(animationManager) {}
 
 bool Ribbon::ShotHolds(const char* popupId) const {
     return shotPopupId_ && std::strcmp(shotPopupId_, popupId) == 0;
@@ -154,8 +159,14 @@ void Ribbon::Build() {
         BuildEditGroup();
         const Workspace workspace = ActiveWorkspace();
         if (workspace == Workspace::Nodes) {
-            BuildSelectionGroup();
+            BuildSelectionGroup(true);
             BuildHierarchyGroup();
+            BuildTransformGroup();
+        } else if (workspace == Workspace::Animations) {
+            // Nodes' selection without Delete: here Del erases keys, and nodes
+            // are deleted in Nodes. The transport is the timeline's, beside the
+            // time it acts on (EDIT_MODE_ANIMATIONS_DESIGN.md §2.3).
+            BuildSelectionGroup(false);
             BuildTransformGroup();
         } else if (workspace == Workspace::Materials) {
             // The model keeps playing in this workspace (§2.2), so the
@@ -290,12 +301,12 @@ void Ribbon::BuildEditGroup() {
     ViewerApp& app = ctx_.app;
     static constexpr std::array<const char*, 3> kEditKeys = {"ribbon.apply", "edit.undo",
                                                              "edit.redo"};
-    ui::RibbonGroup(i18n::tr("ribbon.group.edit"), ui::Icon::Nodes, [&] {
+    ui::RibbonGroup(i18n::tr("ribbon.group.edit"), ui::Icon::Edit, [&] {
         if (Mode() != ViewerMode::Edit) {
             // Greyed out with no reason is the support question this avoids: the
             // tooltip says WHICH of §1.1's three conditions failed.
             const ModelCapabilities caps = app.Exports().Capabilities();
-            if (ui::RibbonButton("##editmodel", ui::Icon::Nodes, i18n::tr("ribbon.edit"),
+            if (ui::RibbonButton("##editmodel", ui::Icon::Edit, i18n::tr("ribbon.edit"),
                                  caps.editable))
                 app.Edit().Enter();
             Tip(caps.editable ? "ribbon.edit.tip" : caps.editRefusalKey);
@@ -340,7 +351,7 @@ void Ribbon::BuildEditGroup() {
 // Four commands in a two-by-two block rather than four large buttons: they are
 // a set, and a row of four would push the Transform group off the strip on a
 // laptop. List and Delete are the large ones beside them.
-void Ribbon::BuildSelectionGroup() {
+void Ribbon::BuildSelectionGroup(bool withDelete) {
     edit::EditSession* session = ctx_.app.Edit().Session();
     ui::RibbonGroup(i18n::tr("ribbon.group.selection"), ui::Icon::Nodes, [&] {
         wem::NodeTree* tree = session ? session->Nodes() : nullptr;
@@ -383,10 +394,12 @@ void Ribbon::BuildSelectionGroup() {
 
         // Beside the commands that make a selection, because it acts on all of
         // it; the Del key does the same through ViewerUI::HandleShortcuts.
-        if (ui::RibbonButton("##delete", ui::Icon::Delete, i18n::tr("edit.delete"),
-                             session && !session->Selection().Empty(), false))
-            session->RemoveSelected();
-        Tip("edit.delete.tip");
+        if (withDelete) {
+            if (ui::RibbonButton("##delete", ui::Icon::Delete, i18n::tr("edit.delete"),
+                                 session && !session->Selection().Empty(), false))
+                session->RemoveSelected();
+            Tip("edit.delete.tip");
+        }
         ImGui::EndDisabled();
     });
 }
@@ -433,6 +446,11 @@ void Ribbon::BuildTransformGroup() {
         ImGui::BeginDisabled(session == nullptr);
         edit::TransformOptions fallback;
         edit::TransformOptions& opts = session ? session->Gizmo() : fallback;
+        // Scale belongs to Animations alone: Nodes has no rest scale to write
+        // (EDIT_MODE_ANIMATIONS_DESIGN.md §2.3).
+        const bool animating = ActiveWorkspace() == Workspace::Animations;
+        if (!animating && opts.tool == edit::TransformTool::Scale)
+            opts.tool = edit::TransformTool::Move;
 
         if (ui::RibbonButton("##move", ui::Icon::Move, i18n::tr("edit.move"), true,
                              opts.tool == edit::TransformTool::Move))
@@ -440,32 +458,40 @@ void Ribbon::BuildTransformGroup() {
         if (ui::RibbonButton("##rotate", ui::Icon::Rotate, i18n::tr("edit.rotate"), true,
                              opts.tool == edit::TransformTool::Rotate))
             opts.tool = edit::TransformTool::Rotate;
+        if (animating && ui::RibbonButton("##scale", ui::Icon::Scale, i18n::tr("edit.scale"), true,
+                                          opts.tool == edit::TransformTool::Scale))
+            opts.tool = edit::TransformTool::Scale;
 
         ui::BeginRibbonRows(
             2, RowLabelWidth(kSpaceRowKeys.data(), static_cast<i32>(kSpaceRowKeys.size())));
         static constexpr std::array<const char*, 3> kSpaceKeys = {
             "edit.space.local", "edit.space.parent", "edit.space.world"};
-        i32 space = static_cast<i32>(opts.space);
+        // Scale is always along the node's own axes: a scale along any others
+        // is a shear the format cannot hold (§5.2), so Space stands down.
+        const bool scaling = opts.tool == edit::TransformTool::Scale;
+        i32 space = scaling ? static_cast<i32>(edit::TransformSpace::Local) : static_cast<i32>(opts.space);
         ui::RibbonRow(i18n::tr("edit.space"));
         ImGui::SetNextItemWidth(ui::kEditSpaceComboWidth);
-        if (ui::KeyCombo("##editspace", space, kSpaceKeys))
+        ImGui::BeginDisabled(scaling);
+        if (ui::KeyCombo("##editspace", space, kSpaceKeys) && !scaling)
             opts.space = static_cast<edit::TransformSpace>(space);
+        ImGui::EndDisabled();
+        if (scaling && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+            ImGui::SetTooltip("%s", i18n::tr("edit.space.scale_local"));
 
-        // One row for both snaps: which one is live follows the tool, so a
-        // second row would sit disabled half the time for no information.
+        // One row for every snap: which one is live follows the tool, so more
+        // rows would sit disabled most of the time for no information.
         const bool rotating = opts.tool == edit::TransformTool::Rotate;
+        bool& snapOn = scaling ? opts.snapScale : rotating ? opts.snapRotate : opts.snapTranslate;
+        f32& stepValue = scaling ? opts.scaleStepPct : rotating ? opts.rotateStepDeg : opts.translateStep;
         ui::RibbonRow(i18n::tr("edit.snap"));
-        bool on = rotating ? opts.snapRotate : opts.snapTranslate;
-        if (ImGui::Checkbox("##editsnap", &on))
-            (rotating ? opts.snapRotate : opts.snapTranslate) = on;
+        ImGui::Checkbox("##editsnap", &snapOn);
         ImGui::SameLine();
         ImGui::SetNextItemWidth(ui::kEditSnapStepWidth);
-        f32 step = rotating ? opts.rotateStepDeg : opts.translateStep;
-        if (ImGui::DragFloat("##editsnapstep", &step, rotating ? 1.0f : 0.25f, 0.0f, 0.0f,
-                             rotating ? "%.0f deg" : "%.2f")) {
-            step = std::max(step, rotating ? 1.0f : 0.01f);
-            (rotating ? opts.rotateStepDeg : opts.translateStep) = step;
-        }
+        f32 step = stepValue;
+        if (ImGui::DragFloat("##editsnapstep", &step, rotating || scaling ? 1.0f : 0.25f, 0.0f, 0.0f,
+                             scaling ? "%.0f %%" : rotating ? "%.0f deg" : "%.2f"))
+            stepValue = std::max(step, rotating || scaling ? 1.0f : 0.01f);
         ui::EndRibbonRows();
         ImGui::EndDisabled();
     });
@@ -820,6 +846,19 @@ void Ribbon::BuildToolsGroup() {
 
         if (ui::RibbonButton("##settingsbtn", ui::Icon::Settings, i18n::tr("menu.settings")))
             settings_.Open();
+
+        // Manage Animations, in every Edit Mode workspace: an animation can be
+        // made from anywhere, and it is edited in Animations (§7.1).
+        if (Mode() == ViewerMode::Edit) {
+            if (ui::RibbonButton("##animationsbtn", ui::Icon::Keyframe, i18n::tr("ribbon.animations"),
+                                 true, animationManager_.IsOpen())) {
+                if (animationManager_.IsOpen())
+                    animationManager_.Close();
+                else
+                    animationManager_.Open();
+            }
+            Tip("ribbon.animations.tip");
+        }
     });
 }
 

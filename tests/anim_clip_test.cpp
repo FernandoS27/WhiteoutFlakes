@@ -1,0 +1,337 @@
+// ============================================================================
+// A6 — animations (EDIT_MODE_ANIMATIONS_DESIGN.md §7, §8, §14).
+//
+// New, Duplicate, Delete and every field, each through the session's journal
+// and back: an undo must leave the document byte-identical under reflection,
+// and a redo must bring the edit back the same. Then the numbering: a delete
+// moves the timeline's clip and the `AnimSet` rows, and the export map still
+// names the sequence each clip became.
+//
+// Device-free.
+// ============================================================================
+
+#include "edit/anim_edits.h"
+#include "edit/edit_session.h"
+
+#include <whiteout/models/mdx/structures.h>
+#include <whiteout/models/wem/converters.h>
+#include <whiteout/models/wem/reflect_bytes.h>
+
+#include <catch2/catch_test_macros.hpp>
+
+#include <algorithm>
+#include <fstream>
+#include <functional>
+#include <iterator>
+#include <string>
+#include <vector>
+
+using namespace whiteout;
+using namespace whiteout::flakes;
+namespace wem = ::whiteout::models::wem;
+
+namespace {
+
+template <class T>
+mdx::Track<T> MakeTrack(mdx::InterpolationType interp, std::vector<u32> times, std::vector<T> keys) {
+    mdx::Track<T> track;
+    track.isUsed = true;
+    track.interpolationType = interp;
+    track.keyCount = times.size();
+    track.timestamps = std::move(times);
+    track.keys_data = std::move(keys);
+    return track;
+}
+
+/// Stand, Walk and Attack on one timeline, a bone keyed through all three with
+/// bracket keys between them, an event, and a global loop.
+mdx::Model Fixture() {
+    mdx::Model model;
+    model.version = 800;
+    model.modelName = "a6";
+    for (const auto& [name, start] :
+         {std::pair{"Stand", 0u}, std::pair{"Walk", 2000u}, std::pair{"Attack", 4000u}}) {
+        mdx::Sequence sequence;
+        sequence.name = name;
+        sequence.intervalStart = start;
+        sequence.intervalEnd = start + 1000;
+        sequence.moveSpeed = 270.0f;
+        model.sequences.push_back(sequence);
+    }
+    model.globalSequences = {1500};
+    mdx::Texture texture;
+    texture.fileName = "textures/body.blp";
+    model.textures.push_back(texture);
+    mdx::Material material;
+    mdx::Layer layer;
+    layer.filterMode = mdx::Layer::FilterMode::None;
+    layer.textureId = 0;
+    layer.textureAnimationId = 0xFFFFFFFF;
+    material.layers.push_back(layer);
+    model.materials.push_back(material);
+    mdx::Geoset geoset;
+    geoset.lodName = "body";
+    geoset.vertexPositions = {Vector3f{0, 0, 0}, Vector3f{1, 0, 0}, Vector3f{1, 1, 0}};
+    geoset.vertexNormals = {Vector3f{0, 0, 1}, Vector3f{0, 0, 1}, Vector3f{0, 0, 1}};
+    geoset.textureCoordinateSets.push_back({Vector2f{0, 0}, Vector2f{1, 0}, Vector2f{1, 1}});
+    geoset.faces = {0, 1, 2};
+    geoset.materialId = 0;
+    model.geosets.push_back(geoset);
+
+    mdx::Bone root;
+    root.node.name = "root";
+    root.node.objectId = 0;
+    root.node.parentId = mdx::Node::NO_PARENT;
+    root.node.translationTracks = MakeTrack<Vector3f>(
+        mdx::InterpolationType::Hermite, {300, 1600, 2400, 3300, 4500},
+        {Vector3f{0, 0, 0}, Vector3f{1, 0, 0}, Vector3f{0, 1, 0}, Vector3f{0, 0, 5}, Vector3f{2, 2, 0},
+         Vector3f{0, 0, 1}, Vector3f{0, 3, 0}, Vector3f{1, 0, 1}, Vector3f{0, 0, 2}, Vector3f{4, 0, 0},
+         Vector3f{1, 1, 1}, Vector3f{0, 2, 0}, Vector3f{0, 0, 9}, Vector3f{1, 0, 0}, Vector3f{0, 1, 0}});
+    mdx::Bone spinner;
+    spinner.node.name = "spinner";
+    spinner.node.objectId = 1;
+    spinner.node.parentId = 0;
+    spinner.node.rotationTracks =
+        MakeTrack<Quaternion>(mdx::InterpolationType::Linear, {0, 1500},
+                              {Quaternion{0, 0, 0, 1}, Quaternion{0, 0, 0.70710678f, 0.70710678f}});
+    spinner.node.rotationTracks.globalSequenceId = 0;
+    model.bones.push_back(root);
+    model.bones.push_back(spinner);
+    model.pivotPoints = {Vector3f{0, 0, 0}, Vector3f{0, 0, 20}};
+
+    mdx::EventObject event;
+    event.node.name = "SNDxWALK";
+    event.node.objectId = 2;
+    event.node.parentId = 0;
+    event.eventTrackTimes = {2500};
+    model.eventObjects.push_back(event);
+    model.pivotPoints.push_back(Vector3f{0, 0, 0});
+    return model;
+}
+
+edit::EditSession Session() {
+    wem::MdxConverter converter;
+    wem::Result<wem::Document> result = converter.fromMdx(Fixture());
+    REQUIRE(result.ok());
+    return edit::EditSession(std::move(*result.value), wem::ProfileId::Wc3Classic);
+}
+
+u32 ClipNamed(const wem::Document& document, const std::string& name) {
+    for (u32 c = 0; c < document.clips.size(); ++c)
+        if (document.clips[c].name == name)
+            return c;
+    return wem::kInvalidIndex;
+}
+
+/// @p command committed, undone and redone: the undo lands byte-identical on
+/// the document before it, and the redo on the document after.
+void RoundTrip(edit::EditSession& session, const std::function<edit::EditStep(wem::Document&)>& command) {
+    const wem::Document before = session.Document();
+    edit::EditStep step = command(session.Document());
+    REQUIRE_FALSE(edit::Empty(step));
+    const wem::Document after = session.Document();
+    REQUIRE_FALSE(wem::SameReflected(before, after));
+    REQUIRE(session.Commit(std::move(step)));
+    REQUIRE(session.Undo());
+    CHECK(wem::SameReflected(session.Document(), before));
+    REQUIRE(session.Redo());
+    CHECK(wem::SameReflected(session.Document(), after));
+}
+
+/// The export's sequences, by the export map: each non-loop clip's sequence
+/// carries the clip's own name.
+void CheckSequenceNames(const wem::Document& document) {
+    wem::MdxConverter converter;
+    const wem::Result<mdx::Model> exported = converter.toMdx(document, wem::ProfileId::Wc3Classic);
+    REQUIRE(exported.ok());
+    const wem::MdxExportMap map = wem::MdxExportMapOf(document, 0, wem::ProfileId::Wc3Classic);
+    for (u32 c = 0; c < document.clips.size(); ++c) {
+        INFO("clip " << c << " '" << document.clips[c].name << "'");
+        if (edit::IsGlobalLoop(document.clips[c])) {
+            CHECK(map.clipSequence[c] == wem::kInvalidIndex);
+            continue;
+        }
+        REQUIRE(map.clipSequence[c] < exported->sequences.size());
+        CHECK(exported->sequences[map.clipSequence[c]].name == document.clips[c].name);
+    }
+}
+
+} // namespace
+
+TEST_CASE("every clip command undoes and redoes to the byte", "[anim][a6]") {
+    edit::EditSession session = Session();
+    const u32 model = session.ModelIndex();
+    wem::Document& document = session.Document();
+    const u32 walk = ClipNamed(document, "Walk");
+    REQUIRE(walk != wem::kInvalidIndex);
+
+    SECTION("new animation") {
+        RoundTrip(session, [&](wem::Document& d) {
+            return edit::AddClip(d, model, {"Dance", 2.5f, false, true});
+        });
+        const wem::Clip& made = document.clips.back();
+        CHECK(made.name == "Dance");
+        CHECK(edit::ClipMs(made) == 2500u);
+        CHECK_FALSE(edit::IsGlobalLoop(made));
+        REQUIRE(made.containers.size() == 1u);
+        CHECK(made.containers[0].subTracks.empty());
+        CHECK_FALSE(edit::OnImportedTimeline(made));
+    }
+    SECTION("new global loop") {
+        RoundTrip(session, [&](wem::Document& d) { return edit::AddClip(d, model, {"Blink", 0.8f, true, true}); });
+        CHECK(edit::IsGlobalLoop(document.clips.back()));
+        CHECK(document.clips.back().native.value("globalSequenceId", -1) == -1);
+    }
+    SECTION("duplicate") {
+        RoundTrip(session, [&](wem::Document& d) { return edit::DuplicateClip(d, model, walk, "Walk Copy"); });
+        const wem::Clip& copy = document.clips.back();
+        CHECK(copy.name == "Walk Copy");
+        // An editor clip from the start: no window, no key outside it.
+        CHECK_FALSE(edit::OnImportedTimeline(copy));
+        for (const wem::SubTrack& track : copy.containers[0].subTracks)
+            for (const f32 t : track.times)
+                CHECK((t >= 0.0f && t <= copy.duration + 1e-6f));
+        // The original is untouched.
+        CHECK(edit::OnImportedTimeline(document.clips[walk]));
+    }
+    SECTION("delete") {
+        RoundTrip(session, [&](wem::Document& d) { return edit::RemoveClip(d, model, walk); });
+        CHECK(ClipNamed(document, "Walk") == wem::kInvalidIndex);
+    }
+    SECTION("each field") {
+        RoundTrip(session, [&](wem::Document& d) { return edit::SetClipName(d, model, walk, "Walk - 2"); });
+        RoundTrip(session, [&](wem::Document& d) { return edit::SetClipLooping(d, model, walk, false); });
+        RoundTrip(session, [&](wem::Document& d) { return edit::SetClipMoveSpeed(d, model, walk, 190.5f); });
+        RoundTrip(session, [&](wem::Document& d) { return edit::SetClipRarity(d, model, walk, 3.0f); });
+        CHECK(wem::ClipMoveSpeed(document.clips[walk]) == 190.5f);
+        // The properties touch no key and do not detach (§7.5).
+        CHECK(edit::OnImportedTimeline(document.clips[walk]));
+    }
+    SECTION("duration, trimmed and stretched") {
+        RoundTrip(session, [&](wem::Document& d) { return edit::SetClipDuration(d, model, walk, 0.6f, false); });
+        CHECK(edit::ClipMs(document.clips[walk]) == 600u);
+        CHECK_FALSE(edit::OnImportedTimeline(document.clips[walk]));
+        RoundTrip(session, [&](wem::Document& d) { return edit::SetClipDuration(d, model, walk, 1.8f, true); });
+        CHECK(edit::ClipMs(document.clips[walk]) == 1800u);
+    }
+    SECTION("a field set to what it holds is no entry") {
+        CHECK(edit::SetClipName(document, model, walk, "Walk").empty());
+        CHECK(edit::SetClipDuration(document, model, walk, document.clips[walk].duration, true).empty());
+    }
+}
+
+TEST_CASE("a global loop cannot be duplicated", "[anim][a6]") {
+    edit::EditSession session = Session();
+    wem::Document& document = session.Document();
+    const edit::TimelineClips clips = edit::ListTimelineClips(document, session.ModelIndex());
+    REQUIRE(clips.globalLoops.size() == 1u);
+    const usize count = document.clips.size();
+    const edit::ClipAddEdit refused =
+        edit::DuplicateClip(document, session.ModelIndex(), clips.globalLoops.front(), "Loop Copy");
+    CHECK(refused.empty());
+    CHECK(document.clips.size() == count);
+    CHECK_FALSE(session.Commit(refused));
+}
+
+TEST_CASE("delete renumbers the timeline's clip and the anim set rows", "[anim][a6]") {
+    edit::EditSession session = Session();
+    wem::Document& document = session.Document();
+    const u32 model = session.ModelIndex();
+    const u32 stand = ClipNamed(document, "Stand");
+    const u32 walk = ClipNamed(document, "Walk");
+    const u32 attack = ClipNamed(document, "Attack");
+    wem::AnimSet set;
+    set.name = "tags";
+    set.byTag = {{1, stand}, {2, walk}, {3, attack}};
+    document.animSets.push_back(set);
+
+    SECTION("the timeline on a clip after the deleted one follows it down") {
+        session.Timeline().clip = attack;
+        REQUIRE(session.Commit(edit::RemoveClip(document, model, walk)));
+        CHECK(session.Timeline().clip == attack - 1);
+        CHECK(document.clips[session.Timeline().clip].name == "Attack");
+        CHECK(session.ClipNumbering() == 1u);
+        // The row that named Walk is gone; Attack's row names Attack's new index.
+        REQUIRE(document.animSets[0].byTag.size() == 2u);
+        CHECK(document.animSets[0].byTag[1].clip == attack - 1);
+        REQUIRE(session.Undo());
+        CHECK(session.Timeline().clip == attack);
+        CHECK(document.animSets[0].byTag.size() == 3u);
+        CHECK(session.ClipNumbering() == 2u);
+    }
+    SECTION("the timeline on the deleted clip moves to the next animation") {
+        session.Timeline().clip = walk;
+        session.Timeline().ms = 400;
+        REQUIRE(session.Commit(edit::RemoveClip(document, model, walk)));
+        REQUIRE(session.Timeline().clip < document.clips.size());
+        CHECK(document.clips[session.Timeline().clip].name == "Attack");
+        CHECK(session.Timeline().ms == 0u);
+    }
+    SECTION("an undone add takes the timeline off the clip it made") {
+        REQUIRE(session.Commit(edit::AddClip(document, model, {"Dance", 1.0f, false, true})));
+        session.Timeline().clip = static_cast<u32>(document.clips.size() - 1);
+        REQUIRE(session.Undo());
+        CHECK(session.Timeline().clip == wem::kInvalidIndex);
+    }
+}
+
+TEST_CASE("the export map names each clip's sequence after adds and deletes", "[anim][a6]") {
+    edit::EditSession session = Session();
+    wem::Document& document = session.Document();
+    const u32 model = session.ModelIndex();
+    CheckSequenceNames(document);
+    // A global loop between the animations and one after them, an animation
+    // added at the end, one duplicated, one deleted from the middle.
+    session.Commit(edit::AddClip(document, model, {"Blink", 0.5f, true, true}));
+    session.Commit(edit::AddClip(document, model, {"Dance", 2.0f, false, true}));
+    session.Commit(edit::DuplicateClip(document, model, ClipNamed(document, "Stand"), "Stand Copy"));
+    session.Commit(edit::RemoveClip(document, model, ClipNamed(document, "Walk")));
+    CheckSequenceNames(document);
+    REQUIRE(session.Undo());
+    CheckSequenceNames(document);
+}
+
+TEST_CASE("a new animation on the footman survives a save and a reopen", "[anim][a6][corpus]") {
+    const char* path = "C:/Projects/WhiteoutLib/Corpus/MDL/war3.w3mod/_hd.w3mod/units/human/footman/footman.mdx";
+    std::ifstream file(path, std::ios::binary);
+    if (!file) {
+        WARN("no footman at " << path);
+        return;
+    }
+    const std::vector<u8> bytes((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+    wem::MdxConverter converter;
+    wem::Result<wem::Document> imported = converter.importFromBytes(std::span<const u8>(bytes));
+    REQUIRE(imported.ok());
+    edit::EditSession session(std::move(*imported.value), wem::ProfileId::Wc3Reforged);
+    wem::Document& document = session.Document();
+    const u32 model = session.ModelIndex();
+    u32 lastEnd = 0;
+    for (const wem::Clip& clip : document.clips)
+        lastEnd = std::max(lastEnd, static_cast<u32>(std::max<i64>(clip.native.value("intervalEnd", 0), 0)));
+
+    // New "Test"; then Duplicate Stand, delete the original, and undo and redo both.
+    REQUIRE(session.Commit(edit::AddClip(document, model, {"Test", 1.25f, false, true})));
+    const u32 stand = ClipNamed(document, "Stand 1");
+    REQUIRE(stand != wem::kInvalidIndex);
+    REQUIRE(session.Commit(edit::DuplicateClip(document, model, stand, "Stand 1 Copy")));
+    REQUIRE(session.Commit(edit::RemoveClip(document, model, stand)));
+    const wem::Document edited = document;
+    REQUIRE(session.Undo());
+    REQUIRE(session.Undo());
+    REQUIRE(session.Redo());
+    REQUIRE(session.Redo());
+    CHECK(wem::SameReflected(document, edited));
+
+    const wem::Result<std::vector<u8>> saved =
+        converter.exportToBytes(document, wem::ProfileId::Wc3Reforged, 0);
+    REQUIRE(saved.ok());
+    const wem::Result<wem::Document> reopened =
+        converter.importFromBytes(std::span<const u8>(saved.value->data(), saved.value->size()));
+    REQUIRE(reopened.ok());
+    const u32 test = ClipNamed(*reopened.value, "Test");
+    REQUIRE(test != wem::kInvalidIndex);
+    CHECK(edit::ClipMs(reopened->clips[test]) == 1250u);
+    CHECK(reopened->clips[test].native.value("intervalStart", -1) > static_cast<i64>(lastEnd));
+    CHECK(ClipNamed(*reopened.value, "Stand 1") == wem::kInvalidIndex);
+    CHECK(ClipNamed(*reopened.value, "Stand 1 Copy") != wem::kInvalidIndex);
+}

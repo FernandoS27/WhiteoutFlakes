@@ -687,9 +687,9 @@ FrameState MdxModelAdapter::Evaluate(const ::whiteout::flakes::PoseRequest& req)
     // the byte-identical gate still means something.
     //
     // MDX has one clip and no blending concept, so `clips` beyond the first,
-    // `weight`, `speed`, `mask` and `rootNode` have nowhere to go here — as do
-    // `overrides` and `externallyDriven`, which are host hooks the WC3 host
-    // does not use. They exist for WoW and SC2; see PoseRequest.
+    // `weight`, `speed`, `mask` and `rootNode` have nowhere to go here — as has
+    // `externallyDriven`. `overrides` does: the editor's live mesh during a key
+    // drag replaces the dragged nodes' matrices (MdxHierarchy::Evaluate).
     const ::whiteout::flakes::ClipRef clip = req.PrimaryClip();
     const i32 sequenceIdx = clip.sequence;
     const i32 timeMs = clip.timeMs;
@@ -709,7 +709,7 @@ FrameState MdxModelAdapter::Evaluate(const ::whiteout::flakes::PoseRequest& req)
     // A negative sequence is the bind pose (pose_request.h). MDX answers it by
     // sampling nothing rather than by sampling at t = 0: see MdxHierarchy.
     hierarchy_.Evaluate(timeMs, seqStart, seqEnd, model_.globalSequences, boneWorld, allNodes,
-                        &cameraPos, globalTimeMs, /*bindPose=*/sequenceIdx < 0);
+                        &cameraPos, globalTimeMs, /*bindPose=*/sequenceIdx < 0, req.overrides);
 
     fs.boneWorldMatrices = std::move(allNodes);
 

@@ -69,6 +69,28 @@ inline constexpr f32 kNodeMarkerPixels = 15.0f;
 /// A drag shorter than this is a click, not a marquee.
 inline constexpr f32 kMarqueeThreshold = 4.0f;
 
+// ---- The Animations workspace (EDIT_MODE_ANIMATIONS_DESIGN.md §6) ----
+/// The timeline's rows, in frame heights, so the strip follows the DPI scale
+/// the way the ribbon does: the time slider, the track bar's ruler and its
+/// keys, and the controls.
+inline constexpr f32 kTimelineSliderRows = 1.0f;
+inline constexpr f32 kTimelineRulerRows = 0.8f;
+inline constexpr f32 kTimelineKeysRows = 1.1f;
+inline constexpr f32 kTimelineControlsRows = 1.45f;
+/// The timeline's animation combo, its time field and its snap step.
+inline constexpr f32 kTimelineClipComboWidth = 180.0f;
+inline constexpr f32 kTimelineTimeFieldWidth = 80.0f;
+inline constexpr f32 kTimelineSnapComboWidth = 80.0f;
+/// Space between labels the ruler leaves at least (§6.2).
+inline constexpr f32 kTimelineLabelSpacing = 60.0f;
+/// Max's key colours (§6.3): position, rotation, scale.
+inline constexpr Rgba kKeyTranslation = {0.90f, 0.25f, 0.22f, 1.0f};
+inline constexpr Rgba kKeyRotation = {0.30f, 0.80f, 0.30f, 1.0f};
+inline constexpr Rgba kKeyScale = {0.30f, 0.50f, 0.95f, 1.0f};
+/// Manage Animations' first size; the user can pull it larger.
+inline constexpr f32 kAnimationManagerWidth = 560.0f;
+inline constexpr f32 kAnimationManagerHeight = 420.0f;
+
 // ---- Diablo III equip popup ----
 inline constexpr f32 kRegistryProgressWidth = 320.0f;
 inline constexpr f32 kOutfitPresetComboWidth = 150.0f;

@@ -37,14 +37,18 @@ ViewerUI::ViewerUI(ViewerApp& app)
       exportDialogs_(ctx_),
       settings_(ctx_),
       animationWindow_(ctx_),
-      menuBar_(ctx_, openDialog_, exportDialogs_, exportWindow_, settings_),
+      animationManager_(ctx_),
+      menuBar_(ctx_, openDialog_, exportDialogs_, exportWindow_, settings_, animationManager_),
       viewportMenu_(ctx_),
       nodeOverlay_(ctx_),
       nodeInspector_(ctx_, nodeOverlay_),
       nodeList_(ctx_),
       materialPanel_(ctx_),
+      animationPanel_(ctx_),
+      keyProperties_(ctx_),
+      animationTimeline_(ctx_, animationManager_, keyProperties_),
       ribbon_(ctx_, menuBar_, animationWindow_, openDialog_, exportDialogs_, exportWindow_, settings_,
-              nodeOverlay_, nodeList_, materialPanel_) {
+              nodeOverlay_, nodeList_, materialPanel_, animationManager_) {
     // NFD's init / quit can be reference-counted; once, at first UI
     // construction, matches its single-process expectations.
     NFD::Init();
@@ -61,6 +65,8 @@ void ViewerUI::BuildFrame() {
     // be established before the node overlay hit-tests.
     nodeInspector_.Build();
     materialPanel_.Build();
+    animationPanel_.Build();
+    animationTimeline_.Build();
     viewportMenu_.Build();
     // The cube turns the free camera, so it goes while the view is a model
     // camera's: a click would move a view nobody is looking through.
@@ -68,6 +74,8 @@ void ViewerUI::BuildFrame() {
         BuildViewCube();
     settings_.Build();
     animationWindow_.Build();
+    animationManager_.Build();
+    keyProperties_.Build();
     nodeList_.Build();
     exportDialogs_.Build();
     openDialog_.Build();
@@ -102,7 +110,8 @@ void ViewerUI::HandleShortcuts() {
         return;
     // Bare Delete, and only where the selection it deletes is on screen: the
     // nodes in Nodes, the row of the list that is up in Materials — which asks
-    // first when something uses it, as the button does.
+    // first when something uses it, as the button does — and the selected keys
+    // in Animations.
     const DocumentState& state = ctx_.app.Documents().ActiveState();
     const bool editing = state.mode == ViewerMode::Edit;
     if (!io.KeyCtrl && !io.KeyShift && ImGui::IsKeyPressed(ImGuiKey_Delete, false)) {
@@ -110,12 +119,44 @@ void ViewerUI::HandleShortcuts() {
             session->RemoveSelected();
         else if (editing && state.workspace == Workspace::Materials)
             materialPanel_.RequestDelete();
+        else if (editing && state.workspace == Workspace::Animations)
+            animationTimeline_.EraseSelectedKeys();
         return;
     }
     if (!io.KeyCtrl && !io.KeyShift && ImGui::IsKeyPressed(ImGuiKey_F2, false)) {
         if (editing && state.workspace == Workspace::Materials)
             materialPanel_.BeginRename();
         return;
+    }
+    // The timeline's keys (EDIT_MODE_ANIMATIONS_DESIGN.md §2.4), in Animations
+    // only. `/`, `,` and `.` are the keys the layout puts those characters on,
+    // which is not always one key.
+    // W, E and R: Max's Move, Rotate and Scale. Nodes takes the first two for
+    // its own tools, and has no Scale (EDIT_MODE_ANIMATIONS_DESIGN.md §2.4).
+    const bool nodes = editing && state.workspace == Workspace::Nodes;
+    const bool animations = editing && state.workspace == Workspace::Animations;
+    if ((nodes || animations) && !io.KeyCtrl && !io.KeyShift) {
+        edit::TransformOptions& tools = session->Gizmo();
+        if (ImGui::IsKeyPressed(ImGuiKey_W, false))
+            tools.tool = edit::TransformTool::Move;
+        else if (ImGui::IsKeyPressed(ImGuiKey_E, false))
+            tools.tool = edit::TransformTool::Rotate;
+        else if (animations && ImGui::IsKeyPressed(ImGuiKey_R, false))
+            tools.tool = edit::TransformTool::Scale;
+    }
+    if (animations && !io.KeyCtrl && !io.KeyShift && ImGui::IsKeyPressed(ImGuiKey_K, false))
+        animationTimeline_.SetKey();
+    if (editing && state.workspace == Workspace::Animations && !io.KeyCtrl) {
+        if (ImGui::IsKeyPressed(ImGuiKey_Slash, false))
+            animationTimeline_.TogglePlay();
+        else if (ImGui::IsKeyPressed(ImGuiKey_Home, false))
+            animationTimeline_.GoToStart();
+        else if (ImGui::IsKeyPressed(ImGuiKey_End, false))
+            animationTimeline_.GoToEnd();
+        else if (ImGui::IsKeyPressed(ImGuiKey_Comma, true))
+            animationTimeline_.Step(-1);
+        else if (ImGui::IsKeyPressed(ImGuiKey_Period, true))
+            animationTimeline_.Step(1);
     }
     if (!io.KeyCtrl)
         return;
@@ -416,6 +457,97 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
                                                             session->Profile(),
                                                             set->slotBindings[slot].byLook[0], 0, shader));
             }
+        }
+        return true;
+    }
+    // The Animations workspace (EDIT_MODE_ANIMATIONS_DESIGN.md §14, A7): the
+    // model in its Stand at 40 % and at 0 — two POSES, not two labels, because a
+    // correct picture of a frozen model passes every other check — Manage
+    // Animations with Stand's row selected, and a model with no animations.
+    // `edit-anim` holds the Rotate gizmo, which must sit on the POSED node.
+    // `-keys` selects the first half's columns and holds the context menu open
+    // on them; `-keyprops` makes the node's busiest channel TCB and opens Key
+    // Properties on its second key.
+    if (panel == "edit-anim" || panel == "edit-anim-start" || panel == "edit-anim-dialog" ||
+        panel == "edit-anim-empty" || panel == "edit-anim-keys" || panel == "edit-anim-keyprops") {
+        if (!app.Edit().Enter())
+            return false;
+        app.Edit().SetWorkspace(Workspace::Animations);
+        edit::EditSession* session = app.Edit().Session();
+        if (!session)
+            return false;
+        const u32 model = session->ModelIndex();
+        if (panel == "edit-anim-empty") {
+            // No shipped model with a mesh lacks animations, so the buffer is
+            // emptied of its clips, each one Delete, and the actor rebuilt.
+            for (u32 c = static_cast<u32>(session->Document().clips.size()); c-- > 0;)
+                if (session->Document().clips[c].model == model)
+                    session->Commit(edit::RemoveClip(session->Document(), model, c));
+            return app.Edit().Apply();
+        }
+        const wem::Document& document = session->Document();
+        const edit::TimelineClips clips = edit::ListTimelineClips(document, model);
+        if (clips.animations.empty())
+            return false;
+        u32 stand = clips.animations.front();
+        for (const u32 c : clips.animations) {
+            if (document.clips[c].name.rfind("Stand", 0) == 0) {
+                stand = c;
+                break;
+            }
+        }
+        app.Edit().SetTimelineClip(stand);
+        if (panel == "edit-anim-dialog") {
+            animationManager_.OpenForShot(stand);
+            return true;
+        }
+        if (panel == "edit-anim") {
+            app.Edit().SeekTimeline(edit::ClipMs(document.clips[stand]) * 2 / 5);
+            session->Gizmo().tool = edit::TransformTool::Rotate;
+        }
+        // The node with the most transform keys in Stand, so the track bar has
+        // columns to show.
+        const wem::NodeTree* tree = session->Nodes();
+        u32 best = wem::kInvalidNode;
+        usize most = 0;
+        for (u32 n = 0; tree && n < tree->size(); ++n) {
+            const u32 one[] = {n};
+            const usize keys = edit::BuildTrackColumns(document, model, stand, one, edit::kTrsAll).size();
+            if (keys > most) {
+                most = keys;
+                best = n;
+            }
+        }
+        if (best != wem::kInvalidNode)
+            session->Selection().Set(best);
+        if (panel == "edit-anim-keys") {
+            animationTimeline_.OpenKeysForShot();
+            return best != wem::kInvalidNode;
+        }
+        if (panel == "edit-anim-keyprops") {
+            if (best == wem::kInvalidNode)
+                return false;
+            // The channel of that node with the most keys in Stand.
+            const wem::AnimChannel* busiest = nullptr;
+            usize most = 0;
+            for (const u8 kind : {edit::kTrsTranslation, edit::kTrsRotation, edit::kTrsScale}) {
+                const wem::AnimChannel* channel = edit::TrsChannel(document.models[model], best, kind);
+                const usize keys = channel ? edit::KeyTimes(document, stand, channel->id).size() : 0;
+                if (keys > most) {
+                    most = keys;
+                    busiest = channel;
+                }
+            }
+            if (!busiest || most < 2)
+                return false;
+            const u32 channel = busiest->id;
+            if (!session->Commit(edit::SetController(session->Document(), model, channel, edit::Controller::Tcb)))
+                return false;
+            const std::vector<u32> times = edit::KeyTimes(session->Document(), stand, channel);
+            if (times.size() < 2)
+                return false;
+            keyProperties_.Open({channel, times[1]});
+            return true;
         }
         return true;
     }

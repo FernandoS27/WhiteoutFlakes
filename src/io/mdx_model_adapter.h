@@ -60,6 +60,12 @@ public:
         return model_;
     }
 
+    /// The node numbering `Evaluate` answers in: what a host's override names
+    /// a node by (`ObjectIdToNodeIndex`).
+    const MdxHierarchy& Hierarchy() const {
+        return hierarchy_;
+    }
+
 private:
     whiteout::mdx::Model model_;
     std::filesystem::path basePath_;

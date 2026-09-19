@@ -150,8 +150,9 @@ struct PoseRequest {
     /// to model axes instead of the screen.
     Matrix44f view = Matrix44f::identity();
 
-    /// @brief Per-node transforms applied after local TRS composition. Inert
-    ///        for Warcraft III.
+    /// @brief Per-node transforms applied after local TRS composition. For
+    ///        Warcraft III only a `replace` override is honoured: the editor's
+    ///        live mesh during a key drag.
     std::span<const NodeOverride> overrides;
 
     /// @brief Nodes the host drives entirely; the sampler skips them. Inert

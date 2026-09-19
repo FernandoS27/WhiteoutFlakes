@@ -255,21 +255,63 @@ void DrawCube(ImDrawList* dl, ImVec2 c, f32 s, ImU32 col) {
         dl->AddLine(c, p[i * 2 + 1], col, th);
 }
 
-// The editor's three. Same grid as the rest: ink inside kUnit along the long
-// axis, kWide across it, one stroke weight.
+// The editor's. Same grid as the rest: ink inside kUnit along the long axis,
+// kWide across it, one stroke weight.
+
+/// A hierarchy: a parent over two children, joined by the org chart's bracket.
+/// It was three joints on a diagonal, which read as a graph rather than a tree.
 void DrawNodes(ImDrawList* dl, ImVec2 c, f32 s, ImU32 col) {
-    // Three joints and the two links between them — a skeleton reduced to what
-    // the Nodes workspace actually draws.
     const f32 th = Stroke(s);
-    const f32 r = s * 0.085f;
-    const ImVec2 a(c.x - s * kWide, c.y + s * kUnit);
-    const ImVec2 b(c.x - s * 0.02f, c.y - s * 0.02f);
-    const ImVec2 d(c.x + s * kWide, c.y - s * kUnit);
-    dl->AddLine(a, b, col, th);
-    dl->AddLine(b, d, col, th);
-    dl->AddCircleFilled(a, r, col, 0);
-    dl->AddCircleFilled(b, r * 1.3f, col, 0);
-    dl->AddCircleFilled(d, r, col, 0);
+    const f32 r = s * 0.10f;             // half a box's side
+    const f32 kid = s * (kWide - 0.10f); // the children's centres, either side
+    const f32 top = c.y - s * kUnit + r;
+    const f32 bot = c.y + s * kUnit - r;
+    const f32 corner = s * 0.03f;
+    dl->AddRectFilled(ImVec2(c.x - r, top - r), ImVec2(c.x + r, top + r), col, corner);
+    for (const f32 side : {-1.0f, 1.0f}) {
+        const f32 x = c.x + side * kid;
+        dl->AddRectFilled(ImVec2(x - r, bot - r), ImVec2(x + r, bot + r), col, corner);
+    }
+    dl->AddLine(ImVec2(c.x, top + r), ImVec2(c.x, c.y), col, th);
+    dl->PathLineTo(ImVec2(c.x - kid, bot - r));
+    dl->PathLineTo(ImVec2(c.x - kid, c.y));
+    dl->PathLineTo(ImVec2(c.x + kid, c.y));
+    dl->PathLineTo(ImVec2(c.x + kid, bot - r));
+    dl->PathStroke(col, ImDrawFlags_None, th);
+}
+
+/// A hammer raised over an anvil: Edit Model, the forge the model goes into,
+/// so the button that enters the editor stops wearing one workspace's glyph.
+void DrawAnvil(ImDrawList* dl, ImVec2 c, f32 s, ImU32 col) {
+    // The anvil in silhouette across the lower half: the horn tapering left off
+    // the face, the waist, and the foot it stands on.
+    const auto at = [&](f32 x, f32 y) { return ImVec2(c.x + s * x, c.y + s * y); };
+    const ImVec2 anvil[] = {
+        at(-kWide, 0.03f), at(0.30f, 0.03f), at(0.30f, 0.12f), at(0.17f, 0.12f), at(0.12f, 0.20f),
+        at(0.24f, 0.30f),  at(-0.08f, 0.30f), at(0.03f, 0.20f), at(-0.02f, 0.12f), at(-0.12f, 0.12f),
+        at(-0.22f, 0.09f),
+    };
+    dl->AddConcavePolyFilled(anvil, IM_ARRAYSIZE(anvil), col);
+
+    // The hammer above it, mid-swing: the handle rising to the upper right, the
+    // head square across it with its face turned down towards the anvil's.
+    const f32 th = Stroke(s);
+    const ImVec2 head = at(-0.08f, -0.15f);
+    const ImVec2 grip = at(0.29f, -0.29f);
+    ImVec2 d(grip.x - head.x, grip.y - head.y);
+    const f32 len = std::sqrt(d.x * d.x + d.y * d.y);
+    d = ImVec2(d.x / len, d.y / len);
+    const ImVec2 n(-d.y, d.x);
+    dl->AddLine(head, grip, col, th * 1.1f);
+    const f32 hl = s * 0.13f; // along the head
+    const f32 hw = s * 0.06f; // across it
+    const ImVec2 quad[] = {
+        ImVec2(head.x + n.x * hl + d.x * hw, head.y + n.y * hl + d.y * hw),
+        ImVec2(head.x + n.x * hl - d.x * hw, head.y + n.y * hl - d.y * hw),
+        ImVec2(head.x - n.x * hl - d.x * hw, head.y - n.y * hl - d.y * hw),
+        ImVec2(head.x - n.x * hl + d.x * hw, head.y - n.y * hl + d.y * hw),
+    };
+    dl->AddQuadFilled(quad[0], quad[1], quad[2], quad[3], col);
 }
 
 void DrawMove(ImDrawList* dl, ImVec2 c, f32 s, ImU32 col) {
@@ -455,6 +497,91 @@ void DrawPurge(ImDrawList* dl, ImVec2 c, f32 s, ImU32 col) {
     }
 }
 
+// The Animations workspace's.
+
+/// A key: a filled diamond, half as wide as it is tall.
+void FillKey(ImDrawList* dl, ImVec2 c, f32 halfW, f32 halfH, ImU32 col) {
+    dl->AddQuadFilled(ImVec2(c.x, c.y - halfH), ImVec2(c.x + halfW, c.y), ImVec2(c.x, c.y + halfH),
+                      ImVec2(c.x - halfW, c.y), col);
+}
+
+/// A key on the track it was set on: the line runs through the diamond, as a
+/// timeline draws it. A narrow diamond above a line reads as an upload arrow.
+void DrawKeyframe(ImDrawList* dl, ImVec2 c, f32 s, ImU32 col) {
+    const f32 th = Stroke(s);
+    dl->AddLine(ImVec2(c.x - s * kWide, c.y), ImVec2(c.x + s * kWide, c.y), col, th);
+    FillKey(dl, c, s * 0.20f, s * 0.24f, col);
+}
+
+/// A small box in the corner of a larger one and the arrow that grows it: what
+/// every editor's scale tool looks like.
+void DrawScaleBoxes(ImDrawList* dl, ImVec2 c, f32 s, ImU32 col) {
+    const f32 th = Stroke(s);
+    const f32 r = s * kUnit;
+    const ImVec2 lo(c.x - r, c.y - r);
+    const ImVec2 hi(c.x + r, c.y + r);
+    dl->AddRect(lo, hi, col, 0.0f, 0, th);
+    const f32 small = s * 0.20f;
+    dl->AddRectFilled(ImVec2(lo.x, hi.y - small), ImVec2(lo.x + small, hi.y), col);
+    const ImVec2 from(lo.x + small + s * 0.05f, hi.y - small - s * 0.05f);
+    const ImVec2 tip(hi.x - s * 0.07f, lo.y + s * 0.07f);
+    dl->AddLine(from, tip, col, th);
+    const f32 head = s * 0.11f;
+    dl->AddTriangleFilled(tip, ImVec2(tip.x - head, tip.y), ImVec2(tip.x, tip.y + head), col);
+}
+
+/// One transport triangle, pointing along @p dir (+1 right, -1 left), its point
+/// at @p tipX.
+void FillArrow(ImDrawList* dl, f32 tipX, f32 cy, f32 len, f32 half, f32 dir, ImU32 col) {
+    const f32 back = tipX - dir * len;
+    dl->AddTriangleFilled(ImVec2(back, cy - half), ImVec2(tipX, cy), ImVec2(back, cy + half), col);
+}
+
+void DrawTimelineTransport(ImDrawList* dl, Icon icon, ImVec2 c, f32 s, ImU32 col) {
+    const f32 half = s * 0.22f;
+    const f32 len = s * 0.24f;
+    const f32 bar = std::max(1.5f, s * 0.08f);
+    switch (icon) {
+    case Icon::Stop: {
+        const f32 r = s * 0.22f;
+        dl->AddRectFilled(ImVec2(c.x - r, c.y - r), ImVec2(c.x + r, c.y + r), col, r * 0.15f);
+        break;
+    }
+    case Icon::GoStart:
+    case Icon::GoEnd: {
+        // |<<  and  >>|: the pair of triangles is centred with the bar outside it.
+        const f32 dir = icon == Icon::GoEnd ? 1.0f : -1.0f;
+        const f32 edge = c.x + dir * s * kUnit;
+        dl->AddRectFilled(ImVec2(std::min(edge, edge - dir * bar), c.y - half),
+                          ImVec2(std::max(edge, edge - dir * bar), c.y + half), col);
+        const f32 tip = edge - dir * bar;
+        FillArrow(dl, tip, c.y, len * 0.85f, half, dir, col);
+        FillArrow(dl, tip - dir * len * 0.85f, c.y, len * 0.85f, half, dir, col);
+        break;
+    }
+    case Icon::StepBack:
+    case Icon::StepForward: {
+        // <|  and  |>: one triangle and the bar it steps from.
+        const f32 dir = icon == Icon::StepForward ? 1.0f : -1.0f;
+        const f32 barX = c.x - dir * len * 0.5f;
+        dl->AddRectFilled(ImVec2(std::min(barX, barX - dir * bar), c.y - half),
+                          ImVec2(std::max(barX, barX - dir * bar), c.y + half), col);
+        FillArrow(dl, c.x + dir * len * 0.75f, c.y, len, half, dir, col);
+        break;
+    }
+    case Icon::PrevKey:
+    case Icon::NextKey: {
+        // <<>  and  <>>: which way the next key is, and the key.
+        const f32 dir = icon == Icon::NextKey ? 1.0f : -1.0f;
+        FillKey(dl, ImVec2(c.x - dir * s * 0.12f, c.y), s * 0.12f, s * 0.20f, col);
+        FillArrow(dl, c.x + dir * s * kUnit, c.y, len * 0.8f, half * 0.8f, dir, col);
+        break;
+    }
+    default:
+        break;
+    }
+}
+
 void DrawTransport(ImDrawList* dl, Icon icon, ImVec2 c, f32 s, ImU32 col) {
     switch (icon) {
     case Icon::Play: {
@@ -628,6 +755,9 @@ void DrawIcon(ImDrawList* dl, Icon icon, ImVec2 centre, f32 size, ImU32 col) {
     case Icon::Nodes:
         DrawNodes(dl, centre, size, col);
         break;
+    case Icon::Edit:
+        DrawAnvil(dl, centre, size, col);
+        break;
     case Icon::Move:
         DrawMove(dl, centre, size, col);
         break;
@@ -661,6 +791,21 @@ void DrawIcon(ImDrawList* dl, Icon icon, ImVec2 centre, f32 size, ImU32 col) {
         break;
     case Icon::Purge:
         DrawPurge(dl, centre, size, col);
+        break;
+    case Icon::Keyframe:
+        DrawKeyframe(dl, centre, size, col);
+        break;
+    case Icon::Scale:
+        DrawScaleBoxes(dl, centre, size, col);
+        break;
+    case Icon::Stop:
+    case Icon::GoStart:
+    case Icon::GoEnd:
+    case Icon::StepBack:
+    case Icon::StepForward:
+    case Icon::PrevKey:
+    case Icon::NextKey:
+        DrawTimelineTransport(dl, icon, centre, size, col);
         break;
     default:
         DrawTransport(dl, icon, centre, size, col);

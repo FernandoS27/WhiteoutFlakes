@@ -1,0 +1,129 @@
+#pragma once
+
+// ============================================================================
+// The curves between keys, as the Animations workspace reshapes them
+// (EDIT_MODE_ANIMATIONS_DESIGN.md §3): the controllers, a key decoded out of a
+// sub-track's bytes, a span's value the way the renderer plays it, the split
+// that inserts a key without changing the curve, squad's inner points, TCB's
+// tangents, and what changing a controller does to the keys.
+//
+// "The way the renderer plays it" is io/mdx_eval_math.h, called rather than
+// copied. Device-free.
+// ============================================================================
+
+#include "whiteout/flakes/types.h"
+
+#include <whiteout/models/wem/anim/clip.h>
+#include <whiteout/models/wem/document.h>
+
+#include <vector>
+
+namespace whiteout::flakes::edit {
+
+namespace wem = ::whiteout::models::wem;
+
+// ---- Controllers (§3.1) -----------------------------------------------------------
+
+/// The six controllers of §3.1, and what a channel whose clips disagree shows
+/// (§1.4). The menu lists them in this order.
+enum class Controller : u8 { None, Step, Linear, Hermite, Tcb, Bezier, Mixed };
+
+/// @p track's controller: its interpolation, or TCB when it carries parameters.
+Controller ControllerOfTrack(const wem::SubTrack& track);
+
+/// @p channel's controller: the one every clip of @p model that keys it has,
+/// `None` when no clip keys it, and `Mixed` when they disagree.
+Controller ControllerOf(const wem::Document& document, u32 model, const wem::AnimChannel& channel);
+
+/// Where §3.1's table has a dash: None for a transform, which has no static
+/// value to fall back to (§3.2), and Bezier for a rotation, which Warcraft III
+/// plays exactly as Hermite (§3.4). `Mixed` is never a choice.
+bool ControllerAllowed(Controller controller, const wem::AnimChannel& channel);
+
+/// The interpolation @p controller stores on a channel of @p valueType: Linear
+/// is Slerp on a quaternion, and TCB is Hermite.
+wem::Interpolation InterpOf(Controller controller, wem::geom::AttrType valueType);
+
+// ---- Keys ----------------------------------------------------------------------------
+
+/// One key, decoded: its time in seconds, and its value with the two tangents
+/// a smooth controller carries — the sub-track's `{value, inTan, outTan}`. On
+/// the other controllers the tangents are the value, and unused.
+template <class T>
+struct CurveKey {
+    f32 time = 0.0f;
+    T value{};
+    T in{};
+    T out{};
+    /// Tension, continuity and bias, on a TCB sub-track (§3.3); zero otherwise.
+    Vector3f tcb{};
+};
+
+// Each template below is defined for f32, Vector3f, Vector4f and Quaternion:
+// the value types a Warcraft III channel keys.
+
+/// @p track's keys, with their TCB parameters when it carries them. Empty when
+/// its values are not sized for @p T.
+template <class T>
+std::vector<CurveKey<T>> DecodeKeys(const wem::SubTrack& track);
+
+/// Writes @p keys into @p track, with as many values per key as its `interp`
+/// carries. A TCB sub-track (one that carries `tcb`) gets its parameters from
+/// the keys and its tangents derived from them first: §3.3 recomputes them on
+/// every write to the channel's keys, and this is the one place every write
+/// passes through.
+template <class T>
+void EncodeKeys(wem::SubTrack& track, const std::vector<CurveKey<T>>& keys);
+
+/// The span from @p a to @p b at @p u in [0, 1], as the renderer plays it:
+/// held, a straight line (the short arc for a rotation), Hermite, Bezier, or —
+/// for a rotation's Hermite or Bezier — squad.
+template <class T>
+T SpanValue(wem::Interpolation interp, const CurveKey<T>& a, const CurveKey<T>& b, f32 u);
+
+/// The key that splits the span @p a -> @p b at @p u without changing the curve
+/// (§3.5), with @p a's out-tangent and @p b's in-tangent rewritten to their
+/// halves: a Hermite span's derivatives scaled by `u` and `1 - u`, a Bezier
+/// span by de Casteljau. A squad span gets the curve's value, and its control
+/// points are the caller's to re-derive (`DeriveSquadPoints`) — that split is
+/// not exact (§12). The returned key's time is left to the caller.
+template <class T>
+CurveKey<T> SplitSpan(wem::Interpolation interp, CurveKey<T>& a, CurveKey<T>& b, f32 u);
+
+/// The tangent a hold takes (§1.5): zero where tangents are derivatives (a
+/// Hermite vector), the key's own value where they are positions (a Bezier
+/// handle, a squad control point).
+template <class T>
+T FlatTangent(wem::Interpolation interp, const T& value);
+
+/// Key @p i's tangents set to follow its neighbours smoothly (§3.5): the
+/// Catmull–Rom derivatives — TCB at (0, 0, 0) — adjusted for uneven spacing,
+/// since each span runs its own parameter from 0 to 1; an end key takes the
+/// one-sided difference. A Bezier key gets them as handles, `value ± tangent/3`.
+/// A rotation's smooth controllers derive their points instead
+/// (`DeriveSquadPoints`), and the other controllers have no tangents.
+template <class T>
+void SmoothTangents(wem::Interpolation interp, std::vector<CurveKey<T>>& keys, usize i);
+
+/// Squad's inner control points for key @p i (§3.4), from its neighbours
+/// flipped into its hemisphere: `s = q · exp(-(log(q⁻¹q₊) + log(q⁻¹q₋)) / 4)`.
+/// An end key uses itself for the neighbour it lacks. Both tangents take it.
+void DeriveSquadPoints(std::vector<CurveKey<Quaternion>>& keys, usize i);
+
+/// Every key's tangents from its TCB parameters (§3.3): Kochanek–Bartels',
+/// scaled by `2Δ₋/(Δ₋+Δ₊)` and `2Δ₊/(Δ₋+Δ₊)` for uneven spacing, since each
+/// span runs its own parameter from 0 to 1; an end key takes the one-sided
+/// `(1 − T)` difference. A rotation applies the same weights to the short-arc
+/// logs and turns them into squad's control quaternions, which at (0, 0, 0)
+/// are its inner points.
+template <class T>
+void TcbTangents(std::vector<CurveKey<T>>& keys);
+
+/// @p track rewritten for controller @p to (§3.6), every key keeping its time
+/// and value: tangents dropped for Don't Interp and Linear; made smooth from
+/// either of those; converted exactly between Hermite and Bezier; derived from
+/// (0, 0, 0) into TCB; kept, with the parameters dropped, out of it. @p type is
+/// the channel's. None and Mixed are not conversions, and do nothing.
+void ConvertTrack(wem::SubTrack& track, wem::geom::AttrType type, Controller to);
+
+} // namespace whiteout::flakes::edit

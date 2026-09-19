@@ -9,6 +9,7 @@
 #include "edit/node_pick.h"
 #include "edit/node_shapes.h"
 #include "imgui_gizmo.h"
+#include "io/mdx_model_adapter.h"
 #include "localization.h"
 #include "renderer/camera.h"
 #include "renderer/model/model_instance.h"
@@ -19,9 +20,12 @@
 #include "ui/ui_metrics.h"
 #include "whiteout/flakes/util/coordinate_system.h"
 
+#include <whiteout/models/wem/converters.h>
+
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <utility>
 #include <variant>
 
@@ -165,6 +169,32 @@ private:
     u32 index_ = kNoNode;
 };
 
+std::vector<u32> DragRootsOf(const wem::NodeTree& tree, const edit::NodeSelection& selection) {
+    return edit::DragRoots(tree, selection.Nodes());
+}
+
+edit::KeyTool KeyToolOf(edit::TransformTool tool) {
+    switch (tool) {
+    case edit::TransformTool::Rotate:
+        return edit::KeyTool::Rotate;
+    case edit::TransformTool::Scale:
+        return edit::KeyTool::Scale;
+    default:
+        return edit::KeyTool::Move;
+    }
+}
+
+const char* ChannelWordKey(u8 kind) {
+    switch (kind) {
+    case edit::kTrsRotation:
+        return "timeline.channel.rotation";
+    case edit::kTrsScale:
+        return "timeline.channel.scale";
+    default:
+        return "timeline.channel.translation";
+    }
+}
+
 } // namespace
 
 NodeOverlay::NodeOverlay(UiContext& ctx) : ctx_(ctx) {}
@@ -176,6 +206,11 @@ void NodeOverlay::Project(const wem::NodeTree& tree, const model::Actor& actor) 
     const edit::NodeViewOptions& view = session->View();
     const Matrix44f toRender = edit::DocumentToRender(actor.worldTransform, actor.worldScale,
                                                      session->Document().space);
+
+    // In Animations a node stands where the pose at the playhead puts it:
+    // `T(pivot) · PoseAt`, the renderer's own node frame, which is `worldBind`
+    // at rest (EDIT_MODE_ANIMATIONS_DESIGN.md §4.3).
+    const edit::NodePose* pose = animating_ ? &PoseAtPlayhead(*session, actor) : nullptr;
 
     points_.clear();
     points_.reserve(tree.size());
@@ -189,7 +224,9 @@ void NodeOverlay::Project(const wem::NodeTree& tree, const model::Actor& actor) 
         // an `.m3` it is a shipped `IREF` that legitimately differs from the
         // rest chain by 2.2 units on Marine.m3. What the renderer draws with no
         // clip is the composed chain, so that is what the overlay composes.
-        point.frame = wem::ToMatrix(tree.worldBind(i)) * toRender;
+        point.frame = (pose && i < pose->frame.size() ? pose->frame[i]
+                                                      : wem::ToMatrix(tree.worldBind(i))) *
+                      toRender;
         point.world = RowOf(point.frame, 3);
         point.unit = std::max(
             tools::WorldSizeForPixels(camera_, point.world,
@@ -226,6 +263,17 @@ void NodeOverlay::Project(const wem::NodeTree& tree, const model::Actor& actor) 
         }
         picks_.push_back(pick);
     }
+}
+
+const edit::NodePose& NodeOverlay::PoseAtPlayhead(const edit::EditSession& session,
+                                                   const model::Actor&) {
+    const edit::PoseTime when = ctx_.app.Edit().PlayheadTime();
+    const PoseKey key{&session, session.Generation(), when.clip, when.ms, when.globalMs, true};
+    if (!(key == poseKey_)) {
+        pose_ = edit::PoseNodes(session.Document(), session.ModelIndex(), when);
+        poseKey_ = key;
+    }
+    return pose_;
 }
 
 // ---- Drawing ----------------------------------------------------------------
@@ -437,6 +485,8 @@ void NodeOverlay::ApplyDrag(wem::NodeTree& tree, const Matrix44f& delta) {
         locals.push_back(wem::FromMatrix(world * dragParentInv_[i]));
     }
     edit::SetNodeLocals(tree, dragRoots_, locals);
+    if (edit::EditSession* session = ctx_.app.Edit().Session())
+        session->MarkWritten();
 }
 
 void NodeOverlay::EndDrag(wem::NodeTree& tree, edit::EditSession& session) {
@@ -458,6 +508,240 @@ void NodeOverlay::CancelDrag() {
     dragParentInv_.clear();
     dragBefore_.clear();
     dragTouched_.clear();
+    moved_ = false;
+}
+
+// ---- The Animations workspace's key drag -------------------------------------
+
+std::string NodeOverlay::KeyRefusalText(const edit::EditSession& session, edit::KeyTool tool) const {
+    const wem::NodeTree* tree = session.Nodes();
+    if (!tree)
+        return {};
+    const wem::Document& document = session.Document();
+    const u32 model = session.ModelIndex();
+    const u32 clip = session.Timeline().clip;
+    const u8 kind = edit::KindOf(tool);
+    for (const u32 node : DragRootsOf(*tree, session.Selection())) {
+        const edit::KeyGate gate = edit::CanKey(document, model, clip, node, kind);
+        char line[320];
+        switch (gate.refusal) {
+        case edit::KeyRefusal::None:
+            continue;
+        case edit::KeyRefusal::NoAnimation:
+            return i18n::tr("timeline.refused.no_animation");
+        case edit::KeyRefusal::Camera:
+            return i18n::tr("timeline.refused.camera");
+        case edit::KeyRefusal::OnGlobalLoop:
+            std::snprintf(line, sizeof(line), i18n::tr("timeline.refused.global"),
+                          i18n::tr(ChannelWordKey(kind)), document.clips[gate.loop].name.c_str());
+            return line;
+        case edit::KeyRefusal::OnAnimations:
+            std::snprintf(line, sizeof(line), i18n::tr("timeline.refused.sequence"),
+                          i18n::tr(ChannelWordKey(kind)));
+            return line;
+        }
+    }
+    return {};
+}
+
+bool NodeOverlay::RunKeyGizmo(ImDrawList* dl, wem::NodeTree& tree, edit::EditSession& session,
+                              bool blocked) {
+    const u32 primary = session.Selection().Primary();
+    if (primary >= tree.size() || !points_[byNode_[primary]].onScreen)
+        return false;
+    // Nothing edits while the animation plays: the gizmo is hidden (§4.5).
+    if (ctx_.app.Edit().TimelinePlaying())
+        return false;
+
+    const edit::TransformOptions& opts = session.Gizmo();
+    const edit::KeyTool tool = KeyToolOf(opts.tool);
+    const NodePoint& anchor = points_[byNode_[primary]];
+    const std::string refusal = keyDragging_ ? std::string() : KeyRefusalText(session, tool);
+
+    // Scale is along the node's own axes whatever Space says (§5.2).
+    tools::GizmoFrame frame;
+    frame.origin = anchor.world;
+    const edit::TransformSpace space =
+        tool == edit::KeyTool::Scale ? edit::TransformSpace::Local : opts.space;
+    if (space == edit::TransformSpace::Local) {
+        for (i32 a = 0; a < 3; ++a)
+            frame.axis[a] = AxisOf(anchor.frame, a);
+    } else if (space == edit::TransformSpace::Parent) {
+        // The parent as it is posed now, which is what a child turns with.
+        const u32 parent = tree.nodes[primary].parent;
+        if (parent < tree.size())
+            for (i32 a = 0; a < 3; ++a)
+                frame.axis[a] = AxisOf(points_[byNode_[parent]].frame, a);
+    }
+
+    const bool invert = ImGui::GetIO().KeyCtrl;
+    tools::GizmoOptions options;
+    options.mode = tool == edit::KeyTool::Rotate  ? tools::GizmoMode::Rotate
+                   : tool == edit::KeyTool::Scale ? tools::GizmoMode::Scale
+                                                  : tools::GizmoMode::Move;
+    options.pixelRadius = ui::kGizmoRadius;
+    if (opts.snapTranslate != invert)
+        options.translateSnap = std::max(opts.translateStep, 0.001f);
+    if (opts.snapRotate != invert)
+        options.rotateSnapRad = std::max(opts.rotateStepDeg, 0.1f) * kPi / 180.0f;
+    if (opts.snapScale != invert)
+        options.scaleSnap = std::max(opts.scaleStepPct, 1.0f) / 100.0f;
+    options.dimmed = !refusal.empty();
+    options.inputEnabled = !blocked && (drag_ == Drag::None || drag_ == Drag::Gizmo);
+
+    const tools::GizmoResult result = tools::DrawGizmo(dl, camera_, frame, options);
+    if (!refusal.empty()) {
+        // Refused before the drag rather than after: the gizmo is dimmed, does
+        // not grab, and says why (§5.7).
+        const ImVec2 at(anchor.screen.x + 14.0f, anchor.screen.y + 14.0f);
+        const ImVec2 size = ImGui::CalcTextSize(refusal.c_str());
+        dl->AddRectFilled(ImVec2(at.x - 4.0f, at.y - 2.0f), ImVec2(at.x + size.x + 4.0f, at.y + size.y + 2.0f),
+                          kHintPlate, 3.0f);
+        dl->AddText(at, kRefused, refusal.c_str());
+        return result.hovered;
+    }
+    if (result.began) {
+        drag_ = Drag::Gizmo;
+        moved_ = false;
+        BeginKeyDrag(session, tool);
+    }
+    if (drag_ == Drag::Gizmo && keyDragging_) {
+        if (result.changed) {
+            moved_ = true;
+            ApplyKeyDrag(session, result.delta, result.scale);
+        }
+        if (result.ended) {
+            EndKeyDrag(session);
+            drag_ = Drag::None;
+        }
+    }
+    return result.hovered || result.dragging;
+}
+
+void NodeOverlay::BeginKeyDrag(edit::EditSession& session, edit::KeyTool tool) {
+    const model::Actor* actor = ctx_.app.Playback().FocusActor();
+    const wem::NodeTree* tree = session.Nodes();
+    if (!tree)
+        return;
+    wem::Document& document = session.Document();
+    const u32 model = session.ModelIndex();
+    docToRender_ = actor ? edit::DocumentToRender(actor->worldTransform, actor->worldScale, document.space)
+                         : Matrix44f::identity();
+    renderToDoc_ = Matrix44f::inverse(docToRender_);
+    keyTool_ = tool;
+    dragRoots_ = DragRootsOf(*tree, session.Selection());
+
+    // Captured on the press, detached for the first edit (§1.5), and each
+    // frame writes over that base rather than over the last frame (§5.4).
+    keyDrag_ = edit::BeginKeyDrag(document, model, session.Timeline().clip);
+    session.MarkWritten();
+    // The pose on the press: what the drag's total delta is measured from.
+    const edit::NodePose pose = edit::PoseNodes(document, model, ctx_.app.Edit().PlayheadTime());
+    const u8 kind = edit::KindOf(tool);
+    keyFrames_.clear();
+    keyBefore_.clear();
+    for (const u32 node : dragRoots_) {
+        const edit::NodeSolveFrame at = edit::SolveFrameOf(*tree, pose, node);
+        keyFrames_.push_back(at);
+        std::vector<u8> before(kind == edit::kTrsRotation ? sizeof(Quaternion) : sizeof(Vector3f));
+        if (kind == edit::kTrsRotation)
+            std::memcpy(before.data(), &at.r, sizeof(Quaternion));
+        else
+            std::memcpy(before.data(), kind == edit::kTrsScale ? &at.s : &at.t, sizeof(Vector3f));
+        keyBefore_.push_back(std::move(before));
+    }
+    // Which renderer node each root is (§5.5): the numbering `toMdx` writes,
+    // resolved on the actor's own hierarchy.
+    keyTargets_.assign(dragRoots_.size(), -1);
+    const auto* adapter =
+        actor ? dynamic_cast<const io::MdxModelAdapter*>(actor->animation.Source().get()) : nullptr;
+    if (adapter) {
+        const wem::MdxExportMap map = wem::MdxExportMapOf(document, model, session.Profile());
+        for (usize i = 0; i < dragRoots_.size(); ++i)
+            if (dragRoots_[i] < map.nodeObjectId.size())
+                keyTargets_[i] =
+                    adapter->Hierarchy().ObjectIdToNodeIndex(static_cast<i32>(map.nodeObjectId[dragRoots_[i]]));
+    }
+    keyDragging_ = true;
+}
+
+void NodeOverlay::ApplyKeyDrag(edit::EditSession& session, const Matrix44f& delta, const Vector3f& factors) {
+    if (!keyDragging_)
+        return;
+    wem::Document& document = session.Document();
+    const u32 model = session.ModelIndex();
+    edit::ResetKeyDrag(document, model, keyDrag_);
+    // The drag is a world delta in RENDER space; the keys are the document's.
+    const Matrix44f inDocument = docToRender_ * delta * renderToDoc_;
+    const u8 kind = edit::KindOf(keyTool_);
+    const u32 ms = session.Timeline().ms;
+    for (usize i = 0; i < dragRoots_.size(); ++i) {
+        const std::vector<u8> value = edit::SolveKey(keyFrames_[i], keyTool_, inDocument, factors);
+        edit::WriteKey(document, model, keyDrag_.clip, dragRoots_[i], kind, ms, value, keyBefore_[i]);
+    }
+    session.MarkWritten();
+    WriteOverrides(session);
+}
+
+void NodeOverlay::WriteOverrides(const edit::EditSession& session) {
+    model::Actor* actor = ctx_.app.Playback().FocusActor();
+    if (!actor)
+        return;
+    // The markers' own pose, so mesh and markers agree; the space half of
+    // `DocumentToRender`, without the actor's world, which the request adds.
+    const edit::NodePose& pose = PoseAtPlayhead(session, *actor);
+    const Matrix44f space = edit::DocumentToRender(Matrix44f::identity(), 1.0f, session.Document().space);
+    const Matrix44f back = Matrix44f::inverse(space);
+    actor->hostOverrides.clear();
+    for (usize i = 0; i < dragRoots_.size() && i < keyTargets_.size(); ++i) {
+        const u32 node = dragRoots_[i];
+        if (keyTargets_[i] < 0 || node >= pose.skin.size())
+            continue;
+        actor->hostOverrides.push_back({keyTargets_[i], back * pose.skin[node] * space, /*replace=*/true});
+    }
+    overridden_ = actor;
+}
+
+void NodeOverlay::ClearOverrides() {
+    model::Actor* actor = ctx_.app.Playback().FocusActor();
+    // A rebuilt actor never had them; the old one went with its overrides.
+    if (overridden_ && actor == overridden_)
+        actor->hostOverrides.clear();
+    overridden_ = nullptr;
+}
+
+void NodeOverlay::EndKeyDrag(edit::EditSession& session) {
+    if (!keyDragging_)
+        return;
+    if (moved_) {
+        session.Commit(edit::DiffClips(session.Document(), session.ModelIndex(), keyDrag_.before));
+        // The mesh keeps the drag's pose until the rebuild takes over (§5.5).
+        overriddenGeneration_ = session.Generation();
+        overriddenAt_ = ctx_.app.Edit().PlayheadTime();
+    } else {
+        edit::CancelKeyDrag(session.Document(), session.ModelIndex(), keyDrag_);
+        ClearOverrides();
+    }
+    session.MarkWritten();
+    keyDragging_ = false;
+    keyDrag_ = {};
+    keyFrames_.clear();
+    keyBefore_.clear();
+    dragRoots_.clear();
+    moved_ = false;
+}
+
+void NodeOverlay::CancelKeyDrag(edit::EditSession& session) {
+    if (keyDragging_) {
+        edit::CancelKeyDrag(session.Document(), session.ModelIndex(), keyDrag_);
+        session.MarkWritten();
+    }
+    ClearOverrides();
+    keyDragging_ = false;
+    keyDrag_ = {};
+    keyFrames_.clear();
+    keyBefore_.clear();
+    dragRoots_.clear();
     moved_ = false;
 }
 
@@ -502,9 +786,17 @@ void NodeOverlay::Interact(ImDrawList* dl, wem::NodeTree& tree, edit::EditSessio
             // Press ON a marker and drag: the gizmo's screen handle without
             // having to aim at it (§7). Move only — a marker drag that rotated
             // would have no handle to say about what.
-            if (session.Gizmo().tool == edit::TransformTool::Move && !selection.Empty()) {
+            const bool moving = session.Gizmo().tool == edit::TransformTool::Move && !selection.Empty();
+            // In Animations it writes translation keys, when they can be written.
+            const bool keys = animating_ && !ctx_.app.Edit().TimelinePlaying() &&
+                              KeyRefusalText(session, edit::KeyTool::Move).empty();
+            if (moving && (!animating_ || keys)) {
                 drag_ = Drag::Screen;
-                BeginDrag(tree, session);
+                if (animating_)
+                    BeginKeyDrag(session, edit::KeyTool::Move);
+                else
+                    BeginDrag(tree, session);
+                lastScreenDelta_ = Vector3f{0, 0, 0};
                 grabOrigin_ = points_[byNode_[selection.Primary()]].world;
                 Vector3f rayO, rayD;
                 tools::ScreenToRay(camera_, mouse, &rayO, &rayD);
@@ -538,10 +830,18 @@ void NodeOverlay::Interact(ImDrawList* dl, wem::NodeTree& tree, edit::EditSessio
                 d = camera_.right * tools::SnapDelta(d.dot(camera_.right), step) +
                     camera_.up * tools::SnapDelta(d.dot(camera_.up), step);
             }
-            ApplyDrag(tree, Matrix44f::translation(d));
+            if (!animating_) {
+                ApplyDrag(tree, Matrix44f::translation(d));
+            } else if (d != lastScreenDelta_) {
+                lastScreenDelta_ = d;
+                ApplyKeyDrag(session, Matrix44f::translation(d), Vector3f{1, 1, 1});
+            }
         }
         if (!ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
-            EndDrag(tree, session);
+            if (animating_)
+                EndKeyDrag(session);
+            else
+                EndDrag(tree, session);
             drag_ = Drag::None;
         }
         return;
@@ -667,12 +967,31 @@ void NodeOverlay::Build() {
     // so a workspace left behind would leave its rig standing in the viewport.
     app.Service().Scene().Overlay().Clear();
 
+    // Overrides held past a release (§5.5): the rebuild's new actor never had
+    // them, and an undo, a playhead move or leaving the workspace means they
+    // no longer show the document.
+    if (overridden_ && !keyDragging_) {
+        const edit::PoseTime now = app.Edit().PlayheadTime();
+        const bool moved = !session || session->Generation() != overriddenGeneration_ ||
+                           now.clip != overriddenAt_.clip || now.ms != overriddenAt_.ms ||
+                           now.globalMs != overriddenAt_.globalMs;
+        if (actor != overridden_)
+            overridden_ = nullptr;
+        else if (moved || state.workspace != Workspace::Animations || state.mode != ViewerMode::Edit)
+            ClearOverrides();
+    }
+
     // Another document's buffer, or none: a pick waiting for a parent belongs
     // to the selection it was begun on.
     if (session != linkSession_)
         linkPick_ = false;
 
-    if (state.mode != ViewerMode::Edit || state.workspace != Workspace::Nodes || !tree || !actor) {
+    const bool shown = state.workspace == Workspace::Nodes || state.workspace == Workspace::Animations;
+    if (state.mode != ViewerMode::Edit || !shown || !tree || !actor) {
+        // A key drag has written the document; it goes back to the press.
+        if (keyDragging_ && session)
+            CancelKeyDrag(*session);
+        keyDragging_ = false;
         if (drag_ != Drag::None) {
             CancelDrag();
             drag_ = Drag::None;
@@ -688,7 +1007,32 @@ void NodeOverlay::Build() {
         shapeFrames_.clear();
         bodyEdges_.clear();
         bodyPicks_.clear();
+        poseKey_ = {};
+        animating_ = false;
         return;
+    }
+    // Animations keys instead of editing the rest, and has no Create and no
+    // Link (EDIT_MODE_ANIMATIONS_DESIGN.md §2.3). A drag the workspace changed
+    // under ends where it is.
+    const bool animating = state.workspace == Workspace::Animations;
+    if (animating != animating_) {
+        if (keyDragging_)
+            CancelKeyDrag(*session);
+        else if (drag_ == Drag::Gizmo || drag_ == Drag::Screen)
+            EndDrag(*tree, *session);
+        drag_ = Drag::None;
+        tools::ResetGizmo();
+    }
+    animating_ = animating;
+    if (animating_) {
+        create_.Disarm();
+        linkPick_ = false;
+        // Esc takes a key drag back to the press (§5.4).
+        if (keyDragging_ && !ImGui::GetIO().WantTextInput && ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
+            CancelKeyDrag(*session);
+            drag_ = Drag::None;
+            tools::ResetGizmo();
+        }
     }
 
     const ImGuiViewport* vp = ImGui::GetMainViewport();
@@ -750,7 +1094,8 @@ void NodeOverlay::Build() {
         return;
     }
 
-    const bool gizmoOwns = RunGizmo(dl, *tree, *session, blocked);
+    const bool gizmoOwns = animating_ ? RunKeyGizmo(dl, *tree, *session, blocked)
+                                      : RunGizmo(dl, *tree, *session, blocked);
     if (!gizmoOwns || drag_ == Drag::Screen || drag_ == Drag::Marquee)
         Interact(dl, *tree, *session, blocked || (gizmoOwns && drag_ == Drag::None));
     else

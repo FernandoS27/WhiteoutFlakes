@@ -11,6 +11,7 @@
 // (EDIT_MODE_MATERIALS_PLAN.md, C12).
 // ============================================================================
 
+#include "edit/anim_edits.h"
 #include "edit/material_edits.h"
 #include "edit/node_edits.h"
 #include "whiteout/flakes/types.h"
@@ -29,7 +30,7 @@ using EditStep =
     std::variant<NodeRestEdit, NodePropsEdit, NodeAddEdit, NodeRemoveEdit, NodeLinkEdit,
                  MaterialAddEdit, MaterialBindEdit, MaterialRenameEdit, MaterialValueEdit,
                  MaterialRemoveEdit, SectionMaterialEdit, TextureAddEdit, TextureValueEdit,
-                 TextureRemoveEdit>;
+                 TextureRemoveEdit, AnimEdit, ClipAddEdit, ClipRemoveEdit>;
 
 /// True for an edit that changed nothing — a drag that ended where it started,
 /// a field re-typed to the value it held. Never journalled.
@@ -51,5 +52,9 @@ bool RenumbersNodes(const EditStep& edit);
 /// Whether stepping @p edit, either way, changes what a material slot or texture
 /// index means: a removal, or an add whose undo takes the index away again.
 bool RenumbersMaterials(const EditStep& edit);
+
+/// Whether stepping @p edit, either way, changes what a clip index means: an
+/// animation added or removed (EDIT_MODE_ANIMATIONS_DESIGN.md §8.2).
+bool RenumbersClips(const EditStep& edit);
 
 } // namespace whiteout::flakes::edit

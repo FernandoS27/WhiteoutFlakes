@@ -39,8 +39,10 @@ void NodeListWindow::Build() {
     const DocumentState& state = app.Documents().ActiveState();
     edit::EditSession* session = app.Edit().Session();
     const wem::NodeTree* tree = session ? session->Nodes() : nullptr;
-    if (state.mode != ViewerMode::Edit || state.workspace != Workspace::Nodes || !tree ||
-        session != session_) {
+    // Animations shares the node selection, and the Selection group's List is
+    // there too (EDIT_MODE_ANIMATIONS_DESIGN.md §2.3).
+    const bool listed = state.workspace == Workspace::Nodes || state.workspace == Workspace::Animations;
+    if (state.mode != ViewerMode::Edit || !listed || !tree || session != session_) {
         open_ = false;
         return;
     }

@@ -383,8 +383,10 @@ void NodeInspector::BuildTransform(edit::EditSession& session, wem::NodeTree& tr
         write = true;
     TrackGesture(session, tree, node, Gesture::Rest);
 
-    if (write)
+    if (write) {
         edit::SetNodeLocal(tree, node, local);
+        session.MarkWritten();
+    }
 
     // Derived, and shown because it is what a `.mdx` exporter writes (§9.3): if
     // this disagrees with the translation above, the file will not match the

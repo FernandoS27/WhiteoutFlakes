@@ -5,6 +5,7 @@
 #include "localization.h"
 #include "renderer/model/model_instance.h"
 #include "renderer/render_service.h"
+#include "ui/animation_manager.h"
 #include "ui/export_dialogs.h"
 #include "ui/open_dialog.h"
 #include "ui/settings_window.h"
@@ -15,9 +16,9 @@
 namespace whiteout::flakes {
 
 MenuBar::MenuBar(UiContext& ctx, OpenDialog& openDialog, ExportDialogs& exportDialogs, ExportWindow& exportWindow,
-                 SettingsWindow& settings)
+                 SettingsWindow& settings, AnimationManager& animationManager)
     : ctx_(ctx), openDialog_(openDialog), exportDialogs_(exportDialogs), exportWindow_(exportWindow),
-      settings_(settings) {}
+      settings_(settings), animationManager_(animationManager) {}
 
 void MenuBar::BuildStrip() {
     // Every frame: a window appearing takes focus and closes popups.
@@ -34,6 +35,17 @@ void MenuBar::BuildStrip() {
             ctx_.app.Explorer().SetOpen(explorerOpen);
         if (ImGui::MenuItem(i18n::tr("menu.settings")))
             settings_.Open();
+        // Manage Animations, in every Edit Mode workspace
+        // (EDIT_MODE_ANIMATIONS_DESIGN.md §7.1).
+        if (ctx_.app.Documents().ActiveState().mode == ViewerMode::Edit) {
+            bool open = animationManager_.IsOpen();
+            if (ImGui::MenuItem(i18n::tr("menu.tools.animations"), nullptr, &open)) {
+                if (open)
+                    animationManager_.Open();
+                else
+                    animationManager_.Close();
+            }
+        }
         ImGui::Separator();
         ImGui::MenuItem(i18n::tr("menu.debug.log_console"), nullptr, &showLogConsole_);
         ImGui::EndMenu();

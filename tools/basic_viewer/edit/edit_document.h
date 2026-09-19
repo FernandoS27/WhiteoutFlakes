@@ -25,7 +25,10 @@
 
 namespace whiteout::flakes::renderer {
 class RenderService;
+namespace model {
+struct Actor;
 }
+} // namespace whiteout::flakes::renderer
 
 namespace whiteout::flakes {
 
@@ -67,6 +70,27 @@ public:
     void SetWorkspace(Workspace workspace);
     Workspace ActiveWorkspace() const;
 
+    // ---- The Animations workspace's timeline (EDIT_MODE_ANIMATIONS_DESIGN.md §4) ----
+    /// Put @p clip on the timeline with the playhead at 0. An animation also
+    /// becomes the document's active sequence, so Preview plays what was being
+    /// edited (§2.2).
+    void SetTimelineClip(u32 clip);
+    /// Move the playhead to @p ms, clamped to the clip. A seek stops playback
+    /// first: it is a pose, not a jump inside a running play (§4.5).
+    void SeekTimeline(u32 ms);
+    /// Whether the timeline's animation is playing (§4.5).
+    bool TimelinePlaying() const;
+    /// Play from the playhead: the buffer is synced first, the global loops are
+    /// released to the scene clock, and the playhead follows the play. Stop
+    /// leaves the playhead where the play had reached.
+    void PlayTimeline();
+    void StopTimeline();
+    /// The moment the markers, the gizmo and Set Key read the document at
+    /// (§4.1): the timeline's animation at the playhead, or — on a global
+    /// loop's timeline — the animation the actor was left on; and the global
+    /// clock the ticker reads, pinned or the scene's.
+    edit::PoseTime PlayheadTime() const;
+
     // ---- Keeping the picture honest (§10) ----
     /// Rebuild the actor from the buffer now. What the Apply button calls.
     bool Apply();
@@ -79,6 +103,22 @@ public:
     void Tick(f32 dt);
 
 private:
+    /// SetWorkspace's two halves, in this order: leaving Nodes may restart the
+    /// transport that entering Animations then records and pauses again.
+    void LeaveWorkspace(DocumentState& state, Workspace workspace);
+    void EnterWorkspace(Document& doc, Workspace workspace);
+    /// Which clip the timeline shows on entering (§2.2): the one it showed,
+    /// unless the active sequence moved since; then the active sequence's clip,
+    /// the first animation, or the first global loop.
+    void ResolveTimelineClip(DocumentState& state);
+    /// The Animations workspace's share of `Tick`: the Loop setting, the global
+    /// clock, and the pose at the playhead or the playhead following the play.
+    void TickTimeline(DocumentState& state, renderer::model::Actor& actor);
+    /// Pose @p actor at the playhead the way the Frames export scrubs (§4.1).
+    void PoseAtPlayhead(DocumentState& state, renderer::model::Actor& actor);
+    /// The renderer sequence the timeline's clip plays as, through the export's
+    /// own map; -1 for a global loop or no clip.
+    i32 TimelineSequence(const DocumentState& state) const;
     bool RebuildActor(Document& doc);
     /// The render mode the active document's scene is in — §2's tie-break
     /// between the two Warcraft III profiles.

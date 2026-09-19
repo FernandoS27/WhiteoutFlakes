@@ -165,9 +165,12 @@ bool EditSession::Commit(EditStep edit) {
         return false;
     numbering_ += RenumbersNodes(edit) ? 1 : 0;
     materialNumbering_ += RenumbersMaterials(edit) ? 1 : 0;
+    clipNumbering_ += RenumbersClips(edit) ? 1 : 0;
     FollowMaterials(edit, true);
+    FollowClips(edit, true);
     journal_.Push(std::move(edit));
     ++revision_;
+    ++generation_;
     return true;
 }
 
@@ -211,6 +214,53 @@ void EditSession::FollowMaterials(const EditStep& step, bool forward) {
         materialPicks_.texture =
             forward ? FollowRemoval(materialPicks_.texture, remove->remap) : remove->removed.front();
     PruneMaterialPicks();
+}
+
+void EditSession::FollowClips(const EditStep& step, bool forward) {
+    TimelineState& timeline = timeline_;
+    const u32 before = timeline.clip;
+    // The next animation can take the removed one's index: that is another
+    // clip even though the number did not move.
+    bool replaced = false;
+    if (const auto* add = std::get_if<ClipAddEdit>(&step); add && !forward) {
+        // The undo dropped the last clip.
+        if (timeline.clip >= document_.clips.size())
+            timeline.clip = wem::kInvalidIndex;
+    }
+    if (const auto* remove = std::get_if<ClipRemoveEdit>(&step)) {
+        const u32 at = remove->index;
+        if (forward && timeline.clip != wem::kInvalidIndex) {
+            if (timeline.clip == at) {
+                // The next animation takes its place on the timeline, or none
+                // (§7.6): the clip now at its index, or the first after it.
+                replaced = true;
+                timeline.clip = wem::kInvalidIndex;
+                for (u32 c = at; c < document_.clips.size(); ++c) {
+                    if (document_.clips[c].model == model_ && !IsGlobalLoop(document_.clips[c])) {
+                        timeline.clip = c;
+                        break;
+                    }
+                }
+            } else if (timeline.clip > at) {
+                --timeline.clip;
+            }
+        } else if (!forward && timeline.clip != wem::kInvalidIndex && timeline.clip >= at) {
+            ++timeline.clip;
+        }
+    }
+    // Another clip, or none: the playhead and the key selection were the old
+    // one's. A renumbered index is the same clip, and keeps both.
+    const bool elsewhere =
+        replaced || (timeline.clip == wem::kInvalidIndex && before != wem::kInvalidIndex);
+    if (elsewhere) {
+        timeline.keys.clear();
+        timeline.ms = 0;
+    }
+    // The key selection names times (§6.4): it follows a move or a copy there
+    // and back, and loses whatever a step took away.
+    if (const auto* anim = std::get_if<AnimEdit>(&step); anim && !anim->moved.empty())
+        FollowMoves(timeline.keys, anim->moved, forward);
+    PruneKeys(document_, model_, timeline.clip, selection_.Nodes(), timeline.filter, timeline.keys);
 }
 
 bool EditSession::RemoveSelected() {
@@ -258,8 +308,11 @@ bool EditSession::Undo() {
     selection_.Prune(tree->size());
     numbering_ += RenumbersNodes(*entry) ? 1 : 0;
     materialNumbering_ += RenumbersMaterials(*entry) ? 1 : 0;
+    clipNumbering_ += RenumbersClips(*entry) ? 1 : 0;
     FollowMaterials(*entry, false);
+    FollowClips(*entry, false);
     ++revision_;
+    ++generation_;
     return true;
 }
 
@@ -275,8 +328,11 @@ bool EditSession::Redo() {
     selection_.Prune(tree->size());
     numbering_ += RenumbersNodes(*entry) ? 1 : 0;
     materialNumbering_ += RenumbersMaterials(*entry) ? 1 : 0;
+    clipNumbering_ += RenumbersClips(*entry) ? 1 : 0;
     FollowMaterials(*entry, true);
+    FollowClips(*entry, true);
     ++revision_;
+    ++generation_;
     return true;
 }
 
