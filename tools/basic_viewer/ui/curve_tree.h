@@ -1,0 +1,114 @@
+#pragma once
+
+// ============================================================================
+// The Curve Editor tool window's track tree (EDIT_MODE_CURVE_EDITOR_DESIGN.md
+// §9): every track of the model under Nodes (nested as Select from List nests
+// them), Materials (the drawn profile's set, layer by layer), Geosets and
+// Other; Search, Animated only and Follow selection; and the rows selected,
+// whose curves the graph shows (§9.3). An owner's or a group's row stands for
+// everything under it.
+// ============================================================================
+
+#include "edit/anim_edits.h"
+#include "ui/track_controls.h"
+#include "whiteout/flakes/types.h"
+
+#include <imgui.h>
+
+#include <map>
+#include <span>
+#include <string>
+#include <vector>
+
+namespace whiteout::flakes {
+
+namespace edit {
+class EditSession;
+}
+class CurveEditor;
+class CurveWindow;
+
+class CurveTree {
+public:
+    /// The filters, the tree under them, and each row's menu, in @p size.
+    void Build(edit::EditSession& session, CurveEditor& editor, CurveWindow& window, ImVec2 size);
+
+    /// The rows whose curves the graph shows, in the tree's order.
+    const std::vector<edit::TrackRow>& Shown() const {
+        return shown_;
+    }
+
+    /// @p rows selected alone, and the first scrolled to.
+    void Select(std::span<const edit::TrackRow> rows);
+    void SetFollowSelection(bool on) {
+        follow_ = on;
+        watched_.clear();
+        watchedValid_ = false;
+    }
+    void SetSearch(std::string text) {
+        search_ = std::move(text);
+    }
+
+private:
+    /// One line of the tree: a group, an owner, a layer or feature heading, or
+    /// a track.
+    struct Item {
+        std::string key;
+        std::string label;
+        i32 parent = -1;
+        std::vector<u32> children;
+        bool track = false;
+        edit::TrackRow row;
+        /// Hidden by the filters.
+        bool hidden = false;
+        bool defaultOpen = true;
+    };
+
+    void Collect(const edit::EditSession& session);
+    void GatherFacts(const edit::EditSession& session);
+    u32 Add(i32 parent, std::string key, std::string label);
+    void AddTrack(i32 parent, const edit::TrackRow& row);
+    /// The filters (§9.2): a track that fails them is hidden, and so is a
+    /// heading left with nothing under it.
+    bool Filter(const edit::EditSession& session, u32 item, bool matchedAbove);
+    void Draw(edit::EditSession& session, CurveEditor& editor, CurveWindow& window, u32 item);
+    void DrawTrack(edit::EditSession& session, const Item& item);
+    void RowMenu(edit::EditSession& session, CurveEditor& editor, CurveWindow& window, const Item& item);
+    /// Follow selection: the node rows follow the view's selection.
+    void FollowNodes(const edit::EditSession& session);
+    bool Selected(u32 item) const;
+    void Click(u32 item);
+
+    std::vector<Item> items_;
+    std::vector<u32> roots_;
+    /// The visible lines in drawn order, for Shift+click's range.
+    std::vector<u32> order_;
+    std::vector<std::string> selected_;
+    std::string anchor_;
+    std::vector<edit::TrackRow> shown_;
+    std::vector<std::string> pendingSelect_;
+    /// Each keyed channel's controller, and its keys in the timeline's
+    /// animation: gathered once a frame for every row.
+    std::map<u32, edit::Controller> controllers_;
+    std::map<u32, u32> keyCounts_;
+    bool reveal_ = false;
+
+    std::string search_;
+    bool animatedOnly_ = true;
+    bool follow_ = true;
+    std::vector<u32> watched_;
+    bool watchedValid_ = false;
+    const edit::EditSession* session_ = nullptr;
+    u32 numbering_ = ~0u;
+    /// What the rows were collected on, so they are collected again only when
+    /// one of these moves.
+    u32 builtGeneration_ = ~0u;
+    bool builtFollow_ = false;
+    u32 builtClip_ = ~0u;
+    std::vector<u32> builtPicked_;
+    int builtLanguage_ = -1;
+    u32 materialNumbering_ = ~0u;
+    track_ui::NoneConfirm noneConfirm_;
+};
+
+} // namespace whiteout::flakes

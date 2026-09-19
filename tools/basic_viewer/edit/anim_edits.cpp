@@ -5,6 +5,7 @@
 #include <whiteout/models/wem/reflect_bytes.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstring>
 #include <map>
@@ -96,6 +97,9 @@ void Typed(wem::geom::AttrType type, Fn&& fn) {
         break;
     case wem::geom::AttrType::Quat:
         fn(Quaternion{});
+        break;
+    case wem::geom::AttrType::U32:
+        fn(u32{});
         break;
     default:
         break;
@@ -484,8 +488,10 @@ bool DetachTrack(wem::SubTrack& track, i64 start, i32 end) {
     return true;
 }
 
-/// A sub-track of a value type the curves do not cover, read the way
-/// `EvaluateTrackU32` reads one: the first key inside before it, the last after.
+/// A held sub-track (an integer's), read the way `EvaluateTrackU32` reads one:
+/// the last key inside holds before the first as well as after it, so both
+/// edges are keyed with it (EDIT_MODE_CURVE_EDITOR_DESIGN.md §8). A held value
+/// does not move before it jumps, so no key a millisecond short of the first.
 bool DetachHeld(wem::SubTrack& track, wem::geom::AttrType type, i64 start, i32 end) {
     const usize size = wem::ValuesPerKey(track.interp) * wem::geom::AttrTypeSize(type);
     if (size == 0 || track.values.size() != track.times.size() * size)
@@ -502,13 +508,13 @@ bool DetachHeld(wem::SubTrack& track, wem::geom::AttrType type, i64 start, i32 e
     }
     if (times.empty())
         return false;
+    const std::vector<u8> last(values.end() - static_cast<std::ptrdiff_t>(size), values.end());
     if (Milliseconds(times.front()) != 0) {
         times.insert(times.begin(), 0.0f);
-        values.insert(values.begin(), values.begin(), values.begin() + static_cast<std::ptrdiff_t>(size));
+        values.insert(values.begin(), last.begin(), last.end());
     }
     if (static_cast<i32>(Milliseconds(times.back())) != end) {
         times.push_back(Seconds(end));
-        const std::vector<u8> last(values.end() - static_cast<std::ptrdiff_t>(size), values.end());
         values.insert(values.end(), last.begin(), last.end());
     }
     track.times = std::move(times);
@@ -807,11 +813,19 @@ bool ClipNameTaken(const wem::Document& document, u32 model, u32 clip, const std
 
 // ---- Keys (§5) -----------------------------------------------------------------------------
 
+wem::TrackTarget TrsTarget(u32 node, u8 kind) {
+    wem::TrackTarget target;
+    target.kind = wem::TrackTarget::Kind::Node;
+    target.node = node;
+    target.sub = 0;
+    target.channel = kind == kTrsRotation ? wem::Channel::Rotation
+                     : kind == kTrsScale  ? wem::Channel::Scale
+                                          : wem::Channel::Translation;
+    return target;
+}
+
 const wem::AnimChannel* TrsChannel(const wem::Model& model, u32 node, u8 kind) {
-    for (const wem::AnimChannel& channel : model.animChannels.channels)
-        if (channel.target.node == node && channel.target.sub == 0 && TrsBit(channel) == kind)
-            return &channel;
-    return nullptr;
+    return FindChannel(model, TrsTarget(node, kind));
 }
 
 namespace {
@@ -829,28 +843,25 @@ u32 ClockOwner(const wem::Document& document, u32 model, u32 channel) {
     return wem::kInvalidIndex;
 }
 
-wem::Channel ChannelOf(u8 kind) {
-    switch (kind) {
-    case kTrsRotation:
-        return wem::Channel::Rotation;
-    case kTrsScale:
-        return wem::Channel::Scale;
-    default:
-        return wem::Channel::Translation;
-    }
+/// The controller a track keyed nowhere yet takes (CURVE §6.3): Don't
+/// Interpolate for a visibility and an integer, an on/off switch and a texture
+/// frame that hold from key to key; Linear for everything else (§3.7), which a
+/// rotation spells Slerp.
+wem::Interpolation NewController(const wem::TrackTarget& target, wem::geom::AttrType type) {
+    if (type == wem::geom::AttrType::U32 || target.channel == wem::Channel::Visibility)
+        return wem::Interpolation::Step;
+    return type == wem::geom::AttrType::Quat ? wem::Interpolation::Slerp : wem::Interpolation::Linear;
 }
 
 /// The controller a new sub-track of @p channel takes: the one its sub-tracks
-/// already have elsewhere (a controller belongs to the channel, §1.4), or
-/// Linear for a channel keyed nowhere yet (§3.7) — which a rotation spells
-/// Slerp.
+/// already have elsewhere (a controller belongs to the channel, §1.4), or a new
+/// track's.
 wem::Interpolation ControllerFor(const wem::Document& document, u32 model, const wem::AnimChannel& channel) {
     for (const wem::Clip& clip : document.clips)
         if (clip.model == model)
             if (const wem::SubTrack* track = FindSubTrack(clip, channel.id))
                 return track->interp;
-    return channel.valueType == wem::geom::AttrType::Quat ? wem::Interpolation::Slerp
-                                                            : wem::Interpolation::Linear;
+    return NewController(channel.target, channel.valueType);
 }
 
 template <class T>
@@ -924,7 +935,7 @@ void KeyTyped(wem::SubTrack& track, u32 ms, const T& value, const T& before, boo
         const usize i = static_cast<usize>(same - keys.begin());
         const T moved = Minus(value, same->value);
         same->value = value;
-        if constexpr (!kQuat) {
+        if constexpr (!kQuat && !std::is_same_v<T, u32>) {
             // A Bezier key's handles are positions and move with it; a Hermite
             // key's tangents are derivatives and do not (§3.5).
             if (interp == wem::Interpolation::Bezier) {
@@ -980,6 +991,9 @@ void KeyAny(wem::SubTrack& track, wem::geom::AttrType type, u32 ms, std::span<co
         KeyTyped<Quaternion>(track, ms, q, Loaded<Quaternion>(before).normalized(), onCurve);
         break;
     }
+    case wem::geom::AttrType::U32:
+        KeyTyped<u32>(track, ms, Loaded<u32>(value), Loaded<u32>(before), onCurve);
+        break;
     default:
         break;
     }
@@ -1023,7 +1037,16 @@ KeyGate CanKey(const wem::Document& document, u32 model, u32 clip, u32 node, u8 
         gate.refusal = KeyRefusal::Camera;
         return gate;
     }
-    const wem::AnimChannel* channel = TrsChannel(source, node, kind);
+    return CanKeyTrack(document, model, clip, TrsTarget(node, kind));
+}
+
+KeyGate CanKeyTrack(const wem::Document& document, u32 model, u32 clip, const wem::TrackTarget& target) {
+    KeyGate gate;
+    if (!IsModelClip(document, model, clip) || model >= document.models.size()) {
+        gate.refusal = KeyRefusal::NoAnimation;
+        return gate;
+    }
+    const wem::AnimChannel* channel = FindChannel(document.models[model], target);
     const u32 owner = channel ? ClockOwner(document, model, channel->id) : wem::kInvalidIndex;
     if (owner == wem::kInvalidIndex || owner == clip)
         return gate;
@@ -1101,20 +1124,32 @@ void WriteKey(wem::Document& document, u32 model, u32 clip, u32 node, u8 kind, u
     if (!IsModelClip(document, model, clip) || model >= document.models.size() ||
         node >= document.models[model].nodes.size() || !CanKey(document, model, clip, node, kind).ok())
         return;
+    WriteTrackKey(document, model, clip, TrsTarget(node, kind),
+                  kind == kTrsRotation ? wem::geom::AttrType::Quat : wem::geom::AttrType::F32x3, ms, value,
+                  before, onCurve);
+}
+
+void WriteTrackKey(wem::Document& document, u32 model, u32 clip, const wem::TrackTarget& target,
+                   wem::geom::AttrType type, u32 ms, std::span<const u8> value, std::span<const u8> before,
+                   bool onCurve) {
+    if (!IsModelClip(document, model, clip) || model >= document.models.size() ||
+        !CanKeyTrack(document, model, clip, target).ok())
+        return;
+    if (target.kind == wem::TrackTarget::Kind::Node && target.node >= document.models[model].nodes.size())
+        return;
     Detach(document, model, clip);
-    wem::Model& target = document.models[model];
-    const wem::AnimChannel* existing = TrsChannel(target, node, kind);
+    wem::Model& owner = document.models[model];
+    const wem::AnimChannel* existing = FindChannel(owner, target);
     if (!existing) {
         wem::AnimChannel made;
-        made.id = target.animChannels.nextFreeId();
-        made.target.kind = wem::TrackTarget::Kind::Node;
-        made.target.node = node;
-        made.target.channel = ChannelOf(kind);
-        made.valueType = kind == kTrsRotation ? wem::geom::AttrType::Quat : wem::geom::AttrType::F32x3;
-        target.animChannels.add(made);
-        existing = TrsChannel(target, node, kind);
+        made.id = owner.animChannels.nextFreeId();
+        made.target = target;
+        made.valueType = type;
+        owner.animChannels.add(made);
+        existing = FindChannel(owner, target);
     }
     const wem::AnimChannel channel = *existing;
+    const bool wasKeyed = KeyedAnywhere(document, model, channel.id);
     wem::Clip& keyed = document.clips[clip];
     wem::SubTrackContainer& container = EditedContainer(keyed);
     auto track = std::find_if(container.subTracks.begin(), container.subTracks.end(),
@@ -1127,6 +1162,54 @@ void WriteKey(wem::Document& document, u32 model, u32 clip, u32 node, u8 kind, u
         track = container.subTracks.end() - 1;
     }
     KeyAny(*track, channel.valueType, std::min(ms, ClipMs(keyed)), value, before, onCurve);
+    HoldOtherAnimations(document, model, clip, channel.id, wasKeyed);
+}
+
+std::vector<u32> ClipsForTrack(const wem::Document& document, u32 model, u32 clip, const wem::TrackTarget& target,
+                               wem::geom::AttrType type) {
+    std::vector<u32> clips{clip};
+    if (RestsOf(document, model, target, type).differ())
+        for (u32 c = 0; c < document.clips.size(); ++c)
+            if (document.clips[c].model == model && c != clip)
+                clips.push_back(c);
+    return clips;
+}
+
+void HoldOtherAnimations(wem::Document& document, u32 model, u32 clip, u32 channelId, bool wasKeyed,
+                         std::optional<wem::Interpolation> interp) {
+    if (model >= document.models.size())
+        return;
+    const wem::AnimChannel* found = document.models[model].animChannels.find(channelId);
+    if (!found)
+        return;
+    const wem::AnimChannel channel = *found;
+    const u32 owner = ClockOwner(document, model, channelId);
+    const bool keyed = owner != wem::kInvalidIndex;
+    if (keyed == wasKeyed)
+        return;
+    // A global track plays in every animation on its own clock.
+    if (keyed && IsGlobalLoop(document.clips[owner]))
+        return;
+    const TrackRests rests = RestsOf(document, model, channel.target, channel.valueType);
+    if (!rests.differ())
+        return;
+    // What every other animation showed before the edit: the static while
+    // nothing keyed the track, the keyed-elsewhere rest while something did.
+    const std::vector<u8>& held = wasKeyed ? rests.keyedElsewhere : rests.unkeyed;
+    // One key plays throughout whatever its controller; the channel's keeps
+    // the track from reading Mixed.
+    const wem::Interpolation controller = interp ? *interp : ControllerFor(document, model, channel);
+    for (u32 c = 0; c < document.clips.size(); ++c) {
+        const wem::Clip& other = document.clips[c];
+        if (c == clip || other.model != model || IsGlobalLoop(other) || FindSubTrack(other, channelId))
+            continue;
+        Detach(document, model, c);
+        wem::SubTrack hold;
+        hold.channel = channelId;
+        hold.interp = controller;
+        KeyAny(hold, channel.valueType, 0, held, held, false);
+        EditedContainer(document.clips[c]).subTracks.push_back(std::move(hold));
+    }
 }
 
 AnimEdit SetKeys(wem::Document& document, u32 model, u32 clip, std::span<const u32> nodes, u8 filter,
@@ -1431,24 +1514,33 @@ AnimEdit MoveKeys(wem::Document& document, u32 model, u32 clip, std::span<const 
 AnimEdit EraseKeys(wem::Document& document, u32 model, u32 clip, std::span<const KeyRef> keys) {
     if (!IsModelClip(document, model, clip) || model >= document.models.size() || keys.empty())
         return {};
-    const AnimCapture capture = CaptureClips(document, model, {clip});
-    Detach(document, model, clip);
+    // The last keys of a track whose two rests differ key every other
+    // animation (CURVE §7.2), so the entry holds them all.
+    std::vector<u32> clips{clip};
     const wem::AnimChannelTable& table = document.models[model].animChannels;
-    wem::Clip& target = document.clips[clip];
+    for (const u32 channel : ChannelsOf(keys))
+        if (const wem::AnimChannel* entry = table.find(channel))
+            for (const u32 c : ClipsForTrack(document, model, clip, entry->target, entry->valueType))
+                clips.push_back(c);
+    const AnimCapture capture = CaptureClips(document, model, clips);
+    Detach(document, model, clip);
     for (const u32 channel : ChannelsOf(keys)) {
         const wem::AnimChannel* entry = table.find(channel);
-        wem::SubTrack* track = MutableTrack(target, channel);
+        wem::SubTrack* track = MutableTrack(document.clips[clip], channel);
         if (!entry || !track)
             continue;
         const std::vector<u32> erasing = TimesOn(keys, channel);
+        const wem::Interpolation interp = track->interp;
+        const bool wasKeyed = KeyedAnywhere(document, model, channel);
         usize left = track->times.size();
         Typed(entry->valueType, [&](auto tag) { left = EraseTyped<decltype(tag)>(*track, erasing); });
         if (left != 0)
             continue;
         // Not animated here any more (§3.2); the channel stays for the clips
         // that still key it.
-        for (wem::SubTrackContainer& container : target.containers)
+        for (wem::SubTrackContainer& container : document.clips[clip].containers)
             std::erase_if(container.subTracks, [&](const wem::SubTrack& t) { return t.channel == channel; });
+        HoldOtherAnimations(document, model, clip, channel, wasKeyed, interp);
     }
     return DiffClips(document, model, capture);
 }
@@ -1482,6 +1574,55 @@ AnimEdit SetController(wem::Document& document, u32 model, u32 channel, Controll
         if (wem::SubTrack* track = MutableTrack(target, channel))
             ConvertTrack(*track, entry.valueType, to);
     }
+    return DiffClips(document, model, capture);
+}
+
+NoneEffect PreviewNone(const wem::Document& document, u32 model, u32 channel) {
+    NoneEffect effect;
+    for (const wem::Clip& clip : document.clips) {
+        if (clip.model != model)
+            continue;
+        const wem::SubTrack* track = FindSubTrack(clip, channel);
+        if (!track || track->times.empty())
+            continue;
+        ++effect.clips;
+        for (const f32 t : track->times)
+            effect.keys += IsGlobalLoop(clip) || Inside(t, clip) ? 1u : 0u;
+    }
+    return effect;
+}
+
+AnimEdit AnimateTrack(wem::Document& document, u32 model, u32 clip, const wem::TrackTarget& target,
+                      wem::geom::AttrType type, Controller to) {
+    if (!IsModelClip(document, model, clip) || model >= document.models.size() || to == Controller::None ||
+        !ControllerAllowed(to, target, type) || !CanKeyTrack(document, model, clip, target).ok())
+        return {};
+    if (target.kind == wem::TrackTarget::Kind::Node && target.node >= document.models[model].nodes.size())
+        return {};
+    if (const wem::AnimChannel* existing = FindChannel(document.models[model], target))
+        if (existing->valueType != type || KeyedAnywhere(document, model, existing->id))
+            return {};
+    const AnimCapture capture = CaptureClips(document, model, ClipsForTrack(document, model, clip, target, type));
+    // Nothing keys the track, so what it shows everywhere is its static rest:
+    // the one key holds exactly that.
+    const std::vector<u8> rest = RestsOf(document, model, target, type).unkeyed;
+    Detach(document, model, clip);
+    wem::Model& owner = document.models[model];
+    if (!FindChannel(owner, target)) {
+        wem::AnimChannel made;
+        made.id = owner.animChannels.nextFreeId();
+        made.target = target;
+        made.valueType = type;
+        owner.animChannels.add(made);
+    }
+    const wem::AnimChannel channel = *FindChannel(owner, target);
+    wem::SubTrack track;
+    track.channel = channel.id;
+    track.interp = NewController(target, type);
+    KeyAny(track, type, 0, rest, rest, false);
+    ConvertTrack(track, type, to);
+    EditedContainer(document.clips[clip]).subTracks.push_back(std::move(track));
+    HoldOtherAnimations(document, model, clip, channel.id, false);
     return DiffClips(document, model, capture);
 }
 
@@ -1650,6 +1791,393 @@ AnimEdit SmoothKeys(wem::Document& document, u32 model, u32 clip, std::span<cons
         });
     }
     return DiffClips(document, model, capture);
+}
+
+// ---- The curve windows' key selection and tools (CURVE §5) ------------------------------------
+
+std::vector<KeyRef> KeysOf(std::span<const CurveKeyRef> refs) {
+    std::vector<KeyRef> keys;
+    for (const CurveKeyRef& ref : refs)
+        keys.push_back(ref.key);
+    std::sort(keys.begin(), keys.end());
+    keys.erase(std::unique(keys.begin(), keys.end()), keys.end());
+    return keys;
+}
+
+void FollowMoves(std::vector<CurveKeyRef>& refs, std::span<const KeyMove> moves, bool forward) {
+    for (CurveKeyRef& ref : refs) {
+        for (const KeyMove& move : moves) {
+            if (move.channel != ref.key.channel || (forward ? move.fromMs : move.toMs) != ref.key.ms)
+                continue;
+            ref.key.ms = forward ? move.toMs : move.fromMs;
+            break;
+        }
+    }
+    std::sort(refs.begin(), refs.end(), [](const CurveKeyRef& a, const CurveKeyRef& b) { return a.key < b.key; });
+    std::vector<CurveKeyRef> merged;
+    for (const CurveKeyRef& ref : refs) {
+        if (!merged.empty() && merged.back().key == ref.key)
+            merged.back().components |= ref.components;
+        else
+            merged.push_back(ref);
+    }
+    refs = std::move(merged);
+}
+
+bool HasKey(const wem::Document& document, u32 clip, const CurveKeyRef& ref) {
+    return HasKey(document, clip, ref.key);
+}
+
+u32 CurveComponents(wem::geom::AttrType type) {
+    switch (type) {
+    case wem::geom::AttrType::F32x3:
+    case wem::geom::AttrType::Quat:
+        return 3;
+    case wem::geom::AttrType::F32x4:
+        return 4;
+    default:
+        return 1;
+    }
+}
+
+namespace {
+
+/// The components @p refs select of @p channel's key at @p ms, or 0.
+u8 ComponentsAt(std::span<const CurveKeyRef> refs, u32 channel, u32 ms) {
+    u8 mask = 0;
+    for (const CurveKeyRef& ref : refs)
+        if (ref.key.channel == channel && ref.key.ms == ms)
+            mask |= ref.components;
+    return mask;
+}
+
+template <class T>
+f32& Component(T& value, u32 c) {
+    return reinterpret_cast<f32*>(&value)[c];
+}
+template <class T>
+f32 Component(const T& value, u32 c) {
+    return reinterpret_cast<const f32*>(&value)[c];
+}
+
+/// The float components a vector value carries.
+template <class T>
+constexpr u32 kCurveComponents = static_cast<u32>(sizeof(T) / sizeof(f32));
+
+/// Whether @p track takes per-component tangents: a Hermite or Bezier track
+/// that is not a rotation and not TCB, whose tangents are derived (CURVE §5.4).
+bool HasHandles(const wem::SubTrack& track, wem::geom::AttrType type) {
+    const Controller controller = ControllerOfTrack(track);
+    return type != wem::geom::AttrType::Quat && type != wem::geom::AttrType::U32 &&
+           (controller == Controller::Hermite || controller == Controller::Bezier);
+}
+
+enum class TangentCommand : u8 { Smooth, Flat, Linear };
+
+/// One of CURVE §5.7's commands on the selected components of one track's keys.
+template <class T>
+void ApplyTangentCommand(wem::SubTrack& track, std::span<const CurveKeyRef> refs, u32 channel, TangentCommand command) {
+    std::vector<CurveKey<T>> keys = DecodeKeys<T>(track);
+    const bool hermite = track.interp == wem::Interpolation::Hermite;
+    const std::vector<CurveKey<T>> before = keys;
+    for (usize i = 0; i < keys.size(); ++i) {
+        const u8 mask = ComponentsAt(refs, channel, Milliseconds(keys[i].time));
+        if (mask == 0)
+            continue;
+        CurveKey<T> target = before[i];
+        if (command == TangentCommand::Smooth) {
+            std::vector<CurveKey<T>> smooth = before;
+            SmoothTangents(track.interp, smooth, i);
+            target = smooth[i];
+        }
+        for (u32 c = 0; c < kCurveComponents<T>; ++c) {
+            if (!(mask & (1u << c)))
+                continue;
+            const f32 p = Component(before[i].value, c);
+            if (command == TangentCommand::Smooth) {
+                Component(keys[i].in, c) = Component(target.in, c);
+                Component(keys[i].out, c) = Component(target.out, c);
+            } else if (command == TangentCommand::Flat) {
+                Component(keys[i].in, c) = hermite ? 0.0f : p;
+                Component(keys[i].out, c) = hermite ? 0.0f : p;
+            } else {
+                // Pointed at the neighbouring key on each side; an end key
+                // points its missing side the way its other one goes.
+                const bool prev = i > 0;
+                const bool next = i + 1 < keys.size();
+                if (!prev && !next)
+                    continue;
+                const f32 in = prev ? p - Component(before[i - 1].value, c)
+                                    : Component(before[i + 1].value, c) - p;
+                const f32 out = next ? Component(before[i + 1].value, c) - p
+                                     : p - Component(before[i - 1].value, c);
+                Component(keys[i].in, c) = hermite ? in : p - in / 3.0f;
+                Component(keys[i].out, c) = hermite ? out : p + out / 3.0f;
+            }
+        }
+    }
+    EncodeKeys(track, keys);
+}
+
+AnimEdit TangentCommandEntry(wem::Document& document, u32 model, u32 clip, std::span<const CurveKeyRef> refs,
+                             TangentCommand command) {
+    if (!IsModelClip(document, model, clip) || model >= document.models.size() || refs.empty())
+        return {};
+    const AnimCapture capture = CaptureClips(document, model, {clip});
+    Detach(document, model, clip);
+    const wem::AnimChannelTable& table = document.models[model].animChannels;
+    for (const u32 channel : ChannelsOf(KeysOf(refs))) {
+        const wem::AnimChannel* entry = table.find(channel);
+        wem::SubTrack* track = MutableTrack(document.clips[clip], channel);
+        if (!entry || !track || !HasHandles(*track, entry->valueType))
+            continue;
+        Typed(entry->valueType, [&](auto tag) {
+            using T = decltype(tag);
+            if constexpr (!std::is_same_v<T, Quaternion> && !std::is_same_v<T, u32>)
+                ApplyTangentCommand<T>(*track, refs, channel, command);
+        });
+    }
+    return DiffClips(document, model, capture);
+}
+
+} // namespace
+
+AnimEdit SmoothKeys(wem::Document& document, u32 model, u32 clip, std::span<const CurveKeyRef> refs) {
+    return TangentCommandEntry(document, model, clip, refs, TangentCommand::Smooth);
+}
+
+AnimEdit FlattenKeys(wem::Document& document, u32 model, u32 clip, std::span<const CurveKeyRef> refs) {
+    return TangentCommandEntry(document, model, clip, refs, TangentCommand::Flat);
+}
+
+AnimEdit LinearizeKeys(wem::Document& document, u32 model, u32 clip, std::span<const CurveKeyRef> refs) {
+    return TangentCommandEntry(document, model, clip, refs, TangentCommand::Linear);
+}
+
+bool WriteKeyComponentTangents(wem::Document& document, u32 model, u32 clip, const KeyRef& key, u32 component,
+                               f32 in, f32 out) {
+    if (!IsModelClip(document, model, clip) || model >= document.models.size() || !HasKey(document, clip, key))
+        return false;
+    const wem::AnimChannel* entry = document.models[model].animChannels.find(key.channel);
+    const wem::SubTrack* current = FindSubTrack(document.clips[clip], key.channel);
+    if (!entry || !current || !HasHandles(*current, entry->valueType) ||
+        component >= CurveComponents(entry->valueType))
+        return false;
+    const wem::geom::AttrType type = entry->valueType;
+    Detach(document, model, clip);
+    wem::SubTrack* track = MutableTrack(document.clips[clip], key.channel);
+    if (!track)
+        return false;
+    bool wrote = false;
+    Typed(type, [&](auto tag) {
+        using T = decltype(tag);
+        if constexpr (!std::is_same_v<T, Quaternion> && !std::is_same_v<T, u32>) {
+            std::vector<CurveKey<T>> keys = DecodeKeys<T>(*track);
+            for (CurveKey<T>& k : keys) {
+                if (Milliseconds(k.time) != key.ms)
+                    continue;
+                Component(k.in, component) = in;
+                Component(k.out, component) = out;
+                wrote = true;
+                break;
+            }
+            if (wrote)
+                EncodeKeys(*track, keys);
+        }
+    });
+    return wrote;
+}
+
+namespace {
+
+/// @p track's keys at the times @p to maps taken there, as `ShiftTyped` takes
+/// them: a key landing on one that is not moving replaces it, two moving keys
+/// landing on one millisecond merge with the earlier kept, and a rotation's
+/// squad points follow.
+template <class T>
+void RetimeTyped(wem::SubTrack& track, const std::map<u32, u32>& to) {
+    std::vector<CurveKey<T>> keys = DecodeKeys<T>(track);
+    if (keys.size() != track.times.size() || to.empty())
+        return;
+    std::vector<CurveKey<T>> kept;
+    std::vector<CurveKey<T>> moved;
+    std::vector<u32> landed;
+    std::vector<u32> touched;
+    for (usize i = 0; i < keys.size(); ++i) {
+        const u32 ms = Milliseconds(keys[i].time);
+        const auto it = to.find(ms);
+        if (it == to.end()) {
+            kept.push_back(keys[i]);
+            continue;
+        }
+        if (std::find(landed.begin(), landed.end(), it->second) != landed.end())
+            continue; // The earlier of two that land together is kept.
+        CurveKey<T> key = keys[i];
+        key.time = Seconds(it->second);
+        moved.push_back(key);
+        landed.push_back(it->second);
+        if (i > 0)
+            touched.push_back(Milliseconds(keys[i - 1].time));
+        if (i + 1 < keys.size())
+            touched.push_back(Milliseconds(keys[i + 1].time));
+    }
+    std::sort(landed.begin(), landed.end());
+    std::erase_if(kept, [&](const CurveKey<T>& key) { return Holds(landed, Milliseconds(key.time)); });
+    kept.insert(kept.end(), moved.begin(), moved.end());
+    std::stable_sort(kept.begin(), kept.end(), [](const CurveKey<T>& a, const CurveKey<T>& b) { return a.time < b.time; });
+    touched.insert(touched.end(), landed.begin(), landed.end());
+    RederiveAround(track, kept, std::move(touched));
+    EncodeKeys(track, kept);
+}
+
+} // namespace
+
+std::vector<KeyMove> ScaleKeyTimes(wem::Document& document, u32 model, u32 clip, std::span<const KeyRef> keys,
+                                   i32 pivotMs, f32 factor) {
+    std::vector<KeyMove> moves;
+    if (!IsModelClip(document, model, clip) || model >= document.models.size() || keys.empty())
+        return moves;
+    Detach(document, model, clip);
+    const i64 end = ClipMs(document.clips[clip]);
+    const wem::AnimChannelTable& table = document.models[model].animChannels;
+    for (const u32 channel : ChannelsOf(keys)) {
+        const wem::AnimChannel* entry = table.find(channel);
+        wem::SubTrack* track = MutableTrack(document.clips[clip], channel);
+        if (!entry || !track)
+            continue;
+        std::map<u32, u32> to;
+        for (const u32 ms : TimesOn(keys, channel)) {
+            const f64 scaled = static_cast<f64>(pivotMs) + (static_cast<f64>(ms) - pivotMs) * factor;
+            const u32 landed = static_cast<u32>(std::clamp<i64>(std::llround(scaled), 0, end));
+            to[ms] = landed;
+            moves.push_back({channel, ms, landed});
+        }
+        Typed(entry->valueType, [&](auto tag) { RetimeTyped<decltype(tag)>(*track, to); });
+    }
+    return moves;
+}
+
+void ScaleKeyValues(wem::Document& document, u32 model, u32 clip, std::span<const CurveKeyRef> refs, f32 factor) {
+    if (!IsModelClip(document, model, clip) || model >= document.models.size() || refs.empty())
+        return;
+    Detach(document, model, clip);
+    const wem::AnimChannelTable& table = document.models[model].animChannels;
+    for (const u32 channel : ChannelsOf(KeysOf(refs))) {
+        const wem::AnimChannel* entry = table.find(channel);
+        wem::SubTrack* track = MutableTrack(document.clips[clip], channel);
+        if (!entry || !track)
+            continue;
+        Typed(entry->valueType, [&](auto tag) {
+            using T = decltype(tag);
+            std::vector<CurveKey<T>> keys = DecodeKeys<T>(*track);
+            std::vector<u32> touched;
+            for (CurveKey<T>& key : keys) {
+                const u32 ms = Milliseconds(key.time);
+                const u8 mask = ComponentsAt(refs, channel, ms);
+                if (mask == 0)
+                    continue;
+                touched.push_back(ms);
+                if constexpr (std::is_same_v<T, u32>) {
+                    key.value = static_cast<u32>(std::max(0.0, std::round(static_cast<f64>(key.value) * factor)));
+                    key.in = key.out = key.value;
+                } else if constexpr (std::is_same_v<T, Quaternion>) {
+                    // A rotation scales its Euler angles and is stored back
+                    // normalised; its squad points follow.
+                    Vector3f euler = EulerOf(key.value);
+                    for (u32 c = 0; c < 3; ++c)
+                        if (mask & (1u << c))
+                            Component(euler, c) *= factor;
+                    key.value = QuatOfEuler(euler);
+                } else {
+                    for (u32 c = 0; c < kCurveComponents<T>; ++c) {
+                        if (!(mask & (1u << c)))
+                            continue;
+                        Component(key.value, c) *= factor;
+                        Component(key.in, c) *= factor;
+                        Component(key.out, c) *= factor;
+                    }
+                }
+            }
+            RederiveAround(*track, keys, std::move(touched));
+            EncodeKeys(*track, keys);
+        });
+    }
+}
+
+void OffsetKeyValues(wem::Document& document, u32 model, u32 clip, std::span<const CurveKeyRef> refs,
+                     std::span<const f32> deltas, std::span<const Vector3f> nearDegrees) {
+    if (!IsModelClip(document, model, clip) || model >= document.models.size() || refs.empty() ||
+        deltas.size() != refs.size())
+        return;
+    Detach(document, model, clip);
+    const wem::AnimChannelTable& table = document.models[model].animChannels;
+    // Every ref naming a key: one per component when each has its own delta.
+    const auto refsAt = [&](u32 channel, u32 ms) {
+        std::vector<usize> at;
+        for (usize r = 0; r < refs.size(); ++r)
+            if (refs[r].key.channel == channel && refs[r].key.ms == ms && refs[r].components != 0)
+                at.push_back(r);
+        return at;
+    };
+    constexpr f32 kDegrees = 180.0f / 3.14159265358979f;
+    for (const u32 channel : ChannelsOf(KeysOf(refs))) {
+        const wem::AnimChannel* entry = table.find(channel);
+        wem::SubTrack* track = MutableTrack(document.clips[clip], channel);
+        if (!entry || !track)
+            continue;
+        Typed(entry->valueType, [&](auto tag) {
+            using T = decltype(tag);
+            std::vector<CurveKey<T>> keys = DecodeKeys<T>(*track);
+            std::vector<u32> touched;
+            for (CurveKey<T>& key : keys) {
+                const u32 ms = Milliseconds(key.time);
+                const std::vector<usize> at = refsAt(channel, ms);
+                if (at.empty())
+                    continue;
+                // What each component moves by: the delta of every ref that
+                // selects it.
+                std::array<f32, 4> by{};
+                for (const usize r : at)
+                    for (u32 c = 0; c < 4; ++c)
+                        if (refs[r].components & (1u << c))
+                            by[c] += deltas[r];
+                touched.push_back(ms);
+                if constexpr (std::is_same_v<T, u32>) {
+                    key.value = static_cast<u32>(std::max(0.0, std::round(static_cast<f64>(key.value) + by[0])));
+                    key.in = key.out = key.value;
+                } else if constexpr (std::is_same_v<T, Quaternion>) {
+                    // The angles the curve shows, moved, and the rotation they
+                    // name stored back (CURVE §4.4).
+                    Vector3f degrees;
+                    if (nearDegrees.size() == refs.size()) {
+                        degrees = UnwrapEuler(nearDegrees[at.front()], key.value);
+                    } else {
+                        const Vector3f radians = EulerOf(key.value);
+                        degrees = Vector3f{radians.x * kDegrees, radians.y * kDegrees, radians.z * kDegrees};
+                    }
+                    for (u32 c = 0; c < 3; ++c)
+                        Component(degrees, c) += by[c];
+                    key.value = QuatOfEuler(
+                        Vector3f{degrees.x / kDegrees, degrees.y / kDegrees, degrees.z / kDegrees});
+                } else {
+                    const bool bezier = track->interp == wem::Interpolation::Bezier;
+                    for (u32 c = 0; c < kCurveComponents<T>; ++c) {
+                        if (by[c] == 0.0f)
+                            continue;
+                        Component(key.value, c) += by[c];
+                        if (bezier) {
+                            Component(key.in, c) += by[c];
+                            Component(key.out, c) += by[c];
+                        }
+                    }
+                    if (track->interp != wem::Interpolation::Hermite && !bezier)
+                        key.in = key.out = key.value;
+                }
+            }
+            RederiveAround(*track, keys, std::move(touched));
+            EncodeKeys(*track, keys);
+        });
+    }
 }
 
 } // namespace whiteout::flakes::edit

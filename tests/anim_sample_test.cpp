@@ -12,9 +12,12 @@
 // Device-free: parsers, converters and arithmetic, no GPU.
 // ============================================================================
 
+#include "edit/anim_channels.h"
 #include "edit/anim_edits.h"
 #include "edit/anim_sample.h"
 #include "io/mdx_animation.h"
+#include "io/mdx_model_adapter.h"
+#include "whiteout/flakes/pose_request.h"
 
 #include <whiteout/models/mdx/parser.h>
 #include <whiteout/models/mdx/structures.h>
@@ -31,6 +34,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -584,4 +588,719 @@ TEST_CASE("the sampler matches the renderer across the corpus", "[anim][a1][corp
     CHECK(restOffPivot == 0u);
     CHECK(restMisses == 0u);
     CHECK(restFlagged > 0u);
+}
+
+// ---------------------------------------------------------------------------
+// C1 — every track's sampler matches the renderer
+// (EDIT_MODE_CURVE_EDITOR_DESIGN.md §16)
+// ---------------------------------------------------------------------------
+
+namespace {
+
+using FrameState = renderer::model::FrameState;
+
+/// Keys of @p interp at @p times, key k's value from @p value(k), with tangents
+/// on the smooth modes.
+template <class T, class Fn>
+mdx::Track<T> Keys(mdx::InterpolationType interp, std::vector<u32> times, Fn value) {
+    std::vector<T> data;
+    for (usize k = 0; k < times.size(); ++k) {
+        data.push_back(value(k));
+        if (mdx::isSmoothInterpolation(interp)) {
+            data.push_back(value(k + 7));
+            data.push_back(value(k + 13));
+        }
+    }
+    return MakeTrack<T>(interp, std::move(times), std::move(data));
+}
+
+/// Keyed in A and B, never in C: C plays every track's keyed-elsewhere rest.
+const std::vector<u32> kAB = {100, 500, 900, 2200, 2600};
+
+f32 Positive(u32 seed, f32 scale) {
+    return (1.5f + Noise(seed)) * scale;
+}
+
+/// One of everything §1.2 names, every attribute keyed in A and B and none in
+/// C, with statics that are not the keyed-elsewhere defaults so the two rests
+/// differ; a PRE2 with its squirt flag; and a geoset nothing keys.
+mdx::Model EveryTrack() {
+    mdx::Model model = ThreeWindows();
+    model.version = 1200;
+    model.modelName = "c1";
+    for (u32 t = 1; t < 6; ++t) {
+        mdx::Texture texture;
+        texture.fileName = "textures/slot" + std::to_string(t) + ".dds";
+        model.textures.push_back(texture);
+    }
+    const auto lin = mdx::InterpolationType::Linear;
+    const auto step = mdx::InterpolationType::None;
+    const auto hermite = mdx::InterpolationType::Hermite;
+    const auto f = [](u32 seed, f32 scale) {
+        return [=](usize k) { return Positive(seed + static_cast<u32>(k), scale); };
+    };
+    const auto v3 = [](u32 seed) {
+        return [=](usize k) {
+            const u32 s = seed + static_cast<u32>(k) * 5;
+            return Vector3f{0.5f + 0.4f * Noise(s), 0.5f + 0.4f * Noise(s + 1), 0.5f + 0.4f * Noise(s + 2)};
+        };
+    };
+
+    // Material 0, classic: alpha, a flipbook and a texture animation.
+    mdx::TextureAnimation uv;
+    uv.translationTracks = Keys<Vector3f>(lin, kAB, v3(10));
+    uv.rotationTracks = Keys<Quaternion>(lin, kAB, [](usize k) { return NoiseQuat(static_cast<u32>(k) + 20); });
+    uv.scalingTracks = Keys<Vector3f>(lin, kAB, v3(30));
+    model.textureAnimations.push_back(uv);
+    {
+        mdx::Layer& layer = model.materials[0].layers[0];
+        layer.shader = mdx::Layer::ShaderType::SD;
+        layer.textureAnimationId = 0;
+        layer.alpha = 0.8f;
+        layer.alphaTracks = Keys<f32>(lin, kAB, f(40, 0.3f));
+        mdx::Layer::SubTexture sub;
+        sub.textureId = 1;
+        sub.tracks = Keys<u32>(step, kAB, [](usize k) { return static_cast<u32>((k * 3) % 6); });
+        layer.subTextures.push_back(sub);
+    }
+    // Material 1, HD: alpha, emissive gain, the three fresnel values, a flipbook.
+    {
+        mdx::Material material;
+        mdx::Layer layer;
+        layer.filterMode = mdx::Layer::FilterMode::None;
+        layer.shader = mdx::Layer::ShaderType::HD;
+        layer.is_hd = true;
+        layer.textureAnimationId = 0xFFFFFFFF;
+        layer.alpha = 0.7f;
+        layer.emissiveGain = 1.5f;
+        layer.fresnelColor = Vector3f{0.2f, 0.4f, 0.8f};
+        layer.fresnelOpacity = 0.5f;
+        layer.fresnelTeamColor = 0.25f;
+        for (u32 s = 0; s < 6; ++s) {
+            mdx::Layer::SubTexture sub;
+            sub.textureId = s;
+            sub.slot = static_cast<mdx::Layer::SlotType>(s);
+            layer.subTextures.push_back(sub);
+        }
+        layer.subTextures[0].tracks = Keys<u32>(step, kAB, [](usize k) { return static_cast<u32>((k + 2) % 6); });
+        layer.alphaTracks = Keys<f32>(hermite, kAB, f(50, 0.3f));
+        layer.emissiveGainTracks = Keys<f32>(lin, kAB, f(60, 1.0f));
+        layer.fresnelColorTracks = Keys<Vector3f>(lin, kAB, v3(70));
+        layer.fresnelAlphaTracks = Keys<f32>(lin, kAB, f(80, 0.3f));
+        layer.fresnelTeamColorTracks = Keys<f32>(lin, kAB, f(90, 0.3f));
+        material.layers.push_back(layer);
+        model.materials.push_back(material);
+    }
+    // Three geosets: one keyed, one on the classic material that nothing keys,
+    // one on the HD material.
+    mdx::Geoset second = model.geosets[0];
+    model.geosets.push_back(second);
+    mdx::Geoset hd = model.geosets[0];
+    hd.materialId = 1;
+    model.geosets.push_back(hd);
+    mdx::GeosetAnimation keyed;
+    keyed.geosetId = 0;
+    keyed.alpha = 0.5f;
+    keyed.color = Vector3f{0.3f, 0.6f, 0.9f};
+    keyed.alphaTracks = Keys<f32>(lin, kAB, f(100, 0.3f));
+    keyed.colorTracks = Keys<Vector3f>(lin, kAB, v3(110));
+    model.geosetAnimations.push_back(keyed);
+    mdx::GeosetAnimation still;
+    still.geosetId = 1;
+    still.alpha = 0.4f;
+    still.color = Vector3f{0.9f, 0.8f, 0.7f};
+    model.geosetAnimations.push_back(still);
+
+    u32 id = 1;
+    const auto node = [&](const std::string& name) {
+        model.pivotPoints.push_back(NoiseVec(id + 200, 20.0f));
+        return MakeNode(name, id++, 0);
+    };
+    const auto visibility = [&]() {
+        return Keys<f32>(step, kAB, [](usize k) { return k == 2 ? 0.0f : 1.0f; });
+    };
+
+    mdx::Light light;
+    light.node = node("light");
+    light.color = Vector3f{1.0f, 0.5f, 0.25f};
+    light.intensity = 2.0f;
+    light.attenuationStart = 80.0f;
+    light.attenuationEnd = 300.0f;
+    light.ambientColor = Vector3f{0.2f, 0.3f, 0.4f};
+    light.ambientIntensity = 0.6f;
+    light.colorTracks = Keys<Vector3f>(lin, kAB, v3(120));
+    light.intensityTracks = Keys<f32>(hermite, kAB, f(130, 1.0f));
+    light.ambientColorTracks = Keys<Vector3f>(lin, kAB, v3(140));
+    light.ambientIntensityTracks = Keys<f32>(lin, kAB, f(150, 0.5f));
+    light.attenuationStartTracks = Keys<f32>(lin, kAB, f(155, 50.0f));
+    light.visibilityTracks = Keys<f32>(step, kAB, [](usize) { return 1.0f; });
+    model.lights.push_back(light);
+
+    mdx::Attachment attachment;
+    attachment.node = node("attachment");
+    attachment.visibilityTracks = visibility();
+    model.attachments.push_back(attachment);
+
+    mdx::ParticleEmitter pe1;
+    pe1.node = node("pe1");
+    pe1.emissionRate = 3.0f;
+    pe1.gravity = 1.0f;
+    pe1.longitude = 0.4f;
+    pe1.latitude = 0.3f;
+    pe1.lifespan = 2.0f;
+    pe1.initialVelocity = 10.0f;
+    pe1.emissionRateTracks = Keys<f32>(lin, kAB, f(160, 2.0f));
+    pe1.gravityTracks = Keys<f32>(lin, kAB, f(165, 2.0f));
+    pe1.longitudeTracks = Keys<f32>(lin, kAB, f(170, 0.5f));
+    pe1.latitudeTracks = Keys<f32>(hermite, kAB, f(175, 0.5f));
+    pe1.lifespanTracks = Keys<f32>(lin, kAB, f(180, 1.0f));
+    pe1.speedTracks = Keys<f32>(lin, kAB, f(185, 5.0f));
+    pe1.visibilityTracks = visibility();
+    model.particleEmitters.push_back(pe1);
+
+    for (const bool squirt : {false, true}) {
+        mdx::ParticleEmitter2 pe2;
+        pe2.node = node(squirt ? "pe2_squirt" : "pe2");
+        pe2.speed = 40.0f;
+        pe2.variation = 0.2f;
+        pe2.latitude = 30.0f;
+        pe2.gravity = 5.0f;
+        pe2.emissionRate = 12.0f;
+        pe2.width = 8.0f;
+        pe2.length = 9.0f;
+        pe2.squirt = squirt ? 1u : 0u;
+        pe2.textureId = 0;
+        pe2.speedTracks = Keys<f32>(lin, kAB, f(190, 20.0f));
+        pe2.variationTracks = Keys<f32>(lin, kAB, f(195, 0.2f));
+        pe2.latitudeTracks = Keys<f32>(lin, kAB, f(200, 20.0f));
+        pe2.gravityTracks = Keys<f32>(hermite, kAB, f(205, 3.0f));
+        pe2.emissionRateTracks = Keys<f32>(lin, kAB, f(210, 10.0f));
+        pe2.widthTracks = Keys<f32>(lin, kAB, f(215, 5.0f));
+        pe2.lengthTracks = Keys<f32>(lin, kAB, f(220, 5.0f));
+        pe2.visibilityTracks = visibility();
+        model.particleEmitters2.push_back(pe2);
+    }
+
+    mdx::RibbonEmitter ribbon;
+    ribbon.node = node("ribbon");
+    ribbon.heightAbove = 12.0f;
+    ribbon.heightBelow = 6.0f;
+    ribbon.alpha = 0.9f;
+    ribbon.color = Vector3f{0.1f, 0.7f, 0.3f};
+    ribbon.textureSlot = 2;
+    ribbon.rows = 2;
+    ribbon.columns = 2;
+    ribbon.materialId = 0;
+    ribbon.heightAboveTracks = Keys<f32>(lin, kAB, f(230, 10.0f));
+    ribbon.heightBelowTracks = Keys<f32>(lin, kAB, f(235, 10.0f));
+    ribbon.alphaTracks = Keys<f32>(lin, kAB, f(240, 0.3f));
+    ribbon.colorTracks = Keys<Vector3f>(lin, kAB, v3(245));
+    ribbon.textureSlotTracks = Keys<u32>(step, kAB, [](usize k) { return static_cast<u32>(k % 4); });
+    ribbon.visibilityTracks = visibility();
+    model.ribbonEmitters.push_back(ribbon);
+    return model;
+}
+
+template <class R>
+i32 RecordOf(const std::vector<R>& records, u32 objectId) {
+    for (usize i = 0; i < records.size(); ++i)
+        if (records[i].node.objectId == objectId)
+            return static_cast<i32>(i);
+    return -1;
+}
+
+/// What the renderer did with a row at one moment.
+enum class Read : u8 {
+    Value,     ///< In `Expect::want`, with the clamp the renderer applies.
+    NotPlayed, ///< The renderer reads no track for it, or reports none.
+    Hidden,    ///< Its node is hidden, and the other fields were not filled.
+};
+
+struct Expect {
+    enum class Clamp : u8 { None, Floor0, Unit };
+    Read read = Read::NotPlayed;
+    std::vector<f32> want;
+    Clamp clamp = Clamp::None;
+};
+
+struct RendererView {
+    const wem::Document& document;
+    const mdx::Model& exported;
+    const wem::MdxExportMap& map;
+    const FrameState& fs;
+    i32 time = 0;
+    i32 start = 0;
+    i32 end = 0;
+    i32 globalMs = 0;
+
+    /// @p track read as `MdxModelAdapter::Evaluate`'s `effectiveTime` reads it:
+    /// a global track in its own loop at the global clock, any other in the
+    /// sequence's window.
+    template <class T, class Fn>
+    auto Read(const mdx::Track<T>& track, Fn evaluate) const {
+        if (track.globalSequenceId != mdx::Track<f32>::kNoGlobalSequence &&
+            track.globalSequenceId < exported.globalSequences.size()) {
+            const u32 duration = exported.globalSequences[track.globalSequenceId];
+            if (duration == 0)
+                return evaluate(track, 0, 0, 0x3FFFFFFF);
+            const i32 t = static_cast<i32>(std::fmod(static_cast<f32>(globalMs), static_cast<f32>(duration)));
+            return evaluate(track, t, 0, static_cast<i32>(duration));
+        }
+        return evaluate(track, time, start, end);
+    }
+    /// A visibility as its track plays, before the renderer multiplies in the
+    /// gate of a bone its geoset hides (C9: a folded field is read off the
+    /// exported track, with the adapter's own default).
+    Expect Visibility(const mdx::Track<f32>& track) const;
+};
+
+Expect Of(std::initializer_list<f32> values, Expect::Clamp clamp);
+
+Expect RendererView::Visibility(const mdx::Track<f32>& track) const {
+    return Of({Read(track, [](const mdx::Track<f32>& t, i32 ms, i32 s, i32 e) {
+                  return io::EvaluateTrackF32(t, ms, s, e, 1.0f);
+              })},
+              Expect::Clamp::None);
+}
+
+Expect Of(std::initializer_list<f32> values, Expect::Clamp clamp = Expect::Clamp::None) {
+    Expect out;
+    out.read = Read::Value;
+    out.want = values;
+    out.clamp = clamp;
+    return out;
+}
+
+Expect Of(const Vector3f& v, Expect::Clamp clamp = Expect::Clamp::None) {
+    return Of({v.x, v.y, v.z}, clamp);
+}
+
+Expect HiddenNode() {
+    Expect out;
+    out.read = Read::Hidden;
+    return out;
+}
+
+/// The renderer's value for @p row, unfolded where `FrameState` folds it (C9):
+/// a light's colour out of its diffuse, a PRE2 latitude out of its cone angle,
+/// a texture animation from the exported track with the adapter's own default.
+Expect Renderer(const RendererView& view, const edit::TrackRow& row) {
+    using wem::Channel;
+    using P1 = wem::Wc3Particle1Property;
+    using P2 = wem::Wc3Particle2Property;
+    using PR = wem::Wc3RibbonProperty;
+    const wem::TrackTarget& t = row.target;
+    const FrameState& fs = view.fs;
+    if (t.channel == Channel::Translation || t.channel == Channel::Rotation || t.channel == Channel::Scale)
+        return {}; // A1's.
+    switch (t.kind) {
+    case wem::TrackTarget::Kind::Node: {
+        if (t.node >= view.map.nodeObjectId.size())
+            return {};
+        const u32 objectId = view.map.nodeObjectId[t.node];
+        const u32 property = wem::EmitterPropertyOf(t.sub);
+        if (const i32 i = RecordOf(view.exported.lights, objectId); i >= 0) {
+            const FrameState::LightState& ls = fs.lights[static_cast<usize>(i)];
+            if (t.channel == Channel::Visibility)
+                return view.Visibility(view.exported.lights[static_cast<usize>(i)].visibilityTracks);
+            if (!ls.enabled)
+                return HiddenNode();
+            if (t.channel == Channel::Color && t.sub == 0)
+                return ls.dirIntensity > 1e-3f ? Of(ls.diffuse * (1.0f / ls.dirIntensity)) : Expect{};
+            if (t.channel == Channel::Intensity && t.sub == 0)
+                return Of({ls.dirIntensity}, Expect::Clamp::Floor0);
+            if (t.channel == Channel::Color && t.sub == 1)
+                return Of(ls.ambientColor, Expect::Clamp::Unit);
+            if (t.channel == Channel::Intensity && t.sub == 1)
+                return Of({ls.ambIntensity}, Expect::Clamp::Floor0);
+            return {}; // Attenuation: neither the game nor the renderer animates it.
+        }
+        if (const i32 i = RecordOf(view.exported.attachments, objectId); i >= 0) {
+            if (t.channel == Channel::Visibility)
+                return view.Visibility(view.exported.attachments[static_cast<usize>(i)].visibilityTracks);
+            return {};
+        }
+        if (const i32 i = RecordOf(view.exported.particleEmitters, objectId); i >= 0) {
+            const FrameState::PE1FrameState& pe = fs.pe1States[static_cast<usize>(i)];
+            if (t.channel == Channel::Visibility)
+                return view.Visibility(view.exported.particleEmitters[static_cast<usize>(i)].visibilityTracks);
+            switch (static_cast<P1>(property)) {
+            case P1::EmissionRate: return Of({pe.emissionRate});
+            case P1::Gravity: return Of({pe.gravity});
+            case P1::Longitude: return Of({pe.longitude});
+            case P1::Latitude: return Of({pe.latitude});
+            case P1::Speed: return Of({pe.speed});
+            default: return {}; // KPEL: the renderer has no lifespan to report.
+            }
+        }
+        if (const i32 i = RecordOf(view.exported.particleEmitters2, objectId); i >= 0) {
+            const FrameState::ParticleFrameState& pe = fs.particleStates[static_cast<usize>(i)];
+            if (t.channel == Channel::Visibility)
+                return view.Visibility(view.exported.particleEmitters2[static_cast<usize>(i)].visibilityTracks);
+            switch (static_cast<P2>(property)) {
+            case P2::Speed: return Of({pe.speed});
+            case P2::Variation: return Of({pe.variation});
+            case P2::Latitude: return Of({pe.coneAngle / (3.14159265358979323846f / 180.0f)});
+            case P2::Gravity: return Of({pe.gravity});
+            case P2::EmissionRate: return Of({pe.emissionRate});
+            case P2::Width: return Of({pe.width});
+            case P2::Length: return Of({pe.length});
+            default: return {};
+            }
+        }
+        if (const i32 i = RecordOf(view.exported.ribbonEmitters, objectId); i >= 0) {
+            const FrameState::RibbonFrameState& rs = fs.ribbonStates[static_cast<usize>(i)];
+            switch (t.channel) {
+            case Channel::Visibility:
+                return view.Visibility(view.exported.ribbonEmitters[static_cast<usize>(i)].visibilityTracks);
+            case Channel::Color: return Of(rs.color);
+            case Channel::Alpha: return Of({rs.alpha});
+            case Channel::TextureIndex: return Of({static_cast<f32>(rs.slot)});
+            case Channel::EmitterProperty:
+                return static_cast<PR>(property) == PR::HeightAbove ? Of({rs.above}) : Of({rs.below});
+            default: return {};
+            }
+        }
+        return {};
+    }
+    case wem::TrackTarget::Kind::MaterialLayer: {
+        const i32 material = static_cast<i32>(t.material.slot);
+        const i32 layer = static_cast<i32>(t.sub);
+        if (t.channel == Channel::Alpha) {
+            for (const FrameState::LayerAlphaState& a : fs.layerAlphas)
+                if (a.materialId == material && a.layerIndex == layer)
+                    return Of({a.alpha});
+        } else if (t.channel == Channel::TextureIndex) {
+            for (const FrameState::LayerTextureIdState& a : fs.layerTextureIds)
+                if (a.materialId == material && a.layerIndex == layer && a.slot == FrameState::LayerTexSlot::Diffuse)
+                    return Of({static_cast<f32>(a.textureId)});
+        } else if (t.channel == Channel::Emissive) {
+            for (const FrameState::LayerFresnelState& a : fs.layerFresnels)
+                if (a.materialId == material && a.layerIndex == layer)
+                    return Of({a.emissiveGain});
+        }
+        return {};
+    }
+    case wem::TrackTarget::Kind::MaterialFeature: {
+        const wem::Material* source = wem::Resolve(view.document.models[0], t.material.slot, t.material.profile);
+        if (!source)
+            return {};
+        const wem::MaterialFeature* feature = nullptr;
+        for (const wem::MaterialFeature& candidate : source->Common().features)
+            if (candidate.id == t.sub)
+                feature = &candidate;
+        if (!feature)
+            return {};
+        const i32 material = static_cast<i32>(t.material.slot);
+        const i32 layer = static_cast<i32>(feature->layer);
+        if (feature->kind() == wem::FeatureKind::Fresnel) {
+            for (const FrameState::LayerFresnelState& a : fs.layerFresnels) {
+                if (a.materialId != material || a.layerIndex != layer)
+                    continue;
+                if (t.channel == Channel::Color)
+                    return Of(a.fresnelColor);
+                if (t.channel == Channel::Alpha)
+                    return Of({a.fresnelOpacity});
+                if (t.channel == Channel::Weight)
+                    return Of({a.fresnelTeamColor});
+            }
+            return {};
+        }
+        // A texture animation is a matrix in `FrameState`: read the exported
+        // track the adapter reads, with the adapter's own defaults (C9).
+        if (static_cast<usize>(material) >= view.exported.materials.size() ||
+            static_cast<usize>(layer) >= view.exported.materials[material].layers.size())
+            return {};
+        const u32 txan = view.exported.materials[material].layers[layer].textureAnimationId;
+        if (txan >= view.exported.textureAnimations.size())
+            return {};
+        const mdx::TextureAnimation& ta = view.exported.textureAnimations[txan];
+        const auto vec3 = [](Vector3f fallback) {
+            return [fallback](const mdx::Track<Vector3f>& track, i32 ms, i32 s, i32 e) {
+                return io::EvaluateTrackVec3(track, ms, s, e, fallback);
+            };
+        };
+        if (t.channel == Channel::UvTranslate)
+            return Of(view.Read(ta.translationTracks, vec3({0, 0, 0})));
+        if (t.channel == Channel::UvScale)
+            return Of(view.Read(ta.scalingTracks, vec3({1, 1, 1})));
+        if (t.channel == Channel::UvRotate) {
+            const Quaternion q = view.Read(ta.rotationTracks, [](const mdx::Track<Quaternion>& track, i32 ms, i32 s, i32 e) {
+                return io::EvaluateTrackQuat(track, ms, s, e, Quaternion{0, 0, 0, 1});
+            });
+            return Of({q.x, q.y, q.z, q.w});
+        }
+        return {};
+    }
+    case wem::TrackTarget::Kind::Section: {
+        // One geoset per mesh for an `.mdx` import (C7).
+        if (t.mesh >= fs.geosetAlphas.size())
+            return {};
+        if (t.channel == Channel::Alpha)
+            return Of({fs.geosetAlphas[t.mesh]});
+        if (t.channel == Channel::Color)
+            return Of(fs.geosetColors[t.mesh]);
+        return {};
+    }
+    default:
+        return {};
+    }
+}
+
+/// The host's value for @p row: its channel sampled, or its rest when it has
+/// none, which is what the renderer plays for a track nothing keys.
+std::vector<f32> Host(const wem::Document& document, const edit::TrackRow& row, const edit::PoseTime& when) {
+    std::vector<u8> bytes;
+    if (row.channel != edit::kNoChannel) {
+        const wem::AnimChannel* channel = document.models[0].animChannels.find(row.channel);
+        bytes = edit::SampleChannel(document, 0, *channel, when);
+    } else {
+        bytes = edit::RestValue(document, 0, row);
+    }
+    std::vector<f32> out;
+    if (row.type == wem::geom::AttrType::U32) {
+        u32 v = 0;
+        std::memcpy(&v, bytes.data(), sizeof(v));
+        out.push_back(static_cast<f32>(v));
+        return out;
+    }
+    out.resize(bytes.size() / sizeof(f32));
+    std::memcpy(out.data(), bytes.data(), out.size() * sizeof(f32));
+    return out;
+}
+
+f32 Clamped(f32 v, Expect::Clamp clamp) {
+    switch (clamp) {
+    case Expect::Clamp::Floor0:
+        return std::max(0.0f, v);
+    case Expect::Clamp::Unit:
+        return std::clamp(v, 0.0f, 1.0f);
+    default:
+        return v;
+    }
+}
+
+struct C1Tally {
+    u32 compared = 0;
+    u32 notPlayed = 0;
+    u32 misses = 0;
+    /// Rows two channels claim — two records with one object id in the file
+    /// (C2 finds the same): which of them the renderer's record carries is the
+    /// export's to pick, so they are counted rather than compared.
+    u32 ambiguous = 0;
+    std::map<std::string, u32> byRow;
+    std::map<std::string, u32> missesByRow;
+    std::vector<std::string> failing;
+};
+
+/// Every row of @p document drawn as @p profile, sampled by the host and read by
+/// the renderer from the export, at @p times of each of @p clips: one export
+/// and one adapter for them all.
+void CompareRows(const wem::Document& document, wem::ProfileId profile, const std::vector<u32>& clips,
+                 const std::vector<std::vector<u32>>& times, C1Tally& tally, const std::string& label) {
+    wem::MdxConverter converter;
+    wem::Result<mdx::Model> result = converter.toMdx(document, profile);
+    if (!result.ok())
+        return;
+    const mdx::Model& exported = *result.value;
+    const wem::MdxExportMap map = wem::MdxExportMapOf(document, 0, profile);
+    const io::MdxModelAdapter adapter(exported);
+
+    std::vector<edit::TrackRow> rows;
+    const wem::Model& model = document.models[0];
+    for (u32 n = 0; n < model.nodes.size(); ++n)
+        for (const edit::TrackRow& row : edit::NodeTracks(document, 0, n))
+            rows.push_back(row);
+    for (u32 slot = 0; slot < model.materialSlots.size(); ++slot)
+        for (const edit::TrackRow& row : edit::MaterialTracks(document, 0, profile, slot))
+            rows.push_back(row);
+    for (u32 mesh = 0; mesh < model.meshes.size(); ++mesh)
+        for (const edit::TrackRow& row : edit::GeosetTracks(document, 0, mesh))
+            rows.push_back(row);
+    std::erase_if(rows, [&](const edit::TrackRow& row) {
+        u32 claims = 0;
+        for (const wem::AnimChannel& channel : model.animChannels.channels)
+            claims += edit::SameTarget(channel.target, row.target) ? 1u : 0u;
+        tally.ambiguous += claims > 1 ? 1u : 0u;
+        return claims > 1;
+    });
+
+    for (usize c = 0; c < clips.size(); ++c) {
+    const u32 clip = clips[c];
+    if (clip >= map.clipSequence.size() || map.clipSequence[clip] >= exported.sequences.size())
+        continue;
+    const u32 sequence = map.clipSequence[clip];
+    const i32 start = static_cast<i32>(exported.sequences[sequence].intervalStart);
+    const i32 end = static_cast<i32>(exported.sequences[sequence].intervalEnd);
+    for (const u32 ms : times[c]) {
+        if (static_cast<i32>(ms) > end - start)
+            continue;
+        ClipRef ref;
+        ref.sequence = static_cast<i32>(sequence);
+        ref.timeMs = start + static_cast<i32>(ms);
+        PoseRequest request = PoseRequest::OneClip(ref);
+        request.globalTimeMs = static_cast<i32>(ms);
+        request.world = Matrix44f::identity();
+        const FrameState fs = adapter.Evaluate(request);
+        const RendererView view{document, exported, map, fs, start + static_cast<i32>(ms), start, end,
+                                static_cast<i32>(ms)};
+        for (const edit::TrackRow& row : rows) {
+            const Expect expect = Renderer(view, row);
+            if (expect.read != Read::Value) {
+                tally.notPlayed += expect.read == Read::NotPlayed ? 1u : 0u;
+                continue;
+            }
+            const std::vector<f32> host = Host(document, row, {clip, ms, static_cast<i32>(ms)});
+            ++tally.compared;
+            ++tally.byRow[row.nameKey];
+            bool same = host.size() == expect.want.size();
+            for (usize i = 0; same && i < host.size(); ++i) {
+                const f32 got = Clamped(host[i], expect.clamp);
+                same = std::abs(got - expect.want[i]) <= 1e-4f * std::max(1.0f, std::abs(expect.want[i]));
+            }
+            // A rotation is the same turn either way round.
+            if (!same && row.type == wem::geom::AttrType::Quat && host.size() == 4 && expect.want.size() == 4) {
+                same = true;
+                for (usize i = 0; same && i < 4; ++i)
+                    same = std::abs(host[i] + expect.want[i]) <= 1e-4f;
+            }
+            if (!same) {
+                ++tally.misses;
+                ++tally.missesByRow[row.nameKey];
+                if (tally.failing.size() < 24) {
+                    std::string line = label + " " + edit::DescribeTarget(row.target) + " (" + row.nameKey +
+                                       ") at " + std::to_string(ms) + " ms: host";
+                    for (const f32 v : host)
+                        line += " " + std::to_string(v);
+                    line += ", renderer";
+                    for (const f32 v : expect.want)
+                        line += " " + std::to_string(v);
+                    tally.failing.push_back(line);
+                }
+            }
+        }
+    }
+    }
+}
+
+} // namespace
+
+TEST_CASE("every track samples as the renderer plays it keyed and at rest", "[anim][curves][c1]") {
+    const wem::Document document = Import(EveryTrack());
+    const wem::Model& model = document.models[0];
+    REQUIRE(model.setFor(wem::ProfileId::Wc3Classic) != nullptr);
+    REQUIRE(model.setFor(wem::ProfileId::Wc3Reforged) != nullptr);
+    // Every row is keyed but the geosets nothing keys: C, which keys none of
+    // them, plays each keyed row's keyed-elsewhere rest.
+    C1Tally tally;
+    std::vector<u32> every;
+    for (u32 ms = 0; ms <= 1000; ++ms)
+        every.push_back(ms);
+    const std::vector<u32> abc = {ClipNamed(document, "A"), ClipNamed(document, "B"), ClipNamed(document, "C")};
+    for (const wem::ProfileId profile : {wem::ProfileId::Wc3Classic, wem::ProfileId::Wc3Reforged})
+        CompareRows(document, profile, abc, {every, every, every}, tally, wem::ToString(profile));
+    std::cout << "C1: " << tally.compared << " samples compared, " << tally.notPlayed << " not played, "
+              << tally.misses << " disagreeing" << std::endl;
+    for (const std::string& line : tally.failing)
+        std::cout << "  " << line << std::endl;
+    CHECK(tally.misses == 0u);
+    // Every kind of row reached: the light's four, both emitters', the
+    // ribbon's, the layers', the fresnel's, the texture animation's and the
+    // geosets'.
+    for (const char* key : {"edit.panel.color", "edit.panel.intensity", "track.ambient_color",
+                            "track.ambient_intensity", "edit.field.emission_rate", "edit.field.longitude",
+                            "edit.field.variation", "edit.field.height_above", "edit.field.texture_slot",
+                            "track.alpha", "track.texture", "track.emissive", "track.fresnel_color",
+                            "track.fresnel_team", "track.uv_rotation", "track.color", "track.visibility"}) {
+        INFO(key);
+        CHECK(tally.byRow[key] > 0u);
+    }
+}
+
+TEST_CASE("a keyed track rests at the game default and not the static", "[anim][curves][c1]") {
+    // The asymmetry of §7.2, for every track that has it: in C, which keys none
+    // of them, each keyed track plays its keyed-elsewhere rest, and that is not
+    // what it played before anything keyed it.
+    const wem::Document document = Import(EveryTrack());
+    const u32 c = ClipNamed(document, "C");
+    u32 differing = 0;
+    for (const edit::TrackRow& row : edit::AllTracks(document, 0)) {
+        if (row.channel == edit::kNoChannel)
+            continue;
+        const wem::AnimChannel* channel = document.models[0].animChannels.find(row.channel);
+        REQUIRE(channel != nullptr);
+        const edit::TrackRests rests = edit::RestsOf(document, 0, row.target, row.type);
+        INFO(edit::DescribeTarget(row.target));
+        CHECK(edit::RestValue(document, 0, *channel) == rests.keyedElsewhere);
+        CHECK(edit::SampleChannel(document, 0, *channel, {c, 500, 500}) == rests.keyedElsewhere);
+        differing += rests.differ() ? 1u : 0u;
+    }
+    CHECK(differing > 20u);
+    // And the geoset nothing keys rests at its static alpha.
+    for (const edit::TrackRow& row : edit::GeosetTracks(document, 0, 1)) {
+        if (row.target.channel != wem::Channel::Alpha)
+            continue;
+        f32 alpha = 0;
+        const std::vector<u8> rest = edit::RestValue(document, 0, row);
+        REQUIRE(rest.size() == sizeof(f32));
+        std::memcpy(&alpha, rest.data(), sizeof(alpha));
+        CHECK(std::abs(alpha - 0.4f) < 1e-6f);
+    }
+}
+
+TEST_CASE("every attribute track samples as the renderer plays it across the corpus",
+          "[anim][curves][c1][corpus]") {
+    const fs::path root = CorpusRoot();
+    REQUIRE(fs::exists(root));
+    u32 limit = ~0u;
+    if (const char* v = std::getenv("WDX_C1_CORPUS_LIMIT"); v && *v)
+        limit = static_cast<u32>(std::strtoul(v, nullptr, 10));
+    u32 models = 0;
+    u32 sequences = 0;
+    C1Tally tally;
+    std::error_code ec;
+    for (fs::recursive_directory_iterator it(root, fs::directory_options::skip_permission_denied, ec), end;
+         it != end && models < limit; it.increment(ec)) {
+        if (ec)
+            break;
+        if (!it->is_regular_file(ec))
+            continue;
+        std::string ext = it->path().extension().string();
+        for (char& c : ext)
+            c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        if (ext != ".mdx")
+            continue;
+        const std::vector<u8> bytes = ReadFile(it->path());
+        if (bytes.empty())
+            continue;
+        wem::MdxConverter converter;
+        wem::Result<wem::Document> imported = converter.importFromBytes(std::span<const u8>(bytes));
+        if (!imported.ok() || imported->models.empty())
+            continue;
+        const wem::Document& document = *imported.value;
+        const edit::TimelineClips clips = edit::ListTimelineClips(document, 0);
+        if (clips.animations.empty())
+            continue;
+        ++models;
+        std::vector<std::vector<u32>> times;
+        for (const u32 clip : clips.animations) {
+            ++sequences;
+            const u32 duration = edit::ClipMs(document.clips[clip]);
+            times.emplace_back();
+            for (u32 k = 0; k < 5; ++k)
+                times.back().push_back(duration * k / 4);
+        }
+        CompareRows(document, document.defaultProfile, clips.animations, times, tally, it->path().filename().string());
+    }
+    std::cout << "C1 corpus: " << models << " models, " << sequences << " sequences, " << tally.compared
+              << " attribute samples compared, " << tally.notPlayed << " not played, " << tally.misses
+              << " disagreeing, " << tally.ambiguous << " rows two channels claim" << std::endl;
+    for (const auto& [key, count] : tally.byRow)
+        std::cout << "  " << key << ": " << count << " compared, "
+                  << (tally.missesByRow.count(key) ? tally.missesByRow.at(key) : 0u) << " disagreeing" << std::endl;
+    for (const std::string& line : tally.failing)
+        std::cout << "  " << line << std::endl;
+    REQUIRE(models > 0u);
+    REQUIRE(tally.compared > 0u);
+    CHECK(tally.misses == 0u);
 }

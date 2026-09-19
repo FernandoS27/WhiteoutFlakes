@@ -750,6 +750,30 @@ FrameState MdxModelAdapter::Evaluate(const ::whiteout::flakes::PoseRequest& req)
         return EvaluateTrackU32(tr, t, s, e, def);
     };
 
+    // A track keyed in some sequence but not in the one playing does not fall
+    // back to its record's static value: Warcraft III writes the default its
+    // caller passes (`InterpolateRetained`), which is 1 for an alpha or an
+    // emissive gain, white for a fresnel colour, and 0 — black for a colour —
+    // for a light's, an emitter's or a ribbon's values and a fresnel's opacity
+    // and team colour (`SetLightValues`, `SetEmitterValues`, `SetEmitter2Values`,
+    // `SetRibbonValues`, `AnimateAllMaterialLayers`, `SetGeosetColor`). A track
+    // no sequence keys keeps the static. The bind pose is no sequence and reads
+    // the record (EDIT_MODE_CURVE_EDITOR_DESIGN.md §7.1).
+    const bool playing = sequenceIdx >= 0 && sequenceIdx < (i32)model_.sequences.size();
+    auto restOf = [&](bool used, f32 keyedDefault, f32 staticValue) {
+        return used && playing ? keyedDefault : staticValue;
+    };
+    // A keyed colour is stored blue first and its static beside it red first
+    // (`SwapRedBlue`, mdx_anim.cpp); the fallback is handed in the keys' order.
+    auto evalColour = [&](const Track<Vector3f>& tr, const Vector3f& staticRgb,
+                          const Vector3f& keyedDefault) {
+        if (!tr.isUsed)
+            return staticRgb;
+        const Vector3f fallback = playing ? keyedDefault : staticRgb;
+        const Vector3f bgr = evalVec3(tr, {fallback.z, fallback.y, fallback.x});
+        return Vector3f{bgr.z, bgr.y, bgr.x};
+    };
+
     auto nodeOf = [&](const Node& n) { return hierarchy_.ObjectIdToNodeIndex((i32)n.objectId); };
 
     i32 geosetCount = (i32)model_.geosets.size();
@@ -763,13 +787,7 @@ FrameState MdxModelAdapter::Evaluate(const ::whiteout::flakes::PoseRequest& req)
 
         const f32 identity = ga.alphaTracks.isUsed ? 1.0f : ga.alpha;
         fs.geosetAlphas[gid] = evalF32(ga.alphaTracks, identity);
-
-        if (ga.colorTracks.isUsed) {
-            Vector3f c = evalVec3(ga.colorTracks, ga.color);
-            fs.geosetColors[gid] = {c.z, c.y, c.x};
-        } else {
-            fs.geosetColors[gid] = ga.color;
-        }
+        fs.geosetColors[gid] = evalColour(ga.colorTracks, ga.color, Vector3f{0, 0, 0});
     }
 
     const auto& hierNodes = hierarchy_.Nodes();
@@ -795,7 +813,7 @@ FrameState MdxModelAdapter::Evaluate(const ::whiteout::flakes::PoseRequest& req)
             FrameState::LayerAlphaState las;
             las.materialId = mi;
             las.layerIndex = li;
-            las.alpha = evalF32(layer.alphaTracks, layer.alpha);
+            las.alpha = evalF32(layer.alphaTracks, restOf(true, 1.0f, layer.alpha));
             fs.layerAlphas.push_back(las);
         }
     }
@@ -813,12 +831,21 @@ FrameState MdxModelAdapter::Evaluate(const ::whiteout::flakes::PoseRequest& req)
             FrameState::LayerFresnelState lfs;
             lfs.materialId = mi;
             lfs.layerIndex = li;
-            lfs.fresnelColor = evalVec3(layer.fresnelColorTracks, layer.fresnelColor);
-            lfs.fresnelOpacity = evalF32(layer.fresnelAlphaTracks, layer.fresnelOpacity);
-            lfs.fresnelTeamColor = evalF32(layer.fresnelTeamColorTracks, layer.fresnelTeamColor);
+            lfs.fresnelColor =
+                evalVec3(layer.fresnelColorTracks, layer.fresnelColorTracks.isUsed && playing
+                                                       ? Vector3f{1, 1, 1}
+                                                       : layer.fresnelColor);
+            lfs.fresnelOpacity =
+                evalF32(layer.fresnelAlphaTracks,
+                        restOf(layer.fresnelAlphaTracks.isUsed, 0.0f, layer.fresnelOpacity));
+            lfs.fresnelTeamColor = evalF32(
+                layer.fresnelTeamColorTracks,
+                restOf(layer.fresnelTeamColorTracks.isUsed, 0.0f, layer.fresnelTeamColor));
 
-            lfs.emissiveGain =
-                SanitizeEmissiveGain(evalF32(layer.emissiveGainTracks, layer.emissiveGain), mi, li);
+            lfs.emissiveGain = SanitizeEmissiveGain(
+                evalF32(layer.emissiveGainTracks,
+                        restOf(layer.emissiveGainTracks.isUsed, 1.0f, layer.emissiveGain)),
+                mi, li);
             fs.layerFresnels.push_back(lfs);
         }
     }
@@ -896,14 +923,17 @@ FrameState MdxModelAdapter::Evaluate(const ::whiteout::flakes::PoseRequest& req)
 
         const bool squirting = (pe.squirt != 0);
         ps.squirting = squirting;
-        ps.emissionRate = evalF32(pe.emissionRateTracks, pe.emissionRate, squirting);
-        ps.speed = evalF32(pe.speedTracks, pe.speed);
-        ps.variation = evalF32(pe.variationTracks, pe.variation);
+        const auto prop = [&](const Track<f32>& tr, f32 staticValue, bool stepped = false) {
+            return evalF32(tr, restOf(tr.isUsed, 0.0f, staticValue), stepped);
+        };
+        ps.emissionRate = prop(pe.emissionRateTracks, pe.emissionRate, squirting);
+        ps.speed = prop(pe.speedTracks, pe.speed);
+        ps.variation = prop(pe.variationTracks, pe.variation);
 
-        ps.coneAngle = evalF32(pe.latitudeTracks, pe.latitude) * (3.14159265358979323846f / 180.0f);
-        ps.gravity = evalF32(pe.gravityTracks, pe.gravity);
-        ps.width = evalF32(pe.widthTracks, pe.width);
-        ps.length = evalF32(pe.lengthTracks, pe.length);
+        ps.coneAngle = prop(pe.latitudeTracks, pe.latitude) * (3.14159265358979323846f / 180.0f);
+        ps.gravity = prop(pe.gravityTracks, pe.gravity);
+        ps.width = prop(pe.widthTracks, pe.width);
+        ps.length = prop(pe.lengthTracks, pe.length);
         ps.visibility = evalF32(pe.visibilityTracks, 1.0f) * gateByBoneAncestors(nodeIdx);
     }
 
@@ -921,11 +951,14 @@ FrameState MdxModelAdapter::Evaluate(const ::whiteout::flakes::PoseRequest& req)
         FrameState::PE1FrameState ps;
         ps.emitterId = i;
         ps.transform = worldOf(nodeIdx) * worldTransform;
-        ps.emissionRate = evalF32(pe.emissionRateTracks, pe.emissionRate);
-        ps.speed = evalF32(pe.speedTracks, pe.initialVelocity);
-        ps.latitude = evalF32(pe.latitudeTracks, pe.latitude);
-        ps.longitude = evalF32(pe.longitudeTracks, pe.longitude);
-        ps.gravity = evalF32(pe.gravityTracks, pe.gravity);
+        const auto prop = [&](const Track<f32>& tr, f32 staticValue) {
+            return evalF32(tr, restOf(tr.isUsed, 0.0f, staticValue));
+        };
+        ps.emissionRate = prop(pe.emissionRateTracks, pe.emissionRate);
+        ps.speed = prop(pe.speedTracks, pe.initialVelocity);
+        ps.latitude = prop(pe.latitudeTracks, pe.latitude);
+        ps.longitude = prop(pe.longitudeTracks, pe.longitude);
+        ps.gravity = prop(pe.gravityTracks, pe.gravity);
         ps.visibility = evalF32(pe.visibilityTracks, 1.0f) * gateByBoneAncestors(nodeIdx);
         fs.pe1States.push_back(ps);
     }
@@ -1005,18 +1038,13 @@ FrameState MdxModelAdapter::Evaluate(const ::whiteout::flakes::PoseRequest& req)
 
         rs.emitterId = i;
         rs.transform = worldOf(nodeIdx) * worldTransform;
-        rs.above = evalF32(rb.heightAboveTracks, rb.heightAbove);
-        rs.below = evalF32(rb.heightBelowTracks, rb.heightBelow);
-        rs.alpha = evalF32(rb.alphaTracks, rb.alpha);
+        rs.above = evalF32(rb.heightAboveTracks, restOf(rb.heightAboveTracks.isUsed, 0.0f, rb.heightAbove));
+        rs.below = evalF32(rb.heightBelowTracks, restOf(rb.heightBelowTracks.isUsed, 0.0f, rb.heightBelow));
+        rs.alpha = evalF32(rb.alphaTracks, restOf(rb.alphaTracks.isUsed, 0.0f, rb.alpha));
         rs.visibility = evalF32(rb.visibilityTracks, 1.0f) * gateByBoneAncestors(nodeIdx);
-        rs.slot = (i32)evalU32(rb.textureSlotTracks, rb.textureSlot);
-
-        if (rb.colorTracks.isUsed) {
-            Vector3f c = evalVec3(rb.colorTracks, rb.color);
-            rs.color = {c.z, c.y, c.x};
-        } else {
-            rs.color = rb.color;
-        }
+        rs.slot = (i32)evalU32(rb.textureSlotTracks,
+                               rb.textureSlotTracks.isUsed && playing ? 0u : rb.textureSlot);
+        rs.color = evalColour(rb.colorTracks, rb.color, Vector3f{0, 0, 0});
     }
 
     fs.lights.reserve(model_.lights.size());
@@ -1037,23 +1065,18 @@ FrameState MdxModelAdapter::Evaluate(const ::whiteout::flakes::PoseRequest& req)
             continue;
         }
 
-        Vector3f color = L.color;
-        if (L.colorTracks.isUsed) {
-            Vector3f animated = evalVec3(L.colorTracks, L.color);
-            color = {animated.z, animated.y, animated.x};
-        }
-        Vector3f ambColor = L.ambientColor;
-        if (L.ambientColorTracks.isUsed) {
-            Vector3f animated = evalVec3(L.ambientColorTracks, L.ambientColor);
-            ambColor = {animated.z, animated.y, animated.x};
-        }
+        const Vector3f color = evalColour(L.colorTracks, L.color, Vector3f{0, 0, 0});
+        Vector3f ambColor = evalColour(L.ambientColorTracks, L.ambientColor, Vector3f{0, 0, 0});
         // SetLightColor clamps both colour tracks to 0..1; SetLightIntensity
         // floors both intensities at 0 (Engine/Source/Anim/Anim.cpp).
         auto sat = [](f32 v) { return std::clamp(v, 0.0f, 1.0f); };
         ambColor = {sat(ambColor.x), sat(ambColor.y), sat(ambColor.z)};
 
-        f32 inten = std::max(0.0f, evalF32(L.intensityTracks, L.intensity));
-        f32 ambI = std::max(0.0f, evalF32(L.ambientIntensityTracks, L.ambientIntensity));
+        f32 inten = std::max(
+            0.0f, evalF32(L.intensityTracks, restOf(L.intensityTracks.isUsed, 0.0f, L.intensity)));
+        f32 ambI = std::max(0.0f, evalF32(L.ambientIntensityTracks,
+                                          restOf(L.ambientIntensityTracks.isUsed, 0.0f,
+                                                 L.ambientIntensity)));
         ls.diffuse = {color.x * inten, color.y * inten, color.z * inten};
         ls.ambientColor = ambColor;
         ls.dirIntensity = inten;

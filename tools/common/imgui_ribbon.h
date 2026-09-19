@@ -81,6 +81,22 @@ enum class Icon {
     Animation, ///< A figure in mid-stride: a model in motion.
     Scale,    ///< A box in the corner of a larger one, an arrow between them.
     Extents,  ///< Corner brackets round a solid box: a model and its bounds.
+    Curve,    ///< An S-curve through a key whose two handles stand out on a line.
+    // The Curve Editor's, where a key is the graph's dot.
+    MoveKeys,      ///< A key with an arrowhead each way: in time and in value.
+    MoveKeysTime,  ///< A key with arrowheads left and right: in time only.
+    MoveKeysValue, ///< A key with arrowheads up and down: in value only.
+    AddKey,        ///< A key on a curve, and a plus.
+    ScaleTime,     ///< A double arrow between two upright bars: a span stretched.
+    ScaleValues,   ///< The same on its side.
+    TangentSmooth, ///< Three keys, a curve bending through the middle one along its handle.
+    TangentFlat,   ///< The same keys, the curve level at each and the handle flat.
+    TangentLinear, ///< The same keys joined by straight lines.
+    Normalize,     ///< A wave filling the band between two rules.
+    FrameKeys,     ///< Corner brackets round a curve: fit it to the view.
+    KeyedOnly,     ///< A key's diamond: only what is keyed.
+    Pointer,       ///< A mouse pointer: what is selected in the view.
+    KeyProperties, ///< A key beside the lines of a form.
     // A timeline's transport, beside Play and Pause, in 3ds Max's shapes.
     Stop,        ///< A square.
     GoStart,     ///< A bar, then two triangles pointing at it.

@@ -90,6 +90,13 @@ inline constexpr f32 kTimelineLabelSpacing = 60.0f;
 inline constexpr Rgba kKeyTranslation = {0.90f, 0.25f, 0.22f, 1.0f};
 inline constexpr Rgba kKeyRotation = {0.30f, 0.80f, 0.30f, 1.0f};
 inline constexpr Rgba kKeyScale = {0.30f, 0.50f, 0.95f, 1.0f};
+/// The Curve Editor (EDIT_MODE_CURVE_EDITOR_DESIGN.md §3.3, §4.2): a one-number
+/// curve's amber (X, Y and Z wear the key colours above), a track window's
+/// first size, and the tool window's tree before the divider moves.
+inline constexpr Rgba kCurveSingle = {0.95f, 0.70f, 0.20f, 1.0f};
+inline constexpr f32 kCurveTrackWindowWidth = 480.0f;
+inline constexpr f32 kCurveTrackWindowHeight = 260.0f;
+inline constexpr f32 kCurveTreeWidth = 240.0f;
 /// Manage Animations' first size; the user can pull it larger.
 inline constexpr f32 kAnimationManagerWidth = 560.0f;
 inline constexpr f32 kAnimationManagerHeight = 420.0f;

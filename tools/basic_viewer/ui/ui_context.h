@@ -2,12 +2,15 @@
 
 // ============================================================================
 // What every panel of the viewer's UI is handed: the app whose subsystems it
-// drives, and the frame's settings-changed flag.
+// drives, the frame's settings-changed flag, and the state the Animations
+// workspace's panels share.
 //
 // A widget that changes a persisted setting marks the flag; ViewerUI writes the
 // settings file once at the end of the frame when it is set, rather than every
 // widget saving on its own.
 // ============================================================================
+
+#include "ui/live_mesh.h"
 
 namespace whiteout::flakes {
 
@@ -20,6 +23,9 @@ struct UiContext {
     /// consumed by ViewerUI after the ribbon is built, because discarding the
     /// buffer reloads the document and a menu cannot do that from inside itself.
     bool closeEditorRequested = false;
+    /// The live mesh every transform drag of the Animations workspace hands its
+    /// nodes to: the gizmo's, the right panel's fields, a curve window's.
+    LiveMesh liveMesh;
 
     void MarkSettingsDirty() {
         settingsDirty = true;

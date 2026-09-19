@@ -2,7 +2,12 @@
 
 #include "app/viewer_app.h"
 #include "documents/document_manager.h"
+#include "edit/edit_document.h"
+#include "edit/edit_session.h"
 #include "localization.h"
+#include "ui/curve_editor.h"
+#include "ui/key_properties.h"
+#include "ui/node_panel.h"
 #include "ui/ui_context.h"
 #include "ui/ui_layout.h"
 #include "ui/ui_metrics.h"
@@ -10,31 +15,334 @@
 #include <imgui.h>
 
 #include <cstdio>
+#include <cstdlib>
+#include <string>
 
 namespace whiteout::flakes {
 
-AnimationPanel::AnimationPanel(UiContext& ctx) : ctx_(ctx) {}
+namespace {
+
+namespace wem = ::whiteout::models::wem;
+
+const char* T(const char* key) {
+    return i18n::tr(key);
+}
+
+bool IsTransform(const wem::TrackTarget& target) {
+    return target.kind == wem::TrackTarget::Kind::Node &&
+           (target.channel == wem::Channel::Translation || target.channel == wem::Channel::Rotation ||
+            target.channel == wem::Channel::Scale);
+}
+
+/// The first clip of @p model that keys @p channel: its clock (ANIM §1.4).
+u32 ClockOf(const wem::Document& document, u32 model, u32 channel) {
+    for (u32 c = 0; c < document.clips.size(); ++c) {
+        if (document.clips[c].model != model)
+            continue;
+        const wem::SubTrack* track = edit::FindSubTrack(document.clips[c], channel);
+        if (track && !track->times.empty())
+            return c;
+    }
+    return wem::kInvalidIndex;
+}
+
+/// The animations that key @p channel, with their key counts: "Stand (4),
+/// Walk (2)".
+std::string KeyedIn(const wem::Document& document, u32 model, u32 channel) {
+    std::string out;
+    for (u32 c = 0; c < document.clips.size(); ++c) {
+        const wem::Clip& clip = document.clips[c];
+        const wem::SubTrack* track = clip.model == model ? edit::FindSubTrack(clip, channel) : nullptr;
+        if (!track || track->times.empty())
+            continue;
+        const usize keys = edit::IsGlobalLoop(clip) ? track->times.size() : edit::KeyTimes(document, c, channel).size();
+        if (!out.empty())
+            out += ", ";
+        out += clip.name + " (" + std::to_string(keys) + ")";
+    }
+    return out;
+}
+
+/// ◆ n: a key's diamond, drawn, and the count beside it.
+void KeyCount(usize keys) {
+    const f32 h = ImGui::GetTextLineHeight();
+    const ImVec2 at = ImGui::GetCursorScreenPos();
+    const f32 r = h * 0.28f;
+    const ImVec2 c(at.x + r, at.y + ImGui::GetFrameHeight() * 0.5f);
+    ImGui::GetWindowDrawList()->AddQuadFilled(ImVec2(c.x, c.y - r), ImVec2(c.x + r, c.y), ImVec2(c.x, c.y + r),
+                                              ImVec2(c.x - r, c.y), ImGui::GetColorU32(ImGuiCol_Text));
+    ImGui::Dummy(ImVec2(r * 2.0f + ImGui::GetStyle().ItemInnerSpacing.x, ImGui::GetFrameHeight()));
+    ImGui::SameLine(0.0f, 0.0f);
+    ImGui::AlignTextToFramePadding();
+    ImGui::Text("%zu", keys);
+}
+
+} // namespace
+
+AnimationPanel::AnimationPanel(UiContext& ctx, KeyProperties& keyProperties, CurveEditor& curveEditor)
+    : ctx_(ctx), keyProperties_(keyProperties), curveEditor_(curveEditor) {}
 
 void AnimationPanel::Build() {
     const DocumentState& state = ctx_.app.Documents().ActiveState();
-    if (state.mode != ViewerMode::Edit || state.workspace != Workspace::Animations || !state.edit)
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    if (state.mode != ViewerMode::Edit || state.workspace != Workspace::Animations || !state.edit || !session) {
+        gesture_ = false;
         return;
+    }
+    // A gesture begun on another document's buffer is not this one's to end.
+    if (gesture_ && session != gestureSession_)
+        gesture_ = false;
+    // A change can arrive with no field left active to close its gesture.
+    if (gesture_ && !ImGui::IsAnyItemActive())
+        EndValue(*session);
 
     // The inspector's frame, placed as it places itself (node_panel.cpp): a
     // saved layout does not get to move it (EDIT_MODE_DESIGN.md §11).
     const ImGuiViewport* vp = ImGui::GetMainViewport();
     const f32 top = ui::ChromeTop(ctx_.app);
-    ImGui::SetNextWindowPos(
-        ImVec2(vp->WorkPos.x + vp->WorkSize.x - ui::kNodePanelWidth, vp->WorkPos.y + top));
+    ImGui::SetNextWindowPos(ImVec2(vp->WorkPos.x + vp->WorkSize.x - ui::kNodePanelWidth, vp->WorkPos.y + top));
     ImGui::SetNextWindowSize(ImVec2(ui::kNodePanelWidth, vp->WorkSize.y - top));
     constexpr ImGuiWindowFlags kFlags = ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize |
-                                        ImGuiWindowFlags_NoCollapse |
-                                        ImGuiWindowFlags_NoSavedSettings |
+                                        ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings |
                                         ImGuiWindowFlags_NoBringToFrontOnFocus;
     char title[128];
-    std::snprintf(title, sizeof(title), "%s###animationpanel", i18n::tr("animations.panel.title"));
-    ImGui::Begin(title, nullptr, kFlags);
+    std::snprintf(title, sizeof(title), "%s###animationpanel", T("animations.panel.title"));
+    if (ImGui::Begin(title, nullptr, kFlags)) {
+        const edit::NodeSelection& selection = session->Selection();
+        if (selection.Empty() || selection.Count() > 1) {
+            // No node, or several: the Curve Editor still opens, on every
+            // track or on those nodes' (CURVE §2.1).
+            if (selection.Empty()) {
+                ImGui::TextWrapped("%s", T("animpanel.no_selection"));
+            } else {
+                char line[160];
+                std::snprintf(line, sizeof(line), T("animpanel.many"), static_cast<int>(selection.Count()));
+                ImGui::TextWrapped("%s", line);
+            }
+            if (ImGui::Button(T("animpanel.curve_editor")))
+                curveEditor_.OpenTool({}, true);
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("%s", T("animpanel.curve_editor.tip"));
+        } else {
+            BuildNode(*session, selection.Primary());
+        }
+        track_ui::BuildNoneConfirm(*session, noneConfirm_);
+    }
     ImGui::End();
+}
+
+void AnimationPanel::BuildNode(edit::EditSession& session, u32 node) {
+    const wem::Document& document = session.Document();
+    const u32 model = session.ModelIndex();
+    const wem::NodeTree* tree = session.Nodes();
+    if (!tree || node >= tree->size())
+        return;
+    const wem::Node& self = tree->nodes[node];
+
+    // The node, and its kind against the right edge.
+    const char* kind = T(NodeKindKey(self.kind));
+    ImGui::TextUnformatted(self.name.empty() ? kind : self.name.c_str());
+    ImGui::SameLine(std::max(ImGui::GetCursorPosX(),
+                             ImGui::GetWindowContentRegionMax().x - ImGui::CalcTextSize(kind).x));
+    ImGui::TextDisabled("%s", kind);
+    // The timeline's animation and playhead: what every value below is at.
+    const edit::TimelineState& timeline = session.Timeline();
+    if (edit::IsModelClip(document, model, timeline.clip)) {
+        ImGui::TextDisabled("%s · %.3f s", document.clips[timeline.clip].name.c_str(),
+                            static_cast<double>(timeline.ms) / 1000.0);
+    } else {
+        ImGui::TextDisabled("%s", T("timeline.no_animation"));
+    }
+    // The Curve Editor on this node's rows: its tree follows the view's
+    // selection (§3.1).
+    if (ImGui::Button(T("animpanel.curve_editor")))
+        curveEditor_.OpenTool({}, true);
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("%s", T("animpanel.curve_editor.tip"));
+
+    if (eulerNode_ != node) {
+        euler_ = {};
+        eulerNode_ = node;
+    }
+    // Under a bone's or a helper's transform, where its visibility would be;
+    // a camera's target and roll are not tracks here yet (§2.2).
+    const auto note = [&] {
+        if (self.kind == wem::NodeKind::Bone || self.kind == wem::NodeKind::Helper)
+            ImGui::TextWrapped("%s", T("animpanel.bone_visibility"));
+        else if (self.kind == wem::NodeKind::Camera)
+            ImGui::TextWrapped("%s", T("animpanel.camera"));
+    };
+    ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_Text));
+    const char* section = nullptr;
+    bool noted = false;
+    for (const edit::TrackRow& row : edit::NodeTracks(document, model, node)) {
+        if (!section || std::string(section) != row.sectionKey) {
+            if (section && !noted) {
+                ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+                note();
+                ImGui::PopStyleColor();
+                noted = true;
+            }
+            section = row.sectionKey;
+            ImGui::SeparatorText(T(section));
+        }
+        BuildRow(session, row);
+    }
+    if (!noted) {
+        ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+        note();
+        ImGui::PopStyleColor();
+    }
+    ImGui::PopStyleColor();
+}
+
+void AnimationPanel::BuildKeys(edit::EditSession& session, const edit::TrackRow& row) {
+    const wem::Document& document = session.Document();
+    const u32 model = session.ModelIndex();
+    const u32 clip = session.Timeline().clip;
+    const wem::AnimChannel* channel = edit::FindChannel(document.models[model], row.target);
+    const u32 owner = channel ? ClockOf(document, model, channel->id) : wem::kInvalidIndex;
+    if (owner == wem::kInvalidIndex) {
+        ImGui::Dummy(ImVec2(1.0f, ImGui::GetFrameHeight()));
+        return;
+    }
+    if (edit::IsGlobalLoop(document.clips[owner]) && owner != clip) {
+        // On a clock of its own: the chip puts the timeline there (ANIM §1.4).
+        char label[160];
+        std::snprintf(label, sizeof(label), T("animpanel.on_loop"), document.clips[owner].name.c_str());
+        if (ImGui::SmallButton(label))
+            ctx_.app.Edit().SetTimelineClip(owner);
+        if (ImGui::IsItemHovered()) {
+            char tip[256];
+            std::snprintf(tip, sizeof(tip), T("animpanel.on_loop.tip"), document.clips[owner].name.c_str());
+            ImGui::SetTooltip("%s", tip);
+        }
+        return;
+    }
+    const usize keys = edit::IsModelClip(document, model, clip) ? edit::KeyTimes(document, clip, channel->id).size() : 0;
+    if (keys == 0) {
+        ImGui::Dummy(ImVec2(1.0f, ImGui::GetFrameHeight()));
+        return;
+    }
+    KeyCount(keys);
+}
+
+void AnimationPanel::BuildRow(edit::EditSession& session, const edit::TrackRow& row) {
+    wem::Document& document = session.Document();
+    const u32 model = session.ModelIndex();
+    const edit::TimelineState& timeline = session.Timeline();
+    ImGui::PushID(static_cast<int>(row.target.channel) * 1024 + static_cast<int>(row.target.sub & 1023));
+    const wem::AnimChannel* channel = edit::FindChannel(document.models[model], row.target);
+    const bool animated = channel && edit::KeyedAnywhere(document, model, channel->id);
+
+    // The name, with where it is keyed on hover.
+    const f32 width = ImGui::GetContentRegionAvail().x;
+    const f32 comboWidth = track_ui::ControllerComboWidth();
+    const f32 button = ImGui::GetFrameHeight();
+    const f32 spacing = ImGui::GetStyle().ItemSpacing.x;
+    const f32 x0 = ImGui::GetCursorPosX();
+    ImGui::AlignTextToFramePadding();
+    const std::string name = track_ui::TrackName(row);
+    if (animated)
+        ImGui::TextUnformatted(name.c_str());
+    else
+        ImGui::TextDisabled("%s", name.c_str());
+    const bool notPlayed =
+        row.target.channel == wem::Channel::AttenuationStart || row.target.channel == wem::Channel::AttenuationEnd;
+    if (ImGui::IsItemHovered()) {
+        std::string tip;
+        if (channel && animated) {
+            char line[512];
+            std::snprintf(line, sizeof(line), T("animpanel.keys.tip"), KeyedIn(document, model, channel->id).c_str());
+            tip = line;
+        }
+        if (notPlayed)
+            tip += (tip.empty() ? "" : "\n") + std::string(T("animpanel.not_played.tip"));
+        if (!tip.empty())
+            ImGui::SetTooltip("%s", tip.c_str());
+    }
+
+    // ◆ n, or the loop chip; the controller; ⤴.
+    ImGui::SameLine(x0 + width * 0.42f);
+    BuildKeys(session, row);
+    ImGui::SameLine(x0 + width - comboWidth - button - spacing);
+    ImGui::SetNextItemWidth(comboWidth);
+    track_ui::ControllerCombo("##controller", session, row, noneConfirm_);
+    ImGui::SameLine(0.0f, spacing);
+    // A track window, keyed or not: one the animation does not key shows its
+    // rest, and Add keys it there (§4.7).
+    if (track_ui::IconButton("##curves", ui::Icon::Curve))
+        curveEditor_.OpenTrack(row);
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+        ImGui::SetTooltip("%s", T("animpanel.open_curve.tip"));
+
+    // The value at the playhead, which keys the track when changed (§2.3).
+    const edit::PoseTime when = ctx_.app.Edit().PlayheadTime();
+    std::vector<u8> value =
+        channel ? edit::SampleChannel(document, model, *channel, when) : edit::RestValue(document, model, row);
+    const bool playing = ctx_.app.Edit().TimelinePlaying();
+    const std::string refusal = playing ? std::string() : track_ui::KeyRefusal(session, row);
+    const bool locked = playing || !refusal.empty();
+    ImGui::Indent();
+    ImGui::SetNextItemWidth(-FLT_MIN);
+    ImGui::BeginDisabled(locked);
+    if (!animated)
+        ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+    track_ui::EulerHold scratch;
+    const bool rotation = row.type == wem::geom::AttrType::Quat;
+    const bool changed = track_ui::ValueField("##value", row, value, rotation ? euler_ : scratch);
+    if (!animated)
+        ImGui::PopStyleColor();
+    ImGui::EndDisabled();
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+        ImGui::SetTooltip("%s", locked ? refusal.c_str() : T("animpanel.value.tip"));
+    const bool ours = gesture_ && edit::SameTarget(gestureRow_.target, row.target);
+    if (changed && !locked) {
+        if (!gesture_)
+            BeginValue(session, row);
+        if (gesture_ && edit::SameTarget(gestureRow_.target, row.target)) {
+            edit::WriteTrackKey(document, model, timeline.clip, row.target, row.type, timeline.ms, value, before_);
+            session.MarkWritten();
+            if (IsTransform(row.target))
+                ctx_.liveMesh.Write(ctx_.app, session, edit::PoseNodes(document, model, when));
+        }
+    }
+    if (ours && ImGui::IsItemDeactivated())
+        EndValue(session);
+    ImGui::Unindent();
+    ImGui::PopID();
+}
+
+void AnimationPanel::BeginValue(edit::EditSession& session, const edit::TrackRow& row) {
+    const wem::Document& document = session.Document();
+    const u32 model = session.ModelIndex();
+    const u32 clip = session.Timeline().clip;
+    gesture_ = true;
+    gestureSession_ = &session;
+    gestureRow_ = row;
+    // Every clip the edit may write, before the first write: the hold keys of
+    // §7.2 land in the other animations, and ride in this entry (§11.1).
+    capture_ = edit::CaptureClips(document, model, edit::ClipsForTrack(document, model, clip, row.target, row.type));
+    const wem::AnimChannel* channel = edit::FindChannel(document.models[model], row.target);
+    before_ = channel ? edit::SampleChannel(document, model, *channel, ctx_.app.Edit().PlayheadTime())
+                      : edit::RestValue(document, model, row);
+    if (IsTransform(row.target)) {
+        const u32 node[] = {row.target.node};
+        ctx_.liveMesh.Begin(ctx_.app, session, node);
+    }
+}
+
+void AnimationPanel::EndValue(edit::EditSession& session) {
+    if (!gesture_)
+        return;
+    gesture_ = false;
+    session.Commit(edit::DiffClips(session.Document(), session.ModelIndex(), capture_));
+    session.MarkWritten();
+    // The mesh keeps the drag's pose until the rebuild takes over (ANIM §5.5).
+    if (IsTransform(gestureRow_.target))
+        ctx_.liveMesh.Hold(session, ctx_.app.Edit().PlayheadTime());
+    capture_ = {};
+    before_.clear();
 }
 
 } // namespace whiteout::flakes

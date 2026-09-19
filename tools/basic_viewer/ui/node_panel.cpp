@@ -2,6 +2,7 @@
 
 #include "app/viewer_app.h"
 #include "documents/document_manager.h"
+#include "edit/anim_curves.h"
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
 #include "edit/node_create.h"
@@ -114,6 +115,11 @@ bool Drag3(const char* key, Vector3f& value, f32 speed) {
 }
 
 } // namespace
+
+const char* NodeKindKey(wem::NodeKind kind) {
+    const usize index = static_cast<usize>(kind);
+    return index < std::size(kKindKeys) ? kKindKeys[index] : "edit.kind.helper";
+}
 
 NodeInspector::NodeInspector(UiContext& ctx, NodeOverlay& overlay)
     : ctx_(ctx), overlay_(overlay) {}
@@ -320,7 +326,7 @@ void NodeInspector::SyncScratch(const wem::NodeTree& tree, u32 node) {
         gestureRest_.clear();
         formNode_ = node;
         nameBuffer_ = self.name;
-        euler_ = self.local.rotation.to_euler_angles() * kRadToDeg;
+        euler_ = edit::EulerOf(self.local.rotation) * kRadToDeg;
         return;
     }
     // Nothing is being typed or dragged, and the node's own values have moved on
@@ -329,8 +335,8 @@ void NodeInspector::SyncScratch(const wem::NodeTree& tree, u32 node) {
         return;
     if (nameBuffer_ != self.name)
         nameBuffer_ = self.name;
-    if (!SameRotation(Quaternion::from_euler_angles(euler_ * kDegToRad), self.local.rotation))
-        euler_ = self.local.rotation.to_euler_angles() * kRadToDeg;
+    if (!SameRotation(edit::QuatOfEuler(euler_ * kDegToRad), self.local.rotation))
+        euler_ = edit::EulerOf(self.local.rotation) * kRadToDeg;
 }
 
 void NodeInspector::BuildIdentity(edit::EditSession& session, wem::NodeTree& tree, u32 node) {
@@ -374,7 +380,9 @@ void NodeInspector::BuildTransform(edit::EditSession& session, wem::NodeTree& tr
     Vector3f degrees = euler_;
     if (Drag3("edit.panel.rotation", degrees, 0.5f)) {
         euler_ = degrees;
-        local.rotation = Quaternion::from_euler_angles(euler_ * kDegToRad);
+        // The exact inverse of the angles shown: `from_euler_angles` composes
+        // the other way round and turned a typed angle into another rotation.
+        local.rotation = edit::QuatOfEuler(euler_ * kDegToRad);
         write = true;
     }
     TrackGesture(session, tree, node, Gesture::Rest);

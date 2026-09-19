@@ -4,11 +4,15 @@
 #include "io/mdx_eval_math.h"
 
 #include <whiteout/models/mdx/structures.h>
+#include <whiteout/models/wem/native/mdx_native.h>
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <cstring>
 #include <optional>
+#include <type_traits>
+#include <variant>
 
 namespace whiteout::flakes::edit {
 
@@ -87,11 +91,12 @@ T EdgeValue(const wem::SubTrack& track, const std::vector<T>& values, bool quat,
     if (after == 0)
         return values.front();
     const usize before = after - 1;
-    if (after >= track.times.size() || track.interp == wem::Interpolation::Step)
+    // An integer is held between keys whatever it says, as the export holds it.
+    if (after >= track.times.size() || track.interp == wem::Interpolation::Step || std::is_same_v<T, u32>)
         return values[before];
     const f32 span = track.times[after] - track.times[before];
     const f32 alpha = span > 0.0f ? (time - track.times[before]) / span : 0.0f;
-    constexpr usize kCount = sizeof(T) / sizeof(f32);
+    constexpr usize kCount = std::max<usize>(sizeof(T) / sizeof(f32), 1);
     f32 a[kCount], b[kCount], v[kCount];
     std::memcpy(a, &values[before], sizeof(T));
     std::memcpy(b, &values[after], sizeof(T));
@@ -199,39 +204,80 @@ std::vector<Key<T>> ExportedKeys(const wem::Clip& clip, const wem::SubTrack& tra
     return keys;
 }
 
-/// @p keys read in @p window the way `EvaluateTrackImpl` reads a track.
+/// The exported keys of one sub-track and their times, built once and read at
+/// as many times as a caller likes.
 template <class T>
-T Evaluate(const std::vector<Key<T>>& keys, wem::Interpolation interp, const SampleWindow& window,
-           const T& fallback) {
-    std::vector<i32> times(keys.size());
-    for (usize k = 0; k < keys.size(); ++k)
-        times[k] = keys[k].ms;
-    const io::KeyBracket br = io::FindBracket(times.data(), static_cast<i32>(times.size()),
+struct ExportedTrack {
+    std::vector<Key<T>> keys;
+    std::vector<i32> times;
+    wem::Interpolation interp = wem::Interpolation::Linear;
+    bool valid = false;
+};
+
+template <class T>
+ExportedTrack<T> Export(const wem::Clip& clip, const wem::SubTrack& track, bool quat) {
+    ExportedTrack<T> out;
+    out.interp = track.interp;
+    if (track.times.empty() ||
+        track.values.size() != track.times.size() * wem::ValuesPerKey(track.interp) * sizeof(T))
+        return out;
+    // The export places a windowless clip's edges at its own length, whatever
+    // window it is later read in.
+    out.keys = ExportedKeys<T>(clip, track, quat, static_cast<i32>(ClipMs(clip)));
+    out.times.resize(out.keys.size());
+    for (usize k = 0; k < out.keys.size(); ++k)
+        out.times[k] = out.keys[k].ms;
+    out.valid = true;
+    return out;
+}
+
+/// @p track read in @p window the way `EvaluateTrackImpl` reads a track, and an
+/// integer the way `EvaluateTrackU32` holds one. With @p held, the "from" key
+/// whatever the controller: the renderer's `forceNoInterp`.
+template <class T>
+T Evaluate(const ExportedTrack<T>& track, const SampleWindow& window, const T& fallback, bool held = false) {
+    if (!track.valid)
+        return fallback;
+    const io::KeyBracket br = io::FindBracket(track.times.data(), static_cast<i32>(track.times.size()),
                                               window.timeMs, window.startMs, window.endMs);
     if (br.lo < 0)
         return fallback;
-    const Key<T>& a = keys[static_cast<usize>(br.lo)];
-    const Key<T>& b = keys[static_cast<usize>(br.hi)];
-    if (interp == wem::Interpolation::Hermite || interp == wem::Interpolation::Bezier) {
-        if (br.lo == br.hi)
-            return a.value;
-        return Curve(interp, a.value, a.out, b.in, b.value, br.t);
-    }
-    if (br.lo == br.hi || interp == wem::Interpolation::Step)
+    const Key<T>& a = track.keys[static_cast<usize>(br.lo)];
+    const Key<T>& b = track.keys[static_cast<usize>(br.hi)];
+    if constexpr (std::is_same_v<T, u32>) {
         return a.value;
-    return Linear(a.value, b.value, br.t);
+    } else {
+        if (held)
+            return a.value;
+        const wem::Interpolation interp = track.interp;
+        if (interp == wem::Interpolation::Hermite || interp == wem::Interpolation::Bezier) {
+            if (br.lo == br.hi)
+                return a.value;
+            return Curve(interp, a.value, a.out, b.in, b.value, br.t);
+        }
+        if (br.lo == br.hi || interp == wem::Interpolation::Step)
+            return a.value;
+        return Linear(a.value, b.value, br.t);
+    }
 }
 
 template <class T>
 T SampleTyped(const wem::Clip& clip, const wem::SubTrack& track, bool quat,
-              const SampleWindow& window, const T& fallback) {
-    if (track.times.empty() ||
-        track.values.size() != track.times.size() * wem::ValuesPerKey(track.interp) * sizeof(T))
-        return fallback;
-    // The export places a windowless clip's edges at its own length, whatever
-    // window it is later read in.
-    return Evaluate(ExportedKeys<T>(clip, track, quat, static_cast<i32>(ClipMs(clip))), track.interp,
-                    window, fallback);
+              const SampleWindow& window, const T& fallback, bool held = false) {
+    return Evaluate(Export<T>(clip, track, quat), window, fallback, held);
+}
+
+template <class T>
+std::vector<u8> SampleBatch(const wem::Clip& clip, const wem::SubTrack& track, bool quat,
+                            std::span<const i32> timesMs, const T& fallback, bool held) {
+    const ExportedTrack<T> exported = Export<T>(clip, track, quat);
+    std::vector<u8> out(timesMs.size() * sizeof(T));
+    for (usize i = 0; i < timesMs.size(); ++i) {
+        const T value =
+            Evaluate(exported, ClipWindow(clip, static_cast<u32>(std::max(timesMs[i], 0)), -1), fallback, held);
+        std::memcpy(out.data() + i * sizeof(T), &value, sizeof(T));
+    }
+    return out;
 }
 
 /// The first of @p model's clips, in document order, that keys @p channelId.
@@ -246,17 +292,6 @@ const wem::Clip* ClockOwner(const wem::Document& document, u32 model, u32 channe
             return &clip;
     }
     return nullptr;
-}
-
-std::vector<u8> RestValue(const wem::AnimChannel& channel) {
-    switch (channel.target.channel) {
-    case wem::Channel::Rotation:
-        return Bytes(Quaternion{0, 0, 0, 1});
-    case wem::Channel::Scale:
-        return channel.valueType == wem::geom::AttrType::F32 ? Bytes(1.0f) : Bytes(Vector3f{1, 1, 1});
-    default:
-        return std::vector<u8>(wem::geom::AttrTypeSize(channel.valueType), 0);
-    }
 }
 
 } // namespace
@@ -288,23 +323,60 @@ SampleWindow ClipWindow(const wem::Clip& clip, u32 ms, i32 globalMs) {
     return window;
 }
 
-std::vector<u8> SampleSubTrack(const wem::Clip& clip, const wem::SubTrack& track,
-                               wem::geom::AttrType valueType, const SampleWindow& window,
-                               std::span<const u8> fallback) {
+namespace {
+
+std::vector<u8> SampleSubTrackHeld(const wem::Clip& clip, const wem::SubTrack& track,
+                                   wem::geom::AttrType valueType, const SampleWindow& window,
+                                   std::span<const u8> fallback, bool held) {
     const std::vector<u8> otherwise(fallback.begin(), fallback.end());
     if (fallback.size() != wem::geom::AttrTypeSize(valueType))
         return otherwise;
     switch (valueType) {
     case wem::geom::AttrType::F32:
-        return Bytes(SampleTyped<f32>(clip, track, false, window, Load<f32>(fallback.data())));
+        return Bytes(SampleTyped<f32>(clip, track, false, window, Load<f32>(fallback.data()), held));
     case wem::geom::AttrType::F32x3:
-        return Bytes(SampleTyped<Vector3f>(clip, track, false, window, Load<Vector3f>(fallback.data())));
+        return Bytes(SampleTyped<Vector3f>(clip, track, false, window, Load<Vector3f>(fallback.data()), held));
     case wem::geom::AttrType::F32x4:
-        return Bytes(SampleTyped<Vector4f>(clip, track, false, window, Load<Vector4f>(fallback.data())));
+        return Bytes(SampleTyped<Vector4f>(clip, track, false, window, Load<Vector4f>(fallback.data()), held));
     case wem::geom::AttrType::Quat:
-        return Bytes(SampleTyped<Quaternion>(clip, track, true, window, Load<Quaternion>(fallback.data())));
+        return Bytes(SampleTyped<Quaternion>(clip, track, true, window, Load<Quaternion>(fallback.data()), held));
+    case wem::geom::AttrType::U32:
+        return Bytes(SampleTyped<u32>(clip, track, false, window, Load<u32>(fallback.data())));
     default:
         return otherwise;
+    }
+}
+
+} // namespace
+
+std::vector<u8> SampleSubTrack(const wem::Clip& clip, const wem::SubTrack& track,
+                               wem::geom::AttrType valueType, const SampleWindow& window,
+                               std::span<const u8> fallback) {
+    return SampleSubTrackHeld(clip, track, valueType, window, fallback, false);
+}
+
+std::vector<u8> SampleSubTrackBatch(const wem::Clip& clip, const wem::SubTrack& track,
+                                    wem::geom::AttrType valueType, std::span<const i32> timesMs,
+                                    std::span<const u8> fallback, bool held) {
+    if (fallback.size() != wem::geom::AttrTypeSize(valueType))
+        return {};
+    switch (valueType) {
+    case wem::geom::AttrType::F32:
+        return SampleBatch<f32>(clip, track, false, timesMs, Load<f32>(fallback.data()), held);
+    case wem::geom::AttrType::F32x3:
+        return SampleBatch<Vector3f>(clip, track, false, timesMs, Load<Vector3f>(fallback.data()), held);
+    case wem::geom::AttrType::F32x4:
+        return SampleBatch<Vector4f>(clip, track, false, timesMs, Load<Vector4f>(fallback.data()), held);
+    case wem::geom::AttrType::Quat:
+        return SampleBatch<Quaternion>(clip, track, true, timesMs, Load<Quaternion>(fallback.data()), held);
+    case wem::geom::AttrType::U32:
+        return SampleBatch<u32>(clip, track, false, timesMs, Load<u32>(fallback.data()), held);
+    default: {
+        std::vector<u8> out;
+        for (usize i = 0; i < timesMs.size(); ++i)
+            out.insert(out.end(), fallback.begin(), fallback.end());
+        return out;
+    }
     }
 }
 
@@ -316,6 +388,18 @@ Vector3f SampleVec3(const wem::Clip& clip, const wem::SubTrack& track, const Sam
 Quaternion SampleQuat(const wem::Clip& clip, const wem::SubTrack& track,
                       const SampleWindow& window, const Quaternion& fallback) {
     return SampleTyped<Quaternion>(clip, track, true, window, fallback);
+}
+
+bool HeldByRenderer(const wem::Document& document, u32 model, const wem::AnimChannel& channel) {
+    const wem::TrackTarget& target = channel.target;
+    if (model >= document.models.size() || target.kind != wem::TrackTarget::Kind::Node ||
+        target.channel != wem::Channel::EmitterProperty ||
+        wem::EmitterPropertyOf(target.sub) != static_cast<u32>(wem::Wc3Particle2Property::EmissionRate) ||
+        target.node >= document.models[model].nodes.size())
+        return false;
+    const auto* emitter =
+        std::get_if<wem::Wc3ParticleEmitter2Payload>(&document.models[model].nodes.nodes[target.node].payload);
+    return emitter && emitter->squirt;
 }
 
 namespace {
@@ -338,29 +422,301 @@ std::optional<std::vector<u8>> SampleKeyed(const wem::Document& document, u32 mo
     const wem::SubTrack* track = source ? FindSubTrack(*source, channel.id) : nullptr;
     if (!track)
         return std::vector<u8>(outside.begin(), outside.end());
-    return SampleSubTrack(*source, *track, channel.valueType, ClipWindow(*source, when.ms, when.globalMs),
-                          outside);
+    return SampleSubTrackHeld(*source, *track, channel.valueType, ClipWindow(*source, when.ms, when.globalMs),
+                              outside, HeldByRenderer(document, model, channel));
 }
 
 } // namespace
 
+namespace {
+
+/// An f32 kept as its bit pattern in a native bag, as the MDX import keeps a
+/// geoset's tint and a light's ambient colour.
+std::optional<f32> NativeBits(const wem::NativeBag& bag, const char* name) {
+    const wem::NativeBag::Entry* entry = bag.find(name);
+    if (!entry)
+        return std::nullopt;
+    return std::bit_cast<f32>(static_cast<u32>(entry->value));
+}
+
+Vector3f NativeColour(const wem::NativeBag& bag, const char* r, const char* g, const char* b,
+                      const Vector3f& otherwise) {
+    const std::optional<f32> x = NativeBits(bag, r);
+    const std::optional<f32> y = NativeBits(bag, g);
+    const std::optional<f32> z = NativeBits(bag, b);
+    return x && y && z ? Vector3f{*x, *y, *z} : otherwise;
+}
+
+/// A section's static alpha as `toMdx` writes it: 0 when hidden, else its
+/// partial alpha, else 1.
+f32 SectionStaticAlpha(const wem::MeshSection& section) {
+    if (wem::hasFlag(section.flags, wem::SectionFlags::Hidden))
+        return 0.0f;
+    return NativeBits(section.native, "geosetAlpha").value_or(1.0f);
+}
+
+/// The static field of an emitter's property, read where `toMdx` writes it
+/// from (`mdx_converter.cpp`, the PREM, PRE2 and RIBB branches).
+std::optional<f32> EmitterStatic(const wem::Node& node, u32 sub) {
+    const u32 property = wem::EmitterPropertyOf(sub);
+    if (const auto* pe = std::get_if<wem::Wc3ParticleEmitter1Payload>(&node.payload)) {
+        using P = wem::Wc3Particle1Property;
+        switch (static_cast<P>(property)) {
+        case P::EmissionRate: return pe->emissionRate;
+        case P::Gravity: return pe->gravity;
+        case P::Longitude: return pe->longitude;
+        case P::Latitude: return pe->latitude;
+        case P::Lifespan: return pe->lifespan;
+        case P::Speed: return pe->speed;
+        default: return std::nullopt;
+        }
+    }
+    if (const auto* pe = std::get_if<wem::Wc3ParticleEmitter2Payload>(&node.payload)) {
+        using P = wem::Wc3Particle2Property;
+        switch (static_cast<P>(property)) {
+        case P::Speed: return pe->speed;
+        case P::Variation: return pe->variation;
+        case P::Latitude: return pe->latitude;
+        case P::Gravity: return pe->gravity;
+        case P::EmissionRate: return pe->emissionRate;
+        case P::Width: return pe->width;
+        case P::Length: return pe->length;
+        default: return std::nullopt;
+        }
+    }
+    if (const auto* ribbon = std::get_if<wem::Wc3RibbonEmitterPayload>(&node.payload)) {
+        using P = wem::Wc3RibbonProperty;
+        switch (static_cast<P>(property)) {
+        case P::HeightAbove: return ribbon->heightAbove;
+        case P::HeightBelow: return ribbon->heightBelow;
+        default: return std::nullopt;
+        }
+    }
+    return std::nullopt;
+}
+
+/// The layer @p ordinal of @p profile's material at @p slot, in its native
+/// block: the block holds exactly the layers the profile keeps, in order, so an
+/// ordinal is its index (`ImportMaterial`).
+const wem::native::MdxLayer* NativeLayerOf(const wem::Model& model, const wem::MaterialChannelRef& ref,
+                                           u32 ordinal) {
+    const wem::Material* material = wem::Resolve(model, ref.slot, ref.profile, ref.look);
+    if (!material)
+        return nullptr;
+    const auto* block = std::get_if<wem::native::MdxMaterial>(&material->Native());
+    return block && ordinal < block->layers.size() ? &block->layers[ordinal] : nullptr;
+}
+
+/// The ordinal a `MaterialFeature` target's feature sits on, or none.
+std::optional<u32> FeatureLayer(const wem::Model& model, const wem::TrackTarget& target) {
+    const wem::Material* material =
+        wem::Resolve(model, target.material.slot, target.material.profile, target.material.look);
+    if (!material)
+        return std::nullopt;
+    for (const wem::MaterialFeature& feature : material->Common().features)
+        if (feature.id == target.sub)
+            return feature.layer;
+    return std::nullopt;
+}
+
+/// @p value as @p type's bytes: a float, a colour or vector, a quaternion or an
+/// integer, whichever the type is.
+std::vector<u8> AsType(wem::geom::AttrType type, f32 scalar, const Vector3f& vector = {0, 0, 0}) {
+    switch (type) {
+    case wem::geom::AttrType::F32:
+        return Bytes(scalar);
+    case wem::geom::AttrType::F32x3:
+        return Bytes(vector);
+    case wem::geom::AttrType::Quat:
+        return Bytes(Quaternion{0, 0, 0, 1});
+    case wem::geom::AttrType::U32:
+        return Bytes(static_cast<u32>(std::max(scalar, 0.0f)));
+    default:
+        return std::vector<u8>(wem::geom::AttrTypeSize(type), 0);
+    }
+}
+
+TrackRests Same(std::vector<u8> value) {
+    TrackRests rests;
+    rests.unkeyed = value;
+    rests.keyedElsewhere = std::move(value);
+    return rests;
+}
+
+TrackRests Pair(std::vector<u8> unkeyed, std::vector<u8> keyedElsewhere) {
+    TrackRests rests;
+    rests.unkeyed = std::move(unkeyed);
+    rests.keyedElsewhere = std::move(keyedElsewhere);
+    return rests;
+}
+
+} // namespace
+
+TrackRests RestsOf(const wem::Document& document, u32 model, const wem::TrackTarget& target,
+                   wem::geom::AttrType type) {
+    using wem::Channel;
+    const usize size = wem::geom::AttrTypeSize(type);
+    const TrackRests none = Same(std::vector<u8>(size, 0));
+    if (model >= document.models.size())
+        return none;
+    const wem::Model& source = document.models[model];
+    const Channel channel = target.channel;
+
+    // A transform, and a texture animation: the identity offset either way.
+    switch (channel) {
+    case Channel::Translation:
+    case Channel::UvTranslate:
+        return Same(AsType(type, 0.0f));
+    case Channel::Rotation:
+    case Channel::UvRotate:
+        return Same(AsType(type, 0.0f));
+    case Channel::Scale:
+    case Channel::UvScale:
+        return Same(AsType(type, 1.0f, Vector3f{1, 1, 1}));
+    case Channel::Visibility:
+        return Same(AsType(type, 1.0f));
+    default:
+        break;
+    }
+
+    switch (target.kind) {
+    case wem::TrackTarget::Kind::Node: {
+        if (target.node >= source.nodes.size())
+            return none;
+        const wem::Node& node = source.nodes.nodes[target.node];
+        if (const auto* light = std::get_if<wem::LightPayload>(&node.payload)) {
+            const bool ambient = target.sub == 1;
+            switch (channel) {
+            case Channel::Color:
+                return Pair(AsType(type, 0.0f,
+                                   ambient ? NativeColour(node.native, "ambientColorR", "ambientColorG",
+                                                          "ambientColorB", Vector3f{0, 0, 0})
+                                           : light->color),
+                            AsType(type, 0.0f));
+            case Channel::Intensity:
+                return Pair(AsType(type, ambient ? wem::Milli(node.native, "ambientIntensity", 0.0f)
+                                                 : light->intensity),
+                            AsType(type, 0.0f));
+            // Neither the game nor the renderer animates a light's attenuation:
+            // it plays the static field whatever keys it.
+            case Channel::AttenuationStart:
+                return Same(AsType(type, light->attenuationStart));
+            case Channel::AttenuationEnd:
+                return Same(AsType(type, light->attenuationEnd));
+            default:
+                return none;
+            }
+        }
+        if (const auto* ribbon = std::get_if<wem::Wc3RibbonEmitterPayload>(&node.payload)) {
+            switch (channel) {
+            case Channel::Color:
+                return Pair(AsType(type, 0.0f, ribbon->color), AsType(type, 0.0f));
+            case Channel::Alpha:
+                return Pair(AsType(type, ribbon->alpha), AsType(type, 0.0f));
+            case Channel::TextureIndex:
+                return Pair(Bytes(ribbon->textureSlot), Bytes(u32{0}));
+            default:
+                break;
+            }
+        }
+        if (channel == Channel::EmitterProperty)
+            if (const std::optional<f32> value = EmitterStatic(node, target.sub))
+                return Pair(AsType(type, *value), AsType(type, 0.0f));
+        return none;
+    }
+    case wem::TrackTarget::Kind::MaterialLayer: {
+        const wem::native::MdxLayer* layer = NativeLayerOf(source, target.material, target.sub);
+        if (!layer)
+            return none;
+        switch (channel) {
+        case Channel::Alpha:
+            return Pair(AsType(type, layer->alpha), AsType(type, 1.0f));
+        case Channel::Emissive:
+            return Pair(AsType(type, layer->emissiveGain), AsType(type, 1.0f));
+        case Channel::TextureIndex: {
+            // The game resets a flipbook to the layer's own texture every frame
+            // it writes none, so both rests are the texture.
+            const u32 texture = layer->subTextures.empty() ? layer->textureId : layer->subTextures.front().textureId;
+            return Same(Bytes(texture));
+        }
+        default:
+            return none;
+        }
+    }
+    case wem::TrackTarget::Kind::MaterialFeature: {
+        const std::optional<u32> ordinal = FeatureLayer(source, target);
+        const wem::native::MdxLayer* layer = ordinal ? NativeLayerOf(source, target.material, *ordinal) : nullptr;
+        if (!layer)
+            return none;
+        switch (channel) {
+        case Channel::Color:
+            return Pair(AsType(type, 0.0f, layer->fresnelColor), AsType(type, 1.0f, Vector3f{1, 1, 1}));
+        case Channel::Alpha:
+            return Pair(AsType(type, layer->fresnelOpacity), AsType(type, 0.0f));
+        case Channel::Weight:
+            return Pair(AsType(type, layer->fresnelTeamColor), AsType(type, 0.0f));
+        default:
+            return none;
+        }
+    }
+    case wem::TrackTarget::Kind::Section: {
+        // A geoset channel names a mesh and is written onto every geoset it
+        // became (C7); the first section's record is the one read.
+        if (target.mesh >= source.meshes.size() || source.meshes[target.mesh].sections.empty())
+            return none;
+        const wem::MeshSection& section = source.meshes[target.mesh].sections.front();
+        switch (channel) {
+        case Channel::Alpha:
+            return Pair(AsType(type, SectionStaticAlpha(section)), AsType(type, 1.0f));
+        case Channel::Color:
+            return Pair(AsType(type, 0.0f,
+                               NativeColour(section.native, "geosetColorR", "geosetColorG", "geosetColorB",
+                                            Vector3f{1, 1, 1})),
+                        AsType(type, 0.0f));
+        default:
+            return none;
+        }
+    }
+    default:
+        return none;
+    }
+}
+
+bool KeyedAnywhere(const wem::Document& document, u32 model, u32 channelId) {
+    return ClockOwner(document, model, channelId) != nullptr;
+}
+
+std::vector<u8> RestValue(const wem::Document& document, u32 model, const wem::AnimChannel& channel) {
+    TrackRests rests = RestsOf(document, model, channel.target, channel.valueType);
+    return KeyedAnywhere(document, model, channel.id) ? std::move(rests.keyedElsewhere)
+                                                      : std::move(rests.unkeyed);
+}
+
+std::vector<u8> RestValue(const wem::Document& document, u32 model, const TrackRow& row) {
+    TrackRests rests = RestsOf(document, model, row.target, row.type);
+    return row.channel != kNoChannel && KeyedAnywhere(document, model, row.channel)
+               ? std::move(rests.keyedElsewhere)
+               : std::move(rests.unkeyed);
+}
+
 std::vector<u8> SampleChannel(const wem::Document& document, u32 model, const wem::AnimChannel& channel,
                               const PoseTime& when) {
-    const std::vector<u8> rest = RestValue(channel);
+    const std::vector<u8> rest = RestValue(document, model, channel);
     return SampleKeyed(document, model, channel, when, rest).value_or(rest);
 }
 
 bool SectionDrawn(const wem::Document& document, u32 model, const wem::MeshSection& section,
                   const wem::AnimChannel* alpha, const PoseTime& when) {
-    // `MdxModelAdapter` reads a keyed geoset alpha as 1 outside its keys and
-    // ignores the static one; only an unkeyed geoset shows the static alpha,
+    // A keyed geoset alpha reads 1 outside its keys and ignores the static one
+    // (`CalcGeosetColor`); only a geoset nothing keys shows its static alpha,
     // which a hidden section writes as 0.
     const std::optional<std::vector<u8>> value =
         alpha && alpha->valueType == wem::geom::AttrType::F32
-            ? SampleKeyed(document, model, *alpha, when, Bytes(1.0f))
+            ? SampleKeyed(document, model, *alpha, when,
+                          RestsOf(document, model, alpha->target, alpha->valueType).keyedElsewhere)
             : std::nullopt;
     if (!value)
-        return !wem::hasFlag(section.flags, wem::SectionFlags::Hidden);
+        return SectionStaticAlpha(section) > 0.0f;
     return value->size() == sizeof(f32) && Load<f32>(value->data()) > 0.0f;
 }
 

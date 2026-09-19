@@ -14,6 +14,7 @@
 // Device-free.
 // ============================================================================
 
+#include "edit/anim_channels.h"
 #include "whiteout/flakes/types.h"
 
 #include <whiteout/models/wem/anim/clip.h>
@@ -48,10 +49,24 @@ SampleWindow ClipWindow(const wem::Clip& clip, u32 ms, i32 globalMs);
 /// renderer plays the file `toMdx` writes of @p clip. Only keys inside the
 /// window count; past the last of them a clip that keeps its window wraps round
 /// to the first, and one that does not holds, because the export keys its
-/// edges. With no key inside, @p fallback.
+/// edges. With no key inside, @p fallback. An integer is held from its "from"
+/// key whatever the controller says, as the renderer holds it (CURVE §8).
 std::vector<u8> SampleSubTrack(const wem::Clip& clip, const wem::SubTrack& track,
                                wem::geom::AttrType valueType, const SampleWindow& window,
                                std::span<const u8> fallback);
+
+/// @p track's value at each of @p timesMs, read as `SampleSubTrack` reads one
+/// in the window `ClipWindow` gives each time with no global clock — a global
+/// loop at the times themselves — and the exported key list built once for the
+/// batch (CURVE §4.3). One element of @p valueType per time, back to back. With
+/// @p held, every span holds its "from" key (`HeldByRenderer`).
+std::vector<u8> SampleSubTrackBatch(const wem::Clip& clip, const wem::SubTrack& track,
+                                    wem::geom::AttrType valueType, std::span<const i32> timesMs,
+                                    std::span<const u8> fallback, bool held = false);
+
+/// Whether the renderer steps @p channel whatever its controller says: a PRE2's
+/// emission rate with its squirt flag set (`forceNoInterp`, CURVE §4.10).
+bool HeldByRenderer(const wem::Document& document, u32 model, const wem::AnimChannel& channel);
 
 Vector3f SampleVec3(const wem::Clip& clip, const wem::SubTrack& track, const SampleWindow& window,
                     const Vector3f& fallback);
@@ -68,19 +83,49 @@ struct PoseTime {
     i32 globalMs = 0;
 };
 
-/// A transform channel's value (§4.2): from @p when's clip if the channel runs
-/// on the sequence timeline, from the global loop it runs on at the global time
-/// otherwise, and the identity offset — translation 0, rotation identity,
-/// scale 1 — when nothing keys it there. `initValue` is not read: `toMdx` has
-/// nowhere to write it for a transform.
+/// A track's two rests (CURVE §7.1, §7.2): what an animation that does not key
+/// it plays while no clip of the model keys it — the record's static field,
+/// read where `toMdx` reads it — and while another clip does, which is not the
+/// static: Warcraft III writes its caller's default then (`InterpolateRetained`),
+/// 1 for a visibility, an alpha or an emissive gain, white for a fresnel
+/// colour, and 0 for a light's, an emitter's and a ribbon's values, a fresnel's
+/// opacity and team colour and a geoset's colour. A transform and a texture
+/// animation rest at the identity offset either way, and a flipbook at its
+/// layer's texture. One element of @p type each.
+struct TrackRests {
+    std::vector<u8> unkeyed;
+    std::vector<u8> keyedElsewhere;
+    /// Whether the two differ: the tracks an edit in one animation could change
+    /// another's picture through (§7.2).
+    bool differ() const {
+        return unkeyed != keyedElsewhere;
+    }
+};
+TrackRests RestsOf(const wem::Document& document, u32 model, const wem::TrackTarget& target,
+                   wem::geom::AttrType type);
+
+/// Whether any clip of @p model keys @p channelId — what makes the exported
+/// track used, and a clip that does not key it read the keyed-elsewhere rest.
+bool KeyedAnywhere(const wem::Document& document, u32 model, u32 channelId);
+
+/// What @p channel plays in an animation that does not key it (§7.1): its
+/// keyed-elsewhere rest once any clip keys it, its static one otherwise.
+std::vector<u8> RestValue(const wem::Document& document, u32 model, const wem::AnimChannel& channel);
+/// The same for a row, which has no channel yet or whose channel no clip keys.
+std::vector<u8> RestValue(const wem::Document& document, u32 model, const TrackRow& row);
+
+/// A channel's value (§4.2): from @p when's clip if the channel runs on the
+/// sequence timeline, from the global loop it runs on at the global time
+/// otherwise, and its rest (`RestValue`) when nothing keys it there.
+/// `initValue` is not read: `toMdx` writes the record's field instead.
 std::vector<u8> SampleChannel(const wem::Document& document, u32 model, const wem::AnimChannel& channel,
                               const PoseTime& when);
 
 /// Whether the renderer draws the geoset `toMdx` writes of @p section at
 /// @p when: its alpha is above zero. @p alpha is the section's Alpha channel, or
-/// null. Where a clip keys it, it is read as `SampleChannel` reads a transform,
-/// and as 1 in an animation that keys none of it; keyed nowhere, the section is
-/// drawn unless it is hidden.
+/// null. Where a clip keys it, it is read as `SampleChannel` reads it, and as 1
+/// in an animation that keys none of it; keyed nowhere, the section's static
+/// alpha, which a hidden section writes as 0.
 bool SectionDrawn(const wem::Document& document, u32 model, const wem::MeshSection& section,
                   const wem::AnimChannel* alpha, const PoseTime& when);
 

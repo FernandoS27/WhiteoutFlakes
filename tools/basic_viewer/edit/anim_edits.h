@@ -9,6 +9,7 @@
 // `wem::Document`, which is the truth the actor is a cached view of (§1.3).
 // ============================================================================
 
+#include "edit/anim_channels.h"
 #include "edit/anim_curves.h"
 #include "edit/anim_sample.h"
 #include "whiteout/flakes/types.h"
@@ -264,8 +265,12 @@ bool ClipNameTaken(const wem::Document& document, u32 model, u32 clip, const std
 
 // ---- Keys (§5) ---------------------------------------------------------------------
 
-/// The channel animating @p node's transform @p kind (a `kTrs*` bit), or null.
+/// The channel animating @p node's transform @p kind (a `kTrs*` bit), or null:
+/// `FindChannel` on the node's transform target.
 const wem::AnimChannel* TrsChannel(const wem::Model& model, u32 node, u8 kind);
+
+/// @p node's transform @p kind as a track target.
+wem::TrackTarget TrsTarget(u32 node, u8 kind);
 
 /// Why a key cannot be written (§5.7). Asked before a drag starts: a gizmo that
 /// grabs and then refuses is worse than one that never grabs.
@@ -285,8 +290,12 @@ struct KeyGate {
     }
 };
 /// One clock per channel (§1.4): whether @p node's @p kind may be keyed in
-/// @p clip.
+/// @p clip. The camera refusal is a transform rule, and lives here.
 KeyGate CanKey(const wem::Document& document, u32 model, u32 clip, u32 node, u8 kind);
+
+/// One clock per track, for any track (CURVE §11.2): whether @p target may be
+/// keyed in @p clip.
+KeyGate CanKeyTrack(const wem::Document& document, u32 model, u32 clip, const wem::TrackTarget& target);
 
 /// The nodes a drag keys: @p selected, with every node whose ancestor is also
 /// selected dropped — it already moves with that ancestor (§5.3,
@@ -305,18 +314,46 @@ u8 KindOf(KeyTool tool);
 std::vector<u8> SolveKey(const NodeSolveFrame& at, KeyTool tool, const Matrix44f& delta,
                          const Vector3f& factors);
 
-/// §5.3: @p value keyed for @p node's @p kind at @p ms of @p clip.
-///
-/// The clip detaches first (§1.5). The channel is made when the node has none,
-/// as Linear (§3.7), and the sub-track when the clip keys it nowhere, with the
-/// channel's controller. A key already at @p ms is replaced — a Hermite vector
-/// keeps its tangents, a Bezier one's handles move with it, a rotation's squad
-/// points are re-derived (§3.5) — and a new one is inserted smooth, or, with
-/// @p onCurve, by the exact split, which leaves the curve as it was (§5.6). A
-/// first key away from 0 brings a key at 0 holding @p before, what the channel
-/// showed before the edit; the end is not keyed.
+/// §5.3: @p value keyed for @p node's @p kind at @p ms of @p clip —
+/// `WriteTrackKey` on the node's transform target.
 void WriteKey(wem::Document& document, u32 model, u32 clip, u32 node, u8 kind, u32 ms,
               std::span<const u8> value, std::span<const u8> before, bool onCurve = false);
+
+/// §5.3 for any track (CURVE §11.2): @p value keyed for @p target, of value
+/// @p type, at @p ms of @p clip.
+///
+/// The clip detaches first (§1.5). The channel is made when the track has none,
+/// with CURVE §6.3's controller, and the sub-track when the clip keys it
+/// nowhere, with the channel's. A key already at @p ms is replaced — a Hermite
+/// vector keeps its tangents, a Bezier one's handles move with it, a rotation's
+/// squad points are re-derived (§3.5) — and a new one is inserted smooth, or,
+/// with @p onCurve, by the exact split, which leaves the curve as it was
+/// (§5.6). A first key away from 0 brings a key at 0 holding @p before, what the
+/// track showed before the edit; the end is not keyed. The hold keys of CURVE
+/// §7.2 follow (`HoldOtherAnimations`); a caller that journals the write
+/// captures `ClipsForTrack` first.
+void WriteTrackKey(wem::Document& document, u32 model, u32 clip, const wem::TrackTarget& target,
+                   wem::geom::AttrType type, u32 ms, std::span<const u8> value, std::span<const u8> before,
+                   bool onCurve = false);
+
+/// The clips an edit of @p target in @p clip may write: @p clip, and every
+/// other animation of the model when the track's two rests differ, since its
+/// first or last key there keys them all (CURVE §7.2). What a gesture captures
+/// on its press.
+std::vector<u32> ClipsForTrack(const wem::Document& document, u32 model, u32 clip, const wem::TrackTarget& target,
+                               wem::geom::AttrType type);
+
+/// CURVE §7.2: an edit made in one animation never changes what another shows.
+/// @p wasKeyed is whether any clip keyed @p channel before the edit. When that
+/// changed, and the track's two rests differ, every animation other than
+/// @p clip that does not key the channel gets one key at 0 holding the rest it
+/// showed before, detaching it. A global loop never needs one: a global track
+/// plays through every animation on its own clock. None is exempt, by not
+/// calling this. The hold keys take @p interp, or the channel's controller
+/// where a clip still keys it — one key plays throughout whatever it says, and
+/// the channel's keeps the track from reading Mixed.
+void HoldOtherAnimations(wem::Document& document, u32 model, u32 clip, u32 channel, bool wasKeyed,
+                         std::optional<wem::Interpolation> interp = std::nullopt);
 
 /// Set Key (§5.6): every @p nodes' channel the @p filter lets through and
 /// `CanKey` allows, keyed at @p ms with the value it shows in @p pose, which
@@ -391,8 +428,26 @@ AnimEdit EraseKeys(wem::Document& document, u32 model, u32 clip, std::span<const
 
 /// Channel @p channel's controller set to @p to in every clip that keys it
 /// (§1.4), as one entry: every animation it touches detaches first, and a
-/// global loop converts in place. Empty where `ControllerAllowed` refuses.
+/// global loop converts in place. None removes the channel's sub-track from
+/// every clip, global loops included (CURVE §6.2). Empty where
+/// `ControllerAllowed` refuses, and where no clip keys the channel — which is
+/// `AnimateTrack`'s case.
 AnimEdit SetController(wem::Document& document, u32 model, u32 channel, Controller to);
+
+/// What None would remove (CURVE §6.2), for its confirmation.
+struct NoneEffect {
+    u32 keys = 0;
+    u32 clips = 0;
+};
+NoneEffect PreviewNone(const wem::Document& document, u32 model, u32 channel);
+
+/// Leaving None (CURVE §6.2): @p target, of value @p type, animated with
+/// controller @p to — its channel made if it has none, and @p clip keyed at 0
+/// with the track's rest — as one entry, the hold keys of §7.2 riding along.
+/// Empty where `ControllerAllowed` refuses @p to, for None, and where the track
+/// is keyed somewhere already (`SetController` is that case).
+AnimEdit AnimateTrack(wem::Document& document, u32 model, u32 clip, const wem::TrackTarget& target,
+                      wem::geom::AttrType type, Controller to);
 
 /// One key as Key Properties shows it.
 struct KeyView {
@@ -433,5 +488,70 @@ bool WriteKeyTcb(wem::Document& document, u32 model, u32 clip, const KeyRef& key
 /// Smooth (§3.5): @p keys' tangents rewritten to the Catmull–Rom ones — a
 /// rotation's squad points re-derived — as one entry. TCB's are always so.
 AnimEdit SmoothKeys(wem::Document& document, u32 model, u32 clip, std::span<const KeyRef> keys);
+
+// ---- The curve windows' key selection and tools (CURVE §5) ---------------------------------
+
+/// A key as a curve window selects it (CURVE §5.1): the key, and which of its
+/// components' dots are selected. A key's time is shared by its components;
+/// its value is per component.
+struct CurveKeyRef {
+    KeyRef key;
+    u8 components = 0; ///< Bit c: component c's dot.
+    bool operator==(const CurveKeyRef&) const = default;
+};
+
+/// The keys @p refs name, once each.
+std::vector<KeyRef> KeysOf(std::span<const CurveKeyRef> refs);
+
+/// @p refs taken through @p moves, as `FollowMoves` takes key references; two
+/// that land on one key merge their components.
+void FollowMoves(std::vector<CurveKeyRef>& refs, std::span<const KeyMove> moves, bool forward);
+
+/// Whether @p clip holds @p ref's key.
+bool HasKey(const wem::Document& document, u32 clip, const CurveKeyRef& ref);
+
+/// How many components a value of @p type has on a curve (CURVE §4.2): a
+/// rotation's three Euler angles, not its four quaternion numbers.
+u32 CurveComponents(wem::geom::AttrType type);
+
+/// Smooth, Flat and Linear (CURVE §5.7) on @p refs' selected components of
+/// Hermite and Bezier keys, each as one entry. A rotation has no handles and a
+/// TCB key's tangents are its parameters', so both are left alone.
+AnimEdit SmoothKeys(wem::Document& document, u32 model, u32 clip, std::span<const CurveKeyRef> refs);
+AnimEdit FlattenKeys(wem::Document& document, u32 model, u32 clip, std::span<const CurveKeyRef> refs);
+AnimEdit LinearizeKeys(wem::Document& document, u32 model, u32 clip, std::span<const CurveKeyRef> refs);
+
+/// One component's tangents of a Hermite or Bezier key (CURVE §5.4), with no
+/// journal entry: a handle drag's write for one frame. In the track's own
+/// terms — a Hermite derivative, a Bezier control value. Refused on a rotation
+/// and on TCB, whose tangents are derived.
+bool WriteKeyComponentTangents(wem::Document& document, u32 model, u32 clip, const KeyRef& key, u32 component,
+                               f32 in, f32 out);
+
+/// @p keys' times scaled by @p factor about @p pivotMs (CURVE §5.3), with no
+/// journal entry: a Scale Time drag's write for one frame. Rounded to the
+/// millisecond and clamped to `[0, duration]`; a key landing on one that is not
+/// moving replaces it, and two moving keys landing on one millisecond merge,
+/// the earlier kept. Returns the moves, for the selection to follow.
+std::vector<KeyMove> ScaleKeyTimes(wem::Document& document, u32 model, u32 clip, std::span<const KeyRef> keys,
+                                   i32 pivotMs, f32 factor);
+
+/// @p refs' selected components scaled by @p factor about 0 (CURVE §5.3), with
+/// no journal entry: a Scale Values drag's write for one frame. A Hermite key's
+/// tangents and a Bezier key's handles scale with it, so the curve scales whole;
+/// a rotation scales its Euler angles; an integer rounds and never goes below 0.
+void ScaleKeyValues(wem::Document& document, u32 model, u32 clip, std::span<const CurveKeyRef> refs, f32 factor);
+
+/// @p refs' selected components moved by @p deltas, one per ref in the curve's
+/// own unit (CURVE §5.3), with no journal entry: a value drag's write for one
+/// frame. A key several refs name moves each component by the deltas of the
+/// refs that select it, so Normalize can hand one ref per component. A Hermite key keeps its derivatives and a Bezier key's handles move
+/// with it, so the curve is carried with the key. A rotation's Euler angles are
+/// read as the curve shows them, nearest @p nearDegrees (one per ref; without,
+/// `EulerOf`'s), moved in degrees, and stored back normalised, with the squad
+/// points of the key and its neighbours re-derived. An integer moves in whole
+/// steps and never below 0.
+void OffsetKeyValues(wem::Document& document, u32 model, u32 clip, std::span<const CurveKeyRef> refs,
+                     std::span<const f32> deltas, std::span<const Vector3f> nearDegrees = {});
 
 } // namespace whiteout::flakes::edit

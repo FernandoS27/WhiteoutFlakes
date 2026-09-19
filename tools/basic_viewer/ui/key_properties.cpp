@@ -1,5 +1,7 @@
 #include "ui/key_properties.h"
 
+#include "ui/track_controls.h"
+
 #include "app/viewer_app.h"
 #include "documents/document_manager.h"
 #include "edit/edit_document.h"
@@ -25,35 +27,11 @@ namespace {
 
 namespace wem = ::whiteout::models::wem;
 
-constexpr f32 kPi = 3.14159265358979323846f;
-constexpr f32 kDegToRad = kPi / 180.0f;
-constexpr f32 kRadToDeg = 180.0f / kPi;
-
 const char* T(const char* key) {
     return i18n::tr(key);
 }
 
-bool SameRotation(const Quaternion& a, const Quaternion& b) {
-    const f32 d = a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w;
-    return std::abs(std::abs(d) - 1.0f) < 1e-5f;
-}
-
-template <class V>
-V Load(const std::vector<u8>& bytes) {
-    V value{};
-    if (bytes.size() == sizeof(V))
-        std::memcpy(&value, bytes.data(), sizeof(V));
-    return value;
-}
-
-template <class V>
-std::vector<u8> Bytes(const V& value) {
-    std::vector<u8> out(sizeof(V));
-    std::memcpy(out.data(), &value, sizeof(V));
-    return out;
-}
-
-/// A value of a vector channel, edited in place: one, three or four floats.
+/// A tangent of a vector channel, edited in place: one, three or four floats.
 bool DragValue(const char* label, std::vector<u8>& bytes, wem::geom::AttrType type, f32 speed) {
     const i32 components = type == wem::geom::AttrType::F32     ? 1
                            : type == wem::geom::AttrType::F32x3 ? 3
@@ -69,53 +47,14 @@ bool DragValue(const char* label, std::vector<u8>& bytes, wem::geom::AttrType ty
     return true;
 }
 
-const char* ChannelKey(const wem::AnimChannel& channel) {
-    switch (channel.target.channel) {
-    case wem::Channel::Rotation:
-        return "timeline.channel.rotation";
-    case wem::Channel::Scale:
-        return "timeline.channel.scale";
-    default:
-        return "timeline.channel.translation";
-    }
-}
-
-std::string NodeName(const wem::NodeTree* tree, u32 node) {
-    if (!tree || node >= tree->size())
-        return {};
-    const wem::Node& self = tree->nodes[node];
-    return self.name.empty() ? wem::ToString(self.kind) : self.name;
-}
-
-constexpr edit::Controller kControllers[] = {edit::Controller::None,    edit::Controller::Step,
-                                             edit::Controller::Linear,  edit::Controller::Hermite,
-                                             edit::Controller::Tcb,     edit::Controller::Bezier};
-
 } // namespace
 
 const char* ControllerNameKey(edit::Controller controller) {
-    switch (controller) {
-    case edit::Controller::None:
-        return "ctrl.none";
-    case edit::Controller::Step:
-        return "ctrl.step";
-    case edit::Controller::Linear:
-        return "ctrl.linear";
-    case edit::Controller::Hermite:
-        return "ctrl.hermite";
-    case edit::Controller::Tcb:
-        return "ctrl.tcb";
-    case edit::Controller::Bezier:
-        return "ctrl.bezier";
-    default:
-        return "ctrl.mixed";
-    }
+    return track_ui::ControllerNameKey(controller);
 }
 
 const char* ControllerRefusalKey(edit::Controller controller, const wem::AnimChannel& channel) {
-    if (edit::ControllerAllowed(controller, channel))
-        return nullptr;
-    return controller == edit::Controller::Bezier ? "ctrl.bezier.refused" : "ctrl.none.refused";
+    return track_ui::ControllerRefusalKey(controller, channel.target, channel.valueType);
 }
 
 KeyProperties::KeyProperties(UiContext& ctx) : ctx_(ctx) {}
@@ -126,6 +65,7 @@ void KeyProperties::Open(const edit::KeyRef& key) {
     session_ = ctx_.app.Edit().Session();
     gesture_ = false;
     eulerKey_ = {~0u, ~0u};
+    noneConfirm_ = {};
 }
 
 void KeyProperties::Close() {
@@ -205,8 +145,10 @@ void KeyProperties::BuildBody(edit::EditSession& session, const edit::KeyView& v
     if (!channel)
         return;
 
-    // Whose key, and which of how many; ◂ and ▸ walk the channel (§6.7).
-    const std::string what = NodeName(session.Nodes(), channel->target.node) + " · " + T(ChannelKey(*channel));
+    // Whose key, and which of how many; ◂ and ▸ walk the channel (§6.7). Any
+    // track's, named from the table (CURVE §11.3).
+    const edit::TrackRow row = edit::RowOfChannel(document, model, *channel);
+    const std::string what = track_ui::OwnerName(session, channel->target) + " · " + track_ui::TrackName(row);
     ImGui::TextUnformatted(what.c_str());
     const std::vector<u32> times = edit::KeyTimes(document, clip, key_.channel);
     ImGui::BeginDisabled(view.index == 0 || gesture_);
@@ -256,26 +198,19 @@ void KeyProperties::BuildValue(edit::EditSession& session, const edit::KeyView& 
     wem::Document& document = session.Document();
     const u32 model = session.ModelIndex();
     const u32 clip = session.Timeline().clip;
-    std::vector<u8> value = view.value;
-    bool changed = false;
-    if (view.type == wem::geom::AttrType::Quat) {
-        // Euler X Y Z in degrees, entered back as a normalised quaternion
-        // (§6.7). Held while edited, so a drag through a pole does not flip.
-        const Quaternion q = Load<Quaternion>(view.value);
-        if (eulerKey_ != key_ ||
-            (!ImGui::IsAnyItemActive() && !SameRotation(Quaternion::from_euler_angles(euler_ * kDegToRad), q))) {
-            euler_ = q.to_euler_angles() * kRadToDeg;
-            eulerKey_ = key_;
-        }
-        Vector3f degrees = euler_;
-        changed = ImGui::DragFloat3(T("key.value"), degrees.data.data(), 0.5f, 0.0f, 0.0f, "%.2f");
-        if (changed) {
-            euler_ = degrees;
-            value = Bytes(Quaternion::from_euler_angles(euler_ * kDegToRad).normalized());
-        }
-    } else {
-        changed = DragValue(T("key.value"), value, view.type, 0.01f);
+    const wem::AnimChannel* channel = document.models[model].animChannels.find(key_.channel);
+    if (!channel)
+        return;
+    // A field of the track's own kind: Euler degrees, a colour, a checkbox, a
+    // whole number, or numbers (CURVE §11.3). A rotation's angles are held
+    // per key, so a drag through a pole does not flip them.
+    if (eulerKey_ != key_) {
+        euler_ = {};
+        eulerKey_ = key_;
     }
+    std::vector<u8> value = view.value;
+    const bool changed =
+        track_ui::ValueField(T("key.value"), edit::RowOfChannel(document, model, *channel), value, euler_);
     // The capture before the first write, the diff after the last.
     if (ImGui::IsItemActivated())
         BeginGesture(session);
@@ -290,6 +225,8 @@ void KeyProperties::BuildTangents(edit::EditSession& session, const edit::KeyVie
     const u32 model = session.ModelIndex();
     const u32 clip = session.Timeline().clip;
     const bool rotation = view.type == wem::geom::AttrType::Quat;
+    if (view.type == wem::geom::AttrType::U32)
+        return; // Held from key to key: no tangents (CURVE §6.1).
 
     if (view.controller == edit::Controller::Tcb) {
         // Tension, continuity and bias, each from -1 to 1 (§6.7).
@@ -342,23 +279,12 @@ void KeyProperties::BuildController(edit::EditSession& session) {
     const wem::AnimChannel* found = document.models[model].animChannels.find(key_.channel);
     if (!found)
         return;
-    const wem::AnimChannel channel = *found;
-    const edit::Controller current = edit::ControllerOf(document, model, channel);
+    // The combo every track row shares: None asks first, and every rule of
+    // CURVE §6.1 greys what the track cannot take.
     ImGui::SetNextItemWidth(-ImGui::GetFontSize() * 7.0f);
-    if (ImGui::BeginCombo(T("timeline.controller"), T(ControllerNameKey(current)))) {
-        for (const edit::Controller controller : kControllers) {
-            const char* refused = ControllerRefusalKey(controller, channel);
-            ImGui::BeginDisabled(refused != nullptr);
-            if (ImGui::Selectable(T(ControllerNameKey(controller)), controller == current) && controller != current)
-                session.Commit(edit::SetController(document, model, channel.id, controller));
-            ImGui::EndDisabled();
-            if (refused && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-                ImGui::SetTooltip("%s", T(refused));
-        }
-        ImGui::EndCombo();
-    }
-    if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("%s", T("ctrl.applies_everywhere"));
+    track_ui::ControllerCombo(T("timeline.controller"), session, edit::RowOfChannel(document, model, *found),
+                              noneConfirm_);
+    track_ui::BuildNoneConfirm(session, noneConfirm_);
 }
 
 void KeyProperties::BeginGesture(edit::EditSession& session) {

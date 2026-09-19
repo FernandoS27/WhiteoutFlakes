@@ -6,6 +6,7 @@
 #include "renderer/model/model_instance.h"
 #include "renderer/render_service.h"
 #include "ui/animation_manager.h"
+#include "ui/curve_editor.h"
 #include "ui/export_dialogs.h"
 #include "ui/open_dialog.h"
 #include "ui/settings_window.h"
@@ -16,9 +17,9 @@
 namespace whiteout::flakes {
 
 MenuBar::MenuBar(UiContext& ctx, OpenDialog& openDialog, ExportDialogs& exportDialogs, ExportWindow& exportWindow,
-                 SettingsWindow& settings, AnimationManager& animationManager)
+                 SettingsWindow& settings, AnimationManager& animationManager, CurveEditor& curveEditor)
     : ctx_(ctx), openDialog_(openDialog), exportDialogs_(exportDialogs), exportWindow_(exportWindow),
-      settings_(settings), animationManager_(animationManager) {}
+      settings_(settings), animationManager_(animationManager), curveEditor_(curveEditor) {}
 
 void MenuBar::BuildStrip() {
     // Every frame: a window appearing takes focus and closes popups.
@@ -47,6 +48,11 @@ void MenuBar::BuildStrip() {
             }
             if (ImGui::MenuItem(i18n::tr("menu.tools.recompute_extents")))
                 ctx_.app.Edit().RecomputeExtents();
+            // The Curve Editor, whose windows live in Animations
+            // (EDIT_MODE_CURVE_EDITOR_DESIGN.md §3.1).
+            if (ImGui::MenuItem(i18n::tr("menu.tools.curve_editor"), nullptr, false,
+                                ctx_.app.Documents().ActiveState().workspace == Workspace::Animations))
+                curveEditor_.OpenTool();
         }
         ImGui::Separator();
         ImGui::MenuItem(i18n::tr("menu.debug.log_console"), nullptr, &showLogConsole_);

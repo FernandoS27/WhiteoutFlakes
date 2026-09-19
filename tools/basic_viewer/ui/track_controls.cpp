@@ -1,0 +1,342 @@
+#include "ui/track_controls.h"
+
+#include "edit/edit_session.h"
+#include "localization.h"
+
+#include <imgui.h>
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+
+namespace whiteout::flakes::track_ui {
+
+namespace {
+
+constexpr f32 kPi = 3.14159265358979323846f;
+constexpr f32 kDegToRad = kPi / 180.0f;
+constexpr f32 kRadToDeg = 180.0f / kPi;
+
+constexpr const char* kNoneConfirmId = "###tracknoneconfirm";
+
+const char* T(const char* key) {
+    return i18n::tr(key);
+}
+
+constexpr edit::Controller kControllers[] = {edit::Controller::None,   edit::Controller::Step,
+                                             edit::Controller::Linear, edit::Controller::Hermite,
+                                             edit::Controller::Tcb,    edit::Controller::Bezier};
+
+bool SameRotation(const Quaternion& a, const Quaternion& b) {
+    const f32 d = a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w;
+    return std::abs(std::abs(d) - 1.0f) < 1e-5f;
+}
+
+std::string LayerLabel(u32 ordinal) {
+    char text[64];
+    std::snprintf(text, sizeof(text), T(ordinal == 0 ? "track.layer_base" : "track.layer"), static_cast<int>(ordinal));
+    return text;
+}
+
+} // namespace
+
+std::string OwnerName(const edit::EditSession& session, const wem::TrackTarget& target) {
+    const wem::Document& document = session.Document();
+    const u32 model = session.ModelIndex();
+    if (model >= document.models.size())
+        return {};
+    const wem::Model& source = document.models[model];
+    switch (target.kind) {
+    case wem::TrackTarget::Kind::Node: {
+        if (target.node >= source.nodes.size())
+            return {};
+        const wem::Node& node = source.nodes.nodes[target.node];
+        return node.name.empty() ? wem::ToString(node.kind) : node.name;
+    }
+    case wem::TrackTarget::Kind::MaterialLayer:
+    case wem::TrackTarget::Kind::MaterialFeature: {
+        const u32 slot = target.material.slot;
+        std::string name = slot < source.materialSlots.size() ? source.materialSlots[slot] : std::to_string(slot);
+        u32 ordinal = target.sub;
+        if (target.kind == wem::TrackTarget::Kind::MaterialFeature) {
+            ordinal = ~0u;
+            if (const wem::Material* material = wem::Resolve(source, slot, target.material.profile, target.material.look))
+                for (const wem::MaterialFeature& feature : material->Common().features)
+                    if (feature.id == target.sub)
+                        ordinal = feature.layer;
+        }
+        if (ordinal != ~0u && ordinal != wem::kWholeMaterial)
+            name += " · " + LayerLabel(ordinal);
+        return name;
+    }
+    case wem::TrackTarget::Kind::Section: {
+        if (target.mesh >= source.meshes.size())
+            return {};
+        const wem::Mesh& mesh = source.meshes[target.mesh];
+        if (!mesh.sections.empty() && !mesh.sections.front().name.empty())
+            return mesh.sections.front().name;
+        return std::to_string(target.mesh);
+    }
+    default:
+        return {};
+    }
+}
+
+std::string TrackName(const edit::TrackRow& row) {
+    if (!row.nameKey || !*row.nameKey)
+        return edit::DescribeTarget(row.target);
+    return T(row.nameKey);
+}
+
+const char* ControllerNameKey(edit::Controller controller) {
+    switch (controller) {
+    case edit::Controller::None:
+        return "ctrl.none";
+    case edit::Controller::Step:
+        return "ctrl.step";
+    case edit::Controller::Linear:
+        return "ctrl.linear";
+    case edit::Controller::Hermite:
+        return "ctrl.hermite";
+    case edit::Controller::Tcb:
+        return "ctrl.tcb";
+    case edit::Controller::Bezier:
+        return "ctrl.bezier";
+    default:
+        return "ctrl.mixed";
+    }
+}
+
+const char* ControllerRefusalKey(edit::Controller controller, const wem::TrackTarget& target,
+                                 wem::geom::AttrType type) {
+    if (edit::ControllerAllowed(controller, target, type))
+        return nullptr;
+    if (type == wem::geom::AttrType::U32)
+        return "ctrl.integer.refused";
+    return controller == edit::Controller::Bezier ? "ctrl.bezier.refused" : "ctrl.none.refused";
+}
+
+std::string KeyRefusal(const edit::EditSession& session, const edit::TrackRow& row) {
+    const wem::Document& document = session.Document();
+    const u32 model = session.ModelIndex();
+    const u32 clip = session.Timeline().clip;
+    const wem::TrackTarget& target = row.target;
+    if (target.kind == wem::TrackTarget::Kind::Node && model < document.models.size() &&
+        target.node < document.models[model].nodes.size() &&
+        document.models[model].nodes.nodes[target.node].kind == wem::NodeKind::Camera &&
+        target.channel != wem::Channel::Translation)
+        return T("timeline.refused.camera");
+    const edit::KeyGate gate = edit::CanKeyTrack(document, model, clip, target);
+    char line[320];
+    switch (gate.refusal) {
+    case edit::KeyRefusal::None:
+        return {};
+    case edit::KeyRefusal::NoAnimation:
+        return T("timeline.refused.no_animation");
+    case edit::KeyRefusal::Camera:
+        return T("timeline.refused.camera");
+    case edit::KeyRefusal::OnGlobalLoop:
+        std::snprintf(line, sizeof(line), T("curves.refused.loop"),
+                      gate.loop < document.clips.size() ? document.clips[gate.loop].name.c_str() : "");
+        return line;
+    case edit::KeyRefusal::OnAnimations:
+        std::snprintf(line, sizeof(line), T("timeline.refused.sequence"), TrackName(row).c_str());
+        return line;
+    }
+    return {};
+}
+
+bool IconButton(const char* id, ui::Icon icon, bool enabled) {
+    const f32 side = ImGui::GetFrameHeight();
+    ImGui::BeginDisabled(!enabled);
+    const bool pressed = ImGui::Button(id, ImVec2(side, side));
+    ImGui::EndDisabled();
+    const ImVec2 lo = ImGui::GetItemRectMin();
+    const ImVec2 hi = ImGui::GetItemRectMax();
+    const ImU32 col = ImGui::GetColorU32(enabled ? ImGuiCol_Text : ImGuiCol_TextDisabled);
+    ui::DrawIcon(ImGui::GetWindowDrawList(), icon, ImVec2((lo.x + hi.x) * 0.5f, (lo.y + hi.y) * 0.5f),
+                 side * 0.8f, col);
+    return pressed && enabled;
+}
+
+bool ToolButton(const char* id, ui::Icon icon, bool on, const char* name, const char* tip, bool enabled) {
+    const f32 side = ImGui::GetFrameHeight();
+    if (on)
+        ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetColorU32(ImGuiCol_ButtonActive));
+    ImGui::BeginDisabled(!enabled);
+    const bool pressed = ImGui::Button(id, ImVec2(side, side));
+    ImGui::EndDisabled();
+    if (on)
+        ImGui::PopStyleColor();
+    const ImVec2 lo = ImGui::GetItemRectMin();
+    const ImVec2 hi = ImGui::GetItemRectMax();
+    ui::DrawIcon(ImGui::GetWindowDrawList(), icon, ImVec2((lo.x + hi.x) * 0.5f, (lo.y + hi.y) * 0.5f),
+                 side * 1.1f, ImGui::GetColorU32(enabled ? ImGuiCol_Text : ImGuiCol_TextDisabled));
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+        ImGui::BeginTooltip();
+        ImGui::TextUnformatted(name);
+        if (tip) {
+            ImGui::PushTextWrapPos(ImGui::GetFontSize() * 24.0f);
+            ImGui::TextDisabled("%s", tip);
+            ImGui::PopTextWrapPos();
+        }
+        ImGui::EndTooltip();
+    }
+    return pressed && enabled;
+}
+
+f32 ToolGap() {
+    return std::floor(ImGui::GetStyle().ItemInnerSpacing.x * 0.5f);
+}
+
+bool ControllerCombo(const char* label, edit::EditSession& session, const edit::TrackRow& row,
+                     NoneConfirm& confirm) {
+    wem::Document& document = session.Document();
+    const u32 model = session.ModelIndex();
+    if (model >= document.models.size())
+        return false;
+    const wem::AnimChannel* found = edit::FindChannel(document.models[model], row.target);
+    // A track nothing keys is at None, channel or no channel (CURVE §1.1).
+    const edit::Controller current = found ? edit::ControllerOf(document, model, *found) : edit::Controller::None;
+    bool changed = false;
+    if (ImGui::BeginCombo(label, T(ControllerNameKey(current)))) {
+        for (const edit::Controller controller : kControllers) {
+            const char* refused = ControllerRefusalKey(controller, row.target, row.type);
+            ImGui::BeginDisabled(refused != nullptr);
+            if (ImGui::Selectable(T(ControllerNameKey(controller)), controller == current) && controller != current) {
+                if (controller == edit::Controller::None) {
+                    // None drops the keys everywhere: asked first (§6.2).
+                    confirm.channel = found->id;
+                    confirm.effect = edit::PreviewNone(document, model, found->id);
+                    confirm.name = TrackName(row);
+                } else if (current == edit::Controller::None) {
+                    changed = session.Commit(edit::AnimateTrack(document, model, session.Timeline().clip, row.target,
+                                                                row.type, controller));
+                } else if (found) {
+                    changed = session.Commit(edit::SetController(document, model, found->id, controller));
+                }
+            }
+            ImGui::EndDisabled();
+            if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+                if (refused)
+                    ImGui::SetTooltip("%s", T(refused));
+                else if (current == edit::Controller::None && controller != edit::Controller::None)
+                    ImGui::SetTooltip("%s", T("ctrl.animate.tip"));
+            }
+        }
+        ImGui::EndCombo();
+    }
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("%s", T("ctrl.applies_everywhere"));
+    return changed;
+}
+
+f32 ControllerComboWidth() {
+    f32 widest = ImGui::CalcTextSize(T(ControllerNameKey(edit::Controller::Mixed))).x;
+    for (const edit::Controller controller : kControllers)
+        widest = std::max(widest, ImGui::CalcTextSize(T(ControllerNameKey(controller))).x);
+    return widest + ImGui::GetFrameHeight() + ImGui::GetStyle().FramePadding.x * 2.0f;
+}
+
+bool BuildNoneConfirm(edit::EditSession& session, NoneConfirm& confirm) {
+    char title[128];
+    std::snprintf(title, sizeof(title), "%s%s", T("ctrl.none.remove"), kNoneConfirmId);
+    if (confirm.channel != edit::kNoChannel && !ImGui::IsPopupOpen(title))
+        ImGui::OpenPopup(title);
+    bool changed = false;
+    if (ImGui::BeginPopupModal(title, nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings)) {
+        char text[256];
+        std::snprintf(text, sizeof(text), T("ctrl.none.confirm"), static_cast<int>(confirm.effect.keys),
+                      confirm.name.c_str(), static_cast<int>(confirm.effect.clips));
+        ImGui::TextUnformatted(text);
+        if (ImGui::Button(T("ctrl.none.remove"))) {
+            changed = session.Commit(
+                edit::SetController(session.Document(), session.ModelIndex(), confirm.channel, edit::Controller::None));
+            confirm = {};
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::SameLine();
+        if (ImGui::Button(T("app.cancel")) || ImGui::IsKeyPressed(ImGuiKey_Escape)) {
+            confirm = {};
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::EndPopup();
+    } else if (confirm.channel != edit::kNoChannel && !ImGui::IsPopupOpen(title)) {
+        confirm = {};
+    }
+    return changed;
+}
+
+bool ValueField(const char* label, const edit::TrackRow& row, std::vector<u8>& value, EulerHold& euler) {
+    const usize size = wem::geom::AttrTypeSize(row.type);
+    if (value.size() != size)
+        return false;
+    switch (row.type) {
+    case wem::geom::AttrType::Quat: {
+        Quaternion q{};
+        std::memcpy(&q, value.data(), sizeof(q));
+        if (!euler.valid ||
+            (!ImGui::IsAnyItemActive() && !SameRotation(edit::QuatOfEuler(euler.degrees * kDegToRad), q))) {
+            euler.degrees = edit::EulerOf(q) * kRadToDeg;
+            euler.valid = true;
+        }
+        Vector3f degrees = euler.degrees;
+        if (!ImGui::DragFloat3(label, degrees.data.data(), 0.5f, 0.0f, 0.0f, "%.2f\xC2\xB0"))
+            return false;
+        euler.degrees = degrees;
+        const Quaternion out = edit::QuatOfEuler(degrees * kDegToRad);
+        std::memcpy(value.data(), &out, sizeof(out));
+        return true;
+    }
+    case wem::geom::AttrType::U32: {
+        u32 frame = 0;
+        std::memcpy(&frame, value.data(), sizeof(frame));
+        i32 whole = static_cast<i32>(frame);
+        if (!ImGui::DragInt(label, &whole, 0.1f, 0, 0x7FFFFFFF))
+            return false;
+        frame = static_cast<u32>(std::max(whole, 0));
+        std::memcpy(value.data(), &frame, sizeof(frame));
+        return true;
+    }
+    case wem::geom::AttrType::F32x3:
+        if (row.target.channel == wem::Channel::Color) {
+            f32 rgb[3] = {};
+            std::memcpy(rgb, value.data(), sizeof(rgb));
+            if (!ImGui::ColorEdit3(label, rgb, ImGuiColorEditFlags_Float | ImGuiColorEditFlags_HDR))
+                return false;
+            std::memcpy(value.data(), rgb, sizeof(rgb));
+            return true;
+        }
+        [[fallthrough]];
+    default: {
+        if (row.type == wem::geom::AttrType::F32 && row.target.channel == wem::Channel::Visibility) {
+            f32 v = 0;
+            std::memcpy(&v, value.data(), sizeof(v));
+            bool visible = v > 0.0f;
+            const bool changed = ImGui::Checkbox(label, &visible);
+            // A fade another tool keyed is neither: shown as it is.
+            if (v != 0.0f && v != 1.0f) {
+                ImGui::SameLine();
+                ImGui::TextDisabled("%.3f", static_cast<double>(v));
+            }
+            if (!changed)
+                return false;
+            v = visible ? 1.0f : 0.0f;
+            std::memcpy(value.data(), &v, sizeof(v));
+            return true;
+        }
+        const i32 components = static_cast<i32>(size / sizeof(f32));
+        if (components < 1 || components > 4)
+            return false;
+        f32 values[4] = {};
+        std::memcpy(values, value.data(), size);
+        if (!ImGui::DragScalarN(label, ImGuiDataType_Float, values, components, 0.01f, nullptr, nullptr, "%.3f"))
+            return false;
+        std::memcpy(value.data(), values, size);
+        return true;
+    }
+    }
+}
+
+} // namespace whiteout::flakes::track_ui

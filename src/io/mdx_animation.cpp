@@ -108,33 +108,16 @@ u32 EvaluateTrackU32(const Track<u32>& track, i32 timeMs, i32 seqStart, i32 seqE
     if (!track.isUsed || track.keyCount == 0)
         return defaultVal;
     auto keys = const_cast<Track<u32>&>(track).keys();
-    const u32* timestamps = track.timestamps.data();
-    i32 count = (i32)track.timestamps.size();
-    if (count == 0)
+    // An integer is held from its "from" key whatever the controller says:
+    // `InterpolateRetained<unsigned int>` writes the frame for a stepped track
+    // and hands the others to empty functions. The "from" key is the float
+    // tracks' (`FindBracket`), so before the window's first key it is the LAST
+    // key, held until the first (EDIT_MODE_CURVE_EDITOR_DESIGN.md §8).
+    const KeyBracket br = FindBracket(track.timestamps.data(), (i32)track.timestamps.size(), timeMs,
+                                      seqStart, seqEnd);
+    if (br.lo < 0 || br.lo >= (i32)keys.size())
         return defaultVal;
-
-    i32 rangeLo = -1, rangeHi = -1;
-    for (i32 i = 0; i < count; i++) {
-        i32 f = (i32)timestamps[i];
-        if (f > seqEnd)
-            break;
-        if (f >= seqStart) {
-            if (rangeLo < 0)
-                rangeLo = i;
-            rangeHi = i;
-        }
-    }
-    if (rangeLo < 0)
-        return defaultVal;
-
-    u32 val = keys[rangeLo];
-    for (i32 i = rangeLo; i <= rangeHi; i++) {
-        if ((i32)timestamps[i] <= timeMs)
-            val = keys[i];
-        else
-            break;
-    }
-    return val;
+    return keys[br.lo];
 }
 
 Matrix44f BindPose3x4ToMatrix44f(const std::array<f32, 12>& bp) {

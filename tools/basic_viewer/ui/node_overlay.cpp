@@ -650,18 +650,8 @@ void NodeOverlay::BeginKeyDrag(edit::EditSession& session, edit::KeyTool tool) {
             std::memcpy(before.data(), kind == edit::kTrsScale ? &at.s : &at.t, sizeof(Vector3f));
         keyBefore_.push_back(std::move(before));
     }
-    // Which renderer node each root is (§5.5): the numbering `toMdx` writes,
-    // resolved on the actor's own hierarchy.
-    keyTargets_.assign(dragRoots_.size(), -1);
-    const auto* adapter =
-        actor ? dynamic_cast<const io::MdxModelAdapter*>(actor->animation.Source().get()) : nullptr;
-    if (adapter) {
-        const wem::MdxExportMap map = wem::MdxExportMapOf(document, model, session.Profile());
-        for (usize i = 0; i < dragRoots_.size(); ++i)
-            if (dragRoots_[i] < map.nodeObjectId.size())
-                keyTargets_[i] =
-                    adapter->Hierarchy().ObjectIdToNodeIndex(static_cast<i32>(map.nodeObjectId[dragRoots_[i]]));
-    }
+    // The live mesh follows the roots (§5.5).
+    ctx_.liveMesh.Begin(ctx_.app, session, dragRoots_);
     keyDragging_ = true;
 }
 
@@ -680,34 +670,9 @@ void NodeOverlay::ApplyKeyDrag(edit::EditSession& session, const Matrix44f& delt
         edit::WriteKey(document, model, keyDrag_.clip, dragRoots_[i], kind, ms, value, keyBefore_[i]);
     }
     session.MarkWritten();
-    WriteOverrides(session);
-}
-
-void NodeOverlay::WriteOverrides(const edit::EditSession& session) {
-    model::Actor* actor = ctx_.app.Playback().FocusActor();
-    if (!actor)
-        return;
-    // The markers' own pose, so mesh and markers agree; the space half of
-    // `DocumentToRender`, without the actor's world, which the request adds.
-    const edit::NodePose& pose = PoseAtPlayhead(session, *actor);
-    const Matrix44f space = edit::DocumentToRender(Matrix44f::identity(), 1.0f, session.Document().space);
-    const Matrix44f back = Matrix44f::inverse(space);
-    actor->hostOverrides.clear();
-    for (usize i = 0; i < dragRoots_.size() && i < keyTargets_.size(); ++i) {
-        const u32 node = dragRoots_[i];
-        if (keyTargets_[i] < 0 || node >= pose.skin.size())
-            continue;
-        actor->hostOverrides.push_back({keyTargets_[i], back * pose.skin[node] * space, /*replace=*/true});
-    }
-    overridden_ = actor;
-}
-
-void NodeOverlay::ClearOverrides() {
-    model::Actor* actor = ctx_.app.Playback().FocusActor();
-    // A rebuilt actor never had them; the old one went with its overrides.
-    if (overridden_ && actor == overridden_)
-        actor->hostOverrides.clear();
-    overridden_ = nullptr;
+    // The markers' own pose, so mesh and markers agree.
+    if (const model::Actor* actor = ctx_.app.Playback().FocusActor())
+        ctx_.liveMesh.Write(ctx_.app, session, PoseAtPlayhead(session, *actor));
 }
 
 void NodeOverlay::EndKeyDrag(edit::EditSession& session) {
@@ -715,14 +680,16 @@ void NodeOverlay::EndKeyDrag(edit::EditSession& session) {
         return;
     if (moved_) {
         session.Commit(edit::DiffClips(session.Document(), session.ModelIndex(), keyDrag_.before));
-        // The mesh keeps the drag's pose until the rebuild takes over (§5.5).
-        overriddenGeneration_ = session.Generation();
-        overriddenAt_ = ctx_.app.Edit().PlayheadTime();
     } else {
         edit::CancelKeyDrag(session.Document(), session.ModelIndex(), keyDrag_);
-        ClearOverrides();
+        ctx_.liveMesh.Clear(ctx_.app);
     }
     session.MarkWritten();
+    // The mesh keeps the drag's pose until the rebuild takes over (§5.5): held
+    // at the generation after the release's own write, or the next frame would
+    // take that write for a newer edit and let them go.
+    if (moved_)
+        ctx_.liveMesh.Hold(session, ctx_.app.Edit().PlayheadTime());
     keyDragging_ = false;
     keyDrag_ = {};
     keyFrames_.clear();
@@ -736,7 +703,7 @@ void NodeOverlay::CancelKeyDrag(edit::EditSession& session) {
         edit::CancelKeyDrag(session.Document(), session.ModelIndex(), keyDrag_);
         session.MarkWritten();
     }
-    ClearOverrides();
+    ctx_.liveMesh.Clear(ctx_.app);
     keyDragging_ = false;
     keyDrag_ = {};
     keyFrames_.clear();
@@ -969,17 +936,8 @@ void NodeOverlay::Build() {
 
     // Overrides held past a release (§5.5): the rebuild's new actor never had
     // them, and an undo, a playhead move or leaving the workspace means they
-    // no longer show the document.
-    if (overridden_ && !keyDragging_) {
-        const edit::PoseTime now = app.Edit().PlayheadTime();
-        const bool moved = !session || session->Generation() != overriddenGeneration_ ||
-                           now.clip != overriddenAt_.clip || now.ms != overriddenAt_.ms ||
-                           now.globalMs != overriddenAt_.globalMs;
-        if (actor != overridden_)
-            overridden_ = nullptr;
-        else if (moved || state.workspace != Workspace::Animations || state.mode != ViewerMode::Edit)
-            ClearOverrides();
-    }
+    // no longer show the document. Whoever's drag wrote them.
+    ctx_.liveMesh.Tick(app, session, state.workspace == Workspace::Animations && state.mode == ViewerMode::Edit);
 
     // Another document's buffer, or none: a pick waiting for a parent belongs
     // to the selection it was begun on.

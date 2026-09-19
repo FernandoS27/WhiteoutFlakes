@@ -10,6 +10,7 @@
 #include "ui/animation_manager.h"
 #include "ui/animation_panel.h"
 #include "ui/animation_timeline.h"
+#include "ui/curve_editor.h"
 #include "ui/key_properties.h"
 #include "ui/animation_window.h"
 #include "ui/export_dialogs.h"
@@ -76,6 +77,9 @@ private:
     /// File ▸ Close Editor and its confirmation: discarding the buffer reloads
     /// the file from disk, so it asks when the journal is non-empty (§2.1).
     void BuildCloseEditorModal();
+    /// The `edit-curves*` shots (OpenPanelForShot): @p stand is the clip on
+    /// the timeline and @p best the node with the most transform keys in it.
+    bool OpenCurvesForShot(std::string_view panel, u32 stand, u32 best);
 
     // Declaration order is construction order: each panel takes the ones above it.
     UiContext ctx_;
@@ -89,6 +93,10 @@ private:
     /// Manage Animations (EDIT_MODE_ANIMATIONS_DESIGN.md §7), which the menu
     /// strip and the ribbon's Tools group both open.
     AnimationManager animationManager_;
+    /// Key Properties and the Curve Editor's windows (EDIT_MODE_CURVE_EDITOR_
+    /// DESIGN.md §3), before the menus, the ribbon and the panel that open them.
+    KeyProperties keyProperties_;
+    CurveEditor curveEditor_;
     MenuBar menuBar_;
     /// The label in the 3D view's corner and every display option behind it.
     ViewportMenu viewportMenu_;
@@ -101,10 +109,9 @@ private:
     NodeListWindow nodeList_;
     /// The Materials workspace's right-edge panel, in the inspector's frame.
     MaterialPanel materialPanel_;
-    /// The Animations workspace: its (empty) right-edge panel, Key Properties,
-    /// and the timeline under the view, which opens it.
+    /// The Animations workspace: its right-edge panel and the timeline under
+    /// the view.
     AnimationPanel animationPanel_;
-    KeyProperties keyProperties_;
     AnimationTimeline animationTimeline_;
     /// Last: it hosts the menus and drives every panel above it.
     Ribbon ribbon_;

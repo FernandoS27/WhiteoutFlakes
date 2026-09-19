@@ -13,6 +13,7 @@
 #include "renderer/render_service.h"
 #include "ui/animation_manager.h"
 #include "ui/animation_window.h"
+#include "ui/curve_editor.h"
 #include "ui/export_dialogs.h"
 #include "ui/material_panel.h"
 #include "ui/menu_bar.h"
@@ -97,11 +98,11 @@ void Tip(const char* key) {
 Ribbon::Ribbon(UiContext& ctx, MenuBar& menus, AnimationWindow& animationWindow, OpenDialog& openDialog,
                ExportDialogs& exportDialogs, ExportWindow& exportWindow, SettingsWindow& settings,
                NodeOverlay& nodeOverlay, NodeListWindow& nodeList, MaterialPanel& materialPanel,
-               AnimationManager& animationManager)
+               AnimationManager& animationManager, CurveEditor& curveEditor)
     : ctx_(ctx), menus_(menus), animationWindow_(animationWindow), openDialog_(openDialog),
       exportDialogs_(exportDialogs), exportWindow_(exportWindow), settings_(settings),
       nodeOverlay_(nodeOverlay), nodeList_(nodeList), materialPanel_(materialPanel),
-      animationManager_(animationManager) {}
+      animationManager_(animationManager), curveEditor_(curveEditor) {}
 
 bool Ribbon::ShotHolds(const char* popupId) const {
     return shotPopupId_ && std::strcmp(shotPopupId_, popupId) == 0;
@@ -864,6 +865,13 @@ void Ribbon::BuildToolsGroup() {
             if (ui::RibbonButton("##extentsbtn", ui::Icon::Extents, i18n::tr("ribbon.extents")))
                 ctx_.app.Edit().RecomputeExtents();
             Tip("ribbon.extents.tip");
+            // The Curve Editor, in the workspace whose curves it edits
+            // (EDIT_MODE_CURVE_EDITOR_DESIGN.md §3.1).
+            if (ActiveWorkspace() == Workspace::Animations) {
+                if (ui::RibbonButton("##curveeditorbtn", ui::Icon::Curve, i18n::tr("ribbon.curve_editor")))
+                    curveEditor_.OpenTool();
+                Tip("ribbon.curve_editor.tip");
+            }
         }
     });
 }

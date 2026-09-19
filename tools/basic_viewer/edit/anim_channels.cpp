@@ -1,0 +1,320 @@
+#include "edit/anim_channels.h"
+
+#include <whiteout/models/wem/native/mdx_native.h>
+
+#include <algorithm>
+#include <variant>
+
+namespace whiteout::flakes::edit {
+
+namespace {
+
+using Kind = wem::TrackTarget::Kind;
+using wem::Channel;
+using Type = wem::geom::AttrType;
+
+wem::TrackTarget NodeTarget(u32 node, Channel channel, u32 sub = 0) {
+    wem::TrackTarget target;
+    target.kind = Kind::Node;
+    target.node = node;
+    target.channel = channel;
+    target.sub = sub;
+    return target;
+}
+
+wem::TrackTarget MaterialTarget(Kind kind, wem::ProfileId profile, u32 slot, u32 sub, Channel channel) {
+    wem::TrackTarget target;
+    target.kind = kind;
+    target.material.profile = profile;
+    target.material.slot = slot;
+    target.material.look = 0;
+    target.sub = sub;
+    target.channel = channel;
+    return target;
+}
+
+wem::TrackTarget SectionTarget(u32 mesh, Channel channel) {
+    wem::TrackTarget target;
+    target.kind = Kind::Section;
+    target.mesh = mesh;
+    target.sub = 0;
+    target.channel = channel;
+    return target;
+}
+
+TrackRow Row(const wem::TrackTarget& target, Type type, const char* name, const char* section) {
+    TrackRow row;
+    row.target = target;
+    row.type = type;
+    row.nameKey = name;
+    row.sectionKey = section;
+    return row;
+}
+
+/// Each row joined to the channel that names it, if one does.
+std::vector<TrackRow> Joined(const wem::Model& model, std::vector<TrackRow> rows) {
+    for (TrackRow& row : rows)
+        if (const wem::AnimChannel* channel = FindChannel(model, row.target))
+            row.channel = channel->id;
+    return rows;
+}
+
+void AddEmitterProperty(std::vector<TrackRow>& rows, u32 node, u32 property, const char* name,
+                        const char* section) {
+    rows.push_back(Row(NodeTarget(node, Channel::EmitterProperty, wem::EmitterPropertySub(property)), Type::F32,
+                       name, section));
+}
+
+const wem::native::MdxLayer* NativeLayer(const wem::Material& material, u32 ordinal) {
+    const auto* block = std::get_if<wem::native::MdxMaterial>(&material.Native());
+    return block && ordinal < block->layers.size() ? &block->layers[ordinal] : nullptr;
+}
+
+} // namespace
+
+bool SameTarget(const wem::TrackTarget& a, const wem::TrackTarget& b) {
+    if (a.kind != b.kind || a.sub != b.sub || a.channel != b.channel)
+        return false;
+    switch (a.kind) {
+    case Kind::Node:
+        return a.node == b.node;
+    case Kind::Section:
+        return a.mesh == b.mesh;
+    case Kind::MaterialLayer:
+    case Kind::MaterialFeature:
+        return a.material.profile == b.material.profile && a.material.slot == b.material.slot &&
+               a.material.look == b.material.look;
+    default:
+        return false;
+    }
+}
+
+const wem::AnimChannel* FindChannel(const wem::Model& model, const wem::TrackTarget& target) {
+    for (const wem::AnimChannel& channel : model.animChannels.channels)
+        if (SameTarget(channel.target, target))
+            return &channel;
+    return nullptr;
+}
+
+std::vector<TrackRow> NodeTracks(const wem::Document& document, u32 model, u32 node) {
+    std::vector<TrackRow> rows;
+    if (model >= document.models.size() || node >= document.models[model].nodes.size())
+        return rows;
+    const wem::Model& source = document.models[model];
+    const wem::NodeKind kind = source.nodes.nodes[node].kind;
+    constexpr const char* kTransform = "animpanel.section.transform";
+    constexpr const char* kVisibility = "animpanel.section.visibility";
+
+    // A camera is not in the hierarchy: its translation keys add to its
+    // position, and it has no rotation or scale track (KCTR alone crosses).
+    rows.push_back(Row(NodeTarget(node, Channel::Translation), Type::F32x3, "track.position", kTransform));
+    if (kind != wem::NodeKind::Camera) {
+        rows.push_back(Row(NodeTarget(node, Channel::Rotation), Type::Quat, "track.rotation", kTransform));
+        rows.push_back(Row(NodeTarget(node, Channel::Scale), Type::F32x3, "track.scale", kTransform));
+    }
+
+    switch (kind) {
+    case wem::NodeKind::Attachment:
+        rows.push_back(Row(NodeTarget(node, Channel::Visibility), Type::F32, "track.visibility", kVisibility));
+        break;
+    case wem::NodeKind::Light: {
+        constexpr const char* kLight = "animpanel.section.light";
+        rows.push_back(Row(NodeTarget(node, Channel::Visibility), Type::F32, "track.visibility", kVisibility));
+        rows.push_back(Row(NodeTarget(node, Channel::Color), Type::F32x3, "edit.panel.color", kLight));
+        rows.push_back(Row(NodeTarget(node, Channel::Intensity), Type::F32, "edit.panel.intensity", kLight));
+        rows.push_back(Row(NodeTarget(node, Channel::AttenuationStart), Type::F32, "edit.panel.atten_start", kLight));
+        rows.push_back(Row(NodeTarget(node, Channel::AttenuationEnd), Type::F32, "edit.panel.atten_end", kLight));
+        rows.push_back(Row(NodeTarget(node, Channel::Color, 1), Type::F32x3, "track.ambient_color", kLight));
+        rows.push_back(Row(NodeTarget(node, Channel::Intensity, 1), Type::F32, "track.ambient_intensity", kLight));
+        break;
+    }
+    case wem::NodeKind::Wc3ParticleEmitter1: {
+        constexpr const char* kParticles = "animpanel.section.particles";
+        using P = wem::Wc3Particle1Property;
+        rows.push_back(Row(NodeTarget(node, Channel::Visibility), Type::F32, "track.visibility", kVisibility));
+        AddEmitterProperty(rows, node, static_cast<u32>(P::EmissionRate), "edit.field.emission_rate", kParticles);
+        AddEmitterProperty(rows, node, static_cast<u32>(P::Gravity), "edit.field.gravity", kParticles);
+        AddEmitterProperty(rows, node, static_cast<u32>(P::Longitude), "edit.field.longitude", kParticles);
+        AddEmitterProperty(rows, node, static_cast<u32>(P::Latitude), "edit.field.latitude", kParticles);
+        AddEmitterProperty(rows, node, static_cast<u32>(P::Lifespan), "edit.field.lifespan", kParticles);
+        AddEmitterProperty(rows, node, static_cast<u32>(P::Speed), "edit.field.speed", kParticles);
+        break;
+    }
+    case wem::NodeKind::Wc3ParticleEmitter2: {
+        constexpr const char* kParticles = "animpanel.section.particles";
+        using P = wem::Wc3Particle2Property;
+        rows.push_back(Row(NodeTarget(node, Channel::Visibility), Type::F32, "track.visibility", kVisibility));
+        AddEmitterProperty(rows, node, static_cast<u32>(P::Speed), "edit.field.speed", kParticles);
+        AddEmitterProperty(rows, node, static_cast<u32>(P::Variation), "edit.field.variation", kParticles);
+        AddEmitterProperty(rows, node, static_cast<u32>(P::Latitude), "edit.field.latitude", kParticles);
+        AddEmitterProperty(rows, node, static_cast<u32>(P::Gravity), "edit.field.gravity", kParticles);
+        AddEmitterProperty(rows, node, static_cast<u32>(P::EmissionRate), "edit.field.emission_rate", kParticles);
+        AddEmitterProperty(rows, node, static_cast<u32>(P::Width), "edit.field.width", kParticles);
+        AddEmitterProperty(rows, node, static_cast<u32>(P::Length), "edit.field.length", kParticles);
+        break;
+    }
+    case wem::NodeKind::Wc3RibbonEmitter: {
+        constexpr const char* kRibbon = "animpanel.section.ribbon";
+        using P = wem::Wc3RibbonProperty;
+        rows.push_back(Row(NodeTarget(node, Channel::Visibility), Type::F32, "track.visibility", kVisibility));
+        rows.push_back(Row(NodeTarget(node, Channel::Color), Type::F32x3, "edit.panel.color", kRibbon));
+        rows.push_back(Row(NodeTarget(node, Channel::Alpha), Type::F32, "edit.field.alpha", kRibbon));
+        rows.push_back(Row(NodeTarget(node, Channel::TextureIndex), Type::U32, "edit.field.texture_slot", kRibbon));
+        AddEmitterProperty(rows, node, static_cast<u32>(P::HeightAbove), "edit.field.height_above", kRibbon);
+        AddEmitterProperty(rows, node, static_cast<u32>(P::HeightBelow), "edit.field.height_below", kRibbon);
+        break;
+    }
+    default:
+        // A bone, a helper, an event and a collision shape have their
+        // transform alone: a bone hides what it carries through its geosets.
+        break;
+    }
+    return Joined(source, std::move(rows));
+}
+
+std::vector<TrackRow> MaterialTracks(const wem::Document& document, u32 model, wem::ProfileId profile,
+                                     u32 slot) {
+    std::vector<TrackRow> rows;
+    if (model >= document.models.size())
+        return rows;
+    const wem::Model& source = document.models[model];
+    const wem::Material* material = wem::Resolve(source, slot, profile);
+    if (!material)
+        return rows;
+    const wem::CommonMaterial& common = material->Common();
+    // A layer track names the layer's position in the stack its profile keeps,
+    // which is its index in the native block (`ImportMaterial`). The common
+    // view's ordinals are not layers for a PBR body: they are its slots, and
+    // one HD layer sets six of them.
+    const auto* block = std::get_if<wem::native::MdxMaterial>(&material->Native());
+    const u32 layers = block ? static_cast<u32>(block->layers.size()) : common.ordinalCount();
+    for (u32 ordinal = 0; ordinal < layers; ++ordinal) {
+        const auto layer = [&](Channel channel) {
+            return MaterialTarget(Kind::MaterialLayer, profile, slot, ordinal, channel);
+        };
+        rows.push_back(Row(layer(Channel::Alpha), Type::F32, "track.alpha", "track.layer"));
+        rows.push_back(Row(layer(Channel::TextureIndex), Type::U32, "track.texture", "track.layer"));
+        // Emissive gain where the layer's block holds one, as the Materials form
+        // shows it (HD, Crystal and SD on HD) — and wherever something keys it.
+        const wem::native::MdxLayer* native = NativeLayer(*material, ordinal);
+        const bool reforged = native && (native->isHd || native->shaderType == wem::native::MdxShaderType::SDOnHD);
+        if (reforged || FindChannel(source, layer(Channel::Emissive)))
+            rows.push_back(Row(layer(Channel::Emissive), Type::F32, "track.emissive", "track.layer"));
+
+        for (const wem::MaterialFeature& feature : common.features) {
+            if (feature.layer != ordinal)
+                continue;
+            const auto of = [&](Channel channel) {
+                return MaterialTarget(Kind::MaterialFeature, profile, slot, feature.id, channel);
+            };
+            if (feature.kind() == wem::FeatureKind::Fresnel) {
+                rows.push_back(Row(of(Channel::Color), Type::F32x3, "track.fresnel_color", "track.fresnel"));
+                rows.push_back(Row(of(Channel::Alpha), Type::F32, "track.fresnel_opacity", "track.fresnel"));
+                rows.push_back(Row(of(Channel::Weight), Type::F32, "track.fresnel_team", "track.fresnel"));
+            } else if (feature.kind() == wem::FeatureKind::UvAnimation) {
+                constexpr const char* kUv = "track.texture_animation";
+                rows.push_back(Row(of(Channel::UvTranslate), Type::F32x3, "track.uv_translation", kUv));
+                rows.push_back(Row(of(Channel::UvRotate), Type::Quat, "track.uv_rotation", kUv));
+                rows.push_back(Row(of(Channel::UvScale), Type::F32x3, "track.uv_scale", kUv));
+            }
+        }
+    }
+    return Joined(source, std::move(rows));
+}
+
+std::vector<TrackRow> GeosetTracks(const wem::Document& document, u32 model, u32 mesh) {
+    std::vector<TrackRow> rows;
+    if (model >= document.models.size() || mesh >= document.models[model].meshes.size())
+        return rows;
+    rows.push_back(Row(SectionTarget(mesh, Channel::Alpha), Type::F32, "track.alpha", "curves.group.geosets"));
+    rows.push_back(Row(SectionTarget(mesh, Channel::Color), Type::F32x3, "track.color", "curves.group.geosets"));
+    return Joined(document.models[model], std::move(rows));
+}
+
+std::vector<TrackRow> AllTracks(const wem::Document& document, u32 model) {
+    std::vector<TrackRow> rows;
+    if (model >= document.models.size())
+        return rows;
+    const wem::Model& source = document.models[model];
+    const auto append = [&](std::vector<TrackRow> more) {
+        rows.insert(rows.end(), more.begin(), more.end());
+    };
+    for (u32 node = 0; node < source.nodes.size(); ++node)
+        append(NodeTracks(document, model, node));
+    for (const wem::ProfileMaterialSet& set : source.profileSets)
+        for (u32 slot = 0; slot < source.materialSlots.size(); ++slot)
+            append(MaterialTracks(document, model, set.profile, slot));
+    for (u32 mesh = 0; mesh < source.meshes.size(); ++mesh)
+        append(GeosetTracks(document, model, mesh));
+    return rows;
+}
+
+std::vector<u32> UnlistedChannels(const wem::Document& document, u32 model) {
+    std::vector<u32> unlisted;
+    if (model >= document.models.size())
+        return unlisted;
+    const std::vector<TrackRow> rows = AllTracks(document, model);
+    for (const wem::AnimChannel& channel : document.models[model].animChannels.channels) {
+        const bool claimed = std::any_of(rows.begin(), rows.end(), [&](const TrackRow& row) {
+            return row.channel == channel.id && row.type == channel.valueType;
+        });
+        if (!claimed)
+            unlisted.push_back(channel.id);
+    }
+    return unlisted;
+}
+
+std::optional<TrackRow> RowOf(const wem::Document& document, u32 model, const wem::TrackTarget& target) {
+    std::vector<TrackRow> rows;
+    switch (target.kind) {
+    case Kind::Node:
+        rows = NodeTracks(document, model, target.node);
+        break;
+    case Kind::MaterialLayer:
+    case Kind::MaterialFeature:
+        rows = MaterialTracks(document, model, target.material.profile, target.material.slot);
+        break;
+    case Kind::Section:
+        rows = GeosetTracks(document, model, target.mesh);
+        break;
+    default:
+        break;
+    }
+    for (const TrackRow& row : rows)
+        if (SameTarget(row.target, target))
+            return row;
+    return std::nullopt;
+}
+
+TrackRow RowOfChannel(const wem::Document& document, u32 model, const wem::AnimChannel& channel) {
+    if (std::optional<TrackRow> row = RowOf(document, model, channel.target); row && row->type == channel.valueType) {
+        row->channel = channel.id;
+        return *row;
+    }
+    TrackRow other = Row(channel.target, channel.valueType, "", "curves.group.other");
+    other.channel = channel.id;
+    return other;
+}
+
+std::string DescribeTarget(const wem::TrackTarget& target) {
+    std::string out = wem::ToString(target.kind);
+    switch (target.kind) {
+    case Kind::Node:
+        out += " " + std::to_string(target.node);
+        break;
+    case Kind::Section:
+        out += " " + std::to_string(target.mesh);
+        break;
+    case Kind::MaterialLayer:
+    case Kind::MaterialFeature:
+        out += std::string(" ") + wem::ToString(target.material.profile) + " slot " +
+               std::to_string(target.material.slot);
+        break;
+    default:
+        break;
+    }
+    out += " sub " + std::to_string(target.sub) + " " + wem::ToString(target.channel);
+    return out;
+}
+
+} // namespace whiteout::flakes::edit

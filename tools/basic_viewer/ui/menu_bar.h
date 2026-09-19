@@ -9,6 +9,7 @@
 namespace whiteout::flakes {
 
 class AnimationManager;
+class CurveEditor;
 class ExportDialogs;
 class ExportWindow;
 class OpenDialog;
@@ -18,7 +19,7 @@ struct UiContext;
 class MenuBar {
 public:
     MenuBar(UiContext& ctx, OpenDialog& openDialog, ExportDialogs& exportDialogs, ExportWindow& exportWindow,
-            SettingsWindow& settings, AnimationManager& animationManager);
+            SettingsWindow& settings, AnimationManager& animationManager, CurveEditor& curveEditor);
 
     /// Inside the ribbon's menu row.
     void BuildStrip();
@@ -43,6 +44,7 @@ private:
     ExportWindow& exportWindow_;
     SettingsWindow& settings_;
     AnimationManager& animationManager_;
+    CurveEditor& curveEditor_;
     bool showLogConsole_ = false;
     const char* shotMenuKey_ = nullptr;
 };

@@ -548,6 +548,25 @@ void DrawScaleBoxes(ImDrawList* dl, ImVec2 c, f32 s, ImU32 col) {
     dl->AddTriangleFilled(tip, ImVec2(tip.x - head, tip.y), ImVec2(tip.x, tip.y + head), col);
 }
 
+/// A slow rise, a steep middle and a slow top, with a key and its handles on it.
+void DrawCurve(ImDrawList* dl, ImVec2 c, f32 s, ImU32 col) {
+    const f32 th = Stroke(s);
+    const f32 r = s * kUnit;
+    // A slow rise, a steep middle and a slow top: what a curve editor draws.
+    const ImVec2 from(c.x - r, c.y + r * 0.8f);
+    const ImVec2 to(c.x + r, c.y - r * 0.8f);
+    dl->PathLineTo(from);
+    dl->PathBezierCubicCurveTo(ImVec2(c.x - r * 0.1f, from.y), ImVec2(c.x + r * 0.1f, to.y), to);
+    dl->PathStroke(col, ImDrawFlags_None, th);
+    // The key in the middle and its handles: a line through it, a dot at each end.
+    const ImVec2 left(c.x - r * 0.55f, c.y + r * 0.55f);
+    const ImVec2 right(c.x + r * 0.55f, c.y - r * 0.55f);
+    dl->AddLine(left, right, col, th * 0.6f);
+    dl->AddCircleFilled(left, th * 1.1f, col);
+    dl->AddCircleFilled(right, th * 1.1f, col);
+    dl->AddRectFilled(ImVec2(c.x - th * 1.4f, c.y - th * 1.4f), ImVec2(c.x + th * 1.4f, c.y + th * 1.4f), col);
+}
+
 /// Corner brackets round a solid box: a model and the bounds it is measured to,
 /// framed the way a viewfinder frames what it measures.
 void DrawExtents(ImDrawList* dl, ImVec2 c, f32 s, ImU32 col) {
@@ -580,6 +599,198 @@ void DrawExtents(ImDrawList* dl, ImVec2 c, f32 s, ImU32 col) {
     face(top, upperRight, c, upperLeft);
     face(c, upperRight, lowerRight, bottom);
     face(c, bottom, lowerLeft, upperLeft);
+}
+
+// The Curve Editor's. A key is the graph's dot rather than the timeline's
+// diamond, so the toolbar reads as being about what is under it.
+
+f32 KeyDot(f32 s) {
+    return std::max(1.6f, s * 0.07f);
+}
+
+/// A filled head at @p tip pointing along the unit @p d.
+void FillHead(ImDrawList* dl, ImVec2 tip, ImVec2 d, f32 s, ImU32 col) {
+    const ImVec2 n(-d.y, d.x);
+    const f32 hl = s * 0.13f;
+    const f32 hw = s * 0.09f;
+    dl->AddTriangleFilled(tip, ImVec2(tip.x - d.x * hl + n.x * hw, tip.y - d.y * hl + n.y * hw),
+                          ImVec2(tip.x - d.x * hl - n.x * hw, tip.y - d.y * hl - n.y * hw), col);
+}
+
+/// A key and an arrow pointing away from it along each of @p dirs.
+void DrawMoveKeys(ImDrawList* dl, ImVec2 c, f32 s, ImU32 col, std::initializer_list<ImVec2> dirs) {
+    const f32 th = Stroke(s);
+    dl->AddCircleFilled(c, s * 0.08f, col);
+    for (const ImVec2& d : dirs) {
+        const ImVec2 tip(c.x + d.x * s * kUnit, c.y + d.y * s * kUnit);
+        dl->AddLine(ImVec2(c.x + d.x * s * 0.08f, c.y + d.y * s * 0.08f),
+                    ImVec2(tip.x - d.x * s * 0.1f, tip.y - d.y * s * 0.1f), col, th);
+        FillHead(dl, tip, d, s, col);
+    }
+}
+
+/// A double arrow between two bars across @p d: a span stretched along it.
+void DrawScaleSpan(ImDrawList* dl, ImVec2 c, f32 s, ImU32 col, ImVec2 d) {
+    const f32 th = Stroke(s);
+    const f32 r = s * kUnit;
+    const f32 bar = s * 0.20f;
+    const ImVec2 n(-d.y, d.x);
+    for (const f32 side : {-1.0f, 1.0f}) {
+        const ImVec2 at(c.x + d.x * r * side, c.y + d.y * r * side);
+        dl->AddLine(ImVec2(at.x - n.x * bar, at.y - n.y * bar), ImVec2(at.x + n.x * bar, at.y + n.y * bar), col, th);
+        const ImVec2 tip(c.x + d.x * (r - th * 1.6f) * side, c.y + d.y * (r - th * 1.6f) * side);
+        FillHead(dl, tip, ImVec2(d.x * side, d.y * side), s, col);
+    }
+    const f32 shaft = r - th * 1.6f - s * 0.1f;
+    dl->AddLine(ImVec2(c.x - d.x * shaft, c.y - d.y * shaft), ImVec2(c.x + d.x * shaft, c.y + d.y * shaft), col, th);
+}
+
+/// A handle through @p key along the unit @p d: a thin line, a square at each end.
+void DrawHandle(ImDrawList* dl, ImVec2 key, ImVec2 d, f32 arm, f32 s, ImU32 col) {
+    const f32 th = Stroke(s);
+    const ImVec2 lo(key.x - d.x * arm, key.y - d.y * arm);
+    const ImVec2 hi(key.x + d.x * arm, key.y + d.y * arm);
+    dl->AddLine(lo, hi, col, th * 0.75f);
+    const f32 h = std::max(1.2f, s * 0.045f);
+    dl->AddRectFilled(ImVec2(lo.x - h, lo.y - h), ImVec2(lo.x + h, lo.y + h), col);
+    dl->AddRectFilled(ImVec2(hi.x - h, hi.y - h), ImVec2(hi.x + h, hi.y + h), col);
+}
+
+/// A key and the curve through it as @p icon's tangents leave it: a corner
+/// (linear); a bend along a slanted handle (smooth); or a rounded top along a
+/// level one (flat), a peak so that the level handle is what the eye finds.
+void DrawTangents(ImDrawList* dl, Icon icon, ImVec2 c, f32 s, ImU32 col) {
+    const f32 th = Stroke(s);
+    const f32 r = s * kUnit;
+    if (icon == Icon::TangentFlat) {
+        const ImVec2 key(c.x, c.y - r * 0.35f);
+        for (const f32 side : {-1.0f, 1.0f}) {
+            const ImVec2 foot(c.x + side * r, c.y + r * 0.8f);
+            dl->PathLineTo(foot);
+            dl->PathBezierCubicCurveTo(ImVec2(foot.x - side * r * 0.25f, key.y), ImVec2(key.x + side * r * 0.35f, key.y),
+                                       key);
+            dl->PathStroke(col, ImDrawFlags_None, th);
+        }
+        DrawHandle(dl, key, ImVec2(1.0f, 0.0f), r * 0.75f, s, col);
+        dl->AddCircleFilled(key, s * 0.08f, col);
+        return;
+    }
+    const ImVec2 k[3] = {ImVec2(c.x - r, c.y + r * 0.8f), ImVec2(c.x - r * 0.2f, c.y - r * 0.2f),
+                         ImVec2(c.x + r, c.y - r * 0.55f)};
+    if (icon == Icon::TangentLinear) {
+        dl->PathLineTo(k[0]);
+        dl->PathLineTo(k[1]);
+        dl->PathLineTo(k[2]);
+        dl->PathStroke(col, ImDrawFlags_None, th);
+    } else {
+        // Catmull-Rom through the three, as Smooth sets them: one-sided at the ends.
+        const ImVec2 m[3] = {ImVec2(k[1].x - k[0].x, k[1].y - k[0].y),
+                             ImVec2((k[2].x - k[0].x) * 0.5f, (k[2].y - k[0].y) * 0.5f),
+                             ImVec2(k[2].x - k[1].x, k[2].y - k[1].y)};
+        dl->PathLineTo(k[0]);
+        for (i32 i = 0; i < 2; ++i)
+            dl->PathBezierCubicCurveTo(ImVec2(k[i].x + m[i].x / 3.0f, k[i].y + m[i].y / 3.0f),
+                                       ImVec2(k[i + 1].x - m[i + 1].x / 3.0f, k[i + 1].y - m[i + 1].y / 3.0f), k[i + 1]);
+        dl->PathStroke(col, ImDrawFlags_None, th);
+        const f32 len = std::sqrt(m[1].x * m[1].x + m[1].y * m[1].y);
+        DrawHandle(dl, k[1], ImVec2(m[1].x / len, m[1].y / len), r * 0.75f, s, col);
+    }
+    dl->AddCircleFilled(k[1], s * 0.08f, col);
+}
+
+void DrawCurveTool(ImDrawList* dl, Icon icon, ImVec2 c, f32 s, ImU32 col) {
+    const f32 th = Stroke(s);
+    const f32 r = s * kUnit;
+    switch (icon) {
+    case Icon::MoveKeys:
+        DrawMoveKeys(dl, c, s, col, {ImVec2(1, 0), ImVec2(-1, 0), ImVec2(0, 1), ImVec2(0, -1)});
+        break;
+    case Icon::MoveKeysTime:
+        DrawMoveKeys(dl, c, s, col, {ImVec2(1, 0), ImVec2(-1, 0)});
+        break;
+    case Icon::MoveKeysValue:
+        DrawMoveKeys(dl, c, s, col, {ImVec2(0, 1), ImVec2(0, -1)});
+        break;
+    case Icon::AddKey: {
+        // A curve along the bottom, a key on it, and the plus above to its right.
+        const ImVec2 from(c.x - r, c.y + r * 0.75f);
+        const ImVec2 to(c.x + r, c.y + r * 0.15f);
+        dl->PathLineTo(from);
+        dl->PathBezierCubicCurveTo(ImVec2(c.x - r * 0.3f, from.y), ImVec2(c.x + r * 0.2f, to.y), to);
+        dl->PathStroke(col, ImDrawFlags_None, th);
+        dl->AddCircleFilled(ImVec2(c.x - r * 0.22f, c.y + r * 0.58f), s * 0.085f, col);
+        const ImVec2 plus(c.x + r * 0.42f, c.y - r * 0.5f);
+        const f32 arm = r * 0.5f;
+        dl->AddLine(ImVec2(plus.x - arm, plus.y), ImVec2(plus.x + arm, plus.y), col, th * 1.1f);
+        dl->AddLine(ImVec2(plus.x, plus.y - arm), ImVec2(plus.x, plus.y + arm), col, th * 1.1f);
+        break;
+    }
+    case Icon::ScaleTime:
+        DrawScaleSpan(dl, c, s, col, ImVec2(1, 0));
+        break;
+    case Icon::ScaleValues:
+        DrawScaleSpan(dl, c, s, col, ImVec2(0, 1));
+        break;
+    case Icon::TangentSmooth:
+    case Icon::TangentFlat:
+    case Icon::TangentLinear:
+        DrawTangents(dl, icon, c, s, col);
+        break;
+    case Icon::Normalize: {
+        // The band a normalised curve fills, and one wave touching both edges.
+        const f32 w = s * kWide;
+        dl->AddLine(ImVec2(c.x - w, c.y - r), ImVec2(c.x + w, c.y - r), col, th * 0.7f);
+        dl->AddLine(ImVec2(c.x - w, c.y + r), ImVec2(c.x + w, c.y + r), col, th * 0.7f);
+        const f32 amp = r - th * 1.1f;
+        constexpr i32 kSteps = 20;
+        for (i32 i = 0; i <= kSteps; ++i) {
+            const f32 u = static_cast<f32>(i) / kSteps;
+            dl->PathLineTo(ImVec2(c.x - w * 0.85f + u * w * 1.7f, c.y - amp * std::sin(u * 2.0f * kPi)));
+        }
+        dl->PathStroke(col, ImDrawFlags_None, th);
+        break;
+    }
+    case Icon::FrameKeys: {
+        const f32 arm = s * 0.12f;
+        for (const f32 sx : {-1.0f, 1.0f}) {
+            for (const f32 sy : {-1.0f, 1.0f}) {
+                dl->PathLineTo(ImVec2(c.x + sx * r, c.y + sy * (r - arm)));
+                dl->PathLineTo(ImVec2(c.x + sx * r, c.y + sy * r));
+                dl->PathLineTo(ImVec2(c.x + sx * (r - arm), c.y + sy * r));
+                dl->PathStroke(col, ImDrawFlags_None, th);
+            }
+        }
+        const ImVec2 from(c.x - s * 0.15f, c.y + s * 0.11f);
+        const ImVec2 to(c.x + s * 0.15f, c.y - s * 0.11f);
+        dl->PathLineTo(from);
+        dl->PathBezierCubicCurveTo(ImVec2(c.x, from.y), ImVec2(c.x, to.y), to);
+        dl->PathStroke(col, ImDrawFlags_None, th);
+        dl->AddCircleFilled(from, KeyDot(s), col);
+        dl->AddCircleFilled(to, KeyDot(s), col);
+        break;
+    }
+    case Icon::KeyedOnly:
+        FillKey(dl, c, s * 0.21f, s * 0.28f, col);
+        break;
+    case Icon::Pointer: {
+        // The arrow every desktop draws, on its own grid 11 wide and 19 tall: a
+        // head and a tail apart, since at this size a filled outline closes the
+        // notch between them.
+        const f32 k = 2.0f * s * 0.33f / 19.0f;
+        const auto at = [&](f32 x, f32 y) { return ImVec2(c.x + (x - 5.5f) * k, c.y + (y - 9.5f) * k); };
+        dl->AddTriangleFilled(at(0, 0), at(0, 15), at(11, 11), col);
+        dl->AddLine(at(5.0f, 12.0f), at(8.2f, 19.0f), col, 2.6f * k);
+        break;
+    }
+    case Icon::KeyProperties: {
+        FillKey(dl, ImVec2(c.x - s * 0.18f, c.y), s * 0.11f, s * 0.17f, col);
+        for (const f32 y : {-0.17f, 0.0f, 0.17f})
+            dl->AddLine(ImVec2(c.x + s * 0.0f, c.y + s * y), ImVec2(c.x + r, c.y + s * y), col, th);
+        break;
+    }
+    default:
+        break;
+    }
 }
 
 /// One transport triangle, pointing along @p dir (+1 right, -1 left), its point
@@ -852,6 +1063,25 @@ void DrawIcon(ImDrawList* dl, Icon icon, ImVec2 centre, f32 size, ImU32 col) {
         break;
     case Icon::Extents:
         DrawExtents(dl, centre, size, col);
+        break;
+    case Icon::Curve:
+        DrawCurve(dl, centre, size, col);
+        break;
+    case Icon::MoveKeys:
+    case Icon::MoveKeysTime:
+    case Icon::MoveKeysValue:
+    case Icon::AddKey:
+    case Icon::ScaleTime:
+    case Icon::ScaleValues:
+    case Icon::TangentSmooth:
+    case Icon::TangentFlat:
+    case Icon::TangentLinear:
+    case Icon::Normalize:
+    case Icon::FrameKeys:
+    case Icon::KeyedOnly:
+    case Icon::Pointer:
+    case Icon::KeyProperties:
+        DrawCurveTool(dl, icon, centre, size, col);
         break;
     case Icon::Stop:
     case Icon::GoStart:

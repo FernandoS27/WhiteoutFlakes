@@ -38,8 +38,12 @@ Controller ControllerOf(const wem::Document& document, u32 model, const wem::Ani
 
 /// Where §3.1's table has a dash: None for a transform, which has no static
 /// value to fall back to (§3.2), and Bezier for a rotation, which Warcraft III
-/// plays exactly as Hermite (§3.4). `Mixed` is never a choice.
+/// plays exactly as Hermite (§3.4). An integer takes None and Don't Interpolate
+/// alone (CURVE §6.1). `Mixed` is never a choice.
 bool ControllerAllowed(Controller controller, const wem::AnimChannel& channel);
+/// The same for a track by its target and value type, which a track at None
+/// has before it has a channel.
+bool ControllerAllowed(Controller controller, const wem::TrackTarget& target, wem::geom::AttrType type);
 
 /// The interpolation @p controller stores on a channel of @p valueType: Linear
 /// is Slerp on a quaternion, and TCB is Hermite.
@@ -60,8 +64,9 @@ struct CurveKey {
     Vector3f tcb{};
 };
 
-// Each template below is defined for f32, Vector3f, Vector4f and Quaternion:
-// the value types a Warcraft III channel keys.
+// Each template below is defined for f32, Vector3f, Vector4f, Quaternion and
+// u32: the value types a Warcraft III channel keys. A u32 is held from key to
+// key — its span value is the "from" key, and it has no tangents (CURVE §8).
 
 /// @p track's keys, with their TCB parameters when it carries them. Empty when
 /// its values are not sized for @p T.
@@ -130,6 +135,50 @@ void DeriveSquadPoints(std::vector<CurveKey<Quaternion>>& keys, usize i);
 /// are its inner points.
 template <class T>
 void TcbTangents(std::vector<CurveKey<T>>& keys);
+
+// ---- Rotations as Euler angles (CURVE §4.4) ----------------------------------------
+
+/// A rotation's Euler angles, X Y Z in radians, as Key Properties and the
+/// Nodes inspector show them (`Quaternion::to_euler_angles`, YXZ).
+Vector3f EulerOf(const Quaternion& q);
+
+/// The exact inverse of `EulerOf`: `Ry(y) · Rx(x) · Rz(z)`. Not
+/// `Quaternion::from_euler_angles`, which composes the other way round and so
+/// turns a typed angle of a rotation about more than one axis into another
+/// rotation altogether.
+Quaternion QuatOfEuler(const Vector3f& radians);
+
+/// The Euler triple, in degrees, that names @p q and lies nearest
+/// @p previousDegrees (CURVE §4.4): each angle may move by whole turns, and a
+/// YXZ rotation has a second triple, `(180° − x, y + 180°, z + 180°)`. What
+/// keeps a turn through 360° a climbing line rather than a saw tooth.
+Vector3f UnwrapEuler(const Vector3f& previousDegrees, const Quaternion& q);
+
+// ---- Handles (CURVE §5.4) ------------------------------------------------------------
+
+/// Which of a key's two handles: the one driving the span before it, or after.
+enum class HandleSide : u8 { In, Out };
+
+/// Where one component's handle is drawn, in value: a Hermite key's tangent is
+/// a derivative over the span's own parameter, so its handle sits at
+/// `value ± tangent / 3`; a Bezier key's is its control value. In time it sits
+/// a third of the way along the span it drives — MDX runs each span's
+/// parameter evenly from 0 to 1 — and can only move up and down.
+f32 HandleValue(wem::Interpolation interp, HandleSide side, f32 value, f32 tangent);
+
+/// The stored tangent that puts @p side's handle at @p handle: `3(h − p)` out
+/// and `3(p − h)` in for Hermite, `h` itself for Bezier.
+f32 TangentFromHandle(wem::Interpolation interp, HandleSide side, f32 value, f32 handle);
+
+/// The curve's slope at its key, in value per second, on @p side, whose span
+/// is @p spanSeconds long.
+f32 HandleSlope(wem::Interpolation interp, HandleSide side, f32 value, f32 tangent, f32 spanSeconds);
+
+/// The tangent on the side opposite @p moved that gives the curve the same
+/// slope through the key (unified handles): the moved side's slope carried
+/// over the other side's span, `h' = p ∓ s · Δ / 3`.
+f32 MirroredTangent(wem::Interpolation interp, HandleSide moved, f32 value, f32 tangent, f32 movedSpan,
+                    f32 otherSpan);
 
 /// @p track rewritten for controller @p to (§3.6), every key keeping its time
 /// and value: tangents dropped for Don't Interp and Linear; made smooth from

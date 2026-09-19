@@ -123,3 +123,35 @@ TEST_CASE("the engine's slerp takes the lerp on the raw dot alone", "[anim][q16]
     CHECK(std::abs(arc.z - nlerp.z) > 5e-5f);
 }
 
+TEST_CASE("an integer track holds its last key before its first", "[anim][q16]") {
+    // `InterpolateRetained<unsigned int>`: a stepped track shows its "from"
+    // key, and before the window's first key that is the LAST one, so a
+    // flipbook shows its last frame until the first key and then jumps
+    // (EDIT_MODE_CURVE_EDITOR_DESIGN.md §8).
+    const auto track = MakeTrack<u32>(mdx::InterpolationType::None, {300, 600, 800}, {1u, 2u, 3u});
+    const auto at = [&](i32 ms) { return io::EvaluateTrackU32(track, ms, 0, 1000, 99u); };
+    CHECK(at(0) == 3u);
+    CHECK(at(299) == 3u);
+    CHECK(at(300) == 1u);
+    CHECK(at(599) == 1u);
+    CHECK(at(600) == 2u);
+    CHECK(at(800) == 3u);
+    CHECK(at(1000) == 3u);
+    // Its own keys only, whatever its neighbours key.
+    const auto flanked = MakeTrack<u32>(mdx::InterpolationType::None, {0, 1300, 1600, 1800, 2500},
+                                        {7u, 1u, 2u, 3u, 8u});
+    for (i32 ms = 0; ms <= 1000; ms += 50) {
+        INFO(ms << " ms");
+        CHECK(io::EvaluateTrackU32(flanked, ms + 1000, 1000, 2000, 99u) == at(ms));
+    }
+    // One key plays throughout; none plays the default.
+    const auto lone = MakeTrack<u32>(mdx::InterpolationType::None, {500}, {4u});
+    CHECK(io::EvaluateTrackU32(lone, 0, 0, 1000, 99u) == 4u);
+    CHECK(io::EvaluateTrackU32(lone, 1000, 0, 1000, 99u) == 4u);
+    CHECK(io::EvaluateTrackU32(lone, 1500, 1200, 2000, 99u) == 99u);
+    // The engine never writes a non-stepped integer track's value: the
+    // renderer holds it all the same.
+    const auto linear = MakeTrack<u32>(mdx::InterpolationType::Linear, {300, 600, 800}, {1u, 2u, 3u});
+    CHECK(io::EvaluateTrackU32(linear, 450, 0, 1000, 99u) == 1u);
+    CHECK(io::EvaluateTrackU32(linear, 100, 0, 1000, 99u) == 3u);
+}

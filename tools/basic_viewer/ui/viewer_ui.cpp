@@ -15,6 +15,8 @@
 #include "renderer/render_service.h"
 #include "renderer/scene_manager.h"
 #include "settings_ini.h"
+#include "ui/curve_tree.h"
+#include "ui/curve_window.h"
 #include "ui/tab_bar.h"
 #include "ui/ui_layout.h"
 #include "ui/ui_metrics.h"
@@ -25,6 +27,8 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
+#include <optional>
 
 namespace whiteout::flakes {
 
@@ -38,17 +42,18 @@ ViewerUI::ViewerUI(ViewerApp& app)
       settings_(ctx_),
       animationWindow_(ctx_),
       animationManager_(ctx_),
-      menuBar_(ctx_, openDialog_, exportDialogs_, exportWindow_, settings_, animationManager_),
+      keyProperties_(ctx_),
+      curveEditor_(ctx_, keyProperties_),
+      menuBar_(ctx_, openDialog_, exportDialogs_, exportWindow_, settings_, animationManager_, curveEditor_),
       viewportMenu_(ctx_),
       nodeOverlay_(ctx_),
       nodeInspector_(ctx_, nodeOverlay_),
       nodeList_(ctx_),
       materialPanel_(ctx_),
-      animationPanel_(ctx_),
-      keyProperties_(ctx_),
+      animationPanel_(ctx_, keyProperties_, curveEditor_),
       animationTimeline_(ctx_, animationManager_, keyProperties_),
       ribbon_(ctx_, menuBar_, animationWindow_, openDialog_, exportDialogs_, exportWindow_, settings_,
-              nodeOverlay_, nodeList_, materialPanel_, animationManager_) {
+              nodeOverlay_, nodeList_, materialPanel_, animationManager_, curveEditor_) {
     // NFD's init / quit can be reference-counted; once, at first UI
     // construction, matches its single-process expectations.
     NFD::Init();
@@ -75,6 +80,9 @@ void ViewerUI::BuildFrame() {
     settings_.Build();
     animationWindow_.Build();
     animationManager_.Build();
+    // The curve windows float over the view as Key Properties does, which a
+    // double-click in them opens (§3.3, §11.3).
+    curveEditor_.Build();
     keyProperties_.Build();
     nodeList_.Build();
     exportDialogs_.Build();
@@ -114,14 +122,34 @@ void ViewerUI::HandleShortcuts() {
     // in Animations.
     const DocumentState& state = ctx_.app.Documents().ActiveState();
     const bool editing = state.mode == ViewerMode::Edit;
+    // A curve window that had the keyboard takes Del, Ctrl+A, F and Esc, and
+    // the timeline's Del is not also run (EDIT_MODE_CURVE_EDITOR_DESIGN.md §10).
+    CurveWindow* curves =
+        editing && state.workspace == Workspace::Animations ? curveEditor_.KeyFocus() : nullptr;
     if (!io.KeyCtrl && !io.KeyShift && ImGui::IsKeyPressed(ImGuiKey_Delete, false)) {
         if (editing && state.workspace == Workspace::Nodes)
             session->RemoveSelected();
         else if (editing && state.workspace == Workspace::Materials)
             materialPanel_.RequestDelete();
+        else if (curves)
+            curves->EraseSelected(*session);
         else if (editing && state.workspace == Workspace::Animations)
             animationTimeline_.EraseSelectedKeys();
         return;
+    }
+    if (curves && !io.KeyShift) {
+        if (io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_A, false)) {
+            curves->SelectAll(*session);
+            return;
+        }
+        if (!io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_F, false)) {
+            curves->Frame(*session);
+            return;
+        }
+        if (!io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
+            curves->ClearSelection();
+            return;
+        }
     }
     if (!io.KeyCtrl && !io.KeyShift && ImGui::IsKeyPressed(ImGuiKey_F2, false)) {
         if (editing && state.workspace == Workspace::Materials)
@@ -492,8 +520,24 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
     // `-keys` selects the first half's columns and holds the context menu open
     // on them; `-keyprops` makes the node's busiest channel TCB and opens Key
     // Properties on its second key.
+    // `edit-anim-panel` is the right panel (EDIT_MODE_CURVE_EDITOR_DESIGN.md
+    // §16, C8) at 40 % of Stand, on the model's first light — a Reforged
+    // building's keyed one — or, on a model with none, on the busiest bone,
+    // where the panel says a bone has no visibility.
+    // The Curve Editor's, all at 40 % of Stand: `edit-curves-track` is a track
+    // window on the busiest bone's rotation, its second key selected and open
+    // in Key Properties, so the two can be compared; `edit-curves-rest` a
+    // track Stand does not key (its rest line) and, where the model has one,
+    // a track keyed in a global loop (its note); `edit-curves` the tool window
+    // following the busiest bone, the tree searched for its name, and its
+    // translation's first three keys selected with their handles (made Hermite
+    // when they are not); `edit-curves-normalized` the first light's intensity
+    // and colour together, normalized.
+    const bool curves = panel == "edit-curves-track" || panel == "edit-curves-rest" || panel == "edit-curves" ||
+                        panel == "edit-curves-normalized";
     if (panel == "edit-anim" || panel == "edit-anim-start" || panel == "edit-anim-dialog" ||
-        panel == "edit-anim-empty" || panel == "edit-anim-keys" || panel == "edit-anim-keyprops") {
+        panel == "edit-anim-empty" || panel == "edit-anim-keys" || panel == "edit-anim-keyprops" ||
+        panel == "edit-anim-panel" || curves) {
         if (!app.Edit().Enter())
             return false;
         app.Edit().SetWorkspace(Workspace::Animations);
@@ -529,6 +573,17 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
             app.Edit().SeekTimeline(edit::ClipMs(document.clips[stand]) * 2 / 5);
             session->Gizmo().tool = edit::TransformTool::Rotate;
         }
+        if (panel == "edit-anim-panel") {
+            app.Edit().SeekTimeline(edit::ClipMs(document.clips[stand]) * 2 / 5);
+            if (const wem::NodeTree* nodes = session->Nodes()) {
+                for (u32 n = 0; n < nodes->size(); ++n) {
+                    if (nodes->nodes[n].kind == wem::NodeKind::Light) {
+                        session->Selection().Set(n);
+                        return true;
+                    }
+                }
+            }
+        }
         // The node with the most transform keys in Stand, so the track bar has
         // columns to show.
         const wem::NodeTree* tree = session->Nodes();
@@ -544,6 +599,8 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
         }
         if (best != wem::kInvalidNode)
             session->Selection().Set(best);
+        if (curves)
+            return OpenCurvesForShot(panel, stand, best);
         if (panel == "edit-anim-keys") {
             animationTimeline_.OpenKeysForShot();
             return best != wem::kInvalidNode;
@@ -578,6 +635,158 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
     if (panel == "dialog-wem")
         return openDialog_.OpenForShot();
     return exportDialogs_.OpenForShot(panel);
+}
+
+bool ViewerUI::OpenCurvesForShot(std::string_view panel, u32 stand, u32 best) {
+    ViewerApp& app = ctx_.app;
+    edit::EditSession* session = app.Edit().Session();
+    if (!session)
+        return false;
+    wem::Document& document = session->Document();
+    const u32 model = session->ModelIndex();
+    app.Edit().SeekTimeline(edit::ClipMs(document.clips[stand]) * 2 / 5);
+    const auto keys = [&](const wem::AnimChannel* channel) {
+        return channel ? edit::KeyTimes(document, stand, channel->id).size() : usize{0};
+    };
+
+    if (panel == "edit-curves-track") {
+        if (best == wem::kInvalidNode)
+            return false;
+        // The rotation when it has keys to compare, else the busiest channel.
+        const wem::AnimChannel* channel = nullptr;
+        for (const u8 kind : {edit::kTrsRotation, edit::kTrsTranslation, edit::kTrsScale}) {
+            const wem::AnimChannel* candidate = edit::TrsChannel(document.models[model], best, kind);
+            if (keys(candidate) >= 3 && (!channel || kind == edit::kTrsRotation))
+                channel = candidate;
+            if (channel)
+                break;
+        }
+        if (!channel)
+            return false;
+        const edit::TrackRow row = edit::RowOfChannel(document, model, *channel);
+        curveEditor_.OpenTrack(row);
+        CurveWindow* window = curveEditor_.TrackWindow(row.target);
+        if (!window)
+            return false;
+        window->SelectForShot(row.target, 1, 1);
+        keyProperties_.Open({channel->id, edit::KeyTimes(document, stand, channel->id)[1]});
+        return true;
+    }
+
+    if (panel == "edit-curves-rest") {
+        // A track Stand does not key and could: the busiest bone's first, else
+        // any node's.
+        const wem::NodeTree* tree = session->Nodes();
+        std::optional<edit::TrackRow> rest;
+        const auto look = [&](u32 node) {
+            for (const edit::TrackRow& row : edit::NodeTracks(document, model, node)) {
+                const wem::AnimChannel* channel = edit::FindChannel(document.models[model], row.target);
+                const wem::SubTrack* track = channel ? edit::FindSubTrack(document.clips[stand], channel->id) : nullptr;
+                if ((!track || track->times.empty()) &&
+                    edit::CanKeyTrack(document, model, stand, row.target).ok() &&
+                    track_ui::KeyRefusal(*session, row).empty()) {
+                    rest = row;
+                    return;
+                }
+            }
+        };
+        if (best != wem::kInvalidNode)
+            look(best);
+        for (u32 n = 0; !rest && tree && n < tree->size(); ++n)
+            look(n);
+        if (!rest)
+            return false;
+        curveEditor_.OpenTrack(*rest);
+        // And a track on a global loop's clock, where the model keys one.
+        for (const u32 loop : edit::ListTimelineClips(document, model).globalLoops) {
+            for (const wem::SubTrackContainer& container : document.clips[loop].containers) {
+                for (const wem::SubTrack& track : container.subTracks) {
+                    const wem::AnimChannel* channel = document.models[model].animChannels.find(track.channel);
+                    if (!channel || track.times.empty())
+                        continue;
+                    // Under the first, so both can be seen.
+                    const edit::TrackRow row = edit::RowOfChannel(document, model, *channel);
+                    curveEditor_.OpenTrack(row);
+                    if (CurveWindow* window = curveEditor_.TrackWindow(row.target))
+                        window->PlaceForShot(ImVec2(ui::kCurveTrackWindowWidth * 0.55f,
+                                                    ui::kCurveTrackWindowHeight + ImGui::GetFrameHeight() * 2.0f));
+                    return true;
+                }
+            }
+        }
+        return true;
+    }
+
+    if (panel == "edit-curves") {
+        if (best == wem::kInvalidNode)
+            return false;
+        // Handles are drawn on Hermite and Bezier keys: the translation made
+        // Hermite when it is not one of them.
+        const wem::AnimChannel* channel = edit::TrsChannel(document.models[model], best, edit::kTrsTranslation);
+        if (keys(channel) < 3)
+            return false;
+        const edit::Controller controller = edit::ControllerOf(document, model, *channel);
+        if (controller != edit::Controller::Hermite && controller != edit::Controller::Bezier &&
+            !session->Commit(edit::SetController(document, model, channel->id, edit::Controller::Hermite)))
+            return false;
+        curveEditor_.OpenTool({}, true);
+        CurveWindow* tool = curveEditor_.ToolWindow();
+        if (!tool)
+            return false;
+        const wem::Node& node = session->Nodes()->nodes[best];
+        tool->Tree()->SetSearch(node.name);
+        tool->SelectForShot(edit::TrsTarget(best, edit::kTrsTranslation), 0, 3, true);
+        return true;
+    }
+
+    // `edit-curves-normalized`: the first light's intensity and colour.
+    const wem::NodeTree* tree = session->Nodes();
+    for (u32 n = 0; tree && n < tree->size(); ++n) {
+        if (tree->nodes[n].kind != wem::NodeKind::Light)
+            continue;
+        std::vector<edit::TrackRow> rows;
+        for (const edit::TrackRow& row : edit::NodeTracks(document, model, n))
+            if ((row.target.channel == wem::Channel::Intensity || row.target.channel == wem::Channel::Color) &&
+                row.target.sub == 0)
+                rows.push_back(row);
+        if (rows.size() != 2)
+            return false;
+        // Keyed in Stand where the model does not key them: an intensity
+        // swelling to twice its rest and back, and a colour warming, so two
+        // ranges that share no axis are on one graph.
+        const u32 end = edit::ClipMs(document.clips[stand]);
+        for (const edit::TrackRow& row : rows) {
+            const wem::AnimChannel* channel = edit::FindChannel(document.models[model], row.target);
+            const wem::SubTrack* track = channel ? edit::FindSubTrack(document.clips[stand], channel->id) : nullptr;
+            if (track && !track->times.empty())
+                continue;
+            const edit::AnimCapture capture = edit::CaptureClips(
+                document, model, edit::ClipsForTrack(document, model, stand, row.target, row.type));
+            const std::vector<u8> rest = edit::RestValue(document, model, row);
+            std::vector<u8> peak = rest;
+            if (row.type == wem::geom::AttrType::F32) {
+                f32 v = 0.0f;
+                std::memcpy(&v, rest.data(), sizeof(v));
+                v = std::max(v, 1.0f) * 2.0f;
+                std::memcpy(peak.data(), &v, sizeof(v));
+            } else if (row.type == wem::geom::AttrType::F32x3) {
+                const Vector3f warm{1.0f, 0.55f, 0.2f};
+                std::memcpy(peak.data(), &warm, sizeof(warm));
+            }
+            edit::WriteTrackKey(document, model, stand, row.target, row.type, 0, rest, rest);
+            edit::WriteTrackKey(document, model, stand, row.target, row.type, end / 2, peak, rest);
+            edit::WriteTrackKey(document, model, stand, row.target, row.type, end, rest, rest);
+            session->Commit(edit::DiffClips(document, model, capture));
+        }
+        session->Selection().Set(n);
+        curveEditor_.OpenTool(rows);
+        CurveWindow* tool = curveEditor_.ToolWindow();
+        if (!tool)
+            return false;
+        tool->SetNormalize(true);
+        return true;
+    }
+    return false;
 }
 
 } // namespace whiteout::flakes

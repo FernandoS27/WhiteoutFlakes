@@ -1951,6 +1951,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/basic_viewer/edit/anim_edits.cpp
     tools/basic_viewer/edit/anim_curves.cpp
     tools/basic_viewer/edit/anim_sample.cpp
+    tools/basic_viewer/edit/anim_channels.cpp
     # Recompute Extents, which every export of the buffer runs first.
     tools/basic_viewer/edit/extent_edits.cpp
     tools/basic_viewer/edit/edit_document.cpp
@@ -1986,6 +1987,11 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     # right-edge panel, and Manage Animations.
     tools/basic_viewer/ui/animation_timeline.cpp
     tools/basic_viewer/ui/key_properties.cpp
+    tools/basic_viewer/ui/track_controls.cpp
+    tools/basic_viewer/ui/live_mesh.cpp
+    tools/basic_viewer/ui/curve_editor.cpp
+    tools/basic_viewer/ui/curve_tree.cpp
+    tools/basic_viewer/ui/curve_window.cpp
     tools/basic_viewer/ui/animation_panel.cpp
     tools/basic_viewer/ui/animation_manager.cpp
     # The scalar settings as descriptors: ini key, read rule, page row, reset.
@@ -2023,6 +2029,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     # timeline's slider and track bar.
     tools/common/imgui_gizmo.cpp
     tools/common/imgui_timeline.cpp
+    tools/common/imgui_curves.cpp
     tools/common/imgui_app_icon.cpp
     tools/common/log_console.cpp
     # thumbnail_framing now ships in WhiteoutFlakesExplorerLib (linked below),

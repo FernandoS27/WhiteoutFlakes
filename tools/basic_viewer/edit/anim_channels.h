@@ -1,0 +1,71 @@
+#pragma once
+
+// ============================================================================
+// The tracks an owner can animate (EDIT_MODE_CURVE_EDITOR_DESIGN.md §1.2): a
+// node's, a material layer's and its features', and a geoset's, whether or not
+// anything keys them yet — and the join from each to its channel.
+//
+// The table is exactly what `toMdx` writes to a track, with the value type
+// `fromMdx` gives the same track; C2 holds it to both. Device-free.
+// ============================================================================
+
+#include "whiteout/flakes/types.h"
+
+#include <whiteout/models/wem/document.h>
+
+#include <optional>
+#include <string>
+#include <vector>
+
+namespace whiteout::flakes::edit {
+
+namespace wem = ::whiteout::models::wem;
+
+inline constexpr u32 kNoChannel = wem::kInvalidIndex;
+
+/// One row of §1.2: a track an owner can animate, keyed or not.
+struct TrackRow {
+    wem::TrackTarget target;
+    wem::geom::AttrType type = wem::geom::AttrType::F32; ///< What `fromMdx` gives the same MDX track.
+    const char* nameKey = "";    ///< i18n: the Nodes inspector's own key where it has one.
+    const char* sectionKey = ""; ///< The panel's and the tree's heading.
+    u32 channel = kNoChannel;    ///< The channel's id once it exists.
+};
+
+/// @p node's rows, in the order the right panel lists them: its transform, its
+/// visibility where its kind has one, and its kind's own.
+std::vector<TrackRow> NodeTracks(const wem::Document& document, u32 model, u32 node);
+
+/// The rows of @p profile's material at @p slot, layer by layer: Alpha, Texture,
+/// Emissive gain where the layer holds one, then its Fresnel and its texture
+/// animation where it has those features.
+std::vector<TrackRow> MaterialTracks(const wem::Document& document, u32 model, wem::ProfileId profile,
+                                     u32 slot);
+
+/// @p mesh's rows: the Alpha and Colour of every geoset it becomes (C7).
+std::vector<TrackRow> GeosetTracks(const wem::Document& document, u32 model, u32 mesh);
+
+/// Every row of @p model: its nodes', every material set's, and its meshes'.
+std::vector<TrackRow> AllTracks(const wem::Document& document, u32 model);
+
+/// The channels no row claims: listed under Other (§9.1), so nothing is hidden.
+std::vector<u32> UnlistedChannels(const wem::Document& document, u32 model);
+
+/// Whether two targets name the same track: kind, owner, `sub` and channel.
+bool SameTarget(const wem::TrackTarget& a, const wem::TrackTarget& b);
+
+/// The channel animating @p target, or null.
+const wem::AnimChannel* FindChannel(const wem::Model& model, const wem::TrackTarget& target);
+
+/// @p target's row, found among its owner's rows alone, or nothing for a
+/// target no row names (an Other channel).
+std::optional<TrackRow> RowOf(const wem::Document& document, u32 model, const wem::TrackTarget& target);
+
+/// @p channel's row: its target's, or, for a channel no row names, one made
+/// of the channel itself, named by `DescribeTarget` and sectioned as Other.
+TrackRow RowOfChannel(const wem::Document& document, u32 model, const wem::AnimChannel& channel);
+
+/// A target no row names, spelled out for the Other group.
+std::string DescribeTarget(const wem::TrackTarget& target);
+
+} // namespace whiteout::flakes::edit

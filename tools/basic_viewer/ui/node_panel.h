@@ -46,6 +46,9 @@ namespace whiteout::flakes {
 class NodeOverlay;
 struct UiContext;
 
+/// The i18n key naming a node of @p kind, as the inspector's header shows it.
+const char* NodeKindKey(::whiteout::models::wem::NodeKind kind);
+
 class NodeInspector {
 public:
     /// @p overlay is where a picked type waits for its clicks.

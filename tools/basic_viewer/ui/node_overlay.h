@@ -155,12 +155,6 @@ private:
     void EndKeyDrag(edit::EditSession& session);
     /// Esc: the document as it was on the press (§5.4).
     void CancelKeyDrag(edit::EditSession& session);
-    /// The live mesh (§5.5): each drag root's posed matrix handed to the actor
-    /// as a `replace` override, so the skin follows the drag before the rebuild.
-    void WriteOverrides(const edit::EditSession& session);
-    /// The actor's overrides dropped, when it is still the one they were
-    /// written on.
-    void ClearOverrides();
 
     UiContext& ctx_;
     tools::CameraProjection camera_;
@@ -212,16 +206,6 @@ private:
     edit::KeyTool keyTool_ = edit::KeyTool::Move;
     std::vector<edit::NodeSolveFrame> keyFrames_;
     std::vector<std::vector<u8>> keyBefore_;
-    /// Each drag root's node in the actor's hierarchy, through the export's own
-    /// numbering (`MdxExportMap::nodeObjectId`); -1 where it has none. Safe for
-    /// a drag's length: Animations cannot add, remove or reorder nodes.
-    std::vector<i32> keyTargets_;
-    /// The actor the overrides were written on. After a release they are held
-    /// until the rebuild replaces it, so the mesh does not snap back first; an
-    /// undo or a playhead move lets them go sooner.
-    const renderer::model::Actor* overridden_ = nullptr;
-    u32 overriddenGeneration_ = 0;
-    edit::PoseTime overriddenAt_;
     Vector3f lastScreenDelta_{0, 0, 0};
 
     // ---- One drag ----

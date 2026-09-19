@@ -12,6 +12,7 @@
 // ============================================================================
 
 #include "edit/anim_edits.h"
+#include "ui/track_controls.h"
 #include "whiteout/flakes/types.h"
 
 namespace whiteout::flakes {
@@ -23,7 +24,8 @@ struct UiContext;
 
 /// The name key of @p controller, as the menus and the combo show it.
 const char* ControllerNameKey(edit::Controller controller);
-/// Why @p channel cannot take @p controller (§3.1), or null when it can.
+/// Why @p channel cannot take @p controller (§3.1, CURVE §6.1), or null when
+/// it can.
 const char* ControllerRefusalKey(edit::Controller controller,
                                  const ::whiteout::models::wem::AnimChannel& channel);
 
@@ -65,8 +67,9 @@ private:
     edit::AnimCapture capture_;
     /// A rotation's Euler angles, held while they are edited so a drag through
     /// a pole does not flip them under the pointer.
-    Vector3f euler_{};
+    track_ui::EulerHold euler_;
     edit::KeyRef eulerKey_{~0u, ~0u};
+    track_ui::NoneConfirm noneConfirm_;
 };
 
 } // namespace whiteout::flakes

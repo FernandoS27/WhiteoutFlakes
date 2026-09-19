@@ -155,7 +155,7 @@ struct TimelineState {
     std::vector<KeyRef> keys;
     u8 filter = kTrsAll;
     bool snap = true;
-    f32 snapStep = 0.01f; ///< Seconds.
+    f32 snapStep = 1.0f / 30.0f; ///< Seconds: a 30 fps frame by default.
     /// Play the animation on repeat whatever its Looping flag says (§4.5).
     bool loop = true;
     /// The active sequence the timeline last left the actor on. Another one on

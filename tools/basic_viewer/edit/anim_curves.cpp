@@ -15,6 +15,11 @@ bool Smooth(wem::Interpolation interp) {
     return interp == wem::Interpolation::Hermite || interp == wem::Interpolation::Bezier;
 }
 
+/// An integer is held from key to key, whatever it says (CURVE §6.1, §8): no
+/// span of it moves, and it has no tangents.
+template <class T>
+constexpr bool kHeld = std::is_same_v<T, u32>;
+
 // ---- Component-wise arithmetic on any of the four value types ----------------
 
 template <class T>
@@ -171,21 +176,28 @@ Controller ControllerOf(const wem::Document& document, u32 model, const wem::Ani
     return common;
 }
 
-bool ControllerAllowed(Controller controller, const wem::AnimChannel& channel) {
-    const bool transform = channel.target.kind == wem::TrackTarget::Kind::Node &&
-                           (channel.target.channel == wem::Channel::Translation ||
-                            channel.target.channel == wem::Channel::Rotation ||
-                            channel.target.channel == wem::Channel::Scale);
+bool ControllerAllowed(Controller controller, const wem::TrackTarget& target, wem::geom::AttrType type) {
+    const bool transform = target.kind == wem::TrackTarget::Kind::Node &&
+                           (target.channel == wem::Channel::Translation || target.channel == wem::Channel::Rotation ||
+                            target.channel == wem::Channel::Scale);
+    // An integer is held from key to key whatever it says: the engine writes
+    // only a stepped one's value (CURVE §6.1).
+    if (type == wem::geom::AttrType::U32)
+        return controller == Controller::None || controller == Controller::Step;
     switch (controller) {
     case Controller::None:
         return !transform;
     case Controller::Bezier:
-        return channel.valueType != wem::geom::AttrType::Quat;
+        return type != wem::geom::AttrType::Quat;
     case Controller::Mixed:
         return false;
     default:
         return true;
     }
+}
+
+bool ControllerAllowed(Controller controller, const wem::AnimChannel& channel) {
+    return ControllerAllowed(controller, channel.target, channel.valueType);
 }
 
 wem::Interpolation InterpOf(Controller controller, wem::geom::AttrType valueType) {
@@ -261,7 +273,9 @@ void EncodeKeys(wem::SubTrack& track, const std::vector<CurveKey<T>>& keys) {
 
 template <class T>
 T SpanValue(wem::Interpolation interp, const CurveKey<T>& a, const CurveKey<T>& b, f32 u) {
-    if (Smooth(interp))
+    if constexpr (kHeld<T>)
+        return a.value;
+    else if (Smooth(interp))
         return Curve(interp, a.value, a.out, b.in, b.value, u);
     if (interp == wem::Interpolation::Step)
         return a.value;
@@ -273,6 +287,9 @@ CurveKey<T> SplitSpan(wem::Interpolation interp, CurveKey<T>& a, CurveKey<T>& b,
     CurveKey<T> key;
     key.value = SpanValue(interp, a, b, u);
     key.in = key.out = key.value;
+    if constexpr (kHeld<T>) {
+        return key;
+    } else {
     if (!Smooth(interp) || std::is_same_v<T, Quaternion>)
         return key;
     if (interp == wem::Interpolation::Hermite) {
@@ -298,6 +315,7 @@ CurveKey<T> SplitSpan(wem::Interpolation interp, CurveKey<T>& a, CurveKey<T>& b,
     a.out = q0;
     b.in = q2;
     return key;
+    }
 }
 
 template <class T>
@@ -309,6 +327,9 @@ std::pair<CurveKey<T>, CurveKey<T>> SubSpan(wem::Interpolation interp, const Cur
     to.value = SpanValue(interp, a, b, f1);
     from.in = from.out = from.value;
     to.in = to.out = to.value;
+    if constexpr (kHeld<T>) {
+        return {from, to};
+    } else {
     if (!Smooth(interp) || std::is_same_v<T, Quaternion>)
         return {from, to};
     if (interp == wem::Interpolation::Hermite) {
@@ -336,6 +357,7 @@ std::pair<CurveKey<T>, CurveKey<T>> SubSpan(wem::Interpolation interp, const Cur
     from.in = from.value;
     to.out = to.value;
     return {from, to};
+    }
 }
 
 template <class T>
@@ -349,7 +371,9 @@ template <class T>
 void SmoothTangents(wem::Interpolation interp, std::vector<CurveKey<T>>& keys, usize i) {
     if (i >= keys.size() || !Smooth(interp))
         return;
-    if constexpr (std::is_same_v<T, Quaternion>) {
+    if constexpr (kHeld<T>) {
+        return;
+    } else if constexpr (std::is_same_v<T, Quaternion>) {
         DeriveSquadPoints(keys, i);
     } else {
         const usize n = keys.size();
@@ -401,7 +425,9 @@ void DeriveSquadPoints(std::vector<CurveKey<Quaternion>>& keys, usize i) {
 template <class T>
 void TcbTangents(std::vector<CurveKey<T>>& keys) {
     const usize n = keys.size();
-    if constexpr (std::is_same_v<T, Quaternion>) {
+    if constexpr (kHeld<T>) {
+        return;
+    } else if constexpr (std::is_same_v<T, Quaternion>) {
         // In each key's own frame: A toward the next key and P toward the
         // previous, so the difference arriving from the previous is -P. A
         // missing neighbour is the key itself, as squad's inner points take it.
@@ -451,12 +477,86 @@ void TcbTangents(std::vector<CurveKey<T>>& keys) {
     }
 }
 
+Vector3f EulerOf(const Quaternion& q) {
+    return q.normalized().to_euler_angles();
+}
+
+Quaternion QuatOfEuler(const Vector3f& radians) {
+    const auto about = [](int axis, f32 angle) {
+        Quaternion out{0, 0, 0, std::cos(angle * 0.5f)};
+        (axis == 0 ? out.x : axis == 1 ? out.y : out.z) = std::sin(angle * 0.5f);
+        return out;
+    };
+    return (about(1, radians.y) * about(0, radians.x) * about(2, radians.z)).normalized();
+}
+
+Vector3f UnwrapEuler(const Vector3f& previousDegrees, const Quaternion& q) {
+    constexpr f32 kRadToDeg = 180.0f / 3.14159265358979323846f;
+    const Vector3f first = EulerOf(q) * kRadToDeg;
+    const Vector3f second{180.0f - first.x, first.y + 180.0f, first.z + 180.0f};
+    // Each angle of each triple taken the nearest whole turn to the previous.
+    const auto nearest = [&](const Vector3f& e) {
+        Vector3f out = e;
+        for (int c = 0; c < 3; ++c) {
+            f32& v = out.data[c];
+            v += 360.0f * std::round((previousDegrees.data[c] - v) / 360.0f);
+        }
+        return out;
+    };
+    const Vector3f a = nearest(first);
+    const Vector3f b = nearest(second);
+    const auto distance = [&](const Vector3f& e) {
+        const Vector3f d = e - previousDegrees;
+        return d.dot(d);
+    };
+    return distance(b) < distance(a) ? b : a;
+}
+
+f32 HandleValue(wem::Interpolation interp, HandleSide side, f32 value, f32 tangent) {
+    if (interp == wem::Interpolation::Bezier)
+        return tangent;
+    return side == HandleSide::Out ? value + tangent / 3.0f : value - tangent / 3.0f;
+}
+
+f32 TangentFromHandle(wem::Interpolation interp, HandleSide side, f32 value, f32 handle) {
+    if (interp == wem::Interpolation::Bezier)
+        return handle;
+    return side == HandleSide::Out ? 3.0f * (handle - value) : 3.0f * (value - handle);
+}
+
+f32 HandleSlope(wem::Interpolation interp, HandleSide side, f32 value, f32 tangent, f32 spanSeconds) {
+    if (spanSeconds <= 0.0f)
+        return 0.0f;
+    // The derivative over the span's own parameter, per second of it. A Bezier
+    // control a third of the way along is exactly where a Hermite tangent's
+    // handle sits (§3.6): `outCtl = p + out / 3`.
+    const f32 perParameter = interp == wem::Interpolation::Bezier
+                                 ? (side == HandleSide::Out ? 3.0f * (tangent - value) : 3.0f * (value - tangent))
+                                 : tangent;
+    return perParameter / spanSeconds;
+}
+
+f32 MirroredTangent(wem::Interpolation interp, HandleSide moved, f32 value, f32 tangent, f32 movedSpan,
+                    f32 otherSpan) {
+    const f32 slope = HandleSlope(interp, moved, value, tangent, movedSpan);
+    const HandleSide other = moved == HandleSide::Out ? HandleSide::In : HandleSide::Out;
+    const f32 handle = other == HandleSide::Out ? value + slope * otherSpan / 3.0f : value - slope * otherSpan / 3.0f;
+    return TangentFromHandle(interp, other, value, handle);
+}
+
 namespace {
 
 template <class T>
 void ConvertTyped(wem::SubTrack& track, wem::geom::AttrType type, Controller to) {
     constexpr bool kQuat = std::is_same_v<T, Quaternion>;
     const Controller from = ControllerOfTrack(track);
+    // An integer takes Don't Interpolate alone (CURVE §6.1): whatever is asked,
+    // it lands on Step, and an imported Linear one is made honest.
+    if constexpr (kHeld<T>) {
+        if (to == Controller::None || to == Controller::Mixed)
+            return;
+        to = Controller::Step;
+    }
     if (from == to || to == Controller::None || to == Controller::Mixed || (kQuat && to == Controller::Bezier))
         return;
     std::vector<CurveKey<T>> keys = DecodeKeys<T>(track);
@@ -526,6 +626,9 @@ void ConvertTrack(wem::SubTrack& track, wem::geom::AttrType type, Controller to)
     case wem::geom::AttrType::Quat:
         ConvertTyped<Quaternion>(track, type, to);
         break;
+    case wem::geom::AttrType::U32:
+        ConvertTyped<u32>(track, type, to);
+        break;
     default:
         break;
     }
@@ -546,6 +649,7 @@ WDX_CURVE_TYPES(f32)
 WDX_CURVE_TYPES(Vector3f)
 WDX_CURVE_TYPES(Vector4f)
 WDX_CURVE_TYPES(Quaternion)
+WDX_CURVE_TYPES(u32)
 
 #undef WDX_CURVE_TYPES
 

@@ -290,6 +290,42 @@ TEST_CASE("detaching an animation leaves what the renderer shows alone", "[anim]
     }
 }
 
+TEST_CASE("detaching an animation leaves a late flipbook alone", "[anim][a3]") {
+    // An integer track holds its last key before its first (CURVE §8), so the
+    // detach keys B's start with the LAST key inside, not the first.
+    for (const mdx::InterpolationType interp : {mdx::InterpolationType::None, mdx::InterpolationType::Linear}) {
+        INFO(static_cast<int>(interp));
+        mdx::Model model = Fixture(mdx::InterpolationType::Linear, {1500, 2500, 3500});
+        model.materials[0].layers[0].textureIdTracks =
+            MakeTrack<u32>(interp, {500, 2300, 2600, 2800, 4200}, {9u, 1u, 2u, 3u, 8u});
+        wem::Document document = Import(model);
+        const u32 b = ClipNamed(document, "B");
+        const auto flipbook = [&](const mdx::Model& exported) {
+            const wem::MdxExportMap map = wem::MdxExportMapOf(document, 0, document.defaultProfile);
+            REQUIRE(map.clipSequence[b] < exported.sequences.size());
+            const mdx::Sequence& sequence = exported.sequences[map.clipSequence[b]];
+            const i32 start = static_cast<i32>(sequence.intervalStart);
+            const i32 end = static_cast<i32>(sequence.intervalEnd);
+            const mdx::Track<u32>& track = exported.materials[0].layers[0].textureIdTracks;
+            REQUIRE(track.isUsed);
+            std::vector<u32> out;
+            for (i32 ms = 0; ms <= end - start; ++ms)
+                out.push_back(io::EvaluateTrackU32(track, start + ms, start, end, 77u));
+            return out;
+        };
+        const std::vector<u32> before = flipbook(Export(document));
+        REQUIRE(before.size() == 1001u);
+        CHECK(before[0] == 3u); // the last frame, held before the first key
+        edit::Detach(document, 0, b);
+        const std::vector<u32> after = flipbook(Export(document));
+        REQUIRE(after.size() == before.size());
+        u32 wrong = 0;
+        for (usize ms = 0; ms < before.size(); ++ms)
+            wrong += before[ms] != after[ms] ? 1u : 0u;
+        CHECK(wrong == 0u);
+    }
+}
+
 TEST_CASE("a detached clip's unkeyed end is written as a hold", "[anim][a3]") {
     // L1's hold fix as the renderer shows it: a smooth stream with no key at
     // the end holds its last key past it, rather than overshooting on the

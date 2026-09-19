@@ -1,0 +1,111 @@
+#include "ui/curve_editor.h"
+
+#include "app/viewer_app.h"
+#include "documents/document_manager.h"
+#include "edit/edit_document.h"
+#include "edit/edit_session.h"
+#include "ui/curve_tree.h"
+#include "ui/curve_window.h"
+#include "ui/ui_context.h"
+
+#include <algorithm>
+
+namespace whiteout::flakes {
+
+namespace wem = ::whiteout::models::wem;
+
+CurveEditor::CurveEditor(UiContext& ctx, KeyProperties& keyProperties) : ctx_(ctx), keyProperties_(keyProperties) {}
+
+CurveEditor::~CurveEditor() = default;
+
+CurveWindow* CurveEditor::TrackWindow(const wem::TrackTarget& target) const {
+    const edit::EditSession* session = ctx_.app.Edit().Session();
+    for (const std::unique_ptr<CurveWindow>& window : windows_)
+        if (window->Session() == session && window->Shows(target))
+            return window.get();
+    return nullptr;
+}
+
+CurveWindow* CurveEditor::ToolWindow() const {
+    const edit::EditSession* session = ctx_.app.Edit().Session();
+    for (const std::unique_ptr<CurveWindow>& window : windows_)
+        if (window->Session() == session && window->IsTool())
+            return window.get();
+    return nullptr;
+}
+
+void CurveEditor::OpenTrack(const edit::TrackRow& row) {
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    if (!session)
+        return;
+    // One window per track: opening it again brings it to the front (§3.1).
+    if (CurveWindow* open = TrackWindow(row.target)) {
+        open->Raise();
+        return;
+    }
+    windows_.push_back(std::make_unique<CurveWindow>(ctx_, keyProperties_, *this, *session, row, serial_++));
+    windows_.back()->Raise();
+}
+
+void CurveEditor::OpenTool(std::span<const edit::TrackRow> rows, bool followSelection) {
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    if (!session)
+        return;
+    CurveWindow* tool = ToolWindow();
+    if (!tool) {
+        windows_.push_back(std::make_unique<CurveWindow>(ctx_, keyProperties_, *this, *session));
+        tool = windows_.back().get();
+    }
+    tool->Raise();
+    if (followSelection)
+        tool->Tree()->SetFollowSelection(true);
+    if (!rows.empty()) {
+        // Show in Curve Editor: the row itself, which Follow selection would
+        // otherwise replace when it is not a selected node's.
+        if (!followSelection)
+            tool->Tree()->SetFollowSelection(false);
+        tool->Tree()->Select(rows);
+    }
+}
+
+void CurveEditor::Build() {
+    ViewerApp& app = ctx_.app;
+    DocumentManager& documents = app.Documents();
+    // A document's windows go with it (§3.3).
+    std::vector<edit::EditSession*> live;
+    for (i32 d = 0; d < documents.Count(); ++d)
+        if (const Document* document = documents.At(d); document && document->state.edit)
+            live.push_back(document->state.edit.get());
+    std::erase_if(windows_, [&](const std::unique_ptr<CurveWindow>& window) {
+        return std::find(live.begin(), live.end(), window->Session()) == live.end();
+    });
+
+    keyFocus_ = nullptr;
+    const DocumentState& state = documents.ActiveState();
+    edit::EditSession* session = app.Edit().Session();
+    const bool shown = state.mode == ViewerMode::Edit && state.workspace == Workspace::Animations && session;
+    std::vector<CurveWindow*> closed;
+    // By index: a window can open another while it is drawn (Show in Curve
+    // Editor), which moves the vector but not the windows.
+    for (usize w = 0; w < windows_.size(); ++w) {
+        CurveWindow* window = windows_[w].get();
+        if (!shown || window->Session() != session) {
+            // Drawn only while its document is active and in Animations; it
+            // keeps its state while hidden.
+            const auto it = std::find(live.begin(), live.end(), window->Session());
+            window->Hide(it != live.end() ? *it : nullptr);
+            continue;
+        }
+        if (!window->Build(*session)) {
+            closed.push_back(window);
+            continue;
+        }
+        if (window->HadFocus())
+            keyFocus_ = window;
+    }
+    std::erase_if(windows_, [&](const std::unique_ptr<CurveWindow>& window) {
+        return std::find(closed.begin(), closed.end(), window.get()) != closed.end();
+    });
+}
+
+} // namespace whiteout::flakes

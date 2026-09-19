@@ -20,7 +20,13 @@
 // edit-materials-layer-crystal, edit-materials-layer-sd-on-hd, edit-anim (with
 // the Rotate gizmo), edit-anim-start, edit-anim-keys (columns selected, the
 // context menu open), edit-anim-keyprops (Key Properties on a TCB key),
-// edit-anim-dialog, edit-anim-empty (a model with no animations).
+// edit-anim-dialog, edit-anim-empty (a model with no animations), edit-anim-panel
+// (the right panel on the first light, or on the busiest bone of a model with
+// none), edit-curves-track (a track window on a rotation, beside Key
+// Properties on the same key), edit-curves-rest (a rest line, and a global
+// loop's note), edit-curves (the tool window, keys selected with their
+// handles), edit-curves-normalized (a light's intensity and colour, Normalize
+// on).
 //
 // The `edit-*` panels ENTER Edit Mode, so they also exercise §1.1's gate:
 // a model the predicate refuses reports "not available" rather than capturing

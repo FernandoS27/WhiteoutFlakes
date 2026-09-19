@@ -15,6 +15,7 @@
 namespace whiteout::flakes {
 
 class AnimationManager;
+class CurveEditor;
 class AnimationWindow;
 class ExportDialogs;
 class ExportWindow;
@@ -32,7 +33,7 @@ public:
     Ribbon(UiContext& ctx, MenuBar& menus, AnimationWindow& animationWindow, OpenDialog& openDialog,
            ExportDialogs& exportDialogs, ExportWindow& exportWindow, SettingsWindow& settings,
            NodeOverlay& nodeOverlay, NodeListWindow& nodeList, MaterialPanel& materialPanel,
-           AnimationManager& animationManager);
+           AnimationManager& animationManager, CurveEditor& curveEditor);
 
     void Build();
 
@@ -94,6 +95,8 @@ private:
     MaterialPanel& materialPanel_;
     /// Tools ▸ Animations, in every Edit Mode workspace.
     AnimationManager& animationManager_;
+    /// Tools ▸ Curve Editor, in Animations.
+    CurveEditor& curveEditor_;
     D3EquipPopup d3Equip_;
     const char* shotPopupId_ = nullptr;
 };
