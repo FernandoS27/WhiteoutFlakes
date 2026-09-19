@@ -1,0 +1,125 @@
+// ============================================================================
+// What Warcraft III plays at a sequence's edges, read off the 3.0 binary
+// (EDIT_MODE_ANIMATIONS_DESIGN.md §1.5, Q16), held against the renderer's own
+// track arithmetic.
+//
+// The game sees only a sequence's own keys (`SetSequenceIndices`). Past the
+// last it wraps round to the first, measured from the last key. Before the
+// first it takes the same pair measured from the FIRST key (`SetAnimTime`,
+// `InterpolateVolatile_*`), so its fraction is negative: the wrap span is
+// extrapolated backwards and the value jumps at the first key. No interpolator
+// clamps. The numbers below are that arithmetic done by hand.
+//
+// Device-free: `io::EvaluateTrack*` on hand-built tracks.
+// ============================================================================
+
+#include "io/mdx_animation.h"
+#include "io/mdx_eval_math.h"
+
+#include <catch2/catch_test_macros.hpp>
+
+#include <cmath>
+#include <vector>
+
+using namespace whiteout;
+using namespace whiteout::flakes;
+
+namespace {
+
+template <class T>
+mdx::Track<T> MakeTrack(mdx::InterpolationType interp, std::vector<u32> times, std::vector<T> keys) {
+    mdx::Track<T> track;
+    track.isUsed = true;
+    track.interpolationType = interp;
+    track.keyCount = times.size();
+    track.timestamps = std::move(times);
+    track.keys_data = std::move(keys);
+    return track;
+}
+
+bool Near(f32 a, f32 b, f32 eps = 1e-4f) {
+    return std::abs(a - b) <= eps;
+}
+
+f32 X(const mdx::Track<Vector3f>& track, i32 ms, i32 start, i32 end) {
+    return io::EvaluateTrackVec3(track, ms, start, end, Vector3f{-99, -99, -99}).x;
+}
+
+} // namespace
+
+TEST_CASE("before its first key a sequence plays the wrap extrapolated backwards", "[anim][q16]") {
+    // Window [0, 1000], keys at 200 (x = 0) and 800 (x = 10). The wrap span
+    // runs from 800 round to 200: 200 + 200 = 400 ms.
+    const auto track =
+        MakeTrack<Vector3f>(mdx::InterpolationType::Linear, {200, 800}, {Vector3f{0, 0, 0}, Vector3f{10, 0, 0}});
+    // Past the last key, measured from it: 900 is a quarter of the way round.
+    CHECK(Near(X(track, 900, 0, 1000), 7.5f));
+    CHECK(Near(X(track, 1000, 0, 1000), 5.0f));
+    // Before the first, measured from the first: at 100 the fraction is
+    // (100 - 200) / 400 = -0.25, so 1.25 * 10 - 0.25 * 0.
+    CHECK(Near(X(track, 100, 0, 1000), 12.5f));
+    CHECK(Near(X(track, 0, 0, 1000), 15.0f));
+    CHECK(Near(X(track, 199, 0, 1000), 10.025f));
+    // And the first key's own value the moment the time reaches it.
+    CHECK(Near(X(track, 200, 0, 1000), 0.0f));
+    CHECK(Near(X(track, 500, 0, 1000), 5.0f));
+}
+
+TEST_CASE("a sequence never reads its neighbour's keys", "[anim][q16]") {
+    // The same window with a key either side of it, in the neighbours'
+    // windows: nothing inside [0, 1000] moves.
+    const auto alone =
+        MakeTrack<Vector3f>(mdx::InterpolationType::Linear, {200, 800}, {Vector3f{0, 0, 0}, Vector3f{10, 0, 0}});
+    const auto flanked = MakeTrack<Vector3f>(
+        mdx::InterpolationType::Linear, {200, 800, 1100},
+        {Vector3f{0, 0, 0}, Vector3f{10, 0, 0}, Vector3f{50, 0, 0}});
+    const auto shifted = MakeTrack<Vector3f>(
+        mdx::InterpolationType::Linear, {100, 1200, 1800, 2100},
+        {Vector3f{-40, 0, 0}, Vector3f{0, 0, 0}, Vector3f{10, 0, 0}, Vector3f{50, 0, 0}});
+    for (i32 ms = 0; ms <= 1000; ms += 25) {
+        INFO(ms << " ms");
+        CHECK(Near(X(flanked, ms, 0, 1000), X(alone, ms, 0, 1000)));
+        CHECK(Near(X(shifted, ms + 1000, 1000, 2000), X(alone, ms, 0, 1000)));
+    }
+}
+
+TEST_CASE("a smooth track extrapolates its own curve before the first key", "[anim][q16]") {
+    // Hermite: the wrap span's cubic at the negative fraction, unclamped. Per
+    // key the track holds value, in-tangent, out-tangent; the wrap runs from
+    // the 700 key round to the 300 key, over (1000 - 700) + 300 = 600 ms.
+    const Vector3f a{10, 0, 0}, aOut{4, 0, 0}, bIn{-6, 0, 0}, b{0, 0, 0};
+    mdx::Track<Vector3f> track;
+    track.isUsed = true;
+    track.interpolationType = mdx::InterpolationType::Hermite;
+    track.keyCount = 2;
+    track.timestamps = {300, 700};
+    track.keys_data = {b, bIn, Vector3f{0, 0, 0}, a, Vector3f{0, 0, 0}, aOut};
+    for (const i32 ms : {0, 100, 250, 299}) {
+        INFO(ms << " ms");
+        const f32 f = static_cast<f32>(ms - 300) / 600.0f;
+        CHECK(Near(X(track, ms, 0, 1000), io::HermiteInterp(a.x, aOut.x, bIn.x, b.x, f), 1e-3f));
+    }
+    const f32 past = static_cast<f32>(900 - 700) / 600.0f;
+    CHECK(Near(X(track, 900, 0, 1000), io::HermiteInterp(a.x, aOut.x, bIn.x, b.x, past), 1e-3f));
+}
+
+TEST_CASE("the engine's slerp takes the lerp on the raw dot alone", "[anim][q16]") {
+    // Two rotations 20 degrees apart about Z, a quarter of the way: close
+    // enough for the normalised lerp, which is not the arc away from 0.5.
+    const f32 half = 0.5f * 20.0f * 3.14159265f / 180.0f;
+    const Quaternion a{0, 0, 0, 1};
+    const Quaternion b{0, 0, std::sin(half), std::cos(half)};
+    const Quaternion nlerp = Quaternion{0, 0, 0.25f * b.z, 0.75f + 0.25f * b.w}.normalized();
+    const Quaternion same = io::Wc3Slerp(a, b, 0.25f);
+    CHECK(Near(same.z, nlerp.z, 1e-6f));
+    CHECK(Near(same.w, nlerp.w, 1e-6f));
+    // The far one written in the other hemisphere: the raw dot is below 0.9,
+    // so the game takes the arc, flipped (`C4Quaternion::Slerp`), which is a
+    // quarter of the angle exactly and not the lerp's value.
+    const Quaternion far{-b.x, -b.y, -b.z, -b.w};
+    const Quaternion arc = io::Wc3Slerp(a, far, 0.25f);
+    CHECK(Near(arc.z, std::sin(half * 0.25f), 1e-5f));
+    CHECK(Near(arc.w, std::cos(half * 0.25f), 1e-5f));
+    CHECK(std::abs(arc.z - nlerp.z) > 5e-5f);
+}
+

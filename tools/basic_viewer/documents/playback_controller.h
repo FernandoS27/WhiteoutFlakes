@@ -103,8 +103,8 @@ public:
     void SetLoopNonLooping(bool on);
 
     // ---- Load ----
-    /// Sequences, framing, presets and walk drift for a model just spawned into
-    /// @p state's scene.
+    /// Sequences, framing, presets, walk drift and hidden geosets for a model
+    /// just spawned into @p state's scene.
     void OnModelLoaded(DocumentState& state, renderer::model::Actor* hero,
                        const std::filesystem::path& path);
     /// The same for a standalone effect: a placeholder sequence, a provisional
@@ -119,6 +119,9 @@ public:
     f32 ParentClockStep();
     /// Reframe a freshly loaded `.pkb` once its particles exist.
     void AdvanceEffectReframe();
+    /// The document's hidden geosets onto its focus actor, which an edit
+    /// rebuild may have replaced since the last frame.
+    void PublishHiddenGeosets();
 
 private:
     DocumentState& State();

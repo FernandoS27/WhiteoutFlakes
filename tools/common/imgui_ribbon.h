@@ -78,7 +78,7 @@ enum class Icon {
     Texture,  ///< A two-by-two checker.
     Copy,     ///< Two offset pages.
     Purge,    ///< A bin with a sweep line, so it does not read as Delete's.
-    Keyframe, ///< A diamond on a line: a key on a timeline.
+    Animation, ///< A figure in mid-stride: a model in motion.
     Scale,    ///< A box in the corner of a larger one, an arrow between them.
     // A timeline's transport, beside Play and Pause, in 3ds Max's shapes.
     Stop,        ///< A square.

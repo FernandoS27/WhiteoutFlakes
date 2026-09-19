@@ -417,7 +417,13 @@ void PlaybackController::OnModelLoaded(DocumentState& state, model::Actor* hero,
     if (hero->sourceTemplate)
         state.camera.presets = hero->sourceTemplate->cameraPresets;
     state.walkDrift = {};
+    state.hiddenGeosets.clear();
     state.modelPath = path;
+}
+
+void PlaybackController::PublishHiddenGeosets() {
+    const DocumentState& state = State();
+    service_.SetGeosetsViewHidden(state.focusActor, state.hiddenGeosets);
 }
 
 void PlaybackController::OnEffectLoaded(DocumentState& state, model::Actor* hero) {

@@ -16,6 +16,7 @@
 #include <whiteout/models/wem/anim/clip.h>
 #include <whiteout/models/wem/document.h>
 
+#include <utility>
 #include <vector>
 
 namespace whiteout::flakes::edit {
@@ -89,6 +90,17 @@ T SpanValue(wem::Interpolation interp, const CurveKey<T>& a, const CurveKey<T>& 
 /// not exact (§12). The returned key's time is left to the caller.
 template <class T>
 CurveKey<T> SplitSpan(wem::Interpolation interp, CurveKey<T>& a, CurveKey<T>& b, f32 u);
+
+/// The span @p a -> @p b's curve over its own parameter from @p f0 to @p f1, any
+/// reals, outside `[0, 1]` included, restated as a span of its own: the two
+/// ends' values, the first's out-tangent and the second's in-tangent. A Hermite
+/// span's derivatives scale by `f1 - f0`; a Bezier span's handles are the
+/// blossom's. What Warcraft III plays before a sequence's first key is its wrap
+/// span at a negative parameter (§1.5), and this is how a detach writes it down
+/// exactly. A squad span gets the values alone, as `SplitSpan` gives it.
+template <class T>
+std::pair<CurveKey<T>, CurveKey<T>> SubSpan(wem::Interpolation interp, const CurveKey<T>& a,
+                                            const CurveKey<T>& b, f32 f0, f32 f1);
 
 /// The tangent a hold takes (§1.5): zero where tangents are derivatives (a
 /// Hermite vector), the key's own value where they are positions (a Bezier

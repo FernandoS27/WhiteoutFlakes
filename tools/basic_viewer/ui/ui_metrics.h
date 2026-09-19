@@ -41,6 +41,9 @@ inline constexpr f32 kCustomizeSliderWidth = 140.0f;
 inline constexpr f32 kViewportLabelInset = 8.0f;
 /// Its plate: dark and see-through, because it sits over the model.
 inline constexpr Rgba kViewportLabelPlate = {0.07f, 0.09f, 0.11f, 0.72f};
+/// The rows the Geosets submenu grows to before it scrolls: a WoW or Diablo III
+/// character has a hundred or more.
+inline constexpr f32 kGeosetMenuRows = 20.0f;
 
 // ---- Edit Mode (EDIT_MODE_DESIGN.md) ----
 /// The Selection group's two-by-two block of commands.

@@ -301,6 +301,44 @@ CurveKey<T> SplitSpan(wem::Interpolation interp, CurveKey<T>& a, CurveKey<T>& b,
 }
 
 template <class T>
+std::pair<CurveKey<T>, CurveKey<T>> SubSpan(wem::Interpolation interp, const CurveKey<T>& a,
+                                            const CurveKey<T>& b, f32 f0, f32 f1) {
+    CurveKey<T> from;
+    CurveKey<T> to;
+    from.value = SpanValue(interp, a, b, f0);
+    to.value = SpanValue(interp, a, b, f1);
+    from.in = from.out = from.value;
+    to.in = to.out = to.value;
+    if (!Smooth(interp) || std::is_same_v<T, Quaternion>)
+        return {from, to};
+    if (interp == wem::Interpolation::Hermite) {
+        // The derivative of the same cubic, over a parameter that runs 0..1
+        // across `[f0, f1]` instead.
+        from.out = Scaled(HermiteSlope(a, b, f0), f1 - f0);
+        to.in = Scaled(HermiteSlope(a, b, f1), f1 - f0);
+        from.in = from.out;
+        to.out = to.in;
+        return {from, to};
+    }
+    // Bezier: the sub-curve's control points are the blossom at (f0, f0, f0),
+    // (f0, f0, f1), (f0, f1, f1) and (f1, f1, f1) -- de Casteljau with a
+    // different parameter at each level.
+    const auto blossom = [&](f32 x, f32 y, f32 z) {
+        const T q0 = Lerped(a.value, a.out, x);
+        const T q1 = Lerped(a.out, b.in, x);
+        const T q2 = Lerped(b.in, b.value, x);
+        return Lerped(Lerped(q0, q1, y), Lerped(q1, q2, y), z);
+    };
+    from.value = blossom(f0, f0, f0);
+    from.out = blossom(f0, f0, f1);
+    to.in = blossom(f0, f1, f1);
+    to.value = blossom(f1, f1, f1);
+    from.in = from.value;
+    to.out = to.value;
+    return {from, to};
+}
+
+template <class T>
 T FlatTangent(wem::Interpolation interp, const T& value) {
     if (interp == wem::Interpolation::Hermite && !std::is_same_v<T, Quaternion>)
         return T{};
@@ -498,6 +536,8 @@ void ConvertTrack(wem::SubTrack& track, wem::geom::AttrType type, Controller to)
     template void EncodeKeys<T>(wem::SubTrack&, const std::vector<CurveKey<T>>&);                 \
     template T SpanValue<T>(wem::Interpolation, const CurveKey<T>&, const CurveKey<T>&, f32);      \
     template CurveKey<T> SplitSpan<T>(wem::Interpolation, CurveKey<T>&, CurveKey<T>&, f32);        \
+    template std::pair<CurveKey<T>, CurveKey<T>> SubSpan<T>(wem::Interpolation, const CurveKey<T>&,  \
+                                                            const CurveKey<T>&, f32, f32);          \
     template T FlatTangent<T>(wem::Interpolation, const T&);                                      \
     template void SmoothTangents<T>(wem::Interpolation, std::vector<CurveKey<T>>&, usize);        \
     template void TcbTangents<T>(std::vector<CurveKey<T>>&);

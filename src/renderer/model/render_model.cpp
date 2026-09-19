@@ -8,6 +8,11 @@ namespace whiteout::flakes::renderer::model {
 
 using namespace ::whiteout::flakes::renderer::effects;
 
+void RenderModel::ApplyViewHidden() {
+    for (GPUGeoset& geo : gpuGeosets)
+        geo.viewHidden = std::binary_search(viewHiddenGeosets.begin(), viewHiddenGeosets.end(), geo.geosetId);
+}
+
 void RenderModel::ApplyGeosetStates(const FrameState& state) {
     for (i32 i = 0; i < (i32)state.geosetTransforms.size() && i < (i32)gpuGeosets.size(); i++)
         gpuGeosets[i].worldMatrix = state.geosetTransforms[i];

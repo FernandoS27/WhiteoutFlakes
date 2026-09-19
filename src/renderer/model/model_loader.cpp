@@ -2617,6 +2617,8 @@ void ModelLoader::UploadStagedGeosets(Actor& mi) {
             break;
         }
     }
+    // A host can hide geosets by id before they are uploaded.
+    mi.render.ApplyViewHidden();
 }
 
 void ModelLoader::CreateNodePalette(Actor& mi) {

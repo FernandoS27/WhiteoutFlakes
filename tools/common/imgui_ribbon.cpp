@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <initializer_list>
 #include <string>
 
 namespace whiteout::flakes::ui {
@@ -505,12 +506,29 @@ void FillKey(ImDrawList* dl, ImVec2 c, f32 halfW, f32 halfH, ImU32 col) {
                       ImVec2(c.x - halfW, c.y), col);
 }
 
-/// A key on the track it was set on: the line runs through the diamond, as a
-/// timeline draws it. A narrow diamond above a line reads as an upload arrow.
-void DrawKeyframe(ImDrawList* dl, ImVec2 c, f32 s, ImU32 col) {
-    const f32 th = Stroke(s);
-    dl->AddLine(ImVec2(c.x - s * kWide, c.y), ImVec2(c.x + s * kWide, c.y), col, th);
-    FillKey(dl, c, s * 0.20f, s * 0.24f, col);
+/// A figure in mid-stride: a model in motion, which is what the workspace makes.
+/// It was a key on a timeline, which said how an animation is stored rather
+/// than what one is.
+void DrawRunner(ImDrawList* dl, ImVec2 c, f32 s, ImU32 col) {
+    const auto at = [&](f32 x, f32 y) { return ImVec2(c.x + s * x, c.y + s * y); };
+    // Limbs a little heavier than an outline, or the figure thins to wire; the
+    // dots round its joints and ends, which a thick PathStroke leaves square.
+    const f32 th = Stroke(s) * 1.25f;
+    const auto limb = [&](std::initializer_list<ImVec2> joints) {
+        for (const ImVec2& p : joints)
+            dl->PathLineTo(p);
+        dl->PathStroke(col, ImDrawFlags_None, th);
+        for (const ImVec2& p : joints)
+            dl->AddCircleFilled(p, th * 0.5f, col);
+    };
+    dl->AddCircleFilled(at(0.10f, -0.225f), s * 0.075f, col);
+    const ImVec2 shoulder = at(0.035f, -0.09f);
+    const ImVec2 hip = at(-0.035f, 0.05f);
+    limb({at(0.045f, -0.11f), hip});
+    limb({shoulder, at(0.13f, -0.03f), at(0.21f, -0.10f)});  // the arm swinging forward
+    limb({shoulder, at(-0.07f, -0.06f), at(-0.15f, 0.01f)}); // and the one swinging back
+    limb({hip, at(0.11f, 0.10f), at(0.09f, 0.26f)});         // the leg reaching forward
+    limb({hip, at(-0.08f, 0.17f), at(-0.23f, 0.21f)});       // and the one pushing off
 }
 
 /// A small box in the corner of a larger one and the arrow that grows it: what
@@ -792,8 +810,8 @@ void DrawIcon(ImDrawList* dl, Icon icon, ImVec2 centre, f32 size, ImU32 col) {
     case Icon::Purge:
         DrawPurge(dl, centre, size, col);
         break;
-    case Icon::Keyframe:
-        DrawKeyframe(dl, centre, size, col);
+    case Icon::Animation:
+        DrawRunner(dl, centre, size, col);
         break;
     case Icon::Scale:
         DrawScaleBoxes(dl, centre, size, col);

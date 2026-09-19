@@ -3,8 +3,9 @@
 // ============================================================================
 // The viewport's menu: a label in the 3D view's top-left corner, where 3ds Max
 // puts its viewport labels, that opens every display option in one place — the
-// camera the view is seen through, how the geometry is drawn, the debug views,
-// what else the scene shows, and in the Nodes workspace which nodes it marks.
+// camera the view is seen through, how the geometry is drawn and which geosets,
+// the debug views, what else the scene shows, and in the Nodes and Animations
+// workspaces which nodes it marks.
 // The label names the camera and the geometry mode, so the view says what it is
 // without being opened.
 //
@@ -34,12 +35,15 @@ public:
         return showViewCube_;
     }
 
+    /// A submenu the `--ui-shot` harness holds open under the menu.
+    enum class ShotSubmenu { None, Nodes, Geosets };
+
     /// The `--ui-shot` harness: hold the menu open — re-requested every frame,
-    /// because a window appearing takes focus and closes popups — and, with
-    /// @p nodes, its Nodes submenu.
-    void HoldOpenForShot(bool nodes = false) {
+    /// because a window appearing takes focus and closes popups — and
+    /// @p submenu under it.
+    void HoldOpenForShot(ShotSubmenu submenu = ShotSubmenu::None) {
         shotHold_ = true;
-        shotNodes_ = nodes;
+        shotSubmenu_ = submenu;
     }
 
     /// 3ds Max's "Create Camera From View": a camera node where the view stands,
@@ -58,20 +62,23 @@ private:
     void BuildGeometry();
     void BuildDebugViews();
     void BuildLod();
+    /// Geosets ▸: a checkbox per geoset of the focus actor, which hides it from
+    /// view without touching the model (DocumentState::hiddenGeosets).
+    void BuildGeosets();
     void BuildShow();
     void BuildPhysics();
-    /// The Nodes workspace's marker filters, which gate picking as well.
+    /// The node markers' filters, which gate picking as well.
     void BuildNodes();
     void BuildGraphics();
-    /// The session whose node bodies the view draws: the Nodes workspace's, or
-    /// null anywhere else.
+    /// The session whose node bodies the view draws: the Nodes or Animations
+    /// workspace's, or null anywhere else.
     edit::EditSession* NodesShown();
 
     UiContext& ctx_;
     std::string label_;
     bool showViewCube_ = true;
     bool shotHold_ = false;
-    bool shotNodes_ = false;
+    ShotSubmenu shotSubmenu_ = ShotSubmenu::None;
 };
 
 } // namespace whiteout::flakes

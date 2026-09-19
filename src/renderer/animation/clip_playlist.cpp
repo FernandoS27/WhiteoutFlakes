@@ -214,6 +214,8 @@ void ClipPlaylist::SetPrimaryTimeMs(i32 frameMs, i32 nowMs, std::span<const Sequ
     const i32 newStart = nowMs - (frameMs - seqs[idx].startMs);
     p->originTimeMs += newStart - p->startTimeMs;
     p->startTimeMs = newStart;
+    p->holdEndAtMs =
+        frameMs == seqs[idx].endMs && seqs[idx].endMs > seqs[idx].startMs ? nowMs : kNoHold;
     primaryTimeMs_ = frameMs;
 }
 
@@ -345,8 +347,17 @@ void ClipPlaylist::Advance(i32 nowMs, std::span<const SequenceInfo> seqs, bool f
         }
 
         const bool nonLooping = seq.nonLooping || !p.desc.loop;
-        const SequenceWindow w =
-            WindowSequence(seq.startMs, seq.endMs, nonLooping, elapsed, forceLoop);
+        SequenceWindow w = WindowSequence(seq.startMs, seq.endMs, nonLooping, elapsed, forceLoop);
+        // A scrub to the end holds it while the clock stands still; the first
+        // step past it wraps from the unshifted start, as a play would have.
+        if (p.holdEndAtMs != kNoHold) {
+            if (nowMs == p.holdEndAtMs && w.cycles > 0) {
+                w = SequenceWindow{};
+                w.frameMs = seq.endMs;
+            } else if (nowMs != p.holdEndAtMs) {
+                p.holdEndAtMs = kNoHold;
+            }
+        }
 
         p.startTimeMs += w.startShift;
         p.cycles += w.cycles;

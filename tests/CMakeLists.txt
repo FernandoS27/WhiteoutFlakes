@@ -209,6 +209,10 @@ wdx_add_test(anim_sample_test anim_sample_test.cpp
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/anim_sample.cpp"
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/anim_edits.cpp"
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/anim_curves.cpp")
+# Q16 — what Warcraft III plays at a sequence's edges, read off the 3.0 binary,
+# held against the renderer's track arithmetic: its own keys only, the wrap past
+# the last, the wrap extrapolated backwards before the first, and the slerp's order.
+wdx_add_test(mdx_track_edge_test mdx_track_edge_test.cpp)
 # A3 — the MDX round trip, read the way the renderer reads the export: a detach
 # that leaves the picture alone, the export's holds, stretch and trim.
 wdx_add_test(anim_mdx_roundtrip_test anim_mdx_roundtrip_test.cpp

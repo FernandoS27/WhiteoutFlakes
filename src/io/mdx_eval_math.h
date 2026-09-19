@@ -31,9 +31,17 @@ struct KeyBracket {
 };
 
 /// Brackets @p timeMs against @p timestamps (ascending), reading only the keys
-/// inside `[seqStart, seqEnd]`. Before the first of them or past the last, the
-/// span is the WRAP from the last key round to the first, over the time the two
-/// leave between them and the window's edges.
+/// inside `[seqStart, seqEnd]`, as Warcraft III does: a neighbouring sequence's
+/// keys are never read. Before the first of them or past the last, the span is
+/// the WRAP from the last key round to the first, over the time the two leave
+/// between them and the window's edges.
+///
+/// Past the last key the wrap is measured from the last key. Before the first,
+/// the game measures the same span from the FIRST key
+/// (`CKeyFrameTrackBase::SetAnimTime`, `InterpolateVolatile_*`, 3.0), so the
+/// fraction is negative: the span is extrapolated backwards, and the value
+/// jumps to the first key's own when the time reaches it. Neither end clamps,
+/// because the game clamps neither (EDIT_MODE_ANIMATIONS_DESIGN.md §1.5).
 ///
 /// @p Time is the renderer's `u32` or the editor's signed clip-local time: the
 /// comparisons are made as `i32` either way.
@@ -89,9 +97,8 @@ inline KeyBracket FindBracket(const Time* timestamps, i32 count, i32 timeMs, i32
         b.hi = rangeLo;
         if (segLen <= 0)
             return b;
-        i32 pos =
-            (timeMs >= lastFrame) ? timeMs - lastFrame : (timeMs - seqStart) + (seqEnd - lastFrame);
-        b.t = std::clamp((f32)pos / (f32)segLen, 0.0f, 1.0f);
+        const i32 pos = (timeMs >= lastFrame) ? timeMs - lastFrame : timeMs - firstFrame;
+        b.t = (f32)pos / (f32)segLen;
         return b;
     }
 
@@ -130,10 +137,17 @@ inline f32 BezierInterp(f32 a, f32 outTanA, f32 inTanB, f32 b, f32 t) {
     return it * it * it * a + 3 * it * it * t * outTanA + 3 * it * t * t * inTanB + t * t * t * b;
 }
 
-/// The engine's slerp: the short arc, and a normalised lerp once the two are
-/// close enough that the arc is flat.
+/// The engine's slerp (`NTempest::C4Quaternion::Slerp`, 3.0): a normalised lerp
+/// once the RAW dot reaches 0.9, and the short arc below that. The order
+/// matters: a pair in opposite hemispheres never takes the lerp, however close
+/// the two are once one is flipped.
 inline Quaternion Wc3Slerp(const Quaternion& a, const Quaternion& b, f32 t) {
     f32 d = a.dot(b);
+    if (d >= 0.9f) {
+        Quaternion result = Quaternion(a.x + t * (b.x - a.x), a.y + t * (b.y - a.y),
+                                       a.z + t * (b.z - a.z), a.w + t * (b.w - a.w));
+        return result.normalized();
+    }
     d = std::clamp(d, -1.0f, 1.0f);
 
     Quaternion end = b;
@@ -143,14 +157,6 @@ inline Quaternion Wc3Slerp(const Quaternion& a, const Quaternion& b, f32 t) {
         end.y = -end.y;
         end.z = -end.z;
         end.w = -end.w;
-    }
-
-    const f32 DOT_THRESHOLD = 0.9f;
-    if (d > DOT_THRESHOLD) {
-
-        Quaternion result = Quaternion(a.x + t * (end.x - a.x), a.y + t * (end.y - a.y),
-                                       a.z + t * (end.z - a.z), a.w + t * (end.w - a.w));
-        return result.normalized();
     }
 
     f32 theta_0 = std::acos(d);
@@ -303,8 +309,6 @@ inline ComposedNode ComposeNode(const Matrix44f& parentFrame, const Vector3f& pa
     return out;
 }
 
-/// A node's skinning matrix from its frame: `T(-pivot) · frame`, which is the
-/// identity at rest on a pivot rig. `MdxHierarchy`'s `allNodeMatrices`.
 /// The frame a skin matrix gives a node at @p pivot, `T(pivot) · skin`: the
 /// inverse of `SkinFromFrame`, and what a host's `replace` override sets
 /// (pose_request.h).
@@ -319,6 +323,8 @@ inline Matrix44f FrameFromSkin(const Matrix44f& skin, const Vector3f& pivot) {
     return frame;
 }
 
+/// A node's skinning matrix from its frame: `T(-pivot) · frame`, which is the
+/// identity at rest on a pivot rig. `MdxHierarchy`'s `allNodeMatrices`.
 inline Matrix44f SkinFromFrame(const Matrix44f& frame, const Vector3f& pivot) {
     Matrix44f worldM = frame;
     worldM.data[3][0] -=

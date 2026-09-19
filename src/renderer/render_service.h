@@ -336,6 +336,12 @@ public:
     // Clears `mask` from every element of every geoset of the actor.
     void ClearMeshElementFlags(u32 actor, u8 mask);
 
+    // The geosets the host hides from view, by geoset id, on top of what the
+    // source hides (FrameState::geosetHidden): a display option, never written
+    // to the model. Replaces the actor's previous set; an id the actor lacks is
+    // kept and simply matches nothing. Cheap to call every frame with the same set.
+    void SetGeosetsViewHidden(u32 actor, std::span<const i32> geosetIds);
+
     // ---- App-tunable knobs ----
     RenderSettings& Settings();
     const RenderSettings& Settings() const;

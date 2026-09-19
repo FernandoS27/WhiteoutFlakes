@@ -804,9 +804,8 @@ TEST_CASE("A repeated scrub pins the pose while the clock advances",
     pl.SetActiveSequence(0);
     pl.Advance(0, seqs, false);
 
-    // One short of the end, which is what the schedule emits: a scrub is
-    // windowed exactly like playback, so 2500 on a 500 ms looping clip wraps
-    // to 2000 — the FIRST frame — and the hold would freeze the wrong pose.
+    // One short of the end, which is what the schedule emits. It predates the
+    // scrub's own hold at the end (the next case), which it does not need.
     const i32 holdFrameMs = 2499;
     for (i32 nowMs = 100; nowMs <= 2000; nowMs += 100) {
         pl.SetPrimaryTimeMs(holdFrameMs, nowMs, seqs);
@@ -817,6 +816,51 @@ TEST_CASE("A repeated scrub pins the pose while the clock advances",
     // re-bases the start stamp rather than writing an output the next Advance
     // would overwrite.
     REQUIRE(pl.PlayCount() == 1);
+}
+
+TEST_CASE("A scrub to a looping sequence's end holds the end until the clock moves",
+          "[clip_playlist]") {
+    // Windowed like playback, 2000 on this looping clip would wrap to 1000,
+    // its FIRST frame: a still editor playhead at the end showed the start.
+    const std::vector<SequenceInfo> seqs = {Seq("Walk", 1000, 2000),
+                                            Seq("Death", 3000, 3500, true)};
+    ClipPlaylist pl;
+    pl.SetActiveSequence(0);
+    pl.Advance(0, seqs, false);
+    const i32 cycle = pl.SequenceCycle();
+
+    pl.SetPrimaryTimeMs(2000, 0, seqs);
+    pl.Advance(0, seqs, false);
+    REQUIRE(pl.PrimaryTimeMs() == 2000);
+    REQUIRE(pl.Clips()[0].timeMs == 2000);
+    pl.Advance(0, seqs, false);
+    REQUIRE(pl.PrimaryTimeMs() == 2000);
+    // Holding consumes no loop, so a single-shot emitter does not re-fire.
+    REQUIRE(pl.SequenceCycle() == cycle);
+
+    // The first step past it wraps as a play from there would have.
+    pl.Advance(100, seqs, false);
+    REQUIRE(pl.PrimaryTimeMs() == 1100);
+    REQUIRE(pl.SequenceCycle() == cycle + 1);
+    // A scrub inside the window is an ordinary scrub.
+    pl.SetPrimaryTimeMs(1500, 100, seqs);
+    pl.Advance(100, seqs, false);
+    REQUIRE(pl.PrimaryTimeMs() == 1500);
+
+    // A scrub elsewhere replaces a hold.
+    pl.SetPrimaryTimeMs(2000, 100, seqs);
+    pl.SetPrimaryTimeMs(1200, 100, seqs);
+    pl.Advance(100, seqs, false);
+    REQUIRE(pl.PrimaryTimeMs() == 1200);
+
+    // A non-looping sequence forced to loop wraps, so it holds too.
+    pl.SetActiveSequence(1);
+    pl.Advance(100, seqs, true);
+    pl.SetPrimaryTimeMs(3500, 100, seqs);
+    pl.Advance(100, seqs, true);
+    REQUIRE(pl.PrimaryTimeMs() == 3500);
+    pl.Advance(150, seqs, true);
+    REQUIRE(pl.PrimaryTimeMs() == 3050);
 }
 
 TEST_CASE("Restart hard-cuts under a cross-fade policy", "[clip_playlist]") {

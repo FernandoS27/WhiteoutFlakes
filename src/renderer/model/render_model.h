@@ -212,6 +212,12 @@ struct GPUGeoset {
     f32 geosetAlpha = 1.0f;
     /// Not in the draw list at all this frame — see `FrameState::geosetHidden`.
     bool hidden = false;
+    /// Hidden from view by the host (RenderModel::viewHiddenGeosets), whatever
+    /// the source says.
+    bool viewHidden = false;
+    bool Hidden() const {
+        return hidden || viewHidden;
+    }
     Vector3f geosetColor = {1, 1, 1};
     Matrix44f worldMatrix = Matrix44f::identity();
     i32 priorityPlane = 0;
@@ -380,8 +386,17 @@ struct RenderModel {
 
     MeshOverlayActorState overlay;
 
+    /// Geoset ids the host hid from view, sorted: a viewer's display option,
+    /// on top of what the source hides and never written back to the model.
+    /// By id, like `overlay.states`, so it outlives an upload that reorders
+    /// or adds GPU geosets.
+    std::vector<i32> viewHiddenGeosets;
+
     bool hasLods = false;
 
+    /// Marks every GPU geoset from `viewHiddenGeosets`: when the host sets it,
+    /// and after an upload brings geosets it may name.
+    void ApplyViewHidden();
     void ApplyGeosetStates(const FrameState& state);
     void ApplyLayerStates(const FrameState& state);
 };

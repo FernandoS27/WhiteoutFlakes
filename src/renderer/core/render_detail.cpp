@@ -20,7 +20,7 @@ namespace {
 using ActorMap = std::unordered_map<u32, std::unique_ptr<model::Actor>>;
 
 bool GeosetDrawable(const model::GPUGeoset& geo) {
-    return !geo.hidden && geo.unskinnedVb != gfx::BufferHandle::Invalid &&
+    return !geo.Hidden() && geo.unskinnedVb != gfx::BufferHandle::Invalid &&
            geo.ib != gfx::BufferHandle::Invalid && geo.indexCount != 0;
 }
 } // namespace

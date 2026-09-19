@@ -419,13 +419,11 @@ void EditService::PoseAtPlayhead(DocumentState& state, model::Actor& actor) {
         return;
     const SequenceInfo& seq = seqs[static_cast<usize>(sequence)];
     // The Frames export's recipe (capture/export_runner.cpp): a pose, not a
-    // simulation. The play wraps at exactly its duration when it loops, so the
-    // end of a looping animation is shown one millisecond short of it.
+    // simulation. A scrub to a looping animation's end holds the end while the
+    // clock stands still (`ClipPlaylist::SetPrimaryTimeMs`), where the wrap
+    // alone would show its first frame.
     const i32 duration = seq.endMs - seq.startMs;
-    const bool wraps = !seq.nonLooping || actor.ignoreNonLooping;
-    i32 offset = static_cast<i32>(timeline.ms);
-    if (duration > 0 && wraps && offset >= duration)
-        offset = duration - 1;
+    const i32 offset = static_cast<i32>(timeline.ms);
     actor.cursor = {};
     actor.animation.SetActiveSequenceIndex(sequence);
     actor.animation.Playlist().Restart(0);

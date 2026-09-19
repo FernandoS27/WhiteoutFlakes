@@ -203,7 +203,7 @@ bool ShadowPass::Run(ShadowService& service) {
                     if (geo.indexCount == 0)
                         continue;
 
-                    if (!GeosetPassesLod(geo.lod, modelLod) || geo.hidden)
+                    if (!GeosetPassesLod(geo.lod, modelLod) || geo.Hidden())
                         continue;
 
                     const f32 geoAlpha = geo.geosetAlpha * mi->parentVisibility;

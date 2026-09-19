@@ -523,6 +523,19 @@ void RenderService::ClearMeshElementFlags(u32 actor, u8 mask) {
         ++a->render.overlay.revision;
 }
 
+void RenderService::SetGeosetsViewHidden(u32 actor, std::span<const i32> geosetIds) {
+    model::Actor* a = Scene().Actors().Find(actor);
+    if (!a || std::ranges::equal(geosetIds, a->render.viewHiddenGeosets))
+        return;
+    std::vector<i32> ids(geosetIds.begin(), geosetIds.end());
+    std::sort(ids.begin(), ids.end());
+    ids.erase(std::unique(ids.begin(), ids.end()), ids.end());
+    if (ids == a->render.viewHiddenGeosets)
+        return;
+    a->render.viewHiddenGeosets = std::move(ids);
+    a->render.ApplyViewHidden();
+}
+
 SpnSpawner& RenderService::Spn() {
     return *impl_->activeServices_->spn;
 }

@@ -406,6 +406,7 @@ bool DetachTrack(wem::SubTrack& track, i64 start, i32 end) {
     const i32 lastMs = static_cast<i32>(Milliseconds(inside.back().time));
     const bool keyStart = firstMs != 0;
     const bool keyEnd = lastMs != end;
+    bool preFirst = false; ///< A key one millisecond short of the first went in.
     if (keyStart || keyEnd) {
         CurveKey<T> edgeStart;
         CurveKey<T> edgeEnd;
@@ -417,23 +418,48 @@ bool DetachTrack(wem::SubTrack& track, i64 start, i32 end) {
             edgeStart = edgeEnd = lone;
         } else {
             // What the renderer shows at either edge is its wrap from the last
-            // key round to the first, and both edges land on it at one point:
-            // split that span there, once. The left half ends at the new end
-            // key, the right half starts at the new start key.
-            CurveKey<T> last = inside.back();
-            CurveKey<T> first = inside.front();
+            // key round to the first (`FindBracket`). Past the last key it runs
+            // from 0 at the last key to `u` at the end: split it there, and the
+            // left half ends at the new end key.
+            const CurveKey<T> last = inside.back();
+            const CurveKey<T> first = inside.front();
             const i32 span = (firstMs - lastMs) + end;
             const f32 u = span > 0 ? std::clamp(static_cast<f32>(end - lastMs) / static_cast<f32>(span), 0.0f, 1.0f)
                                    : 0.0f;
-            const CurveKey<T> cut = SplitSpan(interp, last, first, u);
-            edgeEnd = cut;
-            edgeEnd.out = FlatTangent(interp, cut.value);
-            edgeStart = cut;
-            edgeStart.in = FlatTangent(interp, cut.value);
-            if (keyEnd)
-                inside.back().out = last.out;
-            if (keyStart)
-                inside.front().in = first.in;
+            if (keyEnd) {
+                CurveKey<T> left = last;
+                CurveKey<T> right = first;
+                const CurveKey<T> cut = SplitSpan(interp, left, right, u);
+                edgeEnd = cut;
+                edgeEnd.out = FlatTangent(interp, cut.value);
+                inside.back().out = left.out;
+            }
+            // Before the first key the game plays the same span measured from
+            // the first key, so from `u - 1` at 0 up to 0, and then jumps to the
+            // first key's value when the time reaches it (§1.5). That is the
+            // span over `[u - 1, -1 / span]` up to one millisecond short of the
+            // first key, and the jump in the millisecond after: every whole
+            // millisecond lands where it did.
+            if (keyStart && span > 0) {
+                const f32 f0 = -static_cast<f32>(firstMs) / static_cast<f32>(span);
+                const f32 f1 = -1.0f / static_cast<f32>(span);
+                const auto [from, to] = SubSpan(interp, last, first, f0, f1);
+                edgeStart = from;
+                edgeStart.in = FlatTangent(interp, from.value);
+                if (firstMs > 1 && interp != wem::Interpolation::Step) {
+                    CurveKey<T> shortOf = to;
+                    shortOf.time = Seconds(firstMs - 1);
+                    shortOf.out = FlatTangent(interp, to.value);
+                    inside.insert(inside.begin(), shortOf);
+                    preFirst = true;
+                } else {
+                    edgeStart.out = FlatTangent(interp, from.value);
+                }
+                inside[preFirst ? 1 : 0].in = FlatTangent(interp, inside[preFirst ? 1 : 0].value);
+            } else if (keyStart) {
+                edgeStart = last;
+                edgeStart.in = edgeStart.out = FlatTangent(interp, last.value);
+            }
         }
         if (keyStart) {
             edgeStart.time = 0.0f;
@@ -448,7 +474,7 @@ bool DetachTrack(wem::SubTrack& track, i64 start, i32 end) {
             // neighbours re-derive; this split is not exact (§12).
             if (smooth) {
                 const usize n = inside.size();
-                for (const usize i : {usize{0}, usize{1}, n - 2, n - 1})
+                for (const usize i : {usize{0}, usize{1}, preFirst ? usize{2} : usize{1}, n - 2, n - 1})
                     if (i < n)
                         DeriveSquadPoints(inside, i);
             }

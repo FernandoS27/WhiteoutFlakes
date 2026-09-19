@@ -180,6 +180,10 @@ public:
     }
     /// @brief Scrub. Re-bases the primary play's start so the next @ref Advance
     ///        recomputes this same frame instead of overwriting it.
+    ///
+    /// A scrub to exactly a looping sequence's end shows the end: the play
+    /// holds that frame, and consumes no loop, until the clock moves on from
+    /// @p nowMs. The wrap alone would show the first frame there.
     void SetPrimaryTimeMs(i32 frameMs, i32 nowMs, std::span<const SequenceInfo> seqs);
 
     /// @brief Wrap counter of the primary play. Corn-fx single-shot emitters
@@ -197,6 +201,7 @@ public:
 
 private:
     enum class Phase : u8 { BlendIn, Steady, BlendOut };
+    static constexpr i32 kNoHold = -2147483647 - 1;
 
     struct PlayState {
         PlayDesc desc;
@@ -211,6 +216,9 @@ private:
         /// recovered once the window start has moved.
         i32 originTimeMs = 0;
         i32 cycles = 0;
+        /// @brief The clock value a scrub to the sequence's end was made at;
+        ///        @ref kNoHold otherwise (@ref SetPrimaryTimeMs).
+        i32 holdEndAtMs = kNoHold;
         Phase phase = Phase::Steady;
         i32 phaseStartMs = 0;
         f32 phaseStartWeight = 0.0f;

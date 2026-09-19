@@ -222,6 +222,7 @@ void ViewportMenu::BuildItems() {
         BuildLod();
         ImGui::EndMenu();
     }
+    BuildGeosets();
 
     ImGui::SeparatorText(i18n::tr("viewport.section.show"));
     BuildShow();
@@ -230,7 +231,7 @@ void ViewportMenu::BuildItems() {
         ImGui::EndMenu();
     }
     if (NodesShown()) {
-        if (shotNodes_)
+        if (shotSubmenu_ == ShotSubmenu::Nodes)
             ImGui::OpenPopup(i18n::tr("viewport.nodes"), ImGuiPopupFlags_NoReopen);
         if (ImGui::BeginMenu(i18n::tr("viewport.nodes"))) {
             BuildNodes();
@@ -245,7 +246,10 @@ void ViewportMenu::BuildItems() {
 edit::EditSession* ViewportMenu::NodesShown() {
     const DocumentState& state = ctx_.app.Documents().ActiveState();
     edit::EditSession* session = ctx_.app.Edit().Session();
-    return state.mode == ViewerMode::Edit && state.workspace == Workspace::Nodes ? session : nullptr;
+    // Animations draws the same node bodies, posed at the playhead, so it takes
+    // the Nodes workspace's options rather than Preview's.
+    const bool shown = state.workspace == Workspace::Nodes || state.workspace == Workspace::Animations;
+    return state.mode == ViewerMode::Edit && shown ? session : nullptr;
 }
 
 void ViewportMenu::BuildView() {
@@ -357,6 +361,64 @@ void ViewportMenu::BuildLod() {
     }
 }
 
+void ViewportMenu::BuildGeosets() {
+    const renderer::model::Actor* actor = ctx_.app.Playback().FocusActor();
+    const bool any = actor && !actor->render.gpuGeosets.empty();
+    const char* label = i18n::tr("viewport.geosets");
+    if (shotSubmenu_ == ShotSubmenu::Geosets && any)
+        ImGui::OpenPopup(label, ImGuiPopupFlags_NoReopen);
+    ImGui::SetNextWindowSizeConstraints(
+        ImVec2(0.0f, 0.0f), ImVec2(FLT_MAX, ImGui::GetFrameHeightWithSpacing() * ui::kGeosetMenuRows));
+    if (!ImGui::BeginMenu(label, any))
+        return;
+
+    std::vector<i32>& hidden = ctx_.app.Documents().ActiveState().hiddenGeosets;
+    const auto isHidden = [&](i32 id) { return std::binary_search(hidden.begin(), hidden.end(), id); };
+    // Both keep the menu open, as the checkboxes do: hiding all and then
+    // ticking one back is how a geoset is isolated.
+    ImGui::PushItemFlag(ImGuiItemFlags_AutoClosePopups, false);
+    if (ImGui::MenuItem(i18n::tr("viewport.geosets.show_all"), nullptr, false, !hidden.empty()))
+        hidden.clear();
+    if (ImGui::MenuItem(i18n::tr("viewport.geosets.hide_all"))) {
+        hidden.clear();
+        for (const renderer::model::GPUGeoset& geo : actor->render.gpuGeosets)
+            hidden.push_back(geo.geosetId);
+        std::sort(hidden.begin(), hidden.end());
+        hidden.erase(std::unique(hidden.begin(), hidden.end()), hidden.end());
+    }
+    ImGui::PopItemFlag();
+    ImGui::Separator();
+
+    for (const renderer::model::GPUGeoset& geo : actor->render.gpuGeosets) {
+        char text[96];
+        if (actor->render.hasLods && geo.lod != 0xFFFFFFFFu)
+            std::snprintf(text, sizeof(text), i18n::tr("viewport.geosets.item_lod"), geo.geosetId,
+                          static_cast<i32>(geo.lod));
+        else
+            std::snprintf(text, sizeof(text), i18n::tr("viewport.geosets.item"), geo.geosetId);
+        bool shown = !isHidden(geo.geosetId);
+        // One the model itself hides this frame (a wardrobe, a visibility
+        // track) is greyed: ticking it cannot bring it back.
+        if (geo.hidden)
+            ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+        ImGui::PushID(geo.geosetId);
+        if (ImGui::Checkbox(text, &shown)) {
+            const auto at = std::lower_bound(hidden.begin(), hidden.end(), geo.geosetId);
+            if (!shown && (at == hidden.end() || *at != geo.geosetId))
+                hidden.insert(at, geo.geosetId);
+            else if (shown && at != hidden.end() && *at == geo.geosetId)
+                hidden.erase(at);
+        }
+        ImGui::PopID();
+        if (geo.hidden) {
+            ImGui::PopStyleColor();
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("%s", i18n::tr("viewport.geosets.source_hidden"));
+        }
+    }
+    ImGui::EndMenu();
+}
+
 void ViewportMenu::BuildShow() {
     auto& render = ctx_.app.Service().Settings();
     DisplayFlags df = render.GetDisplayFlags();
@@ -367,8 +429,9 @@ void ViewportMenu::BuildShow() {
     changed |= ImGui::MenuItem(i18n::tr("menu.view.particles"), nullptr, &df.showParticles);
     changed |= ImGui::MenuItem(i18n::tr("menu.view.ribbons"), nullptr, &df.showRibbons);
     changed |= ImGui::MenuItem(i18n::tr("menu.view.events"), nullptr, &df.showEvents);
-    // Not in the Nodes workspace, whose filters draw the colliders and lights
-    // per kind; everywhere else they are the only way to see them.
+    // Not where the node bodies draw (Nodes, Animations), whose filters draw the
+    // colliders and lights per kind; everywhere else they are the only way to
+    // see them.
     if (!NodesShown()) {
         changed |= ImGui::MenuItem(i18n::tr("menu.debug.collisions"), nullptr, &df.showCollisions);
         changed |= ImGui::MenuItem(i18n::tr("menu.debug.lights"), nullptr, &df.showLights);

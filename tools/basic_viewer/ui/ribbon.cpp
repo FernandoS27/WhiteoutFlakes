@@ -59,7 +59,7 @@ constexpr std::array<WorkspaceTab, 4> kWorkspaces = {{
     {Workspace::Nodes, ViewerMode::Edit, "##mode.nodes", ui::Icon::Nodes, "ribbon.mode.nodes"},
     {Workspace::Materials, ViewerMode::Edit, "##mode.materials", ui::Icon::Material,
      "ribbon.mode.materials"},
-    {Workspace::Animations, ViewerMode::Edit, "##mode.animations", ui::Icon::Keyframe,
+    {Workspace::Animations, ViewerMode::Edit, "##mode.animations", ui::Icon::Animation,
      "ribbon.mode.animations"},
 }};
 
@@ -850,7 +850,7 @@ void Ribbon::BuildToolsGroup() {
         // Manage Animations, in every Edit Mode workspace: an animation can be
         // made from anywhere, and it is edited in Animations (§7.1).
         if (Mode() == ViewerMode::Edit) {
-            if (ui::RibbonButton("##animationsbtn", ui::Icon::Keyframe, i18n::tr("ribbon.animations"),
+            if (ui::RibbonButton("##animationsbtn", ui::Icon::Animation, i18n::tr("ribbon.animations"),
                                  true, animationManager_.IsOpen())) {
                 if (animationManager_.IsOpen())
                     animationManager_.Close();

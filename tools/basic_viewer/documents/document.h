@@ -107,6 +107,10 @@ struct DocumentState {
     /// The last animation-time sample, so the ticker's parent delta needs no
     /// second clock.
     i32 lastParentTimeMs = 0;
+    /// The geosets the viewport menu hid, by geoset id and sorted. A view
+    /// option, not an edit: kept here rather than on the actor, which an edit
+    /// rebuild replaces, and pushed to whichever actor is the focus.
+    std::vector<i32> hiddenGeosets;
 
     // ---- Edit Mode (EDIT_MODE_DESIGN.md) ----
     ViewerMode mode = ViewerMode::Preview;

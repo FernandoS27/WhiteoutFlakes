@@ -128,9 +128,6 @@ void ViewerUI::HandleShortcuts() {
             materialPanel_.BeginRename();
         return;
     }
-    // The timeline's keys (EDIT_MODE_ANIMATIONS_DESIGN.md §2.4), in Animations
-    // only. `/`, `,` and `.` are the keys the layout puts those characters on,
-    // which is not always one key.
     // W, E and R: Max's Move, Rotate and Scale. Nodes takes the first two for
     // its own tools, and has no Scale (EDIT_MODE_ANIMATIONS_DESIGN.md §2.4).
     const bool nodes = editing && state.workspace == Workspace::Nodes;
@@ -146,17 +143,23 @@ void ViewerUI::HandleShortcuts() {
     }
     if (animations && !io.KeyCtrl && !io.KeyShift && ImGui::IsKeyPressed(ImGuiKey_K, false))
         animationTimeline_.SetKey();
-    if (editing && state.workspace == Workspace::Animations && !io.KeyCtrl) {
-        if (ImGui::IsKeyPressed(ImGuiKey_Slash, false))
-            animationTimeline_.TogglePlay();
-        else if (ImGui::IsKeyPressed(ImGuiKey_Home, false))
+    // The timeline's keys (EDIT_MODE_ANIMATIONS_DESIGN.md §2.4), in Animations
+    // only. `/`, `,` and `.` are read as the characters typed, not as keys, so
+    // each works wherever the layout puts it: `/` is Shift+7 on a German
+    // keyboard, and no key there is ImGui's Slash. The OS repeats a held one.
+    if (animations && !io.KeyCtrl) {
+        if (ImGui::IsKeyPressed(ImGuiKey_Home, false))
             animationTimeline_.GoToStart();
         else if (ImGui::IsKeyPressed(ImGuiKey_End, false))
             animationTimeline_.GoToEnd();
-        else if (ImGui::IsKeyPressed(ImGuiKey_Comma, true))
-            animationTimeline_.Step(-1);
-        else if (ImGui::IsKeyPressed(ImGuiKey_Period, true))
-            animationTimeline_.Step(1);
+        for (const ImWchar typed : io.InputQueueCharacters) {
+            if (typed == '/')
+                animationTimeline_.TogglePlay();
+            else if (typed == ',')
+                animationTimeline_.Step(-1);
+            else if (typed == '.')
+                animationTimeline_.Step(1);
+        }
     }
     if (!io.KeyCtrl)
         return;
@@ -246,16 +249,29 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
         return true;
     }
     // The same menu over the editor's scene: as it opens, and after Create
-    // Camera From View — whose picture, outside the menu, must be this one; and
-    // in the Nodes workspace, with its Nodes submenu open.
-    if (panel == "edit-view" || panel == "edit-view-camera" || panel == "edit-view-nodes") {
+    // Camera From View — whose picture, outside the menu, must be this one; in
+    // the Nodes and Animations workspaces, with the Nodes submenu open; and with
+    // the Geosets submenu open and geoset 0 hidden, which the model behind it
+    // must show.
+    if (panel == "edit-view" || panel == "edit-view-camera" || panel == "edit-view-nodes" ||
+        panel == "edit-view-anim" || panel == "edit-view-geosets") {
         if (!app.Edit().Enter())
             return false;
+        using Submenu = ViewportMenu::ShotSubmenu;
+        Submenu submenu = Submenu::None;
         if (panel == "edit-view-camera")
             viewportMenu_.CreateCameraFromView();
-        if (panel == "edit-view-nodes")
-            app.Edit().SetWorkspace(Workspace::Nodes);
-        viewportMenu_.HoldOpenForShot(panel == "edit-view-nodes");
+        if (panel == "edit-view-nodes" || panel == "edit-view-anim") {
+            app.Edit().SetWorkspace(panel == "edit-view-nodes" ? Workspace::Nodes : Workspace::Animations);
+            submenu = Submenu::Nodes;
+        }
+        if (panel == "edit-view-geosets") {
+            // By id, and before the geosets have uploaded, which the set is
+            // built to outlast. Every source numbers them from 0.
+            app.Documents().ActiveState().hiddenGeosets = {0};
+            submenu = Submenu::Geosets;
+        }
+        viewportMenu_.HoldOpenForShot(submenu);
         return true;
     }
     if (panel == "settings-general") {

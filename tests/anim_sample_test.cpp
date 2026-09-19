@@ -178,19 +178,6 @@ bool Close(const Matrix44f& a, const Matrix44f& b, f32 eps) {
     return true;
 }
 
-/// Whether WEM's own rest (`worldBind`) is known to part from the renderer's
-/// for @p node: an MDX particle-space bit imported as `NodeFlags::ModelSpace`,
-/// which `worldBind` reads as "local is world", or a `DontInheritTranslation`
-/// node, whose parent's pivot `worldBind` drops and the renderer adds back. On
-/// such a chain the renderer's rest is still the pivot; `worldBind` is not.
-bool WemRestParts(const wem::NodeTree& tree, u32 node) {
-    for (u32 at = node, guard = 0; at < tree.size() && guard <= tree.size(); at = tree.nodes[at].parent, ++guard)
-        if (wem::hasFlag(tree.nodes[at].flags, wem::NodeFlags::ModelSpace) ||
-            wem::hasFlag(tree.nodes[at].flags, wem::NodeFlags::DontInheritTranslation))
-            return true;
-    return false;
-}
-
 /// The renderer's rest frame on a pivot rig: the pivot, and no turn or scale.
 Matrix44f PivotFrame(const wem::Node& node) {
     Matrix44f m = Matrix44f::identity();
@@ -483,20 +470,23 @@ TEST_CASE("at rest every marker frame is worldBind", "[anim][a1]") {
     document.clips.clear();
     const edit::NodePose pose = edit::PoseNodes(document, 0, {});
     const wem::NodeTree& tree = document.models[0].nodes;
-    u32 parted = 0;
+    u32 onFlaggedChain = 0;
     for (u32 n = 0; n < tree.size(); ++n) {
         INFO(tree.nodes[n].name);
-        // The renderer's rest, whatever the flags: the pivot.
+        // The renderer's rest, whatever the flags: the pivot. And WEM's own
+        // rest agrees on a DontInheritTranslation chain too, because the import
+        // keeps such a node's pivot whole (what the Nodes markers stand on).
         CHECK(Close(pose.frame[n], PivotFrame(tree.nodes[n]), 1e-4f));
         CHECK(Close(pose.skin[n], Matrix44f::identity(), 1e-5f));
-        if (WemRestParts(tree, n)) {
-            ++parted;
-            continue;
-        }
         CHECK(Close(pose.frame[n], wem::ToMatrix(tree.worldBind(n)), 1e-4f));
+        for (u32 at = n, guard = 0; at < tree.size() && guard <= tree.size(); at = tree.nodes[at].parent, ++guard)
+            if (wem::hasFlag(tree.nodes[at].flags, wem::NodeFlags::DontInheritTranslation)) {
+                ++onFlaggedChain;
+                break;
+            }
     }
-    // The rig's flagged nodes: t, tr, ts, trs and the one under tr.
-    CHECK(parted == 5u);
+    // The rig's flagged chains: t, tr, ts, trs and the one under tr.
+    CHECK(onFlaggedChain == 5u);
 }
 
 // ---------------------------------------------------------------------------
@@ -519,7 +509,7 @@ TEST_CASE("the sampler matches the renderer across the corpus", "[anim][a1][corp
     u32 misses = 0;
     u32 restMisses = 0;
     u32 restOffPivot = 0;
-    u32 restParted = 0;
+    u32 restFlagged = 0;
     std::vector<std::string> failing;
     std::error_code ec;
     for (fs::recursive_directory_iterator it(root, fs::directory_options::skip_permission_denied, ec), end;
@@ -559,7 +549,8 @@ TEST_CASE("the sampler matches the renderer across the corpus", "[anim][a1][corp
                 failing.push_back(it->path().filename().string() + " '" + document.clips[clip].name +
                                   "': " + miss);
         }
-        // At rest every marker stands on worldBind.
+        // At rest every marker stands on worldBind, on a flagged chain too: the
+        // import keeps a DontInheritTranslation or ModelSpace node's pivot whole.
         wem::Document rest = document;
         rest.clips.clear();
         const edit::NodePose pose = edit::PoseNodes(rest, 0, {});
@@ -569,10 +560,9 @@ TEST_CASE("the sampler matches the renderer across the corpus", "[anim][a1][corp
                 continue;
             if (!Close(pose.frame[n], PivotFrame(tree.nodes[n]), 1e-3f))
                 ++restOffPivot;
-            if (WemRestParts(tree, n)) {
-                ++restParted;
-                continue;
-            }
+            if (wem::hasFlag(tree.nodes[n].flags, wem::NodeFlags::ModelSpace) ||
+                wem::hasFlag(tree.nodes[n].flags, wem::NodeFlags::DontInheritTranslation))
+                ++restFlagged;
             if (!Close(pose.frame[n], wem::ToMatrix(tree.worldBind(n)), 1e-3f)) {
                 if (restMisses++ < 6)
                     failing.push_back("rest: " + it->path().filename().string() + " '" + tree.nodes[n].name +
@@ -585,9 +575,7 @@ TEST_CASE("the sampler matches the renderer across the corpus", "[anim][a1][corp
     std::cout << "A1 corpus: " << models << " models, " << sequences << " sequences, " << compared
               << " node poses compared, " << skipped << " skipped (camera or billboard), " << misses
               << " disagreeing, " << restOffPivot << " rest frames off the pivot, " << restMisses
-              << " off worldBind (" << restParted
-              << " nodes on a ModelSpace or DontInheritTranslation chain, where worldBind is known "
-                 "to part from the renderer, not compared)"
+              << " off worldBind (" << restFlagged << " nodes flagged ModelSpace or DontInheritTranslation)"
               << std::endl;
     for (const std::string& line : failing)
         std::cout << "  " << line << std::endl;
@@ -595,4 +583,5 @@ TEST_CASE("the sampler matches the renderer across the corpus", "[anim][a1][corp
     CHECK(misses == 0u);
     CHECK(restOffPivot == 0u);
     CHECK(restMisses == 0u);
+    CHECK(restFlagged > 0u);
 }

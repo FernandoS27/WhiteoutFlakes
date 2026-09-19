@@ -166,6 +166,9 @@ void ViewerApp::Tick(f32 dt) {
     // glfwPollEvents before the ImGui frame that decides (§7.1).
     cameraInput_.SetEditorCapture(ui_->EditorWantsMouse());
 
+    // After the frame, whose viewport menu may have changed the set.
+    playback_.PublishHiddenGeosets();
+
     UpdateEngine();
 
     playback_.AdvanceEffectReframe();
