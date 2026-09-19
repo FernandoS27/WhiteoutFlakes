@@ -24,10 +24,17 @@ public:
 
     void Clear();
 
+    /// Release every model slot held, leaving the actors alone: for a scene
+    /// being destroyed, whose actors go with it.
+    void ReleaseSlots();
+
 private:
+    // Each spawn holds its child model's slot from Spawn until the child
+    // expires. A slot nothing holds is erased on Release, so acquiring it
+    // afresh each tick queued a new read every frame and never loaded.
     struct Pending {
         u32 parentActor;
-        std::string mdxPath;
+        u32 slot;
         Matrix44f parentWorld;
         i32 birthMs;
     };
@@ -35,6 +42,7 @@ private:
         u32 parentActor;
         u32 handle;
         i32 expiryMs;
+        u32 slot;
     };
 
     RenderService& rs_;

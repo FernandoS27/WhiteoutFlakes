@@ -138,6 +138,10 @@ struct FileContentProvider::Impl {
     std::deque<std::shared_ptr<PendingRequest>> pending;
     std::unordered_set<RequestId> alive;
     std::unordered_set<RequestId> cancelled;
+    // Bumped once per queued completion. A pumping Wait wakes on it: `alive`
+    // only changes when that same thread pumps, so waiting on `alive` alone
+    // slept out the whole backstop on every sync read.
+    u64 completionsQueued = 0;
     std::atomic<RequestId> nextId{1};
     std::atomic<bool> stopping{false};
 
@@ -327,9 +331,12 @@ struct FileContentProvider::Impl {
                 c.result = std::move(result);
                 completed.push_back(std::move(c));
             }
-            // Wake any Wait() that's blocking — Pump on the host thread will
-            // erase from alive_ and re-notify, but the wake here also lets a
-            // Wait that's actively pumping notice the new completion sooner.
+            // Under reqMu, so a pumping Wait between its check and its sleep
+            // cannot miss it.
+            {
+                std::lock_guard lk(reqMu);
+                ++completionsQueued;
+            }
             doneCv.notify_all();
         }
     }
@@ -537,15 +544,22 @@ void FileContentProvider::Wait(RequestId id) {
         // request is in flight. Callbacks fire on this thread (which is the
         // host's main thread by construction).
         while (true) {
+            // Sampled before the Pump, so a completion queued after its drain
+            // still reads as new.
+            u64 seen = 0;
+            {
+                std::lock_guard lk(impl_->reqMu);
+                seen = impl_->completionsQueued;
+            }
             Pump();
             std::unique_lock lk(impl_->reqMu);
             if (impl_->alive.count(id) == 0)
                 return;
-            // 10ms cap is a defensive backstop in case a notify is lost —
-            // under normal operation the worker wakes us exactly on
-            // completion.
-            impl_->doneCv.wait_for(lk, std::chrono::milliseconds(10),
-                                   [&] { return impl_->alive.count(id) == 0; });
+            // Any completion, not just this id's, is worth waking for: only
+            // this thread can deliver it. The 10ms cap is a backstop.
+            impl_->doneCv.wait_for(lk, std::chrono::milliseconds(10), [&] {
+                return impl_->alive.count(id) == 0 || impl_->completionsQueued != seen;
+            });
             if (impl_->alive.count(id) == 0)
                 return;
         }

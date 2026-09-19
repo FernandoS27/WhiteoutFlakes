@@ -24,7 +24,8 @@ void SpnSpawner::Spawn(u32 parentActor, const std::string& mdxPath,
         return;
     Pending p;
     p.parentActor = parentActor;
-    p.mdxPath = mdxPath;
+    // Under the spawning scene's tier, which is the one publishing now.
+    p.slot = rs_.Assets().Acquire(assets::AssetKind::Model, assets::kSoleSubKind, mdxPath);
     p.parentWorld = parentNodeWorld;
     p.birthMs = nowMs;
     pending_.push_back(std::move(p));
@@ -38,21 +39,12 @@ void SpnSpawner::Tick(i32 nowMs) {
         for (auto& p : pending_) {
 
             auto pit = rs_.Scene().Actors().All().find(p.parentActor);
-            if (pit == rs_.Scene().Actors().All().end())
+            if (pit == rs_.Scene().Actors().All().end()) {
+                rs_.Assets().Release(p.slot);
                 continue;
+            }
 
-            // Acquire a slot for the SPN child MDX. The slot exists
-            // immediately (placeholder template until bytes arrive);
-            // the host pump fetches + parses on its own cadence. We
-            // hold the ref only for the duration of this check —
-            // Release before continuing so the slot can be reaped if
-            // every SPN consumer goes away. Refcount math is symmetric
-            // because Acquire+Release here is balanced; the slot
-            // survives across calls via pathToSlot_'s cache.
-            const auto slot = rs_.Assets().Acquire(
-                ::whiteout::flakes::renderer::assets::AssetKind::Model, assets::kSoleSubKind, p.mdxPath);
-            auto tmpl = rs_.Assets().ChildModelOf(slot);
-            rs_.Assets().Release(slot);
+            auto tmpl = rs_.Assets().ChildModelOf(p.slot);
             if (!tmpl) {
                 stillPending.push_back(std::move(p));
                 continue;
@@ -81,6 +73,7 @@ void SpnSpawner::Tick(i32 nowMs) {
             a.parentActor = p.parentActor;
             a.handle = child->handle;
             a.expiryMs = p.birthMs + durationMs;
+            a.slot = p.slot;
             active_.push_back(a);
         }
         pending_ = std::move(stillPending);
@@ -95,14 +88,21 @@ void SpnSpawner::Tick(i32 nowMs) {
             continue;
         }
         rs_.Loader().DestroyActor(it->handle);
+        rs_.Assets().Release(it->slot);
         it = active_.erase(it);
     }
 }
 
 void SpnSpawner::RemoveSpawnsOf(u32 parentActor) {
-    pending_.erase(std::remove_if(pending_.begin(), pending_.end(),
-                                  [&](const Pending& p) { return p.parentActor == parentActor; }),
-                   pending_.end());
+    auto pit = pending_.begin();
+    while (pit != pending_.end()) {
+        if (pit->parentActor != parentActor) {
+            ++pit;
+            continue;
+        }
+        rs_.Assets().Release(pit->slot);
+        pit = pending_.erase(pit);
+    }
     auto it = active_.begin();
     while (it != active_.end()) {
         if (it->parentActor != parentActor) {
@@ -110,14 +110,23 @@ void SpnSpawner::RemoveSpawnsOf(u32 parentActor) {
             continue;
         }
         rs_.Loader().DestroyActor(it->handle);
+        rs_.Assets().Release(it->slot);
         it = active_.erase(it);
     }
 }
 
 void SpnSpawner::Clear() {
-    pending_.clear();
     for (auto& a : active_)
         rs_.Loader().DestroyActor(a.handle);
+    ReleaseSlots();
+}
+
+void SpnSpawner::ReleaseSlots() {
+    for (auto& p : pending_)
+        rs_.Assets().Release(p.slot);
+    for (auto& a : active_)
+        rs_.Assets().Release(a.slot);
+    pending_.clear();
     active_.clear();
 }
 

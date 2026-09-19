@@ -373,6 +373,8 @@ i32 RunViewer(renderer::RenderService& renderer, renderer::SceneManager& scene,
     }
     case RunMode::UiShot:
         CloseAndExit(app, RunUiShot(app, options.uiShot));
+    case RunMode::FrameBench:
+        CloseAndExit(app, RunFrameBench(app, options.bench));
     case RunMode::ExportWem:
     case RunMode::ExportMdx:
     case RunMode::ExportM3:

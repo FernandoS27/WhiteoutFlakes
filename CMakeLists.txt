@@ -1964,6 +1964,8 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/basic_viewer/localization.cpp
     # `--ui-shot`: the UI captured to a PNG with no visible window.
     tools/basic_viewer/harness/ui_shot.cpp
+    # `--bench`: one clip's frame cost, timed in a hidden window.
+    tools/basic_viewer/harness/frame_bench.cpp
     # Every extension the viewer opens and what it is: the dialogs, the loader
     # and the game follow read this one table.
     tools/basic_viewer/documents/model_formats.cpp

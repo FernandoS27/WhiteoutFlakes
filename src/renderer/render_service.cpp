@@ -103,6 +103,7 @@ void RenderService::DestroyScene(SceneId id) {
     if (auto svcIt = impl_->sceneServices_.find(id); svcIt != impl_->sceneServices_.end()) {
         svcIt->second->corn.Clear();
         svcIt->second->corn.ReleaseGpuResources();
+        svcIt->second->spn->ReleaseSlots();
     }
     if (scene) {
         // Unregister every actor from the GLOBAL replaceable-texture manager

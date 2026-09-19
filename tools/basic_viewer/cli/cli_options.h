@@ -12,6 +12,7 @@
 
 #include "export/export_options.h"
 #include "capture/export_recipe.h"
+#include "harness/frame_bench.h"
 #include "harness/ui_shot.h"
 #include "whiteout/flakes/enums.h"
 #include "whiteout/flakes/gfx_types.h"
@@ -252,6 +253,7 @@ struct CliOptions {
     ConvertOptions convert;
     CaptureCliOptions capture;
     UiShotOptions uiShot;
+    FrameBenchOptions bench;
 };
 
 /// What one run of the exe does. Picked from the options in a fixed precedence;
@@ -265,6 +267,7 @@ enum class RunMode : u8 {
     DrawTrace,
     ListClips,
     UiShot,
+    FrameBench,
     ExportWem,
     ExportMdx,
     ExportM3,

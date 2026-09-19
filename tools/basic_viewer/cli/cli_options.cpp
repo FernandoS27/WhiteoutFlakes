@@ -120,6 +120,14 @@ constexpr std::array kOptions = {
         "render the UI to a PNG in a hidden window and exit", ROW_PATH(uiShot.out)},
     Option{"--ui-shot-panel", "", "s", Group::Viewer, "<panel>",
         "what --ui-shot opens first (see harness/ui_shot.h)", ROW_STRING(uiShot.panel)},
+    Option{"--bench", "", "s", Group::Viewer, "<clip>",
+        "time a clip's frames in a hidden window and exit", ROW_STRING(bench.clip)},
+    Option{"--bench-frames", "", "i", Group::Viewer, "<n>", "frames --bench times (600)",
+        ROW_INT(bench.frames)},
+    Option{"--bench-storage", "", "s", Group::Viewer, "<archive path>",
+        "--bench: open this as the Storage Explorer does, instead of a model path", ROW_STRING(bench.storagePath)},
+    Option{"--bench-explorer", "", "", Group::Viewer, "",
+        "--bench: open the Storage Explorer and load its thumbnails first", ROW_FLAG(bench.explorerFirst)},
     Option{"--help", "-h", "", Group::Viewer, "", "print this help and exit",
         [](CliOptions&, Values, std::vector<std::string>&) { return Status{0, HelpText(), false}; }},
 
@@ -576,6 +584,8 @@ RunMode SelectRunMode(const CliOptions& o) {
         return RunMode::ListClips;
     if (!o.uiShot.out.empty())
         return RunMode::UiShot;
+    if (!o.bench.clip.empty())
+        return RunMode::FrameBench;
     if (!o.convert.wemPath.empty())
         return RunMode::ExportWem;
     if (!o.convert.mdxPath.empty())
