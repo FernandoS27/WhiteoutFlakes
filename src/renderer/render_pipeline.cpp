@@ -667,7 +667,8 @@ void RenderPipeline::UploadGeosetDeforms() {
         // Cleared above first, so switching the deform off puts every geoset
         // back on its skinning in the same frame rather than freezing it at the
         // last simulated shape.
-        if (!rs_.Settings().ClothDeform() || mi->render.pendingDeforms.empty()) {
+        if (!rs_.Settings().ClothDeform() || mi->holdClothDeform ||
+            mi->render.pendingDeforms.empty()) {
             mi->render.pendingDeforms.clear();
             continue;
         }

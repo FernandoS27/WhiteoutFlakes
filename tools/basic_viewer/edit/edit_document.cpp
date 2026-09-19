@@ -11,7 +11,6 @@
 #include "renderer/model/model_loader.h"
 #include "renderer/model/model_template.h"
 #include "renderer/render_service.h"
-#include "renderer/render_settings.h"
 #include "renderer/scene_manager.h"
 #include "whiteout/flakes/util/path_utf8.h"
 
@@ -156,8 +155,8 @@ void EditService::CloseEditor() {
     if (!doc || !doc->state.edit)
         return;
     // FIRST, while the workspace field still says where we are: leaving Nodes is
-    // what puts the transport and the cloth solver back, and clearing the field
-    // by hand would make that a no-op and leave cloth switched off for good.
+    // what restarts the transport, and clearing the field by hand would make
+    // that a no-op and leave the model paused.
     SetWorkspace(Workspace::Preview);
     doc->state.edit.reset();
     doc->state.mode = ViewerMode::Preview;
@@ -175,23 +174,23 @@ void EditService::SetWorkspace(Workspace workspace) {
         return;
     state.workspace = workspace;
 
-    renderer::RenderSettings& settings = service_.Settings();
     if (workspace == Workspace::Nodes) {
         // The rest pose is the whole point of the workspace: the clock stops,
-        // the actor is pinned at its bind, and the cloth solver stops with it —
-        // a solver keeps stepping while the clock is paused, and a cape drooping
-        // under a skeleton that is meant to be at rest is not a rest pose.
+        // the actor is pinned at its bind, and `Tick` holds its cloth — a solver
+        // keeps stepping while the clock is paused, and a cape drooping under a
+        // skeleton meant to be at rest is not a rest pose. Held on the actor, not
+        // through the global setting, which is the user's: saved to the ini,
+        // shared by every tab, and never restored for a tab closed from here.
         state.restorePlaying = !playback_.IsPaused();
-        state.restoreCloth = settings.ClothDeform();
         playback_.SetPaused(true);
         service_.SetActiveScene(doc->scene);
         service_.RewindScene();
         service_.SceneAt(doc->scene).SetPlaybackState(PlaybackState::Paused);
-        settings.SetClothDeform(false);
     } else if (previous == Workspace::Nodes) {
-        settings.SetClothDeform(state.restoreCloth);
-        if (model::Actor* actor = playback_.FocusActor())
+        if (model::Actor* actor = playback_.FocusActor()) {
             actor->restPose = false;
+            actor->holdClothDeform = false;
+        }
         if (state.restorePlaying)
             playback_.SetPaused(false);
         // Leaving the workspace is one of §10's rebuild moments.
@@ -228,8 +227,10 @@ void EditService::Tick(f32 dt) {
 
     // Re-asserted per frame rather than stamped once: a rebuild hands back a
     // new actor, and a document switched away from and back keeps its workspace.
-    if (model::Actor* actor = playback_.FocusActor())
+    if (model::Actor* actor = playback_.FocusActor()) {
         actor->restPose = state.workspace == Workspace::Nodes;
+        actor->holdClothDeform = actor->restPose;
+    }
 
     if (!state.edit->Stale()) {
         state.sinceLastEdit = 0.0f;
@@ -290,6 +291,7 @@ bool EditService::RebuildActor(Document& doc) {
     // After the sequence: an animated camera samples the one now playing.
     playback_.RefreshCameraPresets(hero);
     hero->restPose = state.workspace == Workspace::Nodes;
+    hero->holdClothDeform = hero->restPose;
 
     const auto elapsed = std::chrono::steady_clock::now() - started;
     state.lastRebuildMs =

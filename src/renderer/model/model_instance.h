@@ -149,6 +149,12 @@ struct Actor {
     // generator, the C ABI and the Rust crates in behind a host-only need.
     bool restPose = false;
 
+    // Leave this actor's cloth deform unapplied, whatever the global setting
+    // says: a host that pins the pose does not want a solver that is still
+    // stepping to drape the mesh under it. Per actor, and in the same category
+    // as `restPose`, because the setting is the user's and outlives the pose.
+    bool holdClothDeform = false;
+
     // Where this actor's turrets should point, in model space. Empty releases
     // them back to their animation, which is the resting state and the default.
     // Host-set: nothing in a model file says what a unit is shooting at.

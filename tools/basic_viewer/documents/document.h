@@ -107,9 +107,8 @@ struct DocumentState {
     /// the next previews an `.m3`. Held by pointer so a Preview document costs
     /// nothing, and by value-complete type so the implicit destructor works.
     std::unique_ptr<edit::EditSession> edit;
-    /// The Nodes workspace saved these before it stopped the clock and the
-    /// cloth solver, and puts them back on the way out (§5).
-    bool restoreCloth = false;
+    /// The Nodes workspace saved this before it stopped the clock, and puts it
+    /// back on the way out (§5).
     bool restorePlaying = false;
     /// How long the last rebuild from the buffer took, and how long since the
     /// last committed edit. §10's budget is measured, not assumed.
