@@ -4,6 +4,7 @@
 #include "io/mdx_eval_math.h"
 
 #include <whiteout/models/mdx/structures.h>
+#include <whiteout/models/wem/converters.h>
 #include <whiteout/models/wem/native/mdx_native.h>
 
 #include <algorithm>
@@ -431,7 +432,7 @@ std::optional<std::vector<u8>> SampleKeyed(const wem::Document& document, u32 mo
 namespace {
 
 /// An f32 kept as its bit pattern in a native bag, as the MDX import keeps a
-/// geoset's tint and a light's ambient colour.
+/// light's ambient colour.
 std::optional<f32> NativeBits(const wem::NativeBag& bag, const char* name) {
     const wem::NativeBag::Entry* entry = bag.find(name);
     if (!entry)
@@ -447,12 +448,18 @@ Vector3f NativeColour(const wem::NativeBag& bag, const char* r, const char* g, c
     return x && y && z ? Vector3f{*x, *y, *z} : otherwise;
 }
 
+/// A section's static tint, read through the converter that writes it: the
+/// geoset's bag layout is the MDX converter's to know (L1).
+wem::GeosetTint SectionTint(const wem::MeshSection& section) {
+    static const wem::MdxConverter converter;
+    return converter.geosetTint(section);
+}
+
 /// A section's static alpha as `toMdx` writes it: 0 when hidden, else its
-/// partial alpha, else 1.
+/// partial alpha.
 f32 SectionStaticAlpha(const wem::MeshSection& section) {
-    if (wem::hasFlag(section.flags, wem::SectionFlags::Hidden))
-        return 0.0f;
-    return NativeBits(section.native, "geosetAlpha").value_or(1.0f);
+    const wem::GeosetTint tint = SectionTint(section);
+    return tint.hidden ? 0.0f : tint.alpha;
 }
 
 /// The static field of an emitter's property, read where `toMdx` writes it
@@ -669,10 +676,7 @@ TrackRests RestsOf(const wem::Document& document, u32 model, const wem::TrackTar
         case Channel::Alpha:
             return Pair(AsType(type, SectionStaticAlpha(section)), AsType(type, 1.0f));
         case Channel::Color:
-            return Pair(AsType(type, 0.0f,
-                               NativeColour(section.native, "geosetColorR", "geosetColorG", "geosetColorB",
-                                            Vector3f{1, 1, 1})),
-                        AsType(type, 0.0f));
+            return Pair(AsType(type, 0.0f, SectionTint(section).color), AsType(type, 0.0f));
         default:
             return none;
         }

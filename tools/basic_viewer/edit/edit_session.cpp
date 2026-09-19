@@ -7,28 +7,28 @@ namespace whiteout::flakes::edit {
 
 // ---- NodeSelection ----------------------------------------------------------
 
-bool NodeSelection::Contains(u32 node) const {
+bool IndexSelection::Contains(u32 node) const {
     return std::binary_search(nodes_.begin(), nodes_.end(), node);
 }
 
-void NodeSelection::Clear() {
+void IndexSelection::Clear() {
     nodes_.clear();
     primary_ = wem::kInvalidNode;
 }
 
-void NodeSelection::Set(u32 node) {
+void IndexSelection::Set(u32 node) {
     nodes_.assign(1, node);
     primary_ = node;
 }
 
-void NodeSelection::Add(u32 node) {
+void IndexSelection::Add(u32 node) {
     const auto at = std::lower_bound(nodes_.begin(), nodes_.end(), node);
     if (at == nodes_.end() || *at != node)
         nodes_.insert(at, node);
     primary_ = node;
 }
 
-void NodeSelection::Toggle(u32 node) {
+void IndexSelection::Toggle(u32 node) {
     const auto at = std::lower_bound(nodes_.begin(), nodes_.end(), node);
     if (at != nodes_.end() && *at == node) {
         nodes_.erase(at);
@@ -40,7 +40,7 @@ void NodeSelection::Toggle(u32 node) {
     primary_ = node;
 }
 
-void NodeSelection::Remove(u32 node) {
+void IndexSelection::Remove(u32 node) {
     const auto at = std::lower_bound(nodes_.begin(), nodes_.end(), node);
     if (at == nodes_.end() || *at != node)
         return;
@@ -49,17 +49,17 @@ void NodeSelection::Remove(u32 node) {
         primary_ = nodes_.empty() ? wem::kInvalidNode : nodes_.front();
 }
 
-void NodeSelection::AddAll(const std::vector<u32>& nodes) {
+void IndexSelection::AddAll(const std::vector<u32>& nodes) {
     for (const u32 node : nodes)
         Add(node);
 }
 
-void NodeSelection::SetAll(const std::vector<u32>& nodes) {
+void IndexSelection::SetAll(const std::vector<u32>& nodes) {
     Clear();
     AddAll(nodes);
 }
 
-void NodeSelection::Prune(u32 count) {
+void IndexSelection::Prune(u32 count) {
     const auto at = std::lower_bound(nodes_.begin(), nodes_.end(), count);
     if (at != nodes_.end())
         nodes_.erase(at, nodes_.end());
@@ -67,7 +67,7 @@ void NodeSelection::Prune(u32 count) {
         primary_ = nodes_.empty() ? wem::kInvalidNode : nodes_.front();
 }
 
-void NodeSelection::Remap(const std::vector<u32>& remap) {
+void IndexSelection::Remap(const std::vector<u32>& remap) {
     const auto through = [&](u32 node) {
         return node < remap.size() ? remap[node] : wem::kInvalidNode;
     };
@@ -84,7 +84,7 @@ void NodeSelection::Remap(const std::vector<u32>& remap) {
         primary_ = nodes_.front();
 }
 
-void NodeSelection::Invert(u32 count) {
+void IndexSelection::Invert(u32 count) {
     std::vector<u32> flipped;
     flipped.reserve(count);
     for (u32 i = 0; i < count; ++i)
@@ -166,8 +166,10 @@ bool EditSession::Commit(EditStep edit) {
     numbering_ += RenumbersNodes(edit) ? 1 : 0;
     materialNumbering_ += RenumbersMaterials(edit) ? 1 : 0;
     clipNumbering_ += RenumbersClips(edit) ? 1 : 0;
+    meshNumbering_ += RenumbersMeshes(edit) ? 1 : 0;
     FollowMaterials(edit, true);
     FollowClips(edit, true);
+    FollowMeshes(edit, true);
     journal_.Push(std::move(edit));
     ++revision_;
     ++generation_;
@@ -263,6 +265,42 @@ void EditSession::FollowClips(const EditStep& step, bool forward) {
     PruneKeys(document_, model_, timeline.clip, selection_.Nodes(), timeline.filter, timeline.keys);
 }
 
+void EditSession::FollowMeshes(const EditStep& step, bool forward) {
+    const auto* merge = std::get_if<MeshMergeEdit>(&step);
+    if (!merge)
+        return;
+    // This step's own numbering move: the merge's remap forward, its inverse
+    // back — where an absorbed mesh, gone at the build, stays gone.
+    std::vector<u32> through;
+    if (forward) {
+        through = merge->meshRemap;
+    } else {
+        u32 surviving = 0;
+        for (const u32 to : merge->meshRemap)
+            surviving += to != wem::kInvalidIndex ? 1u : 0u;
+        through.assign(surviving, wem::kInvalidIndex);
+        for (u32 from = 0; from < merge->meshRemap.size(); ++from)
+            if (merge->meshRemap[from] < through.size())
+                through[merge->meshRemap[from]] = from;
+    }
+    if (meshRemapSinceBuild_.empty()) {
+        meshRemapSinceBuild_.resize(through.size());
+        for (u32 i = 0; i < meshRemapSinceBuild_.size(); ++i)
+            meshRemapSinceBuild_[i] = i;
+    }
+    for (u32& at : meshRemapSinceBuild_)
+        at = at < through.size() ? through[at] : wem::kInvalidIndex;
+
+    // The selection is the merged mesh after a merge, and the meshes that went
+    // into it again after its undo, the primary still primary.
+    if (forward) {
+        meshPicks_.Remap(merge->meshRemap);
+    } else {
+        meshPicks_.SetAll(merge->meshes);
+        meshPicks_.Add(merge->keep);
+    }
+}
+
 bool EditSession::RemoveSelected() {
     NodeRemoveEdit remove = RemoveNodes(document_, model_, selection_.Nodes());
     if (remove.empty())
@@ -282,6 +320,13 @@ bool EditSession::LinkSelected(u32 parent) {
 
 bool EditSession::UnlinkSelected() {
     return LinkSelected(wem::kInvalidNode);
+}
+
+bool EditSession::MergeSelectedMeshes() {
+    MeshMergeEdit merge = MergeMeshes(document_, model_, meshPicks_);
+    if (merge.empty())
+        return false;
+    return Commit(std::move(merge));
 }
 
 bool EditSession::Undo() {
@@ -309,8 +354,10 @@ bool EditSession::Undo() {
     numbering_ += RenumbersNodes(*entry) ? 1 : 0;
     materialNumbering_ += RenumbersMaterials(*entry) ? 1 : 0;
     clipNumbering_ += RenumbersClips(*entry) ? 1 : 0;
+    meshNumbering_ += RenumbersMeshes(*entry) ? 1 : 0;
     FollowMaterials(*entry, false);
     FollowClips(*entry, false);
+    FollowMeshes(*entry, false);
     ++revision_;
     ++generation_;
     return true;
@@ -329,8 +376,10 @@ bool EditSession::Redo() {
     numbering_ += RenumbersNodes(*entry) ? 1 : 0;
     materialNumbering_ += RenumbersMaterials(*entry) ? 1 : 0;
     clipNumbering_ += RenumbersClips(*entry) ? 1 : 0;
+    meshNumbering_ += RenumbersMeshes(*entry) ? 1 : 0;
     FollowMaterials(*entry, true);
     FollowClips(*entry, true);
+    FollowMeshes(*entry, true);
     ++revision_;
     ++generation_;
     return true;

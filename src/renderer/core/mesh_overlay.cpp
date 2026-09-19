@@ -1,5 +1,7 @@
 #include "core/mesh_overlay.h"
 
+#include "core/tonemap_math.h"
+
 #include <algorithm>
 #include <unordered_map>
 
@@ -92,6 +94,22 @@ bool AnyMarkedFace(const MeshElementStates& states) {
     });
 }
 
+bool AnyMarkedElement(const MeshElementStates& states) {
+    const auto marked = [](u8 s) {
+        return (s & (kMeshElementSelected | kMeshElementHovered)) != 0 &&
+               (s & kMeshElementHidden) == 0;
+    };
+    return std::any_of(states.vertices.begin(), states.vertices.end(), marked) ||
+           std::any_of(states.faces.begin(), states.faces.end(), marked);
+}
+
+u8 GeosetMarkOf(std::span<const GeosetMark> marks, i32 geosetId) {
+    const auto it = std::lower_bound(
+        marks.begin(), marks.end(), geosetId,
+        [](const GeosetMark& m, i32 id) { return m.geosetId < id; });
+    return (it != marks.end() && it->geosetId == geosetId) ? it->flags : u8{0};
+}
+
 MeshOverlayLayout MeshOverlayLayoutFor(u32 vertexCount, u32 edgeCount, u32 faceCount) {
     MeshOverlayLayout l;
     l.vertexCount = vertexCount;
@@ -163,7 +181,31 @@ void Set(f32 out[4], f32 r, f32 g, f32 b, f32 a) {
 
 } // namespace
 
-MeshOverlayColors MeshOverlayColorsFor(DebugView view, u32 teamColorRgb, u32 backgroundRgb) {
+MeshOverlayColors MeshOverlayColorsFor(DebugView view, u32 teamColorRgb, u32 backgroundRgb,
+                                       f32 hdrExposure) {
+    MeshOverlayColors c = MeshOverlayDisplayColors(view, teamColorRgb, backgroundRgb);
+    if (hdrExposure > 0.0f) {
+        // The curve only approaches 1, so a display red of 1 needs a scene value
+        // near 7 — which dominates every blended fringe pixel and blooms. Each
+        // colour is scaled down, in linear, until its brightest channel needs a
+        // scene value of 1: under the bloom's cutoff, and the same hue.
+        const f32 peak = AcesFilmic(hdrExposure);
+        for (f32* colour : {c.face, c.edge, c.vertex, c.selected, c.hovered}) {
+            f32 linear[3];
+            f32 brightest = 0.0f;
+            for (i32 k = 0; k < 3; ++k) {
+                linear[k] = SrgbToLinear(colour[k]);
+                brightest = brightest > linear[k] ? brightest : linear[k];
+            }
+            const f32 scale = brightest > peak ? peak / brightest : 1.0f;
+            for (i32 k = 0; k < 3; ++k)
+                colour[k] = AcesFilmicInverse(linear[k] * scale) / hdrExposure;
+        }
+    }
+    return c;
+}
+
+MeshOverlayColors MeshOverlayDisplayColors(DebugView view, u32 teamColorRgb, u32 backgroundRgb) {
     MeshOverlayColors c;
     f32 bg[4];
     Rgb(bg, backgroundRgb, 1.0f);

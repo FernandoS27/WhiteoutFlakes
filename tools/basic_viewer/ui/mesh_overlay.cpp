@@ -1,0 +1,324 @@
+#include "ui/mesh_overlay.h"
+
+#include "app/viewer_app.h"
+#include "documents/document_manager.h"
+#include "documents/playback_controller.h"
+#include "edit/edit_document.h"
+#include "edit/edit_session.h"
+#include "edit/edit_space.h"
+#include "edit/mesh_pick.h"
+#include "renderer/camera.h"
+#include "renderer/model/model_instance.h"
+#include "renderer/render_service.h"
+#include "renderer/scene_manager.h"
+#include "ui/ui_context.h"
+#include "ui/ui_metrics.h"
+
+#include <algorithm>
+#include <cmath>
+#include <limits>
+
+namespace whiteout::flakes {
+
+namespace {
+
+namespace model = renderer::model;
+namespace wem = ::whiteout::models::wem;
+
+constexpr u32 kNoMesh = ~0u;
+// The Nodes marquee's colours, so a drag reads the same in both workspaces.
+constexpr ImU32 kMarquee = IM_COL32(255, 160, 40, 230);
+constexpr ImU32 kMarqueeFill = IM_COL32(255, 160, 40, 36);
+
+bool InMesh(const DocumentState& state) {
+    return state.mode == ViewerMode::Edit && state.workspace == Workspace::Mesh;
+}
+
+const std::vector<u32>& GeosetsOf(const DocumentState& state, u32 mesh) {
+    static const std::vector<u32> kNone;
+    return mesh < state.geosetsOfMesh.size() ? state.geosetsOfMesh[mesh] : kNone;
+}
+
+bool Hidden(const DocumentState& state, u32 geoset) {
+    return std::binary_search(state.hiddenGeosets.begin(), state.hiddenGeosets.end(),
+                              static_cast<i32>(geoset));
+}
+
+} // namespace
+
+MeshOverlay::MeshOverlay(UiContext& ctx) : ctx_(ctx) {}
+
+void MeshOverlay::Build() {
+    ViewerApp& app = ctx_.app;
+    const DocumentState& state = app.Documents().ActiveState();
+    edit::EditSession* session = app.Edit().Session();
+    model::Actor* actor = app.Playback().FocusActor();
+    const bool shown = InMesh(state) && session && actor;
+    // A colour drag's overrides, held past its release, let go once they no
+    // longer show the document.
+    ctx_.liveTint.Tick(app, session, InMesh(state));
+    if (!shown) {
+        hovered_ = kNoMesh;
+        pressing_ = marquee_ = false;
+        wantsMouse_ = false;
+        absent_.clear();
+        modelHidden_.clear();
+        pickable_.clear();
+        Publish(false);
+        listHover_ = kNoMesh;
+        return;
+    }
+
+    const wem::Model& model = session->Document().models[session->ModelIndex()];
+    const u32 meshCount = static_cast<u32>(model.meshes.size());
+    // A merge renumbered the meshes the selection named; an index past the
+    // end is one the undo of a merge has not given back yet.
+    session->MeshPicks().Prune(meshCount);
+
+    // What each mesh is to the view this frame (§3.4): drawn, or absent and why.
+    const bool ghosts = session->MeshView().hiddenMeshes;
+    const i32 lod = actor->render.lastSelectedLod;
+    absent_.assign(meshCount, Absent::None);
+    modelHidden_.assign(meshCount, 0);
+    pickable_.assign(meshCount, 0);
+    for (u32 m = 0; m < meshCount; ++m) {
+        bool viewHidden = false;
+        for (const u32 g : GeosetsOf(state, m))
+            viewHidden = viewHidden || Hidden(state, g);
+        modelHidden_[m] = edit::MeshDrawnAtRest(model, m, session->Profile()) ? 0 : 1;
+        absent_[m] = edit::WhyMeshAbsent(model, m, session->Profile(), lod, viewHidden, ghosts);
+        pickable_[m] = absent_[m] == Absent::None ? 1 : 0;
+    }
+
+    const ImGuiViewport* vp = ImGui::GetMainViewport();
+    camera_ = tools::MakeCameraProjection(app.Service().Scene().Camera(), vp->Pos, vp->Size);
+    ImGuiIO& io = ImGui::GetIO();
+    // Alt+left falls through to the camera, which pans with it (§7.1).
+    const bool blocked = io.WantCaptureMouse || io.KeyAlt;
+    Interact(*session, blocked);
+    Publish(true);
+    listHover_ = kNoMesh;
+}
+
+void MeshOverlay::Interact(edit::EditSession& session, bool blocked) {
+    ViewerApp& app = ctx_.app;
+    model::Actor* actor = app.Playback().FocusActor();
+    const wem::Model& model = session.Document().models[session.ModelIndex()];
+    const Matrix44f toRender = edit::DocumentToRender(actor->worldTransform, actor->worldScale,
+                                                     session.Document().space);
+    ImGuiIO& io = ImGui::GetIO();
+    const ImVec2 mouse = io.MousePos;
+
+    // The cast, again only when the pointer or the document moved.
+    if (!blocked && ImGui::IsMousePosValid()) {
+        if (mouse.x != castAt_.x || mouse.y != castAt_.y || session.Generation() != castGeneration_ ||
+            session.MeshNumbering() != castNumbering_) {
+            Vector3f origin, direction;
+            tools::ScreenToRay(camera_, mouse, &origin, &direction);
+            const edit::MeshHit hit = edit::PickMesh(model, toRender, origin, direction, pickable_);
+            hovered_ = hit.Hit() ? hit.mesh : kNoMesh;
+            castAt_ = mouse;
+            castGeneration_ = session.Generation();
+            castNumbering_ = session.MeshNumbering();
+        }
+    } else if (!pressing_) {
+        hovered_ = kNoMesh;
+        castAt_ = ImVec2(-1.0f, -1.0f);
+    }
+    wantsMouse_ = !blocked || pressing_;
+
+    edit::MeshSelection& picks = session.MeshPicks();
+    if (!pressing_ && !blocked && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+        pressing_ = true;
+        marquee_ = false;
+        pressAt_ = mouse;
+    }
+    if (!pressing_)
+        return;
+
+    // A press that moves is a marquee, from anywhere: nothing here moves, so a
+    // drag that starts on a mesh has nothing else to mean (§3.2).
+    const f32 dx = mouse.x - pressAt_.x;
+    const f32 dy = mouse.y - pressAt_.y;
+    if (!marquee_ && std::sqrt(dx * dx + dy * dy) > ui::kMarqueeThreshold)
+        marquee_ = true;
+    const ImVec2 lo(std::min(pressAt_.x, mouse.x), std::min(pressAt_.y, mouse.y));
+    const ImVec2 hi(std::max(pressAt_.x, mouse.x), std::max(pressAt_.y, mouse.y));
+    if (marquee_) {
+        ImDrawList* dl = ImGui::GetBackgroundDrawList();
+        dl->AddRectFilled(lo, hi, kMarqueeFill);
+        dl->AddRect(lo, hi, kMarquee, 0.0f, 0, 1.4f);
+    }
+    if (ImGui::IsMouseDown(ImGuiMouseButton_Left))
+        return;
+
+    pressing_ = false;
+    if (marquee_) {
+        marquee_ = false;
+        // Pixels to NDC, y up; the crossing rule is the pick's.
+        const auto ndc = [&](ImVec2 p) {
+            return Vector2f{((p.x - camera_.origin.x) / camera_.size.x) * 2.0f - 1.0f,
+                            1.0f - ((p.y - camera_.origin.y) / camera_.size.y) * 2.0f};
+        };
+        const Vector2f a = ndc(lo);
+        const Vector2f b = ndc(hi);
+        const std::vector<u32> caught =
+            edit::PickMeshesInRect(model, toRender, camera_.viewProj, Vector2f{a.x, b.y},
+                                   Vector2f{b.x, a.y}, pickable_);
+        if (!io.KeyCtrl)
+            picks.Clear();
+        picks.AddAll(caught);
+        // The first caught in index order is the primary, as Nodes' marquee does.
+        if (!caught.empty())
+            picks.Add(caught.front());
+        return;
+    }
+    if (hovered_ == kNoMesh) {
+        if (!io.KeyCtrl && !io.KeyShift)
+            picks.Clear();
+        return;
+    }
+    if (io.KeyCtrl)
+        picks.Toggle(hovered_);
+    else if (io.KeyShift)
+        picks.Add(hovered_);
+    else
+        picks.Set(hovered_);
+}
+
+void MeshOverlay::Publish(bool shown) {
+    ViewerApp& app = ctx_.app;
+    renderer::RenderService& service = app.Service();
+    model::Actor* actor = app.Playback().FocusActor();
+    const u32 handle = actor ? actor->handle : 0;
+    // Marks set on another actor — the tab before, or the actor before a
+    // rebuild that has not been freed — come off it first.
+    if (markedActor_ != 0 && (markedActor_ != handle || !shown)) {
+        service.SetGeosetMarks(markedActor_, {});
+        service.SetGhostHiddenGeosets(markedActor_, false);
+        markedActor_ = 0;
+    }
+    if (!shown || !actor)
+        return;
+    const DocumentState& state = app.Documents().ActiveState();
+    const edit::EditSession* session = app.Edit().Session();
+    std::vector<renderer::core::GeosetMark> marks;
+    const auto mark = [&](u32 mesh, u8 flags) {
+        for (const u32 g : GeosetsOf(state, mesh))
+            marks.push_back({static_cast<i32>(g), flags});
+    };
+    for (const u32 m : session->MeshPicks().Items())
+        mark(m, renderer::core::kMeshElementSelected);
+    const u32 hover = shotHover_ != kNoMesh ? shotHover_ : listHover_ != kNoMesh ? listHover_ : hovered_;
+    if (hover != kNoMesh)
+        mark(hover, renderer::core::kMeshElementHovered);
+    service.SetGeosetMarks(handle, marks);
+    service.SetGhostHiddenGeosets(handle, session->MeshView().hiddenMeshes);
+    markedActor_ = handle;
+}
+
+// ---- The view commands --------------------------------------------------------
+
+void MeshOverlay::HideSelected() {
+    DocumentState& state = ctx_.app.Documents().ActiveState();
+    const edit::EditSession* session = ctx_.app.Edit().Session();
+    if (!session)
+        return;
+    for (const u32 m : session->MeshPicks().Items())
+        for (const u32 g : GeosetsOf(state, m))
+            state.hiddenGeosets.push_back(static_cast<i32>(g));
+    std::sort(state.hiddenGeosets.begin(), state.hiddenGeosets.end());
+    state.hiddenGeosets.erase(std::unique(state.hiddenGeosets.begin(), state.hiddenGeosets.end()),
+                              state.hiddenGeosets.end());
+}
+
+void MeshOverlay::IsolateSelected() {
+    DocumentState& state = ctx_.app.Documents().ActiveState();
+    const edit::EditSession* session = ctx_.app.Edit().Session();
+    if (!session || session->MeshPicks().Empty())
+        return;
+    std::vector<i32> hidden;
+    for (u32 m = 0; m < state.geosetsOfMesh.size(); ++m) {
+        if (session->MeshPicks().Contains(m))
+            continue;
+        for (const u32 g : state.geosetsOfMesh[m])
+            hidden.push_back(static_cast<i32>(g));
+    }
+    std::sort(hidden.begin(), hidden.end());
+    hidden.erase(std::unique(hidden.begin(), hidden.end()), hidden.end());
+    state.hiddenGeosets = std::move(hidden);
+}
+
+void MeshOverlay::ShowAll() {
+    ctx_.app.Documents().ActiveState().hiddenGeosets.clear();
+}
+
+void MeshOverlay::FrameSelection() {
+    const edit::EditSession* session = ctx_.app.Edit().Session();
+    if (!session)
+        return;
+    std::vector<u32> meshes = session->MeshPicks().Items();
+    if (meshes.empty()) {
+        const u32 count = static_cast<u32>(session->Document().models[session->ModelIndex()].meshes.size());
+        for (u32 m = 0; m < count; ++m)
+            meshes.push_back(m);
+    }
+    FrameMeshes(meshes);
+}
+
+void MeshOverlay::FrameMesh(u32 mesh) {
+    FrameMeshes({mesh});
+}
+
+void MeshOverlay::FrameMeshes(const std::vector<u32>& meshes) {
+    ViewerApp& app = ctx_.app;
+    const edit::EditSession* session = app.Edit().Session();
+    const model::Actor* actor = app.Playback().FocusActor();
+    if (!session || !actor || meshes.empty())
+        return;
+    const wem::Model& model = session->Document().models[session->ModelIndex()];
+    const Matrix44f toRender = edit::DocumentToRender(actor->worldTransform, actor->worldScale,
+                                                     session->Document().space);
+    // The rest box's corners through the same map the pick uses: the box of
+    // the positions, not the file's extent, which may be stale.
+    Vector3f lo{std::numeric_limits<f32>::max(), std::numeric_limits<f32>::max(),
+                std::numeric_limits<f32>::max()};
+    Vector3f hi = -lo;
+    bool any = false;
+    for (const u32 m : meshes) {
+        if (m >= model.meshes.size())
+            continue;
+        const wem::Extent box = edit::MeshRestBox(model, m);
+        if (!(box.minimum.x <= box.maximum.x))
+            continue;
+        for (i32 c = 0; c < 8; ++c) {
+            const Vector3f corner{(c & 1) ? box.maximum.x : box.minimum.x,
+                                  (c & 2) ? box.maximum.y : box.minimum.y,
+                                  (c & 4) ? box.maximum.z : box.minimum.z};
+            const Vector3f p = ::whiteout::transform_point(corner, toRender);
+            lo = Vector3f{std::min(lo.x, p.x), std::min(lo.y, p.y), std::min(lo.z, p.z)};
+            hi = Vector3f{std::max(hi.x, p.x), std::max(hi.y, p.y), std::max(hi.z, p.z)};
+            any = true;
+        }
+    }
+    if (!any)
+        return;
+    // The free camera is what moves: a model camera preset puts it in direct
+    // mode, where a target does nothing (C31).
+    app.Playback().ActivateCameraPreset(std::nullopt);
+    renderer::Camera& camera = app.Service().Scene().Camera();
+    const Vector3f centre{(lo.x + hi.x) * 0.5f, (lo.y + hi.y) * 0.5f, (lo.z + hi.z) * 0.5f};
+    const f32 radius = std::max(0.5f * (hi - lo).length(), 1.0f);
+    // The camera keeps a diagonal field of view: the narrower of the view's
+    // two, taken from it and the aspect, is what the sphere must fit.
+    const ImGuiViewport* vp = ImGui::GetMainViewport();
+    const f32 aspect = vp->Size.y > 1.0f ? vp->Size.x / vp->Size.y : 1.0f;
+    const f32 halfDiagonal = std::tan(camera.GetFovDiagonal() * 0.5f);
+    const f32 halfVertical = halfDiagonal / std::sqrt(1.0f + aspect * aspect);
+    const f32 halfNarrow = std::min(halfVertical, halfVertical * aspect);
+    const f32 sinHalf = halfNarrow / std::sqrt(1.0f + halfNarrow * halfNarrow);
+    camera.SetTarget(centre);
+    camera.SetDistance(radius / std::max(sinHalf, 0.05f));
+}
+
+} // namespace whiteout::flakes

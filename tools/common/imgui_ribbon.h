@@ -105,6 +105,9 @@ enum class Icon {
     StepForward, ///< A bar, then one triangle pointing away from it.
     PrevKey,     ///< A triangle pointing back, then a key.
     NextKey,     ///< A key, then a triangle pointing on.
+    // The Mesh workspace's.
+    Mesh,  ///< A quad cut into four triangles, its corners dotted.
+    Merge, ///< Two small outlines flowing into one larger one.
 };
 
 /// @p size is the box the glyph is drawn to fit, centred on @p centre.

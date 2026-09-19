@@ -5,6 +5,7 @@
 #include "color_pack.h"
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
+#include "edit/mesh_edits.h"
 #include "imgui_app_icon.h"
 #include "imgui_ribbon.h"
 #include "localization.h"
@@ -17,6 +18,8 @@
 #include "ui/export_dialogs.h"
 #include "ui/material_panel.h"
 #include "ui/menu_bar.h"
+#include "ui/mesh_overlay.h"
+#include "ui/mesh_panel.h"
 #include "ui/node_list_window.h"
 #include "ui/node_overlay.h"
 #include "ui/open_dialog.h"
@@ -55,9 +58,12 @@ struct WorkspaceTab {
     ui::Icon icon;
     const char* key;
 };
-constexpr std::array<WorkspaceTab, 4> kWorkspaces = {{
+constexpr std::array<WorkspaceTab, 5> kWorkspaces = {{
     {Workspace::Preview, ViewerMode::Preview, "##mode.preview", ui::Icon::Cube, "ribbon.mode.preview"},
     {Workspace::Nodes, ViewerMode::Edit, "##mode.nodes", ui::Icon::Nodes, "ribbon.mode.nodes"},
+    // Between Nodes and Materials: the mesh wears the material, so picking a
+    // mesh and then going to its material reads left to right.
+    {Workspace::Mesh, ViewerMode::Edit, "##mode.mesh", ui::Icon::Mesh, "ribbon.mode.mesh"},
     {Workspace::Materials, ViewerMode::Edit, "##mode.materials", ui::Icon::Material,
      "ribbon.mode.materials"},
     {Workspace::Animations, ViewerMode::Edit, "##mode.animations", ui::Icon::Animation,
@@ -98,11 +104,13 @@ void Tip(const char* key) {
 Ribbon::Ribbon(UiContext& ctx, MenuBar& menus, AnimationWindow& animationWindow, OpenDialog& openDialog,
                ExportDialogs& exportDialogs, ExportWindow& exportWindow, SettingsWindow& settings,
                NodeOverlay& nodeOverlay, NodeListWindow& nodeList, MaterialPanel& materialPanel,
-               AnimationManager& animationManager, CurveEditor& curveEditor)
+               AnimationManager& animationManager, CurveEditor& curveEditor, MeshPanel& meshPanel,
+               MeshOverlay& meshOverlay)
     : ctx_(ctx), menus_(menus), animationWindow_(animationWindow), openDialog_(openDialog),
       exportDialogs_(exportDialogs), exportWindow_(exportWindow), settings_(settings),
       nodeOverlay_(nodeOverlay), nodeList_(nodeList), materialPanel_(materialPanel),
-      animationManager_(animationManager), curveEditor_(curveEditor) {}
+      animationManager_(animationManager), curveEditor_(curveEditor), meshPanel_(meshPanel),
+      meshOverlay_(meshOverlay) {}
 
 bool Ribbon::ShotHolds(const char* popupId) const {
     return shotPopupId_ && std::strcmp(shotPopupId_, popupId) == 0;
@@ -169,6 +177,11 @@ void Ribbon::Build() {
             // time it acts on (EDIT_MODE_ANIMATIONS_DESIGN.md §2.3).
             BuildSelectionGroup(false);
             BuildTransformGroup();
+        } else if (workspace == Workspace::Mesh) {
+            // No Transform (nothing here moves a vertex) and no Playback: the
+            // clock is stopped, as in Nodes (EDIT_MODE_MESH_DESIGN.md §2.3).
+            BuildMeshSelectionGroup();
+            BuildMeshGroup();
         } else if (workspace == Workspace::Materials) {
             // The model keeps playing in this workspace (§2.2), so the
             // transport stays.
@@ -402,6 +415,76 @@ void Ribbon::BuildSelectionGroup(bool withDelete) {
             Tip("edit.delete.tip");
         }
         ImGui::EndDisabled();
+    });
+}
+
+// The Mesh workspace's selection (EDIT_MODE_MESH_DESIGN.md §2.3): the Nodes
+// group's look over meshes, with By Material in place of Subtree and no List —
+// the list is the panel's — and no Delete, which was not asked for (§13).
+void Ribbon::BuildMeshSelectionGroup() {
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    ui::RibbonGroup(i18n::tr("ribbon.group.selection"), ui::Icon::Mesh, [&] {
+        const wem::Model* model =
+            session ? &session->Document().models[session->ModelIndex()] : nullptr;
+        const u32 count = model ? static_cast<u32>(model->meshes.size()) : 0u;
+        ImGui::BeginDisabled(model == nullptr);
+        const f32 w = ui::kEditSelectButtonWidth;
+        ui::BeginRibbonRows(2, 0.0f);
+        ui::RibbonRow("");
+        if (ImGui::Button(i18n::tr("edit.select_all"), ImVec2(w, 0.0f)) && model) {
+            std::vector<u32> all(count);
+            for (u32 i = 0; i < count; ++i)
+                all[i] = i;
+            session->MeshPicks().SetAll(all);
+        }
+        ImGui::SameLine();
+        if (ImGui::Button(i18n::tr("edit.select_invert"), ImVec2(w, 0.0f)) && model)
+            session->MeshPicks().Invert(count);
+        ui::RibbonRow("");
+        if (ImGui::Button(i18n::tr("edit.select_none"), ImVec2(w, 0.0f)) && session)
+            session->MeshPicks().Clear();
+        ImGui::SameLine();
+        // 3ds Max's Select By Material: every mesh wearing the primary's.
+        const u32 primary = session ? session->MeshPicks().Primary() : wem::kInvalidIndex;
+        const bool byMaterial = model && primary < count && !model->meshes[primary].sections.empty();
+        ImGui::BeginDisabled(!byMaterial);
+        if (ImGui::Button(i18n::tr("edit.mesh.select_by_material"), ImVec2(w, 0.0f)) && byMaterial) {
+            const u32 slot = model->meshes[primary].sections.front().materialSlot;
+            std::vector<u32> wearing;
+            for (u32 i = 0; i < count; ++i)
+                if (!model->meshes[i].sections.empty() &&
+                    model->meshes[i].sections.front().materialSlot == slot)
+                    wearing.push_back(i);
+            session->MeshPicks().SetAll(wearing);
+            session->MeshPicks().Add(primary);
+        }
+        ImGui::EndDisabled();
+        Tip("edit.mesh.select_by_material.tip");
+        ui::EndRibbonRows();
+        ImGui::EndDisabled();
+    });
+}
+
+// Merge takes no key: it can open a question, and a key that opens a question
+// is one pressed by accident (§2.4). Refused, it says why as its tooltip; the
+// check runs once per selection change or commit, not per frame.
+void Ribbon::BuildMeshGroup() {
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    ui::RibbonGroup(i18n::tr("ribbon.group.mesh"), ui::Icon::Merge, [&] {
+        const edit::MergeCheck& check = meshPanel_.CheckMerge();
+        const bool can = session && check.refusal == edit::MergeRefusal::None;
+        if (ui::RibbonButton("##merge", ui::Icon::Merge, i18n::tr("edit.mesh.merge"), can, false))
+            meshPanel_.RequestMerge();
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+            if (can) {
+                ImGui::SetTooltip("%s", i18n::tr("edit.mesh.merge.tip"));
+            } else {
+                char why[256];
+                std::snprintf(why, sizeof(why), i18n::tr(edit::MergeRefusalKey(check.refusal)),
+                              check.count);
+                ImGui::SetTooltip("%s", why);
+            }
+        }
     });
 }
 

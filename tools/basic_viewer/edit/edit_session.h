@@ -32,11 +32,13 @@
 
 namespace whiteout::flakes::edit {
 
-/// Which document nodes are selected, and which one the gizmo stands on.
+/// A set of indices and a primary: which document nodes are selected and which
+/// one the gizmo stands on, or which meshes and which one a merge keeps. It
+/// holds nothing of either kind, so both are this one type.
 ///
 /// Not journalled: it is not part of the document, and restoring it on undo
 /// would fight the user's next click.
-class NodeSelection {
+class IndexSelection {
 public:
     bool Empty() const {
         return nodes_.empty();
@@ -46,6 +48,10 @@ public:
     }
     bool Contains(u32 node) const;
     /// Ascending, deduplicated.
+    const std::vector<u32>& Items() const {
+        return nodes_;
+    }
+    /// The same, under the name the node selection's callers use.
     const std::vector<u32>& Nodes() const {
         return nodes_;
     }
@@ -79,6 +85,19 @@ public:
 private:
     std::vector<u32> nodes_;
     u32 primary_ = ::whiteout::models::wem::kInvalidNode;
+};
+
+using NodeSelection = IndexSelection;
+/// The Mesh workspace's selection (EDIT_MODE_MESH_DESIGN.md §3.1): mesh indices
+/// and a primary, which a merge keeps and By Material reads.
+using MeshSelection = IndexSelection;
+
+/// What the Mesh workspace shows, per document, beside the selection.
+struct MeshViewOptions {
+    /// Show ▸ Hidden Meshes (§2.5): the meshes the model hides at rest are drawn
+    /// as ghosts and can be picked. On by default, because a mesh editor that
+    /// cannot show a sheathed sword cannot edit one.
+    bool hiddenMeshes = true;
 };
 
 /// The Materials workspace's selection (EDIT_MODE_MATERIALS_DESIGN.md §10.2):
@@ -231,6 +250,19 @@ public:
     const NodeViewOptions& View() const {
         return view_;
     }
+    /// The Mesh workspace's selection and what it shows.
+    MeshSelection& MeshPicks() {
+        return meshPicks_;
+    }
+    const MeshSelection& MeshPicks() const {
+        return meshPicks_;
+    }
+    MeshViewOptions& MeshView() {
+        return meshView_;
+    }
+    const MeshViewOptions& MeshView() const {
+        return meshView_;
+    }
     /// Named for the gizmo rather than for the ribbon group it is drawn in, so
     /// nothing in this namespace has to shadow `wem::Transform` to reach it.
     TransformOptions& Gizmo() {
@@ -278,6 +310,7 @@ public:
     }
     void MarkBuilt() {
         builtRevision_ = revision_;
+        meshRemapSinceBuild_.clear();
     }
     /// Bumped by every step that renumbers the nodes — a removal, a link that
     /// reorders the tree, and the undo or redo of either. The selection is
@@ -299,6 +332,18 @@ public:
     /// across frames is re-read once this moves.
     u32 ClipNumbering() const {
         return clipNumbering_;
+    }
+    /// The same for meshes (EDIT_MODE_MESH_DESIGN.md §3.1): bumped by a merge
+    /// and by its undo and redo. The mesh selection is renumbered here.
+    u32 MeshNumbering() const {
+        return meshNumbering_;
+    }
+    /// Mesh index at the last `MarkBuilt` -> mesh index now, `kInvalidIndex`
+    /// for one a merge absorbed; empty while no step since has renumbered a
+    /// mesh. What the host renumbers its geoset-id state through at the
+    /// rebuild, when the old and new actors' numberings are both known.
+    const std::vector<u32>& MeshRemapSinceBuild() const {
+        return meshRemapSinceBuild_;
     }
     /// Clamp the material selection to what the document holds: an index past
     /// the end falls to the last row, and a list that is non-empty always has
@@ -332,6 +377,10 @@ public:
     bool LinkSelected(u32 parent);
     /// The same to the root: every selected node loses its parent.
     bool UnlinkSelected();
+    /// Merge the selected meshes into the primary as one entry
+    /// (EDIT_MODE_MESH_DESIGN.md §7). The selection becomes the merged mesh;
+    /// undo selects the meshes that went into it again.
+    bool MergeSelectedMeshes();
     bool CanUndo() const {
         return journal_.CanUndo();
     }
@@ -352,6 +401,10 @@ private:
     /// The timeline's clip after @p step went forward or back: renumbered past a
     /// removal, and moved to the next animation when it was the one removed.
     void FollowClips(const EditStep& step, bool forward);
+    /// The mesh selection after @p step went forward or back: renumbered
+    /// through a merge, and the merged meshes selected again on its undo. Also
+    /// composes the step into @ref MeshRemapSinceBuild.
+    void FollowMeshes(const EditStep& step, bool forward);
 
     wem::Document document_;
     wem::ProfileId profile_;
@@ -359,6 +412,9 @@ private:
     EditJournal journal_;
     NodeSelection selection_;
     NodeViewOptions view_;
+    MeshSelection meshPicks_;
+    MeshViewOptions meshView_;
+    std::vector<u32> meshRemapSinceBuild_;
     TransformOptions transform_;
     MaterialPreviewOptions preview_;
     MaterialSelection materialPicks_;
@@ -368,6 +424,7 @@ private:
     u32 numbering_ = 0;
     u32 materialNumbering_ = 0;
     u32 clipNumbering_ = 0;
+    u32 meshNumbering_ = 0;
     u32 generation_ = 0;
 };
 

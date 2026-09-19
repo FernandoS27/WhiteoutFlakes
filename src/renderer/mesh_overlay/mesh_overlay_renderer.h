@@ -47,6 +47,8 @@ struct OverlayDraw {
     gfx::ShaderHandle vs = gfx::ShaderHandle::Invalid;
     u32 cbSlot = 3;
     OverlayTarget target;
+    // A geoset the source hides, drawn as a ghost (render_detail::DrawItem).
+    bool ghost = false;
 };
 
 class MeshOverlayRenderer {
@@ -59,6 +61,13 @@ public:
 
     /// @brief Whether a model drawing into `pass` should emit at all.
     bool Wants(core::PassSlot pass) const;
+
+    /// @brief Whether this geoset draws an overlay in `pass`: asked before a
+    ///        product writes its overlay constants. Under a marks-only style
+    ///        (a shaded view with marks up) only a marked geoset, one with a
+    ///        marked element, or a ghost does.
+    bool WantsGeoset(core::PassSlot pass, const render_detail::RenderableView& view, i32 geoIdx,
+                     bool ghost) const;
 
     /// @brief One geoset's overlay, at most once per frame however many
     ///        surfaces the geoset draws.
@@ -85,6 +94,10 @@ private:
 
     void Init();
     gfx::PipelineHandle Pso(const PsoKey& key);
+    // The geoset's whole mark, and whether it carries anything a marks-only
+    // style draws.
+    u8 MarkOf(const render_detail::RenderableView& view, i32 geoIdx) const;
+    bool Marked(const render_detail::RenderableView& view, i32 geoIdx) const;
     // Packs the geoset's element buffer when its states, its topology or its
     // deform moved. False when the geoset has nothing to draw from.
     bool Prepare(const render_detail::RenderableView& view, i32 geoIdx);
@@ -101,6 +114,7 @@ private:
     f32 depthPull_ = 0.0f;
     f32 clipToView_[3] = {0, 0, 0};
     u32 background_ = 0;
+    f32 exposure_ = 1.0f;
     // The (actor, geoset) pairs emitted this frame.
     std::set<std::pair<const model::RenderModel*, i32>> emitted_;
 };

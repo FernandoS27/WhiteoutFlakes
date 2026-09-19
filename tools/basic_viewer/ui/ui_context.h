@@ -11,6 +11,7 @@
 // ============================================================================
 
 #include "ui/live_mesh.h"
+#include "ui/live_tint.h"
 
 namespace whiteout::flakes {
 
@@ -26,6 +27,9 @@ struct UiContext {
     /// The live mesh every transform drag of the Animations workspace hands its
     /// nodes to: the gizmo's, the right panel's fields, a curve window's.
     LiveMesh liveMesh;
+    /// The live tint the Mesh workspace's colour and alpha drags hand their
+    /// meshes to.
+    LiveTint liveTint;
 
     void MarkSettingsDirty() {
         settingsDirty = true;

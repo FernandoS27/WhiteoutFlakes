@@ -26,7 +26,10 @@
 // Properties on the same key), edit-curves-rest (a rest line, and a global
 // loop's note), edit-curves (the tool window, keys selected with their
 // handles), edit-curves-normalized (a light's intensity and colour, Normalize
-// on).
+// on), edit-mesh (one mesh selected, the next hovered), edit-mesh-hd (the same
+// on a Reforged model: marks through the tonemap, other LODs' rows dimmed),
+// edit-mesh-wire (the same in Wireframe), edit-mesh-multi (three selected),
+// edit-mesh-hidden (ghosts), edit-mesh-merge (the merge's popup).
 //
 // The `edit-*` panels ENTER Edit Mode, so they also exercise §1.1's gate:
 // a model the predicate refuses reports "not available" rather than capturing

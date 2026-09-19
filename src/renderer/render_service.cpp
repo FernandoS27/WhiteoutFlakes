@@ -536,6 +536,16 @@ void RenderService::SetGeosetsViewHidden(u32 actor, std::span<const i32> geosetI
     a->render.ApplyViewHidden();
 }
 
+void RenderService::SetGeosetMarks(u32 actor, std::span<const core::GeosetMark> marks) {
+    if (model::Actor* a = Scene().Actors().Find(actor))
+        a->render.SetGeosetMarks(marks);
+}
+
+void RenderService::SetGhostHiddenGeosets(u32 actor, bool ghost) {
+    if (model::Actor* a = Scene().Actors().Find(actor))
+        a->render.ghostHidden = ghost;
+}
+
 SpnSpawner& RenderService::Spn() {
     return *impl_->activeServices_->spn;
 }

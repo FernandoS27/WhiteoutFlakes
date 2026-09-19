@@ -2,13 +2,13 @@
 
 #include "renderer/camera.h"
 
+#include <whiteout/models/wem/converters.h>
 #include <whiteout/models/wem/geometry/attributes.h>
 #include <whiteout/models/wem/geometry/builder.h>
 #include <whiteout/models/wem/materials/looks.h>
 
 #include <algorithm>
 #include <array>
-#include <bit>
 #include <cmath>
 #include <string>
 #include <utility>
@@ -409,10 +409,10 @@ std::optional<wem::Document> BuildMaterialPreviewDocument(const wem::Document& s
             section.rigidNode = 0;
             // A static geoset colour, which `toMdx` writes as a GEOA.
             const f32 grey = s == 0 ? kCheckerDark : kCheckerLight;
-            const u32 bits = std::bit_cast<u32>(grey);
-            section.native.set("geosetColorR", static_cast<i64>(bits));
-            section.native.set("geosetColorG", static_cast<i64>(bits));
-            section.native.set("geosetColorB", static_cast<i64>(bits));
+            static const wem::MdxConverter converter;
+            wem::GeosetTint tint;
+            tint.color = Vector3f{grey, grey, grey};
+            converter.setGeosetTint(section, tint);
             sections[s] = builder.addSection(std::move(section));
         }
         Backdrop(builder, sections[0], sections[1], kPreviewRadius * 6.0f);

@@ -774,6 +774,33 @@ FrameState MdxModelAdapter::Evaluate(const ::whiteout::flakes::PoseRequest& req)
         return Vector3f{bgr.z, bgr.y, bgr.x};
     };
 
+    // The bind pose answers the surface's tracks with their static values
+    // (EDIT_MODE_MESH_DESIGN.md Q3): a key at t = 0, a keyed geoset alpha and a
+    // global sequence would each otherwise show through, because `restOf` only
+    // picks the fallback. These twins are used for geosets (alpha, colour),
+    // layers (alpha, fresnel, emissive, flipbooks with the HD sub-textures) and
+    // texture animations, and nowhere else: emitters, lights, ribbons and
+    // visibilities still evaluate at rest, as M2's bind pose leaves its lights,
+    // ribbons and particles. The bone gate reads `geosetAlphas`, so a gated node
+    // follows its geoset's static alpha at rest as well.
+    const bool bindPose = sequenceIdx < 0;
+    auto evalF32Rest = [&](const Track<f32>& tr, f32 def) {
+        return bindPose ? def : evalF32(tr, def);
+    };
+    auto evalVec3Rest = [&](const Track<Vector3f>& tr, const Vector3f& def) {
+        return bindPose ? def : evalVec3(tr, def);
+    };
+    auto evalQuatRest = [&](const Track<Quaternion>& tr, const Quaternion& def) {
+        return bindPose ? def : evalQuat(tr, def);
+    };
+    auto evalU32Rest = [&](const Track<u32>& tr, u32 def) {
+        return bindPose ? def : evalU32(tr, def);
+    };
+    auto evalColourRest = [&](const Track<Vector3f>& tr, const Vector3f& staticRgb,
+                              const Vector3f& keyedDefault) {
+        return bindPose ? staticRgb : evalColour(tr, staticRgb, keyedDefault);
+    };
+
     auto nodeOf = [&](const Node& n) { return hierarchy_.ObjectIdToNodeIndex((i32)n.objectId); };
 
     i32 geosetCount = (i32)model_.geosets.size();
@@ -785,9 +812,10 @@ FrameState MdxModelAdapter::Evaluate(const ::whiteout::flakes::PoseRequest& req)
         if (gid < 0 || gid >= geosetCount)
             continue;
 
-        const f32 identity = ga.alphaTracks.isUsed ? 1.0f : ga.alpha;
-        fs.geosetAlphas[gid] = evalF32(ga.alphaTracks, identity);
-        fs.geosetColors[gid] = evalColour(ga.colorTracks, ga.color, Vector3f{0, 0, 0});
+        // Playing, a keyed alpha ignores the static one; at rest it is the answer.
+        const f32 identity = bindPose ? ga.alpha : (ga.alphaTracks.isUsed ? 1.0f : ga.alpha);
+        fs.geosetAlphas[gid] = evalF32Rest(ga.alphaTracks, identity);
+        fs.geosetColors[gid] = evalColourRest(ga.colorTracks, ga.color, Vector3f{0, 0, 0});
     }
 
     const auto& hierNodes = hierarchy_.Nodes();
@@ -813,7 +841,7 @@ FrameState MdxModelAdapter::Evaluate(const ::whiteout::flakes::PoseRequest& req)
             FrameState::LayerAlphaState las;
             las.materialId = mi;
             las.layerIndex = li;
-            las.alpha = evalF32(layer.alphaTracks, restOf(true, 1.0f, layer.alpha));
+            las.alpha = evalF32Rest(layer.alphaTracks, restOf(true, 1.0f, layer.alpha));
             fs.layerAlphas.push_back(las);
         }
     }
@@ -832,19 +860,19 @@ FrameState MdxModelAdapter::Evaluate(const ::whiteout::flakes::PoseRequest& req)
             lfs.materialId = mi;
             lfs.layerIndex = li;
             lfs.fresnelColor =
-                evalVec3(layer.fresnelColorTracks, layer.fresnelColorTracks.isUsed && playing
-                                                       ? Vector3f{1, 1, 1}
-                                                       : layer.fresnelColor);
+                evalVec3Rest(layer.fresnelColorTracks, layer.fresnelColorTracks.isUsed && playing
+                                                           ? Vector3f{1, 1, 1}
+                                                           : layer.fresnelColor);
             lfs.fresnelOpacity =
-                evalF32(layer.fresnelAlphaTracks,
-                        restOf(layer.fresnelAlphaTracks.isUsed, 0.0f, layer.fresnelOpacity));
-            lfs.fresnelTeamColor = evalF32(
+                evalF32Rest(layer.fresnelAlphaTracks,
+                            restOf(layer.fresnelAlphaTracks.isUsed, 0.0f, layer.fresnelOpacity));
+            lfs.fresnelTeamColor = evalF32Rest(
                 layer.fresnelTeamColorTracks,
                 restOf(layer.fresnelTeamColorTracks.isUsed, 0.0f, layer.fresnelTeamColor));
 
             lfs.emissiveGain = SanitizeEmissiveGain(
-                evalF32(layer.emissiveGainTracks,
-                        restOf(layer.emissiveGainTracks.isUsed, 1.0f, layer.emissiveGain)),
+                evalF32Rest(layer.emissiveGainTracks,
+                            restOf(layer.emissiveGainTracks.isUsed, 1.0f, layer.emissiveGain)),
                 mi, li);
             fs.layerFresnels.push_back(lfs);
         }
@@ -860,7 +888,7 @@ FrameState MdxModelAdapter::Evaluate(const ::whiteout::flakes::PoseRequest& req)
                 lts.materialId = mi;
                 lts.layerIndex = li;
                 lts.slot = FrameState::LayerTexSlot::Diffuse;
-                lts.textureId = (i32)evalU32(layer.textureIdTracks, layer.textureId);
+                lts.textureId = (i32)evalU32Rest(layer.textureIdTracks, layer.textureId);
                 fs.layerTextureIds.push_back(lts);
                 continue;
             }
@@ -893,7 +921,7 @@ FrameState MdxModelAdapter::Evaluate(const ::whiteout::flakes::PoseRequest& req)
                 lts.materialId = mi;
                 lts.layerIndex = li;
                 lts.slot = slot;
-                lts.textureId = (i32)evalU32(sub.tracks, sub.textureId);
+                lts.textureId = (i32)evalU32Rest(sub.tracks, sub.textureId);
                 fs.layerTextureIds.push_back(lts);
             }
         }
@@ -1117,9 +1145,9 @@ FrameState MdxModelAdapter::Evaluate(const ::whiteout::flakes::PoseRequest& req)
     for (i32 i = 0; i < (i32)model_.textureAnimations.size(); i++) {
         const auto& ta = model_.textureAnimations[i];
 
-        Vector3f trans = evalVec3(ta.translationTracks, {0, 0, 0});
-        Vector3f scale = evalVec3(ta.scalingTracks, {1, 1, 1});
-        Quaternion rot = evalQuat(ta.rotationTracks, Quaternion(0, 0, 0, 1));
+        Vector3f trans = evalVec3Rest(ta.translationTracks, {0, 0, 0});
+        Vector3f scale = evalVec3Rest(ta.scalingTracks, {1, 1, 1});
+        Quaternion rot = evalQuatRest(ta.rotationTracks, Quaternion(0, 0, 0, 1));
 
         // Faithful to WC3 Reforged AnimateTextureMap (Engine/Source/Anim/Anim.cpp):
         // rotate then scale about the texture centre (0.5,0.5), then translate,

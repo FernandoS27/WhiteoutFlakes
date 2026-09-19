@@ -242,3 +242,44 @@ TEST_CASE("DebugViewCbData is DebugViewData's layout", "[debug_view]") {
     CHECK(d.productFlags == 7u);
     CHECK(d.lightCountRedAt == 5.0f);
 }
+
+TEST_CASE("Marks add the marks style and change nothing else", "[debug_view]") {
+    // G17 (EDIT_MODE_MESH_PLAN.md R1): a frame with marks up keeps every pass
+    // its view keeps, so a selected mesh still looks like itself.
+    for (u8 v = 0; v <= kLastView; ++v) {
+        CAPTURE(int(v));
+        const DebugView view = static_cast<DebugView>(v);
+        const DebugFrame plain = ResolveDebugFrame(view);
+        const DebugFrame marked = ResolveDebugFrame(view, true);
+        CHECK_FALSE(plain.overlay.marks);
+        CHECK(marked.overlay.marks);
+        CHECK(marked.overlay.Any());
+        CHECK(marked.view == plain.view);
+        CHECK(marked.surfaceView == plain.surfaceView);
+        CHECK(marked.debugSurfaces == plain.debugSurfaces);
+        CHECK(marked.drawSurfaces == plain.drawSurfaces);
+        CHECK(marked.overlay.faces == plain.overlay.faces);
+        CHECK(marked.overlay.edges == plain.overlay.edges);
+        CHECK(marked.overlay.vertices == plain.overlay.vertices);
+        CHECK(marked.overlay.occluded == plain.overlay.occluded);
+        CHECK(marked.overlay.translucent == plain.overlay.translucent);
+        CHECK(marked.overlay.shaded == plain.overlay.shaded);
+        CHECK(marked.gtao == plain.gtao);
+        CHECK(marked.gtaoAoOnly == plain.gtaoAoOnly);
+        CHECK(marked.deferredLights == plain.deferredLights);
+        CHECK(marked.bloom == plain.bloom);
+        CHECK(marked.dof == plain.dof);
+        CHECK(marked.refraction == plain.refraction);
+        CHECK(marked.distortion == plain.distortion);
+        CHECK(marked.tonemap == plain.tonemap);
+        CHECK(marked.effects == plain.effects);
+        CHECK(marked.Active() == plain.Active());
+        // Marks alone only where no wireframe style draws everything anyway.
+        CHECK(marked.overlay.MarksOnly() == !plain.overlay.Any());
+        // And no view but See-Through blends or shades its faces.
+        if (view != DebugView::SeeThrough) {
+            CHECK_FALSE(marked.overlay.translucent);
+            CHECK_FALSE(marked.overlay.shaded);
+        }
+    }
+}

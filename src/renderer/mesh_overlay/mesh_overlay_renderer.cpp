@@ -87,6 +87,7 @@ void MeshOverlayRenderer::BeginFrame(const core::DebugFrame& frame,
     depthPull_ = core::MeshOverlayDepthPull(projection, kDepthPullFraction);
     core::MeshOverlayClipToView(projection, clipToView_);
     background_ = backgroundRgb;
+    exposure_ = rs_.Settings().GetTonemapExposure();
     emitted_.clear();
 }
 
@@ -95,6 +96,32 @@ bool MeshOverlayRenderer::Wants(core::PassSlot pass) const {
         return false;
     return pass == core::PassSlot::OpaqueColor || pass == core::PassSlot::TransparentScene ||
            pass == core::PassSlot::GBuffer;
+}
+
+u8 MeshOverlayRenderer::MarkOf(const render_detail::RenderableView& view, i32 geoIdx) const {
+    if (!view.model || geoIdx < 0 || static_cast<usize>(geoIdx) >= view.model->gpuGeosets.size())
+        return 0;
+    const auto& marks = view.model->geosetMarks;
+    if (marks.empty())
+        return 0;
+    return core::GeosetMarkOf(marks, view.model->gpuGeosets[static_cast<usize>(geoIdx)].geosetId);
+}
+
+bool MeshOverlayRenderer::Marked(const render_detail::RenderableView& view, i32 geoIdx) const {
+    if (MarkOf(view, geoIdx) != 0)
+        return true;
+    if (!view.model || geoIdx < 0 || static_cast<usize>(geoIdx) >= view.model->gpuGeosets.size())
+        return false;
+    const auto& states = view.model->overlay.states;
+    const auto it = states.find(view.model->gpuGeosets[static_cast<usize>(geoIdx)].geosetId);
+    return it != states.end() && core::AnyMarkedElement(it->second);
+}
+
+bool MeshOverlayRenderer::WantsGeoset(core::PassSlot pass, const render_detail::RenderableView& view,
+                                      i32 geoIdx, bool ghost) const {
+    if (!Wants(pass))
+        return false;
+    return !frame_.overlay.MarksOnly() || ghost || Marked(view, geoIdx);
 }
 
 gfx::PipelineHandle MeshOverlayRenderer::Pso(const PsoKey& key) {
@@ -247,6 +274,11 @@ void MeshOverlayRenderer::Emit(gfx::IGFXCommandList* cmd, const OverlayDraw& dra
     if (!cmd || !view || !view->model || draw.geoIdx < 0 || draw.vs == gfx::ShaderHandle::Invalid ||
         !frame_.overlay.Any() || static_cast<usize>(draw.geoIdx) >= view->model->gpuGeosets.size())
         return;
+    // Under marks alone, an unmarked geoset draws nothing: skipped before it
+    // packs, which in a shaded frame is nearly every geoset.
+    const bool marksOnly = frame_.overlay.MarksOnly();
+    if (marksOnly && !draw.ghost && !Marked(*view, draw.geoIdx))
+        return;
     if (!emitted_.emplace(view->model, draw.geoIdx).second)
         return;
     Init();
@@ -257,9 +289,34 @@ void MeshOverlayRenderer::Emit(gfx::IGFXCommandList* cmd, const OverlayDraw& dra
 
     auto* gfxDev = rs_.Pipeline().Gfx();
     const auto& g = view->model->overlay.geosets[static_cast<usize>(draw.geoIdx)];
-    const core::MeshOverlayStyle style = frame_.overlay;
-    const core::MeshOverlayColors colors =
-        core::MeshOverlayColorsFor(frame_.view, view->teamColor, background_);
+    const u8 mark = MarkOf(*view, draw.geoIdx);
+    core::MeshOverlayStyle style = frame_.overlay;
+    DebugView colourView = frame_.view;
+    // Where no wireframe style says otherwise, marked geometry is its faces
+    // tinted and its edges in the state colour, both depth-tested.
+    bool markedEdgesOnly = false;
+    if (marksOnly) {
+        style.occluded = true;
+        markedEdgesOnly = true;
+    }
+    // A ghost is See-Through's shaded faces, depth-tested and pulled so it
+    // wins against a shown surface at its own depth and still loses to one in
+    // front of it: a sheathed sword stays inside the body (§4.3).
+    bool pullFaces = false;
+    if (draw.ghost) {
+        style.faces = true;
+        style.translucent = true;
+        style.shaded = true;
+        style.occluded = true;
+        pullFaces = true;
+        colourView = DebugView::SeeThrough;
+    }
+    // Marks and ghosts drawn into an HDR scene the tonemap follows take the
+    // values it maps back onto their colours' hue; nothing else moves.
+    const bool linearColours = (marksOnly || draw.ghost) && frame_.tonemap &&
+                               draw.target.rtv == RenderPipeline::kHdrSceneFormat;
+    const core::MeshOverlayColors colors = core::MeshOverlayColorsFor(
+        colourView, view->teamColor, background_, linearColours ? exposure_ : 0.0f);
 
     cmd->BindShaderResource(gfx::ShaderStage::Vertex, 17, g.elements);
 
@@ -283,11 +340,16 @@ void MeshOverlayRenderer::Emit(gfx::IGFXCommandList* cmd, const OverlayDraw& dra
             return;
 
         if (auto* c = static_cast<core::MeshOverlayCbData*>(gfxDev->MapBuffer(cb_))) {
+            const bool faces = pass == core::MeshOverlayPass::Faces;
             *c = core::MeshOverlayCbData{};
             c->pass = static_cast<u32>(pass);
             c->flags = (targetEncodesSrgb_ ? core::kMeshOverlayTargetEncodesSrgb : 0u) |
-                       (markedOnly ? core::kMeshOverlayMarkedFacesOnly : 0u) |
-                       (style.shaded ? core::kMeshOverlayShadeFaces : 0u);
+                       (markedOnly && faces ? core::kMeshOverlayMarkedFacesOnly : 0u) |
+                       (markedOnly && !faces ? core::kMeshOverlayMarkedEdgesOnly : 0u) |
+                       (style.shaded ? core::kMeshOverlayShadeFaces : 0u) |
+                       (linearColours ? core::kMeshOverlayColorsLinear : 0u) |
+                       (pullFaces && faces ? core::kMeshOverlayPullFaces : 0u);
+            c->mark = mark;
             c->vertexBase = g.layout.vertexBase;
             c->edgeBase = g.layout.edgeBase;
             c->faceBase = g.layout.faceBase;
@@ -311,10 +373,12 @@ void MeshOverlayRenderer::Emit(gfx::IGFXCommandList* cmd, const OverlayDraw& dra
 
     if (style.faces)
         issue(core::MeshOverlayPass::Faces, false, g.layout.faceCount * 3);
-    else if (g.markedFaces)
+    else if (g.markedFaces || mark != 0)
         issue(core::MeshOverlayPass::Faces, true, g.layout.faceCount * 3);
     if (style.edges)
         issue(core::MeshOverlayPass::Edges, false, g.layout.edgeCount * 6);
+    else if (markedEdgesOnly && Marked(*view, draw.geoIdx))
+        issue(core::MeshOverlayPass::Edges, true, g.layout.edgeCount * 6);
     if (style.vertices)
         issue(core::MeshOverlayPass::Vertices, false, g.layout.vertexCount * 6);
 }

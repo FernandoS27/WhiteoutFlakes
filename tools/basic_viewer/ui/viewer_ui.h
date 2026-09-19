@@ -16,6 +16,8 @@
 #include "ui/export_dialogs.h"
 #include "ui/material_panel.h"
 #include "ui/menu_bar.h"
+#include "ui/mesh_overlay.h"
+#include "ui/mesh_panel.h"
 #include "ui/node_list_window.h"
 #include "ui/node_overlay.h"
 #include "ui/node_panel.h"
@@ -64,7 +66,7 @@ public:
     /// §7.1: whether the node editor owns the left mouse button. The orbit
     /// camera stands down for it exactly as it does for ImGui.
     bool EditorWantsMouse() const {
-        return nodeOverlay_.WantsMouse();
+        return nodeOverlay_.WantsMouse() || meshOverlay_.WantsMouse();
     }
 
 private:
@@ -80,6 +82,8 @@ private:
     /// The `edit-curves*` shots (OpenPanelForShot): @p stand is the clip on
     /// the timeline and @p best the node with the most transform keys in it.
     bool OpenCurvesForShot(std::string_view panel, u32 stand, u32 best);
+    /// The `edit-mesh*` shots (OpenPanelForShot).
+    bool OpenMeshForShot(std::string_view panel);
 
     // Declaration order is construction order: each panel takes the ones above it.
     UiContext ctx_;
@@ -98,6 +102,10 @@ private:
     KeyProperties keyProperties_;
     CurveEditor curveEditor_;
     MenuBar menuBar_;
+    /// The Mesh workspace's view half (EDIT_MODE_MESH_DESIGN.md): picking and
+    /// the view's hidden set, which the viewport menu's Geosets shares. Built
+    /// last with the node overlay.
+    MeshOverlay meshOverlay_;
     /// The label in the 3D view's corner and every display option behind it.
     ViewportMenu viewportMenu_;
     /// The Nodes workspace: the viewport overlay, which the frame builds last
@@ -113,6 +121,8 @@ private:
     /// the view.
     AnimationPanel animationPanel_;
     AnimationTimeline animationTimeline_;
+    /// The Mesh workspace's right-edge panel.
+    MeshPanel meshPanel_;
     /// Last: it hosts the menus and drives every panel above it.
     Ribbon ribbon_;
 };

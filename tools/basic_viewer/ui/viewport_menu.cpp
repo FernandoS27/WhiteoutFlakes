@@ -14,6 +14,7 @@
 #include "renderer/render_service.h"
 #include "renderer/scene_manager.h"
 #include "settings/setting_descriptors.h"
+#include "ui/mesh_overlay.h"
 #include "ui/ui_context.h"
 #include "ui/ui_layout.h"
 #include "ui/ui_metrics.h"
@@ -147,7 +148,7 @@ bool LabelButton(const char* text, bool open) {
 
 } // namespace
 
-ViewportMenu::ViewportMenu(UiContext& ctx) : ctx_(ctx) {}
+ViewportMenu::ViewportMenu(UiContext& ctx, MeshOverlay& meshOverlay) : ctx_(ctx), meshOverlay_(meshOverlay) {}
 
 const char* ViewportMenu::LabelText() {
     ViewerApp& app = ctx_.app;
@@ -377,6 +378,16 @@ void ViewportMenu::BuildGeosets() {
     // Both keep the menu open, as the checkboxes do: hiding all and then
     // ticking one back is how a geoset is isolated.
     ImGui::PushItemFlag(ImGuiItemFlags_AutoClosePopups, false);
+    // The Mesh workspace's H and Shift+H, for the selected meshes (§2.4).
+    const DocumentState& state = ctx_.app.Documents().ActiveState();
+    const edit::EditSession* session = ctx_.app.Edit().Session();
+    if (session && state.mode == ViewerMode::Edit && state.workspace == Workspace::Mesh) {
+        const bool picked = !session->MeshPicks().Empty();
+        if (ImGui::MenuItem(i18n::tr("viewport.geosets.hide_selected"), "H", false, picked))
+            meshOverlay_.HideSelected();
+        if (ImGui::MenuItem(i18n::tr("viewport.geosets.isolate"), "Shift+H", false, picked))
+            meshOverlay_.IsolateSelected();
+    }
     if (ImGui::MenuItem(i18n::tr("viewport.geosets.show_all"), nullptr, false, !hidden.empty()))
         hidden.clear();
     if (ImGui::MenuItem(i18n::tr("viewport.geosets.hide_all"))) {
@@ -436,6 +447,12 @@ void ViewportMenu::BuildShow() {
         changed |= ImGui::MenuItem(i18n::tr("menu.debug.collisions"), nullptr, &df.showCollisions);
         changed |= ImGui::MenuItem(i18n::tr("menu.debug.lights"), nullptr, &df.showLights);
     }
+    // The Mesh workspace's ghosts for the meshes the model hides at rest
+    // (EDIT_MODE_MESH_DESIGN.md §4.3): a view option of the session, not saved.
+    const DocumentState& state = ctx_.app.Documents().ActiveState();
+    if (edit::EditSession* session = ctx_.app.Edit().Session();
+        session && state.mode == ViewerMode::Edit && state.workspace == Workspace::Mesh)
+        ImGui::MenuItem(i18n::tr("viewport.show.hidden_meshes"), nullptr, &session->MeshView().hiddenMeshes);
     if (changed) {
         render.SetDisplayFlags(df);
         ctx_.MarkSettingsDirty();

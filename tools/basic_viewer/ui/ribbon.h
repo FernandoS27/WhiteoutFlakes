@@ -21,6 +21,8 @@ class ExportDialogs;
 class ExportWindow;
 class MaterialPanel;
 class MenuBar;
+class MeshOverlay;
+class MeshPanel;
 class NodeListWindow;
 class NodeOverlay;
 class OpenDialog;
@@ -33,7 +35,8 @@ public:
     Ribbon(UiContext& ctx, MenuBar& menus, AnimationWindow& animationWindow, OpenDialog& openDialog,
            ExportDialogs& exportDialogs, ExportWindow& exportWindow, SettingsWindow& settings,
            NodeOverlay& nodeOverlay, NodeListWindow& nodeList, MaterialPanel& materialPanel,
-           AnimationManager& animationManager, CurveEditor& curveEditor);
+           AnimationManager& animationManager, CurveEditor& curveEditor, MeshPanel& meshPanel,
+           MeshOverlay& meshOverlay);
 
     void Build();
 
@@ -71,6 +74,11 @@ private:
     void BuildLibraryGroup();
     /// The sample's options: shape, backdrop, tiling, Animate and the view.
     void BuildPreviewGroup();
+    // ---- The Mesh workspace (EDIT_MODE_MESH_DESIGN.md §2.3) ----
+    /// All, None, Invert and By Material, over meshes.
+    void BuildMeshSelectionGroup();
+    /// Merge, disabled with its refusal as the tooltip while one applies.
+    void BuildMeshGroup();
     void BuildWowControls(WowAppearance& wow);
     void BuildD3Equip();
     /// The widest caption of the rows in one group, so its controls line up.
@@ -97,6 +105,9 @@ private:
     AnimationManager& animationManager_;
     /// Tools ▸ Curve Editor, in Animations.
     CurveEditor& curveEditor_;
+    /// Merge asks the panel, which owns the popup; framing asks the overlay.
+    MeshPanel& meshPanel_;
+    MeshOverlay& meshOverlay_;
     D3EquipPopup d3Equip_;
     const char* shotPopupId_ = nullptr;
 };

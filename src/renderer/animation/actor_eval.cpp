@@ -464,6 +464,8 @@ Matrix44f BoneRidingTransform(const Actor& parent, std::span<const Matrix44f> pa
 void Actor::ApplyFrameState(const FrameState& state, i32 localTimeMs, const ActorEvalContext& ctx) {
     ApplyBoneMatrices(*this, state);
     render.ApplyGeosetStates(state);
+    if (!geosetTintOverrides.empty())
+        render.ApplyGeosetTintOverrides(geosetTintOverrides);
     render.ApplyLayerStates(state);
     if (ctx.particles)
         ApplyParticleFrameStates(*this, state, *ctx.particles, ctx.camPos, ctx.view,

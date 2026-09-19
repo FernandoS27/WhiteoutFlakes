@@ -53,6 +53,10 @@ struct DrawItem {
     // writes into the element's distance-tiebreak slot. A real sentinel float in
     // `sqDist` would collide with the M2 geo zero.
     bool hoist = false;
+    // A geoset the source hides, kept for the mesh overlay to draw as a ghost
+    // (EDIT_MODE_MESH_DESIGN.md §4.3): the product binds it, draws no layer and
+    // emits the overlay. Only Warcraft III's products ever see one.
+    bool ghost = false;
 };
 
 struct DrawLists {

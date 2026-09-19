@@ -1,0 +1,105 @@
+#pragma once
+
+// ============================================================================
+// The Mesh workspace's view half (EDIT_MODE_MESH_DESIGN.md §3, §4): the pick
+// under the pointer, click and marquee, the geoset marks and ghosts it hands
+// the renderer every frame, and the view commands the keys and the viewport
+// menu share — hide, isolate, show all and frame.
+//
+// It draws nothing of its own into the scene: a mark is renderer state
+// (`RenderService::SetGeosetMarks`), so it shows in every geometry mode and
+// costs a constant, not a line list. Built last in the frame, after the node
+// overlay, so every panel has claimed the mouse before it hit-tests.
+// ============================================================================
+
+#include "camera_project.h"
+#include "edit/mesh_pick.h"
+#include "whiteout/flakes/types.h"
+
+#include <imgui.h>
+
+#include <vector>
+
+namespace whiteout::flakes {
+
+struct UiContext;
+
+namespace edit {
+class EditSession;
+}
+
+class MeshOverlay {
+public:
+    explicit MeshOverlay(UiContext& ctx);
+
+    void Build();
+
+    /// §3.5: the left button is the workspace's while the pointer is over the
+    /// view and not taken by a panel or Alt.
+    bool WantsMouse() const {
+        return wantsMouse_;
+    }
+
+    /// Why a mesh is not in the view, for the list's dimming (§5.2).
+    using Absent = edit::MeshAbsence;
+    /// As of this frame's Build; None for a mesh it has not seen.
+    Absent WhyAbsent(u32 mesh) const {
+        return mesh < absent_.size() ? absent_[mesh] : Absent::None;
+    }
+    /// Whether the model itself hides the mesh at rest (drawn as a ghost with
+    /// Hidden Meshes on).
+    bool ModelHides(u32 mesh) const {
+        return mesh < modelHidden_.size() && modelHidden_[mesh] != 0;
+    }
+
+    /// A list row under the pointer this frame: its mesh is marked Hovered.
+    void SetListHover(u32 mesh) {
+        listHover_ = mesh;
+    }
+
+    // ---- The view commands (§2.4, §2.5) ----
+    /// H: the selection's geosets join the view's hidden set.
+    void HideSelected();
+    /// Shift+H: every other mesh's geosets do.
+    void IsolateSelected();
+    /// Ctrl+H: the hidden set empties.
+    void ShowAll();
+    /// Z: the orbit target to the selection's rest bounds, the distance to fit
+    /// their sphere; everything with nothing selected. A model camera preset
+    /// is dropped first, since the free camera is what moves.
+    void FrameSelection();
+    /// The same, for one mesh (a list row's double-click).
+    void FrameMesh(u32 mesh);
+
+    /// The harness has no pointer: hold @p mesh as hovered.
+    void HoverForShot(u32 mesh) {
+        shotHover_ = mesh;
+    }
+
+private:
+    void Publish(bool shown);
+    void Interact(edit::EditSession& session, bool blocked);
+    void FrameMeshes(const std::vector<u32>& meshes);
+
+    UiContext& ctx_;
+    tools::CameraProjection camera_;
+    std::vector<Absent> absent_;
+    std::vector<u8> modelHidden_;
+    std::vector<u8> pickable_;
+    u32 hovered_ = ~0u;
+    u32 listHover_ = ~0u;
+    u32 shotHover_ = ~0u;
+    // The cast is repeated only when the pointer or the document moved.
+    ImVec2 castAt_{-1.0f, -1.0f};
+    u32 castGeneration_ = ~0u;
+    u32 castNumbering_ = ~0u;
+    bool pressing_ = false;
+    bool marquee_ = false;
+    ImVec2 pressAt_{0.0f, 0.0f};
+    bool wantsMouse_ = false;
+    /// The actor last given marks, so leaving the workspace, or switching to a
+    /// tab with another actor, clears them where they were set.
+    u32 markedActor_ = 0;
+};
+
+} // namespace whiteout::flakes

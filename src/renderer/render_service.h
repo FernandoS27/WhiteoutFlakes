@@ -342,6 +342,16 @@ public:
     // kept and simply matches nothing. Cheap to call every frame with the same set.
     void SetGeosetsViewHidden(u32 actor, std::span<const i32> geosetIds);
 
+    // Whole-geoset states the overlay draws in every view (EDIT_MODE_MESH_DESIGN
+    // §4.1): the element flags' vocabulary, one value per geoset id. Replaces the
+    // actor's set. Read by id at draw time, so a set that arrives before the
+    // geosets upload still lands, and a change repacks nothing. Cheap to call
+    // every frame with the same set.
+    void SetGeosetMarks(u32 actor, std::span<const core::GeosetMark> marks);
+    // Draw the geosets the source hides — an alpha at or under the draw
+    // threshold — as ghosts rather than skipping them (§4.3). Warcraft III's.
+    void SetGhostHiddenGeosets(u32 actor, bool ghost);
+
     // ---- App-tunable knobs ----
     RenderSettings& Settings();
     const RenderSettings& Settings() const;

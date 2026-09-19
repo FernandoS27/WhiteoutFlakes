@@ -1,0 +1,223 @@
+#include "edit/mesh_pick.h"
+
+#include <whiteout/models/wem/converters.h>
+#include <whiteout/models/wem/geometry/attributes.h>
+
+#include <algorithm>
+#include <cmath>
+#include <limits>
+#include <variant>
+
+namespace whiteout::flakes::edit {
+
+namespace {
+
+bool Finite(f32 v) {
+    return std::isfinite(v);
+}
+
+/// The slab test against a document-space box: whether the ray can reach it at
+/// all. A box that states nothing (min past max) never rejects.
+bool RayReachesBox(const Vector3f& o, const Vector3f& d, const wem::Extent& box) {
+    const f32 lo[3] = {box.minimum.x, box.minimum.y, box.minimum.z};
+    const f32 hi[3] = {box.maximum.x, box.maximum.y, box.maximum.z};
+    const f32 origin[3] = {o.x, o.y, o.z};
+    const f32 dir[3] = {d.x, d.y, d.z};
+    f32 enter = 0.0f;
+    f32 leave = std::numeric_limits<f32>::max();
+    for (i32 k = 0; k < 3; ++k) {
+        if (!(lo[k] <= hi[k]))
+            return true;
+        // A little slack: a face lying on the box's own plane must not be lost.
+        const f32 pad = 1e-4f * (1.0f + std::abs(hi[k] - lo[k]));
+        const f32 a = lo[k] - pad;
+        const f32 b = hi[k] + pad;
+        if (std::abs(dir[k]) < 1e-30f) {
+            if (origin[k] < a || origin[k] > b)
+                return false;
+            continue;
+        }
+        f32 t0 = (a - origin[k]) / dir[k];
+        f32 t1 = (b - origin[k]) / dir[k];
+        if (t0 > t1)
+            std::swap(t0, t1);
+        enter = std::max(enter, t0);
+        leave = std::min(leave, t1);
+        if (enter > leave)
+            return false;
+    }
+    return true;
+}
+
+/// Möller–Trumbore, either side. False for a miss, a ray parallel to the
+/// plane, and anything that came out non-finite (a grazing ray's division).
+bool RayTriangle(const Vector3f& o, const Vector3f& d, const Vector3f& v0, const Vector3f& v1,
+                 const Vector3f& v2, f32& t, f32& u, f32& v) {
+    const Vector3f e1 = v1 - v0;
+    const Vector3f e2 = v2 - v0;
+    const Vector3f p = ::whiteout::cross(d, e2);
+    const f32 det = (e1).dot(p);
+    if (!Finite(det) || std::abs(det) < 1e-20f)
+        return false;
+    const f32 inv = 1.0f / det;
+    const Vector3f s = o - v0;
+    u = (s).dot(p) * inv;
+    if (!Finite(u) || u < 0.0f || u > 1.0f)
+        return false;
+    const Vector3f q = ::whiteout::cross(s, e1);
+    v = (d).dot(q) * inv;
+    if (!Finite(v) || v < 0.0f || u + v > 1.0f)
+        return false;
+    t = (e2).dot(q) * inv;
+    return Finite(t) && t > 0.0f;
+}
+
+bool Pickable(std::span<const u8> pickable, u32 mesh) {
+    return mesh < pickable.size() && pickable[mesh] != 0;
+}
+
+wem::Extent BoxOf(std::span<const Vector3f> positions) {
+    constexpr f32 kBig = std::numeric_limits<f32>::max();
+    wem::Extent box;
+    box.minimum = Vector3f{kBig, kBig, kBig};
+    box.maximum = Vector3f{-kBig, -kBig, -kBig};
+    for (const Vector3f& p : positions) {
+        box.minimum = Vector3f{std::min(box.minimum.x, p.x), std::min(box.minimum.y, p.y),
+                               std::min(box.minimum.z, p.z)};
+        box.maximum = Vector3f{std::max(box.maximum.x, p.x), std::max(box.maximum.y, p.y),
+                               std::max(box.maximum.z, p.z)};
+    }
+    return box;
+}
+
+} // namespace
+
+wem::Extent MeshRestBox(const wem::Model& model, u32 mesh) {
+    if (mesh >= model.meshes.size())
+        return BoxOf({});
+    return BoxOf(model.meshes[mesh].attributes.get<const Vector3f>(wem::geom::names::kPosition,
+                                                                   wem::geom::Domain::Vertex));
+}
+
+MeshHit PickMesh(const wem::Model& model, const Matrix44f& documentToRender, const Vector3f& origin,
+                 const Vector3f& direction, std::span<const u8> pickable) {
+    MeshHit best;
+    best.distance = std::numeric_limits<f32>::max();
+    // Affine, so t along the document-space ray is t along the render-space one.
+    const Matrix44f toDocument = Matrix44f::inverse(documentToRender);
+    const Vector3f o = ::whiteout::transform_point(origin, toDocument);
+    const Vector3f d = ::whiteout::transform_normal(direction, toDocument);
+    if (!Finite(o.x) || !Finite(o.y) || !Finite(o.z) || !Finite(d.x) || !Finite(d.y) || !Finite(d.z))
+        return MeshHit{};
+
+    for (u32 m = 0; m < model.meshes.size(); ++m) {
+        if (!Pickable(pickable, m))
+            continue;
+        const wem::Mesh& mesh = model.meshes[m];
+        const std::span<const Vector3f> positions = mesh.attributes.get<const Vector3f>(
+            wem::geom::names::kPosition, wem::geom::Domain::Vertex);
+        if (!RayReachesBox(o, d, BoxOf(positions)))
+            continue;
+        const wem::geom::FaceSet& faces = mesh.faceSet();
+        usize corner = 0;
+        for (usize f = 0; f < faces.faceCount(); ++f) {
+            const u32 valence = faces.faceValence[f];
+            // The fan from the first corner: `toMdx`'s own triangulation.
+            for (u32 c = 1; c + 1 < valence; ++c) {
+                const u32 a = faces.cornerVertex[corner];
+                const u32 b = faces.cornerVertex[corner + c];
+                const u32 e = faces.cornerVertex[corner + c + 1];
+                if (a >= positions.size() || b >= positions.size() || e >= positions.size())
+                    continue;
+                f32 t = 0.0f, u = 0.0f, v = 0.0f;
+                if (!RayTriangle(o, d, positions[a], positions[b], positions[e], t, u, v))
+                    continue;
+                if (t < best.distance) {
+                    best.mesh = m;
+                    best.face = static_cast<u32>(f);
+                    best.bary = Vector3f{1.0f - u - v, u, v};
+                    best.distance = t;
+                }
+            }
+            corner += valence;
+        }
+    }
+    if (!best.Hit())
+        return MeshHit{};
+    return best;
+}
+
+std::vector<u32> PickMeshesInRect(const wem::Model& model, const Matrix44f& documentToRender,
+                                  const Matrix44f& viewProjection, Vector2f ndcMin, Vector2f ndcMax,
+                                  std::span<const u8> pickable) {
+    std::vector<u32> caught;
+    const Matrix44f toClip = documentToRender * viewProjection;
+    const auto& c = toClip.data;
+    for (u32 m = 0; m < model.meshes.size(); ++m) {
+        if (!Pickable(pickable, m))
+            continue;
+        const std::span<const Vector3f> positions = model.meshes[m].attributes.get<const Vector3f>(
+            wem::geom::names::kPosition, wem::geom::Domain::Vertex);
+        for (const Vector3f& p : positions) {
+            const f32 x = p.x * c[0][0] + p.y * c[1][0] + p.z * c[2][0] + c[3][0];
+            const f32 y = p.x * c[0][1] + p.y * c[1][1] + p.z * c[2][1] + c[3][1];
+            const f32 w = p.x * c[0][3] + p.y * c[1][3] + p.z * c[2][3] + c[3][3];
+            if (!(w > 1e-6f))
+                continue; // behind the eye, or on it
+            const f32 nx = x / w;
+            const f32 ny = y / w;
+            if (nx >= ndcMin.x && nx <= ndcMax.x && ny >= ndcMin.y && ny <= ndcMax.y) {
+                caught.push_back(m);
+                break;
+            }
+        }
+    }
+    return caught;
+}
+
+MeshAbsence WhyMeshAbsent(const wem::Model& model, u32 mesh, wem::ProfileId profile, i32 lod,
+                          bool viewHidden, bool ghosts) {
+    if (mesh >= model.meshes.size())
+        return MeshAbsence::ModelHidden;
+    const u32 level = model.meshes[mesh].lodLevel;
+    if (level != 0xFFFFFFFFu && static_cast<i32>(level) != lod)
+        return MeshAbsence::OtherLod;
+    if (viewHidden)
+        return MeshAbsence::ViewHidden;
+    if (!ghosts && !MeshDrawnAtRest(model, mesh, profile))
+        return MeshAbsence::ModelHidden;
+    return MeshAbsence::None;
+}
+
+bool MeshDrawnAtRest(const wem::Model& model, u32 mesh, wem::ProfileId profile) {
+    if (mesh >= model.meshes.size())
+        return false;
+    const wem::Mesh& m = model.meshes[mesh];
+    if (m.sections.empty())
+        return true;
+    const wem::MeshSection& section = m.sections.front();
+    static const wem::MdxConverter converter;
+    const wem::GeosetTint tint = converter.geosetTint(section);
+    if (tint.hidden || tint.alpha <= kMeshAlphaDrawn)
+        return false;
+    for (const wem::ProfileMaterialSet& set : model.profileSets) {
+        if (set.profile != profile)
+            continue;
+        const u32 slot = section.materialSlot;
+        if (slot >= set.slotBindings.size() || set.slotBindings[slot].byLook.empty())
+            return true;
+        const u32 material = set.slotBindings[slot].byLook[0];
+        if (material >= set.materials.size())
+            return true;
+        const auto* block = std::get_if<wem::native::MdxMaterial>(&set.materials[material].Native());
+        if (block == nullptr || block->layers.empty())
+            return true;
+        for (const auto& layer : block->layers)
+            if (layer.alpha > kMeshAlphaDrawn)
+                return true;
+        return false;
+    }
+    return true;
+}
+
+} // namespace whiteout::flakes::edit

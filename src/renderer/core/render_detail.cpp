@@ -120,6 +120,7 @@ CollectedDrawLists BuildDrawLists(
         };
 
         const i32 modelLod = mi->render.hasLods ? selectedLod : 0;
+        mi->render.lastSelectedLod = modelLod;
         const i32 geosetCount = static_cast<i32>(mi->render.gpuGeosets.size());
         for (i32 i = 0; i < geosetCount; ++i) {
             const auto& geo = mi->render.gpuGeosets[i];
@@ -201,12 +202,35 @@ CollectedDrawLists BuildDrawLists(
                 out.lists.distortion.push_back(d);
             };
 
+            // What Warcraft III's classifier drops is a geoset whose alpha, or
+            // every layer's, is at or under the draw threshold — the source
+            // hiding it. With ghosts on it stays, flagged, in the transparent
+            // list at its distance, for the overlay to draw. View-hidden and
+            // off-LOD geosets never got here: those are choices, not the source.
+            auto emitGhost = [&] {
+                const core::ShadingModelId model = modelFor(i);
+                if (model != core::ShadingModelId::Wc3Sd && model != core::ShadingModelId::Wc3Hd)
+                    return;
+                DrawItem g;
+                g.view = &view;
+                g.geoIdx = i;
+                g.key.model = model;
+                g.ghost = true;
+                const Vector3f wc = GeosetCentroidWS(view, geo);
+                const Vector3f d = {wc.x - cameraPos.x, wc.y - cameraPos.y, wc.z - cameraPos.z};
+                g.sqDist = d.x * d.x + d.y * d.y + d.z * d.z;
+                g.priorityPlane = geo.priorityPlane;
+                out.lists.transparent.push_back(g);
+            };
+
             if (geo.surfaceCount == 0) {
                 // The sole authority. Asked per geoset per frame, through the
                 // interface, so a non-WC3 model answers with its own rule.
                 const core::SurfaceClass sc = classifier->Classify(view, geo);
                 if (sc.visible)
                     emit(sc, core::SurfaceKey{});
+                else if (mi->render.ghostHidden)
+                    emitGhost();
                 emitDistortion(sc, core::SurfaceKey{});
                 continue;
             }

@@ -26,6 +26,7 @@
 #include "ibl/split_sum.h"
 #include "core/render_detail.h"
 #include "core/surface_pass_base.h"
+#include "core/tonemap_math.h"
 #include "renderer/profiles/wc3/wc3_profile.h"
 #if WDX_ENABLE_M2
 #include "renderer/profiles/wow/wow_profile.h"
@@ -2170,7 +2171,17 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
     // gives float scenes sRGB views — and whether the RTV that finally takes
     // the frame encodes: the swap chain's sRGB view after the HD copy, never
     // a gamma frame's UNORM one or an offscreen target.
-    impl_->frameDebug_ = core::ResolveDebugFrame(rs_.Settings().GetDebugView());
+    // Marks are per scene: the preview pool renders other scenes through this
+    // same pipeline, and they must not pick up the main view's selection.
+    bool marksWanted = false;
+    for (const auto& [h, mi] : rs_.Scene().Actors().All()) {
+        if (mi && (!mi->render.geosetMarks.empty() || mi->render.ghostHidden ||
+                   !mi->render.overlay.states.empty())) {
+            marksWanted = true;
+            break;
+        }
+    }
+    impl_->frameDebug_ = core::ResolveDebugFrame(rs_.Settings().GetDebugView(), marksWanted);
     const core::DebugFrame& dbg = impl_->frameDebug_;
     {
         const gfx::Format outFmt = (target.swap != gfx::SwapChainHandle::Invalid)
@@ -2294,38 +2305,12 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
         }
     }
 
-    auto srgbByteToLinear = [](u8 b) {
-        const f32 f = b / 255.0f;
-        return (f <= 0.04045f) ? (f / 12.92f) : std::pow((f + 0.055f) / 1.055f, 2.4f);
-    };
-
-    auto acesInverse = [](f32 y) {
-        if (y <= 0.0f)
-            return 0.0f;
-        if (y >= 1.0f)
-            y = 0.9999f;
-        const f32 A = 2.43f * y - 2.51f;
-        const f32 B = 0.59f * y - 0.03f;
-        const f32 C = 0.14f * y;
-        if (std::abs(A) < 1e-6f) {
-            return (std::abs(B) > 1e-6f) ? -C / B : 0.0f;
-        }
-        const f32 disc = B * B - 4.0f * A * C;
-        if (disc < 0.0f)
-            return 0.0f;
-        const f32 r = std::sqrt(disc);
-        const f32 x = (-B - r) / (2.0f * A);
-        return x > 0.0f ? x : 0.0f;
-    };
     const u32 bg = rs_.Settings().BackgroundColorRaw();
     const u8 rB = static_cast<u8>(bg & 0xFF);
     const u8 gB = static_cast<u8>((bg >> 8) & 0xFF);
     const u8 bB = static_cast<u8>((bg >> 16) & 0xFF);
     auto hdrClear = [&](u8 byte) {
-        const f32 linTarget = srgbByteToLinear(byte);
-        const f32 exposure = rs_.Settings().GetTonemapExposure();
-        const f32 invExp = (exposure > 1e-6f) ? 1.0f / exposure : 1.0f;
-        return acesInverse(linTarget) * invExp;
+        return core::HdrForDisplay(byte / 255.0f, rs_.Settings().GetTonemapExposure());
     };
 
     // SD writes gamma to a UNORM target (no sRGB encode on write or in the

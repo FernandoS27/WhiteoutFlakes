@@ -1,0 +1,432 @@
+#include "edit/mesh_edits.h"
+
+#include "edit/edit_session.h"
+
+#include <whiteout/models/wem/meshes/remove.h>
+#include <whiteout/models/wem/nodes/emitters.h>
+#include <whiteout/models/wem/reflect_bytes.h>
+
+#include <algorithm>
+#include <optional>
+#include <set>
+#include <variant>
+
+namespace whiteout::flakes::edit {
+
+namespace {
+
+const wem::MdxConverter& Converter() {
+    static const wem::MdxConverter converter;
+    return converter;
+}
+
+bool Picked(const std::vector<u32>& picked, u32 mesh) {
+    return std::binary_search(picked.begin(), picked.end(), mesh);
+}
+
+/// A section's visibility gate, with "no gate" stored and omitted alike.
+std::optional<i64> GateOf(const wem::MeshSection& section) {
+    const wem::NativeBag::Entry* entry = section.native.find(wem::kSectionVisibilityNode);
+    if (entry == nullptr || entry->value == wem::kSectionAlwaysDrawn)
+        return std::nullopt;
+    return entry->value;
+}
+
+/// The `Section` channels of @p mesh: the ids of every one, by channel kind.
+std::vector<const wem::AnimChannel*> SectionChannels(const wem::Model& model, u32 mesh) {
+    std::vector<const wem::AnimChannel*> out;
+    for (const wem::AnimChannel& channel : model.animChannels.channels)
+        if (channel.target.kind == wem::TrackTarget::Kind::Section && channel.target.mesh == mesh)
+            out.push_back(&channel);
+    return out;
+}
+
+/// Every sub-track @p channel has in @p model's clips, in clip and container
+/// order, with its channel id taken out so two channels' keys compare.
+std::vector<wem::SubTrack> KeysOf(const wem::Document& document, u32 model, u32 channel) {
+    std::vector<wem::SubTrack> out;
+    for (const wem::Clip& clip : document.clips) {
+        if (clip.model != model)
+            continue;
+        for (const wem::SubTrackContainer& container : clip.containers) {
+            for (const wem::SubTrack& track : container.subTracks) {
+                if (track.channel != channel)
+                    continue;
+                wem::SubTrack copy = track;
+                copy.channel = 0;
+                out.push_back(std::move(copy));
+            }
+        }
+    }
+    return out;
+}
+
+/// Whether an absorbed mesh's animation is lost to the merge: some channel of
+/// it is keyed, and the primary's same channel is not keyed the same way. A
+/// sword that fades with the body, on the same keys, loses nothing.
+bool KeysDiffer(const wem::Document& document, u32 model, u32 absorbed, u32 primary) {
+    const wem::Model& m = document.models[model];
+    for (const wem::AnimChannel* channel : SectionChannels(m, absorbed)) {
+        const std::vector<wem::SubTrack> keys = KeysOf(document, model, channel->id);
+        if (keys.empty())
+            continue;
+        const wem::AnimChannel* same = nullptr;
+        for (const wem::AnimChannel* other : SectionChannels(m, primary))
+            if (other->target.channel == channel->target.channel &&
+                other->target.sub == channel->target.sub)
+                same = other;
+        if (same == nullptr)
+            return true;
+        const std::vector<wem::SubTrack> theirs = KeysOf(document, model, same->id);
+        if (theirs.size() != keys.size())
+            return true;
+        for (usize i = 0; i < keys.size(); ++i)
+            if (!wem::SameReflected(keys[i], theirs[i]))
+                return true;
+    }
+    return false;
+}
+
+} // namespace
+
+// ---- A mesh's fields ------------------------------------------------------------
+
+MeshProps CaptureMeshProps(const wem::Mesh& mesh) {
+    MeshProps props;
+    props.lodLevel = mesh.lodLevel;
+    props.name = mesh.name;
+    if (mesh.sections.empty())
+        return props;
+    const wem::MeshSection& section = mesh.sections.front();
+    props.tint = Converter().geosetTint(section);
+    props.flags = Converter().geosetFlags(section);
+    props.selectionGroup = section.selectionGroup;
+    props.name = section.name;
+    return props;
+}
+
+void ApplyMeshProps(wem::Mesh& mesh, const MeshProps& props) {
+    mesh.lodLevel = props.lodLevel;
+    mesh.name = props.name;
+    if (mesh.sections.empty())
+        return;
+    wem::MeshSection& section = mesh.sections.front();
+    // Only what moved: a field written back unchanged would re-order the bag.
+    if (Converter().geosetTint(section) != props.tint)
+        Converter().setGeosetTint(section, props.tint);
+    if (Converter().geosetFlags(section) != props.flags)
+        Converter().setGeosetFlags(section, props.flags);
+    section.selectionGroup = props.selectionGroup;
+    section.name = props.name;
+}
+
+std::vector<MeshPropsEdit::Change> CaptureMeshPropsOf(const wem::Model& model,
+                                                     const std::vector<u32>& meshes) {
+    std::vector<MeshPropsEdit::Change> out;
+    for (const u32 m : meshes) {
+        if (m >= model.meshes.size())
+            continue;
+        MeshPropsEdit::Change change;
+        change.mesh = m;
+        change.before = CaptureMeshProps(model.meshes[m]);
+        out.push_back(std::move(change));
+    }
+    return out;
+}
+
+MeshPropsEdit MakeMeshPropsEdit(const wem::Model& model,
+                                std::vector<MeshPropsEdit::Change> captured) {
+    MeshPropsEdit edit;
+    for (MeshPropsEdit::Change& change : captured) {
+        if (change.mesh >= model.meshes.size())
+            continue;
+        change.after = CaptureMeshProps(model.meshes[change.mesh]);
+        if (change.after != change.before)
+            edit.changes.push_back(std::move(change));
+    }
+    return edit;
+}
+
+void Undo(wem::Document& document, const MeshPropsEdit& edit, u32 model) {
+    if (model >= document.models.size())
+        return;
+    for (const MeshPropsEdit::Change& change : edit.changes)
+        if (change.mesh < document.models[model].meshes.size())
+            ApplyMeshProps(document.models[model].meshes[change.mesh], change.before);
+}
+
+void Redo(wem::Document& document, const MeshPropsEdit& edit, u32 model) {
+    if (model >= document.models.size())
+        return;
+    for (const MeshPropsEdit::Change& change : edit.changes)
+        if (change.mesh < document.models[model].meshes.size())
+            ApplyMeshProps(document.models[model].meshes[change.mesh], change.after);
+}
+
+// ---- The mesh axis ---------------------------------------------------------------
+
+MeshAxisState CaptureMeshAxis(const wem::Model& model) {
+    MeshAxisState state;
+    const auto& channels = model.animChannels.channels;
+    for (u32 i = 0; i < channels.size(); ++i)
+        if (channels[i].target.kind == wem::TrackTarget::Kind::Section)
+            state.sections.push_back({i, channels[i].target.mesh, channels[i].target.sub});
+    for (u32 n = 0; n < model.nodes.size(); ++n) {
+        const wem::NodePayload& payload = model.nodes.nodes[n].payload;
+        if (const auto* bone = std::get_if<wem::BonePayload>(&payload))
+            state.gates.push_back({n, bone->gateMesh});
+        if (const auto* emitter = std::get_if<wem::Sc2ParticleEmitterPayload>(&payload))
+            state.shapes.push_back({n, emitter->shapeSections});
+    }
+    return state;
+}
+
+void RestoreMeshAxis(wem::Model& model, const MeshAxisState& state) {
+    auto& channels = model.animChannels.channels;
+    for (const MeshAxisState::Section& s : state.sections) {
+        if (s.channel < channels.size()) {
+            channels[s.channel].target.mesh = s.mesh;
+            channels[s.channel].target.sub = s.sub;
+        }
+    }
+    for (const MeshAxisState::Gate& g : state.gates)
+        if (g.node < model.nodes.size())
+            if (auto* bone = std::get_if<wem::BonePayload>(&model.nodes.nodes[g.node].payload))
+                bone->gateMesh = g.mesh;
+    for (const MeshAxisState::Shape& s : state.shapes)
+        if (s.node < model.nodes.size())
+            if (auto* emitter =
+                    std::get_if<wem::Sc2ParticleEmitterPayload>(&model.nodes.nodes[s.node].payload))
+                emitter->shapeSections = s.sections;
+}
+
+// ---- Merge -------------------------------------------------------------------------
+
+void Undo(wem::Document& document, const MeshMergeEdit& edit, u32 model) {
+    if (model >= document.models.size() || edit.keep >= edit.meshRemap.size())
+        return;
+    wem::Model& m = document.models[model];
+    // The merged mesh out, then every input back at the index it had: the
+    // meshes between them never moved relative to each other.
+    const u32 merged = edit.meshRemap[edit.keep];
+    if (merged < m.meshes.size())
+        m.meshes.erase(m.meshes.begin() + merged);
+    for (usize i = 0; i < edit.meshes.size() && i < edit.before.size(); ++i)
+        m.meshes.insert(m.meshes.begin() + std::min<usize>(edit.meshes[i], m.meshes.size()),
+                        edit.before[i]);
+    RestoreMeshAxis(m, edit.axisBefore);
+}
+
+void Redo(wem::Document& document, const MeshMergeEdit& edit, u32 model) {
+    if (model >= document.models.size() || edit.keep >= document.models[model].meshes.size())
+        return;
+    wem::Model& m = document.models[model];
+    m.meshes[edit.keep] = edit.after;
+    for (usize i = edit.meshes.size(); i-- > 0;)
+        if (edit.meshes[i] != edit.keep && edit.meshes[i] < m.meshes.size())
+            m.meshes.erase(m.meshes.begin() + edit.meshes[i]);
+    RestoreMeshAxis(m, edit.axisAfter);
+}
+
+const char* MergeRefusalKey(MergeRefusal refusal) {
+    switch (refusal) {
+    case MergeRefusal::Count:
+        return "edit.mesh.merge.refused.count";
+    case MergeRefusal::Lod:
+        return "edit.mesh.merge.refused.lod";
+    case MergeRefusal::Sections:
+        return "edit.mesh.merge.refused.sections";
+    case MergeRefusal::Gate:
+        return "edit.mesh.merge.refused.gate";
+    case MergeRefusal::Vertices:
+        return "edit.mesh.merge.refused.vertices";
+    case MergeRefusal::Groups:
+        return "edit.mesh.merge.refused.groups";
+    case MergeRefusal::Palette:
+        return "edit.mesh.merge.refused.palette";
+    case MergeRefusal::Other:
+        return "edit.mesh.merge.refused.other";
+    case MergeRefusal::None:
+        break;
+    }
+    return "";
+}
+
+MergeCheck CanMerge(const wem::Document& document, u32 model, const IndexSelection& meshes,
+                    wem::ProfileId profile, u32 targetVersion) {
+    MergeCheck check;
+    const std::vector<u32>& picked = meshes.Items();
+    if (picked.size() < 2 || model >= document.models.size()) {
+        check.refusal = MergeRefusal::Count;
+        return check;
+    }
+    const wem::Model& m = document.models[model];
+    const u32 keep = meshes.Primary();
+    if (keep >= m.meshes.size() || !Picked(picked, keep)) {
+        check.refusal = MergeRefusal::Count;
+        return check;
+    }
+    // WEM's own refusals, asked here so each has its sentence.
+    for (const u32 i : picked) {
+        if (i >= m.meshes.size()) {
+            check.refusal = MergeRefusal::Other;
+            return check;
+        }
+        if (m.meshes[i].lodLevel != m.meshes[keep].lodLevel) {
+            check.refusal = MergeRefusal::Lod;
+            return check;
+        }
+        if (m.meshes[i].sections.size() > 1) {
+            check.refusal = MergeRefusal::Sections;
+            return check;
+        }
+    }
+    const auto gateOfMesh = [&](u32 i) {
+        return m.meshes[i].sections.empty() ? std::nullopt : GateOf(m.meshes[i].sections.front());
+    };
+    for (const u32 i : picked) {
+        if (gateOfMesh(i) != gateOfMesh(keep)) {
+            check.refusal = MergeRefusal::Gate;
+            return check;
+        }
+    }
+
+    // A trial merge on a copy, and what the export would say writing it.
+    wem::Model trial = m;
+    const wem::MeshMergeResult result = wem::MergeMeshesInto(trial, picked, keep);
+    if (!result.ok || result.merged >= trial.meshes.size()) {
+        check.refusal = MergeRefusal::Other;
+        return check;
+    }
+    const wem::Mesh& merged = trial.meshes[result.merged];
+    u32 written = 0;
+    const wem::Diagnostics said =
+        Converter().checkGeoset(document, model, merged, profile, targetVersion, &written);
+    if (said.countOf(wem::DiagCode::IndexWidthExceeded) != 0) {
+        check.refusal = MergeRefusal::Vertices;
+        check.count = static_cast<i32>(written);
+        return check;
+    }
+    if (said.countOf(wem::DiagCode::BonePaletteLimit) != 0) {
+        // The counts the sentence names, off the merged skin.
+        std::set<u32> bones;
+        std::set<std::vector<u32>> sets;
+        for (u32 v = 0; v < merged.skin.vertexCount(); ++v) {
+            std::vector<u32> set;
+            for (const wem::geom::Influence& influence : merged.skin.forVertex(v)) {
+                if (influence.weight <= 0.0f)
+                    continue;
+                bones.insert(influence.bone);
+                set.push_back(influence.bone);
+            }
+            std::sort(set.begin(), set.end());
+            sets.insert(std::move(set));
+        }
+        const bool groups = targetVersion <= 800 && sets.size() > 256;
+        check.refusal = groups ? MergeRefusal::Groups : MergeRefusal::Palette;
+        check.count = static_cast<i32>(groups ? sets.size() : bones.size());
+        return check;
+    }
+    return check;
+}
+
+i32 AnimationsKeyingMesh(const wem::Document& document, u32 model, u32 mesh) {
+    if (model >= document.models.size())
+        return 0;
+    std::vector<u32> ids;
+    for (const wem::AnimChannel* channel : SectionChannels(document.models[model], mesh))
+        ids.push_back(channel->id);
+    if (ids.empty())
+        return 0;
+    i32 count = 0;
+    for (const wem::Clip& clip : document.clips) {
+        if (clip.model != model)
+            continue;
+        bool keys = false;
+        for (const wem::SubTrackContainer& container : clip.containers)
+            for (const wem::SubTrack& track : container.subTracks)
+                keys = keys || std::find(ids.begin(), ids.end(), track.channel) != ids.end();
+        count += keys ? 1 : 0;
+    }
+    return count;
+}
+
+std::vector<MergeDifference> MergeDifferences(const wem::Document& document, u32 model,
+                                              const IndexSelection& meshes) {
+    std::vector<MergeDifference> out;
+    if (model >= document.models.size())
+        return out;
+    const wem::Model& m = document.models[model];
+    const u32 keep = meshes.Primary();
+    if (keep >= m.meshes.size())
+        return out;
+    const MeshProps primary = CaptureMeshProps(m.meshes[keep]);
+    const u32 primarySlot =
+        m.meshes[keep].sections.empty() ? 0u : m.meshes[keep].sections.front().materialSlot;
+    for (const u32 i : meshes.Items()) {
+        if (i == keep || i >= m.meshes.size())
+            continue;
+        const MeshProps props = CaptureMeshProps(m.meshes[i]);
+        const u32 slot = m.meshes[i].sections.empty() ? 0u : m.meshes[i].sections.front().materialSlot;
+        const auto add = [&](MergeDifference::Kind kind) {
+            MergeDifference d;
+            d.mesh = i;
+            d.kind = kind;
+            out.push_back(d);
+            return &out.back();
+        };
+        if (slot != primarySlot) {
+            MergeDifference* d = add(MergeDifference::Kind::Material);
+            d->from = slot;
+            d->to = primarySlot;
+        }
+        if (props.tint.color != primary.tint.color)
+            add(MergeDifference::Kind::Colour);
+        if (props.tint.alpha != primary.tint.alpha)
+            add(MergeDifference::Kind::Alpha);
+        if (props.tint.hidden != primary.tint.hidden)
+            add(MergeDifference::Kind::Hidden);
+        if (props.flags != primary.flags || props.selectionGroup != primary.selectionGroup)
+            add(MergeDifference::Kind::Flags);
+        if (KeysDiffer(document, model, i, keep))
+            add(MergeDifference::Kind::Keyed)->count = AnimationsKeyingMesh(document, model, i);
+        i32 links = 0;
+        for (const wem::Node& node : m.nodes.nodes)
+            if (const auto* bone = std::get_if<wem::BonePayload>(&node.payload))
+                links += bone->gateMesh == i ? 1 : 0;
+        if (links > 0)
+            add(MergeDifference::Kind::Links)->count = links;
+    }
+    return out;
+}
+
+MeshMergeEdit MergeMeshes(wem::Document& document, u32 model, const IndexSelection& meshes) {
+    MeshMergeEdit edit;
+    if (model >= document.models.size())
+        return edit;
+    wem::Model& m = document.models[model];
+    const std::vector<u32>& picked = meshes.Items();
+    const u32 keep = meshes.Primary();
+    if (picked.size() < 2 || !Picked(picked, keep))
+        return edit;
+    std::vector<wem::Mesh> before;
+    for (const u32 i : picked) {
+        if (i >= m.meshes.size())
+            return edit;
+        before.push_back(m.meshes[i]);
+    }
+    MeshAxisState axisBefore = CaptureMeshAxis(m);
+    const wem::MeshMergeResult result = wem::MergeMeshesInto(m, picked, keep);
+    if (!result.ok)
+        return edit;
+    edit.meshes = picked;
+    edit.keep = keep;
+    edit.before = std::move(before);
+    edit.after = m.meshes[result.merged];
+    edit.meshRemap = result.meshRemap;
+    edit.axisBefore = std::move(axisBefore);
+    edit.axisAfter = CaptureMeshAxis(m);
+    return edit;
+}
+
+} // namespace whiteout::flakes::edit

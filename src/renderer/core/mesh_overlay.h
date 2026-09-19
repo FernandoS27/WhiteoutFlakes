@@ -67,6 +67,28 @@ u8 MeshEdgeState(const MeshEdge& edge, const MeshElementStates& states);
 // Whether any face is selected or hovered — the tint pass is skipped otherwise.
 bool AnyMarkedFace(const MeshElementStates& states);
 
+// Whether any vertex or face is selected or hovered.
+bool AnyMarkedElement(const MeshElementStates& states);
+
+// A whole geoset's state (EDIT_MODE_MESH_DESIGN.md §4.1): the element flags'
+// vocabulary, one value per geoset, which the overlay ORs into every element of
+// it in the shader. Changing one writes a constant, never a buffer.
+struct GeosetMark {
+    i32 geosetId = -1;
+    u8 flags = 0; ///< kMeshElementSelected | kMeshElementHovered.
+
+    bool operator==(const GeosetMark&) const = default;
+};
+
+// The mark `marks` (sorted by geoset id) gives `geosetId`; 0 for none.
+u8 GeosetMarkOf(std::span<const GeosetMark> marks, i32 geosetId);
+
+// What an element is drawn as: its own state with its geoset's mark ORed in,
+// exactly as MeshOverlayVertexStage does before anything reads the state.
+inline constexpr u32 MeshOverlayResolveState(u32 elementState, u32 mark) {
+    return elementState | mark;
+}
+
 // Where each section starts in the element buffer (MeshOverlayData::sections).
 // Every element is float4: three per vertex (position + state, weights,
 // indices), one per edge (a, b, state), one per face (a, b, c, state).
@@ -115,9 +137,18 @@ struct MeshOverlayStyle {
     // The faces are lit by how squarely they face the eye rather than flat,
     // which is what lets a mesh of one colour read as a shape.
     bool shaded = false;
+    // Marked geometry — geoset marks, marked elements and ghosts — is drawn
+    // whatever the view (EDIT_MODE_MESH_DESIGN.md §4.2). On its own it draws
+    // nothing else; beside a wireframe style it changes nothing, because there
+    // a mark is one more element state.
+    bool marks = false;
 
     bool Any() const {
-        return faces || edges || vertices;
+        return faces || edges || vertices || marks;
+    }
+    // Only marked geometry: every other geoset is skipped before it packs.
+    bool MarksOnly() const {
+        return marks && !faces && !edges && !vertices;
     }
 };
 
@@ -156,6 +187,15 @@ enum class MeshOverlayPass : u32 { Faces = 0, Edges = 1, Vertices = 2 };
 inline constexpr u32 kMeshOverlayTargetEncodesSrgb = 1u;
 inline constexpr u32 kMeshOverlayMarkedFacesOnly = 2u;
 inline constexpr u32 kMeshOverlayShadeFaces = 4u;
+// Edges pass that draws only the marked edges (a marked geoset's, or one a
+// marked element touches) — the outline a mark draws in a shaded view.
+inline constexpr u32 kMeshOverlayMarkedEdgesOnly = 8u;
+// The colours are already the linear values the target wants (an HDR scene a
+// tonemap follows), so the display-to-linear conversion is skipped.
+inline constexpr u32 kMeshOverlayColorsLinear = 16u;
+// Full faces pull toward the eye as marked ones do: a ghost wins against a
+// shown surface at its own depth and still loses to one in front of it.
+inline constexpr u32 kMeshOverlayPullFaces = 32u;
 
 // Display colours, 0..1 with alpha.
 struct MeshOverlayColors {
@@ -169,7 +209,18 @@ struct MeshOverlayColors {
 // Colours are packed r | g << 8 | b << 16, as Actor::teamColor and the
 // background setting store them. A bare wireframe has only the background to
 // read against, so its edges take the opposite brightness.
-MeshOverlayColors MeshOverlayColorsFor(DebugView view, u32 teamColorRgb, u32 backgroundRgb);
+//
+// `hdrExposure` > 0 asks for linear HDR values that the ACES tonemap at that
+// exposure maps back onto these colours' hue (core/tonemap_math.h) — for marks
+// drawn into an HDR scene the tonemap follows, so that a selected mesh in HD is
+// the Nodes markers' orange, not the curve's red. A colour whose brightest
+// channel would need a scene value past 1 is dimmed in linear until it needs 1
+// exactly: the curve never reaches 1, and the ~7.0 a display red of 1 needs
+// swamps every blended pixel and blooms. The orange comes out ~9% darker.
+MeshOverlayColors MeshOverlayColorsFor(DebugView view, u32 teamColorRgb, u32 backgroundRgb,
+                                       f32 hdrExposure = 0.0f);
+// The display values alone, which is what the colours are with no exposure.
+MeshOverlayColors MeshOverlayDisplayColors(DebugView view, u32 teamColorRgb, u32 backgroundRgb);
 
 // Clip-space z an overlay element subtracts to win against its own surface:
 // `fraction` of the eye distance at every depth. For either handedness of
@@ -205,7 +256,7 @@ inline f32 MeshOverlayFacing(const Vector3f& across, const Vector3f& down) {
 struct MeshOverlayCbData {
     u32 pass = 0;
     u32 flags = 0;
-    u32 reserved0 = 0;
+    u32 mark = 0; ///< ctl.z: the geoset's GeosetMark flags, ORed into every element.
     u32 reserved1 = 0;
     u32 vertexBase = 0;
     u32 edgeBase = 0;

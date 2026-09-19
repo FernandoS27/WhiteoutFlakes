@@ -31,6 +31,13 @@ public static const uint kMeshOverlayTargetEncodesSrgb = 1u;
 public static const uint kMeshOverlayMarkedFacesOnly = 2u;
 // Faces lit by how squarely they face the eye (the see-through mesh).
 public static const uint kMeshOverlayShadeFaces = 4u;
+// Edges pass that draws only the marked edges: a mark's outline.
+public static const uint kMeshOverlayMarkedEdgesOnly = 8u;
+// The colours are already linear for the target (an HDR scene the tonemap
+// follows), so no display-to-linear conversion.
+public static const uint kMeshOverlayColorsLinear = 16u;
+// Full faces pull toward the eye as marked ones do (a ghost).
+public static const uint kMeshOverlayPullFaces = 32u;
 
 // Element state bits (core::MeshElementFlag).
 public static const uint kMeshElementSelected = 1u;
@@ -39,7 +46,8 @@ public static const uint kMeshElementHidden = 4u;
 
 public struct MeshOverlayData
 {
-    // .x kind, .y flags
+    // .x kind, .y flags, .z the geoset's mark (core::GeosetMark), ORed into
+    // every element's state
     public uint4 ctl;
     // Where each section starts in the element buffer: .x vertex records
     // (three per vertex), .y edges, .z faces.
@@ -120,7 +128,8 @@ float3 MeshOverlaySrgbToLinear(float3 c)
 // The colours arrive as display values; an sRGB target would encode them again.
 float4 MeshOverlayOut(MeshOverlayData d, float4 c)
 {
-    if ((d.ctl.y & kMeshOverlayTargetEncodesSrgb) != 0u)
+    if ((d.ctl.y & kMeshOverlayTargetEncodesSrgb) != 0u &&
+        (d.ctl.y & kMeshOverlayColorsLinear) == 0u)
         c.rgb = MeshOverlaySrgbToLinear(c.rgb);
     return c;
 }
@@ -227,6 +236,8 @@ MeshOverlayVSOut MeshOverlayFace(MeshOverlayData d, MeshOverlayCorner c, float4 
     }
     else
     {
+        if ((d.ctl.y & kMeshOverlayPullFaces) != 0u)
+            o.position.z -= d.depth.x;
         color = d.faceColor;
         if (marked)
             color.rgb = lerp(color.rgb, MeshOverlayStateColor(d, color, c.state).rgb, 0.6);
@@ -241,6 +252,9 @@ MeshOverlayVSOut MeshOverlayFace(MeshOverlayData d, MeshOverlayCorner c, float4 
 
 MeshOverlayVSOut MeshOverlayEdge(MeshOverlayData d, MeshOverlayCorner c, float4 a, float4 b)
 {
+    if ((d.ctl.y & kMeshOverlayMarkedEdgesOnly) != 0u &&
+        (c.state & (kMeshElementSelected | kMeshElementHovered)) == 0u)
+        return MeshOverlayCulled();
     if (a.w <= kMeshOverlayNearW && b.w <= kMeshOverlayNearW)
         return MeshOverlayCulled();
     // Slide an end that sits behind the eye up to it; the rasteriser's own near
@@ -294,7 +308,9 @@ MeshOverlayVSOut MeshOverlayDot(MeshOverlayData d, MeshOverlayCorner c, float4 c
 
 public MeshOverlayVSOut MeshOverlayVertexStage<S : IMeshOverlaySkin>(MeshOverlayData d, uint vid)
 {
-    let c = MeshOverlayResolveCorner(d, vid);
+    var c = MeshOverlayResolveCorner(d, vid);
+    // The geoset's mark is one more element state (core::MeshOverlayResolveState).
+    c.state |= d.ctl.z;
     if ((c.state & kMeshElementHidden) != 0u)
         return MeshOverlayCulled();
 

@@ -569,6 +569,34 @@ void DrawCurve(ImDrawList* dl, ImVec2 c, f32 s, ImU32 col) {
 
 /// Corner brackets round a solid box: a model and the bounds it is measured to,
 /// framed the way a viewfinder frames what it measures.
+void DrawMeshQuad(ImDrawList* dl, ImVec2 c, f32 s, ImU32 col) {
+    const f32 th = Stroke(s);
+    const f32 r = s * kUnit;
+    const ImVec2 p[4] = {ImVec2(c.x - r, c.y - r), ImVec2(c.x + r, c.y - r),
+                         ImVec2(c.x + r, c.y + r), ImVec2(c.x - r, c.y + r)};
+    dl->AddQuad(p[0], p[1], p[2], p[3], col, th);
+    dl->AddLine(p[0], p[2], col, th);
+    dl->AddLine(p[1], p[3], col, th);
+    for (const ImVec2& corner : p)
+        dl->AddCircleFilled(corner, th * 1.7f, col);
+}
+
+void DrawMerge(ImDrawList* dl, ImVec2 c, f32 s, ImU32 col) {
+    const f32 th = Stroke(s);
+    const f32 r = s * kUnit;
+    const f32 small = r * 0.36f;
+    const f32 big = r * 0.55f;
+    const ImVec2 into(c.x + r - 2.0f * big, c.y);
+    for (const f32 sy : {-1.0f, 1.0f}) {
+        const ImVec2 mid(c.x - r + small, c.y + sy * (r - small));
+        dl->AddRect(ImVec2(mid.x - small, mid.y - small), ImVec2(mid.x + small, mid.y + small), col,
+                    0.0f, ImDrawFlags_None, th);
+        dl->AddLine(ImVec2(mid.x + small, mid.y), into, col, th);
+    }
+    dl->AddRect(ImVec2(c.x + r - 2.0f * big, c.y - big), ImVec2(c.x + r, c.y + big), col, 0.0f,
+                ImDrawFlags_None, th);
+}
+
 void DrawExtents(ImDrawList* dl, ImVec2 c, f32 s, ImU32 col) {
     const f32 th = Stroke(s);
     const f32 r = s * kUnit;
@@ -1063,6 +1091,12 @@ void DrawIcon(ImDrawList* dl, Icon icon, ImVec2 centre, f32 size, ImU32 col) {
         break;
     case Icon::Extents:
         DrawExtents(dl, centre, size, col);
+        break;
+    case Icon::Mesh:
+        DrawMeshQuad(dl, centre, size, col);
+        break;
+    case Icon::Merge:
+        DrawMerge(dl, centre, size, col);
         break;
     case Icon::Curve:
         DrawCurve(dl, centre, size, col);

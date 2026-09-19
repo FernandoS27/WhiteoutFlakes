@@ -30,6 +30,43 @@ void RenderModel::ApplyGeosetStates(const FrameState& state) {
         gpuGeosets[i].dye = state.geosetDyes[i];
 }
 
+void RenderModel::ApplyGeosetTintOverrides(std::span<const GeosetTintOverride> overrides) {
+    // By id: the states above are positional, and a host names a geoset by the
+    // id its export map gave it.
+    for (const GeosetTintOverride& o : overrides) {
+        for (GPUGeoset& geo : gpuGeosets) {
+            if (geo.geosetId != o.geosetId)
+                continue;
+            geo.geosetColor = o.color;
+            geo.geosetAlpha = o.alpha;
+        }
+    }
+}
+
+bool RenderModel::SetGeosetMarks(std::span<const core::GeosetMark> marks) {
+    std::vector<core::GeosetMark> sorted;
+    sorted.reserve(marks.size());
+    for (const core::GeosetMark& m : marks)
+        if (m.flags != 0)
+            sorted.push_back(m);
+    std::stable_sort(sorted.begin(), sorted.end(),
+                     [](const core::GeosetMark& a, const core::GeosetMark& b) {
+                         return a.geosetId < b.geosetId;
+                     });
+    // Two entries for one geoset combine, as two flags on one element would.
+    std::vector<core::GeosetMark> merged;
+    for (const core::GeosetMark& m : sorted) {
+        if (!merged.empty() && merged.back().geosetId == m.geosetId)
+            merged.back().flags |= m.flags;
+        else
+            merged.push_back(m);
+    }
+    if (merged == geosetMarks)
+        return false;
+    geosetMarks = std::move(merged);
+    return true;
+}
+
 void RenderModel::ApplyLayerStates(const FrameState& state) {
 
     // Sized to the highest surface the source reported, not to the table:

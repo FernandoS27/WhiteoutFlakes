@@ -514,6 +514,52 @@ void SelectMeshElements(renderer::RenderService& renderer, Actors spawned, i32 s
     }
 }
 
+namespace {
+
+// "3" or "0,4"; false when a token is not a number.
+bool ParseGeosetIds(const std::string& text, std::vector<i32>& ids) {
+    std::size_t at = 0;
+    while (at <= text.size()) {
+        const std::size_t end = std::min(text.find(',', at), text.size());
+        const std::string token = text.substr(at, end - at);
+        char* stop = nullptr;
+        const long id = std::strtol(token.c_str(), &stop, 10);
+        if (token.empty() || stop == nullptr || *stop != '\0')
+            return false;
+        ids.push_back(static_cast<i32>(id));
+        at = end + 1;
+    }
+    return true;
+}
+
+} // namespace
+
+bool MarkGeosets(renderer::RenderService& renderer, Actors spawned, const std::string& ids) {
+    std::vector<i32> parsed;
+    if (!ParseGeosetIds(ids, parsed))
+        return false;
+    std::vector<renderer::core::GeosetMark> marks;
+    for (const i32 id : parsed)
+        marks.push_back({id, renderer::core::kMeshElementSelected});
+    for (auto* a : spawned)
+        renderer.SetGeosetMarks(a->handle, marks);
+    return true;
+}
+
+bool ShowOnlyGeosets(renderer::RenderService& renderer, Actors spawned, const std::string& ids) {
+    std::vector<i32> shown;
+    if (!ParseGeosetIds(ids, shown))
+        return false;
+    for (auto* a : spawned) {
+        std::vector<i32> hidden;
+        for (const auto& geo : a->render.gpuGeosets)
+            if (std::find(shown.begin(), shown.end(), geo.geosetId) == shown.end())
+                hidden.push_back(geo.geosetId);
+        renderer.SetGeosetsViewHidden(a->handle, hidden);
+    }
+    return true;
+}
+
 void PrintProbeSetup(model::Actor& hero) {
     // Everything between the sampler and the bound palette, in the order it has
     // to hold. Any `no` here explains a frozen model on its own.

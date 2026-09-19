@@ -60,6 +60,15 @@ void ApplyScenario(renderer::RenderService& renderer, Actors spawned,
 /// Select every `stride`th vertex and face of every geoset, and hover the next.
 void SelectMeshElements(renderer::RenderService& renderer, Actors spawned, i32 stride);
 
+/// Mark the listed geoset ids (`"3"`, `"0,4"`) Selected on every actor: the
+/// geoset marks the Mesh workspace draws (EDIT_MODE_MESH_DESIGN.md §4.1).
+/// False when the list does not parse.
+bool MarkGeosets(renderer::RenderService& renderer, Actors spawned, const std::string& ids);
+
+/// Hide every geoset but the listed ids from the view, as the viewer's Geosets
+/// menu does: a footprint to hold a mark's pixels to.
+bool ShowOnlyGeosets(renderer::RenderService& renderer, Actors spawned, const std::string& ids);
+
 /// `--draw-trace-anim-probe` before the capture: the skinning plumbing.
 void PrintProbeSetup(renderer::model::Actor& hero);
 /// ... and during it: a pose hash, the clips and the model's lights.

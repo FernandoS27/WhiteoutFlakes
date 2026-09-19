@@ -120,6 +120,12 @@ struct DrawTraceOptions {
     /// Select every Nth vertex and triangle of every geoset (the mesh overlay's
     /// selection arm); 0 selects nothing.
     i32 selectStride = 0;
+    /// Geoset ids to mark Selected (`3` or `0,4`): the Mesh workspace's marks.
+    std::string markGeosets;
+    /// Draw the geosets the source hides as ghosts.
+    bool ghosts = false;
+    /// Geoset ids to show; every other one is hidden from the view.
+    std::string onlyGeosets;
     bool unlitOddGeosets = false;
     bool noClothDeform = false;
     bool noRefraction = false;

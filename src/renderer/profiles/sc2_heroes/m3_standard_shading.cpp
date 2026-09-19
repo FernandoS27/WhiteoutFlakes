@@ -646,7 +646,7 @@ void M3StandardShading::Draw(const render_detail::DrawItem& item, const core::Pa
 void M3StandardShading::EmitOverlay(const render_detail::DrawItem& item,
                                     const core::PassContext& ctx, const PsoKey& key) {
     auto& overlay = rs_.Pipeline().MeshOverlay();
-    if (!overlay.Wants(ctx.pass))
+    if (!overlay.WantsGeoset(ctx.pass, *item.view, item.geoIdx, false))
         return;
     mesh_overlay::OverlayDraw d;
     d.view = item.view;

@@ -223,7 +223,8 @@ public:
                              const Matrix44f& viewMat, gfx::IGFXCommandList* cmd,
                              const bls::LightingContext& lighting) {
         const auto& view_ = *item.view;
-        EmitLayersHd(view_, (*view_.geosets)[item.geoIdx], frame, viewMat, cmd, lighting);
+        EmitLayersHd(view_, (*view_.geosets)[item.geoIdx], frame, viewMat, cmd, lighting,
+                     item.ghost);
     }
 
     // The HD submission (HD / SD-on-HD / Crystal program selection, fresnel,
@@ -231,7 +232,7 @@ public:
     // fading-opaque depth prepass), fed one geoset at a time.
     void EmitLayersHd(const render_detail::RenderableView& view_, const GPUGeoset& geo,
                       bls::FrameInputs& frame, const Matrix44f& viewMat, gfx::IGFXCommandList* cmd,
-                      const bls::LightingContext& lighting) {
+                      const bls::LightingContext& lighting, bool ghost = false) {
         (void)viewMat;
         (void)lighting;
         const auto* table = core::SurfaceTableCast<Wc3SurfaceTable>(view_.surfaceTable);
@@ -239,7 +240,8 @@ public:
 
         const f32 geoAlpha = geo.geosetAlpha * view_.parentVisibility;
 
-        if (geoAlpha <= 0.0f)
+        // A ghost is a geoset the source hides: bound below, and nothing else.
+        if (geoAlpha <= 0.0f && !ghost)
             return;
 
         i32 numLayers = mat ? (i32)mat->cpu.layers.size() : 0;
@@ -289,9 +291,9 @@ public:
         }
 
         // A wireframe view that replaces the surfaces keeps the binds above
-        // for the overlay and issues no layer at all.
-        if (!debug_.drawSurfaces) {
-            EmitOverlayHd(view_, geo, frame, cmd, hasBones, boneBuffer, boneBufferBase);
+        // for the overlay and issues no layer at all, and so does a ghost.
+        if (!debug_.drawSurfaces || ghost) {
+            EmitOverlayHd(view_, geo, frame, cmd, hasBones, boneBuffer, boneBufferBase, ghost);
             return;
         }
 
@@ -545,9 +547,12 @@ public:
     // geoset whose layers all faded out bound none.
     void EmitOverlayHd(const render_detail::RenderableView& view_, const GPUGeoset& geo,
                        bls::FrameInputs& frame, gfx::IGFXCommandList* cmd, bool hasBones,
-                       bool boneBuffer, i32 boneBufferBase) {
+                       bool boneBuffer, i32 boneBufferBase, bool ghost = false) {
         auto& overlay = MeshOverlay();
-        if (!overlay.Wants(passSlot_))
+        const i32 geoIdx = static_cast<i32>(&geo - view_.geosets->data());
+        // Asked before the constants below are written: in a shaded view with
+        // marks up, most geosets draw no overlay, and must not pay for one.
+        if (!overlay.WantsGeoset(passSlot_, view_, geoIdx, ghost))
             return;
         auto* impl = rs_.Pipeline().impl_.get();
         frame.world = view_.worldTransform;
@@ -558,7 +563,8 @@ public:
 
         mesh_overlay::OverlayDraw d;
         d.view = &view_;
-        d.geoIdx = static_cast<i32>(&geo - view_.geosets->data());
+        d.geoIdx = geoIdx;
+        d.ghost = ghost;
         d.vs = DebugPrograms().HdOverlay(hasBones, boneBuffer);
         d.cbSlot = 0;
         d.target.rtv = RenderPipeline::kHdrSceneFormat;

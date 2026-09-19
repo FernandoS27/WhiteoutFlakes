@@ -1,0 +1,78 @@
+#pragma once
+
+// ============================================================================
+// The Mesh workspace's pick (EDIT_MODE_MESH_DESIGN.md §3.3): a ray cast on the
+// CPU against the DOCUMENT's rest positions, not a GPU pick of the picture.
+//
+// At rest a pivot rig is drawn at exactly its stored positions through
+// `DocumentToRender`, so the cast matches the picture; and it answers in the
+// buffer's own numbering, which the picture can be one rebuild behind. The ray
+// is taken into document space once, through the inverse of that affine map,
+// rather than every vertex out of it. A mesh's box rejects it before any of
+// its faces are tried — the box of its positions, never `Mesh::bounds`, which
+// is what the file said (an MDX geoset's extent, stale or zero as often as
+// not). Faces are tried both sides, since a Warcraft III material is often
+// two-sided, and an n-gon as its fan.
+//
+// Device-free.
+// ============================================================================
+
+#include "whiteout/flakes/types.h"
+
+#include <whiteout/models/wem/document.h>
+
+#include <span>
+#include <vector>
+
+namespace whiteout::flakes::edit {
+
+namespace wem = ::whiteout::models::wem;
+
+struct MeshHit {
+    u32 mesh = wem::kInvalidIndex;
+    u32 face = 0;            ///< The document face; for an n-gon, the face the fan came from.
+    Vector3f bary{0, 0, 0};  ///< In the fan triangle that was hit.
+    f32 distance = 0.0f;     ///< Along the ray, in the ray direction's units.
+
+    bool Hit() const {
+        return mesh != wem::kInvalidIndex;
+    }
+};
+
+/// The nearest face @p origin + t · @p direction (render space, t > 0) hits,
+/// among the meshes whose @p pickable entry is non-zero.
+/// @p documentToRender is `DocumentToRender` of the actor on screen.
+MeshHit PickMesh(const wem::Model& model, const Matrix44f& documentToRender, const Vector3f& origin,
+                 const Vector3f& direction, std::span<const u8> pickable);
+
+/// The marquee, crossing as 3ds Max's is: every pickable mesh with a vertex
+/// that @p documentToRender then @p viewProjection (row vectors) put inside
+/// [@p ndcMin, @p ndcMax], in front of the near plane. Ascending.
+std::vector<u32> PickMeshesInRect(const wem::Model& model, const Matrix44f& documentToRender,
+                                  const Matrix44f& viewProjection, Vector2f ndcMin, Vector2f ndcMax,
+                                  std::span<const u8> pickable);
+
+/// The box of @p mesh's rest positions in document space: what the pick
+/// rejects with and Z frames. Min past max for a mesh with no vertices.
+wem::Extent MeshRestBox(const wem::Model& model, u32 mesh);
+
+/// Whether the model draws @p mesh at rest (§3.4): not Hidden, a static alpha
+/// above the draw threshold, and some layer of its material in @p profile
+/// with a static alpha above it — Warcraft III's classifier (wc3_classify.cpp)
+/// on static values, which is what the rest pose now shows.
+bool MeshDrawnAtRest(const wem::Model& model, u32 mesh, wem::ProfileId profile);
+
+/// The classifier's threshold: an alpha at or under ~1/255 is not drawn.
+inline constexpr f32 kMeshAlphaDrawn = 0.004f;
+
+/// Why the view does not show a mesh (§3.4), and so why it is not picked.
+enum class MeshAbsence : u8 { None, OtherLod, ViewHidden, ModelHidden };
+
+/// Asked in this order: a level of detail other than @p lod, the one drawn (a
+/// mesh of every level is in all of them); its geosets in the view's hidden
+/// set (@p viewHidden); the model hiding it at rest while Show ▸ Hidden Meshes
+/// (@p ghosts) is off. An index past the end is ModelHidden: nothing draws it.
+MeshAbsence WhyMeshAbsent(const wem::Model& model, u32 mesh, wem::ProfileId profile, i32 lod,
+                          bool viewHidden, bool ghosts);
+
+} // namespace whiteout::flakes::edit

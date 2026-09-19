@@ -14,10 +14,20 @@
 
 #include <memory>
 #include <map>
+#include <span>
 #include <unordered_map>
 #include <vector>
 
 namespace whiteout::flakes::renderer::model {
+
+/// One geoset's evaluated colour and alpha, replaced for a frame. A host's
+/// colour drag writes these so the view follows it before the rebuild
+/// (EDIT_MODE_MESH_DESIGN.md §6.5); state, not policy.
+struct GeosetTintOverride {
+    i32 geosetId = -1;
+    Vector3f color{1.0f, 1.0f, 1.0f};
+    f32 alpha = 1.0f;
+};
 
 struct StagedTexture {
 
@@ -392,13 +402,31 @@ struct RenderModel {
     /// or adds GPU geosets.
     std::vector<i32> viewHiddenGeosets;
 
+    /// Whole-geoset states the overlay draws in every view, sorted by geoset
+    /// id (EDIT_MODE_MESH_DESIGN.md §4.1). Read at draw time through the id, so
+    /// nothing re-marks after an upload, and a change repacks no buffer: it
+    /// bumps no `overlay.revision`.
+    std::vector<core::GeosetMark> geosetMarks;
+    /// Draw the geosets the source hides — an alpha at or under the draw
+    /// threshold — as ghosts rather than skipping them (§4.3). Warcraft III's.
+    bool ghostHidden = false;
+    /// The LOD the last draw-list build selected for this actor; 0 for a model
+    /// without LODs. With several viewports, the last one's.
+    i32 lastSelectedLod = 0;
+
     bool hasLods = false;
+
+    /// Replaces `geosetMarks` with `marks`, sorted by id with unmarked entries
+    /// and repeats dropped. Returns whether it changed.
+    bool SetGeosetMarks(std::span<const core::GeosetMark> marks);
 
     /// Marks every GPU geoset from `viewHiddenGeosets`: when the host sets it,
     /// and after an upload brings geosets it may name.
     void ApplyViewHidden();
     void ApplyGeosetStates(const FrameState& state);
     void ApplyLayerStates(const FrameState& state);
+    /// Overrides the evaluated colour and alpha of the geosets named, by id.
+    void ApplyGeosetTintOverrides(std::span<const GeosetTintOverride> overrides);
 };
 
 } // namespace whiteout::flakes::renderer::model

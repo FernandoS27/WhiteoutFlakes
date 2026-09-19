@@ -96,7 +96,8 @@ struct DebugFrame {
     }
 };
 
-inline constexpr DebugFrame ResolveDebugFrame(DebugView v) {
+// What the view alone decides; ResolveDebugFrame below adds the marks.
+inline constexpr DebugFrame ResolveDebugFrameView(DebugView v) {
     DebugFrame f;
     f.view = v;
     f.surfaceView = v;
@@ -144,6 +145,16 @@ inline constexpr DebugFrame ResolveDebugFrame(DebugView v) {
     case DebugViewKind::Off:
         break;
     }
+    return f;
+}
+
+// `marksWanted`: an actor in the frame's scene carries geoset marks, marked
+// elements or ghosts. It adds the overlay's `marks` style and touches nothing
+// else — no effect is dropped and the tonemap stays, because a selected mesh
+// must still look like itself (EDIT_MODE_MESH_DESIGN.md §4.2).
+inline constexpr DebugFrame ResolveDebugFrame(DebugView v, bool marksWanted = false) {
+    DebugFrame f = ResolveDebugFrameView(v);
+    f.overlay.marks = marksWanted;
     return f;
 }
 

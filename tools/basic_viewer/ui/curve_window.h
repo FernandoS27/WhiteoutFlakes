@@ -200,6 +200,7 @@ private:
     edit::TrackRow row_;
     u32 numbering_ = 0;
     u32 materialNumbering_ = 0;
+    u32 meshNumbering_ = 0;
 
     std::vector<Shown> shown_;
     tools::CurveGraphState graph_;

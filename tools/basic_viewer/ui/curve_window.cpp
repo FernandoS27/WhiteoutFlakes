@@ -132,7 +132,8 @@ constexpr edit::Controller kControllers[] = {edit::Controller::None,    edit::Co
 CurveWindow::CurveWindow(UiContext& ctx, KeyProperties& keyProperties, CurveEditor& editor,
                          edit::EditSession& session, const edit::TrackRow& row, u32 serial)
     : ctx_(ctx), keyProperties_(keyProperties), editor_(editor), session_(&session), tool_(false), serial_(serial),
-      row_(row), numbering_(session.Numbering()), materialNumbering_(session.MaterialNumbering()) {
+      row_(row), numbering_(session.Numbering()), materialNumbering_(session.MaterialNumbering()),
+      meshNumbering_(session.MeshNumbering()) {
     // A texture animation's rotation turns a texture about Z alone (§4.4).
     if (row.target.channel == wem::Channel::UvRotate)
         componentOn_ = {false, false, true, true};
@@ -167,8 +168,9 @@ bool CurveWindow::ResolveTracks(edit::EditSession& session) {
             row_.channel != edit::kNoChannel ? source.animChannels.find(row_.channel) : nullptr;
         if (channel && channel->valueType != row_.type)
             channel = nullptr;
-        const bool renumbered =
-            session.Numbering() != numbering_ || session.MaterialNumbering() != materialNumbering_;
+        const bool renumbered = session.Numbering() != numbering_ ||
+                                session.MaterialNumbering() != materialNumbering_ ||
+                                session.MeshNumbering() != meshNumbering_;
         if (channel) {
             row_.target = channel->target;
         } else if (renumbered) {
@@ -180,6 +182,7 @@ bool CurveWindow::ResolveTracks(edit::EditSession& session) {
         }
         numbering_ = session.Numbering();
         materialNumbering_ = session.MaterialNumbering();
+        meshNumbering_ = session.MeshNumbering();
         // Its owner gone — a node or a material deleted — and it closes (§3.3).
         std::optional<edit::TrackRow> row = edit::RowOf(document, model, row_.target);
         if (!row) {
@@ -903,7 +906,7 @@ void CurveWindow::BuildGraph(edit::EditSession& session, ImVec2 size) {
             const bool keyedElsewhere = channel && edit::KeyedAnywhere(document, model, channel->id);
             const char* where = "curves.rest.node";
             if (shown.row.target.kind == wem::TrackTarget::Kind::Section)
-                where = keyedElsewhere ? "curves.rest.geoset_keyed" : "curves.rest.geoset";
+                where = keyedElsewhere ? "curves.rest.geoset_keyed" : "curves.rest.mesh";
             else if (keyedElsewhere)
                 where = "curves.rest.keyed";
             else if (wem::IsMaterialTarget(shown.row.target.kind))

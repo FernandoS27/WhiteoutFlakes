@@ -271,12 +271,13 @@ void CurveTree::FollowNodes(const edit::EditSession& session) {
 
 void CurveTree::Build(edit::EditSession& session, CurveEditor& editor, CurveWindow& window, ImVec2 size) {
     if (session_ != &session || session.Numbering() != numbering_ ||
-        session.MaterialNumbering() != materialNumbering_) {
-        // Another document, or its nodes or materials renumbered: indices in
-        // the selection mean something else now.
+        session.MaterialNumbering() != materialNumbering_ || session.MeshNumbering() != meshNumbering_) {
+        // Another document, or its nodes, materials or meshes renumbered:
+        // indices in the selection mean something else now.
         session_ = &session;
         numbering_ = session.Numbering();
         materialNumbering_ = session.MaterialNumbering();
+        meshNumbering_ = session.MeshNumbering();
         items_.clear();
         selected_.clear();
         anchor_.clear();

@@ -5,8 +5,11 @@
 #include "edit/edit_session.h"
 #include "edit/edit_space.h"
 #include "edit/material_edits.h"
+#include "edit/mesh_edits.h"
+#include "edit/mesh_pick.h"
 #include "imgui_ribbon.h"
 #include "imgui_viewcube.h"
+#include "io/wem/wem_profiles.h"
 #include "localization.h"
 #include "log_console.h"
 #include "progress_dialog.h"
@@ -45,15 +48,18 @@ ViewerUI::ViewerUI(ViewerApp& app)
       keyProperties_(ctx_),
       curveEditor_(ctx_, keyProperties_),
       menuBar_(ctx_, openDialog_, exportDialogs_, exportWindow_, settings_, animationManager_, curveEditor_),
-      viewportMenu_(ctx_),
+      meshOverlay_(ctx_),
+      viewportMenu_(ctx_, meshOverlay_),
       nodeOverlay_(ctx_),
       nodeInspector_(ctx_, nodeOverlay_),
       nodeList_(ctx_),
       materialPanel_(ctx_),
       animationPanel_(ctx_, keyProperties_, curveEditor_),
       animationTimeline_(ctx_, animationManager_, keyProperties_),
+      meshPanel_(ctx_, meshOverlay_, curveEditor_),
       ribbon_(ctx_, menuBar_, animationWindow_, openDialog_, exportDialogs_, exportWindow_, settings_,
-              nodeOverlay_, nodeList_, materialPanel_, animationManager_, curveEditor_) {
+              nodeOverlay_, nodeList_, materialPanel_, animationManager_, curveEditor_, meshPanel_,
+              meshOverlay_) {
     // NFD's init / quit can be reference-counted; once, at first UI
     // construction, matches its single-process expectations.
     NFD::Init();
@@ -70,6 +76,7 @@ void ViewerUI::BuildFrame() {
     // be established before the node overlay hit-tests.
     nodeInspector_.Build();
     materialPanel_.Build();
+    meshPanel_.Build();
     animationPanel_.Build();
     animationTimeline_.Build();
     viewportMenu_.Build();
@@ -93,6 +100,9 @@ void ViewerUI::BuildFrame() {
     // The viewport overlay comes after every panel: it draws into the background
     // draw list (under all of them) and hit-tests against what they claimed.
     nodeOverlay_.Build();
+    // After the node overlay, which clears the scene overlay whatever the
+    // workspace: the mesh overlay writes renderer marks, not scene lines.
+    meshOverlay_.Build();
     BuildCloseEditorModal();
     // Last, so it lands over everything else — the point of a modal for work the
     // rest of the UI cannot usefully be clicked during.
@@ -189,8 +199,29 @@ void ViewerUI::HandleShortcuts() {
                 animationTimeline_.Step(1);
         }
     }
+    // The Mesh workspace's view keys (EDIT_MODE_MESH_DESIGN.md §2.4): H hides
+    // the selection, Shift+H everything else, Ctrl+H shows every mesh again —
+    // Blender's letters, since Alt, Blender's modifier for showing again, is
+    // the guard's above — and Z frames the selection, 3ds Max's Zoom Extents
+    // Selected. They edit the view's hidden set and the camera, not the model.
+    const bool meshes = editing && state.workspace == Workspace::Mesh;
+    if (meshes && !io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_H, false)) {
+        if (io.KeyShift)
+            meshOverlay_.IsolateSelected();
+        else
+            meshOverlay_.HideSelected();
+        return;
+    }
+    if (meshes && !io.KeyCtrl && !io.KeyShift && ImGui::IsKeyPressed(ImGuiKey_Z, false)) {
+        meshOverlay_.FrameSelection();
+        return;
+    }
     if (!io.KeyCtrl)
         return;
+    if (meshes && !io.KeyShift && ImGui::IsKeyPressed(ImGuiKey_H, false)) {
+        meshOverlay_.ShowAll();
+        return;
+    }
     // Ctrl+Y and Ctrl+Shift+Z both redo: Windows expects the first, everything
     // that grew up on a Mac expects the second, and neither costs anything.
     if (ImGui::IsKeyPressed(ImGuiKey_Z, false))
@@ -512,6 +543,9 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
         }
         return true;
     }
+    if (panel == "edit-mesh" || panel == "edit-mesh-hd" || panel == "edit-mesh-wire" ||
+        panel == "edit-mesh-multi" || panel == "edit-mesh-hidden" || panel == "edit-mesh-merge")
+        return OpenMeshForShot(panel);
     // The Animations workspace (EDIT_MODE_ANIMATIONS_DESIGN.md §14, A7): the
     // model in its Stand at 40 % and at 0 — two POSES, not two labels, because a
     // correct picture of a frozen model passes every other check — Manage
@@ -635,6 +669,109 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
     if (panel == "dialog-wem")
         return openDialog_.OpenForShot();
     return exportDialogs_.OpenForShot(panel);
+}
+
+// The Mesh workspace (EDIT_MODE_MESH_DESIGN.md §14, G20). The harness has no
+// pointer, so the selection and the hover are set here. `edit-mesh` — and
+// `-hd` on a Reforged model, `-wire` in Wireframe — selects the biggest mesh
+// the view draws at rest and hovers the next; `-multi` selects three, wearing
+// different materials where the model has them; `-hidden` draws the meshes
+// the model hides as ghosts, first hiding the biggest when it hides none;
+// `-merge` opens the popup over the first two meshes Merge accepts, preferring
+// two it has something to say about.
+bool ViewerUI::OpenMeshForShot(std::string_view panel) {
+    ViewerApp& app = ctx_.app;
+    if (!app.Edit().Enter())
+        return false;
+    app.Edit().SetWorkspace(Workspace::Mesh);
+    edit::EditSession* session = app.Edit().Session();
+    if (!session)
+        return false;
+    const u32 model = session->ModelIndex();
+    const wem::Model& source = session->Document().models[model];
+    // The meshes of the level of detail the view shows, and of those the ones
+    // it draws at rest, biggest first.
+    std::vector<u32> shown;
+    std::vector<u32> drawn;
+    for (u32 m = 0; m < source.meshes.size(); ++m) {
+        const u32 lod = source.meshes[m].lodLevel;
+        if (lod != 0 && lod != 0xFFFFFFFFu)
+            continue;
+        shown.push_back(m);
+        if (edit::MeshDrawnAtRest(source, m, session->Profile()))
+            drawn.push_back(m);
+    }
+    std::stable_sort(drawn.begin(), drawn.end(), [&](u32 a, u32 b) {
+        return source.meshes[a].faceCount() > source.meshes[b].faceCount();
+    });
+    if (drawn.empty())
+        return false;
+    edit::MeshSelection& picks = session->MeshPicks();
+
+    if (panel == "edit-mesh-hidden") {
+        session->MeshView().hiddenMeshes = true;
+        if (drawn.size() == shown.size()) {
+            wem::Model& target = session->Document().models[model];
+            const std::vector<u32> biggest = {drawn.front()};
+            auto before = edit::CaptureMeshPropsOf(target, biggest);
+            edit::WriteMeshProps(target, biggest, [](edit::MeshProps& p) { p.tint.hidden = true; });
+            return session->Commit(edit::MakeMeshPropsEdit(target, std::move(before)));
+        }
+        return true;
+    }
+    if (panel == "edit-mesh-multi") {
+        std::vector<u32> three;
+        std::vector<u32> slots;
+        const auto slotOf = [&](u32 m) {
+            return source.meshes[m].sections.empty() ? 0u : source.meshes[m].sections.front().materialSlot;
+        };
+        for (const u32 m : drawn) {
+            if (three.size() < 3 && std::find(slots.begin(), slots.end(), slotOf(m)) == slots.end()) {
+                three.push_back(m);
+                slots.push_back(slotOf(m));
+            }
+        }
+        for (const u32 m : drawn)
+            if (three.size() < 3 && std::find(three.begin(), three.end(), m) == three.end())
+                three.push_back(m);
+        if (three.size() < 3)
+            return false;
+        meshPanel_.SelectForShot(three);
+        return true;
+    }
+    if (panel == "edit-mesh-merge") {
+        std::vector<u32> best;
+        bool telling = false;
+        for (usize a = 0; a < drawn.size() && !telling; ++a) {
+            for (usize b = a + 1; b < drawn.size() && !telling; ++b) {
+                edit::MeshSelection pair;
+                pair.SetAll({drawn[a], drawn[b]});
+                pair.Add(drawn[a]);
+                if (edit::CanMerge(session->Document(), model, pair, session->Profile(),
+                                   io::MdxVersionForWemProfile(session->Profile()))
+                        .refusal != edit::MergeRefusal::None)
+                    continue;
+                if (best.empty())
+                    best = {drawn[a], drawn[b]};
+                if (!edit::MergeDifferences(session->Document(), model, pair).empty()) {
+                    best = {drawn[a], drawn[b]};
+                    telling = true;
+                }
+            }
+        }
+        if (best.empty())
+            return false;
+        meshPanel_.SelectForShot(best);
+        meshPanel_.OpenMergeForShot();
+        return true;
+    }
+
+    if (panel == "edit-mesh-wire")
+        app.Service().Settings().SetDebugView(DebugView::Wireframe);
+    picks.Set(drawn.front());
+    if (drawn.size() > 1)
+        meshOverlay_.HoverForShot(drawn[1]);
+    return true;
 }
 
 bool ViewerUI::OpenCurvesForShot(std::string_view panel, u32 stand, u32 best) {

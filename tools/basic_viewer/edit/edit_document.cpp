@@ -46,6 +46,44 @@ wem::ProfileId PickProfile(const wem::Document& document, bool hd) {
     return document.defaultProfile;
 }
 
+/// The workspaces that pin the actor at its bind: Nodes, and Mesh
+/// (EDIT_MODE_MESH_DESIGN.md §2.2). Asked by `Tick` and by `RebuildActor`,
+/// which stamps a rebuilt actor before its first frame.
+bool RestsTheModel(Workspace workspace) {
+    return workspace == Workspace::Nodes || workspace == Workspace::Mesh;
+}
+
+/// The view's hidden geosets, carried from the old actor's numbering to the
+/// new one's through the meshes they were: old geoset -> its mesh then ->
+/// @p meshRemap -> that mesh's geoset now. An absorbed mesh leaves the set; an
+/// id no mesh owned stays as it was.
+void FollowMeshNumbering(DocumentState& state, const std::vector<u32>& meshRemap,
+                         const std::vector<std::vector<u32>>& now) {
+    if (meshRemap.empty() || state.geosetsOfMesh.empty() || state.hiddenGeosets.empty())
+        return;
+    std::vector<i32> hidden;
+    for (const i32 id : state.hiddenGeosets) {
+        bool owned = false;
+        for (u32 mesh = 0; mesh < state.geosetsOfMesh.size() && !owned; ++mesh) {
+            const std::vector<u32>& was = state.geosetsOfMesh[mesh];
+            const auto at = std::find(was.begin(), was.end(), static_cast<u32>(id));
+            if (at == was.end())
+                continue;
+            owned = true;
+            const u32 to = mesh < meshRemap.size() ? meshRemap[mesh] : wem::kInvalidIndex;
+            if (to >= now.size() || now[to].empty())
+                continue;
+            const usize k = std::min<usize>(static_cast<usize>(at - was.begin()), now[to].size() - 1);
+            hidden.push_back(static_cast<i32>(now[to][k]));
+        }
+        if (!owned)
+            hidden.push_back(id);
+    }
+    std::sort(hidden.begin(), hidden.end());
+    hidden.erase(std::unique(hidden.begin(), hidden.end()), hidden.end());
+    state.hiddenGeosets = std::move(hidden);
+}
+
 } // namespace
 
 EditService::EditService(renderer::RenderService& service, DocumentManager& documents,
@@ -185,6 +223,7 @@ void EditService::LeaveWorkspace(DocumentState& state, Workspace workspace) {
     model::Actor* actor = playback_.FocusActor();
     switch (workspace) {
     case Workspace::Nodes:
+    case Workspace::Mesh:
         if (actor) {
             actor->restPose = false;
             actor->holdClothDeform = false;
@@ -222,6 +261,11 @@ void EditService::EnterWorkspace(Document& doc, Workspace workspace) {
     DocumentState& state = doc.state;
     switch (workspace) {
     case Workspace::Nodes:
+    // Mesh stands still for Nodes' reason and two of its own: at rest a pivot
+    // rig is drawn at its stored positions, which is what the pick is cast
+    // against, and every surface shows the static values the form edits
+    // (EDIT_MODE_MESH_DESIGN.md §2.2).
+    case Workspace::Mesh:
         // The rest pose is the whole point of the workspace: the clock stops,
         // the actor is pinned at its bind, and `Tick` holds its cloth — a solver
         // keeps stepping while the clock is paused, and a cape drooping under a
@@ -535,9 +579,9 @@ void EditService::Tick(f32 dt) {
     // Animations holds the cloth as Nodes does: a solver keeps stepping while
     // the clock is paused (EDIT_MODE_ANIMATIONS_DESIGN.md §2.2).
     if (model::Actor* actor = playback_.FocusActor()) {
-        actor->restPose = state.workspace == Workspace::Nodes;
+        actor->restPose = RestsTheModel(state.workspace);
         actor->holdClothDeform =
-            state.workspace == Workspace::Nodes || state.workspace == Workspace::Animations;
+            RestsTheModel(state.workspace) || state.workspace == Workspace::Animations;
         if (state.mode == ViewerMode::Edit && state.workspace == Workspace::Animations)
             TickTimeline(state, *actor);
     }
@@ -607,13 +651,21 @@ bool EditService::RebuildActor(Document& doc) {
         hero->animation.SetActiveSequenceIndex(restored);
     // After the sequence: an animated camera samples the one now playing.
     playback_.RefreshCameraPresets(hero);
-    hero->restPose = state.workspace == Workspace::Nodes;
+    hero->restPose = RestsTheModel(state.workspace);
     hero->holdClothDeform = hero->restPose || animating;
     // A rebuild would otherwise drop the model to frame 0 under a playhead that
     // says otherwise: the next `Tick` poses the new actor there (§4.4).
     state.timelinePose = {};
     if (animating && !playback_.IsPaused())
         PoseAtPlayhead(state, *hero);
+
+    // The new actor's numbering, and what was keyed by the old one's carried
+    // across: the view's hidden set is by geoset id, and a merge since the last
+    // build renumbered the meshes those ids were (EDIT_MODE_MESH_DESIGN.md §8).
+    const wem::MdxExportMap built =
+        wem::MdxExportMapOf(session->Document(), session->ModelIndex(), session->Profile());
+    FollowMeshNumbering(state, session->MeshRemapSinceBuild(), built.geosetsOfMesh);
+    state.geosetsOfMesh = built.geosetsOfMesh;
 
     const auto elapsed = std::chrono::steady_clock::now() - started;
     state.lastRebuildMs =

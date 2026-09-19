@@ -6,6 +6,7 @@
 
 #include "core/mesh_overlay.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <vector>
@@ -205,6 +206,7 @@ TEST_CASE("MeshOverlayCbData is MeshOverlayData's layout", "[mesh_overlay]") {
     CHECK(sizeof(MeshOverlayCbData) == 144);
     CHECK(offsetof(MeshOverlayCbData, pass) == 0);
     CHECK(offsetof(MeshOverlayCbData, flags) == 4);
+    CHECK(offsetof(MeshOverlayCbData, mark) == 8); // ctl.z
     CHECK(offsetof(MeshOverlayCbData, vertexBase) == 16);
     CHECK(offsetof(MeshOverlayCbData, edgeBase) == 20);
     CHECK(offsetof(MeshOverlayCbData, faceBase) == 24);
@@ -302,4 +304,110 @@ TEST_CASE("A bare wireframe reads against the background", "[mesh_overlay]") {
     CHECK(team.face[0] == 1.0f);
     CHECK(team.face[1] == 0.0f);
     CHECK(team.face[2] == 0.0f);
+}
+
+// ---------------------------------------------------------------------------
+// Geoset marks (EDIT_MODE_MESH_PLAN.md R1, G17)
+// ---------------------------------------------------------------------------
+
+TEST_CASE("A geoset mark is ORed into every element state", "[mesh_overlay][marks]") {
+    // The C++ twin of MeshOverlayVertexStage's `c.state |= d.ctl.z`.
+    CHECK(MeshOverlayResolveState(0, 0) == 0u);
+    CHECK(MeshOverlayResolveState(0, kMeshElementSelected) == kMeshElementSelected);
+    CHECK(MeshOverlayResolveState(kMeshElementHovered, kMeshElementSelected) ==
+          (kMeshElementSelected | kMeshElementHovered));
+    // A hidden element stays hidden under a mark: the cull reads the result.
+    CHECK((MeshOverlayResolveState(kMeshElementHidden, kMeshElementSelected) &
+           kMeshElementHidden) != 0u);
+}
+
+TEST_CASE("The overlay's control bits are distinct", "[mesh_overlay][marks]") {
+    const u32 bits[] = {kMeshOverlayTargetEncodesSrgb, kMeshOverlayMarkedFacesOnly,
+                        kMeshOverlayShadeFaces,        kMeshOverlayMarkedEdgesOnly,
+                        kMeshOverlayColorsLinear,      kMeshOverlayPullFaces};
+    u32 seen = 0;
+    for (const u32 b : bits) {
+        CHECK(b != 0u);
+        CHECK((b & (b - 1)) == 0u); // one bit each
+        CHECK((seen & b) == 0u);
+        seen |= b;
+    }
+}
+
+TEST_CASE("A geoset mark is found by id", "[mesh_overlay][marks]") {
+    const std::vector<GeosetMark> marks = {{1, kMeshElementHovered}, {4, kMeshElementSelected}};
+    CHECK(GeosetMarkOf(marks, 1) == kMeshElementHovered);
+    CHECK(GeosetMarkOf(marks, 4) == kMeshElementSelected);
+    CHECK(GeosetMarkOf(marks, 0) == 0);
+    CHECK(GeosetMarkOf(marks, 3) == 0);
+    CHECK(GeosetMarkOf(marks, 9) == 0);
+    CHECK(GeosetMarkOf({}, 1) == 0);
+}
+
+TEST_CASE("A marked element is a selected or hovered one that is not hidden",
+          "[mesh_overlay][marks]") {
+    MeshElementStates s;
+    CHECK_FALSE(AnyMarkedElement(s));
+    s.vertices = {0, kMeshElementHidden | kMeshElementSelected};
+    CHECK_FALSE(AnyMarkedElement(s));
+    s.vertices.push_back(kMeshElementHovered);
+    CHECK(AnyMarkedElement(s));
+    s.vertices.clear();
+    s.faces = {kMeshElementSelected};
+    CHECK(AnyMarkedElement(s));
+}
+
+TEST_CASE("Marks in an HDR scene come out of the tonemap in their own hue",
+          "[mesh_overlay][marks]") {
+    // C20: the HD overlay writes the scene before the ACES tonemap, so a mark
+    // there is given the value the curve maps back onto the state colour — its
+    // hue exactly, dimmed only where the brightest channel would need a scene
+    // value past 1 (the curve never reaches 1, and a ~7.0 red swamps blending).
+    const auto aces = [](f32 x) {
+        return (x * (2.51f * x + 0.03f)) / (x * (2.43f * x + 0.59f) + 0.14f);
+    };
+    const auto linear = [](f32 d) {
+        return d <= 0.04045f ? d / 12.92f : std::pow((d + 0.055f) / 1.055f, 2.4f);
+    };
+    for (const f32 exposure : {1.0f, 0.5f, 2.0f}) {
+        CAPTURE(exposure);
+        const auto display = MeshOverlayColorsFor(DebugView::Off, 0, 0x202020u);
+        const auto hdr = MeshOverlayColorsFor(DebugView::Off, 0, 0x202020u, exposure);
+        for (const auto& [shown, scene] : {std::pair{display.selected, hdr.selected},
+                                           std::pair{display.hovered, hdr.hovered}}) {
+            f32 brightest = 0.0f;
+            for (i32 k = 0; k < 3; ++k)
+                brightest = std::max(brightest, scene[k]);
+            // Never past a scene value of 1: under the bloom's cutoff.
+            CHECK(brightest <= 1.0f + 1e-4f);
+            // The hue: every channel out of the curve is the display colour's
+            // linear value times one common factor.
+            // That factor is the dimming: the curve's value at a scene value of
+            // 1 over the brightest channel, or none.
+            f32 brightestShown = 0.0f;
+            for (i32 k = 0; k < 3; ++k)
+                brightestShown = std::max(brightestShown, linear(shown[k]));
+            const f32 expected = std::min(1.0f, aces(exposure) / brightestShown);
+            const f32 factor = aces(scene[0] * exposure) / linear(shown[0]);
+            CHECK(std::abs(factor - expected) < 1e-3f);
+            for (i32 k = 1; k < 3; ++k) {
+                CAPTURE(k);
+                CHECK(std::abs(aces(scene[k] * exposure) - linear(shown[k]) * factor) < 2e-3f);
+            }
+            // Alpha is coverage, not colour.
+            CHECK(scene[3] == shown[3]);
+        }
+    }
+    // A colour dim enough for the curve comes back exactly (the ghost's grey).
+    const auto grey = MeshOverlayColorsFor(DebugView::SeeThrough, 0, 0x202020u);
+    const auto greyHdr = MeshOverlayColorsFor(DebugView::SeeThrough, 0, 0x202020u, 1.0f);
+    for (i32 k = 0; k < 3; ++k)
+        CHECK(std::abs(aces(greyHdr.face[k]) - linear(grey.face[k])) < 1e-3f);
+    // No exposure is the display values, bit for bit.
+    const auto a = MeshOverlayColorsFor(DebugView::Wireframe, 0xFFu, 0x202020u);
+    const auto b = MeshOverlayDisplayColors(DebugView::Wireframe, 0xFFu, 0x202020u);
+    for (i32 k = 0; k < 4; ++k) {
+        CHECK(a.edge[k] == b.edge[k]);
+        CHECK(a.selected[k] == b.selected[k]);
+    }
 }

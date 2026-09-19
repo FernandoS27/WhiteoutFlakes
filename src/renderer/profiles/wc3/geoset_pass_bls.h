@@ -92,7 +92,7 @@ public:
                              const bls::LightingContext& lighting) {
         const auto& view_ = *item.view;
         EmitLayers(view_, (*view_.geosets)[item.geoIdx], item.depthFill, frame, viewMat, cmd,
-                   lighting);
+                   lighting, item.ghost);
     }
 
     // Draw a geoset's visible layers (in order) under `depthFill`. The per-layer
@@ -100,12 +100,14 @@ public:
     // there is no special-case prepass loop here.
     void EmitLayers(const render_detail::RenderableView& view_, const GPUGeoset& geo,
                     bls::DepthFill depthFill, bls::FrameInputs& frame, const Matrix44f& viewMat,
-                    gfx::IGFXCommandList* cmd, const bls::LightingContext& lighting) {
+                    gfx::IGFXCommandList* cmd, const bls::LightingContext& lighting,
+                    bool ghost = false) {
         const auto* table = core::SurfaceTableCast<Wc3SurfaceTable>(view_.surfaceTable);
         const GPUMaterial* mat = table ? table->Material(geo.materialId) : nullptr;
 
         const f32 geoAlpha = geo.geosetAlpha * view_.parentVisibility;
-        if (geoAlpha <= 0.0f)
+        // A ghost is a geoset the source hides: bound below, and nothing else.
+        if (geoAlpha <= 0.0f && !ghost)
             return;
 
         i32 numLayers = mat ? (i32)mat->cpu.layers.size() : 0;
@@ -123,13 +125,14 @@ public:
             hasBones ? bls::VertexLayoutKind::ParticleSDSkinned : bls::VertexLayoutKind::ParticleSD;
 
         // A wireframe view that replaces the surfaces keeps the geometry binds
-        // for the overlay and issues no layer at all.
-        const i32 lightCount = debug_.drawSurfaces ? owner_->SelectLights(
-                                                         frame, lighting, viewMat,
-                                                         render_detail::GeosetCentroidWS(view_, geo))
-                                                   : 0;
+        // for the overlay and issues no layer at all, and so does a ghost.
+        const bool drawSurfaces = debug_.drawSurfaces && !ghost;
+        const i32 lightCount = drawSurfaces ? owner_->SelectLights(
+                                                  frame, lighting, viewMat,
+                                                  render_detail::GeosetCentroidWS(view_, geo))
+                                            : 0;
 
-        for (i32 li = 0; li < numLayers && debug_.drawSurfaces; ++li) {
+        for (i32 li = 0; li < numLayers && drawSurfaces; ++li) {
             const UnpackedLayer layer = Wc3SurfaceTable::Layer(mat, li);
             const f32 combinedAlpha = geoAlpha * layer.alpha;
             if (combinedAlpha < 0.004f)
@@ -154,16 +157,20 @@ public:
         // Not from a depth-only twin: the colour draw after it would paint
         // over the overlay at the same depth.
         if (depthFill != bls::DepthFill::Depth)
-            EmitOverlaySd(view_, geo, frame, cmd, hasBones);
+            EmitOverlaySd(view_, geo, frame, cmd, hasBones, ghost);
     }
 
     // The mesh overlay (DEBUG_VIEW_DESIGN.md §9). The geometry and palette are
     // bound; the per-draw bank the retail vertex stage positions with is
     // written again because a geoset whose layers all faded out bound none.
     void EmitOverlaySd(const render_detail::RenderableView& view_, const GPUGeoset& geo,
-                       bls::FrameInputs& frame, gfx::IGFXCommandList* cmd, bool hasBones) {
+                       bls::FrameInputs& frame, gfx::IGFXCommandList* cmd, bool hasBones,
+                       bool ghost) {
         auto& overlay = MeshOverlay();
-        if (!overlay.Wants(passSlot_))
+        const i32 geoIdx = static_cast<i32>(&geo - view_.geosets->data());
+        // Asked before the constants below are written: in a shaded view with
+        // marks up, most geosets draw no overlay, and must not pay for one.
+        if (!overlay.WantsGeoset(passSlot_, view_, geoIdx, ghost))
             return;
         auto* impl = rs_.Pipeline().impl_.get();
         frame.world = view_.worldTransform;
@@ -173,7 +180,8 @@ public:
 
         mesh_overlay::OverlayDraw d;
         d.view = &view_;
-        d.geoIdx = static_cast<i32>(&geo - view_.geosets->data());
+        d.geoIdx = geoIdx;
+        d.ghost = ghost;
         d.vs = DebugPrograms().SdOverlay(hasBones);
         d.cbSlot = 1;
         d.target.rtv = rs_.Pipeline().SceneTargetFormat();

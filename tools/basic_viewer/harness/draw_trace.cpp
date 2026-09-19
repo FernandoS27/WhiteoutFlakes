@@ -291,6 +291,19 @@ i32 RunDrawTrace(const GateContext& ctx, const cli::DrawTraceOptions& o,
     // The mesh overlay's selection arm, after the settle when the geosets exist.
     if (o.selectStride > 0)
         draw_trace::SelectMeshElements(renderer, spawned, o.selectStride);
+    if (!o.markGeosets.empty() && !draw_trace::MarkGeosets(renderer, spawned, o.markGeosets)) {
+        std::cerr << "[dtrace] --draw-trace-mark: not a list of geoset ids: " << o.markGeosets
+                  << std::endl;
+        return exit_code::kUsage;
+    }
+    if (!o.onlyGeosets.empty() && !draw_trace::ShowOnlyGeosets(renderer, spawned, o.onlyGeosets)) {
+        std::cerr << "[dtrace] --draw-trace-only: not a list of geoset ids: " << o.onlyGeosets
+                  << std::endl;
+        return exit_code::kUsage;
+    }
+    if (o.ghosts)
+        for (auto* a : spawned)
+            renderer.SetGhostHiddenGeosets(a->handle, true);
 
     // G5's scenario. After the settle, not at spawn: the animation source arrives
     // with the template, so a sequence table asked for earlier is empty.

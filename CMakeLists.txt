@@ -1945,6 +1945,8 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/basic_viewer/edit/edit_session.cpp
     tools/basic_viewer/edit/edit_step.cpp
     tools/basic_viewer/edit/material_edits.cpp
+    tools/basic_viewer/edit/mesh_edits.cpp
+    tools/basic_viewer/edit/mesh_pick.cpp
     tools/basic_viewer/edit/material_preview.cpp
     # The Animations workspace (EDIT_MODE_ANIMATIONS_DESIGN.md): a model's
     # clips and the keys in them.
@@ -1994,6 +1996,11 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/basic_viewer/ui/curve_window.cpp
     tools/basic_viewer/ui/animation_panel.cpp
     tools/basic_viewer/ui/animation_manager.cpp
+    # The Mesh workspace: picking and the view's hidden set, its right-edge
+    # panel, and the tint a colour drag shows before it rebuilds.
+    tools/basic_viewer/ui/mesh_overlay.cpp
+    tools/basic_viewer/ui/mesh_panel.cpp
+    tools/basic_viewer/ui/live_tint.cpp
     # The scalar settings as descriptors: ini key, read rule, page row, reset.
     tools/basic_viewer/settings/setting_descriptors.cpp
     # The animation exporter: the device-free recipe/schedule and its ini, the

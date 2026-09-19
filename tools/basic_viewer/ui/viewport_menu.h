@@ -17,6 +17,7 @@
 
 namespace whiteout::flakes {
 
+class MeshOverlay;
 struct UiContext;
 namespace edit {
 class EditSession;
@@ -24,7 +25,7 @@ class EditSession;
 
 class ViewportMenu {
 public:
-    explicit ViewportMenu(UiContext& ctx);
+    ViewportMenu(UiContext& ctx, MeshOverlay& meshOverlay);
 
     /// The label and, once it is clicked, its menu. Before the node overlay, so
     /// the overlay sees the label's claim on the mouse.
@@ -63,7 +64,8 @@ private:
     void BuildDebugViews();
     void BuildLod();
     /// Geosets ▸: a checkbox per geoset of the focus actor, which hides it from
-    /// view without touching the model (DocumentState::hiddenGeosets).
+    /// view without touching the model (DocumentState::hiddenGeosets); in the
+    /// Mesh workspace, the selection's Hide and Isolate above them.
     void BuildGeosets();
     void BuildShow();
     void BuildPhysics();
@@ -75,6 +77,7 @@ private:
     edit::EditSession* NodesShown();
 
     UiContext& ctx_;
+    MeshOverlay& meshOverlay_;
     std::string label_;
     bool showViewCube_ = true;
     bool shotHold_ = false;

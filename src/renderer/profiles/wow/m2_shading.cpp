@@ -530,7 +530,7 @@ void M2CombinerShading::Draw(const render_detail::DrawItem& item, const core::Pa
     // pair: the colour draw would paint over it at the depth the twin laid.
     auto emitOverlay = [&] {
         auto& overlay = rs_.Pipeline().MeshOverlay();
-        if (depthTwin || !overlay.Wants(ctx.pass))
+        if (depthTwin || !overlay.WantsGeoset(ctx.pass, *item.view, item.geoIdx, false))
             return;
         mesh_overlay::OverlayDraw d;
         d.view = item.view;

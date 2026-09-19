@@ -40,8 +40,10 @@ namespace whiteout::flakes {
 enum class ViewerMode : u8 { Preview, Edit };
 
 /// Which rail tab is selected. Only meaningful in `Edit`; later workspaces
-/// (Geometry, Looks) append here.
-enum class Workspace : u8 { Preview, Nodes, Materials, Animations };
+/// (modelling, UV mapping, Looks) append here. The rail's order is
+/// `kWorkspaces`' (ribbon.cpp), not this one: Mesh sits between Nodes and
+/// Materials there.
+enum class Workspace : u8 { Preview, Nodes, Materials, Animations, Mesh };
 
 /// What the Animations workspace last posed the actor at
 /// (EDIT_MODE_ANIMATIONS_DESIGN.md §4.1): it poses again only when one of the
@@ -131,6 +133,11 @@ struct DocumentState {
     /// Cleared once a rebuild ran over budget: the viewer stops rebuilding this
     /// document on its own and the Apply button lights instead.
     bool autoRebuild = true;
+    /// The actor on screen's numbering (EDIT_MODE_MESH_DESIGN.md §4.4): per
+    /// document mesh, the geoset ids `toMdx` gave it when the actor was built.
+    /// What the Mesh workspace's marks, eye and pick filter speak through, so
+    /// between an edit and its rebuild they still land on what is drawn.
+    std::vector<std::vector<u32>> geosetsOfMesh;
 
     /// The interchange document this tab was opened from and the profile it was
     /// picked at, kept because §1.1's predicate asks the document rather than

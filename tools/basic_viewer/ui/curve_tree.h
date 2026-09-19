@@ -108,6 +108,7 @@ private:
     std::vector<u32> builtPicked_;
     int builtLanguage_ = -1;
     u32 materialNumbering_ = ~0u;
+    u32 meshNumbering_ = ~0u;
     track_ui::NoneConfirm noneConfirm_;
 };
 
