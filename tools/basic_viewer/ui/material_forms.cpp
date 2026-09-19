@@ -86,10 +86,10 @@ constexpr Bit kLayerBits[] = {
     {0x1, "mat.bit.unshaded"},      {0x10, "mat.bit.two_sided"},   {0x20, "mat.bit.unfogged"},
     {0x40, "mat.bit.no_depth_test"}, {0x80, "mat.bit.no_depth_set"},
 };
-constexpr Bit kHdLayerBits[] = {
-    {0x200, "mat.bit.back_faces_shadows"},
-    {0x400, "mat.bit.ambient_occlusion", "mat.bit.ambient_occlusion.tip"},
-};
+/// Read by the shadow pass from any layer Reforged's HD pass draws.
+constexpr Bit kBackFacesShadows{0x200, "mat.bit.back_faces_shadows"};
+/// Read only with an ORM map, which only the six-slot layers have.
+constexpr Bit kAmbientOcclusion{0x400, "mat.bit.ambient_occlusion", "mat.bit.ambient_occlusion.tip"};
 constexpr u32 kSphereEnvMap = 0x2;
 
 struct Shader {
@@ -429,9 +429,15 @@ void MaterialPanel::BuildLayerForm(edit::EditSession& session, u32 slot, u32 mat
     // The layer's own shading, not the set's: a Reforged model's SD layer takes
     // the classic fields. The import writes `isHd` from the shader.
     const bool hd = layer.isHd;
+    // HD, Crystal and SD on HD also take the Reforged layer's own fields: the
+    // emissive gain, the fresnel and the shadow bit. SD on HD keeps its one
+    // colour map.
+    const bool reforgedFields = hd || layer.shaderType == native::MdxShaderType::SDOnHD;
 
     char title[64];
     std::snprintf(title, sizeof(title), T("mat.layer.row"), static_cast<int>(index));
+    if (shotScrollToLayer_)
+        ImGui::SetScrollHereY(0.0f);
     ImGui::SeparatorText(title);
 
     // ---- Blend mode ----
@@ -502,12 +508,11 @@ void MaterialPanel::BuildLayerForm(edit::EditSession& session, u32 slot, u32 mat
         bool changed = false;
         for (const Bit& bit : kLayerBits)
             changed |= BitCheckbox(bit, word);
+        if (reforgedFields)
+            changed |= BitCheckbox(kBackFacesShadows, word);
         if (hd) {
-            for (const Bit& bit : kHdLayerBits) {
-                changed |= BitCheckbox(bit, word);
-                if (bit.tip)
-                    ImGui::SetItemTooltip("%s", T(bit.tip));
-            }
+            changed |= BitCheckbox(kAmbientOcclusion, word);
+            ImGui::SetItemTooltip("%s", T(kAmbientOcclusion.tip));
         } else {
             const Bit sphere{kSphereEnvMap, "mat.bit.sphere_env"};
             changed |= BitCheckbox(sphere, word);
@@ -572,7 +577,7 @@ void MaterialPanel::BuildLayerForm(edit::EditSession& session, u32 slot, u32 mat
             ImGui::SetItemTooltip("%s", T("mat.shader.material_wide.tip"));
     }
 
-    if (hd) {
+    if (reforgedFields) {
         // ---- Emissive and fresnel (§7.4) ----
         {
             const bool changed = ImGui::DragFloat(T("mat.field.emissive_gain"), &layer.emissiveGain,

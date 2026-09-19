@@ -211,6 +211,9 @@ void ViewportMenu::BuildItems() {
 
     ImGui::SeparatorText(i18n::tr("viewport.section.geometry"));
     BuildGeometry();
+    // What the depth buffer may do to the node bodies, so only where they draw.
+    if (edit::EditSession* session = NodesShown())
+        ImGui::MenuItem(i18n::tr("edit.show.xray"), nullptr, &session->View().xray);
     if (ImGui::BeginMenu(i18n::tr("menu.debug.debugview"))) {
         BuildDebugViews();
         ImGui::EndMenu();
@@ -226,9 +229,9 @@ void ViewportMenu::BuildItems() {
         BuildPhysics();
         ImGui::EndMenu();
     }
-    const DocumentState& state = ctx_.app.Documents().ActiveState();
-    const edit::EditSession* session = ctx_.app.Edit().Session();
-    if (state.mode == ViewerMode::Edit && state.workspace == Workspace::Nodes && session) {
+    if (NodesShown()) {
+        if (shotNodes_)
+            ImGui::OpenPopup(i18n::tr("viewport.nodes"), ImGuiPopupFlags_NoReopen);
         if (ImGui::BeginMenu(i18n::tr("viewport.nodes"))) {
             BuildNodes();
             ImGui::EndMenu();
@@ -239,19 +242,29 @@ void ViewportMenu::BuildItems() {
     BuildGraphics();
 }
 
+edit::EditSession* ViewportMenu::NodesShown() {
+    const DocumentState& state = ctx_.app.Documents().ActiveState();
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    return state.mode == ViewerMode::Edit && state.workspace == Workspace::Nodes ? session : nullptr;
+}
+
 void ViewportMenu::BuildView() {
     PlaybackController& playback = ctx_.app.Playback();
     const std::vector<CameraPreset>& presets = playback.CameraPresets();
     const std::optional<i32> active = playback.ActiveCameraPreset();
     if (ImGui::MenuItem(i18n::tr("viewport.view.perspective"), nullptr, !active) && active)
         playback.ActivateCameraPreset(std::nullopt);
-    // The model's own cameras. The view holds on one until Perspective is
-    // picked again; orbiting it would move a camera nobody is looking through.
-    for (i32 i = 0; i < static_cast<i32>(presets.size()); ++i) {
-        ImGui::PushID(i);
-        if (ImGui::MenuItem(CameraName(presets, i).c_str(), nullptr, active == i))
-            playback.ActivateCameraPreset(i);
-        ImGui::PopID();
+    // The model's own cameras, in one submenu as 3ds Max's Cameras. The view
+    // holds on one until Perspective is picked again; orbiting it would move a
+    // camera nobody is looking through.
+    if (ImGui::BeginMenu(i18n::tr("viewport.view.camera"), !presets.empty())) {
+        for (i32 i = 0; i < static_cast<i32>(presets.size()); ++i) {
+            ImGui::PushID(i);
+            if (ImGui::MenuItem(CameraName(presets, i).c_str(), nullptr, active == i))
+                playback.ActivateCameraPreset(i);
+            ImGui::PopID();
+        }
+        ImGui::EndMenu();
     }
 
     // A camera is a node, so it is made in the editor, and only where the
@@ -354,8 +367,12 @@ void ViewportMenu::BuildShow() {
     changed |= ImGui::MenuItem(i18n::tr("menu.view.particles"), nullptr, &df.showParticles);
     changed |= ImGui::MenuItem(i18n::tr("menu.view.ribbons"), nullptr, &df.showRibbons);
     changed |= ImGui::MenuItem(i18n::tr("menu.view.events"), nullptr, &df.showEvents);
-    changed |= ImGui::MenuItem(i18n::tr("menu.debug.collisions"), nullptr, &df.showCollisions);
-    changed |= ImGui::MenuItem(i18n::tr("menu.debug.lights"), nullptr, &df.showLights);
+    // Not in the Nodes workspace, whose filters draw the colliders and lights
+    // per kind; everywhere else they are the only way to see them.
+    if (!NodesShown()) {
+        changed |= ImGui::MenuItem(i18n::tr("menu.debug.collisions"), nullptr, &df.showCollisions);
+        changed |= ImGui::MenuItem(i18n::tr("menu.debug.lights"), nullptr, &df.showLights);
+    }
     if (changed) {
         render.SetDisplayFlags(df);
         ctx_.MarkSettingsDirty();
@@ -394,20 +411,18 @@ void ViewportMenu::BuildPhysics() {
 void ViewportMenu::BuildNodes() {
     edit::NodeViewOptions& view = ctx_.app.Edit().Session()->View();
     // The kind filters gate hover, marquee and drag alike, which is the point
-    // of hiding a family.
-    ImGui::MenuItem(i18n::tr("edit.show.bones"), nullptr, &view.showBones);
-    ImGui::MenuItem(i18n::tr("edit.show.helpers"), nullptr, &view.showHelpers);
-    ImGui::MenuItem(i18n::tr("edit.show.attachments"), nullptr, &view.showAttachments);
-    ImGui::MenuItem(i18n::tr("edit.show.lights"), nullptr, &view.showLights);
-    ImGui::MenuItem(i18n::tr("edit.show.cameras"), nullptr, &view.showCameras);
-    ImGui::MenuItem(i18n::tr("edit.show.emitters"), nullptr, &view.showEmitters);
-    ImGui::MenuItem(i18n::tr("edit.show.events"), nullptr, &view.showEvents);
-    ImGui::MenuItem(i18n::tr("edit.show.collision"), nullptr, &view.showCollision);
+    // of hiding a family. Checkboxes, not menu items, so the menu stays open
+    // while several are flipped.
+    ImGui::Checkbox(i18n::tr("edit.show.bones"), &view.showBones);
+    ImGui::Checkbox(i18n::tr("edit.show.helpers"), &view.showHelpers);
+    ImGui::Checkbox(i18n::tr("edit.show.attachments"), &view.showAttachments);
+    ImGui::Checkbox(i18n::tr("edit.show.lights"), &view.showLights);
+    ImGui::Checkbox(i18n::tr("edit.show.cameras"), &view.showCameras);
+    ImGui::Checkbox(i18n::tr("edit.show.emitters"), &view.showEmitters);
+    ImGui::Checkbox(i18n::tr("edit.show.events"), &view.showEvents);
+    ImGui::Checkbox(i18n::tr("edit.show.collision"), &view.showCollision);
     ImGui::Separator();
-    ImGui::MenuItem(i18n::tr("edit.show.labels"), nullptr, &view.showLabels);
-    // Last because it is not a kind: it is what the depth buffer is allowed to
-    // do to the ones above it.
-    ImGui::MenuItem(i18n::tr("edit.show.xray"), nullptr, &view.xray);
+    ImGui::Checkbox(i18n::tr("edit.show.labels"), &view.showLabels);
 }
 
 void ViewportMenu::BuildGraphics() {

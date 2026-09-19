@@ -205,13 +205,16 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
         return true;
     }
     // The same menu over the editor's scene: as it opens, and after Create
-    // Camera From View — whose picture, outside the menu, must be this one.
-    if (panel == "edit-view" || panel == "edit-view-camera") {
+    // Camera From View — whose picture, outside the menu, must be this one; and
+    // in the Nodes workspace, with its Nodes submenu open.
+    if (panel == "edit-view" || panel == "edit-view-camera" || panel == "edit-view-nodes") {
         if (!app.Edit().Enter())
             return false;
         if (panel == "edit-view-camera")
             viewportMenu_.CreateCameraFromView();
-        viewportMenu_.HoldOpenForShot();
+        if (panel == "edit-view-nodes")
+            app.Edit().SetWorkspace(Workspace::Nodes);
+        viewportMenu_.HoldOpenForShot(panel == "edit-view-nodes");
         return true;
     }
     if (panel == "settings-general") {
@@ -362,9 +365,14 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
     // `-hd` is the same panel, named for the HD model its baseline is taken on:
     // the six-slot Reforged form (§7.4). `-options` sets the Preview group away
     // from every default, so the shot shows each option reaching the sample.
+    // `-layer` scrolls to the layer form, and `-layer-crystal` and
+    // `-layer-sd-on-hd` first set its shader, so each shader's fields show.
+    const bool layerShot = panel == "edit-materials-layer" ||
+                           panel == "edit-materials-layer-crystal" ||
+                           panel == "edit-materials-layer-sd-on-hd";
     if (panel == "edit-materials" || panel == "edit-materials-hd" ||
         panel == "edit-materials-delete" || panel == "edit-materials-textures" ||
-        panel == "edit-materials-options") {
+        panel == "edit-materials-options" || layerShot) {
         if (!app.Edit().Enter())
             return false;
         app.Edit().SetWorkspace(Workspace::Materials);
@@ -393,6 +401,21 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
             options.shape = edit::PreviewShape::Cylinder;
             options.tiling = 2;
             options.view = DebugView::Normal;
+        }
+        if (layerShot) {
+            materialPanel_.ScrollToLayerFormForShot();
+            const bool crystal = panel == "edit-materials-layer-crystal";
+            if (crystal || panel == "edit-materials-layer-sd-on-hd") {
+                const u32 slot = session->MaterialPicks().slot;
+                const wem::ProfileMaterialSet* set = model.setFor(session->Profile());
+                if (!set || slot >= set->slotBindings.size() || set->slotBindings[slot].byLook.empty())
+                    return false;
+                const auto shader = crystal ? wem::native::MdxShaderType::Crystal
+                                            : wem::native::MdxShaderType::SDOnHD;
+                return session->Commit(edit::SetLayerShader(session->Document(), session->ModelIndex(),
+                                                            session->Profile(),
+                                                            set->slotBindings[slot].byLook[0], 0, shader));
+            }
         }
         return true;
     }

@@ -108,6 +108,11 @@ public:
     void SelectTabForShot(i32 tab) {
         shotTab_ = tab;
     }
+    /// `--ui-shot` only: scroll the panel so the layer form starts at its top.
+    /// The whole form is taller than the harness's window.
+    void ScrollToLayerFormForShot() {
+        shotScrollToLayer_ = true;
+    }
 
 private:
     void BuildBody(edit::EditSession& session);
@@ -170,6 +175,7 @@ private:
     UiContext& ctx_;
     Tab tab_ = Tab::Materials;
     i32 shotTab_ = -1;
+    bool shotScrollToLayer_ = false;
 
     // ---- Requests made from outside the panel's window (the ribbon, a key),
     // honoured inside it, where the popups live ----

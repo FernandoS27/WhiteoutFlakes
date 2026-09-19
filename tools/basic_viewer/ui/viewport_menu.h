@@ -17,6 +17,9 @@
 namespace whiteout::flakes {
 
 struct UiContext;
+namespace edit {
+class EditSession;
+}
 
 class ViewportMenu {
 public:
@@ -32,9 +35,11 @@ public:
     }
 
     /// The `--ui-shot` harness: hold the menu open — re-requested every frame,
-    /// because a window appearing takes focus and closes popups.
-    void HoldOpenForShot() {
+    /// because a window appearing takes focus and closes popups — and, with
+    /// @p nodes, its Nodes submenu.
+    void HoldOpenForShot(bool nodes = false) {
         shotHold_ = true;
+        shotNodes_ = nodes;
     }
 
     /// 3ds Max's "Create Camera From View": a camera node where the view stands,
@@ -47,8 +52,8 @@ private:
     /// view in its place.
     const char* LabelText();
     void BuildItems();
-    /// Perspective or one of the model's cameras, and a camera made from the
-    /// view.
+    /// Perspective or, under Camera, one of the model's cameras; and a camera
+    /// made from the view.
     void BuildView();
     void BuildGeometry();
     void BuildDebugViews();
@@ -58,11 +63,15 @@ private:
     /// The Nodes workspace's marker filters, which gate picking as well.
     void BuildNodes();
     void BuildGraphics();
+    /// The session whose node bodies the view draws: the Nodes workspace's, or
+    /// null anywhere else.
+    edit::EditSession* NodesShown();
 
     UiContext& ctx_;
     std::string label_;
     bool showViewCube_ = true;
     bool shotHold_ = false;
+    bool shotNodes_ = false;
 };
 
 } // namespace whiteout::flakes

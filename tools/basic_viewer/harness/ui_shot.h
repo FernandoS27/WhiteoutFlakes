@@ -10,12 +10,13 @@
 // settings-general, settings-{wc3,sc2,wow,d3}[-io], animation, export,
 // d3-equip, wow-customize, dialog-mdx, dialog-m3, dialog-gltf, dialog-saveas,
 // dialog-saveas-mdl, dialog-m3save, dialog-wem, edit-view, edit-view-camera,
-// edit-nodes,
+// edit-view-nodes, edit-nodes,
 // edit-nodes-selected, edit-nodes-xray, edit-nodes-inspect, edit-nodes-emitter,
 // edit-nodes-collision, edit-nodes-camera, edit-nodes-list, edit-nodes-create,
 // edit-materials,
 // edit-materials-hd, edit-materials-textures, edit-materials-delete,
-// edit-materials-library, edit-materials-options.
+// edit-materials-library, edit-materials-options, edit-materials-layer,
+// edit-materials-layer-crystal, edit-materials-layer-sd-on-hd.
 //
 // The `edit-*` panels ENTER Edit Mode, so they also exercise §1.1's gate:
 // a model the predicate refuses reports "not available" rather than capturing
