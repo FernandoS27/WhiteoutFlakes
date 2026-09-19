@@ -56,6 +56,10 @@ ExportDialogs::ExportDialogs(UiContext& ctx) : ctx_(ctx) {}
 // profiles and the names MDX has no field for. An `.mdx` from here saved only
 // the profile on screen; one comes from opening the `.wem` as that profile and
 // saving it, the same as for any other `.wem`.
+//
+// Every write of the buffer, here and under Export, recomputes the extents
+// first (`EditService::PrepareExport`), once there is a file to write: a file
+// never carries a box from before the edits it holds.
 
 void ExportDialogs::SaveAs() {
     ViewerApp& app = ctx_.app;
@@ -66,8 +70,10 @@ void ExportDialogs::SaveAs() {
     if (caps.saveWem) {
         const nfdu8filteritem_t filter[] = {{"WEM model", "wem"}};
         const std::filesystem::path target = PickSaveTarget(filter);
-        if (!target.empty())
-            LogOutcome("Save WEM", app.Exports().ExportWem(target));
+        if (target.empty())
+            return;
+        app.Edit().PrepareExport();
+        LogOutcome("Save WEM", app.Exports().ExportWem(target));
         return;
     }
     if (caps.saveM3) {
@@ -111,11 +117,12 @@ void ExportDialogs::SaveM3() {
 // ---- Export -------------------------------------------------------------------
 
 void ExportDialogs::ExportWem() {
-    ctx_.app.Edit().SyncIfStale();
     const nfdu8filteritem_t filter[] = {{"WEM model", "wem"}};
     const std::filesystem::path target = PickSaveTarget(filter);
-    if (!target.empty())
-        LogOutcome("Export WEM", ctx_.app.Exports().ExportWem(target));
+    if (target.empty())
+        return;
+    ctx_.app.Edit().PrepareExport();
+    LogOutcome("Export WEM", ctx_.app.Exports().ExportWem(target));
 }
 
 // Save As writes a Warcraft III model back in its own format. This writes a
@@ -123,27 +130,33 @@ void ExportDialogs::ExportWem() {
 // has choices Save As does not: the generation decides both the material
 // vocabulary and the texture container. See mdx_export.h.
 void ExportDialogs::ExportMdx() {
-    ctx_.app.Edit().SyncIfStale();
     const nfdu8filteritem_t filter[] = {{"Warcraft III model", "mdx"}};
-    if (std::filesystem::path target = PickSaveTarget(filter); !target.empty())
-        mdx_.Open(std::move(target));
+    std::filesystem::path target = PickSaveTarget(filter);
+    if (target.empty())
+        return;
+    ctx_.app.Edit().PrepareExport();
+    mdx_.Open(std::move(target));
 }
 
 // The MDX export one game over. See m3_export.h.
 void ExportDialogs::ExportM3() {
-    ctx_.app.Edit().SyncIfStale();
     const nfdu8filteritem_t filter[] = {{"StarCraft II model", "m3"}};
-    if (std::filesystem::path target = PickSaveTarget(filter); !target.empty())
-        m3_.Open(std::move(target));
+    std::filesystem::path target = PickSaveTarget(filter);
+    if (target.empty())
+        return;
+    ctx_.app.Edit().PrepareExport();
+    m3_.Open(std::move(target));
 }
 
 // Out of the Blizzard family: any model WEM reads, lowered to metallic-roughness
 // for Blender and everything else. See gltf_export.h and GLTF_DESIGN.md.
 void ExportDialogs::ExportGltf() {
-    ctx_.app.Edit().SyncIfStale();
     const nfdu8filteritem_t filter[] = {{"glTF binary", "glb"}, {"glTF text", "gltf"}};
-    if (std::filesystem::path target = PickSaveTarget(filter); !target.empty())
-        gltf_.Open(std::move(target));
+    std::filesystem::path target = PickSaveTarget(filter);
+    if (target.empty())
+        return;
+    ctx_.app.Edit().PrepareExport();
+    gltf_.Open(std::move(target));
 }
 
 bool ExportDialogs::OpenForShot(std::string_view dialog) {

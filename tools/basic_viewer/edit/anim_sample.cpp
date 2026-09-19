@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <optional>
 
 namespace whiteout::flakes::edit {
 
@@ -317,12 +318,16 @@ Quaternion SampleQuat(const wem::Clip& clip, const wem::SubTrack& track,
     return SampleTyped<Quaternion>(clip, track, true, window, fallback);
 }
 
-std::vector<u8> SampleChannel(const wem::Document& document, u32 model, const wem::AnimChannel& channel,
-                              const PoseTime& when) {
-    const std::vector<u8> rest = RestValue(channel);
+namespace {
+
+/// @p channel at @p when, or @p outside where the clip it plays in keys none of
+/// it; nothing when no clip keys it at all.
+std::optional<std::vector<u8>> SampleKeyed(const wem::Document& document, u32 model,
+                                           const wem::AnimChannel& channel, const PoseTime& when,
+                                           std::span<const u8> outside) {
     const wem::Clip* owner = ClockOwner(document, model, channel.id);
     if (!owner)
-        return rest;
+        return std::nullopt;
     // A channel on a global loop runs on that loop's clock and no other; one on
     // the sequence timeline plays in the animation the actor is posed in.
     const wem::Clip* source = nullptr;
@@ -332,9 +337,31 @@ std::vector<u8> SampleChannel(const wem::Document& document, u32 model, const we
         source = &document.clips[when.clip];
     const wem::SubTrack* track = source ? FindSubTrack(*source, channel.id) : nullptr;
     if (!track)
-        return rest;
+        return std::vector<u8>(outside.begin(), outside.end());
     return SampleSubTrack(*source, *track, channel.valueType, ClipWindow(*source, when.ms, when.globalMs),
-                          rest);
+                          outside);
+}
+
+} // namespace
+
+std::vector<u8> SampleChannel(const wem::Document& document, u32 model, const wem::AnimChannel& channel,
+                              const PoseTime& when) {
+    const std::vector<u8> rest = RestValue(channel);
+    return SampleKeyed(document, model, channel, when, rest).value_or(rest);
+}
+
+bool SectionDrawn(const wem::Document& document, u32 model, const wem::MeshSection& section,
+                  const wem::AnimChannel* alpha, const PoseTime& when) {
+    // `MdxModelAdapter` reads a keyed geoset alpha as 1 outside its keys and
+    // ignores the static one; only an unkeyed geoset shows the static alpha,
+    // which a hidden section writes as 0.
+    const std::optional<std::vector<u8>> value =
+        alpha && alpha->valueType == wem::geom::AttrType::F32
+            ? SampleKeyed(document, model, *alpha, when, Bytes(1.0f))
+            : std::nullopt;
+    if (!value)
+        return !wem::hasFlag(section.flags, wem::SectionFlags::Hidden);
+    return value->size() == sizeof(f32) && Load<f32>(value->data()) > 0.0f;
 }
 
 u32 MdxNodeFlags(const wem::Node& node) {

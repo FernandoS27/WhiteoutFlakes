@@ -12,6 +12,7 @@
 // ============================================================================
 
 #include "edit/anim_edits.h"
+#include "edit/extent_edits.h"
 #include "edit/material_edits.h"
 #include "edit/node_edits.h"
 #include "whiteout/flakes/types.h"
@@ -30,7 +31,7 @@ using EditStep =
     std::variant<NodeRestEdit, NodePropsEdit, NodeAddEdit, NodeRemoveEdit, NodeLinkEdit,
                  MaterialAddEdit, MaterialBindEdit, MaterialRenameEdit, MaterialValueEdit,
                  MaterialRemoveEdit, SectionMaterialEdit, TextureAddEdit, TextureValueEdit,
-                 TextureRemoveEdit, AnimEdit, ClipAddEdit, ClipRemoveEdit>;
+                 TextureRemoveEdit, AnimEdit, ClipAddEdit, ClipRemoveEdit, ExtentEdit>;
 
 /// True for an edit that changed nothing — a drag that ended where it started,
 /// a field re-typed to the value it held. Never journalled.

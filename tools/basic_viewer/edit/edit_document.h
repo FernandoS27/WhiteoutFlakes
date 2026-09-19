@@ -52,7 +52,8 @@ public:
     /// The active document's buffer, or null while it is in Preview mode.
     edit::EditSession* Session();
     const edit::EditSession* Session() const;
-    /// What the entry (or the last one) reported, for the ribbon's status line.
+    /// What the entry, or the last command since, reported, for the ribbon's
+    /// status line.
     const std::string& Status() const {
         return status_;
     }
@@ -97,6 +98,16 @@ public:
     /// A rebuild before something that must not see a stale picture: pressing
     /// Play, saving, exporting.
     void SyncIfStale();
+
+    // ---- Extents (extent_edits.h) ----
+    /// Tools ▸ Recompute Extents: measure every bound the model states again,
+    /// journalled as one edit, and say what came of it in @ref Status. False
+    /// when nothing moved, or there is no buffer.
+    bool RecomputeExtents();
+    /// What every write of the buffer calls first — Save As and each export:
+    /// the extents recomputed, then the actor rebuilt if that or an earlier edit
+    /// left it behind, since the exports that convert read the actor.
+    void PrepareExport();
     /// One frame of the auto-rebuild timer, and the rest-pose flag the Nodes
     /// workspace holds the actor at. Called outside the ImGui frame — it can
     /// destroy and respawn the actor the frame would otherwise be reading.

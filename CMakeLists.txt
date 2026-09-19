@@ -1951,6 +1951,8 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/basic_viewer/edit/anim_edits.cpp
     tools/basic_viewer/edit/anim_curves.cpp
     tools/basic_viewer/edit/anim_sample.cpp
+    # Recompute Extents, which every export of the buffer runs first.
+    tools/basic_viewer/edit/extent_edits.cpp
     tools/basic_viewer/edit/edit_document.cpp
     # The UI: the frame and its panels, and the widgets they share.
     tools/basic_viewer/ui/viewer_ui.cpp

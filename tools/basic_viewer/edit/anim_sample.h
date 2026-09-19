@@ -76,6 +76,14 @@ struct PoseTime {
 std::vector<u8> SampleChannel(const wem::Document& document, u32 model, const wem::AnimChannel& channel,
                               const PoseTime& when);
 
+/// Whether the renderer draws the geoset `toMdx` writes of @p section at
+/// @p when: its alpha is above zero. @p alpha is the section's Alpha channel, or
+/// null. Where a clip keys it, it is read as `SampleChannel` reads a transform,
+/// and as 1 in an animation that keys none of it; keyed nowhere, the section is
+/// drawn unless it is hidden.
+bool SectionDrawn(const wem::Document& document, u32 model, const wem::MeshSection& section,
+                  const wem::AnimChannel* alpha, const PoseTime& when);
+
 /// Every node's pose at @p when, composed parents first as `MdxHierarchy`
 /// composes them, don't-inherit flags included and billboarding left out: it
 /// depends on the camera, not the animation.

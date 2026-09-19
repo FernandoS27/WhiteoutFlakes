@@ -11,7 +11,7 @@
 // d3-equip, wow-customize, dialog-mdx, dialog-m3, dialog-gltf, dialog-saveas,
 // dialog-saveas-mdl, dialog-m3save, dialog-wem, edit-view, edit-view-camera,
 // edit-view-nodes, edit-view-anim, edit-view-geosets (geoset 0 hidden),
-// edit-nodes,
+// edit-extents (after Recompute Extents), edit-nodes,
 // edit-nodes-selected, edit-nodes-xray, edit-nodes-inspect, edit-nodes-emitter,
 // edit-nodes-collision, edit-nodes-camera, edit-nodes-list, edit-nodes-create,
 // edit-materials,

@@ -35,7 +35,7 @@ void MenuBar::BuildStrip() {
             ctx_.app.Explorer().SetOpen(explorerOpen);
         if (ImGui::MenuItem(i18n::tr("menu.settings")))
             settings_.Open();
-        // Manage Animations, in every Edit Mode workspace
+        // Manage Animations and Recompute Extents, in every Edit Mode workspace
         // (EDIT_MODE_ANIMATIONS_DESIGN.md §7.1).
         if (ctx_.app.Documents().ActiveState().mode == ViewerMode::Edit) {
             bool open = animationManager_.IsOpen();
@@ -45,6 +45,8 @@ void MenuBar::BuildStrip() {
                 else
                     animationManager_.Close();
             }
+            if (ImGui::MenuItem(i18n::tr("menu.tools.recompute_extents")))
+                ctx_.app.Edit().RecomputeExtents();
         }
         ImGui::Separator();
         ImGui::MenuItem(i18n::tr("menu.debug.log_console"), nullptr, &showLogConsole_);

@@ -858,6 +858,12 @@ void Ribbon::BuildToolsGroup() {
                     animationManager_.Open();
             }
             Tip("ribbon.animations.tip");
+            // Beside it for the same reason: the extents are the whole model's,
+            // and an edit in any workspace can move them. Save As and Export
+            // run it on their own before they write.
+            if (ui::RibbonButton("##extentsbtn", ui::Icon::Extents, i18n::tr("ribbon.extents")))
+                ctx_.app.Edit().RecomputeExtents();
+            Tip("ribbon.extents.tip");
         }
     });
 }

@@ -3,6 +3,7 @@
 #include "documents/document_loader.h"
 #include "documents/document_manager.h"
 #include "documents/playback_controller.h"
+#include "edit/extent_edits.h"
 #include "io/wem/wem_export.h"
 #include "io/wem/wem_import.h"
 #include "io/wem/wem_profiles.h"
@@ -491,6 +492,34 @@ void EditService::SyncIfStale() {
     if (!doc || !doc->state.edit || !doc->state.edit->Stale())
         return;
     RebuildActor(*doc);
+}
+
+bool EditService::RecomputeExtents() {
+    edit::EditSession* session = Session();
+    if (!session)
+        return false;
+    const auto started = std::chrono::steady_clock::now();
+    const u32 model = session->ModelIndex();
+    const bool changed = session->Commit(edit::RecomputeExtents(session->Document(), model));
+    const f32 ms = std::chrono::duration_cast<std::chrono::duration<f32, std::milli>>(
+                       std::chrono::steady_clock::now() - started)
+                       .count();
+    char line[256];
+    if (changed)
+        std::snprintf(line, sizeof(line), i18n::tr("edit.extents.done"),
+                      static_cast<int>(edit::ListTimelineClips(session->Document(), model).animations.size()));
+    else
+        std::snprintf(line, sizeof(line), "%s", i18n::tr("edit.extents.current"));
+    status_ = line;
+    std::printf("[viewer] %s (%.1f ms)\n", status_.c_str(), static_cast<double>(ms));
+    return changed;
+}
+
+void EditService::PrepareExport() {
+    if (!Session())
+        return;
+    RecomputeExtents();
+    SyncIfStale();
 }
 
 void EditService::Tick(f32 dt) {

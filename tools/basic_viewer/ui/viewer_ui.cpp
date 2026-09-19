@@ -274,6 +274,14 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
         viewportMenu_.HoldOpenForShot(submenu);
         return true;
     }
+    // Recompute Extents through the ribbon's own call: the status line says
+    // what it did, and Undo lights when it changed something.
+    if (panel == "edit-extents") {
+        if (!app.Edit().Enter())
+            return false;
+        app.Edit().RecomputeExtents();
+        return true;
+    }
     if (panel == "settings-general") {
         settings_.ShowGeneralForShot();
         return true;

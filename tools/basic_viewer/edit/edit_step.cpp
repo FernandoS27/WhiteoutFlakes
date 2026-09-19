@@ -62,6 +62,7 @@ bool RenumbersNodes(const EditStep& edit) {
                           [](const AnimEdit&) { return false; },
                           [](const ClipAddEdit&) { return false; },
                           [](const ClipRemoveEdit&) { return false; },
+                          [](const ExtentEdit&) { return false; },
                       },
                       edit);
 }
@@ -85,6 +86,7 @@ bool RenumbersMaterials(const EditStep& edit) {
                           [](const AnimEdit&) { return false; },
                           [](const ClipAddEdit&) { return false; },
                           [](const ClipRemoveEdit&) { return false; },
+                          [](const ExtentEdit&) { return false; },
                       },
                       edit);
 }
@@ -108,6 +110,7 @@ bool RenumbersClips(const EditStep& edit) {
                           [](const AnimEdit&) { return false; },
                           [](const ClipAddEdit&) { return true; },
                           [](const ClipRemoveEdit&) { return true; },
+                          [](const ExtentEdit&) { return false; },
                       },
                       edit);
 }

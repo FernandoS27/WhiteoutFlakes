@@ -548,6 +548,40 @@ void DrawScaleBoxes(ImDrawList* dl, ImVec2 c, f32 s, ImU32 col) {
     dl->AddTriangleFilled(tip, ImVec2(tip.x - head, tip.y), ImVec2(tip.x, tip.y + head), col);
 }
 
+/// Corner brackets round a solid box: a model and the bounds it is measured to,
+/// framed the way a viewfinder frames what it measures.
+void DrawExtents(ImDrawList* dl, ImVec2 c, f32 s, ImU32 col) {
+    const f32 th = Stroke(s);
+    const f32 r = s * kUnit;
+    const f32 arm = s * 0.12f;
+    for (const f32 sx : {-1.0f, 1.0f}) {
+        for (const f32 sy : {-1.0f, 1.0f}) {
+            dl->PathLineTo(ImVec2(c.x + sx * r, c.y + sy * (r - arm)));
+            dl->PathLineTo(ImVec2(c.x + sx * r, c.y + sy * r));
+            dl->PathLineTo(ImVec2(c.x + sx * (r - arm), c.y + sy * r));
+            dl->PathStroke(col, ImDrawFlags_None, th);
+        }
+    }
+    // The box's three faces, each pulled in toward its own middle: in one colour
+    // the gaps between them are the only way to draw its edges.
+    const f32 b = s * 0.21f;
+    const f32 w = b * 0.866f;
+    const ImVec2 top(c.x, c.y - b);
+    const ImVec2 bottom(c.x, c.y + b);
+    const ImVec2 upperLeft(c.x - w, c.y - b * 0.5f);
+    const ImVec2 upperRight(c.x + w, c.y - b * 0.5f);
+    const ImVec2 lowerLeft(c.x - w, c.y + b * 0.5f);
+    const ImVec2 lowerRight(c.x + w, c.y + b * 0.5f);
+    const auto face = [&](ImVec2 p0, ImVec2 p1, ImVec2 p2, ImVec2 p3) {
+        const ImVec2 mid((p0.x + p1.x + p2.x + p3.x) * 0.25f, (p0.y + p1.y + p2.y + p3.y) * 0.25f);
+        const auto in = [&](ImVec2 p) { return ImVec2(p.x + (mid.x - p.x) * 0.26f, p.y + (mid.y - p.y) * 0.26f); };
+        dl->AddQuadFilled(in(p0), in(p1), in(p2), in(p3), col);
+    };
+    face(top, upperRight, c, upperLeft);
+    face(c, upperRight, lowerRight, bottom);
+    face(c, bottom, lowerLeft, upperLeft);
+}
+
 /// One transport triangle, pointing along @p dir (+1 right, -1 left), its point
 /// at @p tipX.
 void FillArrow(ImDrawList* dl, f32 tipX, f32 cy, f32 len, f32 half, f32 dir, ImU32 col) {
@@ -815,6 +849,9 @@ void DrawIcon(ImDrawList* dl, Icon icon, ImVec2 centre, f32 size, ImU32 col) {
         break;
     case Icon::Scale:
         DrawScaleBoxes(dl, centre, size, col);
+        break;
+    case Icon::Extents:
+        DrawExtents(dl, centre, size, col);
         break;
     case Icon::Stop:
     case Icon::GoStart:

@@ -80,6 +80,7 @@ enum class Icon {
     Purge,    ///< A bin with a sweep line, so it does not read as Delete's.
     Animation, ///< A figure in mid-stride: a model in motion.
     Scale,    ///< A box in the corner of a larger one, an arrow between them.
+    Extents,  ///< Corner brackets round a solid box: a model and its bounds.
     // A timeline's transport, beside Play and Pause, in 3ds Max's shapes.
     Stop,        ///< A square.
     GoStart,     ///< A bar, then two triangles pointing at it.
