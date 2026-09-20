@@ -570,16 +570,13 @@ void Ribbon::BuildSkinToolGroup() {
             edit::SkinTool tool;
             bool built;
         };
-        // Select and Pose are built; Paint and Envelopes arrive with SK4, and
-        // are drawn disabled rather than left out, so the group's shape does
-        // not move under the user when they land.
         static constexpr std::array<Tool, 4> kTools = {{
             {"##skin.tool.select", ui::Icon::Pointer, "skin.tool.select", "skin.tool.select.tip",
              edit::SkinTool::Select, true},
             {"##skin.tool.paint", ui::Icon::Paint, "skin.tool.paint", "skin.tool.paint.tip",
-             edit::SkinTool::Paint, false},
+             edit::SkinTool::Paint, true},
             {"##skin.tool.envelope", ui::Icon::Envelope, "skin.tool.envelopes",
-             "skin.tool.envelopes.tip", edit::SkinTool::Envelopes, false},
+             "skin.tool.envelopes.tip", edit::SkinTool::Envelopes, true},
             {"##skin.tool.pose", ui::Icon::Pose, "skin.tool.pose", "skin.tool.pose.tip",
              edit::SkinTool::Pose, true},
         }};
@@ -623,8 +620,7 @@ void Ribbon::BuildSkinSelectionGroup() {
         ui::RibbonRow("");
         SkinCommandRow({{"skin.select.shrink", any, &SkinOverlay::Shrink},
                         {"skin.select.bybone", bone, &SkinOverlay::SelectByBone},
-                        // Mirror is SK4's.
-                        {"skin.select.mirror", false, nullptr}},
+                        {"skin.select.mirror", any, &SkinOverlay::SelectMirror}},
                        w, skinOverlay_);
         ImGui::SameLine();
         BuildSkinSets(w);
@@ -818,9 +814,8 @@ void Ribbon::BuildSkinGenerateGroup() {
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
             ImGui::SetTooltip("%s", i18n::tr("skin.generate.auto.tip"));
         if (ImGui::BeginPopup("##skin.auto.method")) {
-            ImGui::BeginDisabled();
-            ImGui::MenuItem(i18n::tr("skin.generate.envelopes"));
-            ImGui::EndDisabled();
+            if (ImGui::MenuItem(i18n::tr("skin.generate.envelopes")))
+                skinOverlay_.ApplyEnvelopeWeights();
             if (ImGui::MenuItem(i18n::tr("skin.generate.rigidisland")))
                 skinOverlay_.RigidPerIsland(skinSplitIslands_);
             ImGui::Checkbox(i18n::tr("skin.generate.splitislands"), &skinSplitIslands_);
@@ -830,14 +825,21 @@ void Ribbon::BuildSkinGenerateGroup() {
             ImGui::EndDisabled();
             ImGui::EndPopup();
         }
-        ImGui::BeginDisabled();
         const f32 w = ColumnWidth(kKeys.data(), static_cast<i32>(kKeys.size()));
+        const bool picked = session && !session->SkinPicks().Empty();
+        const bool copied = skinOverlay_.HasClipboard();
         ui::BeginRibbonRows(2, 0.0f);
         ui::RibbonRow("");
-        SkinButtonRow({"skin.generate.mirror", "skin.generate.copy", "skin.generate.paste"}, w);
+        SkinCommandRow({{"skin.generate.mirror", session != nullptr, &SkinOverlay::MirrorWeights},
+                        {"skin.generate.copy", picked, &SkinOverlay::CopyWeights},
+                        {"skin.generate.paste", picked && copied, &SkinOverlay::PasteWeights}},
+                       w, skinOverlay_);
         ui::RibbonRow("");
-        SkinButtonRow({"skin.generate.transfer", "skin.generate.tolods"}, w);
-        ImGui::EndDisabled();
+        SkinCommandRow({{"skin.generate.pastenearest", picked && copied,
+                         &SkinOverlay::PasteNearestWeights},
+                        {"skin.generate.tolods", session != nullptr,
+                         &SkinOverlay::TransferToLods}},
+                       w, skinOverlay_);
         // New Part is SK3's and is not part of that disabled run: it arms the
         // next click rather than running now, and stays lit while it waits
         // (§9.2).

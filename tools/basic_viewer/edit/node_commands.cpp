@@ -1,5 +1,7 @@
 #include "edit/node_commands.h"
 
+#include "edit/node_emphasis.h" // kMaxHierarchyRadius, which the setter clamps to
+
 #include <algorithm>
 
 namespace whiteout::flakes::edit {
@@ -216,6 +218,40 @@ void FreezeSelected(NodeViewOptions& view, NodeSelection& selection) {
 
 void UnfreezeAll(NodeViewOptions& view) {
     view.frozen.Clear();
+}
+
+void SetSkeletonDepth(NodeViewOptions& view, SkeletonDepth depth) {
+    view.depth = depth;
+}
+
+void CycleDepth(NodeViewOptions& view) {
+    switch (view.depth) {
+    case SkeletonDepth::Occlude:
+        view.depth = SkeletonDepth::Ghost;
+        return;
+    case SkeletonDepth::Ghost:
+        view.depth = SkeletonDepth::Always;
+        return;
+    case SkeletonDepth::Always:
+        view.depth = SkeletonDepth::Occlude;
+        return;
+    }
+}
+
+void SetNodeDetail(NodeViewOptions& view, NodeDetail detail) {
+    view.detail = detail;
+}
+
+void SetHierarchyRadius(NodeViewOptions& view, u32 hops) {
+    view.hierarchyRadius = static_cast<u8>(std::min<u32>(hops, kMaxHierarchyRadius));
+}
+
+void SetDimUnrelated(NodeViewOptions& view, bool dim) {
+    view.dimUnrelated = dim;
+}
+
+void SetIsolateFocus(NodeViewOptions& view, bool isolate) {
+    view.isolateFocus = isolate;
 }
 
 } // namespace whiteout::flakes::edit

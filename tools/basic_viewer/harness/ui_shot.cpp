@@ -52,6 +52,19 @@ i32 RunUiShot(ViewerApp& app, const UiShotOptions& options) {
     app.Playback().SetPaused(true);
     app.SetSceneHiddenForCapture(!editWorkspace);
 
+    // The pointer, posted as an ImGui event before every frame that is about
+    // to be built. Every frame rather than once: the backend owns `MousePos`
+    // at `NewFrame` and adds nothing of its own only because the window is
+    // never focused, which is a fact about the harness and not a promise.
+    //
+    // It has to be in place well before the capture, because a hover takes two
+    // frames to appear: one picks what is under the pointer, the next draws
+    // the ring and the plate for it.
+    const auto placePointer = [&] {
+        if (options.pointer)
+            ImGui::GetIO().AddMousePosEvent(options.pointer->x, options.pointer->y);
+    };
+
     auto& service = app.Service();
     auto& pipeline = service.Pipeline();
     const auto deadline = std::chrono::steady_clock::now() + kSettleTimeout;
@@ -59,6 +72,7 @@ i32 RunUiShot(ViewerApp& app, const UiShotOptions& options) {
     i32 quiet = 0;
     i32 frames = 0;
     while (quiet < kQuietFrames && std::chrono::steady_clock::now() < deadline) {
+        placePointer();
         app.Tick(0.0f);
         const u64 activity = service.AssetActivityCounter();
         quiet = (activity == lastActivity && !app.Tasks().Busy()) ? quiet + 1 : 0;
@@ -71,6 +85,7 @@ i32 RunUiShot(ViewerApp& app, const UiShotOptions& options) {
     }
 
     pipeline.EnableFrameCapture(true);
+    placePointer();
     app.Tick(0.0f);
     if (auto* dev = pipeline.Gfx())
         dev->WaitIdle();

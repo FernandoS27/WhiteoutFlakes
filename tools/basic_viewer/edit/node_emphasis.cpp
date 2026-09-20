@@ -76,6 +76,19 @@ void ComputeEmphasis(const wem::NodeTree& tree, const NodeSelection& selection, 
         (*out)[hovered] = NodeEmphasis::Focus;
         spread({hovered});
     }
+
+    // `dimUnrelated` off says the far half of the rig should read like the near
+    // half, so there is simply no Rest tier to hand out — every reader below
+    // gets the answer without learning the option exists.
+    //
+    // Isolate is the exception, and it has to be: it removes exactly the Rest
+    // tier, so collapsing under it would leave the key doing nothing at all.
+    // Asked to stop dimming and to hide, hiding wins — it is the one the user
+    // is holding a key down for.
+    if (!view.dimUnrelated && !view.isolateFocus)
+        for (NodeEmphasis& tier : *out)
+            if (tier == NodeEmphasis::Rest)
+                tier = NodeEmphasis::Near;
 }
 
 } // namespace whiteout::flakes::edit

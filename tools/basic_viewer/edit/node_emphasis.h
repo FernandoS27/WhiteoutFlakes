@@ -47,4 +47,16 @@ inline constexpr u8 kMaxHierarchyRadius = 2;
 void ComputeEmphasis(const wem::NodeTree& tree, const NodeSelection& selection, u32 hovered,
                      const NodeViewOptions& view, std::vector<NodeEmphasis>* out);
 
+/// Whether focus mode takes a node out of the view entirely (§4) — out of the
+/// draw and out of the picking, which are the same one line in the overlay.
+///
+/// Hand it the tier from the PICK pass, never the drawn one: isolate answers
+/// to the selection, so a pointer sweeping the viewport cannot pull the rig
+/// back a node at a time. The rule that keeps the mode from locking itself on
+/// is the one above rather than a check here — with nothing focused there is
+/// no Rest tier for this to remove.
+inline bool IsolatedAway(const NodeViewOptions& view, NodeEmphasis pickTier) {
+    return view.isolateFocus && pickTier == NodeEmphasis::Rest;
+}
+
 } // namespace whiteout::flakes::edit

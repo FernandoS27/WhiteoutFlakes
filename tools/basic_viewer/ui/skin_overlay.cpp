@@ -14,6 +14,7 @@
 #include "renderer/model/model_instance.h"
 #include "renderer/render_service.h"
 #include "renderer/scene_manager.h"
+#include "renderer/scene_overlay.h"
 #include "ui/ui_context.h"
 #include "ui/ui_layout.h"
 #include "ui/ui_metrics.h"
@@ -21,9 +22,11 @@
 #include "imgui_gizmo.h"
 
 #include <whiteout/models/wem/skinning/generate.h>
+#include <whiteout/models/wem/skinning/mirror.h>
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <cstring>
 #include <limits>
 #include <string>
@@ -884,6 +887,13 @@ void SkinOverlay::Build() {
         trail_.clear();
         cast_.Clear();
         frame_.Clear();
+        // A stroke and an envelope preview are in flight exactly as the hand
+        // pose is: neither is in the journal, so leaving without putting them
+        // back would leave a half-painted model no undo could reach (§7.2).
+        if (session && stroke_)
+            CancelStroke();
+        if (session && envelopePreview_)
+            CancelEnvelopePreview();
         // The overrides go with the workspace: a hand pose is not what another
         // workspace should be looking at (§11.2).
         if (posedActor_ && session)
@@ -906,13 +916,28 @@ void SkinOverlay::Build() {
     ImGuiIO& io = ImGui::GetIO();
     // Alt+left falls through to the camera, which pans with it (§2.6).
     const bool blocked = io.WantCaptureMouse || io.KeyAlt;
-    if (session->SkinTools().tool == edit::SkinTool::Pose) {
+    switch (session->SkinTools().tool) {
+    case edit::SkinTool::Pose:
         // The Pose tool owns the left button: nothing it does selects, so the
         // marquee and the click pick never run under it (§2.6).
         wantsMouse_ = RunPoseTool(*session, blocked) || (!blocked && !io.WantCaptureMouse);
         hoverMesh_ = hoverPoint_ = kNone;
-    } else {
+        break;
+    case edit::SkinTool::Paint:
+        // Paint owns it too. The hover dot goes: the ring under the pointer is
+        // what says where the brush is, and a dab casts its own ray for the
+        // point it walks out from.
+        wantsMouse_ = RunPaintTool(*session, blocked) || (!blocked && !io.WantCaptureMouse);
+        hoverMesh_ = hoverPoint_ = kNone;
+        break;
+    case edit::SkinTool::Envelopes:
+        wantsMouse_ = RunEnvelopeTool(*session, blocked) || (!blocked && !io.WantCaptureMouse);
+        hoverMesh_ = hoverPoint_ = kNone;
+        break;
+    case edit::SkinTool::Select:
+    default:
         Interact(*session, blocked);
+        break;
     }
     DrawHover();
     Publish(true);
@@ -1880,6 +1905,768 @@ void SkinOverlay::DeleteSet(const std::string& name) {
     for (wem::Mesh& mesh : model.meshes)
         mesh.attributes.remove(layer, wem::geom::Domain::Vertex);
     session->Commit(edit::MakeSkinSetupEdit(model, std::move(capture)));
+}
+
+// ============================================================================
+// The brush (§7.1-7.3)
+// ============================================================================
+
+namespace {
+
+constexpr ImU32 kBrushRing = IM_COL32(255, 220, 120, 210);
+constexpr ImU32 kBrushCore = IM_COL32(255, 220, 120, 70);
+/// A dab every quarter of the radius along the path (§7.2).
+constexpr f32 kDabSpacing = 0.25f;
+/// The envelope's two outlines, and a handle (§8.2).
+constexpr ImU32 kHandle = IM_COL32(255, 210, 90, 255);
+constexpr ImU32 kHandleHot = IM_COL32(255, 255, 255, 255);
+constexpr f32 kHandleRadius = 5.0f;
+/// How many segments a ring of the capsule is drawn with.
+constexpr u32 kRingSteps = 24;
+
+Vector4f InnerColour() {
+    return Vector4f{1.0f, 0.78f, 0.25f, 1.0f};
+}
+Vector4f OuterColour() {
+    return Vector4f{0.35f, 0.72f, 1.0f, 1.0f};
+}
+
+/// The half of a line the model hides is a SECOND draw at a dimmer colour, not
+/// an alpha: the line PSO does not blend (scene_overlay.h), so an alpha of 0.28
+/// draws at full brightness and the ghost is no fainter than the line.
+Vector4f Ghost(const Vector4f& colour) {
+    constexpr f32 kGhost = 0.35f;
+    return Vector4f{colour.x * kGhost, colour.y * kGhost, colour.z * kGhost, colour.w};
+}
+
+} // namespace
+
+edit::BrushMode SkinOverlay::ModeNow(const edit::BrushState& brush, bool ctrl, bool shift) {
+    // Shift smooths and Ctrl subtracts while held, whatever the mode (§7.2).
+    // Shift wins, because a smooth is the gesture a user reaches for mid-stroke
+    // and Ctrl is also the selection's modifier.
+    if (shift)
+        return edit::BrushMode::Smooth;
+    if (!ctrl)
+        return brush.mode;
+    switch (brush.mode) {
+    case edit::BrushMode::Subtract:
+        return edit::BrushMode::Add;
+    case edit::BrushMode::Select:
+        return edit::BrushMode::Select;
+    default:
+        break;
+    }
+    return edit::BrushMode::Subtract;
+}
+
+std::span<const Vector3f> SkinOverlay::BrushNormals(u32 mesh) {
+    if (!cast_.Ready(mesh))
+        return {};
+    const edit::SkinMeshCast& made = cast_.Of(mesh);
+    if (brushNormalsMesh_ != mesh || brushNormalsKey_ != pose_.key) {
+        brushNormals_ = edit::PosedNormals(made.posed, made.triangleVertex);
+        brushNormalsMesh_ = mesh;
+        brushNormalsKey_ = pose_.key;
+    }
+    return brushNormals_;
+}
+
+void SkinOverlay::DabAtHit(edit::EditSession& session, const edit::SkinHit& hit, bool ctrl,
+                           bool shift) {
+    const edit::BrushState& brush = session.SkinTools().brush;
+    // A stroke stays on the mesh it began on: a dab that slipped onto the body
+    // behind an arm would paint what the user was not pointing at.
+    if (strokeMesh_ != kNone && hit.mesh != strokeMesh_)
+        return;
+    if (!cast_.Ready(hit.mesh))
+        return;
+
+    // The world radius, from the pixels at the depth of the hit (§7.1).
+    const Vector3f at = ::whiteout::transform_point(hit.position, toRender_);
+    const f32 perUnit = tools::PixelsPerUnit(camera_, at);
+    const f32 radius = perUnit > 0.0f ? brush.radiusPixels / perUnit : 0.0f;
+    if (!(radius > 0.0f))
+        return;
+
+    // The spacing is measured in the WORLD, so a slow drag and a fast one lay
+    // down the same amount (§7.2).
+    if (!strokeFirst_) {
+        const Vector3f gap{hit.position.x - strokeAt_.x, hit.position.y - strokeAt_.y,
+                           hit.position.z - strokeAt_.z};
+        if (gap.length() < radius * kDabSpacing)
+            return;
+    }
+    strokeAt_ = hit.position;
+    strokeFirst_ = false;
+    strokeMesh_ = hit.mesh;
+
+    const std::span<const skinning::PointTable> points = session.AllPoints();
+    if (hit.mesh >= points.size())
+        return;
+    const edit::BrushDab dab =
+        edit::DabAt(points[hit.mesh], cast_.Of(hit.mesh).posed,
+                    brush.frontFacesOnly ? BrushNormals(hit.mesh) : std::span<const Vector3f>{},
+                    hit.point, hit.position, radius, brush, EyeInDocument());
+    if (dab.empty())
+        return;
+
+    const edit::BrushMode mode = ModeNow(brush, ctrl, shift);
+    if (mode == edit::BrushMode::Select) {
+        // A dab of Select changes the SELECTION and not the document, so it is
+        // neither captured nor journalled (§7.1).
+        const std::vector<u32> vertices = edit::VerticesOfPoints(points[hit.mesh], dab.points);
+        strokeSelected_.insert(strokeSelected_.end(), vertices.begin(), vertices.end());
+        return;
+    }
+
+    wem::Model& mdl = session.Document().models[session.ModelIndex()];
+    edit::SkinOpRequest request;
+    request.bone = session.PrimaryBone();
+    request.value = brush.target;
+    if (request.bone == wem::kInvalidNode)
+        return;
+
+    edit::CaptureDab(strokeCapture_, mdl, hit.mesh, points, dab);
+    strokeResult_ += edit::WriteDab(mdl, hit.mesh, points, dab, mode, request, brush.limit);
+
+    // Symmetry: the same dab through §7.5's maps, on the mirrored bone (§7.1).
+    if (brush.symmetry && !strokeMirror_.empty()) {
+        edit::BrushDab other;
+        for (std::size_t i = 0; i < dab.points.size(); ++i) {
+            const u32 point = dab.points[i];
+            const u32 twin = point < strokeMirror_.size() ? strokeMirror_[point] : ~0u;
+            if (twin == wem::kInvalidIndex || twin >= points[hit.mesh].pointCount)
+                continue;
+            other.points.push_back(twin);
+            other.strength.push_back(dab.strength[i]);
+        }
+        edit::SkinOpRequest mirrored = request;
+        if (request.bone < strokeBones_.size() &&
+            strokeBones_[request.bone].node != wem::kInvalidNode)
+            mirrored.bone = strokeBones_[request.bone].node;
+        if (!other.empty()) {
+            edit::CaptureDab(strokeCapture_, mdl, hit.mesh, points, other);
+            strokeResult_ +=
+                edit::WriteDab(mdl, hit.mesh, points, other, mode, mirrored, brush.limit);
+        }
+    }
+
+    // The picture follows the stroke (§7.2): the live skin now, and the cast
+    // refit because the write moved the posed mesh under the brush (§7.3).
+    //
+    // The GENERATION moves and the revision does not, exactly as the weight
+    // slider's live write does it: the stroke is one entry, and the heat, the
+    // count and the posed cast all follow the generation.
+    session.MarkWritten();
+    const u32 meshes[1]{hit.mesh};
+    SendLiveSkin(meshes);
+    castAt_ = ImVec2(-1.0f, -1.0f);
+}
+
+void SkinOverlay::EndStroke(edit::EditSession& session) {
+    stroke_ = false;
+    if (!strokeSelected_.empty()) {
+        edit::SkinSelection& picks = session.SkinPicks();
+        ImGuiIO& io = ImGui::GetIO();
+        if (!io.KeyCtrl && !io.KeyShift)
+            picks.Clear();
+        if (strokeMesh_ != kNone) {
+            if (io.KeyCtrl) {
+                for (const u32 vertex : strokeSelected_)
+                    picks.Of(strokeMesh_).Remove(vertex);
+            } else {
+                picks.Of(strokeMesh_).AddAll(strokeSelected_);
+                picks.primaryMesh = strokeMesh_;
+                picks.primaryVertex = strokeSelected_.front();
+            }
+        }
+        strokeSelected_.clear();
+        strokeCapture_ = {};
+        return;
+    }
+    if (strokeCapture_.empty()) {
+        strokeCapture_ = {};
+        return;
+    }
+    wem::Model& mdl = session.Document().models[session.ModelIndex()];
+    edit::SkinEdit stroke = edit::MakeSkinEdit(mdl, std::move(strokeCapture_));
+    strokeCapture_ = {};
+    lastResult_ = strokeResult_;
+    lastOp_ = edit::SkinOp::Set;
+    if (stroke.empty())
+        return;
+    // One entry for the whole stroke, however many dabs it was (§7.2).
+    const std::vector<u32> meshes = MeshesOf(stroke);
+    session.Commit(std::move(stroke));
+    SendLiveSkin(meshes);
+}
+
+void SkinOverlay::CancelStroke() {
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    stroke_ = false;
+    strokeSelected_.clear();
+    if (!session || strokeCapture_.empty()) {
+        strokeCapture_ = {};
+        return;
+    }
+    wem::Model& mdl = session->Document().models[session->ModelIndex()];
+    edit::RestoreSkin(mdl, strokeCapture_);
+    std::vector<u32> meshes;
+    for (const edit::SkinCapture::MeshEntry& entry : strokeCapture_.meshes)
+        meshes.push_back(entry.mesh);
+    strokeCapture_ = {};
+    session->MarkWritten();
+    SendLiveSkin(meshes);
+}
+
+bool SkinOverlay::RunPaintTool(edit::EditSession& session, bool blocked) {
+    ImGuiIO& io = ImGui::GetIO();
+    const edit::BrushState& brush = session.SkinTools().brush;
+    const ImVec2 mouse = io.MousePos;
+
+    // The ring IS the brush: its radius is in pixels, so this is the whole of
+    // what the setting means (§7.1).
+    if (!blocked && ImGui::IsMousePosValid()) {
+        ImDrawList* dl = ImGui::GetBackgroundDrawList();
+        dl->AddCircleFilled(mouse, brush.radiusPixels, kBrushCore, 32);
+        dl->AddCircle(mouse, brush.radiusPixels, kBrushRing, 32, 1.6f);
+    }
+
+    if (stroke_ && ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
+        CancelStroke();
+        return true;
+    }
+    if (!stroke_) {
+        if (blocked || !ImGui::IsMouseClicked(ImGuiMouseButton_Left))
+            return !blocked;
+        if (session.PrimaryBone() == wem::kInvalidNode &&
+            brush.mode != edit::BrushMode::Select)
+            return !blocked;
+        stroke_ = true;
+        strokeFirst_ = true;
+        strokeMesh_ = kNone;
+        strokeCapture_ = {};
+        strokeResult_ = {};
+        strokeSelected_.clear();
+        strokeMirror_.clear();
+        strokeBones_.clear();
+        if (brush.symmetry) {
+            // Built once at the press: each map is a walk over the whole mesh,
+            // and a stroke is fifty dabs (§7.5).
+            const wem::Model& mdl = session.Document().models[session.ModelIndex()];
+            strokeBones_ = skinning::BuildBoneMirror(
+                mdl.nodes, static_cast<skinning::MirrorAxis>(session.SkinTools().mirrorAxis));
+        }
+    }
+
+    const wem::Model& mdl = session.Document().models[session.ModelIndex()];
+    const std::span<const skinning::PointTable> points = session.AllPoints();
+    if (ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
+        Vector3f origin, direction;
+        tools::ScreenToRay(camera_, mouse, &origin, &direction);
+        const edit::SkinHit hit =
+            edit::PickSkin(mdl, cast_, points, toRender_, origin, direction, pickable_);
+        if (hit.Hit()) {
+            if (session.SkinTools().brush.symmetry && strokeMirror_.empty() &&
+                hit.mesh < points.size()) {
+                strokeMirror_ = skinning::BuildPointMirrorTopology(
+                    mdl.meshes[hit.mesh], points[hit.mesh],
+                    static_cast<skinning::MirrorAxis>(session.SkinTools().mirrorAxis));
+            }
+            DabAtHit(session, hit, io.KeyCtrl, io.KeyShift);
+        }
+        return true;
+    }
+    EndStroke(session);
+    return true;
+}
+
+// ============================================================================
+// Copy, Paste, Mirror and Transfer (§7.4-7.6)
+// ============================================================================
+
+void SkinOverlay::CopyWeights() {
+    const edit::EditSession* session = ctx_.app.Edit().Session();
+    if (!session)
+        return;
+    clipboard_ = edit::CopySkin(session->Document().models[session->ModelIndex()],
+                                session->SkinPicks(), session->AllPoints(),
+                                /*wholeSelection=*/true);
+}
+
+void SkinOverlay::PasteWeights() {
+    PasteOnto(/*nearest=*/false);
+}
+
+void SkinOverlay::PasteNearestWeights() {
+    PasteOnto(/*nearest=*/true);
+}
+
+void SkinOverlay::PasteOnto(bool nearest) {
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    if (!session || clipboard_.empty())
+        return;
+    wem::Model& mdl = session->Document().models[session->ModelIndex()];
+    edit::SkinRun run =
+        nearest ? edit::PasteNearestSkin(mdl, session->SkinPicks(), session->AllPoints(),
+                                         clipboard_)
+                : edit::PasteSkin(mdl, session->SkinPicks(), session->AllPoints(), clipboard_);
+    lastResult_ = run.result;
+    lastOp_ = edit::SkinOp::Rigid;
+    if (run.edit.empty())
+        return;
+    const std::vector<u32> meshes = MeshesOf(run.edit);
+    session->Commit(std::move(run.edit));
+    SendLiveSkin(meshes);
+}
+
+namespace {
+
+edit::MirrorRequest MirrorOf(const edit::SkinToolState& tools) {
+    edit::MirrorRequest request;
+    request.axis = static_cast<skinning::MirrorAxis>(tools.mirrorAxis);
+    request.positive = tools.mirrorPositive;
+    request.topology = tools.mirrorTopology;
+    return request;
+}
+
+} // namespace
+
+void SkinOverlay::MirrorWeights() {
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    if (!session)
+        return;
+    wem::Model& mdl = session->Document().models[session->ModelIndex()];
+    edit::MirrorRun run = edit::MirrorSkin(mdl, session->SkinPicks(), session->AllPoints(),
+                                           MirrorOf(session->SkinTools()));
+    lastUnmapped_ = run.unmapped;
+    lastResult_ = run.run.result;
+    lastOp_ = edit::SkinOp::Rigid;
+    if (!run.run.edit.empty()) {
+        const std::vector<u32> meshes = MeshesOf(run.run.edit);
+        session->Commit(std::move(run.run.edit));
+        SendLiveSkin(meshes);
+    }
+    // The points it could not place are SELECTED, so the user sees exactly
+    // which ones rather than a count (§7.5).
+    if (run.unmapped == 0)
+        return;
+    edit::SkinSelection& picks = session->SkinPicks();
+    picks.Clear();
+    for (u32 mesh = 0; mesh < run.unmappedVertices.size(); ++mesh) {
+        if (run.unmappedVertices[mesh].empty())
+            continue;
+        picks.Of(mesh).AddAll(run.unmappedVertices[mesh]);
+        if (picks.primaryMesh == wem::kInvalidIndex) {
+            picks.primaryMesh = mesh;
+            picks.primaryVertex = run.unmappedVertices[mesh].front();
+        }
+    }
+}
+
+void SkinOverlay::SelectMirror() {
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    if (!session)
+        return;
+    const wem::Model& mdl = session->Document().models[session->ModelIndex()];
+    const std::span<const skinning::PointTable> points = session->AllPoints();
+    const edit::SkinToolState& tools = session->SkinTools();
+    edit::SkinSelection& picks = session->SkinPicks();
+
+    for (u32 mesh = 0; mesh < mdl.meshes.size() && mesh < points.size(); ++mesh) {
+        const std::vector<u32> scope = edit::ScopeOf(picks, mesh, points);
+        if (scope.empty())
+            continue;
+        const std::vector<u32> map =
+            tools.mirrorTopology
+                ? skinning::BuildPointMirrorTopology(
+                      mdl.meshes[mesh], points[mesh],
+                      static_cast<skinning::MirrorAxis>(tools.mirrorAxis))
+                : skinning::BuildPointMirror(mdl.meshes[mesh], points[mesh],
+                                             static_cast<skinning::MirrorAxis>(tools.mirrorAxis));
+        std::vector<u32> twins;
+        for (const u32 point : scope) {
+            const u32 other = point < map.size() ? map[point] : wem::kInvalidIndex;
+            if (other != wem::kInvalidIndex && other < points[mesh].pointCount)
+                twins.push_back(other);
+        }
+        picks.Of(mesh).AddAll(edit::VerticesOfPoints(points[mesh], twins));
+    }
+}
+
+std::vector<skinning::BoneMirror> SkinOverlay::BoneMirrors() const {
+    const edit::EditSession* session = ctx_.app.Edit().Session();
+    if (!session)
+        return {};
+    return skinning::BuildBoneMirror(
+        session->Document().models[session->ModelIndex()].nodes,
+        static_cast<skinning::MirrorAxis>(session->SkinTools().mirrorAxis));
+}
+
+void SkinOverlay::SetMirrorOverride(u32 bone, u32 other) {
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    if (!session)
+        return;
+    wem::Model& mdl = session->Document().models[session->ModelIndex()];
+    edit::SkinSetupEdit setup = edit::SetMirrorOverride(mdl, bone, other);
+    if (!setup.empty())
+        session->Commit(std::move(setup));
+}
+
+void SkinOverlay::TransferWeights(std::span<const u32> sources) {
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    if (!session || sources.empty())
+        return;
+    wem::Model& mdl = session->Document().models[session->ModelIndex()];
+    edit::TransferRun run =
+        edit::TransferSkin(mdl, session->SkinPicks(), session->AllPoints(), sources,
+                           session->SkinTools().transferDistance);
+    lastTransferred_ = run.transferred;
+    lastUnreached_ = run.unreached;
+    lastResult_ = run.run.result;
+    lastOp_ = edit::SkinOp::Rigid;
+    if (run.run.edit.empty())
+        return;
+    const std::vector<u32> meshes = MeshesOf(run.run.edit);
+    session->Commit(std::move(run.run.edit));
+    SendLiveSkin(meshes);
+}
+
+void SkinOverlay::TransferToLods() {
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    if (!session)
+        return;
+    wem::Model& mdl = session->Document().models[session->ModelIndex()];
+    edit::TransferRun run = edit::SkinToLods(mdl, session->AllPoints());
+    lastTransferred_ = run.transferred;
+    lastUnreached_ = run.unreached;
+    lastResult_ = run.run.result;
+    lastOp_ = edit::SkinOp::Rigid;
+    if (run.run.edit.empty())
+        return;
+    const std::vector<u32> meshes = MeshesOf(run.run.edit);
+    session->Commit(std::move(run.run.edit));
+    SendLiveSkin(meshes);
+}
+
+// ============================================================================
+// Envelopes (§8.2)
+// ============================================================================
+
+wem::Envelope SkinOverlay::PrimaryEnvelope() const {
+    const edit::EditSession* session = ctx_.app.Edit().Session();
+    if (!session || session->PrimaryBone() == wem::kInvalidNode)
+        return {};
+    return edit::EnvelopeOf(session->Document().models[session->ModelIndex()],
+                            session->AllPoints(), session->SkinPicks(), session->PrimaryBone());
+}
+
+void SkinOverlay::SetEnvelope(const wem::Envelope& envelope) {
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    if (!session || session->PrimaryBone() == wem::kInvalidNode)
+        return;
+    wem::Model& mdl = session->Document().models[session->ModelIndex()];
+    edit::SkinSetupEdit setup = edit::SaveEnvelope(mdl, session->PrimaryBone(), envelope);
+    if (!setup.empty())
+        session->Commit(std::move(setup));
+    PreviewEnvelopes(*session);
+}
+
+void SkinOverlay::ApplyEnvelopePreset(skinning::EnvelopePreset preset) {
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    if (!session || session->PrimaryBone() == wem::kInvalidNode)
+        return;
+    const wem::Model& mdl = session->Document().models[session->ModelIndex()];
+    SetEnvelope(edit::MeasuredEnvelope(mdl, session->AllPoints(), session->SkinPicks(),
+                                       session->PrimaryBone(), preset));
+}
+
+void SkinOverlay::ClearEnvelope() {
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    if (!session || session->PrimaryBone() == wem::kInvalidNode)
+        return;
+    CancelEnvelopePreview();
+    wem::Model& mdl = session->Document().models[session->ModelIndex()];
+    edit::SkinSetupEdit setup = edit::ClearEnvelope(mdl, session->PrimaryBone());
+    if (!setup.empty())
+        session->Commit(std::move(setup));
+}
+
+void SkinOverlay::PreviewEnvelopes(edit::EditSession& session) {
+    wem::Model& mdl = session.Document().models[session.ModelIndex()];
+    // The FIRST preview captures; the ones after it write over their own
+    // preview, so Esc still reaches what the document held before any of them.
+    if (envelopePreview_) {
+        edit::RestoreSkin(mdl, envelopeCapture_);
+    } else {
+        envelopeCapture_ = {};
+        const std::span<const skinning::PointTable> points = session.AllPoints();
+        for (u32 mesh = 0; mesh < mdl.meshes.size() && mesh < points.size(); ++mesh) {
+            edit::BrushDab whole;
+            whole.points.resize(points[mesh].pointCount);
+            for (u32 point = 0; point < points[mesh].pointCount; ++point)
+                whole.points[point] = point;
+            edit::CaptureDab(envelopeCapture_, mdl, mesh, points, whole);
+        }
+    }
+    envelopePreview_ = true;
+    envelopeBone_ = session.PrimaryBone();
+    edit::SkinRun run =
+        edit::ApplyEnvelopes(mdl, session.SkinPicks(), session.AllPoints(), {});
+    lastResult_ = run.result;
+    lastOp_ = edit::SkinOp::Rigid;
+    session.MarkWritten();
+
+    std::vector<u32> meshes;
+    for (const edit::SkinCapture::MeshEntry& entry : envelopeCapture_.meshes)
+        meshes.push_back(entry.mesh);
+    SendLiveSkin(meshes);
+}
+
+void SkinOverlay::ApplyEnvelopeWeights() {
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    if (!session)
+        return;
+    wem::Model& mdl = session->Document().models[session->ModelIndex()];
+    if (!envelopePreview_)
+        PreviewEnvelopes(*session);
+    // The preview IS the write; Apply is the entry that pairs it with what was
+    // there before it (§8.2, §13.1).
+    edit::SkinEdit made = edit::MakeSkinEdit(mdl, std::move(envelopeCapture_));
+    envelopeCapture_ = {};
+    envelopePreview_ = false;
+    envelopeBone_ = wem::kInvalidNode;
+    if (made.empty())
+        return;
+    const std::vector<u32> meshes = MeshesOf(made);
+    session->Commit(std::move(made));
+    SendLiveSkin(meshes);
+}
+
+void SkinOverlay::CancelEnvelopePreview() {
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    if (!session || !envelopePreview_) {
+        envelopePreview_ = false;
+        envelopeCapture_ = {};
+        return;
+    }
+    wem::Model& mdl = session->Document().models[session->ModelIndex()];
+    edit::RestoreSkin(mdl, envelopeCapture_);
+    std::vector<u32> meshes;
+    for (const edit::SkinCapture::MeshEntry& entry : envelopeCapture_.meshes)
+        meshes.push_back(entry.mesh);
+    envelopeCapture_ = {};
+    envelopePreview_ = false;
+    envelopeBone_ = wem::kInvalidNode;
+    session->MarkWritten();
+    SendLiveSkin(meshes);
+}
+
+SkinOverlay::EnvelopeHandles SkinOverlay::DrawEnvelope(const edit::EditSession& session, u32 bone,
+                                                       const wem::Envelope& envelope) {
+    EnvelopeHandles handles;
+    // Depth-tested like the Nodes BODIES (§8.2), which means the rule
+    // `node_shapes.cpp` follows rather than a fixed test: the workspace's own
+    // Show setting decides. It matters here -- the Skin workspace opens with
+    // the rig x-ray, and a capsule that insisted on the depth test would be the
+    // one line set in the viewport the model was allowed to hide.
+    const bool always = session.View().depth == edit::SkeletonDepth::Always;
+    const renderer::OverlayDepth solid =
+        always ? renderer::OverlayDepth::Always : renderer::OverlayDepth::Front;
+    const wem::Model& mdl = session.Document().models[session.ModelIndex()];
+    const skinning::BoneSegments segments = skinning::BuildBoneSegments(mdl.nodes, {});
+    const skinning::BoneSegments::Segment* found = nullptr;
+    for (const skinning::BoneSegments::Segment& segment : segments.segments) {
+        if (segment.bone == bone) {
+            found = &segment;
+            break;
+        }
+    }
+    if (found == nullptr)
+        return handles;
+
+    // A frame across the segment, for the rings and for where the handles sit.
+    Vector3f along{found->end.x - found->start.x, found->end.y - found->start.y,
+                   found->end.z - found->start.z};
+    if (along.length_squared() <= 1e-10f)
+        along = Vector3f{0, 0, 1};
+    along = along.normalized();
+    const Vector3f eye = EyeInDocument();
+    Vector3f side = ::whiteout::cross(along, found->start - eye);
+    if (side.length_squared() <= 1e-10f)
+        side = ::whiteout::cross(along, Vector3f{0, 0, 1});
+    if (side.length_squared() <= 1e-10f)
+        side = ::whiteout::cross(along, Vector3f{1, 0, 0});
+    side = side.normalized();
+    const Vector3f up = ::whiteout::cross(along, side).normalized();
+
+    renderer::SceneOverlay& overlay = ctx_.app.Service().Scene().Overlay();
+    const auto ring = [&](const Vector3f& centre, f32 radius, const Vector4f& colour) {
+        if (!(radius > 0.0f))
+            return;
+        Vector3f last{0, 0, 0};
+        for (u32 step = 0; step <= kRingSteps; ++step) {
+            const f32 angle = 6.2831853f * static_cast<f32>(step) / static_cast<f32>(kRingSteps);
+            const f32 c = std::cos(angle) * radius;
+            const f32 s = std::sin(angle) * radius;
+            const Vector3f at = ::whiteout::transform_point(
+                Vector3f{centre.x + side.x * c + up.x * s, centre.y + side.y * c + up.y * s,
+                         centre.z + side.z * c + up.z * s},
+                toRender_);
+            if (step != 0) {
+                // In the scene and depth-tested, like the Nodes bodies (§8.2).
+                overlay.AddLine(last, at, colour, solid);
+                if (!always)
+                    overlay.AddLine(last, at, Ghost(colour), renderer::OverlayDepth::Behind);
+            }
+            last = at;
+        }
+    };
+    const auto rail = [&](f32 startRadius, f32 endRadius, const Vector4f& colour) {
+        for (u32 half = 0; half < 2; ++half) {
+            const Vector3f axis = half == 0 ? side : up;
+            for (i32 sign = -1; sign <= 1; sign += 2) {
+                const f32 s = static_cast<f32>(sign);
+                const Vector3f a = ::whiteout::transform_point(
+                    Vector3f{found->start.x + axis.x * startRadius * s,
+                             found->start.y + axis.y * startRadius * s,
+                             found->start.z + axis.z * startRadius * s},
+                    toRender_);
+                const Vector3f b = ::whiteout::transform_point(
+                    Vector3f{found->end.x + axis.x * endRadius * s,
+                             found->end.y + axis.y * endRadius * s,
+                             found->end.z + axis.z * endRadius * s},
+                    toRender_);
+                overlay.AddLine(a, b, colour, solid);
+                if (!always)
+                    overlay.AddLine(a, b, Ghost(colour), renderer::OverlayDepth::Behind);
+            }
+        }
+    };
+    ring(found->start, envelope.innerStart, InnerColour());
+    ring(found->end, envelope.innerEnd, InnerColour());
+    ring(found->start, envelope.outerStart, OuterColour());
+    ring(found->end, envelope.outerEnd, OuterColour());
+    rail(envelope.innerStart, envelope.innerEnd, InnerColour());
+    rail(envelope.outerStart, envelope.outerEnd, OuterColour());
+
+    // The four handles, on the camera-facing plane through each end (§8.2).
+    const f32 radii[4]{envelope.innerStart, envelope.outerStart, envelope.innerEnd,
+                       envelope.outerEnd};
+    for (u32 i = 0; i < 4; ++i) {
+        const Vector3f& centre = i < 2 ? found->start : found->end;
+        const Vector3f at = ::whiteout::transform_point(
+            Vector3f{centre.x + side.x * radii[i], centre.y + side.y * radii[i],
+                     centre.z + side.z * radii[i]},
+            toRender_);
+        f32 depth = 0.0f;
+        handles.shown[i] = tools::WorldToScreen(camera_, at, &handles.at[i], &depth);
+    }
+    return handles;
+}
+
+bool SkinOverlay::RunEnvelopeTool(edit::EditSession& session, bool blocked) {
+    const u32 bone = session.PrimaryBone();
+    // Changing the primary bone without applying puts the preview back (§8.2).
+    if (envelopePreview_ && envelopeBone_ != bone)
+        CancelEnvelopePreview();
+    if (bone == wem::kInvalidNode)
+        return false;
+
+    wem::Envelope envelope = PrimaryEnvelope();
+    const EnvelopeHandles handles = DrawEnvelope(session, bone, envelope);
+    ImGuiIO& io = ImGui::GetIO();
+    const ImVec2 mouse = io.MousePos;
+
+    if (envelopeHandle_ != 0 && ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
+        // Esc during a drag puts the HANDLE back, as every gesture does
+        // (§2.4); the preview weights follow it.
+        envelopeHandle_ = 0;
+        SetEnvelope(envelopeBefore_);
+        return true;
+    }
+    if (envelopePreview_ && envelopeHandle_ == 0 &&
+        ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
+        CancelEnvelopePreview();
+        return true;
+    }
+
+    ImDrawList* dl = ImGui::GetBackgroundDrawList();
+    i32 hot = -1;
+    for (u32 i = 0; i < 4; ++i) {
+        if (!handles.shown[i])
+            continue;
+        const f32 dx = mouse.x - handles.at[i].x;
+        const f32 dy = mouse.y - handles.at[i].y;
+        const bool under = !blocked && std::sqrt(dx * dx + dy * dy) <= kHandleRadius * 2.0f;
+        if (under && hot < 0)
+            hot = static_cast<i32>(i);
+        dl->AddCircleFilled(handles.at[i], kHandleRadius,
+                            under || envelopeHandle_ == i + 1 ? kHandleHot : kHandle, 12);
+    }
+
+    if (envelopeHandle_ == 0) {
+        if (blocked || hot < 0 || !ImGui::IsMouseClicked(ImGuiMouseButton_Left))
+            return hot >= 0;
+        envelopeHandle_ = static_cast<u8>(hot + 1);
+        envelopeBefore_ = envelope;
+        return true;
+    }
+    if (!ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
+        // The release is what commits: one `SkinSetupEdit` per drag (§8.2).
+        envelopeHandle_ = 0;
+        SetEnvelope(envelope);
+        return true;
+    }
+
+    // The drag, measured on the camera-facing plane through the segment's end:
+    // how far the pointer is from the end, in the model's units.
+    const skinning::BoneSegments segments = skinning::BuildBoneSegments(
+        session.Document().models[session.ModelIndex()].nodes, {});
+    const skinning::BoneSegments::Segment* found = nullptr;
+    for (const skinning::BoneSegments::Segment& segment : segments.segments) {
+        if (segment.bone == bone) {
+            found = &segment;
+            break;
+        }
+    }
+    if (found == nullptr)
+        return true;
+    const u32 which = envelopeHandle_ - 1u;
+    const Vector3f& centre = which < 2 ? found->start : found->end;
+    const Vector3f at = ::whiteout::transform_point(centre, toRender_);
+    ImVec2 screen;
+    f32 depth = 0.0f;
+    if (!tools::WorldToScreen(camera_, at, &screen, &depth))
+        return true;
+    const f32 perUnit = tools::PixelsPerUnit(camera_, at);
+    if (!(perUnit > 0.0f))
+        return true;
+    const f32 dx = mouse.x - screen.x;
+    const f32 dy = mouse.y - screen.y;
+    const f32 radius = std::max(0.0f, std::sqrt(dx * dx + dy * dy) / perUnit);
+
+    switch (which) {
+    case 0:
+        envelope.innerStart = std::min(radius, envelope.outerStart);
+        break;
+    case 1:
+        envelope.outerStart = std::max(radius, envelope.innerStart);
+        break;
+    case 2:
+        envelope.innerEnd = std::min(radius, envelope.outerEnd);
+        break;
+    default:
+        envelope.outerEnd = std::max(radius, envelope.innerEnd);
+        break;
+    }
+    // Live: the weights under the envelope follow the handle, and Apply is only
+    // what commits them (§8.2).
+    wem::Model& mdl = session.Document().models[session.ModelIndex()];
+    mdl.nodes.nodes[bone].skin.envelope = envelope;
+    PreviewEnvelopes(session);
+    return true;
 }
 
 } // namespace whiteout::flakes

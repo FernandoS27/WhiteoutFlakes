@@ -7,6 +7,7 @@
 #include "edit/node_commands.h"
 #include "edit/node_create.h"
 #include "edit/node_edits.h"
+#include "edit/node_emphasis.h"
 #include "imgui_ribbon.h"
 #include "localization.h"
 #include "renderer/assets/replaceable_texture_manager.h"
@@ -215,17 +216,9 @@ void ViewportMenu::BuildItems() {
 
     ImGui::SeparatorText(i18n::tr("viewport.section.geometry"));
     BuildGeometry();
-    // What the depth buffer may do to the node bodies, so only where they draw.
-    // Two of the three modes for now, under the name the user already knows:
-    // off is the GHOST, which is the new default and strictly more than the
-    // plain occlusion it replaces. R6 makes this the full three-way with its
-    // own strings (EDIT_MODE_READABILITY_PLAN.md R6).
-    if (edit::EditSession* session = NodesShown()) {
-        bool always = session->View().depth == edit::SkeletonDepth::Always;
-        if (ImGui::MenuItem(i18n::tr("edit.show.xray"), nullptr, &always))
-            session->View().depth =
-                always ? edit::SkeletonDepth::Always : edit::SkeletonDepth::Ghost;
-    }
+    // X-Ray used to hang here as a lone boolean. It is one of three depth modes
+    // now and lives in `Nodes > Depth`, beside the rest of what the rig's
+    // weight is made of (EDIT_MODE_READABILITY_DESIGN.md §6).
     if (ImGui::BeginMenu(i18n::tr("menu.debug.debugview"))) {
         BuildDebugViews();
         ImGui::EndMenu();
@@ -626,6 +619,60 @@ void ViewportMenu::BuildNodes() {
     ImGui::Checkbox(i18n::tr("edit.show.collision"), &view.showCollision);
     ImGui::Separator();
     ImGui::Checkbox(i18n::tr("edit.show.labels"), &view.showLabels);
+
+    // How loudly the rig is drawn (§6). The wheel's `Show >` offers the same
+    // rows over the model; this surface is for discovery and for the harness,
+    // which has no pointer to flick with. Both call the same setters, so
+    // neither can grow a rule the other does not have.
+    //
+    // Menu items rather than checkboxes, because these are radio groups; the
+    // flag keeps the popup open through a run of them, as the Weights menu
+    // does.
+    ImGui::Separator();
+    ImGui::PushItemFlag(ImGuiItemFlags_AutoClosePopups, false);
+    if (ImGui::BeginMenu(i18n::tr("edit.show.depth"))) {
+        // In the order of how much rig you see, which is the order `X` cycles.
+        static constexpr struct {
+            const char* key;
+            edit::SkeletonDepth depth;
+        } kDepths[] = {
+            {"edit.show.depth.occlude", edit::SkeletonDepth::Occlude},
+            {"edit.show.depth.ghost", edit::SkeletonDepth::Ghost},
+            {"edit.show.xray", edit::SkeletonDepth::Always},
+        };
+        for (const auto& row : kDepths)
+            if (ImGui::MenuItem(i18n::tr(row.key), nullptr, view.depth == row.depth))
+                edit::SetSkeletonDepth(view, row.depth);
+        ImGui::EndMenu();
+    }
+    if (ImGui::BeginMenu(i18n::tr("edit.show.detail"))) {
+        if (ImGui::MenuItem(i18n::tr("edit.show.detail.focused"), nullptr,
+                            view.detail == edit::NodeDetail::Focused))
+            edit::SetNodeDetail(view, edit::NodeDetail::Focused);
+        if (ImGui::MenuItem(i18n::tr("edit.show.detail.all"), nullptr,
+                            view.detail == edit::NodeDetail::All))
+            edit::SetNodeDetail(view, edit::NodeDetail::All);
+        ImGui::EndMenu();
+    }
+    if (ImGui::BeginMenu(i18n::tr("edit.show.hierarchy"))) {
+        // Nought through the ceiling, by number: "two hops" is the thing being
+        // chosen, and no word for it is shorter or clearer than the digit.
+        for (u32 hops = 0; hops <= edit::kMaxHierarchyRadius; ++hops) {
+            char label[16];
+            std::snprintf(label, sizeof(label), "%u", hops);
+            if (ImGui::MenuItem(label, nullptr, view.hierarchyRadius == hops))
+                edit::SetHierarchyRadius(view, hops);
+        }
+        ImGui::EndMenu();
+    }
+    if (ImGui::MenuItem(i18n::tr("edit.show.dim_unrelated"), nullptr, view.dimUnrelated))
+        edit::SetDimUnrelated(view, !view.dimUnrelated);
+    // Latchable here and held on `Q` in the view (§6). A menu cannot hold a key
+    // down, and the mode is the one thing in this list a user might want to
+    // leave on while they work.
+    if (ImGui::MenuItem(i18n::tr("edit.show.focus"), "Q", view.isolateFocus))
+        edit::SetIsolateFocus(view, !view.isolateFocus);
+    ImGui::PopItemFlag();
     // The view's per-node sets (EDIT_MODE_WHEEL_PLAN.md §3), which the wheel
     // fills and which would otherwise have no way out but the wheel: a rig with
     // every node hidden has nothing left to right-click on.

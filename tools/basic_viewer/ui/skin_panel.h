@@ -12,6 +12,8 @@
 
 #include "whiteout/flakes/types.h"
 
+#include <whiteout/models/wem/skinning/mirror.h>
+
 #include <vector>
 
 namespace whiteout::flakes {
@@ -39,6 +41,17 @@ private:
     void BuildWeights();
     /// What the last command did: written, locked and refused (§5.4, §6.1).
     void BuildStatus();
+    /// The brush's settings (§7.1). Only while the Paint tool is up: they are
+    /// what a drag does, and a drag does nothing else under any other tool.
+    void BuildBrush();
+    /// The primary bone's envelope (§8.2): its four radii, its falloff, the
+    /// presets, and Apply. Only while the Envelopes tool is up.
+    void BuildEnvelope();
+    /// Mirror (§7.5): the axis, the direction, the two commands, and the bone
+    /// map with an override per row.
+    void BuildMirror();
+    /// Transfer and To LODs (§7.6): which meshes to take from, and how far.
+    void BuildTransfer();
     void BuildProblems();
     /// What the stress test found, worst first (§11.3). A click on a row poses
     /// that bone at its worst moment and selects the faces that tore.
@@ -56,6 +69,17 @@ private:
     /// worked out yet": the default is 0.5 % of the bounding diagonal, which
     /// needs the model (§12.6).
     f32 tolerance_ = 0.0f;
+    /// Which meshes Transfer takes from, one byte per mesh (§7.6). Filled with
+    /// the default -- every LOD 0 mesh outside the selection -- the first time
+    /// the section is drawn for a model, and by the Reset button after that.
+    std::vector<u8> transferSources_;
+    u32 transferFor_ = ~0u;
+    /// The Mirror section's bone map, rebuilt when the document or the axis
+    /// moves rather than per frame: it walks every node twice.
+    std::vector<::whiteout::models::wem::skinning::BoneMirror> mirrors_;
+    u32 mirrorsFor_ = ~0u;
+    u8 mirrorsAxis_ = 255;
+
 };
 
 } // namespace whiteout::flakes

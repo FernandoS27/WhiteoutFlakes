@@ -166,7 +166,7 @@ struct SkinViewOptions {
 };
 
 /// Which tool the Skin workspace's left button is (§2.3, §2.6). Select is where
-/// the workspace opens; Paint and Envelopes arrive with SK4.
+/// the workspace opens.
 enum class SkinTool : u8 { Select = 0, Paint, Envelopes, Pose };
 
 /// The tool, and the one thing the Pose tool has to remember (§11.2). Session
@@ -178,6 +178,21 @@ struct SkinToolState {
     /// Scale, because a hand pose that scales a bone is not a pose the game can
     /// play back through a joint (§9.3).
     bool move = false;
+    /// The brush (§7.1). Session state rather than document: it is how the user
+    /// is working, not what the model is.
+    BrushState brush;
+    /// Mirror's arguments (§7.5). They are not saved on anything -- only a bone
+    /// OVERRIDE is document -- but they are remembered for the session, so the
+    /// button does the same thing twice running.
+    u8 mirrorAxis = 1; ///< `skinning::MirrorAxis::Y`, the Warcraft III mirror.
+    /// Write the negative side from the positive one, or the reverse.
+    bool mirrorPositive = true;
+    /// Walk the welded ring for the points the position map missed (§7.5).
+    bool mirrorTopology = true;
+    /// Which preset the Envelopes section applies (`skinning::EnvelopePreset`).
+    u8 envelopePreset = 1; ///< Organic.
+    /// Transfer's reach, in the model's units; 0 is no limit (§7.6).
+    f32 transferDistance = 0.0f;
 };
 
 /// What the Mesh workspace shows, per document, beside the selection.
@@ -254,6 +269,19 @@ struct NodeViewOptions {
     /// editing view prefers clarity to completeness, and `All` is one menu row
     /// away for the times it does not.
     NodeDetail detail = NodeDetail::Focused;
+    /// Whether the rest of the rig recedes from the selection at all (§4). Off
+    /// reports every Rest node as Near, which is the picture that existed
+    /// before emphasis did — one weight, everything legible, nothing implied
+    /// about what the user is working on.
+    bool dimUnrelated = true;
+    /// Focus mode: a Rest node is not drawn and not pickable (§4, R§9). Held
+    /// rather than latched, because the cost of this one is getting back out.
+    ///
+    /// It keys off the SELECTION only, never the pointer, and an empty
+    /// selection isolates nothing — otherwise holding the key with nothing
+    /// chosen would hide the rig, and there would be nothing left to hover to
+    /// bring it back.
+    bool isolateFocus = false;
     /// The nodes the view hides and the ones it freezes
     /// (EDIT_MODE_WHEEL_PLAN.md §3.1, §3.2). Hidden is not drawn and not
     /// pickable; frozen is drawn grey and not pickable. View state, like every

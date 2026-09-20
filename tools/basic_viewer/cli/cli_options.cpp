@@ -127,6 +127,12 @@ constexpr std::array kOptions = {
         "render the UI to a PNG in a hidden window and exit", ROW_PATH(uiShot.out)},
     Option{"--ui-shot-panel", "", "s", Group::Viewer, "<panel>",
         "what --ui-shot opens first (see harness/ui_shot.h)", ROW_STRING(uiShot.panel)},
+    Option{"--ui-shot-pointer", "", "ff", Group::Viewer, "<x> <y>",
+        "--ui-shot: stand the pointer here, so a hover is in the picture",
+        [](CliOptions& o, Values v, std::vector<std::string>&) {
+            o.uiShot.pointer = UiShotPointer{Float(v[0]), Float(v[1])};
+            return Status{};
+        }},
     Option{"--bench", "", "s", Group::Viewer, "<clip>",
         "time a clip's frames in a hidden window and exit", ROW_STRING(bench.clip)},
     Option{"--bench-frames", "", "i", Group::Viewer, "<n>", "frames --bench times (600)",

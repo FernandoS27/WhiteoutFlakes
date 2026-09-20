@@ -17,14 +17,17 @@ constexpr u32 Rgba(i32 r, i32 g, i32 b, i32 a) {
            static_cast<u32>(r);
 }
 
-/// STATE is an accent, never a hue (EDIT_MODE_READABILITY_DESIGN.md §1). The
-/// old state colours were amber and cream, which sat inside the warm half of
-/// the kind palette — a selected bone and an unselected camera were 3.5° apart
-/// in hue, so "which of these did I click" was a question the picture could
-/// not answer. These two are outside it: magenta at 320°, which no kind uses,
-/// and white, which has no hue at all.
-constexpr u32 kAccentSelected = Rgba(255, 92, 200, 255);
-constexpr u32 kAccentHovered = Rgba(255, 255, 255, 255);
+/// State is drawn ON the node: a selected node's whole body, joint and link
+/// take one of these instead of its kind's hue.
+///
+/// Tried the other way in R1 — kind hue kept, a magenta ring added around the
+/// marker — and it read worse on a real rig: a dozen selected nodes became a
+/// dozen floating circles attached to nothing, and the thing selected was
+/// still drawn in the colour of not being selected. A state that repaints the
+/// node is the one the eye finds.
+constexpr u32 kSelected = Rgba(255, 150, 40, 255);
+constexpr u32 kHovered = Rgba(255, 242, 170, 255);
+constexpr u32 kSelectedHovered = Rgba(255, 194, 96, 255);
 constexpr u32 kLink = Rgba(150, 152, 162, 210);
 /// A frozen node (EDIT_MODE_WHEEL_PLAN.md §3.2): 3ds Max's flat grey. Darker
 /// than it was, because Rest now dims toward grey too and the two converged —
@@ -527,13 +530,14 @@ u32 NodeKindColorRgba(const wem::Node& node) {
             // A warm off-white at exactly the held value. Not the old pale
             // yellow held down, which landed 15 points from a camera at Rest
             // and made "a light with no payload" and "an unfocused camera" the
-            // same mark (§1's measurement).
+            // same mark (measured in G-R2).
             return Rgba(204, 200, 160, 235);
         // A light wears its own colour, which is the one entry in this table
-        // the FILE chooses — so it is the one that can collide with an accent.
-        // A white light is exactly the hover accent, so the VALUE is held at
+        // the FILE chooses — so it is the one that can collide with a state.
+        // A pale light is very nearly the hover cream, so the VALUE is held at
         // 0.80 and the hue and saturation are kept: the light still looks like
-        // the colour it casts, and can no longer be mistaken for a state (§1).
+        // the colour it casts, and is not mistaken for a node under the
+        // pointer.
         const f32 value = std::max({light->color.x, light->color.y, light->color.z});
         const f32 hold = value > 0.80f ? 0.80f / value : 1.0f;
         const auto ch = [hold](f32 v) {
@@ -562,27 +566,26 @@ u32 NodeKindColorRgba(const wem::Node& node) {
     return Rgba(200, 200, 200, 235);
 }
 
-u32 NodeStateColorRgba(const wem::Node& node, NodeEmphasis emphasis, bool frozen) {
+u32 NodeStateColorRgba(const wem::Node& node, NodeEmphasis emphasis, bool selected, bool hovered,
+                       bool frozen) {
     if (frozen)
         return kFrozen;
     u32 color = NodeKindColorRgba(node);
-    // Rest keeps its HUE and loses its weight: what family a node belongs to is
-    // still readable, and the thing being edited is what stands out. Near and
-    // Focus are the same ink, because the difference between them is carried by
-    // detail and depth (§3, §2) rather than by a third shade nobody could name.
-    if (emphasis == NodeEmphasis::Rest)
+    if (selected && hovered)
+        color = kSelectedHovered;
+    else if (selected)
+        color = kSelected;
+    else if (hovered)
+        color = kHovered;
+    else if (emphasis == NodeEmphasis::Rest)
+        // Only where no state has taken the colour already: Rest keeps its HUE
+        // and loses its weight, so what family a node belongs to is still
+        // readable while the rig recedes behind what is being worked on. A
+        // selected node is never Rest, so these two cannot both want the ink.
         color = Dim(color, 0.55f);
     if (wem::hasFlag(node.flags, wem::NodeFlags::Hidden))
         color = Dim(color, 0.5f);
     return color;
-}
-
-u32 NodeAccentRgba(bool selected, bool hovered) {
-    // Hover wins: it is the thing under the pointer right now, and a selected
-    // node the pointer is over is being asked about, not merely remembered.
-    if (hovered)
-        return kAccentHovered;
-    return selected ? kAccentSelected : 0u;
 }
 
 void BuildNodeShapes(const wem::NodeTree& tree, std::span<const NodeShapeFrame> frames,
@@ -602,11 +605,11 @@ void BuildNodeShapes(const wem::NodeTree& tree, std::span<const NodeShapeFrame> 
             continue;
         const wem::Node& node = tree.nodes[i];
         const bool selected = selection.Contains(i);
-        // Two inks, and the split is the whole of §1: the BODY says what the
-        // node is, the accent says what state it is in. A frozen node is
-        // neither — it is not pickable, so it cannot be either of these.
-        const u32 ink = NodeStateColorRgba(node, here.emphasis, here.frozen);
-        const u32 accent = here.frozen ? 0u : NodeAccentRgba(selected, hovered == i);
+        // One ink for the whole node: its kind's, or its state's where it is in
+        // one. A frozen node is in neither — it is not pickable.
+        const bool marked = !here.frozen && (selected || hovered == i);
+        const u32 ink = NodeStateColorRgba(node, here.emphasis, selected, hovered == i,
+                                           here.frozen);
         // Which nodes earn a ghost (§2): under `Ghost` the ones the user is
         // working on and their neighbourhood, under `Occlude` only the Focus
         // ones — so a selected bone is never invisible — and under `Always`
@@ -621,14 +624,6 @@ void BuildNodeShapes(const wem::NodeTree& tree, std::span<const NodeShapeFrame> 
             return ToColor(Dim(rgba, 0.35f));
         };
         Pen pen{&out, ToColor(ink), solid, ghostOf(ink), nullptr, i};
-        // The joint and the link wear the accent where there is one: they are
-        // the two marks a user tracks a limb by, and they are small enough that
-        // recolouring them does not cost the body's hue.
-        Pen mark = pen;
-        if (accent) {
-            mark.color = ToColor(accent);
-            mark.ghost = ghostOf(accent);
-        }
         // The same pen, keeping a copy for the picker. A bone draws with the
         // plain one: its fin is the link test's (see the header). Geometry the
         // POINTER bought is drawn and not picked, or it would change the hit
@@ -657,14 +652,14 @@ void BuildNodeShapes(const wem::NodeTree& tree, std::span<const NodeShapeFrame> 
                 // does not say: four faces taper to a point at each end and the
                 // eye reads the taper, not the vertex (§1). A cross at each end
                 // is the cheapest mark that says "here, exactly".
-                EndCross(mark, from, to, unit);
+                EndCross(pen, from, to, unit);
             } else {
                 // The link takes the CHILD's tier (§8.2): a hanging line drawn
                 // at full weight from a dimmed helper is a line the eye follows
                 // to something it was told not to look at.
                 const u32 tint =
                     here.emphasis == NodeEmphasis::Rest ? Dim(kLink, 0.55f) : kLink;
-                const u32 linkInk = here.frozen ? kFrozen : accent ? accent : tint;
+                const u32 linkInk = here.frozen ? kFrozen : marked ? ink : tint;
                 Pen link = pen;
                 link.color = ToColor(linkInk);
                 link.ghost = ghostOf(linkInk);
@@ -675,7 +670,7 @@ void BuildNodeShapes(const wem::NodeTree& tree, std::span<const NodeShapeFrame> 
 
         switch (node.kind) {
         case wem::NodeKind::Bone:
-            Diamond(mark, here.frame, unit * 0.32f);
+            Diamond(pen, here.frame, unit * 0.32f);
             break;
         case wem::NodeKind::Helper: {
             // A dummy's box, the one shape 3ds Max gives a helper. Smaller when
@@ -746,13 +741,6 @@ void BuildNodeShapes(const wem::NodeTree& tree, std::span<const NodeShapeFrame> 
             // link above still places them.
             break;
         }
-
-        // The joint mark, for every kind that does not already draw one. A
-        // bone has it above; without this a selected helper whose parent is
-        // hidden would wear no accent anywhere in the scene, and the user would
-        // have to know what kind a node was before they could read its state.
-        if (accent && node.kind != wem::NodeKind::Bone)
-            Diamond(mark, here.frame, unit * 0.26f);
     }
 }
 

@@ -48,11 +48,17 @@
 //
 // The capture is deterministic only once assets and background tasks have
 // settled, so the harness pauses the scene and pumps until both are quiet.
+//
+// `--ui-shot-pointer <x> <y>` puts a pointer in the picture. A capture has no
+// mouse of its own — the window is never focused, so nothing ever posts a
+// position and `ImGui::IsMousePosValid()` is false — and every hover in the
+// viewer is gated on that, which is why a hover has never been shootable.
 // ============================================================================
 
 #include "whiteout/flakes/types.h"
 
 #include <filesystem>
+#include <optional>
 #include <string>
 
 namespace whiteout::flakes {
@@ -63,9 +69,18 @@ class ViewerApp;
 inline constexpr i32 kUiShotWidth = 1280;
 inline constexpr i32 kUiShotHeight = 800;
 
+/// Where the pointer stands for the shot, in ImGui screen pixels — the top
+/// left of the 1280x800 capture is the origin. Its own type rather than an
+/// `ImVec2`, so this header stays clear of ImGui and so does the CLI's.
+struct UiShotPointer {
+    f32 x = 0.0f;
+    f32 y = 0.0f;
+};
+
 struct UiShotOptions {
     std::filesystem::path out;
     std::string panel = "main";
+    std::optional<UiShotPointer> pointer;
 };
 
 /// Opens the panel, settles, captures one frame and writes it. Returns 0 on

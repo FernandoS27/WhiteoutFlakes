@@ -81,6 +81,11 @@ private:
     /// Undo and redo from the keyboard (Ctrl+Z, Ctrl+Y / Ctrl+Shift+Z), Delete
     /// in the Nodes workspace, and the timeline's keys in Animations.
     void HandleShortcuts();
+    /// `Q` held, isolating the selection while it is down (§6). Its own
+    /// function because it runs BEFORE the guards the rest of the shortcuts
+    /// take: a hold that misses its release is a mode stuck on.
+    void HoldIsolateFocus(edit::EditSession& session, const DocumentState& state,
+                          const ImGuiIO& io);
     /// File ▸ Close Editor and its confirmation: discarding the buffer reloads
     /// the file from disk, so it asks when the journal is non-empty (§2.1).
     void BuildCloseEditorModal();
@@ -143,6 +148,10 @@ private:
     PoseStrip poseStrip_;
     /// Last: it hosts the menus and drives every panel above it.
     Ribbon ribbon_;
+    /// Whether the KEY is what turned focus mode on, so releasing it turns off
+    /// only what it turned on — the viewport menu latches the same bit, and a
+    /// latch has to outlive a stray press of `Q` (§6).
+    bool isolateByKey_ = false;
 };
 
 } // namespace whiteout::flakes

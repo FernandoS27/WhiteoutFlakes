@@ -11,6 +11,7 @@
 // ============================================================================
 
 #include "edit/node_commands.h"
+#include "edit/node_emphasis.h"
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -243,4 +244,100 @@ TEST_CASE("the kind filter has one chokepoint", "[commands]") {
     // The seven emitter kinds are one row, as the Display group draws them.
     CHECK(edit::GroupOf(wem::NodeKind::Wc3ParticleEmitter2) == edit::NodeKindGroup::Emitters);
     CHECK(edit::GroupOf(wem::NodeKind::Sc2RibbonEmitter) == edit::NodeKindGroup::Emitters);
+}
+
+// ---- G-W2: the view setters (EDIT_MODE_READABILITY_DESIGN.md §6) ----------
+
+namespace {
+
+/// Every scalar of the view, so a setter that moved something it was not asked
+/// to move is caught by name rather than by the one field a test happened to
+/// look at. The two index sets are compared by their items.
+struct ViewFields {
+    bool bones, helpers, attachments, lights, cameras, emitters, events, collision, labels;
+    edit::SkeletonDepth depth;
+    f32 markerScale;
+    u8 hierarchyRadius;
+    edit::NodeDetail detail;
+    bool dimUnrelated, isolateFocus;
+    std::vector<u32> hidden, frozen;
+
+    bool operator==(const ViewFields&) const = default;
+};
+
+ViewFields Fields(const edit::NodeViewOptions& v) {
+    return ViewFields{v.showBones,   v.showHelpers,  v.showAttachments,
+                      v.showLights,  v.showCameras,  v.showEmitters,
+                      v.showEvents,  v.showCollision, v.showLabels,
+                      v.depth,       v.markerScale,  v.hierarchyRadius,
+                      v.detail,      v.dimUnrelated, v.isolateFocus,
+                      v.hidden.Items(), v.frozen.Items()};
+}
+
+} // namespace
+
+TEST_CASE("the view setters are one chokepoint for three surfaces", "[commands]") {
+    // The wheel's `Show >` rows, the viewport menu's `Nodes >` and the two keys
+    // all write the view through these, so "X cycles to Ghost" and "the menu
+    // row Ghost" have to be the same state and not merely the same word.
+    edit::NodeViewOptions view;
+
+    // The cycle is the order the menu lists, which is the order of how much rig
+    // is on screen: a key that shuffled would be a key nobody could aim with.
+    view.depth = edit::SkeletonDepth::Occlude;
+    edit::CycleDepth(view);
+    CHECK(view.depth == edit::SkeletonDepth::Ghost);
+    edit::CycleDepth(view);
+    CHECK(view.depth == edit::SkeletonDepth::Always);
+    edit::CycleDepth(view);
+    CHECK(view.depth == edit::SkeletonDepth::Occlude);
+
+    // The two surfaces, field for field. Cycling off Occlude and picking Ghost
+    // from a menu leave a view nothing downstream can tell apart.
+    edit::NodeViewOptions keyed;
+    edit::NodeViewOptions picked;
+    keyed.depth = picked.depth = edit::SkeletonDepth::Occlude;
+    edit::CycleDepth(keyed);
+    edit::SetSkeletonDepth(picked, edit::SkeletonDepth::Ghost);
+    CHECK(Fields(keyed) == Fields(picked));
+
+    // Clamped HERE as well as in `ComputeEmphasis`, so a menu cannot show a
+    // number the picture does not honour.
+    edit::SetHierarchyRadius(view, 99);
+    CHECK(view.hierarchyRadius == edit::kMaxHierarchyRadius);
+    edit::SetHierarchyRadius(view, 0);
+    CHECK(view.hierarchyRadius == 0);
+
+    // Each one moves its own field and nothing else. A setter that also reset a
+    // kind filter would pass every assertion above and lose the user's rig.
+    const auto only = [](auto&& write, auto&& reads) {
+        edit::NodeViewOptions before;
+        before.hidden.Add(3);
+        before.frozen.Add(4);
+        edit::NodeViewOptions after = before;
+        write(after);
+        ViewFields want = Fields(before);
+        reads(want);
+        CHECK(Fields(after) == want);
+    };
+    only([](edit::NodeViewOptions& v) { edit::SetSkeletonDepth(v, edit::SkeletonDepth::Always); },
+         [](ViewFields& f) { f.depth = edit::SkeletonDepth::Always; });
+    only([](edit::NodeViewOptions& v) { edit::SetNodeDetail(v, edit::NodeDetail::All); },
+         [](ViewFields& f) { f.detail = edit::NodeDetail::All; });
+    only([](edit::NodeViewOptions& v) { edit::SetHierarchyRadius(v, 2); },
+         [](ViewFields& f) { f.hierarchyRadius = 2; });
+    only([](edit::NodeViewOptions& v) { edit::SetDimUnrelated(v, false); },
+         [](ViewFields& f) { f.dimUnrelated = false; });
+    only([](edit::NodeViewOptions& v) { edit::SetIsolateFocus(v, true); },
+         [](ViewFields& f) { f.isolateFocus = true; });
+
+    // Both toggles are written as a value, not flipped, so the menu row, the
+    // wheel row and a held key can each say what they mean rather than each
+    // assuming what the last one left behind.
+    edit::NodeViewOptions toggles;
+    edit::SetIsolateFocus(toggles, true);
+    edit::SetIsolateFocus(toggles, true);
+    CHECK(toggles.isolateFocus);
+    edit::SetIsolateFocus(toggles, false);
+    CHECK_FALSE(toggles.isolateFocus);
 }

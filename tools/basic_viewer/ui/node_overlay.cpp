@@ -46,8 +46,8 @@ constexpr u32 kNoNode = wem::kInvalidNode;
 // The kind and state colours live in node_shapes.h, beside the 3D bodies that
 // wear them: a label and the shape it names must not be able to disagree.
 // `kHovered` here is the POINTER's vocabulary — what Link and Create are
-// waiting for — not a node's state, which is `NodeAccentRgba`'s now (§1). The
-// selected-label colour went with the accents for that reason.
+// waiting for — and it is the same cream a hovered node wears, which is not a
+// coincidence: both mean "this is what you are pointing at".
 constexpr ImU32 kHovered = IM_COL32(255, 242, 170, 255);
 constexpr ImU32 kLabel = IM_COL32(226, 228, 236, 235);
 constexpr ImU32 kMarquee = IM_COL32(255, 200, 90, 220);
@@ -55,6 +55,32 @@ constexpr ImU32 kMarqueeFill = IM_COL32(255, 200, 90, 40);
 constexpr ImU32 kRefused = IM_COL32(255, 115, 90, 255);
 constexpr ImU32 kHintPlate = IM_COL32(18, 22, 28, 215);
 
+
+/// What to call a node in a sentence: its name, or its kind where the model
+/// never gave it one. Half the nodes in a Warcraft III rig are unnamed.
+const char* NameOrKind(const wem::Node& node) {
+    return node.name.empty() ? wem::ToString(node.kind) : node.name.c_str();
+}
+
+/// Where a node hangs off and what hangs off it, for the hover plate's quieter
+/// second line (§5) — R§12's relationship overlay, in one line and without a
+/// panel.
+void HoverRelation(const wem::NodeTree& tree, u32 node, char* out, usize size) {
+    const wem::Node& here = tree.nodes[node];
+    const char* parent = here.parent < tree.size()
+                             ? NameOrKind(tree.nodes[here.parent])
+                             : i18n::tr("edit.panel.parent.root");
+    const usize kids = tree.children(node).size();
+    // A leaf says only where it hangs off. "0 children" is a fact nobody
+    // needed, in eleven languages.
+    if (kids == 0)
+        std::snprintf(out, size, "%s", parent);
+    else if (kids == 1)
+        std::snprintf(out, size, i18n::tr("edit.hover.child"), parent);
+    else
+        std::snprintf(out, size, i18n::tr("edit.hover.children"), parent,
+                      static_cast<int>(kids));
+}
 
 /// A light or an emitter sitting on a bone wins a tie, because the bone is
 /// reachable everywhere along its link and they are only reachable here.
@@ -187,10 +213,18 @@ void NodeOverlay::Project(const wem::NodeTree& tree, const model::Actor& actor) 
     // at rest (EDIT_MODE_ANIMATIONS_DESIGN.md §4.3).
     const edit::NodePose* pose = animating_ ? &PoseAtPlayhead(*session, actor) : nullptr;
 
+    // Skin's Focus node is the heat bone (EDIT_MODE_SKIN_DESIGN.md §2.6): its
+    // selection is the skin's, and the node selection standing behind it is one
+    // the user never made in this workspace. One bone, so `Set`.
+    edit::NodeSelection skinFocus;
+    if (skinning_ && session->PrimaryBone() < tree.size())
+        skinFocus.Set(session->PrimaryBone());
+    const edit::NodeSelection& focus = skinning_ ? skinFocus : session->Selection();
+
     // The tiers, before anything reads one (§4). Twice: the drawn picture
     // answers to the pointer, the hit areas do not.
-    edit::ComputeEmphasis(tree, session->Selection(), hovered_, view, &emphasisDraw_);
-    edit::ComputeEmphasis(tree, session->Selection(), kNoNode, view, &emphasisPick_);
+    edit::ComputeEmphasis(tree, focus, hovered_, view, &emphasisDraw_);
+    edit::ComputeEmphasis(tree, focus, kNoNode, view, &emphasisPick_);
 
     points_.clear();
     points_.reserve(tree.size());
@@ -213,7 +247,10 @@ void NodeOverlay::Project(const wem::NodeTree& tree, const model::Actor& actor) 
                                       ui::kNodeMarkerPixels * std::max(view.markerScale, 0.1f)),
             1e-4f);
         point.onScreen = tools::WorldToScreen(camera_, point.world, &point.screen, &point.depth);
-        point.visible = edit::KindVisible(view, node.kind) && !view.hidden.Contains(i);
+        // Isolate reads the PICK tier, so what the mode hides is what the
+        // selection says and not what the pointer happens to be over.
+        point.visible = edit::KindVisible(view, node.kind) && !view.hidden.Contains(i) &&
+                        !edit::IsolatedAway(view, emphasisPick_[i]);
         point.emphasis = emphasisDraw_[i];
         byNode_[i] = static_cast<u32>(points_.size());
         points_.push_back(point);
@@ -283,10 +320,10 @@ void NodeOverlay::DrawMarkers(ImDrawList* dl, const wem::NodeTree& tree,
         const wem::Node& node = tree.nodes[point.node];
         const bool isSelected = selection.Contains(point.node);
         const bool isFrozen = view.frozen.Contains(point.node);
-        // The symbol keeps its KIND's colour whatever its state, exactly as the
-        // 3D bodies do (§1). State is the ring below, not a repaint.
-        const ImU32 col = edit::NodeStateColorRgba(node, point.emphasis, isFrozen);
-        const ImU32 accent = isFrozen ? 0u : edit::NodeAccentRgba(isSelected, hovered_ == point.node);
+        // The symbol takes its state's colour where it is in one, exactly as
+        // the 3D bodies do, and its kind's where it is not.
+        const ImU32 col = edit::NodeStateColorRgba(node, point.emphasis, isSelected,
+                                                   hovered_ == point.node, isFrozen);
 
         const ImVec2 c = point.screen;
         // Bones, helpers, attachments, collision shapes, cameras and the two
@@ -301,11 +338,6 @@ void NodeOverlay::DrawMarkers(ImDrawList* dl, const wem::NodeTree& tree,
                              node.kind == wem::NodeKind::Camera;
         if (!hasBody)
             ui::DrawNodeSymbol(dl, node.kind, c, size, col);
-        // A ring AROUND the symbol rather than a repaint of it: the state reads
-        // at a glance and the kind is still legible inside it. Two pixels,
-        // because one disappears over a textured mesh.
-        if (accent)
-            dl->AddCircle(c, size + 3.0f, accent, 16, 2.0f);
         // The attenuation ring is drawn at the light's REAL world radius, so
         // eight lights are eight circles across the whole viewport,
         // permanently. Under `Focused` it belongs to the lights the user is
@@ -319,7 +351,7 @@ void NodeOverlay::DrawMarkers(ImDrawList* dl, const wem::NodeTree& tree,
 
         if (view.showLabels && !node.name.empty())
             dl->AddText(ImVec2(c.x + size + 3.0f, c.y - ImGui::GetTextLineHeight() * 0.5f),
-                        accent ? accent : kLabel, node.name.c_str());
+                        isSelected ? col : kLabel, node.name.c_str());
     }
 }
 
@@ -729,11 +761,26 @@ void NodeOverlay::Interact(ImDrawList* dl, wem::NodeTree& tree, edit::EditSessio
     const ImVec2 mouse = io.MousePos;
     edit::NodeSelection& selection = session.Selection();
 
-    if (drag_ == Drag::None && !blocked)
+    if (drag_ == Drag::None && !blocked) {
         hovered_ = edit::PickAt(picks_, bodyPicks_, mouse, ui::kNodePickRadius,
                                 ui::kNodeLinkPickRadius, ui::kNodeBodyPickRadius);
-    else if (drag_ != Drag::None)
+        // §5: what the pointer is on, in words and in the cursor. The name is
+        // drawn whatever `showLabels` says — one plate under the pointer is not
+        // the clutter a label on every node is, and it is the answer to the
+        // question the pointer is asking. In the hover cream the node itself
+        // is now wearing, so the plate and the thing it names read as one.
+        //
+        // The hand is most of why picking felt unresponsive before the click
+        // landed: Link's pick already sets it and the ordinary path did not.
+        if (hovered_ != kNoNode && ImGui::IsMousePosValid()) {
+            char relation[192];
+            HoverRelation(tree, hovered_, relation, sizeof(relation));
+            DrawPointerHint(dl, NameOrKind(tree.nodes[hovered_]), kHovered, relation);
+            ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+        }
+    } else if (drag_ != Drag::None) {
         hovered_ = kNoNode;
+    }
 
     if (blocked) {
         if (drag_ == Drag::Marquee)
@@ -1053,6 +1100,7 @@ void NodeOverlay::Build() {
     // Animations keys instead of editing the rest, and has no Create and no
     // Link (EDIT_MODE_ANIMATIONS_DESIGN.md §2.3). A drag the workspace changed
     // under ends where it is.
+    skinning_ = state.workspace == Workspace::Skin;
     const bool animating = state.workspace == Workspace::Animations;
     if (animating != animating_) {
         if (keyDragging_)

@@ -37,12 +37,14 @@
 // Device-free: a tree built in memory, no renderer, no GPU, no ImGui.
 // ============================================================================
 
+#include "edit/node_emphasis.h"
 #include "edit/node_shapes.h"
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <iterator>
 #include <utility>
@@ -458,45 +460,41 @@ TEST_CASE("occlude still ghosts the selection, so it is never invisible") {
     CHECK(ghosted.Behind().size() >= lit.Behind().size());
 }
 
-TEST_CASE("selection and hover are an accent ON the shape, and keep its hue") {
-    // EDIT_MODE_READABILITY_DESIGN.md §1: state used to REPLACE the kind's
-    // colour, so a selected emitter and a selected bone were the same amber and
-    // "what did I just click" was a question the picture could not answer. The
-    // hue is identity now and state is a mark laid over it.
+TEST_CASE("selection and hover take the node's whole colour") {
+    // State REPLACES the kind's hue. R1 tried it the other way round — keep the
+    // hue, add a magenta ring around the marker — and it lost on a real rig: a
+    // dozen selected nodes read as a dozen circles attached to nothing, and
+    // every selected node was still drawn in the colour of not being selected.
     const wem::NodeTree tree = BuildTree();
     edit::NodeViewOptions view;
-    const std::vector<edit::NodeShapeFrame> frames = Only(tree, {2});
+    const wem::Node& helper = tree.nodes[2];
+    const u32 chosen = edit::NodeStateColorRgba(helper, edit::NodeEmphasis::Focus, true, false);
+    const u32 pointed = edit::NodeStateColorRgba(helper, edit::NodeEmphasis::Focus, false, true);
 
     edit::NodeSelection selection;
     renderer::SceneOverlay plain;
-    edit::BuildNodeShapes(tree, frames, selection, wem::kInvalidNode, view, plain);
-    CHECK(AllColored(plain, edit::NodeKindColorRgba(tree.nodes[2])));
+    edit::BuildNodeShapes(tree, Only(tree, {2}), selection, wem::kInvalidNode, view, plain);
+    CHECK(AllColored(plain, edit::NodeKindColorRgba(helper)));
 
+    // The WHOLE body, not part of it: nothing of the node is left in the hue
+    // that means "not chosen".
     selection.Set(2);
     renderer::SceneOverlay lit;
-    edit::BuildNodeShapes(tree, frames, selection, wem::kInvalidNode, view, lit);
-    // Both inks are present: the body still says helper, the mark says chosen.
-    CHECK_FALSE(AllColored(lit, edit::NodeKindColorRgba(tree.nodes[2])));
-    CHECK_FALSE(AllColored(lit, edit::NodeAccentRgba(true, false)));
-    CHECK(HasColor(lit, edit::NodeKindColorRgba(tree.nodes[2])));
-    CHECK(HasColor(lit, edit::NodeAccentRgba(true, false)));
+    edit::BuildNodeShapes(tree, Only(tree, {2}), selection, wem::kInvalidNode, view, lit);
+    CHECK(AllColored(lit, chosen));
+    CHECK_FALSE(HasColor(lit, edit::NodeKindColorRgba(helper)));
 
-    // Selected and hovered are two different accents, and hovering something
-    // already selected answers with hover: it is the node being asked about.
-    const u32 chosen = edit::NodeAccentRgba(true, false);
-    const u32 hovered = edit::NodeAccentRgba(false, true);
-    CHECK(chosen != hovered);
-    CHECK(edit::NodeAccentRgba(true, true) == hovered);
-    CHECK(edit::NodeAccentRgba(false, false) == 0u);
+    // The same for the node under the pointer, and it is its own colour: what
+    // is about to be clicked and what already was are different answers.
+    renderer::SceneOverlay under;
+    edit::BuildNodeShapes(tree, Only(tree, {2}), edit::NodeSelection{}, 2, view, under);
+    CHECK(AllColored(under, pointed));
+    CHECK(chosen != pointed);
 
-    // And neither accent is any kind's colour, at any tier — which is the whole
-    // measurement §1 rests on.
-    for (const wem::Node& node : tree.nodes)
-        for (const edit::NodeEmphasis tier :
-             {edit::NodeEmphasis::Rest, edit::NodeEmphasis::Near, edit::NodeEmphasis::Focus}) {
-            CHECK(edit::NodeStateColorRgba(node, tier) != chosen);
-            CHECK(edit::NodeStateColorRgba(node, tier) != hovered);
-        }
+    // And both at once is a third colour rather than whichever was asked last.
+    const u32 both = edit::NodeStateColorRgba(helper, edit::NodeEmphasis::Focus, true, true);
+    CHECK(both != chosen);
+    CHECK(both != pointed);
 }
 
 TEST_CASE("a hidden node is dimmed rather than dropped") {
@@ -533,7 +531,8 @@ TEST_CASE("a frozen node is grey whatever else it is") {
     renderer::SceneOverlay overlay;
     edit::BuildNodeShapes(tree, frames, selection, wem::kInvalidNode, view, overlay);
     const u32 grey =
-        edit::NodeStateColorRgba(tree.nodes[2], edit::NodeEmphasis::Near, /*frozen=*/true);
+        edit::NodeStateColorRgba(tree.nodes[2], edit::NodeEmphasis::Near, false, false,
+                                 /*frozen=*/true);
     CHECK_FALSE(overlay.Empty());
     CHECK(AllColored(overlay, grey));
     CHECK(grey != edit::NodeKindColorRgba(tree.nodes[2]));
@@ -543,7 +542,7 @@ TEST_CASE("a frozen node is grey whatever else it is") {
     // what else was clicked.
     for (const edit::NodeEmphasis tier :
          {edit::NodeEmphasis::Rest, edit::NodeEmphasis::Near, edit::NodeEmphasis::Focus})
-        CHECK(edit::NodeStateColorRgba(tree.nodes[2], tier, true) == grey);
+        CHECK(edit::NodeStateColorRgba(tree.nodes[2], tier, false, false, true) == grey);
 
     // And frozen beats REST, which now also dims toward grey: the two used to
     // be twelve points apart and the user could not tell "frozen" from "some
@@ -982,10 +981,11 @@ std::vector<Swatch> Palette(edit::NodeEmphasis tier) {
 
 } // namespace
 
-TEST_CASE("no two kinds share an ink, and no accent is any kind's") {
-    // EDIT_MODE_READABILITY_DESIGN.md §1. The original palette put a selected
-    // bone 3.5 degrees of hue from an unselected camera; this is the arithmetic
-    // that stops a later edit putting one back without noticing.
+TEST_CASE("no two kinds share an ink, and no two states do") {
+    // EDIT_MODE_READABILITY_DESIGN.md §1: two KINDS at the same tier have to be
+    // told apart by colour alone, which is the arithmetic that stops a later
+    // edit quietly putting two families back on the same ink.
+    const wem::NodeTree tree = BuildTree();
     for (const auto& [tier, minApart] :
          {std::pair{edit::NodeEmphasis::Near, 24}, std::pair{edit::NodeEmphasis::Rest, 16}}) {
         const std::vector<Swatch> palette = Palette(tier);
@@ -999,27 +999,38 @@ TEST_CASE("no two kinds share an ink, and no accent is any kind's") {
 
     // Rest is the looser floor ON PURPOSE: it converges toward grey by design,
     // and shape carries identity there (§1, §3).
-    const u32 selected = edit::NodeAccentRgba(true, false);
-    const u32 hovered = edit::NodeAccentRgba(false, true);
-    for (const edit::NodeEmphasis tier : {edit::NodeEmphasis::Rest, edit::NodeEmphasis::Near,
-                                          edit::NodeEmphasis::Focus})
-        for (const Swatch& swatch : Palette(tier)) {
-            INFO("accent vs " << swatch.name);
-            CHECK(Apart(selected, swatch.rgba) >= 40);
-            CHECK(Apart(hovered, swatch.rgba) >= 40);
+
+    // The three states, which a node wears INSTEAD of its kind's colour, have
+    // to be told apart from each other: selected, under the pointer, and both.
+    // They are deliberately not measured against the kind palette — amber and
+    // cream sit inside its warm half, which is the price of repainting the
+    // node rather than ringing it, and the picture is what settled that.
+    const wem::Node& any = tree.nodes[0];
+    const std::array<std::pair<const char*, u32>, 4> states = {{
+        {"selected", edit::NodeStateColorRgba(any, edit::NodeEmphasis::Focus, true, false)},
+        {"hovered", edit::NodeStateColorRgba(any, edit::NodeEmphasis::Focus, false, true)},
+        {"both", edit::NodeStateColorRgba(any, edit::NodeEmphasis::Focus, true, true)},
+        {"frozen", edit::NodeStateColorRgba(any, edit::NodeEmphasis::Focus, false, false, true)},
+    }};
+    for (usize a = 0; a < states.size(); ++a)
+        for (usize b = a + 1; b < states.size(); ++b) {
+            INFO(states[a].first << " vs " << states[b].first);
+            CHECK(Apart(states[a].second, states[b].second) >= 24);
         }
 }
 
-TEST_CASE("a light's own colour is held below the hover accent") {
+TEST_CASE("a light's own colour is held below the hover cream") {
     // A light wears the colour it casts, which is the one entry in the table
-    // the FILE picks — so it is the one that can be driven onto an accent. A
-    // white light was exactly the hover white.
+    // the FILE picks — so it is the one that can be driven onto a STATE. A
+    // white light and a node under the pointer were very nearly the same.
     wem::Node node = MakeNode("sun", wem::kInvalidNode, wem::NodeKind::Light);
     auto& light = std::get<wem::LightPayload>(node.payload);
     light.color = Vector3f{1.0f, 1.0f, 1.0f};
     const u32 white = edit::NodeStateColorRgba(node, edit::NodeEmphasis::Near);
-    CHECK(Apart(white, edit::NodeAccentRgba(false, true)) >= 40);
-    CHECK(Apart(white, edit::NodeAccentRgba(true, false)) >= 40);
+    const u32 hovered = edit::NodeStateColorRgba(node, edit::NodeEmphasis::Near, false, true);
+    const u32 selected = edit::NodeStateColorRgba(node, edit::NodeEmphasis::Near, true, false);
+    CHECK(Apart(white, hovered) >= 40);
+    CHECK(Apart(white, selected) >= 40);
 
     // The HUE survives the hold — a red light still reads red, it is only its
     // value that is capped. A hold that desaturated would make every light the
@@ -1039,7 +1050,8 @@ TEST_CASE("frozen does not read as far from the selection") {
     // same (§1's revision).
     for (const Swatch& swatch : Palette(edit::NodeEmphasis::Rest)) {
         wem::Node node = MakeNode(swatch.name, wem::kInvalidNode, wem::NodeKind::Bone);
-        const u32 frozen = edit::NodeStateColorRgba(node, edit::NodeEmphasis::Rest, true);
+        const u32 frozen =
+            edit::NodeStateColorRgba(node, edit::NodeEmphasis::Rest, false, false, true);
         INFO("frozen vs rest " << swatch.name);
         CHECK(Apart(frozen, swatch.rgba) >= 15);
     }
@@ -1214,4 +1226,42 @@ TEST_CASE("a rest link is dimmer than a near one") {
     CHECK(rest.x < near.x);
     CHECK(rest.y < near.y);
     CHECK(rest.z < near.z);
+}
+
+
+// ---- G-R5: focus mode (EDIT_MODE_READABILITY_DESIGN.md §4) ----------------
+
+TEST_CASE("focus mode takes a rest node out of the picture and out of the picking") {
+    // Isolate is ONE flag in the overlay -- `point.visible` -- and that flag
+    // feeds the geometry and the hit areas both. Hiding a node from the eye
+    // while leaving its wireframe clickable would be the worse half of R§9's
+    // complaint rather than the answer to it.
+    const wem::NodeTree tree = WithSizedCollider();
+    edit::NodeSelection none;
+    edit::NodeViewOptions view;
+    view.depth = edit::SkeletonDepth::Occlude; // no ghost, so the count is the picture
+
+    std::vector<edit::NodeBodyEdge> edges;
+    // The bone is the Focus node and the collider is Rest, which is the pair
+    // the mode exists to separate.
+    const auto build = [&](bool isolate) {
+        view.isolateFocus = isolate;
+        std::vector<edit::NodeShapeFrame> frames = Tiered(tree, 1);
+        for (u32 i = 0; i < frames.size(); ++i)
+            frames[i].visible = (i == 1 || i == 3) && !edit::IsolatedAway(view, frames[i].emphasis);
+        renderer::SceneOverlay overlay;
+        edges.clear();
+        edit::BuildNodeShapes(tree, frames, none, wem::kInvalidNode, view, overlay, &edges);
+        return overlay.Occluded().size();
+    };
+
+    const usize both = build(false);
+    REQUIRE(EdgesFor(edges, 3) > 0);
+
+    const usize alone = build(true);
+    CHECK(EdgesFor(edges, 3) == 0);
+    CHECK(alone < both);
+    // What the mode is FOR: the focused node is still drawn, in full. Isolate
+    // removes the unrelated, not the picture.
+    CHECK(alone > 0);
 }

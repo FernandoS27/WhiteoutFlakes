@@ -17,8 +17,10 @@
 #include <imgui.h>
 
 #include <whiteout/models/wem/model.h>
+#include <whiteout/models/wem/skinning/generate.h>
 
 #include <string>
+#include <vector>
 
 #include <cstdio>
 #include <cstring>
@@ -27,6 +29,7 @@ namespace whiteout::flakes {
 
 namespace wem = ::whiteout::models::wem;
 namespace core = renderer::core;
+namespace skinning = ::whiteout::models::wem::skinning;
 
 namespace {
 
@@ -74,6 +77,12 @@ void SkinPanel::Build() {
     if (ImGui::Begin(T("ribbon.mode.skin"), nullptr, kFlags)) {
         BuildBones();
         BuildWeights();
+        // The tool's own settings sit under the table it works with, and only
+        // while that tool is up: they are what a drag DOES (§2.3).
+        BuildBrush();
+        BuildEnvelope();
+        BuildMirror();
+        BuildTransfer();
         BuildStatus();
         BuildProblems();
         BuildStress();
@@ -268,6 +277,341 @@ void SkinPanel::BuildStatus() {
     // What the last command did, in the panel rather than in a toast: a count
     // of refused points is the one way §6.1's last case is ever seen.
     ImGui::TextDisabled(T("skin.status"), result.changed, result.locked, result.refused);
+}
+
+// ---- The brush (§7.1) ----------------------------------------------------------
+
+void SkinPanel::BuildBrush() {
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    if (!session || session->SkinTools().tool != edit::SkinTool::Paint)
+        return;
+    edit::BrushState& brush = session->SkinTools().brush;
+    ImGui::SeparatorText(T("skin.brush"));
+
+    if (session->PrimaryBone() == wem::kInvalidNode &&
+        brush.mode != edit::BrushMode::Select) {
+        ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.75f, 0.35f, 1.0f));
+        ImGui::TextWrapped("%s", T("skin.brush.nobone"));
+        ImGui::PopStyleColor();
+    }
+
+    const f32 field = ImGui::GetFontSize() * 7.0f;
+    const char* modes[] = {T("skin.brush.mode.add"),     T("skin.brush.mode.subtract"),
+                           T("skin.brush.mode.set"),     T("skin.brush.mode.smooth"),
+                           T("skin.brush.mode.sharpen"), T("skin.brush.mode.select")};
+    i32 mode = static_cast<i32>(brush.mode);
+    ImGui::SetNextItemWidth(field);
+    if (ImGui::Combo(T("skin.brush.mode"), &mode, modes, IM_ARRAYSIZE(modes)))
+        brush.mode = static_cast<edit::BrushMode>(mode);
+
+    ImGui::SetNextItemWidth(field);
+    ImGui::DragFloat(T("skin.brush.radius"), &brush.radiusPixels, 0.5f, 2.0f, 400.0f, "%.0f px");
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("%s", T("skin.brush.radius.tip"));
+    ImGui::SetNextItemWidth(field);
+    ImGui::SliderFloat(T("skin.brush.strength"), &brush.strength, 0.0f, 1.0f, "%.2f");
+    if (brush.mode == edit::BrushMode::Set) {
+        ImGui::SetNextItemWidth(field);
+        ImGui::SliderFloat(T("skin.brush.target"), &brush.target, 0.0f, 1.0f, "%.2f");
+    }
+
+    const char* falloffs[] = {T("skin.brush.falloff.smooth"), T("skin.brush.falloff.linear"),
+                              T("skin.brush.falloff.constant")};
+    i32 falloff = static_cast<i32>(brush.falloff);
+    ImGui::SetNextItemWidth(field);
+    if (ImGui::Combo(T("skin.brush.falloff"), &falloff, falloffs, IM_ARRAYSIZE(falloffs)))
+        brush.falloff = static_cast<edit::BrushFalloff>(falloff);
+
+    const char* footprints[] = {T("skin.brush.footprint.connected"),
+                                T("skin.brush.footprint.through")};
+    i32 footprint = static_cast<i32>(brush.footprint);
+    ImGui::SetNextItemWidth(field);
+    if (ImGui::Combo(T("skin.brush.footprint"), &footprint, footprints, IM_ARRAYSIZE(footprints)))
+        brush.footprint = static_cast<edit::BrushFootprint>(footprint);
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("%s", T("skin.brush.footprint.tip"));
+
+    ImGui::Checkbox(T("skin.brush.frontfaces"), &brush.frontFacesOnly);
+    ImGui::Checkbox(T("skin.brush.symmetry"), &brush.symmetry);
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("%s", T("skin.brush.symmetry.tip"));
+    ImGui::Checkbox(T("skin.brush.limit"), &brush.limit);
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("%s", T("skin.brush.limit.tip"));
+    ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+    ImGui::TextWrapped("%s", T("skin.brush.keys"));
+    ImGui::PopStyleColor();
+}
+
+// ---- The envelope (§8.2) ---------------------------------------------------------
+
+void SkinPanel::BuildEnvelope() {
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    if (!session || session->SkinTools().tool != edit::SkinTool::Envelopes)
+        return;
+    ImGui::SeparatorText(T("skin.envelope"));
+    const u32 bone = session->PrimaryBone();
+    if (bone == wem::kInvalidNode) {
+        ImGui::TextDisabled("%s", T("skin.envelope.nobone"));
+        return;
+    }
+    const wem::Model& mdl = session->Document().models[session->ModelIndex()];
+    if (mdl.nodes.nodes[bone].kind != wem::NodeKind::Bone) {
+        // An envelope is a capsule around a bone's SEGMENT (§8.2), and only a
+        // Bone has one. A helper that carries weight -- which Warcraft III
+        // models do have -- has no segment to wrap, so the section says so
+        // instead of showing four zeros no drag could move.
+        ImGui::TextDisabled("%s", T("skin.envelope.notabone"));
+        return;
+    }
+    wem::Envelope envelope = overlay_.PrimaryEnvelope();
+    const bool saved = mdl.nodes.nodes[bone].skin.envelope.has_value();
+    if (saved) {
+        ImGui::TextDisabled("%s", T("skin.envelope.saved"));
+    } else if (!(envelope.outerStart > 0.0f) && !(envelope.outerEnd > 0.0f)) {
+        // A measured envelope of no radius is not a bug and not nothing to
+        // say: no point of the model is nearer to this bone than to any
+        // other, so there was nothing to measure. A leaf at the origin -- a
+        // Warcraft III root often is one -- is the common case. The fields
+        // stay live, because typing a radius is exactly what is left to do.
+        ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.75f, 0.35f, 1.0f));
+        ImGui::TextWrapped("%s", T("skin.envelope.nothing"));
+        ImGui::PopStyleColor();
+    }
+
+    const f32 field = ImGui::GetFontSize() * 6.0f;
+    bool moved = false;
+    // The label is translated and the id is not: two rows of Inner and Outer
+    // would otherwise be one widget each.
+    const auto radius = [&](const char* key, const char* id, f32& value) {
+        char label[96];
+        std::snprintf(label, sizeof(label), "%s##%s", T(key), id);
+        ImGui::SetNextItemWidth(field);
+        if (ImGui::DragFloat(label, &value, 0.01f, 0.0f, 0.0f, "%.3f"))
+            moved = true;
+    };
+    ImGui::TextUnformatted(T("skin.envelope.start"));
+    radius("skin.envelope.inner", "is", envelope.innerStart);
+    ImGui::SameLine();
+    radius("skin.envelope.outer", "os", envelope.outerStart);
+    ImGui::TextUnformatted(T("skin.envelope.end"));
+    radius("skin.envelope.inner", "ie", envelope.innerEnd);
+    ImGui::SameLine();
+    radius("skin.envelope.outer", "oe", envelope.outerEnd);
+
+    const char* falloffs[] = {T("skin.envelope.falloff.hard"), T("skin.envelope.falloff.linear"),
+                              T("skin.envelope.falloff.smooth"),
+                              T("skin.envelope.falloff.gaussian")};
+    i32 falloff = static_cast<i32>(envelope.falloff);
+    ImGui::SetNextItemWidth(field * 1.6f);
+    if (ImGui::Combo(T("skin.envelope.falloff"), &falloff, falloffs, IM_ARRAYSIZE(falloffs))) {
+        envelope.falloff = static_cast<wem::EnvelopeFalloff>(falloff);
+        moved = true;
+    }
+    // A typed value is one entry, exactly as a handle's release is (§8.2).
+    if (moved)
+        overlay_.SetEnvelope(envelope);
+
+    ImGui::TextUnformatted(T("skin.envelope.preset"));
+    struct Preset {
+        const char* key;
+        skinning::EnvelopePreset value;
+    };
+    static constexpr Preset kPresets[3] = {
+        {"skin.envelope.preset.mechanical", skinning::EnvelopePreset::Mechanical},
+        {"skin.envelope.preset.organic", skinning::EnvelopePreset::Organic},
+        {"skin.envelope.preset.hybrid", skinning::EnvelopePreset::Hybrid}};
+    for (const Preset& preset : kPresets) {
+        if (ImGui::Button(T(preset.key)))
+            overlay_.ApplyEnvelopePreset(preset.value);
+        ImGui::SameLine();
+    }
+    ImGui::NewLine();
+
+    if (ImGui::Button(T("skin.envelope.apply")))
+        overlay_.ApplyEnvelopeWeights();
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("%s", T("skin.envelope.apply.tip"));
+    ImGui::SameLine();
+    ImGui::BeginDisabled(!overlay_.EnvelopePreviewing());
+    if (ImGui::Button(T("skin.envelope.cancel")))
+        overlay_.CancelEnvelopePreview();
+    ImGui::EndDisabled();
+    ImGui::SameLine();
+    ImGui::BeginDisabled(!saved);
+    if (ImGui::Button(T("skin.envelope.clear")))
+        overlay_.ClearEnvelope();
+    ImGui::EndDisabled();
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+        ImGui::SetTooltip("%s", T("skin.envelope.clear.tip"));
+    if (overlay_.EnvelopePreviewing()) {
+        ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+        ImGui::TextWrapped("%s", T("skin.envelope.preview"));
+        ImGui::PopStyleColor();
+    }
+}
+
+// ---- Mirror (§7.5) ---------------------------------------------------------------
+
+void SkinPanel::BuildMirror() {
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    if (!session)
+        return;
+    edit::SkinToolState& tools = session->SkinTools();
+    ImGui::SeparatorText(T("skin.mirror"));
+
+    const f32 field = ImGui::GetFontSize() * 5.0f;
+    const char* axes[] = {T("skin.mirror.axis.x"), T("skin.mirror.axis.y"),
+                          T("skin.mirror.axis.z")};
+    i32 axis = static_cast<i32>(tools.mirrorAxis);
+    ImGui::SetNextItemWidth(field);
+    if (ImGui::Combo(T("skin.mirror.axis"), &axis, axes, IM_ARRAYSIZE(axes)))
+        tools.mirrorAxis = static_cast<u8>(axis);
+    const char* directions[] = {T("skin.mirror.negative"), T("skin.mirror.positive")};
+    i32 direction = tools.mirrorPositive ? 1 : 0;
+    ImGui::SetNextItemWidth(field * 1.6f);
+    if (ImGui::Combo(T("skin.mirror.direction"), &direction, directions, IM_ARRAYSIZE(directions)))
+        tools.mirrorPositive = direction == 1;
+    ImGui::Checkbox(T("skin.mirror.topology"), &tools.mirrorTopology);
+
+    if (ImGui::Button(T("skin.mirror.run")))
+        overlay_.MirrorWeights();
+    if (overlay_.LastUnmapped() != 0)
+        ImGui::TextColored(ImVec4(1.0f, 0.75f, 0.35f, 1.0f), T("skin.mirror.unmapped"),
+                           overlay_.LastUnmapped());
+    ImGui::SameLine();
+    if (ImGui::Button(T("skin.mirror.select")))
+        overlay_.SelectMirror();
+
+    // The bone map, with an override per row (§7.5). Rebuilt when the document
+    // or the axis moves: it walks every node twice.
+    const wem::Model& mdl = session->Document().models[session->ModelIndex()];
+    if (mirrorsFor_ != session->Generation() || mirrorsAxis_ != tools.mirrorAxis) {
+        mirrors_ = overlay_.BoneMirrors();
+        mirrorsFor_ = session->Generation();
+        mirrorsAxis_ = tools.mirrorAxis;
+    }
+    const f32 rowHeight = ImGui::GetTextLineHeightWithSpacing();
+    if (ImGui::BeginChild("##skin.mirror.bones", ImVec2(0.0f, rowHeight * 6.0f),
+                          ImGuiChildFlags_Borders)) {
+        for (u32 node = 0; node < mirrors_.size() && node < mdl.nodes.nodes.size(); ++node) {
+            if (mdl.nodes.nodes[node].kind != wem::NodeKind::Bone)
+                continue;
+            ImGui::PushID(static_cast<i32>(node));
+            const skinning::BoneMirror& found = mirrors_[node];
+            const char* source = "skin.mirror.source.none";
+            switch (found.source) {
+            case skinning::MirrorSource::Override:
+                source = "skin.mirror.source.override";
+                break;
+            case skinning::MirrorSource::Name:
+                source = "skin.mirror.source.name";
+                break;
+            case skinning::MirrorSource::Position:
+                source = "skin.mirror.source.position";
+                break;
+            case skinning::MirrorSource::Self:
+                source = "skin.mirror.source.self";
+                break;
+            default:
+                break;
+            }
+            const std::string& other = found.node != wem::kInvalidNode
+                                           ? mdl.nodes.nodes[found.node].name
+                                           : std::string();
+            ImGui::SetNextItemWidth(-1.0f);
+            char label[192];
+            // The arrow comes from the CATALOG rather than from this source: the
+            // font atlas is built from the glyphs the catalogs use, so a
+            // character spelled here is one the font has no glyph for and
+            // draws as a question mark.
+            std::snprintf(label, sizeof(label), T("skin.mirror.row"),
+                          mdl.nodes.nodes[node].name.c_str(), other.c_str(), T(source));
+            if (ImGui::BeginCombo("##mirror", label)) {
+                if (ImGui::Selectable(T("skin.mirror.override.clear")))
+                    overlay_.SetMirrorOverride(node, wem::kInvalidNode);
+                for (u32 to = 0; to < mdl.nodes.nodes.size(); ++to) {
+                    if (mdl.nodes.nodes[to].kind != wem::NodeKind::Bone)
+                        continue;
+                    ImGui::PushID(static_cast<i32>(to));
+                    if (ImGui::Selectable(mdl.nodes.nodes[to].name.c_str()))
+                        overlay_.SetMirrorOverride(node, to);
+                    ImGui::PopID();
+                }
+                ImGui::EndCombo();
+            }
+            ImGui::PopID();
+        }
+    }
+    ImGui::EndChild();
+}
+
+// ---- Transfer and To LODs (§7.6) ------------------------------------------------
+
+void SkinPanel::BuildTransfer() {
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    if (!session)
+        return;
+    const wem::Model& mdl = session->Document().models[session->ModelIndex()];
+    ImGui::SeparatorText(T("skin.transfer"));
+
+    // The default, the first time the section is drawn for this model: every
+    // LOD 0 mesh outside the selection (§7.6).
+    const auto reset = [&] {
+        transferSources_.assign(mdl.meshes.size(), 0);
+        for (const u32 mesh : edit::DefaultTransferSources(mdl, session->SkinPicks())) {
+            if (mesh < transferSources_.size())
+                transferSources_[mesh] = 1;
+        }
+    };
+    if (transferFor_ != session->MeshNumbering() ||
+        transferSources_.size() != mdl.meshes.size()) {
+        reset();
+        transferFor_ = session->MeshNumbering();
+    }
+
+    ImGui::TextUnformatted(T("skin.transfer.sources"));
+    const f32 rowHeight = ImGui::GetTextLineHeightWithSpacing();
+    if (ImGui::BeginChild("##skin.transfer.sources", ImVec2(0.0f, rowHeight * 4.0f),
+                          ImGuiChildFlags_Borders)) {
+        for (u32 mesh = 0; mesh < mdl.meshes.size(); ++mesh) {
+            ImGui::PushID(static_cast<i32>(mesh));
+            bool on = transferSources_[mesh] != 0;
+            char label[160];
+            std::snprintf(label, sizeof(label), "%s  (LOD %u)", mdl.meshes[mesh].name.c_str(),
+                          mdl.meshes[mesh].lodLevel);
+            if (ImGui::Checkbox(label, &on))
+                transferSources_[mesh] = on ? 1 : 0;
+            ImGui::PopID();
+        }
+    }
+    ImGui::EndChild();
+    if (ImGui::Button(T("skin.transfer.reset")))
+        reset();
+
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 6.0f);
+    ImGui::DragFloat(T("skin.transfer.distance"), &session->SkinTools().transferDistance, 0.01f,
+                     0.0f, 0.0f, "%.3f");
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("%s", T("skin.transfer.distance.tip"));
+
+    std::vector<u32> sources;
+    for (u32 mesh = 0; mesh < transferSources_.size(); ++mesh) {
+        if (transferSources_[mesh] != 0)
+            sources.push_back(mesh);
+    }
+    ImGui::BeginDisabled(sources.empty());
+    if (ImGui::Button(T("skin.transfer.run")))
+        overlay_.TransferWeights(sources);
+    ImGui::EndDisabled();
+    ImGui::SameLine();
+    if (ImGui::Button(T("skin.transfer.tolods")))
+        overlay_.TransferToLods();
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("%s", T("skin.transfer.tolods.tip"));
+    if (overlay_.LastTransferred() != 0 || overlay_.LastUnreached() != 0)
+        ImGui::Text(T("skin.transfer.result"), overlay_.LastTransferred(),
+                    overlay_.LastUnreached());
 }
 
 // ---- Problems (§5.4) -----------------------------------------------------------

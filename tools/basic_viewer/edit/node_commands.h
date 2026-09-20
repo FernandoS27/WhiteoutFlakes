@@ -91,4 +91,22 @@ void UnhideAll(NodeViewOptions& view);
 void FreezeSelected(NodeViewOptions& view, NodeSelection& selection);
 void UnfreezeAll(NodeViewOptions& view);
 
+// ---- How loudly the rig is drawn (EDIT_MODE_READABILITY_DESIGN.md §6) -------
+//
+// Three surfaces write these — the wheel's `Show ▸`, the viewport menu's
+// `Nodes ▸` and two keys — and they are one-line writes, which is exactly why
+// they are here: three copies of `view.depth = ...` is three places for the
+// next rule to be added to twice and forgotten once.
+
+void SetSkeletonDepth(NodeViewOptions& view, SkeletonDepth depth);
+/// Occlude → Ghost → X-Ray → Occlude. What `X` does, and the order is the
+/// amount of rig you see, so the key reads as a dial rather than a shuffle.
+void CycleDepth(NodeViewOptions& view);
+void SetNodeDetail(NodeViewOptions& view, NodeDetail detail);
+/// Clamped to `kMaxHierarchyRadius`. `ComputeEmphasis` clamps again — this one
+/// is so the MENU cannot show a number the picture does not honour.
+void SetHierarchyRadius(NodeViewOptions& view, u32 hops);
+void SetDimUnrelated(NodeViewOptions& view, bool dim);
+void SetIsolateFocus(NodeViewOptions& view, bool isolate);
+
 } // namespace whiteout::flakes::edit

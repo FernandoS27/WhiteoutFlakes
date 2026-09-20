@@ -27,7 +27,9 @@
 #include "imgui_wheel.h"
 #include "whiteout/flakes/types.h"
 
+#include <array>
 #include <optional>
+#include <string>
 #include <vector>
 
 namespace whiteout::flakes {
@@ -90,7 +92,10 @@ public:
 
 private:
     void BuildRing(Ring ring, std::vector<Command>& out, i32& sectors) const;
-    void BuildSubmenu(Submenu submenu, std::vector<Command>& out, i32& sectors) const;
+    /// Not `const`: `Show ▸`'s rows are formatted, and `WheelItem::label` is a
+    /// `const char*` the widget never looks up, so the text has to live
+    /// somewhere that outlives the draw (@ref showLabels_).
+    void BuildSubmenu(Submenu submenu, std::vector<Command>& out, i32& sectors);
     /// Run @p id of the ring or submenu it came from. Closes the wheel.
     void Run(Submenu from, u32 id);
 
@@ -113,6 +118,10 @@ private:
     bool shotHold_ = false;
     bool shotEmpty_ = false;
     ShotSubmenu shotSubmenu_ = ShotSubmenu::None;
+    /// `Show ▸`'s ten formatted rows (§11.3), refilled every frame. A fixed
+    /// array rather than a vector: the items point INTO these strings, and a
+    /// vector that grew would move short ones out from under the pointers.
+    std::array<std::string, 10> showLabels_;
 };
 
 } // namespace whiteout::flakes

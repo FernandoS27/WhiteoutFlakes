@@ -96,20 +96,19 @@ f32 BoneFinWidth(f32 length, f32 unit);
 /// 3D body and the label beside it cannot drift apart.
 u32 NodeKindColorRgba(const wem::Node& node);
 
-/// That colour at @p emphasis: the kind's own hue, dimmed at Rest, dimmed
-/// again for a node the model has hidden. A FROZEN node is grey whatever else
-/// it is — 3ds Max's answer, and the point of freezing is that it stops
-/// reading as something to aim at.
+/// What one node is drawn in. A state takes the whole colour — selected is
+/// amber, hovered cream, both together the blend of the two — and where there
+/// is no state the kind's own hue stands, dimmed at Rest and dimmed again for
+/// a node the model has hidden. A FROZEN node is grey whatever else it is:
+/// 3ds Max's answer, and the point of freezing is that it stops reading as
+/// something to aim at.
 ///
-/// **Identity only.** Selection and hover are NOT in here any more: a state
-/// that replaced the hue took the kind away with it, so a selected emitter and
-/// a selected bone looked identical (§1). Ask @ref NodeAccentRgba for those.
-u32 NodeStateColorRgba(const wem::Node& node, NodeEmphasis emphasis, bool frozen = false);
-
-/// The accent a node in this state wears, or 0 for none. Magenta for selected
-/// and white for hovered — two colours outside the kind palette entirely, so
-/// they can be read as state without first knowing what the node is.
-u32 NodeAccentRgba(bool selected, bool hovered);
+/// Tried as an accent instead (§1: hue for the kind, a magenta ring for the
+/// state) and it lost: on a rig with a dozen nodes selected the rings read as
+/// circles belonging to nothing, and the selected node was still drawn in the
+/// colour of not being selected.
+u32 NodeStateColorRgba(const wem::Node& node, NodeEmphasis emphasis, bool selected = false,
+                       bool hovered = false, bool frozen = false);
 
 /// Every visible node's body, appended to @p out. Reads `view.depth` to decide
 /// which of the overlay's three lists each line lands in — and, under `Ghost`,

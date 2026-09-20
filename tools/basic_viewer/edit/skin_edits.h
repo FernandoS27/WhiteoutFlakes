@@ -23,6 +23,7 @@
 // ============================================================================
 
 #include "edit/node_edits.h"
+#include "edit/skin_brush.h"
 #include "edit/skin_motion.h"
 #include "whiteout/flakes/types.h"
 
@@ -30,9 +31,12 @@
 #include <whiteout/models/wem/document.h>
 #include <whiteout/models/wem/geometry/attributes.h>
 #include <whiteout/models/wem/geometry/skin.h>
+#include <whiteout/models/wem/skinning/generate.h>
+#include <whiteout/models/wem/skinning/mirror.h>
 #include <whiteout/models/wem/skinning/ops.h>
 #include <whiteout/models/wem/skinning/points.h>
 #include <whiteout/models/wem/skinning/setup.h>
+#include <whiteout/models/wem/skinning/transfer.h>
 
 #include <optional>
 #include <span>
@@ -395,5 +399,157 @@ std::vector<u32> BonesOfSelection(const wem::Model& model, const SkinSelection& 
 /// know is skipped rather than guessed at.
 std::vector<u32> ScopeOf(const SkinSelection& picks, u32 mesh,
                          std::span<const wem::skinning::PointTable> points);
+
+// ---- Paint (§7.2) ---------------------------------------------------------
+
+/// Record the vertices of @p dab's points that @p capture does not hold yet.
+/// What every dab of a stroke does before it writes: the FIRST reading of a
+/// point is the one the stroke started at, so fifty dabs over one shoulder are
+/// still one entry with one before-image (§7.2).
+void CaptureDab(SkinCapture& capture, const wem::Model& model, u32 mesh,
+                std::span<const wem::skinning::PointTable> points, const BrushDab& dab);
+
+/// One dab, written live (§7.1). @p mode is the brush's own list -- §6's
+/// operations plus Select -- and @p request carries the bone and, for Set, the
+/// target. The dab carries the scope and the per-point strength, which is
+/// §6.1's `r` blended by the falloff.
+///
+/// The brush's modes are its own enum rather than `SkinOp` because two of them
+/// are not commands: Smooth and Sharpen have no button in the Weights group,
+/// and Select writes no weight at all. A dab of Select is a change to the
+/// SELECTION, so it writes nothing here and returns nothing written.
+///
+/// Limit(4) runs after it when @p limit, so a stroke cannot leave a point with
+/// more influences than the file or the GPU holds (§6.3).
+wem::skinning::SkinResult WriteDab(wem::Model& model, u32 mesh,
+                                   std::span<const wem::skinning::PointTable> points,
+                                   const BrushDab& dab, BrushMode mode,
+                                   const SkinOpRequest& request, bool limit);
+
+/// Put @p capture back, vertex for vertex. Esc during a stroke and Esc after an
+/// envelope preview both do exactly this, and neither is an entry (§7.2, §8.2).
+void RestoreSkin(wem::Model& model, const SkinCapture& capture);
+
+// ---- Copy and Paste (§7.4) ---------------------------------------------------
+
+/// What Copy took: each copied point's influences and the position it was
+/// copied from, so Paste Nearest can find the nearest one again.
+struct SkinClipboard {
+    std::vector<Vector3f> at;
+    std::vector<std::vector<wem::geom::Influence>> weights;
+
+    bool empty() const {
+        return weights.empty();
+    }
+};
+
+/// Copy (§7.4): the primary point's influences, or -- with @p wholeSelection --
+/// every selected point's, each with its rest position.
+SkinClipboard CopySkin(const wem::Model& model, const SkinSelection& picks,
+                       std::span<const wem::skinning::PointTable> points, bool wholeSelection);
+
+/// Paste: the first copied set goes to every selected point, replacing the
+/// unlocked share as Rigid does for one bone.
+SkinRun PasteSkin(wem::Model& model, const SkinSelection& picks,
+                  std::span<const wem::skinning::PointTable> points,
+                  const SkinClipboard& clipboard);
+
+/// Paste Nearest: each selected point takes the influences of the nearest
+/// copied point, by the position the copy kept (§7.4).
+SkinRun PasteNearestSkin(wem::Model& model, const SkinSelection& picks,
+                         std::span<const wem::skinning::PointTable> points,
+                         const SkinClipboard& clipboard);
+
+// ---- Mirror (§7.5) --------------------------------------------------------
+
+/// How a mirror was asked for. None of it is saved: the axis and the direction
+/// are the command's arguments (§7.5), and only a bone OVERRIDE is document.
+struct MirrorRequest {
+    wem::skinning::MirrorAxis axis = wem::skinning::MirrorAxis::Y;
+    /// Write the negative side from the positive one, or the reverse.
+    bool positive = true;
+    /// Fall back to the ring walk for the points the position map missed.
+    bool topology = true;
+};
+
+/// What a mirror did, beside the weights: the points it could not place, which
+/// the caller selects so the user sees exactly which ones (§7.5).
+struct MirrorRun {
+    SkinRun run;
+    u32 unmapped = 0;
+    /// Per mesh, the vertices of those points. As long as the model's mesh list.
+    std::vector<std::vector<u32>> unmappedVertices;
+};
+
+/// Mirror the selection (§7.5), or the whole model with nothing selected. A
+/// point on the plane gets the symmetric average, a point on the destination
+/// side is written from its mirror, and a point on the source side is left.
+MirrorRun MirrorSkin(wem::Model& model, const SkinSelection& picks,
+                     std::span<const wem::skinning::PointTable> points,
+                     const MirrorRequest& request);
+
+/// Save or clear a bone's mirror override (§7.5): one `SkinSetupEdit`, because
+/// `Node::skin.mirror` is the document and follows a removal or a reorder.
+SkinSetupEdit SetMirrorOverride(wem::Model& model, u32 bone, u32 other);
+
+// ---- Transfer and To LODs (§7.6) --------------------------------------------
+
+/// What a transfer did: the entry, and the points that found nothing in reach.
+struct TransferRun {
+    SkinRun run;
+    u32 transferred = 0;
+    u32 unreached = 0;
+};
+
+/// Transfer (§7.6): the selected points take the weights of the nearest surface
+/// of @p sources. With nothing selected it is every point of every mesh that is
+/// not itself a source.
+TransferRun TransferSkin(wem::Model& model, const SkinSelection& picks,
+                         std::span<const wem::skinning::PointTable> points,
+                         std::span<const u32> sources, f32 maxDistance);
+
+/// The meshes Transfer offers by default: every LOD 0 mesh outside the
+/// selection (§7.6).
+std::vector<u32> DefaultTransferSources(const wem::Model& model, const SkinSelection& picks);
+
+/// To LODs (§7.6): every mesh at LOD 1 or more takes its weights from the LOD 0
+/// meshes that share its material, or from all of them when none does. One
+/// entry over the whole model.
+TransferRun SkinToLods(wem::Model& model, std::span<const wem::skinning::PointTable> points);
+
+// ---- Envelopes (§8.2) ------------------------------------------------------
+
+/// The envelope @p bone HAS: its saved one, or the Organic measure when it has
+/// none (§8.2). What the handles stand on and what the panel's fields show.
+///
+/// Measured on the mesh holding the primary point, or on the first mesh with
+/// any: an envelope is one record shared by every mesh, so the default has to
+/// be measured on one of them, and the one the user is pointing at is the one
+/// they are looking at. The moment a handle moves, the saved value is what
+/// every mesh reads.
+wem::Envelope EnvelopeOf(const wem::Model& model,
+                         std::span<const wem::skinning::PointTable> points,
+                         const SkinSelection& picks, u32 bone);
+
+/// What @p preset measures for @p bone, whatever is saved: what a preset button
+/// applies (§8.2).
+wem::Envelope MeasuredEnvelope(const wem::Model& model,
+                               std::span<const wem::skinning::PointTable> points,
+                               const SkinSelection& picks, u32 bone,
+                               wem::skinning::EnvelopePreset preset);
+
+/// Save @p envelope on @p bone, or clear it. One `SkinSetupEdit` per release
+/// (§8.2): the envelope is the recipe, and Apply is what writes weights from it.
+SkinSetupEdit SaveEnvelope(wem::Model& model, u32 bone, const wem::Envelope& envelope);
+SkinSetupEdit ClearEnvelope(wem::Model& model, u32 bone);
+
+/// Write the weights @p bones' envelopes give (§8.2), over the selection or the
+/// whole model. @p bones empty is every unlocked bone.
+///
+/// The live preview and Apply are the same write: the preview is this call with
+/// no entry kept, and Apply is this call journalled (§13.1).
+SkinRun ApplyEnvelopes(wem::Model& model, const SkinSelection& picks,
+                       std::span<const wem::skinning::PointTable> points,
+                       std::span<const u32> bones);
 
 } // namespace whiteout::flakes::edit

@@ -956,4 +956,582 @@ SkinRun RunSkin(wem::Model& model, const SkinSelection& picks,
     return run;
 }
 
+// ============================================================================
+// Organic: the brush, the clipboard, the mirror, the transfer and the envelopes
+// (EDIT_MODE_SKIN_DESIGN.md §7, §8.2)
+// ============================================================================
+
+namespace {
+
+/// @p mesh's rest positions, empty when it has none.
+std::span<const Vector3f> PositionsOf(const wem::Mesh& mesh) {
+    return mesh.attributes.get<Vector3f>(geom::names::kPosition, geom::Domain::Vertex);
+}
+
+/// A point's rest position.
+Vector3f PointAt(const wem::Mesh& mesh, const skinning::PointTable& table, u32 point) {
+    const std::span<const Vector3f> positions = PositionsOf(mesh);
+    const std::span<const u32> members = table.membersOf(point);
+    if (members.empty() || members[0] >= positions.size())
+        return Vector3f{0, 0, 0};
+    return positions[members[0]];
+}
+
+/// Every point of @p table, in order: what a command with nothing selected
+/// works over.
+std::vector<u32> EveryPoint(const skinning::PointTable& table) {
+    std::vector<u32> out(table.pointCount);
+    for (u32 point = 0; point < table.pointCount; ++point)
+        out[point] = point;
+    return out;
+}
+
+/// The scope of a command over @p mesh: the selection, or every point when
+/// nothing is selected at all -- the meaning "the selection" has everywhere
+/// else in this workspace.
+std::vector<u32> ScopeOrAll(const wem::Model& model, const SkinSelection& picks,
+                            std::span<const skinning::PointTable> points, u32 mesh) {
+    if (mesh >= points.size() || mesh >= model.meshes.size())
+        return {};
+    if (picks.Empty())
+        return EveryPoint(points[mesh]);
+    return ScopeOf(picks, mesh, points);
+}
+
+/// Add @p scope's vertices to @p capture, each recorded once: the first reading
+/// is the one the gesture started at (§7.2).
+void CapturePoints(SkinCapture& capture, const wem::Model& model, u32 mesh,
+                   const skinning::PointTable& table, std::span<const u32> scope) {
+    if (mesh >= model.meshes.size() || scope.empty())
+        return;
+    SkinCapture::MeshEntry* entry = nullptr;
+    for (SkinCapture::MeshEntry& held : capture.meshes) {
+        if (held.mesh == mesh) {
+            entry = &held;
+            break;
+        }
+    }
+    if (entry == nullptr) {
+        SkinCapture::MeshEntry made;
+        made.mesh = mesh;
+        capture.meshes.push_back(std::move(made));
+        entry = &capture.meshes.back();
+    }
+    const wem::Mesh& source = model.meshes[mesh];
+    for (const u32 point : scope) {
+        for (const u32 vertex : table.membersOf(point)) {
+            const auto at =
+                std::lower_bound(entry->vertices.begin(), entry->vertices.end(), vertex);
+            if (at != entry->vertices.end() && *at == vertex)
+                continue;
+            const std::size_t index = static_cast<std::size_t>(at - entry->vertices.begin());
+            entry->vertices.insert(at, vertex);
+            entry->before.insert(entry->before.begin() + static_cast<std::ptrdiff_t>(index),
+                                 InfluencesOf(source, vertex));
+        }
+    }
+}
+
+/// The same set written to every point of @p scope: what Paste and a uniform
+/// assignment hand `skinning::Assign`.
+skinning::PointWeights RepeatedWeights(std::span<const geom::Influence> set, std::size_t count) {
+    skinning::PointWeights given;
+    for (std::size_t i = 0; i < count; ++i)
+        given.add(set);
+    return given;
+}
+
+f32 AxisOf(const Vector3f& p, skinning::MirrorAxis axis) {
+    switch (axis) {
+    case skinning::MirrorAxis::X:
+        return p.x;
+    case skinning::MirrorAxis::Z:
+        return p.z;
+    case skinning::MirrorAxis::Y:
+    default:
+        break;
+    }
+    return p.y;
+}
+
+} // namespace
+
+// ---- Paint (§7.2) -----------------------------------------------------------
+
+void CaptureDab(SkinCapture& capture, const wem::Model& model, u32 mesh,
+                std::span<const skinning::PointTable> points, const BrushDab& dab) {
+    if (mesh >= points.size())
+        return;
+    CapturePoints(capture, model, mesh, points[mesh], dab.points);
+}
+
+skinning::SkinResult WriteDab(wem::Model& model, u32 mesh,
+                              std::span<const skinning::PointTable> points, const BrushDab& dab,
+                              BrushMode mode, const SkinOpRequest& request, bool limit) {
+    skinning::SkinResult result;
+    if (mesh >= model.meshes.size() || mesh >= points.size() || dab.empty() ||
+        mode == BrushMode::Select)
+        return result;
+    wem::Mesh& target = model.meshes[mesh];
+    const skinning::PointTable& table = points[mesh];
+    skinning::SkinScope scope;
+    scope.points = dab.points;
+    scope.strength = dab.strength;
+
+    // Smooth and Sharpen take their strength PER POINT from the scope, so the
+    // operation's own is 1 and the falloff is the whole of it (§7.1).
+    switch (mode) {
+    case BrushMode::Add:
+        result = skinning::Add(target, model.nodes, table, scope, request.bone, 1.0f);
+        break;
+    case BrushMode::Subtract:
+        result = skinning::Add(target, model.nodes, table, scope, request.bone, -1.0f);
+        break;
+    case BrushMode::Set:
+        result = skinning::Set(target, model.nodes, table, scope, request.bone, request.value);
+        break;
+    case BrushMode::Smooth:
+        result = skinning::Smooth(target, model.nodes, table, scope, 1.0f);
+        break;
+    case BrushMode::Sharpen:
+        result = skinning::Sharpen(target, model.nodes, table, scope, 1.0f);
+        break;
+    case BrushMode::Select:
+    default:
+        return result;
+    }
+    if (limit) {
+        skinning::SkinScope whole;
+        whole.points = dab.points;
+        skinning::Limit(target, model.nodes, table, whole);
+    }
+    return result;
+}
+
+void RestoreSkin(wem::Model& model, const SkinCapture& capture) {
+    for (const SkinCapture::MeshEntry& entry : capture.meshes) {
+        if (entry.mesh >= model.meshes.size())
+            continue;
+        wem::Mesh& mesh = model.meshes[entry.mesh];
+        if (entry.whole.has_value()) {
+            mesh.skin = *entry.whole;
+            continue;
+        }
+        std::vector<SkinVertexChange> changes;
+        changes.reserve(entry.vertices.size());
+        for (std::size_t i = 0; i < entry.vertices.size() && i < entry.before.size(); ++i) {
+            SkinVertexChange change;
+            change.vertex = entry.vertices[i];
+            change.after = entry.before[i];
+            changes.push_back(std::move(change));
+        }
+        ApplyChanges(mesh, changes, /*after=*/true);
+    }
+}
+
+// ---- Copy and Paste (§7.4) ----------------------------------------------------
+
+SkinClipboard CopySkin(const wem::Model& model, const SkinSelection& picks,
+                       std::span<const skinning::PointTable> points, bool wholeSelection) {
+    SkinClipboard clip;
+    const auto takePoint = [&](u32 mesh, u32 point) {
+        const skinning::PointTable& table = points[mesh];
+        const std::span<const u32> members = table.membersOf(point);
+        if (members.empty())
+            return;
+        std::vector<geom::Influence> weights = InfluencesOf(model.meshes[mesh], members[0]);
+        if (weights.empty())
+            return;
+        clip.at.push_back(PointAt(model.meshes[mesh], table, point));
+        clip.weights.push_back(std::move(weights));
+    };
+
+    if (!wholeSelection) {
+        const u32 mesh = picks.primaryMesh;
+        if (mesh >= model.meshes.size() || mesh >= points.size())
+            return clip;
+        const u32 point = points[mesh].pointOfVertex(picks.primaryVertex);
+        if (point != wem::kInvalidIndex)
+            takePoint(mesh, point);
+        return clip;
+    }
+    // The PRIMARY point first, so `weights.front()` is what Paste writes and
+    // the rest are what Paste Nearest chooses from: one Copy serves both.
+    const u32 primaryPoint = picks.primaryMesh < points.size()
+                                 ? points[picks.primaryMesh].pointOfVertex(picks.primaryVertex)
+                                 : wem::kInvalidIndex;
+    if (primaryPoint != wem::kInvalidIndex && picks.primaryMesh < model.meshes.size())
+        takePoint(picks.primaryMesh, primaryPoint);
+    for (u32 mesh = 0; mesh < model.meshes.size() && mesh < points.size(); ++mesh) {
+        for (const u32 point : ScopeOf(picks, mesh, points)) {
+            if (mesh == picks.primaryMesh && point == primaryPoint)
+                continue;
+            takePoint(mesh, point);
+        }
+    }
+    return clip;
+}
+
+SkinRun PasteSkin(wem::Model& model, const SkinSelection& picks,
+                  std::span<const skinning::PointTable> points, const SkinClipboard& clipboard) {
+    SkinRun run;
+    if (clipboard.empty() || picks.Empty())
+        return run;
+    SkinCapture capture;
+    for (u32 mesh = 0; mesh < model.meshes.size() && mesh < points.size(); ++mesh) {
+        const std::vector<u32> scope = ScopeOf(picks, mesh, points);
+        if (scope.empty())
+            continue;
+        CapturePoints(capture, model, mesh, points[mesh], scope);
+        const skinning::PointWeights given =
+            RepeatedWeights(clipboard.weights.front(), scope.size());
+        skinning::SkinScope span;
+        span.points = scope;
+        run.result +=
+            skinning::Assign(model.meshes[mesh], model.nodes, points[mesh], span, given);
+    }
+    run.edit = MakeSkinEdit(model, std::move(capture));
+    return run;
+}
+
+SkinRun PasteNearestSkin(wem::Model& model, const SkinSelection& picks,
+                         std::span<const skinning::PointTable> points,
+                         const SkinClipboard& clipboard) {
+    SkinRun run;
+    if (clipboard.empty() || picks.Empty())
+        return run;
+    SkinCapture capture;
+    for (u32 mesh = 0; mesh < model.meshes.size() && mesh < points.size(); ++mesh) {
+        const std::vector<u32> scope = ScopeOf(picks, mesh, points);
+        if (scope.empty())
+            continue;
+        CapturePoints(capture, model, mesh, points[mesh], scope);
+        skinning::PointWeights given;
+        for (const u32 point : scope) {
+            const Vector3f at = PointAt(model.meshes[mesh], points[mesh], point);
+            std::size_t best = 0;
+            f32 bestDistance = std::numeric_limits<f32>::max();
+            for (std::size_t i = 0; i < clipboard.at.size(); ++i) {
+                const Vector3f gap{clipboard.at[i].x - at.x, clipboard.at[i].y - at.y,
+                                   clipboard.at[i].z - at.z};
+                const f32 distance = gap.x * gap.x + gap.y * gap.y + gap.z * gap.z;
+                if (distance < bestDistance) {
+                    bestDistance = distance;
+                    best = i;
+                }
+            }
+            given.add(clipboard.weights[best]);
+        }
+        skinning::SkinScope span;
+        span.points = scope;
+        run.result +=
+            skinning::Assign(model.meshes[mesh], model.nodes, points[mesh], span, given);
+    }
+    run.edit = MakeSkinEdit(model, std::move(capture));
+    return run;
+}
+
+// ---- Mirror (§7.5) ------------------------------------------------------------
+
+MirrorRun MirrorSkin(wem::Model& model, const SkinSelection& picks,
+                     std::span<const skinning::PointTable> points,
+                     const MirrorRequest& request) {
+    MirrorRun out;
+    out.unmappedVertices.resize(model.meshes.size());
+    const std::vector<skinning::BoneMirror> bones =
+        skinning::BuildBoneMirror(model.nodes, request.axis);
+    const auto mirrorBone = [&bones](u32 bone) {
+        if (bone < bones.size() && bones[bone].node != wem::kInvalidNode)
+            return bones[bone].node;
+        return bone;
+    };
+
+    SkinCapture capture;
+    for (u32 mesh = 0; mesh < model.meshes.size() && mesh < points.size(); ++mesh) {
+        const std::vector<u32> scope = ScopeOrAll(model, picks, points, mesh);
+        if (scope.empty())
+            continue;
+        const skinning::PointTable& table = points[mesh];
+        const std::vector<u32> map =
+            request.topology ? skinning::BuildPointMirrorTopology(model.meshes[mesh], table,
+                                                                  request.axis)
+                             : skinning::BuildPointMirror(model.meshes[mesh], table, request.axis);
+        // The plane's own width: the same thousandth of the diagonal the point
+        // map matches within, so a point that maps to ITSELF is exactly a point
+        // the plane runs through.
+        const f32 epsilon = table.weldTolerance > 0.0f ? table.weldTolerance * 100.0f : 1e-3f;
+
+        std::vector<u32> wrote;
+        skinning::PointWeights given;
+        for (const u32 point : scope) {
+            if (point >= table.pointCount)
+                continue;
+            const f32 side = AxisOf(PointAt(model.meshes[mesh], table, point), request.axis);
+            const bool onPlane = std::abs(side) <= epsilon;
+            // The source side keeps what it has: Mirror writes the DESTINATION
+            // from the source, and a command that wrote both would be an
+            // average dressed up as a mirror.
+            if (!onPlane && ((side > 0.0f) == request.positive))
+                continue;
+            const u32 other = point < map.size() ? map[point] : wem::kInvalidIndex;
+            if (other == wem::kInvalidIndex || other >= table.pointCount) {
+                ++out.unmapped;
+                const std::span<const u32> members = table.membersOf(point);
+                out.unmappedVertices[mesh].insert(out.unmappedVertices[mesh].end(),
+                                                  members.begin(), members.end());
+                continue;
+            }
+            const std::span<const u32> theirs = table.membersOf(other);
+            if (theirs.empty())
+                continue;
+            std::vector<geom::Influence> mirrored;
+            for (const geom::Influence& influence :
+                 model.meshes[mesh].skin.forVertex(theirs[0])) {
+                const u32 bone = mirrorBone(influence.bone);
+                bool merged = false;
+                for (geom::Influence& held : mirrored) {
+                    if (held.bone == bone) {
+                        held.weight += influence.weight;
+                        merged = true;
+                        break;
+                    }
+                }
+                if (!merged)
+                    mirrored.push_back({bone, influence.weight});
+            }
+            if (onPlane) {
+                // §7.5's symmetric average: half what it holds and half what
+                // its own mirror does, which for a point on the plane is the
+                // bone-mirrored reading of itself.
+                for (geom::Influence& held : mirrored)
+                    held.weight *= 0.5f;
+                for (const geom::Influence& influence :
+                     model.meshes[mesh].skin.forVertex(table.membersOf(point)[0])) {
+                    bool merged = false;
+                    for (geom::Influence& held : mirrored) {
+                        if (held.bone == influence.bone) {
+                            held.weight += influence.weight * 0.5f;
+                            merged = true;
+                            break;
+                        }
+                    }
+                    if (!merged)
+                        mirrored.push_back({influence.bone, influence.weight * 0.5f});
+                }
+            }
+            if (mirrored.empty())
+                continue;
+            wrote.push_back(point);
+            given.add(mirrored);
+        }
+        if (wrote.empty())
+            continue;
+        CapturePoints(capture, model, mesh, table, wrote);
+        skinning::SkinScope span;
+        span.points = wrote;
+        out.run.result += skinning::Assign(model.meshes[mesh], model.nodes, table, span, given);
+    }
+    out.run.edit = MakeSkinEdit(model, std::move(capture));
+    return out;
+}
+
+SkinSetupEdit SetMirrorOverride(wem::Model& model, u32 bone, u32 other) {
+    if (bone >= model.nodes.size())
+        return {};
+    SkinSetupCapture capture;
+    const u32 nodes[1]{bone};
+    CaptureSkinNodes(capture, model, nodes);
+    model.nodes.nodes[bone].skin.mirror = other;
+    return MakeSkinSetupEdit(model, std::move(capture));
+}
+
+// ---- Transfer and To LODs (§7.6) -----------------------------------------------
+
+std::vector<u32> DefaultTransferSources(const wem::Model& model, const SkinSelection& picks) {
+    std::vector<u32> out;
+    for (u32 mesh = 0; mesh < model.meshes.size(); ++mesh) {
+        if (model.meshes[mesh].lodLevel != 0)
+            continue;
+        if (mesh < picks.meshes.size() && !picks.Of(mesh).Items().empty())
+            continue;
+        out.push_back(mesh);
+    }
+    return out;
+}
+
+namespace {
+
+/// One mesh's transfer, capturing what it is about to write. Shared by Transfer
+/// and To LODs, which differ only in which meshes they take from.
+void TransferInto(wem::Model& model, u32 mesh, const skinning::PointTable& table,
+                  std::span<const u32> scope, std::span<const u32> sources, f32 maxDistance,
+                  SkinCapture& capture, TransferRun& out) {
+    if (scope.empty() || sources.empty())
+        return;
+    std::vector<const wem::Mesh*> from;
+    from.reserve(sources.size());
+    for (const u32 source : sources) {
+        if (source < model.meshes.size() && source != mesh)
+            from.push_back(&model.meshes[source]);
+    }
+    if (from.empty())
+        return;
+    CapturePoints(capture, model, mesh, table, scope);
+    skinning::TransferOptions options;
+    options.maxDistance = maxDistance;
+    const skinning::TransferResult result =
+        skinning::Transfer(model.meshes[mesh], model.nodes, table, scope, from, options);
+    out.run.result += result.weights;
+    out.transferred += result.transferred;
+    out.unreached += result.unreached;
+}
+
+} // namespace
+
+TransferRun TransferSkin(wem::Model& model, const SkinSelection& picks,
+                         std::span<const skinning::PointTable> points,
+                         std::span<const u32> sources, f32 maxDistance) {
+    TransferRun out;
+    SkinCapture capture;
+    for (u32 mesh = 0; mesh < model.meshes.size() && mesh < points.size(); ++mesh) {
+        if (std::find(sources.begin(), sources.end(), mesh) != sources.end())
+            continue;
+        const std::vector<u32> scope = ScopeOrAll(model, picks, points, mesh);
+        TransferInto(model, mesh, points[mesh], scope, sources, maxDistance, capture, out);
+    }
+    out.run.edit = MakeSkinEdit(model, std::move(capture));
+    return out;
+}
+
+TransferRun SkinToLods(wem::Model& model, std::span<const skinning::PointTable> points) {
+    TransferRun out;
+    SkinCapture capture;
+
+    std::vector<u32> base;
+    for (u32 mesh = 0; mesh < model.meshes.size(); ++mesh) {
+        if (model.meshes[mesh].lodLevel == 0)
+            base.push_back(mesh);
+    }
+    if (base.empty())
+        return out;
+
+    for (u32 mesh = 0; mesh < model.meshes.size() && mesh < points.size(); ++mesh) {
+        if (model.meshes[mesh].lodLevel == 0)
+            continue;
+        // The LOD 0 meshes that share a material with it, or all of them when
+        // none does: a coarse mesh is normally the same material as the fine
+        // one it stands in for, and where it is not, the whole body is a better
+        // answer than nothing (§7.6).
+        std::vector<u32> sources;
+        for (const u32 candidate : base) {
+            bool shared = false;
+            for (const wem::MeshSection& mine : model.meshes[mesh].sections) {
+                for (const wem::MeshSection& theirs : model.meshes[candidate].sections) {
+                    if (mine.materialSlot == theirs.materialSlot) {
+                        shared = true;
+                        break;
+                    }
+                }
+                if (shared)
+                    break;
+            }
+            if (shared)
+                sources.push_back(candidate);
+        }
+        if (sources.empty())
+            sources = base;
+        TransferInto(model, mesh, points[mesh], EveryPoint(points[mesh]), sources, 0.0f, capture,
+                     out);
+    }
+    out.run.edit = MakeSkinEdit(model, std::move(capture));
+    return out;
+}
+
+// ---- Envelopes (§8.2) ---------------------------------------------------------
+
+namespace {
+
+/// Every mesh of the model, paired with its table: what an envelope is measured
+/// over. ONE capsule per bone (§8.2), so measuring on the mesh the pointer
+/// happens to be in would give a shoulder no radius at all whenever that mesh
+/// is the one the shoulder does not reach.
+std::vector<skinning::MeshPoints> AllMeshes(const wem::Model& model,
+                                            std::span<const skinning::PointTable> points) {
+    std::vector<skinning::MeshPoints> out;
+    for (u32 mesh = 0; mesh < model.meshes.size() && mesh < points.size(); ++mesh) {
+        if (points[mesh].pointCount != 0)
+            out.push_back({&model.meshes[mesh], &points[mesh]});
+    }
+    return out;
+}
+
+} // namespace
+
+wem::Envelope MeasuredEnvelope(const wem::Model& model,
+                               std::span<const skinning::PointTable> points,
+                               const SkinSelection& picks, u32 bone,
+                               skinning::EnvelopePreset preset) {
+    (void)picks;
+    if (bone >= model.nodes.size())
+        return {};
+    const std::vector<skinning::MeshPoints> meshes = AllMeshes(model, points);
+    if (meshes.empty())
+        return {};
+    const skinning::BoneSegments segments = skinning::BuildBoneSegments(model.nodes, {});
+    return skinning::MeasureEnvelope(meshes, segments, bone, preset);
+}
+
+wem::Envelope EnvelopeOf(const wem::Model& model, std::span<const skinning::PointTable> points,
+                         const SkinSelection& picks, u32 bone) {
+    if (bone < model.nodes.size() && model.nodes.nodes[bone].skin.envelope.has_value())
+        return *model.nodes.nodes[bone].skin.envelope;
+    return MeasuredEnvelope(model, points, picks, bone, skinning::EnvelopePreset::Organic);
+}
+
+SkinSetupEdit SaveEnvelope(wem::Model& model, u32 bone, const wem::Envelope& envelope) {
+    if (bone >= model.nodes.size())
+        return {};
+    SkinSetupCapture capture;
+    const u32 nodes[1]{bone};
+    CaptureSkinNodes(capture, model, nodes);
+    model.nodes.nodes[bone].skin.envelope = envelope;
+    return MakeSkinSetupEdit(model, std::move(capture));
+}
+
+SkinSetupEdit ClearEnvelope(wem::Model& model, u32 bone) {
+    if (bone >= model.nodes.size())
+        return {};
+    SkinSetupCapture capture;
+    const u32 nodes[1]{bone};
+    CaptureSkinNodes(capture, model, nodes);
+    model.nodes.nodes[bone].skin.envelope.reset();
+    return MakeSkinSetupEdit(model, std::move(capture));
+}
+
+SkinRun ApplyEnvelopes(wem::Model& model, const SkinSelection& picks,
+                       std::span<const skinning::PointTable> points, std::span<const u32> bones) {
+    SkinRun run;
+    skinning::GenerateOptions options;
+    options.bones.assign(bones.begin(), bones.end());
+    // The defaults are measured ONCE, over every mesh: a bone's envelope is one
+    // capsule, so the same bone must not get a different one per mesh (§8.2).
+    const std::vector<skinning::MeshPoints> meshes = AllMeshes(model, points);
+    const skinning::BoneSegments segments = skinning::BuildBoneSegments(model.nodes, options.bones);
+    options.defaults = skinning::MeasureEnvelopes(meshes, segments,
+                                                  skinning::EnvelopePreset::Organic);
+
+    SkinCapture capture;
+    for (u32 mesh = 0; mesh < model.meshes.size() && mesh < points.size(); ++mesh) {
+        const std::vector<u32> scope = ScopeOrAll(model, picks, points, mesh);
+        if (scope.empty())
+            continue;
+        CapturePoints(capture, model, mesh, points[mesh], scope);
+        const skinning::GenerateResult result = skinning::EnvelopeWeights(
+            model.meshes[mesh], model.nodes, points[mesh], scope, options);
+        run.result += result.weights;
+    }
+    run.edit = MakeSkinEdit(model, std::move(capture));
+    return run;
+}
+
 } // namespace whiteout::flakes::edit

@@ -137,11 +137,33 @@ void ViewerUI::BuildFrame() {
 
 // The keyboard half of the commands that have a button: undo and redo, the two
 // nobody looks for in a ribbon, and Delete, the one every editor has on a key.
+void ViewerUI::HoldIsolateFocus(edit::EditSession& session, const DocumentState& state,
+                                const ImGuiIO& io) {
+    const bool here = state.mode == ViewerMode::Edit &&
+                      (state.workspace == Workspace::Nodes ||
+                       state.workspace == Workspace::Animations);
+    const bool down = here && !io.WantTextInput && !io.KeyCtrl && !io.KeyShift && !io.KeyAlt &&
+                      ImGui::IsKeyDown(ImGuiKey_Q);
+    if (down && !isolateByKey_ && !session.View().isolateFocus) {
+        isolateByKey_ = true;
+        edit::SetIsolateFocus(session.View(), true);
+    } else if (!down && isolateByKey_) {
+        isolateByKey_ = false;
+        edit::SetIsolateFocus(session.View(), false);
+    }
+}
+
 void ViewerUI::HandleShortcuts() {
     edit::EditSession* session = ctx_.app.Edit().Session();
     if (!session)
         return;
     const ImGuiIO& io = ImGui::GetIO();
+    const DocumentState& state = ctx_.app.Documents().ActiveState();
+    // Held, not pressed, and before every guard below: a text field taking the
+    // keyboard or a drag starting mid-hold would swallow the RELEASE, and a
+    // held mode that misses its release is a mode stuck on with nothing
+    // holding it (§6).
+    HoldIsolateFocus(*session, state, io);
     // A text field owns every key while it has focus, and a drag in flight is
     // writing the very tree an undo would rewrite under it.
     if (io.WantTextInput || ImGui::IsMouseDown(ImGuiMouseButton_Left) || io.KeyAlt)
@@ -150,7 +172,6 @@ void ViewerUI::HandleShortcuts() {
     // nodes in Nodes, the row of the list that is up in Materials — which asks
     // first when something uses it, as the button does — and the selected keys
     // in Animations.
-    const DocumentState& state = ctx_.app.Documents().ActiveState();
     const bool editing = state.mode == ViewerMode::Edit;
     // A curve window that had the keyboard takes Del, Ctrl+A, F and Esc, and
     // the timeline's Del is not also run (EDIT_MODE_CURVE_EDITOR_DESIGN.md §10).
@@ -235,6 +256,14 @@ void ViewerUI::HandleShortcuts() {
         nodeOverlay_.FrameSelection();
         return;
     }
+    // Occlude, Ghost, X-Ray, round again — in the order of how much rig is on
+    // screen, so the key reads as a dial and not a shuffle (§6). `Q`, the
+    // other half of this pair, is held rather than pressed and is handled
+    // above.
+    if (nodeTree && !io.KeyCtrl && !io.KeyShift && ImGui::IsKeyPressed(ImGuiKey_X, false)) {
+        edit::CycleDepth(session->View());
+        return;
+    }
     // The Mesh workspace's view keys (EDIT_MODE_MESH_DESIGN.md §2.4): H hides
     // the selection, Shift+H everything else, Ctrl+H shows every mesh again —
     // Blender's letters, since Alt, Blender's modifier for showing again, is
@@ -278,12 +307,18 @@ void ViewerUI::HandleShortcuts() {
             skinOverlay_.Eyedropper();
             return;
         }
-        // The tools (§2.4). Paint and Envelopes have no tool to switch to yet,
-        // so their letters do nothing rather than light a button that refuses
-        // every drag.
+        // The tools (§2.4): Q select, B brush, V envelopes, T pose.
         edit::SkinToolState& tools = session->SkinTools();
         if (ImGui::IsKeyPressed(ImGuiKey_Q, false)) {
             tools.tool = edit::SkinTool::Select;
+            return;
+        }
+        if (ImGui::IsKeyPressed(ImGuiKey_B, false)) {
+            tools.tool = edit::SkinTool::Paint;
+            return;
+        }
+        if (ImGui::IsKeyPressed(ImGuiKey_V, false)) {
+            tools.tool = edit::SkinTool::Envelopes;
             return;
         }
         if (ImGui::IsKeyPressed(ImGuiKey_T, false)) {
@@ -977,6 +1012,10 @@ bool ViewerUI::OpenMeshForShot(std::string_view panel) {
 //                          animation, with no edit -- the control;
 //   edit-skin-handposed    the same pose with a bone turned BY HAND, which is
 //                          what makes it a test pose (§11.2);
+//   edit-skin-envelope     the Envelopes tool on the busiest bone: its capsule
+//                          in the scene, its four handles, and the panel's
+//                          radii, falloff and presets;
+//   edit-skin-brush        the Paint tool up, with the Brush section;
 //   edit-skin-classic      the panel's Classic section on a document that
 //                          carries the classic profile (§12.6);
 //   edit-skin-written-classic  the same, with Weights ▸ Written as ▸ Classic,
@@ -1123,6 +1162,30 @@ bool ViewerUI::OpenSkinForShot(std::string_view panel) {
         session->SkinView().writtenAsClassic = panel == "edit-skin-written-classic";
         session->MarkWritten();
         return app.Edit().Apply();
+    }
+    if (panel == "edit-skin-envelope") {
+        // The Envelopes tool up on the busiest bone: its capsule is drawn in
+        // the scene with its four handles, and the panel holds its radii, its
+        // falloff and the three presets (§8.2).
+        if (best == wem::kInvalidNode)
+            return true;
+        session->SetPrimaryBone(best);
+        session->SkinTools().tool = edit::SkinTool::Envelopes;
+        // The capsule takes the workspace's own rig depth (§8.2), which the
+        // Skin workspace opens x-ray. The rig itself stays off, as it does for
+        // every other view shot: a hundred bones over the capsule is a shot of
+        // the rig, not of the envelope.
+        session->View().depth = edit::SkeletonDepth::Always;
+        return true;
+    }
+    if (panel == "edit-skin-brush") {
+        // The Paint tool up, with a bone to paint: the Brush section is what
+        // the shot is of, since the ring itself follows a pointer the harness
+        // does not have (§7.1).
+        if (best != wem::kInvalidNode)
+            session->SetPrimaryBone(best);
+        session->SkinTools().tool = edit::SkinTool::Paint;
+        return true;
     }
     if (panel == "edit-skin-influences") {
         view.view = static_cast<u32>(renderer::core::WeightViewMode::Influences);

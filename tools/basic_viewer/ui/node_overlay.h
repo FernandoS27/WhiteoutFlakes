@@ -212,6 +212,11 @@ private:
     const edit::EditSession* linkSession_ = nullptr;
     NodeCreateTool create_;
 
+    /// Skin draws the rig and does not work it, so its Focus node is the heat
+    /// bone rather than a node selection the user never made
+    /// (EDIT_MODE_READABILITY_DESIGN.md §4).
+    bool skinning_ = false;
+
     // ---- The Animations workspace ----
     /// The frames come from the pose at the playhead, not the rest; the gizmo,
     /// Create, Link's pick and the drag-move are Nodes' until keying arrives.

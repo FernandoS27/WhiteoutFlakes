@@ -76,6 +76,22 @@ std::string Tiers(const wem::NodeTree& tree, const edit::NodeSelection& selectio
     return text;
 }
 
+/// Which nodes survive focus mode, one character each: `o` still there, `x`
+/// gone. This is the overlay's own composition — the tier from the PICK pass,
+/// then the one predicate that feeds both the picture and the hit areas — so a
+/// change to either half shows up here.
+///
+/// It takes no hovered node on purpose. That is the rule, not an omission.
+std::string Kept(const wem::NodeTree& tree, const edit::NodeSelection& selection,
+                 const edit::NodeViewOptions& view) {
+    std::vector<NodeEmphasis> tiers;
+    edit::ComputeEmphasis(tree, selection, wem::kInvalidNode, view, &tiers);
+    std::string text;
+    for (const NodeEmphasis tier : tiers)
+        text += edit::IsolatedAway(view, tier) ? 'x' : 'o';
+    return text;
+}
+
 edit::NodeSelection SelectionOf(std::vector<u32> nodes) {
     edit::NodeSelection selection;
     selection.SetAll(std::move(nodes));
@@ -233,4 +249,63 @@ TEST_CASE("a hovered node out of range is simply nothing") {
     // same rather than reading off the end of the tier vector.
     REQUIRE(Tiers(tree, SelectionOf({1}), kNone, view) == ".F.....");
     REQUIRE(Tiers(tree, SelectionOf({1}), 999, view) == ".F.....");
+}
+
+// ---- G-R5: focus mode, and the switch that turns the dimming off ----------
+
+TEST_CASE("focus mode takes away exactly what the selection is not near") {
+    const wem::NodeTree tree = BuildTree();
+    edit::NodeViewOptions view;
+    view.hierarchyRadius = 1;
+    view.isolateFocus = true;
+    const edit::NodeSelection selection = SelectionOf({2}); // armL
+
+    // The neighbourhood stays and the other arm, the tail and the root go.
+    REQUIRE(Kept(tree, selection, view) == "xoooxxx");
+
+    // And the pointer cannot bring any of it back. Hovering the chest promotes
+    // the root and the other arm in the DRAWN tiers -- that is what hover is
+    // for -- but isolate reads the selection's tiers, so what is on screen to
+    // be looked at does not change as the mouse moves over it. A viewport that
+    // grew a limb back under the pointer would be unusable.
+    REQUIRE(Tiers(tree, selection, 1, view) == "NFFNN..");
+    REQUIRE(Tiers(tree, selection, kNone, view) == ".NFN...");
+    REQUIRE(Kept(tree, selection, view) == "xoooxxx");
+}
+
+TEST_CASE("focus mode with nothing chosen hides nothing") {
+    // Design revision 5: isolate with an empty selection would hide the whole
+    // rig, and there would then be nothing left to click to get it back. The
+    // guard is not a special case here -- it falls out of the rule above it:
+    // with nothing focused every node is Near, so there is no Rest tier for
+    // isolate to take away.
+    const wem::NodeTree tree = BuildTree();
+    edit::NodeViewOptions view;
+    view.hierarchyRadius = 1;
+    view.isolateFocus = true;
+    REQUIRE(Kept(tree, SelectionOf({}), view) == "ooooooo");
+
+    // A selection of nothing but frozen nodes is the same nothing: it focuses
+    // no node, so it isolates no node either.
+    view.frozen.Add(2);
+    REQUIRE(Kept(tree, SelectionOf({2}), view) == "ooooooo");
+}
+
+TEST_CASE("the dim switch off reports the whole rig near") {
+    const wem::NodeTree tree = BuildTree();
+    edit::NodeViewOptions view;
+    view.hierarchyRadius = 1;
+    view.dimUnrelated = false;
+
+    // The selection is still focused -- it is what the gizmo is on -- but the
+    // rest of the rig reads as one weight, which is the picture that existed
+    // before emphasis did.
+    REQUIRE(Tiers(tree, SelectionOf({2}), kNone, view) == "NNFNNNN");
+    REQUIRE(Kept(tree, SelectionOf({2}), view) == "ooooooo");
+
+    // Held together with isolate, the removal wins: a key held down that did
+    // nothing at all would be worse than either answer.
+    view.isolateFocus = true;
+    REQUIRE(Tiers(tree, SelectionOf({2}), kNone, view) == ".NFN...");
+    REQUIRE(Kept(tree, SelectionOf({2}), view) == "xoooxxx");
 }

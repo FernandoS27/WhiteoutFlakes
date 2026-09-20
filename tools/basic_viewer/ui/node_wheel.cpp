@@ -5,13 +5,18 @@
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
 #include "edit/node_create.h"
+#include "edit/node_emphasis.h"
 #include "localization.h"
 #include "ui/node_list_window.h"
 #include "ui/node_overlay.h"
 #include "ui/ui_context.h"
 #include "ui/ui_metrics.h"
 
+#include <algorithm>
 #include <array>
+#include <cstdio>
+#include <string>
+#include <utility>
 
 namespace whiteout::flakes {
 
@@ -68,6 +73,20 @@ WheelItem Sector(ui::Icon icon, const char* key, bool enabled, const char* note 
 WheelItem Opens(ui::Icon icon, const char* key, bool enabled, const char* note = nullptr) {
     return WheelItem{icon, T(key), enabled, true, note};
 }
+
+/// `Show ▸`'s overflow rows (§11.3), in that submenu's own id space: the eight
+/// kind filters are a `NodeKindGroup` and these carry on from the last of them.
+/// Ten, in the order of the menu they mirror.
+enum ShowRow : u32 {
+    kShowDepthOcclude = static_cast<u32>(edit::NodeKindGroup::Count),
+    kShowDepthGhost,
+    kShowDepthXray,
+    kShowDetailFocused,
+    kShowDetailAll,
+    kShowHierarchy0,
+    kShowDimUnrelated = kShowHierarchy0 + edit::kMaxHierarchyRadius + 1,
+    kShowFocus,
+};
 
 /// The Display group's eight filters, in the order Show ▸ and Select by Kind ▸
 /// list them — which is `NodeKindGroup`'s own order.
@@ -155,7 +174,7 @@ void NodeWheel::BuildRing(Ring ring, std::vector<Command>& out, i32& sectors) co
     sectors = static_cast<i32>(out.size());
 }
 
-void NodeWheel::BuildSubmenu(Submenu submenu, std::vector<Command>& out, i32& sectors) const {
+void NodeWheel::BuildSubmenu(Submenu submenu, std::vector<Command>& out, i32& sectors) {
     const edit::EditSession* session = ctx_.app.Edit().Session();
     out.clear();
     switch (submenu) {
@@ -196,6 +215,48 @@ void NodeWheel::BuildSubmenu(Submenu submenu, std::vector<Command>& out, i32& se
                            Submenu::None, g, showing});
         }
         sectors = static_cast<i32>(out.size());
+        if (!showing)
+            return;
+
+        // Everything past here is a LIST row, under the eight sectors: the
+        // filters are the most used thing in the menu and none of them may
+        // move, and the list is exactly what does not earn a direction (W§6).
+        //
+        // All sticky and all pipped. A radio group draws `On` for the member
+        // that is current and `Off` for the others, which is what makes three
+        // rows read as one choice rather than three switches. They mirror the
+        // viewport menu row for row and call the same setters (§6).
+        usize slot = 0;
+        const auto row = [&](std::string text, u32 id, bool on) {
+            showLabels_[slot] = std::move(text);
+            out.push_back({WheelItem{ui::Icon::None, showLabels_[slot].c_str(), true, false,
+                                     nullptr,
+                                     on ? tools::WheelCheck::On : tools::WheelCheck::Off},
+                           Submenu::None, id, true});
+            ++slot;
+        };
+        // "Depth: Ghost" rather than "Ghost": the list is one column of ten and
+        // a bare value would not say what it is a value of.
+        const auto named = [](const char* group, const char* value) {
+            return std::string(T(group)) + ": " + T(value);
+        };
+        row(named("edit.show.depth", "edit.show.depth.occlude"), kShowDepthOcclude,
+            view.depth == edit::SkeletonDepth::Occlude);
+        row(named("edit.show.depth", "edit.show.depth.ghost"), kShowDepthGhost,
+            view.depth == edit::SkeletonDepth::Ghost);
+        row(named("edit.show.depth", "edit.show.xray"), kShowDepthXray,
+            view.depth == edit::SkeletonDepth::Always);
+        row(named("edit.show.detail", "edit.show.detail.focused"), kShowDetailFocused,
+            view.detail == edit::NodeDetail::Focused);
+        row(named("edit.show.detail", "edit.show.detail.all"), kShowDetailAll,
+            view.detail == edit::NodeDetail::All);
+        for (u32 hops = 0; hops <= edit::kMaxHierarchyRadius; ++hops) {
+            char label[64];
+            std::snprintf(label, sizeof(label), T("edit.show.hierarchy.n"), hops);
+            row(label, kShowHierarchy0 + hops, view.hierarchyRadius == hops);
+        }
+        row(T("edit.show.dim_unrelated"), kShowDimUnrelated, view.dimUnrelated);
+        row(T("edit.show.focus"), kShowFocus, view.isolateFocus);
         return;
     }
     case Submenu::Create: {
@@ -232,9 +293,40 @@ void NodeWheel::Run(Submenu from, u32 id) {
         return;
     }
     if (from == Submenu::Show) {
-        const auto group = static_cast<edit::NodeKindGroup>(id);
-        edit::SetGroupShown(view, group, !edit::GroupShown(view, group));
-        return;
+        if (id < static_cast<u32>(edit::NodeKindGroup::Count)) {
+            const auto group = static_cast<edit::NodeKindGroup>(id);
+            edit::SetGroupShown(view, group, !edit::GroupShown(view, group));
+            return;
+        }
+        if (id >= kShowHierarchy0 && id < kShowDimUnrelated) {
+            edit::SetHierarchyRadius(view, id - kShowHierarchy0);
+            return;
+        }
+        switch (id) {
+        case kShowDepthOcclude:
+            edit::SetSkeletonDepth(view, edit::SkeletonDepth::Occlude);
+            return;
+        case kShowDepthGhost:
+            edit::SetSkeletonDepth(view, edit::SkeletonDepth::Ghost);
+            return;
+        case kShowDepthXray:
+            edit::SetSkeletonDepth(view, edit::SkeletonDepth::Always);
+            return;
+        case kShowDetailFocused:
+            edit::SetNodeDetail(view, edit::NodeDetail::Focused);
+            return;
+        case kShowDetailAll:
+            edit::SetNodeDetail(view, edit::NodeDetail::All);
+            return;
+        case kShowDimUnrelated:
+            edit::SetDimUnrelated(view, !view.dimUnrelated);
+            return;
+        case kShowFocus:
+            edit::SetIsolateFocus(view, !view.isolateFocus);
+            return;
+        default:
+            return;
+        }
     }
     if (from == Submenu::Create) {
         overlay_.BeginCreate(static_cast<edit::CreateTool>(id));
@@ -391,12 +483,30 @@ void NodeWheel::Build() {
     outer.radius = outer.deadZone + style.radius * 0.55f;
 
     const tools::WheelStyle& live = submenu_ == Submenu::None ? style : outer;
+    // A submenu can have a list too, now that `Show ▸` has ten rows under its
+    // eight sectors (§11.3). Its rows hang below the OUTER ring, which is the
+    // one being aimed at.
+    const std::vector<Command>& listed = submenu_ == Submenu::None ? parent : child;
     const i32 listRows =
-        submenu_ == Submenu::None ? static_cast<i32>(parent.size()) - parentSectors : 0;
+        static_cast<i32>(listed.size()) - (submenu_ == Submenu::None ? parentSectors
+                                                                     : childSectors);
     const tools::WheelLayout layout =
         tools::LayoutWheel(submenu_ == Submenu::None ? parentSectors : childSectors, listRows,
                            live);
-    ImGui::SetNextWindowPos(ImVec2(centre_.x - layout.centre.x, centre_.y - layout.centre.y));
+    // Clamped into the viewport by hand. ImGui clamps a popup it places
+    // itself, but not one given an explicit position, and `Show ▸`'s ten list
+    // rows are what made that visible: the last row fell off the bottom of a
+    // 1280x800 view with the ring at its centre. The ring is redrawn at
+    // wherever the window actually landed (below), so it slides with it.
+    const ImGuiViewport& viewport = *ImGui::GetMainViewport();
+    const auto fit = [](f32 want, f32 lo, f32 span, f32 size) {
+        return std::max(lo, std::min(want, lo + std::max(span - size, 0.0f)));
+    };
+    ImGui::SetNextWindowPos(
+        ImVec2(fit(centre_.x - layout.centre.x, viewport.WorkPos.x, viewport.WorkSize.x,
+                   layout.size.x),
+               fit(centre_.y - layout.centre.y, viewport.WorkPos.y, viewport.WorkSize.y,
+                   layout.size.y)));
     ImGui::SetNextWindowSize(layout.size);
     ImGui::SetNextWindowBgAlpha(0.0f);
     constexpr ImGuiWindowFlags kFlags = ImGuiWindowFlags_NoDecoration |

@@ -221,6 +221,82 @@ public:
         frameWanted_ = true;
     }
 
+    // ---- Paint (§7) ----
+
+    /// Whether a stroke is down. The panel greys what a stroke must not change
+    /// under it, and Esc knows there is something to cancel.
+    bool Painting() const {
+        return stroke_;
+    }
+    /// Esc during a stroke: the captures go back and nothing is committed
+    /// (§7.2).
+    void CancelStroke();
+
+    // ---- Copy, Paste, Mirror and Transfer (§7.4-7.6) ----
+
+    /// Copy (§7.4): every selected point, the PRIMARY first. One clipboard
+    /// serves both pastes -- Paste writes the primary's set to everything, and
+    /// Paste Nearest chooses from the rest by position.
+    void CopyWeights();
+    bool HasClipboard() const {
+        return !clipboard_.empty();
+    }
+    /// Paste, and Paste Nearest. One entry each.
+    void PasteWeights();
+    void PasteNearestWeights();
+
+    /// Mirror the selection, or the whole model with none (§7.5). One entry,
+    /// and the points it could not place end up selected.
+    void MirrorWeights();
+    /// Select ▸ Mirror (§3.3): the selection's own mirror, through the same map.
+    void SelectMirror();
+    /// The bone map the Mirror section lists, built on the session's axis.
+    std::vector<wem::skinning::BoneMirror> BoneMirrors() const;
+    /// Save a row's override, or clear it with `kInvalidNode` (§7.5). One
+    /// `SkinSetupEdit`, because it is the document.
+    void SetMirrorOverride(u32 bone, u32 other);
+
+    /// What the last Mirror could not place (§7.5), and what the last Transfer
+    /// moved and could not reach (§7.6): the line each section prints under its
+    /// button. A count rather than a list, because the points themselves are
+    /// already selected.
+    u32 LastUnmapped() const {
+        return lastUnmapped_;
+    }
+    u32 LastTransferred() const {
+        return lastTransferred_;
+    }
+    u32 LastUnreached() const {
+        return lastUnreached_;
+    }
+
+    /// Transfer from @p sources into the selection (§7.6). One entry.
+    void TransferWeights(std::span<const u32> sources);
+    /// To LODs: every mesh at LOD 1 or more, from the LOD 0 meshes that share
+    /// its material. One entry over the whole model.
+    void TransferToLods();
+
+    // ---- Envelopes (§8.2) ----
+
+    /// The primary bone's envelope, saved or measured: what the handles stand
+    /// on and what the panel's fields show.
+    wem::Envelope PrimaryEnvelope() const;
+    /// Save the primary bone's envelope: one `SkinSetupEdit`, and the preview
+    /// weights follow it (§8.2).
+    void SetEnvelope(const wem::Envelope& envelope);
+    /// A preset, measured on the model and saved (§8.2).
+    void ApplyEnvelopePreset(wem::skinning::EnvelopePreset preset);
+    /// Forget the primary bone's saved envelope: it goes back to the default.
+    void ClearEnvelope();
+    /// Apply: the preview weights become an entry (§8.2).
+    void ApplyEnvelopeWeights();
+    /// Esc, or a change of primary bone: the preview weights go back and the
+    /// saved envelope stays.
+    void CancelEnvelopePreview();
+    bool EnvelopePreviewing() const {
+        return envelopePreview_;
+    }
+
     /// The harness has no pointer: hold this point as hovered (§14's shots).
     void HoverForShot(u32 mesh, u32 point) {
         shotMesh_ = mesh;
@@ -260,6 +336,35 @@ private:
     /// The Pose tool (§11.2): the gizmo on the primary bone, and a click that
     /// makes another bone primary. Returns whether it took the mouse.
     bool RunPoseTool(edit::EditSession& session, bool blocked);
+    /// The brush (§7.2): the ring under the pointer, a dab every 25 % of the
+    /// radius along the path, and one entry on release.
+    bool RunPaintTool(edit::EditSession& session, bool blocked);
+    /// One dab at @p hit, if the pointer has moved far enough since the last.
+    void DabAtHit(edit::EditSession& session, const edit::SkinHit& hit, bool ctrl, bool shift);
+    /// The brush's mode this frame: Ctrl subtracts and Shift smooths while
+    /// held, whatever the mode (§7.2).
+    static edit::BrushMode ModeNow(const edit::BrushState& brush, bool ctrl, bool shift);
+    /// The stroke's release: one `SkinEdit`, or the selection Select painted.
+    void EndStroke(edit::EditSession& session);
+    /// Paste and Paste Nearest, which differ only in which copied set a point
+    /// is given.
+    void PasteOnto(bool nearest);
+    /// The posed normals of @p mesh, for Front faces only. Rebuilt with the
+    /// cast rather than per dab: a stroke is fifty dabs over one mesh.
+    std::span<const Vector3f> BrushNormals(u32 mesh);
+    /// The Envelopes tool (§8.2): the primary bone's capsule in the scene, its
+    /// four handles, and the live preview a drag writes.
+    bool RunEnvelopeTool(edit::EditSession& session, bool blocked);
+    /// Draw the capsule's inner and outer outlines through the scene overlay,
+    /// and answer where the four handles are on screen.
+    struct EnvelopeHandles {
+        ImVec2 at[4]{};
+        bool shown[4]{};
+    };
+    EnvelopeHandles DrawEnvelope(const edit::EditSession& session, u32 bone,
+                                 const wem::Envelope& envelope);
+    /// Write the envelope weights live, capturing once so Esc can put them back.
+    void PreviewEnvelopes(edit::EditSession& session);
     /// Flex, or the stress test, writing this frame's deltas (§11.3). Before
     /// the pose is rebuilt, since it is what the pose is of.
     void TickPoseMotion(edit::EditSession& session);
@@ -332,6 +437,48 @@ private:
     bool poseMoved_ = false;
     /// New Part, waiting for the click that gives it a hinge (§9.2).
     bool newPart_ = false;
+
+    // ---- The brush (§7) ----
+    /// The stroke: what it has captured, where its last dab fell, and the mesh
+    /// it began on -- a stroke stays on one mesh, so a dab that slipped onto
+    /// the body behind an arm cannot paint it.
+    bool stroke_ = false;
+    bool strokeFirst_ = true;
+    u32 strokeMesh_ = ~0u;
+    Vector3f strokeAt_{0, 0, 0};
+    edit::SkinCapture strokeCapture_;
+    wem::skinning::SkinResult strokeResult_;
+    /// Select's catch, per mesh, added to the selection on release.
+    std::vector<u32> strokeSelected_;
+    /// §7.5's maps, built once at the press when Symmetry is on: they are a
+    /// walk over the whole mesh and a stroke is fifty dabs.
+    std::vector<u32> strokeMirror_;
+    std::vector<wem::skinning::BoneMirror> strokeBones_;
+    /// The posed normals Front faces only tests against, and what they were
+    /// computed for.
+    std::vector<Vector3f> brushNormals_;
+    u32 brushNormalsMesh_ = ~0u;
+    u32 brushNormalsKey_ = ~0u;
+
+    // ---- Copy and Paste (§7.4) ----
+    edit::SkinClipboard clipboard_;
+    /// What the last Mirror and the last Transfer reported.
+    u32 lastUnmapped_ = 0;
+    u32 lastTransferred_ = 0;
+    u32 lastUnreached_ = 0;
+
+    // ---- Envelopes (§8.2) ----
+    /// The preview: the weights the envelopes wrote without an entry, and what
+    /// they were before, so Esc puts them back (§8.2).
+    edit::SkinCapture envelopeCapture_;
+    bool envelopePreview_ = false;
+    /// The bone the preview is OF: changing the primary bone without applying
+    /// puts the preview weights back.
+    u32 envelopeBone_ = ::whiteout::models::wem::kInvalidNode;
+    /// The handle a drag has hold of, 1 to 4, or 0 for none.
+    u8 envelopeHandle_ = 0;
+    /// What the envelope was when the drag began, for Esc (§2.4).
+    wem::Envelope envelopeBefore_;
     /// The stress test's last measured sample, so one moment is measured once
     /// however many frames it is on screen.
     i32 stressSample_ = -1;
