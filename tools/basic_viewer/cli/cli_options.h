@@ -122,6 +122,10 @@ struct DrawTraceOptions {
     i32 selectStride = 0;
     /// Geoset ids to mark Selected (`3` or `0,4`): the Mesh workspace's marks.
     std::string markGeosets;
+    /// A weight view and the bone it shows, `<view>:<node>` — `bone:12`,
+    /// `influences`, `count`, `problems`, `stretch` (EDIT_MODE_SKIN_DESIGN.md
+    /// §4.2). Empty leaves every actor's weight view off.
+    std::string weightView;
     /// Draw the geosets the source hides as ghosts.
     bool ghosts = false;
     /// Geoset ids to show; every other one is hidden from the view.
@@ -250,6 +254,9 @@ struct CliOptions {
     bool headlessTest = false;
     bool multiSceneTest = false;
     bool childModelCheck = false;
+    /// `--live-skin-check`: the live skin draws what a rebuild would
+    /// (EDIT_MODE_SKIN_DESIGN.md §11.6).
+    bool liveSkinCheck = false;
     bool particleDiff = false;
     bool drawTrace = false;
     /// `--trace-frames`: shared by the particle diff, the draw trace and the
@@ -271,6 +278,7 @@ enum class RunMode : u8 {
     HeadlessTest,
     MultiSceneTest,
     ChildModelCheck,
+    LiveSkinCheck,
     ParticleDiff,
     DrawTrace,
     ListClips,

@@ -4,6 +4,7 @@
 #include "animation/animation.h"
 #include "assets/texture_asset_manager.h"
 #include "core/mesh_overlay.h"
+#include "core/weight_slots.h"
 #include "core/surface_table.h"
 #include "core/surface_vocabulary.h"
 #include "core/vertex_layout.h"
@@ -88,14 +89,58 @@ struct MeshOverlayActorState {
     /// By geoset id — what an editor names a geoset by, and stable across a
     /// re-upload that reorders the GPU geosets.
     std::unordered_map<i32, core::MeshElementStates> states;
-    /// Bumped on every state change; a packed buffer older than it repacks.
+    /// The last revision handed out. A change takes the next one and stamps
+    /// only the geoset it touched (EDIT_MODE_SKIN_DESIGN.md §4.5): selecting
+    /// points happens on most frames of a marquee, and one shared revision
+    /// repacked every drawn geoset of the actor — about 2 MB for the HD
+    /// footman — each time.
     u64 revision = 1;
+    /// Per geoset id, the revision its state or its weights last moved at; a
+    /// packed buffer older than it repacks. Absent is 0, which is older than
+    /// any buffer, so a geoset nobody has touched never repacks.
+    std::unordered_map<i32, u64> geosetRevision;
+
+    /// Stamps @p geosetId as changed and returns the revision it took.
+    u64 Touch(i32 geosetId) {
+        return geosetRevision[geosetId] = ++revision;
+    }
+    u64 RevisionOf(i32 geosetId) const {
+        const auto it = geosetRevision.find(geosetId);
+        return it != geosetRevision.end() ? it->second : 0;
+    }
+    /// A geoset whose states all cleared carries no entry at all, and the
+    /// actor's `anyMarked` is what the frame asks (`marksWanted`): a selection
+    /// that has been cleared stops asking for the marks style, where an entry
+    /// left sized-but-zero kept asking for the rest of the session.
+    void Forget(i32 geosetId) {
+        if (auto it = states.find(geosetId);
+            it != states.end() && !core::AnyElementFlag(it->second))
+            states.erase(it);
+        anyMarked = false;
+        for (const auto& [id, entry] : states)
+            anyMarked = anyMarked || core::AnyMarkedElement(entry);
+    }
+
+    /// Some geoset carries a Selected or Hovered element. Locked and Flagged
+    /// are element states too, and neither draws a mark, so neither counts.
+    bool anyMarked = false;
+
+    /// The weight view this actor's overlay draws, and the slot tables it
+    /// resolves through: one for the actor on palette Path A, one per geoset on
+    /// Path B (EDIT_MODE_SKIN_DESIGN.md §4.1).
+    core::WeightView weightView;
+    core::WeightSlotTable actorSlots;
+    std::unordered_map<i32, core::WeightSlotTable> geosetSlots;
+    /// False until the tables have been built from the actor's `SkinningData`.
+    bool slotsBuilt = false;
 
     struct Geoset {
         const MeshOverlaySource* source = nullptr;
         gfx::BufferHandle elements = gfx::BufferHandle::Invalid;
         u32 capacity = 0; ///< float4 elements `elements` holds
         u64 revision = 0;
+        gfx::BufferHandle slots = gfx::BufferHandle::Invalid; ///< The t18 table.
+        u64 slotRevision = 0;
         core::MeshOverlayLayout layout;
         bool markedFaces = false;
     };
@@ -103,8 +148,10 @@ struct MeshOverlayActorState {
     std::vector<Geoset> geosets;
 
     void Release(gfx::IGFXDevice& gfx) {
-        for (auto& g : geosets)
+        for (auto& g : geosets) {
             gfx.Destroy(g.elements);
+            gfx.Destroy(g.slots);
+        }
         geosets.clear();
     }
 };
@@ -166,6 +213,10 @@ struct GPUGeoset {
     gfx::BufferHandle uv1Vb = gfx::BufferHandle::Invalid;
 
     gfx::BufferHandle boneVb = gfx::BufferHandle::Invalid;
+    /// This actor's own, CPU-writable copy of `boneVb`, made by
+    /// `RenderService::EnableLiveSkin` — freed with the actor even where the
+    /// rest of the geoset is a template's (EDIT_MODE_SKIN_DESIGN.md §11.6).
+    bool ownsBoneVb = false;
 
     gfx::BufferHandle bonePaletteCb = gfx::BufferHandle::Invalid;
     i32 indexCount = 0;
@@ -245,6 +296,11 @@ struct GPUGeoset {
     u32 surfaceCount = 0;
 
     void Release(gfx::IGFXDevice& gfx, bool freeSharedBuffers = true) {
+        if (ownsBoneVb) {
+            gfx.Destroy(boneVb);
+            boneVb = gfx::BufferHandle::Invalid;
+            ownsBoneVb = false;
+        }
         if (freeSharedBuffers) {
             gfx.Destroy(ib);
             gfx.Destroy(unskinnedVb);
@@ -344,6 +400,10 @@ struct RenderModel {
 
     animation::SkinningSystem skinning;
     bool skinDirty = false;
+    /// This actor has its own `SkinningData` and bone streams, so a host can
+    /// rewrite its weights without a respawn (`RenderService::EnableLiveSkin`).
+    /// Every other actor of the same template keeps the shared, immutable ones.
+    bool liveSkin = false;
     std::vector<u32> billboardFlags;
     std::vector<Vector3f> nodePivots;
     std::vector<i32> nodeParents;

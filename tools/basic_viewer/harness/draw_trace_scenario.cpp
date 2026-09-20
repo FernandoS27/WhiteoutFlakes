@@ -560,6 +560,35 @@ bool ShowOnlyGeosets(renderer::RenderService& renderer, Actors spawned, const st
     return true;
 }
 
+bool SetWeightView(renderer::RenderService& renderer, Actors spawned, const std::string& spec) {
+    const usize colon = spec.find(':');
+    std::string name = spec.substr(0, colon);
+    for (char& c : name)
+        c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    renderer::core::WeightView view;
+    if (name == "bone")
+        view.mode = renderer::core::WeightViewMode::Bone;
+    else if (name == "influences")
+        view.mode = renderer::core::WeightViewMode::Influences;
+    else if (name == "count")
+        view.mode = renderer::core::WeightViewMode::Count;
+    else if (name == "problems")
+        view.mode = renderer::core::WeightViewMode::Problems;
+    else if (name == "stretch")
+        view.mode = renderer::core::WeightViewMode::Stretch;
+    else
+        return false;
+    if (colon != std::string::npos) {
+        const std::string node = spec.substr(colon + 1);
+        if (node.empty() || node.find_first_not_of("0123456789") != std::string::npos)
+            return false;
+        view.node = std::stoi(node);
+    }
+    for (auto* a : spawned)
+        renderer.SetWeightView(a->handle, view);
+    return true;
+}
+
 void PrintProbeSetup(model::Actor& hero) {
     // Everything between the sampler and the bound palette, in the order it has
     // to hold. Any `no` here explains a frozen model on its own.

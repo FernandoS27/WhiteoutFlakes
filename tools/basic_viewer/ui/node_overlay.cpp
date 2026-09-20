@@ -944,7 +944,11 @@ void NodeOverlay::Build() {
     if (session != linkSession_)
         linkPick_ = false;
 
-    const bool shown = state.workspace == Workspace::Nodes || state.workspace == Workspace::Animations;
+    // Skin draws the rig too — bones only, and in x-ray, because a rig is
+    // inside the mesh it drives (EDIT_MODE_SKIN_DESIGN.md §2.2).
+    const bool shown = state.workspace == Workspace::Nodes ||
+                       state.workspace == Workspace::Animations ||
+                       state.workspace == Workspace::Skin;
     if (state.mode != ViewerMode::Edit || !shown || !tree || !actor) {
         // A key drag has written the document; it goes back to the press.
         if (keyDragging_ && session)
@@ -1028,6 +1032,18 @@ void NodeOverlay::Build() {
     ImDrawList* dl = ImGui::GetBackgroundDrawList();
     DrawMarkers(dl, *tree, *session);
     SubmitShapes(*tree, *session);
+
+    // The Skin workspace draws the rig but does not work it: its left button is
+    // the skin overlay's (EDIT_MODE_SKIN_DESIGN.md §2.6), and the transform
+    // gizmo here writes a node's REST transform — an edit this workspace never
+    // means to make. The Pose tool moves bones through its own overrides (§11.2),
+    // which is SK3's.
+    if (state.workspace == Workspace::Skin) {
+        hovered_ = kNoNode;
+        tools::ResetGizmo();
+        wantsMouse_ = false;
+        return;
+    }
 
     if (create_.Armed()) {
         // In place of the gizmo and the picking, as Link's pick is: a click in

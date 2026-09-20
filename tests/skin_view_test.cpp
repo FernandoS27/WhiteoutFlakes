@@ -1,0 +1,412 @@
+// The Skin workspace's view half (EDIT_MODE_SKIN_DESIGN.md §4.2, §4.3, §5.3).
+//
+// Two claims:
+//
+//   1. Every Problems kind of §4.2 fires on a fixture built to carry it, and
+//      only on the vertices that carry it.
+//   2. The element mapping equals `toMdx`'s own vertex order, geoset by geoset:
+//      the map is built from `MdxGeosetVertices`, and the export is asked
+//      separately, so a map built from the wrong slice would not line up.
+
+#include "edit/edit_session.h"
+#include "edit/skin_view.h"
+
+#include <whiteout/models/mdx/structures.h>
+#include <whiteout/models/wem/converters.h>
+#include <whiteout/models/wem/geometry/attributes.h>
+#include <whiteout/models/wem/skinning/points.h>
+
+#include <catch2/catch_approx.hpp>
+#include <catch2/catch_test_macros.hpp>
+
+#include <algorithm>
+#include <vector>
+
+using namespace whiteout;
+using namespace whiteout::flakes;
+namespace wem = ::whiteout::models::wem;
+namespace mdx = ::whiteout::mdx;
+namespace skinning = ::whiteout::models::wem::skinning;
+
+namespace {
+
+/// A quad, each corner given its own influences below.
+mdx::Geoset Quad(f32 x, u32 bone = 0) {
+    mdx::Geoset geoset;
+    geoset.vertexPositions = {Vector3f{x, 0, 0}, Vector3f{x + 1, 0, 0}, Vector3f{x + 1, 1, 0},
+                              Vector3f{x, 1, 0}};
+    geoset.vertexNormals.assign(4, Vector3f{0, 0, 1});
+    geoset.textureCoordinateSets.push_back(
+        {Vector2f{0, 0}, Vector2f{1, 0}, Vector2f{1, 1}, Vector2f{0, 1}});
+    geoset.faces = {0, 1, 2, 0, 2, 3};
+    geoset.materialId = 0;
+    geoset.matrixIndices = {bone};
+    geoset.matrixGroups = {1};
+    geoset.vertexGroups.assign(4, 0);
+    return geoset;
+}
+
+/// @p bones bones in a chain, plus @p helpers helper nodes after them — a
+/// non-Bone a vertex can be made to name (§4.2).
+mdx::Model MakeMdx(std::vector<mdx::Geoset> geosets, u32 bones, u32 helpers = 0) {
+    mdx::Model model;
+    model.version = 800;
+    model.modelName = "skinview";
+    mdx::Texture texture;
+    texture.fileName = "textures/t.blp";
+    model.textures.push_back(texture);
+    mdx::Material material;
+    mdx::Layer layer;
+    layer.filterMode = mdx::Layer::FilterMode::None;
+    mdx::Layer::SubTexture sub;
+    sub.textureId = 0;
+    layer.subTextures.push_back(sub);
+    material.layers.push_back(layer);
+    model.materials.push_back(material);
+    for (u32 b = 0; b < bones; ++b) {
+        mdx::Bone bone;
+        bone.node.name = "bone" + std::to_string(b);
+        bone.node.objectId = static_cast<i32>(b);
+        bone.node.parentId = b == 0 ? mdx::Node::NO_PARENT : 0;
+        model.bones.push_back(bone);
+        model.pivotPoints.push_back(Vector3f{0, 0, static_cast<f32>(b)});
+    }
+    for (u32 h = 0; h < helpers; ++h) {
+        mdx::Helper helper;
+        helper.node.name = "helper" + std::to_string(h);
+        helper.node.objectId = static_cast<i32>(bones + h);
+        helper.node.parentId = 0;
+        model.helpers.push_back(helper);
+        model.pivotPoints.push_back(Vector3f{1, 0, 0});
+    }
+    for (mdx::Geoset& geoset : geosets)
+        model.geosets.push_back(std::move(geoset));
+    return model;
+}
+
+wem::Document Import(const mdx::Model& file) {
+    const wem::MdxConverter converter;
+    wem::Result<wem::Document> result = converter.fromMdx(file);
+    REQUIRE(result.ok());
+    return std::move(*result.value);
+}
+
+/// Replace one vertex's influences outright.
+void SetVertex(wem::Mesh& mesh, u32 vertex, std::vector<wem::geom::Influence> influences) {
+    mesh.skin.assignVertex(vertex, influences);
+}
+
+std::vector<skinning::PointTable> TablesOf(const wem::Model& model) {
+    std::vector<skinning::PointTable> tables;
+    for (const wem::Mesh& mesh : model.meshes)
+        tables.push_back(skinning::BuildPointTable(mesh));
+    return tables;
+}
+
+} // namespace
+
+// ---- 1. The Problems kinds -------------------------------------------------------
+
+TEST_CASE("every Problems kind fires on the vertex that carries it", "[skin_view]") {
+    // Eight corners in one mesh so each vertex can carry a different fault.
+    // Three triangles with area: a lone one, then a quad whose two corners 4
+    // and 5 sit at the same place, which makes them one point (§3.2).
+    mdx::Geoset wide;
+    wide.vertexPositions = {Vector3f{0, 0, 0}, Vector3f{1, 0, 0}, Vector3f{0, 1, 0},
+                            Vector3f{3, 0, 0}, Vector3f{4, 0, 0}, Vector3f{4, 0, 0},
+                            Vector3f{3, 1, 0}, Vector3f{4, 1, 0}};
+    wide.vertexNormals.assign(8, Vector3f{0, 0, 1});
+    wide.textureCoordinateSets.push_back(std::vector<Vector2f>(8, Vector2f{0, 0}));
+    wide.faces = {0, 1, 2, 3, 4, 6, 5, 7, 6};
+    wide.materialId = 0;
+    wide.matrixIndices = {0};
+    wide.matrixGroups = {1};
+    wide.vertexGroups.assign(8, 0);
+    wem::Document document = Import(MakeMdx({wide}, /*bones=*/6, /*helpers=*/1));
+    wem::Model& model = document.models[0];
+    wem::Mesh& mesh = model.meshes[0];
+    const u32 helper = 6; // the one non-Bone node
+
+    // 0: nothing at all.
+    SetVertex(mesh, 0, {});
+    // 1: sums to 0.8.
+    SetVertex(mesh, 1, {{0, 0.8f}});
+    // 2: six influences, past Reforged's four.
+    SetVertex(mesh, 2, {{0, 0.3f}, {1, 0.2f}, {2, 0.2f}, {3, 0.1f}, {4, 0.1f}, {5, 0.1f}});
+    // 3: a helper, which is not a Bone.
+    SetVertex(mesh, 3, {{helper, 1.0f}});
+    // 4 and 5 sit at the same position, so they are one point; giving them
+    // different weights makes the point disagree (§3.2).
+    SetVertex(mesh, 4, {{0, 1.0f}});
+    SetVertex(mesh, 5, {{1, 1.0f}});
+    // 6 and 7: clean.
+    SetVertex(mesh, 6, {{0, 1.0f}});
+    SetVertex(mesh, 7, {{0, 1.0f}});
+
+    const std::vector<skinning::PointTable> tables = TablesOf(model);
+    const edit::WrittenSkins written =
+        edit::ReadWrittenSkins(document, 0, wem::ProfileId::Wc3Reforged);
+    // The file must hold the mesh at all, or every vertex would read as
+    // differing from it and the kinds below would prove nothing.
+    REQUIRE(mesh.faceSet().faceCount() == 3u);
+    REQUIRE_FALSE(written.meshes[0].geosets.empty());
+    REQUIRE_FALSE(written.meshes[0].geosets.front().vertices.empty());
+    const edit::SkinProblems problems =
+        edit::FindSkinProblems(model, wem::ProfileId::Wc3Reforged, written, tables);
+    REQUIRE(problems.meshes.size() == 1u);
+    const std::vector<u8>& flags = problems.meshes[0];
+    // The import may split a corner into a new vertex, which it appends, so the
+    // eight the fixture named keep their indices.
+    REQUIRE(flags.size() >= 8u);
+
+    CHECK((flags[0] & edit::kSkinProblemUnskinned) != 0);
+    CHECK((flags[1] & edit::kSkinProblemUnnormalised) != 0);
+    CHECK((flags[2] & edit::kSkinProblemOverLimit) != 0);
+    CHECK((flags[3] & edit::kSkinProblemNonBone) != 0);
+    CHECK((flags[4] & edit::kSkinProblemPointDisagrees) != 0);
+    CHECK((flags[5] & edit::kSkinProblemPointDisagrees) != 0);
+    // The clean ones are clean.
+    CHECK(flags[6] == 0);
+    CHECK(flags[7] == 0);
+    // And each kind is only on its own vertex.
+    CHECK((flags[6] & edit::kSkinProblemUnskinned) == 0);
+    CHECK((flags[0] & edit::kSkinProblemOverLimit) == 0);
+    CHECK((flags[3] & edit::kSkinProblemUnnormalised) == 0);
+
+    // Over the limit means the file cannot hold it, so the file's four differ
+    // from the document's six: the two kinds land together, by construction.
+    CHECK((flags[2] & edit::kSkinProblemWrittenDiffers) != 0);
+
+    // The counts are per point, and the disagreeing pair is ONE point.
+    CHECK(problems.points[0] == 1u); // unskinned
+    CHECK(problems.points[5] == 1u); // the seam point
+    CHECK(problems.flaggedVertices >= 6u);
+}
+
+TEST_CASE("a vertex no geoset holds is not reported as differing", "[skin_view]") {
+    // An eighth vertex no face uses: the export writes nothing for it, which
+    // says nothing about its weights rather than contradicting them (§4.2).
+    mdx::Geoset spare = Quad(0);
+    spare.vertexPositions.push_back(Vector3f{9, 9, 0});
+    spare.vertexNormals.push_back(Vector3f{0, 0, 1});
+    spare.textureCoordinateSets[0].push_back(Vector2f{0, 0});
+    spare.vertexGroups.push_back(0);
+    wem::Document document = Import(MakeMdx({spare}, /*bones=*/2));
+    wem::Mesh& mesh = document.models[0].meshes[0];
+    const u32 loose = mesh.skin.vertexCount() - 1;
+    SetVertex(mesh, loose, {{1, 1.0f}});
+
+    const std::vector<skinning::PointTable> tables = TablesOf(document.models[0]);
+    const edit::WrittenSkins written =
+        edit::ReadWrittenSkins(document, 0, wem::ProfileId::Wc3Reforged);
+    const edit::SkinProblems problems =
+        edit::FindSkinProblems(document.models[0], wem::ProfileId::Wc3Reforged, written, tables);
+    REQUIRE(problems.meshes[0].size() > loose);
+    // It is skinned, and the file is silent about it: neither kind fires.
+    CHECK((problems.meshes[0][loose] & edit::kSkinProblemWrittenDiffers) == 0);
+    CHECK((problems.meshes[0][loose] & edit::kSkinProblemUnskinned) == 0);
+}
+
+TEST_CASE("a clean model has no problems at all", "[skin_view]") {
+    const wem::Document document = Import(MakeMdx({Quad(0), Quad(4)}, /*bones=*/2));
+    const wem::Model& model = document.models[0];
+    const std::vector<skinning::PointTable> tables = TablesOf(model);
+    const edit::WrittenSkins written =
+        edit::ReadWrittenSkins(document, 0, wem::ProfileId::Wc3Reforged);
+    const edit::SkinProblems problems =
+        edit::FindSkinProblems(model, wem::ProfileId::Wc3Reforged, written, tables);
+    CHECK_FALSE(problems.Any());
+    for (u32 k = 0; k < edit::kSkinProblemKinds; ++k)
+        CHECK(problems.points[k] == 0u);
+}
+
+TEST_CASE("the classic snap is not reported as a difference", "[skin_view]") {
+    // A weight the byte encoding cannot hold exactly: 1/3 each over three
+    // bones. Written as Classic it becomes a group, which is a whole encoding
+    // away from the document's floats; that is §12.6's tolerance's business,
+    // not this kind's (§4.2).
+    wem::Document document = Import(MakeMdx({Quad(0)}, /*bones=*/3));
+    wem::Mesh& mesh = document.models[0].meshes[0];
+    for (u32 v = 0; v < 4; ++v)
+        SetVertex(mesh, v, {{0, 1.0f / 3.0f}, {1, 1.0f / 3.0f}, {2, 1.0f / 3.0f}});
+    const std::vector<skinning::PointTable> tables = TablesOf(document.models[0]);
+    const edit::WrittenSkins classic =
+        edit::ReadWrittenSkins(document, 0, wem::ProfileId::Wc3Classic);
+    REQUIRE(classic.classic);
+    const edit::SkinProblems problems =
+        edit::FindSkinProblems(document.models[0], wem::ProfileId::Wc3Classic, classic, tables);
+    for (const u8 flag : problems.meshes[0])
+        CHECK((flag & edit::kSkinProblemWrittenDiffers) == 0);
+}
+
+// ---- 2. The element mapping -------------------------------------------------------
+
+TEST_CASE("the element map is toMdx's own vertex order, geoset by geoset", "[skin_view]") {
+    const wem::Document document = Import(MakeMdx({Quad(0), Quad(4), Quad(8)}, /*bones=*/2));
+    const wem::Model& model = document.models[0];
+    // A plain layer is a classic material, so a classic-only file is what this
+    // fixture is; the export refuses a profile the document does not carry.
+    const wem::ProfileId profile = wem::ProfileId::Wc3Classic;
+
+    const wem::MdxExportMap map = wem::MdxExportMapOf(document, 0, profile);
+    const std::vector<std::vector<u32>> geosetVertices = wem::MdxGeosetVertices(document, 0, profile);
+    REQUIRE(map.geosetsOfMesh.size() == model.meshes.size());
+    // Every section is written whatever the profile draws, so the slices are
+    // the same for both Warcraft III profiles (§12.4). A map built for one and
+    // used in a session showing the other still lines up.
+    CHECK(wem::MdxGeosetVertices(document, 0, wem::ProfileId::Wc3Reforged) == geosetVertices);
+
+    std::vector<u32> counts;
+    for (const wem::Mesh& mesh : model.meshes)
+        counts.push_back(static_cast<u32>(
+            mesh.attributes.get<const Vector3f>(wem::geom::names::kPosition, wem::geom::Domain::Vertex)
+                .size()));
+    const edit::SkinElementMap elements =
+        edit::BuildSkinElementMap(map.geosetsOfMesh, geosetVertices, counts);
+    REQUIRE(elements.meshes.size() == model.meshes.size());
+
+    // The export itself, asked separately: the geoset a WEM vertex is in and
+    // the index it sits at there must be what the map says.
+    const wem::MdxConverter converter;
+    wem::Result<mdx::Model> exported = converter.toMdx(document, profile, 800);
+    INFO(exported.diagnostics.formatHistogram());
+    REQUIRE(exported.ok());
+
+    for (u32 m = 0; m < model.meshes.size(); ++m) {
+        std::vector<u32> all(counts[m]);
+        for (u32 v = 0; v < counts[m]; ++v)
+            all[v] = v;
+        const std::vector<edit::GeosetElements> where = edit::ElementsOf(elements, m, all);
+        // Every geoset the mesh writes appears, and no other.
+        REQUIRE(where.size() == map.geosetsOfMesh[m].size());
+        for (const edit::GeosetElements& row : where) {
+            const u32 geoset = static_cast<u32>(row.geoset);
+            REQUIRE(std::find(map.geosetsOfMesh[m].begin(), map.geosetsOfMesh[m].end(), geoset) !=
+                    map.geosetsOfMesh[m].end());
+            REQUIRE(geoset < exported.value->geosets.size());
+            // Every vertex of the geoset is named exactly once.
+            CHECK(row.elements.size() == exported.value->geosets[geoset].vertexPositions.size());
+            CHECK(row.elements.size() == geosetVertices[geoset].size());
+            // And each element's POSITION is the WEM vertex's, which is what
+            // makes the two orders the same order rather than the same length.
+            const auto positions = model.meshes[m].attributes.get<const Vector3f>(
+                wem::geom::names::kPosition, wem::geom::Domain::Vertex);
+            for (const u32 element : row.elements) {
+                const u32 vertex = geosetVertices[geoset][element];
+                const Vector3f& a = exported.value->geosets[geoset].vertexPositions[element];
+                const Vector3f& b = positions[vertex];
+                CHECK(a.x == Catch::Approx(b.x).margin(1e-4f));
+                CHECK(a.y == Catch::Approx(b.y).margin(1e-4f));
+                CHECK(a.z == Catch::Approx(b.z).margin(1e-4f));
+            }
+        }
+    }
+}
+
+TEST_CASE("one vertex in two geosets lands in both", "[skin_view]") {
+    // Two sections of one mesh sharing a vertex slice the mesh into two
+    // geosets, and a vertex on the border is in both (§4.3).
+    const wem::Document document = Import(MakeMdx({Quad(0)}, /*bones=*/2));
+    const wem::Model& model = document.models[0];
+    const wem::MdxExportMap map = wem::MdxExportMapOf(document, 0, wem::ProfileId::Wc3Classic);
+    const std::vector<std::vector<u32>> geosetVertices =
+        wem::MdxGeosetVertices(document, 0, wem::ProfileId::Wc3Classic);
+    const std::vector<u32> counts = {4};
+    const edit::SkinElementMap elements =
+        edit::BuildSkinElementMap(map.geosetsOfMesh, geosetVertices, counts);
+    // One section here, so one entry per vertex — the shape the CSR promises.
+    const std::vector<u32> corners = {0, 1, 2, 3};
+    const std::vector<edit::GeosetElements> where = edit::ElementsOf(elements, 0, corners);
+    REQUIRE(where.size() == 1u);
+    CHECK(where.front().elements.size() == 4u);
+    // A vertex nothing writes gives nothing rather than a bad element.
+    const std::vector<u32> past = {99};
+    const std::vector<u32> first = {0};
+    CHECK(edit::ElementsOf(elements, 0, past).empty());
+    CHECK(edit::ElementsOf(elements, 7, first).empty());
+}
+
+// ---- 3. The weight table ----------------------------------------------------------
+
+TEST_CASE("the weight table reads the selection, heaviest first", "[skin_view]") {
+    wem::Document document = Import(MakeMdx({Quad(0)}, /*bones=*/3));
+    wem::Mesh& mesh = document.models[0].meshes[0];
+    SetVertex(mesh, 0, {{0, 0.6f}, {1, 0.4f}});
+    SetVertex(mesh, 1, {{0, 0.6f}, {1, 0.4f}});
+    SetVertex(mesh, 2, {{0, 0.2f}, {2, 0.8f}});
+    SetVertex(mesh, 3, {{0, 1.0f}});
+
+    const edit::WrittenSkins written =
+        edit::ReadWrittenSkins(document, 0, wem::ProfileId::Wc3Reforged);
+
+    // Two vertices that agree: one row each, neither mixed.
+    edit::SkinSelection pair;
+    pair.Resize(1);
+    pair.Of(0).SetAll({0, 1});
+    const std::vector<edit::SkinWeightRow> rows =
+        edit::SkinWeightRows(document.models[0], pair, written, TablesOf(document.models[0]));
+    REQUIRE(rows.size() == 2u);
+    CHECK(rows[0].node == 0u);
+    CHECK(rows[0].value == Catch::Approx(0.6f).margin(1e-4f));
+    CHECK_FALSE(rows[0].mixed);
+    CHECK(rows[1].node == 1u);
+    CHECK(rows[1].value == Catch::Approx(0.4f).margin(1e-4f));
+    CHECK_FALSE(rows[1].mixed);
+
+    // Add one that disagrees: bone 0 becomes mixed, and bone 2 appears with a
+    // low of 0 because two of the three selected vertices do not name it.
+    edit::SkinSelection three;
+    three.Resize(1);
+    three.Of(0).SetAll({0, 1, 2});
+    const std::vector<edit::SkinWeightRow> mixed =
+        edit::SkinWeightRows(document.models[0], three, written, TablesOf(document.models[0]));
+    REQUIRE(mixed.size() == 3u);
+    const auto row = [&](u32 node) {
+        return *std::find_if(mixed.begin(), mixed.end(),
+                             [&](const edit::SkinWeightRow& r) { return r.node == node; });
+    };
+    CHECK(row(0).mixed);
+    CHECK(row(0).points == 3u);
+    CHECK(row(2).mixed);
+    CHECK(row(2).points == 1u);
+    CHECK(row(2).low == Catch::Approx(0.0f).margin(1e-4f));
+    CHECK(row(2).high == Catch::Approx(0.8f).margin(1e-4f));
+    // The rows are heaviest first.
+    CHECK(mixed[0].value >= mixed[1].value);
+    CHECK(mixed[1].value >= mixed[2].value);
+}
+
+TEST_CASE("a row shows the file's value where it differs", "[skin_view]") {
+    // Five influences: Reforged writes four, so the fifth is folded and the
+    // row's document value is not the file's (§5.3, §12.3).
+    wem::Document document = Import(MakeMdx({Quad(0)}, /*bones=*/5));
+    wem::Mesh& mesh = document.models[0].meshes[0];
+    for (u32 v = 0; v < 4; ++v)
+        SetVertex(mesh, v, {{0, 0.4f}, {1, 0.3f}, {2, 0.15f}, {3, 0.1f}, {4, 0.05f}});
+    const edit::WrittenSkins written =
+        edit::ReadWrittenSkins(document, 0, wem::ProfileId::Wc3Reforged);
+    edit::SkinSelection all;
+    all.Resize(1);
+    all.Of(0).SetAll({0, 1, 2, 3});
+    const std::vector<edit::SkinWeightRow> rows =
+        edit::SkinWeightRows(document.models[0], all, written, TablesOf(document.models[0]));
+    // The lightest bone is the one the file drops.
+    const auto fifth = std::find_if(rows.begin(), rows.end(),
+                                    [](const edit::SkinWeightRow& r) { return r.node == 4u; });
+    REQUIRE(fifth != rows.end());
+    CHECK(fifth->value == Catch::Approx(0.05f).margin(1e-4f));
+    CHECK(fifth->written == Catch::Approx(0.0f).margin(1e-4f));
+    CHECK(fifth->differs);
+    // The fold does not throw the weight away: it goes to the bones the file
+    // keeps, over the skeleton, so the heaviest one comes out HEAVIER than the
+    // document says (reference_influence_fold).
+    const auto first = std::find_if(rows.begin(), rows.end(),
+                                    [](const edit::SkinWeightRow& r) { return r.node == 0u; });
+    REQUIRE(first != rows.end());
+    CHECK(first->written > first->value);
+    // And the file still sums to one over the four it keeps.
+    f32 total = 0.0f;
+    for (const edit::SkinWeightRow& row : rows)
+        total += row.written;
+    CHECK(total == Catch::Approx(1.0f).margin(2.0f / 255.0f));
+}

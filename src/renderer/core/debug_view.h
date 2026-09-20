@@ -152,9 +152,15 @@ inline constexpr DebugFrame ResolveDebugFrameView(DebugView v) {
 // elements or ghosts. It adds the overlay's `marks` style and touches nothing
 // else — no effect is dropped and the tonemap stays, because a selected mesh
 // must still look like itself (EDIT_MODE_MESH_DESIGN.md §4.2).
-inline constexpr DebugFrame ResolveDebugFrame(DebugView v, bool marksWanted = false) {
+// `weightsWanted`: an actor in the frame's scene has a weight view up
+// (EDIT_MODE_SKIN_DESIGN.md §4.4). It adds the overlay's `weights` style beside
+// `marks` and, like it, changes nothing else — a frame with neither is
+// byte-identical to one before either existed.
+inline constexpr DebugFrame ResolveDebugFrame(DebugView v, bool marksWanted = false,
+                                              bool weightsWanted = false) {
     DebugFrame f = ResolveDebugFrameView(v);
     f.overlay.marks = marksWanted;
+    f.overlay.weights = weightsWanted;
     return f;
 }
 

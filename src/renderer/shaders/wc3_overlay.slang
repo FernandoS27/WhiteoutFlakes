@@ -18,12 +18,17 @@ import mesh_overlay;
 [[vk::binding(0, 0)]] ConstantBuffer<MeshOverlayData> wc3HdOverlay : register(b0);
 [[vk::binding(1, 0)]] ConstantBuffer<MeshOverlayData> wc3SdOverlay : register(b1);
 
-float4 Wc3HdOverlayClip<TSkin : IHDSkinning>(MeshOverlayVertex v)
+float3 Wc3HdOverlayPosed<TSkin : IHDSkinning>(MeshOverlayVertex v)
 {
     float3 pos, nrm, tan;
     TSkin.transform(v.position, float3(0, 0, 1), float3(1, 0, 0), v.weights, v.indices, pos, nrm,
                     tan);
-    return transformClipPos(pos, hdVsCB2.worldViewProj);
+    return pos;
+}
+
+float4 Wc3HdOverlayClip<TSkin : IHDSkinning>(MeshOverlayVertex v)
+{
+    return transformClipPos(Wc3HdOverlayPosed<TSkin>(v), hdVsCB2.worldViewProj);
 }
 
 struct Wc3HdOverlayRigid : IMeshOverlaySkin
@@ -31,6 +36,12 @@ struct Wc3HdOverlayRigid : IMeshOverlaySkin
     static float4 ClipPosition(MeshOverlayVertex v)
     {
         return Wc3HdOverlayClip<HDRigid>(v);
+    }
+    // The Stretch view compares this against the record's rest position, so it
+    // is the skinned position in the same space (EDIT_MODE_SKIN_DESIGN.md §4.2).
+    static float3 PosedPosition(MeshOverlayVertex v)
+    {
+        return Wc3HdOverlayPosed<HDRigid>(v);
     }
 };
 
@@ -40,6 +51,10 @@ struct Wc3HdOverlayPalette : IMeshOverlaySkin
     {
         return Wc3HdOverlayClip<HDFourBoneSkinning<ConstantBonePalette>>(v);
     }
+    static float3 PosedPosition(MeshOverlayVertex v)
+    {
+        return Wc3HdOverlayPosed<HDFourBoneSkinning<ConstantBonePalette>>(v);
+    }
 };
 
 struct Wc3HdOverlayBoneBuffer : IMeshOverlaySkin
@@ -48,14 +63,23 @@ struct Wc3HdOverlayBoneBuffer : IMeshOverlaySkin
     {
         return Wc3HdOverlayClip<HDFourBoneSkinning<StructuredBonePalette>>(v);
     }
+    static float3 PosedPosition(MeshOverlayVertex v)
+    {
+        return Wc3HdOverlayPosed<HDFourBoneSkinning<StructuredBonePalette>>(v);
+    }
 };
 
-float4 Wc3SdOverlayClip<TSkin : ISkinning>(MeshOverlayVertex v)
+float3 Wc3SdOverlayPosed<TSkin : ISkinning>(MeshOverlayVertex v)
 {
     float3 pos, nrm, tan;
     TSkin.transform<ClassicBonePalette>(v.position, float3(0, 0, 1), float4(0, 0, 0, 1), v.weights,
                                         v.indices, pos, nrm, tan);
-    return transformClipPos(pos, sdHighspecVsCB0.worldViewProj);
+    return pos;
+}
+
+float4 Wc3SdOverlayClip<TSkin : ISkinning>(MeshOverlayVertex v)
+{
+    return transformClipPos(Wc3SdOverlayPosed<TSkin>(v), sdHighspecVsCB0.worldViewProj);
 }
 
 struct Wc3SdOverlayRigid : IMeshOverlaySkin
@@ -64,6 +88,10 @@ struct Wc3SdOverlayRigid : IMeshOverlaySkin
     {
         return Wc3SdOverlayClip<Rigid>(v);
     }
+    static float3 PosedPosition(MeshOverlayVertex v)
+    {
+        return Wc3SdOverlayPosed<Rigid>(v);
+    }
 };
 
 struct Wc3SdOverlaySkinned : IMeshOverlaySkin
@@ -71,6 +99,10 @@ struct Wc3SdOverlaySkinned : IMeshOverlaySkin
     static float4 ClipPosition(MeshOverlayVertex v)
     {
         return Wc3SdOverlayClip<SDFourBoneSkinning>(v);
+    }
+    static float3 PosedPosition(MeshOverlayVertex v)
+    {
+        return Wc3SdOverlayPosed<SDFourBoneSkinning>(v);
     }
 };
 

@@ -5,6 +5,80 @@
 
 namespace whiteout::flakes::edit {
 
+// ---- SkinSelection ----------------------------------------------------------
+
+namespace {
+const IndexSelection kNoVertices;
+} // namespace
+
+bool SkinSelection::Empty() const {
+    for (const IndexSelection& mesh : meshes)
+        if (!mesh.Empty())
+            return false;
+    return true;
+}
+
+usize SkinSelection::VertexCount() const {
+    usize count = 0;
+    for (const IndexSelection& mesh : meshes)
+        count += mesh.Count();
+    return count;
+}
+
+u32 SkinSelection::MeshCount() const {
+    u32 count = 0;
+    for (const IndexSelection& mesh : meshes)
+        count += mesh.Empty() ? 0u : 1u;
+    return count;
+}
+
+void SkinSelection::Clear() {
+    for (IndexSelection& mesh : meshes)
+        mesh.Clear();
+    primaryMesh = wem::kInvalidIndex;
+    primaryVertex = wem::kInvalidIndex;
+}
+
+void SkinSelection::Resize(u32 count) {
+    meshes.resize(count);
+    if (primaryMesh != wem::kInvalidIndex && primaryMesh >= count) {
+        primaryMesh = wem::kInvalidIndex;
+        primaryVertex = wem::kInvalidIndex;
+    }
+}
+
+const IndexSelection& SkinSelection::Of(u32 mesh) const {
+    return mesh < meshes.size() ? meshes[mesh] : kNoVertices;
+}
+
+IndexSelection& SkinSelection::Of(u32 mesh) {
+    if (mesh >= meshes.size())
+        meshes.resize(mesh + 1);
+    return meshes[mesh];
+}
+
+bool SkinSelection::Contains(u32 mesh, u32 vertex) const {
+    return Of(mesh).Contains(vertex);
+}
+
+void SkinSelection::RemapMeshes(const std::vector<u32>& remap, u32 count) {
+    std::vector<IndexSelection> moved(count);
+    for (u32 mesh = 0; mesh < meshes.size() && mesh < remap.size(); ++mesh) {
+        const u32 to = remap[mesh];
+        // A merge appends the absorbed mesh's vertices to the survivor's, so
+        // its selection would name the wrong ones; only a mesh that kept its
+        // vertices keeps its selection.
+        if (to != wem::kInvalidIndex && to < count && to == mesh)
+            moved[to] = meshes[mesh];
+    }
+    meshes = std::move(moved);
+    const u32 primary = primaryMesh < remap.size() ? remap[primaryMesh] : wem::kInvalidIndex;
+    if (primary == wem::kInvalidIndex || primary != primaryMesh) {
+        primaryMesh = wem::kInvalidIndex;
+        primaryVertex = wem::kInvalidIndex;
+    }
+}
+
 // ---- NodeSelection ----------------------------------------------------------
 
 bool IndexSelection::Contains(u32 node) const {
@@ -160,6 +234,29 @@ const wem::NodeTree* EditSession::Nodes() const {
     return &document_.models[model_].nodes;
 }
 
+std::span<const wem::skinning::PointTable> EditSession::AllPoints() const {
+    if (model_ >= document_.models.size())
+        return {};
+    const std::vector<wem::Mesh>& meshes = document_.models[model_].meshes;
+    // A merge is the only step in the editor that moves a vertex or a face, and
+    // it bumps the mesh numbering; everything else writes weights, which the
+    // table does not read (EDIT_MODE_SKIN_DESIGN.md §3.2).
+    if (pointsNumbering_ != meshNumbering_ || points_.size() != meshes.size()) {
+        points_.clear();
+        points_.reserve(meshes.size());
+        for (const wem::Mesh& mesh : meshes)
+            points_.push_back(wem::skinning::BuildPointTable(mesh));
+        pointsNumbering_ = meshNumbering_;
+    }
+    return points_;
+}
+
+const wem::skinning::PointTable& EditSession::Points(u32 mesh) const {
+    static const wem::skinning::PointTable kEmpty;
+    const std::span<const wem::skinning::PointTable> all = AllPoints();
+    return mesh < all.size() ? all[mesh] : kEmpty;
+}
+
 bool EditSession::Commit(EditStep edit) {
     if (Empty(edit))
         return false;
@@ -202,6 +299,12 @@ void EditSession::PruneMaterialPicks() {
         model_ < document_.models.size() ? document_.models[model_].materialSlots.size() : 0;
     materialPicks_.slot = Clamped(materialPicks_.slot, slots);
     materialPicks_.texture = Clamped(materialPicks_.texture, document_.textures.size());
+}
+
+void EditSession::FollowPrimaryBone(const std::vector<u32>& remap) {
+    if (primaryBone_ == wem::kInvalidNode)
+        return;
+    primaryBone_ = primaryBone_ < remap.size() ? remap[primaryBone_] : wem::kInvalidNode;
 }
 
 void EditSession::FollowMaterials(const EditStep& step, bool forward) {
@@ -299,6 +402,13 @@ void EditSession::FollowMeshes(const EditStep& step, bool forward) {
         meshPicks_.SetAll(merge->meshes);
         meshPicks_.Add(merge->keep);
     }
+    // The skin selection is in vertices, and a merge moves the absorbed mesh's
+    // (EDIT_MODE_SKIN_DESIGN.md §3.1): only a mesh that kept its own keeps them.
+    const u32 count = model_ < document_.models.size()
+                          ? static_cast<u32>(document_.models[model_].meshes.size())
+                          : 0;
+    skinPicks_.RemapMeshes(through, count);
+    skinPicks_.Resize(count);
 }
 
 bool EditSession::RemoveSelected() {
@@ -306,6 +416,7 @@ bool EditSession::RemoveSelected() {
     if (remove.empty())
         return false;
     selection_.Remap(remove.remap);
+    FollowPrimaryBone(remove.remap);
     return Commit(std::move(remove));
 }
 
@@ -313,8 +424,10 @@ bool EditSession::LinkSelected(u32 parent) {
     NodeLinkEdit link = LinkNodes(document_, model_, selection_.Nodes(), parent);
     if (link.empty())
         return false;
-    if (!link.remap.empty())
+    if (!link.remap.empty()) {
         selection_.Remap(link.remap);
+        FollowPrimaryBone(link.remap);
+    }
     return Commit(std::move(link));
 }
 
@@ -348,9 +461,12 @@ bool EditSession::Undo() {
             if (link->remap[old] < back.size())
                 back[link->remap[old]] = old;
         selection_.Remap(back);
+        FollowPrimaryBone(back);
     }
     // Undoing a creation drops the node the Create button had just selected.
     selection_.Prune(tree->size());
+    if (primaryBone_ != wem::kInvalidNode && primaryBone_ >= tree->size())
+        primaryBone_ = wem::kInvalidNode;
     numbering_ += RenumbersNodes(*entry) ? 1 : 0;
     materialNumbering_ += RenumbersMaterials(*entry) ? 1 : 0;
     clipNumbering_ += RenumbersClips(*entry) ? 1 : 0;
@@ -368,11 +484,17 @@ bool EditSession::Redo() {
     const EditStep* entry = tree ? journal_.Redo(document_, model_) : nullptr;
     if (!entry)
         return false;
-    if (const auto* remove = std::get_if<NodeRemoveEdit>(entry))
+    if (const auto* remove = std::get_if<NodeRemoveEdit>(entry)) {
         selection_.Remap(remove->remap);
-    if (const auto* link = std::get_if<NodeLinkEdit>(entry); link && !link->remap.empty())
+        FollowPrimaryBone(remove->remap);
+    }
+    if (const auto* link = std::get_if<NodeLinkEdit>(entry); link && !link->remap.empty()) {
         selection_.Remap(link->remap);
+        FollowPrimaryBone(link->remap);
+    }
     selection_.Prune(tree->size());
+    if (primaryBone_ != wem::kInvalidNode && primaryBone_ >= tree->size())
+        primaryBone_ = wem::kInvalidNode;
     numbering_ += RenumbersNodes(*entry) ? 1 : 0;
     materialNumbering_ += RenumbersMaterials(*entry) ? 1 : 0;
     clipNumbering_ += RenumbersClips(*entry) ? 1 : 0;

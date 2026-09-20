@@ -48,6 +48,11 @@ i32 RunMultiSceneTest(const GateContext& ctx);
 /// `--childmodel-check`: PE1 Birth/Death balance, instance cap, bounded population.
 i32 RunChildModelCheck(const GateContext& ctx);
 
+/// `--live-skin-check`: an actor whose weights were rewritten on the spot
+/// renders the same frame as one spawned with them baked in
+/// (EDIT_MODE_SKIN_DESIGN.md §11.6).
+i32 RunLiveSkinCheck(const GateContext& ctx);
+
 /// `--particle-diff`: the L1/L2 particle trace harness.
 i32 RunParticleDiff(const GateContext& ctx, const cli::ParticleDiffOptions& options);
 

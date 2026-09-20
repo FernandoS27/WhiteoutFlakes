@@ -69,6 +69,11 @@ bool MarkGeosets(renderer::RenderService& renderer, Actors spawned, const std::s
 /// menu does: a footprint to hold a mark's pixels to.
 bool ShowOnlyGeosets(renderer::RenderService& renderer, Actors spawned, const std::string& ids);
 
+/// Put a weight view up on every actor: `spec` is `<view>[:<node>]`, where the
+/// view is `bone`, `influences`, `count`, `problems` or `stretch`
+/// (EDIT_MODE_SKIN_DESIGN.md §4.2). False when it does not parse.
+bool SetWeightView(renderer::RenderService& renderer, Actors spawned, const std::string& spec);
+
 /// `--draw-trace-anim-probe` before the capture: the skinning plumbing.
 void PrintProbeSetup(renderer::model::Actor& hero);
 /// ... and during it: a pose hash, the clips and the model's lights.

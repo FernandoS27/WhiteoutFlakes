@@ -2174,14 +2174,20 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
     // Marks are per scene: the preview pool renders other scenes through this
     // same pipeline, and they must not pick up the main view's selection.
     bool marksWanted = false;
+    bool weightsWanted = false;
     for (const auto& [h, mi] : rs_.Scene().Actors().All()) {
-        if (mi && (!mi->render.geosetMarks.empty() || mi->render.ghostHidden ||
-                   !mi->render.overlay.states.empty())) {
-            marksWanted = true;
+        if (!mi)
+            continue;
+        marksWanted = marksWanted || !mi->render.geosetMarks.empty() ||
+                      mi->render.ghostHidden || mi->render.overlay.anyMarked;
+        // A weight view is per actor and per scene too: the preview pool must
+        // not pick up the main view's (EDIT_MODE_SKIN_DESIGN.md §4.4).
+        weightsWanted = weightsWanted || mi->render.overlay.weightView.On();
+        if (marksWanted && weightsWanted)
             break;
-        }
     }
-    impl_->frameDebug_ = core::ResolveDebugFrame(rs_.Settings().GetDebugView(), marksWanted);
+    impl_->frameDebug_ =
+        core::ResolveDebugFrame(rs_.Settings().GetDebugView(), marksWanted, weightsWanted);
     const core::DebugFrame& dbg = impl_->frameDebug_;
     {
         const gfx::Format outFmt = (target.swap != gfx::SwapChainHandle::Invalid)

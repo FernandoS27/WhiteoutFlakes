@@ -4,6 +4,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "core/mesh_overlay.h"
 #include "renderer/animation/actor_eval_context.h"
 #include "renderer/model/model_instance.h"
 
@@ -70,4 +71,48 @@ TEST_CASE("A tint override lands on its geoset by id and not by position", "[mar
     actor.ApplyFrameState(state, 0, ctx);
     for (usize i = 0; i < 3; ++i)
         CHECK(actor.render.gpuGeosets[i].geosetAlpha == state.geosetAlphas[i]);
+}
+
+// ---------------------------------------------------------------------------
+// Per-geoset revisions (EDIT_MODE_SKIN_DESIGN.md §4.5, EDIT_MODE_SKIN_PLAN C15)
+// ---------------------------------------------------------------------------
+
+TEST_CASE("A state change stamps its own geoset and forgets an empty one", "[marks][skin]") {
+    model::RenderModel rm;
+    const u64 start = rm.overlay.revision;
+    // Nobody has touched anything: no geoset repacks, whatever its buffer says.
+    CHECK(rm.overlay.RevisionOf(3) == 0u);
+
+    const u64 stamped = rm.overlay.Touch(3);
+    CHECK(stamped > start);
+    CHECK(rm.overlay.RevisionOf(3) == stamped);
+    // And geoset 7 is where it was: selecting in one geoset used to repack
+    // every drawn geoset of the actor, about 2 MB for the HD footman.
+    CHECK(rm.overlay.RevisionOf(7) == 0u);
+    CHECK(rm.overlay.Touch(7) > stamped);
+    CHECK(rm.overlay.RevisionOf(3) == stamped);
+
+    // An entry whose states all cleared is forgotten, so "does any actor have
+    // marked elements" goes back to false: the frame that asks
+    // (`marksWanted`) sees an empty map, not an empty vector.
+    const u32 ids[] = {1};
+    core::SetMeshElementFlags(rm.overlay.states[3], core::MeshElementKind::Vertex, 4, ids,
+                              core::kMeshElementSelected, core::kMeshElementSelected);
+    rm.overlay.Forget(3);
+    CHECK_FALSE(rm.overlay.states.empty()); // still selected
+    CHECK(rm.overlay.anyMarked);
+    core::SetMeshElementFlags(rm.overlay.states[3], core::MeshElementKind::Vertex, 4, ids,
+                              core::kMeshElementSelected, 0);
+    rm.overlay.Forget(3);
+    CHECK(rm.overlay.states.empty());
+    CHECK_FALSE(rm.overlay.anyMarked);
+
+    // A locked or flagged point is an element state the overlay draws a dot
+    // for, and no mark at all: the entry stays, and the frame is not asked for
+    // the marks style because of it.
+    core::SetMeshElementFlags(rm.overlay.states[5], core::MeshElementKind::Vertex, 4, ids,
+                              core::kMeshElementLocked, core::kMeshElementLocked);
+    rm.overlay.Forget(5);
+    CHECK_FALSE(rm.overlay.states.empty());
+    CHECK_FALSE(rm.overlay.anyMarked);
 }

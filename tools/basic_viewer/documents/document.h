@@ -43,7 +43,12 @@ enum class ViewerMode : u8 { Preview, Edit };
 /// (modelling, UV mapping, Looks) append here. The rail's order is
 /// `kWorkspaces`' (ribbon.cpp), not this one: Mesh sits between Nodes and
 /// Materials there.
-enum class Workspace : u8 { Preview, Nodes, Materials, Animations, Mesh };
+enum class Workspace : u8 { Preview, Nodes, Materials, Animations, Mesh, Skin };
+
+/// The Skin workspace's first entry has set the node view to bones in x-ray
+/// (EDIT_MODE_SKIN_DESIGN.md §2.2). Per tab, like every other view option, and
+/// never set again: the toggles are the user's after that.
+/// (Declared beside the other per-document view state in `DocumentState`.)
 
 /// What the Animations workspace last posed the actor at
 /// (EDIT_MODE_ANIMATIONS_DESIGN.md §4.1): it poses again only when one of the
@@ -90,6 +95,9 @@ struct WalkDrift {
 };
 
 struct DocumentState {
+    /// The Skin workspace has set the node view to bones in x-ray once
+    /// (EDIT_MODE_SKIN_DESIGN.md §2.2); the toggles are the user's after that.
+    bool skinViewSet = false;
     std::filesystem::path modelPath;
     /// The actor the sequence dropdown, the team colour and the exports act on.
     u32 focusActor = 0;
@@ -138,6 +146,19 @@ struct DocumentState {
     /// What the Mesh workspace's marks, eye and pick filter speak through, so
     /// between an edit and its rebuild they still land on what is drawn.
     std::vector<std::vector<u32>> geosetsOfMesh;
+    /// The same map's other half (EDIT_MODE_SKIN_DESIGN.md §12.4): per geoset
+    /// id, the WEM vertex of each of its vertices, in the geoset's own order.
+    /// It is what turns a document vertex into an overlay element (§4.3), and
+    /// it costs a render view per mesh — so it is filled only while the Skin
+    /// workspace is up, at Enter and at each rebuild, and dropped on the way
+    /// out.
+    std::vector<std::vector<u32>> geosetVertices;
+    /// And the map's node half (`MdxExportMap::nodeObjectId`): per document
+    /// node, the `objectId` the export gave it. A renderer hierarchy index is a
+    /// node's place in the bones-then-helpers order, NOT its objectId, so a
+    /// document node reaches the renderer through this and the adapter's
+    /// `ObjectIdToNodeIndex`. Filled and dropped with `geosetVertices`.
+    std::vector<u32> nodeObjectId;
 
     /// The interchange document this tab was opened from and the profile it was
     /// picked at, kept because §1.1's predicate asks the document rather than

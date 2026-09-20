@@ -291,6 +291,10 @@ i32 RunDrawTrace(const GateContext& ctx, const cli::DrawTraceOptions& o,
     // The mesh overlay's selection arm, after the settle when the geosets exist.
     if (o.selectStride > 0)
         draw_trace::SelectMeshElements(renderer, spawned, o.selectStride);
+    if (!o.weightView.empty() && !draw_trace::SetWeightView(renderer, spawned, o.weightView)) {
+        std::cerr << "[dtrace] --draw-trace-weights: not a view[:node]: " << o.weightView << "\n";
+        return 2;
+    }
     if (!o.markGeosets.empty() && !draw_trace::MarkGeosets(renderer, spawned, o.markGeosets)) {
         std::cerr << "[dtrace] --draw-trace-mark: not a list of geoset ids: " << o.markGeosets
                   << std::endl;

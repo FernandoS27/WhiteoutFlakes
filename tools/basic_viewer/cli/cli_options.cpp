@@ -314,6 +314,8 @@ constexpr std::array kOptions = {
     Option{"--headless-test", "", "", Group::Gates, "", "offscreen render smoke test", ROW_FLAG(headlessTest)},
     Option{"--multiscene-test", "", "", Group::Gates, "", "two scenes, no cross-bleed", ROW_FLAG(multiSceneTest)},
     Option{"--childmodel-check", "", "", Group::Gates, "", "PE1 Birth/Death balance", ROW_FLAG(childModelCheck)},
+    Option{"--live-skin-check", "", "", Group::Gates, "", "the live skin equals a rebuild",
+        ROW_FLAG(liveSkinCheck)},
     Option{"--particle-diff", "", "", Group::Gates, "", "particle trace record/check", ROW_FLAG(particleDiff)},
     Option{"--trace-record", "", "s", Group::Gates, "<file>", "--particle-diff: write a baseline",
         ROW_STRING(particleDiffOptions.recordPath)},
@@ -345,6 +347,8 @@ constexpr std::array kOptions = {
         ROW_STRING(drawTraceOptions.markGeosets)},
     Option{"--draw-trace-only", "", "s", Group::Gates, "<id[,id]>", "hide every other geoset",
         ROW_STRING(drawTraceOptions.onlyGeosets)},
+    Option{"--draw-trace-weights", "", "s", Group::Gates, "<view[:node]>", "a weight view",
+        ROW_STRING(drawTraceOptions.weightView)},
     Option{"--draw-trace-ghosts", "", "", Group::Gates, "", "draw source-hidden geosets as ghosts",
         ROW_FLAG(drawTraceOptions.ghosts)},
     Option{"--draw-trace-unlit", "", "", Group::Gates, "", "draw odd geosets unlit",
@@ -592,6 +596,8 @@ RunMode SelectRunMode(const CliOptions& o) {
         return RunMode::MultiSceneTest;
     if (o.childModelCheck)
         return RunMode::ChildModelCheck;
+    if (o.liveSkinCheck)
+        return RunMode::LiveSkinCheck;
     if (o.particleDiff)
         return RunMode::ParticleDiff;
     if (o.drawTrace)

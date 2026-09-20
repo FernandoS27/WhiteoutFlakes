@@ -118,6 +118,10 @@ private:
     /// transport that entering Animations then records and pauses again.
     void LeaveWorkspace(DocumentState& state, Workspace workspace);
     void EnterWorkspace(Document& doc, Workspace workspace);
+    /// Entering Skin: the selection sized to the meshes, a primary bone if
+    /// there is none, and the on-screen map's vertex half
+    /// (EDIT_MODE_SKIN_DESIGN.md §3.1, §12.4).
+    void EnterSkin(DocumentState& state);
     /// Which clip the timeline shows on entering (§2.2): the one it showed,
     /// unless the active sequence moved since; then the active sequence's clip,
     /// the first animation, or the first global loop.

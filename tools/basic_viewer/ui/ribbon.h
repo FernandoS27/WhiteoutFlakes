@@ -22,6 +22,7 @@ class ExportWindow;
 class MaterialPanel;
 class MenuBar;
 class MeshOverlay;
+class SkinOverlay;
 class MeshPanel;
 class NodeListWindow;
 class NodeOverlay;
@@ -36,7 +37,7 @@ public:
            ExportDialogs& exportDialogs, ExportWindow& exportWindow, SettingsWindow& settings,
            NodeOverlay& nodeOverlay, NodeListWindow& nodeList, MaterialPanel& materialPanel,
            AnimationManager& animationManager, CurveEditor& curveEditor, MeshPanel& meshPanel,
-           MeshOverlay& meshOverlay);
+           MeshOverlay& meshOverlay, SkinOverlay& skinOverlay);
 
     void Build();
 
@@ -79,6 +80,15 @@ private:
     void BuildMeshSelectionGroup();
     /// Merge, disabled with its refusal as the tooltip while one applies.
     void BuildMeshGroup();
+    // ---- The Skin workspace (EDIT_MODE_SKIN_DESIGN.md §2.3) ----
+    /// Select, Paint, Envelopes, Pose: what a left drag in the view does.
+    void BuildSkinToolGroup();
+    /// The selection mode, and the commands over points.
+    void BuildSkinSelectionGroup();
+    /// Rigid, and the weight algebra's own commands (§6.3).
+    void BuildSkinAssignGroup();
+    /// Auto and its method, and what copies weights from somewhere else.
+    void BuildSkinGenerateGroup();
     void BuildWowControls(WowAppearance& wow);
     void BuildD3Equip();
     /// The widest caption of the rows in one group, so its controls line up.
@@ -108,6 +118,7 @@ private:
     /// Merge asks the panel, which owns the popup; framing asks the overlay.
     MeshPanel& meshPanel_;
     MeshOverlay& meshOverlay_;
+    SkinOverlay& skinOverlay_;
     D3EquipPopup d3Equip_;
     const char* shotPopupId_ = nullptr;
 };

@@ -4,6 +4,7 @@
 #include "edit/anim_sample.h"
 
 #include <whiteout/models/wem/geometry/attributes.h>
+#include <whiteout/models/wem/skinning/deform.h>
 
 #include <algorithm>
 #include <atomic>
@@ -262,18 +263,11 @@ void GrowPosed(const wem::Document& document, u32 model, u32 clip, std::span<con
     for (const u32 ms : times) {
         const PoseTime when{clip, ms, static_cast<i32>(ms)};
         const std::vector<Matrix44f> skin = PoseAt(document, model, when);
-        for (usize b = 0; b < vertices.bindings.size(); ++b) {
-            Matrix44f& sum = blended[b];
-            for (usize r = 0; r < 4; ++r)
-                for (usize c = 0; c < 4; ++c)
-                    sum.data[r][c] = 0.0f;
-            for (const geom::Influence& influence : vertices.bindings[b]) {
-                const Matrix44f& bone = influence.bone < skin.size() ? skin[influence.bone] : Matrix44f::identity();
-                for (usize r = 0; r < 4; ++r)
-                    for (usize c = 0; c < 4; ++c)
-                        sum.data[r][c] += bone.data[r][c] * influence.weight;
-            }
-        }
+        // The blend is WhiteoutLib's, so the box a clip grows and the posed
+        // positions the Skin workspace picks against are the same arithmetic
+        // (EDIT_MODE_SKIN_DESIGN.md §3.5).
+        for (usize b = 0; b < vertices.bindings.size(); ++b)
+            blended[b] = wem::skinning::BlendSkinMatrix(vertices.bindings[b], skin);
         for (const SectionVertices& section : vertices.sections) {
             if (!SectionDrawn(document, model, *section.section, section.alpha, when))
                 continue;

@@ -86,6 +86,14 @@ f32 Stroke(f32 s) {
     return std::max(1.2f, s * kStroke);
 }
 
+/// @p col at @p alpha of its own: what a glyph's secondary ink is drawn in, so
+/// a shade reads as part of the same mark rather than as a second colour.
+ImU32 Fade(ImU32 col, f32 alpha) {
+    const u32 a = static_cast<u32>(static_cast<f32>((col >> IM_COL32_A_SHIFT) & 0xFFu) *
+                                   std::clamp(alpha, 0.0f, 1.0f));
+    return (col & ~(0xFFu << IM_COL32_A_SHIFT)) | (a << IM_COL32_A_SHIFT);
+}
+
 void DrawPage(ImDrawList* dl, ImVec2 c, f32 s, ImU32 col) {
     const f32 w = s * 0.23f;
     const f32 h = s * kUnit;
@@ -579,6 +587,124 @@ void DrawMeshQuad(ImDrawList* dl, ImVec2 c, f32 s, ImU32 col) {
     dl->AddLine(p[1], p[3], col, th);
     for (const ImVec2& corner : p)
         dl->AddCircleFilled(corner, th * 1.7f, col);
+}
+
+// ---- The Skin workspace's (EDIT_MODE_SKIN_DESIGN.md §2.3) ----
+
+/// A bone: two knuckles and the shaft between them, along `dir`.
+void DrawBoneShape(ImDrawList* dl, ImVec2 a, ImVec2 b, f32 knuckle, f32 th, ImU32 col) {
+    dl->AddLine(a, b, col, th * 1.6f);
+    dl->AddCircle(a, knuckle, col, 0, th);
+    dl->AddCircle(b, knuckle, col, 0, th);
+}
+
+void DrawSkin(ImDrawList* dl, ImVec2 c, f32 s, ImU32 col) {
+    const f32 th = Stroke(s);
+    const f32 r = s * kUnit;
+    const ImVec2 a(c.x - r * 0.72f, c.y + r * 0.62f);
+    const ImVec2 b(c.x + r * 0.72f, c.y - r * 0.62f);
+    DrawBoneShape(dl, a, b, r * 0.24f, th, col);
+    // The band of mesh across its middle, its rungs fading from one end to the
+    // other: what the bone carries.
+    const ImVec2 mid((a.x + b.x) * 0.5f, (a.y + b.y) * 0.5f);
+    const ImVec2 along((b.x - a.x) * 0.16f, (b.y - a.y) * 0.16f);
+    const ImVec2 across(-along.y * 1.6f, along.x * 1.6f);
+    for (i32 k = -1; k <= 1; ++k) {
+        const ImVec2 at(mid.x + along.x * static_cast<f32>(k), mid.y + along.y * static_cast<f32>(k));
+        const ImU32 shade = Fade(col, 0.45f + 0.275f * static_cast<f32>(k + 1));
+        dl->AddLine(ImVec2(at.x - across.x, at.y - across.y),
+                    ImVec2(at.x + across.x, at.y + across.y), shade, th);
+    }
+}
+
+void DrawPaint(ImDrawList* dl, ImVec2 c, f32 s, ImU32 col) {
+    const f32 th = Stroke(s);
+    const f32 r = s * kUnit;
+    // The brush: a handle and a flared head.
+    dl->AddLine(ImVec2(c.x + r * 0.62f, c.y - r * 0.78f), ImVec2(c.x - r * 0.1f, c.y - r * 0.02f),
+                col, th * 1.4f);
+    const ImVec2 head[3] = {ImVec2(c.x - r * 0.12f, c.y - r * 0.18f),
+                            ImVec2(c.x - r * 0.52f, c.y + r * 0.26f),
+                            ImVec2(c.x + r * 0.06f, c.y + r * 0.14f)};
+    dl->AddTriangle(head[0], head[1], head[2], col, th);
+    // The gradient it lays down.
+    for (i32 k = 0; k < 3; ++k) {
+        const f32 t = static_cast<f32>(k) / 2.0f;
+        dl->AddLine(ImVec2(c.x - r * 0.9f, c.y + r * (0.48f + 0.2f * t)),
+                    ImVec2(c.x + r * 0.9f, c.y + r * (0.48f + 0.2f * t)), Fade(col, 1.0f - 0.3f * t),
+                    th);
+    }
+}
+
+void DrawEnvelope(ImDrawList* dl, ImVec2 c, f32 s, ImU32 col) {
+    const f32 th = Stroke(s);
+    const f32 r = s * kUnit;
+    const auto capsule = [&](f32 half, f32 radius, ImU32 colour, bool dashed) {
+        const ImVec2 a(c.x - half, c.y);
+        const ImVec2 b(c.x + half, c.y);
+        if (!dashed) {
+            dl->AddLine(ImVec2(a.x, a.y - radius), ImVec2(b.x, b.y - radius), colour, th);
+            dl->AddLine(ImVec2(a.x, a.y + radius), ImVec2(b.x, b.y + radius), colour, th);
+        } else {
+            for (i32 k = 0; k < 3; ++k) {
+                const f32 t0 = static_cast<f32>(k) / 3.0f + 0.04f;
+                const f32 t1 = static_cast<f32>(k + 1) / 3.0f - 0.04f;
+                for (const f32 sy : {-1.0f, 1.0f}) {
+                    dl->AddLine(ImVec2(a.x + (b.x - a.x) * t0, c.y + sy * radius),
+                                ImVec2(a.x + (b.x - a.x) * t1, c.y + sy * radius), colour, th);
+                }
+            }
+        }
+        dl->PathArcTo(a, radius, 1.5708f, 4.7124f, 12);
+        dl->PathStroke(colour, ImDrawFlags_None, th);
+        dl->PathArcTo(b, radius, -1.5708f, 1.5708f, 12);
+        dl->PathStroke(colour, ImDrawFlags_None, th);
+    };
+    capsule(r * 0.42f, r * 0.72f, col, false);
+    capsule(r * 0.42f, r * 0.34f, Fade(col, 0.7f), true);
+}
+
+void DrawPose(ImDrawList* dl, ImVec2 c, f32 s, ImU32 col) {
+    const f32 th = Stroke(s);
+    const f32 r = s * kUnit;
+    // A bent joint: two bones meeting at a knuckle, and the arc of the bend.
+    const ImVec2 elbow(c.x + r * 0.2f, c.y + r * 0.28f);
+    DrawBoneShape(dl, ImVec2(c.x - r * 0.8f, c.y + r * 0.62f), elbow, r * 0.18f, th, col);
+    DrawBoneShape(dl, elbow, ImVec2(c.x + r * 0.62f, c.y - r * 0.68f), r * 0.18f, th, col);
+    dl->PathArcTo(elbow, r * 0.52f, -1.9f, -0.35f, 12);
+    dl->PathStroke(Fade(col, 0.75f), ImDrawFlags_None, th);
+}
+
+void DrawRigid(ImDrawList* dl, ImVec2 c, f32 s, ImU32 col) {
+    const f32 th = Stroke(s);
+    const f32 r = s * kUnit;
+    DrawBoneShape(dl, ImVec2(c.x - r * 0.78f, c.y + r * 0.5f), ImVec2(c.x + r * 0.78f, c.y + r * 0.5f),
+                  r * 0.18f, th, col);
+    // The block the bone carries whole.
+    dl->AddRectFilled(ImVec2(c.x - r * 0.5f, c.y - r * 0.72f), ImVec2(c.x + r * 0.5f, c.y - r * 0.02f),
+                      col, r * 0.12f);
+}
+
+void DrawAuto(ImDrawList* dl, ImVec2 c, f32 s, ImU32 col) {
+    const f32 th = Stroke(s);
+    const f32 r = s * kUnit;
+    const ImVec2 a(c.x - r * 0.35f, c.y + r * 0.16f);
+    const ImVec2 b(c.x + r * 0.25f, c.y + r * 0.16f);
+    const f32 radius = r * 0.5f;
+    dl->AddLine(ImVec2(a.x, a.y - radius), ImVec2(b.x, b.y - radius), col, th);
+    dl->AddLine(ImVec2(a.x, a.y + radius), ImVec2(b.x, b.y + radius), col, th);
+    dl->PathArcTo(a, radius, 1.5708f, 4.7124f, 12);
+    dl->PathStroke(col, ImDrawFlags_None, th);
+    dl->PathArcTo(b, radius, -1.5708f, 1.5708f, 12);
+    dl->PathStroke(col, ImDrawFlags_None, th);
+    // The spark: generated rather than painted.
+    const ImVec2 spark(c.x + r * 0.62f, c.y - r * 0.6f);
+    for (i32 k = 0; k < 4; ++k) {
+        const f32 angle = 0.7854f * static_cast<f32>(k);
+        const ImVec2 d(std::cos(angle) * r * 0.3f, std::sin(angle) * r * 0.3f);
+        dl->AddLine(ImVec2(spark.x - d.x, spark.y - d.y), ImVec2(spark.x + d.x, spark.y + d.y), col,
+                    th);
+    }
 }
 
 void DrawMerge(ImDrawList* dl, ImVec2 c, f32 s, ImU32 col) {
@@ -1097,6 +1223,24 @@ void DrawIcon(ImDrawList* dl, Icon icon, ImVec2 centre, f32 size, ImU32 col) {
         break;
     case Icon::Merge:
         DrawMerge(dl, centre, size, col);
+        break;
+    case Icon::Skin:
+        DrawSkin(dl, centre, size, col);
+        break;
+    case Icon::Paint:
+        DrawPaint(dl, centre, size, col);
+        break;
+    case Icon::Envelope:
+        DrawEnvelope(dl, centre, size, col);
+        break;
+    case Icon::Pose:
+        DrawPose(dl, centre, size, col);
+        break;
+    case Icon::Rigid:
+        DrawRigid(dl, centre, size, col);
+        break;
+    case Icon::Auto:
+        DrawAuto(dl, centre, size, col);
         break;
     case Icon::Curve:
         DrawCurve(dl, centre, size, col);

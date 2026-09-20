@@ -8,6 +8,7 @@
 #include "io/wem/wem_import.h"
 #include "io/wem/wem_profiles.h"
 #include "localization.h"
+#include "renderer/core/weight_slots.h"
 #include "renderer/model/model_instance.h"
 #include "renderer/model/model_loader.h"
 #include "renderer/model/model_template.h"
@@ -46,11 +47,14 @@ wem::ProfileId PickProfile(const wem::Document& document, bool hd) {
     return document.defaultProfile;
 }
 
-/// The workspaces that pin the actor at its bind: Nodes, and Mesh
-/// (EDIT_MODE_MESH_DESIGN.md §2.2). Asked by `Tick` and by `RebuildActor`,
-/// which stamps a rebuilt actor before its first frame.
+/// The workspaces that pin the actor at its bind: Nodes, Mesh
+/// (EDIT_MODE_MESH_DESIGN.md §2.2) and Skin, whose pose starts at Rest
+/// (EDIT_MODE_SKIN_DESIGN.md §2.2) and is moved from there by the pose strip.
+/// Asked by `Tick` and by `RebuildActor`, which stamps a rebuilt actor before
+/// its first frame.
 bool RestsTheModel(Workspace workspace) {
-    return workspace == Workspace::Nodes || workspace == Workspace::Mesh;
+    return workspace == Workspace::Nodes || workspace == Workspace::Mesh ||
+           workspace == Workspace::Skin;
 }
 
 /// The view's hidden geosets, carried from the old actor's numbering to the
@@ -224,9 +228,27 @@ void EditService::LeaveWorkspace(DocumentState& state, Workspace workspace) {
     switch (workspace) {
     case Workspace::Nodes:
     case Workspace::Mesh:
+    case Workspace::Skin:
         if (actor) {
             actor->restPose = false;
             actor->holdClothDeform = false;
+            // The weight view and the element states are this workspace's, and
+            // every other one draws the model as it is
+            // (EDIT_MODE_SKIN_DESIGN.md §2.2).
+            if (workspace == Workspace::Skin) {
+                service_.SetWeightView(actor->handle, renderer::core::WeightView{});
+                service_.ClearMeshElementFlags(
+                    actor->handle, renderer::core::kMeshElementSelected |
+                                       renderer::core::kMeshElementHovered |
+                                       renderer::core::kMeshElementLocked |
+                                       renderer::core::kMeshElementFlagged);
+            }
+        }
+        // A render view per mesh is not worth holding for a workspace that is
+        // not up (§12.4).
+        if (workspace == Workspace::Skin) {
+            state.geosetVertices.clear();
+            state.nodeObjectId.clear();
         }
         if (state.restorePlaying)
             playback_.SetPaused(false);
@@ -257,6 +279,29 @@ void EditService::LeaveWorkspace(DocumentState& state, Workspace workspace) {
         SyncIfStale();
 }
 
+void EditService::EnterSkin(DocumentState& state) {
+    edit::EditSession& session = *state.edit;
+    const wem::Model& model = session.Document().models[session.ModelIndex()];
+    session.SkinPicks().Resize(static_cast<u32>(model.meshes.size()));
+    // The Bone view needs a bone, and the first one is as good an opening as
+    // the list's own first row (EDIT_MODE_SKIN_DESIGN.md §5.2).
+    if (session.PrimaryBone() == wem::kInvalidNode) {
+        for (u32 n = 0; n < model.nodes.nodes.size(); ++n) {
+            if (model.nodes.nodes[n].kind == wem::NodeKind::Bone) {
+                session.SetPrimaryBone(n);
+                break;
+            }
+        }
+    }
+    // The map's vertex and node halves, for the actor that is already up: a
+    // rebuild fills them again, and entering does not always cause one.
+    state.geosetVertices =
+        wem::MdxGeosetVertices(session.Document(), session.ModelIndex(), session.Profile());
+    state.nodeObjectId =
+        wem::MdxExportMapOf(session.Document(), session.ModelIndex(), session.Profile())
+            .nodeObjectId;
+}
+
 void EditService::EnterWorkspace(Document& doc, Workspace workspace) {
     DocumentState& state = doc.state;
     switch (workspace) {
@@ -266,6 +311,29 @@ void EditService::EnterWorkspace(Document& doc, Workspace workspace) {
     // against, and every surface shows the static values the form edits
     // (EDIT_MODE_MESH_DESIGN.md §2.2).
     case Workspace::Mesh:
+    // Skin opens at Rest, where every skin matrix of a pivot rig is the
+    // identity and the posed cast is the stored positions; the pose strip
+    // moves it from there (EDIT_MODE_SKIN_DESIGN.md §2.2, §11.1).
+    case Workspace::Skin:
+        // The rig this workspace is about is its BONES, and a rig is inside the
+        // mesh it drives — so the first entry shows bones in x-ray and leaves
+        // every other kind out. The viewport menu's toggles are the user's from
+        // then on (§2.5).
+        if (workspace == Workspace::Skin && state.edit && !state.skinViewSet) {
+            state.skinViewSet = true;
+            edit::NodeViewOptions& view = state.edit->View();
+            view.showHelpers = false;
+            view.showAttachments = false;
+            view.showLights = false;
+            view.showCameras = false;
+            view.showEmitters = false;
+            view.showEvents = false;
+            view.showCollision = false;
+            view.showBones = true;
+            view.xray = true;
+        }
+        if (workspace == Workspace::Skin && state.edit)
+            EnterSkin(state);
         // The rest pose is the whole point of the workspace: the clock stops,
         // the actor is pinned at its bind, and `Tick` holds its cloth — a solver
         // keeps stepping while the clock is paused, and a cape drooping under a
@@ -666,6 +734,15 @@ bool EditService::RebuildActor(Document& doc) {
         wem::MdxExportMapOf(session->Document(), session->ModelIndex(), session->Profile());
     FollowMeshNumbering(state, session->MeshRemapSinceBuild(), built.geosetsOfMesh);
     state.geosetsOfMesh = built.geosetsOfMesh;
+    // The Skin workspace's half of the map, which builds every mesh's render
+    // view: asked for at a rebuild, never per frame, and only where it is read
+    // (EDIT_MODE_SKIN_DESIGN.md §12.4).
+    const bool skinning = state.workspace == Workspace::Skin;
+    state.geosetVertices = skinning ? wem::MdxGeosetVertices(session->Document(),
+                                                             session->ModelIndex(),
+                                                             session->Profile())
+                                    : std::vector<std::vector<u32>>{};
+    state.nodeObjectId = skinning ? built.nodeObjectId : std::vector<u32>{};
 
     const auto elapsed = std::chrono::steady_clock::now() - started;
     state.lastRebuildMs =

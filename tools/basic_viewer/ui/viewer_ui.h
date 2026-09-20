@@ -17,7 +17,10 @@
 #include "ui/material_panel.h"
 #include "ui/menu_bar.h"
 #include "ui/mesh_overlay.h"
+#include "ui/skin_overlay.h"
 #include "ui/mesh_panel.h"
+#include "ui/pose_strip.h"
+#include "ui/skin_panel.h"
 #include "ui/node_list_window.h"
 #include "ui/node_overlay.h"
 #include "ui/node_panel.h"
@@ -66,7 +69,8 @@ public:
     /// §7.1: whether the node editor owns the left mouse button. The orbit
     /// camera stands down for it exactly as it does for ImGui.
     bool EditorWantsMouse() const {
-        return nodeOverlay_.WantsMouse() || meshOverlay_.WantsMouse();
+        return nodeOverlay_.WantsMouse() || meshOverlay_.WantsMouse() ||
+               skinOverlay_.WantsMouse();
     }
 
 private:
@@ -84,6 +88,8 @@ private:
     bool OpenCurvesForShot(std::string_view panel, u32 stand, u32 best);
     /// The `edit-mesh*` shots (OpenPanelForShot).
     bool OpenMeshForShot(std::string_view panel);
+    /// The Skin workspace's shots (EDIT_MODE_SKIN_DESIGN.md §17, S8).
+    bool OpenSkinForShot(std::string_view panel);
 
     // Declaration order is construction order: each panel takes the ones above it.
     UiContext ctx_;
@@ -106,6 +112,10 @@ private:
     /// the view's hidden set, which the viewport menu's Geosets shares. Built
     /// last with the node overlay.
     MeshOverlay meshOverlay_;
+    /// The Skin workspace's view half (EDIT_MODE_SKIN_DESIGN.md §3, §4): the
+    /// posed pick, and the element states and weight view it hands the
+    /// renderer. Declared before the menu and the panel, which both read it.
+    SkinOverlay skinOverlay_;
     /// The label in the 3D view's corner and every display option behind it.
     ViewportMenu viewportMenu_;
     /// The Nodes workspace: the viewport overlay, which the frame builds last
@@ -123,6 +133,9 @@ private:
     AnimationTimeline animationTimeline_;
     /// The Mesh workspace's right-edge panel.
     MeshPanel meshPanel_;
+    /// The Skin workspace's, which prints what the overlay derived.
+    SkinPanel skinPanel_;
+    PoseStrip poseStrip_;
     /// Last: it hosts the menus and drives every panel above it.
     Ribbon ribbon_;
 };

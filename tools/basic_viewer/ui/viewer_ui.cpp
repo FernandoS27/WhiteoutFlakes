@@ -15,6 +15,7 @@
 #include "progress_dialog.h"
 #include "renderer/camera.h"
 #include "renderer/model/model_instance.h"
+#include "renderer/core/weight_slots.h"
 #include "renderer/render_service.h"
 #include "renderer/scene_manager.h"
 #include "settings_ini.h"
@@ -49,17 +50,19 @@ ViewerUI::ViewerUI(ViewerApp& app)
       curveEditor_(ctx_, keyProperties_),
       menuBar_(ctx_, openDialog_, exportDialogs_, exportWindow_, settings_, animationManager_, curveEditor_),
       meshOverlay_(ctx_),
-      viewportMenu_(ctx_, meshOverlay_),
+      skinOverlay_(ctx_),
+      viewportMenu_(ctx_, meshOverlay_, skinOverlay_),
       nodeOverlay_(ctx_),
       nodeInspector_(ctx_, nodeOverlay_),
       nodeList_(ctx_),
       materialPanel_(ctx_),
       animationPanel_(ctx_, keyProperties_, curveEditor_),
       animationTimeline_(ctx_, animationManager_, keyProperties_),
-      meshPanel_(ctx_, meshOverlay_, curveEditor_),
+      meshPanel_(ctx_, meshOverlay_, curveEditor_), skinPanel_(ctx_, skinOverlay_),
+      poseStrip_(ctx_),
       ribbon_(ctx_, menuBar_, animationWindow_, openDialog_, exportDialogs_, exportWindow_, settings_,
               nodeOverlay_, nodeList_, materialPanel_, animationManager_, curveEditor_, meshPanel_,
-              meshOverlay_) {
+              meshOverlay_, skinOverlay_) {
     // NFD's init / quit can be reference-counted; once, at first UI
     // construction, matches its single-process expectations.
     NFD::Init();
@@ -77,6 +80,8 @@ void ViewerUI::BuildFrame() {
     nodeInspector_.Build();
     materialPanel_.Build();
     meshPanel_.Build();
+    skinPanel_.Build();
+    poseStrip_.Build();
     animationPanel_.Build();
     animationTimeline_.Build();
     viewportMenu_.Build();
@@ -103,6 +108,9 @@ void ViewerUI::BuildFrame() {
     // After the node overlay, which clears the scene overlay whatever the
     // workspace: the mesh overlay writes renderer marks, not scene lines.
     meshOverlay_.Build();
+    // And after it, for the same reason: the skin overlay writes element states
+    // and the weight view (EDIT_MODE_SKIN_DESIGN.md §2.6).
+    skinOverlay_.Build();
     BuildCloseEditorModal();
     // Last, so it lands over everything else — the point of a modal for work the
     // rest of the UI cannot usefully be clicked during.
@@ -216,11 +224,47 @@ void ViewerUI::HandleShortcuts() {
         meshOverlay_.FrameSelection();
         return;
     }
+    // The Skin workspace's share of the same letters, over its own selection
+    // and the same hidden set (EDIT_MODE_SKIN_DESIGN.md §2.4), plus I, the
+    // eyedropper — Alt is the camera's, so the key is I, not it.
+    const bool skinning = editing && state.workspace == Workspace::Skin;
+    if (skinning && !io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_H, false)) {
+        if (io.KeyShift)
+            skinOverlay_.IsolateSelected();
+        else
+            skinOverlay_.HideSelected();
+        return;
+    }
+    if (skinning && !io.KeyCtrl && !io.KeyShift) {
+        if (ImGui::IsKeyPressed(ImGuiKey_Z, false)) {
+            skinOverlay_.FrameSelection();
+            return;
+        }
+        if (ImGui::IsKeyPressed(ImGuiKey_I, false)) {
+            skinOverlay_.Eyedropper();
+            return;
+        }
+    }
     if (!io.KeyCtrl)
         return;
     if (meshes && !io.KeyShift && ImGui::IsKeyPressed(ImGuiKey_H, false)) {
         meshOverlay_.ShowAll();
         return;
+    }
+    if (skinning && !io.KeyShift) {
+        if (ImGui::IsKeyPressed(ImGuiKey_H, false)) {
+            skinOverlay_.ShowAll();
+            return;
+        }
+        // Grow and Shrink, one ring of the welded adjacency each (§3.3).
+        if (ImGui::IsKeyPressed(ImGuiKey_PageUp, false)) {
+            skinOverlay_.Grow();
+            return;
+        }
+        if (ImGui::IsKeyPressed(ImGuiKey_PageDown, false)) {
+            skinOverlay_.Shrink();
+            return;
+        }
     }
     // Ctrl+Y and Ctrl+Shift+Z both redo: Windows expects the first, everything
     // that grew up on a Mac expects the second, and neither costs anything.
@@ -313,7 +357,8 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
     // the Geosets submenu open and geoset 0 hidden, which the model behind it
     // must show.
     if (panel == "edit-view" || panel == "edit-view-camera" || panel == "edit-view-nodes" ||
-        panel == "edit-view-anim" || panel == "edit-view-geosets") {
+        panel == "edit-view-anim" || panel == "edit-view-geosets" ||
+        panel == "edit-view-weights") {
         if (!app.Edit().Enter())
             return false;
         using Submenu = ViewportMenu::ShotSubmenu;
@@ -323,6 +368,12 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
         if (panel == "edit-view-nodes" || panel == "edit-view-anim") {
             app.Edit().SetWorkspace(panel == "edit-view-nodes" ? Workspace::Nodes : Workspace::Animations);
             submenu = Submenu::Nodes;
+        }
+        if (panel == "edit-view-weights") {
+            // Weights ▸ is the Skin workspace's alone (§2.5), so the workspace
+            // has to be up for the menu to hold it open.
+            app.Edit().SetWorkspace(Workspace::Skin);
+            submenu = Submenu::Weights;
         }
         if (panel == "edit-view-geosets") {
             // By id, and before the geosets have uploaded, which the set is
@@ -546,6 +597,9 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
     if (panel == "edit-mesh" || panel == "edit-mesh-hd" || panel == "edit-mesh-wire" ||
         panel == "edit-mesh-multi" || panel == "edit-mesh-hidden" || panel == "edit-mesh-merge")
         return OpenMeshForShot(panel);
+    // The Skin workspace (EDIT_MODE_SKIN_DESIGN.md §17, S8).
+    if (panel.rfind("edit-skin", 0) == 0)
+        return OpenSkinForShot(panel);
     // The Animations workspace (EDIT_MODE_ANIMATIONS_DESIGN.md §14, A7): the
     // model in its Stand at 40 % and at 0 — two POSES, not two labels, because a
     // correct picture of a frozen model passes every other check — Manage
@@ -715,7 +769,13 @@ bool ViewerUI::OpenMeshForShot(std::string_view panel) {
             const std::vector<u32> biggest = {drawn.front()};
             auto before = edit::CaptureMeshPropsOf(target, biggest);
             edit::WriteMeshProps(target, biggest, [](edit::MeshProps& p) { p.tint.hidden = true; });
-            return session->Commit(edit::MakeMeshPropsEdit(target, std::move(before)));
+            if (!session->Commit(edit::MakeMeshPropsEdit(target, std::move(before))))
+                return false;
+            // The shot harness settles at dt = 0, so Edit Mode's auto-rebuild
+            // timer never reaches its delay and the capture would sit over the
+            // actor this commit just made stale — drawn, where the ghosts this
+            // shot is for want it hidden. Apply what a quarter second would.
+            return app.Edit().Apply();
         }
         return true;
     }
@@ -771,6 +831,110 @@ bool ViewerUI::OpenMeshForShot(std::string_view panel) {
     picks.Set(drawn.front());
     if (drawn.size() > 1)
         meshOverlay_.HoverForShot(drawn[1]);
+    return true;
+}
+
+// The Skin workspace (EDIT_MODE_SKIN_DESIGN.md §17, S8). The harness has no
+// pointer, so the primary bone, the selection and the hover are set here.
+//
+//   edit-skin              the Bone view on the bone that moves the most points,
+//                          a ring of its heaviest points selected;
+//   edit-skin-influences   the Influences view, nothing selected;
+//   edit-skin-problems     the Problems view, with the first kind that fired
+//                          selected — a model with none shows an empty section,
+//                          which is also worth seeing;
+//   edit-skin-sd-group     the Count view on a classic file, where a group of
+//                          more than four bones reads purple;
+//   edit-skin-mech        the Influences view on the rigid islands of a
+//                          building, where each part is one flat colour.
+bool ViewerUI::OpenSkinForShot(std::string_view panel) {
+    ViewerApp& app = ctx_.app;
+    if (!app.Edit().Enter())
+        return false;
+    app.Edit().SetWorkspace(Workspace::Skin);
+    edit::EditSession* session = app.Edit().Session();
+    if (!session)
+        return false;
+    const wem::Model& model = session->Document().models[session->ModelIndex()];
+    edit::SkinViewOptions& view = session->SkinView();
+    // The geometry mode is a PERSISTED setting, so a shot would otherwise
+    // inherit whatever the last session left in the ini. These shots are about
+    // the weight picture over the shaded model, so they say so, exactly as
+    // `edit-mesh-wire` says Wireframe.
+    app.Service().Settings().SetDebugView(DebugView::Off);
+    // The hook runs before the first frame, so the derived state is asked for
+    // rather than waited on.
+    skinOverlay_.RefreshForShot();
+
+    // The bone that moves the most points is the one worth showing the heat of.
+    const std::span<const u32> counts = skinOverlay_.Frame().pointsPerBone;
+    u32 best = wem::kInvalidNode;
+    u32 most = 0;
+    for (u32 n = 0; n < counts.size(); ++n) {
+        if (counts[n] > most) {
+            most = counts[n];
+            best = n;
+        }
+    }
+    if (best != wem::kInvalidNode)
+        session->SetPrimaryBone(best);
+
+    // `edit-skin` shows the workspace as it OPENS, x-ray rig and all (§2.5).
+    // The four view shots are about the weight picture, so they put the rig
+    // away — a state the viewport menu reaches, and the only way the colours
+    // can be judged on a rig of a hundred bones.
+    if (panel != "edit-skin") {
+        session->View().xray = false;
+        session->View().showBones = false;
+        // And they frame the model: a shot of a weight picture is no use at
+        // whatever distance the file's own camera left the view at.
+        skinOverlay_.FrameOnNextBuild();
+    }
+
+    if (panel == "edit-skin-influences") {
+        view.view = static_cast<u32>(renderer::core::WeightViewMode::Influences);
+        return true;
+    }
+    if (panel == "edit-skin-mech") {
+        view.view = static_cast<u32>(renderer::core::WeightViewMode::Influences);
+        view.mode = static_cast<u8>(edit::SkinPickMode::Island);
+        return true;
+    }
+    if (panel == "edit-skin-sd-group") {
+        view.view = static_cast<u32>(renderer::core::WeightViewMode::Count);
+        return true;
+    }
+    if (panel == "edit-skin-problems") {
+        view.view = static_cast<u32>(renderer::core::WeightViewMode::Problems);
+        const edit::SkinProblems& problems = skinOverlay_.Frame().problems;
+        for (u32 k = 0; k < edit::kSkinProblemKinds; ++k) {
+            if (problems.points[k] == 0)
+                continue;
+            skinOverlay_.SelectProblem(edit::SkinProblemBit(k));
+            break;
+        }
+        return true;
+    }
+
+    // `edit-skin` itself: the Bone view, with the points that bone moves most
+    // selected, so the panel's table has rows and the view has dots.
+    view.view = static_cast<u32>(renderer::core::WeightViewMode::Bone);
+    if (best == wem::kInvalidNode)
+        return true;
+    for (u32 m = 0; m < model.meshes.size(); ++m) {
+        const wem::Mesh& mesh = model.meshes[m];
+        std::vector<u32> heavy;
+        for (u32 v = 0; v < mesh.skin.vertexCount() && heavy.size() < 40; ++v)
+            for (const wem::geom::Influence& influence : mesh.skin.forVertex(v))
+                if (influence.bone == best && influence.weight > 0.5f) {
+                    heavy.push_back(v);
+                    break;
+                }
+        if (!heavy.empty()) {
+            skinPanel_.SelectForShot(m, std::move(heavy));
+            break;
+        }
+    }
     return true;
 }
 

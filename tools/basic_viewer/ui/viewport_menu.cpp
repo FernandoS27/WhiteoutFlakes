@@ -15,6 +15,7 @@
 #include "renderer/scene_manager.h"
 #include "settings/setting_descriptors.h"
 #include "ui/mesh_overlay.h"
+#include "ui/skin_overlay.h"
 #include "ui/ui_context.h"
 #include "ui/ui_layout.h"
 #include "ui/ui_metrics.h"
@@ -148,7 +149,8 @@ bool LabelButton(const char* text, bool open) {
 
 } // namespace
 
-ViewportMenu::ViewportMenu(UiContext& ctx, MeshOverlay& meshOverlay) : ctx_(ctx), meshOverlay_(meshOverlay) {}
+ViewportMenu::ViewportMenu(UiContext& ctx, MeshOverlay& meshOverlay, SkinOverlay& skinOverlay)
+    : ctx_(ctx), meshOverlay_(meshOverlay), skinOverlay_(skinOverlay) {}
 
 const char* ViewportMenu::LabelText() {
     ViewerApp& app = ctx_.app;
@@ -239,17 +241,87 @@ void ViewportMenu::BuildItems() {
             ImGui::EndMenu();
         }
     }
+    // Weights ▸, present only in the Skin workspace (§2.5).
+    if (WeightsShown()) {
+        if (shotSubmenu_ == ShotSubmenu::Weights)
+            ImGui::OpenPopup(i18n::tr("viewport.weights"), ImGuiPopupFlags_NoReopen);
+        if (ImGui::BeginMenu(i18n::tr("viewport.weights"))) {
+            BuildWeights();
+            ImGui::EndMenu();
+        }
+    }
 
     ImGui::SeparatorText(i18n::tr("viewport.section.graphics"));
     BuildGraphics();
 }
 
+edit::EditSession* ViewportMenu::WeightsShown() {
+    const DocumentState& state = ctx_.app.Documents().ActiveState();
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    return state.mode == ViewerMode::Edit && state.workspace == Workspace::Skin ? session : nullptr;
+}
+
+void ViewportMenu::BuildWeights() {
+    edit::EditSession* session = WeightsShown();
+    if (!session)
+        return;
+    edit::SkinViewOptions& view = session->SkinView();
+    ImGui::PushItemFlag(ImGuiItemFlags_AutoClosePopups, false);
+    // The five views and Off, in §4.2's order. The renderer's enum is the
+    // stored value, so the menu and the overlay cannot drift apart.
+    static constexpr const char* kViews[] = {
+        "viewport.weights.off",   "viewport.weights.bone",     "viewport.weights.influences",
+        "viewport.weights.count", "viewport.weights.problems", "viewport.weights.stretch",
+    };
+    if (ImGui::BeginMenu(i18n::tr("viewport.weights.view"))) {
+        for (u32 mode = 0; mode < IM_ARRAYSIZE(kViews); ++mode)
+            if (ImGui::MenuItem(i18n::tr(kViews[mode]), nullptr, view.view == mode))
+                view.view = mode;
+        ImGui::EndMenu();
+    }
+    ImGui::MenuItem(i18n::tr("viewport.weights.contours"), nullptr, &view.contours);
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 7.0f);
+    ImGui::SliderFloat(i18n::tr("viewport.weights.opacity"), &view.opacity, 0.0f, 1.0f, "%.2f");
+    static constexpr const char* kPoints[] = {
+        "viewport.weights.points.selected",
+        "viewport.weights.points.all",
+        "viewport.weights.points.none",
+    };
+    if (ImGui::BeginMenu(i18n::tr("viewport.weights.points"))) {
+        for (u32 which = 0; which < IM_ARRAYSIZE(kPoints); ++which)
+            if (ImGui::MenuItem(i18n::tr(kPoints[which]), nullptr, view.points == which))
+                view.points = static_cast<u8>(which);
+        ImGui::EndMenu();
+    }
+    ImGui::Separator();
+    // What a click and a marquee catch (§3.3), and whether they reach through
+    // the surface.
+    static constexpr const char* kModes[] = {
+        "skin.select.point",
+        "skin.select.face",
+        "skin.select.island",
+        "skin.select.mesh",
+    };
+    if (ImGui::BeginMenu(i18n::tr("skin.select.mode"))) {
+        for (u32 mode = 0; mode < IM_ARRAYSIZE(kModes); ++mode)
+            if (ImGui::MenuItem(i18n::tr(kModes[mode]), nullptr, view.mode == mode))
+                view.mode = static_cast<u8>(mode);
+        ImGui::EndMenu();
+    }
+    ImGui::MenuItem(i18n::tr("skin.select.visible_only"), nullptr, &view.visibleOnly);
+    ImGui::MenuItem(i18n::tr("viewport.show.hidden_meshes"), nullptr, &view.hiddenMeshes);
+    ImGui::PopItemFlag();
+}
+
 edit::EditSession* ViewportMenu::NodesShown() {
     const DocumentState& state = ctx_.app.Documents().ActiveState();
     edit::EditSession* session = ctx_.app.Edit().Session();
-    // Animations draws the same node bodies, posed at the playhead, so it takes
-    // the Nodes workspace's options rather than Preview's.
-    const bool shown = state.workspace == Workspace::Nodes || state.workspace == Workspace::Animations;
+    // Animations draws the same node bodies, posed at the playhead, and Skin
+    // draws the bones the weights name, so both take the Nodes workspace's
+    // options rather than Preview's (EDIT_MODE_SKIN_DESIGN.md §2.5).
+    const bool shown = state.workspace == Workspace::Nodes ||
+                       state.workspace == Workspace::Animations ||
+                       state.workspace == Workspace::Skin;
     return state.mode == ViewerMode::Edit && shown ? session : nullptr;
 }
 
@@ -387,6 +459,14 @@ void ViewportMenu::BuildGeosets() {
             meshOverlay_.HideSelected();
         if (ImGui::MenuItem(i18n::tr("viewport.geosets.isolate"), "Shift+H", false, picked))
             meshOverlay_.IsolateSelected();
+    }
+    // The same two, over the Skin workspace's own selection (§2.4).
+    if (session && state.mode == ViewerMode::Edit && state.workspace == Workspace::Skin) {
+        const bool picked = !session->SkinPicks().Empty();
+        if (ImGui::MenuItem(i18n::tr("viewport.geosets.hide_selected"), "H", false, picked))
+            skinOverlay_.HideSelected();
+        if (ImGui::MenuItem(i18n::tr("viewport.geosets.isolate"), "Shift+H", false, picked))
+            skinOverlay_.IsolateSelected();
     }
     if (ImGui::MenuItem(i18n::tr("viewport.geosets.show_all"), nullptr, false, !hidden.empty()))
         hidden.clear();

@@ -20,6 +20,14 @@ struct M2OverlaySkinned : IMeshOverlaySkin
         float4 worldPos, viewPos;
         return M2ClipPosition(pos, worldPos, viewPos);
     }
+    // The Stretch view compares this against the record's rest position, so it
+    // is the skinned position in the same space (EDIT_MODE_SKIN_DESIGN.md §4.2).
+    static float3 PosedPosition(MeshOverlayVertex v)
+    {
+        float3 pos, nrm;
+        M2SkinBasis(v.position, float3(0, 0, 1), v.weights, v.indices, pos, nrm);
+        return pos;
+    }
 };
 
 [shader("vertex")]

@@ -1415,6 +1415,8 @@ add_library(WhiteoutFlakesLib STATIC
     src/renderer/profiles/wc3/wc3_lighting_frame.cpp
     src/renderer/profiles/wc3/wc3_debug_programs.cpp
     src/renderer/core/mesh_overlay.cpp
+    src/renderer/core/weight_slots.cpp
+    src/renderer/animation/live_skin.cpp
     src/renderer/mesh_overlay/mesh_overlay_renderer.cpp
     src/renderer/shading/surface_pass.cpp
     src/renderer/shading/unlit_shading.cpp
@@ -1912,6 +1914,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/basic_viewer/harness/smoke_test.cpp
     tools/basic_viewer/harness/multiscene_test.cpp
     tools/basic_viewer/harness/childmodel_check.cpp
+    tools/basic_viewer/harness/live_skin_check.cpp
     tools/basic_viewer/harness/particle_diff.cpp
     tools/basic_viewer/harness/draw_trace.cpp
     tools/basic_viewer/harness/draw_trace_scenario.cpp
@@ -1948,6 +1951,10 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/basic_viewer/edit/mesh_edits.cpp
     tools/basic_viewer/edit/mesh_pick.cpp
     tools/basic_viewer/edit/material_preview.cpp
+    # The Skin workspace (EDIT_MODE_SKIN_DESIGN.md): the posed cast over the
+    # point table, and what the panel and the Problems view show.
+    tools/basic_viewer/edit/skin_pick.cpp
+    tools/basic_viewer/edit/skin_view.cpp
     # The Animations workspace (EDIT_MODE_ANIMATIONS_DESIGN.md): a model's
     # clips and the keys in them.
     tools/basic_viewer/edit/anim_edits.cpp
@@ -2000,6 +2007,9 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     # panel, and the tint a colour drag shows before it rebuilds.
     tools/basic_viewer/ui/mesh_overlay.cpp
     tools/basic_viewer/ui/mesh_panel.cpp
+    tools/basic_viewer/ui/skin_panel.cpp
+    tools/basic_viewer/ui/skin_overlay.cpp
+    tools/basic_viewer/ui/pose_strip.cpp
     tools/basic_viewer/ui/live_tint.cpp
     # The scalar settings as descriptors: ini key, read rule, page row, reset.
     tools/basic_viewer/settings/setting_descriptors.cpp

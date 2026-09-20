@@ -283,3 +283,39 @@ TEST_CASE("Marks add the marks style and change nothing else", "[debug_view]") {
         }
     }
 }
+
+TEST_CASE("a weight view adds its style and nothing else", "[debugview][skin]") {
+    // The same seam the marks use (EDIT_MODE_SKIN_DESIGN.md §4.4): one more
+    // style on the frame, and every other field where the view left it.
+    for (i32 v = 0; v <= kLastView; ++v) {
+        const DebugView view = static_cast<DebugView>(v);
+        CAPTURE(v);
+        const DebugFrame plain = ResolveDebugFrame(view);
+        const DebugFrame weights = ResolveDebugFrame(view, false, true);
+        CHECK(weights.overlay.weights);
+        CHECK_FALSE(plain.overlay.weights);
+        CHECK_FALSE(weights.overlay.marks);
+        CHECK(weights.overlay.Any());
+        CHECK(weights.view == plain.view);
+        CHECK(weights.surfaceView == plain.surfaceView);
+        CHECK(weights.debugSurfaces == plain.debugSurfaces);
+        CHECK(weights.drawSurfaces == plain.drawSurfaces);
+        CHECK(weights.overlay.faces == plain.overlay.faces);
+        CHECK(weights.overlay.edges == plain.overlay.edges);
+        CHECK(weights.overlay.vertices == plain.overlay.vertices);
+        CHECK(weights.overlay.occluded == plain.overlay.occluded);
+        CHECK(weights.overlay.translucent == plain.overlay.translucent);
+        CHECK(weights.overlay.shaded == plain.overlay.shaded);
+        CHECK(weights.gtao == plain.gtao);
+        CHECK(weights.deferredLights == plain.deferredLights);
+        CHECK(weights.bloom == plain.bloom);
+        CHECK(weights.dof == plain.dof);
+        CHECK(weights.tonemap == plain.tonemap);
+        CHECK(weights.effects == plain.effects);
+        // Both at once is both styles, and still nothing else.
+        const DebugFrame both = ResolveDebugFrame(view, true, true);
+        CHECK(both.overlay.marks);
+        CHECK(both.overlay.weights);
+        CHECK(both.tonemap == plain.tonemap);
+    }
+}

@@ -24,6 +24,12 @@ struct UnlitOverlayRigid : IMeshOverlaySkin
     {
         return UnlitOverlayClip(float4(v.position, 1.0));
     }
+    // The Stretch view compares this against the record's rest position, so it
+    // is the skinned position in the same space (EDIT_MODE_SKIN_DESIGN.md §4.2).
+    static float3 PosedPosition(MeshOverlayVertex v)
+    {
+        return v.position;
+    }
 };
 
 struct UnlitOverlaySkinned : IMeshOverlaySkin
@@ -32,6 +38,11 @@ struct UnlitOverlaySkinned : IMeshOverlaySkin
     {
         let skin = SkinMatrix(v.weights, v.indices);
         return UnlitOverlayClip(mul(float4(v.position, 1.0), skin));
+    }
+    static float3 PosedPosition(MeshOverlayVertex v)
+    {
+        let skin = SkinMatrix(v.weights, v.indices);
+        return mul(float4(v.position, 1.0), skin).xyz;
     }
 };
 

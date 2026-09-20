@@ -108,6 +108,13 @@ enum class Icon {
     // The Mesh workspace's.
     Mesh,  ///< A quad cut into four triangles, its corners dotted.
     Merge, ///< Two small outlines flowing into one larger one.
+    // The Skin workspace's (EDIT_MODE_SKIN_DESIGN.md §2.3).
+    Skin,     ///< A bone with a band of mesh round its middle, shaded end to end.
+    Paint,    ///< A brush over a gradient.
+    Envelope, ///< A capsule with a dashed inner capsule.
+    Pose,     ///< A bent joint.
+    Rigid,    ///< A solid block over a bone.
+    Auto,     ///< The capsule with a spark.
 };
 
 /// @p size is the box the glyph is drawn to fit, centred on @p centre.

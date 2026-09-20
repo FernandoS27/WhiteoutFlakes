@@ -25,6 +25,12 @@ enum MeshElementFlag : u8 {
     kMeshElementHovered = 1u << 1,
     // Not drawn by the overlay. The surface itself is the product's to hide.
     kMeshElementHidden = 1u << 2,
+    // A skin edit passes over this vertex (EDIT_MODE_SKIN_DESIGN.md §6.2): it
+    // draws dimmed, with a lock-grey dot.
+    kMeshElementLocked = 1u << 3,
+    // The Problems view tints it (§4.2). What counts as a problem is the
+    // host's, as every element state is.
+    kMeshElementFlagged = 1u << 4,
 };
 
 enum class MeshElementKind : u8 { Vertex = 0, Face = 1 };
@@ -69,6 +75,11 @@ bool AnyMarkedFace(const MeshElementStates& states);
 
 // Whether any vertex or face is selected or hovered.
 bool AnyMarkedElement(const MeshElementStates& states);
+
+// Whether any element carries any flag at all — including Locked and Flagged,
+// which nothing draws a mark for. What tells a geoset whose states all cleared
+// from one nobody has touched (EDIT_MODE_SKIN_DESIGN.md §4.5).
+bool AnyElementFlag(const MeshElementStates& states);
 
 // A whole geoset's state (EDIT_MODE_MESH_DESIGN.md §4.1): the element flags'
 // vocabulary, one value per geoset, which the overlay ORs into every element of
@@ -142,13 +153,20 @@ struct MeshOverlayStyle {
     // nothing else; beside a wireframe style it changes nothing, because there
     // a mark is one more element state.
     bool marks = false;
+    // The weight views (EDIT_MODE_SKIN_DESIGN.md §4.4): faces tinted by the
+    // weight colour at the view's opacity, and dots for the element states.
+    // Like `marks`, it draws whatever the view is, and adds nothing else.
+    bool weights = false;
 
     bool Any() const {
-        return faces || edges || vertices || marks;
+        return faces || edges || vertices || marks || weights;
     }
     // Only marked geometry: every other geoset is skipped before it packs.
+    // A weight view covers the whole model, so it is not marks alone
+    // (EDIT_MODE_SKIN_DESIGN.md §4.4) — without this an unselected geoset would
+    // be skipped and its heat would simply not be drawn.
     bool MarksOnly() const {
-        return marks && !faces && !edges && !vertices;
+        return marks && !weights && !faces && !edges && !vertices;
     }
 };
 
@@ -196,6 +214,13 @@ inline constexpr u32 kMeshOverlayColorsLinear = 16u;
 // Full faces pull toward the eye as marked ones do: a ghost wins against a
 // shown surface at its own depth and still loses to one in front of it.
 inline constexpr u32 kMeshOverlayPullFaces = 32u;
+// Faces tinted by the weight view in `MeshOverlayCbData::weightView`, from the
+// record's own weights and slots and the slot table at vertex t18 (§4.1).
+inline constexpr u32 kMeshOverlayWeightFaces = 64u;
+// The weight view's own dot pass, which draws only the vertices §2.5's Points
+// setting asks for. Set on the Vertices pass the weight block issues, never on
+// a wireframe view's own.
+inline constexpr u32 kMeshOverlayWeightDots = 128u;
 
 // Display colours, 0..1 with alpha.
 struct MeshOverlayColors {
@@ -257,7 +282,8 @@ struct MeshOverlayCbData {
     u32 pass = 0;
     u32 flags = 0;
     u32 mark = 0; ///< ctl.z: the geoset's GeosetMark flags, ORed into every element.
-    u32 reserved1 = 0;
+    /// ctl.w: the weight view, packed by `core::PackWeightView` (weight_slots.h).
+    u32 weightView = 0;
     u32 vertexBase = 0;
     u32 edgeBase = 0;
     u32 faceBase = 0;

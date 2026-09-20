@@ -1,3 +1,6 @@
+#include "core/weight_slots.h"
+#include "bls/bls_frame.h"
+#include "animation/live_skin.h"
 #include "debug/debug_renderer.h"
 #include "renderer/assets/asset_manager.h"
 #include "renderer/assets/replaceable_texture_manager.h"
@@ -501,7 +504,10 @@ bool RenderService::SetMeshElementFlags(u32 actor, i32 geosetId, core::MeshEleme
                                                : src.indices.size() / 3);
         auto& overlay = a->render.overlay;
         if (core::SetMeshElementFlags(overlay.states[geosetId], kind, count, ids, mask, flags))
-            ++overlay.revision;
+            overlay.Touch(geosetId);
+        // A geoset whose states all cleared carries no entry, so a cleared
+        // selection stops asking for the marks style at all.
+        overlay.Forget(geosetId);
         return true;
     }
     return false;
@@ -511,16 +517,223 @@ void RenderService::ClearMeshElementFlags(u32 actor, u8 mask) {
     model::Actor* a = Scene().Actors().Find(actor);
     if (!a)
         return;
-    bool changed = false;
-    for (auto& [id, states] : a->render.overlay.states) {
+    auto& overlay = a->render.overlay;
+    std::vector<i32> emptied;
+    for (auto& [id, states] : overlay.states) {
+        bool changed = false;
         for (auto* v : {&states.vertices, &states.faces})
             for (u8& s : *v) {
                 changed |= (s & mask) != 0;
                 s = static_cast<u8>(s & ~mask);
             }
+        if (changed)
+            overlay.Touch(id);
+        if (states.Empty())
+            emptied.push_back(id);
     }
-    if (changed)
-        ++a->render.overlay.revision;
+    for (const i32 id : emptied)
+        overlay.states.erase(id);
+}
+
+void RenderService::SetWeightView(u32 actor, const core::WeightView& view) {
+    model::Actor* a = Scene().Actors().Find(actor);
+    if (!a)
+        return;
+    auto& overlay = a->render.overlay;
+    if (overlay.weightView == view)
+        return;
+    const bool sameBone = overlay.weightView.node == view.node;
+    overlay.weightView = view;
+    if (!overlay.slotsBuilt) {
+        BuildWeightSlots(a->render);
+    } else if (!sameBone) {
+        // A change of bone rewrites one bit over 256 entries and leaves every
+        // colour where it was (EDIT_MODE_SKIN_DESIGN.md §4.1).
+        MarkWeightSlots(a->render);
+    }
+}
+
+core::WeightView RenderService::GetWeightView(u32 actor) const {
+    const model::Actor* a = const_cast<RenderService*>(this)->Scene().Actors().Find(actor);
+    return a ? a->render.overlay.weightView : core::WeightView{};
+}
+
+namespace {
+
+/// The palette one geoset draws through, as the CPU knows it: the actor's on
+/// Path A, the geoset's own subset on Path B (`animation.h`).
+struct PaletteView {
+    std::vector<i32> slotNode;
+    std::vector<core::WeightPalette::Pseudo> pseudo;
+    std::vector<std::vector<i32>> pseudoNodes;
+
+    core::WeightPalette View() const {
+        return core::WeightPalette{std::span<const i32>(slotNode),
+                                   std::span<const core::WeightPalette::Pseudo>(pseudo)};
+    }
+};
+
+PaletteView ActorPalette(const animation::SkinningData& data) {
+    PaletteView out;
+    out.slotNode.resize(static_cast<usize>(data.nodeCount));
+    for (i32 n = 0; n < data.nodeCount; ++n)
+        out.slotNode[static_cast<usize>(n)] = n; // Path A: a slot IS its node.
+    out.pseudoNodes.reserve(data.globalGroupAverages.size());
+    for (const auto& record : data.globalGroupAverages) {
+        out.pseudoNodes.push_back(record.nodeIndices);
+        out.pseudo.push_back({record.globalPseudoSlot,
+                              std::span<const i32>(out.pseudoNodes.back())});
+    }
+    return out;
+}
+
+PaletteView GeosetPalette(const animation::GeosetPaletteLayout& layout) {
+    PaletteView out;
+    out.slotNode = layout.subsetNodeIndices;
+    out.pseudoNodes.reserve(layout.groupAverages.size());
+    for (const auto& record : layout.groupAverages) {
+        out.pseudoNodes.push_back(record.nodeIndices);
+        out.pseudo.push_back({record.pseudoSlot, std::span<const i32>(out.pseudoNodes.back())});
+    }
+    return out;
+}
+
+} // namespace
+
+void RenderService::BuildWeightSlots(model::RenderModel& model) {
+    auto& overlay = model.overlay;
+    overlay.actorSlots = core::WeightSlotTable{};
+    overlay.geosetSlots.clear();
+    overlay.slotsBuilt = true;
+    const std::shared_ptr<animation::SkinningData> data = model.skinning.SharedData();
+    if (!data)
+        return;
+    const i32 node = overlay.weightView.node;
+    if (data->usesPerActorPalette) {
+        overlay.actorSlots = core::BuildWeightSlotTable(ActorPalette(*data).View(), node);
+        return;
+    }
+    // Path B: one table per geoset, because a slot means something different
+    // in each. A geoset whose subset does not hold the view's bone then reads
+    // zero everywhere, which is the truth.
+    for (const auto& [geosetId, layout] : data->geosetLayouts)
+        overlay.geosetSlots[geosetId] =
+            core::BuildWeightSlotTable(GeosetPalette(layout).View(), node);
+}
+
+bool RenderService::HasLiveSkin(u32 actor) const {
+    const model::Actor* a = const_cast<RenderService*>(this)->Scene().Actors().Find(actor);
+    return a != nullptr && a->render.liveSkin;
+}
+
+bool RenderService::EnableLiveSkin(u32 actor) {
+    model::Actor* a = Scene().Actors().Find(actor);
+    if (!a)
+        return false;
+    model::RenderModel& rm = a->render;
+    if (rm.liveSkin)
+        return true;
+    const std::shared_ptr<animation::SkinningData> shared = rm.skinning.SharedData();
+    if (!shared || shared->nodeCount <= 0)
+        return false;
+
+    // Every actor of a template shares one `SkinningData` and one bone stream,
+    // and the stream is created `Vertex` only — immutable on D3D11. So an
+    // editable actor takes a copy of both, and nothing else on screen moves.
+    rm.skinning.SetSharedData(std::make_shared<animation::SkinningData>(*shared));
+    auto* gfx = Pipeline().Gfx();
+    if (!gfx)
+        return false;
+    for (model::GPUGeoset& geo : rm.gpuGeosets) {
+        if (geo.boneVb == gfx::BufferHandle::Invalid || geo.vertexCount <= 0 || geo.ownsBoneVb)
+            continue;
+        const auto weights = shared->geosetWeights.find(geo.geosetId);
+        if (weights == shared->geosetWeights.end() ||
+            static_cast<i32>(weights->second.vertices.size()) != geo.vertexCount)
+            continue;
+        std::vector<BoneVertex> stream(static_cast<usize>(geo.vertexCount));
+        for (i32 v = 0; v < geo.vertexCount; ++v) {
+            const model::VertexInfluence& inf = weights->second.vertices[static_cast<usize>(v)];
+            const i32 indices[4] = {inf.boneIdx[0], inf.boneIdx[1], inf.boneIdx[2],
+                                    inf.boneIdx[3]};
+            const f32 lanes[4] = {inf.weight[0], inf.weight[1], inf.weight[2], inf.weight[3]};
+            bls::PackBoneVertex(stream[static_cast<usize>(v)], indices, lanes);
+        }
+        const gfx::BufferHandle own = gfx->CreateBuffer(
+            {
+                .size = static_cast<u64>(sizeof(BoneVertex)) * static_cast<u64>(geo.vertexCount),
+                .usage = gfx::BufferUsage::Vertex | gfx::BufferUsage::CpuWritable,
+                .ringSlotsHint = 2,
+            },
+            stream.data());
+        if (own == gfx::BufferHandle::Invalid)
+            continue;
+        geo.boneVb = own;
+        geo.ownsBoneVb = true;
+    }
+    rm.liveSkin = true;
+    // The tables are the copy's now, and a weight view may already be up.
+    rm.overlay.slotsBuilt = false;
+    if (rm.overlay.weightView.On())
+        BuildWeightSlots(rm);
+    return true;
+}
+
+bool RenderService::SetGeosetSkin(u32 actor, i32 geosetId,
+                                  std::span<const model::VertexInfluence> influences) {
+    model::Actor* a = Scene().Actors().Find(actor);
+    if (!a || !a->render.liveSkin)
+        return false;
+    model::RenderModel& rm = a->render;
+    const std::shared_ptr<animation::SkinningData> data = rm.skinning.SharedData();
+    if (!data)
+        return false;
+    model::GPUGeoset* geo = nullptr;
+    for (model::GPUGeoset& candidate : rm.gpuGeosets) {
+        if (candidate.geosetId == geosetId)
+            geo = &candidate;
+    }
+    if (!geo || !geo->ownsBoneVb || geo->vertexCount != static_cast<i32>(influences.size()))
+        return false;
+
+    const std::optional<animation::LiveSkinPlan> plan =
+        animation::PlanGeosetSkin(*data, geosetId, influences);
+    if (!plan)
+        return false;
+
+    auto* gfx = Pipeline().Gfx();
+    if (!gfx)
+        return false;
+    void* mapped = gfx->MapBuffer(geo->boneVb);
+    if (!mapped)
+        return false;
+    std::memcpy(mapped, plan->stream.data(), plan->stream.size() * sizeof(BoneVertex));
+    gfx->UnmapBuffer(geo->boneVb);
+
+    // The CPU copy too: the overlay packs its records from it, and so does
+    // anything that asks what this actor is skinned with.
+    data->geosetWeights[geosetId].vertices = plan->vertices;
+    // The overlay's record holds the weights, so this geoset repacks — and
+    // only this one (§4.5).
+    rm.overlay.Touch(geosetId);
+    return true;
+}
+
+void RenderService::MarkWeightSlots(model::RenderModel& model) {
+    auto& overlay = model.overlay;
+    const std::shared_ptr<animation::SkinningData> data = model.skinning.SharedData();
+    if (!data)
+        return;
+    const i32 node = overlay.weightView.node;
+    if (data->usesPerActorPalette) {
+        core::MarkWeightBone(overlay.actorSlots, ActorPalette(*data).View(), node);
+        return;
+    }
+    for (auto& [geosetId, table] : overlay.geosetSlots) {
+        const auto layout = data->geosetLayouts.find(geosetId);
+        if (layout != data->geosetLayouts.end())
+            core::MarkWeightBone(table, GeosetPalette(layout->second).View(), node);
+    }
 }
 
 void RenderService::SetGeosetsViewHidden(u32 actor, std::span<const i32> geosetIds) {

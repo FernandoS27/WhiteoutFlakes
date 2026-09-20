@@ -34,8 +34,16 @@ TimelineRows TimelineRowHeights() {
 
 f32 ChromeBottom(const ViewerApp& app) {
     const DocumentState& state = app.Documents().ActiveState();
-    const bool up = state.mode == ViewerMode::Edit && state.workspace == Workspace::Animations;
-    return up ? TimelineRowHeights().total() : 0.0f;
+    // The Animations timeline, or the Skin workspace's pose strip in its slot
+    // (EDIT_MODE_SKIN_DESIGN.md §11.1).
+    const DocumentState& s = state;
+    if (s.mode != ViewerMode::Edit)
+        return 0.0f;
+    if (s.workspace == Workspace::Animations)
+        return TimelineRowHeights().total();
+    if (s.workspace == Workspace::Skin)
+        return TimelineRowHeights().controls;
+    return 0.0f;
 }
 
 Rect ViewportRect(const ViewerApp& app) {

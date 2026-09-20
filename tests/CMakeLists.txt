@@ -239,6 +239,27 @@ wdx_add_test(mesh_edits_test mesh_edits_test.cpp
 # DocumentToRender, on a document in StarCraft II space at half scale.
 wdx_add_test(mesh_pick_test mesh_pick_test.cpp
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/mesh_pick.cpp")
+# ---- Edit Mode: the Skin workspace (EDIT_MODE_SKIN_DESIGN.md) ----
+# S4 — the posed cast: the identity trap on a StarCraft II document at a
+# non-unit scale, `deform` against the export's own hierarchy skinning, the
+# Connected walk that does not cross a gap, and visibility.
+wdx_add_test(skin_pick_test skin_pick_test.cpp
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/skin_pick.cpp")
+# The view half: every Problems kind on a fixture, and the element mapping
+# against `toMdx`'s vertex order, geoset by geoset.
+wdx_add_test(skin_view_test skin_view_test.cpp
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/skin_view.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/skin_pick.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/edit_session.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/edit_step.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/material_edits.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/mesh_edits.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/node_edits.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/anim_edits.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/anim_channels.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/anim_curves.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/anim_sample.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/extent_edits.cpp")
 # G2 — the camera arithmetic the markers, the picker and the gizmo share, and
 # G4/G6 — the space formula and the rest pose, the two that decide whether a
 # marker lands on the model. Header-only apart from the engine.
@@ -350,7 +371,7 @@ foreach(_edit_test edit_session_test node_edit_test node_create_test node_remove
                    edit_space_test material_edits_test material_preview_test
                    anim_sample_test anim_mdx_roundtrip_test anim_clip_test anim_key_test
                    timeline_math_test anim_live_mesh_test extent_edits_test anim_track_test
-                   mesh_edits_test mesh_pick_test)
+                   mesh_edits_test mesh_pick_test skin_pick_test skin_view_test)
     target_include_directories(${_edit_test} PRIVATE
                                "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer"
                                "${WhiteoutFlakes_SOURCE_DIR}/tools/common"
@@ -609,6 +630,9 @@ wdx_add_test(render_profile_test    render_profile_test.cpp)
 # Debug views: the frame policy, the menus' families and the shaders' CB layout.
 wdx_add_test(debug_view_test        debug_view_test.cpp)
 wdx_add_test(mesh_overlay_test      mesh_overlay_test.cpp)
+# The weight views' slot table (EDIT_MODE_SKIN_PLAN.md SR1).
+wdx_add_test(weight_slots_test      weight_slots_test.cpp)
+wdx_add_test(live_skin_test         live_skin_test.cpp)
 # G17's actor half (EDIT_MODE_MESH_PLAN.md R1): geoset marks repack nothing,
 # and a tint override lands by geoset id.
 wdx_add_test(geoset_marks_test      geoset_marks_test.cpp)

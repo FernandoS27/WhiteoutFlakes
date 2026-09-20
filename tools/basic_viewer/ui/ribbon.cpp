@@ -19,6 +19,7 @@
 #include "ui/material_panel.h"
 #include "ui/menu_bar.h"
 #include "ui/mesh_overlay.h"
+#include "ui/skin_overlay.h"
 #include "ui/mesh_panel.h"
 #include "ui/node_list_window.h"
 #include "ui/node_overlay.h"
@@ -58,12 +59,15 @@ struct WorkspaceTab {
     ui::Icon icon;
     const char* key;
 };
-constexpr std::array<WorkspaceTab, 5> kWorkspaces = {{
+constexpr std::array<WorkspaceTab, 6> kWorkspaces = {{
     {Workspace::Preview, ViewerMode::Preview, "##mode.preview", ui::Icon::Cube, "ribbon.mode.preview"},
     {Workspace::Nodes, ViewerMode::Edit, "##mode.nodes", ui::Icon::Nodes, "ribbon.mode.nodes"},
     // Between Nodes and Materials: the mesh wears the material, so picking a
     // mesh and then going to its material reads left to right.
     {Workspace::Mesh, ViewerMode::Edit, "##mode.mesh", ui::Icon::Mesh, "ribbon.mode.mesh"},
+    // After Mesh and before Materials: the rig, the meshes, the binding of one
+    // to the other, then how they look (EDIT_MODE_SKIN_DESIGN.md §2.1).
+    {Workspace::Skin, ViewerMode::Edit, "##mode.skin", ui::Icon::Skin, "ribbon.mode.skin"},
     {Workspace::Materials, ViewerMode::Edit, "##mode.materials", ui::Icon::Material,
      "ribbon.mode.materials"},
     {Workspace::Animations, ViewerMode::Edit, "##mode.animations", ui::Icon::Animation,
@@ -105,12 +109,12 @@ Ribbon::Ribbon(UiContext& ctx, MenuBar& menus, AnimationWindow& animationWindow,
                ExportDialogs& exportDialogs, ExportWindow& exportWindow, SettingsWindow& settings,
                NodeOverlay& nodeOverlay, NodeListWindow& nodeList, MaterialPanel& materialPanel,
                AnimationManager& animationManager, CurveEditor& curveEditor, MeshPanel& meshPanel,
-               MeshOverlay& meshOverlay)
+               MeshOverlay& meshOverlay, SkinOverlay& skinOverlay)
     : ctx_(ctx), menus_(menus), animationWindow_(animationWindow), openDialog_(openDialog),
       exportDialogs_(exportDialogs), exportWindow_(exportWindow), settings_(settings),
       nodeOverlay_(nodeOverlay), nodeList_(nodeList), materialPanel_(materialPanel),
       animationManager_(animationManager), curveEditor_(curveEditor), meshPanel_(meshPanel),
-      meshOverlay_(meshOverlay) {}
+      meshOverlay_(meshOverlay), skinOverlay_(skinOverlay) {}
 
 bool Ribbon::ShotHolds(const char* popupId) const {
     return shotPopupId_ && std::strcmp(shotPopupId_, popupId) == 0;
@@ -182,6 +186,14 @@ void Ribbon::Build() {
             // clock is stopped, as in Nodes (EDIT_MODE_MESH_DESIGN.md §2.3).
             BuildMeshSelectionGroup();
             BuildMeshGroup();
+        } else if (workspace == Workspace::Skin) {
+            // Tool, Selection, Assign, Generate (EDIT_MODE_SKIN_DESIGN.md §2.3).
+            // No Transform: the Pose tool's gizmo writes a preview and takes
+            // its mode from the strip, not from a ribbon group.
+            BuildSkinToolGroup();
+            BuildSkinSelectionGroup();
+            BuildSkinAssignGroup();
+            BuildSkinGenerateGroup();
         } else if (workspace == Workspace::Materials) {
             // The model keeps playing in this workspace (§2.2), so the
             // transport stays.
@@ -485,6 +497,153 @@ void Ribbon::BuildMeshGroup() {
                 ImGui::SetTooltip("%s", why);
             }
         }
+    });
+}
+
+// ---------------------------------------------------------------------------
+// The Skin workspace (EDIT_MODE_SKIN_DESIGN.md §2.3)
+//
+// Every group is built here from the start and every command is disabled until
+// the phase that gives it something to do: a workspace whose ribbon grows a
+// button at a time is one nobody can learn, and a disabled button with its
+// reason in the tooltip says what the workspace will do.
+// ---------------------------------------------------------------------------
+
+/// One row of the Skin workspace's small buttons, laid out side by side. The
+/// separator goes BETWEEN them: a trailing `SameLine` would keep the next row
+/// on this one.
+void SkinButtonRow(std::initializer_list<const char*> keys, f32 width) {
+    bool first = true;
+    for (const char* key : keys) {
+        if (!first)
+            ImGui::SameLine();
+        first = false;
+        ImGui::Button(i18n::tr(key), ImVec2(width, 0.0f));
+    }
+}
+
+/// One command of the Selection group: its own enabled state, since the group
+/// holds both the commands a phase has built and the ones it has not.
+struct SkinCommand {
+    const char* key;
+    bool enabled;
+    void (SkinOverlay::*run)();
+};
+
+void SkinCommandRow(std::initializer_list<SkinCommand> row, f32 width, SkinOverlay& overlay) {
+    bool first = true;
+    for (const SkinCommand& command : row) {
+        if (!first)
+            ImGui::SameLine();
+        first = false;
+        ImGui::BeginDisabled(!command.enabled);
+        if (ImGui::Button(i18n::tr(command.key), ImVec2(width, 0.0f)) && command.run)
+            (overlay.*command.run)();
+        ImGui::EndDisabled();
+    }
+}
+
+void Ribbon::BuildSkinToolGroup() {
+    ui::RibbonGroup(i18n::tr("ribbon.group.skin.tool"), ui::Icon::Skin, [&] {
+        struct Tool {
+            const char* id;
+            ui::Icon icon;
+            const char* key;
+            const char* tip;
+        };
+        // Select is the tool the workspace opens in; the other three arrive
+        // with the phases that build them (SK3 and SK4).
+        static constexpr std::array<Tool, 4> kTools = {{
+            {"##skin.tool.select", ui::Icon::Pointer, "skin.tool.select", "skin.tool.select.tip"},
+            {"##skin.tool.paint", ui::Icon::Paint, "skin.tool.paint", "skin.tool.paint.tip"},
+            {"##skin.tool.envelope", ui::Icon::Envelope, "skin.tool.envelopes",
+             "skin.tool.envelopes.tip"},
+            {"##skin.tool.pose", ui::Icon::Pose, "skin.tool.pose", "skin.tool.pose.tip"},
+        }};
+        for (const Tool& tool : kTools) {
+            const bool lit = std::strcmp(tool.key, "skin.tool.select") == 0;
+            ui::RibbonButton(tool.id, tool.icon, i18n::tr(tool.key), /*enabled=*/false, lit);
+            if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+                ImGui::SetTooltip("%s", i18n::tr(tool.tip));
+        }
+    });
+}
+
+void Ribbon::BuildSkinSelectionGroup() {
+    static constexpr std::array<const char*, 4> kKeys = {"edit.select_all", "edit.select_none",
+                                                         "edit.select_invert", "skin.select.grow"};
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    ui::RibbonGroup(i18n::tr("ribbon.group.selection"), ui::Icon::Pointer, [&] {
+        const f32 w = ColumnWidth(kKeys.data(), static_cast<i32>(kKeys.size()));
+        ui::BeginRibbonRows(3, 0.0f);
+        ui::RibbonRow(i18n::tr("skin.select.mode"));
+        i32 mode = session ? static_cast<i32>(session->SkinView().mode) : 0;
+        ImGui::SetNextItemWidth(w * 2.0f);
+        const char* modes[] = {i18n::tr("skin.select.point"), i18n::tr("skin.select.face"),
+                               i18n::tr("skin.select.island"), i18n::tr("skin.select.mesh")};
+        ImGui::BeginDisabled(!session);
+        if (ImGui::Combo("##skin.select.mode", &mode, modes, IM_ARRAYSIZE(modes)) && session)
+            session->SkinView().mode = static_cast<u8>(mode);
+        ImGui::EndDisabled();
+        // Grow and Shrink need something to grow from; By Bone needs a bone.
+        const bool any = session && !session->SkinPicks().Empty();
+        const bool bone = session && session->PrimaryBone() != wem::kInvalidNode;
+        ui::RibbonRow("");
+        SkinCommandRow({{"edit.select_all", session != nullptr, &SkinOverlay::SelectAll},
+                        {"edit.select_none", any, &SkinOverlay::SelectNone},
+                        {"edit.select_invert", session != nullptr, &SkinOverlay::SelectInvert},
+                        {"skin.select.grow", any, &SkinOverlay::Grow}},
+                       w, skinOverlay_);
+        ui::RibbonRow("");
+        SkinCommandRow({{"skin.select.shrink", any, &SkinOverlay::Shrink},
+                        {"skin.select.bybone", bone, &SkinOverlay::SelectByBone},
+                        // Mirror is SK4's and Sets SK2's.
+                        {"skin.select.mirror", false, nullptr},
+                        {"skin.select.sets", false, nullptr}},
+                       w, skinOverlay_);
+        ui::EndRibbonRows();
+    });
+}
+
+void Ribbon::BuildSkinAssignGroup() {
+    static constexpr std::array<const char*, 4> kKeys = {"skin.assign.add", "skin.assign.remove",
+                                                         "skin.assign.normalize",
+                                                         "skin.assign.limit"};
+    ui::RibbonGroup(i18n::tr("ribbon.group.skin.assign"), ui::Icon::Rigid, [&] {
+        ImGui::BeginDisabled();
+        ui::RibbonButton("##skin.rigid", ui::Icon::Rigid, i18n::tr("skin.assign.rigid"),
+                         /*enabled=*/false, false);
+        const f32 w = ColumnWidth(kKeys.data(), static_cast<i32>(kKeys.size()));
+        ui::BeginRibbonRows(3, 0.0f);
+        ui::RibbonRow("");
+        SkinButtonRow({"skin.assign.add", "skin.assign.remove", "skin.assign.normalize"}, w);
+        ui::RibbonRow("");
+        SkinButtonRow({"skin.assign.prune", "skin.assign.limit", "skin.assign.replace"}, w);
+        ui::RibbonRow("");
+        SkinButtonRow({"skin.assign.soften", "skin.assign.lock", "skin.assign.unlock"}, w);
+        ui::EndRibbonRows();
+        ImGui::EndDisabled();
+    });
+}
+
+void Ribbon::BuildSkinGenerateGroup() {
+    static constexpr std::array<const char*, 4> kKeys = {"skin.generate.mirror",
+                                                         "skin.generate.copy",
+                                                         "skin.generate.paste",
+                                                         "skin.generate.transfer"};
+    ui::RibbonGroup(i18n::tr("ribbon.group.skin.generate"), ui::Icon::Auto, [&] {
+        ImGui::BeginDisabled();
+        ui::RibbonButton("##skin.auto", ui::Icon::Auto, i18n::tr("skin.generate.auto"),
+                         /*enabled=*/false, false);
+        const f32 w = ColumnWidth(kKeys.data(), static_cast<i32>(kKeys.size()));
+        ui::BeginRibbonRows(2, 0.0f);
+        ui::RibbonRow("");
+        SkinButtonRow({"skin.generate.mirror", "skin.generate.copy", "skin.generate.paste"}, w);
+        ui::RibbonRow("");
+        SkinButtonRow({"skin.generate.transfer", "skin.generate.tolods",
+                       "skin.generate.newpart"}, w);
+        ui::EndRibbonRows();
+        ImGui::EndDisabled();
     });
 }
 

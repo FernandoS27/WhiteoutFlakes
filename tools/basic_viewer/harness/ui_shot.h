@@ -11,6 +11,7 @@
 // d3-equip, wow-customize, dialog-mdx, dialog-m3, dialog-gltf, dialog-saveas,
 // dialog-saveas-mdl, dialog-m3save, dialog-wem, edit-view, edit-view-camera,
 // edit-view-nodes, edit-view-anim, edit-view-geosets (geoset 0 hidden),
+// edit-view-weights (the Skin workspace's Weights submenu),
 // edit-extents (after Recompute Extents), edit-nodes,
 // edit-nodes-selected, edit-nodes-xray, edit-nodes-inspect, edit-nodes-emitter,
 // edit-nodes-collision, edit-nodes-camera, edit-nodes-list, edit-nodes-create,
@@ -29,7 +30,11 @@
 // on), edit-mesh (one mesh selected, the next hovered), edit-mesh-hd (the same
 // on a Reforged model: marks through the tonemap, other LODs' rows dimmed),
 // edit-mesh-wire (the same in Wireframe), edit-mesh-multi (three selected),
-// edit-mesh-hidden (ghosts), edit-mesh-merge (the merge's popup).
+// edit-mesh-hidden (ghosts), edit-mesh-merge (the merge's popup), edit-skin
+// (the Bone view, a bone's heaviest points selected), edit-skin-influences,
+// edit-skin-problems, edit-skin-sd-group (the Count view on a classic file),
+// edit-skin-mech (the Influences view over a building's rigid islands)
+// (the Skin workspace: its four ribbon groups, the panel and the pose strip).
 //
 // The `edit-*` panels ENTER Edit Mode, so they also exercise §1.1's gate:
 // a model the predicate refuses reports "not available" rather than capturing

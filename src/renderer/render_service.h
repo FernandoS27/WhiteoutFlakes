@@ -327,6 +327,11 @@ public:
     // everything else. Hosts pick the debug menu with it.
     DebugViewFamily DebugFamilyOf(u32 actor) const;
 
+    // The slot tables one actor's weight views resolve through, built from its
+    // skinning data; `MarkWeightSlots` rewrites the view's bone alone.
+    void BuildWeightSlots(model::RenderModel& model);
+    void MarkWeightSlots(model::RenderModel& model);
+
     // What the wireframe views mark on one geoset (DEBUG_VIEW_DESIGN.md §9):
     // `ids` are the geoset's own vertex or triangle numbers, and `flags` land
     // under `mask` (core::MeshElementFlag). False when the actor has no such
@@ -351,6 +356,30 @@ public:
     // Draw the geosets the source hides — an alpha at or under the draw
     // threshold — as ghosts rather than skipping them (§4.3). Warcraft III's.
     void SetGhostHiddenGeosets(u32 actor, bool ghost);
+
+    // ---- Weights on screen (EDIT_MODE_SKIN_DESIGN.md §4, §11.6) ----
+
+    // Which weight picture the overlay draws for `actor`, in every geometry
+    // mode. State, not policy: the renderer resolves `view.node` into each
+    // palette's slot table and is never told why.
+    void SetWeightView(u32 actor, const core::WeightView& view);
+    core::WeightView GetWeightView(u32 actor) const;
+
+    // Give `actor` its own skinning data and CPU-writable bone streams, so
+    // `SetGeosetSkin` can rewrite them. Every actor of a template shares one
+    // `SkinningData` and one immutable bone buffer, so an editable actor needs
+    // copies of both; every other actor keeps the shared ones. Idempotent, and
+    // false when the actor has nothing to skin.
+    bool EnableLiveSkin(u32 actor);
+    bool HasLiveSkin(u32 actor) const;
+
+    // Replace the influences of `geosetId`'s vertices on `actor`, in the
+    // geoset's own vertex order, until the actor is rebuilt. Each influence
+    // names a renderer hierarchy node. Refused when the actor has no live skin,
+    // when the geoset is not its, when the count disagrees, or — on palette
+    // Path B — when a node is outside the geoset's subset: the caller then
+    // waits for the rebuild.
+    bool SetGeosetSkin(u32 actor, i32 geosetId, std::span<const model::VertexInfluence> influences);
 
     // ---- App-tunable knobs ----
     RenderSettings& Settings();

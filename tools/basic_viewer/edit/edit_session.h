@@ -27,7 +27,9 @@
 
 #include <whiteout/models/wem/document.h>
 #include <whiteout/models/wem/profile.h>
+#include <whiteout/models/wem/skinning/points.h>
 
+#include <span>
 #include <vector>
 
 namespace whiteout::flakes::edit {
@@ -91,6 +93,67 @@ using NodeSelection = IndexSelection;
 /// The Mesh workspace's selection (EDIT_MODE_MESH_DESIGN.md §3.1): mesh indices
 /// and a primary, which a merge keeps and By Material reads.
 using MeshSelection = IndexSelection;
+
+/// The Skin workspace's selection (EDIT_MODE_SKIN_DESIGN.md §3.1): per mesh,
+/// the WEM VERTICES of every selected point, plus a primary point.
+///
+/// It is held in vertices rather than point ids so that it survives a rebuild
+/// of the point table, and every command writes the same influences to every
+/// member of a point (§3.2). Not journalled, for the node selection's reason.
+struct SkinSelection {
+    /// Per mesh, the selected vertices of that mesh. A mesh with none has an
+    /// empty entry, so the vector is as long as the model's mesh list.
+    std::vector<IndexSelection> meshes;
+    /// The mesh the primary point is in, and the point itself — a point id of
+    /// the table that was current when it was set, re-read through the vertex
+    /// below whenever the table is rebuilt.
+    u32 primaryMesh = ::whiteout::models::wem::kInvalidIndex;
+    /// One vertex OF the primary point: what the point is recovered from, since
+    /// a vertex is stable and a point id is not.
+    u32 primaryVertex = ::whiteout::models::wem::kInvalidIndex;
+
+    bool Empty() const;
+    /// How many vertices are selected, over every mesh.
+    usize VertexCount() const;
+    /// How many meshes have anything selected.
+    u32 MeshCount() const;
+    void Clear();
+    /// Make room for @p meshes meshes, keeping what is there.
+    void Resize(u32 meshes);
+    const IndexSelection& Of(u32 mesh) const;
+    IndexSelection& Of(u32 mesh);
+    bool Contains(u32 mesh, u32 vertex) const;
+    /// Renumber through a merge's mesh remap (old -> new, `kInvalidIndex` for
+    /// one absorbed). A merge appends the absorbed mesh's vertices to the
+    /// survivor's, so the vertices themselves move; the selection of a mesh
+    /// that went away is dropped rather than guessed at.
+    void RemapMeshes(const std::vector<u32>& remap, u32 count);
+};
+
+/// What the Skin workspace shows, per document (EDIT_MODE_SKIN_DESIGN.md §2.5,
+/// §3.3, §4). Host view state, kept here as the other workspaces' is.
+struct SkinViewOptions {
+    /// Which weight picture the overlay draws (§4.2). The renderer's own enum,
+    /// named here rather than included: the session is device-free.
+    u32 view = 1; ///< `core::WeightViewMode::Bone`.
+    bool contours = false;
+    f32 opacity = 0.8f;
+    /// Which points get a dot (§2.5, §4.3): 0 Selected, 1 All, 2 None. The
+    /// renderer's `core::WeightPoints`, named here rather than included: the
+    /// session is device-free. Selected by default, because on a dense mesh a
+    /// dot per vertex covers the very surface the heat is drawn on.
+    u8 points = 0;
+    /// What a click and a marquee select (§3.3).
+    u8 mode = 0; ///< `SkinPickMode::Point`.
+    /// Skip a point the surface hides (§3.3). On by default; off selects both
+    /// legs at once from the side.
+    bool visibleOnly = true;
+    /// Show ▸ Hidden Meshes, as the Mesh workspace has it (§3.5).
+    bool hiddenMeshes = true;
+    /// By Bone's threshold: a point counts when the primary bone's weight is
+    /// above it (§3.3).
+    f32 byBoneThreshold = 0.0f;
+};
 
 /// What the Mesh workspace shows, per document, beside the selection.
 struct MeshViewOptions {
@@ -271,6 +334,36 @@ public:
     const TransformOptions& Gizmo() const {
         return transform_;
     }
+    /// The Skin workspace's selection, what it shows, and the bone its heat
+    /// follows (EDIT_MODE_SKIN_DESIGN.md §3.1). The primary bone is a node
+    /// index and follows `Numbering()` as the node selection does.
+    SkinSelection& SkinPicks() {
+        return skinPicks_;
+    }
+    const SkinSelection& SkinPicks() const {
+        return skinPicks_;
+    }
+    SkinViewOptions& SkinView() {
+        return skinView_;
+    }
+    const SkinViewOptions& SkinView() const {
+        return skinView_;
+    }
+    u32 PrimaryBone() const {
+        return primaryBone_;
+    }
+    void SetPrimaryBone(u32 node) {
+        primaryBone_ = node;
+    }
+
+    /// @p mesh's point table (§3.2), built on the first ask after the geometry
+    /// moved and cached against the mesh numbering — nothing in the editor
+    /// changes a mesh's vertices or faces but a merge, which bumps it. An empty
+    /// table for a mesh past the end.
+    const ::whiteout::models::wem::skinning::PointTable& Points(u32 mesh) const;
+    /// Every mesh's, built at once: what a marquee and the Problems view walk.
+    std::span<const ::whiteout::models::wem::skinning::PointTable> AllPoints() const;
+
     /// The Materials workspace's selected slot and texture, clamped to what the
     /// document holds.
     MaterialSelection& MaterialPicks() {
@@ -395,6 +488,10 @@ public:
     }
 
 private:
+    /// The primary bone through a node remap (old -> new, `kInvalidNode` for
+    /// gone), and dropped when it is past the tree. It follows `Numbering()` as
+    /// the node selection does (EDIT_MODE_SKIN_DESIGN.md §3.1).
+    void FollowPrimaryBone(const std::vector<u32>& remap);
     /// §10.2's rules for the material selection, after @p step went forward
     /// (a commit or a redo) or back (an undo).
     void FollowMaterials(const EditStep& step, bool forward);
@@ -414,6 +511,14 @@ private:
     NodeViewOptions view_;
     MeshSelection meshPicks_;
     MeshViewOptions meshView_;
+    SkinSelection skinPicks_;
+    SkinViewOptions skinView_;
+    u32 primaryBone_ = ::whiteout::models::wem::kInvalidNode;
+    /// The point tables and the mesh numbering they were built at. Mutable
+    /// because they are a cache of what the document already says, and `Points`
+    /// is const for every reader that only looks.
+    mutable std::vector<::whiteout::models::wem::skinning::PointTable> points_;
+    mutable u32 pointsNumbering_ = ~0u;
     std::vector<u32> meshRemapSinceBuild_;
     TransformOptions transform_;
     MaterialPreviewOptions preview_;

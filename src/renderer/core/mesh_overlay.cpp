@@ -103,6 +103,12 @@ bool AnyMarkedElement(const MeshElementStates& states) {
            std::any_of(states.faces.begin(), states.faces.end(), marked);
 }
 
+bool AnyElementFlag(const MeshElementStates& states) {
+    const auto any = [](u8 s) { return s != 0; };
+    return std::any_of(states.vertices.begin(), states.vertices.end(), any) ||
+           std::any_of(states.faces.begin(), states.faces.end(), any);
+}
+
 u8 GeosetMarkOf(std::span<const GeosetMark> marks, i32 geosetId) {
     const auto it = std::lower_bound(
         marks.begin(), marks.end(), geosetId,

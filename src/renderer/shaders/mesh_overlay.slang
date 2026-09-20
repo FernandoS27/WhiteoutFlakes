@@ -38,11 +38,42 @@ public static const uint kMeshOverlayMarkedEdgesOnly = 8u;
 public static const uint kMeshOverlayColorsLinear = 16u;
 // Full faces pull toward the eye as marked ones do (a ghost).
 public static const uint kMeshOverlayPullFaces = 32u;
+// Faces tinted by the weight view in ctl.w (EDIT_MODE_SKIN_DESIGN.md §4).
+public static const uint kMeshOverlayWeightFaces = 64u;
+// The weight view's own dot pass: which vertices get one is ctl.w's Points
+// field (EDIT_MODE_SKIN_DESIGN.md §2.5, §4.3).
+public static const uint kMeshOverlayWeightDots = 128u;
 
 // Element state bits (core::MeshElementFlag).
 public static const uint kMeshElementSelected = 1u;
 public static const uint kMeshElementHovered = 2u;
 public static const uint kMeshElementHidden = 4u;
+public static const uint kMeshElementLocked = 8u;
+public static const uint kMeshElementFlagged = 16u;
+
+// ctl.w, packed by core::PackWeightView: the mode, a contour bit, the opacity
+// and the Count view's limit.
+public static const uint kWeightViewModeMask = 7u;
+public static const uint kWeightViewContours = 8u;
+public static const uint kWeightViewOpacityShift = 4u;
+public static const uint kWeightViewLimitShift = 12u;
+public static const uint kWeightViewPointsShift = 16u;
+public static const uint kWeightViewPointsMask = 3u;
+public static const uint kWeightPointsSelected = 0u;
+public static const uint kWeightPointsAll = 1u;
+public static const uint kWeightPointsNone = 2u;
+public static const uint kWeightViewBone = 1u;
+public static const uint kWeightViewInfluences = 2u;
+public static const uint kWeightViewCount = 3u;
+public static const uint kWeightViewProblems = 4u;
+public static const uint kWeightViewStretch = 5u;
+
+// A slot table entry (core::weight_slots.h): the colour, how many bones the
+// slot stands for, and whether it holds the Bone view's bone.
+public static const uint kWeightSlotColourMask = 0x00FFFFFFu;
+public static const uint kWeightSlotCountShift = 24u;
+public static const uint kWeightSlotCountMask = 0x0F000000u;
+public static const uint kWeightSlotIsViewBone = 0x10000000u;
 
 public struct MeshOverlayData
 {
@@ -69,8 +100,13 @@ public struct MeshOverlayData
 // numbers t_hdBones (VsBufferBindingOffset): the backends' 2 * stage shift.
 #ifdef WGSL_TARGET
 [[vk::binding(41, 1)]] StructuredBuffer<float4> gMeshOverlayElements : register(t17);
+// VS t18: the weight views' slot table, 256 entries. Every overlay draw binds
+// one — the actor's on palette Path A, the geoset's on Path B, or a shared
+// table of zeroes — so no product ever reads an unbound slot.
+[[vk::binding(42, 1)]] StructuredBuffer<uint> gMeshOverlaySlots : register(t18);
 #else
 [[vk::binding(49, 1)]] StructuredBuffer<float4> gMeshOverlayElements : register(t17);
+[[vk::binding(50, 1)]] StructuredBuffer<uint> gMeshOverlaySlots : register(t18);
 #endif
 
 // One vertex, in the form the input stage would have handed the product:
@@ -86,6 +122,10 @@ public interface IMeshOverlaySkin
 {
     // Clip-space position of one vertex through the product's vertex stage.
     static float4 ClipPosition(MeshOverlayVertex v);
+    // The same vertex skinned, in the space the record's rest positions are
+    // in: the Stretch view compares the two, and only the product knows how
+    // its own skinning gets there.
+    static float3 PosedPosition(MeshOverlayVertex v);
 };
 
 public struct MeshOverlayVSOut
@@ -94,6 +134,15 @@ public struct MeshOverlayVSOut
     public float4 color : COLOR0;
     // Dots only: the ring drawn around the fill.
     public float4 rim : COLOR1;
+    // The Bone view's weight at this vertex, interpolated so the pixel stage
+    // can draw contours from its own derivative. Unused by every other view.
+    public float weight : TEXCOORD2;
+    // The Stretch view: this corner skinned, and where it rests. The pixel
+    // stage compares how far a pixel's neighbourhood spans in each, which is
+    // the same measure as an edge ratio and costs one skinned position per
+    // corner rather than a triangle's three (fxc will not unroll those).
+    public float3 posed : TEXCOORD3;
+    public float3 rest : TEXCOORD4;
     // .xy pixel offset from the element's centre (lines use .y alone), .z the
     // half extent in pixels, .w shape: 0 flat, 1 line, 2 dot, 3 shaded face.
     public noperspective float4 shape : TEXCOORD0;
@@ -155,9 +204,130 @@ MeshOverlayVSOut MeshOverlayCulled()
     o.position = float4(2.0, 2.0, 0.5, 1.0);
     o.color = float4(0, 0, 0, 0);
     o.rim = float4(0, 0, 0, 0);
+    o.weight = 0;
+    o.posed = float3(0, 0, 0);
+    o.rest = float3(0, 0, 0);
     o.shape = float4(0, 0, 0, 0);
     o.facet = float3(0, 0, 0);
     return o;
+}
+
+// ---------------------------------------------------------------------------
+// The weight views (EDIT_MODE_SKIN_DESIGN.md §4.2)
+// ---------------------------------------------------------------------------
+
+float3 MeshOverlaySlotColour(uint entry)
+{
+    return float3(float(entry & 0xFFu), float((entry >> 8) & 0xFFu),
+                  float((entry >> 16) & 0xFFu)) / 255.0;
+}
+
+// The share of a lane that lands on the view's bone: all of it for the bone's
+// own slot, 1/k for a pseudo slot of k bones holding it, and none otherwise —
+// which is exactly what the game averages.
+float MeshOverlayBoneShare(uint entry)
+{
+    if ((entry & kWeightSlotIsViewBone) == 0u)
+        return 0.0;
+    let count = max((entry & kWeightSlotCountMask) >> kWeightSlotCountShift, 1u);
+    return 1.0 / float(count);
+}
+
+// Blue (a little) through cyan, green and yellow to red (all of it). Exactly 0
+// is not tinted at all, so "no influence" and "a little" never look alike.
+float3 MeshOverlayWeightRamp(float w)
+{
+    let t = saturate(w);
+    if (t < 0.25) return lerp(float3(0.15, 0.30, 0.95), float3(0.10, 0.85, 0.95), t / 0.25);
+    if (t < 0.50) return lerp(float3(0.10, 0.85, 0.95), float3(0.20, 0.85, 0.25), (t - 0.25) / 0.25);
+    if (t < 0.75) return lerp(float3(0.20, 0.85, 0.25), float3(0.95, 0.90, 0.20), (t - 0.50) / 0.25);
+    return lerp(float3(0.95, 0.90, 0.20), float3(0.95, 0.15, 0.15), (t - 0.75) / 0.25);
+}
+
+// 1 grey, 2 green, 3 yellow, 4 orange, 5 to 8 purple; red past the limit.
+float3 MeshOverlayCountColour(uint bones, uint limit)
+{
+    if (bones > limit) return float3(0.95, 0.15, 0.15);
+    if (bones <= 1u)   return float3(0.70, 0.70, 0.72);
+    if (bones == 2u)   return float3(0.20, 0.85, 0.25);
+    if (bones == 3u)   return float3(0.95, 0.90, 0.20);
+    if (bones == 4u)   return float3(0.95, 0.55, 0.15);
+    return float3(0.65, 0.35, 0.90);
+}
+
+// One vertex's weight on the view's bone, through the slot table.
+//
+// The four lanes are written out rather than looped: fxc will not unroll a
+// loop that indexes a vector by its own counter inside a switch, and every one
+// of these sits in one.
+float MeshOverlayBoneWeight(MeshOverlayVertex v)
+{
+    return v.weights.x * MeshOverlayBoneShare(gMeshOverlaySlots[v.indices.x & 0xFFu]) +
+           v.weights.y * MeshOverlayBoneShare(gMeshOverlaySlots[v.indices.y & 0xFFu]) +
+           v.weights.z * MeshOverlayBoneShare(gMeshOverlaySlots[v.indices.z & 0xFFu]) +
+           v.weights.w * MeshOverlayBoneShare(gMeshOverlaySlots[v.indices.w & 0xFFu]);
+}
+
+uint MeshOverlaySlotBones(uint slot, float weight)
+{
+    let entry = gMeshOverlaySlots[slot & 0xFFu];
+    return (weight > 0.0) ? max((entry & kWeightSlotCountMask) >> kWeightSlotCountShift, 1u) : 0u;
+}
+
+// The colour one vertex draws in, and (for the Bone view) the weight the pixel
+// stage draws contours from. `tinted` is false where the view leaves the
+// surface alone.
+float3 MeshOverlayWeightColour(MeshOverlayData d, MeshOverlayVertex v, uint state,
+                               out float weight, out bool tinted)
+{
+    let mode = d.ctl.w & kWeightViewModeMask;
+    let limit = max((d.ctl.w >> kWeightViewLimitShift) & 0xFu, 1u);
+    weight = 0.0;
+    tinted = true;
+    switch (mode)
+    {
+    case kWeightViewInfluences:
+    {
+        let sum = MeshOverlaySlotColour(gMeshOverlaySlots[v.indices.x & 0xFFu]) * v.weights.x +
+                  MeshOverlaySlotColour(gMeshOverlaySlots[v.indices.y & 0xFFu]) * v.weights.y +
+                  MeshOverlaySlotColour(gMeshOverlaySlots[v.indices.z & 0xFFu]) * v.weights.z +
+                  MeshOverlaySlotColour(gMeshOverlaySlots[v.indices.w & 0xFFu]) * v.weights.w;
+        let total = v.weights.x + v.weights.y + v.weights.z + v.weights.w;
+        tinted = total > 0.0;
+        return total > 0.0 ? sum / total : float3(0.5, 0.5, 0.5);
+    }
+    case kWeightViewCount:
+    {
+        // A pseudo slot counts the bones of its whole group.
+        uint bones = MeshOverlaySlotBones(v.indices.x, v.weights.x) +
+                     MeshOverlaySlotBones(v.indices.y, v.weights.y) +
+                     MeshOverlaySlotBones(v.indices.z, v.weights.z) +
+                     MeshOverlaySlotBones(v.indices.w, v.weights.w);
+        // The document can hold more than the file does, so a vertex the host
+        // flagged counts as past the limit whatever its lanes say.
+        if ((state & kMeshElementFlagged) != 0u)
+            bones = max(bones, limit + 1u);
+        return MeshOverlayCountColour(bones, limit);
+    }
+    case kWeightViewProblems:
+    {
+        // Magenta where the host flagged it, grey everywhere else (§4.2). The
+        // grey IS the answer: a model with nothing wrong has to look different
+        // from the view being off, or "no problems" and "not looking" read the
+        // same.
+        let flagged = (state & kMeshElementFlagged) != 0u;
+        return flagged ? float3(0.95, 0.20, 0.85) : float3(0.55, 0.55, 0.58);
+    }
+    case kWeightViewStretch:
+        // The pixel stage measures it (shape.w == 4) and colours it there.
+        return float3(1, 1, 1);
+    default:
+    {
+        weight = MeshOverlayBoneWeight(v);
+        tinted = weight > 0.0;
+        return MeshOverlayWeightRamp(weight);
+    }
+    }
 }
 
 float4 MeshOverlayPixelToClip(MeshOverlayData d, float2 px, float4 anchor)
@@ -217,6 +387,35 @@ MeshOverlayCorner MeshOverlayResolveCorner(MeshOverlayData d, uint vid)
     return c;
 }
 
+// A face corner drawn as a weight view: the surface itself, tinted by what
+// skins it. The vertex's OWN state decides the Problems tint, not the face's.
+MeshOverlayVSOut MeshOverlayWeightFace(MeshOverlayData d, MeshOverlayVertex v, uint vertexState,
+                                       float3 posed, float4 clip)
+{
+    float weight;
+    bool tinted;
+    let rgb = MeshOverlayWeightColour(d, v, vertexState, weight, tinted);
+    let opacity = float((d.ctl.w >> kWeightViewOpacityShift) & 0xFFu) / 255.0;
+
+    MeshOverlayVSOut o;
+    o.position = clip;
+    // Over the product's own surface, so it has to win that depth.
+    o.position.z -= d.depth.x;
+    o.color = MeshOverlayOut(d, float4(rgb, tinted ? opacity : 0.0));
+    o.rim = float4(0, 0, 0, 0);
+    // The pixel stage draws contours from this, and has no constant buffer of
+    // its own to read the bit from: a weight of -1 is "no contours here".
+    o.weight = ((d.ctl.w & kWeightViewContours) != 0u && tinted) ? weight : -1.0;
+    // Shape 4 is a weight face whose colour the pixel stage finishes; every
+    // other view has its colour already.
+    let stretchView = (d.ctl.w & kWeightViewModeMask) == kWeightViewStretch;
+    o.posed = posed;
+    o.rest = v.position;
+    o.shape = float4(0, 0, 0, stretchView ? 4.0 : 0.0);
+    o.facet = float3(0, 0, 0);
+    return o;
+}
+
 MeshOverlayVSOut MeshOverlayFace(MeshOverlayData d, MeshOverlayCorner c, float4 clip)
 {
     let markedOnly = (d.ctl.y & kMeshOverlayMarkedFacesOnly) != 0u;
@@ -245,6 +444,9 @@ MeshOverlayVSOut MeshOverlayFace(MeshOverlayData d, MeshOverlayCorner c, float4 
     let shaded = !markedOnly && (d.ctl.y & kMeshOverlayShadeFaces) != 0u;
     o.color = MeshOverlayOut(d, color);
     o.rim = float4(0, 0, 0, 0);
+    o.weight = 0;
+    o.posed = float3(0, 0, 0);
+    o.rest = float3(0, 0, 0);
     o.shape = float4(0, 0, 0, shaded ? 3.0 : 0.0);
     o.facet = shaded ? clip.xyz * d.depth.yzw : float3(0, 0, 0);
     return o;
@@ -280,6 +482,9 @@ MeshOverlayVSOut MeshOverlayEdge(MeshOverlayData d, MeshOverlayCorner c, float4 
     o.position = MeshOverlayPixelToClip(d, px, atB ? b : a);
     o.color = MeshOverlayOut(d, MeshOverlayStateColor(d, d.edgeColor, c.state));
     o.rim = float4(0, 0, 0, 0);
+    o.weight = 0;
+    o.posed = float3(0, 0, 0);
+    o.rest = float3(0, 0, 0);
     o.shape = float4(0, side * halfWidth, d.viewport.z * 0.5 + 0.5, 1);
     o.facet = float3(0, 0, 0);
     return o;
@@ -290,9 +495,29 @@ MeshOverlayVSOut MeshOverlayDot(MeshOverlayData d, MeshOverlayCorner c, float4 c
     if (clip.w <= kMeshOverlayNearW)
         return MeshOverlayCulled();
 
+    // The weight view's dots are per §2.5's Points setting: every vertex, only
+    // the ones that ARE something, or none. A dense mesh's every-vertex dots
+    // cover the very surface the heat is drawn on.
+    if ((d.ctl.y & kMeshOverlayWeightDots) != 0u)
+    {
+        let points = (d.ctl.w >> kWeightViewPointsShift) & kWeightViewPointsMask;
+        let stated = (c.state & (kMeshElementSelected | kMeshElementHovered |
+                                 kMeshElementLocked | kMeshElementFlagged)) != 0u;
+        if (points == kWeightPointsNone || (points == kWeightPointsSelected && !stated))
+            return MeshOverlayCulled();
+    }
+
     let radius = d.viewport.w * 0.5;
     let offset = kMeshOverlayQuad[c.corner] * (radius + 1.0);
-    let fill = MeshOverlayStateColor(d, d.vertexColor, c.state);
+    var fill = MeshOverlayStateColor(d, d.vertexColor, c.state);
+    // A dot says what the vertex is, under whatever the faces show: a locked
+    // point is lock grey, a flagged one magenta, and a selected one keeps the
+    // selection colour over both (EDIT_MODE_SKIN_DESIGN.md §4.3).
+    let marked = (c.state & (kMeshElementSelected | kMeshElementHovered)) != 0u;
+    if (!marked && (c.state & kMeshElementFlagged) != 0u)
+        fill = float4(0.95, 0.20, 0.85, fill.a);
+    else if (!marked && (c.state & kMeshElementLocked) != 0u)
+        fill = float4(0.55, 0.55, 0.58, fill.a * 0.8);
     // A ring of the opposite brightness keeps a dot readable on any surface.
     let luma = dot(fill.rgb, float3(0.2126, 0.7152, 0.0722));
     let rim = (luma > 0.5) ? float4(0, 0, 0, fill.a) : float4(1, 1, 1, fill.a);
@@ -301,6 +526,9 @@ MeshOverlayVSOut MeshOverlayDot(MeshOverlayData d, MeshOverlayCorner c, float4 c
     o.position = MeshOverlayPixelToClip(d, clip.xy / clip.w * d.viewport.xy + offset, clip);
     o.color = MeshOverlayOut(d, fill);
     o.rim = MeshOverlayOut(d, rim);
+    o.weight = 0;
+    o.posed = float3(0, 0, 0);
+    o.rest = float3(0, 0, 0);
     o.shape = float4(offset, radius + 0.5, 2);
     o.facet = float3(0, 0, 0);
     return o;
@@ -318,11 +546,22 @@ public MeshOverlayVSOut MeshOverlayVertexStage<S : IMeshOverlaySkin>(MeshOverlay
     // call, and a skinning loop inlined once per element kind is more than it
     // will unroll.
     float4 clip[2];
+    uint vertexState[2];
+    MeshOverlayVertex vertex[2];
     [unroll]
     for (int k = 0; k < 2; ++k)
     {
-        uint vertexState;
-        clip[k] = S.ClipPosition(MeshOverlayFetch(d, c.vertex[k], vertexState));
+        vertex[k] = MeshOverlayFetch(d, c.vertex[k], vertexState[k]);
+        clip[k] = S.ClipPosition(vertex[k]);
+    }
+
+    if ((d.ctl.y & kMeshOverlayWeightFaces) != 0u && d.ctl.x == kMeshOverlayFaces)
+    {
+        let stretchView = (d.ctl.w & kWeightViewModeMask) == kWeightViewStretch;
+        let posed = stretchView ? S.PosedPosition(vertex[0]) : float3(0, 0, 0);
+        // The vertex's own state, plus the geoset's mark: the face's state
+        // says nothing about what skins this corner.
+        return MeshOverlayWeightFace(d, vertex[0], vertexState[0] | d.ctl.z, posed, clip[0]);
     }
 
     switch (d.ctl.x)
@@ -331,6 +570,14 @@ public MeshOverlayVSOut MeshOverlayVertexStage<S : IMeshOverlaySkin>(MeshOverlay
     case kMeshOverlayEdges: return MeshOverlayEdge(d, c, clip[0], clip[1]);
     default: return MeshOverlayDot(d, c, clip[0]);
     }
+}
+
+// -50% blue, rest white, +100% red (EDIT_MODE_SKIN_DESIGN.md §4.2).
+float3 MeshOverlayStretchColour(float stretch)
+{
+    let t = saturate(stretch < 0.0 ? 0.5 + stretch : 0.5 + stretch * 0.5);
+    return (t < 0.5) ? lerp(float3(0.20, 0.35, 0.95), float3(1, 1, 1), t / 0.5)
+                     : lerp(float3(1, 1, 1), float3(0.95, 0.20, 0.20), (t - 0.5) / 0.5);
 }
 
 // A see-through face: thin face-on and dense edge-on, as an X-ray is, so the
@@ -348,9 +595,36 @@ float4 psMeshOverlay(MeshOverlayVSOut input) : SV_Target
     // neighbouring pixels is undefined, and WGSL will not compile one.
     let across = ddx(input.facet);
     let down = ddy(input.facet);
+    // How far this pixel's neighbourhood spans posed against at rest: the
+    // square root of the area ratio, which is the edge ratio for any uniform
+    // stretch and the mean of the two for a shear.
+    let posedArea = length(cross(ddx(input.posed), ddy(input.posed)));
+    let restArea = length(cross(ddx(input.rest), ddy(input.rest)));
+    let stretch = (restArea > 1e-12) ? sqrt(posedArea / restArea) - 1.0 : 0.0;
+
+    if (input.shape.w > 3.5)
+    {
+        // A Stretch face: the colour is this pixel's own measurement.
+        return float4(MeshOverlayStretchColour(stretch), input.color.a);
+    }
 
     if (input.shape.w < 0.5)
+    {
+        // Iso-lines every 0.1 of the Bone view's weight, a pixel wide whatever
+        // the zoom: a harsh transition shows as lines packed together
+        // (EDIT_MODE_SKIN_DESIGN.md §4.2).
+        if (input.weight > 0.0)
+        {
+            let band = input.weight * 10.0;
+            let width = max(fwidth(band), 1e-5);
+            let line = abs(frac(band) - 0.5) / width;
+            let contour = 1.0 - saturate(line - 0.5);
+            if (contour > 0.0)
+                return float4(lerp(input.color.rgb, float3(0.05, 0.05, 0.05), contour * 0.75),
+                              max(input.color.a, contour * 0.6));
+        }
         return input.color;
+    }
 
     if (input.shape.w > 2.5)
     {

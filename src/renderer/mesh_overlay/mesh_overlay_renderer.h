@@ -77,6 +77,11 @@ public:
     void Release();
 
 private:
+    void ReleaseSlots();
+
+public:
+
+private:
     struct PsoKey {
         u64 vs = 0;
         u32 pass = 0;
@@ -101,11 +106,19 @@ private:
     // Packs the geoset's element buffer when its states, its topology or its
     // deform moved. False when the geoset has nothing to draw from.
     bool Prepare(const render_detail::RenderableView& view, i32 geoIdx);
+    // The weight views' slot table for this draw, uploaded when the actor's
+    // has moved: the actor's on palette Path A, the geoset's on Path B, and a
+    // table of zeroes for every draw with no weight view
+    // (EDIT_MODE_SKIN_DESIGN.md §4.1). Never Invalid once the device is up, so
+    // t18 is always bound.
+    gfx::BufferHandle SlotTableFor(const render_detail::RenderableView& view, i32 geoIdx);
 
     RenderService& rs_;
     bool initTried_ = false;
     gfx::ShaderHandle ps_ = gfx::ShaderHandle::Invalid;
     gfx::BufferHandle cb_ = gfx::BufferHandle::Invalid;
+    // What a draw with no weight view binds at t18: 1 KB of zeroes, made once.
+    gfx::BufferHandle zeroSlots_ = gfx::BufferHandle::Invalid;
     std::map<PsoKey, gfx::PipelineHandle> psos_;
 
     core::DebugFrame frame_;

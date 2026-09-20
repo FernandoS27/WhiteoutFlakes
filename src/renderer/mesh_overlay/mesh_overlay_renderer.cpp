@@ -63,7 +63,14 @@ void MeshOverlayRenderer::Init() {
     });
 }
 
+void MeshOverlayRenderer::ReleaseSlots() {
+    if (auto* gfxDev = rs_.Pipeline().Gfx())
+        gfxDev->Destroy(zeroSlots_);
+    zeroSlots_ = gfx::BufferHandle::Invalid;
+}
+
 void MeshOverlayRenderer::Release() {
+    ReleaseSlots();
     auto* gfxDev = rs_.Pipeline().Gfx();
     if (!gfxDev)
         return;
@@ -170,7 +177,8 @@ bool MeshOverlayRenderer::Prepare(const render_detail::RenderableView& view, i32
     if (state.geosets.size() != rm.gpuGeosets.size())
         state.geosets.resize(rm.gpuGeosets.size());
     auto& g = state.geosets[static_cast<usize>(geoIdx)];
-    if (g.source == source && g.revision == state.revision && !geo.deformActive &&
+    const u64 revision = state.RevisionOf(geo.geosetId);
+    if (g.source == source && g.revision == revision && !geo.deformActive &&
         g.elements != gfx::BufferHandle::Invalid)
         return true;
 
@@ -263,10 +271,58 @@ bool MeshOverlayRenderer::Prepare(const render_detail::RenderableView& view, i32
     gfxDev->UnmapBuffer(g.elements);
 
     g.source = source;
-    g.revision = state.revision;
+    g.revision = revision;
     g.layout = layout;
     g.markedFaces = states && core::AnyMarkedFace(*states);
     return true;
+}
+
+gfx::BufferHandle MeshOverlayRenderer::SlotTableFor(const render_detail::RenderableView& view,
+                                                   i32 geoIdx) {
+    auto* gfxDev = rs_.Pipeline().Gfx();
+    if (!gfxDev)
+        return gfx::BufferHandle::Invalid;
+    const auto makeTable = [&](gfx::BufferHandle& handle, const core::WeightSlotTable& table) {
+        if (handle == gfx::BufferHandle::Invalid) {
+            handle = gfxDev->CreateBuffer({
+                .size = sizeof(core::WeightSlotTable),
+                .elementStride = sizeof(u32),
+                .usage = gfx::BufferUsage::ShaderResource | gfx::BufferUsage::CpuWritable,
+                .ringSlotsHint = 2,
+            });
+        }
+        if (handle == gfx::BufferHandle::Invalid)
+            return;
+        if (void* mapped = gfxDev->MapBuffer(handle)) {
+            std::memcpy(mapped, table.slots, sizeof(table.slots));
+            gfxDev->UnmapBuffer(handle);
+        }
+    };
+
+    auto& rm = *view.model;
+    auto& overlay = rm.overlay;
+    const bool wanted = frame_.overlay.weights && overlay.weightView.On();
+    if (wanted && static_cast<usize>(geoIdx) < rm.gpuGeosets.size()) {
+        if (!overlay.slotsBuilt)
+            rs_.BuildWeightSlots(rm);
+        auto& g = overlay.geosets[static_cast<usize>(geoIdx)];
+        const i32 geosetId = rm.gpuGeosets[static_cast<usize>(geoIdx)].geosetId;
+        const auto perGeoset = overlay.geosetSlots.find(geosetId);
+        const core::WeightSlotTable& table =
+            perGeoset != overlay.geosetSlots.end() ? perGeoset->second : overlay.actorSlots;
+        // The table is small and changes rarely; it is rewritten whenever the
+        // view moves rather than tracked per bit.
+        const u64 revision = overlay.revision + (overlay.weightView.node + 1);
+        if (g.slots == gfx::BufferHandle::Invalid || g.slotRevision != revision) {
+            makeTable(g.slots, table);
+            g.slotRevision = revision;
+        }
+        if (g.slots != gfx::BufferHandle::Invalid)
+            return g.slots;
+    }
+    if (zeroSlots_ == gfx::BufferHandle::Invalid)
+        makeTable(zeroSlots_, core::WeightSlotTable{});
+    return zeroSlots_;
 }
 
 void MeshOverlayRenderer::Emit(gfx::IGFXCommandList* cmd, const OverlayDraw& draw) {
@@ -319,7 +375,13 @@ void MeshOverlayRenderer::Emit(gfx::IGFXCommandList* cmd, const OverlayDraw& dra
         colourView, view->teamColor, background_, linearColours ? exposure_ : 0.0f);
 
     cmd->BindShaderResource(gfx::ShaderStage::Vertex, 17, g.elements);
+    // Every overlay draw binds a table at t18, so no product ever reads an
+    // unbound slot: this actor's on palette Path A, this geoset's on Path B,
+    // or one of zeroes (EDIT_MODE_SKIN_DESIGN.md §4.1).
+    cmd->BindShaderResource(gfx::ShaderStage::Vertex, 18, SlotTableFor(*view, draw.geoIdx));
 
+    bool weightFaces = false;
+    bool weightDots = false;
     auto issue = [&](core::MeshOverlayPass pass, bool markedOnly, u32 vertexCount) {
         if (vertexCount == 0)
             return;
@@ -348,8 +410,15 @@ void MeshOverlayRenderer::Emit(gfx::IGFXCommandList* cmd, const OverlayDraw& dra
                        (markedOnly && !faces ? core::kMeshOverlayMarkedEdgesOnly : 0u) |
                        (style.shaded ? core::kMeshOverlayShadeFaces : 0u) |
                        (linearColours ? core::kMeshOverlayColorsLinear : 0u) |
-                       (pullFaces && faces ? core::kMeshOverlayPullFaces : 0u);
+                       (pullFaces && faces ? core::kMeshOverlayPullFaces : 0u) |
+                       (weightFaces && faces ? core::kMeshOverlayWeightFaces : 0u) |
+                       (weightDots && pass == core::MeshOverlayPass::Vertices
+                            ? core::kMeshOverlayWeightDots
+                            : 0u);
             c->mark = mark;
+            c->weightView = (weightFaces && faces) || weightDots
+                                ? core::PackWeightView(view->model->overlay.weightView)
+                                : 0u;
             c->vertexBase = g.layout.vertexBase;
             c->edgeBase = g.layout.edgeBase;
             c->faceBase = g.layout.faceBase;
@@ -381,6 +450,25 @@ void MeshOverlayRenderer::Emit(gfx::IGFXCommandList* cmd, const OverlayDraw& dra
         issue(core::MeshOverlayPass::Edges, true, g.layout.edgeCount * 6);
     if (style.vertices)
         issue(core::MeshOverlayPass::Vertices, false, g.layout.vertexCount * 6);
+
+    // The weight view, over whatever the geometry mode drew: the faces tinted
+    // by what skins them, and a dot per vertex for the element states
+    // (EDIT_MODE_SKIN_DESIGN.md §4.4). Its own passes, so a see-through frame
+    // keeps its shaded faces underneath.
+    if (style.weights && view->model->overlay.weightView.On() && !draw.ghost) {
+        weightFaces = true;
+        style.occluded = true;
+        style.translucent = true;
+        issue(core::MeshOverlayPass::Faces, false, g.layout.faceCount * 3);
+        weightFaces = false;
+        // The dots say what each vertex IS (§4.3); which of them get one is
+        // §2.5's Points setting, which the shader reads off the packed view.
+        if (!style.vertices && view->model->overlay.weightView.points != core::WeightPoints::None) {
+            weightDots = true;
+            issue(core::MeshOverlayPass::Vertices, false, g.layout.vertexCount * 6);
+            weightDots = false;
+        }
+    }
 }
 
 } // namespace whiteout::flakes::renderer::mesh_overlay

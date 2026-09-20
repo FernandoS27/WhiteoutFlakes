@@ -89,6 +89,8 @@ int main(int argc, char* argv[]) {
         return wf::harness::RunMultiSceneTest(gate);
     case wf::cli::RunMode::ChildModelCheck:
         return wf::harness::RunChildModelCheck(gate);
+    case wf::cli::RunMode::LiveSkinCheck:
+        return wf::harness::RunLiveSkinCheck(gate);
     case wf::cli::RunMode::ParticleDiff:
         return wf::harness::RunParticleDiff(gate, options.particleDiffOptions);
     default:

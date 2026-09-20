@@ -411,3 +411,53 @@ TEST_CASE("Marks in an HDR scene come out of the tonemap in their own hue",
         CHECK(a.selected[k] == b.selected[k]);
     }
 }
+
+// ---------------------------------------------------------------------------
+// The weight views (EDIT_MODE_SKIN_DESIGN.md §4)
+// ---------------------------------------------------------------------------
+
+TEST_CASE("the weight view rides the last reserved word", "[overlay][skin]") {
+    // ctl.w in the shader, which nothing else reads: the Mesh workspace took
+    // ctl.z for the geoset mark and this is the word left.
+    CHECK(offsetof(MeshOverlayCbData, weightView) == 3 * sizeof(u32));
+    CHECK(offsetof(MeshOverlayCbData, vertexBase) == 4 * sizeof(u32));
+    CHECK(MeshOverlayCbData{}.weightView == 0u);
+}
+
+TEST_CASE("the two new element states are bits nothing else uses", "[overlay][skin]") {
+    CHECK(kMeshElementLocked == 8u);
+    CHECK(kMeshElementFlagged == 16u);
+    for (const u8 older : {kMeshElementSelected, kMeshElementHovered, kMeshElementHidden}) {
+        CHECK((older & kMeshElementLocked) == 0);
+        CHECK((older & kMeshElementFlagged) == 0);
+    }
+    // A locked or flagged vertex is not hidden, and an edge does not inherit
+    // either: they are per vertex, and an edge has no lock of its own.
+    MeshElementStates states;
+    const u32 ids[] = {1};
+    SetMeshElementFlags(states, MeshElementKind::Vertex, 4, ids, kMeshElementLocked,
+                        kMeshElementLocked);
+    MeshEdge edge;
+    edge.a = 0;
+    edge.b = 1;
+    CHECK((MeshEdgeState(edge, states) & kMeshElementHidden) == 0);
+    CHECK_FALSE(AnyMarkedElement(states));
+}
+
+TEST_CASE("the weights style draws whatever the view is", "[overlay][skin]") {
+    MeshOverlayStyle style;
+    CHECK_FALSE(style.Any());
+    style.weights = true;
+    CHECK(style.Any());
+    // It is not a marks-only style: that one draws a mark's outline and skips
+    // every unmarked geoset, and a weight view covers the whole model.
+    CHECK_FALSE(style.MarksOnly());
+    // And nor is it beside marks, which is the usual case — the Skin workspace
+    // selects points AND shows the heat. Marks-only there would skip every
+    // geoset with nothing selected in it, and its heat would not be drawn.
+    style.marks = true;
+    CHECK_FALSE(style.MarksOnly());
+    // Marks without it still are.
+    style.weights = false;
+    CHECK(style.MarksOnly());
+}

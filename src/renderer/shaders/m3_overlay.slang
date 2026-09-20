@@ -21,6 +21,12 @@ struct M3OverlayRigid : IMeshOverlaySkin
         float4 worldPos, viewPos;
         return M3ClipPosition(v.position, worldPos, viewPos);
     }
+    // The Stretch view compares this against the record's rest position, so it
+    // is the skinned position in the same space (EDIT_MODE_SKIN_DESIGN.md §4.2).
+    static float3 PosedPosition(MeshOverlayVertex v)
+    {
+        return v.position;
+    }
 };
 
 struct M3OverlaySkinned : IMeshOverlaySkin
@@ -32,6 +38,13 @@ struct M3OverlaySkinned : IMeshOverlaySkin
                     tan);
         float4 worldPos, viewPos;
         return M3ClipPosition(pos, worldPos, viewPos);
+    }
+    static float3 PosedPosition(MeshOverlayVertex v)
+    {
+        float3 pos, nrm, tan;
+        M3SkinBasis(v.position, float3(0, 0, 1), float3(1, 0, 0), v.weights, v.indices, pos, nrm,
+                    tan);
+        return pos;
     }
 };
 

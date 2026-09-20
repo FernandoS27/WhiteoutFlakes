@@ -18,6 +18,7 @@
 namespace whiteout::flakes {
 
 class MeshOverlay;
+class SkinOverlay;
 struct UiContext;
 namespace edit {
 class EditSession;
@@ -25,7 +26,7 @@ class EditSession;
 
 class ViewportMenu {
 public:
-    ViewportMenu(UiContext& ctx, MeshOverlay& meshOverlay);
+    ViewportMenu(UiContext& ctx, MeshOverlay& meshOverlay, SkinOverlay& skinOverlay);
 
     /// The label and, once it is clicked, its menu. Before the node overlay, so
     /// the overlay sees the label's claim on the mouse.
@@ -37,7 +38,7 @@ public:
     }
 
     /// A submenu the `--ui-shot` harness holds open under the menu.
-    enum class ShotSubmenu { None, Nodes, Geosets };
+    enum class ShotSubmenu { None, Nodes, Geosets, Weights };
 
     /// The `--ui-shot` harness: hold the menu open — re-requested every frame,
     /// because a window appearing takes focus and closes popups — and
@@ -71,13 +72,20 @@ private:
     void BuildPhysics();
     /// The node markers' filters, which gate picking as well.
     void BuildNodes();
+    /// Weights ▸ (EDIT_MODE_SKIN_DESIGN.md §2.5): the view, its contours and
+    /// opacity, the dots, and what a click selects.
+    void BuildWeights();
     void BuildGraphics();
     /// The session whose node bodies the view draws: the Nodes or Animations
     /// workspace's, or null anywhere else.
     edit::EditSession* NodesShown();
+    /// The session while the Skin workspace is up, which is the only place
+    /// Weights ▸ appears; null otherwise.
+    edit::EditSession* WeightsShown();
 
     UiContext& ctx_;
     MeshOverlay& meshOverlay_;
+    SkinOverlay& skinOverlay_;
     std::string label_;
     bool showViewCube_ = true;
     bool shotHold_ = false;
