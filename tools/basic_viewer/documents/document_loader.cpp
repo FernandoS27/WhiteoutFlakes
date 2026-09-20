@@ -298,8 +298,26 @@ bool DocumentLoader::LoadModelInto(Document& doc, const fs::path& path) {
         // model's frame is chosen by the product its magic names.
         ApplyRenderMode(RenderMode::SD);
     } else {
-        const RenderMode probed = ProbeWc3RenderMode(path);
-        ApplyRenderMode(forceHd_ ? RenderMode::HD : probed);
+        // A storage-internal path (the CLI and File ▸ Open both accept one)
+        // has no file on disk to parse, so the disk probe fails it into SD and
+        // everything below reads through the wrong overlay. Probe it through
+        // the provider the document reads, the way the storage-browser open
+        // already does.
+        const std::string pathUtf8 = io::PathToUtf8(path);
+        const bool inStorage = io::HasWc3ModChain(pathUtf8);
+        const RenderMode probed = inStorage ? ProbeWc3RenderMode(session_.Provider(), pathUtf8)
+                                            : ProbeWc3RenderMode(path);
+        const RenderMode mode = forceHd_ ? RenderMode::HD : probed;
+        ApplyRenderMode(mode);
+        // The mode alone cannot say Definitive — SetRenderMode forwards
+        // Classic or Reforged and nothing else — and the tier is what decides
+        // WHICH bytes every dependent read resolves to. Without this a `_de`
+        // model opened by path latches Reforged for its `.pkb` effects, its
+        // attachment models and its textures, and fetches `_hd`'s copy of each
+        // of the 812 paths the two tiers share. A loose file on disk names no
+        // overlay, so it leaves the tier alone.
+        if (inStorage)
+            service_.Scene().SetArtTier(io::Wc3TierForModel(pathUtf8, mode == RenderMode::HD));
     }
 
     service_.Loader().RequestClearAll();
@@ -323,6 +341,16 @@ bool DocumentLoader::LoadEffectInto(Document& doc, const fs::path& path) {
     // PopcornFX is Reforged-only content: always HD, whatever the previous
     // document or the Reforged Graphics toggle.
     ApplyRenderMode(RenderMode::HD);
+    // An effect has no material layers to probe, so its tier is where it lives
+    // — and in 3.0.0 that is usually `_de`, which ships 1,232 of the install's
+    // 2,165 `.pkb` files. It matters even for an effect opened on its own: the
+    // diffuse paths inside one are spelled `_DE.w3mod/Textures/...`, the prefix
+    // is stripped before the read, and the tier is all that is left to send the
+    // retry back to the overlay it came from.
+    const std::string effPath = io::PathToUtf8(path);
+    if (const auto effTier = io::Wc3TierOfPath(effPath);
+        effTier && *effTier != Wc3ArtTier::Classic)
+        service_.Scene().SetArtTier(*effTier);
     // Textures the effect references resolve against its own directory.
     service_.Scene().SetPE1BasePath(path.parent_path());
 

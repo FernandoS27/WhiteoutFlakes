@@ -86,16 +86,30 @@ endif()
 set(_excluded_dirs
     "/src/renderer/imgui/"      # needs externals/imgui
     "/src/gfx/metal/"           # needs the macOS SDK; .mm anyway
-    # M2 / M3 support is gated on WDX_ENABLE_M2 / WDX_ENABLE_M3 in the real
-    # build, and needs WhiteoutLib's m2/m3 parsers — which the exclusions
-    # further down deliberately drop, because the renderer reads MDX only.
-    # A glob has no gate, so without these the vendored build would sweep in
-    # sources that cannot compile against the parsers it is not vendoring.
-    # Drop them together or not at all.
+    # M2 / M3 / D3 support is gated on WDX_ENABLE_M2 / _M3 / _D3 in the real
+    # build, and needs WhiteoutLib's m2/m3 parsers and client-database
+    # reader — which the exclusions further down deliberately drop, because
+    # the renderer reads MDX only. A glob has no gate, so without these the
+    # vendored build would sweep in sources that cannot compile against the
+    # parsers it is not vendoring. Drop them together or not at all.
+    #
+    # One directory per format and host, which is how the real build groups
+    # them: WoW reaches .m2, Heroes/SC2 reaches .m3, Diablo III its own
+    # actors, and src/io/<fmt>/ is the loader half of each.
     "/src/renderer/profiles/wow/"
     "/src/renderer/profiles/sc2_heroes/"
+    "/src/renderer/profiles/diablo3/"
     "/src/io/m2/"
     "/src/io/m3/"
+    "/src/io/d3/"
+    "/src/io/wow/"
+    # Snowball is the rigid-body/cloth engine, an add_subdirectory library
+    # with its own include root (`#include <snowball/...>`) that the real
+    # build only configures when one of the three formats above is on —
+    # physics reaches the renderer through their profiles and nowhere else.
+    # Globbed in without that include root, every file fails on its own
+    # first line.
+    "/src/renderer/physics/snowball/"
 )
 if(NOT WFS_ENABLE_WEBGPU)
     list(APPEND _excluded_dirs "/src/gfx/webgpu/")
@@ -111,6 +125,13 @@ foreach(_dir IN LISTS _excluded_dirs)
     list(FILTER _flakes_src EXCLUDE REGEX "${_dir}")
     list(FILTER _wlib_src   EXCLUDE REGEX "${_dir}")
 endforeach()
+
+# Two more format-gated files, which sit in directories that are otherwise
+# unconditional and so cannot be dropped by directory: the Diablo III
+# attachment pool lives beside the shared effect pools, and the .m3
+# deferred-light service beside SC2 code that is not gated at all.
+list(FILTER _flakes_src EXCLUDE REGEX "d3_attachment_pool\\.cpp$")
+list(FILTER _flakes_src EXCLUDE REGEX "m3_deferred_light_service\\.cpp$")
 
 # WhiteoutLib's storage headers `#error` unless their feature macro is set,
 # so every TU that reaches them has to go. Consumers guard their includes
@@ -132,12 +153,34 @@ list(FILTER _wlib_src EXCLUDE REGEX "mpq_file_system\\.cpp$")
 # upstream default (WHITEOUT_USE_ZLIBNG=OFF) and needs no external header.
 list(FILTER _wlib_src EXCLUDE REGEX "deflate_zlibng\\.cpp$")
 
-# WhiteoutLib parses MDX, M2, M3 and WEM. The renderer reads MDX only —
-# nothing under src/ mentions the others — so the rest are dropped. Worth
-# ~30 translation units off every consumer's build.
-foreach(_fmt "/models/m2/" "/models/m3/" "/models/wem/")
-    list(FILTER _wlib_src EXCLUDE REGEX "${_fmt}")
-endforeach()
+# WhiteoutLib's model parsers are all vendored, and that is not an oversight.
+#
+# WEM is not droppable: `src/io/wem/` is unconditional in the real build and
+# `ModelLoader::TrySpawnForeign` tries WEM before anything else —
+# deliberately, because WhiteoutLib carries the module whatever the rest of
+# the build enables (see model_loader.h). Excluding it compiled fine and
+# failed at link with 38 unresolved WEM symbols, which only a consumer
+# *binary* discovers: a static library links nothing, so the crate's own
+# `cargo build` never saw it.
+#
+# And WEM brings the M2 and M3 parsers with it, however little the renderer
+# here reads them. `converter_registry.cpp` defines `FormatConverter`'s base
+# methods *and* `RegisterBuiltinConverters`, so a vtable for any converter
+# pulls that object in, and it names every converter — which is how asking
+# for `MdxConverter` ends up needing `m2::Writer` and `m3::Parser`. The
+# flakes side gates its own M2/M3/D3 arms behind WDX_ENABLE_*; the library
+# side is one object graph and cannot be sliced from out here.
+#
+# Cost: ~78 translation units, i.e. a consumer's build goes from roughly
+# three minutes to four. Splitting `FormatConverter` out of the registry
+# upstream would let this drop the two parsers again.
+
+# The client-database reader (DB2/WDB/WDBC) is gated on
+# WHITEOUT_ENABLE_DATABASE upstream, and <whiteout/database/types.h>
+# `#error`s without it. Only the .m2 path reads client databases — that is
+# where WoW's appearance and skin tables come from — so it goes with the
+# format that needs it.
+list(FILTER _wlib_src EXCLUDE REGEX "/database/")
 
 # whiteout/sno/ (Diablo asset naming) looks equally droppable, and isn't:
 # the CASC layer's d3_root.cpp / d4_root.cpp link against it

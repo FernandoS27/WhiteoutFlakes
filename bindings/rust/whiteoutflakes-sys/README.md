@@ -17,7 +17,7 @@ minutes.
 | Feature | Effect |
 |---|---|
 | `d3d11` *(default)* | D3D11 backend + its shader pack (~1 MB) |
-| `d3d12` | D3D12 backend + its shader pack (~9 MB) |
+| `d3d12` | D3D12 backend + its shader pack (~11 MB, split over two crates) |
 | `vulkan` | Vulkan backend; needs a Vulkan SDK on the build machine |
 | `metal` | Metal shader pack only — the backend's Objective-C++ sources are not vendored, so `GfxApi::Metal` will not initialise. The build script warns. |
 | `casc` | CASC storage, so assets resolve out of an installed Warcraft III; needs CascLib |

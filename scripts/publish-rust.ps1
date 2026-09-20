@@ -44,13 +44,55 @@ function Test-AlreadyPublished([string]$name, [string]$version) {
     return $false
 }
 
+# Estimated .crate size for a crate cargo cannot package yet, so that a pack
+# crate whose chunks are unpublished is still measured before anything is
+# uploaded — the remainder a pack keeps is exactly what the 10 MiB check is
+# for, and it is the one part a deferred run would not see.
+#
+# `cargo package --list` resolves nothing, so it answers while the pinned
+# chunks are still missing from the registry. Summing each file's gzip size
+# is a few percent under the real tarball (one stream over a tar, so it can
+# share a window across files) and reads high-entropy shader blobs where
+# there is nothing to share anyway.
+function Measure-PackageEstimate([string]$crate) {
+    $dir = Join-Path $rustDir $crate
+    $prevEap = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    $listed = & cargo package -p $crate --list --allow-dirty 2>$null
+    $ErrorActionPreference = $prevEap
+    if ($LASTEXITCODE -ne 0) { return $null }
+
+    $total = 0
+    foreach ($rel in $listed) {
+        $f = Join-Path $dir $rel
+        if (-not (Test-Path $f -PathType Leaf)) { continue }   # generated into the tarball
+        $bytes = [System.IO.File]::ReadAllBytes($f)
+        $ms = New-Object System.IO.MemoryStream
+        # leaveOpen, because the gzip footer is only written on Dispose and
+        # disposing the compressor would close the stream we are measuring.
+        $gz = New-Object System.IO.Compression.GZipStream(
+            $ms, [System.IO.Compression.CompressionLevel]::Optimal, $true)
+        $gz.Write($bytes, 0, $bytes.Length)
+        $gz.Dispose()
+        $total += $ms.Length
+        $ms.Dispose()
+    }
+    return $total / 1MB
+}
+
 $repoRoot = Split-Path -Parent $PSScriptRoot
 $rustDir  = Join-Path $repoRoot "bindings/rust"
 
-# Dependency order: shader packs, then sys, then the safe wrapper.
+# Dependency order: shader chunks, then the pack crates that pin them, then
+# sys, then the safe wrapper. A pack crate cannot be packaged at all until
+# the chunks it pins are on crates.io, so the chunks come first here for the
+# same reason the packs come before sys.
 $order = @(
     "whiteoutflakes-shaders-d3d11",
+    "whiteoutflakes-shaders-d3d12-p2",
     "whiteoutflakes-shaders-d3d12",
+    "whiteoutflakes-shaders-vulkan-p2",
+    "whiteoutflakes-shaders-vulkan-p3",
     "whiteoutflakes-shaders-vulkan",
     "whiteoutflakes-shaders-metal",
     "whiteoutflakes-shaders-webgpu",
@@ -100,8 +142,22 @@ try {
             # together hits the second on the wrapper.
             if (($out -match "no matching package named") -or
                 ($out -match "candidate versions found which didn't match")) {
-                Write-Host ("  {0,-32} deferred (dependencies not yet on crates.io)" -f $crate) `
-                    -ForegroundColor DarkGray
+                $est = Measure-PackageEstimate $crate
+                if ($null -eq $est) {
+                    Write-Host ("  {0,-32} deferred (dependencies not yet on crates.io)" -f $crate) `
+                        -ForegroundColor DarkGray
+                    continue
+                }
+                if ($est -gt 10) {
+                    Write-Host ("  {0,-32} {1,6:N2} MiB  OVER LIMIT (estimated)" -f $crate, $est) `
+                        -ForegroundColor Red
+                    throw "$crate would exceed the 10 MiB crates.io limit. Move bundles " +
+                          "into a chunk crate (or add one) in scriptsendor-rust.ps1's " +
+                          "`$shaderCrates, bump the crates that move, and re-stage."
+                }
+                $colour = if ($est -gt 9) { "Yellow" } else { "DarkGray" }
+                Write-Host ("  {0,-32} {1,6:N2} MiB  deferred, estimated" -f $crate, $est) `
+                    -ForegroundColor $colour
                 continue
             }
             throw "cargo package failed for $crate"
@@ -112,9 +168,9 @@ try {
         $mib = $file.Length / 1MB
         if ($mib -gt 10) {
             Write-Host ("  {0,-32} {1,6:N2} MiB  OVER LIMIT" -f $crate, $mib) -ForegroundColor Red
-            throw "$crate exceeds the 10 MiB crates.io limit. Either split the " +
-                  "pack further (by shader stage) or ask the crates.io team to " +
-                  "raise the cap for it."
+            throw "$crate exceeds the 10 MiB crates.io limit. Move bundles into " +
+                  "a chunk crate (or add one) in scriptsendor-rust.ps1's " +
+                  "`$shaderCrates, bump the crates that move, and re-stage."
         }
         # DXIL and SPIR-V barely compress, so those packs sit close to the
         # cap already — a handful of new shaders would push them over.

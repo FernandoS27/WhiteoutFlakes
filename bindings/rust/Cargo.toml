@@ -5,7 +5,10 @@ members = [
     "whiteoutflakes-sys",
     "whiteoutflakes-shaders-d3d11",
     "whiteoutflakes-shaders-d3d12",
+    "whiteoutflakes-shaders-d3d12-p2",
     "whiteoutflakes-shaders-vulkan",
+    "whiteoutflakes-shaders-vulkan-p2",
+    "whiteoutflakes-shaders-vulkan-p3",
     "whiteoutflakes-shaders-metal",
     "whiteoutflakes-shaders-webgpu",
 ]

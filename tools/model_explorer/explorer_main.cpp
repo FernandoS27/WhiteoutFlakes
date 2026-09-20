@@ -405,6 +405,14 @@ int main(int argc, char* argv[]) {
         renderer.SceneAt(sid).SetPE1BasePath(ap.parent_path());
         const bool isEffect = cascRenderPath.find(".pkb") != std::string::npos ||
                               cascRenderPath.find(".pkfx") != std::string::npos;
+        // Before the spawn, for the reason ThumbnailPool::LoadCell arms it
+        // there: staging acquires a slot for every `.pkb`, attachment model and
+        // texture the model names, stamped with the scene's tier, and the
+        // truing-up below comes too late to move them. An overlay path only —
+        // a chain-less one keeps whatever the caller set.
+        if (const auto pathTier = wf::io::Wc3TierOfPath(cascRenderPath);
+            pathTier && *pathTier != wf::Wc3ArtTier::Classic)
+            renderer.SceneAt(sid).SetArtTier(*pathTier);
         wf::renderer::model::Actor* hero =
             isEffect ? renderer.Loader().SpawnUnitFromSource(
                            std::make_shared<wf::renderer::model::CornEffectSource>(cascRenderPath))

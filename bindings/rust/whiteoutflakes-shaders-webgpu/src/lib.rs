@@ -9,7 +9,8 @@
 
 use std::path::PathBuf;
 
-/// Root of this pack. Contains `shaders/webgpu/<stage>/<name>.bls`.
-pub fn pack_dir() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("pack")
+/// Every root this pack is spread across — one of them here, because this
+/// pack fits in a single crate. Contains `shaders/webgpu/<stage>/<name>.bls`.
+pub fn pack_dirs() -> Vec<PathBuf> {
+    vec![PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("pack")]
 }

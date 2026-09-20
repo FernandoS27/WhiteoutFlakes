@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: BSD-3-Clause
+[package]
+name        = "whiteoutflakes-shaders-vulkan-p2"
+description = "WhiteoutFlakes BLS shader pack — Vulkan (SPIR-V), chunk 2 of the split pack."
+keywords    = ["warcraft", "shaders", "graphics"]
+categories  = ["game-development", "rendering"]
+include     = ["src/**/*.rs", "pack/**", "README.md"]
+# Pinned, not inherited: the packs are prebuilt shader blobs that only
+# change when the shaders do, so they stay put while the crates around
+# them move. A chunk moves in lockstep with the pack crate that owns it,
+# which pins this one exactly.
+version                = "0.3.0"
+edition.workspace      = true
+rust-version.workspace = true
+license.workspace      = true
+authors.workspace      = true
+repository.workspace   = true
+
+[dependencies]

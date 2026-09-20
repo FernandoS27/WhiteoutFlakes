@@ -241,11 +241,21 @@ void FrameTicker::EvaluateActorTree(f32 dt) {
     }
 }
 
-void FrameTicker::SilenceCornEmittersRec(Actor& actor) {
+void FrameTicker::HideSubtreeRec(Actor& actor) {
     rs_.CornEffects().SetOwningAgentVisibilityForModel(actor.handle, false);
     for (u32 ch : actor.children) {
-        if (auto* c = rs_.Scene().Actors().Find(ch))
-            SilenceCornEmittersRec(*c);
+        auto* c = rs_.Scene().Actors().Find(ch);
+        if (!c)
+            continue;
+        // Every driver that writes a child's parentVisibility lives in the
+        // evaluation this subtree just skipped, so the hide has to be pushed
+        // down by hand: a descendant would otherwise keep whatever it last
+        // read — 1.0 for one spawned under an already-hidden parent — and draw
+        // straight through its hidden owner. Only mattered once attachments
+        // began nesting (ModelLoader::SpawnChild), because before that no
+        // actor had a grandchild to leave behind.
+        c->parentVisibility = 0.0f;
+        HideSubtreeRec(*c);
     }
 }
 
@@ -253,11 +263,11 @@ void FrameTicker::EvaluateActorTreeRec(Actor& actor, const ActorEvalContext& ctx
                                        i32 ancestorClock,
                                        std::span<const Matrix44f> parentBones) {
     if (actor.IsChild() && actor.parentVisibility <= 0.02f) {
-        // Hidden subtree: still tell descendants' corn fx emitters they're
-        // invisible so they don't keep playing on stale state. Other
-        // per-frame work (animation eval, particle sim, ribbon sim) is
-        // already gated elsewhere on parentVisibility.
-        SilenceCornEmittersRec(actor);
+        // Hidden subtree: push the hide down to every descendant and tell
+        // their corn fx emitters they're invisible so nothing keeps playing on
+        // stale state. Other per-frame work (animation eval, particle sim,
+        // ribbon sim) is already gated elsewhere on parentVisibility.
+        HideSubtreeRec(actor);
         return;
     }
 

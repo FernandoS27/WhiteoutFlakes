@@ -626,6 +626,19 @@ Actor* ModelLoader::SpawnChild(Actor& parent, ActorRole role, std::shared_ptr<Mo
     rs_.Scene().Actors().All()[childH] = std::move(child);
     if (role == ActorRole::PE1)
         rs_.Scene().IncrementPE1Instances();
+
+    // A child carries attachments of its own, and the top-level spawn is not
+    // the only place that has to wire them: a Definitive building's birth model
+    // is a CONTAINER — two additive glow geosets plus an `UBirth.mdl`
+    // attachment holding every visible piece — so stopping the tree at depth 1
+    // renders the birth as nothing at all. Bounded by the depth cap the PE1
+    // route already uses, since an attachment chain that loops back on itself
+    // would otherwise spawn actors without end.
+    if (ptr->treeDepth < kMaxChildModelDepth) {
+        if (!tmpl->attachmentConfigs.empty())
+            SetAttachmentConfigs(childH, tmpl->attachmentConfigs);
+        PreloadChildTemplates(*ptr, *tmpl);
+    }
     return ptr;
 }
 

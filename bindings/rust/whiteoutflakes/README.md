@@ -14,7 +14,7 @@ compiler and CMake and nothing else.
 
 ```toml
 [dependencies]
-whiteoutflakes = "0.1"
+whiteoutflakes = "0.4"
 ```
 
 That builds the C++ renderer from source through CMake — a C++20
@@ -22,21 +22,24 @@ compiler and about three minutes, no submodules, no vcpkg, no SDKs.
 
 | Feature | Default | Effect |
 |---|---|---|
-| `d3d11` | yes | D3D11 backend + shader pack (0.9 MiB) |
+| `d3d11` | yes | D3D11 backend + shader pack (1.1 MiB) |
 | `casc` | yes | Reads assets out of an installed Warcraft III |
-| `d3d12` | | D3D12 backend + shader pack (8.7 MiB) |
+| `d3d12` | | D3D12 backend + shader pack (10.7 MiB over two crates) |
 | `vulkan` | | Vulkan backend; needs a Vulkan SDK (with the VMA component) |
 | `metal` | | Metal shader pack only — backend not vendored, see the sys crate |
 | `webgpu` | | WebGPU backend; Windows-only here, and needs `WHITEOUTFLAKES_DAWN_DIR` |
 
 ```toml
-whiteoutflakes = { version = "0.1", features = ["d3d12"] }
+whiteoutflakes = { version = "0.4", features = ["d3d12"] }
 ```
 
-Each backend brings its own prebuilt shader pack as a separate crate —
-the combined pack is 27.6 MB compressed and crates.io caps a crate at
-10 MiB. `Renderer::use_bundled_shaders()` points the renderer at whichever
-packs got staged.
+Each backend brings its own prebuilt shader pack as a separate crate — the
+whole pack is ~90 MB and crates.io caps a crate at 10 MiB. The D3D12 and
+Vulkan packs are past that on their own, so they spread over chunk crates
+(`-p2`, `-p3`) that the pack crate pins and pulls in for you; you still
+depend on the feature, not the chunks.
+`Renderer::use_bundled_shaders()` points the renderer at whichever packs
+got staged.
 
 Turning `casc` off is possible but rarely what you want: a model whose
 textures live in game storage still renders its geometry, with every
@@ -61,9 +64,9 @@ defined in both archives, with the linker silently picking one. Switch
 this crate to the copy `whiteoutlib` already built:
 
 ```toml
-whiteoutflakes = { version = "0.1", default-features = false,
+whiteoutflakes = { version = "0.4", default-features = false,
                    features = ["d3d11", "casc", "system-whiteoutlib"] }
-whiteoutlib    = { version = "0.1", features = ["casc"] }
+whiteoutlib    = { version = "0.2", features = ["casc"] }
 ```
 
 Both must agree on `casc` — the renderer compiles against headers gated on
@@ -214,11 +217,27 @@ surface that at compile time.
 Also new, and additive:
 
 - `SceneView::product` / `set_product` and `StorageBrowser::product`, both
-  returning the new `ProductId` enum (`Neutral`, `Wc3`, `Wow`, `Sc2`).
-  A scene defaults to `Neutral`, which the renderer treats as Warcraft III
-  — existing hosts need no change.
+  returning the new `ProductId` enum (`Neutral`, `Wc3`, `Wow`, `Sc2`,
+  `D3`). A scene defaults to `Neutral`, which the renderer treats as
+  Warcraft III — existing hosts need no change.
 - Asset needs now carry a `subKind` alongside the kind. Always `0` for
   Warcraft III.
+- `SettingsView::debug_view` / `set_debug_view`, and the `DebugView` /
+  `DebugViewFamily` enums behind them: 22 surface views (albedo, normals,
+  roughness, team mask, wireframes …), with the family saying which menu a
+  view belongs in. A view the surface cannot answer draws a hatch rather
+  than black, so asking for one is always safe.
+- `ActorView::play` / `stop_play` / `stop_all_plays` / `play_count`: a
+  scene plays *N* clips at once now rather than one sequence, which is what
+  a `.m3` playlist and Warcraft III's concurrent animations both need.
+  `SequenceInfo::concurrent` and `always_plays` report how a sequence takes
+  part. Setting a single sequence still works and is unchanged.
+- `ActorView::debug_family` — which debug-view family suits this actor's
+  materials, for a host building the menu.
+- `AssetsView::retry_unloaded`, to re-drive the needs queue for assets a
+  host failed to supply the first time.
+- `Wc3ArtTier` (`Classic`, `Reforged`, `Definitive`): which files a
+  Warcraft III model reads, distinct from the shader path it draws with.
 
 ## Coverage
 

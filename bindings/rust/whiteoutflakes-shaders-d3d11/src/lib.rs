@@ -15,12 +15,17 @@
 
 use std::path::PathBuf;
 
-/// Root of this pack. Contains `shaders/<api>/<stage>/<name>.bls`, the
-/// layout the BLS cache expects beneath its search root.
+/// Every root this pack is spread across — one of them here, because this
+/// pack fits in a single crate. Contains `shaders/<api>/<stage>/<name>.bls`,
+/// the layout the BLS cache expects beneath its search root.
 ///
-/// Resolved from `CARGO_MANIFEST_DIR` at compile time, so it points into
-/// the registry checkout for a published build and into the worktree for a
-/// path dependency. Either way the files outlive the process.
-pub fn pack_dir() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("pack")
+/// A `Vec` so that every pack crate answers the same question the same way:
+/// the Vulkan and D3D12 packs are past crates.io's 10 MiB tarball cap and
+/// are spread over chunk crates.
+///
+/// Resolved from `CARGO_MANIFEST_DIR` at compile time, so the path points
+/// into the registry checkout for a published build and into the worktree
+/// for a path dependency. Either way the files outlive the process.
+pub fn pack_dirs() -> Vec<PathBuf> {
+    vec![PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("pack")]
 }

@@ -12,12 +12,15 @@
 #include <cornflakes/interface/render/render_packet.hpp>
 #include <cornflakes/interface/sim/effect_runtime.hpp>
 
+#include <algorithm>
 #include <atomic>
 #include <cctype>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <sstream>
+#include <string>
+#include <vector>
 
 namespace whiteout::flakes::renderer::corn_effects {
 
@@ -115,13 +118,79 @@ std::string_view FindRenderInput(const ::whiteout::cornflakes::LayerProgram& lp,
     return FindExternalByPrefix(lp, prefix);
 }
 
-::whiteout::cornflakes::LayerRenderInputMap InferLayerRenderInputMap(
+// Every external whose name opens with a `n<digits>__` node prefix, in first-seen
+// order. A multi-renderer layer with no asset input pins routes each renderer
+// through its own node's fields, and those prefixes are the only thing that
+// tells them apart.
+std::vector<std::string> DiscoverRendererPrefixes(
     const ::whiteout::cornflakes::LayerProgram& lp) {
+    std::vector<std::string> prefixes;
+    auto consider = [&](std::span<const ::whiteout::cornflakes::ExternalBinding> bs) {
+        for (const auto& ext : bs) {
+            if (ext.name.size() < 4 || ext.name[0] != 'n')
+                continue;
+            size_t p = 1;
+            while (p < ext.name.size() && std::isdigit(static_cast<unsigned char>(ext.name[p])))
+                ++p;
+            if (p == 1 || p + 2 > ext.name.size())
+                continue;
+            if (ext.name[p] != '_' || ext.name[p + 1] != '_')
+                continue;
+            std::string prefix(ext.name.substr(0, p + 2));
+            if (std::find(prefixes.begin(), prefixes.end(), prefix) == prefixes.end())
+                prefixes.push_back(std::move(prefix));
+        }
+    };
+    consider(lp.initProgram.externals);
+    consider(lp.physicsProgram.externals);
+    consider(lp.timeFixedProgram.externals);
+    consider(lp.timeVaryingProgram.externals);
+    return prefixes;
+}
+
+std::string_view FindExternalWithPrefixSuffix(const ::whiteout::cornflakes::LayerProgram& lp,
+                                              std::string_view prefix, std::string_view suffix) {
+    auto scan =
+        [&](std::span<const ::whiteout::cornflakes::ExternalBinding> bs) -> std::string_view {
+        for (const auto& ext : bs) {
+            if (ext.name.size() < prefix.size() + suffix.size())
+                continue;
+            if (ext.name.substr(0, prefix.size()) != prefix)
+                continue;
+            if (ext.name.substr(ext.name.size() - suffix.size()) != suffix)
+                continue;
+            return ext.name;
+        }
+        return {};
+    };
+    if (auto n = scan(lp.initProgram.externals); !n.empty())
+        return n;
+    if (auto n = scan(lp.physicsProgram.externals); !n.empty())
+        return n;
+    if (auto n = scan(lp.timeFixedProgram.externals); !n.empty())
+        return n;
+    if (auto n = scan(lp.timeVaryingProgram.externals); !n.empty())
+        return n;
+    return {};
+}
+
+::whiteout::cornflakes::LayerRenderInputMap InferLayerRenderInputMap(
+    const ::whiteout::cornflakes::LayerProgram& lp, bool useSize2) {
     using ::whiteout::cornflakes::RenderSlot;
     ::whiteout::cornflakes::LayerRenderInputMap m;
     m.names[static_cast<size_t>(RenderSlot::Position)] =
         FindRenderInput(lp, "__Position", "Position_");
-    m.names[static_cast<size_t>(RenderSlot::Size)] = FindRenderInput(lp, "__Size", "Size_");
+    // Exactly ONE of Size / Size2, mirroring the engine's own resolve (see
+    // buildRenderInputMapFromAsset). The backend reads a bound Size2 as "this
+    // renderer is non-square" and prefers it, so binding both lets a SIBLING
+    // node's `__Size2` hijack a scalar renderer. The baker spells the two as
+    // distinct fields — `<node>__Size2` vs `<node>__Size` — so neither lookup
+    // picks up the other.
+    if (useSize2) {
+        m.names[static_cast<size_t>(RenderSlot::Size2)] = FindRenderInput(lp, "__Size2", "Size2_");
+    } else {
+        m.names[static_cast<size_t>(RenderSlot::Size)] = FindRenderInput(lp, "__Size", "Size_");
+    }
     m.names[static_cast<size_t>(RenderSlot::Enabled)] =
         FindRenderInput(lp, "__Enabled", "Enabled_");
     m.names[static_cast<size_t>(RenderSlot::Orientation)] =
@@ -134,6 +203,42 @@ std::string_view FindRenderInput(const ::whiteout::cornflakes::LayerProgram& lp,
     m.names[static_cast<size_t>(RenderSlot::Color)] = FindRenderInput(lp, "__Color", "Color_");
     m.names[static_cast<size_t>(RenderSlot::TextureID)] =
         FindRenderInput(lp, "__TextureID", "TextureID_");
+    return m;
+}
+
+// One renderer's map when the layer carries several and the asset has no input
+// pins to route them. Prefer the field owned by THIS renderer's node prefix;
+// fall back to the layer-wide lookup, because siblings often share a stream
+// (two billboards over one Axis/NormalAxis pair) and a prefix-only lookup would
+// leave that slot empty — which collapses the quad.
+::whiteout::cornflakes::LayerRenderInputMap InferRendererInputMapForPrefix(
+    const ::whiteout::cornflakes::LayerProgram& lp, std::string_view prefix, bool useSize2) {
+    using ::whiteout::cornflakes::RenderSlot;
+    ::whiteout::cornflakes::LayerRenderInputMap m;
+    auto bind = [&](std::string_view suffix, std::string_view layerSuffix,
+                    std::string_view layerPrefix) -> std::string_view {
+        if (auto n = FindExternalWithPrefixSuffix(lp, prefix, suffix); !n.empty())
+            return n;
+        return FindRenderInput(lp, layerSuffix, layerPrefix);
+    };
+    m.names[static_cast<size_t>(RenderSlot::Position)] =
+        bind("Position", "__Position", "Position_");
+    // One or the other, never both — see InferLayerRenderInputMap.
+    if (useSize2) {
+        m.names[static_cast<size_t>(RenderSlot::Size2)] = bind("Size2", "__Size2", "Size2_");
+    } else {
+        m.names[static_cast<size_t>(RenderSlot::Size)] = bind("Size", "__Size", "Size_");
+    }
+    m.names[static_cast<size_t>(RenderSlot::Enabled)] = bind("Enabled", "__Enabled", "Enabled_");
+    m.names[static_cast<size_t>(RenderSlot::Orientation)] =
+        bind("Orientation", "__Orientation", "Orientation_");
+    m.names[static_cast<size_t>(RenderSlot::Axis0)] = bind("Axis", "__Axis", "Axis_");
+    m.names[static_cast<size_t>(RenderSlot::Axis1)] =
+        bind("NormalAxis", "__NormalAxis", "NormalAxis_");
+    m.names[static_cast<size_t>(RenderSlot::Rotation)] = bind("Rotation", "__Rotation", "Rotation_");
+    m.names[static_cast<size_t>(RenderSlot::Color)] = bind("Color", "__Color", "Color_");
+    m.names[static_cast<size_t>(RenderSlot::TextureID)] =
+        bind("TextureID", "__TextureID", "TextureID_");
     return m;
 }
 
@@ -294,6 +399,45 @@ void CornEffectsEmitter::SetCurrentAnimationName(const char* name) {
     return out;
 }
 
+namespace {
+
+// Our view matrix and cornflakes' agree on storage — a flat row-major copy is
+// read back as the same basis vectors and the same eye position — but not on
+// handedness: ours is the left-handed one with +forward in column 2, while
+// cornflakes (like the GL reference it was derived from) expects OpenGL's
+// -forward there. Negating that column flips both the basis and the translation
+// lane that pairs with it, which is exactly the conversion.
+::whiteout::cornflakes::Mat4 ToCornflakesViewMat4(const Matrix44f& m) {
+    ::whiteout::cornflakes::Mat4 out{};
+    for (i32 r = 0; r < 4; ++r) {
+        for (i32 c = 0; c < 4; ++c)
+            out.m[static_cast<size_t>(r) * 4 + static_cast<size_t>(c)] =
+                (c == 2) ? -m.data[r][c] : m.data[r][c];
+    }
+    return out;
+}
+
+// The projection that pairs with that view. Two changes, both forced by the
+// view's flip: row 2 negates so the matrix consumes -z, and clip z is remapped
+// from Direct3D's [0,1] to OpenGL's [-1,1] (z' = 2z - w) so the near/far planes
+// cornflakes extracts from proj*view bound the frustum it actually renders.
+::whiteout::cornflakes::Mat4 ToCornflakesProjMat4(const Matrix44f& m) {
+    ::whiteout::cornflakes::Mat4 out{};
+    for (i32 r = 0; r < 4; ++r) {
+        const f32 s = (r == 2) ? -1.0f : 1.0f;
+        const f32 row[4] = {s * m.data[r][0], s * m.data[r][1], s * m.data[r][2],
+                            s * m.data[r][3]};
+        const size_t b = static_cast<size_t>(r) * 4;
+        out.m[b + 0] = row[0];
+        out.m[b + 1] = row[1];
+        out.m[b + 2] = 2.0f * row[2] - row[3];
+        out.m[b + 3] = row[3];
+    }
+    return out;
+}
+
+} // namespace
+
 bool CornEffectsEmitter::TrySpawn() {
     // Pull the latest parsed model from the slot. Returns null until
     // the host's pump fetches + parses + commits the .pkb bytes, at
@@ -336,41 +480,30 @@ bool CornEffectsEmitter::TrySpawn() {
         return false;
     }
 
-    // Run every layer through the 32-lane SIMT interpreter. Selection is
-    // per-layer and must land before the first tick, since it also switches the
-    // pool over to planar registers. Layers whose evolve program has side
-    // effects the packet model can't order (spatial inserts) detect that and
-    // fall back to the scalar interpreter on their own.
-    // WF_CORN_MODEL=a falls back to the scalar reference interpreter, which is
-    // how a SIMT-specific divergence gets bisected (cornflakes_gl exposes the
-    // same switch as CORNFLAKES_GL_MODEL).
-    static const bool kUseModelA = [] {
-        const char* e = std::getenv("WF_CORN_MODEL");
-        return e != nullptr && (*e == 'a' || *e == 'A');
-    }();
-    for (size_t i = 0; i < rt->layerCount(); ++i) {
-        rt->setLayerModel(i, kUseModelA
-                                 ? ::whiteout::cornflakes::EffectRuntime::LayerModel::ModelA
-                                 : ::whiteout::cornflakes::EffectRuntime::LayerModel::ModelB);
-    }
-
+    // Input maps, then pool sizes, then the execution model — the order the
+    // engine-verified reference uses. setLayerModel switches a pool over to
+    // planar registers and seeds them from the particles that exist at that
+    // moment, so it belongs after the resize that decides how many there are.
     if (const auto* plan = rt->plan()) {
         for (size_t i = 0; i < plan->layers.size(); ++i) {
             const auto& lp = plan->layers[i];
             if (lp.renderers.empty())
                 continue;
-            rt->setPoolSize(i, kDefaultRenderPoolSize);
-            // Per-layer inferred map is the fallback for renderers without
-            // asset input-pin bindings (and the only map single-renderer
-            // layers need).
-            const auto inferred = InferLayerRenderInputMap(lp);
+            // A layer-wide map is the fallback for renderers with no asset
+            // pins, so there is no single renderer to read the flag off: any
+            // EnableSize2D renderer means the layer's size field is the float2.
+            // A layer mixing the two gets per-renderer maps below.
+            const bool layerUsesSize2 =
+                std::any_of(lp.renderers.begin(), lp.renderers.end(),
+                            [](const auto& rnd) { return rnd.hasEnableSize2D; });
+            const auto inferred = InferLayerRenderInputMap(lp, layerUsesSize2);
             rt->setRenderInputMap(i, inferred);
 
             // Multi-renderer layers route each renderer to its own
-            // Position/Color/TextureID field via asset input pins; name-prefix
-            // inference can't recover that (all renderers share the layer's
-            // fields). When any renderer carries asset bindings, set a map for
-            // every renderer so none falls back to an empty per-renderer slot.
+            // Position/Color/TextureID field. The asset's input pins say so
+            // exactly; failing those, each renderer's own `n<id>__` node prefix
+            // is what tells the streams apart — layer-wide inference collapses
+            // them onto whichever renderer's fields it happened to find first.
             bool anyAssetBindings = false;
             for (const auto& renderer : lp.renderers) {
                 if (::whiteout::cornflakes::hasAssetInputBindings(renderer)) {
@@ -387,8 +520,40 @@ bool CornEffectsEmitter::TrySpawn() {
                             ? ::whiteout::cornflakes::buildRenderInputMapFromAsset(renderer, lp)
                             : inferred);
                 }
+            } else if (lp.renderers.size() > 1) {
+                const auto prefixes = DiscoverRendererPrefixes(lp);
+                for (size_t r = 0; r < lp.renderers.size() && r < prefixes.size(); ++r) {
+                    rt->setRenderInputMap(
+                        i, r,
+                        InferRendererInputMapForPrefix(lp, prefixes[r],
+                                                       lp.renderers[r].hasEnableSize2D));
+                }
             }
         }
+        // Every layer, renderer AND spawner. The pool is only a starting
+        // capacity — the runtime grows it on demand rather than dropping
+        // spawns — but leaving a spawner at the default 1 collapses a ring of
+        // orbiting emitters to a single arc.
+        for (size_t i = 0; i < plan->layers.size(); ++i)
+            rt->setPoolSize(i, kDefaultRenderPoolSize);
+    }
+
+    // Run every layer through the 32-lane SIMT interpreter. Selection is
+    // per-layer and must land before the first tick, since it also switches the
+    // pool over to planar registers. Layers whose evolve program has side
+    // effects the packet model can't order (spatial inserts) detect that and
+    // fall back to the scalar interpreter on their own.
+    // WF_CORN_MODEL=a falls back to the scalar reference interpreter, which is
+    // how a SIMT-specific divergence gets bisected (cornflakes_gl exposes the
+    // same switch as CORNFLAKES_GL_MODEL).
+    static const bool kUseModelA = [] {
+        const char* e = std::getenv("WF_CORN_MODEL");
+        return e != nullptr && (*e == 'a' || *e == 'A');
+    }();
+    for (size_t i = 0; i < rt->layerCount(); ++i) {
+        rt->setLayerModel(i, kUseModelA
+                                 ? ::whiteout::cornflakes::EffectRuntime::LayerModel::ModelA
+                                 : ::whiteout::cornflakes::EffectRuntime::LayerModel::ModelB);
     }
 
     std::unique_ptr<CornEffectsGfxBackend> backend;
@@ -518,6 +683,19 @@ void CornEffectsEmitter::Update(f32 dt, bool paused) {
     inputs.view.viewport = {frameInputs_.viewportRect.x, frameInputs_.viewportRect.y,
                             frameInputs_.viewportRect.z, frameInputs_.viewportRect.w};
     inputs.view.effectTime = frameInputs_.effectTime;
+    // The camera, not just the viewport. `view.position` is a real bytecode
+    // binding — plenty of shipped effects orient or fade against the eye — and
+    // an unset view leaves it at the origin, where an effect that normalises
+    // (particle - eye) for a particle sitting on the emitter divides by zero and
+    // writes NaN into its own Position field. That reads downstream as a quad
+    // with NaN corners, which the rasteriser drops: the whole effect renders
+    // nothing at all.
+    inputs.view.view = ToCornflakesViewMat4(frameInputs_.view);
+    inputs.view.proj = ToCornflakesProjMat4(frameInputs_.projection);
+    // Renderer units per sim unit, which is what the eye position is divided by
+    // to land in the same space the particles live in.
+    inputs.renderUnitsPerSimUnit =
+        gameToCornEffectsScale_ > 0.0f ? (1.0f / gameToCornEffectsScale_) : 1.0f;
 
     ::whiteout::cornflakes::IssueBag issues;
     live_.runtime->setSpawnerEnabled(active);

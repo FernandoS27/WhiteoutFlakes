@@ -25,17 +25,47 @@ $sysDir   = Join-Path $rustDir "whiteoutflakes-sys"
 $vendor   = Join-Path $sysDir "vendor"
 
 # Shader packs, split by graphics API. crates.io caps a .crate tarball at
-# 10 MiB; the full 71 MB pack is 27.6 MB gzipped, so it cannot ship as one
-# crate. Split this way each lands well under the cap — DXBC compresses
-# ~18:1, DXIL and SPIR-V barely compress at all, which is why d3d11 is
-# tiny and its siblings are not.
+# 10 MiB; the whole pack is ~90 MB raw, so it cannot ship as one crate.
+# DXBC compresses ~18:1, which is why d3d11 is tiny; DXIL, SPIR-V and MTLB
+# barely compress at all, which is why its siblings are not, and why two of
+# them are past the cap even one API at a time.
+#
+# A pack past the cap is split across chunk crates: the crate under `Name`
+# keeps everything not claimed by a chunk, and each chunk lists the bundles
+# it owns by their path inside pack/shaders. Membership is bin-packing and
+# nothing else — biggest bundles first, ~5 MiB a crate, so that a shader
+# change does not immediately put one over the limit. DXIL and SPIR-V barely
+# compress (gz ≈ 95% of raw), so raw size is the number to reason about.
+# Re-splitting is expected: the crates that move need their versions bumped
+# in lockstep, because a pack crate pins its chunks exactly.
 $shaderCrates = @(
-    @{ Name = "d3d11"; Dirs = @("ps", "vs") }              # ~1.0 MB gz
-    @{ Name = "d3d12"; Dirs = @("d3d12") }                 # ~8.6 MB gz
-    @{ Name = "vulkan"; Dirs = @("vulkan") }               # ~9.4 MB gz
-    @{ Name = "metal"; Dirs = @("mtlvs", "mtlfs") }        # ~6.5 MB gz
-    @{ Name = "webgpu"; Dirs = @("webgpu") }               # ~2.0 MB gz
+    @{ Name = "d3d11"; Dirs = @("ps", "vs") }              # ~1.1 MB gz
+    @{ Name = "d3d12"; Dirs = @("d3d12")                   # 11.2 MB raw, split
+       Chunks = @(
+           @{ Name = "d3d12-p2"; Files = @("d3d12/ps/hd.bls",
+                                           "d3d12/ps/crystal.bls",
+                                           "d3d12/ps/gritty_hd.bls",
+                                           "d3d12/ps/toon_hd.bls") }
+       ) }
+    @{ Name = "vulkan"; Dirs = @("vulkan")                 # 13.5 MB raw, split
+       Chunks = @(
+           @{ Name = "vulkan-p2"; Files = @("vulkan/ps/hd.bls",
+                                            "vulkan/ps/crystal.bls") }
+           @{ Name = "vulkan-p3"; Files = @("vulkan/ps/gritty_hd.bls",
+                                            "vulkan/ps/toon_hd.bls",
+                                            "vulkan/ps/sd_on_hd.bls") }
+       ) }
+    # metal is the next one to split: 8.6 MB gz of 47 MB raw, and this
+    # release alone added 16 bundles to it.
+    @{ Name = "metal"; Dirs = @("mtlvs", "mtlfs") }        # ~8.6 MB gz
+    @{ Name = "webgpu"; Dirs = @("webgpu") }               # ~6.1 MB gz
 )
+
+# Every crate that ends up with a staged pack/, chunks included.
+$shaderCrateNames = foreach ($c in $shaderCrates) {
+    $c.Name
+    foreach ($chunk in $c.Chunks) { $chunk.Name }
+}
 
 function Remove-Staged {
     # A concurrent cargo build holds the vendored headers open, and
@@ -50,8 +80,11 @@ function Remove-Staged {
                   "Wait for cargo/MSBuild to finish and re-run. ($($_.Exception.Message))"
         }
     }
-    foreach ($c in $shaderCrates) {
-        $p = Join-Path $rustDir "whiteoutflakes-shaders-$($c.Name)/pack"
+    # Globbed rather than walked from $shaderCrates: a chunk that has been
+    # re-split away still has its old pack/ on disk, and leaving that behind
+    # would publish the same bundles from two crates.
+    foreach ($dir in Get-ChildItem -Directory (Join-Path $rustDir "whiteoutflakes-shaders-*")) {
+        $p = Join-Path $dir.FullName "pack"
         if (Test-Path $p) { Remove-Item -Recurse -Force $p }
     }
 }
@@ -88,8 +121,15 @@ $excludePatterns = @(
     '/src/renderer/imgui/'
     '/src/renderer/profiles/wow/'
     '/src/renderer/profiles/sc2_heroes/'
+    '/src/renderer/profiles/diablo3/'
+    '/src/renderer/physics/snowball/'
     '/src/io/m2/'
     '/src/io/m3/'
+    '/src/io/d3/'
+    '/src/io/wow/'
+    'd3_attachment_pool\.cpp$'
+    'm3_deferred_light_service\.cpp$'
+    '/database/'
     '/src/gfx/webgpu/'
     '/src/gfx/metal/'
     '/src/gfx/vulkan/'
@@ -100,16 +140,18 @@ $excludePatterns = @(
     '/mpq/'
     'mpq_file_system\.cpp$'
     'deflate_zlibng\.cpp$'
-    '/models/m2/'
-    '/models/m3/'
-    '/models/wem/'
     '/sno/'
 )
 
-function Test-Drift($tree, $cmakeFile, $label) {
+# $prefix puts every path into the space vendor-cmake's exclusion regexes are
+# written in — "/src/renderer/..." for this tree, "/whiteoutlib/src/..." for
+# the other — which is what lets one list serve both. Without it the
+# flakes-side patterns matched nothing at all, and the exclusions they stand
+# for were reported as drift.
+function Test-Drift($tree, $cmakeFile, $label, $prefix) {
     $root = (Resolve-Path $tree).Path
     $paths = Get-ChildItem -Recurse -Filter *.cpp $tree |
-        ForEach-Object { '/' + $_.FullName.Substring($root.Length + 1).Replace('\', '/') }
+        ForEach-Object { $prefix + '/' + $_.FullName.Substring($root.Length + 1).Replace('\', '/') }
     $text = Get-Content $cmakeFile -Raw
 
     $drift = $paths | Where-Object {
@@ -135,16 +177,17 @@ function Test-Drift($tree, $cmakeFile, $label) {
     }
 }
 
-Test-Drift (Join-Path $repoRoot "src") (Join-Path $repoRoot "CMakeLists.txt") "flakes src/"
+Test-Drift (Join-Path $repoRoot "src") (Join-Path $repoRoot "CMakeLists.txt") "flakes src/" "/src"
 Test-Drift (Join-Path $repoRoot "externals/WhiteoutLib/src") `
-           (Join-Path $repoRoot "externals/WhiteoutLib/CMakeLists.txt") "whiteoutlib src/"
+           (Join-Path $repoRoot "externals/WhiteoutLib/CMakeLists.txt") "whiteoutlib src/" `
+           "/whiteoutlib/src"
 
 if ($Check) {
     $missing = @()
     if (-not (Test-Path $vendor)) { $missing += "vendor/" }
-    foreach ($c in $shaderCrates) {
-        $p = Join-Path $rustDir "whiteoutflakes-shaders-$($c.Name)/pack"
-        if (-not (Test-Path $p)) { $missing += "whiteoutflakes-shaders-$($c.Name)/pack" }
+    foreach ($name in $shaderCrateNames) {
+        $p = Join-Path $rustDir "whiteoutflakes-shaders-$name/pack"
+        if (-not (Test-Path $p)) { $missing += "whiteoutflakes-shaders-$name/pack" }
     }
     if ($missing) {
         Write-Host "not staged: $($missing -join ', ')" -ForegroundColor Yellow
@@ -234,6 +277,10 @@ Write-Host "  team_glow_embedded.h"
 Write-Host "== vendoring shaders ==" -ForegroundColor Cyan
 $shaderSrc = Join-Path $repoRoot "prebuilt/shaders"
 if (-not (Test-Path $shaderSrc)) { throw "missing prebuilt/shaders" }
+function Get-PackSize($dir) {
+    [math]::Round((Get-ChildItem -Recurse -File $dir | Measure-Object Length -Sum).Sum / 1MB, 1)
+}
+
 foreach ($c in $shaderCrates) {
     $dest = Join-Path $rustDir "whiteoutflakes-shaders-$($c.Name)/pack/shaders"
     New-Item -ItemType Directory -Force $dest | Out-Null
@@ -242,8 +289,27 @@ foreach ($c in $shaderCrates) {
         if (-not (Test-Path $from)) { throw "missing shader dir: prebuilt/shaders/$d" }
         Copy-Item $from (Join-Path $dest $d) -Recurse -Force
     }
-    $mb = [math]::Round((Get-ChildItem -Recurse $dest | Measure-Object Length -Sum).Sum / 1MB, 1)
-    Write-Host "  whiteoutflakes-shaders-$($c.Name): $mb MB raw"
+    # Hand the chunked bundles over to their chunk crates. Moved, not copied:
+    # the merged root the sys crate builds takes every chunk, so a bundle in
+    # two crates ships twice, and the pack crate is the one that has to come
+    # down under the cap.
+    foreach ($chunk in $c.Chunks) {
+        $chunkDest = Join-Path $rustDir "whiteoutflakes-shaders-$($chunk.Name)/pack/shaders"
+        foreach ($rel in $chunk.Files) {
+            $src = Join-Path $dest $rel
+            if (-not (Test-Path $src)) {
+                throw "whiteoutflakes-shaders-$($chunk.Name) claims shaders/$rel, which " +
+                      "prebuilt/shaders does not have. Re-assign it here: a renamed or " +
+                      "deleted bundle otherwise leaves the pack crate holding what the " +
+                      "chunk was carrying, which is how it goes over the 10 MiB limit."
+            }
+            $to = Join-Path $chunkDest $rel
+            New-Item -ItemType Directory -Force (Split-Path -Parent $to) | Out-Null
+            Move-Item $src $to -Force
+        }
+        Write-Host "  whiteoutflakes-shaders-$($chunk.Name): $(Get-PackSize $chunkDest) MB raw"
+    }
+    Write-Host "  whiteoutflakes-shaders-$($c.Name): $(Get-PackSize $dest) MB raw"
 }
 
 Write-Host "`nStaged. Verify with: cargo package --list -p whiteoutflakes-sys" -ForegroundColor Green

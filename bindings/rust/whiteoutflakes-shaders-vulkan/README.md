@@ -7,4 +7,9 @@ merges the enabled packs into one search root; you do not depend on this
 crate directly.
 
 The packs are split per backend because crates.io caps a `.crate` tarball
-at 10 MiB and the combined pack is 27.6 MB compressed.
+at 10 MiB and the whole pack is ~90 MB raw.
+
+This one does not fit in a single crate either, so its largest bundles live
+in chunk crates (`-p2`, `-p3`) that this crate pins exactly. Chunk
+membership is decided by size and changes whenever the shaders do, so
+nothing should name a chunk crate itself.

@@ -3698,11 +3698,16 @@ void RenderPipeline::RenderTransparentScene() {
     impl_->distortionParticles_.clear();
     if (haveParticles)
         for (u32 i = 0; i < partDraws.size(); ++i) {
+            // Guarded because `material.d3` only names a complete type when the
+            // Diablo III headers are in the build; with WDX_ENABLE_D3 off no
+            // emitter can report that shading in the first place.
+#if WDX_ENABLE_D3
             if (partDraws[i].material.Shading() == particle::ParticleShading::D3 &&
                 partDraws[i].material.d3->distortion) {
                 impl_->distortionParticles_.push_back(partDraws[i]);
                 continue;
             }
+#endif
             entries.push_back({sqDistTo(partDraws[i].worldOrigin), partDraws[i].priorityPlane,
                                render_detail::TransparentKind::Particle, i});
         }

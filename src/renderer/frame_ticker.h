@@ -55,7 +55,7 @@ private:
     // evaluated nothing.
     void EvaluateActorTreeRec(model::Actor& actor, const animation::ActorEvalContext& ctx,
                               i32 ancestorClock, std::span<const Matrix44f> parentBones = {});
-    void SilenceCornEmittersRec(model::Actor& actor);
+    void HideSubtreeRec(model::Actor& actor);
     void UpdateAnimation();
     void UpdateParticles(f32 dt);
     // Turn the particle service's child-model output (Birth / Transform /

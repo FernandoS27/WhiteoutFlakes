@@ -1504,23 +1504,42 @@ dependencies = [
 
 [[package]]
 name = "whiteoutflakes-shaders-d3d11"
-version = "0.2.0"
+version = "0.3.0"
 
 [[package]]
 name = "whiteoutflakes-shaders-d3d12"
-version = "0.2.0"
+version = "0.3.0"
+dependencies = [
+ "whiteoutflakes-shaders-d3d12-p2",
+]
+
+[[package]]
+name = "whiteoutflakes-shaders-d3d12-p2"
+version = "0.3.0"
 
 [[package]]
 name = "whiteoutflakes-shaders-metal"
-version = "0.2.0"
+version = "0.3.0"
 
 [[package]]
 name = "whiteoutflakes-shaders-vulkan"
-version = "0.2.0"
+version = "0.3.0"
+dependencies = [
+ "whiteoutflakes-shaders-vulkan-p2",
+ "whiteoutflakes-shaders-vulkan-p3",
+]
+
+[[package]]
+name = "whiteoutflakes-shaders-vulkan-p2"
+version = "0.3.0"
+
+[[package]]
+name = "whiteoutflakes-shaders-vulkan-p3"
+version = "0.3.0"
 
 [[package]]
 name = "whiteoutflakes-shaders-webgpu"
-version = "0.2.0"
+version = "0.3.0"
 
 [[package]]
 name = "whiteoutflakes-sys"
@@ -1537,9 +1556,9 @@ dependencies = [
 
 [[package]]
 name = "whiteoutlib"
-version = "0.1.0"
+version = "0.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "82cc0fb407c63d3832207ed4ff0e39103cddce3649507ca844f522a745a3caaa"
+checksum = "0b569b9b20a99ba5a3183e70defea6f265a8694e84574589505ee1da82e4d989"
 dependencies = [
  "cmake",
 ]

@@ -95,20 +95,24 @@ fn main() {
 fn stage_shaders(out_dir: &Path) -> PathBuf {
     let root = out_dir.join("engine-assets");
 
-    // `vec![]` can't express this: each entry is behind its own cfg.
+    // `vec![]` can't express this: each entry is behind its own cfg. And each
+    // pack answers with a *list* of roots, because the D3D12 and Vulkan packs
+    // are past crates.io's 10 MiB tarball cap and are spread over chunk
+    // crates. Every root has the same `shaders/<api>/<stage>/` layout, so
+    // merging them stays one copy per root.
     #[allow(clippy::vec_init_then_push)]
     let packs: Vec<PathBuf> = {
         let mut packs = Vec::new();
         #[cfg(feature = "d3d11")]
-        packs.push(whiteoutflakes_shaders_d3d11::pack_dir());
+        packs.extend(whiteoutflakes_shaders_d3d11::pack_dirs());
         #[cfg(feature = "d3d12")]
-        packs.push(whiteoutflakes_shaders_d3d12::pack_dir());
+        packs.extend(whiteoutflakes_shaders_d3d12::pack_dirs());
         #[cfg(feature = "vulkan")]
-        packs.push(whiteoutflakes_shaders_vulkan::pack_dir());
+        packs.extend(whiteoutflakes_shaders_vulkan::pack_dirs());
         #[cfg(feature = "metal")]
-        packs.push(whiteoutflakes_shaders_metal::pack_dir());
+        packs.extend(whiteoutflakes_shaders_metal::pack_dirs());
         #[cfg(feature = "webgpu")]
-        packs.push(whiteoutflakes_shaders_webgpu::pack_dir());
+        packs.extend(whiteoutflakes_shaders_webgpu::pack_dirs());
         packs
     };
 

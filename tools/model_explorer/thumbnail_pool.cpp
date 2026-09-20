@@ -177,6 +177,18 @@ void ThumbnailPool::LoadCell(Cell& cell) {
         hero = svc_.Loader().SpawnUnitFromSource(src);
         cell.effectWarmup = 0; // frame once particles develop
     } else {
+        // The overlay the path names, BEFORE the spawn. SpawnUnit stages the
+        // actor, and staging is what acquires the slots for everything the
+        // model pulls in — its `.pkb` effects, its attachment models, its
+        // textures — each stamped with the scene's tier at that moment. A
+        // `_de` model spawned while the cell scene still sat on the browse
+        // default (Reforged) therefore fetched `_hd`'s copy of every path the
+        // two tiers share, which is 812 of the install's `.pkb` files. Only an
+        // overlay path raises it: a chain-less one keeps the browse default,
+        // which is where base-chain HD cinematics resolve.
+        if (const auto pathTier = io::Wc3TierOfPath(cell.path);
+            pathTier && *pathTier != Wc3ArtTier::Classic)
+            sm.SetArtTier(*pathTier);
         hero = svc_.Loader().SpawnUnit(cell.path);
         if (hero) {
             cell.isHd = tools::IsHdModel(hero);

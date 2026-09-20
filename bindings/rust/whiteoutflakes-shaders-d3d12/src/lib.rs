@@ -4,23 +4,33 @@
 //! Prebuilt BLS shader bundles for the Direct3D 12 (DXIL) backend of
 //! [WhiteoutFlakes](https://github.com/FernandoS27/WhiteoutFlakes).
 //!
-//! Data only — no code, no dependencies. The pack ships as files rather
-//! than `include_bytes!` constants because there are dozens of megabytes
-//! of them across the backends, and the renderer wants a directory to
-//! search anyway.
+//! Data only — no code beyond the path accessor below. The pack ships as
+//! files rather than `include_bytes!` constants because there are dozens of
+//! megabytes of them across the backends, and the renderer wants a
+//! directory to search anyway.
 //!
 //! Consumers do not use this crate directly: `whiteoutflakes-sys` takes it
 //! as a build-dependency, merges the enabled packs into one tree under
 //! `OUT_DIR`, and hands the path to the renderer.
+//!
+//! This pack does not fit in one crate — crates.io caps a `.crate` tarball
+//! at 10 MiB and the DXIL pack is ~11 MB, of which almost nothing
+//! compresses — so the largest bundles live in the chunk crate this one
+//! pins. `pack_dirs()` reports both; which shaders sit in which is a
+//! bin-packing decision, not a boundary with any meaning.
 
 use std::path::PathBuf;
 
-/// Root of this pack. Contains `shaders/<api>/<stage>/<name>.bls`, the
-/// layout the BLS cache expects beneath its search root.
+/// Every root this pack is spread across, in no particular order. Each
+/// contains `shaders/<api>/<stage>/<name>.bls`, the layout the BLS cache
+/// expects beneath its search root, so merging them is a directory copy.
 ///
-/// Resolved from `CARGO_MANIFEST_DIR` at compile time, so it points into
-/// the registry checkout for a published build and into the worktree for a
-/// path dependency. Either way the files outlive the process.
-pub fn pack_dir() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("pack")
+/// Resolved from `CARGO_MANIFEST_DIR` at compile time, so the paths point
+/// into the registry checkout for a published build and into the worktree
+/// for a path dependency. Either way the files outlive the process.
+pub fn pack_dirs() -> Vec<PathBuf> {
+    vec![
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("pack"),
+        whiteoutflakes_shaders_d3d12_p2::pack_dir(),
+    ]
 }
