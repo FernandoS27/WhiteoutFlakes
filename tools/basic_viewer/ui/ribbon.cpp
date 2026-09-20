@@ -560,25 +560,35 @@ void SkinOpButton(const char* key, const edit::SkinOpRequest& request, f32 width
 }
 
 void Ribbon::BuildSkinToolGroup() {
+    edit::EditSession* session = ctx_.app.Edit().Session();
     ui::RibbonGroup(i18n::tr("ribbon.group.skin.tool"), ui::Icon::Skin, [&] {
         struct Tool {
             const char* id;
             ui::Icon icon;
             const char* key;
             const char* tip;
+            edit::SkinTool tool;
+            bool built;
         };
-        // Select is the tool the workspace opens in; the other three arrive
-        // with the phases that build them (SK3 and SK4).
+        // Select and Pose are built; Paint and Envelopes arrive with SK4, and
+        // are drawn disabled rather than left out, so the group's shape does
+        // not move under the user when they land.
         static constexpr std::array<Tool, 4> kTools = {{
-            {"##skin.tool.select", ui::Icon::Pointer, "skin.tool.select", "skin.tool.select.tip"},
-            {"##skin.tool.paint", ui::Icon::Paint, "skin.tool.paint", "skin.tool.paint.tip"},
+            {"##skin.tool.select", ui::Icon::Pointer, "skin.tool.select", "skin.tool.select.tip",
+             edit::SkinTool::Select, true},
+            {"##skin.tool.paint", ui::Icon::Paint, "skin.tool.paint", "skin.tool.paint.tip",
+             edit::SkinTool::Paint, false},
             {"##skin.tool.envelope", ui::Icon::Envelope, "skin.tool.envelopes",
-             "skin.tool.envelopes.tip"},
-            {"##skin.tool.pose", ui::Icon::Pose, "skin.tool.pose", "skin.tool.pose.tip"},
+             "skin.tool.envelopes.tip", edit::SkinTool::Envelopes, false},
+            {"##skin.tool.pose", ui::Icon::Pose, "skin.tool.pose", "skin.tool.pose.tip",
+             edit::SkinTool::Pose, true},
         }};
         for (const Tool& tool : kTools) {
-            const bool lit = std::strcmp(tool.key, "skin.tool.select") == 0;
-            ui::RibbonButton(tool.id, tool.icon, i18n::tr(tool.key), /*enabled=*/false, lit);
+            const bool lit = session && session->SkinTools().tool == tool.tool;
+            if (ui::RibbonButton(tool.id, tool.icon, i18n::tr(tool.key),
+                                 /*enabled=*/session != nullptr && tool.built, lit) &&
+                session)
+                session->SkinTools().tool = tool.tool;
             if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
                 ImGui::SetTooltip("%s", i18n::tr(tool.tip));
         }
@@ -674,10 +684,26 @@ void Ribbon::BuildSkinAssignGroup() {
         ui::RibbonRow("");
         BuildSkinReplace(w);
         ImGui::SameLine();
-        // Soften is SK3's: it needs the joint a bone is meant to bend about.
-        ImGui::BeginDisabled();
-        ImGui::Button(i18n::tr("skin.assign.soften"), ImVec2(w, 0.0f));
+        // Soften blends the selected band from the primary bone to the one that
+        // holds the far side of it. It finds that bone itself (§9.4), and is
+        // refused rather than guessing when it cannot.
+        const u32 partner = skinOverlay_.SoftenPartner();
+        ImGui::BeginDisabled(partner == edit::wem::kInvalidNode);
+        if (ImGui::Button(i18n::tr("skin.assign.soften"), ImVec2(w, 0.0f)))
+            skinOverlay_.SoftenJoint();
         ImGui::EndDisabled();
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+            const edit::EditSession* soften = ctx_.app.Edit().Session();
+            if (partner != edit::wem::kInvalidNode && soften) {
+                ImGui::SetTooltip(i18n::tr("skin.assign.soften.tip"),
+                                  soften->Document()
+                                      .models[soften->ModelIndex()]
+                                      .nodes.nodes[partner]
+                                      .name.c_str());
+            } else {
+                ImGui::SetTooltip("%s", i18n::tr("skin.assign.soften.none"));
+            }
+        }
         ImGui::SameLine();
         SkinOpButton("skin.assign.lock", of(edit::SkinOp::Lock), w, skinOverlay_);
         ImGui::SameLine();
@@ -810,10 +836,29 @@ void Ribbon::BuildSkinGenerateGroup() {
         ui::RibbonRow("");
         SkinButtonRow({"skin.generate.mirror", "skin.generate.copy", "skin.generate.paste"}, w);
         ui::RibbonRow("");
-        SkinButtonRow({"skin.generate.transfer", "skin.generate.tolods",
-                       "skin.generate.newpart"}, w);
-        ui::EndRibbonRows();
+        SkinButtonRow({"skin.generate.transfer", "skin.generate.tolods"}, w);
         ImGui::EndDisabled();
+        // New Part is SK3's and is not part of that disabled run: it arms the
+        // next click rather than running now, and stays lit while it waits
+        // (§9.2).
+        ImGui::SameLine();
+        const bool armed = skinOverlay_.NewPartArmed();
+        ImGui::BeginDisabled(!session || session->SkinPicks().Empty());
+        if (armed)
+            ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive));
+        if (ImGui::Button(i18n::tr("skin.generate.newpart"), ImVec2(w, 0.0f))) {
+            if (armed)
+                skinOverlay_.CancelNewPart();
+            else
+                skinOverlay_.ArmNewPart();
+        }
+        if (armed)
+            ImGui::PopStyleColor();
+        ImGui::EndDisabled();
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+            ImGui::SetTooltip("%s", i18n::tr(armed ? "skin.generate.newpart.armed"
+                                                   : "skin.generate.newpart.tip"));
+        ui::EndRibbonRows();
     });
 }
 

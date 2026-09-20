@@ -9,12 +9,22 @@
 // pose strip needs exactly the same thing, so it is one function here rather
 // than a second copy that drifts (§11.1).
 //
-// The hand-moved bones, Flex and the saved test poses join it in SK3.
+// SK3 adds the bones moved by hand (§11.2) and the Flex motions (§11.3). Both
+// are session state: moving a bone to look at a weight is not an edit, and
+// nothing here is journalled. Only SAVING a pose writes the document, and that
+// is a `SkinSetupEdit` (§11.5).
+//
+// The motion itself is in `skin_motion.h`, which knows nothing of an actor: the
+// host sampler has to reach it, and every test that samples a pose would
+// otherwise compile the renderer to get at a quaternion.
 // ============================================================================
 
+#include "edit/skin_motion.h"
 #include "whiteout/flakes/types.h"
 
 #include <whiteout/models/wem/profile.h>
+
+#include <vector>
 
 namespace whiteout::flakes::renderer::model {
 struct Actor;
@@ -67,6 +77,19 @@ struct PoseStripState {
     u32 ms = 0;
     /// ▶: the animation runs looped, and nothing edits while it does.
     bool playing = false;
+    /// The bones moved by hand, on top of the base above (§11.2). Any entry
+    /// makes this a test pose.
+    std::vector<NodeDelta> deltas;
+    /// Flex's motion (§11.3), which writes its own bones' deltas each frame.
+    FlexState flex;
+    /// The stress test, which is Flex over one bone at a time (§11.3).
+    StressState stress;
+
+    /// Whether the base pose alone is the identity everywhere: Rest, with
+    /// nothing moved by hand. What lets the workspace skip the sampler.
+    bool AtRest() const {
+        return rest && deltas.empty();
+    }
 };
 
 } // namespace whiteout::flakes::edit

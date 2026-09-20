@@ -3,12 +3,15 @@
 #include "app/viewer_app.h"
 #include "documents/playback_controller.h"
 #include "edit/edit_document.h"
+#include "edit/skin_motion.h"
 #include "edit/edit_session.h"
 #include "edit/edit_space.h"
 #include "io/mdx_model_adapter.h"
 #include "renderer/model/model_instance.h"
 
 #include <whiteout/models/wem/converters.h>
+
+#include <algorithm>
 
 namespace whiteout::flakes {
 
@@ -41,7 +44,11 @@ void LiveMesh::Write(ViewerApp& app, const edit::EditSession& session, const edi
     // the request adds.
     const Matrix44f space = edit::DocumentToRender(Matrix44f::identity(), 1.0f, session.Document().space);
     const Matrix44f back = Matrix44f::inverse(space);
-    actor->hostOverrides.clear();
+    // Only this drag's own entries go, because the Skin workspace writes its
+    // hand-posed bones into the same vector (EDIT_MODE_SKIN_DESIGN.md §11.2):
+    // a drag held in Animations and a switch across would otherwise take those
+    // with it.
+    Forget(*actor);
     for (usize i = 0; i < nodes_.size() && i < targets_.size(); ++i) {
         const u32 node = nodes_[i];
         if (targets_[i] < 0 || node >= pose.skin.size())
@@ -49,6 +56,10 @@ void LiveMesh::Write(ViewerApp& app, const edit::EditSession& session, const edi
         actor->hostOverrides.push_back({targets_[i], back * pose.skin[node] * space, /*replace=*/true});
     }
     overridden_ = actor;
+}
+
+void LiveMesh::Forget(model::Actor& actor) {
+    edit::ForgetOverrides(actor.hostOverrides, targets_);
 }
 
 void LiveMesh::Hold(const edit::EditSession& session, const edit::PoseTime& at) {
@@ -62,7 +73,7 @@ void LiveMesh::Clear(ViewerApp& app) {
     model::Actor* actor = app.Playback().FocusActor();
     // A rebuilt actor never had them; the old one went with its overrides.
     if (overridden_ && actor == overridden_)
-        actor->hostOverrides.clear();
+        Forget(*actor);
     overridden_ = nullptr;
 }
 

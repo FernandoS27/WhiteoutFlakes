@@ -2,11 +2,14 @@
 
 #include <whiteout/models/wem/nodes/node.h>
 #include <whiteout/models/wem/profile.h>
+#include <whiteout/models/wem/skinning/deform.h>
 #include <whiteout/models/wem/skinning/points.h>
 
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <functional>
+#include <limits>
 
 namespace whiteout::flakes::edit {
 
@@ -55,6 +58,169 @@ u64 SkinPrint(const wem::Mesh& mesh) {
 }
 
 } // namespace
+
+// ---- The classic file (§12.6) --------------------------------------------------
+
+bool ClassicPoints::Any() const {
+    for (const std::vector<u32>& mesh : meshes) {
+        if (!mesh.empty())
+            return true;
+    }
+    return false;
+}
+
+ClassicSummary SummariseClassic(const wem::Model& model, const WrittenSkins& classic) {
+    ClassicSummary out;
+    if (!classic.classic)
+        return out; // A Reforged reading has no groups to count.
+    for (u32 m = 0; m < model.meshes.size() && m < classic.meshes.size(); ++m) {
+        for (const wem::WrittenGeosetSkin& geoset : classic.meshes[m].geosets) {
+            const wem::skinning::ClassicSkin& groups = geoset.classic;
+            if (groups.groups.empty())
+                continue;
+            out.groups.push_back(static_cast<u32>(groups.groups.size()));
+            out.snapped += groups.snapped;
+            out.merged += groups.merged;
+            out.overflowing += groups.pinsOverflow ? 1u : 0u;
+        }
+    }
+    // Fullest first: the geoset nearest the 256 limit is the one worth seeing.
+    std::sort(out.groups.begin(), out.groups.end(), std::greater<u32>());
+    for (const wem::Mesh& mesh : model.meshes) {
+        const std::span<const u16> pins =
+            mesh.attributes.get<const u16>(wem::geom::names::kClassicBones, wem::geom::Domain::Vertex);
+        for (const u16 pin : pins)
+            out.pinned += pin != 0 ? 1u : 0u;
+    }
+    return out;
+}
+
+ClassicPoints MergedPoints(const wem::Model& model, const WrittenSkins& classic) {
+    ClassicPoints out;
+    out.meshes.assign(model.meshes.size(), {});
+    if (!classic.classic)
+        return out;
+    for (u32 m = 0; m < model.meshes.size() && m < classic.meshes.size(); ++m) {
+        std::vector<u32>& found = out.meshes[m];
+        for (const wem::WrittenGeosetSkin& geoset : classic.meshes[m].geosets) {
+            // The quantizer counts in GEOSET vertices; `vertices` is the way
+            // back to the WEM ones (§12.4).
+            for (const u32 vertex : geoset.classic.mergedVertices)
+                if (vertex < geoset.vertices.size())
+                    found.push_back(geoset.vertices[vertex]);
+        }
+        std::sort(found.begin(), found.end());
+        found.erase(std::unique(found.begin(), found.end()), found.end());
+    }
+    return out;
+}
+
+ClassicPoints PinnedPoints(const wem::Model& model) {
+    ClassicPoints out;
+    out.meshes.assign(model.meshes.size(), {});
+    for (u32 m = 0; m < model.meshes.size(); ++m) {
+        const std::span<const u16> pins = model.meshes[m].attributes.get<const u16>(
+            wem::geom::names::kClassicBones, wem::geom::Domain::Vertex);
+        for (u32 v = 0; v < pins.size(); ++v)
+            if (pins[v] != 0)
+                out.meshes[m].push_back(v);
+    }
+    return out;
+}
+
+f32 DefaultClassicTolerance(const wem::Model& model) {
+    // 0.5 % of the bounding diagonal, so the number means the same thing on a
+    // footman and on a battleship (§12.6).
+    Vector3f lo{std::numeric_limits<f32>::max(), std::numeric_limits<f32>::max(),
+                std::numeric_limits<f32>::max()};
+    Vector3f hi{-std::numeric_limits<f32>::max(), -std::numeric_limits<f32>::max(),
+                -std::numeric_limits<f32>::max()};
+    bool any = false;
+    for (const wem::Mesh& mesh : model.meshes) {
+        const std::span<const Vector3f> positions = mesh.attributes.get<const Vector3f>(
+            wem::geom::names::kPosition, wem::geom::Domain::Vertex);
+        for (const Vector3f& at : positions) {
+            any = true;
+            lo = Vector3f{std::min(lo.x, at.x), std::min(lo.y, at.y), std::min(lo.z, at.z)};
+            hi = Vector3f{std::max(hi.x, at.x), std::max(hi.y, at.y), std::max(hi.z, at.z)};
+        }
+    }
+    return any ? std::max((hi - lo).length() * 0.005f, 1e-5f) : 0.0f;
+}
+
+f32 WorstClassicDisplacement(const wem::Model& model, const WrittenSkins& classic,
+                             std::span<const Matrix44f> skin) {
+    if (skin.empty() || !classic.classic)
+        return 0.0f;
+    f32 worst = 0.0f;
+    for (u32 m = 0; m < model.meshes.size() && m < classic.meshes.size(); ++m) {
+        const wem::Mesh& mesh = model.meshes[m];
+        const u32 count = static_cast<u32>(
+            mesh.attributes
+                .get<const Vector3f>(wem::geom::names::kPosition, wem::geom::Domain::Vertex)
+                .size());
+        if (count == 0)
+            continue;
+        std::vector<std::vector<wem::geom::Influence>> written(count);
+        for (u32 v = 0; v < count; ++v)
+            for (const wem::WrittenInfluence& one : WrittenOf(classic.meshes[m], v))
+                written[v].push_back({one.node, one.weight});
+        const std::vector<Vector3f> byWeights = wem::skinning::DeformMesh(mesh, skin);
+        const std::vector<Vector3f> byGroups = wem::skinning::DeformMesh(mesh, skin, written);
+        for (u32 v = 0; v < count && v < byWeights.size() && v < byGroups.size(); ++v)
+            worst = std::max(worst, (byWeights[v] - byGroups[v]).length());
+    }
+    return worst;
+}
+
+ClassicPoints TolerancePoints(const wem::Model& model, const WrittenSkins& classic,
+                              std::span<const Matrix44f> skin,
+                              std::span<const wem::skinning::PointTable> points, f32 tolerance) {
+    ClassicPoints out;
+    out.meshes.assign(model.meshes.size(), {});
+    // At rest every skin matrix is the identity, so the two answers are the
+    // same point and the set is empty. The caller says so in words (§12.6).
+    if (skin.empty() || !classic.classic || tolerance <= 0.0f)
+        return out;
+    for (u32 m = 0; m < model.meshes.size() && m < classic.meshes.size(); ++m) {
+        const wem::Mesh& mesh = model.meshes[m];
+        const u32 count = static_cast<u32>(
+            mesh.attributes
+                .get<const Vector3f>(wem::geom::names::kPosition, wem::geom::Domain::Vertex)
+                .size());
+        if (count == 0)
+            continue;
+        // What the classic file binds, per WEM vertex.
+        std::vector<std::vector<wem::geom::Influence>> written(count);
+        for (u32 v = 0; v < count; ++v)
+            for (const wem::WrittenInfluence& one : WrittenOf(classic.meshes[m], v))
+                written[v].push_back({one.node, one.weight});
+
+        // The same pose twice: the document's weights, and the classic group.
+        const std::vector<Vector3f> byWeights = wem::skinning::DeformMesh(mesh, skin);
+        const std::vector<Vector3f> byGroups = wem::skinning::DeformMesh(mesh, skin, written);
+        std::vector<u32>& found = out.meshes[m];
+        for (u32 v = 0; v < count && v < byWeights.size() && v < byGroups.size(); ++v)
+            if ((byWeights[v] - byGroups[v]).length() > tolerance)
+                found.push_back(v);
+        // Written whole, like everything else here: a point's members move
+        // together (§3.2).
+        if (m < points.size() && !found.empty()) {
+            std::vector<u32> whole;
+            for (const u32 vertex : found) {
+                const u32 point = points[m].pointOfVertex(vertex);
+                if (point == wem::kInvalidIndex)
+                    continue;
+                for (const u32 member : points[m].membersOf(point))
+                    whole.push_back(member);
+            }
+            std::sort(whole.begin(), whole.end());
+            whole.erase(std::unique(whole.begin(), whole.end()), whole.end());
+            found = std::move(whole);
+        }
+    }
+    return out;
+}
 
 WrittenSkins ReadWrittenSkins(const wem::Document& document, u32 model, wem::ProfileId profile,
                               std::optional<wem::ProfileId> skinAs) {
@@ -189,7 +355,8 @@ std::vector<u32> SkinProblems::VerticesOf(u32 mesh, u8 kinds) const {
 
 SkinProblems FindSkinProblems(const wem::Model& model, wem::ProfileId profile,
                               const WrittenSkins& written,
-                              std::span<const skinning::PointTable> points) {
+                              std::span<const skinning::PointTable> points,
+                              const WrittenSkins* classic) {
     SkinProblems out;
     const u32 limit = wem::Profile(profile).maxBoneInfluences;
     out.meshes.resize(model.meshes.size());
@@ -280,6 +447,18 @@ SkinProblems FindSkinProblems(const wem::Model& model, wem::ProfileId profile,
                 for (const u32 vertex : points[m].membersOf(point))
                     if (vertex < count)
                         flags[vertex] |= kSkinProblemPointDisagrees;
+        }
+        // The classic file's own kind: the 256-group limit moved this vertex's
+        // group, so the file binds it to bones its weights did not choose
+        // (§12.6). Read off the CLASSIC reading, which is a second export in a
+        // Reforged session and the same object in a classic one.
+        if (classic && classic->classic && m < classic->meshes.size()) {
+            for (const wem::WrittenGeosetSkin& geoset : classic->meshes[m].geosets) {
+                for (const u32 vertex : geoset.classic.mergedVertices) {
+                    if (vertex < geoset.vertices.size() && geoset.vertices[vertex] < count)
+                        flags[geoset.vertices[vertex]] |= kSkinProblemClassicMerged;
+                }
+            }
         }
     }
 
@@ -437,11 +616,12 @@ void SkinFrameState::Clear() {
 bool SkinFrameState::Refresh(const EditSession& session,
                              const std::vector<std::vector<u32>>& geosetsOfMesh,
                              const std::vector<std::vector<u32>>& geosetVertices, u32 mapRevision,
-                             std::optional<wem::ProfileId> skinAs) {
+                             std::optional<wem::ProfileId> skinAs, bool wantClassic) {
     const u32 wants = skinAs ? static_cast<u32>(*skinAs) : ~0u;
     if (built_ && generation_ == session.Generation() && numbering_ == session.MeshNumbering() &&
-        map_ == mapRevision && skinAs_ == wants)
+        map_ == mapRevision && skinAs_ == wants && classic_ == wantClassic)
         return false;
+    classic_ = wantClassic;
     generation_ = session.Generation();
     numbering_ = session.MeshNumbering();
     map_ = mapRevision;
@@ -463,7 +643,18 @@ bool SkinFrameState::Refresh(const EditSession& session,
 
     RefreshWrittenSkins(written, document, index, session.Profile(), skinAs);
     written.generation = generation_;
-    problems = FindSkinProblems(model, session.Profile(), written, points);
+    // The second reading, for the Classic section (§12.6). Skipped where
+    // `written` IS the classic one, and where the document carries no classic
+    // profile at all, because then there is nothing to check against (C28).
+    if (wantClassic && !written.classic) {
+        RefreshWrittenSkins(classicOnly, document, index, session.Profile(),
+                            wem::ProfileId::Wc3Classic);
+        classicOnly.generation = generation_;
+    } else if (!wantClassic) {
+        classicOnly = {};
+        classicOnly.prints.clear();
+    }
+    problems = FindSkinProblems(model, session.Profile(), written, points, &Classic());
 
     std::vector<u32> counts;
     counts.reserve(model.meshes.size());

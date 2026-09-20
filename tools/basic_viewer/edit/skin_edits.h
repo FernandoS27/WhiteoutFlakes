@@ -22,8 +22,11 @@
 // Device-free.
 // ============================================================================
 
+#include "edit/node_edits.h"
+#include "edit/skin_motion.h"
 #include "whiteout/flakes/types.h"
 
+#include <whiteout/models/wem/converters.h>
 #include <whiteout/models/wem/document.h>
 #include <whiteout/models/wem/geometry/attributes.h>
 #include <whiteout/models/wem/geometry/skin.h>
@@ -120,6 +123,44 @@ void Redo(wem::Document& document, const SkinEdit& edit, u32 model);
 void WriteVertexInfluences(wem::Mesh& mesh, u32 vertex,
                            std::span<const wem::geom::Influence> influences);
 
+/**
+ * @brief New Part (§9.2): a bone made at the hinge, and the selection assigned
+ *        rigid to it, as ONE entry.
+ *
+ * `EditStep` stays a flat variant rather than becoming recursive, which
+ * D§13.1's `BatchEdit` would have made it — that would touch every `std::visit`
+ * and all of the kinds (C24). This is the one composite the workspace needs, so
+ * it names its two halves instead of holding a list of anything.
+ *
+ * Stepped node first on redo and skin first on undo, because the weights name
+ * the bone: a skin edit applied before the bone exists would write an index
+ * into a tree that has no such node.
+ */
+struct NewPartEdit {
+    NodeAddEdit node;
+    SkinEdit skin;
+
+    bool empty() const {
+        return node.empty() && skin.empty();
+    }
+};
+
+void Undo(wem::Document& document, const NewPartEdit& edit, u32 model);
+void Redo(wem::Document& document, const NewPartEdit& edit, u32 model);
+/// The tree half alone, for the journal's tree-only overload.
+void Undo(wem::NodeTree& tree, const NewPartEdit& edit);
+void Redo(wem::NodeTree& tree, const NewPartEdit& edit);
+
+/// Make a Bone at @p pivot under @p parent, named `<parent>_PartNN`, and assign
+/// @p picks to it rigid: §9.2's whole command, as one entry. The bone is made
+/// through `AddNode`, with the pivot conformed, so it is the bone the Nodes
+/// workspace's Create would have made (C25).
+///
+/// Empty when there is nothing selected, or when @p parent is not a node.
+NewPartEdit NewPart(wem::Model& model, const SkinSelection& picks,
+                    std::span<const wem::skinning::PointTable> points, u32 parent,
+                    const Vector3f& pivot);
+
 // ---- The saved setup (§13.4) -------------------------------------------------
 
 /// One vertex layer on either side. An absent `before` means the layer did not
@@ -184,6 +225,38 @@ SkinSetupEdit MakeSkinSetupEdit(const wem::Model& model, SkinSetupCapture captur
 
 void Undo(wem::Document& document, const SkinSetupEdit& edit, u32 model);
 void Redo(wem::Document& document, const SkinSetupEdit& edit, u32 model);
+
+/**
+ * @brief Quantize (§12.6): each selected point's weights become what the
+ *        classic file holds for it.
+ *
+ * For a model that will only ever be classic. The table stops showing `→` on
+ * those points, painting starts from what the game draws, and nothing hidden in
+ * the float weights can surprise the next export.
+ *
+ * @p classic is `MdxConverter::writtenSkin` per mesh, read as `Wc3Classic`. It
+ * is passed in rather than computed here because the host already keeps that
+ * reading for the panel, and it costs 33 ms on a footman.
+ *
+ * It is idempotent: quantizing twice is one change, because the quantizer snaps
+ * an equal split over `m` bones to those same `m`.
+ */
+SkinEdit QuantizeToClassic(wem::Model& model, const SkinSelection& picks,
+                           std::span<const wem::skinning::PointTable> points,
+                           std::span<const wem::WrittenSkin> classic);
+
+/// Saving a test pose (§11.5): the base, and every hand-moved node's delta.
+/// A pose of @p name that is already there is written over rather than
+/// doubled, so Save As twice under one name is one pose.
+///
+/// One `SkinSetupEdit` over the pose LIST and every node, because the list is
+/// parallel to each node's `poseDeltas` and adding one resizes all of them.
+SkinSetupEdit SaveTestPose(wem::Model& model, const std::string& name, u32 clip, f32 timeMs,
+                           std::span<const NodeDelta> deltas);
+SkinSetupEdit RenameTestPose(wem::Model& model, u32 pose, const std::string& name);
+SkinSetupEdit DeleteTestPose(wem::Model& model, u32 pose);
+/// What recalling one gives the session. Recalling is not journalled (§11.1).
+std::vector<NodeDelta> TestPoseDeltas(const wem::Model& model, u32 pose);
 
 /// The nodes a setup edit touched: what the host re-reads after stepping one,
 /// since a bone lock changes which commands are enabled.
@@ -283,6 +356,20 @@ SkinRun RunSkin(wem::Model& model, const SkinSelection& picks,
                 std::span<const wem::skinning::PointTable> points,
                 const SkinOpRequest& request);
 
+/// Soften (§9.4): the selected band blended from bone A to bone B across it.
+///
+/// `A` is @p bone, the primary. `B` is found for the caller by `SoftenPartner`:
+/// the bone that holds the most points wholly just outside the band, on the
+/// other side of it. Both are refused when either cannot be found, because a
+/// blend with one end is not a blend.
+u32 SoftenPartner(const wem::Model& model, const SkinSelection& picks,
+                  std::span<const wem::skinning::PointTable> points, u32 bone);
+/// Write it: `t = smoothstep(0, 1, dA / (dA + dB))`, then `Set(A, 1 - t)` and
+/// `Set(B, t)` on each point, with both distances measured over the welded
+/// adjacency within the selection plus one ring.
+SkinRun Soften(wem::Model& model, const SkinSelection& picks,
+               std::span<const wem::skinning::PointTable> points, u32 boneA, u32 boneB);
+
 /// The vertices a command over @p picks would write: every MEMBER of every
 /// point in scope, not only the vertices that were clicked (§3.2). What a live
 /// gesture -- a slider held down, a stroke -- captures once before its first
@@ -297,6 +384,11 @@ SkinCapture CaptureSkinScope(const wem::Model& model, const SkinSelection& picks
 wem::skinning::SkinResult WriteSkin(wem::Model& model, const SkinSelection& picks,
                                     std::span<const wem::skinning::PointTable> points,
                                     const SkinOpRequest& request);
+
+/// Every bone some selected point names, ascending: what Flex moves and what
+/// the stress test walks (§11.3). With nothing selected it is the whole model's
+/// bones, because that is what "the selection" means everywhere else here.
+std::vector<u32> BonesOfSelection(const wem::Model& model, const SkinSelection& picks);
 
 /// The point ids of @p mesh's selected vertices, deduplicated and ascending:
 /// the scope every operation takes. A vertex whose point the table does not

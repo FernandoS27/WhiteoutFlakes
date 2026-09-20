@@ -172,6 +172,11 @@ struct RenderPipeline::Impl {
     gfx::PipelineHandle overlayLinePSOGbuf_ = gfx::PipelineHandle::Invalid;
     gfx::PipelineHandle overlayLinePSOSd_ = gfx::PipelineHandle::Invalid;
     gfx::Format overlayLinePsoSdFormat_ = gfx::Format::Unknown;
+    // The inverted-depth twin of the pair above (`CurrentBehindLinePSO`).
+    gfx::PipelineHandle behindLinePSOHdr_ = gfx::PipelineHandle::Invalid;
+    gfx::PipelineHandle behindLinePSOGbuf_ = gfx::PipelineHandle::Invalid;
+    gfx::PipelineHandle behindLinePSOSd_ = gfx::PipelineHandle::Invalid;
+    gfx::Format behindLinePsoSdFormat_ = gfx::Format::Unknown;
     // One tonemap PSO per destination RTV format. Kept per format rather than
     // rebuilt on change because a host that renders thumbnails alternates
     // formats WITHIN a frame — an offscreen cell then the sRGB swap chain —

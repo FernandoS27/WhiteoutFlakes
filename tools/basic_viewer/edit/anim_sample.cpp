@@ -762,7 +762,64 @@ bool Billboarded(const wem::NodeTree& tree, u32 node) {
     return false;
 }
 
-NodePose PoseNodes(const wem::Document& document, u32 model, const PoseTime& when) {
+namespace {
+
+/// The 3x3 linear part of @p m, as a 4x4 with no translation.
+Matrix44f Linear3(const Matrix44f& m) {
+    Matrix44f out = Matrix44f::identity();
+    for (i32 r = 0; r < 3; ++r)
+        for (i32 c = 0; c < 3; ++c)
+            out.data[r][c] = m.data[r][c];
+    return out;
+}
+
+/// The rotation nearest @p m (§5.1): polar decomposition by Newton's
+/// iteration, `R <- (R + R⁻ᵀ) / 2`, which converges for any non-singular
+/// linear part and is the identity map on a rotation.
+Matrix44f NearestRotation(Matrix44f m) {
+    for (i32 k = 0; k < 12; ++k) {
+        const Matrix44f inverse = Matrix44f::inverse(m);
+        Matrix44f next = m;
+        for (i32 r = 0; r < 3; ++r)
+            for (i32 c = 0; c < 3; ++c)
+                next.data[r][c] = 0.5f * (m.data[r][c] + inverse.data[c][r]);
+        m = next;
+    }
+    return m;
+}
+
+} // namespace
+
+Matrix44f TurnInBasis(const NodeSolveFrame& at, const Matrix44f& delta) {
+    // The frame's linear part is `S · R · A_r`; turning it by D about its own
+    // origin is `R' = R · (A_r · D · A_r⁻¹)`, S cancelling on the left.
+    const Matrix44f basis = Linear3(at.rotateBasis);
+    return NearestRotation(basis * Linear3(delta) * Matrix44f::inverse(basis));
+}
+
+Quaternion ComposeTurn(const Quaternion& rotation, const Matrix44f& turn) {
+    const Matrix44f rowR = Matrix44f::rotation(rotation).transpose();
+    const Matrix44f next = NearestRotation(Linear3(rowR) * turn);
+    return wem::FromMatrix(next).rotation.normalized();
+}
+
+Vector3f StepInBasis(const NodeSolveFrame& at, const Matrix44f& delta) {
+    // The origin moves by `Δt · A_t`, so the world displacement comes back
+    // through A_t's inverse.
+    const Vector3f d{delta.data[3][0], delta.data[3][1], delta.data[3][2]};
+    const Matrix44f inverse = Matrix44f::inverse(Linear3(at.translateBasis));
+    return whiteout::transform_point(d, inverse);
+}
+
+Quaternion ComposeDelta(const Quaternion& track, const Quaternion& delta) {
+    if (delta.x == 0.0f && delta.y == 0.0f && delta.z == 0.0f && delta.w == 1.0f)
+        return track;
+    // The delta as the turn it is, in the same row convention `SolveKey` states.
+    return ComposeTurn(track, Matrix44f::rotation(delta).transpose());
+}
+
+NodePose PoseNodes(const wem::Document& document, u32 model, const PoseTime& when,
+                   std::span<const NodeDelta> deltas) {
     NodePose pose;
     if (model >= document.models.size())
         return pose;
@@ -788,6 +845,18 @@ NodePose PoseNodes(const wem::Document& document, u32 model, const PoseTime& whe
             t[node] = Load<Vector3f>(value.data());
         else if (bit == kTrsScale && value.size() == sizeof(Vector3f))
             s[node] = Load<Vector3f>(value.data());
+    }
+
+    // The hand moves, on top of the animation and before anything composes: a
+    // delta is about the node's own pivot in the parent's space, which is the
+    // space `t` and `r` are already in (§11.2).
+    for (const NodeDelta& delta : deltas) {
+        if (delta.node >= count)
+            continue;
+        r[delta.node] = ComposeDelta(r[delta.node], delta.rotation);
+        t[delta.node].x += delta.translation.x;
+        t[delta.node].y += delta.translation.y;
+        t[delta.node].z += delta.translation.z;
     }
 
     // The pivot and the parent exactly as `toMdx` writes them: a pivot rig's

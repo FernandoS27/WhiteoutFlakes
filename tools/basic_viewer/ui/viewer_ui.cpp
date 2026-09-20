@@ -62,7 +62,7 @@ ViewerUI::ViewerUI(ViewerApp& app)
       animationPanel_(ctx_, keyProperties_, curveEditor_),
       animationTimeline_(ctx_, animationManager_, keyProperties_),
       meshPanel_(ctx_, meshOverlay_, curveEditor_), skinPanel_(ctx_, skinOverlay_),
-      poseStrip_(ctx_),
+      poseStrip_(ctx_, skinOverlay_),
       ribbon_(ctx_, menuBar_, animationWindow_, openDialog_, exportDialogs_, exportWindow_, settings_,
               nodeOverlay_, nodeList_, materialPanel_, animationManager_, curveEditor_, meshPanel_,
               meshOverlay_, skinOverlay_) {
@@ -264,6 +264,12 @@ void ViewerUI::HandleShortcuts() {
         return;
     }
     if (skinning && !io.KeyCtrl && !io.KeyShift) {
+        // Esc drops whatever is in flight: here, the click New Part is waiting
+        // for (§2.4, §9.2).
+        if (ImGui::IsKeyPressed(ImGuiKey_Escape, false) && skinOverlay_.NewPartArmed()) {
+            skinOverlay_.CancelNewPart();
+            return;
+        }
         if (ImGui::IsKeyPressed(ImGuiKey_Z, false)) {
             skinOverlay_.FrameSelection();
             return;
@@ -271,6 +277,30 @@ void ViewerUI::HandleShortcuts() {
         if (ImGui::IsKeyPressed(ImGuiKey_I, false)) {
             skinOverlay_.Eyedropper();
             return;
+        }
+        // The tools (§2.4). Paint and Envelopes have no tool to switch to yet,
+        // so their letters do nothing rather than light a button that refuses
+        // every drag.
+        edit::SkinToolState& tools = session->SkinTools();
+        if (ImGui::IsKeyPressed(ImGuiKey_Q, false)) {
+            tools.tool = edit::SkinTool::Select;
+            return;
+        }
+        if (ImGui::IsKeyPressed(ImGuiKey_T, false)) {
+            tools.tool = edit::SkinTool::Pose;
+            return;
+        }
+        // W and E are the Pose gizmo's, as in Nodes, and only while it is up:
+        // everywhere else in this workspace they are free (§2.4).
+        if (tools.tool == edit::SkinTool::Pose) {
+            if (ImGui::IsKeyPressed(ImGuiKey_W, false)) {
+                tools.move = true;
+                return;
+            }
+            if (ImGui::IsKeyPressed(ImGuiKey_E, false)) {
+                tools.move = false;
+                return;
+            }
         }
     }
     if (!io.KeyCtrl)
@@ -461,7 +491,8 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
         panel == "edit-nodes-collision" || panel == "edit-nodes-list" ||
         panel == "edit-nodes-create" || panel == "edit-nodes-camera" ||
         panel == "edit-nodes-wheel" || panel == "edit-nodes-wheel-empty" ||
-        panel == "edit-nodes-wheel-copy" || panel == "edit-nodes-frozen") {
+        panel == "edit-nodes-wheel-copy" || panel == "edit-nodes-wheel-show" ||
+        panel == "edit-nodes-frozen") {
         if (!app.Edit().Enter())
             return false;
         app.Edit().SetWorkspace(Workspace::Nodes);
@@ -475,7 +506,11 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
         // The frozen shot is in x-ray for the same reason `edit-nodes-xray` is:
         // a footman's rig is inside the mesh it drives, and "drawn grey" and
         // "behind the model" look the same through the depth buffer.
-        session->View().xray = panel == "edit-nodes-xray" || panel == "edit-nodes-frozen";
+        // The two that want the rig through the mesh ask for it outright; the
+        // rest take the default ghost, which is what a user actually sees.
+        session->View().depth = (panel == "edit-nodes-xray" || panel == "edit-nodes-frozen")
+                                    ? edit::SkeletonDepth::Always
+                                    : edit::SkeletonDepth::Ghost;
         const bool editTab = panel == "edit-nodes-inspect" || panel == "edit-nodes-emitter" ||
                              panel == "edit-nodes-collision";
         nodeInspector_.SelectTabForShot(editTab ? 1 : 0);
@@ -526,20 +561,33 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
             return false;
         }
         // The node wheel (EDIT_MODE_WHEEL_PLAN.md §2): both rings, and the Copy
-        // submenu over its dimmed parent. The harness has no pointer, so
-        // nothing is hovered and nothing can fire — which is what the baseline
-        // wants: the sectors as they are laid out, not one lit.
+        // and Show submenus over their dimmed parent. The harness has no
+        // pointer, so nothing is hovered and nothing can fire — which is what
+        // the baseline wants: the sectors as they are laid out, not one lit.
         if (panel.rfind("edit-nodes-wheel", 0) == 0) {
-            const bool empty = panel == "edit-nodes-wheel-empty";
+            // Show ▸ hangs off the EMPTY ring, so its shot takes that one too.
+            const bool show = panel == "edit-nodes-wheel-show";
+            const bool empty = show || panel == "edit-nodes-wheel-empty";
             if (!empty) {
                 const wem::NodeTree& tree = *session->Nodes();
                 if (tree.empty())
                     return false;
                 session->Selection().Set(0);
             }
-            nodeWheel_.HoldOpenForShot(empty, panel == "edit-nodes-wheel-copy"
-                                                  ? NodeWheel::ShotSubmenu::Copy
-                                                  : NodeWheel::ShotSubmenu::None);
+            if (show) {
+                // Three families off, so the pips have something to say: a ring
+                // of eight identical marks would not show that the two states
+                // read differently.
+                edit::SetGroupShown(session->View(), edit::NodeKindGroup::Lights, false);
+                edit::SetGroupShown(session->View(), edit::NodeKindGroup::Cameras, false);
+                edit::SetGroupShown(session->View(), edit::NodeKindGroup::Collision, false);
+            }
+            NodeWheel::ShotSubmenu submenu = NodeWheel::ShotSubmenu::None;
+            if (panel == "edit-nodes-wheel-copy")
+                submenu = NodeWheel::ShotSubmenu::Copy;
+            else if (show)
+                submenu = NodeWheel::ShotSubmenu::Show;
+            nodeWheel_.HoldOpenForShot(empty, submenu);
             return true;
         }
         // A rig with some of it hidden and some of it frozen (§3.1, §3.2): the
@@ -927,6 +975,12 @@ bool ViewerUI::OpenMeshForShot(std::string_view panel) {
 //   edit-skin-generate     the same for Generate;
 //   edit-skin-posed        the model at a third of the way into its first
 //                          animation, with no edit -- the control;
+//   edit-skin-handposed    the same pose with a bone turned BY HAND, which is
+//                          what makes it a test pose (§11.2);
+//   edit-skin-classic      the panel's Classic section on a document that
+//                          carries the classic profile (§12.6);
+//   edit-skin-written-classic  the same, with Weights ▸ Written as ▸ Classic,
+//                          so the viewport and the views show the classic file;
 //   edit-skin-rigid        the same pose, with the first mesh sent Rigid to a
 //                          bone and NOT applied. The shot ticks dt = 0, so no
 //                          rebuild can have run: a difference between these two
@@ -968,7 +1022,7 @@ bool ViewerUI::OpenSkinForShot(std::string_view panel) {
     // away — a state the viewport menu reaches, and the only way the colours
     // can be judged on a rig of a hundred bones.
     if (panel != "edit-skin") {
-        session->View().xray = false;
+        session->View().depth = edit::SkeletonDepth::Occlude;
         session->View().showBones = false;
         // And they frame the model: a shot of a weight picture is no use at
         // whatever distance the file's own camera left the view at.
@@ -1027,6 +1081,48 @@ bool ViewerUI::OpenSkinForShot(std::string_view panel) {
         request.bone = second;
         skinOverlay_.RunCommand(request);
         return true;
+    }
+    if (panel == "edit-skin-handposed") {
+        // A bone turned by hand, on top of the rest pose: the strip says Test
+        // Pose, and nothing about it is in the document (§11.2).
+        if (best == wem::kInvalidNode)
+            return true;
+        session->SetPrimaryBone(best);
+        session->SkinTools().tool = edit::SkinTool::Pose;
+        edit::SetDelta(session->PoseStrip().deltas,
+                       {best, Quaternion::from_axis_angle(Vector3f{1, 0, 0}, 0.6f), {0, 0, 0}});
+        return true;
+    }
+    if (panel == "edit-skin-classic" || panel == "edit-skin-written-classic") {
+        // The Classic section needs something selected for its Pin and
+        // Quantize, and a pose for its tolerance to have anything to measure
+        // (§12.6).
+        if (!model.meshes.empty()) {
+            std::vector<u32> all(model.meshes.front().vertexCount());
+            for (u32 v = 0; v < all.size(); ++v)
+                all[v] = v;
+            skinOverlay_.SelectVertices(0, all);
+        }
+        const edit::TimelineClips clips =
+            edit::ListTimelineClips(session->Document(), session->ModelIndex());
+        if (!clips.animations.empty()) {
+            edit::PoseStripState& pose = session->PoseStrip();
+            pose.rest = false;
+            pose.clip = clips.animations.front();
+            pose.ms = edit::ClipMs(session->Document().clips[pose.clip]) / 3;
+        }
+        // And the second shot switches the file the whole view is OF. That is
+        // one REBUILD (§12.6), and the harness settles at dt = 0, so Edit Mode's
+        // auto-rebuild timer never reaches its delay: without this the two
+        // shots are the same picture.
+        // Only where the document carries the profile, as the menu and the
+        // panel are gated (C28): a shot that showed a file no export could
+        // write would be showing something the UI refuses.
+        if (!session->Document().carries(wem::ProfileId::Wc3Classic))
+            return true;
+        session->SkinView().writtenAsClassic = panel == "edit-skin-written-classic";
+        session->MarkWritten();
+        return app.Edit().Apply();
     }
     if (panel == "edit-skin-influences") {
         view.view = static_cast<u32>(renderer::core::WeightViewMode::Influences);

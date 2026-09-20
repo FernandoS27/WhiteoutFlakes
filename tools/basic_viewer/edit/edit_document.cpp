@@ -249,6 +249,22 @@ void EditService::LeaveWorkspace(DocumentState& state, Workspace workspace) {
         if (workspace == Workspace::Skin) {
             state.geosetVertices.clear();
             state.nodeObjectId.clear();
+            // The hand pose was this workspace's and the actor carries it; so
+            // was Written as ▸ Classic, which built the actor from the classic
+            // file (§11.2, §12.6). Both go with the workspace, and the rebuild
+            // is what puts the session's own file back on screen.
+            if (state.edit) {
+                edit::PoseStripState& pose = state.edit->PoseStrip();
+                const bool posed = !pose.deltas.empty();
+                pose.deltas.clear();
+                pose.flex.on = false;
+                pose.stress = {};
+                // The overrides themselves are the overlay's to take back: its
+                // next `Build` sees the workspace is gone and removes ITS
+                // entries, which is not the same as emptying the vector (C23).
+                if (posed || state.edit->SkinView().writtenAsClassic)
+                    state.edit->MarkWritten();
+            }
         }
         if (state.restorePlaying)
             playback_.SetPaused(false);
@@ -335,7 +351,10 @@ void EditService::EnterWorkspace(Document& doc, Workspace workspace) {
             view.showEvents = false;
             view.showCollision = false;
             view.showBones = true;
-            view.xray = true;
+            // Skin opens on the rig ALWAYS over the mesh: the whole point of
+            // the workspace is the bone under the surface, and a ghost of it
+            // is not something to aim a weight at.
+            view.depth = edit::SkeletonDepth::Always;
         }
         if (workspace == Workspace::Skin && state.edit)
             EnterSkin(state);
@@ -521,6 +540,18 @@ edit::PoseTime EditService::PlayheadTime() const {
         when.ms = static_cast<u32>(
             std::max(actor->animation.TimeMs() - seqs[static_cast<usize>(sequence)].startMs, 0));
     return when;
+}
+
+std::optional<wem::ProfileId> EditService::SkinAs(const DocumentState& state) const {
+    // Only in the Skin workspace, and only where the session is not already
+    // showing the classic file: a Classic session's item is greyed (§12.6).
+    if (state.workspace != Workspace::Skin || !state.edit)
+        return std::nullopt;
+    if (state.edit->Profile() == wem::ProfileId::Wc3Classic)
+        return std::nullopt;
+    if (!state.edit->SkinView().writtenAsClassic)
+        return std::nullopt;
+    return wem::ProfileId::Wc3Classic;
 }
 
 void EditService::PoseAtPlayhead(DocumentState& state, model::Actor& actor) {
@@ -750,7 +781,13 @@ bool EditService::RebuildActor(Document& doc) {
     io::WemDocument staged;
     staged.document = session->Document();
     staged.name = io::PathToUtf8(state.modelPath.filename());
-    model::Actor* hero = service_.Loader().SpawnWemDocument(staged, session->Profile());
+    // Written as ▸ Classic reaches the renderer here and nowhere else: the
+    // actor is built from the classic file, so the viewport, every weight view
+    // and the live skin all show it (§12.6).
+    io::WemMdxOptions mdx;
+    mdx.skinAs = SkinAs(state);
+    model::Actor* hero =
+        service_.Loader().SpawnWemDocument(staged, session->Profile(), Matrix44f::identity(), mdx);
     if (!hero) {
         std::fprintf(stderr, "[viewer] Edit Mode: rebuild FAILED for %s\n",
                      io::PathToUtf8(state.modelPath).c_str());

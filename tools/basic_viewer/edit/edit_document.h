@@ -86,6 +86,11 @@ public:
     /// leaves the playhead where the play had reached.
     void PlayTimeline();
     void StopTimeline();
+    /// Which profile's FILE the Skin workspace is showing (§12.6): the session's
+    /// own, unless Weights ▸ Written as says Classic in a Reforged session.
+    /// Absent everywhere else, which means "the profile's own".
+    std::optional<::whiteout::models::wem::ProfileId> SkinAs(const DocumentState& state) const;
+
     /// The moment the markers, the gizmo and Set Key read the document at
     /// (§4.1): the timeline's animation at the playhead, or — on a global
     /// loop's timeline — the animation the actor was left on; and the global

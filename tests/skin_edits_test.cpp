@@ -16,6 +16,7 @@
 #include "edit/edit_session.h"
 #include "edit/node_edits.h"
 #include "edit/skin_edits.h"
+#include "edit/skin_view.h"
 
 #include <whiteout/models/mdx/structures.h>
 #include <whiteout/models/wem/converters.h>
@@ -30,6 +31,7 @@
 
 #include <algorithm>
 #include <string>
+#include <utility>
 #include <vector>
 
 using namespace whiteout;
@@ -592,4 +594,155 @@ TEST_CASE("S6 a lock and a saved set survive a .wem round trip", "[skin_edits]")
     CHECK(edit::CanRunSkin(reopened.Document().models[0], reopened.SkinPicks(),
                            reopened.AllPoints(), rigid)
               .refusal == edit::SkinRefusal::AllLocked);
+}
+
+
+// ---- The classic file (EDIT_MODE_SKIN_DESIGN.md §12.6) -----------------------
+//
+// Four claims: Quantize writes what the classic file already held and so leaves
+// its output alone; a pin changes the classic groups and nothing else; the
+// tolerance set finds the blended elbow of a posed fixture and none of its
+// rigid points; and at rest it finds nothing, because at rest the two skins put
+// every vertex in the same place.
+
+namespace {
+
+/// Every mesh's classic reading, as the panel keeps it.
+std::vector<wem::WrittenSkin> ClassicOf(const wem::Document& document) {
+    const wem::MdxConverter converter;
+    std::vector<wem::WrittenSkin> out;
+    for (u32 m = 0; m < document.models.front().meshes.size(); ++m)
+        out.push_back(converter.writtenSkin(document, 0, wem::ProfileId::Wc3Classic, m,
+                                            wem::ProfileId::Wc3Classic));
+    return out;
+}
+
+edit::WrittenSkins AsWritten(std::vector<wem::WrittenSkin> meshes) {
+    edit::WrittenSkins out;
+    out.classic = true;
+    out.meshes = std::move(meshes);
+    out.prints.assign(out.meshes.size(), 0);
+    return out;
+}
+
+/// What the classic file binds, as a flat comparable list per vertex.
+std::vector<std::vector<std::pair<u32, u32>>> ClassicBytes(const wem::WrittenSkin& written) {
+    std::vector<std::vector<std::pair<u32, u32>>> out;
+    for (const wem::WrittenGeosetSkin& geoset : written.geosets) {
+        for (usize v = 0; v < geoset.influences.size(); ++v) {
+            std::vector<std::pair<u32, u32>> row;
+            for (const wem::WrittenInfluence& one : geoset.influences[v])
+                row.push_back({one.node, static_cast<u32>(one.weight * 1000.0f + 0.5f)});
+            out.push_back(std::move(row));
+        }
+    }
+    return out;
+}
+
+} // namespace
+
+TEST_CASE("S6 Quantize leaves the classic output byte-identical", "[skin_edits]") {
+    Fixture f;
+    // A blend the classic file cannot hold exactly: 0.8/0.2 snaps to one bone
+    // or to an even pair, and either way the document and the file disagree
+    // until Quantize is run.
+    const std::vector<wem::geom::Influence> weights1{{kBone0, 0.8f}, {kBone1, 0.2f}};
+    edit::WriteVertexInfluences(f.Model().meshes[0], 1, weights1);
+    const std::vector<wem::geom::Influence> weights2{{kBone0, 0.6f}, {kBone1, 0.4f}};
+    edit::WriteVertexInfluences(f.Model().meshes[0], 2, weights2);
+    f.Rebuild();
+    const std::vector<std::vector<std::pair<u32, u32>>> before =
+        ClassicBytes(ClassicOf(f.Doc())[0]);
+
+    f.SelectAll(0);
+    const usize entries = f.session.JournalSize();
+    edit::SkinEdit made = edit::QuantizeToClassic(f.Model(), f.session.SkinPicks(), f.Points(),
+                                                  ClassicOf(f.Doc()));
+    REQUIRE_FALSE(made.empty());
+    f.session.Commit(std::move(made));
+    CHECK(f.session.JournalSize() == entries + 1);
+
+    // The file holds exactly what it held: the document now SAYS it, which is
+    // the whole point (§12.6).
+    CHECK(ClassicBytes(ClassicOf(f.Doc())[0]) == before);
+    // And running it again changes nothing, because the quantizer snaps an
+    // equal split over m bones to those same m.
+    const edit::SkinEdit again = edit::QuantizeToClassic(f.Model(), f.session.SkinPicks(),
+                                                         f.Points(), ClassicOf(f.Doc()));
+    CHECK(again.empty());
+}
+
+TEST_CASE("S6 a pin changes the classic groups and only those", "[skin_edits]") {
+    Fixture f;
+    const std::vector<wem::geom::Influence> weights3{{kBone0, 0.8f}, {kBone1, 0.2f}};
+    edit::WriteVertexInfluences(f.Model().meshes[0], 1, weights3);
+    f.Rebuild();
+    const wem::MdxConverter converter;
+    const wem::WrittenSkin reforgedBefore =
+        converter.writtenSkin(f.Doc(), 0, wem::ProfileId::Wc3Reforged, 0);
+    const std::vector<std::vector<std::pair<u32, u32>>> classicBefore =
+        ClassicBytes(ClassicOf(f.Doc())[0]);
+
+    // Pin that vertex to its two heaviest bones. A pin counts bones instead of
+    // naming them, so it cannot go stale (§12.6).
+    const std::span<u16> pins = f.Model().meshes[0].attributes.getOrCreate<u16>(
+        wem::geom::names::kClassicBones, wem::geom::Domain::Vertex, wem::geom::AttrType::U16);
+    REQUIRE(pins.size() == 4u);
+    pins[1] = 2;
+
+    // The classic file moved: the vertex now carries an even pair rather than
+    // whatever the automatic snap chose.
+    const std::vector<std::vector<std::pair<u32, u32>>> classicAfter =
+        ClassicBytes(ClassicOf(f.Doc())[0]);
+    CHECK(classicAfter != classicBefore);
+    bool paired = false;
+    for (const std::vector<std::pair<u32, u32>>& row : classicAfter)
+        paired = paired || row.size() == 2u;
+    CHECK(paired);
+
+    // The Reforged file did not: pins are read by `writtenSkin` for Wc3Classic
+    // and by nothing else (§12.6).
+    const wem::WrittenSkin reforgedAfter =
+        converter.writtenSkin(f.Doc(), 0, wem::ProfileId::Wc3Reforged, 0);
+    CHECK(ClassicBytes(reforgedAfter) == ClassicBytes(reforgedBefore));
+    // And neither did the document's own weights.
+    const std::span<const wem::geom::Influence> held = f.Model().meshes[0].skin.forVertex(1);
+    REQUIRE(held.size() == 2u);
+    CHECK(held.front().weight == Catch::Approx(0.8f));
+}
+
+TEST_CASE("S6 the tolerance set is empty at rest and finds the blend when posed",
+          "[skin_edits]") {
+    Fixture f;
+    // Vertex 1 is the elbow: 0.8 on bone 0, 0.2 on bone 1. The others are
+    // rigid on bone 0, so nothing the classic snap does can move them.
+    const std::vector<wem::geom::Influence> weights4{{kBone0, 0.8f}, {kBone1, 0.2f}};
+    edit::WriteVertexInfluences(f.Model().meshes[0], 1, weights4);
+    f.Rebuild();
+    const edit::WrittenSkins classic = AsWritten(ClassicOf(f.Doc()));
+    const f32 tolerance = edit::DefaultClassicTolerance(f.Model());
+    CHECK(tolerance > 0.0f);
+
+    // At rest every skin matrix is the identity, so the two answers are the
+    // same point and the set is empty however the weights differ (§12.6).
+    const edit::ClassicPoints atRest =
+        edit::TolerancePoints(f.Model(), classic, {}, f.Points(), tolerance);
+    CHECK_FALSE(atRest.Any());
+
+    // Bend bone 1 by 90 degrees about Z. About X the quad's vertices sit ON the
+    // axis and do not move at all, which would prove nothing: the axis has to
+    // be one the surface actually swings about.
+    std::vector<Matrix44f> skin(f.Model().nodes.size(), Matrix44f::identity());
+    skin[kBone1] = Matrix44f::rotation(Quaternion::from_axis_angle(Vector3f{0, 0, 1},
+                                                                   3.14159265f * 0.5f))
+                       .transpose();
+    const edit::ClassicPoints posed =
+        edit::TolerancePoints(f.Model(), classic, skin, f.Points(), tolerance);
+    REQUIRE(posed.meshes.size() >= 1u);
+    const std::vector<u32>& found = posed.meshes[0];
+    REQUIRE_FALSE(found.empty());
+    CHECK(std::find(found.begin(), found.end(), 1u) != found.end());
+    // And none of the rigid ones: they go to bone 0 in both readings.
+    CHECK(std::find(found.begin(), found.end(), 0u) == found.end());
+    CHECK(std::find(found.begin(), found.end(), 3u) == found.end());
 }

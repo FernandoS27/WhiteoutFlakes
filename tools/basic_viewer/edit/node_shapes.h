@@ -19,6 +19,7 @@
 // ============================================================================
 
 #include "edit/edit_session.h"
+#include "edit/node_emphasis.h"
 #include "renderer/scene_overlay.h"
 #include "whiteout/flakes/types.h"
 
@@ -42,6 +43,16 @@ struct NodeShapeFrame {
     /// still drawn, in grey, and the caller has already taken it out of the
     /// picking. Here so the colour is decided in one place with the rest.
     bool frozen = false;
+    /// How loudly this node is drawn (`node_emphasis.h`). Computed once per
+    /// frame by the caller, never worked out again here.
+    NodeEmphasis emphasis = NodeEmphasis::Near;
+    /// This tier came from the POINTER rather than the selection, so whatever
+    /// extra geometry it buys is drawn and NOT handed to the picker
+    /// (EDIT_MODE_READABILITY_DESIGN.md §5). Revealing a collider's wireframe
+    /// on hover and letting it take the hit test lets the next frame pick a
+    /// different node, which hides it again: a two-frame flicker under the
+    /// pointer.
+    bool hoverPromoted = false;
 };
 
 /// One edge of a node's body in world space, kept for the picker. What a user
@@ -85,14 +96,24 @@ f32 BoneFinWidth(f32 length, f32 unit);
 /// 3D body and the label beside it cannot drift apart.
 u32 NodeKindColorRgba(const wem::Node& node);
 
-/// That colour after the selection state is applied: selected, hovered, both,
-/// and dimmed for a node the model has hidden. A FROZEN node is grey whatever
-/// else it is — 3ds Max's answer, and the point of freezing is that it stops
+/// That colour at @p emphasis: the kind's own hue, dimmed at Rest, dimmed
+/// again for a node the model has hidden. A FROZEN node is grey whatever else
+/// it is — 3ds Max's answer, and the point of freezing is that it stops
 /// reading as something to aim at.
-u32 NodeStateColorRgba(const wem::Node& node, bool selected, bool hovered, bool frozen = false);
+///
+/// **Identity only.** Selection and hover are NOT in here any more: a state
+/// that replaced the hue took the kind away with it, so a selected emitter and
+/// a selected bone looked identical (§1). Ask @ref NodeAccentRgba for those.
+u32 NodeStateColorRgba(const wem::Node& node, NodeEmphasis emphasis, bool frozen = false);
 
-/// Every visible node's body, appended to @p out. Reads `view.xray` to decide
-/// which half of the overlay each line lands in, and nothing else about it —
+/// The accent a node in this state wears, or 0 for none. Magenta for selected
+/// and white for hovered — two colours outside the kind palette entirely, so
+/// they can be read as state without first knowing what the node is.
+u32 NodeAccentRgba(bool selected, bool hovered);
+
+/// Every visible node's body, appended to @p out. Reads `view.depth` to decide
+/// which of the overlay's three lists each line lands in — and, under `Ghost`,
+/// whether it lands in two of them — and nothing else about the view;
 /// the kind filter has already been applied to `frames[i].visible`.
 ///
 /// @p edges, when given, receives every body line again, tagged with its node.

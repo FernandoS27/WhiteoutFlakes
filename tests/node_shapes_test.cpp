@@ -44,6 +44,9 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iterator>
+#include <utility>
+#include <variant>
 #include <vector>
 
 using namespace whiteout;
@@ -117,7 +120,10 @@ bool HasPoint(const std::vector<Vector3f>& points, const Vector3f& p, f32 eps = 
     });
 }
 
-/// The colour every vertex of one overlay carries, or false when they differ.
+/// The SOLID picture: the depth-tested and depth-off lists, not the ghost. A
+/// ghost is the same geometry at a dimmer colour (§2), so folding it in here
+/// would make every colour assertion in this file read two answers and accept
+/// neither. The three G-R3 cases check the ghost directly instead.
 bool AllColored(const renderer::SceneOverlay& overlay, u32 rgba) {
     const auto ch = [rgba](i32 shift) {
         return static_cast<f32>((rgba >> shift) & 0xFFu) / 255.0f;
@@ -129,6 +135,33 @@ bool AllColored(const renderer::SceneOverlay& overlay, u32 rgba) {
                 std::abs(v.color.z - want.z) > 0.01f)
                 return false;
     return true;
+}
+
+/// Whether ANY vertex of the overlay carries @p rgba. The counterpart of
+/// `AllColored`, for the shapes that now wear two inks at once: a body in its
+/// kind's hue and a state mark over it (§1).
+bool HasColor(const renderer::SceneOverlay& overlay, u32 rgba) {
+    const auto ch = [rgba](i32 shift) {
+        return static_cast<f32>((rgba >> shift) & 0xFFu) / 255.0f;
+    };
+    const Vector4f want{ch(0), ch(8), ch(16), ch(24)};
+    for (const auto* list : {&overlay.Occluded(), &overlay.Always()})
+        for (const renderer::OverlayVertex& v : *list)
+            if (std::abs(v.color.x - want.x) <= 0.01f && std::abs(v.color.y - want.y) <= 0.01f &&
+                std::abs(v.color.z - want.z) <= 0.01f)
+                return true;
+    return false;
+}
+
+/// Every node Rest but @p focus, which is Focus. The tier is an INPUT to the
+/// shape builder — the emphasis chokepoint computes it once a frame — so a gate
+/// that wants a focused rig says so here rather than through the selection.
+std::vector<edit::NodeShapeFrame> Tiered(const wem::NodeTree& tree, u32 focus) {
+    std::vector<edit::NodeShapeFrame> frames = Frames(tree);
+    for (edit::NodeShapeFrame& frame : frames)
+        frame.emphasis = edit::NodeEmphasis::Rest;
+    frames[focus].emphasis = edit::NodeEmphasis::Focus;
+    return frames;
 }
 
 /// Only the nodes named here are visible, so one shape can be looked at alone.
@@ -333,27 +366,103 @@ TEST_CASE("the kind filter reaches the geometry") {
         CHECK(p.z > 5.0f); // the helper's box, never a line back down to the root
 }
 
-TEST_CASE("x-ray is what decides which half of the overlay a line lands in") {
+// ---- G-R3: the depth mode is what decides which list a line lands in -------
+
+TEST_CASE("the depth mode is what decides which list a line lands in") {
+    // EDIT_MODE_READABILITY_DESIGN.md §2. Three modes over three lists, and the
+    // geometry is identical in all of them: depth is a state question, not a
+    // different picture.
     const wem::NodeTree tree = BuildTree();
     edit::NodeSelection selection;
     edit::NodeViewOptions view;
 
+    // Occlude, with nothing selected: every node is Near, none is Focus, so
+    // nothing earns a ghost and this is the plain depth-tested picture.
+    view.depth = edit::SkeletonDepth::Occlude;
     renderer::SceneOverlay tested;
     edit::BuildNodeShapes(tree, Frames(tree), selection, wem::kInvalidNode, view, tested);
     CHECK_FALSE(tested.Occluded().empty());
+    CHECK(tested.Behind().empty());
     CHECK(tested.Always().empty());
 
-    view.xray = true;
+    view.depth = edit::SkeletonDepth::Always;
     renderer::SceneOverlay over;
     edit::BuildNodeShapes(tree, Frames(tree), selection, wem::kInvalidNode, view, over);
     CHECK(over.Occluded().empty());
+    CHECK(over.Behind().empty()); // nothing is hidden, so nothing is ghosted
     CHECK_FALSE(over.Always().empty());
-    // The same geometry either way: x-ray is a depth-state question, not a
-    // different picture.
     CHECK(over.Always().size() == tested.Occluded().size());
 }
 
-TEST_CASE("selection and hover are on the shape, not beside it") {
+TEST_CASE("ghost draws the hidden half of a line, dimmer, and only for the near rig") {
+    wem::NodeTree tree = BuildTree();
+    edit::NodeViewOptions view;
+    view.depth = edit::SkeletonDepth::Ghost;
+
+    // Every node Near (nothing selected): the whole rig is ghosted, and every
+    // solid line has exactly one faint twin.
+    edit::NodeSelection none;
+    renderer::SceneOverlay all;
+    edit::BuildNodeShapes(tree, Frames(tree), none, wem::kInvalidNode, view, all);
+    CHECK_FALSE(all.Occluded().empty());
+    CHECK(all.Behind().size() == all.Occluded().size());
+    CHECK(all.Always().empty());
+
+    // The ghost is DIMMER than the line it doubles, or it would read as the
+    // rig being in front of the mesh rather than behind it.
+    REQUIRE_FALSE(all.Behind().empty());
+    const Vector4f solid = all.Occluded()[0].color;
+    const Vector4f faint = all.Behind()[0].color;
+    CHECK(faint.x < solid.x);
+    CHECK(faint.y < solid.y);
+    CHECK(faint.z < solid.z);
+
+    // With a focus, Rest is NOT ghosted: doubling a whole rig is twice the
+    // lines for a picture that was already too busy, which is the failure the
+    // design's own review caught (§2).
+    //
+    // The TIER is an input here, not something this function works out: the
+    // emphasis chokepoint fills it once per frame (`node_emphasis.h`) and
+    // everything downstream reads it, so a gate that passed a selection and
+    // expected a tier would be testing the wrong layer.
+    renderer::SceneOverlay some;
+    edit::BuildNodeShapes(tree, Tiered(tree, 2), none, wem::kInvalidNode, view, some);
+    CHECK_FALSE(some.Behind().empty());
+    CHECK(some.Behind().size() < some.Occluded().size());
+}
+
+TEST_CASE("occlude still ghosts the selection, so it is never invisible") {
+    // §2: the one thing the plain depth test gets wrong is losing the node the
+    // user is actually working on inside the mesh it drives.
+    const wem::NodeTree tree = BuildTree();
+    edit::NodeViewOptions view;
+    view.depth = edit::SkeletonDepth::Occlude;
+    edit::NodeSelection none;
+
+    // Nothing focused: the plain depth test, nothing drawn through the mesh.
+    renderer::SceneOverlay quiet;
+    edit::BuildNodeShapes(tree, Frames(tree), none, wem::kInvalidNode, view, quiet);
+    CHECK(quiet.Behind().empty());
+
+    renderer::SceneOverlay lit;
+    edit::BuildNodeShapes(tree, Tiered(tree, 2), none, wem::kInvalidNode, view, lit);
+    CHECK_FALSE(lit.Behind().empty());
+    // The focused node ALONE, though — not its neighbourhood, which Ghost adds.
+    CHECK(lit.Behind().size() < lit.Occluded().size());
+
+    // And under Ghost the same tree ghosts strictly more, which is the whole
+    // difference between the two modes.
+    view.depth = edit::SkeletonDepth::Ghost;
+    renderer::SceneOverlay ghosted;
+    edit::BuildNodeShapes(tree, Tiered(tree, 2), none, wem::kInvalidNode, view, ghosted);
+    CHECK(ghosted.Behind().size() >= lit.Behind().size());
+}
+
+TEST_CASE("selection and hover are an accent ON the shape, and keep its hue") {
+    // EDIT_MODE_READABILITY_DESIGN.md §1: state used to REPLACE the kind's
+    // colour, so a selected emitter and a selected bone were the same amber and
+    // "what did I just click" was a question the picture could not answer. The
+    // hue is identity now and state is a mark laid over it.
     const wem::NodeTree tree = BuildTree();
     edit::NodeViewOptions view;
     const std::vector<edit::NodeShapeFrame> frames = Only(tree, {2});
@@ -366,25 +475,35 @@ TEST_CASE("selection and hover are on the shape, not beside it") {
     selection.Set(2);
     renderer::SceneOverlay lit;
     edit::BuildNodeShapes(tree, frames, selection, wem::kInvalidNode, view, lit);
-    CHECK(AllColored(lit, edit::NodeStateColorRgba(tree.nodes[2], true, false)));
+    // Both inks are present: the body still says helper, the mark says chosen.
     CHECK_FALSE(AllColored(lit, edit::NodeKindColorRgba(tree.nodes[2])));
+    CHECK_FALSE(AllColored(lit, edit::NodeAccentRgba(true, false)));
+    CHECK(HasColor(lit, edit::NodeKindColorRgba(tree.nodes[2])));
+    CHECK(HasColor(lit, edit::NodeAccentRgba(true, false)));
 
-    // Hovered, selected and both are three different answers, or the pointer
-    // stops telling the user anything.
-    const u32 kind = edit::NodeKindColorRgba(tree.nodes[2]);
-    const u32 hovered = edit::NodeStateColorRgba(tree.nodes[2], false, true);
-    const u32 chosen = edit::NodeStateColorRgba(tree.nodes[2], true, false);
-    const u32 both = edit::NodeStateColorRgba(tree.nodes[2], true, true);
-    CHECK(hovered != kind);
+    // Selected and hovered are two different accents, and hovering something
+    // already selected answers with hover: it is the node being asked about.
+    const u32 chosen = edit::NodeAccentRgba(true, false);
+    const u32 hovered = edit::NodeAccentRgba(false, true);
     CHECK(chosen != hovered);
-    CHECK(both != chosen);
+    CHECK(edit::NodeAccentRgba(true, true) == hovered);
+    CHECK(edit::NodeAccentRgba(false, false) == 0u);
+
+    // And neither accent is any kind's colour, at any tier — which is the whole
+    // measurement §1 rests on.
+    for (const wem::Node& node : tree.nodes)
+        for (const edit::NodeEmphasis tier :
+             {edit::NodeEmphasis::Rest, edit::NodeEmphasis::Near, edit::NodeEmphasis::Focus}) {
+            CHECK(edit::NodeStateColorRgba(node, tier) != chosen);
+            CHECK(edit::NodeStateColorRgba(node, tier) != hovered);
+        }
 }
 
 TEST_CASE("a hidden node is dimmed rather than dropped") {
     wem::NodeTree tree = BuildTree();
-    const u32 lit = edit::NodeStateColorRgba(tree.nodes[2], false, false);
+    const u32 lit = edit::NodeStateColorRgba(tree.nodes[2], edit::NodeEmphasis::Near);
     tree.nodes[2].flags |= wem::NodeFlags::Hidden;
-    const u32 dim = edit::NodeStateColorRgba(tree.nodes[2], false, false);
+    const u32 dim = edit::NodeStateColorRgba(tree.nodes[2], edit::NodeEmphasis::Near);
     CHECK(dim != lit);
     // Dimmed, because the line pipeline does not blend: an alpha said here
     // would be written as opaque and nothing would change on screen.
@@ -413,18 +532,23 @@ TEST_CASE("a frozen node is grey whatever else it is") {
     edit::NodeSelection selection;
     renderer::SceneOverlay overlay;
     edit::BuildNodeShapes(tree, frames, selection, wem::kInvalidNode, view, overlay);
-    const u32 grey = edit::NodeStateColorRgba(tree.nodes[2], false, false, /*frozen=*/true);
+    const u32 grey =
+        edit::NodeStateColorRgba(tree.nodes[2], edit::NodeEmphasis::Near, /*frozen=*/true);
     CHECK_FALSE(overlay.Empty());
     CHECK(AllColored(overlay, grey));
     CHECK(grey != edit::NodeKindColorRgba(tree.nodes[2]));
 
-    // Selected and hovered do not win over it. Neither is reachable through the
-    // UI — freezing clears the selection and a frozen node is not pickable —
-    // but a grey that a stale hover could light would be a lie about what the
-    // click will do.
-    CHECK(edit::NodeStateColorRgba(tree.nodes[2], true, false, true) == grey);
-    CHECK(edit::NodeStateColorRgba(tree.nodes[2], false, true, true) == grey);
-    CHECK(edit::NodeStateColorRgba(tree.nodes[2], true, true, true) == grey);
+    // Grey whatever TIER it lands in, too: a frozen node reached from the
+    // selection would otherwise brighten, and "out of the way" would depend on
+    // what else was clicked.
+    for (const edit::NodeEmphasis tier :
+         {edit::NodeEmphasis::Rest, edit::NodeEmphasis::Near, edit::NodeEmphasis::Focus})
+        CHECK(edit::NodeStateColorRgba(tree.nodes[2], tier, true) == grey);
+
+    // And frozen beats REST, which now also dims toward grey: the two used to
+    // be twelve points apart and the user could not tell "frozen" from "some
+    // way from the selection" (§1's revision).
+    CHECK(grey != edit::NodeStateColorRgba(tree.nodes[2], edit::NodeEmphasis::Rest));
 
     selection.Set(2);
     renderer::SceneOverlay lit;
@@ -809,4 +933,285 @@ TEST_CASE("a camera looking at itself is still a camera") {
         CHECK(std::isfinite(p.y));
         CHECK(std::isfinite(p.z));
     }
+}
+
+// ---- G-R2: the palette is measured, not eyeballed --------------------------
+
+namespace {
+
+/// One kind's ink, as the picture actually mixes it: the kind colour at a tier.
+struct Swatch {
+    const char* name;
+    u32 rgba;
+};
+
+/// Max-channel distance, which is the crude measure a viewport needs: two
+/// colours that differ by less than this anywhere are two colours a user
+/// reading a rig at speed will call the same.
+i32 Apart(u32 a, u32 b) {
+    i32 worst = 0;
+    for (i32 shift : {0, 8, 16}) {
+        const i32 d = static_cast<i32>((a >> shift) & 0xFFu) - static_cast<i32>((b >> shift) & 0xFFu);
+        worst = std::max(worst, d < 0 ? -d : d);
+    }
+    return worst;
+}
+
+/// One node of every kind that has a FIXED colour, plus a light with no
+/// payload — the one entry whose value the file would otherwise choose.
+std::vector<Swatch> Palette(edit::NodeEmphasis tier) {
+    const wem::NodeKind kinds[] = {
+        wem::NodeKind::Bone,   wem::NodeKind::Helper,        wem::NodeKind::Attachment,
+        wem::NodeKind::Camera, wem::NodeKind::Wc3ParticleEmitter2, wem::NodeKind::Wc3RibbonEmitter,
+        wem::NodeKind::Event,  wem::NodeKind::CollisionShape, wem::NodeKind::Light,
+    };
+    static const char* names[] = {"bone",  "helper", "attachment", "camera", "particle",
+                                  "ribbon", "event", "collision",  "light"};
+    std::vector<Swatch> out;
+    for (usize i = 0; i < std::size(kinds); ++i) {
+        wem::Node node = MakeNode(names[i], wem::kInvalidNode, kinds[i]);
+        // A Light whose payload is NOT a light — the mismatch the fallback
+        // guards — takes the table's own colour, which is the only entry in
+        // this row the file does not choose.
+        if (kinds[i] == wem::NodeKind::Light)
+            node.payload = wem::HelperPayload{};
+        out.push_back({names[i], edit::NodeStateColorRgba(node, tier)});
+    }
+    return out;
+}
+
+} // namespace
+
+TEST_CASE("no two kinds share an ink, and no accent is any kind's") {
+    // EDIT_MODE_READABILITY_DESIGN.md §1. The original palette put a selected
+    // bone 3.5 degrees of hue from an unselected camera; this is the arithmetic
+    // that stops a later edit putting one back without noticing.
+    for (const auto& [tier, minApart] :
+         {std::pair{edit::NodeEmphasis::Near, 24}, std::pair{edit::NodeEmphasis::Rest, 16}}) {
+        const std::vector<Swatch> palette = Palette(tier);
+        for (usize a = 0; a < palette.size(); ++a)
+            for (usize b = a + 1; b < palette.size(); ++b) {
+                INFO(palette[a].name << " vs " << palette[b].name
+                                     << (tier == edit::NodeEmphasis::Rest ? " at rest" : " at near"));
+                CHECK(Apart(palette[a].rgba, palette[b].rgba) >= minApart);
+            }
+    }
+
+    // Rest is the looser floor ON PURPOSE: it converges toward grey by design,
+    // and shape carries identity there (§1, §3).
+    const u32 selected = edit::NodeAccentRgba(true, false);
+    const u32 hovered = edit::NodeAccentRgba(false, true);
+    for (const edit::NodeEmphasis tier : {edit::NodeEmphasis::Rest, edit::NodeEmphasis::Near,
+                                          edit::NodeEmphasis::Focus})
+        for (const Swatch& swatch : Palette(tier)) {
+            INFO("accent vs " << swatch.name);
+            CHECK(Apart(selected, swatch.rgba) >= 40);
+            CHECK(Apart(hovered, swatch.rgba) >= 40);
+        }
+}
+
+TEST_CASE("a light's own colour is held below the hover accent") {
+    // A light wears the colour it casts, which is the one entry in the table
+    // the FILE picks — so it is the one that can be driven onto an accent. A
+    // white light was exactly the hover white.
+    wem::Node node = MakeNode("sun", wem::kInvalidNode, wem::NodeKind::Light);
+    auto& light = std::get<wem::LightPayload>(node.payload);
+    light.color = Vector3f{1.0f, 1.0f, 1.0f};
+    const u32 white = edit::NodeStateColorRgba(node, edit::NodeEmphasis::Near);
+    CHECK(Apart(white, edit::NodeAccentRgba(false, true)) >= 40);
+    CHECK(Apart(white, edit::NodeAccentRgba(true, false)) >= 40);
+
+    // The HUE survives the hold — a red light still reads red, it is only its
+    // value that is capped. A hold that desaturated would make every light the
+    // same grey and lose what the colour was for.
+    light.color = Vector3f{1.0f, 0.2f, 0.2f};
+    const u32 red = edit::NodeStateColorRgba(node, edit::NodeEmphasis::Near);
+    CHECK((red & 0xFFu) > ((red >> 8) & 0xFFu));
+    CHECK(((red >> 8) & 0xFFu) == ((red >> 16) & 0xFFu));
+    // And a light already below the cap is untouched, rather than lifted to it.
+    light.color = Vector3f{0.4f, 0.0f, 0.0f};
+    CHECK((edit::NodeStateColorRgba(node, edit::NodeEmphasis::Near) & 0xFFu) == 102u);
+}
+
+TEST_CASE("frozen does not read as far from the selection") {
+    // Rest dims toward grey and frozen IS grey, so the two had to be pulled
+    // apart or "out of the way" and "not near what I clicked" would look the
+    // same (§1's revision).
+    for (const Swatch& swatch : Palette(edit::NodeEmphasis::Rest)) {
+        wem::Node node = MakeNode(swatch.name, wem::kInvalidNode, wem::NodeKind::Bone);
+        const u32 frozen = edit::NodeStateColorRgba(node, edit::NodeEmphasis::Rest, true);
+        INFO("frozen vs rest " << swatch.name);
+        CHECK(Apart(frozen, swatch.rgba) >= 15);
+    }
+}
+
+// ---- G-R4: progressive detail ----------------------------------------------
+
+namespace {
+
+Vector3f OriginOfFrame(const Matrix44f& m) {
+    return Vector3f{m.data[3][0], m.data[3][1], m.data[3][2]};
+}
+
+/// The tree with node 3's collider given real extent. A FRESH collider is a
+/// zero-size box, and `BuildCollision` already draws a diamond for one of
+/// those so it can still be found — which is the same picture the reduction
+/// produces, so a degenerate collider cannot show that the reduction happened.
+wem::NodeTree WithSizedCollider() {
+    wem::NodeTree tree = BuildTree();
+    auto& collision = std::get<wem::CollisionPayload>(tree.nodes[3].payload);
+    collision.shape.kind = wem::CollisionShapeKind::Box;
+    collision.shape.box.minimum = Vector3f{-2, -2, -2};
+    collision.shape.box.maximum = Vector3f{2, 2, 2};
+    return tree;
+}
+
+/// Every body line the builder hands the picker for @p node.
+usize EdgesFor(const std::vector<edit::NodeBodyEdge>& edges, u32 node) {
+    usize n = 0;
+    for (const edit::NodeBodyEdge& edge : edges)
+        n += edge.node == node ? 1 : 0;
+    return n;
+}
+
+/// How far @p node's geometry reaches from its own origin. The honest measure
+/// of the reduction: a wire box and a pivot diamond are both TWELVE edges, so
+/// counting lines cannot tell them apart — but one is the size of the collider
+/// and the other is the size of a marker, which is the whole point (§3).
+f32 ReachOf(const renderer::SceneOverlay& overlay, const Vector3f& origin) {
+    f32 far = 0.0f;
+    for (const renderer::OverlayVertex& v : overlay.Occluded())
+        far = std::max(far, (v.position - origin).length());
+    return far;
+}
+
+/// One node's geometry alone, at a tier, with the picker's copy.
+usize LinesOf(const wem::NodeTree& tree, u32 node, edit::NodeEmphasis tier,
+              edit::NodeDetail detail, std::vector<edit::NodeBodyEdge>* edges,
+              f32* reach = nullptr) {
+    std::vector<edit::NodeShapeFrame> frames = Frames(tree);
+    for (u32 i = 0; i < frames.size(); ++i) {
+        frames[i].visible = i == node;
+        frames[i].emphasis = tier;
+    }
+    edit::NodeViewOptions view;
+    view.detail = detail;
+    view.depth = edit::SkeletonDepth::Occlude; // no ghost, so the count is the picture
+    edit::NodeSelection none;
+    renderer::SceneOverlay overlay;
+    edges->clear();
+    edit::BuildNodeShapes(tree, frames, none, wem::kInvalidNode, view, overlay, edges);
+    if (reach)
+        *reach = ReachOf(overlay, OriginOfFrame(frames[node].frame));
+    return overlay.Occluded().size();
+}
+
+} // namespace
+
+TEST_CASE("a rest node is reduced, and only under Focused") {
+    // EDIT_MODE_READABILITY_DESIGN.md §3. The bolded rows of its table are the
+    // declutter: a collider to its pivot, a camera to its body, an emitter to
+    // its arrow.
+    const wem::NodeTree tree = WithSizedCollider();
+    std::vector<edit::NodeBodyEdge> edges;
+    f32 near = 0.0f, rest = 0.0f, all = 0.0f;
+
+    LinesOf(tree, 3, edit::NodeEmphasis::Near, edit::NodeDetail::Focused, &edges, &near);
+    LinesOf(tree, 3, edit::NodeEmphasis::Rest, edit::NodeDetail::Focused, &edges, &rest);
+    // The collider's own ±2 box against a pivot diamond a marker unit across.
+    CHECK(rest < near);
+    CHECK(near > 2.0f);
+    CHECK(rest < 1.0f);
+
+    // `All` is the debugging view: a Rest node is drawn whole there, exactly as
+    // a focused one is.
+    LinesOf(tree, 3, edit::NodeEmphasis::Rest, edit::NodeDetail::All, &edges, &all);
+    CHECK(all == Catch::Approx(near));
+
+    // A camera loses its frustum, which is the part that spans the view.
+    wem::NodeTree cameras = BuildTree();
+    cameras.nodes.push_back(MakeNode("camera", 1, wem::NodeKind::Camera));
+    auto& payload = std::get<wem::CameraPayload>(cameras.nodes.back().payload);
+    payload.target = Vector3f{0, 0, 200};
+    payload.fov = 1.0f;
+    f32 cameraNear = 0.0f, cameraRest = 0.0f;
+    LinesOf(cameras, 5, edit::NodeEmphasis::Near, edit::NodeDetail::Focused, &edges, &cameraNear);
+    LinesOf(cameras, 5, edit::NodeEmphasis::Rest, edit::NodeDetail::Focused, &edges, &cameraRest);
+    CHECK(cameraRest < cameraNear);
+
+    // A bone is NOT reduced at any tier: the skeleton is the picture.
+    std::vector<edit::NodeBodyEdge> unused;
+    f32 boneRest = 0.0f, boneNear = 0.0f;
+    LinesOf(tree, 1, edit::NodeEmphasis::Rest, edit::NodeDetail::Focused, &unused, &boneRest);
+    LinesOf(tree, 1, edit::NodeEmphasis::Near, edit::NodeDetail::Focused, &unused, &boneNear);
+    CHECK(boneRest == Catch::Approx(boneNear));
+}
+
+TEST_CASE("a reduced collider is still something to click") {
+    // §3's reachability rule, and the reason the pivot is drawn into the EDGE
+    // list rather than merely drawn: "show detail only for the selected node"
+    // is only safe if selecting it is still possible.
+    const wem::NodeTree tree = WithSizedCollider();
+    std::vector<edit::NodeBodyEdge> edges;
+
+    LinesOf(tree, 3, edit::NodeEmphasis::Rest, edit::NodeDetail::Focused, &edges);
+    CHECK(EdgesFor(edges, 3) > 0);
+
+    LinesOf(tree, 3, edit::NodeEmphasis::Near, edit::NodeDetail::Focused, &edges);
+    const usize whole = EdgesFor(edges, 3);
+    CHECK(whole > 0);
+}
+
+TEST_CASE("frozen takes the reduced column whatever the detail says") {
+    // Frozen means "out of the way" (EDIT_MODE_WHEEL_PLAN.md §3.2), and a
+    // frozen collider drawn in full is not out of anybody's way.
+    const wem::NodeTree tree = WithSizedCollider();
+    edit::NodeViewOptions view;
+    view.detail = edit::NodeDetail::All;
+    view.depth = edit::SkeletonDepth::Occlude;
+    edit::NodeSelection none;
+
+    const auto reach = [&](bool frozen) {
+        std::vector<edit::NodeShapeFrame> frames = Frames(tree);
+        for (u32 i = 0; i < frames.size(); ++i) {
+            frames[i].visible = i == 3;
+            frames[i].emphasis = edit::NodeEmphasis::Focus;
+            frames[i].frozen = frozen;
+        }
+        renderer::SceneOverlay overlay;
+        edit::BuildNodeShapes(tree, frames, none, wem::kInvalidNode, view, overlay);
+        return ReachOf(overlay, OriginOfFrame(frames[3].frame));
+    };
+    CHECK(reach(true) < reach(false));
+}
+
+TEST_CASE("a rest link is dimmer than a near one") {
+    // §8.2: the link takes the CHILD's tier. A full-weight line hanging off a
+    // dimmed helper leads the eye to what it was told to ignore.
+    const wem::NodeTree tree = BuildTree();
+    edit::NodeViewOptions view;
+    view.depth = edit::SkeletonDepth::Occlude;
+    edit::NodeSelection none;
+
+    const auto linkColor = [&](edit::NodeEmphasis tier) {
+        std::vector<edit::NodeShapeFrame> frames = Frames(tree);
+        for (edit::NodeShapeFrame& frame : frames)
+            frame.emphasis = tier;
+        // The helper and its parent bone, so the non-bone link is drawn.
+        for (u32 i = 0; i < frames.size(); ++i)
+            frames[i].visible = i == 1 || i == 2;
+        renderer::SceneOverlay overlay;
+        edit::BuildNodeShapes(tree, frames, none, wem::kInvalidNode, view, overlay);
+        // The helper's box is its kind's ink; the link is the only grey line.
+        Vector4f dimmest{2, 2, 2, 1};
+        for (const renderer::OverlayVertex& v : overlay.Occluded())
+            if (v.color.x + v.color.y + v.color.z < dimmest.x + dimmest.y + dimmest.z)
+                dimmest = v.color;
+        return dimmest;
+    };
+    const Vector4f near = linkColor(edit::NodeEmphasis::Near);
+    const Vector4f rest = linkColor(edit::NodeEmphasis::Rest);
+    CHECK(rest.x < near.x);
+    CHECK(rest.y < near.y);
+    CHECK(rest.z < near.z);
 }

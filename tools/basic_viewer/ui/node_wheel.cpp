@@ -180,14 +180,20 @@ void NodeWheel::BuildSubmenu(Submenu submenu, std::vector<Command>& out, i32& se
     case Submenu::SelectByKind:
     case Submenu::Show: {
         const edit::NodeViewOptions& view = session->View();
+        const bool showing = submenu == Submenu::Show;
         for (u32 g = 0; g < static_cast<u32>(edit::NodeKindGroup::Count); ++g) {
             const auto group = static_cast<edit::NodeKindGroup>(g);
             // Show ▸ is a set of toggles, so a row that is already on still
-            // fires — it turns the family off.
+            // fires — it turns the family off. It says which way it is thrown,
+            // and it STAYS UP, because turning three families off is one
+            // decision and was three right clicks (§11.1).
             const bool on = edit::GroupShown(view, group);
-            const bool enabled = submenu == Submenu::Show || on;
-            out.push_back({WheelItem{ui::Icon::None, T(kGroupKeys[g]), enabled, false, nullptr},
-                           Submenu::None, g});
+            const bool enabled = showing || on;
+            const auto check = showing ? (on ? tools::WheelCheck::On : tools::WheelCheck::Off)
+                                       : tools::WheelCheck::None;
+            out.push_back({WheelItem{ui::Icon::None, T(kGroupKeys[g]), enabled, false, nullptr,
+                                     check},
+                           Submenu::None, g, showing});
         }
         sectors = static_cast<i32>(out.size());
         return;
@@ -349,8 +355,12 @@ void NodeWheel::Build() {
         ring_ = (harness ? shotEmpty_ : session->Selection().Empty()) ? Ring::Empty
                                                                      : Ring::Selection;
         submenu_ = Submenu::None;
+        // Each shot submenu hangs off the ring that offers it: Copy off the
+        // selection ring, Show off the empty one.
         if (harness && shotSubmenu_ == ShotSubmenu::Copy && ring_ == Ring::Selection)
             submenu_ = Submenu::Copy;
+        if (harness && shotSubmenu_ == ShotSubmenu::Show && ring_ == Ring::Empty)
+            submenu_ = Submenu::Show;
         centre_ = harness ? ImGui::GetMainViewport()->GetCenter() : io.MousePos;
         session_ = session;
         open_ = true;
@@ -447,9 +457,16 @@ void NodeWheel::Build() {
         tools::DrawWheel(dl, centre, parentItems, parentSectors, behind);
         chosen = tools::DrawWheel(dl, centre, ItemsOf(child), childSectors, outer);
         if (chosen != tools::kNoSector) {
-            Run(submenu_, child[static_cast<usize>(chosen)].id);
-            open_ = false;
-            ImGui::CloseCurrentPopup();
+            const Command& command = child[static_cast<usize>(chosen)];
+            Run(submenu_, command.id);
+            // A sticky sector leaves the ring up, and the next frame rebuilds
+            // the submenu — so the pip under the pointer has already flipped.
+            // It fires once per click whatever the button does, because
+            // `DrawWheel` answers on a click and not on a hold.
+            if (!command.sticky) {
+                open_ = false;
+                ImGui::CloseCurrentPopup();
+            }
         }
     }
     ImGui::EndPopup();

@@ -588,11 +588,18 @@ void DebugRenderer::RenderSceneOverlay() {
         render_detail::WriteCbPerFrame(rs_.Pipeline().Gfx(), rs_.Pipeline().CbPerFrame(), d);
     }
 
-    // Depth-tested first: the host's own x-ray lines are meant to sit over
-    // everything, including the ones that lost to the depth buffer.
+    // Depth-tested first, then the inverted pass, then the ones that ignore
+    // depth: each list is meant to sit over the one before it. The two depth
+    // passes do not overlap — `Greater` fails at the depth the first wrote —
+    // so the order between them is about what a host layers, not about
+    // double-drawing.
     if (!overlay.Occluded().empty()) {
         cmd->BindPipeline(rs_.Pipeline().CurrentLinePSO());
         DrawWireLines(rs_.Pipeline().Gfx(), cmd, rs_.Pipeline().CbPerFrame(), overlay.Occluded());
+    }
+    if (!overlay.Behind().empty()) {
+        cmd->BindPipeline(rs_.Pipeline().CurrentBehindLinePSO());
+        DrawWireLines(rs_.Pipeline().Gfx(), cmd, rs_.Pipeline().CbPerFrame(), overlay.Behind());
     }
     if (!overlay.Always().empty()) {
         cmd->BindPipeline(rs_.Pipeline().CurrentOverlayLinePSO());

@@ -1878,7 +1878,7 @@ Actor* ModelLoader::SpawnWem(const ContentRef& ref, wem::ProfileId profile,
 }
 
 Actor* ModelLoader::SpawnWemDocument(const io::WemDocument& document, wem::ProfileId profile,
-                                     const Matrix44f& initialTm) {
+                                     const Matrix44f& initialTm, const io::WemMdxOptions& mdx) {
     auto* provider = rs_.Scene().ActiveContentProvider();
 
     // The product is settled from the PROFILE and before anything is staged,
@@ -1928,11 +1928,11 @@ Actor* ModelLoader::SpawnWemDocument(const io::WemDocument& document, wem::Profi
 
     const io::WemSourceResult built = io::BuildWemSource(document, chosen, {}, provider,
 #if WDX_ENABLE_D3
-                                                         &D3Cache()
+                                                         &D3Cache(),
 #else
-                                                         nullptr
+                                                         nullptr,
 #endif
-    );
+                                                         mdx);
     if (!built.ok()) {
         // The diagnostics are the most useful thing there is on this path: a
         // derive that cost 400 rows and a converter that refused the profile

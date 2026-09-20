@@ -316,7 +316,7 @@ WemStagingResult StageWemDocument(const wem::Document& source, wem::ProfileId pr
 
 WemSourceResult BuildWemSource(const WemDocument& parsed, wem::ProfileId profile,
                                const std::filesystem::path& basePath, IContentProvider* provider,
-                               D3SnoCache* d3Cache) {
+                               D3SnoCache* d3Cache, const WemMdxOptions& mdx) {
     WemSourceResult result;
 
     if (profile == wem::ProfileId::Count)
@@ -373,7 +373,7 @@ WemSourceResult BuildWemSource(const WemDocument& parsed, wem::ProfileId profile
     if (formatId == "mdx") {
         wem::MdxConverter converter;
         wem::Result<::whiteout::mdx::Model> converted =
-            converter.toMdx(*source, profile, MdxVersionInMemory(profile));
+            converter.toMdx(*source, profile, MdxVersionInMemory(profile), mdx.skinAs);
         result.diagnostics.append(converted.diagnostics);
         if (!converted.ok()) {
             result.error = "converting '" + parsed.name + "' to a Warcraft III model failed";

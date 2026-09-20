@@ -18,10 +18,13 @@
 #include "ui/ui_layout.h"
 #include "ui/ui_metrics.h"
 
+#include "imgui_gizmo.h"
+
 #include <whiteout/models/wem/skinning/generate.h>
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <limits>
 #include <string>
 
@@ -94,12 +97,754 @@ bool SkinOverlay::Prepare(edit::EditSession& session) {
         mapSize_ = state.geosetVertices.size();
         ++mapRevision_;
     }
-    frame_.Refresh(session, state.geosetsOfMesh, state.geosetVertices, mapRevision_, std::nullopt);
+    frame_.Refresh(session, state.geosetsOfMesh, state.geosetVertices, mapRevision_,
+                   app.Edit().SkinAs(state), ClassicOffered());
 
-    // The pose is Rest until the pose strip moves it (§11.1), and at Rest the
-    // posed positions are the stored ones.
+    // Where the strip, the hand moves and Flex put the model (§11.2). At Rest
+    // with nothing moved by hand the pose is EMPTY, not an identity one, and
+    // the cast then leaves every vertex where the document put it.
+    TickPoseMotion(session);
+    RefreshPose(session);
     cast_.Update(mdl, pickable_, pose_, session.MeshNumbering());
+    // And the measurement, off the cast the pick already keeps posed (§11.3).
+    SampleStress(session);
     return true;
+}
+
+// ---- The pose (§11.2) ---------------------------------------------------------
+
+bool SkinOverlay::Posed() const {
+    const edit::EditSession* session = ctx_.app.Edit().Session();
+    return session && !session->PoseStrip().deltas.empty();
+}
+
+void SkinOverlay::RefreshPose(edit::EditSession& session) {
+    const edit::PoseStripState& strip = session.PoseStrip();
+    const wem::Document& document = session.Document();
+    const u32 model = session.ModelIndex();
+
+    // What the pose is OF, as a fingerprint rather than a compare: it is a
+    // matrix per node and an influence list per vertex, and an animation
+    // playing moves the strip every frame.
+    u64 print = 0xcbf29ce484222325ull;
+    const auto mix = [&](u64 value) { print = (print ^ value) * 0x100000001B3ull; };
+    const auto mixF = [&](f32 value) {
+        u32 bits = 0;
+        std::memcpy(&bits, &value, sizeof(bits));
+        mix(bits);
+    };
+    mix(strip.rest ? 1u : 0u);
+    mix(strip.clip);
+    mix(strip.ms);
+    mix(strip.deltas.size());
+    for (const edit::NodeDelta& delta : strip.deltas) {
+        mix(delta.node);
+        mixF(delta.rotation.x);
+        mixF(delta.rotation.y);
+        mixF(delta.rotation.z);
+        mixF(delta.rotation.w);
+        mixF(delta.translation.x);
+        mixF(delta.translation.y);
+        mixF(delta.translation.z);
+    }
+    mix(frame_.written.generation);
+    mix(session.MeshNumbering());
+    if (print == poseKey_)
+        return;
+    poseKey_ = print;
+
+    // The frames are wanted whatever the strip says: the Pose gizmo stands on
+    // one, and at rest that is `worldBind`, which `PoseNodes` also gives.
+    edit::PoseTime when;
+    if (!strip.rest && edit::IsModelClip(document, model, strip.clip)) {
+        when.clip = strip.clip;
+        when.ms = strip.ms;
+        when.globalMs = static_cast<i32>(strip.ms);
+    }
+    nodePose_ = edit::PoseNodes(document, model, when, strip.deltas);
+
+    if (strip.AtRest()) {
+        pose_.skin.clear();
+        pose_.written.clear();
+        ++pose_.key;
+        return;
+    }
+    pose_.skin = nodePose_.skin;
+    // What the FILE binds, not the document's weights: the pick has to agree
+    // with the surface on screen, and that is the written skin (§3.5, §4.1).
+    const std::vector<wem::Mesh>& meshes = document.models[model].meshes;
+    pose_.written.assign(meshes.size(), {});
+    for (u32 m = 0; m < meshes.size() && m < frame_.written.meshes.size(); ++m) {
+        const u32 vertices = meshes[m].vertexCount();
+        std::vector<std::vector<wem::geom::Influence>>& out = pose_.written[m];
+        out.assign(vertices, {});
+        for (u32 v = 0; v < vertices; ++v) {
+            const std::span<const wem::WrittenInfluence> written =
+                edit::WrittenOf(frame_.written.meshes[m], v);
+            out[v].reserve(written.size());
+            for (const wem::WrittenInfluence& one : written)
+                out[v].push_back({one.node, one.weight});
+        }
+    }
+    ++pose_.key;
+}
+
+void SkinOverlay::WritePoseOverrides(edit::EditSession& session) {
+    model::Actor* actor = ctx_.app.Playback().FocusActor();
+    if (!actor) {
+        posed_.clear();
+        posedActor_ = nullptr;
+        return;
+    }
+    // A rebuilt actor never had them: the old one went with its overrides.
+    if (posedActor_ != actor)
+        posed_.clear();
+    std::vector<NodeOverride>& held = actor->hostOverrides;
+    if (!posed_.empty()) {
+        // Only this workspace's own, for the reason the live mesh has (C23).
+        edit::ForgetOverrides(held, posed_);
+        posed_.clear();
+    }
+    posedActor_ = actor;
+    const edit::PoseStripState& strip = session.PoseStrip();
+    if (strip.deltas.empty() || nodePose_.skin.empty())
+        return;
+    // The space half of `DocumentToRender`, without the actor's world, which the
+    // override request adds -- as the live mesh does it.
+    const Matrix44f space =
+        edit::DocumentToRender(Matrix44f::identity(), 1.0f, session.Document().space);
+    const Matrix44f back = Matrix44f::inverse(space);
+    // One entry per MOVED bone, not per bone it reaches: the renderer composes
+    // every child from its parent's overridden frame, so a turned shoulder
+    // takes the arm with it (§11.2).
+    for (const edit::NodeDelta& delta : strip.deltas) {
+        const i32 target = RendererNodeOf(delta.node);
+        if (target < 0 || delta.node >= nodePose_.skin.size())
+            continue;
+        held.push_back({target, back * nodePose_.skin[delta.node] * space, /*replace=*/true});
+        posed_.push_back(target);
+    }
+}
+
+namespace {
+
+/// Row @p row of @p m as a direction, or +Z when it is degenerate.
+Vector3f AxisOf(const Matrix44f& m, i32 row) {
+    const Vector3f a{m.data[row][0], m.data[row][1], m.data[row][2]};
+    return a.length_squared() > 1e-10f ? a.normalized() : Vector3f{0, 0, 1};
+}
+
+} // namespace
+
+bool SkinOverlay::RunPoseTool(edit::EditSession& session, bool blocked) {
+    const wem::Model& mdl = session.Document().models[session.ModelIndex()];
+    const wem::NodeTree& tree = mdl.nodes;
+    const edit::PoseStripState& strip = session.PoseStrip();
+    ImDrawList* dl = ImGui::GetBackgroundDrawList();
+
+    // A click picks a bone, whatever else the frame does: the gizmo is on the
+    // primary bone, so choosing one has to be possible with the tool up (§2.6).
+    const ImVec2 mouse = ImGui::GetIO().MousePos;
+    if (!posing_ && !blocked && ImGui::IsMouseClicked(ImGuiMouseButton_Left) &&
+        !tools::GizmoIsDragging()) {
+        u32 nearest = wem::kInvalidNode;
+        f32 best = ui::kNodeMarkerPixels;
+        for (u32 n = 0; n < tree.size() && n < nodePose_.frame.size(); ++n) {
+            if (tree.nodes[n].kind != wem::NodeKind::Bone)
+                continue;
+            const Matrix44f frame = nodePose_.frame[n] * toRender_;
+            ImVec2 screen;
+            f32 depth = 0.0f;
+            if (!tools::WorldToScreen(camera_, Vector3f{frame.data[3][0], frame.data[3][1],
+                                                        frame.data[3][2]},
+                                      &screen, &depth))
+                continue;
+            const f32 away = std::sqrt((screen.x - mouse.x) * (screen.x - mouse.x) +
+                                       (screen.y - mouse.y) * (screen.y - mouse.y));
+            if (away < best) {
+                best = away;
+                nearest = n;
+            }
+        }
+        if (nearest != wem::kInvalidNode)
+            session.SetPrimaryBone(nearest);
+    }
+
+    const u32 primary = session.PrimaryBone();
+    if (primary >= tree.size() || primary >= nodePose_.frame.size())
+        return false;
+    // Nothing edits while the animation plays, as in Animations (§11.1).
+    if (!strip.rest && strip.playing)
+        return false;
+
+    const Matrix44f frameOf = nodePose_.frame[primary] * toRender_;
+    tools::GizmoFrame gizmo;
+    gizmo.origin = Vector3f{frameOf.data[3][0], frameOf.data[3][1], frameOf.data[3][2]};
+    const edit::TransformOptions& opts = session.Gizmo();
+    if (opts.space == edit::TransformSpace::Local) {
+        for (i32 a = 0; a < 3; ++a)
+            gizmo.axis[a] = AxisOf(frameOf, a);
+    } else if (opts.space == edit::TransformSpace::Parent) {
+        const u32 parent = tree.nodes[primary].parent;
+        if (parent < tree.size() && parent < nodePose_.frame.size()) {
+            const Matrix44f at = nodePose_.frame[parent] * toRender_;
+            for (i32 a = 0; a < 3; ++a)
+                gizmo.axis[a] = AxisOf(at, a);
+        }
+    }
+
+    const bool invert = ImGui::GetIO().KeyCtrl;
+    tools::GizmoOptions options;
+    options.mode = session.SkinTools().move ? tools::GizmoMode::Move : tools::GizmoMode::Rotate;
+    options.pixelRadius = ui::kGizmoRadius;
+    if (opts.snapTranslate != invert)
+        options.translateSnap = std::max(opts.translateStep, 0.001f);
+    if (opts.snapRotate != invert)
+        options.rotateSnapRad = std::max(opts.rotateStepDeg, 0.1f) * 3.14159265f / 180.0f;
+    options.inputEnabled = !blocked;
+
+    const tools::GizmoResult result = tools::DrawGizmo(dl, camera_, gizmo, options);
+    if (result.began) {
+        posing_ = true;
+        poseMoved_ = false;
+        // The delta the bone already carries, and the frame the drag's TOTAL
+        // world delta is solved against: each frame writes over this base
+        // rather than over the frame before it (§11.2).
+        const edit::NodeDelta* held = edit::FindDelta(strip.deltas, primary);
+        poseBefore_ = held ? *held : edit::NodeDelta{primary, {0, 0, 0, 1}, {0, 0, 0}};
+        poseBefore_.node = primary;
+        poseFrame_ = edit::SolveFrameOf(tree, nodePose_, primary);
+    }
+    if (posing_ && result.changed) {
+        poseMoved_ = true;
+        // The drag is a world delta in RENDER space; the pose is the
+        // document's, as the Animations gizmo does it.
+        const Matrix44f inDocument =
+            toRender_ * result.delta * Matrix44f::inverse(toRender_);
+        edit::NodeDelta moved = poseBefore_;
+        if (session.SkinTools().move) {
+            const Vector3f step = edit::StepInBasis(poseFrame_, inDocument);
+            moved.translation.x += step.x;
+            moved.translation.y += step.y;
+            moved.translation.z += step.z;
+        } else {
+            moved.rotation =
+                edit::ComposeTurn(poseBefore_.rotation, edit::TurnInBasis(poseFrame_, inDocument));
+        }
+        edit::SetDelta(session.PoseStrip().deltas, moved);
+    }
+    if (posing_ && result.ended) {
+        posing_ = false;
+        poseMoved_ = false;
+    }
+    return result.hovered || result.dragging;
+}
+
+
+// ---- The classic file (§12.6) --------------------------------------------------
+
+bool SkinOverlay::ClassicOffered() const {
+    const edit::EditSession* session = ctx_.app.Edit().Session();
+    // The tools are offered where there IS a classic file: a document that
+    // carries the profile. The export dialog cannot make one out of a document
+    // that does not (C28).
+    return session && session->Document().carries(wem::ProfileId::Wc3Classic);
+}
+
+std::string SkinOverlay::ClassicPinPreview(u16 k) const {
+    const edit::EditSession* session = ctx_.app.Edit().Session();
+    if (!session)
+        return {};
+    const edit::SkinSelection& picks = session->SkinPicks();
+    const wem::Model& mdl = session->Document().models[session->ModelIndex()];
+    if (picks.primaryMesh >= mdl.meshes.size() || picks.primaryVertex == wem::kInvalidIndex)
+        return {};
+    const wem::Mesh& mesh = mdl.meshes[picks.primaryMesh];
+    if (picks.primaryVertex >= mesh.skin.vertexCount())
+        return {};
+    // The `k` heaviest, which is what a pin means: it counts bones rather than
+    // naming them, so it cannot go stale when the arm is repainted.
+    std::vector<wem::geom::Influence> held(mesh.skin.forVertex(picks.primaryVertex).begin(),
+                                           mesh.skin.forVertex(picks.primaryVertex).end());
+    std::sort(held.begin(), held.end(),
+              [](const wem::geom::Influence& a, const wem::geom::Influence& b) {
+                  return a.weight > b.weight;
+              });
+    const usize take = k == 0 ? held.size() : std::min<usize>(k, held.size());
+    std::string out;
+    for (usize i = 0; i < take; ++i) {
+        if (held[i].bone >= mdl.nodes.size())
+            continue;
+        if (!out.empty())
+            out += " + ";
+        out += mdl.nodes.nodes[held[i].bone].name;
+    }
+    return out;
+}
+
+void SkinOverlay::SetClassicPin(u16 k) {
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    if (!session || session->SkinPicks().Empty())
+        return;
+    wem::Model& mdl = session->Document().models[session->ModelIndex()];
+    const edit::SkinSelection& picks = session->SkinPicks();
+    const std::span<const skinning::PointTable> points = session->AllPoints();
+
+    edit::SkinSetupCapture capture;
+    for (u32 m = 0; m < mdl.meshes.size(); ++m) {
+        if (!edit::ScopeOf(picks, m, points).empty())
+            edit::CaptureSkinLayer(capture, mdl, m, wem::geom::names::kClassicBones);
+    }
+    for (u32 m = 0; m < mdl.meshes.size(); ++m) {
+        const std::vector<u32> scope = edit::ScopeOf(picks, m, points);
+        if (scope.empty())
+            continue;
+        const std::span<u16> pins = mdl.meshes[m].attributes.getOrCreate<u16>(
+            wem::geom::names::kClassicBones, wem::geom::Domain::Vertex, wem::geom::AttrType::U16);
+        // Every member, because the group is a property of the POINT and a
+        // seam whose two halves pin differently is a seam that opens (§3.2).
+        for (const u32 point : scope)
+            for (const u32 vertex : points[m].membersOf(point))
+                if (vertex < pins.size())
+                    pins[vertex] = k;
+    }
+    session->Commit(edit::MakeSkinSetupEdit(mdl, std::move(capture)));
+    // A pin changes the classic file and nothing else, so what has to be
+    // re-sent is the live skin (§11.6) -- and only while that file is shown.
+    if (frame_.written.classic) {
+        std::vector<u32> meshes;
+        for (u32 m = 0; m < mdl.meshes.size(); ++m)
+            if (!edit::ScopeOf(picks, m, points).empty())
+                meshes.push_back(m);
+        SendLiveSkin(meshes);
+    }
+}
+
+void SkinOverlay::Quantize() {
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    if (!session || session->SkinPicks().Empty())
+        return;
+    const edit::WrittenSkins& classic = frame_.Classic();
+    if (!classic.classic)
+        return;
+    wem::Model& mdl = session->Document().models[session->ModelIndex()];
+    edit::SkinEdit made = edit::QuantizeToClassic(mdl, session->SkinPicks(), session->AllPoints(),
+                                                  classic.meshes);
+    if (made.empty())
+        return;
+    const std::vector<u32> meshes = MeshesOf(made);
+    session->Commit(std::move(made));
+    SendLiveSkin(meshes);
+}
+
+void SkinOverlay::SelectClassic(ClassicSet which, f32 tolerance) {
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    if (!session)
+        return;
+    const wem::Model& mdl = session->Document().models[session->ModelIndex()];
+    edit::ClassicPoints found;
+    switch (which) {
+    case ClassicSet::Merged:
+        found = edit::MergedPoints(mdl, frame_.Classic());
+        break;
+    case ClassicSet::Pinned:
+        found = edit::PinnedPoints(mdl);
+        break;
+    case ClassicSet::Tolerance:
+        found = edit::TolerancePoints(mdl, frame_.Classic(), pose_.skin, session->AllPoints(),
+                                      tolerance);
+        break;
+    }
+    edit::SkinSelection& picks = session->SkinPicks();
+    picks.Clear();
+    for (u32 m = 0; m < found.meshes.size(); ++m)
+        picks.Of(m).AddAll(found.meshes[m]);
+    for (u32 m = 0; m < found.meshes.size(); ++m) {
+        if (found.meshes[m].empty())
+            continue;
+        picks.primaryMesh = m;
+        picks.primaryVertex = found.meshes[m].front();
+        break;
+    }
+}
+
+// ---- New Part (§9.2) and Soften (§9.4) --------------------------------------
+
+void SkinOverlay::ArmNewPart() {
+    const edit::EditSession* session = ctx_.app.Edit().Session();
+    // Nothing to give the bone, and no parent to hang it from: the command is
+    // refused rather than armed to do nothing.
+    if (!session || session->SkinPicks().Empty())
+        return;
+    newPart_ = true;
+}
+
+void SkinOverlay::CancelNewPart() {
+    newPart_ = false;
+}
+
+u32 SkinOverlay::SoftenPartner() const {
+    const edit::EditSession* session = ctx_.app.Edit().Session();
+    if (!session || session->SkinPicks().Empty())
+        return wem::kInvalidNode;
+    return edit::SoftenPartner(session->Document().models[session->ModelIndex()],
+                               session->SkinPicks(), session->AllPoints(), session->PrimaryBone());
+}
+
+void SkinOverlay::SoftenJoint() {
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    if (!session)
+        return;
+    const u32 partner = SoftenPartner();
+    if (partner == wem::kInvalidNode)
+        return;
+    wem::Model& mdl = session->Document().models[session->ModelIndex()];
+    edit::SkinRun run = edit::Soften(mdl, session->SkinPicks(), session->AllPoints(),
+                                     session->PrimaryBone(), partner);
+    lastResult_ = run.result;
+    lastOp_ = edit::SkinOp::Set;
+    if (run.edit.empty())
+        return;
+    const std::vector<u32> meshes = MeshesOf(run.edit);
+    session->Commit(std::move(run.edit));
+    SendLiveSkin(meshes);
+}
+
+// ---- Flex and the stress test (§11.3) ------------------------------------------
+
+namespace {
+
+/// The cycle Flex and each stress stage run over.
+constexpr f32 kFlexSeconds = 2.0f;
+constexpr f32 kStressSeconds = 1.0f;
+/// How many moments of a stress stage are MEASURED. The picture is continuous;
+/// the measurement is not, or a slow frame would change what the list says.
+constexpr i32 kStressSamples = 16;
+/// What counts as torn (§11.3), and how a row is ranked: how far past its own
+/// threshold it went, so a stretch and a squash compare honestly.
+constexpr f32 kStretchLimit = 0.5f;
+constexpr f32 kSquashLimit = 0.4f;
+
+f32 Severity(f32 stretch) {
+    return stretch >= 0.0f ? stretch / kStretchLimit : -stretch / kSquashLimit;
+}
+
+f32 TriangleArea(const Vector3f& a, const Vector3f& b, const Vector3f& c) {
+    return 0.5f * ::whiteout::cross(b - a, c - a).length();
+}
+
+} // namespace
+
+Vector3f SkinOverlay::AcrossAxis(const wem::NodeTree& tree, u32 bone) const {
+    const Vector3f segment = edit::BoneSegment(tree, bone);
+    if (segment.length_squared() <= 1e-12f)
+        return {0, 0, 0};
+    // Perpendicular to the segment and to the line of sight, so a bend about it
+    // is the one the user can actually see happen.
+    const Vector3f eye = EyeInDocument();
+    const Vector3f at = bone < tree.size() ? tree.nodes[bone].pivot : Vector3f{0, 0, 0};
+    const Vector3f look = at - eye;
+    const Vector3f across = ::whiteout::cross(segment, look);
+    return across.length_squared() > 1e-12f ? across.normalized() : Vector3f{0, 0, 0};
+}
+
+void SkinOverlay::TickPoseMotion(edit::EditSession& session) {
+    edit::PoseStripState& strip = session.PoseStrip();
+    const wem::Model& mdl = session.Document().models[session.ModelIndex()];
+    const wem::NodeTree& tree = mdl.nodes;
+    const f32 dt = ImGui::GetIO().DeltaTime;
+
+    if (strip.stress.running) {
+        edit::StressState& stress = strip.stress;
+        if (stress.at >= stress.bones.size()) {
+            StopStress();
+            return;
+        }
+        const u32 bone = stress.bones[stress.at];
+        const std::vector<edit::FlexState> stages =
+            edit::StressStages(tree, bone, mdl.nodes.nodes[bone].skin);
+        if (stages.empty() || stress.stage >= stages.size()) {
+            // Nothing to move this bone through: on to the next.
+            stress.stage = 0;
+            stress.phase = 0.0f;
+            stressSample_ = -1;
+            strip.deltas.clear();
+            ++stress.at;
+            return;
+        }
+        edit::FlexState stage = stages[stress.stage];
+        stage.phase = stress.phase;
+        // One bone at a time, so the list names the bone that caused the tear.
+        strip.deltas.clear();
+        edit::SetDelta(strip.deltas,
+                       edit::FlexDelta(tree, nodePose_, bone, stage, AcrossAxis(tree, bone)));
+        strip.flex = stage;
+        stress.phase += dt / kStressSeconds;
+        if (stress.phase >= 1.0f) {
+            stress.phase = 0.0f;
+            stressSample_ = -1;
+            if (static_cast<usize>(++stress.stage) >= stages.size()) {
+                stress.stage = 0;
+                ++stress.at;
+            }
+        }
+        return;
+    }
+
+    if (!strip.flex.on)
+        return;
+    if (strip.flex.playing) {
+        strip.flex.phase += dt / kFlexSeconds;
+        strip.flex.phase -= std::floor(strip.flex.phase);
+    }
+    // The axis is mapped through the PARENT's posed frame, which is last
+    // frame's here: a bone's own delta never moves its parent, so the only lag
+    // is on a bone whose parent is flexing too, and that is one frame of a
+    // direction.
+    for (const u32 bone : edit::BonesOfSelection(mdl, session.SkinPicks()))
+        edit::SetDelta(strip.deltas, edit::FlexDelta(tree, nodePose_, bone, strip.flex,
+                                                     AcrossAxis(tree, bone)));
+}
+
+void SkinOverlay::SampleStress(edit::EditSession& session) {
+    edit::PoseStripState& strip = session.PoseStrip();
+    edit::StressState& stress = strip.stress;
+    if (!stress.running || stress.at >= stress.bones.size())
+        return;
+    const i32 sample = std::min(static_cast<i32>(stress.phase * kStressSamples), kStressSamples - 1);
+    if (sample == stressSample_)
+        return;
+    stressSample_ = sample;
+
+    const wem::Model& mdl = session.Document().models[session.ModelIndex()];
+    const u32 bone = stress.bones[stress.at];
+    f32 worst = 0.0f;
+    std::vector<std::pair<u32, u32>> points;
+    for (u32 m = 0; m < mdl.meshes.size() && m < cast_.MeshCount(); ++m) {
+        if (!cast_.Ready(m))
+            continue;
+        const edit::SkinMeshCast& one = cast_.Of(m);
+        const std::span<const Vector3f> rest =
+            mdl.meshes[m].attributes.get<const Vector3f>(wem::geom::names::kPosition,
+                                                         wem::geom::Domain::Vertex);
+        const usize triangles = one.triangleVertex.size() / 3;
+        for (usize t = 0; t < triangles; ++t) {
+            const u32 a = one.triangleVertex[t * 3 + 0];
+            const u32 b = one.triangleVertex[t * 3 + 1];
+            const u32 c = one.triangleVertex[t * 3 + 2];
+            if (a >= rest.size() || b >= rest.size() || c >= rest.size() ||
+                a >= one.posed.size() || b >= one.posed.size() || c >= one.posed.size())
+                continue;
+            const f32 was = TriangleArea(rest[a], rest[b], rest[c]);
+            if (was <= 1e-12f)
+                continue;
+            // The Stretch view's own measurement, so the list and the picture
+            // cannot disagree (`mesh_overlay.slang`).
+            const f32 now = TriangleArea(one.posed[a], one.posed[b], one.posed[c]);
+            const f32 stretch = std::sqrt(now / was) - 1.0f;
+            if (Severity(stretch) <= 1.0f)
+                continue;
+            if (Severity(stretch) > Severity(worst)) {
+                worst = stretch;
+                points.clear();
+            }
+            if (points.size() < 64 && std::abs(Severity(stretch) - Severity(worst)) < 1e-3f) {
+                points.push_back({m, a});
+                points.push_back({m, b});
+                points.push_back({m, c});
+            }
+        }
+    }
+    if (Severity(worst) <= 1.0f)
+        return;
+    // Worst per bone: one row, replaced when this moment beats the last.
+    const auto at = std::find_if(stress.rows.begin(), stress.rows.end(),
+                                 [&](const edit::StressRow& row) { return row.bone == bone; });
+    if (at != stress.rows.end() && Severity(at->stretch) >= Severity(worst))
+        return;
+    edit::StressRow row;
+    row.bone = bone;
+    row.stretch = worst;
+    row.at = strip.flex;
+    row.points = std::move(points);
+    // And the classic column, while that file is shown: a dual-profile model is
+    // stress-tested for both files in one run (§11.3, §12.6).
+    if (frame_.Classic().classic)
+        row.classic = edit::WorstClassicDisplacement(mdl, frame_.Classic(), pose_.skin);
+    if (at != stress.rows.end())
+        *at = std::move(row);
+    else
+        stress.rows.push_back(std::move(row));
+    std::sort(stress.rows.begin(), stress.rows.end(),
+              [](const edit::StressRow& a, const edit::StressRow& b) {
+                  return Severity(a.stretch) > Severity(b.stretch);
+              });
+}
+
+void SkinOverlay::StartStress() {
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    if (!session)
+        return;
+    const wem::Model& mdl = session->Document().models[session->ModelIndex()];
+    edit::PoseStripState& strip = session->PoseStrip();
+    strip.stress = {};
+    strip.stress.bones = edit::BonesOfSelection(mdl, session->SkinPicks());
+    if (strip.stress.bones.empty())
+        return;
+    strip.stress.running = true;
+    strip.flex.on = false;
+    strip.deltas.clear();
+    stressSample_ = -1;
+    // The Stretch view is up while it runs (§11.3), and the view the user had
+    // is put back when it ends.
+    strip.stress.viewBefore = session->SkinView().view;
+    strip.stress.flexBefore = strip.flex;
+    strip.stress.restore = true;
+    session->SkinView().view = static_cast<u32>(core::WeightViewMode::Stretch);
+}
+
+void SkinOverlay::StopStress() {
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    if (!session)
+        return;
+    edit::PoseStripState& strip = session->PoseStrip();
+    strip.stress.running = false;
+    strip.deltas.clear();
+    stressSample_ = -1;
+    if (strip.stress.restore) {
+        session->SkinView().view = strip.stress.viewBefore;
+        strip.flex = strip.stress.flexBefore;
+        strip.stress.restore = false;
+    }
+}
+
+void SkinOverlay::RecallStressRow(usize row) {
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    if (!session)
+        return;
+    edit::PoseStripState& strip = session->PoseStrip();
+    if (strip.stress.running)
+        StopStress();
+    if (row >= strip.stress.rows.size())
+        return;
+    const edit::StressRow& found = strip.stress.rows[row];
+    const wem::Model& mdl = session->Document().models[session->ModelIndex()];
+    strip.flex = found.at;
+    strip.flex.on = false;
+    strip.deltas.clear();
+    edit::SetDelta(strip.deltas, edit::FlexDelta(mdl.nodes, nodePose_, found.bone, found.at,
+                                                 AcrossAxis(mdl.nodes, found.bone)));
+    session->SetPrimaryBone(found.bone);
+    // And the faces it found: the point of a row is to look at what tore.
+    edit::SkinSelection& picks = session->SkinPicks();
+    picks.Clear();
+    const std::span<const skinning::PointTable> points = session->AllPoints();
+    for (const std::pair<u32, u32>& one : found.points) {
+        if (one.first >= points.size())
+            continue;
+        const u32 point = points[one.first].pointOfVertex(one.second);
+        if (point == wem::kInvalidIndex)
+            continue;
+        for (const u32 member : points[one.first].membersOf(point))
+            picks.Of(one.first).Add(member);
+    }
+    if (!found.points.empty()) {
+        picks.primaryMesh = found.points.front().first;
+        picks.primaryVertex = found.points.front().second;
+    }
+}
+
+
+// ---- Joints (§9.3) and saved test poses (§11.5) --------------------------------
+
+void SkinOverlay::SaveJoint() {
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    if (!session)
+        return;
+    wem::Model& mdl = session->Document().models[session->ModelIndex()];
+    const u32 bone = session->PrimaryBone();
+    wem::Joint joint;
+    if (bone >= mdl.nodes.size() || !edit::JointOfFlex(session->PoseStrip().flex, joint))
+        return;
+    edit::SkinSetupCapture capture;
+    const std::vector<u32> nodes{bone};
+    edit::CaptureSkinNodes(capture, mdl, nodes);
+    mdl.nodes.nodes[bone].skin.joint = joint;
+    session->Commit(edit::MakeSkinSetupEdit(mdl, std::move(capture)));
+}
+
+void SkinOverlay::ClearJoint() {
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    if (!session)
+        return;
+    wem::Model& mdl = session->Document().models[session->ModelIndex()];
+    const u32 bone = session->PrimaryBone();
+    if (bone >= mdl.nodes.size() || !mdl.nodes.nodes[bone].skin.joint.has_value())
+        return;
+    edit::SkinSetupCapture capture;
+    const std::vector<u32> nodes{bone};
+    edit::CaptureSkinNodes(capture, mdl, nodes);
+    mdl.nodes.nodes[bone].skin.joint.reset();
+    session->Commit(edit::MakeSkinSetupEdit(mdl, std::move(capture)));
+}
+
+void SkinOverlay::RecallPose(u32 pose) {
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    if (!session)
+        return;
+    const wem::Model& mdl = session->Document().models[session->ModelIndex()];
+    if (pose >= mdl.testPoses.size())
+        return;
+    const wem::TestPose& saved = mdl.testPoses[pose];
+    edit::PoseStripState& strip = session->PoseStrip();
+    // Recalling is not journalled and writes nothing: it is where the user is
+    // looking, not what the model is (§11.1).
+    const bool hasClip = edit::IsModelClip(session->Document(), session->ModelIndex(), saved.clip);
+    strip.rest = !hasClip;
+    strip.playing = false;
+    strip.flex.on = false;
+    if (hasClip) {
+        strip.clip = saved.clip;
+        strip.ms = static_cast<u32>(std::max(saved.timeMs, 0.0f));
+    }
+    strip.deltas = edit::TestPoseDeltas(mdl, pose);
+}
+
+void SkinOverlay::SavePose(const std::string& name) {
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    if (!session)
+        return;
+    wem::Model& mdl = session->Document().models[session->ModelIndex()];
+    const edit::PoseStripState& strip = session->PoseStrip();
+    session->Commit(edit::SaveTestPose(mdl, name,
+                                       strip.rest ? wem::kInvalidIndex : strip.clip,
+                                       strip.rest ? 0.0f : static_cast<f32>(strip.ms),
+                                       strip.deltas));
+}
+
+void SkinOverlay::RenamePose(u32 pose, const std::string& name) {
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    if (!session)
+        return;
+    wem::Model& mdl = session->Document().models[session->ModelIndex()];
+    session->Commit(edit::RenameTestPose(mdl, pose, name));
+}
+
+void SkinOverlay::DeletePose(u32 pose) {
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    if (!session)
+        return;
+    wem::Model& mdl = session->Document().models[session->ModelIndex()];
+    session->Commit(edit::DeleteTestPose(mdl, pose));
+}
+
+void SkinOverlay::ResetPose() {
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    if (!session)
+        return;
+    session->PoseStrip().deltas.clear();
+    session->PoseStrip().flex.on = false;
+    posing_ = false;
 }
 
 i32 SkinOverlay::RendererNodeOf(u32 node) const {
@@ -121,7 +866,8 @@ void SkinOverlay::RefreshForShot() {
     edit::EditSession* session = ctx_.app.Edit().Session();
     if (!InSkin(state) || !session)
         return;
-    frame_.Refresh(*session, state.geosetsOfMesh, state.geosetVertices, mapRevision_, std::nullopt);
+    frame_.Refresh(*session, state.geosetsOfMesh, state.geosetVertices, mapRevision_,
+                   ctx_.app.Edit().SkinAs(state), ClassicOffered());
 }
 
 void SkinOverlay::Build() {
@@ -138,6 +884,15 @@ void SkinOverlay::Build() {
         trail_.clear();
         cast_.Clear();
         frame_.Clear();
+        // The overrides go with the workspace: a hand pose is not what another
+        // workspace should be looking at (§11.2).
+        if (posedActor_ && session)
+            WritePoseOverrides(*session);
+        posed_.clear();
+        posedActor_ = nullptr;
+        posing_ = false;
+        poseKey_ = ~0ull;
+        pose_ = {};
         Publish(false);
         return;
     }
@@ -151,9 +906,19 @@ void SkinOverlay::Build() {
     ImGuiIO& io = ImGui::GetIO();
     // Alt+left falls through to the camera, which pans with it (§2.6).
     const bool blocked = io.WantCaptureMouse || io.KeyAlt;
-    Interact(*session, blocked);
+    if (session->SkinTools().tool == edit::SkinTool::Pose) {
+        // The Pose tool owns the left button: nothing it does selects, so the
+        // marquee and the click pick never run under it (§2.6).
+        wantsMouse_ = RunPoseTool(*session, blocked) || (!blocked && !io.WantCaptureMouse);
+        hoverMesh_ = hoverPoint_ = kNone;
+    } else {
+        Interact(*session, blocked);
+    }
     DrawHover();
     Publish(true);
+    // After every panel and after the node overlay, which owns the same
+    // override vector (C23).
+    WritePoseOverrides(*session);
     if (frameWanted_) {
         frameWanted_ = false;
         FrameSelection();
@@ -191,6 +956,31 @@ void SkinOverlay::Interact(edit::EditSession& session, bool blocked) {
     wantsMouse_ = !blocked || pressing_;
 
     edit::SkinSelection& picks = session.SkinPicks();
+    // New Part takes the next click and nothing else does: it is the hinge, and
+    // a click that also moved the selection would leave the bone somewhere the
+    // user was not looking (§9.2).
+    if (newPart_ && !blocked && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+        Vector3f origin, direction;
+        tools::ScreenToRay(camera_, mouse, &origin, &direction);
+        const edit::SkinHit hit =
+            edit::PickSkin(mdl, cast_, points, toRender_, origin, direction, pickable_);
+        newPart_ = false;
+        if (!hit.Hit())
+            return;
+        wem::Model& mutableModel = session.Document().models[session.ModelIndex()];
+        edit::NewPartEdit made = edit::NewPart(mutableModel, picks, points,
+                                               session.PrimaryBone(), hit.position);
+        if (made.empty())
+            return;
+        const std::vector<u32> meshes = MeshesOf(made.skin);
+        const u32 bone = made.node.node;
+        session.Commit(std::move(made));
+        // The new bone becomes the primary: it is what the user just made, and
+        // every command in the group is about to be asked of it.
+        session.SetPrimaryBone(bone);
+        SendLiveSkin(meshes);
+        return;
+    }
     if (!pressing_ && !blocked && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
         pressing_ = true;
         marquee_ = false;
@@ -757,9 +1547,11 @@ void SkinOverlay::SendLiveSkin(std::span<const u32> meshes) {
     for (const u32 mesh : meshes) {
         if (mesh >= state.geosetsOfMesh.size())
             continue;
+        // Written as ▸ Classic sends the classic groups, as §12.6 says the
+        // whole picture follows it: the actor was built that way too.
         const wem::WrittenSkin written =
             converter.writtenSkin(session->Document(), session->ModelIndex(), session->Profile(),
-                                  mesh);
+                                  mesh, app.Edit().SkinAs(state));
         const std::vector<u32>& geosets = state.geosetsOfMesh[mesh];
         for (usize g = 0; g < written.geosets.size() && g < geosets.size(); ++g) {
             const wem::WrittenGeosetSkin& geoset = written.geosets[g];

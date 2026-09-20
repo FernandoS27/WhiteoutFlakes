@@ -1,8 +1,11 @@
 #include "edit/skin_edits.h"
 
 #include "edit/edit_session.h"
+#include "edit/skin_view.h"
 
 #include <algorithm>
+#include <limits>
+#include <utility>
 
 namespace whiteout::flakes::edit {
 
@@ -426,6 +429,364 @@ skinning::SkinResult RunOne(wem::Mesh& mesh, const wem::NodeTree& nodes,
 }
 
 } // namespace
+
+SkinEdit QuantizeToClassic(wem::Model& model, const SkinSelection& picks,
+                           std::span<const skinning::PointTable> points,
+                           std::span<const wem::WrittenSkin> classic) {
+    SkinCapture capture = CaptureSkinScope(model, picks, points);
+    for (u32 m = 0; m < model.meshes.size() && m < classic.size(); ++m) {
+        const std::vector<u32> scope = ScopeOf(picks, m, points);
+        if (scope.empty())
+            continue;
+        wem::Mesh& mesh = model.meshes[m];
+        for (const u32 point : scope) {
+            for (const u32 vertex : points[m].membersOf(point)) {
+                const std::span<const wem::WrittenInfluence> written =
+                    WrittenOf(classic[m], vertex);
+                if (written.empty())
+                    continue; // A vertex the file binds to nothing keeps what it has.
+                std::vector<geom::Influence> flat;
+                flat.reserve(written.size());
+                for (const wem::WrittenInfluence& one : written)
+                    flat.push_back({one.node, one.weight});
+                WriteVertexInfluences(mesh, vertex, flat);
+            }
+        }
+    }
+    return MakeSkinEdit(model, std::move(capture));
+}
+
+// ---- Saved test poses (§11.5) ----------------------------------------------------
+
+SkinSetupEdit SaveTestPose(wem::Model& model, const std::string& name, u32 clip, f32 timeMs,
+                           std::span<const NodeDelta> deltas) {
+    if (name.empty())
+        return {};
+    SkinSetupCapture capture;
+    // Saving one resizes EVERY node's `poseDeltas`, so every node is captured
+    // along with the list (§13.1).
+    CaptureSkinPoses(capture, model);
+    CaptureSkinAllNodes(capture, model);
+
+    wem::TestPose made;
+    made.name = name;
+    made.clip = clip;
+    made.timeMs = timeMs;
+    const auto at = std::find_if(model.testPoses.begin(), model.testPoses.end(),
+                                 [&](const wem::TestPose& one) { return one.name == name; });
+    u32 slot = 0;
+    if (at != model.testPoses.end()) {
+        slot = static_cast<u32>(at - model.testPoses.begin());
+        *at = made;
+    } else {
+        slot = static_cast<u32>(model.testPoses.size());
+        model.testPoses.push_back(made);
+    }
+    // Every node gets an entry, the identity where it was not moved: a node
+    // whose list is short would otherwise read as a node added since.
+    for (u32 n = 0; n < model.nodes.size(); ++n) {
+        std::vector<wem::PoseDelta>& held = model.nodes.nodes[n].skin.poseDeltas;
+        held.resize(model.testPoses.size());
+        const NodeDelta* moved = FindDelta(deltas, n);
+        held[slot] = moved ? wem::PoseDelta{moved->rotation, moved->translation} : wem::PoseDelta{};
+    }
+    return MakeSkinSetupEdit(model, std::move(capture));
+}
+
+SkinSetupEdit RenameTestPose(wem::Model& model, u32 pose, const std::string& name) {
+    if (pose >= model.testPoses.size() || name.empty() || model.testPoses[pose].name == name)
+        return {};
+    SkinSetupCapture capture;
+    CaptureSkinPoses(capture, model);
+    model.testPoses[pose].name = name;
+    return MakeSkinSetupEdit(model, std::move(capture));
+}
+
+SkinSetupEdit DeleteTestPose(wem::Model& model, u32 pose) {
+    if (pose >= model.testPoses.size())
+        return {};
+    SkinSetupCapture capture;
+    CaptureSkinPoses(capture, model);
+    CaptureSkinAllNodes(capture, model);
+    model.testPoses.erase(model.testPoses.begin() + pose);
+    // The entry goes from every node with it: the two lists are parallel, and
+    // a node left one long would read the next pose's delta (§11.5).
+    for (u32 n = 0; n < model.nodes.size(); ++n) {
+        std::vector<wem::PoseDelta>& held = model.nodes.nodes[n].skin.poseDeltas;
+        if (pose < held.size())
+            held.erase(held.begin() + pose);
+        if (held.size() > model.testPoses.size())
+            held.resize(model.testPoses.size());
+    }
+    return MakeSkinSetupEdit(model, std::move(capture));
+}
+
+std::vector<NodeDelta> TestPoseDeltas(const wem::Model& model, u32 pose) {
+    std::vector<NodeDelta> out;
+    if (pose >= model.testPoses.size())
+        return out;
+    for (u32 n = 0; n < model.nodes.size(); ++n) {
+        const std::vector<wem::PoseDelta>& held = model.nodes.nodes[n].skin.poseDeltas;
+        if (pose >= held.size())
+            continue;
+        // The identity is not a hand move: a pose that leaves a bone alone must
+        // leave `deltas` empty for it, or every bone would read as posed.
+        SetDelta(out, {n, held[pose].rotation, held[pose].translation});
+    }
+    return out;
+}
+
+// ---- New Part (§9.2) and Soften (§9.4) ------------------------------------------
+
+void Undo(wem::Document& document, const NewPartEdit& edit, u32 model) {
+    // The weights name the bone, so they go back before it does.
+    Undo(document, edit.skin, model);
+    Undo(document, edit.node, model);
+}
+
+void Redo(wem::Document& document, const NewPartEdit& edit, u32 model) {
+    Redo(document, edit.node, model);
+    Redo(document, edit.skin, model);
+}
+
+void Undo(wem::NodeTree& tree, const NewPartEdit& edit) {
+    Undo(tree, edit.node);
+}
+
+void Redo(wem::NodeTree& tree, const NewPartEdit& edit) {
+    Redo(tree, edit.node);
+}
+
+NewPartEdit NewPart(wem::Model& model, const SkinSelection& picks,
+                    std::span<const skinning::PointTable> points, u32 parent,
+                    const Vector3f& pivot) {
+    NewPartEdit out;
+    if (picks.Empty() || parent >= model.nodes.size())
+        return out;
+    wem::Node made;
+    made.kind = wem::NodeKind::Bone;
+    made.parent = parent;
+    // The hinge is a MODEL-space point, and a node's place is its local
+    // transform: `AddNode` conforms the pivot from the bind chain, so setting
+    // `pivot` directly would be overwritten. This is the same world-to-local
+    // step the Nodes workspace's Create makes (`node_create.cpp`, C25).
+    wem::Transform world;
+    world.translation = pivot;
+    made.local = wem::FromMatrix(wem::ToMatrix(world) *
+                                 Matrix44f::inverse(wem::ToMatrix(model.nodes.worldBind(parent))));
+    // `<parent>_PartNN`, the next free number (§9.2).
+    made.name = UniqueNodeName(model.nodes, model.nodes.nodes[parent].name + "_Part");
+    // Through the Nodes workspace's own path, so the bind poses are seeded and
+    // the pivot conformed: it is the bone Create would have made (C25).
+    out.node = AddNode(model.nodes, std::move(made));
+    if (out.node.empty())
+        return out;
+
+    SkinOpRequest request;
+    request.op = SkinOp::Rigid;
+    request.bone = out.node.node;
+    SkinCapture capture = CaptureSkinScope(model, picks, points);
+    WriteSkin(model, picks, points, request);
+    out.skin = MakeSkinEdit(model, std::move(capture));
+    return out;
+}
+
+namespace {
+
+/// The position a point stands at: its first member's. Every member shares it
+/// to within the weld tolerance, which is what made them one point (§3.2).
+Vector3f PositionOf(const wem::Mesh& mesh, const skinning::PointTable& table, u32 point) {
+    const std::span<const Vector3f> positions =
+        mesh.attributes.get<const Vector3f>(wem::geom::names::kPosition, wem::geom::Domain::Vertex);
+    const std::span<const u32> members = table.membersOf(point);
+    if (members.empty() || members.front() >= positions.size())
+        return {0, 0, 0};
+    return positions[members.front()];
+}
+
+/// The one bone a point goes to wholly, or `kInvalidNode` when it is blended.
+u32 WhollyOn(const wem::Mesh& mesh, const skinning::PointTable& table, u32 point) {
+    const std::span<const u32> members = table.membersOf(point);
+    u32 bone = wem::kInvalidNode;
+    for (const u32 vertex : members) {
+        if (vertex >= mesh.skin.vertexCount())
+            continue;
+        for (const wem::geom::Influence& influence : mesh.skin.forVertex(vertex)) {
+            if (influence.weight < 0.999f)
+                return wem::kInvalidNode;
+            if (bone != wem::kInvalidNode && bone != influence.bone)
+                return wem::kInvalidNode;
+            bone = influence.bone;
+        }
+    }
+    return bone;
+}
+
+/// The geodesic distance from every point of @p within to the nearest of
+/// @p seeds, over the welded ring and through @p within alone: Dijkstra with
+/// the edge lengths the mesh actually has, not a hop count, so a long thin
+/// band and a short fat one soften the same way.
+std::vector<f32> GeodesicFrom(const wem::Mesh& mesh, const skinning::PointTable& table,
+                              const std::vector<u32>& within, const std::vector<u32>& seeds) {
+    constexpr f32 kFar = std::numeric_limits<f32>::max();
+    std::vector<f32> best(table.pointCount, kFar);
+    std::vector<u8> inside(table.pointCount, 0);
+    for (const u32 point : within)
+        if (point < inside.size())
+            inside[point] = 1;
+    // A simple binary heap over (distance, point).
+    std::vector<std::pair<f32, u32>> heap;
+    for (const u32 seed : seeds) {
+        if (seed >= best.size())
+            continue;
+        best[seed] = 0.0f;
+        heap.push_back({0.0f, seed});
+    }
+    const auto worse = [](const std::pair<f32, u32>& a, const std::pair<f32, u32>& b) {
+        return a.first > b.first;
+    };
+    std::make_heap(heap.begin(), heap.end(), worse);
+    while (!heap.empty()) {
+        std::pop_heap(heap.begin(), heap.end(), worse);
+        const std::pair<f32, u32> at = heap.back();
+        heap.pop_back();
+        if (at.first > best[at.second])
+            continue;
+        const Vector3f here = PositionOf(mesh, table, at.second);
+        for (const u32 next : table.ringOf(at.second)) {
+            if (next >= inside.size() || !inside[next])
+                continue;
+            const f32 step = (PositionOf(mesh, table, next) - here).length();
+            const f32 through = at.first + std::max(step, 1e-6f);
+            if (through >= best[next])
+                continue;
+            best[next] = through;
+            heap.push_back({through, next});
+            std::push_heap(heap.begin(), heap.end(), worse);
+        }
+    }
+    return best;
+}
+
+} // namespace
+
+u32 SoftenPartner(const wem::Model& model, const SkinSelection& picks,
+                  std::span<const skinning::PointTable> points, u32 bone) {
+    if (bone == wem::kInvalidNode || bone >= model.nodes.size())
+        return wem::kInvalidNode;
+    // The bone that holds the most points WHOLLY, just outside the band on the
+    // other side (§9.4). Just outside is the band's one ring, less the band.
+    std::vector<u32> held(model.nodes.size(), 0);
+    for (u32 m = 0; m < picks.meshes.size() && m < model.meshes.size(); ++m) {
+        const std::vector<u32> scope = ScopeOf(picks, m, points);
+        if (scope.empty() || m >= points.size())
+            continue;
+        std::vector<u8> inBand(points[m].pointCount, 0);
+        for (const u32 point : scope)
+            if (point < inBand.size())
+                inBand[point] = 1;
+        for (const u32 point : skinning::GrowPoints(points[m], scope, 1)) {
+            if (point < inBand.size() && inBand[point])
+                continue;
+            const u32 whole = WhollyOn(model.meshes[m], points[m], point);
+            if (whole != wem::kInvalidNode && whole != bone && whole < held.size())
+                ++held[whole];
+        }
+    }
+    u32 best = wem::kInvalidNode;
+    u32 most = 0;
+    for (u32 n = 0; n < held.size(); ++n) {
+        if (held[n] > most && model.nodes.nodes[n].kind == wem::NodeKind::Bone) {
+            most = held[n];
+            best = n;
+        }
+    }
+    return best;
+}
+
+SkinRun Soften(wem::Model& model, const SkinSelection& picks,
+               std::span<const skinning::PointTable> points, u32 boneA, u32 boneB) {
+    SkinRun run;
+    if (boneA == wem::kInvalidNode || boneB == wem::kInvalidNode || boneA == boneB)
+        return run;
+    SkinCapture capture = CaptureSkinScope(model, picks, points);
+    for (u32 m = 0; m < picks.meshes.size() && m < model.meshes.size(); ++m) {
+        const std::vector<u32> scope = ScopeOf(picks, m, points);
+        if (scope.empty() || m >= points.size())
+            continue;
+        wem::Mesh& mesh = model.meshes[m];
+        const skinning::PointTable& table = points[m];
+        // Measured within the selection PLUS one ring, which is where the
+        // anchors are: the band itself is blended, so nothing in it goes
+        // wholly to either bone (§9.4).
+        const std::vector<u32> reach = skinning::GrowPoints(table, scope, 1);
+        std::vector<u32> anchorsA, anchorsB;
+        for (const u32 point : reach) {
+            const u32 whole = WhollyOn(mesh, table, point);
+            if (whole == boneA)
+                anchorsA.push_back(point);
+            else if (whole == boneB)
+                anchorsB.push_back(point);
+        }
+        if (anchorsA.empty() || anchorsB.empty())
+            continue;
+        const std::vector<f32> toA = GeodesicFrom(mesh, table, reach, anchorsA);
+        const std::vector<f32> toB = GeodesicFrom(mesh, table, reach, anchorsB);
+
+        std::vector<f32> strength;
+        strength.reserve(scope.size());
+        for (const u32 point : scope) {
+            const f32 dA = toA[point];
+            const f32 dB = toB[point];
+            f32 t = 0.5f;
+            if (dA < std::numeric_limits<f32>::max() && dB < std::numeric_limits<f32>::max() &&
+                dA + dB > 1e-9f) {
+                const f32 x = std::clamp(dA / (dA + dB), 0.0f, 1.0f);
+                t = x * x * (3.0f - 2.0f * x); // smoothstep(0, 1, x)
+            }
+            strength.push_back(t);
+        }
+        // Rigid to A, then B written at `t`: §6.1 hands the remaining `1 - t`
+        // to the only other unlocked influence, which is A. That is §9.4's
+        // `Set(A, 1 - t)` and `Set(B, t)`, done through `ops` in two calls
+        // rather than two per point.
+        skinning::SkinScope whole;
+        whole.points = scope;
+        run.result += skinning::Rigid(mesh, model.nodes, table, whole, boneA);
+        skinning::SkinScope blended;
+        blended.points = scope;
+        blended.strength = strength;
+        run.result += skinning::Set(mesh, model.nodes, table, blended, boneB, 1.0f);
+    }
+    run.edit = MakeSkinEdit(model, std::move(capture));
+    return run;
+}
+
+std::vector<u32> BonesOfSelection(const wem::Model& model, const SkinSelection& picks) {
+    std::vector<u8> named(model.nodes.size(), 0);
+    bool any = false;
+    for (u32 m = 0; m < picks.meshes.size() && m < model.meshes.size(); ++m) {
+        const wem::Mesh& mesh = model.meshes[m];
+        for (const u32 vertex : picks.Of(m).Items()) {
+            if (vertex >= mesh.skin.vertexCount())
+                continue;
+            any = true;
+            for (const wem::geom::Influence& influence : mesh.skin.forVertex(vertex))
+                if (influence.weight > 0.0f && influence.bone < named.size())
+                    named[influence.bone] = 1;
+        }
+    }
+    std::vector<u32> bones;
+    for (u32 n = 0; n < model.nodes.size(); ++n) {
+        if (model.nodes.nodes[n].kind != wem::NodeKind::Bone)
+            continue;
+        // Nothing selected means the whole model, as every other command here
+        // reads it (§6.3).
+        if (!any || named[n])
+            bones.push_back(n);
+    }
+    return bones;
+}
 
 std::vector<u32> ScopeOf(const SkinSelection& picks, u32 mesh,
                          std::span<const skinning::PointTable> points) {

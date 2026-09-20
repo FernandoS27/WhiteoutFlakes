@@ -44,6 +44,15 @@ void CentredText(ImDrawList* dl, ImVec2 at, const char* text, ImU32 col) {
     dl->AddText(ImVec2(at.x - size.x * 0.5f, at.y - size.y * 0.5f), col, text);
 }
 
+/// A toggle's state at @p at: filled for on, an open ring for off. Nothing for
+/// `None`, which is what keeps a ring of plain commands pixel-identical.
+void CheckPip(ImDrawList* dl, ImVec2 at, f32 radius, WheelCheck check, ImU32 col) {
+    if (check == WheelCheck::On)
+        dl->AddCircleFilled(at, radius, col, 12);
+    else if (check == WheelCheck::Off)
+        dl->AddCircle(at, radius, col, 12, 1.4f);
+}
+
 } // namespace
 
 i32 SectorAt(ImVec2 centre, ImVec2 pointer, i32 count, f32 deadZone) {
@@ -94,6 +103,9 @@ i32 DrawWheel(ImDrawList* dl, ImVec2 centre, std::span<const WheelItem> items, i
     // sectors apart.
     const f32 line = ImGui::GetFontSize();
     const f32 iconSize = line * 1.7f;
+    // Off the ring's own size rather than a constant of its own, so a wheel
+    // styled larger carries its pips up with it.
+    const f32 pip = style.radius * 0.05f;
 
     const ImU32 text = Faded(ImGui::GetColorU32(ImGuiCol_Text), fade);
     const ImU32 disabled = Faded(ImGui::GetColorU32(ImGuiCol_TextDisabled), fade);
@@ -132,7 +144,12 @@ i32 DrawWheel(ImDrawList* dl, ImVec2 centre, std::span<const WheelItem> items, i
             const ImU32 col = item.enabled ? text : disabled;
             if (item.icon != ui::Icon::None)
                 ui::DrawIcon(dl, item.icon, ImVec2(at.x, at.y - line * 0.7f), iconSize, col);
-            CentredText(dl, ImVec2(at.x, at.y + line * 0.55f), item.label, col);
+            const f32 labelY = at.y + line * 0.55f;
+            CentredText(dl, ImVec2(at.x, labelY), item.label, col);
+            if (item.check != WheelCheck::None) {
+                const f32 half = ImGui::CalcTextSize(item.label).x * 0.5f;
+                CheckPip(dl, ImVec2(at.x - half - pip - 4.0f, labelY), pip, item.check, col);
+            }
             if (item.submenu)
                 CentredText(dl, ImVec2(at.x, at.y + line * 1.55f), ">", col);
         }
@@ -162,7 +179,12 @@ i32 DrawWheel(ImDrawList* dl, ImVec2 centre, std::span<const WheelItem> items, i
         }
         const ImU32 col = item.enabled ? text : disabled;
         const f32 textY = lo.y + (row - ImGui::GetFontSize()) * 0.5f;
-        if (item.icon != ui::Icon::None)
+        // The pip takes the icon's slot: a row that toggles is read for
+        // WHETHER, not for what, and nothing reflows when one of a list has a
+        // picture and its neighbour a state.
+        if (item.check != WheelCheck::None)
+            CheckPip(dl, ImVec2(lo.x + 12.0f, lo.y + row * 0.5f), pip, item.check, col);
+        else if (item.icon != ui::Icon::None)
             ui::DrawIcon(dl, item.icon, ImVec2(lo.x + 12.0f, lo.y + row * 0.5f), line * 1.6f, col);
         dl->AddText(ImVec2(lo.x + 24.0f, textY), col, item.label);
         if (item.submenu)

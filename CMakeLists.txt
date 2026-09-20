@@ -1944,6 +1944,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/basic_viewer/edit/node_edits.cpp
     tools/basic_viewer/edit/node_commands.cpp
     tools/basic_viewer/edit/node_create.cpp
+    tools/basic_viewer/edit/node_emphasis.cpp
     tools/basic_viewer/edit/node_pick.cpp
     tools/basic_viewer/edit/node_shapes.cpp
     tools/basic_viewer/edit/edit_session.cpp
@@ -1957,6 +1958,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     # entries the commands make.
     tools/basic_viewer/edit/skin_edits.cpp
     tools/basic_viewer/edit/skin_pick.cpp
+    tools/basic_viewer/edit/skin_motion.cpp
     tools/basic_viewer/edit/skin_pose.cpp
     tools/basic_viewer/edit/skin_view.cpp
     # The Animations workspace (EDIT_MODE_ANIMATIONS_DESIGN.md): a model's

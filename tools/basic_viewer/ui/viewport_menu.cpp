@@ -216,8 +216,16 @@ void ViewportMenu::BuildItems() {
     ImGui::SeparatorText(i18n::tr("viewport.section.geometry"));
     BuildGeometry();
     // What the depth buffer may do to the node bodies, so only where they draw.
-    if (edit::EditSession* session = NodesShown())
-        ImGui::MenuItem(i18n::tr("edit.show.xray"), nullptr, &session->View().xray);
+    // Two of the three modes for now, under the name the user already knows:
+    // off is the GHOST, which is the new default and strictly more than the
+    // plain occlusion it replaces. R6 makes this the full three-way with its
+    // own strings (EDIT_MODE_READABILITY_PLAN.md R6).
+    if (edit::EditSession* session = NodesShown()) {
+        bool always = session->View().depth == edit::SkeletonDepth::Always;
+        if (ImGui::MenuItem(i18n::tr("edit.show.xray"), nullptr, &always))
+            session->View().depth =
+                always ? edit::SkeletonDepth::Always : edit::SkeletonDepth::Ghost;
+    }
     if (ImGui::BeginMenu(i18n::tr("menu.debug.debugview"))) {
         BuildDebugViews();
         ImGui::EndMenu();
@@ -292,6 +300,40 @@ void ViewportMenu::BuildWeights() {
         for (u32 which = 0; which < IM_ARRAYSIZE(kPoints); ++which)
             if (ImGui::MenuItem(i18n::tr(kPoints[which]), nullptr, view.points == which))
                 view.points = static_cast<u8>(which);
+        ImGui::EndMenu();
+    }
+    // Written as (§12.6): which profile's FILE everything here is showing. The
+    // view always shows a file, so there is no "as the document" choice (§1.5),
+    // and a Classic session already shows the classic one — its menu is one
+    // greyed line rather than a choice that does nothing.
+    const bool classicSession = session->Profile() == edit::wem::ProfileId::Wc3Classic;
+    // Offered where there IS a classic file to show: a document that carries
+    // the profile (C28). On one that does not, switching would draw a file no
+    // export could write.
+    if (session->Document().carries(edit::wem::ProfileId::Wc3Classic) &&
+        ImGui::BeginMenu(i18n::tr("viewport.weights.writtenas"))) {
+        if (classicSession) {
+            ImGui::BeginDisabled();
+            ImGui::MenuItem(i18n::tr("viewport.weights.writtenas.classic"), nullptr, true);
+            ImGui::EndDisabled();
+            if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+                ImGui::SetTooltip("%s", i18n::tr("viewport.weights.writtenas.already"));
+        } else {
+            if (ImGui::MenuItem(i18n::tr("viewport.weights.writtenas.reforged"), nullptr,
+                                !view.writtenAsClassic) &&
+                view.writtenAsClassic) {
+                view.writtenAsClassic = false;
+                // One rebuild, not an edit: the actor is what carries the file
+                // (§12.6). `MarkWritten` is what asks for it.
+                session->MarkWritten();
+            }
+            if (ImGui::MenuItem(i18n::tr("viewport.weights.writtenas.classic"), nullptr,
+                                view.writtenAsClassic) &&
+                !view.writtenAsClassic) {
+                view.writtenAsClassic = true;
+                session->MarkWritten();
+            }
+        }
         ImGui::EndMenu();
     }
     ImGui::Separator();

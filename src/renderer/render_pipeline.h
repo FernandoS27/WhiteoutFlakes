@@ -163,6 +163,13 @@ public:
     /// depth-tested wireframe of one is drawn correctly and then hidden by the
     /// character wrapped around it — which looks exactly like drawing nothing.
     gfx::PipelineHandle CurrentOverlayLinePSO() const;
+    /// @brief `CurrentLinePSO` with the depth test INVERTED and no depth write.
+    ///
+    /// Passes only where the scene already stands in front, so a host can hand
+    /// the same lines twice — once here at a dimmer colour — and get the half
+    /// hidden by the model instead of nothing. It cannot double-draw what
+    /// `CurrentLinePSO` drew: `Greater` is false at the depth that pass wrote.
+    gfx::PipelineHandle CurrentBehindLinePSO() const;
     gfx::Format SceneTargetFormat() const;
 
     /// @brief The colour format a target must have to be the destination of
@@ -326,10 +333,12 @@ private:
     friend class GeosetPassBls;
     friend class GeosetPassHd;
 
-    // Shared body of CurrentLinePSO / CurrentOverlayLinePSO.
+    // Shared body of the three CurrentXLinePSO getters.
     gfx::PipelineHandle LinePSO(bool depthTest, gfx::PipelineHandle hdrPso,
                                 gfx::PipelineHandle& gbufPso, gfx::PipelineHandle& sdPso,
-                                gfx::Format& sdFormat) const;
+                                gfx::Format& sdFormat,
+                                gfx::CompareOp compare = gfx::CompareOp::LessEqual,
+                                bool depthWrite = true) const;
 
     // Lazily builds every profile, then picks: the scene's product first, and
     // only the WC3 pair reads @p mode. ActiveProfile and LoadTimeProfile differ

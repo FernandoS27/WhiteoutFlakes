@@ -155,6 +155,29 @@ struct SkinViewOptions {
     /// By Bone's threshold: a point counts when the primary bone's weight is
     /// above it (§3.3).
     f32 byBoneThreshold = 0.0f;
+    /// Weights ▸ Written as ▸ Classic (§12.6): the viewport, the weight views,
+    /// the table's arrow and the live skin all show the CLASSIC file, while
+    /// everything else stays the session's profile. Offered in a Reforged
+    /// session only — a Classic session already shows it.
+    ///
+    /// Switching it is one rebuild and is not journalled: it changes which file
+    /// is being looked at, not what the model is.
+    bool writtenAsClassic = false;
+};
+
+/// Which tool the Skin workspace's left button is (§2.3, §2.6). Select is where
+/// the workspace opens; Paint and Envelopes arrive with SK4.
+enum class SkinTool : u8 { Select = 0, Paint, Envelopes, Pose };
+
+/// The tool, and the one thing the Pose tool has to remember (§11.2). Session
+/// state, per document, and not a view option: it decides what a DRAG does,
+/// not what is drawn.
+struct SkinToolState {
+    SkinTool tool = SkinTool::Select;
+    /// The Pose gizmo: Rotate by default, Move on W, as in Nodes. There is no
+    /// Scale, because a hand pose that scales a bone is not a pose the game can
+    /// play back through a joint (§9.3).
+    bool move = false;
 };
 
 /// What the Mesh workspace shows, per document, beside the selection.
@@ -185,6 +208,19 @@ struct MaterialSelection {
 u32 ListClick(NodeSelection& picks, u32 anchor, u32 node, bool ctrl, bool shift,
               const std::vector<u32>& rows);
 
+/// How much of the rig the mesh is allowed to hide
+/// (EDIT_MODE_READABILITY_DESIGN.md §2). Three modes over two draws: `Occlude`
+/// is the depth buffer's plain answer, `Always` is the old x-ray, and `Ghost`
+/// is both — solid in front, faint behind.
+enum class SkeletonDepth : u8 { Occlude, Ghost, Always };
+
+/// How much of a node the rig draws when it is not what the user is working on
+/// (EDIT_MODE_READABILITY_DESIGN.md §3). `Focused` reduces a REST node and
+/// nothing else — a collider to its pivot, a camera to its body, a light to its
+/// symbol — so eight lights stop being eight circles across the viewport
+/// permanently. `All` is the debugging view, where everything is drawn whole.
+enum class NodeDetail : u8 { Focused, All };
+
 /// What the Nodes workspace shows, per document. Host view state rather than
 /// document content, kept here because it is per tab exactly as the buffer is.
 struct NodeViewOptions {
@@ -197,13 +233,27 @@ struct NodeViewOptions {
     bool showEvents = true;
     bool showCollision = true;
     bool showLabels = false;
-    /// The node bodies are drawn IN the scene and lose to its depth buffer, so
-    /// a rig inside the mesh it drives is hidden by it — which is the point, and
-    /// occasionally the problem. This is the way out, and it is off by default
-    /// because "where is that bone really" is the question the depth test
-    /// answers.
-    bool xray = false;
+    /// What the scene's depth buffer is allowed to do to the rig
+    /// (EDIT_MODE_READABILITY_DESIGN.md §2).
+    ///
+    /// The bodies are drawn IN the scene, so a rig inside the mesh it drives is
+    /// hidden by it — which is the point, and occasionally the problem. This
+    /// used to be one boolean with only the two ends of it: everything
+    /// occluded, or everything over the model. `Ghost` is the middle and the
+    /// default, because "where is that bone really" and "where is that bone at
+    /// all" are both questions, and drawing the hidden half faintly answers
+    /// both at once.
+    SkeletonDepth depth = SkeletonDepth::Ghost;
     f32 markerScale = 1.0f;
+    /// How many hops from the selection still count as beside it
+    /// (EDIT_MODE_READABILITY_DESIGN.md §4). Clamped to `kMaxHierarchyRadius`
+    /// by its setter and again by `ComputeEmphasis`, so a value set by hand
+    /// cannot walk a whole rig. One by default: a parent and the children.
+    u8 hierarchyRadius = 1;
+    /// How much of a Rest node is drawn (§3). `Focused` by default: the normal
+    /// editing view prefers clarity to completeness, and `All` is one menu row
+    /// away for the times it does not.
+    NodeDetail detail = NodeDetail::Focused;
     /// The nodes the view hides and the ones it freezes
     /// (EDIT_MODE_WHEEL_PLAN.md §3.1, §3.2). Hidden is not drawn and not
     /// pickable; frozen is drawn grey and not pickable. View state, like every
@@ -371,6 +421,13 @@ public:
     }
     const SkinViewOptions& SkinView() const {
         return skinView_;
+    }
+    /// Which tool the left button is, and the Pose gizmo's mode (§2.6, §11.2).
+    SkinToolState& SkinTools() {
+        return skinTool_;
+    }
+    const SkinToolState& SkinTools() const {
+        return skinTool_;
     }
     u32 PrimaryBone() const {
         return primaryBone_;
@@ -549,6 +606,7 @@ private:
     MeshViewOptions meshView_;
     SkinSelection skinPicks_;
     SkinViewOptions skinView_;
+    SkinToolState skinTool_;
     PoseStripState poseStrip_;
     u32 primaryBone_ = ::whiteout::models::wem::kInvalidNode;
     /// The point tables and the mesh numbering they were built at. Mutable

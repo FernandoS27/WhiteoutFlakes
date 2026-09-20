@@ -54,6 +54,11 @@ public:
     }
 
 private:
+    /// Take this drag's own overrides off @p actor, leaving every other
+    /// writer's in place — the Skin workspace's hand-posed bones share the
+    /// vector (EDIT_MODE_SKIN_DESIGN.md §11.2).
+    void Forget(renderer::model::Actor& actor);
+
     std::vector<u32> nodes_;
     /// Each node's index in the actor's hierarchy; -1 where it has none.
     std::vector<i32> targets_;

@@ -1762,6 +1762,9 @@ void RenderPipeline::CleanupGFX() {
         impl_->gfx_->Destroy(impl_->overlayLinePSOHdr_);
         impl_->gfx_->Destroy(impl_->overlayLinePSOGbuf_);
         impl_->gfx_->Destroy(impl_->overlayLinePSOSd_);
+        impl_->gfx_->Destroy(impl_->behindLinePSOHdr_);
+        impl_->gfx_->Destroy(impl_->behindLinePSOGbuf_);
+        impl_->gfx_->Destroy(impl_->behindLinePSOSd_);
         for (auto& [fmt, pso] : impl_->tonemapPSOs_)
             impl_->gfx_->Destroy(pso);
         impl_->tonemapPSOs_.clear();
@@ -1962,6 +1965,14 @@ bool RenderPipeline::CreatePipelines() {
     desc.depthStencil.depthTest = false;
     desc.depthStencil.depthWrite = false;
     impl_->overlayLinePSOHdr_ = impl_->gfx_->CreateGraphicsPipeline(desc);
+
+    // And the inverted one: drawn only where the scene stands in front, so a
+    // host can say a line twice and have the hidden half come out faint. No
+    // depth write, for the marker variant's reason.
+    desc.depthStencil.depthTest = true;
+    desc.depthStencil.depthWrite = false;
+    desc.depthStencil.depthCompare = CompareOp::Greater;
+    impl_->behindLinePSOHdr_ = impl_->gfx_->CreateGraphicsPipeline(desc);
     desc.depthStencil = {};
 
     // SD line PSO is built lazily by CurrentLinePSO against the actual
@@ -1973,17 +1984,19 @@ bool RenderPipeline::CreatePipelines() {
     impl_->linePsoSdFormat_ = Format::Unknown;
     impl_->overlayLinePSOSd_ = PipelineHandle::Invalid;
     impl_->overlayLinePsoSdFormat_ = Format::Unknown;
+    impl_->behindLinePSOSd_ = PipelineHandle::Invalid;
+    impl_->behindLinePsoSdFormat_ = Format::Unknown;
 
     return impl_->linePSOHdr_ != PipelineHandle::Invalid;
 }
 
-/// The depth-tested and marker variants differ only in `depthTest`, so both
+/// The three line variants differ only in their depth state, so all three
 /// getters share this: the MRT branch, the lazy SD rebuild and the swap-chain
-/// format tracking are the same problem twice.
+/// format tracking are the same problem three times.
 gfx::PipelineHandle RenderPipeline::LinePSO(bool depthTest, gfx::PipelineHandle hdrPso,
                                             gfx::PipelineHandle& gbufPso,
-                                            gfx::PipelineHandle& sdPso,
-                                            gfx::Format& sdFormat) const {
+                                            gfx::PipelineHandle& sdPso, gfx::Format& sdFormat,
+                                            gfx::CompareOp compare, bool depthWrite) const {
     // The MRT question, not the format question: linePSOHdr_ declares the two
     // extra attachments, the lazy SD one declares none. SceneHdrInSd puts an
     // LDR-shaded frame in the HDR target with a single attachment, and takes
@@ -2007,7 +2020,8 @@ gfx::PipelineHandle RenderPipeline::LinePSO(bool depthTest, gfx::PipelineHandle 
         desc.topology = gfx::PrimitiveTopology::LineList;
         desc.blend.enable = false;
         desc.depthStencil.depthTest = depthTest;
-        desc.depthStencil.depthWrite = depthTest;
+        desc.depthStencil.depthWrite = depthTest && depthWrite;
+        desc.depthStencil.depthCompare = compare;
         desc.rasterizer.cull = gfx::CullMode::None;
         desc.rasterizer.frontCCW = true;
         desc.dsvFormat = impl_->depthStencilFormat_;
@@ -2045,12 +2059,25 @@ gfx::PipelineHandle RenderPipeline::LinePSO(bool depthTest, gfx::PipelineHandle 
 
 gfx::PipelineHandle RenderPipeline::CurrentLinePSO() const {
     return LinePSO(true, impl_->linePSOHdr_, impl_->linePSOGbuf_, impl_->linePSOSd_,
-                   impl_->linePsoSdFormat_);
+                   impl_->linePsoSdFormat_, gfx::CompareOp::LessEqual, /*depthWrite=*/true);
 }
 
 gfx::PipelineHandle RenderPipeline::CurrentOverlayLinePSO() const {
     return LinePSO(false, impl_->overlayLinePSOHdr_, impl_->overlayLinePSOGbuf_,
-                   impl_->overlayLinePSOSd_, impl_->overlayLinePsoSdFormat_);
+                   impl_->overlayLinePSOSd_, impl_->overlayLinePsoSdFormat_,
+                   gfx::CompareOp::LessEqual, /*depthWrite=*/false);
+}
+
+gfx::PipelineHandle RenderPipeline::CurrentBehindLinePSO() const {
+    // `Greater`, and NO depth write. Greater passes exactly where something
+    // already stands in front, so this draws the hidden half and nothing else:
+    // at a pixel the depth-tested pass just wrote, Greater(d, d) is false, so
+    // no line is drawn twice; and against a cleared far plane, where nothing is
+    // in front, it is false as well. Not writing depth is what keeps this pass
+    // from occluding anything that follows it.
+    return LinePSO(true, impl_->behindLinePSOHdr_, impl_->behindLinePSOGbuf_,
+                   impl_->behindLinePSOSd_, impl_->behindLinePsoSdFormat_,
+                   gfx::CompareOp::Greater, /*depthWrite=*/false);
 }
 
 bool RenderPipeline::CreateDefaultResources() {

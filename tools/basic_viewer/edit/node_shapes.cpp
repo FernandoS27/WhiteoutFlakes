@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <optional>
 #include <variant>
 
 namespace whiteout::flakes::edit {
@@ -16,13 +17,19 @@ constexpr u32 Rgba(i32 r, i32 g, i32 b, i32 a) {
            static_cast<u32>(r);
 }
 
-constexpr u32 kSelected = Rgba(255, 150, 40, 255);
-constexpr u32 kHovered = Rgba(255, 242, 170, 255);
-constexpr u32 kSelectedHovered = Rgba(255, 194, 96, 255);
+/// STATE is an accent, never a hue (EDIT_MODE_READABILITY_DESIGN.md §1). The
+/// old state colours were amber and cream, which sat inside the warm half of
+/// the kind palette — a selected bone and an unselected camera were 3.5° apart
+/// in hue, so "which of these did I click" was a question the picture could
+/// not answer. These two are outside it: magenta at 320°, which no kind uses,
+/// and white, which has no hue at all.
+constexpr u32 kAccentSelected = Rgba(255, 92, 200, 255);
+constexpr u32 kAccentHovered = Rgba(255, 255, 255, 255);
 constexpr u32 kLink = Rgba(150, 152, 162, 210);
-/// A frozen node (EDIT_MODE_WHEEL_PLAN.md §3.2): 3ds Max's flat grey, dark
-/// enough that a frozen rig reads as scenery rather than as a dimmed selection.
-constexpr u32 kFrozen = Rgba(118, 120, 126, 235);
+/// A frozen node (EDIT_MODE_WHEEL_PLAN.md §3.2): 3ds Max's flat grey. Darker
+/// than it was, because Rest now dims toward grey too and the two converged —
+/// frozen has to read as scenery, not as "some way from the selection".
+constexpr u32 kFrozen = Rgba(96, 98, 104, 235);
 
 Vector4f ToColor(u32 rgba) {
     const auto ch = [rgba](i32 shift) {
@@ -38,6 +45,17 @@ u32 Dim(u32 rgba, f32 scale) {
     const auto ch = [&](i32 shift) {
         const f32 v = static_cast<f32>((rgba >> shift) & 0xFFu) * scale;
         return static_cast<u32>(std::clamp(v, 0.0f, 255.0f)) << shift;
+    };
+    return ch(0) | ch(8) | ch(16) | (rgba & 0xFF000000u);
+}
+
+/// Toward white by @p t, alpha untouched. `Dim`'s opposite, and the only way
+/// left to say "brighter" on a pen that cannot blend.
+u32 Lighten(u32 rgba, f32 t) {
+    const f32 k = std::clamp(t, 0.0f, 1.0f);
+    const auto ch = [&](i32 shift) {
+        const f32 v = static_cast<f32>((rgba >> shift) & 0xFFu);
+        return static_cast<u32>(std::clamp(v + (255.0f - v) * k, 0.0f, 255.0f)) << shift;
     };
     return ch(0) | ch(8) | ch(16) | (rgba & 0xFF000000u);
 }
@@ -62,14 +80,23 @@ void PerpendicularBasis(const Vector3f& axis, Vector3f* u, Vector3f* v) {
 struct Pen {
     renderer::SceneOverlay* out;
     Vector4f color;
-    bool occludable;
+    renderer::OverlayDepth depth = renderer::OverlayDepth::Front;
+    /// The same line again, through whatever stands in front of it, at this
+    /// colour. Unset for a line that is not ghosted — the rest of the rig under
+    /// `Ghost`, and everything under the other two modes (§2).
+    std::optional<Vector4f> ghost;
     /// Where the picker's copy of each line goes; null for a line that is not
     /// a body (a link, a bone's fin).
     std::vector<NodeBodyEdge>* edges = nullptr;
     u32 node = 0;
 
     void Line(const Vector3f& a, const Vector3f& b) const {
-        out->AddLine(a, b, color, occludable);
+        out->AddLine(a, b, color, depth);
+        // The ghost is a SECOND draw, not an alpha: the line PSO does not
+        // blend, so a faint line has to be a dimmer one drawn under an
+        // inverted depth test (scene_overlay.h).
+        if (ghost)
+            out->AddLine(a, b, *ghost, renderer::OverlayDepth::Behind);
         if (edges)
             edges->push_back({node, a, b});
     }
@@ -92,6 +119,26 @@ void Octahedron(const Pen& pen, const Vector3f& from, const Vector3f& to, f32 un
         pen.Line(from, ring[i]);
         pen.Line(ring[i], to);
         pen.Line(ring[i], ring[(i + 1) % 4]);
+    }
+}
+
+/// A short cross across the axis at each end of a bone. The fin's four faces
+/// taper to a point at both ends and the eye reads the taper rather than the
+/// vertex, so where a bone actually begins and stops is guesswork without this.
+void EndCross(const Pen& pen, const Vector3f& from, const Vector3f& to, f32 unit) {
+    const Vector3f delta = to - from;
+    const f32 length = delta.length();
+    if (length < 1e-5f)
+        return;
+    const Vector3f axis = delta / length;
+    Vector3f u, v;
+    PerpendicularBasis(axis, &u, &v);
+    // Narrower than the fin and capped against the bone's own length, so a
+    // short bone's two crosses cannot meet in the middle and read as one mark.
+    const f32 arm = std::min(BoneFinWidth(length, unit) * 0.8f, length * 0.18f);
+    for (const Vector3f& at : {from, to}) {
+        pen.Line(at - u * arm, at + u * arm);
+        pen.Line(at - v * arm, at + v * arm);
     }
 }
 
@@ -221,9 +268,13 @@ void ArrowHead(const Pen& pen, const Vector3f& tip, const Vector3f& dir, const V
 /// fact and is drawn at model size; the normal says only which way, so it is
 /// drawn in marker units — how far a particle travels is speed times lifespan,
 /// not something the plane knows.
-void EmissionPlane(const Pen& pen, const Matrix44f& frame, f32 width, f32 length, f32 unit) {
-    const f32 hx = std::abs(length) * 0.5f;
-    const f32 hy = std::abs(width) * 0.5f;
+/// @p area false draws the direction arrow alone: an emitter far from the
+/// selection is still WHERE it is and still points somewhere, and its rectangle
+/// is the part that crosses half the viewport (§3).
+void EmissionPlane(const Pen& pen, const Matrix44f& frame, f32 width, f32 length, f32 unit,
+                   bool area = true) {
+    const f32 hx = area ? std::abs(length) * 0.5f : 0.0f;
+    const f32 hy = area ? std::abs(width) * 0.5f : 0.0f;
     const auto at = [&](f32 x, f32 y) {
         return whiteout::transform_point(Vector3f{x, y, 0.0f}, frame);
     };
@@ -251,14 +302,17 @@ const Vector3f kRibbonSpanAxis{1.0f, 0.0f, 0.0f};
 /// A Warcraft III ribbon, as the edge it lays down: one line through the node,
 /// `heightAbove` to one side and `heightBelow` to the other, in model units,
 /// with a short tick at each end so where the strip stops reads from any angle.
-void RibbonSpan(const Pen& pen, const Matrix44f& frame, f32 above, f32 below, f32 unit) {
+void RibbonSpan(const Pen& pen, const Matrix44f& frame, f32 above, f32 below, f32 unit,
+                bool ticks = true) {
     const Vector3f top = whiteout::transform_point(kRibbonSpanAxis * above, frame);
     const Vector3f bottom = whiteout::transform_point(kRibbonSpanAxis * -below, frame);
     const Vector3f tick = AxisOf(frame, 2) * (unit * 0.25f);
     if ((top - bottom).length_squared() > 1e-10f) {
         pen.Line(bottom, top);
-        pen.Line(top - tick, top + tick);
-        pen.Line(bottom - tick, bottom + tick);
+        if (ticks) {
+            pen.Line(top - tick, top + tick);
+            pen.Line(bottom - tick, bottom + tick);
+        }
     }
     // The node itself, which is all a ribbon with both heights at zero is —
     // and which is otherwise easy to lose somewhere along the line.
@@ -461,15 +515,29 @@ u32 NodeKindColorRgba(const wem::Node& node) {
     case wem::NodeKind::Bone:
         return Rgba(205, 207, 216, 235);
     case wem::NodeKind::Helper:
-        return Rgba(148, 150, 158, 205);
+        // Warm slate, not cool. A helper used to share the bone's 229° hue and
+        // differ only in value, so the two families read as one at any
+        // distance; 30° puts it on the other side of neutral (§1).
+        return Rgba(158, 148, 138, 205);
     case wem::NodeKind::Attachment:
         return Rgba(92, 210, 226, 235);
     case wem::NodeKind::Light: {
         const auto* light = std::get_if<wem::LightPayload>(&node.payload);
         if (!light)
-            return Rgba(245, 235, 140, 235);
-        const auto ch = [](f32 v) {
-            return static_cast<i32>(std::clamp(v, 0.0f, 1.0f) * 255.0f + 0.5f);
+            // A warm off-white at exactly the held value. Not the old pale
+            // yellow held down, which landed 15 points from a camera at Rest
+            // and made "a light with no payload" and "an unfocused camera" the
+            // same mark (§1's measurement).
+            return Rgba(204, 200, 160, 235);
+        // A light wears its own colour, which is the one entry in this table
+        // the FILE chooses — so it is the one that can collide with an accent.
+        // A white light is exactly the hover accent, so the VALUE is held at
+        // 0.80 and the hue and saturation are kept: the light still looks like
+        // the colour it casts, and can no longer be mistaken for a state (§1).
+        const f32 value = std::max({light->color.x, light->color.y, light->color.z});
+        const f32 hold = value > 0.80f ? 0.80f / value : 1.0f;
+        const auto ch = [hold](f32 v) {
+            return static_cast<i32>(std::clamp(v * hold, 0.0f, 1.0f) * 255.0f + 0.5f);
         };
         return Rgba(ch(light->color.x), ch(light->color.y), ch(light->color.z), 235);
     }
@@ -494,19 +562,27 @@ u32 NodeKindColorRgba(const wem::Node& node) {
     return Rgba(200, 200, 200, 235);
 }
 
-u32 NodeStateColorRgba(const wem::Node& node, bool selected, bool hovered, bool frozen) {
+u32 NodeStateColorRgba(const wem::Node& node, NodeEmphasis emphasis, bool frozen) {
     if (frozen)
         return kFrozen;
     u32 color = NodeKindColorRgba(node);
-    if (selected && hovered)
-        color = kSelectedHovered;
-    else if (selected)
-        color = kSelected;
-    else if (hovered)
-        color = kHovered;
+    // Rest keeps its HUE and loses its weight: what family a node belongs to is
+    // still readable, and the thing being edited is what stands out. Near and
+    // Focus are the same ink, because the difference between them is carried by
+    // detail and depth (§3, §2) rather than by a third shade nobody could name.
+    if (emphasis == NodeEmphasis::Rest)
+        color = Dim(color, 0.55f);
     if (wem::hasFlag(node.flags, wem::NodeFlags::Hidden))
         color = Dim(color, 0.5f);
     return color;
+}
+
+u32 NodeAccentRgba(bool selected, bool hovered) {
+    // Hover wins: it is the thing under the pointer right now, and a selected
+    // node the pointer is over is being asked about, not merely remembered.
+    if (hovered)
+        return kAccentHovered;
+    return selected ? kAccentSelected : 0u;
 }
 
 void BuildNodeShapes(const wem::NodeTree& tree, std::span<const NodeShapeFrame> frames,
@@ -514,7 +590,11 @@ void BuildNodeShapes(const wem::NodeTree& tree, std::span<const NodeShapeFrame> 
                      renderer::SceneOverlay& out, std::vector<NodeBodyEdge>* edges,
                      const CameraShapeContext& cameras) {
     const u32 count = std::min<u32>(tree.size(), static_cast<u32>(frames.size()));
-    const bool occludable = !view.xray;
+    // §2's two questions, decided once per frame: which depth test the solid
+    // line takes, and whether a second, faint copy goes behind the mesh.
+    const bool always = view.depth == SkeletonDepth::Always;
+    const renderer::OverlayDepth solid =
+        always ? renderer::OverlayDepth::Always : renderer::OverlayDepth::Front;
 
     for (u32 i = 0; i < count; ++i) {
         const NodeShapeFrame& here = frames[i];
@@ -522,13 +602,47 @@ void BuildNodeShapes(const wem::NodeTree& tree, std::span<const NodeShapeFrame> 
             continue;
         const wem::Node& node = tree.nodes[i];
         const bool selected = selection.Contains(i);
-        const Pen pen{&out, ToColor(NodeStateColorRgba(node, selected, hovered == i, here.frozen)),
-                      occludable, nullptr, i};
+        // Two inks, and the split is the whole of §1: the BODY says what the
+        // node is, the accent says what state it is in. A frozen node is
+        // neither — it is not pickable, so it cannot be either of these.
+        const u32 ink = NodeStateColorRgba(node, here.emphasis, here.frozen);
+        const u32 accent = here.frozen ? 0u : NodeAccentRgba(selected, hovered == i);
+        // Which nodes earn a ghost (§2): under `Ghost` the ones the user is
+        // working on and their neighbourhood, under `Occlude` only the Focus
+        // ones — so a selected bone is never invisible — and under `Always`
+        // none, because nothing is hidden there to ghost.
+        const bool ghosted =
+            !always && (view.depth == SkeletonDepth::Ghost
+                            ? here.emphasis != NodeEmphasis::Rest
+                            : here.emphasis == NodeEmphasis::Focus);
+        const auto ghostOf = [&](u32 rgba) -> std::optional<Vector4f> {
+            if (!ghosted)
+                return std::nullopt;
+            return ToColor(Dim(rgba, 0.35f));
+        };
+        Pen pen{&out, ToColor(ink), solid, ghostOf(ink), nullptr, i};
+        // The joint and the link wear the accent where there is one: they are
+        // the two marks a user tracks a limb by, and they are small enough that
+        // recolouring them does not cost the body's hue.
+        Pen mark = pen;
+        if (accent) {
+            mark.color = ToColor(accent);
+            mark.ghost = ghostOf(accent);
+        }
         // The same pen, keeping a copy for the picker. A bone draws with the
-        // plain one: its fin is the link test's (see the header).
+        // plain one: its fin is the link test's (see the header). Geometry the
+        // POINTER bought is drawn and not picked, or it would change the hit
+        // test that produced the hover (§5).
         Pen body = pen;
-        body.edges = edges;
+        body.edges = here.hoverPromoted ? nullptr : edges;
         const f32 unit = std::max(here.unit, 1e-4f);
+
+        // §3's one question: is this node reduced? Only a REST node ever is,
+        // and a FROZEN one always is whatever `detail` says — frozen means "out
+        // of the way", and a frozen collider drawn in full is not.
+        const bool reduced =
+            here.frozen || (view.detail == NodeDetail::Focused &&
+                            here.emphasis == NodeEmphasis::Rest);
 
         // The link belongs to the CHILD, which is what makes clicking a bone's
         // body select the bone rather than the one it hangs off (§7).
@@ -537,37 +651,68 @@ void BuildNodeShapes(const wem::NodeTree& tree, std::span<const NodeShapeFrame> 
         if (linked) {
             const Vector3f from = OriginOf(frames[parent].frame);
             const Vector3f to = OriginOf(here.frame);
-            if (node.kind == wem::NodeKind::Bone)
+            if (node.kind == wem::NodeKind::Bone) {
                 Octahedron(pen, from, to, unit);
-            else
-                out.AddLine(from, to, ToColor(here.frozen ? kFrozen : selected ? kSelected : kLink),
-                            occludable);
+                // Where the bone starts and where it ends, which the fin alone
+                // does not say: four faces taper to a point at each end and the
+                // eye reads the taper, not the vertex (§1). A cross at each end
+                // is the cheapest mark that says "here, exactly".
+                EndCross(mark, from, to, unit);
+            } else {
+                // The link takes the CHILD's tier (§8.2): a hanging line drawn
+                // at full weight from a dimmed helper is a line the eye follows
+                // to something it was told not to look at.
+                const u32 tint =
+                    here.emphasis == NodeEmphasis::Rest ? Dim(kLink, 0.55f) : kLink;
+                const u32 linkInk = here.frozen ? kFrozen : accent ? accent : tint;
+                Pen link = pen;
+                link.color = ToColor(linkInk);
+                link.ghost = ghostOf(linkInk);
+                link.edges = nullptr;
+                link.Line(from, to);
+            }
         }
 
         switch (node.kind) {
         case wem::NodeKind::Bone:
-            Diamond(pen, here.frame, unit * 0.32f);
+            Diamond(mark, here.frame, unit * 0.32f);
             break;
-        case wem::NodeKind::Helper:
-            // A dummy's box, the one shape 3ds Max gives a helper.
-            WireBox(body, here.frame, Vector3f{-unit * 0.5f, -unit * 0.5f, -unit * 0.5f},
-                    Vector3f{unit * 0.5f, unit * 0.5f, unit * 0.5f});
+        case wem::NodeKind::Helper: {
+            // A dummy's box, the one shape 3ds Max gives a helper. Smaller when
+            // it is not what the user is working on: still a box, still where
+            // it is, less of the viewport (§3).
+            const f32 half = unit * (reduced ? 0.3f : 0.5f);
+            WireBox(body, here.frame, Vector3f{-half, -half, -half}, Vector3f{half, half, half});
             break;
+        }
         case wem::NodeKind::Attachment:
-            Pyramid(body, here.frame, unit * 1.8f, unit * 0.45f);
+            Pyramid(body, here.frame, unit * (reduced ? 1.08f : 1.8f),
+                    unit * (reduced ? 0.27f : 0.45f));
             break;
         case wem::NodeKind::CollisionShape:
-            BuildCollision(body, node, wem::ToMatrix(tree.worldBind(i)), here.frame, unit);
+            // A Rest collider is its PIVOT and nothing else. A collider's
+            // wireframe is the single biggest thing on a Warcraft III unit and
+            // eight of them are a cage around the model. The diamond goes into
+            // the edge list, so it is still a hit area and clicking it makes it
+            // Focus — which draws the wireframe. Nothing becomes unreachable.
+            if (reduced)
+                Diamond(body, here.frame, unit * 0.3f);
+            else
+                BuildCollision(body, node, wem::ToMatrix(tree.worldBind(i)), here.frame, unit);
             break;
         case wem::NodeKind::Wc3ParticleEmitter2:
+            // The direction arrow survives the reduction and the AREA does not:
+            // where an emitter points is what a rigger reads at a glance, and
+            // its rectangle is what crosses the viewport.
             if (const auto* pe2 = std::get_if<wem::Wc3ParticleEmitter2Payload>(&node.payload))
-                EmissionPlane(body, here.frame, pe2->width, pe2->length, unit);
+                EmissionPlane(body, here.frame, pe2->width, pe2->length, unit, !reduced);
             else
                 Diamond(body, here.frame, unit * 0.4f);
             break;
         case wem::NodeKind::Wc3RibbonEmitter:
             if (const auto* ribbon = std::get_if<wem::Wc3RibbonEmitterPayload>(&node.payload))
-                RibbonSpan(body, here.frame, ribbon->heightAbove, ribbon->heightBelow, unit);
+                RibbonSpan(body, here.frame, ribbon->heightAbove, ribbon->heightBelow, unit,
+                           !reduced);
             else
                 Diamond(body, here.frame, unit * 0.4f);
             break;
@@ -580,11 +725,16 @@ void BuildNodeShapes(const wem::NodeTree& tree, std::span<const NodeShapeFrame> 
                 // glance and its lens still shows around the gizmo's centre.
                 const f32 s = unit * 1.8f;
                 CameraBody(body, basis, s);
-                // Dimmer than the body, so the camera reads as the thing and
-                // the frustum as what it sees.
-                Pen sight = pen;
-                sight.color = ToColor(Dim(NodeStateColorRgba(node, selected, hovered == i), 0.6f));
-                CameraFrustum(sight, basis, *camera, cameras, s);
+                // The frustum is the part that spans half the view, so a Rest
+                // camera is its body alone (§3). Dimmer than the body either
+                // way, so the camera reads as the thing and the frustum as what
+                // it sees.
+                if (!reduced) {
+                    Pen sight = pen;
+                    sight.color = ToColor(Dim(ink, 0.6f));
+                    sight.ghost = ghostOf(Dim(ink, 0.6f));
+                    CameraFrustum(sight, basis, *camera, cameras, s);
+                }
             } else {
                 Diamond(body, here.frame, unit * 0.4f);
             }
@@ -596,6 +746,13 @@ void BuildNodeShapes(const wem::NodeTree& tree, std::span<const NodeShapeFrame> 
             // link above still places them.
             break;
         }
+
+        // The joint mark, for every kind that does not already draw one. A
+        // bone has it above; without this a selected helper whose parent is
+        // hidden would wear no accent anywhere in the scene, and the user would
+        // have to know what kind a node was before they could read its state.
+        if (accent && node.kind != wem::NodeKind::Bone)
+            Diamond(mark, here.frame, unit * 0.26f);
     }
 }
 

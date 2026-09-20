@@ -15,6 +15,7 @@
 // ============================================================================
 
 #include "edit/anim_channels.h"
+#include "edit/skin_motion.h"
 #include "whiteout/flakes/types.h"
 
 #include <whiteout/models/wem/anim/clip.h>
@@ -144,7 +145,18 @@ struct NodePose {
     std::vector<Quaternion> r;
     std::vector<Vector3f> s;
 };
-NodePose PoseNodes(const wem::Document& document, u32 model, const PoseTime& when);
+/// @p deltas is the Skin workspace's hand-moved bones (§11.2, `skin_pose.h`),
+/// applied to each node's own transform BEFORE its children compose from it, so
+/// a rotated shoulder takes the whole arm with it. Empty for every other
+/// caller, which is the animation alone.
+NodePose PoseNodes(const wem::Document& document, u32 model, const PoseTime& when,
+                   std::span<const NodeDelta> deltas = {});
+
+/// @p track turned further by @p delta, both about the node's pivot in the
+/// parent's space: how a hand-moved bone is posed (EDIT_MODE_SKIN_DESIGN.md
+/// §11.2). It lives here, with the composition it is part of, because the
+/// sampler is what applies it.
+Quaternion ComposeDelta(const Quaternion& track, const Quaternion& delta);
 
 /// What the tools solve a key with (§5.1): one node's track values, its frame,
 /// and the two matrices its tracks reach the world through — the translation
@@ -159,6 +171,20 @@ struct NodeSolveFrame {
     Matrix44f rotateBasis = Matrix44f::identity();
 };
 NodeSolveFrame SolveFrameOf(const wem::NodeTree& tree, const NodePose& pose, u32 node);
+
+/// The two halves of a gizmo drag, against one of those frames
+/// (EDIT_MODE_ANIMATIONS_DESIGN.md §5.1). `TurnInBasis` is a world delta
+/// brought into the node's rotate basis, `A_r · D · A_r⁻¹`; `ComposeTurn`
+/// applies one to a rotation; `StepInBasis` is the step the origin takes,
+/// `d · A_t⁻¹`. `SolveKey` is those three and nothing else, and the Skin
+/// workspace's Pose tool wants the MOVE rather than the value it lands on
+/// (EDIT_MODE_SKIN_DESIGN.md §11.2).
+///
+/// Here rather than beside `SolveKey` so that the one statement of this tree's
+/// rotation convention sits with the composition it describes.
+Matrix44f TurnInBasis(const NodeSolveFrame& at, const Matrix44f& delta);
+Quaternion ComposeTurn(const Quaternion& rotation, const Matrix44f& turn);
+Vector3f StepInBasis(const NodeSolveFrame& at, const Matrix44f& delta);
 
 /// The skinning matrices alone (§4.2's `PoseAt`).
 std::vector<Matrix44f> PoseAt(const wem::Document& document, u32 model, const PoseTime& when);

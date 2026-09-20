@@ -25,6 +25,7 @@
 #include <whiteout/models/wem/profile.h>
 
 #include <filesystem>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -132,5 +133,18 @@ wem::ProfileId DefaultWemProfile(const wem::Document& document);
 /// else `ProfileId::Count`. Kept beside the option list because the loader has
 /// to make the same choice the dialog showed.
 wem::ProfileId WemDeriveSource(const wem::Document& document, wem::ProfileId target);
+
+/// What a Warcraft III build may ask of the MDX writer beyond the profile.
+///
+/// One struct rather than a parameter because it is the seam the Skin
+/// workspace's Weights ▸ Written as reaches the renderer through, and the next
+/// thing that wants a knob here should not change every call site again
+/// (EDIT_MODE_SKIN_PLAN.md C2).
+struct WemMdxOptions {
+    /// Write the SKIN as this profile's file would hold it, leaving everything
+    /// else at the opened profile's: `Wc3Classic` in a Reforged session is
+    /// D§12.6's "show me the classic file". Absent is the profile's own.
+    std::optional<wem::ProfileId> skinAs;
+};
 
 } // namespace whiteout::flakes::io

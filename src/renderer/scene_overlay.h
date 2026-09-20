@@ -10,11 +10,19 @@
 // is the host's business, which is why nothing here knows a node kind, a
 // selection or a colour vocabulary.
 //
-// Two lists rather than a flag per line, because they are two draws: one bound
-// to the depth-tested line PSO, one to the marker PSO that ignores depth. A
+// THREE lists rather than a flag per line, because they are three draws, each
+// bound to its own PSO: depth-tested, depth-tested INVERTED, and depth off. A
 // host refills the overlay every frame and clears it when it stops drawing —
 // the renderer never clears it, so a host that skips a frame keeps its picture
 // rather than flickering.
+//
+// The middle list is what lets a host draw the half of a line set that is
+// hidden by the scene, faintly, instead of not at all. It exists here and not
+// as a host trick because the line PSO does not blend — `IndependentBlendEnable`
+// is off on D3D11/D3D12 and a blend on slot 0 would blend the G-buffer extras
+// the scene pass masks — so "faint" has to be a second DRAW at a dimmer colour,
+// and a second draw needs a second pipeline. Still state and not policy: the
+// renderer is never told that one of these lines is a bone.
 // ============================================================================
 
 #include "whiteout/flakes/types.h"
@@ -30,21 +38,34 @@ struct OverlayVertex {
     Vector4f color;
 };
 
+/// Which depth test a line is drawn under.
+///
+/// `Front` is the ordinary one: the scene hides what is behind it. `Behind` is
+/// its complement — drawn only where the scene IS in front — so a host can say
+/// the same line twice, solid in front and faint through the model. `Always`
+/// ignores depth entirely.
+///
+/// Front and Behind do not overlap and do not double-draw: `Behind` compares
+/// `Greater`, which is false at the very pixels `Front` passed, and false again
+/// against a cleared far plane where nothing stands in front at all.
+enum class OverlayDepth : u8 { Front, Behind, Always };
+
 class SceneOverlay {
 public:
     void Clear() {
         occluded_.clear();
+        behind_.clear();
         always_.clear();
     }
     bool Empty() const {
-        return occluded_.empty() && always_.empty();
+        return occluded_.empty() && behind_.empty() && always_.empty();
     }
 
-    /// @p occludable false puts the line over the scene whatever is in front of
-    /// it — the x-ray half, for a rig that lives inside the mesh it drives.
     void AddLine(const Vector3f& a, const Vector3f& b, const Vector4f& color,
-                 bool occludable = true) {
-        std::vector<OverlayVertex>& out = occludable ? occluded_ : always_;
+                 OverlayDepth depth = OverlayDepth::Front) {
+        std::vector<OverlayVertex>& out = depth == OverlayDepth::Front  ? occluded_
+                                          : depth == OverlayDepth::Behind ? behind_
+                                                                          : always_;
         out.push_back({a, color});
         out.push_back({b, color});
     }
@@ -52,12 +73,16 @@ public:
     const std::vector<OverlayVertex>& Occluded() const {
         return occluded_;
     }
+    const std::vector<OverlayVertex>& Behind() const {
+        return behind_;
+    }
     const std::vector<OverlayVertex>& Always() const {
         return always_;
     }
 
 private:
     std::vector<OverlayVertex> occluded_;
+    std::vector<OverlayVertex> behind_;
     std::vector<OverlayVertex> always_;
 };
 

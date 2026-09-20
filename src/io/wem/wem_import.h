@@ -218,9 +218,12 @@ struct WemSourceResult {
 ///        through this cache and through nothing else, so opening a Diablo III
 ///        `.wem` needs one; without it that profile is refused rather than
 ///        opened as a statue.
+/// @param mdx what the Warcraft III arm writes beyond the profile; ignored by
+///        every other format, which has no second skin encoding to choose.
 WemSourceResult BuildWemSource(const WemDocument& document, wem::ProfileId profile,
                                const std::filesystem::path& basePath = {},
-                               IContentProvider* provider = nullptr, D3SnoCache* d3Cache = nullptr);
+                               IContentProvider* provider = nullptr, D3SnoCache* d3Cache = nullptr,
+                               const WemMdxOptions& mdx = {});
 
 /// @brief One line per diagnostic severity, for a log or a dialog.
 ///

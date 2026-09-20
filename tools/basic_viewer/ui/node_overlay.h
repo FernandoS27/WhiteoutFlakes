@@ -26,6 +26,7 @@
 #include "camera_project.h"
 #include "edit/anim_sample.h"
 #include "edit/node_edits.h"
+#include "edit/node_emphasis.h"
 #include "edit/node_pick.h"
 #include "edit/node_shapes.h"
 #include "ui/node_create_tool.h"
@@ -119,6 +120,8 @@ private:
         f32 depth = 0.0f;
         bool onScreen = false;
         bool visible = false; ///< Passes the Display group's kind filter.
+        /// From `emphasisDraw_` — the one with hover folded in.
+        edit::NodeEmphasis emphasis = edit::NodeEmphasis::Near;
     };
 
     void Project(const edit::wem::NodeTree& tree, const renderer::model::Actor& actor);
@@ -191,6 +194,13 @@ private:
     /// by the pivot at its centre (§7).
     std::vector<edit::NodeBodyEdge> bodyEdges_;
     std::vector<edit::PickSegment> bodyPicks_;
+
+    /// The emphasis tier per node, computed TWICE and on purpose: what is drawn
+    /// counts the hovered node as focused, and what is PICKED does not. A hit
+    /// area that grew under the pointer would grow the thing that put the
+    /// pointer there, and the two would chase each other every frame (§5).
+    std::vector<edit::NodeEmphasis> emphasisDraw_;
+    std::vector<edit::NodeEmphasis> emphasisPick_;
 
     u32 hovered_ = edit::wem::kInvalidNode;
     bool wantsMouse_ = false;

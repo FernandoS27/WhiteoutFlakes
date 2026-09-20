@@ -60,7 +60,7 @@ public:
     /// the view, on @p emptyRing's ring, with @p submenu open under it. The
     /// request STAYS set, because a window appearing takes focus and closes
     /// popups and the harness asks once (`ViewportMenu::HoldOpenForShot`).
-    enum class ShotSubmenu { None, Copy };
+    enum class ShotSubmenu { None, Copy, Show };
     void HoldOpenForShot(bool emptyRing, ShotSubmenu submenu = ShotSubmenu::None) {
         shotHold_ = true;
         shotEmpty_ = emptyRing;
@@ -82,6 +82,10 @@ public:
         /// second ring.
         Submenu opens = Submenu::None;
         u32 id = 0;
+        /// Fires without closing the ring, so three filters cost one right
+        /// click rather than three. The WIDGET is not told: it already hands
+        /// back an index and this side already decides whether to close.
+        bool sticky = false;
     };
 
 private:

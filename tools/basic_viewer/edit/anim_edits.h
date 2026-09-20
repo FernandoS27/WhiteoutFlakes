@@ -194,6 +194,13 @@ struct ClipRemoveEdit {
     wem::Clip clip;
     std::vector<wem::AnimSet> setsBefore;
     std::vector<wem::AnimSet> setsAfter;
+    /// The model's saved test poses on either side: each names its base as a
+    /// clip index, so a removal renumbers them and a pose whose clip went falls
+    /// back to rest (EDIT_MODE_SKIN_DESIGN.md §11.5, C12). Captured whole, as
+    /// the sets are, because the list is short and a field-by-field diff of it
+    /// would be more code than the list.
+    std::vector<wem::TestPose> posesBefore;
+    std::vector<wem::TestPose> posesAfter;
     bool empty() const {
         return index == wem::kInvalidIndex;
     }

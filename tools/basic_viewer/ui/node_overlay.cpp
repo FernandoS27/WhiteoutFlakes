@@ -45,7 +45,9 @@ constexpr u32 kNoNode = wem::kInvalidNode;
 // ---- The marker vocabulary (§5.2) -------------------------------------------
 // The kind and state colours live in node_shapes.h, beside the 3D bodies that
 // wear them: a label and the shape it names must not be able to disagree.
-constexpr ImU32 kSelected = IM_COL32(255, 150, 40, 255);
+// `kHovered` here is the POINTER's vocabulary — what Link and Create are
+// waiting for — not a node's state, which is `NodeAccentRgba`'s now (§1). The
+// selected-label colour went with the accents for that reason.
 constexpr ImU32 kHovered = IM_COL32(255, 242, 170, 255);
 constexpr ImU32 kLabel = IM_COL32(226, 228, 236, 235);
 constexpr ImU32 kMarquee = IM_COL32(255, 200, 90, 220);
@@ -185,6 +187,11 @@ void NodeOverlay::Project(const wem::NodeTree& tree, const model::Actor& actor) 
     // at rest (EDIT_MODE_ANIMATIONS_DESIGN.md §4.3).
     const edit::NodePose* pose = animating_ ? &PoseAtPlayhead(*session, actor) : nullptr;
 
+    // The tiers, before anything reads one (§4). Twice: the drawn picture
+    // answers to the pointer, the hit areas do not.
+    edit::ComputeEmphasis(tree, session->Selection(), hovered_, view, &emphasisDraw_);
+    edit::ComputeEmphasis(tree, session->Selection(), kNoNode, view, &emphasisPick_);
+
     points_.clear();
     points_.reserve(tree.size());
     byNode_.assign(tree.size(), kNoNode);
@@ -207,6 +214,7 @@ void NodeOverlay::Project(const wem::NodeTree& tree, const model::Actor& actor) 
             1e-4f);
         point.onScreen = tools::WorldToScreen(camera_, point.world, &point.screen, &point.depth);
         point.visible = edit::KindVisible(view, node.kind) && !view.hidden.Contains(i);
+        point.emphasis = emphasisDraw_[i];
         byNode_[i] = static_cast<u32>(points_.size());
         points_.push_back(point);
     }
@@ -274,8 +282,11 @@ void NodeOverlay::DrawMarkers(ImDrawList* dl, const wem::NodeTree& tree,
         const NodePoint& point = points_[index];
         const wem::Node& node = tree.nodes[point.node];
         const bool isSelected = selection.Contains(point.node);
-        const ImU32 col = edit::NodeStateColorRgba(node, isSelected, hovered_ == point.node,
-                                                   view.frozen.Contains(point.node));
+        const bool isFrozen = view.frozen.Contains(point.node);
+        // The symbol keeps its KIND's colour whatever its state, exactly as the
+        // 3D bodies do (§1). State is the ring below, not a repaint.
+        const ImU32 col = edit::NodeStateColorRgba(node, point.emphasis, isFrozen);
+        const ImU32 accent = isFrozen ? 0u : edit::NodeAccentRgba(isSelected, hovered_ == point.node);
 
         const ImVec2 c = point.screen;
         // Bones, helpers, attachments, collision shapes, cameras and the two
@@ -290,14 +301,25 @@ void NodeOverlay::DrawMarkers(ImDrawList* dl, const wem::NodeTree& tree,
                              node.kind == wem::NodeKind::Camera;
         if (!hasBody)
             ui::DrawNodeSymbol(dl, node.kind, c, size, col);
+        // A ring AROUND the symbol rather than a repaint of it: the state reads
+        // at a glance and the kind is still legible inside it. Two pixels,
+        // because one disappears over a textured mesh.
+        if (accent)
+            dl->AddCircle(c, size + 3.0f, accent, 16, 2.0f);
+        // The attenuation ring is drawn at the light's REAL world radius, so
+        // eight lights are eight circles across the whole viewport,
+        // permanently. Under `Focused` it belongs to the lights the user is
+        // working near and nowhere else (§3).
+        const bool ringShown = view.detail == edit::NodeDetail::All ||
+                               (!isFrozen && point.emphasis != edit::NodeEmphasis::Rest);
         if (const auto* light = std::get_if<wem::LightPayload>(&node.payload);
-            light && light->attenuationEnd > 0.0f)
+            ringShown && light && light->attenuationEnd > 0.0f)
             StrokeCircle(dl, camera_, point.world, camera_.right, camera_.up, light->attenuationEnd,
                          WithAlpha(col, 0.45f), 1.1f);
 
         if (view.showLabels && !node.name.empty())
             dl->AddText(ImVec2(c.x + size + 3.0f, c.y - ImGui::GetTextLineHeight() * 0.5f),
-                        isSelected ? kSelected : kLabel, node.name.c_str());
+                        accent ? accent : kLabel, node.name.c_str());
     }
 }
 
@@ -317,6 +339,11 @@ void NodeOverlay::SubmitShapes(const wem::NodeTree& tree, const edit::EditSessio
         frame.unit = point.unit;
         frame.visible = point.visible;
         frame.frozen = view.frozen.Contains(point.node);
+        frame.emphasis = point.emphasis;
+        // The two tiers disagree exactly where the POINTER is the only reason
+        // this node is lit, which is what the builder must not turn into a hit
+        // area (§5).
+        frame.hoverPromoted = emphasisPick_[point.node] != point.emphasis;
         shapeFrames_.push_back(frame);
     }
     bodyEdges_.clear();

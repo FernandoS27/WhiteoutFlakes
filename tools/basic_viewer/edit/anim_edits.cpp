@@ -355,18 +355,22 @@ void Redo(wem::Document& document, const ClipAddEdit& edit, u32) {
         document.clips.push_back(edit.clip);
 }
 
-void Undo(wem::Document& document, const ClipRemoveEdit& edit, u32) {
+void Undo(wem::Document& document, const ClipRemoveEdit& edit, u32 model) {
     if (edit.empty() || edit.index > document.clips.size())
         return;
     document.clips.insert(document.clips.begin() + edit.index, edit.clip);
     document.animSets = edit.setsBefore;
+    if (model < document.models.size() && !edit.posesBefore.empty())
+        document.models[model].testPoses = edit.posesBefore;
 }
 
-void Redo(wem::Document& document, const ClipRemoveEdit& edit, u32) {
+void Redo(wem::Document& document, const ClipRemoveEdit& edit, u32 model) {
     if (edit.empty() || edit.index >= document.clips.size())
         return;
     document.clips.erase(document.clips.begin() + edit.index);
     document.animSets = edit.setsAfter;
+    if (model < document.models.size() && !edit.posesAfter.empty())
+        document.models[model].testPoses = edit.posesAfter;
 }
 
 // ---- Detach (§1.5) ---------------------------------------------------------------------
@@ -621,6 +625,22 @@ ClipRemoveEdit RemoveClip(wem::Document& document, u32 model, u32 clip) {
                 --row.clip;
     }
     edit.setsAfter = document.animSets;
+    // The saved test poses name their base the same way the tag rows do
+    // (§11.5): a pose ON the removed clip falls back to rest rather than to
+    // whichever animation slid into its index.
+    if (model < document.models.size()) {
+        std::vector<wem::TestPose>& poses = document.models[model].testPoses;
+        edit.posesBefore = poses;
+        for (wem::TestPose& pose : poses) {
+            if (pose.clip == clip) {
+                pose.clip = wem::kInvalidIndex;
+                pose.timeMs = 0.0f;
+            } else if (pose.clip != wem::kInvalidIndex && pose.clip > clip) {
+                --pose.clip;
+            }
+        }
+        edit.posesAfter = poses;
+    }
     document.clips.erase(document.clips.begin() + clip);
     return edit;
 }
@@ -999,30 +1019,6 @@ void KeyAny(wem::SubTrack& track, wem::geom::AttrType type, u32 ms, std::span<co
     }
 }
 
-/// The 3x3 linear part of @p m, as a 4x4 with no translation.
-Matrix44f Linear3(const Matrix44f& m) {
-    Matrix44f out = Matrix44f::identity();
-    for (i32 r = 0; r < 3; ++r)
-        for (i32 c = 0; c < 3; ++c)
-            out.data[r][c] = m.data[r][c];
-    return out;
-}
-
-/// The rotation nearest @p m (§5.1): polar decomposition by Newton's
-/// iteration, `R <- (R + R⁻ᵀ) / 2`, which converges for any non-singular
-/// linear part and is the identity map on a rotation.
-Matrix44f NearestRotation(Matrix44f m) {
-    for (i32 k = 0; k < 12; ++k) {
-        const Matrix44f inverse = Matrix44f::inverse(m);
-        Matrix44f next = m;
-        for (i32 r = 0; r < 3; ++r)
-            for (i32 c = 0; c < 3; ++c)
-                next.data[r][c] = 0.5f * (m.data[r][c] + inverse.data[c][r]);
-        m = next;
-    }
-    return m;
-}
-
 } // namespace
 
 KeyGate CanKey(const wem::Document& document, u32 model, u32 clip, u32 node, u8 kind) {
@@ -1095,24 +1091,11 @@ std::vector<u8> SolveKey(const NodeSolveFrame& at, KeyTool tool, const Matrix44f
                          const Vector3f& factors) {
     switch (tool) {
     case KeyTool::Move: {
-        // The origin moves by `Δt · A_t`, so the world displacement comes back
-        // through A_t's inverse.
-        const Vector3f d{delta.data[3][0], delta.data[3][1], delta.data[3][2]};
-        const Matrix44f inverse = Matrix44f::inverse(Linear3(at.translateBasis));
-        const Vector3f step = whiteout::transform_point(d, inverse);
+        const Vector3f step = StepInBasis(at, delta);
         return Stored(Vector3f{at.t.x + step.x, at.t.y + step.y, at.t.z + step.z});
     }
-    case KeyTool::Rotate: {
-        // The frame's linear part is `S · R · A_r`; turning it by D about its own
-        // origin is `R' = R · (A_r · D · A_r⁻¹)`, S cancelling on the left.
-        const Matrix44f basis = Linear3(at.rotateBasis);
-        const Matrix44f turn =
-            NearestRotation(basis * Linear3(delta) * Matrix44f::inverse(basis));
-        const Matrix44f rowR = Matrix44f::rotation(at.r).transpose();
-        const Matrix44f next = NearestRotation(Linear3(rowR) * turn);
-        const wem::Transform decomposed = wem::FromMatrix(next);
-        return Stored(decomposed.rotation.normalized());
-    }
+    case KeyTool::Rotate:
+        return Stored(ComposeTurn(at.r, TurnInBasis(at, delta)));
     case KeyTool::Scale:
         return Stored(Vector3f{at.s.x * factors.x, at.s.y * factors.y, at.s.z * factors.z});
     }

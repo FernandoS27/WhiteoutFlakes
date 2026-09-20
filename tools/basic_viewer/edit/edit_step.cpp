@@ -68,6 +68,7 @@ bool RenumbersNodes(const EditStep& edit) {
                           [](const MeshMergeEdit&) { return false; },
                           [](const SkinEdit&) { return false; },
                           [](const SkinSetupEdit&) { return false; },
+                          [](const NewPartEdit&) { return false; },
                       },
                       edit);
 }
@@ -97,6 +98,7 @@ bool RenumbersMaterials(const EditStep& edit) {
                           [](const MeshMergeEdit&) { return false; },
                           [](const SkinEdit&) { return false; },
                           [](const SkinSetupEdit&) { return false; },
+                          [](const NewPartEdit&) { return false; },
                       },
                       edit);
 }
@@ -126,6 +128,7 @@ bool RenumbersClips(const EditStep& edit) {
                           [](const MeshMergeEdit&) { return false; },
                           [](const SkinEdit&) { return false; },
                           [](const SkinSetupEdit&) { return false; },
+                          [](const NewPartEdit&) { return false; },
                       },
                       edit);
 }
@@ -155,6 +158,7 @@ bool RenumbersMeshes(const EditStep& edit) {
                           [](const MeshMergeEdit&) { return true; },
                           [](const SkinEdit&) { return false; },
                           [](const SkinSetupEdit&) { return false; },
+                          [](const NewPartEdit&) { return false; },
                       },
                       edit);
 }

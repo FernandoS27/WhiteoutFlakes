@@ -12,6 +12,7 @@
 // ============================================================================
 
 #include "types.h" // Matrix44f
+#include "io/wem/wem_profiles.h"
 #include "whiteout/flakes/content_ref.h"
 #include "whiteout/flakes/model_source.h"
 #include "whiteout/flakes/model_types.h"
@@ -150,7 +151,7 @@ public:
     Actor* SpawnWemDocument(
         const io::WemDocument& document,
         ::whiteout::models::wem::ProfileId profile = ::whiteout::models::wem::ProfileId::Count,
-        const Matrix44f& initialTm = Matrix44f::identity());
+        const Matrix44f& initialTm = Matrix44f::identity(), const io::WemMdxOptions& mdx = {});
 
     // Schedule every actor in the scene for destruction at the next
     // CommitPendingUploads() pass (which runs at the start of RenderFrame).

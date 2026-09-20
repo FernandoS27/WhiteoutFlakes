@@ -29,6 +29,10 @@
 
 namespace whiteout::flakes::tools {
 
+/// Whether an item is a toggle, and if so which way it is thrown. `None` draws
+/// nothing at all, so a ring of plain commands is untouched by this existing.
+enum class WheelCheck : u8 { None, Off, On };
+
 /// One sector of the ring, or one row of the list under it.
 struct WheelItem {
     ui::Icon icon = ui::Icon::None;
@@ -42,6 +46,9 @@ struct WheelItem {
     /// refused item is refused, or what an enabled one will and will not do.
     /// Already translated; null when there is nothing worth saying.
     const char* note = nullptr;
+    /// A toggle's state, drawn as a pip on the label's leading edge. Last in
+    /// the struct so every existing `WheelItem{…}` still means what it did.
+    WheelCheck check = WheelCheck::None;
 };
 
 /// No sector: the pointer is in the dead zone at the centre, or nothing was
