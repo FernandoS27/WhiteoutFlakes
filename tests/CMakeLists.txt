@@ -133,6 +133,7 @@ wdx_add_test(edit_session_test edit_session_test.cpp
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/edit_scope.cpp"
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/edit_session.cpp"
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/edit_step.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/skin_edits.cpp"
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/material_edits.cpp"
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/mesh_edits.cpp"
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/node_edits.cpp"
@@ -150,6 +151,7 @@ wdx_add_test(node_edit_test node_edit_test.cpp
 wdx_add_test(node_create_test node_create_test.cpp
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/edit_session.cpp"
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/edit_step.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/skin_edits.cpp"
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/material_edits.cpp"
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/mesh_edits.cpp"
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/node_edits.cpp"
@@ -164,6 +166,7 @@ wdx_add_test(node_create_test node_create_test.cpp
 wdx_add_test(node_remove_test node_remove_test.cpp
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/edit_session.cpp"
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/edit_step.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/skin_edits.cpp"
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/material_edits.cpp"
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/mesh_edits.cpp"
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/node_edits.cpp"
@@ -177,6 +180,7 @@ wdx_add_test(node_remove_test node_remove_test.cpp
 wdx_add_test(node_link_test node_link_test.cpp
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/edit_session.cpp"
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/edit_step.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/skin_edits.cpp"
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/material_edits.cpp"
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/mesh_edits.cpp"
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/node_edits.cpp"
@@ -185,6 +189,44 @@ wdx_add_test(node_link_test node_link_test.cpp
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/anim_curves.cpp"
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/anim_sample.cpp"
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/extent_edits.cpp")
+# ---- Edit Mode: the node wheel (EDIT_MODE_WHEEL_PLAN.md) ----
+# G-W1 — the command layer: what "selectable" means once a node can be hidden
+# or frozen, and Expand Chain's walk. Device-free, and the only thing it needs
+# beside the session is the tree.
+wdx_add_test(node_commands_test node_commands_test.cpp
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/node_commands.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/skin_edits.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/edit_session.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/edit_step.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/material_edits.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/mesh_edits.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/node_edits.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/anim_edits.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/anim_channels.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/anim_curves.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/anim_sample.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/extent_edits.cpp")
+# G-W5 — Copy and Mirror: the componentwise reflection against the matrix one
+# (C1), §4.2's model-space payload table, the 79-byte names (C2), and the undo
+# to byte-identical reflection.
+wdx_add_test(node_copy_test node_copy_test.cpp
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/edit_session.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/edit_step.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/material_edits.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/mesh_edits.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/node_edits.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/skin_edits.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/anim_edits.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/anim_channels.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/anim_curves.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/anim_sample.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/extent_edits.cpp")
+# G-W3 — the ring's geometry: which sector a pointer is in. Header-only apart
+# from ImGui, and it needs no ImGui context.
+wdx_add_test(wheel_geometry_test wheel_geometry_test.cpp
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/common/imgui_wheel.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/common/imgui_ribbon.cpp")
+target_include_directories(wheel_geometry_test PRIVATE "${WhiteoutFlakes_SOURCE_DIR}/tools/common")
 # G3 — §7's picking rules, over points somebody else projected.
 wdx_add_test(node_pick_test node_pick_test.cpp
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/node_pick.cpp")
@@ -194,6 +236,7 @@ wdx_add_test(node_shapes_test node_shapes_test.cpp
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/node_shapes.cpp"
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/edit_session.cpp"
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/edit_step.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/skin_edits.cpp"
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/material_edits.cpp"
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/mesh_edits.cpp"
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/node_edits.cpp"
@@ -208,6 +251,7 @@ wdx_add_test(node_shapes_test node_shapes_test.cpp
 wdx_add_test(material_edits_test material_edits_test.cpp
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/edit_session.cpp"
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/edit_step.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/skin_edits.cpp"
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/material_edits.cpp"
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/mesh_edits.cpp"
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/node_edits.cpp"
@@ -227,6 +271,7 @@ wdx_add_test(material_preview_test material_preview_test.cpp
 wdx_add_test(mesh_edits_test mesh_edits_test.cpp
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/edit_session.cpp"
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/edit_step.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/skin_edits.cpp"
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/material_edits.cpp"
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/mesh_edits.cpp"
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/node_edits.cpp"
@@ -245,6 +290,20 @@ wdx_add_test(mesh_pick_test mesh_pick_test.cpp
 # Connected walk that does not cross a gap, and visibility.
 wdx_add_test(skin_pick_test skin_pick_test.cpp
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/skin_pick.cpp")
+# S6 - the journal: one gesture is one entry, every setup kind undone to a
+# byte-identical reflection, a mixed history, and the primary bone past a removal.
+wdx_add_test(skin_edits_test skin_edits_test.cpp
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/edit_session.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/edit_step.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/skin_edits.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/material_edits.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/mesh_edits.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/node_edits.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/anim_edits.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/anim_channels.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/anim_curves.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/anim_sample.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/extent_edits.cpp")
 # The view half: every Problems kind on a fixture, and the element mapping
 # against `toMdx`'s vertex order, geoset by geoset.
 wdx_add_test(skin_view_test skin_view_test.cpp
@@ -252,6 +311,7 @@ wdx_add_test(skin_view_test skin_view_test.cpp
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/skin_pick.cpp"
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/edit_session.cpp"
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/edit_step.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/skin_edits.cpp"
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/material_edits.cpp"
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/mesh_edits.cpp"
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/node_edits.cpp"
@@ -293,6 +353,7 @@ wdx_add_test(anim_mdx_roundtrip_test anim_mdx_roundtrip_test.cpp
 wdx_add_test(anim_key_test anim_key_test.cpp
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/edit_session.cpp"
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/edit_step.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/skin_edits.cpp"
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/material_edits.cpp"
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/mesh_edits.cpp"
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/node_edits.cpp"
@@ -306,6 +367,7 @@ wdx_add_test(anim_key_test anim_key_test.cpp
 wdx_add_test(anim_clip_test anim_clip_test.cpp
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/edit_session.cpp"
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/edit_step.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/skin_edits.cpp"
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/material_edits.cpp"
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/mesh_edits.cpp"
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/node_edits.cpp"
@@ -338,6 +400,7 @@ wdx_add_test(timeline_math_test timeline_math_test.cpp
              "${WhiteoutFlakes_SOURCE_DIR}/tools/common/imgui_timeline.cpp"
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/edit_session.cpp"
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/edit_step.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/skin_edits.cpp"
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/material_edits.cpp"
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/mesh_edits.cpp"
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/node_edits.cpp"
@@ -358,6 +421,7 @@ target_include_directories(curve_math_test PRIVATE "${WhiteoutFlakes_SOURCE_DIR}
 wdx_add_test(extent_edits_test extent_edits_test.cpp
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/edit_session.cpp"
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/edit_step.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/skin_edits.cpp"
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/material_edits.cpp"
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/mesh_edits.cpp"
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/node_edits.cpp"
@@ -367,11 +431,13 @@ wdx_add_test(extent_edits_test extent_edits_test.cpp
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/anim_sample.cpp"
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/extent_edits.cpp")
 foreach(_edit_test edit_session_test node_edit_test node_create_test node_remove_test
+                   node_commands_test node_copy_test
                    node_link_test node_pick_test node_shapes_test gizmo_math_test
                    edit_space_test material_edits_test material_preview_test
                    anim_sample_test anim_mdx_roundtrip_test anim_clip_test anim_key_test
                    timeline_math_test anim_live_mesh_test extent_edits_test anim_track_test
-                   mesh_edits_test mesh_pick_test skin_pick_test skin_view_test)
+                   mesh_edits_test mesh_pick_test skin_pick_test skin_view_test
+                   skin_edits_test)
     target_include_directories(${_edit_test} PRIVATE
                                "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer"
                                "${WhiteoutFlakes_SOURCE_DIR}/tools/common"

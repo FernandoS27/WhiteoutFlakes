@@ -1,0 +1,94 @@
+#pragma once
+
+// ============================================================================
+// What a node command does, with no ImGui, no session and no renderer
+// (EDIT_MODE_WHEEL_PLAN.md §5): the kind filter, what "selectable" means, the
+// five ways of making a selection, and the view's hidden and frozen sets.
+//
+// One layer, four callers — the wheel, the ribbon's Selection group, the
+// viewport menu's Nodes group and the keys — so they cannot disagree about what
+// "All" means once a node can be hidden or frozen (C5). Each function takes a
+// `NodeTree`, a `NodeViewOptions` and a `NodeSelection` and nothing else, which
+// is what lets node_commands_test drive every one of them without a device.
+//
+// Hidden and frozen are VIEW state, not edits (§3): they are not journalled,
+// not saved and not exported. Nothing here touches the document.
+// ============================================================================
+
+#include "edit/edit_session.h"
+#include "whiteout/flakes/types.h"
+
+#include <vector>
+
+namespace whiteout::flakes::edit {
+
+/// The Display group's eight filters, which are also the rows Select by Kind
+/// and Show ▸ offer. One per `NodeViewOptions` toggle rather than one per
+/// `NodeKind`: an emitter is seven kinds and one row.
+enum class NodeKindGroup : u8 {
+    Bones,
+    Helpers,
+    Attachments,
+    Lights,
+    Cameras,
+    Emitters,
+    Events,
+    Collision,
+    Count,
+};
+
+NodeKindGroup GroupOf(wem::NodeKind kind);
+
+/// The view's toggle for @p group — the one place a filter is read or written,
+/// so the menu, the wheel and the predicate below cannot drift apart.
+bool GroupShown(const NodeViewOptions& view, NodeKindGroup group);
+void SetGroupShown(NodeViewOptions& view, NodeKindGroup group, bool shown);
+
+/// Whether the kind filter shows @p kind. What `point.visible` is built from.
+bool KindVisible(const NodeViewOptions& view, wem::NodeKind kind);
+
+/// §3.3: what a command may select — passes the kind filter, is not hidden and
+/// is not frozen. Select All and Select Inverse run over this, which is what
+/// makes freezing worth doing.
+bool Selectable(const wem::NodeTree& tree, const NodeViewOptions& view, u32 node);
+
+/// Every selectable node, ascending.
+std::vector<u32> SelectableNodes(const wem::NodeTree& tree, const NodeViewOptions& view);
+
+// ---- Making a selection -----------------------------------------------------
+
+void SelectAll(const wem::NodeTree& tree, const NodeViewOptions& view, NodeSelection& selection);
+void SelectNone(NodeSelection& selection);
+/// Every selectable node that is not selected, and nothing that is.
+void SelectInverse(const wem::NodeTree& tree, const NodeViewOptions& view,
+                   NodeSelection& selection);
+/// Add everything under each selected node. The primary stays where it was: the
+/// gizmo should not jump to whichever leaf came last.
+void SelectSubtree(const wem::NodeTree& tree, const NodeViewOptions& view,
+                   NodeSelection& selection);
+/// Replace the selection with every selectable node of @p group.
+void SelectByKind(const wem::NodeTree& tree, const NodeViewOptions& view, NodeKindGroup group,
+                  NodeSelection& selection);
+/// §3.4: from each selected node walk UP while the step is unambiguous — the
+/// node is its parent's only child. Stops at a parent that branches, at the
+/// root, at one already selected and at one that is not selectable, so running
+/// it twice changes nothing.
+void ExpandChain(const wem::NodeTree& tree, const NodeViewOptions& view, NodeSelection& selection);
+
+// ---- The view's own sets ----------------------------------------------------
+//
+// Hide and Freeze CLEAR the selection (§3.5). Both Max and Maya do, it is what
+// makes the wheel's flow work — hide, right-click, the empty ring offers Unhide
+// All — and it removes the question of a gizmo standing on a node nobody can
+// see or touch.
+
+void HideSelected(NodeViewOptions& view, NodeSelection& selection);
+/// Hide everything the selection does not name. The selection stays: it is what
+/// the user is now alone with.
+void IsolateSelected(const wem::NodeTree& tree, NodeViewOptions& view,
+                     const NodeSelection& selection);
+void UnhideAll(NodeViewOptions& view);
+void FreezeSelected(NodeViewOptions& view, NodeSelection& selection);
+void UnfreezeAll(NodeViewOptions& view);
+
+} // namespace whiteout::flakes::edit

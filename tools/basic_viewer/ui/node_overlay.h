@@ -76,6 +76,21 @@ public:
         return linkPick_;
     }
 
+    /// Something over the view owns the mouse this frame whatever ImGui says:
+    /// the node wheel, whose popup covers the ring but not the click that
+    /// dismisses it (EDIT_MODE_WHEEL_PLAN.md §1). Cleared every frame, so a
+    /// caller that stops asking stops blocking.
+    void BlockForFrame() {
+        blockedByHost_ = true;
+    }
+
+    /// Z, and the wheel's two Frame sectors (EDIT_MODE_WHEEL_PLAN.md §2): the
+    /// camera onto the selected nodes, or onto every node the view shows. Reads
+    /// the tree rather than this frame's projection, so it answers the same
+    /// before the overlay has drawn once.
+    void FrameSelection();
+    void FrameAll();
+
     /// Create (§11.9): the next click in the view places a node of @p tool,
     /// until it is put down. Link's pick and Create's clicks cannot both be
     /// waiting, so each one begun ends the other.
@@ -129,6 +144,10 @@ private:
     void DrawPointerHint(ImDrawList* dl, const char* text, ImU32 col,
                          const char* second = nullptr) const;
 
+    /// @p nodes' rest origins in render space, boxed and padded, handed to
+    /// `ui::FrameWorldBounds`. A single node would otherwise be an empty box.
+    void FrameNodes(const std::vector<u32>& nodes);
+
     void BeginDrag(const edit::wem::NodeTree& tree, const edit::EditSession& session);
     void ApplyDrag(edit::wem::NodeTree& tree, const Matrix44f& delta);
     void EndDrag(edit::wem::NodeTree& tree, edit::EditSession& session);
@@ -175,6 +194,8 @@ private:
 
     u32 hovered_ = edit::wem::kInvalidNode;
     bool wantsMouse_ = false;
+    /// @ref BlockForFrame, consumed and cleared by the next `Build`.
+    bool blockedByHost_ = false;
     bool linkPick_ = false;
     /// The buffer the pick was begun on, so one begun on one document tab
     /// cannot land on the next one's tree.

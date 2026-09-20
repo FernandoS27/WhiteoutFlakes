@@ -3,7 +3,9 @@
 #include "app/viewer_app.h"
 #include "documents/document_manager.h"
 #include "edit/edit_document.h"
+#include "edit/node_commands.h"
 #include "edit/node_shapes.h"
+#include "imgui_ribbon.h"
 #include "localization.h"
 #include "ui/node_glyphs.h"
 #include "ui/ui_context.h"
@@ -150,6 +152,7 @@ void NodeListWindow::BuildRow(const wem::NodeTree& tree, u32 node) {
                      edit::NodeKindColorRgba(self));
     ImGui::SameLine();
     ImGui::TextUnformatted(self.name.empty() ? wem::ToString(self.kind) : self.name.c_str());
+    BuildStateMarks(node);
     ImGui::PopID();
 
     if (open && !children.empty()) {
@@ -157,6 +160,57 @@ void NodeListWindow::BuildRow(const wem::NodeTree& tree, u32 node) {
             BuildRow(tree, child);
         ImGui::TreePop();
     }
+}
+
+// The eye and the padlock, right-aligned on the row: a node the wheel hid or
+// froze says so where the user looks it up, and clicking the mark is the way
+// back for that one node (EDIT_MODE_WHEEL_PLAN.md §3). Drawn only when the
+// state is set — a column of empty boxes down a fifteen-deep skeleton is noise.
+void NodeListWindow::BuildStateMarks(u32 node) {
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    if (!session)
+        return;
+    edit::NodeViewOptions& view = session->View();
+    const bool hidden = view.hidden.Contains(node);
+    const bool frozen = view.frozen.Contains(node);
+    if (!hidden && !frozen)
+        return;
+    // On the row the name is on, not under it.
+    ImGui::SameLine();
+    const f32 side = ImGui::GetTextLineHeight();
+    const f32 marks = side * (static_cast<f32>(hidden) + static_cast<f32>(frozen));
+    const f32 right = ImGui::GetWindowContentRegionMax().x - marks;
+    if (right > ImGui::GetCursorPosX())
+        ImGui::SetCursorPosX(right);
+    // Brighter than `TextDisabled`, and drawn past the row's own height: the
+    // ribbon's glyphs put their ink in the middle 60 % of the box they are
+    // given, which at one text line is a smudge.
+    const ImU32 col = ImGui::GetColorU32(ImGuiCol_Text, 0.75f);
+    // `SameLine` BEFORE each mark but never after the last: a row left open
+    // would take the next node onto it, off the right of the list.
+    bool first = true;
+    const auto mark = [&](const char* id, ui::Icon icon, const char* tip, bool& on) {
+        if (!first)
+            ImGui::SameLine(0.0f, 0.0f);
+        first = false;
+        const ImVec2 at = ImGui::GetCursorScreenPos();
+        if (ImGui::InvisibleButton(id, ImVec2(side, side)))
+            on = true;
+        ui::DrawIcon(ImGui::GetWindowDrawList(), icon,
+                     ImVec2(at.x + side * 0.5f, at.y + side * 0.5f), side * 1.6f, col);
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("%s", i18n::tr(tip));
+    };
+    bool unhide = false;
+    bool unfreeze = false;
+    if (hidden)
+        mark("##hidden", ui::Icon::Hidden, "edit.node.hidden", unhide);
+    if (frozen)
+        mark("##frozen", ui::Icon::Frozen, "edit.node.frozen", unfreeze);
+    if (unhide)
+        view.hidden.Remove(node);
+    if (unfreeze)
+        view.frozen.Remove(node);
 }
 
 } // namespace whiteout::flakes

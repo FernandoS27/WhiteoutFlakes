@@ -358,6 +358,93 @@ TEST_CASE("a list takes a click the way every list does", "[edit]") {
     CHECK(anchor == 1);
 }
 
+// ---------------------------------------------------------------------------
+// G-W2 — the view's hidden and frozen sets follow a renumbering
+// (EDIT_MODE_WHEEL_PLAN.md §3.6)
+// ---------------------------------------------------------------------------
+
+TEST_CASE("hidden and frozen follow a removal, and do not come back on undo", "[edit]") {
+    // The fixture is root(0) -> {child(1), hand ref(2)}. Hiding 2 and freezing
+    // 1, then deleting 1, must leave the sets naming the same NODES: the
+    // attachment moves to index 1 when the bone in front of it goes.
+    edit::EditSession session = MakeSession();
+    REQUIRE(session.Nodes()->size() == 3);
+    session.View().hidden.Add(2);
+    session.View().frozen.Add(1);
+
+    session.Selection().Set(1);
+    REQUIRE(session.RemoveSelected());
+    CHECK(session.Nodes()->size() == 2);
+    // The attachment is index 1 now, and still hidden.
+    CHECK(session.Nodes()->nodes[1].kind == wem::NodeKind::Attachment);
+    CHECK(session.View().hidden.Nodes() == std::vector<u32>{1});
+    // The node that was frozen is gone, so it is out of the set rather than
+    // freezing whatever took its index.
+    CHECK(session.View().frozen.Empty());
+
+    REQUIRE(session.Undo());
+    CHECK(session.Nodes()->size() == 3);
+    // The attachment is back at 2 and still hidden — the removal's remap read
+    // backwards. The deleted node does NOT come back frozen: the set was
+    // pruned when it went, not remembered.
+    CHECK(session.View().hidden.Nodes() == std::vector<u32>{2});
+    CHECK(session.View().frozen.Empty());
+
+    REQUIRE(session.Redo());
+    CHECK(session.View().hidden.Nodes() == std::vector<u32>{1});
+}
+
+TEST_CASE("hidden and frozen follow a link that reorders the tree", "[edit]") {
+    // Linking the root under a node that comes after it moves its whole
+    // subtree to the end, and everything that names a node by index goes with
+    // it — the selection already does, and so must these two.
+    edit::EditSession session = MakeSession();
+    wem::NodeTree* tree = session.Nodes();
+    REQUIRE(tree->size() == 3);
+    session.View().hidden.Add(1);
+    session.View().frozen.Add(2);
+
+    // Unlink the attachment so it can take the root's subtree without a loop,
+    // then hang the root's other child off it.
+    session.Selection().Set(1);
+    REQUIRE(session.LinkSelected(2));
+    // Whatever the new numbering is, the sets name the same two nodes.
+    const auto nameAt = [&](u32 index) { return session.Nodes()->nodes[index].name; };
+    REQUIRE(session.View().hidden.Count() == 1);
+    REQUIRE(session.View().frozen.Count() == 1);
+    CHECK(nameAt(session.View().hidden.Nodes().front()) == "child");
+    CHECK(nameAt(session.View().frozen.Nodes().front()) == "hand ref");
+
+    REQUIRE(session.Undo());
+    CHECK(session.View().hidden.Nodes() == std::vector<u32>{1});
+    CHECK(session.View().frozen.Nodes() == std::vector<u32>{2});
+    REQUIRE(session.Redo());
+    CHECK(nameAt(session.View().hidden.Nodes().front()) == "child");
+    CHECK(nameAt(session.View().frozen.Nodes().front()) == "hand ref");
+}
+
+TEST_CASE("the sets are pruned when the tree shrinks under them", "[edit]") {
+    // Undoing a creation takes the last node away; anything naming it is
+    // dropped rather than left pointing past the end.
+    edit::EditSession session = MakeSession();
+    wem::NodeTree* tree = session.Nodes();
+    const u32 before = tree->size();
+    wem::Node made;
+    made.name = "made";
+    made.kind = wem::NodeKind::Helper;
+    made.parent = 0;
+    made.resetPayloadForKind();
+    REQUIRE(session.Commit(edit::AddNode(*tree, std::move(made))));
+    REQUIRE(tree->size() == before + 1);
+    session.View().hidden.Add(before);
+    session.View().frozen.Add(before);
+
+    REQUIRE(session.Undo());
+    CHECK(session.Nodes()->size() == before);
+    CHECK(session.View().hidden.Empty());
+    CHECK(session.View().frozen.Empty());
+}
+
 TEST_CASE("the buffer is one model and says which", "[edit]") {
     // `fromMdx` produces exactly one Model; only Diablo III fills `models[]`
     // with more, and its re-open path builds `models.front()` and stops (§14.1).

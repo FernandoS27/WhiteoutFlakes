@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 
 namespace whiteout::flakes::edit {
 
@@ -27,18 +28,66 @@ void SortUnique(std::vector<u32>& values) {
 
 // ---- What the file holds ----------------------------------------------------
 
+namespace {
+
+/// Everything `writtenSkin` reads that a weight edit or a pin can move: the
+/// binding, and the `classicBones` layer.
+///
+/// NOT the faces or the sections, which decide which geoset a vertex lands in.
+/// Those move only through a merge or a split, and both bump the mesh
+/// numbering, which invalidates the whole reading above this.
+u64 SkinPrint(const wem::Mesh& mesh) {
+    u64 print = 0xcbf29ce484222325ull;
+    const auto mix = [&](u64 value) { print = (print ^ value) * 0x100000001B3ull; };
+    mix(mesh.skin.offsets.size());
+    mix(mesh.skin.influences.size());
+    for (const wem::geom::Influence& influence : mesh.skin.influences) {
+        u32 bits = 0;
+        std::memcpy(&bits, &influence.weight, sizeof(bits));
+        mix((static_cast<u64>(influence.bone) << 32) | bits);
+    }
+    const std::span<const u16> pins =
+        mesh.attributes.get<u16>(wem::geom::names::kClassicBones, wem::geom::Domain::Vertex);
+    mix(pins.size());
+    for (const u16 pin : pins)
+        mix(pin);
+    return print;
+}
+
+} // namespace
+
 WrittenSkins ReadWrittenSkins(const wem::Document& document, u32 model, wem::ProfileId profile,
                               std::optional<wem::ProfileId> skinAs) {
     WrittenSkins out;
-    if (model >= document.models.size())
-        return out;
-    out.classic = skinAs.value_or(profile) == wem::ProfileId::Wc3Classic;
-    static const wem::MdxConverter converter;
-    const u32 meshes = static_cast<u32>(document.models[model].meshes.size());
-    out.meshes.reserve(meshes);
-    for (u32 mesh = 0; mesh < meshes; ++mesh)
-        out.meshes.push_back(converter.writtenSkin(document, model, profile, mesh, skinAs));
+    RefreshWrittenSkins(out, document, model, profile, skinAs);
     return out;
+}
+
+void RefreshWrittenSkins(WrittenSkins& skins, const wem::Document& document, u32 model,
+                         wem::ProfileId profile, std::optional<wem::ProfileId> skinAs) {
+    if (model >= document.models.size()) {
+        skins = {};
+        return;
+    }
+    const bool classic = skinAs.value_or(profile) == wem::ProfileId::Wc3Classic;
+    const std::vector<wem::Mesh>& meshes = document.models[model].meshes;
+    // What was there is only reusable at the same profile: `classic` is what
+    // says which file it is a reading OF.
+    if (skins.classic != classic || skins.meshes.size() != meshes.size() ||
+        skins.prints.size() != meshes.size()) {
+        skins.meshes.assign(meshes.size(), wem::WrittenSkin{});
+        skins.prints.assign(meshes.size(), ~0ull);
+    }
+    skins.classic = classic;
+
+    static const wem::MdxConverter converter;
+    for (u32 mesh = 0; mesh < meshes.size(); ++mesh) {
+        const u64 print = SkinPrint(meshes[mesh]);
+        if (skins.prints[mesh] == print)
+            continue;
+        skins.prints[mesh] = print;
+        skins.meshes[mesh] = converter.writtenSkin(document, model, profile, mesh, skinAs);
+    }
 }
 
 std::span<const wem::WrittenInfluence> WrittenOf(const wem::WrittenSkin& written, u32 vertex) {
@@ -403,6 +452,7 @@ bool SkinFrameState::Refresh(const EditSession& session,
     const u32 index = session.ModelIndex();
     if (index >= document.models.size()) {
         written = {};
+        written.prints.clear();
         problems = {};
         elements = {};
         pointsPerBone.clear();
@@ -411,7 +461,7 @@ bool SkinFrameState::Refresh(const EditSession& session,
     const wem::Model& model = document.models[index];
     const std::span<const skinning::PointTable> points = session.AllPoints();
 
-    written = ReadWrittenSkins(document, index, session.Profile(), skinAs);
+    RefreshWrittenSkins(written, document, index, session.Profile(), skinAs);
     written.generation = generation_;
     problems = FindSkinProblems(model, session.Profile(), written, points);
 

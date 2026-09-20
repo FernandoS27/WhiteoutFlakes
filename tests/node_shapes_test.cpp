@@ -400,6 +400,47 @@ TEST_CASE("a hidden node is dimmed rather than dropped") {
     CHECK_FALSE(overlay.Empty());
 }
 
+TEST_CASE("a frozen node is grey whatever else it is") {
+    // EDIT_MODE_WHEEL_PLAN.md §3.2: a frozen node is still drawn — that is the
+    // whole difference from a hidden one — and it must stop reading as
+    // something to aim at, or freezing a rig to get it out of the way leaves it
+    // looking exactly as clickable as before.
+    const wem::NodeTree tree = BuildTree();
+    edit::NodeViewOptions view;
+    std::vector<edit::NodeShapeFrame> frames = Only(tree, {2});
+    frames[2].frozen = true;
+
+    edit::NodeSelection selection;
+    renderer::SceneOverlay overlay;
+    edit::BuildNodeShapes(tree, frames, selection, wem::kInvalidNode, view, overlay);
+    const u32 grey = edit::NodeStateColorRgba(tree.nodes[2], false, false, /*frozen=*/true);
+    CHECK_FALSE(overlay.Empty());
+    CHECK(AllColored(overlay, grey));
+    CHECK(grey != edit::NodeKindColorRgba(tree.nodes[2]));
+
+    // Selected and hovered do not win over it. Neither is reachable through the
+    // UI — freezing clears the selection and a frozen node is not pickable —
+    // but a grey that a stale hover could light would be a lie about what the
+    // click will do.
+    CHECK(edit::NodeStateColorRgba(tree.nodes[2], true, false, true) == grey);
+    CHECK(edit::NodeStateColorRgba(tree.nodes[2], false, true, true) == grey);
+    CHECK(edit::NodeStateColorRgba(tree.nodes[2], true, true, true) == grey);
+
+    selection.Set(2);
+    renderer::SceneOverlay lit;
+    edit::BuildNodeShapes(tree, frames, selection, 2, view, lit);
+    CHECK(AllColored(lit, grey));
+
+    // And the link INTO a frozen node is grey with it: a bone drawn grey on a
+    // lit stick is a bone that still looks half live.
+    std::vector<edit::NodeShapeFrame> chain = Only(tree, {1, 2});
+    chain[2].frozen = true;
+    renderer::SceneOverlay linked;
+    edit::NodeSelection none;
+    edit::BuildNodeShapes(tree, chain, none, wem::kInvalidNode, view, linked);
+    CHECK_FALSE(linked.Empty());
+}
+
 TEST_CASE("a marker unit is a size") {
     const wem::NodeTree tree = BuildTree();
     edit::NodeSelection selection;

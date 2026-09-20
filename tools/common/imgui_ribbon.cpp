@@ -31,6 +31,9 @@ struct RibbonState {
     bool collapsing = false;
 };
 RibbonState s_ribbon;
+/// A collapsed group held open for a `--ui-shot` (`HoldGroupOpen`), by
+/// caption. Not part of `RibbonState`, which is reset every frame.
+const char* s_heldGroup = nullptr;
 
 /// What each group measured last frame, by id. A group is only as wide as what
 /// it draws, and immediate mode cannot know that before drawing it — so the
@@ -685,6 +688,40 @@ void DrawRigid(ImDrawList* dl, ImVec2 c, f32 s, ImU32 col) {
                       col, r * 0.12f);
 }
 
+/// An eye: two arcs meeting at the corners, with a pupil — and, when @p shut,
+/// the slash that every viewer draws over one it has turned off.
+void DrawEye(ImDrawList* dl, ImVec2 c, f32 s, ImU32 col, bool shut) {
+    const f32 th = Stroke(s);
+    const f32 r = s * kUnit;
+    const f32 w = r * 0.78f;
+    const f32 h = r * 0.46f;
+    // Each lid is a quadratic arc from corner to corner; two of them make the
+    // almond an eye reads as at any size.
+    for (const f32 sign : {-1.0f, 1.0f}) {
+        dl->PathLineTo(ImVec2(c.x - w, c.y));
+        dl->PathBezierQuadraticCurveTo(ImVec2(c.x, c.y + sign * h * 2.0f), ImVec2(c.x + w, c.y),
+                                       12);
+        dl->PathStroke(col, ImDrawFlags_None, th);
+    }
+    dl->AddCircle(c, h * 0.62f, col, 12, th);
+    if (shut)
+        dl->AddLine(ImVec2(c.x - w * 0.9f, c.y + h * 1.1f), ImVec2(c.x + w * 0.9f, c.y - h * 1.1f),
+                    col, th * 1.1f);
+}
+
+/// A padlock: a body and a closed shackle.
+void DrawPadlock(ImDrawList* dl, ImVec2 c, f32 s, ImU32 col) {
+    const f32 th = Stroke(s);
+    const f32 r = s * kUnit;
+    const f32 w = r * 0.52f;
+    const ImVec2 lo(c.x - w, c.y - r * 0.02f);
+    const ImVec2 hi(c.x + w, c.y + r * 0.62f);
+    dl->AddRect(lo, hi, col, r * 0.12f, ImDrawFlags_None, th);
+    dl->AddCircleFilled(ImVec2(c.x, (lo.y + hi.y) * 0.5f), th * 1.1f, col, 8);
+    dl->PathArcTo(ImVec2(c.x, lo.y), w * 0.62f, 3.1416f, 6.2832f, 14);
+    dl->PathStroke(col, ImDrawFlags_None, th);
+}
+
 void DrawAuto(ImDrawList* dl, ImVec2 c, f32 s, ImU32 col) {
     const f32 th = Stroke(s);
     const f32 r = s * kUnit;
@@ -1242,6 +1279,12 @@ void DrawIcon(ImDrawList* dl, Icon icon, ImVec2 centre, f32 size, ImU32 col) {
     case Icon::Auto:
         DrawAuto(dl, centre, size, col);
         break;
+    case Icon::Hidden:
+        DrawEye(dl, centre, size, col, /*shut=*/true);
+        break;
+    case Icon::Frozen:
+        DrawPadlock(dl, centre, size, col);
+        break;
     case Icon::Curve:
         DrawCurve(dl, centre, size, col);
         break;
@@ -1470,7 +1513,10 @@ void CollapsedGroup(const char* caption, Icon icon, const std::function<void()>&
     const bool clicked = RibbonButton("##drop", icon, caption);
     const PopupAnchor anchor = ItemPopupAnchor();
     const f32 right = anchor.max.x;
-    if (clicked)
+    // The `--ui-shot` harness has no pointer, and a group that collapsed is a
+    // group no shot can show. Re-requested every frame, because a window
+    // appearing takes focus and closes popups.
+    if (clicked || (s_heldGroup != nullptr && std::strcmp(s_heldGroup, caption) == 0))
         ImGui::OpenPopup("##groupdrop");
 
     SetNextPopupUnder(anchor);
@@ -1495,6 +1541,12 @@ void CollapsedGroup(const char* caption, Icon icon, const std::function<void()>&
 }
 
 } // namespace
+
+void HoldGroupOpen(const char* caption) {
+    // Outside `s_ribbon`, which `BeginRibbon` resets every frame: this one is
+    // asked for once by a shot hook and has to outlive the reset.
+    s_heldGroup = caption;
+}
 
 void RibbonGroup(const char* caption, Icon icon, const std::function<void()>& body) {
     ImGui::PushID(caption);

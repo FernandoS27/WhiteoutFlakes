@@ -71,6 +71,7 @@ void SkinPanel::Build() {
     if (ImGui::Begin(T("ribbon.mode.skin"), nullptr, kFlags)) {
         BuildBones();
         BuildWeights();
+        BuildStatus();
         BuildProblems();
     }
     ImGui::End();
@@ -119,11 +120,22 @@ void SkinPanel::BuildBones() {
             if (ImGui::Selectable(name.empty() ? "##unnamed" : name.c_str(), primary,
                                   ImGuiSelectableFlags_AllowOverlap))
                 session->SetPrimaryBone(n);
-            // The count on the right: how many points it moves.
+            // The count on the right: how many points it moves, and before it
+            // the lock (§5.2). A locked bone's weight never moves, whatever a
+            // command asks of it, so it is on the row the command names.
             const u32 points = n < counts.size() ? counts[n] : 0;
             char right[32];
             std::snprintf(right, sizeof(right), "%u", points);
             const f32 width = ImGui::CalcTextSize(right).x;
+            const bool locked = model.nodes.nodes[n].skin.locked;
+            const char* lock = T(locked ? "skin.panel.locked" : "skin.panel.unlocked");
+            const f32 lockWidth = ImGui::CalcTextSize(lock).x + ImGui::GetStyle().FramePadding.x * 2.0f;
+            ImGui::SameLine(ImGui::GetContentRegionAvail().x - width - lockWidth -
+                            ImGui::GetStyle().ItemSpacing.x);
+            if (ImGui::SmallButton(lock))
+                overlay_.ToggleBoneLock(n);
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("%s", T("skin.panel.lock.tip"));
             ImGui::SameLine(ImGui::GetContentRegionAvail().x - width);
             if (points == 0)
                 ImGui::TextDisabled("%s", right);
@@ -156,6 +168,11 @@ void SkinPanel::BuildWeights() {
                         static_cast<u32>(edit::SelectedPointCount(picks, points)),
                         picks.MeshCount());
 
+    // The scope half of every row's check, asked once (§6.2).
+    edit::SkinOpRequest scope;
+    scope.op = edit::SkinOp::Set;
+    const u32 writable = edit::WritableSkinPoints(model, picks, points, scope);
+
     const std::vector<edit::SkinWeightRow> rows =
         edit::SkinWeightRows(model, picks, overlay_.Frame().written, points);
     if (rows.empty()) {
@@ -177,9 +194,8 @@ void SkinPanel::BuildWeights() {
                                : "";
         ImGui::TextUnformatted(name);
         ImGui::SameLine(ImGui::GetContentRegionAvail().x * 0.45f);
-        // The value, or "—" where the selected points disagree, with the range
-        // shown in the tooltip rather than as a second bar: SK1 reads, SK2
-        // writes (§5.3).
+        // The value, or "mixed" where the selected points disagree, with the
+        // range in the tooltip rather than as a second bar (§5.3).
         ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * 0.55f);
         char label[64];
         if (row.mixed)
@@ -190,9 +206,35 @@ void SkinPanel::BuildWeights() {
         else
             std::snprintf(label, sizeof(label), "%.2f", static_cast<double>(row.value));
         f32 value = row.value;
-        ImGui::BeginDisabled();
-        ImGui::SliderFloat("##weight", &value, 0.0f, 1.0f, label);
+
+        // Editable, as Node's forms are: the drag writes the document every
+        // frame and shows it through the live skin, and the release commits one
+        // entry (§5.3, §13.1). A bone the algebra may not write is read-only
+        // rather than a slider that moves and does nothing.
+        edit::SkinOpRequest probe;
+        probe.op = edit::SkinOp::Set;
+        probe.bone = row.node;
+        probe.value = value;
+        // The BONE half only: the scope half is the same answer for every row
+        // and walks every selected vertex of every mesh, so asking it once per
+        // row per frame would cost twenty walks a frame for nothing.
+        const edit::SkinRefusal refusal = overlay_.CanRunOnBone(probe);
+        const bool ok = refusal == edit::SkinRefusal::None && writable > 0;
+        ImGui::BeginDisabled(!ok);
+        const bool moved = ImGui::SliderFloat("##weight", &value, 0.0f, 1.0f, label);
+        if (ImGui::IsItemActivated())
+            overlay_.BeginWeightGesture();
+        if (moved && ok)
+            overlay_.WriteWeight(row.node, value);
+        if (ImGui::IsItemDeactivated())
+            overlay_.EndWeightGesture();
         ImGui::EndDisabled();
+        if (!ok && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+            ImGui::SetTooltip("%s", T(edit::SkinRefusalKey(
+                                       refusal != edit::SkinRefusal::None
+                                           ? refusal
+                                           : edit::SkinRefusal::AllLocked)));
+        }
         if (ImGui::IsItemHovered()) {
             if (row.mixed)
                 ImGui::SetTooltip(T("skin.panel.range"), static_cast<double>(row.low),
@@ -202,6 +244,15 @@ void SkinPanel::BuildWeights() {
         }
         ImGui::PopID();
     }
+}
+
+void SkinPanel::BuildStatus() {
+    const wem::skinning::SkinResult& result = overlay_.LastResult();
+    if (result.changed == 0 && result.locked == 0 && result.refused == 0)
+        return;
+    // What the last command did, in the panel rather than in a toast: a count
+    // of refused points is the one way §6.1's last case is ever seen.
+    ImGui::TextDisabled(T("skin.status"), result.changed, result.locked, result.refused);
 }
 
 // ---- Problems (§5.4) -----------------------------------------------------------

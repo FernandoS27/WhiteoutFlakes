@@ -1,12 +1,14 @@
 #include "ui/viewer_ui.h"
 
 #include "app/viewer_app.h"
+#include "edit/anim_edits.h"
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
 #include "edit/edit_space.h"
 #include "edit/material_edits.h"
 #include "edit/mesh_edits.h"
 #include "edit/mesh_pick.h"
+#include "edit/node_commands.h"
 #include "imgui_ribbon.h"
 #include "imgui_viewcube.h"
 #include "io/wem/wem_profiles.h"
@@ -55,6 +57,7 @@ ViewerUI::ViewerUI(ViewerApp& app)
       nodeOverlay_(ctx_),
       nodeInspector_(ctx_, nodeOverlay_),
       nodeList_(ctx_),
+      nodeWheel_(ctx_, nodeOverlay_, nodeList_),
       materialPanel_(ctx_),
       animationPanel_(ctx_, keyProperties_, curveEditor_),
       animationTimeline_(ctx_, animationManager_, keyProperties_),
@@ -104,7 +107,16 @@ void ViewerUI::BuildFrame() {
     tools::LogConsole::Instance().DrawUi(&menuBar_.ShowLogConsole());
     // The viewport overlay comes after every panel: it draws into the background
     // draw list (under all of them) and hit-tests against what they claimed.
+    // The wheel is built after the overlay but claims the mouse ahead of it:
+    // the click that dismisses an open ring must not also pick the marker it
+    // landed on (EDIT_MODE_WHEEL_PLAN.md §1).
+    if (nodeWheel_.IsOpen())
+        nodeOverlay_.BlockForFrame();
     nodeOverlay_.Build();
+    // And after it: the wheel is LAST in the right button's queue, so it reads
+    // the overlay's own claim on it (Create armed, Link picking) this frame
+    // rather than a frame late (EDIT_MODE_WHEEL_PLAN.md §1).
+    nodeWheel_.Build();
     // After the node overlay, which clears the scene overlay whatever the
     // workspace: the mesh overlay writes renderer marks, not scene lines.
     meshOverlay_.Build();
@@ -207,6 +219,22 @@ void ViewerUI::HandleShortcuts() {
                 animationTimeline_.Step(1);
         }
     }
+    // The same three letters in Nodes and Animations, over the node selection
+    // and the view's own hidden set (EDIT_MODE_WHEEL_PLAN.md §7). Freeze gets
+    // none: there is no letter left that is not a tool or a frame somewhere in
+    // this viewer, and a wheel sector is the thing it is for.
+    wem::NodeTree* nodeTree = (nodes || animations) ? session->Nodes() : nullptr;
+    if (nodeTree && !io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_H, false)) {
+        if (io.KeyShift)
+            edit::IsolateSelected(*nodeTree, session->View(), session->Selection());
+        else
+            edit::HideSelected(session->View(), session->Selection());
+        return;
+    }
+    if (nodeTree && !io.KeyCtrl && !io.KeyShift && ImGui::IsKeyPressed(ImGuiKey_Z, false)) {
+        nodeOverlay_.FrameSelection();
+        return;
+    }
     // The Mesh workspace's view keys (EDIT_MODE_MESH_DESIGN.md §2.4): H hides
     // the selection, Shift+H everything else, Ctrl+H shows every mesh again —
     // Blender's letters, since Alt, Blender's modifier for showing again, is
@@ -247,6 +275,10 @@ void ViewerUI::HandleShortcuts() {
     }
     if (!io.KeyCtrl)
         return;
+    if (nodeTree && !io.KeyShift && ImGui::IsKeyPressed(ImGuiKey_H, false)) {
+        edit::UnhideAll(session->View());
+        return;
+    }
     if (meshes && !io.KeyShift && ImGui::IsKeyPressed(ImGuiKey_H, false)) {
         meshOverlay_.ShowAll();
         return;
@@ -427,7 +459,9 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
     if (panel == "edit-nodes" || panel == "edit-nodes-selected" || panel == "edit-nodes-xray" ||
         panel == "edit-nodes-inspect" || panel == "edit-nodes-emitter" ||
         panel == "edit-nodes-collision" || panel == "edit-nodes-list" ||
-        panel == "edit-nodes-create" || panel == "edit-nodes-camera") {
+        panel == "edit-nodes-create" || panel == "edit-nodes-camera" ||
+        panel == "edit-nodes-wheel" || panel == "edit-nodes-wheel-empty" ||
+        panel == "edit-nodes-wheel-copy" || panel == "edit-nodes-frozen") {
         if (!app.Edit().Enter())
             return false;
         app.Edit().SetWorkspace(Workspace::Nodes);
@@ -438,7 +472,10 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
         // mesh; this one shows the rig. Both are worth a baseline, because
         // "nothing is drawn" and "it is all behind the model" look the same in
         // the first one (§5.2).
-        session->View().xray = panel == "edit-nodes-xray";
+        // The frozen shot is in x-ray for the same reason `edit-nodes-xray` is:
+        // a footman's rig is inside the mesh it drives, and "drawn grey" and
+        // "behind the model" look the same through the depth buffer.
+        session->View().xray = panel == "edit-nodes-xray" || panel == "edit-nodes-frozen";
         const bool editTab = panel == "edit-nodes-inspect" || panel == "edit-nodes-emitter" ||
                              panel == "edit-nodes-collision";
         nodeInspector_.SelectTabForShot(editTab ? 1 : 0);
@@ -487,6 +524,42 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
                 return true;
             }
             return false;
+        }
+        // The node wheel (EDIT_MODE_WHEEL_PLAN.md §2): both rings, and the Copy
+        // submenu over its dimmed parent. The harness has no pointer, so
+        // nothing is hovered and nothing can fire — which is what the baseline
+        // wants: the sectors as they are laid out, not one lit.
+        if (panel.rfind("edit-nodes-wheel", 0) == 0) {
+            const bool empty = panel == "edit-nodes-wheel-empty";
+            if (!empty) {
+                const wem::NodeTree& tree = *session->Nodes();
+                if (tree.empty())
+                    return false;
+                session->Selection().Set(0);
+            }
+            nodeWheel_.HoldOpenForShot(empty, panel == "edit-nodes-wheel-copy"
+                                                  ? NodeWheel::ShotSubmenu::Copy
+                                                  : NodeWheel::ShotSubmenu::None);
+            return true;
+        }
+        // A rig with some of it hidden and some of it frozen (§3.1, §3.2): the
+        // hidden nodes gone from the view, the frozen ones drawn grey, and one
+        // of each carrying its mark in the list.
+        if (panel == "edit-nodes-frozen") {
+            const wem::NodeTree& tree = *session->Nodes();
+            if (tree.size() < 3)
+                return false;
+            edit::NodeViewOptions& view = session->View();
+            // Every other node from the second on, split between the two sets,
+            // so both marks are in the list and neither takes the whole rig.
+            for (u32 i = 1; i < tree.size(); i += 2) {
+                if (i % 4 == 1)
+                    view.hidden.Add(i);
+                else
+                    view.frozen.Add(i);
+            }
+            nodeList_.Open();
+            return true;
         }
         if (panel == "edit-nodes-selected" || panel == "edit-nodes-inspect" ||
             panel == "edit-nodes-list") {
@@ -846,7 +919,18 @@ bool ViewerUI::OpenMeshForShot(std::string_view panel) {
 //   edit-skin-sd-group     the Count view on a classic file, where a group of
 //                          more than four bones reads purple;
 //   edit-skin-mech        the Influences view on the rigid islands of a
-//                          building, where each part is one flat colour.
+//                          building, where each part is one flat colour;
+//   edit-skin-rigidisland  the Count view after Rigid per Island over the whole
+//                          model: one influence everywhere, and nothing applied;
+//   edit-skin-assign       the Assign group, held open, with a selection, so
+//                          every button is in the state it would be clicked in;
+//   edit-skin-generate     the same for Generate;
+//   edit-skin-posed        the model at a third of the way into its first
+//                          animation, with no edit -- the control;
+//   edit-skin-rigid        the same pose, with the first mesh sent Rigid to a
+//                          bone and NOT applied. The shot ticks dt = 0, so no
+//                          rebuild can have run: a difference between these two
+//                          images is the live skin and nothing else (§11.6).
 bool ViewerUI::OpenSkinForShot(std::string_view panel) {
     ViewerApp& app = ctx_.app;
     if (!app.Edit().Enter())
@@ -891,6 +975,59 @@ bool ViewerUI::OpenSkinForShot(std::string_view panel) {
         skinOverlay_.FrameOnNextBuild();
     }
 
+    if (panel == "edit-skin-assign" || panel == "edit-skin-generate") {
+        // The ribbon collapses these groups at the shot's 1280 px, so the shot
+        // holds the caret open: a group nothing can show is a group nothing
+        // reviews.
+        ui::HoldGroupOpen(i18n::tr(panel == "edit-skin-assign" ? "ribbon.group.skin.assign"
+                                                               : "ribbon.group.skin.generate"));
+        // With a selection, so the buttons are in their enabled state.
+        if (!model.meshes.empty()) {
+            std::vector<u32> all(model.meshes.front().vertexCount());
+            for (u32 v = 0; v < all.size(); ++v)
+                all[v] = v;
+            skinOverlay_.SelectVertices(0, all);
+        }
+        return true;
+    }
+    if (panel == "edit-skin-posed" || panel == "edit-skin-rigid") {
+        // The pose strip on Animation, a third of the way into the first clip,
+        // where a turret or an arm has moved off its rest (§11.1).
+        const edit::TimelineClips clips =
+            edit::ListTimelineClips(session->Document(), session->ModelIndex());
+        if (clips.animations.empty())
+            return true;
+        edit::PoseStripState& pose = session->PoseStrip();
+        pose.rest = false;
+        pose.clip = clips.animations.front();
+        pose.ms = edit::ClipMs(session->Document().clips[pose.clip]) / 3;
+        pose.playing = false;
+        if (panel == "edit-skin-posed")
+            return true;
+
+        // And the edit, committed but NOT applied. The bone is the second
+        // busiest, so the mesh has somewhere to move to.
+        u32 second = wem::kInvalidNode;
+        u32 runnerUp = 0;
+        for (u32 n = 0; n < counts.size(); ++n) {
+            if (n != best && counts[n] > runnerUp) {
+                runnerUp = counts[n];
+                second = n;
+            }
+        }
+        if (second == wem::kInvalidNode || model.meshes.empty())
+            return true;
+        session->SetPrimaryBone(second);
+        std::vector<u32> all(model.meshes.front().vertexCount());
+        for (u32 v = 0; v < all.size(); ++v)
+            all[v] = v;
+        skinOverlay_.SelectVertices(0, all);
+        edit::SkinOpRequest request;
+        request.op = edit::SkinOp::Rigid;
+        request.bone = second;
+        skinOverlay_.RunCommand(request);
+        return true;
+    }
     if (panel == "edit-skin-influences") {
         view.view = static_cast<u32>(renderer::core::WeightViewMode::Influences);
         return true;
@@ -898,6 +1035,21 @@ bool ViewerUI::OpenSkinForShot(std::string_view panel) {
     if (panel == "edit-skin-mech") {
         view.view = static_cast<u32>(renderer::core::WeightViewMode::Influences);
         view.mode = static_cast<u8>(edit::SkinPickMode::Island);
+        return true;
+    }
+    if (panel == "edit-skin-rigidisland" || panel == "edit-skin-rigidisland-applied") {
+        // Rigid per Island over the WHOLE model, in the Count view: every point
+        // it wrote binds exactly one bone, so a correct run is a model with no
+        // blend left anywhere (§8.3). Not applied, so what is drawn is the
+        // live skin.
+        view.view = static_cast<u32>(renderer::core::WeightViewMode::Count);
+        skinOverlay_.SelectNone();
+        skinOverlay_.RigidPerIsland(false);
+        // `-applied` rebuilds, which is the way to tell a geoset the live skin
+        // REFUSED (its new bone is outside the spawned palette, §11.6) from a
+        // generator that left a blend behind.
+        if (panel == "edit-skin-rigidisland-applied")
+            app.Edit().Apply();
         return true;
     }
     if (panel == "edit-skin-sd-group") {

@@ -300,6 +300,11 @@ void EditService::EnterSkin(DocumentState& state) {
     state.nodeObjectId =
         wem::MdxExportMapOf(session.Document(), session.ModelIndex(), session.Profile())
             .nodeObjectId;
+    // And the actor's bone streams become writable, so a command shows before
+    // its rebuild (§11.6). A refusal is not an error: the picture then simply
+    // waits the rebuild out, which is what every other workspace does.
+    if (const model::Actor* hero = playback_.FocusActor())
+        service_.EnableLiveSkin(hero->handle);
 }
 
 void EditService::EnterWorkspace(Document& doc, Workspace workspace) {
@@ -521,31 +526,75 @@ edit::PoseTime EditService::PlayheadTime() const {
 void EditService::PoseAtPlayhead(DocumentState& state, model::Actor& actor) {
     const edit::TimelineState& timeline = state.edit->Timeline();
     state.timelinePose = {actor.handle, timeline.clip, timeline.ms};
-    // A global loop's time IS the global clock, which `Tick` pins; the actor's
-    // own sequence stays where it was.
-    const i32 sequence = TimelineSequence(state);
-    const std::vector<SequenceInfo> seqs = actor.animation.Sequences();
-    // A clip added since the last build has no sequence yet: the rebuild that
-    // brings it re-poses (§4.1). An actor with no sequences is left alone, as
-    // the Frames export leaves it.
-    if (sequence < 0 || sequence >= static_cast<i32>(seqs.size()) || !actor.animation.HasSource())
+    // The steps themselves are `PoseActorAt`, which the Skin workspace's pose
+    // strip calls too (EDIT_MODE_SKIN_DESIGN.md §11.1). A global loop's time IS
+    // the global clock, which the callers here pin themselves, so the clock is
+    // left alone: `TickTimeline` re-asserts it every frame whether or not the
+    // pose was re-run.
+    edit::PoseRequest request;
+    request.sequence = TimelineSequence(state);
+    request.ms = timeline.ms;
+    request.clock = edit::PoseRequest::Clock::Leave;
+    edit::PoseActorAt(actor, request);
+}
+
+/// The Skin workspace's pose (§11.1): Rest, or an animation at a time. Rest is
+/// the actor's own `restPose`, which `Tick` asserts, so there is nothing to do
+/// for it; Animation is the same recipe Animations uses.
+void EditService::TickSkinPose(DocumentState& state, model::Actor& actor) {
+    edit::EditSession& session = *state.edit;
+    edit::PoseStripState& pose = session.PoseStrip();
+    const wem::Document& document = session.Document();
+    // The strip owns the clock in this workspace: entering it paused playback
+    // (the rest pose is the point), and ▶ is what starts it again.
+    const bool wantPlaying = !pose.rest && pose.playing;
+    if (playback_.IsPaused() == wantPlaying)
+        playback_.SetPaused(!wantPlaying);
+    if (pose.rest) {
+        actor.globalClockMs = 0;
         return;
-    const SequenceInfo& seq = seqs[static_cast<usize>(sequence)];
-    // The Frames export's recipe (capture/export_runner.cpp): a pose, not a
-    // simulation. A scrub to a looping animation's end holds the end while the
-    // clock stands still (`ClipPlaylist::SetPrimaryTimeMs`), where the wrap
-    // alone would show its first frame.
-    const i32 duration = seq.endMs - seq.startMs;
-    const i32 offset = static_cast<i32>(timeline.ms);
-    actor.cursor = {};
-    actor.animation.SetActiveSequenceIndex(sequence);
-    actor.animation.Playlist().Restart(0);
-    actor.animation.Advance(0, actor.ignoreNonLooping);
-    actor.animation.Playlist().SetPrimaryTimeMs(seq.startMs + std::clamp(offset, 0, std::max(duration, 0)),
-                                                0, seqs);
-    // Latched now rather than on the next clock step, so the frame being built
-    // is already at the playhead.
-    actor.animation.Advance(0, actor.ignoreNonLooping);
+    }
+    if (!edit::IsModelClip(document, session.ModelIndex(), pose.clip)) {
+        // A clip deleted since is no clip: the strip falls back to Rest rather
+        // than to a pose nobody asked for.
+        pose.rest = true;
+        pose.playing = false;
+        return;
+    }
+    const wem::Clip& clip = document.clips[pose.clip];
+    const u32 duration = edit::ClipMs(clip);
+    const wem::MdxExportMap map =
+        wem::MdxExportMapOf(document, session.ModelIndex(), session.Profile());
+    const i32 sequence = pose.clip < map.clipSequence.size() &&
+                                 map.clipSequence[pose.clip] != wem::kInvalidIndex &&
+                                 !edit::IsGlobalLoop(clip)
+                             ? static_cast<i32>(map.clipSequence[pose.clip])
+                             : -1;
+
+    edit::PoseRequest request;
+    request.sequence = sequence;
+    request.globalLoop = edit::IsGlobalLoop(clip);
+    if (pose.playing) {
+        // Playing: the scene's clock drives it, and the strip's slider follows
+        // the play rather than driving it.
+        request.clock = edit::PoseRequest::Clock::Free;
+        actor.globalClockMs.reset();
+        if (request.globalLoop) {
+            const i32 now = service_.Scene().GetAnimationTime() - actor.animation.BirthTimeMs();
+            pose.ms = duration > 0 ? static_cast<u32>(std::max(now, 0)) % duration : 0;
+            return;
+        }
+        const std::vector<SequenceInfo> seqs = actor.animation.Sequences();
+        if (sequence >= 0 && sequence < static_cast<i32>(seqs.size())) {
+            const i32 frame = actor.animation.TimeMs() - seqs[static_cast<usize>(sequence)].startMs;
+            pose.ms = std::min(static_cast<u32>(std::max(frame, 0)), duration);
+        }
+        return;
+    }
+    pose.ms = std::min(pose.ms, duration);
+    request.ms = pose.ms;
+    request.clock = edit::PoseRequest::Clock::Pin;
+    edit::PoseActorAt(actor, request);
 }
 
 void EditService::TickTimeline(DocumentState& state, model::Actor& actor) {
@@ -647,11 +696,16 @@ void EditService::Tick(f32 dt) {
     // Animations holds the cloth as Nodes does: a solver keeps stepping while
     // the clock is paused (EDIT_MODE_ANIMATIONS_DESIGN.md §2.2).
     if (model::Actor* actor = playback_.FocusActor()) {
-        actor->restPose = RestsTheModel(state.workspace);
+        // Skin rests the model only while its strip says Rest: the Animation
+        // pose is the whole point of the other radio (§11.1).
+        const bool posed = state.workspace == Workspace::Skin && !state.edit->PoseStrip().rest;
+        actor->restPose = RestsTheModel(state.workspace) && !posed;
         actor->holdClothDeform =
             RestsTheModel(state.workspace) || state.workspace == Workspace::Animations;
         if (state.mode == ViewerMode::Edit && state.workspace == Workspace::Animations)
             TickTimeline(state, *actor);
+        if (state.mode == ViewerMode::Edit && state.workspace == Workspace::Skin)
+            TickSkinPose(state, *actor);
     }
 
     if (!state.edit->Stale()) {
@@ -719,8 +773,12 @@ bool EditService::RebuildActor(Document& doc) {
         hero->animation.SetActiveSequenceIndex(restored);
     // After the sequence: an animated camera samples the one now playing.
     playback_.RefreshCameraPresets(hero);
-    hero->restPose = RestsTheModel(state.workspace);
-    hero->holdClothDeform = hero->restPose || animating;
+    // Skin rests the model only while its strip says Rest, as `Tick` asserts:
+    // set here too, or the frame between the rebuild and the next tick drops a
+    // posed model back to its bind (§11.1).
+    const bool skinPosed = state.workspace == Workspace::Skin && !session->PoseStrip().rest;
+    hero->restPose = RestsTheModel(state.workspace) && !skinPosed;
+    hero->holdClothDeform = RestsTheModel(state.workspace) || animating;
     // A rebuild would otherwise drop the model to frame 0 under a playhead that
     // says otherwise: the next `Tick` poses the new actor there (§4.4).
     state.timelinePose = {};
@@ -738,6 +796,10 @@ bool EditService::RebuildActor(Document& doc) {
     // view: asked for at a rebuild, never per frame, and only where it is read
     // (EDIT_MODE_SKIN_DESIGN.md §12.4).
     const bool skinning = state.workspace == Workspace::Skin;
+    // A rebuild replaces the actor, and the new one is baked like any other
+    // until it is told otherwise (§11.6).
+    if (skinning)
+        service_.EnableLiveSkin(hero->handle);
     state.geosetVertices = skinning ? wem::MdxGeosetVertices(session->Document(),
                                                              session->ModelIndex(),
                                                              session->Profile())

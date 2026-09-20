@@ -19,21 +19,32 @@ struct ToolRow {
     CreateCategory category;
     wem::NodeKind kind;
     const char* stem; ///< The default name, before its number.
+    /// What the button and the wheel's Create ring call it. A KEY, not a
+    /// string: this layer does not translate, and one table is what keeps the
+    /// panel and the wheel naming the same tool the same way.
+    const char* nameKey;
 };
 
 constexpr std::array<ToolRow, static_cast<usize>(CreateTool::Count)> kTools = {{
-    {CreateCategory::Skeleton, wem::NodeKind::Bone, "Bone"},
-    {CreateCategory::Skeleton, wem::NodeKind::Helper, "Helper"},
-    {CreateCategory::InGame, wem::NodeKind::Attachment, "Attachment"},
-    {CreateCategory::InGame, wem::NodeKind::Event, "Event"},
-    {CreateCategory::Scene, wem::NodeKind::Light, "Omni"},
-    {CreateCategory::Scene, wem::NodeKind::Camera, "Camera"},
-    {CreateCategory::Collision, wem::NodeKind::CollisionShape, "Collision Box"},
-    {CreateCategory::Collision, wem::NodeKind::CollisionShape, "Collision Sphere"},
-    {CreateCategory::Collision, wem::NodeKind::CollisionShape, "Collision Cylinder"},
-    {CreateCategory::Effects, wem::NodeKind::Wc3ParticleEmitter1, "Emitter"},
-    {CreateCategory::Effects, wem::NodeKind::Wc3ParticleEmitter2, "Particle"},
-    {CreateCategory::Effects, wem::NodeKind::Wc3RibbonEmitter, "Ribbon"},
+    {CreateCategory::Skeleton, wem::NodeKind::Bone, "Bone", "edit.create.tool.bone"},
+    {CreateCategory::Skeleton, wem::NodeKind::Helper, "Helper", "edit.create.tool.helper"},
+    {CreateCategory::InGame, wem::NodeKind::Attachment, "Attachment",
+     "edit.create.tool.attachment"},
+    {CreateCategory::InGame, wem::NodeKind::Event, "Event", "edit.create.tool.event"},
+    {CreateCategory::Scene, wem::NodeKind::Light, "Omni", "edit.create.tool.omni"},
+    {CreateCategory::Scene, wem::NodeKind::Camera, "Camera", "edit.create.tool.camera"},
+    {CreateCategory::Collision, wem::NodeKind::CollisionShape, "Collision Box",
+     "edit.create.tool.box"},
+    {CreateCategory::Collision, wem::NodeKind::CollisionShape, "Collision Sphere",
+     "edit.create.tool.sphere"},
+    {CreateCategory::Collision, wem::NodeKind::CollisionShape, "Collision Cylinder",
+     "edit.create.tool.cylinder"},
+    {CreateCategory::Effects, wem::NodeKind::Wc3ParticleEmitter1, "Emitter",
+     "edit.create.tool.particle"},
+    {CreateCategory::Effects, wem::NodeKind::Wc3ParticleEmitter2, "Particle",
+     "edit.create.tool.particle2"},
+    {CreateCategory::Effects, wem::NodeKind::Wc3RibbonEmitter, "Ribbon",
+     "edit.create.tool.ribbon"},
 }};
 
 const ToolRow& Row(CreateTool tool) {
@@ -48,12 +59,6 @@ constexpr CreateStep kCylinderSteps[] = {CreateStep::Place, CreateStep::Radius,
 constexpr CreateStep kPlaneSteps[] = {CreateStep::Place, CreateStep::Plane};
 constexpr CreateStep kSpanSteps[] = {CreateStep::Place, CreateStep::Span};
 
-/// Warcraft III's attachment points, the most asked-for first.
-constexpr const char* kAttachmentPoints[] = {
-    "Origin Ref",    "Overhead Ref",   "Head Ref",      "Chest Ref",      "Hand Left Ref",
-    "Hand Right Ref", "Foot Left Ref", "Foot Right Ref", "Weapon Ref",
-};
-
 /// How far the view has to look down (the sine of its pitch) for the ground to
 /// be the plane: a ray that grazes it lands six times as far off per pixel at
 /// ten degrees, and three times at twenty.
@@ -62,13 +67,6 @@ constexpr f32 kGroundPitch = 0.34f;
 /// How tall a cylinder is while only its radius has been measured: enough to
 /// give it an axis, so its ring is drawn square to the one it will grow along.
 constexpr f32 kDiscHeight = 1e-3f;
-
-bool NameTaken(const wem::NodeTree& tree, const char* name) {
-    for (const wem::Node& node : tree.nodes)
-        if (node.name == name)
-            return true;
-    return false;
-}
 
 Vector3f Axis(u32 axis) {
     Vector3f v{0, 0, 0};
@@ -202,17 +200,14 @@ std::span<const CreateStep> StepsOf(CreateTool tool) {
 
 std::string DefaultNodeName(CreateTool tool, const wem::NodeTree& tree) {
     if (tool == CreateTool::Attachment)
-        for (const char* point : kAttachmentPoints)
-            if (!NameTaken(tree, point))
+        for (const char* point : AttachmentPointNames())
+            if (!NodeNameTaken(tree, point))
                 return point;
-    const char* stem = Row(tool).stem;
-    char buffer[96];
-    for (u32 n = 1; n < 1000; ++n) {
-        std::snprintf(buffer, sizeof(buffer), "%s%02u", stem, n);
-        if (!NameTaken(tree, buffer))
-            return buffer;
-    }
-    return stem;
+    return UniqueNodeName(tree, Row(tool).stem);
+}
+
+const char* CreateToolNameKey(CreateTool tool) {
+    return Row(tool).nameKey;
 }
 
 CreatePlane FacingPlane(const Vector3f& origin, const Vector3f& viewDirection) {

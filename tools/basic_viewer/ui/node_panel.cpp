@@ -67,14 +67,6 @@ constexpr wem::NodeKind kCategoryIcons[] = {
 };
 static_assert(std::size(kCategoryIcons) == std::size(kCategoryKeys));
 
-constexpr const char* kToolKeys[] = {
-    "edit.create.tool.bone",     "edit.create.tool.helper",    "edit.create.tool.attachment",
-    "edit.create.tool.event",    "edit.create.tool.omni",      "edit.create.tool.camera",
-    "edit.create.tool.box",      "edit.create.tool.sphere",    "edit.create.tool.cylinder",
-    "edit.create.tool.particle", "edit.create.tool.particle2", "edit.create.tool.ribbon",
-};
-static_assert(std::size(kToolKeys) == static_cast<usize>(edit::CreateTool::Count));
-
 /// What each type asks of the view, and what it still needs afterwards.
 constexpr const char* kToolNoteKeys[] = {
     "edit.create.note.bone",     "edit.create.note.helper",    "edit.create.note.attachment",
@@ -82,7 +74,7 @@ constexpr const char* kToolNoteKeys[] = {
     "edit.create.note.box",      "edit.create.note.sphere",    "edit.create.note.cylinder",
     "edit.create.note.particle", "edit.create.note.particle2", "edit.create.note.ribbon",
 };
-static_assert(std::size(kToolNoteKeys) == std::size(kToolKeys));
+static_assert(std::size(kToolNoteKeys) == static_cast<usize>(edit::CreateTool::Count));
 
 /// A button drawn lit while what it names is on.
 bool LitButton(const char* label, bool lit, ImVec2 size) {
@@ -248,7 +240,7 @@ void NodeInspector::BuildCreateTab(edit::EditSession& session, wem::NodeTree& tr
         if (column++ % 2 != 0)
             ImGui::SameLine();
         const bool armed = create.Armed() && create.Tool() == tool;
-        if (LitButton(T(kToolKeys[t]), armed, ImVec2(half, 0.0f))) {
+        if (LitButton(T(edit::CreateToolNameKey(tool)), armed, ImVec2(half, 0.0f))) {
             if (armed)
                 overlay_.EndCreate();
             else
@@ -365,6 +357,37 @@ void NodeInspector::BuildIdentity(edit::EditSession& session, wem::NodeTree& tre
         props.uniformScaleOnly = uniform;
         CommitProps(session, tree, node, std::move(props));
     }
+
+    // The view's own two bits for THIS node (EDIT_MODE_WHEEL_PLAN.md §3): what
+    // the wheel sets over a whole selection, per node and in the form that
+    // names it. They are view state, not properties, so neither is journalled
+    // and neither goes near `CommitProps`. Ticking either drops the node from
+    // the selection, as the wheel's commands do — a gizmo standing on a node
+    // nobody can see or touch is the question §3.5 exists to avoid.
+    edit::NodeViewOptions& view = session.View();
+    bool hidden = view.hidden.Contains(node);
+    if (ImGui::Checkbox(T("edit.node.hidden"), &hidden)) {
+        if (hidden) {
+            view.hidden.Add(node);
+            session.Selection().Remove(node);
+        } else {
+            view.hidden.Remove(node);
+        }
+    }
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("%s", T("edit.node.hide.tip"));
+    ImGui::SameLine();
+    bool frozen = view.frozen.Contains(node);
+    if (ImGui::Checkbox(T("edit.node.frozen"), &frozen)) {
+        if (frozen) {
+            view.frozen.Add(node);
+            session.Selection().Remove(node);
+        } else {
+            view.frozen.Remove(node);
+        }
+    }
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("%s", T("edit.node.freeze.tip"));
 }
 
 void NodeInspector::BuildTransform(edit::EditSession& session, wem::NodeTree& tree, u32 node) {

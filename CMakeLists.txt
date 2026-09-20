@@ -1942,6 +1942,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     # The first three are device-free, which is where the gates aim.
     tools/basic_viewer/edit/edit_scope.cpp
     tools/basic_viewer/edit/node_edits.cpp
+    tools/basic_viewer/edit/node_commands.cpp
     tools/basic_viewer/edit/node_create.cpp
     tools/basic_viewer/edit/node_pick.cpp
     tools/basic_viewer/edit/node_shapes.cpp
@@ -1952,8 +1953,11 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/basic_viewer/edit/mesh_pick.cpp
     tools/basic_viewer/edit/material_preview.cpp
     # The Skin workspace (EDIT_MODE_SKIN_DESIGN.md): the posed cast over the
-    # point table, and what the panel and the Problems view show.
+    # point table, what the panel and the Problems view show, and the journal
+    # entries the commands make.
+    tools/basic_viewer/edit/skin_edits.cpp
     tools/basic_viewer/edit/skin_pick.cpp
+    tools/basic_viewer/edit/skin_pose.cpp
     tools/basic_viewer/edit/skin_view.cpp
     # The Animations workspace (EDIT_MODE_ANIMATIONS_DESIGN.md): a model's
     # clips and the keys in them.
@@ -1992,6 +1996,9 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/basic_viewer/ui/material_preview_pool.cpp
     tools/basic_viewer/ui/node_glyphs.cpp
     tools/basic_viewer/ui/node_list_window.cpp
+    # The node wheel (EDIT_MODE_WHEEL_PLAN.md): the quick right click, its two
+    # rings, and the commands they run.
+    tools/basic_viewer/ui/node_wheel.cpp
     # The Animations workspace: the timeline under the view, its (empty)
     # right-edge panel, and Manage Animations.
     tools/basic_viewer/ui/animation_timeline.cpp
@@ -2045,6 +2052,8 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     # The same for the move / rotate gizmos, beside the view cube, and for the
     # timeline's slider and track bar.
     tools/common/imgui_gizmo.cpp
+    # The node wheel's ring, a marking menu under the pointer.
+    tools/common/imgui_wheel.cpp
     tools/common/imgui_timeline.cpp
     tools/common/imgui_curves.cpp
     tools/common/imgui_app_icon.cpp

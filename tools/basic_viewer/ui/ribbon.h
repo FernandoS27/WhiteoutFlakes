@@ -89,6 +89,10 @@ private:
     void BuildSkinAssignGroup();
     /// Auto and its method, and what copies weights from somewhere else.
     void BuildSkinGenerateGroup();
+    /// Replace Bone's second bone, picked from the model's Bones (§6.4).
+    void BuildSkinReplace(f32 width);
+    /// Sets ▾, the saved selections (§3.7).
+    void BuildSkinSets(f32 width);
     void BuildWowControls(WowAppearance& wow);
     void BuildD3Equip();
     /// The widest caption of the rows in one group, so its controls line up.
@@ -119,6 +123,13 @@ private:
     MeshPanel& meshPanel_;
     MeshOverlay& meshOverlay_;
     SkinOverlay& skinOverlay_;
+    /// What Add Bone gives the primary bone, and whether Rigid per Island drops
+    /// the "a whole island goes to one bone" rule. Ribbon state, not the
+    /// document's: they are how the buttons are set, not how the model is.
+    f32 skinAmount_ = 0.5f;
+    bool skinSplitIslands_ = false;
+    /// The name Sets ▾ saves or renames under.
+    char skinSetName_[64] = {};
     D3EquipPopup d3Equip_;
     const char* shotPopupId_ = nullptr;
 };

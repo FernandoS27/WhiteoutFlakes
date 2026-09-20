@@ -16,6 +16,7 @@
 #include "edit/material_edits.h"
 #include "edit/mesh_edits.h"
 #include "edit/node_edits.h"
+#include "edit/skin_edits.h"
 #include "whiteout/flakes/types.h"
 
 #include <whiteout/models/wem/document.h>
@@ -29,11 +30,11 @@ namespace whiteout::flakes::edit {
 /// alternative is a plain value the journal copies, and because adding the next
 /// kind of edit should cost a `case` rather than a base class.
 using EditStep =
-    std::variant<NodeRestEdit, NodePropsEdit, NodeAddEdit, NodeRemoveEdit, NodeLinkEdit,
+    std::variant<NodeRestEdit, NodePropsEdit, NodeAddEdit, NodeCopyEdit, NodeRemoveEdit, NodeLinkEdit,
                  MaterialAddEdit, MaterialBindEdit, MaterialRenameEdit, MaterialValueEdit,
                  MaterialRemoveEdit, SectionMaterialEdit, TextureAddEdit, TextureValueEdit,
                  TextureRemoveEdit, AnimEdit, ClipAddEdit, ClipRemoveEdit, ExtentEdit,
-                 MeshPropsEdit, MeshMergeEdit>;
+                 MeshPropsEdit, MeshMergeEdit, SkinEdit, SkinSetupEdit>;
 
 /// True for an edit that changed nothing — a drag that ended where it started,
 /// a field re-typed to the value it held. Never journalled.

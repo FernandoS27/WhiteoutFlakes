@@ -292,6 +292,17 @@ u32 Clamped(u32 picked, usize count) {
     return std::min(picked, static_cast<u32>(count - 1));
 }
 
+/// @p remap read backwards: new index -> old, `kInvalidNode` for an index that
+/// no node held before. What undoing a removal or a reordering link does to
+/// every set of node indices the session keeps.
+std::vector<u32> InverseRemap(const std::vector<u32>& remap) {
+    std::vector<u32> back(remap.size(), wem::kInvalidNode);
+    for (u32 old = 0; old < remap.size(); ++old)
+        if (remap[old] < back.size())
+            back[remap[old]] = old;
+    return back;
+}
+
 } // namespace
 
 void EditSession::PruneMaterialPicks() {
@@ -301,10 +312,20 @@ void EditSession::PruneMaterialPicks() {
     materialPicks_.texture = Clamped(materialPicks_.texture, document_.textures.size());
 }
 
-void EditSession::FollowPrimaryBone(const std::vector<u32>& remap) {
-    if (primaryBone_ == wem::kInvalidNode)
-        return;
-    primaryBone_ = primaryBone_ < remap.size() ? remap[primaryBone_] : wem::kInvalidNode;
+void EditSession::FollowNodeIndices(const std::vector<u32>& remap) {
+    selection_.Remap(remap);
+    view_.hidden.Remap(remap);
+    view_.frozen.Remap(remap);
+    if (primaryBone_ != wem::kInvalidNode)
+        primaryBone_ = primaryBone_ < remap.size() ? remap[primaryBone_] : wem::kInvalidNode;
+}
+
+void EditSession::PruneNodeIndices(u32 count) {
+    selection_.Prune(count);
+    view_.hidden.Prune(count);
+    view_.frozen.Prune(count);
+    if (primaryBone_ != wem::kInvalidNode && primaryBone_ >= count)
+        primaryBone_ = wem::kInvalidNode;
 }
 
 void EditSession::FollowMaterials(const EditStep& step, bool forward) {
@@ -415,19 +436,41 @@ bool EditSession::RemoveSelected() {
     NodeRemoveEdit remove = RemoveNodes(document_, model_, selection_.Nodes());
     if (remove.empty())
         return false;
-    selection_.Remap(remove.remap);
-    FollowPrimaryBone(remove.remap);
+    FollowNodeIndices(remove.remap);
     return Commit(std::move(remove));
+}
+
+bool EditSession::CopySelected(std::optional<MirrorAxis> mirror) {
+    wem::NodeTree* tree = Nodes();
+    if (!tree || selection_.Empty())
+        return false;
+    // `CopyNodes` takes exactly what is selected, not the subtrees (§4.1), and
+    // sorts what it is given — so the copy of the old primary is at the
+    // primary's own place in that ascending order.
+    const std::vector<u32> sources = selection_.Nodes();
+    const u32 primary = selection_.Primary();
+    NodeCopyEdit copy = CopyNodes(*tree, sources, mirror);
+    if (copy.empty())
+        return false;
+    std::vector<u32> made(copy.nodes.size());
+    for (usize i = 0; i < made.size(); ++i)
+        made[i] = copy.first + static_cast<u32>(i);
+    selection_.SetAll(made);
+    const auto at = std::lower_bound(sources.begin(), sources.end(), primary);
+    if (at != sources.end() && *at == primary) {
+        const usize slot = static_cast<usize>(at - sources.begin());
+        if (slot < made.size())
+            selection_.Add(made[slot]); // already in: this only moves the primary
+    }
+    return Commit(std::move(copy));
 }
 
 bool EditSession::LinkSelected(u32 parent) {
     NodeLinkEdit link = LinkNodes(document_, model_, selection_.Nodes(), parent);
     if (link.empty())
         return false;
-    if (!link.remap.empty()) {
-        selection_.Remap(link.remap);
-        FollowPrimaryBone(link.remap);
-    }
+    if (!link.remap.empty())
+        FollowNodeIndices(link.remap);
     return Commit(std::move(link));
 }
 
@@ -448,25 +491,22 @@ bool EditSession::Undo() {
     if (!entry)
         return false;
     if (const auto* remove = std::get_if<NodeRemoveEdit>(entry)) {
-        // Every index the selection holds moved back up past the nodes that
-        // came back, so it is rebuilt rather than renumbered: the nodes the
+        // The removal's remap read backwards: every index that survived it is
+        // where it was again. A node that was hidden or frozen and then deleted
+        // does not come back either — it was dropped from those sets when it
+        // went (EDIT_MODE_WHEEL_PLAN.md §3.6).
+        FollowNodeIndices(InverseRemap(remove->remap));
+        // The selection alone is rebuilt rather than renumbered: the nodes the
         // user deleted, selected again where they were.
         selection_.SetAll(remove->removed);
     }
     if (const auto* link = std::get_if<NodeLinkEdit>(entry); link && !link->remap.empty()) {
         // A permutation, so the way back is its inverse: the same nodes stay
         // selected, at the indices they had.
-        std::vector<u32> back(link->remap.size(), wem::kInvalidNode);
-        for (u32 old = 0; old < link->remap.size(); ++old)
-            if (link->remap[old] < back.size())
-                back[link->remap[old]] = old;
-        selection_.Remap(back);
-        FollowPrimaryBone(back);
+        FollowNodeIndices(InverseRemap(link->remap));
     }
     // Undoing a creation drops the node the Create button had just selected.
-    selection_.Prune(tree->size());
-    if (primaryBone_ != wem::kInvalidNode && primaryBone_ >= tree->size())
-        primaryBone_ = wem::kInvalidNode;
+    PruneNodeIndices(tree->size());
     numbering_ += RenumbersNodes(*entry) ? 1 : 0;
     materialNumbering_ += RenumbersMaterials(*entry) ? 1 : 0;
     clipNumbering_ += RenumbersClips(*entry) ? 1 : 0;
@@ -484,17 +524,11 @@ bool EditSession::Redo() {
     const EditStep* entry = tree ? journal_.Redo(document_, model_) : nullptr;
     if (!entry)
         return false;
-    if (const auto* remove = std::get_if<NodeRemoveEdit>(entry)) {
-        selection_.Remap(remove->remap);
-        FollowPrimaryBone(remove->remap);
-    }
-    if (const auto* link = std::get_if<NodeLinkEdit>(entry); link && !link->remap.empty()) {
-        selection_.Remap(link->remap);
-        FollowPrimaryBone(link->remap);
-    }
-    selection_.Prune(tree->size());
-    if (primaryBone_ != wem::kInvalidNode && primaryBone_ >= tree->size())
-        primaryBone_ = wem::kInvalidNode;
+    if (const auto* remove = std::get_if<NodeRemoveEdit>(entry))
+        FollowNodeIndices(remove->remap);
+    if (const auto* link = std::get_if<NodeLinkEdit>(entry); link && !link->remap.empty())
+        FollowNodeIndices(link->remap);
+    PruneNodeIndices(tree->size());
     numbering_ += RenumbersNodes(*entry) ? 1 : 0;
     materialNumbering_ += RenumbersMaterials(*entry) ? 1 : 0;
     clipNumbering_ += RenumbersClips(*entry) ? 1 : 0;

@@ -48,6 +48,7 @@ bool RenumbersNodes(const EditStep& edit) {
                           [](const NodeRestEdit&) { return false; },
                           [](const NodePropsEdit&) { return false; },
                           [](const NodeAddEdit&) { return false; },
+                          [](const NodeCopyEdit&) { return false; },
                           [](const NodeRemoveEdit&) { return true; },
                           [](const NodeLinkEdit& link) { return !link.remap.empty(); },
                           [](const MaterialAddEdit&) { return false; },
@@ -65,6 +66,8 @@ bool RenumbersNodes(const EditStep& edit) {
                           [](const ExtentEdit&) { return false; },
                           [](const MeshPropsEdit&) { return false; },
                           [](const MeshMergeEdit&) { return false; },
+                          [](const SkinEdit&) { return false; },
+                          [](const SkinSetupEdit&) { return false; },
                       },
                       edit);
 }
@@ -74,6 +77,7 @@ bool RenumbersMaterials(const EditStep& edit) {
                           [](const NodeRestEdit&) { return false; },
                           [](const NodePropsEdit&) { return false; },
                           [](const NodeAddEdit&) { return false; },
+                          [](const NodeCopyEdit&) { return false; },
                           [](const NodeRemoveEdit&) { return false; },
                           [](const NodeLinkEdit&) { return false; },
                           [](const MaterialAddEdit&) { return true; },
@@ -91,6 +95,8 @@ bool RenumbersMaterials(const EditStep& edit) {
                           [](const ExtentEdit&) { return false; },
                           [](const MeshPropsEdit&) { return false; },
                           [](const MeshMergeEdit&) { return false; },
+                          [](const SkinEdit&) { return false; },
+                          [](const SkinSetupEdit&) { return false; },
                       },
                       edit);
 }
@@ -100,6 +106,7 @@ bool RenumbersClips(const EditStep& edit) {
                           [](const NodeRestEdit&) { return false; },
                           [](const NodePropsEdit&) { return false; },
                           [](const NodeAddEdit&) { return false; },
+                          [](const NodeCopyEdit&) { return false; },
                           [](const NodeRemoveEdit&) { return false; },
                           [](const NodeLinkEdit&) { return false; },
                           [](const MaterialAddEdit&) { return false; },
@@ -117,6 +124,8 @@ bool RenumbersClips(const EditStep& edit) {
                           [](const ExtentEdit&) { return false; },
                           [](const MeshPropsEdit&) { return false; },
                           [](const MeshMergeEdit&) { return false; },
+                          [](const SkinEdit&) { return false; },
+                          [](const SkinSetupEdit&) { return false; },
                       },
                       edit);
 }
@@ -126,6 +135,7 @@ bool RenumbersMeshes(const EditStep& edit) {
                           [](const NodeRestEdit&) { return false; },
                           [](const NodePropsEdit&) { return false; },
                           [](const NodeAddEdit&) { return false; },
+                          [](const NodeCopyEdit&) { return false; },
                           [](const NodeRemoveEdit&) { return false; },
                           [](const NodeLinkEdit&) { return false; },
                           [](const MaterialAddEdit&) { return false; },
@@ -143,6 +153,8 @@ bool RenumbersMeshes(const EditStep& edit) {
                           [](const ExtentEdit&) { return false; },
                           [](const MeshPropsEdit&) { return false; },
                           [](const MeshMergeEdit&) { return true; },
+                          [](const SkinEdit&) { return false; },
+                          [](const SkinSetupEdit&) { return false; },
                       },
                       edit);
 }

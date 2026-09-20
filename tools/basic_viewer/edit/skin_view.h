@@ -32,6 +32,10 @@ namespace wem = ::whiteout::models::wem;
 /// Every mesh's written skin, read once and kept until the document moves.
 struct WrittenSkins {
     std::vector<wem::WrittenSkin> meshes;
+    /// Per mesh, a fingerprint of everything `writtenSkin` reads that can move
+    /// without the mesh numbering moving: the skin binding and the classic
+    /// pins. What lets a re-read keep the meshes that did not change.
+    std::vector<u64> prints;
     bool classic = false; ///< Matrix groups, not `SKIN` (§12.2).
     /// The session generation it was read at: a cache key, not a promise.
     u32 generation = ~0u;
@@ -41,6 +45,18 @@ struct WrittenSkins {
 /// @p skinAs is §12.6's "show me the classic file"; absent means @p profile's.
 WrittenSkins ReadWrittenSkins(const wem::Document& document, u32 model, wem::ProfileId profile,
                               std::optional<wem::ProfileId> skinAs = std::nullopt);
+
+/**
+ * @brief The same, re-exporting only the meshes whose skin actually moved.
+ *
+ * An export of every mesh costs **33 ms on the HD footman**, and a live weight
+ * gesture bumps the generation every frame (§13.1) -- so re-exporting all 36
+ * meshes per frame would put a slider drag at 16 fps. The fingerprint that
+ * decides is ~600x cheaper than the export it avoids, and an unchanged mesh is
+ * not even copied.
+ */
+void RefreshWrittenSkins(WrittenSkins& skins, const wem::Document& document, u32 model,
+                         wem::ProfileId profile, std::optional<wem::ProfileId> skinAs);
 
 /// What @p vertex of @p mesh binds in the file, or an empty span for a vertex
 /// no geoset holds. The written skin is per geoset, so this is the way in.

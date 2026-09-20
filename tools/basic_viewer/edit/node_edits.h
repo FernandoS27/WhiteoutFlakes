@@ -32,9 +32,12 @@
 #include <whiteout/models/wem/document.h>
 #include <whiteout/models/wem/nodes/tree.h>
 #include <whiteout/models/wem/profile.h>
+#include <whiteout/models/wem/skinning/mirror.h>
 
 #include <optional>
+#include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace whiteout::flakes::edit {
@@ -204,6 +207,86 @@ struct NodeAddEdit {
 /// cannot be evaluated is worse than a node that was not created.
 NodeAddEdit AddNode(wem::NodeTree& tree, wem::Node node);
 
+// ---- Naming -----------------------------------------------------------------
+//
+// One place, because Create and Copy both need it and a model with two nodes of
+// one name is a model whose attachments and exports pick the wrong one.
+
+/// The longest node name that survives an export. The `.mdx` writer copies
+/// `min(80, size)` bytes into an 80-byte field and reserves no NUL
+/// (EDIT_MODE_WHEEL_PLAN.md C2), so the 80th byte would leave the field with no
+/// terminator — and two names that differ only past here are one name in the
+/// file, whatever the editor shows.
+inline constexpr usize kMaxNodeNameBytes = 79;
+
+/// Whether any node of @p tree already answers to @p name.
+bool NodeNameTaken(const wem::NodeTree& tree, std::string_view name);
+
+/// Warcraft III's attachment points, the most asked-for first. The game finds
+/// one by NAME, so a new or copied attachment takes the first nothing claims
+/// rather than a numbered name nothing reads.
+std::span<const char* const> AttachmentPointNames();
+
+/// The first name of @p stem's family that no node of @p tree answers to.
+///
+/// @p stem's trailing digits are the counter: "Bone01" grows to "Bone02", and a
+/// stem with none starts at "<stem>01".
+///
+/// **Capped at 79 bytes**, trimming the stem rather than the counter: the `.mdx`
+/// writer copies `min(80, size)` bytes into an 80-byte field with no reserved
+/// NUL (EDIT_MODE_WHEEL_PLAN.md C2), so an 80-byte name has no terminator and
+/// two nodes that look distinct in the editor collide in the file.
+std::string UniqueNodeName(const wem::NodeTree& tree, std::string_view stem);
+
+// ---- Copying ----------------------------------------------------------------
+
+/// Which model-space plane a copy is mirrored across — the plane whose NORMAL
+/// is this axis. WEM's own enum, so the editor and the skin mirror cannot
+/// disagree about what "Y" means.
+using MirrorAxis = wem::skinning::MirrorAxis;
+
+/// Some nodes copied and appended (EDIT_MODE_WHEEL_PLAN.md §4.6).
+///
+/// `NodeAddEdit`'s invariant, over N nodes at once: an append renumbers
+/// nothing, so the inverse is "erase the last N" and no §10.6 referencer has to
+/// be walked. Valid only while the copies are still last, which the journal
+/// guarantees by stepping in order.
+struct NodeCopyEdit {
+    u32 first = wem::kInvalidNode;
+    std::vector<wem::Node> nodes; ///< In the order they were appended.
+
+    bool empty() const {
+        return nodes.empty();
+    }
+};
+
+/// Copy exactly @p nodes — not their subtrees — and append the copies, in
+/// ascending source order so "parents precede children" holds for free (§4.1).
+///
+/// A copy whose source's parent was also copied hangs off THAT copy; one whose
+/// parent was not copied keeps the original parent. That is what makes a
+/// mirrored arm chain come out as a right arm under the same chest.
+///
+/// With @p mirror given, each copy is reflected across the model-space plane
+/// whose normal is that axis. The reflection is done on the TRS components and
+/// never through a matrix: a mirror has negative determinant and `FromMatrix`
+/// of one is not the mirrored node but the nearest proper rotation to it (C1).
+/// Across axis *k*: `translation[k]` is negated, the rotation keeps `w` and its
+/// own component *k* and negates the other two, and the scale is untouched.
+/// Model-space payload values — a collision sphere's centre, a collision box's
+/// corners, a camera's target — ride the mirror; sizes about the node do not.
+///
+/// The copies carry no skin weights (nothing is bound to a bone that did not
+/// exist) and, in this landing, no animation channels.
+///
+/// Empty when @p nodes names nothing that exists.
+NodeCopyEdit CopyNodes(wem::NodeTree& tree, const std::vector<u32>& nodes,
+                       std::optional<MirrorAxis> mirror);
+
+/// @p transform reflected across the plane whose normal is axis @p axis, on the
+/// TRS components (C1). Public because the gate aims at it directly.
+wem::Transform MirroredTransform(const wem::Transform& transform, MirrorAxis axis);
+
 /// The kinds the Create tab offers for @p profile: what the profile carries,
 /// minus the generic emitter kinds wherever the game runs a system of its own.
 /// A generic emitter names an effect file WEM does not hold (Reforged imports
@@ -326,6 +409,8 @@ void Undo(wem::NodeTree& tree, const NodePropsEdit& edit);
 void Redo(wem::NodeTree& tree, const NodePropsEdit& edit);
 void Undo(wem::NodeTree& tree, const NodeAddEdit& edit);
 void Redo(wem::NodeTree& tree, const NodeAddEdit& edit);
+void Undo(wem::NodeTree& tree, const NodeCopyEdit& edit);
+void Redo(wem::NodeTree& tree, const NodeCopyEdit& edit);
 
 /// Every kind, on the model it was made on. A removal or a link also rewrites
 /// the meshes, channels and clips around the tree, so those two have no tree
@@ -336,6 +421,8 @@ void Undo(wem::Document& document, const NodePropsEdit& edit, u32 model);
 void Redo(wem::Document& document, const NodePropsEdit& edit, u32 model);
 void Undo(wem::Document& document, const NodeAddEdit& edit, u32 model);
 void Redo(wem::Document& document, const NodeAddEdit& edit, u32 model);
+void Undo(wem::Document& document, const NodeCopyEdit& edit, u32 model);
+void Redo(wem::Document& document, const NodeCopyEdit& edit, u32 model);
 void Undo(wem::Document& document, const NodeRemoveEdit& edit, u32 model);
 void Redo(wem::Document& document, const NodeRemoveEdit& edit, u32 model);
 void Undo(wem::Document& document, const NodeLinkEdit& edit, u32 model);

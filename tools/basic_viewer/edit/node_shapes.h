@@ -38,6 +38,10 @@ struct NodeShapeFrame {
     Matrix44f frame = Matrix44f::identity();
     f32 unit = 1.0f;
     bool visible = false;
+    /// The view has frozen this node (EDIT_MODE_WHEEL_PLAN.md §3.2): it is
+    /// still drawn, in grey, and the caller has already taken it out of the
+    /// picking. Here so the colour is decided in one place with the rest.
+    bool frozen = false;
 };
 
 /// One edge of a node's body in world space, kept for the picker. What a user
@@ -82,8 +86,10 @@ f32 BoneFinWidth(f32 length, f32 unit);
 u32 NodeKindColorRgba(const wem::Node& node);
 
 /// That colour after the selection state is applied: selected, hovered, both,
-/// and dimmed for a node the model has hidden.
-u32 NodeStateColorRgba(const wem::Node& node, bool selected, bool hovered);
+/// and dimmed for a node the model has hidden. A FROZEN node is grey whatever
+/// else it is — 3ds Max's answer, and the point of freezing is that it stops
+/// reading as something to aim at.
+u32 NodeStateColorRgba(const wem::Node& node, bool selected, bool hovered, bool frozen = false);
 
 /// Every visible node's body, appended to @p out. Reads `view.xray` to decide
 /// which half of the overlay each line lands in, and nothing else about it —

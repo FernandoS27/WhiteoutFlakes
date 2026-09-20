@@ -131,6 +131,9 @@ private:
     void TickTimeline(DocumentState& state, renderer::model::Actor& actor);
     /// Pose @p actor at the playhead the way the Frames export scrubs (§4.1).
     void PoseAtPlayhead(DocumentState& state, renderer::model::Actor& actor);
+    /// The Skin workspace's pose strip, asserted per frame as the timeline is
+    /// (EDIT_MODE_SKIN_DESIGN.md §11.1).
+    void TickSkinPose(DocumentState& state, renderer::model::Actor& actor);
     /// The renderer sequence the timeline's clip plays as, through the export's
     /// own map; -1 for a global loop or no clip.
     i32 TimelineSequence(const DocumentState& state) const;

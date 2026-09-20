@@ -69,8 +69,19 @@ inline constexpr f32 kNodeBodyPickRadius = 7.0f;
 /// this is the size they are kept AT — a helper is the same size on a footman
 /// and on a siege engine.
 inline constexpr f32 kNodeMarkerPixels = 15.0f;
-/// A drag shorter than this is a click, not a marquee.
+/// A drag shorter than this is a click, not a marquee. The same few pixels
+/// decide a quick RIGHT click from the orbit drag, in both the node wheel's
+/// trigger and the orbit camera's dead zone (EDIT_MODE_WHEEL_PLAN.md §1, C3):
+/// one constant, so the press that opens the menu cannot also move the view.
 inline constexpr f32 kMarqueeThreshold = 4.0f;
+
+/// The node wheel (EDIT_MODE_WHEEL_PLAN.md §6): where a sector's label sits,
+/// the dead zone the pointer rests in, how far past the label the hovered wedge
+/// is filled, and the overflow list's width.
+inline constexpr f32 kNodeWheelRadius = 92.0f;
+inline constexpr f32 kNodeWheelDeadZone = 26.0f;
+inline constexpr f32 kNodeWheelReach = 44.0f;
+inline constexpr f32 kNodeWheelRowWidth = 168.0f;
 
 // ---- The Animations workspace (EDIT_MODE_ANIMATIONS_DESIGN.md §6) ----
 /// The timeline's rows, in frame heights, so the strip follows the DPI scale

@@ -12,6 +12,7 @@
 #include "renderer/render_service.h"
 #include "renderer/scene_manager.h"
 #include "ui/ui_context.h"
+#include "ui/ui_layout.h"
 #include "ui/ui_metrics.h"
 
 #include <algorithm>
@@ -303,22 +304,7 @@ void MeshOverlay::FrameMeshes(const std::vector<u32>& meshes) {
     }
     if (!any)
         return;
-    // The free camera is what moves: a model camera preset puts it in direct
-    // mode, where a target does nothing (C31).
-    app.Playback().ActivateCameraPreset(std::nullopt);
-    renderer::Camera& camera = app.Service().Scene().Camera();
-    const Vector3f centre{(lo.x + hi.x) * 0.5f, (lo.y + hi.y) * 0.5f, (lo.z + hi.z) * 0.5f};
-    const f32 radius = std::max(0.5f * (hi - lo).length(), 1.0f);
-    // The camera keeps a diagonal field of view: the narrower of the view's
-    // two, taken from it and the aspect, is what the sphere must fit.
-    const ImGuiViewport* vp = ImGui::GetMainViewport();
-    const f32 aspect = vp->Size.y > 1.0f ? vp->Size.x / vp->Size.y : 1.0f;
-    const f32 halfDiagonal = std::tan(camera.GetFovDiagonal() * 0.5f);
-    const f32 halfVertical = halfDiagonal / std::sqrt(1.0f + aspect * aspect);
-    const f32 halfNarrow = std::min(halfVertical, halfVertical * aspect);
-    const f32 sinHalf = halfNarrow / std::sqrt(1.0f + halfNarrow * halfNarrow);
-    camera.SetTarget(centre);
-    camera.SetDistance(radius / std::max(sinHalf, 0.05f));
+    ui::FrameWorldBounds(app, lo, hi);
 }
 
 } // namespace whiteout::flakes

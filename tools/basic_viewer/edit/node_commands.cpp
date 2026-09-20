@@ -1,0 +1,221 @@
+#include "edit/node_commands.h"
+
+#include <algorithm>
+
+namespace whiteout::flakes::edit {
+
+NodeKindGroup GroupOf(wem::NodeKind kind) {
+    switch (kind) {
+    case wem::NodeKind::Bone:
+        return NodeKindGroup::Bones;
+    case wem::NodeKind::Helper:
+        return NodeKindGroup::Helpers;
+    case wem::NodeKind::Attachment:
+        return NodeKindGroup::Attachments;
+    case wem::NodeKind::Light:
+        return NodeKindGroup::Lights;
+    case wem::NodeKind::Camera:
+        return NodeKindGroup::Cameras;
+    case wem::NodeKind::ParticleEmitter:
+    case wem::NodeKind::RibbonEmitter:
+    case wem::NodeKind::Wc3ParticleEmitter1:
+    case wem::NodeKind::Wc3ParticleEmitter2:
+    case wem::NodeKind::Wc3RibbonEmitter:
+    case wem::NodeKind::Sc2ParticleEmitter:
+    case wem::NodeKind::Sc2RibbonEmitter:
+        return NodeKindGroup::Emitters;
+    case wem::NodeKind::Event:
+        return NodeKindGroup::Events;
+    case wem::NodeKind::CollisionShape:
+        return NodeKindGroup::Collision;
+    case wem::NodeKind::Count:
+        break;
+    }
+    // A kind added to WEM without a row here shows and picks like a helper,
+    // which is the harmless answer: it is drawn and can be turned off.
+    return NodeKindGroup::Helpers;
+}
+
+bool GroupShown(const NodeViewOptions& view, NodeKindGroup group) {
+    switch (group) {
+    case NodeKindGroup::Bones:
+        return view.showBones;
+    case NodeKindGroup::Helpers:
+        return view.showHelpers;
+    case NodeKindGroup::Attachments:
+        return view.showAttachments;
+    case NodeKindGroup::Lights:
+        return view.showLights;
+    case NodeKindGroup::Cameras:
+        return view.showCameras;
+    case NodeKindGroup::Emitters:
+        return view.showEmitters;
+    case NodeKindGroup::Events:
+        return view.showEvents;
+    case NodeKindGroup::Collision:
+        return view.showCollision;
+    case NodeKindGroup::Count:
+        break;
+    }
+    return true;
+}
+
+void SetGroupShown(NodeViewOptions& view, NodeKindGroup group, bool shown) {
+    switch (group) {
+    case NodeKindGroup::Bones:
+        view.showBones = shown;
+        return;
+    case NodeKindGroup::Helpers:
+        view.showHelpers = shown;
+        return;
+    case NodeKindGroup::Attachments:
+        view.showAttachments = shown;
+        return;
+    case NodeKindGroup::Lights:
+        view.showLights = shown;
+        return;
+    case NodeKindGroup::Cameras:
+        view.showCameras = shown;
+        return;
+    case NodeKindGroup::Emitters:
+        view.showEmitters = shown;
+        return;
+    case NodeKindGroup::Events:
+        view.showEvents = shown;
+        return;
+    case NodeKindGroup::Collision:
+        view.showCollision = shown;
+        return;
+    case NodeKindGroup::Count:
+        return;
+    }
+}
+
+bool KindVisible(const NodeViewOptions& view, wem::NodeKind kind) {
+    return GroupShown(view, GroupOf(kind));
+}
+
+bool Selectable(const wem::NodeTree& tree, const NodeViewOptions& view, u32 node) {
+    return node < tree.size() && KindVisible(view, tree.nodes[node].kind) &&
+           !view.hidden.Contains(node) && !view.frozen.Contains(node);
+}
+
+std::vector<u32> SelectableNodes(const wem::NodeTree& tree, const NodeViewOptions& view) {
+    std::vector<u32> nodes;
+    nodes.reserve(tree.size());
+    for (u32 i = 0; i < tree.size(); ++i)
+        if (Selectable(tree, view, i))
+            nodes.push_back(i);
+    return nodes;
+}
+
+// ---- Making a selection -----------------------------------------------------
+
+namespace {
+
+/// Put the primary back where it was. `Add` on a node already in the set costs
+/// nothing but moves the primary to it, which is exactly what is wanted; a
+/// primary that is no longer selectable is left to whatever the add chose.
+void KeepPrimary(NodeSelection& selection, u32 primary) {
+    if (primary != wem::kInvalidNode && selection.Contains(primary))
+        selection.Add(primary);
+}
+
+} // namespace
+
+void SelectAll(const wem::NodeTree& tree, const NodeViewOptions& view, NodeSelection& selection) {
+    selection.SetAll(SelectableNodes(tree, view));
+}
+
+void SelectNone(NodeSelection& selection) {
+    selection.Clear();
+}
+
+void SelectInverse(const wem::NodeTree& tree, const NodeViewOptions& view,
+                   NodeSelection& selection) {
+    std::vector<u32> flipped;
+    for (const u32 node : SelectableNodes(tree, view))
+        if (!selection.Contains(node))
+            flipped.push_back(node);
+    selection.SetAll(flipped);
+}
+
+void SelectSubtree(const wem::NodeTree& tree, const NodeViewOptions& view,
+                   NodeSelection& selection) {
+    const u32 primary = selection.Primary();
+    std::vector<u32> under;
+    for (const u32 root : selection.Nodes())
+        for (const u32 node : tree.subtree(root))
+            if (Selectable(tree, view, node))
+                under.push_back(node);
+    selection.AddAll(under);
+    KeepPrimary(selection, primary);
+}
+
+void SelectByKind(const wem::NodeTree& tree, const NodeViewOptions& view, NodeKindGroup group,
+                  NodeSelection& selection) {
+    std::vector<u32> nodes;
+    for (const u32 node : SelectableNodes(tree, view))
+        if (GroupOf(tree.nodes[node].kind) == group)
+            nodes.push_back(node);
+    selection.SetAll(nodes);
+}
+
+void ExpandChain(const wem::NodeTree& tree, const NodeViewOptions& view, NodeSelection& selection) {
+    const u32 primary = selection.Primary();
+    std::vector<u32> added;
+    for (const u32 start : selection.Nodes()) {
+        u32 node = start;
+        for (;;) {
+            const u32 parent = node < tree.size() ? tree.nodes[node].parent : wem::kInvalidNode;
+            if (parent >= tree.size())
+                break; // the root
+            if (tree.children(parent).size() != 1)
+                break; // it branches: which way up is a question, not an answer
+            if (selection.Contains(parent) || !Selectable(tree, view, parent))
+                break;
+            added.push_back(parent);
+            node = parent;
+        }
+    }
+    selection.AddAll(added);
+    KeepPrimary(selection, primary);
+}
+
+// ---- The view's own sets ----------------------------------------------------
+
+void HideSelected(NodeViewOptions& view, NodeSelection& selection) {
+    if (selection.Empty())
+        return;
+    view.hidden.AddAll(selection.Nodes());
+    selection.Clear();
+}
+
+void IsolateSelected(const wem::NodeTree& tree, NodeViewOptions& view,
+                     const NodeSelection& selection) {
+    if (selection.Empty())
+        return;
+    std::vector<u32> hidden;
+    hidden.reserve(tree.size());
+    for (u32 i = 0; i < tree.size(); ++i)
+        if (!selection.Contains(i))
+            hidden.push_back(i);
+    view.hidden.SetAll(hidden);
+}
+
+void UnhideAll(NodeViewOptions& view) {
+    view.hidden.Clear();
+}
+
+void FreezeSelected(NodeViewOptions& view, NodeSelection& selection) {
+    if (selection.Empty())
+        return;
+    view.frozen.AddAll(selection.Nodes());
+    selection.Clear();
+}
+
+void UnfreezeAll(NodeViewOptions& view) {
+    view.frozen.Clear();
+}
+
+} // namespace whiteout::flakes::edit

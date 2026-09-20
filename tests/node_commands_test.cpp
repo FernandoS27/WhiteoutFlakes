@@ -1,0 +1,246 @@
+// ============================================================================
+// G-W1 — the node command layer (EDIT_MODE_WHEEL_PLAN.md §3, §5).
+//
+// The one thing that makes hidden and frozen worth having: SELECTABLE. Select
+// All and Select Inverse run over the nodes a click could have reached — the
+// kind filter passed, not hidden, not frozen — rather than over every index, so
+// freezing a rig actually keeps it out of the way.
+//
+// Device-free: a tree built in memory, a `NodeViewOptions` and a selection. No
+// ImGui, no session, no renderer — which is the point of the layer.
+// ============================================================================
+
+#include "edit/node_commands.h"
+
+#include <catch2/catch_test_macros.hpp>
+
+#include <vector>
+
+using namespace whiteout;
+using namespace whiteout::flakes;
+namespace wem = ::whiteout::models::wem;
+
+namespace {
+
+wem::Node MakeNode(const char* name, u32 parent, wem::NodeKind kind = wem::NodeKind::Bone) {
+    wem::Node node;
+    node.name = name;
+    node.parent = parent;
+    node.kind = kind;
+    node.resetPayloadForKind();
+    return node;
+}
+
+// root -> hip -> {thigh -> shin -> foot, tail}, plus an arm chain off the root
+// and two nodes of other kinds.
+//
+//   0 root
+//   1   hip
+//   2     thigh          (branches: shin and tail hang off hip/thigh)
+//   3       shin
+//   4         foot
+//   5     tail    (helper)
+//   6   arm
+//   7     hand
+//   8   light   (light)
+//   9   attach  (attachment)
+//
+// The shape matters: an unbranched run (arm -> hand, thigh -> shin -> foot) for
+// Expand Chain to walk, and a branch (hip has thigh and tail) for it to stop at.
+wem::NodeTree BuildTree() {
+    wem::NodeTree tree;
+    tree.add(MakeNode("root", wem::kInvalidNode));             // 0
+    tree.add(MakeNode("hip", 0));                              // 1
+    tree.add(MakeNode("thigh", 1));                            // 2
+    tree.add(MakeNode("shin", 2));                             // 3
+    tree.add(MakeNode("foot", 3));                             // 4
+    tree.add(MakeNode("tail", 1, wem::NodeKind::Helper));      // 5
+    tree.add(MakeNode("arm", 0));                              // 6
+    tree.add(MakeNode("hand", 6));                             // 7
+    tree.add(MakeNode("light", 0, wem::NodeKind::Light));      // 8
+    tree.add(MakeNode("attach", 0, wem::NodeKind::Attachment)); // 9
+    return tree;
+}
+
+std::vector<u32> Selected(const edit::NodeSelection& selection) {
+    return selection.Nodes();
+}
+
+} // namespace
+
+TEST_CASE("Select All takes the selectable nodes and nothing else", "[commands]") {
+    const wem::NodeTree tree = BuildTree();
+    edit::NodeViewOptions view;
+    edit::NodeSelection selection;
+
+    edit::SelectAll(tree, view, selection);
+    CHECK(selection.Count() == tree.size());
+
+    // A kind the Display group has turned off is not selectable.
+    view.showLights = false;
+    edit::SelectAll(tree, view, selection);
+    CHECK(selection.Count() == tree.size() - 1);
+    CHECK_FALSE(selection.Contains(8));
+
+    // Nor is one the view hides, nor a frozen one.
+    view.hidden.Add(5);
+    view.frozen.Add(6);
+    edit::SelectAll(tree, view, selection);
+    CHECK(selection.Count() == tree.size() - 3);
+    CHECK_FALSE(selection.Contains(5));
+    CHECK_FALSE(selection.Contains(6));
+    CHECK(selection.Contains(7)); // a frozen node's CHILD is still selectable
+}
+
+TEST_CASE("Select Inverse runs over the selectable set", "[commands]") {
+    const wem::NodeTree tree = BuildTree();
+    edit::NodeViewOptions view;
+    view.hidden.Add(5);
+    view.frozen.Add(8);
+    edit::NodeSelection selection;
+    selection.SetAll({0, 1});
+
+    edit::SelectInverse(tree, view, selection);
+    // Everything selectable that was not selected: not 0 or 1, and not the
+    // hidden or the frozen one — which is what would make freezing useless.
+    CHECK(Selected(selection) == std::vector<u32>{2, 3, 4, 6, 7, 9});
+
+    // Inverting twice does NOT return the original selection when something is
+    // hidden, and it must not resurrect it either.
+    edit::SelectInverse(tree, view, selection);
+    CHECK(Selected(selection) == std::vector<u32>{0, 1});
+}
+
+TEST_CASE("Select Subtree adds what is under each selected node", "[commands]") {
+    const wem::NodeTree tree = BuildTree();
+    edit::NodeViewOptions view;
+    edit::NodeSelection selection;
+    selection.Set(2);
+    edit::SelectSubtree(tree, view, selection);
+    CHECK(Selected(selection) == std::vector<u32>{2, 3, 4});
+    // The gizmo does not jump to whichever leaf came last.
+    CHECK(selection.Primary() == 2);
+
+    // A hidden node in the subtree is skipped, and so is everything a kind
+    // filter hides.
+    view.hidden.Add(3);
+    edit::NodeSelection second;
+    second.Set(2);
+    edit::SelectSubtree(tree, view, second);
+    CHECK(Selected(second) == std::vector<u32>{2, 4});
+}
+
+TEST_CASE("Select by Kind takes one family", "[commands]") {
+    const wem::NodeTree tree = BuildTree();
+    edit::NodeViewOptions view;
+    edit::NodeSelection selection;
+    edit::SelectByKind(tree, view, edit::NodeKindGroup::Helpers, selection);
+    CHECK(Selected(selection) == std::vector<u32>{5});
+    edit::SelectByKind(tree, view, edit::NodeKindGroup::Bones, selection);
+    CHECK(Selected(selection) == std::vector<u32>{0, 1, 2, 3, 4, 6, 7});
+    // A family the filter hides is not selectable, so asking for it selects
+    // nothing rather than selecting what cannot be seen.
+    view.showLights = false;
+    edit::SelectByKind(tree, view, edit::NodeKindGroup::Lights, selection);
+    CHECK(selection.Empty());
+}
+
+TEST_CASE("Expand Chain walks up an unbranched run and stops at a branch", "[commands]") {
+    const wem::NodeTree tree = BuildTree();
+    edit::NodeViewOptions view;
+    edit::NodeSelection selection;
+
+    // foot -> shin -> thigh, then STOP: hip has two children (thigh and tail),
+    // so which way up is a question rather than an answer.
+    selection.Set(4);
+    edit::ExpandChain(tree, view, selection);
+    CHECK(Selected(selection) == std::vector<u32>{2, 3, 4});
+    CHECK(selection.Primary() == 4);
+
+    // Idempotent by construction, which is the property that lets a user press
+    // it twice without thinking.
+    edit::ExpandChain(tree, view, selection);
+    CHECK(Selected(selection) == std::vector<u32>{2, 3, 4});
+
+    // The root ends a walk: arm's parent is the root, which has four children.
+    edit::NodeSelection arm;
+    arm.Set(7);
+    edit::ExpandChain(tree, view, arm);
+    CHECK(Selected(arm) == std::vector<u32>{6, 7});
+    edit::ExpandChain(tree, view, arm);
+    CHECK(Selected(arm) == std::vector<u32>{6, 7});
+}
+
+TEST_CASE("Expand Chain does not pick up a hidden or frozen parent", "[commands]") {
+    const wem::NodeTree tree = BuildTree();
+    edit::NodeViewOptions view;
+    view.frozen.Add(3);
+    edit::NodeSelection selection;
+    selection.Set(4);
+    edit::ExpandChain(tree, view, selection);
+    CHECK(Selected(selection) == std::vector<u32>{4});
+}
+
+TEST_CASE("Hide and Freeze clear the selection", "[commands]") {
+    const wem::NodeTree tree = BuildTree();
+    edit::NodeViewOptions view;
+    edit::NodeSelection selection;
+
+    selection.SetAll({2, 3});
+    edit::HideSelected(view, selection);
+    CHECK(selection.Empty());
+    CHECK(view.hidden.Nodes() == std::vector<u32>{2, 3});
+
+    selection.SetAll({6});
+    edit::FreezeSelected(view, selection);
+    CHECK(selection.Empty());
+    CHECK(view.frozen.Nodes() == std::vector<u32>{6});
+
+    // Hiding again adds to the set rather than replacing it.
+    selection.SetAll({9});
+    edit::HideSelected(view, selection);
+    CHECK(view.hidden.Nodes() == std::vector<u32>{2, 3, 9});
+
+    edit::UnhideAll(view);
+    CHECK(view.hidden.Empty());
+    CHECK_FALSE(view.frozen.Empty()); // one command, one set
+    edit::UnfreezeAll(view);
+    CHECK(view.frozen.Empty());
+}
+
+TEST_CASE("Isolate hides the complement of the selection and nothing else", "[commands]") {
+    const wem::NodeTree tree = BuildTree();
+    edit::NodeViewOptions view;
+    edit::NodeSelection selection;
+    selection.SetAll({2, 3, 4});
+    edit::IsolateSelected(tree, view, selection);
+    CHECK(view.hidden.Nodes() == std::vector<u32>{0, 1, 5, 6, 7, 8, 9});
+    // The selection stays: it is what the user is now alone with.
+    CHECK(Selected(selection) == std::vector<u32>{2, 3, 4});
+
+    // Isolating with nothing selected would hide the whole model, so it does
+    // nothing at all.
+    edit::NodeViewOptions fresh;
+    edit::NodeSelection none;
+    edit::IsolateSelected(tree, fresh, none);
+    CHECK(fresh.hidden.Empty());
+}
+
+TEST_CASE("the kind filter has one chokepoint", "[commands]") {
+    edit::NodeViewOptions view;
+    // Every kind answers through its group, and every group through the view's
+    // own toggle — so the menu, the wheel's Show ring and `Selectable` cannot
+    // disagree about what is shown.
+    for (u32 k = 0; k < static_cast<u32>(wem::NodeKind::Count); ++k) {
+        const auto kind = static_cast<wem::NodeKind>(k);
+        const edit::NodeKindGroup group = edit::GroupOf(kind);
+        CHECK(edit::KindVisible(view, kind));
+        edit::SetGroupShown(view, group, false);
+        CHECK_FALSE(edit::GroupShown(view, group));
+        CHECK_FALSE(edit::KindVisible(view, kind));
+        edit::SetGroupShown(view, group, true);
+    }
+    // The seven emitter kinds are one row, as the Display group draws them.
+    CHECK(edit::GroupOf(wem::NodeKind::Wc3ParticleEmitter2) == edit::NodeKindGroup::Emitters);
+    CHECK(edit::GroupOf(wem::NodeKind::Sc2RibbonEmitter) == edit::NodeKindGroup::Emitters);
+}

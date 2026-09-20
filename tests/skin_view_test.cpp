@@ -410,3 +410,70 @@ TEST_CASE("a row shows the file's value where it differs", "[skin_view]") {
         total += row.written;
     CHECK(total == Catch::Approx(1.0f).margin(2.0f / 255.0f));
 }
+
+// ---- The per-mesh reuse ----------------------------------------------------------
+
+TEST_CASE("a refresh re-exports the mesh that moved and no other", "[skin_view]") {
+    // `SkinFrameState::Refresh` runs on every generation change, and a live
+    // weight gesture bumps that every frame — so an unchanged mesh must not be
+    // re-exported, and a changed one must not be served from the cache. A
+    // stale answer would pass every other case in this file, which is why the
+    // claim is held against a FRESH full read rather than against itself.
+    wem::Document document = Import(MakeMdx({Quad(0.0f, 0), Quad(10.0f, 1)}, 2));
+    wem::Model& model = document.models.front();
+
+    edit::WrittenSkins skins;
+    edit::RefreshWrittenSkins(skins, document, 0, wem::ProfileId::Wc3Classic, std::nullopt);
+    REQUIRE(skins.meshes.size() == 2u);
+    REQUIRE(skins.prints.size() == 2u);
+    const u64 printBefore0 = skins.prints[0];
+    const u64 printBefore1 = skins.prints[1];
+
+    // Nothing moved: both fingerprints stand, and both readings still equal a
+    // fresh one.
+    edit::RefreshWrittenSkins(skins, document, 0, wem::ProfileId::Wc3Classic, std::nullopt);
+    CHECK(skins.prints[0] == printBefore0);
+    CHECK(skins.prints[1] == printBefore1);
+
+    // One mesh moves.
+    SetVertex(model.meshes[1], 0, {{0, 0.5f}, {1, 0.5f}});
+    edit::RefreshWrittenSkins(skins, document, 0, wem::ProfileId::Wc3Classic, std::nullopt);
+    CHECK(skins.prints[0] == printBefore0);
+    CHECK(skins.prints[1] != printBefore1);
+
+    const edit::WrittenSkins fresh =
+        edit::ReadWrittenSkins(document, 0, wem::ProfileId::Wc3Classic);
+    REQUIRE(fresh.meshes.size() == skins.meshes.size());
+    for (u32 mesh = 0; mesh < 2; ++mesh) {
+        REQUIRE(fresh.meshes[mesh].geosets.size() == skins.meshes[mesh].geosets.size());
+        for (u32 g = 0; g < fresh.meshes[mesh].geosets.size(); ++g) {
+            const wem::WrittenGeosetSkin& a = fresh.meshes[mesh].geosets[g];
+            const wem::WrittenGeosetSkin& b = skins.meshes[mesh].geosets[g];
+            REQUIRE(a.influences.size() == b.influences.size());
+            for (u32 v = 0; v < a.influences.size(); ++v) {
+                REQUIRE(a.influences[v].size() == b.influences[v].size());
+                for (u32 k = 0; k < a.influences[v].size(); ++k) {
+                    CHECK(a.influences[v][k].node == b.influences[v][k].node);
+                    CHECK(a.influences[v][k].weight ==
+                          Catch::Approx(b.influences[v][k].weight));
+                }
+            }
+        }
+    }
+
+    // A classic PIN is not a weight, and `writtenSkin` reads it: it has to move
+    // the fingerprint too, or a pin would never show.
+    const std::span<u16> pins = model.meshes[0].attributes.getOrCreate<u16>(
+        wem::geom::names::kClassicBones, wem::geom::Domain::Vertex, wem::geom::AttrType::U16);
+    REQUIRE(pins.size() == 4u);
+    pins[0] = 1;
+    edit::RefreshWrittenSkins(skins, document, 0, wem::ProfileId::Wc3Classic, std::nullopt);
+    CHECK(skins.prints[0] != printBefore0);
+
+    // And the other profile is a different FILE, so nothing is reused across it.
+    edit::WrittenSkins other = skins;
+    edit::RefreshWrittenSkins(other, document, 0, wem::ProfileId::Wc3Reforged,
+                              wem::ProfileId::Wc3Reforged);
+    CHECK_FALSE(other.classic);
+    CHECK(skins.classic);
+}

@@ -56,4 +56,16 @@ TimelineRows TimelineRowHeights();
 /// below it, the rail beside it and the inspector opposite.
 Rect ViewportRect(const ViewerApp& app);
 
+/// Point the free camera at a RENDER-space box and pull it back far enough that
+/// the box's sphere fills the narrower of the view's two angles: 3ds Max's Zoom
+/// Extents Selected, which every workspace's Z key and the node wheel's two
+/// Frame sectors mean. A model camera preset is dropped first, since the free
+/// camera is what moves (C31), and an empty box (`lo > hi` on any axis) does
+/// nothing.
+///
+/// Here rather than in each overlay because three of them ask for it, and a
+/// fourth that solved the field of view its own way would frame differently
+/// from the other three.
+void FrameWorldBounds(ViewerApp& app, const Vector3f& lo, const Vector3f& hi);
+
 } // namespace whiteout::flakes::ui

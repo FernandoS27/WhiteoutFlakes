@@ -21,6 +21,7 @@
 
 #include "edit/anim_edits.h"
 #include "edit/edit_step.h"
+#include "edit/skin_pose.h"
 #include "edit/material_preview.h"
 #include "edit/node_edits.h"
 #include "whiteout/flakes/types.h"
@@ -29,6 +30,7 @@
 #include <whiteout/models/wem/profile.h>
 #include <whiteout/models/wem/skinning/points.h>
 
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -202,6 +204,19 @@ struct NodeViewOptions {
     /// answers.
     bool xray = false;
     f32 markerScale = 1.0f;
+    /// The nodes the view hides and the ones it freezes
+    /// (EDIT_MODE_WHEEL_PLAN.md §3.1, §3.2). Hidden is not drawn and not
+    /// pickable; frozen is drawn grey and not pickable. View state, like every
+    /// other field here: not journalled, not saved, not exported — and per tab,
+    /// because a model that saved "hidden" would export a rig the game cannot
+    /// see.
+    ///
+    /// `IndexSelection` for its sorted `Contains`, `Remap` and `Prune`, which
+    /// is all either needs; `Primary()` is meaningless for both and is never
+    /// read. They follow a renumbering where the selection does
+    /// (`EditSession::FollowNodeIndices`).
+    IndexSelection hidden;
+    IndexSelection frozen;
 };
 
 enum class TransformSpace : u8 { Local, Parent, World };
@@ -334,6 +349,14 @@ public:
     const TransformOptions& Gizmo() const {
         return transform_;
     }
+    /// Where the Skin workspace's pose comes from (§11.1). Session state, not
+    /// the document's: moving to another pose is never journalled.
+    PoseStripState& PoseStrip() {
+        return poseStrip_;
+    }
+    const PoseStripState& PoseStrip() const {
+        return poseStrip_;
+    }
     /// The Skin workspace's selection, what it shows, and the bone its heat
     /// follows (EDIT_MODE_SKIN_DESIGN.md §3.1). The primary bone is a node
     /// index and follows `Numbering()` as the node selection does.
@@ -464,6 +487,12 @@ public:
     /// Remove the selected nodes as one entry (`RemoveNodes`). The selection is
     /// renumbered past them; undo selects them again, where they were.
     bool RemoveSelected();
+    /// Copy the selected nodes as one entry (`CopyNodes`), optionally mirrored
+    /// across the model-space plane whose normal is @p mirror
+    /// (EDIT_MODE_WHEEL_PLAN.md §4). The NEW nodes are selected afterwards and
+    /// the primary is the copy of the old primary, so the gizmo lands on what
+    /// was just made; undo drops them through the prune that is already there.
+    bool CopySelected(std::optional<MirrorAxis> mirror);
     /// Link the selected nodes to @p parent as one entry (`LinkNodes`). The
     /// selection stays on the same nodes, renumbered with them when the link
     /// reorders the tree.
@@ -488,10 +517,17 @@ public:
     }
 
 private:
-    /// The primary bone through a node remap (old -> new, `kInvalidNode` for
-    /// gone), and dropped when it is past the tree. It follows `Numbering()` as
-    /// the node selection does (EDIT_MODE_SKIN_DESIGN.md §3.1).
-    void FollowPrimaryBone(const std::vector<u32>& remap);
+    /// Every set of node indices the session holds, through a node remap (old
+    /// -> new, `kInvalidNode` for gone): the selection, the Skin workspace's
+    /// primary bone (EDIT_MODE_SKIN_DESIGN.md §3.1) and the view's hidden and
+    /// frozen sets (EDIT_MODE_WHEEL_PLAN.md §3.6).
+    ///
+    /// One call rather than one line per set, so a fifth set cannot be added
+    /// and forgotten at one of the three sites that renumber.
+    void FollowNodeIndices(const std::vector<u32>& remap);
+    /// The same three sites' other half: drop every index the tree no longer
+    /// has, which is what undoing a creation leaves behind.
+    void PruneNodeIndices(u32 count);
     /// §10.2's rules for the material selection, after @p step went forward
     /// (a commit or a redo) or back (an undo).
     void FollowMaterials(const EditStep& step, bool forward);
@@ -513,6 +549,7 @@ private:
     MeshViewOptions meshView_;
     SkinSelection skinPicks_;
     SkinViewOptions skinView_;
+    PoseStripState poseStrip_;
     u32 primaryBone_ = ::whiteout::models::wem::kInvalidNode;
     /// The point tables and the mesh numbering they were built at. Mutable
     /// because they are a cache of what the document already says, and `Points`

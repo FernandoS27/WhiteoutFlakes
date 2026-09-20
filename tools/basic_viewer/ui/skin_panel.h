@@ -37,6 +37,8 @@ public:
 private:
     void BuildBones();
     void BuildWeights();
+    /// What the last command did: written, locked and refused (§5.4, §6.1).
+    void BuildStatus();
     void BuildProblems();
 
     UiContext& ctx_;

@@ -23,6 +23,7 @@
 #include "ui/skin_panel.h"
 #include "ui/node_list_window.h"
 #include "ui/node_overlay.h"
+#include "ui/node_wheel.h"
 #include "ui/node_panel.h"
 #include "ui/open_dialog.h"
 #include "ui/settings_window.h"
@@ -125,6 +126,10 @@ private:
     NodeInspector nodeInspector_;
     /// Select from List, which the Selection group opens.
     NodeListWindow nodeList_;
+    /// The node wheel (EDIT_MODE_WHEEL_PLAN.md): a quick right click in the
+    /// view. After the overlay, whose own right click — Create's cancel,
+    /// Link's pick — comes first (§1).
+    NodeWheel nodeWheel_;
     /// The Materials workspace's right-edge panel, in the inspector's frame.
     MaterialPanel materialPanel_;
     /// The Animations workspace: its right-edge panel and the timeline under

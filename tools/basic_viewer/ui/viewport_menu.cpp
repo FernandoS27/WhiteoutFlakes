@@ -4,6 +4,7 @@
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
 #include "edit/edit_space.h"
+#include "edit/node_commands.h"
 #include "edit/node_create.h"
 #include "edit/node_edits.h"
 #include "imgui_ribbon.h"
@@ -583,6 +584,15 @@ void ViewportMenu::BuildNodes() {
     ImGui::Checkbox(i18n::tr("edit.show.collision"), &view.showCollision);
     ImGui::Separator();
     ImGui::Checkbox(i18n::tr("edit.show.labels"), &view.showLabels);
+    // The view's per-node sets (EDIT_MODE_WHEEL_PLAN.md §3), which the wheel
+    // fills and which would otherwise have no way out but the wheel: a rig with
+    // every node hidden has nothing left to right-click on.
+    ImGui::Separator();
+    if (ImGui::MenuItem(i18n::tr("edit.wheel.unhide_all"), "Ctrl+H", false,
+                        !view.hidden.Empty()))
+        edit::UnhideAll(view);
+    if (ImGui::MenuItem(i18n::tr("edit.wheel.unfreeze_all"), nullptr, false, !view.frozen.Empty()))
+        edit::UnfreezeAll(view);
 }
 
 void ViewportMenu::BuildGraphics() {

@@ -74,7 +74,12 @@ std::span<const CreateStep> StepsOf(CreateTool tool);
 /// "Bone01", "Collision Box02", … — the first one no node already answers to.
 /// An attachment takes the first Warcraft III attachment point nothing claims
 /// yet ("Origin Ref", "Overhead Ref", …), since the game finds one by name.
+/// Through `UniqueNodeName` (node_edits.h), which Copy uses too.
 std::string DefaultNodeName(CreateTool tool, const wem::NodeTree& tree);
+
+/// The localisation key naming @p tool — the Create panel's buttons and the
+/// wheel's Create ring read the same one.
+const char* CreateToolNameKey(CreateTool tool);
 
 /// The plane a creation is drawn on, through @p origin: the ground — level,
 /// square to the model's Z — as 3ds Max's perspective view draws on its home

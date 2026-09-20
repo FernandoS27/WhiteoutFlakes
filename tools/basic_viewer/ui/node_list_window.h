@@ -38,6 +38,11 @@ public:
 
 private:
     void BuildRow(const edit::wem::NodeTree& tree, u32 node);
+    /// The eye and the padlock at the end of a row, for a node the view hides
+    /// or freezes (EDIT_MODE_WHEEL_PLAN.md §3). Clicking one clears that state
+    /// for that node, which is the only per-node way back — the wheel's Unhide
+    /// All and Unfreeze All take the lot.
+    void BuildStateMarks(u32 node);
 
     UiContext& ctx_;
     bool open_ = false;

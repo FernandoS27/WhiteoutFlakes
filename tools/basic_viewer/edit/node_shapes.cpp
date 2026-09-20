@@ -20,6 +20,9 @@ constexpr u32 kSelected = Rgba(255, 150, 40, 255);
 constexpr u32 kHovered = Rgba(255, 242, 170, 255);
 constexpr u32 kSelectedHovered = Rgba(255, 194, 96, 255);
 constexpr u32 kLink = Rgba(150, 152, 162, 210);
+/// A frozen node (EDIT_MODE_WHEEL_PLAN.md §3.2): 3ds Max's flat grey, dark
+/// enough that a frozen rig reads as scenery rather than as a dimmed selection.
+constexpr u32 kFrozen = Rgba(118, 120, 126, 235);
 
 Vector4f ToColor(u32 rgba) {
     const auto ch = [rgba](i32 shift) {
@@ -491,7 +494,9 @@ u32 NodeKindColorRgba(const wem::Node& node) {
     return Rgba(200, 200, 200, 235);
 }
 
-u32 NodeStateColorRgba(const wem::Node& node, bool selected, bool hovered) {
+u32 NodeStateColorRgba(const wem::Node& node, bool selected, bool hovered, bool frozen) {
+    if (frozen)
+        return kFrozen;
     u32 color = NodeKindColorRgba(node);
     if (selected && hovered)
         color = kSelectedHovered;
@@ -517,8 +522,8 @@ void BuildNodeShapes(const wem::NodeTree& tree, std::span<const NodeShapeFrame> 
             continue;
         const wem::Node& node = tree.nodes[i];
         const bool selected = selection.Contains(i);
-        const Pen pen{&out, ToColor(NodeStateColorRgba(node, selected, hovered == i)), occludable,
-                      nullptr, i};
+        const Pen pen{&out, ToColor(NodeStateColorRgba(node, selected, hovered == i, here.frozen)),
+                      occludable, nullptr, i};
         // The same pen, keeping a copy for the picker. A bone draws with the
         // plain one: its fin is the link test's (see the header).
         Pen body = pen;
@@ -535,7 +540,8 @@ void BuildNodeShapes(const wem::NodeTree& tree, std::span<const NodeShapeFrame> 
             if (node.kind == wem::NodeKind::Bone)
                 Octahedron(pen, from, to, unit);
             else
-                out.AddLine(from, to, ToColor(selected ? kSelected : kLink), occludable);
+                out.AddLine(from, to, ToColor(here.frozen ? kFrozen : selected ? kSelected : kLink),
+                            occludable);
         }
 
         switch (node.kind) {

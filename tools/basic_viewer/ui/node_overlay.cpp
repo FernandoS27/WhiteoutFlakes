@@ -6,6 +6,7 @@
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
 #include "edit/edit_space.h"
+#include "edit/node_commands.h"
 #include "edit/node_pick.h"
 #include "edit/node_shapes.h"
 #include "imgui_gizmo.h"
@@ -17,6 +18,7 @@
 #include "renderer/scene_manager.h"
 #include "ui/node_glyphs.h"
 #include "ui/ui_context.h"
+#include "ui/ui_layout.h"
 #include "ui/ui_metrics.h"
 #include "whiteout/flakes/util/coordinate_system.h"
 
@@ -26,6 +28,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <limits>
 #include <utility>
 #include <variant>
 
@@ -50,36 +53,6 @@ constexpr ImU32 kMarqueeFill = IM_COL32(255, 200, 90, 40);
 constexpr ImU32 kRefused = IM_COL32(255, 115, 90, 255);
 constexpr ImU32 kHintPlate = IM_COL32(18, 22, 28, 215);
 
-
-bool KindVisible(const edit::NodeViewOptions& view, wem::NodeKind kind) {
-    switch (kind) {
-    case wem::NodeKind::Bone:
-        return view.showBones;
-    case wem::NodeKind::Helper:
-        return view.showHelpers;
-    case wem::NodeKind::Attachment:
-        return view.showAttachments;
-    case wem::NodeKind::Light:
-        return view.showLights;
-    case wem::NodeKind::Camera:
-        return view.showCameras;
-    case wem::NodeKind::ParticleEmitter:
-    case wem::NodeKind::RibbonEmitter:
-    case wem::NodeKind::Wc3ParticleEmitter1:
-    case wem::NodeKind::Wc3ParticleEmitter2:
-    case wem::NodeKind::Wc3RibbonEmitter:
-    case wem::NodeKind::Sc2ParticleEmitter:
-    case wem::NodeKind::Sc2RibbonEmitter:
-        return view.showEmitters;
-    case wem::NodeKind::Event:
-        return view.showEvents;
-    case wem::NodeKind::CollisionShape:
-        return view.showCollision;
-    case wem::NodeKind::Count:
-        break;
-    }
-    return true;
-}
 
 /// A light or an emitter sitting on a bone wins a tie, because the bone is
 /// reachable everywhere along its link and they are only reachable here.
@@ -233,7 +206,7 @@ void NodeOverlay::Project(const wem::NodeTree& tree, const model::Actor& actor) 
                                       ui::kNodeMarkerPixels * std::max(view.markerScale, 0.1f)),
             1e-4f);
         point.onScreen = tools::WorldToScreen(camera_, point.world, &point.screen, &point.depth);
-        point.visible = KindVisible(view, node.kind);
+        point.visible = edit::KindVisible(view, node.kind) && !view.hidden.Contains(i);
         byNode_[i] = static_cast<u32>(points_.size());
         points_.push_back(point);
     }
@@ -248,7 +221,9 @@ void NodeOverlay::Project(const wem::NodeTree& tree, const model::Actor& actor) 
         pick.screen = point.screen;
         pick.depth = point.depth;
         pick.priority = KindPriority(tree.nodes[point.node].kind);
-        pick.pickable = point.onScreen && point.visible;
+        // A FROZEN node is drawn — greyed — and cannot be picked (§3.2); a
+        // hidden one is already out through `visible`.
+        pick.pickable = point.onScreen && point.visible && !view.frozen.Contains(point.node);
         const u32 parent = tree.nodes[point.node].parent;
         pick.parentSlot = parent < tree.size() ? byNode_[parent] : edit::kNoPick;
         // A bone is clickable across the fin that is drawn for it, which is the
@@ -299,7 +274,8 @@ void NodeOverlay::DrawMarkers(ImDrawList* dl, const wem::NodeTree& tree,
         const NodePoint& point = points_[index];
         const wem::Node& node = tree.nodes[point.node];
         const bool isSelected = selection.Contains(point.node);
-        const ImU32 col = edit::NodeStateColorRgba(node, isSelected, hovered_ == point.node);
+        const ImU32 col = edit::NodeStateColorRgba(node, isSelected, hovered_ == point.node,
+                                                   view.frozen.Contains(point.node));
 
         const ImVec2 c = point.screen;
         // Bones, helpers, attachments, collision shapes, cameras and the two
@@ -340,6 +316,7 @@ void NodeOverlay::SubmitShapes(const wem::NodeTree& tree, const edit::EditSessio
         frame.frame = point.frame;
         frame.unit = point.unit;
         frame.visible = point.visible;
+        frame.frozen = view.frozen.Contains(point.node);
         shapeFrames_.push_back(frame);
     }
     bodyEdges_.clear();
@@ -355,6 +332,11 @@ void NodeOverlay::SubmitShapes(const wem::NodeTree& tree, const edit::EditSessio
     bodyPicks_.clear();
     bodyPicks_.reserve(bodyEdges_.size());
     for (const edit::NodeBodyEdge& edge : bodyEdges_) {
+        // A frozen collider is still drawn, so its wireframe is still here —
+        // and it must not be clickable (§3.2). The markers' own filter is on
+        // `pick.pickable`; a body has no such field, so it is dropped.
+        if (view.frozen.Contains(edge.node))
+            continue;
         edit::PickSegment pick;
         pick.node = edge.node;
         if (tools::WorldToScreen(camera_, edge.a, &pick.a) &&
@@ -921,6 +903,73 @@ void NodeOverlay::PickParent(ImDrawList* dl, wem::NodeTree& tree, edit::EditSess
     }
 }
 
+// ---- Framing ----------------------------------------------------------------
+
+void NodeOverlay::FrameSelection() {
+    const edit::EditSession* session = ctx_.app.Edit().Session();
+    if (!session)
+        return;
+    // Nothing selected frames the lot, as the Mesh workspace's Z does.
+    if (session->Selection().Empty())
+        FrameAll();
+    else
+        FrameNodes(session->Selection().Nodes());
+}
+
+void NodeOverlay::FrameAll() {
+    const edit::EditSession* session = ctx_.app.Edit().Session();
+    const wem::NodeTree* tree = session ? session->Nodes() : nullptr;
+    if (!tree)
+        return;
+    // What the view SHOWS: a rig whose bones are hidden frames on what is left,
+    // which is the answer a user who has just hidden something expects.
+    std::vector<u32> shown;
+    for (u32 i = 0; i < tree->size(); ++i)
+        if (edit::KindVisible(session->View(), tree->nodes[i].kind) &&
+            !session->View().hidden.Contains(i))
+            shown.push_back(i);
+    FrameNodes(shown);
+}
+
+void NodeOverlay::FrameNodes(const std::vector<u32>& nodes) {
+    ViewerApp& app = ctx_.app;
+    const edit::EditSession* session = app.Edit().Session();
+    const wem::NodeTree* tree = session ? session->Nodes() : nullptr;
+    const model::Actor* actor = app.Playback().FocusActor();
+    if (!tree || !actor || nodes.empty())
+        return;
+    const Matrix44f toRender = edit::DocumentToRender(actor->worldTransform, actor->worldScale,
+                                                      session->Document().space);
+    constexpr f32 kBig = std::numeric_limits<f32>::max();
+    Vector3f lo{kBig, kBig, kBig};
+    Vector3f hi = -lo;
+    Vector3f allLo = lo;
+    Vector3f allHi = hi;
+    bool any = false;
+    const auto grow = [](Vector3f& low, Vector3f& high, const Vector3f& p) {
+        low = Vector3f{std::min(low.x, p.x), std::min(low.y, p.y), std::min(low.z, p.z)};
+        high = Vector3f{std::max(high.x, p.x), std::max(high.y, p.y), std::max(high.z, p.z)};
+    };
+    for (u32 i = 0; i < tree->size(); ++i)
+        grow(allLo, allHi, RowOf(wem::ToMatrix(tree->worldBind(i)) * toRender, 3));
+    for (const u32 node : nodes) {
+        if (node >= tree->size())
+            continue;
+        grow(lo, hi, RowOf(wem::ToMatrix(tree->worldBind(node)) * toRender, 3));
+        any = true;
+    }
+    if (!any)
+        return;
+    // A node is a point, and a chain of them is a line: the box is empty on at
+    // least one axis whatever is framed. Padding by a fraction of the WHOLE rig
+    // is what makes framing one bone land where framing a handful of them does,
+    // instead of at the camera's minimum distance.
+    const f32 pad = std::max(0.05f * (allHi - allLo).length(), 1e-3f);
+    lo = Vector3f{lo.x - pad, lo.y - pad, lo.z - pad};
+    hi = Vector3f{hi.x + pad, hi.y + pad, hi.z + pad};
+    ui::FrameWorldBounds(app, lo, hi);
+}
+
 // ---- The frame --------------------------------------------------------------
 
 void NodeOverlay::Build() {
@@ -971,6 +1020,7 @@ void NodeOverlay::Build() {
         bodyPicks_.clear();
         poseKey_ = {};
         animating_ = false;
+        blockedByHost_ = false;
         return;
     }
     // Animations keys instead of editing the rest, and has no Create and no
@@ -1006,7 +1056,8 @@ void NodeOverlay::Build() {
     // the camera's anyway. Orbit (right), pan (middle) and the wheel are never
     // claimed at all, which is why the camera is still fully usable from inside
     // a selection (§7.1).
-    const bool blocked = io.WantCaptureMouse || io.KeyAlt;
+    const bool blocked = io.WantCaptureMouse || io.KeyAlt || blockedByHost_;
+    blockedByHost_ = false;
 
     // Create first: a click can finish a node, and the node in hand is drawn
     // where this frame's pointer put it.

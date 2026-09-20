@@ -1,0 +1,114 @@
+#pragma once
+
+// ============================================================================
+// The node wheel (EDIT_MODE_WHEEL_PLAN.md): a Maya-style marking menu over the
+// 3D view, opened by a quick RIGHT CLICK — press and release without moving.
+// A right DRAG is still the orbit camera and never opens it.
+//
+// Which ring the user gets is decided the moment it opens, from whether
+// anything is selected, and does not change while it is up (§2): a ring that
+// rearranged itself under the pointer because a command emptied the selection
+// would be a menu nobody can aim at.
+//
+// The drawing is `tools::imgui_wheel`'s and the commands are
+// `edit::node_commands`' — this file is the wiring: when it opens, what goes in
+// each sector for this workspace, and what a chosen sector runs.
+//
+// It is an undecorated ImGui popup, which is not decoration-avoidance for its
+// own sake: a popup closes on Esc and on a click outside, takes
+// `WantCaptureMouse` — which stands the orbit camera down AND is what the node
+// overlay reads as `blocked`, so the click that fires a sector cannot also land
+// on a marker behind it — and can be held open by the `--ui-shot` harness the
+// way `ViewportMenu` already is.
+// ============================================================================
+
+#include "edit/node_commands.h"
+#include "edit/node_edits.h"
+#include "imgui_wheel.h"
+#include "whiteout/flakes/types.h"
+
+#include <optional>
+#include <vector>
+
+namespace whiteout::flakes {
+
+class NodeOverlay;
+class NodeListWindow;
+struct UiContext;
+
+class NodeWheel {
+public:
+    NodeWheel(UiContext& ctx, NodeOverlay& overlay, NodeListWindow& list);
+
+    /// One frame, after the node overlay: it reads the overlay's own claim on
+    /// the right button (Create's cancel, Link's pick) and is last in that
+    /// queue (§1). Draws nothing outside the Nodes and Animations workspaces.
+    void Build();
+
+    /// Whether the ring was up at the end of the last frame. The overlay is
+    /// built BEFORE the wheel and reads this: the popup's own
+    /// `WantCaptureMouse` covers the ring, but a click OUTSIDE it dismisses the
+    /// wheel, and that click must not also pick whatever marker it landed on.
+    /// One frame late, which is the lag the whole arbitration already has
+    /// (EDIT_MODE_DESIGN.md §7.1) and is what makes the dismissing click land
+    /// on nothing.
+    bool IsOpen() const {
+        return open_;
+    }
+
+    /// The `--ui-shot` harness has no pointer: open the wheel at the middle of
+    /// the view, on @p emptyRing's ring, with @p submenu open under it. The
+    /// request STAYS set, because a window appearing takes focus and closes
+    /// popups and the harness asks once (`ViewportMenu::HoldOpenForShot`).
+    enum class ShotSubmenu { None, Copy };
+    void HoldOpenForShot(bool emptyRing, ShotSubmenu submenu = ShotSubmenu::None) {
+        shotHold_ = true;
+        shotEmpty_ = emptyRing;
+        shotSubmenu_ = submenu;
+    }
+
+    /// Which ring is up, and which second ring is open over it.
+    enum class Ring : u8 { Selection, Empty };
+    /// A sector that opens another ring rather than firing. One per submenu the
+    /// two rings offer, so a chosen index is a command or one of these and
+    /// never both.
+    enum class Submenu : u8 { None, Copy, SelectByKind, Create, Show };
+
+    /// What one sector or row does when it fires. Public because the drawing
+    /// takes the items alone and the ids stay here beside them.
+    struct Command {
+        tools::WheelItem item;
+        /// `Submenu::None` runs @ref Run with this id; anything else opens that
+        /// second ring.
+        Submenu opens = Submenu::None;
+        u32 id = 0;
+    };
+
+private:
+    void BuildRing(Ring ring, std::vector<Command>& out, i32& sectors) const;
+    void BuildSubmenu(Submenu submenu, std::vector<Command>& out, i32& sectors) const;
+    /// Run @p id of the ring or submenu it came from. Closes the wheel.
+    void Run(Submenu from, u32 id);
+
+    /// Whether a structural edit is offered here at all: Copy, Delete and Link
+    /// are Nodes-only, because Animations already gets the ribbon's Selection
+    /// group without Delete (C4). Absent rather than dimmed — a sector that can
+    /// never fire in this workspace is noise.
+    bool StructuralEdits() const;
+
+    UiContext& ctx_;
+    NodeOverlay& overlay_;
+    NodeListWindow& list_;
+    bool open_ = false;
+    Ring ring_ = Ring::Selection;
+    Submenu submenu_ = Submenu::None;
+    ImVec2 centre_{0, 0};
+    /// The buffer the wheel was opened on, so one opened on one document tab
+    /// cannot fire on the next one's tree.
+    const edit::EditSession* session_ = nullptr;
+    bool shotHold_ = false;
+    bool shotEmpty_ = false;
+    ShotSubmenu shotSubmenu_ = ShotSubmenu::None;
+};
+
+} // namespace whiteout::flakes

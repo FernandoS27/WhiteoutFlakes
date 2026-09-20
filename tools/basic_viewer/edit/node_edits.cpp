@@ -401,6 +401,220 @@ NodeAddEdit AddNode(NodeTree& tree, Node node) {
     return edit;
 }
 
+// ---- Naming -----------------------------------------------------------------
+
+bool NodeNameTaken(const NodeTree& tree, std::string_view name) {
+    for (const Node& node : tree.nodes)
+        if (node.name == name)
+            return true;
+    return false;
+}
+
+std::span<const char* const> AttachmentPointNames() {
+    static constexpr const char* kPoints[] = {
+        "Origin Ref",     "Overhead Ref",  "Head Ref",       "Chest Ref", "Hand Left Ref",
+        "Hand Right Ref", "Foot Left Ref", "Foot Right Ref", "Weapon Ref",
+    };
+    return std::span<const char* const>(kPoints, std::size(kPoints));
+}
+
+std::string UniqueNodeName(const NodeTree& tree, std::string_view stem) {
+    // The trailing digits are the counter, so a copy of "Bone07" starts looking
+    // at "Bone08" rather than at "Bone0701".
+    usize digits = stem.size();
+    while (digits > 0 && stem[digits - 1] >= '0' && stem[digits - 1] <= '9')
+        --digits;
+    const std::string base(stem.substr(0, digits));
+    const std::string_view counter = stem.substr(digits);
+    u32 next = 1;
+    usize width = 2;
+    if (!counter.empty()) {
+        width = counter.size();
+        u64 value = 0;
+        for (const char c : counter)
+            value = std::min<u64>(value * 10 + static_cast<u64>(c - '0'), 1000000);
+        next = static_cast<u32>(value) + 1;
+    }
+    for (u32 n = next; n < next + 100000; ++n) {
+        char tail[24];
+        std::snprintf(tail, sizeof(tail), "%0*u", static_cast<i32>(width), n);
+        // C2: 79 bytes, and the STEM gives way — the counter is what makes the
+        // name unique, so trimming that would defeat the loop.
+        const usize used = std::strlen(tail);
+        const usize room = kMaxNodeNameBytes > used ? kMaxNodeNameBytes - used : 0;
+        std::string name = base.substr(0, std::min(base.size(), room)) + tail;
+        if (!NodeNameTaken(tree, name))
+            return name;
+    }
+    return base.substr(0, std::min<usize>(base.size(), kMaxNodeNameBytes));
+}
+
+// ---- Copying ----------------------------------------------------------------
+
+wem::Transform MirroredTransform(const wem::Transform& transform, MirrorAxis axis) {
+    // C1: a TRS cannot hold a reflection, so the reflection is applied to the
+    // COMPONENTS. Conjugating a rotation by the reflection — S R S — is a proper
+    // rotation again, and on the quaternion that is "keep w and the axis's own
+    // component, negate the other two".
+    const u32 k = static_cast<u32>(axis);
+    wem::Transform out = transform;
+    out.translation.data[k] = -out.translation.data[k];
+    for (u32 c = 0; c < 3; ++c)
+        if (c != k)
+            out.rotation.data[c] = -out.rotation.data[c];
+    return out;
+}
+
+namespace {
+
+/// The reflection as a matrix, for the one value a TRS cannot carry: a shipped
+/// `PoseStorage::Matrix` bind, whose shear has to survive the mirror exactly.
+Matrix44f ReflectionMatrix(MirrorAxis axis) {
+    Matrix44f m = Matrix44f::identity();
+    m.data[static_cast<u32>(axis)][static_cast<u32>(axis)] = -1.0f;
+    return m;
+}
+
+Vector3f MirroredPoint(const Vector3f& point, MirrorAxis axis) {
+    Vector3f out = point;
+    out.data[static_cast<u32>(axis)] = -out.data[static_cast<u32>(axis)];
+    return out;
+}
+
+/// EDIT_MODE_WHEEL_PLAN.md §4.2's table: the payload values that are in MODEL
+/// space and therefore ride the mirror, and nothing else.
+///
+/// A collision shape's vertices arrive from MDX `CLID` as absolute model-space
+/// points (mdx_converter), so a box's two corners mirror the way the sphere's
+/// centre does — and swap per axis, or the box comes out inside out. A radius, a
+/// capsule's height and every emitter's own extent are sizes about the node and
+/// are copied verbatim.
+void MirrorPayload(wem::NodePayload& payload, MirrorAxis axis) {
+    if (auto* collision = std::get_if<wem::CollisionPayload>(&payload)) {
+        wem::CollisionShapeDesc& shape = collision->shape;
+        shape.sphere.center = MirroredPoint(shape.sphere.center, axis);
+        const Vector3f lo = MirroredPoint(shape.box.minimum, axis);
+        const Vector3f hi = MirroredPoint(shape.box.maximum, axis);
+        shape.box.minimum =
+            Vector3f{std::min(lo.x, hi.x), std::min(lo.y, hi.y), std::min(lo.z, hi.z)};
+        shape.box.maximum =
+            Vector3f{std::max(lo.x, hi.x), std::max(lo.y, hi.y), std::max(lo.z, hi.z)};
+        return;
+    }
+    if (auto* camera = std::get_if<wem::CameraPayload>(&payload))
+        camera->target = MirroredPoint(camera->target, axis);
+}
+
+/// A copied node's bind poses. A MODEL-space row is the mirrored value exactly,
+/// including a `Matrix` row's shear, which `S M S` carries and a TRS could not.
+/// A `ParentRelative` row tracks the local, which is the rule WEM's own removal
+/// recompose already follows (`remove.cpp`).
+void MirrorPoses(NodeTree& tree, u32 node, MirrorAxis axis) {
+    Node& self = tree.nodes[node];
+    if (self.poses.empty() && self.poseMatrices.empty())
+        return;
+    const Matrix44f reflect = ReflectionMatrix(axis);
+    for (usize i = 0; i < tree.poseSchema.size(); ++i) {
+        const wem::PoseSchema& row = tree.poseSchema[i];
+        if (row.space == PoseSpace::ParentRelative) {
+            if (i < self.poses.size())
+                self.poses[i] = row.inverse ? wem::Inverse(self.local) : self.local;
+            if (row.storage == PoseStorage::Matrix && i < self.poseMatrices.size() &&
+                i < self.poses.size())
+                self.poseMatrices[i] = wem::ToMatrix(self.poses[i]);
+            continue;
+        }
+        if (row.storage == PoseStorage::Matrix && i < self.poseMatrices.size()) {
+            self.poseMatrices[i] = reflect * self.poseMatrices[i] * reflect;
+            if (i < self.poses.size())
+                self.poses[i] = wem::FromMatrix(self.poseMatrices[i]);
+            continue;
+        }
+        // An inverse bind mirrors the same way its forward value does:
+        // `inverse(S P S) == S inverse(P) S`.
+        if (i < self.poses.size())
+            self.poses[i] = MirroredTransform(self.poses[i], axis);
+    }
+}
+
+/// §4.3: a name no node answers to, at most 79 bytes.
+///
+/// 1. Mirrored, and the name carries an L/R token: the swap, if it is free.
+/// 2. An attachment: the first Warcraft III point nothing claims, because the
+///    game finds one by name.
+/// 3. Otherwise: the source name with its trailing digits bumped.
+std::string CopyName(const NodeTree& tree, const Node& copy, bool mirrored) {
+    if (mirrored) {
+        const std::string swapped = wem::skinning::MirroredName(copy.name);
+        if (!swapped.empty() && swapped.size() <= kMaxNodeNameBytes &&
+            !NodeNameTaken(tree, swapped))
+            return swapped;
+    }
+    if (copy.kind == wem::NodeKind::Attachment)
+        for (const char* point : AttachmentPointNames())
+            if (!NodeNameTaken(tree, point))
+                return point;
+    return UniqueNodeName(tree, copy.name);
+}
+
+} // namespace
+
+NodeCopyEdit CopyNodes(NodeTree& tree, const std::vector<u32>& nodes,
+                       std::optional<MirrorAxis> mirror) {
+    NodeCopyEdit edit;
+    std::vector<u32> sources;
+    sources.reserve(nodes.size());
+    for (const u32 node : nodes)
+        if (node < tree.size())
+            sources.push_back(node);
+    std::sort(sources.begin(), sources.end());
+    sources.erase(std::unique(sources.begin(), sources.end()), sources.end());
+    if (sources.empty())
+        return edit;
+
+    const u32 first = tree.size();
+    // Source -> its copy. Ascending, so a source that precedes another has its
+    // copy before the other's and "parents precede children" holds for free.
+    std::vector<u32> copyOf(tree.size(), wem::kInvalidNode);
+    for (usize i = 0; i < sources.size(); ++i)
+        copyOf[sources[i]] = first + static_cast<u32>(i);
+
+    std::vector<u32> made;
+    made.reserve(sources.size());
+    for (const u32 source : sources) {
+        Node copy = tree.nodes[source];
+        const u32 parent = copy.parent;
+        if (parent < copyOf.size() && copyOf[parent] != wem::kInvalidNode)
+            copy.parent = copyOf[parent];
+        copy.name = CopyName(tree, copy, mirror.has_value());
+        if (mirror)
+            MirrorPayload(copy.payload, *mirror);
+        made.push_back(tree.add(std::move(copy)));
+    }
+
+    // The transforms, once every copy exists: a copy under a copy is solved
+    // against the parent AS COPIED, which is what puts a mirrored chain under
+    // the chest it came off rather than beside it. Ascending, so a parent copy
+    // is already right when its children read it.
+    if (mirror) {
+        for (usize i = 0; i < made.size(); ++i) {
+            const wem::Transform world = MirroredTransform(tree.worldBind(sources[i]), *mirror);
+            const wem::Transform parent = EffectiveParentBind(tree, made[i]);
+            tree.nodes[made[i]].local = wem::Compose(wem::Inverse(parent), world);
+            MirrorPoses(tree, made[i], *mirror);
+        }
+    }
+    // §9.3: the exporter reads the pivot, so it has to agree with the chain
+    // that was just written. Nothing outside the copies moved.
+    ConformPivots(tree, made);
+
+    edit.first = first;
+    edit.nodes.reserve(made.size());
+    for (const u32 node : made)
+        edit.nodes.push_back(tree.nodes[node]);
+    return edit;
+}
+
 bool CreatableNodeKind(wem::ProfileId profile, wem::NodeKind kind) {
     if (!wem::CarriesNodeKind(profile, kind))
         return false;
@@ -719,6 +933,25 @@ void Redo(NodeTree& tree, const NodeAddEdit& edit) {
         tree.add(edit.value);
 }
 
+void Undo(NodeTree& tree, const NodeCopyEdit& edit) {
+    // `NodeAddEdit`'s rule over N nodes: only a run at the END of the tree can
+    // be dropped without remapping every referencer, and the journal undoes in
+    // order, so that is where it is. Anything else means the journal was
+    // stepped out of order, and the safe answer is to leave the tree alone.
+    if (edit.nodes.empty() || edit.first == wem::kInvalidNode ||
+        edit.first + edit.nodes.size() != tree.size())
+        return;
+    tree.nodes.resize(edit.first);
+    tree.invalidateHierarchy();
+}
+
+void Redo(NodeTree& tree, const NodeCopyEdit& edit) {
+    if (edit.nodes.empty() || edit.first != tree.size())
+        return;
+    for (const Node& node : edit.nodes)
+        tree.add(node);
+}
+
 void Undo(wem::Document& document, const NodeRestEdit& edit, u32 model) {
     if (model < document.models.size())
         Undo(document.models[model].nodes, edit);
@@ -745,6 +978,16 @@ void Undo(wem::Document& document, const NodeAddEdit& edit, u32 model) {
 }
 
 void Redo(wem::Document& document, const NodeAddEdit& edit, u32 model) {
+    if (model < document.models.size())
+        Redo(document.models[model].nodes, edit);
+}
+
+void Undo(wem::Document& document, const NodeCopyEdit& edit, u32 model) {
+    if (model < document.models.size())
+        Undo(document.models[model].nodes, edit);
+}
+
+void Redo(wem::Document& document, const NodeCopyEdit& edit, u32 model) {
     if (model < document.models.size())
         Redo(document.models[model].nodes, edit);
 }

@@ -3,7 +3,9 @@
 // ============================================================================
 // Mouse and scroll input steering the active scene's orbital camera:
 //
-//     right drag   orbit
+//     right drag   orbit — a right CLICK is the node wheel's, so the first
+//                  few pixels of a press are held back (EDIT_MODE_WHEEL_PLAN.md
+//                  §1, C3) and applied at once when it turns out to be a drag
 //     left drag    pan — unless an editor has claimed the button, and then it
 //                  is that editor's (selection, marquee, gizmo)
 //     middle drag  pan
@@ -58,6 +60,14 @@ private:
     bool mmbDown_ = false;
     f64 lastMouseX_ = 0.0;
     f64 lastMouseY_ = 0.0;
+    /// The right button's dead zone (EDIT_MODE_WHEEL_PLAN.md C3): what the
+    /// press has moved so far, and the rotation it is holding back until that
+    /// passes the same few pixels a quick right click is allowed to wander.
+    /// `Camera::Rotate` is a bare accumulation of the deltas, so holding them
+    /// and applying the sum is exactly equivalent to applying each.
+    f64 rmbDragX_ = 0.0;
+    f64 rmbDragY_ = 0.0;
+    bool rmbOrbiting_ = false;
 };
 
 } // namespace whiteout::flakes

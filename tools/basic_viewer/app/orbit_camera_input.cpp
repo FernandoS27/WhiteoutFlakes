@@ -5,6 +5,7 @@
 #include "renderer/camera.h"
 #include "renderer/render_service.h"
 #include "renderer/scene_manager.h"
+#include "ui/ui_metrics.h"
 
 #include <imgui.h>
 
@@ -34,9 +35,11 @@ void OrbitCameraInput::OnMouseButton(i32 button, i32 action, f64 x, f64 y) {
     const bool pressed = action == GLFW_PRESS;
     if (button == GLFW_MOUSE_BUTTON_LEFT)
         lmbDown_ = pressed && !editorCapture_;
-    else if (button == GLFW_MOUSE_BUTTON_RIGHT)
+    else if (button == GLFW_MOUSE_BUTTON_RIGHT) {
         rmbDown_ = pressed;
-    else if (button == GLFW_MOUSE_BUTTON_MIDDLE)
+        rmbDragX_ = rmbDragY_ = 0.0;
+        rmbOrbiting_ = false;
+    } else if (button == GLFW_MOUSE_BUTTON_MIDDLE)
         mmbDown_ = pressed;
     lastMouseX_ = x;
     lastMouseY_ = y;
@@ -57,8 +60,24 @@ void OrbitCameraInput::OnCursorPos(f64 x, f64 y) {
     // under a gizmo would fight it.
     if (lmbDown_ && !editorCapture_)
         cam.Pan(static_cast<i32>(-dx), static_cast<i32>(dy));
-    if (rmbDown_)
-        cam.Rotate(static_cast<i32>(dx), static_cast<i32>(dy));
+    if (rmbDown_) {
+        // A press that has not yet wandered further than a click is allowed to
+        // is still a click, and a click is the node wheel's: the wheel opens
+        // where the button went down, and the view must not have crept while
+        // the user was aiming at it. Once the press crosses the threshold the
+        // whole accumulated motion is applied at once, so the orbit starts
+        // exactly where it would have.
+        rmbDragX_ += dx;
+        rmbDragY_ += dy;
+        if (!rmbOrbiting_) {
+            constexpr f64 kSlop = ui::kMarqueeThreshold;
+            rmbOrbiting_ = rmbDragX_ * rmbDragX_ + rmbDragY_ * rmbDragY_ > kSlop * kSlop;
+            if (rmbOrbiting_)
+                cam.Rotate(static_cast<i32>(rmbDragX_), static_cast<i32>(rmbDragY_));
+        } else {
+            cam.Rotate(static_cast<i32>(dx), static_cast<i32>(dy));
+        }
+    }
     // The button the editor never takes, doing what the left one does when it
     // is free — so a pan is always reachable without letting go of anything.
     if (mmbDown_)

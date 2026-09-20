@@ -15,11 +15,15 @@
 #include "renderer/render_service.h"
 #include "renderer/scene_manager.h"
 #include "ui/ui_context.h"
+#include "ui/ui_layout.h"
 #include "ui/ui_metrics.h"
+
+#include <whiteout/models/wem/skinning/generate.h>
 
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <string>
 
 namespace whiteout::flakes {
 
@@ -370,6 +374,20 @@ void SkinOverlay::Publish(bool shown) {
     }
     mix(frame_.problems.flaggedVertices);
     mix(frame_.elements.meshes.size());
+    // And the locks: SK2 makes them writable, so a Lock has to repack for the
+    // same reason a selection does (§4.3, §6.2). The layer's bytes are the
+    // cheapest honest key -- a count would miss a lock moved from one point to
+    // another in the same gesture.
+    for (const wem::Mesh& mesh : mdl.meshes) {
+        const std::span<const u8> locks =
+            mesh.attributes.get<u8>(wem::geom::names::kSkinLocked, wem::geom::Domain::Vertex);
+        u64 locked = locks.size();
+        for (u32 v = 0; v < locks.size(); ++v) {
+            if (locks[v] != 0)
+                locked = (locked ^ (v + 1)) * 0x100000001B3ull;
+        }
+        mix(locked);
+    }
     if (key == statesKey_) {
         markedActor_ = handle;
         return PublishView(*session, handle);
@@ -398,6 +416,22 @@ void SkinOverlay::Publish(bool shown) {
                                                       core::MeshElementKind::Vertex, g.elements,
                                                       core::kMeshElementFlagged,
                                                       core::kMeshElementFlagged);
+        }
+        // A locked point is drawn dimmed, and a stroke passes over it (§4.3,
+        // §6.2): the only way a lock is visible before a command refuses.
+        const std::span<const u8> locks = mdl.meshes[m].attributes.get<u8>(
+            wem::geom::names::kSkinLocked, wem::geom::Domain::Vertex);
+        std::vector<u32> locked;
+        for (u32 v = 0; v < locks.size(); ++v) {
+            if (locks[v] != 0)
+                locked.push_back(v);
+        }
+        if (!locked.empty()) {
+            for (const edit::GeosetElements& g : edit::ElementsOf(frame_.elements, m, locked))
+                landed &= service.SetMeshElementFlags(handle, g.geoset,
+                                                      core::MeshElementKind::Vertex, g.elements,
+                                                      core::kMeshElementLocked,
+                                                      core::kMeshElementLocked);
         }
     }
     statesKey_ = landed ? key : ~0ull;
@@ -689,20 +723,371 @@ void SkinOverlay::FrameSelection() {
     }
     if (!any)
         return;
-    // The free camera is what moves: a model camera preset puts it in direct
-    // mode, where a target does nothing.
-    app.Playback().ActivateCameraPreset(std::nullopt);
-    renderer::Camera& camera = app.Service().Scene().Camera();
-    const Vector3f centre{(lo.x + hi.x) * 0.5f, (lo.y + hi.y) * 0.5f, (lo.z + hi.z) * 0.5f};
-    const f32 radius = std::max(0.5f * (hi - lo).length(), 1.0f);
-    const ImGuiViewport* vp = ImGui::GetMainViewport();
-    const f32 aspect = vp->Size.y > 1.0f ? vp->Size.x / vp->Size.y : 1.0f;
-    const f32 halfDiagonal = std::tan(camera.GetFovDiagonal() * 0.5f);
-    const f32 halfVertical = halfDiagonal / std::sqrt(1.0f + aspect * aspect);
-    const f32 halfNarrow = std::min(halfVertical, halfVertical * aspect);
-    const f32 sinHalf = halfNarrow / std::sqrt(1.0f + halfNarrow * halfNarrow);
-    camera.SetTarget(centre);
-    camera.SetDistance(radius / std::max(sinHalf, 0.05f));
+    ui::FrameWorldBounds(app, lo, hi);
+}
+
+// ============================================================================
+// The Weights group (§6.3) and the live skin (§11.6)
+// ============================================================================
+
+std::vector<u32> SkinOverlay::MeshesOf(const edit::SkinEdit& edit) {
+    std::vector<u32> meshes;
+    meshes.reserve(edit.meshes.size());
+    for (const edit::SkinMeshChange& change : edit.meshes)
+        meshes.push_back(change.mesh);
+    std::sort(meshes.begin(), meshes.end());
+    return meshes;
+}
+
+void SkinOverlay::SendLiveSkin(std::span<const u32> meshes) {
+    ViewerApp& app = ctx_.app;
+    const edit::EditSession* session = app.Edit().Session();
+    const model::Actor* actor = app.Playback().FocusActor();
+    const DocumentState& state = app.Documents().ActiveState();
+    if (!session || !actor || meshes.empty())
+        return;
+    const auto* adapter = dynamic_cast<const io::MdxModelAdapter*>(actor->animation.Source().get());
+    if (!adapter)
+        return;
+
+    // The WRITTEN influences, per MDX vertex: the same function `toMdx` calls,
+    // so the live picture is the rebuilt picture rather than a second opinion
+    // about what the file will hold (§11.6, §12.3).
+    const wem::MdxConverter converter;
+    for (const u32 mesh : meshes) {
+        if (mesh >= state.geosetsOfMesh.size())
+            continue;
+        const wem::WrittenSkin written =
+            converter.writtenSkin(session->Document(), session->ModelIndex(), session->Profile(),
+                                  mesh);
+        const std::vector<u32>& geosets = state.geosetsOfMesh[mesh];
+        for (usize g = 0; g < written.geosets.size() && g < geosets.size(); ++g) {
+            const wem::WrittenGeosetSkin& geoset = written.geosets[g];
+            std::vector<model::VertexInfluence> influences(geoset.influences.size());
+            bool mapped = true;
+            for (usize v = 0; v < geoset.influences.size() && mapped; ++v) {
+                model::VertexInfluence& out = influences[v];
+                for (i32 k = 0; k < 4; ++k) {
+                    out.boneIdx[k] = 0;
+                    out.weight[k] = 0.0f;
+                }
+                for (usize k = 0; k < geoset.influences[v].size() && k < 4; ++k) {
+                    const wem::WrittenInfluence& in = geoset.influences[v][k];
+                    const i32 node = RendererNodeOf(in.node);
+                    if (node < 0) {
+                        // A bone the export does not write. Saying nothing is
+                        // better than naming the wrong node: the geoset then
+                        // waits for the rebuild, which is what §11.6 asks.
+                        mapped = false;
+                        break;
+                    }
+                    out.boneIdx[k] = node;
+                    out.weight[k] = in.weight;
+                }
+            }
+            if (!mapped)
+                continue;
+            app.Service().SetGeosetSkin(actor->handle, static_cast<i32>(geosets[g]), influences);
+        }
+    }
+    // The element states are keyed on the selection and the problems, and a
+    // weight change moves the problems, so the next frame has to re-state them.
+    statesKey_ = ~0ull;
+}
+
+edit::SkinCommandCheck SkinOverlay::CanRun(const edit::SkinOpRequest& request) const {
+    const edit::EditSession* session = ctx_.app.Edit().Session();
+    const DocumentState& state = ctx_.app.Documents().ActiveState();
+    if (!session || !InSkin(state))
+        return {edit::SkinRefusal::NoSelection, 0};
+    const wem::Model& model = session->Document().models[session->ModelIndex()];
+    return edit::CanRunSkin(model, session->SkinPicks(), session->AllPoints(), request);
+}
+
+edit::SkinRefusal SkinOverlay::CanRunOnBone(const edit::SkinOpRequest& request) const {
+    const edit::EditSession* session = ctx_.app.Edit().Session();
+    const DocumentState& state = ctx_.app.Documents().ActiveState();
+    if (!session || !InSkin(state))
+        return edit::SkinRefusal::NoSelection;
+    if (session->SkinPicks().Empty())
+        return edit::SkinRefusal::NoSelection;
+    return edit::CheckSkinBone(session->Document().models[session->ModelIndex()], request);
+}
+
+void SkinOverlay::RunCommand(const edit::SkinOpRequest& request) {
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    const DocumentState& state = ctx_.app.Documents().ActiveState();
+    if (!session || !InSkin(state))
+        return;
+    wem::Model& model = session->Document().models[session->ModelIndex()];
+
+    edit::SkinRun run =
+        edit::RunSkin(model, session->SkinPicks(), session->AllPoints(), request);
+    lastResult_ = run.result;
+    lastOp_ = request.op;
+    if (run.edit.empty() && run.setup.empty())
+        return;
+
+    // The weights first, then the picture: `Commit` bumps the revision, and the
+    // live skin is what holds the view right until the rebuild it schedules.
+    if (!run.edit.empty()) {
+        const std::vector<u32> touched = MeshesOf(run.edit);
+        session->Commit(std::move(run.edit));
+        SendLiveSkin(touched);
+    }
+    if (!run.setup.empty()) {
+        session->Commit(std::move(run.setup));
+        statesKey_ = ~0ull; // a lock is drawn as a vertex state (§4.3)
+    }
+}
+
+void SkinOverlay::RigidPerIsland(bool splitIslands) {
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    const DocumentState& state = ctx_.app.Documents().ActiveState();
+    if (!session || !InSkin(state))
+        return;
+    wem::Model& model = session->Document().models[session->ModelIndex()];
+    const std::span<const skinning::PointTable> points = session->AllPoints();
+    const edit::SkinSelection& picks = session->SkinPicks();
+
+    // A generator captures whole bindings, as §8.1 asks: it touches most of a
+    // mesh anyway, and a vertex list of 60,000 entries is the larger record.
+    std::vector<u32> meshes;
+    for (u32 m = 0; m < model.meshes.size(); ++m) {
+        if (picks.Empty() || !picks.Of(m).Items().empty())
+            meshes.push_back(m);
+    }
+    if (meshes.empty())
+        return;
+
+    edit::SkinCapture capture = edit::CaptureSkinWhole(model, meshes);
+    skinning::GenerateOptions options;
+    options.splitIslands = splitIslands;
+    skinning::GenerateResult total;
+    for (const u32 m : meshes) {
+        if (m >= points.size())
+            continue;
+        // The selection is the scope, and an empty one is the whole mesh.
+        const std::vector<u32> scope = edit::ScopeOf(picks, m, points);
+        const skinning::GenerateResult one =
+            skinning::RigidPerIsland(model.meshes[m], model.nodes, points[m], scope, options);
+        total.weights += one.weights;
+        total.islands += one.islands;
+        total.unreached += one.unreached;
+    }
+    lastResult_ = total.weights;
+    lastOp_ = edit::SkinOp::Rigid;
+
+    edit::SkinEdit entry = edit::MakeSkinEdit(model, std::move(capture));
+    if (entry.empty())
+        return;
+    const std::vector<u32> touched = MeshesOf(entry);
+    session->Commit(std::move(entry));
+    SendLiveSkin(touched);
+}
+
+void SkinOverlay::ToggleBoneLock(u32 node) {
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    const DocumentState& state = ctx_.app.Documents().ActiveState();
+    if (!session || !InSkin(state))
+        return;
+    wem::Model& model = session->Document().models[session->ModelIndex()];
+    if (node >= model.nodes.size())
+        return;
+    edit::SkinSetupCapture capture;
+    const std::vector<u32> nodes{node};
+    edit::CaptureSkinNodes(capture, model, nodes);
+    wem::NodeSkinSetup& setup = model.nodes.nodes[node].skin;
+    setup.locked = !setup.locked;
+    session->Commit(edit::MakeSkinSetupEdit(model, std::move(capture)));
+}
+
+void SkinOverlay::BeginWeightGesture() {
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    const DocumentState& state = ctx_.app.Documents().ActiveState();
+    if (weightGesture_ || !session || !InSkin(state))
+        return;
+    const wem::Model& model = session->Document().models[session->ModelIndex()];
+    weightCapture_ = edit::CaptureSkinScope(model, session->SkinPicks(), session->AllPoints());
+    weightMeshes_.clear();
+    weightGesture_ = true;
+}
+
+void SkinOverlay::WriteWeight(u32 bone, f32 value) {
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    const DocumentState& state = ctx_.app.Documents().ActiveState();
+    if (!session || !InSkin(state))
+        return;
+    // A change with no activation before it still gets its "before": nothing
+    // has been written yet, and beginning an open gesture is a no-op.
+    BeginWeightGesture();
+    wem::Model& model = session->Document().models[session->ModelIndex()];
+
+    edit::SkinOpRequest request;
+    request.op = edit::SkinOp::Set;
+    request.bone = bone;
+    request.value = value;
+    lastResult_ = edit::WriteSkin(model, session->SkinPicks(), session->AllPoints(), request);
+    lastOp_ = edit::SkinOp::Set;
+    // The revision stays where it is until the release: the drag is one entry,
+    // and a rebuild per frame is what §13.1's live write exists to avoid. The
+    // GENERATION moves, so the posed cast and the panel follow the slider.
+    session->MarkWritten();
+
+    for (const edit::SkinCapture::MeshEntry& entry : weightCapture_.meshes) {
+        if (std::find(weightMeshes_.begin(), weightMeshes_.end(), entry.mesh) ==
+            weightMeshes_.end())
+            weightMeshes_.push_back(entry.mesh);
+    }
+    SendLiveSkin(weightMeshes_);
+}
+
+void SkinOverlay::EndWeightGesture() {
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    if (!weightGesture_ || !session)
+        return;
+    weightGesture_ = false;
+    wem::Model& model = session->Document().models[session->ModelIndex()];
+    edit::SkinEdit entry = edit::MakeSkinEdit(model, std::move(weightCapture_));
+    weightCapture_ = {};
+    if (entry.empty())
+        return;
+    const std::vector<u32> touched = MeshesOf(entry);
+    session->Commit(std::move(entry));
+    SendLiveSkin(touched);
+}
+
+// ============================================================================
+// Saved selections (§3.7)
+// ============================================================================
+
+std::vector<std::string> SkinOverlay::SelectionSets() const {
+    const edit::EditSession* session = ctx_.app.Edit().Session();
+    std::vector<std::string> names;
+    if (!session)
+        return names;
+    const wem::Model& model = session->Document().models[session->ModelIndex()];
+    for (const wem::Mesh& mesh : model.meshes) {
+        for (const wem::geom::AttrLayer& layer : mesh.attributes.layers()) {
+            const std::string set = wem::geom::selectionSetOf(layer.name);
+            if (!set.empty() && std::find(names.begin(), names.end(), set) == names.end())
+                names.push_back(set);
+        }
+    }
+    std::sort(names.begin(), names.end());
+    return names;
+}
+
+void SkinOverlay::RecallSet(const std::string& name, SetAction action) {
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    if (!session)
+        return;
+    const wem::Model& model = session->Document().models[session->ModelIndex()];
+    edit::SkinSelection& picks = session->SkinPicks();
+    picks.Resize(static_cast<u32>(model.meshes.size()));
+    const std::string layer = wem::geom::selectionLayer(name);
+
+    for (u32 m = 0; m < model.meshes.size(); ++m) {
+        const std::span<const u8> flags =
+            model.meshes[m].attributes.get<u8>(layer, wem::geom::Domain::Vertex);
+        std::vector<u32> held =
+            action == SetAction::Replace ? std::vector<u32>{} : picks.Of(m).Items();
+        if (action == SetAction::Subtract) {
+            std::vector<u32> kept;
+            for (const u32 vertex : held) {
+                if (vertex >= flags.size() || flags[vertex] == 0)
+                    kept.push_back(vertex);
+            }
+            picks.Of(m).SetAll(kept);
+            continue;
+        }
+        for (u32 v = 0; v < flags.size(); ++v) {
+            if (flags[v] != 0)
+                held.push_back(v);
+        }
+        std::sort(held.begin(), held.end());
+        held.erase(std::unique(held.begin(), held.end()), held.end());
+        picks.Of(m).SetAll(held);
+    }
+    statesKey_ = ~0ull;
+}
+
+void SkinOverlay::SaveSet(const std::string& name) {
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    if (!session || name.empty())
+        return;
+    wem::Model& model = session->Document().models[session->ModelIndex()];
+    const edit::SkinSelection& picks = session->SkinPicks();
+    const std::span<const skinning::PointTable> points = session->AllPoints();
+    const std::string layer = wem::geom::selectionLayer(name);
+
+    edit::SkinSetupCapture capture;
+    for (u32 m = 0; m < model.meshes.size(); ++m)
+        edit::CaptureSkinLayer(capture, model, m, layer);
+
+    for (u32 m = 0; m < model.meshes.size(); ++m) {
+        const std::vector<u32> scope = edit::ScopeOf(picks, m, points);
+        if (scope.empty()) {
+            // A mesh the set does not reach carries no layer at all, rather
+            // than a layer of zeroes: that is what "this set is the turret" is,
+            // and it keeps the document the size of the set.
+            model.meshes[m].attributes.remove(layer, wem::geom::Domain::Vertex);
+            continue;
+        }
+        const std::span<u8> flags = model.meshes[m].attributes.getOrCreate<u8>(
+            layer, wem::geom::Domain::Vertex, wem::geom::AttrType::Bool);
+        std::fill(flags.begin(), flags.end(), static_cast<u8>(0));
+        // Every member of each point, so a set recalled later is the same
+        // selection a click would make (§3.2, §3.7).
+        for (const u32 point : scope) {
+            for (const u32 vertex : points[m].membersOf(point)) {
+                if (vertex < flags.size())
+                    flags[vertex] = 1;
+            }
+        }
+    }
+    session->Commit(edit::MakeSkinSetupEdit(model, std::move(capture)));
+}
+
+void SkinOverlay::RenameSet(const std::string& from, const std::string& to) {
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    if (!session || from.empty() || to.empty() || from == to)
+        return;
+    wem::Model& model = session->Document().models[session->ModelIndex()];
+    const std::string was = wem::geom::selectionLayer(from);
+    const std::string now = wem::geom::selectionLayer(to);
+
+    edit::SkinSetupCapture capture;
+    for (u32 m = 0; m < model.meshes.size(); ++m) {
+        edit::CaptureSkinLayer(capture, model, m, was);
+        edit::CaptureSkinLayer(capture, model, m, now);
+    }
+    for (wem::Mesh& mesh : model.meshes) {
+        const wem::geom::AttrLayer* held = mesh.attributes.layer(was, wem::geom::Domain::Vertex);
+        if (held == nullptr)
+            continue;
+        const std::vector<u8> data = held->data;
+        mesh.attributes.remove(was, wem::geom::Domain::Vertex);
+        wem::geom::AttrLayer& made =
+            mesh.attributes.create(now, wem::geom::Domain::Vertex, wem::geom::AttrType::Bool);
+        made.data = data;
+    }
+    session->Commit(edit::MakeSkinSetupEdit(model, std::move(capture)));
+}
+
+void SkinOverlay::DeleteSet(const std::string& name) {
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    if (!session || name.empty())
+        return;
+    wem::Model& model = session->Document().models[session->ModelIndex()];
+    const std::string layer = wem::geom::selectionLayer(name);
+
+    edit::SkinSetupCapture capture;
+    for (u32 m = 0; m < model.meshes.size(); ++m)
+        edit::CaptureSkinLayer(capture, model, m, layer);
+    for (wem::Mesh& mesh : model.meshes)
+        mesh.attributes.remove(layer, wem::geom::Domain::Vertex);
+    session->Commit(edit::MakeSkinSetupEdit(model, std::move(capture)));
 }
 
 } // namespace whiteout::flakes

@@ -15,6 +15,10 @@
 // edit-extents (after Recompute Extents), edit-nodes,
 // edit-nodes-selected, edit-nodes-xray, edit-nodes-inspect, edit-nodes-emitter,
 // edit-nodes-collision, edit-nodes-camera, edit-nodes-list, edit-nodes-create,
+// edit-nodes-wheel (the node wheel over a selection), edit-nodes-wheel-empty
+// (its empty ring), edit-nodes-wheel-copy (the Copy submenu over its dimmed
+// parent ring), edit-nodes-frozen (a rig with some nodes hidden and some
+// frozen grey, both marked in Select from List),
 // edit-materials,
 // edit-materials-hd, edit-materials-textures, edit-materials-delete,
 // edit-materials-library, edit-materials-options, edit-materials-layer,

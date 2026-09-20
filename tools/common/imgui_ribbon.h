@@ -115,6 +115,9 @@ enum class Icon {
     Pose,     ///< A bent joint.
     Rigid,    ///< A solid block over a bone.
     Auto,     ///< The capsule with a spark.
+    // The node wheel's two view states (EDIT_MODE_WHEEL_PLAN.md §3).
+    Hidden, ///< An eye with a slash through it.
+    Frozen, ///< A padlock, shackle closed.
 };
 
 /// @p size is the box the glyph is drawn to fit, centred on @p centre.
@@ -210,6 +213,12 @@ void RibbonMenuStatus(const char* text);
 /// Width is measured as the group draws, so a group the ribbon has not seen
 /// before is laid out inline and can overflow for exactly one frame.
 void RibbonGroup(const char* caption, Icon icon, const std::function<void()>& body);
+
+/// Hold the collapsed group whose caption is @p caption open, or nothing with
+/// nullptr. For `--ui-shot`, which has no pointer to click a group's caret
+/// with: a group the ribbon collapsed is otherwise a group no shot can show.
+/// Re-requested every frame, as the ribbon's other held popups are.
+void HoldGroupOpen(const char* caption);
 
 /// A large button: the icon over the label, the group's full height. @p active
 /// holds it in its pressed colour (a button that toggles a window).

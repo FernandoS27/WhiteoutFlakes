@@ -1,0 +1,45 @@
+#include "edit/skin_pose.h"
+
+#include "renderer/model/model_instance.h"
+
+#include <algorithm>
+#include <vector>
+
+namespace whiteout::flakes::edit {
+
+namespace model = renderer::model;
+
+void PoseActorAt(model::Actor& actor, const PoseRequest& request) {
+    // The pin first: a global loop's time IS the global clock, so for one of
+    // those the pin is the whole pose and the actor's own sequence is left
+    // where it was (§11.1).
+    if (request.clock == PoseRequest::Clock::Pin)
+        actor.globalClockMs = static_cast<i32>(request.ms);
+    else if (request.clock == PoseRequest::Clock::Free)
+        actor.globalClockMs.reset();
+    if (request.globalLoop)
+        return;
+
+    const std::vector<SequenceInfo> seqs = actor.animation.Sequences();
+    // A clip added since the last build has no sequence yet: the rebuild that
+    // brings it re-poses. An actor with no sequences is left alone, as the
+    // Frames export leaves it.
+    if (request.sequence < 0 || request.sequence >= static_cast<i32>(seqs.size()) ||
+        !actor.animation.HasSource())
+        return;
+
+    const SequenceInfo& seq = seqs[static_cast<usize>(request.sequence)];
+    const i32 duration = seq.endMs - seq.startMs;
+    const i32 offset = static_cast<i32>(request.ms);
+    actor.cursor = {};
+    actor.animation.SetActiveSequenceIndex(request.sequence);
+    actor.animation.Playlist().Restart(0);
+    actor.animation.Advance(0, actor.ignoreNonLooping);
+    actor.animation.Playlist().SetPrimaryTimeMs(
+        seq.startMs + std::clamp(offset, 0, std::max(duration, 0)), 0, seqs);
+    // Latched now rather than on the next clock step, so the frame being built
+    // is already at the playhead.
+    actor.animation.Advance(0, actor.ignoreNonLooping);
+}
+
+} // namespace whiteout::flakes::edit
