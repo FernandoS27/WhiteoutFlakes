@@ -59,9 +59,6 @@ std::string& firstViolationStorage() {
     return s;
 }
 
-// Body of checkBoundProgram, split out so the exception guard around it stays
-// a thin wrapper — the web build compiles with -fno-exceptions.
-// Returns true when the program has at least one violation.
 bool recordViolations(std::span<const CBEMInstruction> program) {
     const auto report = analyseLocalScratch(program);
     if (report.clean()) {
@@ -71,9 +68,10 @@ bool recordViolations(std::span<const CBEMInstruction> program) {
     if (firstViolationStorage().empty()) {
         const auto& f = report.findings.front();
         char buf[192];
-        std::snprintf(buf, sizeof(buf),
-                      "local vr%u read before written (instruction %zu, stream offset 0x%x, %s)",
-                      f.localIndex, f.instructionIndex, f.streamOffset, opcodeName(f.opcode));
+        std::snprintf(
+            buf, sizeof(buf),
+            "local vr%u read before written (instruction %zu, stream offset 0x%x, %s)",
+            f.localIndex, f.instructionIndex, f.streamOffset, opcodeName(f.opcode));
         firstViolationStorage() = buf;
     }
     return true;
@@ -107,7 +105,7 @@ void checkBoundProgram(std::span<const CBEMInstruction> program) noexcept {
         return;
     }
 #else
-    if (!recordViolations(program)) {  // -fno-exceptions: nothing to catch
+    if (!recordViolations(program)) {
         return;
     }
 #endif

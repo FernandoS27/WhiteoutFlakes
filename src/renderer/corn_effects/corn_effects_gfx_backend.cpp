@@ -18,7 +18,7 @@
 #include <cornflakes/interface/render/semantic_slot_reader.hpp>
 // Impl-side headers: buildRibbonGeometry is the shared expansion the
 // engine-verified GL reference also drives its ribbon path from, and
-// classifyPopcornPerm is the same asset-flags -> perm classifier it uses.
+// classifyCornFxPerm is the same asset-flags -> perm classifier it uses.
 #include <cornflakes/render/ribbon_geometry.hpp>
 #include <cornflakes/render/shader_perm.hpp>
 
@@ -180,7 +180,7 @@ bool CornEffectsGfxBackend::prepare(std::span<const ::whiteout::cornflakes::Laye
             // together, and only once we actually have a LUT to bind.
             flags.hasAlphaLut = (st.alphaLutSlot != 0);
             flags.hasRandom = flags.hasAlphaLut;
-            const auto key = ::whiteout::cornflakes::classifyPopcornPerm(
+            const auto key = ::whiteout::cornflakes::classifyCornFxPerm(
                 flags, ::whiteout::cornflakes::RenderPass::Color);
             st.vsPerm = key.vsPerm;
             st.psPerm = key.psPerm;
@@ -238,6 +238,14 @@ void CornEffectsGfxBackend::submit(std::span<const ::whiteout::cornflakes::Rende
     struct PacketCache {
         std::span<const ::whiteout::cornflakes::Float3> positions;
         std::span<const f32> sizes;
+        // Non-square size (RenderSlot::Size2, semantic Input_Billboard_SizeScale2):
+        // .x is the half-extent along the quad's U basis, .y along V. The engine
+        // resolves exactly ONE size stream and picks the semantic from the
+        // renderer's EnableSize2D property, so when this one is bound the scalar
+        // `sizes` slot is EMPTY -- reading only `sizes` gives every particle a
+        // zero-size quad and the effect renders nothing.
+        const f32* sizes2 = nullptr;
+        size_t size2Count = 0;
         std::span<const f32> rotations;
         // Read as f32, NOT via SemanticSlotReader::readEnabled — that
         // reinterprets the slot as u8 while packSlot writes f32 lanes, so it
@@ -255,6 +263,14 @@ void CornEffectsGfxBackend::submit(std::span<const ::whiteout::cornflakes::Rende
         u32 rendererIndex = 0;
         u8 blendMode = 0;
         u8 billboardingMode = 0;
+
+        // Component 0 of whichever stream won -- "the" size for anything that
+        // needs one number.
+        f32 sizeX(u32 i, f32 fallback) const {
+            if (sizes2 != nullptr && i < size2Count)
+                return sizes2[i * 2 + 0];
+            return (i < sizes.size()) ? sizes[i] : fallback;
+        }
     };
     std::vector<PacketCache> cache;
     cache.reserve(packets.size());
@@ -279,6 +295,11 @@ void CornEffectsGfxBackend::submit(std::span<const ::whiteout::cornflakes::Rende
         PacketCache pc{};
         pc.positions = reader.readPosition(pkt);
         pc.sizes = reader.readSize(pkt);
+        auto size2Bytes = pkt.slots[static_cast<size_t>(::whiteout::cornflakes::RenderSlot::Size2)];
+        pc.sizes2 = reinterpret_cast<const f32*>(size2Bytes.data());
+        pc.size2Count = size2Bytes.size() / (2 * sizeof(f32));
+        if (pc.size2Count == 0)
+            pc.sizes2 = nullptr;
         pc.rotations = reader.readRotation(pkt);
         pc.axes0 = reader.readAxis(pkt);
         pc.axes1 = reader.readNormalAxis(pkt);
@@ -309,7 +330,7 @@ void CornEffectsGfxBackend::submit(std::span<const ::whiteout::cornflakes::Rende
             // proxy below — is what culls it.
             if (p < pc.enabledCount && pc.enabled[p] == 0.0f)
                 continue;
-            const f32 pSize = (p < pc.sizes.size()) ? pc.sizes[p] : 1.0f;
+            const f32 pSize = pc.sizeX(p, 1.0f);
             const f32 pAlpha = (p < pc.colorCount) ? pc.colors[p].w : 1.0f;
             if (pSize == 0.0f && pAlpha == 0.0f)
                 continue;
@@ -386,18 +407,32 @@ void CornEffectsGfxBackend::submit(std::span<const ::whiteout::cornflakes::Rende
                                  ? Vector3f{pc.positions[p].x, pc.positions[p].y, pc.positions[p].z}
                                  : Vector3f{0, 0, 0};
 
-        // Size is a single component for every non-Mesh renderer class
-        // (see componentsForSlot in pool_extractor.cpp), so there is no
-        // Float2 to read here — an earlier EnableSize2D path reinterpreted
-        // this slot as Float2[] and lost the back half of every packet.
+        // A billboard's size is always TWO half-extents; the scalar Size stream
+        // is the degenerate case where both lanes are the same number. That is
+        // the engine's own formulation -- TPlanarBillboarderQuadImpl<0,0>::Align
+        // selects one stream plus one second-lane index, and for the scalar
+        // stream that index is 0, so it re-reads the same value for both.
+        // Note Size2 lives in its OWN slot: it is not the Size slot widened,
+        // which is what an earlier EnableSize2D attempt assumed.
         f32 sx = 0.0f, sy = 0.0f;
         {
-            const f32 raw = (p < pc.sizes.size()) ? pc.sizes[p] : 0.0f;
-            if (std::isfinite(raw) && raw > 0.0f) {
-                sx = raw;
-                sy = raw;
-            }
+            const bool wide = pc.sizes2 != nullptr && p < pc.size2Count;
+            const f32 rawX = wide          ? pc.sizes2[p * 2 + 0]
+                             : (p < pc.sizes.size()) ? pc.sizes[p]
+                                                     : 0.0f;
+            const f32 rawY = wide ? pc.sizes2[p * 2 + 1] : rawX;
+            if (std::isfinite(rawX) && rawX > 0.0f)
+                sx = rawX;
+            if (std::isfinite(rawY) && rawY > 0.0f)
+                sy = rawY;
         }
+        // The three AXIAL impls read component 0 and nothing else even when the
+        // bound stream is Size2 -- their second extent comes from Axis0's LENGTH.
+        // Collapsing here also keeps the invSz round-trips those branches perform
+        // exact.
+        if (pc.billboardingMode == 2 || pc.billboardingMode == 3 ||
+            pc.billboardingMode == 4)
+            sy = sx;
 
         Vector4f color = {1, 1, 1, 1};
         if (p < pc.colorCount) {

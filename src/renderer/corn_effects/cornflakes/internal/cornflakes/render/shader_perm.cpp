@@ -45,7 +45,7 @@ OuterParts resolveOuter(const LayerRendererFlags& flags, RenderPass pass) noexce
 u32 computeVsInner(const LayerRendererFlags& flags, u32 uvVariant) noexcept {
     u32 inner = 0;
 
-    if (flags.hasRandom && uvVariant != 0U) {
+    if ((flags.hasRandom || flags.hasAlphaLut) && uvVariant != 0U) {
         inner |= vs_inner::kHasRandom;
     }
     if (flags.hasVC) {
@@ -63,11 +63,7 @@ u32 computePsInner(const LayerRendererFlags& flags, RenderPass pass) noexcept {
     if (flags.hasSoftParticles) {
         inner |= ps_inner::kSoftParticles;
     }
-    if (pass == RenderPass::Motion) {
-
-        return inner;
-    }
-    if (flags.writeGBuffer) {
+    if (flags.writeGBuffer && pass != RenderPass::Motion) {
         inner |= ps_inner::kWriteGBuffer;
     }
     if (flags.hasAlphaLut && flags.hasUV) {
@@ -85,7 +81,7 @@ u32 computePsInner(const LayerRendererFlags& flags, RenderPass pass) noexcept {
 
 }
 
-ShaderPermKey classifyPopcornPerm(const LayerRendererFlags& flags, RenderPass pass) noexcept {
+ShaderPermKey classifyCornFxPerm(const LayerRendererFlags& flags, RenderPass pass) noexcept {
     const auto outer = resolveOuter(flags, pass);
     const u32 outerKey = outer.modeIdx * 3U + outer.uvVariant;
 

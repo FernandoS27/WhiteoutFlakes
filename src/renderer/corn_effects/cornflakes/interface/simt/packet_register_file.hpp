@@ -215,7 +215,7 @@ private:
 #if defined(__cpp_exceptions)
             throw std::bad_alloc{};
 #else
-            std::abort();  // -fno-exceptions (web build)
+            std::abort();
 #endif
         }
         return static_cast<u32*>(p);

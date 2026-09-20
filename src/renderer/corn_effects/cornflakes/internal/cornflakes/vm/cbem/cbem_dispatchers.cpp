@@ -582,24 +582,31 @@ BytecodeExecContext::PendingPayloadElement* findOrCreatePendingPayload(BytecodeE
 }
 
 void stashBuiltPayloadFloat(BytecodeExecContext& ctx, u32 elementId, u8 width,
-                            const std::array<f32, 4>& value) noexcept {
+                            const std::array<f32, 4>& value, const std::array<f32, 4>& valueA,
+                            const std::array<f32, 4>& valueB, u8 semByte, u32 genKey) noexcept {
+    const auto fill = [&](BytecodeExecContext::BuiltPayloadFloat& b) {
+        b.valid = true;
+        b.elementId = elementId;
+        b.width = width;
+        b.value = value;
+        b.valueA = valueA;
+        b.valueB = valueB;
+        b.semByte = semByte;
+        b.genKey = genKey;
+    };
     for (auto& b : ctx.builtPayloadFloats) {
         if (b.valid && b.elementId == elementId) {
-            b.width = width;
-            b.value = value;
+            fill(b);
             return;
         }
     }
     for (auto& b : ctx.builtPayloadFloats) {
         if (!b.valid) {
-            b.valid = true;
-            b.elementId = elementId;
-            b.width = width;
-            b.value = value;
+            fill(b);
             return;
         }
     }
-    ctx.builtPayloadFloats[0] = {true, elementId, width, value};
+    fill(ctx.builtPayloadFloats[0]);
 }
 
 bool dispatchInitPayload(const CBEMInstruction& ins, BytecodeExecContext& ctx, RegisterValue& out,
@@ -753,10 +760,9 @@ bool dispatchBuildPayloadElement(const CBEMInstruction& ins, BytecodeExecContext
             packedSemantic = laneAsU32(sem, 0);
         }
     } else if (argc == 5U) {
-        if (readFnArg(ins, 3, ctx, payloadAd, issues) &&
-            readFnArg(ins, 4, ctx, payloadBd, issues)) {
-            hasDerivatives = true;
-            packedSemantic = 2U;
+        RegisterValue sem;
+        if (readFnArg(ins, 3, ctx, sem, issues)) {
+            packedSemantic = laneAsU32(sem, 0);
         }
     } else if (argc == 4U) {
         RegisterValue sem;
@@ -778,15 +784,29 @@ bool dispatchBuildPayloadElement(const CBEMInstruction& ins, BytecodeExecContext
 
     if (!isIntBank && !isScalarBool) {
         std::array<f32, 4> fval{};
+        std::array<f32, 4> aval{};
+        std::array<f32, 4> bval{};
         for (u8 lane = 0; lane < 4; ++lane) {
+            aval[lane] = payloadA.lanes[lane];
+            bval[lane] = payloadB.lanes[lane];
             fval[lane] = (semByte == 0U) ? payloadA.lanes[lane] : payloadB.lanes[lane];
         }
-        stashBuiltPayloadFloat(ctx, payloadElementId, fWidth, fval);
+        RegisterValue keys;
+        const u32 genKey = readFnArg(ins, 0, ctx, keys, issues) ? laneAsU32(keys, 2) : 0U;
+        stashBuiltPayloadFloat(ctx, payloadElementId, fWidth, fval, aval, bval, semByte, genKey);
     } else if (isIntBank) {
         RegisterValue keys;
         i32 base = 0;
         if (readFnArg(ins, 0, ctx, keys, issues)) {
-            base = laneAsI32(keys, 1);
+            const u32 genKey = laneAsU32(keys, 2);
+            u32 emitted = 0U;
+            for (const auto& e : ctx.eventCaches) {
+                if (e.valid && e.key == genKey) {
+                    emitted = e.count;
+                    break;
+                }
+            }
+            base = laneAsI32(keys, 1) - static_cast<i32>(emitted);
         }
         ctx.builtPayloadIndex = {true, payloadElementId, base};
     }
@@ -973,10 +993,33 @@ bool dispatchAppendPayload(const CBEMInstruction& ins, BytecodeExecContext& ctx,
             }
         }
         if (nameId == payloadNameId("Position") && b.width == 3U) {
-            slot->positionCount = static_cast<u32>(BytecodeExecContext::kMaxPendingPositions);
+            const BytecodeExecContext::EventCacheEntry* gen = nullptr;
+            for (const auto& e : ctx.eventCaches) {
+                if (e.valid && e.key == b.genKey) {
+                    gen = &e;
+                    break;
+                }
+            }
+            const u32 count =
+                (gen != nullptr)
+                    ? std::min<u32>(gen->count,
+                                    static_cast<u32>(BytecodeExecContext::kMaxPendingPositions))
+                    : 0U;
             slot->positionPayloadId = nameId;
-            for (std::size_t i = 0; i < BytecodeExecContext::kMaxPendingPositions; ++i) {
-                slot->positions[i] = {b.value[0], b.value[1], b.value[2]};
+            if (count == 0U || b.semByte == 0U) {
+                slot->positionCount = static_cast<u32>(BytecodeExecContext::kMaxPendingPositions);
+                for (std::size_t i = 0; i < BytecodeExecContext::kMaxPendingPositions; ++i) {
+                    slot->positions[i] = {b.value[0], b.value[1], b.value[2]};
+                }
+            } else {
+                slot->positionCount = count;
+                for (u32 i = 0; i < count; ++i) {
+                    const f32 t = gen->tFractions[i];
+                    for (u8 lane = 0; lane < 3; ++lane) {
+                        slot->positions[i][lane] =
+                            b.valueA[lane] + (b.valueB[lane] - b.valueA[lane]) * t;
+                    }
+                }
             }
         }
         if (nameId == payloadNameId("Orientation") && b.width == 4U) {
@@ -1127,7 +1170,7 @@ bool sampleTextureToReg(const SamplerResource& res, const CBEMInstruction& ins,
 }
 
 bool dispatchTextureDimensions(const CBEMInstruction& ins, BytecodeExecContext& ctx,
-                               RegisterValue& out, IssueBag& ) noexcept {
+                               RegisterValue& out, IssueBag&) noexcept {
     const SamplerResource* res = resolveTargetSampler(ins, ctx);
     if (res == nullptr || res->kind != SamplerKind::Texture) {
         return false;
@@ -1143,7 +1186,7 @@ bool dispatchTextureDimensions(const CBEMInstruction& ins, BytecodeExecContext& 
 }
 
 bool dispatchTextureAtlasRectCount(const CBEMInstruction& ins, BytecodeExecContext& ctx,
-                                   RegisterValue& out, IssueBag& ) noexcept {
+                                   RegisterValue& out, IssueBag&) noexcept {
     const SamplerResource* res = resolveTargetSampler(ins, ctx);
     if (res == nullptr || res->kind != SamplerKind::Texture) {
         return false;
@@ -1729,10 +1772,10 @@ bool dispatchSceneIntersect(const CBEMInstruction&, BytecodeExecContext&, Regist
     out = RegisterValue{};
     out.componentCount = 4;
     out.typeBank = bank::kFloat4;
-    out.lanes[0] = 0.0F;
+    out.lanes[0] = 1.0F;
     out.lanes[1] = 0.0F;
     out.lanes[2] = 0.0F;
-    out.lanes[3] = 0.0F;
+    out.lanes[3] = std::numeric_limits<f32>::infinity();
     return true;
 }
 
@@ -1740,14 +1783,116 @@ namespace xform_mask {
 constexpr u32 kFilter = 0x07U;
 constexpr u32 kFilterT = 0x01U;
 constexpr u32 kFilterQ = 0x02U;
-[[maybe_unused]] constexpr u32 kFilterS = 0x04U;
+constexpr u32 kFilterS = 0x04U;
 
 constexpr u32 kSpaceMask = 0x3U;
-constexpr u32 kSpaceLocalBit = 0x01U;
-constexpr u32 kSpacePayloadBit = 0x02U;
+[[maybe_unused]] constexpr u32 kSpacePrevBit = 0x01U;
+constexpr u32 kSpaceLocalBit = 0x02U;
 
 constexpr u32 kSpaceEnterShift = 3U;
 constexpr u32 kSpaceLeaveShift = 5U;
+}
+
+struct XformFrame {
+    f32 r[3][3]{{1.0F, 0.0F, 0.0F}, {0.0F, 1.0F, 0.0F}, {0.0F, 0.0F, 1.0F}};
+    f32 s[3]{1.0F, 1.0F, 1.0F};
+    f32 t[3]{0.0F, 0.0F, 0.0F};
+};
+
+static XformFrame decomposeXformFrame(const Mat4x3& m) noexcept {
+    XformFrame f{};
+    for (u32 j = 0U; j < 3U; ++j) {
+        const f32 cx = m.m[0][j];
+        const f32 cy = m.m[1][j];
+        const f32 cz = m.m[2][j];
+        const f32 len = std::sqrt(cx * cx + cy * cy + cz * cz);
+        f.s[j] = len;
+        if (len > 0.0F) {
+            const f32 inv = 1.0F / len;
+            f.r[0][j] = cx * inv;
+            f.r[1][j] = cy * inv;
+            f.r[2][j] = cz * inv;
+        } else {
+            f.r[0][j] = (j == 0U) ? 1.0F : 0.0F;
+            f.r[1][j] = (j == 1U) ? 1.0F : 0.0F;
+            f.r[2][j] = (j == 2U) ? 1.0F : 0.0F;
+        }
+    }
+    f.t[0] = m.m[0][3];
+    f.t[1] = m.m[1][3];
+    f.t[2] = m.m[2][3];
+    return f;
+}
+
+static void applyXformFrame(const XformFrame& f, bool inverse, u32 filter, bool isPoint,
+                            const f32 in[3], f32 out[3]) noexcept {
+    const bool wantT = isPoint && (filter & xform_mask::kFilterT) != 0U;
+    const bool wantQ = (filter & xform_mask::kFilterQ) != 0U;
+    const bool wantS = (filter & xform_mask::kFilterS) != 0U;
+
+    if (wantS && (filter & xform_mask::kFilterT) != 0U) {
+        f32 v[3]{in[0], in[1], in[2]};
+        if (!inverse) {
+            for (u32 i = 0U; i < 3U; ++i) {
+                out[i] = f.r[i][0] * (f.s[0] * v[0]) + f.r[i][1] * (f.s[1] * v[1]) +
+                         f.r[i][2] * (f.s[2] * v[2]) + (isPoint ? f.t[i] : 0.0F);
+            }
+        } else {
+            if (isPoint) {
+                v[0] -= f.t[0];
+                v[1] -= f.t[1];
+                v[2] -= f.t[2];
+            }
+            for (u32 i = 0U; i < 3U; ++i) {
+                const f32 rot = f.r[0][i] * v[0] + f.r[1][i] * v[1] + f.r[2][i] * v[2];
+                out[i] = (f.s[i] > 0.0F) ? rot / f.s[i] : rot;
+            }
+        }
+        return;
+    }
+
+    f32 v[3]{in[0], in[1], in[2]};
+    if (wantS) {
+        for (u32 i = 0U; i < 3U; ++i) {
+            if (inverse) {
+                v[i] = (f.s[i] > 0.0F) ? v[i] / f.s[i] : v[i];
+            } else {
+                v[i] *= f.s[i];
+            }
+        }
+    }
+    if (inverse) {
+        f32 d[3]{v[0], v[1], v[2]};
+        if (wantT) {
+            d[0] -= f.t[0];
+            d[1] -= f.t[1];
+            d[2] -= f.t[2];
+        }
+        if (wantQ) {
+            for (u32 i = 0U; i < 3U; ++i) {
+                out[i] = f.r[0][i] * d[0] + f.r[1][i] * d[1] + f.r[2][i] * d[2];
+            }
+        } else {
+            out[0] = d[0];
+            out[1] = d[1];
+            out[2] = d[2];
+        }
+        return;
+    }
+    if (wantQ) {
+        for (u32 i = 0U; i < 3U; ++i) {
+            out[i] = f.r[i][0] * v[0] + f.r[i][1] * v[1] + f.r[i][2] * v[2];
+        }
+    } else {
+        out[0] = v[0];
+        out[1] = v[1];
+        out[2] = v[2];
+    }
+    if (wantT) {
+        out[0] += f.t[0];
+        out[1] += f.t[1];
+        out[2] += f.t[2];
+    }
 }
 
 static bool dispatchXformMaskedShared(const CBEMInstruction& ins, BytecodeExecContext& ctx,
@@ -1781,15 +1926,15 @@ static bool dispatchXformMaskedShared(const CBEMInstruction& ins, BytecodeExecCo
     const f32 inV[3]{p.lanes[0], p.lanes[1], p.lanes[2]};
     f32 outV[3]{inV[0], inV[1], inV[2]};
 
-    const bool bothPayload = (spaceEnter & xform_mask::kSpacePayloadBit) != 0U &&
-                             (spaceLeave & xform_mask::kSpacePayloadBit) != 0U;
-    const bool noop = (spaceEnter == spaceLeave) || bothPayload;
+    const bool bothLocal = (spaceEnter & xform_mask::kSpaceLocalBit) != 0U &&
+                           (spaceLeave & xform_mask::kSpaceLocalBit) != 0U;
+    const bool noop = (spaceEnter == spaceLeave) || bothLocal;
 
     if (!noop) {
 
-        const bool wantPayloadEnter = (spaceEnter & xform_mask::kSpacePayloadBit) != 0U;
-        const bool wantPayloadLeave = (spaceLeave & xform_mask::kSpacePayloadBit) != 0U;
-        const bool tryPayload = wantPayloadEnter && !wantPayloadLeave;
+        const bool wantPayloadEnter = (spaceEnter & xform_mask::kSpaceLocalBit) != 0U;
+        const bool wantPayloadLeave = (spaceLeave & xform_mask::kSpaceLocalBit) != 0U;
+        const bool tryPayload = wantPayloadEnter && !wantPayloadLeave && ctx.inInitScope;
         const bool hasPositionPayload = (ctx.spawnPositionPayloadId != 0U);
         const bool hasOrientationPayload = (ctx.spawnOrientationPayloadId != 0U);
         const bool usePayloadPath = tryPayload && (hasPositionPayload || hasOrientationPayload);
@@ -1817,29 +1962,9 @@ static bool dispatchXformMaskedShared(const CBEMInstruction& ins, BytecodeExecCo
                 outV[1] += ctx.spawnTranslate[1];
                 outV[2] += ctx.spawnTranslate[2];
             }
-        } else {
-
-            const f32 emitterT[3]{
-                ctx.sceneL2W.m[0][3],
-                ctx.sceneL2W.m[1][3],
-                ctx.sceneL2W.m[2][3],
-            };
-            if (wantQ) {
-                const f32 rx = ctx.sceneL2W.m[0][0] * inV[0] + ctx.sceneL2W.m[0][1] * inV[1] +
-                               ctx.sceneL2W.m[0][2] * inV[2];
-                const f32 ry = ctx.sceneL2W.m[1][0] * inV[0] + ctx.sceneL2W.m[1][1] * inV[1] +
-                               ctx.sceneL2W.m[1][2] * inV[2];
-                const f32 rz = ctx.sceneL2W.m[2][0] * inV[0] + ctx.sceneL2W.m[2][1] * inV[1] +
-                               ctx.sceneL2W.m[2][2] * inV[2];
-                outV[0] = rx;
-                outV[1] = ry;
-                outV[2] = rz;
-            }
-            if (wantT) {
-                outV[0] += emitterT[0];
-                outV[1] += emitterT[1];
-                outV[2] += emitterT[2];
-            }
+        } else if (wantPayloadEnter || wantPayloadLeave) {
+            applyXformFrame(decomposeXformFrame(ctx.sceneL2W), !wantPayloadEnter, filter, isPoint,
+                            inV, outV);
         }
     }
 
@@ -1862,48 +1987,24 @@ bool dispatchXformL2WDirection(const CBEMInstruction& ins, BytecodeExecContext& 
     return dispatchXformMaskedShared(ins, ctx, out, issues, false);
 }
 
-bool dispatchXformW2LShared(const CBEMInstruction& ins, BytecodeExecContext& ctx,
-                            RegisterValue& out, IssueBag& issues, bool isPoint) noexcept {
-    if (ins.operands[3] < 1U) {
-        issues.push(vmFatal(issues::vm::kOperandCount, "IR: xform_w2l_*_masked requires arg"));
-        return false;
-    }
-    RegisterValue p;
-    if (!readFnArg(ins, 0, ctx, p, issues)) {
-        return false;
-    }
-    f32 v0 = p.lanes[0];
-    f32 v1 = p.lanes[1];
-    f32 v2 = p.lanes[2];
-    if (isPoint) {
-        v0 -= ctx.sceneL2W.m[0][3];
-        v1 -= ctx.sceneL2W.m[1][3];
-        v2 -= ctx.sceneL2W.m[2][3];
-    }
-
-    const f32 lx =
-        ctx.sceneL2W.m[0][0] * v0 + ctx.sceneL2W.m[1][0] * v1 + ctx.sceneL2W.m[2][0] * v2;
-    const f32 ly =
-        ctx.sceneL2W.m[0][1] * v0 + ctx.sceneL2W.m[1][1] * v1 + ctx.sceneL2W.m[2][1] * v2;
-    const f32 lz =
-        ctx.sceneL2W.m[0][2] * v0 + ctx.sceneL2W.m[1][2] * v1 + ctx.sceneL2W.m[2][2] * v2;
-    out = RegisterValue{};
-    out.componentCount = 3;
-    out.typeBank = bank::kFloat3;
-    out.lanes[0] = lx;
-    out.lanes[1] = ly;
-    out.lanes[2] = lz;
-    return true;
-}
-
 bool dispatchXformW2LPoint(const CBEMInstruction& ins, BytecodeExecContext& ctx, RegisterValue& out,
                            IssueBag& issues) noexcept {
-    return dispatchXformW2LShared(ins, ctx, out, issues, true);
+    return dispatchXformMaskedShared(ins, ctx, out, issues, true);
 }
 
 bool dispatchXformW2LDirection(const CBEMInstruction& ins, BytecodeExecContext& ctx,
                                RegisterValue& out, IssueBag& issues) noexcept {
-    return dispatchXformW2LShared(ins, ctx, out, issues, false);
+    return dispatchXformMaskedShared(ins, ctx, out, issues, false);
+}
+
+bool dispatchXformW2WPoint(const CBEMInstruction& ins, BytecodeExecContext& ctx, RegisterValue& out,
+                           IssueBag& issues) noexcept {
+    return dispatchXformMaskedShared(ins, ctx, out, issues, true);
+}
+
+bool dispatchXformW2WDirection(const CBEMInstruction& ins, BytecodeExecContext& ctx,
+                               RegisterValue& out, IssueBag& issues) noexcept {
+    return dispatchXformMaskedShared(ins, ctx, out, issues, false);
 }
 
 bool dispatchRotateAxisAngle(const CBEMInstruction& ins, BytecodeExecContext& ctx,
@@ -2393,6 +2494,53 @@ void writeMeshPCoords(const MeshParametricCoords& pc, RegisterValue& out) noexce
     std::memcpy(&out.lanes[2], &vBits, sizeof(f32));
 }
 
+bool readMeshVolumeCoordsArg(const CBEMInstruction& ins, BytecodeExecContext& ctx,
+                             const MeshShapeData& mesh, MeshVolumeCoords& out) noexcept {
+    RegisterValue arg;
+    IssueBag sink;
+    if (valueArgCount(ins) < 1U || !readValueArg(ins, 0U, ctx, arg, sink) ||
+        arg.componentCount < 3U) {
+        return false;
+    }
+    u32 offset = 0U;
+    u32 packedUV = 0U;
+    u32 wBits = 0U;
+    std::memcpy(&offset, &arg.lanes[0], sizeof(u32));
+    std::memcpy(&packedUV, &arg.lanes[1], sizeof(u32));
+    std::memcpy(&wBits, &arg.lanes[2], sizeof(u32));
+    const u32 tetra = offset / 4U;
+    out.tetra = mesh.tetraCount == 0U ? 0U : std::min(tetra, mesh.tetraCount - 1U);
+    const auto fromBits = [](u32 bits) -> f32 {
+        const u32 full = bits | fpbits::kOneF32;
+        f32 v = 0.0F;
+        std::memcpy(&v, &full, sizeof(f32));
+        return v - 1.0F;
+    };
+    out.u = fromBits((packedUV & 0xFFFFU) << 7U);
+    out.v = fromBits(packedUV >> 9U);
+    std::memcpy(&out.w, &wBits, sizeof(f32));
+    return true;
+}
+
+void writeMeshVolumeCoords(const MeshVolumeCoords& vc, RegisterValue& out) noexcept {
+    out = RegisterValue{};
+    out.componentCount = 3;
+    out.typeBank = bank::kInt3;
+    const auto toFixed = [](f32 x) -> u32 {
+        const f32 biased = x + 1.0F;
+        u32 bits = 0U;
+        std::memcpy(&bits, &biased, sizeof(u32));
+        return (bits >> 7U) & 0xFFFFU;
+    };
+    const u32 offset = vc.tetra * 4U;
+    const u32 packedUV = (toFixed(vc.v) << 16U) | toFixed(vc.u);
+    u32 wBits = 0U;
+    std::memcpy(&wBits, &vc.w, sizeof(u32));
+    std::memcpy(&out.lanes[0], &offset, sizeof(f32));
+    std::memcpy(&out.lanes[1], &packedUV, sizeof(f32));
+    std::memcpy(&out.lanes[2], &wBits, sizeof(f32));
+}
+
 bool dispatchSamplePosition(const CBEMInstruction& ins, BytecodeExecContext& ctx,
                             RegisterValue& out, IssueBag& issues) noexcept {
     const SamplerResource* res = resolveTargetSampler(ins, ctx);
@@ -2540,6 +2688,18 @@ bool dispatchSamplePosition(const CBEMInstruction& ins, BytecodeExecContext& ctx
         if (mesh == nullptr || mesh->triangleCount == 0U) {
             return false;
         }
+        if (volume && mesh->hasVolumeSampling()) {
+            MeshVolumeCoords vc;
+            if (readMeshVolumeCoordsArg(ins, ctx, *mesh, vc)) {
+                std::array<f32, 4> p{};
+                if (sampleMeshVolumeField(*mesh, MeshField::Position, -1, vc, p.data()) == 0U) {
+                    return false;
+                }
+                applyShapeTrs(p[0] * res->shape.meshScale[0], p[1] * res->shape.meshScale[1],
+                              p[2] * res->shape.meshScale[2]);
+                return true;
+            }
+        }
         MeshParametricCoords pc;
         if (readMeshPCoordsArg(ins, ctx, *mesh, pc)) {
             std::array<f32, 4> p{};
@@ -2562,7 +2722,20 @@ bool dispatchSamplePosition(const CBEMInstruction& ins, BytecodeExecContext& ctx
             }
         }
         if (volume) {
-            return false;
+            if (!mesh->hasVolumeSampling()) {
+                return false;
+            }
+            const auto mode = static_cast<MeshSamplingDistribution>(res->shape.meshSamplingMode);
+            const f32 r0 = drawUnit();
+            const f32 r1 = drawUnit();
+            const f32 r2 = drawUnit();
+            const f32 r3 = drawUnit();
+            const f32 r4 = meshVolumeSampleRandomCount(mode) > 4U ? drawUnit() : 0.0F;
+            const MeshVolumeSample s = sampleMeshVolume(*mesh, mode, r0, r1, r2, r3, r4);
+            applyShapeTrs(s.position[0] * res->shape.meshScale[0],
+                          s.position[1] * res->shape.meshScale[1],
+                          s.position[2] * res->shape.meshScale[2]);
+            return true;
         }
         const auto mode = static_cast<MeshSamplingDistribution>(res->shape.meshSamplingMode);
         const f32 r0 = drawUnit();
@@ -2694,20 +2867,51 @@ bool sampleMeshChannel(const CBEMInstruction& ins, BytecodeExecContext& ctx, Reg
     if (mesh.triangleCount == 0U) {
         return false;
     }
+    auto drawUnit = [&]() -> f32 {
+        const u32 raw = ctx.rng->advance();
+        const u32 bits = (raw >> fpbits::kRandMantissaShift) | fpbits::kOneF32;
+        f32 v;
+        std::memcpy(&v, &bits, sizeof(f32));
+        return v - 1.0F;
+    };
+    const auto mode = static_cast<MeshSamplingDistribution>(res->shape.meshSamplingMode);
+
+    std::array<f32, 4> value{};
+    u8 comps = 0U;
+    if (res->shape.dimensionality == SampleDimensionality::Volume) {
+        if (!mesh.hasVolumeSampling()) {
+            return false;
+        }
+        MeshVolumeCoords vc;
+        if (!readMeshVolumeCoordsArg(ins, ctx, mesh, vc)) {
+            if (ctx.rng == nullptr) {
+                return false;
+            }
+            const f32 r0 = drawUnit();
+            const f32 r1 = drawUnit();
+            const f32 r2 = drawUnit();
+            const f32 r3 = drawUnit();
+            const f32 r4 = meshVolumeSampleRandomCount(mode) > 4U ? drawUnit() : 0.0F;
+            vc = sampleMeshVolume(mesh, mode, r0, r1, r2, r3, r4).coords;
+        }
+        comps = sampleMeshVolumeField(mesh, field, streamIndex, vc, value.data());
+        if (comps == 0U) {
+            return false;
+        }
+        out = RegisterValue{};
+        out.componentCount = comps;
+        out.typeBank = comps == 2U ? bank::kFloat2 : (comps == 4U ? bank::kFloat4 : bank::kFloat3);
+        for (u8 c = 0U; c < comps; ++c) {
+            out.lanes[c] = value[c];
+        }
+        return true;
+    }
 
     MeshParametricCoords pc;
     if (!readMeshPCoordsArg(ins, ctx, mesh, pc)) {
         if (ctx.rng == nullptr) {
             return false;
         }
-        auto drawUnit = [&]() -> f32 {
-            const u32 raw = ctx.rng->advance();
-            const u32 bits = (raw >> fpbits::kRandMantissaShift) | fpbits::kOneF32;
-            f32 v;
-            std::memcpy(&v, &bits, sizeof(f32));
-            return v - 1.0F;
-        };
-        const auto mode = static_cast<MeshSamplingDistribution>(res->shape.meshSamplingMode);
         const f32 r0 = drawUnit();
         const f32 r1 = drawUnit();
         const f32 r2 = drawUnit();
@@ -2716,8 +2920,7 @@ bool sampleMeshChannel(const CBEMInstruction& ins, BytecodeExecContext& ctx, Reg
         pc = MeshParametricCoords{s.triangle, s.u, s.v};
     }
 
-    std::array<f32, 4> value{};
-    const u8 comps = sampleMeshField(mesh, field, streamIndex, pc, value.data());
+    comps = sampleMeshField(mesh, field, streamIndex, pc, value.data());
     if (comps == 0U) {
         return false;
     }
@@ -3219,16 +3422,19 @@ bool dispatchShapeIntersect(const CBEMInstruction& ins, BytecodeExecContext& ctx
     out.typeBank = bank::kFloat4;
     f32 t = 0.0F;
     if (!shapeIntersect(sh, localO, localD, length, twoSided, t)) {
+        out.lanes[0] = twoSided ? 0.0F : 1.0F;
+        out.lanes[3] = std::numeric_limits<f32>::infinity();
         return true;
     }
     const std::array<f32, 3> hitLocal{localO[0] + localD[0] * length * t,
                                       localO[1] + localD[1] * length * t,
                                       localO[2] + localD[2] * length * t};
-    const auto hit = shapeLocalToWorld(sh, hitLocal);
-    out.lanes[0] = hit[0];
-    out.lanes[1] = hit[1];
-    out.lanes[2] = hit[2];
-    out.lanes[3] = t;
+    const auto n = shapeSurfaceNormal(sh, hitLocal);
+    const auto worldN = sh.transformRotate ? shapeRotateDirection(sh, n[0], n[1], n[2]) : n;
+    out.lanes[0] = worldN[0];
+    out.lanes[1] = worldN[1];
+    out.lanes[2] = worldN[2];
+    out.lanes[3] = t * length;
     return true;
 }
 
@@ -3447,6 +3653,18 @@ bool dispatchSamplePCoords(const CBEMInstruction& ins, BytecodeExecContext& ctx,
             return false;
         }
         const auto mode = static_cast<MeshSamplingDistribution>(sh.meshSamplingMode);
+        if (volume) {
+            if (!mesh->hasVolumeSampling()) {
+                return false;
+            }
+            const f32 r0 = drawUnit();
+            const f32 r1 = drawUnit();
+            const f32 r2 = drawUnit();
+            const f32 r3 = drawUnit();
+            const f32 r4 = meshVolumeSampleRandomCount(mode) > 4U ? drawUnit() : 0.0F;
+            writeMeshVolumeCoords(sampleMeshVolume(*mesh, mode, r0, r1, r2, r3, r4).coords, out);
+            return true;
+        }
         const f32 r0 = drawUnit();
         const f32 r1 = drawUnit();
         const f32 r2 = drawUnit();
@@ -3671,12 +3889,19 @@ bool dispatchShapeIntersectPCoords(const CBEMInstruction& ins, BytecodeExecConte
     if (!dispatchShapeIntersect(ins, ctx, hit, issues)) {
         return false;
     }
-    if (hit.lanes[3] == 0.0F) {
+    if (!std::isfinite(hit.lanes[3])) {
         writeShapePCoords(out, {0.0F, 0.0F, 0.0F});
         return true;
     }
     const SamplerShape& sh = res->shape;
-    const auto local = shapeWorldToLocal(sh, {hit.lanes[0], hit.lanes[1], hit.lanes[2]});
+    std::array<f32, 3> origin{};
+    std::array<f32, 3> dir{};
+    if (!readPoint3(ins, 0U, ctx, origin) || !readPoint3(ins, 1U, ctx, dir)) {
+        return false;
+    }
+    const auto local = shapeWorldToLocal(sh, {origin[0] + dir[0] * hit.lanes[3],
+                                              origin[1] + dir[1] * hit.lanes[3],
+                                              origin[2] + dir[2] * hit.lanes[3]});
     return dispatchShapeProjectPCoordsPrimitive(sh, local, out);
 }
 
@@ -3845,6 +4070,8 @@ const std::unordered_map<std::string_view, ExactDispatch>& exactDispatchTable() 
         {"xform_l2w_d_masked", {dispatchXformL2WDirection}},
         {"xform_w2l_f_masked", {dispatchXformW2LPoint}},
         {"xform_w2l_d_masked", {dispatchXformW2LDirection}},
+        {"xform_w2w_f_masked", {dispatchXformW2WPoint}},
+        {"xform_w2w_d_masked", {dispatchXformW2WDirection}},
         {"allocatePayload", {dispatchAllocatePayload}},
         {"insert", {dispatchSpatialInsert}},
         {"neighborCount", {dispatchSpatialNeighborCount}},

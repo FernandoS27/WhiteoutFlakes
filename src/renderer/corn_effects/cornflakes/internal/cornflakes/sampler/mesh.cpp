@@ -1,4 +1,3 @@
-
 #include <atomic>
 #include <cstdio>
 #include <cornflakes/sampler/mesh.hpp>
@@ -57,6 +56,52 @@ void interpolateStream(const MeshShapeData& mesh, std::span<const f32> stream, u
             if (o < stream.size()) {
                 acc += stream[o] * weights[k];
             }
+        }
+        dst[c] = acc;
+    }
+}
+
+std::array<u32, 4> tetraIndices(const MeshShapeData& mesh, u32 tetra) noexcept {
+    if (mesh.tetraIndices.size() < 4U) {
+        return {};
+    }
+    const std::size_t last = mesh.tetraIndices.size() - 4U;
+    const std::size_t o = std::min<std::size_t>(static_cast<std::size_t>(tetra) * 4U, last);
+    return {mesh.tetraIndices[o], mesh.tetraIndices[o + 1U], mesh.tetraIndices[o + 2U],
+            mesh.tetraIndices[o + 3U]};
+}
+
+f32 virtualVertexComponent(const MeshShapeData& mesh, std::span<const f32> stream, u32 comps,
+                           u32 vi, u32 c) noexcept {
+    const auto at = [&](u32 v) -> f32 {
+        const std::size_t o = static_cast<std::size_t>(v) * comps + c;
+        return o < stream.size() ? stream[o] : 0.0F;
+    };
+    if (vi < mesh.vertexCount) {
+        return at(vi);
+    }
+    const u32 wi = vi - mesh.vertexCount;
+    if (wi >= mesh.tetraWeighted.size()) {
+        return 0.0F;
+    }
+    const auto& wv = mesh.tetraWeighted[wi];
+    const f32 w0 = wv.weights[0];
+    const f32 w1 = wv.weights[1];
+    return at(wv.indices[0]) * w0 + at(wv.indices[1]) * w1 +
+           at(wv.indices[2]) * (1.0F - w0 - w1);
+}
+
+void interpolateTetraStream(const MeshShapeData& mesh, std::span<const f32> stream, u32 comps,
+                            const MeshVolumeCoords& vc, f32* dst) noexcept {
+    if (stream.empty()) {
+        return;
+    }
+    const auto idx = tetraIndices(mesh, vc.tetra);
+    const f32 weights[4] = {vc.u, vc.v, vc.w, 1.0F - vc.u - vc.v - vc.w};
+    for (u32 c = 0U; c < comps; ++c) {
+        f32 acc = 0.0F;
+        for (u32 k = 0U; k < 4U; ++k) {
+            acc += virtualVertexComponent(mesh, stream, comps, idx[k], c) * weights[k];
         }
         dst[c] = acc;
     }
@@ -297,41 +342,161 @@ MeshSurfaceSample sampleMeshSurface(const MeshShapeData& mesh, MeshSamplingDistr
     return out;
 }
 
+namespace {
+
+std::span<const f32> meshFieldStream(const MeshShapeData& mesh, MeshField field, i32 streamIndex,
+                                     u32& streamComps) noexcept {
+    streamComps = 3U;
+    switch (field) {
+    case MeshField::Position:
+        return mesh.positions;
+    case MeshField::Normal:
+        return mesh.normals;
+    case MeshField::Tangent:
+        streamComps = 4U;
+        return mesh.tangents;
+    case MeshField::Texcoord:
+        streamComps = 2U;
+        return mesh.texcoords(streamIndex);
+    case MeshField::Color:
+        streamComps = 4U;
+        return mesh.colors(streamIndex);
+    case MeshField::Velocity:
+        break;
+    }
+    return {};
+}
+
+}
+
 u8 sampleMeshField(const MeshShapeData& mesh, MeshField field, i32 streamIndex,
                    const MeshParametricCoords& pc, f32* out) noexcept {
     const u8 comps = meshFieldComponents(field, streamIndex);
-    std::span<const f32> stream;
-    u32 streamComps = 3U;
-    switch (field) {
-    case MeshField::Position:
-        stream = mesh.positions;
-        break;
-    case MeshField::Normal:
-        stream = mesh.normals;
-        break;
-    case MeshField::Tangent:
-        stream = mesh.tangents;
-        streamComps = 4U;
-        break;
-    case MeshField::Texcoord:
-        stream = mesh.texcoords(streamIndex);
-        streamComps = 2U;
-        break;
-    case MeshField::Color:
-        stream = mesh.colors(streamIndex);
-        streamComps = 4U;
-        break;
-    case MeshField::Velocity:
+    if (field == MeshField::Velocity) {
         for (u8 c = 0U; c < comps; ++c) {
             out[c] = 0.0F;
         }
         return comps;
     }
+    u32 streamComps = 3U;
+    const std::span<const f32> stream = meshFieldStream(mesh, field, streamIndex, streamComps);
     if (stream.empty()) {
         return 0U;
     }
     std::array<f32, 4> tmp{};
     interpolateStream(mesh, stream, streamComps, pc, tmp.data());
+    for (u8 c = 0U; c < comps; ++c) {
+        out[c] = tmp[c];
+    }
+    return comps;
+}
+
+f32 meshTetrahedronVolume(const MeshShapeData& mesh, u32 tetra) noexcept {
+    if (mesh.tetraIndices.size() < 4U) {
+        return 0.0F;
+    }
+    const auto idx = tetraIndices(mesh, tetra);
+    std::array<std::array<f32, 3>, 4> p{};
+    for (u32 k = 0U; k < 4U; ++k) {
+        for (u32 c = 0U; c < 3U; ++c) {
+            p[k][c] = virtualVertexComponent(mesh, mesh.positions, 3U, idx[k], c);
+        }
+    }
+    const auto e = [&](u32 k, u32 c) { return p[k][c] - p[0][c]; };
+    const f32 det = e(1, 0) * (e(2, 1) * e(3, 2) - e(2, 2) * e(3, 1)) -
+                    e(1, 1) * (e(2, 0) * e(3, 2) - e(2, 2) * e(3, 0)) +
+                    e(1, 2) * (e(2, 0) * e(3, 1) - e(2, 1) * e(3, 0));
+    return std::fabs(det) / 6.0F;
+}
+
+u32 sampleMeshTetrahedron(const MeshShapeData& mesh, MeshSamplingDistribution mode, f32 r0,
+                          f32 r4) noexcept {
+    const u32 count = mesh.tetraCount;
+    if (count == 0U) {
+        return 0U;
+    }
+    if (mode == MeshSamplingDistribution::Fast || mesh.volumeAlias.size() < count) {
+        return truncIndex(r0 * static_cast<f32>(count), count);
+    }
+    const u32 index = truncIndex(r0 * static_cast<f32>(count), count);
+    const MeshAliasSlot& slot = mesh.volumeAlias[index];
+    const u32 picked = slot.proba <= r4 ? slot.other : index;
+    return picked < count ? picked : index;
+}
+
+MeshVolumeCoords meshTetrahedronUniformUVs(f32 rx, f32 ry, f32 rz) noexcept {
+    f32 u = rx;
+    f32 v = ry;
+    f32 w = rz;
+    if (u + v > 1.0F) {
+        u = 1.0F - u;
+        v = 1.0F - v;
+    }
+    if (v + w > 1.0F) {
+        const f32 t = v;
+        v = 1.0F - w;
+        w = 1.0F - u - t;
+    } else if (u + v + w > 1.0F) {
+        const f32 t = u;
+        u = 1.0F - v - w;
+        w = t + v + w - 1.0F;
+    }
+    return MeshVolumeCoords{0U, u, v, w};
+}
+
+MeshVolumeCoords quantizeMeshVolumeCoords(const MeshVolumeCoords& vc) noexcept {
+    const auto toFixed = [](f32 x) -> u32 {
+        const f32 biased = x + 1.0F;
+        u32 bits = 0U;
+        std::memcpy(&bits, &biased, sizeof(u32));
+        return (bits >> 7U) & 0xFFFFU;
+    };
+    const u32 word = (toFixed(vc.v) << 16U) | toFixed(vc.u);
+    const auto fromBits = [](u32 bits) -> f32 {
+        const u32 full = bits | 0x3F800000U;
+        f32 v = 0.0F;
+        std::memcpy(&v, &full, sizeof(f32));
+        return v - 1.0F;
+    };
+    MeshVolumeCoords out = vc;
+    out.u = fromBits((word & 0xFFFFU) << 7U);
+    out.v = fromBits(word >> 9U);
+    return out;
+}
+
+MeshVolumeSample sampleMeshVolume(const MeshShapeData& mesh, MeshSamplingDistribution mode, f32 r0,
+                                  f32 r1, f32 r2, f32 r3, f32 r4) noexcept {
+    MeshVolumeSample out;
+    if (!mesh.hasVolumeSampling() || mesh.positions.empty()) {
+        return out;
+    }
+    out.coords = meshTetrahedronUniformUVs(r1, r2, r3);
+    out.coords.tetra = sampleMeshTetrahedron(mesh, mode, r0, r4);
+    out.coords = quantizeMeshVolumeCoords(out.coords);
+
+    interpolateTetraStream(mesh, mesh.positions, 3U, out.coords, out.position.data());
+    interpolateTetraStream(mesh, mesh.normals, 3U, out.coords, out.normal.data());
+    interpolateTetraStream(mesh, mesh.texcoords(), 2U, out.coords, out.texcoord.data());
+    interpolateTetraStream(mesh, mesh.colors(), 4U, out.coords, out.color.data());
+    return out;
+}
+
+u8 sampleMeshVolumeField(const MeshShapeData& mesh, MeshField field, i32 streamIndex,
+                         const MeshVolumeCoords& vc, f32* out) noexcept {
+    const u8 comps = meshFieldComponents(field, streamIndex);
+    if (field == MeshField::Velocity) {
+        for (u8 c = 0U; c < comps; ++c) {
+            out[c] = 0.0F;
+        }
+        return comps;
+    }
+    u32 streamComps = 3U;
+    const std::span<const f32> stream = meshFieldStream(mesh, field, streamIndex, streamComps);
+    if (stream.empty() || !mesh.hasVolumeSampling()) {
+        return 0U;
+    }
+    std::array<f32, 4> tmp{};
+    interpolateTetraStream(mesh, stream, streamComps, vc, tmp.data());
     for (u8 c = 0U; c < comps; ++c) {
         out[c] = tmp[c];
     }

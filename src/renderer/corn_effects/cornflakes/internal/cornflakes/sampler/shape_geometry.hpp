@@ -1,4 +1,3 @@
-
 #pragma once
 
 #include <cornflakes/interface/binding/sampler_resource.hpp>

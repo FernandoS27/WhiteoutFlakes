@@ -1,4 +1,3 @@
-
 #include <cornflakes/interface/asset/mesh_asset.hpp>
 
 #include <cornflakes/diagnostics/issue_codes.hpp>

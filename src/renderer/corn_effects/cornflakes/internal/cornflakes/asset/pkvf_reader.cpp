@@ -1,4 +1,3 @@
-
 #include <cornflakes/interface/asset/vector_field_asset.hpp>
 
 #include <cstring>

@@ -1,4 +1,3 @@
-
 #include <cornflakes/sampler/texture.hpp>
 #include <cornflakes/sampler/vector_field.hpp>
 

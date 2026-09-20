@@ -347,6 +347,8 @@ const MeshShapeData* prepareMeshShape(SamplerShape& shape, IArena& arena,
 
     shape.meshHasTetrahedra = g.tetrahedra.valid() && !g.volumeSamplingPdf.empty();
 
+    const auto mode = static_cast<MeshSamplingDistribution>(shape.meshSamplingMode);
+
     auto* out = arenaNew<MeshShapeData>(arena);
     out->vertexCount = g.vertexCount;
     out->triangleCount = static_cast<u32>(indices.size() / 3U);
@@ -379,6 +381,42 @@ const MeshShapeData* prepareMeshShape(SamplerShape& shape, IArena& arena,
             total += 0.5 * static_cast<f64>(meshTriangleAreaCoeff(*out, t));
         }
         out->surfaceArea = static_cast<f32>(total);
+    }
+    if (shape.meshHasTetrahedra) {
+        out->tetraIndices = g.tetrahedra.indices;
+        out->tetraWeighted = g.tetrahedra.weighted;
+        out->tetraCount = g.tetrahedra.count();
+        if (g.hasSurfaceVolume) {
+            out->volume = g.volume;
+        } else {
+            f64 total = 0.0;
+            for (u32 t = 0U; t < out->tetraCount; ++t) {
+                total += static_cast<f64>(meshTetrahedronVolume(*out, t));
+            }
+            out->volume = static_cast<f32>(total);
+        }
+
+        if (mode != MeshSamplingDistribution::Weighted &&
+            g.volumeSamplingPdf.slots.size() == out->tetraCount) {
+            const auto slotArr = arenaArray<MeshAliasSlot>(arena, out->tetraCount);
+            for (u32 i = 0U; i < out->tetraCount; ++i) {
+                slotArr[i].proba = g.volumeSamplingPdf.slots[i].proba;
+                slotArr[i].other = g.volumeSamplingPdf.slots[i].other;
+            }
+            out->volumeAlias = std::span<const MeshAliasSlot>{slotArr.data(), slotArr.size()};
+            out->volumeAliasFromAsset = true;
+        } else {
+            std::vector<f32> densities(out->tetraCount, 0.0F);
+            for (u32 t = 0U; t < out->tetraCount; ++t) {
+                densities[t] = 6.0F * meshTetrahedronVolume(*out, t);
+            }
+            std::vector<MeshAliasSlot> slots(out->tetraCount);
+            if (buildMeshAliasTable(densities, slots)) {
+                const auto slotArr = arenaArray<MeshAliasSlot>(arena, slots.size());
+                std::copy(slots.begin(), slots.end(), slotArr.begin());
+                out->volumeAlias = std::span<const MeshAliasSlot>{slotArr.data(), slotArr.size()};
+            }
+        }
     }
 
     if (g.kdTree.valid()) {
@@ -415,7 +453,6 @@ const MeshShapeData* prepareMeshShape(SamplerShape& shape, IArena& arena,
         }
     }
 
-    const auto mode = static_cast<MeshSamplingDistribution>(shape.meshSamplingMode);
     if (mode == MeshSamplingDistribution::Uniform && !g.surfaceSamplingPdf.empty() &&
         g.surfaceSamplingPdf.slots.size() == out->triangleCount) {
         const auto slotArr = arenaArray<MeshAliasSlot>(arena, out->triangleCount);

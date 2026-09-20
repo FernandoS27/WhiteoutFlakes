@@ -66,6 +66,12 @@ struct MeshShapeData {
     bool aliasFromAsset = false;
     f32 surfaceArea = 0.0F;
     f32 volume = 0.0F;
+
+    std::span<const u32> tetraIndices;
+    std::span<const MeshWeightedVertex> tetraWeighted;
+    std::span<const MeshAliasSlot> volumeAlias;
+    bool volumeAliasFromAsset = false;
+    u32 tetraCount = 0U;
     std::span<const MeshBvhNode> bvh;
     std::span<const u32> bvhTriangles;
 
@@ -77,6 +83,11 @@ struct MeshShapeData {
     MeshProjConfig projConfig;
     std::array<MeshAxisRemap, 3> engineToFile{};
     bool projWindingFlipped = false;
+
+    bool hasVolumeSampling() const noexcept {
+        return tetraCount != 0U && tetraIndices.size() >= static_cast<std::size_t>(tetraCount) * 4U &&
+               !volumeAlias.empty();
+    }
 
     bool hasEngineProjection() const noexcept {
         return !kdNodes.empty() && !kdLeaves.empty() && !projTriangles.empty() &&
@@ -172,6 +183,40 @@ MeshSurfaceSample sampleMeshSurface(const MeshShapeData& mesh, MeshSamplingDistr
 
 constexpr u32 meshSampleRandomCount(MeshSamplingDistribution mode) noexcept {
     return mode == MeshSamplingDistribution::Fast ? 3U : 4U;
+}
+
+struct MeshVolumeCoords {
+    u32 tetra = 0U;
+    f32 u = 0.0F;
+    f32 v = 0.0F;
+    f32 w = 0.0F;
+};
+
+struct MeshVolumeSample {
+    std::array<f32, 3> position{};
+    std::array<f32, 3> normal{};
+    std::array<f32, 2> texcoord{};
+    std::array<f32, 4> color{};
+    MeshVolumeCoords coords{};
+};
+
+f32 meshTetrahedronVolume(const MeshShapeData& mesh, u32 tetra) noexcept;
+
+u32 sampleMeshTetrahedron(const MeshShapeData& mesh, MeshSamplingDistribution mode, f32 r0,
+                          f32 r4) noexcept;
+
+MeshVolumeCoords meshTetrahedronUniformUVs(f32 rx, f32 ry, f32 rz) noexcept;
+
+MeshVolumeCoords quantizeMeshVolumeCoords(const MeshVolumeCoords& vc) noexcept;
+
+MeshVolumeSample sampleMeshVolume(const MeshShapeData& mesh, MeshSamplingDistribution mode, f32 r0,
+                                  f32 r1, f32 r2, f32 r3, f32 r4) noexcept;
+
+u8 sampleMeshVolumeField(const MeshShapeData& mesh, MeshField field, i32 streamIndex,
+                         const MeshVolumeCoords& vc, f32* out) noexcept;
+
+constexpr u32 meshVolumeSampleRandomCount(MeshSamplingDistribution mode) noexcept {
+    return mode == MeshSamplingDistribution::Fast ? 4U : 5U;
 }
 
 }

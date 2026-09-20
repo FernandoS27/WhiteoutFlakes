@@ -12,6 +12,8 @@ u8 componentsForSlot(RenderSlot slot, RendererClass cls) noexcept {
         return 3;
     case RenderSlot::Size:
         return cls == RendererClass::Mesh ? 3 : 1;
+    case RenderSlot::Size2:
+        return 2;
     case RenderSlot::Enabled:
         return 1;
     case RenderSlot::Orientation:
@@ -137,6 +139,7 @@ RenderInputMap buildRenderInputMapFromAsset(const LayerRenderer& renderer,
             map.names[static_cast<std::size_t>(slot)] = fields[idx];
         }
     };
+    const u32 sizeSemantic = renderer.hasEnableSize2D ? 7U : 1U;
     for (const auto& in : renderer.particleInputs) {
         if (!in.additionalFieldName.empty()) {
             const std::string_view n = in.additionalFieldName;
@@ -161,11 +164,20 @@ RenderInputMap buildRenderInputMapFromAsset(const LayerRenderer& renderer,
         }
         switch (in.semantic) {
         case 0: setSlot(RenderSlot::Position, in.indexInStorage); break;
-        case 1: setSlot(RenderSlot::Size, in.indexInStorage); break;
+        case 1:
+            if (sizeSemantic == 1U) {
+                setSlot(RenderSlot::Size, in.indexInStorage);
+            }
+            break;
         case 2: setSlot(RenderSlot::Enabled, in.indexInStorage); break;
         case 4: setSlot(RenderSlot::Axis0, in.indexInStorage); break;
         case 5: setSlot(RenderSlot::Axis1, in.indexInStorage); break;
         case 6: setSlot(RenderSlot::Rotation, in.indexInStorage); break;
+        case 7:
+            if (sizeSemantic == 7U) {
+                setSlot(RenderSlot::Size2, in.indexInStorage);
+            }
+            break;
         case 8: setSlot(RenderSlot::Axis0, in.indexInStorage); break;
         case 12: setSlot(RenderSlot::Orientation, in.indexInStorage); break;
         default: break;

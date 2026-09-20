@@ -113,6 +113,10 @@ struct BytecodeExecContext {
         u32 elementId = 0;
         u8 width = 0;
         std::array<f32, 4> value{};
+        std::array<f32, 4> valueA{};
+        std::array<f32, 4> valueB{};
+        u8 semByte = 0;
+        u32 genKey = 0;
     };
     std::array<BuiltPayloadFloat, 8> builtPayloadFloats{};
 
@@ -240,13 +244,9 @@ struct BytecodeExecContext {
     }
 };
 
-// 64-bit only: the census counts 16-byte spans and 8-byte pointers. wasm32
-// packs the same fields into 24912, which is not a layout change.
-#if UINTPTR_MAX == 0xFFFFFFFFFFFFFFFFULL
-static_assert(sizeof(BytecodeExecContext) == 25048,
+static_assert(sizeof(BytecodeExecContext) == 25368,
               "BytecodeExecContext size changed -- update the M-3 field census above, "
               "resetPerScopeRun(), and the arithmetic in SIMT_MIGRATION_PLAN.md §0 and §5/B4");
-#endif
 
 inline BytecodeExecContext::EventCacheEntry* allocEventCacheEntry(BytecodeExecContext& ctx,
                                                                   u32 key) noexcept {

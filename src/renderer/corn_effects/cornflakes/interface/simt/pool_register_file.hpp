@@ -153,7 +153,7 @@ private:
 #if defined(__cpp_exceptions)
             throw std::bad_alloc{};
 #else
-            std::abort();  // -fno-exceptions (web build)
+            std::abort();
 #endif
         }
         std::memset(p, 0, bytes);

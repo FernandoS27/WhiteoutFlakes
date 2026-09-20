@@ -93,8 +93,6 @@ void LayerStreamStore::reset(const LayerProgram& layer, std::size_t particleCoun
     if (floatsAllocated_ == 0U) {
         return;
     }
-    // Not `new (align_val_t) f32[n]()`: with exceptions enabled MSVC rejects that
-    // form (C2956) because the matching deallocation function is a usual one.
     storage_.reset(static_cast<f32*>(
         ::operator new[](floatsAllocated_ * sizeof(f32), std::align_val_t{kPlaneAlignment})));
     std::fill_n(storage_.get(), floatsAllocated_, 0.0F);

@@ -1,4 +1,3 @@
-
 #include <cornflakes/interface/asset/file_mesh_provider.hpp>
 
 #include <filesystem>

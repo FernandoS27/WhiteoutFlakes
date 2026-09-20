@@ -82,6 +82,7 @@ bool isConstPoolHit(const BytecodeExecContext& ctx, const DecodedRegId& d) noexc
     return off + 16U <= ctx.constantsPool.size();
 }
 
+
 bool readSrc(const BytecodeExecContext& ctx, u32 regId, RegisterValue& out,
              IssueBag& issues) noexcept {
     if (regId == kRegVoid) {

@@ -183,8 +183,6 @@ std::string_view resolveStringField(std::string_view t, const std::byte* body, s
 std::span<const std::byte> alignPayload(const std::byte* src, std::size_t size, IArena& arena) {
     const auto words = arenaArray<u32>(arena, (size + 3U) / 4U);
     if (words.empty()) {
-        // Arena exhausted — hand back the source view rather than dropping the
-        // field. Still misaligned, but no worse than before.
         return std::span<const std::byte>{src, size};
     }
     std::memcpy(words.data(), src, size);

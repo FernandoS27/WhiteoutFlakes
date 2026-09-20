@@ -185,7 +185,7 @@ TEST_CASE("PopcornFX permutations", "[bls][permuter]") {
     LayerRendererFlags flags{};
     flags.hasUV = true;
     flags.hasVC = true;
-    auto key = classifyPopcornPerm(flags, RenderPass::Color);
+    auto key = classifyCornFxPerm(flags, RenderPass::Color);
     CHECK(LABEL(popcorn_vs, key.vsPerm) == "BasicUV+R=0+VC=1+NT=0");
     CHECK(LABEL(popcorn_ps, key.psPerm) ==
           "PopcornBasicUV+M=false+G=false+SP=false+ALUT=false+VC=true+LIT=false");
@@ -193,7 +193,7 @@ TEST_CASE("PopcornFX permutations", "[bls][permuter]") {
     flags.isAtlas = true;
     flags.hasAlphaLut = true;
     flags.hasRandom = true;
-    key = classifyPopcornPerm(flags, RenderPass::Color);
+    key = classifyCornFxPerm(flags, RenderPass::Color);
     CHECK(LABEL(popcorn_vs, key.vsPerm) == "Atlas+R=1+VC=1+NT=0");
     CHECK(LABEL(popcorn_ps, key.psPerm) ==
           "PopcornAtlas+M=false+G=false+SP=false+ALUT=true+VC=true+LIT=false");
