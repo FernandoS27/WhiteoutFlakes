@@ -368,8 +368,14 @@ public:
     // Give `actor` its own skinning data and CPU-writable bone streams, so
     // `SetGeosetSkin` can rewrite them. Every actor of a template shares one
     // `SkinningData` and one immutable bone buffer, so an editable actor needs
-    // copies of both; every other actor keeps the shared ones. Idempotent, and
-    // false when the actor has nothing to skin.
+    // copies of both; every other actor keeps the shared ones. False when the
+    // actor has nothing to skin.
+    //
+    // Idempotent, and meant to be asked AGAIN: only a geoset the loader has
+    // already uploaded has a stream to copy, and an actor is enabled at the
+    // spawn that precedes every upload. Each call converts what has arrived
+    // since and leaves what it converted before untouched, so a caller that
+    // is about to write asks first rather than assuming.
     bool EnableLiveSkin(u32 actor);
     bool HasLiveSkin(u32 actor) const;
 

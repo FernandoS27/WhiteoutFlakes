@@ -602,8 +602,16 @@ target_link_libraries(wc3_attachment_names_test PRIVATE WhiteoutFlakesConvert)
 # the mip policies, the WEM hop, and a hand-built model through each exporter
 # into a temporary folder. Every public header also compiles on its own: one
 # translation unit per header, each including nothing else.
-wdx_add_test(viewer_convert_test viewer_convert_test.cpp)
+# Save As rides along: `mdx_save.cpp` lives in the viewer's own library because
+# its actor half reaches for a template, but the half that writes a document the
+# viewer HOLDS takes no service at all — and the version it writes at is what
+# separates a Warcraft III file from the model the renderer was handed.
+wdx_add_test(viewer_convert_test viewer_convert_test.cpp
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/export/mdx_save.cpp")
 target_link_libraries(viewer_convert_test PRIVATE WhiteoutFlakesConvert)
+target_include_directories(viewer_convert_test PRIVATE
+                           "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer"
+                           "${WhiteoutFlakes_SOURCE_DIR}/tools/common")
 set(WDX_CONVERT_HEADERS
     baked_texture.h color_math.h export_common.h export_options.h export_text.h
     export_texture_set.h gltf_export.h m3_export.h mdx_export.h sc2_pbr_export.h texture_codec.h

@@ -23,6 +23,7 @@
 #include <whiteout/models/wem/nodes/tree.h>
 
 #include <variant>
+#include <vector>
 
 namespace whiteout::flakes::edit {
 
@@ -64,5 +65,16 @@ bool RenumbersClips(const EditStep& edit);
 /// Whether stepping @p edit, either way, changes what a mesh index means: a
 /// merge (EDIT_MODE_MESH_DESIGN.md §3.1).
 bool RenumbersMeshes(const EditStep& edit);
+
+/// Which meshes' WEIGHTS stepping @p edit rewrites, ascending; empty for an
+/// entry that writes none.
+///
+/// The journal steps the buffer, and for every other kind of edit that is the
+/// whole story: the picture is rebuilt from the buffer. Weights are the one
+/// thing the viewer also holds in the renderer between rebuilds -- the live
+/// skin (EDIT_MODE_SKIN_DESIGN.md §11.6) -- and the journal has no way to
+/// send it. So a step says which meshes it moved, and whoever owns the picture
+/// sends those.
+std::vector<u32> SkinMeshesOf(const EditStep& edit);
 
 } // namespace whiteout::flakes::edit

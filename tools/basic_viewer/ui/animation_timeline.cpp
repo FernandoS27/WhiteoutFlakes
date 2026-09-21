@@ -414,17 +414,47 @@ void AnimationTimeline::BuildTransport(edit::EditSession& session, u32 durationM
         GoToEnd();
 }
 
-u32 AnimationTimeline::AdjacentKey(u32 ms, i32 direction) const {
+namespace {
+
+/// The first column strictly past @p ms in @p direction, or @p ms when there is
+/// none. Both callers scan the same way over different lists.
+u32 AdjacentIn(std::span<const edit::TrackColumn> columns, u32 ms, i32 direction) {
     if (direction < 0) {
-        for (auto it = columns_.rbegin(); it != columns_.rend(); ++it)
+        for (auto it = columns.rbegin(); it != columns.rend(); ++it)
             if (it->ms < ms)
                 return it->ms;
     } else {
-        for (const edit::TrackColumn& column : columns_)
+        for (const edit::TrackColumn& column : columns)
             if (column.ms > ms)
                 return column.ms;
     }
     return ms;
+}
+
+} // namespace
+
+u32 AnimationTimeline::AdjacentKey(u32 ms, i32 direction) const {
+    return AdjacentIn(columns_, ms, direction);
+}
+
+std::vector<edit::TrackColumn> AnimationTimeline::ColumnsNow(
+    const edit::EditSession& session) const {
+    const edit::TimelineState& timeline = session.Timeline();
+    if (!edit::IsModelClip(session.Document(), session.ModelIndex(), timeline.clip))
+        return {};
+    return edit::BuildTrackColumns(session.Document(), session.ModelIndex(), timeline.clip,
+                                   session.Selection().Nodes(), timeline.filter);
+}
+
+void AnimationTimeline::SeekAdjacentKey(i32 direction) {
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    if (!session)
+        return;
+    const std::vector<edit::TrackColumn> columns = ColumnsNow(*session);
+    const u32 ms = session->Timeline().ms;
+    const u32 want = AdjacentIn(columns, ms, direction);
+    if (want != ms)
+        ctx_.app.Edit().SeekTimeline(want);
 }
 
 u32 AnimationTimeline::Snapped(const edit::EditSession& session, f32 ms) const {
@@ -735,8 +765,7 @@ void AnimationTimeline::OpenKeysForShot() {
         return;
     edit::TimelineState& timeline = session->Timeline();
     const std::vector<u32>& nodes = session->Selection().Nodes();
-    const std::vector<edit::TrackColumn> columns = edit::BuildTrackColumns(
-        session->Document(), session->ModelIndex(), timeline.clip, nodes, timeline.filter);
+    const std::vector<edit::TrackColumn> columns = ColumnsNow(*session);
     if (columns.empty())
         return;
     std::vector<u32> firstHalf;

@@ -67,6 +67,16 @@ public:
     /// loaded model cannot show. Nothing is persisted.
     bool OpenPanelForShot(std::string_view panel);
 
+    /// The half of a shot that has to happen AFTER the model is on the GPU.
+    ///
+    /// `SetGeosetSkin` refuses a geoset the loader has not uploaded yet
+    /// (EDIT_MODE_SKIN_DESIGN.md §11.6), and `OpenPanelForShot` runs before
+    /// the first frame -- so a shot that makes an edit there is a shot of the
+    /// OVERLAY following the edit while the model does not. A shot whose claim
+    /// is about the live skin makes its edit here instead. True when this panel
+    /// did something, so the harness settles again before capturing.
+    bool EditAfterSettleForShot(std::string_view panel);
+
     /// §7.1: whether the node editor owns the left mouse button. The orbit
     /// camera stands down for it exactly as it does for ImGui.
     bool EditorWantsMouse() const {
@@ -96,6 +106,8 @@ private:
     bool OpenMeshForShot(std::string_view panel);
     /// The Skin workspace's shots (EDIT_MODE_SKIN_DESIGN.md §17, S8).
     bool OpenSkinForShot(std::string_view panel);
+    /// `EditAfterSettleForShot` for the Skin workspace.
+    bool EditSkinAfterSettleForShot(std::string_view panel);
 
     // Declaration order is construction order: each panel takes the ones above it.
     UiContext ctx_;

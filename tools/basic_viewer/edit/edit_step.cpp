@@ -163,4 +163,40 @@ bool RenumbersMeshes(const EditStep& edit) {
                       edit);
 }
 
+std::vector<u32> SkinMeshesOf(const EditStep& edit) {
+    return std::visit(Overloaded{
+                          [](const NodeRestEdit&) { return std::vector<u32>{}; },
+                          [](const NodePropsEdit&) { return std::vector<u32>{}; },
+                          [](const NodeAddEdit&) { return std::vector<u32>{}; },
+                          [](const NodeCopyEdit&) { return std::vector<u32>{}; },
+                          [](const NodeRemoveEdit&) { return std::vector<u32>{}; },
+                          [](const NodeLinkEdit&) { return std::vector<u32>{}; },
+                          [](const MaterialAddEdit&) { return std::vector<u32>{}; },
+                          [](const MaterialBindEdit&) { return std::vector<u32>{}; },
+                          [](const MaterialRenameEdit&) { return std::vector<u32>{}; },
+                          [](const MaterialValueEdit&) { return std::vector<u32>{}; },
+                          [](const MaterialRemoveEdit&) { return std::vector<u32>{}; },
+                          [](const SectionMaterialEdit&) { return std::vector<u32>{}; },
+                          [](const TextureAddEdit&) { return std::vector<u32>{}; },
+                          [](const TextureValueEdit&) { return std::vector<u32>{}; },
+                          [](const TextureRemoveEdit&) { return std::vector<u32>{}; },
+                          [](const AnimEdit&) { return std::vector<u32>{}; },
+                          [](const ClipAddEdit&) { return std::vector<u32>{}; },
+                          [](const ClipRemoveEdit&) { return std::vector<u32>{}; },
+                          [](const ExtentEdit&) { return std::vector<u32>{}; },
+                          [](const MeshPropsEdit&) { return std::vector<u32>{}; },
+                          // A merge rewrites the binding of the mesh that
+                          // absorbed the others, and renumbers the rest: the
+                          // rebuild that renumbering forces is the only honest
+                          // picture, so nothing is sent live.
+                          [](const MeshMergeEdit&) { return std::vector<u32>{}; },
+                          [](const SkinEdit& skin) { return MeshesOf(skin); },
+                          // The saved setup holds locks, envelopes, joints and
+                          // test poses -- none of them a weight.
+                          [](const SkinSetupEdit&) { return std::vector<u32>{}; },
+                          [](const NewPartEdit& part) { return MeshesOf(part.skin); },
+                      },
+                      edit);
+}
+
 } // namespace whiteout::flakes::edit

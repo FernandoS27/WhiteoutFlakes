@@ -121,6 +121,10 @@ SkinEdit MakeSkinEdit(const wem::Model& model, SkinCapture capture);
 void Undo(wem::Document& document, const SkinEdit& edit, u32 model);
 void Redo(wem::Document& document, const SkinEdit& edit, u32 model);
 
+/// The meshes @p edit rewrites, ascending and without repeats: the scope the
+/// live skin re-sends (§11.6).
+std::vector<u32> MeshesOf(const SkinEdit& edit);
+
 /// Write one vertex's influences, sorted and CSR-spliced. The way everything
 /// outside `wem::skinning::ops` writes a weight, so a caller never has to know
 /// that the binding is CSR.

@@ -110,12 +110,24 @@ i32 DrawWheel(ImDrawList* dl, ImVec2 centre, std::span<const WheelItem> items, i
     const ImU32 text = Faded(ImGui::GetColorU32(ImGuiCol_Text), fade);
     const ImU32 disabled = Faded(ImGui::GetColorU32(ImGuiCol_TextDisabled), fade);
 
+    // Where the overflow list will go, needed before the ring is drawn: a
+    // pointer on a ROW fires that row, so the ring must not also light a wedge
+    // behind it. Two things lit and one of them live is a picture that lies
+    // about what the click will do.
+    const i32 listRows = static_cast<i32>(items.size()) - sectorCount;
+    const ImVec2 rowTop(centre.x - style.rowWidth * 0.5f, centre.y + outer + 4.0f);
+    const ImVec2 rowEnd(rowTop.x + style.rowWidth, rowTop.y + row * static_cast<f32>(listRows));
+    const bool inRows = live && listRows > 0 && io.MousePos.x >= rowTop.x &&
+                        io.MousePos.x < rowEnd.x && io.MousePos.y >= rowTop.y &&
+                        io.MousePos.y < rowEnd.y;
+
     // ---- The ring ----
     i32 pick = kNoSector;
     if (sectorCount > 0) {
         dl->AddCircleFilled(centre, outer, Faded(kPlate, fade), 64);
-        const i32 under = live ? SectorAt(centre, io.MousePos, sectorCount, style.deadZone)
-                               : kNoSector;
+        const i32 under = live && !inRows
+                              ? SectorAt(centre, io.MousePos, sectorCount, style.deadZone)
+                              : kNoSector;
         const f32 step = kTwoPi / static_cast<f32>(sectorCount);
         // ImGui's arcs measure from +X counter-clockwise on a Y-down screen,
         // which reads as clockwise; North is -90 degrees there.
@@ -158,14 +170,8 @@ i32 DrawWheel(ImDrawList* dl, ImVec2 centre, std::span<const WheelItem> items, i
     }
 
     // ---- The overflow list, under the ring ----
-    const i32 listRows = static_cast<i32>(items.size()) - sectorCount;
-    ImVec2 rowTop(centre.x - style.rowWidth * 0.5f, centre.y + outer + 4.0f);
-    if (listRows > 0) {
-        dl->AddRectFilled(rowTop,
-                          ImVec2(rowTop.x + style.rowWidth,
-                                 rowTop.y + row * static_cast<f32>(listRows)),
-                          Faded(kPlate, fade), 4.0f);
-    }
+    if (listRows > 0)
+        dl->AddRectFilled(rowTop, rowEnd, Faded(kPlate, fade), 4.0f);
     for (i32 r = 0; r < listRows; ++r) {
         const WheelItem& item = items[static_cast<usize>(sectorCount + r)];
         const ImVec2 lo(rowTop.x, rowTop.y + row * static_cast<f32>(r));

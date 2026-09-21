@@ -209,6 +209,13 @@ constexpr std::array kOptions = {
         ROW_FLAG(convert.saveM3.convertToSc2)},
     Option{"--save-m3-textures", "", "", Group::Conversion, "",
         "copy the referenced textures beside it", ROW_FLAG(convert.saveM3.textures)},
+    Option{"--save-mdx", "", "s", Group::Conversion, "<out.mdx|out.mdl>",
+        "re-save an open Warcraft III model (or a .wem/.gltf opened as one) and exit",
+        ROW_PATH(convert.saveMdxPath)},
+    Option{"--save-mdx-hive", "", "", Group::Conversion, "",
+        "MDL only: the Hiveworkshop dialect", ROW_FLAG(convert.saveMdxHive)},
+    Option{"--save-mdx-textures", "", "", Group::Conversion, "",
+        "write the referenced textures beside it", ROW_FLAG(convert.saveMdxTextures)},
 
     // ---- Animation capture ----
     Option{"--export-anim", "", "iis", Group::Capture, "<seq> <fps> <folder>",
@@ -626,6 +633,8 @@ RunMode SelectRunMode(const CliOptions& o) {
         return RunMode::ExportGltf;
     if (!o.convert.saveM3Path.empty())
         return RunMode::SaveM3;
+    if (!o.convert.saveMdxPath.empty())
+        return RunMode::SaveMdx;
     if (o.capture.enabled)
         return RunMode::CaptureAnimation;
     return RunMode::Interactive;

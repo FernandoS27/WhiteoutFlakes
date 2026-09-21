@@ -4,6 +4,8 @@
 #include "export/texture_codec.h"
 #include "export/texture_io.h"
 #include "io/mdx_model_adapter.h"
+#include "io/wem/wem_export.h"
+#include "io/wem/wem_import.h"
 #include "renderer/model/model_instance.h"
 #include "renderer/model/model_template.h"
 #include "renderer/render_service.h"
@@ -26,6 +28,7 @@
 namespace whiteout::flakes {
 
 namespace model = renderer::model;
+namespace wem = ::whiteout::models::wem;
 
 namespace {
 
@@ -114,6 +117,31 @@ TextureExportCounters ExportModelTextures(renderer::RenderService& service, whit
     return st;
 }
 
+// The half both writes share: the textures beside the file, then the file.
+// `model` is taken by value because exporting the textures rewrites its paths,
+// and neither caller's model is theirs to change — one belongs to the live
+// template, the other to a conversion result the caller still reports on.
+// A null service is a write of the model alone: nothing resolves a texture.
+bool WriteMdxModel(renderer::RenderService* service, whiteout::mdx::Model model,
+                   const std::string& outPath, whiteout::mdx::MdlFormat dialect,
+                   bool exportTextures, const std::string& formatExt) {
+    if (exportTextures && service != nullptr) {
+        const TextureExportCounters st = ExportModelTextures(
+            *service, model, io::FsPathFromUtf8(outPath).parent_path(), formatExt);
+        std::printf("[viewer] Textures: %d exported, %d skipped, %d failed\n", st.exported,
+                    st.skipped, st.failed);
+    }
+    try {
+        whiteout::mdx::Writer writer;
+        writer.write(outPath, model, dialect);
+    } catch (const std::exception& e) {
+        std::fprintf(stderr, "[viewer] Save As FAILED '%s': %s\n", outPath.c_str(), e.what());
+        return false;
+    }
+    std::printf("[viewer] Saved model: %s\n", outPath.c_str());
+    return true;
+}
+
 } // namespace
 
 bool SaveModelAsMdx(renderer::RenderService& service, model::Actor* focus, const std::filesystem::path& modelPath,
@@ -136,31 +164,54 @@ bool SaveModelAsMdx(renderer::RenderService& service, model::Actor* focus, const
         tmpl ? dynamic_cast<const io::MdxModelAdapter*>(tmpl->adapter.get()) : nullptr;
     if (!mdxAdapter && focus) {
         // No template at all: the actor was spawned from a live source. A
-        // `.wem` opened as either Warcraft III profile is exactly that, and
-        // writing it back out as MDX is the conversion the user came for.
+        // document the viewer holds goes through SaveDocumentAsMdx instead and
+        // never reaches here; what is left is a live source with no document
+        // behind it, and its model is the only thing there is to write.
         mdxAdapter = dynamic_cast<const io::MdxModelAdapter*>(focus->animation.Source().get());
     }
     if (!mdxAdapter) {
         std::fprintf(stderr, "[viewer] Save As: this model is not MDX; nothing to write\n");
         return false;
     }
-    // Copy so texture-path rewrites during export don't touch the live template.
-    whiteout::mdx::Model model = mdxAdapter->SourceModel();
-    if (exportTextures) {
-        const TextureExportCounters st =
-            ExportModelTextures(service, model, io::FsPathFromUtf8(outPath).parent_path(), formatExt);
-        std::printf("[viewer] Textures: %d exported, %d skipped, %d failed\n", st.exported,
-                    st.skipped, st.failed);
-    }
-    try {
-        whiteout::mdx::Writer writer;
-        writer.write(outPath, model, dialect);
-    } catch (const std::exception& e) {
-        std::fprintf(stderr, "[viewer] Save As FAILED '%s': %s\n", outPath.c_str(), e.what());
+    // Copied by the callee, so the texture-path rewrites during export don't
+    // touch the live template.
+    return WriteMdxModel(&service, mdxAdapter->SourceModel(), outPath, dialect, exportTextures,
+                         formatExt);
+}
+
+// SaveModelAsMdx's twin for a model the viewer holds as a DOCUMENT rather than
+// as a parsed file. Not "the same write with a hop in front": the model on
+// screen was built at `MdxVersionInMemory` — v1100 for Reforged, where a layer
+// carries the sub-texture array the renderer reads its six PBR slots from —
+// and writing that one out produces a v1100 file, a version no Warcraft III
+// reads, stating a Reforged material as something no Reforged file states it
+// as. `ConvertWemToMdx` converts the document again at the version a FILE is
+// written at, which is the only place the positional form comes from.
+bool SaveDocumentAsMdx(renderer::RenderService* service, const wem::Document& document,
+                       wem::ProfileId profile, const std::string& outPath,
+                       whiteout::mdx::MdlFormat dialect, bool exportTextures,
+                       const std::string& formatExt) {
+    io::MdxExportOptions options;
+    options.profile = profile;
+    // Every level the document holds, unlike a conversion out of another game:
+    // the ladder in a Reforged file is that file's own, and Save As writes back
+    // what was opened rather than the one rung a foreign model is cut to.
+    options.baseLodOnly = false;
+
+    io::MdxExportResult converted = io::ConvertWemToMdx(document, options);
+    if (!converted.diagnostics.empty())
+        std::fprintf(stderr, "[viewer] Save As: %zu conversion diagnostic(s)\n%s",
+                     converted.diagnostics.size(),
+                     io::DescribeWemDiagnostics(converted.diagnostics).c_str());
+    if (!converted.ok()) {
+        std::fprintf(stderr, "[viewer] Save As FAILED '%s': %s\n", outPath.c_str(),
+                     converted.error.c_str());
         return false;
     }
-    std::printf("[viewer] Saved model: %s\n", outPath.c_str());
-    return true;
+    std::printf("[viewer] Save As: %s, MDX v%u\n", wem::Profile(profile).displayName,
+                converted.model->version);
+    return WriteMdxModel(service, std::move(*converted.model), outPath, dialect, exportTextures,
+                         formatExt);
 }
 
 // There's no editable model behind an effect — the viewer just plays it — so

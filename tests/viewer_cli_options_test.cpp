@@ -336,6 +336,8 @@ TEST_CASE("Run modes follow the old dispatch order", "[viewer][cli]") {
     CHECK(modeOf({"--draw-trace", "m.mdx", "--list-clips"}) == RunMode::DrawTrace);
     CHECK(modeOf({"m.mdx", "--list-clips", "--export-wem", "o.wem"}) == RunMode::ListClips);
     CHECK(modeOf({"m.mdx", "--export-gltf", "o.glb", "--save-m3", "o.m3"}) == RunMode::ExportGltf);
+    CHECK(modeOf({"m.wem", "--save-mdx", "o.mdx"}) == RunMode::SaveMdx);
+    CHECK(modeOf({"m.m3", "--save-m3", "o.m3", "--save-mdx", "o.mdx"}) == RunMode::SaveM3);
     CHECK(modeOf({"m.mdx", "--export-anim", "0", "30", "out"}) == RunMode::CaptureAnimation);
     CHECK(modeOf({"--ui-shot", "s.png"}) == RunMode::UiShot);
     CHECK(modeOf({"m.mdx", "--material-preview-check", "--export-wem", "o.wem"}) ==

@@ -51,11 +51,17 @@ ExportDialogs::ExportDialogs(UiContext& ctx) : ctx_(ctx) {}
 // everything else that reaches here is Warcraft III and writes as MDX or MDL.
 // Asked of the source rather than the extension, for the menu gate's reason.
 //
-// Edit Mode is the exception, and it writes `.wem`: the buffer is the model
-// there, and WEM is the one format that holds all of it — both Warcraft III
-// profiles and the names MDX has no field for. An `.mdx` from here saved only
-// the profile on screen; one comes from opening the `.wem` as that profile and
-// saving it, the same as for any other `.wem`.
+// Edit Mode offers two, and the extension picked in the dialog decides. `.wem`
+// is the format that holds all of the buffer — both Warcraft III profiles, and
+// the names MDX has no field for — and is what a session in progress is saved
+// as. `.mdx` / `.mdl` states the profile on screen and nothing else, which is
+// what someone who opened a Warcraft III model, edited it and wants their model
+// back came for. The round trip through a `.wem` file used to be the only way
+// to get one, which made "export what I just edited" a three-step errand.
+//
+// Neither is a write of the model on screen: that one is built at
+// `MdxVersionInMemory` and is not the shape a file states (mdx_save.h). Both
+// write the buffer — the actor is only ever a view of it.
 //
 // Every write of the buffer, here and under Export, recomputes the extents
 // first (`EditService::PrepareExport`), once there is a file to write: a file
@@ -68,11 +74,24 @@ void ExportDialogs::SaveAs() {
     app.Edit().SyncIfStale();
     const ModelCapabilities caps = app.Exports().Capabilities();
     if (caps.saveWem) {
-        const nfdu8filteritem_t filter[] = {{"WEM model", "wem"}};
+        // WEM first, because it is the one that loses nothing and so the one a
+        // save mid-session wants; the two Warcraft III rows are separate for
+        // the reason the native branch below keeps them separate, so NFD
+        // appends the extension that decides binary or text.
+        const nfdu8filteritem_t filter[] = {
+            {"WEM model", "wem"}, {"MDX model (binary)", "mdx"}, {"MDL model (text)", "mdl"}};
         const std::filesystem::path target = PickSaveTarget(filter);
         if (target.empty())
             return;
         app.Edit().PrepareExport();
+        const std::string ext = LowerExtension(target);
+        if (ext == ".mdx" || ext == ".mdl") {
+            // The same options modal a native Save As opens: the dialect, and
+            // the textures written beside the file.
+            saveAs_.Values().mdl = ext == ".mdl";
+            saveAs_.Open(target);
+            return;
+        }
         LogOutcome("Save WEM", app.Exports().ExportWem(target));
         return;
     }

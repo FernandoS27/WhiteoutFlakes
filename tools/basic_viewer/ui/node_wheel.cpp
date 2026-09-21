@@ -40,6 +40,8 @@ enum Id : u32 {
     kSelectAll,
     kSelectNone,
     kSelectList,
+    kSelectParent,
+    kSelectChild,
     kHide,
     kIsolate,
     kFreeze,
@@ -148,6 +150,15 @@ void NodeWheel::BuildRing(Ring ring, std::vector<Command>& out, i32& sectors) co
                        kSelectAll});
         out.push_back({Sector(ui::Icon::None, "edit.wheel.clear", true), Submenu::None,
                        kSelectNone});
+        // The pick-walk, for the hand that is already on the mouse
+        // (§10.1). Rows rather than sectors: the eight directions are learnt
+        // and these two arrived late, and a walk is aimed at by name.
+        out.push_back({Sector(ui::Icon::None, "edit.wheel.select_parent", true,
+                              T("edit.wheel.select_parent.note")),
+                       Submenu::None, kSelectParent});
+        out.push_back({Sector(ui::Icon::None, "edit.wheel.select_child", true,
+                              T("edit.wheel.select_child.note")),
+                       Submenu::None, kSelectChild});
         if (structural) {
             out.push_back({Sector(ui::Icon::Link, "edit.link", any), Submenu::None, kLink});
             out.push_back({Sector(ui::Icon::Unlink, "edit.unlink", any), Submenu::None, kUnlink});
@@ -364,6 +375,12 @@ void NodeWheel::Run(Submenu from, u32 id) {
     case kSelectList:
         list_.Open();
         return;
+    case kSelectParent:
+        edit::PickWalk(*tree, view, edit::WalkDirection::Parent, false, selection);
+        return;
+    case kSelectChild:
+        edit::PickWalk(*tree, view, edit::WalkDirection::Child, false, selection);
+        return;
     case kHide:
         edit::HideSelected(view, selection);
         return;
@@ -443,9 +460,19 @@ void NodeWheel::Build() {
                              io.MouseDragMaxDistanceSqr[ImGuiMouseButton_Right] <= kSlop * kSlop;
         if (!clicked && !harness)
             return;
+        // §11.5: a right click ON a node acts on that node. The overlay is
+        // built before the wheel, so `Hovered` is THIS frame's pick, and it is
+        // blank during a drag — a right click mid-drag selects nothing.
+        //
+        // Only when the node is not already in the selection: right-clicking
+        // one of a dozen chosen nodes must not throw the other eleven away.
+        // The ring is then chosen from the new selection, which is the point,
+        // and the decision still happens exactly once, at open (W§2).
+        const u32 under = overlay_.Hovered();
+        if (under != wem::kInvalidNode && !session->Selection().Contains(under))
+            session->Selection().Set(under);
         // Which ring is decided HERE and does not change while it is up (§2).
-        ring_ = (harness ? shotEmpty_ : session->Selection().Empty()) ? Ring::Empty
-                                                                     : Ring::Selection;
+        ring_ = session->Selection().Empty() ? Ring::Empty : Ring::Selection;
         submenu_ = Submenu::None;
         // Each shot submenu hangs off the ring that offers it: Copy off the
         // selection ring, Show off the empty one.

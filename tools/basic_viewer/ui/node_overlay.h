@@ -77,6 +77,14 @@ public:
         return linkPick_;
     }
 
+    /// The node under the pointer this frame, or `kInvalidNode`. The wheel
+    /// reads it when it opens (§11.5): a right click on a node should act on
+    /// that node, not on whatever was selected before the hand moved. Blank
+    /// during a drag, which is right — a right click mid-drag selects nothing.
+    u32 Hovered() const {
+        return hovered_;
+    }
+
     /// Something over the view owns the mouse this frame whatever ImGui says:
     /// the node wheel, whose popup covers the ring but not the click that
     /// dismisses it (EDIT_MODE_WHEEL_PLAN.md §1). Cleared every frame, so a
@@ -235,6 +243,32 @@ private:
     };
     PoseKey poseKey_;
     edit::NodePose pose_;
+
+    /// §10.5's two marks. `columns` is every key of the clip, over the WHOLE
+    /// tree rather than the selection the track bar asks about, so a node the
+    /// user has not selected still says whether it moves.
+    ///
+    /// Memoised on the buffer, its write counter and the clip — and NOT on the
+    /// playhead, which moves every frame and changes neither of them. Only
+    /// `keyedNow_` is a function of the time, and it is one binary search.
+    struct AnimMarkKey {
+        const edit::EditSession* session = nullptr;
+        u32 generation = 0;
+        u32 clip = edit::wem::kInvalidIndex;
+        bool valid = false;
+        bool operator==(const AnimMarkKey&) const = default;
+    };
+    AnimMarkKey animMarkKey_;
+    std::vector<edit::TrackColumn> keyColumns_;
+    std::vector<u8> channelMask_; ///< Per node, a mask of the `kTrs*` bits.
+    std::vector<u8> keyedNow_;    ///< Per node, 1 when it keys the playhead.
+    /// `BuildTrackColumns` asks for the nodes to count as a span. Held so the
+    /// whole-tree list is not rebuilt on every memo miss.
+    std::vector<u32> allNodes_;
+    /// Refreshes the three above for this frame. Nodes only; in the Nodes
+    /// workspace there is no playhead on screen, and a ring that meant "keyed
+    /// at a time you cannot see" would be a mark with no referent.
+    void UpdateAnimMarks(const edit::EditSession& session, u32 nodes);
     /// A key drag in flight: what it restores and pairs with, the tool, and
     /// each root's pose and channel value on the press.
     bool keyDragging_ = false;

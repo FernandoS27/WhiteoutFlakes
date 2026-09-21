@@ -285,6 +285,23 @@ void NodeOverlay::Project(const wem::NodeTree& tree, const model::Actor& actor) 
     }
 }
 
+void NodeOverlay::UpdateAnimMarks(const edit::EditSession& session, u32 nodes) {
+    const edit::PoseTime when = ctx_.app.Edit().PlayheadTime();
+    const AnimMarkKey key{&session, session.Generation(), when.clip, true};
+    if (!(key == animMarkKey_)) {
+        if (allNodes_.size() != nodes) {
+            allNodes_.resize(nodes);
+            for (u32 i = 0; i < nodes; ++i)
+                allNodes_[i] = i;
+        }
+        keyColumns_ = edit::BuildTrackColumns(session.Document(), session.ModelIndex(), when.clip,
+                                              allNodes_, edit::kTrsAll);
+        channelMask_ = edit::TrsChannelMasks(keyColumns_, nodes);
+        animMarkKey_ = key;
+    }
+    keyedNow_ = edit::KeyedAt(keyColumns_, nodes, when.ms);
+}
+
 const edit::NodePose& NodeOverlay::PoseAtPlayhead(const edit::EditSession& session,
                                                    const model::Actor&) {
     const edit::PoseTime when = ctx_.app.Edit().PlayheadTime();
@@ -297,6 +314,43 @@ const edit::NodePose& NodeOverlay::PoseAtPlayhead(const edit::EditSession& sessi
 }
 
 // ---- Drawing ----------------------------------------------------------------
+
+namespace {
+
+/// §10.5: three ticks under a marker for T, R and S, and a ring around it when
+/// the node keys the playhead.
+///
+/// Nothing at all for a node this clip does not animate, which is the mark
+/// that carries most of the information: an empty pivot says "this one is
+/// still". A channel the clip does not key leaves its SLOT empty rather than
+/// drawing a faint one, so T is told from S by where the tick sits and the
+/// quiet nodes stay quiet.
+///
+/// @p keyedNow is decided by the caller, and it is deliberately not every node
+/// that keys the playhead: a Warcraft III clip keys most of the rig at time
+/// zero, so a ring on all of them was a rig wearing a chainmail of circles and
+/// saying nothing. It belongs to the nodes being worked on, where it answers
+/// the question Set Key is about to ask.
+void DrawAnimMarks(ImDrawList* dl, ImVec2 at, f32 size, ImU32 col, u8 channels, bool keyedNow) {
+    if (keyedNow)
+        dl->AddCircle(at, size + 4.0f, col, 16, 1.6f);
+    if (channels == 0)
+        return;
+    constexpr f32 kTickW = 2.0f;
+    constexpr f32 kTickH = 4.0f;
+    constexpr f32 kGap = 2.0f;
+    const f32 span = kTickW * 3.0f + kGap * 2.0f;
+    const f32 top = at.y + size + 3.0f;
+    const u8 bits[3] = {edit::kTrsTranslation, edit::kTrsRotation, edit::kTrsScale};
+    for (i32 i = 0; i < 3; ++i) {
+        if ((channels & bits[i]) == 0)
+            continue;
+        const f32 x = at.x - span * 0.5f + static_cast<f32>(i) * (kTickW + kGap);
+        dl->AddRectFilled(ImVec2(x, top), ImVec2(x + kTickW, top + kTickH), col);
+    }
+}
+
+} // namespace
 
 void NodeOverlay::DrawMarkers(ImDrawList* dl, const wem::NodeTree& tree,
                               const edit::EditSession& session) {
@@ -348,6 +402,15 @@ void NodeOverlay::DrawMarkers(ImDrawList* dl, const wem::NodeTree& tree,
             ringShown && light && light->attenuationEnd > 0.0f)
             StrokeCircle(dl, camera_, point.world, camera_.right, camera_.up, light->attenuationEnd,
                          WithAlpha(col, 0.45f), 1.1f);
+
+        // §10.5's two marks, in the Animations workspace and under the same
+        // rule as the light's ring: a rig's worth of ticks is not a picture.
+        // The ring narrows further, to the FOCUS tier — the selection and what
+        // the pointer is on — for the reason `DrawAnimMarks` gives.
+        if (animating_ && ringShown && point.node < channelMask_.size())
+            DrawAnimMarks(dl, c, size, col, channelMask_[point.node],
+                          point.emphasis == edit::NodeEmphasis::Focus &&
+                              keyedNow_[point.node] != 0);
 
         if (view.showLabels && !node.name.empty())
             dl->AddText(ImVec2(c.x + size + 3.0f, c.y - ImGui::GetTextLineHeight() * 0.5f),
@@ -762,6 +825,9 @@ void NodeOverlay::Interact(ImDrawList* dl, wem::NodeTree& tree, edit::EditSessio
     edit::NodeSelection& selection = session.Selection();
 
     if (drag_ == Drag::None && !blocked) {
+        // A frame with no pointer answers `kNoNode` here: `PickAt` tests for
+        // one itself, because the miss is not free — see `Aimed` in
+        // node_pick.cpp.
         hovered_ = edit::PickAt(picks_, bodyPicks_, mouse, ui::kNodePickRadius,
                                 ui::kNodeLinkPickRadius, ui::kNodeBodyPickRadius);
         // §5: what the pointer is on, in words and in the cursor. The name is
@@ -772,7 +838,7 @@ void NodeOverlay::Interact(ImDrawList* dl, wem::NodeTree& tree, edit::EditSessio
         //
         // The hand is most of why picking felt unresponsive before the click
         // landed: Link's pick already sets it and the ordinary path did not.
-        if (hovered_ != kNoNode && ImGui::IsMousePosValid()) {
+        if (hovered_ != kNoNode) {
             char relation[192];
             HoverRelation(tree, hovered_, relation, sizeof(relation));
             DrawPointerHint(dl, NameOrKind(tree.nodes[hovered_]), kHovered, relation);
@@ -1093,6 +1159,7 @@ void NodeOverlay::Build() {
         bodyEdges_.clear();
         bodyPicks_.clear();
         poseKey_ = {};
+        animMarkKey_ = {};
         animating_ = false;
         blockedByHost_ = false;
         return;
@@ -1112,6 +1179,7 @@ void NodeOverlay::Build() {
     }
     animating_ = animating;
     if (animating_) {
+        UpdateAnimMarks(*session, tree->size());
         create_.Disarm();
         linkPick_ = false;
         // Esc takes a key drag back to the press (§5.4).

@@ -5,10 +5,17 @@
 // the writes themselves.
 //
 // Save As writes a model back in its own format (MDX/MDL, `.m3`, an effect's
-// bytes), or, in Edit Mode, the edit buffer as `.wem`; everything else CONVERTS
-// through WEM. Which of those a document offers is asked of the focus actor's
-// SOURCE, once, rather than of the file extension: a `.wem` opened as Warcraft
-// III is an MDX model in memory, and a document with no model is nothing.
+// bytes), or, in Edit Mode, the edit buffer as `.wem` or as either of those
+// Warcraft III files; everything else CONVERTS through WEM. Which of those a
+// document offers is asked of the focus actor's SOURCE, once, rather than of
+// the file extension: a `.wem` opened as Warcraft III is an MDX model in
+// memory, and a document with no model is nothing.
+//
+// Where the MODEL comes from is a second question with a different answer: a
+// document the viewer holds — the edit buffer, a `.wem` or `.gltf` tab — is
+// converted again for the write rather than serialised off the screen, because
+// the model on screen is built at a version no file is written at. See
+// mdx_save.h.
 // ============================================================================
 
 #include "export/export_common.h"
@@ -30,13 +37,17 @@ class DocumentManager;
 class PlaybackController;
 
 struct ModelCapabilities {
-    /// Save As MDX/MDL: a Warcraft III source, or an effect copied verbatim.
+    /// Save As MDX/MDL: a Warcraft III source, an effect copied verbatim, or
+    /// the Edit Mode buffer, which is a Warcraft III document by §1.2's scope.
     bool saveAsMdx = false;
     /// Save As for a source that IS `.m3`.
     bool saveM3 = false;
     /// Save As in Edit Mode: the buffer written as `.wem`. It takes precedence
-    /// over the two above, because only WEM holds all of an edited document —
-    /// both Warcraft III profiles, and the names MDX has no field for.
+    /// over `saveM3`, and rides WITH `saveAsMdx` — only WEM holds all of an
+    /// edited document, both Warcraft III profiles and the names MDX has no
+    /// field for, but a Warcraft III file is what an edited Warcraft III model
+    /// is usually wanted back as, so the file dialog offers both and the
+    /// extension decides.
     bool saveWem = false;
     /// Any source WEM reads; the Export submenu's gate.
     bool exportWem = false;

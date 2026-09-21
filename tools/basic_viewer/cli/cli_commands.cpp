@@ -48,6 +48,8 @@ const char* ModelFlagOf(RunMode mode) {
         return "--export-gltf";
     case RunMode::SaveM3:
         return "--save-m3";
+    case RunMode::SaveMdx:
+        return "--save-mdx";
     case RunMode::CaptureAnimation:
         return "--export-anim";
     default:
@@ -173,6 +175,11 @@ bool Convert(ViewerApp& app, const ConvertOptions& c, RunMode mode) {
     case RunMode::SaveM3:
         // After the attaches on purpose: --save-m3-merge-anims folds them in.
         return logged("Save M3", exports.SaveM3(c.saveM3Path, c.saveM3));
+    case RunMode::SaveMdx:
+        // Logs its own outcome, like the dialog's half of Save As does. An
+        // empty texture format keeps each texture in the format it is in.
+        return exports.SaveAsMdx(io::PathToUtf8(c.saveMdxPath), c.saveMdxHive, c.saveMdxTextures,
+                                 "");
     default:
         return false;
     }
@@ -384,7 +391,8 @@ i32 RunViewer(renderer::RenderService& renderer, renderer::SceneManager& scene,
     case RunMode::ExportMdx:
     case RunMode::ExportM3:
     case RunMode::ExportGltf:
-    case RunMode::SaveM3: {
+    case RunMode::SaveM3:
+    case RunMode::SaveMdx: {
         const bool ok = Convert(app, options.convert, mode);
         app.Close();
         return ok ? 0 : 1;

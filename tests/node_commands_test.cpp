@@ -246,6 +246,123 @@ TEST_CASE("the kind filter has one chokepoint", "[commands]") {
     CHECK(edit::GroupOf(wem::NodeKind::Sc2RibbonEmitter) == edit::NodeKindGroup::Emitters);
 }
 
+// ---- G-A1: the pick-walk (EDIT_MODE_READABILITY_DESIGN.md §10.1) ---------
+//
+// Six of the nine steps of posing a limb are aiming at the next bone. These
+// four keys are the answer, so what they are worth is entirely in where they
+// land: a walk that stopped at the first hidden helper, or that cleared the
+// selection at the top of a chain, would be abandoned after one use.
+
+TEST_CASE("the pick-walk moves one hop from the primary", "[commands]") {
+    const wem::NodeTree tree = BuildTree();
+    edit::NodeViewOptions view;
+    edit::NodeSelection selection;
+
+    // Up is the parent, and the next hop carries on from where the last one
+    // LANDED rather than from where the walk started — shin, thigh, hip is
+    // two presses of one key.
+    selection.Set(3);
+    edit::PickWalk(tree, view, edit::WalkDirection::Parent, false, selection);
+    CHECK(Selected(selection) == std::vector<u32>{2});
+    CHECK(selection.Primary() == 2);
+    edit::PickWalk(tree, view, edit::WalkDirection::Parent, false, selection);
+    CHECK(Selected(selection) == std::vector<u32>{1});
+
+    // Down is the FIRST child in tree order: hip's are thigh and tail.
+    edit::PickWalk(tree, view, edit::WalkDirection::Child, false, selection);
+    CHECK(Selected(selection) == std::vector<u32>{2});
+    CHECK(selection.Primary() == 2);
+
+    // Left and right are the row thigh and tail share, in tree order.
+    edit::PickWalk(tree, view, edit::WalkDirection::NextSibling, false, selection);
+    CHECK(Selected(selection) == std::vector<u32>{5});
+    edit::PickWalk(tree, view, edit::WalkDirection::PreviousSibling, false, selection);
+    CHECK(Selected(selection) == std::vector<u32>{2});
+}
+
+TEST_CASE("a pick-walk that runs out changes nothing", "[commands]") {
+    const wem::NodeTree tree = BuildTree();
+    edit::NodeViewOptions view;
+    edit::NodeSelection selection;
+
+    // At a root, up is nothing — and nothing means the selection STAYS. A key
+    // that emptied it at the top of a chain is a key the user has to watch.
+    selection.Set(0);
+    edit::PickWalk(tree, view, edit::WalkDirection::Parent, false, selection);
+    CHECK(Selected(selection) == std::vector<u32>{0});
+    // A root's row is the roots, and this tree has one of those.
+    edit::PickWalk(tree, view, edit::WalkDirection::NextSibling, false, selection);
+    CHECK(Selected(selection) == std::vector<u32>{0});
+
+    // Nothing hangs below a leaf, and nothing follows the last of a row.
+    selection.Set(4);
+    edit::PickWalk(tree, view, edit::WalkDirection::Child, false, selection);
+    CHECK(Selected(selection) == std::vector<u32>{4});
+    selection.Set(9);
+    edit::PickWalk(tree, view, edit::WalkDirection::NextSibling, false, selection);
+    CHECK(Selected(selection) == std::vector<u32>{9});
+
+    // No selection is no primary, and no primary is no hop: the arrows do not
+    // conjure one out of an empty view.
+    selection.Clear();
+    edit::PickWalk(tree, view, edit::WalkDirection::Child, false, selection);
+    CHECK(selection.Empty());
+    edit::PickWalk(tree, view, edit::WalkDirection::Parent, false, selection);
+    CHECK(selection.Empty());
+}
+
+TEST_CASE("the pick-walk goes THROUGH what the view refuses", "[commands]") {
+    const wem::NodeTree tree = BuildTree();
+    edit::NodeViewOptions view;
+    edit::NodeSelection selection;
+
+    // A hidden thigh is not a wall: shin's parent is hip as far as a walk is
+    // concerned, which is what makes the keys usable on a filtered rig at all.
+    view.hidden.Add(2);
+    selection.Set(3);
+    edit::PickWalk(tree, view, edit::WalkDirection::Parent, false, selection);
+    CHECK(Selected(selection) == std::vector<u32>{1});
+
+    // Down is pre-order for the same reason: with shin hidden, what hangs off
+    // it is still below thigh.
+    view.hidden.Clear();
+    view.hidden.Add(3);
+    selection.Set(2);
+    edit::PickWalk(tree, view, edit::WalkDirection::Child, false, selection);
+    CHECK(Selected(selection) == std::vector<u32>{4});
+
+    // Frozen is refused the same way — root's row is hip, arm, light, attach.
+    view.hidden.Clear();
+    view.frozen.Add(6);
+    selection.Set(1);
+    edit::PickWalk(tree, view, edit::WalkDirection::NextSibling, false, selection);
+    CHECK(Selected(selection) == std::vector<u32>{8});
+
+    // And so is a kind the Display filter has turned off: the walk and the
+    // click ask `Selectable`, so they cannot disagree about what is there.
+    view.frozen.Clear();
+    view.showLights = false;
+    selection.Set(6);
+    edit::PickWalk(tree, view, edit::WalkDirection::NextSibling, false, selection);
+    CHECK(Selected(selection) == std::vector<u32>{9});
+}
+
+TEST_CASE("Ctrl adds the hop instead of replacing", "[commands]") {
+    const wem::NodeTree tree = BuildTree();
+    edit::NodeViewOptions view;
+    edit::NodeSelection selection;
+
+    // Walking up a limb with Ctrl held gathers it, and the primary follows the
+    // walk so the gizmo stands on the node that just arrived.
+    selection.Set(3);
+    edit::PickWalk(tree, view, edit::WalkDirection::Parent, true, selection);
+    CHECK(Selected(selection) == std::vector<u32>{2, 3});
+    CHECK(selection.Primary() == 2);
+    edit::PickWalk(tree, view, edit::WalkDirection::Parent, true, selection);
+    CHECK(Selected(selection) == std::vector<u32>{1, 2, 3});
+    CHECK(selection.Primary() == 1);
+}
+
 // ---- G-W2: the view setters (EDIT_MODE_READABILITY_DESIGN.md §6) ----------
 
 namespace {

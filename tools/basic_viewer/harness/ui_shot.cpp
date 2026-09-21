@@ -14,6 +14,7 @@
 
 #include <imgui.h>
 
+#include <cfloat>
 #include <chrono>
 #include <cstdio>
 #include <cstring>
@@ -60,9 +61,16 @@ i32 RunUiShot(ViewerApp& app, const UiShotOptions& options) {
     // It has to be in place well before the capture, because a hover takes two
     // frames to appear: one picks what is under the pointer, the next draws
     // the ring and the plate for it.
+    //
+    // No pointer asked for is posted TOO, off the edge of the world. The
+    // window still sits under wherever the operator's mouse happens to be, and
+    // ImGui takes that as a real position — so a shot that said nothing about
+    // the pointer was hovering whatever the last human hand left it over. That
+    // is a capture that cannot be compared with itself.
     const auto placePointer = [&] {
-        if (options.pointer)
-            ImGui::GetIO().AddMousePosEvent(options.pointer->x, options.pointer->y);
+        const ImVec2 at = options.pointer ? ImVec2(options.pointer->x, options.pointer->y)
+                                          : ImVec2(-FLT_MAX, -FLT_MAX);
+        ImGui::GetIO().AddMousePosEvent(at.x, at.y);
     };
 
     auto& service = app.Service();
@@ -82,6 +90,15 @@ i32 RunUiShot(ViewerApp& app, const UiShotOptions& options) {
     if (quiet < kQuietFrames) {
         std::fprintf(stderr, "[uishot] never settled after %d frame(s)\n", frames);
         return 3;
+    }
+
+    // Whatever this panel has to do to a model that is already on the GPU
+    // (ViewerUI::EditAfterSettleForShot), and then a few frames for it to take.
+    if (app.Ui().EditAfterSettleForShot(options.panel)) {
+        for (i32 i = 0; i < kQuietFrames; ++i) {
+            placePointer();
+            app.Tick(0.0f);
+        }
     }
 
     pipeline.EnableFrameCapture(true);

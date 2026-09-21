@@ -152,6 +152,14 @@ ModelCapabilities ModelExportService::Capabilities() const {
             dynamic_cast<const io::MdxModelAdapter*>(actor->sourceTemplate->adapter.get()) != nullptr;
         caps.saveAsMdx = IsModelKind(path, ModelKind::Effect) || templateIsMdx || IsMdxSource(actor);
     }
+    // In Edit Mode both writes are on the table and the extension picked in the
+    // file dialog decides between them: the buffer is a Warcraft III document
+    // by §1.2's scope, so `.mdx` / `.mdl` states the profile on screen and
+    // `.wem` keeps all of it. Which is asked of the SESSION rather than of the
+    // path, because the tab a buffer came from may be a `.wem` — and it cannot
+    // be asked of the actor, whose in-memory model is not the file's shape.
+    if (caps.saveWem)
+        caps.saveAsMdx = true;
 
     // §1.1's predicate, answered by the same function the entry and the tooltip
     // read. The render mode is its tie-break between the two Warcraft III
@@ -326,7 +334,28 @@ ExportOutcome ModelExportService::ExportGltf(const std::filesystem::path& outPat
 bool ModelExportService::SaveAsMdx(const std::string& outPath, bool hiveDialect, bool exportTextures,
                                    const std::string& textureFormat) {
     const auto dialect = hiveDialect ? whiteout::mdx::MdlFormat::Hiveworkshop : whiteout::mdx::MdlFormat::WarcraftIII;
-    return SaveModelAsMdx(service_, playback_.FocusActor(), documents_.ActiveState().modelPath, outPath, dialect,
+    const DocumentState& state = documents_.ActiveState();
+
+    // Whichever of the three the model on screen came from, in the order they
+    // are the truth. A document the viewer HOLDS is written by converting it
+    // again at the file's own version: the model being drawn was built at
+    // `MdxVersionInMemory` and is not the shape a `.mdx` states (mdx_save.h).
+    //
+    // 1. The edit buffer, for the reason `ExportWem` reads it — in Edit Mode
+    //    the buffer IS the model (EDIT_MODE_DESIGN.md §1), and the actor is a
+    //    conversion of it that every edit leaves behind until the next rebuild.
+    if (const edit::EditSession* session = state.edit.get())
+        return SaveDocumentAsMdx(&service_, session->Document(), session->Profile(), outPath,
+                                 dialect, exportTextures, textureFormat);
+    // 2. The interchange document a `.wem` / `.gltf` tab was opened from, as
+    //    the profile it was opened AS — the same pair the picker settled and
+    //    the spawn drew, so the file says what the screen says.
+    if (state.interchangeDocument && io::MdxVersionForWemProfile(state.interchangeProfile) != 0)
+        return SaveDocumentAsMdx(&service_, state.interchangeDocument->document,
+                                 state.interchangeProfile, outPath, dialect, exportTextures,
+                                 textureFormat);
+    // 3. A parsed `.mdx` / `.mdl`, re-serialised as it stands.
+    return SaveModelAsMdx(service_, playback_.FocusActor(), state.modelPath, outPath, dialect,
                           exportTextures, textureFormat);
 }
 

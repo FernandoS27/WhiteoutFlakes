@@ -185,6 +185,16 @@ SkinEdit MakeSkinEdit(const wem::Model& model, SkinCapture capture) {
     return edit;
 }
 
+std::vector<u32> MeshesOf(const SkinEdit& edit) {
+    std::vector<u32> meshes;
+    meshes.reserve(edit.meshes.size());
+    for (const SkinMeshChange& change : edit.meshes)
+        meshes.push_back(change.mesh);
+    std::sort(meshes.begin(), meshes.end());
+    meshes.erase(std::unique(meshes.begin(), meshes.end()), meshes.end());
+    return meshes;
+}
+
 void Undo(wem::Document& document, const SkinEdit& edit, u32 model) {
     StepSkin(document, edit, model, false);
 }

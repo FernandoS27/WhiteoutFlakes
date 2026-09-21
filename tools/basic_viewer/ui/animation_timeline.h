@@ -48,6 +48,10 @@ public:
     void GoToEnd();
     /// One snap step, or one millisecond with snap off.
     void Step(i32 direction);
+    /// `<` and `>` (§10.1): the playhead to the previous or next key column of
+    /// the SELECTION, which is where there is actually something to edit.
+    /// Nothing when there is none that way.
+    void SeekAdjacentKey(i32 direction);
     /// Set Key (§5.6): the selected nodes keyed where they are, on the channels
     /// the filter shows. One entry; the picture does not change.
     void SetKey();
@@ -66,8 +70,14 @@ private:
     void BuildControls(edit::EditSession& session);
     void BuildTransport(edit::EditSession& session, u32 durationMs);
     /// Where the next or previous key column is from the playhead, or the
-    /// playhead itself when there is none that way.
+    /// playhead itself when there is none that way. Reads @ref columns_, so it
+    /// is for the transport buttons and anything else drawn inside `Build`.
     u32 AdjacentKey(u32 ms, i32 direction) const;
+    /// The columns as the session stands. What a caller running OUTSIDE the
+    /// strip's own draw has to use: @ref columns_ is filled during `Build`, so
+    /// a shortcut would read an empty list on the first frame in this
+    /// workspace and a stale one on every other.
+    std::vector<edit::TrackColumn> ColumnsNow(const edit::EditSession& session) const;
     /// @p ms as the timeline takes a time it is asked for (§6.2): snapped to
     /// the step when snap is on — or off, with Ctrl held — and a whole
     /// millisecond either way.

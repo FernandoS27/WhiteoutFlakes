@@ -6,7 +6,8 @@
 // `--panel-shot`. The only check that can see a UI refactor: the draw-trace
 // gates never build an ImGui frame.
 //
-// Panels: main, menu-file, menu-tools, menu-language, viewport-menu,
+// Panels: main, menu-file, edit-menu-file (the same, in Edit Mode, where Save
+// As writes the buffer), menu-tools, menu-language, viewport-menu,
 // settings-general, settings-{wc3,sc2,wow,d3}[-io], animation, export,
 // d3-equip, wow-customize, dialog-mdx, dialog-m3, dialog-gltf, dialog-saveas,
 // dialog-saveas-mdl, dialog-m3save, dialog-wem, edit-view, edit-view-camera,
@@ -19,6 +20,8 @@
 // (its empty ring), edit-nodes-wheel-copy (the Copy submenu over its dimmed
 // parent ring), edit-nodes-wheel-show (the Show submenu, three of its eight
 // filters off, so both states of the check pip are in one picture),
+// edit-nodes-wheel-onnode (nothing selected and --ui-shot-pointer over a node:
+// the ring the HOVER earns, EDIT_MODE_WHEEL_PLAN.md §11.5),
 // edit-nodes-frozen (a rig with some nodes hidden and some
 // frozen grey, both marked in Select from List),
 // edit-materials,
@@ -50,9 +53,13 @@
 // settled, so the harness pauses the scene and pumps until both are quiet.
 //
 // `--ui-shot-pointer <x> <y>` puts a pointer in the picture. A capture has no
-// mouse of its own — the window is never focused, so nothing ever posts a
-// position and `ImGui::IsMousePosValid()` is false — and every hover in the
-// viewer is gated on that, which is why a hover has never been shootable.
+// mouse of its own — the window is never focused, so the backend posts no
+// position — which is why a hover was never shootable; this posts one.
+//
+// Left out, the harness posts the pointer OFF the world instead of posting
+// nothing. Where the operator's hand left the real mouse is not an input to a
+// capture, and `ImGui::IsMousePosValid()` is what the viewer's hover paths
+// test, so a shot has to state the absence rather than assume it.
 // ============================================================================
 
 #include "whiteout/flakes/types.h"

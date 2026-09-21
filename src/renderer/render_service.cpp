@@ -631,24 +631,35 @@ bool RenderService::EnableLiveSkin(u32 actor) {
     if (!a)
         return false;
     model::RenderModel& rm = a->render;
-    if (rm.liveSkin)
-        return true;
     const std::shared_ptr<animation::SkinningData> shared = rm.skinning.SharedData();
     if (!shared || shared->nodeCount <= 0)
+        return false;
+    auto* gfx = Pipeline().Gfx();
+    if (!gfx)
         return false;
 
     // Every actor of a template shares one `SkinningData` and one bone stream,
     // and the stream is created `Vertex` only — immutable on D3D11. So an
     // editable actor takes a copy of both, and nothing else on screen moves.
-    rm.skinning.SetSharedData(std::make_shared<animation::SkinningData>(*shared));
-    auto* gfx = Pipeline().Gfx();
-    if (!gfx)
+    // The copy is taken once, on the call that turns this actor editable.
+    if (!rm.liveSkin)
+        rm.skinning.SetSharedData(std::make_shared<animation::SkinningData>(*shared));
+    // The STREAMS are converted whenever this is asked, not only that first
+    // time. A geoset the loader has not uploaded yet has no stream to copy,
+    // and an actor is turned editable at the spawn that PRECEDES every upload
+    // — so latching here would leave a freshly rebuilt model immutable for
+    // good, and every live write silently refused (§11.6). Asking again is
+    // cheap: a geoset that already owns its stream is skipped, so what is
+    // written into it is never thrown away.
+    const std::shared_ptr<animation::SkinningData> own = rm.skinning.SharedData();
+    if (!own)
         return false;
+    u32 converted = 0;
     for (model::GPUGeoset& geo : rm.gpuGeosets) {
         if (geo.boneVb == gfx::BufferHandle::Invalid || geo.vertexCount <= 0 || geo.ownsBoneVb)
             continue;
-        const auto weights = shared->geosetWeights.find(geo.geosetId);
-        if (weights == shared->geosetWeights.end() ||
+        const auto weights = own->geosetWeights.find(geo.geosetId);
+        if (weights == own->geosetWeights.end() ||
             static_cast<i32>(weights->second.vertices.size()) != geo.vertexCount)
             continue;
         std::vector<BoneVertex> stream(static_cast<usize>(geo.vertexCount));
@@ -659,23 +670,27 @@ bool RenderService::EnableLiveSkin(u32 actor) {
             const f32 lanes[4] = {inf.weight[0], inf.weight[1], inf.weight[2], inf.weight[3]};
             bls::PackBoneVertex(stream[static_cast<usize>(v)], indices, lanes);
         }
-        const gfx::BufferHandle own = gfx->CreateBuffer(
+        const gfx::BufferHandle made = gfx->CreateBuffer(
             {
                 .size = static_cast<u64>(sizeof(BoneVertex)) * static_cast<u64>(geo.vertexCount),
                 .usage = gfx::BufferUsage::Vertex | gfx::BufferUsage::CpuWritable,
                 .ringSlotsHint = 2,
             },
             stream.data());
-        if (own == gfx::BufferHandle::Invalid)
+        if (made == gfx::BufferHandle::Invalid)
             continue;
-        geo.boneVb = own;
+        geo.boneVb = made;
         geo.ownsBoneVb = true;
+        ++converted;
     }
+    const bool first = !rm.liveSkin;
     rm.liveSkin = true;
     // The tables are the copy's now, and a weight view may already be up.
-    rm.overlay.slotsBuilt = false;
-    if (rm.overlay.weightView.On())
-        BuildWeightSlots(rm);
+    if (first || converted != 0) {
+        rm.overlay.slotsBuilt = false;
+        if (rm.overlay.weightView.On())
+            BuildWeightSlots(rm);
+    }
     return true;
 }
 

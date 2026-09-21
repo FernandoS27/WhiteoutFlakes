@@ -9,7 +9,10 @@
 //      is what `SameReflected` over the whole document means;
 //   3. a mixed history — weights, locks, and the other workspaces' kinds —
 //      undoes to the start;
-//   4. the primary bone follows a removal.
+//   4. the primary bone follows a removal;
+//   5. a step says which meshes' WEIGHTS it moved, which is the only way the
+//      live skin (§11.6) can follow an undo: the journal rewrites the buffer,
+//      and nothing rebuilds the picture from it inside the budget.
 //
 // Everything is driven through `EditSession`, the way the ribbon drives it.
 
@@ -745,4 +748,83 @@ TEST_CASE("S6 the tolerance set is empty at rest and finds the blend when posed"
     // And none of the rigid ones: they go to bone 0 in both readings.
     CHECK(std::find(found.begin(), found.end(), 0u) == found.end());
     CHECK(std::find(found.begin(), found.end(), 3u) == found.end());
+}
+
+
+// ---- 5. A step says what the live skin has to re-send -------------------------
+
+TEST_CASE("S6 an undone command names the meshes whose weights moved", "[skin_edits]") {
+    Fixture f;
+    f.SelectAll(0);
+    f.SelectAll(1);
+    edit::SkinOpRequest request;
+    request.op = edit::SkinOp::Rigid;
+    request.bone = kBone2;
+    f.Run(request);
+
+    const u32 serial = f.session.StepSerial();
+    REQUIRE(f.session.Undo());
+    // The serial moves for every step, so a per-frame reader notices one it
+    // never saw the return value of -- the ribbon button and Ctrl+Z alike.
+    CHECK(f.session.StepSerial() != serial);
+    // Both meshes, ascending: the scope §11.6 re-sends.
+    const std::vector<u32> undone = f.session.SteppedSkinMeshes();
+    CHECK(undone == std::vector<u32>{0u, 1u});
+
+    const u32 afterUndo = f.session.StepSerial();
+    REQUIRE(f.session.Redo());
+    CHECK(f.session.StepSerial() != afterUndo);
+    CHECK(f.session.SteppedSkinMeshes() == std::vector<u32>{0u, 1u});
+}
+
+TEST_CASE("S6 a step that wrote one mesh names one", "[skin_edits]") {
+    Fixture f;
+    f.SelectAll(1);
+    edit::SkinOpRequest request;
+    request.op = edit::SkinOp::Rigid;
+    request.bone = kBone2;
+    f.Run(request);
+
+    REQUIRE(f.session.Undo());
+    CHECK(f.session.SteppedSkinMeshes() == std::vector<u32>{1u});
+}
+
+TEST_CASE("S6 a step that wrote no weight names no mesh", "[skin_edits]") {
+    Fixture f;
+    // A lock is a setup edit: the saved setup, not a weight. Nothing to send.
+    wem::NodeSkinSetup& setup = f.Model().nodes.nodes[kBone1].skin;
+    edit::SkinSetupCapture capture;
+    const std::vector<u32> nodes{kBone1};
+    edit::CaptureSkinNodes(capture, f.Model(), nodes);
+    setup.locked = true;
+    REQUIRE(f.session.Commit(edit::MakeSkinSetupEdit(f.Model(), std::move(capture))));
+
+    const u32 serial = f.session.StepSerial();
+    REQUIRE(f.session.Undo());
+    // The serial still moves -- the reader has to look at every step, or it
+    // would keep a stale list from the step before.
+    CHECK(f.session.StepSerial() != serial);
+    CHECK(f.session.SteppedSkinMeshes().empty());
+    CHECK_FALSE(f.Model().nodes.nodes[kBone1].skin.locked);
+}
+
+TEST_CASE("S6 a weight step after a setup step clears the list rather than keeping it",
+          "[skin_edits]") {
+    Fixture f;
+    f.SelectAll(0);
+    edit::SkinOpRequest request;
+    request.op = edit::SkinOp::Rigid;
+    request.bone = kBone2;
+    f.Run(request);
+
+    edit::SkinSetupCapture capture;
+    const std::vector<u32> nodes{kBone1};
+    edit::CaptureSkinNodes(capture, f.Model(), nodes);
+    f.Model().nodes.nodes[kBone1].skin.locked = true;
+    REQUIRE(f.session.Commit(edit::MakeSkinSetupEdit(f.Model(), std::move(capture))));
+
+    REQUIRE(f.session.Undo()); // the lock
+    CHECK(f.session.SteppedSkinMeshes().empty());
+    REQUIRE(f.session.Undo()); // the weights
+    CHECK(f.session.SteppedSkinMeshes() == std::vector<u32>{0u});
 }

@@ -12,6 +12,7 @@
 #include "export/gltf_export.h"
 #include "export/m3_export.h"
 #include "export/mdx_export.h"
+#include "export/mdx_save.h"
 #include "export/texture_codec.h"
 #include "export/texture_io.h"
 
@@ -19,11 +20,13 @@
 #include "io/wem/wem_export.h"
 #include "whiteout/flakes/util/path_utf8.h"
 
+#include <whiteout/models/mdx/parser.h>
 #include <whiteout/textures/texture.h>
 
 #include <algorithm>
 #include <chrono>
 #include <filesystem>
+#include <fstream>
 #include <set>
 #include <span>
 #include <string>
@@ -264,5 +267,81 @@ TEST_CASE("a model is written by each exporter", "[convert][export]") {
         INFO(report.error);
         REQUIRE(report.ok);
         CHECK(fs::exists(temp.path / "a" / "b" / "quad.gltf"));
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Save As for a model the viewer HOLDS as a document: the Edit Mode buffer, and
+// the interchange document a `.wem` / `.gltf` tab was opened from.
+//
+// The version is the whole gate. `BuildWemSource` builds what the renderer
+// draws at `MdxVersionInMemory` — v1100 for Reforged, where one layer carries
+// the sub-texture array the PBR slots are read from — and serialising THAT is
+// a file no Warcraft III reads, stating a Reforged material as something no
+// Reforged file states it as. Save As converts the document again instead.
+// ---------------------------------------------------------------------------
+
+namespace {
+
+u32 VersionOf(const fs::path& path) {
+    mdx::Parser parser(mdx::Parser::UpgradeMode::PreserveOriginal);
+    return parser.parse(io::PathToUtf8(path)).version;
+}
+
+/// The document a Warcraft III tab holds, which is what entering Edit Mode
+/// converts the model on screen into.
+wem::Document HeldDocument() {
+    io::MdxModelAdapter adapter(QuadModel());
+    io::WemExportResult exported = io::ExportModelToWem(adapter, nullptr, io::WemExportOptions{});
+    REQUIRE(exported.ok());
+    return std::move(*exported.document);
+}
+
+} // namespace
+
+TEST_CASE("Save As writes a held document at the version a FILE is written at",
+          "[convert][export]") {
+    TempDir temp;
+    const wem::Document document = HeldDocument();
+
+    SECTION("classic") {
+        const fs::path out = temp.path / "held.mdx";
+        REQUIRE(SaveDocumentAsMdx(nullptr, document, wem::ProfileId::Wc3Classic,
+                                  io::PathToUtf8(out), mdx::MdlFormat::WarcraftIII,
+                                  /*exportTextures*/ false, ""));
+        CHECK(VersionOf(out) == 800);
+    }
+    SECTION("reforged") {
+        const fs::path out = temp.path / "held_hd.mdx";
+        REQUIRE(SaveDocumentAsMdx(nullptr, document, wem::ProfileId::Wc3Reforged,
+                                  io::PathToUtf8(out), mdx::MdlFormat::WarcraftIII, false, ""));
+        // 1000, never `MdxVersionInMemory`'s 1100.
+        CHECK(VersionOf(out) == 1000);
+    }
+    SECTION("the geometry is there, not just a header") {
+        const fs::path out = temp.path / "held_geo.mdx";
+        REQUIRE(SaveDocumentAsMdx(nullptr, document, wem::ProfileId::Wc3Classic,
+                                  io::PathToUtf8(out), mdx::MdlFormat::WarcraftIII, false, ""));
+        mdx::Parser parser;
+        const mdx::Model back = parser.parse(io::PathToUtf8(out));
+        REQUIRE(back.geosets.size() == 1);
+        CHECK(back.geosets[0].vertexPositions.size() == 4);
+        CHECK(back.materials.size() == 1);
+        CHECK(back.bones.size() == 1);
+    }
+    SECTION("MDL is the writer's text dialect, picked by the extension") {
+        const fs::path out = temp.path / "held.mdl";
+        REQUIRE(SaveDocumentAsMdx(nullptr, document, wem::ProfileId::Wc3Classic,
+                                  io::PathToUtf8(out), mdx::MdlFormat::WarcraftIII, false, ""));
+        std::ifstream text(out);
+        std::string first;
+        std::getline(text, first);
+        CHECK(first.find("Version") != std::string::npos);
+    }
+    SECTION("a profile that is not Warcraft III is refused, not written") {
+        const fs::path out = temp.path / "held_sc2.mdx";
+        CHECK_FALSE(SaveDocumentAsMdx(nullptr, document, wem::ProfileId::Sc2, io::PathToUtf8(out),
+                                      mdx::MdlFormat::WarcraftIII, false, ""));
+        CHECK_FALSE(fs::exists(out));
     }
 }

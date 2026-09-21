@@ -58,14 +58,17 @@ public:
         return open_;
     }
 
-    /// The `--ui-shot` harness has no pointer: open the wheel at the middle of
-    /// the view, on @p emptyRing's ring, with @p submenu open under it. The
-    /// request STAYS set, because a window appearing takes focus and closes
-    /// popups and the harness asks once (`ViewportMenu::HoldOpenForShot`).
+    /// Open the wheel at the middle of the view for `--ui-shot`, with @p
+    /// submenu open under it. The request STAYS set, because a window
+    /// appearing takes focus and closes popups and the harness asks once
+    /// (`ViewportMenu::HoldOpenForShot`).
+    ///
+    /// WHICH ring it gets is not a parameter: the harness arranges the
+    /// selection and the ring follows it, exactly as a right click's does. A
+    /// shot that was told its own answer could not show §11.5 happening.
     enum class ShotSubmenu { None, Copy, Show };
-    void HoldOpenForShot(bool emptyRing, ShotSubmenu submenu = ShotSubmenu::None) {
+    void HoldOpenForShot(ShotSubmenu submenu = ShotSubmenu::None) {
         shotHold_ = true;
-        shotEmpty_ = emptyRing;
         shotSubmenu_ = submenu;
     }
 
@@ -116,7 +119,6 @@ private:
     /// cannot fire on the next one's tree.
     const edit::EditSession* session_ = nullptr;
     bool shotHold_ = false;
-    bool shotEmpty_ = false;
     ShotSubmenu shotSubmenu_ = ShotSubmenu::None;
     /// `Show ▸`'s ten formatted rows (§11.3), refilled every frame. A fixed
     /// array rather than a vector: the items point INTO these strings, and a

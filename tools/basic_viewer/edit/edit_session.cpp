@@ -514,6 +514,8 @@ bool EditSession::Undo() {
     FollowMaterials(*entry, false);
     FollowClips(*entry, false);
     FollowMeshes(*entry, false);
+    steppedSkinMeshes_ = SkinMeshesOf(*entry);
+    ++stepSerial_;
     ++revision_;
     ++generation_;
     return true;
@@ -536,6 +538,8 @@ bool EditSession::Redo() {
     FollowMaterials(*entry, true);
     FollowClips(*entry, true);
     FollowMeshes(*entry, true);
+    steppedSkinMeshes_ = SkinMeshesOf(*entry);
+    ++stepSerial_;
     ++revision_;
     ++generation_;
     return true;

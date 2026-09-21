@@ -75,6 +75,30 @@ void SelectByKind(const wem::NodeTree& tree, const NodeViewOptions& view, NodeKi
 /// it twice changes nothing.
 void ExpandChain(const wem::NodeTree& tree, const NodeViewOptions& view, NodeSelection& selection);
 
+// ---- Walking the rig (EDIT_MODE_READABILITY_DESIGN.md §10.1) ---------------
+
+/// One hop from the selection's primary, on the four arrow keys.
+enum class WalkDirection : u8 {
+    Parent,
+    Child, ///< The first child, in tree order.
+    PreviousSibling,
+    NextSibling,
+};
+
+/// Move the selection one hop, or add that hop to it when @p extend.
+///
+/// A hop that lands on something `Selectable` refuses carries ON in the same
+/// direction rather than stopping: a rig with its helpers turned off still
+/// walks bone to bone, which is the whole reason the filter and this share a
+/// predicate. Down walks the subtree in pre-order for the same reason — a
+/// hidden first child is gone THROUGH, so its own children are still down.
+///
+/// Nothing happens with no primary, and nothing happens when the direction runs
+/// out — up from a root, right from a last sibling. A key that emptied the
+/// selection at the end of a chain is a key the user has to watch.
+void PickWalk(const wem::NodeTree& tree, const NodeViewOptions& view, WalkDirection direction,
+              bool extend, NodeSelection& selection);
+
 // ---- The view's own sets ----------------------------------------------------
 //
 // Hide and Freeze CLEAR the selection (§3.5). Both Max and Maya do, it is what

@@ -1,11 +1,22 @@
 #include "edit/node_pick.h"
 
 #include <algorithm>
+#include <cfloat>
 #include <cmath>
 
 namespace whiteout::flakes::edit {
 
 namespace {
+
+/// Whether @p at is a place at all. ImGui parks an absent pointer at
+/// -FLT_MAX, and the arithmetic below does not merely MISS from there: the
+/// projection onto a segment is inf - inf = NaN, every `d > radius` test on a
+/// NaN is FALSE, and the first candidate asked answers "hit". So a headless
+/// frame, or any caller that forgot to look, would pick an arbitrary node
+/// rather than none. The rule belongs here, once, and not in each caller.
+bool Aimed(ImVec2 at) {
+    return at.x > -FLT_MAX && at.y > -FLT_MAX;
+}
 
 f32 Distance(ImVec2 a, ImVec2 b) {
     const f32 dx = a.x - b.x;
@@ -35,6 +46,8 @@ struct LineHit {
 
 LineHit NearestLink(std::span<const PickPoint> points, ImVec2 at, f32 radius) {
     LineHit best;
+    if (!Aimed(at))
+        return best;
     for (const PickPoint& point : points) {
         if (!point.pickable || point.parentSlot >= points.size())
             continue;
@@ -55,6 +68,8 @@ LineHit NearestLink(std::span<const PickPoint> points, ImVec2 at, f32 radius) {
 
 LineHit NearestBody(std::span<const PickSegment> bodies, ImVec2 at, f32 radius) {
     LineHit best;
+    if (!Aimed(at))
+        return best;
     for (const PickSegment& edge : bodies) {
         const f32 d = DistanceToSegment(at, edge.a, edge.b);
         if (d > radius)
@@ -69,6 +84,8 @@ LineHit NearestBody(std::span<const PickSegment> bodies, ImVec2 at, f32 radius) 
 
 u32 PickNearestMarker(std::span<const PickPoint> points, ImVec2 at, f32 radius) {
     u32 best = kNoPick;
+    if (!Aimed(at))
+        return best;
     f32 bestDistance = 0.0f;
     i32 bestPriority = 0;
     f32 bestDepth = 0.0f;

@@ -101,6 +101,20 @@ struct TrackColumn {
 std::vector<TrackColumn> BuildTrackColumns(const wem::Document& document, u32 model, u32 clip,
                                            std::span<const u32> nodes, u8 filter);
 
+// The overlay's two marks (EDIT_MODE_READABILITY_DESIGN.md §10.5) are folded
+// from the columns above rather than read off the channel table again. That is
+// not thrift: the pips, the ring and the track bar then cannot disagree about
+// what moves in this clip, because there is one answer and three readers of it.
+
+/// Which of T, R and S each node index below @p nodes is keyed on ANYWHERE in
+/// @p columns — the channel pips. A node with a channel the clip never keys
+/// reads as still here, which is the question the pips are asked.
+std::vector<u8> TrsChannelMasks(std::span<const TrackColumn> columns, u32 nodes);
+
+/// Which nodes hold a key at exactly @p ms — the keyed ring. 1 or 0 per node
+/// index, so the marker draw can ask by index and not search.
+std::vector<u8> KeyedAt(std::span<const TrackColumn> columns, u32 nodes, u32 ms);
+
 /// A selected node's channel whose keys live in a global loop that is not the
 /// timeline's clip (§6.3), which is why it turns with an empty track bar.
 struct GlobalLoopNote {

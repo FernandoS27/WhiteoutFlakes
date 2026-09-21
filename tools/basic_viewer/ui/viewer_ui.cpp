@@ -28,6 +28,7 @@
 #include "ui/ui_metrics.h"
 
 #include <imgui.h>
+#include <imgui_internal.h> // SetKeyOwner: the arrows are ImGui's nav keys
 #include <nfd.hpp>
 
 #include <algorithm>
@@ -35,6 +36,7 @@
 #include <cstdio>
 #include <cstring>
 #include <optional>
+#include <utility>
 
 namespace whiteout::flakes {
 
@@ -238,6 +240,10 @@ void ViewerUI::HandleShortcuts() {
                 animationTimeline_.Step(-1);
             else if (typed == '.')
                 animationTimeline_.Step(1);
+            else if (typed == '<')
+                animationTimeline_.SeekAdjacentKey(-1);
+            else if (typed == '>')
+                animationTimeline_.SeekAdjacentKey(1);
         }
     }
     // The same three letters in Nodes and Animations, over the node selection
@@ -263,6 +269,35 @@ void ViewerUI::HandleShortcuts() {
     if (nodeTree && !io.KeyCtrl && !io.KeyShift && ImGui::IsKeyPressed(ImGuiKey_X, false)) {
         edit::CycleDepth(session->View());
         return;
+    }
+    // Pick-walk (§10.1): up the parent, down the first child, left and right the
+    // siblings, and Ctrl adds the hop instead of replacing. REPEATING, unlike
+    // every other key here — a held arrow runs down a limb, which is what the
+    // binding is for, and the alternative is orbiting until the next marker is
+    // clear of the mesh.
+    //
+    // The four are CLAIMED every frame rather than only when one is pressed:
+    // ImGui's keyboard nav reads them with `ImGuiKeyOwner_NoOwner`, and an
+    // owner set during a frame is not seen until the next one, so claiming
+    // them lazily would let the first press also move the focus rectangle. A
+    // popup keeps them — arrows walk a menu, and the menu is what is on top.
+    if (nodeTree && !io.KeyShift &&
+        !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel)) {
+        static const ImGuiID kWalkOwner = ImHashStr("##nodePickWalk");
+        constexpr std::pair<ImGuiKey, edit::WalkDirection> kWalks[] = {
+            {ImGuiKey_UpArrow, edit::WalkDirection::Parent},
+            {ImGuiKey_DownArrow, edit::WalkDirection::Child},
+            {ImGuiKey_LeftArrow, edit::WalkDirection::PreviousSibling},
+            {ImGuiKey_RightArrow, edit::WalkDirection::NextSibling},
+        };
+        for (const auto& [key, direction] : kWalks)
+            ImGui::SetKeyOwner(key, kWalkOwner);
+        for (const auto& [key, direction] : kWalks)
+            if (ImGui::IsKeyPressed(key, true)) {
+                edit::PickWalk(*nodeTree, session->View(), direction, io.KeyCtrl,
+                               session->Selection());
+                return;
+            }
     }
     // The Mesh workspace's view keys (EDIT_MODE_MESH_DESIGN.md §2.4): H hides
     // the selection, Shift+H everything else, Ctrl+H shows every mesh again —
@@ -438,6 +473,17 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
         ribbon_.HoldPopupOpen("##file");
         return true;
     }
+    // The same popup over an editor session, which is where the file commands
+    // differ: Save As is enabled and writes the buffer — as `.wem`, or as the
+    // Warcraft III file the profile on screen states, picked by the extension
+    // in the dialog (mdx_save.h). Export ▸ MDX stays out, as it is for any
+    // model that is already Warcraft III.
+    if (panel == "edit-menu-file") {
+        if (!app.Edit().Enter())
+            return false;
+        ribbon_.HoldPopupOpen("##file");
+        return true;
+    }
     for (const MenuShot& m : kMenus) {
         if (panel == m.name) {
             menuBar_.HoldMenuOpen(m.key);
@@ -527,7 +573,7 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
         panel == "edit-nodes-create" || panel == "edit-nodes-camera" ||
         panel == "edit-nodes-wheel" || panel == "edit-nodes-wheel-empty" ||
         panel == "edit-nodes-wheel-copy" || panel == "edit-nodes-wheel-show" ||
-        panel == "edit-nodes-frozen") {
+        panel == "edit-nodes-wheel-onnode" || panel == "edit-nodes-frozen") {
         if (!app.Edit().Enter())
             return false;
         app.Edit().SetWorkspace(Workspace::Nodes);
@@ -603,7 +649,13 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
             // Show ▸ hangs off the EMPTY ring, so its shot takes that one too.
             const bool show = panel == "edit-nodes-wheel-show";
             const bool empty = show || panel == "edit-nodes-wheel-empty";
-            if (!empty) {
+            // §11.5's own shot: nothing selected, and `--ui-shot-pointer` over
+            // a node. The wheel must reach Ring A off the HOVER alone, so this
+            // one arranges no selection at all.
+            const bool onNode = panel == "edit-nodes-wheel-onnode";
+            if (empty || onNode) {
+                session->Selection().Clear();
+            } else {
                 const wem::NodeTree& tree = *session->Nodes();
                 if (tree.empty())
                     return false;
@@ -622,7 +674,7 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
                 submenu = NodeWheel::ShotSubmenu::Copy;
             else if (show)
                 submenu = NodeWheel::ShotSubmenu::Show;
-            nodeWheel_.HoldOpenForShot(empty, submenu);
+            nodeWheel_.HoldOpenForShot(submenu);
             return true;
         }
         // A rig with some of it hidden and some of it frozen (§3.1, §3.2): the
@@ -1021,9 +1073,104 @@ bool ViewerUI::OpenMeshForShot(std::string_view panel) {
 //   edit-skin-written-classic  the same, with Weights ▸ Written as ▸ Classic,
 //                          so the viewport and the views show the classic file;
 //   edit-skin-rigid        the same pose, with the first mesh sent Rigid to a
-//                          bone and NOT applied. The shot ticks dt = 0, so no
-//                          rebuild can have run: a difference between these two
-//                          images is the live skin and nothing else (§11.6).
+//                          bone and NOT applied, the whole mesh left selected.
+//                          What it shows is the workspace AROUND a command --
+//                          the bone counts, the weight rows, the selection and
+//                          the frame it is camera-framed on. NOT the live skin:
+//                          this hook runs before the first frame, and a geoset
+//                          the loader has not uploaded yet has no writable bone
+//                          stream, so the write is refused and the model does
+//                          not move. `edit-skin-live` is the shot that makes
+//                          that claim;
+//   edit-skin-live         `edit-skin-posed` again, and then, once the model is
+//                          on the GPU, the first mesh sent Rigid to a bone and
+//                          NOT applied -- ending in the control's own state, so
+//                          that the weights are the one thing left that can
+//                          differ. The shot ticks dt = 0, so no rebuild can
+//                          have carried it: this and the control differ by the
+//                          live skin and nothing else (§11.6);
+//   edit-skin-undone       `edit-skin-posed` again, and then, once the model
+//                          is on the GPU (`EditAfterSettleForShot`), the same
+//                          Rigid command and an undo of it, ending back in the
+//                          control's own state -- no selection, the same
+//                          primary bone. So this shot and `edit-skin-posed` are
+//                          the same picture of the same model, and they agree
+//                          only if the undo reached the RENDERER as well as the
+//                          buffer. The shot ticks dt = 0, so no rebuild can
+//                          have carried it: the undo has to send the live skin
+//                          the way the command did (§11.6).
+bool ViewerUI::EditAfterSettleForShot(std::string_view panel) {
+    if (panel.rfind("edit-skin", 0) == 0)
+        return EditSkinAfterSettleForShot(panel);
+    return false;
+}
+
+bool ViewerUI::EditSkinAfterSettleForShot(std::string_view panel) {
+    const bool undo = panel == "edit-skin-undone";
+    if (!undo && panel != "edit-skin-live")
+        return false;
+    ViewerApp& app = ctx_.app;
+    edit::EditSession* session = app.Edit().Session();
+    if (!session)
+        return false;
+    const wem::Model& model = session->Document().models[session->ModelIndex()];
+    if (model.meshes.empty())
+        return false;
+    // This runs BETWEEN frames, and the active scene is whatever the last one
+    // left set. Everything the live skin needs is found through the active
+    // scene -- `FocusActor` most of all -- so it is named here rather than
+    // assumed: without it the command writes the buffer, the overlay follows
+    // it, and the model on screen does not move at all.
+    app.Service().SetActiveScene(app.Documents().ActiveScene());
+    if (!app.Playback().FocusActor())
+        return false;
+
+    // The same two bones `edit-skin-rigid` picks, found the same way.
+    const std::span<const u32> counts = skinOverlay_.Frame().pointsPerBone;
+    u32 best = wem::kInvalidNode;
+    u32 most = 0;
+    for (u32 n = 0; n < counts.size(); ++n) {
+        if (counts[n] > most) {
+            most = counts[n];
+            best = n;
+        }
+    }
+    u32 second = wem::kInvalidNode;
+    u32 runnerUp = 0;
+    for (u32 n = 0; n < counts.size(); ++n) {
+        if (n != best && counts[n] > runnerUp) {
+            runnerUp = counts[n];
+            second = n;
+        }
+    }
+    if (second == wem::kInvalidNode)
+        return false;
+
+    // The command, exactly as `edit-skin-rigid` runs it -- and now against a
+    // model whose geosets are uploaded, so the live skin lands.
+    session->SetPrimaryBone(second);
+    std::vector<u32> all(model.meshes.front().vertexCount());
+    for (u32 v = 0; v < all.size(); ++v)
+        all[v] = v;
+    skinOverlay_.SelectVertices(0, all);
+    edit::SkinOpRequest request;
+    request.op = edit::SkinOp::Rigid;
+    request.bone = second;
+    skinOverlay_.RunCommand(request);
+
+    // And back: the undo, then the control's own state, so that everything
+    // left in the picture -- the camera, the heat, the selection -- is the
+    // control's and the weights are the only thing that could still differ.
+    // `edit-skin-live` stops before the undo, in the same state otherwise: it
+    // is how big the difference is when nothing takes the command back.
+    if (undo)
+        session->Undo();
+    session->SkinPicks().Clear();
+    if (best != wem::kInvalidNode)
+        session->SetPrimaryBone(best);
+    return true;
+}
+
 bool ViewerUI::OpenSkinForShot(std::string_view panel) {
     ViewerApp& app = ctx_.app;
     if (!app.Edit().Enter())
@@ -1083,7 +1230,8 @@ bool ViewerUI::OpenSkinForShot(std::string_view panel) {
         }
         return true;
     }
-    if (panel == "edit-skin-posed" || panel == "edit-skin-rigid") {
+    if (panel == "edit-skin-posed" || panel == "edit-skin-rigid" ||
+        panel == "edit-skin-undone") {
         // The pose strip on Animation, a third of the way into the first clip,
         // where a turret or an arm has moved off its rest (§11.1).
         const edit::TimelineClips clips =
@@ -1095,7 +1243,7 @@ bool ViewerUI::OpenSkinForShot(std::string_view panel) {
         pose.clip = clips.animations.front();
         pose.ms = edit::ClipMs(session->Document().clips[pose.clip]) / 3;
         pose.playing = false;
-        if (panel == "edit-skin-posed")
+        if (panel == "edit-skin-posed" || panel == "edit-skin-undone")
             return true;
 
         // And the edit, committed but NOT applied. The bone is the second

@@ -4,14 +4,29 @@
 // Save As for a model that stays in its own format: a Warcraft III model
 // re-serialised as MDX or MDL (optionally with its textures written beside it),
 // and a PopcornFX effect copied byte for byte.
+//
+// "Its own format" has two sources, not one. A `.mdx` opened from disk is a
+// parsed `mdx::Model` and is written back verbatim. A model the viewer BUILT
+// from a `wem::Document` — the Edit Mode buffer, and any `.wem` or `.gltf` tab
+// — is not: `BuildWemSource` builds it at `MdxVersionInMemory`, which is v1100
+// for Reforged so the renderer sees the merged HD layer a parser would have
+// produced, and a v1100 file is a version no Warcraft III reads. Those write
+// through @ref SaveDocumentAsMdx, which converts the document again at the
+// version a FILE is written at. See mdx_export.h for the other direction —
+// a foreign model converted INTO Warcraft III, with its own texture rules.
 // ============================================================================
 
 #include "whiteout/flakes/types.h"
 
 #include <whiteout/models/mdx/writer.h>
+#include <whiteout/models/wem/profile.h>
 
 #include <filesystem>
 #include <string>
+
+namespace whiteout::models::wem {
+struct Document;
+}
 
 namespace whiteout::flakes::renderer {
 class RenderService;
@@ -44,6 +59,25 @@ inline constexpr SaveAsTextureFormat kSaveAsTextureFormats[] = {
 bool SaveModelAsMdx(renderer::RenderService& service, renderer::model::Actor* focus,
                     const std::filesystem::path& modelPath, const std::string& outPath,
                     ::whiteout::mdx::MdlFormat dialect, bool exportTextures, const std::string& textureFormat);
+
+/// Convert @p document to @p profile's Warcraft III model and write it to
+/// @p outPath (UTF-8), textures and all, exactly as @ref SaveModelAsMdx writes
+/// a parsed one. This is the write for a model the viewer holds as a document
+/// rather than as a file it parsed: the Edit Mode buffer
+/// (`EditSession::Document()`), and the interchange document a `.wem` /
+/// `.gltf` tab was opened from.
+///
+/// @p profile is the one the document is being SHOWN as, so the file says what
+/// the screen says. False, and logged, when it is not a Warcraft III profile,
+/// when the conversion fails or when the write throws.
+///
+/// @p service is where a texture is read from; a null one writes the model
+/// alone, which is what a device-free caller has.
+bool SaveDocumentAsMdx(renderer::RenderService* service,
+                       const ::whiteout::models::wem::Document& document,
+                       ::whiteout::models::wem::ProfileId profile, const std::string& outPath,
+                       ::whiteout::mdx::MdlFormat dialect, bool exportTextures,
+                       const std::string& textureFormat);
 
 /// Write the effect at @p modelPath to @p outPath verbatim: a file copy when it
 /// is on disk, otherwise its bytes read back through the active scene's provider

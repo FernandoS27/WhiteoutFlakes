@@ -563,6 +563,17 @@ public:
     void MarkWritten() {
         ++generation_;
     }
+    /// Bumped by every `Undo` or `Redo` that stepped an entry. Whoever holds a
+    /// picture the journal cannot repaint by itself compares this per frame.
+    u32 StepSerial() const {
+        return stepSerial_;
+    }
+    /// The meshes whose weights the last stepped entry rewrote (`SkinMeshesOf`),
+    /// for the live skin to re-send (EDIT_MODE_SKIN_DESIGN.md §11.6). Empty
+    /// after a step that wrote no weights.
+    const std::vector<u32>& SteppedSkinMeshes() const {
+        return steppedSkinMeshes_;
+    }
 
     // ---- Edits ----
     /// Commit @p edit: journal it and bump the revision. An empty edit — a drag
@@ -643,6 +654,7 @@ private:
     mutable std::vector<::whiteout::models::wem::skinning::PointTable> points_;
     mutable u32 pointsNumbering_ = ~0u;
     std::vector<u32> meshRemapSinceBuild_;
+    std::vector<u32> steppedSkinMeshes_;
     TransformOptions transform_;
     MaterialPreviewOptions preview_;
     MaterialSelection materialPicks_;
@@ -654,6 +666,7 @@ private:
     u32 clipNumbering_ = 0;
     u32 meshNumbering_ = 0;
     u32 generation_ = 0;
+    u32 stepSerial_ = 0;
 };
 
 } // namespace whiteout::flakes::edit

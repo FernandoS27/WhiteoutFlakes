@@ -182,6 +182,17 @@ struct ConvertOptions {
     /// Save As for a model that IS `.m3`.
     std::filesystem::path saveM3Path;
     M3SaveOptions saveM3;
+
+    /// Save As for a model that is already Warcraft III — including one the
+    /// viewer holds as a document: a `.wem` or a `.gltf` opened as either
+    /// Warcraft III profile writes the profile it was opened as. `.mdl` writes
+    /// text, anything else binary.
+    std::filesystem::path saveMdxPath;
+    /// Hiveworkshop MDL rather than the engine-faithful dialect; `.mdl` only.
+    bool saveMdxHive = false;
+    /// Write the referenced textures beside the model, keeping each one's
+    /// format (Save As's own default; the dialog can convert them).
+    bool saveMdxTextures = false;
 };
 
 // ---- Animation capture ----------------------------------------------------------
@@ -290,6 +301,7 @@ enum class RunMode : u8 {
     ExportM3,
     ExportGltf,
     SaveM3,
+    SaveMdx,
     CaptureAnimation,
 };
 

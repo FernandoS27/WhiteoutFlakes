@@ -324,6 +324,10 @@ private:
     void SendLiveSkin(std::span<const u32> meshes);
     /// The meshes a `SkinEdit` touched, ascending.
     static std::vector<u32> MeshesOf(const edit::SkinEdit& edit);
+    /// Send the live skin for what an undo or a redo just stepped (§11.6).
+    /// Called once per frame: the journal is reached from the ribbon and from
+    /// Ctrl+Z alike, and neither is a place that knows about the renderer.
+    void FollowJournal(const edit::EditSession& session);
     /// The pose the cast, the gizmo and the overrides all read (§11.2).
     /// Rebuilt only when the strip, the hand moves or the written skin moved:
     /// it is a matrix per node and an influence list per vertex, and an
@@ -402,6 +406,8 @@ private:
     /// How many times the on-screen map has been refilled under us: the derived
     /// state is rebuilt with it.
     u32 mapRevision_ = 0;
+    /// The session's `StepSerial` at the last `FollowJournal`.
+    u32 stepSerial_ = 0;
     usize mapSize_ = 0;
     /// The actor last given states, so leaving the workspace, or switching to a
     /// tab with another actor, clears them where they were set.

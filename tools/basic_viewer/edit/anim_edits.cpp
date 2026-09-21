@@ -166,6 +166,31 @@ std::vector<TrackColumn> BuildTrackColumns(const wem::Document& document, u32 mo
     return columns;
 }
 
+std::vector<u8> TrsChannelMasks(std::span<const TrackColumn> columns, u32 nodes) {
+    std::vector<u8> masks(nodes, 0);
+    for (const TrackColumn& column : columns)
+        for (const ColumnHolder& holder : column.holders)
+            if (holder.node < nodes)
+                masks[holder.node] |= holder.kinds;
+    return masks;
+}
+
+std::vector<u8> KeyedAt(std::span<const TrackColumn> columns, u32 nodes, u32 ms) {
+    std::vector<u8> keyed(nodes, 0);
+    // Ascending by time, so the one column that can match is found rather than
+    // walked to — this runs every frame while the playhead moves.
+    const auto at = std::lower_bound(columns.begin(), columns.end(), ms,
+                                     [](const TrackColumn& column, u32 want) {
+                                         return column.ms < want;
+                                     });
+    if (at == columns.end() || at->ms != ms)
+        return keyed;
+    for (const ColumnHolder& holder : at->holders)
+        if (holder.node < nodes)
+            keyed[holder.node] = 1;
+    return keyed;
+}
+
 std::vector<GlobalLoopNote> GlobalLoopNotes(const wem::Document& document, u32 model, u32 clip,
                                             std::span<const u32> nodes, u8 filter) {
     std::vector<GlobalLoopNote> notes;

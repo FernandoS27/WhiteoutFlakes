@@ -23,6 +23,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <cfloat>
 #include <vector>
 
 using namespace whiteout;
@@ -201,6 +202,31 @@ TEST_CASE("between a link and a body, the nearer line wins", "[edit]") {
           9);
     CHECK(edit::PickAt(points, body, ImVec2(108.0f, 100.0f), kRadius, kLinkRadius, kBodyRadius) ==
           4);
+}
+
+TEST_CASE("a pointer that is nowhere picks nothing", "[edit]") {
+    // ImGui parks an absent pointer at -FLT_MAX, which a frame with no mouse
+    // over the window really has. Missing from there is not automatic: the
+    // projection onto a segment is inf - inf = NaN, and `NaN > radius` is
+    // FALSE, so before this guard the first link or body asked answered "hit"
+    // and a headless capture selected an arbitrary node.
+    const std::vector<edit::PickPoint> points = {
+        At(7, 100.0f, 100.0f),
+        At(9, 260.0f, 40.0f, 0, 100.0f, true, /*parentSlot=*/0),
+    };
+    // Both lines run right and UP on purpose: the projection is
+    // dx*vx + dy*vy, and only a segment whose direction has mixed signs turns
+    // -inf + +inf into the NaN that slips past every bound. A link measured
+    // down and to the right would pass this test with the guard removed.
+    const std::vector<edit::PickSegment> body = {Edge(4, 60.0f, 300.0f, 220.0f, 140.0f)};
+    const ImVec2 nowhere(-FLT_MAX, -FLT_MAX);
+
+    CHECK(edit::PickNearestMarker(points, nowhere, kRadius) == edit::kNoPick);
+    CHECK(edit::PickNearestLink(points, nowhere, kLinkRadius) == edit::kNoPick);
+    CHECK(edit::PickNearestBody(body, nowhere, kBodyRadius) == edit::kNoPick);
+    CHECK(edit::PickAt(points, body, nowhere, kRadius, kLinkRadius, kBodyRadius) ==
+          edit::kNoPick);
+    CHECK(edit::PickAt(points, nowhere, kRadius, kLinkRadius) == edit::kNoPick);
 }
 
 TEST_CASE("the marquee takes what is inside it, ascending", "[edit]") {

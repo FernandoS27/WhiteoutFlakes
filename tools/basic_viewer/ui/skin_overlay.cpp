@@ -80,6 +80,7 @@ bool SkinOverlay::Prepare(edit::EditSession& session) {
     const wem::Model& mdl = session.Document().models[session.ModelIndex()];
     const u32 meshCount = static_cast<u32>(mdl.meshes.size());
     session.SkinPicks().Resize(meshCount);
+    FollowJournal(session);
 
     // EDIT_MODE_MESH §3.4's filter, unchanged (§3.5).
     const bool ghosts = session.SkinView().hiddenMeshes;
@@ -1546,12 +1547,22 @@ void SkinOverlay::FrameSelection() {
 // ============================================================================
 
 std::vector<u32> SkinOverlay::MeshesOf(const edit::SkinEdit& edit) {
-    std::vector<u32> meshes;
-    meshes.reserve(edit.meshes.size());
-    for (const edit::SkinMeshChange& change : edit.meshes)
-        meshes.push_back(change.mesh);
-    std::sort(meshes.begin(), meshes.end());
-    return meshes;
+    return edit::MeshesOf(edit);
+}
+
+void SkinOverlay::FollowJournal(const edit::EditSession& session) {
+    if (session.StepSerial() == stepSerial_)
+        return;
+    stepSerial_ = session.StepSerial();
+    // §11.6 lists what sends the live skin: a dab, an envelope drag, a
+    // command. An undo is none of the three, and it rewrites the same weights
+    // they do -- so without this the model keeps wearing the weights the undo
+    // has just taken back, until a rebuild. A document whose rebuild is over
+    // EDIT_MODE §10's budget never gets one, so "until" means "never" on
+    // exactly the models that are worth skinning by hand.
+    SendLiveSkin(session.SteppedSkinMeshes());
+    // A lock is drawn as a vertex state and an undo can take one back (§4.3).
+    statesKey_ = ~0ull;
 }
 
 void SkinOverlay::SendLiveSkin(std::span<const u32> meshes) {
@@ -1564,6 +1575,13 @@ void SkinOverlay::SendLiveSkin(std::span<const u32> meshes) {
     const auto* adapter = dynamic_cast<const io::MdxModelAdapter*>(actor->animation.Source().get());
     if (!adapter)
         return;
+    // The actor is made editable at its spawn, which is BEFORE the loader has
+    // uploaded a single geoset -- so the call that entered the workspace, or
+    // the one the last rebuild made, had nothing to convert. Asking again here
+    // converts whatever has arrived since; without it every write below is
+    // refused, and the model stops following the workspace after the first
+    // rebuild (§11.6).
+    app.Service().EnableLiveSkin(actor->handle);
 
     // The WRITTEN influences, per MDX vertex: the same function `toMdx` calls,
     // so the live picture is the rebuilt picture rather than a second opinion

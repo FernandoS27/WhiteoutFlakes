@@ -255,6 +255,54 @@ TEST_CASE("the columns are the selected nodes' keys through the filter", "[anim]
     CHECK(edit::BuildTrackColumns(document, 0, stand, both, edit::kTrsAll).empty());
 }
 
+TEST_CASE("the overlay's pips and keyed ring fold out of those same columns",
+          "[anim][a5]") {
+    // EDIT_MODE_READABILITY_DESIGN.md §10.5. Both marks are folded from the
+    // track bar's OWN columns rather than read off the channel table again, so
+    // the pips, the ring and the bar cannot come to different conclusions
+    // about what moves in this clip.
+    const wem::Document document = Document();
+    const u32 walk = ClipNamed(document, "Walk");
+    const u32 stand = ClipNamed(document, "Stand");
+    const u32 arm = NodeNamed(document, "arm");
+    const u32 leg = NodeNamed(document, "leg");
+    const u32 count = document.models[0].nodes.size();
+    std::vector<u32> every(count);
+    for (u32 n = 0; n < count; ++n)
+        every[n] = n;
+    const std::vector<u8> still(count, 0);
+
+    // The whole tree, not the selection the bar asks about: a node the user
+    // has not selected still has to say whether it moves.
+    const std::vector<edit::TrackColumn> columns =
+        edit::BuildTrackColumns(document, 0, walk, every, edit::kTrsAll);
+
+    // The pips: what each node is keyed on ANYWHERE in the clip.
+    const std::vector<u8> masks = edit::TrsChannelMasks(columns, count);
+    CHECK(masks[arm] == (edit::kTrsTranslation | edit::kTrsRotation));
+    CHECK(masks[leg] == edit::kTrsScale);
+
+    // A clip that keys nothing of its own leaves every node still, whatever
+    // channels the MODEL carries — Stand holds only bracket copies of Walk's
+    // keys, and the pips answer "what moves here", not "what exists".
+    CHECK(edit::TrsChannelMasks(edit::BuildTrackColumns(document, 0, stand, every, edit::kTrsAll),
+                                count) == still);
+
+    // The ring: exactly the nodes that key THAT millisecond.
+    const std::vector<u8> at250 = edit::KeyedAt(columns, count, 250);
+    CHECK(at250[arm] == 1);
+    CHECK(at250[leg] == 0);
+    const std::vector<u8> at400 = edit::KeyedAt(columns, count, 400);
+    CHECK(at400[arm] == 0);
+    CHECK(at400[leg] == 1);
+    // Between two columns, before the first and past the last: nothing. The
+    // lookup is a binary search over an ascending list, so the ends are the
+    // cases worth naming.
+    CHECK(edit::KeyedAt(columns, count, 300) == still);
+    CHECK(edit::KeyedAt(columns, count, 5000) == still);
+    CHECK(edit::KeyedAt({}, count, 0) == still);
+}
+
 TEST_CASE("the key selection survives an insert and an undo prunes it", "[anim][a5]") {
     edit::EditSession session(Document(), wem::ProfileId::Wc3Classic);
     wem::Document& document = session.Document();

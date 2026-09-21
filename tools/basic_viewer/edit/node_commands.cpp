@@ -184,6 +184,71 @@ void ExpandChain(const wem::NodeTree& tree, const NodeViewOptions& view, NodeSel
     KeepPrimary(selection, primary);
 }
 
+namespace {
+
+/// @p node's row in the tree: its parent's children, or the roots when it has
+/// none. The two cases differ only in where the list comes from, so a sibling
+/// walk should not have to know which one it is in.
+wem::NodeRange SiblingsOf(const wem::NodeTree& tree, u32 node) {
+    const u32 parent = tree.nodes[node].parent;
+    return parent < tree.size() ? tree.children(parent) : tree.roots();
+}
+
+} // namespace
+
+void PickWalk(const wem::NodeTree& tree, const NodeViewOptions& view, WalkDirection direction,
+              bool extend, NodeSelection& selection) {
+    const u32 from = selection.Primary();
+    if (from >= tree.size())
+        return;
+
+    u32 landed = wem::kInvalidNode;
+    switch (direction) {
+    case WalkDirection::Parent:
+        for (u32 up = tree.nodes[from].parent; up < tree.size(); up = tree.nodes[up].parent)
+            if (Selectable(tree, view, up)) {
+                landed = up;
+                break;
+            }
+        break;
+    case WalkDirection::Child: {
+        const wem::NodeRange under = tree.subtree(from);
+        for (usize i = 1; i < under.size(); ++i)
+            if (Selectable(tree, view, under[i])) {
+                landed = under[i];
+                break;
+            }
+        break;
+    }
+    case WalkDirection::PreviousSibling:
+    case WalkDirection::NextSibling: {
+        const wem::NodeRange row = SiblingsOf(tree, from);
+        usize at = 0;
+        while (at < row.size() && row[at] != from)
+            ++at;
+        if (at == row.size())
+            break;
+        const i64 step = direction == WalkDirection::NextSibling ? 1 : -1;
+        const i64 end = static_cast<i64>(row.size());
+        for (i64 i = static_cast<i64>(at) + step; i >= 0 && i < end; i += step)
+            if (Selectable(tree, view, row[static_cast<usize>(i)])) {
+                landed = row[static_cast<usize>(i)];
+                break;
+            }
+        break;
+    }
+    }
+
+    if (landed >= tree.size())
+        return;
+    // Either way the hop becomes the primary, which is what makes the next one
+    // carry on from here rather than from wherever the walk started.
+    if (extend)
+        selection.Add(landed);
+    else
+        selection.Set(landed);
+}
+
 // ---- The view's own sets ----------------------------------------------------
 
 void HideSelected(NodeViewOptions& view, NodeSelection& selection) {
