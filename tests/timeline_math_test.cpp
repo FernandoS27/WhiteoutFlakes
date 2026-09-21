@@ -12,6 +12,7 @@
 // ============================================================================
 
 #include "edit/anim_edits.h"
+#include "edit/anim_trail.h"
 #include "edit/edit_session.h"
 #include "imgui_timeline.h"
 
@@ -301,6 +302,141 @@ TEST_CASE("the overlay's pips and keyed ring fold out of those same columns",
     CHECK(edit::KeyedAt(columns, count, 300) == still);
     CHECK(edit::KeyedAt(columns, count, 5000) == still);
     CHECK(edit::KeyedAt({}, count, 0) == still);
+}
+
+// ---------------------------------------------------------------------------
+// The motion trail (EDIT_MODE_READABILITY_DESIGN.md §10.2): G-A2 and the
+// cache half of G-A6
+// ---------------------------------------------------------------------------
+
+TEST_CASE("a trail is the node's own keys and a fill no coarser than the extents'",
+          "[anim][trail]") {
+    const wem::Document document = Document();
+    const u32 walk = ClipNamed(document, "Walk");
+    const u32 arm = NodeNamed(document, "arm");
+    const u32 leg = NodeNamed(document, "leg");
+    const std::vector<u32> both = {arm, leg};
+    const std::vector<std::vector<edit::TrailSample>> trails =
+        edit::SampleTrails(document, 0, walk, both);
+    REQUIRE(trails.size() == 2u);
+
+    const auto keysOf = [](const std::vector<edit::TrailSample>& trail) {
+        std::vector<u32> ms;
+        for (const edit::TrailSample& s : trail)
+            if (s.isKey)
+                ms.push_back(s.ms);
+        return ms;
+    };
+    // The dots are the node's OWN keys: the arm's translation and rotation,
+    // and the leg's scale — not the union, which would put a dot on the arm
+    // where nothing of the arm's is keyed.
+    CHECK(keysOf(trails[0]) == std::vector<u32>{0, 250, 600, 1000});
+    CHECK(keysOf(trails[1]) == std::vector<u32>{400});
+    // Nor a sample at all: 400 is the leg's key and not on the arm's fill.
+    CHECK(std::none_of(trails[0].begin(), trails[0].end(),
+                       [](const edit::TrailSample& s) { return s.ms == 400; }));
+
+    for (usize n = 0; n < both.size(); ++n) {
+        const std::vector<edit::TrailSample>& trail = trails[n];
+        INFO("node " << both[n]);
+        // From the start to the end, ascending, and never a gap wider than the
+        // extents sample at — so the trail and the extent see one motion.
+        REQUIRE(!trail.empty());
+        CHECK(trail.front().ms == 0);
+        CHECK(trail.back().ms == 1000);
+        for (usize i = 1; i < trail.size(); ++i) {
+            CHECK(trail[i].ms > trail[i - 1].ms);
+            CHECK(trail[i].ms - trail[i - 1].ms <= edit::kTrailStepMs);
+        }
+        // Each point is where the marker stands at that time: the sampler's
+        // own frame, not a second evaluation that could drift from it.
+        for (const u32 i : {usize{0}, trail.size() / 2, trail.size() - 1}) {
+            const edit::NodePose pose = edit::PoseNodes(
+                document, 0, edit::PoseTime{walk, trail[i].ms, static_cast<i32>(trail[i].ms)});
+            const Matrix44f& frame = pose.frame[both[n]];
+            CHECK(trail[i].position == Vector3f{frame.data[3][0], frame.data[3][1], frame.data[3][2]});
+        }
+    }
+    // And it moves: the arm's translation key at 250 is one unit along X.
+    CHECK(trails[0].front().position != trails[0][std::distance(
+                                            trails[0].begin(),
+                                            std::find_if(trails[0].begin(), trails[0].end(),
+                                                         [](const edit::TrailSample& s) {
+                                                             return s.ms == 250;
+                                                         }))]
+                                            .position);
+
+    // No clip of this model: no path, rather than one at the rest pose.
+    for (const std::vector<edit::TrailSample>& trail :
+         edit::SampleTrails(document, 0, wem::kInvalidIndex, both))
+        CHECK(trail.empty());
+}
+
+TEST_CASE("a trail is rebuilt by an edit, a clip or a selection, and never by a scrub",
+          "[anim][trail]") {
+    // One `PoseNodes` per sample is a fraction of a millisecond once and sixty
+    // tree walks a frame if the playhead is in the key. What the cache is
+    // keyed on is therefore the whole of the gate.
+    edit::EditSession session(Document(), wem::ProfileId::Wc3Classic);
+    wem::Document& document = session.Document();
+    const u32 walk = ClipNamed(document, "Walk");
+    const u32 stand = ClipNamed(document, "Stand");
+    const u32 arm = NodeNamed(document, "arm");
+    const u32 leg = NodeNamed(document, "leg");
+    const std::vector<u32> nodes = {arm};
+    session.Timeline().clip = walk;
+    session.Timeline().ms = 0;
+    const edit::TrailKey before = edit::TrailKeyOf(session, nodes);
+
+    // The playhead, anywhere: the same key.
+    for (const u32 ms : {1u, 250u, 999u}) {
+        session.Timeline().ms = ms;
+        CHECK(edit::TrailKeyOf(session, nodes) == before);
+    }
+
+    // Another selection, another clip: another key.
+    CHECK_FALSE(edit::TrailKeyOf(session, std::vector<u32>{arm, leg}) == before);
+    session.Timeline().clip = stand;
+    CHECK_FALSE(edit::TrailKeyOf(session, nodes) == before);
+    session.Timeline().clip = walk;
+    REQUIRE(edit::TrailKeyOf(session, nodes) == before);
+
+    // An edit: a key written and committed moves the generation.
+    const Quaternion turn = Quaternion::from_axis_angle(Vector3f{1, 0, 0}, 0.3f);
+    std::vector<u8> bytes(sizeof(Quaternion));
+    std::memcpy(bytes.data(), &turn, sizeof(Quaternion));
+    const edit::AnimCapture capture = edit::CaptureClips(document, 0, {walk});
+    edit::WriteKey(document, 0, walk, arm, edit::kTrsRotation, 400, bytes, bytes);
+    REQUIRE(session.Commit(edit::DiffClips(document, 0, capture)));
+    CHECK_FALSE(edit::TrailKeyOf(session, nodes) == before);
+}
+
+TEST_CASE("a ghost pose is the selection's nearest keys either side of the playhead",
+          "[anim][trail]") {
+    // EDIT_MODE_READABILITY_DESIGN.md §10.4. The ghosts are cached on the
+    // trail's key PLUS the playhead, because unlike the trail they change as
+    // the playhead crosses a column — which is exactly what this function is
+    // asked each time it moves.
+    const wem::Document document = Document();
+    const u32 walk = ClipNamed(document, "Walk");
+    const std::vector<u32> both = {NodeNamed(document, "arm"), NodeNamed(document, "leg")};
+    const std::vector<edit::TrackColumn> columns =
+        edit::BuildTrackColumns(document, 0, walk, both, edit::kTrsAll);
+    REQUIRE(MsOf(columns) == std::vector<u32>{0, 250, 400, 600, 1000});
+    using G = edit::GhostTimes;
+
+    // Nearest first, each way, up to the count.
+    CHECK(edit::GhostTimesAround(columns, 300, 1) == G{{250}, {400}});
+    CHECK(edit::GhostTimesAround(columns, 300, 2) == G{{250, 0}, {400, 600}});
+    // ON a key is neither side of it: that pose is the one on screen.
+    CHECK(edit::GhostTimesAround(columns, 400, 1) == G{{250}, {600}});
+    // Crossing a column moves both ghosts, which is why the playhead is in the key.
+    CHECK_FALSE(edit::GhostTimesAround(columns, 399, 1) == edit::GhostTimesAround(columns, 401, 1));
+    // The ends run out rather than wrap: there is no key before the first.
+    CHECK(edit::GhostTimesAround(columns, 0, 2) == G{{}, {250, 400}});
+    CHECK(edit::GhostTimesAround(columns, 1000, 2) == G{{600, 400}, {}});
+    // And off is off.
+    CHECK(edit::GhostTimesAround(columns, 300, 0) == G{});
 }
 
 TEST_CASE("the key selection survives an insert and an undo prunes it", "[anim][a5]") {

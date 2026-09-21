@@ -1,5 +1,7 @@
 #include "edit/anim_edits.h"
 
+#include "edit/anim_sample.h"
+
 #include "edit/anim_curves.h"
 
 #include <whiteout/models/wem/reflect_bytes.h>
@@ -2186,6 +2188,32 @@ void OffsetKeyValues(wem::Document& document, u32 model, u32 clip, std::span<con
             EncodeKeys(*track, keys);
         });
     }
+}
+
+void DragTrailKey(wem::Document& document, u32 model, const KeyDrag& drag, u32 node, u32 ms,
+                  const Matrix44f& delta) {
+    ResetKeyDrag(document, model, drag);
+    if (model >= document.models.size() || node >= document.models[model].nodes.size())
+        return;
+    // The node where it stood at the DOT's time on the press — the base is the
+    // press, so every frame measures from the same place. The global clock
+    // at the clip's own time, as the trail itself was sampled.
+    const NodePose pose = PoseNodes(document, model, PoseTime{drag.clip, ms, static_cast<i32>(ms)});
+    const NodeSolveFrame at = SolveFrameOf(document.models[model].nodes, pose, node);
+    std::vector<u8> before(sizeof(Vector3f));
+    std::memcpy(before.data(), &at.t, sizeof(Vector3f));
+    const std::vector<u8> value = SolveKey(at, KeyTool::Move, delta, Vector3f{1, 1, 1});
+    WriteKey(document, model, drag.clip, node, kTrsTranslation, ms, value, before);
+}
+
+AnimEdit EndTrailDrag(wem::Document& document, u32 model, const KeyDrag& drag,
+                      const Matrix44f& delta) {
+    const Vector3f moved{delta.data[3][0], delta.data[3][1], delta.data[3][2]};
+    if (moved.length_squared() <= 1e-12f) {
+        CancelKeyDrag(document, model, drag);
+        return {};
+    }
+    return DiffClips(document, model, drag.before);
 }
 
 } // namespace whiteout::flakes::edit

@@ -23,6 +23,7 @@ NodeKindGroup GroupOf(wem::NodeKind kind) {
     case wem::NodeKind::Wc3ParticleEmitter1:
     case wem::NodeKind::Wc3ParticleEmitter2:
     case wem::NodeKind::Wc3RibbonEmitter:
+    case wem::NodeKind::Wc3CornEmitter:
     case wem::NodeKind::Sc2ParticleEmitter:
     case wem::NodeKind::Sc2RibbonEmitter:
         return NodeKindGroup::Emitters;
@@ -317,6 +318,22 @@ void SetDimUnrelated(NodeViewOptions& view, bool dim) {
 
 void SetIsolateFocus(NodeViewOptions& view, bool isolate) {
     view.isolateFocus = isolate;
+}
+
+void SetMotionTrail(NodeViewOptions& view, bool on) {
+    view.motionTrail = on;
+}
+
+void SetGhostPoses(NodeViewOptions& view, u32 count) {
+    view.ghostPoses = static_cast<u8>(std::min<u32>(count, kMaxGhostPoses));
+}
+
+void SetChannelPips(NodeViewOptions& view, bool on) {
+    view.channelPips = on;
+}
+
+void SetKeyedRing(NodeViewOptions& view, bool on) {
+    view.keyedRing = on;
 }
 
 } // namespace whiteout::flakes::edit

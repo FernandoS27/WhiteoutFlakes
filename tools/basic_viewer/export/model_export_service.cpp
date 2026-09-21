@@ -338,8 +338,8 @@ bool ModelExportService::SaveAsMdx(const std::string& outPath, bool hiveDialect,
 
     // Whichever of the three the model on screen came from, in the order they
     // are the truth. A document the viewer HOLDS is written by converting it
-    // again at the file's own version: the model being drawn was built at
-    // `MdxVersionInMemory` and is not the shape a `.mdx` states (mdx_save.h).
+    // again: the model being drawn was built for the view and is not what a
+    // `.mdx` states (mdx_save.h).
     //
     // 1. The edit buffer, for the reason `ExportWem` reads it — in Edit Mode
     //    the buffer IS the model (EDIT_MODE_DESIGN.md §1), and the actor is a

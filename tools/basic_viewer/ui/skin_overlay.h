@@ -92,6 +92,30 @@ public:
     /// (§8.3). One entry, and the result line the status bar prints.
     void RigidPerIsland(bool splitIslands);
 
+    // ---- Heat and Geodesic (§8.4-8.5) ----
+
+    /// Start @p method over the selection, or the whole model with none, as a
+    /// cancellable task behind the progress modal (§8.1). The solve reads a
+    /// copy; what it decided is written as ONE entry when it finishes, and
+    /// nothing is written when it is cancelled or the document moved under it.
+    void Generate(edit::SkinGenerator method);
+    /// A run is out: the menu does not start a second.
+    bool Generating() const {
+        return generating_;
+    }
+    /// How the last heavy run ended, for the result line (§8.1).
+    struct GenerateStatus {
+        enum class Outcome : u8 { None, Written, Cancelled, Stale, Failed };
+        Outcome outcome = Outcome::None;
+        edit::SkinGenerator method = edit::SkinGenerator::Heat;
+        u32 islands = 0;
+        u32 unreached = 0;
+        f64 seconds = 0.0;
+    };
+    const GenerateStatus& LastGenerate() const {
+        return generateStatus_;
+    }
+
     // ---- New Part (§9.2) and Soften (§9.4) ----
 
     /// Arm New Part: the NEXT click on the mesh sets the hinge, and Esc
@@ -419,6 +443,14 @@ private:
     /// What the last command did, for the status line.
     wem::skinning::SkinResult lastResult_;
     edit::SkinOp lastOp_ = edit::SkinOp::Rigid;
+    /// The heavy run that is out, and how the last one ended (§8.1).
+    bool generating_ = false;
+    GenerateStatus generateStatus_;
+    /// Write a finished run back, on the host thread. @p owner is the session
+    /// the job was taken from: a run that finishes in another document, or
+    /// after an undo, writes nothing.
+    void FinishGenerate(const edit::SkinGenerateJob& job, const edit::EditSession* owner,
+                        bool ok, bool cancelled);
     /// The weight slider's gesture: what was there before its first write, and
     /// the meshes it has written, so the release sends only those.
     edit::SkinCapture weightCapture_;

@@ -59,9 +59,9 @@ ExportDialogs::ExportDialogs(UiContext& ctx) : ctx_(ctx) {}
 // back came for. The round trip through a `.wem` file used to be the only way
 // to get one, which made "export what I just edited" a three-step errand.
 //
-// Neither is a write of the model on screen: that one is built at
-// `MdxVersionInMemory` and is not the shape a file states (mdx_save.h). Both
-// write the buffer — the actor is only ever a view of it.
+// Neither is a write of the model on screen: that one is built for the view
+// and is not what a file states (mdx_save.h). Both write the buffer — the
+// actor is only ever a view of it.
 //
 // Every write of the buffer, here and under Export, recomputes the extents
 // first (`EditService::PrepareExport`), once there is a file to write: a file

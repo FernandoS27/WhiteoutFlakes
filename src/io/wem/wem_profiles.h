@@ -73,10 +73,13 @@ bool WemProfileIsHd(wem::ProfileId profile);
 
 /// @brief The `.mdx` version a Warcraft III profile is written at.
 ///
-/// The two profiles are one file format at two versions — 800 is classic's and
-/// 1000 is what Reforged writes — and `mdx_core::ExportMaterial` is what
-/// actually decides whether a layer is HD, so this only has to agree with the
-/// material rather than drive it. Zero for a profile that is not Warcraft III.
+/// WhiteoutLib's `MdxFileVersion`: 800 for classic, 1800 — Warcraft III 3.0's,
+/// and never older — for Reforged. It is also the version the in-memory model
+/// is built at (`BuildWemSource`), which has to be 1100 or later for a Reforged
+/// material to arrive as the one HD layer the renderer reads.
+/// `mdx_core::ExportMaterial` is what actually decides whether a layer is HD,
+/// so this only has to agree with the material rather than drive it. Zero for
+/// a profile that is not Warcraft III.
 u32 MdxVersionForWemProfile(wem::ProfileId profile);
 
 /// @brief Whether @p path is named like a WEM file.

@@ -410,9 +410,9 @@ TEST_CASE("a particle-space bit is written in place, and undone in place", "[edi
 }
 
 TEST_CASE("Create offers a game's own emitters, not the generic ones", "[edit][create]") {
-    // The generic kinds name an effect file WEM does not hold — a Reforged
-    // PopcornFX emitter imports as one, so Warcraft III still CARRIES them.
-    // Made by hand, one would be an emitter of nothing.
+    // The generic kinds are a name and a node — a Reforged PopcornFX emitter
+    // imported as one before it had a kind of its own, so Warcraft III still
+    // CARRIES them. Made by hand, one would be an emitter of nothing.
     for (const wem::ProfileId profile : {wem::ProfileId::Wc3Classic, wem::ProfileId::Wc3Reforged}) {
         CHECK(wem::CarriesNodeKind(profile, wem::NodeKind::ParticleEmitter));
         CHECK_FALSE(edit::CreatableNodeKind(profile, wem::NodeKind::ParticleEmitter));
@@ -420,6 +420,7 @@ TEST_CASE("Create offers a game's own emitters, not the generic ones", "[edit][c
         CHECK(edit::CreatableNodeKind(profile, wem::NodeKind::Wc3ParticleEmitter1));
         CHECK(edit::CreatableNodeKind(profile, wem::NodeKind::Wc3ParticleEmitter2));
         CHECK(edit::CreatableNodeKind(profile, wem::NodeKind::Wc3RibbonEmitter));
+        CHECK(edit::CreatableNodeKind(profile, wem::NodeKind::Wc3CornEmitter));
         CHECK_FALSE(edit::CreatableNodeKind(profile, wem::NodeKind::Sc2ParticleEmitter));
         CHECK(edit::CreatableNodeKind(profile, wem::NodeKind::Helper));
         CHECK(edit::CreatableNodeKind(profile, wem::NodeKind::CollisionShape));
@@ -492,6 +493,7 @@ TEST_CASE("Create's types are the tab's five categories", "[edit][create][tool]"
         {Tool::Box, Category::Collision},       {Tool::Sphere, Category::Collision},
         {Tool::Cylinder, Category::Collision},  {Tool::Particle, Category::Effects},
         {Tool::Particle2, Category::Effects},   {Tool::Ribbon, Category::Effects},
+        {Tool::Corn, Category::Effects},
     };
     STATIC_REQUIRE(std::size(expected) == static_cast<usize>(Tool::Count));
     for (const auto& [tool, category] : expected) {
@@ -505,7 +507,9 @@ TEST_CASE("Create's types are the tab's five categories", "[edit][create][tool]"
     CHECK(edit::KindOf(Tool::Particle) == wem::NodeKind::Wc3ParticleEmitter1);
     CHECK(edit::KindOf(Tool::Particle2) == wem::NodeKind::Wc3ParticleEmitter2);
     CHECK(edit::KindOf(Tool::Ribbon) == wem::NodeKind::Wc3RibbonEmitter);
+    CHECK(edit::KindOf(Tool::Corn) == wem::NodeKind::Wc3CornEmitter);
     CHECK_FALSE(edit::ToolOffered(wem::ProfileId::Sc2, Tool::Particle2));
+    CHECK_FALSE(edit::ToolOffered(wem::ProfileId::Sc2, Tool::Corn));
 
     // The steps each type was asked to take.
     using Step = edit::CreateStep;
@@ -517,6 +521,7 @@ TEST_CASE("Create's types are the tab's five categories", "[edit][create][tool]"
     CHECK(steps(Tool::Bone) == std::vector<Step>{Step::Place});
     CHECK(steps(Tool::Particle2) == std::vector<Step>{Step::Place, Step::Plane});
     CHECK(steps(Tool::Ribbon) == std::vector<Step>{Step::Place, Step::Span});
+    CHECK(steps(Tool::Corn) == std::vector<Step>{Step::Place});
     CHECK(steps(Tool::Box) == std::vector<Step>{Step::Place, Step::Base, Step::Height});
     CHECK(steps(Tool::Sphere) == std::vector<Step>{Step::Place, Step::Radius});
     CHECK(steps(Tool::Cylinder) == std::vector<Step>{Step::Place, Step::Radius, Step::Height});
@@ -571,6 +576,18 @@ TEST_CASE("a created node starts as one that works", "[edit][create][tool]") {
     CHECK(ribbon.lifespan > 0.0f);
     CHECK(ribbon.alpha > 0.0f);
     CHECK(ribbon.materialSlot == wem::kInvalidIndex);
+
+    // The effect as it was authored: every multiplier at one, and no effect
+    // until the Edit tab names one.
+    const auto corn = std::get<wem::Wc3CornEmitterPayload>(payload(edit::CreateTool::Corn));
+    CHECK(corn.lifespan == 1.0f);
+    CHECK(corn.emissionRate == 1.0f);
+    CHECK(corn.speed == 1.0f);
+    CHECK(corn.alpha == 1.0f);
+    CHECK(corn.color.x == 1.0f);
+    CHECK(corn.color.y == 1.0f);
+    CHECK(corn.color.z == 1.0f);
+    CHECK(corn.effect.path.empty());
 
     CHECK(std::get<wem::CollisionPayload>(payload(edit::CreateTool::Box)).shape.kind ==
           wem::CollisionShapeKind::Box);
@@ -796,6 +813,38 @@ TEST_CASE("a created node is one journal entry, and exports as it was drawn",
     CHECK(exported->ribbonEmitters[0].heightBelow == Catch::Approx(7.0f));
     REQUIRE(exported->cameras.size() == 1);
     CheckClose(exported->cameras[0].position, Vector3f{20, 30, 0});
+}
+
+TEST_CASE("a created PopcornFX emitter exports as a CORN", "[edit][create][tool]") {
+    wem::Document document = DocumentWith(BuildTree());
+    document.declare(wem::ProfileId::Wc3Reforged);
+    document.defaultProfile = wem::ProfileId::Wc3Reforged;
+    edit::EditSession session(std::move(document), wem::ProfileId::Wc3Reforged);
+    wem::NodeTree& tree = *session.Nodes();
+
+    // One click, and the effect the Edit tab would name.
+    wem::Node node = Drafted(tree, edit::CreateTool::Corn, 1, {FromAbove(4, -3)});
+    CHECK(node.name == "PopcornFX01");
+    std::get<wem::Wc3CornEmitterPayload>(node.payload).effect.path = "fx\\corn.pkb";
+    edit::NodeAddEdit add = edit::AddNode(tree, std::move(node));
+    const u32 made = add.node;
+    REQUIRE(session.Commit(std::move(add)));
+    CHECK(tree.nodes[made].kind == wem::NodeKind::Wc3CornEmitter);
+
+    const wem::MdxConverter converter;
+    const auto exported = converter.toMdx(session.Document(), wem::ProfileId::Wc3Reforged, 1800);
+    REQUIRE(exported.ok());
+    CHECK(exported->particleEmitters2.empty()); // a CORN, not an empty PRE2
+    REQUIRE(exported->cornEmitters.size() == 1);
+    const mdx::CornEmitter& out = exported->cornEmitters[0];
+    CHECK(out.node.name == "PopcornFX01");
+    CHECK(out.path == "fx\\corn.pkb");
+    CHECK(out.lifeSpan == 1.0f);
+    CHECK(out.emissionRate == 1.0f);
+    CHECK(out.speed == 1.0f);
+    CHECK(out.alpha == 1.0f);
+    REQUIRE(out.node.objectId < exported->pivotPoints.size());
+    CheckClose(exported->pivotPoints[out.node.objectId], Vector3f{4, -3, 40});
 }
 
 TEST_CASE("a camera from the view stands at the eye and looks where the view looks",

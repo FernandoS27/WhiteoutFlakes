@@ -4,9 +4,11 @@
 #include <whiteout/models/wem/reflect_bytes.h>
 
 #include <algorithm>
+#include <cstring>
 #include <span>
 #include <string>
 #include <type_traits>
+#include <unordered_map>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -557,11 +559,9 @@ std::string CopyName(const NodeTree& tree, const Node& copy, bool mirrored) {
     return UniqueNodeName(tree, copy.name);
 }
 
-} // namespace
-
-NodeCopyEdit CopyNodes(NodeTree& tree, const std::vector<u32>& nodes,
-                       std::optional<MirrorAxis> mirror) {
-    NodeCopyEdit edit;
+/// What a copy takes of @p nodes: those that exist, ascending, once each. The
+/// copy of `sources[i]` is appended at `first + i`.
+std::vector<u32> CopySources(const NodeTree& tree, const std::vector<u32>& nodes) {
     std::vector<u32> sources;
     sources.reserve(nodes.size());
     for (const u32 node : nodes)
@@ -569,12 +569,197 @@ NodeCopyEdit CopyNodes(NodeTree& tree, const std::vector<u32>& nodes,
             sources.push_back(node);
     std::sort(sources.begin(), sources.end());
     sources.erase(std::unique(sources.begin(), sources.end()), sources.end());
+    return sources;
+}
+
+/// How one copy's keys cross the mirror (W6): the axis, and for an
+/// `ExplicitBind` copy left under a parent that was not copied, the fixed
+/// frame its rest local was solved in, `parent⁻¹ ∘ mirror(parent)`. Everything
+/// else is the bare reflection, and is kept bare so that a key with no frame to
+/// cross comes out as exactly the reflected bytes.
+struct KeyMirror {
+    MirrorAxis axis = MirrorAxis::X;
+    std::optional<Transform> frame;
+};
+
+Quaternion MirroredKeyRotation(const Quaternion& rotation, const KeyMirror& mirror) {
+    Transform bare;
+    bare.rotation = rotation;
+    const Quaternion reflected = MirroredTransform(bare, mirror.axis).rotation;
+    return mirror.frame ? mirror.frame->rotation * reflected : reflected;
+}
+
+/// @p value reflected and brought into the frame. A Hermite tangent is a
+/// derivative, which the frame's translation does not reach: @p affine false.
+Vector3f MirroredKeyTranslation(const Vector3f& value, const KeyMirror& mirror, bool affine) {
+    const Vector3f reflected = MirroredPoint(value, mirror.axis);
+    if (!mirror.frame)
+        return reflected;
+    const Transform& frame = *mirror.frame;
+    const Vector3f scaled{reflected.x * frame.scale.x, reflected.y * frame.scale.y,
+                          reflected.z * frame.scale.z};
+    const Vector3f turned = frame.rotation.rotate_vector(scaled);
+    return affine ? frame.translation + turned : turned;
+}
+
+/// One element of a transform channel's values, in place. `slot` is its place
+/// in the key: 0 the value, 1 and 2 the Hermite tangents or Bezier controls.
+void MirrorKeyElement(u8* element, wem::Channel channel, wem::geom::AttrType type,
+                      wem::Interpolation interp, u32 slot, const KeyMirror& mirror) {
+    using wem::geom::AttrType;
+    if (channel == wem::Channel::Translation && type == AttrType::F32x3) {
+        Vector3f value;
+        std::memcpy(&value, element, sizeof(value));
+        const bool affine = slot == 0 || interp != wem::Interpolation::Hermite;
+        value = MirroredKeyTranslation(value, mirror, affine);
+        std::memcpy(element, &value, sizeof(value));
+        return;
+    }
+    // Both halves of a squad segment are quaternions on the curve's own sphere,
+    // and a left product and a reflection each carry a slerp to a slerp: every
+    // element takes the value's map.
+    if (channel == wem::Channel::Rotation && type == AttrType::Quat) {
+        Quaternion value;
+        std::memcpy(&value, element, sizeof(value));
+        value = MirroredKeyRotation(value, mirror);
+        std::memcpy(element, &value, sizeof(value));
+        return;
+    }
+    // A reflection leaves a scale alone (C1); only a frame's own scale reaches
+    // it, and that is linear, so tangents and controls go the same way.
+    if (channel == wem::Channel::Scale && type == AttrType::F32x3 && mirror.frame) {
+        Vector3f value;
+        std::memcpy(&value, element, sizeof(value));
+        const Vector3f& by = mirror.frame->scale;
+        value = Vector3f{value.x * by.x, value.y * by.y, value.z * by.z};
+        std::memcpy(element, &value, sizeof(value));
+    }
+}
+
+/// A cloned channel's rest through the mirror, as a key's value goes. This and
+/// `MirrorTrackValues` leave a channel that is not a node's transform as it is.
+void MirrorInitValue(wem::AnimChannel& channel, const KeyMirror& mirror) {
+    if (channel.hasInitValue())
+        MirrorKeyElement(channel.initValue.data(), channel.target.channel, channel.valueType,
+                         wem::Interpolation::Linear, 0, mirror);
+}
+
+void MirrorTrackValues(wem::SubTrack& track, const wem::AnimChannel& channel, const KeyMirror& mirror) {
+    // A sub-track whose bytes do not fit its channel is left as it was:
+    // guessing where its keys start would write over the wrong ones.
+    if (!track.wellSized(channel.valueType))
+        return;
+    const usize size = wem::geom::AttrTypeSize(channel.valueType);
+    const u32 per = wem::ValuesPerKey(track.interp);
+    for (usize key = 0; key < track.keyCount(); ++key)
+        for (u32 slot = 0; slot < per; ++slot)
+            MirrorKeyElement(track.values.data() + (key * per + slot) * size, channel.target.channel,
+                             channel.valueType, track.interp, slot, mirror);
+}
+
+/// Where a cloned channel came from, for its sub-tracks to find.
+struct ClonedChannel {
+    u32 id = 0;
+    u32 copy = 0; ///< Index into the copy's sources.
+    wem::AnimChannel source;
+};
+
+/// W6: the copies' animation, appended to @p document and recorded on @p edit.
+void CopyAnimation(wem::Document& document, u32 model, const std::vector<u32>& sources,
+                   std::optional<MirrorAxis> mirror, NodeCopyEdit& edit) {
+    wem::Model& target = document.models[model];
+    const NodeTree& tree = target.nodes;
+    // Source node -> its place in `sources`, whose copy is `first + place`.
+    std::vector<u32> placeOf(edit.first, wem::kInvalidNode);
+    for (usize i = 0; i < sources.size(); ++i)
+        placeOf[sources[i]] = static_cast<u32>(i);
+    const auto copied = [&](u32 node) { return node < placeOf.size() && placeOf[node] != wem::kInvalidNode; };
+
+    std::vector<KeyMirror> mirrors(sources.size());
+    if (mirror) {
+        for (usize i = 0; i < sources.size(); ++i) {
+            mirrors[i].axis = *mirror;
+            const u32 parent = tree.nodes[sources[i]].parent;
+            if (tree.rig != wem::RigConvention::ExplicitBind || parent >= tree.size() || copied(parent))
+                continue;
+            const u32 copy = edit.first + static_cast<u32>(i);
+            mirrors[i].frame = wem::Compose(wem::Inverse(EffectiveParentBind(tree, copy)),
+                                            MirroredTransform(EffectiveParentBind(tree, sources[i]), *mirror));
+        }
+    }
+
+    // The channels, in table order, each under the next id nothing has used.
+    wem::AnimChannelTable& table = target.animChannels;
+    std::unordered_map<u32, ClonedChannel> clones;
+    u32 nextId = table.nextFreeId();
+    const usize existing = table.channels.size();
+    for (usize c = 0; c < existing; ++c) {
+        const wem::AnimChannel& channel = table.channels[c];
+        if (channel.target.kind != wem::TrackTarget::Kind::Node || !copied(channel.target.node))
+            continue;
+        const u32 place = placeOf[channel.target.node];
+        wem::AnimChannel clone = channel;
+        clone.id = nextId++;
+        clone.target.node = edit.first + place;
+        if (mirror)
+            MirrorInitValue(clone, mirrors[place]);
+        clones.emplace(channel.id, ClonedChannel{clone.id, place, channel});
+        edit.channels.push_back(clone);
+    }
+    for (const wem::AnimChannel& clone : edit.channels)
+        table.add(clone);
+
+    for (usize c = 0; c < document.clips.size(); ++c) {
+        wem::Clip& clip = document.clips[c];
+        if (clip.model != model)
+            continue;
+        for (usize k = 0; k < clip.containers.size(); ++k) {
+            std::vector<wem::SubTrack>& tracks = clip.containers[k].subTracks;
+            const usize count = tracks.size();
+            for (usize t = 0; t < count; ++t) {
+                const auto found = clones.find(tracks[t].channel);
+                if (found == clones.end())
+                    continue;
+                wem::SubTrack copy = tracks[t];
+                copy.channel = found->second.id;
+                if (mirror)
+                    MirrorTrackValues(copy, found->second.source, mirrors[found->second.copy]);
+                tracks.push_back(copy);
+                edit.tracks.push_back(CopiedTrack{static_cast<u32>(c), static_cast<u32>(k), std::move(copy)});
+            }
+        }
+        // The node is the where and the key is the when, so a copied event
+        // node fires when its source does. The importer names an event after
+        // its node, and the copy's keeps that true.
+        const usize count = clip.events.size();
+        for (usize e = 0; e < count; ++e) {
+            const wem::ClipEvent& event = clip.events[e];
+            if (!copied(event.node))
+                continue;
+            wem::ClipEvent copy = event;
+            const u32 made = edit.first + placeOf[event.node];
+            if (copy.name == tree.nodes[event.node].name)
+                copy.name = tree.nodes[made].name;
+            copy.node = made;
+            clip.events.push_back(copy);
+            edit.events.push_back(CopiedEvent{static_cast<u32>(c), std::move(copy)});
+        }
+    }
+}
+
+} // namespace
+
+NodeCopyEdit CopyNodes(NodeTree& tree, const std::vector<u32>& nodes,
+                       std::optional<MirrorAxis> mirror) {
+    NodeCopyEdit edit;
+    const std::vector<u32> sources = CopySources(tree, nodes);
     if (sources.empty())
         return edit;
 
     const u32 first = tree.size();
     // Source -> its copy. Ascending, so a source that precedes another has its
-    // copy before the other's and "parents precede children" holds for free.
+    // copy before the other's: the copies keep whatever order the sources had,
+    // "parents precede children" included where the source kept it.
     std::vector<u32> copyOf(tree.size(), wem::kInvalidNode);
     for (usize i = 0; i < sources.size(); ++i)
         copyOf[sources[i]] = first + static_cast<u32>(i);
@@ -594,14 +779,39 @@ NodeCopyEdit CopyNodes(NodeTree& tree, const std::vector<u32>& nodes,
 
     // The transforms, once every copy exists: a copy under a copy is solved
     // against the parent AS COPIED, which is what puts a mirrored chain under
-    // the chest it came off rather than beside it. Ascending, so a parent copy
-    // is already right when its children read it.
+    // the chest it came off rather than beside it.
+    //
+    // Parents first, and NOT in index order: an `.mdx` import numbers the bones
+    // ahead of the helpers they hang from, so a copy can come before its
+    // parent's, and one solved first would be solved against a parent copy
+    // still holding its source's unreflected local.
     if (mirror) {
-        for (usize i = 0; i < made.size(); ++i) {
-            const wem::Transform world = MirroredTransform(tree.worldBind(sources[i]), *mirror);
-            const wem::Transform parent = EffectiveParentBind(tree, made[i]);
-            tree.nodes[made[i]].local = wem::Compose(wem::Inverse(parent), world);
-            MirrorPoses(tree, made[i], *mirror);
+        enum : u8 { kTodo, kBusy, kDone };
+        std::vector<u8> state(made.size(), kTodo);
+        std::vector<usize> stack;
+        for (usize start = 0; start < made.size(); ++start) {
+            stack.push_back(start);
+            while (!stack.empty()) {
+                const usize i = stack.back();
+                if (state[i] == kDone) {
+                    stack.pop_back();
+                    continue;
+                }
+                const u32 parent = tree.nodes[made[i]].parent;
+                const usize up = parent >= first && parent - first < made.size() ? parent - first : made.size();
+                // A cycle, which nothing can compose, is cut where it is found.
+                if (up < made.size() && state[up] == kTodo && state[i] == kTodo) {
+                    state[i] = kBusy;
+                    stack.push_back(up);
+                    continue;
+                }
+                stack.pop_back();
+                const wem::Transform world = MirroredTransform(tree.worldBind(sources[i]), *mirror);
+                const wem::Transform parentBind = EffectiveParentBind(tree, made[i]);
+                tree.nodes[made[i]].local = wem::Compose(wem::Inverse(parentBind), world);
+                MirrorPoses(tree, made[i], *mirror);
+                state[i] = kDone;
+            }
         }
     }
     // §9.3: the exporter reads the pivot, so it has to agree with the chain
@@ -612,6 +822,18 @@ NodeCopyEdit CopyNodes(NodeTree& tree, const std::vector<u32>& nodes,
     edit.nodes.reserve(made.size());
     for (const u32 node : made)
         edit.nodes.push_back(tree.nodes[node]);
+    return edit;
+}
+
+NodeCopyEdit CopyNodes(wem::Document& document, u32 model, const std::vector<u32>& nodes,
+                       std::optional<MirrorAxis> mirror) {
+    if (model >= document.models.size())
+        return {};
+    NodeTree& tree = document.models[model].nodes;
+    const std::vector<u32> sources = CopySources(tree, nodes);
+    NodeCopyEdit edit = CopyNodes(tree, sources, mirror);
+    if (!edit.empty())
+        CopyAnimation(document, model, sources, mirror, edit);
     return edit;
 }
 
@@ -933,7 +1155,9 @@ void Redo(NodeTree& tree, const NodeAddEdit& edit) {
         tree.add(edit.value);
 }
 
-void Undo(NodeTree& tree, const NodeCopyEdit& edit) {
+namespace {
+
+void DropCopiedNodes(NodeTree& tree, const NodeCopyEdit& edit) {
     // `NodeAddEdit`'s rule over N nodes: only a run at the END of the tree can
     // be dropped without remapping every referencer, and the journal undoes in
     // order, so that is where it is. Anything else means the journal was
@@ -945,11 +1169,62 @@ void Undo(NodeTree& tree, const NodeCopyEdit& edit) {
     tree.invalidateHierarchy();
 }
 
-void Redo(NodeTree& tree, const NodeCopyEdit& edit) {
+void AppendCopiedNodes(NodeTree& tree, const NodeCopyEdit& edit) {
     if (edit.nodes.empty() || edit.first != tree.size())
         return;
     for (const Node& node : edit.nodes)
         tree.add(node);
+}
+
+/// The same rule for the animation: every list the copy appended to is trimmed
+/// back in the reverse of the order it grew, and only where its end is still
+/// what the copy put there.
+void DropCopiedAnimation(wem::Document& document, const NodeCopyEdit& edit, u32 model) {
+    for (auto e = edit.events.rbegin(); e != edit.events.rend(); ++e) {
+        if (e->clip >= document.clips.size())
+            continue;
+        std::vector<wem::ClipEvent>& events = document.clips[e->clip].events;
+        if (!events.empty() && events.back().node == e->event.node)
+            events.pop_back();
+    }
+    for (auto t = edit.tracks.rbegin(); t != edit.tracks.rend(); ++t) {
+        if (t->clip >= document.clips.size() || t->container >= document.clips[t->clip].containers.size())
+            continue;
+        std::vector<wem::SubTrack>& tracks = document.clips[t->clip].containers[t->container].subTracks;
+        if (!tracks.empty() && tracks.back().channel == t->track.channel)
+            tracks.pop_back();
+    }
+    std::vector<wem::AnimChannel>& channels = document.models[model].animChannels.channels;
+    const usize count = edit.channels.size();
+    if (count == 0 || channels.size() < count)
+        return;
+    const bool last = std::equal(edit.channels.begin(), edit.channels.end(), channels.end() - count,
+                                 [](const wem::AnimChannel& a, const wem::AnimChannel& b) { return a.id == b.id; });
+    if (last)
+        channels.resize(channels.size() - count);
+}
+
+void AppendCopiedAnimation(wem::Document& document, const NodeCopyEdit& edit, u32 model) {
+    for (const wem::AnimChannel& channel : edit.channels)
+        document.models[model].animChannels.add(channel);
+    for (const CopiedTrack& copied : edit.tracks)
+        if (copied.clip < document.clips.size() && copied.container < document.clips[copied.clip].containers.size())
+            document.clips[copied.clip].containers[copied.container].subTracks.push_back(copied.track);
+    for (const CopiedEvent& copied : edit.events)
+        if (copied.clip < document.clips.size())
+            document.clips[copied.clip].events.push_back(copied.event);
+}
+
+} // namespace
+
+void Undo(NodeTree& tree, const NodeCopyEdit& edit) {
+    if (!edit.Animated())
+        DropCopiedNodes(tree, edit);
+}
+
+void Redo(NodeTree& tree, const NodeCopyEdit& edit) {
+    if (!edit.Animated())
+        AppendCopiedNodes(tree, edit);
 }
 
 void Undo(wem::Document& document, const NodeRestEdit& edit, u32 model) {
@@ -983,13 +1258,19 @@ void Redo(wem::Document& document, const NodeAddEdit& edit, u32 model) {
 }
 
 void Undo(wem::Document& document, const NodeCopyEdit& edit, u32 model) {
-    if (model < document.models.size())
-        Undo(document.models[model].nodes, edit);
+    if (model >= document.models.size())
+        return;
+    // The animation first, the way it was appended last: nothing then names a
+    // node that is no longer there.
+    DropCopiedAnimation(document, edit, model);
+    DropCopiedNodes(document.models[model].nodes, edit);
 }
 
 void Redo(wem::Document& document, const NodeCopyEdit& edit, u32 model) {
-    if (model < document.models.size())
-        Redo(document.models[model].nodes, edit);
+    if (model >= document.models.size())
+        return;
+    AppendCopiedNodes(document.models[model].nodes, edit);
+    AppendCopiedAnimation(document, edit, model);
 }
 
 void Undo(wem::Document& document, const NodeRemoveEdit& edit, u32 model) {

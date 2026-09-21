@@ -9,7 +9,9 @@
 #include "edit/node_commands.h"
 #include "edit/node_pick.h"
 #include "edit/node_shapes.h"
+#include "edit/wheel_commands.h"
 #include "imgui_gizmo.h"
+#include "imgui_theme.h"
 #include "io/mdx_model_adapter.h"
 #include "localization.h"
 #include "renderer/camera.h"
@@ -180,6 +182,10 @@ edit::KeyTool KeyToolOf(edit::TransformTool tool) {
         return edit::KeyTool::Rotate;
     case edit::TransformTool::Scale:
         return edit::KeyTool::Scale;
+    // Chain writes rotations, so every refusal and journal rule of a rotation
+    // drag is its own with no new case (§10.6).
+    case edit::TransformTool::Chain:
+        return edit::KeyTool::Rotate;
     default:
         return edit::KeyTool::Move;
     }
@@ -202,11 +208,19 @@ NodeOverlay::NodeOverlay(UiContext& ctx) : ctx_(ctx) {}
 
 // ---- Projection -------------------------------------------------------------
 
+const edit::NodeViewOptions& NodeOverlay::DrawnView(const edit::EditSession& session) const {
+    return ctx_.wheelPreview && !skinning_ ? ctx_.wheelPreview->view : session.View();
+}
+
 void NodeOverlay::Project(const wem::NodeTree& tree, const model::Actor& actor) {
     const edit::EditSession* session = ctx_.app.Edit().Session();
-    const edit::NodeViewOptions& view = session->View();
+    const edit::NodeViewOptions& view = DrawnView(*session);
+    // The wheel's pointed-at item, as the frame it would make: one frame late,
+    // because the wheel is built after this and publishes as it draws (§11.4).
+    const edit::WheelPreview* preview = skinning_ ? nullptr : ctx_.wheelPreview;
     const Matrix44f toRender = edit::DocumentToRender(actor.worldTransform, actor.worldScale,
                                                      session->Document().space);
+    toRender_ = toRender;
 
     // In Animations a node stands where the pose at the playhead puts it:
     // `T(pivot) · PoseAt`, the renderer's own node frame, which is `worldBind`
@@ -219,7 +233,12 @@ void NodeOverlay::Project(const wem::NodeTree& tree, const model::Actor& actor) 
     edit::NodeSelection skinFocus;
     if (skinning_ && session->PrimaryBone() < tree.size())
         skinFocus.Set(session->PrimaryBone());
-    const edit::NodeSelection& focus = skinning_ ? skinFocus : session->Selection();
+    // A previewed selection is the Focus set and nothing more: the real one
+    // still decides the amber, the gizmo and the panel, so none of those
+    // flicker while the pointer wanders the ring.
+    const edit::NodeSelection& focus = skinning_  ? skinFocus
+                                       : preview ? preview->selection
+                                                 : session->Selection();
 
     // The tiers, before anything reads one (§4). Twice: the drawn picture
     // answers to the pointer, the hit areas do not.
@@ -247,9 +266,17 @@ void NodeOverlay::Project(const wem::NodeTree& tree, const model::Actor& actor) 
                                       ui::kNodeMarkerPixels * std::max(view.markerScale, 0.1f)),
             1e-4f);
         point.onScreen = tools::WorldToScreen(camera_, point.world, &point.screen, &point.depth);
+        // What a previewed Hide or Isolate would take away stays, at Rest ink:
+        // the preview is for seeing WHAT goes before it goes, and a node that
+        // had already vanished would show nothing of the kind.
+        const bool leaving = preview && view.hidden.Contains(i) &&
+                             !session->View().hidden.Contains(i);
+        if (leaving)
+            emphasisDraw_[i] = emphasisPick_[i] = edit::NodeEmphasis::Rest;
         // Isolate reads the PICK tier, so what the mode hides is what the
         // selection says and not what the pointer happens to be over.
-        point.visible = edit::KindVisible(view, node.kind) && !view.hidden.Contains(i) &&
+        point.visible = edit::KindVisible(view, node.kind) &&
+                        (leaving || !view.hidden.Contains(i)) &&
                         !edit::IsolatedAway(view, emphasisPick_[i]);
         point.emphasis = emphasisDraw_[i];
         byNode_[i] = static_cast<u32>(points_.size());
@@ -300,6 +327,127 @@ void NodeOverlay::UpdateAnimMarks(const edit::EditSession& session, u32 nodes) {
         animMarkKey_ = key;
     }
     keyedNow_ = edit::KeyedAt(keyColumns_, nodes, when.ms);
+}
+
+void NodeOverlay::UpdateTrails(const edit::EditSession& session) {
+    // §10.2's cap: the selection, at most four of it; past that the primary
+    // alone, and the plate says why. A trail per bone is the web the rest of
+    // this design exists to take away.
+    constexpr usize kMaxTrails = 4;
+    const std::vector<u32>& selected = session.Selection().Nodes();
+    std::vector<u32> nodes;
+    trailCapped_ = 0;
+    if (selected.size() <= kMaxTrails) {
+        nodes = selected;
+    } else {
+        trailCapped_ = selected.size();
+        if (session.Selection().Primary() != kNoNode)
+            nodes.push_back(session.Selection().Primary());
+    }
+    const edit::TrailKey key = edit::TrailKeyOf(session, nodes);
+    if (key == trailKey_)
+        return;
+    trails_ = edit::SampleTrails(session.Document(), session.ModelIndex(), key.clip, nodes);
+    trailKey_ = key;
+}
+
+void NodeOverlay::UpdateGhosts(const edit::EditSession& session) {
+    const edit::NodeViewOptions& view = DrawnView(session);
+    const std::vector<u32>& selected = session.Selection().Nodes();
+    const u32 ms = session.Timeline().ms;
+    const GhostKey key{edit::TrailKeyOf(session, selected), ms, view.ghostPoses};
+    if (key == ghostKey_)
+        return;
+    ghostKey_ = key;
+    ghosts_.clear();
+    ghostNodes_.clear();
+    const wem::NodeTree* tree = session.Nodes();
+    if (view.ghostPoses == 0 || !tree || selected.empty())
+        return;
+    // The selection's subtree, not the rig: two more copies of a hundred-node
+    // skeleton are the clutter the rest of this design removes.
+    std::vector<u8> in(tree->size(), 0);
+    for (const u32 node : selected)
+        if (node < tree->size())
+            for (const u32 under : tree->subtree(node))
+                in[under] = 1;
+    for (u32 n = 0; n < tree->size(); ++n)
+        if (in[n])
+            ghostNodes_.push_back(n);
+    // The neighbouring keys are the SELECTION's columns, the ones the track
+    // bar draws, so a ghost is always a key the user can see on the bar.
+    const wem::Document& document = session.Document();
+    const u32 model = session.ModelIndex();
+    const u32 clip = key.trail.clip;
+    const std::vector<edit::TrackColumn> columns =
+        edit::BuildTrackColumns(document, model, clip, selected, edit::kTrsAll);
+    const edit::GhostTimes times = edit::GhostTimesAround(columns, ms, view.ghostPoses);
+    const auto pose = [&](u32 at, bool before) {
+        const edit::NodePose posed =
+            edit::PoseNodes(document, model, edit::PoseTime{clip, at, static_cast<i32>(at)});
+        ghosts_.push_back({before, posed.frame});
+    };
+    for (const u32 at : times.before)
+        pose(at, true);
+    for (const u32 at : times.after)
+        pose(at, false);
+}
+
+void NodeOverlay::DrawTrails(ImDrawList* dl, const wem::NodeTree& tree,
+                             const edit::EditSession& session) {
+    bool billboarded = false;
+    for (usize n = 0; n < trailKey_.nodes.size() && n < trails_.size(); ++n) {
+        const u32 node = trailKey_.nodes[n];
+        if (node >= tree.size())
+            continue;
+        const wem::Node& here = tree.nodes[node];
+        billboarded |= wem::hasFlag(here.flags, wem::NodeFlags::Billboarded);
+        const ImU32 ink = edit::NodeKindColorRgba(here);
+        for (const edit::TrailSample& sample : trails_[n]) {
+            ImVec2 at;
+            if (!tools::WorldToScreen(camera_, ::whiteout::transform_point(sample.position, toRender_),
+                                      &at))
+                continue;
+            // A key is a dot, and a handle; the fill between is a tick, so how
+            // close the ticks crowd says how slowly the node is moving there.
+            if (sample.isKey) {
+                dl->AddCircleFilled(at, 3.5f, ink, 12);
+                dl->AddCircle(at, 3.5f, IM_COL32(18, 20, 26, 200), 12, 1.0f);
+                trailDots_.push_back({node, sample.ms, at});
+            } else {
+                dl->AddCircleFilled(at, 1.3f, WithAlpha(ink, 0.7f), 6);
+            }
+        }
+    }
+
+    // What the trail is NOT showing, beside the node it is about.
+    char capped[128] = "";
+    if (trailCapped_ != 0)
+        std::snprintf(capped, sizeof(capped), i18n::tr("edit.anim.trail_capped"),
+                      static_cast<int>(trailCapped_));
+    const char* first = capped[0] ? capped : nullptr;
+    // The pose leaves billboarding out (EDIT_MODE_ANIMATIONS_DESIGN.md §4.2),
+    // so the path of a billboarded node is where it would be unturned.
+    const char* second = billboarded ? i18n::tr("edit.anim.trail_billboard") : nullptr;
+    if (!first) {
+        first = second;
+        second = nullptr;
+    }
+    const u32 primary = session.Selection().Primary();
+    if (!first || primary >= byNode_.size() || byNode_[primary] == kNoNode)
+        return;
+    const NodePoint& anchor = points_[byNode_[primary]];
+    if (!anchor.onScreen)
+        return;
+    const ImVec2 at(anchor.screen.x + 14.0f, anchor.screen.y + 12.0f);
+    const ImVec2 top = ImGui::CalcTextSize(first);
+    const ImVec2 under = second ? ImGui::CalcTextSize(second) : ImVec2(0.0f, 0.0f);
+    dl->AddRectFilled(ImVec2(at.x - 4.0f, at.y - 2.0f),
+                      ImVec2(at.x + std::max(top.x, under.x) + 4.0f, at.y + top.y + under.y + 2.0f),
+                      kHintPlate, 3.0f);
+    dl->AddText(at, kLabel, first);
+    if (second)
+        dl->AddText(ImVec2(at.x, at.y + top.y), kLabel, second);
 }
 
 const edit::NodePose& NodeOverlay::PoseAtPlayhead(const edit::EditSession& session,
@@ -354,7 +502,7 @@ void DrawAnimMarks(ImDrawList* dl, ImVec2 at, f32 size, ImU32 col, u8 channels, 
 
 void NodeOverlay::DrawMarkers(ImDrawList* dl, const wem::NodeTree& tree,
                               const edit::EditSession& session) {
-    const edit::NodeViewOptions& view = session.View();
+    const edit::NodeViewOptions& view = DrawnView(session);
     const edit::NodeSelection& selection = session.Selection();
     const f32 size = 7.0f * std::max(view.markerScale, 0.1f);
 
@@ -390,7 +538,11 @@ void NodeOverlay::DrawMarkers(ImDrawList* dl, const wem::NodeTree& tree,
         const bool hasBody = node.kind == wem::NodeKind::Wc3ParticleEmitter2 ||
                              node.kind == wem::NodeKind::Wc3RibbonEmitter ||
                              node.kind == wem::NodeKind::Camera;
-        if (!hasBody)
+        // The symbol thins with the rig (§8.1): a node far from the selection
+        // keeps its occludable beacon in the scene, which says where it is,
+        // and gives up the glyph that would say it over the model anyway.
+        if (!hasBody && (point.emphasis != edit::NodeEmphasis::Rest ||
+                         view.detail == edit::NodeDetail::All))
             ui::DrawNodeSymbol(dl, node.kind, c, size, col);
         // The attenuation ring is drawn at the light's REAL world radius, so
         // eight lights are eight circles across the whole viewport,
@@ -408,8 +560,8 @@ void NodeOverlay::DrawMarkers(ImDrawList* dl, const wem::NodeTree& tree,
         // The ring narrows further, to the FOCUS tier — the selection and what
         // the pointer is on — for the reason `DrawAnimMarks` gives.
         if (animating_ && ringShown && point.node < channelMask_.size())
-            DrawAnimMarks(dl, c, size, col, channelMask_[point.node],
-                          point.emphasis == edit::NodeEmphasis::Focus &&
+            DrawAnimMarks(dl, c, size, col, view.channelPips ? channelMask_[point.node] : 0,
+                          view.keyedRing && point.emphasis == edit::NodeEmphasis::Focus &&
                               keyedNow_[point.node] != 0);
 
         if (view.showLabels && !node.name.empty())
@@ -424,7 +576,7 @@ void NodeOverlay::DrawMarkers(ImDrawList* dl, const wem::NodeTree& tree,
 // every edit, every selection change and every rebuild anyway.
 void NodeOverlay::SubmitShapes(const wem::NodeTree& tree, const edit::EditSession& session) {
     renderer::SceneOverlay& overlay = ctx_.app.Service().Scene().Overlay();
-    const edit::NodeViewOptions& view = session.View();
+    const edit::NodeViewOptions& view = DrawnView(session);
 
     shapeFrames_.clear();
     shapeFrames_.reserve(points_.size());
@@ -439,14 +591,66 @@ void NodeOverlay::SubmitShapes(const wem::NodeTree& tree, const edit::EditSessio
         // this node is lit, which is what the builder must not turn into a hit
         // area (§5).
         frame.hoverPromoted = emphasisPick_[point.node] != point.emphasis;
+        frame.pixel = tools::WorldSizeForPixels(camera_, point.world, 1.0f);
         shapeFrames_.push_back(frame);
     }
     bodyEdges_.clear();
     edit::CameraShapeContext cameras;
     cameras.convention = edit::CameraConventionOf(session.Profile());
     cameras.aspect = camera_.size.x / camera_.size.y;
+    cameras.eye = camera_.eye;
     edit::BuildNodeShapes(tree, shapeFrames_, session.Selection(), hovered_, view, overlay,
                           &bodyEdges_, cameras);
+    // §10.2's paths, as scene lines like the bodies, so a trail that passes
+    // behind the torso is drawn passing behind it.
+    if (animating_ && view.motionTrail) {
+        std::vector<Vector3f> path;
+        for (usize n = 0; n < trailKey_.nodes.size() && n < trails_.size(); ++n) {
+            const u32 node = trailKey_.nodes[n];
+            if (node >= tree.size())
+                continue;
+            path.clear();
+            for (const edit::TrailSample& sample : trails_[n])
+                path.push_back(::whiteout::transform_point(sample.position, toRender_));
+            edit::BuildTrailLines(tree.nodes[node], path, view, overlay);
+        }
+    }
+    // §10.7: Create Key's source pose while its dialog is up, on the
+    // selection's subtree, in a tint of its own — neither the before nor the
+    // after of §10.4, because it is neither: it is the pose about to arrive.
+    if (animating_ && ctx_.createKeySource) {
+        constexpr u32 kSource = IM_COL32(150, 235, 170, 255);
+        const std::vector<u32>& selected = session.Selection().Nodes();
+        std::vector<u8> in(tree.size(), 0);
+        for (const u32 node : selected)
+            if (node < tree.size())
+                for (const u32 under : tree.subtree(node))
+                    in[under] = 1;
+        std::vector<u32> nodes;
+        for (u32 n = 0; n < tree.size(); ++n)
+            if (in[n])
+                nodes.push_back(n);
+        const std::vector<Matrix44f>& frames = ctx_.createKeySource->frame;
+        std::vector<Matrix44f> inRender(frames.size());
+        for (usize i = 0; i < frames.size(); ++i)
+            inRender[i] = frames[i] * toRender_;
+        edit::BuildGhostLinks(tree, inRender, nodes, kSource, view, overlay);
+    }
+    // §10.4: the neighbouring keys' poses, bone links only, cool before the
+    // playhead and warm after — so the two never have to be told apart by
+    // where they happen to stand.
+    if (animating_ && view.ghostPoses > 0) {
+        constexpr u32 kBefore = IM_COL32(120, 170, 255, 255);
+        constexpr u32 kAfter = IM_COL32(255, 160, 90, 255);
+        std::vector<Matrix44f> inRender;
+        for (const GhostPose& ghost : ghosts_) {
+            inRender.resize(ghost.frames.size());
+            for (usize i = 0; i < ghost.frames.size(); ++i)
+                inRender[i] = ghost.frames[i] * toRender_;
+            edit::BuildGhostLinks(tree, inRender, ghostNodes_, ghost.before ? kBefore : kAfter,
+                                  view, overlay);
+        }
+    }
 
     // The picker's copy, on the screen. An edge with an end behind the eye is
     // dropped rather than clipped: it is a stroke nobody can see whole, and a
@@ -461,6 +665,7 @@ void NodeOverlay::SubmitShapes(const wem::NodeTree& tree, const edit::EditSessio
             continue;
         edit::PickSegment pick;
         pick.node = edge.node;
+        pick.radius = edge.halfWidthPx;
         if (tools::WorldToScreen(camera_, edge.a, &pick.a) &&
             tools::WorldToScreen(camera_, edge.b, &pick.b))
             bodyPicks_.push_back(pick);
@@ -520,6 +725,7 @@ bool NodeOverlay::RunGizmo(ImDrawList* dl, wem::NodeTree& tree, edit::EditSessio
     tools::GizmoOptions options;
     options.mode = rotating ? tools::GizmoMode::Rotate : tools::GizmoMode::Move;
     options.pixelRadius = ui::kGizmoRadius;
+    options.dpiScale = ImGuiDpiScale();
     if (opts.snapTranslate != invert)
         options.translateSnap = std::max(opts.translateStep, 0.001f);
     if (opts.snapRotate != invert)
@@ -621,31 +827,69 @@ std::string NodeOverlay::KeyRefusalText(const edit::EditSession& session, edit::
     const wem::NodeTree* tree = session.Nodes();
     if (!tree)
         return {};
-    const wem::Document& document = session.Document();
-    const u32 model = session.ModelIndex();
-    const u32 clip = session.Timeline().clip;
     const u8 kind = edit::KindOf(tool);
-    for (const u32 node : DragRootsOf(*tree, session.Selection())) {
-        const edit::KeyGate gate = edit::CanKey(document, model, clip, node, kind);
-        char line[320];
-        switch (gate.refusal) {
-        case edit::KeyRefusal::None:
-            continue;
-        case edit::KeyRefusal::NoAnimation:
-            return i18n::tr("timeline.refused.no_animation");
-        case edit::KeyRefusal::Camera:
-            return i18n::tr("timeline.refused.camera");
-        case edit::KeyRefusal::OnGlobalLoop:
-            std::snprintf(line, sizeof(line), i18n::tr("timeline.refused.global"),
-                          i18n::tr(ChannelWordKey(kind)), document.clips[gate.loop].name.c_str());
-            return line;
-        case edit::KeyRefusal::OnAnimations:
-            std::snprintf(line, sizeof(line), i18n::tr("timeline.refused.sequence"),
-                          i18n::tr(ChannelWordKey(kind)));
-            return line;
-        }
+    for (const u32 node : DragRootsOf(*tree, session.Selection()))
+        if (std::string why = KeyRefusalFor(session, node, kind); !why.empty())
+            return why;
+    return {};
+}
+
+std::string NodeOverlay::KeyRefusalFor(const edit::EditSession& session, u32 node, u8 kind) const {
+    const wem::Document& document = session.Document();
+    const edit::KeyGate gate =
+        edit::CanKey(document, session.ModelIndex(), session.Timeline().clip, node, kind);
+    char line[320];
+    switch (gate.refusal) {
+    case edit::KeyRefusal::None:
+        return {};
+    case edit::KeyRefusal::NoAnimation:
+        return i18n::tr("timeline.refused.no_animation");
+    case edit::KeyRefusal::Camera:
+        return i18n::tr("timeline.refused.camera");
+    case edit::KeyRefusal::OnGlobalLoop:
+        std::snprintf(line, sizeof(line), i18n::tr("timeline.refused.global"),
+                      i18n::tr(ChannelWordKey(kind)), document.clips[gate.loop].name.c_str());
+        return line;
+    case edit::KeyRefusal::OnAnimations:
+        std::snprintf(line, sizeof(line), i18n::tr("timeline.refused.sequence"),
+                      i18n::tr(ChannelWordKey(kind)));
+        return line;
     }
     return {};
+}
+
+void NodeOverlay::ApplyTrailDrag(edit::EditSession& session, const Vector3f& renderDelta) {
+    trailDelta_ = renderDelta;
+    // The drag is a world delta in RENDER space; the key is the document's.
+    const Matrix44f inDocument =
+        docToRender_ * Matrix44f::translation(renderDelta) * renderToDoc_;
+    edit::DragTrailKey(session.Document(), session.ModelIndex(), keyDrag_, trailNode_, trailMs_,
+                       inDocument);
+    session.MarkWritten();
+    if (const model::Actor* actor = ctx_.app.Playback().FocusActor())
+        ctx_.liveMesh.Write(ctx_.app, session, PoseAtPlayhead(session, *actor));
+}
+
+void NodeOverlay::EndTrailDrag(edit::EditSession& session) {
+    const Matrix44f inDocument =
+        docToRender_ * Matrix44f::translation(trailDelta_) * renderToDoc_;
+    edit::AnimEdit edit =
+        edit::EndTrailDrag(session.Document(), session.ModelIndex(), keyDrag_, inDocument);
+    const bool changed = !edit.empty();
+    if (changed)
+        session.Commit(std::move(edit));
+    session.MarkWritten();
+    // As a gizmo key drag ends (§5.5): the mesh holds the drag's pose until
+    // the rebuild catches up, or lets go at once when nothing changed.
+    if (changed)
+        ctx_.liveMesh.Hold(session, ctx_.app.Edit().PlayheadTime());
+    else
+        ctx_.liveMesh.Clear(ctx_.app);
+    keyDragging_ = false;
+    keyDrag_ = {};
+    dragRoots_.clear();
+    trailNode_ = kNoNode;
+    trailDelta_ = Vector3f{0, 0, 0};
 }
 
 bool NodeOverlay::RunKeyGizmo(ImDrawList* dl, wem::NodeTree& tree, edit::EditSession& session,
@@ -656,6 +900,13 @@ bool NodeOverlay::RunKeyGizmo(ImDrawList* dl, wem::NodeTree& tree, edit::EditSes
     // Nothing edits while the animation plays: the gizmo is hidden (§4.5).
     if (ctx_.app.Edit().TimelinePlaying())
         return false;
+    // The Chain tool has no gizmo, and that is the point rather than an
+    // omission: the marker IS the handle, and a gizmo over the tip would be
+    // the first thing the pointer hit (§10.6).
+    if (session.Gizmo().tool == edit::TransformTool::Chain) {
+        tools::ResetGizmo();
+        return false;
+    }
 
     const edit::TransformOptions& opts = session.Gizmo();
     const edit::KeyTool tool = KeyToolOf(opts.tool);
@@ -684,6 +935,7 @@ bool NodeOverlay::RunKeyGizmo(ImDrawList* dl, wem::NodeTree& tree, edit::EditSes
                    : tool == edit::KeyTool::Scale ? tools::GizmoMode::Scale
                                                   : tools::GizmoMode::Move;
     options.pixelRadius = ui::kGizmoRadius;
+    options.dpiScale = ImGuiDpiScale();
     if (opts.snapTranslate != invert)
         options.translateSnap = std::max(opts.translateStep, 0.001f);
     if (opts.snapRotate != invert)
@@ -814,6 +1066,8 @@ void NodeOverlay::CancelKeyDrag(edit::EditSession& session) {
     keyBefore_.clear();
     dragRoots_.clear();
     moved_ = false;
+    trailNode_ = kNoNode;
+    trailDelta_ = Vector3f{0, 0, 0};
 }
 
 // ---- Markers, marquee and the drag-move -------------------------------------
@@ -824,7 +1078,48 @@ void NodeOverlay::Interact(ImDrawList* dl, wem::NodeTree& tree, edit::EditSessio
     const ImVec2 mouse = io.MousePos;
     edit::NodeSelection& selection = session.Selection();
 
-    if (drag_ == Drag::None && !blocked) {
+    // §10.3: a trail's key dots, before the markers — the dot is the smaller
+    // target, and whatever marker it sits on can be reached elsewhere.
+    trailHover_ = -1;
+    std::string trailRefusal;
+    if (drag_ == Drag::None && !blocked && animating_ && ImGui::IsMousePosValid() &&
+        !ctx_.app.Edit().TimelinePlaying()) {
+        f32 best = ui::kNodePickRadius * ui::kNodePickRadius;
+        for (usize d = 0; d < trailDots_.size(); ++d) {
+            const f32 ddx = trailDots_[d].screen.x - mouse.x;
+            const f32 ddy = trailDots_[d].screen.y - mouse.y;
+            const f32 toDot = ddx * ddx + ddy * ddy;
+            if (toDot > best)
+                continue;
+            // A dot only wins when the pointer is strictly nearer it than the
+            // node's OWN marker. The key at the playhead's time sits exactly on
+            // the marker — it IS the node, where the node is now — and letting
+            // it take the press turned every drag of a selected marker at a key
+            // into a trail drag, which the Chain tool then never saw.
+            const u32 slot = trailDots_[d].node < byNode_.size() ? byNode_[trailDots_[d].node] : kNoNode;
+            if (slot != kNoNode && points_[slot].onScreen) {
+                const f32 mdx = points_[slot].screen.x - mouse.x;
+                const f32 mdy = points_[slot].screen.y - mouse.y;
+                if (mdx * mdx + mdy * mdy <= toDot)
+                    continue;
+            }
+            best = toDot;
+            trailHover_ = static_cast<i32>(d);
+        }
+    }
+    if (trailHover_ >= 0) {
+        // The plate says which key this is — the node and the time — and,
+        // when it cannot be moved, why, in the words the gizmo uses.
+        const TrailDot& dot = trailDots_[static_cast<usize>(trailHover_)];
+        trailRefusal = KeyRefusalFor(session, dot.node, edit::kTrsTranslation);
+        char when[96];
+        std::snprintf(when, sizeof(when), "%s  %.3f s", NameOrKind(tree.nodes[dot.node]),
+                      static_cast<double>(dot.ms) / 1000.0);
+        DrawPointerHint(dl, when, kHovered, trailRefusal.empty() ? nullptr : trailRefusal.c_str());
+        if (trailRefusal.empty())
+            ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+        hovered_ = kNoNode;
+    } else if (drag_ == Drag::None && !blocked) {
         // A frame with no pointer answers `kNoNode` here: `PickAt` tests for
         // one itself, because the miss is not free — see `Aimed` in
         // node_pick.cpp.
@@ -854,7 +1149,43 @@ void NodeOverlay::Interact(ImDrawList* dl, wem::NodeTree& tree, edit::EditSessio
         return;
     }
 
-    if (drag_ == Drag::None && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+    if (drag_ == Drag::None && ImGui::IsMouseClicked(ImGuiMouseButton_Left) && trailHover_ >= 0) {
+        // A refused dot does nothing on a press: a drag that grabbed and then
+        // would not write is worse than one that never grabs (§5.7).
+        pressAt_ = mouse;
+        moved_ = false;
+        if (trailRefusal.empty()) {
+            const TrailDot& dot = trailDots_[static_cast<usize>(trailHover_)];
+            const model::Actor* actor = ctx_.app.Playback().FocusActor();
+            wem::Document& document = session.Document();
+            docToRender_ = actor ? edit::DocumentToRender(actor->worldTransform, actor->worldScale,
+                                                          document.space)
+                                 : Matrix44f::identity();
+            renderToDoc_ = Matrix44f::inverse(docToRender_);
+            keyDrag_ = edit::BeginKeyDrag(document, session.ModelIndex(), session.Timeline().clip);
+            session.MarkWritten();
+            keyDragging_ = true;
+            keyTool_ = edit::KeyTool::Move;
+            trailNode_ = dot.node;
+            trailMs_ = dot.ms;
+            trailDelta_ = Vector3f{0, 0, 0};
+            dragRoots_ = {dot.node};
+            ctx_.liveMesh.Begin(ctx_.app, session, dragRoots_);
+            // The screen plane through the dot's own point, as a marker drag
+            // takes the plane through the marker.
+            Vector3f rayO, rayD;
+            tools::ScreenToRay(camera_, mouse, &rayO, &rayD);
+            grabOrigin_ = camera_.eye;
+            for (usize n = 0; n < trailKey_.nodes.size() && n < trails_.size(); ++n)
+                if (trailKey_.nodes[n] == dot.node)
+                    for (const edit::TrailSample& sample : trails_[n])
+                        if (sample.ms == dot.ms)
+                            grabOrigin_ = ::whiteout::transform_point(sample.position, toRender_);
+            if (!tools::RayPlane(rayO, rayD, grabOrigin_, camera_.forward, &grabPoint_))
+                grabPoint_ = grabOrigin_;
+            drag_ = Drag::Trail;
+        }
+    } else if (drag_ == Drag::None && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
         pressAt_ = mouse;
         moved_ = false;
         pressAdditive_ = io.KeyCtrl;
@@ -872,10 +1203,44 @@ void NodeOverlay::Interact(ImDrawList* dl, wem::NodeTree& tree, edit::EditSessio
             } else {
                 selection.Add(hovered_); // already in: make it the primary
             }
+            // §10.6: with Chain live, a press on a marker whose two parents make
+            // a chain turns them to follow the pointer — when both can be
+            // keyed. Anything else falls through to the ordinary move below,
+            // silently: the drag still does something sensible.
+            const bool chaining = animating_ && session.Gizmo().tool == edit::TransformTool::Chain &&
+                                  !ctx_.app.Edit().TimelinePlaying();
+            const std::optional<edit::ChainNodes> chain =
+                chaining ? edit::ChainOf(tree, hovered_) : std::nullopt;
+            if (chain && KeyRefusalFor(session, chain->root, edit::kTrsRotation).empty() &&
+                KeyRefusalFor(session, chain->mid, edit::kTrsRotation).empty()) {
+                const model::Actor* actor = ctx_.app.Playback().FocusActor();
+                wem::Document& document = session.Document();
+                docToRender_ = actor ? edit::DocumentToRender(actor->worldTransform,
+                                                              actor->worldScale, document.space)
+                                     : Matrix44f::identity();
+                renderToDoc_ = Matrix44f::inverse(docToRender_);
+                keyDrag_ = edit::BeginKeyDrag(document, session.ModelIndex(), session.Timeline().clip);
+                session.MarkWritten();
+                keyDragging_ = true;
+                keyTool_ = edit::KeyTool::Rotate;
+                chain_ = *chain;
+                chainTip_ = hovered_;
+                dragRoots_ = {chain->root, chain->mid};
+                ctx_.liveMesh.Begin(ctx_.app, session, dragRoots_);
+                grabOrigin_ = points_[byNode_[hovered_]].world;
+                Vector3f rayO, rayD;
+                tools::ScreenToRay(camera_, mouse, &rayO, &rayD);
+                if (!tools::RayPlane(rayO, rayD, grabOrigin_, camera_.forward, &grabPoint_))
+                    grabPoint_ = grabOrigin_;
+                drag_ = Drag::Chain;
+                return;
+            }
             // Press ON a marker and drag: the gizmo's screen handle without
             // having to aim at it (§7). Move only — a marker drag that rotated
-            // would have no handle to say about what.
-            const bool moving = session.Gizmo().tool == edit::TransformTool::Move && !selection.Empty();
+            // would have no handle to say about what. Chain's fallback is this.
+            const bool moving = (session.Gizmo().tool == edit::TransformTool::Move ||
+                                 (animating_ && session.Gizmo().tool == edit::TransformTool::Chain)) &&
+                                !selection.Empty();
             // In Animations it writes translation keys, when they can be written.
             const bool keys = animating_ && !ctx_.app.Edit().TimelinePlaying() &&
                               KeyRefusalText(session, edit::KeyTool::Move).empty();
@@ -931,6 +1296,54 @@ void NodeOverlay::Interact(ImDrawList* dl, wem::NodeTree& tree, edit::EditSessio
                 EndKeyDrag(session);
             else
                 EndDrag(tree, session);
+            drag_ = Drag::None;
+        }
+        return;
+    }
+
+    if (drag_ == Drag::Chain) {
+        Vector3f rayO, rayD;
+        tools::ScreenToRay(camera_, mouse, &rayO, &rayD);
+        Vector3f hit;
+        // Nothing is written until the pointer has actually moved: a click on
+        // a marker with Chain live is a selection, not a key.
+        if (moved_ && tools::RayPlane(rayO, rayD, grabOrigin_, camera_.forward, &hit)) {
+            const Vector3f target =
+                ::whiteout::transform_point(grabOrigin_ + (hit - grabPoint_), renderToDoc_);
+            if (edit::DragChain(session.Document(), session.ModelIndex(), keyDrag_, chain_,
+                                chainTip_, ctx_.app.Edit().PlayheadTime(), target)) {
+                session.MarkWritten();
+                if (const model::Actor* actor = ctx_.app.Playback().FocusActor())
+                    ctx_.liveMesh.Write(ctx_.app, session, PoseAtPlayhead(session, *actor));
+            }
+        }
+        if (!ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
+            // The key drag's own release: one entry when it moved, nothing when
+            // it did not.
+            EndKeyDrag(session);
+            chainTip_ = kNoNode;
+            drag_ = Drag::None;
+        }
+        return;
+    }
+
+    if (drag_ == Drag::Trail) {
+        Vector3f rayO, rayD;
+        tools::ScreenToRay(camera_, mouse, &rayO, &rayD);
+        Vector3f hit;
+        // A degenerate ray holds the last good delta, as the marker drag does.
+        if (tools::RayPlane(rayO, rayD, grabOrigin_, camera_.forward, &hit)) {
+            Vector3f d = hit - grabPoint_;
+            if (session.Gizmo().snapTranslate != io.KeyCtrl) {
+                const f32 step = std::max(session.Gizmo().translateStep, 0.001f);
+                d = camera_.right * tools::SnapDelta(d.dot(camera_.right), step) +
+                    camera_.up * tools::SnapDelta(d.dot(camera_.up), step);
+            }
+            if (d != trailDelta_)
+                ApplyTrailDrag(session, d);
+        }
+        if (!ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
+            EndTrailDrag(session);
             drag_ = Drag::None;
         }
         return;
@@ -1160,6 +1573,11 @@ void NodeOverlay::Build() {
         bodyPicks_.clear();
         poseKey_ = {};
         animMarkKey_ = {};
+        trailKey_ = {};
+        trails_.clear();
+        trailDots_.clear();
+        ghostKey_ = {};
+        ghosts_.clear();
         animating_ = false;
         blockedByHost_ = false;
         return;
@@ -1180,6 +1598,8 @@ void NodeOverlay::Build() {
     animating_ = animating;
     if (animating_) {
         UpdateAnimMarks(*session, tree->size());
+        UpdateTrails(*session);
+        UpdateGhosts(*session);
         create_.Disarm();
         linkPick_ = false;
         // Esc takes a key drag back to the press (§5.4).
@@ -1225,6 +1645,9 @@ void NodeOverlay::Build() {
     // the scene without the renderer knowing about them.
     ImDrawList* dl = ImGui::GetBackgroundDrawList();
     DrawMarkers(dl, *tree, *session);
+    trailDots_.clear();
+    if (animating_ && DrawnView(*session).motionTrail)
+        DrawTrails(dl, *tree, *session);
     SubmitShapes(*tree, *session);
 
     // The Skin workspace draws the rig but does not work it: its left button is
@@ -1264,7 +1687,8 @@ void NodeOverlay::Build() {
 
     const bool gizmoOwns = animating_ ? RunKeyGizmo(dl, *tree, *session, blocked)
                                       : RunGizmo(dl, *tree, *session, blocked);
-    if (!gizmoOwns || drag_ == Drag::Screen || drag_ == Drag::Marquee)
+    if (!gizmoOwns || drag_ == Drag::Screen || drag_ == Drag::Marquee || drag_ == Drag::Trail ||
+        drag_ == Drag::Chain)
         Interact(dl, *tree, *session, blocked || (gizmoOwns && drag_ == Drag::None));
     else
         hovered_ = kNoNode;

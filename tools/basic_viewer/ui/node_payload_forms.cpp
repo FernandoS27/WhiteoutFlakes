@@ -564,7 +564,7 @@ void AttachmentForm(Fields& f, wem::AttachmentPayload& attach, const wem::Docume
     ImGui::LabelText(T("edit.panel.child_model"), "%s", rider.c_str());
 }
 
-void LightForm(Fields& f, wem::LightPayload& light) {
+void LightForm(Fields& f, wem::LightPayload& light, bool warcraft) {
     f.Enum("edit.panel.light.kind", light.kind, kLightKeys);
     f.Color3("edit.panel.color", light.color);
     f.Float("edit.panel.intensity", light.intensity, 0.01f);
@@ -572,6 +572,26 @@ void LightForm(Fields& f, wem::LightPayload& light) {
     f.Positive("edit.panel.atten_end", light.attenuationEnd, 0.5f);
     f.Float("edit.panel.hotspot", light.hotSpot, 0.5f);
     f.Float("edit.panel.falloff", light.falloff, 0.5f);
+    // Warcraft III 3.0's own terms: no other game reads them, so they are
+    // offered only where a Warcraft III file can be written.
+    if (warcraft && f.Begin("edit.section.shadow_falloff")) {
+        f.Check("edit.panel.shadow_casting", light.shadowCasting);
+        f.Positive("edit.panel.shadow_start", light.shadowCastingStart, 0.5f);
+        f.Positive("edit.panel.shadow_end", light.shadowCastingEnd, 0.5f);
+        // The game's defaults are 5e-4 and 1e-5, so the three read in
+        // millionths rather than the form's thousandths.
+        const std::pair<const char*, f32*> terms[] = {
+            {"edit.panel.quadratic_falloff", &light.quadraticFalloff},
+            {"edit.panel.linear_falloff", &light.linearFalloff},
+            {"edit.panel.damping", &light.damping},
+        };
+        for (const auto& [key, value] : terms) {
+            f.Float(key, *value, 0.00001f, 0.0f, FLT_MAX, "%.6f");
+            if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
+                ImGui::SetTooltip("%s", T("edit.panel.falloff_terms.tip"));
+        }
+        f.End();
+    }
 }
 
 void CameraForm(Fields& f, wem::CameraPayload& camera) {
@@ -713,6 +733,33 @@ void Wc3RibbonForm(Fields& f, wem::Wc3RibbonEmitterPayload& ribbon) {
         f.UInt("edit.field.rows", ribbon.rows, 1, 256, 0.05f);
         f.UInt("edit.field.columns", ribbon.columns, 1, 256, 0.05f);
         f.UInt("edit.field.texture_slot", ribbon.textureSlot, 0, 0xFFFFu, 0.05f);
+        f.End();
+    }
+}
+
+void Wc3CornForm(Fields& f, wem::Wc3CornEmitterPayload& corn) {
+    if (f.Begin("edit.section.effect", true)) {
+        // The `.pkb` the game loads, and a guide named inside it: both are the
+        // effect's, which WEM holds by name only.
+        f.Text("edit.field.effect", corn.effect.path);
+        f.Text("edit.field.visibility_guide", corn.animVisibilityGuide);
+        f.UInt("edit.field.replaceable_id", corn.replaceableId);
+        f.End();
+    }
+    if (f.Begin("edit.section.multipliers", true)) {
+        ImGui::TextWrapped("%s", T("edit.panel.corn_note"));
+        f.Positive("edit.field.emission_rate", corn.emissionRate, 0.01f);
+        f.Positive("edit.field.lifespan", corn.lifespan, 0.01f);
+        f.Float("edit.field.speed", corn.speed, 0.01f);
+        f.Color3("edit.panel.color", corn.color);
+        f.Float("edit.field.alpha", corn.alpha, 0.005f);
+        f.End();
+    }
+    if (f.Begin("edit.section.appearance")) {
+        f.Check("edit.field.unshaded", corn.unshaded);
+        f.Check("edit.field.unfogged", corn.unfogged);
+        f.Check("edit.field.sort_far_z", corn.sortPrimsFarZ);
+        f.Check("edit.field.popcorn_scaling", corn.popcornScaling);
         f.End();
     }
 }
@@ -1064,7 +1111,9 @@ void NodeInspector::BuildPayload(edit::EditSession& session, wem::NodeTree& tree
         AttachmentForm(f, std::get<wem::AttachmentPayload>(self.payload), session.Document());
         break;
     case wem::NodeKind::Light:
-        LightForm(f, std::get<wem::LightPayload>(self.payload));
+        LightForm(f, std::get<wem::LightPayload>(self.payload),
+                  session.Document().carries(wem::ProfileId::Wc3Classic) ||
+                      session.Document().carries(wem::ProfileId::Wc3Reforged));
         break;
     case wem::NodeKind::Camera:
         CameraForm(f, std::get<wem::CameraPayload>(self.payload));
@@ -1089,6 +1138,9 @@ void NodeInspector::BuildPayload(edit::EditSession& session, wem::NodeTree& tree
         break;
     case wem::NodeKind::Wc3RibbonEmitter:
         Wc3RibbonForm(f, std::get<wem::Wc3RibbonEmitterPayload>(self.payload));
+        break;
+    case wem::NodeKind::Wc3CornEmitter:
+        Wc3CornForm(f, std::get<wem::Wc3CornEmitterPayload>(self.payload));
         break;
     case wem::NodeKind::Sc2ParticleEmitter:
         Sc2ParticleForm(f, std::get<wem::Sc2ParticleEmitterPayload>(self.payload));

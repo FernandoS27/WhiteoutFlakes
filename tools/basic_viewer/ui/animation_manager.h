@@ -45,6 +45,13 @@ public:
 
     /// Open with New's popup up: the timeline's New Animation... (§6.1).
     void OpenNew();
+    /// The `--ui-shot` harness: New held open on "Start from pose of", so the
+    /// Based-on row and its fields are in the picture (READABILITY §10.8).
+    void OpenNewForShot() {
+        OpenNew();
+        shotHoldNew_ = true;
+        basedOn_ = 2;
+    }
 
 private:
     void BuildTable(edit::EditSession& session);
@@ -68,6 +75,7 @@ private:
     /// The session's clip numbering the selection was last read against.
     u32 clipNumbering_ = 0;
     bool openNew_ = false;
+    bool shotHoldNew_ = false;
     bool confirmDelete_ = false;
 
     // ---- New's popup ----
@@ -75,6 +83,11 @@ private:
     f32 newDuration_ = 1.0f;
     i32 newKind_ = 0; ///< 0 animation, 1 global loop.
     bool newLooping_ = true;
+    /// What New starts from (EDIT_MODE_READABILITY_DESIGN.md §10.8): 0 empty,
+    /// 1 a copy of @ref basedSource_, 2 its pose at @ref basedMs_.
+    i32 basedOn_ = 0;
+    u32 basedSource_ = ::whiteout::models::wem::kInvalidIndex;
+    i32 basedMs_ = 0;
 
     // ---- The fields: what the row showed when a gesture began ----
     u32 fieldsClip_ = ::whiteout::models::wem::kInvalidIndex;

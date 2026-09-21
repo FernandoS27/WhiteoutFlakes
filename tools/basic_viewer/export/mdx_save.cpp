@@ -181,12 +181,9 @@ bool SaveModelAsMdx(renderer::RenderService& service, model::Actor* focus, const
 
 // SaveModelAsMdx's twin for a model the viewer holds as a DOCUMENT rather than
 // as a parsed file. Not "the same write with a hop in front": the model on
-// screen was built at `MdxVersionInMemory` — v1100 for Reforged, where a layer
-// carries the sub-texture array the renderer reads its six PBR slots from —
-// and writing that one out produces a v1100 file, a version no Warcraft III
-// reads, stating a Reforged material as something no Reforged file states it
-// as. `ConvertWemToMdx` converts the document again at the version a FILE is
-// written at, which is the only place the positional form comes from.
+// screen was built for the view — a Reforged session can show the classic skin
+// (`skinAs`), and a texture addressed by id is named `#<id>` — so
+// `ConvertWemToMdx` converts the document again, at `MdxVersionForWemProfile`.
 bool SaveDocumentAsMdx(renderer::RenderService* service, const wem::Document& document,
                        wem::ProfileId profile, const std::string& outPath,
                        whiteout::mdx::MdlFormat dialect, bool exportTextures,

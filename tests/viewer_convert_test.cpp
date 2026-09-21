@@ -30,6 +30,7 @@
 #include <set>
 #include <span>
 #include <string>
+#include <variant>
 
 using namespace whiteout;
 using namespace whiteout::flakes;
@@ -274,11 +275,9 @@ TEST_CASE("a model is written by each exporter", "[convert][export]") {
 // Save As for a model the viewer HOLDS as a document: the Edit Mode buffer, and
 // the interchange document a `.wem` / `.gltf` tab was opened from.
 //
-// The version is the whole gate. `BuildWemSource` builds what the renderer
-// draws at `MdxVersionInMemory` — v1100 for Reforged, where one layer carries
-// the sub-texture array the PBR slots are read from — and serialising THAT is
-// a file no Warcraft III reads, stating a Reforged material as something no
-// Reforged file states it as. Save As converts the document again instead.
+// The version is the whole gate: Warcraft III 3.0's, 1800, for Reforged and
+// never older, since v1300 and v1600 are where a light's shadow range and
+// falloff are written at all. Classic stays 800.
 // ---------------------------------------------------------------------------
 
 namespace {
@@ -315,8 +314,36 @@ TEST_CASE("Save As writes a held document at the version a FILE is written at",
         const fs::path out = temp.path / "held_hd.mdx";
         REQUIRE(SaveDocumentAsMdx(nullptr, document, wem::ProfileId::Wc3Reforged,
                                   io::PathToUtf8(out), mdx::MdlFormat::WarcraftIII, false, ""));
-        // 1000, never `MdxVersionInMemory`'s 1100.
-        CHECK(VersionOf(out) == 1000);
+        CHECK(VersionOf(out) == 1800);
+    }
+    SECTION("a Reforged file keeps a light's 3.0 terms") {
+        wem::Document lit = document;
+        wem::Node node;
+        node.kind = wem::NodeKind::Light;
+        node.name = "Omni";
+        node.resetPayloadForKind();
+        auto& light = std::get<wem::LightPayload>(node.payload);
+        light.shadowCasting = true;
+        light.shadowCastingStart = 12.0f;
+        light.shadowCastingEnd = 340.0f;
+        light.quadraticFalloff = 0.002f;
+        light.linearFalloff = 0.01f;
+        light.damping = 0.0002f;
+        lit.models[0].nodes.add(std::move(node));
+
+        const fs::path out = temp.path / "held_lit.mdx";
+        REQUIRE(SaveDocumentAsMdx(nullptr, lit, wem::ProfileId::Wc3Reforged, io::PathToUtf8(out),
+                                  mdx::MdlFormat::WarcraftIII, false, ""));
+        mdx::Parser parser(mdx::Parser::UpgradeMode::PreserveOriginal);
+        const mdx::Model back = parser.parse(io::PathToUtf8(out));
+        REQUIRE(back.lights.size() == 1);
+        const mdx::Light& written = back.lights[0];
+        CHECK(written.shadowCasting);
+        CHECK(written.shadowCastingStart == 12.0f);
+        CHECK(written.shadowCastingEnd == 340.0f);
+        CHECK(written.quadraticFalloff == 0.002f);
+        CHECK(written.linearFalloff == 0.01f);
+        CHECK(written.damping == 0.0002f);
     }
     SECTION("the geometry is there, not just a header") {
         const fs::path out = temp.path / "held_geo.mdx";

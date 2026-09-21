@@ -47,6 +47,7 @@ enum class CreateTool : u8 {
     Particle,  ///< `PREM`.
     Particle2, ///< `PRE2`.
     Ribbon,    ///< `RIBB`.
+    Corn,      ///< `CORN`: a PopcornFX emitter.
     Count
 };
 
@@ -126,7 +127,7 @@ u32 CreateParent(CreateTool tool, const wem::NodeTree& tree, u32 wanted);
 /// preview as it stands: an emitter emits, a light lights. What it cannot have
 /// without asking is left for the Edit tab — a `PRE2`'s texture and a ribbon's
 /// material (the export draws with the first of each), a `PREM`'s model, an
-/// event's keys.
+/// event's keys, a PopcornFX emitter's effect.
 NodeDraft BeginDraft(CreateTool tool, const wem::NodeTree& tree, u32 parent, std::string name);
 
 /// Measure @p draft's current step from @p ray. @p snap is the grid step, zero

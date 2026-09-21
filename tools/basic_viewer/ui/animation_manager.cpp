@@ -3,6 +3,7 @@
 #include "app/viewer_app.h"
 #include "documents/document_manager.h"
 #include "edit/anim_edits.h"
+#include "edit/anim_pose.h"
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
 #include "localization.h"
@@ -187,6 +188,8 @@ void AnimationManager::BuildCommands(edit::EditSession& session) {
     const bool valid = edit::IsModelClip(document, model, selected_);
 
     const bool pressedNew = ImGui::Button(i18n::tr("animations.new"));
+    if (shotHoldNew_)
+        ImGui::OpenPopup("##animationnew", ImGuiPopupFlags_NoReopen);
     if (pressedNew || openNew_) {
         openNew_ = false;
         newName_.clear();
@@ -244,12 +247,51 @@ void AnimationManager::BuildNewPopup(edit::EditSession& session) {
     if (ImGui::IsItemHovered())
         ImGui::SetTooltip("%s", i18n::tr("animations.name.tip"));
     ImGui::SetNextItemWidth(ui::kSettingsFieldWidth);
+    ui::KeyCombo(i18n::tr("animations.kind"), newKind_, kKinds);
+
+    // §10.8: what it starts from. A global loop starts empty: seeding one
+    // with a pose would put a second clock under channels that have one.
+    const wem::Document& document = session.Document();
+    const u32 model = session.ModelIndex();
+    const edit::TimelineClips clips = edit::ListTimelineClips(document, model);
+    const bool loop = newKind_ == 1;
+    if (!edit::IsPoseSource(document, model, basedSource_))
+        basedSource_ = clips.animations.empty() ? wem::kInvalidIndex : clips.animations.front();
+    const bool sourced = !loop && basedSource_ != wem::kInvalidIndex;
+    ImGui::BeginDisabled(loop || basedSource_ == wem::kInvalidIndex);
+    ImGui::TextUnformatted(i18n::tr("animations.based_on"));
+    ImGui::RadioButton(i18n::tr("animations.based_on.empty"), &basedOn_, 0);
+    ImGui::RadioButton(i18n::tr("animations.based_on.copy"), &basedOn_, 1);
+    ImGui::RadioButton(i18n::tr("animations.based_on.pose"), &basedOn_, 2);
+    if (basedOn_ != 0 && basedSource_ != wem::kInvalidIndex) {
+        ImGui::Indent();
+        ImGui::SetNextItemWidth(ui::kSettingsFieldWidth);
+        if (ImGui::BeginCombo("##basedsource", document.clips[basedSource_].name.c_str())) {
+            for (const u32 clip : clips.animations)
+                if (ImGui::Selectable(document.clips[clip].name.c_str(), clip == basedSource_))
+                    basedSource_ = clip;
+            ImGui::EndCombo();
+        }
+        if (basedOn_ == 2) {
+            ImGui::SetNextItemWidth(ui::kSettingsFieldWidth);
+            ImGui::InputInt(i18n::tr("animations.based_on.ms"), &basedMs_, 1, 33);
+            basedMs_ = std::clamp(basedMs_, 0,
+                                  static_cast<i32>(edit::ClipMs(document.clips[basedSource_])));
+        }
+        ImGui::Unindent();
+    }
+    ImGui::EndDisabled();
+
+    // A copy takes its source's length and looping: that is what "copy" means,
+    // and the row's own fields change them afterwards, one gesture each.
+    const bool copying = sourced && basedOn_ == 1;
+    ImGui::BeginDisabled(copying);
+    ImGui::SetNextItemWidth(ui::kSettingsFieldWidth);
     ImGui::InputFloat(i18n::tr("animations.duration"), &newDuration_, 0.0f, 0.0f, "%.3f");
     newDuration_ = std::max(newDuration_, 0.001f);
-    ImGui::SetNextItemWidth(ui::kSettingsFieldWidth);
-    ui::KeyCombo(i18n::tr("animations.kind"), newKind_, kKinds);
     if (newKind_ == 0)
         ImGui::Checkbox(i18n::tr("animations.looping"), &newLooping_);
+    ImGui::EndDisabled();
     if (edit::ClipNameTaken(session.Document(), session.ModelIndex(), wem::kInvalidIndex, newName_))
         ui::Warn(ui::kWarnAmber, i18n::tr("animations.name.duplicate"));
 
@@ -261,7 +303,12 @@ void AnimationManager::BuildNewPopup(edit::EditSession& session) {
         spec.duration = newDuration_;
         spec.globalLoop = newKind_ == 1;
         spec.looping = newLooping_;
-        edit::ClipAddEdit add = edit::AddClip(session.Document(), session.ModelIndex(), spec);
+        edit::ClipAddEdit add =
+            copying ? edit::DuplicateClip(session.Document(), model, basedSource_, newName_)
+            : sourced && basedOn_ == 2
+                ? edit::AddClipFromPose(session.Document(), model, spec, basedSource_,
+                                        static_cast<u32>(basedMs_))
+                : edit::AddClip(session.Document(), model, spec);
         if (!add.empty()) {
             CommitClipEdit(session, std::move(add));
             selected_ = static_cast<u32>(session.Document().clips.size() - 1);

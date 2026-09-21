@@ -23,6 +23,11 @@
 // the scene pass masks — so "faint" has to be a second DRAW at a dimmer colour,
 // and a second draw needs a second pipeline. Still state and not policy: the
 // renderer is never told that one of these lines is a bone.
+//
+// Beside each line list is a TRIANGLE list, for a line that needs a width: a
+// hardware line is one pixel and no pipeline field changes that. Same vertex,
+// same shaders, the same three depth tests — `AddStroke` just hands over two
+// triangles where `AddLine` hands over two points.
 // ============================================================================
 
 #include "whiteout/flakes/types.h"
@@ -56,9 +61,12 @@ public:
         occluded_.clear();
         behind_.clear();
         always_.clear();
+        for (std::vector<OverlayVertex>& list : strokes_)
+            list.clear();
     }
     bool Empty() const {
-        return occluded_.empty() && behind_.empty() && always_.empty();
+        return occluded_.empty() && behind_.empty() && always_.empty() && strokes_[0].empty() &&
+               strokes_[1].empty() && strokes_[2].empty();
     }
 
     void AddLine(const Vector3f& a, const Vector3f& b, const Vector4f& color,
@@ -70,8 +78,32 @@ public:
         out.push_back({b, color});
     }
 
+    /// A line @p halfWidth wide in WORLD units, as two triangles turned to
+    /// face along @p toEye. The host derives the width from its own camera, as
+    /// it derives a marker's size, so the stroke holds its width on screen
+    /// whatever the zoom. Nothing for a segment seen end-on.
+    void AddStroke(const Vector3f& a, const Vector3f& b, f32 halfWidth, const Vector3f& toEye,
+                   const Vector4f& color, OverlayDepth depth = OverlayDepth::Front) {
+        Vector3f side = ::whiteout::cross(b - a, toEye);
+        const f32 length = side.length();
+        if (length < 1e-12f || halfWidth <= 0.0f)
+            return;
+        side = side * (halfWidth / length);
+        std::vector<OverlayVertex>& out = strokes_[static_cast<usize>(depth)];
+        out.push_back({a - side, color});
+        out.push_back({a + side, color});
+        out.push_back({b + side, color});
+        out.push_back({a - side, color});
+        out.push_back({b + side, color});
+        out.push_back({b - side, color});
+    }
+
     const std::vector<OverlayVertex>& Occluded() const {
         return occluded_;
+    }
+    /// The triangles `AddStroke` made under @p depth, three vertices each.
+    const std::vector<OverlayVertex>& Strokes(OverlayDepth depth) const {
+        return strokes_[static_cast<usize>(depth)];
     }
     const std::vector<OverlayVertex>& Behind() const {
         return behind_;
@@ -84,6 +116,8 @@ private:
     std::vector<OverlayVertex> occluded_;
     std::vector<OverlayVertex> behind_;
     std::vector<OverlayVertex> always_;
+    /// Indexed by `OverlayDepth`.
+    std::vector<OverlayVertex> strokes_[3];
 };
 
 } // namespace whiteout::flakes::renderer

@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <utility>
 
 namespace whiteout::flakes::tools {
@@ -118,7 +119,161 @@ Matrix44f DeltaMatrix(const GizmoState& state) {
     return Matrix44f::translation(-state.origin) * rowR * Matrix44f::translation(state.origin);
 }
 
+/// The dragged handle's reading, as the plate shows it: numbers and axis
+/// letters only, so the widget stays inside its host-agnostic contract and
+/// needs no translation (EDIT_MODE_READABILITY_DESIGN.md §9).
+void FormatReadout(const GizmoState& g, char* out, usize size) {
+    static constexpr char kLetter[3] = {'X', 'Y', 'Z'};
+    const i32 h = g.active;
+    const bool axis = h >= kAxis0 && h < kAxis0 + 3;
+    const bool plane = h >= kPlane0 && h < kPlane0 + 3;
+    const f32 degrees = g.rotationAngle * (180.0f / kPi);
+    // "\xC2\xB0" is the degree sign and "\xC3\x97" the multiplication sign:
+    // both Latin-1, so every font the host bakes has them.
+    switch (g.mode) {
+    case GizmoMode::Move:
+        if (axis) {
+            std::snprintf(out, size, "%c %+.2f", kLetter[h - kAxis0],
+                          g.translation.dot(g.axis[h - kAxis0]));
+        } else if (plane) {
+            const i32 a = h - kPlane0;
+            std::snprintf(out, size, "%+.2f, %+.2f", g.translation.dot(g.axis[(a + 1) % 3]),
+                          g.translation.dot(g.axis[(a + 2) % 3]));
+        } else {
+            std::snprintf(out, size, "%+.2f, %+.2f, %+.2f", g.translation.dot(g.axis[0]),
+                          g.translation.dot(g.axis[1]), g.translation.dot(g.axis[2]));
+        }
+        return;
+    case GizmoMode::Rotate:
+        if (axis)
+            std::snprintf(out, size, "%c %+.1f\xC2\xB0", kLetter[h - kAxis0], degrees);
+        else
+            std::snprintf(out, size, "%+.1f\xC2\xB0", degrees);
+        return;
+    case GizmoMode::Scale:
+        // An axis moves one factor, a plane two alike and the centre all three:
+        // one number says each of them.
+        std::snprintf(out, size, "\xC3\x97%.3f",
+                      axis    ? g.scale.data[h - kAxis0]
+                      : plane ? g.scale.data[(h - kPlane0 + 1) % 3]
+                              : g.scale.data[0]);
+        return;
+    }
+}
+
+/// §9's feedback while a drag is held — the responsiveness half of the gizmo.
+/// Drawn from the drag's OWN state, captured at the press, so it reads the
+/// same whatever the host does to the frame it passes in mid-drag.
+void DrawDragFeedback(ImDrawList* dl, const CameraProjection& camera, ImVec2 originPx, f32 length,
+                      f32 viewRingR, f32 dpi, const GizmoOptions& options) {
+    const GizmoState& g = s_gizmo;
+    const i32 h = g.active;
+    const bool axis = h >= kAxis0 && h < kAxis0 + 3;
+    const ImU32 hot = AxisColor(0, true);
+
+    // ---- The axis guide, and the snap ticks along it ----
+    // The dragged axis across the whole view, so the drag reads against the
+    // model and not against the handle.
+    ImVec2 o;
+    ImVec2 tip;
+    if (axis && g.mode != GizmoMode::Rotate && WorldToScreen(camera, g.origin, &o) &&
+        WorldToScreen(camera, g.origin + g.axis[h - kAxis0] * length, &tip)) {
+        const f32 dx = tip.x - o.x;
+        const f32 dy = tip.y - o.y;
+        const f32 len = std::sqrt(dx * dx + dy * dy);
+        if (len > 1e-3f) {
+            const ImVec2 d(dx / len, dy / len);
+            const ImVec2 lo = dl->GetClipRectMin();
+            const ImVec2 hi = dl->GetClipRectMax();
+            const f32 span = (hi.x - lo.x) + (hi.y - lo.y);
+            dl->AddLine(ImVec2(o.x - d.x * span, o.y - d.y * span),
+                        ImVec2(o.x + d.x * span, o.y + d.y * span),
+                        Fade(AxisColor(h - kAxis0, false), 0.3f), 1.0f * dpi);
+            // At the step, centred on where the drag has got to rather than on
+            // where it began, and only while they are far enough apart to be
+            // ticks and not a smear.
+            const f32 step = options.translateSnap;
+            const f32 stepPx = len / std::max(length, 1e-6f) * step;
+            if (g.mode == GizmoMode::Move && step > 0.0f && stepPx >= 6.0f * dpi) {
+                const Vector3f dir = g.axis[h - kAxis0];
+                const i32 at = static_cast<i32>(std::round(g.translation.dot(dir) / step));
+                const i32 reach = std::min(40, static_cast<i32>(span / stepPx) + 1);
+                const ImVec2 n(-d.y, d.x);
+                const f32 half = 4.0f * dpi;
+                for (i32 k = at - reach; k <= at + reach; ++k) {
+                    ImVec2 p;
+                    if (!WorldToScreen(camera, g.origin + dir * (step * static_cast<f32>(k)), &p))
+                        continue;
+                    dl->AddLine(ImVec2(p.x - n.x * half, p.y - n.y * half),
+                                ImVec2(p.x + n.x * half, p.y + n.y * half), Fade(hot, 0.4f),
+                                1.0f * dpi);
+                }
+            }
+        }
+    }
+
+    // ---- The rotation arc ----
+    // From where the ring was grabbed to where the turn has got to, in the
+    // ring's own plane, with a radial tick at each end.
+    if (g.mode == GizmoMode::Rotate && (axis || h == kViewRing) &&
+        std::abs(g.rotationAngle) > 1e-4f) {
+        const auto at = [&](f32 angle, f32 scale, ImVec2* out) {
+            if (h == kViewRing) {
+                const f32 r = viewRingR * scale;
+                *out = ImVec2(originPx.x + std::cos(angle) * r, originPx.y + std::sin(angle) * r);
+                return true;
+            }
+            const i32 a = h - kAxis0;
+            const Vector3f u = g.axis[(a + 1) % 3];
+            const Vector3f v = g.axis[(a + 2) % 3];
+            return WorldToScreen(camera,
+                                 g.origin + (u * std::cos(angle) + v * std::sin(angle)) *
+                                                (length * scale),
+                                 out);
+        };
+        const i32 slices =
+            std::max(2, static_cast<i32>(std::abs(g.rotationAngle) / (2.0f * kPi) * 72.0f) + 1);
+        dl->PathLineTo(originPx);
+        bool ok = true;
+        for (i32 i = 0; i <= slices && ok; ++i) {
+            ImVec2 p;
+            ok = at(g.grabAngle + g.rotationAngle * (static_cast<f32>(i) / slices), 1.0f, &p);
+            dl->PathLineTo(p);
+        }
+        if (ok)
+            dl->PathFillConcave(Fade(hot, 0.25f));
+        else
+            dl->PathClear();
+        for (const f32 end : {g.grabAngle, g.grabAngle + g.rotationAngle}) {
+            ImVec2 inner;
+            ImVec2 outer;
+            if (at(end, 0.8f, &inner) && at(end, 1.15f, &outer))
+                dl->AddLine(inner, outer, hot, 2.0f * dpi);
+        }
+    }
+
+    // ---- The readout ----
+    // Beside the origin, below and right of the centre disc, on a plate: the
+    // numbers sit over the model, and a textured mesh is the worst background
+    // a line of text can have.
+    char text[64];
+    FormatReadout(g, text, sizeof(text));
+    const ImVec2 size = ImGui::CalcTextSize(text);
+    const ImVec2 plate(originPx.x + 18.0f * dpi, originPx.y + 14.0f * dpi);
+    const f32 pad = 4.0f * dpi;
+    dl->AddRectFilled(ImVec2(plate.x - pad, plate.y - pad),
+                      ImVec2(plate.x + size.x + pad, plate.y + size.y + pad),
+                      IM_COL32(18, 20, 26, 220), 3.0f * dpi);
+    dl->AddText(plate, IM_COL32(242, 242, 246, 255), text);
+}
+
 } // namespace
+
+bool RingPointFacesEye(const Vector3f& point, const Vector3f& origin, const Vector3f& eye) {
+    // The eye's ray to the point against the ring's own radius there: when the
+    // two point the same way, the eye is looking past the centre to reach it.
+    return (point - eye).dot(point - origin) <= 0.0f;
+}
 
 void ResetGizmo() {
     s_gizmo = GizmoState{};
@@ -143,7 +298,11 @@ GizmoResult DrawGizmo(ImDrawList* dl, const CameraProjection& camera, const Gizm
 
     // Screen-constant: the world size of the handles is recomputed per frame so
     // they stay grabbable at any zoom (§8.1).
-    const f32 length = WorldSizeForPixels(camera, frame.origin, options.pixelRadius);
+    const f32 dpi = std::max(options.dpiScale, 0.1f);
+    const f32 radiusPx = options.pixelRadius * dpi;
+    const f32 axisPick = kAxisPick * dpi;
+    const f32 ringPick = kRingPick * dpi;
+    const f32 length = WorldSizeForPixels(camera, frame.origin, radiusPx);
     const bool rotate = options.mode == GizmoMode::Rotate;
     const bool scaling = options.mode == GizmoMode::Scale;
 
@@ -152,8 +311,11 @@ GizmoResult DrawGizmo(ImDrawList* dl, const CameraProjection& camera, const Gizm
         bool usable = false; ///< Not degenerate against the view direction.
         bool tipOk = false;
         ImVec2 tip{0, 0};
-        /// Rotate only: the projected ring, and whether each point faces the eye.
+        /// Rotate only: the projected ring, and whether each SEGMENT (i to
+        /// i + 1) faces the eye — decided once, here, and read by both the hit
+        /// test and the draw so the two cannot disagree about the back half.
         ImVec2 ring[static_cast<i32>(kRingSegments)];
+        bool facing[static_cast<i32>(kRingSegments)] = {};
         bool ringOk = false;
     };
     AxisView view[3];
@@ -179,6 +341,11 @@ GizmoResult DrawGizmo(ImDrawList* dl, const CameraProjection& camera, const Gizm
             const Vector3f p =
                 frame.origin + u * (std::cos(t) * length) + v * (std::sin(t) * length);
             ok = WorldToScreen(camera, p, &view[a].ring[i]);
+            // At the segment's middle, which is where the draw asked before.
+            const f32 m = ((static_cast<f32>(i) + 0.5f) / kRingSegments) * 2.0f * kPi;
+            view[a].facing[i] = RingPointFacesEye(
+                frame.origin + u * (std::cos(m) * length) + v * (std::sin(m) * length),
+                frame.origin, camera.eye);
         }
         view[a].ringOk = ok;
         view[a].usable &= ok;
@@ -186,8 +353,8 @@ GizmoResult DrawGizmo(ImDrawList* dl, const CameraProjection& camera, const Gizm
 
     // ---- Hit test: centre, then planes, then axes (§8.2) ----
     const ImVec2 mouse = ImGui::GetIO().MousePos;
-    const f32 discR = options.pixelRadius * 0.11f;
-    const f32 viewRingR = options.pixelRadius * 1.16f;
+    const f32 discR = radiusPx * 0.11f;
+    const f32 viewRingR = radiusPx * 1.16f;
     i32 hot = kNone;
     ImVec2 planeQuad[3][4];
     bool planeOk[3] = {false, false, false};
@@ -219,7 +386,7 @@ GizmoResult DrawGizmo(ImDrawList* dl, const CameraProjection& camera, const Gizm
             for (i32 a = 0; a < 3 && hot == kNone; ++a)
                 if (planeOk[a] && PointInQuad(mouse, planeQuad[a]))
                     hot = kPlane0 + a;
-            f32 best = kAxisPick;
+            f32 best = axisPick;
             for (i32 a = 0; a < 3; ++a) {
                 if (!view[a].usable)
                     continue;
@@ -230,11 +397,13 @@ GizmoResult DrawGizmo(ImDrawList* dl, const CameraProjection& camera, const Gizm
                 }
             }
         } else {
-            f32 best = kRingPick;
+            f32 best = ringPick;
             for (i32 a = 0; a < 3; ++a) {
                 if (!view[a].usable)
                     continue;
                 for (i32 i = 0; i < segments; ++i) {
+                    if (!view[a].facing[i])
+                        continue; // not drawn, so not there to be aimed at
                     const f32 d = DistanceToSegment(mouse, view[a].ring[i],
                                                     view[a].ring[(i + 1) % segments]);
                     if (d < best) {
@@ -243,7 +412,7 @@ GizmoResult DrawGizmo(ImDrawList* dl, const CameraProjection& camera, const Gizm
                     }
                 }
             }
-            if (hot == kNone && std::abs(fromCentre - viewRingR) <= kRingPick)
+            if (hot == kNone && std::abs(fromCentre - viewRingR) <= ringPick)
                 hot = kViewRing;
         }
     }
@@ -325,7 +494,7 @@ GizmoResult DrawGizmo(ImDrawList* dl, const CameraProjection& camera, const Gizm
             } else if (h == kScreen) {
                 // Uniform, and multiplicative, so no drag passes through zero.
                 const f32 travel = (mouse.x - s_gizmo.grabMouse.x) - (mouse.y - s_gizmo.grabMouse.y);
-                const f32 k = SnapScale(std::exp(travel / std::max(options.pixelRadius, 1.0f)),
+                const f32 k = SnapScale(std::exp(travel / std::max(radiusPx, 1.0f)),
                                         options.scaleSnap);
                 s_gizmo.scale = Vector3f{k, k, k};
             }
@@ -383,7 +552,7 @@ GizmoResult DrawGizmo(ImDrawList* dl, const CameraProjection& camera, const Gizm
             s_gizmo.rotationAxis = camera.forward;
             s_gizmo.rotationAngle = SnapDelta(d, options.rotateSnapRad);
         } else if (h == kScreen) {
-            const f32 k = kPi / std::max(options.pixelRadius, 1.0f);
+            const f32 k = kPi / std::max(radiusPx, 1.0f);
             const Quaternion q =
                 Quaternion::from_axis_angle(camera.up, -(mouse.x - s_gizmo.grabMouse.x) * k) *
                 Quaternion::from_axis_angle(camera.right, (mouse.y - s_gizmo.grabMouse.y) * k);
@@ -403,23 +572,45 @@ GizmoResult DrawGizmo(ImDrawList* dl, const CameraProjection& camera, const Gizm
         }
     }
 
+    // What the pointer will do, said by the cursor as well as by the colour: a
+    // hand over something that will grab, and the move cursor while it is held.
+    if (takesInput) {
+        if (s_gizmo.active != kNone)
+            ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeAll);
+        else if (hot != kNone)
+            ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+    }
+
     // ---- Draw ----
-    const f32 th = 2.4f;
+    // The hot handle is heavier as well as yellow (§9): a colour change alone
+    // is the cue that is hardest to see on a busy model.
+    const f32 th = 2.4f * dpi;
+    const f32 thHot = 3.6f * dpi;
+    // Away from the gizmo, the handles that are not being aimed at step back,
+    // so the gizmo is not a permanent obstruction over a small rig; they return
+    // as the pointer comes in. A pointer that is nowhere is far away.
+    const f32 px = mouse.x - originPx.x;
+    const f32 py = mouse.y - originPx.y;
+    const f32 reach = radiusPx * 1.4f;
+    const bool distant = !ImGui::IsMousePosValid() || px * px + py * py > reach * reach;
     const auto ink = [&](ImU32 c) { return options.dimmed ? Fade(c, 0.3f) : c; };
+    const auto rest = [&](ImU32 c, bool on) { return distant && !on ? Fade(c, 0.6f) : c; };
     if (!rotate) {
         for (i32 a = 0; a < 3; ++a) {
             const bool on = hot == kAxis0 + a;
-            ImU32 col = ink(AxisColor(a, on));
+            ImU32 col = rest(ink(AxisColor(a, on)), on);
             if (!view[a].usable)
                 col = Fade(col, 0.25f);
             if (!view[a].tipOk || (!view[a].usable && !on))
                 continue;
             const ImVec2 tip = view[a].tip;
-            dl->AddLine(originPx, tip, col, th);
+            dl->AddLine(originPx, tip, col, on ? thHot : th);
+            // The heads and boxes grow with the line, by a fifth when hot.
+            const f32 grow = (on ? 1.2f : 1.0f) * dpi;
             if (scaling) {
                 // A box at the end, which is how every editor tells the scale
                 // handle from the move arrow.
-                const f32 b = 5.0f;
+                const f32 b = 5.0f * grow;
                 dl->AddRectFilled(ImVec2(tip.x - b, tip.y - b), ImVec2(tip.x + b, tip.y + b), col);
                 continue;
             }
@@ -431,8 +622,8 @@ GizmoResult DrawGizmo(ImDrawList* dl, const CameraProjection& camera, const Gizm
             if (len > 1e-3f) {
                 const ImVec2 d(dx / len, dy / len);
                 const ImVec2 n(-d.y, d.x);
-                const f32 hl = 11.0f;
-                const f32 hw = 4.5f;
+                const f32 hl = 11.0f * grow;
+                const f32 hw = 4.5f * grow;
                 dl->AddTriangleFilled(ImVec2(tip.x + d.x * hl, tip.y + d.y * hl),
                                       ImVec2(tip.x + n.x * hw, tip.y + n.y * hw),
                                       ImVec2(tip.x - n.x * hw, tip.y - n.y * hw), col);
@@ -442,39 +633,49 @@ GizmoResult DrawGizmo(ImDrawList* dl, const CameraProjection& camera, const Gizm
             if (!planeOk[a])
                 continue;
             const bool on = hot == kPlane0 + a;
-            const ImU32 col = ink(AxisColor(a, on));
+            const ImU32 col = rest(ink(AxisColor(a, on)), on);
             dl->AddConvexPolyFilled(planeQuad[a], 4, Fade(col, on ? 0.55f : 0.22f));
-            dl->AddPolyline(planeQuad[a], 4, col, ImDrawFlags_Closed, 1.4f);
+            dl->AddPolyline(planeQuad[a], 4, col, ImDrawFlags_Closed, (on ? 2.0f : 1.4f) * dpi);
         }
-        dl->AddCircleFilled(originPx, discR,
-                            ink(hot == kScreen ? IM_COL32(255, 214, 92, 210) : IM_COL32(210, 210, 216, 150)));
+        // The disc grows when hot, and only in the drawing: its hit radius stays
+        // where it was, so the growth cannot capture a pointer that was on a
+        // plane handle the frame before.
+        dl->AddCircleFilled(originPx, hot == kScreen ? radiusPx * 0.14f : discR,
+                            rest(ink(hot == kScreen ? IM_COL32(255, 214, 92, 210)
+                                                    : IM_COL32(210, 210, 216, 150)),
+                                 hot == kScreen));
     } else {
         for (i32 a = 0; a < 3; ++a) {
             if (!view[a].ringOk)
                 continue;
             const bool on = hot == kAxis0 + a;
-            ImU32 col = ink(AxisColor(a, on));
+            ImU32 col = rest(ink(AxisColor(a, on)), on);
             if (!view[a].usable)
                 col = Fade(col, 0.25f);
             // Back-half culled against the ring's own plane, which is what makes
-            // a ring read as a circle in space rather than as a flat disc.
-            const Vector3f u = frame.axis[(a + 1) % 3];
-            const Vector3f v = frame.axis[(a + 2) % 3];
+            // a ring read as a circle in space rather than as a flat disc. The
+            // hot ring is drawn whole, so a drag can be followed round the back.
             for (i32 i = 0; i < segments; ++i) {
-                const f32 t = ((static_cast<f32>(i) + 0.5f) / kRingSegments) * 2.0f * kPi;
-                const Vector3f p =
-                    frame.origin + u * (std::cos(t) * length) + v * (std::sin(t) * length);
-                if ((p - camera.eye).dot(p - frame.origin) > 0.0f && !on)
-                    continue; // facing away from the eye
-                dl->AddLine(view[a].ring[i], view[a].ring[(i + 1) % segments], col, th);
+                if (!view[a].facing[i] && !on)
+                    continue;
+                dl->AddLine(view[a].ring[i], view[a].ring[(i + 1) % segments], col,
+                            on ? thHot : th);
             }
         }
         dl->AddCircle(originPx, viewRingR,
-                      ink(hot == kViewRing ? IM_COL32(255, 214, 92, 255) : IM_COL32(190, 194, 204, 170)),
-                      0, hot == kViewRing ? th : 1.6f);
-        dl->AddCircleFilled(originPx, discR,
-                            ink(hot == kScreen ? IM_COL32(255, 214, 92, 210) : IM_COL32(210, 210, 216, 120)));
+                      rest(ink(hot == kViewRing ? IM_COL32(255, 214, 92, 255)
+                                                : IM_COL32(190, 194, 204, 170)),
+                           hot == kViewRing),
+                      0, hot == kViewRing ? thHot : 1.6f * dpi);
+        dl->AddCircleFilled(originPx, hot == kScreen ? radiusPx * 0.14f : discR,
+                            rest(ink(hot == kScreen ? IM_COL32(255, 214, 92, 210)
+                                                    : IM_COL32(210, 210, 216, 120)),
+                                 hot == kScreen));
     }
+
+    // Last, over the handles: while a drag is held, what it has done so far.
+    if (s_gizmo.active != kNone && !options.dimmed)
+        DrawDragFeedback(dl, camera, originPx, length, viewRingR, dpi, options);
 
     result.hovered = hot != kNone;
     result.delta = DeltaMatrix(s_gizmo);

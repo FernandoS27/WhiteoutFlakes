@@ -497,6 +497,95 @@ TEST_CASE("selection and hover take the node's whole colour") {
     CHECK(both != pointed);
 }
 
+TEST_CASE("a light's beacon is in the scene, under the depth test like a body") {
+    // G-R3 extended, EDIT_MODE_READABILITY_DESIGN.md §8.1. A light's marker is
+    // a screen symbol drawn over the model whatever stands in front of it; the
+    // beacon is scene geometry, so it lands in the depth lists as a collider
+    // does — and in the picker's edges, so it is something to click as well.
+    const wem::NodeTree tree = BuildTree();
+    edit::NodeSelection none;
+    edit::NodeViewOptions view;
+    view.depth = edit::SkeletonDepth::Occlude;
+    renderer::SceneOverlay tested;
+    std::vector<edit::NodeBodyEdge> edges;
+    edit::BuildNodeShapes(tree, Only(tree, {4}), none, wem::kInvalidNode, view, tested, &edges);
+    CHECK_FALSE(tested.Occluded().empty());
+    CHECK(tested.Always().empty());
+    CHECK_FALSE(edges.empty());
+    for (const edit::NodeBodyEdge& edge : edges)
+        CHECK(edge.node == 4u);
+    // Small: a beacon is an anchor under the symbol, not a second body.
+    for (const Vector3f& p : Points(tested))
+        CHECK((p - Vector3f{0, 0, 10}).length() <= 0.26f);
+
+    // And under X-Ray it goes where everything else goes.
+    view.depth = edit::SkeletonDepth::Always;
+    renderer::SceneOverlay over;
+    edit::BuildNodeShapes(tree, Only(tree, {4}), none, wem::kInvalidNode, view, over);
+    CHECK(over.Occluded().empty());
+    CHECK_FALSE(over.Always().empty());
+}
+
+TEST_CASE("a marked node is drawn at weight, in its state colour and no other") {
+    // R9, EDIT_MODE_READABILITY_DESIGN.md §7 as the picture settled §1: the
+    // node the user chose wears the state's colour at a weight the eye finds
+    // first. Not a core in the kind's hue inside an outline in another — that
+    // is the ring that was tried and taken back.
+    const wem::NodeTree tree = BuildTree();
+    edit::NodeViewOptions view;
+    std::vector<edit::NodeShapeFrame> frames = Only(tree, {3});
+    for (edit::NodeShapeFrame& frame : frames)
+        frame.pixel = 0.01f;
+    edit::CameraShapeContext cameras;
+    cameras.eye = Vector3f{0, -100, 10};
+
+    // Not chosen: one hardware pixel, as before.
+    edit::NodeSelection selection;
+    renderer::SceneOverlay plain;
+    std::vector<edit::NodeBodyEdge> plainEdges;
+    edit::BuildNodeShapes(tree, frames, selection, wem::kInvalidNode, view, plain, &plainEdges,
+                          cameras);
+    CHECK_FALSE(plain.Occluded().empty());
+    CHECK(plain.Strokes(renderer::OverlayDepth::Front).empty());
+    for (const edit::NodeBodyEdge& edge : plainEdges)
+        CHECK(edge.halfWidthPx == 0.0f);
+
+    // Chosen: every solid line is a stroke — two triangles a segment — and
+    // every one of them is the selected colour.
+    selection.Set(3);
+    renderer::SceneOverlay lit;
+    std::vector<edit::NodeBodyEdge> litEdges;
+    edit::BuildNodeShapes(tree, frames, selection, wem::kInvalidNode, view, lit, &litEdges, cameras);
+    const std::vector<renderer::OverlayVertex>& strokes = lit.Strokes(renderer::OverlayDepth::Front);
+    CHECK(lit.Occluded().empty());
+    REQUIRE_FALSE(strokes.empty());
+    CHECK(strokes.size() % 6 == 0);
+    const u32 chosen =
+        edit::NodeStateColorRgba(tree.nodes[3], edit::NodeEmphasis::Near, true, false);
+    const auto ch = [chosen](i32 shift) {
+        return static_cast<f32>((chosen >> shift) & 0xFFu) / 255.0f;
+    };
+    for (const renderer::OverlayVertex& v : strokes) {
+        CHECK(std::abs(v.color.x - ch(0)) < 0.01f);
+        CHECK(std::abs(v.color.y - ch(8)) < 0.01f);
+        CHECK(std::abs(v.color.z - ch(16)) < 0.01f);
+    }
+    // As wide as it says, in the frame's own pixels: the first triangle's two
+    // corners at one end are the width apart.
+    CHECK((strokes[1].position - strokes[0].position).length() ==
+          Catch::Approx(edit::kMarkedStrokePixels * 0.01f).epsilon(1e-3));
+    // And the picker is told, so the drawn width is the clickable one.
+    REQUIRE_FALSE(litEdges.empty());
+    for (const edit::NodeBodyEdge& edge : litEdges)
+        CHECK(edge.halfWidthPx == edit::kMarkedStrokePixels * 0.5f);
+
+    // A caller with no eye to turn a stroke to gets the lines it always did.
+    renderer::SceneOverlay blind;
+    edit::BuildNodeShapes(tree, frames, selection, wem::kInvalidNode, view, blind);
+    CHECK(blind.Strokes(renderer::OverlayDepth::Front).empty());
+    CHECK_FALSE(blind.Occluded().empty());
+}
+
 TEST_CASE("a hidden node is dimmed rather than dropped") {
     wem::NodeTree tree = BuildTree();
     const u32 lit = edit::NodeStateColorRgba(tree.nodes[2], edit::NodeEmphasis::Near);

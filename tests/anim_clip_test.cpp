@@ -11,6 +11,7 @@
 // ============================================================================
 
 #include "edit/anim_edits.h"
+#include "edit/anim_pose.h"
 #include "edit/edit_session.h"
 
 #include <whiteout/models/mdx/structures.h>
@@ -231,6 +232,77 @@ TEST_CASE("a global loop cannot be duplicated", "[anim][a6]") {
     CHECK(refused.empty());
     CHECK(document.clips.size() == count);
     CHECK_FALSE(session.Commit(refused));
+}
+
+TEST_CASE("a new animation starts from another's pose in one undoable press", "[anim][a7]") {
+    // G-A7, EDIT_MODE_READABILITY_DESIGN.md §10.8. One ClipAddEdit whose clip
+    // ALREADY holds the keys: one undo takes the animation and its pose
+    // together, and the channel table is the length it was, which is what lets
+    // a ClipAddEdit's undo — drop the last clip — be the whole of it.
+    edit::EditSession session = Session();
+    wem::Document& document = session.Document();
+    const u32 model = session.ModelIndex();
+    const u32 walk = ClipNamed(document, "Walk");
+    const u32 root = 0;
+    const usize channels = document.models[model].animChannels.channels.size();
+    const usize clipCount = document.clips.size();
+    const wem::Document before = document;
+    const edit::NodePose source = edit::PoseNodes(document, model, edit::PoseTime{walk, 400, 400});
+
+    edit::NewClip spec;
+    spec.name = "Lunge";
+    spec.duration = 0.8f;
+    edit::ClipAddEdit add = edit::AddClipFromPose(document, model, spec, walk, 400);
+    REQUIRE_FALSE(add.empty());
+    REQUIRE(document.clips.size() == clipCount + 1);
+    CHECK(document.models[model].animChannels.channels.size() == channels);
+    // It starts where Walk was at 400.
+    const u32 lunge = static_cast<u32>(document.clips.size() - 1);
+    const edit::NodePose start = edit::PoseNodes(document, model, edit::PoseTime{lunge, 0, 0});
+    CHECK((start.t[root] - source.t[root]).length() < 1e-5f);
+    // And the edit carries the clip WITH its keys, so a redo brings both back.
+    CHECK(wem::SameReflected(add.clip, document.clips[lunge]));
+
+    REQUIRE(session.Commit(std::move(add)));
+    REQUIRE(session.Undo());
+    CHECK(wem::SameReflected(session.Document(), before));
+    REQUIRE(session.Redo());
+    CHECK(session.Document().clips.size() == clipCount + 1);
+}
+
+TEST_CASE("seeding keys only what the source animates, and never a global loop", "[anim][a7]") {
+    edit::EditSession session = Session();
+    wem::Document& document = session.Document();
+    const u32 model = session.ModelIndex();
+    const u32 walk = ClipNamed(document, "Walk");
+    // The event node animates nothing: no key for it, not a key of its rest.
+    u32 event = wem::kInvalidNode;
+    const wem::NodeTree& tree = document.models[model].nodes;
+    for (u32 n = 0; n < tree.size(); ++n)
+        if (tree.nodes[n].kind == wem::NodeKind::Event)
+            event = n;
+    REQUIRE(event != wem::kInvalidNode);
+
+    edit::NewClip spec;
+    spec.name = "Seeded";
+    edit::ClipAddEdit add = edit::AddClipFromPose(document, model, spec, walk, 400);
+    REQUIRE_FALSE(add.empty());
+    for (const wem::AnimChannel& channel : document.models[model].animChannels.channels) {
+        if (channel.target.node != event)
+            continue;
+        INFO("channel " << channel.id);
+        CHECK(edit::FindSubTrack(add.clip, channel.id) == nullptr);
+    }
+
+    // A loop is neither a source nor a thing to seed, and refusing touches nothing.
+    const edit::TimelineClips clips = edit::ListTimelineClips(document, model);
+    REQUIRE(clips.globalLoops.size() == 1u);
+    const usize count = document.clips.size();
+    CHECK(edit::AddClipFromPose(document, model, spec, clips.globalLoops.front(), 0).empty());
+    edit::NewClip loop = spec;
+    loop.globalLoop = true;
+    CHECK(edit::AddClipFromPose(document, model, loop, walk, 400).empty());
+    CHECK(document.clips.size() == count);
 }
 
 TEST_CASE("delete renumbers the timeline's clip and the anim set rows", "[anim][a6]") {

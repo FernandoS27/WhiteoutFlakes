@@ -7,7 +7,9 @@
 #include "edit/edit_session.h"
 #include "edit/edit_space.h"
 #include "edit/mesh_pick.h"
+#include "io/load_task.h"
 #include "io/mdx_model_adapter.h"
+#include "localization.h"
 #include "renderer/camera.h"
 #include "renderer/core/weight_colour.h"
 #include "renderer/core/weight_slots.h"
@@ -20,16 +22,20 @@
 #include "ui/ui_metrics.h"
 
 #include "imgui_gizmo.h"
+#include "imgui_theme.h"
 
 #include <whiteout/models/wem/skinning/generate.h>
 #include <whiteout/models/wem/skinning/mirror.h>
+#include <whiteout/utils/simple_thread_pool.h>
 
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <limits>
+#include <memory>
 #include <string>
+#include <thread>
 
 namespace whiteout::flakes {
 
@@ -301,6 +307,7 @@ bool SkinOverlay::RunPoseTool(edit::EditSession& session, bool blocked) {
     tools::GizmoOptions options;
     options.mode = session.SkinTools().move ? tools::GizmoMode::Move : tools::GizmoMode::Rotate;
     options.pixelRadius = ui::kGizmoRadius;
+    options.dpiScale = ImGuiDpiScale();
     if (opts.snapTranslate != invert)
         options.translateSnap = std::max(opts.translateStep, 0.001f);
     if (opts.snapRotate != invert)
@@ -1718,6 +1725,93 @@ void SkinOverlay::RigidPerIsland(bool splitIslands) {
         return;
     const std::vector<u32> touched = MeshesOf(entry);
     session->Commit(std::move(entry));
+    SendLiveSkin(touched);
+}
+
+void SkinOverlay::Generate(edit::SkinGenerator method) {
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    const DocumentState& state = ctx_.app.Documents().ActiveState();
+    if (generating_ || !session || !InSkin(state))
+        return;
+    // A live envelope preview is weights in the document that no entry owns
+    // yet. Put them back first, so the run's before-image is the document's.
+    CancelEnvelopePreview();
+    const wem::Model& model = session->Document().models[session->ModelIndex()];
+    auto job = std::make_shared<edit::SkinGenerateJob>(edit::PrepareSkinGenerate(
+        model, session->SkinPicks(), session->AllPoints(), method, session->Revision()));
+    if (job->empty())
+        return;
+
+    generating_ = true;
+    generateStatus_ = {};
+    generateStatus_.method = method;
+    const edit::EditSession* owner = session;
+    // A copy: the task outlives this frame, and a language switch may not.
+    const std::string title = i18n::tr(method == edit::SkinGenerator::Heat
+                                           ? "skin.generate.heat.task"
+                                           : "skin.generate.geodesic.task");
+    ctx_.app.Tasks().Run(
+        title,
+        [job, title](io::ProgressMonitor& monitor) {
+            monitor.Begin(title, 0);
+            // The bones in parallel (§8.4). A pool of its own rather than the
+            // storages': a task squatting on the pool it then waits on is the
+            // deadlock `load_task.h` warns about.
+            const u32 cores = std::thread::hardware_concurrency();
+            whiteout::utils::SimpleThreadPool pool(cores > 2 ? cores - 1 : 1);
+            skinning::GenerateControl control;
+            control.pool = &pool;
+            control.cancelled = [&monitor] { return monitor.Cancelled(); };
+            control.progress = [&monitor](u32 done, u32 total) {
+                monitor.SetProgress(static_cast<f64>(done), static_cast<f64>(total));
+            };
+            edit::SolveSkinGenerate(*job, control);
+            return io::TaskResult::Ok();
+        },
+        [this, job, owner](const io::TaskOutcome& outcome) {
+            FinishGenerate(*job, owner, outcome.ok, outcome.cancelled || job->run.cancelled);
+        },
+        /*cancellable=*/true, /*modal=*/true);
+}
+
+void SkinOverlay::FinishGenerate(const edit::SkinGenerateJob& job, const edit::EditSession* owner,
+                                 bool ok, bool cancelled) {
+    using Outcome = GenerateStatus::Outcome;
+    generating_ = false;
+    generateStatus_.method = job.method;
+    generateStatus_.seconds = job.seconds;
+    if (cancelled) {
+        generateStatus_.outcome = Outcome::Cancelled;
+        return;
+    }
+    if (!ok) {
+        generateStatus_.outcome = Outcome::Failed;
+        return;
+    }
+    // The document it was taken from, at the revision it was taken at, or
+    // nothing: the modal blocks the screen, but a tab switch or an undo by key
+    // must not have a run land in the wrong place.
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    if (session != owner || session == nullptr) {
+        generateStatus_.outcome = Outcome::Stale;
+        return;
+    }
+    wem::Model& model = session->Document().models[session->ModelIndex()];
+    edit::SkinGenerateRun done =
+        edit::FinishSkinGenerate(model, session->AllPoints(), job, session->Revision());
+    if (done.stale) {
+        generateStatus_.outcome = Outcome::Stale;
+        return;
+    }
+    generateStatus_.outcome = Outcome::Written;
+    generateStatus_.islands = done.islands;
+    generateStatus_.unreached = done.unreached;
+    lastResult_ = done.run.result;
+    lastOp_ = edit::SkinOp::Rigid;
+    if (done.run.edit.empty())
+        return;
+    const std::vector<u32> touched = MeshesOf(done.run.edit);
+    session->Commit(std::move(done.run.edit));
     SendLiveSkin(touched);
 }
 

@@ -806,23 +806,32 @@ void Ribbon::BuildSkinGenerateGroup() {
                                                          "skin.generate.transfer"};
     edit::EditSession* session = ctx_.app.Edit().Session();
     ui::RibbonGroup(i18n::tr("ribbon.group.skin.generate"), ui::Icon::Auto, [&] {
-        // Rigid per Island is the one method SK2 builds; Envelopes, Heat and
-        // the voxel geodesic join the same menu in SK5.
+        // Every method of §8 in one menu. Heat and the voxel geodesic take
+        // seconds, so they go to a task with Cancel and write when it ends.
         if (ui::RibbonButton("##skin.auto", ui::Icon::Auto, i18n::tr("skin.generate.auto"),
                              session != nullptr, false))
             ImGui::OpenPopup("##skin.auto.method");
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
             ImGui::SetTooltip("%s", i18n::tr("skin.generate.auto.tip"));
         if (ImGui::BeginPopup("##skin.auto.method")) {
+            // Heat leads, and says it is the default (Q11): S7 found it the
+            // closest to the shipped weights on characters and on buildings
+            // and vehicles alike, and Envelopes second on both (§8.5).
+            ImGui::BeginDisabled(skinOverlay_.Generating());
+            if (ImGui::MenuItem(i18n::tr("skin.generate.heat"), i18n::tr("skin.generate.default")))
+                skinOverlay_.Generate(edit::SkinGenerator::Heat);
+            if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+                ImGui::SetTooltip("%s", i18n::tr("skin.generate.heat.tip"));
+            if (ImGui::MenuItem(i18n::tr("skin.generate.geodesic")))
+                skinOverlay_.Generate(edit::SkinGenerator::Geodesic);
+            if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+                ImGui::SetTooltip("%s", i18n::tr("skin.generate.geodesic.tip"));
+            ImGui::EndDisabled();
             if (ImGui::MenuItem(i18n::tr("skin.generate.envelopes")))
                 skinOverlay_.ApplyEnvelopeWeights();
             if (ImGui::MenuItem(i18n::tr("skin.generate.rigidisland")))
                 skinOverlay_.RigidPerIsland(skinSplitIslands_);
             ImGui::Checkbox(i18n::tr("skin.generate.splitislands"), &skinSplitIslands_);
-            ImGui::BeginDisabled();
-            ImGui::MenuItem(i18n::tr("skin.generate.heat"));
-            ImGui::MenuItem(i18n::tr("skin.generate.geodesic"));
-            ImGui::EndDisabled();
             ImGui::EndPopup();
         }
         const f32 w = ColumnWidth(kKeys.data(), static_cast<i32>(kKeys.size()));
@@ -909,7 +918,8 @@ void Ribbon::BuildTransformGroup() {
         // Scale belongs to Animations alone: Nodes has no rest scale to write
         // (EDIT_MODE_ANIMATIONS_DESIGN.md §2.3).
         const bool animating = ActiveWorkspace() == Workspace::Animations;
-        if (!animating && opts.tool == edit::TransformTool::Scale)
+        if (!animating && (opts.tool == edit::TransformTool::Scale ||
+                           opts.tool == edit::TransformTool::Chain))
             opts.tool = edit::TransformTool::Move;
 
         if (ui::RibbonButton("##move", ui::Icon::Move, i18n::tr("edit.move"), true,
@@ -921,6 +931,11 @@ void Ribbon::BuildTransformGroup() {
         if (animating && ui::RibbonButton("##scale", ui::Icon::Scale, i18n::tr("edit.scale"), true,
                                           opts.tool == edit::TransformTool::Scale))
             opts.tool = edit::TransformTool::Scale;
+        // §10.6: a fourth tool, not a modifier — no gizmo, and the marker is
+        // what is dragged. Animations only, as Scale is: it writes keys.
+        if (animating && ui::RibbonButton("##chain", ui::Icon::Link, i18n::tr("edit.chain"), true,
+                                          opts.tool == edit::TransformTool::Chain))
+            opts.tool = edit::TransformTool::Chain;
 
         ui::BeginRibbonRows(
             2, RowLabelWidth(kSpaceRowKeys.data(), static_cast<i32>(kSpaceRowKeys.size())));

@@ -499,6 +499,15 @@ std::optional<f32> EmitterStatic(const wem::Node& node, u32 sub) {
         default: return std::nullopt;
         }
     }
+    if (const auto* corn = std::get_if<wem::Wc3CornEmitterPayload>(&node.payload)) {
+        using P = wem::Wc3CornProperty;
+        switch (static_cast<P>(property)) {
+        case P::Lifespan: return corn->lifespan;
+        case P::EmissionRate: return corn->emissionRate;
+        case P::Speed: return corn->speed;
+        default: return std::nullopt;
+        }
+    }
     return std::nullopt;
 }
 
@@ -610,6 +619,34 @@ TrackRests RestsOf(const wem::Document& document, u32 model, const wem::TrackTar
                 return Same(AsType(type, light->attenuationStart));
             case Channel::AttenuationEnd:
                 return Same(AsType(type, light->attenuationEnd));
+            // Nor its 3.0 shadow range and falloff: the renderer hands the
+            // static fields to the lighting frame as they are.
+            case Channel::ShadowCastingStart:
+                return Same(AsType(type, light->shadowCastingStart));
+            case Channel::ShadowCastingEnd:
+                return Same(AsType(type, light->shadowCastingEnd));
+            case Channel::QuadraticFalloff:
+                return Same(AsType(type, light->quadraticFalloff));
+            case Channel::LinearFalloff:
+                return Same(AsType(type, light->linearFalloff));
+            case Channel::Damping:
+                return Same(AsType(type, light->damping));
+            default:
+                return none;
+            }
+        }
+        // A PopcornFX emitter's every track falls back to its static field,
+        // keyed elsewhere or not (`MdxModelAdapter`'s corn state).
+        if (const auto* corn = std::get_if<wem::Wc3CornEmitterPayload>(&node.payload)) {
+            switch (channel) {
+            case Channel::Color:
+                return Same(AsType(type, 0.0f, corn->color));
+            case Channel::Alpha:
+                return Same(AsType(type, corn->alpha));
+            case Channel::EmitterProperty:
+                if (const std::optional<f32> value = EmitterStatic(node, target.sub))
+                    return Same(AsType(type, *value));
+                return none;
             default:
                 return none;
             }

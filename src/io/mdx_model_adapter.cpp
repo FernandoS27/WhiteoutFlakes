@@ -1046,13 +1046,14 @@ FrameState MdxModelAdapter::Evaluate(const ::whiteout::flakes::PoseRequest& req)
         //   lifeSpanTracks     → KPPL particle lifespan
         //   emissionRateTracks → KPPE
         //   speedTracks        → KPPS
-        //   colorTracks        → KPPC (Vector3f RGB)
+        //   colorTracks        → KPPC (keys blue first, as KRCO's are;
+        //                              the static beside them red first)
         //   alphaTracks        → KPPA (folded into color.w for the
         //                              Game.ColorMultiplier attribute)
         cs.lifeSpanMul = evalF32(ce.lifeSpanTracks, ce.lifeSpan);
         cs.emissionRateMul = evalF32(ce.emissionRateTracks, ce.emissionRate);
         cs.speedMul = evalF32(ce.speedTracks, ce.speed);
-        const Vector3f rgb = evalVec3(ce.colorTracks, ce.color);
+        const Vector3f rgb = evalColour(ce.colorTracks, ce.color, ce.color);
         cs.color = {rgb.x, rgb.y, rgb.z, evalF32(ce.alphaTracks, ce.alpha)};
         cs.visibility = gateByBoneAncestors(nodeIdx);
     }

@@ -1,0 +1,192 @@
+#include "ui/create_key_dialog.h"
+
+#include "app/viewer_app.h"
+#include "documents/document_manager.h"
+#include "edit/anim_edits.h"
+#include "edit/anim_pose.h"
+#include "edit/edit_document.h"
+#include "edit/edit_session.h"
+#include "localization.h"
+#include "ui/node_overlay.h"
+#include "ui/ui_context.h"
+#include "ui/ui_metrics.h"
+#include "ui/widgets.h"
+
+#include <imgui.h>
+
+#include <algorithm>
+#include <cstdio>
+#include <string>
+
+namespace whiteout::flakes {
+
+namespace wem = ::whiteout::models::wem;
+
+namespace {
+
+const char* NameOf(const wem::NodeTree& tree, u32 node) {
+    const wem::Node& here = tree.nodes[node];
+    return here.name.empty() ? wem::ToString(here.kind) : here.name.c_str();
+}
+
+} // namespace
+
+CreateKeyDialog::CreateKeyDialog(UiContext& ctx, NodeOverlay& overlay)
+    : ctx_(ctx), overlay_(overlay) {}
+
+void CreateKeyDialog::Open() {
+    const edit::EditSession* session = ctx_.app.Edit().Session();
+    if (!session)
+        return;
+    source_ = session->Timeline().clip;
+    sourceMs_ = 0;
+    destinationMs_ = static_cast<i32>(session->Timeline().ms);
+    open_ = true;
+}
+
+void CreateKeyDialog::Build() {
+    ctx_.createKeySource = nullptr;
+    if (!open_)
+        return;
+    ViewerApp& app = ctx_.app;
+    const DocumentState& state = app.Documents().ActiveState();
+    edit::EditSession* session = app.Edit().Session();
+    if (!session || state.mode != ViewerMode::Edit || state.workspace != Workspace::Animations ||
+        !session->Nodes()) {
+        open_ = false;
+        return;
+    }
+    wem::Document& document = session->Document();
+    const u32 model = session->ModelIndex();
+    const wem::NodeTree& tree = *session->Nodes();
+    const edit::TimelineState& timeline = session->Timeline();
+    const std::vector<u32>& selected = session->Selection().Nodes();
+    const edit::TimelineClips clips = edit::ListTimelineClips(document, model);
+
+    // A global loop is a clock, not a pose, so the list is animations alone;
+    // a source that stopped being one (a delete, an undo) falls back to the
+    // first that is.
+    if (!edit::IsPoseSource(document, model, source_))
+        source_ = clips.animations.empty() ? wem::kInvalidIndex : clips.animations.front();
+
+    const ImGuiViewport* vp = ImGui::GetMainViewport();
+    ImGui::SetNextWindowPos(vp->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+    char title[128];
+    std::snprintf(title, sizeof(title), "%s###createkey", i18n::tr("createkey.title"));
+    if (!ImGui::Begin(title, &open_, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_AlwaysAutoResize)) {
+        ImGui::End();
+        return;
+    }
+
+    if (source_ == wem::kInvalidIndex) {
+        ImGui::TextUnformatted(i18n::tr("createkey.no_source"));
+        if (ImGui::Button(i18n::tr("app.close"), ImVec2(ui::kDialogCancelWidth, 0.0f)))
+            open_ = false;
+        ImGui::End();
+        return;
+    }
+
+    // ---- Where the pose comes from, and where it goes ----
+    ImGui::SetNextItemWidth(ui::kSettingsFieldWidth);
+    if (ImGui::BeginCombo(i18n::tr("createkey.source"), document.clips[source_].name.c_str())) {
+        for (const u32 clip : clips.animations)
+            if (ImGui::Selectable(document.clips[clip].name.c_str(), clip == source_))
+                source_ = clip;
+        ImGui::EndCombo();
+    }
+    const i32 sourceEnd = static_cast<i32>(edit::ClipMs(document.clips[source_]));
+    ImGui::SetNextItemWidth(ui::kSettingsFieldWidth);
+    ImGui::InputInt(i18n::tr("createkey.source_time"), &sourceMs_, 1, 33);
+    sourceMs_ = std::clamp(sourceMs_, 0, sourceEnd);
+
+    const bool destinationOk = edit::IsModelClip(document, model, timeline.clip);
+    const i32 destinationEnd =
+        destinationOk ? static_cast<i32>(edit::ClipMs(document.clips[timeline.clip])) : 0;
+    ImGui::SetNextItemWidth(ui::kSettingsFieldWidth);
+    ImGui::InputInt(i18n::tr("createkey.destination"), &destinationMs_, 1, 33);
+    destinationMs_ = std::clamp(destinationMs_, 0, destinationEnd);
+    ImGui::SameLine();
+    if (ImGui::SmallButton(i18n::tr("createkey.playhead")))
+        destinationMs_ = static_cast<i32>(timeline.ms);
+
+    // ---- What is written ----
+    ImGui::Checkbox(i18n::tr("timeline.channel.translation"), &translation_);
+    ImGui::SameLine();
+    ImGui::Checkbox(i18n::tr("timeline.channel.rotation"), &rotation_);
+    ImGui::SameLine();
+    ImGui::Checkbox(i18n::tr("timeline.channel.scale"), &scale_);
+    const u8 filter = static_cast<u8>((translation_ ? edit::kTrsTranslation : 0) |
+                                      (rotation_ ? edit::kTrsRotation : 0) |
+                                      (scale_ ? edit::kTrsScale : 0));
+
+    // The mirror is the model's own — the axis the Skin workspace mirrors a
+    // Warcraft III character across — and the pairs are shown before they are
+    // used, because the pairing is a heuristic.
+    const auto axis = static_cast<edit::MirrorAxis>(session->SkinTools().mirrorAxis);
+    ImGui::Checkbox(i18n::tr("createkey.mirror"), &mirror_);
+    if (mirror_) {
+        const edit::MirrorPlan plan = edit::PlanMirror(tree, selected, axis);
+        char heading[128];
+        std::snprintf(heading, sizeof(heading), i18n::tr("createkey.pairs"),
+                      static_cast<int>(plan.pairs.size()), static_cast<int>(plan.unmatched.size()));
+        ImGui::SameLine();
+        if (ImGui::TreeNode("##createkeypairs", "%s", heading)) {
+            for (const auto& [from, onto] : plan.pairs)
+                ImGui::Text("%s \xE2\x86\x92 %s", NameOf(tree, from), NameOf(tree, onto));
+            for (const u32 node : plan.unmatched)
+                ui::Warn(ui::kWarnAmber, (std::string(NameOf(tree, node)) + ": " +
+                                          i18n::tr("createkey.no_mirror"))
+                                             .c_str());
+            ImGui::TreePop();
+        }
+    }
+
+    // ---- What it will refuse, said before OK ----
+    bool anything = false;
+    if (selected.empty()) {
+        ui::Warn(ui::kWarnAmber, i18n::tr("createkey.select"));
+    } else {
+        for (const u32 node : selected) {
+            for (const u8 kind : {edit::kTrsTranslation, edit::kTrsRotation, edit::kTrsScale}) {
+                if (!(filter & kind))
+                    continue;
+                const std::string why = overlay_.KeyRefusalFor(*session, node, kind);
+                if (why.empty()) {
+                    anything = true;
+                    continue;
+                }
+                ui::Warn(ui::kWarnAmber, (std::string(NameOf(tree, node)) + ": " + why).c_str());
+            }
+        }
+    }
+
+    ImGui::Separator();
+    ImGui::BeginDisabled(!anything || filter == 0 || !destinationOk);
+    if (ImGui::Button(i18n::tr("createkey.ok"), ImVec2(ui::kDialogButtonWidth, 0.0f))) {
+        const u32 at = static_cast<u32>(destinationMs_);
+        const edit::NodePose source = edit::PoseNodes(
+            document, model, edit::PoseTime{source_, static_cast<u32>(sourceMs_), sourceMs_});
+        const edit::NodePose now =
+            edit::PoseNodes(document, model, edit::PoseTime{timeline.clip, at, static_cast<i32>(at)});
+        session->Commit(edit::CreateKeys(document, model, timeline.clip, selected, filter, at,
+                                         source, now,
+                                         mirror_ ? std::optional<edit::MirrorAxis>(axis)
+                                                 : std::nullopt));
+        open_ = false;
+    }
+    ImGui::EndDisabled();
+    ImGui::SameLine();
+    if (ImGui::Button(i18n::tr("app.cancel"), ImVec2(ui::kDialogCancelWidth, 0.0f)))
+        open_ = false;
+    ImGui::End();
+
+    // The pose about to be pasted, standing beside the pose there now (§10.7):
+    // the overlay draws it next frame as a ghost of the selection's subtree.
+    if (open_) {
+        sourcePose_ = edit::PoseNodes(
+            document, model, edit::PoseTime{source_, static_cast<u32>(sourceMs_), sourceMs_});
+        ctx_.createKeySource = &sourcePose_;
+    }
+}
+
+} // namespace whiteout::flakes

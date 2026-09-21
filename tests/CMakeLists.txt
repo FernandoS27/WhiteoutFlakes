@@ -231,6 +231,8 @@ wdx_add_test(node_emphasis_test node_emphasis_test.cpp
 # beside the session is the tree.
 wdx_add_test(node_commands_test node_commands_test.cpp
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/node_commands.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/wheel_commands.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/node_emphasis.cpp"
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/skin_edits.cpp"
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/skin_view.cpp"
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/edit_session.cpp"
@@ -247,7 +249,8 @@ wdx_add_test(node_commands_test node_commands_test.cpp
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/extent_edits.cpp")
 # G-W5 — Copy and Mirror: the componentwise reflection against the matrix one
 # (C1), §4.2's model-space payload table, the 79-byte names (C2), and the undo
-# to byte-identical reflection.
+# to byte-identical reflection. G-W6 — the copies' animation, held to the host
+# sampler, and the corpus arm, whose missing corpus FAILS as A1's does.
 wdx_add_test(node_copy_test node_copy_test.cpp
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/edit_session.cpp"
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/edit_step.cpp"
@@ -415,7 +418,15 @@ wdx_add_test(skin_view_test skin_view_test.cpp
 # G2 — the camera arithmetic the markers, the picker and the gizmo share, and
 # G4/G6 — the space formula and the rest pose, the two that decide whether a
 # marker lands on the model. Header-only apart from the engine.
-wdx_add_test(gizmo_math_test gizmo_math_test.cpp)
+# The widget itself for G-R6 (EDIT_MODE_READABILITY_PLAN.md R7): the rings'
+# facing predicate, which the draw and the hit test now share.
+# G-A4 (EDIT_MODE_READABILITY_PLAN.md A5): the Chain tool's two-bone solve,
+# which has no WEM in it and so needs nothing else.
+wdx_add_test(ik_solve_test ik_solve_test.cpp
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/ik_solve.cpp")
+target_include_directories(ik_solve_test PRIVATE "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer")
+wdx_add_test(gizmo_math_test gizmo_math_test.cpp
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/common/imgui_gizmo.cpp")
 wdx_add_test(edit_space_test edit_space_test.cpp)
 # R0 — the rest pose answers geoset and layer tracks with their static values
 # (EDIT_MODE_MESH_PLAN.md): every scoped track keyed at 0, a PRE2 left playing.
@@ -447,6 +458,9 @@ wdx_add_test(anim_mdx_roundtrip_test anim_mdx_roundtrip_test.cpp
 # A2 and A4 — keys and the tools: where a key lands and what it brings, and
 # that each tool writes one channel and lands the node where the gizmo put it.
 wdx_add_test(anim_key_test anim_key_test.cpp
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/anim_chain.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/anim_pose.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/ik_solve.cpp"
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/edit_session.cpp"
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/edit_step.cpp"
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/skin_edits.cpp"
@@ -464,6 +478,7 @@ wdx_add_test(anim_key_test anim_key_test.cpp
 # A6 — animations: New, Duplicate, Delete and each field through the journal,
 # and the numbering a delete moves.
 wdx_add_test(anim_clip_test anim_clip_test.cpp
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/anim_pose.cpp"
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/edit_session.cpp"
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/edit_step.cpp"
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/skin_edits.cpp"
@@ -504,6 +519,7 @@ wdx_add_test(anim_track_test anim_track_test.cpp
 # no ImGui context, and the columns and key selection the viewer builds on them.
 wdx_add_test(timeline_math_test timeline_math_test.cpp
              "${WhiteoutFlakes_SOURCE_DIR}/tools/common/imgui_timeline.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/anim_trail.cpp"
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/edit_session.cpp"
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/edit_step.cpp"
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/skin_edits.cpp"

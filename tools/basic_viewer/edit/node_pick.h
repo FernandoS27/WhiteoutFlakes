@@ -53,6 +53,10 @@ struct PickSegment {
     u32 node = 0;
     ImVec2 a{0, 0};
     ImVec2 b{0, 0};
+    /// Half the width the segment was drawn at, in pixels. Where it is wider
+    /// than the caller's radius it wins, as a link's `linkRadius` does: the hit
+    /// area is what the user can see (EDIT_MODE_READABILITY_DESIGN.md §7).
+    f32 radius = 0.0f;
 };
 
 /// Nearest marker within @p radius px, or @ref kNoPick.

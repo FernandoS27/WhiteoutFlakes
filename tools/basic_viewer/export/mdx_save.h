@@ -8,11 +8,10 @@
 // "Its own format" has two sources, not one. A `.mdx` opened from disk is a
 // parsed `mdx::Model` and is written back verbatim. A model the viewer BUILT
 // from a `wem::Document` — the Edit Mode buffer, and any `.wem` or `.gltf` tab
-// — is not: `BuildWemSource` builds it at `MdxVersionInMemory`, which is v1100
-// for Reforged so the renderer sees the merged HD layer a parser would have
-// produced, and a v1100 file is a version no Warcraft III reads. Those write
-// through @ref SaveDocumentAsMdx, which converts the document again at the
-// version a FILE is written at. See mdx_export.h for the other direction —
+// — is not: `BuildWemSource` builds it for the view, with a skin the file may
+// not state (`skinAs`) and `#<id>` texture names no file can hold. Those write
+// through @ref SaveDocumentAsMdx, which converts the document again, at
+// `MdxVersionForWemProfile` (1800 for Reforged). See mdx_export.h for the other direction —
 // a foreign model converted INTO Warcraft III, with its own texture rules.
 // ============================================================================
 

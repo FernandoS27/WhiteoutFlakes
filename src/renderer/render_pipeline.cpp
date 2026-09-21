@@ -1765,6 +1765,15 @@ void RenderPipeline::CleanupGFX() {
         impl_->gfx_->Destroy(impl_->behindLinePSOHdr_);
         impl_->gfx_->Destroy(impl_->behindLinePSOGbuf_);
         impl_->gfx_->Destroy(impl_->behindLinePSOSd_);
+        impl_->gfx_->Destroy(impl_->strokePSOHdr_);
+        impl_->gfx_->Destroy(impl_->strokePSOGbuf_);
+        impl_->gfx_->Destroy(impl_->strokePSOSd_);
+        impl_->gfx_->Destroy(impl_->overlayStrokePSOHdr_);
+        impl_->gfx_->Destroy(impl_->overlayStrokePSOGbuf_);
+        impl_->gfx_->Destroy(impl_->overlayStrokePSOSd_);
+        impl_->gfx_->Destroy(impl_->behindStrokePSOHdr_);
+        impl_->gfx_->Destroy(impl_->behindStrokePSOGbuf_);
+        impl_->gfx_->Destroy(impl_->behindStrokePSOSd_);
         for (auto& [fmt, pso] : impl_->tonemapPSOs_)
             impl_->gfx_->Destroy(pso);
         impl_->tonemapPSOs_.clear();
@@ -1975,6 +1984,19 @@ bool RenderPipeline::CreatePipelines() {
     impl_->behindLinePSOHdr_ = impl_->gfx_->CreateGraphicsPipeline(desc);
     desc.depthStencil = {};
 
+    // The same three with TriangleList, for strokes: a line with a width.
+    desc.topology = PrimitiveTopology::TriangleList;
+    impl_->strokePSOHdr_ = impl_->gfx_->CreateGraphicsPipeline(desc);
+    desc.depthStencil.depthTest = false;
+    desc.depthStencil.depthWrite = false;
+    impl_->overlayStrokePSOHdr_ = impl_->gfx_->CreateGraphicsPipeline(desc);
+    desc.depthStencil.depthTest = true;
+    desc.depthStencil.depthWrite = false;
+    desc.depthStencil.depthCompare = CompareOp::Greater;
+    impl_->behindStrokePSOHdr_ = impl_->gfx_->CreateGraphicsPipeline(desc);
+    desc.depthStencil = {};
+    desc.topology = PrimitiveTopology::LineList;
+
     // SD line PSO is built lazily by CurrentLinePSO against the actual
     // swap-chain RTV format (Metal-backed swap chains report BGRA8 even
     // when the rest of the engine targets RGBA8). Building it now with
@@ -1986,6 +2008,12 @@ bool RenderPipeline::CreatePipelines() {
     impl_->overlayLinePsoSdFormat_ = Format::Unknown;
     impl_->behindLinePSOSd_ = PipelineHandle::Invalid;
     impl_->behindLinePsoSdFormat_ = Format::Unknown;
+    impl_->strokePSOSd_ = PipelineHandle::Invalid;
+    impl_->strokePsoSdFormat_ = Format::Unknown;
+    impl_->overlayStrokePSOSd_ = PipelineHandle::Invalid;
+    impl_->overlayStrokePsoSdFormat_ = Format::Unknown;
+    impl_->behindStrokePSOSd_ = PipelineHandle::Invalid;
+    impl_->behindStrokePsoSdFormat_ = Format::Unknown;
 
     return impl_->linePSOHdr_ != PipelineHandle::Invalid;
 }
@@ -1996,7 +2024,8 @@ bool RenderPipeline::CreatePipelines() {
 gfx::PipelineHandle RenderPipeline::LinePSO(bool depthTest, gfx::PipelineHandle hdrPso,
                                             gfx::PipelineHandle& gbufPso,
                                             gfx::PipelineHandle& sdPso, gfx::Format& sdFormat,
-                                            gfx::CompareOp compare, bool depthWrite) const {
+                                            gfx::CompareOp compare, bool depthWrite,
+                                            gfx::PrimitiveTopology topology) const {
     // The MRT question, not the format question: linePSOHdr_ declares the two
     // extra attachments, the lazy SD one declares none. SceneHdrInSd puts an
     // LDR-shaded frame in the HDR target with a single attachment, and takes
@@ -2017,7 +2046,7 @@ gfx::PipelineHandle RenderPipeline::LinePSO(bool depthTest, gfx::PipelineHandle 
         desc.vs = impl_->lineVS_;
         desc.ps = impl_->linePS_;
         desc.inputLayout = lineInput;
-        desc.topology = gfx::PrimitiveTopology::LineList;
+        desc.topology = topology;
         desc.blend.enable = false;
         desc.depthStencil.depthTest = depthTest;
         desc.depthStencil.depthWrite = depthTest && depthWrite;
@@ -2078,6 +2107,26 @@ gfx::PipelineHandle RenderPipeline::CurrentBehindLinePSO() const {
     return LinePSO(true, impl_->behindLinePSOHdr_, impl_->behindLinePSOGbuf_,
                    impl_->behindLinePSOSd_, impl_->behindLinePsoSdFormat_,
                    gfx::CompareOp::Greater, /*depthWrite=*/false);
+}
+
+gfx::PipelineHandle RenderPipeline::CurrentStrokePSO() const {
+    return LinePSO(true, impl_->strokePSOHdr_, impl_->strokePSOGbuf_, impl_->strokePSOSd_,
+                   impl_->strokePsoSdFormat_, gfx::CompareOp::LessEqual, /*depthWrite=*/true,
+                   gfx::PrimitiveTopology::TriangleList);
+}
+
+gfx::PipelineHandle RenderPipeline::CurrentOverlayStrokePSO() const {
+    return LinePSO(false, impl_->overlayStrokePSOHdr_, impl_->overlayStrokePSOGbuf_,
+                   impl_->overlayStrokePSOSd_, impl_->overlayStrokePsoSdFormat_,
+                   gfx::CompareOp::LessEqual, /*depthWrite=*/false,
+                   gfx::PrimitiveTopology::TriangleList);
+}
+
+gfx::PipelineHandle RenderPipeline::CurrentBehindStrokePSO() const {
+    return LinePSO(true, impl_->behindStrokePSOHdr_, impl_->behindStrokePSOGbuf_,
+                   impl_->behindStrokePSOSd_, impl_->behindStrokePsoSdFormat_,
+                   gfx::CompareOp::Greater, /*depthWrite=*/false,
+                   gfx::PrimitiveTopology::TriangleList);
 }
 
 bool RenderPipeline::CreateDefaultResources() {

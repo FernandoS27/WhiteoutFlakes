@@ -1,5 +1,7 @@
 #include "io/wem/wem_profiles.h"
 
+#include <whiteout/models/wem/converters.h>
+
 #include <algorithm>
 #include <cctype>
 #include <string>
@@ -99,11 +101,7 @@ bool WemProfileIsHd(wem::ProfileId profile) {
 }
 
 u32 MdxVersionForWemProfile(wem::ProfileId profile) {
-    if (profile == wem::ProfileId::Wc3Reforged)
-        return 1000u;
-    if (profile == wem::ProfileId::Wc3Classic)
-        return 800u;
-    return 0u;
+    return wem::MdxFileVersion(profile);
 }
 
 bool LooksLikeWemPath(const std::filesystem::path& path) {

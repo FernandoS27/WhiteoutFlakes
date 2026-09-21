@@ -92,16 +92,24 @@ struct Pen {
     /// a body (a link, a bone's fin).
     std::vector<NodeBodyEdge>* edges = nullptr;
     u32 node = 0;
+    /// A stroke instead of a hardware line: half its width in world units and
+    /// in pixels, and the eye it is turned to. Zero is a hardware line.
+    f32 halfWidth = 0.0f;
+    f32 halfWidthPx = 0.0f;
+    Vector3f eye{0, 0, 0};
 
     void Line(const Vector3f& a, const Vector3f& b) const {
-        out->AddLine(a, b, color, depth);
+        if (halfWidth > 0.0f)
+            out->AddStroke(a, b, halfWidth, eye - a, color, depth);
+        else
+            out->AddLine(a, b, color, depth);
         // The ghost is a SECOND draw, not an alpha: the line PSO does not
         // blend, so a faint line has to be a dimmer one drawn under an
         // inverted depth test (scene_overlay.h).
         if (ghost)
             out->AddLine(a, b, *ghost, renderer::OverlayDepth::Behind);
         if (edges)
-            edges->push_back({node, a, b});
+            edges->push_back({node, a, b, halfWidthPx});
     }
 };
 
@@ -550,6 +558,7 @@ u32 NodeKindColorRgba(const wem::Node& node) {
     case wem::NodeKind::ParticleEmitter:
     case wem::NodeKind::Wc3ParticleEmitter1:
     case wem::NodeKind::Wc3ParticleEmitter2:
+    case wem::NodeKind::Wc3CornEmitter:
     case wem::NodeKind::Sc2ParticleEmitter:
         return Rgba(240, 150, 70, 235);
     case wem::NodeKind::RibbonEmitter:
@@ -588,6 +597,37 @@ u32 NodeStateColorRgba(const wem::Node& node, NodeEmphasis emphasis, bool select
     return color;
 }
 
+void BuildTrailLines(const wem::Node& node, std::span<const Vector3f> points,
+                     const NodeViewOptions& view, renderer::SceneOverlay& out) {
+    const bool always = view.depth == SkeletonDepth::Always;
+    const u32 ink = Dim(NodeKindColorRgba(node), 0.6f);
+    // A trail is only ever drawn for the nodes being worked on, so it is
+    // ghosted wherever a Focus node's own lines would be.
+    Pen pen{&out, ToColor(ink),
+            always ? renderer::OverlayDepth::Always : renderer::OverlayDepth::Front,
+            always ? std::nullopt : std::optional<Vector4f>(ToColor(Dim(ink, 0.35f)))};
+    for (usize i = 1; i < points.size(); ++i)
+        pen.Line(points[i - 1], points[i]);
+}
+
+void BuildGhostLinks(const wem::NodeTree& tree, std::span<const Matrix44f> frames,
+                     std::span<const u32> nodes, u32 rgba, const NodeViewOptions& view,
+                     renderer::SceneOverlay& out) {
+    const bool always = view.depth == SkeletonDepth::Always;
+    const u32 ink = Dim(rgba, 0.35f);
+    Pen pen{&out, ToColor(ink),
+            always ? renderer::OverlayDepth::Always : renderer::OverlayDepth::Front,
+            always ? std::nullopt : std::optional<Vector4f>(ToColor(Dim(ink, 0.5f)))};
+    for (const u32 node : nodes) {
+        if (node >= tree.size() || node >= frames.size())
+            continue;
+        const u32 parent = tree.nodes[node].parent;
+        if (tree.nodes[node].kind != wem::NodeKind::Bone || parent >= frames.size())
+            continue;
+        pen.Line(OriginOf(frames[parent]), OriginOf(frames[node]));
+    }
+}
+
 void BuildNodeShapes(const wem::NodeTree& tree, std::span<const NodeShapeFrame> frames,
                      const NodeSelection& selection, u32 hovered, const NodeViewOptions& view,
                      renderer::SceneOverlay& out, std::vector<NodeBodyEdge>* edges,
@@ -624,6 +664,13 @@ void BuildNodeShapes(const wem::NodeTree& tree, std::span<const NodeShapeFrame> 
             return ToColor(Dim(rgba, 0.35f));
         };
         Pen pen{&out, ToColor(ink), solid, ghostOf(ink), nullptr, i};
+        // §7: the node wearing a state colour wears it at weight. The ghost
+        // through the mesh stays a hardware line — it is the faint half.
+        if (marked && cameras.eye && here.pixel > 0.0f) {
+            pen.halfWidthPx = kMarkedStrokePixels * 0.5f;
+            pen.halfWidth = pen.halfWidthPx * here.pixel;
+            pen.eye = *cameras.eye;
+        }
         // The same pen, keeping a copy for the picker. A bone draws with the
         // plain one: its fin is the link test's (see the header). Geometry the
         // POINTER bought is drawn and not picked, or it would change the hit
@@ -734,11 +781,41 @@ void BuildNodeShapes(const wem::NodeTree& tree, std::span<const NodeShapeFrame> 
                 Diamond(body, here.frame, unit * 0.4f);
             }
             break;
+        // EDIT_MODE_READABILITY_DESIGN.md §8.1: the kinds whose marker is a
+        // SYMBOL get a small occludable beacon under it. The symbol is drawn
+        // over the model unconditionally, so a light in the chest and a light
+        // in front of it were the same picture; the beacon is in the scene,
+        // and the depth test tells them apart. The symbol is still the better
+        // symbol, so it stays — for the nodes the user is working near.
+        case wem::NodeKind::Light: {
+            const Vector3f o = OriginOf(here.frame);
+            const Vector3f ax[3] = {AxisOf(here.frame, 0), AxisOf(here.frame, 1),
+                                    AxisOf(here.frame, 2)};
+            for (i32 a = 0; a < 3; ++a)
+                Ring(body, o, ax[a], ax[(a + 1) % 3], unit * 0.25f, 12);
+            break;
+        }
+        case wem::NodeKind::Event:
+            Diamond(body, here.frame, unit * 0.25f);
+            break;
+        case wem::NodeKind::ParticleEmitter:
+        case wem::NodeKind::RibbonEmitter:
+        case wem::NodeKind::Wc3ParticleEmitter1:
+        case wem::NodeKind::Sc2ParticleEmitter:
+        case wem::NodeKind::Sc2RibbonEmitter: {
+            // A three-line fan up the node's +Z, the way the systems that have
+            // an area fire: an emitter with none still says which way it faces.
+            const Vector3f o = OriginOf(here.frame);
+            const Vector3f z = AxisOf(here.frame, 2) * (unit * 0.5f);
+            const Vector3f x = AxisOf(here.frame, 0) * (unit * 0.2f);
+            body.Line(o, o + z);
+            body.Line(o, o + z + x);
+            body.Line(o, o + z - x);
+            break;
+        }
         default:
-            // Lights, events and the emitters with no area of their own
-            // keep their screen glyph: what they are is a symbol rather than a
-            // shape, and a symbol drawn in perspective is a worse symbol. The
-            // link above still places them.
+            // Anything added to WEM without a shape here is placed by its link
+            // and its screen symbol, which is where every kind started.
             break;
         }
     }

@@ -1,0 +1,125 @@
+#pragma once
+
+// ============================================================================
+// The node wheel's id space, and the half of its commands that change nothing
+// but the VIEW and the SELECTION (EDIT_MODE_READABILITY_DESIGN.md §11.4).
+//
+// That half is exactly what may preview: a sector previews when firing it
+// changes only view state or the selection, and never when it writes the
+// document, arms a tool, opens a window or moves the camera. A preview you
+// cannot take back is not a preview, and a camera that lurched because the
+// pointer crossed a wedge would be unusable.
+//
+// So firing and previewing run the SAME function — the wheel's `Run` on the
+// session, its preview on copies — which is what makes a preview show what the
+// click would do rather than what somebody remembered it doing. Device-free,
+// like the rest of node_commands, so node_commands_test holds the set.
+// ============================================================================
+
+#include "edit/node_commands.h"
+#include "edit/node_emphasis.h"
+
+#include <optional>
+
+namespace whiteout::flakes::edit {
+
+namespace wheel {
+
+/// What a ring sector or ring row runs.
+enum Command : u32 {
+    kCopyPlain,
+    kCopyMirrorX,
+    kCopyMirrorY,
+    kCopyMirrorZ,
+    kExpandChain,
+    kSelectSubtree,
+    kSelectInverse,
+    kSelectAll,
+    kSelectNone,
+    kSelectList,
+    kSelectParent,
+    kSelectChild,
+    kHide,
+    kIsolate,
+    kFreeze,
+    kUnhideAll,
+    kUnfreezeAll,
+    kFrameSelection,
+    kFrameAll,
+    kLink,
+    kUnlink,
+    kDelete,
+    /// One past the last: what a test walks to, so a command added later is
+    /// asked the question too.
+    kCommandCount,
+};
+
+/// `Show ▸`'s rows past the eight kind filters (§11.3), which are a
+/// `NodeKindGroup` in the same id space. In the order of the menu they mirror.
+enum ShowRow : u32 {
+    kShowDepthOcclude = static_cast<u32>(NodeKindGroup::Count),
+    kShowDepthGhost,
+    kShowDepthXray,
+    kShowDetailFocused,
+    kShowDetailAll,
+    kShowHierarchy0,
+    kShowDimUnrelated = kShowHierarchy0 + kMaxHierarchyRadius + 1,
+    kShowFocus,
+    kShowRowEnd,
+};
+
+/// `Pose ▸` (§11.2): the selection at the playhead. Nothing here previews:
+/// Set Key, Paste and Delete write the document, Create Key opens a dialog,
+/// and Copy changes neither the view nor the selection.
+enum PoseCommand : u32 {
+    kPoseSetKey,
+    kPoseCreateKey,
+    kPoseCopy,
+    kPosePaste,
+    kPoseDeleteHere,
+    kPoseCommandCount,
+};
+
+/// `Animate ▸` (§11.2): the posing aids, every one view state, so every one
+/// previews — point at Ghost Poses: 2 and see them.
+enum AnimateCommand : u32 {
+    kAnimateTrail,
+    kAnimateGhosts0,
+    kAnimateGhosts1,
+    kAnimateGhosts2,
+    kAnimatePips,
+    kAnimateRing,
+    kAnimateCommandCount,
+};
+
+/// Which menu an id came from. Each has its own id space: a `Command` for the
+/// ring, a `NodeKindGroup` for Select by Kind, a `NodeKindGroup` or a
+/// `ShowRow` for Show, a mirror for Copy, a `CreateTool` for Create, and the
+/// two enums above for the Animations workspace's two.
+enum class Menu : u8 { Ring, Copy, SelectByKind, Create, Show, Pose, Animate };
+
+} // namespace wheel
+
+/// What the frame would look like if the hovered sector fired.
+struct WheelPreview {
+    /// A copy of the view, already changed.
+    NodeViewOptions view;
+    /// What the selection would become. Drawn as the FOCUS tier rather than
+    /// set, so nothing downstream — the gizmo, the panel, the timeline's key
+    /// columns — flickers while the pointer wanders the ring.
+    NodeSelection selection;
+};
+
+/// Run @p id of @p menu against @p view and @p selection when it is a command
+/// that changes only those two, and say whether it was one. False touches
+/// nothing: the caller runs it some other way, or it previews as nothing.
+bool ApplyViewCommand(const wem::NodeTree& tree, wheel::Menu menu, u32 id,
+                      NodeViewOptions& view, NodeSelection& selection);
+
+/// The same command run on copies of @p view and @p selection, or nothing
+/// when it is not one @ref ApplyViewCommand takes.
+std::optional<WheelPreview> PreviewCommand(const wem::NodeTree& tree, wheel::Menu menu, u32 id,
+                                           const NodeViewOptions& view,
+                                           const NodeSelection& selection);
+
+} // namespace whiteout::flakes::edit

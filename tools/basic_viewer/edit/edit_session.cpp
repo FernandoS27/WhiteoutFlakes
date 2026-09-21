@@ -449,7 +449,7 @@ bool EditSession::CopySelected(std::optional<MirrorAxis> mirror) {
     // primary's own place in that ascending order.
     const std::vector<u32> sources = selection_.Nodes();
     const u32 primary = selection_.Primary();
-    NodeCopyEdit copy = CopyNodes(*tree, sources, mirror);
+    NodeCopyEdit copy = CopyNodes(document_, model_, sources, mirror);
     if (copy.empty())
         return false;
     std::vector<u32> made(copy.nodes.size());

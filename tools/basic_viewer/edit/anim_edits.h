@@ -396,6 +396,28 @@ void ResetKeyDrag(wem::Document& document, u32 model, const KeyDrag& drag);
 /// Esc, or a drag that moved nothing: the document as it was before the press.
 void CancelKeyDrag(wem::Document& document, u32 model, const KeyDrag& drag);
 
+// ---- A trail's keys (EDIT_MODE_READABILITY_DESIGN.md §10.3) ---------------------
+//
+// A dot on a motion trail is a key, and dragging it moves that key's VALUE at
+// that key's time — Max's Trajectories. No new edit and no new journal shape:
+// it is the key drag above with the time taken from the dot rather than from
+// the playhead, which is the whole of what these two add.
+
+/// One frame of a dot's drag: @p node's translation keyed at @p ms to where
+/// @p delta (document space, row vectors) takes the node as it stood at @p ms
+/// on the press. Written over @p drag's base, like every frame of a key drag,
+/// so frames replace each other rather than adding up.
+void DragTrailKey(wem::Document& document, u32 model, const KeyDrag& drag, u32 node, u32 ms,
+                  const Matrix44f& delta);
+
+/// The release: the whole gesture as one entry — or, when @p delta moves
+/// nothing, the document put back as it was on the press and an empty entry.
+/// Decided on the value and not on the diff, because the first write detaches
+/// a Warcraft III clip (§1.5) and a dot dragged away and back would otherwise
+/// still leave an entry that undoes to the same picture.
+AnimEdit EndTrailDrag(wem::Document& document, u32 model, const KeyDrag& drag,
+                      const Matrix44f& delta);
+
 // ---- The key selection (§6.4) -------------------------------------------------------
 
 /// The keys at the times in @p columnMs that the track bar counts: those of

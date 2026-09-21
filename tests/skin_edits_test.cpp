@@ -12,7 +12,9 @@
 //   4. the primary bone follows a removal;
 //   5. a step says which meshes' WEIGHTS it moved, which is the only way the
 //      live skin (§11.6) can follow an undo: the journal rewrites the buffer,
-//      and nothing rebuilds the picture from it inside the budget.
+//      and nothing rebuilds the picture from it inside the budget;
+//   6. a heavy run (Heat, Geodesic: §8.1) is one entry when it lands, and none
+//      when it was cancelled or the document moved on while it ran.
 //
 // Everything is driven through `EditSession`, the way the ribbon drives it.
 
@@ -827,4 +829,113 @@ TEST_CASE("S6 a weight step after a setup step clears the list rather than keepi
     CHECK(f.session.SteppedSkinMeshes().empty());
     REQUIRE(f.session.Undo()); // the weights
     CHECK(f.session.SteppedSkinMeshes() == std::vector<u32>{0u});
+}
+
+
+// ---- 6. A heavy run is one entry, or none (§8.1) ------------------------------
+
+namespace {
+
+/// Every point of both quads on bone 2, so that any generator's answer is a
+/// change to both meshes.
+void AllOnBone2(Fixture& f) {
+    f.SelectAll(0);
+    f.SelectAll(1);
+    edit::SkinOpRequest request;
+    request.op = edit::SkinOp::Rigid;
+    request.bone = kBone2;
+    f.Run(request);
+    f.session.SkinPicks().Clear();
+}
+
+} // namespace
+
+TEST_CASE("S6 a Heat or Geodesic run is one entry and undoes to the start", "[skin_edits]") {
+    for (const edit::SkinGenerator method :
+         {edit::SkinGenerator::Heat, edit::SkinGenerator::Geodesic}) {
+        Fixture f;
+        AllOnBone2(f);
+        const wem::Document before = f.Doc();
+        const usize entries = f.session.JournalSize();
+
+        edit::SkinGenerateJob job = edit::PrepareSkinGenerate(
+            f.Model(), f.session.SkinPicks(), f.Points(), method, f.session.Revision());
+        // Nothing selected is the whole model (§8.1).
+        REQUIRE(job.meshes == std::vector<u32>{0u, 1u});
+        edit::SolveSkinGenerate(job, {});
+        REQUIRE_FALSE(job.run.cancelled);
+        // The solve read its own copy: the document has not moved yet.
+        CHECK(wem::SameReflected(f.Doc(), before));
+
+        edit::SkinGenerateRun done =
+            edit::FinishSkinGenerate(f.Model(), f.Points(), job, f.session.Revision());
+        CHECK_FALSE(done.stale);
+        REQUIRE(done.run.edit.meshes.size() == 2u);
+        // Whole bindings, as a generator captures (§8.1).
+        CHECK(done.run.edit.meshes[0].beforeWhole.has_value());
+        REQUIRE(f.session.Commit(std::move(done.run.edit)));
+        CHECK(f.session.JournalSize() == entries + 1);
+        const wem::Document after = f.Doc();
+        CHECK_FALSE(wem::SameReflected(after, before));
+
+        f.session.Undo();
+        CHECK(wem::SameReflected(f.Doc(), before));
+        f.session.Redo();
+        CHECK(wem::SameReflected(f.Doc(), after));
+    }
+}
+
+TEST_CASE("S6 a cancelled run writes nothing and is no entry", "[skin_edits]") {
+    Fixture f;
+    AllOnBone2(f);
+    const wem::Document before = f.Doc();
+    const usize entries = f.session.JournalSize();
+
+    edit::SkinGenerateJob job = edit::PrepareSkinGenerate(
+        f.Model(), f.session.SkinPicks(), f.Points(), edit::SkinGenerator::Heat,
+        f.session.Revision());
+    wem::skinning::GenerateControl control;
+    control.cancelled = [] { return true; };
+    edit::SolveSkinGenerate(job, control);
+    CHECK(job.run.cancelled);
+
+    const edit::SkinGenerateRun done =
+        edit::FinishSkinGenerate(f.Model(), f.Points(), job, f.session.Revision());
+    CHECK(done.run.edit.empty());
+    CHECK_FALSE(done.stale);
+    CHECK(wem::SameReflected(f.Doc(), before));
+    CHECK(f.session.JournalSize() == entries);
+}
+
+TEST_CASE("S6 a run that finishes after the document moved writes nothing", "[skin_edits]") {
+    Fixture f;
+    AllOnBone2(f);
+    edit::SkinGenerateJob job = edit::PrepareSkinGenerate(
+        f.Model(), f.session.SkinPicks(), f.Points(), edit::SkinGenerator::Geodesic,
+        f.session.Revision());
+    edit::SolveSkinGenerate(job, {});
+    REQUIRE_FALSE(job.run.cancelled);
+
+    // An undo lands while the task runs -- Ctrl+Z is not blocked by the modal.
+    REQUIRE(f.session.Undo());
+    const wem::Document undone = f.Doc();
+
+    const edit::SkinGenerateRun done =
+        edit::FinishSkinGenerate(f.Model(), f.Points(), job, f.session.Revision());
+    CHECK(done.stale);
+    CHECK(done.run.edit.empty());
+    CHECK(wem::SameReflected(f.Doc(), undone));
+}
+
+TEST_CASE("S6 a heavy run over a selection takes only the meshes it reaches", "[skin_edits]") {
+    Fixture f;
+    f.SelectAll(1);
+    const edit::SkinGenerateJob job = edit::PrepareSkinGenerate(
+        f.Model(), f.session.SkinPicks(), f.Points(), edit::SkinGenerator::Heat,
+        f.session.Revision());
+    REQUIRE(job.meshes == std::vector<u32>{1u});
+    REQUIRE(job.scopes.size() == 1u);
+    // The selection's points, not an empty "every point".
+    CHECK(job.scopes[0].size() == f.Points()[1].pointCount);
+    CHECK_FALSE(job.scopes[0].empty());
 }

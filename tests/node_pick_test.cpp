@@ -204,6 +204,24 @@ TEST_CASE("between a link and a body, the nearer line wins", "[edit]") {
           4);
 }
 
+TEST_CASE("a body is as clickable as it is drawn wide", "[edit]") {
+    // G-R7, EDIT_MODE_READABILITY_DESIGN.md §7. Draw width and pick width are
+    // one number: a stroke drawn wider than the default body radius is
+    // clickable across all of it, and one drawn narrower does not shrink the
+    // default, which is a floor for the pointer and not a description of the
+    // drawing — the rule a link's `linkRadius` already follows.
+    std::vector<edit::PickSegment> body = {Edge(4, 100.0f, 100.0f, 300.0f, 100.0f)};
+    REQUIRE(edit::PickNearestBody(body, ImVec2(200.0f, 106.0f), kBodyRadius) == 4);
+    REQUIRE(edit::PickNearestBody(body, ImVec2(200.0f, 109.0f), kBodyRadius) == edit::kNoPick);
+
+    body[0].radius = 12.0f;
+    CHECK(edit::PickNearestBody(body, ImVec2(200.0f, 111.0f), kBodyRadius) == 4);
+    CHECK(edit::PickNearestBody(body, ImVec2(200.0f, 113.0f), kBodyRadius) == edit::kNoPick);
+
+    body[0].radius = 1.5f;
+    CHECK(edit::PickNearestBody(body, ImVec2(200.0f, 106.0f), kBodyRadius) == 4);
+}
+
 TEST_CASE("a pointer that is nowhere picks nothing", "[edit]") {
     // ImGui parks an absent pointer at -FLT_MAX, which a frame with no mouse
     // over the window really has. Missing from there is not automatic: the

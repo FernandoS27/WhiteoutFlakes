@@ -556,4 +556,65 @@ SkinRun ApplyEnvelopes(wem::Model& model, const SkinSelection& picks,
                        std::span<const wem::skinning::PointTable> points,
                        std::span<const u32> bones);
 
+// ---- Heat and Geodesic (§8.4-8.5) ----------------------------------------
+
+/// The generators that take seconds and so run as a task (§8.1).
+enum class SkinGenerator : u8 {
+    Heat,
+    Geodesic,
+};
+
+/**
+ * @brief A heavy run, from the host thread to the task's and back (§8.1).
+ *
+ * `PrepareSkinGenerate` COPIES what the solve reads -- the meshes, their point
+ * tables and the skeleton -- so the solve never touches the document: the host
+ * keeps drawing it, rebuilding it and posing it while the task runs.
+ * `SolveSkinGenerate` fills `run` on the task thread. `FinishSkinGenerate`
+ * writes it back on the host thread as one whole-binding entry, and only when
+ * the document is still at the revision the job was taken at.
+ */
+struct SkinGenerateJob {
+    SkinGenerator method = SkinGenerator::Heat;
+    std::vector<u32> meshes;                          ///< Model mesh indices, ascending.
+    std::vector<wem::Mesh> snapshot;                  ///< Parallel to `meshes`.
+    std::vector<wem::skinning::PointTable> points;    ///< Parallel to `meshes`.
+    std::vector<std::vector<u32>> scopes;             ///< Parallel; empty is every point.
+    wem::NodeTree nodes;
+    wem::skinning::GenerateOptions options;
+    u32 revision = 0; ///< The session's revision when the job was taken.
+
+    wem::skinning::GeneratedRun run; ///< What the solve decided.
+    f64 seconds = 0.0;               ///< How long the solve took.
+
+    bool empty() const {
+        return meshes.empty();
+    }
+};
+
+/// Take a job over the selection, or over every point of every mesh with
+/// nothing selected (§8.1). Empty when there is nothing to generate.
+SkinGenerateJob PrepareSkinGenerate(const wem::Model& model, const SkinSelection& picks,
+                                    std::span<const wem::skinning::PointTable> points,
+                                    SkinGenerator method, u32 revision);
+
+/// The solve. Reads only @p job, so it may run on any thread.
+void SolveSkinGenerate(SkinGenerateJob& job, const wem::skinning::GenerateControl& control);
+
+/// What a finished job wrote: the entry, and the counts the result line shows.
+struct SkinGenerateRun {
+    SkinRun run;
+    u32 islands = 0;
+    u32 unreached = 0;
+    bool stale = false; ///< The document moved on while it ran; nothing written.
+};
+
+/// Write what @p job decided into @p model: one whole-binding `SkinEdit` over
+/// every mesh it wrote (§8.1). Nothing when the run was stopped, or when
+/// @p revision is not the one the job was taken at -- the weights were solved
+/// for a document that is no longer there.
+SkinGenerateRun FinishSkinGenerate(wem::Model& model,
+                                   std::span<const wem::skinning::PointTable> points,
+                                   const SkinGenerateJob& job, u32 revision);
+
 } // namespace whiteout::flakes::edit

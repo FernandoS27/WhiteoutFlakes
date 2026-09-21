@@ -23,6 +23,7 @@
 #include "ui/skin_panel.h"
 #include "ui/node_list_window.h"
 #include "ui/node_overlay.h"
+#include "ui/create_key_dialog.h"
 #include "ui/node_wheel.h"
 #include "ui/node_panel.h"
 #include "ui/open_dialog.h"
@@ -147,6 +148,7 @@ private:
     /// view. After the overlay, whose own right click — Create's cancel,
     /// Link's pick — comes first (§1).
     NodeWheel nodeWheel_;
+    CreateKeyDialog createKey_;
     /// The Materials workspace's right-edge panel, in the inspector's frame.
     MaterialPanel materialPanel_;
     /// The Animations workspace: its right-edge panel and the timeline under

@@ -45,6 +45,8 @@ constexpr std::array<ToolRow, static_cast<usize>(CreateTool::Count)> kTools = {{
      "edit.create.tool.particle2"},
     {CreateCategory::Effects, wem::NodeKind::Wc3RibbonEmitter, "Ribbon",
      "edit.create.tool.ribbon"},
+    {CreateCategory::Effects, wem::NodeKind::Wc3CornEmitter, "PopcornFX",
+     "edit.create.tool.corn"},
 }};
 
 const ToolRow& Row(CreateTool tool) {
@@ -154,6 +156,9 @@ void SeedPayload(CreateTool tool, wem::NodePayload& payload) {
         ribbon.emissionRate = 30;
         break;
     }
+    // Every multiplier starts at 1, which is the effect as it was authored;
+    // the effect itself is the Edit tab's to name.
+    case CreateTool::Corn:
     case CreateTool::Bone:
     case CreateTool::Helper:
     case CreateTool::Attachment:

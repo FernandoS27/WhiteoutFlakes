@@ -6,7 +6,9 @@
 #include "edit/edit_session.h"
 #include "edit/node_create.h"
 #include "edit/node_emphasis.h"
+#include "edit/wheel_commands.h"
 #include "localization.h"
+#include "ui/animation_timeline.h"
 #include "ui/node_list_window.h"
 #include "ui/node_overlay.h"
 #include "ui/ui_context.h"
@@ -25,34 +27,9 @@ namespace {
 namespace wem = ::whiteout::models::wem;
 
 using tools::WheelItem;
-
-/// What a sector or row runs. A submenu's rows carry the submenu's own id space
-/// — a `NodeKindGroup` for Select by Kind and Show, a `CreateTool` for Create —
-/// which is why `Run` is told which menu the id came from.
-enum Id : u32 {
-    kCopyPlain,
-    kCopyMirrorX,
-    kCopyMirrorY,
-    kCopyMirrorZ,
-    kExpandChain,
-    kSelectSubtree,
-    kSelectInverse,
-    kSelectAll,
-    kSelectNone,
-    kSelectList,
-    kSelectParent,
-    kSelectChild,
-    kHide,
-    kIsolate,
-    kFreeze,
-    kUnhideAll,
-    kUnfreezeAll,
-    kFrameSelection,
-    kFrameAll,
-    kLink,
-    kUnlink,
-    kDelete,
-};
+// What a sector or row runs, and `Show ▸`'s rows: edit/wheel_commands.h,
+// beside the half of the commands that may preview (§11.4).
+using namespace edit::wheel;
 
 const char* T(const char* key) {
     return i18n::tr(key);
@@ -76,19 +53,26 @@ WheelItem Opens(ui::Icon icon, const char* key, bool enabled, const char* note =
     return WheelItem{icon, T(key), enabled, true, note};
 }
 
-/// `Show ▸`'s overflow rows (§11.3), in that submenu's own id space: the eight
-/// kind filters are a `NodeKindGroup` and these carry on from the last of them.
-/// Ten, in the order of the menu they mirror.
-enum ShowRow : u32 {
-    kShowDepthOcclude = static_cast<u32>(edit::NodeKindGroup::Count),
-    kShowDepthGhost,
-    kShowDepthXray,
-    kShowDetailFocused,
-    kShowDetailAll,
-    kShowHierarchy0,
-    kShowDimUnrelated = kShowHierarchy0 + edit::kMaxHierarchyRadius + 1,
-    kShowFocus,
-};
+/// The wheel's submenu, as the command layer names the menu an id is from.
+Menu MenuOf(NodeWheel::Submenu submenu) {
+    switch (submenu) {
+    case NodeWheel::Submenu::Copy:
+        return Menu::Copy;
+    case NodeWheel::Submenu::SelectByKind:
+        return Menu::SelectByKind;
+    case NodeWheel::Submenu::Create:
+        return Menu::Create;
+    case NodeWheel::Submenu::Show:
+        return Menu::Show;
+    case NodeWheel::Submenu::Pose:
+        return Menu::Pose;
+    case NodeWheel::Submenu::Animate:
+        return Menu::Animate;
+    case NodeWheel::Submenu::None:
+        break;
+    }
+    return Menu::Ring;
+}
 
 /// The Display group's eight filters, in the order Show ▸ and Select by Kind ▸
 /// list them — which is `NodeKindGroup`'s own order.
@@ -109,8 +93,9 @@ std::vector<WheelItem> ItemsOf(const std::vector<NodeWheel::Command>& commands) 
 
 } // namespace
 
-NodeWheel::NodeWheel(UiContext& ctx, NodeOverlay& overlay, NodeListWindow& list)
-    : ctx_(ctx), overlay_(overlay), list_(list) {}
+NodeWheel::NodeWheel(UiContext& ctx, NodeOverlay& overlay, NodeListWindow& list,
+                     AnimationTimeline& timeline)
+    : ctx_(ctx), overlay_(overlay), list_(list), timeline_(timeline) {}
 
 bool NodeWheel::StructuralEdits() const {
     // Animations already gets the ribbon's Selection group without Delete, for
@@ -130,8 +115,12 @@ void NodeWheel::BuildRing(Ring ring, std::vector<Command>& out, i32& sectors) co
         // N, then clockwise (§2). A sector's DIRECTION is the thing a user
         // learns, so the eight slots are the same in both workspaces and the
         // ones Nodes alone offers go empty rather than closing up.
-        out.push_back({structural ? Opens(ui::Icon::Copy, "edit.wheel.copy", true) : Absent(),
-                       Submenu::Copy, 0});
+        // N: Copy in Nodes, Pose in Animations — the slot Nodes alone used,
+        // so no Nodes user loses a learnt direction (§11.2).
+        out.push_back(structural
+                          ? Command{Opens(ui::Icon::Copy, "edit.wheel.copy", true), Submenu::Copy, 0}
+                          : Command{Opens(ui::Icon::Pose, "edit.wheel.pose", true), Submenu::Pose,
+                                    0});
         out.push_back({Sector(ui::Icon::Link, "edit.wheel.expand_chain", true), Submenu::None,
                        kExpandChain});
         out.push_back({Sector(ui::Icon::Nodes, "edit.wheel.select_subtree", true), Submenu::None,
@@ -175,8 +164,11 @@ void NodeWheel::BuildRing(Ring ring, std::vector<Command>& out, i32& sectors) co
                    Submenu::None, kUnhideAll});
     out.push_back({Sector(ui::Icon::Frozen, "edit.wheel.unfreeze_all", !view.frozen.Empty()),
                    Submenu::None, kUnfreezeAll});
-    out.push_back({structural ? Opens(ui::Icon::Edit, "edit.wheel.create", true) : Absent(),
-                   Submenu::Create, 0});
+    // Create's slot opens Animate in Animations, for the same reason.
+    out.push_back(structural
+                      ? Command{Opens(ui::Icon::Edit, "edit.wheel.create", true), Submenu::Create, 0}
+                      : Command{Opens(ui::Icon::Animation, "edit.wheel.animate", true),
+                                Submenu::Animate, 0});
     out.push_back({Sector(ui::Icon::List, "edit.wheel.select_list", !list_.IsOpen()),
                    Submenu::None, kSelectList});
     out.push_back({Sector(ui::Icon::Extents, "edit.wheel.frame_all", true), Submenu::None,
@@ -192,17 +184,15 @@ void NodeWheel::BuildSubmenu(Submenu submenu, std::vector<Command>& out, i32& se
     case Submenu::Copy: {
         // Warcraft III faces +X with +Y to the left, so a character's own
         // mirror is Y (`skinning/mirror.h`); X and Z are offered because a
-        // model is not always a character. The copies are unanimated until the
-        // channel clone lands, and the ring says so rather than leaving the
-        // user to find out.
-        const char* note = T("edit.wheel.copy.no_channels");
-        out.push_back({WheelItem{ui::Icon::Copy, T("edit.wheel.copy.plain"), true, false, note},
+        // model is not always a character. The copies take their sources'
+        // animation, mirrored with them (EDIT_MODE_WHEEL_PLAN.md W6).
+        out.push_back({WheelItem{ui::Icon::Copy, T("edit.wheel.copy.plain"), true, false},
                        Submenu::None, kCopyPlain});
-        out.push_back({WheelItem{ui::Icon::Copy, T("edit.wheel.copy.mirror_y"), true, false, note},
+        out.push_back({WheelItem{ui::Icon::Copy, T("edit.wheel.copy.mirror_y"), true, false},
                        Submenu::None, kCopyMirrorY});
-        out.push_back({WheelItem{ui::Icon::Copy, T("edit.wheel.copy.mirror_x"), true, false, note},
+        out.push_back({WheelItem{ui::Icon::Copy, T("edit.wheel.copy.mirror_x"), true, false},
                        Submenu::None, kCopyMirrorX});
-        out.push_back({WheelItem{ui::Icon::Copy, T("edit.wheel.copy.mirror_z"), true, false, note},
+        out.push_back({WheelItem{ui::Icon::Copy, T("edit.wheel.copy.mirror_z"), true, false},
                        Submenu::None, kCopyMirrorZ});
         sectors = static_cast<i32>(out.size());
         return;
@@ -285,6 +275,55 @@ void NodeWheel::BuildSubmenu(Submenu submenu, std::vector<Command>& out, i32& se
         sectors = static_cast<i32>(out.size());
         return;
     }
+    case Submenu::Pose: {
+        // The selection, at the playhead (§11.2). Not sticky: each is a thing
+        // done once, and the ring closing says it was.
+        const edit::EditSession& here = *session;
+        const edit::TimelineState& timeline = here.Timeline();
+        const bool keyable = timeline_.CanSetKey();
+        setKeyNote_ = keyable ? std::string() : overlay_.KeyRefusalText(here, edit::KeyTool::Move);
+        const u32 at = timeline.ms;
+        const bool keyedHere =
+            !edit::KeysAt(here.Document(), here.ModelIndex(), timeline.clip, here.Selection().Nodes(),
+                          timeline.filter, std::span<const u32>(&at, 1))
+                 .empty();
+        out.push_back({Sector(ui::Icon::KeyedOnly, "timeline.set_key", keyable,
+                              setKeyNote_.empty() ? nullptr : setKeyNote_.c_str()),
+                       Submenu::None, kPoseSetKey});
+        // Create Key opens a window (§10.7): the one sector here that never
+        // previews, and closes the ring because a dialog is taking over.
+        out.push_back({Sector(ui::Icon::AddKey, "edit.wheel.pose.create_key", true), Submenu::None,
+                       kPoseCreateKey});
+        out.push_back({Sector(ui::Icon::Copy, "edit.wheel.pose.copy", true), Submenu::None,
+                       kPoseCopy});
+        out.push_back({Sector(ui::Icon::Pose, "edit.wheel.pose.paste", !poseCopy_.empty(),
+                              poseCopy_.empty() ? T("edit.wheel.pose.nothing_copied") : nullptr),
+                       Submenu::None, kPosePaste});
+        out.push_back({Sector(ui::Icon::Delete, "edit.wheel.pose.delete_here", keyedHere,
+                              keyedHere ? nullptr : T("edit.wheel.pose.no_key_here")),
+                       Submenu::None, kPoseDeleteHere});
+        sectors = static_cast<i32>(out.size());
+        return;
+    }
+    case Submenu::Animate: {
+        // The posing aids: all view state, all sticky and pipped, so turning
+        // the trail on and ghosts to 2 is one right click (§11.2). Every one
+        // previews, which is the point of pointing at it.
+        const edit::NodeViewOptions& view = session->View();
+        const auto aid = [&](const char* key, u32 id, bool on) {
+            out.push_back({WheelItem{ui::Icon::None, T(key), true, false, nullptr,
+                                     on ? tools::WheelCheck::On : tools::WheelCheck::Off},
+                           Submenu::None, id, true});
+        };
+        aid("edit.wheel.animate.trail", kAnimateTrail, view.motionTrail);
+        aid("edit.wheel.animate.ghosts_off", kAnimateGhosts0, view.ghostPoses == 0);
+        aid("edit.wheel.animate.ghosts_1", kAnimateGhosts1, view.ghostPoses == 1);
+        aid("edit.wheel.animate.ghosts_2", kAnimateGhosts2, view.ghostPoses == 2);
+        aid("edit.wheel.animate.pips", kAnimatePips, view.channelPips);
+        aid("edit.wheel.animate.ring", kAnimateRing, view.keyedRing);
+        sectors = static_cast<i32>(out.size());
+        return;
+    }
     case Submenu::None:
         sectors = 0;
         return;
@@ -296,51 +335,50 @@ void NodeWheel::Run(Submenu from, u32 id) {
     wem::NodeTree* tree = session ? session->Nodes() : nullptr;
     if (!tree)
         return;
-    edit::NodeViewOptions& view = session->View();
-    edit::NodeSelection& selection = session->Selection();
-
-    if (from == Submenu::SelectByKind) {
-        edit::SelectByKind(*tree, view, static_cast<edit::NodeKindGroup>(id), selection);
+    // The view and the selection first, through the function the preview runs
+    // too: what a sector showed while pointed at is what it does when fired.
+    if (edit::ApplyViewCommand(*tree, MenuOf(from), id, session->View(), session->Selection()))
         return;
-    }
-    if (from == Submenu::Show) {
-        if (id < static_cast<u32>(edit::NodeKindGroup::Count)) {
-            const auto group = static_cast<edit::NodeKindGroup>(id);
-            edit::SetGroupShown(view, group, !edit::GroupShown(view, group));
-            return;
-        }
-        if (id >= kShowHierarchy0 && id < kShowDimUnrelated) {
-            edit::SetHierarchyRadius(view, id - kShowHierarchy0);
-            return;
-        }
-        switch (id) {
-        case kShowDepthOcclude:
-            edit::SetSkeletonDepth(view, edit::SkeletonDepth::Occlude);
-            return;
-        case kShowDepthGhost:
-            edit::SetSkeletonDepth(view, edit::SkeletonDepth::Ghost);
-            return;
-        case kShowDepthXray:
-            edit::SetSkeletonDepth(view, edit::SkeletonDepth::Always);
-            return;
-        case kShowDetailFocused:
-            edit::SetNodeDetail(view, edit::NodeDetail::Focused);
-            return;
-        case kShowDetailAll:
-            edit::SetNodeDetail(view, edit::NodeDetail::All);
-            return;
-        case kShowDimUnrelated:
-            edit::SetDimUnrelated(view, !view.dimUnrelated);
-            return;
-        case kShowFocus:
-            edit::SetIsolateFocus(view, !view.isolateFocus);
-            return;
-        default:
-            return;
-        }
-    }
     if (from == Submenu::Create) {
         overlay_.BeginCreate(static_cast<edit::CreateTool>(id));
+        return;
+    }
+    if (from == Submenu::Pose) {
+        wem::Document& document = session->Document();
+        const u32 model = session->ModelIndex();
+        const edit::TimelineState& timeline = session->Timeline();
+        const edit::PoseTime when = ctx_.app.Edit().PlayheadTime();
+        switch (static_cast<PoseCommand>(id)) {
+        case kPoseSetKey:
+            timeline_.SetKey();
+            return;
+        case kPoseCreateKey:
+            ctx_.createKeyRequested = true;
+            return;
+        case kPoseCopy:
+            poseCopy_ = edit::PoseCopy{edit::PoseNodes(document, model, when),
+                                       session->Selection().Nodes()};
+            return;
+        case kPosePaste:
+            // Create Key with the clipboard for its source (§10.7): the same
+            // write, the same two rules, one entry.
+            if (!poseCopy_.empty())
+                session->Commit(edit::CreateKeys(document, model, timeline.clip, poseCopy_.nodes,
+                                                 timeline.filter, timeline.ms, poseCopy_.pose,
+                                                 edit::PoseNodes(document, model, when)));
+            return;
+        case kPoseDeleteHere: {
+            const u32 at = timeline.ms;
+            const std::vector<edit::KeyRef> keys =
+                edit::KeysAt(document, model, timeline.clip, session->Selection().Nodes(),
+                             timeline.filter, std::span<const u32>(&at, 1));
+            if (!keys.empty())
+                session->Commit(edit::EraseKeys(document, model, timeline.clip, keys));
+            return;
+        }
+        case kPoseCommandCount:
+            return;
+        }
         return;
     }
 
@@ -357,44 +395,8 @@ void NodeWheel::Run(Submenu from, u32 id) {
     case kCopyMirrorZ:
         session->CopySelected(edit::MirrorAxis::Z);
         return;
-    case kExpandChain:
-        edit::ExpandChain(*tree, view, selection);
-        return;
-    case kSelectSubtree:
-        edit::SelectSubtree(*tree, view, selection);
-        return;
-    case kSelectInverse:
-        edit::SelectInverse(*tree, view, selection);
-        return;
-    case kSelectAll:
-        edit::SelectAll(*tree, view, selection);
-        return;
-    case kSelectNone:
-        edit::SelectNone(selection);
-        return;
     case kSelectList:
         list_.Open();
-        return;
-    case kSelectParent:
-        edit::PickWalk(*tree, view, edit::WalkDirection::Parent, false, selection);
-        return;
-    case kSelectChild:
-        edit::PickWalk(*tree, view, edit::WalkDirection::Child, false, selection);
-        return;
-    case kHide:
-        edit::HideSelected(view, selection);
-        return;
-    case kIsolate:
-        edit::IsolateSelected(*tree, view, selection);
-        return;
-    case kFreeze:
-        edit::FreezeSelected(view, selection);
-        return;
-    case kUnhideAll:
-        edit::UnhideAll(view);
-        return;
-    case kUnfreezeAll:
-        edit::UnfreezeAll(view);
         return;
     case kFrameSelection:
         overlay_.FrameSelection();
@@ -417,6 +419,10 @@ void NodeWheel::Run(Submenu from, u32 id) {
 }
 
 void NodeWheel::Build() {
+    // Cleared first, so every way out of this frame — closed, another
+    // workspace, nothing under the pointer — leaves no preview standing.
+    preview_.reset();
+    ctx_.wheelPreview = nullptr;
     ViewerApp& app = ctx_.app;
     const DocumentState& state = app.Documents().ActiveState();
     edit::EditSession* session = app.Edit().Session();
@@ -460,6 +466,7 @@ void NodeWheel::Build() {
                              io.MouseDragMaxDistanceSqr[ImGuiMouseButton_Right] <= kSlop * kSlop;
         if (!clicked && !harness)
             return;
+        centre_ = harness ? ImGui::GetMainViewport()->GetCenter() : io.MousePos;
         // §11.5: a right click ON a node acts on that node. The overlay is
         // built before the wheel, so `Hovered` is THIS frame's pick, and it is
         // blank during a drag — a right click mid-drag selects nothing.
@@ -468,8 +475,16 @@ void NodeWheel::Build() {
         // one of a dozen chosen nodes must not throw the other eleven away.
         // The ring is then chosen from the new selection, which is the point,
         // and the decision still happens exactly once, at open (W§2).
+        //
+        // Strictly it is the node under the ring's CENTRE, which is the
+        // pointer for every real right click. The harness is the one caller
+        // that opens the ring somewhere else, and a shot resting the pointer
+        // on a sector must not also have clicked the node behind that sector.
+        const f32 dx = io.MousePos.x - centre_.x;
+        const f32 dy = io.MousePos.y - centre_.y;
+        const bool atCentre = dx * dx + dy * dy <= ui::kNodeWheelDeadZone * ui::kNodeWheelDeadZone;
         const u32 under = overlay_.Hovered();
-        if (under != wem::kInvalidNode && !session->Selection().Contains(under))
+        if (atCentre && under != wem::kInvalidNode && !session->Selection().Contains(under))
             session->Selection().Set(under);
         // Which ring is decided HERE and does not change while it is up (§2).
         ring_ = session->Selection().Empty() ? Ring::Empty : Ring::Selection;
@@ -480,7 +495,9 @@ void NodeWheel::Build() {
             submenu_ = Submenu::Copy;
         if (harness && shotSubmenu_ == ShotSubmenu::Show && ring_ == Ring::Empty)
             submenu_ = Submenu::Show;
-        centre_ = harness ? ImGui::GetMainViewport()->GetCenter() : io.MousePos;
+        if (harness && shotSubmenu_ == ShotSubmenu::Pose && ring_ == Ring::Selection &&
+            !StructuralEdits())
+            submenu_ = Submenu::Pose;
         session_ = session;
         open_ = true;
         // `NoReopen` because the harness asks every frame: a window appearing
@@ -576,8 +593,9 @@ void NodeWheel::Build() {
     }
     const std::vector<WheelItem> parentItems = ItemsOf(parent);
     i32 chosen = tools::kNoSector;
+    i32 hovered = tools::kNoSector;
     if (submenu_ == Submenu::None) {
-        chosen = tools::DrawWheel(dl, centre, parentItems, parentSectors, style);
+        chosen = tools::DrawWheel(dl, centre, parentItems, parentSectors, style, &hovered);
         if (chosen != tools::kNoSector) {
             const Command& command = parent[static_cast<usize>(chosen)];
             if (command.opens != Submenu::None) {
@@ -592,7 +610,7 @@ void NodeWheel::Build() {
         tools::WheelStyle behind = style;
         behind.dimmed = true;
         tools::DrawWheel(dl, centre, parentItems, parentSectors, behind);
-        chosen = tools::DrawWheel(dl, centre, ItemsOf(child), childSectors, outer);
+        chosen = tools::DrawWheel(dl, centre, ItemsOf(child), childSectors, outer, &hovered);
         if (chosen != tools::kNoSector) {
             const Command& command = child[static_cast<usize>(chosen)];
             Run(submenu_, command.id);
@@ -603,6 +621,25 @@ void NodeWheel::Build() {
             if (!command.sticky) {
                 open_ = false;
                 ImGui::CloseCurrentPopup();
+            }
+        }
+    }
+    // §11.4: what the hovered item would do, as a speculative copy of the view
+    // and the selection. An item that opens a ring, that is refused, or that is
+    // not view-or-selection only (the command layer decides) shows nothing.
+    //
+    // The overlay is built BEFORE the wheel, so it draws this next frame: the
+    // same one-frame lag `WantCaptureMouse` and `IsOpen` already have
+    // (EDIT_MODE_DESIGN.md §7.1). Reordering the two would break the rule
+    // that the click dismissing the ring cannot also pick a marker.
+    if (open_ && hovered != tools::kNoSector && chosen == tools::kNoSector) {
+        const std::vector<Command>& over = submenu_ == Submenu::None ? parent : child;
+        if (static_cast<usize>(hovered) < over.size()) {
+            const Command& command = over[static_cast<usize>(hovered)];
+            if (command.item.enabled && command.opens == Submenu::None) {
+                preview_ = edit::PreviewCommand(*tree, MenuOf(submenu_), command.id,
+                                                session->View(), session->Selection());
+                ctx_.wheelPreview = preview_ ? &*preview_ : nullptr;
             }
         }
     }

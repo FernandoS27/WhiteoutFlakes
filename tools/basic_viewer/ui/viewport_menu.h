@@ -90,6 +90,9 @@ private:
     bool showViewCube_ = true;
     bool shotHold_ = false;
     ShotSubmenu shotSubmenu_ = ShotSubmenu::None;
+    /// The hidden-and-frozen note was clicked: open the menu on `Nodes ▸`,
+    /// once, next frame (EDIT_MODE_READABILITY_DESIGN.md §8.4).
+    bool openNodes_ = false;
 };
 
 } // namespace whiteout::flakes

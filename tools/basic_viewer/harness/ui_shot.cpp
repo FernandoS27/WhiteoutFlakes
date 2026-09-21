@@ -67,11 +67,12 @@ i32 RunUiShot(ViewerApp& app, const UiShotOptions& options) {
     // ImGui takes that as a real position — so a shot that said nothing about
     // the pointer was hovering whatever the last human hand left it over. That
     // is a capture that cannot be compared with itself.
-    const auto placePointer = [&] {
-        const ImVec2 at = options.pointer ? ImVec2(options.pointer->x, options.pointer->y)
-                                          : ImVec2(-FLT_MAX, -FLT_MAX);
-        ImGui::GetIO().AddMousePosEvent(at.x, at.y);
-    };
+    ImVec2 pointer(-FLT_MAX, -FLT_MAX);
+    if (options.drag)
+        pointer = ImVec2(options.drag->from.x, options.drag->from.y);
+    else if (options.pointer)
+        pointer = ImVec2(options.pointer->x, options.pointer->y);
+    const auto placePointer = [&] { ImGui::GetIO().AddMousePosEvent(pointer.x, pointer.y); };
 
     auto& service = app.Service();
     auto& pipeline = service.Pipeline();
@@ -93,9 +94,34 @@ i32 RunUiShot(ViewerApp& app, const UiShotOptions& options) {
     }
 
     // Whatever this panel has to do to a model that is already on the GPU
-    // (ViewerUI::EditAfterSettleForShot), and then a few frames for it to take.
+    // (ViewerUI::EditAfterSettleForShot), and then a second settle for it to
+    // take: a live-skin write is quiet at once, but an Apply rebuilds the
+    // actor, and its upload takes as long as the first one did.
     if (app.Ui().EditAfterSettleForShot(options.panel)) {
-        for (i32 i = 0; i < kQuietFrames; ++i) {
+        const auto again = std::chrono::steady_clock::now() + kSettleTimeout;
+        lastActivity = ~0ull;
+        quiet = 0;
+        while (quiet < kQuietFrames && std::chrono::steady_clock::now() < again) {
+            placePointer();
+            app.Tick(0.0f);
+            const u64 activity = service.AssetActivityCounter();
+            quiet = (activity == lastActivity && !app.Tasks().Busy()) ? quiet + 1 : 0;
+            lastActivity = activity;
+        }
+    }
+
+    // The drag, once everything it could land on is in place: down where the
+    // pointer settled — which is what made the handle under it hot — then
+    // to the end with the button held. A few frames each, because the grab is
+    // decided on the press's frame and the solve runs on the ones after.
+    if (options.drag) {
+        ImGui::GetIO().AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+        for (i32 i = 0; i < 2; ++i) {
+            placePointer();
+            app.Tick(0.0f);
+        }
+        pointer = ImVec2(options.drag->to.x, options.drag->to.y);
+        for (i32 i = 0; i < 3; ++i) {
             placePointer();
             app.Tick(0.0f);
         }

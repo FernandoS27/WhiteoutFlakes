@@ -177,6 +177,21 @@ struct RenderPipeline::Impl {
     gfx::PipelineHandle behindLinePSOGbuf_ = gfx::PipelineHandle::Invalid;
     gfx::PipelineHandle behindLinePSOSd_ = gfx::PipelineHandle::Invalid;
     gfx::Format behindLinePsoSdFormat_ = gfx::Format::Unknown;
+    // The three again with TriangleList, for `SceneOverlay::AddStroke`: a line
+    // with a width, which the hardware line cannot have
+    // (EDIT_MODE_READABILITY_DESIGN.md §7). Same shaders, same depth states.
+    gfx::PipelineHandle strokePSOHdr_ = gfx::PipelineHandle::Invalid;
+    gfx::PipelineHandle strokePSOGbuf_ = gfx::PipelineHandle::Invalid;
+    gfx::PipelineHandle strokePSOSd_ = gfx::PipelineHandle::Invalid;
+    gfx::Format strokePsoSdFormat_ = gfx::Format::Unknown;
+    gfx::PipelineHandle overlayStrokePSOHdr_ = gfx::PipelineHandle::Invalid;
+    gfx::PipelineHandle overlayStrokePSOGbuf_ = gfx::PipelineHandle::Invalid;
+    gfx::PipelineHandle overlayStrokePSOSd_ = gfx::PipelineHandle::Invalid;
+    gfx::Format overlayStrokePsoSdFormat_ = gfx::Format::Unknown;
+    gfx::PipelineHandle behindStrokePSOHdr_ = gfx::PipelineHandle::Invalid;
+    gfx::PipelineHandle behindStrokePSOGbuf_ = gfx::PipelineHandle::Invalid;
+    gfx::PipelineHandle behindStrokePSOSd_ = gfx::PipelineHandle::Invalid;
+    gfx::Format behindStrokePsoSdFormat_ = gfx::Format::Unknown;
     // One tonemap PSO per destination RTV format. Kept per format rather than
     // rebuilt on change because a host that renders thumbnails alternates
     // formats WITHIN a frame — an offscreen cell then the sRGB swap chain —

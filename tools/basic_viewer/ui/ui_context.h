@@ -15,6 +15,10 @@
 
 namespace whiteout::flakes {
 
+namespace edit {
+struct NodePose;
+struct WheelPreview;
+}
 class ViewerApp;
 
 struct UiContext {
@@ -30,6 +34,17 @@ struct UiContext {
     /// The live tint the Mesh workspace's colour and alpha drags hand their
     /// meshes to.
     LiveTint liveTint;
+    /// The node wheel's hovered item, as the frame it would make
+    /// (EDIT_MODE_READABILITY_DESIGN.md §11.4), or null. Written by the wheel,
+    /// read by the node overlay a frame later — the overlay draws first.
+    const edit::WheelPreview* wheelPreview = nullptr;
+    /// Create Key is wanted open (EDIT_MODE_READABILITY_DESIGN.md §10.7): raised
+    /// by the timeline's context menu and by the wheel's `Pose ▸`, consumed by
+    /// ViewerUI, so neither has to hold the dialog.
+    bool createKeyRequested = false;
+    /// While Create Key is up, the pose it would paste. The node overlay draws
+    /// it as a ghost of the selection's subtree, a frame later.
+    const edit::NodePose* createKeySource = nullptr;
 
     void MarkSettingsDirty() {
         settingsDirty = true;

@@ -20,15 +20,22 @@
 // (its empty ring), edit-nodes-wheel-copy (the Copy submenu over its dimmed
 // parent ring), edit-nodes-wheel-show (the Show submenu, three of its eight
 // filters off, so both states of the check pip are in one picture),
-// edit-nodes-wheel-onnode (nothing selected and --ui-shot-pointer over a node:
-// the ring the HOVER earns, EDIT_MODE_WHEEL_PLAN.md §11.5),
+// edit-nodes-wheel-onnode (nothing selected, and --ui-shot-pointer on a node at
+// the ring's centre, which the harness puts mid-view — 640 400 lands on the
+// footman's torso: the ring the node under a right click earns, §11.5),
 // edit-nodes-frozen (a rig with some nodes hidden and some
-// frozen grey, both marked in Select from List),
+// frozen grey, both marked in Select from List), edit-nodes-gizmo-drag (the
+// Move gizmo with a 5-unit snap, for --ui-shot-drag on one of its handles),
 // edit-materials,
 // edit-materials-hd, edit-materials-textures, edit-materials-delete,
 // edit-materials-library, edit-materials-options, edit-materials-layer,
 // edit-materials-layer-crystal, edit-materials-layer-sd-on-hd, edit-anim (with
-// the Rotate gizmo), edit-anim-start, edit-anim-keys (columns selected, the
+// the Rotate gizmo), edit-anim-new (Manage Animations' New, on "Start from pose
+// of"), edit-anim-createkey (Create Key over the busiest node,
+// Mirror on), edit-anim-chain (the Chain tool on the first bone with a
+// chain above it, for --ui-shot-drag), edit-anim-wheel-pose (the wheel's Pose submenu, in the
+// slot Copy takes in Nodes), edit-anim-trail (Attack or Walk, its busiest node and
+// that node's parent selected: two motion trails), edit-anim-start, edit-anim-keys (columns selected, the
 // context menu open), edit-anim-keyprops (Key Properties on a TCB key),
 // edit-anim-dialog, edit-anim-empty (a model with no animations), edit-anim-panel
 // (the right panel on the first light, or on the busiest bone of a model with
@@ -55,6 +62,10 @@
 // `--ui-shot-pointer <x> <y>` puts a pointer in the picture. A capture has no
 // mouse of its own — the window is never focused, so the backend posts no
 // position — which is why a hover was never shootable; this posts one.
+//
+// `--ui-shot-drag <x0> <y0> <x1> <y1>` holds a left drag: the pointer settles
+// at the first point, the button goes down there, the pointer moves to the
+// second, and the frame is taken with the button still held.
 //
 // Left out, the harness posts the pointer OFF the world instead of posting
 // nothing. Where the operator's hand left the real mouse is not an input to a
@@ -84,10 +95,20 @@ struct UiShotPointer {
     f32 y = 0.0f;
 };
 
+/// A left drag held in the picture: pressed at the first point once the scene
+/// has settled, moved to the second with the button still down, and captured
+/// there — the only moment a drag's own feedback is on screen.
+struct UiShotDrag {
+    UiShotPointer from;
+    UiShotPointer to;
+};
+
 struct UiShotOptions {
     std::filesystem::path out;
     std::string panel = "main";
     std::optional<UiShotPointer> pointer;
+    /// Takes the place of @ref pointer when both are given.
+    std::optional<UiShotDrag> drag;
 };
 
 /// Opens the panel, settles, captures one frame and writes it. Returns 0 on

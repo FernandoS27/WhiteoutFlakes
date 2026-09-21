@@ -271,6 +271,29 @@ void SkinPanel::BuildWeights() {
 }
 
 void SkinPanel::BuildStatus() {
+    // How the last Heat or Geodesic run ended (§8.1): a cancelled or refused
+    // run wrote nothing, and this line is the only place that says so.
+    using Outcome = SkinOverlay::GenerateStatus::Outcome;
+    const SkinOverlay::GenerateStatus& run = overlay_.LastGenerate();
+    const char* method = T(run.method == edit::SkinGenerator::Heat ? "skin.generate.heat"
+                                                                   : "skin.generate.geodesic");
+    switch (run.outcome) {
+    case Outcome::Written:
+        ImGui::TextDisabled(T("skin.generate.done"), method, run.seconds, run.unreached);
+        break;
+    case Outcome::Cancelled:
+        ImGui::TextDisabled(T("skin.generate.cancelled"), method);
+        break;
+    case Outcome::Stale:
+        ImGui::TextDisabled(T("skin.generate.stale"), method);
+        break;
+    case Outcome::Failed:
+        ImGui::TextDisabled(T("skin.generate.failed"), method);
+        break;
+    case Outcome::None:
+        break;
+    }
+
     const wem::skinning::SkinResult& result = overlay_.LastResult();
     if (result.changed == 0 && result.locked == 0 && result.refused == 0)
         return;

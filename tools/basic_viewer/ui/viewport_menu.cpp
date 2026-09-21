@@ -195,7 +195,37 @@ void ViewportMenu::Build() {
     if (visible) {
         const bool open = LabelButton(LabelText(), ImGui::IsPopupOpen(kPopupId));
         const ui::PopupAnchor anchor = ui::ItemPopupAnchor();
-        if (open)
+        // §8.4: a rig with a hole in it says so. Hidden and frozen are view
+        // state that outlives the moment it was set, and a user who hid a chain
+        // and came back to the tab otherwise sees a skeleton with a limb gone
+        // and nothing saying why. Only when there is something to say; a click
+        // opens the menu on the place that undoes it.
+        if (const edit::EditSession* session = NodesShown()) {
+            const edit::NodeViewOptions& nodeView = session->View();
+            const usize hidden = nodeView.hidden.Count();
+            const usize frozen = nodeView.frozen.Count();
+            if (hidden != 0 || frozen != 0) {
+                char note[128];
+                if (hidden != 0 && frozen != 0)
+                    std::snprintf(note, sizeof(note), i18n::tr("viewport.nodes_note.both"),
+                                  static_cast<int>(hidden), static_cast<int>(frozen));
+                else if (hidden != 0)
+                    std::snprintf(note, sizeof(note), i18n::tr("viewport.nodes_note.hidden"),
+                                  static_cast<int>(hidden));
+                else
+                    std::snprintf(note, sizeof(note), i18n::tr("viewport.nodes_note.frozen"),
+                                  static_cast<int>(frozen));
+                ImGui::SameLine();
+                ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetColorU32(ImGuiCol_TextDisabled));
+                ImGui::PushStyleColor(ImGuiCol_Button, ToU32(ui::kViewportLabelPlate));
+                if (ImGui::Button(note))
+                    openNodes_ = true;
+                ImGui::PopStyleColor(2);
+                if (ImGui::IsItemHovered())
+                    ImGui::SetTooltip("%s", i18n::tr("viewport.nodes_note.tip"));
+            }
+        }
+        if (open || openNodes_)
             ImGui::OpenPopup(kPopupId);
         if (shotHold_)
             ImGui::OpenPopup(kPopupId, ImGuiPopupFlags_NoReopen);
@@ -236,8 +266,9 @@ void ViewportMenu::BuildItems() {
         ImGui::EndMenu();
     }
     if (NodesShown()) {
-        if (shotSubmenu_ == ShotSubmenu::Nodes)
+        if (shotSubmenu_ == ShotSubmenu::Nodes || openNodes_)
             ImGui::OpenPopup(i18n::tr("viewport.nodes"), ImGuiPopupFlags_NoReopen);
+        openNodes_ = false;
         if (ImGui::BeginMenu(i18n::tr("viewport.nodes"))) {
             BuildNodes();
             ImGui::EndMenu();

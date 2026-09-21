@@ -12,6 +12,7 @@
 
 #include "edit/node_commands.h"
 #include "edit/node_emphasis.h"
+#include "edit/wheel_commands.h"
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -377,6 +378,9 @@ struct ViewFields {
     u8 hierarchyRadius;
     edit::NodeDetail detail;
     bool dimUnrelated, isolateFocus;
+    bool motionTrail;
+    u8 ghostPoses;
+    bool channelPips, keyedRing;
     std::vector<u32> hidden, frozen;
 
     bool operator==(const ViewFields&) const = default;
@@ -388,7 +392,8 @@ ViewFields Fields(const edit::NodeViewOptions& v) {
                       v.showEvents,  v.showCollision, v.showLabels,
                       v.depth,       v.markerScale,  v.hierarchyRadius,
                       v.detail,      v.dimUnrelated, v.isolateFocus,
-                      v.hidden.Items(), v.frozen.Items()};
+                      v.motionTrail, v.ghostPoses,   v.channelPips,
+                      v.keyedRing,   v.hidden.Items(), v.frozen.Items()};
 }
 
 } // namespace
@@ -447,6 +452,14 @@ TEST_CASE("the view setters are one chokepoint for three surfaces", "[commands]"
          [](ViewFields& f) { f.dimUnrelated = false; });
     only([](edit::NodeViewOptions& v) { edit::SetIsolateFocus(v, true); },
          [](ViewFields& f) { f.isolateFocus = true; });
+    only([](edit::NodeViewOptions& v) { edit::SetMotionTrail(v, false); },
+         [](ViewFields& f) { f.motionTrail = false; });
+    only([](edit::NodeViewOptions& v) { edit::SetGhostPoses(v, 9); },
+         [](ViewFields& f) { f.ghostPoses = edit::kMaxGhostPoses; });
+    only([](edit::NodeViewOptions& v) { edit::SetChannelPips(v, false); },
+         [](ViewFields& f) { f.channelPips = false; });
+    only([](edit::NodeViewOptions& v) { edit::SetKeyedRing(v, false); },
+         [](ViewFields& f) { f.keyedRing = false; });
 
     // Both toggles are written as a value, not flipped, so the menu row, the
     // wheel row and a held key can each say what they mean rather than each
@@ -457,4 +470,125 @@ TEST_CASE("the view setters are one chokepoint for three surfaces", "[commands]"
     CHECK(toggles.isolateFocus);
     edit::SetIsolateFocus(toggles, false);
     CHECK_FALSE(toggles.isolateFocus);
+}
+
+// ---- G-W3: the wheel's preview (EDIT_MODE_READABILITY_DESIGN.md §11.4) ------
+
+namespace {
+
+std::vector<edit::NodeEmphasis> Tiers(const wem::NodeTree& tree, const edit::NodeViewOptions& view,
+                                      const edit::NodeSelection& selection) {
+    std::vector<edit::NodeEmphasis> tiers;
+    edit::ComputeEmphasis(tree, selection, wem::kInvalidNode, view, &tiers);
+    return tiers;
+}
+
+} // namespace
+
+TEST_CASE("a preview is the frame firing would make, and it writes nothing", "[commands]") {
+    // The overlay draws a preview by running `ComputeEmphasis` over the
+    // speculative view and selection. That is only honest if they are what
+    // the click would leave behind — so the preview and the fire go through
+    // one function, and this holds them to each other command by command.
+    const wem::NodeTree tree = BuildTree();
+    using edit::wheel::Menu;
+    struct Case {
+        Menu menu;
+        u32 id;
+        const char* name;
+    };
+    const Case cases[] = {
+        {Menu::Ring, edit::wheel::kExpandChain, "Expand Chain"},
+        {Menu::Ring, edit::wheel::kSelectSubtree, "Select Subtree"},
+        {Menu::Ring, edit::wheel::kSelectInverse, "Select Inverse"},
+        {Menu::Ring, edit::wheel::kSelectParent, "Select Parent"},
+        {Menu::Ring, edit::wheel::kHide, "Hide"},
+        {Menu::Ring, edit::wheel::kIsolate, "Isolate"},
+        {Menu::Ring, edit::wheel::kFreeze, "Freeze"},
+        {Menu::SelectByKind, static_cast<u32>(edit::NodeKindGroup::Helpers), "by Kind"},
+        {Menu::Show, static_cast<u32>(edit::NodeKindGroup::Bones), "Show Bones"},
+        {Menu::Show, edit::wheel::kShowDepthXray, "Show X-Ray"},
+        {Menu::Show, edit::wheel::kShowFocus, "Show Focus"},
+        {Menu::Show, edit::wheel::kShowHierarchy0 + 2, "Show Hierarchy 2"},
+    };
+    for (const Case& c : cases) {
+        INFO(c.name);
+        edit::NodeViewOptions view;
+        view.frozen.Add(9);
+        edit::NodeSelection selection;
+        selection.Set(3);
+        const ViewFields viewBefore = Fields(view);
+        const std::vector<u32> selectionBefore = selection.Nodes();
+
+        const std::optional<edit::WheelPreview> preview =
+            edit::PreviewCommand(tree, c.menu, c.id, view, selection);
+        REQUIRE(preview);
+        // Nothing written: the pointer can leave the sector with nothing to undo.
+        CHECK(Fields(view) == viewBefore);
+        CHECK(selection.Nodes() == selectionBefore);
+
+        // And what it shows is what the click leaves.
+        REQUIRE(edit::ApplyViewCommand(tree, c.menu, c.id, view, selection));
+        CHECK(Fields(preview->view) == Fields(view));
+        CHECK(preview->selection.Nodes() == selection.Nodes());
+        CHECK(Tiers(tree, preview->view, preview->selection) == Tiers(tree, view, selection));
+    }
+}
+
+TEST_CASE("only the view and the selection preview", "[commands]") {
+    // The rule is one line — a sector previews exactly when firing it changes
+    // only view state or the selection — and this is the list it produces, so
+    // a command added later has to be put on it deliberately rather than
+    // joining it because a switch fell through the wrong way.
+    const wem::NodeTree tree = BuildTree();
+    using namespace edit::wheel;
+    edit::NodeViewOptions view;
+    edit::NodeSelection selection;
+    selection.Set(3);
+
+    std::vector<u32> previews;
+    for (u32 id = 0; id < kCommandCount; ++id)
+        if (edit::PreviewCommand(tree, Menu::Ring, id, view, selection))
+            previews.push_back(id);
+    CHECK(previews == std::vector<u32>{kExpandChain, kSelectSubtree, kSelectInverse, kSelectAll,
+                                       kSelectNone, kSelectParent, kSelectChild, kHide, kIsolate,
+                                       kFreeze, kUnhideAll, kUnfreezeAll});
+
+    // What writes the document, arms a tool, opens a window or moves the
+    // camera, by name — the half a preview would be a lie about.
+    for (const u32 never : {kCopyPlain, kCopyMirrorY, kDelete, kLink, kUnlink, kSelectList,
+                            kFrameSelection, kFrameAll})
+        CHECK_FALSE(edit::PreviewCommand(tree, Menu::Ring, never, view, selection));
+    // Copy's mirrors and Create's tools share ids with the ring; the menu is
+    // what says they are not the ring's.
+    for (u32 id = 0; id < 4; ++id) {
+        CHECK_FALSE(edit::PreviewCommand(tree, Menu::Copy, id, view, selection));
+        CHECK_FALSE(edit::PreviewCommand(tree, Menu::Create, id, view, selection));
+    }
+
+    // Every row of Show and Select by Kind is a view or a selection, and the
+    // id one past each list is nothing at all.
+    for (u32 id = 0; id < kShowRowEnd; ++id)
+        CHECK(edit::PreviewCommand(tree, Menu::Show, id, view, selection));
+    CHECK_FALSE(edit::PreviewCommand(tree, Menu::Show, kShowRowEnd, view, selection));
+    const u32 groups = static_cast<u32>(edit::NodeKindGroup::Count);
+    for (u32 id = 0; id < groups; ++id)
+        CHECK(edit::PreviewCommand(tree, Menu::SelectByKind, id, view, selection));
+    CHECK_FALSE(edit::PreviewCommand(tree, Menu::SelectByKind, groups, view, selection));
+
+    // The Animations workspace's two (§11.2): every posing aid is view state
+    // and previews — point at Ghost Poses: 2 and they are drawn — and nothing
+    // of Pose does, which keys, pastes, deletes, copies or opens a dialog.
+    for (u32 id = 0; id < kAnimateCommandCount; ++id)
+        CHECK(edit::PreviewCommand(tree, Menu::Animate, id, view, selection));
+    CHECK_FALSE(edit::PreviewCommand(tree, Menu::Animate, kAnimateCommandCount, view, selection));
+    for (u32 id = 0; id <= kPoseCommandCount; ++id)
+        CHECK_FALSE(edit::PreviewCommand(tree, Menu::Pose, id, view, selection));
+    // And the ghost rows are a radio, not three switches.
+    const std::optional<edit::WheelPreview> two =
+        edit::PreviewCommand(tree, Menu::Animate, kAnimateGhosts2, view, selection);
+    REQUIRE(two);
+    CHECK(two->view.ghostPoses == 2);
+    CHECK(edit::PreviewCommand(tree, Menu::Animate, kAnimateGhosts0, two->view, selection)
+              ->view.ghostPoses == 0);
 }

@@ -105,10 +105,19 @@ void ApplyImGuiTheme() {
     c[ImGuiCol_ModalWindowDimBg] = ImVec4(0.8f, 0.8f, 0.8f, 0.35f);
 }
 
+namespace {
+float s_dpiScale = 1.0f;
+}
+
+float ImGuiDpiScale() {
+    return s_dpiScale;
+}
+
 void ApplyImGuiDpiScale(float scale, const std::string& fontsDir,
                         const std::string& extraGlyphText) {
     if (scale <= 0.0f)
         scale = 1.0f;
+    s_dpiScale = scale;
     ImGuiIO& io = ImGui::GetIO();
     ImGuiStyle& style = ImGui::GetStyle();
     // Bake the font *at* the monitor's pixel density. style.FontScaleDpi

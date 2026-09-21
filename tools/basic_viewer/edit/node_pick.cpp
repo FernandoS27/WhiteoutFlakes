@@ -72,7 +72,7 @@ LineHit NearestBody(std::span<const PickSegment> bodies, ImVec2 at, f32 radius) 
         return best;
     for (const PickSegment& edge : bodies) {
         const f32 d = DistanceToSegment(at, edge.a, edge.b);
-        if (d > radius)
+        if (d > std::max(radius, edge.radius))
             continue;
         if (best.node == kNoPick || d < best.distance)
             best = {edge.node, d};

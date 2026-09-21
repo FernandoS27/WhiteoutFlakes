@@ -709,6 +709,10 @@ void AnimationTimeline::BuildContextMenu(edit::EditSession& session) {
 
     if (ImGui::MenuItem(i18n::tr("timeline.delete_keys"), "Del", false, !timeline.keys.empty()))
         EraseSelectedKeys();
+    // §10.7: a pose from anywhere to here, from the strip it lands on.
+    if (ImGui::MenuItem(i18n::tr("timeline.create_key"), nullptr, false,
+                        !session.Selection().Empty()))
+        ctx_.createKeyRequested = true;
     if (menuOnColumn_) {
         const std::vector<edit::KeyRef> keys = KeysIn(session, std::span<const u32>(&menuMs_, 1));
         // One entry per key in the column, each opening that key (§6.7).

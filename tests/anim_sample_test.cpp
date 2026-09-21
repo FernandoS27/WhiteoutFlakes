@@ -733,6 +733,8 @@ mdx::Model EveryTrack() {
     light.ambientColorTracks = Keys<Vector3f>(lin, kAB, v3(140));
     light.ambientIntensityTracks = Keys<f32>(lin, kAB, f(150, 0.5f));
     light.attenuationStartTracks = Keys<f32>(lin, kAB, f(155, 50.0f));
+    light.quadraticFalloff = 0.002f;
+    light.quadraticFalloffTracks = Keys<f32>(lin, kAB, f(157, 0.001f));
     light.visibilityTracks = Keys<f32>(step, kAB, [](usize) { return 1.0f; });
     model.lights.push_back(light);
 
@@ -798,6 +800,24 @@ mdx::Model EveryTrack() {
     ribbon.textureSlotTracks = Keys<u32>(step, kAB, [](usize k) { return static_cast<u32>(k % 4); });
     ribbon.visibilityTracks = visibility();
     model.ribbonEmitters.push_back(ribbon);
+
+    // Every multiplier keyed, the colour included: a KPPC key is stored blue
+    // first like KRCO's, and the renderer has to read it that way to agree.
+    mdx::CornEmitter corn;
+    corn.node = node("corn");
+    corn.lifeSpan = 1.5f;
+    corn.emissionRate = 0.75f;
+    corn.speed = 2.0f;
+    corn.color = Vector3f{0.9f, 0.6f, 0.3f};
+    corn.alpha = 0.8f;
+    corn.path = "fx/corn.pkb";
+    corn.lifeSpanTracks = Keys<f32>(lin, kAB, f(250, 1.0f));
+    corn.emissionRateTracks = Keys<f32>(hermite, kAB, f(255, 1.0f));
+    corn.speedTracks = Keys<f32>(lin, kAB, f(260, 2.0f));
+    corn.alphaTracks = Keys<f32>(lin, kAB, f(265, 0.5f));
+    corn.colorTracks = Keys<Vector3f>(lin, kAB, v3(270));
+    corn.visibilityTracks = visibility();
+    model.cornEmitters.push_back(corn);
     return model;
 }
 
@@ -913,7 +933,9 @@ Expect Renderer(const RendererView& view, const edit::TrackRow& row) {
                 return Of(ls.ambientColor, Expect::Clamp::Unit);
             if (t.channel == Channel::Intensity && t.sub == 1)
                 return Of({ls.ambIntensity}, Expect::Clamp::Floor0);
-            return {}; // Attenuation: neither the game nor the renderer animates it.
+            // Attenuation, and 3.0's shadow range and falloff: neither the game
+            // nor the renderer animates them.
+            return {};
         }
         if (const i32 i = RecordOf(view.exported.attachments, objectId); i >= 0) {
             if (t.channel == Channel::Visibility)
@@ -959,6 +981,22 @@ Expect Renderer(const RendererView& view, const edit::TrackRow& row) {
             case Channel::EmitterProperty:
                 return static_cast<PR>(property) == PR::HeightAbove ? Of({rs.above}) : Of({rs.below});
             default: return {};
+            }
+        }
+        if (const i32 i = RecordOf(view.exported.cornEmitters, objectId); i >= 0) {
+            const FrameState::CornFrameState& cs = fs.cornStates[static_cast<usize>(i)];
+            using PC = wem::Wc3CornProperty;
+            switch (t.channel) {
+            case Channel::Color: return Of(Vector3f{cs.color.x, cs.color.y, cs.color.z});
+            case Channel::Alpha: return Of({cs.color.w});
+            case Channel::EmitterProperty:
+                switch (static_cast<PC>(property)) {
+                case PC::Lifespan: return Of({cs.lifeSpanMul});
+                case PC::EmissionRate: return Of({cs.emissionRateMul});
+                case PC::Speed: return Of({cs.speedMul});
+                default: return {};
+                }
+            default: return {}; // KPPV: the renderer gates a CORN on its bone chain alone.
             }
         }
         return {};
@@ -1205,12 +1243,13 @@ TEST_CASE("every track samples as the renderer plays it keyed and at rest", "[an
         std::cout << "  " << line << std::endl;
     CHECK(tally.misses == 0u);
     // Every kind of row reached: the light's four, both emitters', the
-    // ribbon's, the layers', the fresnel's, the texture animation's and the
-    // geosets'.
+    // ribbon's, the PopcornFX emitter's (its lifespan: no other row the
+    // renderer reports is one), the layers', the fresnel's, the texture
+    // animation's and the geosets'.
     for (const char* key : {"edit.panel.color", "edit.panel.intensity", "track.ambient_color",
                             "track.ambient_intensity", "edit.field.emission_rate", "edit.field.longitude",
                             "edit.field.variation", "edit.field.height_above", "edit.field.texture_slot",
-                            "track.alpha", "track.texture", "track.emissive", "track.fresnel_color",
+                            "edit.field.lifespan", "track.alpha", "track.texture", "track.emissive", "track.fresnel_color",
                             "track.fresnel_team", "track.uv_rotation", "track.color", "track.visibility"}) {
         INFO(key);
         CHECK(tally.byRow[key] > 0u);

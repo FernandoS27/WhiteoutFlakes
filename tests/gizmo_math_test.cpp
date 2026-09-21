@@ -20,6 +20,7 @@
 // ============================================================================
 
 #include "camera_project.h"
+#include "imgui_gizmo.h"
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -193,6 +194,37 @@ TEST_CASE("snapping quantises the delta and not the result", "[gizmo]") {
     // Off is off, at zero and below.
     CHECK(tools::SnapDelta(1.234f, 0.0f) == Catch::Approx(1.234f));
     CHECK(tools::SnapDelta(1.234f, -1.0f) == Catch::Approx(1.234f));
+}
+
+TEST_CASE("a rotate ring's far half is not there to be grabbed", "[gizmo]") {
+    // G-R6, EDIT_MODE_READABILITY_DESIGN.md §9. The draw culled the back half
+    // of every ring and the hit test walked all 72 segments, so the far side
+    // was invisible AND grabbable: the pointer landed on nothing and the click
+    // turned the node about an axis nobody aimed at. Both now read this.
+    const Vector3f origin{0, 0, 0};
+    const Vector3f eye{0, -10, 0};
+
+    // A ring about Z, lying in XY, seen from -Y: the half toward the eye is
+    // the one drawn, and the one that can be picked.
+    CHECK(tools::RingPointFacesEye(Vector3f{0, -1, 0}, origin, eye));
+    CHECK_FALSE(tools::RingPointFacesEye(Vector3f{0, 1, 0}, origin, eye));
+
+    // The SAME screen point can be either: from straight above, the near and
+    // far points of a ring about X overlap exactly, and only the near one is
+    // real. A hit test that measured screen distance alone could not tell.
+    const Vector3f above{0, 0, 10};
+    CHECK(tools::RingPointFacesEye(Vector3f{0, 0, 1}, origin, above));
+    CHECK_FALSE(tools::RingPointFacesEye(Vector3f{0, 0, -1}, origin, above));
+
+    // Perspective moves the silhouette toward the eye: a point square to the
+    // view direction is already just past it, so it is not offered.
+    CHECK_FALSE(tools::RingPointFacesEye(Vector3f{1, 0, 0}, origin, eye));
+    CHECK(tools::RingPointFacesEye(Vector3f{1, -0.2f, 0}.normalized(), origin, eye));
+
+    // And it is the ring's own centre that decides, not the world's.
+    const Vector3f moved{5, 5, 5};
+    CHECK(tools::RingPointFacesEye(moved + Vector3f{0, -1, 0}, moved, moved + eye));
+    CHECK_FALSE(tools::RingPointFacesEye(moved + Vector3f{0, 1, 0}, moved, moved + eye));
 }
 
 TEST_CASE("distance to a segment clamps at both ends", "[gizmo]") {

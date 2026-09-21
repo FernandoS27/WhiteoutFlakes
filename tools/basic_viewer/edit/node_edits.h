@@ -245,23 +245,54 @@ std::string UniqueNodeName(const wem::NodeTree& tree, std::string_view stem);
 /// disagree about what "Y" means.
 using MirrorAxis = wem::skinning::MirrorAxis;
 
-/// Some nodes copied and appended (EDIT_MODE_WHEEL_PLAN.md §4.6).
+/// A copy's sub-track, and where it was appended: the clip, and the container
+/// its source's sub-track is in.
+struct CopiedTrack {
+    u32 clip = wem::kInvalidIndex;
+    u32 container = 0;
+    wem::SubTrack track;
+};
+
+/// A copy's event, and the clip it was appended to.
+struct CopiedEvent {
+    u32 clip = wem::kInvalidIndex;
+    wem::ClipEvent event;
+};
+
+/// Some nodes copied and appended (EDIT_MODE_WHEEL_PLAN.md §4.6), with their
+/// animation (W6).
 ///
 /// `NodeAddEdit`'s invariant, over N nodes at once: an append renumbers
 /// nothing, so the inverse is "erase the last N" and no §10.6 referencer has to
 /// be walked. Valid only while the copies are still last, which the journal
 /// guarantees by stepping in order.
+///
+/// The animation is recorded the same way, as what was APPENDED: channels to
+/// the model's table, each sub-track to the end of its container, each event to
+/// the end of its clip. Undo trims every list back and redo appends again, in
+/// order. It is not an `AnimEdit`, whose diff reads container 0 alone: a copy
+/// has to land in whichever container its source's keys are in.
 struct NodeCopyEdit {
     u32 first = wem::kInvalidNode;
     std::vector<wem::Node> nodes; ///< In the order they were appended.
+    std::vector<wem::AnimChannel> channels;
+    std::vector<CopiedTrack> tracks;
+    std::vector<CopiedEvent> events;
 
     bool empty() const {
         return nodes.empty();
     }
+    /// Whether it wrote outside the tree, which the tree-only overloads of
+    /// `Undo` and `Redo` then refuse to half-step.
+    bool Animated() const {
+        return !channels.empty() || !events.empty();
+    }
 };
 
 /// Copy exactly @p nodes — not their subtrees — and append the copies, in
-/// ascending source order so "parents precede children" holds for free (§4.1).
+/// ascending source order, so they keep the order the sources had (§4.1). The
+/// mirrored locals are solved parents first all the same: an `.mdx` import
+/// numbers bones ahead of the helpers they hang from.
 ///
 /// A copy whose source's parent was also copied hangs off THAT copy; one whose
 /// parent was not copied keeps the original parent. That is what makes a
@@ -276,11 +307,36 @@ struct NodeCopyEdit {
 /// Model-space payload values — a collision sphere's centre, a collision box's
 /// corners, a camera's target — ride the mirror; sizes about the node do not.
 ///
-/// The copies carry no skin weights (nothing is bound to a bone that did not
-/// exist) and, in this landing, no animation channels.
+/// The copies carry no skin weights: nothing is bound to a bone that did not
+/// exist.
 ///
 /// Empty when @p nodes names nothing that exists.
 NodeCopyEdit CopyNodes(wem::NodeTree& tree, const std::vector<u32>& nodes,
+                       std::optional<MirrorAxis> mirror);
+
+/// The same on model @p model of @p document, and the copies ANIMATED
+/// (EDIT_MODE_WHEEL_PLAN.md W6): every channel that targets a copied node is
+/// cloned under a new id, its sub-tracks go into every clip and container its
+/// source's are in, and an event at a copied node fires at the copy too.
+///
+/// Mirrored, the keys go through the reflection with the node. What that means
+/// depends on what a channel holds (`RigConvention`):
+///
+/// - **PivotRelative** (MDX, `.m2`): a transform channel is an OFFSET from the
+///   rest, applied about the pivot. The reflection of that motion is the
+///   reflected offset about the reflected pivot, whatever the parent is, so each
+///   key goes through `MirroredTransform`'s rule and nothing else.
+/// - **ExplicitBind** (`.m3`, D3): a channel is the whole local. A copy under a
+///   copy is under a reflected frame and takes the same rule; a copy left under
+///   a parent that was NOT copied also takes the fixed correction its rest local
+///   was solved with, `parent⁻¹ ∘ mirror(parent)`.
+///
+/// A Hermite derivative is carried by the linear part alone; a Bezier control
+/// value, a rotation's squad points and the channel's `initValue` go the way a
+/// value does. Both maps are isometries of the quaternion, so a rotation track
+/// that was in one hemisphere stays in one. Every other channel is copied as
+/// it is.
+NodeCopyEdit CopyNodes(wem::Document& document, u32 model, const std::vector<u32>& nodes,
                        std::optional<MirrorAxis> mirror);
 
 /// @p transform reflected across the plane whose normal is axis @p axis, on the
@@ -289,8 +345,8 @@ wem::Transform MirroredTransform(const wem::Transform& transform, MirrorAxis axi
 
 /// The kinds the Create tab offers for @p profile: what the profile carries,
 /// minus the generic emitter kinds wherever the game runs a system of its own.
-/// A generic emitter names an effect file WEM does not hold (Reforged imports
-/// its PopcornFX emitters as one), so made by hand it is an emitter of nothing.
+/// A generic emitter is a name and a node, so made by hand it is an emitter of
+/// nothing; a Warcraft III PopcornFX emitter is `Wc3CornEmitter`.
 bool CreatableNodeKind(wem::ProfileId profile, wem::NodeKind kind);
 
 // ---- Removal ----------------------------------------------------------------
@@ -409,6 +465,8 @@ void Undo(wem::NodeTree& tree, const NodePropsEdit& edit);
 void Redo(wem::NodeTree& tree, const NodePropsEdit& edit);
 void Undo(wem::NodeTree& tree, const NodeAddEdit& edit);
 void Redo(wem::NodeTree& tree, const NodeAddEdit& edit);
+/// A copy that carried animation is left alone here, for the reason a removal
+/// has no tree overload at all.
 void Undo(wem::NodeTree& tree, const NodeCopyEdit& edit);
 void Redo(wem::NodeTree& tree, const NodeCopyEdit& edit);
 

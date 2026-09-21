@@ -170,6 +170,11 @@ public:
     /// hidden by the model instead of nothing. It cannot double-draw what
     /// `CurrentLinePSO` drew: `Greater` is false at the depth that pass wrote.
     gfx::PipelineHandle CurrentBehindLinePSO() const;
+    /// @brief The three above with `TriangleList`: what draws a
+    ///        `SceneOverlay` stroke, under the matching depth test.
+    gfx::PipelineHandle CurrentStrokePSO() const;
+    gfx::PipelineHandle CurrentOverlayStrokePSO() const;
+    gfx::PipelineHandle CurrentBehindStrokePSO() const;
     gfx::Format SceneTargetFormat() const;
 
     /// @brief The colour format a target must have to be the destination of
@@ -333,12 +338,15 @@ private:
     friend class GeosetPassBls;
     friend class GeosetPassHd;
 
-    // Shared body of the three CurrentXLinePSO getters.
+    // Shared body of the three CurrentXLinePSO getters, and of the three
+    // stroke ones, which differ only in @p topology.
     gfx::PipelineHandle LinePSO(bool depthTest, gfx::PipelineHandle hdrPso,
                                 gfx::PipelineHandle& gbufPso, gfx::PipelineHandle& sdPso,
                                 gfx::Format& sdFormat,
                                 gfx::CompareOp compare = gfx::CompareOp::LessEqual,
-                                bool depthWrite = true) const;
+                                bool depthWrite = true,
+                                gfx::PrimitiveTopology topology =
+                                    gfx::PrimitiveTopology::LineList) const;
 
     // Lazily builds every profile, then picks: the scene's product first, and
     // only the WC3 pair reads @p mode. ActiveProfile and LoadTimeProfile differ

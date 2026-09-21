@@ -44,9 +44,13 @@ struct GizmoFrame {
 
 struct GizmoOptions {
     GizmoMode mode = GizmoMode::Move;
-    /// Radius the handles are drawn at, whatever the zoom. Already DPI-scaled
-    /// by the caller, as every other pixel constant in the host is.
+    /// Radius the handles are drawn at, whatever the zoom, at 100 % display
+    /// scale. The widget multiplies it by @ref dpiScale itself.
     f32 pixelRadius = 110.0f;
+    /// The display's scale, applied to the radius, the pick tolerances and
+    /// every stroke TOGETHER — a handle drawn twice as large with a pick area
+    /// that stayed put would be a handle that looks grabbable and is not.
+    f32 dpiScale = 1.0f;
     /// Quantise the DELTA, never the result (§8.3). Zero is off.
     f32 translateSnap = 0.0f;
     f32 rotateSnapRad = 0.0f;
@@ -86,6 +90,14 @@ struct GizmoResult {
     /// reach. Never zero or negative.
     Vector3f scale{1, 1, 1};
 };
+
+/// Whether a point of a rotate ring faces the eye, for a ring centred at
+/// @p origin. The draw culls a ring's back half with this and the hit test
+/// skips the same half: a far segment that is invisible and grabbable starts a
+/// rotation about an axis the user did not aim at
+/// (EDIT_MODE_READABILITY_DESIGN.md §9). Free so a test can drive it with no
+/// ImGui context, as `SectorAt` is.
+bool RingPointFacesEye(const Vector3f& point, const Vector3f& origin, const Vector3f& eye);
 
 /// Draw @p frame's gizmo into @p dl and run one frame of interaction.
 GizmoResult DrawGizmo(ImDrawList* dl, const CameraProjection& camera, const GizmoFrame& frame,

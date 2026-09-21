@@ -18,6 +18,9 @@
 // Device-free.
 // ============================================================================
 
+#include "edit/anim_chain.h"
+#include "edit/anim_pose.h"
+#include "edit/ik_solve.h"
 #include "edit/anim_curves.h"
 #include "edit/anim_edits.h"
 #include "edit/anim_sample.h"
@@ -37,6 +40,7 @@
 #include <functional>
 #include <iterator>
 #include <map>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -837,6 +841,322 @@ TEST_CASE("Bezier is refused for a rotation and None for a transform", "[anim][a
 // P3's check by hand, on shipped content: the footman's head turned at 0.5 s
 // in Stand, saved as .mdx and reopened
 // ---------------------------------------------------------------------------
+
+TEST_CASE("a chain drag's two keys put the tip where the solve said", "[anim][a5]") {
+    // G-A4's last line: the turns written as ordinary rotation keys and posed
+    // again through `PoseNodes` land the tip on the target — the whole chain
+    // from the solve through `SolveKey` and `WriteKey` back to the picture.
+    // The root carries a scale (1.5 to 1.2 over Walk), so A§5.1's nearest
+    // rotation is exercised over two joints rather than assumed.
+    edit::EditSession session = Session();
+    wem::Document& document = session.Document();
+    const u32 walk = ClipNamed(document, "Walk");
+    const u32 root = NodeNamed(document, "root");
+    const u32 plain = NodeNamed(document, "plain");
+    const u32 tip = NodeNamed(document, "grandchild");
+    const edit::PoseTime when{walk, 300, 300};
+    const edit::NodePose before = edit::PoseNodes(document, 0, when);
+    const Vector3f r = Origin(before.frame[root]);
+    const Vector3f m = Origin(before.frame[plain]);
+    const Vector3f t = Origin(before.frame[tip]);
+    // A fifth of the way in toward the root and a little aside: inside the
+    // chain's reach, so the solve's answer IS the target. (This rig is nearly
+    // straight, and a target pushed outward would be clamped short of it.)
+    const Vector3f target = t + (r - t) * 0.2f + Vector3f{1.5f, -1.0f, 0.5f};
+    const edit::TwoBoneSolve solve = edit::SolveTwoBone(r, m, t, target);
+    REQUIRE(solve.ok);
+    REQUIRE((solve.tip - target).length() < 1e-3f);
+
+    const edit::KeyDrag drag = edit::BeginKeyDrag(document, 0, walk);
+    REQUIRE(edit::DragChain(document, 0, drag, edit::ChainNodes{root, plain}, tip, when, target));
+    const edit::NodePose after = edit::PoseNodes(document, 0, when);
+    // Where the solve said, joint by joint: the keys are the solve and nothing
+    // was lost turning world turns into local rotations.
+    CHECK((Origin(after.frame[plain]) - solve.mid).length() < 1e-3f);
+    CHECK((Origin(after.frame[tip]) - solve.tip).length() < 1e-3f);
+    // Only rotations were written, and only on the two it turns.
+    CHECK(TrackOf(document, walk, root, edit::kTrsRotation) != nullptr);
+    CHECK(TrackOf(document, walk, plain, edit::kTrsRotation) != nullptr);
+    CHECK(TimesOf(*TrackOf(document, walk, plain, edit::kTrsRotation)) ==
+          std::vector<u32>{0, 300});
+
+    // The same drag twice over the base is the same answer, not twice the turn.
+    REQUIRE(edit::DragChain(document, 0, drag, edit::ChainNodes{root, plain}, tip, when, target));
+    CHECK((Origin(edit::PoseNodes(document, 0, when).frame[tip]) - target).length() < 1e-3f);
+}
+
+TEST_CASE("a chain dragged past its reach points at the target and stops short", "[anim][a5]") {
+    // The same rig with the tip pushed OUTWARD: past a + b, so the chain
+    // straightens toward the target and the tip ends on the line to it, a
+    // chain's length from the root — not on it, and not a NaN.
+    edit::EditSession session = Session();
+    wem::Document& document = session.Document();
+    const u32 walk = ClipNamed(document, "Walk");
+    const u32 root = NodeNamed(document, "root");
+    const u32 plain = NodeNamed(document, "plain");
+    const u32 tip = NodeNamed(document, "grandchild");
+    const edit::PoseTime when{walk, 300, 300};
+    const edit::NodePose before = edit::PoseNodes(document, 0, when);
+    const Vector3f r = Origin(before.frame[root]);
+    const f32 a = (Origin(before.frame[plain]) - r).length();
+    const f32 b = (Origin(before.frame[tip]) - Origin(before.frame[plain])).length();
+    const Vector3f target = r + (Origin(before.frame[tip]) - r).normalized() * (a + b) * 2.0f;
+
+    const edit::KeyDrag drag = edit::BeginKeyDrag(document, 0, walk);
+    REQUIRE(edit::DragChain(document, 0, drag, edit::ChainNodes{root, plain}, tip, when, target));
+    const Vector3f landed = Origin(edit::PoseNodes(document, 0, when).frame[tip]);
+    CHECK(std::isfinite(landed.x));
+    CHECK(std::abs((landed - r).length() - (a + b)) < (a + b) * 1e-3f);
+    CHECK(((landed - r).normalized() - (target - r).normalized()).length() < 1e-3f);
+}
+
+TEST_CASE("a chain is two unbranched nodes above the tip, or nothing", "[anim][a5]") {
+    const edit::EditSession session = Session();
+    const wem::NodeTree& tree = session.Document().models[0].nodes;
+    const u32 root = NodeNamed(session.Document(), "root");
+    const u32 plain = NodeNamed(session.Document(), "plain");
+    const u32 tip = NodeNamed(session.Document(), "grandchild");
+    // root branches into four, so the grandchild's chain falls back.
+    REQUIRE(tree.children(root).size() == 4u);
+    CHECK_FALSE(edit::ChainOf(tree, tip));
+    // And a node with fewer than two above it has none at all.
+    CHECK_FALSE(edit::ChainOf(tree, plain));
+    CHECK_FALSE(edit::ChainOf(tree, root));
+}
+
+// ---- G-A5: Create Key (EDIT_MODE_READABILITY_DESIGN.md §10.7) ---------------------
+
+TEST_CASE("Create Key writes the source's value and holds the destination's at 0", "[anim][a6]") {
+    // Walk's pose at 600, keyed into Stand at 400 — where Stand does not key
+    // `plain` yet, so A§5.3 brings a key at 0 as well. What that key holds is
+    // the whole point of the second rule: what STAND showed before the paste,
+    // not the pasted pose, or the animation would start already pasted.
+    edit::EditSession session = Session();
+    wem::Document& document = session.Document();
+    const u32 walk = ClipNamed(document, "Walk");
+    const u32 stand = ClipNamed(document, "Stand");
+    const u32 plain = NodeNamed(document, "plain");
+    const edit::NodePose source = edit::PoseNodes(document, 0, edit::PoseTime{walk, 600, 600});
+    const edit::NodePose now = edit::PoseNodes(document, 0, edit::PoseTime{stand, 400, 400});
+    REQUIRE((source.t[plain] - now.t[plain]).length() > 1e-3f);
+    const std::vector<u32> nodes = {plain};
+
+    const edit::AnimEdit edit = edit::CreateKeys(document, 0, stand, nodes, edit::kTrsTranslation,
+                                                 400, source, now);
+    REQUIRE_FALSE(edit.empty());
+    const wem::SubTrack* track = TrackOf(document, stand, plain, edit::kTrsTranslation);
+    REQUIRE(track != nullptr);
+    const std::vector<u32> times = TimesOf(*track);
+    const auto at = [&](u32 ms) {
+        const auto it = std::find(times.begin(), times.end(), ms);
+        REQUIRE(it != times.end());
+        return ValueAt<Vector3f>(*track, static_cast<usize>(it - times.begin()));
+    };
+    // The pasted value, to the bit.
+    const Vector3f pasted = at(400);
+    CHECK(std::memcmp(&pasted, &source.t[plain], sizeof(Vector3f)) == 0);
+    // And the key at 0 is the destination's, not the source's.
+    const Vector3f held = at(0);
+    CHECK(std::memcmp(&held, &now.t[plain], sizeof(Vector3f)) == 0);
+}
+
+TEST_CASE("Create Key moves the curve where Set Key would not", "[anim][a6]") {
+    // The same value, at a time on the curve between two Hermite keys. Set Key
+    // inserts by the exact split and the curve stays where it was; Create Key
+    // inserts smooth, and a paste is meant to change the picture.
+    const auto curveAfter = [](bool create) {
+        edit::EditSession session = Session();
+        wem::Document& document = session.Document();
+        const u32 walk = ClipNamed(document, "Walk");
+        const u32 plain = NodeNamed(document, "plain");
+        const u32 channel = ChannelOf(document, plain, edit::kTrsTranslation);
+        const std::vector<Vector3f> before = EveryMs(document, walk, channel);
+        const edit::NodePose pose = edit::PoseNodes(document, 0, edit::PoseTime{walk, 300, 300});
+        const std::vector<u32> nodes = {plain};
+        if (create)
+            edit::CreateKeys(document, 0, walk, nodes, edit::kTrsTranslation, 300, pose, pose);
+        else
+            edit::SetKeys(document, 0, walk, nodes, edit::kTrsTranslation, 300, pose);
+        return WorstGap(before, EveryMs(document, walk, channel));
+    };
+    CHECK(curveAfter(false) < 1e-3f);
+    CHECK(curveAfter(true) > 1e-3f);
+}
+
+TEST_CASE("no paste appends a channel", "[anim][a6]") {
+    // A source pose differs from a node's rest only where some clip keys it,
+    // so every channel Create Key writes already exists. Over the whole rig —
+    // nodes keyed on all three, on one, and on none (the grandchild) — the
+    // channel table is the same length afterwards.
+    edit::EditSession session = Session();
+    wem::Document& document = session.Document();
+    const u32 walk = ClipNamed(document, "Walk");
+    const u32 stand = ClipNamed(document, "Stand");
+    std::vector<u32> every(document.models[0].nodes.size());
+    for (u32 n = 0; n < every.size(); ++n)
+        every[n] = n;
+    const usize channels = document.models[0].animChannels.channels.size();
+    const edit::AnimEdit edit = edit::CreateKeys(
+        document, 0, stand, every, edit::kTrsAll, 400,
+        edit::PoseNodes(document, 0, edit::PoseTime{walk, 600, 600}),
+        edit::PoseNodes(document, 0, edit::PoseTime{stand, 400, 400}));
+    CHECK_FALSE(edit.empty());
+    CHECK(edit.appended.empty());
+    CHECK(document.models[0].animChannels.channels.size() == channels);
+}
+
+TEST_CASE("a global loop is not a pose source", "[anim][a6]") {
+    // It runs on the world clock through every animation: there is no one time
+    // to read it at, so the dialog does not offer it.
+    edit::EditSession session = Session();
+    wem::Document& document = session.Document();
+    CHECK(edit::IsPoseSource(document, 0, ClipNamed(document, "Walk")));
+    wem::Clip loop = document.clips[ClipNamed(document, "Walk")];
+    loop.name = "Loop";
+    loop.flags = loop.flags | wem::ClipFlags::AutoPlay | wem::ClipFlags::WorldClocked;
+    document.clips.push_back(loop);
+    CHECK_FALSE(edit::IsPoseSource(document, 0, static_cast<u32>(document.clips.size() - 1)));
+    CHECK_FALSE(edit::IsPoseSource(document, 0, wem::kInvalidIndex));
+}
+
+TEST_CASE("a mirrored Create Key writes on the pair, and nothing for a node with none",
+          "[anim][a6]") {
+    edit::EditSession session = Session();
+    wem::Document& document = session.Document();
+    wem::NodeTree& tree = document.models[0].nodes;
+    const u32 walk = ClipNamed(document, "Walk");
+    const u32 stand = ClipNamed(document, "Stand");
+    // Two of the rig's bones renamed into a pair; `no_s` keeps a name with no
+    // side in it and a pivot with no mirror, so it is the unmatched one.
+    const u32 left = NodeNamed(document, "no_t");
+    const u32 right = NodeNamed(document, "no_r");
+    const u32 lone = NodeNamed(document, "no_s");
+    tree.nodes[left].name = "arm_L";
+    tree.nodes[right].name = "arm_R";
+    const std::vector<u32> nodes = {left, lone};
+
+    // Said before it is done.
+    const edit::MirrorPlan plan = edit::PlanMirror(tree, nodes, edit::MirrorAxis::Y);
+    CHECK(plan.pairs == std::vector<std::pair<u32, u32>>{{left, right}});
+    CHECK(plan.unmatched == std::vector<u32>{lone});
+
+    const edit::NodePose source = edit::PoseNodes(document, 0, edit::PoseTime{walk, 600, 600});
+    const edit::NodePose now = edit::PoseNodes(document, 0, edit::PoseTime{stand, 400, 400});
+    // What Stand SHOWS for the two, over its length. Not the sub-tracks'
+    // bytes: the first write detaches the clip (§1.5), which rewrites every
+    // one of them without changing what plays.
+    const auto shown = [&](u32 node) {
+        std::vector<Vector3f> out;
+        for (const u32 ms : {0u, 250u, 400u, 700u, 1000u})
+            out.push_back(edit::PoseNodes(document, 0, edit::PoseTime{stand, ms, static_cast<i32>(ms)}).t[node]);
+        return out;
+    };
+    const std::vector<Vector3f> leftBefore = shown(left);
+    const std::vector<Vector3f> loneBefore = shown(lone);
+    edit::CreateKeys(document, 0, stand, nodes, edit::kTrsTranslation, 400, source, now,
+                     edit::MirrorAxis::Y);
+
+    // The pair holds the left arm's pose, reflected across Y.
+    const wem::SubTrack* written = TrackOf(document, stand, right, edit::kTrsTranslation);
+    REQUIRE(written != nullptr);
+    const std::vector<u32> times = TimesOf(*written);
+    const auto it = std::find(times.begin(), times.end(), 400u);
+    REQUIRE(it != times.end());
+    const Vector3f value = ValueAt<Vector3f>(*written, static_cast<usize>(it - times.begin()));
+    const Vector3f want{source.t[left].x, -source.t[left].y, source.t[left].z};
+    CHECK((value - want).length() < 1e-5f);
+    // The left arm and the lone bone are exactly as they were.
+    CHECK(WorstGap(shown(left), leftBefore) < 1e-5f);
+    CHECK(WorstGap(shown(lone), loneBefore) < 1e-5f);
+}
+
+TEST_CASE("a pasted pose is the copied one at the new time, in one entry", "[anim][w3]") {
+    // Pose ▸'s Copy and Paste (EDIT_MODE_READABILITY_DESIGN.md §11.2). What is
+    // copied is the node's OWN transform — its local T, R and S — so at 700 it
+    // holds exactly what it held at 250 relative to its parent, wherever the
+    // animated root has taken that parent. And the paste undoes in one step.
+    edit::EditSession session = Session();
+    wem::Document& document = session.Document();
+    const u32 walk = ClipNamed(document, "Walk");
+    const u32 plain = NodeNamed(document, "plain");
+    const std::vector<u32> nodes = {plain};
+    const edit::PoseTime from{walk, 250, 250};
+    const edit::PoseTime to{walk, 700, 700};
+    const edit::PoseCopy copy{edit::PoseNodes(document, 0, from), nodes};
+    const Vector3f was = Origin(edit::PoseNodes(document, 0, from).frame[plain]);
+    REQUIRE((Origin(edit::PoseNodes(document, 0, to).frame[plain]) - was).length() > 1e-3f);
+    const wem::Document before = document;
+
+    edit::AnimEdit edit = edit::CreateKeys(document, 0, walk, copy.nodes, edit::kTrsAll, 700,
+                                           copy.pose, edit::PoseNodes(document, 0, to));
+    REQUIRE_FALSE(edit.empty());
+    const edit::NodePose pasted = edit::PoseNodes(document, 0, to);
+    CHECK((pasted.t[plain] - copy.pose.t[plain]).length() < 1e-4f);
+    // Keyed at 700 and nowhere new beside it.
+    CHECK(TimesOf(*TrackOf(document, walk, plain, edit::kTrsTranslation)) ==
+          std::vector<u32>{0, 600, 700, 1000});
+
+    REQUIRE(session.Commit(std::move(edit)));
+    REQUIRE(session.Undo());
+    CHECK(wem::SameReflected(session.Document(), before));
+}
+
+TEST_CASE("a trail dot's drag keys the dot's millisecond and not the playhead's",
+          "[anim][a3]") {
+    // G-A3, EDIT_MODE_READABILITY_DESIGN.md §10.3: the existing key drag with the
+    // time taken from the dot. The playhead is left well away from it, so a
+    // drag that wrote at the playhead instead could not pass by accident.
+    edit::EditSession session = Session();
+    wem::Document& document = session.Document();
+    const u32 walk = ClipNamed(document, "Walk");
+    const u32 plain = NodeNamed(document, "plain");
+    session.Timeline().clip = walk;
+    session.Timeline().ms = 100;
+    const u32 dot = 600;
+    const edit::PoseTime atDot{walk, dot, static_cast<i32>(dot)};
+    const Vector3f pressed = Origin(edit::PoseNodes(document, 0, atDot).frame[plain]);
+    const std::vector<u32> times = TimesOf(*TrackOf(document, walk, plain, edit::kTrsTranslation));
+    REQUIRE(times == std::vector<u32>{0, 600, 1000});
+    const wem::Document before = document;
+
+    // Two frames of one gesture: the second REPLACES the first, because each is
+    // written over the press's base, so the node ends 5 up and not 7.
+    const edit::KeyDrag drag = edit::BeginKeyDrag(document, 0, walk);
+    edit::DragTrailKey(document, 0, drag, plain, dot, Matrix44f::translation(Vector3f{0, 0, 2}));
+    const Matrix44f last = Matrix44f::translation(Vector3f{0, 0, 5});
+    edit::DragTrailKey(document, 0, drag, plain, dot, last);
+    edit::AnimEdit edit = edit::EndTrailDrag(document, 0, drag, last);
+    REQUIRE_FALSE(edit.empty());
+
+    // Keyed at the dot and nowhere else: the same three times, none at 100.
+    CHECK(TimesOf(*TrackOf(document, walk, plain, edit::kTrsTranslation)) == times);
+    const Vector3f moved = Origin(edit::PoseNodes(document, 0, atDot).frame[plain]);
+    CHECK((moved - (pressed + Vector3f{0, 0, 5})).length() < 1e-3f);
+
+    // One entry for the whole gesture: one undo takes all of it back.
+    REQUIRE(session.Commit(std::move(edit)));
+    REQUIRE(session.Undo());
+    CHECK(wem::SameReflected(session.Document(), before));
+}
+
+TEST_CASE("a trail dot dragged away and back commits nothing", "[anim][a3]") {
+    // The first write detaches a Warcraft III clip (§1.5), so a diff of the
+    // gesture would not come out empty on its own: the release decides on the
+    // VALUE, and a dot that ended where it began leaves the document as it
+    // was on the press and no entry to undo.
+    edit::EditSession session = Session();
+    wem::Document& document = session.Document();
+    const u32 walk = ClipNamed(document, "Walk");
+    const u32 plain = NodeNamed(document, "plain");
+    const wem::Document press = document;
+
+    const edit::KeyDrag drag = edit::BeginKeyDrag(document, 0, walk);
+    edit::DragTrailKey(document, 0, drag, plain, 600, Matrix44f::translation(Vector3f{0, 0, 3}));
+    edit::DragTrailKey(document, 0, drag, plain, 600, Matrix44f::identity());
+    const edit::AnimEdit edit = edit::EndTrailDrag(document, 0, drag, Matrix44f::identity());
+    CHECK(edit.empty());
+    CHECK(wem::SameReflected(session.Document(), press));
+}
 
 TEST_CASE("a key on the footman's head survives a save and Walk does not move", "[anim][a2][corpus]") {
     const char* path = "C:/Projects/WhiteoutLib/Corpus/MDL/war3.w3mod/_hd.w3mod/units/human/footman/footman.mdx";

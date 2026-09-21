@@ -22,8 +22,10 @@
 // way `ViewportMenu` already is.
 // ============================================================================
 
+#include "edit/anim_pose.h"
 #include "edit/node_commands.h"
 #include "edit/node_edits.h"
+#include "edit/wheel_commands.h"
 #include "imgui_wheel.h"
 #include "whiteout/flakes/types.h"
 
@@ -34,13 +36,15 @@
 
 namespace whiteout::flakes {
 
+class AnimationTimeline;
 class NodeOverlay;
 class NodeListWindow;
 struct UiContext;
 
 class NodeWheel {
 public:
-    NodeWheel(UiContext& ctx, NodeOverlay& overlay, NodeListWindow& list);
+    NodeWheel(UiContext& ctx, NodeOverlay& overlay, NodeListWindow& list,
+              AnimationTimeline& timeline);
 
     /// One frame, after the node overlay: it reads the overlay's own claim on
     /// the right button (Create's cancel, Link's pick) and is last in that
@@ -58,6 +62,13 @@ public:
         return open_;
     }
 
+    /// What the frame would look like if the hovered item fired (§11.4), or
+    /// null. Also published on `UiContext::wheelPreview`, which is how the
+    /// overlay reads it without knowing the wheel.
+    const edit::WheelPreview* Preview() const {
+        return preview_ ? &*preview_ : nullptr;
+    }
+
     /// Open the wheel at the middle of the view for `--ui-shot`, with @p
     /// submenu open under it. The request STAYS set, because a window
     /// appearing takes focus and closes popups and the harness asks once
@@ -66,7 +77,7 @@ public:
     /// WHICH ring it gets is not a parameter: the harness arranges the
     /// selection and the ring follows it, exactly as a right click's does. A
     /// shot that was told its own answer could not show §11.5 happening.
-    enum class ShotSubmenu { None, Copy, Show };
+    enum class ShotSubmenu { None, Copy, Show, Pose };
     void HoldOpenForShot(ShotSubmenu submenu = ShotSubmenu::None) {
         shotHold_ = true;
         shotSubmenu_ = submenu;
@@ -77,7 +88,9 @@ public:
     /// A sector that opens another ring rather than firing. One per submenu the
     /// two rings offer, so a chosen index is a command or one of these and
     /// never both.
-    enum class Submenu : u8 { None, Copy, SelectByKind, Create, Show };
+    /// Pose and Animate are the Animations workspace's, in the two slots Copy
+    /// and Create leave empty there (EDIT_MODE_READABILITY_DESIGN.md §11.2).
+    enum class Submenu : u8 { None, Copy, SelectByKind, Create, Show, Pose, Animate };
 
     /// What one sector or row does when it fires. Public because the drawing
     /// takes the items alone and the ids stay here beside them.
@@ -111,6 +124,14 @@ private:
     UiContext& ctx_;
     NodeOverlay& overlay_;
     NodeListWindow& list_;
+    /// Set Key is the timeline's, so `Pose ▸` and K are the same command.
+    AnimationTimeline& timeline_;
+    /// Copy Pose's clipboard. The wheel's own: the one place that copies and
+    /// the one place that pastes.
+    edit::PoseCopy poseCopy_;
+    /// Set Key's refusal, worded as the gizmo words it. A string the item's
+    /// `note` can point into for the length of the draw.
+    std::string setKeyNote_;
     bool open_ = false;
     Ring ring_ = Ring::Selection;
     Submenu submenu_ = Submenu::None;
@@ -124,6 +145,7 @@ private:
     /// array rather than a vector: the items point INTO these strings, and a
     /// vector that grew would move short ones out from under the pointers.
     std::array<std::string, 10> showLabels_;
+    std::optional<edit::WheelPreview> preview_;
 };
 
 } // namespace whiteout::flakes

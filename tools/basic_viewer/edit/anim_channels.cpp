@@ -126,6 +126,11 @@ std::vector<TrackRow> NodeTracks(const wem::Document& document, u32 model, u32 n
         rows.push_back(Row(NodeTarget(node, Channel::AttenuationEnd), Type::F32, "edit.panel.atten_end", kLight));
         rows.push_back(Row(NodeTarget(node, Channel::Color, 1), Type::F32x3, "track.ambient_color", kLight));
         rows.push_back(Row(NodeTarget(node, Channel::Intensity, 1), Type::F32, "track.ambient_intensity", kLight));
+        rows.push_back(Row(NodeTarget(node, Channel::ShadowCastingStart), Type::F32, "edit.panel.shadow_start", kLight));
+        rows.push_back(Row(NodeTarget(node, Channel::ShadowCastingEnd), Type::F32, "edit.panel.shadow_end", kLight));
+        rows.push_back(Row(NodeTarget(node, Channel::QuadraticFalloff), Type::F32, "edit.panel.quadratic_falloff", kLight));
+        rows.push_back(Row(NodeTarget(node, Channel::LinearFalloff), Type::F32, "edit.panel.linear_falloff", kLight));
+        rows.push_back(Row(NodeTarget(node, Channel::Damping), Type::F32, "edit.panel.damping", kLight));
         break;
     }
     case wem::NodeKind::Wc3ParticleEmitter1: {
@@ -162,6 +167,18 @@ std::vector<TrackRow> NodeTracks(const wem::Document& document, u32 model, u32 n
         rows.push_back(Row(NodeTarget(node, Channel::TextureIndex), Type::U32, "edit.field.texture_slot", kRibbon));
         AddEmitterProperty(rows, node, static_cast<u32>(P::HeightAbove), "edit.field.height_above", kRibbon);
         AddEmitterProperty(rows, node, static_cast<u32>(P::HeightBelow), "edit.field.height_below", kRibbon);
+        break;
+    }
+    case wem::NodeKind::Wc3CornEmitter: {
+        // Every one a multiplier on what the PopcornFX effect does itself.
+        constexpr const char* kParticles = "animpanel.section.particles";
+        using P = wem::Wc3CornProperty;
+        rows.push_back(Row(NodeTarget(node, Channel::Visibility), Type::F32, "track.visibility", kVisibility));
+        rows.push_back(Row(NodeTarget(node, Channel::Color), Type::F32x3, "edit.panel.color", kParticles));
+        rows.push_back(Row(NodeTarget(node, Channel::Alpha), Type::F32, "edit.field.alpha", kParticles));
+        AddEmitterProperty(rows, node, static_cast<u32>(P::EmissionRate), "edit.field.emission_rate", kParticles);
+        AddEmitterProperty(rows, node, static_cast<u32>(P::Lifespan), "edit.field.lifespan", kParticles);
+        AddEmitterProperty(rows, node, static_cast<u32>(P::Speed), "edit.field.speed", kParticles);
         break;
     }
     default:

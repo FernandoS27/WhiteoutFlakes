@@ -8,6 +8,7 @@
 #include "edit/material_edits.h"
 #include "edit/mesh_edits.h"
 #include "edit/mesh_pick.h"
+#include "edit/anim_chain.h"
 #include "edit/node_commands.h"
 #include "imgui_ribbon.h"
 #include "imgui_viewcube.h"
@@ -59,7 +60,8 @@ ViewerUI::ViewerUI(ViewerApp& app)
       nodeOverlay_(ctx_),
       nodeInspector_(ctx_, nodeOverlay_),
       nodeList_(ctx_),
-      nodeWheel_(ctx_, nodeOverlay_, nodeList_),
+      nodeWheel_(ctx_, nodeOverlay_, nodeList_, animationTimeline_),
+      createKey_(ctx_, nodeOverlay_),
       materialPanel_(ctx_),
       animationPanel_(ctx_, keyProperties_, curveEditor_),
       animationTimeline_(ctx_, animationManager_, keyProperties_),
@@ -119,6 +121,13 @@ void ViewerUI::BuildFrame() {
     // the overlay's own claim on it (Create armed, Link picking) this frame
     // rather than a frame late (EDIT_MODE_WHEEL_PLAN.md §1).
     nodeWheel_.Build();
+    // Create Key, asked for by the timeline's menu or the wheel's Pose this
+    // frame; its source ghost is drawn by the overlay the frame after.
+    if (ctx_.createKeyRequested) {
+        ctx_.createKeyRequested = false;
+        createKey_.Open();
+    }
+    createKey_.Build();
     // After the node overlay, which clears the scene overlay whatever the
     // workspace: the mesh overlay writes renderer marks, not scene lines.
     meshOverlay_.Build();
@@ -221,6 +230,9 @@ void ViewerUI::HandleShortcuts() {
             tools.tool = edit::TransformTool::Rotate;
         else if (animations && ImGui::IsKeyPressed(ImGuiKey_R, false))
             tools.tool = edit::TransformTool::Scale;
+        // T, beside them: the Chain tool (§10.6), Animations only.
+        else if (animations && ImGui::IsKeyPressed(ImGuiKey_T, false))
+            tools.tool = edit::TransformTool::Chain;
     }
     if (animations && !io.KeyCtrl && !io.KeyShift && ImGui::IsKeyPressed(ImGuiKey_K, false))
         animationTimeline_.SetKey();
@@ -573,7 +585,8 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
         panel == "edit-nodes-create" || panel == "edit-nodes-camera" ||
         panel == "edit-nodes-wheel" || panel == "edit-nodes-wheel-empty" ||
         panel == "edit-nodes-wheel-copy" || panel == "edit-nodes-wheel-show" ||
-        panel == "edit-nodes-wheel-onnode" || panel == "edit-nodes-frozen") {
+        panel == "edit-nodes-wheel-onnode" || panel == "edit-nodes-frozen" ||
+        panel == "edit-nodes-gizmo-drag") {
         if (!app.Edit().Enter())
             return false;
         app.Edit().SetWorkspace(Workspace::Nodes);
@@ -697,7 +710,7 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
             return true;
         }
         if (panel == "edit-nodes-selected" || panel == "edit-nodes-inspect" ||
-            panel == "edit-nodes-list") {
+            panel == "edit-nodes-list" || panel == "edit-nodes-gizmo-drag") {
             const wem::NodeTree& tree = *session->Nodes();
             if (tree.empty())
                 return false;
@@ -715,6 +728,16 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
         }
         if (panel == "edit-nodes-list")
             nodeList_.Open();
+        // The gizmo mid-drag (EDIT_MODE_READABILITY_DESIGN.md §9), taken with
+        // `--ui-shot-drag` on one of its handles. Snap on at a step a footman
+        // spreads over several pixels, so the ticks along the axis are in the
+        // picture as well as the guide and the readout.
+        if (panel == "edit-nodes-gizmo-drag") {
+            edit::TransformOptions& tools = session->Gizmo();
+            tools.tool = edit::TransformTool::Move;
+            tools.snapTranslate = true;
+            tools.translateStep = 5.0f;
+        }
         // A type picked, so the tab shows its category, the lit button and
         // what the view is waiting for. The harness has no pointer, so the
         // node in hand is not drawn.
@@ -833,7 +856,9 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
                         panel == "edit-curves-normalized";
     if (panel == "edit-anim" || panel == "edit-anim-start" || panel == "edit-anim-dialog" ||
         panel == "edit-anim-empty" || panel == "edit-anim-keys" || panel == "edit-anim-keyprops" ||
-        panel == "edit-anim-panel" || curves) {
+        panel == "edit-anim-panel" || panel == "edit-anim-trail" ||
+        panel == "edit-anim-wheel-pose" || panel == "edit-anim-chain" ||
+        panel == "edit-anim-createkey" || panel == "edit-anim-new" || curves) {
         if (!app.Edit().Enter())
             return false;
         app.Edit().SetWorkspace(Workspace::Animations);
@@ -860,12 +885,30 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
                 break;
             }
         }
+        // The trail wants a clip that GOES somewhere: an idle's path is a dot.
+        const bool trail = panel == "edit-anim-trail";
+        if (trail) {
+            for (const char* moving : {"Attack", "Walk"}) {
+                const auto found = std::find_if(clips.animations.begin(), clips.animations.end(),
+                                                [&](u32 c) {
+                                                    return document.clips[c].name.rfind(moving, 0) == 0;
+                                                });
+                if (found != clips.animations.end()) {
+                    stand = *found;
+                    break;
+                }
+            }
+        }
         app.Edit().SetTimelineClip(stand);
         if (panel == "edit-anim-dialog") {
             animationManager_.OpenForShot(stand);
             return true;
         }
-        if (panel == "edit-anim") {
+        if (panel == "edit-anim-new") {
+            animationManager_.OpenNewForShot();
+            return true;
+        }
+        if (panel == "edit-anim" || trail) {
             app.Edit().SeekTimeline(edit::ClipMs(document.clips[stand]) * 2 / 5);
             session->Gizmo().tool = edit::TransformTool::Rotate;
         }
@@ -886,6 +929,9 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
         u32 best = wem::kInvalidNode;
         usize most = 0;
         for (u32 n = 0; tree && n < tree->size(); ++n) {
+            // The trail's two want a joint above them; a root has none.
+            if (trail && tree->nodes[n].parent >= tree->size())
+                continue;
             const u32 one[] = {n};
             const usize keys = edit::BuildTrackColumns(document, model, stand, one, edit::kTrsAll).size();
             if (keys > most) {
@@ -895,8 +941,46 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
         }
         if (best != wem::kInvalidNode)
             session->Selection().Set(best);
+        // And the node it hangs off, so two trails are in the picture: the
+        // limb and the joint that swings it (EDIT_MODE_READABILITY_DESIGN.md
+        // §10.2). Added under the primary, which stays where the gizmo is.
+        if (trail && best != wem::kInvalidNode && tree->nodes[best].parent < tree->size()) {
+            session->Selection().Set(tree->nodes[best].parent);
+            session->Selection().Add(best);
+            // And a ghost of the keys either side (§10.4), so one picture holds
+            // every posing aid there is.
+            edit::SetGhostPoses(session->View(), 1);
+        }
         if (curves)
             return OpenCurvesForShot(panel, stand, best);
+        // §10.6: the Chain tool live on the first bone that has a chain above
+        // it — no gizmo, and `--ui-shot-drag` from its marker turns the two.
+        if (panel == "edit-anim-chain") {
+            for (u32 n = 0; tree && n < tree->size(); ++n) {
+                if (tree->nodes[n].kind == wem::NodeKind::Bone && edit::ChainOf(*tree, n)) {
+                    session->Selection().Set(n);
+                    session->Gizmo().tool = edit::TransformTool::Chain;
+                    return true;
+                }
+            }
+            return false;
+        }
+        // §10.7: Create Key over the busiest node, Mirror on, its source ghost
+        // standing beside the pose there now.
+        if (panel == "edit-anim-createkey") {
+            if (best == wem::kInvalidNode)
+                return false;
+            createKey_.OpenForShot();
+            return true;
+        }
+        // §11.2: Ring A in this workspace, with the slot Copy holds in Nodes
+        // opened on Pose.
+        if (panel == "edit-anim-wheel-pose") {
+            if (best == wem::kInvalidNode)
+                return false;
+            nodeWheel_.HoldOpenForShot(NodeWheel::ShotSubmenu::Pose);
+            return true;
+        }
         if (panel == "edit-anim-keys") {
             animationTimeline_.OpenKeysForShot();
             return best != wem::kInvalidNode;
@@ -1098,7 +1182,12 @@ bool ViewerUI::OpenMeshForShot(std::string_view panel) {
 //                          only if the undo reached the RENDERER as well as the
 //                          buffer. The shot ticks dt = 0, so no rebuild can
 //                          have carried it: the undo has to send the live skin
-//                          the way the command did (§11.6).
+//                          the way the command did (§11.6);
+//   edit-skin-heat         the Influences view after Heat over the whole model,
+//   edit-skin-geodesic     or Geodesic, run through the task the menu starts and
+//                          applied once it has landed (§8.4-8.5). Beside
+//                          `edit-skin-influences`, the shipped weights in the
+//                          same view, they are S7's numbers as a picture.
 bool ViewerUI::EditAfterSettleForShot(std::string_view panel) {
     if (panel.rfind("edit-skin", 0) == 0)
         return EditSkinAfterSettleForShot(panel);
@@ -1106,10 +1195,17 @@ bool ViewerUI::EditAfterSettleForShot(std::string_view panel) {
 }
 
 bool ViewerUI::EditSkinAfterSettleForShot(std::string_view panel) {
+    ViewerApp& app = ctx_.app;
+    // The run landed during the settle; the rebuild is what shows all of it.
+    // Between frames the active scene is whatever the last one left, so the
+    // document's is named before anything is spawned into it.
+    if (panel == "edit-skin-heat" || panel == "edit-skin-geodesic") {
+        app.Service().SetActiveScene(app.Documents().ActiveScene());
+        return app.Edit().Apply();
+    }
     const bool undo = panel == "edit-skin-undone";
     if (!undo && panel != "edit-skin-live")
         return false;
-    ViewerApp& app = ctx_.app;
     edit::EditSession* session = app.Edit().Session();
     if (!session)
         return false;
@@ -1357,6 +1453,17 @@ bool ViewerUI::OpenSkinForShot(std::string_view panel) {
         // generator that left a blend behind.
         if (panel == "edit-skin-rigidisland-applied")
             app.Edit().Apply();
+        return true;
+    }
+    if (panel == "edit-skin-heat" || panel == "edit-skin-geodesic") {
+        // Heat or Geodesic over the whole model, through the very task the menu
+        // starts (§8.1): the harness waits for it, its end commits the entry,
+        // and `EditAfterSettleForShot` applies -- so what is drawn is the
+        // rebuilt model, not the part of the answer the live skin could send.
+        view.view = static_cast<u32>(renderer::core::WeightViewMode::Influences);
+        skinOverlay_.SelectNone();
+        skinOverlay_.Generate(panel == "edit-skin-heat" ? edit::SkinGenerator::Heat
+                                                        : edit::SkinGenerator::Geodesic);
         return true;
     }
     if (panel == "edit-skin-sd-group") {

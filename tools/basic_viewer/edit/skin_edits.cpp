@@ -4,6 +4,7 @@
 #include "edit/skin_view.h"
 
 #include <algorithm>
+#include <chrono>
 #include <limits>
 #include <utility>
 
@@ -1542,6 +1543,78 @@ SkinRun ApplyEnvelopes(wem::Model& model, const SkinSelection& picks,
     }
     run.edit = MakeSkinEdit(model, std::move(capture));
     return run;
+}
+
+// ---- Heat and Geodesic (§8.4-8.5) ----------------------------------------
+
+SkinGenerateJob PrepareSkinGenerate(const wem::Model& model, const SkinSelection& picks,
+                                    std::span<const skinning::PointTable> points,
+                                    SkinGenerator method, u32 revision) {
+    SkinGenerateJob job;
+    job.method = method;
+    job.revision = revision;
+    for (u32 mesh = 0; mesh < model.meshes.size() && mesh < points.size(); ++mesh) {
+        // The selection is the scope, and an empty one is every point of every
+        // mesh (§8.1). A mesh the selection does not reach is not in the run.
+        std::vector<u32> scope;
+        if (!picks.Empty()) {
+            scope = ScopeOf(picks, mesh, points);
+            if (scope.empty())
+                continue;
+        } else if (points[mesh].pointCount == 0) {
+            continue;
+        }
+        job.meshes.push_back(mesh);
+        job.snapshot.push_back(model.meshes[mesh]);
+        job.points.push_back(points[mesh]);
+        job.scopes.push_back(std::move(scope));
+    }
+    if (!job.meshes.empty())
+        job.nodes = model.nodes;
+    return job;
+}
+
+void SolveSkinGenerate(SkinGenerateJob& job, const skinning::GenerateControl& control) {
+    std::vector<skinning::MeshScope> meshes;
+    meshes.reserve(job.meshes.size());
+    for (std::size_t i = 0; i < job.meshes.size(); ++i)
+        meshes.push_back({&job.snapshot[i], &job.points[i], job.scopes[i]});
+    const auto started = std::chrono::steady_clock::now();
+    job.run = job.method == SkinGenerator::Heat
+                  ? skinning::SolveHeat(meshes, job.nodes, job.options, control)
+                  : skinning::SolveGeodesic(meshes, job.nodes, job.options, control);
+    job.seconds =
+        std::chrono::duration<f64>(std::chrono::steady_clock::now() - started).count();
+}
+
+SkinGenerateRun FinishSkinGenerate(wem::Model& model,
+                                   std::span<const skinning::PointTable> points,
+                                   const SkinGenerateJob& job, u32 revision) {
+    SkinGenerateRun out;
+    if (job.run.cancelled || job.run.meshes.size() != job.meshes.size())
+        return out;
+    if (revision != job.revision) {
+        // An undo, a redo or a commit landed while the task ran: the weights
+        // were solved for geometry, locks and a selection that may no longer
+        // be there, and writing them over what is would be a guess.
+        out.stale = true;
+        return out;
+    }
+    // One entry for the whole run, captured whole as every generator is
+    // (§8.1): it touches most of each mesh anyway.
+    SkinCapture capture = CaptureSkinWhole(model, job.meshes);
+    for (std::size_t i = 0; i < job.meshes.size(); ++i) {
+        const u32 mesh = job.meshes[i];
+        if (mesh >= model.meshes.size() || mesh >= points.size())
+            continue;
+        const skinning::GenerateResult result = skinning::WriteGenerated(
+            model.meshes[mesh], model.nodes, points[mesh], job.run.meshes[i], job.options);
+        out.run.result += result.weights;
+        out.islands += result.islands;
+        out.unreached += result.unreached;
+    }
+    out.run.edit = MakeSkinEdit(model, std::move(capture));
+    return out;
 }
 
 } // namespace whiteout::flakes::edit

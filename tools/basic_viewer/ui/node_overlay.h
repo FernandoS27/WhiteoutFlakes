@@ -24,7 +24,9 @@
 // ============================================================================
 
 #include "camera_project.h"
+#include "edit/anim_chain.h"
 #include "edit/anim_sample.h"
+#include "edit/anim_trail.h"
 #include "edit/node_edits.h"
 #include "edit/node_emphasis.h"
 #include "edit/node_pick.h"
@@ -111,6 +113,13 @@ public:
         return create_;
     }
 
+    /// Why @p tool cannot key the selection's drag roots now, or empty — the
+    /// gizmo's wording, which `Pose ▸`'s Set Key repeats rather than words again.
+    std::string KeyRefusalText(const edit::EditSession& session, edit::KeyTool tool) const;
+    /// Why @p node's @p kind cannot be keyed now, or empty — the one place the
+    /// refusal is worded: the gizmo's roots, a trail dot (§10.3), Create Key.
+    std::string KeyRefusalFor(const edit::EditSession& session, u32 node, u8 kind) const;
+
 private:
     /// One node, projected. Built fresh each frame: the tree is small and a
     /// cache would have to be invalidated by every edit, every camera move and
@@ -133,6 +142,11 @@ private:
     };
 
     void Project(const edit::wem::NodeTree& tree, const renderer::model::Actor& actor);
+    /// The view the frame is DRAWN with: the node wheel's preview while its
+    /// pointer rests on an item (EDIT_MODE_READABILITY_DESIGN.md §11.4), the
+    /// session's otherwise. Drawing only — commands, picks and drags read the
+    /// session's own, and the wheel blocks the picking while it is up anyway.
+    const edit::NodeViewOptions& DrawnView(const edit::EditSession& session) const;
     void DrawMarkers(ImDrawList* dl, const edit::wem::NodeTree& tree,
                      const edit::EditSession& session);
     /// The node bodies, as world-space lines in the scene's own overlay — which
@@ -174,8 +188,9 @@ private:
     /// shown the gizmo dimmed, with the reason beside it (§5.7).
     bool RunKeyGizmo(ImDrawList* dl, edit::wem::NodeTree& tree, edit::EditSession& session,
                      bool blocked);
-    /// Why @p tool cannot key the drag roots now, or empty.
-    std::string KeyRefusalText(const edit::EditSession& session, edit::KeyTool tool) const;
+    /// §10.3: a trail dot dragged. One frame of it, and its release.
+    void ApplyTrailDrag(edit::EditSession& session, const Vector3f& renderDelta);
+    void EndTrailDrag(edit::EditSession& session);
     void BeginKeyDrag(edit::EditSession& session, edit::KeyTool tool);
     /// One frame: the keys the drag's total @p delta (render space) — or, for
     /// Scale, @p factors along each node's own axes — implies, written over
@@ -265,6 +280,59 @@ private:
     /// `BuildTrackColumns` asks for the nodes to count as a span. Held so the
     /// whole-tree list is not rebuilt on every memo miss.
     std::vector<u32> allNodes_;
+    /// §10.2's motion trails: the paths, and what they were built from — the
+    /// selection and the clip, never the playhead (`edit::TrailKey`).
+    edit::TrailKey trailKey_;
+    std::vector<std::vector<edit::TrailSample>> trails_;
+    /// How many nodes were selected when the trail was cut back to the primary
+    /// alone, which the plate says; 0 when it was not.
+    usize trailCapped_ = 0;
+    /// This frame's key dots on the screen: what §10.3 grabs.
+    struct TrailDot {
+        u32 node = 0;
+        u32 ms = 0;
+        ImVec2 screen{0, 0};
+    };
+    std::vector<TrailDot> trailDots_;
+    /// The dot under the pointer this frame (an index into @ref trailDots_),
+    /// or -1. It wins over the marker it sits on: the dot is the smaller
+    /// target, and the marker is reachable everywhere else along its body.
+    i32 trailHover_ = -1;
+    /// The dot being dragged: its node, its time, and the last render-space
+    /// delta written, which the release decides on.
+    u32 trailNode_ = edit::wem::kInvalidNode;
+    u32 trailMs_ = 0;
+    Vector3f trailDelta_{0, 0, 0};
+    /// The chain being dragged, and its tip.
+    edit::ChainNodes chain_;
+    u32 chainTip_ = edit::wem::kInvalidNode;
+    /// §10.4's ghost poses: each neighbouring key's frames for the selection's
+    /// subtree, in document space, and whether it is before the playhead. The
+    /// key is the trail's PLUS the playhead and the count, since the
+    /// neighbouring keys change as the playhead crosses one.
+    struct GhostKey {
+        edit::TrailKey trail;
+        u32 ms = 0;
+        u8 count = 0;
+        bool operator==(const GhostKey&) const = default;
+    };
+    struct GhostPose {
+        bool before = false;
+        std::vector<Matrix44f> frames;
+    };
+    GhostKey ghostKey_;
+    std::vector<GhostPose> ghosts_;
+    std::vector<u32> ghostNodes_;
+    void UpdateGhosts(const edit::EditSession& session);
+
+    /// Document space to render space, as `Project` last composed it.
+    Matrix44f toRender_ = Matrix44f::identity();
+    void UpdateTrails(const edit::EditSession& session);
+    /// The dots, the ticks and the plate; the path itself is scene geometry
+    /// and goes out with the node bodies (`SubmitShapes`).
+    void DrawTrails(ImDrawList* dl, const edit::wem::NodeTree& tree,
+                    const edit::EditSession& session);
+
     /// Refreshes the three above for this frame. Nodes only; in the Nodes
     /// workspace there is no playhead on screen, and a ring that meant "keyed
     /// at a time you cannot see" would be a mark with no referent.
@@ -279,7 +347,11 @@ private:
     Vector3f lastScreenDelta_{0, 0, 0};
 
     // ---- One drag ----
-    enum class Drag : u8 { None, Marquee, Gizmo, Screen };
+    /// `Trail` is a key dot of a motion trail (§10.3), moved in the screen
+    /// plane as `Screen` moves a marker, and keyed at the DOT's time.
+    /// `Chain` is §10.6's: a marker dragged with the Chain tool live, turning
+    /// the two nodes above it (`chain_`) to reach the pointer.
+    enum class Drag : u8 { None, Marquee, Gizmo, Screen, Trail, Chain };
     Drag drag_ = Drag::None;
     ImVec2 pressAt_{0, 0};
     bool pressAdditive_ = false;

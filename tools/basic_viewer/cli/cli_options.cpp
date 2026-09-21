@@ -133,6 +133,12 @@ constexpr std::array kOptions = {
             o.uiShot.pointer = UiShotPointer{Float(v[0]), Float(v[1])};
             return Status{};
         }},
+    Option{"--ui-shot-drag", "", "ffff", Group::Viewer, "<x0> <y0> <x1> <y1>",
+        "--ui-shot: hold a left drag from one point to the other in the picture",
+        [](CliOptions& o, Values v, std::vector<std::string>&) {
+            o.uiShot.drag = UiShotDrag{{Float(v[0]), Float(v[1])}, {Float(v[2]), Float(v[3])}};
+            return Status{};
+        }},
     Option{"--bench", "", "s", Group::Viewer, "<clip>",
         "time a clip's frames in a hidden window and exit", ROW_STRING(bench.clip)},
     Option{"--bench-frames", "", "i", Group::Viewer, "<n>", "frames --bench times (600)",

@@ -33,4 +33,10 @@ void ApplyImGuiTheme();
 void ApplyImGuiDpiScale(float scale, const std::string& fontsDir = "",
                         const std::string& extraGlyphText = "");
 
+// The scale the last ApplyImGuiDpiScale applied, 1 before it has run. For the
+// pixel constants a host keeps OUTSIDE ImGui's style — a gizmo's radius, a
+// pick tolerance — which ScaleAllSizes never reaches: without it a 7 px pick
+// radius on a 200 % panel is a 3.5 px one.
+float ImGuiDpiScale();
+
 } // namespace whiteout::flakes

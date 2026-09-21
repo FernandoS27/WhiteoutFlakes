@@ -23,6 +23,7 @@
 #include "renderer/scene_overlay.h"
 #include "whiteout/flakes/types.h"
 
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -53,7 +54,17 @@ struct NodeShapeFrame {
     /// different node, which hides it again: a two-frame flicker under the
     /// pointer.
     bool hoverPromoted = false;
+    /// The world size of one screen pixel at this node, which a stroke's width
+    /// is measured in (EDIT_MODE_READABILITY_DESIGN.md §7). Zero draws every
+    /// line one hardware pixel wide, as a caller with no camera gets.
+    f32 pixel = 0.0f;
 };
+
+/// How wide a selected or hovered node's lines are drawn, in pixels: its state
+/// colour at a weight the eye finds before it finds the hue. Everything else
+/// stays one hardware pixel (§7). The weight is the whole change — the
+/// colour is still the state's own, never an outline in another one.
+inline constexpr f32 kMarkedStrokePixels = 3.0f;
 
 /// One edge of a node's body in world space, kept for the picker. What a user
 /// aims at is the drawn body, so the hit area is built from the very lines the
@@ -62,6 +73,10 @@ struct NodeBodyEdge {
     u32 node = 0;
     Vector3f a{0, 0, 0};
     Vector3f b{0, 0, 0};
+    /// Half the width the edge was DRAWN at, in pixels, or 0 for a hardware
+    /// line. The picker takes it as a floor, so an edge is never drawn wider
+    /// than it can be clicked (§7).
+    f32 halfWidthPx = 0.0f;
 };
 
 /// Which way a camera node looks and how its field of view is measured, which
@@ -84,6 +99,9 @@ CameraConvention CameraConventionOf(wem::ProfileId profile);
 struct CameraShapeContext {
     CameraConvention convention;
     f32 aspect = 16.0f / 9.0f;
+    /// Where the view is, in the frames' space: what a stroke is turned to
+    /// face. Unset draws every line as a hardware line.
+    std::optional<Vector3f> eye;
 };
 
 /// Half the width of the fin drawn for a bone @p length long, at a node whose
@@ -107,6 +125,22 @@ u32 NodeKindColorRgba(const wem::Node& node);
 /// state) and it lost: on a rig with a dozen nodes selected the rings read as
 /// circles belonging to nothing, and the selected node was still drawn in the
 /// colour of not being selected.
+/// A motion trail's path (EDIT_MODE_READABILITY_DESIGN.md §10.2) through
+/// @p points, already in render space: @p node's kind colour dimmed to 0.6, and
+/// under the same depth rule as a Focus node's own lines — solid in front,
+/// ghosted where it passes behind the mesh, solid everywhere under X-Ray. A
+/// trail that goes behind the torso reads as going behind the torso.
+void BuildTrailLines(const wem::Node& node, std::span<const Vector3f> points,
+                     const NodeViewOptions& view, renderer::SceneOverlay& out);
+
+/// A ghost pose (§10.4): the bone links of @p nodes as @p frames (render
+/// space, one per tree node) stand them — links only, no bodies, no symbols
+/// — at @p rgba dimmed to 0.35, under the view's depth rule. The caller picks
+/// the tint: cool for a key before the playhead, warm for one after.
+void BuildGhostLinks(const wem::NodeTree& tree, std::span<const Matrix44f> frames,
+                     std::span<const u32> nodes, u32 rgba, const NodeViewOptions& view,
+                     renderer::SceneOverlay& out);
+
 u32 NodeStateColorRgba(const wem::Node& node, NodeEmphasis emphasis, bool selected = false,
                        bool hovered = false, bool frozen = false);
 

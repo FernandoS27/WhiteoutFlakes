@@ -282,6 +282,15 @@ struct NodeViewOptions {
     /// chosen would hide the rig, and there would be nothing left to hover to
     /// bring it back.
     bool isolateFocus = false;
+    /// The Animations workspace's posing aids (EDIT_MODE_READABILITY_DESIGN.md
+    /// §10.2, §10.4, §10.5), which `Animate ▸` sets. The trail, the pips and
+    /// the ring are on: they are drawn only for what the user is working on,
+    /// so on is quiet. Ghost poses are a count of keys each way, 0 to 2, and 0:
+    /// two more copies of a limb are an aid to reach for, not a default.
+    bool motionTrail = true;
+    u8 ghostPoses = 0;
+    bool channelPips = true;
+    bool keyedRing = true;
     /// The nodes the view hides and the ones it freezes
     /// (EDIT_MODE_WHEEL_PLAN.md §3.1, §3.2). Hidden is not drawn and not
     /// pickable; frozen is drawn grey and not pickable. View state, like every
@@ -300,7 +309,10 @@ struct NodeViewOptions {
 enum class TransformSpace : u8 { Local, Parent, World };
 /// Scale exists in the Animations workspace only: Nodes has no rest scale to
 /// write (EDIT_MODE_ANIMATIONS_DESIGN.md §2.3).
-enum class TransformTool : u8 { Move, Rotate, Scale };
+/// `Chain` is the Animations workspace's alone (EDIT_MODE_READABILITY_DESIGN.md
+/// §10.6): no gizmo, and dragging a bone's marker turns the two bones above it
+/// so it reaches the pointer.
+enum class TransformTool : u8 { Move, Rotate, Scale, Chain };
 
 /// The transform controls in the ribbon's Transform group.
 struct TransformOptions {

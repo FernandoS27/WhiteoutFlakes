@@ -593,18 +593,21 @@ void DebugRenderer::RenderSceneOverlay() {
     // passes do not overlap — `Greater` fails at the depth the first wrote —
     // so the order between them is about what a host layers, not about
     // double-drawing.
-    if (!overlay.Occluded().empty()) {
-        cmd->BindPipeline(rs_.Pipeline().CurrentLinePSO());
-        DrawWireLines(rs_.Pipeline().Gfx(), cmd, rs_.Pipeline().CbPerFrame(), overlay.Occluded());
-    }
-    if (!overlay.Behind().empty()) {
-        cmd->BindPipeline(rs_.Pipeline().CurrentBehindLinePSO());
-        DrawWireLines(rs_.Pipeline().Gfx(), cmd, rs_.Pipeline().CbPerFrame(), overlay.Behind());
-    }
-    if (!overlay.Always().empty()) {
-        cmd->BindPipeline(rs_.Pipeline().CurrentOverlayLinePSO());
-        DrawWireLines(rs_.Pipeline().Gfx(), cmd, rs_.Pipeline().CbPerFrame(), overlay.Always());
-    }
+    //
+    // Each tier's strokes go after its lines: `DrawWireLines` only uploads and
+    // draws, so the topology is the pipeline's and the list is reused as is.
+    const auto draw = [&](gfx::PipelineHandle pso, const std::vector<OverlayVertex>& list) {
+        if (list.empty())
+            return;
+        cmd->BindPipeline(pso);
+        DrawWireLines(rs_.Pipeline().Gfx(), cmd, rs_.Pipeline().CbPerFrame(), list);
+    };
+    draw(rs_.Pipeline().CurrentLinePSO(), overlay.Occluded());
+    draw(rs_.Pipeline().CurrentStrokePSO(), overlay.Strokes(OverlayDepth::Front));
+    draw(rs_.Pipeline().CurrentBehindLinePSO(), overlay.Behind());
+    draw(rs_.Pipeline().CurrentBehindStrokePSO(), overlay.Strokes(OverlayDepth::Behind));
+    draw(rs_.Pipeline().CurrentOverlayLinePSO(), overlay.Always());
+    draw(rs_.Pipeline().CurrentOverlayStrokePSO(), overlay.Strokes(OverlayDepth::Always));
 }
 
 } // namespace whiteout::flakes::renderer::debug

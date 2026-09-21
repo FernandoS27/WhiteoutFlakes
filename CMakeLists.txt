@@ -1943,6 +1943,11 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/basic_viewer/edit/edit_scope.cpp
     tools/basic_viewer/edit/node_edits.cpp
     tools/basic_viewer/edit/node_commands.cpp
+    tools/basic_viewer/edit/wheel_commands.cpp
+    tools/basic_viewer/edit/anim_trail.cpp
+    tools/basic_viewer/edit/ik_solve.cpp
+    tools/basic_viewer/edit/anim_chain.cpp
+    tools/basic_viewer/edit/anim_pose.cpp
     tools/basic_viewer/edit/node_create.cpp
     tools/basic_viewer/edit/node_emphasis.cpp
     tools/basic_viewer/edit/node_pick.cpp
@@ -2045,6 +2050,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     # and the game follow read this one table.
     tools/basic_viewer/documents/model_formats.cpp
     tools/basic_viewer/ui/file_dialogs.cpp
+    tools/basic_viewer/ui/create_key_dialog.cpp
     # Shared host utilities live in tools/common (used by the Max plugin too).
     tools/common/cubeb_sound_emitter.cpp
     tools/common/audio_decode.cpp

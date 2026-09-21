@@ -133,4 +133,15 @@ void SetHierarchyRadius(NodeViewOptions& view, u32 hops);
 void SetDimUnrelated(NodeViewOptions& view, bool dim);
 void SetIsolateFocus(NodeViewOptions& view, bool isolate);
 
+// ---- The posing aids (§10.2, §10.4, §10.5), which `Animate ▸` writes ----
+
+/// The most keys either way a ghost pose is drawn for.
+inline constexpr u8 kMaxGhostPoses = 2;
+
+void SetMotionTrail(NodeViewOptions& view, bool on);
+/// Clamped to `kMaxGhostPoses`.
+void SetGhostPoses(NodeViewOptions& view, u32 count);
+void SetChannelPips(NodeViewOptions& view, bool on);
+void SetKeyedRing(NodeViewOptions& view, bool on);
+
 } // namespace whiteout::flakes::edit

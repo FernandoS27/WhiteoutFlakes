@@ -49,7 +49,7 @@ constexpr const char* kKindKeys[] = {
     "edit.kind.light",         "edit.kind.camera",        "edit.kind.particle",
     "edit.kind.ribbon",        "edit.kind.event",         "edit.kind.collision",
     "edit.kind.wc3_particle1", "edit.kind.wc3_particle2", "edit.kind.wc3_ribbon",
-    "edit.kind.sc2_particle",  "edit.kind.sc2_ribbon",
+    "edit.kind.sc2_particle",  "edit.kind.sc2_ribbon",    "edit.kind.wc3_corn",
 };
 static_assert(std::size(kKindKeys) == static_cast<usize>(wem::NodeKind::Count));
 
@@ -73,6 +73,7 @@ constexpr const char* kToolNoteKeys[] = {
     "edit.create.note.event",    "edit.create.note.omni",      "edit.create.note.camera",
     "edit.create.note.box",      "edit.create.note.sphere",    "edit.create.note.cylinder",
     "edit.create.note.particle", "edit.create.note.particle2", "edit.create.note.ribbon",
+    "edit.create.note.corn",
 };
 static_assert(std::size(kToolNoteKeys) == static_cast<usize>(edit::CreateTool::Count));
 
