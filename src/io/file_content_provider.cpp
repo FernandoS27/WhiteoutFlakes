@@ -370,6 +370,9 @@ struct FileContentProvider::Impl {
         case AssetKind::Model:
             resolved = resolver.ResolveModel(norm);
             break;
+        case AssetKind::Sound:
+            resolved = resolver.ResolveSound(norm);
+            break;
         case AssetKind::Other:
             resolved = resolver.Resolve(norm, {});
             break;

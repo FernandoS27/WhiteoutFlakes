@@ -1,11 +1,10 @@
 #include "cubeb_sound_emitter.h"
-#include "string_util.h"
+#include "audio_decode.h"
 
 #include "whiteout/flakes/content_provider.h"
 #include "whiteout/flakes/event_data.h"
 
 #include <algorithm>
-#include <cctype>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -13,14 +12,6 @@
 #include <optional>
 #include <random>
 #include <string>
-
-#define DR_FLAC_IMPLEMENTATION
-#define DR_FLAC_NO_OGG
-#include "dr_flac.h"
-#define DR_WAV_IMPLEMENTATION
-#include "dr_wav.h"
-#define DR_MP3_IMPLEMENTATION
-#include "dr_mp3.h"
 
 #include <cubeb/cubeb.h>
 
@@ -32,92 +23,20 @@ using namespace whiteout::flakes::renderer;
 namespace {
 
 // ---- Sound file resolution -------------------------------------------------
-// Probes the SndEntry's source path(s) against the content provider, trying
-// extension swaps (.wav / .flac) and trailing-digit stem trims — the same
-// candidate scheme the old Win32 backend used. Returns the raw file bytes of
-// the first hit; decoding happens separately so every format goes through one
-// path.
+// Asks the content provider for each path shape one of the SndEntry's names can
+// take (tools::SoundPathCandidates). Which extension answers is the provider's
+// call, made inside each art tier. Returns the raw bytes of the first hit;
+// decoding is separate so every format goes through one path.
 std::optional<std::vector<u8>> ResolveSoundBytes(IContentProvider& cp, const io::SndEntry& entry,
                                                  std::string* attemptedOut) {
     if (entry.filePaths.empty())
         return std::nullopt;
 
-    struct PathParts {
-        std::string dir;
-        std::string stem;
-        std::string extLow;
-        bool hasExt;
-    };
-    auto split = [](const std::string& path) -> PathParts {
-        const auto sepPos = path.find_last_of("/\\");
-        const auto dotPos = path.rfind('.');
-        const bool hasExt =
-            dotPos != std::string::npos && (sepPos == std::string::npos || dotPos > sepPos);
-        const usize baseStart = (sepPos == std::string::npos) ? 0 : sepPos + 1;
-        PathParts p;
-        p.dir = path.substr(0, baseStart);
-        p.stem = hasExt ? path.substr(baseStart, dotPos - baseStart) : path.substr(baseStart);
-        p.extLow = hasExt ? tools::ToLowerAscii(std::string_view(path).substr(dotPos)) : std::string{};
-        p.hasExt = hasExt;
-        return p;
-    };
-
-    // WC3 unit-sound SLKs list paths relative to the `Sound\` directory
-    // (e.g. "Units\Human\Gyrocopter\GyrocopterDeath1"), so the file actually
-    // lives at "Sound\Units\...". The content provider's CASC/MPQ lookup
-    // doesn't add the prefix — its alt-extension logic only covers textures
-    // and models — so we probe each form both as-is and under `Sound/`.
-    auto hasSoundPrefix = [](const std::string& s) {
-        if (s.size() < 7 || (s[5] != '/' && s[5] != '\\'))
-            return false;
-        return tools::EqualsIgnoreCase(std::string_view(s).substr(0, 5), "sound");
-    };
-
-    auto candidates = [&](const std::string& path) -> std::vector<std::string> {
-        const PathParts p = split(path);
-
-        std::vector<std::string> stems{p.stem};
-        usize end = p.stem.size();
-        while (end > 0 && p.stem[end - 1] >= '0' && p.stem[end - 1] <= '9')
-            --end;
-        if (end > 0 && end < p.stem.size())
-            stems.push_back(p.stem.substr(0, end));
-
-        // Base path forms: the original (when it carried an extension) plus
-        // every stem x {.wav,.flac,.mp3}.
-        std::vector<std::string> base;
-        auto pushBase = [&](std::string cand) {
-            if (std::find(base.begin(), base.end(), cand) == base.end())
-                base.push_back(std::move(cand));
-        };
-        if (p.hasExt)
-            pushBase(path);
-        for (const auto& s : stems) {
-            pushBase(p.dir + s + ".wav");
-            pushBase(p.dir + s + ".flac");
-            pushBase(p.dir + s + ".mp3");
-        }
-
-        // Each base form is tried as-is, then under a `Sound/` prefix unless
-        // it already carries one (asset-map hits sometimes do).
-        std::vector<std::string> out;
-        auto push = [&](std::string cand) {
-            if (std::find(out.begin(), out.end(), cand) == out.end())
-                out.push_back(std::move(cand));
-        };
-        for (const auto& b : base) {
-            push(b);
-            if (!hasSoundPrefix(b))
-                push("Sound/" + b);
-        }
-        return out;
-    };
-
     static thread_local std::mt19937 rng{std::random_device{}()};
     const usize n = entry.filePaths.size();
     const usize start = (n == 1) ? 0 : (rng() % n);
     for (usize i = 0; i < n; ++i) {
-        for (const auto& path : candidates(entry.filePaths[(start + i) % n])) {
+        for (const auto& path : tools::SoundPathCandidates(entry.filePaths[(start + i) % n])) {
             if (auto bytes = cp.ReadFile(path, nullptr))
                 return bytes;
             if (attemptedOut) {
@@ -130,107 +49,11 @@ std::optional<std::vector<u8>> ResolveSoundBytes(IContentProvider& cp, const io:
     return std::nullopt;
 }
 
-// ---- Decode ----------------------------------------------------------------
-struct DecodedPcm {
-    std::vector<f32> interleaved; // src channel count, interleaved
-    u32 channels = 0;
-    u32 sampleRate = 0;
-};
-
-bool LooksLikeFlac(const std::vector<u8>& b) {
-    return b.size() >= 4 && b[0] == 'f' && b[1] == 'L' && b[2] == 'a' && b[3] == 'C';
-}
-bool LooksLikeWav(const std::vector<u8>& b) {
-    return b.size() >= 12 && std::memcmp(b.data(), "RIFF", 4) == 0 &&
-           std::memcmp(b.data() + 8, "WAVE", 4) == 0;
-}
-bool LooksLikeMp3(const std::vector<u8>& b) {
-    // ID3 tag or an MPEG-audio frame sync.
-    if (b.size() >= 3 && b[0] == 'I' && b[1] == 'D' && b[2] == '3')
-        return true;
-    return b.size() >= 2 && b[0] == 0xFF && (b[1] & 0xE0) == 0xE0;
-}
-
-std::optional<DecodedPcm> DecodeFlac(const std::vector<u8>& bytes) {
-    u32 channels = 0, sampleRate = 0;
-    drflac_uint64 frames = 0;
-    f32* s = drflac_open_memory_and_read_pcm_frames_f32(bytes.data(), bytes.size(), &channels,
-                                                        &sampleRate, &frames, nullptr);
-    if (!s)
-        return std::nullopt;
-    DecodedPcm out;
-    out.channels = channels;
-    out.sampleRate = sampleRate;
-    out.interleaved.assign(s, s + frames * channels);
-    drflac_free(s, nullptr);
-    if (out.channels == 0 || out.sampleRate == 0 || out.interleaved.empty())
-        return std::nullopt;
-    return out;
-}
-
-std::optional<DecodedPcm> DecodeWav(const std::vector<u8>& bytes) {
-    u32 channels = 0, sampleRate = 0;
-    drwav_uint64 frames = 0;
-    f32* s = drwav_open_memory_and_read_pcm_frames_f32(bytes.data(), bytes.size(), &channels,
-                                                       &sampleRate, &frames, nullptr);
-    if (!s)
-        return std::nullopt;
-    DecodedPcm out;
-    out.channels = channels;
-    out.sampleRate = sampleRate;
-    out.interleaved.assign(s, s + frames * channels);
-    drwav_free(s, nullptr);
-    if (out.channels == 0 || out.sampleRate == 0 || out.interleaved.empty())
-        return std::nullopt;
-    return out;
-}
-
-std::optional<DecodedPcm> DecodeMp3(const std::vector<u8>& bytes) {
-    drmp3_config cfg{};
-    drmp3_uint64 frames = 0;
-    f32* s = drmp3_open_memory_and_read_pcm_frames_f32(bytes.data(), bytes.size(), &cfg, &frames,
-                                                       nullptr);
-    if (!s)
-        return std::nullopt;
-    DecodedPcm out;
-    out.channels = cfg.channels;
-    out.sampleRate = cfg.sampleRate;
-    out.interleaved.assign(s, s + frames * cfg.channels);
-    drmp3_free(s, nullptr);
-    if (out.channels == 0 || out.sampleRate == 0 || out.interleaved.empty())
-        return std::nullopt;
-    return out;
-}
-
-std::optional<DecodedPcm> DecodePcm(const std::vector<u8>& bytes) {
-    if (bytes.empty())
-        return std::nullopt;
-    // Prefer the magic-number match; fall back to trying each decoder so a
-    // mislabelled file still plays.
-    if (LooksLikeFlac(bytes)) {
-        if (auto d = DecodeFlac(bytes))
-            return d;
-    } else if (LooksLikeWav(bytes)) {
-        if (auto d = DecodeWav(bytes))
-            return d;
-    } else if (LooksLikeMp3(bytes)) {
-        if (auto d = DecodeMp3(bytes))
-            return d;
-    }
-    if (auto d = DecodeWav(bytes))
-        return d;
-    if (auto d = DecodeFlac(bytes))
-        return d;
-    if (auto d = DecodeMp3(bytes))
-        return d;
-    return std::nullopt;
-}
-
 // ---- Channel fold + resample ----------------------------------------------
 // Folds an N-channel interleaved buffer down to interleaved stereo: mono is
 // duplicated to both sides, stereo passes through, >2 channels keep the first
 // two (front L/R) — good enough for WC3 SFX preview.
-std::vector<f32> FoldToStereo(const DecodedPcm& src) {
+std::vector<f32> FoldToStereo(const tools::DecodedPcm& src) {
     const usize frames = src.interleaved.size() / src.channels;
     std::vector<f32> out(frames * 2);
     if (src.channels == 1) {
@@ -489,9 +312,10 @@ void CubebSoundEmitter::Play(const io::SndEntry& entry, const Vector3f& worldPos
         return;
     }
 
-    auto decoded = DecodePcm(*bytes);
+    auto decoded = tools::DecodeAudio(*bytes);
     if (!decoded) {
-        std::fprintf(stderr, "[cubeb] decode failed for SND entry\n");
+        std::fprintf(stderr, "[cubeb] decode failed for SND entry (%s, %zu bytes)\n",
+                     tools::DescribeAudio(*bytes), bytes->size());
         return;
     }
 

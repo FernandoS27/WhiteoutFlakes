@@ -83,6 +83,16 @@ wdx_add_test(progress_test progress_test.cpp)
 # builder assembles. Opens no storage, so it needs no install at all.
 wdx_add_test(game_storage_test game_storage_test.cpp)
 wdx_add_test(storage_browser_test storage_browser_test.cpp)
+# Sound bytes to PCM: every stream in the synthetic cases is built in the test,
+# so they need no install; the [corpus] cases decode Warcraft III's own sounds
+# and skip without one. Compiles the host's audio_decode.cpp directly, as the
+# viewer, ModelExplorer and the Max plugin do. See AUDIO_OGG_PLAN.md.
+wdx_add_test(audio_decode_test audio_decode_test.cpp
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/common/audio_decode.cpp")
+target_include_directories(audio_decode_test PRIVATE
+                           "${WhiteoutFlakes_SOURCE_DIR}/tools/common"
+                           "${WhiteoutFlakes_SOURCE_DIR}/externals/dr_libs"
+                           "${WhiteoutFlakes_SOURCE_DIR}/externals/stb_vorbis")
 wdx_add_test(wc3_art_tier_test wc3_art_tier_test.cpp)
 # The viewer's settings file, which now stores one IO section per game.
 # Compiles the viewer's settings_io.cpp directly — it belongs to the viewer

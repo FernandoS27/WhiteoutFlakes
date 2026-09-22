@@ -432,6 +432,53 @@ TEST_CASE("A Warcraft III storage reads every art tier", "[provider][tier]") {
     }
 }
 
+TEST_CASE("A Warcraft III sound reads its own tier's file", "[provider][tier]") {
+    FileContentProvider p;
+    if (p.GamePath(ProductId::Wc3).empty())
+        SKIP("no Warcraft III install found");
+    p.SetGame(ProductId::Wc3);
+    if (!p.HasCasc())
+        SKIP("Warcraft III install has no CASC storage (pre-Reforged?)");
+
+    // The sound tables name nearly every file `.flac`, but only the Definitive
+    // overlay ships FLAC; Classic and Reforged ship the same sound as `.ogg`.
+    // A read that swapped extensions only after walking every tier found the
+    // Definitive `.flac` from all three. The swap has to happen inside each
+    // tier's own prefix, the way a texture's `.blp` → `.dds` already does.
+    const char* kAnchor = "Sound\\Interface\\LeftAndRightGlueScreenPopDown.flac";
+    struct Want {
+        Wc3ArtTier tier;
+        const char* ext;
+        const char* magic;
+        const char* own; // the same file named by its own overlay
+    };
+    const Want kWant[] = {
+        {Wc3ArtTier::Classic, ".ogg", "OggS",
+         "war3.w3mod:sound\\interface\\leftandrightgluescreenpopdown.ogg"},
+        {Wc3ArtTier::Reforged, ".ogg", "OggS",
+         "war3.w3mod:_hd.w3mod:sound\\interface\\leftandrightgluescreenpopdown.ogg"},
+        {Wc3ArtTier::Definitive, ".flac", "fLaC",
+         "war3.w3mod:_de.w3mod:sound\\interface\\leftandrightgluescreenpopdown.flac"},
+    };
+    for (const Want& w : kWant) {
+        INFO("tier " << static_cast<int>(w.tier));
+        const auto own = p.ReadFile(w.own);
+        if (!own) {
+            WARN(std::string("not in this install: ") + w.own);
+            continue;
+        }
+        p.SetArtTier(w.tier);
+        std::string ext;
+        const auto bytes = p.ReadFile(kAnchor, &ext);
+        REQUIRE(bytes);
+        REQUIRE(bytes->size() >= 4);
+        CHECK(ext == w.ext);
+        CHECK(std::memcmp(bytes->data(), w.magic, 4) == 0);
+        const bool sameFile = *bytes == *own;
+        CHECK(sameFile);
+    }
+}
+
 TEST_CASE("A cinematic under the root reads its _de-only textures", "[provider][tier]") {
     FileContentProvider p;
     if (p.GamePath(ProductId::Wc3).empty())

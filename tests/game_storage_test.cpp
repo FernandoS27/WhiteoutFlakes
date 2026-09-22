@@ -74,6 +74,26 @@ TEST_CASE("Extension alternatives are what a Reforged install needs", "[storage]
     CHECK(ClassifyByExtension(".slk") == AssetKind::Other);
 }
 
+TEST_CASE("Sound extensions shadow each other like textures do", "[storage]") {
+    // Warcraft III's sound tables say .flac; its Classic and Reforged tiers
+    // ship .ogg, and the locale packs still hold a few .wav and .mp3. Each
+    // must be tried inside a tier before the read moves on to the next tier.
+    CHECK(ClassifyByExtension(".ogg") == AssetKind::Sound);
+    CHECK(ClassifyByExtension(".flac") == AssetKind::Sound);
+    CHECK(ClassifyByExtension(".wav") == AssetKind::Sound);
+    CHECK(ClassifyByExtension(".mp3") == AssetKind::Sound);
+
+    auto [sound, soundCount] = AltExtensionsFor(".flac");
+    REQUIRE(soundCount == 4);
+    bool sawOgg = false, sawBlp = false;
+    for (whiteout::flakes::usize i = 0; i < soundCount; ++i) {
+        sawOgg = sawOgg || std::string(sound[i]) == ".ogg";
+        sawBlp = sawBlp || std::string(sound[i]) == ".blp";
+    }
+    CHECK(sawOgg);
+    CHECK_FALSE(sawBlp);
+}
+
 TEST_CASE("Each game's archive rules are its own", "[storage]") {
     const auto wc3 = DefaultArchives(ProductId::Wc3);
     REQUIRE(wc3.size() == 3);

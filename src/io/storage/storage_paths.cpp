@@ -12,6 +12,10 @@ namespace fs = std::filesystem;
 
 constexpr std::array<const char*, 5> kTextureExts = {".blp", ".dds", ".tga", ".png", ".tif"};
 constexpr std::array<const char*, 2> kModelExts = {".mdx", ".mdl"};
+// Warcraft III's sound tables name almost every file .flac, while its Classic
+// and Reforged tiers ship the same sounds as .ogg and only Definitive has the
+// FLAC. The locale packs still hold a few .wav and .mp3.
+constexpr std::array<const char*, 4> kSoundExts = {".flac", ".ogg", ".wav", ".mp3"};
 
 // Warcraft III's four TVFS mod roots, spelled once.
 constexpr std::string_view kWc3Root = "war3.w3mod:";
@@ -174,6 +178,8 @@ std::pair<const char* const*, usize> AltExtensionsFor(const std::string& ext) {
         return {kTextureExts.data(), kTextureExts.size()};
     if (HasExtension(ext, kModelExts.data(), kModelExts.size()))
         return {kModelExts.data(), kModelExts.size()};
+    if (HasExtension(ext, kSoundExts.data(), kSoundExts.size()))
+        return {kSoundExts.data(), kSoundExts.size()};
     return {nullptr, 0};
 }
 
@@ -182,7 +188,23 @@ AssetKind ClassifyByExtension(const std::string& ext) {
         return AssetKind::Texture;
     if (HasExtension(ext, kModelExts.data(), kModelExts.size()))
         return AssetKind::Model;
+    if (HasExtension(ext, kSoundExts.data(), kSoundExts.size()))
+        return AssetKind::Sound;
     return AssetKind::Other;
+}
+
+std::span<const char* const> ExtensionsOf(AssetKind kind) {
+    switch (kind) {
+    case AssetKind::Texture:
+        return kTextureExts;
+    case AssetKind::Model:
+        return kModelExts;
+    case AssetKind::Sound:
+        return kSoundExts;
+    case AssetKind::Other:
+        break;
+    }
+    return {};
 }
 
 } // namespace whiteout::flakes::io

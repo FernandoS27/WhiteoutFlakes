@@ -74,6 +74,7 @@ add_library(WhiteoutFlakesMaxPlugin SHARED
     "${BASIC_VIEWER_DIR}/settings_ini.cpp"
     "${BASIC_VIEWER_DIR}/settings_io.cpp"
     "${TOOLS_COMMON_DIR}/cubeb_sound_emitter.cpp"
+    "${TOOLS_COMMON_DIR}/audio_decode.cpp"
     "${TOOLS_COMMON_DIR}/imgui_theme.cpp"
 )
 
@@ -92,6 +93,7 @@ target_include_directories(WhiteoutFlakesMaxPlugin PRIVATE
     "${BASIC_VIEWER_DIR}"
     "${TOOLS_COMMON_DIR}"
     "${PROJECT_SOURCE_DIR}/externals/dr_libs"
+    "${PROJECT_SOURCE_DIR}/externals/stb_vorbis"
     # asset_manager.h transitively pulls cornflakes interface headers
     # (Effect/PkbReader / IArena etc.); needed once the plugin queries
     # AssetManager directly for the cross-model texture-dedup hook.

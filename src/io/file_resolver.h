@@ -36,6 +36,8 @@ public:
 
     std::filesystem::path ResolveModel(const std::string& relativePath) const;
 
+    std::filesystem::path ResolveSound(const std::string& relativePath) const;
+
     static std::string NormalizeSeparators(const std::string& path);
 
 private:

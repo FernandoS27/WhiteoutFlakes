@@ -92,14 +92,25 @@ std::string StripExtension(std::string_view path);
 std::string GetLowerExtension(std::string_view relPath);
 
 // Extensions worth retrying when `ext` misses: a Reforged install ships as
-// .dds what a classic model asks for as .blp, and .mdl/.mdx shadow each other.
-// Returns {nullptr, 0} for anything that is not a texture or a model.
+// .dds what a classic model asks for as .blp, .mdl/.mdx shadow each other, and
+// Warcraft III's Classic and Reforged tiers ship as .ogg the sounds its tables
+// name .flac. Returns {nullptr, 0} for anything that is not a texture, a model
+// or a sound.
+//
+// A source tries these inside each prefix of a mod chain, before it moves on to
+// the next prefix, so a tier's own file under another extension beats another
+// tier's file under the asked-for one.
 std::pair<const char* const*, usize> AltExtensionsFor(const std::string& ext);
 
-// What an extension says the file is. Only the disk resolver cares — it has a
-// separate search path per kind — but the answer comes from the same tables
-// AltExtensionsFor uses, so it lives with them.
-enum class AssetKind { Other, Texture, Model };
+// What an extension says the file is. The disk resolver has a search per kind,
+// and the sound emitter asks whether a table's name is a sound at all; the
+// answer comes from the same tables AltExtensionsFor uses, so it lives with
+// them.
+enum class AssetKind { Other, Texture, Model, Sound };
 AssetKind ClassifyByExtension(const std::string& ext);
+
+// Every extension of one kind, in the order a miss retries them. Empty for
+// AssetKind::Other.
+std::span<const char* const> ExtensionsOf(AssetKind kind);
 
 } // namespace whiteout::flakes::io

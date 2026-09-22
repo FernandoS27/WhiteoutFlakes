@@ -1972,6 +1972,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/basic_viewer/ui/file_dialogs.cpp
     # Shared host utilities live in tools/common (used by the Max plugin too).
     tools/common/cubeb_sound_emitter.cpp
+    tools/common/audio_decode.cpp
     tools/common/imgui_theme.cpp
     # The ribbon widget: generic ImGui, no viewer types, so a second host can
     # take it without taking the viewer with it.
@@ -2044,6 +2045,7 @@ target_include_directories(WhiteoutFlakesStandalone PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/tools/basic_viewer"
     "${CMAKE_CURRENT_SOURCE_DIR}/tools/common"
     "${CMAKE_CURRENT_SOURCE_DIR}/externals/dr_libs"
+    "${CMAKE_CURRENT_SOURCE_DIR}/externals/stb_vorbis"
     "${CMAKE_CURRENT_SOURCE_DIR}/externals/imgui/misc/cpp"
 )
 
@@ -2249,6 +2251,7 @@ set(WHITEOUTFLAKES_EXPLORER_SOURCES
     tools/model_explorer/explorer_main.cpp
     tools/model_explorer/explorer_app.cpp
     tools/common/cubeb_sound_emitter.cpp
+    tools/common/audio_decode.cpp
     tools/common/imgui_theme.cpp
     externals/imgui/backends/imgui_impl_glfw.cpp
 )
@@ -2271,6 +2274,7 @@ target_include_directories(WhiteoutFlakesExplorer PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/tools/model_explorer"
     "${CMAKE_CURRENT_SOURCE_DIR}/tools/common"
     "${CMAKE_CURRENT_SOURCE_DIR}/externals/dr_libs"
+    "${CMAKE_CURRENT_SOURCE_DIR}/externals/stb_vorbis"
 )
 target_link_libraries(WhiteoutFlakesExplorer PRIVATE
     WhiteoutFlakesExplorerLib

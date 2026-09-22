@@ -5,10 +5,10 @@
 //
 // Replaces the old Win32 PlaySoundW backend. One persistent output stream
 // (stereo float32 at the device's preferred rate); every MDX SND event is
-// decoded (FLAC / WAV / MP3 via dr_libs), downmixed to stereo, resampled to
-// the stream rate, and handed to the audio callback as a Voice. The callback
-// mixes all active voices — overlapping SND events layer instead of cutting
-// each other off.
+// decoded (audio_decode.h: FLAC, WAV, MP3, Ogg Vorbis, Ogg FLAC), downmixed
+// to stereo, resampled to the stream rate, and handed to the audio callback as
+// a Voice. The callback mixes all active voices — overlapping SND events layer
+// instead of cutting each other off.
 //
 // Shared by the standalone viewer and the 3ds Max plugin.
 // ============================================================================
