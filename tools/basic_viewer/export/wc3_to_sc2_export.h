@@ -103,6 +103,14 @@ Wc3ToSc2Result RestateWc3AsSc2(::whiteout::models::wem::Document& document,
                                ::whiteout::models::wem::Diagnostics& diagnostics,
                                const Wc3ToSc2Options& options = {});
 
+/// @brief StarCraft II's spelling of every clip's Warcraft III name, in place:
+///        the comment and the variant number off, then each name's variants
+///        numbered from 01, least rare first, and a lone one bare. What a
+///        Warcraft III model takes on its way out, and a World of Warcraft one
+///        once its clips carry Warcraft III's names. Returns how many changed.
+int RenameSequencesForSc2(::whiteout::models::wem::Document& document,
+                          ::whiteout::models::wem::Diagnostics& diagnostics);
+
 /// Warcraft III's hero glow ramp in white, RGBA8 at the size the renderer
 /// synthesizes it. Nothing when the ramp would not decode.
 std::optional<::whiteout::textures::Texture> WhiteTeamGlow();

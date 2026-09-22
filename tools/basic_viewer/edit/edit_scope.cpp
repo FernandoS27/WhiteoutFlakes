@@ -27,7 +27,23 @@ const char* EditRefusalKey(EditRefusal refusal) {
 }
 
 bool EditableProfile(wem::ProfileId profile) {
-    return profile == wem::ProfileId::Wc3Classic || profile == wem::ProfileId::Wc3Reforged;
+    return profile == wem::ProfileId::Wc3Classic || profile == wem::ProfileId::Wc3Reforged ||
+           profile == wem::ProfileId::Generic;
+}
+
+wem::ProfileId DrawnProfile(wem::ProfileId profile) {
+    return profile == wem::ProfileId::Generic ? wem::ProfileId::Wc3Reforged : profile;
+}
+
+wem::ProfileId EntryProfile(const wem::Document& document, wem::ProfileId shown, bool hd) {
+    if (EditableProfile(shown) && document.carries(shown))
+        return shown;
+    const wem::ProfileId wanted = hd ? wem::ProfileId::Wc3Reforged : wem::ProfileId::Wc3Classic;
+    const wem::ProfileId other = hd ? wem::ProfileId::Wc3Classic : wem::ProfileId::Wc3Reforged;
+    for (const wem::ProfileId profile : {wanted, other, wem::ProfileId::Generic})
+        if (document.carries(profile))
+            return profile;
+    return wem::ProfileId::Count;
 }
 
 EditRefusal EditRefusalFor(const wem::Document& document, wem::ProfileId profile) {
@@ -64,8 +80,11 @@ EditRefusal EditRefusalForLoaded(const DocumentState& state, const renderer::mod
     // `.wem` of an `.m3` opened as Warcraft III is drawn through an
     // `MdxModelAdapter` too, and that is exactly the retarget the rule forbids.
     if (state.interchangeDocument) {
-        const wem::ProfileId id = state.interchangeProfile;
-        return answer(EditRefusalFor(state.interchangeDocument->document, id), id);
+        const wem::Document& document = state.interchangeDocument->document;
+        const wem::ProfileId id = EntryProfile(document, state.interchangeProfile, hd);
+        if (id == wem::ProfileId::Count)
+            return answer(EditRefusal::Profile, id);
+        return answer(EditRefusalFor(document, id), id);
     }
 
     if (dynamic_cast<const io::MdxModelAdapter*>(source) != nullptr) {

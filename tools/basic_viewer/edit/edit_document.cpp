@@ -4,6 +4,7 @@
 #include "documents/document_manager.h"
 #include "documents/playback_controller.h"
 #include "edit/extent_edits.h"
+#include "edit/profile_edits.h"
 #include "io/wem/wem_export.h"
 #include "io/wem/wem_import.h"
 #include "io/wem/wem_profiles.h"
@@ -14,6 +15,7 @@
 #include "renderer/model/model_template.h"
 #include "renderer/render_service.h"
 #include "renderer/scene_manager.h"
+#include "string_util.h"
 #include "whiteout/flakes/util/path_utf8.h"
 
 #include <whiteout/models/wem/converters.h>
@@ -21,6 +23,10 @@
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
+#include <filesystem>
+#include <optional>
+#include <string>
+#include <system_error>
 #include <utility>
 
 namespace whiteout::flakes {
@@ -45,6 +51,16 @@ wem::ProfileId PickProfile(const wem::Document& document, bool hd) {
     if (document.carries(wanted))
         return wanted;
     return document.defaultProfile;
+}
+
+/// "Editing as …" — and for `Generic`, what it is drawn as too, since that set
+/// names no game and the view is its Reforged derive.
+std::string EnteredLine(wem::ProfileId profile) {
+    if (profile == wem::ProfileId::Generic)
+        return i18n::tr("edit.entered_generic");
+    char line[256];
+    std::snprintf(line, sizeof(line), i18n::tr("edit.entered"), i18n::tr(edit::ProfileNameKey(profile)));
+    return line;
 }
 
 /// The workspaces that pin the actor at its bind: Nodes, Mesh
@@ -127,58 +143,87 @@ Workspace EditService::ActiveWorkspace() const {
 }
 
 bool EditService::Enter() {
-    status_.clear();
     Document* doc = documents_.Active();
     if (!doc)
         return false;
     DocumentState& state = doc->state;
+    // Already in, which a `.wem` is from the moment it opened: the line that
+    // said so stands.
     if (state.edit)
         return true;
+    status_.clear();
 
     model::Actor* actor = playback_.FocusActor();
-    const edit::EditRefusal refusal = edit::EditRefusalForLoaded(state, actor, IsHd());
+    wem::ProfileId profile = wem::ProfileId::Count;
+    const edit::EditRefusal refusal = edit::EditRefusalForLoaded(state, actor, IsHd(), &profile);
     if (refusal != edit::EditRefusal::None) {
         status_ = i18n::tr(edit::EditRefusalKey(refusal));
         std::fprintf(stderr, "[viewer] Edit Mode refused: %s\n", status_.c_str());
         return false;
     }
 
-    auto* source = dynamic_cast<model::IModelSource*>(actor->animation.Source().get());
-    if (!source)
-        return false;
+    std::optional<wem::Document> buffer;
+    if (state.interchangeDocument) {
+        // A `.wem` already IS a document, so the buffer is a copy of the one
+        // the tab was opened from: every profile and every name in it.
+        // Converting the actor back would go through the `toMdx` it was drawn
+        // by — one profile, and none of what MDX has no field for.
+        buffer = state.interchangeDocument->document;
+    } else {
+        auto* source = dynamic_cast<model::IModelSource*>(actor->animation.Source().get());
+        if (!source)
+            return false;
 
-    // Synchronous, unlike a file open: a Warcraft III conversion is
-    // milliseconds, and running it on the task thread would have the converter
-    // reading the very adapter the render thread is drawing.
-    io::WemExportOptions options;
-    options.documentName = io::PathToUtf8(state.modelPath.stem());
-    io::WemExportResult exported =
-        io::ExportModelToWem(*source, service_.Scene().ActiveContentProvider(), options);
-    if (!exported.ok()) {
-        status_ = exported.error;
-        std::fprintf(stderr, "[viewer] Edit Mode: conversion FAILED: %s\n", exported.error.c_str());
-        return false;
+        // Synchronous, unlike a file open: a Warcraft III conversion is
+        // milliseconds, and running it on the task thread would have the converter
+        // reading the very adapter the render thread is drawing.
+        io::WemExportOptions options;
+        options.documentName = io::PathToUtf8(state.modelPath.stem());
+        io::WemExportResult exported =
+            io::ExportModelToWem(*source, service_.Scene().ActiveContentProvider(), options);
+        if (!exported.ok()) {
+            status_ = exported.error;
+            std::fprintf(stderr, "[viewer] Edit Mode: conversion FAILED: %s\n", exported.error.c_str());
+            return false;
+        }
+        // A lossy conversion that succeeded and one that failed are different
+        // states, and this is the one the user can act on. Said at the moment the
+        // conversion was asked for, which is the only moment it can be explained.
+        if (!exported.diagnostics.empty())
+            std::fprintf(stderr, "[viewer] Edit Mode: %zu conversion diagnostic(s)\n%s",
+                         exported.diagnostics.size(),
+                         io::DescribeWemDiagnostics(exported.diagnostics).c_str());
+
+        profile = PickProfile(*exported.document, IsHd());
+        // The predicate again, now against what the converter actually produced.
+        // It can only fail if `fromMdx` stopped declaring what it drew, which is
+        // worth reporting rather than drawing a model from a document nobody holds.
+        const edit::EditRefusal after = edit::EditRefusalFor(*exported.document, profile);
+        if (after != edit::EditRefusal::None) {
+            status_ = i18n::tr(edit::EditRefusalKey(after));
+            std::fprintf(stderr, "[viewer] Edit Mode refused after conversion: %s\n", status_.c_str());
+            return false;
+        }
+        buffer = std::move(*exported.document);
     }
-    // A lossy conversion that succeeded and one that failed are different
-    // states, and this is the one the user can act on. Said at the moment the
-    // conversion was asked for, which is the only moment it can be explained.
-    if (!exported.diagnostics.empty())
-        std::fprintf(stderr, "[viewer] Edit Mode: %zu conversion diagnostic(s)\n%s",
-                     exported.diagnostics.size(),
-                     io::DescribeWemDiagnostics(exported.diagnostics).c_str());
 
-    const wem::ProfileId profile = PickProfile(*exported.document, IsHd());
-    // The predicate again, now against what the converter actually produced.
-    // It can only fail if `fromMdx` stopped declaring what it drew, which is
-    // worth reporting rather than drawing a model from a document nobody holds.
-    const edit::EditRefusal after = edit::EditRefusalFor(*exported.document, profile);
-    if (after != edit::EditRefusal::None) {
-        status_ = i18n::tr(edit::EditRefusalKey(after));
-        std::fprintf(stderr, "[viewer] Edit Mode refused after conversion: %s\n", status_.c_str());
-        return false;
-    }
+    // A `.wem` shown as a profile the editor does not edit — opened as
+    // StarCraft II beside a Warcraft III set — is drawn as another file from
+    // here on, so the mode follows it as it would a `.wem` opened as that one.
+    if (state.interchangeDocument && edit::DrawnProfile(profile) != state.interchangeProfile)
+        loader_.ApplyRenderMode(loader_.ForceHd() || io::WemProfileIsHd(edit::DrawnProfile(profile))
+                                    ? RenderMode::HD
+                                    : RenderMode::SD);
 
-    state.edit = std::make_unique<edit::EditSession>(std::move(*exported.document), profile);
+    state.edit = std::make_unique<edit::EditSession>(std::move(*buffer), profile);
+    // A `.wem` on disk is what the buffer is a copy of, so Save writes back to
+    // it. Anything else — an `.mdx`, a `.wem` out of a storage — has no file
+    // that holds all of the buffer, and the first Save asks for one.
+    std::error_code ec;
+    if (state.interchangeDocument &&
+        tools::ToLowerAscii(io::PathToUtf8(state.modelPath.extension())) == ".wem" &&
+        std::filesystem::is_regular_file(state.modelPath, ec))
+        state.edit->MarkSaved(state.modelPath);
     state.mode = ViewerMode::Edit;
     state.workspace = Workspace::Preview;
     state.autoRebuild = true;
@@ -189,11 +234,20 @@ bool EditService::Enter() {
         return false;
     }
 
-    char line[256];
-    std::snprintf(line, sizeof(line), i18n::tr("edit.entered"), wem::Profile(profile).displayName);
-    status_ = line;
+    status_ = EnteredLine(profile);
     std::printf("[viewer] %s\n", status_.c_str());
     return true;
+}
+
+bool EditService::EnterOpened() {
+    const DocumentState& state = documents_.ActiveState();
+    if (state.edit || !state.interchangeDocument)
+        return false;
+    wem::ProfileId profile = wem::ProfileId::Count;
+    if (Refusal(&profile) != edit::EditRefusal::None ||
+        edit::DrawnProfile(profile) != state.interchangeProfile)
+        return false;
+    return Enter();
 }
 
 void EditService::CloseEditor() {
@@ -208,6 +262,34 @@ void EditService::CloseEditor() {
     doc->state.mode = ViewerMode::Preview;
     status_.clear();
     loader_.ReloadActiveModel();
+}
+
+bool EditService::Unsaved(i32 index) const {
+    const Document* doc = documents_.At(index);
+    return doc && doc->state.edit && doc->state.edit->Unsaved();
+}
+
+bool EditService::AnyUnsaved() const {
+    for (i32 i = 0; i < documents_.Count(); ++i)
+        if (Unsaved(i))
+            return true;
+    return false;
+}
+
+void EditService::MarkSaved(const std::filesystem::path& path) {
+    edit::EditSession* session = Session();
+    if (!session)
+        return;
+    session->MarkSaved(path);
+    char line[512];
+    std::snprintf(line, sizeof(line), i18n::tr("edit.saved"), io::PathToUtf8(path.filename()).c_str());
+    status_ = line;
+}
+
+void EditService::ReportSaveFailed(const std::string& error) {
+    char line[512];
+    std::snprintf(line, sizeof(line), i18n::tr("edit.save_failed"), error.c_str());
+    status_ = line;
 }
 
 void EditService::SetWorkspace(Workspace workspace) {
@@ -284,6 +366,7 @@ void EditService::LeaveWorkspace(DocumentState& state, Workspace workspace) {
             playback_.SetPaused(false);
         break;
     case Workspace::Materials:
+    case Workspace::Profiles:
     case Workspace::Preview:
         break;
     }
@@ -312,9 +395,9 @@ void EditService::EnterSkin(DocumentState& state) {
     // The map's vertex and node halves, for the actor that is already up: a
     // rebuild fills them again, and entering does not always cause one.
     state.geosetVertices =
-        wem::MdxGeosetVertices(session.Document(), session.ModelIndex(), session.Profile());
+        wem::MdxGeosetVertices(session.Document(), session.ModelIndex(), session.DrawnProfile());
     state.nodeObjectId =
-        wem::MdxExportMapOf(session.Document(), session.ModelIndex(), session.Profile())
+        wem::MdxExportMapOf(session.Document(), session.ModelIndex(), session.DrawnProfile())
             .nodeObjectId;
     // And the actor's bone streams become writable, so a command shows before
     // its rebuild (§11.6). A refusal is not an error: the picture then simply
@@ -379,7 +462,10 @@ void EditService::EnterWorkspace(Document& doc, Workspace workspace) {
         ResolveTimelineClip(state);
         state.timelinePose = {};
         break;
+    // Profiles neither stops nor rests the model: a set is judged the way it
+    // draws, animated.
     case Workspace::Materials:
+    case Workspace::Profiles:
     case Workspace::Preview:
         break;
     }
@@ -397,7 +483,7 @@ i32 EditService::TimelineSequence(const DocumentState& state) const {
         edit::IsGlobalLoop(document.clips[clip]))
         return -1;
     const wem::MdxExportMap map =
-        wem::MdxExportMapOf(document, session->ModelIndex(), session->Profile());
+        wem::MdxExportMapOf(document, session->ModelIndex(), session->DrawnProfile());
     return clip < map.clipSequence.size() && map.clipSequence[clip] != wem::kInvalidIndex
                ? static_cast<i32>(map.clipSequence[clip])
                : -1;
@@ -417,7 +503,7 @@ void EditService::ResolveTimelineClip(DocumentState& state) {
     if (!kept) {
         timeline.keys.clear();
         timeline.ms = 0;
-        const wem::MdxExportMap map = wem::MdxExportMapOf(document, model, session->Profile());
+        const wem::MdxExportMap map = wem::MdxExportMapOf(document, model, session->DrawnProfile());
         const u32 playing = edit::ClipOfSequence(map.clipSequence, active);
         if (playing != wem::kInvalidIndex) {
             // The model stops where it was, so the playhead starts there.
@@ -532,7 +618,7 @@ edit::PoseTime EditService::PlayheadTime() const {
     }
     // On a global loop's timeline the actor's own sequence stays where it
     // was, and the sequence channels are read there.
-    const wem::MdxExportMap map = wem::MdxExportMapOf(document, model, session->Profile());
+    const wem::MdxExportMap map = wem::MdxExportMapOf(document, model, session->DrawnProfile());
     const i32 sequence = actor->animation.ActiveSequenceIndex();
     when.clip = edit::ClipOfSequence(map.clipSequence, sequence);
     const std::vector<SequenceInfo> seqs = actor->animation.Sequences();
@@ -547,7 +633,7 @@ std::optional<wem::ProfileId> EditService::SkinAs(const DocumentState& state) co
     // showing the classic file: a Classic session's item is greyed (§12.6).
     if (state.workspace != Workspace::Skin || !state.edit)
         return std::nullopt;
-    if (state.edit->Profile() == wem::ProfileId::Wc3Classic)
+    if (state.edit->DrawnProfile() == wem::ProfileId::Wc3Classic)
         return std::nullopt;
     if (!state.edit->SkinView().writtenAsClassic)
         return std::nullopt;
@@ -595,7 +681,7 @@ void EditService::TickSkinPose(DocumentState& state, model::Actor& actor) {
     const wem::Clip& clip = document.clips[pose.clip];
     const u32 duration = edit::ClipMs(clip);
     const wem::MdxExportMap map =
-        wem::MdxExportMapOf(document, session.ModelIndex(), session.Profile());
+        wem::MdxExportMapOf(document, session.ModelIndex(), session.DrawnProfile());
     const i32 sequence = pose.clip < map.clipSequence.size() &&
                                  map.clipSequence[pose.clip] != wem::kInvalidIndex &&
                                  !edit::IsGlobalLoop(clip)
@@ -686,6 +772,84 @@ void EditService::SyncIfStale() {
     RebuildActor(*doc);
 }
 
+// ---- The Profiles workspace ------------------------------------------------------
+
+bool EditService::AddProfile(wem::ProfileId profile, wem::ProfileId from) {
+    edit::EditSession* session = Session();
+    if (!session)
+        return false;
+    const edit::ProfileRefusal refusal = edit::CanAddProfile(session->Document(), profile, from);
+    char line[256];
+    if (refusal != edit::ProfileRefusal::None) {
+        status_ = i18n::tr(edit::ProfileRefusalKey(refusal));
+        return false;
+    }
+    wem::Diagnostics report;
+    edit::ProfileEdit add =
+        edit::AddProfile(session->Document(), profile, from, session->Profile(), &report);
+    if (add.empty()) {
+        std::snprintf(line, sizeof(line), i18n::tr("profiles.status.add_failed"),
+                      i18n::tr(edit::ProfileNameKey(profile)), i18n::tr(edit::ProfileNameKey(from)));
+        status_ = line;
+        std::fprintf(stderr, "[viewer] %s\n%s", status_.c_str(),
+                     io::DescribeWemDiagnostics(report).c_str());
+        return false;
+    }
+    session->Commit(std::move(add));
+    // A derive is always lossy, and what it cost is worth saying where it can
+    // be read in full: the count here, the rows in the log.
+    std::snprintf(line, sizeof(line), i18n::tr("profiles.status.added"),
+                  i18n::tr(edit::ProfileNameKey(profile)), i18n::tr(edit::ProfileNameKey(from)),
+                  static_cast<int>(report.bySeverity(wem::Severity::Warning).size()));
+    status_ = line;
+    std::printf("[viewer] %s\n", status_.c_str());
+    if (!report.empty())
+        std::fprintf(stderr, "%s", io::DescribeWemDiagnostics(report).c_str());
+    return true;
+}
+
+bool EditService::RemoveProfile(wem::ProfileId profile) {
+    edit::EditSession* session = Session();
+    if (!session)
+        return false;
+    const edit::ProfileRefusal refusal =
+        edit::CanRemoveProfile(session->Document(), profile, session->Profile());
+    if (refusal != edit::ProfileRefusal::None) {
+        status_ = i18n::tr(edit::ProfileRefusalKey(refusal));
+        return false;
+    }
+    wem::Diagnostics report;
+    session->Commit(edit::RemoveProfile(session->Document(), profile, session->Profile(), &report));
+    char line[256];
+    std::snprintf(line, sizeof(line), i18n::tr("profiles.status.removed"),
+                  i18n::tr(edit::ProfileNameKey(profile)));
+    status_ = line;
+    std::printf("[viewer] %s\n", status_.c_str());
+    if (!report.empty())
+        std::fprintf(stderr, "%s", io::DescribeWemDiagnostics(report).c_str());
+    return true;
+}
+
+bool EditService::ActivateProfile(wem::ProfileId profile) {
+    Document* doc = documents_.Active();
+    edit::EditSession* session = doc ? doc->state.edit.get() : nullptr;
+    if (!session)
+        return false;
+    const edit::ProfileRefusal refusal =
+        edit::CanActivateProfile(session->Document(), profile, session->Profile());
+    if (refusal != edit::ProfileRefusal::None) {
+        status_ = i18n::tr(edit::ProfileRefusalKey(refusal));
+        return false;
+    }
+    session->Commit(edit::ActivateProfile(session->Document(), profile, session->Profile()));
+    // Another profile is another file in another render mode: rebuilt now,
+    // rather than a quarter-second behind the button.
+    RebuildActor(*doc);
+    status_ = EnteredLine(profile);
+    std::printf("[viewer] %s\n", status_.c_str());
+    return true;
+}
+
 bool EditService::RecomputeExtents() {
     edit::EditSession* session = Session();
     if (!session)
@@ -757,6 +921,14 @@ bool EditService::RebuildActor(Document& doc) {
         return false;
 
     service_.SetActiveScene(doc.scene);
+    // Another profile is another file (Make Active, or its undo), and the mode
+    // follows it as it would a `.wem` opened as that profile
+    // (DocumentLoader::LoadModelInto). Only then: the entry keeps the mode the
+    // model was being looked at in (§2).
+    const wem::ProfileId drawn = session->DrawnProfile();
+    if (drawn != edit::DrawnProfile(session->BuiltProfile()))
+        loader_.ApplyRenderMode(loader_.ForceHd() || io::WemProfileIsHd(drawn) ? RenderMode::HD
+                                                                               : RenderMode::SD);
 
     // What survives a rebuild, because a rebuild is not a reload (§10). The
     // free camera, the selection, the tracks and the workspace are not touched
@@ -781,13 +953,19 @@ bool EditService::RebuildActor(Document& doc) {
     io::WemDocument staged;
     staged.document = session->Document();
     staged.name = io::PathToUtf8(state.modelPath.filename());
+    // `Generic` is drawn as its own set derived to Reforged, in the copy and
+    // never in the buffer (§1.1).
+    if (!edit::StageDrawnSet(staged.document, session->Profile())) {
+        std::fprintf(stderr, "[viewer] Edit Mode: %s could not be derived as %s\n",
+                     wem::Profile(session->Profile()).displayName, wem::Profile(drawn).displayName);
+        return false;
+    }
     // Written as ▸ Classic reaches the renderer here and nowhere else: the
     // actor is built from the classic file, so the viewport, every weight view
     // and the live skin all show it (§12.6).
     io::WemMdxOptions mdx;
     mdx.skinAs = SkinAs(state);
-    model::Actor* hero =
-        service_.Loader().SpawnWemDocument(staged, session->Profile(), Matrix44f::identity(), mdx);
+    model::Actor* hero = service_.Loader().SpawnWemDocument(staged, drawn, Matrix44f::identity(), mdx);
     if (!hero) {
         std::fprintf(stderr, "[viewer] Edit Mode: rebuild FAILED for %s\n",
                      io::PathToUtf8(state.modelPath).c_str());
@@ -826,7 +1004,7 @@ bool EditService::RebuildActor(Document& doc) {
     // across: the view's hidden set is by geoset id, and a merge since the last
     // build renumbered the meshes those ids were (EDIT_MODE_MESH_DESIGN.md §8).
     const wem::MdxExportMap built =
-        wem::MdxExportMapOf(session->Document(), session->ModelIndex(), session->Profile());
+        wem::MdxExportMapOf(session->Document(), session->ModelIndex(), drawn);
     FollowMeshNumbering(state, session->MeshRemapSinceBuild(), built.geosetsOfMesh);
     state.geosetsOfMesh = built.geosetsOfMesh;
     // The Skin workspace's half of the map, which builds every mesh's render
@@ -838,8 +1016,7 @@ bool EditService::RebuildActor(Document& doc) {
     if (skinning)
         service_.EnableLiveSkin(hero->handle);
     state.geosetVertices = skinning ? wem::MdxGeosetVertices(session->Document(),
-                                                             session->ModelIndex(),
-                                                             session->Profile())
+                                                             session->ModelIndex(), drawn)
                                     : std::vector<std::vector<u32>>{};
     state.nodeObjectId = skinning ? built.nodeObjectId : std::vector<u32>{};
 

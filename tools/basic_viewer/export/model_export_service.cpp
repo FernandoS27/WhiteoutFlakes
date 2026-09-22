@@ -4,6 +4,7 @@
 #include "documents/model_formats.h"
 #include "documents/playback_controller.h"
 #include "edit/edit_scope.h"
+#include "edit/profile_edits.h"
 #include "export/mdx_save.h"
 #include "export/gltf_export.h"
 #include "io/file_content_provider.h"
@@ -134,32 +135,31 @@ ModelCapabilities ModelExportService::Capabilities() const {
         const auto* source = dynamic_cast<const renderer::model::IModelSource*>(actor->animation.Source().get());
         caps.exportWem = source && io::CanExportModelToWem(*source);
     }
-    caps.exportMdx = caps.exportWem && actor && !IsMdxSource(actor);
+    // A document the viewer HOLDS — the edit buffer, or the one a `.wem` /
+    // `.gltf` tab was opened from — is a WEM model, and WEM is its own format:
+    // Save As writes it whole. A Warcraft III or StarCraft II file states one
+    // profile of it, so those are exports, whatever adapter draws it — asked of
+    // the document rather than of the actor, whose in-memory model is not the
+    // file's shape.
+    const bool held = HeldDocument() != nullptr;
+    caps.exportMdx = caps.exportWem && actor && (held || !IsMdxSource(actor));
 #if WDX_ENABLE_M3
-    caps.exportM3 = caps.exportWem && actor && !IsM3Source(actor);
+    caps.exportM3 = caps.exportWem && actor && (held || !IsM3Source(actor));
 #else
     caps.exportM3 = caps.exportWem;
 #endif
     caps.exportGltf = caps.exportWem;
-    caps.saveM3 = IsM3Source(actor);
-    caps.saveWem = documents_.ActiveState().edit != nullptr;
+    caps.saveWem = held;
+    caps.saveM3 = !held && IsM3Source(actor);
 
     // A PopcornFX effect is copied verbatim rather than written, so it answers
     // yes on its own terms. A `.m2` / `.m3` has no MDX to write whatever it holds.
-    if (!path.empty() && !IsModelKind(path, ModelKind::ForeignModel)) {
+    if (!held && !path.empty() && !IsModelKind(path, ModelKind::ForeignModel)) {
         const bool templateIsMdx =
             actor && actor->sourceTemplate &&
             dynamic_cast<const io::MdxModelAdapter*>(actor->sourceTemplate->adapter.get()) != nullptr;
         caps.saveAsMdx = IsModelKind(path, ModelKind::Effect) || templateIsMdx || IsMdxSource(actor);
     }
-    // In Edit Mode both writes are on the table and the extension picked in the
-    // file dialog decides between them: the buffer is a Warcraft III document
-    // by §1.2's scope, so `.mdx` / `.mdl` states the profile on screen and
-    // `.wem` keeps all of it. Which is asked of the SESSION rather than of the
-    // path, because the tab a buffer came from may be a `.wem` — and it cannot
-    // be asked of the actor, whose in-memory model is not the file's shape.
-    if (caps.saveWem)
-        caps.saveAsMdx = true;
 
     // §1.1's predicate, answered by the same function the entry and the tooltip
     // read. The render mode is its tie-break between the two Warcraft III
@@ -172,22 +172,30 @@ ModelCapabilities ModelExportService::Capabilities() const {
     return caps;
 }
 
+const wem::Document* ModelExportService::HeldDocument() const {
+    const DocumentState& state = documents_.ActiveState();
+    if (state.edit)
+        return &state.edit->Document();
+    return state.interchangeDocument ? &state.interchangeDocument->document : nullptr;
+}
+
 ExportOutcome ModelExportService::ExportWem(const std::filesystem::path& outPath) {
-    // In Edit Mode the buffer IS the model (EDIT_MODE_DESIGN.md §1), so it is
-    // written as it stands. Converting the actor instead would go through the
-    // `toMdx` it was drawn from: one profile, and none of the names.
-    if (const edit::EditSession* session = documents_.ActiveState().edit.get()) {
-        const wem::Document& document = session->Document();
+    // A held document is written as it stands: in Edit Mode the buffer IS the
+    // model (EDIT_MODE_DESIGN.md §1), and a `.wem` tab's is the file. Converting
+    // the actor instead would go through the `toMdx` it was drawn from: one
+    // profile, and none of the names.
+    if (const wem::Document* document = HeldDocument()) {
         ExportOutcome outcome;
         wem::Diagnostics writeReport;
-        if (!io::WriteWemDocument(document, outPath, &writeReport, &outcome.error))
+        if (!io::WriteWemDocument(*document, outPath, &writeReport, &outcome.error))
             return outcome;
         outcome.ok = true;
         std::string profiles;
-        for (const wem::ProfileId profile : document.profiles)
+        for (const wem::ProfileId profile : document->profiles)
             profiles += std::string(profiles.empty() ? "" : ", ") + wem::Profile(profile).displayName;
-        outcome.summary.push_back(
-            Format("Saved WEM (edit buffer: %s): %s", profiles.c_str(), io::PathToUtf8(outPath).c_str()));
+        outcome.summary.push_back(Format("Saved WEM (%s%s): %s",
+                                         documents_.ActiveState().edit ? "edit buffer: " : "",
+                                         profiles.c_str(), io::PathToUtf8(outPath).c_str()));
         return outcome;
     }
 
@@ -232,6 +240,9 @@ ExportOutcome ModelExportService::ExportMdx(const std::filesystem::path& outPath
 
     MdxExportRequest request;
     request.subject = SubjectFor(*source, outPath);
+    // A WEM model is written from its document, as whichever generation was
+    // asked for — the one on screen was built for the view.
+    request.subject.document = HeldDocument();
     request.options = options;
 
     const MdxExportReport report = ExportModelAsMdx(request);
@@ -242,7 +253,9 @@ ExportOutcome ModelExportService::ExportMdx(const std::filesystem::path& outPath
         return outcome;
     }
     outcome.ok = true;
-    outcome.summary.push_back(Format("Saved Warcraft III model (%s, %gx scale): %s", report.formatId.c_str(),
+    outcome.summary.push_back(Format("Saved %s model, MDX v%u (from %s, %gx scale): %s",
+                                     wem::Profile(options.profile).displayName,
+                                     io::MdxVersionForWemProfile(options.profile), report.formatId.c_str(),
                                      static_cast<double>(report.scale), io::PathToUtf8(outPath).c_str()));
     if (options.textures)
         outcome.summary.push_back(Format("Textures: %d exported, %d skipped, %d failed, %d unused",
@@ -339,14 +352,24 @@ bool ModelExportService::SaveAsMdx(const std::string& outPath, bool hiveDialect,
     // Whichever of the three the model on screen came from, in the order they
     // are the truth. A document the viewer HOLDS is written by converting it
     // again: the model being drawn was built for the view and is not what a
-    // `.mdx` states (mdx_save.h).
+    // `.mdx` states (mdx_save.h). The menus offer that as Export ▸ MDX, which
+    // asks for the generation; `--save-mdx` still lands here and writes the
+    // one on screen.
     //
     // 1. The edit buffer, for the reason `ExportWem` reads it — in Edit Mode
     //    the buffer IS the model (EDIT_MODE_DESIGN.md §1), and the actor is a
     //    conversion of it that every edit leaves behind until the next rebuild.
-    if (const edit::EditSession* session = state.edit.get())
-        return SaveDocumentAsMdx(&service_, session->Document(), session->Profile(), outPath,
-                                 dialect, exportTextures, textureFormat);
+    //    A Generic session is written as the Reforged derive it is drawn as.
+    if (const edit::EditSession* session = state.edit.get()) {
+        if (session->DrawnProfile() == session->Profile())
+            return SaveDocumentAsMdx(&service_, session->Document(), session->Profile(), outPath,
+                                     dialect, exportTextures, textureFormat);
+        wem::Document drawn = session->Document();
+        if (!edit::StageDrawnSet(drawn, session->Profile()))
+            return false;
+        return SaveDocumentAsMdx(&service_, drawn, session->DrawnProfile(), outPath, dialect,
+                                 exportTextures, textureFormat);
+    }
     // 2. The interchange document a `.wem` / `.gltf` tab was opened from, as
     //    the profile it was opened AS — the same pair the picker settled and
     //    the spawn drew, so the file says what the screen says.

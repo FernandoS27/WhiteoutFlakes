@@ -111,7 +111,8 @@ template <typename ModelT, typename Visit>
 void ForEachTextureId(ModelT& model, Visit&& visit) {
     for (auto& material : model.materials) {
         for (auto& layer : material.layers) {
-            visit(layer.textureId);
+            if (layer.subTextures.empty()) // otherwise the legacy field is dead (the parser zeroes it)
+                visit(layer.textureId);
             ForEachKeyValue(layer.textureIdTracks, visit);
             for (auto& sub : layer.subTextures) {
                 visit(sub.textureId);
@@ -200,6 +201,12 @@ void PruneMdxTextures(mdx::Model& model, const std::vector<bool>& keep) {
         if (id < count)
             id = renumbered[id];
     });
+    // Beside sub-textures the legacy field is dead; 0 is what the parser leaves
+    // there and what shipped files carry.
+    for (auto& material : model.materials)
+        for (auto& layer : material.layers)
+            if (!layer.subTextures.empty())
+                layer.textureId = 0;
     model.textures = std::move(kept);
 }
 

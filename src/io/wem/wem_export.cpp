@@ -19,6 +19,8 @@
 #include "io/d3/d3_model_adapter.h"
 #endif
 
+#include <whiteout/models/cross/m2_wc3_emitters.h>
+#include <whiteout/models/cross/m2_wc3_sequences.h>
 #include <whiteout/models/wem/converters.h>
 #include <whiteout/models/wem/retarget.h>
 #include <whiteout/models/wem/writer.h>
@@ -83,6 +85,28 @@ void BakeM2Replaceables(wem::Document& document, const M2ModelAdapter& adapter,
             ref.key = wem::TexturePath{key};
             ref.path = key;
         }
+    }
+}
+
+/// A particle emitter whose colour index is 11..13 takes the creature
+/// display's particle colours, resolved at spawn like its skins. The adapter's
+/// emitter configs already carry them, in emitter order — the order the
+/// import appended the nodes in.
+void BakeM2ParticleColors(wem::Document& document, M2ModelAdapter& adapter) {
+    if (document.models.empty())
+        return;
+    const auto configs = adapter.GetM2ParticleConfigs();
+    usize emitter = 0;
+    for (wem::Node& node : document.models.front().nodes.nodes) {
+        auto* payload = std::get_if<wem::M2ParticleEmitterPayload>(&node.payload);
+        if (payload == nullptr)
+            continue;
+        const usize index = emitter++;
+        if (index >= configs.size() ||
+            renderer::M2ParticleColorOverride::SlotOf(static_cast<i32>(payload->colorIndex)) < 0 ||
+            configs[index].colorValues.size() != payload->colors.size())
+            continue;
+        payload->colors = configs[index].colorValues;
     }
 }
 #endif
@@ -232,6 +256,7 @@ WemExportResult ExportModelToWem(renderer::model::IModelSource& source, IContent
         }
         result.document = converted.take();
         BakeM2Replaceables(*result.document, *m2, result.diagnostics);
+        BakeM2ParticleColors(*result.document, *m2);
         finish(result);
         return result;
     }
@@ -382,9 +407,45 @@ MdxExportResult ConvertWemToMdx(const wem::Document& document, const MdxExportOp
     result.scale = staged.rescaled;
     result.lodMeshesDropped = staged.lodMeshesDropped;
 
+    // World of Warcraft's particle emitters and animation names become Warcraft
+    // III's in the staged document, where every length is already Warcraft
+    // III's.
+    const wem::Document* toWrite = staged.document;
+    const auto writable = [&]() -> wem::Document& {
+        if (toWrite != &scratch) {
+            scratch = *toWrite;
+            toWrite = &scratch;
+        }
+        return scratch;
+    };
+    const auto carriesM2Emitters = [](const wem::Document& doc) {
+        for (const wem::Model& model : doc.models)
+            for (const wem::Node& node : model.nodes.nodes)
+                if (node.kind == wem::NodeKind::M2ParticleEmitter)
+                    return true;
+        return false;
+    };
+    const auto carriesM2Sequences = [](const wem::Document& doc) {
+        for (const wem::Clip& clip : doc.clips)
+            if (clip.native.find("animationId") != nullptr)
+                return true;
+        return false;
+    };
+    if (carriesM2Emitters(*toWrite)) {
+        ::whiteout::models::cross::M2EmitterOptions emitterOptions;
+        emitterOptions.textureMean = options.textureMean;
+        const ::whiteout::models::cross::M2EmitterReport emitters =
+            ::whiteout::models::cross::CrossM2Emitters(writable(), emitterOptions);
+        result.diagnostics.append(emitters.diagnostics);
+    }
+    if (carriesM2Sequences(*toWrite)) {
+        result.diagnostics.append(
+            ::whiteout::models::cross::CrossM2Sequences(writable()).diagnostics);
+    }
+
     wem::MdxConverter converter;
     wem::Result<::whiteout::mdx::Model> converted =
-        converter.toMdx(*staged.document, options.profile, version);
+        converter.toMdx(*toWrite, options.profile, version);
     result.diagnostics.append(converted.diagnostics);
     if (!converted.ok()) {
         result.error = "the conversion to a Warcraft III model failed";

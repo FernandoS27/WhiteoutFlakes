@@ -30,7 +30,7 @@ void LiveMesh::Begin(ViewerApp& app, const edit::EditSession& session, std::span
     // Which renderer node each is: the numbering `toMdx` writes, resolved on
     // the actor's own hierarchy. Safe for a drag's length: nothing the
     // Animations workspace does adds, removes or reorders nodes.
-    const wem::MdxExportMap map = wem::MdxExportMapOf(session.Document(), session.ModelIndex(), session.Profile());
+    const wem::MdxExportMap map = wem::MdxExportMapOf(session.Document(), session.ModelIndex(), session.DrawnProfile());
     for (usize i = 0; i < nodes_.size(); ++i)
         if (nodes_[i] < map.nodeObjectId.size())
             targets_[i] = adapter->Hierarchy().ObjectIdToNodeIndex(static_cast<i32>(map.nodeObjectId[nodes_[i]]));

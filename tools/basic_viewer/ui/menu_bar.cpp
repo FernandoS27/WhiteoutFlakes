@@ -78,11 +78,14 @@ void MenuBar::BuildFileItems() {
     ViewerApp& app = ctx_.app;
     if (ImGui::MenuItem(i18n::tr("menu.file.open"), "Ctrl+O"))
         openDialog_.PickAndOpen();
+    // Save is Edit Mode's: the buffer to the `.wem` it came from or last went
+    // to, asking where the first time (ExportDialogs::Save).
+    if (app.Edit().Session() && ImGui::MenuItem(i18n::tr("menu.file.save"), "Ctrl+S"))
+        exportDialogs_.Save();
     // Save As writes a model back in its own format: MDX/MDL, a `.m3` through
-    // the M3 writer, or an effect copied verbatim — and in Edit Mode, the buffer
-    // as `.wem`. A `.m2` has no writer, so the item greys out rather than opening
-    // a dialog that can only fail at the end — and it asks the SOURCE, because a
-    // `.wem` opened as any of these is that model.
+    // the M3 writer, an effect copied verbatim, and a WEM model — the edit
+    // buffer, a `.wem` tab — as `.wem`. A `.m2` has no writer, so the item
+    // greys out rather than opening a dialog that can only fail at the end.
     const ModelCapabilities caps = app.Exports().Capabilities();
     if (ImGui::MenuItem(i18n::tr("menu.file.save_as"), "Ctrl+Shift+S", false, caps.saveAs()))
         exportDialogs_.SaveAs();
@@ -92,8 +95,9 @@ void MenuBar::BuildFileItems() {
     if (ImGui::BeginMenu(i18n::tr("menu.file.export"), caps.exportWem)) {
         if (ImGui::MenuItem(i18n::tr("menu.file.export_wem"), nullptr, false, caps.exportWem))
             exportDialogs_.ExportWem();
-        // A model that IS Warcraft III uses Save As, which does not have to derive
-        // a material set it already carries; the M3 row is the same one game over.
+        // A parsed Warcraft III model uses Save As, which does not have to derive
+        // a material set it already carries; a WEM model is written as either
+        // generation here. The M3 row is the same one game over.
         if (ImGui::MenuItem(i18n::tr("menu.file.export_mdx"), nullptr, false, caps.exportMdx))
             exportDialogs_.ExportMdx();
         if (ImGui::MenuItem(i18n::tr("menu.file.export_m3"), nullptr, false, caps.exportM3))
@@ -112,7 +116,7 @@ void MenuBar::BuildFileItems() {
             exportWindow_.Open(app.Playback().ActiveSequence());
     }
     // The only way out of Edit Mode: it discards the buffer and reloads the file
-    // from disk, so it confirms when the journal is non-empty. There is
+    // from disk, so it asks first when there are unsaved edits. There is
     // deliberately no automatic "back to Preview" — a mode that silently throws
     // away edits is a bug report (EDIT_MODE_DESIGN.md §2.1).
     if (app.Documents().ActiveState().mode == ViewerMode::Edit) {
@@ -121,8 +125,9 @@ void MenuBar::BuildFileItems() {
             ctx_.closeEditorRequested = true;
     }
     ImGui::Separator();
+    // Through the same prompt as the window's close button (ViewerUI).
     if (ImGui::MenuItem(i18n::tr("menu.file.exit")))
-        app.Window().RequestClose();
+        ctx_.quitRequested = true;
 }
 
 } // namespace whiteout::flakes

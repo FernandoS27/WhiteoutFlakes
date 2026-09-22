@@ -1271,7 +1271,7 @@ void SkinOverlay::PublishView(const edit::EditSession& session, u32 handle) {
     view.node = RendererNodeOf(session.PrimaryBone());
     view.opacity = session.SkinView().opacity;
     view.contours = session.SkinView().contours;
-    view.limit = static_cast<u8>(wem::Profile(session.Profile()).maxBoneInfluences);
+    view.limit = static_cast<u8>(wem::Profile(session.DrawnProfile()).maxBoneInfluences);
     view.points = static_cast<core::WeightPoints>(session.SkinView().points);
     ctx_.app.Service().SetWeightView(handle, view);
 }
@@ -1600,7 +1600,7 @@ void SkinOverlay::SendLiveSkin(std::span<const u32> meshes) {
         // Written as ▸ Classic sends the classic groups, as §12.6 says the
         // whole picture follows it: the actor was built that way too.
         const wem::WrittenSkin written =
-            converter.writtenSkin(session->Document(), session->ModelIndex(), session->Profile(),
+            converter.writtenSkin(session->Document(), session->ModelIndex(), session->DrawnProfile(),
                                   mesh, app.Edit().SkinAs(state));
         const std::vector<u32>& geosets = state.geosetsOfMesh[mesh];
         for (usize g = 0; g < written.geosets.size() && g < geosets.size(); ++g) {

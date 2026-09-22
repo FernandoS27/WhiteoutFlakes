@@ -1,7 +1,9 @@
 #include "ui/export_dialogs.h"
 
 #include "app/viewer_app.h"
+#include "documents/document_manager.h"
 #include "edit/edit_document.h"
+#include "edit/edit_session.h"
 #include "documents/model_formats.h"
 #include "export/mdx_save.h"
 #include "export/model_export_service.h"
@@ -47,21 +49,15 @@ ExportDialogs::ExportDialogs(UiContext& ctx) : ctx_(ctx) {}
 // ---- Save As ------------------------------------------------------------------
 //
 // The output format is locked to the source's: a PopcornFX effect can only be
-// re-saved as the same effect, a StarCraft II model goes back out as `.m3`, and
-// everything else that reaches here is Warcraft III and writes as MDX or MDL.
-// Asked of the source rather than the extension, for the menu gate's reason.
+// re-saved as the same effect, a StarCraft II model goes back out as `.m3`, a
+// parsed Warcraft III model writes as MDX or MDL, and a WEM model — the edit
+// buffer, or a `.wem` tab — as `.wem`. Asked of the source rather than the
+// extension, for the menu gate's reason.
 //
-// Edit Mode offers two, and the extension picked in the dialog decides. `.wem`
-// is the format that holds all of the buffer — both Warcraft III profiles, and
-// the names MDX has no field for — and is what a session in progress is saved
-// as. `.mdx` / `.mdl` states the profile on screen and nothing else, which is
-// what someone who opened a Warcraft III model, edited it and wants their model
-// back came for. The round trip through a `.wem` file used to be the only way
-// to get one, which made "export what I just edited" a three-step errand.
-//
-// Neither is a write of the model on screen: that one is built for the view
-// and is not what a file states (mdx_save.h). Both write the buffer — the
-// actor is only ever a view of it.
+// A WEM model offers `.wem` alone because it is the one format that holds all
+// of it: every profile, and the names MDX has no field for. A `.mdx` states
+// one profile and one generation of it, which is an export (Export ▸ MDX),
+// and one that asks which.
 //
 // Every write of the buffer, here and under Export, recomputes the extents
 // first (`EditService::PrepareExport`), once there is a file to write: a file
@@ -74,25 +70,10 @@ void ExportDialogs::SaveAs() {
     app.Edit().SyncIfStale();
     const ModelCapabilities caps = app.Exports().Capabilities();
     if (caps.saveWem) {
-        // WEM first, because it is the one that loses nothing and so the one a
-        // save mid-session wants; the two Warcraft III rows are separate for
-        // the reason the native branch below keeps them separate, so NFD
-        // appends the extension that decides binary or text.
-        const nfdu8filteritem_t filter[] = {
-            {"WEM model", "wem"}, {"MDX model (binary)", "mdx"}, {"MDL model (text)", "mdl"}};
+        const nfdu8filteritem_t filter[] = {{"WEM model", "wem"}};
         const std::filesystem::path target = PickSaveTarget(filter);
-        if (target.empty())
-            return;
-        app.Edit().PrepareExport();
-        const std::string ext = LowerExtension(target);
-        if (ext == ".mdx" || ext == ".mdl") {
-            // The same options modal a native Save As opens: the dialect, and
-            // the textures written beside the file.
-            saveAs_.Values().mdl = ext == ".mdl";
-            saveAs_.Open(target);
-            return;
-        }
-        LogOutcome("Save WEM", app.Exports().ExportWem(target));
+        if (!target.empty())
+            WriteWem(target);
         return;
     }
     if (caps.saveM3) {
@@ -120,6 +101,38 @@ void ExportDialogs::SaveAs() {
     saveAs_.Open(target);
 }
 
+// Save is Edit Mode's alone: a Preview document has nothing written since it
+// was opened. It writes where the buffer came from or last went, and asks the
+// first time there is no such `.wem` — an `.mdx` holds one generation of one
+// profile, so writing the buffer back over it would be the lossy export.
+bool ExportDialogs::Save() {
+    const edit::EditSession* session = ctx_.app.Edit().Session();
+    if (!session)
+        return false;
+    std::filesystem::path target = session->SavePath();
+    if (target.empty()) {
+        const nfdu8filteritem_t filter[] = {{"WEM model", "wem"}};
+        target = PickSaveTarget(filter);
+        if (target.empty())
+            return false;
+    }
+    return WriteWem(target);
+}
+
+// Save and Save As, but not Export ▸ WEM: an export is a copy, and the next
+// Save still goes where it went before.
+bool ExportDialogs::WriteWem(const std::filesystem::path& target) {
+    ViewerApp& app = ctx_.app;
+    app.Edit().PrepareExport();
+    const ExportOutcome outcome = app.Exports().ExportWem(target);
+    LogOutcome("Save WEM", outcome);
+    if (outcome.ok)
+        app.Edit().MarkSaved(target);
+    else
+        app.Edit().ReportSaveFailed(outcome.error);
+    return outcome.ok;
+}
+
 // Not a branch of Save As MDX: that writes Warcraft III, and this shares neither
 // its writer nor one of its options. What it shares is the menu item, because
 // from the user's side both are "write this model back in its own format". See
@@ -145,16 +158,30 @@ void ExportDialogs::ExportWem() {
 }
 
 // Save As writes a Warcraft III model back in its own format. This writes a
-// FOREIGN one as Warcraft III, which is the direction WEM exists for and which
-// has choices Save As does not: the generation decides both the material
-// vocabulary and the texture container. See mdx_export.h.
+// FOREIGN one as Warcraft III, which is the direction WEM exists for, and a WEM
+// model as one of its generations — both with choices Save As does not have:
+// the generation decides the file version, the material vocabulary and the
+// texture container. See mdx_export.h.
 void ExportDialogs::ExportMdx() {
-    const nfdu8filteritem_t filter[] = {{"Warcraft III model", "mdx"}};
+    // Two rows, so NFD appends the extension that decides binary or text.
+    const nfdu8filteritem_t filter[] = {{"MDX model (binary)", "mdx"}, {"MDL model (text)", "mdl"}};
     std::filesystem::path target = PickSaveTarget(filter);
     if (target.empty())
         return;
     ctx_.app.Edit().PrepareExport();
+    PrepareMdxChoices(target);
     mdx_.Open(std::move(target));
+}
+
+// A WEM model is offered both generations, preselected on the one on screen; a
+// model converted from another game still goes to Reforged alone (MdxChoices).
+void ExportDialogs::PrepareMdxChoices(const std::filesystem::path& target) {
+    MdxChoices& o = mdx_.Values();
+    o.mdl = LowerExtension(target) == ".mdl";
+    o.held = ctx_.app.Exports().HeldDocument() != nullptr;
+    const DocumentState& state = ctx_.app.Documents().ActiveState();
+    const wem::ProfileId shown = state.edit ? state.edit->DrawnProfile() : state.interchangeProfile;
+    o.profile = o.held && shown == wem::ProfileId::Wc3Classic ? 0 : 1;
 }
 
 // The MDX export one game over. See m3_export.h.
@@ -185,8 +212,11 @@ bool ExportDialogs::OpenForShot(std::string_view dialog) {
         p += ext;
         return p;
     };
-    if (dialog == "dialog-mdx")
-        mdx_.Open(withExtension(".mdx"));
+    if (dialog == "dialog-mdx" || dialog == "dialog-mdl") {
+        const std::filesystem::path shot = withExtension(dialog == "dialog-mdl" ? ".mdl" : ".mdx");
+        PrepareMdxChoices(shot);
+        mdx_.Open(shot);
+    }
     else if (dialog == "dialog-m3")
         m3_.Open(withExtension(".m3"));
     else if (dialog == "dialog-gltf")
@@ -246,17 +276,36 @@ void ExportDialogs::Build() {
             return true;
         });
 
+    const wem::Document* held = exports.HeldDocument();
     mdx_.Draw(
         "dialog.mdx.title", "dialog.mdx.export",
-        [](MdxChoices& o) {
+        [&](MdxChoices& o) {
             ImGui::TextUnformatted(i18n::tr("dialog.mdx.prompt"));
-            // Drawn, and drawn disabled: see MdxChoices.
-            ImGui::BeginDisabled(true);
+            // Drawn, and for a converted model drawn disabled: see MdxChoices.
+            ImGui::BeginDisabled(!o.held);
             ImGui::RadioButton(i18n::tr("dialog.mdx.classic"), &o.profile, 0);
             ImGui::EndDisabled();
             ImGui::SameLine();
             ImGui::RadioButton(i18n::tr("dialog.mdx.reforged"), &o.profile, 1);
-            ImGui::TextDisabled("%s", i18n::tr("dialog.mdx.classic_soon"));
+            if (!o.held || !held) {
+                ImGui::TextDisabled("%s", i18n::tr("dialog.mdx.classic_soon"));
+            } else {
+                // What the row costs, said on the row: a set the model carries
+                // is written as it is, and one it does not is derived.
+                const wem::ProfileId chosen =
+                    o.profile == 0 ? wem::ProfileId::Wc3Classic : wem::ProfileId::Wc3Reforged;
+                ImGui::TextDisabled("%s", i18n::tr(held->carries(chosen) ? "dialog.mdx.carried"
+                                                                         : "dialog.mdx.derived"));
+            }
+            if (o.mdl) {
+                ImGui::Separator();
+                ImGui::TextUnformatted(i18n::tr("dialog.saveas.prompt"));
+                ImGui::RadioButton(i18n::tr("dialog.saveas.wc3"), &o.dialect, 0);
+                ImGui::SameLine();
+                ImGui::RadioButton(i18n::tr("dialog.saveas.hive"), &o.dialect, 1);
+                ImGui::TextDisabled("%s", i18n::tr("dialog.saveas.wc3_desc"));
+                ImGui::TextDisabled("%s", i18n::tr("dialog.saveas.hive_desc"));
+            }
 
             ImGui::Separator();
             ImGui::Checkbox(i18n::tr("dialog.mdx.export_textures"), &o.textures);
@@ -267,12 +316,38 @@ void ExportDialogs::Build() {
                                 Wc3TextureExtension(o.profile == 0 ? wem::ProfileId::Wc3Classic
                                                                    : wem::ProfileId::Wc3Reforged));
             ImGui::TextDisabled("%s", i18n::tr("dialog.mdx.export_hint"));
+            // A bake is textures; with none written there is nothing to bake into.
+            const char* cards[] = {i18n::tr("dialog.mdx.effect_cards_off"),
+                                   i18n::tr("dialog.mdx.effect_cards_still"),
+                                   i18n::tr("dialog.mdx.effect_cards_flipbook")};
+            ImGui::Combo(i18n::tr("dialog.mdx.effect_cards"), &o.effectCards, cards,
+                         IM_ARRAYSIZE(cards));
+            ImGui::TextDisabled("%s", i18n::tr("dialog.mdx.effect_cards_hint"));
+            // The frame rate is a flipbook's alone; the resolution is any bake's.
+            ImGui::BeginDisabled(o.effectCards != 2);
+            const char* rates[] = {i18n::tr("dialog.mdx.flipbook_fps_low"),
+                                   i18n::tr("dialog.mdx.flipbook_fps_medium"),
+                                   i18n::tr("dialog.mdx.flipbook_fps_high")};
+            ImGui::Combo(i18n::tr("dialog.mdx.flipbook_fps"), &o.flipbookRate, rates,
+                         IM_ARRAYSIZE(rates));
+            ImGui::EndDisabled();
+            ImGui::BeginDisabled(o.effectCards == 0);
+            const char* qualities[] = {i18n::tr("dialog.mdx.bake_quality_low"),
+                                       i18n::tr("dialog.mdx.bake_quality_high")};
+            ImGui::Combo(i18n::tr("dialog.mdx.bake_quality"), &o.bakeQuality, qualities,
+                         IM_ARRAYSIZE(qualities));
+            ImGui::EndDisabled();
             ImGui::EndDisabled();
         },
         [&](const std::filesystem::path& target, const MdxChoices& o) {
             MdxExportOptions options;
-            options.profile = o.profile == 0 ? wem::ProfileId::Wc3Classic : wem::ProfileId::Wc3Reforged;
+            options.profile = o.profile == 0 && o.held ? wem::ProfileId::Wc3Classic
+                                                       : wem::ProfileId::Wc3Reforged;
             options.textures = o.textures;
+            options.effectCards = static_cast<EffectCardBake>(o.effectCards);
+            options.flipbookRate = static_cast<FlipbookRate>(o.flipbookRate);
+            options.bakeQuality = static_cast<BakeQuality>(o.bakeQuality);
+            options.hiveMdl = o.mdl && o.dialect == 1;
             LogOutcome("Export MDX", exports.ExportMdx(target, options));
             return true;
         });

@@ -892,12 +892,14 @@ namespace {
 /// The profile that draws @p slot for a preview: the one asked for when it
 /// binds the slot, else whichever Warcraft III set does.
 wem::ProfileId PreviewProfile(const wem::Model& model, u32 slot, wem::ProfileId wanted) {
-    if (edit::SlotBound(model, slot, wanted))
+    if (edit::IsMaterialProfile(wanted) && edit::SlotBound(model, slot, wanted))
         return wanted;
     for (const wem::ProfileMaterialSet& set : model.profileSets)
         if (edit::IsMaterialProfile(set.profile) && edit::SlotBound(model, slot, set.profile))
             return set.profile;
-    return wanted;
+    // A Generic session's thumbnail is of a Warcraft III set when the slot has
+    // one, and otherwise of nothing: no preview draws Generic.
+    return edit::DrawnProfile(wanted);
 }
 
 wem::ProfileId OtherProfile(wem::ProfileId profile) {

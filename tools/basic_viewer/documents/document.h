@@ -43,7 +43,7 @@ enum class ViewerMode : u8 { Preview, Edit };
 /// (modelling, UV mapping, Looks) append here. The rail's order is
 /// `kWorkspaces`' (ribbon.cpp), not this one: Mesh sits between Nodes and
 /// Materials there.
-enum class Workspace : u8 { Preview, Nodes, Materials, Animations, Mesh, Skin };
+enum class Workspace : u8 { Preview, Nodes, Materials, Animations, Mesh, Skin, Profiles };
 
 /// The Skin workspace's first entry has set the node view to bones in x-ray
 /// (EDIT_MODE_SKIN_DESIGN.md §2.2). Per tab, like every other view option, and

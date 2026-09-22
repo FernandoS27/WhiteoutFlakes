@@ -10,11 +10,40 @@
 
 namespace whiteout::flakes {
 
+/// What an MDX export does with an effect card whose two-texture product no
+/// layer can draw (a WoW strip scrolling under a static window).
+enum class EffectCardBake : unsigned char {
+    Off,      ///< Export the stages as passes, as before.
+    Still,    ///< Bake the product once into an atlas of the cards' own.
+    Flipbook, ///< Bake one frame per step of the scroll and flip through them.
+};
+
+/// How fast a baked flipbook steps: 6, 12 or 24 frames a second. The texel
+/// budget follows, so each frame keeps its resolution.
+enum class FlipbookRate : unsigned char {
+    Low,
+    Medium,
+    High,
+};
+
+/// How many texels a baked effect card gets: `Low` is the `High` bake shrunk
+/// to half its width and height.
+enum class BakeQuality : unsigned char {
+    Low,
+    High,
+};
+
 /// Through WEM into Warcraft III (`--export-mdx`).
 struct MdxExportOptions {
     ::whiteout::models::wem::ProfileId profile = ::whiteout::models::wem::ProfileId::Wc3Reforged;
     /// Convert the textures to the container the profile reads and write them beside it.
     bool textures = true;
+    EffectCardBake effectCards = EffectCardBake::Flipbook;
+    FlipbookRate flipbookRate = FlipbookRate::Medium;
+    BakeQuality bakeQuality = BakeQuality::High;
+    /// An `.mdl` target in Hiveworkshop's dialect rather than the game's own;
+    /// the path's extension picks text or binary.
+    bool hiveMdl = false;
 };
 
 /// Through WEM into StarCraft II (`--export-m3`). The last five matter only for

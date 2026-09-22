@@ -10,6 +10,7 @@
 #include "edit/mesh_pick.h"
 #include "edit/anim_chain.h"
 #include "edit/node_commands.h"
+#include "edit/profile_edits.h"
 #include "imgui_ribbon.h"
 #include "imgui_viewcube.h"
 #include "io/wem/wem_profiles.h"
@@ -66,10 +67,10 @@ ViewerUI::ViewerUI(ViewerApp& app)
       animationPanel_(ctx_, keyProperties_, curveEditor_),
       animationTimeline_(ctx_, animationManager_, keyProperties_),
       meshPanel_(ctx_, meshOverlay_, curveEditor_), skinPanel_(ctx_, skinOverlay_),
-      poseStrip_(ctx_, skinOverlay_),
+      poseStrip_(ctx_, skinOverlay_), profilePanel_(ctx_),
       ribbon_(ctx_, menuBar_, animationWindow_, openDialog_, exportDialogs_, exportWindow_, settings_,
               nodeOverlay_, nodeList_, materialPanel_, animationManager_, curveEditor_, meshPanel_,
-              meshOverlay_, skinOverlay_) {
+              meshOverlay_, skinOverlay_, profilePanel_) {
     // NFD's init / quit can be reference-counted; once, at first UI
     // construction, matches its single-process expectations.
     NFD::Init();
@@ -81,7 +82,8 @@ void ViewerUI::BuildFrame() {
     // about the journal within one frame.
     HandleShortcuts();
     ribbon_.Build();
-    BuildTabBar(app);
+    if (const i32 tab = BuildTabBar(app); tab >= 0)
+        ctx_.closeTabRequested = tab;
     // Right after the ribbon, per §11: the inspector's claim on the mouse has to
     // be established before the node overlay hit-tests.
     nodeInspector_.Build();
@@ -89,6 +91,7 @@ void ViewerUI::BuildFrame() {
     meshPanel_.Build();
     skinPanel_.Build();
     poseStrip_.Build();
+    profilePanel_.Build();
     animationPanel_.Build();
     animationTimeline_.Build();
     viewportMenu_.Build();
@@ -134,7 +137,7 @@ void ViewerUI::BuildFrame() {
     // And after it, for the same reason: the skin overlay writes element states
     // and the weight view (EDIT_MODE_SKIN_DESIGN.md §2.6).
     skinOverlay_.Build();
-    BuildCloseEditorModal();
+    BuildUnsavedModal();
     // Last, so it lands over everything else — the point of a modal for work the
     // rest of the UI cannot usefully be clicked during.
     tools::DrawProgressModal(app.Tasks());
@@ -197,6 +200,8 @@ void ViewerUI::HandleShortcuts() {
             curves->EraseSelected(*session);
         else if (editing && state.workspace == Workspace::Animations)
             animationTimeline_.EraseSelectedKeys();
+        else if (editing && state.workspace == Workspace::Profiles)
+            ctx_.app.Edit().RemoveProfile(profilePanel_.Selected(*session));
         return;
     }
     if (curves && !io.KeyShift) {
@@ -387,6 +392,12 @@ void ViewerUI::HandleShortcuts() {
     }
     if (!io.KeyCtrl)
         return;
+    // Save, in every workspace; never while a modal is asking something.
+    if (!io.KeyShift && ImGui::IsKeyPressed(ImGuiKey_S, false) &&
+        !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel)) {
+        exportDialogs_.Save();
+        return;
+    }
     if (nodeTree && !io.KeyShift && ImGui::IsKeyPressed(ImGuiKey_H, false)) {
         edit::UnhideAll(session->View());
         return;
@@ -425,36 +436,122 @@ void ViewerUI::BuildViewCube() {
     tools::DrawViewCube(ctx_.app.Service().Scene().Camera(), view.min, view.max);
 }
 
-void ViewerUI::BuildCloseEditorModal() {
+bool ViewerUI::RequestQuit() {
+    if (!ctx_.app.Edit().AnyUnsaved())
+        return true;
+    ctx_.quitRequested = true;
+    return false;
+}
+
+void ViewerUI::AskUnsaved(Closing kind, i32 tab) {
+    closing_ = kind;
+    closingTab_ = tab;
+    // Save writes the ACTIVE document, and the user should see which one the
+    // question is about.
+    ctx_.app.ActivateDocument(tab);
+    ImGui::OpenPopup("##unsaved");
+}
+
+void ViewerUI::BuildUnsavedModal() {
     ViewerApp& app = ctx_.app;
-    if (ctx_.closeEditorRequested) {
-        ctx_.closeEditorRequested = false;
-        const edit::EditSession* session = app.Edit().Session();
-        // A mode that silently throws away edits is a bug report; one that asks
-        // about a buffer nobody has touched is noise.
-        if (session && session->JournalSize() != 0)
-            ImGui::OpenPopup("##closeeditor");
-        else
-            app.Edit().CloseEditor();
+    // A mode that silently throws away edits is a bug report; one that asks
+    // about a buffer that matches its file is noise. A request raised while
+    // the prompt is up is dropped: the modal is answered first.
+    if (closing_ == Closing::None) {
+        if (ctx_.closeEditorRequested) {
+            if (app.Edit().Unsaved(app.Documents().ActiveIndex()))
+                AskUnsaved(Closing::Editor, app.Documents().ActiveIndex());
+            else
+                app.Edit().CloseEditor();
+        } else if (ctx_.closeTabRequested >= 0) {
+            if (app.Edit().Unsaved(ctx_.closeTabRequested))
+                AskUnsaved(Closing::Tab, ctx_.closeTabRequested);
+            else
+                app.CloseDocument(ctx_.closeTabRequested);
+        } else if (ctx_.quitRequested) {
+            closing_ = Closing::Viewer;
+            declined_.clear();
+            quitNext_ = true;
+        }
     }
-    if (!ImGui::BeginPopupModal("##closeeditor", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+    ctx_.closeEditorRequested = false;
+    ctx_.closeTabRequested = -1;
+    ctx_.quitRequested = false;
+
+    // Quitting asks about each unsaved tab in turn, one per frame, and closes
+    // the window once none is left that the user has not answered for.
+    if (closing_ == Closing::Viewer && quitNext_) {
+        quitNext_ = false;
+        i32 next = -1;
+        for (i32 i = 0; i < app.Documents().Count() && next < 0; ++i)
+            if (app.Edit().Unsaved(i) && std::find(declined_.begin(), declined_.end(), i) == declined_.end())
+                next = i;
+        if (next < 0) {
+            closing_ = Closing::None;
+            app.Window().RequestClose();
+            return;
+        }
+        AskUnsaved(Closing::Viewer, next);
+    }
+    // Nothing but an answer closes the prompt; if something else ever does,
+    // the question is forgotten rather than every later close request with it.
+    if (closing_ != Closing::None && !quitNext_ && !ImGui::IsPopupOpen("##unsaved"))
+        closing_ = Closing::None;
+
+    if (!ImGui::BeginPopupModal("##unsaved", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
         return;
-    const edit::EditSession* session = app.Edit().Session();
-    char line[192];
-    std::snprintf(line, sizeof(line), i18n::tr("edit.confirm_discard"),
-                  session ? static_cast<int>(session->JournalSize()) : 0);
+    char line[512];
+    std::snprintf(line, sizeof(line), i18n::tr("edit.unsaved.prompt"),
+                  app.Documents().Title(closingTab_).c_str());
     ImGui::TextUnformatted(line);
     ImGui::Separator();
-    if (ImGui::Button(i18n::tr("edit.discard"), ImVec2(ui::kDialogButtonWidth, 0.0f))) {
-        ImGui::CloseCurrentPopup();
-        ImGui::EndPopup();
-        app.Edit().CloseEditor();
-        return;
-    }
+    enum class Answer : u8 { None, Save, Discard, Cancel };
+    Answer answer = Answer::None;
+    // "Ne pas enregistrer" is wider than the dialogs' usual button.
+    const char* save = i18n::tr("app.save");
+    const char* discard = i18n::tr("edit.unsaved.dont_save");
+    const f32 pad = ImGui::GetStyle().FramePadding.x * 2.0f;
+    const f32 w = std::max({ui::kDialogButtonWidth, ImGui::CalcTextSize(save).x + pad,
+                            ImGui::CalcTextSize(discard).x + pad});
+    if (ImGui::Button(save, ImVec2(w, 0.0f)))
+        answer = Answer::Save;
     ImGui::SameLine();
-    if (ImGui::Button(i18n::tr("app.cancel"), ImVec2(ui::kDialogCancelWidth, 0.0f)))
+    if (ImGui::Button(discard, ImVec2(w, 0.0f)))
+        answer = Answer::Discard;
+    ImGui::SameLine();
+    if (ImGui::Button(i18n::tr("app.cancel"), ImVec2(ui::kDialogCancelWidth, 0.0f)) ||
+        ImGui::IsKeyPressed(ImGuiKey_Escape, false))
+        answer = Answer::Cancel;
+    if (answer != Answer::None)
         ImGui::CloseCurrentPopup();
     ImGui::EndPopup();
+
+    // Outside the popup: closing the editor reloads the document, and closing
+    // a tab destroys its scene.
+    if (answer == Answer::None)
+        return;
+    const Closing kind = closing_;
+    closing_ = Closing::None;
+    // A cancelled picker or a failed write closes nothing: the edits are still
+    // only in the buffer.
+    if (answer == Answer::Cancel || (answer == Answer::Save && !exportDialogs_.Save()))
+        return;
+    switch (kind) {
+    case Closing::Editor:
+        app.Edit().CloseEditor();
+        break;
+    case Closing::Tab:
+        app.CloseDocument(closingTab_);
+        break;
+    case Closing::Viewer:
+        if (answer == Answer::Discard)
+            declined_.push_back(closingTab_);
+        closing_ = Closing::Viewer;
+        quitNext_ = true;
+        break;
+    case Closing::None:
+        break;
+    }
 }
 
 bool ViewerUI::OpenPanelForShot(std::string_view panel) {
@@ -486,14 +583,28 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
         return true;
     }
     // The same popup over an editor session, which is where the file commands
-    // differ: Save As is enabled and writes the buffer — as `.wem`, or as the
-    // Warcraft III file the profile on screen states, picked by the extension
-    // in the dialog (mdx_save.h). Export ▸ MDX stays out, as it is for any
-    // model that is already Warcraft III.
+    // differ: Save appears, Save As writes the buffer as `.wem`, and Export ▸
+    // MDX asks which generation.
     if (panel == "edit-menu-file") {
         if (!app.Edit().Enter())
             return false;
         ribbon_.HoldPopupOpen("##file");
+        return true;
+    }
+    // The prompt a tab's close button raises over unsaved edits: one node
+    // moved, then the close.
+    if (panel == "edit-unsaved") {
+        if (!app.Edit().Enter())
+            return false;
+        edit::EditSession* session = app.Edit().Session();
+        wem::NodeTree* tree = session ? session->Nodes() : nullptr;
+        if (!tree || tree->nodes.empty())
+            return false;
+        wem::Transform moved = tree->nodes[0].local;
+        moved.translation.z += 10.0f;
+        if (!session->Commit(edit::SetNodeLocal(*tree, 0, moved)))
+            return false;
+        ctx_.closeTabRequested = app.Documents().ActiveIndex();
         return true;
     }
     for (const MenuShot& m : kMenus) {
@@ -831,6 +942,8 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
     // The Skin workspace (EDIT_MODE_SKIN_DESIGN.md §17, S8).
     if (panel.rfind("edit-skin", 0) == 0)
         return OpenSkinForShot(panel);
+    if (panel.rfind("edit-profiles", 0) == 0)
+        return OpenProfilesForShot(panel);
     // The Animations workspace (EDIT_MODE_ANIMATIONS_DESIGN.md §14, A7): the
     // model in its Stand at 40 % and at 0 — two POSES, not two labels, because a
     // correct picture of a frozen model passes every other check — Manage
@@ -1017,6 +1130,61 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
     return exportDialogs_.OpenForShot(panel);
 }
 
+// The Profiles workspace. `edit-profiles` is the workspace as it opens and
+// `-add` holds the Add menu open. `-generic` adds Generic, derived from the
+// active profile, and selects it. `-generic-only` then makes it active and
+// deletes both Warcraft III sets, so the actor is Generic's own Reforged
+// derive. `-switch` makes the other Warcraft III profile the active one,
+// deriving it first on a model without it, so the actor behind the panel is the
+// other file in the other render mode. `-deleted` deletes the Warcraft III
+// profile that is not active, on a model carrying both.
+bool ViewerUI::OpenProfilesForShot(std::string_view panel) {
+    ViewerApp& app = ctx_.app;
+    if (!app.Edit().Enter())
+        return false;
+    app.Edit().SetWorkspace(Workspace::Profiles);
+    edit::EditSession* session = app.Edit().Session();
+    if (!session)
+        return false;
+    const wem::ProfileId active = session->Profile();
+    if (panel == "edit-profiles")
+        return true;
+    if (panel == "edit-profiles-add") {
+        ribbon_.HoldPopupOpen("##profileadd");
+        return true;
+    }
+    if (panel == "edit-profiles-generic") {
+        profilePanel_.Select(wem::ProfileId::Generic);
+        return app.Edit().AddProfile(wem::ProfileId::Generic, active);
+    }
+    if (panel == "edit-profiles-generic-only") {
+        profilePanel_.Select(wem::ProfileId::Generic);
+        if (!session->Document().carries(wem::ProfileId::Generic) &&
+            !app.Edit().AddProfile(wem::ProfileId::Generic, active))
+            return false;
+        if (!app.Edit().ActivateProfile(wem::ProfileId::Generic))
+            return false;
+        for (const wem::ProfileId wc3 : {wem::ProfileId::Wc3Classic, wem::ProfileId::Wc3Reforged})
+            if (session->Document().carries(wc3) && !app.Edit().RemoveProfile(wc3))
+                return false;
+        // Delete leaves the rebuild to the next tick, which a shot does not run.
+        return app.Edit().Apply();
+    }
+    const wem::ProfileId other = active == wem::ProfileId::Wc3Reforged ? wem::ProfileId::Wc3Classic
+                                                                       : wem::ProfileId::Wc3Reforged;
+    if (panel == "edit-profiles-switch") {
+        if (!session->Document().carries(other) && !app.Edit().AddProfile(other, active))
+            return false;
+        profilePanel_.Select(other);
+        return app.Edit().ActivateProfile(other);
+    }
+    if (panel == "edit-profiles-deleted") {
+        profilePanel_.Select(other);
+        return app.Edit().RemoveProfile(other);
+    }
+    return false;
+}
+
 // The Mesh workspace (EDIT_MODE_MESH_DESIGN.md §14, G20). The harness has no
 // pointer, so the selection and the hover are set here. `edit-mesh` — and
 // `-hd` on a Reforged model, `-wire` in Wireframe — selects the biggest mesh
@@ -1099,8 +1267,8 @@ bool ViewerUI::OpenMeshForShot(std::string_view panel) {
                 edit::MeshSelection pair;
                 pair.SetAll({drawn[a], drawn[b]});
                 pair.Add(drawn[a]);
-                if (edit::CanMerge(session->Document(), model, pair, session->Profile(),
-                                   io::MdxVersionForWemProfile(session->Profile()))
+                if (edit::CanMerge(session->Document(), model, pair, session->DrawnProfile(),
+                                   io::MdxVersionForWemProfile(session->DrawnProfile()))
                         .refusal != edit::MergeRefusal::None)
                     continue;
                 if (best.empty())

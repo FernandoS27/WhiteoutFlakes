@@ -194,9 +194,14 @@ u32 ListClick(NodeSelection& picks, u32 anchor, u32 node, bool ctrl, bool shift,
 void EditJournal::Clear() {
     entries_.clear();
     cursor_ = 0;
+    // The document keeps whatever the entries did to it; whether that is what
+    // the file holds is no longer known, so the safe answer is "no".
+    savePoint_ = kLostSavePoint;
 }
 
 void EditJournal::Push(EditStep edit) {
+    if (savePoint_ > cursor_)
+        savePoint_ = kLostSavePoint;
     entries_.resize(cursor_);
     entries_.push_back(std::move(edit));
     cursor_ = entries_.size();
@@ -220,7 +225,7 @@ const EditStep* EditJournal::Redo(wem::Document& document, u32 model) {
 // ---- EditSession ------------------------------------------------------------
 
 EditSession::EditSession(wem::Document document, wem::ProfileId profile)
-    : document_(std::move(document)), profile_(profile) {}
+    : document_(std::move(document)), profile_(profile), builtProfile_(profile) {}
 
 wem::NodeTree* EditSession::Nodes() {
     if (model_ >= document_.models.size())
@@ -267,6 +272,7 @@ bool EditSession::Commit(EditStep edit) {
     FollowMaterials(edit, true);
     FollowClips(edit, true);
     FollowMeshes(edit, true);
+    FollowProfile(edit, true);
     journal_.Push(std::move(edit));
     ++revision_;
     ++generation_;
@@ -432,6 +438,11 @@ void EditSession::FollowMeshes(const EditStep& step, bool forward) {
     skinPicks_.Resize(count);
 }
 
+void EditSession::FollowProfile(const EditStep& step, bool forward) {
+    if (const auto* profile = std::get_if<ProfileEdit>(&step))
+        profile_ = forward ? profile->activeAfter : profile->activeBefore;
+}
+
 bool EditSession::RemoveSelected() {
     NodeRemoveEdit remove = RemoveNodes(document_, model_, selection_.Nodes());
     if (remove.empty())
@@ -514,6 +525,7 @@ bool EditSession::Undo() {
     FollowMaterials(*entry, false);
     FollowClips(*entry, false);
     FollowMeshes(*entry, false);
+    FollowProfile(*entry, false);
     steppedSkinMeshes_ = SkinMeshesOf(*entry);
     ++stepSerial_;
     ++revision_;
@@ -538,6 +550,7 @@ bool EditSession::Redo() {
     FollowMaterials(*entry, true);
     FollowClips(*entry, true);
     FollowMeshes(*entry, true);
+    FollowProfile(*entry, true);
     steppedSkinMeshes_ = SkinMeshesOf(*entry);
     ++stepSerial_;
     ++revision_;

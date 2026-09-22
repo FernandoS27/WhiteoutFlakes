@@ -16,6 +16,7 @@
 #include "edit/material_edits.h"
 #include "edit/mesh_edits.h"
 #include "edit/node_edits.h"
+#include "edit/profile_edits.h"
 #include "edit/skin_edits.h"
 #include "whiteout/flakes/types.h"
 
@@ -35,7 +36,7 @@ using EditStep =
                  MaterialAddEdit, MaterialBindEdit, MaterialRenameEdit, MaterialValueEdit,
                  MaterialRemoveEdit, SectionMaterialEdit, TextureAddEdit, TextureValueEdit,
                  TextureRemoveEdit, AnimEdit, ClipAddEdit, ClipRemoveEdit, ExtentEdit,
-                 MeshPropsEdit, MeshMergeEdit, SkinEdit, SkinSetupEdit, NewPartEdit>;
+                 MeshPropsEdit, MeshMergeEdit, SkinEdit, SkinSetupEdit, NewPartEdit, ProfileEdit>;
 
 /// True for an edit that changed nothing — a drag that ended where it started,
 /// a field re-typed to the value it held. Never journalled.

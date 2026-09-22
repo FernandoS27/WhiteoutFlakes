@@ -21,6 +21,7 @@
 
 #include <whiteout/models/wem/profile.h>
 
+#include <filesystem>
 #include <string>
 
 namespace whiteout::flakes::renderer {
@@ -59,13 +60,30 @@ public:
     }
 
     // ---- Entering and leaving (§2, §2.1) ----
-    /// Convert the active document to a `wem::Document`, open the buffer and
-    /// respawn the actor from it. False leaves the document in Preview and says
-    /// why in @ref Status.
+    /// Convert the active document to a `wem::Document` — or, for a `.wem`,
+    /// copy the one it was opened from — open the buffer and respawn the actor
+    /// from it. False leaves the document in Preview and says why in @ref Status.
     bool Enter();
+    /// A `.wem` or glTF tab just opened: enter when §1.1 allows it AND the
+    /// entry draws what the tab already shows. One opened as a profile the
+    /// editor does not edit — StarCraft II beside a Warcraft III set — was
+    /// opened that way on purpose, and stays in Preview with Edit on the button.
+    bool EnterOpened();
     /// File ▸ Close Editor: discard the buffer and reload the file from disk.
-    /// Destructive, so the caller confirms first when the journal is non-empty.
+    /// Destructive, so the caller asks first when the buffer is @ref Unsaved.
     void CloseEditor();
+
+    // ---- Saving ----
+    /// Whether document @p index holds edits no file has: what the tab's dot
+    /// and the prompt on closing a tab, the editor or the viewer read.
+    bool Unsaved(i32 index) const;
+    bool AnyUnsaved() const;
+    /// The active buffer was just written to @p path: Save writes there from
+    /// now on without asking, and the status line says so.
+    void MarkSaved(const std::filesystem::path& path);
+    /// A Save that wrote nothing says why on the status line, not only in the
+    /// log: the user pressed a button and has to see that it did not work.
+    void ReportSaveFailed(const std::string& error);
 
     // ---- The workspaces (§5) ----
     void SetWorkspace(Workspace workspace);
@@ -103,6 +121,15 @@ public:
     /// A rebuild before something that must not see a stale picture: pressing
     /// Play, saving, exporting.
     void SyncIfStale();
+
+    // ---- The Profiles workspace (profile_edits.h) ----
+    /// Add @p profile's material set, derived from @p from's; Delete one; and
+    /// make one the profile the session edits and draws. Each commits one
+    /// journal entry and says what came of it in @ref Status. Make Active
+    /// rebuilds at once: the picture is another file from that moment.
+    bool AddProfile(::whiteout::models::wem::ProfileId profile, ::whiteout::models::wem::ProfileId from);
+    bool RemoveProfile(::whiteout::models::wem::ProfileId profile);
+    bool ActivateProfile(::whiteout::models::wem::ProfileId profile);
 
     // ---- Extents (extent_edits.h) ----
     /// Tools ▸ Recompute Extents: measure every bound the model states again,

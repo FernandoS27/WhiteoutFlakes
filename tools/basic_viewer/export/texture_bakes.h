@@ -1,0 +1,61 @@
+#pragma once
+
+// ============================================================================
+// The texture bakes more than one export runs, and the helpers they share:
+// reading a document texture as RGBA8, naming a bake, and adding its pixels to
+// the document as a texture of its own.
+// ============================================================================
+
+#include "baked_texture.h"
+
+#include "whiteout/flakes/types.h"
+
+#include <whiteout/models/wem/diagnostics.h>
+#include <whiteout/models/wem/document.h>
+#include <whiteout/textures/texture.h>
+
+#include <map>
+#include <optional>
+#include <string>
+
+namespace whiteout::flakes {
+
+namespace io {
+class IContentProvider;
+}
+
+/// The document texture @p ref, read and decoded as RGBA8 for a bake's pixel
+/// loop. Nothing when it has no name or will not decode.
+std::optional<::whiteout::textures::Texture> DecodeRgba8(io::IContentProvider& provider,
+                                                          const ::whiteout::models::wem::TextureRef& ref);
+
+/// The mean of @p ref's stored RGBA, 0..1 — what a sampler averages to over
+/// the whole map. Nothing when it will not decode.
+std::optional<Vector4f> MeanRgba(io::IContentProvider& provider,
+                                 const ::whiteout::models::wem::TextureRef& ref);
+
+/// The file stem a bake of document texture @p index is named after.
+std::string BakeStem(const ::whiteout::models::wem::Document& document, u32 index);
+
+/// Append a texture the export made to @p document as @p path, with its pixels
+/// in @p baked as BC3. Returns its document index.
+u32 AddBakedTexture(::whiteout::models::wem::Document& document, std::map<u32, BakedTexture>& baked,
+                    std::string path, ::whiteout::textures::Texture pixels,
+                    const BakedChannels& channels);
+
+/// Bake WoW's `_Alpha` masked-env fold (`c·t0·lerp(t1·N, 1, t0.a)`) into the
+/// base map, for a target with no pass that reads the seed's alpha. The masked
+/// stage becomes `Pass` and the seed samples the new texture.
+void BakeMaskedFolds(::whiteout::models::wem::Document& document, io::IContentProvider* provider,
+                     std::map<u32, BakedTexture>& baked,
+                     ::whiteout::models::wem::Diagnostics& diagnostics);
+
+/// Bake an environment-mapped stage that ADDS (`c·t0 + t1·t1.a` with t1 a
+/// sphere map) into the base map as its directional mean, for a target with no
+/// environment mapping. The stage becomes `Pass` and the seed samples the new
+/// texture.
+void BakeEnvAdds(::whiteout::models::wem::Document& document, io::IContentProvider* provider,
+                 std::map<u32, BakedTexture>& baked,
+                 ::whiteout::models::wem::Diagnostics& diagnostics);
+
+} // namespace whiteout::flakes

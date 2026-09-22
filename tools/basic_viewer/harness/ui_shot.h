@@ -7,9 +7,12 @@
 // gates never build an ImGui frame.
 //
 // Panels: main, menu-file, edit-menu-file (the same, in Edit Mode, where Save
-// As writes the buffer), menu-tools, menu-language, viewport-menu,
+// and Save As write the buffer), edit-unsaved (a tab closed over an unsaved
+// edit: the Save / Don't Save / Cancel prompt), menu-tools, menu-language,
+// viewport-menu,
 // settings-general, settings-{wc3,sc2,wow,d3}[-io], animation, export,
-// d3-equip, wow-customize, dialog-mdx, dialog-m3, dialog-gltf, dialog-saveas,
+// d3-equip, wow-customize, dialog-mdx, dialog-mdl (Export MDX to a text target:
+// the dialect row; on a `.wem` both generations live), dialog-m3, dialog-gltf, dialog-saveas,
 // dialog-saveas-mdl, dialog-m3save, dialog-wem, edit-view, edit-view-camera,
 // edit-view-nodes, edit-view-anim, edit-view-geosets (geoset 0 hidden),
 // edit-view-weights (the Skin workspace's Weights submenu),
@@ -50,7 +53,12 @@
 // (the Bone view, a bone's heaviest points selected), edit-skin-influences,
 // edit-skin-problems, edit-skin-sd-group (the Count view on a classic file),
 // edit-skin-mech (the Influences view over a building's rigid islands)
-// (the Skin workspace: its four ribbon groups, the panel and the pose strip).
+// (the Skin workspace: its four ribbon groups, the panel and the pose strip),
+// edit-profiles, edit-profiles-add (the Add menu), edit-profiles-generic
+// (Generic added and selected), edit-profiles-generic-only (Generic active and
+// both Warcraft III sets deleted), edit-profiles-switch (the other Warcraft III
+// profile made active, derived first where the model lacks it),
+// edit-profiles-deleted (the inactive Warcraft III profile deleted).
 //
 // The `edit-*` panels ENTER Edit Mode, so they also exercise §1.1's gate:
 // a model the predicate refuses reports "not available" rather than capturing

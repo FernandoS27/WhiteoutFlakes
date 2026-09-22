@@ -118,6 +118,8 @@ enum class Icon {
     // The node wheel's two view states (EDIT_MODE_WHEEL_PLAN.md §3).
     Hidden, ///< An eye with a slash through it.
     Frozen, ///< A padlock, shackle closed.
+    // The Profiles workspace's.
+    Profiles, ///< Three sheets stacked over one another, the top one solid: sets, one active.
 };
 
 /// @p size is the box the glyph is drawn to fit, centred on @p centre.

@@ -159,7 +159,10 @@ Verdict Run(u32 flags, const Candidate& c, bool includeTurnedParent) {
         Matrix44f stack = pose.parentRot;
         SetRow(stack, 3, pose.pivot);
         for (const Camera& cam : CameraGrid()) {
-            const Matrix44f wc3 = MdxBillboardNodeMatrix(stack, flags, cam.eye, {0, 0, 0});
+            MdxBillboardCamera wc3Camera;
+            wc3Camera.eye = cam.eye;
+            wc3Camera.forward = (cam.target - cam.eye).normalized();
+            const Matrix44f wc3 = MdxBillboardNodeMatrix(stack, flags, wc3Camera, {0, 0, 0});
             const Matrix44f want = Restate(wc3);
 
             m3::BillboardBehavior record;
@@ -208,51 +211,51 @@ Verdict Run(u32 flags, const Candidate& c, bool includeTurnedParent) {
 
 } // namespace
 
-TEST_CASE("E1 a free billboard faces the eye the way Warcraft III does",
+TEST_CASE("E1 a free billboard faces against the look the way Warcraft III does",
           "[wc3_sc2][equivalence][billboard]") {
-    const Verdict chosen = Run(kBillboarded, Candidate{6, 1}, true);
-    INFO("cases " << chosen.cases << ", worst roll " << chosen.worstRoll << " rad");
+    // The client builds every billboard from the camera's look direction, one
+    // per model (`AnimInfo` +104), and levels the free one against world up:
+    // Blizzard's own lookAt 0, 3,180 of the oracle's 3,351 free records.
+    const Verdict chosen = Run(kBillboarded, Candidate{6, 0}, true);
+    INFO("cases " << chosen.cases << ", worst row " << chosen.worstRow << ", worst roll "
+                  << chosen.worstRoll << " rad");
     CHECK(chosen.nonFinite == 0u);
     CHECK(chosen.facingOff == 0u);
-    // The roll is the declared difference (§4.2): Warcraft III keeps the
-    // node's own Y, StarCraft II the camera's up. It must at least exist on
-    // this grid, or the grid never pitched the camera off an axis.
-    CHECK(chosen.worstRoll > 0.05f);
+    CHECK(chosen.rowsOff == 0u);
 
-    // Rejected: the view direction instead of the eye (Blizzard's lookAt 0).
-    // An off-centre bone sees the eye from a different angle than the camera
-    // looks, so the facing parts company.
-    const Verdict viewDirection = Run(kBillboarded, Candidate{6, 0}, true);
-    CHECK(viewDirection.facingOff > 0u);
+    // Rejected: the eye instead of the look. An off-centre bone sees the eye
+    // from a different angle than the camera looks, so the facing parts company.
+    const Verdict eye = Run(kBillboarded, Candidate{6, 1}, true);
+    CHECK(eye.facingOff > 0u);
 }
 
 TEST_CASE("E1 a billboard locked to Z is a bone locked to model Z",
           "[wc3_sc2][equivalence][billboard]") {
     // Warcraft III locks WORLD up whatever turns above the node, so the turned
     // parent is inside the claim.
-    const Verdict chosen = Run(kLockZ, Candidate{2, 1}, true);
+    const Verdict chosen = Run(kLockZ, Candidate{2, 0}, true);
     INFO("worst row " << chosen.worstRow);
     CHECK(chosen.nonFinite == 0u);
     CHECK(chosen.rowsOff == 0u);
 
-    const Verdict viewDirection = Run(kLockZ, Candidate{2, 0}, true);
-    CHECK(viewDirection.rowsOff > 0u);
+    const Verdict eye = Run(kLockZ, Candidate{2, 1}, true);
+    CHECK(eye.rowsOff > 0u);
 }
 
 TEST_CASE("E1 a billboard locked to Y is a bone locked to model X",
           "[wc3_sc2][equivalence][billboard]") {
     // Warcraft III's Y is StarCraft II's X: type 0, no pre-rotation.
-    const Verdict chosen = Run(kLockY, Candidate{0, 1}, false);
+    const Verdict chosen = Run(kLockY, Candidate{0, 0}, false);
     INFO("worst row " << chosen.worstRow);
     CHECK(chosen.nonFinite == 0u);
     CHECK(chosen.rowsOff == 0u);
 
     // Rejected: type 1 by the axis's name (Blizzard's LockY -> 1).
-    CHECK(Run(kLockY, Candidate{1, 1}, false).rowsOff > 0u);
+    CHECK(Run(kLockY, Candidate{1, 0}, false).rowsOff > 0u);
 
     // Warcraft III locks the node's OWN current Y; the bone locks the model's.
     // Under a turned parent they differ, and the export says so.
-    CHECK(Run(kLockY, Candidate{0, 1}, true).rowsOff > 0u);
+    CHECK(Run(kLockY, Candidate{0, 0}, true).rowsOff > 0u);
 }
 
 TEST_CASE("E1 a billboard locked to X is a bone locked to model Y, mirrored in X",
@@ -264,7 +267,7 @@ TEST_CASE("E1 a billboard locked to X is a bone locked to model Y, mirrored in X
     // the two axes that face and stand (Y and Z) and turns the locked one
     // around: type 1 with no pre-rotation. Every other pre-rotation
     // negates a facing or a standing axis instead, and type 0 is wrong outright.
-    const Verdict chosen = Run(kLockX, Candidate{1, 1}, false);
+    const Verdict chosen = Run(kLockX, Candidate{1, 0}, false);
     INFO("worst row " << chosen.worstRow);
     CHECK(chosen.nonFinite == 0u);
     CHECK(chosen.rowOff[1] == 0u);
@@ -273,9 +276,9 @@ TEST_CASE("E1 a billboard locked to X is a bone locked to model Y, mirrored in X
 
     // Rejected: the half turn about Z, which negates the facing axis (the quad
     // turns its back on the eye), and type 0 by the axis's name.
-    const Verdict halfTurn = Run(kLockX, Candidate{1, 1, Quaternion{0, 0, 1, 0}}, false);
+    const Verdict halfTurn = Run(kLockX, Candidate{1, 0, Quaternion{0, 0, 1, 0}}, false);
     CHECK(halfTurn.rowNegated[1] == halfTurn.cases);
-    CHECK(Run(kLockX, Candidate{0, 1}, false).rowOff[1] > 0u);
+    CHECK(Run(kLockX, Candidate{0, 0}, false).rowOff[1] > 0u);
 }
 
 // ============================================================================

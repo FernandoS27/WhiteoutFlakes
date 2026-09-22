@@ -3,9 +3,11 @@
 
 #include "mdx_export.h"
 
+#include "effect_card_bake.h"
 #include "export_text.h"
 #include "export_texture_set.h"
 #include "sc2_pbr_export.h"
+#include "texture_bakes.h"
 #include "texture_codec.h"
 #include "texture_io.h"
 
@@ -165,7 +167,10 @@ void ExportTextures(const MdxExportRequest& request, ::whiteout::mdx::Model& mod
         // there: that file is an earlier export's bake, and keeping it hides
         // every fix to the bake.
         if (const auto wasBaked = baked.find(static_cast<u32>(i)); wasBaked != baked.end()) {
-            const EncodedTexture made = EncodeBaked(wasBaked->second);
+            // `EncodeBaked` writes a `.dds`; classic reads BLP1.
+            const EncodedTexture made = request.options.profile == wem::ProfileId::Wc3Classic
+                                            ? EncodeClassicBlp(wasBaked->second.texture)
+                                            : EncodeBaked(wasBaked->second);
             if (!made.note.empty()) {
                 report.diagnostics.warn(wem::DiagCode::Unspecified,
                                         "the baked texture '" + texture.fileName + "' " + made.note);
@@ -241,7 +246,7 @@ MdxExportReport ExportModelAsMdx(const MdxExportRequest& request) {
     const ExportSubject& subject = request.subject;
     const MdxExportOptions& options = request.options;
 
-    if (subject.source == nullptr) {
+    if (subject.source == nullptr && subject.document == nullptr) {
         report.error = "no model on screen";
         return report;
     }
@@ -266,6 +271,17 @@ MdxExportReport ExportModelAsMdx(const MdxExportRequest& request) {
     if (!exported)
         return report;
     wem::Document& document = *exported;
+
+    // World of Warcraft's masked env fold, its environment-mapped adds and its
+    // two-sampler effect cards have no MDX pass spelling: each becomes a
+    // texture of its own, on the source set, before the derive copies the
+    // rewritten chains.
+    std::map<u32, BakedTexture> wowBakes;
+    if (options.textures) {
+        BakeMaskedFolds(document, subject.provider, wowBakes, report.diagnostics);
+        BakeEnvAdds(document, subject.provider, wowBakes, report.diagnostics);
+        BakeEffectCards(document, subject.provider, options, wowBakes, report.diagnostics);
+    }
 
     // StarCraft II states a surface as specular + gloss and Reforged as
     // roughness + metalness, and no slot reference crosses that: the ORM has to
@@ -294,8 +310,29 @@ MdxExportReport ExportModelAsMdx(const MdxExportRequest& request) {
         }
     }
 
+    // Both key by document index, and a bake only ever appends one.
+    pbr.baked.merge(wowBakes);
+
     io::MdxExportOptions mdxOptions;
     mdxOptions.profile = options.profile;
+    // A held Warcraft III document's level-of-detail ladder is its own, and
+    // Reforged has a gate for it; classic has none and would stack the rungs.
+    mdxOptions.baseLodOnly =
+        subject.document == nullptr || options.profile != wem::ProfileId::Wc3Reforged;
+    // A World of Warcraft multi-texture particle keeps one texture in PRE2, and
+    // the other two fold in as their mean; each map is read once.
+    std::map<std::string, std::optional<Vector4f>> means;
+    if (subject.provider != nullptr) {
+        mdxOptions.textureMean = [&](const wem::TextureRef& ref) -> std::optional<Vector4f> {
+            const std::string key = ref.path.empty() ? TextureIdKey(ref) : ref.path;
+            if (key.empty())
+                return std::nullopt;
+            const auto [it, fresh] = means.try_emplace(key);
+            if (fresh)
+                it->second = MeanRgba(*subject.provider, ref);
+            return it->second;
+        };
+    }
     io::MdxExportResult converted = io::ConvertWemToMdx(document, mdxOptions);
     report.diagnostics.append(converted.diagnostics);
     if (!converted.ok()) {
@@ -321,7 +358,9 @@ MdxExportReport ExportModelAsMdx(const MdxExportRequest& request) {
     // no file. Seven of forty Heroes effect models landed exactly there.
     report.error = WriteModelFile(subject.outPath, [&](const std::string& path) {
         ::whiteout::mdx::Writer writer;
-        writer.write(path, model);
+        writer.write(path, model,
+                     options.hiveMdl ? ::whiteout::mdx::MdlFormat::Hiveworkshop
+                                     : ::whiteout::mdx::MdlFormat::WarcraftIII);
     });
     if (!report.error.empty())
         return report;

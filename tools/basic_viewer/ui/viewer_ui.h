@@ -20,6 +20,7 @@
 #include "ui/skin_overlay.h"
 #include "ui/mesh_panel.h"
 #include "ui/pose_strip.h"
+#include "ui/profile_panel.h"
 #include "ui/skin_panel.h"
 #include "ui/node_list_window.h"
 #include "ui/node_overlay.h"
@@ -33,6 +34,7 @@
 #include "ui/viewport_menu.h"
 
 #include <string_view>
+#include <vector>
 
 namespace whiteout::flakes {
 
@@ -63,6 +65,11 @@ public:
         materialPanel_.Shutdown();
     }
 
+    /// The window's close button: true when nothing is unsaved and the viewer
+    /// may close now. Otherwise the prompt asks about each unsaved tab, and
+    /// closes the window itself once every one is answered.
+    bool RequestQuit();
+
     /// The `--ui-shot` harness: put the UI in the state that shows @p panel (see
     /// harness/ui_shot.h for the names). False for an unknown name or one the
     /// loaded model cannot show. Nothing is persisted.
@@ -89,17 +96,24 @@ private:
     /// A host-side widget the renderer has no notion of (imgui_viewcube.h),
     /// offset below the ribbon and, with documents open, the tab strip.
     void BuildViewCube();
-    /// Undo and redo from the keyboard (Ctrl+Z, Ctrl+Y / Ctrl+Shift+Z), Delete
-    /// in the Nodes workspace, and the timeline's keys in Animations.
+    /// Undo and redo from the keyboard (Ctrl+Z, Ctrl+Y / Ctrl+Shift+Z), Save
+    /// (Ctrl+S), Delete in the Nodes workspace, and the timeline's keys in
+    /// Animations.
     void HandleShortcuts();
     /// `Q` held, isolating the selection while it is down (§6). Its own
     /// function because it runs BEFORE the guards the rest of the shortcuts
     /// take: a hold that misses its release is a mode stuck on.
     void HoldIsolateFocus(edit::EditSession& session, const DocumentState& state,
                           const ImGuiIO& io);
-    /// File ▸ Close Editor and its confirmation: discarding the buffer reloads
-    /// the file from disk, so it asks when the journal is non-empty (§2.1).
-    void BuildCloseEditorModal();
+    /// What the unsaved-edits prompt is asking before: File ▸ Close Editor,
+    /// which reloads the file from disk (§2.1), a tab's close button, or the
+    /// viewer closing.
+    enum class Closing : u8 { None, Editor, Tab, Viewer };
+    /// Save, Don't Save or Cancel, raised by those three and asked only when
+    /// the tab has unsaved edits.
+    void BuildUnsavedModal();
+    /// Put the prompt up about tab @p tab, which becomes the active one.
+    void AskUnsaved(Closing kind, i32 tab);
     /// The `edit-curves*` shots (OpenPanelForShot): @p stand is the clip on
     /// the timeline and @p best the node with the most transform keys in it.
     bool OpenCurvesForShot(std::string_view panel, u32 stand, u32 best);
@@ -109,6 +123,8 @@ private:
     bool OpenSkinForShot(std::string_view panel);
     /// `EditAfterSettleForShot` for the Skin workspace.
     bool EditSkinAfterSettleForShot(std::string_view panel);
+    /// The Profiles workspace's shots.
+    bool OpenProfilesForShot(std::string_view panel);
 
     // Declaration order is construction order: each panel takes the ones above it.
     UiContext ctx_;
@@ -160,12 +176,22 @@ private:
     /// The Skin workspace's, which prints what the overlay derived.
     SkinPanel skinPanel_;
     PoseStrip poseStrip_;
+    /// The Profiles workspace's right-edge panel, whose row the ribbon's
+    /// Profiles group acts on.
+    ProfilePanel profilePanel_;
     /// Last: it hosts the menus and drives every panel above it.
     Ribbon ribbon_;
     /// Whether the KEY is what turned focus mode on, so releasing it turns off
     /// only what it turned on — the viewport menu latches the same bit, and a
     /// latch has to outlive a stray press of `Q` (§6).
     bool isolateByKey_ = false;
+    Closing closing_ = Closing::None;
+    /// The tab the prompt is asking about.
+    i32 closingTab_ = -1;
+    /// Quitting: the tabs answered Don't Save, which the walk over the rest
+    /// skips, and whether it moves to the next one this frame.
+    std::vector<i32> declined_;
+    bool quitNext_ = false;
 };
 
 } // namespace whiteout::flakes

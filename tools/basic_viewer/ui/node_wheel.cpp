@@ -266,7 +266,7 @@ void NodeWheel::BuildSubmenu(Submenu submenu, std::vector<Command>& out, i32& se
         // panel's categories: a click here arms the very same tool.
         for (u32 t = 0; t < static_cast<u32>(edit::CreateTool::Count); ++t) {
             const auto tool = static_cast<edit::CreateTool>(t);
-            if (!edit::ToolOffered(session->Profile(), tool))
+            if (!edit::ToolOffered(session->DrawnProfile(), tool))
                 continue;
             out.push_back({WheelItem{ui::Icon::Edit, T(edit::CreateToolNameKey(tool)), true, false,
                                      nullptr},

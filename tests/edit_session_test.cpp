@@ -5,7 +5,7 @@
 // Mode is downstream of:
 //
 //   Editable(document, profile) :=
-//         profile is Wc3Classic or Wc3Reforged
+//         profile is Wc3Classic, Wc3Reforged or Generic
 //      && document.carries(profile)
 //      && document.models[0].nodes.rig == PivotRelative
 //
@@ -14,8 +14,9 @@
 //
 // Then the buffer: journal undo/redo returns the document to a byte-identical
 // reflection of itself, revision and staleness transition the way the Apply
-// button and §10's rebuild policy read them, and the selection ops behave
-// against a known tree — Select from List's click, Ctrl and Shift included.
+// button and §10's rebuild policy read them, the save point moves the way the
+// prompt on closing reads it, and the selection ops behave against a known
+// tree — Select from List's click, Ctrl and Shift included.
 //
 // Device-free: every fixture is built in memory.
 // ============================================================================
@@ -25,6 +26,7 @@
 
 #include <whiteout/models/wem/converters.h>
 #include <whiteout/models/wem/document.h>
+#include <whiteout/models/wem/retarget.h>
 #include <whiteout/models/mdx/structures.h>
 
 #include <catch2/catch_test_macros.hpp>
@@ -119,14 +121,44 @@ wem::Document Wc3Document() {
 // §1.1 — the scope
 // ---------------------------------------------------------------------------
 
-TEST_CASE("only the two Warcraft III profiles are in scope", "[edit]") {
+TEST_CASE("the two Warcraft III profiles and Generic are in scope", "[edit]") {
     for (u32 i = 0; i < static_cast<u32>(wem::ProfileId::Count); ++i) {
         const auto profile = static_cast<wem::ProfileId>(i);
-        const bool wanted =
-            profile == wem::ProfileId::Wc3Classic || profile == wem::ProfileId::Wc3Reforged;
+        const bool wanted = profile == wem::ProfileId::Wc3Classic ||
+                            profile == wem::ProfileId::Wc3Reforged ||
+                            profile == wem::ProfileId::Generic;
         INFO(wem::Profile(profile).name);
         CHECK(edit::EditableProfile(profile) == wanted);
+        // What the actor is built as: a Warcraft III file, always.
+        const wem::ProfileId drawn = edit::DrawnProfile(profile);
+        if (wanted)
+            CHECK((drawn == wem::ProfileId::Wc3Classic || drawn == wem::ProfileId::Wc3Reforged));
     }
+    CHECK(edit::DrawnProfile(wem::ProfileId::Generic) == wem::ProfileId::Wc3Reforged);
+    CHECK(edit::DrawnProfile(wem::ProfileId::Wc3Classic) == wem::ProfileId::Wc3Classic);
+}
+
+TEST_CASE("a document is entered as the profile it is shown as, else a Warcraft III one, "
+          "else Generic",
+          "[edit]") {
+    wem::Document document;
+    document.declare(wem::ProfileId::Sc2);
+    CHECK(edit::EntryProfile(document, wem::ProfileId::Sc2, true) == wem::ProfileId::Count);
+
+    document.declare(wem::ProfileId::Generic);
+    CHECK(edit::EntryProfile(document, wem::ProfileId::Sc2, true) == wem::ProfileId::Generic);
+
+    document.declare(wem::ProfileId::Wc3Classic);
+    // The render mode names Reforged, which is not carried: the other one.
+    CHECK(edit::EntryProfile(document, wem::ProfileId::Sc2, true) == wem::ProfileId::Wc3Classic);
+
+    document.declare(wem::ProfileId::Wc3Reforged);
+    CHECK(edit::EntryProfile(document, wem::ProfileId::Sc2, true) == wem::ProfileId::Wc3Reforged);
+    CHECK(edit::EntryProfile(document, wem::ProfileId::Sc2, false) == wem::ProfileId::Wc3Classic);
+    // What the tab shows wins whenever it is editable and carried.
+    CHECK(edit::EntryProfile(document, wem::ProfileId::Wc3Classic, true) ==
+          wem::ProfileId::Wc3Classic);
+    CHECK(edit::EntryProfile(document, wem::ProfileId::Generic, true) == wem::ProfileId::Generic);
 }
 
 TEST_CASE("a Warcraft III document is editable, and says why when it is not", "[edit]") {
@@ -140,8 +172,15 @@ TEST_CASE("a Warcraft III document is editable, and says why when it is not", "[
     SECTION("a profile out of scope") {
         CHECK(edit::EditRefusalFor(document, wem::ProfileId::Sc2) == edit::EditRefusal::Profile);
         CHECK(edit::EditRefusalFor(document, wem::ProfileId::Wow) == edit::EditRefusal::Profile);
+    }
+
+    SECTION("Generic, in scope once it is carried") {
+        REQUIRE_FALSE(document.carries(wem::ProfileId::Generic));
         CHECK(edit::EditRefusalFor(document, wem::ProfileId::Generic) ==
-              edit::EditRefusal::Profile);
+              edit::EditRefusal::Derived);
+        wem::Document generic = document;
+        REQUIRE(wem::DeriveProfile(generic, generic.defaultProfile, wem::ProfileId::Generic).ok);
+        CHECK(edit::EditRefusalFor(generic, wem::ProfileId::Generic) == edit::EditRefusal::None);
     }
 
     SECTION("shown as a profile it does not carry — a derive") {
@@ -281,6 +320,44 @@ TEST_CASE("the revision is the whole staleness story", "[edit]") {
     // A drag that ended where it started is not an edit at all.
     CHECK_FALSE(session.Commit(edit::SetNodeLocal(*tree, 1, tree->nodes[1].local)));
     CHECK_FALSE(session.Stale());
+}
+
+TEST_CASE("unsaved is measured from the last save, and undo can reach it", "[edit]") {
+    edit::EditSession session = MakeSession();
+    wem::NodeTree* tree = session.Nodes();
+    // What it was entered with is what its file holds: nothing to ask about.
+    CHECK_FALSE(session.Unsaved());
+    CHECK(session.SavePath().empty());
+
+    REQUIRE(session.Commit(edit::SetNodeLocal(*tree, 1, Moved(70.0f))));
+    CHECK(session.Unsaved());
+    REQUIRE(session.Undo());
+    CHECK_FALSE(session.Unsaved());
+    REQUIRE(session.Redo());
+    CHECK(session.Unsaved());
+
+    session.MarkSaved("footman.wem");
+    CHECK_FALSE(session.Unsaved());
+    CHECK(session.SavePath() == std::filesystem::path("footman.wem"));
+
+    // Either side of the save point is unsaved; the point itself is not.
+    REQUIRE(session.Undo());
+    CHECK(session.Unsaved());
+    REQUIRE(session.Redo());
+    CHECK_FALSE(session.Unsaved());
+    REQUIRE(session.Commit(edit::SetNodeLocal(*tree, 1, Moved(90.0f))));
+    CHECK(session.Unsaved());
+    REQUIRE(session.Undo());
+    CHECK_FALSE(session.Unsaved());
+
+    // An edit over an undone save drops the branch the save was on: no undo or
+    // redo reaches what the file holds any more.
+    REQUIRE(session.Undo());
+    REQUIRE(session.Commit(edit::SetNodeLocal(*tree, 1, Moved(110.0f))));
+    CHECK(session.Unsaved());
+    REQUIRE(session.Undo());
+    CHECK(session.Unsaved());
+    CHECK_FALSE(session.CanUndo());
 }
 
 TEST_CASE("the selection is a set with a primary", "[edit]") {

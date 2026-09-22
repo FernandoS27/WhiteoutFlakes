@@ -31,6 +31,9 @@ struct WindowEvents {
     std::function<void(i32 button, i32 action, f64 x, f64 y)> mouseButton;
     std::function<void(f64 x, f64 y)> cursorPos;
     std::function<void(f64 yoffset)> scroll;
+    /// The user asked the window to close — its close button, Alt+F4. False
+    /// keeps it open. `RequestClose` does not ask.
+    std::function<bool()> closing;
 };
 
 class PlatformWindow {
@@ -84,6 +87,7 @@ private:
     static void MouseButtonCallback(GLFWwindow* w, int button, int action, int mods);
     static void CursorPosCallback(GLFWwindow* w, double x, double y);
     static void ScrollCallback(GLFWwindow* w, double xoff, double yoff);
+    static void WindowCloseCallback(GLFWwindow* w);
 
     renderer::RenderService& service_;
     WindowEvents events_;

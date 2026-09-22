@@ -722,6 +722,25 @@ void DrawPadlock(ImDrawList* dl, ImVec2 c, f32 s, ImU32 col) {
     dl->PathStroke(col, ImDrawFlags_None, th);
 }
 
+// ---- The Profiles workspace's ----
+
+/// The layers glyph: a solid sheet over the edges of two more, which is one
+/// geometry carrying several material sets and drawing one of them.
+void DrawProfiles(ImDrawList* dl, ImVec2 c, f32 s, ImU32 col) {
+    const f32 th = Stroke(s);
+    const f32 r = s * kUnit;
+    const f32 hw = r;
+    const f32 hh = r * 0.5f;
+    for (i32 k = 2; k >= 1; --k) {
+        const f32 y = c.y - r * 0.4f + r * 0.4f * static_cast<f32>(k);
+        const ImVec2 edge[3] = {ImVec2(c.x - hw, y), ImVec2(c.x, y + hh), ImVec2(c.x + hw, y)};
+        dl->AddPolyline(edge, 3, Fade(col, k == 2 ? 0.6f : 1.0f), ImDrawFlags_None, th);
+    }
+    const f32 y = c.y - r * 0.4f;
+    dl->AddQuadFilled(ImVec2(c.x - hw, y), ImVec2(c.x, y - hh), ImVec2(c.x + hw, y), ImVec2(c.x, y + hh),
+                      col);
+}
+
 void DrawAuto(ImDrawList* dl, ImVec2 c, f32 s, ImU32 col) {
     const f32 th = Stroke(s);
     const f32 r = s * kUnit;
@@ -1284,6 +1303,9 @@ void DrawIcon(ImDrawList* dl, Icon icon, ImVec2 centre, f32 size, ImU32 col) {
         break;
     case Icon::Frozen:
         DrawPadlock(dl, centre, size, col);
+        break;
+    case Icon::Profiles:
+        DrawProfiles(dl, centre, size, col);
         break;
     case Icon::Curve:
         DrawCurve(dl, centre, size, col);

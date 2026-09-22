@@ -69,6 +69,7 @@ bool RenumbersNodes(const EditStep& edit) {
                           [](const SkinEdit&) { return false; },
                           [](const SkinSetupEdit&) { return false; },
                           [](const NewPartEdit&) { return false; },
+                          [](const ProfileEdit&) { return false; },
                       },
                       edit);
 }
@@ -99,6 +100,10 @@ bool RenumbersMaterials(const EditStep& edit) {
                           [](const SkinEdit&) { return false; },
                           [](const SkinSetupEdit&) { return false; },
                           [](const NewPartEdit&) { return false; },
+                          // Make Active changes which set every material index the panels
+                          // hold names, and Add and Delete add or take channels the curve
+                          // rows name.
+                          [](const ProfileEdit&) { return true; },
                       },
                       edit);
 }
@@ -129,6 +134,7 @@ bool RenumbersClips(const EditStep& edit) {
                           [](const SkinEdit&) { return false; },
                           [](const SkinSetupEdit&) { return false; },
                           [](const NewPartEdit&) { return false; },
+                          [](const ProfileEdit&) { return false; },
                       },
                       edit);
 }
@@ -159,6 +165,7 @@ bool RenumbersMeshes(const EditStep& edit) {
                           [](const SkinEdit&) { return false; },
                           [](const SkinSetupEdit&) { return false; },
                           [](const NewPartEdit&) { return false; },
+                          [](const ProfileEdit&) { return false; },
                       },
                       edit);
 }
@@ -195,6 +202,7 @@ std::vector<u32> SkinMeshesOf(const EditStep& edit) {
                           // test poses -- none of them a weight.
                           [](const SkinSetupEdit&) { return std::vector<u32>{}; },
                           [](const NewPartEdit& part) { return MeshesOf(part.skin); },
+                          [](const ProfileEdit&) { return std::vector<u32>{}; },
                       },
                       edit);
 }

@@ -241,19 +241,30 @@ constexpr u32 kBillboardAny = (u32)Node::NodeFlag::Billboarded |
                               (u32)Node::NodeFlag::CameraAnchored;
 
 // Apply MDX billboarding to a node's *stack* matrix (rows 0..2 = the node's
-// axes, row 3 = its pivot world position). Mirrors WC3: billboarding rotates
-// the node's frame to face the camera, and because we do it here — inside the
+// axes, row 3 = its pivot world position). Because we do it here — inside the
 // hierarchy traversal, writing the result back into stackM — every CHILD
 // inherits it (a billboarded helper rotates its whole subtree). `parentPivWorld`
 // is the (already-billboarded) parent's pivot, used by the camera-anchored mode.
-Matrix44f BillboardStack(const Matrix44f& M, u32 flags, const Vector3f& camPos,
-                         const Vector3f& parentPivWorld) {
+//
+// Transcribed from the 3.0 client (`TransformObjectView` 0x1403A1A70). Every
+// mode strips the frame's rotation down to its row lengths (`MatrixRemove(4)`)
+// and installs a basis built from the camera's look direction `d` (toward the
+// eye), the same for every node of the model:
+//   * free (`RotateViewBillboarded`): X = d, Y = up x X levelled, Z = X x Y —
+//     the camera's own frame, so the node never rolls with the view or with
+//     its parent. Its own rotation then turns inside that frame.
+//   * locked (`RotateView{X,Y,Z}AxisBillboarded`): the node's current X or Y,
+//     or world up for Z, survives, and `d` picks the facing around it. The
+//     node's own rotation reaches the result only through that axis.
+Matrix44f BillboardStack(const Matrix44f& M, u32 flags, const MdxBillboardCamera& camera,
+                         const Vector3f& parentPivWorld, const Quaternion& localR) {
     using NF = Node::NodeFlag;
     const bool full = (flags & (u32)NF::Billboarded) != 0;
     const bool lockX = (flags & (u32)NF::BillboardedLockX) != 0;
     const bool lockY = (flags & (u32)NF::BillboardedLockY) != 0;
     const bool lockZ = (flags & (u32)NF::BillboardedLockZ) != 0;
     const bool anchored = (flags & (u32)NF::CameraAnchored) != 0;
+    const Vector3f& camPos = camera.eye;
 
     auto rowVec = [](const Matrix44f& m, i32 r) {
         return Vector3f{m.data[r][0], m.data[r][1], m.data[r][2]};
@@ -276,9 +287,7 @@ Matrix44f BillboardStack(const Matrix44f& M, u32 flags, const Vector3f& camPos,
         }
     }
 
-    const Vector3f toCamera = camPos - pivWorld;
-    const f32 dist = toCamera.length();
-    if (dist <= kBbThreshold) {
+    if (camera.forward.length() <= kBbThreshold) {
         Matrix44f out = M;
         out.data[3][0] = pivWorld.x;
         out.data[3][1] = pivWorld.y;
@@ -286,33 +295,28 @@ Matrix44f BillboardStack(const Matrix44f& M, u32 flags, const Vector3f& camPos,
         return out;
     }
 
-    const Vector3f toCam = toCamera.normalized();
-    const Vector3f worldUp = {0, 0, 1};
+    // Named for what the old point-at-eye construction called it: the axis a
+    // billboard turns toward the viewer, which is against the look.
+    const Vector3f toCam = camera.forward.normalized() * -1.0f;
+    const Vector3f worldUp = camera.up;
 
     Matrix44f bb = {};
     bb.data[3][3] = 1.0f;
     bool haveRot = false;
 
     if (full) {
-        // Local X faces the camera; in-plane roll from the node's animated Y so
-        // a spinning billboard keeps its spin instead of freezing.
-        Vector3f xp = toCam;
-        Vector3f upRef = rowVec(M, 1);
-        if (upRef.length() < kBbThreshold)
-            upRef = worldUp;
-        else
-            upRef = upRef.normalized();
-        Vector3f zp = whiteout::cross(xp, upRef);
-        if (zp.length() < kBbThreshold) {
-            zp = whiteout::cross(xp, worldUp);
-            if (zp.length() < kBbThreshold)
-                zp = {0, 0, 1};
-        }
-        zp = zp.normalized();
-        const Vector3f yp = whiteout::cross(zp, xp);
+        const Vector3f xp = toCam;
+        Vector3f yp = whiteout::cross(worldUp, xp);
+        // Looking straight along up: the client nudges the look off the axis,
+        // which lands Y on +Y.
+        yp = (yp.length() < kBbThreshold) ? Vector3f{0, 1, 0} : yp.normalized();
+        const Vector3f zp = whiteout::cross(xp, yp);
         bb.data[0][0] = xp.x; bb.data[0][1] = xp.y; bb.data[0][2] = xp.z;
         bb.data[1][0] = yp.x; bb.data[1][1] = yp.y; bb.data[1][2] = yp.z;
         bb.data[2][0] = zp.x; bb.data[2][1] = zp.y; bb.data[2][2] = zp.z;
+        // `RotateView` after the basis: the node's own rotation, in its frame.
+        if (localR.x != 0.0f || localR.y != 0.0f || localR.z != 0.0f || localR.w != 1.0f)
+            bb = Matrix44f::rotation(localR).transpose() * bb;
         haveRot = true;
     } else if (lockX) {
         Vector3f xp = rowVec(M, 0);
@@ -369,15 +373,17 @@ Matrix44f BillboardStack(const Matrix44f& M, u32 flags, const Vector3f& camPos,
 
 } // namespace
 
-Matrix44f MdxBillboardNodeMatrix(const Matrix44f& stack, u32 flags, const Vector3f& camPos,
-                                 const Vector3f& parentPivot) {
-    return BillboardStack(stack, flags, camPos, parentPivot);
+Matrix44f MdxBillboardNodeMatrix(const Matrix44f& stack, u32 flags,
+                                 const MdxBillboardCamera& camera, const Vector3f& parentPivot,
+                                 const Quaternion& localRotation) {
+    return BillboardStack(stack, flags, camera, parentPivot, localRotation);
 }
 
 void MdxHierarchy::Evaluate(i32 timeMs, i32 seqStart, i32 seqEnd,
                             const std::vector<u32>& globalSequences,
                             std::vector<Matrix44f>& boneWorldMatrices,
-                            std::vector<Matrix44f>& allNodeMatrices, const Vector3f* cameraPos,
+                            std::vector<Matrix44f>& allNodeMatrices,
+                            const MdxBillboardCamera* camera,
                             i32 globalTimeMs, bool bindPose,
                             std::span<const ::whiteout::flakes::NodeOverride> overrides) const {
     i32 nc = (i32)nodes_.size();
@@ -470,13 +476,13 @@ void MdxHierarchy::Evaluate(i32 timeMs, i32 seqStart, i32 seqEnd,
         // result lands in stackM and every descendant inherits it — billboarding
         // is part of the world transform, and a billboarded helper must turn its
         // whole subtree. M's translation already holds the node's pivot world.
-        if (cameraPos && (n.flags & kBillboardAny)) {
+        if (camera && (n.flags & kBillboardAny)) {
             Vector3f parentPivWorld = {0, 0, 0};
             if (n.parentIdx >= 0 && n.parentIdx < nc) {
                 const Matrix44f& pM = stackM[n.parentIdx];
                 parentPivWorld = {pM.data[3][0], pM.data[3][1], pM.data[3][2]};
             }
-            M = BillboardStack(M, n.flags, *cameraPos, parentPivWorld);
+            M = BillboardStack(M, n.flags, *camera, parentPivWorld, localR);
         }
 
         stackM[i] = M;

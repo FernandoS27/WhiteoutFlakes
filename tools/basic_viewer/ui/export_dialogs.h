@@ -1,8 +1,9 @@
 #pragma once
 
 // ============================================================================
-// The dialogs that write the active document: Save As (MDX/MDL, `.m3`, an
-// effect's bytes) and the conversions under File ▸ Export (WEM, MDX, M3, glTF).
+// The dialogs that write the active document: Edit Mode's Save, Save As (`.wem`,
+// MDX/MDL, `.m3`, an effect's bytes) and the conversions under File ▸ Export
+// (WEM, MDX, M3, glTF).
 // Each picks a target in the native dialog, then — all but WEM — confirms its
 // options in a modal.
 // ============================================================================
@@ -20,8 +21,14 @@ class ExportDialogs {
 public:
     explicit ExportDialogs(UiContext& ctx);
 
-    /// Routes on the source: a `.m3` saves as `.m3`, an effect is copied
-    /// verbatim, and everything else that reaches here writes MDX or MDL.
+    /// Edit Mode's Save: the buffer to its `.wem` (@ref edit::EditSession::
+    /// SavePath), through Save As's picker when it has none yet. False when
+    /// nothing was written — the picker was cancelled or the write failed —
+    /// which the prompt on closing reads as "do not close".
+    bool Save();
+    /// Routes on the source: a WEM model saves as `.wem`, a `.m3` as `.m3`, an
+    /// effect is copied verbatim, and everything else that reaches here writes
+    /// MDX or MDL.
     void SaveAs();
     /// One native dialog and no options: which converter runs is what the
     /// model IS, not anything the user could pick (WEM_INTEGRATION_DESIGN.md §5).
@@ -39,6 +46,12 @@ public:
 
 private:
     void SaveM3();
+    /// The held document to @p target as `.wem`; the edit buffer is then saved
+    /// there (Save and Save As, not Export ▸ WEM).
+    bool WriteWem(const std::filesystem::path& target);
+    /// The Export MDX modal's per-opening state: the target's text or binary
+    /// form, and which generations the active model can be written as.
+    void PrepareMdxChoices(const std::filesystem::path& target);
 
     // Save As MDX/MDL: the MDL dialect (text only) and the texture export.
     struct SaveAsChoices {
@@ -47,13 +60,21 @@ private:
         bool textures = false; // write the used textures next to the model
         i32 textureFormat = 0; // index into kSaveAsTextureFormats (0 = keep)
     };
-    // Export to MDX. The profile is Reforged and drawn disabled: the classic
-    // derive is a different material vocabulary (§7.2.1) nothing has measured
-    // yet. The row is drawn rather than hidden because the file IS
-    // generation-specific, and a user should see which one they are getting.
+    // Export to MDX. A WEM model (`held`) offers both generations — Classic is
+    // v800, Reforged v1800 — since a set it carries is written as it is. For a
+    // model converted from another game Classic is drawn disabled: that derive
+    // is a different material vocabulary (§7.2.1) nothing has measured yet. The
+    // row is drawn rather than hidden because the file IS generation-specific,
+    // and a user should see which one they are getting.
     struct MdxChoices {
         i32 profile = 1; // 0 = classic, 1 = Reforged
         bool textures = true;
+        i32 effectCards = 2;  // EffectCardBake: 0 off, 1 still, 2 flipbook
+        i32 flipbookRate = 1; // FlipbookRate: 0 low, 1 medium, 2 high
+        i32 bakeQuality = 1;  // BakeQuality: 0 low, 1 high
+        bool held = false;   // the active tab holds a WEM document
+        bool mdl = false;    // the target is .mdl: offer the dialect
+        i32 dialect = 0;     // 0 = Warcraft III, 1 = Hiveworkshop
     };
     // Export to M3: both rows live — the two games share the container and the
     // version field is the difference (v29 imports as StarCraft II, v30 as Heroes).

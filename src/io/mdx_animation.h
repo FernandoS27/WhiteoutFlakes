@@ -57,6 +57,19 @@ struct HierarchyNode {
     i32 sourceIndex = 0;
 };
 
+/// The camera a Warcraft III billboard is built from, in the model's space.
+///
+/// The client reads the camera's LOOK DIRECTION, one per model (`AnimInfo`
+/// +104, `normalize(target - eye)`), not the eye: a model's billboards all
+/// stay parallel to the screen. Only a camera-anchored node reads the eye.
+struct MdxBillboardCamera {
+    Vector3f eye = {0, 0, 0};
+    /// Unit length.
+    Vector3f forward = {1, 0, 0};
+    /// World up, unit length: the free billboard's roll reference.
+    Vector3f up = {0, 0, 1};
+};
+
 class MdxHierarchy {
 public:
     void Build(const whiteout::mdx::Model& model);
@@ -79,7 +92,8 @@ public:
     void Evaluate(i32 timeMs, i32 seqStart, i32 seqEnd,
                   const std::vector<whiteout::u32>& globalSequences,
                   std::vector<Matrix44f>& boneWorldMatrices,
-                  std::vector<Matrix44f>& allNodeMatrices, const Vector3f* cameraPos = nullptr,
+                  std::vector<Matrix44f>& allNodeMatrices,
+                  const MdxBillboardCamera* camera = nullptr,
                   i32 globalTimeMs = -1, bool bindPose = false,
                   std::span<const ::whiteout::flakes::NodeOverride> overrides = {}) const;
 
@@ -107,13 +121,15 @@ private:
 /// @brief One node's Warcraft III billboard, as the hierarchy walk applies it.
 ///
 /// @p stack is the node's model-space matrix before billboarding (rows 0..2 its
-/// axes, row 3 its pivot), @p flags its `mdx::Node::NodeFlag` bits, @p camPos
-/// the eye in model space and @p parentPivot the parent's already-billboarded
-/// pivot (the camera-anchored slide measures from it). Exposed for the
+/// axes, row 3 its pivot), @p flags its `mdx::Node::NodeFlag` bits, @p camera
+/// the camera in model space, @p parentPivot the parent's already-billboarded
+/// pivot (the camera-anchored slide measures from it) and @p localRotation the
+/// node's own sampled rotation, which a free billboard turns by. Exposed for the
 /// Warcraft III -> StarCraft II equivalence harness, which runs this and the
 /// `.m3` solver on one bone.
-Matrix44f MdxBillboardNodeMatrix(const Matrix44f& stack, u32 flags, const Vector3f& camPos,
-                                 const Vector3f& parentPivot);
+Matrix44f MdxBillboardNodeMatrix(const Matrix44f& stack, u32 flags,
+                                 const MdxBillboardCamera& camera, const Vector3f& parentPivot,
+                                 const Quaternion& localRotation = {0, 0, 0, 1});
 
 Matrix44f BindPose3x4ToMatrix44f(const std::array<whiteout::f32, 12>& bp);
 Matrix44f Vec3QuatScaleToMatrix44f(const whiteout::Vector3f& t, const whiteout::Quaternion& r,

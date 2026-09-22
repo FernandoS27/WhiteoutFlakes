@@ -4,7 +4,7 @@
 // §1.1's predicate: which documents Edit Mode is available for, and why not.
 //
 //   Editable(document, profile) :=
-//         profile is Wc3Classic or Wc3Reforged      // §1.2 — the scope
+//         profile is Wc3Classic, Wc3Reforged or Generic   // §1.2 — the scope
 //      && document.carries(profile)                 // no DeriveProfile in the view path
 //      && document.models[0].nodes.rig == PivotRelative   // no RetargetSkeleton either
 //
@@ -14,6 +14,11 @@
 // hold — and the overlay would then draw markers from one skeleton over a model
 // posed by another. Editing requires that the picture and the buffer be the
 // same object, and these are the two ways they stop being it.
+//
+// `Generic` is the one exception to the second, and a bounded one: no converter
+// serves it, so it is drawn as its own set derived to Reforged (@ref
+// DrawnProfile). A derive restates materials and nothing else — the nodes and
+// the meshes on screen are still the buffer's.
 //
 // One function, so the Edit button's enabled state, the tooltip that says why
 // not, and the entry itself cannot disagree. Widening the scope is editing this
@@ -61,8 +66,22 @@ enum class EditRefusal : u8 {
 /// question this design is trying not to generate.
 const char* EditRefusalKey(EditRefusal refusal);
 
-/// §1.2's scope, on its own: `Wc3Classic` or `Wc3Reforged`.
+/// §1.2's scope, on its own: `Wc3Classic`, `Wc3Reforged` or `Generic`.
 bool EditableProfile(wem::ProfileId profile);
+
+/// The Warcraft III file a session editing @p profile is drawn as: the profile
+/// itself, or Reforged for `Generic` — the derive `DefaultWemProfile` opens a
+/// Generic document as, since Reforged's PBR set is the near-identity of it.
+/// Everything that asks about the FILE (its numbering, version, skin, camera
+/// convention) asks this; what asks about the edited material set asks the
+/// session's own profile.
+wem::ProfileId DrawnProfile(wem::ProfileId profile);
+
+/// The profile Edit Mode enters @p document as. @p shown is what the tab
+/// draws it as, and wins when it is editable and carried; otherwise the carried
+/// Warcraft III profile the render mode names (@p hd), then the other, then
+/// `Generic`. `ProfileId::Count` when the document carries none of the three.
+wem::ProfileId EntryProfile(const wem::Document& document, wem::ProfileId shown, bool hd);
 
 /// The predicate over a parsed document.
 EditRefusal EditRefusalFor(const wem::Document& document, wem::ProfileId profile);
@@ -70,7 +89,9 @@ EditRefusal EditRefusalFor(const wem::Document& document, wem::ProfileId profile
 /// The same three conditions, answered for the document on screen.
 ///
 /// A tab opened from an interchange file keeps the document it was opened from
-/// and the profile it was picked at, so the predicate above answers directly.
+/// and the profile it was picked at, and the predicate is asked at
+/// @ref EntryProfile's answer: a `.wem` that carries a Warcraft III or Generic
+/// set is editable whichever profile the tab happens to show.
 /// A native `.mdx` has no document yet — `fromMdx` builds one on entry — and it
 /// satisfies the last two conditions by construction: the converter declares
 /// the profiles it drew and always produces a `PivotRelative` tree. What is

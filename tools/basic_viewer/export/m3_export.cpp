@@ -6,6 +6,7 @@
 #include "color_math.h"
 #include "export_text.h"
 #include "export_texture_set.h"
+#include "texture_bakes.h"
 #include "texture_codec.h"
 #include "texture_io.h"
 #include "wc3_to_sc2_export.h"
@@ -17,6 +18,7 @@
 #include "whiteout/flakes/content_provider.h"
 #include "whiteout/flakes/util/path_utf8.h"
 
+#include <whiteout/models/cross/m2_wc3_sequences.h>
 #include <whiteout/models/cross/mdx_m3_effects.h>
 #include <whiteout/models/cross/wc3_sc2_emitters.h>
 #include <whiteout/models/m3/writer.h>
@@ -81,197 +83,6 @@ struct M3ExportChain {
 };
 
 M3ExportReport ExportInChain(const M3ExportRequest& request, M3ExportChain& chain, int depth);
-
-/// The document texture @p ref, read and decoded as RGBA8 for a bake's pixel
-/// loop. Nothing when it has no name or will not decode.
-std::optional<tx::Texture> DecodeRgba8(io::IContentProvider& provider, const wem::TextureRef& ref) {
-    const std::string key = ref.path.empty() ? TextureIdKey(ref) : ref.path;
-    if (key.empty())
-        return std::nullopt;
-    TextureDecode decoded = ReadDecodedTexture(provider, ContentRefForKey(key));
-    if (decoded.texture)
-        decoded.texture->format(tx::PixelFormat::RGBA8);
-    return std::move(decoded.texture);
-}
-
-/// The file stem a bake of document texture @p index is named after.
-std::string BakeStem(const wem::Document& document, u32 index) {
-    std::string stem = document.textures[index].path;
-    if (!stem.empty())
-        stem = io::PathToUtf8(io::FsPathFromUtf8(export_text::ForwardSlashes(stem)).stem());
-    if (stem.empty())
-        stem = "texture_" + std::to_string(index);
-    return stem;
-}
-
-/// Append a texture the export made to @p document as @p path, with its
-/// pixels in @p baked as BC3. Returns its document index.
-u32 AddBakedTexture(wem::Document& document, std::map<u32, BakedTexture>& baked,
-                    std::string path, tx::Texture pixels, const BakedChannels& channels) {
-    const u32 index = static_cast<u32>(document.textures.size());
-    wem::TextureRef ref;
-    ref.path = std::move(path);
-    ref.key = wem::TexturePath{ref.path};
-    document.textures.push_back(std::move(ref));
-    baked.insert_or_assign(index, BakedTexture(std::move(pixels), tx::PixelFormat::BC3, channels));
-    return index;
-}
-
-// ---------------------------------------------------------------------------
-// Masked env folds
-// ---------------------------------------------------------------------------
-
-/// The directional mean an env sample is approximated by, times @p gain: the
-/// central half-disk, not the full area. A sphere map's lookup lands near the
-/// CENTRE for anything facing the viewer (reflect(view, n) ≈ view there), so
-/// the rim — half the area, and authored dark on every sheen sprite — barely
-/// gets sampled. The tauren's dragonarmorspec: area mean 0.39 linear, centre
-/// disk 0.65 — the difference between dimming the plates and the brightened
-/// gold the native render shows.
-std::array<f32, 3> CentreDiskMean(const tx::Texture& env, f32 gain) {
-    constexpr f32 kHalfDiskRadiusSquared = 0.25f;
-    const std::span<const u8> px = env.mipData(0);
-    const std::size_t w = env.width(), h = env.height();
-    double sum[3] = {0, 0, 0};
-    std::size_t count = 0;
-    for (std::size_t y = 0; y < h; ++y) {
-        const f32 dy = (static_cast<f32>(y) - h * 0.5f) / (h * 0.5f);
-        for (std::size_t x = 0; x < w; ++x) {
-            const f32 dx = (static_cast<f32>(x) - w * 0.5f) / (w * 0.5f);
-            if (dx * dx + dy * dy > kHalfDiskRadiusSquared)
-                continue;
-            const std::size_t p = (y * w + x) * 4;
-            for (int c = 0; c < 3; ++c)
-                sum[c] += color::SrgbToLinear(px[p + static_cast<std::size_t>(c)] / 255.0f);
-            ++count;
-        }
-    }
-    std::array<f32, 3> k{};
-    for (int c = 0; c < 3; ++c)
-        k[c] = count > 0 ? gain * static_cast<f32>(sum[c] / static_cast<double>(count)) : gain;
-    return k;
-}
-
-/// `t0 · lerp(k, 1, t0.a)` in linear light, alpha kept.
-tx::Texture FoldEnvIntoBase(const tx::Texture& base, const std::array<f32, 3>& k) {
-    tx::Texture out = tx::Texture::create2D(tx::PixelFormat::RGBA8, base.width(), base.height());
-    const std::span<const u8> src = base.mipData(0);
-    const std::span<u8> dst = out.mipData(0);
-    f32 lut[256];
-    for (int v = 0; v < 256; ++v)
-        lut[v] = color::SrgbToLinear(static_cast<f32>(v) / 255.0f);
-    const std::size_t count = src.size() / 4;
-    for (std::size_t p = 0; p < count; ++p) {
-        const f32 a = src[p * 4 + 3] / 255.0f;
-        for (int c = 0; c < 3; ++c) {
-            const std::size_t at = p * 4 + static_cast<std::size_t>(c);
-            const f32 folded = lut[src[at]] * (a + k[c] * (1.0f - a));
-            dst[at] = static_cast<u8>(color::LinearToSrgb(folded) * 255.0f + 0.5f);
-        }
-        dst[p * 4 + 3] = src[p * 4 + 3];
-    }
-    return out;
-}
-
-/// Bake the `_Alpha` masked-env fold into the diffuse map.
-///
-/// WoW's `Opaque_Mod2xNA_Alpha` family is `c·t0·lerp(t1·N, 1, t0.a)` — the env
-/// sample MODULATES the base where the base map's alpha opens. No M3 env op
-/// can spell that: Mod's mask blackens the closed regions, Lerp REPLACES the
-/// base with the raw env sample (taurenprimalist's golden plates turned
-/// silver), and Add adds it untinted (same wash, brighter). Every dynamic
-/// spelling loses the base's own colour, which is what the eye reads.
-///
-/// So the fold is baked: the env sample is approximated by its directional
-/// mean (the flat colour a sphere map averages to over a convex body — the
-/// PBR bake's own `MeanLinearRgb` argument), and the diffuse becomes
-/// `t0 · lerp(mean(t1)·N, 1, t0.a)` in linear light, written as a NEW texture
-/// so the other materials sharing t0 (the tauren's cutout) keep the original.
-/// The masked stage then collapses to `Pass` and the diffuse layer points at
-/// the baked map. What is lost is the view-dependence of the sheen; what is
-/// kept is its colour, which the env-layer spellings all got wrong.
-///
-/// Runs on the source profile set BEFORE the derive (the derive copies the
-/// rewritten chain), and only where both maps decode — a material the
-/// provider cannot feed keeps the declarative env+mask crossing instead.
-void BakeMaskedFolds(wem::Document& document, io::IContentProvider* provider,
-                     std::map<u32, BakedTexture>& baked, M3ExportReport& report) {
-    if (provider == nullptr)
-        return;
-
-    // (seed texture, env texture, N-in-halves) → the baked document index, so
-    // materials sharing one fold bake it once.
-    std::map<std::tuple<u32, u32, int>, u32> made;
-
-    const auto isEnv = [](const wem::CombinerStage& stage) {
-        return stage.input.mapping == wem::UVMappingMode::EnvSphere ||
-               stage.input.mapping == wem::UVMappingMode::EnvCube;
-    };
-    for (wem::Model& model : document.models) {
-        for (wem::ProfileMaterialSet& set : model.profileSets) {
-            for (wem::Material& material : set.materials) {
-                // `InitCommon`, not `MutableCommon`: the bake restates what
-                // the native block already says, and marking the block stale
-                // blinded every later native reading — the alpha-chain bake's
-                // combine codes and the `_pma` mode both sit there.
-                wem::CombinersBody* body = material.InitCommon().combiners();
-                if (body == nullptr)
-                    continue;
-                std::size_t seed = body->stages.size();
-                for (std::size_t i = 0; i < body->stages.size(); ++i) {
-                    if (!isEnv(body->stages[i])) {
-                        seed = i;
-                        break;
-                    }
-                }
-                if (seed >= body->stages.size() || !body->stages[seed].input.hasTexture())
-                    continue;
-                wem::CombinerStage& seedStage = body->stages[seed];
-
-                for (wem::CombinerStage& stage : body->stages) {
-                    const bool masked = stage.rgb == wem::CombinerOp::MaskedMod ||
-                                        stage.rgb == wem::CombinerOp::MaskedMod2x;
-                    if (!masked || !isEnv(stage) || !stage.input.hasTexture())
-                        continue;
-                    const f32 n = stage.rgb == wem::CombinerOp::MaskedMod2x ? 2.0f : 1.0f;
-                    const std::tuple<u32, u32, int> foldKey{seedStage.input.texture,
-                                                            stage.input.texture,
-                                                            static_cast<int>(n * 2.0f)};
-                    if (const auto hit = made.find(foldKey); hit != made.end()) {
-                        seedStage.input.texture = hit->second;
-                        stage.rgb = wem::CombinerOp::Pass;
-                        continue;
-                    }
-                    if (seedStage.input.texture >= document.textures.size() ||
-                        stage.input.texture >= document.textures.size())
-                        continue;
-
-                    std::optional<tx::Texture> base =
-                        DecodeRgba8(*provider, document.textures[seedStage.input.texture]);
-                    std::optional<tx::Texture> env =
-                        DecodeRgba8(*provider, document.textures[stage.input.texture]);
-                    if (!base || !env) {
-                        // The declarative env+mask crossing stays; say so once.
-                        report.diagnostics.info(
-                            wem::DiagCode::LossyKindConversion,
-                            "a masked env fold could not bake (texture unreadable); the env "
-                            "layer approximation stands");
-                        continue;
-                    }
-
-                    const u32 index = AddBakedTexture(
-                        document, baked, BakeStem(document, seedStage.input.texture) + "_fold",
-                        FoldEnvIntoBase(*base, CentreDiskMean(*env, n)),
-                        // Written through `toSrgb`; the alpha is the base's own.
-                        {tx::TextureKind::Diffuse, tx::TextureKind::TransparencyMask, true});
-                    made.emplace(foldKey, index);
-                    seedStage.input.texture = index;
-                    stage.rgb = wem::CombinerOp::Pass;
-                }
-            }
-        }
-    }
-}
 
 // ---------------------------------------------------------------------------
 // Diablo III alpha chains
@@ -598,6 +409,16 @@ void RestateD3SequenceNames(wem::Document& document, wem::Diagnostics& diagnosti
                              "('..._Idle_01' -> 'Stand 01')",
                          wem::ElementRef(wem::ElementKind::Document, 0), wem::ProfileId::Sc2);
     }
+}
+
+/// Rename World of Warcraft clips to the StarCraft II vocabulary: Warcraft
+/// III's names first, then the nomenclature a Warcraft III model takes.
+void RestateM2SequenceNames(wem::Document& document, wem::Diagnostics& diagnostics) {
+    if (document.defaultProfile != wem::ProfileId::Wow) {
+        return;
+    }
+    diagnostics.append(::whiteout::models::cross::CrossM2Sequences(document).diagnostics);
+    RenameSequencesForSc2(document, diagnostics);
 }
 
 /// Slower than a tile (or a turn) in ten minutes is a still image.
@@ -1172,7 +993,7 @@ M3ExportReport ExportInChain(const M3ExportRequest& request, M3ExportChain& chai
     // the plan renames them.
     std::map<u32, BakedTexture> baked = std::move(restated.baked);
     if (options.textures) {
-        BakeMaskedFolds(document, subject.provider, baked, report);
+        BakeMaskedFolds(document, subject.provider, baked, report.diagnostics);
         BakeD3AlphaChains(document, subject.provider, baked, report);
     }
 
@@ -1182,8 +1003,10 @@ M3ExportReport ExportInChain(const M3ExportRequest& request, M3ExportChain& chai
 
     // A constant-rate UV scroll becomes a keyed global-loop clip; the derive
     // twins its channels into the target set with everything else. Diablo III
-    // clip names take the StarCraft II vocabulary on the way.
+    // and World of Warcraft clip names take the StarCraft II vocabulary on the
+    // way.
     RestateD3SequenceNames(document, report.diagnostics);
+    RestateM2SequenceNames(document, report.diagnostics);
     SynthesizeUvRateClips(document);
 
     // The repoint precedes the conversion (see PlanTextures); the writes can

@@ -7,6 +7,7 @@
 #include "edit/edit_session.h"
 #include "edit/mesh_edits.h"
 #include "edit/node_commands.h"
+#include "edit/profile_edits.h"
 #include "imgui_app_icon.h"
 #include "imgui_ribbon.h"
 #include "localization.h"
@@ -25,6 +26,7 @@
 #include "ui/node_list_window.h"
 #include "ui/node_overlay.h"
 #include "ui/open_dialog.h"
+#include "ui/profile_panel.h"
 #include "ui/settings_window.h"
 #include "ui/ui_context.h"
 #include "ui/ui_metrics.h"
@@ -61,7 +63,7 @@ struct WorkspaceTab {
     ui::Icon icon;
     const char* key;
 };
-constexpr std::array<WorkspaceTab, 6> kWorkspaces = {{
+constexpr std::array<WorkspaceTab, 7> kWorkspaces = {{
     {Workspace::Preview, ViewerMode::Preview, "##mode.preview", ui::Icon::Cube, "ribbon.mode.preview"},
     {Workspace::Nodes, ViewerMode::Edit, "##mode.nodes", ui::Icon::Nodes, "ribbon.mode.nodes"},
     // Between Nodes and Materials: the mesh wears the material, so picking a
@@ -74,6 +76,10 @@ constexpr std::array<WorkspaceTab, 6> kWorkspaces = {{
      "ribbon.mode.materials"},
     {Workspace::Animations, ViewerMode::Edit, "##mode.animations", ui::Icon::Animation,
      "ribbon.mode.animations"},
+    // Last: which material set every other workspace edits, a choice about the
+    // whole model.
+    {Workspace::Profiles, ViewerMode::Edit, "##mode.profiles", ui::Icon::Profiles,
+     "ribbon.mode.profiles"},
 }};
 
 /// The preview's channel views (§9.4), each with the viewport menu's label for
@@ -111,12 +117,12 @@ Ribbon::Ribbon(UiContext& ctx, MenuBar& menus, AnimationWindow& animationWindow,
                ExportDialogs& exportDialogs, ExportWindow& exportWindow, SettingsWindow& settings,
                NodeOverlay& nodeOverlay, NodeListWindow& nodeList, MaterialPanel& materialPanel,
                AnimationManager& animationManager, CurveEditor& curveEditor, MeshPanel& meshPanel,
-               MeshOverlay& meshOverlay, SkinOverlay& skinOverlay)
+               MeshOverlay& meshOverlay, SkinOverlay& skinOverlay, ProfilePanel& profilePanel)
     : ctx_(ctx), menus_(menus), animationWindow_(animationWindow), openDialog_(openDialog),
       exportDialogs_(exportDialogs), exportWindow_(exportWindow), settings_(settings),
       nodeOverlay_(nodeOverlay), nodeList_(nodeList), materialPanel_(materialPanel),
       animationManager_(animationManager), curveEditor_(curveEditor), meshPanel_(meshPanel),
-      meshOverlay_(meshOverlay), skinOverlay_(skinOverlay) {}
+      meshOverlay_(meshOverlay), skinOverlay_(skinOverlay), profilePanel_(profilePanel) {}
 
 bool Ribbon::ShotHolds(const char* popupId) const {
     return shotPopupId_ && std::strcmp(shotPopupId_, popupId) == 0;
@@ -202,6 +208,10 @@ void Ribbon::Build() {
             BuildLibraryGroup();
             BuildPreviewGroup();
             BuildPlaybackGroup();
+        } else if (workspace == Workspace::Profiles) {
+            // A set is judged the way it draws, so the model plays here too.
+            BuildProfilesGroup();
+            BuildPlaybackGroup();
         } else {
             BuildPlaybackGroup();
             BuildSceneGroup();
@@ -254,7 +264,8 @@ void Ribbon::BuildRail() {
 // Open is the command this group is FOR, and the other three are what you do
 // once something is open. So one large button and a column of three small ones
 // rather than five of equal weight: the group was the widest thing on the strip
-// and most of that width was spent saying the same thing four times.
+// and most of that width was spent saying the same thing four times. Edit Mode
+// adds Save as a second large one.
 void Ribbon::BuildDocumentGroup() {
     ViewerApp& app = ctx_.app;
     static constexpr std::array<const char*, 3> kCommandKeys = {"ribbon.save", "ribbon.export",
@@ -264,15 +275,31 @@ void Ribbon::BuildDocumentGroup() {
             openDialog_.PickAndOpen();
         Tip("menu.file.open");
 
+        // Edit Mode's Save, as large as Open: while editing it is the other
+        // command this group is for. Always live — the first Save of a buffer
+        // with no `.wem` behind it is how it gets one.
+        if (const edit::EditSession* session = app.Edit().Session()) {
+            if (ui::RibbonButton("##save", ui::Icon::Save, i18n::tr("app.save")))
+                exportDialogs_.Save();
+            if (ImGui::IsItemHovered()) {
+                char tip[512];
+                if (session->SavePath().empty())
+                    std::snprintf(tip, sizeof(tip), "%s", i18n::tr("edit.save.tip_new"));
+                else
+                    std::snprintf(tip, sizeof(tip), i18n::tr("edit.save.tip"),
+                                  io::PathToUtf8(session->SavePath().filename()).c_str());
+                ImGui::SetTooltip("%s", tip);
+            }
+        }
+
         const ModelCapabilities caps = app.Exports().Capabilities();
         const f32 w = ColumnWidth(kCommandKeys.data(), static_cast<i32>(kCommandKeys.size()));
         ui::BeginRibbonRows(3, 0.0f);
 
         // Save As writes a model back in its own format: MDX/MDL, a `.m3` through
-        // the M3 writer, or an effect copied verbatim — and in Edit Mode, the
-        // buffer as `.wem`. A `.m2` has no writer, so the button greys out rather
-        // than opening a dialog that can only fail at the end — and it asks the
-        // SOURCE, because a `.wem` opened as any of these is that model.
+        // the M3 writer, an effect copied verbatim, and a WEM model — the edit
+        // buffer, a `.wem` tab — as `.wem`. A `.m2` has no writer, so the button
+        // greys out rather than opening a dialog that can only fail at the end.
         if (ui::RibbonSmallButton("##saveas", ui::Icon::Save, i18n::tr("ribbon.save"), caps.saveAs(),
                                   false, w))
             exportDialogs_.SaveAs();
@@ -294,9 +321,9 @@ void Ribbon::BuildDocumentGroup() {
         if (ImGui::BeginPopup("##exportmenu")) {
             if (ImGui::MenuItem(i18n::tr("menu.file.export_wem"), nullptr, false, caps.exportWem))
                 exportDialogs_.ExportWem();
-            // A model that IS Warcraft III uses Save As, which does not have to
-            // derive a material set it already carries; the M3 row is the same one
-            // game over.
+            // A parsed Warcraft III model uses Save As, which does not have to
+            // derive a material set it already carries; a WEM model is written as
+            // either generation here. The M3 row is the same one game over.
             if (ImGui::MenuItem(i18n::tr("menu.file.export_mdx"), nullptr, false, caps.exportMdx))
                 exportDialogs_.ExportMdx();
             if (ImGui::MenuItem(i18n::tr("menu.file.export_m3"), nullptr, false, caps.exportM3))
@@ -370,6 +397,74 @@ void Ribbon::BuildEditGroup() {
             session->Redo();
         Tip("edit.redo.tip");
 
+        ui::EndRibbonRows();
+    });
+}
+
+// ---- The Profiles workspace -------------------------------------------------
+
+// Add is a menu of what the model does not carry, derived from the panel's
+// source; Make Active and Delete act on the panel's row. A refusal is the
+// tooltip, as Merge's is.
+void Ribbon::BuildProfilesGroup() {
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    static constexpr std::array<const char*, 2> kKeys = {"profiles.activate", "profiles.delete"};
+    ui::RibbonGroup(i18n::tr("ribbon.group.profiles"), ui::Icon::Profiles, [&] {
+        const auto why = [](edit::ProfileRefusal refusal, const char* tip) {
+            if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+                ImGui::SetTooltip("%s", i18n::tr(refusal == edit::ProfileRefusal::None
+                                                     ? tip
+                                                     : edit::ProfileRefusalKey(refusal)));
+        };
+        const wem::Document* document = session ? &session->Document() : nullptr;
+        bool missing = false;
+        for (const wem::ProfileId profile : edit::kWorkspaceProfiles)
+            missing = missing || (document && !document->carries(profile));
+        const bool openAdd = ui::RibbonButton("##profile.add", ui::Icon::Profiles,
+                                              i18n::tr("profiles.add"), missing, false);
+        const ui::PopupAnchor anchor = ui::ItemPopupAnchor();
+        if (openAdd)
+            ImGui::OpenPopup("##profileaddmenu");
+        if (ShotHolds("##profileadd"))
+            ImGui::OpenPopup("##profileaddmenu", ImGuiPopupFlags_NoReopen);
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+            ImGui::SetTooltip("%s", i18n::tr(missing ? "profiles.add.tip" : "profiles.refused.all_carried"));
+        ui::SetNextPopupUnder(anchor);
+        if (ImGui::BeginPopup("##profileaddmenu")) {
+            const wem::ProfileId from =
+                session ? profilePanel_.DeriveSource(*session) : wem::ProfileId::Count;
+            for (const wem::ProfileId profile : edit::kWorkspaceProfiles) {
+                if (!document || document->carries(profile))
+                    continue;
+                const edit::ProfileRefusal refusal = edit::CanAddProfile(*document, profile, from);
+                if (ImGui::MenuItem(i18n::tr(edit::ProfileNameKey(profile)), nullptr, false,
+                                    refusal == edit::ProfileRefusal::None)) {
+                    profilePanel_.Select(profile);
+                    ctx_.app.Edit().AddProfile(profile, from);
+                }
+                why(refusal, "profiles.add.tip");
+            }
+            ImGui::EndPopup();
+        }
+
+        const f32 w = ColumnWidth(kKeys.data(), static_cast<i32>(kKeys.size()));
+        ui::BeginRibbonRows(2, 0.0f);
+        const wem::ProfileId selected =
+            session ? profilePanel_.Selected(*session) : wem::ProfileId::Count;
+        const edit::ProfileRefusal activate =
+            document ? edit::CanActivateProfile(*document, selected, session->Profile())
+                     : edit::ProfileRefusal::NotCarried;
+        if (ui::RibbonSmallButton("##profile.activate", ui::Icon::Edit, i18n::tr("profiles.activate"),
+                                  activate == edit::ProfileRefusal::None, false, w))
+            ctx_.app.Edit().ActivateProfile(selected);
+        why(activate, "profiles.activate.tip");
+        const edit::ProfileRefusal remove =
+            document ? edit::CanRemoveProfile(*document, selected, session->Profile())
+                     : edit::ProfileRefusal::NotCarried;
+        if (ui::RibbonSmallButton("##profile.delete", ui::Icon::Delete, i18n::tr("profiles.delete"),
+                                  remove == edit::ProfileRefusal::None, false, w))
+            ctx_.app.Edit().RemoveProfile(selected);
+        why(remove, "profiles.delete.tip");
         ui::EndRibbonRows();
     });
 }
@@ -1107,7 +1202,7 @@ void Ribbon::BuildPreviewGroup() {
         // The edited profile's family; the pane falls back to shaded when it
         // shows the other profile and the view is not that family's.
         const DebugViewFamily family =
-            edit::PreviewFamilyOf(session ? session->Profile() : wem::ProfileId::Wc3Classic);
+            edit::PreviewFamilyOf(session ? session->DrawnProfile() : wem::ProfileId::Wc3Classic);
         const auto labelOf = [family](const PreviewView& item) {
             return i18n::tr(family == DebugViewFamily::Pbr ? item.pbrKey : item.legacyKey);
         };

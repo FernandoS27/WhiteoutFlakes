@@ -21,6 +21,7 @@
 #include <set>
 #include <sstream>
 #include <string>
+#include <utility>
 #include <vector>
 
 using namespace whiteout::flakes;
@@ -354,4 +355,58 @@ TEST_CASE("The help lists every option", "[viewer][cli]") {
                              "--export-anim", "--d3-equip", "--ui-shot-panel",
                              "--material-preview-check", "-b"})
         CHECK(help.find(flag) != std::string::npos);
+}
+
+TEST_CASE("The draw trace takes a camera pitch and target height", "[viewer][cli]") {
+    const DrawTraceOptions plain = Parse(std::vector<std::string>{"m.mdx"}).options.drawTraceOptions;
+    CHECK(plain.cameraPitch == 0.35f);
+    CHECK(plain.cameraTargetZ == 50.0f);
+    const DrawTraceOptions set =
+        Parse(std::vector<std::string>{"m.mdx", "--draw-trace-camera-pitch", "1.2",
+                                       "--draw-trace-camera-target-z", "240"})
+            .options.drawTraceOptions;
+    CHECK(set.cameraPitch == 1.2f);
+    CHECK(set.cameraTargetZ == 240.0f);
+}
+
+TEST_CASE("The MDX export takes an effect-card mode", "[viewer][cli]") {
+    const auto mode = [](const char* value) {
+        return Parse(std::vector<std::string>{"m.m2", "--export-mdx", "o.mdx",
+                                              "--export-mdx-effect-cards", value});
+    };
+    CHECK(Parse(std::vector<std::string>{"m.m2", "--export-mdx", "o.mdx"})
+              .options.convert.mdx.effectCards == EffectCardBake::Flipbook);
+    CHECK(mode("still").options.convert.mdx.effectCards == EffectCardBake::Still);
+    CHECK(mode("off").options.convert.mdx.effectCards == EffectCardBake::Off);
+    CHECK(mode("flipbook").options.convert.mdx.effectCards == EffectCardBake::Flipbook);
+    const ParseResult bad = mode("sometimes");
+    REQUIRE(bad.exitCode.has_value());
+    CHECK(*bad.exitCode != 0);
+}
+
+TEST_CASE("The MDX export takes a flipbook rate and a bake quality", "[viewer][cli]") {
+    const auto parse = [](const char* flag, const char* value) {
+        return Parse(std::vector<std::string>{"m.m2", "--export-mdx", "o.mdx", flag, value});
+    };
+    const MdxExportOptions plain =
+        Parse(std::vector<std::string>{"m.m2", "--export-mdx", "o.mdx"}).options.convert.mdx;
+    CHECK(plain.flipbookRate == FlipbookRate::Medium);
+    CHECK(plain.bakeQuality == BakeQuality::High);
+    const auto rate = [&](const char* value) {
+        return parse("--export-mdx-flipbook-fps", value).options.convert.mdx.flipbookRate;
+    };
+    CHECK(rate("low") == FlipbookRate::Low);
+    CHECK(rate("medium") == FlipbookRate::Medium);
+    CHECK(rate("high") == FlipbookRate::High);
+    const auto quality = [&](const char* value) {
+        return parse("--export-mdx-bake-quality", value).options.convert.mdx.bakeQuality;
+    };
+    CHECK(quality("low") == BakeQuality::Low);
+    CHECK(quality("high") == BakeQuality::High);
+    for (const auto& [flag, value] : {std::pair{"--export-mdx-flipbook-fps", "fast"},
+                                      std::pair{"--export-mdx-bake-quality", "medium"}}) {
+        const ParseResult bad = parse(flag, value);
+        REQUIRE(bad.exitCode.has_value());
+        CHECK(*bad.exitCode != 0);
+    }
 }

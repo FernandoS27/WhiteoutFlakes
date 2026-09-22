@@ -20,6 +20,7 @@
 // ============================================================================
 
 #include "edit/anim_edits.h"
+#include "edit/edit_scope.h"
 #include "edit/edit_step.h"
 #include "edit/skin_pose.h"
 #include "edit/material_preview.h"
@@ -30,8 +31,10 @@
 #include <whiteout/models/wem/profile.h>
 #include <whiteout/models/wem/skinning/points.h>
 
+#include <filesystem>
 #include <optional>
 #include <span>
+#include <utility>
 #include <vector>
 
 namespace whiteout::flakes::edit {
@@ -377,9 +380,22 @@ public:
     const EditStep* Undo(wem::Document& document, u32 model);
     const EditStep* Redo(wem::Document& document, u32 model);
 
+    /// Whether the document is where it was at the last save point: undoing
+    /// back to it counts, since the document is then what the file holds.
+    bool AtSavePoint() const {
+        return cursor_ == savePoint_;
+    }
+    void MarkSavePoint() {
+        savePoint_ = cursor_;
+    }
+
 private:
+    /// No cursor reaches it: the save point was on a redo branch a push dropped.
+    static constexpr usize kLostSavePoint = ~usize{0};
+
     std::vector<EditStep> entries_;
     usize cursor_ = 0;
+    usize savePoint_ = 0;
 };
 
 class EditSession {
@@ -392,9 +408,15 @@ public:
     const wem::Document& Document() const {
         return document_;
     }
-    /// What it was entered as, and is drawn as.
+    /// What it is edited and drawn as: the profile it was entered as, until the
+    /// Profiles workspace's Make Active — a journalled step — moves it.
     wem::ProfileId Profile() const {
         return profile_;
+    }
+    /// The Warcraft III file the actor is built as (@ref edit::DrawnProfile):
+    /// the profile itself, or Reforged while `Generic` is the one edited.
+    wem::ProfileId DrawnProfile() const {
+        return edit::DrawnProfile(profile_);
     }
     /// Which `Document::models[]` is being edited. Always 0 in this scope —
     /// `fromMdx` produces exactly one `Model` — and the field exists so the
@@ -523,7 +545,14 @@ public:
     }
     void MarkBuilt() {
         builtRevision_ = revision_;
+        builtProfile_ = profile_;
         meshRemapSinceBuild_.clear();
+    }
+    /// The profile the actor on screen was built as. A rebuild that draws
+    /// another one — after Make Active, or its undo — draws another file, and
+    /// the host settles the render mode for it first.
+    wem::ProfileId BuiltProfile() const {
+        return builtProfile_;
     }
     /// Bumped by every step that renumbers the nodes — a removal, a link that
     /// reorders the tree, and the undo or redo of either. The selection is
@@ -619,9 +648,26 @@ public:
     }
     bool Undo();
     bool Redo();
-    /// Whether anything has been committed at all, for the discard prompt.
+    /// Whether anything has been committed at all.
     usize JournalSize() const {
         return journal_.Size();
+    }
+
+    // ---- Saving ----
+    /// Whether the document holds edits no file has: what the tab's dot and
+    /// the prompt on closing read. Undoing back to the last save clears it.
+    bool Unsaved() const {
+        return !journal_.AtSavePoint();
+    }
+    /// The `.wem` Save writes to without asking — the one the tab was opened
+    /// from, or the last one saved to — or empty, and Save asks where.
+    const std::filesystem::path& SavePath() const {
+        return savePath_;
+    }
+    /// The document as it stands is what @p path now holds.
+    void MarkSaved(std::filesystem::path path) {
+        savePath_ = std::move(path);
+        journal_.MarkSavePoint();
     }
 
 private:
@@ -646,6 +692,10 @@ private:
     /// through a merge, and the merged meshes selected again on its undo. Also
     /// composes the step into @ref MeshRemapSinceBuild.
     void FollowMeshes(const EditStep& step, bool forward);
+    /// The session's profile after a Profiles step went forward or back. Held
+    /// by the step rather than set beside it, so no undo can leave the session
+    /// on a profile the document no longer carries.
+    void FollowProfile(const EditStep& step, bool forward);
 
     wem::Document document_;
     wem::ProfileId profile_;
@@ -671,6 +721,7 @@ private:
     MaterialPreviewOptions preview_;
     MaterialSelection materialPicks_;
     TimelineState timeline_;
+    std::filesystem::path savePath_;
     u32 revision_ = 0;
     u32 builtRevision_ = 0;
     u32 numbering_ = 0;
@@ -679,6 +730,7 @@ private:
     u32 meshNumbering_ = 0;
     u32 generation_ = 0;
     u32 stepSerial_ = 0;
+    wem::ProfileId builtProfile_;
 };
 
 } // namespace whiteout::flakes::edit

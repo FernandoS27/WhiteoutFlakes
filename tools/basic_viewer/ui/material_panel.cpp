@@ -39,6 +39,10 @@ constexpr f32 kListFraction = 0.42f;
 
 /// The two Warcraft III sets by the word a row's chip and a sentence use.
 const char* ProfileWord(wem::ProfileId profile) {
+    // Generic reaches here as the set a section draws in that does not bind a
+    // slot (§4.6), once the Profiles workspace has added one.
+    if (profile == wem::ProfileId::Generic)
+        return "Generic";
     return profile == wem::ProfileId::Wc3Reforged ? "Reforged" : "Classic";
 }
 
@@ -216,7 +220,13 @@ void MaterialPanel::BuildMaterialsTab(edit::EditSession& session) {
         BuildGeosetMaterials(session);
         return;
     }
-    BuildPreviewPane(session, session.MaterialPicks().slot);
+    // Generic's set has no native block the forms understand. Its slots and the
+    // textures are the document's, so the list stays; the forms do not.
+    const bool forms = edit::IsMaterialProfile(session.Profile());
+    if (forms)
+        BuildPreviewPane(session, session.MaterialPicks().slot);
+    else
+        ImGui::TextWrapped("%s", T("mat.panel.generic"));
     BuildMaterialList(session);
     if (!notice_.empty())
         ImGui::TextWrapped("%s", notice_.c_str());
@@ -224,9 +234,9 @@ void MaterialPanel::BuildMaterialsTab(edit::EditSession& session) {
     const u32 slot = session.MaterialPicks().slot;
     if (slot >= model.materialSlots.size())
         return;
-    if (!edit::SlotBound(model, slot, session.Profile()))
+    if (forms && !edit::SlotBound(model, slot, session.Profile()))
         BuildUnbound(session, slot);
-    else
+    else if (forms)
         BuildMaterialForm(session, slot);
     BuildUsedBy(session, slot);
     BuildGeosetMaterials(session);

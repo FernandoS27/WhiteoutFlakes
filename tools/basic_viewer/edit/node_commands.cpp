@@ -26,6 +26,7 @@ NodeKindGroup GroupOf(wem::NodeKind kind) {
     case wem::NodeKind::Wc3CornEmitter:
     case wem::NodeKind::Sc2ParticleEmitter:
     case wem::NodeKind::Sc2RibbonEmitter:
+    case wem::NodeKind::M2ParticleEmitter:
         return NodeKindGroup::Emitters;
     case wem::NodeKind::Event:
         return NodeKindGroup::Events;

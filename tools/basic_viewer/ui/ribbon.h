@@ -27,6 +27,7 @@ class MeshPanel;
 class NodeListWindow;
 class NodeOverlay;
 class OpenDialog;
+class ProfilePanel;
 class SettingsWindow;
 class WowAppearance;
 struct UiContext;
@@ -37,7 +38,7 @@ public:
            ExportDialogs& exportDialogs, ExportWindow& exportWindow, SettingsWindow& settings,
            NodeOverlay& nodeOverlay, NodeListWindow& nodeList, MaterialPanel& materialPanel,
            AnimationManager& animationManager, CurveEditor& curveEditor, MeshPanel& meshPanel,
-           MeshOverlay& meshOverlay, SkinOverlay& skinOverlay);
+           MeshOverlay& meshOverlay, SkinOverlay& skinOverlay, ProfilePanel& profilePanel);
 
     void Build();
 
@@ -93,6 +94,9 @@ private:
     void BuildSkinReplace(f32 width);
     /// Sets ▾, the saved selections (§3.7).
     void BuildSkinSets(f32 width);
+    // ---- The Profiles workspace ----
+    /// Add, Make Active and Delete, on the panel's row.
+    void BuildProfilesGroup();
     void BuildWowControls(WowAppearance& wow);
     void BuildD3Equip();
     /// The widest caption of the rows in one group, so its controls line up.
@@ -123,6 +127,8 @@ private:
     MeshPanel& meshPanel_;
     MeshOverlay& meshOverlay_;
     SkinOverlay& skinOverlay_;
+    /// The row the Profiles group acts on, and what Add derives from.
+    ProfilePanel& profilePanel_;
     /// What Add Bone gives the primary bone, and whether Rigid per Island drops
     /// the "a whole island goes to one bone" rule. Ribbon state, not the
     /// document's: they are how the buttons are set, not how the model is.

@@ -330,7 +330,7 @@ void ViewportMenu::BuildWeights() {
     // view always shows a file, so there is no "as the document" choice (§1.5),
     // and a Classic session already shows the classic one — its menu is one
     // greyed line rather than a choice that does nothing.
-    const bool classicSession = session->Profile() == edit::wem::ProfileId::Wc3Classic;
+    const bool classicSession = session->DrawnProfile() == edit::wem::ProfileId::Wc3Classic;
     // Offered where there IS a classic file to show: a document that carries
     // the profile (C28). On one that does not, switching would draw a file no
     // export could write.
@@ -414,7 +414,7 @@ void ViewportMenu::BuildView() {
     // A camera is a node, so it is made in the editor, and only where the
     // format has cameras at all.
     const edit::EditSession* session = ctx_.app.Edit().Session();
-    const bool offered = session && edit::ToolOffered(session->Profile(), edit::CreateTool::Camera);
+    const bool offered = session && edit::ToolOffered(session->DrawnProfile(), edit::CreateTool::Camera);
     if (ImGui::MenuItem(i18n::tr("viewport.view.create_camera"), nullptr, false, offered))
         CreateCameraFromView();
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))

@@ -178,6 +178,43 @@ constexpr std::array kOptions = {
         }},
     Option{"--export-mdx-no-textures", "", "", Group::Conversion, "",
         "do not write the textures beside it", ROW_CLEAR(convert.mdx.textures)},
+    Option{"--export-mdx-effect-cards", "", "s", Group::Conversion, "<mode>",
+        "WoW effect cards no layer can draw: flipbook (default) | still | off",
+        [](CliOptions& o, Values v, std::vector<std::string>&) {
+            if (v[0] == "flipbook")
+                o.convert.mdx.effectCards = EffectCardBake::Flipbook;
+            else if (v[0] == "still")
+                o.convert.mdx.effectCards = EffectCardBake::Still;
+            else if (v[0] == "off")
+                o.convert.mdx.effectCards = EffectCardBake::Off;
+            else
+                return Fail(1, "Unknown effect-card mode: " + v[0] + " (flipbook | still | off)\n");
+            return Status{};
+        }},
+    Option{"--export-mdx-flipbook-fps", "", "s", Group::Conversion, "<rate>",
+        "baked flipbooks' frame rate: low (6) | medium (12, default) | high (24)",
+        [](CliOptions& o, Values v, std::vector<std::string>&) {
+            if (v[0] == "low")
+                o.convert.mdx.flipbookRate = FlipbookRate::Low;
+            else if (v[0] == "medium")
+                o.convert.mdx.flipbookRate = FlipbookRate::Medium;
+            else if (v[0] == "high")
+                o.convert.mdx.flipbookRate = FlipbookRate::High;
+            else
+                return Fail(1, "Unknown flipbook rate: " + v[0] + " (low | medium | high)\n");
+            return Status{};
+        }},
+    Option{"--export-mdx-bake-quality", "", "s", Group::Conversion, "<quality>",
+        "baked effect cards' resolution: high (default) | low (half each side, bicubic)",
+        [](CliOptions& o, Values v, std::vector<std::string>&) {
+            if (v[0] == "high")
+                o.convert.mdx.bakeQuality = BakeQuality::High;
+            else if (v[0] == "low")
+                o.convert.mdx.bakeQuality = BakeQuality::Low;
+            else
+                return Fail(1, "Unknown bake quality: " + v[0] + " (high | low)\n");
+            return Status{};
+        }},
     Option{"--export-m3", "", "s", Group::Conversion, "<out.m3>",
         "write it as StarCraft II and exit", ROW_PATH(convert.m3Path)},
     Option{"--export-m3-profile", "", "s", Group::Conversion, "<name>", "sc2 (default) | heroes",
@@ -402,6 +439,10 @@ constexpr std::array kOptions = {
         ROW_INT(drawTraceOptions.cameraDistance)},
     Option{"--draw-trace-camera-yaw", "", "f", Group::Gates, "<rad>", "camera yaw (0.7)",
         ROW_FLOAT(drawTraceOptions.cameraYaw)},
+    Option{"--draw-trace-camera-pitch", "", "f", Group::Gates, "<rad>", "camera pitch (0.35)",
+        ROW_FLOAT(drawTraceOptions.cameraPitch)},
+    Option{"--draw-trace-camera-target-z", "", "f", Group::Gates, "<units>", "camera target height (50)",
+        ROW_FLOAT(drawTraceOptions.cameraTargetZ)},
     Option{"--draw-trace-perturb", "", "i", Group::Gates, "<seed>", "reseed actor ids",
         ROW_INT(drawTraceOptions.perturbSeed)},
     Option{"--draw-trace-instances", "", "i", Group::Gates, "<n>", "actors spawned (3)",

@@ -358,7 +358,7 @@ void MeshPanel::BuildMeshSection(edit::EditSession& session) {
 
     // Level of detail: 0 to 3, Reforged's four, or All. A classic file has
     // nowhere to put it.
-    const bool classic = io::MdxVersionForWemProfile(session.Profile()) <= 800;
+    const bool classic = io::MdxVersionForWemProfile(session.DrawnProfile()) <= 800;
     std::set<u32> lods;
     for (const u32 m : picks.Items())
         lods.insert(model.meshes[m].lodLevel);
@@ -626,7 +626,7 @@ void MeshPanel::BuildStatistics(edit::EditSession& session) {
         for (const u32 m : picks.Items()) {
             u32 written = 0;
             converter.checkGeoset(session.Document(), session.ModelIndex(), model.meshes[m],
-                                  session.Profile(), io::MdxVersionForWemProfile(session.Profile()),
+                                  session.DrawnProfile(), io::MdxVersionForWemProfile(session.DrawnProfile()),
                                   &written);
             writtenVertices_ += written;
         }
@@ -658,8 +658,8 @@ const edit::MergeCheck& MeshPanel::CheckMerge() {
         mergeFor_ = picks.Items();
         mergePrimary_ = picks.Primary();
         mergeRevision_ = session->Revision();
-        merge_ = edit::CanMerge(session->Document(), session->ModelIndex(), picks, session->Profile(),
-                                io::MdxVersionForWemProfile(session->Profile()));
+        merge_ = edit::CanMerge(session->Document(), session->ModelIndex(), picks, session->DrawnProfile(),
+                                io::MdxVersionForWemProfile(session->DrawnProfile()));
     }
     return merge_;
 }

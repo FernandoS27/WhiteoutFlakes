@@ -1869,6 +1869,10 @@ add_library(WhiteoutFlakesConvert STATIC
     tools/basic_viewer/export/export_common.cpp
     tools/basic_viewer/export/texture_io.cpp
     tools/basic_viewer/export/texture_codec.cpp
+    # The texture bakes more than one converter runs, and the effect-card unwrap.
+    tools/basic_viewer/export/texture_bakes.cpp
+    tools/basic_viewer/export/card_atlas.cpp
+    tools/basic_viewer/export/effect_card_bake.cpp
     # "Export to MDX": a foreign model converted THROUGH WEM into Warcraft III.
     tools/basic_viewer/export/mdx_export.cpp
     # "Export to M3": the same crossing pointed at StarCraft II.
@@ -1975,6 +1979,8 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/basic_viewer/edit/anim_channels.cpp
     # Recompute Extents, which every export of the buffer runs first.
     tools/basic_viewer/edit/extent_edits.cpp
+    # The Profiles workspace: add, delete and activate a profile's material set.
+    tools/basic_viewer/edit/profile_edits.cpp
     tools/basic_viewer/edit/edit_document.cpp
     # The UI: the frame and its panels, and the widgets they share.
     tools/basic_viewer/ui/viewer_ui.cpp
@@ -2025,6 +2031,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/basic_viewer/ui/skin_panel.cpp
     tools/basic_viewer/ui/skin_overlay.cpp
     tools/basic_viewer/ui/pose_strip.cpp
+    tools/basic_viewer/ui/profile_panel.cpp
     tools/basic_viewer/ui/live_tint.cpp
     # The scalar settings as descriptors: ini key, read rule, page row, reset.
     tools/basic_viewer/settings/setting_descriptors.cpp

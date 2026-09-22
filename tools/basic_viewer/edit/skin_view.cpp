@@ -641,20 +641,20 @@ bool SkinFrameState::Refresh(const EditSession& session,
     const wem::Model& model = document.models[index];
     const std::span<const skinning::PointTable> points = session.AllPoints();
 
-    RefreshWrittenSkins(written, document, index, session.Profile(), skinAs);
+    RefreshWrittenSkins(written, document, index, session.DrawnProfile(), skinAs);
     written.generation = generation_;
     // The second reading, for the Classic section (§12.6). Skipped where
     // `written` IS the classic one, and where the document carries no classic
     // profile at all, because then there is nothing to check against (C28).
     if (wantClassic && !written.classic) {
-        RefreshWrittenSkins(classicOnly, document, index, session.Profile(),
+        RefreshWrittenSkins(classicOnly, document, index, session.DrawnProfile(),
                             wem::ProfileId::Wc3Classic);
         classicOnly.generation = generation_;
     } else if (!wantClassic) {
         classicOnly = {};
         classicOnly.prints.clear();
     }
-    problems = FindSkinProblems(model, session.Profile(), written, points, &Classic());
+    problems = FindSkinProblems(model, session.DrawnProfile(), written, points, &Classic());
 
     std::vector<u32> counts;
     counts.reserve(model.meshes.size());

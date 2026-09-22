@@ -202,6 +202,7 @@ bool PlatformWindow::Open(i32 width, i32 height, gfx::GfxApi api, bool visible,
     glfwSetMouseButtonCallback(window_, &PlatformWindow::MouseButtonCallback);
     glfwSetCursorPosCallback(window_, &PlatformWindow::CursorPosCallback);
     glfwSetScrollCallback(window_, &PlatformWindow::ScrollCallback);
+    glfwSetWindowCloseCallback(window_, &PlatformWindow::WindowCloseCallback);
     ApplyWindowChrome(window_);
 
     // The ImGui context before InitDevice: InitBlsShaders calls
@@ -381,6 +382,14 @@ void PlatformWindow::ScrollCallback(GLFWwindow* w, double /*xoff*/, double yoff)
     auto* self = static_cast<PlatformWindow*>(glfwGetWindowUserPointer(w));
     if (self && self->events_.scroll)
         self->events_.scroll(yoff);
+}
+
+// GLFW has already raised the close flag when this runs; clearing it again is
+// how a close is refused.
+void PlatformWindow::WindowCloseCallback(GLFWwindow* w) {
+    auto* self = static_cast<PlatformWindow*>(glfwGetWindowUserPointer(w));
+    if (self && self->events_.closing && !self->events_.closing())
+        glfwSetWindowShouldClose(w, GLFW_FALSE);
 }
 
 } // namespace whiteout::flakes

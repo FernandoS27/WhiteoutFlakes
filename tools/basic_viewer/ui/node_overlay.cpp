@@ -596,7 +596,7 @@ void NodeOverlay::SubmitShapes(const wem::NodeTree& tree, const edit::EditSessio
     }
     bodyEdges_.clear();
     edit::CameraShapeContext cameras;
-    cameras.convention = edit::CameraConventionOf(session.Profile());
+    cameras.convention = edit::CameraConventionOf(session.DrawnProfile());
     cameras.aspect = camera_.size.x / camera_.size.y;
     cameras.eye = camera_.eye;
     edit::BuildNodeShapes(tree, shapeFrames_, session.Selection(), hovered_, view, overlay,

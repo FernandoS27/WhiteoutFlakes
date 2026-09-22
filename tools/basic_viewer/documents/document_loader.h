@@ -70,6 +70,12 @@ public:
     /// failing that the document's own default.
     bool OpenWemAs(const std::filesystem::path& path, std::shared_ptr<io::WemDocument> document,
                    ::whiteout::models::wem::ProfileId profile);
+    /// Called after a WEM or glTF file opens into a new tab — never after a
+    /// reload, which is how Close Editor leaves Edit Mode. The host enters Edit
+    /// Mode from here (EDIT_MODE_DESIGN.md §1.1).
+    void SetOnInterchangeOpened(std::function<void()> callback) {
+        onInterchangeOpened_ = std::move(callback);
+    }
 
     /// A path inside @p provider's storage (CASC `:` / `\` separators), as the
     /// Storage Explorer hands it over. Waits behind a bar when that storage is
@@ -123,6 +129,7 @@ private:
     std::shared_ptr<io::WemDocument> pendingWemDocument_;
     ::whiteout::models::wem::ProfileId pendingWemProfile_ = ::whiteout::models::wem::ProfileId::Count;
     ::whiteout::models::wem::ProfileId preferredWemProfile_ = ::whiteout::models::wem::ProfileId::Count;
+    std::function<void()> onInterchangeOpened_;
 };
 
 } // namespace whiteout::flakes

@@ -695,7 +695,29 @@ FrameState MdxModelAdapter::Evaluate(const ::whiteout::flakes::PoseRequest& req)
     const i32 timeMs = clip.timeMs;
     const i32 globalTimeMs = req.globalTimeMs;
     const Matrix44f& worldTransform = req.world;
-    const Vector3f& cameraPos = req.cameraPos;
+
+    // The billboards' camera, in the space the walk poses in. `req.view` is
+    // `look_at_rh`, so the look is its third column negated; an identity view
+    // is "no camera" (pose_request.h), and then the eye looks at the model.
+    MdxBillboardCamera camera;
+    {
+        const Matrix44f inv = Matrix44f::inverse(worldTransform);
+        camera.eye = whiteout::transform_point(req.cameraPos, inv);
+        Vector3f forward{-req.view.data[0][2], -req.view.data[1][2], -req.view.data[2][2]};
+        const Matrix44f identity = Matrix44f::identity();
+        bool noCamera = true;
+        for (i32 r = 0; r < 4; ++r)
+            for (i32 c = 0; c < 4; ++c)
+                noCamera = noCamera && req.view.data[r][c] == identity.data[r][c];
+        if (noCamera)
+            forward = Vector3f{worldTransform.data[3][0], worldTransform.data[3][1],
+                               worldTransform.data[3][2]} -
+                      req.cameraPos;
+        forward = whiteout::transform_normal(forward, inv);
+        camera.forward = forward.length() > 1e-6f ? forward.normalized() : Vector3f{-1, 0, 0};
+        const Vector3f up = whiteout::transform_normal(Vector3f{0, 0, 1}, inv);
+        camera.up = up.length() > 1e-6f ? up.normalized() : Vector3f{0, 0, 1};
+    }
 
     i32 seqStart = 0, seqEnd = 0;
     if (sequenceIdx >= 0 && sequenceIdx < (i32)model_.sequences.size()) {
@@ -709,7 +731,7 @@ FrameState MdxModelAdapter::Evaluate(const ::whiteout::flakes::PoseRequest& req)
     // A negative sequence is the bind pose (pose_request.h). MDX answers it by
     // sampling nothing rather than by sampling at t = 0: see MdxHierarchy.
     hierarchy_.Evaluate(timeMs, seqStart, seqEnd, model_.globalSequences, boneWorld, allNodes,
-                        &cameraPos, globalTimeMs, /*bindPose=*/sequenceIdx < 0, req.overrides);
+                        &camera, globalTimeMs, /*bindPose=*/sequenceIdx < 0, req.overrides);
 
     fs.boneWorldMatrices = std::move(allNodes);
 

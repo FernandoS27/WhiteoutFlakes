@@ -145,13 +145,17 @@ bool DocumentLoader::OpenDocument(const fs::path& path, bool effect) {
     session_.FollowModelGame(path, pendingWemProfile_);
     // All documents share one configured game provider, so the CASC/MPQ/install
     // set is identical across tabs.
-    return documents_.Open(session_.SharedProvider(), io::PathToUtf8(path.stem()), [&](Document& doc) {
-        // SetPE1BasePath on a scene with an external provider updates only the
-        // template cache's base path, not the shared provider's: set its local
-        // file root directly so sibling textures resolve.
-        session_.Provider().SetBasePath(path.parent_path());
-        return effect ? LoadEffectInto(doc, path) : LoadModelInto(doc, path);
-    });
+    const bool opened =
+        documents_.Open(session_.SharedProvider(), io::PathToUtf8(path.stem()), [&](Document& doc) {
+            // SetPE1BasePath on a scene with an external provider updates only the
+            // template cache's base path, not the shared provider's: set its local
+            // file root directly so sibling textures resolve.
+            session_.Provider().SetBasePath(path.parent_path());
+            return effect ? LoadEffectInto(doc, path) : LoadModelInto(doc, path);
+        });
+    if (opened && onInterchangeOpened_ && documents_.ActiveState().interchangeDocument)
+        onInterchangeOpened_();
+    return opened;
 }
 
 bool DocumentLoader::OpenStorageDocument(const std::string& archivePath, bool effect,
@@ -380,6 +384,10 @@ bool DocumentLoader::ReloadActiveModel() {
     if (!doc || doc->state.modelPath.empty())
         return false;
     const fs::path path = doc->state.modelPath;
+    // A `.wem` reloads as the profile its tab was opened as — Close Editor's
+    // way back to Preview — not as whichever file was opened last.
+    if (doc->state.interchangeDocument)
+        pendingWemProfile_ = doc->state.interchangeProfile;
     return LoadModelInto(*doc, path);
 }
 

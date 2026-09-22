@@ -146,6 +146,8 @@ struct DrawTraceOptions {
     f32 distanceTol = 0.0f;
     i32 cameraDistance = 350;
     f32 cameraYaw = 0.7f;
+    f32 cameraPitch = 0.35f;
+    f32 cameraTargetZ = 50.0f;
     i32 perturbSeed = 0;
     i32 instances = 3;
     /// `wc3 | wow | sc2 | d3`, as typed; validated when the run starts. Empty

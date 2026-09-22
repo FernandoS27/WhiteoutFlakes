@@ -1137,23 +1137,8 @@ std::optional<tx::Texture> WhiteTeamGlow() {
     return texture;
 }
 
-Wc3ToSc2Result RestateWc3AsSc2(wem::Document& document, io::IContentProvider* provider,
-                               wem::Diagnostics& diagnostics, const Wc3ToSc2Options& options) {
-    Wc3ToSc2Result result;
-    if (document.defaultProfile != wem::ProfileId::Wc3Classic &&
-        document.defaultProfile != wem::ProfileId::Wc3Reforged) {
-        return result;
-    }
-
+int RenameSequencesForSc2(wem::Document& document, wem::Diagnostics& diagnostics) {
     const int renamed = RenumberSequences(document);
-    RenameAttachments(document, diagnostics);
-    if (options.standardRefs && !document.models.empty()) {
-        AddStandardRefs(document.models.front(), result, diagnostics);
-    }
-
-    RestateClassicTextures(document, provider, options, result, diagnostics);
-    RestateReforgedMaterials(document, provider, result, diagnostics);
-
     if (renamed != 0) {
         diagnostics.info(wem::DiagCode::LossyKindConversion,
                          std::to_string(renamed) +
@@ -1163,6 +1148,25 @@ Wc3ToSc2Result RestateWc3AsSc2(wem::Document& document, io::IContentProvider* pr
                          wem::ElementRef(wem::ElementKind::Document, 0),
                          wem::ProfileId::Sc2);
     }
+    return renamed;
+}
+
+Wc3ToSc2Result RestateWc3AsSc2(wem::Document& document, io::IContentProvider* provider,
+                               wem::Diagnostics& diagnostics, const Wc3ToSc2Options& options) {
+    Wc3ToSc2Result result;
+    if (document.defaultProfile != wem::ProfileId::Wc3Classic &&
+        document.defaultProfile != wem::ProfileId::Wc3Reforged) {
+        return result;
+    }
+
+    RenameSequencesForSc2(document, diagnostics);
+    RenameAttachments(document, diagnostics);
+    if (options.standardRefs && !document.models.empty()) {
+        AddStandardRefs(document.models.front(), result, diagnostics);
+    }
+
+    RestateClassicTextures(document, provider, options, result, diagnostics);
+    RestateReforgedMaterials(document, provider, result, diagnostics);
     return result;
 }
 

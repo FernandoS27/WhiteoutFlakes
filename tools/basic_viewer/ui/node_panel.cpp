@@ -50,6 +50,7 @@ constexpr const char* kKindKeys[] = {
     "edit.kind.ribbon",        "edit.kind.event",         "edit.kind.collision",
     "edit.kind.wc3_particle1", "edit.kind.wc3_particle2", "edit.kind.wc3_ribbon",
     "edit.kind.sc2_particle",  "edit.kind.sc2_ribbon",    "edit.kind.wc3_corn",
+    "edit.kind.m2_particle",
 };
 static_assert(std::size(kKindKeys) == static_cast<usize>(wem::NodeKind::Count));
 
@@ -236,7 +237,7 @@ void NodeInspector::BuildCreateTab(edit::EditSession& session, wem::NodeTree& tr
     for (u32 t = 0; t < static_cast<u32>(edit::CreateTool::Count); ++t) {
         const auto tool = static_cast<edit::CreateTool>(t);
         if (static_cast<i32>(edit::CategoryOf(tool)) != category_ ||
-            !edit::ToolOffered(session.Profile(), tool))
+            !edit::ToolOffered(session.DrawnProfile(), tool))
             continue;
         if (column++ % 2 != 0)
             ImGui::SameLine();

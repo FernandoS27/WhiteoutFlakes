@@ -560,6 +560,7 @@ u32 NodeKindColorRgba(const wem::Node& node) {
     case wem::NodeKind::Wc3ParticleEmitter2:
     case wem::NodeKind::Wc3CornEmitter:
     case wem::NodeKind::Sc2ParticleEmitter:
+    case wem::NodeKind::M2ParticleEmitter:
         return Rgba(240, 150, 70, 235);
     case wem::NodeKind::RibbonEmitter:
     case wem::NodeKind::Wc3RibbonEmitter:

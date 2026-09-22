@@ -8,10 +8,10 @@
 
 namespace whiteout::flakes {
 
-void BuildTabBar(ViewerApp& app) {
+i32 BuildTabBar(ViewerApp& app) {
     DocumentManager& documents = app.Documents();
     if (documents.Count() <= 0)
-        return;
+        return -1;
 
     // Directly beneath the ribbon and right of its rail, over the top of the 3D
     // view: the tabs belong to the content area, not to the ribbon.
@@ -24,10 +24,11 @@ void BuildTabBar(ViewerApp& app) {
                           ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBringToFrontOnFocus;
     ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
+    i32 toClose = -1;
     if (!ImGui::Begin("##tabbar", nullptr, wf)) {
         ImGui::End();
         ImGui::PopStyleVar(2);
-        return;
+        return toClose;
     }
 
     ImGuiTabBarFlags tbFlags =
@@ -39,10 +40,13 @@ void BuildTabBar(ViewerApp& app) {
         // frame, and skip following ImGui's selection, so a transient first-tab
         // selection cannot snap the active document back.
         const std::optional<i32> forceSelect = documents.ConsumePendingTabSelect();
-        i32 toClose = -1;
         for (i32 i = 0; i < documents.Count(); ++i) {
             bool open = true;
-            const ImGuiTabItemFlags flags = (forceSelect == i) ? ImGuiTabItemFlags_SetSelected : 0;
+            ImGuiTabItemFlags flags = (forceSelect == i) ? ImGuiTabItemFlags_SetSelected : 0;
+            // The dot, and the tab stays up when its close button is clicked:
+            // the prompt decides whether it goes.
+            if (app.Edit().Unsaved(i))
+                flags |= ImGuiTabItemFlags_UnsavedDocument;
             // PushID disambiguates tabs whose labels (file stems) collide.
             ImGui::PushID(i);
             if (ImGui::BeginTabItem(documents.Title(i).c_str(), &open, flags)) {
@@ -56,12 +60,11 @@ void BuildTabBar(ViewerApp& app) {
                 toClose = i; // the (x) was clicked
         }
         ImGui::EndTabBar();
-        if (toClose >= 0)
-            app.CloseDocument(toClose);
     }
 
     ImGui::End();
     ImGui::PopStyleVar(2);
+    return toClose;
 }
 
 } // namespace whiteout::flakes

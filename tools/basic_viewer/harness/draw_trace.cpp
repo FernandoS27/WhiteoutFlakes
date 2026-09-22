@@ -45,11 +45,10 @@ namespace {
 namespace dbg = renderer::debug;
 namespace model = renderer::model;
 
-// The gate's fixed camera: a deterministic pose rather than a framed one.
-// FrameCameraToModel reads bounds the engine does not expose format-neutrally,
-// and a framing rule that changed would silently re-baseline every golden.
-constexpr f32 kCameraTargetZ = 50.0f;
-constexpr f32 kCameraPitch = 0.35f;
+// The gate's camera is a fixed pose rather than a framed one (the defaults of
+// `--draw-trace-camera-*`): FrameCameraToModel reads bounds the engine does not
+// expose format-neutrally, and a framing rule that changed would silently
+// re-baseline every golden.
 constexpr f32 kTimeOfDay = 12.0f;
 // Instances are spread along +X so the transparent back-to-front sort has real
 // work and equal-depth ties are reachable.
@@ -271,8 +270,8 @@ i32 RunDrawTrace(const GateContext& ctx, const cli::DrawTraceOptions& o,
 
     auto& cam = scene.Camera();
     cam.SetOrbitalMode();
-    cam.SetTarget(0.0f, 0.0f, kCameraTargetZ);
-    cam.SetPitch(kCameraPitch);
+    cam.SetTarget(0.0f, 0.0f, o.cameraTargetZ);
+    cam.SetPitch(o.cameraPitch);
     // 0.7 unless a caller walks the camera round: a billboard is only a
     // billboard when the view moves, so the war3-diff arm renders several.
     cam.SetYaw(o.cameraYaw);

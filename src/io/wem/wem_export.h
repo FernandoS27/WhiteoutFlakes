@@ -28,6 +28,7 @@
 #include <whiteout/models/wem/document.h>
 
 #include <filesystem>
+#include <functional>
 #include <optional>
 #include <string>
 
@@ -132,6 +133,11 @@ struct MdxExportOptions {
     /// as a white sheet. Nothing downstream wants the ladder — a map draws its
     /// models at one distance — so it is dropped rather than carried.
     bool baseLodOnly = true;
+
+    /// The mean RGBA of a document texture, for the World of Warcraft particle
+    /// crossing (`cross::M2EmitterOptions::textureMean`). Unset, a
+    /// multi-texture particle keeps its first texture alone.
+    std::function<std::optional<Vector4f>(const wem::TextureRef& texture)> textureMean;
 };
 
 struct MdxExportResult {

@@ -35,6 +35,12 @@ struct ExportSubject {
     /// Names the model inside the file, and the fallback stem for a texture
     /// the source addressed by id and never named.
     std::string modelName;
+    /// The document the viewer holds for it — the edit buffer, or the one a
+    /// `.wem` / `.gltf` tab was opened from — which a conversion starts from
+    /// instead of converting @ref source back: that one was built for the view,
+    /// as one profile, and keeps nothing MDX has no field for. Last, so the
+    /// positional initialisers that predate it still mean what they say.
+    const ::whiteout::models::wem::Document* document = nullptr;
 };
 
 /// What an export did with the textures of the model it wrote.
@@ -72,8 +78,9 @@ struct ConversionReport {
 std::string WriteModelFile(const std::filesystem::path& path,
                            const std::function<void(const std::string& utf8Path)>& write);
 
-/// @p subject's model as a WEM document. Appends what the export cost to
-/// @p report and, on failure, fails it and returns nothing.
+/// @p subject's model as a WEM document: a copy of the held one, or its source
+/// converted. Appends what the export cost to @p report and, on failure, fails
+/// it and returns nothing.
 std::optional<::whiteout::models::wem::Document> ConvertThroughWem(
     const ExportSubject& subject, const io::WemExportOptions& options, ConversionReport& report);
 

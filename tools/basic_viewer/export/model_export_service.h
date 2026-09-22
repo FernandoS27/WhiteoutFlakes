@@ -5,8 +5,8 @@
 // the writes themselves.
 //
 // Save As writes a model back in its own format (MDX/MDL, `.m3`, an effect's
-// bytes), or, in Edit Mode, the edit buffer as `.wem` or as either of those
-// Warcraft III files; everything else CONVERTS through WEM. Which of those a
+// bytes, and for a WEM model — the edit buffer, a `.wem` tab — `.wem`);
+// everything else CONVERTS through WEM. Which of those a
 // document offers is asked of the focus actor's SOURCE, once, rather than of
 // the file extension: a `.wem` opened as Warcraft III is an MDX model in
 // memory, and a document with no model is nothing.
@@ -37,22 +37,21 @@ class DocumentManager;
 class PlaybackController;
 
 struct ModelCapabilities {
-    /// Save As MDX/MDL: a Warcraft III source, an effect copied verbatim, or
-    /// the Edit Mode buffer, which is a Warcraft III document by §1.2's scope.
+    /// Save As MDX/MDL: a parsed Warcraft III model, or an effect copied
+    /// verbatim. Never a WEM model: a `.mdx` states one profile of it.
     bool saveAsMdx = false;
-    /// Save As for a source that IS `.m3`.
+    /// Save As for a parsed `.m3`.
     bool saveM3 = false;
-    /// Save As in Edit Mode: the buffer written as `.wem`. It takes precedence
-    /// over `saveM3`, and rides WITH `saveAsMdx` — only WEM holds all of an
-    /// edited document, both Warcraft III profiles and the names MDX has no
-    /// field for, but a Warcraft III file is what an edited Warcraft III model
-    /// is usually wanted back as, so the file dialog offers both and the
-    /// extension decides.
+    /// Save As for a WEM model — the Edit Mode buffer, or a `.wem` / `.gltf`
+    /// tab's document — written whole as `.wem`, the only format that holds
+    /// every profile and the names MDX has no field for. The Warcraft III file
+    /// it is usually wanted back as is Export ▸ MDX, which asks which generation.
     bool saveWem = false;
     /// Any source WEM reads; the Export submenu's gate.
     bool exportWem = false;
     /// Through WEM, for a source that is not already the target's game — that
-    /// one has Save As, without deriving a material set it already carries.
+    /// one has Save As, without deriving a material set it already carries —
+    /// and for every WEM model, whose Warcraft III file this is.
     bool exportMdx = false;
     bool exportM3 = false;
     /// Any carried profile (GLTF_DESIGN §2): exactly exportWem.
@@ -99,8 +98,11 @@ public:
 
     ModelCapabilities Capabilities() const;
 
-    /// In Edit Mode, the buffer as it stands; otherwise the model on screen,
-    /// converted.
+    /// The WEM document the active tab holds: the edit buffer, else the one a
+    /// `.wem` / `.gltf` tab was opened from. Null for a parsed native model.
+    const ::whiteout::models::wem::Document* HeldDocument() const;
+
+    /// A held document as it stands; otherwise the model on screen, converted.
     ExportOutcome ExportWem(const std::filesystem::path& outPath);
     ExportOutcome ExportMdx(const std::filesystem::path& outPath, const MdxExportOptions& options);
     ExportOutcome ExportM3(const std::filesystem::path& outPath, const M3ExportOptions& options);

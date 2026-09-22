@@ -6,7 +6,10 @@
 // Save As re-serialises a Warcraft III model back to its own format. This is
 // the other direction: a `.m2`, a `.m3` or a Diablo III `.app` is converted
 // through WEM and written as `.mdx`, which is the whole point of having an
-// interchange format the four games share.
+// interchange format the four games share. It is also how a WEM document —
+// a `.wem` tab, or the Edit Mode buffer — leaves WEM: one profile of it, as
+// either generation (`ExportSubject::document`), which is why it is an export
+// and not a Save As.
 //
 // Three things separate it from an in-memory cross-profile open (§12 of
 // WEM_INTEGRATION_DESIGN.md), and all three are why this is not just

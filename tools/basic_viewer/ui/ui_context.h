@@ -12,6 +12,7 @@
 
 #include "ui/live_mesh.h"
 #include "ui/live_tint.h"
+#include "whiteout/flakes/types.h"
 
 namespace whiteout::flakes {
 
@@ -28,6 +29,11 @@ struct UiContext {
     /// consumed by ViewerUI after the ribbon is built, because discarding the
     /// buffer reloads the document and a menu cannot do that from inside itself.
     bool closeEditorRequested = false;
+    /// The same for a tab's close button (the tab's index) and for File ▸
+    /// Exit and the window's own close: each goes through the prompt that asks
+    /// to save unsaved edits first.
+    i32 closeTabRequested = -1;
+    bool quitRequested = false;
     /// The live mesh every transform drag of the Animations workspace hands its
     /// nodes to: the gizmo's, the right panel's fields, a curve window's.
     LiveMesh liveMesh;

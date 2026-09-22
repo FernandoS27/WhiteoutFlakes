@@ -37,6 +37,12 @@ std::string WriteModelFile(const std::filesystem::path& path,
 
 std::optional<::whiteout::models::wem::Document> ConvertThroughWem(
     const ExportSubject& subject, const io::WemExportOptions& options, ConversionReport& report) {
+    // Copied: the export edits its document (bakes, derives) and the held one
+    // is the edit buffer or the tab's.
+    if (subject.document != nullptr) {
+        report.formatId = "wem";
+        return *subject.document;
+    }
     io::WemExportResult exported = io::ExportModelToWem(*subject.source, subject.provider, options);
     report.diagnostics.append(exported.diagnostics);
     if (!exported.ok()) {

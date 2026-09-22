@@ -56,6 +56,8 @@ ViewerApp::ViewerApp(RenderService& service)
         if (auto* wow = features_.Wow())
             wow->RestyleActiveModel();
     });
+    // A `.wem` opens in Edit Mode when it can (EDIT_MODE_DESIGN.md §1.1).
+    loader_.SetOnInterchangeOpened([this] { edit_.EnterOpened(); });
     ui_ = std::make_unique<ViewerUI>(*this);
     capture_.SetUiFrameBuilder([this] { ui_->BuildFrame(); });
 }
@@ -74,6 +76,8 @@ bool ViewerApp::Open(i32 width, i32 height, gfx::GfxApi api, bool visible) {
     };
     events.cursorPos = [this](f64 x, f64 y) { cameraInput_.OnCursorPos(x, y); };
     events.scroll = [this](f64 yoffset) { cameraInput_.OnScroll(yoffset); };
+    // Unsaved edits are asked about before the window goes.
+    events.closing = [this] { return ui_->RequestQuit(); };
     return window_.Open(width, height, api, visible, dpiScaleOverride_, std::move(events));
 }
 
