@@ -54,6 +54,10 @@
 // edit-skin-problems, edit-skin-sd-group (the Count view on a classic file),
 // edit-skin-mech (the Influences view over a building's rigid islands)
 // (the Skin workspace: its four ribbon groups, the panel and the pose strip),
+// edit-skin-ask (UX §9's question), edit-skin-radial (F's radial control at
+// the pointer), edit-skin-wheel, -wheel-empty, -wheel-paint and -wheel-bones
+// (the Skin wheel's three rings, and Bones Here from the point under the
+// pointer; ViewerUI's list says more), icons (every ribbon glyph on one sheet),
 // edit-profiles, edit-profiles-add (the Add menu), edit-profiles-generic
 // (Generic added and selected), edit-profiles-generic-only (Generic active and
 // both Warcraft III sets deleted), edit-profiles-switch (the other Warcraft III
@@ -66,6 +70,9 @@
 //
 // The capture is deterministic only once assets and background tasks have
 // settled, so the harness pauses the scene and pumps until both are quiet.
+//
+// `--ui-shot-lang <code>` takes the shot in that catalog, whatever the settings
+// say, so a layout can be judged in its longest words.
 //
 // `--ui-shot-pointer <x> <y>` puts a pointer in the picture. A capture has no
 // mouse of its own — the window is never focused, so the backend posts no
@@ -117,6 +124,9 @@ struct UiShotOptions {
     std::optional<UiShotPointer> pointer;
     /// Takes the place of @ref pointer when both are given.
     std::optional<UiShotDrag> drag;
+    /// A catalog code (`de`, `ja`) the shot is taken in, so a layout can be
+    /// judged in its longest words; empty keeps the settings' language.
+    std::string language;
 };
 
 /// Opens the panel, settles, captures one frame and writes it. Returns 0 on

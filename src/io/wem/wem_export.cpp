@@ -442,6 +442,17 @@ MdxExportResult ConvertWemToMdx(const wem::Document& document, const MdxExportOp
         result.diagnostics.append(
             ::whiteout::models::cross::CrossM2Sequences(writable()).diagnostics);
     }
+    // A file for the classic game has no CORN chunk; its PopcornFX emitters go
+    // out as helpers. Only here: the in-memory view of an SD look keeps them.
+    const auto carriesCorn = [](const wem::Document& doc) {
+        for (const wem::Model& model : doc.models)
+            for (const wem::Node& node : model.nodes.nodes)
+                if (node.kind == wem::NodeKind::Wc3CornEmitter && !node.removed)
+                    return true;
+        return false;
+    };
+    if (version <= 800 && carriesCorn(*toWrite))
+        wem::RetireNodesUnwritableAt(writable(), version, result.diagnostics);
 
     wem::MdxConverter converter;
     wem::Result<::whiteout::mdx::Model> converted =

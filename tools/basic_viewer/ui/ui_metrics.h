@@ -82,6 +82,9 @@ inline constexpr f32 kNodeWheelRadius = 92.0f;
 inline constexpr f32 kNodeWheelDeadZone = 26.0f;
 inline constexpr f32 kNodeWheelReach = 44.0f;
 inline constexpr f32 kNodeWheelRowWidth = 168.0f;
+/// The Skin wheel (EDIT_MODE_SKIN_UX_DESIGN.md §4) keeps the node wheel's ring
+/// and widens its list: a row names a Problems kind with its count, or a bone.
+inline constexpr f32 kSkinWheelRowWidth = 220.0f;
 
 // ---- The Animations workspace (EDIT_MODE_ANIMATIONS_DESIGN.md §6) ----
 /// The timeline's rows, in frame heights, so the strip follows the DPI scale

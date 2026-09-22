@@ -434,4 +434,20 @@ std::vector<u32> PointsOfVertices(const skinning::PointTable& points,
     return out;
 }
 
+std::vector<u32> IslandsOfPoints(const skinning::PointTable& points,
+                                 std::span<const u32> selected) {
+    std::vector<u8> touched(points.islandCount, 0);
+    for (const u32 point : selected) {
+        if (point < points.islandOf.size() && points.islandOf[point] < touched.size())
+            touched[points.islandOf[point]] = 1;
+    }
+    std::vector<u32> out;
+    for (u32 point = 0; point < points.pointCount && point < points.islandOf.size(); ++point) {
+        const u32 island = points.islandOf[point];
+        if (island < touched.size() && touched[island] != 0)
+            out.push_back(point);
+    }
+    return out;
+}
+
 } // namespace whiteout::flakes::edit

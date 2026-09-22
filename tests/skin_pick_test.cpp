@@ -532,3 +532,47 @@ TEST_CASE("visible only is hidden by another mesh too, and by nothing past the n
     CHECK(edit::PointVisible(cast, tables[0], 0, low, eye, 0.95f));
     CHECK_FALSE(edit::PointVisible(cast, tables[1], 1, high, eye, 1.0f));
 }
+
+// ---- 6. The Selection group's Islands (EDIT_MODE_SKIN_UX_PLAN.md U3) -------------
+
+TEST_CASE("U3 Islands turns a point anywhere on a plate into the whole plate", "[skin_pick]") {
+    // Three quads with gaps between them, in one mesh: three islands.
+    mdx::Geoset plates;
+    for (u32 q = 0; q < 3; ++q) {
+        const f32 x = 3.0f * static_cast<f32>(q);
+        plates.vertexPositions.insert(plates.vertexPositions.end(),
+                                      {Vector3f{x, 0, 0}, Vector3f{x + 1, 0, 0}, Vector3f{x + 1, 1, 0},
+                                       Vector3f{x, 1, 0}});
+        const u16 b = static_cast<u16>(4 * q);
+        plates.faces.insert(plates.faces.end(), {b, static_cast<u16>(b + 1), static_cast<u16>(b + 2), b,
+                                                 static_cast<u16>(b + 2), static_cast<u16>(b + 3)});
+    }
+    plates.vertexNormals.assign(12, Vector3f{0, 0, 1});
+    plates.textureCoordinateSets.push_back(std::vector<Vector2f>(12, Vector2f{0, 0}));
+    plates.materialId = 0;
+    plates.matrixIndices = {0};
+    plates.matrixGroups = {1};
+    plates.vertexGroups.assign(12, 0);
+    const wem::Document document = MakeDocument({plates});
+    const skinning::PointTable table = skinning::BuildPointTable(document.models[0].meshes[0]);
+    REQUIRE(table.islandCount == 3u);
+
+    // One corner of the first plate and one of the third.
+    std::vector<u32> seed = {table.pointOfVertex(1), table.pointOfVertex(10)};
+    std::sort(seed.begin(), seed.end());
+    const std::vector<u32> islands = edit::IslandsOfPoints(table, seed);
+    CHECK(islands.size() == 8u);
+    CHECK(std::is_sorted(islands.begin(), islands.end()));
+    const auto holds = [&](u32 vertex) {
+        return std::binary_search(islands.begin(), islands.end(), table.pointOfVertex(vertex));
+    };
+    for (u32 v = 0; v < 4; ++v)
+        CHECK(holds(v));
+    for (u32 v = 8; v < 12; ++v)
+        CHECK(holds(v));
+    // The middle plate, which nothing touched, is not brought along.
+    for (u32 v = 4; v < 8; ++v)
+        CHECK_FALSE(holds(v));
+    // Nothing selected is nothing.
+    CHECK(edit::IslandsOfPoints(table, {}).empty());
+}

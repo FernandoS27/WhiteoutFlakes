@@ -1072,11 +1072,17 @@ FrameState MdxModelAdapter::Evaluate(const ::whiteout::flakes::PoseRequest& req)
         //                              the static beside them red first)
         //   alphaTracks        → KPPA (folded into color.w for the
         //                              Game.ColorMultiplier attribute)
-        cs.lifeSpanMul = evalF32(ce.lifeSpanTracks, ce.lifeSpan);
-        cs.emissionRateMul = evalF32(ce.emissionRateTracks, ce.emissionRate);
-        cs.speedMul = evalF32(ce.speedTracks, ce.speed);
-        const Vector3f rgb = evalColour(ce.colorTracks, ce.color, ce.color);
-        cs.color = {rgb.x, rgb.y, rgb.z, evalF32(ce.alphaTracks, ce.alpha)};
+        // What `SetPopcornValues` (0x1403A11E0) writes: a KPPL/KPPE/KPPS track
+        // keyed elsewhere but not in this sequence gives 1, a missing one leaves
+        // the static; a KPPC so keyed gives black; alpha is 1 without KPPA
+        // and when unkeyed, and the static alpha is never read.
+        cs.lifeSpanMul =
+            evalF32(ce.lifeSpanTracks, restOf(ce.lifeSpanTracks.isUsed, 1.0f, ce.lifeSpan));
+        cs.emissionRateMul = evalF32(ce.emissionRateTracks,
+                                     restOf(ce.emissionRateTracks.isUsed, 1.0f, ce.emissionRate));
+        cs.speedMul = evalF32(ce.speedTracks, restOf(ce.speedTracks.isUsed, 1.0f, ce.speed));
+        const Vector3f rgb = evalColour(ce.colorTracks, ce.color, Vector3f{0, 0, 0});
+        cs.color = {rgb.x, rgb.y, rgb.z, evalF32(ce.alphaTracks, 1.0f)};
         cs.visibility = gateByBoneAncestors(nodeIdx);
     }
 

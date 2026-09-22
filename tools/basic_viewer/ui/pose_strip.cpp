@@ -88,7 +88,7 @@ void PoseStrip::Build() {
         ImGui::BeginDisabled(pose.rest || !hasClips);
         const bool named = edit::IsModelClip(document, session->ModelIndex(), pose.clip);
         const char* preview = named ? document.clips[pose.clip].name.c_str() : "";
-        ImGui::SetNextItemWidth(ui::RibbonMetrics().railW * 2.0f);
+        ImGui::SetNextItemWidth(ui::RibbonMetrics().railW * 1.6f);
         if (ImGui::BeginCombo("##skin.pose.clip", preview)) {
             const auto row = [&](u32 clip) {
                 if (clip >= document.clips.size())
@@ -105,10 +105,15 @@ void PoseStrip::Build() {
             ImGui::EndCombo();
         }
 
-        // The scrub, in seconds, as the Animations timeline reads them.
+        // The scrub, in seconds, as the Animations timeline reads them. It takes
+        // what the fixed tail leaves, measured first, so no control can be
+        // pushed off the strip's edge again (EDIT_MODE_SKIN_UX_DESIGN.md §8).
         const u32 duration = named ? edit::ClipMs(document.clips[pose.clip]) : 0;
         ImGui::SameLine();
-        ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * 0.45f);
+        const f32 scrub = std::max(ImGui::GetFontSize() * 5.0f,
+                                   ImGui::GetContentRegionAvail().x - TailWidth(*session) -
+                                       ImGui::GetStyle().ItemSpacing.x);
+        ImGui::SetNextItemWidth(scrub);
         i32 ms = static_cast<i32>(pose.ms);
         char label[32];
         std::snprintf(label, sizeof(label), "%.3f s", static_cast<double>(ms) / 1000.0);
@@ -118,14 +123,40 @@ void PoseStrip::Build() {
         }
         ImGui::SameLine();
         // While it plays, nothing edits, as in Animations.
-        if (ImGui::Button(pose.playing ? T("skin.pose.pause") : T("skin.pose.play")))
+        if (ui::RibbonIconButton("##skin.pose.play", pose.playing ? ui::Icon::Pause : ui::Icon::Play,
+                                 T(pose.playing ? "skin.pose.pause" : "skin.pose.play"), !pose.rest && hasClips) ==
+            ui::RibbonPress::Main)
             pose.playing = !pose.playing;
         ImGui::EndDisabled();
 
         BuildFlex();
         BuildPoses();
+        // Where the last control ended, for the harness (G-U6).
+        lastRight_ = ImGui::GetItemRectMax().x - ImGui::GetWindowPos().x;
+        stripWidth_ = ImGui::GetWindowWidth();
     }
     ImGui::End();
+}
+
+f32 PoseStrip::TailWidth(const edit::EditSession& session) const {
+    // Every control after the scrub, as BuildFlex and BuildPoses draw them.
+    const ImGuiStyle& style = ImGui::GetStyle();
+    const f32 fh = ImGui::GetFrameHeight();
+    const f32 gap = style.ItemSpacing.x;
+    const f32 bar = ImGui::CalcTextSize("|").x;
+    const auto button = [&](const char* key) { return ImGui::CalcTextSize(T(key)).x + style.FramePadding.x * 2.0f; };
+    f32 w = fh;                                                             // Play
+    w += gap + bar;                                                         // |
+    w += gap + fh + style.ItemInnerSpacing.x + ImGui::CalcTextSize(T("skin.pose.flex")).x; // Flex
+    w += gap + std::floor(fh * 1.5f);                                       // Flex ▾
+    w += gap + fh;                                                          // Flex play
+    w += gap + fh;                                                          // Stress
+    w += gap + bar;                                                         // |
+    w += gap + fh;                                                          // Reset
+    if (!session.PoseStrip().deltas.empty())
+        w += gap + ImGui::CalcTextSize(T("skin.pose.test")).x;             // Test Pose
+    w += gap + button("skin.pose.poses");                                   // Poses
+    return w + gap;
 }
 
 // ---- Flex, the joint and the stress test (§9.3, §11.3) ----------------------
@@ -139,6 +170,7 @@ void PoseStrip::BuildFlex() {
     edit::PoseStripState& strip = session->PoseStrip();
     edit::FlexState& flex = strip.flex;
     const bool running = strip.stress.running;
+    using Press = ui::RibbonPress;
 
     ImGui::SameLine();
     ImGui::TextUnformatted("|");
@@ -150,80 +182,76 @@ void PoseStrip::BuildFlex() {
         edit::ReleaseFlex(strip.deltas, strip.flexHeld);
     if (ImGui::IsItemHovered())
         ImGui::SetTooltip("%s", T("skin.pose.flex.tip"));
-
+    // Its motion, axis, limits, phase and the joint, behind one arrow: they
+    // trailed across the strip, and at 1280 half of them were off its edge.
     ImGui::SameLine();
-    ImGui::SetNextItemWidth(ui::RibbonMetrics().railW * 1.4f);
-    const char* motions[] = {T("skin.pose.motion.bend"), T("skin.pose.motion.twist"),
-                             T("skin.pose.motion.spin"), T("skin.pose.motion.slide")};
-    i32 motion = static_cast<i32>(flex.motion);
-    if (ImGui::Combo("##skin.flex.motion", &motion, motions, IM_ARRAYSIZE(motions)))
-        flex.motion = static_cast<wem::JointMotion>(motion);
-
-    ImGui::SameLine();
-    ImGui::SetNextItemWidth(ui::RibbonMetrics().railW * 1.2f);
-    const char* axes[] = {T("skin.pose.axis.x"), T("skin.pose.axis.y"), T("skin.pose.axis.z"),
-                          T("skin.pose.axis.along"), T("skin.pose.axis.across")};
-    i32 axis = static_cast<i32>(flex.axis);
-    if (ImGui::Combo("##skin.flex.axis", &axis, axes, IM_ARRAYSIZE(axes))) {
-        flex.axis = static_cast<edit::FlexAxis>(axis);
-        flex.stressAxis = {0, 0, 0};
-    }
-
-    // Spin reads neither limit, so they are not offered for it (§11.3).
-    ImGui::SameLine();
-    ImGui::BeginDisabled(flex.motion == wem::JointMotion::Spin);
-    f32 range[2] = {flex.low, flex.high};
-    ImGui::SetNextItemWidth(ui::RibbonMetrics().railW * 1.8f);
-    if (ImGui::DragFloat2("##skin.flex.range", range, 1.0f, -360.0f, 360.0f, "%.0f")) {
-        flex.low = std::min(range[0], range[1]);
-        flex.high = std::max(range[0], range[1]);
-    }
-    if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("%s", T("skin.pose.limits"));
-    ImGui::EndDisabled();
-
-    // The scrub, which is what holds a bone at one moment to look at.
-    ImGui::SameLine();
-    ImGui::SetNextItemWidth(ui::RibbonMetrics().railW * 1.5f);
-    ImGui::SliderFloat("##skin.flex.phase", &flex.phase, 0.0f, 1.0f, "");
-    ImGui::SameLine();
-    if (ImGui::Button(flex.playing ? T("skin.pose.pause") : T("skin.pose.play")))
-        flex.playing = !flex.playing;
-
-    // The joint: what this bone's motion IS, saved on it (§9.3).
-    const u32 bone = session->PrimaryBone();
-    const bool hasBone = bone < mdl.nodes.size() &&
-                         mdl.nodes.nodes[bone].kind == wem::NodeKind::Bone;
-    ImGui::SameLine();
-    if (ImGui::Button(T("skin.pose.joint")))
-        ImGui::OpenPopup("##skin.joint");
-    if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("%s", T("skin.pose.joint.tip"));
-    if (ImGui::BeginPopup("##skin.joint")) {
+    if (ui::RibbonIconButton("##skin.flex.options", ui::Icon::Settings, T("skin.pose.flex.options"), true, false,
+                             true) != Press::None)
+        ImGui::OpenPopup("##skin.flex.menu");
+    const ui::PopupAnchor anchor = ui::RibbonIconAnchor();
+    // A popup under a strip at the bottom of the window opens upward: the
+    // anchor's flip handles right, and the window's own clamp handles down.
+    ui::SetNextPopupUnder(anchor);
+    if (ImGui::BeginPopup("##skin.flex.menu")) {
+        const f32 field = ImGui::GetFontSize() * 7.0f;
+        const char* motions[] = {T("skin.pose.motion.bend"), T("skin.pose.motion.twist"),
+                                 T("skin.pose.motion.spin"), T("skin.pose.motion.slide")};
+        i32 motion = static_cast<i32>(flex.motion);
+        ImGui::SetNextItemWidth(field);
+        if (ImGui::Combo(T("skin.pose.motion"), &motion, motions, IM_ARRAYSIZE(motions)))
+            flex.motion = static_cast<wem::JointMotion>(motion);
+        const char* axes[] = {T("skin.pose.axis.x"), T("skin.pose.axis.y"), T("skin.pose.axis.z"),
+                              T("skin.pose.axis.along"), T("skin.pose.axis.across")};
+        i32 axis = static_cast<i32>(flex.axis);
+        ImGui::SetNextItemWidth(field);
+        if (ImGui::Combo(T("skin.pose.axis"), &axis, axes, IM_ARRAYSIZE(axes))) {
+            flex.axis = static_cast<edit::FlexAxis>(axis);
+            flex.stressAxis = {0, 0, 0};
+        }
+        // Spin reads neither limit, so they are not offered for it (§11.3).
+        ImGui::BeginDisabled(flex.motion == wem::JointMotion::Spin);
+        f32 range[2] = {flex.low, flex.high};
+        ImGui::SetNextItemWidth(field);
+        if (ImGui::DragFloat2(T("skin.pose.limits.label"), range, 1.0f, -360.0f, 360.0f, "%.0f")) {
+            flex.low = std::min(range[0], range[1]);
+            flex.high = std::max(range[0], range[1]);
+        }
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("%s", T("skin.pose.limits"));
+        ImGui::EndDisabled();
+        // The scrub, which is what holds a bone at one moment to look at.
+        ImGui::SetNextItemWidth(field);
+        ImGui::SliderFloat(T("skin.pose.phase"), &flex.phase, 0.0f, 1.0f, "%.2f");
+        // The joint: what this bone's motion IS, saved on it (§9.3).
+        ImGui::Separator();
+        const u32 bone = session->PrimaryBone();
+        const bool hasBone = bone < mdl.nodes.size() && mdl.nodes.nodes[bone].kind == wem::NodeKind::Bone;
         wem::Joint ignored;
         // Across depends on the view, so there is no joint that means it.
         const bool savable = hasBone && edit::JointOfFlex(flex, ignored);
-        ImGui::BeginDisabled(!savable);
-        if (ImGui::MenuItem(T("skin.pose.joint.save")))
+        if (ImGui::MenuItem(T("skin.pose.joint.save"), nullptr, false, savable))
             overlay_.SaveJoint();
-        ImGui::EndDisabled();
-        ImGui::BeginDisabled(!hasBone || !mdl.nodes.nodes[bone].skin.joint.has_value());
-        if (ImGui::MenuItem(T("skin.pose.joint.clear")))
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+            ImGui::SetTooltip("%s", T("skin.pose.joint.tip"));
+        if (ImGui::MenuItem(T("skin.pose.joint.clear"), nullptr, false,
+                            hasBone && mdl.nodes.nodes[bone].skin.joint.has_value()))
             overlay_.ClearJoint();
-        ImGui::EndDisabled();
         ImGui::EndPopup();
     }
+    ImGui::SameLine();
+    if (ui::RibbonIconButton("##skin.flex.play", flex.playing ? ui::Icon::Pause : ui::Icon::Play,
+                             T(flex.playing ? "skin.pose.pause" : "skin.pose.play")) == Press::Main)
+        flex.playing = !flex.playing;
     ImGui::EndDisabled();
 
     ImGui::SameLine();
-    if (running) {
-        if (ImGui::Button(T("skin.pose.stress.stop")))
+    if (ui::RibbonIconButton("##skin.stress", ui::Icon::Stress, T(running ? "skin.pose.stress.stop" : "skin.pose.stress.tip"),
+                             true, running) == Press::Main) {
+        if (running)
             overlay_.StopStress();
-    } else if (ImGui::Button(T("skin.pose.stress"))) {
-        overlay_.StartStress();
+        else
+            overlay_.StartStress();
     }
-    if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("%s", T("skin.pose.stress.tip"));
 }
 
 // ---- Reset and the saved poses (§11.1, §11.5) -----------------------------
@@ -239,12 +267,9 @@ void PoseStrip::BuildPoses() {
     ImGui::SameLine();
     ImGui::TextUnformatted("|");
     ImGui::SameLine();
-    ImGui::BeginDisabled(strip.deltas.empty());
-    if (ImGui::Button(T("skin.pose.reset")))
+    if (ui::RibbonIconButton("##skin.pose.reset", ui::Icon::Restart, T("skin.pose.reset.tip"), !strip.deltas.empty()) ==
+        ui::RibbonPress::Main)
         overlay_.ResetPose();
-    ImGui::EndDisabled();
-    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-        ImGui::SetTooltip("%s", T("skin.pose.reset.tip"));
 
     // Any bone moved by hand makes this a test pose. It is not a third radio
     // button, so it is said here instead (§11.1).
@@ -276,8 +301,7 @@ void PoseStrip::BuildPoses() {
             ImGui::SameLine();
             if (ImGui::SmallButton(T("skin.pose.poses.rename"))) {
                 renaming_ = p;
-                std::snprintf(renameName_, sizeof(renameName_), "%s",
-                              mdl.testPoses[p].name.c_str());
+                std::snprintf(renameName_, sizeof(renameName_), "%s", mdl.testPoses[p].name.c_str());
             }
             ImGui::SameLine();
             if (ImGui::SmallButton(T("skin.pose.poses.delete")))
@@ -292,8 +316,7 @@ void PoseStrip::BuildPoses() {
         ImGui::SameLine();
         // Not while a rename is open: Save would take the name being typed there.
         ImGui::BeginDisabled(name_[0] == 0 || renaming_ != ~0u);
-        if ((ImGui::Button(T("skin.pose.poses.save")) || entered) && name_[0] != 0 &&
-            renaming_ == ~0u) {
+        if ((ImGui::Button(T("skin.pose.poses.save")) || entered) && name_[0] != 0 && renaming_ == ~0u) {
             overlay_.SavePose(name_);
             name_[0] = 0;
         }

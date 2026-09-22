@@ -78,33 +78,6 @@ f32 RateFactor(FlipbookRate rate) {
 
 using Rgba = std::array<f32, 4>;
 
-Rgba SampleBilinear(const tx::Texture& image, Vector2f uv, bool wrapU, bool wrapV) {
-    const i32 w = static_cast<i32>(image.width());
-    const i32 h = static_cast<i32>(image.height());
-    const std::span<const u8> px = image.mipData(0);
-    const f32 x = uv.x * static_cast<f32>(w) - 0.5f;
-    const f32 y = uv.y * static_cast<f32>(h) - 0.5f;
-    const i32 x0 = static_cast<i32>(std::floor(x));
-    const i32 y0 = static_cast<i32>(std::floor(y));
-    const f32 fx = x - static_cast<f32>(x0);
-    const f32 fy = y - static_cast<f32>(y0);
-    const auto texel = [&](i32 tx, i32 ty) {
-        tx = wrapU ? ((tx % w) + w) % w : std::clamp(tx, 0, w - 1);
-        ty = wrapV ? ((ty % h) + h) % h : std::clamp(ty, 0, h - 1);
-        return px.data() + (static_cast<std::size_t>(ty) * w + tx) * 4;
-    };
-    const u8* a = texel(x0, y0);
-    const u8* b = texel(x0 + 1, y0);
-    const u8* c = texel(x0, y0 + 1);
-    const u8* d = texel(x0 + 1, y0 + 1);
-    Rgba out{};
-    for (int k = 0; k < 4; ++k) {
-        out[k] = ((a[k] * (1 - fx) + b[k] * fx) * (1 - fy) + (c[k] * (1 - fx) + d[k] * fx) * fy) /
-                 255.0f;
-    }
-    return out;
-}
-
 /// The chain's register for one texel, stage samples in hand, unclamped: a
 /// `Mod2x` stage takes both colour and alpha past one. The vertex / batch
 /// colour stays out: it is a per-draw tint the target keeps (a geoset

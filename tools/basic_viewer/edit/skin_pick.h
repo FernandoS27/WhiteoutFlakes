@@ -178,4 +178,10 @@ std::vector<u32> VerticesOfPoints(const wem::skinning::PointTable& points,
 std::vector<u32> PointsOfVertices(const wem::skinning::PointTable& points,
                                   std::span<const u32> vertices);
 
+/// Every point of every island that holds one of @p selected: the Selection
+/// group's Islands (EDIT_MODE_SKIN_UX_DESIGN.md §3.3), which turns a click
+/// anywhere on a plate into the whole plate. Sorted.
+std::vector<u32> IslandsOfPoints(const wem::skinning::PointTable& points,
+                                 std::span<const u32> selected);
+
 } // namespace whiteout::flakes::edit

@@ -89,7 +89,7 @@ struct M2ParticleEmitterConfig {
     enum class Generator : u8 { Plane = 1, Sphere = 2, Spline = 3, Bone = 4 };
 
     i32 textureId = -1;
-    i32 filterMode = 0;     ///< @ref FilterMode.
+    i32 filterMode = 0;     ///< The record's `blendingType`: the M2 material blend (0..7), not MDX's.
     i32 rows = 1, cols = 1; ///< Sprite-sheet grid.
     bool unshaded = false;
     bool unfogged = false;

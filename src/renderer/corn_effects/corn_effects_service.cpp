@@ -144,6 +144,15 @@ bool CornEffectsService::ComputeWorldParticleBounds(ActorId model, i32 emitterId
     if (!have)
         return false;
 
+    // The draw-time scale about the emitter the popcorn VS applies (the vertex
+    // pivot), so a node scaled up is not culled at its unscaled size.
+    const Vector4f pivot = it->second->LivePivot();
+    const f32 w = std::max(pivot.w, 0.0f);
+    lo = {pivot.x + (lo.x - pivot.x) * w, pivot.y + (lo.y - pivot.y) * w,
+          pivot.z + (lo.z - pivot.z) * w};
+    hi = {pivot.x + (hi.x - pivot.x) * w, pivot.y + (hi.y - pivot.y) * w,
+          pivot.z + (hi.z - pivot.z) * w};
+
     const f32 cornToGame =
         gameToCornEffectsScale_ > 0.0f ? (1.0f / gameToCornEffectsScale_) : 1.0f;
     outMin = {lo.x * cornToGame, lo.y * cornToGame, lo.z * cornToGame};
@@ -189,10 +198,8 @@ void CornEffectsService::SimulateInternal(f32 dt) {
     // submit() runs, so their pending_ would otherwise retain stale verts
     // / indices / draws from the last active frame — the service would
     // pack stale data into the shared VB and the offsets would be wrong.
-    for (auto& [k, e] : emitters_) {
-        if (e->live_.backend)
-            e->live_.backend->Pending().Clear();
-    }
+    for (auto& [k, e] : emitters_)
+        e->ForEachBackend([](CornEffectsGfxBackend& b) { b.Pending().Clear(); });
     // Phase 1: tick every emitter — each backend's submit() fills
     // pending_ (CPU-only).
     for (auto& [k, e] : emitters_) {
@@ -289,16 +296,16 @@ bool CornEffectsService::ConsolidatePending() {
         !backendInit_->psoBuilder || !frameInputs_.cmd)
         return false;
 
-    // Sum totals across every emitter's pending_ batch.
+    // Sum totals across every instance's pending_ batch, live and dying.
     u32 totalVerts = 0, totalIndices = 0, totalDraws = 0;
     for (auto& [k, e] : emitters_) {
-        const auto* be = e->live_.backend.get();
-        if (!be) continue;
-        const auto& p = be->Pending();
-        if (p.Empty()) continue;
-        totalVerts   += static_cast<u32>(p.verts.size());
-        totalIndices += static_cast<u32>(p.indices.size());
-        totalDraws   += static_cast<u32>(p.draws.size());
+        e->ForEachBackend([&](CornEffectsGfxBackend& be) {
+            const auto& p = be.Pending();
+            if (p.Empty()) return;
+            totalVerts   += static_cast<u32>(p.verts.size());
+            totalIndices += static_cast<u32>(p.indices.size());
+            totalDraws   += static_cast<u32>(p.draws.size());
+        });
     }
     if (totalDraws == 0) return false;
     if (!EnsureSharedBuffers(totalVerts, totalIndices)) return false;
@@ -312,12 +319,12 @@ bool CornEffectsService::ConsolidatePending() {
         auto* dst = static_cast<CornEffectsVertex*>(vp);
         u32 voff = 0;
         for (auto& [k, e] : emitters_) {
-            auto* be = e->live_.backend.get();
-            if (!be) continue;
-            const auto& p = be->Pending();
-            if (p.Empty()) continue;
-            std::memcpy(dst + voff, p.verts.data(), sizeof(CornEffectsVertex) * p.verts.size());
-            voff += static_cast<u32>(p.verts.size());
+            e->ForEachBackend([&](CornEffectsGfxBackend& be) {
+                const auto& p = be.Pending();
+                if (p.Empty()) return;
+                std::memcpy(dst + voff, p.verts.data(), sizeof(CornEffectsVertex) * p.verts.size());
+                voff += static_cast<u32>(p.verts.size());
+            });
         }
         device->UnmapBuffer(sharedVb_);
     }
@@ -325,14 +332,15 @@ bool CornEffectsService::ConsolidatePending() {
         auto* dst = static_cast<u32*>(ip);
         u32 voff = 0, ioff = 0;
         for (auto& [k, e] : emitters_) {
-            auto* be = e->live_.backend.get();
-            if (!be) continue;
-            const auto& p = be->Pending();
-            if (p.Empty()) continue;
-            std::memcpy(dst + ioff, p.indices.data(), sizeof(u32) * p.indices.size());
-            preparedSlices_.push_back({be, voff, ioff, k});
-            voff += static_cast<u32>(p.verts.size());
-            ioff += static_cast<u32>(p.indices.size());
+            const EmitterKey key = k;
+            e->ForEachBackend([&](CornEffectsGfxBackend& be) {
+                const auto& p = be.Pending();
+                if (p.Empty()) return;
+                std::memcpy(dst + ioff, p.indices.data(), sizeof(u32) * p.indices.size());
+                preparedSlices_.push_back({&be, voff, ioff, key});
+                voff += static_cast<u32>(p.verts.size());
+                ioff += static_cast<u32>(p.indices.size());
+            });
         }
         device->UnmapBuffer(sharedIb_);
     }

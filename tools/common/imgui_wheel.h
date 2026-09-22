@@ -49,6 +49,10 @@ struct WheelItem {
     /// A toggle's state, drawn as a pip on the label's leading edge. Last in
     /// the struct so every existing `WheelItem{…}` still means what it did.
     WheelCheck check = WheelCheck::None;
+    /// A colour the item stands for -- a bone's, in the Skin wheel -- drawn as
+    /// a dot on the label's trailing edge. Zero draws none. Last for the same
+    /// reason as `check`.
+    ImU32 swatch = 0;
 };
 
 /// No sector: the pointer is in the dead zone at the centre, or nothing was

@@ -274,8 +274,9 @@ void ApplyCornFrameStates(Actor& mi, const FrameState& state, const ActorEvalCon
         if (!em)
             continue;
         em->SetCurrentAnimationName(curAnimName.c_str());
-        if (forcedLoopNonLooping && em->IsNonLoopingEffect())
-            em->SyncSequenceCycle(mi.animation.Playlist().SequenceCycle());
+        // Every frame, so the emitter's last-seen cycle never goes stale; it
+        // re-arms only on a forced loop's wrap.
+        em->SyncSequenceCycle(mi.animation.Playlist().SequenceCycle(), forcedLoopNonLooping);
         em->SetReplaceableColor(teamRGBA);
         em->SetModelToWorld(cs.transform);
         em->SetScale(cs.scale);

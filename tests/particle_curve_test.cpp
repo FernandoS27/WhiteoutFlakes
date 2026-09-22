@@ -7,6 +7,8 @@
 
 #include "renderer/particle/base/particle_curve.h"
 
+#include <whiteout/models/cross/m2_wc3_emitters.h>
+
 #include <cmath>
 #include <vector>
 
@@ -213,4 +215,37 @@ TEST_CASE("An empty cell track evaluates to cell zero") {
     const CellAnimTrack track;
     REQUIRE(track.Empty());
     REQUIRE(track.Evaluate(0.5f) == 0);
+}
+
+TEST_CASE("A WoW cell track interpolates and rounds as the client does") {
+    // Retail `InterpolateTrackU16`: linear between the keys `FindTrackKeys`
+    // picks, then cvtss2si -- nearest, ties to even. Held, Dimensius'
+    // 0 4 12 30 63 showed five cells of an 8x8 sheet; truncated, every cell
+    // came half a step late.
+    const std::vector<f32> times = {0.0f, 0.25f, 0.5f, 0.75f, 1.0f};
+    const std::vector<u32> cells = {0, 4, 12, 30, 63};
+    CellAnimTrack track;
+    for (std::size_t i = 0; i < times.size(); ++i)
+        track.AddKey(times[i], static_cast<i32>(cells[i]));
+    REQUIRE_FALSE(track.Empty());
+    CHECK(track.Evaluate(0.1f) == 2);    // 1.6
+    CHECK(track.Evaluate(0.375f) == 8);  // between 4 and 12
+    CHECK(track.Evaluate(0.875f) == 46); // 46.5, ties to even
+    CHECK(track.Evaluate(1.0f) == 63);
+
+    // The crossing's copy (`cross::M2CellAt`) reads every shape the same:
+    // two keys take t as is, three split at the middle key, more search.
+    const std::vector<std::vector<f32>> shapes = {{0.0f}, {0.0f, 0.6f}, {0.0f, 0.3f, 1.0f}, times};
+    const std::vector<std::vector<u32>> values = {{5}, {0, 7}, {2, 9, 1}, cells};
+    for (std::size_t s = 0; s < shapes.size(); ++s) {
+        CellAnimTrack keyed;
+        for (std::size_t i = 0; i < shapes[s].size(); ++i)
+            keyed.AddKey(shapes[s][i], static_cast<i32>(values[s][i]));
+        for (u32 k = 0; k <= 200; ++k) {
+            const f32 t = static_cast<f32>(k) / 200.0f;
+            INFO("shape " << s << " t " << t);
+            CHECK(keyed.Evaluate(t) ==
+                  ::whiteout::models::cross::M2CellAt(shapes[s], values[s], t));
+        }
+    }
 }

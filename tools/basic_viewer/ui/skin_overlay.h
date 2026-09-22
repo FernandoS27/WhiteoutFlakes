@@ -26,6 +26,7 @@
 #include <imgui.h>
 
 #include <array>
+#include <functional>
 #include <optional>
 #include <span>
 #include <string>
@@ -69,10 +70,46 @@ public:
     /// Ctrl+PgUp and Ctrl+PgDn: one ring of the welded adjacency, across seams.
     void Grow();
     void Shrink();
+    /// Every point of every island the selection touches (UX §3.3).
+    void GrowToIslands();
+    /// Show @p node's heat in the Bone view for this frame only, in place of
+    /// the primary bone's: what a bone row the pointer rests on does (UX §6.2).
+    void PreviewBone(u32 node) {
+        previewBone_ = node;
+    }
+    /// Mirror ▾'s "show them": the bone list filtered to the bones with no
+    /// mirror twin, until it is turned off (UX §6.5).
+    void ShowUnpairedBones(bool on) {
+        showUnpaired_ = on;
+    }
+    bool ShowingUnpairedBones() const {
+        return showUnpaired_;
+    }
+    /// A Problems kind's Fix (UX §7): the command that cures it, over exactly
+    /// the points it flags, as one entry, which are left selected so the
+    /// result is on screen. Limit for over the limit, Normalize for
+    /// unnormalised, Unify for a seam whose members disagree.
+    void FixProblem(u8 kind);
+    /// Whether @p kind has a Fix at all.
+    static bool ProblemFixable(u8 kind);
     /// Every point whose primary-bone weight is above the view's threshold.
     void SelectByBone();
     /// I: the dominant bone of the point under the pointer becomes the primary.
     void Eyedropper();
+    /// What is under @p at, cast now whatever the tool is up: the bone marker
+    /// there, and the point's influences, each bone at its heaviest over the
+    /// point's members. What I and the wheel's Bones Here read (UX §4.3).
+    struct Under {
+        u32 marker = ::whiteout::models::wem::kInvalidNode;
+        std::vector<wem::geom::Influence> influences;
+    };
+    Under UnderPointer(ImVec2 at) const;
+    /// The Skin wheel's claim on this frame: an open ring, and the click that
+    /// dismisses it, reach nothing behind it. The wheel is built after the
+    /// overlay, so it asks for the frame after.
+    void BlockForFrame() {
+        blockFrame_ = true;
+    }
     /// Select the points a Problems kind flags (§5.4), over every mesh.
     void SelectProblem(u8 kinds);
     /// Select one mesh's vertices outright — what the panel's list rows and the
@@ -93,6 +130,18 @@ public:
     /// Rigid per Island over the selection, or the whole model with none
     /// (§8.3). One entry, and the result line the status bar prints.
     void RigidPerIsland(bool splitIslands);
+    /// The Auto menu's Envelopes: the envelope weights over the selection, or
+    /// the whole model with none. Asked first as every generator is (UX §9),
+    /// where the Envelopes tool's own Apply is not: its change is on screen.
+    void GenerateEnvelopes();
+
+    // ---- Asking before destroying (UX §9) ----
+
+    /// For the shots whose subject is not the question: as if every "Don't
+    /// ask again" had been ticked.
+    void SilenceAsksForShot() {
+        askSilenced_.fill(true);
+    }
 
     // ---- Heat and Geodesic (§8.4-8.5) ----
 
@@ -161,6 +210,9 @@ public:
     /// The bone list's lock (§5.2, §6.2): no operation changes that bone's
     /// weight on any point. One `SkinSetupEdit`, because it is the document.
     void ToggleBoneLock(u32 node);
+    /// Lock or unlock every bone of @p nodes as ONE entry: Lock all, Unlock
+    /// all and a row's Lock all others (UX §6.1, §6.2).
+    void SetBonesLocked(const std::vector<u32>& nodes, bool locked);
     void BeginWeightGesture();
     void WriteWeight(u32 bone, f32 value);
     void EndWeightGesture();
@@ -272,6 +324,14 @@ public:
     /// Esc during a stroke: the captures go back and nothing is committed
     /// (§7.2).
     void CancelStroke();
+    /// F and Shift+F (UX §10): the brush's radius, or its strength, follows
+    /// the pointer's distance from where the key was pressed, a click sets it,
+    /// and Esc or a right click puts it back. Blender's radial control. Only
+    /// while a brush is up: Paint, or the Select tool's Brush shape.
+    void BeginRadial(bool strength);
+    bool RadialActive() const {
+        return radial_ != 0;
+    }
 
     // ---- Copy, Paste, Mirror and Transfer (§7.4-7.6) ----
 
@@ -345,6 +405,16 @@ public:
     }
 
 private:
+    /// Put UX §9's question up for @p command, keeping @p run for a yes, and
+    /// answer true: the caller must stop. False when it need not be asked --
+    /// nothing the user did not point at would be rewritten, or they said not
+    /// to ask again -- and the caller simply runs. @p methodKey names the
+    /// generator in Auto's question; @p sources are Transfer's.
+    bool AskFirst(edit::SkinAskCommand command, const char* methodKey, std::span<const u32> sources,
+                  std::function<void()> run);
+    /// The question itself, every frame while it is up: modal, centred, Enter
+    /// confirms and Esc cancels.
+    void BuildAsk();
     /// The frame's pickable set, the cast and the derived state.
     bool Prepare(edit::EditSession& session);
     void Interact(edit::EditSession& session, bool blocked);
@@ -353,6 +423,12 @@ private:
     /// every frame, unlike the element states above it.
     void PublishView(const edit::EditSession& session, u32 handle);
     void DrawHover();
+    /// The + or - beside the pointer while Shift or Ctrl is held in the Select
+    /// tool: what the next click or drag will do (UX §5.1).
+    void DrawSelectBadge(bool blocked) const;
+    /// One line in the view's bottom-left corner: what the mouse does with
+    /// @p tool (UX §10).
+    void DrawToolHint(edit::SkinTool tool) const;
     /// The camera's eye in document space, for the visibility test.
     Vector3f EyeInDocument() const;
     /// The renderer hierarchy node a DOCUMENT node is, through the on-screen
@@ -378,12 +454,20 @@ private:
     /// after the node overlay, which owns the same vector, and taking back only
     /// this workspace's own entries (C23).
     void WritePoseOverrides(edit::EditSession& session);
+    /// Per mesh, the vertices a command selects (By Bone, a Problems count, a
+    /// classic count), into the selection by UX §5.1's rule for a command.
+    void ApplyFound(edit::EditSession& session, const std::vector<std::vector<u32>>& found);
     /// The Pose tool (§11.2): the gizmo on the primary bone, and a click that
     /// makes another bone primary. Returns whether it took the mouse.
     bool RunPoseTool(edit::EditSession& session, bool blocked);
+    /// The Bone marker within a marker's reach of @p at, nearest first, or
+    /// kInvalidNode: what a Pose click picks and Bones Here offers first.
+    u32 MarkerAt(const wem::NodeTree& tree, ImVec2 at) const;
     /// The brush (§7.2): the ring under the pointer, a dab every 25 % of the
     /// radius along the path, and one entry on release.
-    bool RunPaintTool(edit::EditSession& session, bool blocked);
+    /// @p selecting is the Select tool's Brush shape (UX §5.2): the same ring
+    /// and walk, catching points for the selection rather than writing weights.
+    bool RunPaintTool(edit::EditSession& session, bool blocked, bool selecting = false);
     /// One dab at @p hit, if the pointer has moved far enough since the last.
     void DabAtHit(edit::EditSession& session, const edit::SkinHit& hit, bool ctrl, bool shift);
     /// The brush's mode this frame: Ctrl subtracts and Shift smooths while
@@ -441,9 +525,13 @@ private:
     bool pressing_ = false;
     bool marquee_ = false;
     bool lasso_ = false;
+    /// The press was the second of a double-click: its release picks the island.
+    bool pressDouble_ = false;
     ImVec2 pressAt_{0.0f, 0.0f};
     std::vector<ImVec2> trail_; ///< The lasso's polygon, in pixels.
     bool wantsMouse_ = false;
+    /// BlockForFrame's request, taken by the next Build.
+    bool blockFrame_ = false;
     /// How many times the on-screen map has been refilled under us: the derived
     /// state is rebuilt with it.
     u32 mapRevision_ = 0;
@@ -526,6 +614,8 @@ private:
     /// it began on -- a stroke stays on one mesh, so a dab that slipped onto
     /// the body behind an arm cannot paint it.
     bool stroke_ = false;
+    /// The stroke is the Select tool's Brush, not Paint's.
+    bool strokeSelecting_ = false;
     bool strokeFirst_ = true;
     u32 strokeMesh_ = ~0u;
     Vector3f strokeAt_{0, 0, 0};
@@ -542,6 +632,32 @@ private:
     std::vector<Vector3f> brushNormals_;
     u32 brushNormalsMesh_ = ~0u;
     u32 brushNormalsKey_ = ~0u;
+
+    /// The radial control (BeginRadial): 0 off, 1 radius, 2 strength; where it
+    /// began, and the value it puts back on a cancel.
+    u8 radial_ = 0;
+    ImVec2 radialAt_{0.0f, 0.0f};
+    f32 radialBefore_ = 0.0f;
+    /// Run it for this frame; true while it owns the mouse.
+    bool RunRadial(edit::EditSession& session);
+    /// The bone a panel row previews this frame, or none (PreviewBone).
+    u32 previewBone_ = ::whiteout::models::wem::kInvalidNode;
+    bool showUnpaired_ = false;
+
+    // ---- Asking before destroying (UX §9) ----
+    edit::SkinAsk ask_;
+    edit::SkinAskCommand askCommand_ = edit::SkinAskCommand::Count;
+    const char* askMethodKey_ = nullptr;
+    /// What a yes runs, and the document it was asked about: a question left
+    /// up across a tab switch answers nothing.
+    std::function<void()> askRun_;
+    u64 askSerial_ = 0;
+    bool askRequested_ = false;
+    bool askDontAgain_ = false;
+    /// Set while a yes runs the command again, so it does not ask twice.
+    bool bypassAsk_ = false;
+    /// "Don't ask again", per question, until the viewer closes (Q5).
+    std::array<bool, static_cast<usize>(edit::SkinAskCommand::Count)> askSilenced_{};
 
     // ---- Copy and Paste (§7.4) ----
     edit::SkinClipboard clipboard_;

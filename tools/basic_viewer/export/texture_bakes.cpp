@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <span>
 #include <tuple>
 
@@ -42,6 +43,33 @@ std::optional<Vector4f> MeanRgba(io::IContentProvider& provider, const wem::Text
     return Vector4f{mean(0), mean(1), mean(2), mean(3)};
 }
 
+std::array<f32, 4> SampleBilinear(const tx::Texture& image, Vector2f uv, bool wrapU, bool wrapV) {
+    const i32 w = static_cast<i32>(image.width());
+    const i32 h = static_cast<i32>(image.height());
+    const std::span<const u8> px = image.mipData(0);
+    const f32 x = uv.x * static_cast<f32>(w) - 0.5f;
+    const f32 y = uv.y * static_cast<f32>(h) - 0.5f;
+    const i32 x0 = static_cast<i32>(std::floor(x));
+    const i32 y0 = static_cast<i32>(std::floor(y));
+    const f32 fx = x - static_cast<f32>(x0);
+    const f32 fy = y - static_cast<f32>(y0);
+    const auto texel = [&](i32 tx, i32 ty) {
+        tx = wrapU ? ((tx % w) + w) % w : std::clamp(tx, 0, w - 1);
+        ty = wrapV ? ((ty % h) + h) % h : std::clamp(ty, 0, h - 1);
+        return px.data() + (static_cast<std::size_t>(ty) * w + tx) * 4;
+    };
+    const u8* a = texel(x0, y0);
+    const u8* b = texel(x0 + 1, y0);
+    const u8* c = texel(x0, y0 + 1);
+    const u8* d = texel(x0 + 1, y0 + 1);
+    std::array<f32, 4> out{};
+    for (int k = 0; k < 4; ++k) {
+        out[k] = ((a[k] * (1 - fx) + b[k] * fx) * (1 - fy) + (c[k] * (1 - fx) + d[k] * fx) * fy) /
+                 255.0f;
+    }
+    return out;
+}
+
 std::string BakeStem(const wem::Document& document, u32 index) {
     std::string stem = document.textures[index].path;
     if (!stem.empty())
@@ -56,6 +84,12 @@ std::string BakeStem(const wem::Document& document, u32 index) {
 
 u32 AddBakedTexture(wem::Document& document, std::map<u32, BakedTexture>& baked, std::string path,
                     tx::Texture pixels, const BakedChannels& channels) {
+    return AddBakedTexture(document, baked, std::move(path),
+                           BakedTexture(std::move(pixels), tx::PixelFormat::BC3, channels));
+}
+
+u32 AddBakedTexture(wem::Document& document, std::map<u32, BakedTexture>& baked, std::string path,
+                    BakedTexture bake) {
     // Two bakes of one source (a base folded with two env maps) must not share
     // a file: the second write would replace the first.
     const auto taken = [&](const std::string& name) {
@@ -74,7 +108,7 @@ u32 AddBakedTexture(wem::Document& document, std::map<u32, BakedTexture>& baked,
     ref.path = std::move(path);
     ref.key = wem::TexturePath{ref.path};
     document.textures.push_back(std::move(ref));
-    baked.insert_or_assign(index, BakedTexture(std::move(pixels), tx::PixelFormat::BC3, channels));
+    baked.insert_or_assign(index, std::move(bake));
     return index;
 }
 

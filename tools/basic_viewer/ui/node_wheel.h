@@ -10,7 +10,8 @@
 // rearranged itself under the pointer because a command emptied the selection
 // would be a menu nobody can aim at.
 //
-// The drawing is `tools::imgui_wheel`'s and the commands are
+// The drawing is `tools::imgui_wheel`'s, the popup's mechanics
+// `ui/wheel_popup`'s (shared with the Skin wheel) and the commands are
 // `edit::node_commands`' — this file is the wiring: when it opens, what goes in
 // each sector for this workspace, and what a chosen sector runs.
 //
@@ -27,6 +28,7 @@
 #include "edit/node_edits.h"
 #include "edit/wheel_commands.h"
 #include "imgui_wheel.h"
+#include "ui/wheel_popup.h"
 #include "whiteout/flakes/types.h"
 
 #include <array>
@@ -59,7 +61,7 @@ public:
     /// (EDIT_MODE_DESIGN.md §7.1) and is what makes the dismissing click land
     /// on nothing.
     bool IsOpen() const {
-        return open_;
+        return popup_.IsOpen();
     }
 
     /// What the frame would look like if the hovered item fired (§11.4), or
@@ -141,10 +143,8 @@ private:
     /// Set Key's refusal, worded as the gizmo words it. A string the item's
     /// `note` can point into for the length of the draw.
     std::string setKeyNote_;
-    bool open_ = false;
+    WheelPopup popup_{"##nodewheel"};
     Ring ring_ = Ring::Selection;
-    Submenu submenu_ = Submenu::None;
-    ImVec2 centre_{0, 0};
     /// The buffer the wheel was opened on, so one opened on one document tab
     /// cannot fire on the next one's tree.
     const edit::EditSession* session_ = nullptr;

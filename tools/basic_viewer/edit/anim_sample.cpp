@@ -635,17 +635,18 @@ TrackRests RestsOf(const wem::Document& document, u32 model, const wem::TrackTar
                 return none;
             }
         }
-        // A PopcornFX emitter's every track falls back to its static field,
-        // keyed elsewhere or not (`MdxModelAdapter`'s corn state).
+        // A PopcornFX emitter (`SetPopcornValues`): its multipliers play the
+        // static unkeyed and 1 keyed elsewhere, its colour the static or
+        // black, and its alpha 1 either way — the static alpha is never read.
         if (const auto* corn = std::get_if<wem::Wc3CornEmitterPayload>(&node.payload)) {
             switch (channel) {
             case Channel::Color:
-                return Same(AsType(type, 0.0f, corn->color));
+                return Pair(AsType(type, 0.0f, corn->color), AsType(type, 0.0f));
             case Channel::Alpha:
-                return Same(AsType(type, corn->alpha));
+                return Same(AsType(type, 1.0f));
             case Channel::EmitterProperty:
                 if (const std::optional<f32> value = EmitterStatic(node, target.sub))
-                    return Same(AsType(type, *value));
+                    return Pair(AsType(type, *value), AsType(type, 1.0f));
                 return none;
             default:
                 return none;

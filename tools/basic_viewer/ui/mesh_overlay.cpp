@@ -7,6 +7,7 @@
 #include "edit/edit_session.h"
 #include "edit/edit_space.h"
 #include "edit/mesh_pick.h"
+#include "edit/select_combine.h"
 #include "renderer/camera.h"
 #include "renderer/model/model_instance.h"
 #include "renderer/render_service.h"
@@ -166,11 +167,12 @@ void MeshOverlay::Interact(edit::EditSession& session, bool blocked) {
         const std::vector<u32> caught =
             edit::PickMeshesInRect(model, toRender, camera_.viewProj, Vector2f{a.x, b.y},
                                    Vector2f{b.x, a.y}, pickable_);
-        if (!io.KeyCtrl)
-            picks.Clear();
-        picks.AddAll(caught);
+        // The editor's one selection rule (EDIT_MODE_SKIN_UX_DESIGN.md §5.1):
+        // Shift or Ctrl adds, both take away.
+        const edit::SelectCombine combine =
+            edit::CombineOf(io.KeyCtrl, io.KeyShift, edit::SelectGesture::Drag);
         // The first caught in index order is the primary, as Nodes' marquee does.
-        if (!caught.empty())
+        if (edit::CombineInto(picks, combine, caught))
             picks.Add(caught.front());
         return;
     }
@@ -179,7 +181,9 @@ void MeshOverlay::Interact(edit::EditSession& session, bool blocked) {
             picks.Clear();
         return;
     }
-    if (io.KeyCtrl)
+    if (io.KeyCtrl && io.KeyShift)
+        picks.Remove(hovered_);
+    else if (io.KeyCtrl)
         picks.Toggle(hovered_);
     else if (io.KeyShift)
         picks.Add(hovered_);

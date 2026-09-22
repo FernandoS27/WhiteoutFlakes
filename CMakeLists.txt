@@ -1873,6 +1873,7 @@ add_library(WhiteoutFlakesConvert STATIC
     tools/basic_viewer/export/texture_bakes.cpp
     tools/basic_viewer/export/card_atlas.cpp
     tools/basic_viewer/export/effect_card_bake.cpp
+    tools/basic_viewer/export/multitex_particle_bake.cpp
     # "Export to MDX": a foreign model converted THROUGH WEM into Warcraft III.
     tools/basic_viewer/export/mdx_export.cpp
     # "Export to M3": the same crossing pointed at StarCraft II.
@@ -1971,6 +1972,11 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/basic_viewer/edit/skin_brush.cpp
     tools/basic_viewer/edit/skin_pose.cpp
     tools/basic_viewer/edit/skin_view.cpp
+    # The bone palette as rows, and where the arrow keys walk
+    # (EDIT_MODE_SKIN_UX_DESIGN.md §6).
+    tools/basic_viewer/edit/skin_bone_tree.cpp
+    # The Skin wheel's rings, device-free (EDIT_MODE_SKIN_UX_DESIGN.md §4).
+    tools/basic_viewer/edit/skin_wheel_commands.cpp
     # The Animations workspace (EDIT_MODE_ANIMATIONS_DESIGN.md): a model's
     # clips and the keys in them.
     tools/basic_viewer/edit/anim_edits.cpp
@@ -2013,6 +2019,9 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     # The node wheel (EDIT_MODE_WHEEL_PLAN.md): the quick right click, its two
     # rings, and the commands they run.
     tools/basic_viewer/ui/node_wheel.cpp
+    # The popup both wheels open in: the quick right click, the clamp, the
+    # second ring, Esc and the dismissing clicks (EDIT_MODE_SKIN_UX_DESIGN.md §4.5).
+    tools/basic_viewer/ui/wheel_popup.cpp
     # The Animations workspace: the timeline under the view, its (empty)
     # right-edge panel, and Manage Animations.
     tools/basic_viewer/ui/animation_timeline.cpp
@@ -2030,6 +2039,8 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/basic_viewer/ui/mesh_panel.cpp
     tools/basic_viewer/ui/skin_panel.cpp
     tools/basic_viewer/ui/skin_overlay.cpp
+    tools/basic_viewer/ui/bone_picker.cpp
+    tools/basic_viewer/ui/skin_wheel.cpp
     tools/basic_viewer/ui/pose_strip.cpp
     tools/basic_viewer/ui/profile_panel.cpp
     tools/basic_viewer/ui/live_tint.cpp

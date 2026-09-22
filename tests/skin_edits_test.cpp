@@ -17,6 +17,9 @@
 //      when it was cancelled or the document moved on while it ran.
 //   7. what the review of 2026-09-22 found: a paste, a quantize, an undo and
 //      the pose strip each following what the document now is.
+//   8. what the UX pass added (EDIT_MODE_SKIN_UX_PLAN.md U3): Smooth writes
+//      only the selection and no lock, and Mirror takes its source from a
+//      selection on one side of the plane.
 //
 // Everything is driven through `EditSession`, the way the ribbon drives it.
 
@@ -37,6 +40,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <bit>
 #include <string>
 #include <utility>
 #include <vector>
@@ -1096,4 +1100,154 @@ TEST_CASE("S6 undoing a merge keeps no selection past the survivor's vertices", 
     REQUIRE(count == 4u);
     for (const u32 vertex : f.session.SkinPicks().Of(0).Items())
         CHECK(vertex < count);
+}
+
+// ---- 8. The commands the UX pass added (EDIT_MODE_SKIN_UX_PLAN.md U3) -----------
+
+namespace {
+
+/// One vertex's influences as bytes: bone and the weight's bits, so "kept its
+/// bytes" is exact.
+std::vector<std::pair<u32, u32>> BytesOf(const wem::Mesh& mesh, u32 vertex) {
+    std::vector<std::pair<u32, u32>> out;
+    for (const wem::geom::Influence& influence : mesh.skin.forVertex(vertex))
+        out.emplace_back(influence.bone, std::bit_cast<u32>(influence.weight));
+    return out;
+}
+
+} // namespace
+
+TEST_CASE("U3 Smooth writes the selection only, and never a locked point", "[skin_edits]") {
+    // Mesh 0's quad is wholly bone 0; corner 0 goes to bone 2, so a smooth of
+    // its neighbours has a blend to find. Corners 1 and 3 each touch 0.
+    Fixture f;
+    const wem::geom::Influence toBone2[] = {{kBone2, 1.0f}};
+    edit::WriteVertexInfluences(f.Model().meshes[0], 0, toBone2);
+    // Lock corner 3 first, as its own entry.
+    f.session.SkinPicks().Of(0).SetAll(std::vector<u32>{3});
+    edit::SkinOpRequest lock;
+    lock.op = edit::SkinOp::Lock;
+    REQUIRE_FALSE(f.Run(lock).setup.empty());
+    const wem::Document locked = f.Doc();
+    const auto corner0 = BytesOf(f.Model().meshes[0], 0);
+    const auto corner2 = BytesOf(f.Model().meshes[0], 2);
+    const auto corner3 = BytesOf(f.Model().meshes[0], 3);
+
+    f.session.SkinPicks().Of(0).SetAll(std::vector<u32>{1, 3});
+    const usize before = f.session.JournalSize();
+    edit::SkinOpRequest smooth;
+    smooth.op = edit::SkinOp::Smooth;
+    const edit::SkinRun run = f.Run(smooth);
+    CHECK(f.session.JournalSize() == before + 1);
+
+    // Corner 1 took some of bone 2 from the ring around it.
+    const f32 blended = WeightOn(f.Model().meshes[0], 1, kBone2);
+    CHECK(blended > 0.0f);
+    CHECK(blended < 1.0f);
+    // Corner 3 is locked, and corners 0 and 2 were not selected: each keeps
+    // its bytes, though the smooth READ them.
+    CHECK(BytesOf(f.Model().meshes[0], 3) == corner3);
+    CHECK(BytesOf(f.Model().meshes[0], 0) == corner0);
+    CHECK(BytesOf(f.Model().meshes[0], 2) == corner2);
+    // And the other mesh was never in it.
+    REQUIRE(run.edit.meshes.size() == 1u);
+    CHECK(run.edit.meshes[0].mesh == 0u);
+
+    f.session.Undo();
+    CHECK(wem::SameReflected(f.Doc(), locked));
+}
+
+namespace {
+
+/// One mesh across the Warcraft III mirror plane (y = 0): a quad at y -3..-2
+/// bound to bone 0 and its image at y 2..3 bound to bone 1. A mirror map is
+/// per mesh, so the two sides have to be one mesh for it to pair them.
+wem::Document MirroredDocument() {
+    mdx::Model model = MakeMdx();
+    model.geosets.clear();
+    mdx::Geoset geoset;
+    geoset.vertexPositions = {Vector3f{0, -3, 0}, Vector3f{1, -3, 0}, Vector3f{1, -2, 0}, Vector3f{0, -2, 0},
+                              Vector3f{0, 2, 0},  Vector3f{1, 2, 0},  Vector3f{1, 3, 0},  Vector3f{0, 3, 0}};
+    geoset.vertexNormals.assign(8, Vector3f{0, 0, 1});
+    geoset.textureCoordinateSets.push_back(std::vector<Vector2f>(8, Vector2f{0, 0}));
+    geoset.faces = {0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7};
+    geoset.materialId = 0;
+    geoset.matrixIndices = {kBone0, kBone1};
+    geoset.matrixGroups = {1, 1};
+    geoset.vertexGroups = {0, 0, 0, 0, 1, 1, 1, 1};
+    model.geosets.push_back(std::move(geoset));
+    const wem::MdxConverter converter;
+    wem::Result<wem::Document> result = converter.fromMdx(model);
+    REQUIRE(result.ok());
+    return std::move(*result.value);
+}
+
+struct MirrorFixture {
+    wem::Document document = MirroredDocument();
+    std::vector<skinning::PointTable> tables;
+    edit::SkinSelection picks;
+
+    MirrorFixture() {
+        for (const wem::Mesh& mesh : Model().meshes)
+            tables.push_back(skinning::BuildPointTable(mesh));
+        picks.Resize(static_cast<u32>(Model().meshes.size()));
+    }
+    wem::Model& Model() {
+        return document.models[0];
+    }
+    void Select(std::vector<u32> vertices) {
+        picks.Of(0).SetAll(vertices);
+    }
+};
+
+} // namespace
+
+TEST_CASE("U3 Mirror takes its source from a selection on one side", "[skin_edits]") {
+    // The fixed arm is selected; Mirror writes the other one from it, whichever
+    // way the direction points (EDIT_MODE_SKIN_UX_DESIGN.md §5.5).
+    for (const bool positive : {true, false}) {
+        MirrorFixture f;
+        REQUIRE(f.Model().meshes.size() == 1u);
+        f.Select({0, 1, 2, 3}); // the negative side, all bone 0
+        edit::MirrorRequest request;
+        request.positive = positive;
+        const edit::MirrorRun run = edit::MirrorFromSelection(f.Model(), f.picks, f.tables, request);
+        CHECK(run.unmapped == 0u);
+        const wem::Mesh& mesh = f.Model().meshes[0];
+        for (u32 v = 0; v < 4; ++v) {
+            // The source kept its weights...
+            CHECK(WeightOn(mesh, v, kBone0) == Catch::Approx(1.0f));
+            // ...and its image took them.
+            CHECK(WeightOn(mesh, v + 4, kBone0) == Catch::Approx(1.0f));
+            CHECK(WeightOn(mesh, v + 4, kBone1) == Catch::Approx(0.0f));
+        }
+    }
+
+    // What the same selection did before: with "write the negative side", it
+    // was the DESTINATION, and the fixed arm was overwritten from the other.
+    MirrorFixture old;
+    old.Select({0, 1, 2, 3});
+    edit::MirrorSkin(old.Model(), old.picks, old.tables, edit::MirrorRequest{});
+    CHECK(WeightOn(old.Model().meshes[0], 0, kBone1) == Catch::Approx(1.0f));
+}
+
+TEST_CASE("U3 a selection across the plane mirrors as the direction says", "[skin_edits]") {
+    // Both sides selected: no side is the source, so the command is MirrorSkin
+    // exactly as asked, in either direction.
+    for (const bool positive : {true, false}) {
+        CAPTURE(positive);
+        MirrorFixture fromSelection;
+        MirrorFixture asAsked;
+        for (MirrorFixture* f : {&fromSelection, &asAsked})
+            f->Select({0, 1, 2, 3, 4, 5, 6, 7});
+        edit::MirrorRequest request;
+        request.positive = positive;
+        edit::MirrorFromSelection(fromSelection.Model(), fromSelection.picks, fromSelection.tables, request);
+        edit::MirrorSkin(asAsked.Model(), asAsked.picks, asAsked.tables, request);
+        CHECK(wem::SameReflected(fromSelection.document, asAsked.document));
+        // Positive writes the negative side, 0-3, from bone 1's side; the
+        // reverse writes 4-7 from bone 0's.
+        const wem::Mesh& mesh = fromSelection.Model().meshes[0];
+        CHECK(WeightOn(mesh, positive ? 0 : 4, positive ? kBone1 : kBone0) == Catch::Approx(1.0f));
+    }
 }

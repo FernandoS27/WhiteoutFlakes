@@ -182,9 +182,11 @@ private:
     std::vector<CurveKey<T>> keys_;
 };
 
-// Sprite-sheet cell animation. Each segment sweeps an integer cell range,
-// optionally repeating within the segment — wrap-and-repeat semantics, not
-// value interpolation, which is why this is not a ParticleCurve.
+// Sprite-sheet cell animation, in one of two forms. WC3's: each segment sweeps
+// an integer cell range, optionally repeating within the segment —
+// wrap-and-repeat semantics, not value interpolation, which is why this is not
+// a ParticleCurve. WoW's: integer cells keyed in time, which the client
+// interpolates and ROUNDS (`AddKey`).
 struct CellSegment {
     f32 endT = 1.0f;
     i32 start = 0;
@@ -200,15 +202,28 @@ public:
     void AddSegment(f32 endT, i32 start, i32 end, i32 repeat) {
         segments_.push_back({endT, start, end, repeat});
     }
+    /// A WoW key. Read as retail `CParticleEmitter2_InterpolateTrackU16`
+    /// (0x141962440) reads the track: the pair `FindTrackKeys` picks (two keys
+    /// take t as is, three split at the middle key, more search), linear
+    /// between them, rounded to nearest with ties to even (`cvtss2si`), and
+    /// never clamped. `cross::M2CellAt` is the crossing's copy.
+    void AddKey(f32 t, i32 cell) {
+        keyTimes_.push_back(t);
+        keyCells_.push_back(cell);
+    }
     bool Empty() const {
-        return segments_.empty();
+        return segments_.empty() && keyTimes_.empty();
     }
 
     i32 Evaluate(f32 t, u32 hint = 0) const;
 
 private:
+    i32 EvaluateKeys(f32 t) const;
+
     f32 bias_ = 0.0f;
     std::vector<CellSegment> segments_;
+    std::vector<f32> keyTimes_;
+    std::vector<i32> keyCells_;
 };
 
 struct LifetimeCurves {

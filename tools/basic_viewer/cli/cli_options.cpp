@@ -139,6 +139,9 @@ constexpr std::array kOptions = {
             o.uiShot.drag = UiShotDrag{{Float(v[0]), Float(v[1])}, {Float(v[2]), Float(v[3])}};
             return Status{};
         }},
+    Option{"--ui-shot-lang", "", "s", Group::Viewer, "<code>",
+        "--ui-shot: the UI language for this shot (de, fr, ja...), whatever the settings say",
+        ROW_STRING(uiShot.language)},
     Option{"--bench", "", "s", Group::Viewer, "<clip>",
         "time a clip's frames in a hidden window and exit", ROW_STRING(bench.clip)},
     Option{"--bench-frames", "", "i", Group::Viewer, "<n>", "frames --bench times (600)",
@@ -179,7 +182,8 @@ constexpr std::array kOptions = {
     Option{"--export-mdx-no-textures", "", "", Group::Conversion, "",
         "do not write the textures beside it", ROW_CLEAR(convert.mdx.textures)},
     Option{"--export-mdx-effect-cards", "", "s", Group::Conversion, "<mode>",
-        "WoW effect cards no layer can draw: flipbook (default) | still | off",
+        "WoW effect cards and multi-texture particles no layer or PRE2 can draw: flipbook "
+        "(default) | still | off",
         [](CliOptions& o, Values v, std::vector<std::string>&) {
             if (v[0] == "flipbook")
                 o.convert.mdx.effectCards = EffectCardBake::Flipbook;

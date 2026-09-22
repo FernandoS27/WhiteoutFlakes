@@ -365,6 +365,21 @@ void FollowPoseNodes(PoseStripState& strip, Through&& through) {
 
 } // namespace
 
+void EditSession::SetPrimaryBone(u32 node) {
+    if (node == primaryBone_)
+        return;
+    // The new primary is not recent, and the one it replaces is listed once,
+    // at the front.
+    std::erase(recentBones_, node);
+    if (primaryBone_ != wem::kInvalidNode) {
+        std::erase(recentBones_, primaryBone_);
+        recentBones_.insert(recentBones_.begin(), primaryBone_);
+    }
+    if (recentBones_.size() > kRecentBones)
+        recentBones_.resize(kRecentBones);
+    primaryBone_ = node;
+}
+
 void EditSession::FollowNodeIndices(const std::vector<u32>& remap) {
     FollowPoseNodes(poseStrip_, [&remap](u32 node) {
         return node < remap.size() ? remap[node] : wem::kInvalidNode;
@@ -374,6 +389,10 @@ void EditSession::FollowNodeIndices(const std::vector<u32>& remap) {
     view_.frozen.Remap(remap);
     if (primaryBone_ != wem::kInvalidNode)
         primaryBone_ = primaryBone_ < remap.size() ? remap[primaryBone_] : wem::kInvalidNode;
+    // The recent bones: renumbered, and a bone that is gone is forgotten.
+    for (u32& bone : recentBones_)
+        bone = bone < remap.size() ? remap[bone] : wem::kInvalidNode;
+    std::erase(recentBones_, wem::kInvalidNode);
 }
 
 void EditSession::PruneNodeIndices(u32 count) {
@@ -384,6 +403,7 @@ void EditSession::PruneNodeIndices(u32 count) {
     view_.frozen.Prune(count);
     if (primaryBone_ != wem::kInvalidNode && primaryBone_ >= count)
         primaryBone_ = wem::kInvalidNode;
+    std::erase_if(recentBones_, [count](u32 bone) { return bone >= count; });
 }
 
 void EditSession::FollowMaterials(const EditStep& step, bool forward) {

@@ -120,10 +120,80 @@ enum class Icon {
     Frozen, ///< A padlock, shackle closed.
     // The Profiles workspace's.
     Profiles, ///< Three sheets stacked over one another, the top one solid: sets, one active.
+    // The Skin workspace's ribbon, panel and wheel (EDIT_MODE_SKIN_UX_DESIGN.md
+    // §3.6). What a click picks:
+    PickPoint,  ///< A triangle with one corner a large dot.
+    PickFace,   ///< A filled triangle between two outlined ones.
+    PickIsland, ///< A filled piece apart from an outlined one: one connected part.
+    PickMesh,   ///< The mesh quad, filled.
+    // What a drag draws:
+    RegionBox,   ///< A dashed rectangle.
+    RegionLasso, ///< A dashed free loop and its tail.
+    RegionBrush, ///< A brush ring over three dots.
+    Visible,     ///< An open eye: what `Hidden` is with the slash taken off.
+    // The selection's commands:
+    SelectAll,    ///< A dashed frame full of dots.
+    SelectNone,   ///< The same frame, empty.
+    SelectInvert, ///< The frame, one half of its diagonal filled.
+    Grow,         ///< A dot and four heads pointing away from it.
+    Shrink,       ///< A dot and four heads pointing at it.
+    Islands,      ///< Two separate filled pieces.
+    ByBone,       ///< A bone with dots round it.
+    MirrorSelect, ///< Dots, and their outlines across a dashed line.
+    Sets,         ///< A sheet with a bookmark hung from its top edge.
+    // The weight commands:
+    Smooth,        ///< A hard step, and the ramp that softens it.
+    RemoveBone,    ///< A bone and a minus.
+    ReplaceBone,   ///< Two bones and an arrow from one to the other.
+    MirrorWeights, ///< A solid wedge and its outline across a dashed line.
+    Soften,        ///< Two blocks joined by fading rungs.
+    Prune,         ///< Three bars, the smallest struck through.
+    Limit,         ///< Five bars, the fifth faint.
+    Unify,         ///< Two dots drawn into one.
+    NewPart,       ///< A bone and a plus.
+    LockPoints,    ///< A padlock over dots.
+    UnlockPoints,  ///< An open padlock over dots.
+    Unlocked,      ///< A padlock, shackle open.
+    // Generate's:
+    Paste,        ///< A clipboard.
+    PasteNearest, ///< A clipboard and a target.
+    Transfer,     ///< An arrow from one outline into another.
+    ToLods,       ///< Three triangles, each smaller than the last.
+    Heat,         ///< A flame.
+    Geodesic,     ///< A grid of cells, a band of them filled.
+    // The brush's modes and options:
+    BrushAdd,        ///< The brush ring with a plus.
+    BrushSubtract,   ///< ... a minus.
+    BrushSet,        ///< ... an equals sign.
+    BrushSmooth,     ///< ... a wave.
+    BrushSharpen,    ///< ... a peak.
+    Symmetry,        ///< Two outlines alike across a dashed line.
+    FrontFaces,      ///< A face and the normal standing off it.
+    Through,         ///< A ring cutting two layers.
+    FalloffSmooth,   ///< A bell.
+    FalloffLinear,   ///< A tent.
+    FalloffConstant, ///< A box.
+    // The weight views:
+    ViewBone,       ///< A ramp bar filling from faint to full.
+    ViewInfluences, ///< Three overlapping discs of different weight.
+    ViewCount,      ///< Columns of one, two, three and four dots.
+    ViewProblems,   ///< A warning triangle.
+    ViewStretch,    ///< Two heads pulling apart between two bars.
+    // The pose strip's and the wheel's:
+    Stress,    ///< A lightning bolt.
+    BonesHere, ///< A bone, and a pointer under it.
+    SetWeight, ///< A bar filled to a level, a mark over the level.
+    Cross,     ///< An x: take this away.
 };
 
 /// @p size is the box the glyph is drawn to fit, centred on @p centre.
 void DrawIcon(ImDrawList* dl, Icon icon, ImVec2 centre, f32 size, ImU32 col);
+
+/// How many `Icon` values there are, and each one's enumerator as text — for
+/// the `icons` capture, which draws every glyph under its name so the set is
+/// reviewed as one picture. Debug text: ASCII, and never translated.
+i32 IconCount();
+const char* IconDebugName(Icon icon);
 
 /// A real image to draw where a glyph would go — a host's own icon, which no
 /// drawn approximation of it beats. Left invalid, the glyph is drawn instead.
@@ -222,6 +292,11 @@ void RibbonGroup(const char* caption, Icon icon, const std::function<void()>& bo
 /// Re-requested every frame, as the ribbon's other held popups are.
 void HoldGroupOpen(const char* caption);
 
+/// The caption of the first group the last frame's ribbon collapsed, or empty
+/// when every group was drawn open. What `--ui-shot` logs, so "which groups fit
+/// at 1280" is an assertion rather than a look.
+const char* RibbonCollapsedFrom();
+
 /// A large button: the icon over the label, the group's full height. @p active
 /// holds it in its pressed colour (a button that toggles a window).
 bool RibbonButton(const char* id, Icon icon, const char* label, bool enabled = true, bool active = false);
@@ -237,6 +312,36 @@ bool RibbonSmallButton(const char* id, Icon icon, const char* label, bool enable
                        bool active = false, f32 width = 0.0f);
 /// The width a column of RibbonSmallButtons needs for @p labels.
 f32 RibbonSmallButtonWidth(const char* const* labels, i32 count);
+
+/// What a button that also has a menu reports this frame.
+enum class RibbonPress : u8 { None, Main, Menu };
+
+/// A frame-height square wearing one glyph and no word: for a group dense
+/// enough that a label per command would not fit the strip, and in every
+/// language the same width. Lined up three to a column inside
+/// BeginRibbonRows, with `ImGui::SameLine(0, RibbonIconGap())` between cells.
+///
+/// @p tip is the command's name and key. It is drawn as the tooltip whether or
+/// not the button is enabled — a glyph is only a command when its words are a
+/// hover away — and null leaves the tooltip to the caller (a refusal, say).
+///
+/// @p menu widens the button by a ▾ zone that opens the command's options: a
+/// click there, or a right click anywhere on it, answers Menu, and a click on
+/// the glyph answers Main. The anchor for the menu is ItemPopupAnchor(), as for
+/// every ribbon button.
+RibbonPress RibbonIconButton(const char* id, Icon icon, const char* tip, bool enabled = true,
+                             bool active = false, bool menu = false);
+/// Where the last RibbonIconButton was, for the popup its ▾ opens. Read this
+/// rather than ItemPopupAnchor: the button draws its own tooltip after itself,
+/// and ImGui's last item is then the tooltip's.
+PopupAnchor RibbonIconAnchor();
+/// The gap between two RibbonIconButtons in a row: tighter than ItemSpacing,
+/// which is sized for words.
+f32 RibbonIconGap();
+/// A large button whose upper part runs the command and whose label band,
+/// carrying a ▾, opens its variants — Office's split button, for a command
+/// with one obvious default and a few alternatives.
+RibbonPress RibbonSplitButton(const char* id, Icon icon, const char* label, bool enabled = true);
 
 /// A stack of @p rows small controls inside a group, centred against the large
 /// buttons beside them. @p labelWidth is the column the controls start at, so

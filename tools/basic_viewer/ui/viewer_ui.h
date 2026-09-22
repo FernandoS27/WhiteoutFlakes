@@ -26,6 +26,7 @@
 #include "ui/node_overlay.h"
 #include "ui/create_key_dialog.h"
 #include "ui/node_wheel.h"
+#include "ui/skin_wheel.h"
 #include "ui/node_panel.h"
 #include "ui/open_dialog.h"
 #include "ui/settings_window.h"
@@ -34,6 +35,7 @@
 #include "ui/viewport_menu.h"
 
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace whiteout::flakes {
@@ -85,6 +87,12 @@ public:
     /// did something, so the harness settles again before capturing.
     bool EditAfterSettleForShot(std::string_view panel);
 
+    /// The pose strip's last control's right edge and the strip's width, for
+    /// the harness's fit line (EDIT_MODE_SKIN_UX_PLAN.md G-U6).
+    std::pair<f32, f32> PoseStripFitForShot() const {
+        return poseStrip_.Fit();
+    }
+
     /// §7.1: whether the node editor owns the left mouse button. The orbit
     /// camera stands down for it exactly as it does for ImGui.
     bool EditorWantsMouse() const {
@@ -125,6 +133,9 @@ private:
     bool EditSkinAfterSettleForShot(std::string_view panel);
     /// The Profiles workspace's shots.
     bool OpenProfilesForShot(std::string_view panel);
+    /// `--ui-shot-panel icons`: every ribbon glyph under its name, over
+    /// everything else (EDIT_MODE_SKIN_UX_PLAN.md G-U0).
+    void BuildIconSheet();
 
     // Declaration order is construction order: each panel takes the ones above it.
     UiContext ctx_;
@@ -164,6 +175,10 @@ private:
     /// view. After the overlay, whose own right click — Create's cancel,
     /// Link's pick — comes first (§1).
     NodeWheel nodeWheel_;
+    /// The Skin wheel (EDIT_MODE_SKIN_UX_DESIGN.md §4): the same quick right
+    /// click in the Skin workspace. After the skin overlay, whose own claims on
+    /// the button -- a stroke, the radial control, New Part -- come first.
+    SkinWheel skinWheel_;
     CreateKeyDialog createKey_;
     /// The Materials workspace's right-edge panel, in the inspector's frame.
     MaterialPanel materialPanel_;
@@ -185,6 +200,8 @@ private:
     /// only what it turned on — the viewport menu latches the same bit, and a
     /// latch has to outlive a stray press of `Q` (§6).
     bool isolateByKey_ = false;
+    /// The `icons` shot is up: BuildFrame draws the glyph sheet last.
+    bool iconSheet_ = false;
     Closing closing_ = Closing::None;
     /// The tab the prompt is asking about.
     i32 closingTab_ = -1;

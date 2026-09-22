@@ -11,6 +11,7 @@
 #include "edit/anim_chain.h"
 #include "edit/node_commands.h"
 #include "edit/profile_edits.h"
+#include "edit/skin_bone_tree.h"
 #include "imgui_ribbon.h"
 #include "imgui_viewcube.h"
 #include "io/wem/wem_profiles.h"
@@ -62,6 +63,7 @@ ViewerUI::ViewerUI(ViewerApp& app)
       nodeInspector_(ctx_, nodeOverlay_),
       nodeList_(ctx_),
       nodeWheel_(ctx_, nodeOverlay_, nodeList_, animationTimeline_),
+      skinWheel_(ctx_, skinOverlay_),
       createKey_(ctx_, nodeOverlay_),
       materialPanel_(ctx_),
       animationPanel_(ctx_, keyProperties_, curveEditor_),
@@ -137,7 +139,12 @@ void ViewerUI::BuildFrame() {
     // And after it, for the same reason: the skin overlay writes element states
     // and the weight view (EDIT_MODE_SKIN_DESIGN.md §2.6).
     skinOverlay_.Build();
+    // Last in the Skin workspace's right-button queue, as the node wheel is in
+    // Nodes: it reads the overlay's stroke, radial and New Part this frame.
+    skinWheel_.Build();
     BuildUnsavedModal();
+    if (iconSheet_)
+        BuildIconSheet();
     // Last, so it lands over everything else — the point of a modal for work the
     // rest of the UI cannot usefully be clicked during.
     tools::DrawProgressModal(app.Tasks());
@@ -338,6 +345,11 @@ void ViewerUI::HandleShortcuts() {
     // eyedropper — Alt is the camera's, so the key is I, not it.
     const bool skinning = editing && state.workspace == Workspace::Skin;
     if (skinning && !io.KeyCtrl && io.KeyShift) {
+        // Shift+F: drag the brush's strength (UX §10).
+        if (ImGui::IsKeyPressed(ImGuiKey_F, false)) {
+            skinOverlay_.BeginRadial(/*strength=*/true);
+            return;
+        }
         edit::BrushState& brush = session->SkinTools().brush;
         if (ImGui::IsKeyPressed(ImGuiKey_LeftBracket, true)) {
             brush.strength = std::clamp(brush.strength - 0.05f, 0.0f, 1.0f);
@@ -355,6 +367,36 @@ void ViewerUI::HandleShortcuts() {
             skinOverlay_.HideSelected();
         return;
     }
+    // The arrows walk the primary bone through the Bones — up the parent, down
+    // the first child, across the siblings — so a chain is worked joint by
+    // joint with two keys a joint (EDIT_MODE_SKIN_UX_DESIGN.md §6.2). Claimed
+    // every frame, as Nodes' pick-walk claims them, so ImGui's navigation does
+    // not move first; a popup keeps them.
+    if (skinning && !io.KeyCtrl && !io.KeyShift &&
+        !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel)) {
+        static const ImGuiID kBoneWalkOwner = ImHashStr("##skinBoneWalk");
+        constexpr std::pair<ImGuiKey, edit::BoneStep> kSteps[] = {
+            {ImGuiKey_UpArrow, edit::BoneStep::Parent},
+            {ImGuiKey_DownArrow, edit::BoneStep::Child},
+            {ImGuiKey_LeftArrow, edit::BoneStep::Previous},
+            {ImGuiKey_RightArrow, edit::BoneStep::Next},
+        };
+        for (const auto& [key, step] : kSteps)
+            ImGui::SetKeyOwner(key, kBoneWalkOwner);
+        for (const auto& [key, step] : kSteps) {
+            if (ImGui::IsKeyPressed(key, true)) {
+                const wem::NodeTree& tree = session->Document().models[session->ModelIndex()].nodes;
+                session->SetPrimaryBone(edit::WalkBone(tree, session->PrimaryBone(), step));
+                return;
+            }
+        }
+        // X: back to the bone before this one — the joint painter's key.
+        if (ImGui::IsKeyPressed(ImGuiKey_X, false)) {
+            if (!session->RecentBones().empty())
+                session->SetPrimaryBone(session->RecentBones().front());
+            return;
+        }
+    }
     if (skinning && !io.KeyCtrl && !io.KeyShift) {
         // Esc drops whatever is in flight: here, the click New Part is waiting
         // for (§2.4, §9.2).
@@ -368,6 +410,11 @@ void ViewerUI::HandleShortcuts() {
         }
         if (ImGui::IsKeyPressed(ImGuiKey_I, false)) {
             skinOverlay_.Eyedropper();
+            return;
+        }
+        // F: drag the brush's radius, Blender's radial control (UX §10).
+        if (ImGui::IsKeyPressed(ImGuiKey_F, false) && !skinOverlay_.RadialActive()) {
+            skinOverlay_.BeginRadial(/*strength=*/false);
             return;
         }
         // The tools (§2.4): Q select, B brush, V envelopes, T pose.
@@ -387,6 +434,14 @@ void ViewerUI::HandleShortcuts() {
         if (ImGui::IsKeyPressed(ImGuiKey_T, false)) {
             tools.tool = edit::SkinTool::Pose;
             return;
+        }
+        // 1 to 4: what a click picks, 3ds Max's sub-object keys (UX §5.3).
+        constexpr ImGuiKey kPickKeys[4] = {ImGuiKey_1, ImGuiKey_2, ImGuiKey_3, ImGuiKey_4};
+        for (u8 mode = 0; mode < 4; ++mode) {
+            if (ImGui::IsKeyPressed(kPickKeys[mode], false)) {
+                session->SkinView().mode = mode;
+                return;
+            }
         }
         // The brush's radius and strength (§2.4): [ and ] by 15 %, and with
         // Shift the strength by 0.05, in the panel's own ranges.
@@ -442,6 +497,19 @@ void ViewerUI::HandleShortcuts() {
             skinOverlay_.ShowAll();
             return;
         }
+        // All, None, Invert: 3ds Max's keys (UX §5.3).
+        if (ImGui::IsKeyPressed(ImGuiKey_A, false)) {
+            skinOverlay_.SelectAll();
+            return;
+        }
+        if (ImGui::IsKeyPressed(ImGuiKey_D, false)) {
+            skinOverlay_.SelectNone();
+            return;
+        }
+        if (ImGui::IsKeyPressed(ImGuiKey_I, false)) {
+            skinOverlay_.SelectInvert();
+            return;
+        }
         // Grow and Shrink, one ring of the welded adjacency each (§3.3).
         if (ImGui::IsKeyPressed(ImGuiKey_PageUp, false)) {
             skinOverlay_.Grow();
@@ -471,6 +539,34 @@ void ViewerUI::HandleShortcuts() {
     } else if (ImGui::IsKeyPressed(ImGuiKey_Y, false)) {
         skinOverlay_.SettleLive();
         session->Redo();
+    }
+}
+
+// Every glyph at the size a glyph-only ribbon button draws it, on that button's
+// ground, and at twice that, with its enumerator under it: the whole set as one
+// picture, so a glyph that reads as another is caught before it is wired. On
+// the foreground list, over every window, since it is the only thing the shot
+// is of.
+void ViewerUI::BuildIconSheet() {
+    const ImGuiViewport* vp = ImGui::GetMainViewport();
+    ImDrawList* dl = ImGui::GetForegroundDrawList();
+    dl->AddRectFilled(vp->Pos, ImVec2(vp->Pos.x + vp->Size.x, vp->Pos.y + vp->Size.y),
+                      ImGui::GetColorU32(ImGuiCol_WindowBg));
+    const f32 fh = ImGui::GetFrameHeight();
+    const f32 cellW = std::floor(fh * 5.5f);
+    const f32 cellH = std::floor(fh * 2.0f + ImGui::GetTextLineHeight() + 3.0f);
+    const i32 columns = std::max(1, static_cast<i32>((vp->Size.x - 16.0f) / cellW));
+    const ImU32 ink = ImGui::GetColorU32(ImGuiCol_Text);
+    for (i32 i = 0; i < ui::IconCount(); ++i) {
+        const ui::Icon icon = static_cast<ui::Icon>(i);
+        const ImVec2 at(vp->Pos.x + 8.0f + static_cast<f32>(i % columns) * cellW,
+                        vp->Pos.y + 8.0f + static_cast<f32>(i / columns) * cellH);
+        dl->AddRectFilled(at, ImVec2(at.x + fh, at.y + fh), ImGui::GetColorU32(ImGuiCol_MenuBarBg));
+        ui::DrawIcon(dl, icon, ImVec2(std::floor(at.x + fh * 0.5f), std::floor(at.y + fh * 0.5f)),
+                     std::floor(fh * 0.95f), ink);
+        ui::DrawIcon(dl, icon, ImVec2(at.x + fh * 2.2f, at.y + fh), std::floor(fh * 1.9f), ink);
+        dl->AddText(ImVec2(at.x, at.y + fh * 1.95f), ImGui::GetColorU32(ImGuiCol_TextDisabled),
+                    ui::IconDebugName(icon));
     }
 }
 
@@ -619,6 +715,10 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
     };
 
     ViewerApp& app = ctx_.app;
+    if (panel == "icons") {
+        iconSheet_ = true;
+        return true;
+    }
     if (panel == "main")
         return true;
     // File is the rail's tile rather than a menu on the strip, so it is a popup
@@ -1367,7 +1467,14 @@ bool ViewerUI::OpenMeshForShot(std::string_view panel) {
 //                          in the scene, its four handles, and the panel's
 //                          radii, falloff and presets;
 //   edit-skin-brush        the Paint tool up, with the Brush section;
-//   edit-skin-classic      the panel's Classic section on a document that
+//   edit-skin-radial       the same, with F's radial control up at
+//                          `--ui-shot-pointer` (UX §10);
+//   edit-skin-wheel        the Skin wheel held open over edit-skin's selection:
+//                          the Selection ring (UX §4.2); `-wheel-empty` the
+//                          Empty ring, `-wheel-paint` the Paint ring, and
+//                          `-wheel-bones` Bones Here from the point under
+//                          `--ui-shot-pointer` (UX §4.3);
+//   edit-skin-classic     the panel's Classic section on a document that
 //                          carries the classic profile (§12.6);
 //   edit-skin-written-classic  the same, with Weights ▸ Written as ▸ Classic,
 //                          so the viewport and the views show the classic file;
@@ -1417,6 +1524,12 @@ bool ViewerUI::EditSkinAfterSettleForShot(std::string_view panel) {
     if (panel == "edit-skin-heat" || panel == "edit-skin-geodesic") {
         app.Service().SetActiveScene(app.Documents().ActiveScene());
         return app.Edit().Apply();
+    }
+    // F's radial control, begun as the key begins it: at wherever the pointer
+    // stands, which is `--ui-shot-pointer` by now.
+    if (panel == "edit-skin-radial") {
+        skinOverlay_.BeginRadial(/*strength=*/false);
+        return true;
     }
     const bool undo = panel == "edit-skin-undone";
     if (!undo && panel != "edit-skin-live")
@@ -1517,8 +1630,9 @@ bool ViewerUI::OpenSkinForShot(std::string_view panel) {
     // `edit-skin` shows the workspace as it OPENS, x-ray rig and all (§2.5).
     // The four view shots are about the weight picture, so they put the rig
     // away — a state the viewport menu reaches, and the only way the colours
-    // can be judged on a rig of a hundred bones.
-    if (panel != "edit-skin") {
+    // can be judged on a rig of a hundred bones. `edit-skin-wheel` is the
+    // workspace as it opens too, with the ring over it.
+    if (panel != "edit-skin" && panel != "edit-skin-wheel") {
         session->View().depth = edit::SkeletonDepth::Occlude;
         session->View().showBones = false;
         // And they frame the model: a shot of a weight picture is no use at
@@ -1637,10 +1751,10 @@ bool ViewerUI::OpenSkinForShot(std::string_view panel) {
         session->View().depth = edit::SkeletonDepth::Always;
         return true;
     }
-    if (panel == "edit-skin-brush") {
+    if (panel == "edit-skin-brush" || panel == "edit-skin-radial") {
         // The Paint tool up, with a bone to paint: the Brush section is what
         // the shot is of, since the ring itself follows a pointer the harness
-        // does not have (§7.1).
+        // does not have (§7.1). `-radial` raises F's control after the settle.
         if (best != wem::kInvalidNode)
             session->SetPrimaryBone(best);
         session->SkinTools().tool = edit::SkinTool::Paint;
@@ -1662,6 +1776,8 @@ bool ViewerUI::OpenSkinForShot(std::string_view panel) {
         // live skin.
         view.view = static_cast<u32>(renderer::core::WeightViewMode::Count);
         skinOverlay_.SelectNone();
+        // The run is the subject here, not the question it would ask first.
+        skinOverlay_.SilenceAsksForShot();
         skinOverlay_.RigidPerIsland(false);
         // `-applied` rebuilds, which is the way to tell a geoset the live skin
         // REFUSED (its new bone is outside the spawned palette, §11.6) from a
@@ -1677,8 +1793,16 @@ bool ViewerUI::OpenSkinForShot(std::string_view panel) {
         // rebuilt model, not the part of the answer the live skin could send.
         view.view = static_cast<u32>(renderer::core::WeightViewMode::Influences);
         skinOverlay_.SelectNone();
+        skinOverlay_.SilenceAsksForShot();
         skinOverlay_.Generate(panel == "edit-skin-heat" ? edit::SkinGenerator::Heat
                                                         : edit::SkinGenerator::Geodesic);
+        return true;
+    }
+    if (panel == "edit-skin-ask") {
+        // Heat asked for with nothing selected, on a model that has weights:
+        // UX §9's question, which is the one thing this shot is of.
+        skinOverlay_.SelectNone();
+        skinOverlay_.Generate(edit::SkinGenerator::Heat);
         return true;
     }
     if (panel == "edit-skin-sd-group") {
@@ -1695,6 +1819,19 @@ bool ViewerUI::OpenSkinForShot(std::string_view panel) {
             break;
         }
         return true;
+    }
+
+    if (panel.rfind("edit-skin-wheel", 0) == 0) {
+        // The Skin wheel held open (UX §4). Which ring follows the tool and the
+        // selection, as a right click's does: `-wheel` takes edit-skin's own
+        // selection below, and the rest select nothing. `-bones` opens Bones
+        // Here from the point under `--ui-shot-pointer`.
+        if (panel == "edit-skin-wheel-paint")
+            session->SkinTools().tool = edit::SkinTool::Paint;
+        skinWheel_.HoldOpenForShot(panel == "edit-skin-wheel-bones" ? edit::SkinSubmenu::BonesHere
+                                                                    : edit::SkinSubmenu::None);
+        if (panel != "edit-skin-wheel")
+            return true;
     }
 
     // `edit-skin` itself: the Bone view, with the points that bone moves most

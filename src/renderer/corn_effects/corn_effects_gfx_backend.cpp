@@ -513,7 +513,7 @@ void CornEffectsGfxBackend::submit(std::span<const ::whiteout::cornflakes::Rende
             static constexpr u32 kCapsuleIdx[12] = {0, 1, 2, 2, 3, 0, 3, 4, 0, 1, 5, 2};
 
             const u32 cb = static_cast<u32>(verts.size());
-            const Vector4f cpivot = {pos.x, pos.y, pos.z, 1.0f};
+            const Vector4f cpivot = instancePivot_;
             const f32 caprnd = ls.alphaLutSlot != 0 ? ParticleRandom(p, pc.layerValue) : 0.0f;
             for (i32 c = 0; c < 6; ++c) {
                 f32 cu = kCapsuleUV[c][0];
@@ -721,7 +721,7 @@ void CornEffectsGfxBackend::submit(std::span<const ::whiteout::cornflakes::Rende
         }
 
         const u32 b = static_cast<u32>(verts.size());
-        const Vector4f pivot = {pos.x, pos.y, pos.z, 1.0f};
+        const Vector4f pivot = instancePivot_;
         const Vector4f slot5 = {atlasCursor, 0.0f, 0.0f, 0.0f};
         const Vector3f cvp[4] = {c0v, c1v, c2v, c3v};
         const f32 rnd = ls.alphaLutSlot != 0 ? ParticleRandom(p, pc.layerValue) : 0.0f;
@@ -821,9 +821,9 @@ void CornEffectsGfxBackend::SubmitRibbons(
             // carries it per vertex, so the LUT reads the authored curve
             // rather than a synthesised hash.
             cv.random = rv.cursor;
-            // popcornBlendPivot is lerp(pivot.xyz, position, pivot.www), so
-            // w = 1 means "use the vertex position as authored".
-            cv.pivot = {0.0f, 0.0f, 0.0f, 1.0f};
+            // popcornBlendPivot is lerp(pivot.xyz, position, pivot.www): the
+            // instance's draw-time scale about its emitter, as for billboards.
+            cv.pivot = instancePivot_;
             verts.push_back(cv);
         }
 

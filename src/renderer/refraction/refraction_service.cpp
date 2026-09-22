@@ -74,6 +74,18 @@ void SetBlendFor(gfx::BlendDesc& b, particle::FilterMode mode) {
         b.srcAlpha = gfx::BlendFactor::SrcAlpha;
         b.dstAlpha = gfx::BlendFactor::One;
         break;
+    case particle::FilterMode::AddNoAlpha:
+        b.srcColor = gfx::BlendFactor::One;
+        b.dstColor = gfx::BlendFactor::One;
+        b.srcAlpha = gfx::BlendFactor::SrcAlpha;
+        b.dstAlpha = gfx::BlendFactor::One;
+        break;
+    case particle::FilterMode::PremulBlend:
+        b.srcColor = gfx::BlendFactor::One;
+        b.dstColor = gfx::BlendFactor::InvSrcAlpha;
+        b.srcAlpha = gfx::BlendFactor::One;
+        b.dstAlpha = gfx::BlendFactor::InvSrcAlpha;
+        break;
     case particle::FilterMode::Modulate:
         b.srcColor = gfx::BlendFactor::Zero;
         b.dstColor = gfx::BlendFactor::SrcColor;

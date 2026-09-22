@@ -292,6 +292,11 @@ enum class SkinOp : u8 {
     Unify,
     Lock,   ///< A vertex lock over the selection (§6.2).
     Unlock,
+    /// One pass of `skinning::Smooth` over the selection at `value` strength
+    /// (0.5 when unset): the brush's Smooth as a command, reading the ring
+    /// outside the selection and writing only inside it
+    /// (EDIT_MODE_SKIN_UX_DESIGN.md §3.4).
+    Smooth,
 };
 
 /// Why a command is disabled, in the order it is asked. The panel prints the
@@ -366,6 +371,12 @@ struct SkinRun {
 SkinRun RunSkin(wem::Model& model, const SkinSelection& picks,
                 std::span<const wem::skinning::PointTable> points,
                 const SkinOpRequest& request);
+
+/// The Problems section's Fix (EDIT_MODE_SKIN_UX_DESIGN.md §7): the command
+/// that clears @p kind, one `SkinProblem` bit, when it runs over the points
+/// carrying it. Nothing for a kind no weight command clears. @p width is the
+/// drawn profile's influence limit, which Over the limit is measured against.
+std::optional<SkinOpRequest> SkinFixOf(u8 kind, u32 width);
 
 /// Soften (§9.4): the selected band blended from bone A to bone B across it.
 ///
@@ -499,6 +510,16 @@ MirrorRun MirrorSkin(wem::Model& model, const SkinSelection& picks,
                      std::span<const wem::skinning::PointTable> points,
                      const MirrorRequest& request);
 
+/// Mirror with the selection as the SOURCE (EDIT_MODE_SKIN_UX_DESIGN.md §5.5):
+/// select the arm that was fixed, press Mirror, and the other arm is written
+/// from it, whatever @p request's direction says. A selection that lies on one
+/// side of the plane is the source; one that straddles it, lies on it, or is
+/// empty is `MirrorSkin` exactly as asked. Selected points with no mirror are
+/// reported as unmapped, as MirrorSkin reports its own.
+MirrorRun MirrorFromSelection(wem::Model& model, const SkinSelection& picks,
+                              std::span<const wem::skinning::PointTable> points,
+                              const MirrorRequest& request);
+
 /// Save or clear a bone's mirror override (§7.5): one `SkinSetupEdit`, because
 /// `Node::skin.mirror` is the document and follows a removal or a reorder.
 SkinSetupEdit SetMirrorOverride(wem::Model& model, u32 bone, u32 other);
@@ -527,6 +548,40 @@ std::vector<u32> DefaultTransferSources(const wem::Model& model, const SkinSelec
 /// meshes that share its material, or from all of them when none does. One
 /// entry over the whole model.
 TransferRun SkinToLods(wem::Model& model, std::span<const wem::skinning::PointTable> points);
+
+// ---- Asking before destroying (EDIT_MODE_SKIN_UX_DESIGN.md §9) -----------------
+
+/// The commands that can rewrite weights the user did not point at. Every
+/// other command refuses without a selection, so it only ever writes what was
+/// selected, and a brush or an envelope shows its change before it commits.
+enum class SkinAskCommand : u8 {
+    Auto,          ///< A generator with nothing selected: every point of every mesh.
+    MirrorModel,   ///< Mirror with nothing selected: one half written from the other.
+    TransferModel, ///< Transfer with nothing selected: every mesh that is not a source.
+    ToLods,        ///< Every LOD 1+ mesh, from the LOD 0 ones.
+    Quantize,      ///< The selection's classic groups, in a document that also carries Reforged.
+    Count,
+};
+
+/// Whether to ask, and the numbers the question states.
+struct SkinAsk {
+    bool ask = false;
+    u32 points = 0; ///< The points the command would rewrite.
+    u32 meshes = 0; ///< The meshes they are in.
+};
+
+/// §9's rule: ask when the command would rewrite weights on points the user did
+/// not point at, and some of those points carry weights now — so a first skin
+/// on a bare model never asks. No dry run: the scope is counted, and searched
+/// for one influence.
+///
+/// @p mirror decides the half Mirror writes; @p sources are Transfer's source
+/// meshes, which it never writes; @p alsoReforged is whether the document
+/// carries Reforged beside Classic, which is what makes Quantize reach a file
+/// that is not on screen.
+SkinAsk SkinAskOf(SkinAskCommand command, const wem::Model& model, const SkinSelection& picks,
+                  std::span<const wem::skinning::PointTable> points, const MirrorRequest& mirror,
+                  std::span<const u32> sources, bool alsoReforged);
 
 // ---- Envelopes (§8.2) ------------------------------------------------------
 

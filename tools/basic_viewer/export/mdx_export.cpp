@@ -6,6 +6,7 @@
 #include "effect_card_bake.h"
 #include "export_text.h"
 #include "export_texture_set.h"
+#include "multitex_particle_bake.h"
 #include "sc2_pbr_export.h"
 #include "texture_bakes.h"
 #include "texture_codec.h"
@@ -169,7 +170,7 @@ void ExportTextures(const MdxExportRequest& request, ::whiteout::mdx::Model& mod
         if (const auto wasBaked = baked.find(static_cast<u32>(i)); wasBaked != baked.end()) {
             // `EncodeBaked` writes a `.dds`; classic reads BLP1.
             const EncodedTexture made = request.options.profile == wem::ProfileId::Wc3Classic
-                                            ? EncodeClassicBlp(wasBaked->second.texture)
+                                            ? EncodeClassicBlp(wasBaked->second)
                                             : EncodeBaked(wasBaked->second);
             if (!made.note.empty()) {
                 report.diagnostics.warn(wem::DiagCode::Unspecified,
@@ -275,12 +276,14 @@ MdxExportReport ExportModelAsMdx(const MdxExportRequest& request) {
     // World of Warcraft's masked env fold, its environment-mapped adds and its
     // two-sampler effect cards have no MDX pass spelling: each becomes a
     // texture of its own, on the source set, before the derive copies the
-    // rewritten chains.
+    // rewritten chains. A three-texture particle has no PRE2 spelling either,
+    // and becomes a sheet of its own the same way.
     std::map<u32, BakedTexture> wowBakes;
     if (options.textures) {
         BakeMaskedFolds(document, subject.provider, wowBakes, report.diagnostics);
         BakeEnvAdds(document, subject.provider, wowBakes, report.diagnostics);
         BakeEffectCards(document, subject.provider, options, wowBakes, report.diagnostics);
+        BakeMultiTexParticles(document, subject.provider, options, wowBakes, report.diagnostics);
     }
 
     // StarCraft II states a surface as specular + gloss and Reforged as
@@ -319,8 +322,9 @@ MdxExportReport ExportModelAsMdx(const MdxExportRequest& request) {
     // Reforged has a gate for it; classic has none and would stack the rungs.
     mdxOptions.baseLodOnly =
         subject.document == nullptr || options.profile != wem::ProfileId::Wc3Reforged;
-    // A World of Warcraft multi-texture particle keeps one texture in PRE2, and
-    // the other two fold in as their mean; each map is read once.
+    // A World of Warcraft multi-texture particle the bake left (it was off, or
+    // a map did not decode) keeps one texture in PRE2, and the other two fold
+    // in as their mean; each map is read once.
     std::map<std::string, std::optional<Vector4f>> means;
     if (subject.provider != nullptr) {
         mdxOptions.textureMean = [&](const wem::TextureRef& ref) -> std::optional<Vector4f> {

@@ -522,6 +522,83 @@ TEST_CASE("the sets are pruned when the tree shrinks under them", "[edit]") {
     CHECK(session.View().frozen.Empty());
 }
 
+// ---------------------------------------------------------------------------
+// The recent bones (EDIT_MODE_SKIN_UX_DESIGN.md §6.2): what X swaps back to
+// ---------------------------------------------------------------------------
+
+TEST_CASE("U4 the recent bones are the primaries before this one, newest first", "[edit]") {
+    edit::EditSession session = MakeSession();
+    CHECK(session.RecentBones().empty());
+    session.SetPrimaryBone(1);
+    // The first primary has nothing before it.
+    CHECK(session.RecentBones().empty());
+    session.SetPrimaryBone(2);
+    session.SetPrimaryBone(0);
+    CHECK(session.RecentBones() == std::vector<u32>{2, 1});
+    // Picking a recent one again moves it out of the list, not into it twice.
+    session.SetPrimaryBone(1);
+    CHECK(session.RecentBones() == std::vector<u32>{0, 2});
+    // The same bone again is no change.
+    session.SetPrimaryBone(1);
+    CHECK(session.RecentBones() == std::vector<u32>{0, 2});
+
+    // At most kRecentBones; the oldest falls off. The list holds indices, and
+    // these need not be nodes for the cap to be counted.
+    for (u32 n = 10; n < 30; ++n)
+        session.SetPrimaryBone(n);
+    CHECK(session.RecentBones().size() == edit::EditSession::kRecentBones);
+    CHECK(session.RecentBones().front() == 28);
+}
+
+TEST_CASE("U4 the recent bones follow a removal and a reorder, and forget what went", "[edit]") {
+    // root(0) -> {child(1), hand ref(2)}, as above.
+    edit::EditSession session = MakeSession();
+    const auto nameAt = [&](u32 index) { return session.Nodes()->nodes[index].name; };
+    session.SetPrimaryBone(1);
+    session.SetPrimaryBone(2);
+    session.SetPrimaryBone(0);
+    REQUIRE(session.RecentBones() == std::vector<u32>{2, 1});
+
+    SECTION("a removal") {
+        session.Selection().Set(1);
+        REQUIRE(session.RemoveSelected());
+        // The attachment moved to 1; the child is gone, and so is its entry.
+        CHECK(session.RecentBones() == std::vector<u32>{1});
+        CHECK(nameAt(1) == "hand ref");
+        REQUIRE(session.Undo());
+        // Back at 2. The removed bone does not come back into the list: it
+        // was forgotten when it went, as the frozen set forgets it.
+        CHECK(session.RecentBones() == std::vector<u32>{2});
+        REQUIRE(session.Redo());
+        CHECK(session.RecentBones() == std::vector<u32>{1});
+    }
+    SECTION("a reorder") {
+        session.Selection().Set(1);
+        REQUIRE(session.LinkSelected(2));
+        REQUIRE(session.RecentBones().size() == 2u);
+        CHECK(nameAt(session.RecentBones()[0]) == "hand ref");
+        CHECK(nameAt(session.RecentBones()[1]) == "child");
+        REQUIRE(session.Undo());
+        CHECK(session.RecentBones() == std::vector<u32>{2, 1});
+    }
+    SECTION("a creation undone") {
+        wem::NodeTree* tree = session.Nodes();
+        const u32 made = tree->size();
+        wem::Node node;
+        node.name = "made";
+        node.kind = wem::NodeKind::Bone;
+        node.parent = 0;
+        node.resetPayloadForKind();
+        REQUIRE(session.Commit(edit::AddNode(*tree, std::move(node))));
+        session.SetPrimaryBone(made);
+        session.SetPrimaryBone(0);
+        REQUIRE(session.RecentBones().front() == made);
+        REQUIRE(session.Undo());
+        // Pruned, rather than naming whatever index comes next.
+        CHECK(session.RecentBones() == std::vector<u32>{2, 1});
+    }
+}
+
 TEST_CASE("the buffer is one model and says which", "[edit]") {
     // `fromMdx` produces exactly one Model; only Diablo III fills `models[]`
     // with more, and its re-open path builds `models.front()` and stops (§14.1).

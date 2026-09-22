@@ -119,6 +119,24 @@ TEST_CASE("an m2 config translates into a usable emitter desc", "[m2][particle]"
     CHECK(desc->curves.alpha.Evaluate(1.0f) == Approx(0.0f));
 }
 
+TEST_CASE("an m2 particle blends by the M2 material table", "[m2][particle]") {
+    // A particle's blendingType reaches `s_gxBlend` as a geoset's blend does:
+    // 3 is One/One and 7 (BlendAdd, 13,730 shipped emitters) premultiplied.
+    // Read with MDX's numbering, 3 drew SrcAlpha/One and 7 fell to Blend.
+    const auto blendOf = [](int blend) {
+        M2ParticleEmitterConfig cfg;
+        cfg.filterMode = blend;
+        return DescFromM2Config(cfg, false)->material.filterMode;
+    };
+    CHECK(blendOf(1) == FilterMode::AlphaKey);
+    CHECK(blendOf(2) == FilterMode::Blend);
+    CHECK(blendOf(3) == FilterMode::AddNoAlpha);
+    CHECK(blendOf(4) == FilterMode::Additive);
+    CHECK(blendOf(5) == FilterMode::Modulate);
+    CHECK(blendOf(6) == FilterMode::Modulate2X);
+    CHECK(blendOf(7) == FilterMode::PremulBlend);
+}
+
 TEST_CASE("m2 colour keys de-gamma only for a linear profile", "[m2][particle]") {
     M2ParticleEmitterConfig cfg;
     cfg.colorTimes = {0.0f};

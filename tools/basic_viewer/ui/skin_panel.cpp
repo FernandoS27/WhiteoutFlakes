@@ -45,12 +45,40 @@ ImU32 SwatchOf(u32 packed) {
     return IM_COL32(packed & 0xFFu, (packed >> 8) & 0xFFu, (packed >> 16) & 0xFFu, 255);
 }
 
-/// A row is shown when it can take weight: a Bone, or a node some vertex
-/// already names (§5.2).
-bool TakesWeight(const wem::Model& model, u32 node, std::span<const u32> pointsPerBone) {
-    if (node < model.nodes.nodes.size() && model.nodes.nodes[node].kind == wem::NodeKind::Bone)
-        return true;
-    return node < pointsPerBone.size() && pointsPerBone[node] != 0;
+/// A swatch square on the current line, then the cursor after it.
+void Swatch(u32 packed) {
+    const ImVec2 at = ImGui::GetCursorScreenPos();
+    const f32 side = ImGui::GetTextLineHeight() * 0.72f;
+    const f32 pad = (ImGui::GetTextLineHeight() - side) * 0.5f;
+    ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(at.x, at.y + pad), ImVec2(at.x + side, at.y + pad + side),
+                                              SwatchOf(packed), 2.0f);
+    ImGui::Dummy(ImVec2(side + ImGui::GetStyle().ItemInnerSpacing.x, 0.0f));
+    ImGui::SameLine();
+}
+
+/// A glyph button a text line tall, for a row's padlock and its x: drawn only
+/// while @p shown, so a list of unlocked bones is not a column of noise, and
+/// clickable whether drawn or not.
+bool RowGlyph(const char* id, ui::Icon icon, bool shown, bool enabled, ImU32 colour) {
+    const f32 side = ImGui::GetTextLineHeight();
+    const ImVec2 at = ImGui::GetCursorScreenPos();
+    ImGui::BeginDisabled(!enabled);
+    const bool clicked = ImGui::InvisibleButton(id, ImVec2(side, side));
+    ImGui::EndDisabled();
+    const bool hovered = ImGui::IsItemHovered();
+    if (shown || hovered)
+        ui::DrawIcon(ImGui::GetWindowDrawList(), icon, ImVec2(at.x + side * 0.5f, at.y + side * 0.5f), side,
+                     hovered ? ImGui::GetColorU32(ImGuiCol_Text) : colour);
+    return clicked && enabled;
+}
+
+/// Every Bone of the model: what Lock all and Unlock all act on.
+std::vector<u32> AllBones(const wem::NodeTree& tree) {
+    std::vector<u32> bones;
+    for (u32 n = 0; n < tree.size(); ++n)
+        if (tree.nodes[n].kind == wem::NodeKind::Bone)
+            bones.push_back(n);
+    return bones;
 }
 
 } // namespace
@@ -77,14 +105,15 @@ void SkinPanel::Build() {
                                         ImGuiWindowFlags_NoSavedSettings |
                                         ImGuiWindowFlags_NoBringToFrontOnFocus;
     if (ImGui::Begin(T("ribbon.mode.skin"), nullptr, kFlags)) {
+        // UX §7's order: what the view shows, the bones, the tool's own
+        // section under the bone it works with, the selection's weights, and
+        // then what is wrong. Mirror and Transfer are ribbon menus now.
+        BuildViewStrip();
         BuildBones();
-        BuildWeights();
-        // The tool's own settings sit under the table it works with, and only
-        // while that tool is up: they are what a drag DOES (§2.3).
         BuildBrush();
         BuildEnvelope();
-        BuildMirror();
-        BuildTransfer();
+        BuildPoseTool();
+        BuildWeights();
         BuildStatus();
         BuildProblems();
         BuildStress();
@@ -93,79 +122,349 @@ void SkinPanel::Build() {
     ImGui::End();
 }
 
-// ---- The bone list (§5.2) ------------------------------------------------------
+// ---- The view strip (UX §7) ------------------------------------------------------
+
+void SkinPanel::BuildViewStrip() {
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    edit::SkinViewOptions& view = session->SkinView();
+    // §4.2's five views and Off, the renderer's own enum values, so the strip,
+    // the viewport menu and the overlay cannot drift apart.
+    struct View {
+        u32 mode;
+        ui::Icon icon;
+        const char* id;
+        const char* key;
+    };
+    static constexpr View kViews[] = {
+        {1, ui::Icon::ViewBone, "##view.bone", "viewport.weights.bone"},
+        {2, ui::Icon::ViewInfluences, "##view.influences", "viewport.weights.influences"},
+        {3, ui::Icon::ViewCount, "##view.count", "viewport.weights.count"},
+        {4, ui::Icon::ViewProblems, "##view.problems", "viewport.weights.problems"},
+        {5, ui::Icon::ViewStretch, "##view.stretch", "viewport.weights.stretch"},
+        {0, ui::Icon::Hidden, "##view.off", "viewport.weights.off"},
+    };
+    for (usize i = 0; i < std::size(kViews); ++i) {
+        if (i != 0)
+            ImGui::SameLine(0.0f, ui::RibbonIconGap());
+        if (ui::RibbonIconButton(kViews[i].id, kViews[i].icon, T(kViews[i].key), true,
+                                 view.view == kViews[i].mode) == ui::RibbonPress::Main)
+            view.view = kViews[i].mode;
+    }
+    ImGui::SameLine();
+    ImGui::SetNextItemWidth(-1.0f);
+    ImGui::SliderFloat("##skin.opacity", &view.opacity, 0.0f, 1.0f, T("skin.panel.opacity"));
+}
+
+// ---- The bone tree (UX §6.1, §6.2) ----------------------------------------------
+
+const std::vector<skinning::BoneMirror>& SkinPanel::Mirrors(const edit::EditSession& session) {
+    // Keyed on the session too: every session's generation starts at zero, so
+    // another document's map would otherwise be read with this one's nodes.
+    const u8 axis = session.SkinTools().mirrorAxis;
+    if (mirrorsFor_ != session.Generation() || mirrorsAxis_ != axis || mirrorsSession_ != session.Serial()) {
+        mirrors_ = overlay_.BoneMirrors();
+        mirrorsFor_ = session.Generation();
+        mirrorsAxis_ = axis;
+        mirrorsSession_ = session.Serial();
+    }
+    return mirrors_;
+}
 
 void SkinPanel::BuildBones() {
-    ViewerApp& app = ctx_.app;
-    edit::EditSession* session = app.Edit().Session();
+    edit::EditSession* session = ctx_.app.Edit().Session();
     const wem::Model& model = session->Document().models[session->ModelIndex()];
-    const std::span<const u32> counts = overlay_.Frame().pointsPerBone;
-
-    ImGui::SeparatorText(T("skin.panel.bones"));
-    ImGui::SetNextItemWidth(-1.0f);
-    ImGui::InputTextWithHint("##bonefilter", T("skin.panel.filter"), filter_, sizeof(filter_));
+    const wem::NodeTree& tree = model.nodes;
 
     // The shots have no pointer: the row they name becomes the primary here.
     if (shotBone_ != ~0u) {
         session->SetPrimaryBone(shotBone_);
         shotBone_ = ~0u;
     }
+    if (!ImGui::CollapsingHeader(T("skin.panel.bones"), ImGuiTreeNodeFlags_DefaultOpen))
+        return;
+    // The folds follow the document: a removal renumbers the nodes, and
+    // another tab has other ones.
+    if (foldedFor_ != session->Numbering() || foldedSession_ != session->Serial() || folded_.size() != tree.size()) {
+        folded_.assign(tree.size(), 0);
+        foldedFor_ = session->Numbering();
+        foldedSession_ = session->Serial();
+        revealed_ = ~0u;
+    }
 
-    u32 shown = 0;
-    const f32 rowHeight = ImGui::GetTextLineHeightWithSpacing();
-    if (ImGui::BeginChild("##bones", ImVec2(0.0f, rowHeight * 9.0f), ImGuiChildFlags_Borders)) {
-        for (u32 n = 0; n < model.nodes.nodes.size(); ++n) {
-            if (!TakesWeight(model, n, counts))
-                continue;
-            const std::string& name = model.nodes.nodes[n].name;
-            if (filter_[0] != '\0' && name.find(filter_) == std::string::npos)
-                continue;
-            ++shown;
-            ImGui::PushID(static_cast<i32>(n));
-            // The swatch is `WeightColour`'s, the same function the overlay's
-            // slot table is filled from, so the view and the list agree (§4.2).
-            const ImVec2 at = ImGui::GetCursorScreenPos();
-            const f32 side = ImGui::GetTextLineHeight() * 0.72f;
-            const f32 pad = (ImGui::GetTextLineHeight() - side) * 0.5f;
-            ImGui::GetWindowDrawList()->AddRectFilled(
-                ImVec2(at.x, at.y + pad), ImVec2(at.x + side, at.y + pad + side),
-                SwatchOf(overlay_.WeightColourOf(n)), 2.0f);
-            ImGui::Dummy(ImVec2(side + ImGui::GetStyle().ItemInnerSpacing.x, 0.0f));
+    // The filter, then Used, the order, and the two locks at the head.
+    const f32 fh = ImGui::GetFrameHeight();
+    const f32 gap = ui::RibbonIconGap();
+    const f32 glyphs = fh * 4.5f + gap * 4.0f;
+    ImGui::SetNextItemWidth(std::max(fh * 3.0f, ImGui::GetContentRegionAvail().x - glyphs -
+                                                    ImGui::GetStyle().ItemSpacing.x));
+    ImGui::InputTextWithHint("##bonefilter", T("skin.panel.filter"), filter_, sizeof(filter_));
+    ImGui::SameLine();
+    if (ui::RibbonIconButton("##bones.used", ui::Icon::ByBone, T("skin.panel.used.tip"), true, usedOnly_) ==
+        ui::RibbonPress::Main)
+        usedOnly_ = !usedOnly_;
+    ImGui::SameLine(0.0f, gap);
+    const ui::RibbonPress order =
+        ui::RibbonIconButton("##bones.order", ui::Icon::List, T("skin.panel.order.tip"), true, false, true);
+    const ui::PopupAnchor orderAnchor = ui::RibbonIconAnchor();
+    // The glyph steps through the three orders; its arrow names them.
+    if (order == ui::RibbonPress::Main)
+        order_ = static_cast<edit::BoneOrder>((static_cast<u8>(order_) + 1) % 3);
+    if (order == ui::RibbonPress::Menu)
+        ImGui::OpenPopup("##bones.ordermenu");
+    ui::SetNextPopupUnder(orderAnchor);
+    if (ImGui::BeginPopup("##bones.ordermenu")) {
+        static constexpr const char* kOrders[3] = {"skin.panel.order.tree", "skin.panel.order.name",
+                                                   "skin.panel.order.points"};
+        for (u8 o = 0; o < 3; ++o)
+            if (ImGui::MenuItem(T(kOrders[o]), nullptr, static_cast<u8>(order_) == o))
+                order_ = static_cast<edit::BoneOrder>(o);
+        ImGui::EndPopup();
+    }
+    ImGui::SameLine(0.0f, gap);
+    if (ui::RibbonIconButton("##bones.lockall", ui::Icon::Frozen, T("skin.panel.lockall.tip")) ==
+        ui::RibbonPress::Main)
+        overlay_.SetBonesLocked(AllBones(tree), true);
+    ImGui::SameLine(0.0f, gap);
+    if (ui::RibbonIconButton("##bones.unlockall", ui::Icon::Unlocked, T("skin.panel.unlockall.tip")) ==
+        ui::RibbonPress::Main)
+        overlay_.SetBonesLocked(AllBones(tree), false);
+
+    // Mirror ▾'s "show them": the bones with no twin, until turned off.
+    std::vector<u32> unpaired;
+    if (overlay_.ShowingUnpairedBones()) {
+        const std::vector<skinning::BoneMirror>& mirrors = Mirrors(*session);
+        for (u32 n = 0; n < tree.size() && n < mirrors.size(); ++n)
+            if (tree.nodes[n].kind == wem::NodeKind::Bone && mirrors[n].node == wem::kInvalidNode)
+                unpaired.push_back(n);
+        if (unpaired.empty()) {
+            overlay_.ShowUnpairedBones(false);
+        } else {
+            ImGui::AlignTextToFramePadding();
+            ImGui::TextColored(ImVec4(1.0f, 0.75f, 0.35f, 1.0f), T("skin.panel.unpaired"),
+                               static_cast<unsigned>(unpaired.size()));
             ImGui::SameLine();
-            const bool primary = session->PrimaryBone() == n;
-            if (ImGui::Selectable(name.empty() ? "##unnamed" : name.c_str(), primary,
-                                  ImGuiSelectableFlags_AllowOverlap))
-                session->SetPrimaryBone(n);
-            // The count on the right: how many points it moves, and before it
-            // the lock (§5.2). A locked bone's weight never moves, whatever a
-            // command asks of it, so it is on the row the command names.
-            const u32 points = n < counts.size() ? counts[n] : 0;
-            char right[32];
-            std::snprintf(right, sizeof(right), "%u", points);
-            const f32 width = ImGui::CalcTextSize(right).x;
-            const bool locked = model.nodes.nodes[n].skin.locked;
-            const char* lock = T(locked ? "skin.panel.locked" : "skin.panel.unlocked");
-            const f32 lockWidth = ImGui::CalcTextSize(lock).x + ImGui::GetStyle().FramePadding.x * 2.0f;
-            ImGui::SameLine(ImGui::GetContentRegionAvail().x - width - lockWidth -
-                            ImGui::GetStyle().ItemSpacing.x);
-            if (ImGui::SmallButton(lock))
-                overlay_.ToggleBoneLock(n);
-            if (ImGui::IsItemHovered())
-                ImGui::SetTooltip("%s", T("skin.panel.lock.tip"));
-            ImGui::SameLine(ImGui::GetContentRegionAvail().x - width);
-            if (points == 0)
-                ImGui::TextDisabled("%s", right);
-            else
-                ImGui::TextUnformatted(right);
-            ImGui::PopID();
+            if (ImGui::SmallButton(T("skin.panel.showall")))
+                overlay_.ShowUnpairedBones(false);
         }
     }
+
+    edit::BoneTreeOptions options;
+    options.filter = filter_;
+    options.usedOnly = usedOnly_;
+    options.order = order_;
+    options.only = unpaired;
+    options.folded = folded_;
+    // A primary bone chosen anywhere but here — the wheel, I, the arrows, X —
+    // is unfolded to and scrolled into view.
+    const u32 primary = session->PrimaryBone();
+    const bool reveal = primary != revealed_;
+    if (reveal) {
+        edit::RevealBone(tree, primary, folded_);
+        options.folded = folded_;
+        revealed_ = primary;
+    }
+    const std::vector<edit::BoneRow> rows = edit::BuildBoneRows(tree, overlay_.Frame().pointsPerBone, options);
+
+    const f32 rowHeight = ImGui::GetTextLineHeightWithSpacing();
+    if (listHeight_ <= 0.0f)
+        listHeight_ = rowHeight * 14.0f;
+    if (ImGui::BeginChild("##bones", ImVec2(0.0f, listHeight_), ImGuiChildFlags_Borders)) {
+        if (rows.empty())
+            ImGui::TextDisabled("%s", T("skin.panel.empty"));
+        for (const edit::BoneRow& row : rows)
+            BuildBoneRow(*session, row, reveal);
+    }
     ImGui::EndChild();
-    if (shown == 0)
-        ImGui::TextDisabled("%s", T("skin.panel.empty"));
+    // The list's lower edge drags its height (UX §6.1): it is the panel's
+    // busiest part, and how much of it is wanted depends on the rig.
+    ImGui::InvisibleButton("##bones.split", ImVec2(-1.0f, std::max(4.0f, ImGui::GetStyle().ItemSpacing.y * 1.5f)));
+    const bool dragging = ImGui::IsItemActive();
+    if (dragging || ImGui::IsItemHovered()) {
+        ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeNS);
+        const ImVec2 lo = ImGui::GetItemRectMin();
+        const ImVec2 hi = ImGui::GetItemRectMax();
+        ImGui::GetWindowDrawList()->AddLine(ImVec2(lo.x, (lo.y + hi.y) * 0.5f), ImVec2(hi.x, (lo.y + hi.y) * 0.5f),
+                                            ImGui::GetColorU32(ImGuiCol_SeparatorHovered), 2.0f);
+    }
+    if (dragging)
+        listHeight_ = std::clamp(listHeight_ + ImGui::GetIO().MouseDelta.y, rowHeight * 4.0f, rowHeight * 40.0f);
 }
 
-// ---- The weight table (§5.3) ---------------------------------------------------
+void SkinPanel::BuildBoneRow(edit::EditSession& session, const edit::BoneRow& row, bool reveal) {
+    const wem::Model& model = session.Document().models[session.ModelIndex()];
+    const wem::Node& node = model.nodes.nodes[row.node];
+    const std::span<const u32> counts = overlay_.Frame().pointsPerBone;
+    ImGui::PushID(static_cast<i32>(row.node));
+
+    const f32 line = ImGui::GetTextLineHeight();
+    const f32 rowLeft = ImGui::GetCursorPosX();
+    const f32 rowRight = rowLeft + ImGui::GetContentRegionAvail().x;
+    // The fold, in its own column at the row's depth.
+    const f32 indent = ImGui::GetFontSize() * 0.5f * static_cast<f32>(row.depth);
+    ImGui::SetCursorPosX(rowLeft + indent);
+    const bool foldable = row.branch && order_ == edit::BoneOrder::Tree && filter_[0] == '\0';
+    if (foldable) {
+        const ImVec2 at = ImGui::GetCursorScreenPos();
+        if (ImGui::InvisibleButton("##fold", ImVec2(line, line)) && row.node < folded_.size())
+            folded_[row.node] ^= 1u;
+        const bool open = row.node >= folded_.size() || folded_[row.node] == 0;
+        const ImVec2 c(at.x + line * 0.5f, at.y + line * 0.5f);
+        const f32 h = line * 0.22f;
+        const ImU32 ink = ImGui::GetColorU32(ImGui::IsItemHovered() ? ImGuiCol_Text : ImGuiCol_TextDisabled);
+        if (open)
+            ImGui::GetWindowDrawList()->AddTriangleFilled(ImVec2(c.x - h, c.y - h * 0.5f),
+                                                          ImVec2(c.x + h, c.y - h * 0.5f), ImVec2(c.x, c.y + h * 0.7f),
+                                                          ink);
+        else
+            ImGui::GetWindowDrawList()->AddTriangleFilled(ImVec2(c.x - h * 0.5f, c.y - h),
+                                                          ImVec2(c.x - h * 0.5f, c.y + h), ImVec2(c.x + h * 0.7f, c.y),
+                                                          ink);
+        ImGui::SameLine(0.0f, 0.0f);
+    } else {
+        ImGui::Dummy(ImVec2(line, line));
+        ImGui::SameLine(0.0f, 0.0f);
+    }
+
+    // A path row is the tree's, not the user's: faint, and nothing to click.
+    if (row.path) {
+        ImGui::TextDisabled("%s", node.name.c_str());
+        ImGui::PopID();
+        return;
+    }
+    Swatch(overlay_.WeightColourOf(row.node));
+    const bool primary = session.PrimaryBone() == row.node;
+    const u32 points = row.node < counts.size() ? counts[row.node] : 0;
+    char right[32];
+    std::snprintf(right, sizeof(right), "%u", points);
+    const f32 countWidth = ImGui::CalcTextSize(right).x;
+    const f32 spacing = ImGui::GetStyle().ItemSpacing.x;
+    // The name spans to the padlock, so a click anywhere on the row picks it.
+    const f32 nameWidth = std::max(line, rowRight - ImGui::GetCursorPosX() - countWidth - line - spacing * 2.0f);
+    const bool clicked =
+        ImGui::Selectable(node.name.empty() ? "##unnamed" : node.name.c_str(), primary,
+                          ImGuiSelectableFlags_AllowOverlap | ImGuiSelectableFlags_AllowDoubleClick,
+                          ImVec2(nameWidth, 0.0f));
+    const bool hovered = ImGui::IsItemHovered();
+    if (clicked) {
+        session.SetPrimaryBone(row.node);
+        revealed_ = row.node;
+        // Double-click: its points, by the one selection rule (UX §5.1).
+        if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
+            overlay_.SelectByBone();
+    }
+    if (primary && reveal)
+        ImGui::SetScrollHereY(0.5f);
+    if (ImGui::BeginPopupContextItem("##bonemenu")) {
+        BuildBoneMenu(session, row.node);
+        ImGui::EndPopup();
+    }
+    if (hovered) {
+        // The Bone view previews the row the pointer rests on (UX §6.2), and
+        // the tooltip names its mirror twin and how it was found.
+        overlay_.PreviewBone(row.node);
+        const std::vector<skinning::BoneMirror>& mirrors = Mirrors(session);
+        if (row.node < mirrors.size() && mirrors[row.node].node < model.nodes.size() &&
+            mirrors[row.node].source != skinning::MirrorSource::Self) {
+            const char* source = "skin.mirror.source.none";
+            switch (mirrors[row.node].source) {
+            case skinning::MirrorSource::Override:
+                source = "skin.mirror.source.override";
+                break;
+            case skinning::MirrorSource::Name:
+                source = "skin.mirror.source.name";
+                break;
+            case skinning::MirrorSource::Position:
+                source = "skin.mirror.source.position";
+                break;
+            default:
+                break;
+            }
+            ImGui::SetTooltip(T("skin.panel.twin"), model.nodes.nodes[mirrors[row.node].node].name.c_str(), T(source));
+        } else if (row.node < mirrors.size() && mirrors[row.node].source == skinning::MirrorSource::Self) {
+            ImGui::SetTooltip("%s", T("skin.panel.twin.self"));
+        } else {
+            ImGui::SetTooltip("%s", T("skin.panel.twin.none"));
+        }
+    }
+
+    // The padlock: drawn when locked, or under the pointer (UX §6.2). A
+    // locked bone's weight never moves, whatever a command asks of it.
+    ImGui::SameLine(rowRight - countWidth - line - spacing);
+    const bool locked = node.skin.locked;
+    if (RowGlyph("##lock", locked ? ui::Icon::Frozen : ui::Icon::Unlocked, locked || hovered, true,
+                 ImGui::GetColorU32(ImGuiCol_TextDisabled)))
+        overlay_.ToggleBoneLock(row.node);
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("%s", T("skin.panel.lock.tip"));
+    ImGui::SameLine(rowRight - countWidth);
+    if (points == 0)
+        ImGui::TextDisabled("%s", right);
+    else
+        ImGui::TextUnformatted(right);
+    ImGui::PopID();
+}
+
+void SkinPanel::BuildBoneMenu(edit::EditSession& session, u32 node) {
+    const wem::Model& model = session.Document().models[session.ModelIndex()];
+    if (node >= model.nodes.size())
+        return;
+    const bool bone = model.nodes.nodes[node].kind == wem::NodeKind::Bone;
+    if (ImGui::MenuItem(T("skin.bone.primary")))
+        session.SetPrimaryBone(node);
+    if (ImGui::MenuItem(T("skin.bone.select"))) {
+        session.SetPrimaryBone(node);
+        overlay_.SelectByBone();
+    }
+    edit::SkinOpRequest rigid;
+    rigid.op = edit::SkinOp::Rigid;
+    rigid.bone = node;
+    if (ImGui::MenuItem(T("skin.bone.rigid"), nullptr, false, overlay_.CanRun(rigid).ok()))
+        overlay_.RunCommand(rigid);
+    bool close = false;
+    if (ImGui::BeginMenu(T("skin.bone.replace"), !session.SkinPicks().Empty())) {
+        const u32 to = picker_.Build(session, node);
+        if (to != wem::kInvalidNode) {
+            edit::SkinOpRequest replace;
+            replace.op = edit::SkinOp::Replace;
+            replace.bone = node;
+            replace.target = to;
+            overlay_.RunCommand(replace);
+            close = true;
+        }
+        ImGui::EndMenu();
+    }
+    ImGui::Separator();
+    const bool locked = model.nodes.nodes[node].skin.locked;
+    if (ImGui::MenuItem(T(locked ? "skin.bone.unlock" : "skin.bone.lock")))
+        overlay_.ToggleBoneLock(node);
+    if (ImGui::MenuItem(T("skin.bone.lockothers"))) {
+        std::vector<u32> others = AllBones(model.nodes);
+        std::erase(others, node);
+        overlay_.SetBonesLocked(others, true);
+    }
+    if (ImGui::MenuItem(T("skin.bone.unlockall")))
+        overlay_.SetBonesLocked(AllBones(model.nodes), false);
+    ImGui::Separator();
+    // The mirror twin's override (§7.5), on the bone it belongs to rather than
+    // in a list of combos that was always open (UX §6.5).
+    if (ImGui::BeginMenu(T("skin.bone.twin"), bone)) {
+        if (ImGui::MenuItem(T("skin.mirror.override.clear"))) {
+            overlay_.SetMirrorOverride(node, wem::kInvalidNode);
+            close = true;
+        }
+        ImGui::Separator();
+        const u32 to = picker_.Build(session, node);
+        if (to != wem::kInvalidNode) {
+            overlay_.SetMirrorOverride(node, to);
+            close = true;
+        }
+        ImGui::EndMenu();
+    }
+    if (close)
+        ImGui::CloseCurrentPopup();
+}
+
+// ---- The weight table (§5.3, UX §6.3) --------------------------------------------
 
 void SkinPanel::BuildWeights() {
     ViewerApp& app = ctx_.app;
@@ -173,113 +472,217 @@ void SkinPanel::BuildWeights() {
     const wem::Model& model = session->Document().models[session->ModelIndex()];
     const edit::SkinSelection& picks = session->SkinPicks();
 
-    ImGui::SeparatorText(T("skin.panel.weights"));
+    if (!ImGui::CollapsingHeader(T("skin.panel.weights"), ImGuiTreeNodeFlags_DefaultOpen))
+        return;
     if (picks.Empty()) {
         // With nothing selected the table is one sentence (§5.3).
         ImGui::TextDisabled("%s", T("skin.panel.noselection"));
         return;
     }
     const std::span<const wem::skinning::PointTable> points = session->AllPoints();
-    ImGui::TextDisabled(T("skin.panel.selected"),
-                        static_cast<u32>(edit::SelectedPointCount(picks, points)),
+    ImGui::TextDisabled(T("skin.panel.selected"), static_cast<u32>(edit::SelectedPointCount(picks, points)),
                         picks.MeshCount());
 
-    // A row per BONE: a whole-model selection names every bone of the rig, and
-    // an unbounded list would push Problems, the stress rows and the Classic
-    // section off the panel where nothing can reach them (§5.1). The table gets
-    // a third of what is left and scrolls inside it.
-    const f32 tableHeight = std::max(ImGui::GetContentRegionAvail().y * 0.34f,
-                                     ImGui::GetTextLineHeightWithSpacing() * 4.0f);
+    // A row per BONE, in a third of what is left, scrolling inside it (§5.1).
+    const f32 tableHeight =
+        std::max(ImGui::GetContentRegionAvail().y * 0.34f, ImGui::GetTextLineHeightWithSpacing() * 4.0f);
 
     // The scope half of every row's check, asked once (§6.2).
     edit::SkinOpRequest scope;
     scope.op = edit::SkinOp::Set;
     const u32 writable = edit::WritableSkinPoints(model, picks, points, scope);
 
-    std::vector<edit::SkinWeightRow> rows =
-        edit::SkinWeightRows(model, picks, overlay_.Frame().written, points);
+    std::vector<edit::SkinWeightRow> rows = edit::SkinWeightRows(model, picks, overlay_.Frame().written, points);
+    const auto listed = [&rows](u32 node) {
+        return std::any_of(rows.begin(), rows.end(), [node](const edit::SkinWeightRow& row) { return row.node == node; });
+    };
     // The bone an open drag holds keeps its row even at 0: the drag empties it,
     // and a row that vanished under the pointer would never report its release.
     const u32 dragged = overlay_.WeightGestureBone();
-    if (dragged != wem::kInvalidNode &&
-        std::none_of(rows.begin(), rows.end(),
-                     [dragged](const edit::SkinWeightRow& row) { return row.node == dragged; })) {
+    if (dragged != wem::kInvalidNode && !listed(dragged)) {
         edit::SkinWeightRow row;
         row.node = dragged;
         rows.push_back(row);
     }
+    // And the primary bone always has one, at 0 when the selection does not
+    // carry it: Add bone is "make it primary", and its slider or a preset does
+    // the rest (UX §6.3).
+    const u32 primary = session->PrimaryBone();
+    if (primary < model.nodes.size() && model.nodes.nodes[primary].kind == wem::NodeKind::Bone && !listed(primary)) {
+        edit::SkinWeightRow row;
+        row.node = primary;
+        rows.push_back(row);
+    }
     if (rows.empty()) {
         ImGui::TextDisabled("%s", T("skin.panel.noweights"));
-        return;
-    }
-    ImGui::BeginChild("##skin.weights", ImVec2(0.0f, tableHeight), ImGuiChildFlags_None,
-                      ImGuiWindowFlags_NoSavedSettings);
-    for (const edit::SkinWeightRow& row : rows) {
-        ImGui::PushID(static_cast<i32>(row.node));
-        const ImVec2 at = ImGui::GetCursorScreenPos();
-        const f32 side = ImGui::GetTextLineHeight() * 0.72f;
-        const f32 pad = (ImGui::GetTextLineHeight() - side) * 0.5f;
-        ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(at.x, at.y + pad),
-                                                  ImVec2(at.x + side, at.y + pad + side),
-                                                  SwatchOf(overlay_.WeightColourOf(row.node)), 2.0f);
-        ImGui::Dummy(ImVec2(side + ImGui::GetStyle().ItemInnerSpacing.x, 0.0f));
-        ImGui::SameLine();
-        const char* name = row.node < model.nodes.nodes.size()
-                               ? model.nodes.nodes[row.node].name.c_str()
-                               : "";
-        ImGui::TextUnformatted(name);
-        ImGui::SameLine(ImGui::GetContentRegionAvail().x * 0.45f);
-        // The value, or "mixed" where the selected points disagree, with the
-        // range in the tooltip rather than as a second bar (§5.3).
-        ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * 0.55f);
-        char label[64];
-        if (row.mixed)
-            std::snprintf(label, sizeof(label), "%s", T("skin.panel.mixed"));
-        else if (row.differs)
-            std::snprintf(label, sizeof(label), T("skin.panel.changed"),
-                          static_cast<double>(row.value), static_cast<double>(row.written));
-        else
-            std::snprintf(label, sizeof(label), "%.2f", static_cast<double>(row.value));
-        f32 value = row.value;
-
-        // Editable, as Node's forms are: the drag writes the document every
-        // frame and shows it through the live skin, and the release commits one
-        // entry (§5.3, §13.1). A bone the algebra may not write is read-only
-        // rather than a slider that moves and does nothing.
-        edit::SkinOpRequest probe;
-        probe.op = edit::SkinOp::Set;
-        probe.bone = row.node;
-        probe.value = value;
-        // The BONE half only: the scope half is the same answer for every row
-        // and walks every selected vertex of every mesh, so asking it once per
-        // row per frame would cost twenty walks a frame for nothing.
-        const edit::SkinRefusal refusal = overlay_.CanRunOnBone(probe);
-        const bool ok = refusal == edit::SkinRefusal::None && writable > 0;
-        ImGui::BeginDisabled(!ok);
-        const bool moved = ImGui::SliderFloat("##weight", &value, 0.0f, 1.0f, label);
-        if (ImGui::IsItemActivated())
-            overlay_.BeginWeightGesture();
-        if (moved && ok)
-            overlay_.WriteWeight(row.node, value);
-        if (ImGui::IsItemDeactivated())
-            overlay_.EndWeightGesture();
-        ImGui::EndDisabled();
-        if (!ok && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
-            ImGui::SetTooltip("%s", T(edit::SkinRefusalKey(
-                                       refusal != edit::SkinRefusal::None
-                                           ? refusal
-                                           : edit::SkinRefusal::AllLocked)));
-        }
-        if (ImGui::IsItemHovered()) {
+    } else {
+        ImGui::BeginChild("##skin.weights", ImVec2(0.0f, tableHeight), ImGuiChildFlags_None,
+                          ImGuiWindowFlags_NoSavedSettings);
+        const f32 line = ImGui::GetTextLineHeight();
+        const f32 spacing = ImGui::GetStyle().ItemSpacing.x;
+        for (const edit::SkinWeightRow& row : rows) {
+            ImGui::PushID(static_cast<i32>(row.node));
+            const f32 rowLeft = ImGui::GetCursorPosX();
+            const f32 rowRight = rowLeft + ImGui::GetContentRegionAvail().x;
+            Swatch(overlay_.WeightColourOf(row.node));
+            const bool isPrimary = row.node == primary;
+            const char* name = row.node < model.nodes.nodes.size() ? model.nodes.nodes[row.node].name.c_str() : "";
+            // The name picks the bone: the row the user is looking at is the
+            // one the presets, Remove and the heat are about.
+            const f32 nameWidth = (rowRight - ImGui::GetCursorPosX()) * 0.42f;
+            if (ImGui::Selectable(name[0] != '\0' ? name : "##unnamed", isPrimary, ImGuiSelectableFlags_AllowOverlap,
+                                  ImVec2(nameWidth, 0.0f)))
+                session->SetPrimaryBone(row.node);
+            if (ImGui::IsItemHovered())
+                overlay_.PreviewBone(row.node);
+            ImGui::SameLine();
+            // The value, or "mixed" where the selected points disagree, with the
+            // range in the tooltip rather than as a second bar (§5.3).
+            ImGui::SetNextItemWidth(std::max(line, rowRight - ImGui::GetCursorPosX() - (line + spacing) * 2.0f));
+            char label[64];
             if (row.mixed)
-                ImGui::SetTooltip(T("skin.panel.range"), static_cast<double>(row.low),
-                                  static_cast<double>(row.high), row.points);
+                std::snprintf(label, sizeof(label), "%s", T("skin.panel.mixed"));
             else if (row.differs)
-                ImGui::SetTooltip(T("skin.panel.written"), static_cast<double>(row.written));
+                std::snprintf(label, sizeof(label), T("skin.panel.changed"), static_cast<double>(row.value),
+                              static_cast<double>(row.written));
+            else
+                std::snprintf(label, sizeof(label), "%.2f", static_cast<double>(row.value));
+            f32 value = row.value;
+            // Editable, as Node's forms are: the drag writes the document every
+            // frame and shows it through the live skin, and the release commits
+            // one entry (§5.3, §13.1). A bone the algebra may not write is
+            // read-only rather than a slider that moves and does nothing.
+            edit::SkinOpRequest probe;
+            probe.op = edit::SkinOp::Set;
+            probe.bone = row.node;
+            probe.value = value;
+            // The BONE half only: the scope half is the same answer for every
+            // row and walks every selected vertex of every mesh.
+            const edit::SkinRefusal refusal = overlay_.CanRunOnBone(probe);
+            const bool ok = refusal == edit::SkinRefusal::None && writable > 0;
+            ImGui::BeginDisabled(!ok);
+            const bool moved = ImGui::SliderFloat("##weight", &value, 0.0f, 1.0f, label);
+            if (ImGui::IsItemActivated())
+                overlay_.BeginWeightGesture();
+            if (moved && ok)
+                overlay_.WriteWeight(row.node, value);
+            if (ImGui::IsItemDeactivated())
+                overlay_.EndWeightGesture();
+            ImGui::EndDisabled();
+            if (!ok && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+                ImGui::SetTooltip("%s", T(edit::SkinRefusalKey(refusal != edit::SkinRefusal::None
+                                                                   ? refusal
+                                                                   : edit::SkinRefusal::AllLocked)));
+            } else if (ImGui::IsItemHovered()) {
+                if (row.mixed)
+                    ImGui::SetTooltip(T("skin.panel.range"), static_cast<double>(row.low),
+                                      static_cast<double>(row.high), row.points);
+                else if (row.differs)
+                    ImGui::SetTooltip(T("skin.panel.written"), static_cast<double>(row.written));
+            }
+            // The bone's lock and its x (D§5.3, never built until now).
+            ImGui::SameLine();
+            const bool locked = row.node < model.nodes.size() && model.nodes.nodes[row.node].skin.locked;
+            if (RowGlyph("##lock", locked ? ui::Icon::Frozen : ui::Icon::Unlocked, true, true,
+                         ImGui::GetColorU32(locked ? ImGuiCol_Text : ImGuiCol_TextDisabled)))
+                overlay_.ToggleBoneLock(row.node);
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("%s", T("skin.panel.lock.tip"));
+            ImGui::SameLine();
+            edit::SkinOpRequest remove;
+            remove.op = edit::SkinOp::Remove;
+            remove.bone = row.node;
+            const bool removable = overlay_.CanRunOnBone(remove) == edit::SkinRefusal::None && writable > 0;
+            if (RowGlyph("##remove", ui::Icon::Cross, true, removable, ImGui::GetColorU32(ImGuiCol_TextDisabled)))
+                overlay_.RunCommand(remove);
+            if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+                ImGui::SetTooltip("%s", T("skin.panel.remove.tip"));
+            ImGui::PopID();
         }
+        ImGui::EndChild();
+    }
+
+    // The presets on the primary bone: 3ds Max's Skin weight buttons, the
+    // fastest way to write a known value (UX §6.3).
+    edit::SkinOpRequest set;
+    set.op = edit::SkinOp::Set;
+    set.bone = primary;
+    const bool settable = overlay_.CanRun(set).ok();
+    if (primary < model.nodes.size()) {
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextDisabled(T("skin.panel.setprimary"), model.nodes.nodes[primary].name.c_str());
+    }
+    ImGui::BeginDisabled(!settable);
+    struct Preset {
+        const char* label;
+        edit::SkinOp op;
+        f32 value;
+    };
+    static constexpr Preset kPresets[] = {
+        {"0", edit::SkinOp::Set, 0.0f},    {".1", edit::SkinOp::Set, 0.1f},  {".25", edit::SkinOp::Set, 0.25f},
+        {".5", edit::SkinOp::Set, 0.5f},   {".75", edit::SkinOp::Set, 0.75f}, {"1", edit::SkinOp::Set, 1.0f},
+        {"-", edit::SkinOp::Add, -0.1f},   {"+", edit::SkinOp::Add, 0.1f},
+    };
+    for (usize i = 0; i < std::size(kPresets); ++i) {
+        if (i != 0)
+            ImGui::SameLine(0.0f, i == 6 ? ImGui::GetStyle().ItemSpacing.x * 2.0f : ui::RibbonIconGap());
+        ImGui::PushID(static_cast<i32>(i));
+        if (ImGui::Button(kPresets[i].label, ImVec2(ImGui::GetFrameHeight() * 1.25f, 0.0f))) {
+            edit::SkinOpRequest request = set;
+            request.op = kPresets[i].op;
+            request.value = kPresets[i].value;
+            overlay_.RunCommand(request);
+        }
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+            ImGui::SetTooltip("%s", T(kPresets[i].op == edit::SkinOp::Add ? "skin.panel.step.tip" : "skin.panel.preset.tip"));
         ImGui::PopID();
     }
-    ImGui::EndChild();
+    ImGui::EndDisabled();
+
+    // Add bone, and the two cleanups repeated where the numbers are (D§5.3).
+    if (ImGui::Button(T("skin.panel.addbone")))
+        ImGui::OpenPopup("##skin.addbone");
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("%s", T("skin.panel.addbone.tip"));
+    if (ImGui::BeginPopup("##skin.addbone")) {
+        const u32 chosen = picker_.Build(*session, wem::kInvalidNode);
+        if (chosen != wem::kInvalidNode) {
+            session->SetPrimaryBone(chosen);
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::EndPopup();
+    }
+    const auto cleanup = [&](const char* key, edit::SkinOp op, f32 value, const char* tip) {
+        ImGui::SameLine();
+        edit::SkinOpRequest request;
+        request.op = op;
+        request.value = value;
+        request.width = skinning::kToolInfluenceLimit;
+        const edit::SkinCommandCheck check = overlay_.CanRun(request);
+        ImGui::BeginDisabled(!check.ok());
+        if (ImGui::Button(T(key)))
+            overlay_.RunCommand(request);
+        ImGui::EndDisabled();
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+            ImGui::SetTooltip("%s", T(check.ok() ? tip : edit::SkinRefusalKey(check.refusal)));
+    };
+    cleanup("skin.assign.normalize", edit::SkinOp::Normalize, 0.0f, "skin.tip.normalize");
+    cleanup("skin.assign.prune", edit::SkinOp::Prune, 0.01f, "skin.tip.prune");
+    // The vertex locks: the selected points, not a bone, so they sit with the
+    // selection's table rather than in the ribbon (§6.2).
+    const auto lockGlyph = [&](const char* id, ui::Icon icon, edit::SkinOp op, const char* tip) {
+        ImGui::SameLine(0.0f, ui::RibbonIconGap());
+        edit::SkinOpRequest request;
+        request.op = op;
+        const edit::SkinCommandCheck check = overlay_.CanRun(request);
+        if (ui::RibbonIconButton(id, icon, nullptr, check.ok()) == ui::RibbonPress::Main)
+            overlay_.RunCommand(request);
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+            ImGui::SetTooltip("%s", T(check.ok() ? tip : edit::SkinRefusalKey(check.refusal)));
+    };
+    ImGui::SameLine();
+    lockGlyph("##skin.lockpoints", ui::Icon::LockPoints, edit::SkinOp::Lock, "skin.tip.lockpoints");
+    lockGlyph("##skin.unlockpoints", ui::Icon::UnlockPoints, edit::SkinOp::Unlock, "skin.tip.unlockpoints");
 }
 
 void SkinPanel::BuildStatus() {
@@ -314,68 +717,124 @@ void SkinPanel::BuildStatus() {
     ImGui::TextDisabled(T("skin.status"), result.changed, result.locked, result.refused);
 }
 
-// ---- The brush (§7.1) ----------------------------------------------------------
+// ---- The brush (§7.1, UX §7) -----------------------------------------------------
 
 void SkinPanel::BuildBrush() {
     edit::EditSession* session = ctx_.app.Edit().Session();
     if (!session || session->SkinTools().tool != edit::SkinTool::Paint)
         return;
     edit::BrushState& brush = session->SkinTools().brush;
-    ImGui::SeparatorText(T("skin.brush"));
+    if (!ImGui::CollapsingHeader(T("skin.brush"), ImGuiTreeNodeFlags_DefaultOpen))
+        return;
 
-    if (session->PrimaryBone() == wem::kInvalidNode &&
-        brush.mode != edit::BrushMode::Select) {
+    if (session->PrimaryBone() == wem::kInvalidNode) {
         ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.75f, 0.35f, 1.0f));
         ImGui::TextWrapped("%s", T("skin.brush.nobone"));
         ImGui::PopStyleColor();
     }
-
-    const f32 field = ImGui::GetFontSize() * 7.0f;
-    const char* modes[] = {T("skin.brush.mode.add"),     T("skin.brush.mode.subtract"),
-                           T("skin.brush.mode.set"),     T("skin.brush.mode.smooth"),
-                           T("skin.brush.mode.sharpen"), T("skin.brush.mode.select")};
-    i32 mode = static_cast<i32>(brush.mode);
-    ImGui::SetNextItemWidth(field);
-    if (ImGui::Combo(T("skin.brush.mode"), &mode, modes, IM_ARRAYSIZE(modes)))
-        brush.mode = static_cast<edit::BrushMode>(mode);
-
-    ImGui::SetNextItemWidth(field);
-    ImGui::DragFloat(T("skin.brush.radius"), &brush.radiusPixels, 0.5f, 2.0f, 400.0f, "%.0f px");
-    if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("%s", T("skin.brush.radius.tip"));
-    ImGui::SetNextItemWidth(field);
-    ImGui::SliderFloat(T("skin.brush.strength"), &brush.strength, 0.0f, 1.0f, "%.2f");
-    if (brush.mode == edit::BrushMode::Set) {
-        ImGui::SetNextItemWidth(field);
-        ImGui::SliderFloat(T("skin.brush.target"), &brush.target, 0.0f, 1.0f, "%.2f");
+    const f32 gap = ui::RibbonIconGap();
+    using Press = ui::RibbonPress;
+    // The mode, one click each. Paint paints weights: selecting with a brush
+    // is the Select tool's Brush shape now (UX §5.2).
+    struct Mode {
+        ui::Icon icon;
+        const char* id;
+        const char* key;
+        edit::BrushMode mode;
+    };
+    static constexpr Mode kModes[] = {
+        {ui::Icon::BrushAdd, "##brush.add", "skin.brush.mode.add", edit::BrushMode::Add},
+        {ui::Icon::BrushSubtract, "##brush.subtract", "skin.brush.mode.subtract", edit::BrushMode::Subtract},
+        {ui::Icon::BrushSet, "##brush.set", "skin.brush.mode.set", edit::BrushMode::Set},
+        {ui::Icon::BrushSmooth, "##brush.smooth", "skin.brush.mode.smooth", edit::BrushMode::Smooth},
+        {ui::Icon::BrushSharpen, "##brush.sharpen", "skin.brush.mode.sharpen", edit::BrushMode::Sharpen},
+    };
+    for (usize i = 0; i < std::size(kModes); ++i) {
+        if (i != 0)
+            ImGui::SameLine(0.0f, gap);
+        if (ui::RibbonIconButton(kModes[i].id, kModes[i].icon, T(kModes[i].key), true, brush.mode == kModes[i].mode) ==
+            Press::Main)
+            brush.mode = kModes[i].mode;
     }
 
-    const char* falloffs[] = {T("skin.brush.falloff.smooth"), T("skin.brush.falloff.linear"),
-                              T("skin.brush.falloff.constant")};
-    i32 falloff = static_cast<i32>(brush.falloff);
-    ImGui::SetNextItemWidth(field);
-    if (ImGui::Combo(T("skin.brush.falloff"), &falloff, falloffs, IM_ARRAYSIZE(falloffs)))
-        brush.falloff = static_cast<edit::BrushFalloff>(falloff);
+    // Radius and strength side by side, their names in the bars ([ ] and
+    // Shift+[ ] move them from the keyboard).
+    const f32 half = (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x) * 0.5f;
+    ImGui::SetNextItemWidth(half);
+    ImGui::DragFloat("##brush.radius", &brush.radiusPixels, 0.5f, 2.0f, 400.0f, T("skin.brush.radius.fmt"));
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("%s", T("skin.brush.radius.tip"));
+    ImGui::SameLine();
+    ImGui::SetNextItemWidth(half);
+    ImGui::SliderFloat("##brush.strength", &brush.strength, 0.0f, 1.0f, T("skin.brush.strength.fmt"));
+    if (brush.mode == edit::BrushMode::Set) {
+        ImGui::SetNextItemWidth(-1.0f);
+        ImGui::SliderFloat("##brush.target", &brush.target, 0.0f, 1.0f, T("skin.brush.target.fmt"));
+    }
 
-    const char* footprints[] = {T("skin.brush.footprint.connected"),
-                                T("skin.brush.footprint.through")};
-    i32 footprint = static_cast<i32>(brush.footprint);
-    ImGui::SetNextItemWidth(field);
-    if (ImGui::Combo(T("skin.brush.footprint"), &footprint, footprints, IM_ARRAYSIZE(footprints)))
-        brush.footprint = static_cast<edit::BrushFootprint>(footprint);
-    if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("%s", T("skin.brush.footprint.tip"));
-
-    ImGui::Checkbox(T("skin.brush.frontfaces"), &brush.frontFacesOnly);
-    ImGui::Checkbox(T("skin.brush.symmetry"), &brush.symmetry);
-    if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("%s", T("skin.brush.symmetry.tip"));
-    ImGui::Checkbox(T("skin.brush.limit"), &brush.limit);
-    if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("%s", T("skin.brush.limit.tip"));
+    // The falloff as three profiles, then the four switches, lit when on.
+    struct Falloff {
+        ui::Icon icon;
+        const char* id;
+        const char* key;
+        edit::BrushFalloff falloff;
+    };
+    static constexpr Falloff kFalloffs[] = {
+        {ui::Icon::FalloffSmooth, "##brush.smoothfall", "skin.brush.falloff.smooth", edit::BrushFalloff::Smooth},
+        {ui::Icon::FalloffLinear, "##brush.linear", "skin.brush.falloff.linear", edit::BrushFalloff::Linear},
+        {ui::Icon::FalloffConstant, "##brush.constant", "skin.brush.falloff.constant", edit::BrushFalloff::Constant},
+    };
+    for (usize i = 0; i < std::size(kFalloffs); ++i) {
+        if (i != 0)
+            ImGui::SameLine(0.0f, gap);
+        if (ui::RibbonIconButton(kFalloffs[i].id, kFalloffs[i].icon, T(kFalloffs[i].key), true,
+                                 brush.falloff == kFalloffs[i].falloff) == Press::Main)
+            brush.falloff = kFalloffs[i].falloff;
+    }
+    ImGui::SameLine(0.0f, gap * 4.0f);
+    if (ui::RibbonIconButton("##brush.symmetry", ui::Icon::Symmetry, T("skin.brush.symmetry.tip"), true,
+                             brush.symmetry) == Press::Main)
+        brush.symmetry = !brush.symmetry;
+    ImGui::SameLine(0.0f, gap);
+    if (ui::RibbonIconButton("##brush.front", ui::Icon::FrontFaces, T("skin.brush.frontfaces"), true,
+                             brush.frontFacesOnly) == Press::Main)
+        brush.frontFacesOnly = !brush.frontFacesOnly;
+    ImGui::SameLine(0.0f, gap);
+    const bool through = brush.footprint == edit::BrushFootprint::Through;
+    if (ui::RibbonIconButton("##brush.through", ui::Icon::Through, T("skin.brush.footprint.tip"), true, through) ==
+        Press::Main)
+        brush.footprint = through ? edit::BrushFootprint::Connected : edit::BrushFootprint::Through;
+    ImGui::SameLine(0.0f, gap);
+    if (ui::RibbonIconButton("##brush.limit", ui::Icon::Limit, T("skin.brush.limit.tip"), true, brush.limit) ==
+        Press::Main)
+        brush.limit = !brush.limit;
     ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
     ImGui::TextWrapped("%s", T("skin.brush.keys"));
     ImGui::PopStyleColor();
+}
+
+// ---- The Pose tool (UX §7) --------------------------------------------------------
+
+void SkinPanel::BuildPoseTool() {
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    if (!session || session->SkinTools().tool != edit::SkinTool::Pose)
+        return;
+    if (!ImGui::CollapsingHeader(T("skin.tool.pose"), ImGuiTreeNodeFlags_DefaultOpen))
+        return;
+    edit::SkinToolState& tools = session->SkinTools();
+    using Press = ui::RibbonPress;
+    // Move and Rotate were W and E alone; Reset was off the strip's edge at
+    // 1280 (UX §1.4).
+    if (ui::RibbonIconButton("##pose.move", ui::Icon::Move, T("skin.tip.pose.move"), true, tools.move) == Press::Main)
+        tools.move = true;
+    ImGui::SameLine(0.0f, ui::RibbonIconGap());
+    if (ui::RibbonIconButton("##pose.rotate", ui::Icon::Rotate, T("skin.tip.pose.rotate"), true, !tools.move) ==
+        Press::Main)
+        tools.move = false;
+    ImGui::SameLine(0.0f, ui::RibbonIconGap() * 4.0f);
+    if (ui::RibbonIconButton("##pose.reset", ui::Icon::Restart, T("skin.pose.reset.tip"),
+                             !session->PoseStrip().deltas.empty()) == Press::Main)
+        overlay_.ResetPose();
 }
 
 // ---- The envelope (§8.2) ---------------------------------------------------------
@@ -384,7 +843,8 @@ void SkinPanel::BuildEnvelope() {
     edit::EditSession* session = ctx_.app.Edit().Session();
     if (!session || session->SkinTools().tool != edit::SkinTool::Envelopes)
         return;
-    ImGui::SeparatorText(T("skin.envelope"));
+    if (!ImGui::CollapsingHeader(T("skin.envelope"), ImGuiTreeNodeFlags_DefaultOpen))
+        return;
     const u32 bone = session->PrimaryBone();
     if (bone == wem::kInvalidNode) {
         ImGui::TextDisabled("%s", T("skin.envelope.nobone"));
@@ -488,184 +948,31 @@ void SkinPanel::BuildEnvelope() {
     }
 }
 
-// ---- Mirror (§7.5) ---------------------------------------------------------------
-
-void SkinPanel::BuildMirror() {
-    edit::EditSession* session = ctx_.app.Edit().Session();
-    if (!session)
-        return;
-    edit::SkinToolState& tools = session->SkinTools();
-    ImGui::SeparatorText(T("skin.mirror"));
-
-    const f32 field = ImGui::GetFontSize() * 5.0f;
-    const char* axes[] = {T("skin.mirror.axis.x"), T("skin.mirror.axis.y"),
-                          T("skin.mirror.axis.z")};
-    i32 axis = static_cast<i32>(tools.mirrorAxis);
-    ImGui::SetNextItemWidth(field);
-    if (ImGui::Combo(T("skin.mirror.axis"), &axis, axes, IM_ARRAYSIZE(axes)))
-        tools.mirrorAxis = static_cast<u8>(axis);
-    const char* directions[] = {T("skin.mirror.negative"), T("skin.mirror.positive")};
-    i32 direction = tools.mirrorPositive ? 1 : 0;
-    ImGui::SetNextItemWidth(field * 1.6f);
-    if (ImGui::Combo(T("skin.mirror.direction"), &direction, directions, IM_ARRAYSIZE(directions)))
-        tools.mirrorPositive = direction == 1;
-    ImGui::Checkbox(T("skin.mirror.topology"), &tools.mirrorTopology);
-
-    if (ImGui::Button(T("skin.mirror.run")))
-        overlay_.MirrorWeights();
-    if (overlay_.LastUnmapped() != 0)
-        ImGui::TextColored(ImVec4(1.0f, 0.75f, 0.35f, 1.0f), T("skin.mirror.unmapped"),
-                           overlay_.LastUnmapped());
-    ImGui::SameLine();
-    if (ImGui::Button(T("skin.mirror.select")))
-        overlay_.SelectMirror();
-
-    // The bone map, with an override per row (§7.5). Rebuilt when the document
-    // or the axis moves: it walks every node twice.
-    const wem::Model& mdl = session->Document().models[session->ModelIndex()];
-    // Keyed on the session too: every session's generation starts at zero, so
-    // another document's map would otherwise be read with this one's nodes.
-    if (mirrorsFor_ != session->Generation() || mirrorsAxis_ != tools.mirrorAxis ||
-        mirrorsSession_ != session->Serial()) {
-        mirrors_ = overlay_.BoneMirrors();
-        mirrorsFor_ = session->Generation();
-        mirrorsAxis_ = tools.mirrorAxis;
-        mirrorsSession_ = session->Serial();
-    }
-    const f32 rowHeight = ImGui::GetTextLineHeightWithSpacing();
-    if (ImGui::BeginChild("##skin.mirror.bones", ImVec2(0.0f, rowHeight * 6.0f),
-                          ImGuiChildFlags_Borders)) {
-        for (u32 node = 0; node < mirrors_.size() && node < mdl.nodes.nodes.size(); ++node) {
-            if (mdl.nodes.nodes[node].kind != wem::NodeKind::Bone)
-                continue;
-            ImGui::PushID(static_cast<i32>(node));
-            const skinning::BoneMirror& found = mirrors_[node];
-            const char* source = "skin.mirror.source.none";
-            switch (found.source) {
-            case skinning::MirrorSource::Override:
-                source = "skin.mirror.source.override";
-                break;
-            case skinning::MirrorSource::Name:
-                source = "skin.mirror.source.name";
-                break;
-            case skinning::MirrorSource::Position:
-                source = "skin.mirror.source.position";
-                break;
-            case skinning::MirrorSource::Self:
-                source = "skin.mirror.source.self";
-                break;
-            default:
-                break;
-            }
-            const std::string& other = found.node < mdl.nodes.nodes.size()
-                                           ? mdl.nodes.nodes[found.node].name
-                                           : std::string();
-            ImGui::SetNextItemWidth(-1.0f);
-            char label[192];
-            // The arrow comes from the CATALOG rather than from this source: the
-            // font atlas is built from the glyphs the catalogs use, so a
-            // character spelled here is one the font has no glyph for and
-            // draws as a question mark.
-            std::snprintf(label, sizeof(label), T("skin.mirror.row"),
-                          mdl.nodes.nodes[node].name.c_str(), other.c_str(), T(source));
-            if (ImGui::BeginCombo("##mirror", label)) {
-                if (ImGui::Selectable(T("skin.mirror.override.clear")))
-                    overlay_.SetMirrorOverride(node, wem::kInvalidNode);
-                for (u32 to = 0; to < mdl.nodes.nodes.size(); ++to) {
-                    if (mdl.nodes.nodes[to].kind != wem::NodeKind::Bone)
-                        continue;
-                    ImGui::PushID(static_cast<i32>(to));
-                    if (ImGui::Selectable(mdl.nodes.nodes[to].name.c_str()))
-                        overlay_.SetMirrorOverride(node, to);
-                    ImGui::PopID();
-                }
-                ImGui::EndCombo();
-            }
-            ImGui::PopID();
-        }
-    }
-    ImGui::EndChild();
-}
-
-// ---- Transfer and To LODs (§7.6) ------------------------------------------------
-
-void SkinPanel::BuildTransfer() {
-    edit::EditSession* session = ctx_.app.Edit().Session();
-    if (!session)
-        return;
-    const wem::Model& mdl = session->Document().models[session->ModelIndex()];
-    ImGui::SeparatorText(T("skin.transfer"));
-
-    // The default, the first time the section is drawn for this model: every
-    // LOD 0 mesh outside the selection (§7.6).
-    const auto reset = [&] {
-        transferSources_.assign(mdl.meshes.size(), 0);
-        for (const u32 mesh : edit::DefaultTransferSources(mdl, session->SkinPicks())) {
-            if (mesh < transferSources_.size())
-                transferSources_[mesh] = 1;
-        }
-    };
-    if (transferFor_ != session->MeshNumbering() ||
-        transferSources_.size() != mdl.meshes.size()) {
-        reset();
-        transferFor_ = session->MeshNumbering();
-    }
-
-    ImGui::TextUnformatted(T("skin.transfer.sources"));
-    const f32 rowHeight = ImGui::GetTextLineHeightWithSpacing();
-    if (ImGui::BeginChild("##skin.transfer.sources", ImVec2(0.0f, rowHeight * 4.0f),
-                          ImGuiChildFlags_Borders)) {
-        for (u32 mesh = 0; mesh < mdl.meshes.size(); ++mesh) {
-            ImGui::PushID(static_cast<i32>(mesh));
-            bool on = transferSources_[mesh] != 0;
-            char label[160];
-            std::snprintf(label, sizeof(label), "%s  (LOD %u)", mdl.meshes[mesh].name.c_str(),
-                          mdl.meshes[mesh].lodLevel);
-            if (ImGui::Checkbox(label, &on))
-                transferSources_[mesh] = on ? 1 : 0;
-            ImGui::PopID();
-        }
-    }
-    ImGui::EndChild();
-    if (ImGui::Button(T("skin.transfer.reset")))
-        reset();
-
-    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 6.0f);
-    ImGui::DragFloat(T("skin.transfer.distance"), &session->SkinTools().transferDistance, 0.01f,
-                     0.0f, 0.0f, "%.3f");
-    if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("%s", T("skin.transfer.distance.tip"));
-
-    std::vector<u32> sources;
-    for (u32 mesh = 0; mesh < transferSources_.size(); ++mesh) {
-        if (transferSources_[mesh] != 0)
-            sources.push_back(mesh);
-    }
-    ImGui::BeginDisabled(sources.empty());
-    if (ImGui::Button(T("skin.transfer.run")))
-        overlay_.TransferWeights(sources);
-    ImGui::EndDisabled();
-    ImGui::SameLine();
-    if (ImGui::Button(T("skin.transfer.tolods")))
-        overlay_.TransferToLods();
-    if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("%s", T("skin.transfer.tolods.tip"));
-    if (overlay_.LastTransferred() != 0 || overlay_.LastUnreached() != 0)
-        ImGui::Text(T("skin.transfer.result"), overlay_.LastTransferred(),
-                    overlay_.LastUnreached());
-}
-
-// ---- Problems (§5.4) -----------------------------------------------------------
+// ---- Problems (§5.4, UX §7) ------------------------------------------------------
 
 void SkinPanel::BuildProblems() {
     const edit::SkinProblems& problems = overlay_.Frame().problems;
-    ImGui::SeparatorText(T("skin.panel.problems"));
+    u32 total = 0;
+    for (u32 k = 0; k < edit::kSkinProblemKinds; ++k)
+        total += problems.points[k];
+    // The header carries the count, so a closed section still says whether
+    // anything is wrong. The id after ### keeps it one header as it changes.
+    char title[96];
+    if (total != 0)
+        std::snprintf(title, sizeof(title), T("skin.panel.problems.count"), total);
+    else
+        std::snprintf(title, sizeof(title), "%s", T("skin.panel.problems"));
+    char header[128];
+    std::snprintf(header, sizeof(header), "%s###skin.problems", title);
+    if (!ImGui::CollapsingHeader(header, ImGuiTreeNodeFlags_DefaultOpen))
+        return;
     if (!problems.Any()) {
         ImGui::TextDisabled("%s", T("skin.panel.noproblems"));
         return;
     }
-    // One button per kind, each selecting its points: the count IS the button
-    // (§4.2). The order is the enum's, which is §4.2's.
+    // One line per kind: the count selects its points, by the one selection
+    // rule (UX §5.1), and a kind a command cures has that command beside it.
+    // The order is the enum's, which is §4.2's.
     static constexpr const char* kKinds[edit::kSkinProblemKinds] = {
         "skin.problem.unskinned",      "skin.problem.unnormalised",
         "skin.problem.overlimit",      "skin.problem.nonbone",
@@ -675,10 +982,21 @@ void SkinPanel::BuildProblems() {
     for (u32 k = 0; k < edit::kSkinProblemKinds; ++k) {
         if (problems.points[k] == 0)
             continue;
+        ImGui::PushID(static_cast<i32>(k));
         char label[96];
         std::snprintf(label, sizeof(label), T(kKinds[k]), problems.points[k]);
         if (ImGui::Button(label))
             overlay_.SelectProblem(edit::SkinProblemBit(k));
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("%s", T("skin.problem.select.tip"));
+        if (SkinOverlay::ProblemFixable(edit::SkinProblemBit(k))) {
+            ImGui::SameLine();
+            if (ImGui::Button(T("skin.problem.fix")))
+                overlay_.FixProblem(edit::SkinProblemBit(k));
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("%s", T("skin.problem.fix.tip"));
+        }
+        ImGui::PopID();
     }
 }
 
@@ -692,7 +1010,8 @@ void SkinPanel::BuildStress() {
     if (!stress.running && stress.rows.empty())
         return;
     const wem::Model& mdl = session->Document().models[session->ModelIndex()];
-    ImGui::SeparatorText(T("skin.panel.stress"));
+    if (!ImGui::CollapsingHeader(T("skin.panel.stress"), ImGuiTreeNodeFlags_DefaultOpen))
+        return;
     if (stress.running) {
         ImGui::Text(T("skin.panel.stress.running"), static_cast<int>(stress.at + 1),
                     static_cast<int>(stress.bones.size()));
@@ -732,7 +1051,10 @@ void SkinPanel::BuildClassic() {
         return;
     const wem::Model& mdl = session->Document().models[session->ModelIndex()];
     const edit::ClassicSummary summary = edit::SummariseClassic(mdl, overlay_.Frame().Classic());
-    ImGui::SeparatorText(T("skin.panel.classic"));
+    // Closed by default: it is about the other file, and most of a session is
+    // not spent on it.
+    if (!ImGui::CollapsingHeader(T("skin.panel.classic")))
+        return;
     if (!summary.Any()) {
         ImGui::TextDisabled("%s", T("skin.panel.classic.none"));
         return;

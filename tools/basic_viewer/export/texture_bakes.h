@@ -14,6 +14,7 @@
 #include <whiteout/models/wem/document.h>
 #include <whiteout/textures/texture.h>
 
+#include <array>
 #include <map>
 #include <optional>
 #include <string>
@@ -34,6 +35,11 @@ std::optional<::whiteout::textures::Texture> DecodeRgba8(io::IContentProvider& p
 std::optional<Vector4f> MeanRgba(io::IContentProvider& provider,
                                  const ::whiteout::models::wem::TextureRef& ref);
 
+/// @p image (RGBA8) at @p uv, bilinear, 0..1 a channel; each axis wraps or
+/// holds its edge texel.
+std::array<f32, 4> SampleBilinear(const ::whiteout::textures::Texture& image, Vector2f uv,
+                                  bool wrapU, bool wrapV);
+
 /// The file stem a bake of document texture @p index is named after.
 std::string BakeStem(const ::whiteout::models::wem::Document& document, u32 index);
 
@@ -42,6 +48,10 @@ std::string BakeStem(const ::whiteout::models::wem::Document& document, u32 inde
 u32 AddBakedTexture(::whiteout::models::wem::Document& document, std::map<u32, BakedTexture>& baked,
                     std::string path, ::whiteout::textures::Texture pixels,
                     const BakedChannels& channels);
+
+/// The same for a bake that says how its chain is built (one it made itself).
+u32 AddBakedTexture(::whiteout::models::wem::Document& document, std::map<u32, BakedTexture>& baked,
+                    std::string path, BakedTexture bake);
 
 /// Bake WoW's `_Alpha` masked-env fold (`c·t0·lerp(t1·N, 1, t0.a)`) into the
 /// base map, for a target with no pass that reads the seed's alpha. The masked

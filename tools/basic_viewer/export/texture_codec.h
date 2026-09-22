@@ -47,6 +47,9 @@ EncodedTexture EncodeGameDds(const ::whiteout::textures::Texture& source);
 /// texture is made of. An alpha plane only where a texel needs one.
 EncodedTexture EncodeClassicBlp(const ::whiteout::textures::Texture& source);
 
+/// A bake as a classic BLP1: a chain the bake made is kept, any other rebuilt.
+EncodedTexture EncodeClassicBlp(const BakedTexture& baked);
+
 /// A texture the export MADE rather than read. Every choice `EncodeGameDds`
 /// makes is already made: the container is fixed by what the map is, the
 /// chain is rebuilt the way `BakedTexture::mips` says, and the alpha sniff

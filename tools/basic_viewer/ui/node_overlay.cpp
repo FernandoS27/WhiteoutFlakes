@@ -1271,9 +1271,14 @@ void NodeOverlay::Interact(ImDrawList* dl, wem::NodeTree& tree, edit::EditSessio
     } else if (drag_ == Drag::None && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
         pressAt_ = mouse;
         moved_ = false;
-        pressAdditive_ = io.KeyCtrl;
+        // The editor's one selection rule (EDIT_MODE_SKIN_UX_DESIGN.md §5.1):
+        // Shift or Ctrl makes a marquee add, both make it take away.
+        pressAdditive_ = io.KeyCtrl || io.KeyShift;
+        pressRemove_ = io.KeyCtrl && io.KeyShift;
         if (hovered_ != kNoNode) {
-            if (io.KeyCtrl) {
+            if (pressRemove_) {
+                selection.Remove(hovered_);
+            } else if (io.KeyCtrl) {
                 selection.Toggle(hovered_);
             } else if (io.KeyShift) {
                 std::vector<u32> under;
@@ -1422,10 +1427,14 @@ void NodeOverlay::Interact(ImDrawList* dl, wem::NodeTree& tree, edit::EditSessio
                     selection.Clear();
             } else {
                 const std::vector<u32> inside = edit::PickInRect(picks_, lo, hi);
-                if (pressAdditive_)
+                if (pressRemove_) {
+                    for (const u32 node : inside)
+                        selection.Remove(node);
+                } else if (pressAdditive_) {
                     selection.AddAll(inside);
-                else
+                } else {
                     selection.SetAll(inside);
+                }
             }
             drag_ = Drag::None;
             moved_ = false;

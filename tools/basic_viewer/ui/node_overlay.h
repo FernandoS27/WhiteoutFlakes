@@ -370,6 +370,9 @@ private:
     Drag drag_ = Drag::None;
     ImVec2 pressAt_{0, 0};
     bool pressAdditive_ = false;
+    /// Ctrl+Shift at the press: the marquee takes away (the editor's one
+    /// selection rule, EDIT_MODE_SKIN_UX_DESIGN.md §5.1).
+    bool pressRemove_ = false;
     bool moved_ = false;
 
     /// Captured once at the press, so a camera orbited mid-drag (Alt is still

@@ -76,12 +76,16 @@ EncodedTexture EncodeGameDds(const tx::Texture& source) {
     });
 }
 
-EncodedTexture EncodeClassicBlp(const tx::Texture& source) {
+namespace {
+
+/// @p source as BLP1, its chain rebuilt unless @p keepChain.
+EncodedTexture ClassicBlp(const tx::Texture& source, bool keepChain) {
     return Encode([&] {
         tx::Texture texture = source;
         texture.format(tx::PixelFormat::RGBA8);
         const bool alpha = HasAlpha(texture);
-        ThrowIfFailed(GenerateFullChain(texture));
+        if (!keepChain)
+            ThrowIfFailed(GenerateFullChain(texture));
         // Cleared after the chain, as for a `.dds`. A BLP holds display colour
         // and the writer reads the flag as a request to store linear light, so
         // a baked map (flagged for its mips) came out crushed toward black.
@@ -93,6 +97,17 @@ EncodedTexture EncodeClassicBlp(const tx::Texture& source) {
         tx::blp::Writer writer;
         return writer.write(texture, options);
     });
+}
+
+} // namespace
+
+EncodedTexture EncodeClassicBlp(const tx::Texture& source) {
+    return ClassicBlp(source, false);
+}
+
+EncodedTexture EncodeClassicBlp(const BakedTexture& baked) {
+    return ClassicBlp(baked.texture,
+                      baked.mips == BakedTexture::Mips::Authored && baked.texture.mipCount() > 1);
 }
 
 EncodedTexture EncodeBaked(const BakedTexture& baked) {

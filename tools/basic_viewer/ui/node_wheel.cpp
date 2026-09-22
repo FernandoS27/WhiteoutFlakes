@@ -81,14 +81,14 @@ constexpr std::array<const char*, static_cast<usize>(edit::NodeKindGroup::Count)
     "edit.show.cameras",  "edit.show.emitters", "edit.show.events",     "edit.show.collision",
 };
 
-/// The drawable half of a command list: the widget takes items, the caller
-/// keeps what each one runs beside it at the same index.
-std::vector<WheelItem> ItemsOf(const std::vector<NodeWheel::Command>& commands) {
-    std::vector<WheelItem> items;
-    items.reserve(commands.size());
+/// The popup's half of a command list: what it draws, whether it opens a
+/// second ring or stays up. The id is carried back at the same index.
+std::vector<WheelEntry> EntriesOf(const std::vector<NodeWheel::Command>& commands) {
+    std::vector<WheelEntry> entries;
+    entries.reserve(commands.size());
     for (const NodeWheel::Command& command : commands)
-        items.push_back(command.item);
-    return items;
+        entries.push_back(WheelEntry{command.item, static_cast<u8>(command.opens), command.id, command.sticky});
+    return entries;
 }
 
 } // namespace
@@ -440,7 +440,7 @@ void NodeWheel::Build() {
                        (state.workspace == Workspace::Nodes ||
                         state.workspace == Workspace::Animations);
     if (!shown) {
-        open_ = false;
+        popup_.Close();
         shotHold_ = false;
         session_ = nullptr;
         return;
@@ -448,13 +448,13 @@ void NodeWheel::Build() {
     // Another document's buffer: a ring opened on one selection must not fire
     // on the next tab's tree.
     if (session != session_) {
-        open_ = false;
+        popup_.Close();
         session_ = session;
     }
 
     ImGuiIO& io = ImGui::GetIO();
     const bool harness = shotHold_;
-    if (!open_) {
+    if (!popup_.IsOpen()) {
         // §1's precedence, highest first: ImGui wants the mouse; Create is
         // armed and takes its own right click back; Link's pick cancels on one;
         // a left drag is in flight. The wheel is last in that queue.
@@ -465,17 +465,12 @@ void NodeWheel::Build() {
             overlay_.CancelLinkPick();
             return;
         }
-        // A quick right CLICK: `MouseDragMaxDistanceSqr` is the furthest the
-        // pointer got over the WHOLE press, so this is "pressed and released
-        // without moving" in one term — a right drag is the orbit camera's and
-        // must not cost a menu (node_create_tool.cpp's own rule).
-        constexpr f32 kSlop = ui::kMarqueeThreshold;
-        const bool clicked = !taken && !overlay_.LinkPicking() &&
-                             ImGui::IsMouseReleased(ImGuiMouseButton_Right) &&
-                             io.MouseDragMaxDistanceSqr[ImGuiMouseButton_Right] <= kSlop * kSlop;
+        // A quick right CLICK: a right drag is the orbit camera's and must not
+        // cost a menu (`WheelPopup::QuickRightClick`).
+        const bool clicked = !taken && !overlay_.LinkPicking() && WheelPopup::QuickRightClick();
         if (!clicked && !harness)
             return;
-        centre_ = harness ? ImGui::GetMainViewport()->GetCenter() : io.MousePos;
+        const ImVec2 at = harness ? ImGui::GetMainViewport()->GetCenter() : io.MousePos;
         // §11.5: a right click ON a node acts on that node. The overlay is
         // built before the wheel, so `Hovered` is THIS frame's pick, and it is
         // blank during a drag — a right click mid-drag selects nothing.
@@ -489,164 +484,47 @@ void NodeWheel::Build() {
         // pointer for every real right click. The harness is the one caller
         // that opens the ring somewhere else, and a shot resting the pointer
         // on a sector must not also have clicked the node behind that sector.
-        const f32 dx = io.MousePos.x - centre_.x;
-        const f32 dy = io.MousePos.y - centre_.y;
+        const f32 dx = io.MousePos.x - at.x;
+        const f32 dy = io.MousePos.y - at.y;
         const bool atCentre = dx * dx + dy * dy <= ui::kNodeWheelDeadZone * ui::kNodeWheelDeadZone;
         const u32 under = overlay_.Hovered();
         if (atCentre && under != wem::kInvalidNode && !session->Selection().Contains(under))
             session->Selection().Set(under);
         // Which ring is decided HERE and does not change while it is up (§2).
         ring_ = session->Selection().Empty() ? Ring::Empty : Ring::Selection;
-        submenu_ = Submenu::None;
+        session_ = session;
+        popup_.Open(at, harness);
         // Each shot submenu hangs off the ring that offers it: Copy off the
         // selection ring, Show off the empty one.
         if (harness && shotSubmenu_ == ShotSubmenu::Copy && ring_ == Ring::Selection)
-            submenu_ = Submenu::Copy;
+            popup_.OpenSubmenu(static_cast<u8>(Submenu::Copy));
         if (harness && shotSubmenu_ == ShotSubmenu::Show && ring_ == Ring::Empty)
-            submenu_ = Submenu::Show;
+            popup_.OpenSubmenu(static_cast<u8>(Submenu::Show));
         if (harness && shotSubmenu_ == ShotSubmenu::Pose && ring_ == Ring::Selection &&
             !StructuralEdits())
-            submenu_ = Submenu::Pose;
-        session_ = session;
-        open_ = true;
-        // `NoReopen` because the harness asks every frame: a window appearing
-        // takes focus and closes popups, and a second `OpenPopup` on one that
-        // is already up would reset it (`ViewportMenu::HoldOpenForShot`).
-        ImGui::OpenPopup("##nodewheel", harness ? ImGuiPopupFlags_NoReopen : 0);
+            popup_.OpenSubmenu(static_cast<u8>(Submenu::Pose));
     }
 
+    const Submenu open = static_cast<Submenu>(popup_.Submenu());
     std::vector<Command> parent;
     i32 parentSectors = 0;
     BuildRing(ring_, parent, parentSectors);
     std::vector<Command> child;
     i32 childSectors = 0;
-    if (submenu_ != Submenu::None)
-        BuildSubmenu(submenu_, child, childSectors);
+    if (open != Submenu::None)
+        BuildSubmenu(open, child, childSectors);
 
     tools::WheelStyle style;
     style.radius = ui::kNodeWheelRadius;
     style.deadZone = ui::kNodeWheelDeadZone;
     style.reach = ui::kNodeWheelReach;
     style.rowWidth = ui::kNodeWheelRowWidth;
-    // A second ring is concentric with the first and outside it, so the parent
-    // stays legible behind it and the pointer near the centre still chooses
-    // nothing.
-    tools::WheelStyle outer = style;
-    outer.deadZone = style.radius + style.reach * 0.5f;
-    outer.radius = outer.deadZone + style.radius * 0.55f;
-
-    const tools::WheelStyle& live = submenu_ == Submenu::None ? style : outer;
-    // A submenu can have a list too, now that `Show ▸` has ten rows under its
-    // eight sectors (§11.3). Its rows hang below the OUTER ring, which is the
-    // one being aimed at.
-    const std::vector<Command>& listed = submenu_ == Submenu::None ? parent : child;
-    const i32 listRows =
-        static_cast<i32>(listed.size()) - (submenu_ == Submenu::None ? parentSectors
-                                                                     : childSectors);
-    const tools::WheelLayout layout =
-        tools::LayoutWheel(submenu_ == Submenu::None ? parentSectors : childSectors, listRows,
-                           live);
-    // Clamped into the viewport by hand. ImGui clamps a popup it places
-    // itself, but not one given an explicit position, and `Show ▸`'s ten list
-    // rows are what made that visible: the last row fell off the bottom of a
-    // 1280x800 view with the ring at its centre. The ring is redrawn at
-    // wherever the window actually landed (below), so it slides with it.
-    const ImGuiViewport& viewport = *ImGui::GetMainViewport();
-    const auto fit = [](f32 want, f32 lo, f32 span, f32 size) {
-        return std::max(lo, std::min(want, lo + std::max(span - size, 0.0f)));
-    };
-    ImGui::SetNextWindowPos(
-        ImVec2(fit(centre_.x - layout.centre.x, viewport.WorkPos.x, viewport.WorkSize.x,
-                   layout.size.x),
-               fit(centre_.y - layout.centre.y, viewport.WorkPos.y, viewport.WorkSize.y,
-                   layout.size.y)));
-    ImGui::SetNextWindowSize(layout.size);
-    ImGui::SetNextWindowBgAlpha(0.0f);
-    constexpr ImGuiWindowFlags kFlags = ImGuiWindowFlags_NoDecoration |
-                                        ImGuiWindowFlags_NoMove |
-                                        ImGuiWindowFlags_NoSavedSettings;
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
-    ImGui::PushStyleVar(ImGuiStyleVar_PopupBorderSize, 0.0f);
-    const bool up = ImGui::BeginPopup("##nodewheel", kFlags);
-    ImGui::PopStyleVar(2);
-    if (!up) {
-        // Esc steps back ONE ring rather than closing both (§6). ImGui handles
-        // Escape at the top of the frame, so by the time this runs the popup is
-        // already gone: the parent ring is opened again rather than the wheel
-        // closing. Anything else — a click outside — closed it for good.
-        if (submenu_ != Submenu::None && ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
-            submenu_ = Submenu::None;
-            ImGui::OpenPopup("##nodewheel");
-            return;
-        }
-        open_ = false;
+    const WheelPopup::Outcome outcome =
+        popup_.Build(EntriesOf(parent), parentSectors, EntriesOf(child), childSectors, style);
+    if (outcome.fired != tools::kNoSector) {
+        const std::vector<Command>& from = outcome.ring == 0 ? parent : child;
+        Run(static_cast<Submenu>(outcome.ring), from[static_cast<usize>(outcome.fired)].id);
         return;
-    }
-
-    // Where the ring ACTUALLY is: a popup opened near the edge of the screen is
-    // clamped into the viewport, and a ring drawn at the click would then be
-    // cut off by its own window. Taken from the window, so the wheel slides
-    // away from the edge the way every menu does.
-    const ImVec2 origin = ImGui::GetWindowPos();
-    const ImVec2 centre(origin.x + layout.centre.x, origin.y + layout.centre.y);
-
-    ImDrawList* dl = ImGui::GetWindowDrawList();
-    // A right click closes it with nothing chosen, as Esc and a click outside
-    // do: the button that opens the wheel is the button that dismisses it.
-    // (It opened on a RELEASE, so the press that opened it cannot close it.)
-    if (!harness && ImGui::IsMouseClicked(ImGuiMouseButton_Right)) {
-        open_ = false;
-        ImGui::CloseCurrentPopup();
-        ImGui::EndPopup();
-        return;
-    }
-    const std::vector<WheelItem> parentItems = ItemsOf(parent);
-    i32 chosen = tools::kNoSector;
-    i32 hovered = tools::kNoSector;
-    if (submenu_ == Submenu::None) {
-        chosen = tools::DrawWheel(dl, centre, parentItems, parentSectors, style, &hovered);
-        if (chosen != tools::kNoSector) {
-            const Command& command = parent[static_cast<usize>(chosen)];
-            if (command.opens != Submenu::None) {
-                submenu_ = command.opens;
-            } else {
-                Run(Submenu::None, command.id);
-                open_ = false;
-                ImGui::CloseCurrentPopup();
-            }
-        }
-    } else {
-        tools::WheelStyle behind = style;
-        behind.dimmed = true;
-        tools::DrawWheel(dl, centre, parentItems, parentSectors, behind);
-        chosen = tools::DrawWheel(dl, centre, ItemsOf(child), childSectors, outer, &hovered);
-        if (chosen != tools::kNoSector) {
-            const Command& command = child[static_cast<usize>(chosen)];
-            Run(submenu_, command.id);
-            // A sticky sector leaves the ring up, and the next frame rebuilds
-            // the submenu — so the pip under the pointer has already flipped.
-            // It fires once per click whatever the button does, because
-            // `DrawWheel` answers on a click and not on a hold.
-            if (!command.sticky) {
-                open_ = false;
-                ImGui::CloseCurrentPopup();
-            }
-        }
-    }
-    // A left click past the live ring's edge is a click AWAY from the wheel
-    // (EDIT_MODE_WHEEL_PLAN.md §6): nothing fires — `SectorInReach` answers
-    // none out there — and the wheel closes. ImGui closes it for a click
-    // outside the window already; this is the window's four corners, which
-    // are square around a round ring.
-    if (!harness && open_ && chosen == tools::kNoSector && hovered == tools::kNoSector &&
-        ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
-        const f32 dx = io.MousePos.x - centre.x;
-        const f32 dy = io.MousePos.y - centre.y;
-        const f32 edge = live.radius + live.reach;
-        if (dx * dx + dy * dy > edge * edge) {
-            open_ = false;
-            ImGui::CloseCurrentPopup();
-        }
     }
     // §11.4: what the hovered item would do, as a speculative copy of the view
     // and the selection. An item that opens a ring, that is refused, or that is
@@ -656,18 +534,17 @@ void NodeWheel::Build() {
     // same one-frame lag `WantCaptureMouse` and `IsOpen` already have
     // (EDIT_MODE_DESIGN.md §7.1). Reordering the two would break the rule
     // that the click dismissing the ring cannot also pick a marker.
-    if (open_ && hovered != tools::kNoSector && chosen == tools::kNoSector) {
-        const std::vector<Command>& over = submenu_ == Submenu::None ? parent : child;
-        if (static_cast<usize>(hovered) < over.size()) {
-            const Command& command = over[static_cast<usize>(hovered)];
+    if (outcome.hovered != tools::kNoSector) {
+        const std::vector<Command>& over = outcome.ring == 0 ? parent : child;
+        if (static_cast<usize>(outcome.hovered) < over.size()) {
+            const Command& command = over[static_cast<usize>(outcome.hovered)];
             if (command.item.enabled && command.opens == Submenu::None) {
-                preview_ = edit::PreviewCommand(*tree, MenuOf(submenu_), command.id,
+                preview_ = edit::PreviewCommand(*tree, MenuOf(static_cast<Submenu>(outcome.ring)), command.id,
                                                 session->View(), session->Selection());
                 ctx_.wheelPreview = preview_ ? &*preview_ : nullptr;
             }
         }
     }
-    ImGui::EndPopup();
 }
 
 } // namespace whiteout::flakes

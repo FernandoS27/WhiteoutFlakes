@@ -10,15 +10,14 @@ namespace whiteout::flakes::renderer::particle {
 
 namespace {
 
-/// The WC3 MDX filter mode and the M2 blend index, which are one numbering, as
-/// the service's filter modes. The M2 loader's own file->id map
-/// (M2ParticleFile.h) collapses to these six draw states.
+/// The WC3 MDX layer filter mode (the adapter maps PRE2's own onto it) as the
+/// service's filter modes: None, Transparent, Blend, Additive, AddAlpha,
+/// Modulate, Modulate2x.
 FilterMode FilterFromBlendIndex(i32 blend) {
     switch (blend) {
     case 0:
-        // "Opaque" in M2, "None" in MDX. Particles draw in the transparent
-        // pass regardless, and this enum has no opaque state, so it lands on
-        // the default.
+        // "None". Particles draw in the transparent pass regardless, and this
+        // enum has no opaque state, so it lands on the default.
         return FilterMode::Blend;
     case 1:
         return FilterMode::AlphaKey;
@@ -32,6 +31,31 @@ FilterMode FilterFromBlendIndex(i32 blend) {
         return FilterMode::Modulate;
     case 6:
         return FilterMode::Modulate2X;
+    default:
+        return FilterMode::Blend;
+    }
+}
+
+/// The M2 `blendingType`, which is the M2 material blend: a particle reaches
+/// `s_gxBlend` through the same table its geosets do (m2_material.cpp). It
+/// agrees with MDX's numbering up to 2 and not after — 3 is One/One, not
+/// SrcAlpha/One, and 7 (BlendAdd, 13,730 shipped emitters) is premultiplied.
+FilterMode FilterFromM2Blend(i32 blend) {
+    switch (blend) {
+    case 1:
+        return FilterMode::AlphaKey;
+    case 3:
+        return FilterMode::AddNoAlpha;
+    case 4:
+        return FilterMode::Additive;
+    case 5:
+        return FilterMode::Modulate;
+    case 6:
+        return FilterMode::Modulate2X;
+    case 7:
+        return FilterMode::PremulBlend;
+    case 0: // Opaque: no shipped particle, and the pass is transparent anyway
+    case 2:
     default:
         return FilterMode::Blend;
     }
@@ -164,22 +188,19 @@ void SolveFollowLine(EmitterDesc& desc, const M2ParticleEmitterConfig& cfg) {
     desc.followBias = cfg.followScale1 - slope * cfg.followSpeed1;
 }
 
-// A cell track is a sequence of held integer cells, not an interpolated value,
-// so each key becomes a one-cell segment ending where the next begins.
+// A cell track is keyed integers the client interpolates between and rounds
+// (`CellAnimTrack::AddKey`), so the keys go in as they are. Held, Dimensius'
+// `0 4 12 30 63` showed five cells of an 8x8 sheet instead of sweeping it.
 void FillCells(CellAnimTrack& track, const std::vector<f32>& times,
                const std::vector<f32>& values) {
     if (values.empty())
         return;
     if (values.size() == 1 || times.size() != values.size()) {
-        const i32 cell = static_cast<i32>(values[0]);
-        track.AddSegment(1.0f, cell, cell, 1);
+        track.AddKey(0.0f, static_cast<i32>(values[0]));
         return;
     }
-    for (usize i = 0; i < values.size(); ++i) {
-        const f32 end = (i + 1 < values.size()) ? times[i + 1] : 1.0f;
-        const i32 cell = static_cast<i32>(values[i]);
-        track.AddSegment(end, cell, cell, 1);
-    }
+    for (usize i = 0; i < values.size(); ++i)
+        track.AddKey(times[i], static_cast<i32>(values[i]));
 }
 
 } // namespace
@@ -253,7 +274,7 @@ std::shared_ptr<const EmitterDesc> DescFromM2Config(const M2ParticleEmitterConfi
     desc->motion.wind = cfg.windVector;
 
     desc->material.textureId = cfg.textureId;
-    desc->material.filterMode = FilterFromBlendIndex(cfg.filterMode);
+    desc->material.filterMode = FilterFromM2Blend(cfg.filterMode);
     desc->material.unshaded = cfg.unshaded;
     desc->material.unfogged = cfg.unfogged;
     desc->material.multiTexture = cfg.multiTexture;

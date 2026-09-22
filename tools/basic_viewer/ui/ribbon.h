@@ -10,7 +10,11 @@
 // ============================================================================
 
 #include "documents/document.h"
+#include "imgui_ribbon.h"
+#include "ui/bone_picker.h"
 #include "ui/d3_equip_popup.h"
+
+#include <vector>
 
 namespace whiteout::flakes {
 
@@ -81,19 +85,25 @@ private:
     void BuildMeshSelectionGroup();
     /// Merge, disabled with its refusal as the tooltip while one applies.
     void BuildMeshGroup();
-    // ---- The Skin workspace (EDIT_MODE_SKIN_DESIGN.md §2.3) ----
+    // ---- The Skin workspace (EDIT_MODE_SKIN_UX_DESIGN.md §3) ----
     /// Select, Paint, Envelopes, Pose: what a left drag in the view does.
     void BuildSkinToolGroup();
-    /// The selection mode, and the commands over points.
+    /// What a click picks and a drag draws, then the commands over points.
     void BuildSkinSelectionGroup();
-    /// Rigid, and the weight algebra's own commands (§6.3).
-    void BuildSkinAssignGroup();
-    /// Auto and its method, and what copies weights from somewhere else.
+    /// Rigid, and the weight algebra's own commands (§6.3), as glyphs.
+    void BuildSkinWeightsGroup();
+    /// Auto as a split button, and what copies weights from somewhere else.
     void BuildSkinGenerateGroup();
-    /// Replace Bone's second bone, picked from the model's Bones (§6.4).
-    void BuildSkinReplace(f32 width);
-    /// Sets ▾, the saved selections (§3.7).
-    void BuildSkinSets(f32 width);
+    /// Replace ▾'s glyph and its popup: the second bone, from the bone picker.
+    void BuildSkinReplace();
+    /// Sets ▾'s popup, under @p anchor: the saved selections (§3.7).
+    void BuildSkinSets(const ui::PopupAnchor& anchor);
+    /// Mirror ▾'s popup: the axis, the direction, the walk, Select Mirror.
+    void BuildSkinMirrorMenu();
+    /// Transfer ▾'s popup: the source meshes, the reach, Transfer.
+    void BuildSkinTransferMenu();
+    /// The meshes Transfer reads as Transfer ▾ has them set.
+    std::vector<u32> TransferSources(const edit::EditSession& session);
     // ---- The Profiles workspace ----
     /// Add, Make Active and Delete, on the panel's row.
     void BuildProfilesGroup();
@@ -129,13 +139,19 @@ private:
     SkinOverlay& skinOverlay_;
     /// The row the Profiles group acts on, and what Add derives from.
     ProfilePanel& profilePanel_;
-    /// What Add Bone gives the primary bone, and whether Rigid per Island drops
-    /// the "a whole island goes to one bone" rule. Ribbon state, not the
-    /// document's: they are how the buttons are set, not how the model is.
-    f32 skinAmount_ = 0.5f;
+    /// Whether Rigid per Island drops the "a whole island goes to one bone"
+    /// rule. Ribbon state, not the document's: it is how the menu is set, not
+    /// how the model is.
     bool skinSplitIslands_ = false;
     /// The name Sets ▾ saves or renames under.
     char skinSetName_[64] = {};
+    /// Transfer ▾'s source meshes, per mesh, and what they were chosen for: a
+    /// merge renumbers the meshes, and another document has other ones.
+    std::vector<u8> transferSources_;
+    u32 transferFor_ = ~0u;
+    u64 transferSession_ = 0;
+    /// Replace ▾'s bone picker (UX §6.4).
+    BonePicker bonePicker_;
     D3EquipPopup d3Equip_;
     const char* shotPopupId_ = nullptr;
 };

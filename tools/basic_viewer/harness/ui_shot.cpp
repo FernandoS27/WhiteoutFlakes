@@ -6,6 +6,8 @@
 #include "app/viewer_app.h"
 #include "ui/viewer_ui.h"
 #include "whiteout/flakes/util/path_utf8.h"
+#include "imgui_ribbon.h"
+#include "localization.h"
 
 #include "gfx/gfx.h"
 
@@ -35,6 +37,9 @@ constexpr auto kSettleTimeout = std::chrono::seconds(180);
 i32 RunUiShot(ViewerApp& app, const UiShotOptions& options) {
     // A saved layout in the working directory would move every window.
     ImGui::GetIO().IniFilename = nullptr;
+    // Before the panel opens, so the first frame is already in its words.
+    if (!options.language.empty())
+        i18n::Localizer::instance().setLanguage(i18n::languageFromCode(options.language));
 
     if (!app.Ui().OpenPanelForShot(options.panel)) {
         std::fprintf(stderr, "[uishot] panel '%s' is unknown or not available for this model\n",
@@ -164,6 +169,17 @@ i32 RunUiShot(ViewerApp& app, const UiShotOptions& options) {
                     static_cast<std::streamsize>(png.size()))) {
         std::fprintf(stderr, "[uishot] cannot write %s\n", io::PathToUtf8(options.out).c_str());
         return 3;
+    }
+    // Which ribbon groups fit, as a line a script can assert on rather than a
+    // look at the picture (EDIT_MODE_SKIN_UX_PLAN.md G-U6).
+    const char* collapsed = ui::RibbonCollapsedFrom();
+    std::printf("[uishot] ribbon: first collapsed = %s\n", collapsed[0] != '\0' ? collapsed : "(none)");
+    // And whether the Skin workspace's pose strip fits: its last control's
+    // right edge against the strip's width.
+    if (options.panel.rfind("edit-skin", 0) == 0) {
+        const auto [right, width] = app.Ui().PoseStripFitForShot();
+        std::printf("[uishot] strip: last control right = %.0f of %.0f\n", static_cast<double>(right),
+                    static_cast<double>(width));
     }
     std::printf("[uishot] %s: %dx%d after %d frame(s) -> %s\n", options.panel.c_str(), w, h,
                 frames, io::PathToUtf8(options.out).c_str());

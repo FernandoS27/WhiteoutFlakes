@@ -172,6 +172,11 @@ struct SkinViewOptions {
 /// the workspace opens.
 enum class SkinTool : u8 { Select = 0, Paint, Envelopes, Pose };
 
+/// What the Select tool's left drag draws (EDIT_MODE_SKIN_UX_DESIGN.md §5.2): a
+/// rectangle, a free loop, or the brush ring painting the selection. L held at
+/// the press still makes that one drag a lasso, whatever this says.
+enum class SkinRegion : u8 { Box = 0, Lasso, Brush };
+
 /// The tool, and the one thing the Pose tool has to remember (§11.2). Session
 /// state, per document, and not a view option: it decides what a DRAG does,
 /// not what is drawn.
@@ -196,6 +201,8 @@ struct SkinToolState {
     u8 envelopePreset = 1; ///< Organic.
     /// Transfer's reach, in the model's units; 0 is no limit (§7.6).
     f32 transferDistance = 0.0f;
+    /// The Select tool's drag shape (EDIT_MODE_SKIN_UX_DESIGN.md §5.2).
+    SkinRegion region = SkinRegion::Box;
 };
 
 /// What the Mesh workspace shows, per document, beside the selection.
@@ -494,9 +501,18 @@ public:
     u32 PrimaryBone() const {
         return primaryBone_;
     }
-    void SetPrimaryBone(u32 node) {
-        primaryBone_ = node;
+    /// The bone the heat follows. The one it replaces goes to the front of
+    /// @ref RecentBones, which is what X swaps back to and what the bone
+    /// picker and the wheel's Recent Bones list (EDIT_MODE_SKIN_UX_DESIGN.md
+    /// §6.2, §4.3).
+    void SetPrimaryBone(u32 node);
+    /// The primary bones before this one, most recent first, at most
+    /// @ref kRecentBones, never holding the primary itself. Node indices, so
+    /// they follow a renumbering where the selection does.
+    const std::vector<u32>& RecentBones() const {
+        return recentBones_;
     }
+    static constexpr usize kRecentBones = 8;
 
     /// @p mesh's point table (§3.2), built on the first ask after the geometry
     /// moved and cached against the mesh numbering — nothing in the editor
@@ -717,6 +733,7 @@ private:
     SkinToolState skinTool_;
     PoseStripState poseStrip_;
     u32 primaryBone_ = ::whiteout::models::wem::kInvalidNode;
+    std::vector<u32> recentBones_;
     /// The point tables and the mesh numbering they were built at. Mutable
     /// because they are a cache of what the document already says, and `Points`
     /// is const for every reader that only looks.

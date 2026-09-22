@@ -90,9 +90,10 @@ struct PoseTime {
 /// static: Warcraft III writes its caller's default then (`InterpolateRetained`),
 /// 1 for a visibility, an alpha or an emissive gain, white for a fresnel
 /// colour, and 0 for a light's, an emitter's and a ribbon's values, a fresnel's
-/// opacity and team colour and a geoset's colour. A transform and a texture
-/// animation rest at the identity offset either way, and a flipbook at its
-/// layer's texture. One element of @p type each.
+/// opacity and team colour and a geoset's colour — but 1 for a PopcornFX
+/// emitter's multipliers, whose alpha is 1 even unkeyed. A transform and a
+/// texture animation rest at the identity offset either way, and a flipbook at
+/// its layer's texture. One element of @p type each.
 struct TrackRests {
     std::vector<u8> unkeyed;
     std::vector<u8> keyedElsewhere;

@@ -171,6 +171,11 @@ i32 DrawWheel(ImDrawList* dl, ImVec2 centre, std::span<const WheelItem> items, i
                 const f32 half = ImGui::CalcTextSize(item.label).x * 0.5f;
                 CheckPip(dl, ImVec2(at.x - half - pip - 4.0f, labelY), pip, item.check, col);
             }
+            if (item.swatch != 0) {
+                const f32 half = ImGui::CalcTextSize(item.label).x * 0.5f;
+                dl->AddCircleFilled(ImVec2(at.x + half + pip * 1.3f + 4.0f, labelY), pip * 1.3f,
+                                    Faded(item.swatch, fade), 12);
+            }
             if (item.submenu)
                 CentredText(dl, ImVec2(at.x, at.y + line * 1.55f), ">", col);
         }
@@ -201,6 +206,8 @@ i32 DrawWheel(ImDrawList* dl, ImVec2 centre, std::span<const WheelItem> items, i
             CheckPip(dl, ImVec2(lo.x + 12.0f, lo.y + row * 0.5f), pip, item.check, col);
         else if (item.icon != ui::Icon::None)
             ui::DrawIcon(dl, item.icon, ImVec2(lo.x + 12.0f, lo.y + row * 0.5f), line * 1.6f, col);
+        else if (item.swatch != 0)
+            dl->AddCircleFilled(ImVec2(lo.x + 12.0f, lo.y + row * 0.5f), pip * 1.3f, Faded(item.swatch, fade), 12);
         dl->AddText(ImVec2(lo.x + 24.0f, textY), col, item.label);
         if (item.submenu)
             dl->AddText(ImVec2(hi.x - 14.0f, textY), col, ">");

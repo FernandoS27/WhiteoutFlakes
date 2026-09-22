@@ -34,7 +34,18 @@ struct ImVector {
     }
 };
 
-enum class FilterMode : u8 { Blend = 0, Additive = 1, Modulate = 2, Modulate2X = 3, AlphaKey = 4 };
+/// The first five are every game's; the last two are World of Warcraft's M2
+/// blends 3 (NoAlphaAdd, One/One) and 7 (BlendAdd, One/InvSrcAlpha), which a
+/// WoW particle draws with as its geosets do.
+enum class FilterMode : u8 {
+    Blend = 0,
+    Additive = 1,
+    Modulate = 2,
+    Modulate2X = 3,
+    AlphaKey = 4,
+    AddNoAlpha = 5,
+    PremulBlend = 6,
+};
 
 /// Which material program shades a particle draw.
 enum class ParticleShading : u8 {

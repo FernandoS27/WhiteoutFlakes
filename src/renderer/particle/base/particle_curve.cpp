@@ -39,7 +39,34 @@ i32 ComputeCell(i32 start, i32 end, i32 repeat, f32 t) {
 
 } // namespace
 
+i32 CellAnimTrack::EvaluateKeys(f32 t) const {
+    const usize n = keyTimes_.size();
+    if (n == 1)
+        return keyCells_[0];
+    usize key = 0;
+    f32 pct = t;
+    if (n == 3) {
+        const f32 middle = keyTimes_[1];
+        if (t >= middle) {
+            key = 1;
+            pct = middle < 1.0f ? (t - middle) / (1.0f - middle) : 0.0f;
+        } else {
+            pct = middle > 0.0f ? t / middle : 0.0f;
+        }
+    } else if (n > 3) {
+        while (key + 2 < n && t >= keyTimes_[key + 1])
+            ++key;
+        const f32 span = keyTimes_[key + 1] - keyTimes_[key];
+        pct = span != 0.0f ? (t - keyTimes_[key]) / span : 0.0f;
+    }
+    const i32 from = keyCells_[key];
+    const f32 value = static_cast<f32>(keyCells_[key + 1] - from) * pct + static_cast<f32>(from);
+    return static_cast<i32>(std::nearbyint(value));
+}
+
 i32 CellAnimTrack::Evaluate(f32 t, u32 hint) const {
+    if (!keyTimes_.empty())
+        return EvaluateKeys(t);
     if (segments_.empty())
         return 0;
 

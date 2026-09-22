@@ -88,6 +88,16 @@ MatParams FromParticleDesc(const particle::ParticleMaterialDesc& desc, GxShaderI
         p.alpha = GxMatAlpha::AlphaKey;
         p.disables = 0;
         break;
+    // WoW fogs both of these to black, as it does its Add; here, as for Add,
+    // the fog is off.
+    case particle::FilterMode::AddNoAlpha:
+        p.alpha = GxMatAlpha::AddNoAlpha;
+        p.disables = kDisableFog | kDisableDepthWrite;
+        break;
+    case particle::FilterMode::PremulBlend:
+        p.alpha = GxMatAlpha::PremulBlend;
+        p.disables = kDisableFog | kDisableDepthWrite;
+        break;
     }
     if (desc.unshaded)
         p.disables |= kDisableLighting;

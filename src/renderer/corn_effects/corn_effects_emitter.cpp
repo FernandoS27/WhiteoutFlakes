@@ -251,9 +251,6 @@ CornEffectsEmitter::CornEffectsEmitter(assets::AssetManager& assets, std::string
       animVisibilityGuide_(std::move(animVisibilityGuide)), cornEffectsScaling_(cornEffectsScaling),
       replaceableId_(replaceableId) {
     ParseAnimVisibilityGuide();
-    if (!defaultAnimEnabled_) {
-        simFlags_ |= SimFlag_SystemDead;
-    }
     // Acquire a Particle slot for this .pkb path. The slot starts
     // empty; the host's pump fetches + parses the bytes and the
     // model pointer swaps in via CommitPrepared. TrySpawn polls
@@ -285,6 +282,10 @@ void CornEffectsEmitter::SetOwningAgentVisibility(bool visible) {
         simFlags_ &= ~SimFlag_OwningAgentIsVisible;
 }
 
+// `ParseAnimationStates` (0x14031C610): comma tokens, `always[=on|off]` the
+// default (on unless a value other than "on" follows), `name` or `name=on` the
+// on-list, `name=<anything else>` the off-list. Only the list opposite the
+// default is ever searched, so a bare name does nothing without `always=off`.
 void CornEffectsEmitter::ParseAnimVisibilityGuide() {
     defaultAnimEnabled_ = true;
     enabledAnimNames_.clear();
@@ -292,8 +293,6 @@ void CornEffectsEmitter::ParseAnimVisibilityGuide() {
 
     std::stringstream ss(animVisibilityGuide_);
     std::string token;
-    bool sawAlways = false;
-    bool sawEnable = false;
     while (std::getline(ss, token, ',')) {
         size_t lo = 0;
         while (lo < token.size() && std::isspace(static_cast<unsigned char>(token[lo])))
@@ -321,51 +320,33 @@ void CornEffectsEmitter::ParseAnimVisibilityGuide() {
         }
         if (CaseInsensitiveEqual(token, "always")) {
             defaultAnimEnabled_ = enabled;
-            sawAlways = true;
         } else if (enabled) {
             enabledAnimNames_.push_back(token);
-            sawEnable = true;
         } else {
             disabledAnimNames_.push_back(token);
         }
     }
-
-    // When the guide lists names without an explicit `always` token, the
-    // engine convention is that bare/`=on` tokens enable visibility against
-    // an implicit default-OFF (i.e. listed anims are the only ones visible).
-    // A guide containing only `=off` tokens keeps the default ON.
-    if (!sawAlways && sawEnable) {
-        defaultAnimEnabled_ = false;
-    }
-
-    // Classify "single-shot per animation" effects: Always=Off (or implicit
-    // off via bare =on tokens) plus an Attack/Death enable name. The host
-    // can force an Attack/Death sequence to loop via Actor::ignoreNonLooping
-    // — in that case OnSequenceCycleStart resets the runtime each loop so
-    // the effect plays once per iteration instead of running continuously.
-    isNonLoopingEffect_ = false;
-    if (!defaultAnimEnabled_) {
-        for (const auto& s : enabledAnimNames_) {
-            if (CaseInsensitiveContains(s, "attack") || CaseInsensitiveContains(s, "death")) {
-                isNonLoopingEffect_ = true;
-                break;
-            }
-        }
-    }
+    if (!defaultAnimEnabled_)
+        simFlags_ |= SimFlag_SystemDead;
 }
 
-void CornEffectsEmitter::SyncSequenceCycle(i32 cycle) {
+void CornEffectsEmitter::SyncSequenceCycle(i32 cycle, bool forcedLoop) {
     if (lastSeenCycle_ < 0) {
         lastSeenCycle_ = cycle;
         return;
     }
     if (cycle != lastSeenCycle_) {
         lastSeenCycle_ = cycle;
-        if (isNonLoopingEffect_)
-            ResetRuntime();
+        if (forcedLoop && sequenceScoped_) {
+            RetireLive((simFlags_ & SimFlag_OwningAgentIsVisible) != 0);
+            simFlags_ &= ~SimFlag_KilledByEffect;
+        }
     }
 }
 
+// `SetCurrentAnimationName` (0x14031CAC0): a case-insensitive substring match
+// against the list opposite the default flips it. Disabling also clears the
+// natural-death bit, so an effect that died out spawns again once re-enabled.
 void CornEffectsEmitter::SetCurrentAnimationName(const char* name) {
     const std::string newName = name ? std::string(name) : std::string();
     if (newName == currentAnimName_)
@@ -380,6 +361,7 @@ void CornEffectsEmitter::SetCurrentAnimationName(const char* name) {
             break;
         }
     }
+    sequenceScoped_ = enabled && !defaultAnimEnabled_;
     if (enabled) {
         simFlags_ &= ~SimFlag_SystemDead;
     } else {
@@ -463,9 +445,9 @@ bool CornEffectsEmitter::TrySpawn() {
 
     ::whiteout::cornflakes::IssueBag issues;
     const auto effectId = NextEffectId();
-    // Distinct per emitter instance (so two copies of the same effect don't move
-    // in lockstep) but reproducible across runs, unlike an address-derived seed.
-    rngSeed_ = static_cast<u32>(effectId.value * 2654435761ull) ^ 0xC0FFEE00u;
+    // Distinct per instance (so two copies of the same effect don't move in
+    // lockstep) but reproducible across runs, unlike an address-derived seed.
+    const u32 rngSeed = static_cast<u32>(effectId.value * 2654435761ull) ^ 0xC0FFEE00u;
     auto rt = std::make_unique<::whiteout::cornflakes::EffectRuntime>(
         *assetModel_, effectId, *bindArena, *frameArena_, issues, meshProvider_,
         textureProvider_, vectorFieldProvider_);
@@ -574,9 +556,46 @@ bool CornEffectsEmitter::TrySpawn() {
     live_.bindArena = std::move(bindArena);
     live_.runtime = std::move(rt);
     live_.backend = std::move(backend);
+    live_.rngSeed = rngSeed;
+    live_.effectAge = 0.0f;
+    live_.forceVisible = false;
     return true;
 }
 
+namespace {
+
+// Ticks an instance has to stand empty before it counts as finished: a spawn
+// queued in one tick is drained in the next, so one empty tick can still be
+// followed by particles.
+constexpr u8 kEmptyTicksToFinish = 2;
+
+// Any particle left in a layer that draws. A stopped instance's spawner layers
+// are frozen (`setSpawnerEnabled(false)` skips them), so they never die and
+// cannot be what keeps it on the dying list.
+bool HasDrawnParticles(const ::whiteout::cornflakes::EffectRuntime& rt) {
+    const auto* plan = rt.plan();
+    for (std::size_t i = 0; i < rt.layerCount(); ++i) {
+        if (plan != nullptr && i < plan->layers.size() && plan->layers[i].renderers.empty())
+            continue;
+        if (rt.aliveCount(i) != 0)
+            return true;
+    }
+    return false;
+}
+
+// Any particle in any layer, spawners included: an instance with none has
+// finished on its own.
+bool HasAnyParticles(const ::whiteout::cornflakes::EffectRuntime& rt) {
+    for (std::size_t i = 0; i < rt.layerCount(); ++i)
+        if (rt.aliveCount(i) != 0)
+            return true;
+    return false;
+}
+
+} // namespace
+
+// The lambda `ForEachInstance` runs on the live instance and every dying one
+// (0x14031B890), with the fields as they stand.
 void CornEffectsEmitter::PushAttributes(::whiteout::cornflakes::EffectRuntime& rt) {
     using ArrF4 = std::array<f32, 4>;
 
@@ -585,12 +604,17 @@ void CornEffectsEmitter::PushAttributes(::whiteout::cornflakes::EffectRuntime& r
     rt.setAttribute("__a_Game.SpeedMultiplier", ArrF4{speedMultiplier_, 0, 0, 0});
     rt.setAttribute("__a_Game.ColorMultiplier", ArrF4{color_.x, color_.y, color_.z, color_.w});
 
-    rt.setAttribute("__a_Game.TeamColor", ArrF4{replaceableColor_.x, replaceableColor_.y,
-                                                replaceableColor_.z, replaceableColor_.w});
+    // Only for replaceableId 0 or 1 (0 is read as 1); any other leaves the
+    // effect's own default in place.
+    if (replaceableId_ == 0 || replaceableId_ == 1) {
+        rt.setAttribute("__a_Game.TeamColor", ArrF4{replaceableColor_.x, replaceableColor_.y,
+                                                    replaceableColor_.z, replaceableColor_.w});
+    }
 
     const f32 s = gameToCornEffectsScale_;
-    rt.setAttribute("__a_Game.TargetPosition",
-                    ArrF4{s * position_.x, s * position_.y, s * position_.z, 0});
+    // A lightning effect's far end; nothing else writes the field, so every
+    // other emitter sends zero.
+    rt.setAttribute("__a_Game.TargetPosition", ArrF4{0, 0, 0, 0});
     rt.setAttribute("__a_Game.Scale", ArrF4{GetCornFxScale(), 0, 0, 0});
     rt.setAttribute("__a_Weather.TileCenter", ArrF4{s * weatherPosition_.x, s * weatherPosition_.y,
                                                     s * weatherPosition_.z, 0});
@@ -598,86 +622,50 @@ void CornEffectsEmitter::PushAttributes(::whiteout::cornflakes::EffectRuntime& r
     rt.setAttribute("__a_Weather.EmissionRate", ArrF4{weatherEmissionRate_, 0, 0, 0});
 }
 
+// The host's restart (a rewind): the dying go, the live instance replays from
+// its first frame with its own seed, and an effect that had finished may run
+// again.
 void CornEffectsEmitter::ResetRuntime() {
+    dying_.clear();
+    simFlags_ &= ~SimFlag_KilledByEffect;
     if (!live_.runtime)
         return;
     live_.runtime->reset();
-    effectAge_ = 0.0f;
+    live_.effectAge = 0.0f;
+    live_.emptyTicks = 0;
 }
 
-void CornEffectsEmitter::Update(f32 dt, bool paused) {
-    const bool hadPrevPos = (simFlags_ & SimFlag_UpdatedByAnim) != 0;
-
-    if (paused)
-        simFlags_ |= SimFlag_Paused;
-    else
-        simFlags_ &= ~SimFlag_Paused;
-
-    const Vector3f newPos = {
-        modelToWorld_.data[3][0],
-        modelToWorld_.data[3][1],
-        modelToWorld_.data[3][2],
-    };
-    const Vector3f oldPos = hadPrevPos ? position_ : newPos;
-    position_ = newPos;
-
-    if ((simFlags_ & SimFlag_OwningAgentBecameVisible) != 0) {
-        simFlags_ &= ~SimFlag_OwningAgentBecameVisible;
-        const f32 dx = oldPos.x - newPos.x;
-        const f32 dy = oldPos.y - newPos.y;
-        const f32 dz = oldPos.z - newPos.z;
-        const f32 dist2 = dx * dx + dy * dy + dz * dz;
-        if (dist2 > 200.0f * 200.0f) {
-            ResetRuntime();
-        }
-    }
-
-    simFlags_ |= SimFlag_UpdatedByAnim;
-
-    const bool agentVis = (simFlags_ & SimFlag_OwningAgentIsVisible) != 0;
-    const bool notKilled = (simFlags_ & SimFlag_KilledByEffect) == 0;
-    const bool active = agentVis && ShouldBeSpawning() && notKilled;
-
-    if (wasActive_ && !active) {
-        ResetRuntime();
-    }
-    wasActive_ = active;
-
-    // Drop the `assetModel_ &&` gate so the web build's lazy retry
-    // inside TrySpawn can run when the .pkb arrives after the emitter
-    // was constructed. TrySpawn returns false cleanly when assetModel_
-    // is still null, so this is safe on desktop too.
-    if (!live_.runtime && active) {
-        TrySpawn();
-    }
-    if (!live_.runtime) {
-        simFlags_ &= ~SimFlag_RenderAttempted;
+void CornEffectsEmitter::RetireLive(bool drawn) {
+    if (!live_.runtime)
         return;
-    }
+    live_.runtime->setSpawnerEnabled(false);
+    live_.forceVisible = drawn;
+    live_.emptyTicks = 0;
+    dying_.push_back(std::move(live_));
+    live_ = RuntimeBundle{};
+}
+
+void CornEffectsEmitter::TickBundle(RuntimeBundle& bundle, bool running, f32 dt, f32 quadScale,
+                                    bool drawn) {
+    const f32 s = gameToCornEffectsScale_;
 
     ::whiteout::cornflakes::EffectFrameInputs inputs;
     inputs.dt = dt;
-    inputs.effectAge = effectAge_;
+    inputs.effectAge = bundle.effectAge;
+    // The node's rotation, unscaled, and its translation in sim units: the
+    // node's scale never reaches the simulation (`pkInstance::Update`).
     inputs.emitterL2W = ToCornflakesL2W(modelToWorld_);
-    const f32 modelScale = GetModelScale();
-    for (i32 r = 0; r < 3; ++r) {
-        inputs.emitterL2W.m[r][0] *= modelScale;
-        inputs.emitterL2W.m[r][1] *= modelScale;
-        inputs.emitterL2W.m[r][2] *= modelScale;
-    }
-    inputs.emitterL2W.m[0][3] = modelToWorld_.data[3][0] * gameToCornEffectsScale_;
-    inputs.emitterL2W.m[1][3] = modelToWorld_.data[3][1] * gameToCornEffectsScale_;
-    inputs.emitterL2W.m[2][3] = modelToWorld_.data[3][2] * gameToCornEffectsScale_;
-    inputs.baseRngSeed = rngSeed_;
-    inputs.effectIsRunning = active;
-    if (active) {
-        effectAge_ += dt;
-    }
+    inputs.emitterL2W.m[0][3] = position_.x * s;
+    inputs.emitterL2W.m[1][3] = position_.y * s;
+    inputs.emitterL2W.m[2][3] = position_.z * s;
+    inputs.baseRngSeed = bundle.rngSeed;
+    inputs.effectIsRunning = running;
 
-    if (live_.backend) {
+    if (bundle.backend) {
         CornEffectsFrameInputs fi = frameInputs_;
         fi.world = modelToWorld_;
-        live_.backend->SetFrameInputs(fi);
+        bundle.backend->SetFrameInputs(fi);
+        bundle.backend->SetInstancePivot({position_.x * s, position_.y * s, position_.z * s, quadScale});
     }
 
     inputs.view.viewport = {frameInputs_.viewportRect.x, frameInputs_.viewportRect.y,
@@ -694,34 +682,108 @@ void CornEffectsEmitter::Update(f32 dt, bool paused) {
     inputs.view.proj = ToCornflakesProjMat4(frameInputs_.projection);
     // Renderer units per sim unit, which is what the eye position is divided by
     // to land in the same space the particles live in.
-    inputs.renderUnitsPerSimUnit =
-        gameToCornEffectsScale_ > 0.0f ? (1.0f / gameToCornEffectsScale_) : 1.0f;
+    inputs.renderUnitsPerSimUnit = s > 0.0f ? (1.0f / s) : 1.0f;
 
     ::whiteout::cornflakes::IssueBag issues;
-    live_.runtime->setSpawnerEnabled(active);
-    PushAttributes(*live_.runtime);
-    live_.runtime->tick(inputs, issues);
+    bundle.runtime->setSpawnerEnabled(running);
+    PushAttributes(*bundle.runtime);
+    bundle.runtime->tick(inputs, issues);
+    if (running)
+        bundle.effectAge += dt;
+
+    // Hidden, it still simulates; the game draws it at scale 0.
+    if (!drawn && bundle.backend)
+        bundle.backend->Pending().Clear();
+}
+
+// `InternalUpdate` (0x14031C040), in its order: free the dying that have
+// nothing left, the teleport kill, spawn, then tick the dying and the live
+// instance. The live one that finishes on its own is gone for good — only the
+// guide switching it off and on, a teleport or a restart brings it back — and
+// one the guide or a pause stops retires to the dying list, so what it already
+// emitted lives out.
+void CornEffectsEmitter::Update(f32 dt, bool paused) {
+    const bool hadPrevPos = (simFlags_ & SimFlag_UpdatedByAnim) != 0;
+
+    if (paused)
+        simFlags_ |= SimFlag_Paused;
+    else
+        simFlags_ &= ~SimFlag_Paused;
+
+    const Vector3f newPos = {
+        modelToWorld_.data[3][0],
+        modelToWorld_.data[3][1],
+        modelToWorld_.data[3][2],
+    };
+    const Vector3f oldPos = hadPrevPos ? position_ : newPos;
+    position_ = newPos;
+
+    std::erase_if(dying_, [](const RuntimeBundle& b) {
+        return !b.runtime || b.emptyTicks >= kEmptyTicksToFinish;
+    });
+
+    // A jump of more than 200 units as the owner reappears kills every
+    // instance outright (`KillCurrentEffect`): nothing lives out, and one that
+    // had finished may spawn again.
+    if ((simFlags_ & SimFlag_OwningAgentBecameVisible) != 0) {
+        simFlags_ &= ~SimFlag_OwningAgentBecameVisible;
+        const f32 dx = oldPos.x - newPos.x;
+        const f32 dy = oldPos.y - newPos.y;
+        const f32 dz = oldPos.z - newPos.z;
+        if (dx * dx + dy * dy + dz * dz > 200.0f * 200.0f) {
+            dying_.clear();
+            live_ = RuntimeBundle{};
+            simFlags_ &= ~SimFlag_KilledByEffect;
+        }
+    }
+
+    simFlags_ |= SimFlag_UpdatedByAnim;
+
+    const bool visible = (simFlags_ & SimFlag_OwningAgentIsVisible) != 0;
+    const bool finished = (simFlags_ & SimFlag_KilledByEffect) != 0;
+    // Drop the `assetModel_ &&` gate so the web build's lazy retry inside
+    // TrySpawn can run when the .pkb arrives after the emitter was constructed.
+    // TrySpawn returns false cleanly when assetModel_ is still null.
+    if (!live_.runtime && visible && ShouldBeSpawning() && !finished)
+        TrySpawn();
+
+    // A dying instance is scaled by the node whatever popcornScaling says, as
+    // `InternalUpdate` passes it.
+    for (RuntimeBundle& b : dying_) {
+        TickBundle(b, false, dt, hostScale_, visible || b.forceVisible);
+        b.emptyTicks = HasDrawnParticles(*b.runtime) ? 0 : static_cast<u8>(b.emptyTicks + 1);
+    }
+
+    if (live_.runtime) {
+        TickBundle(live_, true, dt, GetQuadScale(), visible);
+        live_.emptyTicks = HasAnyParticles(*live_.runtime) ? 0 : static_cast<u8>(live_.emptyTicks + 1);
+        if (live_.emptyTicks >= kEmptyTicksToFinish) {
+            simFlags_ |= SimFlag_KilledByEffect;
+            live_ = RuntimeBundle{};
+        } else if (!ShouldBeSpawning()) {
+            RetireLive(visible);
+        }
+    }
 
     simFlags_ &= ~SimFlag_RenderAttempted;
 }
 
 bool CornEffectsEmitter::Alive() const {
-    if (!live_.runtime)
-        return false;
-    for (const auto& pkt : live_.runtime->lastPackets()) {
-        if (pkt.particleCount > 0)
-            return true;
-    }
-    return false;
+    return TotalAlive() > 0;
 }
 
+// Particles alive in every instance, live and dying.
 i32 CornEffectsEmitter::TotalAlive() const {
-    if (!live_.runtime)
-        return 0;
     i32 n = 0;
-    for (const auto& pkt : live_.runtime->lastPackets()) {
-        n += static_cast<i32>(pkt.particleCount);
-    }
+    const auto count = [&n](const RuntimeBundle& b) {
+        if (!b.runtime)
+            return;
+        for (std::size_t i = 0; i < b.runtime->layerCount(); ++i)
+            n += static_cast<i32>(b.runtime->aliveCount(i));
+    };
+    count(live_);
+    for (const RuntimeBundle& b : dying_)
+        count(b);
     return n;
 }
 

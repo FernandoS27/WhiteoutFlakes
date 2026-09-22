@@ -444,6 +444,8 @@ skinning::SkinResult RunOne(wem::Mesh& mesh, const wem::NodeTree& nodes,
         return skinning::Replace(mesh, nodes, table, span, request.bone, request.target);
     case SkinOp::Unify:
         return skinning::Unify(mesh, nodes, table, span);
+    case SkinOp::Smooth:
+        return skinning::Smooth(mesh, nodes, table, span, request.value > 0.0f ? request.value : 0.5f, 1);
     case SkinOp::Lock:
     case SkinOp::Unlock:
         break;
@@ -1006,8 +1008,22 @@ SkinRun RunSkin(wem::Model& model, const SkinSelection& picks,
     return run;
 }
 
+std::optional<SkinOpRequest> SkinFixOf(u8 kind, u32 width) {
+    SkinOpRequest request;
+    if (kind == kSkinProblemUnnormalised)
+        request.op = SkinOp::Normalize;
+    else if (kind == kSkinProblemOverLimit)
+        request.op = SkinOp::Limit;
+    else if (kind == kSkinProblemPointDisagrees)
+        request.op = SkinOp::Unify;
+    else
+        return std::nullopt;
+    request.width = width;
+    return request;
+}
+
 // ============================================================================
-// Organic: the brush, the clipboard, the mirror, the transfer and the envelopes
+// Organic:the brush, the clipboard, the mirror, the transfer and the envelopes
 // (EDIT_MODE_SKIN_DESIGN.md §7, §8.2)
 // ============================================================================
 
@@ -1431,6 +1447,69 @@ MirrorRun MirrorSkin(wem::Model& model, const SkinSelection& picks,
     return out;
 }
 
+MirrorRun MirrorFromSelection(wem::Model& model, const SkinSelection& picks,
+                              std::span<const skinning::PointTable> points,
+                              const MirrorRequest& request) {
+    if (picks.Empty())
+        return MirrorSkin(model, picks, points, request);
+    // Which side the selection is on, by MirrorSkin's own plane width.
+    u32 above = 0;
+    u32 below = 0;
+    for (u32 mesh = 0; mesh < model.meshes.size() && mesh < points.size(); ++mesh) {
+        const skinning::PointTable& table = points[mesh];
+        const f32 epsilon = table.weldTolerance > 0.0f ? table.weldTolerance * 100.0f : 1e-3f;
+        for (const u32 point : ScopeOf(picks, mesh, points)) {
+            const f32 side = AxisOf(PointAt(model.meshes[mesh], table, point), request.axis);
+            if (side > epsilon)
+                ++above;
+            else if (side < -epsilon)
+                ++below;
+        }
+    }
+    // Both sides, or only the plane: no side is the source, so the direction
+    // the user set decides, as it always did.
+    if ((above == 0) == (below == 0))
+        return MirrorSkin(model, picks, points, request);
+
+    // One side: the selection is the source and its mirror image is written.
+    // The scope handed on is both, and MirrorSkin leaves the source side as it
+    // is, so the selection keeps its weights (bar a point on the plane itself,
+    // which takes the symmetric average, as it always did).
+    MirrorRequest across = request;
+    across.positive = above > 0;
+    SkinSelection image;
+    image.Resize(static_cast<u32>(model.meshes.size()));
+    std::vector<std::vector<u32>> lonely(model.meshes.size());
+    u32 unmapped = 0;
+    for (u32 mesh = 0; mesh < model.meshes.size() && mesh < points.size(); ++mesh) {
+        const std::vector<u32> scope = ScopeOf(picks, mesh, points);
+        if (scope.empty())
+            continue;
+        const skinning::PointTable& table = points[mesh];
+        const std::vector<u32> map =
+            request.topology ? skinning::BuildPointMirrorTopology(model.meshes[mesh], table, request.axis)
+                             : skinning::BuildPointMirror(model.meshes[mesh], table, request.axis);
+        std::vector<u32> both = scope;
+        for (const u32 point : scope) {
+            const u32 other = point < map.size() ? map[point] : wem::kInvalidIndex;
+            if (other == wem::kInvalidIndex || other >= table.pointCount) {
+                ++unmapped;
+                const std::span<const u32> members = table.membersOf(point);
+                lonely[mesh].insert(lonely[mesh].end(), members.begin(), members.end());
+                continue;
+            }
+            both.push_back(other);
+        }
+        image.Of(mesh).AddAll(MembersOf(table, both));
+    }
+    MirrorRun out = MirrorSkin(model, image, points, across);
+    out.unmapped += unmapped;
+    for (u32 mesh = 0; mesh < lonely.size() && mesh < out.unmappedVertices.size(); ++mesh)
+        out.unmappedVertices[mesh].insert(out.unmappedVertices[mesh].end(), lonely[mesh].begin(),
+                                          lonely[mesh].end());
+    return out;
+}
+
 SkinSetupEdit SetMirrorOverride(wem::Model& model, u32 bone, u32 other) {
     if (bone >= model.nodes.size())
         return {};
@@ -1540,6 +1619,90 @@ TransferRun SkinToLods(wem::Model& model, std::span<const skinning::PointTable> 
                      out);
     }
     out.run.edit = MakeSkinEdit(model, std::move(capture));
+    return out;
+}
+
+// ---- Asking before destroying (EDIT_MODE_SKIN_UX_DESIGN.md §9) -----------------
+
+SkinAsk SkinAskOf(SkinAskCommand command, const wem::Model& model, const SkinSelection& picks,
+                  std::span<const skinning::PointTable> points, const MirrorRequest& mirror,
+                  std::span<const u32> sources, bool alsoReforged) {
+    SkinAsk out;
+    bool weighted = false;
+    // One mesh's share of the scope: counted, and searched for one influence
+    // until one is found. A point's members all hold the same influences
+    // (§3.2), so its first member answers for it.
+    const auto take = [&](u32 mesh, const std::vector<u32>& scope) {
+        if (scope.empty())
+            return;
+        out.points += static_cast<u32>(scope.size());
+        ++out.meshes;
+        const wem::Mesh& skinned = model.meshes[mesh];
+        for (u32 i = 0; i < scope.size() && !weighted; ++i) {
+            const std::span<const u32> members = points[mesh].membersOf(scope[i]);
+            weighted = !members.empty() && members[0] < skinned.skin.vertexCount() &&
+                       !skinned.skin.forVertex(members[0]).empty();
+        }
+    };
+    const u32 count = static_cast<u32>(std::min<usize>(model.meshes.size(), points.size()));
+    switch (command) {
+    case SkinAskCommand::Auto:
+        // With a selection the generator writes that and nothing else.
+        if (!picks.Empty())
+            return out;
+        for (u32 mesh = 0; mesh < count; ++mesh)
+            take(mesh, EveryPoint(points[mesh]));
+        break;
+    case SkinAskCommand::MirrorModel:
+        if (!picks.Empty())
+            return out;
+        for (u32 mesh = 0; mesh < count; ++mesh) {
+            // The half MirrorSkin writes, by its own test: the destination
+            // side and the plane's width, never the source side.
+            const skinning::PointTable& table = points[mesh];
+            const f32 epsilon = table.weldTolerance > 0.0f ? table.weldTolerance * 100.0f : 1e-3f;
+            std::vector<u32> written;
+            for (u32 point = 0; point < table.pointCount; ++point) {
+                const f32 side = AxisOf(PointAt(model.meshes[mesh], table, point), mirror.axis);
+                if (std::abs(side) <= epsilon || (side > 0.0f) != mirror.positive)
+                    written.push_back(point);
+            }
+            take(mesh, written);
+        }
+        break;
+    case SkinAskCommand::TransferModel:
+        if (!picks.Empty())
+            return out;
+        for (u32 mesh = 0; mesh < count; ++mesh) {
+            if (std::find(sources.begin(), sources.end(), mesh) == sources.end())
+                take(mesh, EveryPoint(points[mesh]));
+        }
+        break;
+    case SkinAskCommand::ToLods: {
+        // SkinToLods writes nothing at all without a LOD 0 mesh to read.
+        bool base = false;
+        for (u32 mesh = 0; mesh < count; ++mesh)
+            base = base || model.meshes[mesh].lodLevel == 0;
+        if (!base)
+            return out;
+        for (u32 mesh = 0; mesh < count; ++mesh) {
+            if (model.meshes[mesh].lodLevel != 0)
+                take(mesh, EveryPoint(points[mesh]));
+        }
+        break;
+    }
+    case SkinAskCommand::Quantize:
+        // The selection is what Quantize writes, and on a Classic-only
+        // document that is exactly what the user sees change.
+        if (!alsoReforged)
+            return out;
+        for (u32 mesh = 0; mesh < count; ++mesh)
+            take(mesh, ScopeOf(picks, mesh, points));
+        break;
+    case SkinAskCommand::Count:
+        break;
+    }
+    out.ask = weighted;
     return out;
 }
 

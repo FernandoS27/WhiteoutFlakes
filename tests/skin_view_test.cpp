@@ -9,6 +9,7 @@
 //      separately, so a map built from the wrong slice would not line up.
 
 #include "edit/edit_session.h"
+#include "edit/skin_edits.h"
 #include "edit/skin_view.h"
 
 #include <whiteout/models/mdx/structures.h>
@@ -20,6 +21,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <optional>
 #include <vector>
 
 using namespace whiteout;
@@ -511,4 +513,87 @@ TEST_CASE("a node change moves the written fingerprint", "[skin_view]") {
     bone.resetPayloadForKind();
     edit::RefreshWrittenSkins(skins, document, 0, wem::ProfileId::Wc3Reforged, std::nullopt);
     CHECK(skins.prints[0] != before);
+}
+
+// ---- The Problems section's Fix (EDIT_MODE_SKIN_UX_PLAN.md U3) --------------------
+
+namespace {
+
+/// The first case's eight corners, one fault each: 0 unskinned, 1 sums to 0.8,
+/// 2 has six influences, 3 names a helper, 4 and 5 are one point that
+/// disagrees, 6 and 7 are clean.
+wem::Document EveryKind() {
+    mdx::Geoset wide;
+    wide.vertexPositions = {Vector3f{0, 0, 0}, Vector3f{1, 0, 0}, Vector3f{0, 1, 0},
+                            Vector3f{3, 0, 0}, Vector3f{4, 0, 0}, Vector3f{4, 0, 0},
+                            Vector3f{3, 1, 0}, Vector3f{4, 1, 0}};
+    wide.vertexNormals.assign(8, Vector3f{0, 0, 1});
+    wide.textureCoordinateSets.push_back(std::vector<Vector2f>(8, Vector2f{0, 0}));
+    wide.faces = {0, 1, 2, 3, 4, 6, 5, 7, 6};
+    wide.materialId = 0;
+    wide.matrixIndices = {0};
+    wide.matrixGroups = {1};
+    wide.vertexGroups.assign(8, 0);
+    wem::Document document = Import(MakeMdx({wide}, /*bones=*/6, /*helpers=*/1));
+    wem::Mesh& mesh = document.models[0].meshes[0];
+    SetVertex(mesh, 0, {});
+    SetVertex(mesh, 1, {{0, 0.8f}});
+    SetVertex(mesh, 2, {{0, 0.3f}, {1, 0.2f}, {2, 0.2f}, {3, 0.1f}, {4, 0.1f}, {5, 0.1f}});
+    SetVertex(mesh, 3, {{6, 1.0f}});
+    SetVertex(mesh, 4, {{0, 1.0f}});
+    SetVertex(mesh, 5, {{1, 1.0f}});
+    SetVertex(mesh, 6, {{0, 1.0f}});
+    SetVertex(mesh, 7, {{0, 1.0f}});
+    return document;
+}
+
+edit::SkinProblems ProblemsOf(const wem::Document& document) {
+    const std::vector<skinning::PointTable> tables = TablesOf(document.models[0]);
+    const edit::WrittenSkins written = edit::ReadWrittenSkins(document, 0, wem::ProfileId::Wc3Reforged);
+    return edit::FindSkinProblems(document.models[0], wem::ProfileId::Wc3Reforged, written, tables);
+}
+
+} // namespace
+
+TEST_CASE("U3 a Fix clears its own kind over its own points and no other kind", "[skin_view]") {
+    // Reforged writes four influences, which is what Over the limit is
+    // measured against and so what its Fix limits to.
+    constexpr u32 kReforgedLimit = 4;
+    u32 fixable = 0;
+    for (u32 k = 0; k < edit::kSkinProblemKinds; ++k) {
+        const u8 kind = edit::SkinProblemBit(k);
+        CAPTURE(k);
+        const std::optional<edit::SkinOpRequest> fix = edit::SkinFixOf(kind, kReforgedLimit);
+        if (!fix)
+            continue;
+        ++fixable;
+        wem::Document document = EveryKind();
+        wem::Model& model = document.models[0];
+        const edit::SkinProblems before = ProblemsOf(document);
+        REQUIRE(before.points[k] != 0u);
+
+        // Exactly the flagged points, as the overlay's Fix selects them.
+        edit::SkinSelection picks;
+        picks.Resize(static_cast<u32>(model.meshes.size()));
+        picks.Of(0).SetAll(before.VerticesOf(0, kind));
+        const std::vector<skinning::PointTable> tables = TablesOf(model);
+        const edit::SkinRun run = edit::RunSkin(model, picks, tables, *fix);
+        CHECK_FALSE(run.edit.empty());
+
+        const edit::SkinProblems after = ProblemsOf(document);
+        CHECK(after.points[k] == 0u);
+        for (u32 other = 0; other < edit::kSkinProblemKinds; ++other) {
+            // What the file writes is the one kind a weight fix may move too:
+            // six influences written as four is both kinds at once.
+            if (other == k || edit::SkinProblemBit(other) == edit::kSkinProblemWrittenDiffers)
+                continue;
+            CAPTURE(other);
+            CHECK(after.points[other] == before.points[other]);
+        }
+    }
+    // Normalize, Limit and Unify; the rest are not a weight command's to fix.
+    CHECK(fixable == 3u);
+    CHECK_FALSE(edit::SkinFixOf(edit::kSkinProblemUnskinned, kReforgedLimit).has_value());
+    CHECK_FALSE(edit::SkinFixOf(edit::kSkinProblemNonBone, kReforgedLimit).has_value());
+    CHECK(edit::SkinFixOf(edit::kSkinProblemOverLimit, kReforgedLimit)->width == kReforgedLimit);
 }

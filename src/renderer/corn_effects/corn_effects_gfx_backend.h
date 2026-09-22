@@ -73,6 +73,13 @@ public:
     void SetFrameInputs(const CornEffectsFrameInputs& inputs) {
         frame_ = inputs;
     }
+    // What the game's `pkParticleHideTask` writes into every vertex's pivot:
+    // the instance's position in sim units and its draw-time scale, which the
+    // popcorn VS applies as lerp(pivot.xyz, position, pivot.w) — the whole
+    // effect scaled about its emitter. (0, 0, 0, 1) leaves it as simulated.
+    void SetInstancePivot(const Vector4f& pivot) {
+        instancePivot_ = pivot;
+    }
 
     bool prepare(std::span<const ::whiteout::cornflakes::LayerProgram> layers,
                  ::whiteout::cornflakes::IssueBag& issues) override;
@@ -190,6 +197,7 @@ private:
     PendingBatch pending_;
 
     CornEffectsFrameInputs frame_;
+    Vector4f instancePivot_ = {0.0f, 0.0f, 0.0f, 1.0f};
 };
 
 } // namespace whiteout::flakes::renderer::corn_effects

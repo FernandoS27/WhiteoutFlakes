@@ -8,6 +8,7 @@
 #include "edit/mesh_edits.h"
 #include "edit/node_commands.h"
 #include "edit/profile_edits.h"
+#include "edit/select_combine.h"
 #include "imgui_app_icon.h"
 #include "imgui_ribbon.h"
 #include "localization.h"
@@ -122,7 +123,8 @@ Ribbon::Ribbon(UiContext& ctx, MenuBar& menus, AnimationWindow& animationWindow,
       exportDialogs_(exportDialogs), exportWindow_(exportWindow), settings_(settings),
       nodeOverlay_(nodeOverlay), nodeList_(nodeList), materialPanel_(materialPanel),
       animationManager_(animationManager), curveEditor_(curveEditor), meshPanel_(meshPanel),
-      meshOverlay_(meshOverlay), skinOverlay_(skinOverlay), profilePanel_(profilePanel) {}
+      meshOverlay_(meshOverlay), skinOverlay_(skinOverlay), profilePanel_(profilePanel),
+      bonePicker_(skinOverlay) {}
 
 bool Ribbon::ShotHolds(const char* popupId) const {
     return shotPopupId_ && std::strcmp(shotPopupId_, popupId) == 0;
@@ -195,12 +197,13 @@ void Ribbon::Build() {
             BuildMeshSelectionGroup();
             BuildMeshGroup();
         } else if (workspace == Workspace::Skin) {
-            // Tool, Selection, Assign, Generate (EDIT_MODE_SKIN_DESIGN.md §2.3).
-            // No Transform: the Pose tool's gizmo writes a preview and takes
-            // its mode from the strip, not from a ribbon group.
+            // Tool, Selection, Weights, Generate: most used first, so what a
+            // narrow window collapses is what is used least
+            // (EDIT_MODE_SKIN_UX_DESIGN.md §3.1). No Transform: the Pose
+            // tool's gizmo writes a preview, not the document.
             BuildSkinToolGroup();
             BuildSkinSelectionGroup();
-            BuildSkinAssignGroup();
+            BuildSkinWeightsGroup();
             BuildSkinGenerateGroup();
         } else if (workspace == Workspace::Materials) {
             // The model keeps playing in this workspace (§2.2), so the
@@ -605,58 +608,38 @@ void Ribbon::BuildMeshGroup() {
 // reason in the tooltip says what the workspace will do.
 // ---------------------------------------------------------------------------
 
-/// One row of the Skin workspace's small buttons, laid out side by side. The
-/// separator goes BETWEEN them: a trailing `SameLine` would keep the next row
-/// on this one.
-void SkinButtonRow(std::initializer_list<const char*> keys, f32 width) {
-    bool first = true;
-    for (const char* key : keys) {
-        if (!first)
-            ImGui::SameLine();
-        first = false;
-        ImGui::Button(i18n::tr(key), ImVec2(width, 0.0f));
-    }
+namespace {
+
+/// One glyph of a grid row, beside the one before it unless it starts the row
+/// (EDIT_MODE_SKIN_UX_DESIGN.md §3.2). @p tipKey is the name and the key; null
+/// leaves the tooltip to the caller.
+ui::RibbonPress Glyph(bool first, const char* id, ui::Icon icon, const char* tipKey, bool enabled = true,
+                      bool active = false, bool menu = false) {
+    if (!first)
+        ImGui::SameLine(0.0f, ui::RibbonIconGap());
+    return ui::RibbonIconButton(id, icon, tipKey ? i18n::tr(tipKey) : nullptr, enabled, active, menu);
 }
 
-/// One command of the Selection group: its own enabled state, since the group
-/// holds both the commands a phase has built and the ones it has not.
-struct SkinCommand {
-    const char* key;
-    bool enabled;
-    void (SkinOverlay::*run)();
-};
-
-void SkinCommandRow(std::initializer_list<SkinCommand> row, f32 width, SkinOverlay& overlay) {
-    bool first = true;
-    for (const SkinCommand& command : row) {
-        if (!first)
-            ImGui::SameLine();
-        first = false;
-        ImGui::BeginDisabled(!command.enabled);
-        if (ImGui::Button(i18n::tr(command.key), ImVec2(width, 0.0f)) && command.run)
-            (overlay.*command.run)();
-        ImGui::EndDisabled();
-    }
-}
-
-/// One button of the Assign group: the operation it runs, asked of `CanRun`
-/// for its enabled state and for the reason its tooltip prints. A command that
-/// would change nothing is disabled WITH the reason, never greyed in silence
+/// A glyph that runs one weight operation, asked of `CanRun` for its enabled
+/// state and for the reason its tooltip gives. A command that would change
+/// nothing is disabled WITH the reason, never greyed in silence
 /// (EDIT_MODE_SKIN_DESIGN.md §2.3).
-void SkinOpButton(const char* key, const edit::SkinOpRequest& request, f32 width,
-                  SkinOverlay& overlay) {
+void SkinOpGlyph(bool first, const char* id, ui::Icon icon, const char* tipKey,
+                 const edit::SkinOpRequest& request, SkinOverlay& overlay) {
     const edit::SkinCommandCheck check = overlay.CanRun(request);
-    ImGui::BeginDisabled(!check.ok());
-    if (ImGui::Button(i18n::tr(key), ImVec2(width, 0.0f)))
+    if (Glyph(first, id, icon, nullptr, check.ok()) == ui::RibbonPress::Main)
         overlay.RunCommand(request);
-    ImGui::EndDisabled();
     if (!ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
         return;
+    char second[160];
     if (check.ok())
-        ImGui::SetTooltip(i18n::tr("skin.assign.scope"), check.points);
+        std::snprintf(second, sizeof(second), i18n::tr("skin.assign.scope"), check.points);
     else
-        ImGui::SetTooltip("%s", i18n::tr(edit::SkinRefusalKey(check.refusal)));
+        std::snprintf(second, sizeof(second), "%s", i18n::tr(edit::SkinRefusalKey(check.refusal)));
+    ImGui::SetTooltip("%s\n%s", i18n::tr(tipKey), second);
 }
+
+} // namespace
 
 void Ribbon::BuildSkinToolGroup() {
     edit::EditSession* session = ctx_.app.Edit().Session();
@@ -667,70 +650,157 @@ void Ribbon::BuildSkinToolGroup() {
             const char* key;
             const char* tip;
             edit::SkinTool tool;
-            bool built;
         };
         static constexpr std::array<Tool, 4> kTools = {{
             {"##skin.tool.select", ui::Icon::Pointer, "skin.tool.select", "skin.tool.select.tip",
-             edit::SkinTool::Select, true},
+             edit::SkinTool::Select},
             {"##skin.tool.paint", ui::Icon::Paint, "skin.tool.paint", "skin.tool.paint.tip",
-             edit::SkinTool::Paint, true},
+             edit::SkinTool::Paint},
             {"##skin.tool.envelope", ui::Icon::Envelope, "skin.tool.envelopes",
-             "skin.tool.envelopes.tip", edit::SkinTool::Envelopes, true},
+             "skin.tool.envelopes.tip", edit::SkinTool::Envelopes},
             {"##skin.tool.pose", ui::Icon::Pose, "skin.tool.pose", "skin.tool.pose.tip",
-             edit::SkinTool::Pose, true},
+             edit::SkinTool::Pose},
         }};
-        for (const Tool& tool : kTools) {
-            const bool lit = session && session->SkinTools().tool == tool.tool;
-            if (ui::RibbonButton(tool.id, tool.icon, i18n::tr(tool.key),
-                                 /*enabled=*/session != nullptr && tool.built, lit) &&
-                session)
-                session->SkinTools().tool = tool.tool;
-            if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-                ImGui::SetTooltip("%s", i18n::tr(tool.tip));
+        // Two by two, a glyph and a word each: four full-height buttons took a
+        // quarter of the strip, and in German that was the room Weights needed
+        // to stay open at 1280 (UX §3.1). Read across: Select, Paint, then
+        // Envelopes, Pose -- Q, B, V, T.
+        std::array<const char*, kTools.size()> labels{};
+        for (usize i = 0; i < kTools.size(); ++i)
+            labels[i] = i18n::tr(kTools[i].key);
+        const f32 width = ui::RibbonSmallButtonWidth(labels.data(), static_cast<i32>(labels.size()));
+        for (usize column = 0; column < 2; ++column) {
+            ui::BeginRibbonRows(2, 0.0f);
+            for (usize row = 0; row < 2; ++row) {
+                const usize i = row * 2 + column;
+                const Tool& tool = kTools[i];
+                const bool lit = session && session->SkinTools().tool == tool.tool;
+                if (ui::RibbonSmallButton(tool.id, tool.icon, labels[i], session != nullptr, lit, width) && session)
+                    session->SkinTools().tool = tool.tool;
+                if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+                    ImGui::SetTooltip("%s", i18n::tr(tool.tip));
+            }
+            ui::EndRibbonRows();
         }
     });
 }
 
+// What a click picks and what a drag draws, as lit glyphs, then the commands
+// over points (EDIT_MODE_SKIN_UX_DESIGN.md §3.3). Glyphs alone: the group is
+// the same width in every language, and at 1280 it must not collapse — the
+// pick mode is state the user has to be able to see.
 void Ribbon::BuildSkinSelectionGroup() {
-    static constexpr std::array<const char*, 4> kKeys = {"edit.select_all", "edit.select_none",
-                                                         "edit.select_invert", "skin.select.grow"};
     edit::EditSession* session = ctx_.app.Edit().Session();
     ui::RibbonGroup(i18n::tr("ribbon.group.selection"), ui::Icon::Pointer, [&] {
-        const f32 w = ColumnWidth(kKeys.data(), static_cast<i32>(kKeys.size()));
-        ui::BeginRibbonRows(3, 0.0f);
-        ui::RibbonRow(i18n::tr("skin.select.mode"));
-        i32 mode = session ? static_cast<i32>(session->SkinView().mode) : 0;
-        ImGui::SetNextItemWidth(w * 2.0f);
-        const char* modes[] = {i18n::tr("skin.select.point"), i18n::tr("skin.select.face"),
-                               i18n::tr("skin.select.island"), i18n::tr("skin.select.mesh")};
-        ImGui::BeginDisabled(!session);
-        if (ImGui::Combo("##skin.select.mode", &mode, modes, IM_ARRAYSIZE(modes)) && session)
-            session->SkinView().mode = static_cast<u8>(mode);
-        ImGui::EndDisabled();
-        // Grow and Shrink need something to grow from; By Bone needs a bone.
+        edit::SkinViewOptions fallbackView;
+        edit::SkinToolState fallbackTools;
+        edit::SkinViewOptions& view = session ? session->SkinView() : fallbackView;
+        edit::SkinToolState& tools = session ? session->SkinTools() : fallbackTools;
+        const bool live = session != nullptr;
         const bool any = session && !session->SkinPicks().Empty();
         const bool bone = session && session->PrimaryBone() != wem::kInvalidNode;
-        ui::RibbonRow("");
-        SkinCommandRow({{"edit.select_all", session != nullptr, &SkinOverlay::SelectAll},
-                        {"edit.select_none", any, &SkinOverlay::SelectNone},
-                        {"edit.select_invert", session != nullptr, &SkinOverlay::SelectInvert},
-                        {"skin.select.grow", any, &SkinOverlay::Grow}},
-                       w, skinOverlay_);
-        ui::RibbonRow("");
-        SkinCommandRow({{"skin.select.shrink", any, &SkinOverlay::Shrink},
-                        {"skin.select.bybone", bone, &SkinOverlay::SelectByBone},
-                        {"skin.select.mirror", any, &SkinOverlay::SelectMirror}},
-                       w, skinOverlay_);
-        ImGui::SameLine();
-        BuildSkinSets(w);
+        using Press = ui::RibbonPress;
+
+        ui::BeginRibbonRows(3, 0.0f);
+        struct Pick {
+            const char* id;
+            ui::Icon icon;
+            const char* tip;
+        };
+        static constexpr std::array<Pick, 4> kPicks = {{
+            {"##skin.pick.point", ui::Icon::PickPoint, "skin.tip.pick.point"},
+            {"##skin.pick.face", ui::Icon::PickFace, "skin.tip.pick.face"},
+            {"##skin.pick.island", ui::Icon::PickIsland, "skin.tip.pick.island"},
+            {"##skin.pick.mesh", ui::Icon::PickMesh, "skin.tip.pick.mesh"},
+        }};
+        for (u8 m = 0; m < kPicks.size(); ++m)
+            if (Glyph(m == 0, kPicks[m].id, kPicks[m].icon, kPicks[m].tip, live, view.mode == m) == Press::Main)
+                view.mode = m;
+        static constexpr std::array<Pick, 3> kRegions = {{
+            {"##skin.region.box", ui::Icon::RegionBox, "skin.tip.region.box"},
+            {"##skin.region.lasso", ui::Icon::RegionLasso, "skin.tip.region.lasso"},
+            {"##skin.region.brush", ui::Icon::RegionBrush, "skin.tip.region.brush"},
+        }};
+        for (u8 r = 0; r < kRegions.size(); ++r) {
+            const edit::SkinRegion region = static_cast<edit::SkinRegion>(r);
+            if (Glyph(r == 0, kRegions[r].id, kRegions[r].icon, kRegions[r].tip, live, tools.region == region) ==
+                Press::Main)
+                tools.region = region;
+        }
+        if (Glyph(false, "##skin.visible", ui::Icon::Visible, "skin.tip.visible", live, view.visibleOnly) ==
+            Press::Main)
+            view.visibleOnly = !view.visibleOnly;
+        // Hide ▾: the glyph hides, the arrow offers the other two (H, Shift+H,
+        // Ctrl+H are the keys).
+        const Press hide = Glyph(true, "##skin.hide", ui::Icon::Hidden, "skin.tip.hide", live, false, true);
+        const ui::PopupAnchor hideAnchor = ui::RibbonIconAnchor();
+        if (hide == Press::Main)
+            skinOverlay_.HideSelected();
+        if (hide == Press::Menu)
+            ImGui::OpenPopup("##skin.hidemenu");
+        ui::SetNextPopupUnder(hideAnchor);
+        if (ImGui::BeginPopup("##skin.hidemenu")) {
+            if (ImGui::MenuItem(i18n::tr("edit.wheel.hide"), nullptr, false, any))
+                skinOverlay_.HideSelected();
+            if (ImGui::MenuItem(i18n::tr("edit.wheel.isolate"), nullptr, false, any))
+                skinOverlay_.IsolateSelected();
+            if (ImGui::MenuItem(i18n::tr("edit.wheel.unhide_all")))
+                skinOverlay_.ShowAll();
+            ImGui::EndPopup();
+        }
+        if (Glyph(false, "##skin.frame", ui::Icon::Extents, "skin.tip.frame", live) == Press::Main)
+            skinOverlay_.FrameSelection();
+        ui::EndRibbonRows();
+
+        // The commands, a column apart from the state they sit beside.
+        ImGui::SameLine(0.0f, ui::RibbonIconGap() * 4.0f);
+        ui::BeginRibbonRows(3, 0.0f);
+        if (Glyph(true, "##skin.all", ui::Icon::SelectAll, "skin.tip.all", live) == Press::Main)
+            skinOverlay_.SelectAll();
+        if (Glyph(false, "##skin.none", ui::Icon::SelectNone, "skin.tip.none", any) == Press::Main)
+            skinOverlay_.SelectNone();
+        if (Glyph(false, "##skin.invert", ui::Icon::SelectInvert, "skin.tip.invert", live) == Press::Main)
+            skinOverlay_.SelectInvert();
+        if (Glyph(true, "##skin.grow", ui::Icon::Grow, "skin.tip.grow", any) == Press::Main)
+            skinOverlay_.Grow();
+        if (Glyph(false, "##skin.shrink", ui::Icon::Shrink, "skin.tip.shrink", any) == Press::Main)
+            skinOverlay_.Shrink();
+        if (Glyph(false, "##skin.islands", ui::Icon::Islands, "skin.tip.islands", any) == Press::Main)
+            skinOverlay_.GrowToIslands();
+        // By Bone ▾: the glyph selects, the arrow holds the least weight that
+        // counts, which had no control at all before.
+        const Press byBone = Glyph(true, "##skin.bybone", ui::Icon::ByBone, "skin.tip.bybone", bone, false, true);
+        const ui::PopupAnchor byBoneAnchor = ui::RibbonIconAnchor();
+        if (byBone == Press::Main)
+            skinOverlay_.SelectByBone();
+        if (byBone == Press::Menu)
+            ImGui::OpenPopup("##skin.bybonemenu");
+        ui::SetNextPopupUnder(byBoneAnchor);
+        if (ImGui::BeginPopup("##skin.bybonemenu")) {
+            ImGui::SetNextItemWidth(ImGui::GetFontSize() * 8.0f);
+            ImGui::SliderFloat(i18n::tr("skin.select.bybone.threshold"), &view.byBoneThreshold, 0.0f, 0.99f, "%.2f");
+            if (ImGui::Button(i18n::tr("skin.select.bybone"))) {
+                skinOverlay_.SelectByBone();
+                ImGui::CloseCurrentPopup();
+            }
+            ImGui::EndPopup();
+        }
+        if (Glyph(false, "##skin.mirrorselect", ui::Icon::MirrorSelect, "skin.tip.mirrorselect", any) ==
+            Press::Main)
+            skinOverlay_.SelectMirror();
+        const Press sets = Glyph(false, "##skin.sets", ui::Icon::Sets, "skin.tip.sets", live);
+        const ui::PopupAnchor setsAnchor = ui::RibbonIconAnchor();
+        if (sets != Press::None)
+            ImGui::OpenPopup("##skin.sets");
+        BuildSkinSets(setsAnchor);
         ui::EndRibbonRows();
     });
 }
 
-void Ribbon::BuildSkinAssignGroup() {
-    static constexpr std::array<const char*, 4> kKeys = {"skin.assign.add", "skin.assign.remove",
-                                                         "skin.assign.normalize",
-                                                         "skin.assign.limit"};
+// Rigid, then the weight commands in the order they are reached for (UX §3.4):
+// the refinements of a band first, then the ones that move weight between
+// bones, then the cleanups.
+void Ribbon::BuildSkinWeightsGroup() {
     edit::EditSession* session = ctx_.app.Edit().Session();
     const u32 primary = session ? session->PrimaryBone() : wem::kInvalidNode;
     ui::RibbonGroup(i18n::tr("ribbon.group.skin.assign"), ui::Icon::Rigid, [&] {
@@ -742,126 +812,164 @@ void Ribbon::BuildSkinAssignGroup() {
             request.width = skinning::kToolInfluenceLimit;
             return request;
         };
+        using Press = ui::RibbonPress;
 
         const edit::SkinOpRequest rigid = of(edit::SkinOp::Rigid);
         const edit::SkinCommandCheck can = skinOverlay_.CanRun(rigid);
-        if (ui::RibbonButton("##skin.rigid", ui::Icon::Rigid, i18n::tr("skin.assign.rigid"),
-                             can.ok(), false))
+        if (ui::RibbonButton("##skin.rigid", ui::Icon::Rigid, i18n::tr("skin.assign.rigid"), can.ok(), false))
             skinOverlay_.RunCommand(rigid);
-        if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
             ImGui::SetTooltip("%s", can.ok() ? i18n::tr("skin.assign.rigid.tip")
                                              : i18n::tr(edit::SkinRefusalKey(can.refusal)));
-        }
 
-        const f32 w = ColumnWidth(kKeys.data(), static_cast<i32>(kKeys.size()));
         ui::BeginRibbonRows(3, 0.0f);
-        ui::RibbonRow(i18n::tr("skin.assign.amount"));
-        ImGui::SetNextItemWidth(w);
-        // What Add Bone gives the primary bone on each point it writes. It is
-        // one number rather than a dialog because §5.3's weight table is where
-        // a weight is typed exactly; this is the ribbon's quick share.
-        ImGui::SliderFloat("##skin.assign.amount", &skinAmount_, 0.0f, 1.0f, "%.2f");
-        ImGui::SameLine();
-        SkinOpButton("skin.assign.add", of(edit::SkinOp::Set, skinAmount_), w, skinOverlay_);
-        ImGui::SameLine();
-        SkinOpButton("skin.assign.remove", of(edit::SkinOp::Remove), w, skinOverlay_);
-
-        ui::RibbonRow("");
-        SkinOpButton("skin.assign.normalize", of(edit::SkinOp::Normalize), w, skinOverlay_);
-        ImGui::SameLine();
-        // §8.1's prune threshold, which the generators use as well.
-        SkinOpButton("skin.assign.prune", of(edit::SkinOp::Prune, 0.01f), w, skinOverlay_);
-        ImGui::SameLine();
-        SkinOpButton("skin.assign.limit", of(edit::SkinOp::Limit), w, skinOverlay_);
-        ImGui::SameLine();
-        SkinOpButton("skin.assign.unify", of(edit::SkinOp::Unify), w, skinOverlay_);
-
-        ui::RibbonRow("");
-        BuildSkinReplace(w);
-        ImGui::SameLine();
-        // Soften blends the selected band from the primary bone to the one that
-        // holds the far side of it. It finds that bone itself (§9.4), and is
-        // refused rather than guessing when it cannot.
-        const u32 partner = skinOverlay_.SoftenPartner();
-        ImGui::BeginDisabled(partner == edit::wem::kInvalidNode);
-        if (ImGui::Button(i18n::tr("skin.assign.soften"), ImVec2(w, 0.0f)))
-            skinOverlay_.SoftenJoint();
-        ImGui::EndDisabled();
-        if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
-            const edit::EditSession* soften = ctx_.app.Edit().Session();
-            if (partner != edit::wem::kInvalidNode && soften) {
-                ImGui::SetTooltip(i18n::tr("skin.assign.soften.tip"),
-                                  soften->Document()
-                                      .models[soften->ModelIndex()]
-                                      .nodes.nodes[partner]
-                                      .name.c_str());
-            } else {
-                ImGui::SetTooltip("%s", i18n::tr("skin.assign.soften.none"));
-            }
+        // Row 1: Smooth, Remove, Mirror.
+        SkinOpGlyph(true, "##skin.smooth", ui::Icon::Smooth, "skin.tip.smooth", of(edit::SkinOp::Smooth, 0.5f),
+                    skinOverlay_);
+        SkinOpGlyph(false, "##skin.remove", ui::Icon::RemoveBone, "skin.tip.remove", of(edit::SkinOp::Remove),
+                    skinOverlay_);
+        const Press mirror = Glyph(false, "##skin.mirror", ui::Icon::MirrorWeights, "skin.tip.mirror",
+                                   session != nullptr, false, true);
+        const ui::PopupAnchor mirrorAnchor = ui::RibbonIconAnchor();
+        if (mirror == Press::Main)
+            skinOverlay_.MirrorWeights();
+        if (mirror == Press::Menu)
+            ImGui::OpenPopup("##skin.mirrormenu");
+        if (ShotHolds("##skin.mirrormenu"))
+            ImGui::OpenPopup("##skin.mirrormenu", ImGuiPopupFlags_NoReopen);
+        ui::SetNextPopupUnder(mirrorAnchor);
+        if (ImGui::BeginPopup("##skin.mirrormenu")) {
+            BuildSkinMirrorMenu();
+            ImGui::EndPopup();
         }
-        ImGui::SameLine();
-        SkinOpButton("skin.assign.lock", of(edit::SkinOp::Lock), w, skinOverlay_);
-        ImGui::SameLine();
-        SkinOpButton("skin.assign.unlock", of(edit::SkinOp::Unlock), w, skinOverlay_);
+
+        // Row 2: Normalize, Replace, Soften.
+        SkinOpGlyph(true, "##skin.normalize", ui::Icon::Normalize, "skin.tip.normalize",
+                    of(edit::SkinOp::Normalize), skinOverlay_);
+        BuildSkinReplace();
+        // Soften finds the bone that holds the far side of the band itself
+        // (§9.4), and is refused rather than guessing when it cannot.
+        const u32 partner = skinOverlay_.SoftenPartner();
+        if (Glyph(false, "##skin.soften", ui::Icon::Soften, nullptr, partner != wem::kInvalidNode) == Press::Main)
+            skinOverlay_.SoftenJoint();
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+            if (partner != wem::kInvalidNode && session && partner < session->Document().models[session->ModelIndex()].nodes.size())
+                ImGui::SetTooltip(i18n::tr("skin.assign.soften.tip"),
+                                  session->Document().models[session->ModelIndex()].nodes.nodes[partner].name.c_str());
+            else
+                ImGui::SetTooltip("%s", i18n::tr("skin.assign.soften.none"));
+        }
+
+        // Row 3: Prune, Limit, Unify.
+        // §8.1's prune threshold, which the generators use as well.
+        SkinOpGlyph(true, "##skin.prune", ui::Icon::Prune, "skin.tip.prune", of(edit::SkinOp::Prune, 0.01f),
+                    skinOverlay_);
+        SkinOpGlyph(false, "##skin.limit", ui::Icon::Limit, "skin.tip.limit", of(edit::SkinOp::Limit),
+                    skinOverlay_);
+        SkinOpGlyph(false, "##skin.unify", ui::Icon::Unify, "skin.tip.unify", of(edit::SkinOp::Unify),
+                    skinOverlay_);
         ui::EndRibbonRows();
     });
 }
 
-/// Replace Bone needs a SECOND bone, so the button opens the list rather than
-/// guessing one. The list is the model's Bone nodes, which is what §6.4 says
-/// new weight may land on.
-void Ribbon::BuildSkinReplace(f32 width) {
+/// Mirror ▾ (UX §3.4): the axis, the direction a whole-model or two-sided
+/// mirror writes, the topology walk, Select Mirror, and how many bones have no
+/// twin — the Mirror section the panel used to keep open all the time.
+void Ribbon::BuildSkinMirrorMenu() {
     edit::EditSession* session = ctx_.app.Edit().Session();
-    const bool enabled = session && session->PrimaryBone() != wem::kInvalidNode &&
-                         !session->SkinPicks().Empty();
-    ImGui::BeginDisabled(!enabled);
-    if (ImGui::Button(i18n::tr("skin.assign.replace"), ImVec2(width, 0.0f)))
-        ImGui::OpenPopup("##skin.replace.to");
-    ImGui::EndDisabled();
-    if (!session || !ImGui::BeginPopup("##skin.replace.to"))
+    if (!session)
         return;
-    const wem::Model& model = session->Document().models[session->ModelIndex()];
+    edit::SkinToolState& tools = session->SkinTools();
+    const f32 field = ImGui::GetFontSize() * 6.0f;
+    const char* axes[] = {i18n::tr("skin.mirror.axis.x"), i18n::tr("skin.mirror.axis.y"),
+                          i18n::tr("skin.mirror.axis.z")};
+    i32 axis = static_cast<i32>(tools.mirrorAxis);
+    ImGui::SetNextItemWidth(field);
+    if (ImGui::Combo(i18n::tr("skin.mirror.axis"), &axis, axes, IM_ARRAYSIZE(axes)))
+        tools.mirrorAxis = static_cast<u8>(axis);
+    const char* directions[] = {i18n::tr("skin.mirror.negative"), i18n::tr("skin.mirror.positive")};
+    i32 direction = tools.mirrorPositive ? 1 : 0;
+    ImGui::SetNextItemWidth(field);
+    if (ImGui::Combo(i18n::tr("skin.mirror.direction"), &direction, directions, IM_ARRAYSIZE(directions)))
+        tools.mirrorPositive = direction == 1;
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("%s", i18n::tr("skin.mirror.direction.tip"));
+    ImGui::Checkbox(i18n::tr("skin.mirror.topology"), &tools.mirrorTopology);
+    if (ImGui::MenuItem(i18n::tr("skin.mirror.select"), nullptr, false, !session->SkinPicks().Empty()))
+        skinOverlay_.SelectMirror();
+    if (skinOverlay_.LastUnmapped() != 0)
+        ImGui::TextColored(ImVec4(1.0f, 0.75f, 0.35f, 1.0f), i18n::tr("skin.mirror.unmapped"),
+                           skinOverlay_.LastUnmapped());
+    // The bones the map found no twin for, which a wrong mirror always starts
+    // from. Walked only while this menu is open.
+    const wem::Model& mdl = session->Document().models[session->ModelIndex()];
+    const std::vector<skinning::BoneMirror> mirrors = skinOverlay_.BoneMirrors();
+    u32 unpaired = 0;
+    for (u32 node = 0; node < mirrors.size() && node < mdl.nodes.size(); ++node)
+        if (mdl.nodes.nodes[node].kind == wem::NodeKind::Bone && mirrors[node].node == wem::kInvalidNode)
+            ++unpaired;
+    ImGui::Separator();
+    if (unpaired == 0) {
+        ImGui::TextDisabled("%s", i18n::tr("skin.mirror.allpaired"));
+    } else {
+        char line[128];
+        std::snprintf(line, sizeof(line), i18n::tr("skin.mirror.unpaired"), unpaired);
+        if (ImGui::MenuItem(line))
+            skinOverlay_.ShowUnpairedBones(true);
+    }
+}
+
+/// Replace ▾: the bone the primary bone's weight goes to, from the model's
+/// Bones (§6.4), which is what new weight may land on.
+void Ribbon::BuildSkinReplace() {
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    const bool enabled = session && session->PrimaryBone() != wem::kInvalidNode && !session->SkinPicks().Empty();
+    const ui::RibbonPress press =
+        Glyph(false, "##skin.replace", ui::Icon::ReplaceBone, "skin.tip.replace", enabled, false, true);
+    const ui::PopupAnchor anchor = ui::RibbonIconAnchor();
+    if (press != ui::RibbonPress::None)
+        ImGui::OpenPopup("##skin.replace.to");
+    if (!session)
+        return;
+    ui::SetNextPopupUnder(anchor);
+    if (!ImGui::BeginPopup("##skin.replace.to"))
+        return;
     ImGui::TextDisabled("%s", i18n::tr("skin.assign.replace.to"));
     ImGui::Separator();
-    for (u32 n = 0; n < model.nodes.nodes.size(); ++n) {
-        const wem::Node& node = model.nodes.nodes[n];
-        if (node.kind != wem::NodeKind::Bone || n == session->PrimaryBone())
-            continue;
+    const u32 target = bonePicker_.Build(*session, session->PrimaryBone());
+    if (target != wem::kInvalidNode) {
         edit::SkinOpRequest request;
         request.op = edit::SkinOp::Replace;
         request.bone = session->PrimaryBone();
-        request.target = n;
-        const edit::SkinCommandCheck check = skinOverlay_.CanRun(request);
-        ImGui::BeginDisabled(!check.ok());
-        if (ImGui::MenuItem(node.name.c_str())) {
-            skinOverlay_.RunCommand(request);
-            ImGui::CloseCurrentPopup();
-        }
-        ImGui::EndDisabled();
+        request.target = target;
+        skinOverlay_.RunCommand(request);
+        ImGui::CloseCurrentPopup();
     }
     ImGui::EndPopup();
 }
 
-/// Sets ▾: the saved selections (§3.7). A click selects one, Shift adds it and
-/// Ctrl takes it away; Save As, Rename and Delete sit at the foot.
-void Ribbon::BuildSkinSets(f32 width) {
+/// Sets ▾: the saved selections (§3.7). A click selects one, and the one
+/// selection rule says what Shift, Ctrl and both do (UX §5.1); Save As,
+/// Rename and Delete sit at the foot.
+void Ribbon::BuildSkinSets(const ui::PopupAnchor& anchor) {
     edit::EditSession* session = ctx_.app.Edit().Session();
-    ImGui::BeginDisabled(session == nullptr);
-    if (ImGui::Button(i18n::tr("skin.select.sets"), ImVec2(width, 0.0f)))
-        ImGui::OpenPopup("##skin.sets");
-    ImGui::EndDisabled();
-    if (!session || !ImGui::BeginPopup("##skin.sets"))
+    if (!session)
         return;
-
+    ui::SetNextPopupUnder(anchor);
+    if (!ImGui::BeginPopup("##skin.sets"))
+        return;
+    const f32 width = ImGui::GetFontSize() * 4.0f;
     const std::vector<std::string> sets = skinOverlay_.SelectionSets();
     if (sets.empty())
         ImGui::TextDisabled("%s", i18n::tr("skin.sets.none"));
     for (const std::string& name : sets) {
         if (ImGui::MenuItem(name.c_str())) {
             const ImGuiIO& io = ImGui::GetIO();
-            skinOverlay_.RecallSet(name, io.KeyShift   ? SkinOverlay::SetAction::Add
-                                         : io.KeyCtrl ? SkinOverlay::SetAction::Subtract
-                                                      : SkinOverlay::SetAction::Replace);
+            const edit::SelectCombine combine =
+                edit::CombineOf(io.KeyCtrl, io.KeyShift, edit::SelectGesture::Command);
+            skinOverlay_.RecallSet(name, combine == edit::SelectCombine::Remove ? SkinOverlay::SetAction::Subtract
+                                         : combine == edit::SelectCombine::Add ? SkinOverlay::SetAction::Add
+                                                                               : SkinOverlay::SetAction::Replace);
             ImGui::CloseCurrentPopup();
         }
         if (ImGui::IsItemHovered())
@@ -871,8 +979,7 @@ void Ribbon::BuildSkinSets(f32 width) {
 
     ImGui::BeginDisabled(session->SkinPicks().Empty());
     ImGui::SetNextItemWidth(width * 3.0f);
-    ImGui::InputTextWithHint("##skin.sets.name", i18n::tr("skin.sets.name"), skinSetName_,
-                             sizeof(skinSetName_));
+    ImGui::InputTextWithHint("##skin.sets.name", i18n::tr("skin.sets.name"), skinSetName_, sizeof(skinSetName_));
     ImGui::SameLine();
     if (ImGui::Button(i18n::tr("skin.sets.save")) && skinSetName_[0] != '\0') {
         skinOverlay_.SaveSet(skinSetName_);
@@ -881,8 +988,7 @@ void Ribbon::BuildSkinSets(f32 width) {
     ImGui::EndDisabled();
 
     // A rename onto a name another set has would make the two one.
-    const bool nameTaken =
-        std::find(sets.begin(), sets.end(), std::string(skinSetName_)) != sets.end();
+    const bool nameTaken = std::find(sets.begin(), sets.end(), std::string(skinSetName_)) != sets.end();
     for (const std::string& name : sets) {
         ImGui::PushID(name.c_str());
         ImGui::BeginDisabled(nameTaken);
@@ -905,20 +1011,25 @@ void Ribbon::BuildSkinSets(f32 width) {
     ImGui::EndPopup();
 }
 
+// Auto as a split button — one click runs the default, Heat (Q11), and the
+// arrow picks another method — then what copies weights from somewhere else
+// (UX §3.5). The group used least, so it is the one that collapses first.
 void Ribbon::BuildSkinGenerateGroup() {
-    static constexpr std::array<const char*, 4> kKeys = {"skin.generate.mirror",
-                                                         "skin.generate.copy",
-                                                         "skin.generate.paste",
-                                                         "skin.generate.transfer"};
     edit::EditSession* session = ctx_.app.Edit().Session();
     ui::RibbonGroup(i18n::tr("ribbon.group.skin.generate"), ui::Icon::Auto, [&] {
-        // Every method of §8 in one menu. Heat and the voxel geodesic take
-        // seconds, so they go to a task with Cancel and write when it ends.
-        if (ui::RibbonButton("##skin.auto", ui::Icon::Auto, i18n::tr("skin.generate.auto"),
-                             session != nullptr, false))
-            ImGui::OpenPopup("##skin.auto.method");
+        using Press = ui::RibbonPress;
+        const Press autoPress = ui::RibbonSplitButton("##skin.auto", ui::Icon::Auto, i18n::tr("skin.generate.auto"),
+                                                      session != nullptr && !skinOverlay_.Generating());
+        const ui::PopupAnchor autoAnchor = ui::ItemPopupAnchor();
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
             ImGui::SetTooltip("%s", i18n::tr("skin.generate.auto.tip"));
+        if (autoPress == Press::Main)
+            skinOverlay_.Generate(edit::SkinGenerator::Heat);
+        if (autoPress == Press::Menu)
+            ImGui::OpenPopup("##skin.auto.method");
+        if (ShotHolds("##skin.auto.method"))
+            ImGui::OpenPopup("##skin.auto.method", ImGuiPopupFlags_NoReopen);
+        ui::SetNextPopupUnder(autoAnchor);
         if (ImGui::BeginPopup("##skin.auto.method")) {
             // Heat leads, and says it is the default (Q11): S7 found it the
             // closest to the shipped weights on characters and on buildings
@@ -934,49 +1045,115 @@ void Ribbon::BuildSkinGenerateGroup() {
                 ImGui::SetTooltip("%s", i18n::tr("skin.generate.geodesic.tip"));
             ImGui::EndDisabled();
             if (ImGui::MenuItem(i18n::tr("skin.generate.envelopes")))
-                skinOverlay_.ApplyEnvelopeWeights();
+                skinOverlay_.GenerateEnvelopes();
             if (ImGui::MenuItem(i18n::tr("skin.generate.rigidisland")))
                 skinOverlay_.RigidPerIsland(skinSplitIslands_);
             ImGui::Checkbox(i18n::tr("skin.generate.splitislands"), &skinSplitIslands_);
             ImGui::EndPopup();
         }
-        const f32 w = ColumnWidth(kKeys.data(), static_cast<i32>(kKeys.size()));
+
         const bool picked = session && !session->SkinPicks().Empty();
         const bool copied = skinOverlay_.HasClipboard();
-        ui::BeginRibbonRows(2, 0.0f);
-        ui::RibbonRow("");
-        SkinCommandRow({{"skin.generate.mirror", session != nullptr, &SkinOverlay::MirrorWeights},
-                        {"skin.generate.copy", picked, &SkinOverlay::CopyWeights},
-                        {"skin.generate.paste", picked && copied, &SkinOverlay::PasteWeights}},
-                       w, skinOverlay_);
-        ui::RibbonRow("");
-        SkinCommandRow({{"skin.generate.pastenearest", picked && copied,
-                         &SkinOverlay::PasteNearestWeights},
-                        {"skin.generate.tolods", session != nullptr,
-                         &SkinOverlay::TransferToLods}},
-                       w, skinOverlay_);
-        // New Part is SK3's and is not part of that disabled run: it arms the
-        // next click rather than running now, and stays lit while it waits
-        // (§9.2).
-        ImGui::SameLine();
+        ui::BeginRibbonRows(3, 0.0f);
+        if (Glyph(true, "##skin.copy", ui::Icon::Copy, "skin.tip.copy", picked) == Press::Main)
+            skinOverlay_.CopyWeights();
+        const Press transfer =
+            Glyph(false, "##skin.transfer", ui::Icon::Transfer, "skin.tip.transfer", session != nullptr, false, true);
+        const ui::PopupAnchor transferAnchor = ui::RibbonIconAnchor();
+        if (transfer == Press::Main && session)
+            skinOverlay_.TransferWeights(TransferSources(*session));
+        if (transfer == Press::Menu)
+            ImGui::OpenPopup("##skin.transfermenu");
+        if (ShotHolds("##skin.transfermenu"))
+            ImGui::OpenPopup("##skin.transfermenu", ImGuiPopupFlags_NoReopen);
+        ui::SetNextPopupUnder(transferAnchor);
+        if (ImGui::BeginPopup("##skin.transfermenu")) {
+            BuildSkinTransferMenu();
+            ImGui::EndPopup();
+        }
+        if (Glyph(true, "##skin.paste", ui::Icon::Paste, "skin.tip.paste", picked && copied) == Press::Main)
+            skinOverlay_.PasteWeights();
+        if (Glyph(false, "##skin.tolods", ui::Icon::ToLods, "skin.transfer.tolods.tip", session != nullptr) ==
+            Press::Main)
+            skinOverlay_.TransferToLods();
+        if (Glyph(true, "##skin.pastenearest", ui::Icon::PasteNearest, "skin.tip.pastenearest", picked && copied) ==
+            Press::Main)
+            skinOverlay_.PasteNearestWeights();
+        // New Part makes a bone and binds the selection to it. It arms the next
+        // click rather than running now, and stays lit while it waits (§9.2).
         const bool armed = skinOverlay_.NewPartArmed();
-        ImGui::BeginDisabled(!session || session->SkinPicks().Empty());
-        if (armed)
-            ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive));
-        if (ImGui::Button(i18n::tr("skin.generate.newpart"), ImVec2(w, 0.0f))) {
+        if (Glyph(false, "##skin.newpart", ui::Icon::NewPart, nullptr, picked, armed) == Press::Main) {
             if (armed)
                 skinOverlay_.CancelNewPart();
             else
                 skinOverlay_.ArmNewPart();
         }
-        if (armed)
-            ImGui::PopStyleColor();
-        ImGui::EndDisabled();
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-            ImGui::SetTooltip("%s", i18n::tr(armed ? "skin.generate.newpart.armed"
-                                                   : "skin.generate.newpart.tip"));
+            ImGui::SetTooltip("%s", i18n::tr(armed ? "skin.generate.newpart.armed" : "skin.generate.newpart.tip"));
         ui::EndRibbonRows();
     });
+}
+
+/// The meshes Transfer reads, as Transfer ▾ has them set: every LOD 0 mesh
+/// outside the selection until the user changes it (§7.6), and again whenever
+/// the meshes or the document change.
+std::vector<u32> Ribbon::TransferSources(const edit::EditSession& session) {
+    const wem::Model& mdl = session.Document().models[session.ModelIndex()];
+    if (transferFor_ != session.MeshNumbering() || transferSession_ != session.Serial() ||
+        transferSources_.size() != mdl.meshes.size()) {
+        transferSources_.assign(mdl.meshes.size(), 0);
+        for (const u32 mesh : edit::DefaultTransferSources(mdl, session.SkinPicks()))
+            if (mesh < transferSources_.size())
+                transferSources_[mesh] = 1;
+        transferFor_ = session.MeshNumbering();
+        transferSession_ = session.Serial();
+    }
+    std::vector<u32> sources;
+    for (u32 mesh = 0; mesh < transferSources_.size(); ++mesh)
+        if (transferSources_[mesh] != 0)
+            sources.push_back(mesh);
+    return sources;
+}
+
+/// Transfer ▾ (UX §3.5): the source meshes, the reach, and Transfer — the
+/// section the panel used to keep open.
+void Ribbon::BuildSkinTransferMenu() {
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    if (!session)
+        return;
+    const wem::Model& mdl = session->Document().models[session->ModelIndex()];
+    const std::vector<u32> sources = TransferSources(*session);
+    ImGui::TextUnformatted(i18n::tr("skin.transfer.sources"));
+    const f32 rowHeight = ImGui::GetTextLineHeightWithSpacing();
+    if (ImGui::BeginChild("##skin.transfer.sources", ImVec2(ImGui::GetFontSize() * 18.0f, rowHeight * 6.0f),
+                          ImGuiChildFlags_Borders)) {
+        for (u32 mesh = 0; mesh < mdl.meshes.size() && mesh < transferSources_.size(); ++mesh) {
+            ImGui::PushID(static_cast<i32>(mesh));
+            bool on = transferSources_[mesh] != 0;
+            char label[160];
+            std::snprintf(label, sizeof(label), "%s  (LOD %u)", mdl.meshes[mesh].name.c_str(),
+                          mdl.meshes[mesh].lodLevel);
+            if (ImGui::Checkbox(label, &on))
+                transferSources_[mesh] = on ? 1 : 0;
+            ImGui::PopID();
+        }
+    }
+    ImGui::EndChild();
+    if (ImGui::Button(i18n::tr("skin.transfer.reset")))
+        transferFor_ = ~0u;
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 6.0f);
+    ImGui::DragFloat(i18n::tr("skin.transfer.distance"), &session->SkinTools().transferDistance, 0.01f, 0.0f,
+                     0.0f, "%.3f");
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("%s", i18n::tr("skin.transfer.distance.tip"));
+    ImGui::BeginDisabled(sources.empty());
+    if (ImGui::Button(i18n::tr("skin.transfer.run"))) {
+        skinOverlay_.TransferWeights(sources);
+        ImGui::CloseCurrentPopup();
+    }
+    ImGui::EndDisabled();
+    if (skinOverlay_.LastTransferred() != 0 || skinOverlay_.LastUnreached() != 0)
+        ImGui::Text(i18n::tr("skin.transfer.result"), skinOverlay_.LastTransferred(), skinOverlay_.LastUnreached());
 }
 
 // Link is a mode — the parent is the next node clicked in the view — so its

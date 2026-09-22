@@ -375,6 +375,19 @@ void ViewportMenu::BuildWeights() {
                 view.mode = static_cast<u8>(mode);
         ImGui::EndMenu();
     }
+    // What the Select tool's drag draws (EDIT_MODE_SKIN_UX_DESIGN.md §5.2).
+    static constexpr const char* kRegions[] = {
+        "skin.select.region.box",
+        "skin.select.region.lasso",
+        "skin.select.region.brush",
+    };
+    edit::SkinRegion& region = session->SkinTools().region;
+    if (ImGui::BeginMenu(i18n::tr("skin.select.region"))) {
+        for (u32 which = 0; which < IM_ARRAYSIZE(kRegions); ++which)
+            if (ImGui::MenuItem(i18n::tr(kRegions[which]), nullptr, static_cast<u32>(region) == which))
+                region = static_cast<edit::SkinRegion>(which);
+        ImGui::EndMenu();
+    }
     ImGui::MenuItem(i18n::tr("skin.select.visible_only"), nullptr, &view.visibleOnly);
     ImGui::MenuItem(i18n::tr("viewport.show.hidden_meshes"), nullptr, &view.hiddenMeshes);
     ImGui::PopItemFlag();
