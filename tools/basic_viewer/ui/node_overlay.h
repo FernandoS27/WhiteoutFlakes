@@ -24,8 +24,8 @@
 // ============================================================================
 
 #include "camera_project.h"
-#include "edit/anim_chain.h"
 #include "edit/anim_sample.h"
+#include "edit/auto_ik.h"
 #include "edit/anim_trail.h"
 #include "edit/node_edits.h"
 #include "edit/node_emphasis.h"
@@ -37,6 +37,7 @@
 #include <imgui.h>
 
 #include <optional>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -73,6 +74,9 @@ public:
     /// anything that takes the selection away. No marquee, drag or gizmo while
     /// it is up — a click means "this one".
     void BeginLinkPick();
+    /// Rig ▸ Rides With… (EDIT_MODE_AUTO_IK_PLAN.md A3): Link's pick, where the
+    /// click sets what the selection rides rather than its parent.
+    void BeginRidePick();
     void CancelLinkPick() {
         linkPick_ = false;
     }
@@ -201,18 +205,28 @@ private:
     void EndKeyDrag(edit::EditSession& session);
     /// Esc: the document as it was on the press (§5.4).
     void CancelKeyDrag(edit::EditSession& session);
-    /// §10.6: what a Chain press on @p tip would turn, with the key gates
-    /// applied — a root that cannot key its rotation leaves a chain of one —
-    /// or nothing, with @p why saying so in the words the gizmo uses.
-    std::optional<edit::ChainNodes> KeyableChain(const edit::EditSession& session,
-                                                 const edit::wem::NodeTree& tree, u32 tip,
-                                                 std::string* why) const;
-    /// A Chain press on @p tip, which stands at @p origin (render space), keyed
-    /// at @p when — the playhead for a marker, the dot's own time for a trail
-    /// key. False, and nothing begun, when it has no chain: the Chain tool
-    /// turns joints and never moves one, so there is nothing to fall back to.
-    bool BeginChainDrag(edit::EditSession& session, const edit::wem::NodeTree& tree, u32 tip,
-                        const Vector3f& origin, const edit::PoseTime& when, ImVec2 mouse);
+    /// Auto IK (EDIT_MODE_AUTO_IK_DESIGN.md §4): whether it is live — on, in
+    /// Animations, under Move or Rotate, with the timeline stopped.
+    bool AutoIkLive(const edit::EditSession& session) const;
+    /// What a press on @p nodes (@p primary the one pressed) would do, with the
+    /// key gates applied to every node it keys: nothing, with @p why saying so
+    /// in the words the gizmo uses, when refused; an `Fk` plan when Auto IK
+    /// leaves the drag to the plain key tools. Cheap enough for every frame.
+    std::optional<edit::AutoIkDrag> KeyableAutoIk(const edit::EditSession& session,
+                                                  std::span<const u32> nodes, u32 primary,
+                                                  const edit::PoseTime& when, std::string* why) const;
+    /// An Auto IK press, planned in full (plants, riders) and keyed at @p when —
+    /// the playhead for a marker or the gizmo, the dot's own time for a trail
+    /// key. A marker drag grabs the camera-facing plane through @p origin
+    /// (render space). False, and nothing begun, when it is refused or FK.
+    bool BeginAutoIkDrag(edit::EditSession& session, std::span<const u32> nodes, u32 primary,
+                         const Vector3f& origin, const edit::PoseTime& when, ImVec2 mouse);
+    /// One frame of it: @p delta is the drag's total world delta, render space.
+    void ApplyAutoIkDrag(edit::EditSession& session, const Matrix44f& delta);
+    /// The hover plate's words for a press on @p node: the action, and the
+    /// part of the rig it moves with where that came from ("Reach: left leg
+    /// (from names)"), and "planted" on an End that holds (§4, §6).
+    std::string AutoIkHint(const edit::EditSession& session, u32 node) const;
 
     UiContext& ctx_;
     tools::CameraProjection camera_;
@@ -243,6 +257,8 @@ private:
     /// @ref BlockForFrame, consumed and cleared by the next `Build`.
     bool blockedByHost_ = false;
     bool linkPick_ = false;
+    /// The pick is Rides With…'s rather than Link's.
+    bool ridePick_ = false;
     /// The buffer the pick was begun on, so one begun on one document tab
     /// cannot land on the next one's tree.
     const edit::EditSession* linkSession_ = nullptr;
@@ -316,10 +332,9 @@ private:
     u32 trailNode_ = edit::wem::kInvalidNode;
     u32 trailMs_ = 0;
     Vector3f trailDelta_{0, 0, 0};
-    /// The chain being dragged, its tip, and the time it keys.
-    edit::ChainNodes chain_;
-    u32 chainTip_ = edit::wem::kInvalidNode;
-    edit::PoseTime chainWhen_;
+    /// The Auto IK drag in flight: planned on the press, replayed every frame.
+    edit::AutoIkDrag autoIk_;
+    bool autoIking_ = false;
     /// §10.4's ghost poses: each neighbouring key's frames for the selection's
     /// subtree, in document space, and whether it is before the playhead. The
     /// key is the trail's PLUS the playhead and the count, since the
@@ -358,15 +373,19 @@ private:
     edit::KeyTool keyTool_ = edit::KeyTool::Move;
     std::vector<edit::NodeSolveFrame> keyFrames_;
     std::vector<std::vector<u8>> keyBefore_;
+    /// Blend ± ms (EDIT_MODE_AUTO_IK_DESIGN.md §7): each root's keys inside the
+    /// window, read on the press, which every frame fades the drag across.
+    std::vector<std::vector<edit::BlendKey>> keyBlend_;
+    u32 keyBlendMs_ = 0;
     Vector3f lastScreenDelta_{0, 0, 0};
 
     // ---- One drag ----
     /// `Trail` is a key dot of a motion trail (§10.3), moved in the screen
     /// plane as `Screen` moves a marker, and keyed at the DOT's time.
-    /// `Chain` is §10.6's: a marker or a trail key dragged with the Chain tool
-    /// live, turning the one or two nodes above it (`chain_`) to reach the
-    /// pointer.
-    enum class Drag : u8 { None, Marquee, Gizmo, Screen, Trail, Chain };
+    /// `AutoIk` is a marker or a trail key dragged with Auto IK live
+    /// (EDIT_MODE_AUTO_IK_DESIGN.md §4), replaying `autoIk_` to follow the
+    /// pointer. The gizmo's Auto IK drags stay `Gizmo`.
+    enum class Drag : u8 { None, Marquee, Gizmo, Screen, Trail, AutoIk };
     Drag drag_ = Drag::None;
     ImVec2 pressAt_{0, 0};
     bool pressAdditive_ = false;

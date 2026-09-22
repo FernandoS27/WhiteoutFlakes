@@ -92,11 +92,26 @@ enum AnimateCommand : u32 {
     kAnimateCommandCount,
 };
 
+/// `Rig ▸` (EDIT_MODE_AUTO_IK_PLAN.md A3, A4): corrections to the rig record,
+/// each one `RigEdit`, and none previews — every one writes the document. The
+/// three commands are sectors; a side, a role, a limb and a plant are rows,
+/// numbered from their first, in the order of their enums.
+enum RigCommand : u32 {
+    kRigDetect,
+    kRigRides,
+    kRigNotRiding,
+    kRigSide0,
+    kRigRole0 = kRigSide0 + 3,
+    kRigLimb0 = kRigRole0 + 14,
+    kRigPlant0 = kRigLimb0 + 3,
+    kRigCommandCount = kRigPlant0 + 4,
+};
+
 /// Which menu an id came from. Each has its own id space: a `Command` for the
 /// ring, a `NodeKindGroup` for Select by Kind, a `NodeKindGroup` or a
-/// `ShowRow` for Show, a mirror for Copy, a `CreateTool` for Create, and the
-/// two enums above for the Animations workspace's two.
-enum class Menu : u8 { Ring, Copy, SelectByKind, Create, Show, Pose, Animate };
+/// `ShowRow` for Show, a mirror for Copy, a `CreateTool` for Create, the two
+/// enums above for the Animations workspace's two, and `RigCommand` for Rig.
+enum class Menu : u8 { Ring, Copy, SelectByKind, Create, Show, Pose, Animate, Rig };
 
 } // namespace wheel
 

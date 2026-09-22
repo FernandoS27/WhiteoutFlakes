@@ -368,6 +368,63 @@ TEST_CASE("S6 a leaf has no segment so Twist leaves it alone", "[skin_pose]") {
     CHECK(delta.Identity());
 }
 
+TEST_CASE("S6 a joint's hinge is the axis Flex bends about, carried by its parent",
+          "[skin_pose][auto-ik]") {
+    // EDIT_MODE_AUTO_IK_PLAN.md P5: Flex, the stress test and Auto IK read one
+    // record for how a bone moves. At rest the hinge IS Flex's axis, in either
+    // space and along the bone; the bend Flex puts there is the bend Auto IK's
+    // limits measure; and a turned thigh turns the knee's hinge with it.
+    Fixture f;
+    wem::NodeTree& tree = f.Model().nodes;
+    const edit::NodePose rest = edit::PoseNodes(f.Doc(), 0, {});
+    struct Case {
+        wem::JointAxis axis;
+        bool parentSpace;
+    };
+    for (const Case c : {Case{wem::JointAxis::X, false}, Case{wem::JointAxis::Y, false},
+                         Case{wem::JointAxis::Z, false}, Case{wem::JointAxis::X, true},
+                         Case{wem::JointAxis::Y, true}, Case{wem::JointAxis::Along, false}}) {
+        wem::Joint joint;
+        joint.motion = wem::JointMotion::Bend;
+        joint.axis = c.axis;
+        joint.parentSpace = c.parentSpace;
+        joint.low = -30.0f;
+        joint.high = 50.0f;
+        tree.nodes[kBone1].skin.joint = joint;
+        edit::FlexState flex = edit::FlexOfJoint(joint);
+        flex.phase = 0.25f; // The top of the swing: `high`.
+        const edit::NodeDelta delta = edit::FlexDelta(tree, rest, kBone1, flex, Vector3f{0, 0, 0});
+        const std::pair<Vector3f, f32> turned = delta.rotation.to_axis_angle();
+        REQUIRE(turned.second == Catch::Approx(50.0f * kPi / 180.0f).margin(1e-4));
+        const Vector3f hinge = edit::JointHingeAxis(tree, rest, kBone1);
+        CHECK((hinge - turned.first.normalized()).length() < 1e-4f);
+        const edit::NodePose posed =
+            edit::PoseNodes(f.Doc(), 0, {}, std::vector<edit::NodeDelta>{delta});
+        CHECK(edit::JointBendDeg(tree, posed, kBone1) == Catch::Approx(50.0f).margin(0.01));
+        CHECK(edit::JointBendDeg(tree, rest, kBone1) == Catch::Approx(0.0f).margin(0.01));
+    }
+
+    // The thigh turned 30° about X: a Z hinge on the knee turns with it, and
+    // the knee itself is no more bent than it was.
+    wem::Joint knee;
+    knee.axis = wem::JointAxis::Z;
+    tree.nodes[kBone1].skin.joint = knee;
+    edit::NodeDelta thigh;
+    thigh.node = kBone0;
+    thigh.rotation = Quaternion::from_axis_angle(Vector3f{1, 0, 0}, 30.0f * kPi / 180.0f);
+    const edit::NodePose posed =
+        edit::PoseNodes(f.Doc(), 0, {}, std::vector<edit::NodeDelta>{thigh});
+    const Vector3f carried = thigh.rotation.rotate_vector(Vector3f{0, 0, 1});
+    CHECK((edit::JointHingeAxis(tree, posed, kBone1) - carried).length() < 1e-4f);
+    CHECK(edit::JointBendDeg(tree, posed, kBone1) == Catch::Approx(0.0f).margin(0.01));
+    // No Bend joint, no hinge.
+    knee.motion = wem::JointMotion::Twist;
+    tree.nodes[kBone1].skin.joint = knee;
+    CHECK(edit::JointHingeAxis(tree, posed, kBone1).length() < 1e-6f);
+    tree.nodes[kBone1].skin.joint.reset();
+    CHECK(edit::JointHingeAxis(tree, posed, kBone1).length() < 1e-6f);
+}
+
 TEST_CASE("S6 a joint round-trips through the strip", "[skin_pose]") {
     wem::Joint joint;
     joint.motion = wem::JointMotion::Slide;

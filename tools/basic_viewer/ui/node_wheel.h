@@ -92,7 +92,7 @@ public:
     /// never both.
     /// Pose and Animate are the Animations workspace's, in the two slots Copy
     /// and Create leave empty there (EDIT_MODE_READABILITY_DESIGN.md §11.2).
-    enum class Submenu : u8 { None, Copy, SelectByKind, Create, Show, Pose, Animate };
+    enum class Submenu : u8 { None, Copy, SelectByKind, Create, Show, Pose, Animate, Rig };
 
     /// What one sector or row does when it fires. Public because the drawing
     /// takes the items alone and the ids stay here beside them.
@@ -154,6 +154,8 @@ private:
     /// array rather than a vector: the items point INTO these strings, and a
     /// vector that grew would move short ones out from under the pointers.
     std::array<std::string, 10> showLabels_;
+    /// `Rig ▸`'s rows, "Role: Body" and the like, for the same reason.
+    std::vector<std::string> rigLabels_;
     std::optional<edit::WheelPreview> preview_;
 };
 

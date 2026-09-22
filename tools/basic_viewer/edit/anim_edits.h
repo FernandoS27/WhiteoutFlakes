@@ -398,6 +398,43 @@ void ResetKeyDrag(wem::Document& document, u32 model, const KeyDrag& drag);
 /// Esc, or a drag that moved nothing: the document as it was before the press.
 void CancelKeyDrag(wem::Document& document, u32 model, const KeyDrag& drag);
 
+// ---- Blend ± ms (EDIT_MODE_AUTO_IK_DESIGN.md §7) ---------------------------------
+//
+// A drag fades across the keys already there either side of the playhead, so
+// an edit to a baked clip does not play back as a one-frame twitch. The key at
+// the playhead is written as ever; the window's own keys take the drag scaled
+// by a cosine, 1 at the playhead and 0 at the window's edges, and nothing
+// outside the window is touched.
+
+/// The weight a key @p ms away takes from a drag at @p centreMs: `½(1 + cos(π
+/// |ms − centre| / halfMs))`, and 0 at and past the edges.
+f32 BlendWeight(u32 ms, u32 centreMs, u32 halfMs);
+
+/// A gizmo delta taken by @p weight: its turn slerped from none, its step
+/// scaled; Scale's @p factors lerped from 1.
+Matrix44f WeighDelta(const Matrix44f& delta, f32 weight);
+Vector3f WeighFactors(const Vector3f& factors, f32 weight);
+
+/// One of the window's keys, read on the press: its time, the node's frame
+/// there, and the value it held.
+struct BlendKey {
+    u32 ms = 0;
+    NodeSolveFrame frame;
+    std::vector<u8> before;
+};
+
+/// @p node's @p kind keys strictly inside @p centreMs ± @p halfMs, the centre
+/// left out, each with the node's frame at its time. What an FK drag fades
+/// across.
+std::vector<BlendKey> BlendKeysOf(const wem::Document& document, u32 model, u32 clip, u32 node, u8 kind,
+                                  u32 centreMs, u32 halfMs);
+
+/// One frame of an FK drag's fade: each of @p keys written with @p delta (and
+/// @p factors) weighed by its distance from @p centreMs.
+void WriteBlendKeys(wem::Document& document, u32 model, u32 clip, u32 node, KeyTool tool,
+                    std::span<const BlendKey> keys, u32 centreMs, u32 halfMs, const Matrix44f& delta,
+                    const Vector3f& factors);
+
 // ---- A trail's keys (EDIT_MODE_READABILITY_DESIGN.md §10.3) ---------------------
 //
 // A dot on a motion trail is a key, and dragging it moves that key's VALUE at

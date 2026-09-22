@@ -18,9 +18,8 @@
 // Device-free.
 // ============================================================================
 
-#include "edit/anim_chain.h"
+#include "edit/auto_ik.h"
 #include "edit/anim_pose.h"
-#include "edit/ik_solve.h"
 #include "edit/anim_curves.h"
 #include "edit/anim_edits.h"
 #include "edit/anim_sample.h"
@@ -30,9 +29,11 @@
 #include <whiteout/models/wem/converters.h>
 #include <whiteout/models/wem/reflect_bytes.h>
 
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <span>
 #include <cctype>
 #include <cmath>
 #include <cstring>
@@ -47,6 +48,7 @@
 using namespace whiteout;
 using namespace whiteout::flakes;
 namespace wem = ::whiteout::models::wem;
+using Catch::Approx;
 
 namespace {
 
@@ -842,155 +844,862 @@ TEST_CASE("Bezier is refused for a rotation and None for a transform", "[anim][a
 // in Stand, saved as .mdx and reopened
 // ---------------------------------------------------------------------------
 
-TEST_CASE("a chain drag's two keys put the tip where the solve said", "[anim][a5]") {
-    // G-A4's last line: the turns written as ordinary rotation keys and posed
-    // again through `PoseNodes` land the tip on the target — the whole chain
-    // from the solve through `SolveKey` and `WriteKey` back to the picture.
-    // The root carries a scale (1.5 to 1.2 over Walk), so A§5.1's nearest
-    // rotation is exercised over two joints rather than assumed.
-    edit::EditSession session = Session();
-    wem::Document& document = session.Document();
-    const u32 walk = ClipNamed(document, "Walk");
-    const u32 root = NodeNamed(document, "root");
-    const u32 plain = NodeNamed(document, "plain");
-    const u32 tip = NodeNamed(document, "grandchild");
-    const edit::PoseTime when{walk, 300, 300};
-    const edit::NodePose before = edit::PoseNodes(document, 0, when);
-    const Vector3f r = Origin(before.frame[root]);
-    const Vector3f m = Origin(before.frame[plain]);
-    const Vector3f t = Origin(before.frame[tip]);
-    // A fifth of the way in toward the root and a little aside: inside the
-    // chain's reach, so the solve's answer IS the target. (This rig is nearly
-    // straight, and a target pushed outward would be clamped short of it.)
-    const Vector3f target = t + (r - t) * 0.2f + Vector3f{1.5f, -1.0f, 0.5f};
-    const edit::TwoBoneSolve solve = edit::SolveTwoBone(r, m, t, target);
-    REQUIRE(solve.ok);
-    REQUIRE((solve.tip - target).length() < 1e-3f);
+// ---------------------------------------------------------------------------
+// Auto IK (EDIT_MODE_AUTO_IK_PLAN.md A3–A5): §4's table on a hand-built figure
+// the rig record reads, then plants and riders, then Blend, and the same on the
+// shipped HD Footman and HD Knight.
+// ---------------------------------------------------------------------------
 
-    const edit::KeyDrag drag = edit::BeginKeyDrag(document, 0, walk);
-    REQUIRE(edit::DragChain(document, 0, drag, edit::ChainNodes{root, plain}, tip, when, target));
-    const edit::NodePose after = edit::PoseNodes(document, 0, when);
-    // Where the solve said, joint by joint: the keys are the solve and nothing
-    // was lost turning world turns into local rotations.
-    CHECK((Origin(after.frame[plain]) - solve.mid).length() < 1e-3f);
-    CHECK((Origin(after.frame[tip]) - solve.tip).length() < 1e-3f);
-    // Only rotations were written, and only on the two it turns.
-    CHECK(TrackOf(document, walk, root, edit::kTrsRotation) != nullptr);
-    CHECK(TrackOf(document, walk, plain, edit::kTrsRotation) != nullptr);
-    CHECK(TimesOf(*TrackOf(document, walk, plain, edit::kTrsRotation)) ==
-          std::vector<u32>{0, 300});
+namespace {
 
-    // The same drag twice over the base is the same answer, not twice the turn.
-    REQUIRE(edit::DragChain(document, 0, drag, edit::ChainNodes{root, plain}, tip, when, target));
-    CHECK((Origin(edit::PoseNodes(document, 0, when).frame[tip]) - target).length() < 1e-3f);
+struct SkeletonRow {
+    const char* name;
+    u32 parent;
+    Vector3f pivot;
+};
+
+/// @p rows as bones, in that order, with one textured triangle and Stand
+/// [0, 1000] keying the first bone, so there is a clip to key into.
+mdx::Model Skeleton(const char* name, std::span<const SkeletonRow> rows) {
+    mdx::Model model;
+    model.version = 800;
+    model.modelName = name;
+    mdx::Sequence stand;
+    stand.name = "Stand";
+    stand.intervalStart = 0;
+    stand.intervalEnd = 1000;
+    model.sequences.push_back(stand);
+    mdx::Texture texture;
+    texture.fileName = "textures/body.blp";
+    model.textures.push_back(texture);
+    mdx::Material material;
+    mdx::Layer layer;
+    layer.filterMode = mdx::Layer::FilterMode::None;
+    layer.textureId = 0;
+    layer.textureAnimationId = 0xFFFFFFFF;
+    material.layers.push_back(layer);
+    model.materials.push_back(material);
+    mdx::Geoset geoset;
+    geoset.lodName = "body";
+    geoset.vertexPositions = {Vector3f{0, 0, 50}, Vector3f{1, 0, 50}, Vector3f{1, 1, 50}};
+    geoset.vertexNormals = {Vector3f{0, 0, 1}, Vector3f{0, 0, 1}, Vector3f{0, 0, 1}};
+    geoset.textureCoordinateSets.push_back({Vector2f{0, 0}, Vector2f{1, 0}, Vector2f{1, 1}});
+    geoset.faces = {0, 1, 2};
+    geoset.materialId = 0;
+    model.geosets.push_back(geoset);
+    for (u32 i = 0; i < rows.size(); ++i) {
+        mdx::Bone bone;
+        bone.node = MakeNode(rows[i].name, i, rows[i].parent);
+        if (i == 0)
+            bone.node.translationTracks = MakeTrack<Vector3f>(mdx::InterpolationType::Linear, {0, 1000},
+                                                              {Vector3f{0, 0, 0}, Vector3f{0, 0, 0}});
+        model.bones.push_back(bone);
+        model.pivotPoints.push_back(rows[i].pivot);
+    }
+    return model;
 }
 
-TEST_CASE("a chain dragged past its reach points at the target and stops short", "[anim][a5]") {
-    // The same rig with the tip pushed OUTWARD: past a + b, so the chain
-    // straightens toward the target and the tip ends on the line to it, a
-    // chain's length from the root — not on it, and not a NaN.
-    edit::EditSession session = Session();
-    wem::Document& document = session.Document();
-    const u32 walk = ClipNamed(document, "Walk");
-    const u32 root = NodeNamed(document, "root");
-    const u32 plain = NodeNamed(document, "plain");
-    const u32 tip = NodeNamed(document, "grandchild");
-    const edit::PoseTime when{walk, 300, 300};
-    const edit::NodePose before = edit::PoseNodes(document, 0, when);
-    const Vector3f r = Origin(before.frame[root]);
-    const f32 a = (Origin(before.frame[plain]) - r).length();
-    const f32 b = (Origin(before.frame[tip]) - Origin(before.frame[plain])).length();
-    const Vector3f target = r + (Origin(before.frame[tip]) - r).normalized() * (a + b) * 2.0f;
-
-    const edit::KeyDrag drag = edit::BeginKeyDrag(document, 0, walk);
-    REQUIRE(edit::DragChain(document, 0, drag, edit::ChainNodes{root, plain}, tip, when, target));
-    const Vector3f landed = Origin(edit::PoseNodes(document, 0, when).frame[tip]);
-    CHECK(std::isfinite(landed.x));
-    CHECK(std::abs((landed - r).length() - (a + b)) < (a + b) * 1e-3f);
-    CHECK(((landed - r).normalized() - (target - r).normalized()).length() < 1e-3f);
-}
-
-TEST_CASE("a chain is two unbranched joints above the tip, then one, then nothing",
-          "[anim][a5]") {
-    const edit::EditSession session = Session();
-    const wem::NodeTree& tree = session.Document().models[0].nodes;
-    const u32 root = NodeNamed(session.Document(), "root");
-    const u32 plain = NodeNamed(session.Document(), "plain");
-    const u32 tip = NodeNamed(session.Document(), "grandchild");
-    // root branches into four, so the grandchild's chain is `plain` alone:
-    // turning root would swing its three other children.
-    REQUIRE(tree.children(root).size() == 4u);
-    const std::optional<edit::ChainNodes> one = edit::ChainOf(tree, tip);
-    REQUIRE(one);
-    CHECK_FALSE(one->TwoBone());
-    CHECK(one->mid == plain);
-    // A node whose parent branches, and a root, have nothing to turn.
-    CHECK_FALSE(edit::ChainOf(tree, plain));
-    CHECK_FALSE(edit::ChainOf(tree, root));
-}
-
-TEST_CASE("what rides a joint does not branch it", "[anim][a5]") {
-    // upper -> fore -> hand, with an attachment point on the forearm and an
-    // emitter on the upper arm: the Warcraft III arm as shipped. Those two go
-    // where their joint goes and are not a second way it could point, so the
-    // hand's chain is the whole arm. A helper IS a limb, and does branch.
-    wem::NodeTree tree;
-    const auto add = [&](const char* name, u32 parent, wem::NodeKind kind) {
-        wem::Node node;
-        node.name = name;
-        node.parent = parent;
-        node.kind = kind;
-        node.resetPayloadForKind();
-        return tree.add(std::move(node));
+/// An HD-named biped: a pelvis and a turret on one point, two legs bent a
+/// little forward, a left arm, and a five-joint tail off the pelvis.
+/// Detection names every part of it when the session opens (the plan's P3).
+mdx::Model Biped() {
+    constexpr u32 kRoot = mdx::Node::NO_PARENT;
+    const SkeletonRow rows[] = {
+        {"pelvis_bind_jnt", kRoot, {0, 0, 50}},  // 0
+        {"L_leg_01_bind_jnt", 0, {0, 10, 48}},   // 1
+        {"L_leg_02_bind_jnt", 1, {3, 10, 26}},   // 2
+        {"bone_leg_left", 2, {0, 10, 4}},        // 3
+        {"R_leg_01_bind_jnt", 0, {0, -10, 48}},  // 4
+        {"R_leg_02_bind_jnt", 4, {3, -10, 26}},  // 5
+        {"bone_leg_right", 5, {0, -10, 4}},      // 6
+        {"bone_turret", kRoot, {0, 0, 50}},      // 7
+        {"bone_chest", 7, {0, 0, 75}},           // 8
+        {"L_upr_arm_bind_jnt", 8, {0, 18, 90}},  // 9
+        {"L_lwr_arm_bind_jnt", 9, {-3, 20, 70}}, // 10
+        {"bone_hand_left", 10, {0, 20, 52}},     // 11
+        {"tail_01_bind_jnt", 0, {-8, 0, 48}},    // 12
+        {"tail_02_bind_jnt", 12, {-16, 0, 46}},  // 13
+        {"tail_03_bind_jnt", 13, {-24, 0, 45}},  // 14
+        {"tail_04_bind_jnt", 14, {-32, 0, 45}},  // 15
+        {"tail_05_bind_jnt", 15, {-40, 0, 46}},  // 16
     };
-    const u32 upper = add("upper", wem::kInvalidNode, wem::NodeKind::Bone);
-    const u32 fore = add("fore", upper, wem::NodeKind::Bone);
-    const u32 hand = add("hand", fore, wem::NodeKind::Bone);
-    add("Hand Right Ref", fore, wem::NodeKind::Attachment);
-    add("glow", upper, wem::NodeKind::Wc3ParticleEmitter2);
-    const std::optional<edit::ChainNodes> arm = edit::ChainOf(tree, hand);
-    REQUIRE(arm);
-    CHECK(arm->root == upper);
-    CHECK(arm->mid == fore);
-
-    add("Helper Elbow", upper, wem::NodeKind::Helper);
-    const std::optional<edit::ChainNodes> shorter = edit::ChainOf(tree, hand);
-    REQUIRE(shorter);
-    CHECK_FALSE(shorter->TwoBone());
-    CHECK(shorter->mid == fore);
+    return Skeleton("biped", rows);
 }
 
-TEST_CASE("a chain of one turns the parent and keeps the tip's reach", "[anim][a5]") {
-    // The drag the Chain tool used to answer with a MOVE, which pulled the tip
-    // off its parent: now a rotation key on the parent, and only that, with
-    // the tip pointed at the target one bone's length out.
+/// An HD rig on a stage, as many shipped ones are: `root_bind_jnt` at the
+/// origin holds the pelvis and the turret, so the Body is not a root. A toe
+/// hangs past the left foot, a tail off the pelvis, and the left forearm's two
+/// twist bones sit above the hand, which stands on the second one's point.
+mdx::Model Staged() {
+    constexpr u32 kRoot = mdx::Node::NO_PARENT;
+    const SkeletonRow rows[] = {
+        {"root_bind_jnt", kRoot, {0, 0, 0}},               // 0
+        {"pelvis_bind_jnt", 0, {0, 0, 50}},                // 1
+        {"L_leg_01_bind_jnt", 1, {0, 10, 48}},             // 2
+        {"L_leg_02_bind_jnt", 2, {3, 10, 26}},             // 3
+        {"bone_leg_left", 3, {0, 10, 4}},                  // 4
+        {"L_leg_04_bind_jnt", 4, {6, 10, 1}},              // 5
+        {"R_leg_01_bind_jnt", 1, {0, -10, 48}},            // 6
+        {"R_leg_02_bind_jnt", 6, {3, -10, 26}},            // 7
+        {"bone_leg_right", 7, {0, -10, 4}},                // 8
+        {"bone_turret", 0, {0, 0, 50}},                    // 9
+        {"bone_chest", 9, {0, 0, 75}},                     // 10
+        {"L_upr_arm_bind_jnt", 10, {0, 18, 90}},           // 11
+        {"L_lwr_arm_bind_jnt", 11, {-3, 20, 70}},          // 12
+        {"L_lwr_arm_twist_01_bind_jnt", 12, {-2, 20, 64}}, // 13
+        {"L_lwr_arm_twist_02_bind_jnt", 13, {-1, 20, 58}}, // 14
+        {"bone_hand_left", 14, {-1, 20, 58}},              // 15
+        {"tail_01_bind_jnt", 1, {-8, 0, 48}},              // 16
+        {"tail_02_bind_jnt", 16, {-16, 0, 46}},            // 17
+        {"tail_03_bind_jnt", 17, {-24, 0, 45}},            // 18
+        {"tail_04_bind_jnt", 18, {-32, 0, 45}},            // 19
+        {"tail_05_bind_jnt", 19, {-40, 0, 46}},            // 20
+    };
+    return Skeleton("staged", rows);
+}
+
+/// A rider on a mount, none of the three parented to another, and the
+/// rider's face rig listed first: its own root, riding the rider's head.
+mdx::Model Mounted() {
+    constexpr u32 kRoot = mdx::Node::NO_PARENT;
+    const SkeletonRow rows[] = {
+        {"hd_anim_bind_jnt", kRoot, {2, 0, 128}},         // 0
+        {"mount_pelvis_bind_jnt", kRoot, {-20, 0, 80}},   // 1
+        {"mount_L_leg_01_bind_jnt", 1, {-24, 10, 76}},    // 2
+        {"mount_L_leg_02_bind_jnt", 2, {-20, 10, 45}},    // 3
+        {"mount_bone_leg_left", 3, {-24, 10, 6}},         // 4
+        {"mount_spine_01_bind_jnt", kRoot, {-20, 0, 80}}, // 5
+        {"mount_bone_chest", 5, {20, 0, 85}},             // 6
+        {"mount_L_arm_01_bind_jnt", 6, {24, 10, 76}},     // 7
+        {"mount_L_arm_02_bind_jnt", 7, {26, 10, 45}},     // 8
+        {"mount_bone_hand_left", 8, {24, 10, 6}},         // 9
+        {"pelvis_bind_jnt", kRoot, {0, 0, 100}},          // 10
+        {"L_leg_01_bind_jnt", 10, {0, 10, 98}},           // 11
+        {"L_leg_02_bind_jnt", 11, {10, 14, 80}},          // 12
+        {"bone_leg_left", 12, {4, 14, 62}},               // 13
+        {"bone_turret", kRoot, {0, 0, 100}},              // 14
+        {"bone_chest", 14, {0, 0, 115}},                  // 15
+        {"neck_bind_jnt", 15, {1, 0, 122}},               // 16
+        {"bone_head", 16, {2, 0, 128}},                   // 17
+    };
+    return Skeleton("mounted", rows);
+}
+
+edit::EditSession SessionOf(const mdx::Model& model) {
+    wem::MdxConverter converter;
+    wem::Result<wem::Document> result = converter.fromMdx(model);
+    REQUIRE(result.ok());
+    return edit::EditSession(std::move(*result.value), wem::ProfileId::Wc3Classic);
+}
+
+edit::EditSession BipedSession() {
+    return SessionOf(Biped());
+}
+
+Quaternion WorldTurn(const Matrix44f& frame) {
+    return wem::FromMatrix(frame).rotation.normalized();
+}
+
+/// How far apart two rotations are, in degrees: an arctangent of the turn
+/// between them, which floats resolve to well under the hundredths the gates
+/// ask about, where an arccosine of their dot would not.
+f32 DegreesApart(const Quaternion& a, const Quaternion& b) {
+    const Quaternion d = Quaternion{-a.x, -a.y, -a.z, a.w} * b;
+    const f32 sine = std::sqrt(d.x * d.x + d.y * d.y + d.z * d.z);
+    return 2.0f * std::atan2(sine, std::abs(d.w)) * 180.0f / 3.14159265358979323846f;
+}
+
+/// Every non-root node's distance to its parent at @p pose.
+std::vector<f32> Lengths(const wem::NodeTree& tree, const edit::NodePose& pose) {
+    std::vector<f32> out(tree.size(), 0.0f);
+    for (u32 n = 0; n < tree.size(); ++n)
+        if (tree.nodes[n].parent < tree.size())
+            out[n] = (Origin(pose.frame[n]) - Origin(pose.frame[tree.nodes[n].parent])).length();
+    return out;
+}
+
+/// The (node, channel kind) pairs whose sub-track in @p clip differs.
+std::vector<std::pair<u32, u8>> Changed(const wem::Document& before, const wem::Document& after, u32 clip) {
+    std::vector<std::pair<u32, u8>> out;
+    for (u32 n = 0; n < after.models[0].nodes.size(); ++n)
+        for (const u8 kind : {edit::kTrsTranslation, edit::kTrsRotation, edit::kTrsScale}) {
+            const wem::SubTrack* a = TrackOf(before, clip, n, kind);
+            const wem::SubTrack* b = TrackOf(after, clip, n, kind);
+            if ((a == nullptr) != (b == nullptr) || (a && b && (a->times != b->times || a->values != b->values)))
+                out.emplace_back(n, kind);
+        }
+    return out;
+}
+
+edit::AutoIkDrag Plan(const edit::EditSession& session, std::vector<u32> nodes, edit::TransformTool tool,
+                      const edit::PoseTime& when, u32 chainLength = 2) {
+    return edit::PlanAutoIk(session.Document(), 0, nodes, nodes.empty() ? wem::kInvalidNode : nodes.front(),
+                            tool, chainLength, when, true);
+}
+
+/// @p drag applied with @p delta and committed as ONE entry, which undoes and
+/// redoes to the byte.
+void Apply(edit::EditSession& session, const edit::AutoIkDrag& drag, const Matrix44f& delta, u32 blendMs = 0) {
+    wem::Document& document = session.Document();
+    const wem::Document before = document;
+    const edit::KeyDrag keys = edit::BeginKeyDrag(document, 0, drag.when.clip);
+    REQUIRE(edit::ApplyAutoIk(document, 0, keys, drag, delta, blendMs));
+    const wem::Document after = document;
+    REQUIRE(session.Commit(edit::DiffClips(document, 0, keys.before)));
+    REQUIRE(session.Undo());
+    CHECK(wem::SameReflected(session.Document(), before));
+    REQUIRE(session.Redo());
+    CHECK(wem::SameReflected(session.Document(), after));
+}
+
+/// No non-root bone ends a drag further from its parent or nearer it.
+void LengthsKept(const wem::NodeTree& tree, const edit::NodePose& before, const edit::NodePose& after,
+                 f32 eps = 1e-3f) {
+    const std::vector<f32> was = Lengths(tree, before);
+    const std::vector<f32> is = Lengths(tree, after);
+    for (u32 n = 0; n < tree.size(); ++n) {
+        CAPTURE(tree.nodes[n].name);
+        CHECK(std::abs(was[n] - is[n]) <= eps);
+    }
+}
+
+struct BipedNodes {
+    u32 pelvis, lThigh, lKnee, lFoot, rThigh, rKnee, rFoot, turret, chest, upper, lower, hand;
+    u32 tail[5];
+    explicit BipedNodes(const wem::Document& d) {
+        pelvis = NodeNamed(d, "pelvis_bind_jnt");
+        lThigh = NodeNamed(d, "L_leg_01_bind_jnt");
+        lKnee = NodeNamed(d, "L_leg_02_bind_jnt");
+        lFoot = NodeNamed(d, "bone_leg_left");
+        rThigh = NodeNamed(d, "R_leg_01_bind_jnt");
+        rKnee = NodeNamed(d, "R_leg_02_bind_jnt");
+        rFoot = NodeNamed(d, "bone_leg_right");
+        turret = NodeNamed(d, "bone_turret");
+        chest = NodeNamed(d, "bone_chest");
+        upper = NodeNamed(d, "L_upr_arm_bind_jnt");
+        lower = NodeNamed(d, "L_lwr_arm_bind_jnt");
+        hand = NodeNamed(d, "bone_hand_left");
+        for (u32 i = 0; i < 5; ++i)
+            tail[i] = NodeNamed(d, "tail_0" + std::to_string(i + 1) + "_bind_jnt");
+    }
+};
+
+} // namespace
+
+TEST_CASE("Auto IK reads the rig record for what a press does", "[anim][auto-ik]") {
+    // §4's table, over the record detection wrote when the session opened.
+    const edit::EditSession session = BipedSession();
+    const wem::NodeTree& tree = session.Document().models[0].nodes;
+    const BipedNodes b(session.Document());
+    using A = edit::AutoIkAction;
+    using T = edit::TransformTool;
+    CHECK(edit::ActionOf(tree, b.lFoot, T::Move) == A::Reach);
+    CHECK(edit::ActionOf(tree, b.hand, T::Move) == A::Reach);
+    CHECK(edit::ActionOf(tree, b.lKnee, T::Move) == A::Swivel);
+    CHECK(edit::ActionOf(tree, b.lThigh, T::Move) == A::Swivel);
+    CHECK(edit::ActionOf(tree, b.pelvis, T::Move) == A::Body);
+    CHECK(edit::ActionOf(tree, b.tail[4], T::Move) == A::ChainReach);
+    CHECK(edit::ActionOf(tree, b.chest, T::Move) == A::ChainReach);
+    // Rotate is FK everywhere but on the Body, which turns the figure.
+    CHECK(edit::ActionOf(tree, b.lFoot, T::Rotate) == A::Fk);
+    CHECK(edit::ActionOf(tree, b.lKnee, T::Rotate) == A::Fk);
+    CHECK(edit::ActionOf(tree, b.pelvis, T::Rotate) == A::Body);
+    CHECK(edit::ActionOf(tree, b.pelvis, T::Scale) == A::Fk);
+    // The figure is both Body roots; a chain never climbs past the Body.
+    std::vector<u32> figure = edit::FigureOf(tree, b.pelvis);
+    std::sort(figure.begin(), figure.end());
+    CHECK(figure == std::vector<u32>{std::min(b.pelvis, b.turret), std::max(b.pelvis, b.turret)});
+    CHECK(edit::ChainAbove(tree, b.tail[4], 3) == std::vector<u32>{b.tail[1], b.tail[2], b.tail[3]});
+    CHECK(edit::ChainAbove(tree, b.tail[1], 8) == std::vector<u32>{b.tail[0]});
+    const std::optional<edit::Limb> leg = edit::LimbOf(tree, b.lKnee);
+    REQUIRE(leg);
+    CHECK(leg->upper == b.lThigh);
+    CHECK(leg->lower == b.lKnee);
+    CHECK(leg->end == b.lFoot);
+}
+
+TEST_CASE("an Auto IK reach lands the End and holds its rotation", "[anim][auto-ik]") {
+    edit::EditSession session = BipedSession();
+    const u32 stand = ClipNamed(session.Document(), "Stand");
+    const BipedNodes b(session.Document());
+    const edit::PoseTime when{stand, 300, 300};
+    const wem::Document before = session.Document();
+    const edit::NodePose press = edit::PoseNodes(before, 0, when);
+    const Vector3f step{4, 0, 6};
+    Apply(session, Plan(session, {b.lFoot}, edit::TransformTool::Move, when), Matrix44f::translation(step));
+    const edit::NodePose after = edit::PoseNodes(session.Document(), 0, when);
+    CHECK((Origin(after.frame[b.lFoot]) - (Origin(press.frame[b.lFoot]) + step)).length() < 1e-3f);
+    CHECK(DegreesApart(WorldTurn(after.frame[b.lFoot]), WorldTurn(press.frame[b.lFoot])) < 0.05f);
+    LengthsKept(session.Document().models[0].nodes, press, after);
+    // Rotation keys, on the thigh, the knee and the foot, and nothing else.
+    auto changed = Changed(before, session.Document(), stand);
+    std::sort(changed.begin(), changed.end());
+    std::vector<std::pair<u32, u8>> expected = {{b.lThigh, edit::kTrsRotation},
+                                                {b.lKnee, edit::kTrsRotation},
+                                                {b.lFoot, edit::kTrsRotation}};
+    std::sort(expected.begin(), expected.end());
+    CHECK(changed == expected);
+}
+
+TEST_CASE("an Auto IK swivel swings the knee and keeps the foot", "[anim][auto-ik]") {
+    edit::EditSession session = BipedSession();
+    const u32 stand = ClipNamed(session.Document(), "Stand");
+    const BipedNodes b(session.Document());
+    const edit::PoseTime when{stand, 300, 300};
+    const edit::NodePose press = edit::PoseNodes(session.Document(), 0, when);
+    Apply(session, Plan(session, {b.lKnee}, edit::TransformTool::Move, when),
+          Matrix44f::translation(Vector3f{0, 5, 0}));
+    const edit::NodePose after = edit::PoseNodes(session.Document(), 0, when);
+    CHECK((Origin(after.frame[b.lFoot]) - Origin(press.frame[b.lFoot])).length() < 1e-3f);
+    CHECK(DegreesApart(WorldTurn(after.frame[b.lFoot]), WorldTurn(press.frame[b.lFoot])) < 0.05f);
+    // The knee went the way it was pulled.
+    CHECK(Origin(after.frame[b.lKnee]).y > Origin(press.frame[b.lKnee]).y + 0.5f);
+    LengthsKept(session.Document().models[0].nodes, press, after);
+}
+
+TEST_CASE("an Auto IK Body move moves both Body roots and nothing else", "[anim][auto-ik]") {
+    // A3's row, before plants: both feet set Free, so the Body alone moves.
+    edit::EditSession session = BipedSession();
+    const u32 stand = ClipNamed(session.Document(), "Stand");
+    const BipedNodes b(session.Document());
+    wem::NodeTree& tree = session.Document().models[0].nodes;
+    tree.nodes[b.lFoot].rig.plant = wem::RigPlant::Free;
+    tree.nodes[b.rFoot].rig.plant = wem::RigPlant::Free;
+    const edit::PoseTime when{stand, 300, 300};
+    const wem::Document before = session.Document();
+    const edit::NodePose press = edit::PoseNodes(before, 0, when);
+    const Vector3f step{2, 1, -5};
+    const edit::AutoIkDrag drag = Plan(session, {b.pelvis}, edit::TransformTool::Move, when);
+    CHECK(drag.holds.empty());
+    Apply(session, drag, Matrix44f::translation(step));
+    const edit::NodePose after = edit::PoseNodes(session.Document(), 0, when);
+    for (const u32 root : {b.pelvis, b.turret})
+        CHECK((Origin(after.frame[root]) - (Origin(press.frame[root]) + step)).length() < 1e-3f);
+    auto changed = Changed(before, session.Document(), stand);
+    std::sort(changed.begin(), changed.end());
+    std::vector<std::pair<u32, u8>> expected = {{b.pelvis, edit::kTrsTranslation},
+                                                {b.turret, edit::kTrsTranslation}};
+    std::sort(expected.begin(), expected.end());
+    CHECK(changed == expected);
+}
+
+TEST_CASE("an Auto IK chain of three turns exactly three joints", "[anim][auto-ik]") {
+    edit::EditSession session = BipedSession();
+    const u32 stand = ClipNamed(session.Document(), "Stand");
+    const BipedNodes b(session.Document());
+    const edit::PoseTime when{stand, 300, 300};
+    const wem::Document before = session.Document();
+    const edit::NodePose press = edit::PoseNodes(before, 0, when);
+    const Vector3f step{3, 6, 2};
+    const edit::AutoIkDrag drag = Plan(session, {b.tail[4]}, edit::TransformTool::Move, when, 3);
+    CHECK(drag.chain == std::vector<u32>{b.tail[1], b.tail[2], b.tail[3]});
+    Apply(session, drag, Matrix44f::translation(step));
+    const edit::NodePose after = edit::PoseNodes(session.Document(), 0, when);
+    CHECK((Origin(after.frame[b.tail[4]]) - (Origin(press.frame[b.tail[4]]) + step)).length() < 0.05f);
+    auto changed = Changed(before, session.Document(), stand);
+    std::sort(changed.begin(), changed.end());
+    std::vector<std::pair<u32, u8>> expected = {{b.tail[1], edit::kTrsRotation},
+                                                {b.tail[2], edit::kTrsRotation},
+                                                {b.tail[3], edit::kTrsRotation}};
+    std::sort(expected.begin(), expected.end());
+    CHECK(changed == expected);
+    LengthsKept(session.Document().models[0].nodes, press, after);
+}
+
+TEST_CASE("Auto IK leaves Rotate on an End to FK, and a bone with nothing above it is refused",
+          "[anim][auto-ik]") {
+    edit::EditSession session = BipedSession();
+    const u32 stand = ClipNamed(session.Document(), "Stand");
+    const BipedNodes b(session.Document());
+    const edit::PoseTime when{stand, 300, 300};
+    CHECK(Plan(session, {b.lFoot}, edit::TransformTool::Rotate, when).action == edit::AutoIkAction::Fk);
+    // The first tail joint hangs off the Body: a chain above it has nothing to
+    // turn, and Auto IK never moves a bone off its parent instead.
+    const edit::AutoIkDrag first = Plan(session, {b.tail[0]}, edit::TransformTool::Move, when);
+    CHECK(first.action == edit::AutoIkAction::ChainReach);
+    CHECK(first.chain.empty());
+    wem::Document& document = session.Document();
+    const wem::Document before = document;
+    const edit::KeyDrag keys = edit::BeginKeyDrag(document, 0, stand);
+    CHECK_FALSE(edit::ApplyAutoIk(document, 0, keys, first, Matrix44f::translation(Vector3f{0, 4, 0})));
+    edit::CancelKeyDrag(document, 0, keys);
+    CHECK(wem::SameReflected(document, before));
+}
+
+TEST_CASE("Auto IK with several nodes: Ends reach together, a Body holds them, a mix is FK",
+          "[anim][auto-ik]") {
+    // The plan's P9.
+    edit::EditSession session = BipedSession();
+    const u32 stand = ClipNamed(session.Document(), "Stand");
+    const BipedNodes b(session.Document());
+    const edit::PoseTime when{stand, 300, 300};
+    {
+        const edit::NodePose press = edit::PoseNodes(session.Document(), 0, when);
+        const edit::AutoIkDrag drag = Plan(session, {b.lFoot, b.rFoot}, edit::TransformTool::Move, when);
+        REQUIRE(drag.action == edit::AutoIkAction::Reach);
+        REQUIRE(drag.limbs.size() == 2u);
+        const Vector3f step{2, 0, 3};
+        Apply(session, drag, Matrix44f::translation(step));
+        const edit::NodePose after = edit::PoseNodes(session.Document(), 0, when);
+        for (const u32 foot : {b.lFoot, b.rFoot})
+            CHECK((Origin(after.frame[foot]) - (Origin(press.frame[foot]) + step)).length() < 1e-3f);
+    }
+    {
+        // The pelvis with the hand: the Body moves and the hand holds, as if
+        // planted Always, for this drag.
+        const edit::NodePose press = edit::PoseNodes(session.Document(), 0, when);
+        const edit::AutoIkDrag drag = Plan(session, {b.pelvis, b.hand}, edit::TransformTool::Move, when);
+        REQUIRE(drag.action == edit::AutoIkAction::Body);
+        Apply(session, drag, Matrix44f::translation(Vector3f{0, 0, -4}));
+        const edit::NodePose after = edit::PoseNodes(session.Document(), 0, when);
+        CHECK((Origin(after.frame[b.hand]) - Origin(press.frame[b.hand])).length() < 1e-3f);
+        LengthsKept(session.Document().models[0].nodes, press, after);
+    }
+    CHECK(Plan(session, {b.lKnee, b.lFoot}, edit::TransformTool::Move, when).action ==
+          edit::AutoIkAction::Fk);
+    CHECK(Plan(session, {b.pelvis, b.chest}, edit::TransformTool::Move, when).action ==
+          edit::AutoIkAction::Fk);
+}
+
+TEST_CASE("Auto IK's planted feet hold when the Body moves, and the legs bend", "[anim][auto-ik]") {
+    // §6: a leg's End is On the ground by its role, and it holds its place and
+    // its rotation while the Body moves above it.
+    edit::EditSession session = BipedSession();
+    const u32 stand = ClipNamed(session.Document(), "Stand");
+    const BipedNodes b(session.Document());
+    const edit::PoseTime when{stand, 300, 300};
+    const edit::NodePose press = edit::PoseNodes(session.Document(), 0, when);
+    const edit::AutoIkDrag drag = Plan(session, {b.pelvis}, edit::TransformTool::Move, when);
+    CHECK(drag.holds.size() == 2u);
+    Apply(session, drag, Matrix44f::translation(Vector3f{0, 0, -5}));
+    const edit::NodePose after = edit::PoseNodes(session.Document(), 0, when);
+    for (const u32 foot : {b.lFoot, b.rFoot}) {
+        CHECK((Origin(after.frame[foot]) - Origin(press.frame[foot])).length() < 0.01f);
+        CHECK(DegreesApart(WorldTurn(after.frame[foot]), WorldTurn(press.frame[foot])) < 0.1f);
+    }
+    // The knees bent forward, as a knee does.
+    CHECK(Origin(after.frame[b.lKnee]).x > Origin(press.frame[b.lKnee]).x);
+    LengthsKept(session.Document().models[0].nodes, press, after);
+}
+
+TEST_CASE("Auto IK holds only what is planted", "[anim][auto-ik]") {
+    edit::EditSession session = BipedSession();
+    const u32 stand = ClipNamed(session.Document(), "Stand");
+    const BipedNodes b(session.Document());
+    const edit::PoseTime when{stand, 300, 300};
+    wem::Document& document = session.Document();
+    wem::NodeTree& tree = document.models[0].nodes;
+    const auto holds = [&](u32 foot) {
+        const edit::AutoIkDrag drag = Plan(session, {b.pelvis}, edit::TransformTool::Move, when);
+        for (const edit::Limb& limb : drag.holds)
+            if (limb.end == foot)
+                return true;
+        return false;
+    };
+    // The left leg kicked forward at the playhead: its foot is off the ground.
+    const edit::NodePose rest = edit::PoseNodes(document, 0, when);
+    edit::KeyTurn(document, 0, stand, b.lThigh, when, rest,
+                  edit::TurnAboutPoint(Quaternion::from_axis_angle(Vector3f{0, 1, 0}, -1.0f),
+                                       Origin(rest.frame[b.lThigh])));
+    CHECK_FALSE(holds(b.lFoot)); // lifted
+    CHECK(holds(b.rFoot));       // still down
+    // Always holds it off the ground; Free never holds one on it.
+    tree.nodes[b.lFoot].rig.plant = wem::RigPlant::Always;
+    tree.nodes[b.rFoot].rig.plant = wem::RigPlant::Free;
+    CHECK(holds(b.lFoot));
+    CHECK_FALSE(holds(b.rFoot));
+    // A figure whose Ends are all high holds nothing On the ground.
+    tree.nodes[b.lFoot].rig.plant = wem::RigPlant::ByRole;
+    tree.nodes[b.rFoot].rig.plant = wem::RigPlant::ByRole;
+    const edit::NodePose kicked = edit::PoseNodes(document, 0, when);
+    for (const u32 root : {b.pelvis, b.turret})
+        edit::KeyStep(document, 0, stand, root, when, kicked, Vector3f{0, 0, 20});
+    CHECK_FALSE(holds(b.lFoot));
+    CHECK_FALSE(holds(b.rFoot));
+}
+
+TEST_CASE("a planted End out of reach lifts off and nothing stretches", "[anim][auto-ik]") {
+    edit::EditSession session = BipedSession();
+    const u32 stand = ClipNamed(session.Document(), "Stand");
+    const BipedNodes b(session.Document());
+    const edit::PoseTime when{stand, 300, 300};
+    const edit::NodePose press = edit::PoseNodes(session.Document(), 0, when);
+    // Up 30: the hips are 74 from the ground and the legs are 44 long.
+    Apply(session, Plan(session, {b.pelvis}, edit::TransformTool::Move, when),
+          Matrix44f::translation(Vector3f{0, 0, 30}));
+    const edit::NodePose after = edit::PoseNodes(session.Document(), 0, when);
+    for (const u32 foot : {b.lFoot, b.rFoot}) {
+        const Vector3f at = Origin(after.frame[foot]);
+        CHECK(std::isfinite(at.x));
+        CHECK(at.z > Origin(press.frame[foot]).z + 1.0f);
+    }
+    LengthsKept(session.Document().models[0].nodes, press, after);
+}
+
+namespace {
+
+std::optional<wem::Document> ShippedMdx(const char* relative) {
+    const std::string path = std::string("C:/Projects/WhiteoutLib/Corpus/MDL/") + relative;
+    std::ifstream file(path, std::ios::binary);
+    if (!file)
+        return std::nullopt;
+    const std::vector<u8> bytes((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+    wem::MdxConverter converter;
+    wem::Result<wem::Document> imported = converter.importFromBytes(std::span<const u8>(bytes));
+    if (!imported.ok())
+        return std::nullopt;
+    return std::move(*imported.value);
+}
+
+u32 ClipStarting(const wem::Document& d, const std::string& prefix) {
+    for (u32 c = 0; c < d.clips.size(); ++c)
+        if (d.clips[c].name.rfind(prefix, 0) == 0)
+            return c;
+    return wem::kInvalidIndex;
+}
+
+} // namespace
+
+TEST_CASE("Auto IK on a staged rig: the chain stops at the Body, and twist bones ride the forearm",
+          "[anim][auto-ik]") {
+    // The Body here is the pelvis on HD's `root_bind_jnt` stage, not a root,
+    // so only its role keeps a chain from turning it. The arm is HD's: two
+    // twist bones between the forearm and the hand.
+    edit::EditSession session = SessionOf(Staged());
+    const wem::Document& document = session.Document();
+    const wem::NodeTree& tree = document.models[0].nodes;
+    const u32 stage = NodeNamed(document, "root_bind_jnt");
+    const u32 pelvis = NodeNamed(document, "pelvis_bind_jnt");
+    const u32 upper = NodeNamed(document, "L_upr_arm_bind_jnt");
+    const u32 lower = NodeNamed(document, "L_lwr_arm_bind_jnt");
+    const u32 twist1 = NodeNamed(document, "L_lwr_arm_twist_01_bind_jnt");
+    const u32 twist2 = NodeNamed(document, "L_lwr_arm_twist_02_bind_jnt");
+    const u32 hand = NodeNamed(document, "bone_hand_left");
+    std::vector<u32> tail;
+    for (u32 i = 1; i <= 5; ++i)
+        tail.push_back(NodeNamed(document, "tail_0" + std::to_string(i) + "_bind_jnt"));
+    using A = edit::AutoIkAction;
+    REQUIRE(tree.nodes[stage].rig.role == wem::RigRole::None);
+    REQUIRE(tree.nodes[pelvis].rig.role == wem::RigRole::Body);
+    CHECK(edit::ActionOf(tree, pelvis, edit::TransformTool::Move) == A::Body);
+    CHECK(edit::ChainAbove(tree, tail[4], 8) == std::vector<u32>{tail[0], tail[1], tail[2], tail[3]});
+
+    CHECK(edit::ActionOf(tree, hand, edit::TransformTool::Move) == A::Reach);
+    const std::optional<edit::Limb> arm = edit::LimbOf(tree, hand);
+    REQUIRE(arm);
+    CHECK(arm->upper == upper);
+    CHECK(arm->lower == lower);
+    CHECK(std::find(arm->riders.begin(), arm->riders.end(), twist1) != arm->riders.end());
+    CHECK(std::find(arm->riders.begin(), arm->riders.end(), twist2) != arm->riders.end());
+
+    // And the hand reaches, turning no bone away from its parent.
+    const edit::PoseTime when{ClipNamed(document, "Stand"), 300, 300};
+    const edit::NodePose press = edit::PoseNodes(document, 0, when);
+    const Vector3f step{3, -2, 4};
+    Apply(session, Plan(session, {hand}, edit::TransformTool::Move, when), Matrix44f::translation(step));
+    const edit::NodePose after = edit::PoseNodes(session.Document(), 0, when);
+    CHECK((Origin(after.frame[hand]) - (Origin(press.frame[hand]) + step)).length() < 1e-3f);
+    LengthsKept(session.Document().models[0].nodes, press, after);
+}
+
+TEST_CASE("a chain reach never holds the limb it turns, planted or not", "[anim][auto-ik]") {
+    // A chain of three from the left toe turns the thigh, the knee and the
+    // foot. That leg is planted and below the thigh, but it is the one the
+    // drag moves: holding it would fight the reach.
+    edit::EditSession session = SessionOf(Staged());
+    const wem::Document& document = session.Document();
+    const u32 thigh = NodeNamed(document, "L_leg_01_bind_jnt");
+    const u32 knee = NodeNamed(document, "L_leg_02_bind_jnt");
+    const u32 foot = NodeNamed(document, "bone_leg_left");
+    const u32 toe = NodeNamed(document, "L_leg_04_bind_jnt");
+    REQUIRE(document.models[0].nodes.nodes[toe].rig.role == wem::RigRole::Toe);
+    const edit::PoseTime when{ClipNamed(document, "Stand"), 300, 300};
+    const edit::NodePose press = edit::PoseNodes(document, 0, when);
+    REQUIRE(edit::Planted(document.models[0].nodes, foot, press));
+    const edit::AutoIkDrag drag = Plan(session, {toe}, edit::TransformTool::Move, when, 3);
+    REQUIRE(drag.action == edit::AutoIkAction::ChainReach);
+    CHECK(drag.chain == std::vector<u32>{thigh, knee, foot});
+    for (const edit::Limb& held : drag.holds)
+        CHECK(held.end != foot);
+    const Vector3f step{4, 0, 3};
+    Apply(session, drag, Matrix44f::translation(step));
+    const edit::NodePose after = edit::PoseNodes(session.Document(), 0, when);
+    CHECK((Origin(after.frame[toe]) - (Origin(press.frame[toe]) + step)).length() < 1e-2f);
+    LengthsKept(session.Document().models[0].nodes, press, after);
+}
+
+TEST_CASE("a face riding a rider comes along with the mount, listed first or not", "[anim][auto-ik]") {
+    // Riders are carried hosts first: the face rig after the rider it rides,
+    // whatever order the file lists them in. Here the face comes first.
+    edit::EditSession session = SessionOf(Mounted());
+    const wem::Document& document = session.Document();
+    const wem::NodeTree& tree = document.models[0].nodes;
+    const u32 face = NodeNamed(document, "hd_anim_bind_jnt");
+    const u32 head = NodeNamed(document, "bone_head");
+    const u32 horse = NodeNamed(document, "mount_pelvis_bind_jnt");
+    const u32 rider = NodeNamed(document, "pelvis_bind_jnt");
+    REQUIRE(tree.nodes[face].rig.ridesWith == head);
+    const u32 saddle = tree.nodes[rider].rig.ridesWith;
+    REQUIRE(saddle < tree.size());
+    REQUIRE(tree.nodes[saddle].name.rfind("mount_", 0) == 0);
+    const edit::PoseTime when{ClipNamed(document, "Stand"), 300, 300};
+    const edit::NodePose press = edit::PoseNodes(document, 0, when);
+    const edit::AutoIkDrag drag = Plan(session, {horse}, edit::TransformTool::Move, when);
+    REQUIRE(drag.action == edit::AutoIkAction::Body);
+    for (const u32 carried : {face, rider}) {
+        CAPTURE(tree.nodes[carried].name);
+        CHECK(std::find(drag.riders.begin(), drag.riders.end(), carried) != drag.riders.end());
+    }
+    Apply(session, drag, Matrix44f::translation(Vector3f{0, 0, -8}));
+    const edit::NodePose after = edit::PoseNodes(session.Document(), 0, when);
+    CHECK(Origin(after.frame[horse]).z == Approx(Origin(press.frame[horse]).z - 8.0f).margin(1e-3));
+    for (const auto& [carried, host] : {std::pair{rider, saddle}, std::pair{face, head}}) {
+        CAPTURE(tree.nodes[carried].name);
+        const Matrix44f was = press.frame[carried] * Matrix44f::inverse(press.frame[host]);
+        const Matrix44f is = after.frame[carried] * Matrix44f::inverse(after.frame[host]);
+        CHECK((Origin(is) - Origin(was)).length() < 0.01f);
+    }
+}
+
+TEST_CASE("the HD Footman's pelvis down 10 bends the legs and keeps the ankles",
+          "[anim][auto-ik][corpus]") {
+    std::optional<wem::Document> footman = ShippedMdx("war3.w3mod/_hd.w3mod/units/human/footman/footman.mdx");
+    if (!footman) {
+        WARN("no HD Footman in the corpus");
+        return;
+    }
+    edit::EditSession session(std::move(*footman), wem::ProfileId::Wc3Reforged);
+    const wem::Document& document = session.Document();
+    const u32 stand = ClipStarting(document, "Stand");
+    REQUIRE(stand != wem::kInvalidIndex);
+    const u32 pelvis = NodeNamed(document, "pelvis_bind_jnt");
+    const u32 left = NodeNamed(document, "bone_leg_left");
+    const u32 right = NodeNamed(document, "bone_leg_right");
+    REQUIRE(pelvis != wem::kInvalidNode);
+    const edit::PoseTime when{stand, 0, 0};
+    const edit::NodePose press = edit::PoseNodes(document, 0, when);
+    const edit::AutoIkDrag drag = Plan(session, {pelvis}, edit::TransformTool::Move, when);
+    REQUIRE(drag.action == edit::AutoIkAction::Body);
+    CHECK(drag.holds.size() >= 2u);
+    Apply(session, drag, Matrix44f::translation(Vector3f{0, 0, -10}));
+    const edit::NodePose after = edit::PoseNodes(session.Document(), 0, when);
+    CHECK(Origin(after.frame[pelvis]).z == Approx(Origin(press.frame[pelvis]).z - 10.0f));
+    for (const u32 ankle : {left, right}) {
+        CAPTURE(document.models[0].nodes.nodes[ankle].name);
+        CHECK((Origin(after.frame[ankle]) - Origin(press.frame[ankle])).length() < 0.01f);
+        CHECK(DegreesApart(WorldTurn(after.frame[ankle]), WorldTurn(press.frame[ankle])) < 0.1f);
+    }
+    LengthsKept(session.Document().models[0].nodes, press, after, 1e-3f);
+}
+
+TEST_CASE("the HD Knight's horse carries its rider, until the rider leaves the saddle",
+          "[anim][auto-ik][corpus]") {
+    std::optional<wem::Document> knight = ShippedMdx("war3.w3mod/_hd.w3mod/units/human/knight/knight.mdx");
+    if (!knight) {
+        WARN("no HD Knight in the corpus");
+        return;
+    }
+    edit::EditSession session(std::move(*knight), wem::ProfileId::Wc3Reforged);
+    const u32 stand = ClipStarting(session.Document(), "Stand");
+    REQUIRE(stand != wem::kInvalidIndex);
+    const u32 horse = NodeNamed(session.Document(), "mount_pelvis_bind_jnt");
+    const u32 rider = NodeNamed(session.Document(), "pelvis_bind_jnt");
+    REQUIRE(horse != wem::kInvalidNode);
+    REQUIRE(rider != wem::kInvalidNode);
+    const wem::NodeTree& tree = session.Document().models[0].nodes;
+    const u32 host = tree.nodes[rider].rig.ridesWith;
+    REQUIRE(host < tree.size());
+    INFO("the rider rides " << tree.nodes[host].name);
+    const auto carries = [&](const edit::AutoIkDrag& drag) {
+        return std::find(drag.riders.begin(), drag.riders.end(), rider) != drag.riders.end();
+    };
+
+    const edit::PoseTime when{stand, 0, 0};
+    const edit::NodePose press = edit::PoseNodes(session.Document(), 0, when);
+    const Matrix44f offsetBefore = press.frame[rider] * Matrix44f::inverse(press.frame[host]);
+    const edit::AutoIkDrag drag = Plan(session, {horse}, edit::TransformTool::Move, when);
+    REQUIRE(carries(drag));
+    Apply(session, drag, Matrix44f::translation(Vector3f{0, 0, -8}));
+    const edit::NodePose after = edit::PoseNodes(session.Document(), 0, when);
+    CHECK(Origin(after.frame[host]).z < Origin(press.frame[host]).z - 1.0f);
+    const Matrix44f offsetAfter = after.frame[rider] * Matrix44f::inverse(after.frame[host]);
+    CHECK((Origin(offsetAfter) - Origin(offsetBefore)).length() < 0.01f);
+    // And what rides the rider comes too, carried after its own host: the
+    // face rig rides the rider's neck, so the horse carries it at one remove.
+    const u32 face = NodeNamed(session.Document(), "hd_anim_bind_jnt");
+    if (face != wem::kInvalidNode && tree.nodes[face].rig.ridesWith < tree.size() &&
+        std::find(drag.riders.begin(), drag.riders.end(), face) != drag.riders.end()) {
+        const u32 neck = tree.nodes[face].rig.ridesWith;
+        INFO("the face rides " << tree.nodes[neck].name);
+        const Matrix44f was = press.frame[face] * Matrix44f::inverse(press.frame[neck]);
+        const Matrix44f is = after.frame[face] * Matrix44f::inverse(after.frame[neck]);
+        CHECK((Origin(is) - Origin(was)).length() < 0.01f);
+    } else {
+        WARN("the Knight's face is not carried with its rider");
+    }
+
+    // A clip where the rider has left its seat, looked for in the Knight's own
+    // animations (Death, where it tumbles off); a copy of Stand keyed out of
+    // the saddle when none has one.
+    REQUIRE(session.Undo());
+    const wem::Document& document = session.Document();
+    bool found = false;
+    for (u32 c = 0; c < document.clips.size() && !found; ++c) {
+        if (document.clips[c].model != 0 || edit::IsGlobalLoop(document.clips[c]))
+            continue;
+        for (u32 ms = 0; ms <= edit::ClipMs(document.clips[c]) && !found; ms += 250) {
+            const edit::PoseTime at{c, ms, static_cast<i32>(ms)};
+            if (!carries(Plan(session, {horse}, edit::TransformTool::Move, at))) {
+                found = true;
+                INFO("not carried in " << document.clips[c].name << " at " << ms << " ms");
+                CHECK_FALSE(carries(Plan(session, {horse}, edit::TransformTool::Move, at)));
+            }
+        }
+    }
+    if (!found) {
+        WARN("no Knight clip throws the rider: keyed out of the saddle in Stand instead");
+        wem::Document& writable = session.Document();
+        const edit::PoseTime at{stand, 500, 500};
+        const edit::NodePose there = edit::PoseNodes(writable, 0, at);
+        for (const u32 root : edit::FigureOf(writable.models[0].nodes, rider))
+            edit::KeyStep(writable, 0, stand, root, at, there, Vector3f{0, 0, 40});
+        CHECK_FALSE(carries(Plan(session, {horse}, edit::TransformTool::Move, at)));
+    }
+}
+
+TEST_CASE("Blend fades a drag across the keys either side and holds the feet at each",
+          "[anim][auto-ik][blend][corpus]") {
+    // §7 on the HD Footman's baked Walk: no key outside the window changes, the
+    // playhead takes the whole change, and the planted feet hold at every key
+    // time inside the window.
+    std::optional<wem::Document> footman = ShippedMdx("war3.w3mod/_hd.w3mod/units/human/footman/footman.mdx");
+    if (!footman) {
+        WARN("no HD Footman in the corpus");
+        return;
+    }
+    edit::EditSession session(std::move(*footman), wem::ProfileId::Wc3Reforged);
+    const u32 walk = ClipStarting(session.Document(), "Walk");
+    REQUIRE(walk != wem::kInvalidIndex);
+    // The drag's first key detaches Walk (§1.5), which moves its keys off the
+    // model's shared timeline onto the clip's own; the copy compared against
+    // is detached the same way, which leaves its picture as it was.
+    wem::Document before = session.Document();
+    edit::Detach(before, 0, walk);
+    REQUIRE(walk != wem::kInvalidIndex);
+    const u32 pelvis = NodeNamed(before, "pelvis_bind_jnt");
+    const u32 left = NodeNamed(before, "bone_leg_left");
+    const u32 right = NodeNamed(before, "bone_leg_right");
+    const u32 centre = edit::ClipMs(before.clips[walk]) / 2;
+    constexpr u32 kHalf = 200;
+    const edit::PoseTime when{walk, centre, static_cast<i32>(centre)};
+    const edit::AutoIkDrag drag = Plan(session, {pelvis}, edit::TransformTool::Move, when);
+    REQUIRE(drag.action == edit::AutoIkAction::Body);
+    const edit::NodePose press = edit::PoseNodes(before, 0, when);
+    Apply(session, drag, Matrix44f::translation(Vector3f{0, 0, -10}), kHalf);
+    const wem::Document& after = session.Document();
+
+    // The playhead's change is whole.
+    const edit::NodePose moved = edit::PoseNodes(after, 0, when);
+    CHECK(Origin(moved.frame[pelvis]).z == Approx(Origin(press.frame[pelvis]).z - 10.0f).margin(1e-3));
+
+    // No key outside the window changes, byte for byte.
+    const wem::NodeTree& tree = after.models[0].nodes;
+    std::vector<u32> inside;
+    for (u32 n = 0; n < tree.size(); ++n) {
+        for (const u8 kind : {edit::kTrsTranslation, edit::kTrsRotation, edit::kTrsScale}) {
+            const wem::SubTrack* a = TrackOf(before, walk, n, kind);
+            const wem::SubTrack* b = TrackOf(after, walk, n, kind);
+            if (!a || !b)
+                continue;
+            const auto keyAt = [](const wem::SubTrack& track, usize k) {
+                const usize stride = track.values.size() / std::max<usize>(track.times.size(), 1);
+                return std::vector<u8>(track.values.begin() + k * stride, track.values.begin() + (k + 1) * stride);
+            };
+            for (usize k = 0; k < a->times.size(); ++k) {
+                const u32 ms = edit::Milliseconds(a->times[k]);
+                if (ms + kHalf > centre && ms < centre + kHalf) {
+                    inside.push_back(ms);
+                    continue;
+                }
+                const auto match = std::find(b->times.begin(), b->times.end(), a->times[k]);
+                REQUIRE(match != b->times.end());
+                CAPTURE(tree.nodes[n].name, ms);
+                CHECK(keyAt(*a, k) == keyAt(*b, static_cast<usize>(match - b->times.begin())));
+            }
+        }
+    }
+    // The feet hold at every key time in the window.
+    std::sort(inside.begin(), inside.end());
+    inside.erase(std::unique(inside.begin(), inside.end()), inside.end());
+    REQUIRE_FALSE(inside.empty());
+    for (const u32 ms : inside) {
+        const edit::PoseTime at{walk, ms, static_cast<i32>(ms)};
+        const edit::NodePose was = edit::PoseNodes(before, 0, at);
+        const edit::NodePose is = edit::PoseNodes(after, 0, at);
+        for (const u32 ankle : {left, right}) {
+            if (!edit::Planted(tree, ankle, was))
+                continue;
+            CAPTURE(ms, tree.nodes[ankle].name);
+            CHECK((Origin(is.frame[ankle]) - Origin(was.frame[ankle])).length() < 0.01f);
+        }
+    }
+}
+
+TEST_CASE("Blend fades an FK drag across the window's keys and nothing past them",
+          "[anim][blend]") {
+    // §7 for a plain key drag: the key at the playhead takes the whole drag,
+    // each of the window's own keys takes it weighed by a cosine of its
+    // distance, and a key at or past the window's edge does not change. The
+    // weight is 1 at the playhead and 0 at the edges.
+    CHECK(edit::BlendWeight(400, 400, 300) == 1.0f);
+    CHECK(edit::BlendWeight(700, 400, 300) == 0.0f);
+    CHECK(edit::BlendWeight(100, 400, 300) == 0.0f);
+    CHECK(edit::BlendWeight(600, 400, 300) == Approx(0.25f));
+    CHECK(edit::BlendWeight(500, 400, 0) == 0.0f);
+
     edit::EditSession session = Session();
     wem::Document& document = session.Document();
     const u32 walk = ClipNamed(document, "Walk");
     const u32 plain = NodeNamed(document, "plain");
-    const u32 tip = NodeNamed(document, "grandchild");
-    const edit::PoseTime when{walk, 300, 300};
-    const edit::NodePose before = edit::PoseNodes(document, 0, when);
-    const Vector3f pivot = Origin(before.frame[plain]);
-    const f32 length = (Origin(before.frame[tip]) - pivot).length();
-    const Vector3f target = pivot + Vector3f{3.0f, -8.0f, 1.0f};
-
+    // `plain` keys its translation at 0, 600 and 1000 ms of Walk.
     const edit::KeyDrag drag = edit::BeginKeyDrag(document, 0, walk);
-    REQUIRE(edit::DragChain(document, 0, drag, edit::ChainNodes{wem::kInvalidNode, plain}, tip,
-                            when, target));
-    const edit::NodePose after = edit::PoseNodes(document, 0, when);
-    const Vector3f landed = Origin(after.frame[tip]);
-    CHECK((Origin(after.frame[plain]) - pivot).length() < 1e-3f);
-    CHECK(std::abs((landed - pivot).length() - length) < length * 1e-3f);
-    CHECK(((landed - pivot).normalized() - (target - pivot).normalized()).length() < 1e-3f);
-    // A rotation on the parent and nothing on the tip: the grandchild keys no
-    // translation, so it cannot have been moved away from `plain`.
-    CHECK(TrackOf(document, walk, plain, edit::kTrsRotation) != nullptr);
-    CHECK(TrackOf(document, walk, tip, edit::kTrsTranslation) == nullptr);
-    CHECK(TrackOf(document, walk, tip, edit::kTrsRotation) == nullptr);
-}
+    const std::vector<edit::BlendKey> keys =
+        edit::BlendKeysOf(document, 0, walk, plain, edit::kTrsTranslation, 400, 300);
+    REQUIRE(keys.size() == 1u);
+    CHECK(keys[0].ms == 600u);
+    // Nothing in the window at all when the window is 0.
+    CHECK(edit::BlendKeysOf(document, 0, walk, plain, edit::kTrsTranslation, 400, 0).empty());
 
-// ---- G-A5: Create Key (EDIT_MODE_READABILITY_DESIGN.md §10.7) ---------------------
+    const std::vector<u32> before = TimesOf(*TrackOf(document, walk, plain, edit::kTrsTranslation));
+    const auto at = [&](u32 ms) {
+        return Origin(edit::PoseNodes(document, 0, edit::PoseTime{walk, ms, static_cast<i32>(ms)}).frame[plain]);
+    };
+    const Vector3f was0 = at(0);
+    const Vector3f was600 = at(600);
+    const Vector3f was1000 = at(1000);
+    const Vector3f step{4, -2, 6};
+    const edit::PoseTime when{walk, 400, 400};
+    const edit::NodeSolveFrame frame =
+        edit::SolveFrameOf(document.models[0].nodes, edit::PoseNodes(document, 0, when), plain);
+    std::vector<u8> was(sizeof(Vector3f));
+    std::memcpy(was.data(), &frame.t, sizeof(Vector3f));
+    const Vector3f was400 = at(400);
+    edit::WriteKey(document, 0, walk, plain, edit::kTrsTranslation, 400,
+                   edit::SolveKey(frame, edit::KeyTool::Move, Matrix44f::translation(step), Vector3f{1, 1, 1}),
+                   was);
+    edit::WriteBlendKeys(document, 0, walk, plain, edit::KeyTool::Move, keys, 400, 300,
+                         Matrix44f::translation(step), Vector3f{1, 1, 1});
+    CHECK((at(400) - (was400 + step)).length() < 1e-3f);
+    CHECK((at(600) - (was600 + step * 0.25f)).length() < 1e-3f);
+    CHECK((at(0) - was0).length() < 1e-4f);
+    CHECK((at(1000) - was1000).length() < 1e-4f);
+    // Only the playhead's key is new; the window's own key moved in place.
+    std::vector<u32> expected = before;
+    expected.push_back(400);
+    std::sort(expected.begin(), expected.end());
+    CHECK(TimesOf(*TrackOf(document, walk, plain, edit::kTrsTranslation)) == expected);
+    edit::CancelKeyDrag(document, 0, drag);
+}
 
 TEST_CASE("Create Key writes the source's value and holds the destination's at 0", "[anim][a6]") {
     // Walk's pose at 600, keyed into Stand at 400 — where Stand does not key

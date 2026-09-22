@@ -106,6 +106,24 @@ struct FlexState {
 /// (§11.3).
 Vector3f BoneSegment(const ::whiteout::models::wem::NodeTree& tree, u32 bone);
 
+/**
+ * @brief The axis @p node's joint bends about at @p pose, in the model's space
+ *        (EDIT_MODE_AUTO_IK_PLAN.md P5).
+ *
+ * A knee's hinge turns with the thigh, so the joint's axis at bind is carried by
+ * the PARENT's turn from bind to @p pose. At the rest pose that turn is none and
+ * this is exactly the axis Flex bends the node about; Flex, the stress test and
+ * Auto IK read one record for how a bone moves. Zero when the node has no Bend
+ * joint.
+ */
+Vector3f JointHingeAxis(const ::whiteout::models::wem::NodeTree& tree, const NodePose& pose,
+                        u32 node);
+
+/// How far @p node is bent about its joint's axis at @p pose: degrees from its
+/// bind, the angle Flex's Bend swings and its limits bound. Zero with no Bend
+/// joint.
+f32 JointBendDeg(const ::whiteout::models::wem::NodeTree& tree, const NodePose& pose, u32 node);
+
 /// Where Flex's motion stands at `flex.phase`, as one bone's delta (§11.3).
 ///
 /// Bend, Twist and Slide swing between the two limits, which `A · sin(ωt)` is

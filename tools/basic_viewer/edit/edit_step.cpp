@@ -72,6 +72,7 @@ bool RenumbersNodes(const EditStep& edit) {
                           [](const SkinSetupEdit&) { return false; },
                           [](const NewPartEdit&) { return false; },
                           [](const ProfileEdit&) { return false; },
+                          [](const RigEdit&) { return false; },
                       },
                       edit);
 }
@@ -106,6 +107,7 @@ bool RenumbersMaterials(const EditStep& edit) {
                           // hold names, and Add and Delete add or take channels the curve
                           // rows name.
                           [](const ProfileEdit&) { return true; },
+                          [](const RigEdit&) { return false; },
                       },
                       edit);
 }
@@ -137,6 +139,7 @@ bool RenumbersClips(const EditStep& edit) {
                           [](const SkinSetupEdit&) { return false; },
                           [](const NewPartEdit&) { return false; },
                           [](const ProfileEdit&) { return false; },
+                          [](const RigEdit&) { return false; },
                       },
                       edit);
 }
@@ -168,6 +171,7 @@ bool RenumbersMeshes(const EditStep& edit) {
                           [](const SkinSetupEdit&) { return false; },
                           [](const NewPartEdit&) { return false; },
                           [](const ProfileEdit&) { return false; },
+                          [](const RigEdit&) { return false; },
                       },
                       edit);
 }
@@ -216,6 +220,7 @@ std::vector<u32> SkinMeshesOf(const EditStep& edit) {
                           },
                           [](const NewPartEdit& part) { return MeshesOf(part.skin); },
                           [](const ProfileEdit&) { return std::vector<u32>{}; },
+                          [](const RigEdit&) { return std::vector<u32>{}; },
                       },
                       edit);
 }

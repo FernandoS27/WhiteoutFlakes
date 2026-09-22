@@ -20,6 +20,7 @@
 
 #include <whiteout/models/wem/anim/clip.h>
 #include <whiteout/models/wem/document.h>
+#include <whiteout/models/wem/rigging/detect.h>
 
 #include <span>
 #include <vector>
@@ -189,6 +190,12 @@ Vector3f StepInBasis(const NodeSolveFrame& at, const Matrix44f& delta);
 
 /// The skinning matrices alone (§4.2's `PoseAt`).
 std::vector<Matrix44f> PoseAt(const wem::Document& document, u32 model, const PoseTime& when);
+
+/// The clips' poses as rig detection reads them (EDIT_MODE_AUTO_IK_PLAN.md P4):
+/// @p model's animations, each at its roots' key times, posed by `PoseNodes`,
+/// so detection measures the pose the editor draws. It holds @p document by
+/// reference, so it is used while the document stands still.
+wem::RigPoses RigPosesOf(const wem::Document& document, u32 model);
 
 /// @p node's `mdx::Node::NodeFlag` bits, as `toMdx` writes them.
 u32 MdxNodeFlags(const wem::Node& node);

@@ -189,6 +189,77 @@ NodeDelta FlexDelta(const wem::NodeTree& tree, const NodePose& pose, u32 bone,
     return out;
 }
 
+namespace {
+
+const wem::Joint* BendJointOf(const wem::NodeTree& tree, u32 node) {
+    if (node >= tree.size())
+        return nullptr;
+    const std::optional<wem::Joint>& joint = tree.nodes[node].skin.joint;
+    return joint.has_value() && joint->motion == wem::JointMotion::Bend ? &*joint : nullptr;
+}
+
+/// The joint's axis as its record states it, at bind. A node's frame has turned
+/// by nothing at rest, so the model's space and the parent's agree there and
+/// one vector serves both — which is why Flex's two spaces coincide at rest.
+Vector3f BindAxisOf(const wem::NodeTree& tree, u32 node, const wem::Joint& joint) {
+    switch (joint.axis) {
+    case wem::JointAxis::X:
+        return {1, 0, 0};
+    case wem::JointAxis::Y:
+        return {0, 1, 0};
+    case wem::JointAxis::Z:
+        return {0, 0, 1};
+    case wem::JointAxis::Along:
+        return BoneSegment(tree, node);
+    }
+    return {0, 0, 0};
+}
+
+/// @p node's turn from bind to @p pose: its frame's rotation, the identity at
+/// rest. The identity for no node, so a root's parent turns by nothing.
+Quaternion MotionOf(const wem::NodeTree& tree, const NodePose& pose, u32 node) {
+    if (node >= tree.size() || node >= pose.frame.size())
+        return Quaternion::identity();
+    return wem::FromMatrix(pose.frame[node]).rotation.normalized();
+}
+
+} // namespace
+
+Vector3f JointHingeAxis(const wem::NodeTree& tree, const NodePose& pose, u32 node) {
+    const wem::Joint* joint = BendJointOf(tree, node);
+    if (joint == nullptr)
+        return {0, 0, 0};
+    const Vector3f axis = BindAxisOf(tree, node, *joint);
+    if (axis.length_squared() <= 1e-12f)
+        return {0, 0, 0};
+    const Vector3f carried =
+        MotionOf(tree, pose, tree.nodes[node].parent).rotate_vector(axis.normalized());
+    return carried.normalized();
+}
+
+f32 JointBendDeg(const wem::NodeTree& tree, const NodePose& pose, u32 node) {
+    const wem::Joint* joint = BendJointOf(tree, node);
+    if (joint == nullptr)
+        return 0.0f;
+    const Vector3f axis = BindAxisOf(tree, node, *joint);
+    if (axis.length_squared() <= 1e-12f)
+        return 0.0f;
+    // The node's turn against its parent's, both from bind: the bend, and
+    // whatever else it has, in the bind's terms. Its twist about the axis is
+    // the bend alone, and a world turn about the carried hinge adds to it one
+    // for one.
+    const Vector3f unit = axis.normalized();
+    const Quaternion relative =
+        MotionOf(tree, pose, tree.nodes[node].parent).inverse() * MotionOf(tree, pose, node);
+    f32 along = relative.x * unit.x + relative.y * unit.y + relative.z * unit.z;
+    f32 w = relative.w;
+    if (w < 0.0f) {
+        along = -along;
+        w = -w;
+    }
+    return 2.0f * std::atan2(along, w) * 180.0f / kPi;
+}
+
 FlexState FlexOfJoint(const wem::Joint& joint) {
     FlexState flex;
     flex.motion = joint.motion;

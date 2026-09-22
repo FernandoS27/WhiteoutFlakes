@@ -601,3 +601,22 @@ TEST_CASE("only the view and the selection preview", "[commands]") {
     CHECK(edit::PreviewCommand(tree, Menu::Animate, kAnimateGhosts0, two->view, selection)
               ->view.ghostPoses == 0);
 }
+
+TEST_CASE("a kneecap does not make the hip branch", "[commands][auto-ik]") {
+    // EDIT_MODE_AUTO_IK_PLAN.md A2: the rig record's Pad hangs off its joint and
+    // is no second limb (edit/node_limbs.h). Without the record the kneecap on
+    // the thigh stops Expand Chain at the shin; with it the walk goes on up.
+    const edit::NodeViewOptions view;
+    wem::NodeTree tree = BuildTree();
+    const u32 kneecap = tree.add(MakeNode("kneecap", 2)); // 10, on the thigh
+    edit::NodeSelection before;
+    before.Set(4);
+    edit::ExpandChain(tree, view, before);
+    CHECK(Selected(before) == std::vector<u32>{3, 4});
+
+    tree.nodes[kneecap].rig.role = wem::RigRole::Pad;
+    edit::NodeSelection after;
+    after.Set(4);
+    edit::ExpandChain(tree, view, after);
+    CHECK(Selected(after) == std::vector<u32>{2, 3, 4});
+}

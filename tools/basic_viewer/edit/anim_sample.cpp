@@ -981,4 +981,47 @@ std::vector<Matrix44f> PoseAt(const wem::Document& document, u32 model, const Po
     return PoseNodes(document, model, when).skin;
 }
 
+wem::RigPoses RigPosesOf(const wem::Document& document, u32 model) {
+    wem::RigPoses poses;
+    if (model >= document.models.size())
+        return poses;
+    const std::vector<u32> animations = ListTimelineClips(document, model).animations;
+    const wem::Document* doc = &document;
+    poses.clipCount = [animations] { return static_cast<u32>(animations.size()); };
+    // Where the roots have keys: what a rider, a weapon or a face does is
+    // decided where the figure it rides is keyed. A clip keying no root still
+    // has its two edges.
+    poses.keyTimes = [doc, model, animations](u32 index) {
+        std::vector<f32> times;
+        if (index >= animations.size())
+            return times;
+        const wem::Clip& clip = doc->clips[animations[index]];
+        const wem::Model& source = doc->models[model];
+        for (u32 n = 0; n < source.nodes.size(); ++n) {
+            if (source.nodes.nodes[n].parent < source.nodes.size())
+                continue;
+            for (const u8 kind : {kTrsTranslation, kTrsRotation}) {
+                const wem::AnimChannel* channel = TrsChannel(source, n, kind);
+                const wem::SubTrack* track = channel ? FindSubTrack(clip, channel->id) : nullptr;
+                if (track == nullptr)
+                    continue;
+                for (const f32 t : track->times)
+                    times.push_back(static_cast<f32>(Milliseconds(t)));
+            }
+        }
+        if (times.empty())
+            times = {0.0f, static_cast<f32>(ClipMs(clip))};
+        std::sort(times.begin(), times.end());
+        times.erase(std::unique(times.begin(), times.end()), times.end());
+        return times;
+    };
+    poses.worldAt = [doc, model, animations](u32 index, f32 ms) {
+        if (index >= animations.size())
+            return std::vector<Matrix44f>{};
+        const u32 at = static_cast<u32>(std::max(0.0f, ms));
+        return PoseNodes(*doc, model, PoseTime{animations[index], at, static_cast<i32>(at)}).frame;
+    };
+    return poses;
+}
+
 } // namespace whiteout::flakes::edit

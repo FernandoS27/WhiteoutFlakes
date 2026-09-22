@@ -6,6 +6,7 @@
 #include "edit/edit_session.h"
 #include "edit/node_create.h"
 #include "edit/node_emphasis.h"
+#include "edit/rig_edits.h"
 #include "edit/wheel_commands.h"
 #include "localization.h"
 #include "ui/animation_timeline.h"
@@ -68,6 +69,8 @@ Menu MenuOf(NodeWheel::Submenu submenu) {
         return Menu::Pose;
     case NodeWheel::Submenu::Animate:
         return Menu::Animate;
+    case NodeWheel::Submenu::Rig:
+        return Menu::Rig;
     case NodeWheel::Submenu::None:
         break;
     }
@@ -153,6 +156,9 @@ void NodeWheel::BuildRing(Ring ring, std::vector<Command>& out, i32& sectors) co
         out.push_back({Sector(ui::Icon::None, "edit.wheel.select_child", true,
                               T("edit.wheel.select_child.note")),
                        Submenu::None, kSelectChild});
+        // Rig ▸, beside the walk, as a row: no learnt direction moves for it
+        // (EDIT_MODE_AUTO_IK_PLAN.md A3).
+        out.push_back({Opens(ui::Icon::None, "edit.wheel.rig", true), Submenu::Rig, 0});
         if (structural) {
             out.push_back({Sector(ui::Icon::Link, "edit.link", any), Submenu::None, kLink});
             out.push_back({Sector(ui::Icon::Unlink, "edit.unlink", any), Submenu::None, kUnlink});
@@ -330,6 +336,60 @@ void NodeWheel::BuildSubmenu(Submenu submenu, std::vector<Command>& out, i32& se
         sectors = static_cast<i32>(out.size());
         return;
     }
+    case Submenu::Rig: {
+        // The primary's record ticks the rows: a correction is made looking at
+        // one node, and applies to every one selected.
+        const wem::NodeTree& tree = *session->Nodes();
+        const u32 primary = session->Selection().Primary();
+        const wem::NodeRig rig = primary < tree.size() ? tree.nodes[primary].rig : wem::NodeRig{};
+        bool riding = false;
+        for (const u32 node : session->Selection().Nodes())
+            riding = riding || (node < tree.size() && tree.nodes[node].rig.ridesWith < tree.size());
+        out.push_back({Sector(ui::Icon::Nodes, "edit.wheel.rig.detect", true), Submenu::None, kRigDetect});
+        out.push_back({Sector(ui::Icon::Link, "edit.wheel.rig.rides", true), Submenu::None, kRigRides});
+        out.push_back({Sector(ui::Icon::Unlink, "edit.wheel.rig.not_riding", riding), Submenu::None,
+                       kRigNotRiding});
+        sectors = static_cast<i32>(out.size());
+
+        // Rows, sticky and pipped like Show ▸'s: "Role: Body" rather than a
+        // bare "Body", because the list is one column and a bare value would
+        // not say what it is a value of.
+        static constexpr const char* kSides[] = {"rig.side.left", "rig.side.centre", "rig.side.right"};
+        static constexpr wem::RigSide kSideOf[] = {wem::RigSide::Left, wem::RigSide::Centre,
+                                                   wem::RigSide::Right};
+        static constexpr const char* kRoles[] = {"rig.role.none",  "rig.role.body",     "rig.role.spine",
+                                                 "rig.role.neck",  "rig.role.head",     "rig.role.clavicle",
+                                                 "rig.role.upper", "rig.role.lower",    "rig.role.hock",
+                                                 "rig.role.end",   "rig.role.toe",      "rig.role.twist",
+                                                 "rig.role.pad",   "rig.role.prop"};
+        static constexpr const char* kLimbs[] = {"rig.limb.other", "rig.limb.arm", "rig.limb.leg"};
+        static constexpr const char* kPlants[] = {"rig.plant.by_role", "rig.plant.on_ground",
+                                                  "rig.plant.always", "rig.plant.free"};
+        rigLabels_.clear();
+        rigLabels_.reserve(3 + 14 + 3 + 4);
+        struct Row {
+            u32 id;
+            bool on;
+        };
+        std::vector<Row> rows;
+        const auto named = [&](const char* group, const char* value, u32 id, bool on) {
+            rigLabels_.push_back(std::string(T(group)) + ": " + T(value));
+            rows.push_back({id, on});
+        };
+        for (u32 i = 0; i < 3; ++i)
+            named("edit.wheel.rig.side", kSides[i], kRigSide0 + i, rig.side == kSideOf[i]);
+        for (u32 i = 0; i < 14; ++i)
+            named("edit.wheel.rig.role", kRoles[i], kRigRole0 + i, static_cast<u32>(rig.role) == i);
+        for (u32 i = 0; i < 3; ++i)
+            named("edit.wheel.rig.limb", kLimbs[i], kRigLimb0 + i, static_cast<u32>(rig.limb) == i);
+        for (u32 i = 0; i < 4; ++i)
+            named("edit.wheel.rig.plant", kPlants[i], kRigPlant0 + i, static_cast<u32>(rig.plant) == i);
+        for (usize i = 0; i < rows.size(); ++i)
+            out.push_back({WheelItem{ui::Icon::None, rigLabels_[i].c_str(), true, false, nullptr,
+                                     rows[i].on ? tools::WheelCheck::On : tools::WheelCheck::Off},
+                           Submenu::None, rows[i].id, true});
+        return;
+    }
     case Submenu::None:
         sectors = 0;
         return;
@@ -347,6 +407,29 @@ void NodeWheel::Run(Submenu from, u32 id) {
         return;
     if (from == Submenu::Create) {
         overlay_.BeginCreate(static_cast<edit::CreateTool>(id));
+        return;
+    }
+    if (from == Submenu::Rig) {
+        wem::Model& model = session->Document().models[session->ModelIndex()];
+        const std::vector<u32> nodes = session->Selection().Nodes();
+        if (id == kRigDetect) {
+            session->Commit(edit::DetectAgain(session->Document(), session->ModelIndex()));
+        } else if (id == kRigRides) {
+            overlay_.BeginRidePick();
+        } else if (id == kRigNotRiding) {
+            session->Commit(edit::SetRig(model, nodes, edit::RigField::RidesWith, wem::kInvalidNode));
+        } else if (id < kRigRole0) {
+            static constexpr wem::RigSide kSideOf[] = {wem::RigSide::Left, wem::RigSide::Centre,
+                                                       wem::RigSide::Right};
+            session->Commit(edit::SetRig(model, nodes, edit::RigField::Side,
+                                         static_cast<u32>(kSideOf[id - kRigSide0])));
+        } else if (id < kRigLimb0) {
+            session->Commit(edit::SetRig(model, nodes, edit::RigField::Role, id - kRigRole0));
+        } else if (id < kRigPlant0) {
+            session->Commit(edit::SetRig(model, nodes, edit::RigField::Limb, id - kRigLimb0));
+        } else if (id < kRigCommandCount) {
+            session->Commit(edit::SetRig(model, nodes, edit::RigField::Plant, id - kRigPlant0));
+        }
         return;
     }
     if (from == Submenu::Pose) {

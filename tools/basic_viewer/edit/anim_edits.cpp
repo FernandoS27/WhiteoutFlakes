@@ -1130,6 +1130,74 @@ std::vector<u8> SolveKey(const NodeSolveFrame& at, KeyTool tool, const Matrix44f
     return {};
 }
 
+f32 BlendWeight(u32 ms, u32 centreMs, u32 halfMs) {
+    const u32 distance = ms > centreMs ? ms - centreMs : centreMs - ms;
+    if (halfMs == 0 || distance >= halfMs)
+        return 0.0f;
+    constexpr f32 kPi = 3.14159265358979323846f;
+    return 0.5f * (1.0f + std::cos(kPi * static_cast<f32>(distance) / static_cast<f32>(halfMs)));
+}
+
+Matrix44f WeighDelta(const Matrix44f& delta, f32 weight) {
+    // The turn is read from the linear part and slerped; the step, row 3, is
+    // scaled. A gizmo hands over one or the other, never a mix that the two
+    // halves would weigh differently.
+    const Quaternion turn = wem::FromMatrix(delta).rotation.normalized();
+    const Quaternion part = Quaternion::slerp(Quaternion::identity(), turn, weight);
+    Matrix44f out = Matrix44f::rotation(part).transpose();
+    for (i32 c = 0; c < 3; ++c) {
+        out.data[3][c] = delta.data[3][c] * weight;
+        out.data[c][3] = 0.0f;
+    }
+    out.data[3][3] = 1.0f;
+    return out;
+}
+
+Vector3f WeighFactors(const Vector3f& factors, f32 weight) {
+    return Vector3f{1.0f + (factors.x - 1.0f) * weight, 1.0f + (factors.y - 1.0f) * weight,
+                    1.0f + (factors.z - 1.0f) * weight};
+}
+
+std::vector<BlendKey> BlendKeysOf(const wem::Document& document, u32 model, u32 clip, u32 node, u8 kind,
+                                  u32 centreMs, u32 halfMs) {
+    std::vector<BlendKey> keys;
+    if (halfMs == 0 || !IsModelClip(document, model, clip) || model >= document.models.size())
+        return keys;
+    const wem::AnimChannel* channel = TrsChannel(document.models[model], node, kind);
+    const wem::SubTrack* track = channel ? FindSubTrack(document.clips[clip], channel->id) : nullptr;
+    if (track == nullptr)
+        return keys;
+    for (const f32 t : track->times) {
+        const u32 ms = Milliseconds(t);
+        if (ms == centreMs || BlendWeight(ms, centreMs, halfMs) <= 0.0f)
+            continue;
+        const NodePose pose = PoseNodes(document, model, PoseTime{clip, ms, static_cast<i32>(ms)});
+        BlendKey key;
+        key.ms = ms;
+        key.frame = SolveFrameOf(document.models[model].nodes, pose, node);
+        const usize size = kind == kTrsRotation ? sizeof(Quaternion) : sizeof(Vector3f);
+        key.before.resize(size);
+        std::memcpy(key.before.data(),
+                    kind == kTrsRotation ? static_cast<const void*>(&key.frame.r)
+                    : kind == kTrsScale  ? static_cast<const void*>(&key.frame.s)
+                                         : static_cast<const void*>(&key.frame.t),
+                    size);
+        keys.push_back(std::move(key));
+    }
+    return keys;
+}
+
+void WriteBlendKeys(wem::Document& document, u32 model, u32 clip, u32 node, KeyTool tool,
+                    std::span<const BlendKey> keys, u32 centreMs, u32 halfMs, const Matrix44f& delta,
+                    const Vector3f& factors) {
+    for (const BlendKey& key : keys) {
+        const f32 weight = BlendWeight(key.ms, centreMs, halfMs);
+        const std::vector<u8> value =
+            SolveKey(key.frame, tool, WeighDelta(delta, weight), WeighFactors(factors, weight));
+        WriteKey(document, model, clip, node, KindOf(tool), key.ms, value, key.before);
+    }
+}
+
 void WriteKey(wem::Document& document, u32 model, u32 clip, u32 node, u8 kind, u32 ms,
               std::span<const u8> value, std::span<const u8> before, bool onCurve) {
     if (!IsModelClip(document, model, clip) || model >= document.models.size() ||

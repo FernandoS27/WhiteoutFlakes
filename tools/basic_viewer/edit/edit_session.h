@@ -322,7 +322,7 @@ enum class TransformSpace : u8 { Local, Parent, World };
 /// `Chain` is the Animations workspace's alone (EDIT_MODE_READABILITY_DESIGN.md
 /// §10.6): no gizmo, and dragging a bone's marker turns the two bones above it
 /// so it reaches the pointer.
-enum class TransformTool : u8 { Move, Rotate, Scale, Chain };
+enum class TransformTool : u8 { Move, Rotate, Scale };
 
 /// The transform controls in the ribbon's Transform group.
 struct TransformOptions {
@@ -335,6 +335,12 @@ struct TransformOptions {
     /// Scale's snap, a percentage: the factor steps by it (§5.2).
     bool snapScale = false;
     f32 scaleStepPct = 10.0f;
+    /// Auto IK (EDIT_MODE_AUTO_IK_DESIGN.md §4): a switch on Move and Rotate,
+    /// in Animations only, where it writes keys. `T` toggles it.
+    bool autoIk = false;
+    /// How many joints a node that is not a limb reaches with (§4): 1 to 8,
+    /// PageUp and PageDown, during a drag or between.
+    u32 chainLength = 2;
 };
 
 /// One key of the Animations workspace's key selection

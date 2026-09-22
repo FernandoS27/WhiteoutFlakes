@@ -8,7 +8,7 @@
 #include "edit/material_edits.h"
 #include "edit/mesh_edits.h"
 #include "edit/mesh_pick.h"
-#include "edit/anim_chain.h"
+#include "edit/auto_ik.h"
 #include "edit/node_commands.h"
 #include "edit/profile_edits.h"
 #include "edit/skin_bone_tree.h"
@@ -242,9 +242,19 @@ void ViewerUI::HandleShortcuts() {
             tools.tool = edit::TransformTool::Rotate;
         else if (animations && ImGui::IsKeyPressed(ImGuiKey_R, false))
             tools.tool = edit::TransformTool::Scale;
-        // T, beside them: the Chain tool (§10.6), Animations only.
+        // T, beside them: Auto IK, a switch on Move and Rotate
+        // (EDIT_MODE_AUTO_IK_DESIGN.md §4), Animations only.
         else if (animations && ImGui::IsKeyPressed(ImGuiKey_T, false))
-            tools.tool = edit::TransformTool::Chain;
+            tools.autoIk = !tools.autoIk;
+        // PageUp and PageDown: the chain a node that is not a limb reaches
+        // with, during a drag or between. The mouse wheel is the camera's
+        // zoom and stays so.
+        if (animations && tools.autoIk) {
+            if (ImGui::IsKeyPressed(ImGuiKey_PageUp))
+                tools.chainLength = std::min(tools.chainLength + 1, edit::kChainLengthMax);
+            else if (ImGui::IsKeyPressed(ImGuiKey_PageDown))
+                tools.chainLength = std::max(tools.chainLength, edit::kChainLengthMin + 1) - 1;
+        }
     }
     if (animations && !io.KeyCtrl && !io.KeyShift && ImGui::IsKeyPressed(ImGuiKey_K, false))
         animationTimeline_.SetKey();
@@ -1115,7 +1125,7 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
     if (panel == "edit-anim" || panel == "edit-anim-start" || panel == "edit-anim-dialog" ||
         panel == "edit-anim-empty" || panel == "edit-anim-keys" || panel == "edit-anim-keyprops" ||
         panel == "edit-anim-panel" || panel == "edit-anim-trail" ||
-        panel == "edit-anim-wheel-pose" || panel == "edit-anim-chain" ||
+        panel == "edit-anim-wheel-pose" || panel.rfind("edit-anim-auto-ik", 0) == 0 ||
         panel == "edit-anim-createkey" || panel == "edit-anim-new" || curves) {
         if (!app.Edit().Enter())
             return false;
@@ -1211,15 +1221,23 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
         }
         if (curves)
             return OpenCurvesForShot(panel, stand, best);
-        // §10.6: the Chain tool live on the first bone that has a two-bone
-        // chain above it — no gizmo, and `--ui-shot-drag` from its marker
-        // turns the two.
-        if (panel == "edit-anim-chain") {
+        // Auto IK live under Move (EDIT_MODE_AUTO_IK_DESIGN.md §4), on the
+        // first leg's End (`-reach`), its knee (`-swivel`) or the Body
+        // (`-body`), for `--ui-shot-drag` from that node's marker and
+        // `--ui-shot-pointer` over it for the hover plate.
+        if (panel.rfind("edit-anim-auto-ik", 0) == 0) {
+            const std::string which(panel.substr(std::string_view("edit-anim-auto-ik").size()));
             for (u32 n = 0; tree && n < tree->size(); ++n) {
-                const std::optional<edit::ChainNodes> chain = edit::ChainOf(*tree, n);
-                if (tree->nodes[n].kind == wem::NodeKind::Bone && chain && chain->TwoBone()) {
+                const wem::NodeRig& rig = tree->nodes[n].rig;
+                const bool leg = rig.limb == wem::RigLimb::Leg && edit::LimbOf(*tree, n).has_value();
+                const bool fits = which == "-reach"    ? leg && rig.role == wem::RigRole::End
+                                  : which == "-swivel" ? leg && rig.role == wem::RigRole::Lower
+                                                       : rig.role == wem::RigRole::Body &&
+                                                             tree->nodes[n].parent >= tree->size();
+                if (fits) {
                     session->Selection().Set(n);
-                    session->Gizmo().tool = edit::TransformTool::Chain;
+                    session->Gizmo().tool = edit::TransformTool::Move;
+                    session->Gizmo().autoIk = true;
                     return true;
                 }
             }

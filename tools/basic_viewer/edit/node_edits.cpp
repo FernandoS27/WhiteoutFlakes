@@ -774,6 +774,14 @@ NodeCopyEdit CopyNodes(NodeTree& tree, const std::vector<u32>& nodes,
         copy.name = CopyName(tree, copy, mirror.has_value());
         if (mirror)
             MirrorPayload(copy.payload, *mirror);
+        // The rig record comes along (EDIT_MODE_AUTO_IK_PLAN.md A2): a rider
+        // copied with what it rides rides the copy, and a copy mirrored across
+        // the figure's left-right plane is the other side.
+        const u32 rides = copy.rig.ridesWith;
+        if (rides < copyOf.size() && copyOf[rides] != wem::kInvalidNode)
+            copy.rig.ridesWith = copyOf[rides];
+        if (mirror == MirrorAxis::Y)
+            copy.rig.side = wem::MirroredSide(copy.rig.side);
         made.push_back(tree.add(std::move(copy)));
     }
 

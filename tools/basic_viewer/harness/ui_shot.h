@@ -35,8 +35,9 @@
 // edit-materials-layer-crystal, edit-materials-layer-sd-on-hd, edit-anim (with
 // the Rotate gizmo), edit-anim-new (Manage Animations' New, on "Start from pose
 // of"), edit-anim-createkey (Create Key over the busiest node,
-// Mirror on), edit-anim-chain (the Chain tool on the first bone with a
-// chain above it, for --ui-shot-drag), edit-anim-wheel-pose (the wheel's Pose submenu, in the
+// Mirror on), edit-anim-auto-ik-reach, -swivel and -body (Auto IK under Move
+// on the first leg's End, its knee, or the Body, for --ui-shot-drag from its
+// marker and --ui-shot-pointer over it), edit-anim-wheel-pose (the wheel's Pose submenu, in the
 // slot Copy takes in Nodes), edit-anim-trail (Attack or Walk, its busiest node and
 // that node's parent selected: two motion trails), edit-anim-start, edit-anim-keys (columns selected, the
 // context menu open), edit-anim-keyprops (Key Properties on a TCB key),

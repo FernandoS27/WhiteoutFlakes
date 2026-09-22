@@ -1951,7 +1951,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/basic_viewer/edit/wheel_commands.cpp
     tools/basic_viewer/edit/anim_trail.cpp
     tools/basic_viewer/edit/ik_solve.cpp
-    tools/basic_viewer/edit/anim_chain.cpp
+    tools/basic_viewer/edit/auto_ik.cpp
     tools/basic_viewer/edit/anim_pose.cpp
     tools/basic_viewer/edit/node_create.cpp
     tools/basic_viewer/edit/node_emphasis.cpp
@@ -1959,6 +1959,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/basic_viewer/edit/node_shapes.cpp
     tools/basic_viewer/edit/edit_session.cpp
     tools/basic_viewer/edit/edit_step.cpp
+    tools/basic_viewer/edit/rig_edits.cpp
     tools/basic_viewer/edit/material_edits.cpp
     tools/basic_viewer/edit/mesh_edits.cpp
     tools/basic_viewer/edit/mesh_pick.cpp

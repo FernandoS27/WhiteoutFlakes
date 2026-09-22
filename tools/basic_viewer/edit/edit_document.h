@@ -115,6 +115,17 @@ public:
     /// clock the ticker reads, pinned or the scene's.
     edit::PoseTime PlayheadTime() const;
 
+    /// Blend ± ms (EDIT_MODE_AUTO_IK_DESIGN.md §7): how far either side of the
+    /// playhead a key drag fades. Viewer-wide and kept until the viewer closes,
+    /// never saved (the plan's P8); 0, the default, keys the playhead alone.
+    u32 BlendMs() const {
+        return blendMs_;
+    }
+    void SetBlendMs(u32 ms) {
+        blendMs_ = ms < kBlendMsMax ? ms : kBlendMsMax;
+    }
+    static constexpr u32 kBlendMsMax = 1000;
+
     // ---- Keeping the picture honest (§10) ----
     /// Rebuild the actor from the buffer now. What the Apply button calls.
     bool Apply();
@@ -179,6 +190,7 @@ private:
     PlaybackController& playback_;
     DocumentLoader& loader_;
     std::string status_;
+    u32 blendMs_ = 0;
 };
 
 } // namespace whiteout::flakes

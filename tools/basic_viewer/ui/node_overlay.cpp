@@ -10,6 +10,7 @@
 #include "edit/node_limbs.h"
 #include "edit/node_pick.h"
 #include "edit/node_shapes.h"
+#include "edit/rig_edits.h"
 #include "edit/wheel_commands.h"
 #include "imgui_gizmo.h"
 #include "imgui_theme.h"
@@ -183,10 +184,6 @@ edit::KeyTool KeyToolOf(edit::TransformTool tool) {
         return edit::KeyTool::Rotate;
     case edit::TransformTool::Scale:
         return edit::KeyTool::Scale;
-    // Chain writes rotations, so every refusal and journal rule of a rotation
-    // drag is its own with no new case (§10.6).
-    case edit::TransformTool::Chain:
-        return edit::KeyTool::Rotate;
     default:
         return edit::KeyTool::Move;
     }
@@ -905,18 +902,27 @@ bool NodeOverlay::RunKeyGizmo(ImDrawList* dl, wem::NodeTree& tree, edit::EditSes
     // Nothing edits while the animation plays: the gizmo is hidden (§4.5).
     if (ctx_.app.Edit().TimelinePlaying())
         return false;
-    // The Chain tool has no gizmo, and that is the point rather than an
-    // omission: the marker IS the handle, and a gizmo over the tip would be
-    // the first thing the pointer hit (§10.6).
-    if (session.Gizmo().tool == edit::TransformTool::Chain) {
-        tools::ResetGizmo();
-        return false;
-    }
-
     const edit::TransformOptions& opts = session.Gizmo();
     const edit::KeyTool tool = KeyToolOf(opts.tool);
     const NodePoint& anchor = points_[byNode_[primary]];
-    const std::string refusal = keyDragging_ ? std::string() : KeyRefusalText(session, tool);
+    // With Auto IK live the gizmo stays, so Space, its handles and snapping
+    // apply to IK drags, and its delta becomes the goal (the plan's A3). What
+    // the press would do is decided here, and its refusal dims the gizmo the
+    // way a key drag's does (§5.7).
+    const std::vector<u32> selected = session.Selection().Nodes();
+    std::optional<edit::AutoIkDrag> ik;
+    std::string refusal;
+    if (!keyDragging_) {
+        if (AutoIkLive(session)) {
+            ik = KeyableAutoIk(session, selected, primary, ctx_.app.Edit().PlayheadTime(), &refusal);
+            if (ik && ik->action == edit::AutoIkAction::Fk) {
+                ik.reset();
+                refusal = KeyRefusalText(session, tool);
+            }
+        } else {
+            refusal = KeyRefusalText(session, tool);
+        }
+    }
 
     // Scale is along the node's own axes whatever Space says (§5.2).
     tools::GizmoFrame frame;
@@ -964,12 +970,19 @@ bool NodeOverlay::RunKeyGizmo(ImDrawList* dl, wem::NodeTree& tree, edit::EditSes
     if (result.began) {
         drag_ = Drag::Gizmo;
         moved_ = false;
-        BeginKeyDrag(session, tool);
+        if (ik)
+            BeginAutoIkDrag(session, selected, primary, anchor.world, ctx_.app.Edit().PlayheadTime(),
+                            ImGui::GetIO().MousePos);
+        else
+            BeginKeyDrag(session, tool);
     }
     if (drag_ == Drag::Gizmo && keyDragging_) {
         if (result.changed) {
             moved_ = true;
-            ApplyKeyDrag(session, result.delta, result.scale);
+            if (autoIking_)
+                ApplyAutoIkDrag(session, result.delta);
+            else
+                ApplyKeyDrag(session, result.delta, result.scale);
         }
         if (result.ended) {
             EndKeyDrag(session);
@@ -1001,7 +1014,11 @@ void NodeOverlay::BeginKeyDrag(edit::EditSession& session, edit::KeyTool tool) {
     const u8 kind = edit::KindOf(tool);
     keyFrames_.clear();
     keyBefore_.clear();
+    keyBlend_.clear();
+    keyBlendMs_ = ctx_.app.Edit().BlendMs();
     for (const u32 node : dragRoots_) {
+        keyBlend_.push_back(edit::BlendKeysOf(document, model, keyDrag_.clip, node, kind,
+                                              session.Timeline().ms, keyBlendMs_));
         const edit::NodeSolveFrame at = edit::SolveFrameOf(*tree, pose, node);
         keyFrames_.push_back(at);
         std::vector<u8> before(kind == edit::kTrsRotation ? sizeof(Quaternion) : sizeof(Vector3f));
@@ -1029,6 +1046,9 @@ void NodeOverlay::ApplyKeyDrag(edit::EditSession& session, const Matrix44f& delt
     for (usize i = 0; i < dragRoots_.size(); ++i) {
         const std::vector<u8> value = edit::SolveKey(keyFrames_[i], keyTool_, inDocument, factors);
         edit::WriteKey(document, model, keyDrag_.clip, dragRoots_[i], kind, ms, value, keyBefore_[i]);
+        if (i < keyBlend_.size())
+            edit::WriteBlendKeys(document, model, keyDrag_.clip, dragRoots_[i], keyTool_, keyBlend_[i], ms,
+                                 keyBlendMs_, inDocument, factors);
     }
     session.MarkWritten();
     // The markers' own pose, so mesh and markers agree.
@@ -1052,9 +1072,12 @@ void NodeOverlay::EndKeyDrag(edit::EditSession& session) {
     if (moved_)
         ctx_.liveMesh.Hold(session, ctx_.app.Edit().PlayheadTime());
     keyDragging_ = false;
+    autoIking_ = false;
+    autoIk_ = {};
     keyDrag_ = {};
     keyFrames_.clear();
     keyBefore_.clear();
+    keyBlend_.clear();
     dragRoots_.clear();
     moved_ = false;
 }
@@ -1066,67 +1089,191 @@ void NodeOverlay::CancelKeyDrag(edit::EditSession& session) {
     }
     ctx_.liveMesh.Clear(ctx_.app);
     keyDragging_ = false;
+    autoIking_ = false;
+    autoIk_ = {};
     keyDrag_ = {};
     keyFrames_.clear();
     keyBefore_.clear();
+    keyBlend_.clear();
     dragRoots_.clear();
     moved_ = false;
     trailNode_ = kNoNode;
     trailDelta_ = Vector3f{0, 0, 0};
 }
 
-std::optional<edit::ChainNodes> NodeOverlay::KeyableChain(const edit::EditSession& session,
-                                                          const wem::NodeTree& tree, u32 tip,
-                                                          std::string* why) const {
-    std::optional<edit::ChainNodes> chain = edit::ChainOf(tree, tip);
-    if (!chain) {
-        if (why)
-            *why = i18n::tr("edit.chain.none");
-        return std::nullopt;
-    }
-    // The mid is the joint that reaches, so without it there is no chain; a
-    // root that cannot key only shortens the chain to one.
-    if (std::string refusal = KeyRefusalFor(session, chain->mid, edit::kTrsRotation);
-        !refusal.empty()) {
-        if (why)
-            *why = std::move(refusal);
-        return std::nullopt;
-    }
-    if (chain->TwoBone() && !KeyRefusalFor(session, chain->root, edit::kTrsRotation).empty())
-        chain->root = kNoNode;
-    return chain;
+bool NodeOverlay::AutoIkLive(const edit::EditSession& session) const {
+    const edit::TransformOptions& opts = session.Gizmo();
+    return animating_ && opts.autoIk &&
+           (opts.tool == edit::TransformTool::Move || opts.tool == edit::TransformTool::Rotate) &&
+           !ctx_.app.Edit().TimelinePlaying();
 }
 
-bool NodeOverlay::BeginChainDrag(edit::EditSession& session, const wem::NodeTree& tree, u32 tip,
-                                 const Vector3f& origin, const edit::PoseTime& when, ImVec2 mouse) {
-    const std::optional<edit::ChainNodes> chain = KeyableChain(session, tree, tip, nullptr);
-    if (!chain)
+std::optional<edit::AutoIkDrag> NodeOverlay::KeyableAutoIk(const edit::EditSession& session,
+                                                           std::span<const u32> nodes, u32 primary,
+                                                           const edit::PoseTime& when,
+                                                           std::string* why) const {
+    const wem::NodeTree* tree = session.Nodes();
+    if (!tree)
+        return std::nullopt;
+    const edit::TransformOptions& opts = session.Gizmo();
+    edit::AutoIkDrag drag = edit::PlanAutoIk(session.Document(), session.ModelIndex(), nodes, primary,
+                                             opts.tool, opts.chainLength, when, false);
+    if (drag.action == edit::AutoIkAction::Fk)
+        return drag;
+    // A bone with nothing above it to turn is refused, not moved: a bone moved
+    // away from its parent is exactly what Auto IK never does.
+    if (drag.action == edit::AutoIkAction::ChainReach && drag.chain.empty()) {
+        if (why)
+            *why = i18n::tr("edit.auto_ik.none");
+        return std::nullopt;
+    }
+    // Every node the drag keys has to take the key: rotations, and a Body's
+    // translation when it moves.
+    for (const u32 node : edit::AutoIkNodes(*tree, drag)) {
+        const bool steps = !drag.turn && std::find(drag.bodies.begin(), drag.bodies.end(), node) !=
+                                             drag.bodies.end();
+        std::string refusal =
+            KeyRefusalFor(session, node, steps ? edit::kTrsTranslation : edit::kTrsRotation);
+        if (!refusal.empty()) {
+            if (why)
+                *why = std::move(refusal);
+            return std::nullopt;
+        }
+    }
+    return drag;
+}
+
+bool NodeOverlay::BeginAutoIkDrag(edit::EditSession& session, std::span<const u32> nodes, u32 primary,
+                                  const Vector3f& origin, const edit::PoseTime& when, ImVec2 mouse) {
+    const std::optional<edit::AutoIkDrag> plan = KeyableAutoIk(session, nodes, primary, when, nullptr);
+    const wem::NodeTree* tree = session.Nodes();
+    if (!plan || plan->action == edit::AutoIkAction::Fk || !tree)
         return false;
-    const model::Actor* actor = ctx_.app.Playback().FocusActor();
     wem::Document& document = session.Document();
-    docToRender_ = actor ? edit::DocumentToRender(actor->worldTransform, actor->worldScale,
-                                                  document.space)
+    const u32 model = session.ModelIndex();
+    const edit::TransformOptions& opts = session.Gizmo();
+    // The full plan, with the plants and riders found on the press. One of
+    // those that cannot take its key is left where it is rather than refusing
+    // the drag the user asked for.
+    edit::AutoIkDrag drag =
+        edit::PlanAutoIk(document, model, nodes, primary, opts.tool, opts.chainLength, when, true);
+    const auto keyable = [&](u32 node, u8 kind) { return KeyRefusalFor(session, node, kind).empty(); };
+    std::erase_if(drag.holds, [&](const edit::Limb& limb) {
+        return !keyable(limb.upper, edit::kTrsRotation) || !keyable(limb.lower, edit::kTrsRotation) ||
+               !keyable(limb.end, edit::kTrsRotation);
+    });
+    std::erase_if(drag.riders, [&](u32 rider) {
+        return !keyable(rider, edit::kTrsRotation) || !keyable(rider, edit::kTrsTranslation);
+    });
+
+    const model::Actor* actor = ctx_.app.Playback().FocusActor();
+    docToRender_ = actor ? edit::DocumentToRender(actor->worldTransform, actor->worldScale, document.space)
                          : Matrix44f::identity();
     renderToDoc_ = Matrix44f::inverse(docToRender_);
-    keyDrag_ = edit::BeginKeyDrag(document, session.ModelIndex(), session.Timeline().clip);
+    keyDrag_ = edit::BeginKeyDrag(document, model, session.Timeline().clip);
     session.MarkWritten();
     keyDragging_ = true;
+    autoIking_ = true;
     keyTool_ = edit::KeyTool::Rotate;
-    chain_ = *chain;
-    chainTip_ = tip;
-    chainWhen_ = when;
-    dragRoots_ = chain->TwoBone() ? std::vector<u32>{chain->root, chain->mid}
-                                  : std::vector<u32>{chain->mid};
+    autoIk_ = std::move(drag);
+    dragRoots_ = edit::AutoIkNodes(*tree, autoIk_);
     ctx_.liveMesh.Begin(ctx_.app, session, dragRoots_);
-    // The tip is grabbed on the camera-facing plane through where it stands,
-    // as a marker drag takes the plane through the marker.
+    lastScreenDelta_ = Vector3f{0, 0, 0};
+    // A marker is grabbed on the camera-facing plane through where it stands.
     grabOrigin_ = origin;
     Vector3f rayO, rayD;
     tools::ScreenToRay(camera_, mouse, &rayO, &rayD);
     if (!tools::RayPlane(rayO, rayD, grabOrigin_, camera_.forward, &grabPoint_))
         grabPoint_ = grabOrigin_;
-    drag_ = Drag::Chain;
     return true;
+}
+
+void NodeOverlay::ApplyAutoIkDrag(edit::EditSession& session, const Matrix44f& delta) {
+    if (!keyDragging_ || !autoIking_)
+        return;
+    wem::Document& document = session.Document();
+    const u32 model = session.ModelIndex();
+    // PageUp and PageDown change a chain's length mid-drag: the chain is
+    // planned again over the same press.
+    if (autoIk_.action == edit::AutoIkAction::ChainReach) {
+        if (const wem::NodeTree* tree = session.Nodes()) {
+            std::vector<u32> chain = edit::ChainAbove(*tree, autoIk_.tip, session.Gizmo().chainLength);
+            bool keyable = !chain.empty();
+            for (const u32 node : chain)
+                keyable = keyable && KeyRefusalFor(session, node, edit::kTrsRotation).empty();
+            if (keyable && chain != autoIk_.chain) {
+                autoIk_.chain = std::move(chain);
+                dragRoots_ = edit::AutoIkNodes(*tree, autoIk_);
+                ctx_.liveMesh.Begin(ctx_.app, session, dragRoots_);
+            }
+        }
+    }
+    // The drag is a world delta in RENDER space; the keys are the document's.
+    const Matrix44f inDocument = docToRender_ * delta * renderToDoc_;
+    edit::ApplyAutoIk(document, model, keyDrag_, autoIk_, inDocument, ctx_.app.Edit().BlendMs());
+    session.MarkWritten();
+    if (const model::Actor* actor = ctx_.app.Playback().FocusActor())
+        ctx_.liveMesh.Write(ctx_.app, session, PoseAtPlayhead(session, *actor));
+}
+
+std::string NodeOverlay::AutoIkHint(const edit::EditSession& session, u32 node) const {
+    const wem::NodeTree* tree = session.Nodes();
+    if (!tree || node >= tree->size())
+        return {};
+    std::string why;
+    const edit::PoseTime when = ctx_.app.Edit().PlayheadTime();
+    const std::optional<edit::AutoIkDrag> plan =
+        KeyableAutoIk(session, std::span<const u32>(&node, 1), node, when, &why);
+    if (!plan)
+        return why;
+    const wem::NodeRig& rig = tree->nodes[node].rig;
+    const char* side = rig.side == wem::RigSide::Left    ? "left"
+                       : rig.side == wem::RigSide::Right ? "right"
+                                                         : "centre";
+    const bool leg = rig.limb == wem::RigLimb::Leg;
+    const auto part = [&](const char* word) {
+        return std::string(i18n::tr((std::string("rig.part.") + side + "." + word).c_str()));
+    };
+    const std::string source =
+        i18n::tr((std::string("rig.source.") + wem::ToString(rig.source)).c_str());
+    char line[256] = {};
+    switch (plan->action) {
+    case edit::AutoIkAction::Reach:
+        std::snprintf(line, sizeof(line), i18n::tr("edit.auto_ik.reach"),
+                      part(leg ? "leg" : "arm").c_str(), source.c_str());
+        break;
+    case edit::AutoIkAction::Swivel: {
+        const char* joint = rig.role == wem::RigRole::Upper   ? (leg ? "hip" : "shoulder")
+                            : rig.role == wem::RigRole::Lower ? (leg ? "knee" : "elbow")
+                                                              : "hock";
+        std::snprintf(line, sizeof(line), i18n::tr("edit.auto_ik.swivel"), part(joint).c_str(),
+                      source.c_str());
+        break;
+    }
+    case edit::AutoIkAction::Body:
+        std::snprintf(line, sizeof(line), "%s",
+                      i18n::tr(plan->turn ? "edit.auto_ik.turn" : "edit.auto_ik.body"));
+        break;
+    case edit::AutoIkAction::ChainReach:
+        std::snprintf(line, sizeof(line), i18n::tr("edit.auto_ik.chain"),
+                      static_cast<unsigned>(plan->chain.size()));
+        break;
+    case edit::AutoIkAction::Fk:
+        break;
+    }
+    std::string hint = line;
+    // A planted End says so here and nowhere else: state repaints the node
+    // rather than adding a mark beside it (the design's §6).
+    if (rig.role == wem::RigRole::End) {
+        const edit::NodePose pose = edit::PoseNodes(session.Document(), session.ModelIndex(), when);
+        if (edit::Planted(*tree, node, pose)) {
+            char planted[160] = {};
+            std::snprintf(planted, sizeof(planted), i18n::tr("edit.auto_ik.planted"),
+                          part(leg ? "foot" : "hand").c_str());
+            hint = hint.empty() ? std::string(planted) : hint + "  \xC2\xB7  " + planted;
+        }
+    }
+    return hint;
 }
 
 // ---- Markers, marquee and the drag-move -------------------------------------
@@ -1136,11 +1283,12 @@ void NodeOverlay::Interact(ImDrawList* dl, wem::NodeTree& tree, edit::EditSessio
     ImGuiIO& io = ImGui::GetIO();
     const ImVec2 mouse = io.MousePos;
     edit::NodeSelection& selection = session.Selection();
-    // §10.6: with Chain live, a press on a marker or a trail key turns the
-    // joints above it and moves nothing — so no bone is ever dragged away from
-    // its parent, which a move fallback did every time a chain was refused.
-    const bool chaining = animating_ && session.Gizmo().tool == edit::TransformTool::Chain &&
-                          !ctx_.app.Edit().TimelinePlaying();
+    // Auto IK under Move (EDIT_MODE_AUTO_IK_DESIGN.md §4): a press on a marker
+    // or a trail key reaches, swivels or moves the Body, and a node with
+    // nothing above it to turn is refused rather than moved away from its
+    // parent. Under Rotate a marker press only selects: the gizmo turns.
+    const bool live = AutoIkLive(session);
+    const bool reaching = live && session.Gizmo().tool == edit::TransformTool::Move;
 
     // §10.3: a trail's key dots, before the markers — the dot is the smaller
     // target, and whatever marker it sits on can be reached elsewhere.
@@ -1159,7 +1307,7 @@ void NodeOverlay::Interact(ImDrawList* dl, wem::NodeTree& tree, edit::EditSessio
             // node's OWN marker. The key at the playhead's time sits exactly on
             // the marker — it IS the node, where the node is now — and letting
             // it take the press turned every drag of a selected marker at a key
-            // into a trail drag, which the Chain tool then never saw.
+            // into a trail drag, which Auto IK then never saw.
             const u32 slot = trailDots_[d].node < byNode_.size() ? byNode_[trailDots_[d].node] : kNoNode;
             if (slot != kNoNode && points_[slot].onScreen) {
                 const f32 mdx = points_[slot].screen.x - mouse.x;
@@ -1175,11 +1323,15 @@ void NodeOverlay::Interact(ImDrawList* dl, wem::NodeTree& tree, edit::EditSessio
         // The plate says which key this is — the node and the time — and,
         // when it cannot be moved, why, in the words the gizmo uses.
         const TrailDot& dot = trailDots_[static_cast<usize>(trailHover_)];
-        // Under Chain the dot is the node at that key's time, and it is the
-        // chain above it that the drag keys there.
-        if (chaining)
-            KeyableChain(session, tree, dot.node, &trailRefusal);
-        else
+        // Under Auto IK the dot is the node at that key's time, and what the
+        // press would do there is what the drag keys there.
+        std::optional<edit::AutoIkDrag> dotPlan;
+        if (reaching) {
+            const edit::PoseTime at{session.Timeline().clip, dot.ms, static_cast<i32>(dot.ms)};
+            dotPlan = KeyableAutoIk(session, std::span<const u32>(&dot.node, 1), dot.node, at,
+                                    &trailRefusal);
+        }
+        if (!reaching || (dotPlan && dotPlan->action == edit::AutoIkAction::Fk))
             trailRefusal = KeyRefusalFor(session, dot.node, edit::kTrsTranslation);
         char when[96];
         std::snprintf(when, sizeof(when), "%s  %.3f s", NameOrKind(tree.nodes[dot.node]),
@@ -1205,13 +1357,11 @@ void NodeOverlay::Interact(ImDrawList* dl, wem::NodeTree& tree, edit::EditSessio
         if (hovered_ != kNoNode) {
             char relation[192];
             HoverRelation(tree, hovered_, relation, sizeof(relation));
-            // With Chain live, a node that would turn nothing says so before
-            // the press rather than grabbing and doing nothing (§5.7).
-            std::string refusal;
-            if (chaining)
-                KeyableChain(session, tree, hovered_, &refusal);
+            // With Auto IK live the plate says what a press would do and what
+            // part of the rig says so, or why it would do nothing (§4, §5.7).
+            const std::string hint = live ? AutoIkHint(session, hovered_) : std::string();
             DrawPointerHint(dl, NameOrKind(tree.nodes[hovered_]), kHovered,
-                            refusal.empty() ? relation : refusal.c_str());
+                            hint.empty() ? relation : hint.c_str());
             ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
         }
     } else if (drag_ != Drag::None) {
@@ -1237,12 +1387,14 @@ void NodeOverlay::Interact(ImDrawList* dl, wem::NodeTree& tree, edit::EditSessio
                 for (const edit::TrailSample& sample : trails_[n])
                     if (sample.ms == dot.ms)
                         dotAt = ::whiteout::transform_point(sample.position, toRender_);
-        if (trailRefusal.empty() && chaining) {
-            // The chain above the dot's node, keyed at the dot's own time —
-            // posed as the trail was sampled, the global clock at the clip's
-            // own time, so the grab starts exactly where the dot is drawn.
-            const edit::PoseTime when{session.Timeline().clip, dot.ms, static_cast<i32>(dot.ms)};
-            BeginChainDrag(session, tree, dot.node, dotAt, when, mouse);
+        // Under Auto IK, keyed at the dot's own time — posed as the trail was
+        // sampled, the global clock at the clip's own time, so the grab
+        // starts exactly where the dot is drawn.
+        const edit::PoseTime dotWhen{session.Timeline().clip, dot.ms, static_cast<i32>(dot.ms)};
+        if (trailRefusal.empty() && reaching &&
+            BeginAutoIkDrag(session, std::span<const u32>(&dot.node, 1), dot.node, dotAt, dotWhen,
+                            mouse)) {
+            drag_ = Drag::AutoIk;
         } else if (trailRefusal.empty()) {
             const model::Actor* actor = ctx_.app.Playback().FocusActor();
             wem::Document& document = session.Document();
@@ -1291,14 +1443,22 @@ void NodeOverlay::Interact(ImDrawList* dl, wem::NodeTree& tree, edit::EditSessio
             } else {
                 selection.Add(hovered_); // already in: make it the primary
             }
-            // §10.6: with Chain live, a press on a marker turns the chain above
-            // it to follow the pointer. A node with no chain is only selected,
-            // and the hover plate has already said why: there is no move to
-            // fall back to, because a moved bone leaves its parent's reach.
-            if (chaining) {
-                BeginChainDrag(session, tree, hovered_, points_[byNode_[hovered_]].world,
-                               ctx_.app.Edit().PlayheadTime(), mouse);
-                return;
+            // Auto IK: a press on a marker drags what the plan says. A node it
+            // refuses is only selected, and the hover plate has already said
+            // why; one it leaves to FK gets the plain marker drag below.
+            if (reaching && !pressRemove_ && selection.Contains(hovered_)) {
+                const std::vector<u32> nodes = selection.Nodes();
+                std::string refusal;
+                const std::optional<edit::AutoIkDrag> plan = KeyableAutoIk(
+                    session, nodes, hovered_, ctx_.app.Edit().PlayheadTime(), &refusal);
+                if (!plan)
+                    return;
+                if (plan->action != edit::AutoIkAction::Fk) {
+                    if (BeginAutoIkDrag(session, nodes, hovered_, points_[byNode_[hovered_]].world,
+                                        ctx_.app.Edit().PlayheadTime(), mouse))
+                        drag_ = Drag::AutoIk;
+                    return;
+                }
             }
             // Press ON a marker and drag: the gizmo's screen handle without
             // having to aim at it (§7). Move only — a marker drag that rotated
@@ -1365,27 +1525,29 @@ void NodeOverlay::Interact(ImDrawList* dl, wem::NodeTree& tree, edit::EditSessio
         return;
     }
 
-    if (drag_ == Drag::Chain) {
+    if (drag_ == Drag::AutoIk) {
         Vector3f rayO, rayD;
         tools::ScreenToRay(camera_, mouse, &rayO, &rayD);
         Vector3f hit;
         // Nothing is written until the pointer has actually moved: a click on
-        // a marker with Chain live is a selection, not a key.
+        // a marker with Auto IK live is a selection, not a key. A degenerate
+        // ray holds the last good delta, as the marker drag does.
         if (moved_ && tools::RayPlane(rayO, rayD, grabOrigin_, camera_.forward, &hit)) {
-            const Vector3f target =
-                ::whiteout::transform_point(grabOrigin_ + (hit - grabPoint_), renderToDoc_);
-            if (edit::DragChain(session.Document(), session.ModelIndex(), keyDrag_, chain_,
-                                chainTip_, chainWhen_, target)) {
-                session.MarkWritten();
-                if (const model::Actor* actor = ctx_.app.Playback().FocusActor())
-                    ctx_.liveMesh.Write(ctx_.app, session, PoseAtPlayhead(session, *actor));
+            Vector3f d = hit - grabPoint_;
+            if (session.Gizmo().snapTranslate != io.KeyCtrl) {
+                const f32 step = std::max(session.Gizmo().translateStep, 0.001f);
+                d = camera_.right * tools::SnapDelta(d.dot(camera_.right), step) +
+                    camera_.up * tools::SnapDelta(d.dot(camera_.up), step);
+            }
+            if (d != lastScreenDelta_) {
+                lastScreenDelta_ = d;
+                ApplyAutoIkDrag(session, Matrix44f::translation(d));
             }
         }
         if (!ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
             // The key drag's own release: one entry when it moved, nothing when
             // it did not.
             EndKeyDrag(session);
-            chainTip_ = kNoNode;
             drag_ = Drag::None;
         }
         return;
@@ -1444,9 +1606,15 @@ void NodeOverlay::Interact(ImDrawList* dl, wem::NodeTree& tree, edit::EditSessio
 
 // ---- Link's pick ------------------------------------------------------------
 
+void NodeOverlay::BeginRidePick() {
+    BeginLinkPick();
+    ridePick_ = linkPick_;
+}
+
 void NodeOverlay::BeginLinkPick() {
     linkSession_ = ctx_.app.Edit().Session();
     linkPick_ = linkSession_ != nullptr;
+    ridePick_ = false;
     create_.Disarm();
 }
 
@@ -1486,7 +1654,20 @@ void NodeOverlay::PickParent(ImDrawList* dl, wem::NodeTree& tree, edit::EditSess
     const ImVec2 mouse = io.MousePos;
     const u32 pick = edit::PickAt(picks_, bodyPicks_, mouse, ui::kNodePickRadius,
                                   ui::kNodeLinkPickRadius, ui::kNodeBodyPickRadius);
-    const bool fits = pick != kNoNode && edit::CanLinkTo(tree, session.Selection().Nodes(), pick);
+    // A ride is on a bone or a helper that is not the rider itself nor
+    // anything hanging from it: a node cannot carry what carries it.
+    const auto canRide = [&] {
+        const wem::NodeKind kind = tree.nodes[pick].kind;
+        if (kind != wem::NodeKind::Bone && kind != wem::NodeKind::Helper)
+            return false;
+        for (const u32 rider : session.Selection().Nodes())
+            for (u32 up = pick; up < tree.size(); up = tree.nodes[up].parent)
+                if (up == rider)
+                    return false;
+        return true;
+    };
+    const bool fits = pick != kNoNode && (ridePick_ ? canRide()
+                                                    : edit::CanLinkTo(tree, session.Selection().Nodes(), pick));
     // Only a node the selection can hang off lights up; the one it cannot is
     // said in words beside the pointer instead.
     if (fits)
@@ -1498,10 +1679,17 @@ void NodeOverlay::PickParent(ImDrawList* dl, wem::NodeTree& tree, edit::EditSess
         dl->AddLine(points_[byNode_[primary]].screen, mouse, kMarquee, 1.5f);
 
     char hint[192];
-    if (fits) {
+    if (fits && ridePick_) {
+        const wem::Node& target = tree.nodes[pick];
+        std::snprintf(hint, sizeof(hint), "%s: %s", i18n::tr("edit.wheel.rig.rides"),
+                      target.name.empty() ? wem::ToString(target.kind) : target.name.c_str());
+    } else if (fits) {
         const wem::Node& target = tree.nodes[pick];
         std::snprintf(hint, sizeof(hint), i18n::tr("edit.link.to"),
                       target.name.empty() ? wem::ToString(target.kind) : target.name.c_str());
+    } else if (ridePick_) {
+        std::snprintf(hint, sizeof(hint), "%s",
+                      i18n::tr(pick != kNoNode ? "edit.wheel.rig.pick.refused" : "edit.wheel.rig.pick"));
     } else {
         std::snprintf(hint, sizeof(hint), "%s",
                       i18n::tr(pick != kNoNode ? "edit.link.refused" : "edit.link.pick"));
@@ -1516,7 +1704,13 @@ void NodeOverlay::PickParent(ImDrawList* dl, wem::NodeTree& tree, edit::EditSess
     // A refused node keeps the pick up, so the next click can be the right
     // one; empty space is "never mind".
     if (fits) {
-        session.LinkSelected(pick);
+        if (ridePick_) {
+            const std::vector<u32> riders = session.Selection().Nodes();
+            session.Commit(edit::SetRig(session.Document().models[session.ModelIndex()], riders,
+                                        edit::RigField::RidesWith, pick));
+        } else {
+            session.LinkSelected(pick);
+        }
         hovered_ = kNoNode;
         linkPick_ = false;
     } else if (pick == kNoNode) {
@@ -1756,7 +1950,7 @@ void NodeOverlay::Build() {
     const bool gizmoOwns = animating_ ? RunKeyGizmo(dl, *tree, *session, blocked)
                                       : RunGizmo(dl, *tree, *session, blocked);
     if (!gizmoOwns || drag_ == Drag::Screen || drag_ == Drag::Marquee || drag_ == Drag::Trail ||
-        drag_ == Drag::Chain)
+        drag_ == Drag::AutoIk)
         Interact(dl, *tree, *session, blocked || (gizmoOwns && drag_ == Drag::None));
     else
         hovered_ = kNoNode;

@@ -1,5 +1,9 @@
 #include "edit/edit_session.h"
 
+#include "edit/anim_sample.h"
+
+#include <whiteout/models/wem/rigging/detect.h>
+
 #include <algorithm>
 #include <atomic>
 #include <utility>
@@ -229,6 +233,15 @@ EditSession::EditSession(wem::Document document, wem::ProfileId profile)
     : document_(std::move(document)), profile_(profile), builtProfile_(profile) {
     static std::atomic<u64> next{0};
     serial_ = ++next;
+    // EDIT_MODE_AUTO_IK_PLAN.md P3: every model enters the editor here, whether
+    // it was converted, a `.wem` or glTF, so its rig record is detected here
+    // once when it has none. This is before anyone marks the save point, so an
+    // old `.wem` opened here does not read as changed.
+    for (u32 m = 0; m < document_.models.size(); ++m) {
+        wem::RigDetectOptions options;
+        options.poses = RigPosesOf(document_, m);
+        wem::EnsureRig(document_.models[m], options);
+    }
 }
 
 wem::NodeTree* EditSession::Nodes() {

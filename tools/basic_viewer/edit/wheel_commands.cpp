@@ -78,6 +78,8 @@ bool ApplyViewCommand(const wem::NodeTree& tree, Menu menu, u32 id, NodeViewOpti
     case Menu::Copy:
     case Menu::Create:
     case Menu::Pose:
+    // Every Rig ▸ entry writes the rig record: nothing there previews.
+    case Menu::Rig:
         return false;
     case Menu::Ring:
         break;

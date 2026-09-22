@@ -1193,7 +1193,8 @@ void Ribbon::BuildHierarchyGroup() {
 
 void Ribbon::BuildTransformGroup() {
     edit::EditSession* session = ctx_.app.Edit().Session();
-    static constexpr std::array<const char*, 2> kSpaceRowKeys = {"edit.space", "edit.snap"};
+    static constexpr std::array<const char*, 3> kSpaceRowKeys = {"edit.space", "edit.snap",
+                                                                 "edit.blend"};
     ui::RibbonGroup(i18n::tr("ribbon.group.transform"), ui::Icon::Move, [&] {
         ImGui::BeginDisabled(session == nullptr);
         edit::TransformOptions fallback;
@@ -1201,8 +1202,7 @@ void Ribbon::BuildTransformGroup() {
         // Scale belongs to Animations alone: Nodes has no rest scale to write
         // (EDIT_MODE_ANIMATIONS_DESIGN.md §2.3).
         const bool animating = ActiveWorkspace() == Workspace::Animations;
-        if (!animating && (opts.tool == edit::TransformTool::Scale ||
-                           opts.tool == edit::TransformTool::Chain))
+        if (!animating && opts.tool == edit::TransformTool::Scale)
             opts.tool = edit::TransformTool::Move;
 
         if (ui::RibbonButton("##move", ui::Icon::Move, i18n::tr("edit.move"), true,
@@ -1214,14 +1214,20 @@ void Ribbon::BuildTransformGroup() {
         if (animating && ui::RibbonButton("##scale", ui::Icon::Scale, i18n::tr("edit.scale"), true,
                                           opts.tool == edit::TransformTool::Scale))
             opts.tool = edit::TransformTool::Scale;
-        // §10.6: a fourth tool, not a modifier — no gizmo, and the marker is
-        // what is dragged. Animations only, as Scale is: it writes keys.
-        if (animating && ui::RibbonButton("##chain", ui::Icon::Link, i18n::tr("edit.chain"), true,
-                                          opts.tool == edit::TransformTool::Chain))
-            opts.tool = edit::TransformTool::Chain;
+        // Auto IK (EDIT_MODE_AUTO_IK_DESIGN.md §4): a switch on Move and
+        // Rotate rather than a fourth tool, so their gizmos, Space and
+        // snapping all apply to its drags. Animations only, as Scale is: it
+        // writes keys.
+        if (animating) {
+            if (ui::RibbonButton("##autoik", ui::Icon::Link, i18n::tr("edit.auto_ik"), true,
+                                 opts.autoIk))
+                opts.autoIk = !opts.autoIk;
+            Tip("edit.auto_ik.tip");
+        }
 
-        ui::BeginRibbonRows(
-            2, RowLabelWidth(kSpaceRowKeys.data(), static_cast<i32>(kSpaceRowKeys.size())));
+        // Blend is a third row in Animations, where every drag writes keys.
+        ui::BeginRibbonRows(animating ? 3 : 2,
+                            RowLabelWidth(kSpaceRowKeys.data(), animating ? 3 : 2));
         static constexpr std::array<const char*, 3> kSpaceKeys = {
             "edit.space.local", "edit.space.parent", "edit.space.world"};
         // Scale is always along the node's own axes: a scale along any others
@@ -1250,6 +1256,19 @@ void Ribbon::BuildTransformGroup() {
         if (ImGui::DragFloat("##editsnapstep", &step, rotating || scaling ? 1.0f : 0.25f, 0.0f, 0.0f,
                              scaling ? "%.0f %%" : rotating ? "%.0f deg" : "%.2f"))
             stepValue = std::max(step, rotating || scaling ? 1.0f : 0.01f);
+        if (animating) {
+            // Blend ± ms (§7): how far either side of the playhead a key drag
+            // fades across the keys already there. One value for the viewer,
+            // kept until it closes (the plan's P8).
+            ui::RibbonRow(i18n::tr("edit.blend"));
+            ImGui::SetNextItemWidth(ui::kEditSnapStepWidth);
+            i32 blend = static_cast<i32>(ctx_.app.Edit().BlendMs());
+            if (ImGui::DragInt("##editblend", &blend, 10.0f, 0,
+                               static_cast<i32>(EditService::kBlendMsMax), "%d ms"))
+                ctx_.app.Edit().SetBlendMs(static_cast<u32>(std::clamp(blend, 0, 1000) / 10 * 10));
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("%s", i18n::tr("edit.blend.tip"));
+        }
         ui::EndRibbonRows();
         ImGui::EndDisabled();
     });

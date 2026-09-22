@@ -1431,3 +1431,37 @@ TEST_CASE("focus mode takes a rest node out of the picture and out of the pickin
     // removes the unrelated, not the picture.
     CHECK(alone > 0);
 }
+
+TEST_CASE("a hip with a kneecap owns its body toward the knee", "[auto-ik]") {
+    // EDIT_MODE_AUTO_IK_PLAN.md A2: a Pad never counts as a limb, and a Twist
+    // bone counts only when it is the one way on. So the thigh's body runs to
+    // the knee past its kneecap, the forearm's to its twist bone past its
+    // armpad, and the upper arm's to the forearm past its own twist bone.
+    wem::NodeTree tree;
+    tree.nodes.push_back(MakeNode("thigh", wem::kInvalidNode, wem::NodeKind::Bone)); // 0
+    tree.nodes.push_back(MakeNode("knee", 0, wem::NodeKind::Bone));                  // 1
+    tree.nodes.push_back(MakeNode("kneecap", 0, wem::NodeKind::Bone));               // 2
+    tree.nodes.push_back(MakeNode("upr_arm", wem::kInvalidNode, wem::NodeKind::Bone)); // 3
+    tree.nodes.push_back(MakeNode("lwr_arm", 3, wem::NodeKind::Bone));               // 4
+    tree.nodes.push_back(MakeNode("upr_twist", 3, wem::NodeKind::Bone));             // 5
+    tree.nodes.push_back(MakeNode("lwr_twist", 4, wem::NodeKind::Bone));             // 6
+    tree.nodes.push_back(MakeNode("armpad", 4, wem::NodeKind::Bone));                // 7
+    tree.nodes.push_back(MakeNode("hand", 6, wem::NodeKind::Bone));                  // 8
+    // Without the record every one of them branches.
+    CHECK(edit::BodyChildOf(tree, 0) == wem::kInvalidNode);
+    CHECK(edit::BodyChildOf(tree, 3) == wem::kInvalidNode);
+    CHECK(edit::BodyChildOf(tree, 4) == wem::kInvalidNode);
+
+    tree.nodes[2].rig.role = wem::RigRole::Pad;
+    tree.nodes[5].rig.role = wem::RigRole::Twist;
+    tree.nodes[6].rig.role = wem::RigRole::Twist;
+    tree.nodes[7].rig.role = wem::RigRole::Pad;
+    tree.invalidateHierarchy();
+    CHECK(edit::BodyChildOf(tree, 0) == 1u);
+    CHECK(edit::SegmentOf(tree, 1).owner == 0u);
+    CHECK(edit::SegmentOf(tree, 1).body);
+    CHECK(edit::BodyChildOf(tree, 3) == 4u);
+    CHECK(edit::BodyChildOf(tree, 4) == 6u);
+    CHECK_FALSE(edit::BranchesAway(tree, 0, 1));
+    CHECK_FALSE(edit::BranchesAway(tree, 4, 6));
+}

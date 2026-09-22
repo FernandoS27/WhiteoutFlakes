@@ -12,6 +12,11 @@
 // light, an event or a collider hangs OFF a bone — it goes where the bone goes,
 // and it is not a second way the bone could point. Counting them made a
 // forearm that carries "Hand Right Ref" a branch.
+//
+// The rig record says the same of some bones (EDIT_MODE_AUTO_IK_DESIGN.md
+// §3.4): a Pad (a kneecap, an armpad, a pauldron) hangs off its joint, and a
+// Twist bone only shares a turn. Neither is a second limb, so a hip carrying a
+// kneecap does not branch and owns its body toward the knee.
 // ============================================================================
 
 #include "whiteout/flakes/types.h"
@@ -25,31 +30,57 @@ inline bool IsLimbKind(::whiteout::models::wem::NodeKind kind) {
            kind == ::whiteout::models::wem::NodeKind::Helper;
 }
 
+/// A pad that hangs off its joint: never a limb of its own.
+inline bool IsPad(const ::whiteout::models::wem::Node& node) {
+    return node.rig.role == ::whiteout::models::wem::RigRole::Pad;
+}
+
+/// A twist bone: it carries a limb on when it is the only way on, and is no
+/// second way beside a bone that bends.
+inline bool IsTwist(const ::whiteout::models::wem::Node& node) {
+    return node.rig.role == ::whiteout::models::wem::RigRole::Twist;
+}
+
 /// Whether @p joint carries a limb that is not @p toward: turning it would
 /// swing another arm, and walking up through it is a choice, not a chain. A
 /// chest turned to reach with one hand swings the other and the head.
 inline bool BranchesAway(const ::whiteout::models::wem::NodeTree& tree, u32 joint, u32 toward) {
     if (joint >= tree.size())
         return false;
-    for (const u32 child : tree.children(joint))
-        if (IsLimbKind(tree.nodes[child].kind) && child != toward)
+    for (const u32 child : tree.children(joint)) {
+        const ::whiteout::models::wem::Node& node = tree.nodes[child];
+        if (IsLimbKind(node.kind) && child != toward && !IsPad(node) && !IsTwist(node))
             return true;
+    }
     return false;
 }
 
 /// @p node's one limb child, or `kInvalidNode` when it has none or several.
+/// Pads never count; a twist bone counts only when nothing that bends is
+/// beside it, which is when it is the way the limb goes on.
 inline u32 SoleLimbChild(const ::whiteout::models::wem::NodeTree& tree, u32 node) {
+    constexpr u32 kNone = ::whiteout::models::wem::kInvalidNode;
     if (node >= tree.size())
-        return ::whiteout::models::wem::kInvalidNode;
-    u32 sole = ::whiteout::models::wem::kInvalidNode;
+        return kNone;
+    u32 bending = kNone;
+    u32 twist = kNone;
+    u32 twists = 0;
     for (const u32 child : tree.children(node)) {
-        if (!IsLimbKind(tree.nodes[child].kind))
+        const ::whiteout::models::wem::Node& one = tree.nodes[child];
+        if (!IsLimbKind(one.kind) || IsPad(one))
             continue;
-        if (sole != ::whiteout::models::wem::kInvalidNode)
-            return ::whiteout::models::wem::kInvalidNode;
-        sole = child;
+        if (IsTwist(one)) {
+            twist = child;
+            ++twists;
+            continue;
+        }
+        if (bending != kNone)
+            return kNone;
+        bending = child;
     }
-    return sole;
+    if (bending != kNone)
+        return bending;
+    return twists == 1 ? twist : kNone;
 }
 
 /// The child whose segment @p node's BODY is: a bone's body runs from the bone
