@@ -659,7 +659,10 @@ private:
             frame.envToMipCount = 0.0f;
         }
 
-        const gfx::SamplerHandle linWrap = rs_.Samplers().LinearWrap();
+        // Clamp, as the engine's texture flags give it (probes 0x1203, LUT 0x1101).
+        // sd_on_hd reads the LUT at v = 1.0 exactly; wrap would blend in the
+        // mirror-smooth row and put a specular rim on every SD surface.
+        const gfx::SamplerHandle linClamp = rs_.Samplers().WrapVariant(WrapMode::ClampClamp);
         const auto& defs = rs_.Textures().GetDefaults();
         cmd->BindShaderResource(gfx::ShaderStage::Pixel, 11,
                                 from != gfx::TextureHandle::Invalid ? from : defs.BlackCube);
@@ -669,7 +672,7 @@ private:
         if (lut != gfx::TextureHandle::Invalid)
             cmd->BindShaderResource(gfx::ShaderStage::Pixel, 13, lut);
         for (u32 s : {11u, 12u, 13u})
-            cmd->BindSampler(gfx::ShaderStage::Pixel, s, linWrap);
+            cmd->BindSampler(gfx::ShaderStage::Pixel, s, linClamp);
     }
 
     // The engine's main light is light 0 of the device, the world sun. In the
