@@ -337,6 +337,17 @@ void ViewerUI::HandleShortcuts() {
     // and the same hidden set (EDIT_MODE_SKIN_DESIGN.md §2.4), plus I, the
     // eyedropper — Alt is the camera's, so the key is I, not it.
     const bool skinning = editing && state.workspace == Workspace::Skin;
+    if (skinning && !io.KeyCtrl && io.KeyShift) {
+        edit::BrushState& brush = session->SkinTools().brush;
+        if (ImGui::IsKeyPressed(ImGuiKey_LeftBracket, true)) {
+            brush.strength = std::clamp(brush.strength - 0.05f, 0.0f, 1.0f);
+            return;
+        }
+        if (ImGui::IsKeyPressed(ImGuiKey_RightBracket, true)) {
+            brush.strength = std::clamp(brush.strength + 0.05f, 0.0f, 1.0f);
+            return;
+        }
+    }
     if (skinning && !io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_H, false)) {
         if (io.KeyShift)
             skinOverlay_.IsolateSelected();
@@ -375,6 +386,26 @@ void ViewerUI::HandleShortcuts() {
         }
         if (ImGui::IsKeyPressed(ImGuiKey_T, false)) {
             tools.tool = edit::SkinTool::Pose;
+            return;
+        }
+        // The brush's radius and strength (§2.4): [ and ] by 15 %, and with
+        // Shift the strength by 0.05, in the panel's own ranges.
+        edit::BrushState& brush = tools.brush;
+        if (ImGui::IsKeyPressed(ImGuiKey_LeftBracket, true)) {
+            brush.radiusPixels = std::clamp(brush.radiusPixels / 1.15f, 2.0f, 400.0f);
+            return;
+        }
+        if (ImGui::IsKeyPressed(ImGuiKey_RightBracket, true)) {
+            brush.radiusPixels = std::clamp(brush.radiusPixels * 1.15f, 2.0f, 400.0f);
+            return;
+        }
+        // Enter applies the envelope preview (§8.2), where Esc cancels it --
+        // and only with no widget holding the key (C26).
+        if (tools.tool == edit::SkinTool::Envelopes && skinOverlay_.EnvelopePreviewing() &&
+            !ImGui::IsAnyItemActive() && !io.WantCaptureMouse &&
+            (ImGui::IsKeyPressed(ImGuiKey_Enter, false) ||
+             ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false))) {
+            skinOverlay_.ApplyEnvelopeWeights();
             return;
         }
         // W and E are the Pose gizmo's, as in Nodes, and only while it is up:
@@ -420,13 +451,27 @@ void ViewerUI::HandleShortcuts() {
             skinOverlay_.Shrink();
             return;
         }
+        // Copy the primary point's weights, paste them onto the selection (§7.4).
+        if (ImGui::IsKeyPressed(ImGuiKey_C, false)) {
+            skinOverlay_.CopyWeights();
+            return;
+        }
+        if (ImGui::IsKeyPressed(ImGuiKey_V, false)) {
+            skinOverlay_.PasteWeights();
+            return;
+        }
     }
     // Ctrl+Y and Ctrl+Shift+Z both redo: Windows expects the first, everything
     // that grew up on a Mac expects the second, and neither costs anything.
-    if (ImGui::IsKeyPressed(ImGuiKey_Z, false))
+    // Nothing live may be under a step: an envelope preview cancelled after an
+    // undo would restore over what the undo put back.
+    if (ImGui::IsKeyPressed(ImGuiKey_Z, false)) {
+        skinOverlay_.SettleLive();
         io.KeyShift ? session->Redo() : session->Undo();
-    else if (ImGui::IsKeyPressed(ImGuiKey_Y, false))
+    } else if (ImGui::IsKeyPressed(ImGuiKey_Y, false)) {
+        skinOverlay_.SettleLive();
         session->Redo();
+    }
 }
 
 void ViewerUI::BuildViewCube() {
@@ -1066,11 +1111,13 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
         }
         if (curves)
             return OpenCurvesForShot(panel, stand, best);
-        // §10.6: the Chain tool live on the first bone that has a chain above
-        // it — no gizmo, and `--ui-shot-drag` from its marker turns the two.
+        // §10.6: the Chain tool live on the first bone that has a two-bone
+        // chain above it — no gizmo, and `--ui-shot-drag` from its marker
+        // turns the two.
         if (panel == "edit-anim-chain") {
             for (u32 n = 0; tree && n < tree->size(); ++n) {
-                if (tree->nodes[n].kind == wem::NodeKind::Bone && edit::ChainOf(*tree, n)) {
+                const std::optional<edit::ChainNodes> chain = edit::ChainOf(*tree, n);
+                if (tree->nodes[n].kind == wem::NodeKind::Bone && chain && chain->TwoBone()) {
                     session->Selection().Set(n);
                     session->Gizmo().tool = edit::TransformTool::Chain;
                     return true;

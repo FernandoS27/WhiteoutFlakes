@@ -179,6 +179,7 @@ void ExportDialogs::PrepareMdxChoices(const std::filesystem::path& target) {
     MdxChoices& o = mdx_.Values();
     o.mdl = LowerExtension(target) == ".mdl";
     o.held = ctx_.app.Exports().HeldDocument() != nullptr;
+    o.classic = ctx_.app.Exports().Capabilities().exportMdxClassic;
     const DocumentState& state = ctx_.app.Documents().ActiveState();
     const wem::ProfileId shown = state.edit ? state.edit->DrawnProfile() : state.interchangeProfile;
     o.profile = o.held && shown == wem::ProfileId::Wc3Classic ? 0 : 1;
@@ -281,21 +282,23 @@ void ExportDialogs::Build() {
         "dialog.mdx.title", "dialog.mdx.export",
         [&](MdxChoices& o) {
             ImGui::TextUnformatted(i18n::tr("dialog.mdx.prompt"));
-            // Drawn, and for a converted model drawn disabled: see MdxChoices.
-            ImGui::BeginDisabled(!o.held);
+            // Drawn, and where it is not offered drawn disabled: see MdxChoices.
+            ImGui::BeginDisabled(!o.classic);
             ImGui::RadioButton(i18n::tr("dialog.mdx.classic"), &o.profile, 0);
             ImGui::EndDisabled();
             ImGui::SameLine();
             ImGui::RadioButton(i18n::tr("dialog.mdx.reforged"), &o.profile, 1);
-            if (!o.held || !held) {
-                ImGui::TextDisabled("%s", i18n::tr("dialog.mdx.classic_soon"));
-            } else {
+            if (o.held && held) {
                 // What the row costs, said on the row: a set the model carries
                 // is written as it is, and one it does not is derived.
                 const wem::ProfileId chosen =
                     o.profile == 0 ? wem::ProfileId::Wc3Classic : wem::ProfileId::Wc3Reforged;
                 ImGui::TextDisabled("%s", i18n::tr(held->carries(chosen) ? "dialog.mdx.carried"
                                                                          : "dialog.mdx.derived"));
+            } else if (!o.classic) {
+                ImGui::TextDisabled("%s", i18n::tr("dialog.mdx.classic_soon"));
+            } else if (o.profile == 0) {
+                ImGui::TextDisabled("%s", i18n::tr("dialog.mdx.classic_hint"));
             }
             if (o.mdl) {
                 ImGui::Separator();
@@ -341,8 +344,8 @@ void ExportDialogs::Build() {
         },
         [&](const std::filesystem::path& target, const MdxChoices& o) {
             MdxExportOptions options;
-            options.profile = o.profile == 0 && o.held ? wem::ProfileId::Wc3Classic
-                                                       : wem::ProfileId::Wc3Reforged;
+            options.profile = o.profile == 0 && o.classic ? wem::ProfileId::Wc3Classic
+                                                          : wem::ProfileId::Wc3Reforged;
             options.textures = o.textures;
             options.effectCards = static_cast<EffectCardBake>(o.effectCards);
             options.flipbookRate = static_cast<FlipbookRate>(o.flipbookRate);

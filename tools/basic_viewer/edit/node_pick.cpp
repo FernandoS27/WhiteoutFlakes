@@ -61,7 +61,7 @@ LineHit NearestLink(std::span<const PickPoint> points, ImVec2 at, f32 radius) {
         if (d > limit)
             continue;
         if (best.node == kNoPick || d < best.distance)
-            best = {point.node, d};
+            best = {point.linkOwner != kNoPick ? point.linkOwner : point.node, d};
     }
     return best;
 }

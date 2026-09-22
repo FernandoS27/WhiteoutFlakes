@@ -36,6 +36,7 @@
 
 #include <imgui.h>
 
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -200,6 +201,18 @@ private:
     void EndKeyDrag(edit::EditSession& session);
     /// Esc: the document as it was on the press (§5.4).
     void CancelKeyDrag(edit::EditSession& session);
+    /// §10.6: what a Chain press on @p tip would turn, with the key gates
+    /// applied — a root that cannot key its rotation leaves a chain of one —
+    /// or nothing, with @p why saying so in the words the gizmo uses.
+    std::optional<edit::ChainNodes> KeyableChain(const edit::EditSession& session,
+                                                 const edit::wem::NodeTree& tree, u32 tip,
+                                                 std::string* why) const;
+    /// A Chain press on @p tip, which stands at @p origin (render space), keyed
+    /// at @p when — the playhead for a marker, the dot's own time for a trail
+    /// key. False, and nothing begun, when it has no chain: the Chain tool
+    /// turns joints and never moves one, so there is nothing to fall back to.
+    bool BeginChainDrag(edit::EditSession& session, const edit::wem::NodeTree& tree, u32 tip,
+                        const Vector3f& origin, const edit::PoseTime& when, ImVec2 mouse);
 
     UiContext& ctx_;
     tools::CameraProjection camera_;
@@ -303,9 +316,10 @@ private:
     u32 trailNode_ = edit::wem::kInvalidNode;
     u32 trailMs_ = 0;
     Vector3f trailDelta_{0, 0, 0};
-    /// The chain being dragged, and its tip.
+    /// The chain being dragged, its tip, and the time it keys.
     edit::ChainNodes chain_;
     u32 chainTip_ = edit::wem::kInvalidNode;
+    edit::PoseTime chainWhen_;
     /// §10.4's ghost poses: each neighbouring key's frames for the selection's
     /// subtree, in document space, and whether it is before the playhead. The
     /// key is the trail's PLUS the playhead and the count, since the
@@ -349,8 +363,9 @@ private:
     // ---- One drag ----
     /// `Trail` is a key dot of a motion trail (§10.3), moved in the screen
     /// plane as `Screen` moves a marker, and keyed at the DOT's time.
-    /// `Chain` is §10.6's: a marker dragged with the Chain tool live, turning
-    /// the two nodes above it (`chain_`) to reach the pointer.
+    /// `Chain` is §10.6's: a marker or a trail key dragged with the Chain tool
+    /// live, turning the one or two nodes above it (`chain_`) to reach the
+    /// pointer.
     enum class Drag : u8 { None, Marquee, Gizmo, Screen, Trail, Chain };
     Drag drag_ = Drag::None;
     ImVec2 pressAt_{0, 0};

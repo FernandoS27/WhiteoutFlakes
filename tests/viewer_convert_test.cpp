@@ -25,6 +25,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <set>
@@ -209,6 +210,28 @@ TEST_CASE("an authored chain is written as it was made", "[convert][mips]") {
     CHECK(AlphaValues(encoded.bytes, 0) == std::set<u8>{255});
 }
 
+TEST_CASE("a classic BLP keeps the colour a map stores", "[convert]") {
+    // A bake is flagged sRGB so its mips filter in linear light. The BLP
+    // writer reads the flag as a request to store linear light, so 128 went
+    // out as 55 and a baked body came out a quarter darker in Warcraft III.
+    tx::Texture grey = tx::Texture::create2D(tx::PixelFormat::RGBA8, 8, 8, 1);
+    const std::span<u8> px = grey.mipData(0);
+    for (std::size_t i = 0; i < px.size(); i += 4) {
+        px[i] = px[i + 1] = px[i + 2] = 128;
+        px[i + 3] = 255;
+    }
+    grey.setSrgb(true);
+    const EncodedTexture encoded = EncodeClassicBlp(grey);
+    INFO(encoded.problem);
+    REQUIRE(static_cast<bool>(encoded));
+    const TextureDecode decoded = DecodeTexture(encoded.bytes, ".blp");
+    REQUIRE(decoded.texture.has_value());
+    const tx::Texture rgba = decoded.texture->copyAsFormat(tx::PixelFormat::RGBA8);
+    const std::span<const u8> out = rgba.mipData(0);
+    for (std::size_t c = 0; c < 3; ++c)
+        CHECK(std::abs(static_cast<int>(out[c]) - 128) <= 1);
+}
+
 TEST_CASE("a bake that declares no kind is named", "[convert][mips]") {
     const EncodedTexture encoded = EncodeBaked(BakedTexture::Declared(
         tx::Texture::create2D(tx::PixelFormat::RGBA8, 8, 8, 1), tx::PixelFormat::BC3));
@@ -241,6 +264,23 @@ TEST_CASE("a model is written by each exporter", "[convert][export]") {
         CHECK(fs::file_size(temp.path / "quad.mdx") > 0);
         // No provider: the one texture is named and counted, not written.
         CHECK(report.textures.failed == 1);
+    }
+    SECTION("mdx, classic") {
+        MdxExportRequest request;
+        request.subject = {&adapter, nullptr, temp.path / "quad.mdx", "quad"};
+        request.options.profile = wem::ProfileId::Wc3Classic;
+        const MdxExportReport report = ExportModelAsMdx(request);
+        INFO(report.error);
+        REQUIRE(report.ok);
+        mdx::Parser parser(mdx::Parser::UpgradeMode::PreserveOriginal);
+        const mdx::Model back = parser.parse(io::PathToUtf8(temp.path / "quad.mdx"));
+        CHECK(back.version == 800);
+        REQUIRE(back.geosets.size() == 1);
+        // The groups are the whole skin: v800 has no `SKIN`.
+        CHECK(back.geosets[0].matrixGroups == std::vector<u32>{1});
+        CHECK(back.geosets[0].skinData.empty());
+        REQUIRE(back.textures.size() == 1);
+        CHECK(back.textures[0].fileName.ends_with(".blp"));
     }
     SECTION("m3") {
         M3ExportRequest request;

@@ -25,6 +25,8 @@
 
 #include <imgui.h>
 
+#include <array>
+#include <optional>
 #include <span>
 #include <string>
 #include <vector>
@@ -165,6 +167,21 @@ public:
     bool WeightGestureOpen() const {
         return weightGesture_;
     }
+    /// The bone the open gesture is dragging, or `kInvalidNode`. Its row stays
+    /// in the table while the gesture is open: a drag to 0 empties the bone,
+    /// and a row that vanished under the pointer would never report its release.
+    u32 WeightGestureBone() const {
+        return weightGesture_ ? weightBone_ : ::whiteout::models::wem::kInvalidNode;
+    }
+
+    /// End whatever this workspace holds uncommitted -- the envelope preview,
+    /// an open weight gesture -- before the journal steps: an undo taken with a
+    /// preview live would be restored over by the preview's cancel.
+    void SettleLive();
+
+    /// The colour the weight views give @p node: the renderer's slot table is
+    /// coloured by ITS node numbering, so the panel's swatches must be too.
+    u32 WeightColourOf(u32 node) const;
 
     /// What the last command reported, for the status line (§5.4).
     const wem::skinning::SkinResult& LastResult() const {
@@ -446,16 +463,38 @@ private:
     /// The heavy run that is out, and how the last one ended (§8.1).
     bool generating_ = false;
     GenerateStatus generateStatus_;
-    /// Write a finished run back, on the host thread. @p owner is the session
-    /// the job was taken from: a run that finishes in another document, or
-    /// after an undo, writes nothing.
-    void FinishGenerate(const edit::SkinGenerateJob& job, const edit::EditSession* owner,
-                        bool ok, bool cancelled);
+    /// Write a finished run back, on the host thread. @p owner is the serial of
+    /// the session the job was taken from and @p generation its generation
+    /// then: a run that finishes in another document, or after anything wrote
+    /// that document meanwhile -- an undo, or a live write -- writes nothing.
+    void FinishGenerate(const edit::SkinGenerateJob& job, u64 owner, u32 generation, bool ok,
+                        bool cancelled);
     /// The weight slider's gesture: what was there before its first write, and
     /// the meshes it has written, so the release sends only those.
     edit::SkinCapture weightCapture_;
     std::vector<u32> weightMeshes_;
     bool weightGesture_ = false;
+    /// Whose gesture it is, and the bone it drags.
+    u64 weightSerial_ = 0;
+    u32 weightBone_ = ::whiteout::models::wem::kInvalidNode;
+
+    // ---- Per document ----
+    /// The session the per-document state above and below belongs to. Two
+    /// documents both in Skin share this overlay, and every cache here is keyed
+    /// on counters each session starts at zero: a tab switch starts them over.
+    u64 sessionSerial_ = 0;
+    /// The whole model's live skin is re-sent once after a switch: the actor
+    /// may wear weights a preview or an undo left on it.
+    bool resendAll_ = false;
+    /// The tool last frame: the envelope preview lives while Envelopes is up.
+    edit::SkinTool lastTool_ = edit::SkinTool::Select;
+    /// The session by its serial, or null once it is gone.
+    edit::EditSession* SessionOf(u64 serial) const;
+    /// Settle the old document's live state and start this one's over.
+    void SwitchSession(edit::EditSession* session);
+    /// The envelope preview ends before any other write: its capture is the
+    /// whole model, and a cancel after another write would restore over it.
+    void SettleEnvelopePreview();
 
     // ---- The pose ----
     /// Every node's posed frame and skin matrix, hand moves included.
@@ -473,6 +512,12 @@ private:
     edit::NodeSolveFrame poseFrame_;
     bool posing_ = false;
     bool poseMoved_ = false;
+    /// Esc during a Pose drag put the bone back; the gizmo is still held until
+    /// the release, and nothing it reports until then is applied (§2.4).
+    bool poseCancelled_ = false;
+    /// What `pose_.written` was built from: it is the written skin, not the
+    /// pose, so it is rebuilt when that moves and not per posed frame.
+    u64 writtenPoseKey_ = ~0ull;
     /// New Part, waiting for the click that gives it a hinge (§9.2).
     bool newPart_ = false;
 
@@ -517,6 +562,18 @@ private:
     u8 envelopeHandle_ = 0;
     /// What the envelope was when the drag began, for Esc (§2.4).
     wem::Envelope envelopeBefore_;
+    /// The bone's saved setup at the press: the release commits it against
+    /// what the drag wrote, and Esc puts back exactly it -- no envelope saved
+    /// included.
+    edit::SkinSetupCapture envelopeSetup_;
+    std::optional<wem::Envelope> envelopeSaved_;
+    /// The preview's session, so a cancel restores into the document the
+    /// capture was taken from.
+    u64 previewSerial_ = 0;
+    /// The measured default the panel and the tool both ask for each frame: a
+    /// walk over every point of every mesh, keyed on what it reads.
+    mutable wem::Envelope measured_;
+    mutable std::array<u64, 5> measuredKey_{};
     /// The stress test's last measured sample, so one moment is measured once
     /// however many frames it is on screen.
     i32 stressSample_ = -1;

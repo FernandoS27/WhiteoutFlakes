@@ -146,8 +146,11 @@ bool SkinCast::Update(const wem::Model& model, std::span<const u8> pickable, con
         }
         const wem::Mesh& mesh = model.meshes[m];
         SkinMeshCast& out = meshes_[m];
+        const usize before = out.posed.size();
         out.posed = PosedPositions(mesh, pose, m);
-        if (rebuild) {
+        // A mesh whose vertex count moved is another mesh, whatever the keys
+        // say: a refit would keep the old triangles over the new positions.
+        if (rebuild || out.posed.size() != before || out.triangleVertex.empty()) {
             out.triangleFace.clear();
             out.triangleVertex.clear();
             FanFaces(mesh, static_cast<u32>(out.posed.size()), out.triangleFace,
@@ -186,9 +189,13 @@ SkinHit PickSkin(const wem::Model& model, const SkinCast& cast,
         if (!hit.hit() || hit.distance >= best.distance)
             continue;
         const u32 triangle = hit.triangle;
+        if (triangle * 3 + 2 >= mesh.triangleVertex.size())
+            continue;
         const u32 a = mesh.triangleVertex[triangle * 3 + 0];
         const u32 b = mesh.triangleVertex[triangle * 3 + 1];
         const u32 c = mesh.triangleVertex[triangle * 3 + 2];
+        if (a >= mesh.posed.size() || b >= mesh.posed.size() || c >= mesh.posed.size())
+            continue;
         const f32 w[3] = {1.0f - hit.u - hit.v, hit.u, hit.v};
         const u32 corners[3] = {a, b, c};
         // The nearest corner of the triangle IS the nearest point of the face:
@@ -251,7 +258,7 @@ std::vector<u32> PointsOfHit(const wem::Model& model, const skinning::PointTable
 }
 
 bool PointVisible(const SkinCast& cast, const skinning::PointTable& points, u32 mesh, u32 point,
-                  const Vector3f& eye) {
+                  const Vector3f& eye, f32 from) {
     if (!cast.Ready(mesh))
         return true;
     const SkinMeshCast& posed = cast.Of(mesh);
@@ -270,7 +277,20 @@ bool PointVisible(const SkinCast& cast, const skinning::PointTable& points, u32 
     // Stop a hair short of the point itself, so the faces AROUND it — which all
     // contain it — do not occlude it.
     const f32 tMax = 1.0f - 1e-3f;
-    const geom::RayHit hit = posed.bvh.raycast(eye, ray, 1e-4f, tMax);
+    const f32 tMin = std::max(from, 1e-4f);
+    if (tMin >= tMax)
+        return false; // the point itself is in front of the near plane: clipped
+    // Any OTHER mesh in front hides it too (§3.3: "any face that does not
+    // contain it"): a Warcraft III import is a mesh per geoset, and a marquee
+    // over the shield must not catch the torso behind it. A mesh that is not
+    // pickable -- hidden -- is not drawn, and hides nothing.
+    for (u32 other = 0; other < cast.MeshCount(); ++other) {
+        if (other == mesh || !cast.Ready(other))
+            continue;
+        if (cast.Of(other).bvh.raycast(eye, ray, tMin, tMax).hit())
+            return false;
+    }
+    const geom::RayHit hit = posed.bvh.raycast(eye, ray, tMin, tMax);
     if (!hit.hit())
         return true;
     // A face that contains a member of the point is the point's own surface.
@@ -318,8 +338,22 @@ std::vector<SkinRegionPick> PickSkinInPolygon(const wem::Model& model, const Ski
             }
             if (!in)
                 continue;
-            if (visibleOnly && !PointVisible(cast, table, m, p, eye))
-                continue;
+            if (visibleOnly) {
+                // Where eye-to-point crosses the near plane (clip z = 0, the
+                // plane `ScreenToRay` starts a pick on): clip coordinates are
+                // linear along the segment, so the crossing is one division.
+                f32 from = 1e-4f;
+                const std::span<const u32> members = table.membersOf(p);
+                if (!members.empty() && members.front() < posed.posed.size()) {
+                    const Vector3f& at = posed.posed[members.front()];
+                    const f32 zAt = at.x * c[0][2] + at.y * c[1][2] + at.z * c[2][2] + c[3][2];
+                    const f32 zEye = eye.x * c[0][2] + eye.y * c[1][2] + eye.z * c[2][2] + c[3][2];
+                    if (zAt - zEye > 1e-12f)
+                        from = -zEye / (zAt - zEye);
+                }
+                if (!PointVisible(cast, table, m, p, eye, from))
+                    continue;
+            }
             inside.push_back(p);
         }
         if (inside.empty())

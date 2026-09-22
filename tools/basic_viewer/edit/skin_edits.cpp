@@ -124,6 +124,7 @@ SkinCapture CaptureSkinVertices(const wem::Model& model, u32 mesh,
 
     SkinCapture::MeshEntry entry;
     entry.mesh = mesh;
+    entry.unskinned = source.skin.offsets.empty();
     entry.vertices.assign(vertices.begin(), vertices.end());
     std::sort(entry.vertices.begin(), entry.vertices.end());
     entry.vertices.erase(std::unique(entry.vertices.begin(), entry.vertices.end()),
@@ -162,6 +163,17 @@ SkinEdit MakeSkinEdit(const wem::Model& model, SkinCapture capture) {
             SkinMeshChange change;
             change.mesh = entry.mesh;
             change.beforeWhole = std::move(entry.whole);
+            change.afterWhole = mesh.skin;
+            edit.meshes.push_back(std::move(change));
+            continue;
+        }
+
+        if (entry.unskinned) {
+            if (mesh.skin.offsets.empty())
+                continue;
+            SkinMeshChange change;
+            change.mesh = entry.mesh;
+            change.beforeWhole = geom::SkinBinding{};
             change.afterWhole = mesh.skin;
             edit.meshes.push_back(std::move(change));
             continue;
@@ -451,17 +463,44 @@ SkinEdit QuantizeToClassic(wem::Model& model, const SkinSelection& picks,
             continue;
         wem::Mesh& mesh = model.meshes[m];
         for (const u32 point : scope) {
-            for (const u32 vertex : points[m].membersOf(point)) {
-                const std::span<const wem::WrittenInfluence> written =
-                    WrittenOf(classic[m], vertex);
-                if (written.empty())
-                    continue; // A vertex the file binds to nothing keeps what it has.
-                std::vector<geom::Influence> flat;
-                flat.reserve(written.size());
-                for (const wem::WrittenInfluence& one : written)
-                    flat.push_back({one.node, one.weight});
-                WriteVertexInfluences(mesh, vertex, flat);
+            // A locked point is never written (§6.2).
+            if (skinning::PointLocked(mesh, points[m], point))
+                continue;
+            // The point's group, from the first member the file holds: repair
+            // twins share a merge group and the geoset keeps one of them, and
+            // every member of a point is written the same (§3.2).
+            const std::span<const u32> members = points[m].membersOf(point);
+            std::span<const wem::WrittenInfluence> written;
+            for (const u32 vertex : members) {
+                written = WrittenOf(classic[m], vertex);
+                if (!written.empty())
+                    break;
             }
+            if (written.empty() || members.empty())
+                continue; // A point the file binds to nothing keeps what it has.
+            std::vector<geom::Influence> flat;
+            flat.reserve(written.size());
+            for (const wem::WrittenInfluence& one : written)
+                flat.push_back({one.node, one.weight});
+            // A locked bone's weight never moves either: a group that would
+            // move one leaves the point as it is.
+            const std::vector<geom::Influence> now = InfluencesOf(mesh, members.front());
+            bool movesLock = false;
+            for (u32 node = 0; node < model.nodes.size() && !movesLock; ++node) {
+                if (!model.nodes.nodes[node].skin.locked)
+                    continue;
+                f32 was = 0.0f;
+                f32 will = 0.0f;
+                for (const geom::Influence& one : now)
+                    was += one.bone == node ? one.weight : 0.0f;
+                for (const geom::Influence& one : flat)
+                    will += one.bone == node ? one.weight : 0.0f;
+                movesLock = std::abs(was - will) > 1e-4f;
+            }
+            if (movesLock)
+                continue;
+            for (const u32 vertex : members)
+                WriteVertexInfluences(mesh, vertex, flat);
         }
     }
     return MakeSkinEdit(model, std::move(capture));
@@ -1025,6 +1064,7 @@ void CapturePoints(SkinCapture& capture, const wem::Model& model, u32 mesh,
     if (entry == nullptr) {
         SkinCapture::MeshEntry made;
         made.mesh = mesh;
+        made.unskinned = model.meshes[mesh].skin.offsets.empty();
         capture.meshes.push_back(std::move(made));
         entry = &capture.meshes.back();
     }
@@ -1128,6 +1168,10 @@ void RestoreSkin(wem::Model& model, const SkinCapture& capture) {
             mesh.skin = *entry.whole;
             continue;
         }
+        if (entry.unskinned) {
+            mesh.skin = geom::SkinBinding{};
+            continue;
+        }
         std::vector<SkinVertexChange> changes;
         changes.reserve(entry.vertices.size());
         for (std::size_t i = 0; i < entry.vertices.size() && i < entry.before.size(); ++i) {
@@ -1145,6 +1189,9 @@ void RestoreSkin(wem::Model& model, const SkinCapture& capture) {
 SkinClipboard CopySkin(const wem::Model& model, const SkinSelection& picks,
                        std::span<const skinning::PointTable> points, bool wholeSelection) {
     SkinClipboard clip;
+    clip.names.reserve(model.nodes.size());
+    for (const wem::Node& node : model.nodes.nodes)
+        clip.names.push_back(node.name);
     const auto takePoint = [&](u32 mesh, u32 point) {
         const skinning::PointTable& table = points[mesh];
         const std::span<const u32> members = table.membersOf(point);
@@ -1183,19 +1230,57 @@ SkinClipboard CopySkin(const wem::Model& model, const SkinSelection& picks,
     return clip;
 }
 
+namespace {
+
+/// @p weights with each bone found by its name in @p model (the same index
+/// first, so a rig with two joints of one name keeps the one it had). A bone
+/// the model has no Bone of that name for is dropped, and `Assign` spreads what
+/// is left over the unlocked share.
+std::vector<geom::Influence> Resolved(const wem::Model& model, const SkinClipboard& clipboard,
+                                      std::span<const geom::Influence> weights) {
+    std::vector<geom::Influence> out;
+    out.reserve(weights.size());
+    const auto isBone = [&model](u32 node) {
+        return node < model.nodes.size() && model.nodes.nodes[node].kind == wem::NodeKind::Bone;
+    };
+    for (const geom::Influence& influence : weights) {
+        u32 bone = wem::kInvalidNode;
+        if (clipboard.names.empty()) {
+            bone = influence.bone;
+        } else if (influence.bone < clipboard.names.size()) {
+            const std::string& name = clipboard.names[influence.bone];
+            if (isBone(influence.bone) && model.nodes.nodes[influence.bone].name == name) {
+                bone = influence.bone;
+            } else {
+                for (u32 node = 0; node < model.nodes.size(); ++node) {
+                    if (isBone(node) && model.nodes.nodes[node].name == name) {
+                        bone = node;
+                        break;
+                    }
+                }
+            }
+        }
+        if (isBone(bone))
+            out.push_back({bone, influence.weight});
+    }
+    return out;
+}
+
+} // namespace
+
 SkinRun PasteSkin(wem::Model& model, const SkinSelection& picks,
                   std::span<const skinning::PointTable> points, const SkinClipboard& clipboard) {
     SkinRun run;
     if (clipboard.empty() || picks.Empty())
         return run;
+    const std::vector<geom::Influence> first = Resolved(model, clipboard, clipboard.weights.front());
     SkinCapture capture;
     for (u32 mesh = 0; mesh < model.meshes.size() && mesh < points.size(); ++mesh) {
         const std::vector<u32> scope = ScopeOf(picks, mesh, points);
         if (scope.empty())
             continue;
         CapturePoints(capture, model, mesh, points[mesh], scope);
-        const skinning::PointWeights given =
-            RepeatedWeights(clipboard.weights.front(), scope.size());
+        const skinning::PointWeights given = RepeatedWeights(first, scope.size());
         skinning::SkinScope span;
         span.points = scope;
         run.result +=
@@ -1231,7 +1316,7 @@ SkinRun PasteNearestSkin(wem::Model& model, const SkinSelection& picks,
                     best = i;
                 }
             }
-            given.add(clipboard.weights[best]);
+            given.add(Resolved(model, clipboard, clipboard.weights[best]));
         }
         skinning::SkinScope span;
         span.points = scope;

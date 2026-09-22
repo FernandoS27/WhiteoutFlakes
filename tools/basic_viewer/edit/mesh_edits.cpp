@@ -5,6 +5,7 @@
 #include <whiteout/models/wem/meshes/remove.h>
 #include <whiteout/models/wem/nodes/emitters.h>
 #include <whiteout/models/wem/reflect_bytes.h>
+#include <whiteout/models/wem/skinning/quantize.h>
 
 #include <algorithm>
 #include <optional>
@@ -310,21 +311,35 @@ MergeCheck CanMerge(const wem::Document& document, u32 model, const IndexSelecti
     if (said.countOf(wem::DiagCode::BonePaletteLimit) != 0) {
         // The counts the sentence names, off the merged skin.
         std::set<u32> bones;
-        std::set<std::vector<u32>> sets;
         for (u32 v = 0; v < merged.skin.vertexCount(); ++v) {
-            std::vector<u32> set;
             for (const wem::geom::Influence& influence : merged.skin.forVertex(v)) {
-                if (influence.weight <= 0.0f)
-                    continue;
-                bones.insert(influence.bone);
-                set.push_back(influence.bone);
+                if (influence.weight > 0.0f)
+                    bones.insert(influence.bone);
             }
-            std::sort(set.begin(), set.end());
-            sets.insert(std::move(set));
         }
-        const bool groups = targetVersion <= 800 && sets.size() > 256;
-        check.refusal = groups ? MergeRefusal::Groups : MergeRefusal::Palette;
-        check.count = static_cast<i32>(groups ? sets.size() : bones.size());
+        if (targetVersion <= 800) {
+            // The classic limit is on the QUANTIZER's groups, which is what the
+            // export warned about: one raw set can snap to several groups and
+            // several to one, so the raw sets can be at or under 256 while the
+            // groups are past it (§12.2).
+            std::vector<std::vector<wem::geom::Influence>> vertices(merged.skin.vertexCount());
+            for (u32 v = 0; v < merged.skin.vertexCount(); ++v) {
+                const std::span<const wem::geom::Influence> held = merged.skin.forVertex(v);
+                vertices[v].assign(held.begin(), held.end());
+            }
+            wem::skinning::ClassicLimits unlimited;
+            unlimited.maxBones = wem::Profile(wem::ProfileId::Wc3Classic).maxBoneInfluences;
+            unlimited.maxGroups = ~0u;
+            const std::span<const u16> pins =
+                merged.attributes.get<u16>(wem::geom::names::kClassicBones, wem::geom::Domain::Vertex);
+            const wem::skinning::ClassicSkin classic =
+                wem::skinning::QuantizeClassic(vertices, pins, unlimited);
+            check.refusal = MergeRefusal::Groups;
+            check.count = static_cast<i32>(classic.groups.size());
+            return check;
+        }
+        check.refusal = MergeRefusal::Palette;
+        check.count = static_cast<i32>(bones.size());
         return check;
     }
     return check;

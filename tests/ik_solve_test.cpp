@@ -1,6 +1,6 @@
 // ============================================================================
-// G-A4 — the Chain tool's two-bone solve (EDIT_MODE_READABILITY_DESIGN.md
-// §10.6).
+// G-A4 — the Chain tool's two-bone solve, and its chain of one
+// (EDIT_MODE_READABILITY_DESIGN.md §10.6).
 //
 // Three points and a target in, two turns out. What it owes the user, in the
 // order a drag meets them: a target it can reach is reached; one it cannot
@@ -111,4 +111,24 @@ TEST_CASE("a chain with no length refuses", "[ik]") {
         edit::SolveTwoBone(Vector3f{0, 0, 0}, Vector3f{1, 0, 0}, Vector3f{2, 0, 0}, Vector3f{1, 1, 0});
     REQUIRE(straight.ok);
     CHECK(Gap(straight.tip, Vector3f{1, 1, 0}) < kEps);
+}
+
+TEST_CASE("a chain of one points the tip at the target and never stretches it", "[ik]") {
+    // The chain the Chain tool falls back to when the grandparent branches: the
+    // parent turns, and the tip stays one bone's length from it whether the
+    // target is nearer, further or somewhere else entirely.
+    const Vector3f pivot{1, 2, 3};
+    const Vector3f tip{1, 2, 7};
+    for (const Vector3f target : {Vector3f{5, 2, 3}, Vector3f{1, 2.5f, 3.2f}, Vector3f{-40, 9, 3},
+                                  Vector3f{1, 2, -1}}) {
+        const edit::OneBoneSolve aim = edit::SolveOneBone(pivot, tip, target);
+        REQUIRE(aim.ok);
+        const Vector3f turned = pivot + edit::Rotate(aim.delta, tip - pivot);
+        CHECK(Gap(turned, aim.tip) < kEps);
+        CHECK(std::abs(Gap(turned, pivot) - Gap(tip, pivot)) < kEps);
+        CHECK(Gap((turned - pivot).normalized(), (target - pivot).normalized()) < 1e-3f);
+    }
+    // No direction to turn from, or to.
+    CHECK_FALSE(edit::SolveOneBone(pivot, pivot, Vector3f{0, 0, 0}).ok);
+    CHECK_FALSE(edit::SolveOneBone(pivot, tip, pivot).ok);
 }

@@ -83,4 +83,16 @@ TwoBoneSolve SolveTwoBone(const Vector3f& root, const Vector3f& mid, const Vecto
     return solve;
 }
 
+OneBoneSolve SolveOneBone(const Vector3f& pivot, const Vector3f& tip, const Vector3f& target) {
+    OneBoneSolve solve;
+    const Vector3f bone = tip - pivot;
+    const Vector3f toward = target - pivot;
+    if (bone.length() < kTiny || toward.length() < kTiny)
+        return solve;
+    solve.delta = Between(bone, toward);
+    solve.tip = pivot + toward.normalized() * bone.length();
+    solve.ok = true;
+    return solve;
+}
+
 } // namespace whiteout::flakes::edit

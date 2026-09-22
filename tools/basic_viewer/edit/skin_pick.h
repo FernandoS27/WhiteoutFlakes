@@ -136,9 +136,12 @@ std::vector<u32> PointsOfHit(const wem::Model& model, const wem::skinning::Point
                              const SkinHit& hit, SkinPickMode mode);
 
 /// Whether @p point of @p mesh is reached by the eye before any face that does
-/// not contain it (§3.3), cast against the BVH. @p eye is in document space.
+/// not contain it (§3.3), cast against the BVH of every ready mesh. @p eye is in
+/// document space. @p from is where along eye-to-point the ray starts, as a
+/// fraction: the near plane's crossing, since what lies between the eye and it
+/// is clipped away and hides nothing on screen.
 bool PointVisible(const SkinCast& cast, const wem::skinning::PointTable& points, u32 mesh,
-                  u32 point, const Vector3f& eye);
+                  u32 point, const Vector3f& eye, f32 from = 1e-4f);
 
 /// One mesh's share of a region pick.
 struct SkinRegionPick {

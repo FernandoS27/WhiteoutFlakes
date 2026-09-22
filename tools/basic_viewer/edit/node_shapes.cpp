@@ -1,5 +1,7 @@
 #include "edit/node_shapes.h"
 
+#include "edit/node_limbs.h"
+
 #include <algorithm>
 #include <cmath>
 #include <optional>
@@ -687,20 +689,32 @@ void BuildNodeShapes(const wem::NodeTree& tree, std::span<const NodeShapeFrame> 
             here.frozen || (view.detail == NodeDetail::Focused &&
                             here.emphasis == NodeEmphasis::Rest);
 
-        // The link belongs to the CHILD, which is what makes clicking a bone's
-        // body select the bone rather than the one it hangs off (§7).
+        // Every segment has ONE owner, whose ink it wears and whose click it
+        // is (node_limbs.h): a bone with one limb child owns the body out to
+        // it, as 3ds Max draws a bone, so a selected forearm lights the
+        // forearm and not the end of the upper arm. Any other segment belongs
+        // to its CHILD, which is what makes clicking a link select the node it
+        // leads to rather than the one it hangs off (§7). This node draws its
+        // own body here, and the segment in from its parent below when that
+        // one is its own.
+        const auto bone = [&](const Vector3f& from, const Vector3f& to) {
+            Octahedron(pen, from, to, unit);
+            // Where the bone starts and where it ends, which the fin alone does
+            // not say: four faces taper to a point at each end and the eye
+            // reads the taper, not the vertex (§1). A cross at each end is the
+            // cheapest mark that says "here, exactly".
+            EndCross(pen, from, to, unit);
+        };
+        if (const u32 child = BodyChildOf(tree, i); child < count && frames[child].visible)
+            bone(OriginOf(here.frame), OriginOf(frames[child].frame));
+        const NodeSegment segment = SegmentOf(tree, i);
         const u32 parent = node.parent;
-        const bool linked = parent < count && frames[parent].visible;
+        const bool linked = parent < count && frames[parent].visible && segment.owner == i;
         if (linked) {
             const Vector3f from = OriginOf(frames[parent].frame);
             const Vector3f to = OriginOf(here.frame);
-            if (node.kind == wem::NodeKind::Bone) {
-                Octahedron(pen, from, to, unit);
-                // Where the bone starts and where it ends, which the fin alone
-                // does not say: four faces taper to a point at each end and the
-                // eye reads the taper, not the vertex (§1). A cross at each end
-                // is the cheapest mark that says "here, exactly".
-                EndCross(pen, from, to, unit);
+            if (segment.body) {
+                bone(from, to);
             } else {
                 // The link takes the CHILD's tier (§8.2): a hanging line drawn
                 // at full weight from a dimmed helper is a line the eye follows

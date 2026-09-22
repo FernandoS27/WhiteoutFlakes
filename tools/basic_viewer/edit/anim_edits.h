@@ -213,8 +213,10 @@ struct ClipRemoveEdit {
     /// back to rest (EDIT_MODE_SKIN_DESIGN.md §11.5, C12). Captured whole, as
     /// the sets are, because the list is short and a field-by-field diff of it
     /// would be more code than the list.
-    std::vector<wem::TestPose> posesBefore;
-    std::vector<wem::TestPose> posesAfter;
+    /// One list per model of the document: the clips are the document's, so a
+    /// removal renumbers every model's poses past it, not only the edited one's.
+    std::vector<std::vector<wem::TestPose>> posesBefore;
+    std::vector<std::vector<wem::TestPose>> posesAfter;
     bool empty() const {
         return index == wem::kInvalidIndex;
     }

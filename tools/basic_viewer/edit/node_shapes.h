@@ -149,10 +149,15 @@ u32 NodeStateColorRgba(const wem::Node& node, NodeEmphasis emphasis, bool select
 /// whether it lands in two of them — and nothing else about the view;
 /// the kind filter has already been applied to `frames[i].visible`.
 ///
+/// A segment is drawn once, for its owner (`SegmentOf`, node_limbs.h): a bone
+/// with one limb child owns the body out to it, and every other segment is its
+/// child's.
+///
 /// @p edges, when given, receives every body line again, tagged with its node.
-/// A bone's fin is left out: the link test already covers it at the width it is
-/// drawn (`BoneFinWidth`), and a second, differently-shaped hit area for the
-/// same pixels would only make the two disagree at the edges. So is a camera's
+/// A bone's fin is left out: the link test already covers it, as the same
+/// owner and at the width it is drawn (`BoneFinWidth`), and a second,
+/// differently-shaped hit area for the same pixels would only make the two
+/// disagree at the edges. So is a camera's
 /// frustum: it spans half the view, and a click anywhere in it would take the
 /// camera instead of whatever the user was aiming at.
 void BuildNodeShapes(const wem::NodeTree& tree, std::span<const NodeShapeFrame> frames,

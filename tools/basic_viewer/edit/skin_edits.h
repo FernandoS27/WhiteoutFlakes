@@ -94,6 +94,9 @@ struct SkinCapture {
         std::vector<std::vector<wem::geom::Influence>> before;
         /// The binding before, for a generator (§8.1).
         std::optional<wem::geom::SkinBinding> whole;
+        /// The mesh had no binding at all. The first write makes one for every
+        /// vertex, and the way back is no binding, not one of empty vertices.
+        bool unskinned = false;
     };
     std::vector<MeshEntry> meshes;
 
@@ -441,6 +444,10 @@ void RestoreSkin(wem::Model& model, const SkinCapture& capture);
 struct SkinClipboard {
     std::vector<Vector3f> at;
     std::vector<std::vector<wem::geom::Influence>> weights;
+    /// The copied model's node names, by index. A paste resolves every bone by
+    /// its NAME: a node index means another bone after a removal, and another
+    /// model's bone in another document, while a name means the same joint.
+    std::vector<std::string> names;
 
     bool empty() const {
         return weights.empty();

@@ -159,6 +159,12 @@ struct DocumentState {
     /// document node reaches the renderer through this and the adapter's
     /// `ObjectIdToNodeIndex`. Filled and dropped with `geosetVertices`.
     std::vector<u32> nodeObjectId;
+    /// The session's node `Numbering()` when the map above was made: after an
+    /// undone removal the document's indices are not the map's (§11.6).
+    u32 nodeObjectIdNumbering = 0;
+    /// What the actor was last built with for Written as ▸ Classic (§12.6): a
+    /// toggle, or leaving the workspace with it on, rebuilds when it differs.
+    std::optional<::whiteout::models::wem::ProfileId> builtSkinAs;
 
     /// The interchange document this tab was opened from and the profile it was
     /// picked at, kept because §1.1's predicate asks the document rather than

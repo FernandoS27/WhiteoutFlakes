@@ -477,3 +477,38 @@ TEST_CASE("a refresh re-exports the mesh that moved and no other", "[skin_view]"
     CHECK_FALSE(other.classic);
     CHECK(skins.classic);
 }
+
+// ---- Found by the review of 2026-09-22 ----------------------------------------
+
+TEST_CASE("a vertex the file binds by its fallback is still unskinned", "[skin_view]") {
+    // Both encodings name a bone for every vertex of a skinned geoset, so a
+    // vertex that binds nothing is written to the first bound vertex's bone --
+    // and the file then "holds" it, which read as skinned.
+    wem::Document document = Import(MakeMdx({Quad(0)}, /*bones=*/2));
+    wem::Mesh& mesh = document.models[0].meshes[0];
+    SetVertex(mesh, 0, {});
+    const std::vector<skinning::PointTable> tables = TablesOf(document.models[0]);
+    for (const wem::ProfileId profile : {wem::ProfileId::Wc3Classic, wem::ProfileId::Wc3Reforged}) {
+        CAPTURE(static_cast<u32>(profile));
+        const edit::WrittenSkins written = edit::ReadWrittenSkins(document, 0, profile);
+        const edit::SkinProblems problems =
+            edit::FindSkinProblems(document.models[0], profile, written, tables);
+        CHECK((problems.meshes[0][0] & edit::kSkinProblemUnskinned) != 0);
+        CHECK((problems.meshes[0][1] & edit::kSkinProblemUnskinned) == 0);
+    }
+}
+
+TEST_CASE("a node change moves the written fingerprint", "[skin_view]") {
+    // `writtenSkin` reads the skeleton -- the fold walks the parents, and the
+    // kind decides what the file writes -- so a Nodes edit, or its undo, has to
+    // move the fingerprint even though no weight changed.
+    wem::Document document = Import(MakeMdx({Quad(0.0f, 0), Quad(10.0f, 1)}, 2));
+    edit::WrittenSkins skins;
+    edit::RefreshWrittenSkins(skins, document, 0, wem::ProfileId::Wc3Reforged, std::nullopt);
+    const u64 before = skins.prints[0];
+    wem::Node& bone = document.models[0].nodes.nodes[1];
+    bone.kind = wem::NodeKind::Helper;
+    bone.resetPayloadForKind();
+    edit::RefreshWrittenSkins(skins, document, 0, wem::ProfileId::Wc3Reforged, std::nullopt);
+    CHECK(skins.prints[0] != before);
+}

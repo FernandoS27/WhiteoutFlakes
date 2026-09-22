@@ -171,6 +171,15 @@ TEST_CASE("Expand Chain walks up an unbranched run and stops at a branch", "[com
     CHECK(Selected(arm) == std::vector<u32>{6, 7});
     edit::ExpandChain(tree, view, arm);
     CHECK(Selected(arm) == std::vector<u32>{6, 7});
+
+    // What RIDES a joint does not branch it (edit/node_limbs.h): an attachment
+    // point on the arm goes where the arm goes, and is no second way up.
+    wem::NodeTree carried = BuildTree();
+    carried.add(MakeNode("Hand Ref", 6, wem::NodeKind::Attachment)); // 10
+    edit::NodeSelection hand;
+    hand.Set(7);
+    edit::ExpandChain(carried, view, hand);
+    CHECK(Selected(hand) == std::vector<u32>{6, 7});
 }
 
 TEST_CASE("Expand Chain does not pick up a hidden or frozen parent", "[commands]") {

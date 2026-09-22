@@ -141,6 +141,9 @@ struct MeshOverlayActorState {
         u64 revision = 0;
         gfx::BufferHandle slots = gfx::BufferHandle::Invalid; ///< The t18 table.
         u64 slotRevision = 0;
+        /// And the view's bone it was written for: a sum of the two would take
+        /// (R, n) and (R + k, n - k) for the same table.
+        i32 slotNode = -2;
         core::MeshOverlayLayout layout;
         bool markedFaces = false;
     };

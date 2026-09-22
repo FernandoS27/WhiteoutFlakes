@@ -1,5 +1,7 @@
 #include "edit/edit_step.h"
 
+#include <algorithm>
+
 namespace whiteout::flakes::edit {
 
 namespace {
@@ -199,8 +201,19 @@ std::vector<u32> SkinMeshesOf(const EditStep& edit) {
                           [](const MeshMergeEdit&) { return std::vector<u32>{}; },
                           [](const SkinEdit& skin) { return MeshesOf(skin); },
                           // The saved setup holds locks, envelopes, joints and
-                          // test poses -- none of them a weight.
-                          [](const SkinSetupEdit&) { return std::vector<u32>{}; },
+                          // test poses -- none of them a weight. A classic PIN is
+                          // not a weight either, but it moves the classic file's
+                          // groups, which Written as ▸ Classic sends (§12.6).
+                          [](const SkinSetupEdit& setup) {
+                              std::vector<u32> meshes;
+                              for (const SkinLayerChange& layer : setup.layers)
+                                  if (layer.layer == wem::geom::names::kClassicBones)
+                                      meshes.push_back(layer.mesh);
+                              std::sort(meshes.begin(), meshes.end());
+                              meshes.erase(std::unique(meshes.begin(), meshes.end()),
+                                           meshes.end());
+                              return meshes;
+                          },
                           [](const NewPartEdit& part) { return MeshesOf(part.skin); },
                           [](const ProfileEdit&) { return std::vector<u32>{}; },
                       },

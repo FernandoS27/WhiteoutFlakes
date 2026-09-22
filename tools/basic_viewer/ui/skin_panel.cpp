@@ -19,6 +19,7 @@
 #include <whiteout/models/wem/model.h>
 #include <whiteout/models/wem/skinning/generate.h>
 
+#include <algorithm>
 #include <string>
 #include <vector>
 
@@ -37,9 +38,10 @@ const char* T(const char* key) {
     return i18n::tr(key);
 }
 
-/// `WeightColour`'s packed r | g<<8 | b<<16 as ImGui reads a colour.
-ImU32 SwatchOf(i32 node) {
-    const u32 packed = core::WeightColour(node);
+/// A packed `WeightColour`, r | g<<8 | b<<16, as ImGui reads a colour. The
+/// colour is the overlay's (`SkinOverlay::WeightColourOf`): the views colour a
+/// bone by the RENDERER's numbering, which is not the document's.
+ImU32 SwatchOf(u32 packed) {
     return IM_COL32(packed & 0xFFu, (packed >> 8) & 0xFFu, (packed >> 16) & 0xFFu, 255);
 }
 
@@ -127,7 +129,7 @@ void SkinPanel::BuildBones() {
             const f32 pad = (ImGui::GetTextLineHeight() - side) * 0.5f;
             ImGui::GetWindowDrawList()->AddRectFilled(
                 ImVec2(at.x, at.y + pad), ImVec2(at.x + side, at.y + pad + side),
-                SwatchOf(static_cast<i32>(n)), 2.0f);
+                SwatchOf(overlay_.WeightColourOf(n)), 2.0f);
             ImGui::Dummy(ImVec2(side + ImGui::GetStyle().ItemInnerSpacing.x, 0.0f));
             ImGui::SameLine();
             const bool primary = session->PrimaryBone() == n;
@@ -194,8 +196,18 @@ void SkinPanel::BuildWeights() {
     scope.op = edit::SkinOp::Set;
     const u32 writable = edit::WritableSkinPoints(model, picks, points, scope);
 
-    const std::vector<edit::SkinWeightRow> rows =
+    std::vector<edit::SkinWeightRow> rows =
         edit::SkinWeightRows(model, picks, overlay_.Frame().written, points);
+    // The bone an open drag holds keeps its row even at 0: the drag empties it,
+    // and a row that vanished under the pointer would never report its release.
+    const u32 dragged = overlay_.WeightGestureBone();
+    if (dragged != wem::kInvalidNode &&
+        std::none_of(rows.begin(), rows.end(),
+                     [dragged](const edit::SkinWeightRow& row) { return row.node == dragged; })) {
+        edit::SkinWeightRow row;
+        row.node = dragged;
+        rows.push_back(row);
+    }
     if (rows.empty()) {
         ImGui::TextDisabled("%s", T("skin.panel.noweights"));
         return;
@@ -209,7 +221,7 @@ void SkinPanel::BuildWeights() {
         const f32 pad = (ImGui::GetTextLineHeight() - side) * 0.5f;
         ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(at.x, at.y + pad),
                                                   ImVec2(at.x + side, at.y + pad + side),
-                                                  SwatchOf(static_cast<i32>(row.node)), 2.0f);
+                                                  SwatchOf(overlay_.WeightColourOf(row.node)), 2.0f);
         ImGui::Dummy(ImVec2(side + ImGui::GetStyle().ItemInnerSpacing.x, 0.0f));
         ImGui::SameLine();
         const char* name = row.node < model.nodes.nodes.size()
@@ -379,6 +391,8 @@ void SkinPanel::BuildEnvelope() {
         return;
     }
     const wem::Model& mdl = session->Document().models[session->ModelIndex()];
+    if (bone >= mdl.nodes.size())
+        return;
     if (mdl.nodes.nodes[bone].kind != wem::NodeKind::Bone) {
         // An envelope is a capsule around a bone's SEGMENT (§8.2), and only a
         // Bone has one. A helper that carries weight -- which Warcraft III
@@ -509,10 +523,14 @@ void SkinPanel::BuildMirror() {
     // The bone map, with an override per row (§7.5). Rebuilt when the document
     // or the axis moves: it walks every node twice.
     const wem::Model& mdl = session->Document().models[session->ModelIndex()];
-    if (mirrorsFor_ != session->Generation() || mirrorsAxis_ != tools.mirrorAxis) {
+    // Keyed on the session too: every session's generation starts at zero, so
+    // another document's map would otherwise be read with this one's nodes.
+    if (mirrorsFor_ != session->Generation() || mirrorsAxis_ != tools.mirrorAxis ||
+        mirrorsSession_ != session->Serial()) {
         mirrors_ = overlay_.BoneMirrors();
         mirrorsFor_ = session->Generation();
         mirrorsAxis_ = tools.mirrorAxis;
+        mirrorsSession_ = session->Serial();
     }
     const f32 rowHeight = ImGui::GetTextLineHeightWithSpacing();
     if (ImGui::BeginChild("##skin.mirror.bones", ImVec2(0.0f, rowHeight * 6.0f),
@@ -539,7 +557,7 @@ void SkinPanel::BuildMirror() {
             default:
                 break;
             }
-            const std::string& other = found.node != wem::kInvalidNode
+            const std::string& other = found.node < mdl.nodes.nodes.size()
                                            ? mdl.nodes.nodes[found.node].name
                                            : std::string();
             ImGui::SetNextItemWidth(-1.0f);

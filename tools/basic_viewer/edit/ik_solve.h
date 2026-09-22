@@ -37,6 +37,20 @@ struct TwoBoneSolve {
 TwoBoneSolve SolveTwoBone(const Vector3f& root, const Vector3f& mid, const Vector3f& tip,
                           const Vector3f& target);
 
+/// A chain of one: the turn about @p pivot that points the tip at @p target.
+/// The tip stays exactly as far from the pivot as it was, so a target nearer or
+/// further only says which way — a bone is never stretched to reach.
+struct OneBoneSolve {
+    Quaternion delta = Quaternion::identity();
+    /// Where the tip stands once @p delta is applied.
+    Vector3f tip{0, 0, 0};
+    bool ok = false;
+};
+
+/// Not ok when the tip sits on the pivot, or the target does: there is no
+/// direction to turn from or to.
+OneBoneSolve SolveOneBone(const Vector3f& pivot, const Vector3f& tip, const Vector3f& target);
+
 /// @p v turned by @p q, as the rest of the solve turns things.
 Vector3f Rotate(const Quaternion& q, const Vector3f& v);
 

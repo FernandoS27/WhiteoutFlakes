@@ -17,6 +17,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <string>
+#include <vector>
 
 namespace whiteout::flakes {
 
@@ -124,8 +125,15 @@ void CreateKeyDialog::Build() {
     // used, because the pairing is a heuristic.
     const auto axis = static_cast<edit::MirrorAxis>(session->SkinTools().mirrorAxis);
     ImGui::Checkbox(i18n::tr("createkey.mirror"), &mirror_);
+    // Where the keys LAND: each node's pair under Mirror, the node otherwise.
+    // What is refused below is asked of these, not of the selection — a pair's
+    // channel can be on a global loop when its source's is not.
+    std::vector<u32> landing = selected;
     if (mirror_) {
         const edit::MirrorPlan plan = edit::PlanMirror(tree, selected, axis);
+        landing.clear();
+        for (const auto& [from, onto] : plan.pairs)
+            landing.push_back(onto);
         char heading[128];
         std::snprintf(heading, sizeof(heading), i18n::tr("createkey.pairs"),
                       static_cast<int>(plan.pairs.size()), static_cast<int>(plan.unmatched.size()));
@@ -146,7 +154,7 @@ void CreateKeyDialog::Build() {
     if (selected.empty()) {
         ui::Warn(ui::kWarnAmber, i18n::tr("createkey.select"));
     } else {
-        for (const u32 node : selected) {
+        for (const u32 node : landing) {
             for (const u8 kind : {edit::kTrsTranslation, edit::kTrsRotation, edit::kTrsScale}) {
                 if (!(filter & kind))
                     continue;

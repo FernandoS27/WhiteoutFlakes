@@ -159,7 +159,14 @@ struct StressState {
     /// test that silently rewrote the motion the user had set up would cost
     /// them that setup every time they ran it.
     FlexState flexBefore;
+    /// And the hand moves, which the run clears to walk one bone at a time.
+    std::vector<NodeDelta> deltasBefore;
     bool restore = false;
 };
+
+/// Before Flex writes @p bone's delta: remember what the bone carried, once.
+void HoldForFlex(std::vector<NodeDelta>& held, std::span<const NodeDelta> deltas, u32 bone);
+/// Flex stopping: every bone it wrote goes back to what it carried before.
+void ReleaseFlex(std::vector<NodeDelta>& deltas, std::vector<NodeDelta>& held);
 
 } // namespace whiteout::flakes::edit

@@ -1,6 +1,7 @@
 #include "edit/node_commands.h"
 
 #include "edit/node_emphasis.h" // kMaxHierarchyRadius, which the setter clamps to
+#include "edit/node_limbs.h"
 
 #include <algorithm>
 
@@ -174,8 +175,10 @@ void ExpandChain(const wem::NodeTree& tree, const NodeViewOptions& view, NodeSel
             const u32 parent = node < tree.size() ? tree.nodes[node].parent : wem::kInvalidNode;
             if (parent >= tree.size())
                 break; // the root
-            if (tree.children(parent).size() != 1)
-                break; // it branches: which way up is a question, not an answer
+            // It branches: which way up is a question, not an answer. Limbs
+            // only — an attachment riding the joint is not a second way up.
+            if (BranchesAway(tree, parent, node))
+                break;
             if (selection.Contains(parent) || !Selectable(tree, view, parent))
                 break;
             added.push_back(parent);

@@ -910,18 +910,84 @@ TEST_CASE("a chain dragged past its reach points at the target and stops short",
     CHECK(((landed - r).normalized() - (target - r).normalized()).length() < 1e-3f);
 }
 
-TEST_CASE("a chain is two unbranched nodes above the tip, or nothing", "[anim][a5]") {
+TEST_CASE("a chain is two unbranched joints above the tip, then one, then nothing",
+          "[anim][a5]") {
     const edit::EditSession session = Session();
     const wem::NodeTree& tree = session.Document().models[0].nodes;
     const u32 root = NodeNamed(session.Document(), "root");
     const u32 plain = NodeNamed(session.Document(), "plain");
     const u32 tip = NodeNamed(session.Document(), "grandchild");
-    // root branches into four, so the grandchild's chain falls back.
+    // root branches into four, so the grandchild's chain is `plain` alone:
+    // turning root would swing its three other children.
     REQUIRE(tree.children(root).size() == 4u);
-    CHECK_FALSE(edit::ChainOf(tree, tip));
-    // And a node with fewer than two above it has none at all.
+    const std::optional<edit::ChainNodes> one = edit::ChainOf(tree, tip);
+    REQUIRE(one);
+    CHECK_FALSE(one->TwoBone());
+    CHECK(one->mid == plain);
+    // A node whose parent branches, and a root, have nothing to turn.
     CHECK_FALSE(edit::ChainOf(tree, plain));
     CHECK_FALSE(edit::ChainOf(tree, root));
+}
+
+TEST_CASE("what rides a joint does not branch it", "[anim][a5]") {
+    // upper -> fore -> hand, with an attachment point on the forearm and an
+    // emitter on the upper arm: the Warcraft III arm as shipped. Those two go
+    // where their joint goes and are not a second way it could point, so the
+    // hand's chain is the whole arm. A helper IS a limb, and does branch.
+    wem::NodeTree tree;
+    const auto add = [&](const char* name, u32 parent, wem::NodeKind kind) {
+        wem::Node node;
+        node.name = name;
+        node.parent = parent;
+        node.kind = kind;
+        node.resetPayloadForKind();
+        return tree.add(std::move(node));
+    };
+    const u32 upper = add("upper", wem::kInvalidNode, wem::NodeKind::Bone);
+    const u32 fore = add("fore", upper, wem::NodeKind::Bone);
+    const u32 hand = add("hand", fore, wem::NodeKind::Bone);
+    add("Hand Right Ref", fore, wem::NodeKind::Attachment);
+    add("glow", upper, wem::NodeKind::Wc3ParticleEmitter2);
+    const std::optional<edit::ChainNodes> arm = edit::ChainOf(tree, hand);
+    REQUIRE(arm);
+    CHECK(arm->root == upper);
+    CHECK(arm->mid == fore);
+
+    add("Helper Elbow", upper, wem::NodeKind::Helper);
+    const std::optional<edit::ChainNodes> shorter = edit::ChainOf(tree, hand);
+    REQUIRE(shorter);
+    CHECK_FALSE(shorter->TwoBone());
+    CHECK(shorter->mid == fore);
+}
+
+TEST_CASE("a chain of one turns the parent and keeps the tip's reach", "[anim][a5]") {
+    // The drag the Chain tool used to answer with a MOVE, which pulled the tip
+    // off its parent: now a rotation key on the parent, and only that, with
+    // the tip pointed at the target one bone's length out.
+    edit::EditSession session = Session();
+    wem::Document& document = session.Document();
+    const u32 walk = ClipNamed(document, "Walk");
+    const u32 plain = NodeNamed(document, "plain");
+    const u32 tip = NodeNamed(document, "grandchild");
+    const edit::PoseTime when{walk, 300, 300};
+    const edit::NodePose before = edit::PoseNodes(document, 0, when);
+    const Vector3f pivot = Origin(before.frame[plain]);
+    const f32 length = (Origin(before.frame[tip]) - pivot).length();
+    const Vector3f target = pivot + Vector3f{3.0f, -8.0f, 1.0f};
+
+    const edit::KeyDrag drag = edit::BeginKeyDrag(document, 0, walk);
+    REQUIRE(edit::DragChain(document, 0, drag, edit::ChainNodes{wem::kInvalidNode, plain}, tip,
+                            when, target));
+    const edit::NodePose after = edit::PoseNodes(document, 0, when);
+    const Vector3f landed = Origin(after.frame[tip]);
+    CHECK((Origin(after.frame[plain]) - pivot).length() < 1e-3f);
+    CHECK(std::abs((landed - pivot).length() - length) < length * 1e-3f);
+    CHECK(((landed - pivot).normalized() - (target - pivot).normalized()).length() < 1e-3f);
+    // A rotation on the parent and nothing on the tip: the grandchild keys no
+    // translation, so it cannot have been moved away from `plain`.
+    CHECK(TrackOf(document, walk, plain, edit::kTrsRotation) != nullptr);
+    CHECK(TrackOf(document, walk, tip, edit::kTrsTranslation) == nullptr);
+    CHECK(TrackOf(document, walk, tip, edit::kTrsRotation) == nullptr);
 }
 
 // ---- G-A5: Create Key (EDIT_MODE_READABILITY_DESIGN.md §10.7) ---------------------

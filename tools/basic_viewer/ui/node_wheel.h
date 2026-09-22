@@ -129,6 +129,15 @@ private:
     /// Copy Pose's clipboard. The wheel's own: the one place that copies and
     /// the one place that pastes.
     edit::PoseCopy poseCopy_;
+    /// What the clipboard's node indices mean: the buffer, the model and the
+    /// numbering they were taken under. A pose is nodes BY INDEX, so pasted
+    /// into another tab, or after a delete renumbered the tree, it would key
+    /// whatever nodes now hold those numbers.
+    const edit::EditSession* poseSession_ = nullptr;
+    u32 poseModel_ = 0;
+    u32 poseNumbering_ = 0;
+    /// Whether the clipboard still names the nodes it was copied from.
+    bool CanPastePose(const edit::EditSession& session) const;
     /// Set Key's refusal, worded as the gizmo words it. A string the item's
     /// `note` can point into for the length of the draw.
     std::string setKeyNote_;

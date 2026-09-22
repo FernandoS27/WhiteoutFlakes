@@ -561,6 +561,13 @@ public:
     u32 Numbering() const {
         return numbering_;
     }
+    /// This session's own number, never reused while the program runs. A
+    /// pointer can be: the next document opened may get the address of the
+    /// one just closed, and a host holding per-document state (a live preview,
+    /// a run in flight) must not take one for the other.
+    u64 Serial() const {
+        return serial_;
+    }
     /// The same for material slots and textures: bumped by every step that
     /// changes what one of their indices means — a removal, and an add or its
     /// undo. A panel holding a slot or texture index across frames re-reads it
@@ -730,6 +737,7 @@ private:
     u32 meshNumbering_ = 0;
     u32 generation_ = 0;
     u32 stepSerial_ = 0;
+    u64 serial_ = 0;
     wem::ProfileId builtProfile_;
 };
 

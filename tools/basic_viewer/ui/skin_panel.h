@@ -77,6 +77,7 @@ private:
     /// The Mirror section's bone map, rebuilt when the document or the axis
     /// moves rather than per frame: it walks every node twice.
     std::vector<::whiteout::models::wem::skinning::BoneMirror> mirrors_;
+    u64 mirrorsSession_ = 0;
     u32 mirrorsFor_ = ~0u;
     u8 mirrorsAxis_ = 255;
 

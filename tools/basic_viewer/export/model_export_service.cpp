@@ -20,6 +20,9 @@
 #include "settings_ini.h"
 #include "whiteout/flakes/util/path_utf8.h"
 #include "whiteout/flakes/util/replaceable_paths.h"
+#if WDX_ENABLE_M2
+#include "io/m2/m2_model_adapter.h"
+#endif
 #if WDX_ENABLE_M3
 #include "io/m3/m3_model_adapter.h"
 #include "export/m3_save.h"
@@ -97,6 +100,16 @@ bool IsM3Source(const model::Actor* actor) {
 #endif
 }
 
+bool IsM2Source(const model::Actor* actor) {
+#if WDX_ENABLE_M2
+    return actor && actor->animation.HasSource() &&
+           dynamic_cast<const io::M2ModelAdapter*>(actor->animation.Source().get()) != nullptr;
+#else
+    (void)actor;
+    return false;
+#endif
+}
+
 } // namespace
 
 void LogOutcome(std::string_view operation, const ExportOutcome& outcome) {
@@ -143,6 +156,7 @@ ModelCapabilities ModelExportService::Capabilities() const {
     // file's shape.
     const bool held = HeldDocument() != nullptr;
     caps.exportMdx = caps.exportWem && actor && (held || !IsMdxSource(actor));
+    caps.exportMdxClassic = caps.exportMdx && (held || IsM2Source(actor));
 #if WDX_ENABLE_M3
     caps.exportM3 = caps.exportWem && actor && (held || !IsM3Source(actor));
 #else

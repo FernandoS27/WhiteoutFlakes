@@ -97,6 +97,11 @@ NodeWheel::NodeWheel(UiContext& ctx, NodeOverlay& overlay, NodeListWindow& list,
                      AnimationTimeline& timeline)
     : ctx_(ctx), overlay_(overlay), list_(list), timeline_(timeline) {}
 
+bool NodeWheel::CanPastePose(const edit::EditSession& session) const {
+    return !poseCopy_.empty() && poseSession_ == &session && poseModel_ == session.ModelIndex() &&
+           poseNumbering_ == session.Numbering();
+}
+
 bool NodeWheel::StructuralEdits() const {
     // Animations already gets the ribbon's Selection group without Delete, for
     // the same reason: here Del erases keys, and nodes are made, copied,
@@ -296,8 +301,9 @@ void NodeWheel::BuildSubmenu(Submenu submenu, std::vector<Command>& out, i32& se
                        kPoseCreateKey});
         out.push_back({Sector(ui::Icon::Copy, "edit.wheel.pose.copy", true), Submenu::None,
                        kPoseCopy});
-        out.push_back({Sector(ui::Icon::Pose, "edit.wheel.pose.paste", !poseCopy_.empty(),
-                              poseCopy_.empty() ? T("edit.wheel.pose.nothing_copied") : nullptr),
+        const bool pasteable = CanPastePose(here);
+        out.push_back({Sector(ui::Icon::Pose, "edit.wheel.pose.paste", pasteable,
+                              pasteable ? nullptr : T("edit.wheel.pose.nothing_copied")),
                        Submenu::None, kPosePaste});
         out.push_back({Sector(ui::Icon::Delete, "edit.wheel.pose.delete_here", keyedHere,
                               keyedHere ? nullptr : T("edit.wheel.pose.no_key_here")),
@@ -358,11 +364,14 @@ void NodeWheel::Run(Submenu from, u32 id) {
         case kPoseCopy:
             poseCopy_ = edit::PoseCopy{edit::PoseNodes(document, model, when),
                                        session->Selection().Nodes()};
+            poseSession_ = session;
+            poseModel_ = model;
+            poseNumbering_ = session->Numbering();
             return;
         case kPosePaste:
             // Create Key with the clipboard for its source (§10.7): the same
             // write, the same two rules, one entry.
-            if (!poseCopy_.empty())
+            if (CanPastePose(*session))
                 session->Commit(edit::CreateKeys(document, model, timeline.clip, poseCopy_.nodes,
                                                  timeline.filter, timeline.ms, poseCopy_.pose,
                                                  edit::PoseNodes(document, model, when)));
@@ -622,6 +631,21 @@ void NodeWheel::Build() {
                 open_ = false;
                 ImGui::CloseCurrentPopup();
             }
+        }
+    }
+    // A left click past the live ring's edge is a click AWAY from the wheel
+    // (EDIT_MODE_WHEEL_PLAN.md §6): nothing fires — `SectorInReach` answers
+    // none out there — and the wheel closes. ImGui closes it for a click
+    // outside the window already; this is the window's four corners, which
+    // are square around a round ring.
+    if (!harness && open_ && chosen == tools::kNoSector && hovered == tools::kNoSector &&
+        ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+        const f32 dx = io.MousePos.x - centre.x;
+        const f32 dy = io.MousePos.y - centre.y;
+        const f32 edge = live.radius + live.reach;
+        if (dx * dx + dy * dy > edge * edge) {
+            open_ = false;
+            ImGui::CloseCurrentPopup();
         }
     }
     // §11.4: what the hovered item would do, as a speculative copy of the view

@@ -53,6 +53,9 @@ struct ModelCapabilities {
     /// one has Save As, without deriving a material set it already carries —
     /// and for every WEM model, whose Warcraft III file this is.
     bool exportMdx = false;
+    /// Export MDX may write Classic (v800): a WEM model, or a World of Warcraft
+    /// one — the one other source whose classic derive has been measured.
+    bool exportMdxClassic = false;
     bool exportM3 = false;
     /// Any carried profile (GLTF_DESIGN §2): exactly exportWem.
     bool exportGltf = false;

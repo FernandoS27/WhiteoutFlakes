@@ -15,6 +15,8 @@
 //      and nothing rebuilds the picture from it inside the budget;
 //   6. a heavy run (Heat, Geodesic: §8.1) is one entry when it lands, and none
 //      when it was cancelled or the document moved on while it ran.
+//   7. what the review of 2026-09-22 found: a paste, a quantize, an undo and
+//      the pose strip each following what the document now is.
 //
 // Everything is driven through `EditSession`, the way the ribbon drives it.
 
@@ -211,9 +213,11 @@ TEST_CASE("S6 a command that changes nothing is no entry", "[skin_edits]") {
     const edit::SkinRun run = f.Run(request);
     CHECK(run.edit.empty());
     CHECK(f.session.JournalSize() == before);
-    // The operation still REPORTS the points it visited: "nothing moved" and
-    // "nothing was in scope" are different answers.
-    CHECK(run.result.changed == 4u);
+    // And the status line says so: "4 points written" for four points that
+    // moved nowhere was the review's finding of 2026-09-22. An empty scope never
+    // gets here -- `CanRunSkin` refuses it first, with its own reason -- so 0
+    // means "nothing moved" and nothing else.
+    CHECK(run.result.changed == 0u);
 }
 
 TEST_CASE("S6 a command is refused with the reason, and writes nothing",
@@ -938,4 +942,158 @@ TEST_CASE("S6 a heavy run over a selection takes only the meshes it reaches", "[
     // The selection's points, not an empty "every point".
     CHECK(job.scopes[0].size() == f.Points()[1].pointCount);
     CHECK_FALSE(job.scopes[0].empty());
+}
+
+// ---- Found by the review of 2026-09-22 ------------------------------------------
+
+TEST_CASE("S6 a paste finds each bone by its name after a renumbering", "[skin_edits]") {
+    // The clipboard held node INDICES: after a removal, the index it copied
+    // named the next node along -- here the helper, which takes no weight.
+    Fixture f;
+    constexpr u32 kBone3 = 3;
+    const std::vector<wem::geom::Influence> onBone3{{kBone3, 1.0f}};
+    edit::WriteVertexInfluences(f.Model().meshes[1], 0, onBone3);
+    f.Rebuild();
+    f.session.SkinPicks().primaryMesh = 1;
+    f.session.SkinPicks().primaryVertex = 0;
+    const edit::SkinClipboard clip =
+        edit::CopySkin(f.Model(), f.session.SkinPicks(), f.Points(), false);
+    REQUIRE_FALSE(clip.empty());
+
+    f.session.Selection().Set(kBone2);
+    REQUIRE(f.session.RemoveSelected());
+    REQUIRE(f.Model().nodes.nodes[2].name == "bone3");
+    f.Rebuild();
+
+    f.session.SkinPicks().Clear();
+    f.SelectAll(0);
+    const edit::SkinRun run = edit::PasteSkin(f.Model(), f.session.SkinPicks(), f.Points(), clip);
+    REQUIRE_FALSE(run.edit.empty());
+    for (u32 v = 0; v < f.Model().meshes[0].vertexCount(); ++v) {
+        CHECK(WeightOn(f.Model().meshes[0], v, 2) == Catch::Approx(1.0f));
+        CHECK(WeightOn(f.Model().meshes[0], v, 3) == 0.0f);
+    }
+}
+
+TEST_CASE("S6 undoing an unskinned mesh's first weights leaves it unskinned", "[skin_edits]") {
+    // The first write makes a binding for every vertex; the undo put back a
+    // binding of EMPTY vertices, which is not the document it started as.
+    Fixture f;
+    f.Model().meshes[0].skin = wem::geom::SkinBinding{};
+    f.Rebuild();
+    const wem::Document original = f.Doc();
+    f.SelectAll(0);
+    edit::SkinOpRequest request;
+    request.op = edit::SkinOp::Rigid;
+    request.bone = kBone2;
+    const edit::SkinRun run = f.Run(request);
+    REQUIRE_FALSE(run.edit.empty());
+    REQUIRE_FALSE(f.Model().meshes[0].skin.offsets.empty());
+
+    f.session.Undo();
+    CHECK(f.Model().meshes[0].skin.offsets.empty());
+    CHECK(wem::SameReflected(f.Doc(), original));
+    f.session.Redo();
+    CHECK(WeightOn(f.Model().meshes[0], 0, kBone2) == Catch::Approx(1.0f));
+}
+
+TEST_CASE("S6 Quantize leaves a locked point and a locked bone alone", "[skin_edits]") {
+    // §6.2 holds for Quantize as for every other write.
+    const std::vector<wem::geom::Influence> blend{{kBone0, 0.8f}, {kBone1, 0.2f}};
+    const auto setUp = [&](Fixture& f) {
+        edit::WriteVertexInfluences(f.Model().meshes[0], 1, blend);
+        edit::WriteVertexInfluences(f.Model().meshes[0], 2, blend);
+        f.Rebuild();
+        f.SelectAll(0);
+    };
+    SECTION("a locked point") {
+        Fixture f;
+        setUp(f);
+        const u32 point = f.tables[0].pointOfVertex(1);
+        const std::vector<u32> locked{point};
+        skinning::SetPointsLocked(f.Model().meshes[0], f.tables[0], locked, true);
+        const edit::SkinEdit made = edit::QuantizeToClassic(f.Model(), f.session.SkinPicks(),
+                                                            f.Points(), ClassicOf(f.Doc()));
+        REQUIRE_FALSE(made.empty());
+        CHECK(WeightOn(f.Model().meshes[0], 1, kBone1) == Catch::Approx(0.2f));
+        CHECK(WeightOn(f.Model().meshes[0], 2, kBone1) == 0.0f);
+    }
+    SECTION("a locked bone") {
+        Fixture f;
+        setUp(f);
+        f.Model().nodes.nodes[kBone1].skin.locked = true;
+        const edit::SkinEdit made = edit::QuantizeToClassic(f.Model(), f.session.SkinPicks(),
+                                                            f.Points(), ClassicOf(f.Doc()));
+        CHECK(made.empty());
+        CHECK(WeightOn(f.Model().meshes[0], 2, kBone1) == Catch::Approx(0.2f));
+    }
+}
+
+TEST_CASE("S6 a clip removal renumbers every model's test poses", "[skin_edits]") {
+    // The clips are the document's: removing one of model 0's moved model 1's
+    // pose onto another animation.
+    Fixture f;
+    wem::Document& document = f.Doc();
+    document.models.push_back(document.models.front());
+    document.clips.clear();
+    for (const u32 model : {0u, 1u, 1u}) {
+        wem::Clip clip;
+        clip.name = "clip" + std::to_string(document.clips.size());
+        clip.model = model;
+        document.clips.push_back(clip);
+    }
+    document.models[1].testPoses.push_back(wem::TestPose{"walk", 2, 0.0f});
+
+    const edit::ClipRemoveEdit removed = edit::RemoveClip(document, 0, 0);
+    REQUIRE_FALSE(removed.empty());
+    CHECK(document.models[1].testPoses.front().clip == 1u);
+    edit::Undo(document, removed, 0);
+    CHECK(document.models[1].testPoses.front().clip == 2u);
+    edit::Redo(document, removed, 0);
+    CHECK(document.models[1].testPoses.front().clip == 1u);
+}
+
+TEST_CASE("S6 the pose strip follows a node removal and its undo", "[skin_edits]") {
+    // A hand move and the stress test name nodes as the selection does.
+    Fixture f;
+    constexpr u32 kBone3 = 3;
+    edit::PoseStripState& strip = f.session.PoseStrip();
+    edit::NodeDelta turned;
+    turned.node = kBone3;
+    turned.rotation = Quaternion{0.0f, 0.0f, 0.3826834f, 0.9238795f};
+    edit::SetDelta(strip.deltas, turned);
+    strip.stress.bones = {kBone2, kBone3};
+    strip.stress.at = 1;
+    strip.stress.running = true;
+
+    f.session.Selection().Set(kBone2);
+    REQUIRE(f.session.RemoveSelected());
+    REQUIRE(strip.deltas.size() == 1u);
+    CHECK(strip.deltas.front().node == 2u);
+    CHECK(strip.stress.bones == std::vector<u32>{2u});
+    CHECK(strip.stress.at == 0u);
+
+    f.session.Undo();
+    REQUIRE(strip.deltas.size() == 1u);
+    CHECK(strip.deltas.front().node == kBone3);
+}
+
+TEST_CASE("S6 undoing a merge keeps no selection past the survivor's vertices", "[skin_edits]") {
+    Fixture f;
+    edit::IndexSelection both;
+    both.Set(0);
+    both.Add(1);
+    edit::MeshMergeEdit merged = edit::MergeMeshes(f.Doc(), 0, both);
+    REQUIRE_FALSE(merged.empty());
+    f.session.Commit(std::move(merged));
+    f.Rebuild();
+    f.session.SkinPicks().Resize(static_cast<u32>(f.Model().meshes.size()));
+    f.SelectAll(0); // the survivor, with the absorbed quad's vertices after its own
+    REQUIRE(f.session.SkinPicks().Of(0).Items().size() == 8u);
+
+    f.session.Undo();
+    const u32 count = f.Model().meshes[0].vertexCount();
+    REQUIRE(count == 4u);
+    for (const u32 vertex : f.session.SkinPicks().Of(0).Items())
+        CHECK(vertex < count);
 }

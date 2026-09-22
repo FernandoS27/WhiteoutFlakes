@@ -82,6 +82,10 @@ EncodedTexture EncodeClassicBlp(const tx::Texture& source) {
         texture.format(tx::PixelFormat::RGBA8);
         const bool alpha = HasAlpha(texture);
         ThrowIfFailed(GenerateFullChain(texture));
+        // Cleared after the chain, as for a `.dds`. A BLP holds display colour
+        // and the writer reads the flag as a request to store linear light, so
+        // a baked map (flagged for its mips) came out crushed toward black.
+        texture.setSrgb(false);
         tx::blp::SaveOptions options;
         options.version = tx::blp::BlpVersion::BLP1;
         options.encoding = tx::blp::BlpEncoding::Palettized;

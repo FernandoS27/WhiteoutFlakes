@@ -1,6 +1,7 @@
 #include "edit/anim_chain.h"
 
 #include "edit/ik_solve.h"
+#include "edit/node_limbs.h"
 
 #include <cstring>
 
@@ -40,12 +41,12 @@ std::optional<ChainNodes> ChainOf(const wem::NodeTree& tree, u32 tip) {
     if (tip >= tree.size())
         return std::nullopt;
     const u32 mid = tree.nodes[tip].parent;
-    if (mid >= tree.size())
+    if (mid >= tree.size() || BranchesAway(tree, mid, tip))
         return std::nullopt;
     const u32 root = tree.nodes[mid].parent;
-    if (root >= tree.size() || tree.children(mid).size() != 1 || tree.children(root).size() != 1)
-        return std::nullopt;
-    return ChainNodes{root, mid};
+    if (root < tree.size() && !BranchesAway(tree, root, mid))
+        return ChainNodes{root, mid};
+    return ChainNodes{wem::kInvalidNode, mid};
 }
 
 bool DragChain(wem::Document& document, u32 model, const KeyDrag& drag, const ChainNodes& chain,
@@ -54,9 +55,17 @@ bool DragChain(wem::Document& document, u32 model, const KeyDrag& drag, const Ch
     if (model >= document.models.size())
         return false;
     const u32 count = document.models[model].nodes.size();
-    if (chain.root >= count || chain.mid >= count || tip >= count)
+    if (chain.mid >= count || tip >= count || (chain.TwoBone() && chain.root >= count))
         return false;
     const NodePose pressed = PoseNodes(document, model, when);
+    if (!chain.TwoBone()) {
+        const Vector3f pivot = OriginOf(pressed.frame[chain.mid]);
+        const OneBoneSolve aim = SolveOneBone(pivot, OriginOf(pressed.frame[tip]), target);
+        if (!aim.ok)
+            return false;
+        KeyTurn(document, model, drag.clip, chain.mid, when, pressed, TurnAboutPoint(aim.delta, pivot));
+        return true;
+    }
     const TwoBoneSolve solve =
         SolveTwoBone(OriginOf(pressed.frame[chain.root]), OriginOf(pressed.frame[chain.mid]),
                      OriginOf(pressed.frame[tip]), target);

@@ -387,8 +387,8 @@ void Undo(wem::Document& document, const ClipRemoveEdit& edit, u32 model) {
         return;
     document.clips.insert(document.clips.begin() + edit.index, edit.clip);
     document.animSets = edit.setsBefore;
-    if (model < document.models.size() && !edit.posesBefore.empty())
-        document.models[model].testPoses = edit.posesBefore;
+    for (u32 m = 0; m < edit.posesBefore.size() && m < document.models.size(); ++m)
+        document.models[m].testPoses = edit.posesBefore[m];
 }
 
 void Redo(wem::Document& document, const ClipRemoveEdit& edit, u32 model) {
@@ -396,8 +396,8 @@ void Redo(wem::Document& document, const ClipRemoveEdit& edit, u32 model) {
         return;
     document.clips.erase(document.clips.begin() + edit.index);
     document.animSets = edit.setsAfter;
-    if (model < document.models.size() && !edit.posesAfter.empty())
-        document.models[model].testPoses = edit.posesAfter;
+    for (u32 m = 0; m < edit.posesAfter.size() && m < document.models.size(); ++m)
+        document.models[m].testPoses = edit.posesAfter[m];
 }
 
 // ---- Detach (§1.5) ---------------------------------------------------------------------
@@ -654,10 +654,11 @@ ClipRemoveEdit RemoveClip(wem::Document& document, u32 model, u32 clip) {
     edit.setsAfter = document.animSets;
     // The saved test poses name their base the same way the tag rows do
     // (§11.5): a pose ON the removed clip falls back to rest rather than to
-    // whichever animation slid into its index.
-    if (model < document.models.size()) {
-        std::vector<wem::TestPose>& poses = document.models[model].testPoses;
-        edit.posesBefore = poses;
+    // whichever animation slid into its index. Every model's, because the clip
+    // list is the document's and the indices past this one move for all.
+    for (wem::Model& each : document.models) {
+        std::vector<wem::TestPose>& poses = each.testPoses;
+        edit.posesBefore.push_back(poses);
         for (wem::TestPose& pose : poses) {
             if (pose.clip == clip) {
                 pose.clip = wem::kInvalidIndex;
@@ -666,7 +667,7 @@ ClipRemoveEdit RemoveClip(wem::Document& document, u32 model, u32 clip) {
                 --pose.clip;
             }
         }
-        edit.posesAfter = poses;
+        edit.posesAfter.push_back(poses);
     }
     document.clips.erase(document.clips.begin() + clip);
     return edit;

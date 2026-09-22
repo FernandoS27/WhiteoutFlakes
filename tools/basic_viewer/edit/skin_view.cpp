@@ -33,15 +33,40 @@ void SortUnique(std::vector<u32>& values) {
 
 namespace {
 
+/// What `writtenSkin` reads of the skeleton: each node's parent and kind, and
+/// its bind -- the fold past four lanes walks the parents and measures to the
+/// pivots, and the kind decides what the file writes at all. A reparent in
+/// Nodes, or its undo, moves the written skin without touching a weight.
+u64 SkeletonPrint(const wem::NodeTree& nodes) {
+    u64 print = 0xcbf29ce484222325ull;
+    const auto mix = [&](u64 value) { print = (print ^ value) * 0x100000001B3ull; };
+    mix(nodes.size());
+    for (u32 n = 0; n < nodes.size(); ++n) {
+        mix(nodes.nodes[n].parent);
+        mix(static_cast<u64>(nodes.nodes[n].kind));
+        const Matrix44f bind = nodes.inverseBindMatrix(n);
+        for (i32 r = 0; r < 4; ++r) {
+            for (i32 c = 0; c < 4; ++c) {
+                u32 bits = 0;
+                std::memcpy(&bits, &bind.data[r][c], sizeof(bits));
+                mix(bits);
+            }
+        }
+    }
+    return print;
+}
+
 /// Everything `writtenSkin` reads that a weight edit or a pin can move: the
-/// binding, and the `classicBones` layer.
+/// binding, and the `classicBones` layer -- and @p skeleton, `SkeletonPrint`'s
+/// answer for the model.
 ///
 /// NOT the faces or the sections, which decide which geoset a vertex lands in.
 /// Those move only through a merge or a split, and both bump the mesh
 /// numbering, which invalidates the whole reading above this.
-u64 SkinPrint(const wem::Mesh& mesh) {
+u64 SkinPrint(const wem::Mesh& mesh, u64 skeleton) {
     u64 print = 0xcbf29ce484222325ull;
     const auto mix = [&](u64 value) { print = (print ^ value) * 0x100000001B3ull; };
+    mix(skeleton);
     mix(mesh.skin.offsets.size());
     mix(mesh.skin.influences.size());
     for (const wem::geom::Influence& influence : mesh.skin.influences) {
@@ -247,8 +272,9 @@ void RefreshWrittenSkins(WrittenSkins& skins, const wem::Document& document, u32
     skins.classic = classic;
 
     static const wem::MdxConverter converter;
+    const u64 skeleton = SkeletonPrint(document.models[model].nodes);
     for (u32 mesh = 0; mesh < meshes.size(); ++mesh) {
-        const u64 print = SkinPrint(meshes[mesh]);
+        const u64 print = SkinPrint(meshes[mesh], skeleton);
         if (skins.prints[mesh] == print)
             continue;
         skins.prints[mesh] = print;
@@ -378,6 +404,10 @@ SkinProblems FindSkinProblems(const wem::Model& model, wem::ProfileId profile,
         // same as the file saying something different, and flagging it as a
         // difference would light up every unreferenced vertex in a mesh.
         std::vector<u8> inFile(count, 0);
+        // And where what the file holds is INVENTED: a vertex that bound nothing
+        // is written to one bone (both encodings name a bone for every vertex
+        // of a skinned geoset), which is still a vertex nothing skins.
+        std::vector<u8> invented(count, 0);
         if (m < written.meshes.size()) {
             for (const wem::WrittenGeosetSkin& geoset : written.meshes[m].geosets) {
                 for (usize v = 0; v < geoset.vertices.size() && v < geoset.influences.size(); ++v) {
@@ -387,6 +417,10 @@ SkinProblems FindSkinProblems(const wem::Model& model, wem::ProfileId profile,
                     if (file[vertex].empty())
                         file[vertex] = geoset.influences[v];
                     inFile[vertex] = 1;
+                }
+                for (const u32 v : geoset.unbound) {
+                    if (v < geoset.vertices.size() && geoset.vertices[v] < count)
+                        invented[geoset.vertices[v]] = 1;
                 }
             }
         }
@@ -413,7 +447,7 @@ SkinProblems FindSkinProblems(const wem::Model& model, wem::ProfileId profile,
             // binds nothing and is still skinned — the file writes its
             // section's node for it (WEM_DESIGN §5.6) — so the file's side has
             // to be asked too.
-            if (named == 0 && file[v].empty())
+            if (named == 0 && (file[v].empty() || invented[v] != 0))
                 kinds |= kSkinProblemUnskinned;
             if (named != 0 && std::abs(total - 1.0f) > kNormalTolerance)
                 kinds |= kSkinProblemUnnormalised;

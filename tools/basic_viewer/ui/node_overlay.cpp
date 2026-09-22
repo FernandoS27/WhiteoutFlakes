@@ -7,6 +7,7 @@
 #include "edit/edit_session.h"
 #include "edit/edit_space.h"
 #include "edit/node_commands.h"
+#include "edit/node_limbs.h"
 #include "edit/node_pick.h"
 #include "edit/node_shapes.h"
 #include "edit/wheel_commands.h"
@@ -298,15 +299,19 @@ void NodeOverlay::Project(const wem::NodeTree& tree, const model::Actor& actor) 
         pick.pickable = point.onScreen && point.visible && !view.frozen.Contains(point.node);
         const u32 parent = tree.nodes[point.node].parent;
         pick.parentSlot = parent < tree.size() ? byNode_[parent] : edit::kNoPick;
-        // A bone is clickable across the fin that is drawn for it, which is the
-        // same width node_shapes builds — asked for rather than repeated.
-        if (pick.parentSlot != edit::kNoPick &&
-            tree.nodes[point.node].kind == wem::NodeKind::Bone) {
+        // The link is clicked as whoever node_shapes draws it for — the parent
+        // when it is the parent's body — and a body is clickable across the
+        // fin drawn for it: the same owner, the same width, asked for rather
+        // than repeated.
+        const edit::NodeSegment segment = edit::SegmentOf(tree, point.node);
+        if (segment.owner != point.node && segment.owner < tree.size())
+            pick.linkOwner = segment.owner;
+        if (pick.parentSlot != edit::kNoPick && segment.body) {
             const Vector3f from = points_[pick.parentSlot].world;
             const f32 length = (point.world - from).length();
             const Vector3f mid = (from + point.world) * 0.5f;
-            pick.linkRadius =
-                edit::BoneFinWidth(length, point.unit) * tools::PixelsPerUnit(camera_, mid);
+            const f32 unit = points_[byNode_[segment.owner]].unit;
+            pick.linkRadius = edit::BoneFinWidth(length, unit) * tools::PixelsPerUnit(camera_, mid);
         }
         picks_.push_back(pick);
     }
@@ -1070,6 +1075,60 @@ void NodeOverlay::CancelKeyDrag(edit::EditSession& session) {
     trailDelta_ = Vector3f{0, 0, 0};
 }
 
+std::optional<edit::ChainNodes> NodeOverlay::KeyableChain(const edit::EditSession& session,
+                                                          const wem::NodeTree& tree, u32 tip,
+                                                          std::string* why) const {
+    std::optional<edit::ChainNodes> chain = edit::ChainOf(tree, tip);
+    if (!chain) {
+        if (why)
+            *why = i18n::tr("edit.chain.none");
+        return std::nullopt;
+    }
+    // The mid is the joint that reaches, so without it there is no chain; a
+    // root that cannot key only shortens the chain to one.
+    if (std::string refusal = KeyRefusalFor(session, chain->mid, edit::kTrsRotation);
+        !refusal.empty()) {
+        if (why)
+            *why = std::move(refusal);
+        return std::nullopt;
+    }
+    if (chain->TwoBone() && !KeyRefusalFor(session, chain->root, edit::kTrsRotation).empty())
+        chain->root = kNoNode;
+    return chain;
+}
+
+bool NodeOverlay::BeginChainDrag(edit::EditSession& session, const wem::NodeTree& tree, u32 tip,
+                                 const Vector3f& origin, const edit::PoseTime& when, ImVec2 mouse) {
+    const std::optional<edit::ChainNodes> chain = KeyableChain(session, tree, tip, nullptr);
+    if (!chain)
+        return false;
+    const model::Actor* actor = ctx_.app.Playback().FocusActor();
+    wem::Document& document = session.Document();
+    docToRender_ = actor ? edit::DocumentToRender(actor->worldTransform, actor->worldScale,
+                                                  document.space)
+                         : Matrix44f::identity();
+    renderToDoc_ = Matrix44f::inverse(docToRender_);
+    keyDrag_ = edit::BeginKeyDrag(document, session.ModelIndex(), session.Timeline().clip);
+    session.MarkWritten();
+    keyDragging_ = true;
+    keyTool_ = edit::KeyTool::Rotate;
+    chain_ = *chain;
+    chainTip_ = tip;
+    chainWhen_ = when;
+    dragRoots_ = chain->TwoBone() ? std::vector<u32>{chain->root, chain->mid}
+                                  : std::vector<u32>{chain->mid};
+    ctx_.liveMesh.Begin(ctx_.app, session, dragRoots_);
+    // The tip is grabbed on the camera-facing plane through where it stands,
+    // as a marker drag takes the plane through the marker.
+    grabOrigin_ = origin;
+    Vector3f rayO, rayD;
+    tools::ScreenToRay(camera_, mouse, &rayO, &rayD);
+    if (!tools::RayPlane(rayO, rayD, grabOrigin_, camera_.forward, &grabPoint_))
+        grabPoint_ = grabOrigin_;
+    drag_ = Drag::Chain;
+    return true;
+}
+
 // ---- Markers, marquee and the drag-move -------------------------------------
 
 void NodeOverlay::Interact(ImDrawList* dl, wem::NodeTree& tree, edit::EditSession& session,
@@ -1077,6 +1136,11 @@ void NodeOverlay::Interact(ImDrawList* dl, wem::NodeTree& tree, edit::EditSessio
     ImGuiIO& io = ImGui::GetIO();
     const ImVec2 mouse = io.MousePos;
     edit::NodeSelection& selection = session.Selection();
+    // §10.6: with Chain live, a press on a marker or a trail key turns the
+    // joints above it and moves nothing — so no bone is ever dragged away from
+    // its parent, which a move fallback did every time a chain was refused.
+    const bool chaining = animating_ && session.Gizmo().tool == edit::TransformTool::Chain &&
+                          !ctx_.app.Edit().TimelinePlaying();
 
     // §10.3: a trail's key dots, before the markers — the dot is the smaller
     // target, and whatever marker it sits on can be reached elsewhere.
@@ -1111,7 +1175,12 @@ void NodeOverlay::Interact(ImDrawList* dl, wem::NodeTree& tree, edit::EditSessio
         // The plate says which key this is — the node and the time — and,
         // when it cannot be moved, why, in the words the gizmo uses.
         const TrailDot& dot = trailDots_[static_cast<usize>(trailHover_)];
-        trailRefusal = KeyRefusalFor(session, dot.node, edit::kTrsTranslation);
+        // Under Chain the dot is the node at that key's time, and it is the
+        // chain above it that the drag keys there.
+        if (chaining)
+            KeyableChain(session, tree, dot.node, &trailRefusal);
+        else
+            trailRefusal = KeyRefusalFor(session, dot.node, edit::kTrsTranslation);
         char when[96];
         std::snprintf(when, sizeof(when), "%s  %.3f s", NameOrKind(tree.nodes[dot.node]),
                       static_cast<double>(dot.ms) / 1000.0);
@@ -1136,7 +1205,13 @@ void NodeOverlay::Interact(ImDrawList* dl, wem::NodeTree& tree, edit::EditSessio
         if (hovered_ != kNoNode) {
             char relation[192];
             HoverRelation(tree, hovered_, relation, sizeof(relation));
-            DrawPointerHint(dl, NameOrKind(tree.nodes[hovered_]), kHovered, relation);
+            // With Chain live, a node that would turn nothing says so before
+            // the press rather than grabbing and doing nothing (§5.7).
+            std::string refusal;
+            if (chaining)
+                KeyableChain(session, tree, hovered_, &refusal);
+            DrawPointerHint(dl, NameOrKind(tree.nodes[hovered_]), kHovered,
+                            refusal.empty() ? relation : refusal.c_str());
             ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
         }
     } else if (drag_ != Drag::None) {
@@ -1154,8 +1229,21 @@ void NodeOverlay::Interact(ImDrawList* dl, wem::NodeTree& tree, edit::EditSessio
         // would not write is worse than one that never grabs (§5.7).
         pressAt_ = mouse;
         moved_ = false;
-        if (trailRefusal.empty()) {
-            const TrailDot& dot = trailDots_[static_cast<usize>(trailHover_)];
+        const TrailDot& dot = trailDots_[static_cast<usize>(trailHover_)];
+        // Where the dot's key puts the node, which is what the drag grabs.
+        Vector3f dotAt = camera_.eye;
+        for (usize n = 0; n < trailKey_.nodes.size() && n < trails_.size(); ++n)
+            if (trailKey_.nodes[n] == dot.node)
+                for (const edit::TrailSample& sample : trails_[n])
+                    if (sample.ms == dot.ms)
+                        dotAt = ::whiteout::transform_point(sample.position, toRender_);
+        if (trailRefusal.empty() && chaining) {
+            // The chain above the dot's node, keyed at the dot's own time —
+            // posed as the trail was sampled, the global clock at the clip's
+            // own time, so the grab starts exactly where the dot is drawn.
+            const edit::PoseTime when{session.Timeline().clip, dot.ms, static_cast<i32>(dot.ms)};
+            BeginChainDrag(session, tree, dot.node, dotAt, when, mouse);
+        } else if (trailRefusal.empty()) {
             const model::Actor* actor = ctx_.app.Playback().FocusActor();
             wem::Document& document = session.Document();
             docToRender_ = actor ? edit::DocumentToRender(actor->worldTransform, actor->worldScale,
@@ -1175,12 +1263,7 @@ void NodeOverlay::Interact(ImDrawList* dl, wem::NodeTree& tree, edit::EditSessio
             // takes the plane through the marker.
             Vector3f rayO, rayD;
             tools::ScreenToRay(camera_, mouse, &rayO, &rayD);
-            grabOrigin_ = camera_.eye;
-            for (usize n = 0; n < trailKey_.nodes.size() && n < trails_.size(); ++n)
-                if (trailKey_.nodes[n] == dot.node)
-                    for (const edit::TrailSample& sample : trails_[n])
-                        if (sample.ms == dot.ms)
-                            grabOrigin_ = ::whiteout::transform_point(sample.position, toRender_);
+            grabOrigin_ = dotAt;
             if (!tools::RayPlane(rayO, rayD, grabOrigin_, camera_.forward, &grabPoint_))
                 grabPoint_ = grabOrigin_;
             drag_ = Drag::Trail;
@@ -1203,44 +1286,20 @@ void NodeOverlay::Interact(ImDrawList* dl, wem::NodeTree& tree, edit::EditSessio
             } else {
                 selection.Add(hovered_); // already in: make it the primary
             }
-            // §10.6: with Chain live, a press on a marker whose two parents make
-            // a chain turns them to follow the pointer — when both can be
-            // keyed. Anything else falls through to the ordinary move below,
-            // silently: the drag still does something sensible.
-            const bool chaining = animating_ && session.Gizmo().tool == edit::TransformTool::Chain &&
-                                  !ctx_.app.Edit().TimelinePlaying();
-            const std::optional<edit::ChainNodes> chain =
-                chaining ? edit::ChainOf(tree, hovered_) : std::nullopt;
-            if (chain && KeyRefusalFor(session, chain->root, edit::kTrsRotation).empty() &&
-                KeyRefusalFor(session, chain->mid, edit::kTrsRotation).empty()) {
-                const model::Actor* actor = ctx_.app.Playback().FocusActor();
-                wem::Document& document = session.Document();
-                docToRender_ = actor ? edit::DocumentToRender(actor->worldTransform,
-                                                              actor->worldScale, document.space)
-                                     : Matrix44f::identity();
-                renderToDoc_ = Matrix44f::inverse(docToRender_);
-                keyDrag_ = edit::BeginKeyDrag(document, session.ModelIndex(), session.Timeline().clip);
-                session.MarkWritten();
-                keyDragging_ = true;
-                keyTool_ = edit::KeyTool::Rotate;
-                chain_ = *chain;
-                chainTip_ = hovered_;
-                dragRoots_ = {chain->root, chain->mid};
-                ctx_.liveMesh.Begin(ctx_.app, session, dragRoots_);
-                grabOrigin_ = points_[byNode_[hovered_]].world;
-                Vector3f rayO, rayD;
-                tools::ScreenToRay(camera_, mouse, &rayO, &rayD);
-                if (!tools::RayPlane(rayO, rayD, grabOrigin_, camera_.forward, &grabPoint_))
-                    grabPoint_ = grabOrigin_;
-                drag_ = Drag::Chain;
+            // §10.6: with Chain live, a press on a marker turns the chain above
+            // it to follow the pointer. A node with no chain is only selected,
+            // and the hover plate has already said why: there is no move to
+            // fall back to, because a moved bone leaves its parent's reach.
+            if (chaining) {
+                BeginChainDrag(session, tree, hovered_, points_[byNode_[hovered_]].world,
+                               ctx_.app.Edit().PlayheadTime(), mouse);
                 return;
             }
             // Press ON a marker and drag: the gizmo's screen handle without
             // having to aim at it (§7). Move only — a marker drag that rotated
-            // would have no handle to say about what. Chain's fallback is this.
-            const bool moving = (session.Gizmo().tool == edit::TransformTool::Move ||
-                                 (animating_ && session.Gizmo().tool == edit::TransformTool::Chain)) &&
-                                !selection.Empty();
+            // would have no handle to say about what.
+            const bool moving =
+                session.Gizmo().tool == edit::TransformTool::Move && !selection.Empty();
             // In Animations it writes translation keys, when they can be written.
             const bool keys = animating_ && !ctx_.app.Edit().TimelinePlaying() &&
                               KeyRefusalText(session, edit::KeyTool::Move).empty();
@@ -1311,7 +1370,7 @@ void NodeOverlay::Interact(ImDrawList* dl, wem::NodeTree& tree, edit::EditSessio
             const Vector3f target =
                 ::whiteout::transform_point(grabOrigin_ + (hit - grabPoint_), renderToDoc_);
             if (edit::DragChain(session.Document(), session.ModelIndex(), keyDrag_, chain_,
-                                chainTip_, ctx_.app.Edit().PlayheadTime(), target)) {
+                                chainTip_, chainWhen_, target)) {
                 session.MarkWritten();
                 if (const model::Actor* actor = ctx_.app.Playback().FocusActor())
                     ctx_.liveMesh.Write(ctx_.app, session, PoseAtPlayhead(session, *actor));

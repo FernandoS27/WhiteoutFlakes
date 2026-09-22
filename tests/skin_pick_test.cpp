@@ -501,3 +501,34 @@ TEST_CASE("the BVH costs this much to build and to refit", "[.][bench][skin_pick
     // timing on someone else's machine can make.
     CHECK(ms(refitStart, refit) <= ms(buildStart, built));
 }
+
+// ---- Found by the review of 2026-09-22 ----------------------------------------
+
+TEST_CASE("visible only is hidden by another mesh too, and by nothing past the near plane",
+          "[skin_pick]") {
+    // A Warcraft III import is a mesh per geoset: the test cast only against the
+    // point's own mesh, so a marquee over a shield caught the torso behind it.
+    const wem::Document document = MakeDocument({QuadAt(0, 0, 0), QuadAt(0, 0, 2)});
+    const wem::Model& model = document.models[0];
+    REQUIRE(model.meshes.size() == 2u);
+    const std::vector<skinning::PointTable> tables = TablesOf(model);
+    const std::vector<u8> pickable = All(model);
+    const edit::SkinCast cast = CastOf(model, pickable);
+
+    const Vector3f eye{0.5f, 0.5f, 20.0f};
+    const u32 low = tables[0].pointOfVertex(0);
+    const u32 high = tables[1].pointOfVertex(0);
+    CHECK_FALSE(edit::PointVisible(cast, tables[0], 0, low, eye));
+    CHECK(edit::PointVisible(cast, tables[1], 1, high, eye));
+
+    // A hidden mesh is not drawn, and hides nothing.
+    const std::vector<u8> lowOnly{1, 0};
+    const edit::SkinCast alone = CastOf(model, lowOnly);
+    CHECK(edit::PointVisible(alone, tables[0], 0, low, eye));
+
+    // Geometry between the eye and the near plane is clipped away: the ray
+    // starts where eye-to-point crosses it. Started past the upper quad, the
+    // lower point is seen; a point in front of the plane is itself not drawn.
+    CHECK(edit::PointVisible(cast, tables[0], 0, low, eye, 0.95f));
+    CHECK_FALSE(edit::PointVisible(cast, tables[1], 1, high, eye, 1.0f));
+}

@@ -9,7 +9,8 @@
 //   * the tie-breaks: a light or emitter riding a bone wins over the bone,
 //     because the bone is reachable everywhere along its link and the emitter
 //     is only reachable here; then the nearer of two of a kind;
-//   * a link selects the CHILD, which is the node the segment is drawn for;
+//   * a link selects the node the segment is drawn for: the CHILD, or the
+//     parent when the segment is the parent's body;
 //   * a marker beats the link that reaches it, or the node itself would be
 //     unreachable;
 //   * a hidden family is not pickable, which is the point of hiding it;
@@ -119,6 +120,21 @@ TEST_CASE("a link selects the child it is drawn for", "[edit]") {
     hiddenParent[0].pickable = false;
     CHECK(edit::PickNearestLink(hiddenParent, ImVec2(100.0f, 150.0f), kLinkRadius) ==
           edit::kNoPick);
+}
+
+TEST_CASE("a link that is the parent's body selects the parent", "[edit]") {
+    // A bone with one limb child owns the body out to it (node_limbs.h), so
+    // the segment is drawn in the PARENT's colour and a click on it has to
+    // agree, or the forearm lights and the upper arm is what gets selected.
+    std::vector<edit::PickPoint> points = {
+        At(7, 100.0f, 100.0f),
+        At(9, 100.0f, 200.0f, 0, 100.0f, true, /*parentSlot=*/0),
+    };
+    points[1].linkOwner = 7;
+    CHECK(edit::PickNearestLink(points, ImVec2(100.0f, 150.0f), kLinkRadius) == 7);
+    CHECK(edit::PickAt(points, ImVec2(100.0f, 150.0f), kRadius, kLinkRadius) == 7);
+    // The child's own marker is still the child.
+    CHECK(edit::PickAt(points, ImVec2(100.0f, 200.0f), kRadius, kLinkRadius) == 9);
 }
 
 TEST_CASE("a bone is clickable everywhere it is drawn", "[edit]") {

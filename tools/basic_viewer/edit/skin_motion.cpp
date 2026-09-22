@@ -34,6 +34,25 @@ const NodeDelta* FindDelta(std::span<const NodeDelta> deltas, u32 node) {
     return nullptr;
 }
 
+void HoldForFlex(std::vector<NodeDelta>& held, std::span<const NodeDelta> deltas, u32 bone) {
+    if (FindDelta(held, bone) != nullptr)
+        return;
+    const NodeDelta* carried = FindDelta(deltas, bone);
+    NodeDelta before;
+    before.node = bone;
+    if (carried != nullptr)
+        before = *carried;
+    held.push_back(before);
+}
+
+void ReleaseFlex(std::vector<NodeDelta>& deltas, std::vector<NodeDelta>& held) {
+    // `SetDelta` removes an identity entry, so a bone that carried nothing goes
+    // back to carrying nothing.
+    for (const NodeDelta& before : held)
+        SetDelta(deltas, before);
+    held.clear();
+}
+
 void SetDelta(std::vector<NodeDelta>& deltas, const NodeDelta& delta) {
     const auto at = std::find_if(deltas.begin(), deltas.end(),
                                  [&](const NodeDelta& held) { return held.node == delta.node; });

@@ -679,6 +679,11 @@ bool RenderService::EnableLiveSkin(u32 actor) {
             stream.data());
         if (made == gfx::BufferHandle::Invalid)
             continue;
+        // A template's actors share the stream it replaces, and the template
+        // frees it. An actor with no template -- Edit Mode's -- made its own at
+        // upload, and `Release` frees only the copy it owns from here on.
+        if (!a->sourceTemplate)
+            gfx->Destroy(geo.boneVb);
         geo.boneVb = made;
         geo.ownsBoneVb = true;
         ++converted;

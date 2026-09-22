@@ -44,6 +44,10 @@ struct PickPoint {
     /// bone's fin is as wide as the bone is long. Zero takes the caller's
     /// default radius, which is what a link with no body is.
     f32 linkRadius = 0.0f;
+    /// Who a click on that link selects: @ref kNoPick for this node itself,
+    /// which is what a link always was, or the PARENT when the link is the
+    /// parent's body — a bone's body runs to its one child (node_limbs.h).
+    u32 linkOwner = kNoPick;
 };
 
 /// One drawn edge of a node's body, projected — a collider's wireframe, an
@@ -62,9 +66,10 @@ struct PickSegment {
 /// Nearest marker within @p radius px, or @ref kNoPick.
 u32 PickNearestMarker(std::span<const PickPoint> points, ImVec2 at, f32 radius);
 
-/// The CHILD of the nearest parent→child link within @p radius px — or within
-/// the link's own `linkRadius` where that is wider, so a bone is clickable
-/// everywhere it is visible. @ref kNoPick when none is close enough.
+/// The owner of the nearest parent→child link within @p radius px — the child,
+/// unless the link says otherwise (`linkOwner`) — or within the link's own
+/// `linkRadius` where that is wider, so a bone is clickable everywhere it is
+/// visible. @ref kNoPick when none is close enough.
 u32 PickNearestLink(std::span<const PickPoint> points, ImVec2 at, f32 radius);
 
 /// The node whose drawn body passes nearest @p at, within @p radius px, or

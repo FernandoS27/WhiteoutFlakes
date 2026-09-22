@@ -53,8 +53,8 @@ TEST_CASE("each sector claims the direction it is drawn at", "[wheel]") {
         for (i32 i = 0; i < n; ++i) {
             const f32 centreOf = step * static_cast<f32>(i);
             CHECK(tools::SectorAt(kCentre, At(centreOf, 90.0f), n, kDeadZone) == i);
-            // And well past the ring: a flick in a direction is still that
-            // direction, not a miss.
+            // And well past the ring: SectorAt is the direction alone, and the
+            // ring's own edge is `SectorInReach`'s to apply.
             CHECK(tools::SectorAt(kCentre, At(centreOf, 4000.0f), n, kDeadZone) == i);
         }
     }
@@ -91,6 +91,25 @@ TEST_CASE("the ring wraps at N with no gap and no overlap", "[wheel]") {
     CHECK(seen.back() == 0);
     for (usize i = 1; i + 1 < seen.size(); ++i)
         CHECK(seen[i] == static_cast<i32>(i));
+}
+
+TEST_CASE("past the ring's edge is no sector, so a click there chooses nothing", "[wheel]") {
+    // EDIT_MODE_WHEEL_PLAN.md §6: a click outside the ring closes it. Firing the
+    // direction instead hid the selection every time the ring was dismissed
+    // with a click below it, which is where Hide sits.
+    tools::WheelStyle style;
+    style.deadZone = kDeadZone;
+    const f32 edge = style.radius + style.reach;
+    for (i32 i = 0; i < 8; ++i) {
+        const f32 deg = 45.0f * static_cast<f32>(i);
+        CHECK(tools::SectorInReach(kCentre, At(deg, style.radius), 8, style) == i);
+        CHECK(tools::SectorInReach(kCentre, At(deg, edge - 1.0f), 8, style) == i);
+        CHECK(tools::SectorInReach(kCentre, At(deg, edge + 1.0f), 8, style) == tools::kNoSector);
+        CHECK(tools::SectorInReach(kCentre, At(deg, 4000.0f), 8, style) == tools::kNoSector);
+        // The dead zone still answers none, as SectorAt's does.
+        CHECK(tools::SectorInReach(kCentre, At(deg, kDeadZone - 1.0f), 8, style) ==
+              tools::kNoSector);
+    }
 }
 
 TEST_CASE("a ring with no sectors answers with none", "[wheel]") {

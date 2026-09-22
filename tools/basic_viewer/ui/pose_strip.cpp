@@ -147,7 +147,7 @@ void PoseStrip::BuildFlex() {
     // Flex is a toggle, not a button: it writes a delta every frame while it is
     // on, and off leaves the hand moves alone (§11.3).
     if (ImGui::Checkbox(T("skin.pose.flex"), &flex.on) && !flex.on)
-        strip.deltas.clear();
+        edit::ReleaseFlex(strip.deltas, strip.flexHeld);
     if (ImGui::IsItemHovered())
         ImGui::SetTooltip("%s", T("skin.pose.flex.tip"));
 
@@ -265,9 +265,9 @@ void PoseStrip::BuildPoses() {
             ImGui::PushID(static_cast<i32>(p));
             if (renaming_ == p) {
                 ImGui::SetNextItemWidth(ui::RibbonMetrics().railW * 3.0f);
-                if (ImGui::InputText("##rename", name_, sizeof(name_),
+                if (ImGui::InputText("##rename", renameName_, sizeof(renameName_),
                                      ImGuiInputTextFlags_EnterReturnsTrue)) {
-                    overlay_.RenamePose(p, name_);
+                    overlay_.RenamePose(p, renameName_);
                     renaming_ = ~0u;
                 }
             } else if (ImGui::Selectable(mdl.testPoses[p].name.c_str())) {
@@ -276,7 +276,8 @@ void PoseStrip::BuildPoses() {
             ImGui::SameLine();
             if (ImGui::SmallButton(T("skin.pose.poses.rename"))) {
                 renaming_ = p;
-                std::snprintf(name_, sizeof(name_), "%s", mdl.testPoses[p].name.c_str());
+                std::snprintf(renameName_, sizeof(renameName_), "%s",
+                              mdl.testPoses[p].name.c_str());
             }
             ImGui::SameLine();
             if (ImGui::SmallButton(T("skin.pose.poses.delete")))
@@ -289,8 +290,10 @@ void PoseStrip::BuildPoses() {
                              ImGui::InputText("##skin.pose.name", name_, sizeof(name_),
                                               ImGuiInputTextFlags_EnterReturnsTrue);
         ImGui::SameLine();
-        ImGui::BeginDisabled(name_[0] == 0);
-        if ((ImGui::Button(T("skin.pose.poses.save")) || entered) && name_[0] != 0) {
+        // Not while a rename is open: Save would take the name being typed there.
+        ImGui::BeginDisabled(name_[0] == 0 || renaming_ != ~0u);
+        if ((ImGui::Button(T("skin.pose.poses.save")) || entered) && name_[0] != 0 &&
+            renaming_ == ~0u) {
             overlay_.SavePose(name_);
             name_[0] = 0;
         }

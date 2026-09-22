@@ -70,6 +70,15 @@ i32 SectorAt(ImVec2 centre, ImVec2 pointer, i32 count, f32 deadZone) {
     return sector >= count ? 0 : sector;
 }
 
+i32 SectorInReach(ImVec2 centre, ImVec2 pointer, i32 count, const WheelStyle& style) {
+    const f32 dx = pointer.x - centre.x;
+    const f32 dy = pointer.y - centre.y;
+    const f32 edge = style.radius + style.reach;
+    if (dx * dx + dy * dy > edge * edge)
+        return kNoSector;
+    return SectorAt(centre, pointer, count, style.deadZone);
+}
+
 WheelLayout LayoutWheel(i32 sectorCount, i32 listRows, const WheelStyle& style) {
     const f32 row = style.rowHeight > 0.0f ? style.rowHeight : ImGui::GetFrameHeight();
     const f32 outer = style.radius + style.reach;
@@ -126,7 +135,7 @@ i32 DrawWheel(ImDrawList* dl, ImVec2 centre, std::span<const WheelItem> items, i
     if (sectorCount > 0) {
         dl->AddCircleFilled(centre, outer, Faded(kPlate, fade), 64);
         const i32 under = live && !inRows
-                              ? SectorAt(centre, io.MousePos, sectorCount, style.deadZone)
+                              ? SectorInReach(centre, io.MousePos, sectorCount, style)
                               : kNoSector;
         const f32 step = kTwoPi / static_cast<f32>(sectorCount);
         // ImGui's arcs measure from +X counter-clockwise on a Y-down screen,

@@ -87,6 +87,13 @@ bool SkinOverlay::Prepare(edit::EditSession& session) {
     const u32 meshCount = static_cast<u32>(mdl.meshes.size());
     session.SkinPicks().Resize(meshCount);
     FollowJournal(session);
+    if (resendAll_) {
+        resendAll_ = false;
+        std::vector<u32> all(meshCount);
+        for (u32 m = 0; m < meshCount; ++m)
+            all[m] = m;
+        SendLiveSkin(all);
+    }
 
     // EDIT_MODE_MESH §3.4's filter, unchanged (§3.5).
     const bool ghosts = session.SkinView().hiddenMeshes;
@@ -176,24 +183,40 @@ void SkinOverlay::RefreshPose(edit::EditSession& session) {
     if (strip.AtRest()) {
         pose_.skin.clear();
         pose_.written.clear();
+        writtenPoseKey_ = ~0ull;
         ++pose_.key;
         return;
     }
     pose_.skin = nodePose_.skin;
     // What the FILE binds, not the document's weights: the pick has to agree
     // with the surface on screen, and that is the written skin (§3.5, §4.1).
-    const std::vector<wem::Mesh>& meshes = document.models[model].meshes;
-    pose_.written.assign(meshes.size(), {});
-    for (u32 m = 0; m < meshes.size() && m < frame_.written.meshes.size(); ++m) {
-        const u32 vertices = meshes[m].vertexCount();
-        std::vector<std::vector<wem::geom::Influence>>& out = pose_.written[m];
-        out.assign(vertices, {});
-        for (u32 v = 0; v < vertices; ++v) {
-            const std::span<const wem::WrittenInfluence> written =
-                edit::WrittenOf(frame_.written.meshes[m], v);
-            out[v].reserve(written.size());
-            for (const wem::WrittenInfluence& one : written)
-                out[v].push_back({one.node, one.weight});
+    // It depends on the written skin alone, so a pose that moves every frame --
+    // playback, Flex, the stress test -- reuses it; and it is read one geoset
+    // walk per mesh, the first geoset naming a vertex speaking for it, as
+    // `WrittenOf` does -- asking `WrittenOf` per vertex scans the geoset each
+    // time.
+    const u64 writtenKey = (static_cast<u64>(frame_.written.generation) << 32) ^
+                           static_cast<u64>(session.MeshNumbering());
+    if (writtenKey != writtenPoseKey_ || pose_.written.empty()) {
+        writtenPoseKey_ = writtenKey;
+        const std::vector<wem::Mesh>& meshes = document.models[model].meshes;
+        pose_.written.assign(meshes.size(), {});
+        for (u32 m = 0; m < meshes.size() && m < frame_.written.meshes.size(); ++m) {
+            const u32 vertices = meshes[m].vertexCount();
+            std::vector<std::vector<wem::geom::Influence>>& out = pose_.written[m];
+            out.assign(vertices, {});
+            std::vector<u8> seen(vertices, 0);
+            for (const wem::WrittenGeosetSkin& geoset : frame_.written.meshes[m].geosets) {
+                for (usize v = 0; v < geoset.vertices.size() && v < geoset.influences.size(); ++v) {
+                    const u32 vertex = geoset.vertices[v];
+                    if (vertex >= vertices || seen[vertex] != 0)
+                        continue;
+                    seen[vertex] = 1;
+                    out[vertex].reserve(geoset.influences[v].size());
+                    for (const wem::WrittenInfluence& one : geoset.influences[v])
+                        out[vertex].push_back({one.node, one.weight});
+                }
+            }
         }
     }
     ++pose_.key;
@@ -315,7 +338,18 @@ bool SkinOverlay::RunPoseTool(edit::EditSession& session, bool blocked) {
     options.inputEnabled = !blocked;
 
     const tools::GizmoResult result = tools::DrawGizmo(dl, camera_, gizmo, options);
-    if (result.began) {
+    if (posing_ && ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
+        // Esc puts the bone back where the drag found it, as every gesture
+        // does (§2.4). The gizmo is held until the release; nothing it reports
+        // until then is applied.
+        edit::SetDelta(session.PoseStrip().deltas, poseBefore_);
+        posing_ = false;
+        poseMoved_ = false;
+        poseCancelled_ = true;
+    }
+    if (poseCancelled_ && result.ended)
+        poseCancelled_ = false;
+    if (result.began && !poseCancelled_) {
         posing_ = true;
         poseMoved_ = false;
         // The delta the bone already carries, and the frame the drag's TOTAL
@@ -435,6 +469,7 @@ void SkinOverlay::Quantize() {
     edit::EditSession* session = ctx_.app.Edit().Session();
     if (!session || session->SkinPicks().Empty())
         return;
+    SettleEnvelopePreview();
     const edit::WrittenSkins& classic = frame_.Classic();
     if (!classic.classic)
         return;
@@ -509,6 +544,7 @@ void SkinOverlay::SoftenJoint() {
     const u32 partner = SoftenPartner();
     if (partner == wem::kInvalidNode)
         return;
+    SettleEnvelopePreview();
     wem::Model& mdl = session->Document().models[session->ModelIndex()];
     edit::SkinRun run = edit::Soften(mdl, session->SkinPicks(), session->AllPoints(),
                                      session->PrimaryBone(), partner);
@@ -572,6 +608,10 @@ void SkinOverlay::TickPoseMotion(edit::EditSession& session) {
             return;
         }
         const u32 bone = stress.bones[stress.at];
+        if (bone >= tree.size()) {
+            ++stress.at;
+            return;
+        }
         const std::vector<edit::FlexState> stages =
             edit::StressStages(tree, bone, mdl.nodes.nodes[bone].skin);
         if (stages.empty() || stress.stage >= stages.size()) {
@@ -612,9 +652,12 @@ void SkinOverlay::TickPoseMotion(edit::EditSession& session) {
     // frame's here: a bone's own delta never moves its parent, so the only lag
     // is on a bone whose parent is flexing too, and that is one frame of a
     // direction.
-    for (const u32 bone : edit::BonesOfSelection(mdl, session.SkinPicks()))
+    for (const u32 bone : edit::BonesOfSelection(mdl, session.SkinPicks())) {
+        // What the bone carried before Flex wrote over it, for Flex off.
+        edit::HoldForFlex(strip.flexHeld, strip.deltas, bone);
         edit::SetDelta(strip.deltas, edit::FlexDelta(tree, nodePose_, bone, strip.flex,
                                                      AcrossAxis(tree, bone)));
+    }
 }
 
 void SkinOverlay::SampleStress(edit::EditSession& session) {
@@ -702,15 +745,18 @@ void SkinOverlay::StartStress() {
     strip.stress.bones = edit::BonesOfSelection(mdl, session->SkinPicks());
     if (strip.stress.bones.empty())
         return;
+    // The Stretch view is up while it runs (§11.3), and the view the user had,
+    // their Flex and their hand moves are put back when it ends -- saved
+    // BEFORE the run turns Flex off and clears the moves.
+    strip.stress.viewBefore = session->SkinView().view;
+    strip.stress.flexBefore = strip.flex;
+    edit::ReleaseFlex(strip.deltas, strip.flexHeld);
+    strip.stress.deltasBefore = strip.deltas;
+    strip.stress.restore = true;
     strip.stress.running = true;
     strip.flex.on = false;
     strip.deltas.clear();
     stressSample_ = -1;
-    // The Stretch view is up while it runs (§11.3), and the view the user had
-    // is put back when it ends.
-    strip.stress.viewBefore = session->SkinView().view;
-    strip.stress.flexBefore = strip.flex;
-    strip.stress.restore = true;
     session->SkinView().view = static_cast<u32>(core::WeightViewMode::Stretch);
 }
 
@@ -725,6 +771,8 @@ void SkinOverlay::StopStress() {
     if (strip.stress.restore) {
         session->SkinView().view = strip.stress.viewBefore;
         strip.flex = strip.stress.flexBefore;
+        strip.deltas = strip.stress.deltasBefore;
+        strip.stress.deltasBefore.clear();
         strip.stress.restore = false;
     }
 }
@@ -863,6 +911,12 @@ i32 SkinOverlay::RendererNodeOf(u32 node) const {
     const model::Actor* actor = ctx_.app.Playback().FocusActor();
     if (node == wem::kInvalidNode || node >= state.nodeObjectId.size() || !actor)
         return -1;
+    // The map is the last build's. An undone removal renumbers the document's
+    // nodes without a rebuild, and a node crossed through the old map would
+    // name another bone -- "no bone" until the rebuild is the truth.
+    const edit::EditSession* session = ctx_.app.Edit().Session();
+    if (!session || session->Numbering() != state.nodeObjectIdNumbering)
+        return -1;
     const u32 objectId = state.nodeObjectId[node];
     if (objectId == wem::kInvalidIndex)
         return -1;
@@ -881,11 +935,90 @@ void SkinOverlay::RefreshForShot() {
                    ctx_.app.Edit().SkinAs(state), ClassicOffered());
 }
 
+edit::EditSession* SkinOverlay::SessionOf(u64 serial) const {
+    if (serial == 0)
+        return nullptr;
+    const DocumentManager& documents = ctx_.app.Documents();
+    for (i32 d = 0; d < documents.Count(); ++d) {
+        const Document* document = documents.At(d);
+        if (document && document->state.edit && document->state.edit->Serial() == serial)
+            return document->state.edit.get();
+    }
+    return nullptr;
+}
+
+void SkinOverlay::SwitchSession(edit::EditSession* session) {
+    // The old document's uncommitted state goes back into THAT document: the
+    // preview's capture is its weights, and an open gesture its entry.
+    SettleEnvelopePreview();
+    if (weightGesture_)
+        EndWeightGesture();
+    if (stroke_)
+        CancelStroke();
+    // And every cache starts over: each is keyed on a session's own counters,
+    // which begin at zero in every session, so two documents of the same shape
+    // would otherwise read each other's cast, frame and pose.
+    cast_.Clear();
+    frame_.Clear();
+    pose_ = {};
+    poseKey_ = ~0ull;
+    writtenPoseKey_ = ~0ull;
+    nodePose_ = {};
+    ++mapRevision_;
+    mapSize_ = ~usize{0};
+    statesKey_ = ~0ull;
+    stepSerial_ = session ? session->StepSerial() : 0;
+    hoverMesh_ = hoverPoint_ = kNone;
+    pressing_ = marquee_ = lasso_ = false;
+    trail_.clear();
+    posing_ = poseMoved_ = poseCancelled_ = false;
+    envelopeHandle_ = 0;
+    newPart_ = false;
+    stressSample_ = -1;
+    brushNormalsMesh_ = kNone;
+    lastResult_ = {};
+    measuredKey_ = {};
+    lastTool_ = session ? session->SkinTools().tool : edit::SkinTool::Select;
+    resendAll_ = session != nullptr;
+    sessionSerial_ = session ? session->Serial() : 0;
+}
+
+void SkinOverlay::SettleEnvelopePreview() {
+    if (envelopePreview_)
+        CancelEnvelopePreview();
+}
+
+void SkinOverlay::SettleLive() {
+    SettleEnvelopePreview();
+    if (weightGesture_)
+        EndWeightGesture();
+}
+
+u32 SkinOverlay::WeightColourOf(u32 node) const {
+    return core::WeightColour(RendererNodeOf(node));
+}
+
 void SkinOverlay::Build() {
     ViewerApp& app = ctx_.app;
     DocumentState& state = app.Documents().ActiveState();
     edit::EditSession* session = app.Edit().Session();
     model::Actor* actor = app.Playback().FocusActor();
+    if ((session ? session->Serial() : 0) != sessionSerial_)
+        SwitchSession(session);
+    // A weight gesture ends when its slider does. The table keeps the dragged
+    // bone's row alive, so this is the net under it: no slider active means
+    // no drag, whatever the row did.
+    if (weightGesture_ && !ImGui::IsAnyItemActive())
+        EndWeightGesture();
+    // The envelope preview is the Envelopes tool's: its Apply and its Cancel
+    // are that tool's section, and another tool's first write would otherwise
+    // be restored over by a cancel it never sees (§8.2).
+    if (session) {
+        const edit::SkinTool tool = session->SkinTools().tool;
+        if (tool != lastTool_ && tool != edit::SkinTool::Envelopes)
+            SettleEnvelopePreview();
+        lastTool_ = tool;
+    }
     const bool shown = InSkin(state) && session && actor;
     if (!shown) {
         hoverMesh_ = hoverPoint_ = kNone;
@@ -1000,6 +1133,7 @@ void SkinOverlay::Interact(edit::EditSession& session, bool blocked) {
         newPart_ = false;
         if (!hit.Hit())
             return;
+        SettleEnvelopePreview();
         wem::Model& mutableModel = session.Document().models[session.ModelIndex()];
         edit::NewPartEdit made = edit::NewPart(mutableModel, picks, points,
                                                session.PrimaryBone(), hit.position);
@@ -1605,6 +1739,15 @@ void SkinOverlay::SendLiveSkin(std::span<const u32> meshes) {
         const std::vector<u32>& geosets = state.geosetsOfMesh[mesh];
         for (usize g = 0; g < written.geosets.size() && g < geosets.size(); ++g) {
             const wem::WrittenGeosetSkin& geoset = written.geosets[g];
+            // A classic group of five to eight bones is drawn through a pseudo
+            // slot only the spawn makes, and four lanes cannot carry it: the
+            // geoset waits for the rebuild rather than losing bones (§11.6,
+            // `PlanGeosetSkin`).
+            const bool wide = std::any_of(
+                geoset.influences.begin(), geoset.influences.end(),
+                [](const std::vector<wem::WrittenInfluence>& one) { return one.size() > 4; });
+            if (wide)
+                continue;
             std::vector<model::VertexInfluence> influences(geoset.influences.size());
             bool mapped = true;
             for (usize v = 0; v < geoset.influences.size() && mapped; ++v) {
@@ -1661,6 +1804,7 @@ void SkinOverlay::RunCommand(const edit::SkinOpRequest& request) {
     const DocumentState& state = ctx_.app.Documents().ActiveState();
     if (!session || !InSkin(state))
         return;
+    SettleEnvelopePreview();
     wem::Model& model = session->Document().models[session->ModelIndex()];
 
     edit::SkinRun run =
@@ -1688,6 +1832,7 @@ void SkinOverlay::RigidPerIsland(bool splitIslands) {
     const DocumentState& state = ctx_.app.Documents().ActiveState();
     if (!session || !InSkin(state))
         return;
+    SettleEnvelopePreview();
     wem::Model& model = session->Document().models[session->ModelIndex()];
     const std::span<const skinning::PointTable> points = session->AllPoints();
     const edit::SkinSelection& picks = session->SkinPicks();
@@ -1745,7 +1890,10 @@ void SkinOverlay::Generate(edit::SkinGenerator method) {
     generating_ = true;
     generateStatus_ = {};
     generateStatus_.method = method;
-    const edit::EditSession* owner = session;
+    // By serial, not by pointer: a document closed while the run is out can
+    // leave its address to the next one opened.
+    const u64 owner = session->Serial();
+    const u32 generation = session->Generation();
     // A copy: the task outlives this frame, and a language switch may not.
     const std::string title = i18n::tr(method == edit::SkinGenerator::Heat
                                            ? "skin.generate.heat.task"
@@ -1768,13 +1916,14 @@ void SkinOverlay::Generate(edit::SkinGenerator method) {
             edit::SolveSkinGenerate(*job, control);
             return io::TaskResult::Ok();
         },
-        [this, job, owner](const io::TaskOutcome& outcome) {
-            FinishGenerate(*job, owner, outcome.ok, outcome.cancelled || job->run.cancelled);
+        [this, job, owner, generation](const io::TaskOutcome& outcome) {
+            FinishGenerate(*job, owner, generation, outcome.ok,
+                           outcome.cancelled || job->run.cancelled);
         },
         /*cancellable=*/true, /*modal=*/true);
 }
 
-void SkinOverlay::FinishGenerate(const edit::SkinGenerateJob& job, const edit::EditSession* owner,
+void SkinOverlay::FinishGenerate(const edit::SkinGenerateJob& job, u64 owner, u32 generation,
                                  bool ok, bool cancelled) {
     using Outcome = GenerateStatus::Outcome;
     generating_ = false;
@@ -1788,11 +1937,13 @@ void SkinOverlay::FinishGenerate(const edit::SkinGenerateJob& job, const edit::E
         generateStatus_.outcome = Outcome::Failed;
         return;
     }
-    // The document it was taken from, at the revision it was taken at, or
-    // nothing: the modal blocks the screen, but a tab switch or an undo by key
-    // must not have a run land in the wrong place.
+    // The document it was taken from, as it was taken, or nothing: the modal
+    // blocks the screen, but a run queued behind another task is not modal
+    // until it starts, and a tab switch, an undo or a live write (a preview, a
+    // stroke) in the meantime must not have it land over them. The generation
+    // moves with every one of those; the revision only with a commit.
     edit::EditSession* session = ctx_.app.Edit().Session();
-    if (session != owner || session == nullptr) {
+    if (session == nullptr || session->Serial() != owner || session->Generation() != generation) {
         generateStatus_.outcome = Outcome::Stale;
         return;
     }
@@ -1836,10 +1987,13 @@ void SkinOverlay::BeginWeightGesture() {
     const DocumentState& state = ctx_.app.Documents().ActiveState();
     if (weightGesture_ || !session || !InSkin(state))
         return;
+    SettleEnvelopePreview();
     const wem::Model& model = session->Document().models[session->ModelIndex()];
     weightCapture_ = edit::CaptureSkinScope(model, session->SkinPicks(), session->AllPoints());
     weightMeshes_.clear();
     weightGesture_ = true;
+    weightSerial_ = session->Serial();
+    weightBone_ = wem::kInvalidNode;
 }
 
 void SkinOverlay::WriteWeight(u32 bone, f32 value) {
@@ -1850,6 +2004,9 @@ void SkinOverlay::WriteWeight(u32 bone, f32 value) {
     // A change with no activation before it still gets its "before": nothing
     // has been written yet, and beginning an open gesture is a no-op.
     BeginWeightGesture();
+    if (!weightGesture_ || weightSerial_ != session->Serial())
+        return;
+    weightBone_ = bone;
     wem::Model& model = session->Document().models[session->ModelIndex()];
 
     edit::SkinOpRequest request;
@@ -1872,10 +2029,16 @@ void SkinOverlay::WriteWeight(u32 bone, f32 value) {
 }
 
 void SkinOverlay::EndWeightGesture() {
-    edit::EditSession* session = ctx_.app.Edit().Session();
-    if (!weightGesture_ || !session)
+    if (!weightGesture_)
         return;
     weightGesture_ = false;
+    weightBone_ = wem::kInvalidNode;
+    // Into the document the capture was taken from, whichever is active now.
+    edit::EditSession* session = SessionOf(weightSerial_);
+    if (!session) {
+        weightCapture_ = {};
+        return;
+    }
     wem::Model& model = session->Document().models[session->ModelIndex()];
     edit::SkinEdit entry = edit::MakeSkinEdit(model, std::move(weightCapture_));
     weightCapture_ = {};
@@ -1883,7 +2046,8 @@ void SkinOverlay::EndWeightGesture() {
         return;
     const std::vector<u32> touched = MeshesOf(entry);
     session->Commit(std::move(entry));
-    SendLiveSkin(touched);
+    if (session == ctx_.app.Edit().Session())
+        SendLiveSkin(touched);
 }
 
 // ============================================================================
@@ -1981,6 +2145,11 @@ void SkinOverlay::SaveSet(const std::string& name) {
 void SkinOverlay::RenameSet(const std::string& from, const std::string& to) {
     edit::EditSession* session = ctx_.app.Edit().Session();
     if (!session || from.empty() || to.empty() || from == to)
+        return;
+    // Onto a name another set already has, the two would become one: a mesh
+    // holding both keeps the target's layer and loses the renamed one's.
+    const std::vector<std::string> sets = SelectionSets();
+    if (std::find(sets.begin(), sets.end(), to) != sets.end())
         return;
     wem::Model& model = session->Document().models[session->ModelIndex()];
     const std::string was = wem::geom::selectionLayer(from);
@@ -2319,6 +2488,7 @@ void SkinOverlay::PasteOnto(bool nearest) {
     edit::EditSession* session = ctx_.app.Edit().Session();
     if (!session || clipboard_.empty())
         return;
+    SettleEnvelopePreview();
     wem::Model& mdl = session->Document().models[session->ModelIndex()];
     edit::SkinRun run =
         nearest ? edit::PasteNearestSkin(mdl, session->SkinPicks(), session->AllPoints(),
@@ -2349,6 +2519,7 @@ void SkinOverlay::MirrorWeights() {
     edit::EditSession* session = ctx_.app.Edit().Session();
     if (!session)
         return;
+    SettleEnvelopePreview();
     wem::Model& mdl = session->Document().models[session->ModelIndex()];
     edit::MirrorRun run = edit::MirrorSkin(mdl, session->SkinPicks(), session->AllPoints(),
                                            MirrorOf(session->SkinTools()));
@@ -2430,6 +2601,7 @@ void SkinOverlay::TransferWeights(std::span<const u32> sources) {
     edit::EditSession* session = ctx_.app.Edit().Session();
     if (!session || sources.empty())
         return;
+    SettleEnvelopePreview();
     wem::Model& mdl = session->Document().models[session->ModelIndex()];
     edit::TransferRun run =
         edit::TransferSkin(mdl, session->SkinPicks(), session->AllPoints(), sources,
@@ -2449,6 +2621,7 @@ void SkinOverlay::TransferToLods() {
     edit::EditSession* session = ctx_.app.Edit().Session();
     if (!session)
         return;
+    SettleEnvelopePreview();
     wem::Model& mdl = session->Document().models[session->ModelIndex()];
     edit::TransferRun run = edit::SkinToLods(mdl, session->AllPoints());
     lastTransferred_ = run.transferred;
@@ -2470,8 +2643,20 @@ wem::Envelope SkinOverlay::PrimaryEnvelope() const {
     const edit::EditSession* session = ctx_.app.Edit().Session();
     if (!session || session->PrimaryBone() == wem::kInvalidNode)
         return {};
-    return edit::EnvelopeOf(session->Document().models[session->ModelIndex()],
-                            session->AllPoints(), session->SkinPicks(), session->PrimaryBone());
+    const wem::Model& mdl = session->Document().models[session->ModelIndex()];
+    const u32 bone = session->PrimaryBone();
+    if (bone < mdl.nodes.size() && mdl.nodes.nodes[bone].skin.envelope.has_value())
+        return *mdl.nodes.nodes[bone].skin.envelope;
+    // The measured default walks every point of every mesh, and the panel and
+    // the tool both ask for it every frame. It reads the skeleton and the
+    // meshes' positions, which only a commit (or its undo) moves.
+    const std::array<u64, 5> key{session->Serial(), bone, session->Revision(),
+                                 session->MeshNumbering(), session->Numbering()};
+    if (key != measuredKey_) {
+        measured_ = edit::EnvelopeOf(mdl, session->AllPoints(), session->SkinPicks(), bone);
+        measuredKey_ = key;
+    }
+    return measured_;
 }
 
 void SkinOverlay::SetEnvelope(const wem::Envelope& envelope) {
@@ -2509,9 +2694,12 @@ void SkinOverlay::PreviewEnvelopes(edit::EditSession& session) {
     wem::Model& mdl = session.Document().models[session.ModelIndex()];
     // The FIRST preview captures; the ones after it write over their own
     // preview, so Esc still reaches what the document held before any of them.
+    if (envelopePreview_ && previewSerial_ != session.Serial())
+        CancelEnvelopePreview();
     if (envelopePreview_) {
         edit::RestoreSkin(mdl, envelopeCapture_);
     } else {
+        previewSerial_ = session.Serial();
         envelopeCapture_ = {};
         const std::span<const skinning::PointTable> points = session.AllPoints();
         for (u32 mesh = 0; mesh < mdl.meshes.size() && mesh < points.size(); ++mesh) {
@@ -2541,6 +2729,8 @@ void SkinOverlay::ApplyEnvelopeWeights() {
     if (!session)
         return;
     wem::Model& mdl = session->Document().models[session->ModelIndex()];
+    if (envelopePreview_ && previewSerial_ != session->Serial())
+        CancelEnvelopePreview();
     if (!envelopePreview_)
         PreviewEnvelopes(*session);
     // The preview IS the write; Apply is the entry that pairs it with what was
@@ -2557,10 +2747,14 @@ void SkinOverlay::ApplyEnvelopeWeights() {
 }
 
 void SkinOverlay::CancelEnvelopePreview() {
-    edit::EditSession* session = ctx_.app.Edit().Session();
+    // The document the capture was TAKEN from, which after a tab switch is not
+    // the active one: restoring one model's weights into another's meshes would
+    // be a write no entry owns, in a document that never had a preview.
+    edit::EditSession* session = SessionOf(previewSerial_);
     if (!session || !envelopePreview_) {
         envelopePreview_ = false;
         envelopeCapture_ = {};
+        envelopeBone_ = wem::kInvalidNode;
         return;
     }
     wem::Model& mdl = session->Document().models[session->ModelIndex()];
@@ -2572,7 +2766,8 @@ void SkinOverlay::CancelEnvelopePreview() {
     envelopePreview_ = false;
     envelopeBone_ = wem::kInvalidNode;
     session->MarkWritten();
-    SendLiveSkin(meshes);
+    if (session == ctx_.app.Edit().Session())
+        SendLiveSkin(meshes);
 }
 
 SkinOverlay::EnvelopeHandles SkinOverlay::DrawEnvelope(const edit::EditSession& session, u32 bone,
@@ -2690,15 +2885,27 @@ bool SkinOverlay::RunEnvelopeTool(edit::EditSession& session, bool blocked) {
     const EnvelopeHandles handles = DrawEnvelope(session, bone, envelope);
     ImGuiIO& io = ImGui::GetIO();
     const ImVec2 mouse = io.MousePos;
+    if (bone >= session.Document().models[session.ModelIndex()].nodes.size())
+        return false;
 
     if (envelopeHandle_ != 0 && ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
         // Esc during a drag puts the HANDLE back, as every gesture does
-        // (§2.4); the preview weights follow it.
+        // (§2.4), with no entry: the saved setup is what it was at the press,
+        // no envelope saved included. The preview weights follow it.
         envelopeHandle_ = 0;
-        SetEnvelope(envelopeBefore_);
+        if (bone < session.Document().models[session.ModelIndex()].nodes.size()) {
+            session.Document().models[session.ModelIndex()].nodes.nodes[bone].skin.envelope =
+                envelopeSaved_;
+            session.MarkWritten();
+            PreviewEnvelopes(session);
+        }
+        envelopeSetup_ = {};
         return true;
     }
-    if (envelopePreview_ && envelopeHandle_ == 0 &&
+    // Esc meant for a text field is the field's (C26): the bone filter, a set's
+    // name, a radius typed into the panel.
+    const bool keysFree = !io.WantTextInput && !ImGui::IsAnyItemActive();
+    if (envelopePreview_ && envelopeHandle_ == 0 && keysFree &&
         ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
         CancelEnvelopePreview();
         return true;
@@ -2723,12 +2930,25 @@ bool SkinOverlay::RunEnvelopeTool(edit::EditSession& session, bool blocked) {
             return hot >= 0;
         envelopeHandle_ = static_cast<u8>(hot + 1);
         envelopeBefore_ = envelope;
+        // What the bone's setup was before the drag writes it live: the
+        // release's entry is made against THIS, since by then the node already
+        // holds what the drag wrote.
+        const wem::Model& held = session.Document().models[session.ModelIndex()];
+        envelopeSaved_ = held.nodes.nodes[bone].skin.envelope;
+        envelopeSetup_ = {};
+        const u32 nodes[1]{bone};
+        edit::CaptureSkinNodes(envelopeSetup_, held, nodes);
         return true;
     }
     if (!ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
         // The release is what commits: one `SkinSetupEdit` per drag (§8.2).
         envelopeHandle_ = 0;
-        SetEnvelope(envelope);
+        wem::Model& mdl = session.Document().models[session.ModelIndex()];
+        mdl.nodes.nodes[bone].skin.envelope = envelope;
+        edit::SkinSetupEdit setup = edit::MakeSkinSetupEdit(mdl, std::move(envelopeSetup_));
+        envelopeSetup_ = {};
+        if (!setup.empty())
+            session.Commit(std::move(setup));
         return true;
     }
 

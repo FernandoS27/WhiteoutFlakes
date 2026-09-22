@@ -312,10 +312,12 @@ gfx::BufferHandle MeshOverlayRenderer::SlotTableFor(const render_detail::Rendera
             perGeoset != overlay.geosetSlots.end() ? perGeoset->second : overlay.actorSlots;
         // The table is small and changes rarely; it is rewritten whenever the
         // view moves rather than tracked per bit.
-        const u64 revision = overlay.revision + (overlay.weightView.node + 1);
-        if (g.slots == gfx::BufferHandle::Invalid || g.slotRevision != revision) {
+        const i32 node = overlay.weightView.node;
+        if (g.slots == gfx::BufferHandle::Invalid || g.slotRevision != overlay.revision ||
+            g.slotNode != node) {
             makeTable(g.slots, table);
-            g.slotRevision = revision;
+            g.slotRevision = overlay.revision;
+            g.slotNode = node;
         }
         if (g.slots != gfx::BufferHandle::Invalid)
             return g.slots;

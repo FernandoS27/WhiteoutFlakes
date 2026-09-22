@@ -35,6 +35,9 @@ private:
     SkinOverlay& overlay_;
     /// The Save As field, which outlives the popup it is typed in.
     char name_[64] = {};
+    /// The rename's own field: sharing Save's would have Save take a half-typed
+    /// rename as a new pose's name.
+    char renameName_[64] = {};
     u32 renaming_ = ~0u;
 };
 

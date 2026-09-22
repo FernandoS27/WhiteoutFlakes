@@ -338,7 +338,12 @@ void EditService::LeaveWorkspace(DocumentState& state, Workspace workspace) {
             if (state.edit) {
                 edit::PoseStripState& pose = state.edit->PoseStrip();
                 const bool posed = !pose.deltas.empty();
+                // A stress test running as the workspace goes put Stretch up;
+                // the view the user had goes back with it, as its Stop does.
+                if (pose.stress.restore)
+                    state.edit->SkinView().view = pose.stress.viewBefore;
                 pose.deltas.clear();
+                pose.flexHeld.clear();
                 pose.flex.on = false;
                 pose.stress = {};
                 // The overrides themselves are the overlay's to take back: its
@@ -903,6 +908,14 @@ void EditService::Tick(f32 dt) {
             TickSkinPose(state, *actor);
     }
 
+    // Written as ▸ Classic is a view, not an edit, so it moves no revision:
+    // the actor is rebuilt from the file it asks for as soon as it differs
+    // from the one the actor was built from (§12.6) -- the toggle either way,
+    // and leaving the workspace with it on.
+    if (state.mode == ViewerMode::Edit && SkinAs(state) != state.builtSkinAs) {
+        RebuildActor(*doc);
+        return;
+    }
     if (!state.edit->Stale()) {
         state.sinceLastEdit = 0.0f;
         return;
@@ -965,6 +978,8 @@ bool EditService::RebuildActor(Document& doc) {
     // and the live skin all show it (§12.6).
     io::WemMdxOptions mdx;
     mdx.skinAs = SkinAs(state);
+    // Before the spawn, so a failed one is not retried every frame by `Tick`.
+    state.builtSkinAs = mdx.skinAs;
     model::Actor* hero = service_.Loader().SpawnWemDocument(staged, drawn, Matrix44f::identity(), mdx);
     if (!hero) {
         std::fprintf(stderr, "[viewer] Edit Mode: rebuild FAILED for %s\n",
@@ -1019,6 +1034,7 @@ bool EditService::RebuildActor(Document& doc) {
                                                              session->ModelIndex(), drawn)
                                     : std::vector<std::vector<u32>>{};
     state.nodeObjectId = skinning ? built.nodeObjectId : std::vector<u32>{};
+    state.nodeObjectIdNumbering = session->Numbering();
 
     const auto elapsed = std::chrono::steady_clock::now() - started;
     state.lastRebuildMs =

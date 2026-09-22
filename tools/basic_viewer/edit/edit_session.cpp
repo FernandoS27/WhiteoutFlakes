@@ -1,6 +1,7 @@
 #include "edit/edit_session.h"
 
 #include <algorithm>
+#include <atomic>
 #include <utility>
 
 namespace whiteout::flakes::edit {
@@ -225,7 +226,10 @@ const EditStep* EditJournal::Redo(wem::Document& document, u32 model) {
 // ---- EditSession ------------------------------------------------------------
 
 EditSession::EditSession(wem::Document document, wem::ProfileId profile)
-    : document_(std::move(document)), profile_(profile), builtProfile_(profile) {}
+    : document_(std::move(document)), profile_(profile), builtProfile_(profile) {
+    static std::atomic<u64> next{0};
+    serial_ = ++next;
+}
 
 wem::NodeTree* EditSession::Nodes() {
     if (model_ >= document_.models.size())
@@ -318,7 +322,53 @@ void EditSession::PruneMaterialPicks() {
     materialPicks_.texture = Clamped(materialPicks_.texture, document_.textures.size());
 }
 
+namespace {
+
+/// @p strip's node indices through @p through, dropping what it maps to none.
+template <class Through>
+void FollowPoseNodes(PoseStripState& strip, Through&& through) {
+    const auto follow = [&](std::vector<NodeDelta>& deltas) {
+        std::vector<NodeDelta> kept;
+        kept.reserve(deltas.size());
+        for (NodeDelta delta : deltas) {
+            delta.node = through(delta.node);
+            if (delta.node != wem::kInvalidNode)
+                kept.push_back(delta);
+        }
+        deltas = std::move(kept);
+    };
+    follow(strip.deltas);
+    follow(strip.flexHeld);
+    follow(strip.stress.deltasBefore);
+    StressState& stress = strip.stress;
+    std::vector<u32> bones;
+    usize at = stress.at;
+    for (usize i = 0; i < stress.bones.size(); ++i) {
+        const u32 bone = through(stress.bones[i]);
+        if (bone != wem::kInvalidNode) {
+            bones.push_back(bone);
+        } else if (i < stress.at) {
+            --at;
+        } else if (i == stress.at) {
+            // The bone being walked went: on to the next, from its start.
+            stress.stage = 0;
+            stress.phase = 0.0f;
+        }
+    }
+    stress.bones = std::move(bones);
+    stress.at = at;
+    for (StressRow& row : stress.rows)
+        row.bone = through(row.bone);
+    std::erase_if(stress.rows,
+                  [](const StressRow& row) { return row.bone == wem::kInvalidNode; });
+}
+
+} // namespace
+
 void EditSession::FollowNodeIndices(const std::vector<u32>& remap) {
+    FollowPoseNodes(poseStrip_, [&remap](u32 node) {
+        return node < remap.size() ? remap[node] : wem::kInvalidNode;
+    });
     selection_.Remap(remap);
     view_.hidden.Remap(remap);
     view_.frozen.Remap(remap);
@@ -327,6 +377,8 @@ void EditSession::FollowNodeIndices(const std::vector<u32>& remap) {
 }
 
 void EditSession::PruneNodeIndices(u32 count) {
+    FollowPoseNodes(poseStrip_,
+                    [count](u32 node) { return node < count ? node : wem::kInvalidNode; });
     selection_.Prune(count);
     view_.hidden.Prune(count);
     view_.frozen.Prune(count);
@@ -349,6 +401,28 @@ void EditSession::FollowMaterials(const EditStep& step, bool forward) {
 }
 
 void EditSession::FollowClips(const EditStep& step, bool forward) {
+    // The Skin pose strip's Animation base names a clip the same way: a removal
+    // renumbers it, and a strip on the removed clip goes back to Rest rather
+    // than onto whichever animation slid into its index (§11.1).
+    PoseStripState& strip = poseStrip_;
+    if (const auto* add = std::get_if<ClipAddEdit>(&step); add && !forward) {
+        if (strip.clip != wem::kInvalidIndex && strip.clip >= document_.clips.size())
+            strip.clip = wem::kInvalidIndex;
+    }
+    if (const auto* remove = std::get_if<ClipRemoveEdit>(&step);
+        remove && strip.clip != wem::kInvalidIndex) {
+        if (forward && strip.clip == remove->index)
+            strip.clip = wem::kInvalidIndex;
+        else if (forward && strip.clip > remove->index)
+            --strip.clip;
+        else if (!forward && strip.clip >= remove->index)
+            ++strip.clip;
+    }
+    if (strip.clip == wem::kInvalidIndex) {
+        strip.playing = false;
+        strip.ms = 0;
+    }
+
     TimelineState& timeline = timeline_;
     const u32 before = timeline.clip;
     // The next animation can take the removed one's index: that is another
@@ -436,6 +510,13 @@ void EditSession::FollowMeshes(const EditStep& step, bool forward) {
                           : 0;
     skinPicks_.RemapMeshes(through, count);
     skinPicks_.Resize(count);
+    for (u32 mesh = 0; mesh < count; ++mesh)
+        skinPicks_.Of(mesh).Prune(document_.models[model_].meshes[mesh].vertexCount());
+    if (skinPicks_.primaryMesh < count &&
+        skinPicks_.primaryVertex >= document_.models[model_].meshes[skinPicks_.primaryMesh].vertexCount()) {
+        skinPicks_.primaryMesh = wem::kInvalidIndex;
+        skinPicks_.primaryVertex = wem::kInvalidIndex;
+    }
 }
 
 void EditSession::FollowProfile(const EditStep& step, bool forward) {

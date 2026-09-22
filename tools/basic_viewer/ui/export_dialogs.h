@@ -61,19 +61,22 @@ private:
         i32 textureFormat = 0; // index into kSaveAsTextureFormats (0 = keep)
     };
     // Export to MDX. A WEM model (`held`) offers both generations — Classic is
-    // v800, Reforged v1800 — since a set it carries is written as it is. For a
-    // model converted from another game Classic is drawn disabled: that derive
-    // is a different material vocabulary (§7.2.1) nothing has measured yet. The
-    // row is drawn rather than hidden because the file IS generation-specific,
-    // and a user should see which one they are getting.
+    // v800, Reforged v1800 — since a set it carries is written as it is. So
+    // does a World of Warcraft model, whose classic derive has been measured
+    // (BLP1 textures, one UV set, the Skin Quantizer's bone groups). For a model
+    // converted from any other game Classic is drawn disabled: that derive is a
+    // different material vocabulary (§7.2.1) nothing has measured yet. The row
+    // is drawn rather than hidden because the file IS generation-specific, and
+    // a user should see which one they are getting.
     struct MdxChoices {
         i32 profile = 1; // 0 = classic, 1 = Reforged
         bool textures = true;
         i32 effectCards = 2;  // EffectCardBake: 0 off, 1 still, 2 flipbook
         i32 flipbookRate = 1; // FlipbookRate: 0 low, 1 medium, 2 high
         i32 bakeQuality = 1;  // BakeQuality: 0 low, 1 high
-        bool held = false;   // the active tab holds a WEM document
-        bool mdl = false;    // the target is .mdl: offer the dialect
+        bool held = false;    // the active tab holds a WEM document
+        bool classic = false; // Classic is offered (ModelCapabilities::exportMdxClassic)
+        bool mdl = false;     // the target is .mdl: offer the dialect
         i32 dialect = 0;     // 0 = Warcraft III, 1 = Hiveworkshop
     };
     // Export to M3: both rows live — the two games share the container and the

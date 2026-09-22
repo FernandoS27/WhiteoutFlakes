@@ -72,10 +72,16 @@ struct WheelStyle {
 /// Which sector of a @p count-sector ring @p pointer is in — sector 0 centred
 /// on North and the rest clockwise — or @ref kNoSector inside @p deadZone.
 ///
-/// A pointer far outside the ring still answers with the sector it points at: a
-/// flick past the ring is still that direction, and a ring that stopped
-/// answering at its own edge would need aiming rather than throwing at.
+/// The direction alone, however far out the pointer is. What the ring lights
+/// and fires is @ref SectorInReach.
 i32 SectorAt(ImVec2 centre, ImVec2 pointer, i32 count, f32 deadZone);
+
+/// @ref SectorAt, bounded by the ring: also @ref kNoSector past its outer edge,
+/// `radius + reach`. A click out there is a click AWAY from the wheel, and
+/// closes it with nothing chosen (EDIT_MODE_WHEEL_PLAN.md §6). Answering with
+/// the direction instead fired Hide on the selection whenever the ring was
+/// dismissed with a click below it — on the timeline, say.
+i32 SectorInReach(ImVec2 centre, ImVec2 pointer, i32 count, const WheelStyle& style);
 
 /// What a wheel of this shape needs, so the host can size its popup and put the
 /// ring's centre on the click.

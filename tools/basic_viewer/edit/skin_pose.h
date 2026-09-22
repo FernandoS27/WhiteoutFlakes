@@ -82,6 +82,10 @@ struct PoseStripState {
     std::vector<NodeDelta> deltas;
     /// Flex's motion (§11.3), which writes its own bones' deltas each frame.
     FlexState flex;
+    /// The bones Flex has written, each with the delta it carried before
+    /// (identity for none): turning Flex off puts exactly those back, and a
+    /// hand move on any other bone is left alone (§11.3).
+    std::vector<NodeDelta> flexHeld;
     /// The stress test, which is Flex over one bone at a time (§11.3).
     StressState stress;
 

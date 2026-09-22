@@ -389,12 +389,16 @@ void Ribbon::BuildEditGroup() {
         // because a command with no button is a command the user has to be told
         // about, and because the pair is where the journal's state shows.
         if (ui::RibbonSmallButton("##undo", ui::Icon::Undo, i18n::tr("edit.undo"),
-                                  session && session->CanUndo(), false, w))
+                                  session && session->CanUndo(), false, w)) {
+            skinOverlay_.SettleLive();
             session->Undo();
+        }
         Tip("edit.undo.tip");
         if (ui::RibbonSmallButton("##redo", ui::Icon::Redo, i18n::tr("edit.redo"),
-                                  session && session->CanRedo(), false, w))
+                                  session && session->CanRedo(), false, w)) {
+            skinOverlay_.SettleLive();
             session->Redo();
+        }
         Tip("edit.redo.tip");
 
         ui::EndRibbonRows();
@@ -876,12 +880,19 @@ void Ribbon::BuildSkinSets(f32 width) {
     }
     ImGui::EndDisabled();
 
+    // A rename onto a name another set has would make the two one.
+    const bool nameTaken =
+        std::find(sets.begin(), sets.end(), std::string(skinSetName_)) != sets.end();
     for (const std::string& name : sets) {
         ImGui::PushID(name.c_str());
+        ImGui::BeginDisabled(nameTaken);
         if (ImGui::SmallButton(i18n::tr("skin.sets.rename")) && skinSetName_[0] != '\0') {
             skinOverlay_.RenameSet(name, skinSetName_);
             ImGui::CloseCurrentPopup();
         }
+        ImGui::EndDisabled();
+        if (nameTaken && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+            ImGui::SetTooltip("%s", i18n::tr("skin.sets.taken"));
         ImGui::SameLine();
         if (ImGui::SmallButton(i18n::tr("skin.sets.delete"))) {
             skinOverlay_.DeleteSet(name);

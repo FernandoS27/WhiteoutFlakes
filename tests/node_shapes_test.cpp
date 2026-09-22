@@ -38,6 +38,7 @@
 // ============================================================================
 
 #include "edit/node_emphasis.h"
+#include "edit/node_limbs.h"
 #include "edit/node_shapes.h"
 
 #include <catch2/catch_approx.hpp>
@@ -207,6 +208,80 @@ TEST_CASE("a bone's body runs from its parent's joint to its own") {
     // bone cannot be drawn one width and clicked at another.
     CHECK(ring == Catch::Approx(edit::BoneFinWidth(10.0f, 1.0f)));
     CHECK(edit::BoneFinWidth(10.0f, 1.0f) == Catch::Approx(10.0f * 0.12f));
+}
+
+TEST_CASE("a segment is its parent's body when it is the parent's one limb") {
+    // A -> B -> {C -> {E, ref}, D}: B branches, C carries one bone and an
+    // attachment point, D and E end.
+    wem::NodeTree tree;
+    tree.nodes.push_back(MakeNode("A", wem::kInvalidNode, wem::NodeKind::Bone)); // 0
+    tree.nodes.push_back(MakeNode("B", 0, wem::NodeKind::Bone));                  // 1
+    tree.nodes.push_back(MakeNode("C", 1, wem::NodeKind::Bone));                  // 2
+    tree.nodes.push_back(MakeNode("D", 1, wem::NodeKind::Bone));                  // 3
+    tree.nodes.push_back(MakeNode("E", 2, wem::NodeKind::Bone));                  // 4
+    tree.nodes.push_back(MakeNode("ref", 2, wem::NodeKind::Attachment));          // 5
+
+    const auto is = [](edit::NodeSegment s, u32 owner, bool body) {
+        return s.owner == owner && s.body == body;
+    };
+    CHECK(is(edit::SegmentOf(tree, 0), wem::kInvalidNode, false)); // a root has none
+    // A's one limb is B, so A -> B is A's body: 3ds Max's bone, pointing at
+    // its child — selecting A lights it, selecting B does not.
+    CHECK(is(edit::SegmentOf(tree, 1), 0, true));
+    // B branches, so its children own their segments in. C has a body of its
+    // own out to E — the attachment rides C and is no second way to point —
+    // so the one in is a plain link: no bone is ever two bodies.
+    CHECK(edit::BodyChildOf(tree, 2) == 4u);
+    CHECK(is(edit::SegmentOf(tree, 2), 2, false));
+    CHECK(is(edit::SegmentOf(tree, 4), 2, true));
+    // D ends: the segment in is the only length it has, and it is D's.
+    CHECK(is(edit::SegmentOf(tree, 3), 3, true));
+    // An attachment's link is its own, never a body.
+    CHECK(is(edit::SegmentOf(tree, 5), 5, false));
+    CHECK(edit::BodyChildOf(tree, 1) == wem::kInvalidNode);
+    CHECK(edit::BodyChildOf(tree, 5) == wem::kInvalidNode);
+}
+
+TEST_CASE("a selected bone lights the body out to its child, not the one in") {
+    // root -> bone -> helper, stacked up Z: the root's body is 0..10 and the
+    // bone's is 10..20. The fin's ring sits a fifth of the way along each, so
+    // the ink at z = 2 is the root's and the ink at z = 12 is the bone's.
+    const wem::NodeTree tree = BuildTree();
+    std::vector<edit::NodeShapeFrame> frames = Only(tree, {0, 1, 2});
+    frames[2].frame = Matrix44f::translation(Vector3f{0, 0, 20});
+    edit::NodeViewOptions view;
+    view.depth = edit::SkeletonDepth::Occlude; // no ghost: one ink per line
+    const auto inkAt = [](const renderer::SceneOverlay& overlay, f32 z, u32 rgba) {
+        const auto ch = [rgba](i32 shift) {
+            return static_cast<f32>((rgba >> shift) & 0xFFu) / 255.0f;
+        };
+        usize seen = 0;
+        for (const renderer::OverlayVertex& v : overlay.Occluded()) {
+            if (std::abs(v.position.z - z) > kEps)
+                continue;
+            ++seen;
+            if (std::abs(v.color.x - ch(0)) > 0.01f || std::abs(v.color.y - ch(8)) > 0.01f ||
+                std::abs(v.color.z - ch(16)) > 0.01f)
+                return false;
+        }
+        return seen > 0;
+    };
+    const u32 chosen =
+        edit::NodeStateColorRgba(tree.nodes[1], edit::NodeEmphasis::Near, true, false);
+    const u32 boneInk = edit::NodeStateColorRgba(tree.nodes[1], edit::NodeEmphasis::Near);
+
+    edit::NodeSelection selection;
+    selection.Set(1);
+    renderer::SceneOverlay bone;
+    edit::BuildNodeShapes(tree, frames, selection, wem::kInvalidNode, view, bone);
+    CHECK(inkAt(bone, 12.0f, chosen));
+    CHECK(inkAt(bone, 2.0f, boneInk));
+
+    selection.Set(0);
+    renderer::SceneOverlay root;
+    edit::BuildNodeShapes(tree, frames, selection, wem::kInvalidNode, view, root);
+    CHECK(inkAt(root, 2.0f, chosen));
+    CHECK(inkAt(root, 12.0f, boneInk));
 }
 
 TEST_CASE("a short bone is still a shape") {
@@ -1298,12 +1373,14 @@ TEST_CASE("a rest link is dimmer than a near one") {
         std::vector<edit::NodeShapeFrame> frames = Frames(tree);
         for (edit::NodeShapeFrame& frame : frames)
             frame.emphasis = tier;
-        // The helper and its parent bone, so the non-bone link is drawn.
+        // The light and the bone it rides, so a plain link is drawn: a light is
+        // not a limb, so the segment to it is the light's link and not the
+        // bone's body (node_limbs.h).
         for (u32 i = 0; i < frames.size(); ++i)
-            frames[i].visible = i == 1 || i == 2;
+            frames[i].visible = i == 1 || i == 4;
         renderer::SceneOverlay overlay;
         edit::BuildNodeShapes(tree, frames, none, wem::kInvalidNode, view, overlay);
-        // The helper's box is its kind's ink; the link is the only grey line.
+        // The light's beacon is its own pale ink; the link is the only grey line.
         Vector4f dimmest{2, 2, 2, 1};
         for (const renderer::OverlayVertex& v : overlay.Occluded())
             if (v.color.x + v.color.y + v.color.z < dimmest.x + dimmest.y + dimmest.z)
