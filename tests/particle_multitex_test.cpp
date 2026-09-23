@@ -141,6 +141,57 @@ TEST_CASE("a multi-texture emitter carries the same per-particle layers refracti
     }
 }
 
+TEST_CASE("a multi-texture particle carries its alpha cutoff at its age to every vertex",
+          "[particle][multitex]") {
+    // EXP2's cutoff is a lifetime track evaluated per particle and written to
+    // each of its vertices (retail `InterpolateAllTracks` 0x141963770 into
+    // TEXCOORD1.x); the shader compares the layers' alpha product with it.
+    auto d = PointDesc(1.0f);
+    d->multiTexture = true;
+    d->curves.alphaCutoff.AddKey(0.0f, 0.0f);
+    d->curves.alphaCutoff.AddKey(1.0f, 0.8f);
+
+    Emitter2 e;
+    e.SetDesc(d);
+    Arm(e, 60.0f, 0x51DE0006u);
+    for (int f = 0; f < 30; ++f)
+        Step(e);
+    REQUIRE(e.Pool().AliveCount() > 1);
+
+    const Matrix44f view = Matrix44f::identity();
+    std::vector<Vertex> verts;
+    std::vector<Vector4f> extra;
+    std::vector<f32> cutoff;
+    BuildGeometryInput in{};
+    in.worldToView = &view;
+    in.extraUV = &extra;
+    in.cutoff = &cutoff;
+    BuildEmitterGeometry(e, in, verts);
+    REQUIRE(cutoff.size() == verts.size());
+    for (usize q = 0; q < e.Pool().AliveCount(); ++q) {
+        const Particle2& p = e.Pool()[e.Pool().AliveAt(q)];
+        const f32 t = p.age / e.EffectiveLifeSpan(p);
+        INFO("particle " << q << " t " << t);
+        for (usize v = 0; v < 6; ++v)
+            REQUIRE(cutoff[q * 6 + v] == Approx(0.8f * t).margin(1e-5f));
+    }
+
+    // No track: nothing is cut.
+    auto plain = PointDesc(1.0f);
+    plain->multiTexture = true;
+    Emitter2 f;
+    f.SetDesc(plain);
+    Arm(f, 60.0f, 0x51DE0007u);
+    Step(f);
+    cutoff.clear();
+    extra.clear();
+    verts.clear();
+    BuildEmitterGeometry(f, in, verts);
+    REQUIRE_FALSE(cutoff.empty());
+    for (const f32 c : cutoff)
+        CHECK(c == 0.0f);
+}
+
 TEST_CASE("a multi-texture emitter keeps its draw in the scene but its vertices apart",
           "[particle][multitex]") {
     ParticleService svc;

@@ -111,6 +111,13 @@ struct DrawTraceOptions {
     std::string recordPath;
     std::string checkPath;
     std::string goldenPath;
+    /// The golden is the mean of the last N frames' readbacks rather than the
+    /// last frame: a random particle cloud's one frame measures its draws, and
+    /// its mean what the emitter looks like. 0: the last frame.
+    i32 goldenMeanFrames = 0;
+    /// Draw no particles or ribbons: the frame a particle comparison measures
+    /// the particles over.
+    bool noParticles = false;
     bool hd = false;
     /// Route SD through the HDR scene target + tonemap, as the interactive viewer
     /// does for D3. Off by default so the recorded baselines keep their meaning.

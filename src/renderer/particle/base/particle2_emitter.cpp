@@ -122,9 +122,26 @@ void Emitter2::ApplyState(const model::FrameState::ParticleFrameState& st) {
 template <class State>
 void Emitter2::ApplyAnimated(const State& st) {
     emissionRate_ = st.emissionRate;
+    emitting_ = st.enabled;
     placement_.unitScale = (st.unitScale > 0.0f) ? st.unitScale : 1.0f;
     wow_.modelAlpha = st.modelAlpha;
 
+    // A disabled WoW emitter keeps the parameters it last had: the client
+    // resamples its other tracks only while `enabledIn` is on, and its live
+    // particles keep reading the frozen lifespan and gravity.
+    if (st.enabled)
+        ApplyParameters(st);
+
+    if (sc2_ || behavior_.emitAlongPath || behavior_.inheritEmitterVelocity)
+        SetWorldPosition(st.worldPosition);
+
+    SetVisible(st.visibility > 0.0f && !st.squirting);
+    placement_.modelToWorld = CoordinateSystem::ConvertTransform(CoordinateSystem::Default(),
+                                                                 desc_->coordSpace, st.transform);
+}
+
+template <class State>
+void Emitter2::ApplyParameters(const State& st) {
     // A world-space emitter stamps its particles into renderer units at birth,
     // so the forces pushing them have to be in renderer units too — and the M2
     // tracks are authored in model units. A model-space emitter integrates in
@@ -158,16 +175,11 @@ void Emitter2::ApplyAnimated(const State& st) {
 
     if (behavior_.perParticleLifespan)
         wow_.lifeSpan = st.lifeSpan;
-    // SC2 always needs it: the spawn sweep distributes a frame's particles
-    // along `prevPos → curPos` unconditionally, so the two WC3-family reasons
-    // to track the emitter's travel are not the only ones. P1 also copies the
-    // sampled `PAR_` tracks into the runtime's frame block here.
-    if (sc2_ || behavior_.emitAlongPath || behavior_.inheritEmitterVelocity)
-        SetWorldPosition(st.worldPosition);
-
-    SetVisible(st.visibility > 0.0f && !st.squirting);
-    placement_.modelToWorld = CoordinateSystem::ConvertTransform(CoordinateSystem::Default(),
-                                                                 desc_->coordSpace, st.transform);
+    // SC2 always needs the world position: the spawn sweep distributes a
+    // frame's particles along `prevPos → curPos` unconditionally, so the two
+    // WC3-family reasons to track the emitter's travel are not the only ones
+    // (ApplyAnimated). P1 also copies the sampled `PAR_` tracks into the
+    // runtime's frame block here.
 }
 
 // The two states the animated half is applied from: the model's own tracks,
@@ -287,7 +299,15 @@ void Emitter2::Sync() {
     // first, and its store is sized from the authored `maxParticles` cap at
     // describe (`sc2::Runtime::Arm`) — not from `1.15 * rate * lifespan`, which
     // would shrink an emitter whose rate is momentarily zero to nothing.
-    if (emissionRate_ <= 0.0f || desc_->lifeSpan <= 0.0f)
+    //
+    // Under WoW every step's rate draw adds up to the record's variation on top
+    // of the key, so an emitter keyed to 0 with a variation still spawns now and
+    // then (the client's random walk, `EmitNewParticles` 0x141965760); sized
+    // from the key alone, its pool was nothing and it never spawned again.
+    const f32 rate = behavior_.rateJitterPerFrame
+                         ? (std::max)(emissionRate_, 0.0f) + std::fabs(desc_->emissionRateVariation)
+                         : emissionRate_;
+    if (rate <= 0.0f || desc_->lifeSpan <= 0.0f)
         return;
     // The lifespan that actually decides how long a slot stays occupied. Under
     // WoW that is the ANIMATED track plus the record's variance, not the desc's
@@ -300,7 +320,7 @@ void Emitter2::Sync() {
                          : desc_->lifeSpan;
     // Headroom over the steady-state population (rate x lifespan) so a rate
     // spike does not immediately starve the free list.
-    const u32 capacity = static_cast<u32>(kPoolHeadroom * emissionRate_ * life);
+    const u32 capacity = static_cast<u32>(kPoolHeadroom * rate * life);
     GrowPool(capacity);
     trails_.GrowPools(capacity);
 }
@@ -335,7 +355,12 @@ void Emitter2::SetSeed(u32 seed) {
 
 void Emitter2::EmitStep(f32 elapsed, f32 emissionScaler) {
     const bool squirtPending = run_.squirtOwed;
-    const bool enabled = Visible();
+    // The client skips an emitter that is neither enabled nor has particles
+    // alive outright, so no rate draw is taken; one that has particles alive
+    // still draws and does not accumulate (`EmitNewParticles` 0x141965760).
+    if (!emitting_ && !squirtPending && pool_.AliveCount() == 0)
+        return;
+    const bool enabled = Visible() && emitting_;
 
     // WC3 emits at exactly its animated rate. WoW re-jitters every frame and
     // fades the rate with distance, both of which have to happen before the
@@ -378,7 +403,9 @@ void Emitter2::EmitStep(f32 elapsed, f32 emissionScaler) {
             }
         }
 
-        u32 planned = static_cast<u32>(run_.numNew);
+        // The carry is signed: a rate draw below zero drains it, and the client
+        // spawns only once it reaches 1.
+        u32 planned = run_.numNew >= 1.0f ? static_cast<u32>(run_.numNew) : 0u;
         // Drain what was planned, not what the pool served: `EmitNewParticles`
         // @0x1016a5c90 drops an unserved spawn, so the carry stays below 1.
         // See M2_PARTICLE_DESIGN.md §11.1.

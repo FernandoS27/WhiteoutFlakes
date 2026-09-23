@@ -1,0 +1,68 @@
+// wow/motion.cfx — one World of Warcraft particle step and its lifetime
+// (M2_CORN_EMITTER_DESIGN.md §6.4, §6.5).
+//
+// Gravity and wind come in as components, multiplied before the vector is
+// built: a literal zero vector times a broadcast — what `#f32x3(0, 0, 0) *
+// dt.xxx` folds to when an emitter has no wind — compiles to an opcode the
+// runtime cannot decode (§1.1, trap 5), and the effect then never evolves.
+
+namespace wow {
+
+    /// The position after one step, in the client's order (`MoveParticle`):
+    /// wind into the velocity, the displacement from that velocity, and half
+    /// gravity's dt² on top.
+    fn step_pos(p_pos: f32x3, p_vel: f32x3, p_gx: f32, p_gy: f32, p_gz: f32, p_wx: f32, p_wy: f32,
+                p_wz: f32) -> f32x3 {
+        needs {
+            "scene.dt" : f32;
+        }
+        let w_dt : f32 = scene.dt;
+        let w_v0 : f32x3 = p_vel + #f32x3(p_wx * w_dt, p_wy * w_dt, p_wz * w_dt);
+        let w_half : f32 = 0.5 * w_dt * w_dt;
+        p_pos + (w_v0 * w_dt.xxx + #f32x3(p_gx * w_half, p_gy * w_half, p_gz * w_half))
+    }
+
+    /// The velocity after the same step: wind, then gravity, then the drag,
+    /// clamped so a long step stops a particle rather than reversing it.
+    fn step_vel(p_vel: f32x3, p_gx: f32, p_gy: f32, p_gz: f32, p_wx: f32, p_wy: f32, p_wz: f32,
+                p_drag: f32) -> f32x3 {
+        needs {
+            "scene.dt" : f32;
+        }
+        let w_dt : f32 = scene.dt;
+        let w_v0 : f32x3 = p_vel + #f32x3(p_wx * w_dt, p_wy * w_dt, p_wz * w_dt);
+        let w_v1 : f32x3 = w_v0 + #f32x3(p_gx * w_dt, p_gy * w_dt, p_gz * w_dt);
+        let w_d : f32 = min(p_drag * w_dt, 1.0);
+        w_v1 * (1.0 - w_d).xxx
+    }
+
+    /// The step's displacement, from the velocity after the wind and before
+    /// gravity: what the implosion test reads (`MoveParticle`).
+    fn step_disp(p_vel: f32x3, p_wx: f32, p_wy: f32, p_wz: f32) -> f32x3 {
+        needs {
+            "scene.dt" : f32;
+        }
+        let w_dt : f32 = scene.dt;
+        let w_v0 : f32x3 = p_vel + #f32x3(p_wx * w_dt, p_wy * w_dt, p_wz * w_dt);
+        w_v0 * w_dt.xxx
+    }
+
+    /// FollowPosition's share of the emitter's travel this frame: a line in
+    /// the emitter's speed (yards a second), clamped to [0, 1]; none on a
+    /// frame of no time.
+    fn follow_factor(p_travel: f32x3, p_slope: f32, p_bias: f32) -> f32 {
+        needs {
+            "scene.dt" : f32;
+        }
+        let w_dt : f32 = scene.dt;
+        let w_s : f32 = sqrt(dot(p_travel, p_travel)) / max(w_dt, 0.000001);
+        select(w_dt > 0.000001, clamp(w_s * p_slope + p_bias, 0.0, 1.0), 0.0)
+    }
+
+    /// A particle's life: its variation draw times the record's, plus the
+    /// lifespan, at least a millisecond — re-read every step, as the client
+    /// does, so a keyed lifespan resizes particles already in flight.
+    fn life(p_varq: f32, p_variation: f32, p_lifespan: f32) -> f32 {
+        max(p_varq * p_variation + p_lifespan, 0.001)
+    }
+}

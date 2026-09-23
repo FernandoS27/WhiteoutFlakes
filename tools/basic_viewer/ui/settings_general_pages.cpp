@@ -5,17 +5,20 @@
 #include "app/viewer_app.h"
 #include "backend_names.h"
 #include "color_pack.h"
+#include "export/corn_effect_build.h"
 #include "localization.h"
 #include "renderer/dnc/dnc_catalog.h"
 #include "renderer/dnc/dnc_service.h"
 #include "renderer/render_service.h"
 #include "renderer/scene_manager.h"
 #include "renderer/shadow/shadow_service.h"
+#include "settings_ini.h"
 #include "ui/ui_context.h"
 #include "ui/ui_metrics.h"
 #include "ui/setting_rows.h"
 #include "ui/widgets.h"
 #include "whiteout/flakes/sound_emitter.h"
+#include "whiteout/flakes/util/path_utf8.h"
 
 #include "gfx/gfx.h"
 
@@ -378,6 +381,41 @@ void SettingsWindow::BuildGeneralPage() {
 
     if (ui::SettingCheckbox(render, settings::kGraphicsDebug))
         ctx_.MarkSettingsDirty();
+
+    ImGui::Separator();
+    BuildToolsSection();
+}
+
+// cornsyrup.exe, which a Reforged export builds World of Warcraft particles
+// into PopcornFX effects with. Its own ini section, written on commit like the
+// IO paths; an export reads it when it runs.
+void SettingsWindow::BuildToolsSection() {
+    const auto look = [this] {
+        const std::optional<CornSyrupTool> tool = FindCornSyrup(io::FsPathFromUtf8(cornSyrup_));
+        cornSyrupFound_ = tool ? tool->identity : std::string{};
+    };
+    if (!cornSyrupSeeded_) {
+        cornSyrup_ = LoadCornSyrupPath();
+        look();
+        cornSyrupSeeded_ = true;
+    }
+    // No label after the buttons: a long Browse... pushes it off the page, and
+    // both status lines name the program.
+    ImGui::TextUnformatted(i18n::tr("settings.general.tools"));
+    if (ui::PathRow({"##cornsyrup", "cornsyrup.exe", "exe", "settings.general.browse_cornsyrup",
+                     "settings.general.clear_cornsyrup", "", ui::kPathRowReserve},
+                    cornSyrup_, {})) {
+        SaveCornSyrupPath(cornSyrup_);
+        look();
+    }
+    // Found on PATH counts: the identity names where. Wrapped, since a path
+    // or a long language runs past the page.
+    ImGui::PushTextWrapPos(0.0f);
+    if (cornSyrupFound_.empty())
+        ImGui::TextDisabled("%s", i18n::tr("settings.general.cornsyrup_missing"));
+    else
+        ImGui::TextDisabled(i18n::tr("settings.general.cornsyrup_found"), cornSyrupFound_.c_str());
+    ImGui::PopTextWrapPos();
 }
 
 // What this platform builds, in the order it lists them (backend_names.h):

@@ -1,0 +1,6 @@
+// The `wow` library, beside the bundle: cornsyrup.exe resolves it from here.
+import "../cfxlib/wow/root.cfx";
+import "../cfxlib/wow/emitter.cfx";
+import "../cfxlib/wow/birth.cfx";
+import "../cfxlib/wow/motion.cfx";
+import "../cfxlib/wow/look.cfx";

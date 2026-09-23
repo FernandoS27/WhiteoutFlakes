@@ -1,0 +1,10 @@
+renderer w_head : Billboard {
+    Transparent = true;
+    Diffuse = true;
+    EnableRendering = true;
+    Atlas = true;
+    BillboardingMode = PlaneAligned;
+    Diffuse.DiffuseMap = "test_fx/texture0.dds";
+    Atlas.Source = 1;
+    Atlas.SubDiv = (2, 2);
+}

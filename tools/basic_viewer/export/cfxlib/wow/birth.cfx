@@ -1,0 +1,131 @@
+// wow/birth.cfx — where a World of Warcraft particle is born and which way it
+// flies, in the record's frame (M2_CORN_EMITTER_DESIGN.md §6.1).
+//
+// The game places a CORN effect at a quarter turn about Z times the node, as
+// the client places the generator (§15, P0.5), so the record's frame IS the
+// effect's: nothing here rotates. Lengths are in sim units (yards).
+
+namespace wow {
+
+    /// A uniform draw in [-1, 1].
+    fn frand() -> f32 {
+        let w_r : f32 = rand(-1.0, 1.0);
+        w_r
+    }
+
+    /// A uniform draw in [0, 1].
+    fn ufrand() -> f32 {
+        let w_r : f32 = rand(0.0, 1.0);
+        w_r
+    }
+
+    /// A plane emitter's spawn point: uniform over the width x length rectangle.
+    fn spawn_plane(p_width: f32, p_length: f32) -> f32x3 {
+        let w_x : f32 = rand(-1.0, 1.0);
+        let w_y : f32 = rand(-1.0, 1.0);
+        #f32x3(w_x * 0.5 * p_width, w_y * 0.5 * p_length, 0.0)
+    }
+
+    /// The launch speed: `S * (1 + frand * variation)`.
+    fn speed(p_speed: f32, p_variation: f32) -> f32 {
+        let w_r : f32 = rand(-1.0, 1.0);
+        p_speed * (1.0 + w_r * p_variation)
+    }
+
+    /// A plane emitter's direction: polar `vR * frand` from +Z, azimuth
+    /// `hR * frand`.
+    fn cone_dir(p_vertical: f32, p_horizontal: f32) -> f32x3 {
+        let w_a : f32 = rand(-1.0, 1.0);
+        let w_b : f32 = rand(-1.0, 1.0);
+        let w_polar : f32 = p_vertical * w_a;
+        let w_az : f32 = p_horizontal * w_b;
+        let w_sp : f32 = radians.sin(w_polar);
+        #f32x3(radians.cos(w_az) * w_sp, radians.sin(w_az) * w_sp, radians.cos(w_polar))
+    }
+
+    /// A sphere emitter's direction: elevation `frand * vR` from the XY plane,
+    /// azimuth `frand * hR`.
+    fn sphere_dir(p_vertical: f32, p_horizontal: f32) -> f32x3 {
+        let w_a : f32 = rand(-1.0, 1.0);
+        let w_b : f32 = rand(-1.0, 1.0);
+        let w_polar : f32 = w_a * p_vertical;
+        let w_az : f32 = w_b * p_horizontal;
+        let w_cp : f32 = radians.cos(w_polar);
+        #f32x3(radians.cos(w_az) * w_cp, radians.sin(w_az) * w_cp, radians.sin(w_polar))
+    }
+
+    /// A spline emitter's direction: its segment's tangent, turned through a
+    /// cone of `vR·frand` about it at `hR·frand` around (our renderer's
+    /// `WowSplineShape`; the client's own turn about the tangent changes
+    /// nothing).
+    fn spline_dir(p_tangent: f32x3, p_vertical: f32, p_horizontal: f32) -> f32x3 {
+        let w_a : f32 = rand(-1.0, 1.0);
+        let w_b : f32 = rand(-1.0, 1.0);
+        let w_l : f32 = sqrt(dot(p_tangent, p_tangent));
+        let w_lg : f32 = max(w_l, 0.000000000001);
+        let w_z : f32x3 = #f32x3(0.0, 0.0, 1.0);
+        let w_t : f32x3 = select(w_l > 0.0, p_tangent / w_lg.xxx, w_z);
+        let w_x : f32x3 = #f32x3(1.0, 0.0, 0.0);
+        let w_tz : f32 = w_t.z;
+        let w_up : f32x3 = select(abs(w_tz) > 0.9, w_x, w_z);
+        let w_s0 : f32x3 = cross(w_up, w_t);
+        let w_sl : f32 = sqrt(dot(w_s0, w_s0));
+        let w_s : f32x3 = w_s0 / w_sl.xxx;
+        let w_bi : f32x3 = cross(w_t, w_s);
+        let w_polar : f32 = p_vertical * w_a;
+        let w_az : f32 = p_horizontal * w_b;
+        let w_sp : f32 = radians.sin(w_polar);
+        let w_cp : f32 = radians.cos(w_polar);
+        let w_ca : f32 = radians.cos(w_az);
+        let w_sa : f32 = radians.sin(w_az);
+        let w_ring : f32x3 = w_s * w_ca.xxx + w_bi * w_sa.xxx;
+        w_t * w_cp.xxx + w_ring * w_sp.xxx
+    }
+
+    /// zSource's direction: from a point on the emitter's axis through the
+    /// spawn point (`AimFromZSource`), +Z where the two coincide.
+    fn aim_from(p_local: f32x3, p_zsource: f32) -> f32x3 {
+        let w_d : f32x3 = p_local - #f32x3(0.0, 0.0, p_zsource);
+        let w_l : f32 = sqrt(dot(w_d, w_d));
+        select(w_l > 0.0, w_d / w_l.xxx, #f32x3(0.0, 0.0, 1.0))
+    }
+
+    /// A sphere emitter's radius: uniform between the two area floats.
+    fn sphere_radius(p_min: f32, p_max: f32) -> f32 {
+        let w_r : f32 = rand(0.0, 1.0);
+        p_min + w_r * (p_max - p_min)
+    }
+
+    /// A point in the emitter's frame, placed by its transform at birth.
+    fn birth_to_world(p_local: f32x3) -> f32x3 {
+        let w_p : f32x3 = xform_l2w_f_masked(p_local, 19);
+        w_p
+    }
+
+    /// A direction in the emitter's frame, turned by its transform at birth.
+    fn birth_dir_to_world(p_local: f32x3) -> f32x3 {
+        let w_d : f32x3 = xform_l2w_d_masked(p_local, 18);
+        w_d
+    }
+
+    /// A point in the emitter's frame, placed by its CURRENT transform: from
+    /// `w2l` alone (`w2l(v) = R^T (v - t)`, so `R p + t = R (p - w2l(0))` with
+    /// `R`'s rows `w2l(e_x)`, `w2l(e_y)`, `w2l(e_z)`), which every direction of
+    /// the transform agrees on (§15, P0.4).
+    fn now_to_world(p_local: f32x3) -> f32x3 {
+        let w_o : f32x3 = xform_w2l_f_masked(#f32x3(0.0, 0.0, 0.0), 67);
+        let w_rx : f32x3 = xform_w2l_d_masked(#f32x3(1.0, 0.0, 0.0), 66);
+        let w_ry : f32x3 = xform_w2l_d_masked(#f32x3(0.0, 1.0, 0.0), 66);
+        let w_rz : f32x3 = xform_w2l_d_masked(#f32x3(0.0, 0.0, 1.0), 66);
+        let w_q : f32x3 = p_local - w_o;
+        #f32x3(dot(w_rx, w_q), dot(w_ry, w_q), dot(w_rz, w_q))
+    }
+
+    /// A direction in the emitter's frame, turned by its CURRENT transform.
+    fn now_dir_to_world(p_local: f32x3) -> f32x3 {
+        let w_rx : f32x3 = xform_w2l_d_masked(#f32x3(1.0, 0.0, 0.0), 66);
+        let w_ry : f32x3 = xform_w2l_d_masked(#f32x3(0.0, 1.0, 0.0), 66);
+        let w_rz : f32x3 = xform_w2l_d_masked(#f32x3(0.0, 0.0, 1.0), 66);
+        #f32x3(dot(w_rx, p_local), dot(w_ry, p_local), dot(w_rz, p_local))
+    }
+}

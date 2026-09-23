@@ -8,6 +8,8 @@
 
 #include <whiteout/models/wem/profile.h>
 
+#include <string>
+
 namespace whiteout::flakes {
 
 /// What an MDX export does with an effect card whose two-texture product no
@@ -33,6 +35,13 @@ enum class BakeQuality : unsigned char {
     High,
 };
 
+/// What a Reforged MDX export writes a World of Warcraft particle emitter as
+/// (M2_CORN_EMITTER_DESIGN.md). Classic is always `Pre2`.
+enum class MdxParticles : unsigned char {
+    Pre2,      ///< Warcraft III's own particle emitter, as before.
+    PopcornFx, ///< A PopcornFX effect built with cornsyrup.exe (a CORN node).
+};
+
 /// Through WEM into Warcraft III (`--export-mdx`).
 struct MdxExportOptions {
     ::whiteout::models::wem::ProfileId profile = ::whiteout::models::wem::ProfileId::Wc3Reforged;
@@ -44,6 +53,14 @@ struct MdxExportOptions {
     /// An `.mdl` target in Hiveworkshop's dialect rather than the game's own;
     /// the path's extension picks text or binary.
     bool hiveMdl = false;
+    /// PRE2 until the CORN path has been checked in the game.
+    MdxParticles particles = MdxParticles::Pre2;
+    /// Keep the generated effect sources (`<model>_fx/src/`), which rebuild
+    /// with cornsyrup.exe alone.
+    bool keepEffectSources = false;
+    /// cornsyrup.exe as Settings or `--cornsyrup` name it (UTF-8); empty:
+    /// looked for on PATH.
+    std::string cornSyrup;
 };
 
 /// Through WEM into StarCraft II (`--export-m3`). The last five matter only for

@@ -232,6 +232,21 @@ void SaveIoProduct(ProductId game) {
     ini.Save(path);
 }
 
+std::string LoadCornSyrupPath() {
+    IniMap ini;
+    ini.Load(SettingsIniPath());
+    const std::string* s = ini.Get("Tools.CornSyrup");
+    return s ? *s : std::string{};
+}
+
+void SaveCornSyrupPath(const std::string& path) {
+    const fs::path file = SettingsIniPath();
+    IniMap ini;
+    ini.Load(file);
+    ini.Set("Tools.CornSyrup", path);
+    ini.Save(file);
+}
+
 void ApplyIoPathOverrides(io::FileContentProvider& provider, ProductId game) {
     const IoPathOverrides o = LoadIoPathOverrides(game);
     // Game first: every setting below belongs to one product's slot, so

@@ -138,6 +138,12 @@ struct MdxExportOptions {
     /// crossing (`cross::M2EmitterOptions::textureMean`). Unset, a
     /// multi-texture particle keeps its first texture alone.
     std::function<std::optional<Vector4f>(const wem::TextureRef& texture)> textureMean;
+
+    /// The World of Warcraft emitters' crossing before PRE2, run on the staged
+    /// document when the version is 1800 (M2_CORN_EMITTER_DESIGN.md §2). The
+    /// `M2ParticleEmitter` nodes it leaves cross to PRE2 as before. Unset, all
+    /// of them do.
+    std::function<void(wem::Document& staged, wem::Diagnostics& diagnostics)> crossParticles;
 };
 
 struct MdxExportResult {

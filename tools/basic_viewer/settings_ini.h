@@ -89,6 +89,12 @@ void SaveIoPathOverrides(ProductId game, const IoPathOverrides& overrides);
 ProductId LoadIoProduct();
 void SaveIoProduct(ProductId game);
 
+// `[Tools] CornSyrup=`: the cornsyrup.exe a Reforged export builds World of
+// Warcraft particles into PopcornFX effects with (M2_CORN_EMITTER_DESIGN.md).
+// Empty means "look on PATH". `--cornsyrup` overrides it for one run.
+std::string LoadCornSyrupPath();
+void SaveCornSyrupPath(const std::string& path);
+
 // Point @p provider at @p game and apply that game's saved overrides. Startup
 // and the Settings profile panel both go through here so a provider is
 // configured identically whether the user picked the game now or last week.

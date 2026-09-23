@@ -777,6 +777,34 @@ target_link_libraries(card_atlas_test PRIVATE WhiteoutFlakesConvert)
 # vertex colour and the crossing's runs on the frames. Hand-built maps, G0.
 wdx_add_test(multitex_particle_bake_test multitex_particle_bake_test.cpp)
 target_link_libraries(multitex_particle_bake_test PRIVATE WhiteoutFlakesConvert)
+# WoW particle emitters as PopcornFX effects (M2_CORN_EMITTER_PLAN.md). G5, the
+# corpus census, is `[.corpus]`: run by name, skipped without the corpus.
+wdx_add_test(m2_corn_census_test m2_corn_census_test.cpp)
+target_link_libraries(m2_corn_census_test PRIVATE WhiteoutFlakesConvert)
+# G0: the crossing's text, bundles (goldens in data/m2_corn/), refusals and
+# lanes. Pure; no cornsyrup.
+wdx_add_test(m2_corn_emitters_test m2_corn_emitters_test.cpp)
+target_link_libraries(m2_corn_emitters_test PRIVATE WhiteoutFlakesConvert)
+target_compile_definitions(m2_corn_emitters_test PRIVATE
+    WDX_M2_CORN_GOLDENS="${CMAKE_CURRENT_SOURCE_DIR}/data/m2_corn")
+# The process runner: exit codes, captured output, the timeout. Headless.
+wdx_add_test(process_run_test process_run_test.cpp)
+target_link_libraries(process_run_test PRIVATE WhiteoutFlakesConvert)
+# G1: the `wow` CFX library built with cornsyrup.exe and stepped in our
+# PopcornFX runtime (corn_sim), plus the P0 probes (`[.p0]`). Skips without
+# cornsyrup.
+wdx_add_test(wow_cfx_library_test wow_cfx_library_test.cpp corn_sim.cpp)
+target_link_libraries(wow_cfx_library_test PRIVATE WhiteoutFlakesConvert)
+target_include_directories(wow_cfx_library_test PRIVATE
+                           "${WhiteoutFlakes_SOURCE_DIR}/src/renderer/corn_effects"
+                           "${WhiteoutFlakes_SOURCE_DIR}/src/renderer/corn_effects/cornflakes/internal")
+# G3: WoW emitters through a Reforged MDX export with PopcornFX particles on,
+# the effects built beside the model. Skips without cornsyrup.
+wdx_add_test(m2_corn_export_test m2_corn_export_test.cpp corn_sim.cpp)
+target_link_libraries(m2_corn_export_test PRIVATE WhiteoutFlakesConvert)
+target_include_directories(m2_corn_export_test PRIVATE
+                           "${WhiteoutFlakes_SOURCE_DIR}/src/renderer/corn_effects"
+                           "${WhiteoutFlakes_SOURCE_DIR}/src/renderer/corn_effects/cornflakes/internal")
 # Warcraft III attachment names in StarCraft II's vocabulary: the §4.1 table of
 # WC3_TO_SC2_COMPLETION_PLAN.md, one pure function.
 wdx_add_test(wc3_attachment_names_test wc3_attachment_names_test.cpp)
@@ -796,8 +824,9 @@ target_include_directories(viewer_convert_test PRIVATE
                            "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer"
                            "${WhiteoutFlakes_SOURCE_DIR}/tools/common")
 set(WDX_CONVERT_HEADERS
-    baked_texture.h color_math.h export_common.h export_options.h export_text.h
-    export_texture_set.h gltf_export.h m3_export.h mdx_export.h sc2_pbr_export.h texture_codec.h
+    baked_texture.h cfx_text.h color_math.h corn_effect_build.h export_common.h export_options.h
+    export_text.h export_texture_set.h gltf_export.h m2_corn_emitters.h m2_corn_lanes.h
+    m2_corn_writer.h m3_export.h mdx_export.h process_run.h sc2_pbr_export.h texture_codec.h
     texture_io.h wc3_attachment_names.h wc3_to_sc2_export.h)
 if(WDX_ENABLE_M3)
     list(APPEND WDX_CONVERT_HEADERS m3_save.h)

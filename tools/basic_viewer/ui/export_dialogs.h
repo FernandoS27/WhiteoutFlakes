@@ -78,6 +78,10 @@ private:
         bool classic = false; // Classic is offered (ModelCapabilities::exportMdxClassic)
         bool mdl = false;     // the target is .mdl: offer the dialect
         i32 dialect = 0;     // 0 = Warcraft III, 1 = Hiveworkshop
+        i32 particles = 0;    // MdxParticles: 0 PRE2, 1 PopcornFX (Reforged, with cornsyrup)
+        bool keepEffectSources = false;
+        std::string cornSyrup;      // Settings' `[Tools] CornSyrup=`, as the export reads it
+        std::string cornSyrupFound; // what that finds, looked up once per opening; empty: none
     };
     // Export to M3: both rows live — the two games share the container and the
     // version field is the difference (v29 imports as StarCraft II, v30 as Heroes).

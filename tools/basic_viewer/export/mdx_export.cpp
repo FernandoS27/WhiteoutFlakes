@@ -3,6 +3,7 @@
 
 #include "mdx_export.h"
 
+#include "corn_effect_build.h"
 #include "effect_card_bake.h"
 #include "export_text.h"
 #include "export_texture_set.h"
@@ -110,127 +111,175 @@ std::string ToMdxPath(const fs::path& relative) {
     return out;
 }
 
-/// Write every file-backed texture of @p model beside it, converted, and
-/// repoint the model at what was written.
-///
-/// `replaceableId != 0` is skipped: those name a runtime team colour, glow or
-/// tileset that no file backs, in either game.
-void ExportTextures(const MdxExportRequest& request, ::whiteout::mdx::Model& model,
-                    const std::vector<wem::TextureRef>& refs,
+/// Writes document textures beside the model, converted, each file once: the
+/// model's own, and the ones a PopcornFX effect names
+/// (M2_CORN_EMITTER_DESIGN.md §10), which are written first, from inside the
+/// conversion.
+class TextureExporter {
+public:
+    TextureExporter(const MdxExportRequest& request, const std::vector<wem::TextureRef>& refs,
                     const std::map<u32, BakedTexture>& baked, const char* folder,
-                    MdxExportReport& report) {
-    const ExportSubject& subject = request.subject;
-    const char* extension = Wc3TextureExtension(request.options.profile);
-    const fs::path targetDir = subject.outPath.parent_path();
-    const std::string stem = io::PathToUtf8(subject.outPath.stem());
-    const std::vector<bool> used = MdxTexturesUsed(model);
-    TextureExportCounters& counters = report.textures;
+                    MdxExportReport& report)
+        : request_(request), refs_(refs), baked_(baked), folder_(folder), report_(report),
+          extension_(Wc3TextureExtension(request.options.profile)),
+          targetDir_(request.subject.outPath.parent_path()),
+          stem_(io::PathToUtf8(request.subject.outPath.stem())) {}
 
-    for (std::size_t i = 0; i < model.textures.size(); ++i) {
-        ::whiteout::mdx::Texture& texture = model.textures[i];
-        if (texture.replaceableId != 0)
-            continue;
-        // `toMdx` writes an entry per document texture, read or not. The caller
-        // prunes the unread ones, so their files would serve nothing.
-        if (!used[i]) {
-            ++counters.unused;
-            continue;
-        }
-        // Past the document's own textures are the ones the CONVERSION named:
-        // Warcraft III's stock neutral maps, one per HD slot a material had
-        // nothing of its own for. Those ship with the game — there is no file
-        // here to write, and rewriting the reference to `Textures/Black32.dds`
-        // beside the model would point it at nothing.
-        if (i >= refs.size())
-            continue;
+    /// Where document texture @p index goes under @p key, relative to the model.
+    fs::path RelativePath(u32 index, const std::string& key) const {
+        return OutputRelPath(key, stem_, index, extension_, folder_);
+    }
 
-        // `toMdx` writes one MDX texture per document texture in order, so the
-        // index is the join — the same one `NameIdTextures` makes. An id key is
-        // the only thing the model itself cannot state.
-        std::string key = texture.fileName;
-        if (key.empty()) {
-            key = TextureIdKey(refs[i]);
+    /// Document texture @p index's key: its path, else its id; empty past the
+    /// document's own.
+    std::string KeyOf(u32 index) const {
+        if (index >= refs_.size())
+            return {};
+        return refs_[index].path.empty() ? TextureIdKey(refs_[index]) : refs_[index].path;
+    }
+
+    /// Writes document texture @p index to @p relative, unless this export
+    /// already did; false when it could not be.
+    bool Write(u32 index, const std::string& key, const fs::path& relative) {
+        const auto [it, fresh] = written_.try_emplace(io::PathToUtf8(relative), false);
+        if (fresh)
+            it->second = WriteOnce(index, key, relative);
+        return it->second;
+    }
+
+    /// Write every file-backed texture of @p model beside it and repoint the
+    /// model at what was written.
+    ///
+    /// `replaceableId != 0` is skipped: those name a runtime team colour, glow
+    /// or tileset that no file backs, in either game.
+    void ExportModelTextures(::whiteout::mdx::Model& model) {
+        const std::vector<bool> used = MdxTexturesUsed(model);
+        for (std::size_t i = 0; i < model.textures.size(); ++i) {
+            ::whiteout::mdx::Texture& texture = model.textures[i];
+            if (texture.replaceableId != 0)
+                continue;
+            // `toMdx` writes an entry per document texture, read or not. The
+            // caller prunes the unread ones, so their files would serve nothing.
+            if (!used[i]) {
+                ++report_.textures.unused;
+                continue;
+            }
+            // Past the document's own textures are the ones the CONVERSION
+            // named: Warcraft III's stock neutral maps, one per HD slot a
+            // material had nothing of its own for. Those ship with the game —
+            // there is no file here to write, and rewriting the reference to
+            // `Textures/Black32.dds` beside the model would point it at nothing.
+            if (i >= refs_.size())
+                continue;
+
+            // `toMdx` writes one MDX texture per document texture in order, so
+            // the index is the join — the same one `NameIdTextures` makes. An id
+            // key is the only thing the model itself cannot state.
+            std::string key = texture.fileName;
+            if (key.empty()) {
+                key = TextureIdKey(refs_[i]);
+                if (key.empty())
+                    key = refs_[i].path;
+            }
             if (key.empty())
-                key = refs[i].path;
-        }
-        if (key.empty())
-            continue;
+                continue;
 
-        const fs::path relative = OutputRelPath(key, stem, i, extension, folder);
-        const fs::path outFile = targetDir / relative;
-        // Written before the read, so a texture that cannot be resolved still
-        // leaves the model naming the file a user can drop in by hand.
-        texture.fileName = ToMdxPath(relative);
+            const fs::path relative = RelativePath(static_cast<u32>(i), key);
+            // Named before the write, so a texture that cannot be resolved
+            // still leaves the model naming the file a user can drop in by hand.
+            texture.fileName = ToMdxPath(relative);
+            Write(static_cast<u32>(i), key, relative);
+        }
+    }
+
+private:
+    bool WriteOnce(u32 index, const std::string& key, const fs::path& relative) {
+        const ExportSubject& subject = request_.subject;
+        TextureExportCounters& counters = report_.textures;
+        const fs::path outFile = targetDir_ / relative;
+        const std::string named = ToMdxPath(relative);
 
         // A baked map has no file behind it to read — it was made out of two
         // or three of the source's own maps a moment ago — so it short-circuits
         // the resolve and goes straight to the encoder, over any file already
         // there: that file is an earlier export's bake, and keeping it hides
         // every fix to the bake.
-        if (const auto wasBaked = baked.find(static_cast<u32>(i)); wasBaked != baked.end()) {
+        if (const auto wasBaked = baked_.find(index); wasBaked != baked_.end()) {
             // `EncodeBaked` writes a `.dds`; classic reads BLP1.
-            const EncodedTexture made = request.options.profile == wem::ProfileId::Wc3Classic
+            const EncodedTexture made = request_.options.profile == wem::ProfileId::Wc3Classic
                                             ? EncodeClassicBlp(wasBaked->second)
                                             : EncodeBaked(wasBaked->second);
             if (!made.note.empty()) {
-                report.diagnostics.warn(wem::DiagCode::Unspecified,
-                                        "the baked texture '" + texture.fileName + "' " + made.note);
+                report_.diagnostics.warn(wem::DiagCode::Unspecified,
+                                         "the baked texture '" + named + "' " + made.note);
             }
             if (!made) {
-                report.diagnostics.warn(wem::DiagCode::Unspecified,
-                                        "the baked texture '" + texture.fileName +
-                                            "' did not encode: " + made.problem);
+                report_.diagnostics.warn(wem::DiagCode::Unspecified, "the baked texture '" + named +
+                                                                         "' did not encode: " +
+                                                                         made.problem);
                 ++counters.failed;
-                continue;
+                return false;
             }
             if (!WriteFileCreatingDirs(outFile, made.bytes)) {
-                report.diagnostics.warn(wem::DiagCode::Unspecified,
-                                        "could not write '" + io::PathToUtf8(outFile) + "'");
+                report_.diagnostics.warn(wem::DiagCode::Unspecified,
+                                         "could not write '" + io::PathToUtf8(outFile) + "'");
                 ++counters.failed;
-                continue;
+                return false;
             }
             ++counters.exported;
-            continue;
+            return true;
         }
 
         std::error_code ec;
         if (fs::exists(outFile, ec)) {
             ++counters.skipped;
-            continue;
+            return true;
         }
         if (subject.provider == nullptr) {
             ++counters.failed;
-            continue;
+            return false;
         }
 
         const std::optional<TextureFile> file =
             ReadTextureFile(*subject.provider, ContentRefForKey(key));
         if (!file) {
-            report.diagnostics.warn(wem::DiagCode::TextureUnresolved,
-                                    "texture '" + key + "' is not readable");
+            report_.diagnostics.warn(wem::DiagCode::TextureUnresolved,
+                                     "texture '" + key + "' is not readable");
             ++counters.failed;
-            continue;
+            return false;
         }
         const TextureDecode decoded = DecodeTexture(file->bytes, file->extension);
         const EncodedTexture encoded = decoded.texture
-                                           ? EncodeForWc3(*decoded.texture, request.options.profile)
+                                           ? EncodeForWc3(*decoded.texture, request_.options.profile)
                                            : EncodedTexture{{}, decoded.problem};
         if (!encoded) {
-            report.diagnostics.warn(wem::DiagCode::TextureUnresolved,
-                                    "texture '" + key + "' did not convert to " + extension +
-                                        ": " + encoded.problem);
+            report_.diagnostics.warn(wem::DiagCode::TextureUnresolved,
+                                     "texture '" + key + "' did not convert to " + extension_ +
+                                         ": " + encoded.problem);
             ++counters.failed;
-            continue;
+            return false;
         }
         if (!WriteFileCreatingDirs(outFile, encoded.bytes)) {
-            report.diagnostics.warn(wem::DiagCode::Unspecified,
-                                    "could not write '" + io::PathToUtf8(outFile) + "'");
+            report_.diagnostics.warn(wem::DiagCode::Unspecified,
+                                     "could not write '" + io::PathToUtf8(outFile) + "'");
             ++counters.failed;
-            continue;
+            return false;
         }
         ++counters.exported;
+        return true;
     }
-}
+
+    const MdxExportRequest& request_;
+    const std::vector<wem::TextureRef>& refs_;
+    const std::map<u32, BakedTexture>& baked_;
+    const char* folder_;
+    MdxExportReport& report_;
+    const char* extension_;
+    fs::path targetDir_;
+    std::string stem_;
+    /// Relative path (UTF-8) → whether it was written.
+    std::map<std::string, bool> written_;
+};
 
 } // namespace
 
@@ -278,12 +327,32 @@ MdxExportReport ExportModelAsMdx(const MdxExportRequest& request) {
     // texture of its own, on the source set, before the derive copies the
     // rewritten chains. A three-texture particle has no PRE2 spelling either,
     // and becomes a sheet of its own the same way.
+    // World of Warcraft particles become PopcornFX effects only in a Reforged
+    // file and with cornsyrup.exe to build them; the multi-texture bake makes
+    // variant sheets for those alone. A model with no WoW emitter never runs
+    // the tool.
+    std::optional<CornSyrupTool> cornSyrup;
+    const auto wowEmitters = [&] {
+        for (const wem::Model& model : document.models)
+            for (const wem::Node& node : model.nodes.nodes)
+                if (node.kind == wem::NodeKind::M2ParticleEmitter && !node.removed)
+                    return true;
+        return false;
+    };
+    if (options.particles == MdxParticles::PopcornFx && options.profile == wem::ProfileId::Wc3Reforged &&
+        wowEmitters()) {
+        cornSyrup = FindCornSyrup(io::FsPathFromUtf8(options.cornSyrup));
+    }
     std::map<u32, BakedTexture> wowBakes;
     if (options.textures) {
         BakeMaskedFolds(document, subject.provider, wowBakes, report.diagnostics);
         BakeEnvAdds(document, subject.provider, wowBakes, report.diagnostics);
         BakeEffectCards(document, subject.provider, options, wowBakes, report.diagnostics);
-        BakeMultiTexParticles(document, subject.provider, options, wowBakes, report.diagnostics);
+        BakeMultiTexParticles(document, subject.provider, options, wowBakes, report.diagnostics,
+                              cornSyrup.has_value());
+        if (cornSyrup) {
+            BakeAlphaKeyParticles(document, subject.provider, wowBakes, report.diagnostics);
+        }
     }
 
     // StarCraft II states a surface as specular + gloss and Reforged as
@@ -337,6 +406,41 @@ MdxExportReport ExportModelAsMdx(const MdxExportRequest& request) {
             return it->second;
         };
     }
+
+    TextureExporter textures(request, document.textures, pbr.baked,
+                             AssetFolderFor(document.defaultProfile), report);
+    // World of Warcraft emitters as PopcornFX effects (M2_CORN_EMITTER_DESIGN.md
+    // §2), built beside the model; the conversion calls this only for a
+    // Reforged file that has some.
+    if (options.particles == MdxParticles::PopcornFx) {
+        mdxOptions.crossParticles = [&](wem::Document& staged, wem::Diagnostics& diagnostics) {
+            const std::optional<CornSyrupTool>& tool = cornSyrup;
+            if (!tool) {
+                diagnostics.warn(wem::DiagCode::LossyKindConversion,
+                                 "cornsyrup.exe was not found (Settings, or --cornsyrup); every "
+                                 "World of Warcraft particle is written as a PRE2");
+                return;
+            }
+            CornBuildContext context;
+            context.tool = *tool;
+            context.outputDir = subject.outPath.parent_path();
+            context.modelStem = io::PathToUtf8(subject.outPath.stem());
+            context.keepSources = options.keepEffectSources;
+            // A `.pkb` names its textures with forward slashes (§15 P0.10).
+            context.writer.texturePath = [&](u32 texture) {
+                return export_text::ForwardSlashes(
+                    io::PathToUtf8(textures.RelativePath(texture, textures.KeyOf(texture))));
+            };
+            if (options.textures) {
+                context.writeTexture = [&](u32 texture) {
+                    const std::string key = textures.KeyOf(texture);
+                    return !key.empty() && textures.Write(texture, key, textures.RelativePath(texture, key));
+                };
+            }
+            CrossM2EmittersToCorn(staged, context, diagnostics);
+        };
+    }
+
     io::MdxExportResult converted = io::ConvertWemToMdx(document, mdxOptions);
     report.diagnostics.append(converted.diagnostics);
     if (!converted.ok()) {
@@ -347,15 +451,14 @@ MdxExportReport ExportModelAsMdx(const MdxExportRequest& request) {
 
     ::whiteout::mdx::Model& model = *converted.model;
     if (options.textures)
-        ExportTextures(request, model, document.textures, pbr.baked,
-                       AssetFolderFor(document.defaultProfile), report);
+        textures.ExportModelTextures(model);
     // After the writes, which join `model.textures` to the document by index.
     // A table entry nothing reads is the same garbage whether or not its file
     // was written: StarCraft II's specular went into the baked ORM, and a
     // material that dropped a slot dropped its texture with it.
     PruneMdxTextures(model, MdxTexturesUsed(model));
 
-    // The folder, before the file. `ExportTextures` makes one per texture it
+    // The folder, before the file. `ExportModelTextures` makes one per texture it
     // writes, which is why an export with textures beside it always worked and
     // one with none silently did not: `Writer::write` opens an `ofstream` and a
     // failed open is not an exception, so the export reported success and left

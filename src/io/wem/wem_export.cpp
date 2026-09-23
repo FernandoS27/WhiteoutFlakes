@@ -431,6 +431,11 @@ MdxExportResult ConvertWemToMdx(const wem::Document& document, const MdxExportOp
                 return true;
         return false;
     };
+    // The host's crossing first (PopcornFX effects, Reforged only); what it
+    // leaves an M2 emitter goes on to PRE2.
+    if (options.crossParticles && version >= 1800 && carriesM2Emitters(*toWrite)) {
+        options.crossParticles(writable(), result.diagnostics);
+    }
     if (carriesM2Emitters(*toWrite)) {
         ::whiteout::models::cross::M2EmitterOptions emitterOptions;
         emitterOptions.textureMean = options.textureMean;

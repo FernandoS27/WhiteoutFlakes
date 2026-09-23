@@ -1888,12 +1888,49 @@ add_library(WhiteoutFlakesConvert STATIC
     # The one crossing a slot rename cannot make: StarCraft II's
     # specular/gloss baked into a Reforged occlusion/roughness/metalness map.
     tools/basic_viewer/export/sc2_pbr_export.cpp
+    # WoW particle emitters as PopcornFX effects (M2_CORN_EMITTER_DESIGN.md):
+    # running cornsyrup.exe, and building the effects the crossing plans.
+    tools/basic_viewer/export/process_run.cpp
+    tools/basic_viewer/export/corn_effect_build.cpp
+    tools/basic_viewer/export/cfx_text.cpp
+    tools/basic_viewer/export/m2_corn_lanes.cpp
+    tools/basic_viewer/export/m2_corn_writer.cpp
+    tools/basic_viewer/export/m2_corn_emitters.cpp
 )
 # "Save As" for a model that IS `.m3`: written back through m3::Writer with no
 # WEM hop. Needs the `.m3` adapter, so it ships only where that adapter does.
 if(WDX_ENABLE_M3)
     target_sources(WhiteoutFlakesConvert PRIVATE tools/basic_viewer/export/m3_save.cpp)
 endif()
+# The `wow` CFX library the WoW particle crossing's effects import
+# (M2_CORN_EMITTER_DESIGN.md §2): real files, so they open in Mill and build
+# with cornsyrup.exe alone, embedded so the export can write them beside the
+# bundles it builds. Its own target, so only the converters rebuild when one
+# changes.
+set(WOW_CFX_LIBRARY root emitter birth motion look)
+set(WOW_CFX_HEADERS)
+foreach(cfx IN LISTS WOW_CFX_LIBRARY)
+    set(cfx_src "${CMAKE_CURRENT_SOURCE_DIR}/tools/basic_viewer/export/cfxlib/wow/${cfx}.cfx")
+    set(cfx_h   "${EMBED_OUT_DIR}/wow_${cfx}_cfx.h")
+    add_custom_command(
+        OUTPUT  "${cfx_h}"
+        COMMAND "${CMAKE_COMMAND}"
+                "-DINPUT=${cfx_src}"
+                "-DOUTPUT=${cfx_h}"
+                "-DVAR_NAME=kWow_${cfx}_Cfx"
+                "-DNAMESPACE=whiteout::flakes::cfxlib"
+                -P "${CMAKE_CURRENT_SOURCE_DIR}/resources/embed_binary.cmake"
+        DEPENDS "${cfx_src}"
+                "${CMAKE_CURRENT_SOURCE_DIR}/resources/embed_binary.cmake"
+        COMMENT "Embedding cfxlib/wow/${cfx}.cfx"
+        VERBATIM
+    )
+    list(APPEND WOW_CFX_HEADERS "${cfx_h}")
+endforeach()
+add_custom_target(WhiteoutFlakesCfxLib DEPENDS ${WOW_CFX_HEADERS})
+add_dependencies(WhiteoutFlakesConvert WhiteoutFlakesCfxLib)
+target_include_directories(WhiteoutFlakesConvert PRIVATE "${EMBED_OUT_DIR}")
+
 set_target_properties(WhiteoutFlakesConvert PROPERTIES
     CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
 # Consumers spell the folder: `#include "export/m3_export.h"`.

@@ -242,6 +242,19 @@ void CornEffectsService::DrawCornSlice(u32 slice) {
         DrawPreparedSlice(preparedSlices_[slice]);
 }
 
+CornEffectsService::SliceCounts CornEffectsService::CountsOfSlice(u32 slice) const {
+    std::lock_guard<std::mutex> lock(mutex_);
+    SliceCounts out;
+    if (slice >= preparedSlices_.size() || preparedSlices_[slice].backend == nullptr)
+        return out;
+    const auto& p = preparedSlices_[slice].backend->Pending();
+    out.vertices = static_cast<u32>(p.verts.size());
+    out.draws = static_cast<u32>(p.draws.size());
+    for (const auto& d : p.draws)
+        out.indices += d.indexCount;
+    return out;
+}
+
 bool CornEffectsService::EnsureSharedBuffers(u32 totalVerts, u32 totalIndices) {
     if (!backendInit_ || !backendInit_->device) return false;
     auto* device = backendInit_->device;

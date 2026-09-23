@@ -226,6 +226,177 @@ TEST_CASE("a multi-texture particle's gains ride its vertex colour where the cur
     CHECK(played.headCells == std::vector<u32>{0, 0});
 }
 
+TEST_CASE("a multi-texture particle baked for PopcornFX holds variants of its layers",
+          "[convert][particle]") {
+    // The scrolling stripe, its rate drawn over a range: variant 0 is the PRE2
+    // bake's representative texel for texel, the others other draws.
+    const tx::Texture base = Solid(16, kWhite);
+    tx::Texture stripe = Solid(64, {0, 0, 0, 255});
+    {
+        const std::span<u8> px = stripe.mipData(0);
+        for (u32 y = 0; y < 64; ++y)
+            for (u32 x = 30; x < 34; ++x)
+                for (int c = 0; c < 3; ++c)
+                    px[(y * 64 + x) * 4 + c] = 255;
+    }
+    const tx::Texture white = Solid(16, kWhite);
+    wem::M2ParticleEmitterPayload m = Emitter();
+    m.rows = 1;
+    m.columns = 1;
+    m.texture2ScrollMid = {0.25f, 0.0f};
+    m.texture2ScrollRange = {0.1f, 0.0f};
+
+    std::string whyNot;
+    const std::optional<MultiTexParticleSheet> one =
+        BakeMultiTexParticle(m, {&base, &stripe, &white}, {}, whyNot);
+    MultiTexParticleBakeSettings corn;
+    corn.maxVariants = 8;
+    const std::optional<MultiTexParticleSheet> many =
+        BakeMultiTexParticle(m, {&base, &stripe, &white}, corn, whyNot);
+    REQUIRE(one);
+    REQUIRE(many);
+    CHECK(one->variants == 1u);
+    REQUIRE(many->variants == 8u);
+    REQUIRE(many->frames == one->frames);
+    REQUIRE(many->frameWidth == one->frameWidth);
+    CHECK(many->rows * many->columns == many->frames * 8u);
+
+    const auto frameAt = [](const MultiTexParticleSheet& s, u32 frame, u32 x, u32 y) {
+        return TexelOf(s.pixels, (frame % s.columns) * s.frameWidth + x, (frame / s.columns) * s.frameHeight + y);
+    };
+    u32 differing = 0;
+    for (u32 f = 0; f < one->frames; ++f) {
+        for (u32 y = 0; y < one->frameHeight; y += 7) {
+            for (u32 x = 0; x < one->frameWidth; ++x) {
+                INFO("frame " << f << " at " << x << ", " << y);
+                REQUIRE(frameAt(*many, f, x, y) == frameAt(*one, f, x, y));
+                differing += frameAt(*many, f + one->frames * 3, x, y) != frameAt(*one, f, x, y);
+            }
+        }
+    }
+    CHECK(differing > 0u);
+
+    // The budget halves them until each frame keeps 32x32.
+    corn.texels = static_cast<u64>(one->frames) * 2 * 32 * 32;
+    const std::optional<MultiTexParticleSheet> fewer =
+        BakeMultiTexParticle(m, {&base, &stripe, &white}, corn, whyNot);
+    REQUIRE(fewer);
+    CHECK(fewer->variants == 2u);
+}
+
+TEST_CASE("a multi-texture particle baked for PopcornFX puts its colour gain on the curve whole",
+          "[convert][particle]") {
+    // The grey of the gains case: the colour curve at 0.4 could only take
+    // 1/0.4; a float curve takes the texels' whole 2.008, and the texels keep
+    // their light. An alpha blend's alpha still stays inside one.
+    const tx::Texture grey = Solid(16, {128, 128, 128, 255});
+    const tx::Texture white = Solid(16, kWhite);
+    wem::M2ParticleEmitterPayload m = Emitter();
+    m.rows = 1;
+    m.columns = 1;
+    m.colorTimes = {0.0f};
+    m.colors = {Vector3f{0.6f, 0.6f, 0.6f}};
+    m.alphas = {0.0f, 0.3f, 0.0f};
+
+    MultiTexParticleBakeSettings corn;
+    corn.floatCurves = true;
+    std::string whyNot;
+    const std::optional<MultiTexParticleSheet> baked =
+        BakeMultiTexParticle(m, {&grey, &white, &white}, corn, whyNot);
+    REQUIRE(baked);
+    CHECK(baked->colorScale == Catch::Approx(4.0f * 128.0f / 255.0f).margin(0.01f));
+    CHECK(baked->alphaScale == Catch::Approx(1.0f / 0.3f).margin(0.01f));
+    wem::M2ParticleEmitterPayload played = m;
+    PlayMultiTexSheet(played, *baked, 7);
+    CHECK(played.colors[0].x == Catch::Approx(0.6f * 4.0f * 128.0f / 255.0f).margin(0.01f));
+    CHECK(played.alphas[1] == Catch::Approx(1.0f));
+}
+
+TEST_CASE("a multi-texture particle's alpha cutoff is baked into each frame at its time",
+          "[convert][particle]") {
+    // A first map whose alpha ramps across it, through white layers, cut from 0
+    // to 1 over the life: the retail shader zeroes a pixel whose alpha product
+    // (before the gain) is below the cutoff, so each frame keeps the part of
+    // the ramp above its own time's cutoff. The layers hold still; the cutoff
+    // alone asks for the frames.
+    tx::Texture ramp = Solid(16, kWhite);
+    {
+        const std::span<u8> px = ramp.mipData(0);
+        for (u32 y = 0; y < 16; ++y)
+            for (u32 x = 0; x < 16; ++x)
+                px[(y * 16 + x) * 4 + 3] = static_cast<u8>((x * 16 + 8));
+    }
+    const tx::Texture white = Solid(16, kWhite);
+    wem::M2ParticleEmitterPayload m = Emitter();
+    m.rows = 1;
+    m.columns = 1;
+    m.alphaCutoffTimes = {0.0f, 1.0f};
+    m.alphaCutoffs = {0.0f, 1.0f};
+
+    std::string whyNot;
+    const std::optional<MultiTexParticleSheet> baked =
+        BakeMultiTexParticle(m, {&ramp, &white, &white}, {}, whyNot);
+    REQUIRE(baked);
+    REQUIRE(baked->frames > 4u);
+    for (u32 f = 0; f < baked->frames; ++f) {
+        const f32 start = baked->frameStarts[f];
+        const f32 end = f + 1 < baked->frames ? baked->frameStarts[f + 1] : 1.0f;
+        const f32 cut = 0.5f * (start + end); // the frame's middle
+        const u32 y = (f / baked->columns) * baked->frameHeight + baked->frameHeight / 2;
+        for (u32 x = 0; x < baked->frameWidth; ++x) {
+            const f32 a = (static_cast<f32>(x) + 0.5f) / static_cast<f32>(baked->frameWidth);
+            const Rgba8 texel = TexelOf(baked->pixels, (f % baked->columns) * baked->frameWidth + x, y);
+            INFO("frame " << f << " cutoff " << cut << " alpha " << a);
+            if (a < cut - 0.07f)
+                CHECK(texel[3] == 0);
+            else if (a > cut + 0.07f)
+                CHECK(texel[3] > 0);
+        }
+    }
+    wem::M2ParticleEmitterPayload played = m;
+    PlayMultiTexSheet(played, *baked, 7);
+    CHECK(played.alphaCutoffs.empty());
+}
+
+TEST_CASE("a multi-texture particle's colorMult scales its colour", "[convert][particle]") {
+    // The grey of the gains case, at half its colour: the client multiplies the
+    // combiner's colour by c7.x.
+    const tx::Texture grey = Solid(16, {128, 128, 128, 255});
+    const tx::Texture white = Solid(16, kWhite);
+    wem::M2ParticleEmitterPayload m = Emitter();
+    m.rows = 1;
+    m.columns = 1;
+    m.colorTimes = {0.0f};
+    m.colors = {Vector3f{0.2f, 0.2f, 0.2f}};
+    m.colorMult = 0.5f;
+    std::string whyNot;
+    const std::optional<MultiTexParticleSheet> baked =
+        BakeMultiTexParticle(m, {&grey, &white, &white}, {}, whyNot);
+    REQUIRE(baked);
+    CHECK(baked->colorScale == Catch::Approx(0.5f * 4.0f * 128.0f / 255.0f).margin(0.01f));
+    wem::M2ParticleEmitterPayload played = m;
+    PlayMultiTexSheet(played, *baked, 7);
+    CHECK(played.colorMult == 1.0f);
+}
+
+TEST_CASE("an alpha-keyed particle's map is keyed level by level from the filtered original",
+          "[convert][particle]") {
+    // Alpha 200 on the left half, 60 on the right: keyed to 255 and 0. At the
+    // 1x1 level the filtered original is 130, above 128, so it keys to 255 —
+    // averaging the keyed level above would give 128, below the key.
+    tx::Texture map = Solid(2, {10, 20, 30, 200});
+    {
+        const std::span<u8> px = map.mipData(0);
+        px[1 * 4 + 3] = 60;
+        px[3 * 4 + 3] = 60;
+    }
+    const tx::Texture keyed = KeyAlphaChain(map);
+    REQUIRE(keyed.mipCount() == 2u);
+    CHECK(TexelOf(keyed, 0, 0) == Rgba8{10, 20, 30, 255});
+    CHECK(TexelOf(keyed, 1, 0)[3] == 0);
+    CHECK(keyed.mipData(1)[3] == 255);
+}
+
 TEST_CASE("a multi-texture particle's mips average its gains before they clamp",
           "[convert][particle]") {
     // One opaque texel through two white layers, Mod4: alpha 4 there. The
@@ -283,12 +454,15 @@ TEST_CASE("a multi-texture particle's tail with cells of its own gets a run of i
     CHECK(played.headCells == std::vector<u32>{0, 0, 1, 1, 2, 2, 3, 3});
     CHECK(played.tailCells == std::vector<u32>{4, 4, 5, 5, 6, 6, 7, 7});
     CHECK(played.tailCellTimes == played.headCellTimes);
+    // Eight keys: the general path, whatever the emitter read before.
+    const ::whiteout::models::cross::M2CellReader cells =
+        ::whiteout::models::cross::M2CellReader::Head(played);
+    CHECK_FALSE(cells.simple());
     for (u32 f = 0; f < 4; ++f) {
         const f32 start = played.headCellTimes[2 * f];
         const f32 end = played.headCellTimes[2 * f + 1];
         for (const f32 t : {start, 0.5f * (start + end), end}) {
-            CHECK(::whiteout::models::cross::M2CellAt(played.headCellTimes, played.headCells, t) ==
-                  static_cast<i32>(f));
+            CHECK(cells.at(t) == static_cast<i32>(f));
         }
     }
 }

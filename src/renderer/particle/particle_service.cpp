@@ -204,8 +204,10 @@ void ParticleService::BuildGeometry(const Matrix44f& worldToView, const Particle
 
     BuildGeometryInput multiTexIn = in;
     multiTexIn.d3 = nullptr;
-    if (out.multiTex)
+    if (out.multiTex) {
         multiTexIn.extraUV = &out.multiTex->extraUV;
+        multiTexIn.cutoff = &out.multiTex->cutoff;
+    }
 
     // One emitter's own particles, then its trails' (own draw list, sorted on the
     // OWNER's origin). Refraction goes to its own arrays; multi-texture puts its

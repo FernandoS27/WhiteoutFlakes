@@ -64,7 +64,23 @@ i32 CellAnimTrack::EvaluateKeys(f32 t) const {
     return static_cast<i32>(std::nearbyint(value));
 }
 
+i32 CellAnimTrack::EvaluateSimple(f32 t) const {
+    // t in 16.16, clamped; each segment's fraction by integer division; the
+    // value in 32 bits, shifted down (sar: floored).
+    constexpr i64 kOne = 65536;
+    const i64 at = std::clamp<i64>(static_cast<i64>(t * 65536.0f), 0, kOne);
+    const bool second = at >= simpleMiddle_;
+    const i64 span = second ? kOne - simpleMiddle_ : simpleMiddle_;
+    const i64 fraction = span <= 0 ? 0 : ((second ? at - simpleMiddle_ : at) * kOne) / span;
+    const usize k = second ? 1 : 0;
+    const i32 value = static_cast<i32>(static_cast<u32>(simpleStart_[k]) +
+                                       static_cast<u32>(simpleSlope_[k]) * static_cast<u32>(fraction));
+    return value >> 16;
+}
+
 i32 CellAnimTrack::Evaluate(f32 t, u32 hint) const {
+    if (simple_)
+        return EvaluateSimple(t);
     if (!keyTimes_.empty())
         return EvaluateKeys(t);
     if (segments_.empty())

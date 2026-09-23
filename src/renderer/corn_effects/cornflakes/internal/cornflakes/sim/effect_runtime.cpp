@@ -469,6 +469,7 @@ void EffectRuntime::initializeOnFirstTick(const EffectFrameInputs& inputs, Issue
         for (std::size_t p = 0; p < pools_[i].size(); ++p) {
             pools_[i].particle(p).setSpatialHashes(spatialReadHashes(i), spatialWriteHashes(i));
             pools_[i].particle(p).setInitSceneTime(sceneTime_);
+            pools_[i].particle(p).setInitInputs(&attributeOverrides_, inputs.dt);
         }
         pools_[i].initBatch(layer, seed, frameArena_, issues);
         for (std::size_t p = 0; p < pools_[i].size(); ++p) {
@@ -578,6 +579,7 @@ void EffectRuntime::drainPendingSpawns(std::size_t i, const EffectFrameInputs& i
         particle.setSpawnQueue(&spawnQueues_[i]);
 
         particle.setInitSceneTime(sceneTime_);
+        particle.setInitInputs(&attributeOverrides_, inputs.dt);
 
         const u32 seed = ev.parentRngState + layerRSM + kRandStateSpawnAddend;
         pools_[i].initRange(layer, seed, slot, 1U, frameArena_, issues);
@@ -886,6 +888,20 @@ bool EffectRuntime::tick(const EffectFrameInputs& inputs, IssueBag& issues) {
                 }
             } else {
                 (void)pools_[i].tickBatch(layer, frameArena_, issues);
+            }
+            // Local fix: a script's store to `self.lifeRatio` is the clock.
+            // The slot held the engine's ratio going in, so a layer that does
+            // not write it keeps what it had.
+            const u16 lifeRatioSlot = lifeRatioSlots_[i];
+            if (lifeRatioSlot != kSlotUnbound) {
+                for (std::size_t p = 0; p < pools_[i].size(); ++p) {
+                    auto& particle = pools_[i].particle(p);
+                    const auto exts = particle.externals();
+                    if (particle.wasDeadAtFrameStart() || particle.isDead() || lifeRatioSlot >= exts.size()) {
+                        continue;
+                    }
+                    particle.setWrittenLifeRatio(exts[lifeRatioSlot].lanes[0]);
+                }
             }
         }
 

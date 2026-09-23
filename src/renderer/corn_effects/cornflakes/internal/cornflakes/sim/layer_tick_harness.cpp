@@ -243,10 +243,36 @@ bool LayerTickHarness::initParticle(const LayerProgram& layer, IArena& arena, Is
         externals().set(slot, RegisterValue::scalarI(static_cast<i32>(evt.globalEventSlotId)));
     }
 
+    if (initAttributes_ != nullptr) {
+        for (const auto& [name, value] : *initAttributes_) {
+            const auto* hit = findBindingAcrossScopes(layer, name);
+            if (hit == nullptr) {
+                continue;
+            }
+            const u16 slot = resolveExternalSlot(*hit);
+            if (slot >= externalCount_) {
+                continue;
+            }
+            RegisterValue dst;
+            dst.lanes[0] = value[0];
+            dst.lanes[1] = value[1];
+            dst.lanes[2] = value[2];
+            dst.lanes[3] = value[3];
+            dst.componentCount = 4;
+            externals().set(slot, dst);
+        }
+    }
+
     if (const auto* st = findBindingByName(layer.initProgram.externals, "scene.time")) {
         const u16 slot = resolveExternalSlot(*st);
         if (slot < externalCount_) {
             externals().set(slot, RegisterValue::scalar(initSceneTime_));
+        }
+    }
+    if (const auto* sd = findBindingByName(layer.initProgram.externals, "scene.dt")) {
+        const u16 slot = resolveExternalSlot(*sd);
+        if (slot < externalCount_) {
+            externals().set(slot, RegisterValue::scalar(initSceneDt_));
         }
     }
 

@@ -72,6 +72,8 @@ struct ParticleMaterialDesc {
     bool multiTexture = false;
     bool multiTexUse3Colors = false;
     bool multiTexModx4 = false;
+    /// The combiner's colour gain: EXPT/EXP2 `colorMult` (the client's PS c7.x).
+    f32 multiTexColorMult = 1.0f;
     /// Layers 1 and 2, read only when @ref multiTexture is set.
     i32 textureId2 = -1;
     i32 textureId3 = -1;

@@ -38,11 +38,14 @@ struct EmitterDrawList {
 struct MultiTexGeometry {
     std::vector<Vertex> vertices;
     std::vector<Vector4f> extraUV;
+    /// Multi-texture only: each vertex's alpha cutoff, index-parallel.
+    std::vector<f32> cutoff;
     std::vector<EmitterDrawList> draws;
 
     void Clear() {
         vertices.clear();
         extraUV.clear();
+        cutoff.clear();
         draws.clear();
     }
 };

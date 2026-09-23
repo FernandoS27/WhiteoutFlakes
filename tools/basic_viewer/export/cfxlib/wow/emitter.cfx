@@ -1,0 +1,53 @@
+// wow/emitter.cfx — the World of Warcraft emitter's per-frame emission.
+//
+// The client (retail `EmitNewParticles` 0x141965760, `AnimateParticleST`
+// 0x1418D1220): the rate key clamped at 0, one variation draw added every step
+// and never clamped after, and the draw accumulated only while the emitter is
+// enabled — into a SIGNED accumulator, so a draw below zero drains it. PopcornFX's
+// `generate` keeps a signed accumulator of its own (M2_CORN_EMITTER_DESIGN.md
+// §15, P0.3), so the amount goes to it as it is.
+//
+// Every `rand` is bound through a typed `let`, and every parameter carries a
+// `p_` prefix (§1.1).
+
+namespace wow {
+
+    /// This step's rate: the key clamped at 0, plus a variation draw.
+    fn rate(p_key: f32, p_variation: f32) -> f32 {
+        let w_r : f32 = rand(-1.0, 1.0);
+        w_r * p_variation + max(p_key, 0.0)
+    }
+
+    /// What `generate` takes this step: nothing while disabled or below the
+    /// client's gate, otherwise the rate over the frame.
+    fn emit_amount(p_rate: f32, p_enabled: f32) -> f32 {
+        needs {
+            "scene.dt" : f32;
+        }
+        let w_on : bool = p_enabled > 0.5;
+        let w_big : bool = abs(p_rate) >= 0.00000023841858;
+        select(w_on & w_big, p_rate * scene.dt, 0.0)
+    }
+
+    /// The emitter's origin, now, in world space.
+    fn origin() -> f32x3 {
+        let w_o : f32x3 = xform_l2w_f_masked(#f32x3(0.0, 0.0, 0.0), 17);
+        w_o
+    }
+
+    /// The client's distance fade on the rate: whole within 50 yards of the
+    /// view, a quarter from 87.5 on (`EmitNewParticles`; our `Emitter2`).
+    fn lod(p_origin: f32x3) -> f32 {
+        let w_d : f32 = view.distance(p_origin);
+        clamp((50.0 - w_d) * 0.02 + 1.0, 0.25, 1.0)
+    }
+
+    /// A squirting emitter's burst: `(int)rate` at once on the frame its
+    /// enabled rate key rises through 0.02 (never its first frame), else
+    /// nothing. It never streams.
+    fn squirt_amount(p_rate: f32, p_key: f32, p_last: f32, p_seen: f32) -> f32 {
+        let w_edge : bool = (p_seen > 0.5) & (p_key > 0.02) & (p_last <= 0.02);
+        let w_n : f32 = (p_rate as i32) as f32;
+        select(w_edge, max(w_n, 0.0), 0.0)
+    }
+}

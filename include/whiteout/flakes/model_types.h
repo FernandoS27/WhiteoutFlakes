@@ -132,6 +132,11 @@ struct M2ParticleEmitterConfig {
     f32 multiTexScale[2] = {0.0f, 0.0f};
     Vector2f multiTexScrollMid[2] = {{0, 0}, {0, 0}};
     Vector2f multiTexScrollRange[2] = {{0, 0}, {0, 0}};
+    /// EXPT/EXP2 `colorMult`: the multi-texture shader's colour gain (PS cb0
+    /// c7.x, written by `SetupMaterial`); the single-texture shader reads a
+    /// 1.0 beside it instead, so it scales nothing else. 1 without the
+    /// extension. `alphaMult` is never drawn with.
+    f32 colorMult = 1.0f;
 
     Generator generator = Generator::Plane;
     i32 boneId = 0;
@@ -240,6 +245,10 @@ struct M2ParticleEmitterConfig {
     std::vector<Vector3f> colorValues; ///< 0..1, already converted from 0..255.
     std::vector<f32> alphaTimes;
     std::vector<f32> alphaValues;
+    /// EXPT/EXP2 alpha cutoff over the life: a pixel whose texture alpha (the
+    /// layers' product, before its gain) is below it draws nothing. Empty: 0.
+    std::vector<f32> alphaCutoffTimes;
+    std::vector<f32> alphaCutoffValues;
     std::vector<f32> scaleTimes;
     std::vector<Vector2f> scaleValues;
     Vector2f scaleVariation{0, 0};

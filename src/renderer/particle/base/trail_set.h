@@ -46,6 +46,8 @@ struct TrailState {
     f32 modelAlpha = 1.0f;
     Vector3f worldPosition{0, 0, 0};
     f32 unitScale = 1.0f;
+    /// A trail's enable bit: the client sets it once and never clears it.
+    bool enabled = true;
 
     static TrailState From(const model::FrameState::ParticleFrameState& st);
 };

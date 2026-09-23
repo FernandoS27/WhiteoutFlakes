@@ -1,0 +1,77 @@
+#pragma once
+
+// ============================================================================
+// Writing CFX, CornSyrup's text form of a PopcornFX effect: the pieces every
+// generated bundle is spelled with (M2_CORN_EMITTER_DESIGN.md §2, §15).
+//
+// Everything here is deterministic — the same input spells the same bytes — so
+// a bundle can be golden-tested and two identical emitters share one `.pkb` by
+// the hash of their text.
+// ============================================================================
+
+#include "whiteout/flakes/types.h"
+
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+namespace whiteout::flakes {
+
+/// Indented lines, and `{ … }` blocks around them.
+class CfxWriter {
+public:
+    void Line(std::string_view text);
+    /// `head {`, one level in.
+    void Open(std::string_view head);
+    /// `}`, one level out.
+    void Close();
+    void Blank();
+    const std::string& Text() const {
+        return text_;
+    }
+
+private:
+    std::string text_;
+    u32 depth_ = 0;
+};
+
+/// A float as CFX reads it back bit-exact: the shortest decimal that
+/// round-trips (cornsyrup parses those exactly, §15 P0.1), always with a
+/// decimal point or exponent so it reads as a float; `inf` / `-inf` spelled so.
+std::string CfxFloat(f32 value);
+
+/// `#f32x3(x, y, z)`.
+std::string CfxVec3(f32 x, f32 y, f32 z);
+
+/// Whether @p word is a cornsyrup reserved word or namespace segment (§15 P0.1).
+bool CfxReserved(std::string_view word);
+
+/// An identifier from any name: `[A-Za-z0-9_]` only, the rest turned into
+/// `_`, behind @p prefix (`w_`, `p_`) so it can never be a reserved word,
+/// a namespace segment or a generated temp (`v12`).
+std::string CfxIdent(std::string_view prefix, std::string_view name);
+
+/// A curve's keys: `(time, values)`, 1–4 channels, in time order.
+struct CfxCurveKey {
+    f32 time = 0.0f;
+    std::vector<f32> values;
+};
+
+/// `sampler <name> : Curve { … }` with `Linear` keys. @p channels is the value
+/// count of every key.
+std::string CfxCurve(std::string_view name, u32 channels, const std::vector<CfxCurveKey>& keys);
+
+/// The key times the client's key finder reads a lifetime track at
+/// (`FindTrackKeys` 0x141962160), as a curve that PopcornFX interpolates the
+/// same way: two keys span the life whatever their times, three split at the
+/// middle key, and more are read at their own times with the lines past the
+/// first and last extended to 0 and 1.
+std::vector<CfxCurveKey> CfxLifetimeKeys(const std::vector<f32>& times,
+                                         const std::vector<std::vector<f32>>& values);
+
+/// The 64-bit FNV-1a of `(path, text)` pairs, sorted by path: identical
+/// bundles hash alike whatever order their files were made in.
+u64 ContentHash(std::vector<std::pair<std::string, std::string>> files);
+
+} // namespace whiteout::flakes

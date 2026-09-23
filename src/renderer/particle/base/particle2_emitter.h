@@ -284,6 +284,10 @@ private:
     /// trail's @ref TrailState.
     template <class State>
     void ApplyAnimated(const State& st);
+    /// The animated spawn, force and lifespan parameters: what a disabled WoW
+    /// emitter freezes.
+    template <class State>
+    void ApplyParameters(const State& st);
 
     // Whether a spawn is displaced along the emitter's path this frame: never for
     // random spacing (see EmitStep) or model space. M2_PARTICLE_DESIGN.md §11.2.
@@ -346,6 +350,10 @@ private:
     SpawnParams spawn_;
     MotionParams motion_;
     f32 emissionRate_ = 0.0f;
+    /// The frame state's `enabled` (WoW's `enabledIn` track; always set for the
+    /// other formats). Off, the client accumulates nothing and freezes the
+    /// other animated parameters (`AnimateParticleST` 0x1418D1220).
+    bool emitting_ = true;
 
     WowRuntime wow_;
 

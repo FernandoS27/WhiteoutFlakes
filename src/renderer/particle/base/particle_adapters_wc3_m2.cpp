@@ -188,6 +188,88 @@ void SolveFollowLine(EmitterDesc& desc, const M2ParticleEmitterConfig& cfg) {
     desc.followBias = cfg.followScale1 - slope * cfg.followSpeed1;
 }
 
+// A key time as the client stores it; the config holds `u16 / 32767`.
+i32 KeyTime(f32 t) {
+    return static_cast<i32>(std::lround(t * 32767.0f));
+}
+
+// `CParticleEmitter2_DetermineIfSimple` (0x141967180), in its order, over the
+// config. `cross::M2IsSimple` is the crossing's copy.
+bool IsSimpleM2(const M2ParticleEmitterConfig& cfg) {
+    const auto oneToThree = [](usize n) { return n >= 1 && n <= 3; };
+    if (!oneToThree(cfg.colorTimes.size()) || !oneToThree(cfg.alphaTimes.size()) ||
+        !oneToThree(cfg.scaleTimes.size()))
+        return false;
+    for (const std::vector<f32>* cells : {&cfg.headCellTimes, &cfg.tailCellTimes}) {
+        if (cells->size() > 4)
+            return false;
+        if (cells->size() == 4 && KeyTime((*cells)[1]) != KeyTime((*cells)[2]))
+            return false;
+    }
+    if (cfg.lifespanVariation != 0.0f)
+        return false;
+    if (cfg.headCellTimes.empty() && cfg.chooseRandomTexture)
+        return false;
+    if (cfg.scaleVariation.x != 0.0f || cfg.scaleVariation.y != 0.0f)
+        return false;
+    for (const Vector2f& s : cfg.scaleValues)
+        if (std::fabs(s.x - s.y) >= 2.3841858e-7f)
+            return false;
+    i32 middle = -1;
+    const auto agrees = [&middle](const std::vector<f32>& times, bool isThree) {
+        if (!isThree)
+            return true;
+        const i32 at = KeyTime(times[1]);
+        if (middle < 0)
+            middle = at;
+        return middle == at;
+    };
+    return agrees(cfg.colorTimes, cfg.colorTimes.size() == 3) &&
+           agrees(cfg.alphaTimes, cfg.alphaTimes.size() == 3) &&
+           agrees(cfg.scaleTimes, cfg.scaleTimes.size() == 3) &&
+           agrees(cfg.headCellTimes, cfg.headCellTimes.size() >= 3) &&
+           agrees(cfg.tailCellTimes, cfg.tailCellTimes.size() >= 3);
+}
+
+// The simple path's split: the first three-key track's middle time, stored as
+// `u16 * (1/32767)` in f32, or 0.
+f32 SimpleMiddleM2(const M2ParticleEmitterConfig& cfg) {
+    const std::vector<f32>* tracks[] = {&cfg.colorTimes, &cfg.alphaTimes, &cfg.scaleTimes,
+                                        &cfg.headCellTimes, &cfg.tailCellTimes};
+    for (usize k = 0; k < 5; ++k) {
+        const usize n = tracks[k]->size();
+        if (k >= 3 ? n >= 3 : n == 3)
+            return static_cast<f32>(KeyTime((*tracks[k])[1])) * 0.000030518509f;
+    }
+    return 0.0f;
+}
+
+// `SetSimpleHeadCellKeys` (0x141966E00): segment 1 from c0, segment 2 from
+// c0 + slope 1; two keys split their span at the middle, ROUNDED (cvtss2si).
+// An unkeyed track keys zeros, to which the client still adds the base cell.
+void FillSimpleCells(CellAnimTrack& track, const std::vector<f32>& values, f32 middle) {
+    const auto c = [&values](usize k) { return static_cast<i32>(values[k]) & 0xFFFF; };
+    i32 start1 = 0;
+    i32 slope1 = 0;
+    i32 slope2 = 0;
+    if (!values.empty()) {
+        start1 = static_cast<i32>(static_cast<i16>(c(0))) * 65536;
+        if (values.size() == 2) {
+            const f32 span = static_cast<f32>(c(1) - c(0));
+            slope1 = static_cast<i32>(std::nearbyint(span * middle));
+            slope2 = static_cast<i32>(std::nearbyint((1.0f - middle) * span));
+        } else if (values.size() == 3) {
+            slope1 = c(1) - c(0);
+            slope2 = c(2) - c(1);
+        } else if (values.size() >= 4) {
+            slope1 = c(1) - c(0);
+            slope2 = c(3) - c(2);
+        }
+    }
+    const i32 start2 = start1 + static_cast<i32>(static_cast<i16>(slope1)) * 65536;
+    track.SetSimpleKeys(start1, slope1, start2, slope2, static_cast<i32>(middle * 65536.0f));
+}
+
 // A cell track is keyed integers the client interpolates between and rounds
 // (`CellAnimTrack::AddKey`), so the keys go in as they are. Held, Dimensius'
 // `0 4 12 30 63` showed five cells of an 8x8 sheet instead of sweeping it.
@@ -280,6 +362,7 @@ std::shared_ptr<const EmitterDesc> DescFromM2Config(const M2ParticleEmitterConfi
     desc->material.multiTexture = cfg.multiTexture;
     desc->material.multiTexUse3Colors = cfg.multiTexUse3Colors;
     desc->material.multiTexModx4 = cfg.multiTexModx4;
+    desc->material.multiTexColorMult = cfg.colorMult;
     desc->material.textureId2 = cfg.textureId2;
     desc->material.textureId3 = cfg.textureId3;
 
@@ -306,9 +389,17 @@ std::shared_ptr<const EmitterDesc> DescFromM2Config(const M2ParticleEmitterConfi
         FillCurve(c.color, cfg.colorTimes, cfg.colorValues);
     }
     FillCurve(c.alpha, cfg.alphaTimes, cfg.alphaValues);
+    FillCurve(c.alphaCutoff, cfg.alphaCutoffTimes, cfg.alphaCutoffValues);
     FillCurve(c.size, cfg.scaleTimes, cfg.scaleValues);
-    FillCells(c.headCells, cfg.headCellTimes, cfg.headCellValues);
-    FillCells(c.tailCells, cfg.tailCellTimes, cfg.tailCellValues);
+    // The client picks one of two cell readers per emitter, at load.
+    if (IsSimpleM2(cfg)) {
+        const f32 middle = SimpleMiddleM2(cfg);
+        FillSimpleCells(c.headCells, cfg.headCellValues, middle);
+        FillSimpleCells(c.tailCells, cfg.tailCellValues, middle);
+    } else {
+        FillCells(c.headCells, cfg.headCellTimes, cfg.headCellValues);
+        FillCells(c.tailCells, cfg.tailCellTimes, cfg.tailCellValues);
+    }
 
     // Model particles: same sim, same spawn shape, different output. The scale
     // stays 1 — an M2 model particle takes its size from the emitter's scale

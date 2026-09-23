@@ -219,6 +219,23 @@ constexpr std::array kOptions = {
                 return Fail(1, "Unknown bake quality: " + v[0] + " (high | low)\n");
             return Status{};
         }},
+    Option{"--export-mdx-particles", "", "s", Group::Conversion, "<kind>",
+        "WoW particle emitters in a Reforged export: pre2 (default) | popcorn (PopcornFX, "
+        "needs cornsyrup.exe)",
+        [](CliOptions& o, Values v, std::vector<std::string>&) {
+            if (v[0] == "pre2")
+                o.convert.mdx.particles = MdxParticles::Pre2;
+            else if (v[0] == "popcorn")
+                o.convert.mdx.particles = MdxParticles::PopcornFx;
+            else
+                return Fail(1, "Unknown particle kind: " + v[0] + " (pre2 | popcorn)\n");
+            return Status{};
+        }},
+    Option{"--export-mdx-keep-fx-sources", "", "", Group::Conversion, "",
+        "keep the PopcornFX effect sources beside the export", ROW_FLAG(convert.mdx.keepEffectSources)},
+    Option{"--cornsyrup", "", "s", Group::Conversion, "<cornsyrup.exe>",
+        "the cornsyrup.exe PopcornFX particles are built with (else Settings, then PATH)",
+        ROW_STRING(convert.mdx.cornSyrup)},
     Option{"--export-m3", "", "s", Group::Conversion, "<out.m3>",
         "write it as StarCraft II and exit", ROW_PATH(convert.m3Path)},
     Option{"--export-m3-profile", "", "s", Group::Conversion, "<name>", "sc2 (default) | heroes",
@@ -396,6 +413,11 @@ constexpr std::array kOptions = {
         ROW_STRING(drawTraceOptions.checkPath)},
     Option{"--draw-trace-golden", "", "s", Group::Gates, "<file.raw>", "record / compare the readback",
         ROW_STRING(drawTraceOptions.goldenPath)},
+    Option{"--draw-trace-golden-mean", "", "i", Group::Gates, "<frames>",
+        "the golden is the mean of the last N frames (a particle cloud's picture)",
+        ROW_INT(drawTraceOptions.goldenMeanFrames)},
+    Option{"--draw-trace-no-particles", "", "", Group::Gates, "", "draw no particles or ribbons",
+        ROW_FLAG(drawTraceOptions.noParticles)},
     Option{"--draw-trace-hd", "", "", Group::Gates, "", "render HD", ROW_FLAG(drawTraceOptions.hd)},
     Option{"--draw-trace-sd-hdr", "", "", Group::Gates, "", "SD through the HDR target + tonemap",
         ROW_FLAG(drawTraceOptions.sdHdr)},

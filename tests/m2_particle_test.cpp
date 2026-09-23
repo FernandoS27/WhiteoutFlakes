@@ -370,6 +370,47 @@ TEST_CASE("twinkle scale is stored as a base and a span", "[m2][particle]") {
     CHECK(inert->twinkleVary == Approx(0.0f));
 }
 
+TEST_CASE("the implosion filter is a sphere's 0x80, never the wind's sign bit", "[m2][particle]") {
+    // Retail `CM2Model_InitializeLoaded` 0x1418B9272 sets the runtime bit for a
+    // sphere emitter whose record has 0x80, and `MoveParticle` 0x141962F60
+    // tests it; 6.0.1 does the same (0x100F5789E). The sign bit is DynamicWind.
+    namespace wm2 = whiteout::m2;
+    using PF = wm2::ParticleFlag;
+    const auto flags = [](std::initializer_list<PF> bits) {
+        whiteout::u32 f = 0;
+        for (const PF b : bits)
+            f |= static_cast<whiteout::u32>(b);
+        return static_cast<PF>(f);
+    };
+    struct Case {
+        wm2::ParticleEmitterType type;
+        PF flags;
+        bool implodes;
+    };
+    const Case cases[] = {
+        {wm2::ParticleEmitterType::Sphere, flags({PF::ImplosionFilter}), true},
+        {wm2::ParticleEmitterType::Sphere, flags({PF::DynamicWind}), false},
+        {wm2::ParticleEmitterType::Sphere, flags({PF::ImplosionFilter, PF::DynamicWind}), true},
+        {wm2::ParticleEmitterType::Plane, flags({PF::ImplosionFilter}), false},
+    };
+    wm2::Model model;
+    model.sequences.emplace_back().duration = 1000;
+    model.bones.emplace_back().parentBoneId = -1;
+    for (const Case& c : cases) {
+        wm2::ParticleEmitter& e = model.particleEmitters.emplace_back();
+        e.textureId = 0;
+        e.emitterType = c.type;
+        e.flags = c.flags;
+    }
+    io::M2ModelAdapter adapter(std::move(model));
+    const auto configs = adapter.GetM2ParticleConfigs();
+    REQUIRE(configs.size() == std::size(cases));
+    for (std::size_t k = 0; k < configs.size(); ++k) {
+        INFO("case " << k);
+        CHECK(configs[k].implosionFilter == cases[k].implodes);
+    }
+}
+
 TEST_CASE("the EXPT/EXP2 extension's zSource beats the record's dead field",
           "[m2][particle]") {
     // The record's zSource track is legacy in any file carrying the extension:

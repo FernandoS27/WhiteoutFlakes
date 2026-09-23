@@ -1,0 +1,165 @@
+layer w_root extends wow.Root {
+    using { "_sd_eventStream" = w_sd0; }
+}
+
+layer w_emitter {
+    properties {
+        Events = [];
+        NeedsEvolveOnDeath;
+        metaData;
+    }
+    root;
+    event __e_Child {
+        w_origin : f32x3 = 0;
+        w_basecell : f32 = 0;
+    }
+    init {
+        needs {
+            "w_acc" : i32x2;
+            "w_prev" : f32x3;
+            "w_basecell" : f32;
+        }
+        self.invLife = 0.0;
+        w_acc = #i32x2(0, 0);
+        let w_o : f32x3 = wow.origin();
+        w_prev = w_o;
+        w_basecell = 0.0;
+    }
+    evolve {
+        needs {
+            "w_acc" : i32x2;
+            "w_prev" : f32x3;
+            "w_basecell" : f32;
+        }
+        let w_running : bool = effect.isRunning();
+        self.kill(lnot(w_running));
+        let w_last : f32x3 = w_prev;
+        let w_now : f32x3 = wow.origin();
+        let w_accum : i32x2 = w_acc;
+        let w_base : f32 = w_basecell;
+        let w_lod : f32 = wow.lod(w_now);
+        let w_rate : f32 = wow.rate(10.0, 0.0) * w_lod;
+        let w_amount : f32 = wow.emit_amount(w_rate, 1.0);
+        let w_gen0 : i32x3 = generate(w_accum, w_amount, 1.0, 0.0, 1.0);
+        let w_gen : i32x3 = w_gen0;
+        let w_key : i32 = __e_Child.initPayload(0, w_gen);
+        let w_e0 : i32 = buildPayloadElement(w_gen, w_last, w_now, 1);
+        let w_k0 : i32 = __e_Child.appendPayload(w_key, 0, w_e0);
+        let w_e1 : i32 = buildPayloadElement(w_gen, w_base, w_base, 0);
+        let w_k1 : i32 = __e_Child.appendPayload(w_k0, 1, w_e1);
+        __e_Child.kick(w_k1);
+        w_acc = w_gen0.xy;
+        w_prev = w_now;
+    }
+}
+
+layer w_particles {
+    properties {
+        Renderers = [&w_head];
+        sampler "w_color" : Curve = &w_colorCurve;
+        sampler "w_alpha" : Curve = &w_alphaCurve;
+        sampler "w_cells" : Curve = &w_cellCurve;
+        attrib "__a_Game.Scale";
+    }
+    root {
+        w_origin : f32x3 = 1;
+        w_basecell : f32 = 1;
+    }
+    init {
+        needs {
+            "w_pos" : f32x3;
+            "w_vel" : f32x3;
+            "w_age" : f32;
+            "w_varq" : f32;
+            "w_r0" : f32;
+            "w_r1" : f32;
+            "w_base" : f32;
+            "Enabled" : bool;
+        }
+        let w_origin : f32x3 = extractPayloadElementF3(0);
+        let w_basecell : f32 = extractPayloadElementF1(1);
+        let w_scale : f32 = Wc3.Attributes.Scale;
+        let w_local : f32x3 = wow.spawn_plane(0.6, 0.4);
+        let w_speed : f32 = wow.speed(2.0, 0.1);
+        let w_dir : f32x3 = wow.cone_dir(0.35, 3.1416);
+        let w_off : f32x3 = wow.birth_dir_to_world(w_local);
+        w_pos = w_origin + w_off * w_scale.xxx;
+        let w_vb : f32x3 = wow.birth_dir_to_world(w_dir * (w_speed * w_scale).xxx);
+        w_vel = w_vb;
+        let w_a : f32 = rand(-1.0, 1.0);
+        let w_dt : f32 = scene.dt;
+        w_age = w_a * w_dt;
+        let w_q : f32 = rand(-1.0, 1.0);
+        w_varq = w_q;
+        let w_d0 : f32 = rand(-1.0, 1.0);
+        w_r0 = w_d0;
+        let w_d1 : f32 = rand(-1.0, 1.0);
+        w_r1 = w_d1;
+        w_base = w_basecell;
+        self.invLife = rcp(wow.life(w_q, 0.0, 1.2));
+        Enabled = true;
+    }
+    evolve {
+        needs {
+            "w_pos" : f32x3;
+            "w_vel" : f32x3;
+            "w_age" : f32;
+            "w_varq" : f32;
+            "w_r0" : f32;
+            "w_r1" : f32;
+            "w_base" : f32;
+            "Position" : f32x3;
+            "Color" : f32x4;
+            "Size" : f32;
+            "w_cell" : f32;
+            "w_color" : samplerCurve3C;
+            "w_alpha" : samplerCurve1C;
+            "w_cells" : samplerCurve1C;
+            "w_xyaxis" : f32x3;
+            "w_xynormal" : f32x3;
+        }
+        let w_p : f32x3 = w_pos;
+        let w_v : f32x3 = w_vel;
+        let w_ag : f32 = w_age;
+        let w_vq : f32 = w_varq;
+        let w_x0 : f32 = w_r0;
+        let w_x1 : f32 = w_r1;
+        let w_dt : f32 = scene.dt;
+        let w_age1 : f32 = w_ag + w_dt;
+        let w_p1 : f32x3 = wow.step_pos(w_p, w_v, 0.0, 0.0, -0.8, 0.0, 0.0, 0.0);
+        let w_v1 : f32x3 = wow.step_vel(w_v, 0.0, 0.0, -0.8, 0.0, 0.0, 0.0, 0.0);
+        let w_life : f32 = wow.life(w_vq, 0.0, 1.2);
+        let w_t : f32 = w_age1 / w_life;
+        self.lifeRatio = w_t;
+        w_pos = w_p1;
+        w_vel = w_v1;
+        w_age = w_age1;
+        let w_tc : f32 = clamp(w_t, 0.0, 1.0);
+        let w_rgb : f32x3 = w_color.sample(w_tc);
+        let w_al : f32 = w_alpha.sample(w_tc);
+        Color = #f32x4(w_rgb.x, w_rgb.y, w_rgb.z, w_al);
+        let w_sz : f32 = 0.3;
+        let w_j : f32 = wow.size_jitter(w_x0, 0.0);
+        let w_f : f32 = 1.0;
+        let w_hx : f32 = w_sz * w_j * w_f;
+        Size = w_hx;
+        let w_ang : f32 = wow.spin(w_age1, 0.0, 1.0, 0.0);
+        let w_b : f32 = w_base;
+        let w_ct : f32 = wow.cell_time(w_t, 1.0);
+        let w_cv : f32 = w_cells.sample(w_ct);
+        w_cell = wow.cell_index(w_cv, w_b as i32, 3);
+        let w_cp : f32x3 = w_p1;
+        Position = w_cp;
+        w_xyaxis = wow.xy_axis(w_ang);
+        w_xynormal = #f32x3(0.0, 0.0, 1.0);
+    }
+    bind w_head {
+        "Position" -> Position;
+        "Size" -> SizeScale;
+        "Color" -> Color;
+        "w_xyaxis" -> Axis0;
+        "w_xynormal" -> Axis1;
+        "w_cell" -> TextureID;
+        "Enabled" -> Enabled;
+    }
+}

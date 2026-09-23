@@ -3834,7 +3834,15 @@ void RenderPipeline::RenderTransparentScene() {
                 d.shadingModel = static_cast<u8>(debug::TraceShadingModel::None);
                 d.actor.rootActor =
                     debug::TraceRootOrdinal(rs_.Scene().Actors().All(), cornUnits[e.unit].model);
+                d.actor.emitterId = cornUnits[e.unit].emitterId;
                 d.submesh = (i32)e.unit;
+                // One slice is a whole emitter's batch, so the counts are what
+                // says how much of the cloud drew; `layer` carries its
+                // sub-draws, one per (layer, renderer) of the effect.
+                const auto counts = rs_.CornEffects().CountsOfSlice(cornUnits[e.unit].slice);
+                d.vertexCount = counts.vertices;
+                d.indexCount = counts.indices;
+                d.layer = static_cast<i32>(counts.draws);
                 debug::RecordProducerDraw(d);
             }
             rs_.CornEffects().DrawCornSlice(cornUnits[e.unit].slice);

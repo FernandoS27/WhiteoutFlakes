@@ -6,8 +6,10 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "renderer/particle/base/particle_curve.h"
+#include "renderer/particle/particle_adapters.h"
 
 #include <whiteout/models/cross/m2_wc3_emitters.h>
+#include <whiteout/models/m2/structures/base.h>
 
 #include <cmath>
 #include <vector>
@@ -247,5 +249,270 @@ TEST_CASE("A WoW cell track interpolates and rounds as the client does") {
             CHECK(keyed.Evaluate(t) ==
                   ::whiteout::models::cross::M2CellAt(shapes[s], values[s], t));
         }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// The client's simple cell path (M2_CORN_EMITTER_PLAN P0.5). An emitter that
+// `DetermineIfSimple` (0x141967180) accepts reads its cells through
+// `InterpolateAllTracks_Simple`: 16.16, truncated, the second segment starting
+// at c0 + slope 1. `cross::M2IsSimple` / `M2CellReader` is the crossing's copy,
+// the renderer's is `DescFromM2Config`'s; the two are checked against each
+// other on every fixture.
+// ---------------------------------------------------------------------------
+
+namespace {
+
+namespace cross = ::whiteout::models::cross;
+namespace wem = ::whiteout::models::wem;
+
+// A simple emitter by default: one key on colour, alpha and scale, the head
+// cells the caller gives.
+struct CellFixture {
+    std::vector<f32> colorTimes = {0.0f};
+    std::vector<f32> alphaTimes = {0.0f};
+    std::vector<f32> scaleTimes = {0.0f};
+    std::vector<whiteout::flakes::Vector2f> scales = {{1.0f, 1.0f}};
+    std::vector<f32> headTimes;
+    std::vector<u32> headCells;
+    std::vector<f32> tailTimes;
+    std::vector<u32> tailCells;
+    f32 lifespanVariation = 0.0f;
+    whiteout::flakes::Vector2f scaleVariation{0.0f, 0.0f};
+    bool chooseRandomTexture = false;
+
+    wem::M2ParticleEmitterPayload Payload() const {
+        wem::M2ParticleEmitterPayload p;
+        p.colorTimes = colorTimes;
+        p.colors.assign(colorTimes.size(), {1.0f, 1.0f, 1.0f});
+        p.alphaTimes = alphaTimes;
+        p.alphas.assign(alphaTimes.size(), 1.0f);
+        p.scaleTimes = scaleTimes;
+        p.scales = scales;
+        p.headCellTimes = headTimes;
+        p.headCells = headCells;
+        p.tailCellTimes = tailTimes;
+        p.tailCells = tailCells;
+        p.lifespanVariation = lifespanVariation;
+        p.scaleVariation = scaleVariation;
+        if (chooseRandomTexture)
+            p.flags |= static_cast<u32>(whiteout::m2::ParticleFlag::ChooseRandomTexture);
+        return p;
+    }
+
+    whiteout::flakes::renderer::M2ParticleEmitterConfig Config() const {
+        whiteout::flakes::renderer::M2ParticleEmitterConfig c;
+        c.rows = 8;
+        c.cols = 8;
+        c.colorTimes = colorTimes;
+        c.colorValues.assign(colorTimes.size(), {1.0f, 1.0f, 1.0f});
+        c.alphaTimes = alphaTimes;
+        c.alphaValues.assign(alphaTimes.size(), 1.0f);
+        c.scaleTimes = scaleTimes;
+        c.scaleValues = scales;
+        c.headCellTimes = headTimes;
+        for (const u32 v : headCells)
+            c.headCellValues.push_back(static_cast<f32>(v));
+        c.tailCellTimes = tailTimes;
+        for (const u32 v : tailCells)
+            c.tailCellValues.push_back(static_cast<f32>(v));
+        c.lifespanVariation = lifespanVariation;
+        c.scaleVariation = scaleVariation;
+        c.chooseRandomTexture = chooseRandomTexture;
+        return c;
+    }
+};
+
+// Both copies read the fixture the same at every t.
+void CheckCopiesAgree(const CellFixture& f, u32 steps) {
+    const wem::M2ParticleEmitterPayload payload = f.Payload();
+    const cross::M2CellReader head = cross::M2CellReader::Head(payload);
+    const cross::M2CellReader tail = cross::M2CellReader::Tail(payload);
+    const auto desc = DescFromM2Config(f.Config(), false);
+    REQUIRE(desc);
+    for (u32 k = 0; k <= steps; ++k) {
+        const f32 t = static_cast<f32>(k) / static_cast<f32>(steps);
+        INFO("t " << t);
+        REQUIRE(desc->curves.headCells.Evaluate(t) == head.at(t));
+        REQUIRE(desc->curves.tailCells.Evaluate(t) == tail.at(t));
+    }
+}
+
+CellFixture StepFixture() {
+    // `0 7 | 8 16`, the step at the middle: 1,212 corpus emitters.
+    CellFixture f;
+    f.headTimes = {0.0f, 0.5f, 0.5f, 1.0f};
+    f.headCells = {0, 7, 8, 16};
+    return f;
+}
+
+} // namespace
+
+TEST_CASE("the simple-path predicate is the client's, one condition at a time") {
+    const CellFixture base = StepFixture();
+    REQUIRE(cross::M2IsSimple(base.Payload()));
+
+    CellFixture f = base;
+    f.colorTimes = {0.0f, 0.25f, 0.5f, 1.0f}; // four colour keys
+    CHECK_FALSE(cross::M2IsSimple(f.Payload()));
+    f = base;
+    f.colorTimes.clear(); // none
+    CHECK_FALSE(cross::M2IsSimple(f.Payload()));
+    f = base;
+    f.alphaTimes = {0.0f, 0.2f, 0.4f, 1.0f};
+    CHECK_FALSE(cross::M2IsSimple(f.Payload()));
+    f = base;
+    f.scaleTimes = {0.0f, 0.2f, 0.4f, 1.0f};
+    f.scales.assign(4, {1.0f, 1.0f});
+    CHECK_FALSE(cross::M2IsSimple(f.Payload()));
+    f = base;
+    f.headTimes = {0.0f, 0.4f, 0.5f, 1.0f}; // four cell keys, middle two apart
+    CHECK_FALSE(cross::M2IsSimple(f.Payload()));
+    f = base;
+    f.headTimes = {0.0f, 0.2f, 0.5f, 0.7f, 1.0f};
+    f.headCells = {0, 1, 2, 3, 4};
+    CHECK_FALSE(cross::M2IsSimple(f.Payload()));
+    f = base;
+    f.tailTimes = {0.0f, 0.4f, 0.5f, 1.0f};
+    f.tailCells = {0, 1, 2, 3};
+    CHECK_FALSE(cross::M2IsSimple(f.Payload()));
+    f = base;
+    f.lifespanVariation = 0.1f;
+    CHECK_FALSE(cross::M2IsSimple(f.Payload()));
+    f = base;
+    f.headTimes.clear();
+    f.headCells.clear();
+    REQUIRE(cross::M2IsSimple(f.Payload()));
+    f.chooseRandomTexture = true; // an empty head track and a random cell
+    CHECK_FALSE(cross::M2IsSimple(f.Payload()));
+    f = base;
+    f.chooseRandomTexture = true; // a keyed head track: the flag is not read
+    CHECK(cross::M2IsSimple(f.Payload()));
+    f = base;
+    f.scaleVariation = {0.0f, 0.2f};
+    CHECK_FALSE(cross::M2IsSimple(f.Payload()));
+    f = base;
+    f.scales = {{1.0f, 1.5f}}; // not square
+    CHECK_FALSE(cross::M2IsSimple(f.Payload()));
+    f = base;
+    f.colorTimes = {0.0f, 0.3f, 1.0f}; // a three-key track split elsewhere than the cells
+    CHECK_FALSE(cross::M2IsSimple(f.Payload()));
+    f.colorTimes = {0.0f, 0.5f, 1.0f}; // ... and at the same time
+    CHECK(cross::M2IsSimple(f.Payload()));
+    CHECK(cross::M2SimpleMiddle(f.Payload()) == Approx(0.5f).margin(1e-4));
+
+    // The renderer's copy agrees on every one: a general reading of the step
+    // track differs from the simple one, so a disagreeing predicate shows.
+    for (const bool random : {false, true}) {
+        f = base;
+        f.chooseRandomTexture = random;
+        CheckCopiesAgree(f, 400);
+    }
+    f = base;
+    f.lifespanVariation = 0.1f;
+    CheckCopiesAgree(f, 400);
+    f = base;
+    f.scales = {{1.0f, 1.5f}};
+    CheckCopiesAgree(f, 400);
+    f = base;
+    f.colorTimes = {0.0f, 0.3f, 1.0f};
+    CheckCopiesAgree(f, 400);
+}
+
+TEST_CASE("the simple path walks 0 7 | 8 16 as the client does") {
+    const cross::M2CellReader head = cross::M2CellReader::Head(StepFixture().Payload());
+    REQUIRE(head.simple());
+    // 0..6 over the first half, 7..14 over the second, 15 only at the end. The
+    // general reading sweeps 8..16 in the second half and ends on 16.
+    for (u32 k = 0; k < 1000; ++k) {
+        const f32 t = static_cast<f32>(k) / 1000.0f;
+        const i32 cell = head.at(t);
+        INFO("t " << t);
+        if (t < 0.5f) {
+            CHECK(cell == static_cast<i32>(7.0f * t / 0.5f));
+        } else if (t == 0.5f) {
+            // The key is at 16384/32767, a hair past a half: still segment 1.
+            CHECK(cell == 6);
+        } else {
+            CHECK(cell >= 7);
+            CHECK(cell <= 14);
+        }
+    }
+    CHECK(head.at(0.4999f) == 6);
+    CHECK(head.at(0.5001f) == 7);
+    CHECK(head.at(0.9999f) == 14);
+    CHECK(head.at(1.0f) == 15);
+    CHECK(cross::M2CellAt(StepFixture().headTimes, StepFixture().headCells, 1.0f) == 16);
+}
+
+TEST_CASE("the simple path rounds a two-key track's slopes and truncates the cell") {
+    // Two cell keys split at a colour track's middle time: the slopes are
+    // (c1-c0)*m and (c1-c0)*(1-m), ROUNDED (cvtss2si) -- 1.49998 and 3.50002
+    // for 0..5 at 0.3, so 1 and 4, ending on 5. Truncated they would be 1 and
+    // 3, ending on 4.
+    CellFixture f;
+    f.colorTimes = {0.0f, 0.3f, 1.0f};
+    f.headTimes = {0.0f, 1.0f};
+    f.headCells = {0, 5};
+    const cross::M2CellReader head = cross::M2CellReader::Head(f.Payload());
+    REQUIRE(head.simple());
+    CHECK(head.simpleKeys().slope[0] == 1);
+    CHECK(head.simpleKeys().slope[1] == 4);
+    CHECK(head.at(0.29f) == 0);
+    CHECK(head.at(1.0f) == 5);
+    CheckCopiesAgree(f, 400);
+}
+
+TEST_CASE("the simple path splits a three-key track where the key is, not at half") {
+    // 2 -> 9 -> 1 at 0.3: segment 2 starts at c0 + slope 1 = 9 and falls.
+    CellFixture f;
+    f.headTimes = {0.0f, 0.3f, 1.0f};
+    f.headCells = {2, 9, 1};
+    const cross::M2CellReader head = cross::M2CellReader::Head(f.Payload());
+    REQUIRE(head.simple());
+    CHECK(head.at(0.0f) == 2);
+    // Halfway up the rise sits at 5.5: truncated to 5 where the general path
+    // rounds it to 6.
+    CHECK(head.at(0.15f) == 5);
+    CHECK(cross::M2CellAt(f.headTimes, f.headCells, 0.15f) == 6);
+    CHECK(head.at(1.0f) == 1);
+    CheckCopiesAgree(f, 400);
+}
+
+TEST_CASE("an unkeyed track on the simple path still reads, so the base cell applies") {
+    CellFixture f;
+    const cross::M2CellReader head = cross::M2CellReader::Head(f.Payload());
+    REQUIRE(head.simple());
+    CHECK_FALSE(head.empty());
+    CHECK(head.at(0.7f) == 0);
+    const auto desc = DescFromM2Config(f.Config(), false);
+    CHECK_FALSE(desc->curves.headCells.Empty());
+
+    f.lifespanVariation = 0.5f; // general: nothing to read, no base cell
+    CHECK(cross::M2CellReader::Head(f.Payload()).empty());
+    CHECK(DescFromM2Config(f.Config(), false)->curves.headCells.Empty());
+}
+
+TEST_CASE("the library and renderer cell readers agree at 10,000 values of t") {
+    std::vector<CellFixture> fixtures;
+    fixtures.push_back(StepFixture());
+    CellFixture f;
+    f.headTimes = {0.0f, 0.25f, 0.5f, 0.75f, 1.0f}; // general: five keys
+    f.headCells = {0, 4, 12, 30, 63};
+    fixtures.push_back(f);
+    f = {};
+    f.alphaTimes = {0.0f, 0.62f, 1.0f};
+    f.headTimes = {0.0f, 0.62f, 0.62f, 1.0f};
+    f.headCells = {0, 15, 16, 31};
+    f.tailTimes = {0.0f, 1.0f};
+    f.tailCells = {40, 47};
+    fixtures.push_back(f);
+    f = {};
+    f.headTimes = {0.0f, 1.0f};
+    f.headCells = {9, 3}; // falling, two keys, no middle
+    fixtures.push_back(f);
+    for (std::size_t k = 0; k < fixtures.size(); ++k) {
+        INFO("fixture " << k);
+        CheckCopiesAgree(fixtures[k], 10000);
     }
 }

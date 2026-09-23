@@ -1,5 +1,6 @@
 #include "multitex_particle_bake.h"
 
+#include "cfx_text.h"
 #include "texture_bakes.h"
 
 #include <whiteout/models/cross/m2_wc3_emitters.h>
@@ -10,6 +11,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <limits>
 #include <map>
 #include <optional>
 #include <set>
@@ -54,6 +56,10 @@ constexpr u64 kMaxParticleTexels = 1u << 20;
 constexpr f64 kStillDifference = 0.004;
 /// The origin pairs a representative is chosen from.
 constexpr u32 kCandidates = 32;
+/// The smallest frame side a variant may take (its budget is the sheet's), and
+/// the most variants a PopcornFX effect's sheet holds.
+constexpr u32 kMinVariantSide = 32;
+constexpr u32 kMaxCornVariants = 8;
 /// The share of a sheet's lit texels a texel may not exceed before the vertex
 /// colour takes the excess (`colorScale`).
 constexpr f32 kHeadroomQuantile = 0.995f;
@@ -111,8 +117,7 @@ Target TargetOf(u32 blend) {
 
 /// The cell of the first map a run shows over the life.
 struct CellCurve {
-    const std::vector<f32>* times = nullptr;
-    const std::vector<u32>* cells = nullptr;
+    ::whiteout::models::cross::M2CellReader cells;
     /// No curve and a random cell per particle: the whole sheet over the life,
     /// which is how the crossing plays one (PRE2 has no per-particle draw).
     bool sweep = false;
@@ -123,13 +128,13 @@ struct CellCurve {
             return std::min(static_cast<u32>(std::max(t, 0.0f) * static_cast<f32>(count)),
                             count - 1);
         }
-        if (times == nullptr || cells == nullptr) {
+        if (cells.empty()) {
             return 0;
         }
-        // The client's `InterpolateTrackU16`: linear between keys and rounded
-        // to nearest, so `0 4 12 30 63` sweeps a whole 8x8 sheet rather than
-        // holding five cells.
-        const u32 cell = static_cast<u32>(::whiteout::models::cross::M2CellAt(*times, *cells, t));
+        // Through the reader the client picks for the emitter: rounded between
+        // keys on the general path, so `0 4 12 30 63` sweeps a whole 8x8 sheet
+        // rather than holding five cells; truncated on the simple one.
+        const u32 cell = static_cast<u32>(cells.at(t));
         return (count & (count - 1)) == 0 ? cell & (count - 1) : cell % count;
     }
 };
@@ -197,6 +202,45 @@ struct Particle {
     bool threeColors = false;
     bool modx4 = false;
     f32 lifespan = 1.0f;
+    /// EXPT/EXP2 `colorMult`, the combiner's colour gain.
+    f32 colorMult = 1.0f;
+};
+
+/// The EXP2 alpha cutoff at life fraction @p t, keyed as the client's key
+/// finder reads a lifetime track (`CfxLifetimeKeys`); 0 without a track.
+struct Cutoff {
+    std::vector<CfxCurveKey> keys;
+
+    explicit Cutoff(const wem::M2ParticleEmitterPayload& m) {
+        std::vector<std::vector<f32>> values;
+        for (const f32 v : m.alphaCutoffs) {
+            values.push_back({v});
+        }
+        if (!values.empty()) {
+            keys = CfxLifetimeKeys(m.alphaCutoffTimes, values);
+        }
+    }
+    f32 at(f32 t) const {
+        if (keys.empty()) {
+            return 0.0f;
+        }
+        if (t <= keys.front().time) {
+            return keys.front().values[0];
+        }
+        for (std::size_t k = 1; k < keys.size(); ++k) {
+            if (t <= keys[k].time) {
+                const f32 span = keys[k].time - keys[k - 1].time;
+                const f32 f = span > 0.0f ? (t - keys[k - 1].time) / span : 1.0f;
+                return keys[k - 1].values[0] + (keys[k].values[0] - keys[k - 1].values[0]) * f;
+            }
+        }
+        return keys.back().values[0];
+    }
+    /// Whether it changes over the life, so that frames must follow it.
+    bool varies() const {
+        return std::any_of(keys.begin(), keys.end(),
+                           [&](const CfxCurveKey& k) { return k.values[0] != keys[0].values[0]; });
+    }
 };
 
 /// Where the two scrolling layers start.
@@ -231,9 +275,11 @@ Vector2f RepresentativeRate(Vector2f mid, Vector2f range) {
 /// The client's texColor and texAlpha (`particle_multitex.slang`) at quad
 /// point @p corner (0..1 across the cell) of cell @p cell, the layers
 /// scrolled @p age seconds from @p origins; unclamped. With @p ensemble the
-/// layers are their means, which is what a random origin averages to.
+/// layers are their means, which is what a random origin averages to. A
+/// point whose alpha product is below @p cutoff draws nothing (the retail
+/// shader's mask, on the product before its gain).
 Rgba Shade(const Particle& p, u32 cell, Vector2f corner, f32 age, const Origins& origins,
-           bool ensemble) {
+           bool ensemble, f32 cutoff = 0.0f) {
     const f32 column = static_cast<f32>(cell % p.columns);
     const f32 row = static_cast<f32>(cell / p.columns);
     const Rgba s0 = SampleBilinear(*p.sheet,
@@ -257,8 +303,12 @@ Rgba Shade(const Particle& p, u32 cell, Vector2f corner, f32 age, const Origins&
         two[c] = s0[c] * s[0][c];
         three[c] = two[c] * s[1][c];
     }
+    if (three[3] < cutoff) {
+        return Rgba{0.0f, 0.0f, 0.0f, 0.0f};
+    }
     // One bit picks the colour chain AND its gain; the other the alpha's gain.
-    const f32 colorGain = p.threeColors ? 4.0f : 2.0f;
+    // colorMult rides the colour (the client's c7.x).
+    const f32 colorGain = (p.threeColors ? 4.0f : 2.0f) * p.colorMult;
     Rgba out{};
     for (int c = 0; c < 3; ++c) {
         out[c] = (p.threeColors ? three[c] : two[c]) * colorGain;
@@ -386,6 +436,8 @@ std::optional<MultiTexParticleSheet> BakeMultiTexParticle(
     p.threeColors = Has(m.flags, Flag::MultitexUse3Colors);
     p.modx4 = Has(m.flags, Flag::MultitexUseModx4);
     p.lifespan = std::max(m.lifespan, 1e-3f);
+    p.colorMult = m.colorMult;
+    const Cutoff cutoff(m);
     const f32 scales[2] = {m.texture2Scale, m.texture3Scale};
     const Vector2f rates[2] = {RepresentativeRate(m.texture2ScrollMid, m.texture2ScrollRange),
                                RepresentativeRate(m.texture3ScrollMid, m.texture3ScrollRange)};
@@ -397,10 +449,10 @@ std::optional<MultiTexParticleSheet> BakeMultiTexParticle(
     }
 
     const u32 count = p.columns * p.rows;
-    CellCurve head{&m.headCellTimes, &m.headCells,
+    CellCurve head{::whiteout::models::cross::M2CellReader::Head(m),
                    m.headCells.empty() && count > 1 && Has(m.flags, Flag::ChooseRandomTexture),
                    count};
-    CellCurve tail{&m.tailCellTimes, &m.tailCells, false, count};
+    CellCurve tail{::whiteout::models::cross::M2CellReader::Tail(m), false, count};
     const bool tailRun = Has(m.flags, Flag::TailStyle) && !SameCells(head, tail);
     const f32 middle = ::whiteout::models::cross::M2EmitterMiddleTime(m);
 
@@ -436,7 +488,9 @@ std::optional<MultiTexParticleSheet> BakeMultiTexParticle(
     }
     const u32 cellFrames =
         visited > 1 ? Pow2Ceil(static_cast<f32>(std::min(visited, kMaxSheetFrames))) : 1;
-    const bool moves = LayerMotion(p, head.at(middle), origins) > kStillDifference;
+    // A cutoff that changes over the life needs the frames to follow it even
+    // where the layers hold still.
+    const bool moves = LayerMotion(p, head.at(middle), origins) > kStillDifference || cutoff.varies();
     const bool frozen = !settings.flipbook || !moves;
     u32 frames = cellFrames;
     if (!frozen) {
@@ -445,7 +499,31 @@ std::optional<MultiTexParticleSheet> BakeMultiTexParticle(
         frames = std::min(std::max(frames, cellFrames), kMaxSheetFrames);
     }
     const u32 runs = tailRun ? 2 : 1;
-    const u32 total = frames * runs;
+    const u32 perVariant = frames * runs;
+
+    // Variants: the representative, then draws of the layers the way the
+    // client draws them (`Emitter2::SeedMultiTex`: each origin's u and v, then
+    // one draw scaling both rate components), spread evenly rather than at
+    // random. As many as the budget holds at a variant's smallest side.
+    u32 variants = std::max<u32>(settings.maxVariants, 1);
+    while (variants > 1 &&
+           static_cast<u64>(variants) * perVariant * kMinVariantSide * kMinVariantSide > settings.texels) {
+        variants /= 2;
+    }
+    const u32 total = perVariant * variants;
+    std::vector<Particle> drawn(variants, p);
+    std::vector<Origins> placed(variants, origins);
+    const Vector2f mids[2] = {m.texture2ScrollMid, m.texture3ScrollMid};
+    const Vector2f ranges[2] = {m.texture2ScrollRange, m.texture3ScrollRange};
+    for (u32 v = 1; v < variants; ++v) {
+        const u32 k = kCandidates + v;
+        placed[v].layer[0] = {Halton(k, 2), Halton(k, 3)};
+        placed[v].layer[1] = {Halton(k, 5), Halton(k, 7)};
+        for (int l = 0; l < 2; ++l) {
+            const f32 r = 2.0f * Halton(v, l == 0 ? 11 : 13) - 1.0f;
+            drawn[v].layers[l].rate = {mids[l].x + r * ranges[l].x, mids[l].y + r * ranges[l].y};
+        }
+    }
 
     // A frame's side: the finest detail the maps put across the quad, inside
     // the budget.
@@ -489,12 +567,16 @@ std::optional<MultiTexParticleSheet> BakeMultiTexParticle(
     const u32 sheetW = columns * width;
     const u32 sheetH = rows * height;
     std::vector<Rgba> product(static_cast<std::size_t>(sheetW) * sheetH);
-    for (u32 run = 0; run < runs; ++run) {
+    for (u32 slot = 0; slot < variants * runs; ++slot) {
+        const u32 variant = slot / runs;
+        const u32 run = slot % runs;
         const CellCurve& curve = run == 0 ? head : tail;
         for (u32 f = 0; f < frames; ++f) {
             const u32 cell = curve.at(schedule[f].at);
-            const f32 age = (frozen ? middle : schedule[f].at) * p.lifespan;
-            const u32 frame = run * frames + f;
+            const f32 when = frozen ? middle : schedule[f].at;
+            const f32 age = when * p.lifespan;
+            const f32 cut = cutoff.at(when);
+            const u32 frame = variant * perVariant + run * frames + f;
             const u32 x0 = (frame % columns) * width;
             const u32 y0 = (frame / columns) * height;
             for (u32 y = 0; y < height; ++y) {
@@ -508,7 +590,8 @@ std::optional<MultiTexParticleSheet> BakeMultiTexParticle(
                                 (static_cast<f32>(x) + (static_cast<f32>(sx) + 0.5f) / ssX) / width,
                                 (static_cast<f32>(y) + (static_cast<f32>(sy) + 0.5f) / ssY) /
                                     height};
-                            const Rgba v = Shade(p, cell, corner, age, origins, false);
+                            const Rgba v =
+                                Shade(drawn[variant], cell, corner, age, placed[variant], false, cut);
                             for (int c = 0; c < 3; ++c) {
                                 lit[c] += v[c] * v[3];
                                 plain[c] += v[c];
@@ -544,10 +627,21 @@ std::optional<MultiTexParticleSheet> BakeMultiTexParticle(
         }
     }
     MultiTexParticleSheet sheet;
+    // A float curve takes a gain whole; otherwise only as far as it stays
+    // inside one.
+    const auto room = [&](f32 texelTop, f32 curveTop, bool floats) {
+        return floats ? std::clamp(texelTop, 1.0f, kMaxHeadroom) : Headroom(texelTop, curveTop);
+    };
     if (filter != Target::Additive) {
-        sheet.colorScale = Headroom(Quantile(colorTops, kHeadroomQuantile), CurveMax(m.colors));
+        sheet.colorScale =
+            room(Quantile(colorTops, kHeadroomQuantile), CurveMax(m.colors), settings.floatCurves);
     }
     if (filter != Target::AlphaKey) {
+        // Never float, whatever the curves can hold: an add multiplies its
+        // alpha straight into light the target does not cap, so a gain past
+        // one there draws brighter than WoW does — G2's Dimensius at 2.4x.
+        // The colour above is safe because every blend that reads it clamps
+        // the shader's own output first, exactly as WoW's does.
         sheet.alphaScale = Headroom(Quantile(alphaTops, kHeadroomQuantile), CurveMax(m.alphas));
     }
     const auto encode = [&](const Rgba& v, u8* out) {
@@ -624,6 +718,8 @@ std::optional<MultiTexParticleSheet> BakeMultiTexParticle(
     sheet.columns = columns;
     sheet.frames = frames;
     sheet.tailRun = tailRun;
+    sheet.variants = variants;
+    sheet.floatCurves = settings.floatCurves;
     sheet.frameWidth = width;
     sheet.frameHeight = height;
     for (const Frame& frame : schedule) {
@@ -665,13 +761,19 @@ void PlayMultiTexSheet(wem::M2ParticleEmitterPayload& e, const MultiTexParticleS
     };
     ramp(e.headCellTimes, e.headCells, 0);
     ramp(e.tailCellTimes, e.tailCells, sheet.tailRun ? sheet.frames : 0);
+    const f32 ceiling = sheet.floatCurves ? std::numeric_limits<f32>::max() : 1.0f;
     for (Vector3f& c : e.colors) {
-        c = {std::min(c.x * sheet.colorScale, 1.0f), std::min(c.y * sheet.colorScale, 1.0f),
-             std::min(c.z * sheet.colorScale, 1.0f)};
+        c = {std::min(c.x * sheet.colorScale, ceiling), std::min(c.y * sheet.colorScale, ceiling),
+             std::min(c.z * sheet.colorScale, ceiling)};
     }
     for (f32& a : e.alphas) {
-        a = std::min(a * sheet.alphaScale, 1.0f);
+        a = std::min(a * sheet.alphaScale, ceiling);
     }
+    // Baked into the frames: the cutoff at each frame's time, colorMult in
+    // the colour (and the single-texture shader reads neither).
+    e.alphaCutoffTimes.clear();
+    e.alphaCutoffs.clear();
+    e.colorMult = 1.0f;
     e.texture2Scale = 0.0f;
     e.texture3Scale = 0.0f;
     e.texture2ScrollMid = {0, 0};
@@ -702,10 +804,11 @@ std::string BakeKey(const wem::M2ParticleEmitterPayload& m) {
                         m.texture2ScrollMid.y, m.texture3ScrollMid.x, m.texture3ScrollMid.y,
                         m.texture2ScrollRange.x, m.texture2ScrollRange.y, m.texture3ScrollRange.x,
                         m.texture3ScrollRange.y, ::whiteout::models::cross::M2EmitterMiddleTime(m),
-                        CurveMax(m.colors), CurveMax(m.alphas)}) {
+                        CurveMax(m.colors), CurveMax(m.alphas), m.colorMult}) {
         put(v);
     }
-    for (const std::vector<f32>* times : {&m.headCellTimes, &m.tailCellTimes}) {
+    for (const std::vector<f32>* times : {&m.headCellTimes, &m.tailCellTimes, &m.alphaCutoffTimes,
+                                          &m.alphaCutoffs}) {
         key += '|';
         for (const f32 t : *times) {
             put(t);
@@ -724,7 +827,7 @@ std::string BakeKey(const wem::M2ParticleEmitterPayload& m) {
 
 void BakeMultiTexParticles(wem::Document& document, io::IContentProvider* provider,
                            const MdxExportOptions& options, std::map<u32, BakedTexture>& baked,
-                           wem::Diagnostics& diagnostics) {
+                           wem::Diagnostics& diagnostics, bool forCorn) {
     if (provider == nullptr || options.effectCards == EffectCardBake::Off) {
         return;
     }
@@ -754,6 +857,17 @@ void BakeMultiTexParticles(wem::Document& document, io::IContentProvider* provid
     settings.texels = std::clamp(rated(kModelTexelBudget) / particles, rated(kMinParticleTexels),
                                  rated(kMaxParticleTexels));
     settings.halve = options.bakeQuality == BakeQuality::Low;
+    if (forCorn) {
+        settings.maxVariants = kMaxCornVariants;
+        // A CORN effect's `Color` is a float, so the x2/x4 gain the three maps
+        // multiply can ride the colour curve whole instead of clamping in the
+        // 8-bit sheet. It has to: the client clamps AFTER its colour multiply
+        // and the sheet clamps before, which is light WoW draws and the export
+        // does not — the void elemental's plume measured 80% of native's level
+        // at the same particle count and the same lit area. PRE2 keeps the
+        // clamp, having nowhere to put a value past one.
+        settings.floatCurves = true;
+    }
     const std::string stem = document.name.empty() ? std::string("particle") : document.name;
 
     std::map<u32, std::optional<tx::Texture>> decoded;
@@ -811,6 +925,19 @@ void BakeMultiTexParticles(wem::Document& document, io::IContentProvider* provid
                 ++hit->second.sharing;
             }
             PlayMultiTexSheet(emitter, hit->second.sheet, hit->second.texture);
+            const MultiTexParticleSheet& sheet = hit->second.sheet;
+            if (sheet.variants > 1) {
+                node.native.set(kM2CornVariantsNative, sheet.variants);
+                node.native.set(kM2CornVariantStrideNative, sheet.frames * (sheet.tailRun ? 2 : 1));
+            }
+            // An alpha-keyed sheet's texels are the key's 0 or 1 already; an
+            // add's are encoded for an add.
+            if (forCorn && TargetOf(emitter.blend) == Target::AlphaKey) {
+                node.native.set(kM2CornAlphaKeyedNative, 1);
+            }
+            if (TargetOf(emitter.blend) == Target::Additive) {
+                node.native.set(kM2CornBakedAddNative, 1);
+            }
         }
     }
 
@@ -832,6 +959,9 @@ void BakeMultiTexParticles(wem::Document& document, io::IContentProvider* provid
         if (sheet.tailRun) {
             what += ", and as many again for its tail's cells";
         }
+        if (sheet.variants > 1) {
+            what += ", in " + std::to_string(sheet.variants) + " variants of its layers";
+        }
         if (sheet.colorScale > 1.0f || sheet.alphaScale > 1.0f) {
             char gain[64];
             std::snprintf(gain, sizeof(gain), "; x%.2f colour and x%.2f alpha ride its curves",
@@ -839,6 +969,94 @@ void BakeMultiTexParticles(wem::Document& document, io::IContentProvider* provid
             what += gain;
         }
         diagnostics.info(wem::DiagCode::LossyKindConversion, what);
+    }
+}
+
+tx::Texture KeyAlphaChain(const tx::Texture& source) {
+    // Each level box-filtered from the unkeyed one above it, then keyed: what
+    // the client's filtered sample would test.
+    tx::Texture out = tx::Texture::create2D(tx::PixelFormat::RGBA8, source.width(), source.height());
+    std::vector<u8> level(source.mipData(0).begin(), source.mipData(0).end());
+    u32 w = source.width();
+    u32 h = source.height();
+    for (u32 l = 0; l < out.mipCount(); ++l) {
+        if (l > 0) {
+            const u32 nw = std::max(w / 2, 1u);
+            const u32 nh = std::max(h / 2, 1u);
+            std::vector<u8> next(static_cast<std::size_t>(nw) * nh * 4);
+            for (u32 y = 0; y < nh; ++y) {
+                for (u32 x = 0; x < nw; ++x) {
+                    for (int c = 0; c < 4; ++c) {
+                        u32 sum = 0;
+                        for (u32 dy = 0; dy < 2; ++dy) {
+                            for (u32 dx = 0; dx < 2; ++dx) {
+                                const u32 sx = std::min(x * 2 + dx, w - 1);
+                                const u32 sy = std::min(y * 2 + dy, h - 1);
+                                sum += level[(static_cast<std::size_t>(sy) * w + sx) * 4 + static_cast<std::size_t>(c)];
+                            }
+                        }
+                        next[(static_cast<std::size_t>(y) * nw + x) * 4 + static_cast<std::size_t>(c)] =
+                            static_cast<u8>((sum + 2) / 4);
+                    }
+                }
+            }
+            level = std::move(next);
+            w = nw;
+            h = nh;
+        }
+        const std::span<u8> dst = out.mipData(l);
+        for (std::size_t p = 0; p * 4 < dst.size() && p * 4 < level.size(); ++p) {
+            for (int c = 0; c < 3; ++c) {
+                dst[p * 4 + static_cast<std::size_t>(c)] = level[p * 4 + static_cast<std::size_t>(c)];
+            }
+            dst[p * 4 + 3] = static_cast<f32>(level[p * 4 + 3]) / 255.0f >= kAlphaKeyRef ? 255 : 0;
+        }
+    }
+    return out;
+}
+
+void BakeAlphaKeyParticles(wem::Document& document, io::IContentProvider* provider,
+                           std::map<u32, BakedTexture>& baked, wem::Diagnostics& diagnostics) {
+    if (provider == nullptr) {
+        return;
+    }
+    const std::string stem = document.name.empty() ? std::string("particle") : document.name;
+    std::map<u32, std::optional<u32>> keyed; // source texture -> its keyed copy
+    u32 made = 0;
+    for (wem::Model& model : document.models) {
+        for (wem::Node& node : model.nodes.nodes) {
+            if (node.kind != wem::NodeKind::M2ParticleEmitter || node.removed) {
+                continue;
+            }
+            auto& emitter = std::get<wem::M2ParticleEmitterPayload>(node.payload);
+            if (TargetOf(emitter.blend) != Target::AlphaKey || Has(emitter.flags, Flag::MultiTexture) ||
+                emitter.texture >= document.textures.size()) {
+                continue;
+            }
+            auto [it, fresh] = keyed.try_emplace(emitter.texture);
+            if (fresh) {
+                const std::optional<tx::Texture> source = DecodeRgba8(*provider, document.textures[emitter.texture]);
+                if (source) {
+                    it->second = AddBakedTexture(
+                        document, baked, stem + "_" + node.name + "_key",
+                        BakedTexture::WithAuthoredChain(KeyAlphaChain(*source), tx::PixelFormat::BC3));
+                    ++made;
+                } else {
+                    diagnostics.info(wem::DiagCode::LossyKindConversion,
+                                     "particle emitter '" + node.name +
+                                         "' keys its alpha; its texture did not decode, so it draws blended");
+                }
+            }
+            if (it->second) {
+                emitter.texture = *it->second;
+                node.native.set(kM2CornAlphaKeyedNative, 1);
+            }
+        }
+    }
+    if (made > 0) {
+        diagnostics.info(wem::DiagCode::LossyKindConversion,
+                         std::to_string(made) + " alpha-keyed particle texture(s) keyed at 128/255 for "
+                                                "their PopcornFX effects");
     }
 }
 

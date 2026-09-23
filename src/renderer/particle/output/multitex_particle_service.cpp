@@ -20,9 +20,12 @@ struct MultiTexVertex {
     // as index 10), so every element here has to name a digit-free semantic.
     Vector2f uv0;
     Vector2f uv1;
+    // Layer 2 and, beside it on the same attribute, the alpha cutoff.
     Vector2f uv2;
+    f32 cutoff = 0.0f;
+    f32 unused = 0.0f;
 };
-static_assert(sizeof(MultiTexVertex) == 52, "MultiTexVertex must stay tightly packed");
+static_assert(sizeof(MultiTexVertex) == 60, "MultiTexVertex must stay tightly packed");
 
 struct MultiTexVsCb {
     Matrix44f world;
@@ -125,8 +128,14 @@ bool MultiTexParticleService::BeginFrame(const MultiTexGeometry& geo,
     if (geo.extraUV.size() != geo.vertices.size())
         return false;
 
-    if (!vb_.Upload<MultiTexVertex>(*gfx_, count, 4096,
-                                    [&geo](MultiTexVertex* dst) { InterleaveMultiTex(geo, dst); }))
+    const bool cuts = geo.cutoff.size() == geo.vertices.size();
+    if (!vb_.Upload<MultiTexVertex>(*gfx_, count, 4096, [&geo, cuts](MultiTexVertex* dst) {
+            InterleaveMultiTex(geo, dst);
+            for (usize i = 0; i < geo.vertices.size(); ++i) {
+                dst[i].cutoff = cuts ? geo.cutoff[i] : 0.0f;
+                dst[i].unused = 0.0f;
+            }
+        }))
         return false;
 
     if (void* p = gfx_->MapBuffer(vsCb_)) {
@@ -158,7 +167,7 @@ gfx::PipelineHandle MultiTexParticleService::GetOrBuildPso(const bls::MatParams&
         {"POSITION", 0, gfx::Format::R32G32B32_FLOAT, offsetof(MultiTexVertex, position)},
         {"COLOR", 0, gfx::Format::R32G32B32A32_FLOAT, offsetof(MultiTexVertex, color)},
         {"TEXCOORD", 0, gfx::Format::R32G32B32A32_FLOAT, offsetof(MultiTexVertex, uv0)},
-        {"TANGENT", 0, gfx::Format::R32G32_FLOAT, offsetof(MultiTexVertex, uv2)},
+        {"TANGENT", 0, gfx::Format::R32G32B32A32_FLOAT, offsetof(MultiTexVertex, uv2)},
     };
 
     gfx::GraphicsPipelineDesc d{};
@@ -212,7 +221,7 @@ void MultiTexParticleService::Draw(gfx::IGFXCommandList* cmd, const EmitterDrawL
         cb->params[0] = dl.material.multiTexUse3Colors ? 1.0f : 0.0f;
         cb->params[1] = dl.material.multiTexModx4 ? 1.0f : 0.0f;
         cb->params[2] = (dl.material.filterMode == FilterMode::AlphaKey) ? 1.0f : 0.0f;
-        cb->params[3] = 0.0f;
+        cb->params[3] = dl.material.multiTexColorMult;
         gfx_->UnmapBuffer(psCb_);
     }
     // Slot 1, not 0: the shader pins its two constant buffers to b0 (vertex)

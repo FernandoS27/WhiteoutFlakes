@@ -14,6 +14,8 @@
 #include <cstddef>
 #include <memory>
 #include <span>
+#include <string>
+#include <utility>
 #include <vector>
 
 namespace whiteout::cornflakes {
@@ -92,6 +94,16 @@ public:
         initSceneTime_ = t;
     }
 
+    /// Local fix (WhiteoutFlakes, not upstream): what the host set on the
+    /// effect's attributes, and the frame's dt, for a newborn's init to read as
+    /// its evolve does. Without it init reads every attribute's default and a dt
+    /// of 0.
+    void setInitInputs(const std::vector<std::pair<std::string, std::array<f32, 4>>>* attributes,
+                       f32 dt) noexcept {
+        initAttributes_ = attributes;
+        initSceneDt_ = dt;
+    }
+
     void setEffectIsRunning(bool running) noexcept {
         effectIsRunning_ = running;
     }
@@ -106,6 +118,12 @@ public:
 
     void resetLifeRatio() noexcept {
         lifeRatio_ = 0.0F;
+    }
+    /// Local fix (WhiteoutFlakes, not upstream): what a script stored to
+    /// `self.lifeRatio`, which is the particle's clock from then on, as it is
+    /// in PopcornFX; 1 or more is death.
+    void setWrittenLifeRatio(f32 ratio) noexcept {
+        lifeRatio_ = ratio < 1.0F ? ratio : 1.0F;
     }
     void advanceLifeRatio(f32 dtTimesInvLife) noexcept {
         lifeRatio_ += dtTimesInvLife;
@@ -311,6 +329,8 @@ private:
     TFastRandU32 rng_{};
     f32 effectAge_ = 0.0F;
     f32 initSceneTime_ = 0.0F;
+    const std::vector<std::pair<std::string, std::array<f32, 4>>>* initAttributes_ = nullptr;
+    f32 initSceneDt_ = 0.0F;
     bool effectIsRunning_ = true;
     f32 timeWindowEnd_ = 0.0F;
     f32 timeWindowStart_ = 0.0F;

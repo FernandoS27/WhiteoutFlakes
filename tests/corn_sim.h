@@ -1,0 +1,112 @@
+#pragma once
+
+// A PopcornFX effect built from CFX text and stepped headless in our runtime:
+// the harness under G1 (the `wow` CFX library's contract) and the P0 probes of
+// M2_CORN_EMITTER_PLAN.md. A bundle is written to a temp folder, built with
+// cornsyrup.exe, and the `.pkb` loaded into `cornflakes::EffectRuntime`, which
+// is ticked at a fixed dt with a fixed emitter transform; particles are then
+// read back field by field, by name.
+//
+// Without cornsyrup a case skips; it never fails for that.
+
+#include "whiteout/flakes/types.h"
+
+#include <array>
+#include <filesystem>
+#include <memory>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+namespace whiteout::flakes::corn_sim {
+
+/// cornsyrup.exe for tests: `WDX_TEST_CORNSYRUP`, else the usual install;
+/// nothing when that is not a working cornsyrup.
+std::optional<std::filesystem::path> TestCornSyrup();
+
+/// One file of a bundle or of the library beside it, relative to the build
+/// folder: `probe.cfxb/code.cfx`, `cfxlib/wow/motion.cfx`.
+using BundleFile = std::pair<std::string, std::string>;
+
+struct Built {
+    bool ok = false;
+    std::filesystem::path pkb;
+    /// cornsyrup's output when it failed.
+    std::string log;
+};
+
+/// Writes @p files under a fresh temp folder and builds `<bundle>` (a folder
+/// among them) into a `.pkb` beside it.
+Built BuildBundle(const std::filesystem::path& cornsyrup, const std::vector<BundleFile>& files,
+                  const std::string& bundle);
+
+/// A particle's field: its four lanes as floats (an int field's bits come back
+/// through `AsInt`).
+using Lanes = std::array<f32, 4>;
+i32 AsInt(f32 lane);
+
+class Effect {
+public:
+    /// Nothing, with @p error set, when the `.pkb` does not load or bind.
+    static std::unique_ptr<Effect> Load(const std::filesystem::path& pkb, std::string& error);
+    ~Effect();
+
+    /// Sim units; rows of rotation, the last column the translation.
+    void SetEmitter(const std::array<std::array<f32, 4>, 3>& localToWorld);
+    void SetEmitterPosition(f32 x, f32 y, f32 z);
+    /// The camera, in sim units; 10 above the origin until set.
+    void SetEye(f32 x, f32 y, f32 z);
+    /// A `Game.*` attribute, by its effect name (`Game.Scale`).
+    void SetAttribute(std::string_view name, const Lanes& value);
+    /// `effect.isRunning()`: false once the game retires the instance.
+    void SetRunning(bool running) {
+        running_ = running;
+    }
+    /// Our host freezes the spawner layers of a retired instance
+    /// (`CornEffectsEmitter::RetireLive`); a probe of the effect's own stop
+    /// leaves them running.
+    void SetSpawnerEnabled(bool enabled) {
+        spawnerEnabled_ = enabled;
+    }
+    void Tick(f32 dt);
+    void Run(u32 frames, f32 dt) {
+        for (u32 f = 0; f < frames; ++f)
+            Tick(dt);
+    }
+
+    /// A `.pkb` keeps no layer names: layers are numbered in the order the
+    /// graph reaches them, from the root.
+    std::size_t LayerCount() const;
+    std::size_t Alive(std::size_t layer) const;
+    u64 Spawned(std::size_t layer) const;
+    /// Every live particle's field @p name, in pool order; empty when the
+    /// layer has no such field.
+    std::vector<Lanes> Field(std::size_t layer, std::string_view name) const;
+    /// Every live particle's life ratio, in pool order.
+    std::vector<f32> LifeRatios(std::size_t layer) const;
+
+    /// What a layer's renderers were built with, in their order.
+    struct Renderer {
+        u32 billboardingMode = 0; ///< 0 ScreenAligned, 2 AxisAligned, 5 PlaneAligned, ...
+        bool rotateTexture = false;
+        bool size2d = false;
+    };
+    std::vector<Renderer> Renderers(std::size_t layer) const;
+    /// What the runtime reported while ticking (the first 16): an effect whose
+    /// bytecode it cannot run says so here and otherwise just never evolves.
+    const std::vector<std::string>& Issues() const {
+        return issues_;
+    }
+
+private:
+    Effect();
+    struct Impl;
+    std::unique_ptr<Impl> impl_;
+    bool running_ = true;
+    bool spawnerEnabled_ = true;
+    std::vector<std::string> issues_;
+};
+
+} // namespace whiteout::flakes::corn_sim

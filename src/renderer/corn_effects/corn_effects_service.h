@@ -127,6 +127,16 @@ public:
     // Bind the shared corn resources and draw one prepared slice. Safe to call
     // interleaved with other producers (re-binds its own VB/IB/CBs each call).
     void DrawCornSlice(u32 slice);
+    // What a prepared slice draws, for the draw trace. The kind histogram
+    // counts corn draws but a slice is one whole emitter, so without these a
+    // trace cannot tell a full cloud from a single quad — and "corn=N" alone
+    // made a 21% light deficit invisible. Zeroes for a slice out of range.
+    struct SliceCounts {
+        u32 vertices = 0; ///< Four per billboard: the batch's particles x 4.
+        u32 indices = 0;
+        u32 draws = 0; ///< Sub-draws in the batch: one per (layer, renderer).
+    };
+    SliceCounts CountsOfSlice(u32 slice) const;
 
     /// @brief Free the shared GPU resources. Called when the device
     ///        is being torn down so we don't leak handles past it.

@@ -22,6 +22,10 @@ struct BuildGeometryInput {
     ///        quads, just not shadeable as layers. See M2_REFRACTION_DESIGN.md
     ///        and M2_MULTITEX_DESIGN.md.
     std::vector<Vector4f>* extraUV = nullptr;
+    /// @brief Beside @ref extraUV, a multi-texture emitter's alpha cutoff per
+    ///        vertex (EXPT/EXP2, per particle over its life; the client's
+    ///        TEXCOORD1.x). Null leaves it out.
+    std::vector<f32>* cutoff = nullptr;
 
     /// @brief Where a Diablo III particle's baked texcoords and second colour
     ///        go, index-parallel with @p out — the caller keeps them level (see

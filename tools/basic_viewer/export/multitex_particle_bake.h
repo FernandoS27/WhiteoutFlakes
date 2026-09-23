@@ -52,6 +52,18 @@ struct MultiTexParticleBakeSettings {
     u64 texels = 1u << 20;
     /// Each frame at half the width and height.
     bool halve = false;
+    /// For a particle that becomes a PopcornFX effect (M2_CORN_EMITTER_DESIGN.md
+    /// §7): up to this many variants, each its own draw of the layers' origins
+    /// and rates, a power of two the budget halves until every frame keeps
+    /// 32x32 texels. Variant 0 is the representative, so an emitter that
+    /// falls back to PRE2 plays what it always did.
+    u32 maxVariants = 1;
+    /// The colour gain past one rides the curve unclamped (PopcornFX's
+    /// `Color` is float) instead of clamping in the sheet: on for a CORN
+    /// export, off for PRE2, whose colour has nowhere to put it. An ADD's
+    /// alpha never rides it whatever this says — that light is not capped by
+    /// anything and drew 2.4x native (M2_CORN_EMITTER_DESIGN.md §18).
+    bool floatCurves = false;
 };
 
 /// A particle's baked sheet and how its emitter plays it.
@@ -66,6 +78,10 @@ struct MultiTexParticleSheet {
     /// after the first.
     u32 frames = 1;
     bool tailRun = false;
+    /// Variants, each `frames` times the runs, one after another: a particle
+    /// adds `v * frames * runs` to its cell.
+    u32 variants = 1;
+    bool floatCurves = false;
     /// The life fraction each frame of a run starts at; the one at the
     /// crossing's middle time is exactly that time.
     std::vector<f32> frameStarts;
@@ -91,13 +107,42 @@ std::optional<MultiTexParticleSheet> BakeMultiTexParticle(
 void PlayMultiTexSheet(::whiteout::models::wem::M2ParticleEmitterPayload& emitter,
                        const MultiTexParticleSheet& sheet, u32 texture);
 
+/// The node native entries a variant sheet leaves for the CORN writer: how
+/// many variants, and how many frames apart.
+inline constexpr const char* kM2CornVariantsNative = "m2CornVariants";
+inline constexpr const char* kM2CornVariantStrideNative = "m2CornVariantStride";
+/// Set on an alpha-keyed (blend 1) particle whose map's alpha is already the
+/// key's 0 or 1, so the CORN writer can draw it unblended.
+inline constexpr const char* kM2CornAlphaKeyedNative = "m2CornAlphaKeyed";
+/// Set on a sheet baked for an add (blends 3, 4 and 7: colour the hue at full
+/// strength, alpha the strength, as PRE2's additive filter draws it), so the
+/// CORN writer draws it `Additive` whatever the record's blend.
+inline constexpr const char* kM2CornBakedAddNative = "m2CornBakedAdd";
+
+/// @p source (RGBA8) with its alpha keyed at the client's 128/255: every level
+/// box-filtered from the unkeyed level above it, then keyed to 0 or 255, the
+/// colour kept.
+::whiteout::textures::Texture KeyAlphaChain(const ::whiteout::textures::Texture& source);
+
+/// For an export that writes PopcornFX effects: each alpha-keyed single-texture
+/// WoW particle's map, keyed at the client's 128/255 (retail's `discard(tex.a
+/// - 0.50196 < 0)`, on the texture alpha alone) into a copy of its own. Every
+/// level of the copy's chain is keyed from the filtered original, as the
+/// client keys what its sampler filtered. The emitter points at the copy and
+/// its node says so; a PRE2 fallback's alpha key reads the copy the same.
+void BakeAlphaKeyParticles(::whiteout::models::wem::Document& document, io::IContentProvider* provider,
+                           std::map<u32, BakedTexture>& baked,
+                           ::whiteout::models::wem::Diagnostics& diagnostics);
+
 /// Bake every multi-texture `M2ParticleEmitter` of @p document, as @p options'
 /// `effectCards`, `flipbookRate` and `bakeQuality` ask. Runs before the MDX
 /// conversion; nothing without a provider or with the mode `Off`, and a
-/// particle it refuses keeps its three maps for the crossing's mean fold.
+/// particle it refuses keeps its three maps for the crossing's mean fold. With
+/// @p forCorn (the export writes PopcornFX effects and has cornsyrup) each
+/// sheet holds variants, and its nodes say so.
 void BakeMultiTexParticles(::whiteout::models::wem::Document& document,
                            io::IContentProvider* provider, const MdxExportOptions& options,
                            std::map<u32, BakedTexture>& baked,
-                           ::whiteout::models::wem::Diagnostics& diagnostics);
+                           ::whiteout::models::wem::Diagnostics& diagnostics, bool forCorn = false);
 
 } // namespace whiteout::flakes

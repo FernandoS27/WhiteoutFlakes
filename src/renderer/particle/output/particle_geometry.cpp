@@ -373,6 +373,7 @@ i32 BuildWowGeometry(const Emitter2& emitter, const BuildGeometryInput& in,
     const bool extraLayers = d.UsesMultiTexLayers() && in.extraUV != nullptr;
     const std::vector<MultiTexState>& mtx = emitter.MultiTex();
     u32 particleIndex = 0;
+    f32 cutoff = 0.0f;
     auto appendExtraUV = [&](usize from, f32 u0, f32 v0) {
         if (!extraLayers || particleIndex >= mtx.size())
             return;
@@ -386,6 +387,8 @@ i32 BuildWowGeometry(const Emitter2& emitter, const BuildGeometryInput& in,
                                    m.uv[0].y + sv * d.multiTexScale[0],
                                    m.uv[1].x + su * d.multiTexScale[1],
                                    m.uv[1].y + sv * d.multiTexScale[1]});
+            if (in.cutoff != nullptr)
+                in.cutoff->push_back(cutoff);
         }
     };
 
@@ -432,6 +435,9 @@ i32 BuildWowGeometry(const Emitter2& emitter, const BuildGeometryInput& in,
         if (scaleAlpha)
             alpha *= emitter.ModelAlpha();
         Vector2f size = d.curves.size.Evaluate(t, 0);
+        // Its own track over the life, the other lifetime tracks' key finder
+        // (`InterpolateAllTracks` 0x141963770); none is 0, which cuts nothing.
+        cutoff = d.curves.alphaCutoff.Empty() ? 0.0f : d.curves.alphaCutoff.Evaluate(t, 0);
 
         // Render randoms, in the client's order: the optional cell draw comes
         // FIRST, so turning ChooseRandomTexture on shifts the size jitter with

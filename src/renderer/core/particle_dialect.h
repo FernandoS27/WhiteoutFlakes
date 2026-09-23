@@ -144,11 +144,10 @@ struct ParticleBehavior {
     /// This dialect HAS an implosion filter — kill a particle whose
     /// displacement this step points away from the emitter centre. Whether a
     /// given emitter uses it is `EmitterDesc::implosionFilter`; both must be
-    /// set, because in the client this is a per-emitter runtime flag. (In 6.0.1
-    /// the loader keys it off the DynamicWind sign bit for sphere emitters
-    /// rather than the documented ImplosionFilter file bit — a quirk of that
-    /// build.) Dialect-wide it would kill almost everything, which is what the
-    /// filter is for.
+    /// set, because in the client this is a per-emitter runtime flag: the
+    /// loader sets it for a sphere emitter with the record's ImplosionFilter
+    /// bit (0x80), in 6.0.1 and retail alike. Dialect-wide it would kill almost
+    /// everything, which is what the filter is for.
     bool implosionKill = false;
 
     /// This dialect HAS a follow-position pull: particles older than `2*dt` are

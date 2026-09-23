@@ -899,6 +899,91 @@ TEST_CASE("a starved emitter does not bank the emission it could not spawn") {
     CHECK(e.Pool().AliveCount() > 0);
 }
 
+namespace {
+
+whiteout::flakes::renderer::model::FrameState::ParticleFrameState WowState(bool enabled, f32 rate,
+                                                                          f32 life) {
+    whiteout::flakes::renderer::model::FrameState::ParticleFrameState st{};
+    st.emitterId = 0;
+    st.emissionRate = rate;
+    st.speed = 1.0f;
+    st.lifeSpan = life;
+    st.visibility = 1.0f;
+    st.transform = Matrix44f::identity();
+    st.modelAlpha = 1.0f;
+    st.enabled = enabled;
+    st.unitScale = 1.0f;
+    return st;
+}
+
+std::unique_ptr<Emitter2> WowEmitter(f32 rateVariation) {
+    auto desc = MakeDesc();
+    desc->emissionRateVariation = rateVariation;
+    auto e = std::make_unique<Emitter2>();
+    e->SetDesc(desc);
+    e->SetBehavior(whiteout::flakes::renderer::core::ParticleBehavior::Wow());
+    Arm(*e, 4242u);
+    return e;
+}
+
+} // namespace
+
+TEST_CASE("a disabled WoW emitter emits nothing, even through its rate variation") {
+    // The client clamps the rate key at 0, adds the variation draw, and then
+    // accumulates only while `enabledIn` is on (`EmitNewParticles` 0x141965760).
+    // Enabled at rate 0, the draw is a random walk that still spawns now and
+    // then -- so its pool must have room, the rate key alone sizing it to
+    // nothing; disabled (the adapter zeroes its rate), nothing spawns.
+    auto off = WowEmitter(50.0f);
+    auto on = WowEmitter(50.0f);
+    // Both run enabled first, so the pools have room and particles are alive.
+    for (i32 i = 0; i < 60; ++i) {
+        for (auto* e : {off.get(), on.get()}) {
+            e->ApplyState(WowState(true, kRate, kLife));
+            e->SetVisible(true);
+            e->Update(kDt, 1.0f);
+        }
+    }
+    REQUIRE(off->Pool().AliveCount() > 0);
+    usize bornOn = 0;
+    for (i32 i = 1; i <= 600; ++i) {
+        off->ApplyState(WowState(false, 0.0f, kLife));
+        on->ApplyState(WowState(true, 0.0f, kLife));
+        off->SetVisible(true);
+        on->SetVisible(true);
+        off->Update(kDt, 1.0f);
+        on->Update(kDt, 1.0f);
+        // Every particle the disabled one still has is older than the switch.
+        const auto& pool = off->Pool();
+        for (usize k = 0; k < pool.AliveCount(); ++k)
+            REQUIRE(pool[pool.AliveAt(k)].age > static_cast<f32>(i) * kDt - 1e-4f);
+        const auto& live = on->Pool();
+        for (usize k = 0; k < live.AliveCount(); ++k)
+            if (live[live.AliveAt(k)].age < static_cast<f32>(i) * kDt - 1e-4f)
+                ++bornOn;
+    }
+    CHECK(bornOn > 0);
+}
+
+TEST_CASE("a disabled WoW emitter keeps the parameters it last had") {
+    // The client resamples an emitter's other tracks only while it is enabled,
+    // and its live particles keep reading the frozen lifespan.
+    auto e = WowEmitter(0.0f);
+    for (i32 i = 0; i < 30; ++i) {
+        e->ApplyState(WowState(true, kRate, kLife));
+        e->SetVisible(true);
+        e->Update(kDt, 1.0f);
+    }
+    REQUIRE(e->Pool().AliveCount() > 0);
+    // Disabled, with a lifespan that would kill everything at once were it read.
+    for (i32 i = 0; i < 5; ++i) {
+        e->ApplyState(WowState(false, kRate, 0.0f));
+        e->SetVisible(true);
+        e->Update(kDt, 1.0f);
+    }
+    CHECK(e->Pool().AliveCount() > 0);
+}
+
 TEST_CASE("an SPL splat sweeps its sprite cells the way CSplatKey does", "[particle][splat]") {
     // `CSplatKey::Interpolate` @0x141FE5BE0 over the key @0x141FE73F0 builds.
     // The time is already nudged into [0.005, 0.995].

@@ -57,6 +57,12 @@ constexpr f32 kInstanceSpacing = 120.0f;
 void ApplyRenderArms(renderer::RenderService& renderer, const cli::DrawTraceOptions& o) {
     auto& settings = renderer.Settings();
     settings.SetRenderMode(o.hd ? renderer::RenderMode::HD : renderer::RenderMode::SD);
+    if (o.noParticles) {
+        DisplayFlags flags = settings.GetDisplayFlags();
+        flags.showParticles = false;
+        flags.showRibbons = false;
+        settings.SetDisplayFlags(flags);
+    }
     settings.SetBackgroundColor(0, 0, 0);
     settings.SetLodOverride(0);
     settings.SetLightingMode(renderer::LightingMode::InGame);
@@ -170,12 +176,42 @@ void PrintDrawCounts(const dbg::DrawTrace& trace) {
               << std::endl;
 }
 
-// G2: the raw readback, written or compared byte for byte.
+// The readbacks of the frames `--draw-trace-golden-mean` asks for, summed.
+struct GoldenMean {
+    std::vector<u32> sum;
+    u32 frames = 0;
+
+    bool Add(renderer::RenderPipeline& pipe, renderer::RenderTargetId tid) {
+        std::vector<u8> rgba;
+        i32 cw = 0, ch = 0;
+        if (!pipe.ReadbackTarget(tid, rgba, cw, ch) || cw != kTraceTargetSize || ch != kTraceTargetSize)
+            return false;
+        sum.resize(rgba.size(), 0);
+        for (usize p = 0; p < rgba.size(); ++p)
+            sum[p] += rgba[p];
+        ++frames;
+        return true;
+    }
+
+    std::vector<u8> Mean() const {
+        std::vector<u8> out(sum.size());
+        for (usize p = 0; p < sum.size(); ++p)
+            out[p] = static_cast<u8>((sum[p] + frames / 2) / frames);
+        return out;
+    }
+};
+
+// G2: the raw readback, written or compared byte for byte. @p mean, when it
+// holds frames, stands in for the last frame's.
 bool RecordOrCheckGolden(renderer::RenderPipeline& pipe, renderer::RenderTargetId tid,
-                         const cli::DrawTraceOptions& o) {
+                         const cli::DrawTraceOptions& o, const GoldenMean& mean) {
     std::vector<u8> rgba;
     i32 cw = 0, ch = 0;
-    if (!pipe.ReadbackTarget(tid, rgba, cw, ch) || cw != kTraceTargetSize || ch != kTraceTargetSize) {
+    if (mean.frames > 0) {
+        rgba = mean.Mean();
+        std::cout << "[dtrace] golden is the mean of " << mean.frames << " frame(s)" << std::endl;
+    } else if (!pipe.ReadbackTarget(tid, rgba, cw, ch) || cw != kTraceTargetSize ||
+               ch != kTraceTargetSize) {
         std::cerr << "[dtrace] golden: ReadbackTarget unavailable on this backend" << std::endl;
         return false;
     }
@@ -329,6 +365,10 @@ i32 RunDrawTrace(const GateContext& ctx, const cli::DrawTraceOptions& o,
     auto& rec = dbg::DrawTraceRecorder::Instance();
     rec.Clear();
     rec.Begin();
+    GoldenMean goldenMean;
+    const i32 meanFrom = o.goldenPath.empty() || o.goldenMeanFrames <= 0
+                             ? ctx.frames
+                             : std::max(0, ctx.frames - o.goldenMeanFrames);
     bool needAppeared = false;
     const u64 arrivalAtStart = renderer.AssetArrivalCounter();
     for (i32 i = 0; i < ctx.frames; ++i) {
@@ -365,6 +405,10 @@ i32 RunDrawTrace(const GateContext& ctx, const cli::DrawTraceOptions& o,
         rec.BeginFrame(i);
         pipe.RenderViewport(vp);
         pipe.Present(tid);
+        if (i >= meanFrom && !goldenMean.Add(pipe, tid)) {
+            std::cerr << "[dtrace] golden: ReadbackTarget unavailable on this backend" << std::endl;
+            return exit_code::kDevice;
+        }
         // Deliberately no pump: a need raised mid-capture is bytes the frame
         // wanted and did not have, and which frame they land on is a function of
         // the disk. Re-acquiring a resident path is fine — every PE1 birth does —
@@ -415,7 +459,7 @@ i32 RunDrawTrace(const GateContext& ctx, const cli::DrawTraceOptions& o,
         pass = dbg::CompareTraces(baseline, trace, tol, report);
         std::cout << "[dtrace] " << (pass ? "MATCH" : "DIFF") << ": " << report << std::endl;
     }
-    if (!o.goldenPath.empty() && !RecordOrCheckGolden(pipe, tid, o))
+    if (!o.goldenPath.empty() && !RecordOrCheckGolden(pipe, tid, o, goldenMean))
         pass = false;
 
     std::cout << "[dtrace] " << (pass ? "PASS" : "FAIL") << std::endl;

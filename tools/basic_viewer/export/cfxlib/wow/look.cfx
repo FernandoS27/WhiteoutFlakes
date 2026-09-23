@@ -1,0 +1,125 @@
+// wow/look.cfx — how a World of Warcraft particle looks at a point of its life
+// (M2_CORN_EMITTER_DESIGN.md §6.6–§6.10).
+
+namespace wow {
+
+    /// The life fraction a cell track reads: clamped to [0, 1], and on the
+    /// client's simple path quantised to its 16.16 steps.
+    fn cell_time(p_t: f32, p_simple: f32) -> f32 {
+        let w_t : f32 = clamp(p_t, 0.0, 1.0);
+        let w_q : f32 = floor(w_t * 65536.0) * 0.0000152587890625;
+        select(p_simple > 0.5, w_q, w_t)
+    }
+
+    /// A cell: the track's value (its curve holds the client's exact steps,
+    /// so the floor IS the reader's answer), plus the base cell, masked into
+    /// the sheet. Returned as the float TextureID takes.
+    fn cell_index(p_value: f32, p_base: i32, p_mask: i32) -> f32 {
+        let w_idx : i32 = ((floor(p_value) as i32) + p_base) & p_mask;
+        w_idx as f32
+    }
+
+    /// A random cell of a sheet of @p p_cells: `floor(ufrand * cells)`.
+    fn random_cell(p_draw: f32, p_cells: f32) -> f32 {
+        min(floor((p_draw * 0.5 + 0.5) * p_cells), p_cells - 1.0)
+    }
+
+    /// The size jitter: `max(1 + draw * variation, 1e-4)`.
+    fn size_jitter(p_draw: f32, p_variation: f32) -> f32 {
+        max(1.0 + p_draw * p_variation, 0.0001)
+    }
+
+    /// Where in the twinkle table a particle reads: its seed byte plus its
+    /// age in twinkle steps, modulo 128 (`TwinkleIndex`), as the time of the
+    /// table's key.
+    fn twinkle_time(p_seed: f32, p_age: f32, p_speed: f32) -> f32 {
+        let w_phase : i32 = (p_age * p_speed) as i32;
+        let w_idx : i32 = ((p_seed as i32) + w_phase) & 127;
+        (w_idx as f32) / 127.0
+    }
+
+    /// The spun angle: the base plus the rate times the age, negated for half
+    /// the particles of a random-sign emitter.
+    fn spin(p_age: f32, p_base: f32, p_rate: f32, p_negate: f32) -> f32 {
+        let w_a : f32 = p_age * p_rate + p_base;
+        select(p_negate > 0.5, 0.0 - w_a, w_a)
+    }
+
+    // The screen axes are the camera's own: `view.direction(0)` and
+    // `view.axisUp(0)` compile (§15, P0.12), and right is their cross product,
+    // so a rolled camera is no approximation.
+
+    /// OffsetHeadBySpin: the head's centre moved along its spun up axis, as
+    /// far as its height (`IBuildVertices`).
+    fn spin_offset(p_angle: f32, p_height: f32) -> f32x3 {
+        let w_f : f32x3 = view.direction(0);
+        let w_u : f32x3 = view.axisUp(0);
+        let w_r : f32x3 = cross(w_f, w_u);
+        let w_c : f32 = radians.cos(p_angle) * p_height;
+        let w_s : f32 = radians.sin(p_angle) * p_height;
+        w_u * w_c.xxx - w_r * w_s.xxx
+    }
+
+    /// A vector's squared length as the camera's plane holds it: what the
+    /// client tests a tail against before drawing it as a stub.
+    fn plane_len2(p_v: f32x3) -> f32 {
+        let w_f : f32x3 = view.direction(0);
+        let w_d : f32 = dot(p_v, w_f);
+        dot(p_v, p_v) - w_d * w_d
+    }
+
+    // A plane-aligned quad is `±r·x ± u·y` with `r = normalize(Axis0 × Axis1)`
+    // and `u = Axis1 × r`: Axis0 its up, Axis1 its unit normal. The client's
+    // oriented quads are built that way here, texture u along r and v = 0 at
+    // +u as its own are — the Warcraft III billboard has no UV rotation for
+    // an axis-aligned one (cornsyrup drops `TextureUVs`).
+
+    /// The camera plane's normal, toward the viewer.
+    fn view_normal() -> f32x3 {
+        let w_f : f32x3 = view.direction(0);
+        let w_m : f32 = -1.0;
+        w_f * w_m.xxx
+    }
+
+    /// VelocityOrient's up on the camera's plane: across where the velocity
+    /// points there, on the side the client puts v = 0 (`IBuildVertices`).
+    fn velocity_up(p_vel: f32x3) -> f32x3 {
+        let w_f : f32x3 = view.direction(0);
+        let w_u : f32x3 = view.axisUp(0);
+        let w_r : f32x3 = cross(w_f, w_u);
+        let w_vr : f32 = 0.0 - dot(p_vel, w_r);
+        let w_vu : f32 = 0.0 - dot(p_vel, w_u);
+        let w_l : f32 = sqrt(max(w_vr * w_vr + w_vu * w_vu, 0.000000000001));
+        w_u * (w_vr / w_l).xxx - w_r * (w_vu / w_l).xxx
+    }
+
+    /// VelocityOrient's half-length: the head's x extent, foreshortened by
+    /// how much of the velocity points at the viewer; none where it points
+    /// straight at it.
+    fn velocity_along(p_vel: f32x3, p_half: f32) -> f32 {
+        let w_f : f32x3 = view.direction(0);
+        let w_d : f32 = dot(p_vel, w_f);
+        let w_l2 : f32 = dot(p_vel, p_vel);
+        let w_p2 : f32 = max(w_l2 - w_d * w_d, 0.0);
+        let w_k : f32 = sqrt(w_p2 / max(w_l2, 0.000000000001)) * p_half;
+        select(w_p2 > 0.00000023841858, w_k, 0.0)
+    }
+
+    /// A tail's half-width vector (`w`): across the tail on the camera's
+    /// plane, each screen axis scaled by its own extent, as the client does.
+    fn tail_width(p_tail: f32x3, p_hx: f32, p_hy: f32) -> f32x3 {
+        let w_f : f32x3 = view.direction(0);
+        let w_u : f32x3 = view.axisUp(0);
+        let w_r : f32x3 = cross(w_f, w_u);
+        let w_tr : f32 = dot(p_tail, w_r);
+        let w_tu : f32 = dot(p_tail, w_u);
+        let w_l : f32 = sqrt(max(w_tr * w_tr + w_tu * w_tu, 0.000000000001));
+        w_u * (w_tr / w_l * p_hx).xxx - w_r * (w_tu / w_l * p_hy).xxx
+    }
+
+    /// XYQuad's up in the world's XY plane, turned by @p p_angle; its normal
+    /// is +Z.
+    fn xy_axis(p_angle: f32) -> f32x3 {
+        #f32x3(0.0 - radians.sin(p_angle), radians.cos(p_angle), 0.0)
+    }
+}

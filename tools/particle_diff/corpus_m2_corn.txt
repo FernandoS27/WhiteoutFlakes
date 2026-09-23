@@ -1,0 +1,72 @@
+# G2 carriers for World of Warcraft particles exported as PopcornFX effects
+# (M2_CORN_EMITTER_PLAN.md P1g). Each is drawn three ways, particles only:
+# natively, from its CORN export and from its PRE2 export.
+#
+# Paths are relative to C:/Projects/WhiteoutLib/Corpus/WoW. Picked from the
+# census TSV (`WDX_CORN_CENSUS_TSV=<file>` on m2_corn_census_test "[.corpus]"),
+# from files whose every emitter the writer spells, so the CORN export is the
+# whole of what is drawn. Each line says what it carries. Flag 0x10 set keeps a
+# particle in its emitter's frame (model space); WhiteoutLib calls it
+# `WorldSpace`, which is backwards.
+#
+# A line may end in `|seq=` (the sequence that fires it), `|dist=` (the camera
+# distance), `|frames=`, `|step=` and `|mean=` (the sampling).
+#
+#   scripts/m2-corn-diff.ps1 -Exe <build>/standalone/WhiteoutFlakes.exe
+
+# #6: a world-space plane on the client's simple cell path, its head cells
+# stepping (flags 0x00820020). One emitter.
+spells/fel_firebolt_missile_low.m2
+
+# #3, #4 and one more: model-space spheres that spin (flags 0x60820031).
+spells/7fx_mage_aegwynnsascendance_statehand.m2
+
+# #2: a model-space plane on the simple cell path, its head cells stepping
+# (flags 0x00020219). One emitter.
+spells/immolate_state.m2
+
+# #3: a world-space sphere that spins, its velocity up (0x100), with drag
+# (flags 0x60830721). One emitter.
+spells/7fx_aggramar_corruptaegis_fireshield.m2
+
+# #227 and #230: the rate on a global loop, `enabled` on the sequences, so two
+# lanes on two timelines. Fourteen emitters, all written; no written emitter in
+# the corpus also animates its gravity. A big model: the camera stands back.
+creature/netherdrake/netherdrakeelite.m2|dist=1000
+
+# #2: five animated tracks on the sequences, gravity among them: a lane-heavy
+# emitter (flags 0x00020222). One world-space plane. (creature/egg #28 animates rate,
+# `enabled` and gravity, but from the gate's camera none of its variants draws
+# anything visible: its lanes are G0's and G3's to check.)
+spells/destructible_ambient_fx01.m2
+
+# P2 (M2_CORN_EMITTER_PLAN.md): one carrier per option, from files whose every
+# emitter is written. Follow and inherited velocity need the model to move,
+# which the gate's camera does not show: G1 is theirs.
+
+# Tails (0x40000). Two emitters.
+spells/holy_missile_low.m2
+
+# Velocity-oriented heads (0x4) and heads offset by spin (0x8000000). Two.
+spells/cfx_mage_fireprecast_precastbase.m2
+
+# Flat XY quads (0x1000). Two.
+spells/cfx_shaman_furyofair_state.m2
+
+# A spline emitter (type 3). Two.
+spells/flamecircleeffect.m2
+
+# Squirting emitters (0x8000), each two: bursts capped at the client's pool.
+# multishot's CORN draws about three times native's light, which is open
+# (M2_CORN_EMITTER_DESIGN.md §18.5).
+spells/priest_cascade_impact.m2
+spells/shadowstrike_impact_chest.m2
+spells/multishot_impact.m2
+
+# Imploding spheres (type 2 with 0x80). Two.
+spells/hunter_bola_state.m2
+
+# Dropped, measuring nothing from the gate's camera and sampling:
+# greaterbeholder_egg, druid_hurricane_base_v2 and titanargus draw nothing in
+# any variant, and dimensiusboss01 (P3.3's variants) draws a native light of
+# 0.056 — its orbs are out of frame. Each needs a sequence or a camera first.

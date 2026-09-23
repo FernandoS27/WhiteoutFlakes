@@ -67,7 +67,8 @@ struct MultiTexPSCB {
     //      threshold and the fact that the test reads the TEXTURE alpha rather
     //      than the final one are both the retail shader's
     //      (`alphaTestVal = scaledTex.w - 0.501960814`).
-    // .w — unused.
+    // .w — EXPT/EXP2 `colorMult`, the colour's gain (retail cb0 c7.x, written
+    //      by `CParticleEmitter2_SetupMaterial`); 1 without the extension.
     float4 params;
 }
 
@@ -84,16 +85,17 @@ struct MultiTexVSIn {
     float4 color    : COLOR;
     // .xy = the sprite-cell UV (layer 0), .zw = layer 1.
     float4 uv01     : TEXCOORD;
-    // Layer 2. TANGENT only because it is a digit-free semantic the input
-    // layout can name unambiguously — see the header.
-    float2 uv2      : TANGENT;
+    // .xy = layer 2, .z = the alpha cutoff (the client's TEXCOORD1.x, per
+    // particle over its life). TANGENT only because it is a digit-free
+    // semantic the input layout can name unambiguously — see the header.
+    float4 uv2      : TANGENT;
 }
 
 struct MultiTexVSOut {
     float4 position : SV_POSITION;
     float4 color    : COLOR;
     float4 uv01     : TEXCOORD0;
-    float2 uv2      : TEXCOORD1;
+    float4 uv2      : TEXCOORD1;
 }
 
 [shader("vertex")]
@@ -114,7 +116,7 @@ MultiTexVSOut vsMultiTexParticle(MultiTexVSIn input) {
 float4 psMultiTexParticle(MultiTexVSOut input) : SV_Target {
     float4 s0 = gTex0.Sample(gSampler, input.uv01.xy);
     float4 s1 = gTex1.Sample(gSampler, input.uv01.zw);
-    float4 s2 = gTex2.Sample(gSampler, input.uv2);
+    float4 s2 = gTex2.Sample(gSampler, input.uv2.xy);
 
     // The retail chain verbatim: layers 0 and 1 first, then layer 2 on top.
     // Alpha always takes the three-layer product ("3AlphaTex" in every one of
@@ -123,14 +125,23 @@ float4 psMultiTexParticle(MultiTexVSOut input) : SV_Target {
     float4 threeLayer = twoLayer * s2;
 
     float3 texColor = lerp(twoLayer.rgb, threeLayer.rgb, gPsCb.params.x) *
-                      lerp(2.0, 4.0, gPsCb.params.x);
+                      lerp(2.0, 4.0, gPsCb.params.x) * gPsCb.params.w;
     float texAlpha = threeLayer.a * lerp(2.0, 4.0, gPsCb.params.y);
 
     if (gPsCb.params.z > 0.0 && texAlpha < 0.501960814)
         discard;
 
+    // The alpha cutoff: the layers' alpha product BEFORE its gain against the
+    // particle's cutoff, and a pixel below it zeroed rather than discarded
+    // (retail `mask = texA < cutoff ? 0 : 1` into the output alpha). Colour
+    // goes with it, since an add or a premultiplied blend weighs colour by
+    // nothing an alpha of 0 removes; an unblended (alpha-keyed) quad drops it.
+    float keep = (threeLayer.a < input.uv2.z) ? 0.0 : 1.0;
+    if (gPsCb.params.z > 0.0 && keep == 0.0)
+        discard;
+
     // The retail vertex shader folds a 0.5 into vertex colour and the pixel
     // shader multiplies by 2 on the way out, so the pair cancels and the
     // vertex colour arrives here at full strength. Alpha is untouched by both.
-    return float4(input.color.rgb * texColor, input.color.a * texAlpha);
+    return float4(input.color.rgb * texColor * keep, input.color.a * texAlpha * keep);
 }

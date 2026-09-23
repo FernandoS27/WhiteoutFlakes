@@ -211,25 +211,46 @@ public:
         keyTimes_.push_back(t);
         keyCells_.push_back(cell);
     }
+    /// A WoW emitter the client draws through its simple path
+    /// (`DetermineIfSimple`, 0x141967180): two segments split at @p middle
+    /// (16.16), each a 16.16 start and a slope in whole cells, read as
+    /// `InterpolateAllTracks_Simple` (0x1419631F0) reads them — TRUNCATED, and
+    /// segment 2 starting at c0 + slope 1. `cross::M2SimpleCellAt` is the
+    /// crossing's copy.
+    void SetSimpleKeys(i32 start1, i32 slope1, i32 start2, i32 slope2, i32 middle) {
+        simple_ = true;
+        simpleStart_[0] = start1;
+        simpleStart_[1] = start2;
+        simpleSlope_[0] = slope1;
+        simpleSlope_[1] = slope2;
+        simpleMiddle_ = middle;
+    }
     bool Empty() const {
-        return segments_.empty() && keyTimes_.empty();
+        return segments_.empty() && keyTimes_.empty() && !simple_;
     }
 
     i32 Evaluate(f32 t, u32 hint = 0) const;
 
 private:
     i32 EvaluateKeys(f32 t) const;
+    i32 EvaluateSimple(f32 t) const;
 
     f32 bias_ = 0.0f;
     std::vector<CellSegment> segments_;
     std::vector<f32> keyTimes_;
     std::vector<i32> keyCells_;
+    bool simple_ = false;
+    i32 simpleStart_[2] = {0, 0};
+    i32 simpleSlope_[2] = {0, 0};
+    i32 simpleMiddle_ = 0;
 };
 
 struct LifetimeCurves {
     ParticleCurve<Vector3f> color; // linear RGB, 0..1
     ParticleCurve<f32> alpha;      // 0..1
     ParticleCurve<Vector2f> size;  // non-uniform; WC3 sets x == y
+    /// WoW EXPT/EXP2: the texture alpha a pixel needs to draw; empty is 0.
+    ParticleCurve<f32> alphaCutoff;
 
     CellAnimTrack headCells;
     CellAnimTrack tailCells;

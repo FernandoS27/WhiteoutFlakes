@@ -1421,12 +1421,13 @@ std::vector<renderer::M2ParticleEmitterConfig> M2ModelAdapter::GetM2ParticleConf
         cfg.randomEmissionSpacing = has(ParticleFlag::InheritPosition);
         cfg.inheritVelocity = has(ParticleFlag::InheritVelocity);
         cfg.lodIgnoreDistance = has(ParticleFlag::LodIgnoreDistance);
-        // 6.0.1 keys the implosion filter off the DynamicWind sign bit for
-        // sphere emitters, not the documented 0x80 — a quirk of that build,
-        // reproduced rather than corrected.
+        // A sphere with the record's 0x80, in retail (`CM2Model_InitializeLoaded`
+        // 0x1418B9272 sets runtime 0x1000, which `MoveParticle` 0x141962F60
+        // tests) and in 6.0.1 alike (0x100F5789E). The sign bit is DynamicWind
+        // and nothing else; reading it here was a misreading of 6.0.1.
         cfg.implosionFilter =
             cfg.generator == renderer::M2ParticleEmitterConfig::Generator::Sphere &&
-            has(ParticleFlag::DynamicWind);
+            has(ParticleFlag::ImplosionFilter);
         cfg.inheritVelocityScale = p.inheritVelocityScale;
 
         // Appearance. The file→runtime flag map is the loader's own
@@ -1480,7 +1481,7 @@ std::vector<renderer::M2ParticleEmitterConfig> M2ModelAdapter::GetM2ParticleConf
             cfg.initial.length = SampleM2Float(p.emissionAreaLength, at0, 0.0f);
             cfg.initial.zSource =
                 p.extension ? p.extension->zSource : SampleM2Float(p.zSource, at0, 0.0f);
-            cfg.initial.lifeSpan = SampleM2Float(p.lifespan, at0, 1.0f);
+            cfg.initial.lifeSpan = (std::max)(SampleM2Float(p.lifespan, at0, 0.0f), 0.0f);
             cfg.initial.gravityVector = SampleM2ParticleGravity(
                 p.gravity, at0,
                 HasParticleFlag(p.flags, ParticleFlag::CompressedGravity));
@@ -1513,6 +1514,14 @@ std::vector<renderer::M2ParticleEmitterConfig> M2ModelAdapter::GetM2ParticleConf
         }
         CopyParticleTrack(p.alphaTrack, cfg.alphaTimes, cfg.alphaValues,
                           [](auto v) { return Fixed16(v); });
+        // The EXP2 record (retail `M2InitExtendedParticleArray` 0x1418E2790;
+        // an EXPT one carries no cutoff): the cutoff reaches every vertex, and
+        // colorMult the multi-texture shader alone (`SetupMaterial`).
+        if (p.extension) {
+            cfg.colorMult = p.extension->colorMult;
+            CopyParticleTrack(p.extension->alphaCutoff, cfg.alphaCutoffTimes, cfg.alphaCutoffValues,
+                              [](auto v) { return Fixed16(v); });
+        }
         CopyParticleTrack(p.scaleTrack, cfg.scaleTimes, cfg.scaleValues,
                           [](const Vector2f& v) { return v; });
         cfg.scaleVariation = p.scaleVary;
@@ -1655,7 +1664,10 @@ void M2ModelAdapter::EvaluateParticles(const M2AnimTime& at, const Matrix44f& wo
         // source overhead and discards the authored cone. The record field is
         // the pre-Legion fallback. See M2_PARTICLE_PLAN.md.
         st.zSource = p.extension ? p.extension->zSource : SampleM2Float(p.zSource, at, 0.0f);
-        st.lifeSpan = SampleM2Float(p.lifespan, at, 1.0f);
+        // A sequence without keys reads 0, and a negative key is clamped to 0
+        // (`AnimateParticlesMT` 0x1418CEE6C, `AnimateParticleST` 0x1418D1464):
+        // such particles live only their variation, at least 1 ms.
+        st.lifeSpan = (std::max)(SampleM2Float(p.lifespan, at, 0.0f), 0.0f);
 
         // Gravity is a direction in M2, not just a magnitude — but only when
         // the emitter says so. Both forms arrive as f32 keys; the compressed

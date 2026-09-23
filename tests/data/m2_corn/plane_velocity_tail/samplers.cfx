@@ -1,0 +1,46 @@
+sampler w_sd0 : EventStream {
+    Times = [0];
+}
+
+sampler w_colorCurve : Curve {
+    ValueType = 3;
+    Interpolator = Linear;
+    keys 3 {
+        0.0 = (1.0, 0.5, 0.25)
+        0.5 = (1.0, 1.0, 1.0)
+        1.0 = (0.0, 0.0, 0.0)
+    }
+}
+
+sampler w_alphaCurve : Curve {
+    Interpolator = Linear;
+    keys 3 {
+        0.0 = 0.0
+        0.5 = 1.0
+        1.0 = 0.0
+    }
+}
+
+sampler w_cellCurve : Curve {
+    Interpolator = Linear;
+    keys 5 {
+        0.0 = 0.0
+        0.5 = 0.0
+        0.50001526 = 1.0
+        0.99998474 = 1.0
+        1.0 = 2.0
+    }
+}
+
+sampler w_tcellCurve : Curve {
+    Interpolator = Linear;
+    keys 7 {
+        0.0 = 3.0
+        1.5258789e-05 = 2.0
+        0.25001526 = 2.0
+        0.25003052 = 1.0
+        0.50001526 = 1.0
+        0.5000305 = 0.0
+        1.0 = 0.0
+    }
+}

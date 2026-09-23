@@ -5,10 +5,12 @@
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
 #include "documents/model_formats.h"
+#include "export/corn_effect_build.h"
 #include "export/mdx_save.h"
 #include "export/model_export_service.h"
 #include "localization.h"
 #include "export/mdx_export.h"
+#include "settings_ini.h"
 #include "string_util.h"
 #include "ui/ui_context.h"
 #include "ui/ui_metrics.h"
@@ -183,6 +185,10 @@ void ExportDialogs::PrepareMdxChoices(const std::filesystem::path& target) {
     const DocumentState& state = ctx_.app.Documents().ActiveState();
     const wem::ProfileId shown = state.edit ? state.edit->DrawnProfile() : state.interchangeProfile;
     o.profile = o.held && shown == wem::ProfileId::Wc3Classic ? 0 : 1;
+    // Looked for once per opening, not per frame: looking runs the program.
+    o.cornSyrup = LoadCornSyrupPath();
+    const std::optional<CornSyrupTool> tool = FindCornSyrup(io::FsPathFromUtf8(o.cornSyrup));
+    o.cornSyrupFound = tool ? tool->identity : std::string{};
 }
 
 // The MDX export one game over. See m3_export.h.
@@ -341,6 +347,24 @@ void ExportDialogs::Build() {
                          IM_ARRAYSIZE(qualities));
             ImGui::EndDisabled();
             ImGui::EndDisabled();
+
+            // PopcornFX is Reforged's (a CORN node) and built by cornsyrup.exe;
+            // without either the row shows PRE2 and says why.
+            ImGui::Separator();
+            const bool popcornOffered = o.profile == 1 && !o.cornSyrupFound.empty();
+            i32 particles = popcornOffered ? o.particles : 0;
+            ImGui::BeginDisabled(!popcornOffered);
+            const char* kinds[] = {i18n::tr("dialog.mdx.particles_pre2"),
+                                   i18n::tr("dialog.mdx.particles_popcorn")};
+            if (ImGui::Combo(i18n::tr("dialog.mdx.particles"), &particles, kinds, IM_ARRAYSIZE(kinds)))
+                o.particles = particles;
+            ImGui::BeginDisabled(particles == 0);
+            ImGui::Checkbox(i18n::tr("dialog.mdx.keep_fx_sources"), &o.keepEffectSources);
+            ImGui::EndDisabled();
+            ImGui::EndDisabled();
+            ImGui::TextDisabled("%s", i18n::tr(o.profile == 0                ? "dialog.mdx.particles_classic"
+                                               : o.cornSyrupFound.empty() ? "dialog.mdx.particles_no_cornsyrup"
+                                                                          : "dialog.mdx.particles_hint"));
         },
         [&](const std::filesystem::path& target, const MdxChoices& o) {
             MdxExportOptions options;
@@ -351,6 +375,11 @@ void ExportDialogs::Build() {
             options.flipbookRate = static_cast<FlipbookRate>(o.flipbookRate);
             options.bakeQuality = static_cast<BakeQuality>(o.bakeQuality);
             options.hiveMdl = o.mdl && o.dialect == 1;
+            const bool popcorn = options.profile == wem::ProfileId::Wc3Reforged &&
+                                 !o.cornSyrupFound.empty() && o.particles == 1;
+            options.particles = popcorn ? MdxParticles::PopcornFx : MdxParticles::Pre2;
+            options.keepEffectSources = popcorn && o.keepEffectSources;
+            options.cornSyrup = o.cornSyrup;
             LogOutcome("Export MDX", exports.ExportMdx(target, options));
             return true;
         });
