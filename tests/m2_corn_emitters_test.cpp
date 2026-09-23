@@ -584,6 +584,51 @@ TEST_CASE("an emitter the writer cannot spell yet stays an M2 emitter", "[corn][
     CHECK(failed.document.models[0].nodes.nodes[0].kind == wem::NodeKind::M2ParticleEmitter);
 }
 
+TEST_CASE("what the effect cannot carry is said, once, and only where it matters",
+          "[corn][writer]") {
+    // The EXP2 cutoff: a multi-texture emitter's is baked into its sheet and
+    // cleared, so one still on the payload is a single-texture emitter's and
+    // nothing draws it (497 corpus emitters, `m2_corn_census_test`).
+    const auto said = [](const M2CornPlan& plan, std::string_view what) {
+        std::size_t n = 0;
+        for (const wem::Diagnostic& d : plan.diagnostics.all()) {
+            n += d.message.find(what) != std::string::npos ? 1 : 0;
+        }
+        return n;
+    };
+    wem::M2ParticleEmitterPayload cut = PlaneEmitter();
+    cut.alphaCutoffTimes = {0.0f, 1.0f};
+    cut.alphaCutoffs = {0.0f, 0.5f};
+    Doc cutDoc;
+    cutDoc.AddEmitter("cut", cut);
+    cutDoc.AddEmitter("plain", PlaneEmitter());
+    const M2CornPlan cutPlan = PlanM2CornEmitters(cutDoc.document, Options());
+    CHECK(said(cutPlan, "alpha cutoff is not drawn") == 1u);
+    // A cutoff of zero the whole way is no cutoff.
+    wem::M2ParticleEmitterPayload flat = PlaneEmitter();
+    flat.alphaCutoffTimes = {0.0f, 1.0f};
+    flat.alphaCutoffs = {0.0f, 0.0f};
+    Doc flatDoc;
+    flatDoc.AddEmitter("flat", flat);
+    CHECK(said(PlanM2CornEmitters(flatDoc.document, Options()), "alpha cutoff") == 0u);
+
+    // The priority plane: `mdx::CornEmitter` has none, so emitters that
+    // disagree about it lose their order. One shared value orders nothing, so
+    // it is not worth saying.
+    wem::M2ParticleEmitterPayload high = PlaneEmitter();
+    high.priorityPlane = 5;
+    Doc mixed;
+    mixed.AddEmitter("under", PlaneEmitter());
+    mixed.AddEmitter("over", high);
+    const M2CornPlan mixedPlan = PlanM2CornEmitters(mixed.document, Options());
+    CHECK(said(mixedPlan, "priority plane") == 2u);
+    CHECK(said(mixedPlan, "priority plane 5 is not written") == 1u);
+    Doc agreed;
+    agreed.AddEmitter("under", high);
+    agreed.AddEmitter("over", high);
+    CHECK(said(PlanM2CornEmitters(agreed.document, Options()), "priority plane") == 0u);
+}
+
 // ===========================================================================
 // P1e: the lanes
 // ===========================================================================
@@ -637,6 +682,87 @@ TEST_CASE("rate and enabled on different timelines ride two lanes, enabled stepp
     const wem::SubTrack* enabledKeys = applied.document.clips[loop].containers[0].find(enabledLane->id);
     REQUIRE(enabledKeys != nullptr);
     CHECK(enabledKeys->interp == wem::Interpolation::Step);
+}
+
+TEST_CASE("the visibility guide names the sequences the enabled track scopes", "[corn][lanes]") {
+    std::vector<std::string> notes;
+
+    SECTION("no enabled track at all is the empty guide, which the game reads as on") {
+        Doc doc;
+        const u32 node = doc.AddEmitter("e", PlaneEmitter());
+        doc.AddClip("Stand", 2.0f);
+        doc.AddClip("Walk", 1.0f);
+        CHECK(M2CornVisibilityGuide(doc.document, 0, node, notes).empty());
+        CHECK(notes.empty());
+    }
+
+    SECTION("a track on a global loop is not scoped by sequence") {
+        Doc doc;
+        const u32 node = doc.AddEmitter("e", PlaneEmitter());
+        doc.AddClip("Stand", 2.0f);
+        const u32 loop = doc.AddClip("globalSequence_0", 3.0f, true);
+        const u32 enabled = doc.AddChannel(node, M2CornTrack::Enabled);
+        doc.Key(loop, enabled, wem::Interpolation::Step, {0.0f, 1.5f}, {1.0f, 0.0f});
+        CHECK(M2CornVisibilityGuide(doc.document, 0, node, notes).empty());
+    }
+
+    SECTION("the sequences it never fires in are named off, an unkeyed one left on") {
+        Doc doc;
+        const u32 node = doc.AddEmitter("e", PlaneEmitter());
+        const u32 stand = doc.AddClip("Stand", 2.0f);
+        const u32 walk = doc.AddClip("Walk", 1.0f);
+        doc.AddClip("Death", 1.0f); // no keys: the fill is 1
+        const u32 enabled = doc.AddChannel(node, M2CornTrack::Enabled);
+        doc.Key(stand, enabled, wem::Interpolation::Step, {0.0f, 1.0f}, {0.0f, 1.0f});
+        doc.Key(walk, enabled, wem::Interpolation::Step, {0.0f}, {0.0f});
+        CHECK(M2CornVisibilityGuide(doc.document, 0, node, notes) == "Walk=off");
+    }
+
+    SECTION("off in every sequence is always=off") {
+        Doc doc;
+        const u32 node = doc.AddEmitter("e", PlaneEmitter());
+        const u32 stand = doc.AddClip("Stand", 2.0f);
+        const u32 walk = doc.AddClip("Walk", 1.0f);
+        const u32 enabled = doc.AddChannel(node, M2CornTrack::Enabled);
+        doc.Key(stand, enabled, wem::Interpolation::Step, {0.0f}, {0.0f});
+        doc.Key(walk, enabled, wem::Interpolation::Step, {0.0f}, {0.0f});
+        CHECK(M2CornVisibilityGuide(doc.document, 0, node, notes) == "always=off");
+    }
+
+    SECTION("the direction that mis-fires least wins, since a name matches as a substring") {
+        // "Stand" is part of "Stand Ready", so naming Stand off would turn the
+        // one sequence it does fire in off as well. The on-list is exact here.
+        Doc doc;
+        const u32 node = doc.AddEmitter("e", PlaneEmitter());
+        const u32 stand = doc.AddClip("Stand", 2.0f);
+        const u32 ready = doc.AddClip("Stand Ready", 2.0f);
+        const u32 enabled = doc.AddChannel(node, M2CornTrack::Enabled);
+        doc.Key(stand, enabled, wem::Interpolation::Step, {0.0f}, {0.0f});
+        doc.Key(ready, enabled, wem::Interpolation::Step, {0.0f}, {1.0f});
+        CHECK(M2CornVisibilityGuide(doc.document, 0, node, notes) == "always=off,Stand Ready");
+        CHECK(notes.empty());
+    }
+
+    SECTION("a naming that cannot say it exactly says so in a note") {
+        // Neither direction is clean: "Stand" is inside "Stand Ready" one way
+        // and "Walk" is inside "Walk Backwards" the other, so whichever list
+        // is written flips a sequence it should not.
+        Doc doc;
+        const u32 node = doc.AddEmitter("e", PlaneEmitter());
+        const u32 stand = doc.AddClip("Stand", 2.0f);
+        const u32 ready = doc.AddClip("Stand Ready", 2.0f);
+        const u32 walk = doc.AddClip("Walk", 1.0f);
+        const u32 back = doc.AddClip("Walk Backwards", 1.0f);
+        const u32 enabled = doc.AddChannel(node, M2CornTrack::Enabled);
+        doc.Key(stand, enabled, wem::Interpolation::Step, {0.0f}, {1.0f});
+        doc.Key(ready, enabled, wem::Interpolation::Step, {0.0f}, {0.0f});
+        doc.Key(walk, enabled, wem::Interpolation::Step, {0.0f}, {0.0f});
+        doc.Key(back, enabled, wem::Interpolation::Step, {0.0f}, {1.0f});
+        const std::string guide = M2CornVisibilityGuide(doc.document, 0, node, notes);
+        CHECK(guide == "Stand Ready=off,Walk=off");
+        REQUIRE(notes.size() == 1);
+        CHECK(notes[0].find("part of another") != std::string::npos);
+    }
 }
 
 TEST_CASE("compressed gravity takes KPPC whole and the rate KPPE", "[corn][lanes]") {

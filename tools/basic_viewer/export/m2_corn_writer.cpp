@@ -822,6 +822,14 @@ private:
             ev.Let("w_al", "f32", alpha);
             ev.Store("Color", "#f32x4(w_rgb.x, w_rgb.y, w_rgb.z, w_al)");
         }
+        // The EXP2 cutoff (`a >= c ? a : 0` at every vertex) reaches a
+        // multi-texture effect through its sheet, which the bake cuts frame by
+        // frame and then clears; one left here is a single-texture emitter's,
+        // and the AlphaRemap LUT that would carry it is P3 (§6.8).
+        if (std::any_of(e_.alphaCutoffs.begin(), e_.alphaCutoffs.end(),
+                        [](const f32 c) { return c > 0.0f; })) {
+            notes_.push_back("its alpha cutoff is not drawn: that needs the AlphaRemap LUT (P3)");
+        }
 
         // Size: the scale curve, the jitter, the twinkle's constant, the bone.
         std::vector<std::vector<f32>> scales;
