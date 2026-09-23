@@ -1,0 +1,401 @@
+#include "ui/tool_caddy.h"
+
+#include "localization.h"
+#include "ui/ui_metrics.h"
+
+#include <algorithm>
+#include <cstdio>
+
+namespace whiteout::flakes {
+
+namespace {
+
+const char* T(const char* key) {
+    return i18n::tr(key);
+}
+
+/// A range the plans left open at one end is no scale to aim on: the field
+/// takes it then, as the panel's amount row already decided (§5.4).
+bool Bounded(const AmountRange& amount) {
+    return amount.low > -1e9f && amount.high < 1e9f && amount.high > amount.low;
+}
+
+// ---- Reading and writing the one state -----------------------------------------
+//
+// A field names its `ElementTools` member and the host binds it. Four pairs,
+// one per kind, and every tool's control goes through them: the caddy and the
+// panel cannot disagree about where a value lives, because there is one place
+// that knows.
+
+u32 ReadChoice(edit::ToolParam param, const edit::ElementTools& tools) {
+    switch (param) {
+    case edit::ToolParam::ExtrudeType:
+        return static_cast<u32>(tools.extrudeType);
+    case edit::ToolParam::InsetType:
+        return static_cast<u32>(tools.insetType);
+    case edit::ToolParam::SliceAxis:
+        return std::min<u32>(tools.sliceAxis, 2);
+    case edit::ToolParam::SliceMode:
+        return std::min<u32>(tools.sliceMode, 2);
+    case edit::ToolParam::SymmetryAxis:
+        return std::min<u32>(tools.symmetryAxis, 2);
+    case edit::ToolParam::PlanarAxis:
+        return std::min<u32>(tools.planarAxis, 3);
+    case edit::ToolParam::DetachTo:
+        return std::min<u32>(tools.detachTo, 2);
+    case edit::ToolParam::PrimitiveTo:
+        return std::min<u32>(tools.primitiveTo, 1);
+    default:
+        return 0;
+    }
+}
+
+void WriteChoice(edit::ToolParam param, edit::ElementTools& tools, u32 value) {
+    switch (param) {
+    case edit::ToolParam::ExtrudeType:
+        tools.extrudeType = static_cast<edit::ExtrudeKind>(value);
+        break;
+    case edit::ToolParam::InsetType:
+        tools.insetType = static_cast<edit::InsetKind>(value);
+        break;
+    case edit::ToolParam::SliceAxis:
+        tools.sliceAxis = value;
+        break;
+    case edit::ToolParam::SliceMode:
+        tools.sliceMode = static_cast<u8>(value);
+        break;
+    case edit::ToolParam::SymmetryAxis:
+        tools.symmetryAxis = value;
+        break;
+    case edit::ToolParam::PlanarAxis:
+        tools.planarAxis = value;
+        break;
+    case edit::ToolParam::DetachTo:
+        tools.detachTo = value;
+        break;
+    case edit::ToolParam::PrimitiveTo:
+        tools.primitiveTo = value;
+        break;
+    default:
+        break;
+    }
+}
+
+i32 ReadInt(edit::ToolParam param, const edit::ElementTools& tools) {
+    switch (param) {
+    case edit::ToolParam::ConnectSegments:
+        return static_cast<i32>(tools.connectSegments);
+    case edit::ToolParam::DivideSegments:
+        return static_cast<i32>(tools.divideSegments);
+    case edit::ToolParam::PrimitiveSides:
+        return static_cast<i32>(tools.primitiveSides);
+    case edit::ToolParam::PrimitiveSegments:
+        return static_cast<i32>(tools.primitiveSegments);
+    // §3.9's unbuilt field: it shows the count the kernel always cuts.
+    case edit::ToolParam::ChamferSegments:
+        return 1;
+    default:
+        return 0;
+    }
+}
+
+void WriteInt(edit::ToolParam param, edit::ElementTools& tools, i32 value) {
+    switch (param) {
+    case edit::ToolParam::ConnectSegments:
+        tools.connectSegments = static_cast<u32>(std::max(1, value));
+        break;
+    case edit::ToolParam::DivideSegments:
+        tools.divideSegments = static_cast<u32>(std::max(2, value));
+        break;
+    case edit::ToolParam::PrimitiveSides:
+        tools.primitiveSides = static_cast<u32>(std::max(3, value));
+        break;
+    case edit::ToolParam::PrimitiveSegments:
+        tools.primitiveSegments = static_cast<u32>(std::max(1, value));
+        break;
+    default:
+        break;
+    }
+}
+
+bool ReadBool(edit::ToolParam param, const edit::ElementTools& tools) {
+    switch (param) {
+    case edit::ToolParam::SliceKeep:
+        return tools.sliceKeepPositive;
+    case edit::ToolParam::SymmetrySide:
+        return tools.symmetryFromPositive;
+    case edit::ToolParam::JoinFlagged:
+        return tools.joinFlagged;
+    case edit::ToolParam::DissolveFlagged:
+        return tools.dissolveFlagged;
+    case edit::ToolParam::CleanVertices:
+        return tools.cleanVertices;
+    default:
+        return false;
+    }
+}
+
+void WriteBool(edit::ToolParam param, edit::ElementTools& tools, bool value) {
+    switch (param) {
+    case edit::ToolParam::SliceKeep:
+        tools.sliceKeepPositive = value;
+        break;
+    case edit::ToolParam::SymmetrySide:
+        tools.symmetryFromPositive = value;
+        break;
+    case edit::ToolParam::JoinFlagged:
+        tools.joinFlagged = value;
+        break;
+    case edit::ToolParam::DissolveFlagged:
+        tools.dissolveFlagged = value;
+        break;
+    case edit::ToolParam::CleanVertices:
+        tools.cleanVertices = value;
+        break;
+    default:
+        break;
+    }
+}
+
+f32 ReadFloat(edit::ToolParam param, const edit::ElementTools& tools) {
+    switch (param) {
+    case edit::ToolParam::WeldThreshold:
+        return tools.weldThreshold;
+    case edit::ToolParam::JoinFaceAngle:
+        return tools.joinFaceAngle;
+    case edit::ToolParam::JoinShapeAngle:
+        return tools.joinShapeAngle;
+    case edit::ToolParam::DissolveAngle:
+        return tools.dissolveAngle;
+    default:
+        return 0.0f;
+    }
+}
+
+Vector3f ReadFloat3(edit::ToolParam param, const edit::ElementTools& tools) {
+    switch (param) {
+    case edit::ToolParam::PrimitiveSize:
+        return tools.primitiveSize;
+    default:
+        return {};
+    }
+}
+
+void WriteFloat3(edit::ToolParam param, edit::ElementTools& tools, const Vector3f& value, f32 least) {
+    const Vector3f held{std::max(value.x, least), std::max(value.y, least), std::max(value.z, least)};
+    switch (param) {
+    case edit::ToolParam::PrimitiveSize:
+        tools.primitiveSize = held;
+        break;
+    default:
+        break;
+    }
+}
+
+void WriteFloat(edit::ToolParam param, edit::ElementTools& tools, f32 value) {
+    switch (param) {
+    case edit::ToolParam::WeldThreshold:
+        tools.weldThreshold = std::max(value, 0.0f);
+        break;
+    case edit::ToolParam::JoinFaceAngle:
+        tools.joinFaceAngle = value;
+        break;
+    case edit::ToolParam::JoinShapeAngle:
+        tools.joinShapeAngle = value;
+        break;
+    case edit::ToolParam::DissolveAngle:
+        tools.dissolveAngle = value;
+        break;
+    default:
+        break;
+    }
+}
+
+} // namespace
+
+ToolFieldEdit BuildToolFields(std::span<const edit::ToolField> fields, edit::ElementTools& tools,
+                              const AmountRange& amount) {
+    ToolFieldEdit result;
+    for (const edit::ToolField& field : fields) {
+        // Two tools' fields can share a label -- Chamfer's Segments and
+        // Connect's are both "Segments" -- so the param is the id.
+        ImGui::PushID(static_cast<i32>(field.param));
+        ImGui::BeginDisabled(!field.built);
+        bool moved = false;
+        switch (field.kind) {
+        case edit::FieldKind::Amount: {
+            f32 value = amount.value;
+            const char* format = field.format ? field.format : "%.3f";
+            moved = Bounded(amount)
+                        ? ImGui::SliderFloat(T(field.label), &value, amount.low, amount.high, format)
+                        : ImGui::DragFloat(T(field.label), &value, 0.01f, amount.low, amount.high, format);
+            if (moved) {
+                result.param = field.param;
+                result.amount = value;
+            }
+            break;
+        }
+        case edit::FieldKind::Float: {
+            f32 value = ReadFloat(field.param, tools);
+            const char* format = field.format ? field.format : (field.step > 0.0f ? "%.3f" : "%.0f");
+            moved = field.step > 0.0f
+                        ? ImGui::DragFloat(T(field.label), &value, field.step, field.low, field.high, format)
+                        : ImGui::SliderFloat(T(field.label), &value, field.low, field.high, format);
+            if (moved) {
+                WriteFloat(field.param, tools, value);
+                result.param = field.param;
+            }
+            break;
+        }
+        case edit::FieldKind::Float3: {
+            // Three in one row: the label is the row's, so the axes read as one
+            // size rather than as three unrelated numbers.
+            Vector3f value = ReadFloat3(field.param, tools);
+            const char* format = field.format ? field.format : "%.3f";
+            if (ImGui::DragFloat3(T(field.label), &value.x, std::max(field.step, 0.001f), field.low,
+                                  field.high, format)) {
+                WriteFloat3(field.param, tools, value, field.low);
+                result.param = field.param;
+                moved = true;
+            }
+            break;
+        }
+        case edit::FieldKind::Int: {
+            i32 value = ReadInt(field.param, tools);
+            if (ImGui::SliderInt(T(field.label), &value, static_cast<i32>(field.low),
+                                 static_cast<i32>(field.high))) {
+                WriteInt(field.param, tools, value);
+                result.param = field.param;
+                moved = true;
+            }
+            break;
+        }
+        case edit::FieldKind::Bool: {
+            bool value = ReadBool(field.param, tools);
+            if (ImGui::Checkbox(T(field.label), &value)) {
+                WriteBool(field.param, tools, value);
+                result.param = field.param;
+                // A checkbox has no drag to let go of: it is released at once,
+                // so a re-planning one re-plans on the click.
+                result.released = true;
+                moved = true;
+            }
+            break;
+        }
+        case edit::FieldKind::Choice: {
+            const u32 current = ReadChoice(field.param, tools);
+            const char* preview = current < field.choices.size() ? T(field.choices[current]) : "";
+            if (ImGui::BeginCombo(T(field.label), preview)) {
+                for (u32 i = 0; i < field.choices.size(); ++i)
+                    if (ImGui::Selectable(T(field.choices[i]), i == current) && i != current) {
+                        WriteChoice(field.param, tools, i);
+                        result.param = field.param;
+                        result.released = true;
+                        moved = true;
+                    }
+                ImGui::EndCombo();
+            }
+            break;
+        }
+        }
+        // A slider or a drag re-plans when it is let go, never per pixel
+        // (§5.4): one rebuild for the gesture, not one for every frame the
+        // mouse was down.
+        if (ImGui::IsItemDeactivatedAfterEdit()) {
+            result.released = true;
+            if (result.param == edit::ToolParam::None)
+                result.param = field.param;
+        }
+        if (result.param == field.param)
+            result.replans = field.replans;
+        // Held or merely pointed at: either says the hand is on this control.
+        result.hovered = result.hovered || ImGui::IsItemActive() ||
+                         ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled);
+        ImGui::EndDisabled();
+        // An unbuilt field says so where the pointer already is, rather than
+        // leaving the user to wonder why it will not move (§7.4).
+        if (const char* tip = field.built ? field.tip : "edit.mesh.refused.not_built_yet";
+            tip && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+            ImGui::SetTooltip("%s", T(tip));
+        ImGui::PopID();
+        (void)moved;
+    }
+    return result;
+}
+
+void ToolCaddy::Open(edit::ToolId tool, ImVec2 at, f32 clear) {
+    // The same tool again -- a second press, a re-plan -- leaves the box where
+    // the user dragged it. A different tool is a different thing being held, so
+    // it comes back to the pointer.
+    if (tool != tool_) {
+        at_ = at;
+        // A whole mesh selected would push the box off the screen: past this
+        // much, standing further clear buys nothing.
+        clear_ = std::clamp(clear, 0.0f, 160.0f);
+        place_ = true;
+    }
+    tool_ = tool;
+}
+
+ToolCaddy::Outcome ToolCaddy::Build(edit::MeshLevel level, edit::ElementTools& tools,
+                                    const AmountRange& amount, const char* refusalKey, const char* note) {
+    Outcome outcome;
+    if (tool_ == edit::ToolId::None)
+        return outcome;
+    const std::vector<edit::ToolField> fields = edit::FieldsOf(tool_, level, tools);
+    // §3's rule, kept here rather than trusted to every caller: a tool with
+    // nothing to set never shows a box.
+    if (fields.empty()) {
+        tool_ = edit::ToolId::None;
+        return outcome;
+    }
+    if (place_) {
+        // Beside the selection, not over it: the handle and the numbers for it
+        // have to be on screen together, which they are not if the box lands on
+        // the thing being dragged. It goes to the right while there is room for
+        // it there, and grows away from the point either way.
+        const ImGuiViewport* viewport = ImGui::GetMainViewport();
+        const bool right = at_.x < viewport->Pos.x + viewport->Size.x * 0.6f;
+        const f32 gap = clear_ + ImGui::GetFontSize() * 1.5f;
+        const f32 y = std::clamp(at_.y, viewport->Pos.y + ImGui::GetFontSize() * 4.0f,
+                                 viewport->Pos.y + viewport->Size.y - ImGui::GetFontSize() * 4.0f);
+        ImGui::SetNextWindowPos(ImVec2(at_.x + (right ? gap : -gap), y), ImGuiCond_Always,
+                                ImVec2(right ? 0.0f : 1.0f, 0.5f));
+        place_ = false;
+    }
+    // The title is the tool's own name, and the id behind `###` is fixed: the
+    // window keeps the place the user dragged it to when the tool changes.
+    char title[160];
+    std::snprintf(title, sizeof(title), "%s###toolcaddy", T(edit::ToolNameKey(tool_)));
+    // No focus and no nav focus: the keys stay the viewport's, so Enter and Esc
+    // keep meaning Apply and Cancel while the box is up (§5.2).
+    constexpr ImGuiWindowFlags kFlags = ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings |
+                                        ImGuiWindowFlags_AlwaysAutoResize |
+                                        ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNavFocus |
+                                        ImGuiWindowFlags_NoDocking;
+    if (ImGui::Begin(title, nullptr, kFlags)) {
+        outcome.hovered = ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows);
+        ImGui::PushItemWidth(ImGui::GetFontSize() * 7.0f);
+        outcome.edit = BuildToolFields(fields, tools, amount);
+        ImGui::PopItemWidth();
+        // §5.6's sentence, and the counts line, where the tool is rather than
+        // across the screen.
+        if (refusalKey)
+            ImGui::TextWrapped("%s", T(refusalKey));
+        if (note)
+            ImGui::TextDisabled("%s", note);
+        ImGui::Separator();
+        outcome.apply = ImGui::Button(T("edit.mesh.tool.apply"));
+        ImGui::SameLine();
+        // 3ds Max's caddy "+": apply, then start the same tool on what it made.
+        outcome.repeat = ImGui::Button("+");
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("%s", T("edit.mesh.tool.repeat.tip"));
+        ImGui::SameLine();
+        outcome.cancel = ImGui::Button(T("edit.mesh.tool.cancel"));
+    }
+    ImGui::End();
+    return outcome;
+}
+
+} // namespace whiteout::flakes

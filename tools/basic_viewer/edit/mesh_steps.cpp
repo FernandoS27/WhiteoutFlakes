@@ -1,0 +1,451 @@
+#include "edit/mesh_steps.h"
+
+namespace whiteout::flakes::edit {
+
+namespace {
+
+constexpr u8 kMesh = 1u << 0;
+constexpr u8 kVertex = 1u << 1;
+constexpr u8 kEdge = 1u << 2;
+constexpr u8 kBorder = 1u << 3;
+constexpr u8 kPolygon = 1u << 4;
+
+constexpr u8 Bit(MeshLevel level) {
+    return static_cast<u8>(1u << static_cast<u8>(level));
+}
+
+// The shapes, named once. Most tools are one of these.
+constexpr MeshStep kTargetOnly[] = {MeshStep::Target};
+constexpr MeshStep kAmountOnly[] = {MeshStep::Amount};
+constexpr MeshStep kTargetAmount[] = {MeshStep::Target, MeshStep::Amount};
+constexpr MeshStep kTargetSegments[] = {MeshStep::Target, MeshStep::Segments};
+constexpr MeshStep kTargetSegmentsSlide[] = {MeshStep::Target, MeshStep::Segments, MeshStep::Slide};
+constexpr MeshStep kTargetSlide[] = {MeshStep::Target, MeshStep::Slide};
+constexpr MeshStep kTargetSecond[] = {MeshStep::Target, MeshStep::Second};
+constexpr MeshStep kWhereAim[] = {MeshStep::Where, MeshStep::Aim};
+constexpr MeshStep kTargetWhereAim[] = {MeshStep::Target, MeshStep::Where, MeshStep::Aim};
+constexpr MeshStep kWhereRise[] = {MeshStep::Where, MeshStep::Rise};
+constexpr MeshStep kChainOnly[] = {MeshStep::Chain};
+
+/// The kind a level's own elements are, for the tools that work on what the
+/// level selects. The Mesh level picks nothing: a whole-mesh tool runs over
+/// every offered mesh and has no element step at all.
+constexpr PickKind OfLevel(MeshLevel level) {
+    switch (level) {
+    case MeshLevel::Vertex:
+        return PickKind::Vertex;
+    case MeshLevel::Edge:
+        return PickKind::Edge;
+    case MeshLevel::Border:
+        return PickKind::Border;
+    case MeshLevel::Polygon:
+        return PickKind::Polygon;
+    case MeshLevel::Mesh:
+        break;
+    }
+    return PickKind::None;
+}
+
+} // namespace
+
+u8 LevelsOf(ToolId tool) {
+    switch (tool) {
+    case ToolId::Extrude:
+    case ToolId::Inset:
+    case ToolId::MakePlanar:
+    case ToolId::EditTriangulation:
+    case ToolId::Detach:
+    case ToolId::Delete:
+    case ToolId::Flip:
+    case ToolId::Duplicate:
+        return kPolygon;
+    case ToolId::ExtrudeBorder:
+    case ToolId::Cap:
+        return kBorder;
+    case ToolId::Chamfer:
+    case ToolId::Divide:
+    case ToolId::LoopCut:
+    case ToolId::InsertVertex:
+    case ToolId::Turn:
+    case ToolId::Hard:
+    case ToolId::Soft:
+        return kEdge;
+    case ToolId::Weld:
+    case ToolId::TargetWeld:
+    case ToolId::CreatePolygon:
+        return static_cast<u8>(kVertex | kBorder);
+    case ToolId::Connect:
+    case ToolId::Remove:
+        return static_cast<u8>(kVertex | kEdge);
+    case ToolId::Collapse:
+        return static_cast<u8>(kVertex | kEdge | kPolygon);
+    case ToolId::Cut:
+        return static_cast<u8>(kVertex | kEdge | kPolygon);
+    case ToolId::Bridge:
+        return static_cast<u8>(kBorder | kPolygon);
+    // The whole-mesh ones, which the Mesh level runs over every offered mesh
+    // and an element level over what is selected.
+    case ToolId::Slice:
+    case ToolId::Symmetrize:
+    case ToolId::ToQuads:
+    case ToolId::ToPolygons:
+    case ToolId::Retriangulate:
+    case ToolId::Triangulate:
+    case ToolId::Primitive:
+        return static_cast<u8>(kMesh | kPolygon);
+    case ToolId::None:
+    case ToolId::Count:
+        break;
+    }
+    return 0;
+}
+
+bool RunsAt(ToolId tool, MeshLevel level) {
+    return (LevelsOf(tool) & Bit(level)) != 0;
+}
+
+std::span<const MeshStep> StepsOf(ToolId tool, MeshLevel level) {
+    if (!RunsAt(tool, level))
+        return {};
+    const bool whole = level == MeshLevel::Mesh;
+    switch (tool) {
+    // ---- Aim, then go: the gestures with a distance (§6) ----
+    case ToolId::Extrude:
+    case ToolId::ExtrudeBorder:
+    case ToolId::Inset:
+    case ToolId::Chamfer:
+    case ToolId::Weld:
+        return kTargetAmount;
+    // A join's angle is a distance in the same sense: move it and watch, close
+    // it with a click. Over the whole mesh there is nothing to point at first.
+    case ToolId::ToQuads:
+    case ToolId::ToPolygons:
+        return whole ? std::span<const MeshStep>(kAmountOnly)
+                     : std::span<const MeshStep>(kTargetAmount);
+
+    // ---- A count, and where the loops sit (§7.3) ----
+    case ToolId::Divide:
+        return kTargetSegments;
+    case ToolId::Connect:
+        // At the Vertex level Connect is a press over what is selected; at the
+        // Edge level it cuts loops that then slide.
+        return level == MeshLevel::Vertex ? std::span<const MeshStep>(kTargetOnly)
+                                          : std::span<const MeshStep>(kTargetSegmentsSlide);
+    case ToolId::LoopCut:
+        return kTargetSegmentsSlide;
+    case ToolId::InsertVertex:
+        return kTargetSlide;
+
+    // ---- A plane, placed (§5.1, §5.2) ----
+    case ToolId::Slice:
+    case ToolId::Symmetrize:
+        return kWhereAim;
+    case ToolId::MakePlanar:
+        return kTargetWhereAim;
+
+    // ---- Two picks ----
+    case ToolId::TargetWeld:
+    case ToolId::Bridge:
+    case ToolId::EditTriangulation:
+        return kTargetSecond;
+
+    // ---- A chain, until a right click ----
+    case ToolId::Cut:
+        return kChainOnly;
+
+    // ---- Made, rather than changed ----
+    case ToolId::Primitive:
+        return kWhereRise;
+
+    // ---- What it works on, and then it runs ----
+    case ToolId::Retriangulate:
+    case ToolId::Triangulate:
+        // Nothing to ask over a whole mesh: the tool is finished the moment it
+        // is started, which is what a press has always been.
+        return whole ? std::span<const MeshStep>{} : std::span<const MeshStep>(kTargetOnly);
+    case ToolId::Detach:
+    case ToolId::Delete:
+    case ToolId::Flip:
+    case ToolId::Duplicate:
+    case ToolId::Turn:
+    case ToolId::Hard:
+    case ToolId::Soft:
+    case ToolId::Cap:
+    case ToolId::Remove:
+    case ToolId::Collapse:
+    case ToolId::CreatePolygon:
+        return kTargetOnly;
+
+    case ToolId::None:
+    case ToolId::Count:
+        break;
+    }
+    return {};
+}
+
+MeshStep StepAt(const MeshDraft& draft) {
+    const std::span<const MeshStep> steps = StepsOf(draft.tool, draft.level);
+    if (steps.empty() || draft.step >= steps.size())
+        return MeshStep::Chain;
+    return steps[draft.step];
+}
+
+bool Done(const MeshDraft& draft) {
+    if (draft.tool == ToolId::None)
+        return false;
+    return draft.step >= StepsOf(draft.tool, draft.level).size();
+}
+
+bool AnsweredBySelection(ToolId tool, MeshStep step) {
+    if (step != MeshStep::Target)
+        return false; // a second pick, a distance and a plane are never on the table
+    switch (tool) {
+    // What must be pointed at, because the selection cannot say it: a ring is
+    // found from one edge, a split is a place ON an edge, a diagonal is not a
+    // selectable element at all, and a weld's source is one end of a pair.
+    case ToolId::LoopCut:
+    case ToolId::InsertVertex:
+    case ToolId::Turn:
+    case ToolId::TargetWeld:
+    case ToolId::EditTriangulation:
+        return false;
+    default:
+        return true;
+    }
+}
+
+PickKind PickOf(ToolId tool, MeshStep step, MeshLevel level) {
+    if (step == MeshStep::Chain)
+        return tool == ToolId::Cut ? PickKind::VertexOrEdge : PickKind::None;
+    if (step != MeshStep::Target && step != MeshStep::Second)
+        return PickKind::None;
+    switch (tool) {
+    case ToolId::LoopCut:
+        return PickKind::Ring;
+    case ToolId::InsertVertex:
+    case ToolId::Chamfer:
+    case ToolId::Divide:
+    case ToolId::Hard:
+    case ToolId::Soft:
+        return PickKind::Edge;
+    case ToolId::Turn:
+        return PickKind::Diagonal;
+    // Both corners are vertices, and the level is Polygon — the one case where
+    // publishing the hover through the session's level lights the wrong thing.
+    case ToolId::EditTriangulation:
+        return PickKind::Vertex;
+    case ToolId::ExtrudeBorder:
+    case ToolId::Cap:
+        return PickKind::Border;
+    case ToolId::Extrude:
+    case ToolId::Inset:
+    case ToolId::MakePlanar:
+    case ToolId::Detach:
+    case ToolId::Delete:
+    case ToolId::Flip:
+    case ToolId::Duplicate:
+    case ToolId::ToQuads:
+    case ToolId::ToPolygons:
+    case ToolId::Retriangulate:
+    case ToolId::Triangulate:
+        return PickKind::Polygon;
+    default:
+        // Weld, Target Weld, Bridge, Connect, Remove, Collapse, Create Polygon:
+        // the level's own elements, which is how each already reads them.
+        return OfLevel(level);
+    }
+}
+
+MeshDraft BeginDraft(ToolId tool, MeshLevel level, bool haveSelection) {
+    MeshDraft draft;
+    draft.tool = tool;
+    draft.level = level;
+    const std::span<const MeshStep> steps = StepsOf(tool, level);
+    if (!steps.empty() && haveSelection && AnsweredBySelection(tool, steps[0])) {
+        draft.step = 1;
+        draft.fromSelection = true;
+    }
+    return draft;
+}
+
+bool Advance(MeshDraft& draft) {
+    const std::span<const MeshStep> steps = StepsOf(draft.tool, draft.level);
+    if (draft.step >= steps.size())
+        return true;
+    if (steps[draft.step] == MeshStep::Chain) {
+        // A chain has no next step: each click lays another point down and the
+        // right click that ends it is what finishes the tool.
+        draft.chaining = true;
+        return false;
+    }
+    return ++draft.step >= steps.size();
+}
+
+MeshBack Back(MeshDraft& draft) {
+    if (draft.chaining) {
+        draft.chaining = false;
+        return MeshBack::Chain;
+    }
+    if (draft.step == 0)
+        return MeshBack::Tool;
+    --draft.step;
+    // Coming back to the Target step is how a different target is picked, so
+    // the selection no longer owns it: the next click does.
+    const MeshStep now = StepAt(draft);
+    if (now == MeshStep::Target) {
+        draft.fromSelection = false;
+        draft.first = wem::kInvalidIndex;
+        draft.second = wem::kInvalidIndex;
+        draft.mesh = wem::kInvalidIndex;
+    } else if (now == MeshStep::Second) {
+        draft.second = wem::kInvalidIndex;
+    }
+    return MeshBack::Step;
+}
+
+const char* StepKey(const MeshDraft& draft) {
+    const MeshStep step = StepAt(draft);
+    switch (step) {
+    case MeshStep::Target:
+    case MeshStep::Second:
+    case MeshStep::Chain: {
+        // The two-pick tools name what the pick is FOR, because "click a
+        // vertex" twice running says nothing about which vertex moves.
+        if (draft.tool == ToolId::TargetWeld)
+            return step == MeshStep::Second ? "edit.mesh.step.weld.onto" : "edit.mesh.step.weld.from";
+        if (draft.tool == ToolId::Bridge)
+            return step == MeshStep::Second ? "edit.mesh.step.bridge.to" : "edit.mesh.step.bridge.from";
+        if (draft.tool == ToolId::EditTriangulation)
+            return step == MeshStep::Second ? "edit.mesh.step.corner.to" : "edit.mesh.step.corner.from";
+        if (draft.tool == ToolId::Cut)
+            return draft.chaining ? "edit.mesh.step.cut.next" : "edit.mesh.step.cut.first";
+        switch (PickOf(draft.tool, step, draft.level)) {
+        case PickKind::Vertex:
+            return "edit.mesh.step.pick.vertex";
+        case PickKind::Edge:
+            return "edit.mesh.step.pick.edge";
+        case PickKind::Border:
+            return "edit.mesh.step.pick.border";
+        case PickKind::Polygon:
+            return "edit.mesh.step.pick.polygon";
+        case PickKind::Diagonal:
+            return "edit.mesh.step.pick.diagonal";
+        case PickKind::Ring:
+            return "edit.mesh.step.pick.ring";
+        case PickKind::VertexOrEdge:
+            return "edit.mesh.step.pick.point";
+        case PickKind::None:
+            break;
+        }
+        return "edit.mesh.step.pick.polygon";
+    }
+    case MeshStep::Amount:
+        switch (draft.tool) {
+        case ToolId::Extrude:
+        case ToolId::ExtrudeBorder:
+            return "edit.mesh.step.height";
+        case ToolId::Inset:
+            return "edit.mesh.step.inset";
+        case ToolId::Chamfer:
+            return "edit.mesh.step.chamfer";
+        case ToolId::Weld:
+            return "edit.mesh.step.radius";
+        case ToolId::ToQuads:
+        case ToolId::ToPolygons:
+            return "edit.mesh.step.angle";
+        default:
+            return "edit.mesh.step.amount";
+        }
+    case MeshStep::Segments:
+        return "edit.mesh.step.segments";
+    case MeshStep::Slide:
+        return "edit.mesh.step.slide";
+    case MeshStep::Where:
+        switch (draft.tool) {
+        case ToolId::Primitive:
+            return "edit.mesh.step.base";
+        case ToolId::Symmetrize:
+            return "edit.mesh.step.plane.mirror";
+        case ToolId::MakePlanar:
+            return "edit.mesh.step.plane.planar";
+        default:
+            return "edit.mesh.step.plane.slice";
+        }
+    case MeshStep::Aim:
+        switch (draft.tool) {
+        case ToolId::Symmetrize:
+            return "edit.mesh.step.aim.mirror";
+        case ToolId::MakePlanar:
+            return "edit.mesh.step.aim.planar";
+        default:
+            return "edit.mesh.step.aim.slice";
+        }
+    case MeshStep::Rise:
+        return "edit.mesh.step.rise";
+    }
+    return "edit.mesh.step.amount";
+}
+
+const char* RightClickKey(const MeshDraft& draft) {
+    if (draft.chaining)
+        return "edit.mesh.right.chain";
+    if (draft.step == 0)
+        return "edit.mesh.right.exit";
+    // Coming back to a Target the selection closed is the way to work on
+    // something else, and it is worth saying so outright.
+    MeshDraft back = draft;
+    --back.step;
+    if (draft.fromSelection && StepAt(back) == MeshStep::Target)
+        return "edit.mesh.right.repick";
+    return "edit.mesh.right.back";
+}
+
+u32 StepCount(const MeshDraft& draft) {
+    return static_cast<u32>(StepsOf(draft.tool, draft.level).size());
+}
+
+u32 StepNumber(const MeshDraft& draft) {
+    return Done(draft) ? 0u : draft.step + 1u;
+}
+
+std::span<const ToolId> ToolsOffered(MeshLevel level) {
+    // The ribbon's own order, group by group, so the panel and the ribbon name
+    // the level's tools in the same sequence.
+    static constexpr ToolId kMesh[] = {ToolId::ToQuads,     ToolId::ToPolygons, ToolId::Retriangulate,
+                                       ToolId::Triangulate, ToolId::Slice,      ToolId::Symmetrize,
+                                       ToolId::Primitive};
+    static constexpr ToolId kVertex[] = {ToolId::Weld,   ToolId::TargetWeld,    ToolId::Connect,
+                                         ToolId::Cut,    ToolId::Collapse,      ToolId::Remove,
+                                         ToolId::CreatePolygon};
+    static constexpr ToolId kEdge[] = {ToolId::Chamfer,  ToolId::Connect,  ToolId::LoopCut,
+                                       ToolId::InsertVertex, ToolId::Divide, ToolId::Cut,
+                                       ToolId::Turn,     ToolId::Collapse, ToolId::Remove,
+                                       ToolId::Hard,     ToolId::Soft};
+    static constexpr ToolId kBorder[] = {ToolId::ExtrudeBorder, ToolId::Cap,        ToolId::Bridge,
+                                         ToolId::CreatePolygon, ToolId::TargetWeld, ToolId::Weld};
+    static constexpr ToolId kPolygon[] = {
+        ToolId::Extrude,    ToolId::Inset,     ToolId::Slice,      ToolId::Bridge,
+        ToolId::Detach,     ToolId::Duplicate, ToolId::Symmetrize, ToolId::MakePlanar,
+        ToolId::Primitive,  ToolId::Cut,       ToolId::ToQuads,    ToolId::ToPolygons,
+        ToolId::EditTriangulation, ToolId::Retriangulate, ToolId::Triangulate,
+        ToolId::Collapse,   ToolId::Delete,    ToolId::Flip};
+    switch (level) {
+    case MeshLevel::Mesh:
+        return kMesh;
+    case MeshLevel::Vertex:
+        return kVertex;
+    case MeshLevel::Edge:
+        return kEdge;
+    case MeshLevel::Border:
+        return kBorder;
+    case MeshLevel::Polygon:
+        return kPolygon;
+    }
+    return {};
+}
+
+bool WantsWheel(const MeshDraft& draft) {
+    return draft.tool != ToolId::None && !Done(draft) && StepAt(draft) == MeshStep::Segments;
+}
+
+} // namespace whiteout::flakes::edit

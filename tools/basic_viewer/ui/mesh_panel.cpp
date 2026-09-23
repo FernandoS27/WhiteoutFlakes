@@ -6,12 +6,14 @@
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
 #include "edit/material_edits.h"
+#include "edit/mesh_steps.h"
 #include "export/lod_simplify.h"
 #include "io/wem/wem_profiles.h"
 #include "localization.h"
 #include "ui/curve_editor.h"
 #include "ui/element_overlay.h"
 #include "ui/mesh_overlay.h"
+#include "ui/tool_caddy.h"
 #include "ui/ui_context.h"
 #include "ui/ui_layout.h"
 #include "ui/ui_metrics.h"
@@ -164,7 +166,9 @@ void MeshPanel::BuildCreateTab(edit::EditSession& session) {
     ImGui::Spacing();
     // Where it lands, and what it is: the ribbon's Create and the wheel's make
     // the same call, and all three say the same thing about it (§3.16).
-    ImGui::TextWrapped("%s", T("edit.mesh.panel.create.where"));
+    ImGui::TextWrapped("%s", T(session.Level() == edit::MeshLevel::Mesh
+                                   ? "edit.mesh.panel.create.where"
+                                   : "edit.mesh.panel.create.where.level"));
     if (const char* refusal = elements_.Refusal())
         ImGui::TextWrapped("%s", T(refusal));
 
@@ -191,21 +195,13 @@ void MeshPanel::BuildCreateTab(edit::EditSession& session) {
             elements_.Primitive(kind);
     }
 
-    // The three `ElementTools` fields Create reads (§3.16). Sides and segments
-    // are named for what they do rather than which primitive reads them, and
-    // the tips say which.
+    // Create's own fields, drawn from `FieldsOf` like every other tool's, so the
+    // caddy at the shape and this tab cannot disagree about what Create reads.
+    // Sides and segments are named for what they do rather than for which
+    // primitive reads them, and the tips say which.
     ImGui::SeparatorText(T("edit.mesh.panel.create.shape"));
     ImGui::PushItemWidth(-ImGui::GetFontSize() * 7.5f);
-    ImGui::DragFloat(T("edit.mesh.tool.primitive.size"), &tools.primitiveSize, 0.1f, 0.01f, 10000.0f, "%.2f");
-    tools.primitiveSize = std::max(tools.primitiveSize, 0.01f);
-    i32 sides = static_cast<i32>(tools.primitiveSides);
-    if (ImGui::SliderInt(T("edit.mesh.tool.primitive.sides"), &sides, 3, 64))
-        tools.primitiveSides = static_cast<u32>(std::max(3, sides));
-    Tip("edit.mesh.tool.primitive.sides.tip");
-    i32 segments = static_cast<i32>(tools.primitiveSegments);
-    if (ImGui::SliderInt(T("edit.mesh.tool.primitive.segments"), &segments, 1, 32))
-        tools.primitiveSegments = static_cast<u32>(std::max(1, segments));
-    Tip("edit.mesh.tool.primitive.segments.tip");
+    BuildToolFields(edit::FieldsOf(edit::ToolId::Primitive, session.Level(), tools), tools, AmountRange{});
     ImGui::PopItemWidth();
 }
 
@@ -752,141 +748,70 @@ void MeshPanel::BuildLevelForm(edit::EditSession& session) {
     // The Tool section (§5.5): the running tool, its parameters and its
     // Apply and Cancel, and a refused command's sentence until the next one
     // (§5.6).
+    // The Tool section (§5.5, UX §3): the tool that is running, its fields and
+    // its Apply and Cancel, and a refused command's sentence until the next one
+    // (§5.6). The rows themselves are `BuildToolFields`, which the caddy also
+    // calls: one description, two hosts, and a field cannot appear in one and
+    // not the other.
     if (ImGui::CollapsingHeader(T("edit.mesh.section.tool"), ImGuiTreeNodeFlags_DefaultOpen)) {
         edit::ElementTools& tools = session.ElementToolState();
         if (const char* refusal = elements_.Refusal())
             ImGui::TextWrapped("%s", T(refusal));
         const edit::MeshLevel level = session.Level();
-        if (level == edit::MeshLevel::Vertex || level == edit::MeshLevel::Border) {
-            // Weld's threshold; 0 is each mesh's own default.
-            ImGui::DragFloat(T("edit.mesh.tool.weld.threshold"), &tools.weldThreshold, 0.01f, 0.0f, 1000.0f, "%.3f");
-            tools.weldThreshold = std::max(tools.weldThreshold, 0.0f);
+        const edit::ToolId running = live ? edit::ToolOf(live->tool) : edit::ToolId::None;
+        // Which step the tool in hand is on, said here as well as at the
+        // pointer: the hand is on the mouse, but the eye is often on the panel.
+        const edit::MeshDraft& draft = elements_.Draft();
+        const edit::ToolId armedTool = running == edit::ToolId::None ? draft.tool : edit::ToolId::None;
+        if (draft.tool != edit::ToolId::None && !edit::Done(draft)) {
+            char step[192];
+            std::snprintf(step, sizeof(step), T("edit.mesh.step.of"),
+                          static_cast<int>(edit::StepNumber(draft)),
+                          static_cast<int>(edit::StepCount(draft)),
+                          T(edit::StepKey(draft)));
+            ImGui::TextWrapped("%s", step);
         }
-        if (level == edit::MeshLevel::Vertex || level == edit::MeshLevel::Edge) {
-            // Remove's one parameter (§3.7).
-            ImGui::Checkbox(T("edit.mesh.tool.clean_vertices"), &tools.cleanVertices);
-            Tip("edit.mesh.tool.clean_vertices.tip");
-        }
-        // Extrude's and Inset's type, and the open preview's amount (§5.4): a
-        // type change re-plans the preview, the amount only moves it.
-        const edit::LiveTool tool = live ? live->tool : edit::LiveTool::Move;
-        if (level == edit::MeshLevel::Polygon || level == edit::MeshLevel::Border) {
-            if (level == edit::MeshLevel::Polygon && tool != edit::LiveTool::Inset) {
-                static constexpr const char* kExtrudeKeys[] = {"edit.mesh.tool.extrude.group",
-                                                               "edit.mesh.tool.extrude.local",
-                                                               "edit.mesh.tool.extrude.polygon"};
-                const u32 kind = static_cast<u32>(tools.extrudeType);
-                if (ImGui::BeginCombo(T("edit.mesh.tool.extrude"), T(kExtrudeKeys[kind]))) {
-                    for (u32 i = 0; i < 3; ++i)
-                        if (ImGui::Selectable(T(kExtrudeKeys[i]), i == kind) && i != kind) {
-                            tools.extrudeType = static_cast<edit::ExtrudeKind>(i);
-                            if (tool == edit::LiveTool::Extrude)
-                                elements_.Extrude(); // re-plans the open one
-                        }
-                    ImGui::EndCombo();
-                }
-            }
-            if (level == edit::MeshLevel::Polygon && tool != edit::LiveTool::Extrude) {
-                static constexpr const char* kInsetKeys[] = {"edit.mesh.tool.inset.group",
-                                                             "edit.mesh.tool.inset.polygon"};
-                const u32 kind = static_cast<u32>(tools.insetType);
-                if (ImGui::BeginCombo(T("edit.mesh.tool.inset"), T(kInsetKeys[kind]))) {
-                    for (u32 i = 0; i < 2; ++i)
-                        if (ImGui::Selectable(T(kInsetKeys[i]), i == kind) && i != kind) {
-                            tools.insetType = static_cast<edit::InsetKind>(i);
-                            if (tool == edit::LiveTool::Inset)
-                                elements_.Inset();
-                        }
-                    ImGui::EndCombo();
-                }
-            }
-        }
-        if (level == edit::MeshLevel::Edge || level == edit::MeshLevel::Vertex) {
-            // Connect's and Divide's counts (§3.14): a change under an open
-            // Connect re-plans it.
-            i32 segments = static_cast<i32>(tools.connectSegments);
-            if (ImGui::SliderInt(T("edit.mesh.tool.connect.segments"), &segments, 1, 8)) {
-                tools.connectSegments = static_cast<u32>(std::max(1, segments));
-                if (tool == edit::LiveTool::Connect)
-                    elements_.Connect();
-            }
-            if (level == edit::MeshLevel::Edge) {
-                i32 parts = static_cast<i32>(tools.divideSegments);
-                if (ImGui::SliderInt(T("edit.mesh.tool.divide.segments"), &parts, 2, 8))
-                    tools.divideSegments = static_cast<u32>(std::max(2, parts));
-            }
-        }
-        if (level == edit::MeshLevel::Polygon || level == edit::MeshLevel::Mesh) {
-            // Slice's plane: the gizmo frame's axis, and what it does with the
-            // cut (§3.14).
-            static constexpr const char* kAxes[] = {"edit.mesh.tool.slice.x", "edit.mesh.tool.slice.y",
-                                                    "edit.mesh.tool.slice.z"};
-            const u32 axis = std::min<u32>(tools.sliceAxis, 2);
-            if (ImGui::BeginCombo(T("edit.mesh.tool.slice.axis"), T(kAxes[axis]))) {
-                for (u32 i = 0; i < 3; ++i)
-                    if (ImGui::Selectable(T(kAxes[i]), i == axis))
-                        tools.sliceAxis = i;
-                ImGui::EndCombo();
-            }
-            static constexpr const char* kModes[] = {"edit.mesh.tool.slice.cut", "edit.mesh.tool.slice.split",
-                                                     "edit.mesh.tool.slice.remove"};
-            const u32 mode = std::min<u32>(tools.sliceMode, 2);
-            if (ImGui::BeginCombo(T("edit.mesh.tool.slice"), T(kModes[mode]))) {
-                for (u32 i = 0; i < 3; ++i)
-                    if (ImGui::Selectable(T(kModes[i]), i == mode))
-                        tools.sliceMode = static_cast<u8>(i);
-                ImGui::EndCombo();
-            }
-            if (tools.sliceMode == 2)
-                ImGui::Checkbox(T("edit.mesh.tool.slice.keep"), &tools.sliceKeepPositive);
-        }
-        if (level == edit::MeshLevel::Edge) {
-            // Chamfer's other two parameters are refused until they are built
-            // (§3.9), and they are shown saying so rather than left out. Its
-            // Segments reads the same as Connect's, so it takes its own id.
-            ImGui::PushID("chamfer");
-            ImGui::BeginDisabled(true);
-            i32 segments = 1;
-            bool open = false;
-            ImGui::SliderInt(T("edit.mesh.tool.chamfer.segments"), &segments, 1, 8);
-            ImGui::Checkbox(T("edit.mesh.tool.chamfer.open"), &open);
-            ImGui::EndDisabled();
-            if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-                ImGui::SetTooltip("%s", T("edit.mesh.refused.not_built_yet"));
-            ImGui::PopID();
-        }
-        if (tool == edit::LiveTool::Chamfer) {
+        if (running != edit::ToolId::None) {
+            // A gesture is open: its own fields, the amount among them, and
+            // nothing else in the way. It is the one being adjusted.
+            AmountRange amount;
+            amount.value = elements_.Amount();
             const auto [low, high] = edit::LiveAmountRange(session);
-            f32 amount = elements_.Amount();
-            const bool bounded = low > -1e9f && high < 1e9f;
-            const bool moved = bounded
-                                   ? ImGui::SliderFloat(T("edit.mesh.tool.chamfer.amount"), &amount, low, high, "%.3f")
-                                   : ImGui::DragFloat(T("edit.mesh.tool.chamfer.amount"), &amount, 0.01f, low, high, "%.3f");
-            if (moved)
-                elements_.SetAmount(amount);
-        }
-        if (tool == edit::LiveTool::Extrude || tool == edit::LiveTool::ExtrudeBorder ||
-            tool == edit::LiveTool::Inset || tool == edit::LiveTool::Connect ||
-            tool == edit::LiveTool::LoopCut) {
-            // The amount: the slider and the field are the same value, and it
-            // is clamped into what every plan allows (D14).
-            const auto [low, high] = edit::LiveAmountRange(session);
-            f32 amount = elements_.Amount();
-            // Connect and Loop Cut call their amount the Slide, which is what
-            // it is; until now neither had a field for it at all.
-            const char* key = tool == edit::LiveTool::Inset ? "edit.mesh.tool.inset.amount"
-                              : tool == edit::LiveTool::Connect || tool == edit::LiveTool::LoopCut
-                                  ? "edit.mesh.tool.connect.slide"
-                                  : "edit.mesh.tool.extrude.height";
-            // A range that runs to the floats' own ends is no scale to drag on:
-            // the field takes it then.
-            const bool bounded = low > -1e9f && high < 1e9f;
-            const bool moved = bounded ? ImGui::SliderFloat(T(key), &amount, low, high, "%.3f")
-                                       : ImGui::DragFloat(T(key), &amount, 0.01f, low, high, "%.3f");
-            if (moved)
-                elements_.SetAmount(amount);
+            amount.low = low;
+            amount.high = high;
+            const ToolFieldEdit changed = BuildToolFields(edit::FieldsOf(running, level, tools), tools, amount);
+            if (changed.param == edit::ToolParam::Amount)
+                elements_.SetAmount(changed.amount);
+            else if (changed.replans && changed.released)
+                elements_.ReplanLive();
             if (live && !live->plans.empty() && live->plans.front().fellBack)
                 ImGui::TextWrapped("%s", T("edit.mesh.tool.extrude.fell_back"));
+        } else if (armedTool != edit::ToolId::None) {
+            // A tool in hand, waiting on a step of its own: its fields, so the
+            // slice's mode or the primitive's size can be set before the click
+            // that uses them. Not its amount -- that belongs to a gesture, and
+            // there is none yet; a 0.000 Height beside "Click a face" reads
+            // like a number you were meant to have set.
+            std::vector<edit::ToolField> fields = edit::FieldsOf(armedTool, level, tools);
+            std::erase_if(fields,
+                          [](const edit::ToolField& f) { return f.kind == edit::FieldKind::Amount; });
+            BuildToolFields(fields, tools, AmountRange{});
+        } else {
+            // Nothing running: the level's tools as BUTTONS. This section used
+            // to be a wall of parameters for tools you could not start from it
+            // -- a Type combo for an Extrude with no way to extrude, an axis
+            // for a Slice with nothing to slice. A tool's parameters belong to
+            // the tool while it runs (UX §3); what belongs here is the way in.
+            const f32 wide = ImGui::GetContentRegionAvail().x;
+            const f32 half = (wide - ImGui::GetStyle().ItemSpacing.x) * 0.5f;
+            bool second = false;
+            for (const edit::ToolId tool : edit::ToolsOffered(level)) {
+                if (second)
+                    ImGui::SameLine();
+                second = !second;
+                if (ImGui::Button(T(edit::ToolNameKey(tool)), ImVec2(half, 0.0f)))
+                    elements_.StartToolById(tool);
+            }
         }
         if (previewing) {
             if (ImGui::Button(T("edit.mesh.tool.apply")))
@@ -894,10 +819,18 @@ void MeshPanel::BuildLevelForm(edit::EditSession& session) {
             ImGui::SameLine();
             if (ImGui::Button(T("edit.mesh.tool.cancel")))
                 elements_.CancelGesture();
+        } else if (armedTool != edit::ToolId::None) {
+            // A tool waiting on a pick has nothing to apply yet, and Esc is
+            // what puts it down; the button says so rather than leaving the
+            // only way out unmentioned.
+            if (ImGui::Button(T("edit.mesh.tool.cancel")))
+                elements_.Escape();
         }
     }
-    if (session.Level() == edit::MeshLevel::Polygon)
-        BuildTopologySection(session);
+    // No Topology section here any more: To Quads, To Polygons, Retriangulate
+    // and Triangulate are buttons in the Tool section above, and their
+    // parameters belong to whichever of them is running (UX §3). The Mesh level
+    // keeps its own, because it has no Tool section to start them from.
     // The Shading section (§5.5): whether what moves is re-shaded, and the
     // angle a tool's new edges harden at (§3.12).
     if (ImGui::CollapsingHeader(T("edit.mesh.section.shading"), ImGuiTreeNodeFlags_DefaultOpen)) {
@@ -935,13 +868,12 @@ void MeshPanel::BuildTopologySection(edit::EditSession& session) {
     // To Quads: the counts line re-plans on a copy while a slider moves, and
     // an open join re-plans when one is let go (§5.4).
     ImGui::TextUnformatted(T("edit.mesh.tool.to_quads"));
-    bool released = false;
-    ImGui::SliderFloat(T("edit.mesh.tool.face_angle"), &tools.joinFaceAngle, 0.0f, 180.0f, "%.0f");
-    released = released || ImGui::IsItemDeactivatedAfterEdit();
-    ImGui::SliderFloat(T("edit.mesh.tool.shape_angle"), &tools.joinShapeAngle, 0.0f, 180.0f, "%.0f");
-    released = released || ImGui::IsItemDeactivatedAfterEdit();
-    released = ImGui::Checkbox(T("edit.mesh.tool.flagged_edges"), &tools.joinFlagged) || released;
-    Tip("edit.mesh.tool.flagged_edges.tip");
+    const ToolFieldEdit joinEdit =
+        BuildToolFields(edit::FieldsOf(edit::ToolId::ToQuads, session.Level(), tools), tools, AmountRange{});
+    const bool released = joinEdit.released;
+    // A hand on the angle is asking WHICH edges join, so light them (UX §7.5).
+    if (joinEdit.hovered)
+        elements_.AskDissolvePreview(edit::ToolId::ToQuads);
     char line[128];
     if (!joining) {
         const edit::JoinCount counts = elements_.JoinCounts();
@@ -964,9 +896,10 @@ void MeshPanel::BuildTopologySection(edit::EditSession& session) {
     // both tools have a Flagged edges of their own.
     ImGui::PushID("dissolve");
     ImGui::TextUnformatted(T("edit.mesh.tool.to_polygons"));
-    ImGui::SliderFloat(T("edit.mesh.tool.angle"), &tools.dissolveAngle, 0.0f, 90.0f, "%.1f");
-    ImGui::Checkbox(T("edit.mesh.tool.flagged_edges"), &tools.dissolveFlagged);
-    Tip("edit.mesh.tool.flagged_edges.tip");
+    if (BuildToolFields(edit::FieldsOf(edit::ToolId::ToPolygons, session.Level(), tools), tools,
+                        AmountRange{})
+            .hovered)
+        elements_.AskDissolvePreview(edit::ToolId::ToPolygons);
     ImGui::BeginDisabled(joining);
     const edit::JoinCount dissolved = elements_.DissolveCounts();
     std::snprintf(line, sizeof(line), T("edit.mesh.tool.dissolved"), static_cast<int>(dissolved.joined),

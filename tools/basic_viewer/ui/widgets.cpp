@@ -82,4 +82,21 @@ void ErrorText(const char* caption, const char* detail) {
     ImGui::TextColored(ImVec4(kErrorText.r, kErrorText.g, kErrorText.b, kErrorText.a), "%s: %s", caption, detail);
 }
 
+void DrawPointerHint(ImDrawList* dl, const char* text, ImU32 colour, const char* second) {
+    if (!dl || !text || !ImGui::IsMousePosValid())
+        return;
+    const ImVec2 mouse = ImGui::GetIO().MousePos;
+    // On a plate: the words sit over the model, and a textured mesh is the
+    // worst background a line of text can have.
+    const ImVec2 at(mouse.x + 16.0f, mouse.y + 14.0f);
+    const ImVec2 first = ImGui::CalcTextSize(text);
+    const ImVec2 under = second ? ImGui::CalcTextSize(second) : ImVec2(0.0f, 0.0f);
+    const ImVec2 extent(std::max(first.x, under.x), first.y + under.y);
+    dl->AddRectFilled(ImVec2(at.x - 4.0f, at.y - 2.0f),
+                      ImVec2(at.x + extent.x + 4.0f, at.y + extent.y + 2.0f), kPointerPlate, 3.0f);
+    dl->AddText(at, colour, text);
+    if (second)
+        dl->AddText(ImVec2(at.x, at.y + first.y), kPointerQuiet, second);
+}
+
 } // namespace whiteout::flakes::ui

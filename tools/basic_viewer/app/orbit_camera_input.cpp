@@ -85,7 +85,7 @@ void OrbitCameraInput::OnCursorPos(f64 x, f64 y) {
 }
 
 void OrbitCameraInput::OnScroll(f64 yoffset) {
-    if (playback_.CameraLocked() || ImGuiWantsMouse())
+    if (playback_.CameraLocked() || ImGuiWantsMouse() || editorScroll_)
         return;
     service_.Scene().Camera().Zoom(static_cast<i32>(yoffset * tuning::kScrollZoomStep));
 }

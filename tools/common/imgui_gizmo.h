@@ -114,6 +114,73 @@ bool RingPointFacesEye(const Vector3f& point, const Vector3f& origin, const Vect
 GizmoResult DrawGizmo(ImDrawList* dl, const CameraProjection& camera, const GizmoFrame& frame,
                       const GizmoOptions& options);
 
+// ---- A tool's own handle (EDIT_MODE_MODELLING_UX_DESIGN.md §4) ------------------
+//
+// Beside the Move/Rotate/Scale gizmo, and sharing its ONE drag, so a handle
+// cannot grab while an axis is held and `GizmoIsDragging` answers for both.
+// Three shapes cover every amount the modelling tools have.
+
+enum class HandleShape : u8 {
+    /// Along one direction from an origin: Extrude, Border Extrude, Chamfer.
+    /// The head stands a constant screen length past the amount, so it is
+    /// grabbable at zero and tracks the preview after that.
+    Arrow,
+    /// Radial in a plane: Inset, and Weld's threshold. The ring is drawn at
+    /// @ref radius + the value, and a drag moves it in or out.
+    Ring,
+    /// A parameter in [0, 1] along a segment: Connect's and Loop Cut's slide.
+    Slide,
+};
+
+struct HandleOptions {
+    GizmoOwner owner = GizmoOwner::Elements;
+    HandleShape shape = HandleShape::Arrow;
+    Vector3f origin{0, 0, 0};
+    /// Arrow: the way it goes. Ring: the plane's normal. Slide: unused.
+    Vector3f direction{0, 0, 1};
+    /// Slide: the far end of the segment.
+    Vector3f second{0, 0, 0};
+    /// Ring: the radius the value is measured from, in world units.
+    f32 radius = 0.0f;
+    /// What it stands at: world units for Arrow and Ring, [0, 1] for Slide.
+    f32 value = 0.0f;
+    /// What the plan allows. Equal ends mean unbounded.
+    f32 low = 0.0f;
+    f32 high = 0.0f;
+    /// Quantise the value, Ctrl inverting it as the gizmo's snap does.
+    f32 snap = 0.0f;
+    /// How long the arrow's stub is, and how far the readout sits; in pixels at
+    /// 100 % display scale, as the gizmo's own radius is.
+    f32 pixelRadius = 44.0f;
+    f32 dpiScale = 1.0f;
+    bool inputEnabled = true;
+    /// Drawn beside the handle. The caller formats it, because only the caller
+    /// knows whether it is a height, a radius or a share of an edge.
+    const char* readout = nullptr;
+};
+
+struct HandleResult {
+    bool hovered = false;
+    bool dragging = false;
+    bool began = false;
+    bool ended = false;
+    bool changed = false;
+    /// Clamped into [@ref low, @ref high] and snapped. It is @ref
+    /// HandleOptions::value when nothing is being dragged.
+    f32 value = 0.0f;
+};
+
+/// Draw @p options' handle into @p dl and run one frame of interaction.
+HandleResult DrawHandle(ImDrawList* dl, const CameraProjection& camera, const HandleOptions& options);
+
+/// A plane, drawn and not grabbed: a translucent quad of @p radius (world
+/// units) about @p frame's origin, on the plane its third axis is the normal
+/// of, with an arrow along that normal. It is moved and rotated by an ordinary
+/// `DrawGizmo` on the same frame, which is why this one does not interact.
+/// @p keepPositive shades the half a Remove would keep.
+void DrawPlane(ImDrawList* dl, const CameraProjection& camera, const GizmoFrame& frame, f32 radius,
+               f32 dpiScale, bool shadeSides, bool keepPositive);
+
 /// Drop @p owner's drag, if it is the one in flight. The host calls this when
 /// the thing being dragged stops existing -- a workspace change, a document
 /// close -- so the next frame does not resume against a stale grab. Another

@@ -1,0 +1,326 @@
+#include "edit/tool_fields.h"
+
+#include "edit/geometry_edits.h"
+
+namespace whiteout::flakes::edit {
+
+namespace {
+
+// The choice lists, in value order. File-scope, so the spans a `ToolField`
+// carries outlive the vector it was handed back in.
+constexpr const char* kExtrudeTypes[] = {"edit.mesh.tool.extrude.group", "edit.mesh.tool.extrude.local",
+                                         "edit.mesh.tool.extrude.polygon"};
+constexpr const char* kInsetTypes[] = {"edit.mesh.tool.inset.group", "edit.mesh.tool.inset.polygon"};
+constexpr const char* kSliceAxes[] = {"edit.mesh.tool.slice.x", "edit.mesh.tool.slice.y",
+                                      "edit.mesh.tool.slice.z"};
+constexpr const char* kSliceModes[] = {"edit.mesh.tool.slice.cut", "edit.mesh.tool.slice.split",
+                                       "edit.mesh.tool.slice.remove"};
+constexpr const char* kPlanes[] = {"edit.mesh.wheel.plane_x", "edit.mesh.wheel.plane_y",
+                                   "edit.mesh.wheel.plane_z"};
+/// Make Planar's fourth: the plane fitted to the selection (§3.17).
+constexpr const char* kPlanarPlanes[] = {"edit.mesh.wheel.plane_x", "edit.mesh.wheel.plane_y",
+                                         "edit.mesh.wheel.plane_z", "edit.mesh.wheel.plane_fit"};
+constexpr const char* kDetachWays[] = {"edit.mesh.tool.detach.new", "edit.mesh.tool.detach.clone",
+                                       "edit.mesh.tool.detach.element"};
+/// Where Create puts what it makes (§3.16): a mesh of its own, or a shell in
+/// the selected mesh. Only the second is a question at an element level, since
+/// the Mesh level has no selected mesh to put a shell in.
+constexpr const char* kPrimitiveWays[] = {"edit.mesh.tool.primitive.new_mesh",
+                                          "edit.mesh.tool.primitive.shell"};
+
+ToolField Amount(const char* label) {
+    return {.param = ToolParam::Amount, .kind = FieldKind::Amount, .label = label};
+}
+
+ToolField Choice(ToolParam param, const char* label, std::span<const char* const> choices, bool replans) {
+    return {.param = param, .kind = FieldKind::Choice, .label = label, .choices = choices, .replans = replans};
+}
+
+ToolField Int(ToolParam param, const char* label, f32 low, f32 high, bool replans, const char* tip = nullptr) {
+    return {.param = param, .kind = FieldKind::Int, .label = label, .tip = tip, .low = low, .high = high,
+            .replans = replans};
+}
+
+ToolField Bool(ToolParam param, const char* label, const char* tip, bool replans) {
+    return {.param = param, .kind = FieldKind::Bool, .label = label, .tip = tip, .replans = replans};
+}
+
+/// The segment count Connect and Loop Cut cut with: one field, two tools, so
+/// they cannot drift apart.
+ToolField ConnectSegments() {
+    return Int(ToolParam::ConnectSegments, "edit.mesh.tool.connect.segments", 1.0f, 8.0f, true);
+}
+
+} // namespace
+
+std::vector<ToolField> FieldsOf(ToolId tool, MeshLevel level, const ElementTools& tools) {
+    switch (tool) {
+    case ToolId::Extrude:
+        // Type first: it re-plans, and the amount it re-plans is read under it.
+        return {Choice(ToolParam::ExtrudeType, "edit.mesh.tool.type", kExtrudeTypes, true),
+                Amount("edit.mesh.tool.extrude.height")};
+    case ToolId::ExtrudeBorder:
+        // A border has one way to go, so there is no type to pick.
+        return {Amount("edit.mesh.tool.extrude.height")};
+    case ToolId::Inset:
+        return {Choice(ToolParam::InsetType, "edit.mesh.tool.type", kInsetTypes, true),
+                Amount("edit.mesh.tool.inset.amount")};
+    case ToolId::Chamfer:
+        // Segments and Open are §3.9's unbuilt two, described so the caddy and
+        // the panel both say the tool has them and neither has them yet.
+        return {Amount("edit.mesh.tool.chamfer.amount"),
+                {.param = ToolParam::ChamferSegments,
+                 .kind = FieldKind::Int,
+                 .label = "edit.mesh.tool.chamfer.segments",
+                 .low = 1.0f,
+                 .high = 8.0f,
+                 .built = false},
+                {.param = ToolParam::ChamferOpen,
+                 .kind = FieldKind::Bool,
+                 .label = "edit.mesh.tool.chamfer.open",
+                 .built = false}};
+    case ToolId::Connect:
+        // At the Vertex level Connect joins the selected vertices and has no
+        // slide; at the Edge level it cuts loops that slide (§3.14).
+        if (level == MeshLevel::Edge)
+            return {ConnectSegments(), Amount("edit.mesh.tool.connect.slide")};
+        return {ConnectSegments()};
+    case ToolId::LoopCut:
+        return {ConnectSegments(), Amount("edit.mesh.tool.connect.slide")};
+    case ToolId::ToQuads:
+        return {{.param = ToolParam::JoinFaceAngle,
+                 .kind = FieldKind::Float,
+                 .label = "edit.mesh.tool.face_angle",
+                 .low = 0.0f,
+                 .high = 180.0f,
+                 .replans = true},
+                {.param = ToolParam::JoinShapeAngle,
+                 .kind = FieldKind::Float,
+                 .label = "edit.mesh.tool.shape_angle",
+                 .low = 0.0f,
+                 .high = 180.0f,
+                 .replans = true},
+                Bool(ToolParam::JoinFlagged, "edit.mesh.tool.flagged_edges",
+                     "edit.mesh.tool.flagged_edges.tip", true)};
+    case ToolId::ToPolygons:
+        return {{.param = ToolParam::DissolveAngle,
+                 .kind = FieldKind::Float,
+                 .label = "edit.mesh.tool.angle",
+                 .low = 0.0f,
+                 .high = 90.0f,
+                 .format = "%.1f",
+                 .replans = true},
+                Bool(ToolParam::DissolveFlagged, "edit.mesh.tool.flagged_edges",
+                     "edit.mesh.tool.flagged_edges.tip", true)};
+    case ToolId::Weld:
+        // A distance in the model's own units: a drag, not a slider, because
+        // 0 to 1000 is no scale to aim on.
+        return {{.param = ToolParam::WeldThreshold,
+                 .kind = FieldKind::Float,
+                 .label = "edit.mesh.tool.weld.threshold",
+                 .low = 0.0f,
+                 .high = 1000.0f,
+                 .step = 0.01f}};
+    case ToolId::Remove:
+        return {Bool(ToolParam::CleanVertices, "edit.mesh.tool.clean_vertices",
+                     "edit.mesh.tool.clean_vertices.tip", false)};
+    case ToolId::Divide:
+        return {Int(ToolParam::DivideSegments, "edit.mesh.tool.divide.segments", 2.0f, 8.0f, false)};
+    case ToolId::Slice: {
+        std::vector<ToolField> fields;
+        // At an element level the plane is PLACED -- pointed at, then turned
+        // (UX §5.1) -- so an axis to borrow is no longer a question anyone is
+        // asked. The Mesh level still presses over every mesh on offer, with no
+        // viewport to place one in (§4.2), so up there the axis is all it has.
+        if (level == MeshLevel::Mesh)
+            fields.push_back(Choice(ToolParam::SliceAxis, "edit.mesh.tool.slice.axis", kSliceAxes, true));
+        fields.push_back(Choice(ToolParam::SliceMode, "edit.mesh.tool.slice", kSliceModes, true));
+        // Which half is kept is only a question when one is thrown away.
+        if (tools.sliceMode == 2)
+            fields.push_back(Bool(ToolParam::SliceKeep, "edit.mesh.tool.slice.keep", nullptr, true));
+        return fields;
+    }
+    case ToolId::Symmetrize:
+        return {Choice(ToolParam::SymmetryAxis, "edit.mesh.tool.plane", kPlanes, true),
+                Bool(ToolParam::SymmetrySide, "edit.mesh.wheel.mirror_side", nullptr, true)};
+    case ToolId::MakePlanar:
+        return {Choice(ToolParam::PlanarAxis, "edit.mesh.tool.plane", kPlanarPlanes, true)};
+    case ToolId::Detach:
+        return {Choice(ToolParam::DetachTo, "edit.mesh.tool.detach.to", kDetachWays, false)};
+    case ToolId::Primitive: {
+        // Size per axis, as the shape's own `size` is: a drag lays out the base
+        // and the height is its own number (§3.16, UX §7.6).
+        std::vector<ToolField> fields = {{.param = ToolParam::PrimitiveSize,
+                                          .kind = FieldKind::Float3,
+                                          .label = "edit.mesh.tool.primitive.size",
+                                          .tip = "edit.mesh.tool.primitive.size.tip",
+                                          .low = 0.01f,
+                                          .high = 10000.0f,
+                                          .step = 0.1f,
+                                          .format = "%.2f",
+                                          .replans = true},
+                                         Int(ToolParam::PrimitiveSides, "edit.mesh.tool.primitive.sides",
+                                             3.0f, 64.0f, true, "edit.mesh.tool.primitive.sides.tip"),
+                                         Int(ToolParam::PrimitiveSegments,
+                                             "edit.mesh.tool.primitive.segments", 1.0f, 32.0f, true,
+                                             "edit.mesh.tool.primitive.segments.tip")};
+        // A shell goes into the selected mesh, and the Mesh level has none.
+        if (level != MeshLevel::Mesh)
+            fields.push_back(
+                Choice(ToolParam::PrimitiveTo, "edit.mesh.tool.primitive.to", kPrimitiveWays, false));
+        return fields;
+    }
+    // Nothing to set: a press, or a tool whose whole answer is where it was
+    // clicked. These have steps and a name and never a caddy (§3).
+    case ToolId::Cut:
+    case ToolId::TargetWeld:
+    case ToolId::Turn:
+    case ToolId::EditTriangulation:
+    case ToolId::InsertVertex:
+    case ToolId::Bridge:
+    case ToolId::Cap:
+    case ToolId::Flip:
+    case ToolId::Delete:
+    case ToolId::Collapse:
+    case ToolId::Duplicate:
+    case ToolId::CreatePolygon:
+    case ToolId::Retriangulate:
+    case ToolId::Triangulate:
+    case ToolId::Hard:
+    case ToolId::Soft:
+    case ToolId::None:
+    case ToolId::Count:
+        break;
+    }
+    return {};
+}
+
+bool ToolHasFields(ToolId tool, MeshLevel level, const ElementTools& tools) {
+    return !FieldsOf(tool, level, tools).empty();
+}
+
+std::span<const ToolId> ToolsAt(MeshLevel level) {
+    // What the panel used to draw by hand at each level, now said once. A tool
+    // whose only field is the amount is here too: it contributes nothing until
+    // it runs, and leaving it out would mean two lists to keep in step.
+    static constexpr ToolId kMesh[] = {ToolId::Slice};
+    static constexpr ToolId kVertex[] = {ToolId::Weld, ToolId::Remove, ToolId::Connect};
+    static constexpr ToolId kEdge[] = {ToolId::Chamfer, ToolId::Connect, ToolId::Divide, ToolId::Remove};
+    static constexpr ToolId kBorder[] = {ToolId::Weld};
+    static constexpr ToolId kPolygon[] = {ToolId::Extrude, ToolId::Inset, ToolId::Slice};
+    switch (level) {
+    case MeshLevel::Mesh:
+        return kMesh;
+    case MeshLevel::Vertex:
+        return kVertex;
+    case MeshLevel::Edge:
+        return kEdge;
+    case MeshLevel::Border:
+        return kBorder;
+    case MeshLevel::Polygon:
+        return kPolygon;
+    }
+    return {};
+}
+
+const char* ToolNameKey(ToolId tool) {
+    switch (tool) {
+    case ToolId::Extrude:
+    case ToolId::ExtrudeBorder:
+        return "edit.mesh.tool.extrude";
+    case ToolId::Inset:
+        return "edit.mesh.tool.inset";
+    case ToolId::Chamfer:
+        return "edit.mesh.tool.chamfer";
+    case ToolId::Connect:
+        return "edit.mesh.tool.connect";
+    case ToolId::LoopCut:
+        return "edit.mesh.tool.loop_cut";
+    case ToolId::ToQuads:
+        return "edit.mesh.tool.to_quads";
+    case ToolId::Weld:
+        return "edit.mesh.tool.weld";
+    case ToolId::Remove:
+        return "edit.mesh.tool.remove";
+    case ToolId::Divide:
+        return "edit.mesh.tool.divide";
+    case ToolId::Slice:
+        return "edit.mesh.tool.slice";
+    case ToolId::Symmetrize:
+        return "edit.mesh.tool.symmetrize";
+    case ToolId::MakePlanar:
+        return "edit.mesh.tool.make_planar";
+    case ToolId::ToPolygons:
+        return "edit.mesh.tool.to_polygons";
+    case ToolId::Detach:
+        return "edit.mesh.tool.detach";
+    case ToolId::Primitive:
+        return "edit.mesh.tool.primitive";
+    case ToolId::Cut:
+        return "edit.mesh.tool.cut";
+    case ToolId::TargetWeld:
+        return "edit.mesh.tool.target_weld";
+    case ToolId::Turn:
+        return "edit.mesh.tool.turn";
+    case ToolId::EditTriangulation:
+        return "edit.mesh.tool.edit_triangulation";
+    case ToolId::InsertVertex:
+        return "edit.mesh.tool.insert_vertex";
+    case ToolId::Bridge:
+        return "edit.mesh.tool.bridge";
+    case ToolId::Cap:
+        return "edit.mesh.tool.cap";
+    case ToolId::Flip:
+        return "edit.mesh.tool.flip";
+    case ToolId::Delete:
+        return "edit.mesh.tool.delete";
+    case ToolId::Collapse:
+        return "edit.mesh.tool.collapse";
+    case ToolId::Duplicate:
+        return "edit.mesh.tool.duplicate";
+    case ToolId::CreatePolygon:
+        return "edit.mesh.tool.create_polygon";
+    case ToolId::Retriangulate:
+        return "edit.mesh.tool.retriangulate";
+    case ToolId::Triangulate:
+        return "edit.mesh.tool.triangulate";
+    case ToolId::Hard:
+        return "edit.mesh.tool.hard";
+    case ToolId::Soft:
+        return "edit.mesh.tool.soft";
+    case ToolId::None:
+    case ToolId::Count:
+        break;
+    }
+    return "edit.mesh.section.tool";
+}
+
+ToolId ToolOf(LiveTool tool) {
+    switch (tool) {
+    case LiveTool::Extrude:
+        return ToolId::Extrude;
+    case LiveTool::ExtrudeBorder:
+        return ToolId::ExtrudeBorder;
+    case LiveTool::Inset:
+        return ToolId::Inset;
+    case LiveTool::Chamfer:
+        return ToolId::Chamfer;
+    case LiveTool::Connect:
+        return ToolId::Connect;
+    case LiveTool::LoopCut:
+        return ToolId::LoopCut;
+    case LiveTool::ToQuads:
+        return ToolId::ToQuads;
+    // A cut has nothing to set, so it opens no caddy — but it IS a tool that is
+    // running, and naming it is what stops the panel offering the level's other
+    // tools while a chain of clicks is still open.
+    case LiveTool::Cut:
+        return ToolId::Cut;
+    // A move has a gizmo rather than a caddy.
+    case LiveTool::Move:
+        break;
+    }
+    return ToolId::None;
+}
+
+} // namespace whiteout::flakes::edit

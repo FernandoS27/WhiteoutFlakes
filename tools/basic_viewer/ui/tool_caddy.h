@@ -1,0 +1,106 @@
+#pragma once
+
+// ============================================================================
+// The caddy (EDIT_MODE_MODELLING_UX_DESIGN.md §3): a tool's own controls, at
+// the tool, so a tool started from the wheel or a key never sends a hand to the
+// panel for the thing it is holding.
+//
+// It is NOT a dialog. It takes no focus, dims nothing, and the viewport keeps
+// answering the mouse under it: the gesture's own drag and the camera both work
+// while it is up. Apply, Apply-and-repeat and Cancel are §5.2's Enter,
+// Ctrl+Enter and Esc, which are bound already; the buttons are the same three
+// so they can be found without knowing that.
+//
+// `BuildToolFields` is the rows themselves, and the caddy is not its only
+// caller: the Mesh panel's Tool section draws the same list through the same
+// call, so a field cannot appear in one and not the other (§2's rule 5).
+// ============================================================================
+
+#include "edit/tool_fields.h"
+#include "whiteout/flakes/types.h"
+
+#include <imgui.h>
+
+#include <span>
+
+namespace whiteout::flakes {
+
+/// What one frame of the rows changed.
+struct ToolFieldEdit {
+    edit::ToolParam param = edit::ToolParam::None;
+    /// The widget was let go this frame. A re-planning field re-plans on the
+    /// release, never per pixel: To Quads' rule (§5.4), and the reason a slider
+    /// does not rebuild a mesh sixty times a second.
+    bool released = false;
+    /// The new amount, when @ref param is `Amount`.
+    f32 amount = 0.0f;
+    /// The field that changed re-plans the gesture rather than only moving it,
+    /// so the host runs the tool again once @ref released (§5.4 step 3).
+    bool replans = false;
+    /// The pointer is on one of the rows, or holding one. What To Quads' and To
+    /// Polygons' edge preview watches (UX §7.5): reaching for the angle is what
+    /// asks "which edges?", and lighting them whenever the section happens to be
+    /// open would light them all day.
+    bool hovered = false;
+
+    bool Changed() const {
+        return param != edit::ToolParam::None;
+    }
+};
+
+/// The amount's range, as the plans allow it (§5.4).
+struct AmountRange {
+    f32 value = 0.0f;
+    f32 low = 0.0f;
+    f32 high = 0.0f;
+};
+
+/// Draw @p fields into the current window, reading and writing @p tools.
+/// Returns what changed; the caller decides what a change re-plans, because
+/// only the caller can run a tool.
+ToolFieldEdit BuildToolFields(std::span<const edit::ToolField> fields, edit::ElementTools& tools,
+                              const AmountRange& amount);
+
+class ToolCaddy {
+public:
+    /// Show @p tool's controls beside @p at (screen pixels), standing @p clear
+    /// pixels off it so the box does not cover the handle it is the numbers
+    /// for. Opening the tool that is already open leaves it where the user put
+    /// it; a different tool is a different thing being held, so it comes back.
+    void Open(edit::ToolId tool, ImVec2 at, f32 clear = 0.0f);
+    void Close() {
+        tool_ = edit::ToolId::None;
+    }
+    bool IsOpen() const {
+        return tool_ != edit::ToolId::None;
+    }
+    edit::ToolId Tool() const {
+        return tool_;
+    }
+
+    struct Outcome {
+        ToolFieldEdit edit;
+        bool apply = false;
+        bool repeat = false; ///< Apply, then start the same tool on what it made.
+        bool cancel = false;
+        /// The pointer is over the box, so it is not over the view: the overlay
+        /// takes the mouse for the frame rather than letting a field's drag
+        /// also start a marquee behind it.
+        bool hovered = false;
+    };
+
+    /// One frame. @p refusalKey is §5.6's sentence, or null; @p note is the
+    /// counts line ("812 of 1204 triangles join"), or null. Nothing is drawn
+    /// while it is closed, and nothing returned.
+    Outcome Build(edit::MeshLevel level, edit::ElementTools& tools, const AmountRange& amount,
+                  const char* refusalKey, const char* note);
+
+private:
+    edit::ToolId tool_ = edit::ToolId::None;
+    ImVec2 at_{0.0f, 0.0f};
+    f32 clear_ = 0.0f;
+    /// The next frame places it: after that the user's own drag owns it.
+    bool place_ = false;
+};
+
+} // namespace whiteout::flakes

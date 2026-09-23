@@ -21,6 +21,8 @@
 #include "edit/element_edits.h"
 #include "edit/element_selection.h"
 #include "edit/element_view.h"
+#include "edit/mesh_steps.h"
+#include "ui/tool_caddy.h"
 #include "whiteout/flakes/types.h"
 
 #include <imgui.h>
@@ -50,6 +52,12 @@ public:
     bool Preparing() const {
         return preparing_;
     }
+    /// The wheel is this level's this frame (UX §7.3): Connect's and Loop Cut's
+    /// open previews read it as their segment count, so the camera's zoom
+    /// stands down for exactly as long as one of them is up.
+    bool WantsScroll() const {
+        return wantsScroll_;
+    }
 
     // ---- The Selection group's commands and keys (§4.3) ----
     void Run(edit::ElementCommand command);
@@ -75,6 +83,55 @@ public:
     void ExtrudeForShot(f32 amount);
     /// The shot's chamfer: the loop's edges cut to @p amount, left open.
     void ChamferForShot(f32 amount);
+    /// The shot's connect: the loop's edges joined with @p segments loops, the
+    /// slide left at @p amount so the handle riding the rail is on screen.
+    void ConnectForShot(f32 amount, u32 segments);
+    /// The shot's slice: every polygon selected and the plane armed, once the
+    /// views are up -- there is nothing to select before they are.
+    void SliceForShot() {
+        shotSlice_ = true;
+    }
+    /// The shot's weld: every vertex selected and the threshold armed, so the
+    /// rings and the count are what the picture shows.
+    void WeldRingForShot(f32 threshold) {
+        shotWeld_ = threshold;
+    }
+    /// The shot's divide: the loop's edges selected and the cuts armed, so the
+    /// ticks where they will land are on screen.
+    void DivideForShot(u32 parts) {
+        shotDivide_ = parts;
+    }
+    /// The shot's symmetrize: every polygon selected and the plane armed on
+    /// @p axis, so the plane, its shaded source side and the mirrored half are
+    /// what the picture shows.
+    void MirrorForShot(u32 axis) {
+        shotMirror_ = static_cast<i32>(axis);
+    }
+    /// The shot's make planar: every polygon selected and the plane armed, with
+    /// @p axis 3 for the fit, so the travel lines onto it are on screen.
+    void PlanarForShot(u32 axis) {
+        shotPlanar_ = static_cast<i32>(axis);
+    }
+    /// The shot's dissolve preview: every polygon selected and @p tool's edges
+    /// lit, which is what a hand on its angle asks for (UX §7.5).
+    void DissolveForShot(edit::ToolId tool) {
+        shotDissolve_ = tool;
+    }
+    /// The shot's Polygon-level bridge: two polygons a way apart selected and
+    /// bridged, so the band between their rims is on screen (§3.16).
+    void BridgeFacesForShot() {
+        shotBridge_ = true;
+    }
+    /// The shot's shell: a primitive made INTO the selected mesh rather than as
+    /// a mesh of its own (§3.16).
+    void ShellForShot(edit::PrimitiveKind kind) {
+        shotShell_ = static_cast<i32>(kind);
+    }
+    /// The shot's create drag: @p kind armed and left armed, so `--ui-shot-drag`
+    /// lays its base out on the plane (UX §7.6).
+    void CreateDragForShot(edit::PrimitiveKind kind) {
+        shotArmCreate_ = static_cast<i32>(kind);
+    }
 
     // ---- The tools (§5.3-§5.6) ----
     /// Target Weld's click mode (§3.6), at the Vertex and Border levels: armed
@@ -120,8 +177,12 @@ public:
     bool EditTriangulationArmed() const {
         return clickMode_ == ClickMode::EditTriangulation;
     }
-    /// Weld, the press (§3.6), with the panel's threshold.
+    /// Weld (§3.6). Armed rather than run (UX §5.3): the threshold goes on
+    /// screen as a ring at every selected point, with a live count of what
+    /// would merge, and Apply is what welds.
     void Weld();
+    /// The weld itself, which Apply runs.
+    void WeldNow();
     /// The tools with an amount (§3.8): each opens a preview, and pressing one
     /// again with another type re-plans it. Extrude and Inset are the Polygon
     /// level's, Border Extrude the Border level's.
@@ -129,20 +190,42 @@ public:
     void Inset();
     void Chamfer();
     /// The parts tools (§3.16): Detach its three ways, Duplicate, Create
-    /// Polygon, Bridge, and a primitive at the gizmo's place.
+    /// Polygon, Bridge, and a primitive at the gizmo's place. Detach's plain
+    /// button and Create arm (UX §6); Detach's menu names a way outright and
+    /// runs it, because a menu that named one and then asked again would be
+    /// asking twice.
     void Detach(edit::DetachTo to);
+    void DetachArmed();
     /// Detach's first way, which its ribbon button, its key and its wheel
     /// sector all take, so none of them can pick a different first way.
     void DetachToNewMesh() {
-        Detach(edit::DetachTo::NewMesh);
+        DetachArmed();
     }
     void Duplicate();
     void CreatePolygon();
     void Bridge();
     void Primitive(edit::PrimitiveKind kind);
-    /// Symmetrize (§3.15) and Make Planar (§3.17), both presses.
+    /// Symmetrize (§3.15) and Make Planar (§3.17). Armed rather than run
+    /// (UX §5.2): the plane they act on goes on screen first, and Apply is
+    /// what commits. A second press of the same button applies it too.
     void Symmetrize();
     void MakePlanar();
+    /// Whether a press is armed with its plane up, so the wheel and the panel
+    /// can tell.
+    /// Light the edges @p tool would take away, for this frame (UX §7.5).
+    ///
+    /// The Mesh panel asks while the pointer is on To Quads' or To Polygons'
+    /// own controls, and the caddy asks while it is on its rows: reaching for
+    /// the angle is what asks "which edges?", and lighting them for as long as
+    /// a section happens to be open would light them all day. Published per
+    /// frame like the wheel's claim, so an ask never outlives its frame.
+    void AskDissolvePreview(edit::ToolId tool) {
+        dissolveAsk_ = tool;
+    }
+
+    bool ToolArmed() const {
+        return armed_ != edit::ToolId::None;
+    }
     /// §3.14's presses: Connect (a press at the Vertex level, a preview at the
     /// Edge level), Divide, and Slice over the gizmo's plane.
     void Connect();
@@ -174,6 +257,10 @@ public:
     void ToQuads();
     /// The counts line, re-planned on a copy while the parameters move.
     edit::JoinCount JoinCounts();
+    /// Run the open gesture's tool again with what its fields now say (§5.4
+    /// step 3): what a re-planning field does when it is let go, in the caddy
+    /// and in the panel alike. A tool with nothing re-plannable is left as it is.
+    void ReplanLive();
     /// The open gesture's Apply and Cancel: Enter, Esc, the panel's buttons.
     void ApplyGesture();
     void CancelGesture();
@@ -183,6 +270,15 @@ public:
     /// The last command's refusal sentence (a catalog key), until the next one.
     const char* Refusal() const {
         return refusal_;
+    }
+
+    /// Start @p tool through the very entry its ribbon button uses, so the
+    /// panel, the ribbon and the wheel cannot start the same tool three
+    /// different ways. A tool that does not run at this level does nothing.
+    void StartToolById(edit::ToolId tool);
+    /// The tool in hand and the step it is on, for the panel's own line.
+    const edit::MeshDraft& Draft() const {
+        return draft_;
     }
 
 private:
@@ -196,6 +292,53 @@ private:
         const edit::PreparedMesh* view = nullptr;
     };
     void StandDown();
+
+    // ---- The steps (mesh_steps.h, UX §2) ----
+
+    /// Keep @ref draft_ in step with whatever the overlay is actually running.
+    /// The tool in hand is derived once per frame and a change re-begins it, so
+    /// the four ways a tool can be started do not each have to wire a draft in.
+    void SyncDraft(edit::EditSession& session);
+    /// Start @p tool at the session's level: the selection closes its first
+    /// step when it can, and otherwise the tool waits for the click that says
+    /// what it works on. Nothing happens if it does not run at this level.
+    void StartTool(edit::ToolId tool);
+    /// Put the tool down and forget the step it was on.
+    void StopSteps();
+    /// The draft's picking step: hover the kind the step wants and let a left
+    /// click close it. True while it holds the pointer.
+    bool RunPickStep(ImDrawList* dl, edit::EditSession& session, bool blocked);
+    /// Make @p pick the level's selection, as a plain click would -- or add it
+    /// to what is there, which is how a second loop joins the first.
+    bool SelectPick(edit::EditSession& session, const edit::ElementPick& pick, edit::MeshLevel level,
+                    bool add = false);
+    /// Hand @p tool over now that its target is settled: open its gesture, arm
+    /// its plane or its ring, whichever it has. The same `element_edits.h`
+    /// entry the ribbon used to call outright.
+    bool BeginDraftTool(edit::EditSession& session, edit::ToolId tool, edit::MeshLevel level);
+    /// A tool whose only step was its target: run it, now that it has one.
+    void RunFinishedTool(edit::EditSession& session, edit::ToolId tool);
+    /// Close the step the pointer just answered and open whatever comes next --
+    /// another pick, a gesture with a handle, or the end of the tool.
+    void CloseStep(edit::EditSession& session);
+    /// Every step is answered: run it, and put the tool down.
+    void FinishDraft(edit::EditSession& session);
+    /// The plane steps (UX §5.1, §5.2): `Where` lays the first point of the cut
+    /// down, `Aim` turns the plane about it so the line drawn from that point to
+    /// the pointer is the line it cuts along. True when the pointer answered.
+    bool AimPlaneStep(edit::EditSession& session, edit::MeshStep step, bool blocked);
+    /// Whether the selection can answer a tool's first step. At the Mesh level
+    /// the offered meshes always can, which is what a whole-mesh press runs on.
+    bool HaveTarget(const edit::EditSession& session) const;
+    /// The level the hover was PICKED at, which is not always the session's:
+    /// Edit Triangulation picks corners at the Polygon level and a loop cut
+    /// rings an edge. Publishing a corner through the Polygon level lit the
+    /// face with the same number, or nothing at all.
+    edit::MeshLevel HoverLevel(edit::MeshLevel level) const;
+    /// The line beside the pointer: what the next left click does, and under it
+    /// what a right click does. Drawn for whatever tool is in hand, which is
+    /// §7.7's "a mode you are in and cannot tell you are in is a trap".
+    void DrawStepHint(ImDrawList* dl) const;
     void UpdateViews(edit::EditSession& session, const std::vector<u8>& offered);
     void UpdateDrawn(edit::EditSession& session);
     void Interact(edit::EditSession& session, bool blocked);
@@ -206,6 +349,64 @@ private:
     /// The pointer while a tool's preview is up (§5.4): a click applies, a
     /// right click cancels, nothing selects.
     void RunPreview(ImDrawList* dl, edit::EditSession& session, bool blocked);
+    /// The open tool's own handle, at the geometry (UX §4): an arrow along the
+    /// mean normal, a ring on the rim, a grip on the loop it cut. True while it
+    /// has the pointer, so the free drag behind it does not also set the amount.
+    bool RunAmountHandle(ImDrawList* dl, edit::EditSession& session, bool blocked);
+    /// Remember the edge a Connect or a Loop Cut will slide along, in document
+    /// space (UX §7.3). Positions and not indices: the tool renumbers the view
+    /// it was read from, and an index into that view would be stale the moment
+    /// the preview opened.
+    void HoldSlideRail(edit::EditSession& session, u32 mesh, u32 edge);
+    /// The rail from the selection, for a Connect started with edges already
+    /// picked rather than from a click.
+    void HoldSlideRailFromSelection(edit::EditSession& session);
+    /// Arm @p tool rather than running it (UX §5): its plane goes up, its
+    /// caddy with it, and Apply is what runs it. Arming the armed tool applies.
+    void ArmTool(edit::ToolId tool);
+    void Disarm();
+    /// Run the armed tool for real, and disarm.
+    void ApplyArmed();
+    /// One frame of an armed tool: its plane, the gizmo that places it and the
+    /// cut it would make. True while it has the pointer.
+    bool RunArmed(ImDrawList* dl, edit::EditSession& session, bool blocked);
+    /// Where the plane meets the surface, face by face (UX §5.1).
+    void DrawCutLine(ImDrawList* dl, edit::EditSession& session, const Matrix44f& toRender);
+    /// Weld's threshold as a ring (UX §5.3): one to drag at the selection's
+    /// centre, and the same radius drawn at every point it measures from.
+    bool RunWeldRing(ImDrawList* dl, edit::EditSession& session, bool blocked);
+    /// Divide's cuts as ticks on the edges they will land on (UX §6).
+    void DrawDivideTicks(ImDrawList* dl, edit::EditSession& session, const Matrix44f& toRender);
+    /// To Quads' and To Polygons' edges, lit where they are (UX §7.5): the
+    /// counts line says how many, and this says which, which is the question a
+    /// hand on the angle is asking.
+    void DrawDissolveEdges(ImDrawList* dl, edit::EditSession& session, const Matrix44f& toRender);
+    /// Symmetrize's mirrored half, as the source side's edges reflected in the
+    /// plane as it now stands (UX §5.2): what the press would add, before it
+    /// adds it.
+    void DrawMirrorPreview(ImDrawList* dl, edit::EditSession& session, const Matrix44f& toRender);
+    /// Make Planar's result: every selected point on the plane, with the way it
+    /// travels drawn from where it is now (UX §5.2).
+    void DrawPlanarPreview(ImDrawList* dl, edit::EditSession& session, const Matrix44f& toRender);
+    /// Create's drag (UX §7.6): press on the armed plane, drag out the base,
+    /// release. The place comes from the drag's middle and the two base extents
+    /// from its reach, so the box drawn and the shape made are the same size.
+    /// True while the drag has the pointer.
+    bool RunCreateDrag(edit::EditSession& session, bool blocked, const Matrix44f& toRender);
+    /// Where @p px meets the armed plane, in document space. False when the ray
+    /// runs along the plane, which is a camera looking down its edge.
+    bool PlanePointAt(ImVec2 px, const Matrix44f& toRender, Vector3f* at) const;
+    /// The primitive Create will make, as a wireframe box at the gizmo's place
+    /// -- its `size` is a half-extent, so the box is the shape's own reach.
+    void DrawPrimitiveBox(ImDrawList* dl, const Matrix44f& toRender);
+    /// The caddy (UX §3): opened and closed by the gesture itself, so every way
+    /// of starting a tool -- ribbon, key, wheel -- brings its controls along
+    /// without needing a call site of its own.
+    void RunCaddy(edit::EditSession& session);
+    /// Where a caddy opens: the selection's own screen point, else the pointer.
+    /// @p clear comes back as how far the selection reaches from it in pixels,
+    /// which is how far the box has to stand off to leave the handle visible.
+    ImVec2 CaddyAnchor(edit::EditSession& session, f32* clear);
     /// The dragged meshes' geosets handed to the renderer (§6.1); false while
     /// one refuses (the rebuilt actor has not uploaded yet).
     bool LiveWrite(edit::EditSession& session);
@@ -261,6 +462,16 @@ private:
     u8 shotQuads_ = 0; ///< 1 preview, 2 preview and apply.
     bool shotExtrude_ = false;
     bool shotChamfer_ = false;
+    u32 shotConnect_ = 0; ///< The segment count, or 0 for no connect.
+    i32 shotMirror_ = -1;  ///< Symmetrize's axis, or -1.
+    i32 shotPlanar_ = -1;  ///< Make Planar's plane, or -1.
+    i32 shotShell_ = -1;   ///< The shell's `PrimitiveKind`, or -1.
+    i32 shotArmCreate_ = -1; ///< Create armed and left armed, for a drag.
+    bool shotBridge_ = false;
+    edit::ToolId shotDissolve_ = edit::ToolId::None;
+    bool shotSlice_ = false;
+    f32 shotWeld_ = -1.0f;
+    u32 shotDivide_ = 0;
     f32 shotAmount_ = 0.0f;
     void RunShotMove(edit::EditSession& session);
     // The tools.
@@ -282,6 +493,53 @@ private:
     bool cutting_ = false;
     /// Loop Cut's ring, repainted as Hovered while the pointer is on an edge.
     std::vector<u32> ringed_;
+    /// The tool's own controls, at the tool (UX §3). It follows the open
+    /// gesture: nothing opens or closes it by hand.
+    ToolCaddy caddy_;
+    /// A press with parameters, armed rather than run (UX §3, §5): its caddy
+    /// is up, its plane is on screen, and Apply is what runs it.
+    edit::ToolId armed_ = edit::ToolId::None;
+    /// The tool in hand and the step it is on, whichever way it was started.
+    edit::MeshDraft draft_;
+    /// The draft is waiting for a pick of its own, so it -- and not `armed_`,
+    /// `clickMode_` or an open gesture -- is what the overlay is running.
+    bool stepping_ = false;
+    /// The plane it acts on, in document space, with the normal as the third
+    /// axis -- which is where `DrawPlane` and the gizmo both expect it.
+    edit::SelectionFrame armedPlane_;
+    /// Where the plane stood when the gizmo grabbed it: the delta is the total
+    /// since `began`, so it is applied to that rather than accumulated.
+    edit::SelectionFrame planeAtGrab_;
+    /// The axis the caddy last named, so a change to it re-places the plane.
+    u32 armedAxis_ = ~0u;
+    /// Which shape an armed Create will make: the button said it, and Apply is
+    /// what builds it.
+    edit::PrimitiveKind armedKind_ = edit::PrimitiveKind::Box;
+    /// Which tool's dissolve is lit: asked this frame, shown the next, so the
+    /// panel (which builds after this) can ask at all.
+    edit::ToolId dissolveAsk_ = edit::ToolId::None;
+    edit::ToolId dissolveShow_ = edit::ToolId::None;
+    /// Create's drag: where it began on the plane, and whether one is running.
+    Vector3f createFrom_{0, 0, 0};
+    bool creating_ = false;
+    /// Weld's count, kept until the selection, the document or the threshold
+    /// moves: the pairwise walk is cheap but not free.
+    edit::WeldCount weldCount_;
+    u32 weldSerial_ = ~0u;
+    u32 weldGeneration_ = ~0u;
+    f32 weldFor_ = -1.0f;
+    /// The edge a Loop Cut was rung from, for the re-plan a segment count
+    /// asks for. Valid again after the gesture's own restore, which is why it
+    /// can be an id where the rail below cannot.
+    u32 loopCutMesh_ = ~0u;
+    u32 loopCutEdge_ = ~0u;
+    /// The edge a Connect's or a Loop Cut's slide rides, in document space,
+    /// and whether there is one (UX §7.3).
+    Vector3f slideFrom_{0, 0, 0};
+    Vector3f slideTo_{0, 0, 0};
+    bool slideRail_ = false;
+    /// The wheel is the segment count's this frame.
+    bool wantsScroll_ = false;
     /// A drag that is setting the open preview's amount (§5.4 step 2).
     bool amountDragging_ = false;
     f32 amountAtPress_ = 0.0f;

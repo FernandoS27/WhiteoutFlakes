@@ -101,6 +101,12 @@ public:
         return nodeOverlay_.WantsMouse() || meshOverlay_.WantsMouse() ||
                elementOverlay_.WantsMouse() || skinOverlay_.WantsMouse();
     }
+    /// The wheel, which only the element levels ever take, and only while a
+    /// Connect or Loop Cut preview is reading it as a segment count
+    /// (EDIT_MODE_MODELLING_UX_DESIGN.md §7.3).
+    bool EditorWantsScroll() const {
+        return elementOverlay_.WantsScroll();
+    }
 
 private:
     /// A host-side widget the renderer has no notion of (imgui_viewcube.h),

@@ -169,6 +169,7 @@ void ViewerApp::Tick(f32 dt) {
     // Published for the NEXT frame's GLFW callbacks, which fire during
     // glfwPollEvents before the ImGui frame that decides (§7.1).
     cameraInput_.SetEditorCapture(ui_->EditorWantsMouse());
+    cameraInput_.SetEditorScroll(ui_->EditorWantsScroll());
 
     // After the frame, whose viewport menu may have changed the set.
     playback_.PublishHiddenGeosets();

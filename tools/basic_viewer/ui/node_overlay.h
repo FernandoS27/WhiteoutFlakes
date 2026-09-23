@@ -169,10 +169,6 @@ private:
     /// refused, and link on the click.
     void PickParent(ImDrawList* dl, edit::wem::NodeTree& tree, edit::EditSession& session,
                     bool blocked);
-    /// Words on a plate beside the pointer — what Link and Create are waiting
-    /// for. @p second, when given, is a quieter line under the first.
-    void DrawPointerHint(ImDrawList* dl, const char* text, ImU32 col,
-                         const char* second = nullptr) const;
 
     /// @p nodes' rest origins in render space, boxed and padded, handed to
     /// `ui::FrameWorldBounds`. A single node would otherwise be an empty box.

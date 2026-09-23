@@ -13,6 +13,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <string>
 #include <utility>
 
 namespace whiteout::flakes::edit {
@@ -181,6 +182,8 @@ const char* RefusalKey(wem::geom::ModelRefusal refusal) {
 const char* RefusalKey(const ToolRefusal& refusal) {
     if (refusal.viewer == ViewerRefusal::MeshChanged)
         return "edit.mesh.refused.mesh_changed";
+    if (refusal.viewer == ViewerRefusal::NeedsTwoPolygons)
+        return "edit.mesh.refused.needs_two_polygons";
     return RefusalKey(refusal.model);
 }
 
@@ -233,6 +236,9 @@ ToolRefusal WriteView(const ElementScope& scope, u32 mesh) {
 
 SelectionFrame FrameOfSelection(const ElementScope& scope, MeshLevel level, bool local) {
     SelectionFrame frame;
+    // Kept for the radius: the centroid is not known until every mesh has been
+    // walked, so the points it is measured from have to outlive the walk.
+    std::vector<Vector3f> sampled;
     Vector3f sum{0, 0, 0};
     Vector3f normal{0, 0, 0};
     Vector3f longest{0, 0, 0};
@@ -251,6 +257,7 @@ SelectionFrame FrameOfSelection(const ElementScope& scope, MeshLevel level, bool
                 continue;
             seen.push_back(p);
             sum = sum + at[v];
+            sampled.push_back(at[v]);
             ++points;
         }
         if (!local || !mesh.hasConnectivity())
@@ -285,6 +292,10 @@ SelectionFrame FrameOfSelection(const ElementScope& scope, MeshLevel level, bool
         return frame;
     frame.any = true;
     frame.origin = sum * (1.0f / static_cast<f32>(points));
+    f32 reach = 0.0f;
+    for (const Vector3f& p : sampled)
+        reach += (p - frame.origin).length();
+    frame.radius = reach / static_cast<f32>(sampled.size());
     if (!local || !(normal.length() > 1e-12f))
         return frame;
     const Vector3f z = normal.normalized();
@@ -441,6 +452,85 @@ ToolRefusal EndMove(const ElementScope& scope, MoveDrag& drag, bool weld) {
 
 // ---- Presses ---------------------------------------------------------------------
 
+std::vector<Vector3f> SelectedPointPositions(const ElementScope& scope, MeshLevel level) {
+    std::vector<Vector3f> out;
+    for (const u32 m : SelectedMeshes(scope, level)) {
+        const PreparedMesh& view = *scope.views.Of(m);
+        const std::vector<u32> vertices = VerticesOf(scope, m, level);
+        std::vector<u32> seen;
+        for (const u32 v : vertices) {
+            const u32 p = view.points.pointOfVertex(v);
+            if (v >= view.cast.positions.size() || std::find(seen.begin(), seen.end(), p) != seen.end())
+                continue;
+            seen.push_back(p);
+            out.push_back(view.cast.positions[v]);
+        }
+    }
+    return out;
+}
+
+WeldCount CountWeld(const ElementScope& scope, MeshLevel level, f32 threshold) {
+    WeldCount count;
+    count.used = threshold;
+    for (const u32 m : SelectedMeshes(scope, level)) {
+        const PreparedMesh& view = *scope.views.Of(m);
+        const wem::Mesh& mesh = view.View(ModelOf(scope.session), m);
+        // Zero is the mesh's own default, exactly as `RunWeld` resolves it, so
+        // the number the ring shows is the number the press would make.
+        const f32 limit = threshold > 0.0f ? threshold : geom::DefaultWeldThreshold(mesh);
+        count.used = limit;
+        std::vector<Vector3f> at;
+        std::vector<u32> seen;
+        for (const u32 v : VerticesOf(scope, m, level)) {
+            const u32 p = view.points.pointOfVertex(v);
+            if (v >= view.cast.positions.size() || std::find(seen.begin(), seen.end(), p) != seen.end())
+                continue;
+            seen.push_back(p);
+            at.push_back(view.cast.positions[v]);
+        }
+        count.of += static_cast<u32>(at.size());
+        // A selection large enough for the pairwise walk to be felt per frame
+        // is counted as nothing rather than stalling the view: the ring still
+        // draws, and Apply still welds.
+        constexpr usize kTooMany = 3000;
+        if (at.size() > kTooMany) {
+            count.capped = true;
+            continue;
+        }
+        // Union-find over the pairs within the limit: what Weld merges is a
+        // cluster, not a pair, and counting pairs would say 2 where 5 points
+        // become 1.
+        std::vector<u32> parent(at.size());
+        for (u32 i = 0; i < parent.size(); ++i)
+            parent[i] = i;
+        const auto find = [&](u32 i) {
+            while (parent[i] != i) {
+                parent[i] = parent[parent[i]];
+                i = parent[i];
+            }
+            return i;
+        };
+        const f32 square = limit * limit;
+        for (u32 i = 0; i < at.size(); ++i)
+            for (u32 j = i + 1; j < at.size(); ++j)
+                if ((at[i] - at[j]).length_squared() <= square) {
+                    const u32 a = find(i);
+                    const u32 b = find(j);
+                    if (a != b)
+                        parent[a] = b;
+                }
+        std::vector<u32> size(at.size(), 0);
+        for (u32 i = 0; i < at.size(); ++i)
+            ++size[find(i)];
+        for (u32 i = 0; i < at.size(); ++i)
+            if (parent[i] == i && size[i] > 1) {
+                count.merging += size[i];
+                ++count.into;
+            }
+    }
+    return count;
+}
+
 ToolRefusal RunWeld(const ElementScope& scope, MeshLevel level, f32 threshold) {
     EditSession& session = scope.session;
     session.Settle();
@@ -579,9 +669,14 @@ JoinCount CountToQuads(const ElementScope& scope, MeshLevel level, const wem::ge
             continue;
         const geom::ElementSet faces = JoinFaces(scope.session.ElementPicks(), m, level, copy);
         count.of += TrianglesAmong(copy, faces.faces);
-        const wem::geom::ModelPlan plan = geom::PlanJoinTriangles(copy, view.points, faces, params);
-        if (!plan.refused())
+        wem::geom::ModelPlan plan = geom::PlanJoinTriangles(copy, view.points, faces, params);
+        if (!plan.refused()) {
             count.joined += plan.changed * 2; // two triangles per quad
+            // And WHICH edges it joined over, in the copy's numbering -- which is
+            // the view's, since the copy is the view (UX §7.5).
+            if (!plan.dissolvedEdges.empty())
+                count.going.push_back({m, std::move(plan.dissolvedEdges)});
+        }
     }
     return count;
 }
@@ -981,8 +1076,38 @@ ToolRefusal RunConnect(const ElementScope& scope, MeshLevel level,
                           });
 }
 
-ToolRefusal BeginLoopCut(const ElementScope& scope, u32 mesh, u32 edge) {
+ToolRefusal BeginLoopCut(const ElementScope& scope, u32 mesh, u32 edge,
+                         const wem::geom::ConnectParams& params) {
     EditSession& session = scope.session;
+    // The same ring again while one is open: re-plan it, as `OpenAmountTool`
+    // does for the tools that go through it. The captured mesh goes back first,
+    // so @p edge -- which was read off the view this gesture renumbered -- is
+    // the id that is valid again.
+    if (LiveGesture* open = session.LiveToChange(); open && open->tool == LiveTool::LoopCut &&
+                                                    open->captured.size() == 1 &&
+                                                    open->captured.front().mesh == mesh) {
+        const f32 amount = open->amount;
+        wem::Mesh& document = ModelOf(session).meshes[mesh];
+        document = *open->captured.front().before;
+        if (!geom::IsModelled(document))
+            geom::PrepareForModelling(document);
+        document.ensureConnectivity();
+        const skinning::PointTable points = skinning::BuildPointTable(document);
+        const geom::ElementSet ring = geom::EdgeRing(document, points, geom::EdgeId(edge));
+        if (ring.edges.empty()) {
+            session.CancelLive();
+            return {.model = wem::geom::ModelRefusal::EmptySelection};
+        }
+        wem::geom::ModelPlan made = geom::PlanConnectEdges(document, points, ring, params);
+        if (made.refused()) {
+            session.CancelLive();
+            return {.model = made.refusal};
+        }
+        open->plans[0] = std::move(made);
+        session.NoteLiveReshape(mesh);
+        SetLiveAmount(session, amount);
+        return {};
+    }
     session.Settle();
     const PreparedMesh* view = scope.views.Of(mesh);
     if (!view)
@@ -1003,7 +1128,7 @@ ToolRefusal BeginLoopCut(const ElementScope& scope, u32 mesh, u32 edge) {
         return written;
     wem::geom::ModelPlan plan =
         geom::PlanConnectEdges(ModelOf(session).meshes[mesh], skinning::BuildPointTable(ModelOf(session).meshes[mesh]),
-                               ring, {});
+                               ring, params);
     if (plan.refused()) {
         Restore(session, gesture.captured);
         return {.model = plan.refusal};
@@ -1183,14 +1308,7 @@ ToolRefusal RunCreatePolygon(const ElementScope& scope, MeshLevel level) {
 }
 
 ToolRefusal RunBridge(const ElementScope& scope, MeshLevel level) {
-    // D§3.16 gives Bridge a second form at the Polygon level: two selected
-    // faces, deleted first, and their rims bridged. `PlanBridge` takes two
-    // border EDGES, so that form is a delete-then-bridge step that is not
-    // built. The ribbon offers the button there (§5.1), so say which it is
-    // rather than blaming a selection that is perfectly good.
-    if (level == MeshLevel::Polygon)
-        return {.model = wem::geom::ModelRefusal::NotBuiltYet};
-    if (level != MeshLevel::Border)
+    if (level != MeshLevel::Border && level != MeshLevel::Polygon)
         return {.model = wem::geom::ModelRefusal::EmptySelection};
     EditSession& session = scope.session;
     session.Settle();
@@ -1201,29 +1319,45 @@ ToolRefusal RunBridge(const ElementScope& scope, MeshLevel level) {
     const PreparedMesh* view = scope.views.Of(mesh);
     if (!view)
         return {.viewer = ViewerRefusal::MeshChanged};
-    // The two loops the selection holds: one edge of each is all Bridge wants.
     const wem::Mesh& seen = view->View(ModelOf(session), mesh);
     const geom::ElementSet set = SelectionSetOf(session.ElementPicks(), mesh, level);
-    std::vector<u32> loops;
-    std::vector<u8> taken(seen.topology().edgeCount(), 0);
-    for (const u32 e : set.edges) {
-        if (e >= taken.size() || taken[e] != 0)
-            continue;
-        for (const u32 other : geom::BorderLoop(seen, view->points, geom::EdgeId(e)).edges)
-            if (other < taken.size())
-                taken[other] = 1;
-        loops.push_back(e);
+    // What the two ends are: at the Polygon level the two selected faces
+    // themselves (§3.16), at the Border level one edge of each of the two loops,
+    // which is all `PlanBridge` wants of them.
+    u32 first = wem::geom::kInvalidId;
+    u32 second = wem::geom::kInvalidId;
+    if (level == MeshLevel::Polygon) {
+        if (set.faces.size() != 2)
+            return {.viewer = ViewerRefusal::NeedsTwoPolygons};
+        first = set.faces[0];
+        second = set.faces[1];
+    } else {
+        std::vector<u32> loops;
+        std::vector<u8> taken(seen.topology().edgeCount(), 0);
+        for (const u32 e : set.edges) {
+            if (e >= taken.size() || taken[e] != 0)
+                continue;
+            for (const u32 other : geom::BorderLoop(seen, view->points, geom::EdgeId(e)).edges)
+                if (other < taken.size())
+                    taken[other] = 1;
+            loops.push_back(e);
+        }
+        if (loops.size() != 2)
+            return {.model = loops.size() < 2 ? wem::geom::ModelRefusal::EmptySelection
+                                              : wem::geom::ModelRefusal::DifferentMeshes};
+        first = loops[0];
+        second = loops[1];
     }
-    if (loops.size() != 2)
-        return {.model = loops.size() < 2 ? wem::geom::ModelRefusal::EmptySelection
-                                          : wem::geom::ModelRefusal::DifferentMeshes};
     std::vector<MeshGeometryEdit::Change> written;
     const ToolRefusal captured = CaptureAndWrite(scope, {mesh}, written);
     if (captured.Refused())
         return captured;
     wem::Mesh& document = ModelOf(session).meshes[mesh];
-    wem::geom::ModelPlan plan = geom::PlanBridge(document, skinning::BuildPointTable(document),
-                                                 geom::EdgeId(loops[0]), geom::EdgeId(loops[1]));
+    const skinning::PointTable points = skinning::BuildPointTable(document);
+    wem::geom::ModelPlan plan =
+        level == MeshLevel::Polygon
+            ? geom::PlanBridgeFaces(document, points, geom::FaceId(first), geom::FaceId(second))
+            : geom::PlanBridge(document, points, geom::EdgeId(first), geom::EdgeId(second));
     if (plan.refused()) {
         Restore(session, written);
         return {.model = plan.refusal};
@@ -1237,7 +1371,8 @@ ToolRefusal RunBridge(const ElementScope& scope, MeshLevel level) {
     return {};
 }
 
-ToolRefusal RunSymmetrize(const ElementScope& scope, MeshLevel level, u32 axis, bool fromPositive) {
+ToolRefusal RunSymmetrize(const ElementScope& scope, MeshLevel level, u32 axis, bool fromPositive,
+                          const Vector3f& origin, const Vector3f& normal) {
     EditSession& session = scope.session;
     // Skin's own bone map, so the Mesh levels and Skin agree on what mirrors
     // what (§3.15's single chokepoint).
@@ -1252,16 +1387,25 @@ ToolRefusal RunSymmetrize(const ElementScope& scope, MeshLevel level, u32 axis, 
     wem::geom::SymmetrizeParams params;
     params.axis = std::min(2u, axis);
     params.fromPositive = fromPositive;
+    // A zero normal leaves the kernel on the axis plane through the origin,
+    // which is what the Mesh level's press and every caller before the widget
+    // mean; anything else is the plane a hand put there.
+    params.origin = origin;
+    params.normal = normal;
     return PressOverMeshes(scope, level, true, [&](wem::Mesh& mesh, const geom::ElementSet&) {
         return geom::PlanSymmetrize(mesh, skinning::BuildPointTable(mesh), params, boneMirror);
     });
 }
 
-ToolRefusal RunMakePlanar(const ElementScope& scope, MeshLevel level, u32 axis) {
+ToolRefusal RunMakePlanar(const ElementScope& scope, MeshLevel level, u32 axis,
+                          const Vector3f& origin, const Vector3f& normal) {
     if (level == MeshLevel::Mesh)
         return {.model = wem::geom::ModelRefusal::EmptySelection};
+    const bool placed = normal.length() > 1e-6f;
     return PressOverSelection(scope, level, false, [&](wem::Mesh& mesh, const geom::ElementSet& set) {
-        wem::geom::ModelPlan made = geom::PlanMakePlanar(mesh, skinning::BuildPointTable(mesh), set, axis);
+        const skinning::PointTable points = skinning::BuildPointTable(mesh);
+        wem::geom::ModelPlan made = placed ? geom::PlanMakePlanar(mesh, points, set, origin, normal)
+                                           : geom::PlanMakePlanar(mesh, points, set, axis);
         // A press goes all the way onto the plane; a part of the way would be a
         // preview, and Make Planar is not one (§3.17).
         if (!made.refused())
@@ -1271,7 +1415,7 @@ ToolRefusal RunMakePlanar(const ElementScope& scope, MeshLevel level, u32 axis) 
 }
 
 ToolRefusal RunPrimitive(const ElementScope& scope, PrimitiveKind kind,
-                         const wem::geom::PrimitiveParams& params, const Vector3f& at) {
+                         const wem::geom::PrimitiveParams& params, const Vector3f& at, PrimitiveTo to) {
     EditSession& session = scope.session;
     session.Settle();
     wem::Mesh made = kind == PrimitiveKind::Box        ? geom::MakeBox(params)
@@ -1288,6 +1432,95 @@ ToolRefusal RunPrimitive(const ElementScope& scope, PrimitiveKind kind,
         for (Vector3f& place : places)
             place = place + at;
         made.recomputeBounds();
+    }
+    // Into the selected mesh, as a shell of its own (§3.16): the host keeps its
+    // identity, so nothing downstream -- a geoset, a material, a Skin binding --
+    // has to learn about a new mesh.
+    if (to == PrimitiveTo::Shell) {
+        // Which mesh it goes into: the one the level's selection is in, or --
+        // when nothing is selected, which is an ordinary way to be standing
+        // when you reach for Create -- the one mesh on offer. Asking for a
+        // polygon to be picked before a shell can be added would be asking for
+        // a thing the shell does not use.
+        ToolRefusal refusal;
+        u32 host = wem::kInvalidIndex;
+        if (const std::vector<u32> picked = SelectedMeshes(scope, MeshLevel::Polygon); !picked.empty()) {
+            host = OneMesh(scope, MeshLevel::Polygon, refusal);
+        } else {
+            for (u32 m = 0; m < scope.offered.size(); ++m) {
+                if (scope.offered[m] == 0 || scope.views.Of(m) == nullptr)
+                    continue;
+                if (host != wem::kInvalidIndex)
+                    return {.model = wem::geom::ModelRefusal::DifferentMeshes};
+                host = m;
+            }
+            if (host == wem::kInvalidIndex)
+                return {.model = wem::geom::ModelRefusal::EmptySelection};
+        }
+        if (refusal.Refused())
+            return refusal;
+        std::vector<MeshGeometryEdit::Change> written;
+        const ToolRefusal captured = CaptureAndWrite(scope, {host}, written);
+        if (captured.Refused())
+            return captured;
+        wem::Mesh& document = ModelOf(session).meshes[host];
+        // The shell wears the host's section, so the fold below leaves one draw
+        // and the two cannot disagree about a rigid node or a visibility gate.
+        if (!document.sections.empty())
+            made.sections = {document.sections.front()};
+        // And the influences of the host's point nearest where it was put: a
+        // shell bound to nothing would sit still while the model moved.
+        if (!document.skin.empty()) {
+            const std::span<const Vector3f> at2 =
+                document.attributes.get<const Vector3f>(geom::names::kPosition, geom::Domain::Vertex);
+            u32 nearest = wem::geom::kInvalidId;
+            f32 closest = 0.0f;
+            for (u32 v = 0; v < at2.size(); ++v) {
+                const f32 span = (at2[v] - at).length();
+                if (nearest == wem::geom::kInvalidId || span < closest) {
+                    nearest = v;
+                    closest = span;
+                }
+            }
+            if (nearest != wem::geom::kInvalidId) {
+                const std::span<const geom::Influence> like = document.skin.forVertex(nearest);
+                made.skin.reset(made.vertexCount());
+                for (u32 v = 0; v < made.vertexCount(); ++v)
+                    made.skin.assignVertex(v, like);
+            }
+        }
+        // The host's identity, which `MergeMeshes` does not carry: it builds a
+        // mesh out of several and has no way to know which one the result IS.
+        // A shell must leave the mesh the same mesh -- same name in the list,
+        // same level of detail -- or it is not a shell, it is a replacement.
+        const std::string name = document.name;
+        const u32 lodLevel = document.lodLevel;
+        std::vector<wem::Mesh> parts;
+        parts.push_back(std::move(document));
+        parts.push_back(std::move(made));
+        wem::Mesh merged = geom::MergeMeshes(parts);
+        merged.name = name;
+        merged.lodLevel = lodLevel;
+        // One draw: `MergeMeshes` keeps every input's section, and two sections
+        // that came from one are two draws of the same material.
+        if (merged.sections.size() > 1) {
+            std::vector<u32> every;
+            for (u32 s = 1; s < merged.sections.size(); ++s)
+                every.push_back(s);
+            geom::MergeSections(merged, every, 0);
+        }
+        merged.ensureConnectivity();
+        merged.recomputeBounds();
+        document = std::move(merged);
+        MeshGeometryEdit shell;
+        shell.level = session.Level();
+        shell.selectionBefore = session.ElementPicks();
+        shell.changes = std::move(written);
+        for (MeshGeometryEdit::Change& change : shell.changes)
+            change.after = session.CaptureMesh(change.mesh);
+        shell.selectionAfter = shell.selectionBefore;
+        session.Commit(EditStep(std::move(shell)));
+        return {};
     }
     // A new mesh wears the selected mesh's material, or the model's first.
     const wem::Model& model = ModelOf(session);
@@ -1337,9 +1570,12 @@ JoinCount CountToPolygons(const ElementScope& scope, MeshLevel level, const wem:
                 std::binary_search(faces.faces.begin(), faces.faces.end(), b))
                 ++count.of;
         }
-        const wem::geom::ModelPlan plan = geom::PlanLimitedDissolve(copy, view.points, faces, params);
-        if (!plan.refused())
+        wem::geom::ModelPlan plan = geom::PlanLimitedDissolve(copy, view.points, faces, params);
+        if (!plan.refused()) {
             count.joined += plan.changed;
+            if (!plan.dissolvedEdges.empty())
+                count.going.push_back({m, std::move(plan.dissolvedEdges)});
+        }
     }
     return count;
 }

@@ -1,0 +1,165 @@
+#pragma once
+
+// ============================================================================
+// What a tool's controls ARE (EDIT_MODE_MODELLING_UX_DESIGN.md §3, §8): one
+// description per tool, rendered twice -- by the caddy at the pointer and by
+// the Mesh panel's Tool section -- so neither can grow a field the other lacks.
+//
+// Device-free: no ImGui, no session. A field names the `ElementTools` member it
+// stands for and the widget it wants; the host binds the two. The description
+// holds no pointer, so a test reads it with nothing built around it.
+//
+// `ToolId` names EVERY tool the Mesh workspace starts, because `mesh_steps.h`
+// gives each one its steps and the panel a button; the ones with nothing to set
+// simply have no fields. §3's rule is then one call rather than a membership:
+// `ToolHasFields` false means no caddy, ever, and a press with nothing to set
+// stays a press.
+// ============================================================================
+
+#include "edit/element_selection.h"
+#include "whiteout/flakes/types.h"
+
+#include <span>
+#include <vector>
+
+namespace whiteout::flakes::edit {
+
+/// `geometry_edits.h`'s, named here so this header needs neither it nor the
+/// journal's types.
+enum class LiveTool : u8;
+
+/// Every tool the Mesh workspace starts. The order is the rings': the gestures
+/// with an amount, the re-plannable one, the presses whose parameters the panel
+/// used to hold alone (§1.2), then the ones that take their own picks and the
+/// ones with nothing to set at all.
+enum class ToolId : u8 {
+    None = 0,
+    Extrude,
+    ExtrudeBorder,
+    Inset,
+    Chamfer,
+    Connect,
+    LoopCut,
+    ToQuads,
+    Weld,
+    Remove,
+    Divide,
+    Slice,
+    Symmetrize,
+    MakePlanar,
+    ToPolygons,
+    Detach,
+    Primitive,
+    // ---- No fields of their own: steps and a name, and never a caddy. ----
+    Cut,
+    TargetWeld,
+    Turn,
+    EditTriangulation,
+    InsertVertex,
+    Bridge,
+    Cap,
+    Flip,
+    Delete,
+    Collapse,
+    Duplicate,
+    CreatePolygon,
+    Retriangulate,
+    Triangulate,
+    Hard,
+    Soft,
+    Count,
+};
+
+/// Which control, and so which `ElementTools` member the host reads and writes.
+/// The host switches on this; nothing here points at the state.
+enum class ToolParam : u8 {
+    None = 0,
+    /// The open gesture's amount (§5.4), whose range is the plans' and not the
+    /// field's: the host hands it in.
+    Amount,
+    ExtrudeType,
+    InsetType,
+    WeldThreshold,
+    CleanVertices,
+    ConnectSegments,
+    DivideSegments,
+    ChamferSegments, ///< Not built (§3.9): described, and drawn disabled.
+    ChamferOpen,     ///< Likewise.
+    SliceAxis,
+    SliceMode,
+    SliceKeep,
+    SymmetryAxis,
+    SymmetrySide,
+    PlanarAxis,
+    PrimitiveSize, ///< Three numbers, as the shape's own `size` is.
+    PrimitiveSides,
+    PrimitiveSegments,
+    PrimitiveTo,
+    JoinFaceAngle,
+    JoinShapeAngle,
+    JoinFlagged,
+    DissolveAngle,
+    DissolveFlagged,
+    DetachTo,
+    Count,
+};
+
+/// The widget a field wants.
+enum class FieldKind : u8 {
+    Amount, ///< The gesture's amount: a slider inside the plans' range, a field outside it.
+    Float,
+    Float3, ///< Three numbers in one row: a size with an axis each (§3.16).
+    Int,
+    Bool,
+    Choice,
+};
+
+/// One control of one tool.
+struct ToolField {
+    ToolParam param = ToolParam::None;
+    FieldKind kind = FieldKind::Float;
+    /// The catalog key of its label, and of its tip when it has one.
+    const char* label = nullptr;
+    const char* tip = nullptr;
+    /// Float and Int: the ends. Amount takes the plans' instead.
+    f32 low = 0.0f;
+    f32 high = 0.0f;
+    /// A drag's speed. Zero makes it a slider, which is what a bounded field
+    /// wants; a threshold in the model's own units has no scale to slide on.
+    f32 step = 0.0f;
+    /// How the number reads. Null takes the kind's own: whole degrees on a
+    /// slider, three places on a drag.
+    const char* format = nullptr;
+    /// Choice: the catalog keys, in value order.
+    std::span<const char* const> choices;
+    /// False for a control the kernel does not have yet (§3.9's Chamfer):
+    /// drawn disabled, with `edit.mesh.refused.not_built_yet` as its tip. A
+    /// field that was hidden instead would be a panel lying about the tool.
+    bool built = true;
+    /// A change re-plans the open gesture rather than only moving it (§5.4
+    /// step 3), so the host runs the tool again rather than setting an amount.
+    bool replans = false;
+};
+
+/// @p tool's controls at @p level, in the order they are drawn. @p tools is
+/// read for the fields that depend on a value -- Slice's *Keep* is only asked
+/// when the mode is Remove -- and for nothing else.
+std::vector<ToolField> FieldsOf(ToolId tool, MeshLevel level, const ElementTools& tools);
+
+/// Whether @p tool has any control at @p level. §3's rule in one call: false
+/// means no caddy, ever.
+bool ToolHasFields(ToolId tool, MeshLevel level, const ElementTools& tools);
+
+/// The tools whose controls @p level's panel offers when nothing is running,
+/// in the order it lists them (§7). The running tool's own fields replace the
+/// lot while a gesture is open, because that is the one being adjusted.
+std::span<const ToolId> ToolsAt(MeshLevel level);
+
+/// The catalog key of @p tool's name, which is the caddy's title.
+const char* ToolNameKey(ToolId tool);
+
+/// The tool an open gesture is running, or `None` for a move, a cut, and
+/// anything that is not one.
+ToolId ToolOf(LiveTool tool);
+
+} // namespace whiteout::flakes::edit

@@ -218,6 +218,20 @@ Vector3f PositionOf(const wem::Mesh& mesh, u32 vertex) {
     return mesh.attributes.get<const Vector3f>(geom::names::kPosition, geom::Domain::Vertex)[vertex];
 }
 
+/// Pairs of vertices one point holds that do NOT sit at the same place: a
+/// `mergeGroup` a tool copied onto a vertex it then moved off its source.
+u32 WeldedApart(const Bench& bench, u32 m) {
+    const edit::PreparedMesh& view = bench.View(m);
+    u32 pairs = 0;
+    for (u32 p = 0; p < view.points.pointCount; ++p) {
+        const std::span<const u32> members = view.points.membersOf(p);
+        for (const u32 a : members)
+            for (const u32 b : members)
+                pairs += a < b && (view.cast.positions[a] - view.cast.positions[b]).length() > 1e-4f;
+    }
+    return pairs;
+}
+
 } // namespace
 
 TEST_CASE("A move is one entry and undoes to the file's mesh byte for byte", "[elements][edits]") {
@@ -726,6 +740,105 @@ TEST_CASE("An extrude previews on its amount and applies as one entry", "[elemen
     CHECK_FALSE(bench.session.HasLive());
     REQUIRE(bench.session.Undo());
     CHECK(Same(bench.Mesh(0), file)); // the weld went with it
+}
+
+TEST_CASE("An extrude's copies are points of their own", "[elements][edits]") {
+    // A copy carries its source's `mergeGroup` across the rebuild, and the
+    // amount then lifts it off that vertex. Without a group of its own the two
+    // are still ONE point, which breaks the tool at both ends: the render view
+    // hands the GPU a single vertex for the pair, so the preview cannot show
+    // the lift at all, and the point table joins them, so moving the face the
+    // extrude made drags the ground it left with it.
+    Bench bench;
+    bench.session.ElementPicksToChange().Of(0).polygons.SetAll({0});
+    REQUIRE_FALSE(edit::BeginExtrude(bench.Scope(), MeshLevel::Polygon,
+                                     wem::geom::ExtrudeType::Group)
+                      .Refused());
+    bench.Refresh();
+    // The preview, at amount 0: the actor is rebuilt where the tool opens, and
+    // there the copies sit exactly on their sources. A wall's drawn triangle
+    // must still name three different WEM vertices -- one drawn vertex for the
+    // pair and the amount could never part them on screen, whatever it was
+    // dragged to.
+    REQUIRE(bench.session.Live() != nullptr);
+    for (const wem::DrawnElements& geoset :
+         wem::MdxGeosetElements(bench.session.Document(), 0, wem::ProfileId::Wc3Classic)) {
+        u32 collapsed = 0;
+        for (usize t = 0; t + 2 < geoset.triangles.size(); t += 3) {
+            const u32 a = geoset.vertices[geoset.triangles[t]];
+            const u32 b = geoset.vertices[geoset.triangles[t + 1]];
+            const u32 c = geoset.vertices[geoset.triangles[t + 2]];
+            collapsed += a == b || b == c || a == c;
+        }
+        CHECK(collapsed == 0);
+    }
+
+    edit::SetLiveAmount(bench.session, 1.0f);
+    REQUIRE(bench.session.ApplyLive());
+    bench.Refresh();
+    CHECK(WeldedApart(bench, 0) == 0);
+
+    // And the move: the output selection is the lifted face, so the ground it
+    // left stays where it is.
+    const wem::Mesh& lifted = bench.Mesh(0);
+    std::vector<u32> ground;
+    for (u32 v = 0; v < lifted.vertexCount(); ++v)
+        if (PositionOf(lifted, v).z == 0.0f)
+            ground.push_back(v);
+    REQUIRE(ground.size() == 12u); // the grid, which nothing lifted
+    REQUIRE_FALSE(bench.Move(MeshLevel::Polygon, {0, 0, 5}).Refused());
+    for (const u32 v : ground)
+        CHECK(PositionOf(bench.Mesh(0), v).z == 0.0f);
+}
+
+TEST_CASE("Every tool that copies a vertex and moves it apart gives it its own point",
+          "[elements][edits]") {
+    // Extrude's defect is the family's: Inset's ring, Border Extrude's strip,
+    // Chamfer's placed points and Symmetrize's mirror are all copies their
+    // tool then moves off the vertex they came from.
+    const auto amountTool = [](const char* name, f32 amount, auto&& begin) {
+        INFO(name);
+        Bench bench;
+        bench.SelectAllPolygons(0);
+        bench.SelectAll(0, MeshLevel::Edge);
+        bench.SelectAll(0, MeshLevel::Border);
+        REQUIRE_FALSE(begin(bench).Refused());
+        bench.Refresh();
+        edit::SetLiveAmount(bench.session, amount);
+        REQUIRE(bench.session.ApplyLive());
+        bench.Refresh();
+        CHECK(WeldedApart(bench, 0) == 0);
+    };
+    amountTool("extrude by polygon", 1.0f, [](Bench& b) {
+        return edit::BeginExtrude(b.Scope(), MeshLevel::Polygon, wem::geom::ExtrudeType::ByPolygon);
+    });
+    amountTool("inset", 0.2f, [](Bench& b) {
+        return edit::BeginInset(b.Scope(), MeshLevel::Polygon, wem::geom::InsetType::Group);
+    });
+    amountTool("border extrude", 0.5f,
+               [](Bench& b) { return edit::BeginExtrudeBorder(b.Scope(), MeshLevel::Border); });
+
+    // Chamfer takes one edge: every edge of the grid at once folds.
+    {
+        Bench bench;
+        const u32 edge = bench.EdgeAt(0, {1, 1, 0}, {1, 2, 0});
+        REQUIRE(edge != wem::kInvalidIndex);
+        bench.session.ElementPicksToChange().Of(0).edges.SetAll({edge});
+        REQUIRE_FALSE(edit::BeginChamfer(bench.Scope(), MeshLevel::Edge).Refused());
+        bench.Refresh();
+        edit::SetLiveAmount(bench.session, 0.2f);
+        REQUIRE(bench.session.ApplyLive());
+        bench.Refresh();
+        CHECK(WeldedApart(bench, 0) == 0);
+    }
+    // Symmetrize is a press: its mirror lands across the plane, never on it.
+    {
+        Bench bench;
+        bench.SelectAllPolygons(0);
+        REQUIRE_FALSE(edit::RunSymmetrize(bench.Scope(), MeshLevel::Polygon, 0, true).Refused());
+        bench.Refresh();
+        CHECK(WeldedApart(bench, 0) == 0);
+    }
 }
 
 TEST_CASE("A type change re-plans the open preview and keeps it one gesture", "[elements][edits]") {

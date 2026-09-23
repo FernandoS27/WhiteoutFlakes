@@ -195,13 +195,23 @@ struct ElementTools {
     bool symmetryFromPositive = true;
     bool symmetry = false;
     u32 planarAxis = 3;
-    /// What Create builds (§3.16): how big, how round and how finely cut.
-    f32 primitiveSize = 10.0f;
+    /// What Create builds (§3.16): how big, how round and how finely cut, and
+    /// whether it becomes a mesh or a shell in the selected one.
+    ///
+    /// The size is per axis, as `PrimitiveParams::size` is: half-extents for a
+    /// box and a plane, x the radius and z the height for the round ones. One
+    /// number fanned into three made every cylinder exactly as tall as it was
+    /// wide, and a drag cannot say a rectangle with it either.
+    Vector3f primitiveSize{10.0f, 10.0f, 10.0f};
     u32 primitiveSides = 12;
     u32 primitiveSegments = 1;
+    u32 primitiveTo = 0; ///< A `PrimitiveTo`: 0 a new mesh, 1 a shell.
     /// Connect's and Divide's counts (§3.14).
     u32 connectSegments = 1;
     u32 divideSegments = 2;
+    /// Detach's way (§3.16), as a `DetachTo`: the caddy's choice, and what the
+    /// plain button takes. Its menu still names one outright.
+    u32 detachTo = 0;
     /// Slice's plane and what it does with the cut: the gizmo frame's axis,
     /// whether that frame is the local one, and 0 Cut, 1 Split, 2 Remove.
     u32 sliceAxis = 2;

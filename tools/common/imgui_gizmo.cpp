@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <utility>
 
 namespace whiteout::flakes::tools {
@@ -16,6 +17,12 @@ constexpr i32 kAxis0 = 0;  // .. kAxis0 + 2: the three arrows, or the three ring
 constexpr i32 kPlane0 = 3; // .. kPlane0 + 2: the three plane quads (Move only)
 constexpr i32 kScreen = 6; // the centre disc: screen-plane move, or trackball
 constexpr i32 kViewRing = 7; // Rotate only: the ring around the view axis
+/// A tool's own handle (UX §4). It shares this one drag with the gizmo, so a
+/// handle cannot be grabbed while an axis is held and neither can resume
+/// against the other's grab.
+constexpr i32 kHandle = 8;
+constexpr f32 kHandlePick = 9.0f; // px
+constexpr f32 kHandleSegments = 48.0f;
 
 /// A handle whose direction is this close to the view axis cannot be aimed at,
 /// so it is dimmed and dropped from the hit test rather than left as a trap.
@@ -75,6 +82,11 @@ struct GizmoState {
     /// Rotate: the angle the grab landed at, in the ring's own plane.
     f32 grabAngle = 0.0f;
     ImVec2 grabMouse{0, 0};
+    /// The handle's shape, its value when it was grabbed, and where it stands
+    /// now (UX §4). Only read while @ref active is `kHandle`.
+    HandleShape shape = HandleShape::Arrow;
+    f32 grabValue = 0.0f;
+    f32 value = 0.0f;
     /// Held rather than recomputed when a solve degenerates (§8.3).
     Vector3f translation{0, 0, 0};
     Vector3f rotationAxis{0, 0, 1};
@@ -297,8 +309,9 @@ GizmoResult DrawGizmo(ImDrawList* dl, const CameraProjection& camera, const Gizm
     ImVec2 originPx;
     if (!WorldToScreen(camera, frame.origin, &originPx)) {
         // Behind the eye: nothing to draw and nothing to grab, and an in-flight
-        // drag has nowhere to resolve.
-        if (s_gizmo.active != kNone && s_gizmo.owner == options.owner)
+        // drag has nowhere to resolve. A handle's drag stands somewhere else and
+        // is left alone.
+        if (s_gizmo.active != kNone && s_gizmo.active != kHandle && s_gizmo.owner == options.owner)
             ResetGizmo(options.owner);
         return result;
     }
@@ -471,7 +484,8 @@ GizmoResult DrawGizmo(ImDrawList* dl, const CameraProjection& camera, const Gizm
     // ---- Solve ----
     // Ours only: another host's drag is in the same state, and reading it here
     // would hand this caller a delta from a gesture it never started.
-    const bool owns = s_gizmo.active != kNone && s_gizmo.owner == options.owner;
+    const bool owns =
+        s_gizmo.active != kNone && s_gizmo.active != kHandle && s_gizmo.owner == options.owner;
     if (owns) {
         const Vector3f prevT = s_gizmo.translation;
         const f32 prevA = s_gizmo.rotationAngle;
@@ -703,6 +717,301 @@ GizmoResult DrawGizmo(ImDrawList* dl, const CameraProjection& camera, const Gizm
     if (result.ended)
         ResetGizmo(options.owner);
     return result;
+}
+
+// ---- A tool's own handle (EDIT_MODE_MODELLING_UX_DESIGN.md §4) ------------------
+
+namespace {
+
+constexpr ImU32 kHandleIdle = IM_COL32(226, 232, 244, 235);
+constexpr ImU32 kHandleHot = IM_COL32(255, 214, 92, 255);
+
+/// Two axes across @p normal, for a ring's own plane. Any pair will do: the
+/// ring is a circle, so where it starts is not visible.
+void PlaneAxes(const Vector3f& normal, Vector3f* u, Vector3f* v) {
+    const Vector3f other =
+        std::abs(normal.data[2]) < 0.9f ? Vector3f{0, 0, 1} : Vector3f{1, 0, 0};
+    Vector3f a = ::whiteout::cross(normal, other);
+    if (a.length_squared() <= 1e-12f)
+        a = Vector3f{1, 0, 0};
+    *u = a.normalized();
+    *v = ::whiteout::cross(normal, *u).normalized();
+}
+
+/// The distance in pixels from @p p to the polyline @p pts, which is how a ring
+/// is picked: sampled once and read by both the hit test and the draw, as the
+/// rotate rings already are.
+f32 DistanceToPolyline(ImVec2 p, const ImVec2* pts, i32 count, const bool* ok) {
+    f32 best = std::numeric_limits<f32>::max();
+    for (i32 i = 0; i < count; ++i) {
+        const i32 j = (i + 1) % count;
+        if (!ok[i] || !ok[j])
+            continue;
+        const ImVec2 a = pts[i];
+        const ImVec2 b = pts[j];
+        const f32 dx = b.x - a.x;
+        const f32 dy = b.y - a.y;
+        const f32 len = dx * dx + dy * dy;
+        f32 t = len > 1e-6f ? ((p.x - a.x) * dx + (p.y - a.y) * dy) / len : 0.0f;
+        t = std::clamp(t, 0.0f, 1.0f);
+        best = std::min(best, std::hypot(p.x - (a.x + dx * t), p.y - (a.y + dy * t)));
+    }
+    return best;
+}
+
+/// Into the plan's range, then onto the snap's step. Both ways round matter:
+/// a snapped value outside the range would be a handle that reads one number
+/// and applies another.
+f32 SettleValue(f32 value, const HandleOptions& options) {
+    if (options.snap > 0.0f)
+        value = std::round(value / options.snap) * options.snap;
+    if (options.high > options.low)
+        value = std::clamp(value, options.low, options.high);
+    return value;
+}
+
+} // namespace
+
+HandleResult DrawHandle(ImDrawList* dl, const CameraProjection& camera, const HandleOptions& options) {
+    HandleResult result;
+    result.value = options.value;
+
+    const f32 dpi = std::max(options.dpiScale, 0.1f);
+    const f32 pick = kHandlePick * dpi;
+    // A stub in world units that is a constant length on screen, so the head is
+    // there to grab at a value of zero and the whole handle keeps its size
+    // whatever the zoom (§8.1's rule, which the gizmo already follows).
+    const f32 stub = WorldSizeForPixels(camera, options.origin, options.pixelRadius * dpi);
+
+    Vector3f dir = options.direction;
+    if (dir.length_squared() <= 1e-12f)
+        dir = Vector3f{0, 0, 1};
+    dir = dir.normalized();
+
+    // Where the handle stands for the value it was handed. Mid-drag this is the
+    // solved value, because the caller feeds back what the last frame returned.
+    Vector3f along = dir;
+    if (options.shape == HandleShape::Slide) {
+        along = options.second - options.origin;
+        if (along.length_squared() <= 1e-12f)
+            along = dir;
+    }
+    const Vector3f slideEnd = options.origin + along;
+
+    Vector3f at = options.origin;
+    switch (options.shape) {
+    case HandleShape::Arrow:
+        at = options.origin + dir * (options.value + stub);
+        break;
+    case HandleShape::Ring:
+        at = options.origin;
+        break;
+    case HandleShape::Slide:
+        at = options.origin + along * std::clamp(options.value, 0.0f, 1.0f);
+        break;
+    }
+
+    // ---- Geometry, projected once for the hit test and the draw ----
+    ImVec2 originPx;
+    ImVec2 atPx;
+    const bool originOk = WorldToScreen(camera, options.origin, &originPx);
+    const bool atOk = WorldToScreen(camera, at, &atPx);
+
+    const i32 segments = static_cast<i32>(kHandleSegments);
+    ImVec2 ring[static_cast<i32>(kHandleSegments)];
+    bool ringOk[static_cast<i32>(kHandleSegments)] = {};
+    Vector3f ringU{1, 0, 0};
+    Vector3f ringV{0, 1, 0};
+    const f32 ringR = std::max(options.radius + options.value, 0.0f);
+    if (options.shape == HandleShape::Ring) {
+        PlaneAxes(dir, &ringU, &ringV);
+        for (i32 i = 0; i < segments; ++i) {
+            const f32 t = (static_cast<f32>(i) / kHandleSegments) * 2.0f * kPi;
+            ringOk[i] = WorldToScreen(
+                camera, options.origin + ringU * (std::cos(t) * ringR) + ringV * (std::sin(t) * ringR),
+                &ring[i]);
+        }
+    }
+
+    // ---- Hit test ----
+    const ImVec2 mouse = ImGui::GetIO().MousePos;
+    const bool mine = s_gizmo.active == kHandle && s_gizmo.owner == options.owner;
+    bool hot = false;
+    if (options.shape == HandleShape::Ring)
+        hot = originOk && DistanceToPolyline(mouse, ring, segments, ringOk) <= pick;
+    else
+        hot = atOk && std::hypot(mouse.x - atPx.x, mouse.y - atPx.y) <= pick * 1.6f;
+
+    // ---- Grab ----
+    const bool takesInput = options.inputEnabled && !ImGui::GetIO().WantCaptureMouse;
+    if (takesInput && s_gizmo.active == kNone && hot && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+        Vector3f rayO, rayD;
+        ScreenToRay(camera, mouse, &rayO, &rayD);
+        s_gizmo = GizmoState{};
+        s_gizmo.active = kHandle;
+        s_gizmo.owner = options.owner;
+        s_gizmo.shape = options.shape;
+        s_gizmo.origin = options.origin;
+        s_gizmo.axis[0] = dir;
+        s_gizmo.axis[1] = along;
+        s_gizmo.grabValue = options.value;
+        s_gizmo.value = options.value;
+        s_gizmo.grabMouse = mouse;
+        switch (options.shape) {
+        case HandleShape::Arrow:
+            RayAxisClosest(rayO, rayD, options.origin, dir, &s_gizmo.grabT);
+            break;
+        case HandleShape::Ring: {
+            Vector3f hit;
+            if (RayPlane(rayO, rayD, options.origin, dir, &hit))
+                s_gizmo.grabT = (hit - options.origin).length();
+            break;
+        }
+        case HandleShape::Slide:
+            RayAxisClosest(rayO, rayD, options.origin, along, &s_gizmo.grabT);
+            break;
+        }
+        result.began = true;
+    }
+
+    // ---- Solve ----
+    // This host's handle only. Another overlay's drag is in the same state, and
+    // reading it here would hand this caller a value from a gesture it never
+    // started -- the same rule the gizmo's own solve keeps.
+    const bool owns = s_gizmo.active == kHandle && s_gizmo.owner == options.owner &&
+                      s_gizmo.shape == options.shape;
+    if (owns) {
+        const f32 before = s_gizmo.value;
+        Vector3f rayO, rayD;
+        ScreenToRay(camera, mouse, &rayO, &rayD);
+        switch (s_gizmo.shape) {
+        case HandleShape::Arrow: {
+            f32 t = 0.0f;
+            if (RayAxisClosest(rayO, rayD, s_gizmo.origin, s_gizmo.axis[0], &t))
+                s_gizmo.value = SettleValue(s_gizmo.grabValue + (t - s_gizmo.grabT), options);
+            break;
+        }
+        case HandleShape::Ring: {
+            Vector3f hit;
+            if (RayPlane(rayO, rayD, s_gizmo.origin, s_gizmo.axis[0], &hit))
+                s_gizmo.value = SettleValue(
+                    s_gizmo.grabValue + ((hit - s_gizmo.origin).length() - s_gizmo.grabT), options);
+            break;
+        }
+        case HandleShape::Slide: {
+            f32 t = 0.0f;
+            if (RayAxisClosest(rayO, rayD, s_gizmo.origin, s_gizmo.axis[1], &t))
+                s_gizmo.value = SettleValue(s_gizmo.grabValue + (t - s_gizmo.grabT), options);
+            break;
+        }
+        }
+        result.dragging = true;
+        result.value = s_gizmo.value;
+        result.changed = result.began || s_gizmo.value != before;
+        result.ended = !ImGui::IsMouseDown(ImGuiMouseButton_Left);
+        if (result.ended)
+            result.dragging = false;
+    }
+    result.hovered = hot || owns;
+
+    // ---- Draw ----
+    const ImU32 colour = (hot || owns) ? kHandleHot : kHandleIdle;
+    const f32 thick = ((hot || owns) ? 2.5f : 1.8f) * dpi;
+    switch (options.shape) {
+    case HandleShape::Arrow:
+        if (originOk && atOk) {
+            dl->AddLine(originPx, atPx, Fade(colour, 0.85f), thick);
+            // A head that points where the drag goes, built in screen space so
+            // it reads the same however the direction lies against the view.
+            const f32 dx = atPx.x - originPx.x;
+            const f32 dy = atPx.y - originPx.y;
+            const f32 len = std::hypot(dx, dy);
+            if (len > 1e-3f) {
+                const ImVec2 d(dx / len, dy / len);
+                const ImVec2 n(-d.y, d.x);
+                const f32 head = 9.0f * dpi;
+                dl->AddTriangleFilled(atPx,
+                                      ImVec2(atPx.x - d.x * head * 1.8f + n.x * head * 0.6f,
+                                             atPx.y - d.y * head * 1.8f + n.y * head * 0.6f),
+                                      ImVec2(atPx.x - d.x * head * 1.8f - n.x * head * 0.6f,
+                                             atPx.y - d.y * head * 1.8f - n.y * head * 0.6f),
+                                      colour);
+            }
+            // The origin, so the amount reads against where it started.
+            dl->AddCircleFilled(originPx, 2.5f * dpi, Fade(colour, 0.7f));
+        }
+        break;
+    case HandleShape::Ring: {
+        bool any = false;
+        for (i32 i = 0; i < segments; ++i) {
+            const i32 j = (i + 1) % segments;
+            if (!ringOk[i] || !ringOk[j])
+                continue;
+            dl->AddLine(ring[i], ring[j], colour, thick);
+            any = true;
+        }
+        if (any && originOk)
+            dl->AddCircleFilled(originPx, 2.5f * dpi, Fade(colour, 0.7f));
+        break;
+    }
+    case HandleShape::Slide:
+        if (originOk && atOk) {
+            // The rail it slides on, then the grip where it stands.
+            ImVec2 endPx;
+            if (WorldToScreen(camera, slideEnd, &endPx))
+                dl->AddLine(originPx, endPx, Fade(colour, 0.35f), 1.5f * dpi);
+            dl->AddCircleFilled(atPx, 5.0f * dpi, colour);
+        }
+        break;
+    }
+
+    // The reading, beside the handle and on a plate: the numbers sit over the
+    // model, and a textured mesh is the worst background a line of text has.
+    if (options.readout && (hot || owns)) {
+        const ImVec2 anchor = options.shape == HandleShape::Ring ? originPx : atPx;
+        if (options.shape == HandleShape::Ring ? originOk : atOk) {
+            const ImVec2 size = ImGui::CalcTextSize(options.readout);
+            const ImVec2 to(anchor.x + 12.0f * dpi, anchor.y + 10.0f * dpi);
+            const f32 pad = 3.0f * dpi;
+            dl->AddRectFilled(ImVec2(to.x - pad, to.y - pad),
+                              ImVec2(to.x + size.x + pad, to.y + size.y + pad),
+                              IM_COL32(18, 20, 26, 205), 3.0f * dpi);
+            dl->AddText(to, IM_COL32(255, 255, 255, 240), options.readout);
+        }
+    }
+    return result;
+}
+
+void DrawPlane(ImDrawList* dl, const CameraProjection& camera, const GizmoFrame& frame, f32 radius,
+               f32 dpiScale, bool shadeSides, bool keepPositive) {
+    const f32 dpi = std::max(dpiScale, 0.1f);
+    // The third axis is the normal, so the quad lies on the other two: the
+    // caller hands the plane in as a frame, and a Move or Rotate gizmo on that
+    // same frame is what places it (UX §5.1).
+    const Vector3f u = frame.axis[0];
+    const Vector3f v = frame.axis[1];
+    const Vector3f n = frame.axis[2];
+    ImVec2 quad[4];
+    bool ok = true;
+    for (i32 i = 0; i < 4 && ok; ++i) {
+        const f32 su = (i == 0 || i == 3) ? -1.0f : 1.0f;
+        const f32 sv = (i < 2) ? -1.0f : 1.0f;
+        ok = WorldToScreen(camera, frame.origin + u * (radius * su) + v * (radius * sv), &quad[i]);
+    }
+    if (!ok)
+        return;
+    dl->AddQuadFilled(quad[0], quad[1], quad[2], quad[3], IM_COL32(104, 150, 236, 40));
+    dl->AddQuad(quad[0], quad[1], quad[2], quad[3], IM_COL32(148, 186, 245, 200), 1.5f * dpi);
+    // The normal, so which way is "positive" is a thing on screen rather than a
+    // word to reason about.
+    ImVec2 originPx;
+    ImVec2 tipPx;
+    const f32 side = keepPositive ? 1.0f : -1.0f;
+    if (WorldToScreen(camera, frame.origin, &originPx) &&
+        WorldToScreen(camera, frame.origin + n * (radius * 0.5f * (shadeSides ? side : 1.0f)), &tipPx)) {
+        dl->AddLine(originPx, tipPx, IM_COL32(148, 186, 245, 220), 2.0f * dpi);
+        dl->AddCircleFilled(tipPx, 3.5f * dpi, IM_COL32(148, 186, 245, 235));
+    }
 }
 
 } // namespace whiteout::flakes::tools

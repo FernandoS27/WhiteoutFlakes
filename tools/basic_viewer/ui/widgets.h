@@ -55,4 +55,22 @@ inline constexpr ImU32 kWarnRed = IM_COL32(230, 90, 80, 255);
 /// the dialog that caused it.
 void ErrorText(const char* caption, const char* detail);
 
+// ---- The pointer's own words ----
+
+/// The vocabulary a tool uses beside the pointer. `kPointerWaiting` is the same
+/// cream a hovered element wears, which is not a coincidence: both mean "this is
+/// what you are pointing at".
+inline constexpr ImU32 kPointerWaiting = IM_COL32(255, 242, 170, 255);
+inline constexpr ImU32 kPointerQuiet = IM_COL32(226, 228, 236, 235);
+inline constexpr ImU32 kPointerRefused = IM_COL32(255, 115, 90, 255);
+inline constexpr ImU32 kPointerPlate = IM_COL32(18, 22, 28, 215);
+
+/// Words on a plate beside the pointer: what the tool in hand is waiting for.
+/// @p second, when given, is a quieter line under the first — what a right
+/// click would do.
+///
+/// Both workspaces draw it, because a tool that cannot say what the next click
+/// does is a tool nobody finds (EDIT_MODE_MODELLING_UX_DESIGN.md §7.7).
+void DrawPointerHint(ImDrawList* dl, const char* text, ImU32 colour, const char* second = nullptr);
+
 } // namespace whiteout::flakes::ui

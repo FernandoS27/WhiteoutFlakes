@@ -57,7 +57,9 @@ edit::MeshWheelState MeshWheel::State(const edit::EditSession& session) const {
                           ? !session.MeshPicks().Empty()
                           : !session.ElementPicks().EmptyAt(state.level);
     state.anyHidden = !ctx_.app.Documents().ActiveState().hiddenGeosets.empty();
-    state.previewing = session.HasLive();
+    // An armed press is a tool in flight too, so the ring says the same thing
+    // about it: starting another would settle this one.
+    state.previewing = session.HasLive() || elements_.ToolArmed();
     state.canMerge = panel_.CheckMerge().refusal == edit::MergeRefusal::None;
     state.mirrorFromPositive = session.ElementToolState().symmetryFromPositive;
     return state;
@@ -94,7 +96,7 @@ void MeshWheel::Build() {
         // cancels) and in a click mode (right click ends it, or commits a cut).
         // The wheel is last.
         const bool taken = io.WantCaptureMouse || ImGui::IsMouseDown(ImGuiMouseButton_Left) ||
-                           session->HasLive() || elements_.ClickModeArmed();
+                           session->HasLive() || elements_.ClickModeArmed() || elements_.ToolArmed();
         if ((taken || !WheelPopup::QuickRightClick()) && !harness)
             return;
         // The harness stands the ring where it was told, else on its pointer,

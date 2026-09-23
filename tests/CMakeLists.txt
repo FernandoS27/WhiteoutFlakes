@@ -753,6 +753,15 @@ set(WDX_ELEMENT_SOURCES
     "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/element_pick.cpp"
     "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/element_selection.cpp"
     "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/element_view.cpp")
+# Each tool's controls as data, the caddy's and the panel's one description
+# (EDIT_MODE_MODELLING_UX_DESIGN.md §11).
+wdx_add_test(tool_fields_test tool_fields_test.cpp
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/tool_fields.cpp")
+# What each tool asks for, step by step: the click order the node editor set
+# (EDIT_MODE_MODELLING_UX_DESIGN.md §2).
+wdx_add_test(mesh_steps_test mesh_steps_test.cpp
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/mesh_steps.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/tool_fields.cpp")
 wdx_add_test(element_pick_test element_pick_test.cpp ${WDX_ELEMENT_SOURCES})
 wdx_add_test(element_selection_test element_selection_test.cpp ${WDX_ELEMENT_SOURCES})
 # G26's journal, settling and commands (MV2): the session's gesture, the
@@ -787,7 +796,8 @@ foreach(_edit_test edit_session_test node_edit_test node_create_test node_remove
                    timeline_math_test anim_live_mesh_test extent_edits_test anim_track_test
                    mesh_edits_test mesh_pick_test skin_pick_test skin_view_test
                    skin_edits_test skin_pose_test skin_organic_test element_pick_test
-                   element_selection_test element_edits_test)
+                   element_selection_test element_edits_test tool_fields_test
+                   mesh_steps_test)
     target_include_directories(${_edit_test} PRIVATE
                                "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer"
                                "${WhiteoutFlakes_SOURCE_DIR}/tools/common"

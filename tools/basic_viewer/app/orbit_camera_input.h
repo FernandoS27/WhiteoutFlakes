@@ -51,10 +51,21 @@ public:
         editorCapture_ = on;
     }
 
+    /// A tool is reading the WHEEL this frame (EDIT_MODE_MODELLING_UX_DESIGN.md
+    /// §7.3): Connect's and Loop Cut's open previews take it as their segment
+    /// count, which is Blender's and is what a hand already on the mouse
+    /// expects. Published per frame like @ref SetEditorCapture, and only ever
+    /// while one of those two previews is up -- the zoom keeps the wheel
+    /// everywhere else.
+    void SetEditorScroll(bool on) {
+        editorScroll_ = on;
+    }
+
 private:
     renderer::RenderService& service_;
     const PlaybackController& playback_;
     bool editorCapture_ = false;
+    bool editorScroll_ = false;
     bool lmbDown_ = false;
     bool rmbDown_ = false;
     bool mmbDown_ = false;

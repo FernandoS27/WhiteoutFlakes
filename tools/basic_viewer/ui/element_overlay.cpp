@@ -18,6 +18,7 @@
 #include "ui/ui_context.h"
 #include "ui/ui_layout.h"
 #include "ui/ui_metrics.h"
+#include "ui/widgets.h"
 
 #include <whiteout/models/wem/geometry/modelling.h>
 
@@ -82,6 +83,75 @@ std::vector<u32> DrawnIds(const edit::DrawnMap& map, edit::MeshLevel level, cons
 
 } // namespace
 
+namespace {
+
+/// The tools whose steps the overlay drives (UX §2). It grows a phase at a
+/// time; every other tool keeps the path it had until it does.
+bool StepsDriven(edit::ToolId tool) {
+    switch (tool) {
+    case edit::ToolId::Extrude:
+    case edit::ToolId::ExtrudeBorder:
+    case edit::ToolId::Inset:
+    case edit::ToolId::Chamfer:
+    case edit::ToolId::Slice:
+    case edit::ToolId::Symmetrize:
+    case edit::ToolId::MakePlanar:
+    case edit::ToolId::Weld:
+    case edit::ToolId::Divide:
+    case edit::ToolId::ToPolygons:
+    case edit::ToolId::Detach:
+    case edit::ToolId::Bridge:
+        return true;
+    default:
+        return false;
+    }
+}
+
+/// Whether @p step is answered by pointing at something rather than by a
+/// distance, a count or a plane.
+bool IsPickStep(edit::MeshStep step) {
+    return step == edit::MeshStep::Target || step == edit::MeshStep::Second ||
+           step == edit::MeshStep::Chain;
+}
+
+/// The three that are a plane and a side (UX §5.1, §5.2).
+bool PlaneTool(edit::ToolId tool) {
+    return tool == edit::ToolId::Slice || tool == edit::ToolId::Symmetrize ||
+           tool == edit::ToolId::MakePlanar;
+}
+
+/// @p normal as a whole frame: `DrawPlane` and the gizmo want the normal in
+/// axis 2 and the quad's two directions across it.
+void SetPlaneNormal(edit::SelectionFrame& plane, const Vector3f& normal) {
+    plane.axis[2] = normal;
+    const Vector3f other = std::abs(normal.x) < 0.9f ? Vector3f{1, 0, 0} : Vector3f{0, 1, 0};
+    plane.axis[0] = cross(other, normal).normalized();
+    plane.axis[1] = cross(normal, plane.axis[0]).normalized();
+    plane.any = true;
+}
+
+/// The pointer met with the plane (@p origin, @p normal), in the document's
+/// space -- `PlanePointAt` generalised off the armed plane.
+bool RayMeetsPlane(const tools::CameraProjection& camera, ImVec2 px, const Matrix44f& toDoc,
+                   const Vector3f& origin, const Vector3f& normal, Vector3f* at) {
+    Vector3f from{0, 0, 0};
+    Vector3f along{0, 0, 1};
+    tools::ScreenToRay(camera, px, &from, &along);
+    const Vector3f eye = ::whiteout::transform_point(from, toDoc);
+    const Vector3f ahead = ::whiteout::transform_normal(along, toDoc);
+    const f32 slope = ahead.dot(normal);
+    if (std::abs(slope) < 1e-6f)
+        return false;
+    const f32 travel = (origin - eye).dot(normal) / slope;
+    if (travel <= 0.0f)
+        return false;
+    if (at)
+        *at = eye + ahead * travel;
+    return true;
+}
+
+} // namespace
+
 ElementOverlay::ElementOverlay(UiContext& ctx) : ctx_(ctx) {}
 
 edit::ElementViews& ElementOverlay::Views(edit::EditSession& session) {
@@ -100,6 +170,14 @@ void ElementOverlay::StandDown() {
     clickMode_ = ClickMode::None;
     clickElement_ = ~0u;
     previewPress_ = false;
+    StopSteps();
+    Disarm();
+    armedAxis_ = ~0u;
+    wantsScroll_ = false;
+    dissolveAsk_ = dissolveShow_ = edit::ToolId::None;
+    slideRail_ = false;
+    loopCutMesh_ = loopCutEdge_ = ~0u;
+    caddy_.Close();
     if (publishedActor_ != 0) {
         renderer::RenderService& service = ctx_.app.Service();
         service.ClearMeshElementFlags(publishedActor_,
@@ -148,6 +226,136 @@ void ElementOverlay::Build() {
         MakeShotLoop(*session);
     if (!shotLoop_ && shotMove_.stage != 0)
         RunShotMove(*session);
+    if (!shotLoop_ && shotDivide_ != 0) {
+        session->ElementToolState().divideSegments = shotDivide_;
+        shotDivide_ = 0;
+        Divide();
+    }
+    if (!shotLoop_ && shotWeld_ >= 0.0f) {
+        session->ElementToolState().weldThreshold = shotWeld_;
+        shotWeld_ = -1.0f;
+        Run(edit::ElementCommand::All);
+        Weld();
+    }
+    if (!shotLoop_ && shotSlice_) {
+        shotSlice_ = false;
+        Run(edit::ElementCommand::All);
+        Slice();
+    }
+    if (!shotLoop_ && shotMirror_ >= 0) {
+        session->ElementToolState().symmetryAxis = static_cast<u32>(shotMirror_);
+        shotMirror_ = -1;
+        Run(edit::ElementCommand::All);
+        Symmetrize();
+        // Off the origin, as an asymmetric model's own seam is: a plane the
+        // gizmo has not been asked to move proves nothing about one it has.
+        armedPlane_.origin = armedPlane_.origin + armedPlane_.axis[2] * (armedPlane_.radius * 0.08f);
+    }
+    if (!shotLoop_ && shotPlanar_ >= 0) {
+        session->ElementToolState().planarAxis = static_cast<u32>(shotPlanar_);
+        shotPlanar_ = -1;
+        Run(edit::ElementCommand::All);
+        MakePlanar();
+    }
+    if (!shotLoop_ && shotDissolve_ != edit::ToolId::None) {
+        const edit::ToolId tool = shotDissolve_;
+        shotDissolve_ = edit::ToolId::None;
+        Run(edit::ElementCommand::All);
+        // As the panel asks while the pointer is on the angle: the ask is
+        // published next frame, and the shot ticks more than once.
+        AskDissolvePreview(tool);
+        if (tool == edit::ToolId::ToPolygons)
+            ArmTool(edit::ToolId::ToPolygons);
+    }
+    if (!shotLoop_ && shotBridge_) {
+        // Two polygons of one mesh that share no vertex, which is what the
+        // Polygon form wants: the first, and the first that is clear of it.
+        shotBridge_ = false;
+        const edit::ElementScope scope = Scope(*session);
+        for (const u32 m : session->MeshPicks().Items()) {
+            const edit::PreparedMesh* view = scope.views.Of(m);
+            if (!view)
+                continue;
+            const wem::Mesh& mesh = view->View(session->Document().models[session->ModelIndex()], m);
+            if (!mesh.hasConnectivity())
+                continue;
+            const wem::geom::Topology& topology = mesh.topology();
+            const auto cornersOf = [&](u32 f) {
+                std::vector<u32> out;
+                for (const wem::geom::HalfedgeId h : topology.fh(wem::geom::FaceId(f)))
+                    out.push_back(topology.from(h).value());
+                return out;
+            };
+            // The FARTHEST such face, not the first: two faces a step apart have
+            // the face between them already joining their rims, and a band that
+            // would repeat its edges is refused (`PlanBridgeFaces`). A tunnel
+            // across the body has nothing in its way.
+            const std::vector<Vector3f>& at = view->cast.positions;
+            const auto centreOf = [&](const std::vector<u32>& loop) {
+                Vector3f sum{0, 0, 0};
+                for (const u32 v : loop)
+                    sum = sum + (v < at.size() ? at[v] : Vector3f{0, 0, 0});
+                return loop.empty() ? sum : sum * (1.0f / static_cast<f32>(loop.size()));
+            };
+            u32 first = ~0u;
+            u32 second = ~0u;
+            f32 farthest = -1.0f;
+            for (u32 f = 0; f < topology.faceCount(); ++f) {
+                if (topology.isDeleted(wem::geom::FaceId(f)))
+                    continue;
+                if (first == ~0u) {
+                    first = f;
+                    continue;
+                }
+                const std::vector<u32> mine = cornersOf(first);
+                const std::vector<u32> theirs = cornersOf(f);
+                if (mine.size() != theirs.size())
+                    continue;
+                bool shares = false;
+                for (const u32 v : theirs)
+                    shares = shares || std::find(mine.begin(), mine.end(), v) != mine.end();
+                if (shares)
+                    continue;
+                const f32 apart = (centreOf(theirs) - centreOf(mine)).length();
+                if (apart > farthest) {
+                    farthest = apart;
+                    second = f;
+                }
+            }
+            if (second == ~0u)
+                continue;
+            edit::ElementSelections& picks = session->ElementPicksToChange();
+            picks.ClearAt(edit::MeshLevel::Polygon);
+            edit::CombineElements(picks.Of(m), edit::MeshLevel::Polygon, edit::SelectCombine::Replace,
+                                  {first, second});
+            picks.primaryMesh = m;
+            break;
+        }
+        Bridge();
+    }
+    if (!shotLoop_ && shotArmCreate_ >= 0) {
+        const edit::PrimitiveKind kind = static_cast<edit::PrimitiveKind>(shotArmCreate_);
+        shotArmCreate_ = -1;
+        session->ElementToolState().primitiveTo = 0; // a mesh of its own
+        Primitive(kind);
+    }
+    if (!shotLoop_ && shotShell_ >= 0) {
+        const edit::PrimitiveKind kind = static_cast<edit::PrimitiveKind>(shotShell_);
+        shotShell_ = -1;
+        session->ElementToolState().primitiveTo = 1; // a shell in this mesh
+        // Armed, then applied: the picture is of a mesh that GAINED a shell, so
+        // the merge is what the shot proves and not only the box over it.
+        Primitive(kind);
+        Primitive(kind);
+    }
+    if (!shotLoop_ && shotConnect_ != 0) {
+        // The loop's edges joined, the slide left off centre so the grip on the
+        // rail is somewhere the picture can show it.
+        session->ElementToolState().connectSegments = shotConnect_;
+        shotConnect_ = 0;
+        Connect();
+        SetAmount(shotAmount_);
+    }
     if (!shotLoop_ && shotChamfer_) {
         // The loop's own edges, chamfered and left mid-amount.
         shotChamfer_ = false;
@@ -179,20 +387,53 @@ void ElementOverlay::Build() {
     ImDrawList* dl = ImGui::GetBackgroundDrawList();
     const edit::LiveGesture* live = session->Live();
     bool taken = false;
+    // Claimed per frame and only by `RunPreview`, so it falls away the moment
+    // the preview does: a claim that outlived its tool would be a camera that
+    // never zoomed again.
+    wantsScroll_ = false;
+    // The dissolve preview asked for on the LAST frame: the panel and the caddy
+    // both build after this, so an ask made there is shown here one frame on,
+    // which is a frame nobody can see (UX §7.5).
+    dissolveShow_ = dissolveAsk_;
+    dissolveAsk_ = edit::ToolId::None;
+    SyncDraft(*session);
     if (live && live->tool != edit::LiveTool::Move && !moving_) {
         RunPreview(dl, *session, blocked);
         taken = true;
+    } else if (stepping_) {
+        taken = RunPickStep(dl, *session, blocked);
+        // A plane tool's picture -- the plane, the cut line, the mirrored half --
+        // is the armed path's, and it is drawing what the step just placed.
+        if (armed_ != edit::ToolId::None)
+            RunArmed(dl, *session, blocked);
+    } else if (armed_ != edit::ToolId::None) {
+        taken = RunArmed(dl, *session, blocked);
     } else if (clickMode_ != ClickMode::None) {
         RunClickMode(dl, *session, blocked);
         taken = true;
     } else {
         taken = RunTransform(dl, *session, blocked || pressing_);
     }
+    // After the tool, so the lit edges sit over the cage rather than under it.
+    if (dissolveShow_ != edit::ToolId::None || armed_ == edit::ToolId::ToQuads ||
+        armed_ == edit::ToolId::ToPolygons)
+        DrawDissolveEdges(dl, *session,
+                          edit::DocumentToRender(actor->worldTransform, actor->worldScale,
+                                                 session->Document().space));
+    // One line for every tool, after the tool has drawn, so the words sit over
+    // the handle rather than under it. Nothing is said under a panel, and a
+    // headless capture has no pointer to say it beside.
+    if (!blocked && ImGui::IsMousePosValid())
+        DrawStepHint(dl);
     Interact(*session, blocked || (taken && !pressing_));
     wantsMouse_ = wantsMouse_ || taken;
-    if (moving_ && livePending_)
+    // EVERY live write, not only a move's: an amount is a live write too, and
+    // gating this on the gizmo's drag is what kept an open Extrude off the
+    // screen -- the arrow slid, the readout counted, the model stood still.
+    if (livePending_)
         livePending_ = !LiveWrite(*session);
     Publish(*session);
+    RunCaddy(*session);
 }
 
 std::vector<u8> ElementOverlay::OfferedAt(edit::EditSession& session) const {
@@ -581,8 +822,11 @@ void ElementOverlay::Publish(edit::EditSession& session) {
         for (const edit::DrawnMap& map : views.drawn[m])
             display.push_back({.geosetId = static_cast<i32>(map.geoset),
                                .cage = true,
+                               // A tool taking its own picks has to be able to
+                               // see what it is picking, whatever the level is.
                                .dots = level == edit::MeshLevel::Vertex ||
-                                       clickMode_ == ClickMode::EditTriangulation,
+                                       clickMode_ == ClickMode::EditTriangulation ||
+                                       HoverLevel(level) == edit::MeshLevel::Vertex,
                                // Turn picks a diagonal, so it has to see them (§3.4).
                                .diagonals = clickMode_ == ClickMode::Turn,
                                .xray = session.ElementToolState().through});
@@ -658,20 +902,23 @@ void ElementOverlay::Publish(edit::EditSession& session) {
         service.SetMeshHover(handle, hoverGeoset, core::MeshElementKind::Edge, hoverIds);
         return;
     }
+    // The kind the hover actually IS, which a tool taking its own picks can
+    // change without the level changing under it.
+    const edit::MeshLevel hoverLevel = HoverLevel(level);
     if (hovered_.Hit() && hovered_.mesh < views.drawn.size()) {
         const edit::PreparedMesh* view = views.Of(hovered_.mesh);
         std::vector<u32> elements;
         if (view)
-            elements = edit::ElementsOfPick(level, hovered_.element,
+            elements = edit::ElementsOfPick(hoverLevel, hovered_.element,
                                             view->View(session.Document().models[session.ModelIndex()], hovered_.mesh),
                                             view->points);
         for (const edit::DrawnMap& map : views.drawn[hovered_.mesh]) {
-            if (level == edit::MeshLevel::Polygon) {
+            if (hoverLevel == edit::MeshLevel::Polygon) {
                 if (std::find(map.faceOf.begin(), map.faceOf.end(), hovered_.element) == map.faceOf.end())
                     continue;
                 hoverIds = {hovered_.element};
             } else {
-                hoverIds = DrawnIds(map, level, elements);
+                hoverIds = DrawnIds(map, hoverLevel, elements);
             }
             if (!hoverIds.empty()) {
                 hoverGeoset = static_cast<i32>(map.geoset);
@@ -679,7 +926,7 @@ void ElementOverlay::Publish(edit::EditSession& session) {
             }
         }
     }
-    service.SetMeshHover(handle, hoverGeoset, KindOf(level), hoverIds);
+    service.SetMeshHover(handle, hoverGeoset, KindOf(hoverLevel), hoverIds);
 }
 
 void ElementOverlay::Run(edit::ElementCommand command) {
@@ -1022,21 +1269,35 @@ bool ElementOverlay::LiveWrite(edit::EditSession& session) {
     bool landed = true;
     const edit::ElementViews& views = Views(session);
     const wem::Model& model = session.Document().models[session.ModelIndex()];
-    for (const edit::MoveDrag::Part& part : drag_.parts) {
+    const auto write = [&](u32 mesh) {
         // Only through a map of the actor on screen: until a first edit's
         // rebuild lands, there is none, and nothing is written (§6.1).
-        if (part.mesh >= views.drawn.size() || views.drawn[part.mesh].empty()) {
+        if (mesh >= views.drawn.size() || views.drawn[mesh].empty()) {
             landed = false;
-            continue;
+            return;
         }
-        for (const edit::DrawnMap& map : views.drawn[part.mesh]) {
+        for (const edit::DrawnMap& map : views.drawn[mesh]) {
             if (map.geoset >= state.geosetElements.size())
                 continue;
-            const edit::LiveSpans spans = edit::FillLiveSpans(model.meshes[part.mesh], state.geosetElements[map.geoset]);
+            const edit::LiveSpans spans = edit::FillLiveSpans(model.meshes[mesh], state.geosetElements[map.geoset]);
             landed = app.Service().SetGeosetGeometry(actor->handle, static_cast<i32>(map.geoset), spans.positions,
                                                      spans.normals, spans.tangents, spans.uvs, spans.uvs1) &&
                      landed;
         }
+    };
+    // A move writes the meshes its drag holds. An AMOUNT writes the ones the
+    // gesture captured: `SetLiveAmount` places their vertices from the plan's
+    // own bases and moves nothing but the positions counter, so without this
+    // an extrude, an inset and a chamfer were on screen only as the shape the
+    // actor happened to be REBUILT at -- the amount the tool opened on. The
+    // preview then arrived in one jump, on Apply, which is the one moment a
+    // preview is of no use at all.
+    if (moving_) {
+        for (const edit::MoveDrag::Part& part : drag_.parts)
+            write(part.mesh);
+    } else if (const edit::LiveGesture* open = session.Live()) {
+        for (const edit::MeshGeometryEdit::Change& change : open->captured)
+            write(change.mesh);
     }
     return landed;
 }
@@ -1053,7 +1314,6 @@ void ElementOverlay::RunClickMode(ImDrawList* dl, edit::EditSession& session, bo
         // One click on a diagonal turns it (§3.4).
         const std::vector<edit::PickTarget> targets = Targets(session);
         hovered_ = blocked ? edit::ElementPick{} : edit::PickDiagonal(targets, PickViewAt(at));
-        dl->AddText(ImVec2(at.x + 16.0f, at.y + 16.0f), kMarquee, i18n::tr("edit.mesh.tool.hint.turn"));
         if (!blocked && ImGui::IsMouseClicked(ImGuiMouseButton_Left) && hovered_.Hit()) {
             refusal_ = nullptr;
             Show(edit::RunTurn(Scope(session), hovered_.mesh, hovered_.element));
@@ -1064,8 +1324,23 @@ void ElementOverlay::RunClickMode(ImDrawList* dl, edit::EditSession& session, bo
         // Two corners of one polygon (§3.4).
         const std::vector<edit::PickTarget> targets = Targets(session);
         hovered_ = blocked ? edit::ElementPick{} : edit::PickVertex(targets, PickViewAt(at));
-        dl->AddText(ImVec2(at.x + 16.0f, at.y + 16.0f), kMarquee,
-                    i18n::tr("edit.mesh.tool.hint.edit_triangulation"));
+        // The diagonal it would draw, from the corner already clicked: the
+        // same rubber band Target Weld has, for the same reason (UX §7.7).
+        if (clickElement_ != ~0u) {
+            const edit::PreparedMesh* view = Views(session).Of(clickMesh_);
+            const model::Actor* actor = ctx_.app.Playback().FocusActor();
+            if (view && actor && clickElement_ < view->points.pointCount) {
+                const Matrix44f toRender = edit::DocumentToRender(actor->worldTransform, actor->worldScale,
+                                                                  session.Document().space);
+                ImVec2 px;
+                if (tools::WorldToScreen(
+                        camera_,
+                        ::whiteout::transform_point(
+                            view->cast.positions[view->points.membersOf(clickElement_).front()], toRender),
+                        &px))
+                    dl->AddLine(px, at, kMarquee, 1.6f * ImGuiDpiScale());
+            }
+        }
         if (blocked || !ImGui::IsMouseClicked(ImGuiMouseButton_Left) || !hovered_.Hit())
             return;
         if (clickElement_ == ~0u) {
@@ -1085,12 +1360,43 @@ void ElementOverlay::RunClickMode(ImDrawList* dl, edit::EditSession& session, bo
         // One click splits the edge under the pointer where it was clicked.
         const std::vector<edit::PickTarget> targets = Targets(session);
         hovered_ = blocked ? edit::ElementPick{} : edit::PickEdge(targets, PickViewAt(at), false);
-        dl->AddText(ImVec2(at.x + 16.0f, at.y + 16.0f), kMarquee,
-                    i18n::tr("edit.mesh.tool.hint.insert_vertex"));
+        f32 t = 0.5f;
+        if (hovered_.Hit()) {
+            t = EdgeParameterAt(session, hovered_, at);
+            // The dot WHERE IT WILL SPLIT, and the middle snapped to: a click
+            // mode that draws only a line of text leaves the one number it is
+            // about -- where along the edge -- entirely to the imagination
+            // (UX §7.7).
+            const edit::PreparedMesh* view = Views(session).Of(hovered_.mesh);
+            const model::Actor* actor = ctx_.app.Playback().FocusActor();
+            if (view && actor && static_cast<usize>(hovered_.element) * 2 + 1 < view->cast.edgeVertex.size()) {
+                const Vector3f a = view->cast.positions[view->cast.edgeVertex[hovered_.element * 2]];
+                const Vector3f b = view->cast.positions[view->cast.edgeVertex[hovered_.element * 2 + 1]];
+                const Matrix44f toRender = edit::DocumentToRender(actor->worldTransform, actor->worldScale,
+                                                                  session.Document().space);
+                ImVec2 middlePx;
+                const bool middleOk = tools::WorldToScreen(
+                    camera_, ::whiteout::transform_point((a + b) * 0.5f, toRender), &middlePx);
+                const f32 dpi = ImGuiDpiScale();
+                // Within a few pixels of the middle, take the middle: it is the
+                // split anyone asking for one usually wants, and hitting 0.500
+                // by hand on a short edge is not a thing a mouse can do.
+                const bool snapped =
+                    middleOk && std::hypot(middlePx.x - at.x, middlePx.y - at.y) <= 7.0f * dpi;
+                if (snapped)
+                    t = 0.5f;
+                ImVec2 px;
+                if (tools::WorldToScreen(camera_, ::whiteout::transform_point(a + (b - a) * t, toRender),
+                                         &px)) {
+                    dl->AddCircleFilled(px, 4.0f * dpi, kMarquee);
+                    if (snapped)
+                        dl->AddCircle(px, 7.0f * dpi, kMarquee, 0, 1.5f * dpi);
+                }
+            }
+        }
         if (!blocked && ImGui::IsMouseClicked(ImGuiMouseButton_Left) && hovered_.Hit()) {
             refusal_ = nullptr;
-            Show(edit::RunInsertVertex(Scope(session), hovered_.mesh, hovered_.element,
-                                       EdgeParameterAt(session, hovered_, at)));
+            Show(edit::RunInsertVertex(Scope(session), hovered_.mesh, hovered_.element, t));
         }
         return;
     }
@@ -1108,11 +1414,14 @@ void ElementOverlay::RunClickMode(ImDrawList* dl, edit::EditSession& session, bo
                 ringed_ = ring.edges;
             }
         }
-        dl->AddText(ImVec2(at.x + 16.0f, at.y + 16.0f), kMarquee,
-                    i18n::tr("edit.mesh.tool.hint.loop_cut"));
         if (!blocked && ImGui::IsMouseClicked(ImGuiMouseButton_Left) && hovered_.Hit()) {
             refusal_ = nullptr;
-            Show(edit::BeginLoopCut(Scope(session), hovered_.mesh, hovered_.element));
+            HoldSlideRail(session, hovered_.mesh, hovered_.element);
+            loopCutMesh_ = hovered_.mesh;
+            loopCutEdge_ = hovered_.element;
+            wem::geom::ConnectParams params;
+            params.segments = std::max<u32>(1, session.ElementToolState().connectSegments);
+            Show(edit::BeginLoopCut(Scope(session), hovered_.mesh, hovered_.element, params));
             clickMode_ = ClickMode::None;
             ringed_.clear();
         }
@@ -1157,9 +1466,6 @@ void ElementOverlay::RunClickMode(ImDrawList* dl, edit::EditSession& session, bo
                 dl->AddLine(px, mouse, kMarquee, 1.6f);
         }
     }
-    const char* hint = level == edit::MeshLevel::Vertex ? "edit.mesh.tool.hint.target_weld"
-                                                        : "edit.mesh.tool.hint.target_weld_edge";
-    dl->AddText(ImVec2(mouse.x + 16.0f, mouse.y + 16.0f), kMarquee, i18n::tr(hint));
     if (blocked || !ImGui::IsMouseClicked(ImGuiMouseButton_Left) || !hovered_.Hit())
         return;
     if (clickElement_ == ~0u) {
@@ -1177,18 +1483,190 @@ void ElementOverlay::RunClickMode(ImDrawList* dl, edit::EditSession& session, bo
     clickElement_ = ~0u;
 }
 
+void ElementOverlay::HoldSlideRail(edit::EditSession& session, u32 mesh, u32 edge) {
+    // The edge in DOCUMENT space, not as an index: Connect and Loop Cut both
+    // renumber the view they were read from (§7.2), so an index kept across the
+    // start would point at something else by the time the handle asked.
+    slideRail_ = false;
+    const edit::PreparedMesh* view = Views(session).Of(mesh);
+    if (!view || static_cast<usize>(edge) * 2 + 1 >= view->cast.edgeVertex.size())
+        return;
+    const u32 a = view->cast.edgeVertex[static_cast<usize>(edge) * 2];
+    const u32 b = view->cast.edgeVertex[static_cast<usize>(edge) * 2 + 1];
+    if (a >= view->cast.positions.size() || b >= view->cast.positions.size())
+        return;
+    slideFrom_ = view->cast.positions[a];
+    slideTo_ = view->cast.positions[b];
+    slideRail_ = (slideTo_ - slideFrom_).length() > 1e-9f;
+}
+
+void ElementOverlay::HoldSlideRailFromSelection(edit::EditSession& session) {
+    // Connect is started with the edges already picked, so the rail is one of
+    // them: the loop crosses every selected edge alike, and the first is as
+    // good a place to read the slide against as any.
+    slideRail_ = false;
+    for (const u32 m : edit::SelectedMeshes(Scope(session), edit::MeshLevel::Edge)) {
+        const edit::ElementSelection* picks = session.ElementPicks().Find(m);
+        if (!picks || picks->edges.Empty())
+            continue;
+        HoldSlideRail(session, m, picks->edges.Items().front());
+        if (slideRail_)
+            return;
+    }
+}
+
+bool ElementOverlay::RunAmountHandle(ImDrawList* dl, edit::EditSession& session, bool blocked) {
+    // The tool's own handle, at the geometry (UX §1.1, §4). Before this, the
+    // whole of an open Extrude on screen was one line of grey text beside the
+    // pointer: which way it went, how far it had gone and what the plan allowed
+    // were all in the panel.
+    const model::Actor* actor = ctx_.app.Playback().FocusActor();
+    const edit::LiveGesture* open = session.Live();
+    if (!actor || !open)
+        return false;
+    const Matrix44f toDoc =
+        edit::DocumentToRender(actor->worldTransform, actor->worldScale, session.Document().space);
+    // Connect's and Loop Cut's amount is a SHARE of an edge, not a length, so
+    // their handle rides the edge itself rather than standing off a frame
+    // (§3.14: -1 and +1 are its ends, 0 its middle).
+    if (open->tool == edit::LiveTool::Connect || open->tool == edit::LiveTool::LoopCut) {
+        const auto [low, high] = edit::LiveAmountRange(session);
+        if (!slideRail_ || !(high > low) || low < -1e9f || high > 1e9f)
+            return false;
+        tools::HandleOptions slide;
+        slide.owner = tools::GizmoOwner::Elements;
+        slide.dpiScale = ImGuiDpiScale();
+        slide.inputEnabled = !blocked;
+        slide.shape = tools::HandleShape::Slide;
+        slide.origin = ::whiteout::transform_point(slideFrom_, toDoc);
+        slide.second = ::whiteout::transform_point(slideTo_, toDoc);
+        slide.low = 0.0f;
+        slide.high = 1.0f;
+        slide.value = (open->amount - low) / (high - low);
+        char share[48];
+        std::snprintf(share, sizeof(share), "%+.2f", open->amount);
+        slide.readout = share;
+        const tools::HandleResult r = tools::DrawHandle(dl, camera_, slide);
+        if (r.changed)
+            SetAmount(low + r.value * (high - low));
+        return r.hovered || r.dragging;
+    }
+    // The selection's own frame, so the third axis is the mean normal (§5.3).
+    const edit::SelectionFrame frame = edit::FrameOfSelection(Scope(session), open->level, true);
+    if (!frame.any)
+        return false;
+
+    tools::HandleOptions h;
+    h.owner = tools::GizmoOwner::Elements;
+    h.dpiScale = ImGuiDpiScale();
+    h.inputEnabled = !blocked;
+    switch (open->tool) {
+    case edit::LiveTool::Extrude:
+    case edit::LiveTool::ExtrudeBorder:
+        // Where the faces go: one arrow on the mean normal, whatever the type.
+        // An arrow per polygon would be a thicket on a 200-face selection, and
+        // the preview itself is what shows By Polygon splitting them (UX §7.1).
+        h.shape = tools::HandleShape::Arrow;
+        h.direction = frame.axis[2];
+        break;
+    case edit::LiveTool::Chamfer:
+        // Off the edge, in the surface: axis[0] is the longest selected edge,
+        // so axis[1] is across it and still on the face (UX §6).
+        h.shape = tools::HandleShape::Arrow;
+        h.direction = frame.axis[1];
+        break;
+    case edit::LiveTool::Inset:
+        // No direction, only a distance inward, so the handle is the rim: a
+        // ring that shrinks as the inset grows (UX §7.2).
+        h.shape = tools::HandleShape::Ring;
+        h.direction = frame.axis[2];
+        break;
+    // Answered above: their amount is a share of an edge, not a length.
+    case edit::LiveTool::Connect:
+    case edit::LiveTool::LoopCut:
+    case edit::LiveTool::ToQuads:
+    case edit::LiveTool::Cut:
+    case edit::LiveTool::Move:
+        return false;
+    }
+
+    // Into render space, which is where the camera and the widget both are. The
+    // amount is in the document's units, so it is scaled across and back.
+    const Matrix44f& toRender = toDoc;
+    const Vector3f mapped = ::whiteout::transform_normal(h.direction, toRender);
+    const f32 scale = mapped.length();
+    if (!(scale > 1e-9f))
+        return false;
+    h.origin = ::whiteout::transform_point(frame.origin, toRender);
+    h.direction = mapped * (1.0f / scale);
+    h.radius = frame.radius * scale;
+
+    const auto [low, high] = edit::LiveAmountRange(session);
+    const bool bounded = low > -1e9f && high < 1e9f && high > low;
+    // Inset grows INWARD, so its ring shrinks as the amount rises: the handle
+    // carries the negated value, and the range turned around with it.
+    const bool inward = open->tool == edit::LiveTool::Inset;
+    const f32 sign = inward ? -1.0f : 1.0f;
+    h.value = open->amount * scale * sign;
+    if (bounded) {
+        h.low = (inward ? -high : low) * scale;
+        h.high = (inward ? -low : high) * scale;
+    }
+    // The grid snap, Ctrl inverting it, as every other drag in the editor.
+    const edit::TransformOptions& opts = session.Gizmo();
+    if (opts.snapTranslate != ImGui::GetIO().KeyCtrl)
+        h.snap = std::max(opts.translateStep, 0.001f) * scale;
+
+    // The number at the handle, in the document's units: the same value the
+    // caddy's field shows, so the two cannot read differently.
+    char readout[48];
+    std::snprintf(readout, sizeof(readout), "%+.2f", open->amount);
+    h.readout = readout;
+
+    const tools::HandleResult r = tools::DrawHandle(dl, camera_, h);
+    if (r.changed)
+        SetAmount(r.value * sign / scale);
+    return r.hovered || r.dragging;
+}
+
 void ElementOverlay::RunPreview(ImDrawList* dl, edit::EditSession& session, bool blocked) {
-    (void)session;
     const ImGuiIO& io = ImGui::GetIO();
     const ImVec2 mouse = io.MousePos;
-    dl->AddText(ImVec2(mouse.x + 16.0f, mouse.y + 16.0f), kMarquee, i18n::tr("edit.mesh.hint.preview"));
+    // The handle is drawn first and answers first: a press that landed on it is
+    // its drag, and the free drag behind it must not also take the frame.
+    const bool onHandle = RunAmountHandle(dl, session, blocked);
+    // Connect and Loop Cut take the WHEEL as their segment count while they are
+    // open (UX §7.3): a small integer, and the hand is already on the mouse.
+    // The camera's zoom stands down for exactly as long as one of them is up,
+    // and keeps the wheel everywhere else.
+    {
+        const edit::LiveGesture* open = session.Live();
+        wantsScroll_ = open && (open->tool == edit::LiveTool::Connect ||
+                                open->tool == edit::LiveTool::LoopCut);
+        if (wantsScroll_ && !blocked && io.MouseWheel != 0.0f) {
+            edit::ElementTools& tools = session.ElementToolState();
+            const i32 next = std::clamp(static_cast<i32>(tools.connectSegments) +
+                                            (io.MouseWheel > 0.0f ? 1 : -1),
+                                        1, 8);
+            if (static_cast<u32>(next) != tools.connectSegments) {
+                tools.connectSegments = static_cast<u32>(next);
+                ReplanLive();
+            }
+        }
+    }
     if (!blocked && ImGui::IsMouseClicked(ImGuiMouseButton_Right)) {
+        // The contract: a right click takes the LAST STEP back, so a tool the
+        // overlay drives comes back to its target and asks again rather than
+        // being put down outright (UX §2).
+        const bool driven = StepsDriven(draft_.tool);
         CancelGesture();
+        if (driven && edit::Back(draft_) == edit::MeshBack::Step)
+            stepping_ = true;
         return;
     }
     // A click without a drag applies the preview and is consumed: it selects
     // nothing, since Apply renumbers what its hit was taken against.
-    if (!blocked && ImGui::IsMouseClicked(ImGuiMouseButton_Left))
+    if (!blocked && !onHandle && ImGui::IsMouseClicked(ImGuiMouseButton_Left))
         previewPress_ = true;
     // A drag sets the amount instead, upwards for more, a pixel at a time at
     // the selection's own depth (§5.4 step 2). Only a tool with an amount has
@@ -1207,8 +1685,1306 @@ void ElementOverlay::RunPreview(ImDrawList* dl, edit::EditSession& session, bool
     if (previewPress_ && ImGui::IsMouseReleased(ImGuiMouseButton_Left)) {
         previewPress_ = false;
         amountDragging_ = false;
-        if (io.MouseDragMaxDistanceSqr[ImGuiMouseButton_Left] < ui::kMarqueeThreshold * ui::kMarqueeThreshold)
+        // Letting go ENDS THE DRAG AND NOTHING ELSE: the amount stays where it
+        // was let go and the preview stands there, so the number can be typed,
+        // the type changed, the handle picked up again -- and Apply is what
+        // commits. Applying on release made the caddy unreachable: the gesture
+        // was over before the hand could arrive, and its Apply, its Height and
+        // its Type were controls for a tool that had already run.
+    }
+}
+
+// ---- The caddy (EDIT_MODE_MODELLING_UX_DESIGN.md §3) ---------------------------
+
+// ---- Armed presses: the plane tools (EDIT_MODE_MODELLING_UX_DESIGN.md §5) ------
+//
+// Slice, Symmetrize and Make Planar each read a plane out of `ElementTools` and
+// ran at once, with no plane anywhere on screen (UX §1.2). Armed instead, they
+// put the plane where it will cut, the caddy beside it, and run on Apply.
+
+namespace {
+
+/// @p frame with @p axis turned into its NORMAL, which is where `DrawPlane` and
+/// the gizmo both expect it: the quad lies on the other two.
+edit::SelectionFrame PlaneAbout(const edit::SelectionFrame& frame, u32 axis) {
+    edit::SelectionFrame plane = frame;
+    const u32 a = std::min<u32>(axis, 2);
+    plane.axis[2] = frame.axis[a];
+    plane.axis[0] = frame.axis[(a + 1) % 3];
+    plane.axis[1] = frame.axis[(a + 2) % 3];
+    return plane;
+}
+
+} // namespace
+
+bool ElementOverlay::HaveTarget(const edit::EditSession& session) const {
+    const edit::MeshLevel level = session.Level();
+    // A whole-mesh tool runs over every offered mesh, so its first step is
+    // always answered; there is nothing to point at up there anyway.
+    if (level == edit::MeshLevel::Mesh)
+        return true;
+    return session.ElementPicks().CountAt(level).first > 0;
+}
+
+edit::MeshLevel ElementOverlay::HoverLevel(edit::MeshLevel level) const {
+    if (draft_.tool == edit::ToolId::None || edit::Done(draft_))
+        return level;
+    switch (edit::PickOf(draft_.tool, edit::StepAt(draft_), draft_.level)) {
+    case edit::PickKind::Vertex:
+        return edit::MeshLevel::Vertex;
+    case edit::PickKind::Edge:
+    case edit::PickKind::Ring:
+        return edit::MeshLevel::Edge;
+    case edit::PickKind::Border:
+        return edit::MeshLevel::Border;
+    case edit::PickKind::Polygon:
+        return edit::MeshLevel::Polygon;
+    // A cut takes a vertex if there is one under the pointer and an edge
+    // otherwise, and the pick does not say which it was: telling them apart
+    // needs a kind on `ElementPick`, which is S5's to add.
+    case edit::PickKind::VertexOrEdge:
+    case edit::PickKind::Diagonal:
+    case edit::PickKind::None:
+        break;
+    }
+    return level;
+}
+
+void ElementOverlay::SyncDraft(edit::EditSession& session) {
+    // A tool waiting for a pick of its own IS the tool in hand: nothing else is
+    // running yet, so there is nothing to derive it from. A level change under
+    // it puts it down, because its steps were chosen for the old one.
+    if (stepping_) {
+        if (draft_.tool == edit::ToolId::None || draft_.level != session.Level())
+            StopSteps();
+        return;
+    }
+    // Which tool is actually in hand. A preview outranks an armed tool, which
+    // outranks a click mode, because that is the order `Build` runs them in.
+    const edit::LiveGesture* live = session.Live();
+    edit::ToolId running = edit::ToolId::None;
+    if (live && live->tool != edit::LiveTool::Move)
+        running = edit::ToolOf(live->tool);
+    else if (armed_ != edit::ToolId::None)
+        running = armed_;
+    else
+        switch (clickMode_) {
+        case ClickMode::TargetWeld:
+            running = edit::ToolId::TargetWeld;
+            break;
+        case ClickMode::Turn:
+            running = edit::ToolId::Turn;
+            break;
+        case ClickMode::EditTriangulation:
+            running = edit::ToolId::EditTriangulation;
+            break;
+        case ClickMode::InsertVertex:
+            running = edit::ToolId::InsertVertex;
+            break;
+        case ClickMode::LoopCut:
+            running = edit::ToolId::LoopCut;
+            break;
+        case ClickMode::Cut:
+            running = edit::ToolId::Cut;
+            break;
+        case ClickMode::None:
+            break;
+        }
+    if (running == edit::ToolId::None) {
+        draft_ = {};
+        return;
+    }
+    if (draft_.tool != running || draft_.level != session.Level())
+        draft_ = edit::BeginDraft(running, session.Level(), HaveTarget(session));
+
+    // Each old shape keeps its own progress, so read it into the draft rather
+    // than have two notions of which step is open. From S3 this turns round --
+    // the draft leads and the tool follows it.
+    if (live && live->tool != edit::LiveTool::Move)
+        while (!edit::Done(draft_) && edit::StepAt(draft_) == edit::MeshStep::Target)
+            edit::Advance(draft_);
+    if (clickElement_ != ~0u &&
+        (clickMode_ == ClickMode::TargetWeld || clickMode_ == ClickMode::EditTriangulation) &&
+        edit::StepAt(draft_) == edit::MeshStep::Target)
+        edit::Advance(draft_);
+    draft_.chaining = clickMode_ == ClickMode::Cut && cutting_;
+}
+
+void ElementOverlay::DrawStepHint(ImDrawList* dl) const {
+    (void)dl;
+    if (draft_.tool == edit::ToolId::None || edit::Done(draft_))
+        return;
+    // On the FOREGROUND list, above the caddy. The caddy opens beside the
+    // selection and the pointer is usually right there, so on the overlay's own
+    // list the one line telling you what to click was drawn underneath the box
+    // -- and the box is the thing you can move.
+    ui::DrawPointerHint(ImGui::GetForegroundDrawList(), i18n::tr(edit::StepKey(draft_)),
+                        ui::kPointerWaiting, i18n::tr(edit::RightClickKey(draft_)));
+}
+
+void ElementOverlay::StartToolById(edit::ToolId tool) {
+    switch (tool) {
+    case edit::ToolId::Extrude:
+    case edit::ToolId::ExtrudeBorder:
+        Extrude();
+        break;
+    case edit::ToolId::Inset:
+        Inset();
+        break;
+    case edit::ToolId::Chamfer:
+        Chamfer();
+        break;
+    case edit::ToolId::Weld:
+        Weld();
+        break;
+    case edit::ToolId::TargetWeld:
+        ArmTargetWeld();
+        break;
+    case edit::ToolId::Connect:
+        Connect();
+        break;
+    case edit::ToolId::LoopCut:
+        ArmLoopCut();
+        break;
+    case edit::ToolId::InsertVertex:
+        ArmInsertVertex();
+        break;
+    case edit::ToolId::Divide:
+        Divide();
+        break;
+    case edit::ToolId::Cut:
+        ArmCut();
+        break;
+    case edit::ToolId::Turn:
+        ArmTurn();
+        break;
+    case edit::ToolId::EditTriangulation:
+        ArmEditTriangulation();
+        break;
+    case edit::ToolId::Slice:
+        Slice();
+        break;
+    case edit::ToolId::Symmetrize:
+        Symmetrize();
+        break;
+    case edit::ToolId::MakePlanar:
+        MakePlanar();
+        break;
+    case edit::ToolId::ToQuads:
+        ToQuads();
+        break;
+    case edit::ToolId::ToPolygons:
+        ToPolygons();
+        break;
+    case edit::ToolId::Retriangulate:
+        Retriangulate();
+        break;
+    case edit::ToolId::Triangulate:
+        Triangulate();
+        break;
+    case edit::ToolId::Detach:
+        DetachToNewMesh();
+        break;
+    case edit::ToolId::Duplicate:
+        Duplicate();
+        break;
+    case edit::ToolId::Bridge:
+        Bridge();
+        break;
+    case edit::ToolId::Primitive:
+        Primitive(armedKind_);
+        break;
+    case edit::ToolId::Cap:
+        Cap();
+        break;
+    case edit::ToolId::Flip:
+        Flip();
+        break;
+    case edit::ToolId::Delete:
+        Delete();
+        break;
+    case edit::ToolId::Collapse:
+        Collapse();
+        break;
+    case edit::ToolId::Remove:
+        Remove();
+        break;
+    case edit::ToolId::CreatePolygon:
+        CreatePolygon();
+        break;
+    case edit::ToolId::Hard:
+        Sharpen(true);
+        break;
+    case edit::ToolId::Soft:
+        Sharpen(false);
+        break;
+    case edit::ToolId::None:
+    case edit::ToolId::Count:
+        break;
+    }
+}
+
+void ElementOverlay::StopSteps() {
+    stepping_ = false;
+    draft_ = {};
+    hovered_ = {};
+}
+
+void ElementOverlay::StartTool(edit::ToolId tool) {
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    if (!session)
+        return;
+    // Starting a tool is a start like any other, so it settles what was open.
+    session->Settle();
+    refusal_ = nullptr;
+    const edit::MeshLevel level = session->Level();
+    if (!edit::RunsAt(tool, level)) {
+        StopSteps();
+        return;
+    }
+    // A plane is placed in the viewport, and the overlay does not run at the
+    // Mesh level (§4.2) -- so up there these three stay the presses they have
+    // always been, over every mesh on offer.
+    if (PlaneTool(tool)) {
+        const bool fitted = tool == edit::ToolId::MakePlanar &&
+                            session->ElementToolState().planarAxis >= 3;
+        ArmTool(tool); // the plane, its preview and the caddy
+        // Best fit answers both plane steps by itself: only the kernel knows
+        // where the fitted plane is, and it is already drawn there.
+        if (level == edit::MeshLevel::Mesh || fitted) {
+            if (fitted)
+                ApplyArmed();
+            return;
+        }
+        draft_ = edit::BeginDraft(tool, level, HaveTarget(*session));
+        stepping_ = true;
+        return;
+    }
+    draft_ = edit::BeginDraft(tool, level, HaveTarget(*session));
+    // Bridge joins TWO loops, so a selection that already holds both answers
+    // its second step as well -- which is how it has always been pressed.
+    if (!edit::Done(draft_) && edit::StepAt(draft_) == edit::MeshStep::Second &&
+        session->ElementPicks().CountAt(level).first >= 2)
+        edit::Advance(draft_);
+    // With nothing selected the tool asks for what it works on rather than
+    // refusing with "Select something first" (UX §1.2).
+    if (!edit::Done(draft_) && IsPickStep(edit::StepAt(draft_))) {
+        stepping_ = true;
+        return;
+    }
+    stepping_ = false;
+    if (edit::Done(draft_)) {
+        const edit::ToolId settled = draft_.tool;
+        StopSteps();
+        RunFinishedTool(*session, settled);
+        return;
+    }
+    BeginDraftTool(*session, draft_.tool, draft_.level);
+}
+
+bool ElementOverlay::SelectPick(edit::EditSession& session, const edit::ElementPick& pick,
+                                edit::MeshLevel level, bool add) {
+    const edit::PreparedMesh* view = pick.Hit() ? Views(session).Of(pick.mesh) : nullptr;
+    if (!view)
+        return false;
+    const wem::Model& model = session.Document().models[session.ModelIndex()];
+    const std::vector<u32> elements =
+        edit::ElementsOfPick(level, pick.element, view->View(model, pick.mesh), view->points);
+    // Exactly what a plain click does: the level emptied everywhere once, then
+    // this mesh's share added (§4.3). A second pick keeps the first, which is
+    // what a Shift-click does and what a bridge between two loops needs.
+    edit::ElementSelections& picks = session.ElementPicksToChange();
+    if (!add)
+        picks.ClearAt(level);
+    if (!edit::CombineElements(picks.Of(pick.mesh), level,
+                               add ? edit::SelectCombine::Add
+                                   : edit::PerMeshCombine(edit::SelectCombine::Replace),
+                               elements))
+        return false;
+    picks.primaryMesh = pick.mesh;
+    picks.primaryElement = elements.empty() ? wem::kInvalidIndex : elements.front();
+    return true;
+}
+
+bool ElementOverlay::BeginDraftTool(edit::EditSession& session, edit::ToolId tool,
+                                    edit::MeshLevel level) {
+    refusal_ = nullptr;
+    const edit::ElementTools& tools = session.ElementToolState();
+    switch (tool) {
+    case edit::ToolId::Extrude:
+        return Show(edit::BeginExtrude(Scope(session), level, edit::ExtrudeTypeOf(tools)));
+    case edit::ToolId::ExtrudeBorder:
+        return Show(edit::BeginExtrudeBorder(Scope(session), level));
+    case edit::ToolId::Inset:
+        return Show(edit::BeginInset(Scope(session), level, edit::InsetTypeOf(tools)));
+    case edit::ToolId::Chamfer:
+        return Show(edit::BeginChamfer(Scope(session), level));
+    // These wear a ring, a row of ticks or a caddy rather than a gesture, and
+    // the armed path is what draws them. The target step is what they were
+    // missing, not a new way of running.
+    case edit::ToolId::Weld:
+    case edit::ToolId::Divide:
+    case edit::ToolId::ToPolygons:
+    case edit::ToolId::Detach:
+        ArmTool(tool);
+        return true;
+    default:
+        return false;
+    }
+}
+
+void ElementOverlay::RunFinishedTool(edit::EditSession& session, edit::ToolId tool) {
+    (void)session;
+    switch (tool) {
+    case edit::ToolId::Detach:
+        ArmTool(tool);
+        break;
+    case edit::ToolId::Bridge:
+        refusal_ = nullptr;
+        Show(edit::RunBridge(Scope(session), session.Level()));
+        break;
+    default:
+        break;
+    }
+}
+
+bool ElementOverlay::AimPlaneStep(edit::EditSession& session, edit::MeshStep step, bool blocked) {
+    const model::Actor* actor = ctx_.app.Playback().FocusActor();
+    if (blocked || !actor || !ImGui::IsMousePosValid())
+        return false;
+    const Matrix44f toRender = edit::DocumentToRender(actor->worldTransform, actor->worldScale,
+                                                      session.Document().space);
+    const Matrix44f toDoc = Matrix44f::inverse(toRender);
+    Vector3f ahead = ::whiteout::transform_normal(camera_.forward, toDoc);
+    Vector3f up = ::whiteout::transform_normal(camera_.up, toDoc);
+    if (ahead.length_squared() < 1e-12f || up.length_squared() < 1e-12f)
+        return false;
+    ahead = ahead.normalized();
+    up = up.normalized();
+    const ImVec2 px = ImGui::GetIO().MousePos;
+    Vector3f at;
+
+    if (step == edit::MeshStep::Where) {
+        // The first point of the cut, taken on the screen's own plane through
+        // wherever the plane stands now. Its depth hardly matters: the plane the
+        // Aim step builds runs along the view, so it passes through the pointer
+        // whatever depth this lands at.
+        if (!RayMeetsPlane(camera_, px, toDoc, armedPlane_.origin, ahead, &at))
+            return false;
+        armedPlane_.origin = at;
+        // Edge-on to the view until it is aimed, so the picture is a line
+        // through the pointer rather than a slab across the screen.
+        const Vector3f normal = cross(ahead, up);
+        if (normal.length_squared() > 1e-12f)
+            SetPlaneNormal(armedPlane_, normal.normalized());
+        return true;
+    }
+    // Aim: the plane holds the fixed point, the view direction, and the line
+    // from that point to the pointer -- which is the cut drawn on the surface.
+    if (!RayMeetsPlane(camera_, px, toDoc, armedPlane_.origin, ahead, &at))
+        return false;
+    const Vector3f along = at - armedPlane_.origin;
+    if (along.length_squared() < 1e-10f)
+        return false;
+    const Vector3f normal = cross(ahead, along.normalized());
+    if (normal.length_squared() < 1e-12f)
+        return false;
+    SetPlaneNormal(armedPlane_, normal.normalized());
+    return true;
+}
+
+void ElementOverlay::FinishDraft(edit::EditSession& session) {
+    // The plane tools read `armedPlane_`, which is exactly what the two steps
+    // have been placing, so Apply is the one the gizmo has always used.
+    if (PlaneTool(draft_.tool)) {
+        ApplyArmed();
+        StopSteps();
+        Disarm();
+        return;
+    }
+    // Everything else whose only step was its target: the tool is run now that
+    // it has one. The draft goes first, because running is allowed to start
+    // something of its own.
+    const edit::ToolId tool = draft_.tool;
+    StopSteps();
+    RunFinishedTool(session, tool);
+}
+
+void ElementOverlay::CloseStep(edit::EditSession& session) {
+    if (edit::Advance(draft_)) {
+        FinishDraft(session);
+        return;
+    }
+    switch (edit::StepAt(draft_)) {
+    case edit::MeshStep::Amount:
+    case edit::MeshStep::Segments:
+    case edit::MeshStep::Slide:
+        // The gesture is the step from here: its handle, its caddy and
+        // `RunPreview` are what run it.
+        stepping_ = false;
+        BeginDraftTool(session, draft_.tool, draft_.level);
+        break;
+    default:
+        break; // another pick, or the plane's second half
+    }
+}
+
+bool ElementOverlay::RunPickStep(ImDrawList* dl, edit::EditSession& session, bool blocked) {
+    (void)dl;
+    const edit::MeshLevel level = draft_.level;
+    const edit::PickKind kind = edit::PickOf(draft_.tool, edit::StepAt(draft_), level);
+
+    // A right CLICK takes the step back, and with nothing to take back it puts
+    // the tool down. A right DRAG is the orbit and must not cost anything.
+    if (!blocked && ImGui::IsMouseReleased(ImGuiMouseButton_Right) &&
+        ImGui::GetIO().MouseDragMaxDistanceSqr[ImGuiMouseButton_Right] <=
+            ui::kMarqueeThreshold * ui::kMarqueeThreshold) {
+        if (edit::Back(draft_) == edit::MeshBack::Tool) {
+            StopSteps();
+            Disarm();
+        }
+        return true;
+    }
+
+    // A plane step is answered by where the pointer is, not by what is under it.
+    const edit::MeshStep step = edit::StepAt(draft_);
+    if (step == edit::MeshStep::Where || step == edit::MeshStep::Aim) {
+        hovered_ = {};
+        const bool aimed = AimPlaneStep(session, step, blocked);
+        if (aimed && !blocked && ImGui::IsMouseClicked(ImGuiMouseButton_Left))
+            CloseStep(session);
+        return true;
+    }
+
+    hovered_ = {};
+    if (!blocked && ImGui::IsMousePosValid()) {
+        const std::vector<edit::PickTarget> targets = Targets(session);
+        const edit::PickView pick = PickViewAt(ImGui::GetIO().MousePos);
+        switch (kind) {
+        case edit::PickKind::Vertex:
+            hovered_ = edit::PickVertex(targets, pick);
+            break;
+        case edit::PickKind::Edge:
+            hovered_ = edit::PickEdge(targets, pick, false);
+            break;
+        case edit::PickKind::Border:
+            hovered_ = edit::PickEdge(targets, pick, true);
+            break;
+        case edit::PickKind::Polygon:
+            hovered_ = edit::PickPolygon(targets, pick);
+            break;
+        default:
+            break;
+        }
+    }
+    // The left click closes the step, and the step it opens is the tool's own.
+    if (!blocked && ImGui::IsMouseClicked(ImGuiMouseButton_Left) && hovered_.Hit() &&
+        SelectPick(session, hovered_, level, step == edit::MeshStep::Second)) {
+        if (step == edit::MeshStep::Second) {
+            draft_.second = hovered_.element;
+        } else {
+            draft_.mesh = hovered_.mesh;
+            draft_.first = hovered_.element;
+        }
+        CloseStep(session);
+    }
+    // The pointer belongs to the tool while it waits, so the click that answers
+    // a step does not also start a marquee behind it.
+    return true;
+}
+
+void ElementOverlay::ArmTool(edit::ToolId tool) {
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    if (!session)
+        return;
+    // Arming is a start like any other, so it settles what was open (§5.4).
+    session->Settle();
+    clickMode_ = ClickMode::None;
+    refusal_ = nullptr;
+    // The same button twice is Apply. A hand that does not want to reach for the
+    // box presses the key again, and a tool that ignored that would be a tool
+    // that got slower the moment it got a plane.
+    if (armed_ == tool) {
+        ApplyArmed();
+        return;
+    }
+    armed_ = tool;
+    const edit::ElementTools& tools = session->ElementToolState();
+    const edit::MeshLevel level = session->Level();
+    const edit::ElementScope scope = level == edit::MeshLevel::Mesh ? MeshLevelScope(*session) : Scope(*session);
+    const edit::SelectionFrame frame = edit::FrameOfSelection(scope, level, false);
+    armedPlane_ = frame;
+    armedPlane_.any = true;
+    // Where each one's plane actually stands, which is not the same question
+    // for the three of them.
+    switch (tool) {
+    case edit::ToolId::Slice:
+        // Free: `SliceParams` carries an origin and a normal, so the gizmo can
+        // put it anywhere. The axis field is where it STARTS.
+        armedPlane_ = PlaneAbout(frame, tools.sliceAxis);
+        if (!frame.any)
+            armedPlane_.origin = Vector3f{0, 0, 0};
+        break;
+    case edit::ToolId::Symmetrize:
+        // Through the model's origin, which is where a mirrored model's own
+        // plane is; the gizmo moves it from there, and `SymmetrizeParams` now
+        // carries wherever it ends up.
+        armedPlane_ = PlaneAbout(edit::SelectionFrame{}, tools.symmetryAxis);
+        armedPlane_.origin = Vector3f{0, 0, 0};
+        armedPlane_.radius = frame.radius > 0.0f ? frame.radius * 1.5f : 0.0f;
+        // `PlaneAbout` copies the frame it is given, and the empty frame it is
+        // given here says `any` is false -- which is how Symmetrize came to draw
+        // no plane at all, for as long as it has had one.
+        armedPlane_.any = true;
+        break;
+    case edit::ToolId::MakePlanar:
+        // Through the selection's own centre, about an axis -- or, for Best fit,
+        // the plane `FitPlane` finds, which is the same call the kernel makes,
+        // so the plane drawn is the plane flattened onto.
+        armedPlane_ = PlaneAbout(frame, tools.planarAxis);
+        armedPlane_.any = frame.any;
+        if (tools.planarAxis >= 3) {
+            const std::vector<Vector3f> points = edit::SelectedPointPositions(scope, level);
+            Vector3f origin = frame.origin;
+            Vector3f normal{0, 0, 1};
+            if (wem::geom::FitPlane(points, &origin, &normal)) {
+                armedPlane_.origin = origin;
+                armedPlane_.axis[2] = normal;
+                // Two directions across it, for the quad `DrawPlane` draws.
+                const Vector3f other = std::abs(normal.x) < 0.9f ? Vector3f{1, 0, 0} : Vector3f{0, 1, 0};
+                armedPlane_.axis[0] = cross(other, normal).normalized();
+                armedPlane_.axis[1] = cross(normal, armedPlane_.axis[0]).normalized();
+            } else {
+                armedPlane_.any = false; // a line or a point fits no plane
+            }
+        }
+        break;
+    case edit::ToolId::Weld:
+        // No plane: its picture is a ring at every point it measures from.
+        break;
+    case edit::ToolId::Primitive:
+        // Where the shape will be made, which is where the gizmo stands
+        // (§3.16), or the origin with nothing selected.
+        armedPlane_.origin = frame.any ? frame.origin : Vector3f{0, 0, 0};
+        armedPlane_.any = true;
+        break;
+    case edit::ToolId::Divide:
+    case edit::ToolId::ToPolygons:
+    case edit::ToolId::Detach:
+        // Their picture is the ticks, or nothing at all: the caddy is what
+        // they were missing (UX §1.3).
+        break;
+    default:
+        break;
+    }
+    if (armedPlane_.radius <= 0.0f)
+        armedPlane_.radius = frame.radius > 0.0f ? frame.radius : 1.0f;
+    armedAxis_ = tool == edit::ToolId::Slice        ? tools.sliceAxis
+                 : tool == edit::ToolId::Symmetrize ? tools.symmetryAxis
+                 : tool == edit::ToolId::MakePlanar ? tools.planarAxis
+                                                    : 0u;
+    // The element overlay stands down at the Mesh level -- it has no views
+    // there (§4.2) -- so nothing of this would survive to the next frame: no
+    // plane, no box, no caddy. At that level these stay the presses they have
+    // always been, and their controls stay the panel's own sections, which is
+    // where a whole-mesh tool's controls have always lived. Everything above
+    // still ran, so Apply has the plane and the place it needs.
+    if (level == edit::MeshLevel::Mesh)
+        ApplyArmed();
+}
+
+void ElementOverlay::Disarm() {
+    if (armed_ != edit::ToolId::None)
+        tools::ResetGizmo(tools::GizmoOwner::Elements);
+    armed_ = edit::ToolId::None;
+    armedPlane_ = {};
+    creating_ = false;
+}
+
+void ElementOverlay::ApplyArmed() {
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    const edit::ToolId tool = armed_;
+    if (!session || tool == edit::ToolId::None)
+        return;
+    refusal_ = nullptr;
+    const edit::ElementTools& tools = session->ElementToolState();
+    const edit::MeshLevel level = session->Level();
+    const edit::ElementScope scope = level == edit::MeshLevel::Mesh ? MeshLevelScope(*session) : Scope(*session);
+    switch (tool) {
+    case edit::ToolId::Slice: {
+        wem::geom::SliceParams params;
+        // The plane as it now stands, which is where the cut line has been
+        // drawn: the picture and the edit are the same plane.
+        params.origin = armedPlane_.origin;
+        params.normal = armedPlane_.axis[2];
+        params.mode = tools.sliceMode == 1   ? wem::geom::SliceMode::Split
+                      : tools.sliceMode == 2 ? wem::geom::SliceMode::Remove
+                                             : wem::geom::SliceMode::Cut;
+        params.keepPositive = tools.sliceKeepPositive;
+        Show(edit::RunSlice(scope, level, params));
+        break;
+    }
+    case edit::ToolId::Symmetrize:
+        // The plane as it now stands, which is the one the mirrored half was
+        // drawn about: the picture and the edit are the same plane. At the Mesh
+        // level nothing placed it, so the axis form is what runs.
+        Show(edit::RunSymmetrize(scope, level, tools.symmetryAxis, tools.symmetryFromPositive,
+                                 armedPlane_.origin,
+                                 level == edit::MeshLevel::Mesh ? Vector3f{0, 0, 0} : armedPlane_.axis[2]));
+        break;
+    case edit::ToolId::MakePlanar:
+        Show(edit::RunMakePlanar(scope, level, tools.planarAxis, armedPlane_.origin,
+                                 level == edit::MeshLevel::Mesh || !armedPlane_.any
+                                     ? Vector3f{0, 0, 0}
+                                     : armedPlane_.axis[2]));
+        break;
+    case edit::ToolId::Weld:
+        WeldNow();
+        break;
+    case edit::ToolId::Divide:
+        Show(edit::RunDivide(scope, level, std::max<u32>(2, tools.divideSegments)));
+        break;
+    case edit::ToolId::ToPolygons:
+        Show(edit::RunToPolygons(scope, level, edit::DissolveParamsOf(tools)));
+        break;
+    case edit::ToolId::Detach:
+        Show(edit::RunDetach(scope, level, static_cast<edit::DetachTo>(std::min<u32>(tools.detachTo, 2))));
+        break;
+    case edit::ToolId::Primitive: {
+        wem::geom::PrimitiveParams params;
+        params.size = tools.primitiveSize;
+        params.sides = std::max<u32>(3, tools.primitiveSides);
+        params.segments = std::max<u32>(1, tools.primitiveSegments);
+        // A shell wants a mesh to go into, which the Mesh level has not got.
+        const edit::PrimitiveTo to = level != edit::MeshLevel::Mesh && tools.primitiveTo == 1
+                                         ? edit::PrimitiveTo::Shell
+                                         : edit::PrimitiveTo::NewMesh;
+        Show(edit::RunPrimitive(scope, armedKind_, params, armedPlane_.origin, to));
+        break;
+    }
+    default:
+        break;
+    }
+    Disarm();
+}
+
+void ElementOverlay::DrawDivideTicks(ImDrawList* dl, edit::EditSession& session,
+                                     const Matrix44f& toRender) {
+    // Where the cuts land, on the edges they land on (UX §6). A count in a
+    // panel says how many; this says where, which is the question.
+    const edit::ElementScope scope = Scope(session);
+    const u32 parts = std::max<u32>(2, session.ElementToolState().divideSegments);
+    const f32 dpi = ImGuiDpiScale();
+    usize drawn = 0;
+    constexpr usize kMostEdges = 400;
+    for (const u32 m : edit::SelectedMeshes(scope, edit::MeshLevel::Edge)) {
+        const edit::PreparedMesh* view = scope.views.Of(m);
+        const edit::ElementSelection* picks = session.ElementPicks().Find(m);
+        if (!view || !picks)
+            continue;
+        for (const u32 e : picks->edges.Items()) {
+            if (drawn++ >= kMostEdges)
+                return;
+            if (static_cast<usize>(e) * 2 + 1 >= view->cast.edgeVertex.size())
+                continue;
+            const Vector3f a = view->cast.positions[view->cast.edgeVertex[e * 2]];
+            const Vector3f b = view->cast.positions[view->cast.edgeVertex[e * 2 + 1]];
+            for (u32 i = 1; i < parts; ++i) {
+                const f32 t = static_cast<f32>(i) / static_cast<f32>(parts);
+                ImVec2 px;
+                if (tools::WorldToScreen(camera_, ::whiteout::transform_point(a + (b - a) * t, toRender), &px))
+                    dl->AddCircleFilled(px, 3.0f * dpi, kMarquee);
+            }
+        }
+    }
+}
+
+bool ElementOverlay::PlanePointAt(ImVec2 px, const Matrix44f& toRender, Vector3f* at) const {
+    // The pointer as a ray, met with the armed plane, and the meeting brought
+    // back into the document's space -- the space every tool's numbers are in.
+    Vector3f from{0, 0, 0};
+    Vector3f along{0, 0, 1};
+    tools::ScreenToRay(camera_, px, &from, &along);
+    const Matrix44f toDoc = Matrix44f::inverse(toRender);
+    const Vector3f eye = ::whiteout::transform_point(from, toDoc);
+    const Vector3f ahead = ::whiteout::transform_normal(along, toDoc);
+    const Vector3f normal = armedPlane_.axis[2];
+    const f32 slope = ahead.dot(normal);
+    if (std::abs(slope) < 1e-6f)
+        return false; // looking down the plane's own edge
+    const f32 travel = (armedPlane_.origin - eye).dot(normal) / slope;
+    if (travel <= 0.0f)
+        return false; // behind the eye
+    if (at)
+        *at = eye + ahead * travel;
+    return true;
+}
+
+bool ElementOverlay::RunCreateDrag(edit::EditSession& session, bool blocked, const Matrix44f& toRender) {
+    // Press on the plane, drag out the base, release (UX §7.6). The middle of
+    // the drag is where the shape goes and its reach is the two base extents,
+    // so the wireframe under the pointer is the shape that will be made and not
+    // a guess at it. The height is the caddy's, because a drag has two axes.
+    edit::ElementTools& tools = session.ElementToolState();
+    Vector3f at{0, 0, 0};
+    if (!creating_) {
+        if (blocked || !ImGui::IsMouseClicked(ImGuiMouseButton_Left) ||
+            !PlanePointAt(ImGui::GetIO().MousePos, toRender, &at))
+            return false;
+        createFrom_ = at;
+        creating_ = true;
+        return true;
+    }
+    if (!ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
+        creating_ = false;
+        return true; // the release is the drag's, not a selection's
+    }
+    if (!PlanePointAt(ImGui::GetIO().MousePos, toRender, &at))
+        return true;
+    // In the plane's own axes, so a drag on a turned plane lays the base out on
+    // that plane rather than on the world's.
+    const Vector3f span = at - createFrom_;
+    const f32 across = span.dot(armedPlane_.axis[0]);
+    const f32 along = span.dot(armedPlane_.axis[1]);
+    armedPlane_.origin = createFrom_ + armedPlane_.axis[0] * (across * 0.5f) +
+                         armedPlane_.axis[1] * (along * 0.5f);
+    tools.primitiveSize = {std::max(std::abs(across) * 0.5f, 0.01f),
+                           std::max(std::abs(along) * 0.5f, 0.01f), tools.primitiveSize.z};
+    return true;
+}
+
+void ElementOverlay::DrawMirrorPreview(ImDrawList* dl, edit::EditSession& session,
+                                       const Matrix44f& toRender) {
+    // The mirrored half, before it is made: the source side's edges reflected in
+    // the plane as it now stands (UX §5.2). Edges and not faces, because a line
+    // is what reads over a surface, and the source side is the side the plane's
+    // normal points at, which is what `PlanSymmetrize` keeps.
+    const edit::MeshLevel level = session.Level();
+    const edit::ElementScope scope = level == edit::MeshLevel::Mesh ? MeshLevelScope(session) : Scope(session);
+    const Vector3f normal = armedPlane_.axis[2];
+    const Vector3f origin = armedPlane_.origin;
+    const bool positive = session.ElementToolState().symmetryFromPositive;
+    const Vector3f facing = positive ? normal : normal * -1.0f;
+    constexpr ImU32 kMirror = IM_COL32(126, 214, 168, 200);
+    const f32 dpi = ImGuiDpiScale();
+    usize drawn = 0;
+    constexpr usize kMostEdges = 3000;
+    const auto reflect = [&](const Vector3f& p) { return p - facing * (2.0f * (p - origin).dot(facing)); };
+    for (const u32 m : edit::TopologyMeshes(scope, level)) {
+        const edit::PreparedMesh* view = scope.views.Of(m);
+        if (!view)
+            continue;
+        const std::vector<Vector3f>& at = view->cast.positions;
+        const std::vector<u32>& ends = view->cast.edgeVertex;
+        for (usize e = 0; e + 1 < ends.size(); e += 2) {
+            if (drawn >= kMostEdges)
+                return;
+            if (ends[e] >= at.size() || ends[e + 1] >= at.size())
+                continue;
+            const Vector3f a = at[ends[e]];
+            const Vector3f b = at[ends[e + 1]];
+            // Only what is being copied: an edge on the far side is going away,
+            // and drawing its reflection would be drawing the half that stays.
+            if ((a - origin).dot(facing) < 0.0f || (b - origin).dot(facing) < 0.0f)
+                continue;
+            ImVec2 first;
+            ImVec2 second;
+            if (tools::WorldToScreen(camera_, ::whiteout::transform_point(reflect(a), toRender), &first) &&
+                tools::WorldToScreen(camera_, ::whiteout::transform_point(reflect(b), toRender), &second)) {
+                dl->AddLine(first, second, kMirror, 1.0f * dpi);
+                ++drawn;
+            }
+        }
+    }
+}
+
+void ElementOverlay::DrawPlanarPreview(ImDrawList* dl, edit::EditSession& session,
+                                       const Matrix44f& toRender) {
+    // Where each selected point lands, and the way it travels to get there (UX
+    // §5.2): the whole question Make Planar is asked is "how far will this
+    // move?", and a plane on its own does not answer it.
+    const edit::MeshLevel level = session.Level();
+    const edit::ElementScope scope = Scope(session);
+    const std::vector<Vector3f> points = edit::SelectedPointPositions(scope, level);
+    const Vector3f normal = armedPlane_.axis[2];
+    const Vector3f origin = armedPlane_.origin;
+    constexpr ImU32 kLands = IM_COL32(126, 214, 168, 235);
+    constexpr ImU32 kTravel = IM_COL32(126, 214, 168, 120);
+    const f32 dpi = ImGuiDpiScale();
+    usize drawn = 0;
+    constexpr usize kMostPoints = 3000;
+    for (const Vector3f& p : points) {
+        if (drawn++ >= kMostPoints)
+            return;
+        const Vector3f onto = p - normal * (p - origin).dot(normal);
+        ImVec2 was;
+        ImVec2 will;
+        if (!tools::WorldToScreen(camera_, ::whiteout::transform_point(p, toRender), &was) ||
+            !tools::WorldToScreen(camera_, ::whiteout::transform_point(onto, toRender), &will))
+            continue;
+        dl->AddLine(was, will, kTravel, 1.0f * dpi);
+        dl->AddCircleFilled(will, 2.5f * dpi, kLands);
+    }
+}
+
+void ElementOverlay::DrawDissolveEdges(ImDrawList* dl, edit::EditSession& session,
+                                       const Matrix44f& toRender) {
+    // The edges the join would take away, lit where they are (UX §7.5). The
+    // plan that counts them already knows which, and the copy it planned on is
+    // the view -- so these numbers index the very positions drawn here.
+    const edit::ToolId tool = dissolveShow_ != edit::ToolId::None ? dissolveShow_ : armed_;
+    if (tool != edit::ToolId::ToQuads && tool != edit::ToolId::ToPolygons)
+        return;
+    // While a join is open its result is on screen, and the edges it took are
+    // not there to light.
+    if (session.HasLive())
+        return;
+    const edit::JoinCount counts = tool == edit::ToolId::ToQuads ? JoinCounts() : DissolveCounts();
+    constexpr ImU32 kGoing = IM_COL32(255, 138, 128, 235);
+    const f32 dpi = ImGuiDpiScale();
+    const edit::ElementViews& views = Views(session);
+    usize drawn = 0;
+    constexpr usize kMostEdges = 6000;
+    for (const edit::JoinCount::MeshEdges& mesh : counts.going) {
+        const edit::PreparedMesh* view = views.Of(mesh.mesh);
+        if (!view)
+            continue;
+        const std::vector<Vector3f>& at = view->cast.positions;
+        const std::vector<u32>& ends = view->cast.edgeVertex;
+        for (const u32 e : mesh.edges) {
+            if (drawn++ >= kMostEdges)
+                return;
+            if (static_cast<usize>(e) * 2 + 1 >= ends.size())
+                continue;
+            ImVec2 first;
+            ImVec2 second;
+            if (tools::WorldToScreen(camera_, ::whiteout::transform_point(at[ends[e * 2]], toRender), &first) &&
+                tools::WorldToScreen(camera_, ::whiteout::transform_point(at[ends[e * 2 + 1]], toRender),
+                                     &second))
+                dl->AddLine(first, second, kGoing, 2.0f * dpi);
+        }
+    }
+}
+
+void ElementOverlay::DrawPrimitiveBox(ImDrawList* dl, const Matrix44f& toRender) {
+    // What Create will make, at the size it will make it: every
+    // `PrimitiveParams::size` is a HALF-extent (each shape spans -size to
+    // +size), so the wireframe is the shape's own reach and not a guess at it.
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    if (!session)
+        return;
+    const Vector3f size = session->ElementToolState().primitiveSize;
+    // What each shape reads of it (§3.16): a box and a plane take all three, a
+    // plane's z being nothing at all; a cylinder and a cone take x as the radius
+    // and z as the half-height; a sphere takes x for everything. So the box is
+    // the box round the shape rather than round the three numbers.
+    const bool round = armedKind_ == edit::PrimitiveKind::Cylinder ||
+                       armedKind_ == edit::PrimitiveKind::Cone ||
+                       armedKind_ == edit::PrimitiveKind::Sphere;
+    const bool ball = armedKind_ == edit::PrimitiveKind::Sphere;
+    const bool flat = armedKind_ == edit::PrimitiveKind::Plane;
+    const Vector3f reach{std::max(size.x, 0.01f), std::max(round ? size.x : size.y, 0.01f),
+                         flat ? 0.0f : std::max(ball ? size.x : size.z, 0.01f)};
+    const Vector3f at = armedPlane_.origin;
+    ImVec2 px[8];
+    bool ok = true;
+    for (i32 i = 0; i < 8 && ok; ++i) {
+        const Vector3f corner{at.x + ((i & 1) ? reach.x : -reach.x),
+                              at.y + ((i & 2) ? reach.y : -reach.y),
+                              at.z + ((i & 4) ? reach.z : -reach.z)};
+        ok = tools::WorldToScreen(camera_, ::whiteout::transform_point(corner, toRender), &px[i]);
+    }
+    if (!ok)
+        return;
+    constexpr ImU32 kBox = IM_COL32(148, 186, 245, 220);
+    const f32 dpi = ImGuiDpiScale();
+    // The twelve edges of a cube, as the corner bits give them: a pair differs
+    // in exactly one bit.
+    for (i32 i = 0; i < 8; ++i)
+        for (i32 bit = 1; bit <= 4; bit <<= 1)
+            if ((i & bit) == 0)
+                dl->AddLine(px[i], px[i | bit], kBox, 1.5f * dpi);
+}
+
+bool ElementOverlay::RunWeldRing(ImDrawList* dl, edit::EditSession& session, bool blocked) {
+    // The threshold is a distance in the model's own units, so draw the
+    // distance (UX §5.3): a ring at every point it measures from, and one at
+    // the middle to drag. Before this it was a number in a panel and the only
+    // way to learn what it meant was to press Weld and read the vertex count.
+    const model::Actor* actor = ctx_.app.Playback().FocusActor();
+    if (!actor)
+        return false;
+    const edit::MeshLevel level = session.Level();
+    const edit::ElementScope scope = Scope(session);
+    const edit::SelectionFrame frame = edit::FrameOfSelection(scope, level, false);
+    if (!frame.any)
+        return false;
+    edit::ElementTools& tools = session.ElementToolState();
+
+    const Matrix44f toRender =
+        edit::DocumentToRender(actor->worldTransform, actor->worldScale, session.Document().space);
+    const Vector3f mapped = ::whiteout::transform_normal(Vector3f{0, 0, 1}, toRender);
+    const f32 scale = mapped.length();
+    if (!(scale > 1e-9f))
+        return false;
+
+    // The count, kept until the selection, the document or the threshold moves.
+    if (weldSerial_ != session.SelectionSerial() || weldGeneration_ != session.Generation() ||
+        weldFor_ != tools.weldThreshold) {
+        weldSerial_ = session.SelectionSerial();
+        weldGeneration_ = session.Generation();
+        weldFor_ = tools.weldThreshold;
+        weldCount_ = edit::CountWeld(scope, level, tools.weldThreshold);
+    }
+    // Zero means each mesh's own default, so the ring is drawn at what the
+    // press would actually use rather than at nothing.
+    const f32 radius = std::max(weldCount_.used, 0.0f) * scale;
+
+    // Every point it measures from, thin, so the ring at the middle is not a
+    // claim about one vertex. Capped: a thousand circles is a smear, not a
+    // picture.
+    constexpr usize kMostRings = 160;
+    const std::vector<Vector3f> points = edit::SelectedPointPositions(scope, level);
+    const f32 dpi = ImGuiDpiScale();
+    constexpr ImU32 kFaint = IM_COL32(226, 232, 244, 90);
+    for (usize i = 0; i < points.size() && i < kMostRings; ++i) {
+        ImVec2 centre;
+        ImVec2 edge;
+        const Vector3f at = ::whiteout::transform_point(points[i], toRender);
+        if (!tools::WorldToScreen(camera_, at, &centre))
+            continue;
+        // The radius measured on screen rather than assumed: a ring drawn at a
+        // fixed pixel size would be a picture of a threshold nobody set.
+        if (!tools::WorldToScreen(camera_, at + Vector3f{radius, 0, 0}, &edge))
+            continue;
+        const f32 px = std::hypot(edge.x - centre.x, edge.y - centre.y);
+        if (px >= 1.5f)
+            dl->AddCircle(centre, px, kFaint, 0, 1.0f * dpi);
+        else
+            dl->AddCircleFilled(centre, 1.5f * dpi, kFaint);
+    }
+
+    tools::HandleOptions h;
+    h.owner = tools::GizmoOwner::Elements;
+    h.dpiScale = dpi;
+    h.inputEnabled = !blocked;
+    h.shape = tools::HandleShape::Ring;
+    h.origin = ::whiteout::transform_point(frame.origin, toRender);
+    // Facing the eye, because a threshold has no plane of its own: it is a
+    // sphere, and the ring is the circle of it the user can grab.
+    h.direction = camera_.forward;
+    h.radius = 0.0f;
+    h.value = radius;
+    h.low = 0.0f;
+    h.high = std::max(frame.radius * 4.0f, radius * 4.0f) * scale;
+    char readout[64];
+    std::snprintf(readout, sizeof(readout), "%.3f", weldCount_.used);
+    h.readout = readout;
+    const tools::HandleResult r = tools::DrawHandle(dl, camera_, h);
+    if (r.changed)
+        tools.weldThreshold = std::max(r.value / scale, 0.0f);
+    return r.hovered || r.dragging;
+}
+
+bool ElementOverlay::RunArmed(ImDrawList* dl, edit::EditSession& session, bool blocked) {
+    const model::Actor* actor = ctx_.app.Playback().FocusActor();
+    if (!actor || armed_ == edit::ToolId::None)
+        return false;
+    // A right click drops it, as it cancels an open preview (§5.4): the same
+    // button means the same thing whichever kind of tool is in flight, and the
+    // wheel stands down while one is.
+    if (!blocked && !stepping_ && ImGui::IsMouseClicked(ImGuiMouseButton_Right)) {
+        Disarm();
+        return true;
+    }
+    if (armed_ == edit::ToolId::Weld)
+        return RunWeldRing(dl, session, blocked);
+    if (armed_ == edit::ToolId::Divide || armed_ == edit::ToolId::Primitive) {
+        const Matrix44f toRender =
+            edit::DocumentToRender(actor->worldTransform, actor->worldScale, session.Document().space);
+        if (armed_ == edit::ToolId::Divide) {
+            DrawDivideTicks(dl, session, toRender);
+            return false;
+        }
+        // Drag it out first, then draw what the drag has made of it (UX §7.6).
+        const bool dragging = RunCreateDrag(session, blocked, toRender);
+        DrawPrimitiveBox(dl, toRender);
+        return dragging;
+    }
+    // To Polygons has its edges lit by `DrawDissolveEdges`, which runs for the
+    // panel's hover too; Detach has nothing of its own to draw, and what both
+    // were missing is the box, which `RunCaddy` puts up for any armed tool.
+    if (armed_ == edit::ToolId::ToPolygons || armed_ == edit::ToolId::Detach)
+        return false;
+    const edit::ElementTools& tools = session.ElementToolState();
+    // A choice in the caddy moves the plane: picking Y is asking to see the Y
+    // plane, not to be told about it.
+    const u32 axis = armed_ == edit::ToolId::Slice        ? tools.sliceAxis
+                     : armed_ == edit::ToolId::Symmetrize ? tools.symmetryAxis
+                                                          : tools.planarAxis;
+    if (axis != armedAxis_) {
+        const edit::ToolId tool = armed_;
+        armed_ = edit::ToolId::None; // so ArmTool re-places rather than applying
+        ArmTool(tool);
+        armedAxis_ = axis;
+    }
+    if (!armedPlane_.any)
+        return false;
+
+    const Matrix44f toRender =
+        edit::DocumentToRender(actor->worldTransform, actor->worldScale, session.Document().space);
+    tools::GizmoFrame g;
+    g.origin = ::whiteout::transform_point(armedPlane_.origin, toRender);
+    f32 scale = 1.0f;
+    for (i32 a = 0; a < 3; ++a) {
+        const Vector3f mapped = ::whiteout::transform_normal(armedPlane_.axis[a], toRender);
+        const f32 length = mapped.length();
+        if (a == 2)
+            scale = length;
+        g.axis[a] = length > 1e-9f ? mapped * (1.0f / length) : g.axis[a];
+    }
+    const f32 radius = std::max(armedPlane_.radius, 1e-3f) * std::max(scale, 1e-6f);
+
+    // The plane itself, and which half a Remove -- or a Symmetrize -- keeps.
+    const bool shades = (armed_ == edit::ToolId::Slice && tools.sliceMode == 2) ||
+                        armed_ == edit::ToolId::Symmetrize;
+    const bool keeps = armed_ == edit::ToolId::Symmetrize ? tools.symmetryFromPositive
+                                                          : tools.sliceKeepPositive;
+    tools::DrawPlane(dl, camera_, g, radius, ImGuiDpiScale(), shades, keeps);
+    // What each one will do with it, drawn where it will happen.
+    if (armed_ == edit::ToolId::Slice)
+        DrawCutLine(dl, session, toRender);
+    else if (armed_ == edit::ToolId::Symmetrize)
+        DrawMirrorPreview(dl, session, toRender);
+    else if (armed_ == edit::ToolId::MakePlanar)
+        DrawPlanarPreview(dl, session, toRender);
+
+    // All three planes are placed the same way: the same gizmo, the same delta,
+    // the same plane read back by the same Apply. At the Mesh level there is no
+    // overlay to place one in, so those stay presses (§4.2).
+    // While the steps are placing it, the pointer turns the plane and the gizmo
+    // stands down: two things moving one plane from the same drag is one too
+    // many. It comes back the moment the tool is applied.
+    if (stepping_)
+        return true;
+    tools::GizmoOptions options;
+    options.owner = tools::GizmoOwner::Elements;
+    options.mode = session.Gizmo().tool == edit::TransformTool::Rotate ? tools::GizmoMode::Rotate
+                                                                       : tools::GizmoMode::Move;
+    options.pixelRadius = ui::kGizmoRadius * 0.75f;
+    options.dpiScale = ImGuiDpiScale();
+    options.inputEnabled = !blocked;
+    const tools::GizmoResult result = tools::DrawGizmo(dl, camera_, g, options);
+    if (result.changed || result.began) {
+        // The delta is in render space: back into the document's, and applied to
+        // the plane it was grabbed from rather than accumulated, because the
+        // gizmo hands back the TOTAL since `began`.
+        const Matrix44f toDoc = Matrix44f::inverse(toRender);
+        const Matrix44f delta = toRender * result.delta * toDoc;
+        if (result.began)
+            planeAtGrab_ = armedPlane_;
+        armedPlane_.origin = ::whiteout::transform_point(planeAtGrab_.origin, delta);
+        for (i32 a = 0; a < 3; ++a) {
+            const Vector3f moved = ::whiteout::transform_normal(planeAtGrab_.axis[a], delta);
+            if (moved.length() > 1e-9f)
+                armedPlane_.axis[a] = moved.normalized();
+        }
+    }
+    return result.hovered || result.dragging;
+}
+
+void ElementOverlay::DrawCutLine(ImDrawList* dl, edit::EditSession& session, const Matrix44f& toRender) {
+    // Where the plane meets the surface, face by face: the cut before it is
+    // made (UX §5.1). Two crossings per face is the ordinary case, and a face
+    // the plane misses contributes none.
+    const edit::MeshLevel level = session.Level();
+    const edit::ElementScope scope = level == edit::MeshLevel::Mesh ? MeshLevelScope(session) : Scope(session);
+    const Vector3f normal = armedPlane_.axis[2];
+    const f32 offset = normal.dot(armedPlane_.origin);
+    constexpr ImU32 kCut = IM_COL32(255, 214, 92, 235);
+    const f32 dpi = ImGuiDpiScale();
+    for (const u32 m : edit::TopologyMeshes(scope, level)) {
+        const edit::PreparedMesh* view = scope.views.Of(m);
+        if (!view)
+            continue;
+        const wem::Mesh& mesh = view->View(session.Document().models[session.ModelIndex()], m);
+        if (!mesh.hasConnectivity())
+            continue;
+        // At the Polygon level Slice cuts the SELECTED faces (§3.14), so the
+        // line is drawn across those and no others: a line over a face the cut
+        // will not reach is a picture of an edit that is not going to happen.
+        const edit::ElementSelection* picks =
+            level == edit::MeshLevel::Polygon ? session.ElementPicks().Find(m) : nullptr;
+        const wem::geom::Topology& topology = mesh.topology();
+        const std::vector<Vector3f>& at = view->cast.positions;
+        for (u32 f = 0; f < topology.faceCount(); ++f) {
+            if (topology.isDeleted(wem::geom::FaceId(f)))
+                continue;
+            if (picks && !picks->polygons.Contains(f))
+                continue;
+            ImVec2 ends[2];
+            u32 found = 0;
+            for (const wem::geom::HalfedgeId h : topology.fh(wem::geom::FaceId(f))) {
+                if (found == 2)
+                    break;
+                const u32 a = topology.from(h).value();
+                const u32 b = topology.to(h).value();
+                if (a >= at.size() || b >= at.size())
+                    continue;
+                const f32 da = normal.dot(at[a]) - offset;
+                const f32 db = normal.dot(at[b]) - offset;
+                if ((da > 0.0f) == (db > 0.0f) || std::abs(da - db) < 1e-12f)
+                    continue;
+                const f32 t = da / (da - db);
+                const Vector3f cut = at[a] + (at[b] - at[a]) * t;
+                if (tools::WorldToScreen(camera_, ::whiteout::transform_point(cut, toRender), &ends[found]))
+                    ++found;
+            }
+            if (found == 2)
+                dl->AddLine(ends[0], ends[1], kCut, 1.6f * dpi);
+        }
+    }
+}
+
+void ElementOverlay::RunCaddy(edit::EditSession& session) {
+    // It belongs to the open gesture, so it needs no opening and no closing of
+    // its own: it appears with the tool and goes with it, whether the ribbon,
+    // a key or the wheel started it. That is the whole of UX §1.3's fix -- no
+    // call site had to learn about it.
+    const edit::LiveGesture* open = session.Live();
+    // An open gesture, else a press waiting with its plane up (§5). Both are a
+    // tool in flight with something to set, which is all the box needs to know.
+    const edit::ToolId tool = open ? edit::ToolOf(open->tool) : armed_;
+    if (tool == edit::ToolId::None) {
+        caddy_.Close();
+        return;
+    }
+    // Only on the frame it appears: the anchor walks the selection, and a box
+    // that re-placed itself every frame could not be dragged anywhere.
+    if (caddy_.Tool() != tool) {
+        f32 clear = 0.0f;
+        const ImVec2 at = CaddyAnchor(session, &clear);
+        caddy_.Open(tool, at, clear);
+    }
+    AmountRange amount;
+    if (open) {
+        amount.value = open->amount;
+        const auto [low, high] = edit::LiveAmountRange(session);
+        amount.low = low;
+        amount.high = high;
+    }
+    // What the tool would do, where the tool is. Weld's is the one that turns
+    // an unreadable distance into a sentence (UX §5.3).
+    char note[128];
+    const char* line = nullptr;
+    if (tool == edit::ToolId::Weld && !weldCount_.capped && weldCount_.of != 0) {
+        std::snprintf(note, sizeof(note), i18n::tr("edit.mesh.tool.weld.count"),
+                      static_cast<int>(weldCount_.merging), static_cast<int>(weldCount_.of),
+                      static_cast<int>(weldCount_.into));
+        line = note;
+    } else if (tool == edit::ToolId::ToPolygons) {
+        // The same line the panel's Topology section shows, where the tool is.
+        const edit::JoinCount counts = DissolveCounts();
+        std::snprintf(note, sizeof(note), i18n::tr("edit.mesh.tool.dissolved"),
+                      static_cast<int>(counts.joined), static_cast<int>(counts.of));
+        line = note;
+    }
+    const ToolCaddy::Outcome out =
+        caddy_.Build(session.Level(), session.ElementToolState(), amount, refusal_, line);
+    if (out.edit.param == edit::ToolParam::Amount)
+        SetAmount(out.edit.amount);
+    else if (out.edit.replans && out.edit.released && open)
+        ReplanLive();
+    // A hand on the angle is asking which edges go (UX §7.5). An armed To
+    // Polygons lights them anyway; this is what lets To Quads, which is a
+    // gesture and not an armed tool, light them from its own rows.
+    if (out.edit.hovered && (tool == edit::ToolId::ToQuads || tool == edit::ToolId::ToPolygons))
+        AskDissolvePreview(tool);
+    // After the fields: these three end the tool the fields were read from.
+    if (out.cancel) {
+        if (open)
+            CancelGesture();
+        else
+            Disarm();
+    } else if (out.repeat) {
+        if (open) {
+            ApplyAndRepeat();
+        } else {
+            // A press has nothing to carry on from, so the "+" applies it and
+            // arms it again on what it made.
+            const edit::ToolId again = armed_;
+            ApplyArmed();
+            ArmTool(again);
+        }
+    } else if (out.apply) {
+        if (open)
             ApplyGesture();
+        else
+            ApplyArmed();
+    }
+    // The pointer over the box is not the pointer over the view.
+    wantsMouse_ = wantsMouse_ || out.hovered;
+}
+
+ImVec2 ElementOverlay::CaddyAnchor(edit::EditSession& session, f32* clear) {
+    *clear = 0.0f;
+    // Where the tool is, which is where the user is looking. The pointer is the
+    // fallback and not the rule: started from the ribbon it would be on a
+    // button, and at the Mesh level there is no element frame to stand on.
+    if (const model::Actor* actor = ctx_.app.Playback().FocusActor()) {
+        const edit::SelectionFrame frame = edit::FrameOfSelection(Scope(session), session.Level(), false);
+        if (frame.any) {
+            const Matrix44f toRender =
+                edit::DocumentToRender(actor->worldTransform, actor->worldScale, session.Document().space);
+            ImVec2 at;
+            ImVec2 edge;
+            if (tools::WorldToScreen(camera_, ::whiteout::transform_point(frame.origin, toRender), &at)) {
+                // How far it reaches on screen, measured rather than guessed:
+                // one point of the selection's own radius, projected.
+                const Vector3f out = frame.origin + frame.axis[0] * frame.radius;
+                if (frame.radius > 0.0f &&
+                    tools::WorldToScreen(camera_, ::whiteout::transform_point(out, toRender), &edge))
+                    *clear = std::hypot(edge.x - at.x, edge.y - at.y);
+                return at;
+            }
+        }
+    }
+    return ImGui::GetIO().MousePos;
+}
+
+void ElementOverlay::ReplanLive() {
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    const edit::LiveGesture* open = session ? session->Live() : nullptr;
+    if (!open)
+        return;
+    switch (open->tool) {
+    case edit::LiveTool::Extrude:
+    case edit::LiveTool::ExtrudeBorder:
+        Extrude();
+        break;
+    case edit::LiveTool::Inset:
+        Inset();
+        break;
+    case edit::LiveTool::Connect:
+        Connect();
+        break;
+    case edit::LiveTool::ToQuads:
+        ToQuads();
+        break;
+    case edit::LiveTool::LoopCut: {
+        if (loopCutEdge_ == ~0u)
+            break;
+        wem::geom::ConnectParams params;
+        params.segments = std::max<u32>(1, session->ElementToolState().connectSegments);
+        Show(edit::BeginLoopCut(Scope(*session), loopCutMesh_, loopCutEdge_, params));
+        break;
+    }
+    // Chamfer's two are §3.9's unbuilt ones, and a move and a cut have nothing
+    // to re-plan.
+    case edit::LiveTool::Chamfer:
+    case edit::LiveTool::Cut:
+    case edit::LiveTool::Move:
+        break;
     }
 }
 
@@ -1255,8 +3031,6 @@ f32 ElementOverlay::EdgeParameterAt(edit::EditSession& session, const edit::Elem
 
 void ElementOverlay::RunCutMode(ImDrawList* dl, edit::EditSession& session, bool blocked) {
     const ImVec2 at = ImGui::GetIO().MousePos;
-    dl->AddText(ImVec2(at.x + 16.0f, at.y + 16.0f), kMarquee,
-                i18n::tr(cutting_ ? "edit.mesh.tool.hint.cut_open" : "edit.mesh.tool.hint.cut"));
     // A click takes a vertex first, then an edge: the pick's own order (§3.14).
     const std::vector<edit::PickTarget> targets = Targets(session);
     const edit::PickView pick = PickViewAt(at);
@@ -1360,13 +3134,7 @@ void ElementOverlay::ArmEditTriangulation() {
 }
 
 void ElementOverlay::ToPolygons() {
-    edit::EditSession* session = ctx_.app.Edit().Session();
-    if (!session)
-        return;
-    refusal_ = nullptr;
-    const edit::MeshLevel level = session->Level();
-    const edit::ElementScope scope = level == edit::MeshLevel::Mesh ? MeshLevelScope(*session) : Scope(*session);
-    Show(edit::RunToPolygons(scope, level, edit::DissolveParamsOf(session->ElementToolState())));
+    StartTool(edit::ToolId::ToPolygons);
 }
 
 void ElementOverlay::Retriangulate() {
@@ -1413,6 +3181,10 @@ edit::JoinCount ElementOverlay::DissolveCounts() {
 }
 
 void ElementOverlay::Weld() {
+    StartTool(edit::ToolId::Weld);
+}
+
+void ElementOverlay::WeldNow() {
     edit::EditSession* session = ctx_.app.Edit().Session();
     if (!session)
         return;
@@ -1473,13 +3245,10 @@ void ElementOverlay::Extrude() {
     if (!session)
         return;
     refusal_ = nullptr;
-    const edit::MeshLevel level = session->Level();
     // The Border level extrudes its border, the Polygon level its faces: one
     // button, the level says which (§5.3).
-    Show(level == edit::MeshLevel::Border
-             ? edit::BeginExtrudeBorder(Scope(*session), level)
-             : edit::BeginExtrude(Scope(*session), level,
-                                  edit::ExtrudeTypeOf(session->ElementToolState())));
+    StartTool(session->Level() == edit::MeshLevel::Border ? edit::ToolId::ExtrudeBorder
+                                                          : edit::ToolId::Extrude);
 }
 
 void ElementOverlay::Inset() {
@@ -1487,8 +3256,7 @@ void ElementOverlay::Inset() {
     if (!session)
         return;
     refusal_ = nullptr;
-    Show(edit::BeginInset(Scope(*session), session->Level(),
-                          edit::InsetTypeOf(session->ElementToolState())));
+    StartTool(edit::ToolId::Inset);
 }
 
 void ElementOverlay::Chamfer() {
@@ -1496,7 +3264,11 @@ void ElementOverlay::Chamfer() {
     if (!session)
         return;
     refusal_ = nullptr;
-    Show(edit::BeginChamfer(Scope(*session), session->Level()));
+    StartTool(edit::ToolId::Chamfer);
+}
+
+void ElementOverlay::DetachArmed() {
+    StartTool(edit::ToolId::Detach);
 }
 
 void ElementOverlay::Detach(edit::DetachTo to) {
@@ -1524,47 +3296,32 @@ void ElementOverlay::CreatePolygon() {
 }
 
 void ElementOverlay::Bridge() {
-    edit::EditSession* session = ctx_.app.Edit().Session();
-    if (!session)
-        return;
-    refusal_ = nullptr;
-    Show(edit::RunBridge(Scope(*session), session->Level()));
+    StartTool(edit::ToolId::Bridge);
 }
 
 void ElementOverlay::Primitive(edit::PrimitiveKind kind) {
-    edit::EditSession* session = ctx_.app.Edit().Session();
-    if (!session)
+    // The button said which shape; the caddy says how big, how round and how
+    // finely cut, and the box on screen says where (UX §7.6). Before this a
+    // press made a 10-unit shape whether the model was 10 units across or 900.
+    if (armed_ == edit::ToolId::Primitive && armedKind_ == kind) {
+        // The same shape again applies it, as every other armed tool does.
+        ApplyArmed();
         return;
-    refusal_ = nullptr;
-    const edit::ElementTools& tools = session->ElementToolState();
-    wem::geom::PrimitiveParams params;
-    params.size = {tools.primitiveSize, tools.primitiveSize, tools.primitiveSize};
-    params.sides = std::max<u32>(3, tools.primitiveSides);
-    params.segments = std::max<u32>(1, tools.primitiveSegments);
-    // Where the gizmo stands, which is the selection's frame, or the origin.
-    const edit::MeshLevel level = session->Level();
-    const edit::ElementScope scope = level == edit::MeshLevel::Mesh ? MeshLevelScope(*session) : Scope(*session);
-    const edit::SelectionFrame frame = edit::FrameOfSelection(scope, level, false);
-    Show(edit::RunPrimitive(scope, kind, params, frame.any ? frame.origin : Vector3f{0, 0, 0}));
+    }
+    // A DIFFERENT shape re-arms with that one rather than making the last.
+    armedKind_ = kind;
+    const bool already = armed_ == edit::ToolId::Primitive;
+    if (already)
+        armed_ = edit::ToolId::None;
+    ArmTool(edit::ToolId::Primitive);
 }
 
 void ElementOverlay::Symmetrize() {
-    edit::EditSession* session = ctx_.app.Edit().Session();
-    if (!session)
-        return;
-    refusal_ = nullptr;
-    const edit::ElementTools& tools = session->ElementToolState();
-    const edit::MeshLevel level = session->Level();
-    const edit::ElementScope scope = level == edit::MeshLevel::Mesh ? MeshLevelScope(*session) : Scope(*session);
-    Show(edit::RunSymmetrize(scope, level, tools.symmetryAxis, tools.symmetryFromPositive));
+    StartTool(edit::ToolId::Symmetrize);
 }
 
 void ElementOverlay::MakePlanar() {
-    edit::EditSession* session = ctx_.app.Edit().Session();
-    if (!session)
-        return;
-    refusal_ = nullptr;
-    Show(edit::RunMakePlanar(Scope(*session), session->Level(), session->ElementToolState().planarAxis));
+    StartTool(edit::ToolId::MakePlanar);
 }
 
 void ElementOverlay::Connect() {
@@ -1575,38 +3332,20 @@ void ElementOverlay::Connect() {
     const edit::ElementTools& tools = session->ElementToolState();
     wem::geom::ConnectParams params;
     params.segments = std::max<u32>(1, tools.connectSegments);
+    // Before the start, which renumbers what the rail was read from. A re-plan
+    // comes back through here, so the rail is taken again from the selection
+    // the last one left -- the new edges, which is where the slide now is.
+    if (session->Level() == edit::MeshLevel::Edge)
+        HoldSlideRailFromSelection(*session);
     Show(edit::RunConnect(Scope(*session), session->Level(), params));
 }
 
 void ElementOverlay::Divide() {
-    edit::EditSession* session = ctx_.app.Edit().Session();
-    if (!session)
-        return;
-    refusal_ = nullptr;
-    Show(edit::RunDivide(Scope(*session), session->Level(),
-                         std::max<u32>(2, session->ElementToolState().divideSegments)));
+    StartTool(edit::ToolId::Divide);
 }
 
 void ElementOverlay::Slice() {
-    edit::EditSession* session = ctx_.app.Edit().Session();
-    if (!session)
-        return;
-    refusal_ = nullptr;
-    const edit::ElementTools& tools = session->ElementToolState();
-    // The plane is the gizmo's frame (§3.14): its origin, and the axis the
-    // panel picked as the normal.
-    const edit::SelectionFrame frame =
-        edit::FrameOfSelection(Scope(*session), session->Level(), tools.sliceLocal);
-    wem::geom::SliceParams params;
-    params.origin = frame.any ? frame.origin : Vector3f{0.0f, 0.0f, 0.0f};
-    params.normal = frame.axis[std::min<u32>(tools.sliceAxis, 2)];
-    params.mode = tools.sliceMode == 1   ? wem::geom::SliceMode::Split
-                  : tools.sliceMode == 2 ? wem::geom::SliceMode::Remove
-                                         : wem::geom::SliceMode::Cut;
-    params.keepPositive = tools.sliceKeepPositive;
-    const edit::MeshLevel level = session->Level();
-    const edit::ElementScope scope = level == edit::MeshLevel::Mesh ? MeshLevelScope(*session) : Scope(*session);
-    Show(edit::RunSlice(scope, level, params));
+    StartTool(edit::ToolId::Slice);
 }
 
 f32 ElementOverlay::Amount() const {
@@ -1727,6 +3466,14 @@ void ElementOverlay::CancelGesture() {
 }
 
 bool ElementOverlay::Escape() {
+    if (stepping_) {
+        StopSteps();
+        return true;
+    }
+    if (armed_ != edit::ToolId::None) {
+        Disarm();
+        return true;
+    }
     if (clickMode_ != ClickMode::None) {
         // A Cut in flight has already written its segments into an open gesture,
         // and Esc drops the whole cut (§3.14). Ending the mode alone left that
@@ -1766,6 +3513,11 @@ void ElementOverlay::ToQuadsForShot(bool apply) {
 void ElementOverlay::ExtrudeForShot(f32 amount) {
     shotExtrude_ = true;
     shotAmount_ = amount;
+}
+
+void ElementOverlay::ConnectForShot(f32 amount, u32 segments) {
+    shotAmount_ = amount;
+    shotConnect_ = std::max<u32>(1, segments);
 }
 
 void ElementOverlay::ChamferForShot(f32 amount) {

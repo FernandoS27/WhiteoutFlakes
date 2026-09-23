@@ -2052,6 +2052,9 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/basic_viewer/edit/skin_wheel_commands.cpp
     # The Mesh wheel's, one ring per level (EDIT_MODE_MODELLING_DESIGN.md §5.7).
     tools/basic_viewer/edit/mesh_wheel_commands.cpp
+    # What each tool's controls ARE, device-free: one description, drawn by the
+    # caddy and by the panel alike (EDIT_MODE_MODELLING_UX_DESIGN.md §3, §8).
+    tools/basic_viewer/edit/tool_fields.cpp
     # The Animations workspace (EDIT_MODE_ANIMATIONS_DESIGN.md): a model's
     # clips and the keys in them.
     tools/basic_viewer/edit/anim_edits.cpp
@@ -2100,6 +2103,9 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     # The popup both wheels open in: the quick right click, the clamp, the
     # second ring, Esc and the dismissing clicks (EDIT_MODE_SKIN_UX_DESIGN.md §4.5).
     tools/basic_viewer/ui/wheel_popup.cpp
+    # The caddy: a tool's controls at the tool, and the rows the Mesh panel
+    # draws with them (EDIT_MODE_MODELLING_UX_DESIGN.md §3).
+    tools/basic_viewer/ui/tool_caddy.cpp
     # The Animations workspace: the timeline under the view, its (empty)
     # right-edge panel, and Manage Animations.
     tools/basic_viewer/ui/animation_timeline.cpp

@@ -24,6 +24,7 @@
 #include "ui/ui_context.h"
 #include "ui/ui_layout.h"
 #include "ui/ui_metrics.h"
+#include "ui/widgets.h"
 #include "whiteout/flakes/util/coordinate_system.h"
 
 #include <whiteout/models/wem/converters.h>
@@ -1338,7 +1339,7 @@ void NodeOverlay::Interact(ImDrawList* dl, wem::NodeTree& tree, edit::EditSessio
         char when[96];
         std::snprintf(when, sizeof(when), "%s  %.3f s", NameOrKind(tree.nodes[dot.node]),
                       static_cast<double>(dot.ms) / 1000.0);
-        DrawPointerHint(dl, when, kHovered, trailRefusal.empty() ? nullptr : trailRefusal.c_str());
+        ui::DrawPointerHint(dl, when, kHovered, trailRefusal.empty() ? nullptr : trailRefusal.c_str());
         if (trailRefusal.empty())
             ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
         hovered_ = kNoNode;
@@ -1362,7 +1363,7 @@ void NodeOverlay::Interact(ImDrawList* dl, wem::NodeTree& tree, edit::EditSessio
             // With Auto IK live the plate says what a press would do and what
             // part of the rig says so, or why it would do nothing (§4, §5.7).
             const std::string hint = live ? AutoIkHint(session, hovered_) : std::string();
-            DrawPointerHint(dl, NameOrKind(tree.nodes[hovered_]), kHovered,
+            ui::DrawPointerHint(dl, NameOrKind(tree.nodes[hovered_]), kHovered,
                             hint.empty() ? relation : hint.c_str());
             ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
         }
@@ -1625,22 +1626,6 @@ void NodeOverlay::BeginCreate(edit::CreateTool tool) {
     create_.Arm(tool, ctx_.app.Edit().Session());
 }
 
-void NodeOverlay::DrawPointerHint(ImDrawList* dl, const char* text, ImU32 col,
-                                  const char* second) const {
-    const ImVec2 mouse = ImGui::GetIO().MousePos;
-    // On a plate: the words sit over the model, and a textured mesh is the
-    // worst background a line of text can have.
-    const ImVec2 at(mouse.x + 16.0f, mouse.y + 14.0f);
-    const ImVec2 first = ImGui::CalcTextSize(text);
-    const ImVec2 under = second ? ImGui::CalcTextSize(second) : ImVec2(0.0f, 0.0f);
-    const ImVec2 extent(std::max(first.x, under.x), first.y + under.y);
-    dl->AddRectFilled(ImVec2(at.x - 4.0f, at.y - 2.0f),
-                      ImVec2(at.x + extent.x + 4.0f, at.y + extent.y + 2.0f), kHintPlate, 3.0f);
-    dl->AddText(at, col, text);
-    if (second)
-        dl->AddText(ImVec2(at.x, at.y + first.y), kLabel, second);
-}
-
 void NodeOverlay::PickParent(ImDrawList* dl, wem::NodeTree& tree, edit::EditSession& session,
                              bool blocked) {
     const ImGuiIO& io = ImGui::GetIO();
@@ -1696,7 +1681,7 @@ void NodeOverlay::PickParent(ImDrawList* dl, wem::NodeTree& tree, edit::EditSess
         std::snprintf(hint, sizeof(hint), "%s",
                       i18n::tr(pick != kNoNode ? "edit.link.refused" : "edit.link.pick"));
     }
-    DrawPointerHint(dl, hint, fits ? kHovered : (pick != kNoNode ? kRefused : kLabel));
+    ui::DrawPointerHint(dl, hint, fits ? kHovered : (pick != kNoNode ? kRefused : kLabel));
     ImGui::SetMouseCursor(fits ? ImGuiMouseCursor_Hand
                                : (pick != kNoNode ? ImGuiMouseCursor_NotAllowed
                                                   : ImGuiMouseCursor_Arrow));
@@ -1932,7 +1917,7 @@ void NodeOverlay::Build() {
         tools::ResetGizmo(tools::GizmoOwner::Nodes);
         hovered_ = kNoNode;
         if (!blocked && ImGui::IsMousePosValid())
-            DrawPointerHint(dl, i18n::tr(create_.StepKey()), kHovered,
+            ui::DrawPointerHint(dl, i18n::tr(create_.StepKey()), kHovered,
                             i18n::tr(create_.RightClickKey()));
         wantsMouse_ = !blocked;
         return;

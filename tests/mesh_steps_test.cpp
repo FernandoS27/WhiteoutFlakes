@@ -1,0 +1,334 @@
+// What each mesh tool asks for, step by step (EDIT_MODE_MODELLING_UX_DESIGN.md
+// §2, §6).
+//
+// The workspace's tools used to behave four different ways -- fire at once,
+// open an amount, arm a click mode, arm a plane -- and three of them never said
+// what to do next. This file is the one shape they all have now: a left click
+// closes the step it is on, a right click takes it back, and a step the
+// selection can answer is already closed when the tool opens.
+//
+// Device-free: no ImGui, no session, no document. It drives a whole tool's click
+// order with nothing built around it, as node_create_test does for a node.
+
+#include "edit/mesh_steps.h"
+
+#include <catch2/catch_test_macros.hpp>
+
+#include <string_view>
+#include <vector>
+
+using namespace whiteout;
+using namespace whiteout::flakes;
+using edit::MeshBack;
+using edit::MeshDraft;
+using edit::MeshLevel;
+using edit::MeshStep;
+using edit::PickKind;
+using edit::ToolId;
+
+namespace {
+
+constexpr MeshLevel kLevels[] = {MeshLevel::Mesh, MeshLevel::Vertex, MeshLevel::Edge,
+                                 MeshLevel::Border, MeshLevel::Polygon};
+
+std::vector<ToolId> EveryTool() {
+    std::vector<ToolId> tools;
+    for (u8 i = static_cast<u8>(ToolId::None) + 1; i < static_cast<u8>(ToolId::Count); ++i)
+        tools.push_back(static_cast<ToolId>(i));
+    return tools;
+}
+
+std::vector<MeshStep> Shape(ToolId tool, MeshLevel level) {
+    const std::span<const MeshStep> steps = edit::StepsOf(tool, level);
+    return std::vector<MeshStep>(steps.begin(), steps.end());
+}
+
+/// A tool in hand at @p level, with nothing selected.
+MeshDraft Armed(ToolId tool, MeshLevel level) {
+    return edit::BeginDraft(tool, level, false);
+}
+
+} // namespace
+
+TEST_CASE("Every tool runs somewhere, and has steps exactly where it runs") {
+    for (const ToolId tool : EveryTool()) {
+        CAPTURE(static_cast<u32>(tool));
+        CHECK(edit::LevelsOf(tool) != 0);
+        for (const MeshLevel level : kLevels) {
+            CAPTURE(static_cast<u32>(level));
+            // Not offered here means no steps here. The reverse does not hold:
+            // a whole-mesh press runs with nothing to ask.
+            if (!edit::RunsAt(tool, level))
+                CHECK(edit::StepsOf(tool, level).empty());
+        }
+    }
+}
+
+TEST_CASE("A tool with nothing to ask is finished the moment it is started") {
+    // Retriangulate over every offered mesh: a press, and it stays one.
+    REQUIRE(edit::RunsAt(ToolId::Retriangulate, MeshLevel::Mesh));
+    CHECK(Shape(ToolId::Retriangulate, MeshLevel::Mesh).empty());
+    CHECK(edit::Done(Armed(ToolId::Retriangulate, MeshLevel::Mesh)));
+    // At the Polygon level the same tool works on faces, so it has one step --
+    // and with nothing selected it asks for them.
+    CHECK(Shape(ToolId::Retriangulate, MeshLevel::Polygon) == std::vector{MeshStep::Target});
+    CHECK_FALSE(edit::Done(Armed(ToolId::Retriangulate, MeshLevel::Polygon)));
+}
+
+TEST_CASE("An empty draft is not a finished one") {
+    // `Done` drives the commit, so `ToolId::None` must never read as ready.
+    CHECK_FALSE(edit::Done(MeshDraft{}));
+}
+
+TEST_CASE("Extrude: the selection closes the first step, a click closes the last") {
+    CHECK(Shape(ToolId::Extrude, MeshLevel::Polygon) ==
+          std::vector{MeshStep::Target, MeshStep::Amount});
+
+    // Nothing selected: it asks which faces, then for the height.
+    MeshDraft cold = edit::BeginDraft(ToolId::Extrude, MeshLevel::Polygon, false);
+    CHECK_FALSE(cold.fromSelection);
+    CHECK(edit::StepAt(cold) == MeshStep::Target);
+    CHECK_FALSE(edit::Advance(cold)); // the faces are picked
+    CHECK(edit::StepAt(cold) == MeshStep::Amount);
+    CHECK(edit::Advance(cold)); // the height closes, and that commits
+    CHECK(edit::Done(cold));
+
+    // Faces already selected: it opens on the height, which is the whole point.
+    MeshDraft warm = edit::BeginDraft(ToolId::Extrude, MeshLevel::Polygon, true);
+    CHECK(warm.fromSelection);
+    CHECK(edit::StepAt(warm) == MeshStep::Amount);
+    CHECK(edit::Advance(warm));
+    CHECK(edit::Done(warm));
+}
+
+TEST_CASE("A right click goes back a step, and off the end puts the tool down") {
+    MeshDraft draft = Armed(ToolId::Extrude, MeshLevel::Polygon);
+    REQUIRE(edit::StepAt(draft) == MeshStep::Target);
+    // Nothing to take back yet: the right click is the way out.
+    CHECK(edit::Back(draft) == MeshBack::Tool);
+
+    draft = Armed(ToolId::Extrude, MeshLevel::Polygon);
+    draft.mesh = 3;
+    draft.first = 7;
+    edit::Advance(draft);
+    REQUIRE(edit::StepAt(draft) == MeshStep::Amount);
+    CHECK(edit::Back(draft) == MeshBack::Step);
+    CHECK(edit::StepAt(draft) == MeshStep::Target);
+    // Back at the Target step the picks are gone, so the next click makes them
+    // again -- this is how a different target is chosen.
+    CHECK(draft.mesh == edit::wem::kInvalidIndex);
+    CHECK(draft.first == edit::wem::kInvalidIndex);
+}
+
+TEST_CASE("Coming back to a Target the selection closed hands it to the pointer") {
+    MeshDraft draft = edit::BeginDraft(ToolId::Inset, MeshLevel::Polygon, true);
+    REQUIRE(draft.fromSelection);
+    REQUIRE(edit::StepAt(draft) == MeshStep::Amount);
+    // The line says so before the click does it.
+    CHECK(std::string_view(edit::RightClickKey(draft)) == "edit.mesh.right.repick");
+    CHECK(edit::Back(draft) == MeshBack::Step);
+    CHECK(edit::StepAt(draft) == MeshStep::Target);
+    CHECK_FALSE(draft.fromSelection);
+    // And from there the right click is the way out again.
+    CHECK(std::string_view(edit::RightClickKey(draft)) == "edit.mesh.right.exit");
+}
+
+TEST_CASE("Cut is a chain: clicks lay points, the right click ends it") {
+    MeshDraft draft = Armed(ToolId::Cut, MeshLevel::Polygon);
+    REQUIRE(edit::StepAt(draft) == MeshStep::Chain);
+    CHECK(std::string_view(edit::StepKey(draft)) == "edit.mesh.step.cut.first");
+
+    // However many points go down, the chain never finishes by itself.
+    for (int i = 0; i < 4; ++i) {
+        CHECK_FALSE(edit::Advance(draft));
+        CHECK_FALSE(edit::Done(draft));
+        CHECK(draft.chaining);
+    }
+    CHECK(std::string_view(edit::StepKey(draft)) == "edit.mesh.step.cut.next");
+    CHECK(std::string_view(edit::RightClickKey(draft)) == "edit.mesh.right.chain");
+
+    // The first right click ends the chain; the second puts the tool down.
+    CHECK(edit::Back(draft) == MeshBack::Chain);
+    CHECK_FALSE(draft.chaining);
+    CHECK(edit::Back(draft) == MeshBack::Tool);
+}
+
+TEST_CASE("The tools that must be pointed at are never answered by a selection") {
+    // A ring is found from one edge, a split is a place ON an edge, a diagonal
+    // is not a selectable element, and a weld has a source and a target.
+    for (const ToolId tool : {ToolId::LoopCut, ToolId::InsertVertex, ToolId::Turn,
+                              ToolId::TargetWeld, ToolId::EditTriangulation}) {
+        CAPTURE(static_cast<u32>(tool));
+        CHECK_FALSE(edit::AnsweredBySelection(tool, MeshStep::Target));
+        const MeshLevel level = tool == ToolId::EditTriangulation ? MeshLevel::Polygon
+                                : tool == ToolId::TargetWeld      ? MeshLevel::Vertex
+                                                                  : MeshLevel::Edge;
+        // Even with a selection standing, the first step is the pointer's.
+        const MeshDraft draft = edit::BeginDraft(tool, level, true);
+        CHECK(draft.step == 0);
+        CHECK_FALSE(draft.fromSelection);
+    }
+    // And the ones that work on what is selected are.
+    for (const ToolId tool : {ToolId::Extrude, ToolId::Inset, ToolId::Chamfer, ToolId::Weld,
+                              ToolId::Divide, ToolId::Bridge, ToolId::Detach})
+        CHECK(edit::AnsweredBySelection(tool, MeshStep::Target));
+    // Nothing else is ever on the table.
+    for (const ToolId tool : EveryTool())
+        for (const MeshStep step : {MeshStep::Second, MeshStep::Amount, MeshStep::Segments,
+                                    MeshStep::Slide, MeshStep::Where, MeshStep::Aim,
+                                    MeshStep::Rise, MeshStep::Chain})
+            CHECK_FALSE(edit::AnsweredBySelection(tool, step));
+}
+
+TEST_CASE("A picking step picks the kind the tool means, not the level's") {
+    // The defect this fixes: Edit Triangulation runs at the Polygon level and
+    // picks CORNERS, so publishing its hover through the session's level lit a
+    // face with the same number, or nothing at all.
+    CHECK(edit::PickOf(ToolId::EditTriangulation, MeshStep::Target, MeshLevel::Polygon) ==
+          PickKind::Vertex);
+    CHECK(edit::PickOf(ToolId::EditTriangulation, MeshStep::Second, MeshLevel::Polygon) ==
+          PickKind::Vertex);
+    // Turn's diagonals are not elements the level selects either.
+    CHECK(edit::PickOf(ToolId::Turn, MeshStep::Target, MeshLevel::Edge) == PickKind::Diagonal);
+    // A loop cut is rung from one edge and taken as the whole ring across it.
+    CHECK(edit::PickOf(ToolId::LoopCut, MeshStep::Target, MeshLevel::Edge) == PickKind::Ring);
+    // Cut takes a vertex if the pointer is on one, else the edge under it.
+    CHECK(edit::PickOf(ToolId::Cut, MeshStep::Chain, MeshLevel::Polygon) == PickKind::VertexOrEdge);
+    // A border extrude works on the border whatever else is going on.
+    CHECK(edit::PickOf(ToolId::ExtrudeBorder, MeshStep::Target, MeshLevel::Border) ==
+          PickKind::Border);
+    // And the ones that do follow the level, follow it.
+    CHECK(edit::PickOf(ToolId::Weld, MeshStep::Target, MeshLevel::Vertex) == PickKind::Vertex);
+    CHECK(edit::PickOf(ToolId::Weld, MeshStep::Target, MeshLevel::Border) == PickKind::Border);
+    // A step that asks for a distance or a plane picks nothing.
+    for (const MeshStep step : {MeshStep::Amount, MeshStep::Segments, MeshStep::Slide,
+                                MeshStep::Where, MeshStep::Aim, MeshStep::Rise})
+        CHECK(edit::PickOf(ToolId::Extrude, step, MeshLevel::Polygon) == PickKind::None);
+}
+
+TEST_CASE("The plane tools place the plane and then turn it") {
+    for (const ToolId tool : {ToolId::Slice, ToolId::Symmetrize}) {
+        CAPTURE(static_cast<u32>(tool));
+        CHECK(Shape(tool, MeshLevel::Polygon) == std::vector{MeshStep::Where, MeshStep::Aim});
+        // Over the whole mesh too: the plane is the tool, at either level.
+        CHECK(Shape(tool, MeshLevel::Mesh) == std::vector{MeshStep::Where, MeshStep::Aim});
+        // A selection cannot answer "where": the plane is placed, never assumed.
+        const MeshDraft draft = edit::BeginDraft(tool, MeshLevel::Polygon, true);
+        CHECK(edit::StepAt(draft) == MeshStep::Where);
+    }
+    // Make Planar flattens a selection ONTO a plane, so it asks for both.
+    CHECK(Shape(ToolId::MakePlanar, MeshLevel::Polygon) ==
+          std::vector{MeshStep::Target, MeshStep::Where, MeshStep::Aim});
+    MeshDraft planar = edit::BeginDraft(ToolId::MakePlanar, MeshLevel::Polygon, true);
+    CHECK(edit::StepAt(planar) == MeshStep::Where);
+    CHECK_FALSE(edit::Advance(planar));
+    CHECK(edit::StepAt(planar) == MeshStep::Aim);
+    CHECK(edit::Advance(planar));
+}
+
+TEST_CASE("A join over the whole mesh has nothing to point at first") {
+    for (const ToolId tool : {ToolId::ToQuads, ToolId::ToPolygons}) {
+        CAPTURE(static_cast<u32>(tool));
+        CHECK(Shape(tool, MeshLevel::Mesh) == std::vector{MeshStep::Amount});
+        CHECK(Shape(tool, MeshLevel::Polygon) == std::vector{MeshStep::Target, MeshStep::Amount});
+        // Its amount is an angle, and says so.
+        MeshDraft draft = Armed(tool, MeshLevel::Mesh);
+        CHECK(std::string_view(edit::StepKey(draft)) == "edit.mesh.step.angle");
+    }
+}
+
+TEST_CASE("The wheel belongs to a count step and to nothing else") {
+    MeshDraft draft = Armed(ToolId::LoopCut, MeshLevel::Edge);
+    REQUIRE(Shape(ToolId::LoopCut, MeshLevel::Edge) ==
+            std::vector{MeshStep::Target, MeshStep::Segments, MeshStep::Slide});
+    CHECK_FALSE(edit::WantsWheel(draft)); // picking the ring
+    edit::Advance(draft);
+    CHECK(edit::WantsWheel(draft)); // the count
+    edit::Advance(draft);
+    CHECK_FALSE(edit::WantsWheel(draft)); // sliding it
+    edit::Advance(draft);
+    CHECK(edit::Done(draft));
+    CHECK_FALSE(edit::WantsWheel(draft)); // and never once it is finished
+    // A tool with no count never claims it.
+    CHECK_FALSE(edit::WantsWheel(Armed(ToolId::Extrude, MeshLevel::Polygon)));
+    CHECK_FALSE(edit::WantsWheel(MeshDraft{}));
+}
+
+TEST_CASE("Every step of every tool has a sentence and a right-click line") {
+    for (const ToolId tool : EveryTool()) {
+        for (const MeshLevel level : kLevels) {
+            if (!edit::RunsAt(tool, level))
+                continue;
+            MeshDraft draft = Armed(tool, level);
+            for (u32 guard = 0; !edit::Done(draft) && guard < 8; ++guard) {
+                CAPTURE(static_cast<u32>(tool), static_cast<u32>(level), draft.step);
+                const char* step = edit::StepKey(draft);
+                const char* right = edit::RightClickKey(draft);
+                REQUIRE(step != nullptr);
+                REQUIRE(right != nullptr);
+                CHECK(std::string_view(step).rfind("edit.mesh.step.", 0) == 0);
+                CHECK(std::string_view(right).rfind("edit.mesh.right.", 0) == 0);
+                if (edit::StepAt(draft) == MeshStep::Chain)
+                    break; // a chain ends by right click, not by advancing
+                edit::Advance(draft);
+            }
+        }
+    }
+}
+
+TEST_CASE("Two picks name what each pick is for") {
+    // "Click a vertex" twice running says nothing about which one moves.
+    MeshDraft weld = Armed(ToolId::TargetWeld, MeshLevel::Vertex);
+    CHECK(std::string_view(edit::StepKey(weld)) == "edit.mesh.step.weld.from");
+    edit::Advance(weld);
+    CHECK(std::string_view(edit::StepKey(weld)) == "edit.mesh.step.weld.onto");
+
+    MeshDraft bridge = Armed(ToolId::Bridge, MeshLevel::Border);
+    CHECK(std::string_view(edit::StepKey(bridge)) == "edit.mesh.step.bridge.from");
+    edit::Advance(bridge);
+    CHECK(std::string_view(edit::StepKey(bridge)) == "edit.mesh.step.bridge.to");
+
+    MeshDraft tri = Armed(ToolId::EditTriangulation, MeshLevel::Polygon);
+    CHECK(std::string_view(edit::StepKey(tri)) == "edit.mesh.step.corner.from");
+    edit::Advance(tri);
+    CHECK(std::string_view(edit::StepKey(tri)) == "edit.mesh.step.corner.to");
+    // The second pick goes away when the right click comes back for it.
+    tri.second = 4;
+    CHECK(edit::Back(tri) == MeshBack::Step);
+    CHECK(tri.second == edit::wem::kInvalidIndex);
+}
+
+TEST_CASE("Each amount says which amount it is") {
+    struct Row {
+        ToolId tool;
+        MeshLevel level;
+        std::string_view key;
+    };
+    // §1.1's complaint was that a tool with an amount drew nothing and said
+    // nothing. Each one now names its own.
+    const Row kRows[] = {
+        {ToolId::Extrude, MeshLevel::Polygon, "edit.mesh.step.height"},
+        {ToolId::ExtrudeBorder, MeshLevel::Border, "edit.mesh.step.height"},
+        {ToolId::Inset, MeshLevel::Polygon, "edit.mesh.step.inset"},
+        {ToolId::Chamfer, MeshLevel::Edge, "edit.mesh.step.chamfer"},
+        {ToolId::Weld, MeshLevel::Vertex, "edit.mesh.step.radius"},
+    };
+    for (const Row& row : kRows) {
+        CAPTURE(static_cast<u32>(row.tool));
+        MeshDraft draft = edit::BeginDraft(row.tool, row.level, true);
+        REQUIRE(edit::StepAt(draft) == MeshStep::Amount);
+        CHECK(std::string_view(edit::StepKey(draft)) == row.key);
+    }
+}
+
+TEST_CASE("Create drags out a base and then rises") {
+    // UX §7.6's second stage, which the first two rounds left open: a drag has
+    // two axes, and the height is the step after it.
+    CHECK(Shape(ToolId::Primitive, MeshLevel::Mesh) == std::vector{MeshStep::Where, MeshStep::Rise});
+    MeshDraft draft = Armed(ToolId::Primitive, MeshLevel::Mesh);
+    CHECK(std::string_view(edit::StepKey(draft)) == "edit.mesh.step.base");
+    CHECK_FALSE(edit::Advance(draft));
+    CHECK(std::string_view(edit::StepKey(draft)) == "edit.mesh.step.rise");
+    CHECK(edit::Advance(draft));
+    CHECK(edit::Done(draft));
+}

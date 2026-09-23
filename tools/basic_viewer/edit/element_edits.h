@@ -34,6 +34,10 @@ enum class ViewerRefusal : u8 {
     None,
     /// §4.2's check: the document mesh no longer prepares to the view.
     MeshChanged,
+    /// Bridge at the Polygon level joins exactly two polygons (§3.16). The
+    /// kernel takes the two, so counting them is the viewer's own job, and
+    /// "nothing is selected" would be a lie about a selection of five.
+    NeedsTwoPolygons,
 };
 
 /// Why a command did not run, one sentence each (§5.6).
@@ -78,6 +82,10 @@ struct SelectionFrame {
     bool any = false;
     Vector3f origin{0, 0, 0};
     Vector3f axis[3] = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}};
+    /// How far the selection reaches from @ref origin, as the mean distance of
+    /// its points. Inset's ring stands on it (UX §7.2), and it is what tells a
+    /// handle how big the thing it is measuring is.
+    f32 radius = 0.0f;
 };
 SelectionFrame FrameOfSelection(const ElementScope& scope, MeshLevel level, bool local);
 
@@ -118,6 +126,22 @@ ToolRefusal EndMove(const ElementScope& scope, MoveDrag& drag, bool weld);
 /// Weld: every selected point within @p threshold of another merges (0 is the
 /// mesh's default). One entry, journalled at once.
 ToolRefusal RunWeld(const ElementScope& scope, MeshLevel level, f32 threshold);
+
+/// What a Weld at @p threshold would do (UX §5.3), so the ring on screen can
+/// say it before the press: a distance in the model's own units is a number
+/// nobody can read, and "7 of 23 merge into 4" is one anybody can.
+struct WeldCount {
+    u32 merging = 0; ///< Selected points that would move.
+    u32 of = 0;      ///< Selected points in all.
+    u32 into = 0;    ///< Points they would become.
+    f32 used = 0.0f; ///< The threshold it counted at, with 0 resolved.
+    bool capped = false; ///< Too many to count per frame; the weld still runs.
+};
+WeldCount CountWeld(const ElementScope& scope, MeshLevel level, f32 threshold);
+
+/// The selected points' positions at @p level, one per point, in document
+/// space: where Weld's rings are drawn (UX §5.3).
+std::vector<Vector3f> SelectedPointPositions(const ElementScope& scope, MeshLevel level);
 /// Target Weld: at the Vertex level @p source and @p target are points of
 /// @p mesh's view (the click mode's two picks); at the Border level, border
 /// edges. `DifferentMeshes` is the click mode's to refuse.
@@ -172,7 +196,12 @@ ToolRefusal RunConnect(const ElementScope& scope, MeshLevel level,
                        const wem::geom::ConnectParams& params);
 
 /// Loop Cut (§3.14): Connect over the ring of @p edge, opened as a preview.
-ToolRefusal BeginLoopCut(const ElementScope& scope, u32 mesh, u32 edge);
+/// Called again with the same ring while one is open, it re-plans that one from
+/// what it captured (§5.4 step 3) -- which is what the segment count does when
+/// the wheel turns (UX §7.3). Until that count was reachable, this took no
+/// parameters at all and cut exactly one loop whatever the panel said.
+ToolRefusal BeginLoopCut(const ElementScope& scope, u32 mesh, u32 edge,
+                         const wem::geom::ConnectParams& params = {});
 
 /// Slice (§3.14) at the Polygon level, or over every offered mesh at the Mesh
 /// level: one press.
@@ -199,23 +228,47 @@ ToolRefusal RunDuplicate(const ElementScope& scope, MeshLevel level);
 /// selected border vertices, in their border order.
 ToolRefusal RunCreatePolygon(const ElementScope& scope, MeshLevel level);
 
-/// Bridge at the Border level (§3.16): the two selected border loops joined.
+/// Bridge (§3.16). At the Border level the two selected border loops are
+/// joined; at the Polygon level the two selected polygons are replaced by a
+/// band of quads between their rims, which is `PlanBridgeFaces`.
 ToolRefusal RunBridge(const ElementScope& scope, MeshLevel level);
 
 /// Symmetrize (§3.15) over the selected meshes, or every offered one at the
 /// Mesh level: one press, with the bone map the document's own nodes give.
-ToolRefusal RunSymmetrize(const ElementScope& scope, MeshLevel level, u32 axis, bool fromPositive);
+///
+/// @p origin and @p normal are the plane the widget was left on (UX §5.2); a
+/// zero @p normal means @p axis's plane through the model's origin, which is
+/// where the widget starts and what the Mesh level's press uses.
+ToolRefusal RunSymmetrize(const ElementScope& scope, MeshLevel level, u32 axis, bool fromPositive,
+                          const Vector3f& origin = {}, const Vector3f& normal = {});
 
 /// Make Planar (§3.17): the selection flattened onto the plane @p axis names —
-/// 0, 1, 2 for the axis planes through its centre, 3 for the fit.
-ToolRefusal RunMakePlanar(const ElementScope& scope, MeshLevel level, u32 axis);
+/// 0, 1, 2 for the axis planes through its centre, 3 for the fit — or onto
+/// @p origin and @p normal when those name one, which is what the placed plane
+/// hands over (UX §5.2). One plane for every selected mesh, where the axis form
+/// takes each mesh's own centre.
+ToolRefusal RunMakePlanar(const ElementScope& scope, MeshLevel level, u32 axis,
+                          const Vector3f& origin = {}, const Vector3f& normal = {});
 
 /// The shapes Create makes (§3.16).
 enum class PrimitiveKind : u8 { Box, Plane, Cylinder, Cone, Sphere };
 
-/// A primitive as a new mesh, placed at @p at: one entry, which adds it.
+/// Where Create puts what it made (§3.16).
+enum class PrimitiveTo : u8 {
+    NewMesh, ///< A mesh of its own, appended after the model's last.
+    Shell,   ///< Into the selected mesh, as a shell of its own.
+};
+
+/// A primitive placed at @p at: one entry, which adds it.
+///
+/// `NewMesh` appends a mesh wearing the selected mesh's material. `Shell` merges
+/// the shape into the selected mesh instead (§3.16's Polygon-level form): its
+/// section is folded into the host's, so the mesh still draws in one go, and
+/// every vertex of it takes the influences of the host's point nearest @p at, so
+/// the shell follows the model rather than standing still while it moves.
 ToolRefusal RunPrimitive(const ElementScope& scope, PrimitiveKind kind,
-                         const wem::geom::PrimitiveParams& params, const Vector3f& at);
+                         const wem::geom::PrimitiveParams& params, const Vector3f& at,
+                         PrimitiveTo to = PrimitiveTo::NewMesh);
 
 /// Cut (§3.14): the chain's first click opens one gesture, so the whole cut is
 /// one journal entry; each pair of clicks cuts its own segment into it, and
@@ -242,6 +295,15 @@ wem::geom::JoinTrianglesParams JoinParamsOf(const ElementTools& tools);
 struct JoinCount {
     u32 joined = 0;
     u32 of = 0;
+    /// The edges the plan would take away, per mesh, in that mesh's own view
+    /// numbering -- `ModelPlan::dissolvedEdges` as the copy was numbered, which
+    /// is how the view is numbered. The count says how many; these say which,
+    /// so the overlay can light them before the press (UX §7.5).
+    struct MeshEdges {
+        u32 mesh = wem::kInvalidIndex;
+        std::vector<u32> edges;
+    };
+    std::vector<MeshEdges> going;
 };
 JoinCount CountToQuads(const ElementScope& scope, MeshLevel level, const wem::geom::JoinTrianglesParams& params);
 /// On release: the join written and opened as the gesture, or re-planned from

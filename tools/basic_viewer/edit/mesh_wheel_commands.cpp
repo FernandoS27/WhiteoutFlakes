@@ -247,7 +247,8 @@ MeshWheelRing BuildMeshSubmenu(MeshSubmenu submenu, const MeshWheelState& state)
         break;
     case MeshSubmenu::Planar:
         // 0, 1 and 2 are the axis planes through the centre and 3 the fit
-        // (`RunMakePlanar`): the only control this plane has ever had.
+        // (`RunMakePlanar`), which is where the placed plane STARTS: the caddy
+        // and the gizmo move it from there (UX 5.2).
         r.Command(ui::Icon::MakePlanar, "edit.mesh.wheel.plane_x", C::MakePlanar, 0);
         r.Command(ui::Icon::MakePlanar, "edit.mesh.wheel.plane_y", C::MakePlanar, 1);
         r.Command(ui::Icon::MakePlanar, "edit.mesh.wheel.plane_z", C::MakePlanar, 2);

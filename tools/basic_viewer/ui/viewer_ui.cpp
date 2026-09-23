@@ -242,10 +242,9 @@ bool ViewerUI::HandleMeshToolKeys(edit::EditSession& session, const ImGuiIO& io)
         // Blender's under Alt, which orbits here.
         {ImGuiKey_N, true, kPolygon, &ElementOverlay::Flip},
         {ImGuiKey_Q, false, static_cast<u8>(kMesh | kPolygon), &ElementOverlay::ToQuads},
-        // No letter of its own in Blender. Border only: the ribbon offers
-        // Bridge at the Polygon level too, but that form is not built
-        // (`RunBridge`), and a key that only ever refuses is worse than no key.
-        {ImGuiKey_B, true, kBorder, &ElementOverlay::Bridge},
+        // No letter of its own in Blender. Both levels now: the border loops
+        // form and §3.16's two-polygons form are one call (`RunBridge`).
+        {ImGuiKey_B, true, static_cast<u8>(kBorder | kPolygon), &ElementOverlay::Bridge},
     };
     const u8 level = bit(session.Level());
     for (const ToolKey& k : kKeys) {
@@ -1299,6 +1298,14 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
         panel == "edit-mesh-moved" || panel == "edit-mesh-weld" || panel == "edit-mesh-toquads" ||
         panel == "edit-mesh-quads" || panel == "edit-mesh-lods-preview" ||
         panel == "edit-mesh-extrude" || panel == "edit-mesh-chamfer" ||
+        panel == "edit-mesh-connect" || panel == "edit-mesh-slice" ||
+        panel == "edit-mesh-weld-ring" || panel == "edit-mesh-divide" ||
+        panel == "edit-mesh-primitive" || panel == "edit-mesh-mirror" ||
+        panel == "edit-mesh-planar" || panel == "edit-mesh-dissolve" ||
+        panel == "edit-mesh-bridge" || panel == "edit-mesh-shell" ||
+        panel == "edit-mesh-create-drag" || panel == "edit-mesh-step-pick" ||
+        panel == "edit-mesh-hold" ||
+        panel == "edit-mesh-step-aim" ||
         panel == "edit-mesh-wheel" || panel == "edit-mesh-wheel-level" ||
         panel == "edit-mesh-wheel-select" || panel == "edit-mesh-wheel-planar" ||
         panel == "edit-mesh-create")
@@ -1682,6 +1689,140 @@ bool ViewerUI::OpenMeshForShot(std::string_view panel) {
         picks.Clear();
         elementOverlay_.SelectLoopForShot();
         elementOverlay_.MoveForShot(Vector3f{0.0f, 0.0f, 12.0f}, panel != "edit-mesh-move", weld);
+        return true;
+    }
+    if (panel == "edit-mesh-divide") {
+        // Divide's cuts as ticks on the edges they land on (UX §6).
+        session->SetLevel(edit::MeshLevel::Edge);
+        picks.Clear();
+        picks.Set(drawn.front());
+        elementOverlay_.SelectLoopForShot();
+        elementOverlay_.DivideForShot(4);
+        return true;
+    }
+    if (panel == "edit-mesh-primitive") {
+        // What Create will make, at the size it will make it (UX §7.6).
+        session->SetLevel(edit::MeshLevel::Mesh);
+        elementOverlay_.Primitive(edit::PrimitiveKind::Box);
+        return true;
+    }
+    if (panel == "edit-mesh-weld-ring") {
+        // Weld's threshold as rings, with the count of what would merge
+        // (EDIT_MODE_MODELLING_UX_DESIGN.md §5.3).
+        session->SetLevel(edit::MeshLevel::Vertex);
+        picks.Clear();
+        picks.Set(drawn.front());
+        elementOverlay_.WeldRingForShot(3.0f);
+        return true;
+    }
+    if (panel == "edit-mesh-hold") {
+        // The gesture AFTER the drag is let go, which is the thing that had no
+        // gate and broke: with `--ui-shot-drag ... --ui-shot-drop` the button
+        // goes down, the amount is dragged out and the button comes UP -- and
+        // the picture must still show the preview standing and the caddy open
+        // on it, because Apply is what commits and the hand has to be able to
+        // reach it. A release that applied left this picture with no caddy.
+        // The same band as `edit-mesh-extrude`, but opened at NO amount: the
+        // drag is what sets it, so the picture is of a gesture the hand made
+        // and then let go of, not one the harness typed a number into.
+        session->SetLevel(edit::MeshLevel::Edge);
+        picks.Clear();
+        picks.Set(drawn.front());
+        elementOverlay_.SelectLoopForShot();
+        elementOverlay_.ExtrudeForShot(0.0f);
+        return true;
+    }
+    if (panel == "edit-mesh-step-pick") {
+        // A tool started with NOTHING selected: it asks for the faces it works
+        // on rather than refusing, and the line beside the pointer says so
+        // (UX §2). Needs `--ui-shot-pointer` over the model to have a pointer
+        // to say it beside.
+        session->SetLevel(edit::MeshLevel::Polygon);
+        picks.Clear();
+        elementOverlay_.Extrude();
+        return true;
+    }
+    if (panel == "edit-mesh-step-aim") {
+        // Slice's second step: the plane placed, and the pointer turning it.
+        session->SetLevel(edit::MeshLevel::Polygon);
+        picks.Clear();
+        picks.Set(drawn.front());
+        elementOverlay_.SliceForShot();
+        return true;
+    }
+    if (panel == "edit-mesh-slice") {
+        // The plane a Slice will cut on, its gizmo, and the cut line where it
+        // meets the surface (EDIT_MODE_MODELLING_UX_DESIGN.md §5.1).
+        session->SetLevel(edit::MeshLevel::Polygon);
+        picks.Clear();
+        picks.Set(drawn.front());
+        elementOverlay_.SliceForShot();
+        return true;
+    }
+    if (panel == "edit-mesh-mirror") {
+        // Symmetrize's plane, placed off the origin, with the source side shaded
+        // and the mirrored half drawn (UX §5.2). Before this the plane could
+        // only ever be the origin's, because the kernel took an axis.
+        session->SetLevel(edit::MeshLevel::Polygon);
+        picks.Clear();
+        picks.Set(drawn.front());
+        elementOverlay_.MirrorForShot(0); // across X, which halves a body
+        return true;
+    }
+    if (panel == "edit-mesh-planar") {
+        // Make Planar's own plane -- the FITTED one, which nothing could draw
+        // before `FitPlane` -- and the way each point travels onto it (UX §5.2).
+        session->SetLevel(edit::MeshLevel::Polygon);
+        picks.Clear();
+        picks.Set(drawn.front());
+        elementOverlay_.PlanarForShot(3);
+        return true;
+    }
+    if (panel == "edit-mesh-dissolve") {
+        // The edges To Polygons would take away, lit where they are (UX §7.5):
+        // the counts line says how many and this says which.
+        session->SetLevel(edit::MeshLevel::Polygon);
+        picks.Clear();
+        picks.Set(drawn.front());
+        elementOverlay_.DissolveForShot(edit::ToolId::ToPolygons);
+        return true;
+    }
+    if (panel == "edit-mesh-bridge") {
+        // §3.16's Polygon form: two polygons a way apart, replaced by a band of
+        // quads between their rims.
+        session->SetLevel(edit::MeshLevel::Polygon);
+        picks.Clear();
+        picks.Set(drawn.front());
+        elementOverlay_.BridgeFacesForShot();
+        return true;
+    }
+    if (panel == "edit-mesh-create-drag") {
+        // Create armed and left armed, for `--ui-shot-drag` to lay its base out
+        // on the plane (UX §7.6): the drag's middle is where the shape goes and
+        // its reach is the two base extents.
+        session->SetLevel(edit::MeshLevel::Polygon);
+        picks.Clear();
+        picks.Set(drawn.front());
+        elementOverlay_.CreateDragForShot(edit::PrimitiveKind::Box);
+        return true;
+    }
+    if (panel == "edit-mesh-shell") {
+        // A primitive made INTO the selected mesh rather than as a mesh of its
+        // own (§3.16), with the box drawn at its own three extents.
+        session->SetLevel(edit::MeshLevel::Polygon);
+        picks.Clear();
+        picks.Set(drawn.front());
+        elementOverlay_.ShellForShot(edit::PrimitiveKind::Cylinder);
+        return true;
+    }
+    if (panel == "edit-mesh-connect") {
+        // The loop's edges connected, the slide's grip riding one of them
+        // (EDIT_MODE_MODELLING_UX_DESIGN.md §7.3).
+        session->SetLevel(edit::MeshLevel::Edge);
+        picks.Clear();
+        picks.Set(drawn.front());
+        elementOverlay_.SelectLoopForShot();
+        elementOverlay_.ConnectForShot(0.4f, 2);
         return true;
     }
     if (panel == "edit-mesh-chamfer") {
