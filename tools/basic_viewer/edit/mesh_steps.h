@@ -61,6 +61,11 @@ enum class MeshStep : u8 {
     Where,
     /// Turning the plane about that point.
     Aim,
+    /// A primitive's base, out from where it was placed: the two extents across
+    /// the ground plane.
+    Base,
+    /// A round primitive's base instead, which is one number.
+    Radius,
     /// Out of the plane: a primitive's height, after its base.
     Rise,
     /// Repeats until a right click: Cut's chain of points.
@@ -105,6 +110,9 @@ struct MeshDraft {
     /// is closed either way; this is what tells the pointer's line to say that
     /// a right click comes back here to pick something else.
     bool fromSelection = false;
+    /// Which shape Create is making, which decides its steps: a box is sized by
+    /// a base and a height, a sphere by one radius. Nothing else reads it.
+    PrimitiveKind shape = PrimitiveKind::Box;
 };
 
 /// The levels @p tool runs at, as bits `1u << MeshLevel`.
@@ -118,7 +126,12 @@ bool RunsAt(ToolId tool, MeshLevel level);
 
 /// @p tool's steps at @p level, in order. Empty both for a tool that does not
 /// run there and for one with nothing to ask; `RunsAt` tells them apart.
-std::span<const MeshStep> StepsOf(ToolId tool, MeshLevel level);
+///
+/// @p shape is read for Create alone, whose five shapes take different steps --
+/// the same table the node editor's collision shapes take, because a box is a
+/// base and a height and a sphere is a radius wherever it is made.
+std::span<const MeshStep> StepsOf(ToolId tool, MeshLevel level,
+                                  PrimitiveKind shape = PrimitiveKind::Box);
 
 /// The step @p draft is on, or `Chain` for a finished draft (nothing reads it).
 MeshStep StepAt(const MeshDraft& draft);
@@ -139,8 +152,9 @@ PickKind PickOf(ToolId tool, MeshStep step, MeshLevel level);
 
 /// A draft of @p tool at @p level. @p haveSelection closes the first step when
 /// the selection can answer it, so the tool opens on the step that still needs
-/// the hand.
-MeshDraft BeginDraft(ToolId tool, MeshLevel level, bool haveSelection);
+/// the hand. @p shape is Create's, and only Create's.
+MeshDraft BeginDraft(ToolId tool, MeshLevel level, bool haveSelection,
+                     PrimitiveKind shape = PrimitiveKind::Box);
 
 /// Close the current step and open the next. True when that was the last one —
 /// `draft` is then finished and the overlay commits.

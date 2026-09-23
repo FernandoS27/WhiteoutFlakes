@@ -257,8 +257,10 @@ void StepSetup(wem::Document& document, const SkinSetupEdit& edit, u32 model, bo
     // disagreeing for as long as the restore ran.
     const std::optional<std::vector<wem::TestPose>>& poses =
         after ? edit.posesAfter : edit.posesBefore;
-    if (poses.has_value())
+    if (poses.has_value()) {
         mdl.testPoses = *poses;
+        mdl.tPose = after ? edit.tPoseAfter : edit.tPoseBefore;
+    }
 
     const std::vector<std::pair<u32, wem::NodeSkinSetup>>& nodes =
         after ? edit.nodesAfter : edit.nodesBefore;
@@ -298,8 +300,10 @@ void CaptureSkinAllNodes(SkinSetupCapture& capture, const wem::Model& model) {
 }
 
 void CaptureSkinPoses(SkinSetupCapture& capture, const wem::Model& model) {
-    if (!capture.poses.has_value())
+    if (!capture.poses.has_value()) {
         capture.poses = model.testPoses;
+        capture.tPose = model.tPose;
+    }
 }
 
 void CaptureSkinLayer(SkinSetupCapture& capture, const wem::Model& model, u32 mesh,
@@ -331,9 +335,12 @@ SkinSetupEdit MakeSkinSetupEdit(const wem::Model& model, SkinSetupCapture captur
         edit.nodesAfter.emplace_back(node, now);
     }
 
-    if (capture.poses.has_value() && *capture.poses != model.testPoses) {
+    if (capture.poses.has_value() &&
+        (*capture.poses != model.testPoses || capture.tPose != model.tPose)) {
         edit.posesBefore = std::move(capture.poses);
         edit.posesAfter = model.testPoses;
+        edit.tPoseBefore = capture.tPose;
+        edit.tPoseAfter = model.tPose;
     }
 
     for (SkinSetupCapture::Layer& entry : capture.layers) {
@@ -535,12 +542,18 @@ SkinSetupEdit SaveTestPose(wem::Model& model, const std::string& name, u32 clip,
         model.testPoses.push_back(made);
     }
     // Every node gets an entry, the identity where it was not moved: a node
-    // whose list is short would otherwise read as a node added since.
+    // whose list is short would otherwise read as a node added since. The
+    // sources follow it one for one, and a pose saved by hand has none.
     for (u32 n = 0; n < model.nodes.size(); ++n) {
-        std::vector<wem::PoseDelta>& held = model.nodes.nodes[n].skin.poseDeltas;
-        held.resize(model.testPoses.size());
+        wem::NodeSkinSetup& skin = model.nodes.nodes[n].skin;
+        skin.poseDeltas.resize(model.testPoses.size());
         const NodeDelta* moved = FindDelta(deltas, n);
-        held[slot] = moved ? wem::PoseDelta{moved->rotation, moved->translation} : wem::PoseDelta{};
+        skin.poseDeltas[slot] =
+            moved ? wem::PoseDelta{moved->rotation, moved->translation} : wem::PoseDelta{};
+        if (!skin.poseSources.empty()) {
+            skin.poseSources.resize(model.testPoses.size(), wem::TPoseSource::None);
+            skin.poseSources[slot] = wem::TPoseSource::None;
+        }
     }
     return MakeSkinSetupEdit(model, std::move(capture));
 }
@@ -561,14 +574,24 @@ SkinSetupEdit DeleteTestPose(wem::Model& model, u32 pose) {
     CaptureSkinPoses(capture, model);
     CaptureSkinAllNodes(capture, model);
     model.testPoses.erase(model.testPoses.begin() + pose);
-    // The entry goes from every node with it: the two lists are parallel, and
-    // a node left one long would read the next pose's delta (§11.5).
+    // The T-pose is an index into that list, so it shifts with it and goes when
+    // it is the one deleted.
+    if (model.tPose == pose)
+        model.tPose = wem::kInvalidIndex;
+    else if (model.tPose != wem::kInvalidIndex && model.tPose > pose)
+        --model.tPose;
+    // The entry goes from every node with it: the lists are parallel, and a
+    // node left one long would read the next pose's delta (§11.5).
     for (u32 n = 0; n < model.nodes.size(); ++n) {
-        std::vector<wem::PoseDelta>& held = model.nodes.nodes[n].skin.poseDeltas;
-        if (pose < held.size())
-            held.erase(held.begin() + pose);
-        if (held.size() > model.testPoses.size())
-            held.resize(model.testPoses.size());
+        wem::NodeSkinSetup& skin = model.nodes.nodes[n].skin;
+        if (pose < skin.poseDeltas.size())
+            skin.poseDeltas.erase(skin.poseDeltas.begin() + pose);
+        if (skin.poseDeltas.size() > model.testPoses.size())
+            skin.poseDeltas.resize(model.testPoses.size());
+        if (pose < skin.poseSources.size())
+            skin.poseSources.erase(skin.poseSources.begin() + pose);
+        if (skin.poseSources.size() > skin.poseDeltas.size())
+            skin.poseSources.resize(skin.poseDeltas.size());
     }
     return MakeSkinSetupEdit(model, std::move(capture));
 }

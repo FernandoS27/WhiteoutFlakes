@@ -24,6 +24,7 @@
 
 #include <whiteout/models/wem/profile.h>
 
+#include <span>
 #include <vector>
 
 namespace whiteout::flakes::renderer::model {
@@ -31,6 +32,21 @@ struct Actor;
 }
 
 namespace whiteout::flakes::edit {
+
+/**
+ * @brief @p node's place in @p actor's hierarchy, or -1 when it has none.
+ *
+ * A renderer hierarchy index is a node's place in the bones-then-helpers
+ * order, which is NOT its `objectId`; the adapter holds the way across
+ * (`reference_renderer_node_is_not_objectid`). Every writer of
+ * `Actor::hostOverrides` has to make the same crossing, so it is made once.
+ *
+ * @p nodeObjectId is the last build's map, `DocumentState::nodeObjectId`. A
+ * caller whose numbering has moved since that build passes nothing and gets
+ * -1, which is the truth until the rebuild lands.
+ */
+i32 RendererNodeOf(const renderer::model::Actor& actor, std::span<const u32> nodeObjectId,
+                   u32 node);
 
 /// What a pose asks for. The clip is already resolved to the actor's sequence,
 /// because that mapping is the export map's and neither caller has to redo it.

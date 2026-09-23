@@ -189,9 +189,12 @@ struct SkinLayerChange {
 struct SkinSetupEdit {
     std::vector<std::pair<u32, wem::NodeSkinSetup>> nodesBefore;
     std::vector<std::pair<u32, wem::NodeSkinSetup>> nodesAfter; ///< Parallel.
-    /// Set only when the list itself changed.
+    /// Set only when the list itself changed. `Model::tPose` is an index into
+    /// it, so it travels with it rather than in an edit of its own.
     std::optional<std::vector<wem::TestPose>> posesBefore;
     std::optional<std::vector<wem::TestPose>> posesAfter;
+    u32 tPoseBefore = wem::kInvalidIndex;
+    u32 tPoseAfter = wem::kInvalidIndex;
     std::vector<SkinLayerChange> layers;
 
     bool empty() const {
@@ -205,6 +208,7 @@ struct SkinSetupEdit {
 struct SkinSetupCapture {
     std::vector<std::pair<u32, wem::NodeSkinSetup>> nodes;
     std::optional<std::vector<wem::TestPose>> poses;
+    u32 tPose = wem::kInvalidIndex;
     struct Layer {
         u32 mesh = wem::kInvalidIndex;
         std::string layer;

@@ -706,6 +706,20 @@ void DrawPose(ImDrawList* dl, ImVec2 c, f32 s, ImU32 col) {
     dl->PathStroke(Fade(col, 0.75f), ImDrawFlags_None, th);
 }
 
+/// A figure standing in the pose the tool recovers: head, spine, arms level to
+/// the sides, legs straight down. It is the shape of the word.
+void DrawTPose(ImDrawList* dl, ImVec2 c, f32 s, ImU32 col) {
+    const f32 th = Stroke(s);
+    const f32 r = s * kUnit;
+    dl->AddCircle(ImVec2(c.x, c.y - r * 0.66f), r * 0.24f, col, 0, th);
+    dl->AddLine(ImVec2(c.x, c.y - r * 0.42f), ImVec2(c.x, c.y + r * 0.18f), col, th);
+    // The arms: level, which is the whole point of a T.
+    dl->AddLine(ImVec2(c.x - r * 0.84f, c.y - r * 0.18f), ImVec2(c.x + r * 0.84f, c.y - r * 0.18f),
+                col, th);
+    dl->AddLine(ImVec2(c.x, c.y + r * 0.18f), ImVec2(c.x - r * 0.42f, c.y + r * 0.88f), col, th);
+    dl->AddLine(ImVec2(c.x, c.y + r * 0.18f), ImVec2(c.x + r * 0.42f, c.y + r * 0.88f), col, th);
+}
+
 void DrawRigid(ImDrawList* dl, ImVec2 c, f32 s, ImU32 col) {
     const f32 th = Stroke(s);
     const f32 r = s * kUnit;
@@ -2241,6 +2255,9 @@ void DrawIcon(ImDrawList* dl, Icon icon, ImVec2 centre, f32 size, ImU32 col) {
     case Icon::Rigid:
         DrawRigid(dl, centre, size, col);
         break;
+    case Icon::TPose:
+        DrawTPose(dl, centre, size, col);
+        break;
     case Icon::Auto:
         DrawAuto(dl, centre, size, col);
         break;
@@ -2402,9 +2419,9 @@ constexpr const char* kIconNames[] = {
     "FalloffConstant", "ViewBone", "ViewInfluences", "ViewCount", "ViewProblems", "ViewStretch", "Stress",
     "BonesHere", "SetWeight", "Cross",
     // The Mesh workspace's levels and tools.
-    "MeshLevel", "Vertex", "Edge", "Border", "Polygon", "Extrude", "Inset", "Chamfer", "Collapse", "TargetWeld", "Weld", "Remove", "Cap", "Flip", "Turn", "ToQuads", "ToPolygons", "Triangulate", "Hard", "Soft", "SnapVertex", "Connect", "LoopCut", "InsertVertex", "Cut", "Slice", "Bridge", "CreatePolygon", "Detach", "Symmetrize", "Primitive", "PreserveUvs", "EdgeSlide", "MakePlanar",
+    "MeshLevel", "Vertex", "Edge", "Border", "Polygon", "Extrude", "Inset", "Chamfer", "Collapse", "TargetWeld", "Weld", "Remove", "Cap", "Flip", "Turn", "ToQuads", "ToPolygons", "Triangulate", "Hard", "Soft", "SnapVertex", "Connect", "LoopCut", "InsertVertex", "Cut", "Slice", "Bridge", "CreatePolygon", "Detach", "Symmetrize", "Primitive", "PreserveUvs", "EdgeSlide", "MakePlanar", "TPose",
 };
-static_assert(sizeof(kIconNames) / sizeof(kIconNames[0]) == static_cast<usize>(Icon::MakePlanar) + 1,
+static_assert(sizeof(kIconNames) / sizeof(kIconNames[0]) == static_cast<usize>(Icon::TPose) + 1,
               "every Icon needs its name in kIconNames");
 
 } // namespace

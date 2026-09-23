@@ -12,6 +12,7 @@
 #include "edit/node_commands.h"
 #include "edit/profile_edits.h"
 #include "edit/skin_bone_tree.h"
+#include "edit/tpose_edits.h"
 #include "imgui_ribbon.h"
 #include "imgui_viewcube.h"
 #include "io/wem/wem_profiles.h"
@@ -137,9 +138,12 @@ void ViewerUI::BuildFrame() {
     createKey_.Build();
     // After the node overlay, which clears the scene overlay whatever the
     // workspace: the mesh overlay writes renderer marks, not scene lines.
-    meshOverlay_.Build();
+    // Its one argument is what the element overlay was holding when this frame
+    // began: a shape mid-placement takes the button, wherever the level is.
+    meshOverlay_.Build(elementOverlay_.Placing());
     // And after it: at an element level the mesh overlay stands down and this
-    // one takes the view, writing element states and the cage.
+    // one takes the view, writing element states and the cage. At the Mesh
+    // level this one runs only Create, which is placed by hand up there too.
     elementOverlay_.Build();
     // Last in the Mesh workspace's right-button queue, for the node wheel's
     // reason: it reads the element overlay's own claims on the button -- an open
@@ -470,6 +474,13 @@ void ViewerUI::HandleShortcuts() {
         elementOverlay_.ApplyAndRepeat();
         return;
     }
+    // A shape being stepped out at the Mesh level: Esc puts it down, as it does
+    // at every other level (UX §7.6). Before the Topology block below, because
+    // a shape in flight is what the key is nearest to.
+    if (meshes && session->Level() == edit::MeshLevel::Mesh && !io.KeyCtrl && !io.KeyShift &&
+        elementOverlay_.Placing() && ImGui::IsKeyPressed(ImGuiKey_Escape, false) &&
+        elementOverlay_.Escape())
+        return;
     // The Mesh level's Topology section opens a preview too (§5.5): Enter and
     // Esc are its Apply and Cancel there as well.
     if (meshes && session->Level() == edit::MeshLevel::Mesh && session->HasLive() && !io.KeyCtrl && !io.KeyShift) {
@@ -1052,7 +1063,9 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
         panel == "edit-nodes-wheel" || panel == "edit-nodes-wheel-empty" ||
         panel == "edit-nodes-wheel-copy" || panel == "edit-nodes-wheel-show" ||
         panel == "edit-nodes-wheel-onnode" || panel == "edit-nodes-frozen" ||
-        panel == "edit-nodes-gizmo-drag") {
+        panel == "edit-nodes-gizmo-drag" || panel == "edit-nodes-tpose" ||
+        panel == "edit-nodes-tpose-preview" || panel == "edit-nodes-tpose-report" ||
+        panel == "edit-nodes-tpose-fit") {
         if (!app.Edit().Enter())
             return false;
         app.Edit().SetWorkspace(Workspace::Nodes);
@@ -1073,7 +1086,33 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
                                     : edit::SkeletonDepth::Ghost;
         const bool editTab = panel == "edit-nodes-inspect" || panel == "edit-nodes-emitter" ||
                              panel == "edit-nodes-collision";
-        nodeInspector_.SelectTabForShot(editTab ? 1 : 0);
+        const bool posing = panel.rfind("edit-nodes-tpose", 0) == 0;
+        nodeInspector_.SelectTabForShot(posing ? 2 : editTab ? 1 : 0);
+        if (posing) {
+            // The section as the button opens it, and then the solve, so the
+            // rows have something to say. The report shot runs the re-bind's
+            // report without running the re-bind.
+            app.Edit().SetTPoseOpen(true);
+            app.Edit().TPose().preview = panel == "edit-nodes-tpose-preview";
+            // The fit shot is the report shot with D5.5's option on, so the
+            // drift row that only it can produce has a baseline of its own.
+            app.Edit().TPose().favourAnimations = panel == "edit-nodes-tpose-fit";
+            if (!app.Edit().SolveTPose())
+                return false;
+            if (panel == "edit-nodes-tpose-report" || panel == "edit-nodes-tpose-fit") {
+                const wem::Document& document = session->Document();
+                const u32 model = session->ModelIndex();
+                const wem::TPoseResult stored =
+                    edit::StoredTPose(document.models[model]);
+                wem::Document trial = document;
+                wem::RebindOptions options;
+                options.favourAnimations = app.Edit().TPose().favourAnimations;
+                app.Edit().TPose().report =
+                    wem::Rebind(trial, model,
+                                wem::TPoseRest(document.models[model], stored), options);
+            }
+            return true;
+        }
         if (panel == "edit-nodes-emitter" || panel == "edit-nodes-collision") {
             // The first Warcraft III emitter system — its form is the longest in
             // the panel, and its body is the one shape a bone never draws — or
@@ -1303,7 +1342,9 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
         panel == "edit-mesh-primitive" || panel == "edit-mesh-mirror" ||
         panel == "edit-mesh-planar" || panel == "edit-mesh-dissolve" ||
         panel == "edit-mesh-bridge" || panel == "edit-mesh-shell" ||
-        panel == "edit-mesh-create-drag" || panel == "edit-mesh-step-pick" ||
+        panel == "edit-mesh-create-place" || panel == "edit-mesh-create-base" ||
+        panel == "edit-mesh-create-mesh" ||
+        panel == "edit-mesh-step-pick" ||
         panel == "edit-mesh-hold" ||
         panel == "edit-mesh-step-aim" ||
         panel == "edit-mesh-wheel" || panel == "edit-mesh-wheel-level" ||
@@ -1796,14 +1837,24 @@ bool ViewerUI::OpenMeshForShot(std::string_view panel) {
         elementOverlay_.BridgeFacesForShot();
         return true;
     }
-    if (panel == "edit-mesh-create-drag") {
-        // Create armed and left armed, for `--ui-shot-drag` to lay its base out
-        // on the plane (UX §7.6): the drag's middle is where the shape goes and
-        // its reach is the two base extents.
+    if (panel == "edit-mesh-create-mesh") {
+        // The same steps at the MESH level, which is where a new mesh is most
+        // often made and where Create was a press for a round too long: the
+        // shape follows the pointer and waits for the click that places it.
+        session->SetLevel(edit::MeshLevel::Mesh);
+        meshPanel_.OpenCreateForShot(); // the tab the button was pressed on
+        elementOverlay_.CreateStepForShot(edit::PrimitiveKind::Box);
+        return true;
+    }
+    if (panel == "edit-mesh-create-place" || panel == "edit-mesh-create-base") {
+        // Create armed, on its first step (UX §7.6). With a pointer alone the
+        // shot is the shape following it, waiting to be placed; with
+        // `--ui-shot-drag` the press places it and the move sizes its base, so
+        // the two shots are the two halves of the same gesture.
         session->SetLevel(edit::MeshLevel::Polygon);
         picks.Clear();
         picks.Set(drawn.front());
-        elementOverlay_.CreateDragForShot(edit::PrimitiveKind::Box);
+        elementOverlay_.CreateStepForShot(edit::PrimitiveKind::Box);
         return true;
     }
     if (panel == "edit-mesh-shell") {

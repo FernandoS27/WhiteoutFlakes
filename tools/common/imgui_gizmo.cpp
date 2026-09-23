@@ -979,6 +979,12 @@ HandleResult DrawHandle(ImDrawList* dl, const CameraProjection& camera, const Ha
             dl->AddText(to, IM_COL32(255, 255, 255, 240), options.readout);
         }
     }
+    // The grab is dropped where it ends, as `DrawGizmo`'s is. Without this the
+    // state stayed `kHandle` after the button came up, so the solve above ran
+    // on every later mouse move: a handle let go went on following the pointer,
+    // and nothing else could be grabbed until the tool itself ended.
+    if (result.ended)
+        ResetGizmo(options.owner);
     return result;
 }
 

@@ -43,6 +43,12 @@ std::vector<MeshStep> Shape(ToolId tool, MeshLevel level) {
     return std::vector<MeshStep>(steps.begin(), steps.end());
 }
 
+/// Create's steps for one shape, which are not the same for all five.
+std::vector<MeshStep> Shape(edit::PrimitiveKind kind, MeshLevel level = MeshLevel::Polygon) {
+    const std::span<const MeshStep> steps = edit::StepsOf(ToolId::Primitive, level, kind);
+    return std::vector<MeshStep>(steps.begin(), steps.end());
+}
+
 /// A tool in hand at @p level, with nothing selected.
 MeshDraft Armed(ToolId tool, MeshLevel level) {
     return edit::BeginDraft(tool, level, false);
@@ -321,14 +327,86 @@ TEST_CASE("Each amount says which amount it is") {
     }
 }
 
-TEST_CASE("Create drags out a base and then rises") {
-    // UX §7.6's second stage, which the first two rounds left open: a drag has
-    // two axes, and the height is the step after it.
-    CHECK(Shape(ToolId::Primitive, MeshLevel::Mesh) == std::vector{MeshStep::Where, MeshStep::Rise});
-    MeshDraft draft = Armed(ToolId::Primitive, MeshLevel::Mesh);
+TEST_CASE("Create places a shape, sizes it and raises it") {
+    // UX §7.6's second stage, which the first rounds left open -- and the node
+    // editor's own table (`node_create.h`): a box is a base and a height, a
+    // sphere is one radius, and a shape with no height stops at its base. The
+    // hand that learns one workspace has learnt the other.
+    using edit::PrimitiveKind;
+    CHECK(Shape(PrimitiveKind::Box) ==
+          std::vector{MeshStep::Where, MeshStep::Base, MeshStep::Rise});
+    CHECK(Shape(PrimitiveKind::Plane) == std::vector{MeshStep::Where, MeshStep::Base});
+    CHECK(Shape(PrimitiveKind::Cylinder) ==
+          std::vector{MeshStep::Where, MeshStep::Radius, MeshStep::Rise});
+    CHECK(Shape(PrimitiveKind::Cone) ==
+          std::vector{MeshStep::Where, MeshStep::Radius, MeshStep::Rise});
+    CHECK(Shape(PrimitiveKind::Sphere) == std::vector{MeshStep::Where, MeshStep::Radius});
+    // The same table at the MESH level, which is where a new mesh is most often
+    // made: which shape it is decides its steps, never which level started it.
+    // Create was a press up there for a round -- pick Box and a box appeared --
+    // and the level is the one thing that must not change the answer.
+    for (const PrimitiveKind kind : {PrimitiveKind::Box, PrimitiveKind::Plane,
+                                     PrimitiveKind::Cylinder, PrimitiveKind::Cone,
+                                     PrimitiveKind::Sphere}) {
+        CHECK(Shape(kind, MeshLevel::Mesh) == Shape(kind, MeshLevel::Polygon));
+        CHECK_FALSE(Shape(kind, MeshLevel::Mesh).empty());
+    }
+
+    // A box, clicked out: place, base, height -- and the words beside the
+    // pointer name what THIS click does, not what some other shape's would.
+    MeshDraft draft = edit::BeginDraft(ToolId::Primitive, MeshLevel::Polygon, true,
+                                       PrimitiveKind::Box);
+    CHECK(edit::StepCount(draft) == 3u);
+    CHECK(edit::StepNumber(draft) == 1u);
+    CHECK(std::string_view(edit::StepKey(draft)) == "edit.mesh.step.place");
+    CHECK_FALSE(edit::Advance(draft));
     CHECK(std::string_view(edit::StepKey(draft)) == "edit.mesh.step.base");
     CHECK_FALSE(edit::Advance(draft));
     CHECK(std::string_view(edit::StepKey(draft)) == "edit.mesh.step.rise");
+    CHECK(edit::StepNumber(draft) == 3u);
     CHECK(edit::Advance(draft));
     CHECK(edit::Done(draft));
+
+    // A sphere is finished one click sooner, and its middle step is a radius.
+    // A selection answers none of this: there is nothing to work ON.
+    draft = edit::BeginDraft(ToolId::Primitive, MeshLevel::Polygon, true, PrimitiveKind::Sphere);
+    CHECK_FALSE(draft.fromSelection);
+    CHECK(edit::StepCount(draft) == 2u);
+    CHECK_FALSE(edit::Advance(draft));
+    CHECK(edit::StepAt(draft) == MeshStep::Radius);
+    CHECK(std::string_view(edit::StepKey(draft)) == "edit.mesh.step.primitive.radius");
+    CHECK(edit::Advance(draft));
+    CHECK(edit::Done(draft));
+
+    // And a right click walks it back, step by step, to the tool itself -- the
+    // one contract every tool in the workspace keeps.
+    draft = edit::BeginDraft(ToolId::Primitive, MeshLevel::Polygon, false, PrimitiveKind::Cylinder);
+    edit::Advance(draft);
+    edit::Advance(draft);
+    REQUIRE(edit::StepAt(draft) == MeshStep::Rise);
+    CHECK(edit::Back(draft) == MeshBack::Step);
+    CHECK(edit::StepAt(draft) == MeshStep::Radius);
+    CHECK(edit::Back(draft) == MeshBack::Step);
+    CHECK(edit::StepAt(draft) == MeshStep::Where);
+    CHECK(edit::Back(draft) == MeshBack::Tool);
+}
+
+TEST_CASE("A shape's steps are measured, never picked or wheeled") {
+    // Create points at empty space, so no step of it picks an element -- and
+    // nothing it asks for is a count, so the wheel stays the camera's zoom the
+    // whole way through (UX §7.3).
+    using edit::PrimitiveKind;
+    for (const PrimitiveKind kind : {PrimitiveKind::Box, PrimitiveKind::Plane,
+                                     PrimitiveKind::Cylinder, PrimitiveKind::Cone,
+                                     PrimitiveKind::Sphere}) {
+        CAPTURE(static_cast<u32>(kind));
+        MeshDraft draft = edit::BeginDraft(ToolId::Primitive, MeshLevel::Polygon, true, kind);
+        while (!edit::Done(draft)) {
+            const MeshStep step = edit::StepAt(draft);
+            CHECK(edit::PickOf(ToolId::Primitive, step, MeshLevel::Polygon) == PickKind::None);
+            CHECK_FALSE(edit::AnsweredBySelection(ToolId::Primitive, step));
+            CHECK_FALSE(edit::WantsWheel(draft));
+            edit::Advance(draft);
+        }
+    }
 }

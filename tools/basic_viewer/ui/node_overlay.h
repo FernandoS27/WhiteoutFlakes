@@ -178,6 +178,28 @@ private:
     void ApplyDrag(edit::wem::NodeTree& tree, const Matrix44f& delta);
     void EndDrag(edit::wem::NodeTree& tree, edit::EditSession& session);
     void CancelDrag();
+    /// The mesh and the markers stand in the recovered T-pose while the
+    /// section is open and Preview is on (EDIT_MODE_TPOSE_DESIGN.md §6).
+    ///
+    /// Through `Actor::hostOverrides`, like the Animations live mesh and the
+    /// Skin workspace's hand-posed bones — which is why it takes its own off
+    /// through `ForgetOverrides` rather than emptying the vector: a preview
+    /// left open would otherwise drop whatever the other two had written.
+    void WriteTPoseOverrides(edit::EditSession* session);
+
+    // ---- The correction drag (EDIT_MODE_TPOSE_DESIGN.md §6) ----
+    /// Whether a Rotate drag would correct the T-pose rather than key: the
+    /// section open, Preview on, in Nodes, on a model that has a stored pose.
+    /// A correction writes a `PoseDelta` and never a key, which is why Auto
+    /// IK's P10 does not reach it.
+    bool TPoseCorrecting(const edit::EditSession& session) const;
+    void BeginTPoseDrag(edit::EditSession& session, u32 node);
+    void ApplyTPoseDrag(edit::EditSession& session, const Matrix44f& delta);
+    void EndTPoseDrag(edit::EditSession& session);
+    /// Back to the turn the press started at, with no entry. What a workspace
+    /// change and Esc take.
+    void CancelTPoseDrag(edit::EditSession& session);
+
     /// The document's pose at the Animations workspace's playhead, recomputed
     /// only when what it was taken at moved (§4.3).
     const edit::NodePose& PoseAtPlayhead(const edit::EditSession& session,
@@ -283,6 +305,21 @@ private:
     };
     PoseKey poseKey_;
     edit::NodePose pose_;
+    /// The renderer nodes this overlay's T-pose preview has written, and the
+    /// actor it wrote them to: a rebuilt actor never had them.
+    std::vector<i32> posedTPose_;
+    const renderer::model::Actor* tposeActor_ = nullptr;
+    /// The previewed pose itself, so the MARKERS stand in it too and the gizmo
+    /// is where the mesh is. Unset when nothing is being previewed.
+    std::optional<edit::NodePose> tposePose_;
+
+    // ---- The correction drag ----
+    bool tposeDragging_ = false;
+    u32 tposeNode_ = edit::wem::kInvalidNode;
+    /// The node's turn when the press landed: each frame writes the drag's
+    /// total onto this, never onto the last frame.
+    Quaternion tposeBase_{0, 0, 0, 1};
+    edit::SkinSetupCapture tposeCapture_;
 
     /// §10.5's two marks. `columns` is every key of the clip, over the WHOLE
     /// tree rather than the selection the track bar asks about, so a node the

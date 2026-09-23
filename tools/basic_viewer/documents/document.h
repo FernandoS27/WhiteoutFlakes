@@ -17,6 +17,8 @@
 
 #include <whiteout/models/wem/converters.h>
 #include <whiteout/models/wem/profile.h>
+#include <whiteout/models/wem/rigging/rebind.h>
+#include <whiteout/models/wem/rigging/tpose.h>
 
 #include <filesystem>
 #include <memory>
@@ -93,6 +95,37 @@ struct CameraPresetState {
 struct WalkDrift {
     i32 prevSequence = -1;
     f32 accumulated = 0.0f;
+};
+
+/// What the Nodes workspace's T-Pose section is showing about this document's
+/// pose (EDIT_MODE_TPOSE_DESIGN.md §6). Viewer state, never saved: the pose
+/// ITSELF is the document's (`Model::tPose`).
+///
+/// Per document, for the reason `DocumentState::edit` is: the rules, the rows
+/// and the report all describe ONE model, and a footman's report shown over a
+/// paladin is a different model's answer. Held here rather than on the service
+/// so that switching tabs switches them together with everything else.
+struct TPoseState {
+    bool open = false;
+    /// Q1 and Q2 ship here: arms and legs on, the spine left alone, and a
+    /// T rather than an A.
+    ::whiteout::models::wem::TPoseRules rules;
+    /// Q3: whether "Make this the rest pose" also puts the figure on the
+    /// grid. A switch beside the report, off.
+    bool snapToGrid = false;
+    /// D§5.5: fit each vertex to the frames instead of skinning it once.
+    /// Off, because it moves the rest mesh itself by up to 4% of the
+    /// model and a T-pose exists to be worked in.
+    bool favourAnimations = false;
+    /// The mesh and the markers stand in the pose. Free, and the default
+    /// once there is one to show.
+    bool preview = true;
+    /// The last solve, for the panel's rows. The turns themselves are in
+    /// the document.
+    ::whiteout::models::wem::TPoseResult solved;
+    /// What the last "Make this the rest pose" would do, shown before it
+    /// runs. Cleared when the pose changes under it.
+    std::optional<::whiteout::models::wem::RebindResult> report;
 };
 
 struct DocumentState {
@@ -191,6 +224,8 @@ struct DocumentState {
     /// What the actor was last built with for Written as ▸ Classic (§12.6): a
     /// toggle, or leaving the workspace with it on, rebuilds when it differs.
     std::optional<::whiteout::models::wem::ProfileId> builtSkinAs;
+    /// The T-Pose section's own state, reached through `EditService::TPose()`.
+    TPoseState tpose;
 
     /// The interchange document this tab was opened from and the profile it was
     /// picked at, kept because §1.1's predicate asks the document rather than

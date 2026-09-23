@@ -20,8 +20,11 @@
 #include "whiteout/flakes/types.h"
 
 #include <whiteout/models/wem/profile.h>
+#include <whiteout/models/wem/rigging/rebind.h>
+#include <whiteout/models/wem/rigging/tpose.h>
 
 #include <filesystem>
+#include <optional>
 #include <string>
 
 namespace whiteout::flakes::renderer {
@@ -126,6 +129,37 @@ public:
     }
     static constexpr u32 kBlendMsMax = 1000;
 
+    // ---- T-pose recovery (EDIT_MODE_TPOSE_DESIGN.md §6) ----
+    //
+    // Viewer state, never saved: the rules a solve is asked for, the last
+    // solve's report, and whether the section is up. The pose ITSELF is the
+    // document's (`Model::tPose`), so it survives a save; this is what the
+    // panel is showing about it.
+    //
+    // It lives on the DOCUMENT (`DocumentState::tpose`) and is only reached
+    // from here: every one of these fields describes one model, so a service
+    // that held one copy would show a footman's report over a paladin and
+    // would skip the per-document work `SetTPoseOpen` does on the way in.
+
+    /// Whether the T-pose section is open. While it is, Auto IK appears in
+    /// Nodes and its drags write a `PoseDelta` rather than a key (the plan's
+    /// P4), which is why P10 still stands for every drag that writes one.
+    bool TPoseOpen() const {
+        return TPose().open;
+    }
+    void SetTPoseOpen(bool open);
+
+    /// The active document's T-pose state, or a scratch one when no document
+    /// is open — `DocumentManager::ActiveState`'s shape, for its reason.
+    TPoseState& TPose();
+    const TPoseState& TPose() const;
+
+    /// Solve @p model's T-pose under the current rules and store it, as one
+    /// entry. False when the rig has no limb the record can name.
+    bool SolveTPose();
+    /// Make the stored T-pose the rest pose: the whole re-bind, one entry.
+    bool MakeTPoseRest();
+
     // ---- Keeping the picture honest (§10) ----
     /// Rebuild the actor from the buffer now. What the Apply button calls.
     bool Apply();
@@ -214,6 +248,9 @@ private:
     DocumentLoader& loader_;
     std::string status_;
     u32 blendMs_ = 0;
+    /// What `TPose()` hands back with no document open, so the panel and the
+    /// overlay still have somewhere to read. Never shown.
+    TPoseState noDocument_;
     /// The session that was active last frame (`EditSession::Serial`).
     u64 activeSession_ = 0;
 };

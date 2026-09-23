@@ -201,6 +201,10 @@ TEST_CASE("a NODE chunk written before the record reads with every record empty"
     // `twistShare`, and the two sources. Asserted rather than assumed: if the
     // encoding moves, this says so instead of cutting the wrong bytes.
     constexpr u32 kRecordBytes = 1 + 1 + 1 + 4 + 1 + 4 + 1 + 1;
+    // And `NodeSkinSetup::poseSources` is `NODE` v12, so a v9 file has none of
+    // it either: an empty vector is a null `Reference`, twelve zero bytes, and
+    // it sits immediately before the record (EDIT_MODE_TPOSE_PLAN.md T3).
+    constexpr u32 kSourcesBytes = 12;
     bool cut = false;
     for (u32 i = 0; i < header.indexCount; ++i) {
         wem::IndexEntry& entry = entries[i];
@@ -219,16 +223,19 @@ TEST_CASE("a NODE chunk written before the record reads with every record empty"
             REQUIRE(at >= entry.offset + 3);
             for (u32 k = 1; k <= 3; ++k)
                 CHECK(bytes[at - k] == 0); // role None, side Centre, limb Other
+            REQUIRE(at >= entry.offset + 3 + kSourcesBytes);
+            for (u32 k = 4; k <= 3 + kSourcesBytes; ++k)
+                CHECK(bytes[at - k] == 0); // the null `poseSources` reference
             for (u32 k = 0; k < 7; ++k)
                 CHECK(bytes[at + 4 + k] == 0); // plant, twistShare 0.0f, the two sources
-            starts.push_back(at - 3);
+            starts.push_back(at - 3 - kSourcesBytes);
         }
         REQUIRE(starts.size() == tree.size());
+        constexpr u32 kCut = kSourcesBytes + kRecordBytes;
         for (auto start = starts.rbegin(); start != starts.rend(); ++start)
-            std::memmove(bytes.data() + *start, bytes.data() + *start + kRecordBytes,
-                         end - *start - kRecordBytes);
-        std::memset(bytes.data() + end - kRecordBytes * starts.size(), 0xAA,
-                    kRecordBytes * starts.size());
+            std::memmove(bytes.data() + *start, bytes.data() + *start + kCut,
+                         end - *start - kCut);
+        std::memset(bytes.data() + end - kCut * starts.size(), 0xAA, kCut * starts.size());
         entry.version = 9;
         std::memcpy(bytes.data() + header.indexOffset + i * sizeof(wem::IndexEntry), &entry,
                     sizeof(wem::IndexEntry));

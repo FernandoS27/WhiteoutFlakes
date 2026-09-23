@@ -219,6 +219,8 @@ enum class Icon {
     PreserveUvs,   ///< A checker pinned under a point.
     EdgeSlide,     ///< An edge and an arrow along the edge beside it.
     MakePlanar,    ///< Points pressed down onto one line.
+    // The Nodes workspace's T-pose (EDIT_MODE_TPOSE_DESIGN.md §6).
+    TPose, ///< A figure with its arms level and its legs straight.
 };
 
 /// @p size is the box the glyph is drawn to fit, centred on @p centre.

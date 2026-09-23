@@ -21,6 +21,7 @@
 #include "edit/element_edits.h"
 #include "edit/element_selection.h"
 #include "edit/element_view.h"
+#include "edit/mesh_primitive.h"
 #include "edit/mesh_steps.h"
 #include "ui/tool_caddy.h"
 #include "whiteout/flakes/types.h"
@@ -51,6 +52,12 @@ public:
     /// A mesh's view is still being prepared: the panel says so.
     bool Preparing() const {
         return preparing_;
+    }
+    /// A shape is being stepped out in the view (UX §7.6). At the Mesh level
+    /// this is the one thing this overlay runs, and the Mesh overlay stands
+    /// down for it so the click that places the shape picks no mesh.
+    bool Placing() const {
+        return armed_ == edit::ToolId::Primitive && stepping_;
     }
     /// The wheel is this level's this frame (UX §7.3): Connect's and Loop Cut's
     /// open previews read it as their segment count, so the camera's zoom
@@ -127,9 +134,10 @@ public:
     void ShellForShot(edit::PrimitiveKind kind) {
         shotShell_ = static_cast<i32>(kind);
     }
-    /// The shot's create drag: @p kind armed and left armed, so `--ui-shot-drag`
-    /// lays its base out on the plane (UX §7.6).
-    void CreateDragForShot(edit::PrimitiveKind kind) {
+    /// The shot's Create: @p kind armed and left on its first step, so a
+    /// pointer shows the shape waiting to be placed and `--ui-shot-drag`'s
+    /// press places it and its move sizes the base (UX §7.6).
+    void CreateStepForShot(edit::PrimitiveKind kind) {
         shotArmCreate_ = static_cast<i32>(kind);
     }
 
@@ -292,6 +300,12 @@ private:
         const edit::PreparedMesh* view = nullptr;
     };
     void StandDown();
+    /// The Mesh level's narrow path: Create, and nothing else. A shape is MADE
+    /// rather than changed, so it needs none of the prepared views the rest of
+    /// this overlay stands down without -- and the Mesh level is where a new
+    /// mesh is most often made (§4.2, UX §7.6). Stands down when no shape is
+    /// in flight, which is what the level used to do every frame.
+    void BuildPlacing(edit::EditSession& session, bool wheelBlocked);
 
     // ---- The steps (mesh_steps.h, UX §2) ----
 
@@ -327,6 +341,18 @@ private:
     /// down, `Aim` turns the plane about it so the line drawn from that point to
     /// the pointer is the line it cuts along. True when the pointer answered.
     bool AimPlaneStep(edit::EditSession& session, edit::MeshStep step, bool blocked);
+    /// Create's steps (UX §7.6): `Where` puts the shape on the ground, `Base`
+    /// or `Radius` sizes it there, `Rise` raises it. Each one writes the place
+    /// and the size the caddy shows and Apply builds, so the box on screen, the
+    /// numbers in the box and the mesh made are one answer. True when the
+    /// pointer answered the step.
+    bool AimPrimitiveStep(edit::EditSession& session, edit::MeshStep step, bool blocked);
+    /// The pointer as `mesh_primitive.h` reads it, in the document's space.
+    /// False with no actor to take it into, or no pointer at all.
+    bool PrimitiveRayAt(edit::EditSession& session, edit::PrimitiveRay* ray) const;
+    /// The shape as measured so far, written where the box, the caddy's Size
+    /// row and `ApplyArmed` already read it: they cannot then disagree.
+    void WritePrimitive(edit::EditSession& session);
     /// Whether the selection can answer a tool's first step. At the Mesh level
     /// the offered meshes always can, which is what a whole-mesh press runs on.
     bool HaveTarget(const edit::EditSession& session) const;
@@ -388,11 +414,6 @@ private:
     /// Make Planar's result: every selected point on the plane, with the way it
     /// travels drawn from where it is now (UX §5.2).
     void DrawPlanarPreview(ImDrawList* dl, edit::EditSession& session, const Matrix44f& toRender);
-    /// Create's drag (UX §7.6): press on the armed plane, drag out the base,
-    /// release. The place comes from the drag's middle and the two base extents
-    /// from its reach, so the box drawn and the shape made are the same size.
-    /// True while the drag has the pointer.
-    bool RunCreateDrag(edit::EditSession& session, bool blocked, const Matrix44f& toRender);
     /// Where @p px meets the armed plane, in document space. False when the ray
     /// runs along the plane, which is a camera looking down its edge.
     bool PlanePointAt(ImVec2 px, const Matrix44f& toRender, Vector3f* at) const;
@@ -466,7 +487,7 @@ private:
     i32 shotMirror_ = -1;  ///< Symmetrize's axis, or -1.
     i32 shotPlanar_ = -1;  ///< Make Planar's plane, or -1.
     i32 shotShell_ = -1;   ///< The shell's `PrimitiveKind`, or -1.
-    i32 shotArmCreate_ = -1; ///< Create armed and left armed, for a drag.
+    i32 shotArmCreate_ = -1; ///< Create armed and left on its first step.
     bool shotBridge_ = false;
     edit::ToolId shotDissolve_ = edit::ToolId::None;
     bool shotSlice_ = false;
@@ -519,9 +540,10 @@ private:
     /// panel (which builds after this) can ask at all.
     edit::ToolId dissolveAsk_ = edit::ToolId::None;
     edit::ToolId dissolveShow_ = edit::ToolId::None;
-    /// Create's drag: where it began on the plane, and whether one is running.
-    Vector3f createFrom_{0, 0, 0};
-    bool creating_ = false;
+    /// The shape Create is measuring out, step by step: where its base stands
+    /// and how big it is so far. `armedPlane_.origin` and `primitiveSize` are
+    /// written from it, because those are what the box and Apply already read.
+    edit::PrimitiveDraft primitive_;
     /// Weld's count, kept until the selection, the document or the threshold
     /// moves: the pairwise walk is cheap but not free.
     edit::WeldCount weldCount_;

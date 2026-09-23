@@ -75,6 +75,10 @@ bool RenumbersNodes(const EditStep& edit) {
                           [](const RigEdit&) { return false; },
                           [](const LodExportEdit&) { return false; },
                           [](const MeshGeometryEdit&) { return false; },
+                          // A re-bind turns the rig: no node, mesh, material or clip
+                          // changes its number, which is what lets `MeshGeometryEdit`
+                          // ride inside one.
+                          [](const RebindEdit&) { return false; },
                       },
                       edit);
 }
@@ -112,6 +116,7 @@ bool RenumbersMaterials(const EditStep& edit) {
                           [](const RigEdit&) { return false; },
                           [](const LodExportEdit&) { return false; },
                           [](const MeshGeometryEdit&) { return false; },
+                          [](const RebindEdit&) { return false; },
                       },
                       edit);
 }
@@ -146,6 +151,7 @@ bool RenumbersClips(const EditStep& edit) {
                           [](const RigEdit&) { return false; },
                           [](const LodExportEdit&) { return false; },
                           [](const MeshGeometryEdit&) { return false; },
+                          [](const RebindEdit&) { return false; },
                       },
                       edit);
 }
@@ -180,6 +186,7 @@ bool RenumbersMeshes(const EditStep& edit) {
                           [](const RigEdit&) { return false; },
                           [](const LodExportEdit&) { return false; },
                           [](const MeshGeometryEdit&) { return false; },
+                          [](const RebindEdit&) { return false; },
                       },
                       edit);
 }
@@ -234,6 +241,9 @@ std::vector<u32> SkinMeshesOf(const EditStep& edit) {
                           // lands, and live skin sent before it would reach an actor
                           // with the old count (plan C51): the rebuild carries it.
                           [](const MeshGeometryEdit&) { return std::vector<u32>{}; },
+                          // Every vertex of the model moved, so the rebuild carries the
+                          // skin rather than a live send racing it.
+                          [](const RebindEdit&) { return std::vector<u32>{}; },
                       },
                       edit);
 }
@@ -269,6 +279,12 @@ std::vector<u32> ReshapesMeshes(const EditStep& edit) {
                           [](const RigEdit&) { return std::vector<u32>{}; },
                           [](const LodExportEdit&) { return std::vector<u32>{}; },
                           [](const MeshGeometryEdit& geometry) { return MeshesOf(geometry); },
+                          [](const RebindEdit& rebind) {
+                              std::vector<u32> meshes;
+                              for (u32 m = 0; m < rebind.after.meshes.size(); ++m)
+                                  meshes.push_back(m);
+                              return meshes;
+                          },
                       },
                       edit);
 }

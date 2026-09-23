@@ -84,6 +84,9 @@ private:
     void BuildBody(edit::EditSession& session);
     void BuildCreateTab(edit::EditSession& session, edit::wem::NodeTree& tree);
     void BuildEditTab(edit::EditSession& session, edit::wem::NodeTree& tree, u32 node);
+    /// The whole rig's rest, not one node's: solve it, look at it, and make
+    /// it the rest pose (EDIT_MODE_TPOSE_DESIGN.md §6).
+    void BuildTPoseTab(edit::EditSession& session, edit::wem::NodeTree& tree);
 
     void BuildIdentity(edit::EditSession& session, edit::wem::NodeTree& tree, u32 node);
     void BuildTransform(edit::EditSession& session, edit::wem::NodeTree& tree, u32 node);
@@ -118,6 +121,8 @@ private:
     UiContext& ctx_;
     NodeOverlay& overlay_;
     i32 shotTab_ = -1;
+    /// Whether the T-Pose tab has actually come up since it was asked for.
+    bool sawTPose_ = false;
 
     /// The Create tab's category. The form's own values are the tool's
     /// (`NodeCreateTool`), since the click that reads them is in the view.

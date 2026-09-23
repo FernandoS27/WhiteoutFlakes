@@ -4,6 +4,7 @@
 #include "documents/document_manager.h"
 #include "documents/playback_controller.h"
 #include "edit/extent_edits.h"
+#include "edit/tpose_edits.h"
 #include "edit/profile_edits.h"
 #include "export/lod_simplify.h"
 #include "io/wem/wem_export.h"
@@ -805,6 +806,109 @@ void EditService::TickTimeline(DocumentState& state, model::Actor& actor) {
         PoseAtPlayhead(state, actor);
 }
 
+// ---- T-pose recovery (EDIT_MODE_TPOSE_DESIGN.md §6) -------------------------------
+
+TPoseState& EditService::TPose() {
+    if (Document* doc = documents_.Active())
+        return doc->state.tpose;
+    return noDocument_;
+}
+
+const TPoseState& EditService::TPose() const {
+    if (const Document* doc = documents_.Active())
+        return doc->state.tpose;
+    return noDocument_;
+}
+
+void EditService::SetTPoseOpen(bool open) {
+    Document* doc = documents_.Active();
+    TPoseState& tpose = doc ? doc->state.tpose : noDocument_;
+    if (tpose.open == open)
+        return;
+    tpose.open = open;
+    if (open) {
+        // The preview writes `Actor::hostOverrides`, which name RENDERER nodes:
+        // the map across is the export map's node half, and it is built at a
+        // rebuild rather than per frame (EDIT_MODE_SKIN_DESIGN.md §12.4). The
+        // Skin workspace fills it on the way in; so does this, because opening
+        // the section does not cause a rebuild.
+        if (doc && doc->state.edit) {
+            edit::EditSession& session = *doc->state.edit;
+            doc->state.nodeObjectId = wem::MdxExportMapOf(session.Document(), session.ModelIndex(),
+                                                          session.DrawnProfile())
+                                          .nodeObjectId;
+            doc->state.nodeObjectIdNumbering = session.Numbering();
+        }
+    }
+    if (!open) {
+        // Closing takes the report with it: it describes a re-bind that was
+        // never run, against a pose that may be edited before it opens again.
+        tpose.report.reset();
+    }
+}
+
+bool EditService::SolveTPose() {
+    Document* doc = documents_.Active();
+    if (!doc || !doc->state.edit)
+        return false;
+    edit::EditSession& session = *doc->state.edit;
+    const u32 model = session.ModelIndex();
+    if (model >= session.Document().models.size())
+        return false;
+    TPoseState& tpose = doc->state.tpose;
+    wem::TPoseInputs inputs;
+    // A re-solve keeps every joint a person set by hand (§3.1).
+    inputs.keep = session.Document().models[model].tPose;
+    tpose.solved = wem::SolveTPose(session.Document(), model, tpose.rules, inputs);
+    tpose.report.reset();
+    if (tpose.solved.empty())
+        return false;
+    edit::SkinSetupEdit step = edit::StoreTPose(session.Document().models[model], tpose.solved);
+    if (step.empty())
+        return false;
+    session.Commit(edit::EditStep{std::move(step)});
+    return true;
+}
+
+bool EditService::MakeTPoseRest() {
+    Document* doc = documents_.Active();
+    if (!doc || !doc->state.edit)
+        return false;
+    edit::EditSession& session = *doc->state.edit;
+    const u32 model = session.ModelIndex();
+    if (model >= session.Document().models.size())
+        return false;
+    TPoseState& tpose = doc->state.tpose;
+    const wem::TPoseResult pose = edit::StoredTPose(session.Document().models[model]);
+    if (pose.empty())
+        return false;
+    std::vector<wem::Transform> rest = wem::TPoseRest(session.Document().models[model], pose);
+    if (tpose.snapToGrid) {
+        // Q3, and it is one translation on every rest transform: the figure
+        // where the re-bind is about to leave it, dropped so its lowest point
+        // stands on z = 0. The clips are not touched by it — a rest pose is
+        // where the model is WORKED on, not where it plays.
+        const wem::Extent stands = wem::RestExtent(session.Document().models[model], rest);
+        if (stands.valid()) {
+            for (wem::Transform& one : rest)
+                one.translation.z -= stands.minimum.z;
+        }
+    }
+    wem::RebindOptions options;
+    options.favourAnimations = tpose.favourAnimations;
+    edit::RebindOutcome bound =
+        edit::MakeRestPose(session.Document(), model, rest, options);
+    tpose.report = bound.result;
+    if (!bound.result.ok || bound.edit.empty())
+        return false;
+    session.Commit(edit::EditStep{std::move(bound.edit)});
+    // The rest pose IS the pose now, so there is nothing left to preview and
+    // nothing left to store.
+    tpose.solved = {};
+    tpose.preview = false;
+    return true;
+}
+
 bool EditService::Apply() {
     Document* doc = documents_.Active();
     if (!doc || !doc->state.edit)
@@ -1146,7 +1250,10 @@ bool EditService::RebuildActor(Document& doc, bool forced) {
     state.geosetVertices = skinning ? wem::MdxGeosetVertices(session->Document(),
                                                              session->ModelIndex(), drawn)
                                     : std::vector<std::vector<u32>>{};
-    state.nodeObjectId = skinning ? built.nodeObjectId : std::vector<u32>{};
+    // The T-pose preview reads the same map, in Nodes (EDIT_MODE_TPOSE_DESIGN.md
+    // §6), so a rebuild while its section is open keeps it.
+    state.nodeObjectId =
+        skinning || state.tpose.open ? built.nodeObjectId : std::vector<u32>{};
     state.nodeObjectIdNumbering = session->Numbering();
     // The element levels' map, for the same reason and only at a level
     // (EDIT_MODE_MODELLING_DESIGN.md §4.2): the new actor's drawn elements.

@@ -1908,10 +1908,26 @@ void Ribbon::BuildTransformGroup() {
         if (animating && ui::RibbonButton("##scale", ui::Icon::Scale, i18n::tr("edit.scale"), true,
                                           opts.tool == edit::TransformTool::Scale))
             opts.tool = edit::TransformTool::Scale;
+        // T-Pose (EDIT_MODE_TPOSE_DESIGN.md §6): not a tool and no gesture —
+        // it opens the panel's section, where the pose is solved and looked at.
+        // Nodes only: it moves the REST, which is what Nodes edits.
+        const bool inNodes = ActiveWorkspace() == Workspace::Nodes;
+        if (inNodes) {
+            if (ui::RibbonButton("##tpose", ui::Icon::TPose, i18n::tr("edit.tpose"), true,
+                                 ctx_.app.Edit().TPoseOpen()))
+                ctx_.app.Edit().SetTPoseOpen(!ctx_.app.Edit().TPoseOpen());
+            Tip("edit.tpose.tip");
+        }
         // Auto IK (EDIT_MODE_AUTO_IK_DESIGN.md §4): a switch on Move and
         // Rotate rather than a fourth tool, so their gizmos, Space and
         // snapping all apply to its drags. Animations only, as Scale is: it
-        // writes keys.
+        // writes keys (that plan's P10).
+        //
+        // EDIT_MODE_TPOSE_PLAN.md P4 settles that a T-pose correction writes a
+        // `PoseDelta` rather than a key, so P10's reason does not reach it and
+        // the switch belongs in Nodes while the section is open. The drag that
+        // writes the delta is not built yet, and a switch that does nothing is
+        // worse than no switch, so it stays out until it is.
         if (animating) {
             if (ui::RibbonButton("##autoik", ui::Icon::Link, i18n::tr("edit.auto_ik"), true,
                                  opts.autoIk))

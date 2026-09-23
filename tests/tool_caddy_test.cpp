@@ -1,0 +1,185 @@
+// ============================================================================
+// The caddy's rows as the hand actually uses them
+// (EDIT_MODE_MODELLING_UX_DESIGN.md §3): `BuildToolFields` driven through a
+// press, a drag and a RELEASE.
+//
+// `tool_fields_test` is the field LIST -- which tool asks for what, device-free.
+// This is the other half: what one frame of those rows REPORTS, which only an
+// ImGui context can answer. The defect it stands against is the release frame:
+// the widget returns false there (nothing moved on that frame) while
+// `IsItemDeactivatedAfterEdit` names the field that was let go, so the amount
+// carried back to the host was a default-constructed 0 and letting go of the
+// Height slider snapped the gesture to nothing.
+//
+// No window of its own past one borderless box, no backend, no GPU.
+// ============================================================================
+
+#include "edit/tool_fields.h"
+#include "ui/tool_caddy.h"
+
+#include <catch2/catch_approx.hpp>
+#include <catch2/catch_test_macros.hpp>
+
+#include <vector>
+
+using namespace whiteout;
+using namespace whiteout::flakes;
+
+namespace {
+
+constexpr f32 kItemWidth = 200.0f;
+
+/// One ImGui context, and a frame that draws nothing but the rows handed to it.
+/// The box has no title bar and no padding, so the first row starts at the
+/// window's own corner and the pointer can be put on it by arithmetic.
+struct Rows {
+    edit::ElementTools tools;
+    f32 frameHeight = 0.0f;
+
+    Rows() {
+        ImGui::CreateContext();
+        ImGuiIO& io = ImGui::GetIO();
+        io.IniFilename = nullptr;
+        io.DisplaySize = ImVec2(1280.0f, 800.0f);
+        io.DeltaTime = 1.0f / 60.0f;
+        unsigned char* pixels = nullptr;
+        int w = 0;
+        int h = 0;
+        io.Fonts->GetTexDataAsRGBA32(&pixels, &w, &h);
+    }
+    ~Rows() {
+        ImGui::DestroyContext();
+    }
+
+    ToolFieldEdit Frame(std::span<const edit::ToolField> fields, const AmountRange& amount, ImVec2 mouse,
+                        bool down) {
+        ImGuiIO& io = ImGui::GetIO();
+        io.AddMousePosEvent(mouse.x, mouse.y);
+        io.AddMouseButtonEvent(ImGuiMouseButton_Left, down);
+        ImGui::NewFrame();
+        ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
+        ImGui::SetNextWindowSize(ImVec2(420.0f, 220.0f));
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
+        ToolFieldEdit result;
+        if (ImGui::Begin("rows", nullptr,
+                         ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
+                             ImGuiWindowFlags_NoSavedSettings)) {
+            frameHeight = ImGui::GetFrameHeight();
+            ImGui::PushItemWidth(kItemWidth);
+            result = BuildToolFields(fields, tools, amount);
+            ImGui::PopItemWidth();
+        }
+        ImGui::End();
+        ImGui::PopStyleVar();
+        ImGui::Render();
+        return result;
+    }
+
+    /// A point on the single row, @p across of the way along it.
+    ImVec2 On(f32 across) const {
+        return ImVec2(kItemWidth * across, frameHeight * 0.5f);
+    }
+};
+
+/// Extrude's Height alone: the row under test, with the tool's other controls
+/// left out so the one widget is the one at the window's corner.
+std::vector<edit::ToolField> HeightOnly(const edit::ElementTools& tools) {
+    std::vector<edit::ToolField> fields;
+    for (const edit::ToolField& field :
+         edit::FieldsOf(edit::ToolId::Extrude, edit::MeshLevel::Polygon, tools))
+        if (field.kind == edit::FieldKind::Amount)
+            fields.push_back(field);
+    return fields;
+}
+
+} // namespace
+
+TEST_CASE("the amount row reports what it is showing on the frame it is let go",
+          "[caddy][fields]") {
+    Rows ui;
+    const std::vector<edit::ToolField> fields = HeightOnly(ui.tools);
+    REQUIRE(fields.size() == 1u);
+    REQUIRE(fields.front().param == edit::ToolParam::Amount);
+
+    // A bounded plan, so the row is a slider and a click lands somewhere known
+    // along it.
+    AmountRange amount;
+    amount.low = 0.0f;
+    amount.high = 10.0f;
+    amount.value = 0.0f;
+
+    // A first frame to settle the layout, so the row's height is measured
+    // rather than assumed.
+    ui.Frame(fields, amount, ImVec2(600.0f, 600.0f), false);
+    REQUIRE(ui.frameHeight > 0.0f);
+
+    // The pointer onto the row first, button up: ImGui takes a press on the
+    // item it was already hovering, so a frame that both arrives and clicks is
+    // a frame nothing happens on -- true of the real mouse too.
+    ui.Frame(fields, amount, ui.On(0.75f), false);
+
+    // Pressed three quarters along the slider, then dragged back: the host
+    // takes each frame's amount as the gesture's, which is what `SetLiveAmount`
+    // does.
+    ToolFieldEdit edited = ui.Frame(fields, amount, ui.On(0.75f), true);
+    REQUIRE(edited.param == edit::ToolParam::Amount);
+    amount.value = edited.amount;
+    CHECK(amount.value > 0.0f);
+
+    edited = ui.Frame(fields, amount, ui.On(0.5f), true);
+    if (edited.param == edit::ToolParam::Amount)
+        amount.value = edited.amount;
+    const f32 held = amount.value;
+    CHECK(held > 0.0f);
+
+    // Let go. The row reports the release and names itself -- and the amount it
+    // carries must be the one on screen, not a zero nobody asked for.
+    edited = ui.Frame(fields, amount, ui.On(0.5f), false);
+    CHECK(edited.released);
+    REQUIRE(edited.param == edit::ToolParam::Amount);
+    CHECK(edited.amount == Catch::Approx(held));
+
+    // Which is the whole point: a host that writes every reported amount back
+    // is left where the hand put it.
+    amount.value = edited.amount;
+    CHECK(amount.value == Catch::Approx(held));
+
+    // And a frame after that, with nothing touched, changes nothing.
+    edited = ui.Frame(fields, amount, ImVec2(600.0f, 600.0f), false);
+    CHECK_FALSE(edited.Changed());
+    CHECK_FALSE(edited.released);
+}
+
+TEST_CASE("the harness can work a plain slider", "[caddy][fields]") {
+    // The control for the case above: if THIS fails the harness is wrong, not
+    // the rows. A bare ImGui slider in the same box, pressed and dragged the
+    // same way.
+    Rows ui;
+    f32 value = 0.0f;
+    bool moved = false;
+    const auto frame = [&](ImVec2 mouse, bool down) {
+        ImGuiIO& io = ImGui::GetIO();
+        io.AddMousePosEvent(mouse.x, mouse.y);
+        io.AddMouseButtonEvent(ImGuiMouseButton_Left, down);
+        ImGui::NewFrame();
+        ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
+        ImGui::SetNextWindowSize(ImVec2(420.0f, 220.0f));
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
+        if (ImGui::Begin("rows", nullptr,
+                         ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
+                             ImGuiWindowFlags_NoSavedSettings)) {
+            ui.frameHeight = ImGui::GetFrameHeight();
+            ImGui::PushItemWidth(kItemWidth);
+            moved = ImGui::SliderFloat("v", &value, 0.0f, 10.0f);
+            ImGui::PopItemWidth();
+        }
+        ImGui::End();
+        ImGui::PopStyleVar();
+        ImGui::Render();
+    };
+    frame(ImVec2(600.0f, 600.0f), false);
+    frame(ui.On(0.75f), false);
+    frame(ui.On(0.75f), true);
+    CHECK(moved);
+    CHECK(value > 0.0f);
+}

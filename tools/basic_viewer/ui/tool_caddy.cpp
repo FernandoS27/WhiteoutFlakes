@@ -229,10 +229,13 @@ ToolFieldEdit BuildToolFields(std::span<const edit::ToolField> fields, edit::Ele
             moved = Bounded(amount)
                         ? ImGui::SliderFloat(T(field.label), &value, amount.low, amount.high, format)
                         : ImGui::DragFloat(T(field.label), &value, 0.01f, amount.low, amount.high, format);
-            if (moved) {
+            // Carried whether or not this frame moved it: the release below
+            // names the field it deactivated, and a zero left here then read as
+            // an amount of zero -- letting go of the slider snapped the gesture
+            // back to nothing.
+            result.amount = value;
+            if (moved)
                 result.param = field.param;
-                result.amount = value;
-            }
             break;
         }
         case edit::FieldKind::Float: {

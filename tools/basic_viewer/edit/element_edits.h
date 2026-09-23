@@ -250,15 +250,6 @@ ToolRefusal RunSymmetrize(const ElementScope& scope, MeshLevel level, u32 axis, 
 ToolRefusal RunMakePlanar(const ElementScope& scope, MeshLevel level, u32 axis,
                           const Vector3f& origin = {}, const Vector3f& normal = {});
 
-/// The shapes Create makes (§3.16).
-enum class PrimitiveKind : u8 { Box, Plane, Cylinder, Cone, Sphere };
-
-/// Where Create puts what it made (§3.16).
-enum class PrimitiveTo : u8 {
-    NewMesh, ///< A mesh of its own, appended after the model's last.
-    Shell,   ///< Into the selected mesh, as a shell of its own.
-};
-
 /// A primitive placed at @p at: one entry, which adds it.
 ///
 /// `NewMesh` appends a mesh wearing the selected mesh's material. `Shell` merges

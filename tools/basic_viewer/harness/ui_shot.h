@@ -26,6 +26,11 @@
 // edit-nodes-wheel-onnode (nothing selected, and --ui-shot-pointer on a node at
 // the ring's centre, which the harness puts mid-view — 640 400 lands on the
 // footman's torso: the ring the node under a right click earns, §11.5),
+// edit-nodes-tpose (the T-Pose section on a solved rig),
+// edit-nodes-tpose-preview (the mesh standing in the pose, markers on it),
+// edit-nodes-tpose-report (what a re-bind would do, before it runs),
+// edit-nodes-tpose-fit (the same report with Favour the animations on, which
+//   is the only way the rest-mesh drift row appears),
 // edit-nodes-frozen (a rig with some nodes hidden and some
 // frozen grey, both marked in Select from List), edit-nodes-gizmo-drag (the
 // Move gizmo with a 5-unit snap, for --ui-shot-drag on one of its handles),
@@ -54,6 +59,8 @@
 // (generation on, three meshes selected, the LODs section's counts),
 // edit-mesh-lods-preview (the same with Preview level on a generated level),
 // edit-mesh-create (the panel's Create tab: the five primitives and their shape),
+// edit-mesh-create-place, -base and -mesh (a shape being stepped out: waiting to
+// be placed, having its base sized, and the same at the Mesh level),
 // edit-mesh-vertex, -edge, -border and -polygon (the element levels, every drawn
 // mesh offered and a loop selected), edit-mesh-move and -moved (a loop moved,
 // left open and journalled), edit-mesh-weld (a point snapped onto its neighbour

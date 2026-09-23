@@ -7,6 +7,7 @@
 #include "edit/edit_session.h"
 #include "edit/node_create.h"
 #include "edit/node_shapes.h"
+#include "edit/tpose_edits.h"
 #include "localization.h"
 #include "ui/node_glyphs.h"
 #include "ui/node_overlay.h"
@@ -173,6 +174,18 @@ void NodeInspector::BuildBody(edit::EditSession& session) {
         BuildCreateTab(session, *tree);
         ImGui::EndTabItem();
     }
+    // The third question a node editor asks, after what to add and what one
+    // node is: what the whole rig should REST as
+    // (EDIT_MODE_TPOSE_DESIGN.md §6). The ribbon's T-Pose button selects it.
+    const ImGuiTabItemFlags tposeFlags = shotTab_ == 2 || ctx_.app.Edit().TPoseOpen()
+                                             ? ImGuiTabItemFlags_SetSelected
+                                             : ImGuiTabItemFlags_None;
+    bool posing = false;
+    if (ImGui::BeginTabItem(T("edit.panel.tab.tpose"), nullptr, tposeFlags)) {
+        posing = true;
+        BuildTPoseTab(session, *tree);
+        ImGui::EndTabItem();
+    }
     if (ImGui::BeginTabItem(T("edit.panel.tab.edit"), nullptr, editFlags)) {
         const edit::NodeSelection& selection = session.Selection();
         const u32 node = selection.Count() == 1 ? selection.Nodes().front() : wem::kInvalidNode;
@@ -190,6 +203,224 @@ void NodeInspector::BuildBody(edit::EditSession& session) {
     // A click in the view places a node only while the form that says so is up.
     if (!creating)
         overlay_.EndCreate();
+    // The section IS the tab: leaving it closes it, which takes the Auto IK
+    // switch out of Nodes with it (the plan's P4).
+    //
+    // Latched, because a tab asked for with `SetSelected` does not come up
+    // until the frame after: closing on the first frame that is not it would
+    // shut the section the ribbon's button had just opened.
+    if (posing)
+        sawTPose_ = true;
+    else if (sawTPose_) {
+        sawTPose_ = false;
+        ctx_.app.Edit().SetTPoseOpen(false);
+    }
+}
+
+
+// ---- T-Pose (EDIT_MODE_TPOSE_DESIGN.md §6) ----------------------------------
+
+namespace {
+
+const char* TPoseSourceKey(wem::TPoseSource source) {
+    switch (source) {
+    case wem::TPoseSource::Donor:
+        return "edit.tpose.source.donor";
+    case wem::TPoseSource::Record:
+        return "edit.tpose.source.record";
+    case wem::TPoseSource::Clips:
+        return "edit.tpose.source.clips";
+    case wem::TPoseSource::BindFrame:
+        return "edit.tpose.source.bind_frame";
+    case wem::TPoseSource::You:
+        return "edit.tpose.source.you";
+    case wem::TPoseSource::None:
+        break;
+    }
+    return "edit.tpose.source.none";
+}
+
+const char* HingeKey(wem::HingeSource source) {
+    switch (source) {
+    case wem::HingeSource::Joint:
+        return "edit.tpose.hinge.joint";
+    case wem::HingeSource::Clips:
+        return "edit.tpose.hinge.clips";
+    case wem::HingeSource::Fallback:
+        return "edit.tpose.hinge.fallback";
+    case wem::HingeSource::None:
+        break;
+    }
+    return "edit.tpose.hinge.none";
+}
+
+const char* RefusalKey(wem::TPoseRefusal refusal) {
+    switch (refusal) {
+    case wem::TPoseRefusal::NoChain:
+        return "edit.tpose.refusal.no_chain";
+    case wem::TPoseRefusal::ZeroLength:
+        return "edit.tpose.refusal.zero_length";
+    case wem::TPoseRefusal::NoHinge:
+        return "edit.tpose.refusal.no_hinge";
+    case wem::TPoseRefusal::JointLimits:
+        return "edit.tpose.refusal.joint_limits";
+    case wem::TPoseRefusal::Unreachable:
+        return "edit.tpose.refusal.unreachable";
+    case wem::TPoseRefusal::Overlaps:
+        return "edit.tpose.refusal.overlaps";
+    case wem::TPoseRefusal::None:
+        break;
+    }
+    return "";
+}
+
+const char* CaseKey(wem::RebindCase which) {
+    switch (which) {
+    case wem::RebindCase::NonUniformScale:
+        return "edit.tpose.case.non_uniform_scale";
+    case wem::RebindCase::DontInherit:
+        return "edit.tpose.case.dont_inherit";
+    case wem::RebindCase::Billboard:
+        return "edit.tpose.case.billboard";
+    case wem::RebindCase::CollisionShape:
+        return "edit.tpose.case.collision_shape";
+    case wem::RebindCase::GlobalSequence:
+        return "edit.tpose.case.global_sequence";
+    case wem::RebindCase::Count:
+        break;
+    }
+    return "";
+}
+
+/// A limb's own name: which side, and which kind. A row has to say which arm.
+std::string LimbLabel(const wem::TPoseLimb& limb) {
+    const char* side = limb.side == wem::RigSide::Left    ? T("edit.tpose.side.left")
+                       : limb.side == wem::RigSide::Right ? T("edit.tpose.side.right")
+                                                          : T("edit.tpose.side.centre");
+    const char* kind =
+        limb.limb == wem::RigLimb::Leg ? T("edit.tpose.limb.leg") : T("edit.tpose.limb.arm");
+    return std::string(side) + " " + kind;
+}
+
+} // namespace
+
+void NodeInspector::BuildTPoseTab(edit::EditSession& session, wem::NodeTree& tree) {
+    EditService& service = ctx_.app.Edit();
+    TPoseState& state = service.TPose();
+    const u32 model = session.ModelIndex();
+    const wem::Model* owner =
+        model < session.Document().models.size() ? &session.Document().models[model] : nullptr;
+    if (owner == nullptr) {
+        ImGui::TextUnformatted(T("edit.refused.no_model"));
+        return;
+    }
+
+    // §3.2's table, one switch a row. Every row is a rule, because "T-pose" is
+    // not one thing.
+    ImGui::Spacing();
+    if (ImGui::CollapsingHeader(T("edit.tpose.rules"), ImGuiTreeNodeFlags_DefaultOpen)) {
+        wem::TPoseRules& rules = state.rules;
+        ImGui::Checkbox(T("edit.tpose.rules.arms"), &rules.arms);
+        ImGui::Checkbox(T("edit.tpose.rules.legs"), &rules.legs);
+        ImGui::Checkbox(T("edit.tpose.rules.spine"), &rules.spineAndHead);
+        ImGui::Checkbox(T("edit.tpose.rules.hands"), &rules.handsAndFeet);
+        ImGui::Checkbox(T("edit.tpose.rules.symmetry"), &rules.symmetry);
+        // The A-pose is the same solve with the arms brought down, so it is a
+        // number rather than a second button.
+        ImGui::SetNextItemWidth(ui::kEditSnapStepWidth * 2.0f);
+        ImGui::SliderFloat(T("edit.tpose.a_pose"), &rules.armDownDeg, 0.0f, 90.0f, "%.0f deg");
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("%s", T("edit.tpose.a_pose.tip"));
+    }
+
+    ImGui::Spacing();
+    if (ImGui::Button(T("edit.tpose.solve"), ImVec2(-FLT_MIN, 0.0f)))
+        service.SolveTPose();
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("%s", T("edit.tpose.solve.tip"));
+
+    const wem::TPoseResult stored = edit::StoredTPose(*owner);
+    if (stored.empty() && state.solved.empty()) {
+        // A model with no limbs says so and offers nothing (§6).
+        ImGui::Spacing();
+        ImGui::TextWrapped("%s", T("edit.tpose.no_limbs"));
+        return;
+    }
+
+    // Preview is free and is the default: the markers and the mesh stand in
+    // the pose, and Show rest flips back.
+    ImGui::Spacing();
+    if (ImGui::RadioButton(T("edit.tpose.preview"), state.preview))
+        state.preview = true;
+    ImGui::SameLine();
+    if (ImGui::RadioButton(T("edit.tpose.show_rest"), !state.preview))
+        state.preview = false;
+    // The correction drag has no control of its own, so this is the only place
+    // that says it is there (§6).
+    if (state.preview) {
+        ImGui::Spacing();
+        ImGui::TextWrapped("%s", T("edit.tpose.correct"));
+    }
+
+    // Per limb: where the target came from, how far it turns, which rung the
+    // hinge came off, and why a limb that could not be solved was not.
+    if (!state.solved.limbs.empty()) {
+        ImGui::Spacing();
+        if (ImGui::CollapsingHeader(T("edit.tpose.limbs"), ImGuiTreeNodeFlags_DefaultOpen)) {
+            for (const wem::TPoseLimb& limb : state.solved.limbs) {
+                const std::string label = LimbLabel(limb);
+                if (limb.refusal != wem::TPoseRefusal::None) {
+                    ImGui::TextWrapped("%s — %s", label.c_str(), T(RefusalKey(limb.refusal)));
+                    continue;
+                }
+                wem::TPoseSource source = wem::TPoseSource::None;
+                for (const wem::TPoseJoint& joint : state.solved.joints)
+                    if (joint.node == limb.end)
+                        source = joint.source;
+                ImGui::Text("%s — %.1f deg, %s, %s", label.c_str(),
+                            static_cast<double>(limb.turnDeg), T(TPoseSourceKey(source)),
+                            T(HingeKey(limb.hinge.source)));
+            }
+        }
+    }
+
+    // Make this the rest pose: the report FIRST, so nothing is rewritten
+    // before it has been read.
+    ImGui::Spacing();
+    ImGui::Separator();
+    ImGui::Spacing();
+    // Q3: whether the figure also goes on the grid. Off, and its own switch.
+    ImGui::Checkbox(T("edit.tpose.favour"), &state.favourAnimations);
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("%s", T("edit.tpose.favour.tip"));
+    ImGui::Checkbox(T("edit.tpose.snap_grid"), &state.snapToGrid);
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("%s", T("edit.tpose.snap_grid.tip"));
+    if (ImGui::Button(T("edit.tpose.make_rest"), ImVec2(-FLT_MIN, 0.0f)))
+        service.MakeTPoseRest();
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("%s", T("edit.tpose.make_rest.tip"));
+
+    if (state.report.has_value()) {
+        const wem::RebindResult& report = *state.report;
+        ImGui::Spacing();
+        ImGui::Text("%s", T("edit.tpose.report"));
+        ImGui::BulletText(T("edit.tpose.report.nodes"), report.nodesMoved);
+        ImGui::BulletText(T("edit.tpose.report.vertices"), report.verticesMoved);
+        ImGui::BulletText(T("edit.tpose.report.keys"), report.keysRewritten, report.keysAdded);
+        if (report.shapesMoved > 0)
+            ImGui::BulletText(T("edit.tpose.report.shapes"), report.shapesMoved);
+        ImGui::BulletText(T("edit.tpose.report.worst"),
+                          static_cast<double>(report.worstVertexFraction * 100.0f));
+        if (report.restDrift > 0.0f)
+            ImGui::BulletText(T("edit.tpose.report.drift"),
+                              static_cast<double>(report.restDrift * 100.0f));
+        // Every structural row that applies, named and never worked around.
+        for (const wem::RebindStructural& row : report.cases) {
+            const std::string node = NodeLabel(tree, row.node);
+            ImGui::TextWrapped("%s — %s", T(CaseKey(row.which)), node.c_str());
+        }
+    }
 }
 
 // ---- Create -----------------------------------------------------------------

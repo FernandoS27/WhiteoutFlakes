@@ -962,7 +962,7 @@ void SkinOverlay::ResetPose() {
 i32 SkinOverlay::RendererNodeOf(u32 node) const {
     const DocumentState& state = ctx_.app.Documents().ActiveState();
     const model::Actor* actor = ctx_.app.Playback().FocusActor();
-    if (node == wem::kInvalidNode || node >= state.nodeObjectId.size() || !actor)
+    if (!actor)
         return -1;
     // The map is the last build's. An undone removal renumbers the document's
     // nodes without a rebuild, and a node crossed through the old map would
@@ -970,13 +970,7 @@ i32 SkinOverlay::RendererNodeOf(u32 node) const {
     const edit::EditSession* session = ctx_.app.Edit().Session();
     if (!session || session->Numbering() != state.nodeObjectIdNumbering)
         return -1;
-    const u32 objectId = state.nodeObjectId[node];
-    if (objectId == wem::kInvalidIndex)
-        return -1;
-    // A renderer hierarchy index is a node's place in the bones-then-helpers
-    // order, which is not its objectId; the adapter holds the way across.
-    const auto* adapter = dynamic_cast<const io::MdxModelAdapter*>(actor->animation.Source().get());
-    return adapter ? adapter->Hierarchy().ObjectIdToNodeIndex(static_cast<i32>(objectId)) : -1;
+    return edit::RendererNodeOf(*actor, state.nodeObjectId, node);
 }
 
 void SkinOverlay::RefreshForShot() {

@@ -18,6 +18,7 @@
 #include "ui/ui_context.h"
 #include "ui/ui_layout.h"
 #include "ui/ui_metrics.h"
+#include "ui/wheel_popup.h"
 #include "ui/widgets.h"
 
 #include <whiteout/models/wem/geometry/modelling.h>
@@ -131,7 +132,7 @@ void SetPlaneNormal(edit::SelectionFrame& plane, const Vector3f& normal) {
 }
 
 /// The pointer met with the plane (@p origin, @p normal), in the document's
-/// space -- `PlanePointAt` generalised off the armed plane.
+/// space: the plane steps' one way of turning a pixel into a place.
 bool RayMeetsPlane(const tools::CameraProjection& camera, ImVec2 px, const Matrix44f& toDoc,
                    const Vector3f& origin, const Vector3f& normal, Vector3f* at) {
     Vector3f from{0, 0, 0};
@@ -148,6 +149,15 @@ bool RayMeetsPlane(const tools::CameraProjection& camera, ImVec2 px, const Matri
     if (at)
         *at = eye + ahead * travel;
     return true;
+}
+
+/// A right CLICK, which is what puts a tool down or takes a step back (UX
+/// §2) -- and not the camera's right DRAG, which must cost nothing. The wheels'
+/// own rule, so there is one answer to "was that a click or an orbit?", and it
+/// is answered on the RELEASE: acting on the press is what made looking round
+/// an open Extrude throw the gesture away.
+bool RightClicked(bool blocked) {
+    return !blocked && WheelPopup::QuickRightClick();
 }
 
 } // namespace
@@ -205,6 +215,16 @@ void ElementOverlay::Build() {
     edit::EditSession* session = app.Edit().Session();
     model::Actor* actor = app.Playback().FocusActor();
     if (!AtLevel(state, session) || !actor) {
+        // One tool of this overlay does run at the Mesh level: Create. It makes
+        // a mesh rather than changing one, so it needs no views to pick in, and
+        // the Mesh level is where a new mesh is most often made -- clicking a
+        // shape out there is the whole of UX §7.6. Everything else up there is
+        // the Mesh overlay's (§4.2).
+        if (state.mode == ViewerMode::Edit && state.workspace == Workspace::Mesh && session && actor &&
+            session->Level() == edit::MeshLevel::Mesh) {
+            BuildPlacing(*session, wheelBlocked);
+            return;
+        }
         StandDown();
         return;
     }
@@ -434,6 +454,42 @@ void ElementOverlay::Build() {
         livePending_ = !LiveWrite(*session);
     Publish(*session);
     RunCaddy(*session);
+}
+
+void ElementOverlay::BuildPlacing(edit::EditSession& session, bool wheelBlocked) {
+    // The camera first: everything below projects through it, and the path that
+    // usually makes it -- `Build`'s -- does not run at this level.
+    const ImGuiViewport* vp = ImGui::GetMainViewport();
+    camera_ = tools::MakeCameraProjection(ctx_.app.Service().Scene().Camera(), vp->Pos, vp->Size);
+    // The harness's "arm Create and leave it on its first step", taken here for
+    // the reason the level path takes its own copy: a shot of the Mesh level
+    // stepping cannot be set up by a path that never runs.
+    if (shotArmCreate_ >= 0) {
+        const edit::PrimitiveKind kind = static_cast<edit::PrimitiveKind>(shotArmCreate_);
+        shotArmCreate_ = -1;
+        session.ElementToolState().primitiveTo = 0; // a mesh of its own
+        Primitive(kind);
+    }
+    // A shape armed at an element level and carried up here by a level change
+    // is not this level's shape -- its steps were chosen for the old one -- and
+    // `SyncDraft` is the one place that says so.
+    SyncDraft(session);
+    if (armed_ != edit::ToolId::Primitive || !stepping_) {
+        StandDown();
+        return;
+    }
+    ImGuiIO& io = ImGui::GetIO();
+    // Alt+left falls through to the camera, which pans with it (§7.1).
+    const bool blocked = io.WantCaptureMouse || io.KeyAlt || wheelBlocked;
+    ImDrawList* dl = ImGui::GetBackgroundDrawList();
+    const bool taken = RunPickStep(dl, session, blocked);
+    RunArmed(dl, session, blocked); // the shape as the step has measured it
+    if (!blocked && ImGui::IsMousePosValid())
+        DrawStepHint(dl);
+    wantsMouse_ = taken;
+    // No `Interact` and no `Publish`: there is nothing to pick up here and
+    // nothing to mark. The caddy is the shape's own numbers, as it is anywhere.
+    RunCaddy(session);
 }
 
 std::vector<u8> ElementOverlay::OfferedAt(edit::EditSession& session) const {
@@ -1305,7 +1361,7 @@ bool ElementOverlay::LiveWrite(edit::EditSession& session) {
 void ElementOverlay::RunClickMode(ImDrawList* dl, edit::EditSession& session, bool blocked) {
     const edit::MeshLevel level = session.Level();
     const ImVec2 at = ImGui::GetIO().MousePos;
-    if (!blocked && ImGui::IsMouseClicked(ImGuiMouseButton_Right)) {
+    if (RightClicked(blocked)) {
         clickMode_ = ClickMode::None;
         clickElement_ = ~0u;
         return;
@@ -1437,7 +1493,7 @@ void ElementOverlay::RunClickMode(ImDrawList* dl, edit::EditSession& session, bo
     }
     const ImVec2 mouse = ImGui::GetIO().MousePos;
     // Esc, or a right click, ends it (§5.4).
-    if (!blocked && ImGui::IsMouseClicked(ImGuiMouseButton_Right)) {
+    if (RightClicked(blocked)) {
         clickMode_ = ClickMode::None;
         clickElement_ = ~0u;
         return;
@@ -1654,7 +1710,7 @@ void ElementOverlay::RunPreview(ImDrawList* dl, edit::EditSession& session, bool
             }
         }
     }
-    if (!blocked && ImGui::IsMouseClicked(ImGuiMouseButton_Right)) {
+    if (RightClicked(blocked)) {
         // The contract: a right click takes the LAST STEP back, so a tool the
         // overlay drives comes back to its target and asks again rather than
         // being put down outright (UX §2).
@@ -1942,6 +1998,16 @@ void ElementOverlay::StartTool(edit::ToolId tool) {
         StopSteps();
         return;
     }
+    // Create is placed in the viewport too, and stepped out there (UX §7.6) --
+    // at every level, the Mesh level included. It is the one tool of this
+    // overlay that runs up there, because a shape is made rather than changed
+    // and so needs none of the views the rest of it stands down without.
+    if (tool == edit::ToolId::Primitive) {
+        ArmTool(tool); // the box, its caddy, and the shape seeded at the gizmo
+        draft_ = edit::BeginDraft(tool, level, HaveTarget(*session), armedKind_);
+        stepping_ = true;
+        return;
+    }
     // A plane is placed in the viewport, and the overlay does not run at the
     // Mesh level (§4.2) -- so up there these three stay the presses they have
     // always been, over every mesh on offer.
@@ -2093,10 +2159,67 @@ bool ElementOverlay::AimPlaneStep(edit::EditSession& session, edit::MeshStep ste
     return true;
 }
 
+bool ElementOverlay::PrimitiveRayAt(edit::EditSession& session, edit::PrimitiveRay* ray) const {
+    const model::Actor* actor = ctx_.app.Playback().FocusActor();
+    if (!actor || !ImGui::IsMousePosValid())
+        return false;
+    const Matrix44f toRender = edit::DocumentToRender(actor->worldTransform, actor->worldScale,
+                                                      session.Document().space);
+    const Matrix44f toDoc = Matrix44f::inverse(toRender);
+    Vector3f from{0, 0, 0};
+    Vector3f along{0, 0, 1};
+    tools::ScreenToRay(camera_, ImGui::GetIO().MousePos, &from, &along);
+    const auto heading = [&](const Vector3f& v, const Vector3f& fallback) {
+        const Vector3f d = ::whiteout::transform_normal(v, toDoc);
+        return d.length_squared() > 1e-12f ? d.normalized() : fallback;
+    };
+    ray->origin = ::whiteout::transform_point(from, toDoc);
+    ray->direction = heading(along, Vector3f{0, 0, -1});
+    ray->forward = heading(camera_.forward, Vector3f{0, 0, -1});
+    ray->up = heading(camera_.up, Vector3f{0, 0, 1});
+    return true;
+}
+
+bool ElementOverlay::AimPrimitiveStep(edit::EditSession& session, edit::MeshStep step, bool blocked) {
+    edit::PrimitiveRay ray;
+    if (blocked || !PrimitiveRayAt(session, &ray))
+        return false;
+    // The Transform group's snap, turned the other way while Ctrl is held -- the
+    // node editor's rule for its own creation steps, so one hand learns one
+    // thing.
+    const edit::TransformOptions& options = session.Gizmo();
+    const f32 snap = options.snapTranslate != ImGui::GetIO().KeyCtrl
+                         ? std::max(options.translateStep, 0.001f)
+                         : 0.0f;
+    // Whatever the caddy's Size row says is the shape's before the step runs,
+    // so a number typed into the box is not thrown away by the next frame of a
+    // step that is not measuring it. The step then overwrites the ones it owns.
+    // A typed height has to reach `rise`, which is what carries its SIGN.
+    edit::ElementTools& tools = session.ElementToolState();
+    if (std::abs(tools.primitiveSize.z - primitive_.size.z) > 1e-6f)
+        primitive_.rise = (primitive_.rise < 0.0f ? -2.0f : 2.0f) * tools.primitiveSize.z;
+    primitive_.size = tools.primitiveSize;
+    if (!edit::AimPrimitive(primitive_, step, ray, snap))
+        return false;
+    WritePrimitive(session);
+    return true;
+}
+
+void ElementOverlay::WritePrimitive(edit::EditSession& session) {
+    // One answer, written where the two readers already look: the caddy's Size
+    // row and `DrawPrimitiveBox` read `primitiveSize`, and the box and
+    // `ApplyArmed` read the armed plane's origin. So the shape on screen, the
+    // numbers in the box and the mesh that gets made cannot disagree.
+    session.ElementToolState().primitiveSize = primitive_.size;
+    armedPlane_.origin = edit::PrimitiveCentre(primitive_);
+}
+
 void ElementOverlay::FinishDraft(edit::EditSession& session) {
     // The plane tools read `armedPlane_`, which is exactly what the two steps
-    // have been placing, so Apply is the one the gizmo has always used.
-    if (PlaneTool(draft_.tool)) {
+    // have been placing, so Apply is the one the gizmo has always used -- and
+    // Create is the same shape of tool: its steps wrote the place and the size
+    // that `ApplyArmed` builds from.
+    if (PlaneTool(draft_.tool) || draft_.tool == edit::ToolId::Primitive) {
         ApplyArmed();
         StopSteps();
         Disarm();
@@ -2124,6 +2247,18 @@ void ElementOverlay::CloseStep(edit::EditSession& session) {
         stepping_ = false;
         BeginDraftTool(session, draft_.tool, draft_.level);
         break;
+    case edit::MeshStep::Base:
+    case edit::MeshStep::Radius:
+    case edit::MeshStep::Rise: {
+        // A height is measured from where the pointer stood when its step
+        // opened, so the step is told that before its first frame -- otherwise
+        // the shape jumps to whatever the screen's up read at the base.
+        edit::PrimitiveRay ray;
+        if (PrimitiveRayAt(session, &ray))
+            edit::OpenPrimitiveStep(primitive_, edit::StepAt(draft_), ray);
+        WritePrimitive(session);
+        break;
+    }
     default:
         break; // another pick, or the plane's second half
     }
@@ -2136,9 +2271,7 @@ bool ElementOverlay::RunPickStep(ImDrawList* dl, edit::EditSession& session, boo
 
     // A right CLICK takes the step back, and with nothing to take back it puts
     // the tool down. A right DRAG is the orbit and must not cost anything.
-    if (!blocked && ImGui::IsMouseReleased(ImGuiMouseButton_Right) &&
-        ImGui::GetIO().MouseDragMaxDistanceSqr[ImGuiMouseButton_Right] <=
-            ui::kMarqueeThreshold * ui::kMarqueeThreshold) {
+    if (RightClicked(blocked)) {
         if (edit::Back(draft_) == edit::MeshBack::Tool) {
             StopSteps();
             Disarm();
@@ -2148,6 +2281,18 @@ bool ElementOverlay::RunPickStep(ImDrawList* dl, edit::EditSession& session, boo
 
     // A plane step is answered by where the pointer is, not by what is under it.
     const edit::MeshStep step = edit::StepAt(draft_);
+    if (draft_.tool == edit::ToolId::Primitive) {
+        // Create's own steps (UX §7.6): place it, size its base, raise it.
+        hovered_ = {};
+        const bool aimed = AimPrimitiveStep(session, step, blocked);
+        // A size keeps what it last measured, so a click closes its step
+        // whether or not this frame could answer it; a PLACEMENT needs the
+        // pointer on the plane, because there is nothing to keep yet.
+        if (!blocked && ImGui::IsMouseClicked(ImGuiMouseButton_Left) &&
+            (aimed || step != edit::MeshStep::Where))
+            CloseStep(session);
+        return true;
+    }
     if (step == edit::MeshStep::Where || step == edit::MeshStep::Aim) {
         hovered_ = {};
         const bool aimed = AimPlaneStep(session, step, blocked);
@@ -2263,9 +2408,12 @@ void ElementOverlay::ArmTool(edit::ToolId tool) {
         // No plane: its picture is a ring at every point it measures from.
         break;
     case edit::ToolId::Primitive:
-        // Where the shape will be made, which is where the gizmo stands
-        // (§3.16), or the origin with nothing selected.
-        armedPlane_.origin = frame.any ? frame.origin : Vector3f{0, 0, 0};
+        // Where the shape starts out, which is where the gizmo stands (§3.16),
+        // or the origin with nothing selected. The steps move it from there;
+        // until one has, the box stands at the size the caddy says.
+        primitive_ = edit::BeginPrimitive(armedKind_, frame.any ? frame.origin : Vector3f{0, 0, 0},
+                                          tools.primitiveSize);
+        armedPlane_.origin = edit::PrimitiveCentre(primitive_);
         armedPlane_.any = true;
         break;
     case edit::ToolId::Divide:
@@ -2285,11 +2433,14 @@ void ElementOverlay::ArmTool(edit::ToolId tool) {
                                                     : 0u;
     // The element overlay stands down at the Mesh level -- it has no views
     // there (§4.2) -- so nothing of this would survive to the next frame: no
-    // plane, no box, no caddy. At that level these stay the presses they have
+    // plane, no caddy. At that level the plane tools stay the presses they have
     // always been, and their controls stay the panel's own sections, which is
     // where a whole-mesh tool's controls have always lived. Everything above
     // still ran, so Apply has the plane and the place it needs.
-    if (level == edit::MeshLevel::Mesh)
+    //
+    // Create is the exception, and the reason `BuildPlacing` keeps a narrow
+    // path open up there: a shape is measured out by hand wherever it is made.
+    if (level == edit::MeshLevel::Mesh && tool != edit::ToolId::Primitive)
         ApplyArmed();
 }
 
@@ -2298,7 +2449,6 @@ void ElementOverlay::Disarm() {
         tools::ResetGizmo(tools::GizmoOwner::Elements);
     armed_ = edit::ToolId::None;
     armedPlane_ = {};
-    creating_ = false;
 }
 
 void ElementOverlay::ApplyArmed() {
@@ -2397,60 +2547,6 @@ void ElementOverlay::DrawDivideTicks(ImDrawList* dl, edit::EditSession& session,
             }
         }
     }
-}
-
-bool ElementOverlay::PlanePointAt(ImVec2 px, const Matrix44f& toRender, Vector3f* at) const {
-    // The pointer as a ray, met with the armed plane, and the meeting brought
-    // back into the document's space -- the space every tool's numbers are in.
-    Vector3f from{0, 0, 0};
-    Vector3f along{0, 0, 1};
-    tools::ScreenToRay(camera_, px, &from, &along);
-    const Matrix44f toDoc = Matrix44f::inverse(toRender);
-    const Vector3f eye = ::whiteout::transform_point(from, toDoc);
-    const Vector3f ahead = ::whiteout::transform_normal(along, toDoc);
-    const Vector3f normal = armedPlane_.axis[2];
-    const f32 slope = ahead.dot(normal);
-    if (std::abs(slope) < 1e-6f)
-        return false; // looking down the plane's own edge
-    const f32 travel = (armedPlane_.origin - eye).dot(normal) / slope;
-    if (travel <= 0.0f)
-        return false; // behind the eye
-    if (at)
-        *at = eye + ahead * travel;
-    return true;
-}
-
-bool ElementOverlay::RunCreateDrag(edit::EditSession& session, bool blocked, const Matrix44f& toRender) {
-    // Press on the plane, drag out the base, release (UX §7.6). The middle of
-    // the drag is where the shape goes and its reach is the two base extents,
-    // so the wireframe under the pointer is the shape that will be made and not
-    // a guess at it. The height is the caddy's, because a drag has two axes.
-    edit::ElementTools& tools = session.ElementToolState();
-    Vector3f at{0, 0, 0};
-    if (!creating_) {
-        if (blocked || !ImGui::IsMouseClicked(ImGuiMouseButton_Left) ||
-            !PlanePointAt(ImGui::GetIO().MousePos, toRender, &at))
-            return false;
-        createFrom_ = at;
-        creating_ = true;
-        return true;
-    }
-    if (!ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
-        creating_ = false;
-        return true; // the release is the drag's, not a selection's
-    }
-    if (!PlanePointAt(ImGui::GetIO().MousePos, toRender, &at))
-        return true;
-    // In the plane's own axes, so a drag on a turned plane lays the base out on
-    // that plane rather than on the world's.
-    const Vector3f span = at - createFrom_;
-    const f32 across = span.dot(armedPlane_.axis[0]);
-    const f32 along = span.dot(armedPlane_.axis[1]);
-    armedPlane_.origin = createFrom_ + armedPlane_.axis[0] * (across * 0.5f) +
-                         armedPlane_.axis[1] * (along * 0.5f);
-    tools.primitiveSize = {std::max(std::abs(across) * 0.5f, 0.01f),
-                           std::max(std::abs(along) * 0.5f, 0.01f), tools.primitiveSize.z};
-    return true;
 }
 
 void ElementOverlay::DrawMirrorPreview(ImDrawList* dl, edit::EditSession& session,
@@ -2693,7 +2789,7 @@ bool ElementOverlay::RunArmed(ImDrawList* dl, edit::EditSession& session, bool b
     // A right click drops it, as it cancels an open preview (§5.4): the same
     // button means the same thing whichever kind of tool is in flight, and the
     // wheel stands down while one is.
-    if (!blocked && !stepping_ && ImGui::IsMouseClicked(ImGuiMouseButton_Right)) {
+    if (!stepping_ && RightClicked(blocked)) {
         Disarm();
         return true;
     }
@@ -2706,10 +2802,10 @@ bool ElementOverlay::RunArmed(ImDrawList* dl, edit::EditSession& session, bool b
             DrawDivideTicks(dl, session, toRender);
             return false;
         }
-        // Drag it out first, then draw what the drag has made of it (UX §7.6).
-        const bool dragging = RunCreateDrag(session, blocked, toRender);
+        // The shape as the steps have measured it so far (UX §7.6). The clicks
+        // are `RunPickStep`'s, as every other stepped tool's are; this draws.
         DrawPrimitiveBox(dl, toRender);
-        return dragging;
+        return false;
     }
     // To Polygons has its edges lit by `DrawDissolveEdges`, which runs for the
     // panel's hover too; Detach has nothing of its own to draw, and what both
@@ -2902,25 +2998,36 @@ void ElementOverlay::RunCaddy(edit::EditSession& session) {
         AskDissolvePreview(tool);
     // After the fields: these three end the tool the fields were read from.
     if (out.cancel) {
-        if (open)
+        if (open) {
             CancelGesture();
-        else
+        } else {
+            // An armed tool's own Cancel ends it, STEPS AND ALL: steps left
+            // standing would go on asking for clicks that have nothing left to
+            // answer them, and the box they were writing into has gone.
+            StopSteps();
             Disarm();
+        }
     } else if (out.repeat) {
         if (open) {
             ApplyAndRepeat();
         } else {
             // A press has nothing to carry on from, so the "+" applies it and
-            // arms it again on what it made.
+            // STARTS it again on what it made -- started, not merely armed: a
+            // tool that is placed or stepped out needs its steps back, and
+            // armed alone it would stand there answering nothing.
             const edit::ToolId again = armed_;
             ApplyArmed();
-            ArmTool(again);
+            StartTool(again);
         }
     } else if (out.apply) {
-        if (open)
+        if (open) {
             ApplyGesture();
-        else
+        } else {
+            // Apply at whatever the steps had measured by then, and then down:
+            // the same reason Cancel puts them down.
             ApplyArmed();
+            StopSteps();
+        }
     }
     // The pointer over the box is not the pointer over the view.
     wantsMouse_ = wantsMouse_ || out.hovered;
@@ -2932,7 +3039,14 @@ ImVec2 ElementOverlay::CaddyAnchor(edit::EditSession& session, f32* clear) {
     // fallback and not the rule: started from the ribbon it would be on a
     // button, and at the Mesh level there is no element frame to stand on.
     if (const model::Actor* actor = ctx_.app.Playback().FocusActor()) {
-        const edit::SelectionFrame frame = edit::FrameOfSelection(Scope(session), session.Level(), false);
+        edit::SelectionFrame frame = edit::FrameOfSelection(Scope(session), session.Level(), false);
+        // Nothing selected to stand on -- the Mesh level, or a tool started on
+        // an empty selection -- and an armed tool has a place of its own: the
+        // plane it put up, or the shape it is measuring out. That is still
+        // "where the tool is", and it beats the pointer, which a headless shot
+        // does not even have on screen.
+        if (!frame.any && armed_ != edit::ToolId::None && armedPlane_.any)
+            frame = armedPlane_;
         if (frame.any) {
             const Matrix44f toRender =
                 edit::DocumentToRender(actor->worldTransform, actor->worldScale, session.Document().space);
@@ -3050,7 +3164,7 @@ void ElementOverlay::RunCutMode(ImDrawList* dl, edit::EditSession& session, bool
         clickMode_ = ClickMode::None;
         return;
     }
-    if (ImGui::IsMouseClicked(ImGuiMouseButton_Right)) {
+    if (RightClicked(blocked)) {
         if (cutting_) {
             ApplyGesture();
         }
@@ -3300,20 +3414,24 @@ void ElementOverlay::Bridge() {
 }
 
 void ElementOverlay::Primitive(edit::PrimitiveKind kind) {
-    // The button said which shape; the caddy says how big, how round and how
-    // finely cut, and the box on screen says where (UX §7.6). Before this a
-    // press made a 10-unit shape whether the model was 10 units across or 900.
+    // The button said which shape; the steps say where it goes and how big it
+    // is, and the caddy says how round and how finely cut (UX §7.6). A shape is
+    // measured out the way the node editor measures a collision shape -- click
+    // to place it, move and click to size its base, move and click to raise it
+    // -- because a box is a box whichever workspace makes one.
     if (armed_ == edit::ToolId::Primitive && armedKind_ == kind) {
-        // The same shape again applies it, as every other armed tool does.
+        // The same shape again applies it, as every other armed tool does, at
+        // whatever the steps had measured by then.
+        StopSteps();
         ApplyArmed();
         return;
     }
-    // A DIFFERENT shape re-arms with that one rather than making the last.
+    // A DIFFERENT shape re-arms with that one rather than making the last, and
+    // takes that shape's steps: a sphere has a radius where a box has a base.
     armedKind_ = kind;
-    const bool already = armed_ == edit::ToolId::Primitive;
-    if (already)
+    if (armed_ == edit::ToolId::Primitive)
         armed_ = edit::ToolId::None;
-    ArmTool(edit::ToolId::Primitive);
+    StartTool(edit::ToolId::Primitive);
 }
 
 void ElementOverlay::Symmetrize() {
@@ -3467,7 +3585,14 @@ void ElementOverlay::CancelGesture() {
 
 bool ElementOverlay::Escape() {
     if (stepping_) {
+        // A plane tool keeps its plane when its steps go -- that is what the
+        // gizmo is still there to nudge. A shape has nothing left to nudge, so
+        // Esc puts the whole tool down rather than leaving a box on screen that
+        // only a second press can be rid of.
+        const bool shape = draft_.tool == edit::ToolId::Primitive;
         StopSteps();
+        if (shape)
+            Disarm();
         return true;
     }
     if (armed_ != edit::ToolId::None) {

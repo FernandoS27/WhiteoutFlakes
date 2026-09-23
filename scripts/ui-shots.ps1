@@ -74,7 +74,13 @@ $shots = @(
     @{ panel = "edit-mesh-bridge";     args = @() },
     @{ panel = "edit-mesh-shell";      args = @() },
     @{ panel = "edit-mesh-primitive";  args = @() },
-    @{ panel = "edit-mesh-create-drag"; args = @() },
+    # Create, stepped out the way the node editor steps a collision shape
+    # (UX 7.6): the shape following the pointer before it is placed, and the
+    # base being sized after the press that placed it.
+    @{ panel = "edit-mesh-create-place"; args = @("--ui-shot-pointer", "560", "430") },
+    @{ panel = "edit-mesh-create-base";  args = @("--ui-shot-drag", "560", "430", "680", "480") },
+    # And the same at the MESH level, which is the one that was still a press.
+    @{ panel = "edit-mesh-create-mesh";  args = @("--ui-shot-pointer", "560", "430") },
     # The steps (EDIT_MODE_MODELLING_UX_DESIGN.md §2): a tool waiting for the
     # click that says what it works on, and a plane being placed.
     @{ panel = "edit-mesh-step-pick";  args = @("--ui-shot-pointer", "500", "450") },

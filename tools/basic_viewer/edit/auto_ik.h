@@ -8,9 +8,10 @@
 // What a press does is decided once, by §4's table over the rig record, and
 // every frame replays the drag from the press over a `KeyDrag`'s base, as every
 // key drag does — so the journal, the refusals and the export see nothing new.
-// The solves are ik_solve's. Rotation keys only, except a Body's move and a
-// rider carried with what it rides: only a figure's top translates — a root,
-// or a child of the stage root HD rigs hang their figures from.
+// The solves are the library's (`wem/rigging/ik.h`). Rotation keys only, except
+// a Body's move and a rider carried with what it rides: only a figure's top
+// translates — a root, or a child of the stage root HD rigs hang their figures
+// from.
 //
 //   You grab       Move                               Rotate
 //   a limb's End   Reach: the limb turns, the End     the End turns (FK)
@@ -24,7 +25,8 @@
 #include "edit/anim_edits.h"
 #include "edit/anim_sample.h"
 #include "edit/edit_session.h"
-#include "edit/ik_solve.h"
+#include <whiteout/models/wem/rigging/ik.h>
+#include <whiteout/models/wem/rigging/limbs.h>
 
 #include <optional>
 #include <span>
@@ -32,27 +34,28 @@
 
 namespace whiteout::flakes::edit {
 
-/// A limb as the record names it (§3.3): Upper, Lower, the Hocks of a
-/// three-joint leg, and the End, with the Twist bones between them riding.
-struct Limb {
-    u32 upper = wem::kInvalidNode;
-    u32 lower = wem::kInvalidNode;
-    /// The Hock nearest the Lower; every joint from it to the End rides it.
-    u32 hock = wem::kInvalidNode;
-    u32 end = wem::kInvalidNode;
-    /// What lies between and rides: the Twist bones, and any Hock after the
-    /// first. Never keyed.
-    std::vector<u32> riders;
-};
+// ---- The library's solves and limb walk, under the names the editor uses ---------
+//
+// Both moved to WhiteoutLib so the T-pose solve can call them
+// (EDIT_MODE_TPOSE_PLAN.md T0); every call site here reads as it always did.
 
-/// @p node's limb when it is one of a limb's joints (Upper, Lower, Hock or
-/// End) and the record names the whole of it, the Twist bones skipped.
-std::optional<Limb> LimbOf(const wem::NodeTree& tree, u32 node);
+using wem::ChainAbove;
+using wem::Limb;
+using wem::LimbOf;
 
-/// The joints a chain of @p length above @p tip turns, top first: bones and
-/// helpers, Twist bones skipped, and never a Body or a root — those move the
-/// figure, they do not reach.
-std::vector<u32> ChainAbove(const wem::NodeTree& tree, u32 tip, u32 length);
+using wem::ChainSolve;
+using wem::FallbackHinge;
+using wem::IkGoal;
+using wem::kChainIterations;
+using wem::kChainTolerance;
+using wem::kSoftReach;
+using wem::LimbPress;
+using wem::LimbSetup;
+using wem::LimbSolve;
+using wem::Rotate;
+using wem::SolveChain;
+using wem::SolveLimb;
+using wem::SwivelLimb;
 
 /// The plan's P7: the Body roots that move with @p body — every Body root
 /// riding what it rides. The rider's pelvis and turret are one figure, the

@@ -11,6 +11,10 @@
 #include "edit/node_pick.h"
 #include "edit/node_shapes.h"
 #include "edit/rig_edits.h"
+#include "edit/skin_edits.h"
+#include "edit/skin_motion.h"
+#include "edit/skin_pose.h"
+#include "edit/tpose_edits.h"
 #include "edit/wheel_commands.h"
 #include "imgui_gizmo.h"
 #include "imgui_theme.h"
@@ -224,7 +228,11 @@ void NodeOverlay::Project(const wem::NodeTree& tree, const model::Actor& actor) 
     // In Animations a node stands where the pose at the playhead puts it:
     // `T(pivot) · PoseAt`, the renderer's own node frame, which is `worldBind`
     // at rest (EDIT_MODE_ANIMATIONS_DESIGN.md §4.3).
-    const edit::NodePose* pose = animating_ ? &PoseAtPlayhead(*session, actor) : nullptr;
+    // In Nodes the T-pose preview poses them the same way, so that the markers,
+    // the gizmo and the mesh are all in one place (§6). `Show rest` unsets it.
+    const edit::NodePose* pose = animating_ ? &PoseAtPlayhead(*session, actor)
+                                 : tposePose_ ? &*tposePose_
+                                              : nullptr;
 
     // Skin's Focus node is the heat bone (EDIT_MODE_SKIN_DESIGN.md §2.6): its
     // selection is the skin's, and the node selection standing behind it is one
@@ -914,7 +922,10 @@ bool NodeOverlay::RunKeyGizmo(ImDrawList* dl, wem::NodeTree& tree, edit::EditSes
     const std::vector<u32> selected = session.Selection().Nodes();
     std::optional<edit::AutoIkDrag> ik;
     std::string refusal;
-    if (!keyDragging_) {
+    // A correction is not a key, so no clip, no playhead and no detach can
+    // refuse it: the drag writes into the stored pose (§6, the plan's P4).
+    const bool correcting = tool == edit::KeyTool::Rotate && TPoseCorrecting(session);
+    if (!keyDragging_ && !tposeDragging_ && !correcting) {
         if (AutoIkLive(session)) {
             ik = KeyableAutoIk(session, selected, primary, ctx_.app.Edit().PlayheadTime(), &refusal);
             if (ik && ik->action == edit::AutoIkAction::Fk) {
@@ -973,13 +984,24 @@ bool NodeOverlay::RunKeyGizmo(ImDrawList* dl, wem::NodeTree& tree, edit::EditSes
     if (result.began) {
         drag_ = Drag::Gizmo;
         moved_ = false;
-        if (ik)
+        if (correcting)
+            BeginTPoseDrag(session, primary);
+        else if (ik)
             BeginAutoIkDrag(session, selected, primary, anchor.world, ctx_.app.Edit().PlayheadTime(),
                             ImGui::GetIO().MousePos);
         else
             BeginKeyDrag(session, tool);
     }
-    if (drag_ == Drag::Gizmo && keyDragging_) {
+    if (drag_ == Drag::Gizmo && tposeDragging_) {
+        if (result.changed) {
+            moved_ = true;
+            ApplyTPoseDrag(session, result.delta);
+        }
+        if (result.ended) {
+            EndTPoseDrag(session);
+            drag_ = Drag::None;
+        }
+    } else if (drag_ == Drag::Gizmo && keyDragging_) {
         if (result.changed) {
             moved_ = true;
             if (autoIking_)
@@ -1085,7 +1107,97 @@ void NodeOverlay::EndKeyDrag(edit::EditSession& session) {
     moved_ = false;
 }
 
+bool NodeOverlay::TPoseCorrecting(const edit::EditSession& session) const {
+    const TPoseState& tpose = ctx_.app.Edit().TPose();
+    if (animating_ || skinning_ || !tpose.open || !tpose.preview)
+        return false;
+    const wem::Document& document = session.Document();
+    const u32 model = session.ModelIndex();
+    return model < document.models.size() &&
+           document.models[model].tPose < document.models[model].testPoses.size();
+}
+
+void NodeOverlay::BeginTPoseDrag(edit::EditSession& session, u32 node) {
+    const model::Actor* actor = ctx_.app.Playback().FocusActor();
+    wem::Document& document = session.Document();
+    const u32 model = session.ModelIndex();
+    if (model >= document.models.size())
+        return;
+    docToRender_ = actor ? edit::DocumentToRender(actor->worldTransform, actor->worldScale,
+                                                  document.space)
+                         : Matrix44f::identity();
+    renderToDoc_ = Matrix44f::inverse(docToRender_);
+    tposeNode_ = node;
+    tposeBase_ = edit::TPoseTurnOf(document.models[model], node);
+    tposeCapture_ = {};
+    edit::CaptureSkinNodes(tposeCapture_, document.models[model],
+                           std::span<const u32>(&node, 1));
+    tposeDragging_ = true;
+}
+
+void NodeOverlay::ApplyTPoseDrag(edit::EditSession& session, const Matrix44f& delta) {
+    if (!tposeDragging_)
+        return;
+    wem::Document& document = session.Document();
+    const u32 model = session.ModelIndex();
+    if (model >= document.models.size())
+        return;
+    // The drag is a world delta in RENDER space; the pose is the document's.
+    // The gizmo turns about the node where the preview stands it, which is
+    // exactly the point the stored turn is measured about, so the two compose
+    // — and they compose through matrices rather than quaternion algebra,
+    // because the order is the one thing that gets written backwards.
+    const Matrix44f inDocument = docToRender_ * delta * renderToDoc_;
+    const Quaternion turned = wem::FromMatrix(inDocument).rotation;
+    const Quaternion turn =
+        wem::FromMatrix(
+            wem::ToMatrix(wem::Transform{Vector3f{0, 0, 0}, tposeBase_, Vector3f{1, 1, 1}}) *
+            wem::ToMatrix(wem::Transform{Vector3f{0, 0, 0}, turned, Vector3f{1, 1, 1}}))
+            .rotation;
+    edit::WriteTPoseCorrection(document.models[model], tposeNode_, turn.normalized());
+    session.MarkWritten();
+}
+
+void NodeOverlay::EndTPoseDrag(edit::EditSession& session) {
+    if (!tposeDragging_)
+        return;
+    const u32 model = session.ModelIndex();
+    if (moved_ && model < session.Document().models.size()) {
+        edit::SkinSetupEdit step =
+            edit::MakeSkinSetupEdit(session.Document().models[model], std::move(tposeCapture_));
+        if (!step.empty())
+            session.Commit(edit::EditStep{std::move(step)});
+        // The report described a re-bind of the pose as it was before this.
+        ctx_.app.Edit().TPose().report.reset();
+    }
+    session.MarkWritten();
+    tposeDragging_ = false;
+    tposeNode_ = edit::wem::kInvalidNode;
+    tposeCapture_ = {};
+    moved_ = false;
+}
+
+void NodeOverlay::CancelTPoseDrag(edit::EditSession& session) {
+    if (!tposeDragging_)
+        return;
+    const u32 model = session.ModelIndex();
+    if (model < session.Document().models.size()) {
+        // Back to the press by the entry the gesture would have made, undone:
+        // the capture is what was there, which is the only reading of it.
+        const edit::SkinSetupEdit step =
+            edit::MakeSkinSetupEdit(session.Document().models[model], std::move(tposeCapture_));
+        if (!step.empty())
+            edit::Undo(session.Document(), step, model);
+        session.MarkWritten();
+    }
+    tposeDragging_ = false;
+    tposeNode_ = edit::wem::kInvalidNode;
+    tposeCapture_ = {};
+    moved_ = false;
+}
+
 void NodeOverlay::CancelKeyDrag(edit::EditSession& session) {
+    CancelTPoseDrag(session);
     if (keyDragging_) {
         edit::CancelKeyDrag(session.Document(), session.ModelIndex(), keyDrag_);
         session.MarkWritten();
@@ -1774,6 +1886,62 @@ void NodeOverlay::FrameNodes(const std::vector<u32>& nodes) {
 
 // ---- The frame --------------------------------------------------------------
 
+void NodeOverlay::WriteTPoseOverrides(edit::EditSession* session) {
+    ViewerApp& app = ctx_.app;
+    model::Actor* actor = app.Playback().FocusActor();
+    if (tposeActor_ != actor)
+        posedTPose_.clear();
+    if (actor != nullptr && !posedTPose_.empty()) {
+        // Only this overlay's own, for the reason the live mesh has.
+        edit::ForgetOverrides(actor->hostOverrides, posedTPose_);
+        posedTPose_.clear();
+    }
+    tposeActor_ = actor;
+    tposePose_.reset();
+    const DocumentState& state = app.Documents().ActiveState();
+    const TPoseState& tpose = app.Edit().TPose();
+    if (!actor || !session || !tpose.open || !tpose.preview ||
+        state.workspace != Workspace::Nodes || state.mode != ViewerMode::Edit) {
+        return;
+    }
+    const wem::Document& document = session->Document();
+    const u32 model = session->ModelIndex();
+    if (model >= document.models.size())
+        return;
+    const u32 slot = document.models[model].tPose;
+    if (slot >= document.models[model].testPoses.size())
+        return;
+    // The stored pose IS a test pose, so the sampler that shows the Skin
+    // workspace's shows this one: no second path, and no second answer.
+    const std::vector<edit::NodeDelta> deltas =
+        edit::TestPoseDeltas(document.models[model], slot);
+    if (deltas.empty())
+        return;
+    const edit::NodePose posed = edit::PoseNodes(document, model, edit::PoseTime{}, deltas);
+    if (posed.skin.empty())
+        return;
+    // The markers read it from here rather than posing the tree a second time.
+    tposePose_ = posed;
+    // The space half of `DocumentToRender`, without the actor's world, which
+    // the override request adds -- as the live mesh does it.
+    const Matrix44f space =
+        edit::DocumentToRender(Matrix44f::identity(), 1.0f, document.space);
+    const Matrix44f back = Matrix44f::inverse(space);
+    // One entry per MOVED node: the renderer composes every child from its
+    // parent's overridden frame, so a turned shoulder takes the arm with it.
+    for (const edit::NodeDelta& delta : deltas) {
+        const i32 target =
+            session->Numbering() == state.nodeObjectIdNumbering
+                ? edit::RendererNodeOf(*actor, state.nodeObjectId, delta.node)
+                : -1;
+        if (target < 0 || delta.node >= posed.skin.size())
+            continue;
+        actor->hostOverrides.push_back(
+            {target, back * posed.skin[delta.node] * space, /*replace=*/true});
+        posedTPose_.push_back(target);
+    }
+}
+
 void NodeOverlay::Build() {
     ViewerApp& app = ctx_.app;
     const DocumentState& state = app.Documents().ActiveState();
@@ -1789,6 +1957,7 @@ void NodeOverlay::Build() {
     // them, and an undo, a playhead move or leaving the workspace means they
     // no longer show the document. Whoever's drag wrote them.
     ctx_.liveMesh.Tick(app, session, state.workspace == Workspace::Animations && state.mode == ViewerMode::Edit);
+    WriteTPoseOverrides(session);
 
     // Another document's buffer, or none: a pick waiting for a parent belongs
     // to the selection it was begun on.

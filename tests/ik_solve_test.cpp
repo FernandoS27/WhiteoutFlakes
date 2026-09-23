@@ -12,7 +12,9 @@
 // Device-free, WEM-free: nothing here but vectors.
 // ============================================================================
 
-#include "edit/ik_solve.h"
+#include "whiteout/flakes/types.h"
+
+#include <whiteout/models/wem/rigging/ik.h>
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -22,6 +24,10 @@
 
 using namespace whiteout;
 using namespace whiteout::flakes;
+
+// The solves moved to WhiteoutLib (EDIT_MODE_TPOSE_PLAN.md T0); every case
+// below is untouched.
+namespace edit = whiteout::models::wem;
 
 namespace {
 

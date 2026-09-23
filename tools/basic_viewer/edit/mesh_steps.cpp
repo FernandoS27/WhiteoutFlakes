@@ -24,8 +24,14 @@ constexpr MeshStep kTargetSlide[] = {MeshStep::Target, MeshStep::Slide};
 constexpr MeshStep kTargetSecond[] = {MeshStep::Target, MeshStep::Second};
 constexpr MeshStep kWhereAim[] = {MeshStep::Where, MeshStep::Aim};
 constexpr MeshStep kTargetWhereAim[] = {MeshStep::Target, MeshStep::Where, MeshStep::Aim};
-constexpr MeshStep kWhereRise[] = {MeshStep::Where, MeshStep::Rise};
 constexpr MeshStep kChainOnly[] = {MeshStep::Chain};
+// Create's five, which are the node editor's collision shapes with a plane and
+// a cone added: place it, size its base, raise it. A shape with no height stops
+// at its base, and a round one's base is a radius rather than two extents.
+constexpr MeshStep kBoxSteps[] = {MeshStep::Where, MeshStep::Base, MeshStep::Rise};
+constexpr MeshStep kFlatSteps[] = {MeshStep::Where, MeshStep::Base};
+constexpr MeshStep kRoundSteps[] = {MeshStep::Where, MeshStep::Radius, MeshStep::Rise};
+constexpr MeshStep kBallSteps[] = {MeshStep::Where, MeshStep::Radius};
 
 /// The kind a level's own elements are, for the tools that work on what the
 /// level selects. The Mesh level picks nothing: a whole-mesh tool runs over
@@ -104,7 +110,7 @@ bool RunsAt(ToolId tool, MeshLevel level) {
     return (LevelsOf(tool) & Bit(level)) != 0;
 }
 
-std::span<const MeshStep> StepsOf(ToolId tool, MeshLevel level) {
+std::span<const MeshStep> StepsOf(ToolId tool, MeshLevel level, PrimitiveKind shape) {
     if (!RunsAt(tool, level))
         return {};
     const bool whole = level == MeshLevel::Mesh;
@@ -155,7 +161,18 @@ std::span<const MeshStep> StepsOf(ToolId tool, MeshLevel level) {
 
     // ---- Made, rather than changed ----
     case ToolId::Primitive:
-        return kWhereRise;
+        switch (shape) {
+        case PrimitiveKind::Plane:
+            return kFlatSteps;
+        case PrimitiveKind::Cylinder:
+        case PrimitiveKind::Cone:
+            return kRoundSteps;
+        case PrimitiveKind::Sphere:
+            return kBallSteps;
+        case PrimitiveKind::Box:
+            break;
+        }
+        return kBoxSteps;
 
     // ---- What it works on, and then it runs ----
     case ToolId::Retriangulate:
@@ -184,7 +201,7 @@ std::span<const MeshStep> StepsOf(ToolId tool, MeshLevel level) {
 }
 
 MeshStep StepAt(const MeshDraft& draft) {
-    const std::span<const MeshStep> steps = StepsOf(draft.tool, draft.level);
+    const std::span<const MeshStep> steps = StepsOf(draft.tool, draft.level, draft.shape);
     if (steps.empty() || draft.step >= steps.size())
         return MeshStep::Chain;
     return steps[draft.step];
@@ -193,7 +210,7 @@ MeshStep StepAt(const MeshDraft& draft) {
 bool Done(const MeshDraft& draft) {
     if (draft.tool == ToolId::None)
         return false;
-    return draft.step >= StepsOf(draft.tool, draft.level).size();
+    return draft.step >= StepsOf(draft.tool, draft.level, draft.shape).size();
 }
 
 bool AnsweredBySelection(ToolId tool, MeshStep step) {
@@ -256,11 +273,12 @@ PickKind PickOf(ToolId tool, MeshStep step, MeshLevel level) {
     }
 }
 
-MeshDraft BeginDraft(ToolId tool, MeshLevel level, bool haveSelection) {
+MeshDraft BeginDraft(ToolId tool, MeshLevel level, bool haveSelection, PrimitiveKind shape) {
     MeshDraft draft;
     draft.tool = tool;
     draft.level = level;
-    const std::span<const MeshStep> steps = StepsOf(tool, level);
+    draft.shape = shape;
+    const std::span<const MeshStep> steps = StepsOf(tool, level, shape);
     if (!steps.empty() && haveSelection && AnsweredBySelection(tool, steps[0])) {
         draft.step = 1;
         draft.fromSelection = true;
@@ -269,7 +287,7 @@ MeshDraft BeginDraft(ToolId tool, MeshLevel level, bool haveSelection) {
 }
 
 bool Advance(MeshDraft& draft) {
-    const std::span<const MeshStep> steps = StepsOf(draft.tool, draft.level);
+    const std::span<const MeshStep> steps = StepsOf(draft.tool, draft.level, draft.shape);
     if (draft.step >= steps.size())
         return true;
     if (steps[draft.step] == MeshStep::Chain) {
@@ -363,7 +381,7 @@ const char* StepKey(const MeshDraft& draft) {
     case MeshStep::Where:
         switch (draft.tool) {
         case ToolId::Primitive:
-            return "edit.mesh.step.base";
+            return "edit.mesh.step.place";
         case ToolId::Symmetrize:
             return "edit.mesh.step.plane.mirror";
         case ToolId::MakePlanar:
@@ -380,6 +398,10 @@ const char* StepKey(const MeshDraft& draft) {
         default:
             return "edit.mesh.step.aim.slice";
         }
+    case MeshStep::Base:
+        return "edit.mesh.step.base";
+    case MeshStep::Radius:
+        return "edit.mesh.step.primitive.radius";
     case MeshStep::Rise:
         return "edit.mesh.step.rise";
     }
@@ -401,7 +423,7 @@ const char* RightClickKey(const MeshDraft& draft) {
 }
 
 u32 StepCount(const MeshDraft& draft) {
-    return static_cast<u32>(StepsOf(draft.tool, draft.level).size());
+    return static_cast<u32>(StepsOf(draft.tool, draft.level, draft.shape).size());
 }
 
 u32 StepNumber(const MeshDraft& draft) {

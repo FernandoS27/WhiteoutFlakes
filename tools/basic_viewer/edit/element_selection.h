@@ -158,6 +158,17 @@ using LinkStops = u8;
 enum class ExtrudeKind : u8 { Group, LocalNormal, ByPolygon };
 enum class InsetKind : u8 { Group, ByPolygon };
 
+/// The shapes Create makes (§3.16), beside the tool state that sizes them:
+/// the step sequencer asks a shape for its steps and cannot reach
+/// `element_edits.h` to do it.
+enum class PrimitiveKind : u8 { Box, Plane, Cylinder, Cone, Sphere };
+
+/// Where Create puts what it made (§3.16).
+enum class PrimitiveTo : u8 {
+    NewMesh, ///< A mesh of its own, appended after the model's last.
+    Shell,   ///< Into the selected mesh, as a shell of its own.
+};
+
 /// The element levels' options (§4.3, §4.4, §5.3), per document: what a drag
 /// draws, Select Through, where Linked stops, and the tools' settings.
 struct ElementTools {

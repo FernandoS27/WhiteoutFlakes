@@ -1,5 +1,6 @@
 #include "edit/skin_pose.h"
 
+#include "io/mdx_model_adapter.h"
 #include "renderer/model/model_instance.h"
 
 #include <algorithm>
@@ -8,6 +9,18 @@
 namespace whiteout::flakes::edit {
 
 namespace model = renderer::model;
+
+i32 RendererNodeOf(const model::Actor& actor, std::span<const u32> nodeObjectId, u32 node) {
+    if (node == ::whiteout::models::wem::kInvalidNode || node >= nodeObjectId.size()) {
+        return -1;
+    }
+    const u32 objectId = nodeObjectId[node];
+    if (objectId == ::whiteout::models::wem::kInvalidIndex) {
+        return -1;
+    }
+    const auto* adapter = dynamic_cast<const io::MdxModelAdapter*>(actor.animation.Source().get());
+    return adapter ? adapter->Hierarchy().ObjectIdToNodeIndex(static_cast<i32>(objectId)) : -1;
+}
 
 void PoseActorAt(model::Actor& actor, const PoseRequest& request) {
     // The pin first: a global loop's time IS the global clock, so for one of

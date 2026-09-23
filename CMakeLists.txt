@@ -2015,7 +2015,6 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/basic_viewer/edit/node_commands.cpp
     tools/basic_viewer/edit/wheel_commands.cpp
     tools/basic_viewer/edit/anim_trail.cpp
-    tools/basic_viewer/edit/ik_solve.cpp
     tools/basic_viewer/edit/auto_ik.cpp
     tools/basic_viewer/edit/anim_pose.cpp
     tools/basic_viewer/edit/node_create.cpp
@@ -2025,6 +2024,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/basic_viewer/edit/edit_session.cpp
     tools/basic_viewer/edit/edit_step.cpp
     tools/basic_viewer/edit/rig_edits.cpp
+    tools/basic_viewer/edit/tpose_edits.cpp
     tools/basic_viewer/edit/geometry_edits.cpp
     tools/basic_viewer/edit/material_edits.cpp
     tools/basic_viewer/edit/mesh_edits.cpp
@@ -2055,6 +2055,10 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     # What each tool's controls ARE, device-free: one description, drawn by the
     # caddy and by the panel alike (EDIT_MODE_MODELLING_UX_DESIGN.md §3, §8).
     tools/basic_viewer/edit/tool_fields.cpp
+    # What each tool ASKS FOR, step by step, the way Create asks for a node.
+    tools/basic_viewer/edit/mesh_steps.cpp
+    # And what each of Create's steps MEASURES: a shape placed, sized and raised.
+    tools/basic_viewer/edit/mesh_primitive.cpp
     # The Animations workspace (EDIT_MODE_ANIMATIONS_DESIGN.md): a model's
     # clips and the keys in them.
     tools/basic_viewer/edit/anim_edits.cpp

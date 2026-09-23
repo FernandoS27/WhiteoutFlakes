@@ -171,11 +171,23 @@ void MeshPanel::BuildCreateTab(edit::EditSession& session) {
                                    : "edit.mesh.panel.create.where.level"));
     if (const char* refusal = elements_.Refusal())
         ImGui::TextWrapped("%s", T(refusal));
+    // Which step the shape in hand is on, in the words the pointer uses. The
+    // level form says this in its Tool section (§5.5); at the Mesh level there
+    // is no such section, and this tab is where the button that took the shape
+    // in hand was pressed -- so this is where the eye already is.
+    const edit::MeshDraft& draft = elements_.Draft();
+    if (draft.tool == edit::ToolId::Primitive && !edit::Done(draft)) {
+        char step[192];
+        std::snprintf(step, sizeof(step), T("edit.mesh.step.of"),
+                      static_cast<int>(edit::StepNumber(draft)),
+                      static_cast<int>(edit::StepCount(draft)), T(edit::StepKey(draft)));
+        ImGui::TextWrapped("%s", step);
+    }
 
-    // Two to a row, as the Nodes inspector's types are. A press MAKES it --
-    // there is no placing click to wait for, because the gizmo's frame is
-    // already the answer to "where" (§3.16) -- so the shape below is read for
-    // the next one, and undo is how a wrong one goes away.
+    // Two to a row, as the Nodes inspector's types are. A press takes the shape
+    // IN HAND: the view then asks where it goes, how big its base is and how
+    // tall it stands (UX §7.6), at this level as at every other. The shape
+    // below is what those steps start from, and what they write back into.
     // No "Create" header over them: the tab is already called that, and a
     // separator that repeats the tab's own name is a line saying nothing.
     ImGui::Spacing();
