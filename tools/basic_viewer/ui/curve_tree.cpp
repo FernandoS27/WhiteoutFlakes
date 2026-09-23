@@ -42,6 +42,39 @@ std::string Lower(std::string text) {
     return text;
 }
 
+char LowerChar(char c) {
+    return static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+}
+
+/// Whether @p text holds @p needle, which is already lowered, ignoring case and
+/// allocating nothing: the filter asks this of every row every frame.
+bool Holds(const std::string& text, const std::string& needle) {
+    if (needle.empty())
+        return true;
+    if (needle.size() > text.size())
+        return false;
+    for (usize at = 0; at + needle.size() <= text.size(); ++at) {
+        usize i = 0;
+        while (i < needle.size() && LowerChar(text[at + i]) == needle[i])
+            ++i;
+        if (i == needle.size())
+            return true;
+    }
+    return false;
+}
+
+/// A group heading — Nodes, Materials, Geosets, Other — which is a heading and
+/// nothing else: it is never selected and stands for nothing (§9.3).
+bool IsGroup(const std::string& key) {
+    return key.rfind("g:", 0) == 0;
+}
+
+/// An owner's row: a node, a material slot or a mesh. Its row stands for its own
+/// tracks, not for another owner's under it (§9.3).
+bool IsOwner(const std::string& key) {
+    return key.rfind("n:", 0) == 0 || key.rfind("m:", 0) == 0 || key.rfind("s:", 0) == 0;
+}
+
 std::string LayerLabel(u32 ordinal) {
     char text[64];
     std::snprintf(text, sizeof(text), T(ordinal == 0 ? "track.layer_base" : "track.layer"), static_cast<int>(ordinal));
@@ -191,15 +224,14 @@ void CurveTree::Collect(const edit::EditSession& session) {
 
 bool CurveTree::Filter(const edit::EditSession& session, u32 index, bool matchedAbove) {
     Item& item = items_[index];
-    const std::string needle = Lower(search_);
-    const bool matches = matchedAbove || needle.empty() || Lower(item.label).find(needle) != std::string::npos;
+    const bool matches = matchedAbove || Holds(item.label, needle_);
     if (item.track) {
         const bool animated = item.row.channel != edit::kNoChannel && controllers_.count(item.row.channel) != 0;
         item.hidden = !matches || (animatedOnly_ && !animated);
         return !item.hidden;
     }
     // A match on an owner keeps its rows; a heading with nothing left goes.
-    const bool owner = item.key.rfind("g:", 0) != 0;
+    const bool owner = !IsGroup(item.key);
     bool any = false;
     for (const u32 child : item.children)
         any = Filter(session, child, owner && matches) || any;
@@ -208,9 +240,19 @@ bool CurveTree::Filter(const edit::EditSession& session, u32 index, bool matched
 }
 
 bool CurveTree::Selected(u32 index) const {
-    for (i32 at = static_cast<i32>(index); at >= 0; at = items_[static_cast<usize>(at)].parent)
-        if (std::find(selected_.begin(), selected_.end(), items_[static_cast<usize>(at)].key) != selected_.end())
+    // A row stands for the tracks under it, and an owner's for its own alone
+    // (§9.3): a node does not stand for its children's, and a group — Nodes,
+    // Materials — is a heading that stands for nothing, so opening it does not
+    // put every node in the graph.
+    for (i32 at = static_cast<i32>(index); at >= 0; at = items_[static_cast<usize>(at)].parent) {
+        const Item& item = items_[static_cast<usize>(at)];
+        if (IsGroup(item.key))
+            return false;
+        if (std::find(selected_.begin(), selected_.end(), item.key) != selected_.end())
             return true;
+        if (IsOwner(item.key))
+            return false;
+    }
     return false;
 }
 
@@ -238,8 +280,11 @@ void CurveTree::Click(u32 index) {
         const i64 b = at(key);
         if (a >= 0 && b >= 0) {
             selected_.clear();
-            for (i64 i = std::min(a, b); i <= std::max(a, b); ++i)
-                selected_.push_back(items_[order_[static_cast<usize>(i)]].key);
+            for (i64 i = std::min(a, b); i <= std::max(a, b); ++i) {
+                const std::string& row = items_[order_[static_cast<usize>(i)]].key;
+                if (!IsGroup(row))
+                    selected_.push_back(row);
+            }
             return;
         }
     }
@@ -262,9 +307,8 @@ void CurveTree::FollowNodes(const edit::EditSession& session) {
     watched_ = picked;
     watchedValid_ = true;
     // The node rows follow the view; Materials and Geosets are left alone.
-    std::erase_if(selected_, [](const std::string& key) {
-        return key.rfind("n:", 0) == 0 || key.rfind("t:0:", 0) == 0 || key == "g:nodes";
-    });
+    std::erase_if(selected_,
+                  [](const std::string& key) { return key.rfind("n:", 0) == 0 || key.rfind("t:0:", 0) == 0; });
     for (const u32 node : picked)
         selected_.push_back("n:" + std::to_string(node));
 }
@@ -289,7 +333,7 @@ void CurveTree::Build(edit::EditSession& session, CurveEditor& editor, CurveWind
     const std::vector<u32>& nodes = session.Selection().Nodes();
     const int language = static_cast<int>(i18n::Localizer::instance().current());
     const bool stale = builtGeneration_ != session.Generation() || builtFollow_ != follow_ ||
-                       builtLanguage_ != language ||
+                       builtLanguage_ != language || builtProfile_ != session.Profile() ||
                        builtClip_ != session.Timeline().clip || (follow_ && builtPicked_ != nodes) ||
                        items_.empty();
     if (stale) {
@@ -300,7 +344,9 @@ void CurveTree::Build(edit::EditSession& session, CurveEditor& editor, CurveWind
         builtClip_ = session.Timeline().clip;
         builtPicked_ = nodes;
         builtLanguage_ = language;
+        builtProfile_ = session.Profile();
     }
+    needle_ = Lower(search_);
     if (!pendingSelect_.empty()) {
         selected_ = pendingSelect_;
         anchor_ = pendingSelect_.front();
@@ -317,6 +363,7 @@ void CurveTree::Build(edit::EditSession& session, CurveEditor& editor, CurveWind
         });
         if (hidden) {
             search_.clear();
+            needle_.clear();
             animatedOnly_ = false;
             for (const u32 root : roots_)
                 Filter(session, root, false);
@@ -344,6 +391,7 @@ void CurveTree::Build(edit::EditSession& session, CurveEditor& editor, CurveWind
     ImGui::Separator();
 
     order_.clear();
+    clicked_ = -1;
     ImVec4 picked = ImGui::GetStyleColorVec4(ImGuiCol_HeaderActive);
     picked.w = 0.45f;
     ImGui::PushStyleColor(ImGuiCol_Header, picked);
@@ -360,9 +408,13 @@ void CurveTree::Build(edit::EditSession& session, CurveEditor& editor, CurveWind
     reveal_ = false;
     ImGui::EndChild();
     track_ui::BuildNoneConfirm(session, noneConfirm_);
+    // The click is answered once the whole tree has been walked, because a
+    // Shift range reads `order_`, and mid-walk it holds only the rows above.
+    if (clicked_ >= 0)
+        Click(static_cast<u32>(clicked_));
 
-    // The graph shows what is selected, a heading standing for all under it
-    // (§9.3), in the tree's order.
+    // The graph shows what is selected, a row standing for the tracks under it
+    // as far as the nearest owner (§9.3), in the tree's order.
     shown_.clear();
     for (u32 i = 0; i < items_.size(); ++i) {
         if (!items_[i].track || items_[i].hidden || !Selected(i))
@@ -377,14 +429,18 @@ void CurveTree::Build(edit::EditSession& session, CurveEditor& editor, CurveWind
 
 void CurveTree::Draw(edit::EditSession& session, CurveEditor& editor, CurveWindow& window, u32 index) {
     const Item& item = items_[index];
-    ImGuiTreeNodeFlags flags = ImGuiTreeNodeFlags_OpenOnArrow | ImGuiTreeNodeFlags_SpanAvailWidth |
-                               ImGuiTreeNodeFlags_OpenOnDoubleClick;
+    // A group is a heading alone: its whole row opens and closes it, since a
+    // click that selected it would put every track under it in the graph (§9.3).
+    const bool group = IsGroup(item.key);
+    ImGuiTreeNodeFlags flags = ImGuiTreeNodeFlags_SpanAvailWidth;
+    if (!group)
+        flags |= ImGuiTreeNodeFlags_OpenOnArrow | ImGuiTreeNodeFlags_OpenOnDoubleClick;
     if (item.defaultOpen)
         flags |= ImGuiTreeNodeFlags_DefaultOpen;
     const bool leaf = item.track;
     if (leaf)
         flags |= ImGuiTreeNodeFlags_Leaf | ImGuiTreeNodeFlags_NoTreePushOnOpen;
-    if (std::find(selected_.begin(), selected_.end(), item.key) != selected_.end())
+    if (!group && std::find(selected_.begin(), selected_.end(), item.key) != selected_.end())
         flags |= ImGuiTreeNodeFlags_Selected;
     if (reveal_ && !leaf) {
         // Open the headings over a row Show in Curve Editor selected.
@@ -398,8 +454,8 @@ void CurveTree::Draw(edit::EditSession& session, CurveEditor& editor, CurveWindo
     ImGui::PushID(item.key.c_str());
     const bool open = ImGui::TreeNodeEx("##row", flags, "%s", item.label.c_str());
     order_.push_back(index);
-    if (ImGui::IsItemClicked(ImGuiMouseButton_Left) && !ImGui::IsItemToggledOpen())
-        Click(index);
+    if (!group && ImGui::IsItemClicked(ImGuiMouseButton_Left) && !ImGui::IsItemToggledOpen())
+        clicked_ = static_cast<i32>(index);
     if (reveal_ && leaf && std::find(selected_.begin(), selected_.end(), item.key) != selected_.end())
         ImGui::SetScrollHereY(0.3f);
     if (leaf) {

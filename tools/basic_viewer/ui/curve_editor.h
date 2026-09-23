@@ -40,9 +40,10 @@ public:
 
     /// The window that had the keyboard when the windows were last drawn, or
     /// null: Del, Ctrl+A, F and Esc go there rather than to the timeline (§10).
-    CurveWindow* KeyFocus() const {
-        return keyFocus_;
-    }
+    /// Shortcuts run before the windows are drawn, so this is last frame's
+    /// answer, and it is checked against the document that is active now: a
+    /// document closed or a tab changed since must not take this frame's Del.
+    CurveWindow* KeyFocus() const;
 
     /// The active document's track window on @p target, or null.
     CurveWindow* TrackWindow(const ::whiteout::models::wem::TrackTarget& target) const;

@@ -18,6 +18,16 @@ CurveEditor::CurveEditor(UiContext& ctx, KeyProperties& keyProperties) : ctx_(ct
 
 CurveEditor::~CurveEditor() = default;
 
+CurveWindow* CurveEditor::KeyFocus() const {
+    const edit::EditSession* session = ctx_.app.Edit().Session();
+    if (!keyFocus_ || !session)
+        return nullptr;
+    for (const std::unique_ptr<CurveWindow>& window : windows_)
+        if (window.get() == keyFocus_)
+            return window->Session() == session ? keyFocus_ : nullptr;
+    return nullptr;
+}
+
 CurveWindow* CurveEditor::TrackWindow(const wem::TrackTarget& target) const {
     const edit::EditSession* session = ctx_.app.Edit().Session();
     for (const std::unique_ptr<CurveWindow>& window : windows_)

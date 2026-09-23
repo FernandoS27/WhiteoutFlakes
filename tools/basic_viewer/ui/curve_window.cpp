@@ -144,7 +144,13 @@ CurveWindow::CurveWindow(UiContext& ctx, KeyProperties& keyProperties, CurveEdit
     : ctx_(ctx), keyProperties_(keyProperties), editor_(editor), session_(&session), tool_(true),
       tree_(std::make_unique<CurveTree>()), treeWidth_(ui::kCurveTreeWidth) {}
 
-CurveWindow::~CurveWindow() = default;
+CurveWindow::~CurveWindow() {
+    // Destroyed with its document (§3.3), which a gesture cannot survive: the
+    // session is gone, so there is nothing to put back, but the live mesh holds
+    // its overrides on the actor until someone lets go of them.
+    if (gesture_ != Gesture::None && dragTransform_)
+        ctx_.liveMesh.Clear(ctx_.app);
+}
 
 bool CurveWindow::Shows(const wem::TrackTarget& target) const {
     return !tool_ && edit::SameTarget(row_.target, target);
@@ -197,21 +203,31 @@ bool CurveWindow::ResolveTracks(edit::EditSession& session) {
         row_ = *row;
         rows.push_back(row_);
     }
-    // The samples of a track that stays are kept: the cache follows it.
+    // The samples of a track that stays are kept: the cache follows it. Each
+    // old row is taken once, so a row that somehow appears twice does not get a
+    // moved-from cache that still looks filled.
     std::vector<Shown> next;
     next.reserve(rows.size());
+    std::vector<bool> taken(shown_.size(), false);
+    bool changed = rows.size() != shown_.size();
     for (const edit::TrackRow& row : rows) {
         Shown shown;
-        for (Shown& old : shown_) {
-            if (edit::SameTarget(old.row.target, row.target) && old.row.type == row.type) {
-                shown = std::move(old);
-                break;
-            }
+        bool kept = false;
+        for (usize o = 0; o < shown_.size(); ++o) {
+            if (taken[o] || !edit::SameTarget(shown_[o].row.target, row.target) || shown_[o].row.type != row.type)
+                continue;
+            changed = changed || o != next.size();
+            shown = std::move(shown_[o]);
+            taken[o] = true;
+            kept = true;
+            break;
         }
+        changed = changed || !kept;
         shown.row = row;
         next.push_back(std::move(shown));
     }
     shown_ = std::move(next);
+    rowsChanged_ = rowsChanged_ || changed;
     return true;
 }
 
@@ -222,9 +238,10 @@ void CurveWindow::Sample(const edit::EditSession& session, Shown& shown, f64 t0,
     const wem::AnimChannel* channel =
         shown.row.channel != edit::kNoChannel ? document.models[model].animChannels.find(shown.row.channel) : nullptr;
     const u32 channelId = channel ? channel->id : ~0u;
+    const int language = static_cast<int>(i18n::Localizer::instance().current());
     // The cache (§4.3): a write, another animation, a zoom or a pan resamples.
     if (shown.generation == session.Generation() && shown.clip == clipIndex && shown.channel == channelId &&
-        shown.t0 == t0 && shown.t1 == t1 && shown.width == width)
+        shown.t0 == t0 && shown.t1 == t1 && shown.width == width && shown.language == language)
         return;
     shown.generation = session.Generation();
     shown.clip = clipIndex;
@@ -232,6 +249,21 @@ void CurveWindow::Sample(const edit::EditSession& session, Shown& shown, f64 t0,
     shown.t0 = t0;
     shown.t1 = t1;
     shown.width = width;
+    shown.language = language;
+    Resample(session, shown, channel, t0, t1, width);
+    // Why the track refuses a key (§4.7). It walks every channel and every clip
+    // to find out, so it is not asked once a frame per curve: it moves with the
+    // document, the animation and the language, which the cache key holds.
+    shown.refusal = shown.state == Shown::State::Keyed || shown.state == Shown::State::Rest
+                        ? track_ui::KeyRefusal(session, shown.row)
+                        : std::string();
+}
+
+void CurveWindow::Resample(const edit::EditSession& session, Shown& shown, const wem::AnimChannel* channel, f64 t0,
+                           f64 t1, f32 width) {
+    const wem::Document& document = session.Document();
+    const u32 model = session.ModelIndex();
+    const u32 clipIndex = session.Timeline().clip;
     for (std::vector<ImVec2>& points : shown.points)
         points.clear();
     shown.keyMs.clear();
@@ -330,10 +362,15 @@ void CurveWindow::Sample(const edit::EditSession& session, Shown& shown, f64 t0,
         if (!inView(times[i]))
             continue;
         const f32 ms = static_cast<f32>(times[i]);
+        // Stairs: the old value runs up to the key, then the step (§4.5). The
+        // decision is one per sample, not one per component, so the components
+        // keep the same number of points and index alike.
+        bool step = false;
+        for (u32 c = 0; shown.held && !step && c < shown.components; ++c)
+            step = !shown.points[c].empty() && shown.points[c].back().y != values[i][c];
         for (u32 c = 0; c < shown.components; ++c) {
             std::vector<ImVec2>& points = shown.points[c];
-            // Stairs: the old value runs up to the key, then the step (§4.5).
-            if (shown.held && !points.empty() && points.back().y != values[i][c])
+            if (step && !points.empty())
                 points.push_back(ImVec2(ms, points.back().y));
             points.push_back(ImVec2(ms, values[i][c]));
         }
@@ -637,12 +674,8 @@ void CurveWindow::BuildGraph(edit::EditSession& session, ImVec2 size) {
     }
     const f32 labels = normalize_ ? 0.0f : ImGui::CalcTextSize("-0000.00").x + ImGui::GetStyle().ItemInnerSpacing.x;
     const f32 width = std::max(1.0f, size.x - labels - 4.0f);
-    for (Shown& shown : shown_) {
+    for (Shown& shown : shown_)
         Sample(session, shown, graph_.view.t0, graph_.view.t1, width);
-        shown.refusal = shown.state == Shown::State::Keyed || shown.state == Shown::State::Rest
-                            ? track_ui::KeyRefusal(session, shown.row)
-                            : std::string();
-    }
     // Normalize's maps, from what is in view, frozen during a drag (§4.8).
     const auto normalsOf = [&] {
         if (gesture_ != Gesture::None && normals_.size() == shown_.size())
@@ -673,6 +706,12 @@ void CurveWindow::BuildGraph(edit::EditSession& session, ImVec2 size) {
     const bool drawable = std::any_of(shown_.begin(), shown_.end(), [](const Shown& shown) {
         return shown.state == Shown::State::Keyed || shown.state == Shown::State::Rest;
     });
+    // Another set of rows with nothing of its own in view: the value axis is
+    // fitted again, so a new selection is not left off-screen (§4.1). The view
+    // is otherwise left where it was put (§10).
+    if (rowsChanged_ && graph_.fitted && drawable && !AnyValueInView())
+        refitValues_ = true;
+    rowsChanged_ = false;
     if (!graph_.fitted && clipOk && drawable) {
         FitView(session, false);
         graph_.fitted = true;
@@ -1022,6 +1061,14 @@ void CurveWindow::FitView(const edit::EditSession& session, bool selectedOnly) {
     f64 t1 = selectedOnly ? -DBL_MAX : duration;
     f64 lo = DBL_MAX;
     f64 hi = -DBL_MAX;
+    // A non-finite sample is passed over rather than let into the view: a NaN
+    // there compares false against every bound below, and would stay in it.
+    const auto note = [&](f64 v) {
+        if (!std::isfinite(v))
+            return;
+        lo = std::min(lo, v);
+        hi = std::max(hi, v);
+    };
     for (u32 t = 0; t < shown_.size(); ++t) {
         const Shown& shown = shown_[t];
         for (u32 c = 0; c < shown.components; ++c) {
@@ -1034,22 +1081,14 @@ void CurveWindow::FitView(const edit::EditSession& session, bool selectedOnly) {
                         continue;
                     t0 = std::min<f64>(t0, shown.keyMs[k]);
                     t1 = std::max<f64>(t1, shown.keyMs[k]);
-                    const f64 v = curves::ToNormal(normal, shown.keyValue[k][c]);
-                    lo = std::min(lo, v);
-                    hi = std::max(hi, v);
+                    note(curves::ToNormal(normal, shown.keyValue[k][c]));
                 }
                 continue;
             }
-            if (shown.state == Shown::State::Rest) {
-                const f64 v = curves::ToNormal(normal, shown.rest[c]);
-                lo = std::min(lo, v);
-                hi = std::max(hi, v);
-            }
-            for (const ImVec2& p : shown.points[c]) {
-                const f64 v = curves::ToNormal(normal, p.y);
-                lo = std::min(lo, v);
-                hi = std::max(hi, v);
-            }
+            if (shown.state == Shown::State::Rest)
+                note(curves::ToNormal(normal, shown.rest[c]));
+            for (const ImVec2& p : shown.points[c])
+                note(curves::ToNormal(normal, p.y));
         }
     }
     if (t0 > t1) {
@@ -1061,11 +1100,34 @@ void CurveWindow::FitView(const edit::EditSession& session, bool selectedOnly) {
         t0 = mid - duration * 0.1;
         t1 = mid + duration * 0.1;
     }
-    if (lo > hi) {
+    if (!(lo <= hi)) {
         lo = -1.0;
         hi = 1.0;
     }
     curves::Fit(graph_.view, t0, t1, lo, hi, 0.08f);
+}
+
+bool CurveWindow::AnyValueInView() const {
+    const f64 v0 = std::min(graph_.view.v0, graph_.view.v1);
+    const f64 v1 = std::max(graph_.view.v0, graph_.view.v1);
+    for (u32 t = 0; t < shown_.size(); ++t) {
+        const Shown& shown = shown_[t];
+        for (u32 c = 0; c < shown.components; ++c) {
+            if (!ComponentShown(shown, c))
+                continue;
+            const curves::Normal normal = NormalOf(t, c);
+            const auto holds = [&](f32 value) {
+                const f64 v = curves::ToNormal(normal, value);
+                return v >= v0 && v <= v1;
+            };
+            if (shown.state == Shown::State::Rest && holds(shown.rest[c]))
+                return true;
+            for (const ImVec2& p : shown.points[c])
+                if (holds(p.y))
+                    return true;
+        }
+    }
+    return false;
 }
 
 void CurveWindow::Frame(edit::EditSession& session) {
@@ -1398,14 +1460,17 @@ void CurveWindow::BeginAdd(edit::EditSession& session, const CurveGraphResult& r
     Vector3f near{};
     if (shown.rotation && value.size() == sizeof(Quaternion)) {
         near = edit::EulerOf(QuatAt(value.data())) * kRadToDeg;
-        // Nearest the curve as drawn, so the pulled angle is the one seen.
-        for (const ImVec2& p : shown.points[0]) {
-            if (static_cast<u32>(p.x) >= ms) {
-                usize i = static_cast<usize>(&p - shown.points[0].data());
-                near = edit::UnwrapEuler(Vector3f{shown.points[0][i].y, shown.points[1][i].y, shown.points[2][i].y},
-                                         QuatAt(value.data()));
-                break;
-            }
+        // Nearest the curve as drawn, so the pulled angle is the one seen. All
+        // three components are read at one index, so the shortest bounds it.
+        usize length = shown.points[0].size();
+        for (u32 c = 1; c < 3; ++c)
+            length = std::min(length, shown.points[c].size());
+        for (usize i = 0; i < length; ++i) {
+            if (static_cast<u32>(shown.points[0][i].x) < ms)
+                continue;
+            near = edit::UnwrapEuler(Vector3f{shown.points[0][i].y, shown.points[1][i].y, shown.points[2][i].y},
+                                     QuatAt(value.data()));
+            break;
         }
     }
 

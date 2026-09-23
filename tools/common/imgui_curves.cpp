@@ -3,8 +3,10 @@
 #include "imgui_timeline.h"
 
 #include <algorithm>
+#include <cfloat>
 #include <cmath>
 #include <cstdio>
+#include <span>
 #include <vector>
 
 namespace whiteout::flakes::tools {
@@ -242,17 +244,39 @@ CurveGraphResult CurveGraph(const char* id, const CurveGraphInput& in, CurveGrap
     std::vector<ImVec2> handlePx(in.handles.size());
     for (usize i = 0; i < in.handles.size(); ++i)
         handlePx[i] = ImVec2(curves::TimeToX(view, in.handles[i].ms), curves::ValueToY(view, in.handles[i].value));
-    std::vector<std::vector<ImVec2>> linePx(in.lines.size());
+    // Every line's pixels end to end in one buffer, so a frame with many curves
+    // is one allocation rather than one per curve; each line's own stretch is
+    // `linePx[l]`, and its box is kept for the hover test to reject it by.
+    usize total = 0;
+    for (const CurveLine& line : in.lines)
+        total += line.points.size();
+    std::vector<ImVec2> pointPx;
+    pointPx.reserve(total);
+    std::vector<std::span<const ImVec2>> linePx(in.lines.size());
+    std::vector<ImVec4> lineBox(in.lines.size());
     for (usize l = 0; l < in.lines.size(); ++l) {
-        linePx[l].reserve(in.lines[l].points.size());
-        for (const ImVec2& p : in.lines[l].points)
-            linePx[l].push_back(ImVec2(curves::TimeToX(view, p.x), curves::ValueToY(view, p.y)));
+        const usize first = pointPx.size();
+        ImVec4 box(FLT_MAX, FLT_MAX, -FLT_MAX, -FLT_MAX);
+        for (const ImVec2& p : in.lines[l].points) {
+            const ImVec2 at(curves::TimeToX(view, p.x), curves::ValueToY(view, p.y));
+            pointPx.push_back(at);
+            box.x = std::min(box.x, at.x);
+            box.y = std::min(box.y, at.y);
+            box.z = std::max(box.z, at.x);
+            box.w = std::max(box.w, at.y);
+        }
+        linePx[l] = std::span<const ImVec2>(pointPx).subspan(first, pointPx.size() - first);
+        lineBox[l] = box;
     }
     const bool inGraph = mouse.y >= graphMin.y;
 
     if (result.hovered && state.drag == CurveGraphState::Drag::None && inGraph) {
         f32 best = kLineRadius;
         for (usize l = 0; l < linePx.size(); ++l) {
+            const ImVec4& box = lineBox[l];
+            if (mouse.x < box.x - kLineRadius || mouse.x > box.z + kLineRadius ||
+                mouse.y < box.y - kLineRadius || mouse.y > box.w + kLineRadius)
+                continue;
             const f32 d = curves::DistanceToPolyline(linePx[l], mouse);
             if (d <= best) {
                 best = d;
@@ -286,6 +310,7 @@ CurveGraphResult CurveGraph(const char* id, const CurveGraphInput& in, CurveGrap
     if (result.hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left) && state.drag == CurveGraphState::Drag::None) {
         result.pressed = true;
         state.pressAt = mouse;
+        state.pressTravelled = false;
         state.pressCtrl = io.KeyCtrl;
         state.pressShift = io.KeyShift;
         state.pressMs = static_cast<f32>(curves::XToTime(view, mouse.x));
@@ -330,6 +355,8 @@ CurveGraphResult CurveGraph(const char* id, const CurveGraphInput& in, CurveGrap
     const f32 travelX = mouse.x - state.pressAt.x;
     const f32 travelY = mouse.y - state.pressAt.y;
     const bool travelled = std::sqrt(travelX * travelX + travelY * travelY) > kDragThreshold;
+    // Latched, so a drag that comes back over its press does not stop mid-way.
+    state.pressTravelled = state.pressTravelled || travelled;
     const bool down = ImGui::IsMouseDown(ImGuiMouseButton_Left);
     const bool drags = state.drag == CurveGraphState::Drag::Move || state.drag == CurveGraphState::Drag::Handle ||
                        state.drag == CurveGraphState::Drag::Add;
@@ -370,14 +397,16 @@ CurveGraphResult CurveGraph(const char* id, const CurveGraphInput& in, CurveGrap
         result.invertSnap = io.KeyCtrl;
         result.moveMs = static_cast<f32>(curves::XToTime(view, mouse.x)) - state.pressMs;
         result.moveValue = static_cast<f32>(curves::YToValue(view, mouse.y)) - state.pressValue;
-        result.moving = state.drag == CurveGraphState::Drag::Move || travelled;
+        result.moving = state.drag == CurveGraphState::Drag::Move || state.pressTravelled;
         if (!down) {
             result.moveEnded = true;
             state.drag = CurveGraphState::Drag::None;
         }
         break;
     case CurveGraphState::Drag::Handle:
-        result.handleDragging = true;
+        // Only once it has moved: a bare click on a handle is a click, and it
+        // must not come back as a tangent written to its old value (§5.4).
+        result.handleDragging = state.pressTravelled;
         result.handle = state.pressHandle;
         result.handleValue = static_cast<f32>(curves::YToValue(view, mouse.y));
         result.broken = state.pressShift;
@@ -491,7 +520,7 @@ CurveGraphResult CurveGraph(const char* id, const CurveGraphInput& in, CurveGrap
     // The curves: solid where their keys bound them, dotted elsewhere.
     for (usize l = 0; l < in.lines.size(); ++l) {
         const CurveLine& line = in.lines[l];
-        const std::vector<ImVec2>& px = linePx[l];
+        const std::span<const ImVec2>& px = linePx[l];
         const bool hot = static_cast<i32>(l) == result.hoveredLine;
         const ImU32 col = line.dimmed ? Faded(line.color, 0.35f) : line.color;
         const f32 thickness = hot ? 2.2f : 1.5f;

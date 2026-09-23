@@ -5,8 +5,9 @@
 // §9): every track of the model under Nodes (nested as Select from List nests
 // them), Materials (the drawn profile's set, layer by layer), Geosets and
 // Other; Search, Animated only and Follow selection; and the rows selected,
-// whose curves the graph shows (§9.3). An owner's or a group's row stands for
-// everything under it.
+// whose curves the graph shows (§9.3). A row stands for the tracks under it as
+// far as the nearest owner — a node for its own tracks and not its children's —
+// and a group heading for nothing at all.
 // ============================================================================
 
 #include "edit/anim_edits.h"
@@ -83,6 +84,8 @@ private:
     std::vector<u32> roots_;
     /// The visible lines in drawn order, for Shift+click's range.
     std::vector<u32> order_;
+    /// The row clicked this frame, answered once @ref order_ is whole.
+    i32 clicked_ = -1;
     std::vector<std::string> selected_;
     std::string anchor_;
     std::vector<edit::TrackRow> shown_;
@@ -94,6 +97,8 @@ private:
     bool reveal_ = false;
 
     std::string search_;
+    /// @ref search_ lowered once a frame, rather than once a row.
+    std::string needle_;
     bool animatedOnly_ = true;
     bool follow_ = true;
     std::vector<u32> watched_;
@@ -107,6 +112,8 @@ private:
     u32 builtClip_ = ~0u;
     std::vector<u32> builtPicked_;
     int builtLanguage_ = -1;
+    /// Materials are the drawn profile's set: another profile is another set.
+    ::whiteout::models::wem::ProfileId builtProfile_ = ::whiteout::models::wem::ProfileId::Count;
     u32 materialNumbering_ = ~0u;
     u32 meshNumbering_ = ~0u;
     track_ui::NoneConfirm noneConfirm_;

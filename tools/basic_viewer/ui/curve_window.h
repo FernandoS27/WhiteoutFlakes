@@ -124,13 +124,15 @@ private:
         std::array<f32, 4> rest{};
         std::vector<tools::CurveBand> bands;
         std::string label;
-        // The cache key (§4.3).
+        // The cache key (§4.3). The label and the refusal are spelled in the
+        // language, so it is one of the things they are cached on.
         u32 generation = ~0u;
         u32 clip = ~0u;
         u32 channel = ~0u;
         f64 t0 = 0.0;
         f64 t1 = 0.0;
         f32 width = 0.0f;
+        int language = -1;
     };
     /// A dot or handle handed to the graph, and which key it is.
     struct DotRef {
@@ -155,7 +157,13 @@ private:
     /// The tracks shown this frame, resolved against the document; false when
     /// a track window's track is gone.
     bool ResolveTracks(edit::EditSession& session);
+    /// @p shown's samples, labels and refusal, kept behind its cache key (§4.3).
     void Sample(const edit::EditSession& session, Shown& shown, f64 t0, f64 t1, f32 width);
+    void Resample(const edit::EditSession& session, Shown& shown,
+                  const ::whiteout::models::wem::AnimChannel* channel, f64 t0, f64 t1, f32 width);
+    /// Whether any shown curve has a value the view's value axis holds: a new
+    /// set of rows that has none is fitted again rather than left off-screen.
+    bool AnyValueInView() const;
     /// Normalize's map of @p track's component @p c, or the identity.
     tools::curves::Normal NormalOf(u32 track, u32 c) const;
     ImU32 ComponentColour(const Shown& shown, u32 c) const;
@@ -203,6 +211,8 @@ private:
     u32 meshNumbering_ = 0;
 
     std::vector<Shown> shown_;
+    /// The set of rows resolved this frame is not the one before it.
+    bool rowsChanged_ = true;
     tools::CurveGraphState graph_;
     std::vector<edit::CurveKeyRef> selection_;
     u32 selectionClip_ = ~0u;

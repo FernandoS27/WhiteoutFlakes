@@ -166,6 +166,9 @@ struct CurveGraphState {
     enum class Drag : u8 { None, Scrub, Marquee, Press, Move, Handle, Add, Pan };
     Drag drag = Drag::None;
     ImVec2 pressAt{0, 0};
+    /// The pointer has left the press by more than a click's slack. A press that
+    /// never does is a click, and a click moves nothing.
+    bool pressTravelled = false;
     i32 pressDot = -1;
     i32 pressHandle = -1;
     i32 pressLine = -1;
