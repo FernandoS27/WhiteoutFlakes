@@ -93,10 +93,14 @@ struct LineVertex {
     Vector4f color;
 };
 
+/// A geoset's `lod` when it is drawn at every level: the file's -1, and a WEM
+/// document's `wem::kAllLods` (model_loader.cpp holds the two equal).
+inline constexpr u32 kGeosetAllLods = 0xFFFFFFFFu;
+
 // Pure helpers shared with render_detail.cpp / shadow_pass.cpp.
 // Free-standing because they touch no RenderService state.
 inline bool GeosetPassesLod(u32 geosetLod, i32 selectedLod) {
-    return geosetLod == 0xFFFFFFFFu || (i32)geosetLod == selectedLod;
+    return geosetLod == kGeosetAllLods || (i32)geosetLod == selectedLod;
 }
 
 class RenderService {
@@ -341,6 +345,26 @@ public:
     // Clears `mask` from every element of every geoset of the actor.
     void ClearMeshElementFlags(u32 actor, u8 mask);
 
+    // ---- The modelling levels' display (EDIT_MODE_MODELLING_DESIGN.md §6.2) ----
+
+    // The geosets whose element display draws in every view, over the frame's
+    // style: the cage, the dots, the diagonals, x-ray. Replaces the actor's set;
+    // cheap to call every frame with the same set.
+    void SetGeosetElementDisplay(u32 actor, std::span<const core::GeosetElementDisplay> display);
+    // Per drawn triangle of `geosetId`, the WEM face it belongs to. Held by
+    // geoset id and applied when the geoset packs, so a set that arrives before
+    // the upload still lands; a change repacks that geoset. An edge whose two
+    // triangles share a face is a Diagonal, and a hovered face is matched by id.
+    void SetGeosetFaceIds(u32 actor, i32 geosetId, std::span<const u32> triangleFaces);
+    // The elements under the pointer, drawn Hovered by the overlay's vertex
+    // stage: vertices and edges by the geoset's own ids, a face by its face id,
+    // up to core::kMeshHoverMax. Empty `ids` clears. Held in the overlay's
+    // constant buffer: a change writes the constant, never the element buffer.
+    void SetMeshHover(u32 actor, i32 geosetId, core::MeshElementKind kind, std::span<const u32> ids);
+    // The renderer's own edge list for `geosetId`, in the numbering Edge flags
+    // and edge hovers use; empty for an actor or geoset it lacks.
+    std::vector<core::MeshEdge> GeosetOverlayEdges(u32 actor, i32 geosetId) const;
+
     // The geosets the host hides from view, by geoset id, on top of what the
     // source hides (FrameState::geosetHidden): a display option, never written
     // to the model. Replaces the actor's previous set; an id the actor lacks is
@@ -386,6 +410,23 @@ public:
     // Path B — when a node is outside the geoset's subset: the caller then
     // waits for the rebuild.
     bool SetGeosetSkin(u32 actor, i32 geosetId, std::span<const model::VertexInfluence> influences);
+
+    // ---- Live geometry (EDIT_MODE_MODELLING_DESIGN.md §6.1) ----
+
+    // Rewrite one geoset's vertex data, in its own vertex order and count. The
+    // records are rebuilt from these spans as the no-template upload builds
+    // them (colour white), so nothing needs retaining. The first write swaps in
+    // the actor's own CPU-writable base, tangent and (when the geoset has one)
+    // UV1 buffers, each with a ring of 4 slots; a stream the geoset lacks is
+    // never made, and its span is ignored. Every write rewrites them whole, and
+    // a host writes at most once per geoset per frame. The overlay's copy of
+    // the positions is rewritten in place (its edges kept) and the geoset
+    // repacks alone. False for an unknown actor or geoset, a template's actor
+    // (its geosets are shared), a baked geoset, one not yet uploaded, or a
+    // count that differs.
+    bool SetGeosetGeometry(u32 actor, i32 geosetId, std::span<const Vector3f> positions,
+                           std::span<const Vector3f> normals, std::span<const Vector4f> tangents,
+                           std::span<const Vector2f> uvs, std::span<const Vector2f> uvs1 = {});
 
     // ---- App-tunable knobs ----
     RenderSettings& Settings();

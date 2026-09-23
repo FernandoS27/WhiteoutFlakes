@@ -184,7 +184,7 @@ bool Convert(ViewerApp& app, const ConvertOptions& c, RunMode mode) {
         // Logs its own outcome, like the dialog's half of Save As does. An
         // empty texture format keeps each texture in the format it is in.
         return exports.SaveAsMdx(io::PathToUtf8(c.saveMdxPath), c.saveMdxHive, c.saveMdxTextures,
-                                 "");
+                                 "", c.saveMdxSkinProfile, c.saveMdxLods);
     default:
         return false;
     }

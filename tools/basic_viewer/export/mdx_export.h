@@ -45,6 +45,8 @@ struct MdxExportRequest {
 struct MdxExportReport : ConversionReport {
     /// `inWar3Mod` stays zero: War3 (Mod) is StarCraft II's.
     TextureExportCounters textures;
+    /// The levels of detail written, or why none were (`io::MdxLodResult::line`).
+    std::string lods;
 };
 
 /// @brief Convert @p request's model to Warcraft III and write it.

@@ -22,6 +22,8 @@
 #include "edit/anim_edits.h"
 #include "edit/edit_scope.h"
 #include "edit/edit_step.h"
+#include "edit/element_selection.h"
+#include "edit/index_selection.h"
 #include "edit/skin_pose.h"
 #include "edit/material_preview.h"
 #include "edit/node_edits.h"
@@ -32,67 +34,13 @@
 #include <whiteout/models/wem/skinning/points.h>
 
 #include <filesystem>
+#include <memory>
 #include <optional>
 #include <span>
 #include <utility>
 #include <vector>
 
 namespace whiteout::flakes::edit {
-
-/// A set of indices and a primary: which document nodes are selected and which
-/// one the gizmo stands on, or which meshes and which one a merge keeps. It
-/// holds nothing of either kind, so both are this one type.
-///
-/// Not journalled: it is not part of the document, and restoring it on undo
-/// would fight the user's next click.
-class IndexSelection {
-public:
-    bool Empty() const {
-        return nodes_.empty();
-    }
-    usize Count() const {
-        return nodes_.size();
-    }
-    bool Contains(u32 node) const;
-    /// Ascending, deduplicated.
-    const std::vector<u32>& Items() const {
-        return nodes_;
-    }
-    /// The same, under the name the node selection's callers use.
-    const std::vector<u32>& Nodes() const {
-        return nodes_;
-    }
-    /// The node the gizmo is anchored at, or `kInvalidNode`.
-    u32 Primary() const {
-        return primary_;
-    }
-
-    void Clear();
-    /// Replace the selection with one node, which becomes the primary.
-    void Set(u32 node);
-    /// Add one node; it becomes the primary.
-    void Add(u32 node);
-    /// In or out, whichever it is not.
-    void Toggle(u32 node);
-    void Remove(u32 node);
-    /// Add several at once — a subtree, a marquee. The last one added that was
-    /// not already in becomes the primary, so a shift-click still moves it.
-    void AddAll(const std::vector<u32>& nodes);
-    void SetAll(const std::vector<u32>& nodes);
-    /// Every index below @p count that is not currently selected.
-    void Invert(u32 count);
-    /// Drop every index at or above @p count. What undoing a node's creation
-    /// leaves behind: the node it selected is not there any more.
-    void Prune(u32 count);
-    /// Renumber through @p remap (old index -> new, `kInvalidNode` for gone):
-    /// what a removal does to every index above the first node it takes, and a
-    /// link that reorders the tree to the nodes it moves.
-    void Remap(const std::vector<u32>& remap);
-
-private:
-    std::vector<u32> nodes_;
-    u32 primary_ = ::whiteout::models::wem::kInvalidNode;
-};
 
 using NodeSelection = IndexSelection;
 /// The Mesh workspace's selection (EDIT_MODE_MESH_DESIGN.md §3.1): mesh indices
@@ -385,6 +333,10 @@ public:
     usize Size() const {
         return entries_.size();
     }
+    /// How many entries are applied: the position a new entry is pushed at.
+    usize Cursor() const {
+        return cursor_;
+    }
     void Clear();
     /// Push one edit. Anything that had been undone is dropped, as in every
     /// editor: the redo branch the user walked away from is gone.
@@ -463,6 +415,66 @@ public:
     MeshViewOptions& MeshView() {
         return meshView_;
     }
+    /// The Mesh workspace's level (EDIT_MODE_MODELLING_DESIGN.md §4.1): this
+    /// document's, and kept when the workspace is left, for the next visit.
+    MeshLevel Level() const {
+        return level_;
+    }
+    /// A level switch settles an open gesture first (§5.4).
+    void SetLevel(MeshLevel level) {
+        if (level != level_)
+            Settle();
+        level_ = level;
+    }
+    /// The element levels' selections (§4.3). Read here; changed through
+    /// `ElementPicksToChange`, which moves `SelectionSerial`.
+    const ElementSelections& ElementPicks() const {
+        return elementPicks_;
+    }
+    ElementSelections& ElementPicksToChange() {
+        ++selectionSerial_;
+        return elementPicks_;
+    }
+    /// Moved by every change of the element selections, and by every undo
+    /// and redo: monotonic, so a publisher that saw one number never skips
+    /// the next change (§4.3).
+    u32 SelectionSerial() const {
+        return selectionSerial_;
+    }
+    /// Per mesh (§7.2): moved by every committed geometry change to it, and
+    /// every undo and redo of a `MeshGeometryEdit`, whether or not its
+    /// elements renumbered (which only decides what selections survive). What
+    /// the actor's build, its maps, the prepared views and the point tables
+    /// are keyed on besides the mesh numbering.
+    u32 TopologyNumbering(u32 mesh) const {
+        return mesh < meshTopology_.size() ? meshTopology_[mesh] : 0u;
+    }
+    /// Moved by every live write (an amount, a gizmo frame) and every topology
+    /// move: what the casts refit on, and Skin's caches follow.
+    u32 PositionNumbering(u32 mesh) const {
+        return mesh < meshPositions_.size() ? meshPositions_[mesh] : 0u;
+    }
+    /// Every mesh's counters at once, as long as the model's mesh list: what
+    /// Skin's caches key on (§7.2).
+    std::vector<u32> TopologyNumberings() const;
+    std::vector<u32> PositionNumberings() const;
+    /// The counters a geometry step last set @p mesh's element selection at
+    /// (topology, positions): a view made again at exactly these keeps the
+    /// selection, since the step chose it (§4.3).
+    std::pair<u32, u32> SelectionStamp(u32 mesh) const {
+        return mesh < selectionStamps_.size() ? selectionStamps_[mesh] : std::pair<u32, u32>{~0u, ~0u};
+    }
+    /// The element levels' views (§4.2), held for this document and made by
+    /// code the session never calls (plan C56).
+    OpaqueCache& ElementCache() {
+        return elementCache_;
+    }
+    ElementTools& ElementToolState() {
+        return elementTools_;
+    }
+    const ElementTools& ElementToolState() const {
+        return elementTools_;
+    }
     const MeshViewOptions& MeshView() const {
         return meshView_;
     }
@@ -521,9 +533,9 @@ public:
     static constexpr usize kRecentBones = 8;
 
     /// @p mesh's point table (§3.2), built on the first ask after the geometry
-    /// moved and cached against the mesh numbering — nothing in the editor
-    /// changes a mesh's vertices or faces but a merge, which bumps it. An empty
-    /// table for a mesh past the end.
+    /// moved: cached per mesh against the mesh numbering and that mesh's two
+    /// counters (EDIT_MODE_MODELLING_DESIGN.md §7.2), since membership comes
+    /// from positions. An empty table for a mesh past the end.
     const ::whiteout::models::wem::skinning::PointTable& Points(u32 mesh) const;
     /// Every mesh's, built at once: what a marquee and the Problems view walk.
     std::span<const ::whiteout::models::wem::skinning::PointTable> AllPoints() const;
@@ -629,9 +641,11 @@ public:
         return generation_;
     }
     /// What a live writer — a drag, a form field — calls after writing the
-    /// document without committing.
+    /// document without committing. It may have written a mesh, so no snapshot
+    /// is shared past it (§7.1).
     void MarkWritten() {
         ++generation_;
+        shared_.clear();
     }
     /// Bumped by every `Undo` or `Redo` that stepped an entry. Whoever holds a
     /// picture the journal cannot repaint by itself compares this per frame.
@@ -644,12 +658,67 @@ public:
     const std::vector<u32>& SteppedSkinMeshes() const {
         return steppedSkinMeshes_;
     }
+    /// The meshes the last stepped entry reshaped (`ReshapesMeshes`).
+    const std::vector<u32>& SteppedReshapes() const {
+        return steppedReshapes_;
+    }
+    /// Moved by every command that must rebuild the actor at once
+    /// (EDIT_MODE_MODELLING_DESIGN.md §6.4, §7.2's table): a geometry commit,
+    /// its undo and redo, a tool's start, re-plan and cancel, an empty first
+    /// edit's restore. The host rebuilds when it differs from the one it last
+    /// built at, whatever auto-rebuild says; a live write never moves it.
+    u32 RebuildSerial() const {
+        return rebuildSerial_;
+    }
+    void RequestRebuild() {
+        ++rebuildSerial_;
+    }
 
     // ---- Edits ----
     /// Commit @p edit: journal it and bump the revision. An empty edit — a drag
     /// that ended where it started, a field re-typed to what it held — is
-    /// dropped rather than journalled.
+    /// dropped rather than journalled. An open gesture is applied first, before
+    /// the empty check (plan C45); a geometry edit's unchanged meshes are
+    /// dropped from it, a first edit's compared with the file's mesh prepared
+    /// (§7.1).
     bool Commit(EditStep edit);
+
+    // ---- The open gesture (EDIT_MODE_MODELLING_DESIGN.md §5.4) ----
+    /// @p mesh as it stands, for a geometry edit's `before`: the snapshot the
+    /// last geometry step left for it while nothing since could have written
+    /// it (§7.1), else a copy.
+    std::shared_ptr<const wem::Mesh> CaptureMesh(u32 mesh) const;
+    /// A tool's start or a move's `began`, after it wrote the document: holds
+    /// @p gesture open until Apply, Cancel or anything that settles it. The
+    /// touched meshes' counters move (a first edit's prepare renumbers), and a
+    /// rebuild is asked for when @p reshaped.
+    void BeginLive(LiveGesture gesture, bool reshaped);
+    bool HasLive() const {
+        return live_.has_value();
+    }
+    const LiveGesture* Live() const {
+        return live_ ? &*live_ : nullptr;
+    }
+    /// The open gesture, for its amount and its re-plans.
+    LiveGesture* LiveToChange() {
+        return live_ ? &*live_ : nullptr;
+    }
+    /// A live write to @p mesh (an amount, a gizmo frame): its positions
+    /// counter and the generation move, nothing else.
+    void NoteLiveWrite(u32 mesh);
+    /// A re-plan of the open gesture wrote other topology into @p mesh: its
+    /// counters move and a rebuild is asked for.
+    void NoteLiveReshape(u32 mesh);
+    /// `FinishTool` per mesh and ONE `MeshGeometryEdit` for the gesture.
+    bool ApplyLive();
+    /// The captured meshes written back, the selection restored, a rebuild
+    /// asked for; nothing journalled, and a first edit's weld gone with it.
+    bool CancelLive();
+    /// What every path that would act under a gesture calls first: Apply.
+    void Settle() {
+        if (HasLive())
+            ApplyLive();
+    }
     /// Remove the selected nodes as one entry (`RemoveNodes`). The selection is
     /// renumbered past them; undo selects them again, where they were.
     bool RemoveSelected();
@@ -669,24 +738,30 @@ public:
     /// (EDIT_MODE_MESH_DESIGN.md §7). The selection becomes the merged mesh;
     /// undo selects the meshes that went into it again.
     bool MergeSelectedMeshes();
+    /// True while a gesture is open too: Undo then cancels it (plan C49).
     bool CanUndo() const {
-        return journal_.CanUndo();
+        return journal_.CanUndo() || HasLive();
     }
     bool CanRedo() const {
         return journal_.CanRedo();
     }
+    /// Under an open gesture both cancel it and do nothing else: the journal
+    /// does not step (§5.4).
     bool Undo();
     bool Redo();
     /// Whether anything has been committed at all.
     usize JournalSize() const {
         return journal_.Size();
     }
+    usize JournalCursor() const {
+        return journal_.Cursor();
+    }
 
     // ---- Saving ----
     /// Whether the document holds edits no file has: what the tab's dot and
     /// the prompt on closing read. Undoing back to the last save clears it.
     bool Unsaved() const {
-        return !journal_.AtSavePoint();
+        return !journal_.AtSavePoint() || HasLive(); // a preview is an edit the file lacks (C47)
     }
     /// The `.wem` Save writes to without asking — the one the tab was opened
     /// from, or the last one saved to — or empty, and Save asks where.
@@ -725,6 +800,17 @@ private:
     /// by the step rather than set beside it, so no undo can leave the session
     /// on a profile the document no longer carries.
     void FollowProfile(const EditStep& step, bool forward);
+    /// A geometry step went forward or back (§7.1): the element selection it
+    /// carries, the per-mesh counters, the shared snapshots, Skin's selection
+    /// of a mesh whose elements it renumbered, and the rebuild request. Any
+    /// other step drops the shared snapshots, which it may have written.
+    void FollowGeometry(const EditStep& step, bool forward);
+    /// @p mesh's counters: the positions one always, the topology one when
+    /// @p renumbered; and the selection stamped at them.
+    void MoveCounters(u32 mesh, bool renumbered);
+    /// A geometry edit's meshes that did not change, dropped (§7.1); a first
+    /// edit that changed nothing but the weld puts the file's mesh back.
+    void DropUnchanged(MeshGeometryEdit& edit);
 
     wem::Document document_;
     wem::ProfileId profile_;
@@ -734,6 +820,20 @@ private:
     NodeViewOptions view_;
     MeshSelection meshPicks_;
     MeshViewOptions meshView_;
+    MeshLevel level_ = MeshLevel::Mesh;
+    ElementSelections elementPicks_;
+    u32 selectionSerial_ = 0;
+    std::vector<u32> meshTopology_;
+    std::vector<u32> meshPositions_;
+    std::vector<std::pair<u32, u32>> selectionStamps_;
+    std::optional<LiveGesture> live_;
+    /// Per mesh, the snapshot equal to the document's mesh while only
+    /// geometry steps have run since it was made; empty otherwise (§7.1).
+    std::vector<std::shared_ptr<const wem::Mesh>> shared_;
+    std::vector<u32> steppedReshapes_;
+    u32 rebuildSerial_ = 0;
+    OpaqueCache elementCache_;
+    ElementTools elementTools_;
     SkinSelection skinPicks_;
     SkinViewOptions skinView_;
     SkinToolState skinTool_;
@@ -745,6 +845,8 @@ private:
     /// is const for every reader that only looks.
     mutable std::vector<::whiteout::models::wem::skinning::PointTable> points_;
     mutable u32 pointsNumbering_ = ~0u;
+    /// Per mesh, the (topology, positions) counters its table was built at.
+    mutable std::vector<std::pair<u32, u32>> pointsKeys_;
     std::vector<u32> meshRemapSinceBuild_;
     std::vector<u32> steppedSkinMeshes_;
     TransformOptions transform_;

@@ -42,8 +42,19 @@ struct GizmoFrame {
     Vector3f axis[3] = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}};
 };
 
+/// Which overlay a gizmo belongs to.
+///
+/// The widget keeps ONE drag, and more than one overlay draws a gizmo in the
+/// same frame: the node overlay stands down in the Mesh workspace on the very
+/// frames the element overlay is dragging through. Naming the host is what
+/// keeps one overlay's stand-down from dropping another's drag.
+enum class GizmoOwner : u8 { Nodes, Elements, Skin };
+
 struct GizmoOptions {
     GizmoMode mode = GizmoMode::Move;
+    /// Who is drawing this one. Say it: a gizmo that claims the wrong host has
+    /// its drag dropped the moment that host stands down.
+    GizmoOwner owner = GizmoOwner::Nodes;
     /// Radius the handles are drawn at, whatever the zoom, at 100 % display
     /// scale. The widget multiplies it by @ref dpiScale itself.
     f32 pixelRadius = 110.0f;
@@ -103,10 +114,11 @@ bool RingPointFacesEye(const Vector3f& point, const Vector3f& origin, const Vect
 GizmoResult DrawGizmo(ImDrawList* dl, const CameraProjection& camera, const GizmoFrame& frame,
                       const GizmoOptions& options);
 
-/// Drop any drag in flight. The host calls this when the thing being dragged
-/// stops existing — a workspace change, a document close — so the next frame
-/// does not resume against a stale grab.
-void ResetGizmo();
+/// Drop @p owner's drag, if it is the one in flight. The host calls this when
+/// the thing being dragged stops existing -- a workspace change, a document
+/// close -- so the next frame does not resume against a stale grab. Another
+/// host's drag is left alone: this is one widget with one drag in it, shared.
+void ResetGizmo(GizmoOwner owner);
 
 /// Whether a drag is in flight, for a host arbitrating the mouse before it
 /// reaches this widget.

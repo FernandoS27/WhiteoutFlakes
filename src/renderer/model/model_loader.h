@@ -148,10 +148,13 @@ public:
     // The same, for a document a host has already parsed — which every host
     // with a profile dialog has, because it had to read the file to know what
     // to offer. Re-reading and re-parsing to spawn would do that work twice.
+    // `oneSet` is `io::WemStagingOptions::oneSet`: Edit Mode's spawn draws
+    // every mesh of its buffer, and passes false.
     Actor* SpawnWemDocument(
         const io::WemDocument& document,
         ::whiteout::models::wem::ProfileId profile = ::whiteout::models::wem::ProfileId::Count,
-        const Matrix44f& initialTm = Matrix44f::identity(), const io::WemMdxOptions& mdx = {});
+        const Matrix44f& initialTm = Matrix44f::identity(), const io::WemMdxOptions& mdx = {},
+        bool oneSet = true);
 
     // Schedule every actor in the scene for destruction at the next
     // CommitPendingUploads() pass (which runs at the start of RenderFrame).

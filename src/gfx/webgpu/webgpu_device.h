@@ -52,6 +52,7 @@ public:
     void SubmitFrame() override;
     bool ReadbackTexture(TextureHandle, i32 width, i32 height, std::vector<u8>& outRgba) override;
     void WaitIdle() override;
+    u64 SharedBlockUsed() const override;
     TextureHandle GetSwapChainBackBuffer(SwapChainHandle) override;
     TextureHandle GetSwapChainBackBufferLinear(SwapChainHandle) override;
     Format GetSwapChainFormat(SwapChainHandle) const override;

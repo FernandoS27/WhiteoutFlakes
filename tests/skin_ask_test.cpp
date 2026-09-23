@@ -170,24 +170,6 @@ TEST_CASE("U2 Transfer asks about every mesh that is not a source", "[skin][ask]
     CHECK_FALSE(f.Ask(SkinAskCommand::TransferModel, {0}).ask);
 }
 
-TEST_CASE("U2 To LODs asks when a LOD mesh has weights", "[skin][ask]") {
-    Fixture f;
-    CHECK_FALSE(f.Ask(SkinAskCommand::ToLods).ask); // no LOD mesh at all
-    f.Model().meshes[1].lodLevel = 1;
-    const edit::SkinAsk lods = f.Ask(SkinAskCommand::ToLods);
-    CHECK(lods.ask);
-    CHECK(lods.points == 4);
-    CHECK(lods.meshes == 1);
-    SECTION("a bare LOD mesh does not ask") {
-        f.Unskin(1);
-        CHECK_FALSE(f.Ask(SkinAskCommand::ToLods).ask);
-    }
-    SECTION("nothing is written without a LOD 0 mesh to read") {
-        f.Model().meshes[0].lodLevel = 1;
-        CHECK_FALSE(f.Ask(SkinAskCommand::ToLods).ask);
-    }
-}
-
 TEST_CASE("U2 Quantize asks only when Reforged is carried too", "[skin][ask]") {
     Fixture f;
     f.SelectAll(1);

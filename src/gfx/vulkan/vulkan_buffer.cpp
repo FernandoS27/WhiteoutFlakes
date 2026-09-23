@@ -112,6 +112,10 @@ BufferHandle VulkanDevice::CreateBuffer(const BufferDesc& desc, const void* init
     return static_cast<BufferHandle>(state.buffers.Insert(std::move(entry)));
 }
 
+u64 VulkanDevice::SharedBlockUsed() const {
+    return state_->sharedCbCursor;
+}
+
 // Destroy moves the entry out of the slot map (invalidating the handle
 // immediately) and queues a timeline-tagged deleter. The drain runs it
 // once the GPU has reached that submit's value.

@@ -113,6 +113,10 @@ BufferHandle WebGPUDevice::CreateBuffer(const BufferDesc& desc, const void* init
     return static_cast<BufferHandle>(state.buffers.Insert(std::move(entry)));
 }
 
+u64 WebGPUDevice::SharedBlockUsed() const {
+    return state_->sharedCbCursor;
+}
+
 // Destroy moves the entry out of the slot map (handle invalidates
 // immediately) and queues a lambda that drops the wgpu::Buffer ref when
 // the GPU has retired every submit pending at queue time.

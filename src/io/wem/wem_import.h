@@ -111,16 +111,18 @@ struct WemStagingOptions {
     /// `wem::RescaleFactorBetween`'s ratio.
     f32 rescale = 1.0f;
 
-    /// @brief Keep only each model's base level of detail.
+    /// @brief Carry one set into a game that draws every mesh it is given
+    ///        (`KeepOneSet`).
     ///
-    /// Off for an open, which wants the ladder — the renderer's own LOD gate
-    /// picks a rung per frame. On for a file written for Warcraft III, which
-    /// has no such gate below `.mdx` v1000: a World of Warcraft model carries
-    /// one mesh per skin profile and a Diablo III appearance ships two geoset
-    /// arrays, and a v800 file draws every one of them stacked on the same
-    /// silhouette. What that looks like is a white sheet over the model, which
-    /// is how it was found.
-    bool baseLodOnly = false;
+    /// A World of Warcraft model keeps every skin profile and a Diablo III
+    /// appearance both its geoset arrays; either written for Warcraft III as
+    /// they are draws every one of them stacked on the same silhouette, a white
+    /// sheet over the model. On by default, for every view and export; off for
+    /// Edit Mode's spawn, whose picture has to be the buffer.
+    bool oneSet = true;
+
+    /// The skin profile `oneSet` carries. 0 is the one our `.m2` view draws.
+    u32 skinProfile = 0;
 };
 
 /// @brief What staging had to do to make @p source convertible as a profile.
@@ -133,8 +135,6 @@ struct WemStagingResult {
     bool derived = false;
     /// The factor actually applied, so a caller can report it.
     f32 rescaled = 1.0f;
-    /// How many meshes `baseLodOnly` left behind.
-    u32 lodMeshesDropped = 0;
     wem::Diagnostics diagnostics;
     std::string error;
 
@@ -142,6 +142,24 @@ struct WemStagingResult {
         return document != nullptr;
     }
 };
+
+/// @brief Whether @p mesh crosses into @p target when one set does
+///        (EDIT_MODE_MODELLING_DESIGN.md §8.1): the one predicate `KeepOneSet`
+///        and the bakes that run before it ask.
+///
+/// False for a mesh of a World of Warcraft skin profile other than
+/// @p skinProfile, unless @p target is World of Warcraft, and for a Diablo III
+/// appearance's second geoset array, unless @p target is Diablo III. A mesh
+/// without either key always crosses.
+bool CrossesTo(const wem::Mesh& mesh, wem::ProfileId target, u32 skinProfile);
+
+/// @brief Removes, through `wem::RemoveMeshes`, every mesh `CrossesTo` refuses,
+///        and notes `SkinProfileNotCarried`.
+///
+/// A model that holds no mesh of @p skinProfile keeps its lowest profile
+/// instead, and says so. @return how many meshes it removed.
+u32 KeepOneSet(wem::Document& document, wem::ProfileId target, u32 skinProfile,
+               wem::Diagnostics& out);
 
 /// @brief Derive, restate and (optionally) rescale @p source so a converter can
 ///        write it as @p profile.
@@ -220,10 +238,12 @@ struct WemSourceResult {
 ///        opened as a statue.
 /// @param mdx what the Warcraft III arm writes beyond the profile; ignored by
 ///        every other format, which has no second skin encoding to choose.
+/// @param oneSet `WemStagingOptions::oneSet`: false for Edit Mode's spawn,
+///        which draws every mesh of the buffer.
 WemSourceResult BuildWemSource(const WemDocument& document, wem::ProfileId profile,
                                const std::filesystem::path& basePath = {},
                                IContentProvider* provider = nullptr, D3SnoCache* d3Cache = nullptr,
-                               const WemMdxOptions& mdx = {});
+                               const WemMdxOptions& mdx = {}, bool oneSet = true);
 
 /// @brief One line per diagnostic severity, for a log or a dialog.
 ///

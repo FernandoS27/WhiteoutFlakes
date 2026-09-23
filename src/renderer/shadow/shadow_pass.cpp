@@ -183,7 +183,7 @@ bool ShadowPass::Run(ShadowService& service) {
                 if (mi->parentVisibility <= 0.02f)
                     continue;
 
-                const i32 modelLod = mi->render.hasLods ? selectedLod : 0;
+                const i32 modelLod = mi->lodPin >= 0 ? mi->lodPin : mi->render.hasLods ? selectedLod : 0;
 
                 RenderableView view;
                 FillRenderableView(view, *mi, rs_.Scene().Actors().All());

@@ -286,6 +286,28 @@ TEST_CASE("undo and redo return the document to what it was", "[edit]") {
     CHECK_FALSE(session.Undo());
 }
 
+TEST_CASE("the mesh level is per document and outlives edits and their undo", "[edit][levels]") {
+    // EDIT_MODE_MODELLING_DESIGN.md §4.1: the level is the document's session's,
+    // so a second document starts at Mesh, and nothing but the level keys moves
+    // it. Leaving the workspace is `EditService::SetWorkspace`, which never
+    // touches it (plan C55: no test reaches that service).
+    edit::EditSession first = MakeSession();
+    edit::EditSession second = MakeSession();
+    CHECK(first.Level() == edit::MeshLevel::Mesh);
+    first.SetLevel(edit::MeshLevel::Polygon);
+    CHECK(second.Level() == edit::MeshLevel::Mesh);
+
+    wem::NodeTree* tree = first.Nodes();
+    REQUIRE(tree != nullptr);
+    REQUIRE(first.Commit(edit::SetNodeLocal(*tree, 1, Moved(70.0f))));
+    REQUIRE(first.Undo());
+    REQUIRE(first.Redo());
+    first.MeshPicks().Set(0);
+    CHECK(first.Level() == edit::MeshLevel::Polygon);
+    second.SetLevel(edit::MeshLevel::Edge);
+    CHECK(first.Level() == edit::MeshLevel::Polygon);
+}
+
 TEST_CASE("an undone branch is dropped by the next edit", "[edit]") {
     edit::EditSession session = MakeSession();
     wem::NodeTree* tree = session.Nodes();

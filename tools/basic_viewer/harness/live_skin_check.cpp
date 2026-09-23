@@ -29,6 +29,7 @@
 #include <whiteout/models/wem/converters.h>
 
 #include <cstdio>
+#include <cstring>
 #include <fstream>
 #include <iostream>
 #include <vector>
@@ -67,6 +68,22 @@ u32 RigidToHeaviest(wem::Mesh& mesh) {
         ++changed;
     }
     return changed;
+}
+
+/// Two frames with no time passing, then the pixels: the same instant twice.
+std::optional<Readback> Still(renderer::RenderService& renderer, renderer::SceneManager& scene,
+                              renderer::RenderTargetId target) {
+    renderer::Viewport vp;
+    vp.target = target;
+    vp.camera = &scene.Camera();
+    for (i32 i = 0; i < 2; ++i) {
+        scene.Update(0.0f);
+        renderer.Ticker().Tick(0.0f);
+        renderer.Pipeline().RenderViewport(vp);
+        renderer.Pipeline().Present(target);
+    }
+    renderer.Pipeline().Gfx()->WaitIdle();
+    return ReadFrame(renderer.Pipeline(), target, kTraceTargetSize, kTraceTargetSize);
 }
 
 /// A few frames at the trace's own step, then the pixels.
@@ -260,6 +277,52 @@ i32 RunLiveSkinCheck(const GateContext& ctx) {
     if (!liveFrame) {
         std::cerr << kTag << " no readback\n";
         return exit_code::kTraceIo;
+    }
+
+    // --- the held buffer (EDIT_MODE_MODELLING_PLAN.md MR0, C33) --------------
+    //
+    // The live skin is written once and then held while the frame goes on. A
+    // backend whose written-once buffers borrow transient upload memory would
+    // hand that memory to later uploads: push more than any such ring holds
+    // through a buffer of its own, filled with a pattern, then draw the held
+    // skin again, unchanged.
+    {
+        // The same instant before and after, so nothing but the uploads moves.
+        const std::optional<Readback> before = Still(renderer, ctx.scene, target);
+        gfx::IGFXDevice* device = pipeline.Gfx();
+        constexpr u64 kFloodBytes = 16ull * 1024 * 1024;
+        constexpr u32 kFloods = 24; // 384 MiB, past a 256 MiB ring
+        // The flood goes through the transient upload memory itself: a buffer
+        // with no CPU-writable memory of its own stages every write there,
+        // whether or not a written-once buffer keeps a ring of its own.
+        gfx::BufferDesc desc;
+        desc.size = kFloodBytes;
+        desc.usage = gfx::BufferUsage::Vertex;
+        const gfx::BufferHandle flood = device->CreateBuffer(desc);
+        const std::vector<u8> pattern(kFloodBytes, 0xA5);
+        u32 floods = 0;
+        for (u32 i = 0; i < kFloods && flood != gfx::BufferHandle::Invalid; ++i) {
+            device->UpdateBuffer(flood, pattern.data(), kFloodBytes);
+            ++floods;
+        }
+        if (flood != gfx::BufferHandle::Invalid)
+            device->Destroy(flood);
+        const std::optional<Readback> held = Still(renderer, ctx.scene, target);
+        if (!held || !before || held->rgba.size() != before->rgba.size()) {
+            std::cerr << kTag << " no readback of the held frame\n";
+            return exit_code::kTraceIo;
+        }
+        u64 moved = 0;
+        for (usize i = 0; i < held->rgba.size(); ++i)
+            moved += held->rgba[i] != before->rgba[i] ? 1 : 0;
+        std::cout << kTag << " held after " << floods * (kFloodBytes >> 20)
+                  << " MiB of uploads: bytes differing " << moved << "; ring memory "
+                  << device->SharedBlockUsed() / 1024 << " KiB\n";
+        if (moved > control) {
+            std::cerr << kTag << " FAIL: the held live skin changed under later uploads (past the "
+                      << control << " bytes this model moves on its own)\n";
+            return kFailed;
+        }
     }
 
     // --- the baked path ------------------------------------------------------

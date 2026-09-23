@@ -9,6 +9,8 @@
 #include "edit/node_commands.h"
 #include "edit/profile_edits.h"
 #include "edit/select_combine.h"
+#include "export/lod_simplify.h"
+#include "io/wem/wem_profiles.h"
 #include "imgui_app_icon.h"
 #include "imgui_ribbon.h"
 #include "localization.h"
@@ -21,6 +23,7 @@
 #include "ui/export_dialogs.h"
 #include "ui/material_panel.h"
 #include "ui/menu_bar.h"
+#include "ui/element_overlay.h"
 #include "ui/mesh_overlay.h"
 #include "ui/skin_overlay.h"
 #include "ui/mesh_panel.h"
@@ -40,6 +43,8 @@
 #include <array>
 #include <cstdio>
 #include <cstring>
+#include <initializer_list>
+#include <span>
 #include <vector>
 
 namespace whiteout::flakes {
@@ -118,12 +123,14 @@ Ribbon::Ribbon(UiContext& ctx, MenuBar& menus, AnimationWindow& animationWindow,
                ExportDialogs& exportDialogs, ExportWindow& exportWindow, SettingsWindow& settings,
                NodeOverlay& nodeOverlay, NodeListWindow& nodeList, MaterialPanel& materialPanel,
                AnimationManager& animationManager, CurveEditor& curveEditor, MeshPanel& meshPanel,
-               MeshOverlay& meshOverlay, SkinOverlay& skinOverlay, ProfilePanel& profilePanel)
+               MeshOverlay& meshOverlay, ElementOverlay& elementOverlay, SkinOverlay& skinOverlay,
+               ProfilePanel& profilePanel)
     : ctx_(ctx), menus_(menus), animationWindow_(animationWindow), openDialog_(openDialog),
       exportDialogs_(exportDialogs), exportWindow_(exportWindow), settings_(settings),
       nodeOverlay_(nodeOverlay), nodeList_(nodeList), materialPanel_(materialPanel),
       animationManager_(animationManager), curveEditor_(curveEditor), meshPanel_(meshPanel),
-      meshOverlay_(meshOverlay), skinOverlay_(skinOverlay), profilePanel_(profilePanel),
+      meshOverlay_(meshOverlay), elementOverlay_(elementOverlay), skinOverlay_(skinOverlay),
+      profilePanel_(profilePanel),
       bonePicker_(skinOverlay) {}
 
 bool Ribbon::ShotHolds(const char* popupId) const {
@@ -192,10 +199,19 @@ void Ribbon::Build() {
             BuildSelectionGroup(false);
             BuildTransformGroup();
         } else if (workspace == Workspace::Mesh) {
-            // No Transform (nothing here moves a vertex) and no Playback: the
-            // clock is stopped, as in Nodes (EDIT_MODE_MESH_DESIGN.md §2.3).
-            BuildMeshSelectionGroup();
-            BuildMeshGroup();
+            // No Playback: the clock is stopped, as in Nodes
+            // (EDIT_MODE_MESH_DESIGN.md §2.3). The Level group follows Edit, and
+            // then the level's own groups (EDIT_MODE_MODELLING_DESIGN.md §5.1).
+            BuildMeshLevelGroup();
+            const edit::EditSession* levelSession = ctx_.app.Edit().Session();
+            const edit::MeshLevel level = levelSession ? levelSession->Level() : edit::MeshLevel::Mesh;
+            if (level == edit::MeshLevel::Mesh) {
+                BuildMeshSelectionGroup();
+                BuildMeshGroup();
+                BuildMeshLevelExtras();
+            } else {
+                BuildElementLevelGroups(level);
+            }
         } else if (workspace == Workspace::Skin) {
             // Tool, Selection, Weights, Generate: most used first, so what a
             // narrow window collapses is what is used least
@@ -597,6 +613,690 @@ void Ribbon::BuildMeshGroup() {
             }
         }
     });
+}
+
+// ---------------------------------------------------------------------------
+// The Mesh workspace's levels (EDIT_MODE_MODELLING_DESIGN.md §4.1, §5.1)
+//
+// Every group of every level is built from the start and each command is
+// disabled until the phase that builds it, Skin's rule: the tooltip names the
+// command, says what it will do, and that it is not here yet.
+// ---------------------------------------------------------------------------
+
+namespace {
+
+/// One command of a level, as its row lists it.
+struct LevelCommand {
+    const char* id;
+    ui::Icon icon;
+    const char* nameKey;
+    const char* tipKey; ///< Null for a command whose name says it all.
+    bool menu = false;  ///< It opens its variants (a ▾).
+};
+
+/// A row of @p commands, each disabled until its phase, the first starting the
+/// row.
+void LevelRow(std::span<const LevelCommand> commands) {
+    for (usize i = 0; i < commands.size(); ++i) {
+        const LevelCommand& c = commands[i];
+        if (i != 0)
+            ImGui::SameLine(0.0f, ui::RibbonIconGap());
+        ui::RibbonIconButton(c.id, c.icon, nullptr, false, false, c.menu);
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+            if (c.tipKey)
+                ImGui::SetTooltip("%s\n%s\n%s", i18n::tr(c.nameKey), i18n::tr(c.tipKey),
+                                  i18n::tr("edit.mesh.refused.not_built_yet"));
+            else
+                ImGui::SetTooltip("%s\n%s", i18n::tr(c.nameKey), i18n::tr("edit.mesh.refused.not_built_yet"));
+        }
+    }
+}
+
+/// Whether @p tool's preview is the one open, which lights its button.
+bool Previewing(const edit::EditSession* session, edit::LiveTool tool) {
+    const edit::LiveGesture* open = session ? session->Live() : nullptr;
+    return open != nullptr && open->tool == tool;
+}
+
+/// One command not built yet, continuing the row it is in instead of starting one.
+void LevelNext(const LevelCommand& command) {
+    ImGui::SameLine(0.0f, ui::RibbonIconGap());
+    LevelRow({&command, 1});
+}
+
+/// One glyph of a level's row, beside the one before it unless it starts it.
+ui::RibbonPress Pressed(bool first, const char* id, ui::Icon icon, bool enabled, bool active = false,
+                        bool menu = false) {
+    if (!first)
+        ImGui::SameLine(0.0f, ui::RibbonIconGap());
+    return ui::RibbonIconButton(id, icon, nullptr, enabled, active, menu);
+}
+
+/// A built command of a level's row: live, lit while @p active, its tooltip
+/// its name and tip (§5.6: a refusal's sentence is the panel's).
+ui::RibbonPress Live(bool first, const LevelCommand& c, bool enabled, bool active = false) {
+    const ui::RibbonPress press = Pressed(first, c.id, c.icon, enabled, active, c.menu);
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+        if (c.tipKey)
+            ImGui::SetTooltip("%s\n%s", i18n::tr(c.nameKey), i18n::tr(c.tipKey));
+        else
+            ImGui::SetTooltip("%s", i18n::tr(c.nameKey));
+    }
+    return press;
+}
+
+/// Create's menu, which both the Mesh level's group and the Polygon level's
+/// Parts group open (§3.16). @p first starts its row, as everything else in a
+/// row does: asking for a `SameLine` first put the Create group's glyphs on the
+/// row above, out of line with every other group.
+void BuildPrimitiveMenu(bool first, const LevelCommand& command, bool live, ElementOverlay* overlay,
+                        const char* id) {
+    const ui::RibbonPress press = Live(first, command, live);
+    const ui::PopupAnchor anchor = ui::RibbonIconAnchor();
+    // The glyph makes a box, the first of its shapes, as Detach's glyph takes
+    // the first of its ways; the caret opens the rest.
+    if (press == ui::RibbonPress::Main && overlay)
+        overlay->Primitive(edit::PrimitiveKind::Box);
+    if (press == ui::RibbonPress::Menu)
+        ImGui::OpenPopup(id);
+    ui::SetNextPopupUnder(anchor);
+    if (!ImGui::BeginPopup(id))
+        return;
+    struct Shape {
+        const char* key;
+        edit::PrimitiveKind kind;
+    };
+    static constexpr std::array<Shape, 5> kShapes = {{
+        {"edit.mesh.tool.primitive.box", edit::PrimitiveKind::Box},
+        {"edit.mesh.tool.primitive.plane", edit::PrimitiveKind::Plane},
+        {"edit.mesh.tool.primitive.cylinder", edit::PrimitiveKind::Cylinder},
+        {"edit.mesh.tool.primitive.cone", edit::PrimitiveKind::Cone},
+        {"edit.mesh.tool.primitive.sphere", edit::PrimitiveKind::Sphere},
+    }};
+    for (const Shape& shape : kShapes)
+        if (ImGui::MenuItem(i18n::tr(shape.key)) && overlay)
+            overlay->Primitive(shape.kind);
+    ImGui::EndPopup();
+}
+
+/// A group of rows.
+void LevelGroup(const char* titleKey, ui::Icon icon,
+                std::initializer_list<std::span<const LevelCommand>> rows) {
+    ui::RibbonGroup(i18n::tr(titleKey), icon, [&] {
+        ui::BeginRibbonRows(static_cast<i32>(rows.size()), 0.0f);
+        for (const std::span<const LevelCommand> row : rows)
+            LevelRow(row);
+        ui::EndRibbonRows();
+    });
+}
+
+} // namespace
+
+void Ribbon::BuildMeshLevelGroup() {
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    ui::RibbonGroup(i18n::tr("ribbon.group.level"), ui::Icon::MeshLevel, [&] {
+        struct Level {
+            edit::MeshLevel level;
+            const char* id;
+            ui::Icon icon;
+            const char* nameKey;
+            const char* tipKey;
+        };
+        static constexpr std::array<Level, 5> kLevels = {{
+            {edit::MeshLevel::Mesh, "##level.mesh", ui::Icon::MeshLevel, "edit.mesh.level.mesh", "edit.mesh.level.mesh.tip"},
+            {edit::MeshLevel::Vertex, "##level.vertex", ui::Icon::Vertex, "edit.mesh.level.vertex", "edit.mesh.level.vertex.tip"},
+            {edit::MeshLevel::Edge, "##level.edge", ui::Icon::Edge, "edit.mesh.level.edge", "edit.mesh.level.edge.tip"},
+            {edit::MeshLevel::Border, "##level.border", ui::Icon::Border, "edit.mesh.level.border", "edit.mesh.level.border.tip"},
+            {edit::MeshLevel::Polygon, "##level.polygon", ui::Icon::Polygon, "edit.mesh.level.polygon", "edit.mesh.level.polygon.tip"},
+        }};
+        ui::BeginRibbonRows(1, 0.0f);
+        for (usize i = 0; i < kLevels.size(); ++i) {
+            const Level& l = kLevels[i];
+            if (i != 0)
+                ImGui::SameLine(0.0f, ui::RibbonIconGap());
+            const bool active = session && session->Level() == l.level;
+            // Preview level draws meshes that are not the document's (§8.3).
+            const bool enabled =
+                session != nullptr && (l.level == edit::MeshLevel::Mesh || !ctx_.app.Edit().LodPreviewing());
+            if (ui::RibbonIconButton(l.id, l.icon, nullptr, enabled, active) == ui::RibbonPress::Main && enabled)
+                session->SetLevel(session->Level() == l.level && l.level != edit::MeshLevel::Mesh
+                                      ? edit::MeshLevel::Mesh
+                                      : l.level);
+            if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+                ImGui::SetTooltip("%s\n%s", i18n::tr(l.nameKey), i18n::tr(l.tipKey));
+        }
+        ui::EndRibbonRows();
+    });
+}
+
+void Ribbon::BuildMeshLevelExtras() {
+    static constexpr LevelCommand kCreate[] = {
+        {"##mesh.primitive", ui::Icon::Primitive, "edit.mesh.tool.primitive", nullptr, true},
+        {"##mesh.symmetrize", ui::Icon::Symmetrize, "edit.mesh.tool.symmetrize", "edit.mesh.tool.symmetrize.tip"},
+    };
+    ui::RibbonGroup(i18n::tr("ribbon.group.create"), ui::Icon::Primitive, [&] {
+        ui::BeginRibbonRows(1, 0.0f);
+        BuildPrimitiveMenu(true, kCreate[0], ctx_.app.Edit().Session() != nullptr, &elementOverlay_,
+                           "##mesh.primitivemenu");
+        LevelNext(kCreate[1]);
+        ui::EndRibbonRows();
+    });
+    // The Topology group (§5.5, MV3): over the selected meshes, or every
+    // offered one when none is; its parameters are the panel's Topology
+    // section.
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    static constexpr LevelCommand kTopology[] = {
+        {"##mesh.to_quads", ui::Icon::ToQuads, "edit.mesh.tool.to_quads", "edit.mesh.tool.to_quads.tip"},
+        {"##mesh.to_polygons", ui::Icon::ToPolygons, "edit.mesh.tool.to_polygons", "edit.mesh.tool.to_polygons.tip"},
+        {"##mesh.retriangulate", ui::Icon::Triangulate, "edit.mesh.tool.retriangulate",
+         "edit.mesh.tool.retriangulate.tip"},
+    };
+    ui::RibbonGroup(i18n::tr("ribbon.group.topology"), ui::Icon::ToQuads, [&] {
+        const bool live = session != nullptr && !ctx_.app.Edit().LodPreviewing();
+        const edit::LiveGesture* open = session ? session->Live() : nullptr;
+        ui::BeginRibbonRows(1, 0.0f);
+        if (Live(true, kTopology[0], live, open && open->tool == edit::LiveTool::ToQuads) == ui::RibbonPress::Main)
+            elementOverlay_.ToQuads();
+        if (Live(false, kTopology[1], live) == ui::RibbonPress::Main)
+            elementOverlay_.ToPolygons();
+        if (Live(false, kTopology[2], live) == ui::RibbonPress::Main)
+            elementOverlay_.Retriangulate();
+        ui::EndRibbonRows();
+    });
+
+    // The export setting (§8.2): built in MX2, so it is live.
+    ui::RibbonGroup(i18n::tr("ribbon.group.lods"), ui::Icon::Lods, [&] {
+        const wem::Model* model = session ? &session->Document().models[session->ModelIndex()] : nullptr;
+        const bool classic =
+            !session || io::MdxVersionForWemProfile(session->DrawnProfile()) <= 800;
+        const bool live = model && !classic && LodSimplifierAvailable();
+        const bool on = model && model->lodExport.generate;
+        ui::BeginRibbonRows(1, 0.0f);
+        if (ui::RibbonIconButton("##mesh.lods", ui::Icon::Lods, nullptr, live, on) == ui::RibbonPress::Main && live) {
+            wem::LodExport next = model->lodExport;
+            next.generate = !next.generate;
+            session->Commit(edit::SetLodExport(session->Document(), session->ModelIndex(), next));
+        }
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+            ImGui::SetTooltip("%s\n%s", i18n::tr("edit.mesh.lods.generate"),
+                              i18n::tr(!LodSimplifierAvailable() ? "edit.mesh.lods.nomeshopt"
+                                       : classic                  ? "edit.mesh.lods.classic"
+                                                                  : "edit.mesh.lods.generate.tip"));
+        ui::EndRibbonRows();
+    });
+}
+
+void Ribbon::BuildElementLevelGroups(edit::MeshLevel level) {
+    using L = edit::MeshLevel;
+    // ---- Selection (§4.3): live from MV1 ----
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    ui::RibbonGroup(i18n::tr("ribbon.group.selection"), ui::Icon::Pointer, [&] {
+        edit::ElementTools fallback;
+        edit::ElementTools& tools = session ? session->ElementToolState() : fallback;
+        const bool live = session != nullptr;
+        using Press = ui::RibbonPress;
+        const auto named = [](const char* nameKey, const char* tipKey) {
+            if (!ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+                return;
+            if (tipKey)
+                ImGui::SetTooltip("%s\n%s", i18n::tr(nameKey), i18n::tr(tipKey));
+            else
+                ImGui::SetTooltip("%s", i18n::tr(nameKey));
+        };
+        ui::BeginRibbonRows(2, 0.0f);
+        struct Command {
+            const char* id;
+            ui::Icon icon;
+            const char* nameKey;
+            edit::ElementCommand command;
+        };
+        static constexpr std::array<Command, 5> kCommon = {{
+            {"##sel.all", ui::Icon::SelectAll, "edit.select_all", edit::ElementCommand::All},
+            {"##sel.none", ui::Icon::SelectNone, "edit.select_none", edit::ElementCommand::None},
+            {"##sel.invert", ui::Icon::SelectInvert, "edit.select_invert", edit::ElementCommand::Invert},
+            {"##sel.grow", ui::Icon::Grow, "edit.mesh.select.grow", edit::ElementCommand::Grow},
+            {"##sel.shrink", ui::Icon::Shrink, "edit.mesh.select.shrink", edit::ElementCommand::Shrink},
+        }};
+        for (usize i = 0; i < kCommon.size(); ++i) {
+            if (Pressed(i == 0, kCommon[i].id, kCommon[i].icon, live) == Press::Main)
+                elementOverlay_.Run(kCommon[i].command);
+            named(kCommon[i].nameKey, nullptr);
+        }
+        // Linked ▾: the glyph runs it, the arrow says where it stops.
+        const Press linked = Pressed(true, "##sel.linked", ui::Icon::Islands, live, false, true);
+        const ui::PopupAnchor linkedAnchor = ui::RibbonIconAnchor();
+        named("edit.mesh.select.linked", nullptr);
+        if (linked == Press::Main)
+            elementOverlay_.Run(edit::ElementCommand::Linked);
+        if (linked == Press::Menu)
+            ImGui::OpenPopup("##sel.linkedmenu");
+        ui::SetNextPopupUnder(linkedAnchor);
+        if (ImGui::BeginPopup("##sel.linkedmenu")) {
+            struct Stop {
+                const char* key;
+                u8 bit;
+            };
+            static constexpr std::array<Stop, 4> kStops = {{{"edit.mesh.select.linked.seams", 1},
+                                                            {"edit.mesh.select.linked.hard", 2},
+                                                            {"edit.mesh.select.linked.sections", 4},
+                                                            {"edit.mesh.select.linked.angle", 8}}};
+            for (const Stop& stop : kStops) {
+                bool on = (tools.linkStops & stop.bit) != 0;
+                if (ImGui::MenuItem(i18n::tr(stop.key), nullptr, &on))
+                    tools.linkStops = static_cast<u8>(on ? tools.linkStops | stop.bit : tools.linkStops & ~stop.bit);
+            }
+            ImGui::EndPopup();
+        }
+        // Convert ▾: to another level's elements, touching, or with Ctrl+Shift
+        // enclosed (3ds Max's rule).
+        const Press convert = Pressed(false, "##sel.convert", ui::Icon::Transfer, live, false, true);
+        const ui::PopupAnchor convertAnchor = ui::RibbonIconAnchor();
+        named("edit.mesh.select.convert", "edit.mesh.select.convert.tip");
+        if (convert != Press::None)
+            ImGui::OpenPopup("##sel.convertmenu");
+        ui::SetNextPopupUnder(convertAnchor);
+        if (ImGui::BeginPopup("##sel.convertmenu")) {
+            struct To {
+                const char* key;
+                edit::MeshLevel level;
+            };
+            static constexpr std::array<To, 4> kTo = {{{"edit.mesh.select.convert.vertex", L::Vertex},
+                                                       {"edit.mesh.select.convert.edge", L::Edge},
+                                                       {"edit.mesh.select.convert.border", L::Border},
+                                                       {"edit.mesh.select.convert.polygon", L::Polygon}}};
+            const ImGuiIO& io = ImGui::GetIO();
+            for (const To& to : kTo)
+                if (to.level != level && ImGui::MenuItem(i18n::tr(to.key)))
+                    elementOverlay_.Convert(to.level, io.KeyCtrl && io.KeyShift);
+            ImGui::EndPopup();
+        }
+        if (Pressed(false, "##sel.through", ui::Icon::Through, live, tools.through) == Press::Main)
+            tools.through = !tools.through;
+        named("edit.mesh.select.through", "edit.mesh.select.through.tip");
+        // What a drag draws: a box or a lasso, as Skin's region is.
+        if (Pressed(false, "##sel.box", ui::Icon::RegionBox, live, !tools.lasso) == Press::Main)
+            tools.lasso = false;
+        named("skin.tip.region.box", nullptr);
+        if (Pressed(false, "##sel.lasso", ui::Icon::RegionLasso, live, tools.lasso) == Press::Main)
+            tools.lasso = true;
+        named("skin.tip.region.lasso", nullptr);
+        if (level == L::Edge || level == L::Polygon) {
+            if (Pressed(false, "##sel.loop", ui::Icon::LoopCut, live) == Press::Main)
+                elementOverlay_.Run(edit::ElementCommand::Loop);
+            named("edit.mesh.select.loop", nullptr);
+        }
+        if (level == L::Edge) {
+            if (Pressed(false, "##sel.ring", ui::Icon::Connect, live) == Press::Main)
+                elementOverlay_.Run(edit::ElementCommand::Ring);
+            named("edit.mesh.select.ring", nullptr);
+            static constexpr LevelCommand kSharp[] = {
+                {"##sel.sharp", ui::Icon::Hard, "edit.mesh.select.sharp", "edit.mesh.select.sharp.tip"}};
+            ImGui::SameLine(0.0f, ui::RibbonIconGap());
+            if (Live(true, kSharp[0], live) == ui::RibbonPress::Main)
+                elementOverlay_.Run(edit::ElementCommand::Sharp);
+        }
+        ui::EndRibbonRows();
+    });
+
+    // ---- Transform (§5.3): the gizmo's tools, space and snaps, live from MV2 ----
+    static constexpr LevelCommand kMove[] = {
+        {"##xf.move", ui::Icon::Move, "edit.move", nullptr},
+        {"##xf.rotate", ui::Icon::Rotate, "edit.rotate", nullptr},
+        {"##xf.scale", ui::Icon::Scale, "edit.scale", nullptr},
+        {"##xf.space", ui::Icon::Cube, "edit.space", nullptr, true},
+        {"##xf.snap", ui::Icon::Extents, "edit.snap", nullptr},
+        {"##xf.snap_vertex", ui::Icon::SnapVertex, "edit.mesh.transform.snap_vertex",
+         "edit.mesh.transform.snap_vertex.tip"},
+    };
+    static constexpr LevelCommand kWeldOnSnap = {"##xf.weld_on_snap", ui::Icon::Weld,
+                                                 "edit.mesh.transform.weld_on_snap",
+                                                 "edit.mesh.transform.weld_on_snap.tip"};
+    static constexpr LevelCommand kShape[] = {
+        // No caret: it declared one that was never read, and the tool behind it
+        // is not built either (§3.17).
+        {"##xf.symmetry", ui::Icon::Symmetry, "edit.mesh.tool.symmetry", "edit.mesh.tool.symmetry.tip"},
+        {"##xf.preserve_uvs", ui::Icon::PreserveUvs, "edit.mesh.tool.preserve_uvs", "edit.mesh.tool.preserve_uvs.tip"},
+        {"##xf.edge_slide", ui::Icon::EdgeSlide, "edit.mesh.tool.edge_slide", "edit.mesh.tool.edge_slide.tip"},
+        {"##xf.make_planar", ui::Icon::MakePlanar, "edit.mesh.tool.make_planar", "edit.mesh.tool.make_planar.tip", true},
+    };
+    static constexpr LevelCommand kNormals = {"##xf.normals", ui::Icon::Soft, "edit.mesh.transform.recompute_normals",
+                                              "edit.mesh.transform.recompute_normals.tip"};
+    ui::RibbonGroup(i18n::tr("ribbon.group.transform"), ui::Icon::Move, [&] {
+        const bool live = session != nullptr;
+        edit::TransformOptions fallbackGizmo;
+        edit::TransformOptions& gizmo = session ? session->Gizmo() : fallbackGizmo;
+        edit::ElementTools fallbackTools;
+        edit::ElementTools& tools = session ? session->ElementToolState() : fallbackTools;
+        using Press = ui::RibbonPress;
+        ui::BeginRibbonRows(2, 0.0f);
+        constexpr edit::TransformTool kTools[] = {edit::TransformTool::Move, edit::TransformTool::Rotate,
+                                                  edit::TransformTool::Scale};
+        for (usize i = 0; i < 3; ++i)
+            if (Live(i == 0, kMove[i], live, gizmo.tool == kTools[i]) == Press::Main)
+                gizmo.tool = kTools[i];
+        // The levels' spaces are World and Local (§5.3): the selection's mean
+        // normal and its longest edge.
+        const Press space = Live(false, kMove[3], live, gizmo.space == edit::TransformSpace::Local);
+        const ui::PopupAnchor spaceAnchor = ui::RibbonIconAnchor();
+        if (space != Press::None)
+            ImGui::OpenPopup("##xf.spacemenu");
+        ui::SetNextPopupUnder(spaceAnchor);
+        if (ImGui::BeginPopup("##xf.spacemenu")) {
+            if (ImGui::MenuItem(i18n::tr("edit.space.world"), nullptr, gizmo.space != edit::TransformSpace::Local))
+                gizmo.space = edit::TransformSpace::World;
+            if (ImGui::MenuItem(i18n::tr("edit.space.local"), nullptr, gizmo.space == edit::TransformSpace::Local))
+                gizmo.space = edit::TransformSpace::Local;
+            ImGui::EndPopup();
+        }
+        if (Live(false, kMove[4], live, gizmo.snapTranslate) == Press::Main)
+            gizmo.snapTranslate = !gizmo.snapTranslate;
+        if (Live(false, kMove[5], live, tools.snapVertex) == Press::Main)
+            tools.snapVertex = !tools.snapVertex;
+        if (Live(true, kWeldOnSnap, live && tools.snapVertex, tools.weldOnSnap) == Press::Main)
+            tools.weldOnSnap = !tools.weldOnSnap;
+        ImGui::SameLine(0.0f, ui::RibbonIconGap());
+        LevelRow({&kShape[1], 2});
+        if (Live(false, kNormals, live, tools.recomputeNormals) == Press::Main)
+            tools.recomputeNormals = !tools.recomputeNormals;
+        // Symmetry (§3.17) is not built: nothing reads `tools.symmetry`, so the
+        // button is drawn disabled with the others that wait, rather than
+        // lighting up over a flag with no reader.
+        LevelNext(kShape[0]);
+        // Make Planar is a press, and its caret picks the plane: 0, 1 and 2 are
+        // the axis planes through the centre and 3 the fit (`RunMakePlanar`),
+        // which until now nothing could choose -- the caret was drawn and never
+        // read, so the tool only ever flattened onto one of them.
+        const Press planar = Live(false, kShape[3], live);
+        const ui::PopupAnchor planarAnchor = ui::RibbonIconAnchor();
+        if (planar == Press::Main)
+            elementOverlay_.MakePlanar();
+        if (planar == Press::Menu)
+            ImGui::OpenPopup("##xf.planarmenu");
+        ui::SetNextPopupUnder(planarAnchor);
+        if (ImGui::BeginPopup("##xf.planarmenu")) {
+            static constexpr std::array<const char*, 4> kPlanes = {
+                "edit.mesh.wheel.plane_x", "edit.mesh.wheel.plane_y", "edit.mesh.wheel.plane_z",
+                "edit.mesh.wheel.plane_fit"};
+            for (u32 plane = 0; plane < kPlanes.size(); ++plane)
+                if (ImGui::MenuItem(i18n::tr(kPlanes[plane]), nullptr, tools.planarAxis == plane)) {
+                    tools.planarAxis = plane;
+                    elementOverlay_.MakePlanar();
+                }
+            ImGui::EndPopup();
+        }
+        ui::EndRibbonRows();
+    });
+
+    // ---- The level's own group ----
+    const bool live = session != nullptr;
+    if (level == L::Vertex) {
+        static constexpr LevelCommand kWelds[] = {
+            {"##v.target_weld", ui::Icon::TargetWeld, "edit.mesh.tool.target_weld", "edit.mesh.tool.target_weld.tip"},
+            {"##v.weld", ui::Icon::Weld, "edit.mesh.tool.weld", "edit.mesh.tool.weld.tip"},
+        };
+        static constexpr LevelCommand kA[] = {
+            {"##v.collapse", ui::Icon::Collapse, "edit.mesh.tool.collapse", "edit.mesh.tool.collapse.tip"},
+            {"##v.remove", ui::Icon::Remove, "edit.mesh.tool.remove", "edit.mesh.tool.remove.tip"},
+        };
+        static constexpr LevelCommand kB[] = {
+            {"##v.connect", ui::Icon::Connect, "edit.mesh.tool.connect", "edit.mesh.tool.connect.tip"},
+            {"##v.create_polygon", ui::Icon::CreatePolygon, "edit.mesh.tool.create_polygon",
+             "edit.mesh.tool.create_polygon.tip"},
+            {"##v.cut", ui::Icon::Cut, "edit.mesh.tool.cut", "edit.mesh.tool.cut.tip"},
+        };
+        ui::RibbonGroup(i18n::tr("ribbon.group.vertex"), ui::Icon::Vertex, [&] {
+            ui::BeginRibbonRows(2, 0.0f);
+            // Target Weld is a click mode, lit while armed; Weld is a press.
+            if (Live(true, kWelds[0], live, elementOverlay_.TargetWeldArmed()) == ui::RibbonPress::Main)
+                elementOverlay_.ArmTargetWeld();
+            if (Live(false, kWelds[1], live) == ui::RibbonPress::Main)
+                elementOverlay_.Weld();
+            ImGui::SameLine(0.0f, ui::RibbonIconGap());
+            if (Live(true, kA[0], live) == ui::RibbonPress::Main)
+                elementOverlay_.Collapse();
+            if (Live(false, kA[1], live) == ui::RibbonPress::Main)
+                elementOverlay_.Remove();
+            if (Live(true, kB[0], live) == ui::RibbonPress::Main)
+                elementOverlay_.Connect();
+            if (Live(false, kB[1], live) == ui::RibbonPress::Main)
+                elementOverlay_.CreatePolygon();
+            if (Live(false, kB[2], live, elementOverlay_.CutArmed()) == ui::RibbonPress::Main)
+                elementOverlay_.ArmCut();
+            ui::EndRibbonRows();
+        });
+    } else if (level == L::Edge) {
+        static constexpr LevelCommand kA[] = {
+            {"##e.chamfer", ui::Icon::Chamfer, "edit.mesh.tool.chamfer", "edit.mesh.tool.chamfer.tip"},
+            {"##e.connect", ui::Icon::Connect, "edit.mesh.tool.connect", "edit.mesh.tool.connect.tip"},
+            {"##e.loop_cut", ui::Icon::LoopCut, "edit.mesh.tool.loop_cut", "edit.mesh.tool.loop_cut.tip"},
+            {"##e.insert_vertex", ui::Icon::InsertVertex, "edit.mesh.tool.insert_vertex",
+             "edit.mesh.tool.insert_vertex.tip"},
+            {"##e.divide", ui::Icon::InsertVertex, "edit.mesh.tool.divide", "edit.mesh.tool.divide.tip"},
+            {"##e.cut", ui::Icon::Cut, "edit.mesh.tool.cut", "edit.mesh.tool.cut.tip"},
+        };
+        static constexpr LevelCommand kB[] = {
+            {"##e.collapse", ui::Icon::Collapse, "edit.mesh.tool.collapse", "edit.mesh.tool.collapse.tip"},
+            {"##e.remove", ui::Icon::Remove, "edit.mesh.tool.remove", "edit.mesh.tool.remove.tip"},
+        };
+        static constexpr LevelCommand kTurn = {"##e.turn", ui::Icon::Turn, "edit.mesh.tool.turn", "edit.mesh.tool.turn.tip"};
+        static constexpr LevelCommand kC[] = {
+            {"##e.hard", ui::Icon::Hard, "edit.mesh.tool.hard", nullptr},
+            {"##e.soft", ui::Icon::Soft, "edit.mesh.tool.soft", nullptr},
+            {"##e.extrude", ui::Icon::Extrude, "edit.mesh.tool.extrude", "edit.mesh.tool.extrude_border.tip"},
+        };
+        ui::RibbonGroup(i18n::tr("ribbon.group.edge"), ui::Icon::Edge, [&] {
+            ui::BeginRibbonRows(2, 0.0f);
+            if (Live(true, kA[0], live, Previewing(session, edit::LiveTool::Chamfer)) ==
+                ui::RibbonPress::Main)
+                elementOverlay_.Chamfer();
+            if (Live(false, kA[1], live, Previewing(session, edit::LiveTool::Connect)) ==
+                ui::RibbonPress::Main)
+                elementOverlay_.Connect();
+            if (Live(false, kA[2], live,
+                     elementOverlay_.LoopCutArmed() || Previewing(session, edit::LiveTool::LoopCut)) ==
+                ui::RibbonPress::Main)
+                elementOverlay_.ArmLoopCut();
+            if (Live(false, kA[3], live, elementOverlay_.InsertVertexArmed()) == ui::RibbonPress::Main)
+                elementOverlay_.ArmInsertVertex();
+            if (Live(false, kA[4], live) == ui::RibbonPress::Main)
+                elementOverlay_.Divide();
+            if (Live(false, kA[5], live, elementOverlay_.CutArmed()) == ui::RibbonPress::Main)
+                elementOverlay_.ArmCut();
+            if (Live(true, kB[0], live) == ui::RibbonPress::Main)
+                elementOverlay_.Collapse();
+            if (Live(false, kB[1], live) == ui::RibbonPress::Main)
+                elementOverlay_.Remove();
+            // Turn is a click mode on the drawn diagonals (§3.4), lit while armed.
+            ImGui::SameLine(0.0f, ui::RibbonIconGap());
+            if (Live(false, kTurn, live, elementOverlay_.TurnArmed()) == ui::RibbonPress::Main)
+                elementOverlay_.ArmTurn();
+            ImGui::SameLine(0.0f, ui::RibbonIconGap());
+            if (Live(true, kC[0], live) == ui::RibbonPress::Main)
+                elementOverlay_.Sharpen(true);
+            if (Live(false, kC[1], live) == ui::RibbonPress::Main)
+                elementOverlay_.Sharpen(false);
+            LevelNext(kC[2]);
+            ui::EndRibbonRows();
+        });
+    } else if (level == L::Border) {
+        static constexpr LevelCommand kA[] = {
+            {"##b.extrude", ui::Icon::Extrude, "edit.mesh.tool.extrude", "edit.mesh.tool.extrude_border.tip"},
+            {"##b.cap", ui::Icon::Cap, "edit.mesh.tool.cap", "edit.mesh.tool.cap.tip"},
+            {"##b.bridge", ui::Icon::Bridge, "edit.mesh.tool.bridge", "edit.mesh.tool.bridge.tip"},
+        };
+        static constexpr LevelCommand kB[] = {
+            {"##b.create_polygon", ui::Icon::CreatePolygon, "edit.mesh.tool.create_polygon",
+             "edit.mesh.tool.create_polygon.tip"},
+        };
+        static constexpr LevelCommand kWelds[] = {
+            {"##b.target_weld", ui::Icon::TargetWeld, "edit.mesh.tool.target_weld",
+             "edit.mesh.tool.target_weld_edge.tip"},
+            {"##b.weld", ui::Icon::Weld, "edit.mesh.tool.weld", "edit.mesh.tool.weld.tip"},
+        };
+        ui::RibbonGroup(i18n::tr("ribbon.group.border"), ui::Icon::Border, [&] {
+            ui::BeginRibbonRows(2, 0.0f);
+            if (Live(true, kA[0], live, Previewing(session, edit::LiveTool::ExtrudeBorder)) ==
+                ui::RibbonPress::Main)
+                elementOverlay_.Extrude();
+            if (Live(false, kA[1], live) == ui::RibbonPress::Main)
+                elementOverlay_.Cap();
+            if (Live(false, kA[2], live) == ui::RibbonPress::Main)
+                elementOverlay_.Bridge();
+            if (Live(true, kB[0], live) == ui::RibbonPress::Main)
+                elementOverlay_.CreatePolygon();
+            ImGui::SameLine(0.0f, ui::RibbonIconGap());
+            if (Live(false, kWelds[0], live, elementOverlay_.TargetWeldArmed()) == ui::RibbonPress::Main)
+                elementOverlay_.ArmTargetWeld();
+            if (Live(false, kWelds[1], live) == ui::RibbonPress::Main)
+                elementOverlay_.Weld();
+            ui::EndRibbonRows();
+        });
+    } else if (level == L::Polygon) {
+        static constexpr LevelCommand kA[] = {
+            {"##p.extrude", ui::Icon::Extrude, "edit.mesh.tool.extrude", "edit.mesh.tool.extrude.tip", true},
+            {"##p.inset", ui::Icon::Inset, "edit.mesh.tool.inset", "edit.mesh.tool.inset.tip", true},
+            {"##p.bridge", ui::Icon::Bridge, "edit.mesh.tool.bridge", "edit.mesh.tool.bridge.tip"},
+            {"##p.collapse", ui::Icon::Collapse, "edit.mesh.tool.collapse", "edit.mesh.tool.collapse.tip"},
+        };
+        static constexpr LevelCommand kB[] = {
+            {"##p.delete", ui::Icon::Delete, "edit.mesh.tool.delete", "edit.mesh.tool.delete.tip"},
+            {"##p.flip", ui::Icon::Flip, "edit.mesh.tool.flip", "edit.mesh.tool.flip.tip"},
+            {"##p.cut", ui::Icon::Cut, "edit.mesh.tool.cut", "edit.mesh.tool.cut.tip"},
+            {"##p.slice", ui::Icon::Slice, "edit.mesh.tool.slice", "edit.mesh.tool.slice.tip"},
+        };
+        ui::RibbonGroup(i18n::tr("ribbon.group.polygon"), ui::Icon::Polygon, [&] {
+            ui::BeginRibbonRows(2, 0.0f);
+            edit::ElementTools fallbackTools;
+            edit::ElementTools& tools = session ? session->ElementToolState() : fallbackTools;
+            // The glyph runs the tool and the caret picks its type, which until
+            // now only the panel had: the one parameter the commonest tool in
+            // the workspace needed, and the only thing in its flow that made the
+            // pointer cross the window. A change re-plans an open preview, as
+            // the panel's combo does, and both write the same field so they
+            // cannot disagree.
+            // The caller sets the anchor: `RibbonIconAnchor` answers for the item
+            // drawn last, which by the time both popups are built is not this
+            // one's button.
+            const auto typeMenu = [&](const char* id, std::span<const char* const> keys, u32 kind,
+                                      const auto& set) {
+                if (!ImGui::BeginPopup(id))
+                    return;
+                for (u32 i = 0; i < keys.size(); ++i)
+                    if (ImGui::MenuItem(i18n::tr(keys[i]), nullptr, i == kind) && i != kind)
+                        set(i);
+                ImGui::EndPopup();
+            };
+            static constexpr const char* kExtrudeKeys[] = {"edit.mesh.tool.extrude.group",
+                                                           "edit.mesh.tool.extrude.local",
+                                                           "edit.mesh.tool.extrude.polygon"};
+            static constexpr const char* kInsetKeys[] = {"edit.mesh.tool.inset.group",
+                                                         "edit.mesh.tool.inset.polygon"};
+            const ui::RibbonPress extrude =
+                Live(true, kA[0], live, Previewing(session, edit::LiveTool::Extrude));
+            const ui::PopupAnchor extrudeAnchor = ui::RibbonIconAnchor();
+            if (extrude == ui::RibbonPress::Main)
+                elementOverlay_.Extrude();
+            if (extrude == ui::RibbonPress::Menu)
+                ImGui::OpenPopup("##p.extrudetype");
+            const ui::RibbonPress inset =
+                Live(false, kA[1], live, Previewing(session, edit::LiveTool::Inset));
+            const ui::PopupAnchor insetAnchor = ui::RibbonIconAnchor();
+            if (inset == ui::RibbonPress::Main)
+                elementOverlay_.Inset();
+            if (inset == ui::RibbonPress::Menu)
+                ImGui::OpenPopup("##p.insettype");
+            // Both popups after both buttons, so neither anchor is the other's.
+            ui::SetNextPopupUnder(extrudeAnchor);
+            typeMenu("##p.extrudetype", kExtrudeKeys, static_cast<u32>(tools.extrudeType), [&](u32 i) {
+                tools.extrudeType = static_cast<edit::ExtrudeKind>(i);
+                if (Previewing(session, edit::LiveTool::Extrude))
+                    elementOverlay_.Extrude();
+            });
+            ui::SetNextPopupUnder(insetAnchor);
+            typeMenu("##p.insettype", kInsetKeys, static_cast<u32>(tools.insetType), [&](u32 i) {
+                tools.insetType = static_cast<edit::InsetKind>(i);
+                if (Previewing(session, edit::LiveTool::Inset))
+                    elementOverlay_.Inset();
+            });
+            if (Live(false, kA[2], live) == ui::RibbonPress::Main)
+                elementOverlay_.Bridge();
+            if (Live(false, kA[3], live) == ui::RibbonPress::Main)
+                elementOverlay_.Collapse();
+            if (Live(true, kB[0], live) == ui::RibbonPress::Main)
+                elementOverlay_.Delete();
+            if (Live(false, kB[1], live) == ui::RibbonPress::Main)
+                elementOverlay_.Flip();
+            if (Live(false, kB[2], live, elementOverlay_.CutArmed()) == ui::RibbonPress::Main)
+                elementOverlay_.ArmCut();
+            if (Live(false, kB[3], live) == ui::RibbonPress::Main)
+                elementOverlay_.Slice();
+            ui::EndRibbonRows();
+        });
+        static constexpr LevelCommand kParts[] = {
+            {"##p.detach", ui::Icon::Detach, "edit.mesh.tool.detach", "edit.mesh.tool.detach.tip", true},
+            {"##p.duplicate", ui::Icon::Copy, "edit.mesh.tool.duplicate", "edit.mesh.tool.duplicate.tip"},
+        };
+        static constexpr LevelCommand kParts2[] = {
+            {"##p.symmetrize", ui::Icon::Symmetrize, "edit.mesh.tool.symmetrize", "edit.mesh.tool.symmetrize.tip"},
+            {"##p.primitive", ui::Icon::Primitive, "edit.mesh.tool.primitive", nullptr, true},
+        };
+        ui::RibbonGroup(i18n::tr("ribbon.group.parts"), ui::Icon::Detach, [&] {
+            ui::BeginRibbonRows(2, 0.0f);
+            // Detach's three ways are its menu; its button is the first of
+            // them, as 3ds Max's is.
+            const ui::RibbonPress detach = Live(true, kParts[0], live);
+            const ui::PopupAnchor detachAnchor = ui::RibbonIconAnchor();
+            if (detach == ui::RibbonPress::Main)
+                elementOverlay_.Detach(edit::DetachTo::NewMesh);
+            if (detach == ui::RibbonPress::Menu)
+                ImGui::OpenPopup("##p.detachmenu");
+            ui::SetNextPopupUnder(detachAnchor);
+            if (ImGui::BeginPopup("##p.detachmenu")) {
+                if (ImGui::MenuItem(i18n::tr("edit.mesh.tool.detach.new")))
+                    elementOverlay_.Detach(edit::DetachTo::NewMesh);
+                if (ImGui::MenuItem(i18n::tr("edit.mesh.tool.detach.clone")))
+                    elementOverlay_.Detach(edit::DetachTo::Clone);
+                if (ImGui::MenuItem(i18n::tr("edit.mesh.tool.detach.element")))
+                    elementOverlay_.Detach(edit::DetachTo::Element);
+                ImGui::EndPopup();
+            }
+            if (Live(false, kParts[1], live) == ui::RibbonPress::Main)
+                elementOverlay_.Duplicate();
+            if (Live(true, kParts2[0], live) == ui::RibbonPress::Main)
+                elementOverlay_.Symmetrize();
+            BuildPrimitiveMenu(false, kParts2[1], live, &elementOverlay_, "##p.primitivemenu");
+            ui::EndRibbonRows();
+        });
+        static constexpr LevelCommand kTopo[] = {
+            {"##p.to_quads", ui::Icon::ToQuads, "edit.mesh.tool.to_quads", "edit.mesh.tool.to_quads.tip"},
+            {"##p.to_polygons", ui::Icon::ToPolygons, "edit.mesh.tool.to_polygons", "edit.mesh.tool.to_polygons.tip"},
+            {"##p.edit_triangulation", ui::Icon::Turn, "edit.mesh.tool.edit_triangulation",
+             "edit.mesh.tool.edit_triangulation.tip"},
+            {"##p.retriangulate", ui::Icon::Triangulate, "edit.mesh.tool.retriangulate",
+             "edit.mesh.tool.retriangulate.tip"},
+            {"##p.triangulate", ui::Icon::Triangulate, "edit.mesh.tool.triangulate", "edit.mesh.tool.triangulate.tip"},
+        };
+        ui::RibbonGroup(i18n::tr("ribbon.group.topology"), ui::Icon::ToQuads, [&] {
+            ui::BeginRibbonRows(2, 0.0f);
+            // To Quads, the first gesture client (§5.4), lit while its
+            // preview is up; To Polygons, Retriangulate and Triangulate are
+            // presses; Edit Triangulation is a click mode. Their parameters
+            // and counts are the panel's Topology section.
+            const edit::LiveGesture* open = session ? session->Live() : nullptr;
+            const bool joining = open && open->tool == edit::LiveTool::ToQuads;
+            if (Live(true, kTopo[0], live, joining) == ui::RibbonPress::Main)
+                elementOverlay_.ToQuads();
+            if (Live(false, kTopo[1], live) == ui::RibbonPress::Main)
+                elementOverlay_.ToPolygons();
+            if (Live(false, kTopo[2], live, elementOverlay_.EditTriangulationArmed()) == ui::RibbonPress::Main)
+                elementOverlay_.ArmEditTriangulation();
+            if (Live(true, kTopo[3], live) == ui::RibbonPress::Main)
+                elementOverlay_.Retriangulate();
+            if (Live(false, kTopo[4], live) == ui::RibbonPress::Main)
+                elementOverlay_.Triangulate();
+            ui::EndRibbonRows();
+        });
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -1073,9 +1773,6 @@ void Ribbon::BuildSkinGenerateGroup() {
         }
         if (Glyph(true, "##skin.paste", ui::Icon::Paste, "skin.tip.paste", picked && copied) == Press::Main)
             skinOverlay_.PasteWeights();
-        if (Glyph(false, "##skin.tolods", ui::Icon::ToLods, "skin.transfer.tolods.tip", session != nullptr) ==
-            Press::Main)
-            skinOverlay_.TransferToLods();
         if (Glyph(true, "##skin.pastenearest", ui::Icon::PasteNearest, "skin.tip.pastenearest", picked && copied) ==
             Press::Main)
             skinOverlay_.PasteNearestWeights();
@@ -1094,9 +1791,9 @@ void Ribbon::BuildSkinGenerateGroup() {
     });
 }
 
-/// The meshes Transfer reads, as Transfer ▾ has them set: every LOD 0 mesh
-/// outside the selection until the user changes it (§7.6), and again whenever
-/// the meshes or the document change.
+/// The meshes Transfer reads, as Transfer ▾ has them set: every mesh outside
+/// the selection until the user changes it (§7.6), and again whenever the
+/// meshes or the document change.
 std::vector<u32> Ribbon::TransferSources(const edit::EditSession& session) {
     const wem::Model& mdl = session.Document().models[session.ModelIndex()];
     if (transferFor_ != session.MeshNumbering() || transferSession_ != session.Serial() ||
@@ -1130,10 +1827,7 @@ void Ribbon::BuildSkinTransferMenu() {
         for (u32 mesh = 0; mesh < mdl.meshes.size() && mesh < transferSources_.size(); ++mesh) {
             ImGui::PushID(static_cast<i32>(mesh));
             bool on = transferSources_[mesh] != 0;
-            char label[160];
-            std::snprintf(label, sizeof(label), "%s  (LOD %u)", mdl.meshes[mesh].name.c_str(),
-                          mdl.meshes[mesh].lodLevel);
-            if (ImGui::Checkbox(label, &on))
+            if (ImGui::Checkbox(mdl.meshes[mesh].name.c_str(), &on))
                 transferSources_[mesh] = on ? 1 : 0;
             ImGui::PopID();
         }

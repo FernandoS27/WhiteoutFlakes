@@ -499,9 +499,9 @@ bool RenderService::SetMeshElementFlags(u32 actor, i32 geosetId, core::MeshEleme
         if (geo.geosetId != geosetId || !geo.overlaySource)
             continue;
         const auto& src = *geo.overlaySource;
-        const u32 count = static_cast<u32>(kind == core::MeshElementKind::Vertex
-                                               ? src.positions.size()
-                                               : src.indices.size() / 3);
+        const u32 count = static_cast<u32>(kind == core::MeshElementKind::Vertex ? src.positions.size()
+                                           : kind == core::MeshElementKind::Face ? src.indices.size() / 3
+                                                                                 : src.Edges().size());
         auto& overlay = a->render.overlay;
         if (core::SetMeshElementFlags(overlay.states[geosetId], kind, count, ids, mask, flags))
             overlay.Touch(geosetId);
@@ -517,22 +517,41 @@ void RenderService::ClearMeshElementFlags(u32 actor, u8 mask) {
     model::Actor* a = Scene().Actors().Find(actor);
     if (!a)
         return;
-    auto& overlay = a->render.overlay;
-    std::vector<i32> emptied;
-    for (auto& [id, states] : overlay.states) {
-        bool changed = false;
-        for (auto* v : {&states.vertices, &states.faces})
-            for (u8& s : *v) {
-                changed |= (s & mask) != 0;
-                s = static_cast<u8>(s & ~mask);
-            }
-        if (changed)
-            overlay.Touch(id);
-        if (states.Empty())
-            emptied.push_back(id);
+    a->render.overlay.Clear(mask);
+}
+
+void RenderService::SetGeosetElementDisplay(u32 actor,
+                                            std::span<const core::GeosetElementDisplay> display) {
+    model::Actor* a = Scene().Actors().Find(actor);
+    if (!a)
+        return;
+    a->render.overlay.SetDisplay(display);
+}
+
+void RenderService::SetGeosetFaceIds(u32 actor, i32 geosetId, std::span<const u32> triangleFaces) {
+    model::Actor* a = Scene().Actors().Find(actor);
+    if (!a)
+        return;
+    a->render.overlay.SetFaceIds(geosetId, triangleFaces);
+}
+
+void RenderService::SetMeshHover(u32 actor, i32 geosetId, core::MeshElementKind kind,
+                                 std::span<const u32> ids) {
+    model::Actor* a = Scene().Actors().Find(actor);
+    if (!a)
+        return;
+    a->render.overlay.SetHover(geosetId, kind, ids);
+}
+
+std::vector<core::MeshEdge> RenderService::GeosetOverlayEdges(u32 actor, i32 geosetId) const {
+    const model::Actor* a = const_cast<RenderService*>(this)->Scene().Actors().Find(actor);
+    if (!a)
+        return {};
+    for (const auto& geo : a->render.gpuGeosets) {
+        if (geo.geosetId == geosetId && geo.overlaySource)
+            return geo.overlaySource->Edges();
     }
-    for (const i32 id : emptied)
-        overlay.states.erase(id);
+    return {};
 }
 
 void RenderService::SetWeightView(u32 actor, const core::WeightView& view) {
@@ -736,6 +755,109 @@ bool RenderService::SetGeosetSkin(u32 actor, i32 geosetId,
     // The overlay's record holds the weights, so this geoset repacks — and
     // only this one (§4.5).
     rm.overlay.Touch(geosetId);
+    return true;
+}
+
+bool RenderService::SetGeosetGeometry(u32 actor, i32 geosetId, std::span<const Vector3f> positions,
+                                      std::span<const Vector3f> normals,
+                                      std::span<const Vector4f> tangents, std::span<const Vector2f> uvs,
+                                      std::span<const Vector2f> uvs1) {
+    model::Actor* a = Scene().Actors().Find(actor);
+    // A template's actors share every geoset buffer (C37): only an actor with
+    // none of its own -- Edit Mode's -- is rewritten.
+    if (!a || a->sourceTemplate)
+        return false;
+    model::RenderModel& rm = a->render;
+    model::GPUGeoset* geo = nullptr;
+    for (model::GPUGeoset& candidate : rm.gpuGeosets) {
+        if (candidate.geosetId == geosetId)
+            geo = &candidate;
+    }
+    if (!geo || geo->unskinnedVb == gfx::BufferHandle::Invalid || geo->vertexCount <= 0 ||
+        geo->deformActive)
+        return false;
+    // A baked geoset uploads verbatim, in a layout this would have to decode.
+    if (geo->baseStride != sizeof(Vertex) ||
+        geo->layoutId != core::VertexLayoutCache::kWc3Interleaved)
+        return false;
+    const usize count = static_cast<usize>(geo->vertexCount);
+    const bool tangentStream = geo->tangentVb != gfx::BufferHandle::Invalid;
+    const bool uv1Stream = geo->uv1Vb != gfx::BufferHandle::Invalid;
+    if (positions.size() != count || normals.size() != count || uvs.size() != count ||
+        (tangentStream && tangents.size() != count) || (uv1Stream && uvs1.size() != count))
+        return false;
+    auto* gfx = Pipeline().Gfx();
+    if (!gfx)
+        return false;
+
+    if (!geo->liveGeometry) {
+        const auto make = [&](u64 size) {
+            return gfx->CreateBuffer({
+                .size = size,
+                .usage = gfx::BufferUsage::Vertex | gfx::BufferUsage::CpuWritable,
+                .ringSlotsHint = 4,
+            });
+        };
+        const gfx::BufferHandle base = make(sizeof(Vertex) * count);
+        const gfx::BufferHandle tangent =
+            tangentStream ? make(sizeof(Vector4f) * count) : gfx::BufferHandle::Invalid;
+        const gfx::BufferHandle uv1 =
+            uv1Stream ? make(sizeof(Vector2f) * count) : gfx::BufferHandle::Invalid;
+        if (base == gfx::BufferHandle::Invalid ||
+            (tangentStream && tangent == gfx::BufferHandle::Invalid) ||
+            (uv1Stream && uv1 == gfx::BufferHandle::Invalid)) {
+            gfx->Destroy(base);
+            gfx->Destroy(tangent);
+            gfx->Destroy(uv1);
+            return false;
+        }
+        gfx->Destroy(geo->unskinnedVb);
+        geo->unskinnedVb = base;
+        if (tangentStream) {
+            gfx->Destroy(geo->tangentVb);
+            geo->tangentVb = tangent;
+        }
+        if (uv1Stream) {
+            gfx->Destroy(geo->uv1Vb);
+            geo->uv1Vb = uv1;
+        }
+        // The overlay's source is shared const: this actor takes its own copy,
+        // edges and all, and rewrites its positions from here on.
+        if (geo->overlaySource) {
+            geo->liveOverlay = std::make_shared<model::MeshOverlaySource>(*geo->overlaySource);
+            geo->overlaySource = geo->liveOverlay;
+        }
+        geo->liveGeometry = true;
+    }
+
+    if (void* mapped = gfx->MapBuffer(geo->unskinnedVb)) {
+        Vertex* records = static_cast<Vertex*>(mapped);
+        for (usize i = 0; i < count; ++i) {
+            records[i].position = positions[i];
+            records[i].normal = normals[i];
+            records[i].color = {1.0f, 1.0f, 1.0f, 1.0f};
+            records[i].uv = uvs[i];
+        }
+        gfx->UnmapBuffer(geo->unskinnedVb);
+    } else {
+        return false;
+    }
+    if (tangentStream) {
+        if (void* mapped = gfx->MapBuffer(geo->tangentVb)) {
+            std::memcpy(mapped, tangents.data(), sizeof(Vector4f) * count);
+            gfx->UnmapBuffer(geo->tangentVb);
+        }
+    }
+    if (uv1Stream) {
+        if (void* mapped = gfx->MapBuffer(geo->uv1Vb)) {
+            std::memcpy(mapped, uvs1.data(), sizeof(Vector2f) * count);
+            gfx->UnmapBuffer(geo->uv1Vb);
+        }
+    }
+    if (geo->liveOverlay) {
+        geo->liveOverlay->positions.assign(positions.begin(), positions.end());
+        rm.overlay.Touch(geosetId);
+    }
     return true;
 }
 

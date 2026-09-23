@@ -1,5 +1,7 @@
 #include "export/mdx_save.h"
 
+#include "export/lod_simplify.h"
+
 #include "export/export_common.h"
 #include "export/texture_codec.h"
 #include "export/texture_io.h"
@@ -187,13 +189,19 @@ bool SaveModelAsMdx(renderer::RenderService& service, model::Actor* focus, const
 bool SaveDocumentAsMdx(renderer::RenderService* service, const wem::Document& document,
                        wem::ProfileId profile, const std::string& outPath,
                        whiteout::mdx::MdlFormat dialect, bool exportTextures,
-                       const std::string& formatExt) {
+                       const std::string& formatExt, u32 skinProfile,
+                       std::optional<bool> generateLods) {
     io::MdxExportOptions options;
     options.profile = profile;
-    // Every level the document holds, unlike a conversion out of another game:
-    // the ladder in a Reforged file is that file's own, and Save As writes back
-    // what was opened rather than the one rung a foreign model is cut to.
-    options.baseLodOnly = false;
+    options.skinProfile = skinProfile;
+    // The ladder (EDIT_MODE_MODELLING_DESIGN.md §8.3): the model's own
+    // setting, with `--save-mdx-lods` turning generation on or off over it.
+    options.simplifyLod = MakeLodSimplifier();
+    if (generateLods && !document.models.empty()) {
+        wem::LodExport lods = document.models.front().lodExport;
+        lods.generate = *generateLods;
+        options.lodExport = lods;
+    }
 
     io::MdxExportResult converted = io::ConvertWemToMdx(document, options);
     if (!converted.diagnostics.empty())
@@ -207,6 +215,8 @@ bool SaveDocumentAsMdx(renderer::RenderService* service, const wem::Document& do
     }
     std::printf("[viewer] Save As: %s, MDX v%u\n", wem::Profile(profile).displayName,
                 converted.model->version);
+    if (!converted.lods.line.empty())
+        std::printf("[viewer] Save As: levels of detail: %s\n", converted.lods.line.c_str());
     return WriteMdxModel(service, std::move(*converted.model), outPath, dialect, exportTextures,
                          formatExt);
 }

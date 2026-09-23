@@ -57,6 +57,7 @@ ViewerUI::ViewerUI(ViewerApp& app)
       curveEditor_(ctx_, keyProperties_),
       menuBar_(ctx_, openDialog_, exportDialogs_, exportWindow_, settings_, animationManager_, curveEditor_),
       meshOverlay_(ctx_),
+      elementOverlay_(ctx_),
       skinOverlay_(ctx_),
       viewportMenu_(ctx_, meshOverlay_, skinOverlay_),
       nodeOverlay_(ctx_),
@@ -64,15 +65,16 @@ ViewerUI::ViewerUI(ViewerApp& app)
       nodeList_(ctx_),
       nodeWheel_(ctx_, nodeOverlay_, nodeList_, animationTimeline_),
       skinWheel_(ctx_, skinOverlay_),
+      meshWheel_(ctx_, elementOverlay_, meshOverlay_, meshPanel_),
       createKey_(ctx_, nodeOverlay_),
       materialPanel_(ctx_),
       animationPanel_(ctx_, keyProperties_, curveEditor_),
       animationTimeline_(ctx_, animationManager_, keyProperties_),
-      meshPanel_(ctx_, meshOverlay_, curveEditor_), skinPanel_(ctx_, skinOverlay_),
+      meshPanel_(ctx_, meshOverlay_, elementOverlay_, curveEditor_), skinPanel_(ctx_, skinOverlay_),
       poseStrip_(ctx_, skinOverlay_), profilePanel_(ctx_),
       ribbon_(ctx_, menuBar_, animationWindow_, openDialog_, exportDialogs_, exportWindow_, settings_,
               nodeOverlay_, nodeList_, materialPanel_, animationManager_, curveEditor_, meshPanel_,
-              meshOverlay_, skinOverlay_, profilePanel_) {
+              meshOverlay_, elementOverlay_, skinOverlay_, profilePanel_) {
     // NFD's init / quit can be reference-counted; once, at first UI
     // construction, matches its single-process expectations.
     NFD::Init();
@@ -136,6 +138,13 @@ void ViewerUI::BuildFrame() {
     // After the node overlay, which clears the scene overlay whatever the
     // workspace: the mesh overlay writes renderer marks, not scene lines.
     meshOverlay_.Build();
+    // And after it: at an element level the mesh overlay stands down and this
+    // one takes the view, writing element states and the cage.
+    elementOverlay_.Build();
+    // Last in the Mesh workspace's right-button queue, for the node wheel's
+    // reason: it reads the element overlay's own claims on the button -- an open
+    // preview, an armed click mode -- this frame rather than a frame late.
+    meshWheel_.Build();
     // And after it, for the same reason: the skin overlay writes element states
     // and the weight view (EDIT_MODE_SKIN_DESIGN.md §2.6).
     skinOverlay_.Build();
@@ -174,6 +183,82 @@ void ViewerUI::HoldIsolateFocus(edit::EditSession& session, const DocumentState&
     }
 }
 
+// The modelling tools' keys (EDIT_MODE_MODELLING_DESIGN.md §5.2): Blender's
+// letters, because that is where a modeller's hands come from, except where this
+// viewer has already spent the letter and except Alt.
+//
+//  - W, E and R are 3ds Max's Move, Rotate and Scale here, where Blender has
+//    G, R and S, so Blender's E for Extrude is Shift+E and its M for Merge
+//    keeps the bare key;
+//  - Alt belongs to the orbit camera -- `HandleShortcuts` returns on it -- so
+//    Blender's Alt+J (Tris to Quads) is Q and its Alt+N (flip) is Shift+N;
+//  - Bridge has no Blender letter of its own (it lives in the Ctrl+E menu), and
+//    takes Shift+B beside Chamfer's Ctrl+B.
+//
+// None of them asks a question: each either opens a preview Esc cancels or
+// writes one journal entry Ctrl+Z takes back. That is what §5.2's older rule --
+// "a key that opens a question is a key pressed by accident" -- guarded, and it
+// still holds. A key at a level that has no such tool does nothing at all,
+// rather than acting at another level (the wheel's rule for a sector that
+// cannot fire, EDIT_MODE_WHEEL_PLAN.md §6).
+bool ViewerUI::HandleMeshToolKeys(edit::EditSession& session, const ImGuiIO& io) {
+    using L = edit::MeshLevel;
+    // Preview level draws meshes that are not the document's (§8.3), as the
+    // level keys are also guarded.
+    if (ctx_.app.Edit().LodPreviewing())
+        return false;
+    constexpr auto bit = [](L level) { return static_cast<u8>(1u << static_cast<u8>(level)); };
+    const u8 kMesh = bit(L::Mesh);
+    const u8 kVertex = bit(L::Vertex);
+    const u8 kEdge = bit(L::Edge);
+    const u8 kBorder = bit(L::Border);
+    const u8 kPolygon = bit(L::Polygon);
+    struct ToolKey {
+        ImGuiKey key;
+        bool shift;
+        u8 levels;
+        void (ElementOverlay::*run)();
+    };
+    const ToolKey kKeys[] = {
+        // Blender's letter, unchanged.
+        {ImGuiKey_I, false, kPolygon, &ElementOverlay::Inset},
+        {ImGuiKey_K, false, static_cast<u8>(kVertex | kEdge | kPolygon), &ElementOverlay::ArmCut},
+        {ImGuiKey_J, false, static_cast<u8>(kVertex | kEdge), &ElementOverlay::Connect},
+        {ImGuiKey_M, false, static_cast<u8>(kVertex | kBorder), &ElementOverlay::Weld},
+        // F makes a face out of what is selected, which is Cap on a border loop
+        // and Create Polygon on loose border vertices.
+        {ImGuiKey_F, false, kBorder, &ElementOverlay::Cap},
+        {ImGuiKey_F, false, kVertex, &ElementOverlay::CreatePolygon},
+        // X deletes what the level is, as Blender's does: the ring closed at
+        // the Vertex and Edge levels, the hole left at the Polygon level.
+        // Backspace and Del, 3ds Max's, keep doing the same.
+        {ImGuiKey_X, false, static_cast<u8>(kVertex | kEdge), &ElementOverlay::Remove},
+        {ImGuiKey_X, false, kPolygon, &ElementOverlay::Delete},
+        {ImGuiKey_P, false, kPolygon, &ElementOverlay::DetachToNewMesh},
+        // Blender's letter under Shift, because the bare key is a gizmo's.
+        {ImGuiKey_E, true, static_cast<u8>(kPolygon | kBorder), &ElementOverlay::Extrude},
+        {ImGuiKey_D, true, kPolygon, &ElementOverlay::Duplicate},
+        {ImGuiKey_M, true, static_cast<u8>(kVertex | kBorder), &ElementOverlay::ArmTargetWeld},
+        // Blender's under Alt, which orbits here.
+        {ImGuiKey_N, true, kPolygon, &ElementOverlay::Flip},
+        {ImGuiKey_Q, false, static_cast<u8>(kMesh | kPolygon), &ElementOverlay::ToQuads},
+        // No letter of its own in Blender. Border only: the ribbon offers
+        // Bridge at the Polygon level too, but that form is not built
+        // (`RunBridge`), and a key that only ever refuses is worse than no key.
+        {ImGuiKey_B, true, kBorder, &ElementOverlay::Bridge},
+    };
+    const u8 level = bit(session.Level());
+    for (const ToolKey& k : kKeys) {
+        if (k.shift != io.KeyShift || (k.levels & level) == 0)
+            continue;
+        if (ImGui::IsKeyPressed(k.key, false)) {
+            (elementOverlay_.*k.run)();
+            return true;
+        }
+    }
+    return false;
+}
+
 void ViewerUI::HandleShortcuts() {
     edit::EditSession* session = ctx_.app.Edit().Session();
     if (!session)
@@ -209,6 +294,9 @@ void ViewerUI::HandleShortcuts() {
             animationTimeline_.EraseSelectedKeys();
         else if (editing && state.workspace == Workspace::Profiles)
             ctx_.app.Edit().RemoveProfile(profilePanel_.Selected(*session));
+        else if (editing && state.workspace == Workspace::Mesh &&
+                 session->Level() == edit::MeshLevel::Polygon)
+            elementOverlay_.Delete(); // the selected polygons, leaving a hole (§3.7)
         return;
     }
     if (curves && !io.KeyShift) {
@@ -339,6 +427,62 @@ void ViewerUI::HandleShortcuts() {
     // the guard's above — and Z frames the selection, 3ds Max's Zoom Extents
     // Selected. They edit the view's hidden set and the camera, not the model.
     const bool meshes = editing && state.workspace == Workspace::Mesh;
+    // At a level (EDIT_MODE_MODELLING_DESIGN.md §5.2, §5.4): W, E and R pick
+    // the gizmo, Enter applies a tool's preview, and Esc ends a click mode or
+    // cancels a drag or a preview.
+    if (meshes && session->Level() != edit::MeshLevel::Mesh && !io.KeyCtrl && !io.KeyShift) {
+        edit::TransformOptions& gizmo = session->Gizmo();
+        if (ImGui::IsKeyPressed(ImGuiKey_W, false)) {
+            gizmo.tool = edit::TransformTool::Move;
+            return;
+        }
+        if (ImGui::IsKeyPressed(ImGuiKey_E, false)) {
+            gizmo.tool = edit::TransformTool::Rotate;
+            return;
+        }
+        if (ImGui::IsKeyPressed(ImGuiKey_R, false)) {
+            gizmo.tool = edit::TransformTool::Scale;
+            return;
+        }
+        if (session->HasLive() &&
+            (ImGui::IsKeyPressed(ImGuiKey_Enter, false) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false))) {
+            elementOverlay_.ApplyGesture();
+            return;
+        }
+        if (ImGui::IsKeyPressed(ImGuiKey_Escape, false) && elementOverlay_.Escape())
+            return;
+        // Backspace is Remove, 3ds Max's key for it, at the two levels that
+        // have one (§3.7); Clean vertices is the panel's.
+        if (ImGui::IsKeyPressed(ImGuiKey_Backspace, false) &&
+            (session->Level() == edit::MeshLevel::Vertex || session->Level() == edit::MeshLevel::Edge)) {
+            elementOverlay_.Remove();
+            return;
+        }
+    }
+    // The tools' own letters, at every level including Mesh (Q is To Quads
+    // there). After the gizmo and the preview keys above, which are the ones a
+    // hand reaches for mid-tool.
+    if (meshes && !io.KeyCtrl && HandleMeshToolKeys(*session, io))
+        return;
+    // Ctrl+Enter applies a preview and starts the same tool again on its
+    // output: 3ds Max's caddy "+" (§5.2).
+    if (meshes && session->HasLive() && io.KeyCtrl && !io.KeyShift &&
+        (ImGui::IsKeyPressed(ImGuiKey_Enter, false) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false))) {
+        elementOverlay_.ApplyAndRepeat();
+        return;
+    }
+    // The Mesh level's Topology section opens a preview too (§5.5): Enter and
+    // Esc are its Apply and Cancel there as well.
+    if (meshes && session->Level() == edit::MeshLevel::Mesh && session->HasLive() && !io.KeyCtrl && !io.KeyShift) {
+        if (ImGui::IsKeyPressed(ImGuiKey_Enter, false) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false)) {
+            elementOverlay_.ApplyGesture();
+            return;
+        }
+        if (ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
+            elementOverlay_.CancelGesture();
+            return;
+        }
+    }
     if (meshes && !io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_H, false)) {
         if (io.KeyShift)
             meshOverlay_.IsolateSelected();
@@ -347,8 +491,34 @@ void ViewerUI::HandleShortcuts() {
         return;
     }
     if (meshes && !io.KeyCtrl && !io.KeyShift && ImGui::IsKeyPressed(ImGuiKey_Z, false)) {
-        meshOverlay_.FrameSelection();
+        // At a level, the selected elements; else, or with none, the meshes
+        // (EDIT_MODE_MODELLING_DESIGN.md §5.2).
+        if (!elementOverlay_.FrameSelection())
+            meshOverlay_.FrameSelection();
         return;
+    }
+    // The levels (EDIT_MODE_MODELLING_DESIGN.md §4.1): 1-4 are Vertex, Edge,
+    // Border and Polygon, 3ds Max's sub-object keys, and the active level's
+    // number again, or 5, goes back to Mesh. Skin's 1-4 are its pick modes;
+    // each workspace's tooltips say which.
+    // Not while Preview level draws meshes that are not the document's (§8.3).
+    if (meshes && !io.KeyCtrl && !io.KeyShift && !ctx_.app.Edit().LodPreviewing()) {
+        constexpr std::pair<ImGuiKey, edit::MeshLevel> kLevelKeys[] = {
+            {ImGuiKey_1, edit::MeshLevel::Vertex},
+            {ImGuiKey_2, edit::MeshLevel::Edge},
+            {ImGuiKey_3, edit::MeshLevel::Border},
+            {ImGuiKey_4, edit::MeshLevel::Polygon},
+        };
+        for (const auto& [key, level] : kLevelKeys) {
+            if (ImGui::IsKeyPressed(key, false)) {
+                session->SetLevel(session->Level() == level ? edit::MeshLevel::Mesh : level);
+                return;
+            }
+        }
+        if (ImGui::IsKeyPressed(ImGuiKey_5, false)) {
+            session->SetLevel(edit::MeshLevel::Mesh);
+            return;
+        }
     }
     // The Skin workspace's share of the same letters, over its own selection
     // and the same hidden set (EDIT_MODE_SKIN_DESIGN.md §2.4), plus I, the
@@ -498,9 +668,35 @@ void ViewerUI::HandleShortcuts() {
         edit::UnhideAll(session->View());
         return;
     }
+    // At an element level: All, None, Invert, Grow and Shrink, the keys Skin's
+    // selection has (EDIT_MODE_MODELLING_DESIGN.md §5.2).
+    if (meshes && session->Level() != edit::MeshLevel::Mesh && !io.KeyShift) {
+        constexpr std::pair<ImGuiKey, edit::ElementCommand> kSelectKeys[] = {
+            {ImGuiKey_A, edit::ElementCommand::All},        {ImGuiKey_D, edit::ElementCommand::None},
+            {ImGuiKey_I, edit::ElementCommand::Invert},     {ImGuiKey_PageUp, edit::ElementCommand::Grow},
+            {ImGuiKey_PageDown, edit::ElementCommand::Shrink},
+        };
+        for (const auto& [key, command] : kSelectKeys) {
+            if (ImGui::IsKeyPressed(key, false)) {
+                elementOverlay_.Run(command);
+                return;
+            }
+        }
+    }
     if (meshes && !io.KeyShift && ImGui::IsKeyPressed(ImGuiKey_H, false)) {
         meshOverlay_.ShowAll();
         return;
+    }
+    // Chamfer and Loop Cut keep Blender's own Ctrl+B and Ctrl+R (§5.2).
+    if (meshes && !io.KeyShift && !ctx_.app.Edit().LodPreviewing()) {
+        if (session->Level() == edit::MeshLevel::Edge && ImGui::IsKeyPressed(ImGuiKey_B, false)) {
+            elementOverlay_.Chamfer();
+            return;
+        }
+        if (session->Level() == edit::MeshLevel::Edge && ImGui::IsKeyPressed(ImGuiKey_R, false)) {
+            elementOverlay_.ArmLoopCut();
+            return;
+        }
     }
     if (skinning && !io.KeyShift) {
         if (ImGui::IsKeyPressed(ImGuiKey_H, false)) {
@@ -566,11 +762,15 @@ void ViewerUI::BuildIconSheet() {
     const f32 cellW = std::floor(fh * 5.5f);
     const f32 cellH = std::floor(fh * 2.0f + ImGui::GetTextLineHeight() + 3.0f);
     const i32 columns = std::max(1, static_cast<i32>((vp->Size.x - 16.0f) / cellW));
+    const i32 rows = std::max(1, static_cast<i32>((vp->Size.y - 16.0f) / cellH));
+    // `icons-2` starts where the first page ran out of rows.
+    const i32 first = iconSheetPage_ * rows * columns;
     const ImU32 ink = ImGui::GetColorU32(ImGuiCol_Text);
-    for (i32 i = 0; i < ui::IconCount(); ++i) {
+    for (i32 i = first; i < ui::IconCount() && i < first + rows * columns; ++i) {
         const ui::Icon icon = static_cast<ui::Icon>(i);
-        const ImVec2 at(vp->Pos.x + 8.0f + static_cast<f32>(i % columns) * cellW,
-                        vp->Pos.y + 8.0f + static_cast<f32>(i / columns) * cellH);
+        const i32 cell = i - first;
+        const ImVec2 at(vp->Pos.x + 8.0f + static_cast<f32>(cell % columns) * cellW,
+                        vp->Pos.y + 8.0f + static_cast<f32>(cell / columns) * cellH);
         dl->AddRectFilled(at, ImVec2(at.x + fh, at.y + fh), ImGui::GetColorU32(ImGuiCol_MenuBarBg));
         ui::DrawIcon(dl, icon, ImVec2(std::floor(at.x + fh * 0.5f), std::floor(at.y + fh * 0.5f)),
                      std::floor(fh * 0.95f), ink);
@@ -725,8 +925,9 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
     };
 
     ViewerApp& app = ctx_.app;
-    if (panel == "icons") {
+    if (panel == "icons" || panel == "icons-2") {
         iconSheet_ = true;
+        iconSheetPage_ = panel == "icons" ? 0 : 1;
         return true;
     }
     if (panel == "main")
@@ -1092,7 +1293,15 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
         return true;
     }
     if (panel == "edit-mesh" || panel == "edit-mesh-hd" || panel == "edit-mesh-wire" ||
-        panel == "edit-mesh-multi" || panel == "edit-mesh-hidden" || panel == "edit-mesh-merge")
+        panel == "edit-mesh-multi" || panel == "edit-mesh-hidden" || panel == "edit-mesh-merge" ||
+        panel == "edit-mesh-lods" || panel == "edit-mesh-vertex" || panel == "edit-mesh-edge" ||
+        panel == "edit-mesh-border" || panel == "edit-mesh-polygon" || panel == "edit-mesh-move" ||
+        panel == "edit-mesh-moved" || panel == "edit-mesh-weld" || panel == "edit-mesh-toquads" ||
+        panel == "edit-mesh-quads" || panel == "edit-mesh-lods-preview" ||
+        panel == "edit-mesh-extrude" || panel == "edit-mesh-chamfer" ||
+        panel == "edit-mesh-wheel" || panel == "edit-mesh-wheel-level" ||
+        panel == "edit-mesh-wheel-select" || panel == "edit-mesh-wheel-planar" ||
+        panel == "edit-mesh-create")
         return OpenMeshForShot(panel);
     // The Skin workspace (EDIT_MODE_SKIN_DESIGN.md §17, S8).
     if (panel.rfind("edit-skin", 0) == 0)
@@ -1368,14 +1577,11 @@ bool ViewerUI::OpenMeshForShot(std::string_view panel) {
         return false;
     const u32 model = session->ModelIndex();
     const wem::Model& source = session->Document().models[model];
-    // The meshes of the level of detail the view shows, and of those the ones
-    // it draws at rest, biggest first.
+    // Every mesh (a document holds LOD 0 alone), and of those the ones the view
+    // draws at rest, biggest first.
     std::vector<u32> shown;
     std::vector<u32> drawn;
     for (u32 m = 0; m < source.meshes.size(); ++m) {
-        const u32 lod = source.meshes[m].lodLevel;
-        if (lod != 0 && lod != 0xFFFFFFFFu)
-            continue;
         shown.push_back(m);
         if (edit::MeshDrawnAtRest(source, m, session->Profile()))
             drawn.push_back(m);
@@ -1422,6 +1628,110 @@ bool ViewerUI::OpenMeshForShot(std::string_view panel) {
         if (three.size() < 3)
             return false;
         meshPanel_.SelectForShot(three);
+        return true;
+    }
+    // The panel's Create tab (§3.16): the five primitives and the shape they
+    // are made with, at the Mesh level, where Create makes a new mesh.
+    if (panel == "edit-mesh-create") {
+        session->SetLevel(edit::MeshLevel::Mesh);
+        meshPanel_.OpenCreateForShot();
+        return true;
+    }
+    // The element levels (EDIT_MODE_MODELLING_PLAN.md MV0, MV1): the level's
+    // chrome, every drawn mesh offered, and a loop selected once the views
+    // are up.
+    constexpr std::pair<std::string_view, edit::MeshLevel> kLevelShots[] = {
+        {"edit-mesh-vertex", edit::MeshLevel::Vertex},
+        {"edit-mesh-edge", edit::MeshLevel::Edge},
+        {"edit-mesh-border", edit::MeshLevel::Border},
+        {"edit-mesh-polygon", edit::MeshLevel::Polygon},
+    };
+    for (const auto& [name, level] : kLevelShots) {
+        if (panel == name) {
+            session->SetLevel(level);
+            picks.Clear();
+            elementOverlay_.SelectLoopForShot();
+            return true;
+        }
+    }
+    // The Mesh wheel (§5.7): the Polygon ring with a loop selected, and the
+    // three second rings worth looking at. Away from the middle, where the
+    // gizmo is (reference_ui_shot_pointer_gizmo).
+    constexpr std::pair<std::string_view, edit::MeshSubmenu> kWheelShots[] = {
+        {"edit-mesh-wheel", edit::MeshSubmenu::None},
+        {"edit-mesh-wheel-level", edit::MeshSubmenu::Level},
+        {"edit-mesh-wheel-select", edit::MeshSubmenu::Select},
+        {"edit-mesh-wheel-planar", edit::MeshSubmenu::Planar},
+    };
+    for (const auto& [name, submenu] : kWheelShots) {
+        if (panel == name) {
+            session->SetLevel(edit::MeshLevel::Polygon);
+            picks.Clear();
+            elementOverlay_.SelectLoopForShot();
+            meshWheel_.HoldOpenForShot(submenu, ImVec2(420.0f, 300.0f));
+            return true;
+        }
+    }
+    // The element levels' tools (MV2), driven as a drag would drive them: a
+    // patch moved and left open (its live write on screen), the same move
+    // journalled (the rebuild on screen), a point snapped onto its neighbour
+    // with Weld on Snap, and To Quads' preview over the body.
+    if (panel == "edit-mesh-move" || panel == "edit-mesh-moved" || panel == "edit-mesh-weld") {
+        const bool weld = panel == "edit-mesh-weld";
+        session->SetLevel(weld ? edit::MeshLevel::Vertex : edit::MeshLevel::Vertex);
+        picks.Clear();
+        elementOverlay_.SelectLoopForShot();
+        elementOverlay_.MoveForShot(Vector3f{0.0f, 0.0f, 12.0f}, panel != "edit-mesh-move", weld);
+        return true;
+    }
+    if (panel == "edit-mesh-chamfer") {
+        // The loop's edges cut into strips, the preview open (MV6).
+        session->SetLevel(edit::MeshLevel::Edge);
+        picks.Clear();
+        picks.Set(drawn.front());
+        elementOverlay_.SelectLoopForShot();
+        elementOverlay_.ChamferForShot(2.0f);
+        return true;
+    }
+    if (panel == "edit-mesh-extrude") {
+        // A band of the body lifted, the preview open at half its height (MV5).
+        session->SetLevel(edit::MeshLevel::Edge);
+        picks.Clear();
+        picks.Set(drawn.front());
+        elementOverlay_.SelectLoopForShot();
+        elementOverlay_.ExtrudeForShot(8.0f);
+        return true;
+    }
+    if (panel == "edit-mesh-toquads" || panel == "edit-mesh-quads") {
+        // The preview, and the same join applied: the cage of quads (MV3).
+        session->SetLevel(edit::MeshLevel::Polygon);
+        picks.Clear();
+        picks.Set(drawn.front());
+        elementOverlay_.SelectLoopForShot();
+        elementOverlay_.ToQuadsForShot(panel == "edit-mesh-quads");
+        return true;
+    }
+    if (panel == "edit-mesh-lods-preview") {
+        // The same section with Preview level on (§8.3): the actor is the
+        // ladder's level 2, and the element levels are off.
+        wem::LodExport lods = source.lodExport;
+        lods.generate = true;
+        session->Commit(edit::SetLodExport(session->Document(), model, lods));
+        std::vector<u32> biggest(drawn.begin(), drawn.begin() + std::min<usize>(drawn.size(), 3));
+        meshPanel_.SelectForShot(biggest);
+        meshPanel_.OpenLodsForShot();
+        app.Edit().SetLodPreview(2);
+        return true;
+    }
+    if (panel == "edit-mesh-lods") {
+        // EDIT_MODE_MODELLING_PLAN.md MX2: generation on, the three biggest
+        // drawn meshes selected, and the section open with its counts.
+        wem::LodExport lods = source.lodExport;
+        lods.generate = true;
+        session->Commit(edit::SetLodExport(session->Document(), model, lods));
+        std::vector<u32> biggest(drawn.begin(), drawn.begin() + std::min<usize>(drawn.size(), 3));
+        meshPanel_.SelectForShot(biggest);
+        meshPanel_.OpenLodsForShot();
         return true;
     }
     if (panel == "edit-mesh-merge") {

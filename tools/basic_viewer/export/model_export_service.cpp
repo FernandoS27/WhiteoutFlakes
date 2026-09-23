@@ -28,6 +28,7 @@
 #include "export/m3_save.h"
 #endif
 
+#include <array>
 #include <cstdarg>
 #include <cstdio>
 
@@ -132,6 +133,63 @@ void LogOutcome(std::string_view operation, const ExportOutcome& outcome) {
 ModelExportService::ModelExportService(renderer::RenderService& service, DocumentManager& documents,
                                        PlaybackController& playback)
     : service_(service), documents_(documents), playback_(playback) {}
+
+std::vector<u32> ModelExportService::SkinProfileTriangles() const {
+    std::vector<u32> out;
+    if (const wem::Document* held = HeldDocument()) {
+        if (held->models.empty())
+            return out;
+        for (const wem::Mesh& mesh : held->models.front().meshes) {
+            const i64 profile =
+                mesh.sections.empty() ? -1 : mesh.sections[0].native.value("m2SkinProfile", -1);
+            if (profile < 0)
+                continue;
+            if (out.size() <= static_cast<std::size_t>(profile))
+                out.resize(static_cast<std::size_t>(profile) + 1, 0);
+            for (const u32 corners : mesh.faceSet().faceValence)
+                out[static_cast<std::size_t>(profile)] += corners > 2 ? corners - 2 : 0;
+        }
+        return out;
+    }
+#if WDX_ENABLE_M2
+    // From a Preview there is no document yet: the counts come from the file.
+    const model::Actor* actor = playback_.FocusActor();
+    if (IsM2Source(actor)) {
+        const auto* m2 = dynamic_cast<const io::M2ModelAdapter*>(actor->animation.Source().get());
+        for (const whiteout::m2::SkinProfile& skin : m2->SourceModel().skinProfiles)
+            out.push_back(static_cast<u32>(skin.indices.size() / 3));
+    }
+#endif
+    return out;
+}
+
+wem::LodExport ModelExportService::SourceLodExport() const {
+    if (const wem::Document* held = HeldDocument())
+        return held->models.empty() ? wem::LodExport{} : held->models.front().lodExport;
+    wem::LodExport lods;
+    // From a Preview there is no document yet: what the import will record,
+    // from the file (`DropLevelsOfDetail`: triangles per level over LOD 0's).
+    const model::Actor* actor = playback_.FocusActor();
+    const auto* mdx = actor ? dynamic_cast<const io::MdxModelAdapter*>(actor->animation.Source().get())
+                            : nullptr;
+    if (!mdx)
+        return lods;
+    std::array<u64, 4> triangles{};
+    usize levels = 0;
+    const auto& geosets = mdx->SourceModel().geosets;
+    for (const auto& geoset : geosets) {
+        if (geoset.lod < triangles.size())
+            triangles[geoset.lod] += geoset.faces.size() / 3;
+        levels += geoset.lod != 0 && geoset.lod != wem::kAllLods ? 1u : 0u;
+    }
+    if (levels == 0 || levels == geosets.size())
+        return lods;
+    lods.sourceHadLevels = true;
+    for (u32 level = 1; level < triangles.size(); ++level)
+        if (triangles[0] != 0 && triangles[level] != 0)
+            lods.ratios[level - 1] = static_cast<f32>(triangles[level]) / static_cast<f32>(triangles[0]);
+    return lods;
+}
 
 ExportSubject ModelExportService::SubjectFor(renderer::model::IModelSource& source,
                                              const std::filesystem::path& outPath) const {
@@ -275,6 +333,8 @@ ExportOutcome ModelExportService::ExportMdx(const std::filesystem::path& outPath
         outcome.summary.push_back(Format("Textures: %d exported, %d skipped, %d failed, %d unused",
                                          report.textures.exported, report.textures.skipped, report.textures.failed,
                                          report.textures.unused));
+    if (!report.lods.empty())
+        outcome.summary.push_back(Format("Levels of detail: %s", report.lods.c_str()));
     return outcome;
 }
 
@@ -359,7 +419,8 @@ ExportOutcome ModelExportService::ExportGltf(const std::filesystem::path& outPat
 }
 
 bool ModelExportService::SaveAsMdx(const std::string& outPath, bool hiveDialect, bool exportTextures,
-                                   const std::string& textureFormat) {
+                                   const std::string& textureFormat, u32 skinProfile,
+                                   std::optional<bool> generateLods) {
     const auto dialect = hiveDialect ? whiteout::mdx::MdlFormat::Hiveworkshop : whiteout::mdx::MdlFormat::WarcraftIII;
     const DocumentState& state = documents_.ActiveState();
 
@@ -377,12 +438,13 @@ bool ModelExportService::SaveAsMdx(const std::string& outPath, bool hiveDialect,
     if (const edit::EditSession* session = state.edit.get()) {
         if (session->DrawnProfile() == session->Profile())
             return SaveDocumentAsMdx(&service_, session->Document(), session->Profile(), outPath,
-                                     dialect, exportTextures, textureFormat);
+                                     dialect, exportTextures, textureFormat, skinProfile,
+                                     generateLods);
         wem::Document drawn = session->Document();
         if (!edit::StageDrawnSet(drawn, session->Profile()))
             return false;
         return SaveDocumentAsMdx(&service_, drawn, session->DrawnProfile(), outPath, dialect,
-                                 exportTextures, textureFormat);
+                                 exportTextures, textureFormat, skinProfile, generateLods);
     }
     // 2. The interchange document a `.wem` / `.gltf` tab was opened from, as
     //    the profile it was opened AS — the same pair the picker settled and
@@ -390,7 +452,7 @@ bool ModelExportService::SaveAsMdx(const std::string& outPath, bool hiveDialect,
     if (state.interchangeDocument && io::MdxVersionForWemProfile(state.interchangeProfile) != 0)
         return SaveDocumentAsMdx(&service_, state.interchangeDocument->document,
                                  state.interchangeProfile, outPath, dialect, exportTextures,
-                                 textureFormat);
+                                 textureFormat, skinProfile, generateLods);
     // 3. A parsed `.mdx` / `.mdl`, re-serialised as it stands.
     return SaveModelAsMdx(service_, playback_.FocusActor(), state.modelPath, outPath, dialect,
                           exportTextures, textureFormat);

@@ -253,7 +253,10 @@ void ViewportMenu::BuildItems() {
         BuildDebugViews();
         ImGui::EndMenu();
     }
-    if (ImGui::BeginMenu(i18n::tr("menu.debug.lod"))) {
+    // An edited model has no ladder to pick from: the document holds LOD 0
+    // alone (EDIT_MODE_MODELLING_DESIGN.md §8), and its export makes the rest.
+    // Preview of a parsed file keeps the menu.
+    if (!ctx_.app.Documents().ActiveState().edit && ImGui::BeginMenu(i18n::tr("menu.debug.lod"))) {
         BuildLod();
         ImGui::EndMenu();
     }
@@ -562,7 +565,7 @@ void ViewportMenu::BuildGeosets() {
 
     for (const renderer::model::GPUGeoset& geo : actor->render.gpuGeosets) {
         char text[96];
-        if (actor->render.hasLods && geo.lod != 0xFFFFFFFFu)
+        if (actor->render.hasLods && geo.lod != renderer::kGeosetAllLods)
             std::snprintf(text, sizeof(text), i18n::tr("viewport.geosets.item_lod"), geo.geosetId,
                           static_cast<i32>(geo.lod));
         else

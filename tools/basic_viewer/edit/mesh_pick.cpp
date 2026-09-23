@@ -2,6 +2,7 @@
 
 #include <whiteout/models/wem/converters.h>
 #include <whiteout/models/wem/geometry/attributes.h>
+#include <whiteout/models/wem/geometry/triangulation.h>
 
 #include <algorithm>
 #include <cmath>
@@ -119,14 +120,21 @@ MeshHit PickMesh(const wem::Model& model, const Matrix44f& documentToRender, con
         if (!RayReachesBox(o, d, BoxOf(positions)))
             continue;
         const wem::geom::FaceSet& faces = mesh.faceSet();
+        const std::vector<u32> slots = wem::geom::FaceSetSlots(mesh);
+        std::vector<u32> cut;
         usize corner = 0;
         for (usize f = 0; f < faces.faceCount(); ++f) {
             const u32 valence = faces.faceValence[f];
-            // The fan from the first corner: `toMdx`'s own triangulation.
-            for (u32 c = 1; c + 1 < valence; ++c) {
-                const u32 a = faces.cornerVertex[corner];
-                const u32 b = faces.cornerVertex[corner + c];
-                const u32 e = faces.cornerVertex[corner + c + 1];
+            const std::span<const u32> loop(faces.cornerVertex.data() + corner, valence);
+            corner += valence;
+            // The triangles the face is drawn as, so the pick lands where the
+            // picture is: a fan hits a concave polygon's notch.
+            cut.clear();
+            wem::geom::TriangulateFace(loop, positions, mesh.triangulation.row(slots[f]), cut);
+            for (usize k = 0; k + 2 < cut.size(); k += 3) {
+                const u32 a = loop[cut[k]];
+                const u32 b = loop[cut[k + 1]];
+                const u32 e = loop[cut[k + 2]];
                 if (a >= positions.size() || b >= positions.size() || e >= positions.size())
                     continue;
                 f32 t = 0.0f, u = 0.0f, v = 0.0f;
@@ -134,12 +142,11 @@ MeshHit PickMesh(const wem::Model& model, const Matrix44f& documentToRender, con
                     continue;
                 if (t < best.distance) {
                     best.mesh = m;
-                    best.face = static_cast<u32>(f);
+                    best.face = slots[f];
                     best.bary = Vector3f{1.0f - u - v, u, v};
                     best.distance = t;
                 }
             }
-            corner += valence;
         }
     }
     if (!best.Hit())
@@ -175,13 +182,10 @@ std::vector<u32> PickMeshesInRect(const wem::Model& model, const Matrix44f& docu
     return caught;
 }
 
-MeshAbsence WhyMeshAbsent(const wem::Model& model, u32 mesh, wem::ProfileId profile, i32 lod,
+MeshAbsence WhyMeshAbsent(const wem::Model& model, u32 mesh, wem::ProfileId profile,
                           bool viewHidden, bool ghosts) {
     if (mesh >= model.meshes.size())
         return MeshAbsence::ModelHidden;
-    const u32 level = model.meshes[mesh].lodLevel;
-    if (level != 0xFFFFFFFFu && static_cast<i32>(level) != lod)
-        return MeshAbsence::OtherLod;
     if (viewHidden)
         return MeshAbsence::ViewHidden;
     if (!ghosts && !MeshDrawnAtRest(model, mesh, profile))

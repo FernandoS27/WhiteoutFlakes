@@ -1,6 +1,7 @@
 #include "edit/skin_pick.h"
 
 #include <whiteout/models/wem/geometry/attributes.h>
+#include <whiteout/models/wem/geometry/triangulation.h>
 #include <whiteout/models/wem/skinning/deform.h>
 
 #include <algorithm>
@@ -28,26 +29,23 @@ std::span<const Vector3f> PositionsOf(const wem::Mesh& mesh) {
     return mesh.attributes.get<const Vector3f>(geom::names::kPosition, geom::Domain::Vertex);
 }
 
-/// `toMdx`'s own triangulation: the fan from each face's first corner, which is
-/// what the Mesh pick walks and what the renderer draws.
-void FanFaces(const wem::Mesh& mesh, u32 vertexCount, std::vector<u32>& triangleFace,
-              std::vector<u32>& triangleVertex) {
-    const geom::FaceSet& faces = mesh.faceSet();
-    usize corner = 0;
-    for (usize f = 0; f < faces.faceCount(); ++f) {
-        const u32 valence = faces.faceValence[f];
-        for (u32 c = 1; c + 1 < valence; ++c) {
-            const u32 a = faces.cornerVertex[corner];
-            const u32 b = faces.cornerVertex[corner + c];
-            const u32 e = faces.cornerVertex[corner + c + 1];
-            if (a >= vertexCount || b >= vertexCount || e >= vertexCount)
-                continue;
-            triangleFace.push_back(static_cast<u32>(f));
-            triangleVertex.push_back(a);
-            triangleVertex.push_back(b);
-            triangleVertex.push_back(e);
-        }
-        corner += valence;
+/// The triangles every face is drawn as (`geom::TriangulateMesh`): what the
+/// Mesh pick walks and what the renderer draws.
+void DrawnFaces(const wem::Mesh& mesh, u32 vertexCount, std::vector<u32>& triangleFace,
+                std::vector<u32>& triangleVertex) {
+    std::vector<u32> triangles;
+    std::vector<u32> faceOf;
+    geom::TriangulateMesh(mesh, triangles, &faceOf);
+    for (usize t = 0; t < faceOf.size(); ++t) {
+        const u32 a = triangles[3 * t];
+        const u32 b = triangles[3 * t + 1];
+        const u32 e = triangles[3 * t + 2];
+        if (a >= vertexCount || b >= vertexCount || e >= vertexCount)
+            continue;
+        triangleFace.push_back(faceOf[t]);
+        triangleVertex.push_back(a);
+        triangleVertex.push_back(b);
+        triangleVertex.push_back(e);
     }
 }
 
@@ -120,23 +118,29 @@ const SkinMeshCast& SkinCast::Of(u32 mesh) const {
     return Ready(mesh) ? meshes_[mesh] : kNoCast;
 }
 
-bool SkinCast::Update(const wem::Model& model, std::span<const u8> pickable, const SkinPose& pose,
-                      u32 topology) {
+bool SkinCast::Update(const wem::Model& model, std::span<const u8> pickable, const SkinPose& pose, u32 numbering,
+                      std::span<const u32> topology, std::span<const u32> positions) {
     const u32 count = static_cast<u32>(model.meshes.size());
+    const auto at = [](std::span<const u32> counters, u32 m) { return m < counters.size() ? counters[m] : 0u; };
     // A mesh entering or leaving the pickable set changes the triangle set, so
     // it is part of what a rebuild is keyed on (§3.6).
     u32 wanted = 0;
     for (u32 m = 0; m < count; ++m)
         wanted = wanted * 2654435761u + (Pickable(pickable, m) ? 1u : 0u);
-    const bool rebuild = topology_ != topology || meshes_.size() != count || builtKey_ != wanted;
-    const bool refit = rebuild || poseKey_ != pose.key;
+    const bool rebuild = topology_ != numbering || meshes_.size() != count || builtKey_ != wanted;
+    bool moved = false;
+    for (u32 m = 0; m < count && !moved && !rebuild; ++m)
+        moved = at(topology, m) != meshTopology_[m] || at(positions, m) != meshPositions_[m];
+    const bool refit = rebuild || moved || poseKey_ != pose.key;
     if (!refit)
         return false;
 
     if (rebuild) {
         meshes_.assign(count, SkinMeshCast{});
         built_.assign(count, 0);
-        topology_ = topology;
+        meshTopology_.assign(count, ~0u);
+        meshPositions_.assign(count, ~0u);
+        topology_ = numbering;
         builtKey_ = wanted;
     }
     for (u32 m = 0; m < count; ++m) {
@@ -148,13 +152,17 @@ bool SkinCast::Update(const wem::Model& model, std::span<const u8> pickable, con
         SkinMeshCast& out = meshes_[m];
         const usize before = out.posed.size();
         out.posed = PosedPositions(mesh, pose, m);
-        // A mesh whose vertex count moved is another mesh, whatever the keys
-        // say: a refit would keep the old triangles over the new positions.
-        if (rebuild || out.posed.size() != before || out.triangleVertex.empty()) {
+        // A geometry edit of this mesh is another set of triangles; so is a
+        // vertex count that moved, whatever the keys say: a refit would keep
+        // the old triangles over the new positions.
+        const bool reshaped = meshTopology_[m] != at(topology, m);
+        meshTopology_[m] = at(topology, m);
+        meshPositions_[m] = at(positions, m);
+        if (rebuild || reshaped || out.posed.size() != before || out.triangleVertex.empty()) {
             out.triangleFace.clear();
             out.triangleVertex.clear();
-            FanFaces(mesh, static_cast<u32>(out.posed.size()), out.triangleFace,
-                     out.triangleVertex);
+            DrawnFaces(mesh, static_cast<u32>(out.posed.size()), out.triangleFace,
+                       out.triangleVertex);
             out.bvh.build(out.triangleVertex, out.posed);
         } else {
             // The topology has not changed, only where it is.

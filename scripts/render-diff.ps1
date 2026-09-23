@@ -165,6 +165,15 @@ param(
     # vertex and triangle selected, the one after each hovered. Only visible
     # under a wireframe -DebugView.
     [int]$Select = 0,
+    # The modelling levels' overlay (EDIT_MODE_MODELLING_PLAN.md MR1, G27): an
+    # element display on every geoset (`cage+dots+diagonals+xray`), face ids
+    # that join triangle pairs, every Nth edge selected by its own state, and a
+    # hover of 16 vertices, edges or faces on each actor's first geoset. They
+    # draw in every view. PROGRESSIVE, like -DebugView.
+    [string]$Display = '',
+    [switch]$FacePairs,
+    [int]$EdgeSelect = 0,
+    [string]$Hover = '',
     [int]$Frames = 30,
     [int]$Perturb = 0,
     [int]$CameraDistance = 350,
@@ -321,6 +330,10 @@ if ($Sc2Mat) {
 
 if ($DebugView -ge 0) { $mode += "_dbg$DebugView" }
 if ($Select -gt 0) { $mode += "_sel$Select" }
+if ($Display -ne '') { $mode += "_disp" + ($Display -replace '\+', '-') }
+if ($FacePairs) { $mode += "_pairs" }
+if ($EdgeSelect -gt 0) { $mode += "_esel$EdgeSelect" }
+if ($Hover -ne '') { $mode += "_hov$Hover" }
 
 # One entry per corpus line. The animation corpus adds whitespace-separated
 # `key=value` scenario tokens after the path; every other corpus is a bare path
@@ -481,6 +494,10 @@ foreach ($entry in $entries) {
     if ($Unlit) { $argv += '--draw-trace-unlit' }
     if ($DebugView -ge 0) { $argv += @('--draw-trace-debug-view', $DebugView) }
     if ($Select -gt 0) { $argv += @('--draw-trace-select', $Select) }
+    if ($Display -ne '') { $argv += @('--draw-trace-display', $Display) }
+    if ($FacePairs) { $argv += '--draw-trace-face-pairs' }
+    if ($EdgeSelect -gt 0) { $argv += @('--draw-trace-edge-select', $EdgeSelect) }
+    if ($Hover -ne '') { $argv += @('--draw-trace-hover', $Hover) }
     if ($LazyAnim) { $argv += '--draw-trace-lazy-anim' }
     if ($Listfile) { $argv += @('--listfile', $Listfile, '--content-root', $CorpusRoot) }
     if ($Perturb -gt 0) { $argv += @('--draw-trace-perturb', $Perturb) }

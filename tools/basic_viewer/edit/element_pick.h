@@ -1,0 +1,130 @@
+#pragma once
+
+// ============================================================================
+// The element levels' pick (EDIT_MODE_MODELLING_DESIGN.md §4.4): one cast per
+// prepared mesh, built from `TriangulateFace` and a `TriangleBvh` as Skin's
+// cast is, and at rest, so the drawn positions are the stored ones.
+//
+// Every answer is in the PREPARED view's numbering: a vertex is a point (a
+// twin the weld kept apart comes with it), an edge is a topology edge (a seam
+// is one edge, and a diagonal is never one), a polygon is a face slot.
+//
+// Device-free.
+// ============================================================================
+
+#include "edit/element_selection.h"
+#include "whiteout/flakes/types.h"
+
+#include <whiteout/models/wem/geometry/bvh.h>
+#include <whiteout/models/wem/geometry/mesh.h>
+#include <whiteout/models/wem/skinning/points.h>
+
+#include <span>
+#include <vector>
+
+namespace whiteout::flakes::edit {
+
+namespace wem = ::whiteout::models::wem;
+
+/// One prepared mesh's triangles, as they are drawn, and the tree over them.
+struct ElementCast {
+    std::vector<Vector3f> positions;  ///< The view's positions, at rest, in document space.
+    wem::geom::TriangleBvh bvh;
+    std::vector<u32> triangleFace;   ///< Per triangle: the view's face slot.
+    std::vector<u32> triangleVertex; ///< Three per triangle: view vertex ids.
+    /// Every edge of the view: its two vertices, and whether it is a border.
+    std::vector<u32> edgeVertex;     ///< Two per edge, in the view's edge order.
+    std::vector<u8> edgeBorder;
+    /// Every drawn diagonal (§2.3): a side of a polygon's triangle that is no
+    /// edge of the view. Two vertices each, and the face they cut.
+    std::vector<u32> diagonalVertex;
+    std::vector<u32> diagonalFace;
+
+    bool Empty() const {
+        return triangleFace.empty();
+    }
+};
+
+/// The cast of @p view, which must have its connectivity built.
+ElementCast BuildElementCast(const wem::Mesh& view);
+/// Its positions moved and nothing else: the tree is refit, not rebuilt.
+void RefitElementCast(ElementCast& cast, const wem::Mesh& view);
+
+/// One prepared mesh, as the pick reads it.
+struct PickTarget {
+    u32 mesh = wem::kInvalidIndex;
+    const wem::skinning::PointTable* points = nullptr;
+    const ElementCast* cast = nullptr;
+};
+
+/// Where the pointer is and how the view projects (render space).
+struct PickView {
+    Matrix44f documentToRender = Matrix44f::identity();
+    Matrix44f viewProjection = Matrix44f::identity(); ///< Row vectors: render -> clip.
+    Vector2f viewport{1.0f, 1.0f};                    ///< Pixels.
+    Vector2f pointer{0.0f, 0.0f};                     ///< Pixels from the viewport's corner.
+    Vector3f origin{0, 0, 0};                         ///< The pointer's ray.
+    Vector3f direction{0, 0, 1};
+    Vector3f eye{0, 0, 0};                            ///< The camera, in render space.
+    /// Select Through (§4.4): nothing the surface hides is skipped.
+    bool through = false;
+};
+
+/// What a pick found, in the prepared view's numbering.
+struct ElementPick {
+    u32 mesh = wem::kInvalidIndex;
+    u32 element = wem::kInvalidIndex; ///< A point, an edge or a face slot.
+    f32 pixels = 0.0f;                ///< How far from the pointer, where that decided it.
+    bool Hit() const {
+        return mesh != wem::kInvalidIndex;
+    }
+};
+
+/// A visible point within this many pixels beats the surface under the pointer.
+inline constexpr f32 kPickVertexPixels = 8.0f;
+/// The nearest edge within this many pixels is picked.
+inline constexpr f32 kPickEdgePixels = 6.0f;
+
+/// The point under the pointer (§4.4): a visible point within
+/// `kPickVertexPixels`, nearest first, else the hit triangle's corner nearest
+/// by barycentric weight.
+ElementPick PickVertex(std::span<const PickTarget> targets, const PickView& view);
+/// Snap to Vertex's reach (§5.3): the Vertex pick's, raised by two pixels.
+inline constexpr f32 kSnapPixels = 10.0f;
+
+/// Snap to Vertex's target (§5.3): the visible point nearest the pointer
+/// within `kSnapPixels`, skipping every point with a member in
+/// @p moving[mesh] (sorted vertex lists: the points being dragged). Its
+/// position, in document space, is written to @p at.
+ElementPick PickSnapPoint(std::span<const PickTarget> targets, const PickView& view,
+                          std::span<const std::vector<u32>> moving, Vector3f& at);
+
+/// The nearest projected edge within `kPickEdgePixels`, visible at its closest
+/// point unless `through`; with @p bordersOnly, among border edges alone.
+ElementPick PickEdge(std::span<const PickTarget> targets, const PickView& view, bool bordersOnly);
+/// The face of the hit triangle.
+ElementPick PickPolygon(std::span<const PickTarget> targets, const PickView& view);
+/// Turn's pick (§3.4): the nearest projected diagonal within
+/// `kPickEdgePixels`, visible unless `through`. `element` is its index in the
+/// cast's diagonal list.
+ElementPick PickDiagonal(std::span<const PickTarget> targets, const PickView& view);
+
+/// One mesh's share of a marquee or a lasso.
+struct ElementRegion {
+    u32 mesh = wem::kInvalidIndex;
+    std::vector<u32> elements; ///< Sorted: points, edges or faces.
+};
+
+/**
+ * @brief The marquee and the lasso (§4.4). @p polygon is in NDC, y up.
+ *
+ * - Vertex: every point with a member projecting inside;
+ * - Edge and Border: every edge (border edge) whose two ends project inside;
+ * - Polygon: every face all of whose points project inside.
+ * Unless `through`, what the surface hides is left out: a point, an edge's
+ * midpoint, a face's centre.
+ */
+std::vector<ElementRegion> PickElementsInPolygon(std::span<const PickTarget> targets, const PickView& view,
+                                                 MeshLevel level, std::span<const Vector2f> polygon);
+
+} // namespace whiteout::flakes::edit

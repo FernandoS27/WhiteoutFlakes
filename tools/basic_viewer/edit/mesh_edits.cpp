@@ -444,4 +444,32 @@ MeshMergeEdit MergeMeshes(wem::Document& document, u32 model, const IndexSelecti
     return edit;
 }
 
+bool SameLodExport(const wem::LodExport& a, const wem::LodExport& b) {
+    return a.generate == b.generate && a.ratios == b.ratios && a.lockBorders == b.lockBorders &&
+           a.sourceHadLevels == b.sourceHadLevels;
+}
+
+LodExportEdit SetLodExport(wem::Document& document, u32 model, const wem::LodExport& after) {
+    LodExportEdit edit;
+    if (model >= document.models.size())
+        return edit;
+    wem::LodExport& held = document.models[model].lodExport;
+    edit.before = held;
+    edit.after = after;
+    if (edit.empty())
+        return edit;
+    held = after;
+    return edit;
+}
+
+void Undo(wem::Document& document, const LodExportEdit& edit, u32 model) {
+    if (model < document.models.size())
+        document.models[model].lodExport = edit.before;
+}
+
+void Redo(wem::Document& document, const LodExportEdit& edit, u32 model) {
+    if (model < document.models.size())
+        document.models[model].lodExport = edit.after;
+}
+
 } // namespace whiteout::flakes::edit

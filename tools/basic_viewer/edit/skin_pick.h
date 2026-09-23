@@ -84,10 +84,13 @@ struct SkinMeshCast {
 class SkinCast {
 public:
     /// @p pickable is the Mesh workspace's filter (§3.5), one byte per mesh.
-    /// @p topology is the session's mesh numbering: a change rebuilds.
+    /// @p numbering is the session's mesh numbering: a change rebuilds every
+    /// mesh. @p topology and @p positions are each mesh's counters
+    /// (EDIT_MODE_MODELLING_DESIGN.md §7.2): a topology move rebuilds that
+    /// mesh, a positions move refits it. Empty spans read 0.
     /// Returns whether anything was built or refit.
-    bool Update(const wem::Model& model, std::span<const u8> pickable, const SkinPose& pose,
-                u32 topology);
+    bool Update(const wem::Model& model, std::span<const u8> pickable, const SkinPose& pose, u32 numbering,
+                std::span<const u32> topology, std::span<const u32> positions);
     /// Drop everything: what leaving the workspace does.
     void Clear();
 
@@ -101,7 +104,10 @@ public:
 private:
     std::vector<SkinMeshCast> meshes_;
     std::vector<u8> built_; ///< Per mesh: whether it is in.
-    u32 topology_ = ~0u;
+    u32 topology_ = ~0u; ///< The mesh numbering the set was built at.
+    /// Per mesh, the counters it was built and refit at.
+    std::vector<u32> meshTopology_;
+    std::vector<u32> meshPositions_;
     /// The pickable set the trees were built over: a mesh entering or leaving it
     /// changes the triangle set, which is a rebuild rather than a refit (§3.6).
     u32 builtKey_ = ~0u;

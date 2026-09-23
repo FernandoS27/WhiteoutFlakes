@@ -78,8 +78,6 @@ edit::SkinWheelState SkinWheel::State(const edit::EditSession& session, SkinSubm
     state.view = session.SkinView();
     state.anyHidden = !ctx_.app.Documents().ActiveState().hiddenGeosets.empty();
     state.clipboard = overlay_.HasClipboard();
-    state.lods = std::any_of(model.meshes.begin(), model.meshes.end(),
-                             [](const wem::Mesh& mesh) { return mesh.lodLevel != 0; });
     const edit::SkinProblems& problems = overlay_.Frame().problems;
     state.problems.assign(std::begin(problems.points), std::end(problems.points));
     // What only one ring reads is found only while that ring is up: Soften's
@@ -348,9 +346,6 @@ void SkinWheel::Run(edit::EditSession& session, u32 id) {
         return;
     case C::SetTool:
         session.SkinTools().tool = static_cast<edit::SkinTool>(arg);
-        return;
-    case C::ToLods:
-        overlay_.TransferToLods();
         return;
     case C::SelectProblem:
         overlay_.SelectProblem(static_cast<u8>(arg));

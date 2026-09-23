@@ -411,23 +411,25 @@ TEST_CASE("Unselectable sets 0x4 of the exported word and keeps the other bits",
     CHECK(ThroughBytes(f.Export()).geosets[f.GeosetOf(1)].selectionFlags == 0x10u);
 }
 
-TEST_CASE("Name and LOD reach the file at v1000 and nothing at v800", "[mesh_edits]") {
+TEST_CASE("Name and every-level reach the file at v1000 and nothing at v800", "[mesh_edits]") {
+    // A document holds LOD 0 and every-level meshes only
+    // (EDIT_MODE_MODELLING_DESIGN.md §8.1), so the form writes one or the other.
     SECTION("v1000") {
         Fixture f(1000);
         REQUIRE(f.Write({1}, [](edit::MeshProps& p) {
             p.name = "renamed";
-            p.lodLevel = 2;
+            p.lodLevel = wem::kAllLods;
         }));
         const mdx::Model out = ThroughBytes(f.Export());
         const mdx::Geoset& geoset = out.geosets[f.GeosetOf(1)];
         CHECK(geoset.lodName == "renamed");
-        CHECK(geoset.lod == 2u);
+        CHECK(geoset.lod == 0xFFFFFFFFu);
     }
     SECTION("v800") {
         Fixture f(800);
         REQUIRE(f.Write({1}, [](edit::MeshProps& p) {
             p.name = "renamed";
-            p.lodLevel = 2;
+            p.lodLevel = wem::kAllLods;
         }));
         const mdx::Model out = ThroughBytes(f.Export());
         for (const mdx::Geoset& geoset : out.geosets) {
@@ -483,6 +485,30 @@ TEST_CASE("a material pick is refused whole where one section cannot wear it", "
     CHECK(f.Model().meshes[0].sections[0].materialSlot == 1u);
     REQUIRE(f.session.Undo());
     CHECK(wem::SameReflected(f.Doc(), original));
+}
+
+// ---- Levels of detail (EDIT_MODE_MODELLING_PLAN.md MX2) ------------------------
+
+TEST_CASE("the levels-of-detail setting is one entry that undoes to the byte", "[mesh_edits][lod]") {
+    Fixture f(1000);
+    const wem::Document original = f.Doc();
+    const u32 numbering = f.session.MeshNumbering();
+    wem::LodExport lods = f.Model().lodExport;
+    // The same setting again is no entry.
+    CHECK(edit::SetLodExport(f.Doc(), 0, lods).empty());
+    lods.generate = true;
+    lods.ratios = {0.9f, 0.6f, 0.3f};
+    lods.lockBorders = true;
+    REQUIRE(f.session.Commit(edit::SetLodExport(f.Doc(), 0, lods)));
+    CHECK(f.Model().lodExport.generate);
+    CHECK(f.Model().lodExport.ratios[2] == 0.3f);
+    // It renumbers nothing.
+    CHECK(f.session.MeshNumbering() == numbering);
+    const wem::Document after = f.Doc();
+    REQUIRE(f.session.Undo());
+    CHECK(wem::SameReflected(f.Doc(), original));
+    REQUIRE(f.session.Redo());
+    CHECK(wem::SameReflected(f.Doc(), after));
 }
 
 // ---- Merge: the result -------------------------------------------------------------
@@ -724,9 +750,9 @@ edit::MergeCheck CheckTwo(const mdx::Model& source) {
 
 } // namespace
 
-TEST_CASE("a merge across levels of detail is refused", "[mesh_edits][merge]") {
+TEST_CASE("a merge of an every-level mesh with a LOD 0 one is refused", "[mesh_edits][merge]") {
     Fixture f(1000);
-    REQUIRE(f.Write({1}, [](edit::MeshProps& p) { p.lodLevel = 1; }));
+    REQUIRE(f.Write({1}, [](edit::MeshProps& p) { p.lodLevel = wem::kAllLods; }));
     edit::MeshSelection pair;
     pair.SetAll({0, 1});
     pair.Add(0);

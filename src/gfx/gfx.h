@@ -198,6 +198,16 @@ public:
     // (e.g. frame-capture export) that must read back GPU results
     // deterministically.
     virtual void WaitIdle() = 0;
+
+    // Bytes handed out so far for CPU-writable storage the backend keeps for
+    // a buffer's lifetime: Vulkan and WebGPU report their shared block's
+    // cursor, D3D12 the per-buffer upload rings; 0 on a backend with neither.
+    // It only grows -- a Destroy does not take its buffer's bytes back off it
+    // -- so it reads a pass's spend and never the memory alive now
+    // (EDIT_MODE_MODELLING_PLAN.md C38, MR0).
+    virtual u64 SharedBlockUsed() const {
+        return 0;
+    }
     virtual TextureHandle GetSwapChainBackBuffer(SwapChainHandle) = 0;
 
     virtual TextureHandle GetSwapChainBackBufferLinear(SwapChainHandle) = 0;

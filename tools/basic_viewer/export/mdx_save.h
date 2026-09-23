@@ -21,6 +21,7 @@
 #include <whiteout/models/wem/profile.h>
 
 #include <filesystem>
+#include <optional>
 #include <string>
 
 namespace whiteout::models::wem {
@@ -72,11 +73,17 @@ bool SaveModelAsMdx(renderer::RenderService& service, renderer::model::Actor* fo
 ///
 /// @p service is where a texture is read from; a null one writes the model
 /// alone, which is what a device-free caller has.
+///
+/// @p skinProfile is the World of Warcraft skin profile written; a document
+/// with one set ignores it (`io::KeepOneSet`). @p generateLods turns the
+/// model's generated levels of detail on or off over its own setting
+/// (`--save-mdx-lods`); unset, the model's own.
 bool SaveDocumentAsMdx(renderer::RenderService* service,
                        const ::whiteout::models::wem::Document& document,
                        ::whiteout::models::wem::ProfileId profile, const std::string& outPath,
                        ::whiteout::mdx::MdlFormat dialect, bool exportTextures,
-                       const std::string& textureFormat);
+                       const std::string& textureFormat, u32 skinProfile = 0,
+                       std::optional<bool> generateLods = std::nullopt);
 
 /// Write the effect at @p modelPath to @p outPath verbatim: a file copy when it
 /// is on disk, otherwise its bytes read back through the active scene's provider

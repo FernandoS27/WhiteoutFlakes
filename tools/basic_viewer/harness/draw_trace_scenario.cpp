@@ -516,6 +516,136 @@ void SelectMeshElements(renderer::RenderService& renderer, Actors spawned, i32 s
 
 namespace {
 
+/// Per triangle, the lowest triangle it joins through a run of consecutive
+/// triangles that share an edge in pairs: 0,0,2,2,... for a quad list.
+std::vector<u32> FacePairs(std::span<const u32> indices) {
+    const u32 triangles = static_cast<u32>(indices.size() / 3);
+    std::vector<u32> ids(triangles);
+    for (u32 t = 0; t < triangles; ++t)
+        ids[t] = t;
+    const auto shares = [&](u32 a, u32 b) {
+        u32 common = 0;
+        for (u32 i = 0; i < 3; ++i)
+            for (u32 j = 0; j < 3; ++j)
+                common += indices[a * 3 + i] == indices[b * 3 + j] ? 1u : 0u;
+        return common == 2;
+    };
+    for (u32 t = 0; t + 1 < triangles; ++t) {
+        if (ids[t] == t && shares(t, t + 1)) {
+            ids[t + 1] = t;
+            ++t;
+        }
+    }
+    return ids;
+}
+
+} // namespace
+
+bool ApplyModellingOverlay(renderer::RenderService& renderer, Actors spawned,
+                           const std::string& display, bool facePairs, i32 edgeStride,
+                           const std::string& hoverKind) {
+    namespace core = renderer::core;
+    core::GeosetElementDisplay look;
+    bool displayed = false;
+    if (!display.empty()) {
+        usize at = 0;
+        while (at <= display.size()) {
+            const usize end = std::min(display.find('+', at), display.size());
+            const std::string token = display.substr(at, end - at);
+            if (token == "cage")
+                look.cage = true;
+            else if (token == "dots")
+                look.dots = true;
+            else if (token == "diagonals")
+                look.diagonals = true;
+            else if (token == "xray")
+                look.xray = true;
+            else {
+                std::cerr << "[dtrace] --draw-trace-display: not cage, dots, diagonals or xray: "
+                          << token << "\n";
+                return false;
+            }
+            at = end + 1;
+        }
+        if (!look.cage && !look.dots) {
+            std::cerr << "[dtrace] --draw-trace-display: shows neither the cage nor the dots\n";
+            return false;
+        }
+        displayed = true;
+    }
+    core::MeshElementKind kind = core::MeshElementKind::Vertex;
+    const bool hover = !hoverKind.empty();
+    if (hoverKind == "edge")
+        kind = core::MeshElementKind::Edge;
+    else if (hoverKind == "face")
+        kind = core::MeshElementKind::Face;
+    else if (hover && hoverKind != "vertex") {
+        std::cerr << "[dtrace] --draw-trace-hover: not vertex, edge or face: " << hoverKind << "\n";
+        return false;
+    }
+
+    for (auto* a : spawned) {
+        std::vector<core::GeosetElementDisplay> set;
+        i32 first = -1;
+        const renderer::model::MeshOverlaySource* firstSource = nullptr;
+        for (const auto& geo : a->render.gpuGeosets) {
+            if (!geo.overlaySource)
+                continue;
+            const auto& src = *geo.overlaySource;
+            if (displayed) {
+                look.geosetId = geo.geosetId;
+                set.push_back(look);
+            }
+            if (facePairs) {
+                const std::vector<u32> ids = FacePairs(src.indices);
+                renderer.SetGeosetFaceIds(a->handle, geo.geosetId, ids);
+            }
+            if (edgeStride > 0) {
+                std::vector<u32> selected;
+                const u32 count = static_cast<u32>(src.Edges().size());
+                for (u32 e = 0; e < count; e += static_cast<u32>(edgeStride))
+                    selected.push_back(e);
+                renderer.SetMeshElementFlags(a->handle, geo.geosetId, core::MeshElementKind::Edge,
+                                             selected, core::kMeshElementSelected,
+                                             core::kMeshElementSelected);
+            }
+            if (first < 0 || geo.geosetId < first) {
+                first = geo.geosetId;
+                firstSource = &src;
+            }
+        }
+        if (displayed)
+            renderer.SetGeosetElementDisplay(a->handle, set);
+        if (hover && firstSource) {
+            // Faces are named by their face id when the geoset has them, which
+            // the pairs make the lower triangle of each pair.
+            std::vector<u32> ids;
+            const u32 count = kind == core::MeshElementKind::Vertex
+                                  ? static_cast<u32>(firstSource->positions.size())
+                              : kind == core::MeshElementKind::Edge
+                                  ? static_cast<u32>(firstSource->Edges().size())
+                                  : static_cast<u32>(firstSource->indices.size() / 3);
+            const std::vector<u32> pairs =
+                facePairs && kind == core::MeshElementKind::Face ? FacePairs(firstSource->indices)
+                                                                 : std::vector<u32>{};
+            for (u32 i = 0; i < count && ids.size() < 16; ++i) {
+                const u32 id = pairs.empty() ? i : pairs[i];
+                if (std::find(ids.begin(), ids.end(), id) == ids.end())
+                    ids.push_back(id);
+            }
+            const u64 before = a->render.overlay.revision;
+            renderer.SetMeshHover(a->handle, first, kind, ids);
+            if (a->render.overlay.revision != before) {
+                std::cerr << "[dtrace] FAIL: a hover moved the overlay's revision\n";
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+namespace {
+
 // "3" or "0,4"; false when a token is not a number.
 bool ParseGeosetIds(const std::string& text, std::vector<i32>& ids) {
     std::size_t at = 0;

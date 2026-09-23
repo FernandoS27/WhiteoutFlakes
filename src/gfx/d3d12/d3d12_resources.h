@@ -13,6 +13,12 @@ namespace whiteout::flakes::gfx::d3d12 {
 
 inline constexpr u32 kFramesInFlight = 2;
 
+// Slots in a CPU-writable buffer's own upload ring when its caller names no
+// count (C33). Such a buffer is written at most once a frame -- a vertex
+// stream, an index stream, a structured buffer -- and a caller that writes
+// more names its own count, as it does on Vulkan.
+inline constexpr u32 kOwnRingSlots = 4;
+
 // WC3 3.0.0's HD pixel shader reads t0..t18 and s0..s13, so the graphics tables
 // cover t0..t31 and s0..s15. Compute keeps a short sampler table.
 inline constexpr u32 kSrvsPerStage = 32;
@@ -56,12 +62,26 @@ struct BufferEntry {
     D3D12_GPU_VIRTUAL_ADDRESS cpuWritableVA = 0;
     void* cpuWritablePtr = nullptr;
 
+    // A CPU-writable buffer that is not a per-frame constant writes into its
+    // own UPLOAD resource, rotating through `slots` of it: the transient ring
+    // hands its memory to later uploads, and such a buffer is written once and
+    // then drawn for many frames (C33). slots == 0 keeps the transient ring,
+    // which is where a per-frame constant belongs.
+    u64 slotStride = 0;
+    u32 slots = 0;
+    u32 slot = 0;
+    u8* slotBase = nullptr;
+    D3D12_GPU_VIRTUAL_ADDRESS slotBaseVA = 0;
+
     D3D12_CPU_DESCRIPTOR_HANDLE srvCpu{0};
     D3D12_CPU_DESCRIPTOR_HANDLE uavCpu{0};
     bool hasSrv = false;
     bool hasUav = false;
 
     void Release() {
+        if (resource && slotBase)
+            resource->Unmap(0, nullptr);
+        slotBase = nullptr;
         SafeRelease(resource);
         cpuWritableVA = 0;
         cpuWritablePtr = nullptr;

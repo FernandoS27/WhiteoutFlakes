@@ -3,6 +3,8 @@
 #include "edit/anim_sample.h"
 
 #include <whiteout/models/wem/rigging/detect.h>
+#include <whiteout/models/wem/geometry/select.h>
+#include <whiteout/models/wem/reflect_bytes.h>
 
 #include <algorithm>
 #include <atomic>
@@ -82,95 +84,6 @@ void SkinSelection::RemapMeshes(const std::vector<u32>& remap, u32 count) {
         primaryMesh = wem::kInvalidIndex;
         primaryVertex = wem::kInvalidIndex;
     }
-}
-
-// ---- NodeSelection ----------------------------------------------------------
-
-bool IndexSelection::Contains(u32 node) const {
-    return std::binary_search(nodes_.begin(), nodes_.end(), node);
-}
-
-void IndexSelection::Clear() {
-    nodes_.clear();
-    primary_ = wem::kInvalidNode;
-}
-
-void IndexSelection::Set(u32 node) {
-    nodes_.assign(1, node);
-    primary_ = node;
-}
-
-void IndexSelection::Add(u32 node) {
-    const auto at = std::lower_bound(nodes_.begin(), nodes_.end(), node);
-    if (at == nodes_.end() || *at != node)
-        nodes_.insert(at, node);
-    primary_ = node;
-}
-
-void IndexSelection::Toggle(u32 node) {
-    const auto at = std::lower_bound(nodes_.begin(), nodes_.end(), node);
-    if (at != nodes_.end() && *at == node) {
-        nodes_.erase(at);
-        if (primary_ == node)
-            primary_ = nodes_.empty() ? wem::kInvalidNode : nodes_.front();
-        return;
-    }
-    nodes_.insert(at, node);
-    primary_ = node;
-}
-
-void IndexSelection::Remove(u32 node) {
-    const auto at = std::lower_bound(nodes_.begin(), nodes_.end(), node);
-    if (at == nodes_.end() || *at != node)
-        return;
-    nodes_.erase(at);
-    if (primary_ == node)
-        primary_ = nodes_.empty() ? wem::kInvalidNode : nodes_.front();
-}
-
-void IndexSelection::AddAll(const std::vector<u32>& nodes) {
-    for (const u32 node : nodes)
-        Add(node);
-}
-
-void IndexSelection::SetAll(const std::vector<u32>& nodes) {
-    Clear();
-    AddAll(nodes);
-}
-
-void IndexSelection::Prune(u32 count) {
-    const auto at = std::lower_bound(nodes_.begin(), nodes_.end(), count);
-    if (at != nodes_.end())
-        nodes_.erase(at, nodes_.end());
-    if (primary_ != wem::kInvalidNode && primary_ >= count)
-        primary_ = nodes_.empty() ? wem::kInvalidNode : nodes_.front();
-}
-
-void IndexSelection::Remap(const std::vector<u32>& remap) {
-    const auto through = [&](u32 node) {
-        return node < remap.size() ? remap[node] : wem::kInvalidNode;
-    };
-    std::vector<u32> kept;
-    kept.reserve(nodes_.size());
-    for (const u32 node : nodes_)
-        if (through(node) != wem::kInvalidNode)
-            kept.push_back(through(node));
-    // A removal keeps the order and a link's reorder does not.
-    std::sort(kept.begin(), kept.end());
-    nodes_ = std::move(kept);
-    primary_ = primary_ == wem::kInvalidNode ? wem::kInvalidNode : through(primary_);
-    if (primary_ == wem::kInvalidNode && !nodes_.empty())
-        primary_ = nodes_.front();
-}
-
-void IndexSelection::Invert(u32 count) {
-    std::vector<u32> flipped;
-    flipped.reserve(count);
-    for (u32 i = 0; i < count; ++i)
-        if (!Contains(i))
-            flipped.push_back(i);
-    nodes_ = std::move(flipped);
-    primary_ = nodes_.empty() ? wem::kInvalidNode : nodes_.front();
 }
 
 u32 ListClick(NodeSelection& picks, u32 anchor, u32 node, bool ctrl, bool shift,
@@ -260,17 +173,39 @@ std::span<const wem::skinning::PointTable> EditSession::AllPoints() const {
     if (model_ >= document_.models.size())
         return {};
     const std::vector<wem::Mesh>& meshes = document_.models[model_].meshes;
-    // A merge is the only step in the editor that moves a vertex or a face, and
-    // it bumps the mesh numbering; everything else writes weights, which the
-    // table does not read (EDIT_MODE_SKIN_DESIGN.md §3.2).
+    // A merge renumbers every mesh; a geometry edit moves one mesh's counters
+    // (EDIT_MODE_MODELLING_DESIGN.md §7.2), and only that table is rebuilt.
+    // Weights, which every Skin command writes, the table does not read
+    // (EDIT_MODE_SKIN_DESIGN.md §3.2). Still one contiguous span (plan C52).
     if (pointsNumbering_ != meshNumbering_ || points_.size() != meshes.size()) {
-        points_.clear();
-        points_.reserve(meshes.size());
-        for (const wem::Mesh& mesh : meshes)
-            points_.push_back(wem::skinning::BuildPointTable(mesh));
+        points_.assign(meshes.size(), {});
+        pointsKeys_.assign(meshes.size(), {~0u, ~0u});
         pointsNumbering_ = meshNumbering_;
     }
+    for (u32 m = 0; m < meshes.size(); ++m) {
+        const std::pair<u32, u32> key{TopologyNumbering(m), PositionNumbering(m)};
+        if (pointsKeys_[m] == key)
+            continue;
+        points_[m] = wem::skinning::BuildPointTable(meshes[m]);
+        pointsKeys_[m] = key;
+    }
     return points_;
+}
+
+std::vector<u32> EditSession::TopologyNumberings() const {
+    const usize meshes = model_ < document_.models.size() ? document_.models[model_].meshes.size() : 0;
+    std::vector<u32> out(meshes);
+    for (u32 m = 0; m < meshes; ++m)
+        out[m] = TopologyNumbering(m);
+    return out;
+}
+
+std::vector<u32> EditSession::PositionNumberings() const {
+    const usize meshes = model_ < document_.models.size() ? document_.models[model_].meshes.size() : 0;
+    std::vector<u32> out(meshes);
+    for (u32 m = 0; m < meshes; ++m)
+        out[m] = PositionNumbering(m);
+    return out;
 }
 
 const wem::skinning::PointTable& EditSession::Points(u32 mesh) const {
@@ -280,6 +215,11 @@ const wem::skinning::PointTable& EditSession::Points(u32 mesh) const {
 }
 
 bool EditSession::Commit(EditStep edit) {
+    // The net under every builder that did not settle first (plan C45): the
+    // open gesture is journalled before this entry, and before its empty check.
+    Settle();
+    if (auto* geometry = std::get_if<MeshGeometryEdit>(&edit))
+        DropUnchanged(*geometry);
     if (Empty(edit))
         return false;
     numbering_ += RenumbersNodes(edit) ? 1 : 0;
@@ -290,10 +230,249 @@ bool EditSession::Commit(EditStep edit) {
     FollowClips(edit, true);
     FollowMeshes(edit, true);
     FollowProfile(edit, true);
+    FollowGeometry(edit, true);
     journal_.Push(std::move(edit));
     ++revision_;
     ++generation_;
     return true;
+}
+
+// ---- The open gesture (EDIT_MODE_MODELLING_DESIGN.md §5.4, §7.1) --------------
+
+namespace {
+
+namespace geom = ::whiteout::models::wem::geom;
+
+/// @p picks' selection of @p mesh after a tool that renumbered it (§4.3): the
+/// active level's is the plan's output, the other levels' are cleared. A
+/// vertex selects its whole point; an output with no list at the level is
+/// converted from its vertices, by the enclosed rule.
+void SelectOutput(ElementSelections& picks, u32 mesh, MeshLevel level, const geom::ElementSet& output,
+                  const wem::Mesh& after) {
+    ElementSelection& selection = picks.Of(mesh);
+    selection.Clear();
+    if (level == MeshLevel::Mesh || !after.hasConnectivity())
+        return;
+    const geom::PointTable points = wem::skinning::BuildPointTable(after);
+    const geom::ElementLevel at = level == MeshLevel::Vertex   ? geom::ElementLevel::Vertex
+                                  : level == MeshLevel::Edge   ? geom::ElementLevel::Edge
+                                  : level == MeshLevel::Border ? geom::ElementLevel::Border
+                                                               : geom::ElementLevel::Face;
+    const auto listOf = [&](const geom::ElementSet& set) -> const std::vector<u32>& {
+        return level == MeshLevel::Vertex ? set.vertices : level == MeshLevel::Polygon ? set.faces : set.edges;
+    };
+    std::vector<u32> list = listOf(output);
+    if (list.empty() && level != MeshLevel::Vertex && !output.vertices.empty()) {
+        geom::ElementSet vertices;
+        vertices.vertices = output.vertices;
+        list = listOf(geom::Convert(after, points, vertices, geom::ElementLevel::Vertex, at,
+                                    geom::ConvertRule::Enclosed));
+    }
+    if (level == MeshLevel::Vertex) {
+        std::vector<u32> whole;
+        for (const u32 v : list) {
+            const u32 p = points.pointOfVertex(v);
+            if (p == wem::kInvalidIndex) {
+                whole.push_back(v);
+                continue;
+            }
+            for (const u32 member : points.membersOf(p))
+                whole.push_back(member);
+        }
+        std::sort(whole.begin(), whole.end());
+        whole.erase(std::unique(whole.begin(), whole.end()), whole.end());
+        list = std::move(whole);
+    }
+    selection.At(level).SetAll(list);
+}
+
+} // namespace
+
+std::shared_ptr<const wem::Mesh> EditSession::CaptureMesh(u32 mesh) const {
+    if (model_ >= document_.models.size() || mesh >= document_.models[model_].meshes.size())
+        return nullptr;
+    if (mesh < shared_.size() && shared_[mesh])
+        return shared_[mesh];
+    return std::make_shared<const wem::Mesh>(document_.models[model_].meshes[mesh]);
+}
+
+void EditSession::MoveCounters(u32 mesh, bool renumbered) {
+    const usize size = std::max<usize>(mesh + 1, meshTopology_.size());
+    meshTopology_.resize(size, 0);
+    meshPositions_.resize(size, 0);
+    selectionStamps_.resize(size, {~0u, ~0u});
+    if (renumbered)
+        ++meshTopology_[mesh];
+    ++meshPositions_[mesh];
+    selectionStamps_[mesh] = {meshTopology_[mesh], meshPositions_[mesh]};
+}
+
+void EditSession::BeginLive(LiveGesture gesture, bool reshaped) {
+    bool rebuild = reshaped;
+    for (const MeshGeometryEdit::Change& change : gesture.captured) {
+        // A first edit wrote the prepared mesh over the file's: its elements
+        // are the view's now, which is a renumbering of the document's, and
+        // the actor has other vertices.
+        const bool first = change.before && !geom::IsModelled(*change.before);
+        MoveCounters(change.mesh, reshaped || first);
+        rebuild = rebuild || first;
+        if (change.mesh < shared_.size())
+            shared_[change.mesh].reset();
+    }
+    live_ = std::move(gesture);
+    ++generation_;
+    ++selectionSerial_;
+    if (rebuild)
+        RequestRebuild();
+}
+
+void EditSession::NoteLiveWrite(u32 mesh) {
+    const usize size = std::max<usize>(mesh + 1, meshPositions_.size());
+    meshTopology_.resize(size, 0);
+    meshPositions_.resize(size, 0);
+    selectionStamps_.resize(size, {~0u, ~0u});
+    ++meshPositions_[mesh];
+    ++generation_;
+}
+
+void EditSession::NoteLiveReshape(u32 mesh) {
+    MoveCounters(mesh, true);
+    ++generation_;
+    ++selectionSerial_;
+    RequestRebuild();
+}
+
+bool EditSession::ApplyLive() {
+    if (!live_)
+        return false;
+    // Taken out first: the commit below must not settle it again.
+    LiveGesture gesture = std::move(*live_);
+    live_.reset();
+    MeshGeometryEdit edit;
+    edit.level = gesture.level;
+    edit.renumbers = gesture.renumbers;
+    edit.selectionBefore = std::move(gesture.selectionBefore);
+    ElementSelections after = elementPicks_;
+    std::vector<wem::Mesh>& meshes = document_.models[model_].meshes;
+    for (usize i = 0; i < gesture.captured.size(); ++i) {
+        const u32 mesh = gesture.captured[i].mesh;
+        if (mesh >= meshes.size())
+            continue;
+        wem::Mesh& target = meshes[mesh];
+        if (i < gesture.plans.size()) {
+            target.ensureConnectivity();
+            if (!gesture.finished)
+                geom::FinishTool(target, gesture.plans[i], gesture.creaseAngle);
+            edit.renumbers = edit.renumbers || gesture.plans[i].renumbers;
+            if (gesture.planSelects && gesture.plans[i].renumbers)
+                SelectOutput(after, mesh, gesture.level, gesture.plans[i].selection, target);
+        }
+        edit.changes.push_back({mesh, gesture.captured[i].before, std::make_shared<const wem::Mesh>(target)});
+    }
+    edit.selectionAfter = std::move(after);
+    if (!Commit(EditStep(std::move(edit)))) {
+        // Nothing to journal: whatever the gesture left is the document's.
+        ++generation_;
+        ++selectionSerial_;
+        RequestRebuild();
+    }
+    return true;
+}
+
+bool EditSession::CancelLive() {
+    if (!live_)
+        return false;
+    std::vector<wem::Mesh>& meshes = document_.models[model_].meshes;
+    for (const MeshGeometryEdit::Change& change : live_->captured) {
+        if (change.mesh >= meshes.size() || !change.before)
+            continue;
+        meshes[change.mesh] = *change.before;
+        MoveCounters(change.mesh, true);
+        shared_.resize(std::max<usize>(shared_.size(), change.mesh + 1));
+        shared_[change.mesh] = change.before;
+    }
+    elementPicks_ = std::move(live_->selectionBefore);
+    live_.reset();
+    ++selectionSerial_;
+    ++generation_;
+    RequestRebuild();
+    return true;
+}
+
+void EditSession::DropUnchanged(MeshGeometryEdit& edit) {
+    std::vector<wem::Mesh>& meshes = document_.models[model_].meshes;
+    bool restored = false;
+    std::erase_if(edit.changes, [&](const MeshGeometryEdit::Change& change) {
+        if (!change.before && change.after)
+            return false; // a mesh this entry added (§3.16): there is nothing to compare
+        if (!change.before || !change.after || change.mesh >= meshes.size())
+            return true;
+        if (geom::IsModelled(*change.before))
+            return wem::SameReflected(*change.before, *change.after);
+        // A first edit: `before` is the file's unwelded mesh, which a welded
+        // one never equals, so it is compared with that mesh prepared. Equal,
+        // and the file's mesh goes back: a mesh nobody modified is never left
+        // welded (U2).
+        wem::Mesh prepared = *change.before;
+        geom::PrepareForModelling(prepared);
+        if (!wem::SameReflected(prepared, *change.after))
+            return false;
+        meshes[change.mesh] = *change.before;
+        MoveCounters(change.mesh, true);
+        shared_.resize(std::max<usize>(shared_.size(), change.mesh + 1));
+        shared_[change.mesh] = change.before;
+        restored = true;
+        return true;
+    });
+    if (restored) {
+        ++generation_;
+        RequestRebuild();
+    }
+}
+
+void EditSession::FollowGeometry(const EditStep& step, bool forward) {
+    const auto* geometry = std::get_if<MeshGeometryEdit>(&step);
+    if (!geometry) {
+        // Any other kind may write a mesh -- an extent's bounds, a slot
+        // removal's sections, a merge -- and a list of the kinds that do
+        // cannot be kept true (§7.1): no snapshot is shared past it.
+        shared_.clear();
+        return;
+    }
+    const u32 count = static_cast<u32>(document_.models[model_].meshes.size());
+    shared_.resize(std::max<usize>(shared_.size(), count));
+    for (const MeshGeometryEdit::Change& change : geometry->changes) {
+        if (!change.before) {
+            // A mesh this entry added, or took away again: the model's list is
+            // another shape, so everything keyed on it is stale (§3.16).
+            ++meshNumbering_;
+            shared_.clear();
+            shared_.resize(std::max<usize>(count, static_cast<usize>(change.mesh) + 1));
+        }
+        // Every committed geometry change moves the topology counter (§7.2):
+        // the actor, its maps, the views and the casts are all of other
+        // triangles now, a move's and a row-only tool's included. Whether the
+        // ELEMENTS renumbered is another question, for the selections: a first
+        // edit, either way, swaps the file's mesh and the welded one.
+        const bool first = change.before && !geom::IsModelled(*change.before);
+        const bool renumbered = geometry->renumbers || first;
+        MoveCounters(change.mesh, true);
+        if (change.mesh < shared_.size())
+            shared_[change.mesh] = forward ? change.after : change.before;
+        // Skin holds vertices, and a renumbering moved them (§7.3).
+        if (renumbered && change.mesh < skinPicks_.meshes.size()) {
+            skinPicks_.meshes[change.mesh].Clear();
+            if (skinPicks_.primaryMesh == change.mesh) {
+                skinPicks_.primaryMesh = wem::kInvalidIndex;
+                skinPicks_.primaryVertex = wem::kInvalidIndex;
+            }
+        }
+    }
+    // The selection the entry carries, but never the serial: a restored serial
+    // would repeat a number a publisher already saw (§4.3).
+    elementPicks_ = forward ? geometry->selectionAfter : geometry->selectionBefore;
+    ++selectionSerial_;
+    RequestRebuild();
 }
 
 namespace {
@@ -611,6 +790,9 @@ bool EditSession::MergeSelectedMeshes() {
 }
 
 bool EditSession::Undo() {
+    // Under a gesture, Undo cancels it and nothing else (§5.4).
+    if (CancelLive())
+        return true;
     wem::NodeTree* tree = Nodes();
     const EditStep* entry = tree ? journal_.Undo(document_, model_) : nullptr;
     if (!entry)
@@ -640,14 +822,19 @@ bool EditSession::Undo() {
     FollowClips(*entry, false);
     FollowMeshes(*entry, false);
     FollowProfile(*entry, false);
+    FollowGeometry(*entry, false);
     steppedSkinMeshes_ = SkinMeshesOf(*entry);
+    steppedReshapes_ = ReshapesMeshes(*entry);
     ++stepSerial_;
+    ++selectionSerial_;
     ++revision_;
     ++generation_;
     return true;
 }
 
 bool EditSession::Redo() {
+    if (CancelLive())
+        return true;
     wem::NodeTree* tree = Nodes();
     const EditStep* entry = tree ? journal_.Redo(document_, model_) : nullptr;
     if (!entry)
@@ -665,8 +852,11 @@ bool EditSession::Redo() {
     FollowClips(*entry, true);
     FollowMeshes(*entry, true);
     FollowProfile(*entry, true);
+    FollowGeometry(*entry, true);
     steppedSkinMeshes_ = SkinMeshesOf(*entry);
+    steppedReshapes_ = ReshapesMeshes(*entry);
     ++stepSerial_;
+    ++selectionSerial_;
     ++revision_;
     ++generation_;
     return true;

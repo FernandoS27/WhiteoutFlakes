@@ -11,6 +11,7 @@
 #include "ui/animation_panel.h"
 #include "ui/animation_timeline.h"
 #include "ui/curve_editor.h"
+#include "ui/element_overlay.h"
 #include "ui/key_properties.h"
 #include "ui/animation_window.h"
 #include "ui/export_dialogs.h"
@@ -25,6 +26,7 @@
 #include "ui/node_list_window.h"
 #include "ui/node_overlay.h"
 #include "ui/create_key_dialog.h"
+#include "ui/mesh_wheel.h"
 #include "ui/node_wheel.h"
 #include "ui/skin_wheel.h"
 #include "ui/node_panel.h"
@@ -97,7 +99,7 @@ public:
     /// camera stands down for it exactly as it does for ImGui.
     bool EditorWantsMouse() const {
         return nodeOverlay_.WantsMouse() || meshOverlay_.WantsMouse() ||
-               skinOverlay_.WantsMouse();
+               elementOverlay_.WantsMouse() || skinOverlay_.WantsMouse();
     }
 
 private:
@@ -113,6 +115,11 @@ private:
     /// take: a hold that misses its release is a mode stuck on.
     void HoldIsolateFocus(edit::EditSession& session, const DocumentState& state,
                           const ImGuiIO& io);
+    /// The modelling tools' keys in the Mesh workspace
+    /// (EDIT_MODE_MODELLING_DESIGN.md §5.2), true when one of them ran. Called
+    /// with Ctrl up; Chamfer and Loop Cut are Blender's Ctrl+B and Ctrl+R and
+    /// are handled with the other Ctrl keys.
+    bool HandleMeshToolKeys(edit::EditSession& session, const ImGuiIO& io);
     /// What the unsaved-edits prompt is asking before: File ▸ Close Editor,
     /// which reloads the file from disk (§2.1), a tab's close button, or the
     /// viewer closing.
@@ -158,6 +165,9 @@ private:
     /// the view's hidden set, which the viewport menu's Geosets shares. Built
     /// last with the node overlay.
     MeshOverlay meshOverlay_;
+    /// The element levels' view half (EDIT_MODE_MODELLING_DESIGN.md §4, §6.2),
+    /// built after the mesh overlay, which stands down at a level.
+    ElementOverlay elementOverlay_;
     /// The Skin workspace's view half (EDIT_MODE_SKIN_DESIGN.md §3, §4): the
     /// posed pick, and the element states and weight view it hands the
     /// renderer. Declared before the menu and the panel, which both read it.
@@ -179,6 +189,11 @@ private:
     /// click in the Skin workspace. After the skin overlay, whose own claims on
     /// the button -- a stroke, the radial control, New Part -- come first.
     SkinWheel skinWheel_;
+    /// The Mesh wheel (EDIT_MODE_MODELLING_DESIGN.md §5.7): the same quick right
+    /// click in the Mesh workspace, holding the level's own tools. After the
+    /// element overlay, whose own claims on the button -- cancelling a preview,
+    /// ending or committing a click mode -- come first.
+    MeshWheel meshWheel_;
     CreateKeyDialog createKey_;
     /// The Materials workspace's right-edge panel, in the inspector's frame.
     MaterialPanel materialPanel_;
@@ -202,6 +217,8 @@ private:
     bool isolateByKey_ = false;
     /// The `icons` shot is up: BuildFrame draws the glyph sheet last.
     bool iconSheet_ = false;
+    /// Which page of the sheet: the set outgrew one 800-pixel capture.
+    i32 iconSheetPage_ = 0;
     Closing closing_ = Closing::None;
     /// The tab the prompt is asking about.
     i32 closingTab_ = -1;

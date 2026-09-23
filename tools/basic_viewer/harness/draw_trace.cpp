@@ -64,7 +64,8 @@ void ApplyRenderArms(renderer::RenderService& renderer, const cli::DrawTraceOpti
         settings.SetDisplayFlags(flags);
     }
     settings.SetBackgroundColor(0, 0, 0);
-    settings.SetLodOverride(0);
+    // LOD 0 unless asked: a generated ladder is checked by drawing its levels.
+    settings.SetLodOverride(o.lodOverride);
     settings.SetLightingMode(renderer::LightingMode::InGame);
     // The multi-model arm. On, every odd-indexed geoset is drawn by UnlitShading
     // instead of the WC3 model, so one frame exercises SurfacePass's open/close
@@ -343,6 +344,11 @@ i32 RunDrawTrace(const GateContext& ctx, const cli::DrawTraceOptions& o,
     if (o.ghosts)
         for (auto* a : spawned)
             renderer.SetGhostHiddenGeosets(a->handle, true);
+    if ((!o.elementDisplay.empty() || o.facePairs || o.edgeSelectStride > 0 ||
+         !o.hoverKind.empty()) &&
+        !draw_trace::ApplyModellingOverlay(renderer, spawned, o.elementDisplay, o.facePairs,
+                                           o.edgeSelectStride, o.hoverKind))
+        return exit_code::kUsage;
 
     // G5's scenario. After the settle, not at spawn: the animation source arrives
     // with the template, so a sequence table asked for earlier is empty.

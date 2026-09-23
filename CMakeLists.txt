@@ -18,6 +18,7 @@ if(EMSCRIPTEN)
     set(WDX_ENABLE_IMGUI  OFF CACHE BOOL "" FORCE)  # JS owns all UI chrome
     set(WDX_ENABLE_WEBGPU ON  CACHE BOOL "" FORCE)  # only web backend
     set(WDX_ENABLE_WEBP   OFF CACHE BOOL "" FORCE)  # viewer-only export
+    set(WDX_ENABLE_MESHOPT OFF CACHE BOOL "" FORCE) # viewer-only export
     # Exceptions: -fno-exceptions everywhere. The renderer doesn't throw
     # and WhiteoutLib has been adjusted to compile without `throw` under
     # Emscripten — so there's no reason to ship EH machinery. This is
@@ -1896,6 +1897,9 @@ add_library(WhiteoutFlakesConvert STATIC
     tools/basic_viewer/export/m2_corn_lanes.cpp
     tools/basic_viewer/export/m2_corn_writer.cpp
     tools/basic_viewer/export/m2_corn_emitters.cpp
+    # The `.mdx` export's generated levels of detail: the simplifier the
+    # ladder policy in `io::ConvertWemToMdx` is handed.
+    tools/basic_viewer/export/lod_simplify.cpp
 )
 # "Save As" for a model that IS `.m3`: written back through m3::Writer with no
 # WEM hop. Needs the `.m3` adapter, so it ships only where that adapter does.
@@ -1942,6 +1946,29 @@ if(MSVC)
     target_compile_options(WhiteoutFlakesConvert PRIVATE
         /W3 /EHsc /wd4100 /wd4127 /wd4244 /wd4267)
 endif()
+# meshoptimizer makes the `.mdx` export's generated levels of detail
+# (EDIT_MODE_MODELLING_DESIGN.md §8.3). Only the simplifier's body calls it, so
+# it links to WhiteoutFlakesConvert alone and reaches the viewer and the tests
+# through that library -- never WhiteoutFlakesLib, WhiteoutLib or the renderer.
+# Its own options keep it static and its install() rules off, so it needs no
+# install() override beside libwebp's (a second one would recurse). Off, the
+# export writes LOD 0 alone and the UI says why (`LodSimplifierAvailable`).
+option(WDX_ENABLE_MESHOPT
+    "Generate levels of detail at .mdx export (fetches meshoptimizer)" ON)
+if(WDX_ENABLE_MESHOPT)
+    include(FetchContent)
+    set(MESHOPT_BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
+    set(MESHOPT_INSTALL           OFF CACHE BOOL "" FORCE)
+    FetchContent_Declare(meshoptimizer
+        GIT_REPOSITORY https://github.com/zeux/meshoptimizer.git
+        GIT_TAG        v1.2
+        GIT_SHALLOW    TRUE
+    )
+    FetchContent_MakeAvailable(meshoptimizer)
+    target_link_libraries(WhiteoutFlakesConvert PRIVATE meshoptimizer)
+    target_compile_definitions(WhiteoutFlakesConvert PRIVATE WDX_HAVE_MESHOPT=1)
+    message(STATUS "WhiteoutFlakesConvert: generated levels of detail (meshoptimizer v1.2)")
+endif()
 
 set(WHITEOUTFLAKES_VIEWER_SOURCES
     # The entry point: parse, settle the platform, dispatch on the run mode.
@@ -1957,6 +1984,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/basic_viewer/harness/multiscene_test.cpp
     tools/basic_viewer/harness/childmodel_check.cpp
     tools/basic_viewer/harness/live_skin_check.cpp
+    tools/basic_viewer/harness/live_geometry_check.cpp
     tools/basic_viewer/harness/particle_diff.cpp
     tools/basic_viewer/harness/draw_trace.cpp
     tools/basic_viewer/harness/draw_trace_scenario.cpp
@@ -1997,9 +2025,16 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/basic_viewer/edit/edit_session.cpp
     tools/basic_viewer/edit/edit_step.cpp
     tools/basic_viewer/edit/rig_edits.cpp
+    tools/basic_viewer/edit/geometry_edits.cpp
     tools/basic_viewer/edit/material_edits.cpp
     tools/basic_viewer/edit/mesh_edits.cpp
     tools/basic_viewer/edit/mesh_pick.cpp
+    # The Mesh workspace's element levels (EDIT_MODE_MODELLING_DESIGN.md §4):
+    # the prepared views, their pick and their selections.
+    tools/basic_viewer/edit/element_edits.cpp
+    tools/basic_viewer/edit/element_pick.cpp
+    tools/basic_viewer/edit/element_selection.cpp
+    tools/basic_viewer/edit/element_view.cpp
     tools/basic_viewer/edit/material_preview.cpp
     # The Skin workspace (EDIT_MODE_SKIN_DESIGN.md): the posed cast over the
     # point table, what the panel and the Problems view show, and the journal
@@ -2015,6 +2050,8 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/basic_viewer/edit/skin_bone_tree.cpp
     # The Skin wheel's rings, device-free (EDIT_MODE_SKIN_UX_DESIGN.md §4).
     tools/basic_viewer/edit/skin_wheel_commands.cpp
+    # The Mesh wheel's, one ring per level (EDIT_MODE_MODELLING_DESIGN.md §5.7).
+    tools/basic_viewer/edit/mesh_wheel_commands.cpp
     # The Animations workspace (EDIT_MODE_ANIMATIONS_DESIGN.md): a model's
     # clips and the keys in them.
     tools/basic_viewer/edit/anim_edits.cpp
@@ -2057,6 +2094,9 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     # The node wheel (EDIT_MODE_WHEEL_PLAN.md): the quick right click, its two
     # rings, and the commands they run.
     tools/basic_viewer/ui/node_wheel.cpp
+    # The Mesh wheel: the same click over the Mesh workspace, holding the level's
+    # own tools (EDIT_MODE_MODELLING_DESIGN.md §5.7).
+    tools/basic_viewer/ui/mesh_wheel.cpp
     # The popup both wheels open in: the quick right click, the clamp, the
     # second ring, Esc and the dismissing clicks (EDIT_MODE_SKIN_UX_DESIGN.md §4.5).
     tools/basic_viewer/ui/wheel_popup.cpp
@@ -2074,6 +2114,8 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     # The Mesh workspace: picking and the view's hidden set, its right-edge
     # panel, and the tint a colour drag shows before it rebuilds.
     tools/basic_viewer/ui/mesh_overlay.cpp
+    # ... and its element levels' view half.
+    tools/basic_viewer/ui/element_overlay.cpp
     tools/basic_viewer/ui/mesh_panel.cpp
     tools/basic_viewer/ui/skin_panel.cpp
     tools/basic_viewer/ui/skin_overlay.cpp

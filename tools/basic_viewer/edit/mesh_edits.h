@@ -37,6 +37,7 @@ struct MeshProps {
     /// The section's name and the mesh's, which `fromMdx` sets alike and the
     /// form writes alike.
     std::string name;
+    /// 0, or `wem::kAllLods`: a document holds no other level (EDIT_MODE_MODELLING_DESIGN.md §8).
     u32 lodLevel = 0;
 
     bool operator==(const MeshProps&) const = default;
@@ -136,7 +137,7 @@ void Redo(wem::Document& document, const MeshMergeEdit& edit, u32 model);
 enum class MergeRefusal : u8 {
     None,
     Count,    ///< Fewer than two meshes.
-    Lod,      ///< Different levels of detail.
+    Lod,      ///< One every-level mesh and one LOD 0 mesh.
     Sections, ///< A mesh of more than one section.
     Gate,     ///< Sections shown and hidden by different nodes.
     Vertices, ///< More than 65,536 vertices in the geoset `toMdx` would write.
@@ -179,5 +180,28 @@ MeshMergeEdit MergeMeshes(wem::Document& document, u32 model, const IndexSelecti
 
 /// How many animations of @p model key a `Section` channel of @p mesh.
 i32 AnimationsKeyingMesh(const wem::Document& document, u32 model, u32 mesh);
+
+// ---- Levels of detail (EDIT_MODE_MODELLING_DESIGN.md §8.2) --------------------
+
+/// Whether @p a and @p b are the same setting, field by field.
+bool SameLodExport(const wem::LodExport& a, const wem::LodExport& b);
+
+/// The model's `LodExport`, before and after: what the Export dialog and the
+/// Mesh level's LODs section write back (C12). It renumbers nothing.
+struct LodExportEdit {
+    wem::LodExport before;
+    wem::LodExport after;
+
+    bool empty() const {
+        return SameLodExport(before, after);
+    }
+};
+
+/// Sets model @p model's setting to @p after and returns the entry that undoes
+/// it; empty (the document untouched) when it already holds it.
+LodExportEdit SetLodExport(wem::Document& document, u32 model, const wem::LodExport& after);
+
+void Undo(wem::Document& document, const LodExportEdit& edit, u32 model);
+void Redo(wem::Document& document, const LodExportEdit& edit, u32 model);
 
 } // namespace whiteout::flakes::edit

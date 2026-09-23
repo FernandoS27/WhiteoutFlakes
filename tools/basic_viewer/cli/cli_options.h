@@ -129,6 +129,21 @@ struct DrawTraceOptions {
     i32 selectStride = 0;
     /// Geoset ids to mark Selected (`3` or `0,4`): the Mesh workspace's marks.
     std::string markGeosets;
+    /// The viewport's level-of-detail override (-1 picks by size); 0 is what
+    /// every baseline is recorded at.
+    i32 lodOverride = 0;
+    /// A modelling level's element display on every geoset:
+    /// `cage[+dots][+diagonals][+xray]` or `dots[+xray]`
+    /// (EDIT_MODE_MODELLING_DESIGN.md §6.2). Empty is none.
+    std::string elementDisplay;
+    /// Face ids that join each triangle to the next one when the two share an
+    /// edge, so a quad written as two triangles draws as a quad.
+    bool facePairs = false;
+    /// Select every Nth edge by its own state (MeshElementKind::Edge); 0 none.
+    i32 edgeSelectStride = 0;
+    /// Hover the first 16 elements of this kind (`vertex`, `edge`, `face`) on
+    /// the lowest-id geoset of every actor. Empty is none.
+    std::string hoverKind;
     /// A weight view and the bone it shows, `<view>:<node>` — `bone:12`,
     /// `influences`, `count`, `problems`, `stretch` (EDIT_MODE_SKIN_DESIGN.md
     /// §4.2). Empty leaves every actor's weight view off.
@@ -202,6 +217,11 @@ struct ConvertOptions {
     /// Write the referenced textures beside the model, keeping each one's
     /// format (Save As's own default; the dialog can convert them).
     bool saveMdxTextures = false;
+    /// The World of Warcraft skin profile a held document writes.
+    u32 saveMdxSkinProfile = 0;
+    /// `--save-mdx-lods on|off`: a held document's generated levels of detail,
+    /// over its own setting. Unset, the model's own.
+    std::optional<bool> saveMdxLods;
 };
 
 // ---- Animation capture ----------------------------------------------------------
@@ -277,6 +297,9 @@ struct CliOptions {
     /// `--live-skin-check`: the live skin draws what a rebuild would
     /// (EDIT_MODE_SKIN_DESIGN.md §11.6).
     bool liveSkinCheck = false;
+    /// `--live-geometry-check`: a geoset rewritten in place moves alone and
+    /// comes back (EDIT_MODE_MODELLING_DESIGN.md §6.1).
+    bool liveGeometryCheck = false;
     bool particleDiff = false;
     bool drawTrace = false;
     /// `--trace-frames`: shared by the particle diff, the draw trace and the
@@ -299,6 +322,7 @@ enum class RunMode : u8 {
     MultiSceneTest,
     ChildModelCheck,
     LiveSkinCheck,
+    LiveGeometryCheck,
     ParticleDiff,
     DrawTrace,
     ListClips,

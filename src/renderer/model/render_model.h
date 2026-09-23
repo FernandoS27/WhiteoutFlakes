@@ -13,6 +13,7 @@
 #include "whiteout/flakes/model_types.h"
 #include "whiteout/flakes/types.h"
 
+#include <algorithm>
 #include <memory>
 #include <map>
 #include <span>
@@ -116,14 +117,100 @@ struct MeshOverlayActorState {
         if (auto it = states.find(geosetId);
             it != states.end() && !core::AnyElementFlag(it->second))
             states.erase(it);
-        anyMarked = false;
+        RecomputeAnyMarked();
+    }
+
+    /// Clears @p mask from every element of every geoset: a changed geoset
+    /// repacks, one left with no flag at all is forgotten, and `anyMarked` is
+    /// recomputed, so a clear with no set after it turns the marks style off
+    /// (C35).
+    void Clear(u8 mask) {
+        std::vector<i32> emptied;
+        for (auto& [id, entry] : states) {
+            bool changed = false;
+            for (auto* v : {&entry.vertices, &entry.faces, &entry.edges})
+                for (u8& s : *v) {
+                    changed |= (s & mask) != 0;
+                    s = static_cast<u8>(s & ~mask);
+                }
+            if (changed)
+                Touch(id);
+            if (!core::AnyElementFlag(entry))
+                emptied.push_back(id);
+        }
+        for (const i32 id : emptied)
+            states.erase(id);
+        RecomputeAnyMarked();
+    }
+
+    /// Some geoset carries a Selected or Hovered element, an element display
+    /// or the hover. Locked and Flagged are element states too, and neither
+    /// draws a mark, so neither counts. Every setter that moves one of them
+    /// recomputes it (C35: a clear once left it on).
+    bool anyMarked = false;
+    void RecomputeAnyMarked() {
+        anyMarked = !display.empty() || !hoverIds.empty();
         for (const auto& [id, entry] : states)
             anyMarked = anyMarked || core::AnyMarkedElement(entry);
     }
 
-    /// Some geoset carries a Selected or Hovered element. Locked and Flagged
-    /// are element states too, and neither draws a mark, so neither counts.
-    bool anyMarked = false;
+    /// Per geoset id, the WEM face of each drawn triangle
+    /// (EDIT_MODE_MODELLING_DESIGN.md §6.2), applied when the geoset packs: an
+    /// edge whose two triangles share one is a Diagonal. Held by id, so a set
+    /// that arrives before the upload lands with it.
+    std::unordered_map<i32, std::vector<u32>> faceIds;
+    /// The geosets whose element display draws in every view, sorted by id.
+    std::vector<core::GeosetElementDisplay> display;
+    /// The elements under the pointer: one geoset's, of one kind, drawn Hovered
+    /// from the constant buffer. A change repacks nothing.
+    i32 hoverGeoset = -1;
+    core::MeshElementKind hoverKind = core::MeshElementKind::Vertex;
+    std::vector<u32> hoverIds;
+
+    const core::GeosetElementDisplay* DisplayOf(i32 geosetId) const {
+        const auto it = std::lower_bound(
+            display.begin(), display.end(), geosetId,
+            [](const core::GeosetElementDisplay& d, i32 id) { return d.geosetId < id; });
+        return it != display.end() && it->geosetId == geosetId ? &*it : nullptr;
+    }
+    bool Hovers(i32 geosetId) const {
+        return hoverGeoset == geosetId && !hoverIds.empty();
+    }
+
+    /// `RenderService::SetGeosetElementDisplay`: replaces the set; false when
+    /// it is the set already held.
+    bool SetDisplay(std::span<const core::GeosetElementDisplay> set) {
+        std::vector<core::GeosetElementDisplay> sorted(set.begin(), set.end());
+        std::sort(sorted.begin(), sorted.end(),
+                  [](const auto& x, const auto& y) { return x.geosetId < y.geosetId; });
+        if (sorted == display)
+            return false;
+        display = std::move(sorted);
+        RecomputeAnyMarked();
+        return true;
+    }
+    /// `RenderService::SetGeosetFaceIds`: a change repacks that geoset alone.
+    bool SetFaceIds(i32 geosetId, std::span<const u32> triangleFaces) {
+        std::vector<u32>& held = faceIds[geosetId];
+        if (std::ranges::equal(held, triangleFaces))
+            return false;
+        held.assign(triangleFaces.begin(), triangleFaces.end());
+        Touch(geosetId);
+        return true;
+    }
+    /// `RenderService::SetMeshHover`: a change moves no revision, since the
+    /// hover lives in the constant buffer.
+    bool SetHover(i32 geosetId, core::MeshElementKind kind, std::span<const u32> ids) {
+        const std::span<const u32> kept = ids.first(std::min<usize>(ids.size(), core::kMeshHoverMax));
+        const i32 geoset = kept.empty() ? -1 : geosetId;
+        if (hoverGeoset == geoset && hoverKind == kind && std::ranges::equal(hoverIds, kept))
+            return false;
+        hoverGeoset = geoset;
+        hoverKind = kind;
+        hoverIds.assign(kept.begin(), kept.end());
+        RecomputeAnyMarked();
+        return true;
+    }
 
     /// The weight view this actor's overlay draws, and the slot tables it
     /// resolves through: one for the actor on palette Path A, one per geoset on
@@ -273,6 +360,13 @@ struct GPUGeoset {
     /// What the mesh overlay draws this geoset from. Shared like the buffers.
     std::shared_ptr<const MeshOverlaySource> overlaySource;
 
+    /// Live geometry (`RenderService::SetGeosetGeometry`): the geoset's base,
+    /// tangent and UV1 streams are this actor's own CPU-writable ones, and
+    /// `liveOverlay` is the mutable owner `overlaySource` points at, whose
+    /// positions each write rewrites in place.
+    bool liveGeometry = false;
+    std::shared_ptr<MeshOverlaySource> liveOverlay;
+
     f32 geosetAlpha = 1.0f;
     /// Not in the draw list at all this frame — see `FrameState::geosetHidden`.
     bool hidden = false;
@@ -313,6 +407,8 @@ struct GPUGeoset {
             gfx.Destroy(boneVb);
         }
         gfx.Destroy(bonePaletteCb);
+        liveGeometry = false;
+        liveOverlay.reset();
         // Per-instance whatever the template says, like `bonePaletteCb`: a
         // shared geoset is shared geometry, and a deform is this actor's.
         gfx.Destroy(deformVb);

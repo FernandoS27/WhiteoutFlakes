@@ -158,7 +158,7 @@ enum class Icon {
     Paste,        ///< A clipboard.
     PasteNearest, ///< A clipboard and a target.
     Transfer,     ///< An arrow from one outline into another.
-    ToLods,       ///< Three triangles, each smaller than the last.
+    Lods,         ///< Three triangles, each smaller than the last: a level-of-detail ladder.
     Heat,         ///< A flame.
     Geodesic,     ///< A grid of cells, a band of them filled.
     // The brush's modes and options:
@@ -184,6 +184,41 @@ enum class Icon {
     BonesHere, ///< A bone, and a pointer under it.
     SetWeight, ///< A bar filled to a level, a mark over the level.
     Cross,     ///< An x: take this away.
+    // The Mesh workspace's levels and tools (EDIT_MODE_MODELLING_DESIGN.md §5.1).
+    MeshLevel,     ///< A quad, filled: whole meshes.
+    Vertex,        ///< The quad faint, one corner a large dot.
+    Edge,          ///< The quad faint, one side solid.
+    Border,        ///< An open surface: its outer loop solid, the open side dashed.
+    Polygon,       ///< Two quads, one filled.
+    Extrude,       ///< A face lifted off its footprint on walls, an arrow up.
+    Inset,         ///< A quad, a filled one inside it, their corners joined.
+    Chamfer,       ///< A square with a corner cut, the cut solid.
+    Collapse,      ///< Three points drawn into one.
+    TargetWeld,    ///< A point, an arrow, and the ringed point it lands on.
+    Weld,          ///< Two points drawn together inside a threshold ring.
+    Remove,        ///< A quad whose diagonal is dashed away, and a minus.
+    Cap,           ///< A rim and the lid across it.
+    Flip,          ///< A face and its normal, turned round.
+    Turn,          ///< A quad whose diagonal swings to the other corners.
+    ToQuads,       ///< Two triangles, an arrow, a quad.
+    ToPolygons,    ///< A fan of triangles, an arrow, one polygon.
+    Triangulate,   ///< A polygon cut into its triangles.
+    Hard,          ///< Two planes meeting at a sharp crease.
+    Soft,          ///< The same meeting in a curve.
+    SnapVertex,    ///< A crosshair round a point, an arrow into it.
+    Connect,       ///< Two edges, and a new one between them.
+    LoopCut,       ///< A strip of quads and a dashed loop across it.
+    InsertVertex,  ///< An edge with a dot on it, and a plus.
+    Cut,           ///< A zigzag across a quad.
+    Slice,         ///< A dashed plane across a box.
+    Bridge,        ///< Two separate pieces and the walls between them.
+    CreatePolygon, ///< Dots joined into a polygon, and a plus.
+    Detach,        ///< A piece pulled off a surface.
+    Symmetrize,    ///< A solid half, and its outline across a dashed axis.
+    Primitive,     ///< A box and a ball: something new.
+    PreserveUvs,   ///< A checker pinned under a point.
+    EdgeSlide,     ///< An edge and an arrow along the edge beside it.
+    MakePlanar,    ///< Points pressed down onto one line.
 };
 
 /// @p size is the box the glyph is drawn to fit, centred on @p centre.

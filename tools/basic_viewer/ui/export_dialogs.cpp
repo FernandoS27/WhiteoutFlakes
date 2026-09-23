@@ -6,6 +6,7 @@
 #include "edit/edit_session.h"
 #include "documents/model_formats.h"
 #include "export/corn_effect_build.h"
+#include "export/lod_simplify.h"
 #include "export/mdx_save.h"
 #include "export/model_export_service.h"
 #include "localization.h"
@@ -21,6 +22,7 @@
 #include <nfd.hpp>
 
 #include <algorithm>
+#include <cstdio>
 #include <iterator>
 
 namespace whiteout::flakes {
@@ -189,6 +191,17 @@ void ExportDialogs::PrepareMdxChoices(const std::filesystem::path& target) {
     o.cornSyrup = LoadCornSyrupPath();
     const std::optional<CornSyrupTool> tool = FindCornSyrup(io::FsPathFromUtf8(o.cornSyrup));
     o.cornSyrupFound = tool ? tool->identity : std::string{};
+    o.profileTriangles = ctx_.app.Exports().SkinProfileTriangles();
+    o.skinProfile = 0;
+    // What the export starts from: the model's own setting, or from a Preview
+    // what its import will record.
+    const wem::LodExport lods = ctx_.app.Exports().SourceLodExport();
+    o.lodGenerate = lods.generate;
+    for (i32 level = 0; level < 3; ++level)
+        o.lodRatios[level] = lods.ratios[static_cast<usize>(level)];
+    o.lodLockBorders = lods.lockBorders;
+    o.lodSourceHad = lods.sourceHadLevels;
+    o.lodEditing = state.edit != nullptr;
 }
 
 // The MDX export one game over. See m3_export.h.
@@ -315,6 +328,65 @@ void ExportDialogs::Build() {
                 ImGui::TextDisabled("%s", i18n::tr("dialog.saveas.wc3_desc"));
                 ImGui::TextDisabled("%s", i18n::tr("dialog.saveas.hive_desc"));
             }
+            if (o.profileTriangles.size() >= 2) {
+                ImGui::Separator();
+                const i32 count = static_cast<i32>(o.profileTriangles.size());
+                o.skinProfile = std::clamp(o.skinProfile, 0, count - 1);
+                const auto itemLabel = [&](i32 p) {
+                    char label[128];
+                    std::snprintf(label, sizeof(label), i18n::tr("dialog.mdx.skin_profile.item"), p,
+                                  static_cast<i32>(o.profileTriangles[static_cast<std::size_t>(p)]));
+                    return std::string(label);
+                };
+                ImGui::SetNextItemWidth(ui::kTextureFormatComboWidth);
+                if (ImGui::BeginCombo(i18n::tr("dialog.mdx.skin_profile"),
+                                      itemLabel(o.skinProfile).c_str())) {
+                    for (i32 p = 0; p < count; ++p) {
+                        const bool selected = p == o.skinProfile;
+                        if (ImGui::Selectable(itemLabel(p).c_str(), selected))
+                            o.skinProfile = p;
+                        if (selected)
+                            ImGui::SetItemDefaultFocus();
+                    }
+                    ImGui::EndCombo();
+                }
+                ImGui::TextDisabled("%s", i18n::tr("dialog.mdx.skin_profile.tip"));
+            }
+
+            // The generated levels of detail (EDIT_MODE_MODELLING_DESIGN.md
+            // §8.2): the same fields as the Mesh level's LODs section.
+            ImGui::Separator();
+            const bool classicTarget = o.profile == 0 && o.classic;
+            const bool simplifier = LodSimplifierAvailable();
+            ImGui::BeginDisabled(classicTarget || !simplifier);
+            ImGui::Checkbox(i18n::tr("edit.mesh.lods.generate"), &o.lodGenerate);
+            if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+                ImGui::SetTooltip("%s", i18n::tr("edit.mesh.lods.generate.tip"));
+            ImGui::BeginDisabled(!o.lodGenerate);
+            for (i32 level = 1; level <= 3; ++level) {
+                char label[96];
+                std::snprintf(label, sizeof(label), i18n::tr("edit.mesh.lods.ratio"), level);
+                f32 percent = o.lodRatios[level - 1] * 100.0f;
+                ImGui::PushID(level);
+                ImGui::SetNextItemWidth(ui::kTextureFormatComboWidth);
+                if (ImGui::SliderFloat(label, &percent, 1.0f, 100.0f, "%.0f%%",
+                                       ImGuiSliderFlags_AlwaysClamp))
+                    o.lodRatios[level - 1] = percent / 100.0f;
+                ImGui::PopID();
+            }
+            ImGui::Checkbox(i18n::tr("edit.mesh.lods.lock_border"), &o.lodLockBorders);
+            if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+                ImGui::SetTooltip("%s", i18n::tr("edit.mesh.lods.lock_border.tip"));
+            ImGui::EndDisabled();
+            ImGui::EndDisabled();
+            if (!simplifier)
+                ImGui::TextDisabled("%s", i18n::tr("edit.mesh.lods.nomeshopt"));
+            else if (classicTarget)
+                ImGui::TextDisabled("%s", i18n::tr("edit.mesh.lods.classic"));
+            else if (o.lodSourceHad && !o.lodGenerate)
+                ImGui::TextDisabled("%s", i18n::tr("edit.mesh.lods.source_had"));
+            if (!o.lodEditing)
+                ImGui::TextDisabled("%s", i18n::tr("edit.mesh.lods.export_only"));
 
             ImGui::Separator();
             ImGui::Checkbox(i18n::tr("dialog.mdx.export_textures"), &o.textures);
@@ -380,6 +452,19 @@ void ExportDialogs::Build() {
             options.particles = popcorn ? MdxParticles::PopcornFx : MdxParticles::Pre2;
             options.keepEffectSources = popcorn && o.keepEffectSources;
             options.cornSyrup = o.cornSyrup;
+            options.skinProfile = static_cast<u32>(std::max(o.skinProfile, 0));
+            wem::LodExport lods;
+            lods.generate = o.lodGenerate;
+            for (i32 level = 0; level < 3; ++level)
+                lods.ratios[static_cast<usize>(level)] = o.lodRatios[level];
+            lods.lockBorders = o.lodLockBorders;
+            lods.sourceHadLevels = o.lodSourceHad;
+            options.lods = lods;
+            // In Edit Mode the dialog's fields are the model's setting (C12),
+            // journalled as one entry like the LODs section's.
+            if (o.lodEditing)
+                if (edit::EditSession* session = ctx_.app.Edit().Session())
+                    session->Commit(edit::SetLodExport(session->Document(), session->ModelIndex(), lods));
             LogOutcome("Export MDX", exports.ExportMdx(target, options));
             return true;
         });

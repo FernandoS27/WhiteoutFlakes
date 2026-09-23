@@ -1520,13 +1520,11 @@ SkinSetupEdit SetMirrorOverride(wem::Model& model, u32 bone, u32 other) {
     return MakeSkinSetupEdit(model, std::move(capture));
 }
 
-// ---- Transfer and To LODs (§7.6) -----------------------------------------------
+// ---- Transfer (§7.6) -----------------------------------------------------------
 
 std::vector<u32> DefaultTransferSources(const wem::Model& model, const SkinSelection& picks) {
     std::vector<u32> out;
     for (u32 mesh = 0; mesh < model.meshes.size(); ++mesh) {
-        if (model.meshes[mesh].lodLevel != 0)
-            continue;
         if (mesh < picks.meshes.size() && !picks.Of(mesh).Items().empty())
             continue;
         out.push_back(mesh);
@@ -1573,50 +1571,6 @@ TransferRun TransferSkin(wem::Model& model, const SkinSelection& picks,
             continue;
         const std::vector<u32> scope = ScopeOrAll(model, picks, points, mesh);
         TransferInto(model, mesh, points[mesh], scope, sources, maxDistance, capture, out);
-    }
-    out.run.edit = MakeSkinEdit(model, std::move(capture));
-    return out;
-}
-
-TransferRun SkinToLods(wem::Model& model, std::span<const skinning::PointTable> points) {
-    TransferRun out;
-    SkinCapture capture;
-
-    std::vector<u32> base;
-    for (u32 mesh = 0; mesh < model.meshes.size(); ++mesh) {
-        if (model.meshes[mesh].lodLevel == 0)
-            base.push_back(mesh);
-    }
-    if (base.empty())
-        return out;
-
-    for (u32 mesh = 0; mesh < model.meshes.size() && mesh < points.size(); ++mesh) {
-        if (model.meshes[mesh].lodLevel == 0)
-            continue;
-        // The LOD 0 meshes that share a material with it, or all of them when
-        // none does: a coarse mesh is normally the same material as the fine
-        // one it stands in for, and where it is not, the whole body is a better
-        // answer than nothing (§7.6).
-        std::vector<u32> sources;
-        for (const u32 candidate : base) {
-            bool shared = false;
-            for (const wem::MeshSection& mine : model.meshes[mesh].sections) {
-                for (const wem::MeshSection& theirs : model.meshes[candidate].sections) {
-                    if (mine.materialSlot == theirs.materialSlot) {
-                        shared = true;
-                        break;
-                    }
-                }
-                if (shared)
-                    break;
-            }
-            if (shared)
-                sources.push_back(candidate);
-        }
-        if (sources.empty())
-            sources = base;
-        TransferInto(model, mesh, points[mesh], EveryPoint(points[mesh]), sources, 0.0f, capture,
-                     out);
     }
     out.run.edit = MakeSkinEdit(model, std::move(capture));
     return out;
@@ -1678,19 +1632,6 @@ SkinAsk SkinAskOf(SkinAskCommand command, const wem::Model& model, const SkinSel
                 take(mesh, EveryPoint(points[mesh]));
         }
         break;
-    case SkinAskCommand::ToLods: {
-        // SkinToLods writes nothing at all without a LOD 0 mesh to read.
-        bool base = false;
-        for (u32 mesh = 0; mesh < count; ++mesh)
-            base = base || model.meshes[mesh].lodLevel == 0;
-        if (!base)
-            return out;
-        for (u32 mesh = 0; mesh < count; ++mesh) {
-            if (model.meshes[mesh].lodLevel != 0)
-                take(mesh, EveryPoint(points[mesh]));
-        }
-        break;
-    }
     case SkinAskCommand::Quantize:
         // The selection is what Quantize writes, and on a Classic-only
         // document that is exactly what the user sees change.

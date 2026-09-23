@@ -43,6 +43,10 @@ public static const uint kMeshOverlayWeightFaces = 64u;
 // The weight view's own dot pass: which vertices get one is ctl.w's Points
 // field (EDIT_MODE_SKIN_DESIGN.md §2.5, §4.3).
 public static const uint kMeshOverlayWeightDots = 128u;
+// An element display's edges: diagonals culled, or drawn in the Diagonal
+// colour (EDIT_MODE_MODELLING_DESIGN.md §6.2).
+public static const uint kMeshOverlayHideDiagonals = 256u;
+public static const uint kMeshOverlayShowDiagonals = 512u;
 
 // Element state bits (core::MeshElementFlag).
 public static const uint kMeshElementSelected = 1u;
@@ -50,6 +54,13 @@ public static const uint kMeshElementHovered = 2u;
 public static const uint kMeshElementHidden = 4u;
 public static const uint kMeshElementLocked = 8u;
 public static const uint kMeshElementFlagged = 16u;
+public static const uint kMeshElementDiagonal = 32u;
+
+// core::MeshElementKind, as MeshOverlayData::sections.w names a hover's kind.
+public static const uint kMeshElementKindVertex = 0u;
+public static const uint kMeshElementKindFace = 1u;
+public static const uint kMeshElementKindEdge = 2u;
+public static const uint kMeshNoFaceIds = 0xFFFFFFFFu;
 
 // ctl.w, packed by core::PackWeightView: the mode, a contour bit, the opacity
 // and the Count view's limit.
@@ -81,7 +92,8 @@ public struct MeshOverlayData
     // every element's state
     public uint4 ctl;
     // Where each section starts in the element buffer: .x vertex records
-    // (three per vertex), .y edges, .z faces.
+    // (three per vertex), .y edges, .z faces; .w the hover: how many of
+    // `hover`'s ids count (low byte) and their element kind above it.
     public uint4 sections;
     // .xy half the viewport in pixels, .z edge width, .w vertex dot diameter.
     public float4 viewport;
@@ -94,6 +106,13 @@ public struct MeshOverlayData
     public float4 vertexColor;
     public float4 selectedColor;
     public float4 hoveredColor;
+    public float4 diagonalColor;
+    // .x where the per-triangle face ids start (four per element), or
+    // kMeshNoFaceIds.
+    public uint4 ext;
+    // The hovered elements, four per uint4: a change writes the constant,
+    // never the element buffer.
+    public uint4 hover[16];
 };
 
 // VS t17, numbered past both stages' texture slots the way cb_structs.slang
@@ -370,7 +389,8 @@ MeshOverlayCorner MeshOverlayResolveCorner(MeshOverlayData d, uint vid)
     {
         let edge = gMeshOverlayElements[d.sections.y + vid / 6u];
         c.corner = vid % 6u;
-        c.state = uint(edge.z + 0.5);
+        // What the ends and faces derive, and the edge's own state.
+        c.state = uint(edge.z + 0.5) | uint(edge.w + 0.5);
         c.vertex[0] = uint(edge.x + 0.5);
         c.vertex[1] = uint(edge.y + 0.5);
         break;
@@ -457,6 +477,13 @@ MeshOverlayVSOut MeshOverlayEdge(MeshOverlayData d, MeshOverlayCorner c, float4 
     if ((d.ctl.y & kMeshOverlayMarkedEdgesOnly) != 0u &&
         (c.state & (kMeshElementSelected | kMeshElementHovered)) == 0u)
         return MeshOverlayCulled();
+    // A polygon draws as a polygon: its diagonals go, whatever a selected face
+    // beside them derives, unless the display asks for them.
+    let diagonal = (c.state & kMeshElementDiagonal) != 0u;
+    if (diagonal && (d.ctl.y & kMeshOverlayHideDiagonals) != 0u)
+        return MeshOverlayCulled();
+    let wire = (diagonal && (d.ctl.y & kMeshOverlayShowDiagonals) != 0u) ? d.diagonalColor
+                                                                           : d.edgeColor;
     if (a.w <= kMeshOverlayNearW && b.w <= kMeshOverlayNearW)
         return MeshOverlayCulled();
     // Slide an end that sits behind the eye up to it; the rasteriser's own near
@@ -480,7 +507,7 @@ MeshOverlayVSOut MeshOverlayEdge(MeshOverlayData d, MeshOverlayCorner c, float4 
 
     MeshOverlayVSOut o;
     o.position = MeshOverlayPixelToClip(d, px, atB ? b : a);
-    o.color = MeshOverlayOut(d, MeshOverlayStateColor(d, d.edgeColor, c.state));
+    o.color = MeshOverlayOut(d, MeshOverlayStateColor(d, wire, c.state));
     o.rim = float4(0, 0, 0, 0);
     o.weight = 0;
     o.posed = float3(0, 0, 0);
@@ -534,11 +561,58 @@ MeshOverlayVSOut MeshOverlayDot(MeshOverlayData d, MeshOverlayCorner c, float4 c
     return o;
 }
 
+// The face triangle @p tri draws: its id from the host, or the triangle itself.
+uint MeshOverlayFaceId(MeshOverlayData d, uint tri)
+{
+    if (d.ext.x == kMeshNoFaceIds)
+        return tri;
+    // Components picked by compare, not by a dynamic index: fxc's internal
+    // "operand type mismatch" on the latter.
+    let four = gMeshOverlayElements[d.ext.x + tri / 4u];
+    let k = tri & 3u;
+    let id = k == 0u ? four.x : (k == 1u ? four.y : (k == 2u ? four.z : four.w));
+    return uint(id + 0.5);
+}
+
+// Whether @p id is one of the hovered elements.
+bool MeshOverlayHoverHas(MeshOverlayData d, uint id, uint count)
+{
+    [loop]
+    for (uint j = 0u; j * 4u < count; ++j)
+    {
+        let q = d.hover[j];
+        let at = j * 4u;
+        if ((q.x == id && at < count) || (q.y == id && at + 1u < count) ||
+            (q.z == id && at + 2u < count) || (q.w == id && at + 3u < count))
+            return true;
+    }
+    return false;
+}
+
+// The hover, drawn Hovered as a mark is: a vertex its dot, an edge its own
+// segment, a face every triangle of its polygon.
+uint MeshOverlayHoverState(MeshOverlayData d, MeshOverlayCorner c, uint vid)
+{
+    let count = min(d.sections.w & 0xFFu, 64u);
+    if (count == 0u)
+        return 0u;
+    let kind = (d.sections.w >> 8u) & 0xFFu;
+    uint id = 0xFFFFFFFFu;
+    if (d.ctl.x == kMeshOverlayFaces && kind == kMeshElementKindFace)
+        id = MeshOverlayFaceId(d, vid / 3u);
+    else if (d.ctl.x == kMeshOverlayEdges && kind == kMeshElementKindEdge)
+        id = vid / 6u;
+    else if (d.ctl.x == kMeshOverlayVertices && kind == kMeshElementKindVertex)
+        id = c.vertex[0];
+    return (id != 0xFFFFFFFFu && MeshOverlayHoverHas(d, id, count)) ? kMeshElementHovered : 0u;
+}
+
 public MeshOverlayVSOut MeshOverlayVertexStage<S : IMeshOverlaySkin>(MeshOverlayData d, uint vid)
 {
     var c = MeshOverlayResolveCorner(d, vid);
-    // The geoset's mark is one more element state (core::MeshOverlayResolveState).
-    c.state |= d.ctl.z;
+    // The geoset's mark is one more element state (core::MeshOverlayResolveState),
+    // and so is the hover.
+    c.state |= d.ctl.z | MeshOverlayHoverState(d, c, vid);
     if ((c.state & kMeshElementHidden) != 0u)
         return MeshOverlayCulled();
 

@@ -112,6 +112,33 @@ Slang toolchain.
   mirror; [`casc_server/`](tools/web_viewer/casc_server/) is a Crow-based dev
   server for offline iteration.
 
+## Edit Mode
+
+The standalone viewer also edits what it draws. A Warcraft III model (`.mdx`,
+`.mdl` or a `.wem` of one) opens into a buffer with its own journal, and every
+change is one undoable entry; the picture is rebuilt from the buffer, so what is
+on screen is what a save writes.
+
+Workspaces, each with its own ribbon, panel and viewport tools:
+
+- **Nodes** — the rig: bones, helpers, attachments, colliders, emitters and
+  cameras, with move and rotate gizmos, hierarchy edits and a radial wheel.
+- **Mesh** — whole meshes (name, material, flags, merge, levels of detail) and
+  the levels below one: **Vertex, Edge, Border and Polygon**. At those levels a
+  triangle soup goes back to quads and polygons, and Extrude, Inset, Chamfer,
+  Collapse, Cut, Slice, Bridge, Symmetrize and the rest work on the selection,
+  previewed live before they are applied.
+- **Skin** — weights: paint, envelopes, heat and geodesic generation, mirror,
+  transfer, the classic quantizer, and the problem views.
+- **Materials** — layers, textures and their previews.
+- **Animations** — sequences, keys and the curve editor.
+- **Profiles** — which games a document states, and what each one keeps.
+
+Levels of detail are not kept in a document: an `.mdx` import drops them, and an
+export generates the ladder from the base level when it is asked to. The design
+documents (`EDIT_MODE_*.md`, `WEM_DESIGN.md`) carry the contracts and the
+reverse-engineering each rule came from.
+
 ## Building
 
 ### Quick start (Windows / MSVC)

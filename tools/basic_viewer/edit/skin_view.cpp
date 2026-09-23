@@ -1,5 +1,7 @@
 #include "edit/skin_view.h"
 
+#include "edit/skin_print.h"
+
 #include <whiteout/models/wem/nodes/node.h>
 #include <whiteout/models/wem/profile.h>
 #include <whiteout/models/wem/skinning/deform.h>
@@ -25,61 +27,6 @@ constexpr f32 kRowDiffers = 0.5f / 255.0f;
 void SortUnique(std::vector<u32>& values) {
     std::sort(values.begin(), values.end());
     values.erase(std::unique(values.begin(), values.end()), values.end());
-}
-
-} // namespace
-
-// ---- What the file holds ----------------------------------------------------
-
-namespace {
-
-/// What `writtenSkin` reads of the skeleton: each node's parent and kind, and
-/// its bind -- the fold past four lanes walks the parents and measures to the
-/// pivots, and the kind decides what the file writes at all. A reparent in
-/// Nodes, or its undo, moves the written skin without touching a weight.
-u64 SkeletonPrint(const wem::NodeTree& nodes) {
-    u64 print = 0xcbf29ce484222325ull;
-    const auto mix = [&](u64 value) { print = (print ^ value) * 0x100000001B3ull; };
-    mix(nodes.size());
-    for (u32 n = 0; n < nodes.size(); ++n) {
-        mix(nodes.nodes[n].parent);
-        mix(static_cast<u64>(nodes.nodes[n].kind));
-        const Matrix44f bind = nodes.inverseBindMatrix(n);
-        for (i32 r = 0; r < 4; ++r) {
-            for (i32 c = 0; c < 4; ++c) {
-                u32 bits = 0;
-                std::memcpy(&bits, &bind.data[r][c], sizeof(bits));
-                mix(bits);
-            }
-        }
-    }
-    return print;
-}
-
-/// Everything `writtenSkin` reads that a weight edit or a pin can move: the
-/// binding, and the `classicBones` layer -- and @p skeleton, `SkeletonPrint`'s
-/// answer for the model.
-///
-/// NOT the faces or the sections, which decide which geoset a vertex lands in.
-/// Those move only through a merge or a split, and both bump the mesh
-/// numbering, which invalidates the whole reading above this.
-u64 SkinPrint(const wem::Mesh& mesh, u64 skeleton) {
-    u64 print = 0xcbf29ce484222325ull;
-    const auto mix = [&](u64 value) { print = (print ^ value) * 0x100000001B3ull; };
-    mix(skeleton);
-    mix(mesh.skin.offsets.size());
-    mix(mesh.skin.influences.size());
-    for (const wem::geom::Influence& influence : mesh.skin.influences) {
-        u32 bits = 0;
-        std::memcpy(&bits, &influence.weight, sizeof(bits));
-        mix((static_cast<u64>(influence.bone) << 32) | bits);
-    }
-    const std::span<const u16> pins =
-        mesh.attributes.get<u16>(wem::geom::names::kClassicBones, wem::geom::Domain::Vertex);
-    mix(pins.size());
-    for (const u16 pin : pins)
-        mix(pin);
-    return print;
 }
 
 } // namespace
@@ -250,12 +197,13 @@ ClassicPoints TolerancePoints(const wem::Model& model, const WrittenSkins& class
 WrittenSkins ReadWrittenSkins(const wem::Document& document, u32 model, wem::ProfileId profile,
                               std::optional<wem::ProfileId> skinAs) {
     WrittenSkins out;
-    RefreshWrittenSkins(out, document, model, profile, skinAs);
+    RefreshWrittenSkins(out, document, model, profile, skinAs, {});
     return out;
 }
 
 void RefreshWrittenSkins(WrittenSkins& skins, const wem::Document& document, u32 model,
-                         wem::ProfileId profile, std::optional<wem::ProfileId> skinAs) {
+                         wem::ProfileId profile, std::optional<wem::ProfileId> skinAs,
+                         std::span<const u32> topology) {
     if (model >= document.models.size()) {
         skins = {};
         return;
@@ -274,7 +222,7 @@ void RefreshWrittenSkins(WrittenSkins& skins, const wem::Document& document, u32
     static const wem::MdxConverter converter;
     const u64 skeleton = SkeletonPrint(document.models[model].nodes);
     for (u32 mesh = 0; mesh < meshes.size(); ++mesh) {
-        const u64 print = SkinPrint(meshes[mesh], skeleton);
+        const u64 print = SkinPrint(meshes[mesh], skeleton, mesh < topology.size() ? topology[mesh] : 0u);
         if (skins.prints[mesh] == print)
             continue;
         skins.prints[mesh] = print;
@@ -675,14 +623,15 @@ bool SkinFrameState::Refresh(const EditSession& session,
     const wem::Model& model = document.models[index];
     const std::span<const skinning::PointTable> points = session.AllPoints();
 
-    RefreshWrittenSkins(written, document, index, session.DrawnProfile(), skinAs);
+    const std::vector<u32> topology = session.TopologyNumberings();
+    RefreshWrittenSkins(written, document, index, session.DrawnProfile(), skinAs, topology);
     written.generation = generation_;
     // The second reading, for the Classic section (§12.6). Skipped where
     // `written` IS the classic one, and where the document carries no classic
     // profile at all, because then there is nothing to check against (C28).
     if (wantClassic && !written.classic) {
         RefreshWrittenSkins(classicOnly, document, index, session.DrawnProfile(),
-                            wem::ProfileId::Wc3Classic);
+                            wem::ProfileId::Wc3Classic, topology);
         classicOnly.generation = generation_;
     } else if (!wantClassic) {
         classicOnly = {};

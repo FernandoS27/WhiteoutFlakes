@@ -17,6 +17,7 @@
 
 #include <whiteout/models/gltf/parser.h>
 #include <whiteout/models/wem/converters.h>
+#include <whiteout/models/wem/meshes/remove.h>
 #include <whiteout/models/wem/parser.h>
 #include <whiteout/models/wem/retarget.h>
 
@@ -182,6 +183,76 @@ std::string DescribeWemDiagnostics(const wem::Diagnostics& diagnostics, usize ma
     return out;
 }
 
+namespace {
+
+/// A World of Warcraft skin profile, and a Diablo III appearance's geoset
+/// array, as the import keys them on each section (§8.1); the first section's
+/// answers for its mesh.
+constexpr const char* kSkinProfileKey = "m2SkinProfile";
+constexpr const char* kGeoSetKey = "d3GeoSet";
+
+const wem::NativeBag* SetBagOf(const wem::Mesh& mesh) {
+    return mesh.sections.empty() ? nullptr : &mesh.sections.front().native;
+}
+
+} // namespace
+
+bool CrossesTo(const wem::Mesh& mesh, wem::ProfileId target, u32 skinProfile) {
+    const wem::NativeBag* bag = SetBagOf(mesh);
+    if (bag == nullptr)
+        return true;
+    if (target != wem::ProfileId::Wow) {
+        const wem::NativeBag::Entry* profile = bag->find(kSkinProfileKey);
+        if (profile != nullptr && profile->value != static_cast<i64>(skinProfile))
+            return false;
+    }
+    if (target != wem::ProfileId::Diablo3 && bag->value(kGeoSetKey, 0) != 0)
+        return false;
+    return true;
+}
+
+u32 KeepOneSet(wem::Document& document, wem::ProfileId target, u32 skinProfile,
+               wem::Diagnostics& out) {
+    u32 removed = 0;
+    for (u32 m = 0; m < document.models.size(); ++m) {
+        const wem::Model& model = document.models[m];
+        // The profile asked for, or the model's lowest when it has none of it:
+        // a count past the end is a typo, and an empty model its worst answer.
+        u32 chosen = skinProfile;
+        bool present = false;
+        i64 lowest = -1;
+        for (const wem::Mesh& mesh : model.meshes) {
+            const wem::NativeBag* bag = SetBagOf(mesh);
+            const wem::NativeBag::Entry* key = bag ? bag->find(kSkinProfileKey) : nullptr;
+            if (key == nullptr)
+                continue;
+            present = present || key->value == static_cast<i64>(skinProfile);
+            lowest = lowest < 0 ? key->value : std::min(lowest, key->value);
+        }
+        if (!present && lowest >= 0 && target != wem::ProfileId::Wow) {
+            chosen = static_cast<u32>(lowest);
+            out.warn(wem::DiagCode::SkinProfileNotCarried,
+                     "model '" + model.name + "' has no skin profile " +
+                         std::to_string(skinProfile) + "; profile " + std::to_string(chosen) +
+                         " was written instead",
+                     wem::ElementRef(wem::ElementKind::Document, m), target);
+        }
+        std::vector<u8> drop(model.meshes.size(), 0);
+        for (std::size_t i = 0; i < model.meshes.size(); ++i)
+            drop[i] = CrossesTo(model.meshes[i], target, chosen) ? 0 : 1;
+        const u32 count = wem::RemoveMeshes(document, m, drop, out);
+        if (count != 0) {
+            out.info(wem::DiagCode::SkinProfileNotCarried,
+                     std::to_string(count) + " mesh(es) of '" + document.models[m].name +
+                         "' belong to another skin profile or geoset set and were not carried; " +
+                         wem::Profile(target).displayName + " draws every mesh it is given",
+                     wem::ElementRef(wem::ElementKind::Document, m), target);
+        }
+        removed += count;
+    }
+    return removed;
+}
+
 WemStagingResult StageWemDocument(const wem::Document& source, wem::ProfileId profile,
                                   wem::Document& scratch, const WemStagingOptions& options) {
     WemStagingResult result;
@@ -241,43 +312,18 @@ WemStagingResult StageWemDocument(const wem::Document& source, wem::ProfileId pr
     }
 
     // Before the rescale, so the numbers the rescale reports are the numbers
-    // that were written. Warcraft III has no geoset level of detail below
-    // `.mdx` v1000 and no use for one above it — a map's models are drawn at
-    // one distance — so the ladder is dropped rather than carried.
-    if (options.baseLodOnly) {
-        wem::Document* document = nullptr;
-        for (const wem::Model& model : staged->models) {
-            const bool any = std::any_of(model.meshes.begin(), model.meshes.end(),
-                                         [](const wem::Mesh& m) { return m.lodLevel != 0; });
-            if (any) {
-                document = &mutate();
-                break;
-            }
-        }
-        if (document != nullptr) {
-            for (wem::Model& model : document->models) {
-                const auto base = static_cast<u32>(
-                    std::count_if(model.meshes.begin(), model.meshes.end(),
-                                  [](const wem::Mesh& mesh) { return mesh.lodLevel == 0; }));
-                // Counted before anything moves, and never all of them: a model
-                // whose every mesh claims a non-zero level would come out empty,
-                // and an empty model is a worse answer than a coarse one.
-                if (base == 0 || base == model.meshes.size())
-                    continue;
-                result.lodMeshesDropped += static_cast<u32>(model.meshes.size()) - base;
-                model.meshes.erase(
-                    std::remove_if(model.meshes.begin(), model.meshes.end(),
-                                   [](const wem::Mesh& mesh) { return mesh.lodLevel != 0; }),
-                    model.meshes.end());
-            }
-            if (result.lodMeshesDropped != 0) {
-                result.diagnostics.info(wem::DiagCode::LevelOfDetailDropped,
-                                        std::to_string(result.lodMeshesDropped) +
-                                            " mesh(es) above the base level of detail were not "
-                                            "carried; Warcraft III draws every geoset it is given",
-                                        wem::ElementRef(), profile);
-            }
-        }
+    // that were written. One skin profile, and one geoset array, cross into a
+    // game that draws every mesh it is given; the copy is made only when
+    // something has to go.
+    if (options.oneSet) {
+        const bool any =
+            std::any_of(staged->models.begin(), staged->models.end(), [&](const wem::Model& m) {
+                return std::any_of(m.meshes.begin(), m.meshes.end(), [&](const wem::Mesh& mesh) {
+                    return !CrossesTo(mesh, profile, options.skinProfile);
+                });
+            });
+        if (any)
+            KeepOneSet(mutate(), profile, options.skinProfile, result.diagnostics);
     }
 
     // Last, so the retarget above measures its residual in the units the model
@@ -300,7 +346,7 @@ WemStagingResult StageWemDocument(const wem::Document& source, wem::ProfileId pr
 
 WemSourceResult BuildWemSource(const WemDocument& parsed, wem::ProfileId profile,
                                const std::filesystem::path& basePath, IContentProvider* provider,
-                               D3SnoCache* d3Cache, const WemMdxOptions& mdx) {
+                               D3SnoCache* d3Cache, const WemMdxOptions& mdx, bool oneSet) {
     WemSourceResult result;
 
     if (profile == wem::ProfileId::Count)
@@ -336,7 +382,10 @@ WemSourceResult BuildWemSource(const WemDocument& parsed, wem::ProfileId profile
     // `worldScale` above; only a WRITTEN file has to be rescaled, which is what
     // the export path asks the staging for.
     wem::Document stagedDocument;
-    const WemStagingResult staged = StageWemDocument(parsed.document, profile, stagedDocument);
+    WemStagingOptions staging;
+    staging.oneSet = oneSet;
+    const WemStagingResult staged =
+        StageWemDocument(parsed.document, profile, stagedDocument, staging);
     result.diagnostics.append(staged.diagnostics);
     if (!staged.ok()) {
         result.error = "'" + parsed.name + "' " + staged.error;

@@ -725,6 +725,7 @@ bool NodeOverlay::RunGizmo(ImDrawList* dl, wem::NodeTree& tree, edit::EditSessio
     // steps freely and a free one snaps, which is the convention everywhere.
     const bool invert = ImGui::GetIO().KeyCtrl;
     tools::GizmoOptions options;
+    options.owner = tools::GizmoOwner::Nodes;
     options.mode = rotating ? tools::GizmoMode::Rotate : tools::GizmoMode::Move;
     options.pixelRadius = ui::kGizmoRadius;
     options.dpiScale = ImGuiDpiScale();
@@ -942,6 +943,7 @@ bool NodeOverlay::RunKeyGizmo(ImDrawList* dl, wem::NodeTree& tree, edit::EditSes
 
     const bool invert = ImGui::GetIO().KeyCtrl;
     tools::GizmoOptions options;
+    options.owner = tools::GizmoOwner::Nodes;
     options.mode = tool == edit::KeyTool::Rotate  ? tools::GizmoMode::Rotate
                    : tool == edit::KeyTool::Scale ? tools::GizmoMode::Scale
                                                   : tools::GizmoMode::Move;
@@ -1822,7 +1824,7 @@ void NodeOverlay::Build() {
             CancelDrag();
             drag_ = Drag::None;
         }
-        tools::ResetGizmo();
+        tools::ResetGizmo(tools::GizmoOwner::Nodes);
         hovered_ = kNoNode;
         wantsMouse_ = false;
         linkPick_ = false;
@@ -1855,7 +1857,7 @@ void NodeOverlay::Build() {
         else if (drag_ == Drag::Gizmo || drag_ == Drag::Screen)
             EndDrag(*tree, *session);
         drag_ = Drag::None;
-        tools::ResetGizmo();
+        tools::ResetGizmo(tools::GizmoOwner::Nodes);
     }
     animating_ = animating;
     if (animating_) {
@@ -1868,7 +1870,7 @@ void NodeOverlay::Build() {
         if (keyDragging_ && !ImGui::GetIO().WantTextInput && ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
             CancelKeyDrag(*session);
             drag_ = Drag::None;
-            tools::ResetGizmo();
+            tools::ResetGizmo(tools::GizmoOwner::Nodes);
         }
     }
 
@@ -1919,7 +1921,7 @@ void NodeOverlay::Build() {
     // which is SK3's.
     if (state.workspace == Workspace::Skin) {
         hovered_ = kNoNode;
-        tools::ResetGizmo();
+        tools::ResetGizmo(tools::GizmoOwner::Nodes);
         wantsMouse_ = false;
         return;
     }
@@ -1927,7 +1929,7 @@ void NodeOverlay::Build() {
     if (create_.Armed()) {
         // In place of the gizmo and the picking, as Link's pick is: a click in
         // the view means "here".
-        tools::ResetGizmo();
+        tools::ResetGizmo(tools::GizmoOwner::Nodes);
         hovered_ = kNoNode;
         if (!blocked && ImGui::IsMousePosValid())
             DrawPointerHint(dl, i18n::tr(create_.StepKey()), kHovered,
@@ -1941,7 +1943,7 @@ void NodeOverlay::Build() {
     if (linkPick_) {
         // Pressed from the ribbon, never mid-drag, so there is nothing to
         // cancel — only the gizmo's hover, which it would otherwise keep.
-        tools::ResetGizmo();
+        tools::ResetGizmo(tools::GizmoOwner::Nodes);
         PickParent(dl, *tree, *session, blocked);
         wantsMouse_ = !blocked;
         return;

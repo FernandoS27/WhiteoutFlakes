@@ -101,7 +101,10 @@ struct BufferDesc {
     // For buffers mapped once per frame per instance (per-actor bone
     // palette, etc.), kFramesInFlight is enough; setting a small hint
     // saves the per-instance memory blow-up. 0 = use backend default.
-    // Ignored by the d3d backends (they manage their own upload ring).
+    // D3D12 reads it for every CpuWritable buffer but a constant: those keep
+    // an UPLOAD ring of their own (C33), while a constant's map still comes
+    // from the transient ring. D3D11 ignores it -- each buffer is its own
+    // resource there.
     u32 ringSlotsHint = 0;
 };
 

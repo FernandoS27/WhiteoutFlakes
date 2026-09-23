@@ -373,9 +373,6 @@ public:
 
     /// Transfer from @p sources into the selection (§7.6). One entry.
     void TransferWeights(std::span<const u32> sources);
-    /// To LODs: every mesh at LOD 1 or more, from the LOD 0 meshes that share
-    /// its material. One entry over the whole model.
-    void TransferToLods();
 
     // ---- Envelopes (§8.2) ----
 
@@ -538,6 +535,7 @@ private:
     /// The session's `StepSerial` at the last `FollowJournal`.
     u32 stepSerial_ = 0;
     usize mapSize_ = 0;
+    u32 mapBuild_ = ~0u; ///< `DocumentState::rebuildSerial` the map revision was moved at.
     /// The actor last given states, so leaving the workspace, or switching to a
     /// tab with another actor, clears them where they were set.
     u32 markedActor_ = 0;

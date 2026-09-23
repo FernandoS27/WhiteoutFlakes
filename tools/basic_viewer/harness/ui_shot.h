@@ -50,7 +50,17 @@
 // on), edit-mesh (one mesh selected, the next hovered), edit-mesh-hd (the same
 // on a Reforged model: marks through the tonemap, other LODs' rows dimmed),
 // edit-mesh-wire (the same in Wireframe), edit-mesh-multi (three selected),
-// edit-mesh-hidden (ghosts), edit-mesh-merge (the merge's popup), edit-skin
+// edit-mesh-hidden (ghosts), edit-mesh-merge (the merge's popup), edit-mesh-lods
+// (generation on, three meshes selected, the LODs section's counts),
+// edit-mesh-lods-preview (the same with Preview level on a generated level),
+// edit-mesh-create (the panel's Create tab: the five primitives and their shape),
+// edit-mesh-vertex, -edge, -border and -polygon (the element levels, every drawn
+// mesh offered and a loop selected), edit-mesh-move and -moved (a loop moved,
+// left open and journalled), edit-mesh-weld (a point snapped onto its neighbour
+// with Weld on Snap), edit-mesh-toquads and -quads (To Quads' preview, and the
+// same applied), edit-mesh-extrude (a band lifted, the preview open at half its
+// height) and edit-mesh-chamfer (a loop cut into strips, the preview open),
+// edit-skin
 // (the Bone view, a bone's heaviest points selected), edit-skin-influences,
 // edit-skin-problems, edit-skin-sd-group (the Count view on a classic file),
 // edit-skin-mech (the Influences view over a building's rigid islands)
@@ -58,7 +68,8 @@
 // edit-skin-ask (UX §9's question), edit-skin-radial (F's radial control at
 // the pointer), edit-skin-wheel, -wheel-empty, -wheel-paint and -wheel-bones
 // (the Skin wheel's three rings, and Bones Here from the point under the
-// pointer; ViewerUI's list says more), icons (every ribbon glyph on one sheet),
+// pointer; ViewerUI's list says more), icons and icons-2 (every ribbon glyph,
+// over two sheets),
 // edit-profiles, edit-profiles-add (the Add menu), edit-profiles-generic
 // (Generic added and selected), edit-profiles-generic-only (Generic active and
 // both Warcraft III sets deleted), edit-profiles-switch (the other Warcraft III
@@ -82,6 +93,17 @@
 // `--ui-shot-drag <x0> <y0> <x1> <y1>` holds a left drag: the pointer settles
 // at the first point, the button goes down there, the pointer moves to the
 // second, and the frame is taken with the button still held.
+//
+// `--ui-shot-key <spec>` presses one key before the capture and settles after
+// it: `i`, `shift+e`, `4`, `escape`. Held for a single frame, because a shot
+// ticks at dt 0 and ImGui reads a key as freshly pressed for as long as its
+// down-duration is zero -- two frames would fire the tool twice.
+//
+// `--ui-shot-drop` releases the button at the end of that drag and settles
+// again, so the picture is what the gesture LEFT rather than what it was
+// showing mid-flight. With both points the same it is a click, which is the
+// only way to shoot the half of the UI that happens on the button coming up:
+// a click selects there, and a gizmo drag commits there.
 //
 // Left out, the harness posts the pointer OFF the world instead of posting
 // nothing. Where the operator's hand left the real mouse is not an input to a
@@ -121,6 +143,13 @@ struct UiShotDrag {
 
 struct UiShotOptions {
     std::filesystem::path out;
+    /// Release @ref drag at its destination instead of holding it. A drag with
+    /// both ends in the same place is then a plain click.
+    bool drop = false;
+    /// One key pressed before the capture: a letter, a digit, or a name
+    /// (`escape`, `enter`, `backspace`, `delete`, `tab`), optionally behind
+    /// `shift+`, `ctrl+` or `alt+`. Empty presses nothing.
+    std::string key;
     std::string panel = "main";
     std::optional<UiShotPointer> pointer;
     /// Takes the place of @ref pointer when both are given.

@@ -123,7 +123,7 @@ mdx::Geoset Strip() {
     return geoset;
 }
 
-/// A coarse stand-in for the strip: what To LODs has to fill in (§7.6).
+/// A coarse stand-in for the strip, which Paste and Transfer fill in (§7.6).
 mdx::Geoset Coarse() {
     mdx::Geoset geoset;
     geoset.vertexPositions = {Vector3f{0, -2, 0}, Vector3f{1, -2, 0}, Vector3f{1, 2, 0},
@@ -177,8 +177,6 @@ struct Fixture {
     std::vector<skinning::PointTable> tables;
 
     Fixture() {
-        // The coarse mesh is the strip's LOD 1: what To LODs walks.
-        Model().meshes[kCoarse].lodLevel = 1;
         for (const wem::Mesh& mesh : Model().meshes)
             tables.push_back(skinning::BuildPointTable(mesh));
         session.SkinPicks().Resize(static_cast<u32>(Model().meshes.size()));
@@ -549,31 +547,7 @@ TEST_CASE("S6 a mirror override is one entry and beats the name", "[skin_organic
 
 // ---- S6: Transfer and To LODs (§7.6) ------------------------------------------
 
-TEST_CASE("S6 To LODs gives the coarse mesh the fine one's weights", "[skin_organic]") {
-    Fixture f;
-    f.SplitByHand();
-    const wem::Document before = f.Doc();
-
-    const usize entries = f.session.JournalSize();
-    edit::TransferRun run = edit::SkinToLods(f.Model(), f.Points());
-    REQUIRE(!run.run.edit.empty());
-    f.session.Commit(run.run.edit);
-    CHECK(f.session.JournalSize() == entries + 1);
-    CHECK(run.unreached == 0u);
-    CHECK(run.transferred == f.Table(kCoarse).pointCount);
-
-    const wem::Mesh& coarse = f.Model().meshes[kCoarse];
-    CHECK(WeightOn(coarse, 0, kArmR) == Catch::Approx(1.0f));
-    CHECK(WeightOn(coarse, 2, kArmL) == Catch::Approx(1.0f));
-    // And the fine mesh it read from is untouched: a transfer writes one way.
-    CHECK(WeightOn(f.Model().meshes[kStrip], 0, kArmR) == Catch::Approx(1.0f));
-
-    f.session.Undo();
-    CHECK(wem::SameReflected(f.Doc(), before));
-}
-
-TEST_CASE("S6 Transfer offers the LOD 0 meshes outside the selection",
-          "[skin_organic]") {
+TEST_CASE("S6 Transfer offers the meshes outside the selection", "[skin_organic]") {
     Fixture f;
     f.SelectAll(kCoarse);
     const std::vector<u32> sources =

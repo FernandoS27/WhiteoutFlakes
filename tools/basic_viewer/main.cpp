@@ -91,6 +91,8 @@ int main(int argc, char* argv[]) {
         return wf::harness::RunChildModelCheck(gate);
     case wf::cli::RunMode::LiveSkinCheck:
         return wf::harness::RunLiveSkinCheck(gate);
+    case wf::cli::RunMode::LiveGeometryCheck:
+        return wf::harness::RunLiveGeometryCheck(gate);
     case wf::cli::RunMode::ParticleDiff:
         return wf::harness::RunParticleDiff(gate, options.particleDiffOptions);
     default:

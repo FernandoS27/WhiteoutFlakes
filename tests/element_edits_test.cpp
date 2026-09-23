@@ -1,0 +1,1160 @@
+// G26, the element levels' journal, settling and commands
+// (EDIT_MODE_MODELLING_DESIGN.md §5.3, §5.4, §7; EDIT_MODE_MODELLING_PLAN.md
+// MV2).
+//
+// Two meshes imported from an `.mdx`, so both are unmodelled and a first edit
+// welds: A, a grid of quads split at a UV seam; B, two quads with a crack
+// between them. The bench refreshes the prepared views as the overlay does,
+// synchronously.
+
+#include "edit/edit_session.h"
+#include "edit/element_edits.h"
+#include "edit/element_view.h"
+#include "edit/extent_edits.h"
+#include "edit/geometry_edits.h"
+#include "edit/node_edits.h"
+
+#include <whiteout/models/mdx/structures.h>
+#include <whiteout/models/wem/converters.h>
+#include <whiteout/models/wem/geometry/attributes.h>
+#include <whiteout/models/wem/geometry/modelling.h>
+#include <whiteout/models/wem/reflect_bytes.h>
+
+#include <catch2/catch_test_macros.hpp>
+
+#include <algorithm>
+#include <fstream>
+#include <iterator>
+#include <memory>
+#include <optional>
+#include <span>
+#include <set>
+#include <utility>
+#include <vector>
+
+using namespace whiteout;
+using namespace whiteout::flakes;
+using edit::MeshLevel;
+namespace wem = ::whiteout::models::wem;
+namespace geom = ::whiteout::models::wem::geom;
+namespace mdx = ::whiteout::mdx;
+
+namespace {
+
+/// @p columns x @p rows unit quads at @p x0, two triangles each; the column at
+/// @p seam doubled for the quads to its right with a shifted UV.
+mdx::Geoset Grid(f32 x0, u32 columns, u32 rows, i32 seam = -1) {
+    mdx::Geoset g;
+    std::vector<Vector2f> uvs;
+    const auto add = [&](u32 x, u32 y, f32 u) {
+        g.vertexPositions.push_back(Vector3f{x0 + static_cast<f32>(x), static_cast<f32>(y), 0});
+        g.vertexNormals.push_back(Vector3f{0, 0, 1});
+        g.vertexGroups.push_back(0);
+        uvs.push_back({u, static_cast<f32>(y) / static_cast<f32>(rows)});
+        return static_cast<u16>(g.vertexPositions.size() - 1);
+    };
+    std::vector<std::vector<u16>> left(rows + 1), right(rows + 1);
+    for (u32 y = 0; y <= rows; ++y) {
+        for (u32 x = 0; x <= columns; ++x) {
+            const f32 u = static_cast<f32>(x) / static_cast<f32>(columns);
+            right[y].push_back(add(x, y, u));
+            left[y].push_back(right[y].back());
+            if (static_cast<i32>(x) == seam)
+                left[y].back() = add(x, y, u + 0.5f);
+        }
+    }
+    for (u32 y = 0; y < rows; ++y)
+        for (u32 x = 0; x < columns; ++x) {
+            const u16 a = left[y][x], b = right[y][x + 1], c = right[y + 1][x + 1], d = left[y + 1][x];
+            for (const u16 v : {a, b, c, a, c, d})
+                g.faces.push_back(v);
+        }
+    g.textureCoordinateSets.push_back(uvs);
+    g.materialId = 0;
+    g.matrixIndices = {0};
+    g.matrixGroups = {1};
+    return g;
+}
+
+/// Two geosets: A, 3 x 2 quads with a seam at x = 2; B, a quad at x 0..1 and
+/// one at x 1.1..2.1, a crack of 0.1 between them.
+wem::Document Import() {
+    mdx::Model model;
+    model.version = 800;
+    model.modelName = "edits";
+    mdx::Texture texture;
+    texture.fileName = "textures/t.blp";
+    model.textures.push_back(texture);
+    mdx::Material material;
+    mdx::Layer layer;
+    layer.filterMode = mdx::Layer::FilterMode::None;
+    mdx::Layer::SubTexture sub;
+    sub.textureId = 0;
+    layer.subTextures.push_back(sub);
+    material.layers.push_back(layer);
+    model.materials.push_back(material);
+    for (u32 b = 0; b < 2; ++b) {
+        mdx::Bone bone;
+        bone.node.name = b == 0 ? "root" : "spare";
+        bone.node.objectId = b;
+        bone.node.parentId = b == 0 ? mdx::Node::NO_PARENT : 0;
+        model.bones.push_back(bone);
+        model.pivotPoints.push_back(Vector3f{0, 0, 0});
+    }
+    model.geosets.push_back(Grid(0.0f, 3, 2, /*seam=*/2));
+    mdx::Geoset crack = Grid(0.0f, 1, 1);
+    const mdx::Geoset right = Grid(1.1f, 1, 1);
+    const u16 offset = static_cast<u16>(crack.vertexPositions.size());
+    for (usize v = 0; v < right.vertexPositions.size(); ++v) {
+        crack.vertexPositions.push_back(right.vertexPositions[v]);
+        crack.vertexNormals.push_back(right.vertexNormals[v]);
+        crack.vertexGroups.push_back(0);
+        crack.textureCoordinateSets[0].push_back(right.textureCoordinateSets[0][v]);
+    }
+    for (const u16 f : right.faces)
+        crack.faces.push_back(static_cast<u16>(f + offset));
+    model.geosets.push_back(std::move(crack));
+    const wem::MdxConverter converter;
+    wem::Result<wem::Document> result = converter.fromMdx(model);
+    REQUIRE(result.ok());
+    return std::move(*result.value);
+}
+
+/// The session and its views, refreshed as `ElementOverlay::UpdateViews` does.
+struct Bench {
+    edit::EditSession session;
+    edit::ElementViews views;
+    std::vector<u8> offered;
+
+    Bench() : session(Import(), wem::ProfileId::Wc3Classic) {
+        Refresh();
+    }
+    edit::ElementScope Scope() {
+        return {session, views, offered};
+    }
+    wem::Mesh& Mesh(u32 m) {
+        return session.Document().models[0].meshes[m];
+    }
+    void Refresh() {
+        wem::Model& model = session.Document().models[0];
+        views.views.resize(model.meshes.size());
+        offered.assign(model.meshes.size(), 1);
+        for (u32 m = 0; m < model.meshes.size(); ++m) {
+            const edit::ViewKey key{session.MeshNumbering(), session.TopologyNumbering(m),
+                                    session.PositionNumbering(m), 0};
+            std::unique_ptr<edit::PreparedMesh>& have = views.views[m];
+            if (have && have->key == key)
+                continue;
+            wem::Mesh& document = model.meshes[m];
+            have = std::make_unique<edit::PreparedMesh>(geom::IsModelled(document) ? edit::ModelledView(document, key)
+                                                                                    : edit::PrepareView(document, key));
+        }
+    }
+    const edit::PreparedMesh& View(u32 m) const {
+        return *views.views[m];
+    }
+    /// The point of @p m's view at (@p x, @p y).
+    u32 PointAt(u32 m, f32 x, f32 y) const {
+        const edit::PreparedMesh& view = View(m);
+        for (u32 v = 0; v < view.cast.positions.size(); ++v)
+            if (view.cast.positions[v] == Vector3f{x, y, 0})
+                return view.points.pointOfVertex(v);
+        return wem::kInvalidIndex;
+    }
+    /// The edge of @p m's view between the points at @p a and @p b.
+    u32 EdgeAt(u32 m, Vector3f a, Vector3f b) const {
+        const edit::PreparedMesh& view = View(m);
+        for (u32 e = 0; e < view.cast.edgeBorder.size(); ++e) {
+            const Vector3f p = view.cast.positions[view.cast.edgeVertex[e * 2]];
+            const Vector3f q = view.cast.positions[view.cast.edgeVertex[e * 2 + 1]];
+            if ((p == a && q == b) || (p == b && q == a))
+                return e;
+        }
+        return wem::kInvalidIndex;
+    }
+    /// Select, at the Vertex level, the points of @p m at @p where, and nothing
+    /// else at that level.
+    void SelectPoints(u32 m, std::initializer_list<std::pair<f32, f32>> where) {
+        std::vector<u32> vertices;
+        for (const auto& [x, y] : where) {
+            const u32 p = PointAt(m, x, y);
+            REQUIRE(p != wem::kInvalidIndex);
+            for (const u32 member : View(m).points.membersOf(p))
+                vertices.push_back(member);
+        }
+        std::sort(vertices.begin(), vertices.end());
+        session.ElementPicksToChange().ClearAt(MeshLevel::Vertex);
+        session.ElementPicksToChange().Of(m).vertices.SetAll(vertices);
+    }
+    void SelectAll(u32 m, MeshLevel level) {
+        edit::ElementSelection& selection = session.ElementPicksToChange().Of(m);
+        edit::RunElementCommand(selection, level, edit::ElementCommand::All,
+                                View(m).View(session.Document().models[0], m), View(m).points);
+    }
+    void SelectAllPolygons(u32 m) {
+        std::vector<u32> faces(View(m).View(session.Document().models[0], m).faceCount());
+        for (u32 f = 0; f < faces.size(); ++f)
+            faces[f] = f;
+        session.ElementPicksToChange().Of(m).polygons.SetAll(faces);
+    }
+    /// A Move of the selection by @p by, from `began` to `ended`.
+    edit::ToolRefusal Move(MeshLevel level, Vector3f by) {
+        edit::MoveDrag drag;
+        const edit::ToolRefusal refusal = edit::BeginMove(Scope(), level, drag, wem::kInvalidIndex, wem::kInvalidIndex);
+        if (refusal.Refused())
+            return refusal;
+        edit::MoveTo(session, drag, Matrix44f::translation(by), std::nullopt, true);
+        const edit::ToolRefusal ended = edit::EndMove(Scope(), drag, false);
+        Refresh();
+        return ended;
+    }
+};
+
+bool Same(const wem::Mesh& a, const wem::Mesh& b) {
+    return wem::SameReflected(a, b);
+}
+
+Vector3f PositionOf(const wem::Mesh& mesh, u32 vertex) {
+    return mesh.attributes.get<const Vector3f>(geom::names::kPosition, geom::Domain::Vertex)[vertex];
+}
+
+} // namespace
+
+TEST_CASE("A move is one entry and undoes to the file's mesh byte for byte", "[elements][edits]") {
+    Bench bench;
+    const wem::Mesh file = bench.Mesh(0);
+    REQUIRE_FALSE(geom::IsModelled(file));
+    bench.SelectPoints(0, {{0, 0}, {1, 0}});
+
+    edit::MoveDrag drag;
+    REQUIRE_FALSE(edit::BeginMove(bench.Scope(), MeshLevel::Vertex, drag, wem::kInvalidIndex, wem::kInvalidIndex)
+                      .Refused());
+    // The first edit wrote the view: welded, modelled, the view's numbering.
+    CHECK(geom::IsModelled(bench.Mesh(0)));
+    CHECK(bench.Mesh(0).vertexCount() == bench.View(0).copy->vertexCount());
+    CHECK(bench.session.HasLive());
+    CHECK(bench.session.Unsaved()); // a preview is an edit the file lacks
+    CHECK(bench.session.CanUndo()); // and Undo can cancel it
+    CHECK(bench.session.JournalSize() == 0);
+    edit::MoveTo(bench.session, drag, Matrix44f::translation({0, 0, 1}), std::nullopt, true);
+    edit::EndMove(bench.Scope(), drag, false);
+    CHECK_FALSE(bench.session.HasLive());
+    REQUIRE(bench.session.JournalSize() == 1);
+    const wem::Mesh moved = bench.Mesh(0);
+    CHECK_FALSE(Same(moved, file));
+
+    REQUIRE(bench.session.Undo());
+    CHECK(Same(bench.Mesh(0), file)); // the file's mesh, unwelded (U2)
+    REQUIRE(bench.session.Redo());
+    CHECK(Same(bench.Mesh(0), moved));
+    REQUIRE(bench.session.Undo());
+    CHECK(Same(bench.Mesh(0), file));
+}
+
+TEST_CASE("A cancelled first edit and a first edit that moved nothing leave the file's mesh",
+          "[elements][edits]") {
+    Bench bench;
+    const wem::Mesh file = bench.Mesh(0);
+    bench.SelectPoints(0, {{0, 0}});
+    edit::MoveDrag drag;
+    REQUIRE_FALSE(edit::BeginMove(bench.Scope(), MeshLevel::Vertex, drag, wem::kInvalidIndex, wem::kInvalidIndex)
+                      .Refused());
+    edit::MoveTo(bench.session, drag, Matrix44f::translation({0, 0, 1}), std::nullopt, true);
+    REQUIRE(bench.session.CancelLive());
+    CHECK(Same(bench.Mesh(0), file));
+    CHECK(bench.session.JournalSize() == 0);
+    CHECK_FALSE(bench.session.Unsaved());
+
+    // A gizmo click without a move: nothing changed but the weld, so nothing
+    // is journalled and the mesh is not left welded.
+    bench.Refresh();
+    const u32 request = bench.session.RebuildSerial();
+    REQUIRE_FALSE(edit::BeginMove(bench.Scope(), MeshLevel::Vertex, drag, wem::kInvalidIndex, wem::kInvalidIndex)
+                      .Refused());
+    edit::EndMove(bench.Scope(), drag, false);
+    CHECK(bench.session.JournalSize() == 0);
+    CHECK(Same(bench.Mesh(0), file));
+    CHECK_FALSE(geom::IsModelled(bench.Mesh(0)));
+    CHECK(bench.session.RebuildSerial() != request); // the restore is a rebuild
+}
+
+TEST_CASE("Under a gesture Undo cancels it and the journal stays where it was", "[elements][edits]") {
+    Bench bench;
+    bench.SelectPoints(1, {{0, 0}});
+    REQUIRE_FALSE(bench.Move(MeshLevel::Vertex, {0, 0, 1}).Refused());
+    REQUIRE(bench.session.JournalSize() == 1);
+    const wem::Mesh movedB = bench.Mesh(1);
+    const wem::Mesh fileA = bench.Mesh(0);
+
+    bench.SelectPoints(0, {{0, 0}});
+    edit::MoveDrag drag;
+    REQUIRE_FALSE(edit::BeginMove(bench.Scope(), MeshLevel::Vertex, drag, wem::kInvalidIndex, wem::kInvalidIndex)
+                      .Refused());
+    edit::MoveTo(bench.session, drag, Matrix44f::translation({0, 1, 0}), std::nullopt, true);
+    const usize cursor = bench.session.JournalCursor();
+    REQUIRE(bench.session.Undo());
+    CHECK_FALSE(bench.session.HasLive());
+    CHECK(bench.session.JournalCursor() == cursor);
+    CHECK(Same(bench.Mesh(0), fileA));
+    CHECK(Same(bench.Mesh(1), movedB)); // the entry before it was not undone
+    // Redo cancels one too, and steps nothing.
+    bench.Refresh();
+    REQUIRE_FALSE(edit::BeginMove(bench.Scope(), MeshLevel::Vertex, drag, wem::kInvalidIndex, wem::kInvalidIndex)
+                      .Refused());
+    REQUIRE(bench.session.Redo());
+    CHECK_FALSE(bench.session.HasLive());
+    CHECK(bench.session.JournalCursor() == cursor);
+}
+
+TEST_CASE("A commit under a gesture journals the gesture first", "[elements][edits]") {
+    Bench bench;
+    const wem::Mesh file = bench.Mesh(0);
+    bench.SelectPoints(0, {{0, 0}});
+    edit::MoveDrag drag;
+    REQUIRE_FALSE(edit::BeginMove(bench.Scope(), MeshLevel::Vertex, drag, wem::kInvalidIndex, wem::kInvalidIndex)
+                      .Refused());
+    edit::MoveTo(bench.session, drag, Matrix44f::translation({0, 0, 3}), std::nullopt, true);
+    wem::Document& document = bench.session.Document();
+    // An extent recompute: a commit of another kind, whose builder ran first.
+    bench.session.Commit(edit::RecomputeExtents(document, 0));
+    CHECK_FALSE(bench.session.HasLive());
+    REQUIRE(bench.session.JournalSize() >= 1);
+    const usize entries = bench.session.JournalSize();
+    // Undoing everything puts the file's mesh back: the gesture was journalled
+    // as its own entry, before the extents.
+    for (usize i = 0; i < entries; ++i)
+        REQUIRE(bench.session.Undo());
+    CHECK(Same(bench.Mesh(0), file));
+}
+
+TEST_CASE("Snapshots are shared only across geometry edits of other meshes", "[elements][edits]") {
+    Bench bench;
+    bench.SelectPoints(0, {{0, 0}});
+    REQUIRE_FALSE(bench.Move(MeshLevel::Vertex, {0, 0, 1}).Refused());
+    const std::shared_ptr<const wem::Mesh> afterA = bench.session.CaptureMesh(0);
+    CHECK(Same(*afterA, bench.Mesh(0)));
+    // Another mesh's geometry edit: A's snapshot still is the document's.
+    bench.SelectPoints(1, {{0, 0}});
+    REQUIRE_FALSE(bench.Move(MeshLevel::Vertex, {0, 0, 1}).Refused());
+    CHECK(bench.session.CaptureMesh(0) == afterA);
+    // And the undo of that one.
+    REQUIRE(bench.session.Undo());
+    CHECK(bench.session.CaptureMesh(0) == afterA);
+    REQUIRE(bench.session.Redo());
+    CHECK(bench.session.CaptureMesh(0) == afterA);
+
+    SECTION("an extent recompute stops the sharing") {
+        bench.session.Commit(edit::RecomputeExtents(bench.session.Document(), 0));
+        CHECK(bench.session.CaptureMesh(0) != afterA);
+    }
+    SECTION("a node removal stops the sharing") {
+        REQUIRE(bench.session.Commit(edit::RemoveNodes(bench.session.Document(), 0, {1})));
+        CHECK(bench.session.CaptureMesh(0) != afterA);
+    }
+    SECTION("so does its undo") {
+        bench.session.Commit(edit::RecomputeExtents(bench.session.Document(), 0));
+        REQUIRE(bench.session.Undo());
+        CHECK(bench.session.CaptureMesh(0) != afterA);
+    }
+}
+
+TEST_CASE("Selections follow undo and redo and the serial never repeats", "[elements][edits]") {
+    Bench bench;
+    std::set<u32> seen;
+    const auto fresh = [&] {
+        const u32 serial = bench.session.SelectionSerial();
+        const bool isNew = seen.insert(serial).second;
+        return isNew;
+    };
+    fresh();
+    // Every point of B, and a weld wide enough to close the crack.
+    bench.SelectAll(1, MeshLevel::Vertex);
+    CHECK(fresh());
+    const edit::ElementSelections before = bench.session.ElementPicks();
+    REQUIRE_FALSE(edit::RunWeld(bench.Scope(), MeshLevel::Vertex, 0.2f).Refused());
+    CHECK(fresh());
+    REQUIRE(bench.session.JournalSize() == 1);
+    bench.Refresh();
+    CHECK(bench.Mesh(1).vertexCount() == 6u); // the crack's two points closed
+    const edit::ElementSelections after = bench.session.ElementPicks();
+    REQUIRE(after.Find(1));
+    CHECK_FALSE(after.Find(1)->vertices.Empty()); // the tool's output, renumbered
+
+    REQUIRE(bench.session.Undo());
+    CHECK(fresh());
+    CHECK(bench.session.ElementPicks().Find(1)->vertices.Items() == before.Find(1)->vertices.Items());
+    REQUIRE(bench.session.Redo());
+    CHECK(fresh());
+    CHECK(bench.session.ElementPicks().Find(1)->vertices.Items() == after.Find(1)->vertices.Items());
+    REQUIRE(bench.session.Undo());
+    CHECK(fresh());
+}
+
+TEST_CASE("Snap lands the primary exactly and Weld on Snap closes the crack in one entry",
+          "[elements][edits]") {
+    Bench bench;
+    const wem::Mesh file = bench.Mesh(1);
+    // The right quad's left column, onto the left quad's right column.
+    bench.SelectPoints(1, {{1.1f, 0}, {1.1f, 1}});
+    edit::MoveDrag drag;
+    const u32 primary = bench.View(1).points.membersOf(bench.PointAt(1, 1.1f, 0)).front();
+    REQUIRE_FALSE(edit::BeginMove(bench.Scope(), MeshLevel::Vertex, drag, 1, primary).Refused());
+    REQUIRE(drag.primaryMesh == 1u);
+    const Vector3f target{1.0f, 0.0f, 0.0f};
+    edit::MoveTo(bench.session, drag, Matrix44f::translation(target - drag.primaryBase), target, true);
+    const u32 landed = drag.primaryVertex;
+    CHECK(PositionOf(bench.Mesh(1), landed) == target); // bit for bit
+    edit::EndMove(bench.Scope(), drag, /*weld=*/true);
+    REQUIRE(bench.session.JournalSize() == 1); // the move and the weld are one
+    bench.Refresh();
+    CHECK(bench.Mesh(1).vertexCount() == 6u);
+    CHECK(bench.View(1).points.pointCount == 6u);
+    REQUIRE(bench.session.Undo());
+    CHECK(Same(bench.Mesh(1), file));
+}
+
+TEST_CASE("Target Weld collapses along an edge and closes a crack by its border edges",
+          "[elements][edits]") {
+    Bench bench;
+    // One vertex across the crack would pinch it: the kernel says to weld the
+    // border edges instead, and nothing is written.
+    const u32 from = bench.PointAt(1, 1.1f, 0), onto = bench.PointAt(1, 1.0f, 0);
+    const edit::ToolRefusal refused = edit::RunTargetWeld(bench.Scope(), MeshLevel::Vertex, 1, from, onto);
+    CHECK(refused.model == geom::ModelRefusal::CrackNeedsWeld);
+    CHECK(std::string(edit::RefusalKey(refused)) == "edit.mesh.refused.crack_needs_weld");
+    CHECK(bench.session.JournalSize() == 0);
+    CHECK_FALSE(geom::IsModelled(bench.Mesh(1))); // nothing written
+    // So at the Border level: the right quad's left edge onto the left quad's
+    // right edge, one entry.
+    const u32 sourceEdge = bench.EdgeAt(1, {1.1f, 0, 0}, {1.1f, 1, 0});
+    const u32 targetEdge = bench.EdgeAt(1, {1, 0, 0}, {1, 1, 0});
+    REQUIRE(sourceEdge != wem::kInvalidIndex);
+    REQUIRE(targetEdge != wem::kInvalidIndex);
+    const wem::Mesh fileB = bench.Mesh(1);
+    REQUIRE_FALSE(edit::RunTargetWeld(bench.Scope(), MeshLevel::Border, 1, sourceEdge, targetEdge).Refused());
+    CHECK(bench.session.JournalSize() == 1);
+    CHECK(bench.Mesh(1).vertexCount() == 6u);
+    REQUIRE(bench.session.Undo());
+    CHECK(Same(bench.Mesh(1), fileB));
+    bench.Refresh();
+
+    const u32 vertices = bench.View(0).copy->vertexCount();
+    REQUIRE_FALSE(edit::RunTargetWeld(bench.Scope(), MeshLevel::Vertex, 0, bench.PointAt(0, 1, 1),
+                                      bench.PointAt(0, 1, 0))
+                      .Refused());
+    CHECK(bench.session.JournalSize() == 1);
+    CHECK(bench.Mesh(0).vertexCount() == vertices - 1);
+}
+
+TEST_CASE("To Quads counts on a copy then previews re-plans applies and cancels", "[elements][edits]") {
+    Bench bench;
+    const wem::Mesh file = bench.Mesh(0);
+    bench.SelectAllPolygons(0);
+    const wem::geom::JoinTrianglesParams params = edit::JoinParamsOf(bench.session.ElementToolState());
+    const edit::JoinCount count = edit::CountToQuads(bench.Scope(), MeshLevel::Polygon, params);
+    CHECK(count.of == 12u);
+    CHECK(count.joined == 12u);
+    CHECK(Same(bench.Mesh(0), file)); // counted on a copy
+
+    const u32 request = bench.session.RebuildSerial();
+    REQUIRE_FALSE(edit::BeginToQuads(bench.Scope(), MeshLevel::Polygon, params).Refused());
+    CHECK(bench.session.HasLive());
+    CHECK(bench.session.JournalSize() == 0);
+    CHECK(bench.Mesh(0).faceCount() == 6u);
+    CHECK(bench.session.ElementPicks().Find(0)->polygons.Count() == 6u); // the joined faces
+    CHECK(bench.session.RebuildSerial() != request);
+
+    // A parameter moved: re-planned from the captured mesh, rebuilt once.
+    const u32 replanned = bench.session.RebuildSerial();
+    wem::geom::JoinTrianglesParams flat = params;
+    flat.shapeAngle = -1.0f; // no corner is within it of a right angle
+    REQUIRE_FALSE(edit::BeginToQuads(bench.Scope(), MeshLevel::Polygon, flat).Refused());
+    CHECK(bench.session.RebuildSerial() != replanned);
+    CHECK(bench.Mesh(0).faceCount() == 12u);
+    REQUIRE_FALSE(edit::BeginToQuads(bench.Scope(), MeshLevel::Polygon, params).Refused());
+    CHECK(bench.Mesh(0).faceCount() == 6u);
+
+    SECTION("Apply journals one entry") {
+        REQUIRE(bench.session.ApplyLive());
+        CHECK(bench.session.JournalSize() == 1);
+        CHECK(bench.Mesh(0).faceCount() == 6u);
+        REQUIRE(bench.session.Undo());
+        CHECK(Same(bench.Mesh(0), file));
+    }
+    SECTION("Cancel journals nothing and leaves the file's mesh") {
+        REQUIRE(bench.session.CancelLive());
+        CHECK(bench.session.JournalSize() == 0);
+        CHECK(Same(bench.Mesh(0), file));
+    }
+}
+
+TEST_CASE("Turn and Edit Triangulation change the rows and nothing else", "[elements][edits]") {
+    // The quads To Quads makes have a stored cut; Turn swaps its diagonal and
+    // Edit Triangulation names one. Neither renumbers (§7.2), and both are
+    // drawn as other triangles.
+    Bench bench;
+    bench.SelectAllPolygons(0);
+    const wem::geom::JoinTrianglesParams params = edit::JoinParamsOf(bench.session.ElementToolState());
+    REQUIRE_FALSE(edit::BeginToQuads(bench.Scope(), MeshLevel::Polygon, params).Refused());
+    REQUIRE(bench.session.ApplyLive());
+    bench.Refresh();
+    REQUIRE(bench.Mesh(0).faceCount() == 6u);
+    const wem::Mesh quads = bench.Mesh(0);
+    const std::vector<u32> before =
+        wem::MdxGeosetElements(bench.session.Document(), 0, wem::ProfileId::Wc3Classic)[0].triangles;
+    const u32 topology = bench.session.TopologyNumbering(0);
+    REQUIRE_FALSE(bench.View(0).cast.diagonalFace.empty());
+    const edit::ElementSelections selection = bench.session.ElementPicks();
+
+    REQUIRE_FALSE(edit::RunTurn(bench.Scope(), 0, 0).Refused());
+    bench.Refresh();
+    CHECK(bench.Mesh(0).vertexCount() == quads.vertexCount()); // nothing renumbered
+    CHECK(bench.Mesh(0).faceCount() == quads.faceCount());
+    CHECK(bench.session.TopologyNumbering(0) != topology); // other triangles are drawn
+    CHECK(bench.session.ElementPicks().Find(0)->polygons.Items() == selection.Find(0)->polygons.Items());
+    const std::vector<u32> turned =
+        wem::MdxGeosetElements(bench.session.Document(), 0, wem::ProfileId::Wc3Classic)[0].triangles;
+    CHECK(turned != before);
+    REQUIRE(bench.session.Undo());
+    CHECK(Same(bench.Mesh(0), quads));
+    bench.Refresh();
+
+    // Edit Triangulation: the two corners of a quad's other diagonal.
+    const u32 face = bench.View(0).cast.diagonalFace.front();
+    // A modelled mesh's view is the document's own (its copy is null).
+    const wem::Mesh& view = bench.View(0).View(bench.session.Document().models[0], 0);
+    std::vector<u32> corners;
+    for (const geom::HalfedgeId h : view.topology().fh(geom::FaceId(face)))
+        corners.push_back(bench.View(0).points.pointOfVertex(view.topology().to(h).value()));
+    REQUIRE(corners.size() == 4u);
+    const edit::ToolRefusal made = edit::RunEditTriangulation(bench.Scope(), 0, corners[0], corners[2]);
+    INFO("refusal " << (edit::RefusalKey(made) != nullptr ? edit::RefusalKey(made) : "none"));
+    bench.Refresh();
+    CHECK(bench.Mesh(0).faceCount() == quads.faceCount());
+    CHECK(bench.Mesh(0).vertexCount() == quads.vertexCount());
+    // The quad's other diagonal, stored as its cut: other triangles are
+    // drawn, and neither a vertex nor a face moved.
+    CHECK_FALSE(made.Refused());
+    CHECK(wem::MdxGeosetElements(bench.session.Document(), 0, wem::ProfileId::Wc3Classic)[0].triangles != before);
+    REQUIRE(bench.session.Undo());
+    CHECK(Same(bench.Mesh(0), quads));
+}
+
+TEST_CASE("To Polygons Retriangulate and Triangulate run over the level or the meshes",
+          "[elements][edits]") {
+    Bench bench;
+    bench.SelectAllPolygons(0);
+    const wem::Mesh file = bench.Mesh(0);
+    // To Polygons over a flat grid dissolves every interior edge it may.
+    const wem::geom::LimitedDissolveParams params = edit::DissolveParamsOf(bench.session.ElementToolState());
+    const edit::JoinCount counts = edit::CountToPolygons(bench.Scope(), MeshLevel::Polygon, params);
+    CHECK(counts.of > 0u);
+    CHECK(Same(bench.Mesh(0), file)); // counted on a copy
+    REQUIRE_FALSE(edit::RunToPolygons(bench.Scope(), MeshLevel::Polygon, params).Refused());
+    bench.Refresh();
+    CHECK(bench.Mesh(0).faceCount() < 12u);
+    CHECK(bench.session.JournalSize() == 1);
+    // And Triangulate takes them back to triangles.
+    bench.SelectAllPolygons(0);
+    REQUIRE_FALSE(edit::RunTriangulate(bench.Scope(), MeshLevel::Polygon).Refused());
+    bench.Refresh();
+    CHECK(bench.Mesh(0).faceCount() == 12u);
+    REQUIRE(bench.session.Undo());
+    REQUIRE(bench.session.Undo());
+    CHECK(Same(bench.Mesh(0), file));
+
+    // At the Mesh level the same commands run over every offered mesh, with
+    // no selection at all.
+    bench.Refresh();
+    bench.session.ElementPicksToChange() = edit::ElementSelections{};
+    REQUIRE_FALSE(edit::BeginToQuads(bench.Scope(), MeshLevel::Mesh,
+                                     edit::JoinParamsOf(bench.session.ElementToolState()))
+                      .Refused());
+    REQUIRE(bench.session.ApplyLive());
+    bench.Refresh();
+    CHECK(bench.Mesh(0).faceCount() == 6u); // both meshes joined
+    CHECK(bench.Mesh(1).faceCount() == 2u);
+}
+
+TEST_CASE("Delete leaves a hole and Cap closes it in one entry each", "[elements][edits]") {
+    Bench bench;
+    const wem::Mesh file = bench.Mesh(0);
+    const u32 faces = bench.Mesh(0).faceCount();
+    // One triangle deleted: the level's own command, and only at the Polygon
+    // level.
+    std::vector<std::pair<Vector3f, Vector3f>> rim; // the mesh's border before it
+    for (u32 e = 0; e < bench.View(0).cast.edgeBorder.size(); ++e)
+        if (bench.View(0).cast.edgeBorder[e] != 0)
+            rim.emplace_back(bench.View(0).cast.positions[bench.View(0).cast.edgeVertex[e * 2]],
+                             bench.View(0).cast.positions[bench.View(0).cast.edgeVertex[e * 2 + 1]]);
+    bench.SelectPoints(0, {{0, 0}});
+    CHECK(edit::RunDelete(bench.Scope(), MeshLevel::Vertex).Refused());
+    bench.session.ElementPicksToChange().ClearAt(MeshLevel::Vertex);
+    bench.session.ElementPicksToChange().Of(0).polygons.SetAll({0});
+    REQUIRE_FALSE(edit::RunDelete(bench.Scope(), MeshLevel::Polygon).Refused());
+    bench.Refresh();
+    CHECK(bench.Mesh(0).faceCount() == faces - 1);
+    CHECK(bench.session.JournalSize() == 1);
+
+    // The hole's border loop capped again: one polygon over it, from any one of
+    // its edges. Cap is the Border level's alone.
+    const wem::Mesh holed = bench.Mesh(0);
+    // The hole's own border: the edge that borders now and did not before, so
+    // the fixture's triangulation need not be known.
+    u32 border = wem::kInvalidIndex;
+    for (u32 e = 0; e < bench.View(0).cast.edgeBorder.size(); ++e) {
+        if (bench.View(0).cast.edgeBorder[e] == 0)
+            continue;
+        const Vector3f p = bench.View(0).cast.positions[bench.View(0).cast.edgeVertex[e * 2]];
+        const Vector3f q = bench.View(0).cast.positions[bench.View(0).cast.edgeVertex[e * 2 + 1]];
+        if (std::find(rim.begin(), rim.end(), std::make_pair(p, q)) == rim.end() &&
+            std::find(rim.begin(), rim.end(), std::make_pair(q, p)) == rim.end())
+            border = e;
+    }
+    REQUIRE(border != wem::kInvalidIndex);
+    CHECK(edit::RunCap(bench.Scope(), MeshLevel::Polygon).Refused());
+    bench.session.ElementPicksToChange().ClearAt(MeshLevel::Polygon);
+    bench.session.ElementPicksToChange().Of(0).borders.SetAll({border});
+    REQUIRE_FALSE(edit::RunCap(bench.Scope(), MeshLevel::Border).Refused());
+    bench.Refresh();
+    CHECK(bench.Mesh(0).faceCount() == faces);
+    CHECK(bench.session.JournalSize() == 2);
+    REQUIRE(bench.session.Undo());
+    CHECK(Same(bench.Mesh(0), holed));
+    REQUIRE(bench.session.Undo());
+    CHECK(Same(bench.Mesh(0), file));
+}
+
+TEST_CASE("Remove closes a ring and Collapse pulls an edge to its centre", "[elements][edits]") {
+    Bench bench;
+    const wem::Mesh file = bench.Mesh(0);
+    const u32 vertices = bench.View(0).copy->vertexCount();
+    // The grid's interior vertex removed: its fan becomes one ring polygon, so
+    // the mesh keeps its surface with one vertex fewer.
+    bench.SelectPoints(0, {{1, 1}});
+    REQUIRE_FALSE(edit::RunRemove(bench.Scope(), MeshLevel::Vertex).Refused());
+    bench.Refresh();
+    CHECK(bench.Mesh(0).vertexCount() == vertices - 1);
+    CHECK(bench.session.JournalSize() == 1);
+    REQUIRE(bench.session.Undo());
+    CHECK(Same(bench.Mesh(0), file));
+
+    // Collapse at the Edge level: the edge's two points become one, placed at
+    // the centroid of what was selected.
+    bench.Refresh();
+    const u32 edge = bench.EdgeAt(0, {1, 1, 0}, {1, 2, 0});
+    REQUIRE(edge != wem::kInvalidIndex);
+    bench.session.ElementPicksToChange().ClearAt(MeshLevel::Vertex);
+    bench.session.ElementPicksToChange().Of(0).edges.SetAll({edge});
+    REQUIRE_FALSE(edit::RunCollapse(bench.Scope(), MeshLevel::Edge).Refused());
+    bench.Refresh();
+    CHECK(bench.Mesh(0).vertexCount() == vertices - 1);
+    CHECK(bench.PointAt(0, 1.0f, 1.5f) != wem::kInvalidIndex); // the midpoint
+    REQUIRE(bench.session.Undo());
+    CHECK(Same(bench.Mesh(0), file));
+}
+
+TEST_CASE("Flip reverses the polygons and Hard changes flags and nothing else", "[elements][edits]") {
+    Bench bench;
+    // Mesh 1's two quads flipped whole: every corner normal turns round and no
+    // vertex is added, since nothing is left to detach from.
+    bench.SelectAllPolygons(1);
+    const u32 before = bench.View(1).copy->vertexCount();
+    REQUIRE_FALSE(edit::RunFlip(bench.Scope(), MeshLevel::Polygon).Refused());
+    bench.Refresh();
+    const wem::Mesh& flipped = bench.Mesh(1);
+    CHECK(flipped.vertexCount() == before);
+    const std::span<const Vector3f> normals =
+        flipped.attributes.get<const Vector3f>(geom::names::kNormal, geom::Domain::Halfedge);
+    REQUIRE_FALSE(normals.empty());
+    // Its own corners, not halfedge 0: a boundary halfedge holds no corner.
+    for (const geom::HalfedgeId h : flipped.topology().fh(geom::FaceId(0)))
+        CHECK(normals[h.index()].z < 0.0f); // the quads looked +Z
+    CHECK(bench.session.JournalSize() == 1);
+
+    // Hard sets `sharp` on the selected edges and moves nothing: the row-only
+    // tool keeps every position and the selection it ran on.
+    const u32 edge = bench.EdgeAt(0, {1, 0, 0}, {1, 1, 0});
+    REQUIRE(edge != wem::kInvalidIndex);
+    bench.session.ElementPicksToChange().Of(0).edges.SetAll({edge});
+    CHECK(edit::RunSharpen(bench.Scope(), MeshLevel::Polygon, true).Refused());
+    REQUIRE_FALSE(edit::RunSharpen(bench.Scope(), MeshLevel::Edge, true).Refused());
+    bench.Refresh();
+    CHECK(bench.Mesh(0).attributes.get<const u8>(geom::names::kSharp, geom::Domain::Edge)[edge] == 1);
+    REQUIRE(bench.session.ElementPicks().Find(0) != nullptr);
+    CHECK(bench.session.ElementPicks().Find(0)->edges.Items() == std::vector<u32>{edge});
+    CHECK(bench.PointAt(0, 1.0f, 1.0f) != wem::kInvalidIndex); // nothing moved
+    REQUIRE_FALSE(edit::RunSharpen(bench.Scope(), MeshLevel::Edge, false).Refused());
+    bench.Refresh();
+    CHECK(bench.Mesh(0).attributes.get<const u8>(geom::names::kSharp, geom::Domain::Edge)[edge] == 0);
+    CHECK(bench.session.JournalSize() == 3);
+}
+
+TEST_CASE("An extrude previews on its amount and applies as one entry", "[elements][edits]") {
+    Bench bench;
+    const wem::Mesh file = bench.Mesh(0);
+    bench.session.ElementPicksToChange().Of(0).polygons.SetAll({0});
+    REQUIRE_FALSE(edit::BeginExtrude(bench.Scope(), MeshLevel::Polygon,
+                                     wem::geom::ExtrudeType::Group)
+                      .Refused());
+    bench.Refresh();
+    // The preview is open: the topology is already the tool's, and nothing is
+    // journalled until Apply.
+    CHECK(bench.session.HasLive());
+    CHECK(bench.session.JournalSize() == 0);
+    const u32 faces = bench.Mesh(0).faceCount();
+    CHECK(faces > file.faceCount()); // the walls are there at once
+    const u32 topology = bench.session.TopologyNumbering(0);
+    const u32 positions = bench.session.PositionNumbering(0);
+
+    // The amount only moves what the plan placed.
+    const f32 landed = edit::SetLiveAmount(bench.session, 0.5f);
+    CHECK(landed == 0.5f);
+    bench.Refresh();
+    CHECK(bench.Mesh(0).faceCount() == faces);
+    CHECK(bench.session.TopologyNumbering(0) == topology);
+    CHECK(bench.session.PositionNumbering(0) != positions);
+    bool lifted = false;
+    for (const Vector3f& at : bench.Mesh(0).attributes.get<const Vector3f>(
+             geom::names::kPosition, wem::geom::Domain::Vertex))
+        lifted = lifted || at.z == 0.5f;
+    CHECK(lifted);
+
+    REQUIRE(bench.session.ApplyLive());
+    bench.Refresh();
+    CHECK(bench.session.JournalSize() == 1);
+    CHECK_FALSE(bench.session.HasLive());
+    REQUIRE(bench.session.Undo());
+    CHECK(Same(bench.Mesh(0), file)); // the weld went with it
+}
+
+TEST_CASE("A type change re-plans the open preview and keeps it one gesture", "[elements][edits]") {
+    Bench bench;
+    bench.SelectAllPolygons(0);
+    REQUIRE_FALSE(edit::BeginExtrude(bench.Scope(), MeshLevel::Polygon,
+                                     wem::geom::ExtrudeType::Group)
+                      .Refused());
+    bench.Refresh();
+    const u32 grouped = bench.Mesh(0).faceCount();
+    edit::SetLiveAmount(bench.session, 0.25f);
+    // By Polygon walls every face on its own, so it makes more of them.
+    REQUIRE_FALSE(edit::BeginExtrude(bench.Scope(), MeshLevel::Polygon,
+                                     wem::geom::ExtrudeType::ByPolygon)
+                      .Refused());
+    bench.Refresh();
+    CHECK(bench.Mesh(0).faceCount() > grouped);
+    CHECK(bench.session.HasLive());
+    CHECK(bench.session.JournalSize() == 0); // still the one gesture
+    CHECK(bench.session.Live()->amount == 0.25f); // which kept its amount
+    REQUIRE(bench.session.ApplyLive());
+    CHECK(bench.session.JournalSize() == 1);
+}
+
+TEST_CASE("An inset is clamped into the range its plans allow", "[elements][edits]") {
+    Bench bench;
+    bench.SelectAllPolygons(1); // two quads, each two triangles
+    REQUIRE_FALSE(edit::BeginInset(bench.Scope(), MeshLevel::Polygon, wem::geom::InsetType::Group)
+                      .Refused());
+    bench.Refresh();
+    const auto [low, high] = edit::LiveAmountRange(bench.session);
+    CHECK(high > 0.0f);
+    CHECK(high < 1.0f); // a unit quad's inset runs out well before that
+    // Asking for more than the range gives the range's end, not the ask.
+    CHECK(edit::SetLiveAmount(bench.session, 100.0f) == high);
+    CHECK(bench.session.Live()->amount == high);
+    REQUIRE(bench.session.CancelLive());
+    bench.Refresh();
+    CHECK(bench.session.JournalSize() == 0);
+    CHECK_FALSE(bench.session.HasLive());
+}
+
+TEST_CASE("A border extrude grows a strip and is the Border level's own", "[elements][edits]") {
+    Bench bench;
+    bench.Refresh();
+    // Mesh 1's two quads have a crack between them: every edge of both is a
+    // border edge, and the strip grows from all of them.
+    std::vector<u32> border;
+    for (u32 e = 0; e < bench.View(1).cast.edgeBorder.size(); ++e)
+        if (bench.View(1).cast.edgeBorder[e] != 0)
+            border.push_back(e);
+    REQUIRE_FALSE(border.empty());
+    bench.session.ElementPicksToChange().Of(1).borders.SetAll(border);
+    CHECK(edit::BeginExtrudeBorder(bench.Scope(), MeshLevel::Polygon).Refused());
+    const u32 faces = bench.Mesh(1).faceCount();
+    REQUIRE_FALSE(edit::BeginExtrudeBorder(bench.Scope(), MeshLevel::Border).Refused());
+    bench.Refresh();
+    CHECK(bench.Mesh(1).faceCount() == faces + border.size());
+    edit::SetLiveAmount(bench.session, 0.3f);
+    REQUIRE(bench.session.ApplyLive());
+    CHECK(bench.session.JournalSize() == 1);
+}
+
+TEST_CASE("A chamfer previews at the Edge level and nowhere else", "[elements][edits]") {
+    Bench bench;
+    const wem::Mesh file = bench.Mesh(0);
+    const u32 edge = bench.EdgeAt(0, {1, 1, 0}, {1, 2, 0});
+    REQUIRE(edge != wem::kInvalidIndex);
+    bench.session.ElementPicksToChange().Of(0).edges.SetAll({edge});
+    CHECK(edit::BeginChamfer(bench.Scope(), MeshLevel::Polygon).Refused());
+    REQUIRE_FALSE(edit::BeginChamfer(bench.Scope(), MeshLevel::Edge).Refused());
+    bench.Refresh();
+    // The strip is there at once, and the amount only moves it.
+    const u32 faces = bench.Mesh(0).faceCount();
+    CHECK(faces > file.faceCount());
+    const auto [low, high] = edit::LiveAmountRange(bench.session);
+    CHECK(high > 0.0f);
+    const u32 topology = bench.session.TopologyNumbering(0);
+    CHECK(edit::SetLiveAmount(bench.session, high * 0.5f) == high * 0.5f);
+    bench.Refresh();
+    CHECK(bench.Mesh(0).faceCount() == faces);
+    CHECK(bench.session.TopologyNumbering(0) == topology);
+    REQUIRE(bench.session.ApplyLive());
+    CHECK(bench.session.JournalSize() == 1);
+    REQUIRE(bench.session.Undo());
+    CHECK(Same(bench.Mesh(0), file));
+}
+
+TEST_CASE("Insert Vertex and Divide are one entry each", "[elements][edits]") {
+    Bench bench;
+    const wem::Mesh file = bench.Mesh(0);
+    const u32 edge = bench.EdgeAt(0, {1, 1, 0}, {1, 2, 0});
+    REQUIRE(edge != wem::kInvalidIndex);
+    REQUIRE_FALSE(edit::RunInsertVertex(bench.Scope(), 0, edge, 0.25f).Refused());
+    bench.Refresh();
+    CHECK(bench.session.JournalSize() == 1);
+    CHECK(bench.PointAt(0, 1.0f, 1.25f) != wem::kInvalidIndex);
+    REQUIRE(bench.session.Undo());
+    CHECK(Same(bench.Mesh(0), file));
+
+    // Divide takes the selected edges into equal parts.
+    bench.Refresh();
+    const u32 again = bench.EdgeAt(0, {1, 1, 0}, {1, 2, 0});
+    bench.session.ElementPicksToChange().Of(0).edges.SetAll({again});
+    REQUIRE_FALSE(edit::RunDivide(bench.Scope(), MeshLevel::Edge, 3).Refused());
+    bench.Refresh();
+    CHECK(bench.session.JournalSize() == 1);
+    CHECK(bench.PointAt(0, 1.0f, 1.0f + 1.0f / 3.0f) != wem::kInvalidIndex);
+    CHECK(edit::RunDivide(bench.Scope(), MeshLevel::Polygon, 3).Refused());
+}
+
+TEST_CASE("Connect at the Edge level previews its slide", "[elements][edits]") {
+    Bench bench;
+    // Two opposite edges of one quad of the grid.
+    const u32 first = bench.EdgeAt(0, {1, 1, 0}, {2, 1, 0});
+    const u32 second = bench.EdgeAt(0, {1, 2, 0}, {2, 2, 0});
+    REQUIRE(first != wem::kInvalidIndex);
+    REQUIRE(second != wem::kInvalidIndex);
+    bench.session.ElementPicksToChange().Of(0).edges.SetAll({std::min(first, second), std::max(first, second)});
+    wem::geom::ConnectParams params;
+    REQUIRE_FALSE(edit::RunConnect(bench.Scope(), MeshLevel::Edge, params).Refused());
+    bench.Refresh();
+    CHECK(bench.session.HasLive());
+    CHECK(bench.session.JournalSize() == 0);
+    const auto [low, high] = edit::LiveAmountRange(bench.session);
+    CHECK(low == -1.0f);
+    CHECK(high == 1.0f);
+    CHECK(edit::SetLiveAmount(bench.session, 0.5f) == 0.5f);
+    REQUIRE(bench.session.ApplyLive());
+    CHECK(bench.session.JournalSize() == 1);
+}
+
+TEST_CASE("Slice cuts the offered meshes and can drop a side", "[elements][edits]") {
+    Bench bench;
+    bench.SelectAllPolygons(0);
+    const u32 faces = bench.Mesh(0).faceCount();
+    wem::geom::SliceParams params;
+    params.origin = {1.5f, 0.0f, 0.0f};
+    params.normal = {1.0f, 0.0f, 0.0f};
+    REQUIRE_FALSE(edit::RunSlice(bench.Scope(), MeshLevel::Polygon, params).Refused());
+    bench.Refresh();
+    CHECK(bench.Mesh(0).faceCount() > faces);
+    CHECK(bench.session.JournalSize() == 1);
+    // A plane that misses refuses and journals nothing more.
+    params.origin = {50.0f, 0.0f, 0.0f};
+    bench.SelectAllPolygons(0);
+    CHECK(edit::RunSlice(bench.Scope(), MeshLevel::Polygon, params).Refused());
+    CHECK(bench.session.JournalSize() == 1);
+}
+
+TEST_CASE("A cut is one entry for the whole chain", "[elements][edits]") {
+    Bench bench;
+    const wem::Mesh file = bench.Mesh(0);
+    REQUIRE_FALSE(edit::BeginCut(bench.Scope(), 0).Refused());
+    bench.Refresh();
+    CHECK(bench.session.HasLive());
+    // One segment across the grid, from a corner to a vertex two cells away:
+    // the walk crosses the edges between them, so the mesh really changes.
+    wem::geom::CutPoint from;
+    from.vertex = bench.View(0).points.membersOf(bench.PointAt(0, 0, 0)).front();
+    wem::geom::CutPoint middle;
+    middle.vertex = bench.View(0).points.membersOf(bench.PointAt(0, 1, 2)).front();
+    const u32 before = bench.Mesh(0).vertexCount();
+    REQUIRE_FALSE(
+        edit::RunCutSegment(bench.Scope(), 0, from, middle, Vector3f{0.8944272f, -0.4472136f, 0.0f}).Refused());
+    bench.Refresh();
+    CHECK(bench.Mesh(0).vertexCount() > before);
+    CHECK(bench.session.JournalSize() == 0); // still the one gesture
+    REQUIRE(bench.session.ApplyLive());
+    CHECK(bench.session.JournalSize() == 1);
+    REQUIRE(bench.session.Undo());
+    CHECK(Same(bench.Mesh(0), file));
+}
+
+TEST_CASE("Detach adds a mesh and its undo takes it away", "[elements][edits]") {
+    Bench bench;
+    const usize meshes = bench.session.Document().models[0].meshes.size();
+    const u32 numbering = bench.session.MeshNumbering();
+    const wem::Mesh file = bench.Mesh(0);
+    // Half of the grid's polygons.
+    bench.session.ElementPicksToChange().Of(0).polygons.SetAll({0, 1, 2});
+    REQUIRE_FALSE(edit::RunDetach(bench.Scope(), MeshLevel::Polygon, edit::DetachTo::NewMesh).Refused());
+    bench.Refresh();
+    CHECK(bench.session.Document().models[0].meshes.size() == meshes + 1);
+    CHECK(bench.session.MeshNumbering() != numbering); // the model's list is another shape
+    CHECK(bench.session.JournalSize() == 1);
+    CHECK(bench.Mesh(static_cast<u32>(meshes)).faceCount() == 3u);
+    // Undo takes the mesh away again, and the source is the file's once more.
+    REQUIRE(bench.session.Undo());
+    bench.Refresh();
+    CHECK(bench.session.Document().models[0].meshes.size() == meshes);
+    CHECK(Same(bench.Mesh(0), file));
+    // And redo puts it back.
+    REQUIRE(bench.session.Redo());
+    bench.Refresh();
+    CHECK(bench.session.Document().models[0].meshes.size() == meshes + 1);
+}
+
+TEST_CASE("Duplicate and Detach to element stay in their own mesh", "[elements][edits]") {
+    Bench bench;
+    const usize meshes = bench.session.Document().models[0].meshes.size();
+    const u32 faces = bench.Mesh(0).faceCount();
+    bench.session.ElementPicksToChange().Of(0).polygons.SetAll({0});
+    REQUIRE_FALSE(edit::RunDuplicate(bench.Scope(), MeshLevel::Polygon).Refused());
+    bench.Refresh();
+    CHECK(bench.session.Document().models[0].meshes.size() == meshes);
+    CHECK(bench.Mesh(0).faceCount() == faces + 1);
+    CHECK(bench.session.JournalSize() == 1);
+
+    bench.session.ElementPicksToChange().Of(0).polygons.SetAll({0});
+    REQUIRE_FALSE(edit::RunDetach(bench.Scope(), MeshLevel::Polygon, edit::DetachTo::Element).Refused());
+    bench.Refresh();
+    CHECK(bench.Mesh(0).faceCount() == faces + 1); // the same faces, parted
+    CHECK(bench.session.JournalSize() == 2);
+}
+
+TEST_CASE("A primitive is a mesh of its own, born finished", "[elements][edits]") {
+    Bench bench;
+    const usize meshes = bench.session.Document().models[0].meshes.size();
+    wem::geom::PrimitiveParams params;
+    params.size = {2.0f, 2.0f, 2.0f};
+    REQUIRE_FALSE(
+        edit::RunPrimitive(bench.Scope(), edit::PrimitiveKind::Box, params, Vector3f{5, 0, 0}).Refused());
+    bench.Refresh();
+    REQUIRE(bench.session.Document().models[0].meshes.size() == meshes + 1);
+    const wem::Mesh& made = bench.Mesh(static_cast<u32>(meshes));
+    CHECK(made.faceCount() == 6u);
+    CHECK(geom::IsModelled(made));
+    CHECK(bench.session.JournalSize() == 1);
+    // It stands where it was put, not at the origin.
+    const auto at = made.attributes.get<const Vector3f>(geom::names::kPosition, wem::geom::Domain::Vertex);
+    for (const Vector3f& place : at)
+        CHECK(place.x >= 3.0f);
+    REQUIRE(bench.session.Undo());
+    CHECK(bench.session.Document().models[0].meshes.size() == meshes);
+}
+
+TEST_CASE("Every primitive kind builds, and sides and segments are what cut it",
+          "[elements][edits]") {
+    // The panel's Create tab writes exactly these three fields and presses one
+    // of five buttons (§3.16), so this is what those controls reach.
+    const auto build = [](edit::PrimitiveKind kind, f32 size, u32 sides, u32 segments) {
+        Bench bench;
+        wem::geom::PrimitiveParams params;
+        params.size = {size, size, size};
+        params.sides = sides;
+        params.segments = segments;
+        const usize meshes = bench.session.Document().models[0].meshes.size();
+        REQUIRE_FALSE(edit::RunPrimitive(bench.Scope(), kind, params, Vector3f{0, 0, 0}).Refused());
+        bench.Refresh();
+        REQUIRE(bench.session.Document().models[0].meshes.size() == meshes + 1);
+        const wem::Mesh& made = bench.Mesh(static_cast<u32>(meshes));
+        CHECK(made.faceCount() > 0u);
+        CHECK(geom::IsModelled(made));
+        return std::pair<u32, u32>{made.faceCount(), made.vertexCount()};
+    };
+
+    // All five, at the panel's own defaults.
+    for (const edit::PrimitiveKind kind :
+         {edit::PrimitiveKind::Box, edit::PrimitiveKind::Plane, edit::PrimitiveKind::Cylinder,
+          edit::PrimitiveKind::Cone, edit::PrimitiveKind::Sphere})
+        build(kind, 10.0f, 12, 1);
+
+    // Sides round a cylinder, a cone and a sphere; the tip says a box and a
+    // plane ignore it, so check that the tip is telling the truth.
+    CHECK(build(edit::PrimitiveKind::Cylinder, 10.0f, 16, 1).first >
+          build(edit::PrimitiveKind::Cylinder, 10.0f, 6, 1).first);
+    CHECK(build(edit::PrimitiveKind::Cone, 10.0f, 16, 1).first >
+          build(edit::PrimitiveKind::Cone, 10.0f, 6, 1).first);
+    CHECK(build(edit::PrimitiveKind::Sphere, 10.0f, 16, 2).first >
+          build(edit::PrimitiveKind::Sphere, 10.0f, 6, 2).first);
+    CHECK(build(edit::PrimitiveKind::Box, 10.0f, 16, 1) == build(edit::PrimitiveKind::Box, 10.0f, 6, 1));
+    CHECK(build(edit::PrimitiveKind::Plane, 10.0f, 16, 1) == build(edit::PrimitiveKind::Plane, 10.0f, 6, 1));
+
+    // Segments cut a plane's grid and a sphere's bands, and nothing else.
+    CHECK(build(edit::PrimitiveKind::Plane, 10.0f, 12, 4).first ==
+          16u * build(edit::PrimitiveKind::Plane, 10.0f, 12, 1).first);
+    CHECK(build(edit::PrimitiveKind::Sphere, 10.0f, 12, 4).first >
+          build(edit::PrimitiveKind::Sphere, 10.0f, 12, 1).first);
+    CHECK(build(edit::PrimitiveKind::Box, 10.0f, 12, 4) == build(edit::PrimitiveKind::Box, 10.0f, 12, 1));
+    CHECK(build(edit::PrimitiveKind::Cylinder, 10.0f, 12, 4) ==
+          build(edit::PrimitiveKind::Cylinder, 10.0f, 12, 1));
+    CHECK(build(edit::PrimitiveKind::Cone, 10.0f, 12, 4) == build(edit::PrimitiveKind::Cone, 10.0f, 12, 1));
+
+    // Size moves points; it does not cut. Doubling it changes no count.
+    CHECK(build(edit::PrimitiveKind::Box, 20.0f, 12, 1) == build(edit::PrimitiveKind::Box, 10.0f, 12, 1));
+}
+
+TEST_CASE("Symmetrize and Make Planar run as one entry each", "[elements][edits]") {
+    Bench bench;
+    // The fixture's grid sits at y 0..2, so symmetrising across Y from the +
+    // side keeps all of it and mirrors it below.
+    bench.session.SetLevel(MeshLevel::Polygon);
+    bench.SelectAllPolygons(0);
+    const u32 faces = bench.Mesh(0).faceCount();
+    REQUIRE_FALSE(edit::RunSymmetrize(bench.Scope(), MeshLevel::Polygon, 1, true).Refused());
+    bench.Refresh();
+    CHECK(bench.Mesh(0).faceCount() == faces * 2);
+    CHECK(bench.session.JournalSize() == 1);
+    const auto at = bench.Mesh(0).attributes.get<const Vector3f>(geom::names::kPosition,
+                                                                 wem::geom::Domain::Vertex);
+    f32 lowest = 1e9f;
+    for (const Vector3f& place : at)
+        lowest = std::min(lowest, place.y);
+    CHECK(lowest < 0.0f); // the mirrored half is below the plane
+    REQUIRE(bench.session.Undo());
+
+    // A flat grid is already on its own plane, so the tool says there is
+    // nothing to do rather than journalling an empty entry.
+    bench.Refresh();
+    bench.SelectPoints(0, {{0, 0}, {1, 0}, {1, 1}, {0, 1}});
+    CHECK(edit::RunMakePlanar(bench.Scope(), MeshLevel::Vertex, 2).Refused());
+    // Dent it, and Make Planar takes the four back onto one plane.
+    bench.SelectPoints(0, {{1, 1}});
+    REQUIRE_FALSE(bench.Move(MeshLevel::Vertex, Vector3f{0, 0, 0.5f}).Refused());
+    bench.Refresh();
+    bench.SelectAll(0, MeshLevel::Vertex);
+    REQUIRE_FALSE(edit::RunMakePlanar(bench.Scope(), MeshLevel::Vertex, 2).Refused());
+    bench.Refresh();
+    CHECK(bench.session.JournalSize() == 2);
+    // The dent is gone: every point is back on the grid s own plane.
+    for (const Vector3f& place : bench.Mesh(0).attributes.get<const Vector3f>(
+             geom::names::kPosition, wem::geom::Domain::Vertex))
+        CHECK(std::abs(place.z) < 0.06f);
+}
+
+TEST_CASE("The rebuild request moves with every command that rebuilds", "[elements][edits]") {
+    Bench bench;
+    bench.SelectPoints(0, {{0, 0}});
+    u32 request = bench.session.RebuildSerial();
+    const auto moved = [&] {
+        const bool changed = bench.session.RebuildSerial() != request;
+        request = bench.session.RebuildSerial();
+        return changed;
+    };
+    edit::MoveDrag drag;
+    REQUIRE_FALSE(edit::BeginMove(bench.Scope(), MeshLevel::Vertex, drag, wem::kInvalidIndex, wem::kInvalidIndex)
+                      .Refused());
+    CHECK(moved()); // a first edit's prepare
+    edit::MoveTo(bench.session, drag, Matrix44f::translation({0, 0, 1}), std::nullopt, true);
+    CHECK_FALSE(moved()); // a live write
+    edit::EndMove(bench.Scope(), drag, false);
+    CHECK(moved()); // the move's `ended`
+    bench.Refresh();
+    REQUIRE_FALSE(edit::BeginMove(bench.Scope(), MeshLevel::Vertex, drag, wem::kInvalidIndex, wem::kInvalidIndex)
+                      .Refused());
+    CHECK_FALSE(moved()); // a modelled mesh's `began` rebuilds nothing
+    REQUIRE(bench.session.CancelLive());
+    CHECK(moved()); // a cancel
+    REQUIRE(bench.session.Undo());
+    CHECK(moved()); // an undo of a geometry edit
+    CHECK(bench.session.SteppedReshapes() == std::vector<u32>{0});
+    REQUIRE(bench.session.Redo());
+    CHECK(moved());
+    // A geometry entry sends no live skin: the rebuild carries it (plan C51).
+    edit::MeshGeometryEdit entry;
+    entry.changes.push_back({0, bench.session.CaptureMesh(0), bench.session.CaptureMesh(0)});
+    CHECK(edit::SkinMeshesOf(edit::EditStep(entry)).empty());
+    CHECK(edit::ReshapesMeshes(edit::EditStep(entry)) == std::vector<u32>{0});
+}
+
+TEST_CASE("A view the document no longer prepares to is refused and nothing is written",
+          "[elements][edits]") {
+    Bench bench;
+    bench.SelectPoints(0, {{0, 0}});
+    // A write no counter saw: the view's key stands, the document moved.
+    wem::Mesh& mesh = bench.Mesh(0);
+    mesh.attributes.get<Vector3f>(geom::names::kPosition, geom::Domain::Vertex)[0].z = 5.0f;
+    const wem::Mesh written = mesh;
+    edit::MoveDrag drag;
+    const edit::ToolRefusal refusal =
+        edit::BeginMove(bench.Scope(), MeshLevel::Vertex, drag, wem::kInvalidIndex, wem::kInvalidIndex);
+    CHECK(refusal.viewer == edit::ViewerRefusal::MeshChanged);
+    CHECK(std::string(edit::RefusalKey(refusal)) == "edit.mesh.refused.mesh_changed");
+    CHECK_FALSE(bench.session.HasLive());
+    CHECK(Same(bench.Mesh(0), written));
+}
+
+TEST_CASE("The live spans are what the export writes vertex for vertex", "[elements][edits]") {
+    Bench bench;
+    bench.SelectPoints(0, {{1, 1}});
+    REQUIRE_FALSE(bench.Move(MeshLevel::Vertex, {0, 0, 0.5f}).Refused());
+    const wem::Document& document = bench.session.Document();
+    const std::vector<wem::DrawnElements> drawn =
+        wem::MdxGeosetElements(document, 0, wem::ProfileId::Wc3Classic);
+    const wem::MdxConverter converter;
+    wem::Result<mdx::Model> exported = converter.toMdx(document, wem::ProfileId::Wc3Classic, 800);
+    REQUIRE(exported.ok());
+    REQUIRE(drawn.size() == exported.value->geosets.size());
+    const edit::LiveSpans spans = edit::FillLiveSpans(document.models[0].meshes[0], drawn[0]);
+    const mdx::Geoset& geoset = exported.value->geosets[0];
+    REQUIRE(spans.positions.size() == geoset.vertexPositions.size());
+    for (usize v = 0; v < spans.positions.size(); ++v) {
+        CHECK(spans.positions[v] == geoset.vertexPositions[v]);
+        CHECK(spans.normals[v] == geoset.vertexNormals[v]);
+        CHECK(spans.uvs[v] == geoset.textureCoordinateSets[0][v]);
+    }
+}
+
+TEST_CASE("The live spans carry the tangents the export writes on the HD footman", "[elements][edits][corpus]") {
+    // v800 writes no tangents, so they are held against a Reforged file: the
+    // HD footman, its body prepared as a first edit prepares it.
+    std::ifstream file("C:/Projects/WhiteoutLib/Corpus/MDL/war3.w3mod/_hd.w3mod/units/human/footman/footman.mdx",
+                       std::ios::binary);
+    if (!file) {
+        WARN("no HD footman");
+        return;
+    }
+    const std::vector<u8> bytes((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+    const wem::MdxConverter converter;
+    wem::Result<wem::Document> imported = converter.importFromBytes(std::span<const u8>(bytes));
+    REQUIRE(imported.ok());
+    wem::Document& document = *imported.value;
+    wem::Mesh& body = document.models[0].meshes[0];
+    geom::PrepareForModelling(body);
+    wem::Result<mdx::Model> exported = converter.toMdx(document, wem::ProfileId::Wc3Reforged, 1800);
+    REQUIRE(exported.ok());
+    const std::vector<wem::DrawnElements> drawn = wem::MdxGeosetElements(document, 0, wem::ProfileId::Wc3Reforged);
+    REQUIRE_FALSE(drawn.empty());
+    const edit::LiveSpans spans = edit::FillLiveSpans(body, drawn[0]);
+    const mdx::Geoset& geoset = exported.value->geosets[0];
+    REQUIRE(spans.positions.size() == geoset.vertexPositions.size());
+    REQUIRE(geoset.tangents.size() == spans.tangents.size());
+    usize differ = 0;
+    for (usize v = 0; v < spans.positions.size(); ++v) {
+        differ += spans.positions[v] == geoset.vertexPositions[v] ? 0 : 1;
+        differ += spans.normals[v] == geoset.vertexNormals[v] ? 0 : 1;
+        differ += spans.tangents[v] == geoset.tangents[v] ? 0 : 1;
+        differ += spans.uvs[v] == geoset.textureCoordinateSets[0][v] ? 0 : 1;
+    }
+    CHECK(differ == 0);
+}

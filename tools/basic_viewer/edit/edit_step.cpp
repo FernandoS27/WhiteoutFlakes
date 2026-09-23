@@ -73,6 +73,8 @@ bool RenumbersNodes(const EditStep& edit) {
                           [](const NewPartEdit&) { return false; },
                           [](const ProfileEdit&) { return false; },
                           [](const RigEdit&) { return false; },
+                          [](const LodExportEdit&) { return false; },
+                          [](const MeshGeometryEdit&) { return false; },
                       },
                       edit);
 }
@@ -108,6 +110,8 @@ bool RenumbersMaterials(const EditStep& edit) {
                           // rows name.
                           [](const ProfileEdit&) { return true; },
                           [](const RigEdit&) { return false; },
+                          [](const LodExportEdit&) { return false; },
+                          [](const MeshGeometryEdit&) { return false; },
                       },
                       edit);
 }
@@ -140,6 +144,8 @@ bool RenumbersClips(const EditStep& edit) {
                           [](const NewPartEdit&) { return false; },
                           [](const ProfileEdit&) { return false; },
                           [](const RigEdit&) { return false; },
+                          [](const LodExportEdit&) { return false; },
+                          [](const MeshGeometryEdit&) { return false; },
                       },
                       edit);
 }
@@ -172,6 +178,8 @@ bool RenumbersMeshes(const EditStep& edit) {
                           [](const NewPartEdit&) { return false; },
                           [](const ProfileEdit&) { return false; },
                           [](const RigEdit&) { return false; },
+                          [](const LodExportEdit&) { return false; },
+                          [](const MeshGeometryEdit&) { return false; },
                       },
                       edit);
 }
@@ -221,6 +229,46 @@ std::vector<u32> SkinMeshesOf(const EditStep& edit) {
                           [](const NewPartEdit& part) { return MeshesOf(part.skin); },
                           [](const ProfileEdit&) { return std::vector<u32>{}; },
                           [](const RigEdit&) { return std::vector<u32>{}; },
+                          [](const LodExportEdit&) { return std::vector<u32>{}; },
+                          // The reshaped meshes have other vertices once the rebuild
+                          // lands, and live skin sent before it would reach an actor
+                          // with the old count (plan C51): the rebuild carries it.
+                          [](const MeshGeometryEdit&) { return std::vector<u32>{}; },
+                      },
+                      edit);
+}
+
+std::vector<u32> ReshapesMeshes(const EditStep& edit) {
+    return std::visit(Overloaded{
+                          [](const NodeRestEdit&) { return std::vector<u32>{}; },
+                          [](const NodePropsEdit&) { return std::vector<u32>{}; },
+                          [](const NodeAddEdit&) { return std::vector<u32>{}; },
+                          [](const NodeCopyEdit&) { return std::vector<u32>{}; },
+                          [](const NodeRemoveEdit&) { return std::vector<u32>{}; },
+                          [](const NodeLinkEdit&) { return std::vector<u32>{}; },
+                          [](const MaterialAddEdit&) { return std::vector<u32>{}; },
+                          [](const MaterialBindEdit&) { return std::vector<u32>{}; },
+                          [](const MaterialRenameEdit&) { return std::vector<u32>{}; },
+                          [](const MaterialValueEdit&) { return std::vector<u32>{}; },
+                          [](const MaterialRemoveEdit&) { return std::vector<u32>{}; },
+                          [](const SectionMaterialEdit&) { return std::vector<u32>{}; },
+                          [](const TextureAddEdit&) { return std::vector<u32>{}; },
+                          [](const TextureValueEdit&) { return std::vector<u32>{}; },
+                          [](const TextureRemoveEdit&) { return std::vector<u32>{}; },
+                          [](const AnimEdit&) { return std::vector<u32>{}; },
+                          [](const ClipAddEdit&) { return std::vector<u32>{}; },
+                          [](const ClipRemoveEdit&) { return std::vector<u32>{}; },
+                          [](const ExtentEdit&) { return std::vector<u32>{}; },
+                          [](const MeshPropsEdit&) { return std::vector<u32>{}; },
+                          [](const MeshMergeEdit&) { return std::vector<u32>{}; },
+                          [](const SkinEdit&) { return std::vector<u32>{}; },
+                          [](const SkinSetupEdit&) { return std::vector<u32>{}; },
+                          [](const NewPartEdit&) { return std::vector<u32>{}; },
+                          [](const ProfileEdit&) { return std::vector<u32>{}; },
+                          // A rig edit moves nodes, never a mesh's vertices.
+                          [](const RigEdit&) { return std::vector<u32>{}; },
+                          [](const LodExportEdit&) { return std::vector<u32>{}; },
+                          [](const MeshGeometryEdit& geometry) { return MeshesOf(geometry); },
                       },
                       edit);
 }

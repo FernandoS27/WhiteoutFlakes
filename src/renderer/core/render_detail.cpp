@@ -119,7 +119,7 @@ CollectedDrawLists BuildDrawLists(
             return (unlitOddGeosets && (geoIdx & 1)) ? core::ShadingModelId::Unlit : actorModel;
         };
 
-        const i32 modelLod = mi->render.hasLods ? selectedLod : 0;
+        const i32 modelLod = mi->lodPin >= 0 ? mi->lodPin : mi->render.hasLods ? selectedLod : 0;
         mi->render.lastSelectedLod = modelLod;
         const i32 geosetCount = static_cast<i32>(mi->render.gpuGeosets.size());
         for (i32 i = 0; i < geosetCount; ++i) {

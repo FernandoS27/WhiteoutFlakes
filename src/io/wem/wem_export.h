@@ -27,6 +27,7 @@
 #include <whiteout/models/wem/diagnostics.h>
 #include <whiteout/models/wem/document.h>
 
+#include <array>
 #include <filesystem>
 #include <functional>
 #include <optional>
@@ -108,6 +109,24 @@ WemExportResult ExportModelToWem(renderer::model::IModelSource& source,
 // Warcraft III
 // ============================================================================
 
+/// What one generated level of detail came out as (EDIT_MODE_MODELLING_DESIGN.md
+/// §8.3).
+struct LodReport {
+    u32 triangles = 0;
+    /// meshoptimizer's `result_error`, relative to the mesh's extent.
+    f32 error = 0.0f;
+    /// Empty when the target was met; otherwise why it stopped short, as
+    /// "stopped at 812: topology".
+    std::string stoppedBecause;
+};
+
+/// @p lod0 simplified to about @p targetTriangles into @p out: the one step of
+/// the ladder that needs meshoptimizer, injected so this library stays
+/// dependency-free (`tools/basic_viewer/export/lod_simplify.h` makes it). False
+/// when it cannot be, with the reason in @p report.
+using LodSimplifier = std::function<bool(const wem::Mesh& lod0, u32 targetTriangles,
+                                         bool lockBorders, wem::Mesh& out, LodReport& report)>;
+
 struct MdxExportOptions {
     /// Which Warcraft III generation is written. The two are one file format at
     /// two versions and one document at two material sets, so this picks both.
@@ -124,15 +143,13 @@ struct MdxExportOptions {
     /// `wem::RescaleFactorBetween(authored, profile)`.
     bool rescale = true;
 
-    /// @brief Write only the base level of detail.
+    /// @brief The World of Warcraft skin profile written (`KeepOneSet`).
     ///
-    /// A World of Warcraft model carries one mesh per skin profile and a Diablo
-    /// III appearance ships two geoset arrays; Warcraft III has no LOD gate
-    /// below `.mdx` v1000 and draws every geoset in the file, so a classic
-    /// export of a cow came out with its LOD 1 and LOD 2 stacked on top of it
-    /// as a white sheet. Nothing downstream wants the ladder — a map draws its
-    /// models at one distance — so it is dropped rather than carried.
-    bool baseLodOnly = true;
+    /// A skin profile is not a level of detail: it can be a material or
+    /// texture variation of the model. Warcraft III draws every geoset in the
+    /// file, so a classic export of a cow with all three came out with them
+    /// stacked on top of each other as a white sheet; one is written.
+    u32 skinProfile = 0;
 
     /// The mean RGBA of a document texture, for the World of Warcraft particle
     /// crossing (`cross::M2EmitterOptions::textureMean`). Unset, a
@@ -144,6 +161,32 @@ struct MdxExportOptions {
     /// `M2ParticleEmitter` nodes it leaves cross to PRE2 as before. Unset, all
     /// of them do.
     std::function<void(wem::Document& staged, wem::Diagnostics& diagnostics)> crossParticles;
+    /// @brief The levels-of-detail setting this export uses in place of the
+    ///        model's own `Model::lodExport`.
+    ///
+    /// The Export dialog's fields outside Edit Mode, where they apply to that
+    /// export only, and the CLI's `--export-mdx-lods` / `--save-mdx-lods`.
+    /// Unset, the model's own.
+    std::optional<wem::LodExport> lodExport;
+
+    /// @brief What makes each generated mesh. Empty writes no ladder, which is
+    ///        valid: a model with LOD 0 alone draws it at every setting.
+    ///
+    /// Both viewer callers set it (`MakeLodSimplifier`); a consumer without the
+    /// viewer (the web package, the Python bindings) has none.
+    LodSimplifier simplifyLod;
+};
+
+/// The ladder one export wrote, or why it wrote none.
+struct MdxLodResult {
+    /// Generated geosets at each of LOD 1-3: as many as LOD 0 has, or 0.
+    u32 perLevel = 0;
+    /// Per LOD 0 mesh written (in mesh order), what each level came out as.
+    std::vector<std::array<LodReport, 3>> meshes;
+    /// One line for the export's result, after its own "levels of detail":
+    /// what was written, or "none: " and why. Empty when the model asked for
+    /// no ladder and lost none.
+    std::string line;
 };
 
 struct MdxExportResult {
@@ -154,8 +197,8 @@ struct MdxExportResult {
     /// Whether the Warcraft III material set had to be derived (§6.6), which is
     /// always lossy — every `.m2`, `.m3` and `.app` export is.
     bool derived = false;
-    /// Meshes above the base level of detail that were not written.
-    u32 lodMeshesDropped = 0;
+    /// The levels of detail (EDIT_MODE_MODELLING_DESIGN.md §8.3).
+    MdxLodResult lods;
     wem::Diagnostics diagnostics;
     std::string error;
 
@@ -163,6 +206,20 @@ struct MdxExportResult {
         return model.has_value();
     }
 };
+
+/// @brief The ladder, appended to @p document's first model (the one `toMdx`
+///        writes) as EDIT_MODE_MODELLING_DESIGN.md §8.3 orders it.
+///
+/// After every LOD 0 mesh, level by level, one generated mesh per LOD 0 mesh:
+/// its sections as they are, its Section channels cloned onto it with fresh
+/// ids and their sub-tracks in every clip, no bone gate, `lodLevel = n`, and
+/// LOD 0's name without `:` plus `_LOD<n>`, within 80 characters. A mesh under
+/// 8 triangles, or whose target rounds to its own count, is copied unchanged;
+/// an every-level mesh is neither. All or nothing: when any mesh cannot be
+/// made, the model is left as it was and the line says why. Nothing at
+/// @p version 800, which has no levels. Public for `lod_ladder_test`.
+MdxLodResult GenerateLodLadder(wem::Document& document, const wem::LodExport& setting,
+                               const LodSimplifier& simplify, u32 version);
 
 /// @brief Convert @p document to the Warcraft III model @ref MdxExportOptions
 ///        names, deriving, restating and rescaling on the way.
@@ -190,9 +247,9 @@ struct M3ExportOptions {
     /// `worldScale` on, so the ratio is baked in.
     bool rescale = true;
 
-    /// Write only the base level of detail. An `.m3` has no LOD ladder to
-    /// carry one into.
-    bool baseLodOnly = true;
+    /// The World of Warcraft skin profile written, as
+    /// @ref MdxExportOptions::skinProfile.
+    u32 skinProfile = 0;
 
     /// The Warcraft III pass fold's inputs (WC3_SD_MATERIAL_TO_SC2_DESIGN.md
     /// §5): a composite section for every approximate fold, and what the
@@ -223,8 +280,6 @@ struct M3ExportResult {
     f32 scale = 1.0f;
     /// Whether the StarCraft II material set had to be derived (§6.6).
     bool derived = false;
-    /// Meshes above the base level of detail that were not written.
-    u32 lodMeshesDropped = 0;
     /// Where the staged document's nodes and clips landed in @ref model.
     wem::M3ExportMap map;
     /// The staged document, when @ref M3ExportOptions::keepStagedDocument asked.

@@ -25,6 +25,8 @@
 #include <whiteout/models/wem/retarget.h>
 #include <whiteout/models/wem/writer.h>
 
+#include <algorithm>
+#include <cmath>
 #include <cstdlib>
 #include <span>
 #include <string>
@@ -376,6 +378,155 @@ WemExportResult ExportModelToWem(renderer::model::IModelSource& source, IContent
     return result;
 }
 
+namespace {
+
+/// The triangles @p mesh draws, whatever its faces' corner counts.
+u32 TrianglesOf(const wem::Mesh& mesh) {
+    u32 triangles = 0;
+    for (const u32 corners : mesh.faceSet().faceValence)
+        triangles += corners > 2 ? corners - 2 : 0;
+    return triangles;
+}
+
+/// LOD 0's name without `:`, plus `_LOD<n>`, within the 80 characters a
+/// geoset's name has (`mdx/writer.cpp`).
+std::string LodName(const std::string& base, u32 level) {
+    constexpr usize kMax = 80;
+    std::string name;
+    for (const char c : base)
+        if (c != ':')
+            name += c;
+    const std::string suffix = "_LOD" + std::to_string(level);
+    if (name.size() + suffix.size() > kMax)
+        name.resize(kMax - suffix.size());
+    return name + suffix;
+}
+
+/// Every Section channel of mesh @p from, cloned onto mesh @p to with a fresh
+/// id, and each clip's sub-tracks for it copied onto the clone.
+void CloneSectionChannels(wem::Document& document, u32 model, u32 from, u32 to) {
+    wem::AnimChannelTable& table = document.models[model].animChannels;
+    std::vector<std::pair<u32, u32>> ids; // old -> new
+    const usize count = table.channels.size();
+    for (usize c = 0; c < count; ++c) {
+        if (table.channels[c].target.kind != wem::TrackTarget::Kind::Section ||
+            table.channels[c].target.mesh != from)
+            continue;
+        wem::AnimChannel clone = table.channels[c];
+        clone.id = table.nextFreeId();
+        clone.target.mesh = to;
+        ids.emplace_back(table.channels[c].id, clone.id);
+        table.add(clone);
+    }
+    if (ids.empty())
+        return;
+    for (wem::Clip& clip : document.clips) {
+        if (clip.model != model)
+            continue;
+        for (wem::SubTrackContainer& container : clip.containers) {
+            const usize tracks = container.subTracks.size();
+            for (usize t = 0; t < tracks; ++t) {
+                for (const auto& [was, now] : ids) {
+                    if (container.subTracks[t].channel != was)
+                        continue;
+                    wem::SubTrack copy = container.subTracks[t];
+                    copy.channel = now;
+                    container.subTracks.push_back(std::move(copy));
+                }
+            }
+        }
+    }
+}
+
+} // namespace
+
+MdxLodResult GenerateLodLadder(wem::Document& document, const wem::LodExport& setting,
+                               const LodSimplifier& simplify, u32 version) {
+    MdxLodResult result;
+    if (!setting.generate) {
+        if (setting.sourceHadLevels)
+            result.line = "none: the source had them, and generating them is off";
+        return result;
+    }
+    // Warcraft III reads a geoset's level from v900 (EDIT_MODE_MESH §6.4).
+    if (version <= 800) {
+        result.line = "none: a classic (v800) model has no levels";
+        return result;
+    }
+    if (!simplify) {
+        result.line = "none: this build has no simplifier";
+        return result;
+    }
+    if (document.models.empty())
+        return result;
+    wem::Model& model = document.models.front();
+    std::vector<u32> lod0;
+    for (u32 m = 0; m < model.meshes.size(); ++m)
+        if (model.meshes[m].lodLevel == 0)
+            lod0.push_back(m);
+    if (lod0.empty()) {
+        result.line = "none: the model has no LOD 0 mesh";
+        return result;
+    }
+
+    // Every mesh first, so a failure leaves the model as it was (the client
+    // ignores an uneven ladder, so a partial one is worth nothing).
+    std::vector<std::array<wem::Mesh, 3>> made(lod0.size());
+    result.meshes.resize(lod0.size());
+    for (usize i = 0; i < lod0.size(); ++i) {
+        const wem::Mesh& source = model.meshes[lod0[i]];
+        const u32 triangles = TrianglesOf(source);
+        for (u32 level = 1; level <= 3; ++level) {
+            LodReport& report = result.meshes[i][level - 1];
+            const f32 ratio = setting.ratios[level - 1];
+            const u32 target = static_cast<u32>(std::lround(static_cast<f64>(triangles) * ratio));
+            wem::Mesh& out = made[i][level - 1];
+            if (triangles < 8 || target >= triangles) {
+                out = source;
+                report.triangles = triangles;
+            } else if (!simplify(source, std::max<u32>(target, 1u), setting.lockBorders, out,
+                                 report)) {
+                const std::string why = report.stoppedBecause;
+                result.meshes.clear();
+                result.line = "none: mesh '" + source.name + "' could not make LOD " +
+                              std::to_string(level) + (why.empty() ? "" : " (" + why + ")");
+                return result;
+            } else if (out.sections.size() != source.sections.size()) {
+                result.meshes.clear();
+                result.line = "none: mesh '" + source.name +
+                              "' changed its sections at LOD " + std::to_string(level);
+                return result;
+            }
+            // What LOD 0's geoset is, the generated one is: material, flags,
+            // colour, selection group and flags ride the sections. So does the
+            // name `toMdx` writes, which is the section's when it has one.
+            for (usize s = 0; s < out.sections.size(); ++s) {
+                const wem::Extent bounds = out.sections[s].bounds;
+                out.sections[s] = source.sections[s];
+                out.sections[s].bounds = bounds;
+                if (!out.sections[s].name.empty())
+                    out.sections[s].name = LodName(source.sections[s].name, level);
+            }
+            out.lodLevel = level;
+            out.name = LodName(source.name, level);
+        }
+    }
+
+    // Appended after every LOD 0 mesh, level by level, so LOD 0 keeps its
+    // geoset numbering.
+    for (u32 level = 1; level <= 3; ++level) {
+        for (usize i = 0; i < lod0.size(); ++i) {
+            const u32 index = static_cast<u32>(model.meshes.size());
+            model.meshes.push_back(std::move(made[i][level - 1]));
+            CloneSectionChannels(document, 0, lod0[i], index);
+        }
+    }
+    result.perLevel = static_cast<u32>(lod0.size());
+    result.line = std::to_string(lod0.size()) +
+                  " geoset(s) generated at each of LOD 1-3";
+    return result;
+}
+
 MdxExportResult ConvertWemToMdx(const wem::Document& document, const MdxExportOptions& options) {
     MdxExportResult result;
 
@@ -387,7 +538,7 @@ MdxExportResult ConvertWemToMdx(const wem::Document& document, const MdxExportOp
     }
 
     WemStagingOptions staging;
-    staging.baseLodOnly = options.baseLodOnly;
+    staging.skinProfile = options.skinProfile;
     if (options.rescale) {
         // The profile the GEOMETRY belongs to, which is not the one being
         // written: the derive below restates a material set and never touches a
@@ -405,7 +556,6 @@ MdxExportResult ConvertWemToMdx(const wem::Document& document, const MdxExportOp
     }
     result.derived = staged.derived;
     result.scale = staged.rescaled;
-    result.lodMeshesDropped = staged.lodMeshesDropped;
 
     // World of Warcraft's particle emitters and animation names become Warcraft
     // III's in the staged document, where every length is already Warcraft
@@ -459,6 +609,18 @@ MdxExportResult ConvertWemToMdx(const wem::Document& document, const MdxExportOp
     if (version <= 800 && carriesCorn(*toWrite))
         wem::RetireNodesUnwritableAt(writable(), version, result.diagnostics);
 
+    // The ladder, on the staged copy and never on the document
+    // (EDIT_MODE_MODELLING_DESIGN.md §8.3).
+    if (!toWrite->models.empty()) {
+        const wem::LodExport setting = options.lodExport.value_or(toWrite->models.front().lodExport);
+        const bool generates = setting.generate && version > 800 && static_cast<bool>(options.simplifyLod);
+        // Only a ladder that will be made costs the copy; otherwise the call
+        // says why there is none.
+        wem::Document none;
+        result.lods = GenerateLodLadder(generates ? writable() : none, setting, options.simplifyLod,
+                                        version);
+    }
+
     wem::MdxConverter converter;
     wem::Result<::whiteout::mdx::Model> converted =
         converter.toMdx(*toWrite, options.profile, version);
@@ -490,7 +652,7 @@ M3ExportResult ConvertWemToM3(const wem::Document& document, const M3ExportOptio
     }
 
     WemStagingOptions staging;
-    staging.baseLodOnly = options.baseLodOnly;
+    staging.skinProfile = options.skinProfile;
     if (options.rescale) {
         staging.rescale = wem::RescaleFactorBetween(document.defaultProfile, options.profile);
     }
@@ -504,7 +666,6 @@ M3ExportResult ConvertWemToM3(const wem::Document& document, const M3ExportOptio
     }
     result.derived = staged.derived;
     result.scale = staged.rescaled;
-    result.lodMeshesDropped = staged.lodMeshesDropped;
 
     // Warcraft III's emitter systems become StarCraft II's in the staged
     // document, where every length is already StarCraft II's.

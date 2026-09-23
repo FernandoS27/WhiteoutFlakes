@@ -23,6 +23,8 @@
 #include <whiteout/models/mdx/structures.h>
 #include <whiteout/models/wem/converters.h>
 #include <whiteout/models/wem/geometry/attributes.h>
+#include <whiteout/models/wem/geometry/ops.h>
+#include <whiteout/models/wem/geometry/triangulation.h>
 #include <whiteout/models/wem/skinning/deform.h>
 #include <whiteout/models/wem/skinning/points.h>
 
@@ -137,7 +139,7 @@ std::vector<skinning::PointTable> TablesOf(const wem::Model& model) {
 edit::SkinCast CastOf(const wem::Model& model, const std::vector<u8>& pickable,
                       const edit::SkinPose& pose = {}) {
     edit::SkinCast cast;
-    cast.Update(model, pickable, pose, 0);
+    cast.Update(model, pickable, pose, 0, {}, {});
     return cast;
 }
 
@@ -273,7 +275,7 @@ TEST_CASE("the cast refits to a pose and the hit follows it", "[skin_pick]") {
 
     edit::SkinCast cast;
     edit::SkinPose pose;
-    cast.Update(model, pickable, pose, 0);
+    cast.Update(model, pickable, pose, 0, {}, {});
     const Ray before = RenderRay({0.5f, 0.5f, 2.0f}, {0.5f, 0.5f, 0.0f}, ToRender());
     REQUIRE(edit::PickSkin(model, cast, tables, ToRender(), before.origin, before.direction,
                            pickable)
@@ -283,7 +285,7 @@ TEST_CASE("the cast refits to a pose and the hit follows it", "[skin_pick]") {
     pose.skin.assign(model.nodes.nodes.size(), Matrix44f::identity());
     pose.skin[1] = Matrix44f::translation({4.0f, 0.0f, 0.0f});
     pose.key = 1;
-    REQUIRE(cast.Update(model, pickable, pose, 0));
+    REQUIRE(cast.Update(model, pickable, pose, 0, {}, {}));
     CHECK_FALSE(edit::PickSkin(model, cast, tables, ToRender(), before.origin, before.direction,
                                pickable)
                     .Hit());
@@ -478,7 +480,7 @@ TEST_CASE("the BVH costs this much to build and to refit", "[.][bench][skin_pick
     edit::SkinCast cast;
     edit::SkinPose pose;
     const auto buildStart = std::chrono::steady_clock::now();
-    cast.Update(model, pickable, pose, 0);
+    cast.Update(model, pickable, pose, 0, {}, {});
     const auto built = std::chrono::steady_clock::now();
     REQUIRE(cast.Ready(0));
     REQUIRE(cast.Of(0).bvh.triangleCount() == kSide * kSide * 2);
@@ -489,7 +491,7 @@ TEST_CASE("the BVH costs this much to build and to refit", "[.][bench][skin_pick
     pose.skin[0] = Matrix44f::translation({1.0f, 0.0f, 0.0f});
     pose.key = 1;
     const auto refitStart = std::chrono::steady_clock::now();
-    cast.Update(model, pickable, pose, 0);
+    cast.Update(model, pickable, pose, 0, {}, {});
     const auto refit = std::chrono::steady_clock::now();
 
     const auto ms = [](auto a, auto b) {
@@ -575,4 +577,35 @@ TEST_CASE("U3 Islands turns a point anywhere on a plate into the whole plate", "
         CHECK_FALSE(holds(v));
     // Nothing selected is nothing.
     CHECK(edit::IslandsOfPoints(table, {}).empty());
+}
+
+TEST_CASE("the skin cast holds the triangles the picture draws", "[skin_pick]") {
+    // EDIT_MODE_MODELLING_DESIGN.md G23: a quad joined from two triangles and
+    // stored cut along its other diagonal. The cast walks what is drawn, not a
+    // fan from the first corner.
+    wem::Document document = MakeDocument({QuadAt(0, 0, 0)});
+    wem::Mesh& mesh = document.models[0].meshes[0];
+    REQUIRE(mesh.ensureConnectivity().ok());
+    wem::geom::EdgeId diagonal;
+    const wem::geom::Topology& topology = std::as_const(mesh).topology();
+    for (u32 e = 0; e < topology.edgeCount() && !diagonal.valid(); ++e) {
+        if (!topology.isBoundary(wem::geom::EdgeId(e)))
+            diagonal = wem::geom::EdgeId(e);
+    }
+    REQUIRE(wem::geom::DissolveEdge(mesh, diagonal));
+    mesh.invalidateConnectivity();
+    const wem::geom::FaceSet& faces = mesh.faceSet();
+    REQUIRE(faces.faceValence.size() == 1u);
+    const std::vector<u32> row{faces.cornerVertex[1], faces.cornerVertex[2], faces.cornerVertex[3],
+                               faces.cornerVertex[1], faces.cornerVertex[3], faces.cornerVertex[0]};
+    mesh.triangulation.setRow(0, row, 1);
+
+    const wem::Model& model = document.models[0];
+    const edit::SkinCast cast = CastOf(model, All(model));
+    std::vector<u32> drawn;
+    std::vector<u32> faceOf;
+    wem::geom::TriangulateMesh(mesh, drawn, &faceOf);
+    CHECK(drawn == row);
+    CHECK(cast.Of(0).triangleVertex == drawn);
+    CHECK(cast.Of(0).triangleFace == faceOf);
 }

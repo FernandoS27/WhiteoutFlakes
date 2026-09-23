@@ -60,6 +60,14 @@ void ApplyScenario(renderer::RenderService& renderer, Actors spawned,
 /// Select every `stride`th vertex and face of every geoset, and hover the next.
 void SelectMeshElements(renderer::RenderService& renderer, Actors spawned, i32 stride);
 
+/// The modelling levels' overlay (EDIT_MODE_MODELLING_PLAN.md MR1): `display`
+/// as `--draw-trace-display` spells it, face pairs, every `edgeStride`th edge
+/// selected by its own state, and a hover of `hoverKind`. False, with the
+/// reason on stderr, when a spec does not parse or a hover moved a revision.
+bool ApplyModellingOverlay(renderer::RenderService& renderer, Actors spawned,
+                           const std::string& display, bool facePairs, i32 edgeStride,
+                           const std::string& hoverKind);
+
 /// Mark the listed geoset ids (`"3"`, `"0,4"`) Selected on every actor: the
 /// geoset marks the Mesh workspace draws (EDIT_MODE_MESH_DESIGN.md §4.1).
 /// False when the list does not parse.

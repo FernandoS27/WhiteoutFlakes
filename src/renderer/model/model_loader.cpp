@@ -1878,7 +1878,8 @@ Actor* ModelLoader::SpawnWem(const ContentRef& ref, wem::ProfileId profile,
 }
 
 Actor* ModelLoader::SpawnWemDocument(const io::WemDocument& document, wem::ProfileId profile,
-                                     const Matrix44f& initialTm, const io::WemMdxOptions& mdx) {
+                                     const Matrix44f& initialTm, const io::WemMdxOptions& mdx,
+                                     bool oneSet) {
     auto* provider = rs_.Scene().ActiveContentProvider();
 
     // The product is settled from the PROFILE and before anything is staged,
@@ -1932,7 +1933,7 @@ Actor* ModelLoader::SpawnWemDocument(const io::WemDocument& document, wem::Profi
 #else
                                                          nullptr,
 #endif
-                                                         mdx);
+                                                         mdx, oneSet);
     if (!built.ok()) {
         // The diagnostics are the most useful thing there is on this path: a
         // derive that cost 400 rows and a converter that refused the profile
@@ -2610,9 +2611,12 @@ void ModelLoader::UploadStagedGeosets(Actor& mi) {
         mi.render.stagedGeosets.clear();
     }
 
+    // A `.wem` spawn's geosets carry the document's own levels, which are only
+    // ever 0 and `wem::kAllLods`.
+    static_assert(kGeosetAllLods == ::whiteout::models::wem::kAllLods);
     mi.render.hasLods = false;
     for (const auto& g : mi.render.gpuGeosets) {
-        if (g.lod != 0 && g.lod != 0xFFFFFFFFu) {
+        if (g.lod != 0 && g.lod != kGeosetAllLods) {
             mi.render.hasLods = true;
             break;
         }

@@ -6,9 +6,11 @@
 // test can hold them.
 // ============================================================================
 
+#include <whiteout/models/wem/model.h>
 #include <whiteout/models/wem/profile.h>
 
 #include <string>
+#include <optional>
 
 namespace whiteout::flakes {
 
@@ -61,6 +63,16 @@ struct MdxExportOptions {
     /// cornsyrup.exe as Settings or `--cornsyrup` name it (UTF-8); empty:
     /// looked for on PATH.
     std::string cornSyrup;
+    /// The World of Warcraft skin profile written: Warcraft III draws every
+    /// geoset it is given, so one profile crosses (`io::KeepOneSet`).
+    u32 skinProfile = 0;
+    /// The levels of detail this export generates in place of the model's own
+    /// setting (EDIT_MODE_MODELLING_DESIGN.md §8.2): the dialog's fields
+    /// outside Edit Mode. Unset, the model's own.
+    std::optional<::whiteout::models::wem::LodExport> lods;
+    /// `--export-mdx-lods on|off`: generation turned on or off over the
+    /// model's own ratios. Unset, the model's own; `lods` wins over it.
+    std::optional<bool> generateLods;
 };
 
 /// Through WEM into StarCraft II (`--export-m3`). The last five matter only for

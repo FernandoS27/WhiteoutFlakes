@@ -25,6 +25,18 @@ u64 RingAlignment(const BufferDesc& desc) {
     return desc.elementStride > 0 ? std::lcm<u64>(base, desc.elementStride) : base;
 }
 
+// The next slot of a buffer's own upload ring (C33). It rotates as Vulkan's
+// slots do: a write lands past the ones the frames in flight are reading.
+UploadRing::Allocation NextSlot(BufferEntry& e) {
+    e.slot = e.slots > 1 ? (e.slot + 1) % e.slots : 0;
+    UploadRing::Allocation out{};
+    out.offset = e.slotStride * e.slot;
+    out.cpu = e.slotBase + out.offset;
+    out.gpu = e.slotBaseVA + out.offset;
+    out.resource = e.resource;
+    return out;
+}
+
 // Same UTF-16 → UTF-8 conversion as in d3d11_device.cpp. Duplicated
 // rather than pulled into a shared header because gfx_factory.cpp is
 // the only consumer and both backends already touch DXGI directly.
@@ -594,6 +606,16 @@ BufferHandle D3D12Device::CreateBuffer(const BufferDesc& desc, const void* initi
     const bool cpuWritable = hasFlag(desc.usage, BufferUsage::CpuWritable);
     const bool cpuReadable = hasFlag(desc.usage, BufferUsage::CpuReadable);
 
+    // Every CPU-writable buffer but a per-frame constant keeps a ring of its
+    // own (C33); the transient ring keeps the constants.
+    const bool ownRing =
+        cpuWritable && !hasFlag(desc.usage, BufferUsage::Constant) && desc.size > 0;
+    if (ownRing) {
+        entry.slotStride = AlignUp(desc.size, RingAlignment(desc));
+        entry.slots = std::max(desc.ringSlotsHint > 0 ? desc.ringSlotsHint : kOwnRingSlots,
+                               kFramesInFlight);
+    }
+
     D3D12_HEAP_PROPERTIES hp{};
     hp.Type = cpuWritable   ? D3D12_HEAP_TYPE_UPLOAD
               : cpuReadable ? D3D12_HEAP_TYPE_READBACK
@@ -601,7 +623,7 @@ BufferHandle D3D12Device::CreateBuffer(const BufferDesc& desc, const void* initi
 
     D3D12_RESOURCE_DESC rd{};
     rd.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
-    rd.Width = std::max<UINT64>(desc.size, 256);
+    rd.Width = ownRing ? entry.slotStride * entry.slots : std::max<UINT64>(desc.size, 256);
     rd.Height = 1;
     rd.DepthOrArraySize = 1;
     rd.MipLevels = 1;
@@ -622,6 +644,22 @@ BufferHandle D3D12Device::CreateBuffer(const BufferDesc& desc, const void* initi
     if (FAILED(hr))
         return BufferHandle::Invalid;
     entry.currentState = initialState;
+
+    if (ownRing) {
+        // Mapped for as long as it lives: an UPLOAD resource's pointer stays
+        // good while the GPU reads the memory behind it.
+        D3D12_RANGE nr{0, 0};
+        void* p = nullptr;
+        if (FAILED(entry.resource->Map(0, &nr, &p))) {
+            SafeRelease(entry.resource);
+            return BufferHandle::Invalid;
+        }
+        entry.slotBase = static_cast<u8*>(p);
+        entry.slotBaseVA = entry.resource->GetGPUVirtualAddress();
+        entry.cpuWritableVA = entry.slotBaseVA;
+        entry.cpuWritablePtr = entry.slotBase;
+        ownRingBytes_ += entry.slotStride * entry.slots;
+    }
 
     if (initial && !cpuWritable && !cpuReadable && desc.size > 0) {
 
@@ -652,12 +690,16 @@ BufferHandle D3D12Device::CreateBuffer(const BufferDesc& desc, const void* initi
         entry.currentState = postState;
     } else if (initial && cpuWritable && desc.size > 0) {
 
-        D3D12_RANGE nr{0, 0};
-        void* p = nullptr;
-        if (SUCCEEDED(entry.resource->Map(0, &nr, &p))) {
-            std::memcpy(p, initial, desc.size);
-            entry.resource->Unmap(0, nullptr);
-            entry.cpuWritableVA = entry.resource->GetGPUVirtualAddress();
+        if (entry.slotBase) {
+            std::memcpy(entry.slotBase, initial, desc.size);
+        } else {
+            D3D12_RANGE nr{0, 0};
+            void* p = nullptr;
+            if (SUCCEEDED(entry.resource->Map(0, &nr, &p))) {
+                std::memcpy(p, initial, desc.size);
+                entry.resource->Unmap(0, nullptr);
+                entry.cpuWritableVA = entry.resource->GetGPUVirtualAddress();
+            }
         }
     }
 
@@ -699,6 +741,9 @@ void D3D12Device::Destroy(BufferHandle h) {
         if (e->hasUav)
             cbvSrvUavPool_.Free(e->uavCpu);
 
+        if (e->resource && e->slotBase)
+            e->resource->Unmap(0, nullptr);
+        e->slotBase = nullptr;
         DeferredRelease(e->resource);
         e->resource = nullptr;
         e->cpuWritableVA = 0;
@@ -714,7 +759,9 @@ void D3D12Device::UpdateBuffer(BufferHandle h, const void* data, usize size) {
 
     if (hasFlag(e->desc.usage, BufferUsage::CpuWritable)) {
 
-        auto alloc = uploadRing_.Allocate(size, RingAlignment(e->desc));
+        auto alloc = e->slots > 0 && size <= e->slotStride
+                         ? NextSlot(*e)
+                         : uploadRing_.Allocate(size, RingAlignment(e->desc));
         std::memcpy(alloc.cpu, data, size);
         e->cpuWritableVA = alloc.gpu;
         e->cpuWritablePtr = alloc.cpu;
@@ -769,7 +816,8 @@ void* D3D12Device::MapBuffer(BufferHandle h) {
     if (!hasFlag(e->desc.usage, BufferUsage::CpuWritable))
         return nullptr;
 
-    auto alloc = uploadRing_.Allocate(e->desc.size, RingAlignment(e->desc));
+    auto alloc =
+        e->slots > 0 ? NextSlot(*e) : uploadRing_.Allocate(e->desc.size, RingAlignment(e->desc));
     e->cpuWritableVA = alloc.gpu;
     e->cpuWritablePtr = alloc.cpu;
 

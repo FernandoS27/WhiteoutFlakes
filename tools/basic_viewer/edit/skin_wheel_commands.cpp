@@ -166,9 +166,6 @@ void EmptyRing(Ring& r) {
     r.EndSectors();
 
     r.Command(ui::Icon::Extents, "edit.wheel.frame_all", C::FrameAll);
-    SkinWheelItem& lods = r.Command(ui::Icon::ToLods, "skin.generate.tolods", C::ToLods, 0, s.lods);
-    if (!s.lods)
-        lods.note = r.T("skin.wheel.nolods");
     for (u32 k = 0; k < kSkinProblemKinds && k < s.problems.size(); ++k) {
         if (s.problems[k] == 0)
             continue;

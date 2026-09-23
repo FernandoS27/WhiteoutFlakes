@@ -6,10 +6,11 @@
 // shaders/mesh_overlay.slang, the GPU half renderer/mesh_overlay/.
 //
 // An element is named in its geoset's own numbering: vertex v is the v-th
-// vertex the geoset uploaded, face f the triangle at indices[3f .. 3f+2]. That
-// is the numbering an editor edits in, and nothing here renumbers it. Edges are
-// derived from the triangles, so they carry no state of their own: an edge is
-// selected because its ends or a face beside it are.
+// vertex the geoset uploaded, face f the triangle at indices[3f .. 3f+2], and
+// edge e the e-th of BuildMeshEdges' list. That is the numbering an editor edits
+// in, and nothing here renumbers it. An edge draws its own flags
+// (MeshElementKind::Edge) ORed with what it derives from its ends and the faces
+// beside it (MeshEdgeState), so a selected face still outlines itself.
 
 #include "whiteout/flakes/enums.h"
 #include "whiteout/flakes/types.h"
@@ -31,18 +32,24 @@ enum MeshElementFlag : u8 {
     // The Problems view tints it (§4.2). What counts as a problem is the
     // host's, as every element state is.
     kMeshElementFlagged = 1u << 4,
+    // An edge inside one polygon: its two drawn triangles share a face id
+    // (EDIT_MODE_MODELLING_DESIGN.md §6.2). Packed from the geoset's face ids,
+    // never set by a host; an element display culls it, or draws it in its own
+    // colour under `diagonals`.
+    kMeshElementDiagonal = 1u << 5,
 };
 
-enum class MeshElementKind : u8 { Vertex = 0, Face = 1 };
+enum class MeshElementKind : u8 { Vertex = 0, Face = 1, Edge = 2 };
 
 // One geoset's element states. An empty vector is "no element of that kind
 // carries a flag", which is every geoset nobody has selected in.
 struct MeshElementStates {
     std::vector<u8> vertices;
     std::vector<u8> faces;
+    std::vector<u8> edges; ///< Indexed like MeshOverlaySource::Edges().
 
     bool Empty() const {
-        return vertices.empty() && faces.empty();
+        return vertices.empty() && faces.empty() && edges.empty();
     }
 };
 
@@ -102,18 +109,42 @@ inline constexpr u32 MeshOverlayResolveState(u32 elementState, u32 mark) {
 
 // Where each section starts in the element buffer (MeshOverlayData::sections).
 // Every element is float4: three per vertex (position + state, weights,
-// indices), one per edge (a, b, state), one per face (a, b, c, state).
+// indices), one per edge (a, b, derived state, own state), one per face (a, b,
+// c, state), and, when the host gave face ids, one per four triangles (their
+// face ids, in order).
 struct MeshOverlayLayout {
     u32 vertexBase = 0;
     u32 edgeBase = 0;
     u32 faceBase = 0;
+    u32 faceIdBase = 0;
     u32 elementCount = 0;
     u32 vertexCount = 0;
     u32 edgeCount = 0;
     u32 faceCount = 0;
+    u32 faceIdCount = 0; ///< float4s; 0 when there are no face ids.
 };
 
-MeshOverlayLayout MeshOverlayLayoutFor(u32 vertexCount, u32 edgeCount, u32 faceCount);
+MeshOverlayLayout MeshOverlayLayoutFor(u32 vertexCount, u32 edgeCount, u32 faceCount,
+                                       bool faceIds = false);
+
+// What `MeshOverlayCbData::faceIdBase` says when the geoset has no face ids: a
+// hovered face is then matched by its triangle number.
+inline constexpr u32 kMeshNoFaceIds = 0xFFFFFFFFu;
+
+// How many elements one hover names at most: four per uint4, sixteen of them.
+inline constexpr u32 kMeshHoverMax = 64;
+
+// A geoset whose elements draw in every view, over whatever the frame's style
+// says (EDIT_MODE_MODELLING_DESIGN.md §6.2): a modelling level's own display.
+struct GeosetElementDisplay {
+    i32 geosetId = -1;
+    bool cage = false;      ///< Every edge that is not a diagonal, in the neutral wire colour.
+    bool dots = false;      ///< Vertex dots.
+    bool diagonals = false; ///< Diagonals too, in their own colour (Turn).
+    bool xray = false;      ///< Cage and dots without the depth test (Select Through).
+
+    bool operator==(const GeosetElementDisplay&) const = default;
+};
 
 // What the packer reads. The two bone spans are four bytes per vertex, or empty
 // for a rigid geoset; weights are UNORM bytes, divided here exactly as the input
@@ -124,6 +155,9 @@ struct MeshOverlayGeometry {
     std::span<const u8> boneIndices;
     std::span<const u32> indices;
     std::span<const MeshEdge> edges;
+    /// Per triangle, the face it draws (the host's numbering); empty for none.
+    /// An edge whose two triangles share one is packed as a Diagonal.
+    std::span<const u32> faceIds;
 };
 
 // Fills `out` (layout.elementCount * 4 floats). `states` may be null.
@@ -221,6 +255,11 @@ inline constexpr u32 kMeshOverlayWeightFaces = 64u;
 // setting asks for. Set on the Vertices pass the weight block issues, never on
 // a wireframe view's own.
 inline constexpr u32 kMeshOverlayWeightDots = 128u;
+// An element display's edges (EDIT_MODE_MODELLING_DESIGN.md §6.2): diagonals
+// culled, or drawn in the Diagonal colour. Neither outside a displayed geoset,
+// so no diagonal leaks into another workspace's Wireframe.
+inline constexpr u32 kMeshOverlayHideDiagonals = 256u;
+inline constexpr u32 kMeshOverlayShowDiagonals = 512u;
 
 // Display colours, 0..1 with alpha.
 struct MeshOverlayColors {
@@ -229,6 +268,11 @@ struct MeshOverlayColors {
     f32 vertex[4] = {0, 0, 0, 1};
     f32 selected[4] = {1.0f, 0.55f, 0.1f, 1.0f};
     f32 hovered[4] = {1.0f, 0.85f, 0.35f, 1.0f};
+    f32 diagonal[4] = {0.35f, 0.62f, 0.95f, 0.9f};
+    /// The neutral wire colour a modelling level's cage draws in whatever the
+    /// view (EDIT_MODE_MODELLING_DESIGN.md §6.2): the Wireframe's edge, which
+    /// reads against the background. Host-side only; it rides `edgeColor`.
+    f32 wire[4] = {0.85f, 0.87f, 0.90f, 1.0f};
 };
 
 // Colours are packed r | g << 8 | b << 16, as Actor::teamColor and the
@@ -287,7 +331,9 @@ struct MeshOverlayCbData {
     u32 vertexBase = 0;
     u32 edgeBase = 0;
     u32 faceBase = 0;
-    u32 reserved2 = 0;
+    /// sections.w: how many `hoverIds` count (low byte), and their
+    /// MeshElementKind above it.
+    u32 hover = 0;
     f32 halfViewport[2] = {0, 0};
     f32 edgeWidth = 1.0f;
     f32 vertexSize = 6.0f;
@@ -298,6 +344,18 @@ struct MeshOverlayCbData {
     f32 vertexColor[4] = {0, 0, 0, 1};
     f32 selectedColor[4] = {0, 0, 0, 1};
     f32 hoveredColor[4] = {0, 0, 0, 1};
+    f32 diagonalColor[4] = {0, 0, 0, 1};
+    /// ext.x: where the face ids start, or kMeshNoFaceIds.
+    u32 faceIdBase = kMeshNoFaceIds;
+    u32 extReserved[3] = {0, 0, 0};
+    /// The hovered elements (uint4 hover[16] in the shader): a change writes
+    /// the constant, never the element buffer.
+    u32 hoverIds[kMeshHoverMax] = {};
 };
+
+// sections.w for a hover of @p count elements of @p kind.
+inline constexpr u32 PackMeshHover(MeshElementKind kind, u32 count) {
+    return (count < kMeshHoverMax ? count : kMeshHoverMax) | (static_cast<u32>(kind) << 8);
+}
 
 } // namespace whiteout::flakes::renderer::core

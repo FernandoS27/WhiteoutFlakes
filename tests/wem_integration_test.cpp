@@ -326,6 +326,52 @@ TEST_CASE("a Warcraft III model survives the round trip into an adapter", "[wem]
     CHECK(attachments.size() == source.attachments.size());
 }
 
+TEST_CASE("a view carries one skin profile, and Edit Mode's spawn every one", "[wem][lod]") {
+    // A World of Warcraft skin profile is not a level of detail
+    // (EDIT_MODE_MODELLING_DESIGN.md §8.1): the document keeps three, a view as
+    // Warcraft III draws one, and Edit Mode's spawn draws the buffer.
+    wem::Document document = RoundTripBytes(QuadModel());
+    wem::Model& model = document.models[0];
+    const wem::Mesh quad = model.meshes[0];
+    model.meshes.clear();
+    for (u32 s = 0; s < 3; ++s) {
+        wem::Mesh copy = quad;
+        for (wem::MeshSection& section : copy.sections)
+            section.native.set("m2SkinProfile", s);
+        model.meshes.push_back(std::move(copy));
+    }
+    WemDocument holder;
+    holder.document = document;
+    holder.name = "profiles.wem";
+
+    const WemSourceResult view = BuildWemSource(holder, wem::ProfileId::Wc3Classic);
+    INFO(view.error);
+    REQUIRE(view.ok());
+    CHECK(view.source->GetMeshes().size() == 1);
+    CHECK(view.diagnostics.countOf(wem::DiagCode::SkinProfileNotCarried) >= 1u);
+
+    const WemSourceResult edit =
+        BuildWemSource(holder, wem::ProfileId::Wc3Classic, {}, nullptr, nullptr, {}, false);
+    INFO(edit.error);
+    REQUIRE(edit.ok());
+    CHECK(edit.source->GetMeshes().size() == 3);
+    CHECK(edit.diagnostics.countOf(wem::DiagCode::SkinProfileNotCarried) == 0u);
+
+    SECTION("one set is judged by CrossesTo, and World of Warcraft keeps them all") {
+        CHECK(CrossesTo(model.meshes[0], wem::ProfileId::Wc3Classic, 0));
+        CHECK_FALSE(CrossesTo(model.meshes[1], wem::ProfileId::Wc3Classic, 0));
+        CHECK(CrossesTo(model.meshes[1], wem::ProfileId::Wow, 0));
+        wem::Diagnostics out;
+        wem::Document copy = document;
+        CHECK(KeepOneSet(copy, wem::ProfileId::Wow, 0, out) == 0u);
+        CHECK(KeepOneSet(copy, wem::ProfileId::Wc3Reforged, 7, out) == 2u);
+        // Profile 7 does not exist: the lowest is written, and that is said.
+        REQUIRE(copy.models[0].meshes.size() == 1);
+        CHECK(copy.models[0].meshes[0].sections[0].native.value("m2SkinProfile", -1) == 0);
+        CHECK(out.countOf(wem::DiagCode::SkinProfileNotCarried) == 2u);
+    }
+}
+
 TEST_CASE("opening as a profile the file does not carry derives it, and says so", "[wem]") {
     const wem::Document document = RoundTripBytes(QuadModel());
     REQUIRE_FALSE(document.carries(wem::ProfileId::Wc3Reforged));
@@ -662,7 +708,16 @@ TEST_CASE("corpus .mdx models round-trip through a written .wem", "[wem][corpus]
             continue;
 
         MdxModelAdapter adapter(parsed, path.parent_path());
-        const std::size_t before = adapter.GetMeshes().size();
+        // The document keeps LOD 0 and every-level geosets, and a file with no
+        // base geoset keeps all (EDIT_MODE_MODELLING_DESIGN.md §8.1).
+        std::size_t levels = 0;
+        bool base = false;
+        for (const whiteout::mdx::Geoset& geoset : parsed.geosets) {
+            const bool kept = geoset.lod == 0 || geoset.lod == 0xFFFFFFFFu;
+            base = base || kept;
+            levels += kept ? 0u : 1u;
+        }
+        const std::size_t before = adapter.GetMeshes().size() - (base ? levels : 0u);
         const std::size_t sequencesBefore = adapter.GetSequences().size();
 
         // Written back as the profile the file's own layers put it in: a

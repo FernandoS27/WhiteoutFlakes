@@ -88,7 +88,6 @@ enum class SkinWheelCommand : u8 {
     MirrorModel,
     SetTool,        ///< A `SkinTool`.
     FrameAll,
-    ToLods,
     SelectProblem,  ///< A `SkinProblem` bit.
     // The Paint ring, Brush ▸ and the strength rows.
     BrushMode,      ///< A `BrushMode`.
@@ -140,7 +139,6 @@ struct SkinWheelState {
     SkinViewOptions view;
     bool anyHidden = false;
     bool clipboard = false;
-    bool lods = false;
     /// Soften needs a far bone to blend to (§9.4).
     bool softenPartner = false;
     /// The saved selection sets, by name.

@@ -13,6 +13,7 @@
 
 #include "edit/anim_edits.h"
 #include "edit/extent_edits.h"
+#include "edit/geometry_edits.h"
 #include "edit/material_edits.h"
 #include "edit/mesh_edits.h"
 #include "edit/node_edits.h"
@@ -38,7 +39,7 @@ using EditStep =
                  MaterialRemoveEdit, SectionMaterialEdit, TextureAddEdit, TextureValueEdit,
                  TextureRemoveEdit, AnimEdit, ClipAddEdit, ClipRemoveEdit, ExtentEdit,
                  MeshPropsEdit, MeshMergeEdit, SkinEdit, SkinSetupEdit, NewPartEdit, ProfileEdit,
-                 RigEdit>;
+                 RigEdit, LodExportEdit, MeshGeometryEdit>;
 
 /// True for an edit that changed nothing — a drag that ended where it started,
 /// a field re-typed to the value it held. Never journalled.
@@ -79,5 +80,11 @@ bool RenumbersMeshes(const EditStep& edit);
 /// send it. So a step says which meshes it moved, and whoever owns the picture
 /// sends those.
 std::vector<u32> SkinMeshesOf(const EditStep& edit);
+
+/// Which meshes stepping @p edit reshapes -- their positions, faces or corner
+/// split -- ascending; empty for every other kind. What the host rebuilds at
+/// once after an undo or redo (EDIT_MODE_MODELLING_DESIGN.md §6.4), where
+/// every other step waits for the rebuild timer.
+std::vector<u32> ReshapesMeshes(const EditStep& edit);
 
 } // namespace whiteout::flakes::edit

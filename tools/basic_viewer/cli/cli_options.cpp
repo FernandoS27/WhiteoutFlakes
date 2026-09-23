@@ -139,6 +139,10 @@ constexpr std::array kOptions = {
             o.uiShot.drag = UiShotDrag{{Float(v[0]), Float(v[1])}, {Float(v[2]), Float(v[3])}};
             return Status{};
         }},
+    Option{"--ui-shot-drop", "", "", Group::Viewer, "",
+        "--ui-shot: release the drag at its end (both ends alike: a click)", ROW_FLAG(uiShot.drop)},
+    Option{"--ui-shot-key", "", "s", Group::Viewer, "<key>",
+        "--ui-shot: press one key first (i, shift+e, 4, escape)", ROW_STRING(uiShot.key)},
     Option{"--ui-shot-lang", "", "s", Group::Viewer, "<code>",
         "--ui-shot: the UI language for this shot (de, fr, ja...), whatever the settings say",
         ROW_STRING(uiShot.language)},
@@ -236,6 +240,23 @@ constexpr std::array kOptions = {
     Option{"--cornsyrup", "", "s", Group::Conversion, "<cornsyrup.exe>",
         "the cornsyrup.exe PopcornFX particles are built with (else Settings, then PATH)",
         ROW_STRING(convert.mdx.cornSyrup)},
+    Option{"--export-mdx-skin-profile", "", "i", Group::Conversion, "<n>",
+        "the World of Warcraft skin profile written (0); Warcraft III draws every geoset it is given",
+        [](CliOptions& o, Values v, std::vector<std::string>&) {
+            const i32 profile = Int(v[0]);
+            if (profile < 0)
+                return Fail(1, "A skin profile is 0 or more: " + std::string(v[0]) + "\n");
+            o.convert.mdx.skinProfile = static_cast<u32>(profile);
+            return Status{};
+        }},
+    Option{"--export-mdx-lods", "", "s", Group::Conversion, "<on|off>",
+        "generate levels of detail 1-3 (the model's own setting otherwise)",
+        [](CliOptions& o, Values v, std::vector<std::string>&) {
+            if (v[0] != "on" && v[0] != "off")
+                return Fail(1, "--export-mdx-lods takes on or off: " + std::string(v[0]) + "\n");
+            o.convert.mdx.generateLods = v[0] == "on";
+            return Status{};
+        }},
     Option{"--export-m3", "", "s", Group::Conversion, "<out.m3>",
         "write it as StarCraft II and exit", ROW_PATH(convert.m3Path)},
     Option{"--export-m3-profile", "", "s", Group::Conversion, "<name>", "sc2 (default) | heroes",
@@ -280,6 +301,23 @@ constexpr std::array kOptions = {
         "MDL only: the Hiveworkshop dialect", ROW_FLAG(convert.saveMdxHive)},
     Option{"--save-mdx-textures", "", "", Group::Conversion, "",
         "write the referenced textures beside it", ROW_FLAG(convert.saveMdxTextures)},
+    Option{"--save-mdx-skin-profile", "", "i", Group::Conversion, "<n>",
+        "a held World of Warcraft document: the skin profile written (0)",
+        [](CliOptions& o, Values v, std::vector<std::string>&) {
+            const i32 profile = Int(v[0]);
+            if (profile < 0)
+                return Fail(1, "A skin profile is 0 or more: " + std::string(v[0]) + "\n");
+            o.convert.saveMdxSkinProfile = static_cast<u32>(profile);
+            return Status{};
+        }},
+    Option{"--save-mdx-lods", "", "s", Group::Conversion, "<on|off>",
+        "a held document: generate levels of detail 1-3 (its own setting otherwise)",
+        [](CliOptions& o, Values v, std::vector<std::string>&) {
+            if (v[0] != "on" && v[0] != "off")
+                return Fail(1, "--save-mdx-lods takes on or off: " + std::string(v[0]) + "\n");
+            o.convert.saveMdxLods = v[0] == "on";
+            return Status{};
+        }},
 
     // ---- Animation capture ----
     Option{"--export-anim", "", "iis", Group::Capture, "<seq> <fps> <folder>",
@@ -393,6 +431,8 @@ constexpr std::array kOptions = {
     Option{"--childmodel-check", "", "", Group::Gates, "", "PE1 Birth/Death balance", ROW_FLAG(childModelCheck)},
     Option{"--live-skin-check", "", "", Group::Gates, "", "the live skin equals a rebuild",
         ROW_FLAG(liveSkinCheck)},
+    Option{"--live-geometry-check", "", "", Group::Gates, "", "a live geometry write moves one geoset",
+        ROW_FLAG(liveGeometryCheck)},
     Option{"--particle-diff", "", "", Group::Gates, "", "particle trace record/check", ROW_FLAG(particleDiff)},
     Option{"--trace-record", "", "s", Group::Gates, "<file>", "--particle-diff: write a baseline",
         ROW_STRING(particleDiffOptions.recordPath)},
@@ -427,6 +467,16 @@ constexpr std::array kOptions = {
         ROW_INT(drawTraceOptions.selectStride)},
     Option{"--draw-trace-mark", "", "s", Group::Gates, "<id[,id]>", "mark those geosets selected",
         ROW_STRING(drawTraceOptions.markGeosets)},
+    Option{"--draw-trace-display", "", "s", Group::Gates, "<cage+dots+diagonals+xray>",
+        "a modelling element display on every geoset", ROW_STRING(drawTraceOptions.elementDisplay)},
+    Option{"--draw-trace-face-pairs", "", "", Group::Gates, "", "join triangle pairs into faces",
+        ROW_FLAG(drawTraceOptions.facePairs)},
+    Option{"--draw-trace-lod", "", "i", Group::Gates, "<level>", "the viewport LOD override (0)",
+        ROW_INT(drawTraceOptions.lodOverride)},
+    Option{"--draw-trace-edge-select", "", "i", Group::Gates, "<stride>", "select every Nth edge",
+        ROW_INT(drawTraceOptions.edgeSelectStride)},
+    Option{"--draw-trace-hover", "", "s", Group::Gates, "<vertex|edge|face>",
+        "hover 16 elements of the first geoset", ROW_STRING(drawTraceOptions.hoverKind)},
     Option{"--draw-trace-only", "", "s", Group::Gates, "<id[,id]>", "hide every other geoset",
         ROW_STRING(drawTraceOptions.onlyGeosets)},
     Option{"--draw-trace-weights", "", "s", Group::Gates, "<view[:node]>", "a weight view",
@@ -684,6 +734,8 @@ RunMode SelectRunMode(const CliOptions& o) {
         return RunMode::ChildModelCheck;
     if (o.liveSkinCheck)
         return RunMode::LiveSkinCheck;
+    if (o.liveGeometryCheck)
+        return RunMode::LiveGeometryCheck;
     if (o.particleDiff)
         return RunMode::ParticleDiff;
     if (o.drawTrace)

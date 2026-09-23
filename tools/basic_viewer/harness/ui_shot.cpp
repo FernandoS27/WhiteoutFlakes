@@ -21,6 +21,8 @@
 #include <cstdio>
 #include <cstring>
 #include <fstream>
+#include <string_view>
+#include <utility>
 #include <vector>
 
 namespace whiteout::flakes {
@@ -31,6 +33,51 @@ namespace {
 // capture. ImGui's auto-resizing popups need a few frames of their own too.
 constexpr i32 kQuietFrames = 30;
 constexpr auto kSettleTimeout = std::chrono::seconds(180);
+
+} // namespace
+
+namespace {
+
+/// `shift+e`, `i`, `4`, `escape` -> one ImGui key and its modifiers. Returns
+/// false for a spelling this harness does not know, which is an operator error
+/// worth failing on rather than shooting the unchanged panel.
+bool ParseShotKey(std::string_view spec, ImGuiKey* key, ImGuiKey* mods, usize* modCount) {
+    *modCount = 0;
+    for (;;) {
+        const usize plus = spec.find('+');
+        if (plus == std::string_view::npos)
+            break;
+        const std::string_view name = spec.substr(0, plus);
+        if (name == "shift")
+            mods[(*modCount)++] = ImGuiMod_Shift;
+        else if (name == "ctrl")
+            mods[(*modCount)++] = ImGuiMod_Ctrl;
+        else if (name == "alt")
+            mods[(*modCount)++] = ImGuiMod_Alt;
+        else
+            return false;
+        spec = spec.substr(plus + 1);
+    }
+    if (spec.size() == 1 && spec[0] >= 'a' && spec[0] <= 'z') {
+        *key = static_cast<ImGuiKey>(ImGuiKey_A + (spec[0] - 'a'));
+        return true;
+    }
+    if (spec.size() == 1 && spec[0] >= '0' && spec[0] <= '9') {
+        *key = static_cast<ImGuiKey>(ImGuiKey_0 + (spec[0] - '0'));
+        return true;
+    }
+    static const std::pair<std::string_view, ImGuiKey> kNamed[] = {
+        {"escape", ImGuiKey_Escape}, {"enter", ImGuiKey_Enter},
+        {"backspace", ImGuiKey_Backspace}, {"delete", ImGuiKey_Delete},
+        {"tab", ImGuiKey_Tab}, {"space", ImGuiKey_Space},
+    };
+    for (const auto& [name, named] : kNamed)
+        if (spec == name) {
+            *key = named;
+            return true;
+        }
+    return false;
+}
 
 } // namespace
 
@@ -129,6 +176,57 @@ i32 RunUiShot(ViewerApp& app, const UiShotOptions& options) {
         for (i32 i = 0; i < 3; ++i) {
             placePointer();
             app.Tick(0.0f);
+        }
+        // And the release, when the shot is of what the gesture left rather
+        // than of the gesture: a click selects on the button coming up, and a
+        // gizmo drag journals there, and either can rebuild the actor -- so
+        // settle again rather than counting frames.
+        if (options.drop) {
+            ImGui::GetIO().AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+            const auto dropped = std::chrono::steady_clock::now() + kSettleTimeout;
+            lastActivity = ~0ull;
+            quiet = 0;
+            while (quiet < kQuietFrames && std::chrono::steady_clock::now() < dropped) {
+                placePointer();
+                app.Tick(0.0f);
+                const u64 activity = service.AssetActivityCounter();
+                quiet = (activity == lastActivity && !app.Tasks().Busy()) ? quiet + 1 : 0;
+                lastActivity = activity;
+            }
+        }
+    }
+
+    // One key, after everything the pointer did: a tool key acts on the
+    // selection a click or a marquee just made.
+    if (!options.key.empty()) {
+        ImGuiKey key = ImGuiKey_None;
+        ImGuiKey mods[3] = {};
+        usize modCount = 0;
+        if (!ParseShotKey(options.key, &key, mods, &modCount)) {
+            std::fprintf(stderr, "[uishot] key '%s' is not one this harness spells\n",
+                         options.key.c_str());
+            return 2;
+        }
+        ImGuiIO& io = ImGui::GetIO();
+        for (usize i = 0; i < modCount; ++i)
+            io.AddKeyEvent(mods[i], true);
+        io.AddKeyEvent(key, true);
+        // ONE frame down: the shot ticks at dt 0, so a key held for two reads
+        // as pressed on both and fires its tool twice.
+        placePointer();
+        app.Tick(0.0f);
+        io.AddKeyEvent(key, false);
+        for (usize i = 0; i < modCount; ++i)
+            io.AddKeyEvent(mods[i], false);
+        const auto typed = std::chrono::steady_clock::now() + kSettleTimeout;
+        lastActivity = ~0ull;
+        quiet = 0;
+        while (quiet < kQuietFrames && std::chrono::steady_clock::now() < typed) {
+            placePointer();
+            app.Tick(0.0f);
+            const u64 activity = service.AssetActivityCounter();
+            quiet = (activity == lastActivity && !app.Tasks().Busy()) ? quiet + 1 : 0;
+            lastActivity = activity;
         }
     }
 

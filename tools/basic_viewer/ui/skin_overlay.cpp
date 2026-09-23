@@ -110,21 +110,24 @@ bool SkinOverlay::Prepare(edit::EditSession& session) {
 
     // EDIT_MODE_MESH §3.4's filter, unchanged (§3.5).
     const bool ghosts = session.SkinView().hiddenMeshes;
-    const i32 lod = actor->render.lastSelectedLod;
     pickable_.assign(meshCount, 0);
     for (u32 m = 0; m < meshCount; ++m) {
         bool viewHidden = false;
         for (const u32 g : GeosetsOf(state, m))
             viewHidden = viewHidden || Hidden(state, g);
-        pickable_[m] = edit::WhyMeshAbsent(mdl, m, session.Profile(), lod, viewHidden, ghosts) ==
+        pickable_[m] = edit::WhyMeshAbsent(mdl, m, session.Profile(), viewHidden, ghosts) ==
                                edit::MeshAbsence::None
                            ? 1
                            : 0;
     }
 
-    // The on-screen map is refilled at a rebuild; the derived state follows it.
-    if (state.geosetVertices.size() != mapSize_) {
+    // The on-screen map is refilled at every rebuild, and on entering; the
+    // derived state follows it. By the rebuild's serial, not the map's size:
+    // an undo of a geometry edit in Skin rebuilds with the same geoset count
+    // and other vertices (EDIT_MODE_MODELLING_DESIGN.md §7.2).
+    if (state.geosetVertices.size() != mapSize_ || state.rebuildSerial != mapBuild_) {
         mapSize_ = state.geosetVertices.size();
+        mapBuild_ = state.rebuildSerial;
         ++mapRevision_;
     }
     frame_.Refresh(session, state.geosetsOfMesh, state.geosetVertices, mapRevision_,
@@ -135,7 +138,8 @@ bool SkinOverlay::Prepare(edit::EditSession& session) {
     // the cast then leaves every vertex where the document put it.
     TickPoseMotion(session);
     RefreshPose(session);
-    cast_.Update(mdl, pickable_, pose_, session.MeshNumbering());
+    cast_.Update(mdl, pickable_, pose_, session.MeshNumbering(), session.TopologyNumberings(),
+                 session.PositionNumberings());
     // And the measurement, off the cast the pick already keeps posed (§11.3).
     SampleStress(session);
     return true;
@@ -179,6 +183,9 @@ void SkinOverlay::RefreshPose(edit::EditSession& session) {
     }
     mix(frame_.written.generation);
     mix(session.MeshNumbering());
+    // A geometry edit moves the positions the pose starts from (§7.2).
+    for (const u32 counter : session.PositionNumberings())
+        mix(counter);
     if (print == poseKey_)
         return;
     poseKey_ = print;
@@ -208,8 +215,11 @@ void SkinOverlay::RefreshPose(edit::EditSession& session) {
     // walk per mesh, the first geoset naming a vertex speaking for it, as
     // `WrittenOf` does -- asking `WrittenOf` per vertex scans the geoset each
     // time.
-    const u64 writtenKey = (static_cast<u64>(frame_.written.generation) << 32) ^
-                           static_cast<u64>(session.MeshNumbering());
+    u64 writtenKey = (static_cast<u64>(frame_.written.generation) << 32) ^
+                     static_cast<u64>(session.MeshNumbering());
+    // And the vertices it is per: a geometry edit renumbers them (§7.2).
+    for (const u32 counter : session.TopologyNumberings())
+        writtenKey = (writtenKey ^ counter) * 0x100000001B3ull;
     if (writtenKey != writtenPoseKey_ || pose_.written.empty()) {
         writtenPoseKey_ = writtenKey;
         const std::vector<wem::Mesh>& meshes = document.models[model].meshes;
@@ -376,6 +386,7 @@ bool SkinOverlay::RunPoseTool(edit::EditSession& session, bool blocked) {
 
     const bool invert = ImGui::GetIO().KeyCtrl;
     tools::GizmoOptions options;
+    options.owner = tools::GizmoOwner::Skin;
     options.mode = session.SkinTools().move ? tools::GizmoMode::Move : tools::GizmoMode::Rotate;
     options.pixelRadius = ui::kGizmoRadius;
     options.dpiScale = ImGuiDpiScale();
@@ -1081,7 +1092,6 @@ void SkinOverlay::BuildAsk() {
         {"skin.ask.auto.title", "skin.ask.auto.body", "skin.ask.replace"},
         {"skin.ask.mirror.title", "skin.ask.mirror.body", "skin.ask.mirror"},
         {"skin.ask.transfer.title", "skin.ask.transfer.body", "skin.ask.replace"},
-        {"skin.ask.tolods.title", "skin.ask.tolods.body", "skin.ask.replace"},
         {"skin.ask.quantize.title", "skin.ask.quantize.body", "skin.ask.quantize"},
     };
     const Words& words = kWords[which];
@@ -2975,26 +2985,6 @@ void SkinOverlay::TransferWeights(std::span<const u32> sources) {
     edit::TransferRun run =
         edit::TransferSkin(mdl, session->SkinPicks(), session->AllPoints(), sources,
                            session->SkinTools().transferDistance);
-    lastTransferred_ = run.transferred;
-    lastUnreached_ = run.unreached;
-    lastResult_ = run.run.result;
-    lastOp_ = edit::SkinOp::Rigid;
-    if (run.run.edit.empty())
-        return;
-    const std::vector<u32> meshes = MeshesOf(run.run.edit);
-    session->Commit(std::move(run.run.edit));
-    SendLiveSkin(meshes);
-}
-
-void SkinOverlay::TransferToLods() {
-    edit::EditSession* session = ctx_.app.Edit().Session();
-    if (!session)
-        return;
-    if (AskFirst(edit::SkinAskCommand::ToLods, nullptr, {}, [this] { TransferToLods(); }))
-        return;
-    SettleEnvelopePreview();
-    wem::Model& mdl = session->Document().models[session->ModelIndex()];
-    edit::TransferRun run = edit::SkinToLods(mdl, session->AllPoints());
     lastTransferred_ = run.transferred;
     lastUnreached_ = run.unreached;
     lastResult_ = run.run.result;

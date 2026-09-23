@@ -155,6 +155,13 @@ struct Actor {
     // as `restPose`, because the setting is the user's and outlives the pose.
     bool holdClothDeform = false;
 
+    // Draw this actor at this level of detail whatever the frame's selection
+    // (zoom, or the viewport's saved override) says; -1 follows the frame.
+    // Host state in `restPose`'s category: the editor's Preview level pins the
+    // actor it rebuilt with a generated ladder, and never touches the user's
+    // saved override (EDIT_MODE_MODELLING_PLAN.md C17).
+    i32 lodPin = -1;
+
     // When set, global-sequence tracks are evaluated at this time instead of
     // the scene clock's. The editor pins them to its playhead, so a moment on
     // a timeline is one picture however long the scene has run. Host policy on

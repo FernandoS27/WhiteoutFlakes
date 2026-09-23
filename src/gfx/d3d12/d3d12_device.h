@@ -85,6 +85,14 @@ public:
     DescriptorHeapRing& SamplerRing() {
         return samplerRing_;
     }
+    // The bytes the buffers' own upload rings have taken (C33), as Vulkan's
+    // shared-block cursor reads: what was asked for over the run, which a
+    // Destroy does not give back, so a rebuild's spend is a difference of two
+    // readings and never the memory alive now.
+    u64 SharedBlockUsed() const override {
+        return ownRingBytes_;
+    }
+
     UploadRing& Upload() {
         return uploadRing_;
     }
@@ -167,6 +175,7 @@ private:
     DescriptorHeapRing samplerRing_;
 
     UploadRing uploadRing_;
+    u64 ownRingBytes_ = 0;
 
     D3D12_CPU_DESCRIPTOR_HANDLE nullSrv_{0};
     D3D12_CPU_DESCRIPTOR_HANDLE nullUav_{0};

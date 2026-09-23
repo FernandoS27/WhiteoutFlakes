@@ -6,13 +6,22 @@
 
 #include "core/mesh_overlay.h"
 
+#include <whiteout/models/mdx/structures.h>
+#include <whiteout/models/wem/converters.h>
+#include <whiteout/models/wem/geometry/attributes.h>
+#include <whiteout/models/wem/geometry/ops.h>
+
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <utility>
 #include <vector>
 
+using namespace whiteout;
 using namespace whiteout::flakes;
 using namespace whiteout::flakes::renderer::core;
+namespace wem = ::whiteout::models::wem;
+namespace mdx = ::whiteout::mdx;
 
 namespace {
 
@@ -202,14 +211,15 @@ TEST_CASE("A rigid geoset packs zero weights, a broken triangle packs hidden", "
 
 TEST_CASE("MeshOverlayCbData is MeshOverlayData's layout", "[mesh_overlay]") {
     // shaders/mesh_overlay.slang: uint4 ctl, uint4 sections, float4 viewport,
-    // float4 depth, then five float4 colours.
-    CHECK(sizeof(MeshOverlayCbData) == 144);
+    // float4 depth, six float4 colours, uint4 ext, then uint4 hover[16].
+    CHECK(sizeof(MeshOverlayCbData) == 432);
     CHECK(offsetof(MeshOverlayCbData, pass) == 0);
     CHECK(offsetof(MeshOverlayCbData, flags) == 4);
     CHECK(offsetof(MeshOverlayCbData, mark) == 8); // ctl.z
     CHECK(offsetof(MeshOverlayCbData, vertexBase) == 16);
     CHECK(offsetof(MeshOverlayCbData, edgeBase) == 20);
     CHECK(offsetof(MeshOverlayCbData, faceBase) == 24);
+    CHECK(offsetof(MeshOverlayCbData, hover) == 28); // sections.w
     CHECK(offsetof(MeshOverlayCbData, halfViewport) == 32);
     CHECK(offsetof(MeshOverlayCbData, edgeWidth) == 40);
     CHECK(offsetof(MeshOverlayCbData, vertexSize) == 44);
@@ -220,6 +230,12 @@ TEST_CASE("MeshOverlayCbData is MeshOverlayData's layout", "[mesh_overlay]") {
     CHECK(offsetof(MeshOverlayCbData, vertexColor) == 96);
     CHECK(offsetof(MeshOverlayCbData, selectedColor) == 112);
     CHECK(offsetof(MeshOverlayCbData, hoveredColor) == 128);
+    CHECK(offsetof(MeshOverlayCbData, diagonalColor) == 144);
+    CHECK(offsetof(MeshOverlayCbData, faceIdBase) == 160); // ext.x
+    CHECK(offsetof(MeshOverlayCbData, hoverIds) == 176);
+    // A frame that uses none of it writes what it always did.
+    CHECK(MeshOverlayCbData{}.hover == 0u);
+    CHECK(MeshOverlayCbData{}.faceIdBase == kMeshNoFaceIds);
 }
 
 TEST_CASE("The depth pull is a fraction of the eye distance either way round", "[mesh_overlay]") {
@@ -324,7 +340,9 @@ TEST_CASE("A geoset mark is ORed into every element state", "[mesh_overlay][mark
 TEST_CASE("The overlay's control bits are distinct", "[mesh_overlay][marks]") {
     const u32 bits[] = {kMeshOverlayTargetEncodesSrgb, kMeshOverlayMarkedFacesOnly,
                         kMeshOverlayShadeFaces,        kMeshOverlayMarkedEdgesOnly,
-                        kMeshOverlayColorsLinear,      kMeshOverlayPullFaces};
+                        kMeshOverlayColorsLinear,      kMeshOverlayPullFaces,
+                        kMeshOverlayWeightFaces,       kMeshOverlayWeightDots,
+                        kMeshOverlayHideDiagonals,     kMeshOverlayShowDiagonals};
     u32 seen = 0;
     for (const u32 b : bits) {
         CHECK(b != 0u);
@@ -460,4 +478,236 @@ TEST_CASE("the weights style draws whatever the view is", "[overlay][skin]") {
     // Marks without it still are.
     style.weights = false;
     CHECK(style.MarksOnly());
+}
+
+// ---------------------------------------------------------------------------
+// The modelling levels (EDIT_MODE_MODELLING_DESIGN.md §6.2, plan MR1)
+// ---------------------------------------------------------------------------
+
+TEST_CASE("An edge carries its own state beside what its ends derive", "[mesh_overlay][modelling]") {
+    const auto edges = BuildMeshEdges(kQuad, 4);
+    const u32 border = static_cast<u32>(Find(edges, 0, 1) - edges.data());
+    MeshElementStates s;
+    const u32 ids[] = {border, 99};
+    // Grown to the edge count, like the other kinds; an id past it is ignored.
+    CHECK(SetMeshElementFlags(s, MeshElementKind::Edge, static_cast<u32>(edges.size()), ids,
+                              kMeshElementSelected, kMeshElementSelected));
+    REQUIRE(s.edges.size() == edges.size());
+    CHECK(s.vertices.empty());
+    CHECK(s.faces.empty());
+    CHECK_FALSE(s.Empty());
+    CHECK(AnyMarkedElement(s));
+    CHECK(AnyElementFlag(s));
+
+    const std::vector<Vector3f> positions = {{0, 0, 0}, {1, 0, 0}, {0, 1, 0}, {1, 1, 0}};
+    const auto layout = MeshOverlayLayoutFor(4, static_cast<u32>(edges.size()), 2);
+    std::vector<f32> out(layout.elementCount * 4, -1.0f);
+    PackMeshOverlay(out, {.positions = positions, .indices = kQuad, .edges = edges}, &s, layout);
+    for (u32 e = 0; e < edges.size(); ++e) {
+        const f32* r = &out[(layout.edgeBase + e) * 4];
+        // Neither end is selected, so nothing derives: the state is the edge's own.
+        CHECK(r[2] == 0.0f);
+        CHECK(r[3] == (e == border ? static_cast<f32>(kMeshElementSelected) : 0.0f));
+    }
+}
+
+TEST_CASE("An edge inside one face packs as a diagonal", "[mesh_overlay][modelling]") {
+    // Two quads side by side, each one face drawn as two triangles.
+    //   3---4---5
+    //   | / | / |
+    //   0---1---2
+    const std::vector<u32> indices = {0, 1, 4, 0, 4, 3, 1, 2, 5, 1, 5, 4};
+    const std::vector<u32> faceIds = {7, 7, 9, 9};
+    const std::vector<Vector3f> positions = {{0, 0, 0}, {1, 0, 0}, {2, 0, 0},
+                                             {0, 1, 0}, {1, 1, 0}, {2, 1, 0}};
+    const auto edges = BuildMeshEdges(indices, 6);
+    const auto layout = MeshOverlayLayoutFor(6, static_cast<u32>(edges.size()), 4, true);
+    CHECK(layout.faceIdBase == layout.faceBase + 4);
+    CHECK(layout.faceIdCount == 1);
+    CHECK(layout.elementCount == layout.faceIdBase + 1);
+    std::vector<f32> out(layout.elementCount * 4, -1.0f);
+    PackMeshOverlay(out,
+                    {.positions = positions, .indices = indices, .edges = edges, .faceIds = faceIds},
+                    nullptr, layout);
+    u32 diagonals = 0;
+    for (u32 e = 0; e < edges.size(); ++e) {
+        const bool diagonal = (static_cast<u32>(out[(layout.edgeBase + e) * 4 + 3]) &
+                               kMeshElementDiagonal) != 0;
+        diagonals += diagonal ? 1u : 0u;
+        const bool inside = (edges[e].a == 0 && edges[e].b == 4) || (edges[e].a == 1 && edges[e].b == 5);
+        CHECK(diagonal == inside);
+    }
+    CHECK(diagonals == 2);
+    // The 1-4 edge sits between two faces and is a real edge.
+    const u32 between = static_cast<u32>(Find(edges, 1, 4) - edges.data());
+    CHECK(out[(layout.edgeBase + between) * 4 + 3] == 0.0f);
+    // The face ids, four per element, after the faces.
+    const f32* ids = &out[layout.faceIdBase * 4];
+    CHECK(ids[0] == 7.0f);
+    CHECK(ids[1] == 7.0f);
+    CHECK(ids[2] == 9.0f);
+    CHECK(ids[3] == 9.0f);
+
+    // Without face ids there is no section, and no edge is a diagonal.
+    const auto plain = MeshOverlayLayoutFor(6, static_cast<u32>(edges.size()), 4);
+    CHECK(plain.faceIdCount == 0);
+    CHECK(plain.elementCount == plain.faceBase + 4);
+    std::vector<f32> bare(plain.elementCount * 4, -1.0f);
+    PackMeshOverlay(bare, {.positions = positions, .indices = indices, .edges = edges}, nullptr,
+                    plain);
+    for (u32 e = 0; e < edges.size(); ++e)
+        CHECK(bare[(plain.edgeBase + e) * 4 + 3] == 0.0f);
+}
+
+TEST_CASE("A hover names its count and its kind in one word", "[mesh_overlay][modelling]") {
+    CHECK(PackMeshHover(MeshElementKind::Vertex, 0) == 0u);
+    CHECK(PackMeshHover(MeshElementKind::Face, 3) == (3u | (1u << 8)));
+    CHECK(PackMeshHover(MeshElementKind::Edge, 1) == (1u | (2u << 8)));
+    // Past the constant buffer's room the count stops at it.
+    CHECK(PackMeshHover(MeshElementKind::Vertex, 500) == kMeshHoverMax);
+    CHECK(kMeshHoverMax == 64u);
+    CHECK(sizeof(MeshOverlayCbData::hoverIds) == 16 * 4 * sizeof(u32));
+    // And the diagonal is a state bit nothing else uses.
+    for (const u8 older : {kMeshElementSelected, kMeshElementHovered, kMeshElementHidden,
+                           kMeshElementLocked, kMeshElementFlagged})
+        CHECK((older & kMeshElementDiagonal) == 0);
+}
+
+namespace {
+
+/// Three unit quads in a row, each drawn as two triangles:
+///   4---5---6---7
+///   | / | / | / |
+///   0---1---2---3
+mdx::Model StripModel() {
+    mdx::Model model;
+    model.version = 800;
+    model.modelName = "strip";
+    mdx::Texture texture;
+    texture.fileName = "textures/t.blp";
+    model.textures.push_back(texture);
+    mdx::Material material;
+    mdx::Layer layer;
+    layer.filterMode = mdx::Layer::FilterMode::None;
+    mdx::Layer::SubTexture sub;
+    sub.textureId = 0;
+    layer.subTextures.push_back(sub);
+    material.layers.push_back(layer);
+    model.materials.push_back(material);
+    mdx::Bone root;
+    root.node.name = "root";
+    root.node.objectId = 0;
+    root.node.parentId = mdx::Node::NO_PARENT;
+    model.bones.push_back(root);
+    model.pivotPoints = {Vector3f{0, 0, 0}};
+    mdx::Geoset geoset;
+    for (u32 row = 0; row < 2; ++row)
+        for (u32 x = 0; x < 4; ++x) {
+            geoset.vertexPositions.push_back(Vector3f{static_cast<f32>(x), static_cast<f32>(row), 0});
+            geoset.vertexNormals.push_back(Vector3f{0, 0, 1});
+        }
+    std::vector<Vector2f> uvs;
+    for (const Vector3f& p : geoset.vertexPositions)
+        uvs.push_back(Vector2f{p.x / 3.0f, p.y});
+    geoset.textureCoordinateSets.push_back(uvs);
+    for (u32 i = 0; i < 3; ++i) {
+        for (const u32 v : {i, i + 1, i + 5, i, i + 5, i + 4})
+            geoset.faces.push_back(v);
+    }
+    geoset.materialId = 0;
+    geoset.matrixIndices = {0};
+    geoset.matrixGroups = {1};
+    geoset.vertexGroups.assign(geoset.vertexPositions.size(), 0);
+    model.geosets.push_back(std::move(geoset));
+    return model;
+}
+
+/// Dissolves the edge between the vertices at @p a and @p b.
+bool DissolveBetween(wem::Mesh& mesh, Vector3f a, Vector3f b) {
+    if (!mesh.ensureConnectivity().ok())
+        return false;
+    const auto positions =
+        std::as_const(mesh).attributes.get<const Vector3f>(wem::geom::names::kPosition,
+                                                           wem::geom::Domain::Vertex);
+    u32 va = ~0u;
+    u32 vb = ~0u;
+    for (u32 v = 0; v < positions.size(); ++v) {
+        va = positions[v] == a ? v : va;
+        vb = positions[v] == b ? v : vb;
+    }
+    if (va == ~0u || vb == ~0u)
+        return false;
+    const wem::geom::Topology& topology = std::as_const(mesh).topology();
+    const wem::geom::HalfedgeId h =
+        topology.findHalfedge(wem::geom::VertexId(va), wem::geom::VertexId(vb));
+    if (!h.valid())
+        return false;
+    const bool ok = wem::geom::DissolveEdge(mesh, wem::geom::Topology::edge(h));
+    mesh.invalidateConnectivity();
+    return ok;
+}
+
+} // namespace
+
+TEST_CASE("The renderer's edges are the drawn triangles' edges", "[mesh_overlay][modelling]") {
+    // The host numbers edge states and edge hovers by the renderer's edge list
+    // (GeosetOverlayEdges, which is BuildMeshEdges over what was uploaded). A
+    // .wem is uploaded as toMdx writes it, so the edges a host builds from
+    // MdxGeosetElements' triangles must be that list, in that order.
+    const wem::MdxConverter converter;
+    wem::Result<wem::Document> imported = converter.fromMdx(StripModel());
+    REQUIRE(imported.ok());
+    wem::Document document = std::move(*imported.value);
+    wem::Mesh& mesh = document.models[0].meshes[0];
+    // The quads, then the first two joined: a hexagon and a quad.
+    for (f32 x = 0; x < 3; ++x)
+        REQUIRE(DissolveBetween(mesh, {x, 0, 0}, {x + 1, 1, 0}));
+    REQUIRE(DissolveBetween(mesh, {1, 0, 0}, {1, 1, 0}));
+    REQUIRE(mesh.faceSet().faceCount() == 2u);
+
+    const wem::ProfileId profile = wem::ProfileId::Wc3Classic;
+    const std::vector<wem::DrawnElements> drawn = wem::MdxGeosetElements(document, 0, profile);
+    wem::Result<mdx::Model> exported = converter.toMdx(document, profile, 800);
+    INFO(exported.diagnostics.formatHistogram());
+    REQUIRE(exported.ok());
+    REQUIRE(drawn.size() == exported.value->geosets.size());
+    REQUIRE(drawn.size() == 1);
+
+    const mdx::Geoset& geoset = exported.value->geosets[0];
+    const u32 vertexCount = static_cast<u32>(geoset.vertexPositions.size());
+    REQUIRE(drawn[0].vertices.size() == vertexCount);
+    // The upload widens the file's indices to 32 bits.
+    const std::vector<u32> faces(geoset.faces.begin(), geoset.faces.end());
+    const auto host = BuildMeshEdges(drawn[0].triangles, vertexCount);
+    const auto uploaded = BuildMeshEdges(faces, vertexCount);
+    REQUIRE(host.size() == uploaded.size());
+    for (usize e = 0; e < host.size(); ++e) {
+        CHECK(host[e].a == uploaded[e].a);
+        CHECK(host[e].b == uploaded[e].b);
+        CHECK(host[e].faces[0] == uploaded[e].faces[0]);
+        CHECK(host[e].faces[1] == uploaded[e].faces[1]);
+    }
+
+    // And the diagonals the pack finds from the face ids are the polygons'
+    // own: three inside the hexagon, one inside the quad.
+    REQUIRE(drawn[0].triangleFaces.size() * 3 == drawn[0].triangles.size());
+    const auto layout = MeshOverlayLayoutFor(vertexCount, static_cast<u32>(uploaded.size()),
+                                             static_cast<u32>(faces.size() / 3), true);
+    std::vector<f32> out(layout.elementCount * 4, -1.0f);
+    PackMeshOverlay(out,
+                    {.positions = geoset.vertexPositions,
+                     .indices = faces,
+                     .edges = uploaded,
+                     .faceIds = drawn[0].triangleFaces},
+                    nullptr, layout);
+    u32 diagonals = 0;
+    for (u32 e = 0; e < uploaded.size(); ++e) {
+        const bool diagonal =
+            (static_cast<u32>(out[(layout.edgeBase + e) * 4 + 3]) & kMeshElementDiagonal) != 0;
+        diagonals += diagonal ? 1u : 0u;
+        // A border edge never is.
+        if (uploaded[e].faces[1] == kMeshNoFace)
+            CHECK_FALSE(diagonal);
+    }
+    CHECK(diagonals == 4);
 }

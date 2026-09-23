@@ -1,0 +1,86 @@
+#pragma once
+
+// ============================================================================
+// A geometry edit of the element levels (EDIT_MODE_MODELLING_DESIGN.md §7.1),
+// and the open gesture a tool's preview is (§5.4).
+//
+// Snapshots, not inverses: each entry holds the touched meshes as they were
+// and as they became, shared with the entries beside it where the journal's
+// shape allows (the session decides that). Small, so the test targets that
+// compile edit_step.cpp stay light; the command layer is element_edits.cpp.
+// It includes element_selection.h for the levels and their selections, never
+// edit_session.h (plan C44).
+// ============================================================================
+
+#include "edit/element_selection.h"
+#include "whiteout/flakes/types.h"
+
+#include <whiteout/models/wem/document.h>
+#include <whiteout/models/wem/geometry/modelling.h>
+
+#include <memory>
+#include <vector>
+
+namespace whiteout::flakes::edit {
+
+namespace wem = ::whiteout::models::wem;
+
+/// One or more meshes' geometry, as one entry. A change whose `before` is null
+/// ADDS a mesh (§3.16): it is always the model's last, so no other index moves,
+/// and its undo removes it again.
+struct MeshGeometryEdit {
+    struct Change {
+        u32 mesh = wem::kInvalidIndex;
+        std::shared_ptr<const wem::Mesh> before; ///< As the document had it.
+        std::shared_ptr<const wem::Mesh> after;
+    };
+    std::vector<Change> changes;           ///< One per mesh the gesture touched, ascending.
+    MeshLevel level = MeshLevel::Vertex;   ///< Mesh for the Mesh level's commands.
+    ElementSelections selectionBefore;     ///< The levels' (§4.3); empty at the Mesh level.
+    ElementSelections selectionAfter;
+    bool renumbers = true;                 ///< False for moves and row-only tools (§7.2).
+
+    bool empty() const {
+        return changes.empty();
+    }
+};
+
+void Undo(wem::Document& document, const MeshGeometryEdit& edit, u32 model);
+void Redo(wem::Document& document, const MeshGeometryEdit& edit, u32 model);
+
+/// The meshes @p edit reshapes, ascending.
+std::vector<u32> MeshesOf(const MeshGeometryEdit& edit);
+
+/// Which command opened a gesture: what a second press of it re-plans.
+enum class LiveTool : u8 { Move, ToQuads, Extrude, ExtrudeBorder, Inset, Chamfer, Connect, Cut, LoopCut };
+
+/// A tool's preview, open across frames with the mouse up (§5.4), held by the
+/// session so that every path that could act under it meets it in one place.
+/// A move is one too, with no plan: its frames are live writes.
+struct LiveGesture {
+    LiveTool tool = LiveTool::Move;
+    /// `before` of each touched mesh, ascending: the Cancel target and the
+    /// journal's, unwelded when this is the mesh's first edit.
+    std::vector<MeshGeometryEdit::Change> captured;
+    /// Parallel to `captured`: each mesh's plan, whose `FinishTool` Apply runs.
+    /// A move's is empty but for the faces around what moved, whose rows its
+    /// finish materialises.
+    std::vector<wem::geom::ModelPlan> plans;
+    /// The plans were finished at the start: a tool with no amount (To Quads)
+    /// shows its final mesh, since a plan's lazily deleted faces would part
+    /// the face set's slots from the topology's ids every map reads through.
+    /// Apply then journals what is there.
+    bool finished = false;
+    MeshLevel level = MeshLevel::Vertex;
+    ElementSelections selectionBefore;
+    f32 amount = 0.0f;
+    /// What `FinishTool` hardens at (§3.12), from the Shading section.
+    f32 creaseAngle = 1.047197551f;
+    /// §7.2: whether Apply renumbers the touched meshes' elements.
+    bool renumbers = true;
+    /// Whether a renumbering plan's output selection is the level's afterwards
+    /// (§4.3). A plan that renumbers nothing (a move's) keeps the selection.
+    bool planSelects = true;
+};
+
+} // namespace whiteout::flakes::edit

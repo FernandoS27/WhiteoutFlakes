@@ -119,9 +119,15 @@ bool MeshOverlayRenderer::Marked(const render_detail::RenderableView& view, i32 
         return true;
     if (!view.model || geoIdx < 0 || static_cast<usize>(geoIdx) >= view.model->gpuGeosets.size())
         return false;
-    const auto& states = view.model->overlay.states;
-    const auto it = states.find(view.model->gpuGeosets[static_cast<usize>(geoIdx)].geosetId);
-    return it != states.end() && core::AnyMarkedElement(it->second);
+    const auto& overlay = view.model->overlay;
+    const i32 geosetId = view.model->gpuGeosets[static_cast<usize>(geoIdx)].geosetId;
+    // A displayed or hovered geoset draws under marks alone too
+    // (EDIT_MODE_MODELLING_DESIGN.md §6.2): otherwise a face hovered on a
+    // geoset with nothing selected would never tint.
+    if (overlay.DisplayOf(geosetId) != nullptr || overlay.Hovers(geosetId))
+        return true;
+    const auto it = overlay.states.find(geosetId);
+    return it != overlay.states.end() && core::AnyMarkedElement(it->second);
 }
 
 bool MeshOverlayRenderer::WantsGeoset(core::PassSlot pass, const render_detail::RenderableView& view,
@@ -234,8 +240,15 @@ bool MeshOverlayRenderer::Prepare(const render_detail::RenderableView& view, i32
     }
 
     const auto& edges = source->Edges();
+    // The host's face of each drawn triangle, applied here at the pack, so an
+    // upload draws its polygons as polygons from its first frame.
+    const u32 triangleCount = static_cast<u32>(source->indices.size() / 3);
+    std::span<const u32> faceIds;
+    if (auto it = state.faceIds.find(geo.geosetId);
+        it != state.faceIds.end() && it->second.size() == triangleCount)
+        faceIds = it->second;
     const auto layout = core::MeshOverlayLayoutFor(vertexCount, static_cast<u32>(edges.size()),
-                                                   static_cast<u32>(source->indices.size() / 3));
+                                                   triangleCount, !faceIds.empty());
     if (layout.elementCount == 0)
         return false;
 
@@ -266,7 +279,8 @@ bool MeshOverlayRenderer::Prepare(const render_detail::RenderableView& view, i32
          .boneWeights = weightSpan,
          .boneIndices = indexSpan,
          .indices = source->indices,
-         .edges = edges},
+         .edges = edges,
+         .faceIds = faceIds},
         states, layout);
     gfxDev->UnmapBuffer(g.elements);
 
@@ -346,8 +360,17 @@ void MeshOverlayRenderer::Emit(gfx::IGFXCommandList* cmd, const OverlayDraw& dra
         return;
 
     auto* gfxDev = rs_.Pipeline().Gfx();
-    const auto& g = view->model->overlay.geosets[static_cast<usize>(draw.geoIdx)];
+    const auto& overlay = view->model->overlay;
+    const auto& g = overlay.geosets[static_cast<usize>(draw.geoIdx)];
+    const i32 geosetId = view->model->gpuGeosets[static_cast<usize>(draw.geoIdx)].geosetId;
     const u8 mark = MarkOf(*view, draw.geoIdx);
+    // A modelling level's display of this geoset, and the hover, when either
+    // is on it (EDIT_MODE_MODELLING_DESIGN.md §6.2).
+    const core::GeosetElementDisplay* display = draw.ghost ? nullptr : overlay.DisplayOf(geosetId);
+    const bool hovered = overlay.Hovers(geosetId);
+    const u32 hover = hovered ? core::PackMeshHover(overlay.hoverKind,
+                                                    static_cast<u32>(overlay.hoverIds.size()))
+                              : 0u;
     core::MeshOverlayStyle style = frame_.overlay;
     DebugView colourView = frame_.view;
     // Where no wireframe style says otherwise, marked geometry is its faces
@@ -384,13 +407,18 @@ void MeshOverlayRenderer::Emit(gfx::IGFXCommandList* cmd, const OverlayDraw& dra
 
     bool weightFaces = false;
     bool weightDots = false;
+    // The display's own passes set these: its occlusion (x-ray draws through)
+    // and what happens to the diagonals.
+    bool displayed = false;
+    bool displayOccluded = true;
+    u32 diagonals = 0;
     auto issue = [&](core::MeshOverlayPass pass, bool markedOnly, u32 vertexCount) {
         if (vertexCount == 0)
             return;
         PsoKey key;
         key.vs = static_cast<u64>(draw.vs);
         key.pass = static_cast<u32>(pass);
-        key.occluded = style.occluded;
+        key.occluded = displayed ? displayOccluded : style.occluded;
         key.markedOnly = markedOnly;
         key.translucent = style.translucent && pass == core::MeshOverlayPass::Faces;
         key.rtv = draw.target.rtv;
@@ -416,7 +444,8 @@ void MeshOverlayRenderer::Emit(gfx::IGFXCommandList* cmd, const OverlayDraw& dra
                        (weightFaces && faces ? core::kMeshOverlayWeightFaces : 0u) |
                        (weightDots && pass == core::MeshOverlayPass::Vertices
                             ? core::kMeshOverlayWeightDots
-                            : 0u);
+                            : 0u) |
+                       (pass == core::MeshOverlayPass::Edges ? diagonals : 0u);
             c->mark = mark;
             c->weightView = (weightFaces && faces) || weightDots
                                 ? core::PackWeightView(view->model->overlay.weightView)
@@ -424,6 +453,12 @@ void MeshOverlayRenderer::Emit(gfx::IGFXCommandList* cmd, const OverlayDraw& dra
             c->vertexBase = g.layout.vertexBase;
             c->edgeBase = g.layout.edgeBase;
             c->faceBase = g.layout.faceBase;
+            c->hover = hover;
+            if (hover != 0)
+                std::memcpy(c->hoverIds, overlay.hoverIds.data(),
+                            std::min<usize>(overlay.hoverIds.size(), core::kMeshHoverMax) * sizeof(u32));
+            c->faceIdBase = g.layout.faceIdCount != 0 ? g.layout.faceIdBase : core::kMeshNoFaceIds;
+            Copy4(c->diagonalColor, colors.diagonal);
             c->halfViewport[0] = halfViewport_[0];
             c->halfViewport[1] = halfViewport_[1];
             c->edgeWidth = kEdgeWidthPx;
@@ -431,7 +466,9 @@ void MeshOverlayRenderer::Emit(gfx::IGFXCommandList* cmd, const OverlayDraw& dra
             c->depthPull = depthPull_;
             std::memcpy(c->clipToView, clipToView_, sizeof(clipToView_));
             Copy4(c->faceColor, colors.face);
-            Copy4(c->edgeColor, colors.edge);
+            // A level's cage is in the neutral wire colour whatever the view.
+            Copy4(c->edgeColor, displayed && pass == core::MeshOverlayPass::Edges ? colors.wire
+                                                                                  : colors.edge);
             Copy4(c->vertexColor, colors.vertex);
             Copy4(c->selectedColor, colors.selected);
             Copy4(c->hoveredColor, colors.hovered);
@@ -442,16 +479,40 @@ void MeshOverlayRenderer::Emit(gfx::IGFXCommandList* cmd, const OverlayDraw& dra
         cmd->Draw(vertexCount);
     };
 
+    const bool hoveredFaces = hovered && overlay.hoverKind == core::MeshElementKind::Face;
     if (style.faces)
         issue(core::MeshOverlayPass::Faces, false, g.layout.faceCount * 3);
-    else if (g.markedFaces || mark != 0)
+    else if (g.markedFaces || mark != 0 || hoveredFaces)
         issue(core::MeshOverlayPass::Faces, true, g.layout.faceCount * 3);
-    if (style.edges)
-        issue(core::MeshOverlayPass::Edges, false, g.layout.edgeCount * 6);
-    else if (markedEdgesOnly && Marked(*view, draw.geoIdx))
-        issue(core::MeshOverlayPass::Edges, true, g.layout.edgeCount * 6);
-    if (style.vertices)
-        issue(core::MeshOverlayPass::Vertices, false, g.layout.vertexCount * 6);
+    if (display != nullptr && (display->cage || display->dots)) {
+        // The level's display replaces the frame's edges and dots for this
+        // geoset: every edge but the diagonals (or with them, in their own
+        // colour), the dots, and x-ray without the depth test.
+        displayed = true;
+        displayOccluded = !display->xray;
+        if (display->cage) {
+            diagonals = display->diagonals ? core::kMeshOverlayShowDiagonals
+                                           : core::kMeshOverlayHideDiagonals;
+            issue(core::MeshOverlayPass::Edges, false, g.layout.edgeCount * 6);
+            diagonals = 0;
+        } else if (style.edges || (markedEdgesOnly && Marked(*view, draw.geoIdx))) {
+            diagonals = core::kMeshOverlayHideDiagonals;
+            displayed = false;
+            issue(core::MeshOverlayPass::Edges, !style.edges, g.layout.edgeCount * 6);
+            displayed = true;
+            diagonals = 0;
+        }
+        if (display->dots || style.vertices)
+            issue(core::MeshOverlayPass::Vertices, false, g.layout.vertexCount * 6);
+        displayed = false;
+    } else {
+        if (style.edges)
+            issue(core::MeshOverlayPass::Edges, false, g.layout.edgeCount * 6);
+        else if (markedEdgesOnly && Marked(*view, draw.geoIdx))
+            issue(core::MeshOverlayPass::Edges, true, g.layout.edgeCount * 6);
+        if (style.vertices)
+            issue(core::MeshOverlayPass::Vertices, false, g.layout.vertexCount * 6);
+    }
 
     // The weight view, over whatever the geometry mode drew: the faces tinted
     // by what skins them, and a dot per vertex for the element states

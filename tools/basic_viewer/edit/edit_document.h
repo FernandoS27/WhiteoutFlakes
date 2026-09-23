@@ -129,9 +129,28 @@ public:
     // ---- Keeping the picture honest (§10) ----
     /// Rebuild the actor from the buffer now. What the Apply button calls.
     bool Apply();
+    /// A geometry change rebuilds at once, whatever the budget says
+    /// (EDIT_MODE_MODELLING_DESIGN.md §6.4): a forced rebuild never turns
+    /// auto-rebuild off. `Tick` calls it when the session asks
+    /// (`RebuildSerial()`), for the active document only, so a request made in
+    /// a document left for another waits until it is active again.
+    bool RebuildNow();
     /// A rebuild before something that must not see a stale picture: pressing
     /// Play, saving, exporting.
     void SyncIfStale();
+    /// Preview level (§8.3): @p level 1-3 rebuilds the actor from a copy with
+    /// the ladder made and pins it there, 0 rebuilds from the document. It
+    /// never drives the saved LOD override (C17), and the element levels are
+    /// unavailable meanwhile, since the drawn meshes are not the document's.
+    void SetLodPreview(u32 level);
+    u32 LodPreview() const;
+    bool LodPreviewing() const {
+        return LodPreview() != 0;
+    }
+    /// The element levels' map (EDIT_MODE_MODELLING_DESIGN.md §4.2) for the
+    /// actor on screen, made on entering a level when no rebuild has made it;
+    /// the rebuild keeps it while a level is up.
+    void EnsureGeosetElements();
 
     // ---- The Profiles workspace (profile_edits.h) ----
     /// Add @p profile's material set, derived from @p from's; Delete one; and
@@ -180,7 +199,11 @@ private:
     /// The renderer sequence the timeline's clip plays as, through the export's
     /// own map; -1 for a global loop or no clip.
     i32 TimelineSequence(const DocumentState& state) const;
-    bool RebuildActor(Document& doc);
+    /// @p forced skips the budget's bookkeeping (§6.4).
+    bool RebuildActor(Document& doc, bool forced = false);
+    /// A tab switch is seen a frame late (plan C46): an open gesture in the
+    /// session left is applied into it, and its rebuild waits for the tab.
+    void SettleSwitchedAway();
     /// The render mode the active document's scene is in — §2's tie-break
     /// between the two Warcraft III profiles.
     bool IsHd() const;
@@ -191,6 +214,8 @@ private:
     DocumentLoader& loader_;
     std::string status_;
     u32 blendMs_ = 0;
+    /// The session that was active last frame (`EditSession::Serial`).
+    u64 activeSession_ = 0;
 };
 
 } // namespace whiteout::flakes

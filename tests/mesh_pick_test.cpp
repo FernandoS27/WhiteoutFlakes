@@ -12,12 +12,14 @@
 #include <whiteout/models/mdx/structures.h>
 #include <whiteout/models/wem/converters.h>
 #include <whiteout/models/wem/geometry/attributes.h>
+#include <whiteout/models/wem/geometry/ops.h>
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <cmath>
 #include <limits>
+#include <utility>
 #include <vector>
 
 using namespace whiteout;
@@ -202,7 +204,6 @@ TEST_CASE("the filter leaves out another LOD, a mesh hidden from the view, and o
         {QuadAt(0, 0, 0), QuadAt(0, 0, 1), QuadAt(0, 0, 2), QuadAt(0, 0, 3)});
     wem::Model& model = document.models[0];
     const wem::ProfileId profile = wem::ProfileId::Wc3Classic;
-    model.meshes[3].lodLevel = 1;
     // Mesh 1: hidden by the model, as a static alpha of 0 imports.
     const wem::MdxConverter converter;
     wem::GeosetTint tint = converter.geosetTint(model.meshes[1].sections[0]);
@@ -212,23 +213,21 @@ TEST_CASE("the filter leaves out another LOD, a mesh hidden from the view, and o
     REQUIRE(edit::MeshDrawnAtRest(model, 0, profile));
 
     using A = edit::MeshAbsence;
-    const i32 lod = 0;
-    CHECK(edit::WhyMeshAbsent(model, 3, profile, lod, false, true) == A::OtherLod);
-    CHECK(edit::WhyMeshAbsent(model, 3, profile, 1, false, true) == A::None);
-    CHECK(edit::WhyMeshAbsent(model, 2, profile, lod, true, true) == A::ViewHidden);
-    CHECK(edit::WhyMeshAbsent(model, 1, profile, lod, false, false) == A::ModelHidden);
-    CHECK(edit::WhyMeshAbsent(model, 1, profile, lod, false, true) == A::None);
-    CHECK(edit::WhyMeshAbsent(model, 0, profile, lod, false, false) == A::None);
-    // Every level: never another LOD's.
-    model.meshes[0].lodLevel = 0xFFFFFFFFu;
-    CHECK(edit::WhyMeshAbsent(model, 0, profile, 3, false, false) == A::None);
+    CHECK(edit::WhyMeshAbsent(model, 2, profile, true, true) == A::ViewHidden);
+    CHECK(edit::WhyMeshAbsent(model, 1, profile, false, false) == A::ModelHidden);
+    CHECK(edit::WhyMeshAbsent(model, 1, profile, false, true) == A::None);
+    CHECK(edit::WhyMeshAbsent(model, 0, profile, false, false) == A::None);
+    // Every level: no different from LOD 0 to the view.
+    model.meshes[0].lodLevel = wem::kAllLods;
+    CHECK(edit::WhyMeshAbsent(model, 0, profile, false, false) == A::None);
 
-    // What the view hands the pick: mesh 3 another LOD, mesh 2 hidden by the
-    // eye, mesh 1 by the model with ghosts off. The ray goes through all three
+    // What the view hands the pick: mesh 3 hidden by the eye as well as mesh
+    // 2, mesh 1 by the model with ghosts off. The ray goes through all three
     // to mesh 0.
     std::vector<u8> pickable(model.meshes.size());
     for (u32 m = 0; m < model.meshes.size(); ++m)
-        pickable[m] = edit::WhyMeshAbsent(model, m, profile, lod, m == 2, false) == A::None ? 1 : 0;
+        pickable[m] =
+            edit::WhyMeshAbsent(model, m, profile, m >= 2, false) == A::None ? 1 : 0;
     const Ray down = RenderRay({0.5f, 0.5f, 9.0f}, {0.5f, 0.5f, 0.0f});
     const edit::MeshHit hit = edit::PickMesh(model, ToRender(), down.origin, down.direction, pickable);
     REQUIRE(hit.Hit());
@@ -301,4 +300,40 @@ TEST_CASE("the box is the positions', never the file's extent", "[mesh_pick]") {
     CHECK(box.maximum.z == 1.0f);
     const Ray ray = RenderRay({2.5f, 3.5f, 4.0f}, {2.5f, 3.5f, 1.0f});
     CHECK(edit::PickMesh(model, ToRender(), ray.origin, ray.direction, All(model)).Hit());
+}
+
+TEST_CASE("the pick agrees with the picture over a concave polygon's notch", "[mesh_pick]") {
+    // EDIT_MODE_MODELLING_DESIGN.md G23: the quad's two triangles joined, then
+    // corner 1 pulled across the 0-2 diagonal. A fan from corner 0 covers the
+    // notch; the triangles the face is drawn as do not.
+    wem::Document document = MakeDocument({QuadAt(0, 0, 0)});
+    wem::Mesh& mesh = document.models[0].meshes[0];
+    REQUIRE(mesh.ensureConnectivity().ok());
+    wem::geom::EdgeId diagonal;
+    const wem::geom::Topology& topology = std::as_const(mesh).topology();
+    for (u32 e = 0; e < topology.edgeCount() && !diagonal.valid(); ++e) {
+        if (!topology.isBoundary(wem::geom::EdgeId(e)))
+            diagonal = wem::geom::EdgeId(e);
+    }
+    REQUIRE(wem::geom::DissolveEdge(mesh, diagonal));
+    mesh.invalidateConnectivity();
+    const wem::geom::FaceSet& faces = mesh.faceSet();
+    REQUIRE(faces.faceCount() == 1u);
+    REQUIRE(faces.faceValence[0] == 4u);
+    const std::span<Vector3f> positions =
+        mesh.attributes.get<Vector3f>(wem::geom::names::kPosition, wem::geom::Domain::Vertex);
+    const Vector3f c0 = positions[faces.cornerVertex[0]];
+    const Vector3f c2 = positions[faces.cornerVertex[2]];
+    const Vector3f c3 = positions[faces.cornerVertex[3]];
+    Vector3f& c1 = positions[faces.cornerVertex[1]];
+    const Vector3f mid = (c0 + c2) * 0.5f;
+    c1 = mid + (mid - c1) * 0.2f;
+
+    const wem::Model& model = document.models[0];
+    const Vector3f notch = (c0 + c1 + c2) * (1.0f / 3.0f);
+    const Ray miss = RenderRay(notch + Vector3f{0, 0, 2}, notch);
+    CHECK_FALSE(edit::PickMesh(model, ToRender(), miss.origin, miss.direction, All(model)).Hit());
+    const Vector3f inside = (c1 + c2 + c3) * (1.0f / 3.0f);
+    const Ray hit = RenderRay(inside + Vector3f{0, 0, 2}, inside);
+    CHECK(edit::PickMesh(model, ToRender(), hit.origin, hit.direction, All(model)).Hit());
 }

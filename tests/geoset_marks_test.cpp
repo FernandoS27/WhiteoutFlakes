@@ -8,6 +8,7 @@
 #include "renderer/animation/actor_eval_context.h"
 #include "renderer/model/model_instance.h"
 
+#include <iterator>
 #include <vector>
 
 using namespace whiteout::flakes;
@@ -114,5 +115,96 @@ TEST_CASE("A state change stamps its own geoset and forgets an empty one", "[mar
                               core::kMeshElementLocked, core::kMeshElementLocked);
     rm.overlay.Forget(5);
     CHECK_FALSE(rm.overlay.states.empty());
+    CHECK_FALSE(rm.overlay.anyMarked);
+}
+
+// ---------------------------------------------------------------------------
+// The modelling levels (EDIT_MODE_MODELLING_PLAN.md MR1)
+// ---------------------------------------------------------------------------
+
+TEST_CASE("A clear with no later set turns the marks style off", "[marks][modelling]") {
+    // C35: the clear once left `anyMarked` on, so a cleared selection kept
+    // asking for the marks style for the rest of the session.
+    model::RenderModel rm;
+    const u32 ids[] = {1};
+    core::SetMeshElementFlags(rm.overlay.states[3], core::MeshElementKind::Edge, 4, ids,
+                              core::kMeshElementSelected, core::kMeshElementSelected);
+    core::SetMeshElementFlags(rm.overlay.states[4], core::MeshElementKind::Vertex, 4, ids,
+                              core::kMeshElementSelected | core::kMeshElementLocked,
+                              core::kMeshElementSelected | core::kMeshElementLocked);
+    rm.overlay.Forget(3);
+    REQUIRE(rm.overlay.anyMarked);
+    const u64 before = rm.overlay.revision;
+
+    rm.overlay.Clear(core::kMeshElementSelected);
+    CHECK_FALSE(rm.overlay.anyMarked);
+    // The edge-only geoset had nothing left and is forgotten; the locked point
+    // keeps its entry. Both repack.
+    CHECK(rm.overlay.states.count(3) == 0);
+    REQUIRE(rm.overlay.states.count(4) == 1);
+    CHECK(rm.overlay.states[4].vertices[1] == core::kMeshElementLocked);
+    CHECK(rm.overlay.RevisionOf(3) > before);
+    CHECK(rm.overlay.RevisionOf(4) > before);
+}
+
+TEST_CASE("A display or a hover asks for the marks style and a hover repacks nothing",
+          "[marks][modelling]") {
+    model::RenderModel rm;
+    const u64 revision = rm.overlay.revision;
+
+    const u32 faces[] = {2, 5};
+    CHECK(rm.overlay.SetHover(6, core::MeshElementKind::Face, faces));
+    CHECK(rm.overlay.anyMarked);
+    CHECK(rm.overlay.Hovers(6));
+    CHECK_FALSE(rm.overlay.Hovers(5));
+    // The hover lives in the constant buffer: no geoset repacks for it.
+    CHECK(rm.overlay.revision == revision);
+    CHECK(rm.overlay.states.empty());
+    CHECK_FALSE(rm.overlay.SetHover(6, core::MeshElementKind::Face, faces));
+    CHECK(rm.overlay.SetHover(6, core::MeshElementKind::Face, {}));
+    CHECK_FALSE(rm.overlay.Hovers(6));
+    CHECK_FALSE(rm.overlay.anyMarked);
+    CHECK(rm.overlay.revision == revision);
+
+    // More than the constant buffer holds keeps the first of them.
+    std::vector<u32> many(100);
+    for (u32 i = 0; i < 100; ++i)
+        many[i] = i;
+    rm.overlay.SetHover(1, core::MeshElementKind::Vertex, many);
+    CHECK(rm.overlay.hoverIds.size() == core::kMeshHoverMax);
+    rm.overlay.SetHover(1, core::MeshElementKind::Vertex, {});
+
+    // A display, sorted by id and found by it.
+    const core::GeosetElementDisplay display[] = {{.geosetId = 9, .cage = true},
+                                                  {.geosetId = 2, .dots = true, .xray = true}};
+    CHECK(rm.overlay.SetDisplay(display));
+    CHECK(rm.overlay.anyMarked);
+    REQUIRE(rm.overlay.DisplayOf(2) != nullptr);
+    CHECK(rm.overlay.DisplayOf(2)->xray);
+    REQUIRE(rm.overlay.DisplayOf(9) != nullptr);
+    CHECK(rm.overlay.DisplayOf(9)->cage);
+    CHECK(rm.overlay.DisplayOf(4) == nullptr);
+    // The host hands the same set every frame: nothing moves.
+    CHECK_FALSE(rm.overlay.SetDisplay(display));
+    CHECK(rm.overlay.revision == revision);
+    CHECK(rm.overlay.SetDisplay({}));
+    CHECK_FALSE(rm.overlay.anyMarked);
+}
+
+TEST_CASE("Face ids are held by geoset id and repack that geoset alone", "[marks][modelling]") {
+    model::RenderModel rm;
+    const u32 ids[] = {0, 0, 1};
+    // Before any upload: held, and the geoset stamped so its first pack reads them.
+    CHECK(rm.overlay.SetFaceIds(4, ids));
+    const u64 stamped = rm.overlay.RevisionOf(4);
+    CHECK(stamped > 0u);
+    CHECK(rm.overlay.RevisionOf(3) == 0u);
+    CHECK_FALSE(rm.overlay.SetFaceIds(4, ids));
+    CHECK(rm.overlay.RevisionOf(4) == stamped);
+    const u32 joined[] = {0, 0, 0};
+    CHECK(rm.overlay.SetFaceIds(4, joined));
+    CHECK(rm.overlay.RevisionOf(4) > stamped);
+    CHECK(rm.overlay.faceIds[4] == std::vector<u32>(std::begin(joined), std::end(joined)));
+    // Face ids draw no mark by themselves.
     CHECK_FALSE(rm.overlay.anyMarked);
 }

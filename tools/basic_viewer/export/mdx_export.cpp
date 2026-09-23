@@ -6,6 +6,7 @@
 #include "corn_effect_build.h"
 #include "effect_card_bake.h"
 #include "export_text.h"
+#include "lod_simplify.h"
 #include "export_texture_set.h"
 #include "multitex_particle_bake.h"
 #include "sc2_pbr_export.h"
@@ -387,10 +388,17 @@ MdxExportReport ExportModelAsMdx(const MdxExportRequest& request) {
 
     io::MdxExportOptions mdxOptions;
     mdxOptions.profile = options.profile;
-    // A held Warcraft III document's level-of-detail ladder is its own, and
-    // Reforged has a gate for it; classic has none and would stack the rungs.
-    mdxOptions.baseLodOnly =
-        subject.document == nullptr || options.profile != wem::ProfileId::Wc3Reforged;
+    mdxOptions.skinProfile = options.skinProfile;
+    // The ladder (EDIT_MODE_MODELLING_DESIGN.md §8.3): the dialog's setting,
+    // else the flag over the model's own, else the model's own.
+    mdxOptions.simplifyLod = MakeLodSimplifier();
+    if (options.lods) {
+        mdxOptions.lodExport = options.lods;
+    } else if (options.generateLods && !document.models.empty()) {
+        wem::LodExport lods = document.models.front().lodExport;
+        lods.generate = *options.generateLods;
+        mdxOptions.lodExport = lods;
+    }
     // A World of Warcraft multi-texture particle the bake left (it was off, or
     // a map did not decode) keeps one texture in PRE2, and the other two fold
     // in as their mean; each map is read once.
@@ -448,6 +456,7 @@ MdxExportReport ExportModelAsMdx(const MdxExportRequest& request) {
         return report;
     }
     report.scale = converted.scale;
+    report.lods = converted.lods.line;
 
     ::whiteout::mdx::Model& model = *converted.model;
     if (options.textures)

@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <cstdio>
 #include <utility>
 
 namespace whiteout::flakes::tools {
@@ -63,6 +62,9 @@ bool PointInQuad(ImVec2 p, const ImVec2 q[4]) {
 /// has already meant.
 struct GizmoState {
     i32 active = kNone;
+    /// Who grabbed it. Only that host's calls solve against this drag, and only
+    /// its ResetGizmo drops it.
+    GizmoOwner owner = GizmoOwner::Nodes;
     GizmoMode mode = GizmoMode::Move;
     Vector3f origin{0, 0, 0};
     Vector3f axis[3] = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}};
@@ -275,7 +277,12 @@ bool RingPointFacesEye(const Vector3f& point, const Vector3f& origin, const Vect
     return (point - eye).dot(point - origin) <= 0.0f;
 }
 
-void ResetGizmo() {
+void ResetGizmo(GizmoOwner owner) {
+    // Somebody else's drag, or none: nothing of this host's to drop. An overlay
+    // that stands down every frame while another one drags would otherwise
+    // clear the drag under it (EDIT_MODE_MODELLING_DESIGN.md §5.3).
+    if (s_gizmo.active != kNone && s_gizmo.owner != owner)
+        return;
     s_gizmo = GizmoState{};
 }
 
@@ -291,8 +298,8 @@ GizmoResult DrawGizmo(ImDrawList* dl, const CameraProjection& camera, const Gizm
     if (!WorldToScreen(camera, frame.origin, &originPx)) {
         // Behind the eye: nothing to draw and nothing to grab, and an in-flight
         // drag has nowhere to resolve.
-        if (s_gizmo.active != kNone)
-            ResetGizmo();
+        if (s_gizmo.active != kNone && s_gizmo.owner == options.owner)
+            ResetGizmo(options.owner);
         return result;
     }
 
@@ -424,6 +431,7 @@ GizmoResult DrawGizmo(ImDrawList* dl, const CameraProjection& camera, const Gizm
         ScreenToRay(camera, mouse, &rayO, &rayD);
         s_gizmo = GizmoState{};
         s_gizmo.active = hot;
+        s_gizmo.owner = options.owner;
         s_gizmo.mode = options.mode;
         s_gizmo.origin = frame.origin;
         for (i32 a = 0; a < 3; ++a)
@@ -461,7 +469,10 @@ GizmoResult DrawGizmo(ImDrawList* dl, const CameraProjection& camera, const Gizm
     }
 
     // ---- Solve ----
-    if (s_gizmo.active != kNone) {
+    // Ours only: another host's drag is in the same state, and reading it here
+    // would hand this caller a delta from a gesture it never started.
+    const bool owns = s_gizmo.active != kNone && s_gizmo.owner == options.owner;
+    if (owns) {
         const Vector3f prevT = s_gizmo.translation;
         const f32 prevA = s_gizmo.rotationAngle;
         const Vector3f prevAxis = s_gizmo.rotationAxis;
@@ -683,14 +694,14 @@ GizmoResult DrawGizmo(ImDrawList* dl, const CameraProjection& camera, const Gizm
     result.rotationAxis = s_gizmo.rotationAxis;
     result.rotationAngle = s_gizmo.rotationAngle;
     result.scale = s_gizmo.scale;
-    if (s_gizmo.active == kNone) {
+    if (!owns) {
         result.delta = Matrix44f::identity();
         result.translation = Vector3f{0, 0, 0};
         result.rotationAngle = 0.0f;
         result.scale = Vector3f{1, 1, 1};
     }
     if (result.ended)
-        ResetGizmo();
+        ResetGizmo(options.owner);
     return result;
 }
 

@@ -15,6 +15,7 @@
 #include "whiteout/flakes/display.h"
 #include "whiteout/flakes/types.h"
 
+#include <whiteout/models/wem/converters.h>
 #include <whiteout/models/wem/profile.h>
 
 #include <filesystem>
@@ -153,6 +154,31 @@ struct DocumentState {
     /// workspace is up, at Enter and at each rebuild, and dropped on the way
     /// out.
     std::vector<std::vector<u32>> geosetVertices;
+    /// The element levels' map (EDIT_MODE_MODELLING_DESIGN.md §4.2): per
+    /// geoset id, `wem::DrawnElements` -- each drawn vertex's WEM vertex and
+    /// each drawn triangle's face. Filled while the Mesh workspace is at an
+    /// element level, at entry and at each rebuild; `geosetElementsSerial`
+    /// moves every time it is.
+    std::vector<::whiteout::models::wem::DrawnElements> geosetElements;
+    u32 geosetElementsSerial = 0;
+    /// What the map above was made from (§6.1): the session's mesh numbering
+    /// and each mesh's topology counter then. A view keyed otherwise is not
+    /// the actor's, and nothing is published or live-written through it until
+    /// the rebuild lands.
+    u32 geosetElementsMeshNumbering = ~0u;
+    std::vector<u32> geosetElementsTopology;
+    /// Moved by every rebuild of the actor: what a cache of the actor's own
+    /// numbering (Skin's element map, EDIT_MODE_MODELLING_DESIGN.md §7.2) is
+    /// keyed on.
+    u32 rebuildSerial = 0;
+    /// The session's `RebuildSerial()` the actor was last built at: a request
+    /// past it rebuilds at once when this document is active, whatever
+    /// auto-rebuild says (§6.4).
+    u32 builtRequest = 0;
+    /// The LODs section's Preview level (EDIT_MODE_MODELLING_DESIGN.md §8.3):
+    /// 1-3 rebuilds the actor from a copy with the ladder made and pins it to
+    /// that level; 0 draws the document. View state, never journalled.
+    u32 lodPreview = 0;
     /// And the map's node half (`MdxExportMap::nodeObjectId`): per document
     /// node, the `objectId` the export gave it. A renderer hierarchy index is a
     /// node's place in the bones-then-helpers order, NOT its objectId, so a

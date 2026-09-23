@@ -23,6 +23,7 @@
 #include "whiteout/flakes/types.h"
 
 #include <filesystem>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -105,6 +106,18 @@ public:
     /// `.wem` / `.gltf` tab was opened from. Null for a parsed native model.
     const ::whiteout::models::wem::Document* HeldDocument() const;
 
+    /// Triangles per World of Warcraft skin profile of the model on screen:
+    /// the held document's `m2SkinProfile` keys, else a Preview's parsed `.m2`.
+    /// Empty for a model without them. One of them crosses into Warcraft III
+    /// (`io::KeepOneSet`), and the Export dialog names it.
+    std::vector<u32> SkinProfileTriangles() const;
+
+    /// The levels-of-detail setting an MDX export of the model on screen
+    /// starts from: the held document's, else what the import will record from
+    /// a Preview's parsed `.mdx` (its own ratios and that it had a ladder, by
+    /// `DropLevelsOfDetail`'s rule), else the defaults.
+    ::whiteout::models::wem::LodExport SourceLodExport() const;
+
     /// A held document as it stands; otherwise the model on screen, converted.
     ExportOutcome ExportWem(const std::filesystem::path& outPath);
     ExportOutcome ExportMdx(const std::filesystem::path& outPath, const MdxExportOptions& options);
@@ -113,8 +126,11 @@ public:
     ExportOutcome SaveM3(const std::filesystem::path& outPath, const M3SaveOptions& options);
     /// Save As MDX/MDL (see mdx_save.h); @p hiveDialect picks Hiveworkshop MDL.
     /// @p outPath is UTF-8. Logs its own outcome.
+    /// @p skinProfile is the World of Warcraft skin profile a held document
+    /// writes (`io::KeepOneSet`); a parsed `.mdx` has one set and ignores it.
     bool SaveAsMdx(const std::string& outPath, bool hiveDialect, bool exportTextures,
-                   const std::string& textureFormat);
+                   const std::string& textureFormat, u32 skinProfile = 0,
+                   std::optional<bool> generateLods = std::nullopt);
     /// Save As for an effect: its bytes, verbatim. Logs its own outcome.
     bool SaveEffect(const std::string& outPath);
 

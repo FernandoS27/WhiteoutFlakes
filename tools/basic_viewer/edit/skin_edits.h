@@ -540,14 +540,10 @@ TransferRun TransferSkin(wem::Model& model, const SkinSelection& picks,
                          std::span<const wem::skinning::PointTable> points,
                          std::span<const u32> sources, f32 maxDistance);
 
-/// The meshes Transfer offers by default: every LOD 0 mesh outside the
-/// selection (§7.6).
+/// The meshes Transfer offers by default: every mesh outside the selection
+/// (§7.6). A document holds no level of detail but LOD 0
+/// (EDIT_MODE_MODELLING_DESIGN.md §8.1), so none is filtered out as one.
 std::vector<u32> DefaultTransferSources(const wem::Model& model, const SkinSelection& picks);
-
-/// To LODs (§7.6): every mesh at LOD 1 or more takes its weights from the LOD 0
-/// meshes that share its material, or from all of them when none does. One
-/// entry over the whole model.
-TransferRun SkinToLods(wem::Model& model, std::span<const wem::skinning::PointTable> points);
 
 // ---- Asking before destroying (EDIT_MODE_SKIN_UX_DESIGN.md §9) -----------------
 
@@ -558,7 +554,6 @@ enum class SkinAskCommand : u8 {
     Auto,          ///< A generator with nothing selected: every point of every mesh.
     MirrorModel,   ///< Mirror with nothing selected: one half written from the other.
     TransferModel, ///< Transfer with nothing selected: every mesh that is not a source.
-    ToLods,        ///< Every LOD 1+ mesh, from the LOD 0 ones.
     Quantize,      ///< The selection's classic groups, in a document that also carries Reforged.
     Count,
 };

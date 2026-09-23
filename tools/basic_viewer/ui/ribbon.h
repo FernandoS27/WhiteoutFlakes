@@ -10,6 +10,7 @@
 // ============================================================================
 
 #include "documents/document.h"
+#include "edit/element_selection.h"
 #include "imgui_ribbon.h"
 #include "ui/bone_picker.h"
 #include "ui/d3_equip_popup.h"
@@ -26,6 +27,7 @@ class ExportWindow;
 class MaterialPanel;
 class MenuBar;
 class MeshOverlay;
+class ElementOverlay;
 class SkinOverlay;
 class MeshPanel;
 class NodeListWindow;
@@ -42,7 +44,8 @@ public:
            ExportDialogs& exportDialogs, ExportWindow& exportWindow, SettingsWindow& settings,
            NodeOverlay& nodeOverlay, NodeListWindow& nodeList, MaterialPanel& materialPanel,
            AnimationManager& animationManager, CurveEditor& curveEditor, MeshPanel& meshPanel,
-           MeshOverlay& meshOverlay, SkinOverlay& skinOverlay, ProfilePanel& profilePanel);
+           MeshOverlay& meshOverlay, ElementOverlay& elementOverlay, SkinOverlay& skinOverlay,
+           ProfilePanel& profilePanel);
 
     void Build();
 
@@ -85,6 +88,13 @@ private:
     void BuildMeshSelectionGroup();
     /// Merge, disabled with its refusal as the tooltip while one applies.
     void BuildMeshGroup();
+    // ---- The Mesh workspace's levels (EDIT_MODE_MODELLING_DESIGN.md §5.1) ----
+    /// Mesh, Vertex, Edge, Border and Polygon: five toggles, keys 5 and 1-4.
+    void BuildMeshLevelGroup();
+    /// The Mesh level's Create, Topology and LODs groups.
+    void BuildMeshLevelExtras();
+    /// An element level's Selection, Transform and own groups.
+    void BuildElementLevelGroups(edit::MeshLevel level);
     // ---- The Skin workspace (EDIT_MODE_SKIN_UX_DESIGN.md §3) ----
     /// Select, Paint, Envelopes, Pose: what a left drag in the view does.
     void BuildSkinToolGroup();
@@ -136,6 +146,7 @@ private:
     /// Merge asks the panel, which owns the popup; framing asks the overlay.
     MeshPanel& meshPanel_;
     MeshOverlay& meshOverlay_;
+    ElementOverlay& elementOverlay_;
     SkinOverlay& skinOverlay_;
     /// The row the Profiles group acts on, and what Add derives from.
     ProfilePanel& profilePanel_;

@@ -12,6 +12,7 @@
 #include "whiteout/flakes/types.h"
 
 #include <string>
+#include <vector>
 
 namespace whiteout::flakes {
 
@@ -82,6 +83,19 @@ private:
         bool keepEffectSources = false;
         std::string cornSyrup;      // Settings' `[Tools] CornSyrup=`, as the export reads it
         std::string cornSyrupFound; // what that finds, looked up once per opening; empty: none
+        // A World of Warcraft model's skin profiles, which can be material
+        // variations rather than levels of detail: one is written, and the
+        // combo shows from two (ModelExportService::SkinProfileTriangles).
+        i32 skinProfile = 0;
+        std::vector<u32> profileTriangles;
+        // The generated levels of detail (EDIT_MODE_MODELLING_DESIGN.md §8.2),
+        // from the model's own setting. In Edit Mode the dialog writes them
+        // back through the journal (C12); elsewhere they are this export's.
+        bool lodGenerate = false;
+        f32 lodRatios[3] = {1.00f, 0.88f, 0.71f};
+        bool lodLockBorders = false;
+        bool lodSourceHad = false;
+        bool lodEditing = false;
     };
     // Export to M3: both rows live — the two games share the container and the
     // version field is the difference (v29 imports as StarCraft II, v30 as Heroes).

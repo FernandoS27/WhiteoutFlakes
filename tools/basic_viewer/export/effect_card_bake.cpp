@@ -3,6 +3,7 @@
 #include "card_atlas.h"
 #include "texture_bakes.h"
 
+#include "io/wem/wem_import.h"
 #include "whiteout/flakes/content_provider.h"
 
 #include <whiteout/models/wem/materials/ops.h>
@@ -452,8 +453,10 @@ std::vector<u32> CanonicalRing(const std::vector<u32>& ring) {
 /// 820 triangles over 2,366 vertices, and a card per triangle bakes it as
 /// grain), a mirrored half and a double-sided card, each of which otherwise
 /// bakes the same texels again: the fire owl's 2,096 triangles are 1,501 shapes.
+/// Over the meshes that cross into @p options' Warcraft III (`io::CrossesTo`):
+/// a skin profile the export leaves out has no card worth baking.
 std::optional<Gathered> GatherCards(const wem::Model& model, u32 slot, u32 sets,
-                                    std::string& whyNot) {
+                                    const MdxExportOptions& options, std::string& whyNot) {
     Gathered out;
     out.cards.uvSets.resize(sets);
     std::map<std::vector<f32>, u32> vertexOf;
@@ -464,7 +467,7 @@ std::optional<Gathered> GatherCards(const wem::Model& model, u32 slot, u32 sets,
     u32 polygons = 0;
     for (std::size_t m = 0; m < model.meshes.size(); ++m) {
         const wem::Mesh& mesh = model.meshes[m];
-        if (mesh.lodLevel != 0) {
+        if (!io::CrossesTo(mesh, options.profile, options.skinProfile)) {
             continue;
         }
         const std::span<const Vector3f> position =
@@ -1178,7 +1181,7 @@ void BakeEffectCards(wem::Document& document, io::IContentProvider* provider,
                 }
             }
             std::string whyNot;
-            std::optional<Gathered> gathered = GatherCards(model, slot, sets, whyNot);
+            std::optional<Gathered> gathered = GatherCards(model, slot, sets, options, whyNot);
             if (!gathered) {
                 if (!whyNot.empty()) {
                     refuse(whyNot);

@@ -55,8 +55,11 @@ WrittenSkins ReadWrittenSkins(const wem::Document& document, u32 model, wem::Pro
  * decides is ~600x cheaper than the export it avoids, and an unchanged mesh is
  * not even copied.
  */
+/// @p topology is each mesh's topology counter (`SkinPrint`'s term); a mesh
+/// past its end reads 0.
 void RefreshWrittenSkins(WrittenSkins& skins, const wem::Document& document, u32 model,
-                         wem::ProfileId profile, std::optional<wem::ProfileId> skinAs);
+                         wem::ProfileId profile, std::optional<wem::ProfileId> skinAs,
+                         std::span<const u32> topology);
 
 /// What @p vertex of @p mesh binds in the file, or an empty span for a vertex
 /// no geoset holds. The written skin is per geoset, so this is the way in.

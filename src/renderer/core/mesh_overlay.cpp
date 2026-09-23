@@ -9,7 +9,9 @@ namespace whiteout::flakes::renderer::core {
 
 bool SetMeshElementFlags(MeshElementStates& states, MeshElementKind kind, u32 elementCount,
                          std::span<const u32> ids, u8 mask, u8 flags) {
-    std::vector<u8>& v = (kind == MeshElementKind::Vertex) ? states.vertices : states.faces;
+    std::vector<u8>& v = kind == MeshElementKind::Vertex ? states.vertices
+                         : kind == MeshElementKind::Face ? states.faces
+                                                         : states.edges;
     bool changed = false;
     for (u32 id : ids) {
         if (id >= elementCount)
@@ -100,13 +102,15 @@ bool AnyMarkedElement(const MeshElementStates& states) {
                (s & kMeshElementHidden) == 0;
     };
     return std::any_of(states.vertices.begin(), states.vertices.end(), marked) ||
-           std::any_of(states.faces.begin(), states.faces.end(), marked);
+           std::any_of(states.faces.begin(), states.faces.end(), marked) ||
+           std::any_of(states.edges.begin(), states.edges.end(), marked);
 }
 
 bool AnyElementFlag(const MeshElementStates& states) {
     const auto any = [](u8 s) { return s != 0; };
     return std::any_of(states.vertices.begin(), states.vertices.end(), any) ||
-           std::any_of(states.faces.begin(), states.faces.end(), any);
+           std::any_of(states.faces.begin(), states.faces.end(), any) ||
+           std::any_of(states.edges.begin(), states.edges.end(), any);
 }
 
 u8 GeosetMarkOf(std::span<const GeosetMark> marks, i32 geosetId) {
@@ -116,7 +120,8 @@ u8 GeosetMarkOf(std::span<const GeosetMark> marks, i32 geosetId) {
     return (it != marks.end() && it->geosetId == geosetId) ? it->flags : u8{0};
 }
 
-MeshOverlayLayout MeshOverlayLayoutFor(u32 vertexCount, u32 edgeCount, u32 faceCount) {
+MeshOverlayLayout MeshOverlayLayoutFor(u32 vertexCount, u32 edgeCount, u32 faceCount,
+                                       bool faceIds) {
     MeshOverlayLayout l;
     l.vertexCount = vertexCount;
     l.edgeCount = edgeCount;
@@ -124,7 +129,9 @@ MeshOverlayLayout MeshOverlayLayoutFor(u32 vertexCount, u32 edgeCount, u32 faceC
     l.vertexBase = 0;
     l.edgeBase = vertexCount * 3;
     l.faceBase = l.edgeBase + edgeCount;
-    l.elementCount = l.faceBase + faceCount;
+    l.faceIdBase = l.faceBase + faceCount;
+    l.faceIdCount = faceIds ? (faceCount + 3) / 4 : 0;
+    l.elementCount = l.faceIdBase + l.faceIdCount;
     return l;
 }
 
@@ -149,12 +156,19 @@ void PackMeshOverlay(std::span<f32> out, const MeshOverlayGeometry& g,
             r[8 + k] = skinned ? static_cast<f32>(g.boneIndices[v * 4 + k]) : 0.0f;
         }
     }
+    const bool faceIds = layout.faceIdCount != 0 && g.faceIds.size() >= layout.faceCount;
     for (u32 e = 0; e < layout.edgeCount && e < g.edges.size(); ++e) {
         f32* r = &out[(layout.edgeBase + e) * 4];
-        r[0] = static_cast<f32>(g.edges[e].a);
-        r[1] = static_cast<f32>(g.edges[e].b);
-        r[2] = static_cast<f32>(MeshEdgeState(g.edges[e], s));
-        r[3] = 0.0f;
+        const MeshEdge& edge = g.edges[e];
+        r[0] = static_cast<f32>(edge.a);
+        r[1] = static_cast<f32>(edge.b);
+        r[2] = static_cast<f32>(MeshEdgeState(edge, s));
+        // The edge's own state, which the shader ORs into the derived one.
+        u8 own = StateAt(s.edges, e);
+        if (faceIds && edge.faces[0] != kMeshNoFace && edge.faces[1] != kMeshNoFace &&
+            g.faceIds[edge.faces[0]] == g.faceIds[edge.faces[1]])
+            own |= kMeshElementDiagonal;
+        r[3] = static_cast<f32>(own);
     }
     for (u32 f = 0; f < layout.faceCount; ++f) {
         f32* r = &out[(layout.faceBase + f) * 4];
@@ -166,6 +180,13 @@ void PackMeshOverlay(std::span<f32> out, const MeshOverlayGeometry& g,
             r[k] = valid ? static_cast<f32>(g.indices[f * 3 + k]) : 0.0f;
         // A triangle that names a vertex the geoset does not have draws nothing.
         r[3] = static_cast<f32>(valid ? StateAt(s.faces, f) : kMeshElementHidden);
+    }
+    for (u32 q = 0; q < layout.faceIdCount; ++q) {
+        f32* r = &out[(layout.faceIdBase + q) * 4];
+        for (u32 k = 0; k < 4; ++k) {
+            const u32 f = q * 4 + k;
+            r[k] = faceIds && f < layout.faceCount ? static_cast<f32>(g.faceIds[f]) : 0.0f;
+        }
     }
 }
 
@@ -196,7 +217,7 @@ MeshOverlayColors MeshOverlayColorsFor(DebugView view, u32 teamColorRgb, u32 bac
         // colour is scaled down, in linear, until its brightest channel needs a
         // scene value of 1: under the bloom's cutoff, and the same hue.
         const f32 peak = AcesFilmic(hdrExposure);
-        for (f32* colour : {c.face, c.edge, c.vertex, c.selected, c.hovered}) {
+        for (f32* colour : {c.face, c.edge, c.vertex, c.selected, c.hovered, c.diagonal, c.wire}) {
             f32 linear[3];
             f32 brightest = 0.0f;
             for (i32 k = 0; k < 3; ++k) {
@@ -228,14 +249,15 @@ MeshOverlayColors MeshOverlayDisplayColors(DebugView view, u32 teamColorRgb, u32
         Rgb(c.face, teamColorRgb, 1.0f);
     }
     Set(c.vertex, 0.04f, 0.04f, 0.04f, 1.0f);
-    if (view == DebugView::Wireframe) {
-        if (lightBackground)
-            Set(c.edge, 0.08f, 0.08f, 0.10f, 1.0f);
-        else
-            Set(c.edge, 0.85f, 0.87f, 0.90f, 1.0f);
-    } else {
+    if (lightBackground)
+        Set(c.wire, 0.08f, 0.08f, 0.10f, 1.0f);
+    else
+        Set(c.wire, 0.85f, 0.87f, 0.90f, 1.0f);
+    if (view == DebugView::Wireframe)
+        for (i32 k = 0; k < 4; ++k)
+            c.edge[k] = c.wire[k];
+    else
         Set(c.edge, 0.02f, 0.02f, 0.02f, 0.85f);
-    }
     return c;
 }
 

@@ -5,6 +5,7 @@
 #include "documents/playback_controller.h"
 #include "edit/extent_edits.h"
 #include "edit/profile_edits.h"
+#include "export/lod_simplify.h"
 #include "io/wem/wem_export.h"
 #include "io/wem/wem_import.h"
 #include "io/wem/wem_profiles.h"
@@ -71,6 +72,16 @@ std::string EnteredLine(wem::ProfileId profile) {
 bool RestsTheModel(Workspace workspace) {
     return workspace == Workspace::Nodes || workspace == Workspace::Mesh ||
            workspace == Workspace::Skin;
+}
+
+/// What the element levels' map was just made from (§6.1): the numbering and
+/// every mesh's topology counter.
+void StampGeosetElements(DocumentState& state, const edit::EditSession& session) {
+    state.geosetElementsMeshNumbering = session.MeshNumbering();
+    const u32 meshes = static_cast<u32>(session.Document().models[session.ModelIndex()].meshes.size());
+    state.geosetElementsTopology.resize(meshes);
+    for (u32 m = 0; m < meshes; ++m)
+        state.geosetElementsTopology[m] = session.TopologyNumbering(m);
 }
 
 /// The view's hidden geosets, carried from the old actor's numbering to the
@@ -300,6 +311,10 @@ void EditService::SetWorkspace(Workspace workspace) {
     const Workspace previous = state.workspace;
     if (previous == workspace)
         return;
+    // A workspace switch applies an open gesture (§5.4); so does CloseEditor,
+    // which switches to Preview first.
+    if (state.edit)
+        state.edit->Settle();
     LeaveWorkspace(state, previous);
     state.workspace = workspace;
     EnterWorkspace(*doc, workspace);
@@ -353,6 +368,16 @@ void EditService::LeaveWorkspace(DocumentState& state, Workspace workspace) {
                     state.edit->MarkWritten();
             }
         }
+        // The element levels' map is this workspace's (§4.2).
+        if (workspace == Workspace::Mesh && !state.geosetElements.empty()) {
+            state.geosetElements.clear();
+            ++state.geosetElementsSerial;
+        }
+        // So is Preview level: every other workspace draws the document (§8.3).
+        if (workspace == Workspace::Mesh && state.lodPreview != 0 && state.edit) {
+            state.lodPreview = 0;
+            state.edit->RequestRebuild();
+        }
         if (state.restorePlaying)
             playback_.SetPaused(false);
         break;
@@ -381,6 +406,23 @@ void EditService::LeaveWorkspace(DocumentState& state, Workspace workspace) {
     // a rebuild moment all the same.
     if (workspace != Workspace::Preview)
         SyncIfStale();
+}
+
+void EditService::EnsureGeosetElements() {
+    Document* doc = documents_.Active();
+    if (!doc || !doc->state.edit || !doc->state.geosetElements.empty())
+        return;
+    const edit::EditSession& session = *doc->state.edit;
+    doc->state.geosetElements =
+        wem::MdxGeosetElements(session.Document(), session.ModelIndex(), session.DrawnProfile());
+    ++doc->state.geosetElementsSerial;
+    // Of the actor on screen, which is the document's only while it is not
+    // stale; else it is the rebuild's to make.
+    if (session.Stale()) {
+        doc->state.geosetElements.clear();
+        return;
+    }
+    StampGeosetElements(doc->state, session);
 }
 
 void EditService::EnterSkin(DocumentState& state) {
@@ -767,7 +809,49 @@ bool EditService::Apply() {
     Document* doc = documents_.Active();
     if (!doc || !doc->state.edit)
         return false;
+    doc->state.edit->Settle();
     return RebuildActor(*doc);
+}
+
+u32 EditService::LodPreview() const {
+    const Document* doc = documents_.Active();
+    return doc && doc->state.edit ? doc->state.lodPreview : 0;
+}
+
+void EditService::SetLodPreview(u32 level) {
+    Document* doc = documents_.Active();
+    if (!doc || !doc->state.edit || doc->state.lodPreview == level)
+        return;
+    edit::EditSession& session = *doc->state.edit;
+    // The element levels are off while the drawn meshes are not the
+    // document's; an open gesture is applied first, as a level switch does.
+    session.Settle();
+    session.SetLevel(edit::MeshLevel::Mesh);
+    doc->state.lodPreview = std::min<u32>(level, 3);
+    RebuildActor(*doc, /*forced=*/true);
+}
+
+bool EditService::RebuildNow() {
+    Document* doc = documents_.Active();
+    if (!doc || !doc->state.edit)
+        return false;
+    return RebuildActor(*doc, /*forced=*/true);
+}
+
+void EditService::SettleSwitchedAway() {
+    const edit::EditSession* active = Session();
+    const u64 now = active ? active->Serial() : 0;
+    if (now == activeSession_)
+        return;
+    // Applied into the gesture's own session; that document is left with a
+    // rebuild request past the one it was built at, and rebuilds when it is
+    // active again.
+    for (i32 i = 0; i < documents_.Count() && activeSession_ != 0; ++i) {
+        Document* doc = documents_.At(i);
+        if (doc && doc->state.edit && doc->state.edit->Serial() == activeSession_)
+            doc->state.edit->Settle();
+    }
+    activeSession_ = now;
 }
 
 void EditService::SyncIfStale() {
@@ -846,6 +930,7 @@ bool EditService::ActivateProfile(wem::ProfileId profile) {
         status_ = i18n::tr(edit::ProfileRefusalKey(refusal));
         return false;
     }
+    session->Settle();
     session->Commit(edit::ActivateProfile(session->Document(), profile, session->Profile()));
     // Another profile is another file in another render mode: rebuilt now,
     // rather than a quarter-second behind the button.
@@ -859,6 +944,9 @@ bool EditService::RecomputeExtents() {
     edit::EditSession* session = Session();
     if (!session)
         return false;
+    // Its builder measures the meshes: an open gesture is applied first, so
+    // what is measured is what is journalled (plan C45).
+    session->Settle();
     const auto started = std::chrono::steady_clock::now();
     const u32 model = session->ModelIndex();
     const bool changed = session->Commit(edit::RecomputeExtents(session->Document(), model));
@@ -877,13 +965,17 @@ bool EditService::RecomputeExtents() {
 }
 
 void EditService::PrepareExport() {
-    if (!Session())
+    edit::EditSession* session = Session();
+    if (!session)
         return;
+    // A saved file is what the screen shows (§5.4).
+    session->Settle();
     RecomputeExtents();
     SyncIfStale();
 }
 
 void EditService::Tick(f32 dt) {
+    SettleSwitchedAway();
     Document* doc = documents_.Active();
     if (!doc)
         return;
@@ -916,6 +1008,12 @@ void EditService::Tick(f32 dt) {
         RebuildActor(*doc);
         return;
     }
+    // A geometry change's rebuild, at once (§6.4), and one a document left
+    // with when it was switched away from.
+    if (state.edit->RebuildSerial() != state.builtRequest) {
+        RebuildActor(*doc, /*forced=*/true);
+        return;
+    }
     if (!state.edit->Stale()) {
         state.sinceLastEdit = 0.0f;
         return;
@@ -927,7 +1025,7 @@ void EditService::Tick(f32 dt) {
         RebuildActor(*doc);
 }
 
-bool EditService::RebuildActor(Document& doc) {
+bool EditService::RebuildActor(Document& doc, bool forced) {
     DocumentState& state = doc.state;
     edit::EditSession* session = state.edit.get();
     if (!session)
@@ -954,7 +1052,7 @@ bool EditService::RebuildActor(Document& doc) {
     // budget. The one on entry is the cold spawn — first mesh upload, empty
     // texture cache — and judging the incremental path by it would switch
     // auto-rebuild off for every document before a single edit was made.
-    const bool catchingUp = session->Stale();
+    const bool catchingUp = session->Stale() && !forced;
 
     const auto started = std::chrono::steady_clock::now();
     service_.Loader().RequestClearAll();
@@ -976,11 +1074,25 @@ bool EditService::RebuildActor(Document& doc) {
     // Written as ▸ Classic reaches the renderer here and nowhere else: the
     // actor is built from the classic file, so the viewport, every weight view
     // and the live skin all show it (§12.6).
+    // Preview level (§8.3): the copy with the ladder made, as the export
+    // makes it. A ladder that cannot be made says why and draws the document.
+    if (state.lodPreview != 0 && !staged.document.models.empty()) {
+        const u32 version = io::MdxVersionForWemProfile(drawn);
+        const io::MdxLodResult ladder = io::GenerateLodLadder(
+            staged.document, staged.document.models.front().lodExport, MakeLodSimplifier(), version);
+        std::printf("[viewer] Mesh: preview level %u: %s\n", state.lodPreview, ladder.line.c_str());
+        if (ladder.perLevel == 0)
+            state.lodPreview = 0;
+    }
     io::WemMdxOptions mdx;
     mdx.skinAs = SkinAs(state);
     // Before the spawn, so a failed one is not retried every frame by `Tick`.
     state.builtSkinAs = mdx.skinAs;
-    model::Actor* hero = service_.Loader().SpawnWemDocument(staged, drawn, Matrix44f::identity(), mdx);
+    // Every mesh of the buffer, every skin profile of a World of Warcraft
+    // document included: the picture is the buffer (EDIT_MODE §1.1). Its
+    // export still writes the one the dialog names.
+    model::Actor* hero = service_.Loader().SpawnWemDocument(staged, drawn, Matrix44f::identity(), mdx,
+                                                            /*oneSet=*/false);
     if (!hero) {
         std::fprintf(stderr, "[viewer] Edit Mode: rebuild FAILED for %s\n",
                      io::PathToUtf8(state.modelPath).c_str());
@@ -988,6 +1100,7 @@ bool EditService::RebuildActor(Document& doc) {
     }
 
     state.focusActor = hero->handle;
+    hero->lodPin = state.lodPreview != 0 ? static_cast<i32>(state.lodPreview) : -1;
     hero->ignoreNonLooping = playback_.LoopNonLooping();
     hero->SetTeamColor(static_cast<u8>(team & 0xFFu), static_cast<u8>((team >> 8) & 0xFFu),
                        static_cast<u8>((team >> 16) & 0xFFu));
@@ -1035,11 +1148,21 @@ bool EditService::RebuildActor(Document& doc) {
                                     : std::vector<std::vector<u32>>{};
     state.nodeObjectId = skinning ? built.nodeObjectId : std::vector<u32>{};
     state.nodeObjectIdNumbering = session->Numbering();
+    // The element levels' map, for the same reason and only at a level
+    // (EDIT_MODE_MODELLING_DESIGN.md §4.2): the new actor's drawn elements.
+    const bool atLevel = state.workspace == Workspace::Mesh && session->Level() != edit::MeshLevel::Mesh;
+    state.geosetElements = atLevel ? wem::MdxGeosetElements(session->Document(), session->ModelIndex(), drawn)
+                                   : std::vector<wem::DrawnElements>{};
+    ++state.geosetElementsSerial;
+    StampGeosetElements(state, *session);
+    ++state.rebuildSerial;
 
     const auto elapsed = std::chrono::steady_clock::now() - started;
     state.lastRebuildMs =
         std::chrono::duration_cast<std::chrono::duration<f32, std::milli>>(elapsed).count();
     state.sinceLastEdit = 0.0f;
+    // Before the budget check below: a request stands answered either way.
+    state.builtRequest = session->RebuildSerial();
     session->MarkBuilt();
 
     // The budget is measured, not assumed: above it the viewer stops rebuilding

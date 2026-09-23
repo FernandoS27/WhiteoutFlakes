@@ -21,6 +21,7 @@
 #include "whiteout/flakes/util/path_utf8.h"
 
 #include <whiteout/models/mdx/parser.h>
+#include <whiteout/models/wem/converters.h>
 #include <whiteout/textures/texture.h>
 
 #include <algorithm>
@@ -28,6 +29,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <set>
 #include <span>
 #include <string>
@@ -410,5 +412,108 @@ TEST_CASE("Save As writes a held document at the version a FILE is written at",
         CHECK_FALSE(SaveDocumentAsMdx(nullptr, document, wem::ProfileId::Sc2, io::PathToUtf8(out),
                                       mdx::MdlFormat::WarcraftIII, false, ""));
         CHECK_FALSE(fs::exists(out));
+    }
+}
+
+// ---------------------------------------------------------------------------
+// One set crosses (EDIT_MODE_MODELLING_DESIGN.md §8.1). A World of Warcraft
+// skin profile is not a level of detail: the document keeps every one, and a
+// file for another game gets the one asked for, as does a glTF. So does a
+// Diablo III appearance's first geoset array.
+// ---------------------------------------------------------------------------
+
+namespace {
+
+/// The held quad three times over, each copy moved 10 units along x and keyed
+/// as skin profile 0, 1 and 2, so a written geoset says which copy it was.
+wem::Document ThreeProfiles() {
+    wem::Document document = HeldDocument();
+    wem::Model& model = document.models[0];
+    REQUIRE(model.meshes.size() == 1);
+    const wem::Mesh quad = model.meshes[0];
+    model.meshes.clear();
+    for (u32 s = 0; s < 3; ++s) {
+        wem::Mesh copy = quad;
+        for (Vector3f& p :
+             copy.attributes.get<Vector3f>(wem::geom::names::kPosition, wem::geom::Domain::Vertex))
+            p.x += 10.0f * static_cast<f32>(s);
+        for (wem::MeshSection& section : copy.sections)
+            section.native.set("m2SkinProfile", s);
+        copy.recomputeBounds();
+        model.meshes.push_back(std::move(copy));
+    }
+    return document;
+}
+
+f32 LowestX(const mdx::Geoset& geoset) {
+    f32 lowest = 1e30f;
+    for (const Vector3f& p : geoset.vertexPositions)
+        lowest = std::min(lowest, p.x);
+    return lowest;
+}
+
+} // namespace
+
+TEST_CASE("one skin profile crosses into Warcraft III and glTF", "[convert][export][lod]") {
+    TempDir temp;
+    io::MdxModelAdapter adapter(QuadModel());
+    const wem::Document document = ThreeProfiles();
+
+    SECTION("the export writes the profile asked for, and says the rest stayed") {
+        MdxExportRequest request;
+        request.subject = {&adapter, nullptr, temp.path / "profiles.mdx", "profiles", &document};
+        request.options.skinProfile = 1;
+        request.options.textures = false;
+        const MdxExportReport report = ExportModelAsMdx(request);
+        INFO(report.error);
+        REQUIRE(report.ok);
+        CHECK(report.diagnostics.countOf(wem::DiagCode::SkinProfileNotCarried) >= 1u);
+        mdx::Parser parser;
+        const mdx::Model back = parser.parse(io::PathToUtf8(temp.path / "profiles.mdx"));
+        REQUIRE(back.geosets.size() == 1);
+        CHECK(LowestX(back.geosets[0]) > 5.0f);
+        CHECK(LowestX(back.geosets[0]) < 15.0f);
+    }
+    SECTION("Save As does the same") {
+        const fs::path out = temp.path / "saved.mdx";
+        REQUIRE(SaveDocumentAsMdx(nullptr, document, wem::ProfileId::Wc3Reforged,
+                                  io::PathToUtf8(out), mdx::MdlFormat::WarcraftIII, false, "", 2));
+        mdx::Parser parser;
+        const mdx::Model back = parser.parse(io::PathToUtf8(out));
+        REQUIRE(back.geosets.size() == 1);
+        CHECK(LowestX(back.geosets[0]) > 15.0f);
+    }
+    SECTION("a glTF holds one profile") {
+        GltfExportRequest request;
+        request.subject = {&adapter, nullptr, temp.path / "profiles.glb", "profiles", &document};
+        request.options.textures = false;
+        const GltfExportReport report = ExportModelAsGltf(request);
+        INFO(report.error);
+        REQUIRE(report.ok);
+        CHECK(report.diagnostics.countOf(wem::DiagCode::SkinProfileNotCarried) >= 1u);
+        const wem::GltfConverter converter;
+        std::ifstream in(temp.path / "profiles.glb", std::ios::binary);
+        const std::vector<u8> bytes((std::istreambuf_iterator<char>(in)),
+                                    std::istreambuf_iterator<char>());
+        const wem::Result<wem::Document> reread =
+            converter.importFromBytes(std::span<const u8>(bytes.data(), bytes.size()));
+        REQUIRE(reread.ok());
+        CHECK(reread->models[0].meshes.size() == 1);
+    }
+    SECTION("a Diablo III appearance's second array stays behind") {
+        wem::Document appearance = HeldDocument();
+        wem::Mesh second = appearance.models[0].meshes[0];
+        for (wem::MeshSection& section : second.sections)
+            section.native.set("d3GeoSet", 1);
+        appearance.models[0].meshes.push_back(std::move(second));
+        MdxExportRequest request;
+        request.subject = {&adapter, nullptr, temp.path / "appearance.mdx", "appearance",
+                           &appearance};
+        request.options.textures = false;
+        const MdxExportReport report = ExportModelAsMdx(request);
+        INFO(report.error);
+        REQUIRE(report.ok);
+        mdx::Parser parser;
+        CHECK(parser.parse(io::PathToUtf8(temp.path / "appearance.mdx")).geosets.size() == 1);
     }
 }

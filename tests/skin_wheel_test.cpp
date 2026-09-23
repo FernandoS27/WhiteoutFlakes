@@ -57,8 +57,8 @@ edit::SkinWheelState Bare() {
     return {};
 }
 
-/// Everything on: a primary, a selection, a clipboard, LODs, sets, a problem
-/// that fired, bones under the pointer and bones the selection carries.
+/// Everything on: a primary, a selection, a clipboard, sets, a problem that
+/// fired, bones under the pointer and bones the selection carries.
 edit::SkinWheelState Full() {
     edit::SkinWheelState s;
     s.selection = true;
@@ -66,7 +66,6 @@ edit::SkinWheelState Full() {
     s.primaryName = "Arm";
     s.anyHidden = true;
     s.clipboard = true;
-    s.lods = true;
     s.softenPartner = true;
     s.sets = {"left arm", "belt"};
     s.problems.assign(edit::kSkinProblemKinds, 0);

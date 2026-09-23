@@ -1,0 +1,1470 @@
+#include "edit/element_edits.h"
+
+#include <whiteout/models/wem/geometry/primitives.h>
+#include <whiteout/models/wem/skinning/mirror.h>
+
+#include "edit/element_selection.h"
+
+#include <whiteout/models/wem/geometry/attributes.h>
+#include <whiteout/models/wem/geometry/ops.h>
+#include <whiteout/models/wem/geometry/topology.h>
+#include <whiteout/models/wem/reflect_bytes.h>
+#include <whiteout/models/wem/skinning/points.h>
+
+#include <algorithm>
+#include <cmath>
+#include <utility>
+
+namespace whiteout::flakes::edit {
+
+namespace {
+
+namespace geom = ::whiteout::models::wem::geom;
+namespace skinning = ::whiteout::models::wem::skinning;
+
+constexpr f32 kDegrees = 3.14159265358979f / 180.0f;
+
+wem::Model& ModelOf(EditSession& session) {
+    return session.Document().models[session.ModelIndex()];
+}
+
+std::vector<u32> SortedUnique(std::vector<u32> list) {
+    std::sort(list.begin(), list.end());
+    list.erase(std::unique(list.begin(), list.end()), list.end());
+    return list;
+}
+
+/// Every vertex of @p mesh's selection at @p level, whole points: what a move
+/// takes and a weld merges.
+std::vector<u32> VerticesOf(const ElementScope& scope, u32 mesh, MeshLevel level) {
+    const PreparedMesh* view = scope.views.Of(mesh);
+    const ElementSelection* picks = scope.session.ElementPicks().Find(mesh);
+    if (!view || !picks)
+        return {};
+    if (level == MeshLevel::Vertex)
+        return picks->vertices.Items();
+    ElementSelection copy = *picks;
+    ConvertElementSelection(copy, level, MeshLevel::Vertex, false, view->View(ModelOf(scope.session), mesh),
+                            view->points);
+    return copy.vertices.Items();
+}
+
+/// Every live face touching @p vertices.
+std::vector<u32> FacesAround(const wem::Mesh& mesh, const std::vector<u32>& vertices) {
+    std::vector<u32> faces;
+    if (!mesh.hasConnectivity())
+        return faces;
+    const geom::Topology& topology = mesh.topology();
+    for (const u32 v : vertices) {
+        if (v >= topology.vertexCount() || topology.isDeleted(geom::VertexId(v)))
+            continue;
+        for (const geom::FaceId f : topology.vf(geom::VertexId(v)))
+            if (f.valid() && !topology.isDeleted(f))
+                faces.push_back(f.value());
+    }
+    return SortedUnique(std::move(faces));
+}
+
+/// Every mesh of @p written back as it was: a refused command writes nothing.
+void Restore(EditSession& session, const std::vector<MeshGeometryEdit::Change>& written) {
+    wem::Model& model = ModelOf(session);
+    for (const MeshGeometryEdit::Change& change : written)
+        if (change.before && change.mesh < model.meshes.size())
+            model.meshes[change.mesh] = *change.before;
+}
+
+/// A command's meshes captured and each one's view written on its first edit,
+/// or nothing written and the refusal.
+ToolRefusal CaptureAndWrite(const ElementScope& scope, const std::vector<u32>& meshes,
+                            std::vector<MeshGeometryEdit::Change>& written) {
+    for (const u32 m : meshes) {
+        std::shared_ptr<const wem::Mesh> before = scope.session.CaptureMesh(m);
+        const ToolRefusal refusal = WriteView(scope, m);
+        if (refusal.Refused()) {
+            Restore(scope.session, written);
+            written.clear();
+            return refusal;
+        }
+        written.push_back({m, std::move(before), nullptr});
+        ModelOf(scope.session).meshes[m].ensureConnectivity();
+    }
+    return {};
+}
+
+/// A press, journalled at once: the gesture opened and applied in one step,
+/// so it is one entry with the same finish as a preview's Apply.
+void Press(EditSession& session, LiveGesture gesture) {
+    gesture.creaseAngle = session.ElementToolState().creaseAngle * kDegrees;
+    session.BeginLive(std::move(gesture), /*reshaped=*/true);
+    session.ApplyLive();
+}
+
+
+template <class T>
+T ReadAt(std::span<const T> perCorner, std::span<const T> perVertex, geom::HalfedgeId h, u32 v, T fallback) {
+    if (h.valid() && h.value() < perCorner.size())
+        return perCorner[h.value()];
+    if (v < perVertex.size())
+        return perVertex[v];
+    return fallback;
+}
+
+} // namespace
+
+// ---- Refusals ------------------------------------------------------------------
+
+const char* RefusalKey(wem::geom::ModelRefusal refusal) {
+    using R = wem::geom::ModelRefusal;
+    switch (refusal) {
+    case R::None:
+        return nullptr;
+    case R::EmptySelection:
+        return "edit.mesh.refused.empty_selection";
+    case R::DifferentMeshes:
+        return "edit.mesh.refused.different_meshes";
+    case R::WouldPinch:
+        return "edit.mesh.refused.would_pinch";
+    case R::CrackNeedsWeld:
+        return "edit.mesh.refused.crack_needs_weld";
+    case R::NotAdjacent:
+        return "edit.mesh.refused.not_adjacent";
+    case R::BorderEdgeRemove:
+        return "edit.mesh.refused.border_edge_remove";
+    case R::BorderEdgeChamfer:
+        return "edit.mesh.refused.border_edge_chamfer";
+    case R::WouldRepeatVertex:
+        return "edit.mesh.refused.would_repeat_vertex";
+    case R::WouldDuplicateFace:
+        return "edit.mesh.refused.would_duplicate_face";
+    case R::WouldFold:
+        return "edit.mesh.refused.would_fold";
+    case R::CollapseIllegal:
+        return "edit.mesh.refused.collapse_illegal";
+    case R::TargetCollapseIllegal:
+        return "edit.mesh.refused.target_collapse_illegal";
+    case R::AllFaces:
+        return "edit.mesh.refused.all_faces";
+    case R::ZeroAmount:
+        return "edit.mesh.refused.zero_amount";
+    case R::ConcaveTurn:
+        return "edit.mesh.refused.concave_turn";
+    case R::DiagonalOutside:
+        return "edit.mesh.refused.diagonal_outside";
+    case R::AdjacentCorners:
+        return "edit.mesh.refused.adjacent_corners";
+    case R::NotOneFace:
+        return "edit.mesh.refused.not_one_face";
+    case R::DiagonalExists:
+        return "edit.mesh.refused.diagonal_exists";
+    case R::CapTooShort:
+        return "edit.mesh.refused.cap_too_short";
+    case R::CrossesSection:
+        return "edit.mesh.refused.crosses_section";
+    case R::DissolveVertexIllegal:
+        return "edit.mesh.refused.dissolve_vertex_illegal";
+    case R::NothingToSlice:
+        return "edit.mesh.refused.nothing_to_slice";
+    case R::NoSourceSide:
+        return "edit.mesh.refused.no_source_side";
+    case R::WindingDisagrees:
+        return "edit.mesh.refused.winding_disagrees";
+    case R::LoopCountsDiffer:
+        return "edit.mesh.refused.loop_counts_differ";
+    case R::SameLoop:
+        return "edit.mesh.refused.same_loop";
+    case R::NotBuiltYet:
+        return "edit.mesh.refused.not_built_yet";
+    }
+    return nullptr;
+}
+
+const char* RefusalKey(const ToolRefusal& refusal) {
+    if (refusal.viewer == ViewerRefusal::MeshChanged)
+        return "edit.mesh.refused.mesh_changed";
+    return RefusalKey(refusal.model);
+}
+
+// ---- The meshes a command runs on -------------------------------------------------
+
+std::vector<u32> SelectedMeshes(const ElementScope& scope, MeshLevel level) {
+    std::vector<u32> meshes;
+    if (level == MeshLevel::Mesh)
+        return meshes;
+    const ElementSelections& picks = scope.session.ElementPicks();
+    for (u32 m = 0; m < scope.offered.size(); ++m) {
+        const ElementSelection* selection = picks.Find(m);
+        if (scope.offered[m] && scope.views.Of(m) && selection && !selection->At(level).Empty())
+            meshes.push_back(m);
+    }
+    return meshes;
+}
+
+std::vector<u32> TopologyMeshes(const ElementScope& scope, MeshLevel level) {
+    if (level != MeshLevel::Mesh)
+        return SelectedMeshes(scope, level == MeshLevel::Polygon ? level : MeshLevel::Polygon);
+    std::vector<u32> meshes;
+    for (u32 m = 0; m < scope.offered.size(); ++m)
+        if (scope.offered[m] && scope.views.Of(m))
+            meshes.push_back(m);
+    return meshes;
+}
+
+ToolRefusal WriteView(const ElementScope& scope, u32 mesh) {
+    wem::Model& model = ModelOf(scope.session);
+    if (mesh >= model.meshes.size())
+        return {.model = wem::geom::ModelRefusal::EmptySelection};
+    wem::Mesh& document = model.meshes[mesh];
+    if (geom::IsModelled(document))
+        return {};
+    const PreparedMesh* view = scope.views.Of(mesh);
+    if (!view || !view->copy)
+        return {.viewer = ViewerRefusal::MeshChanged};
+    // The prepare is deterministic, so the document mesh prepared now is the
+    // view exactly, unless a key this design missed let the two part (§4.2).
+    wem::Mesh prepared = document;
+    geom::PrepareForModelling(prepared);
+    if (!wem::SameReflected(prepared, *view->copy))
+        return {.viewer = ViewerRefusal::MeshChanged};
+    document = std::move(prepared);
+    return {};
+}
+
+// ---- Move ------------------------------------------------------------------------
+
+SelectionFrame FrameOfSelection(const ElementScope& scope, MeshLevel level, bool local) {
+    SelectionFrame frame;
+    Vector3f sum{0, 0, 0};
+    Vector3f normal{0, 0, 0};
+    Vector3f longest{0, 0, 0};
+    f32 longestLength = 0.0f;
+    u32 points = 0;
+    for (const u32 m : SelectedMeshes(scope, level)) {
+        const PreparedMesh& view = *scope.views.Of(m);
+        const wem::Mesh& mesh = view.View(ModelOf(scope.session), m);
+        const std::vector<u32> vertices = VerticesOf(scope, m, level);
+        const std::vector<Vector3f>& at = view.cast.positions;
+        // One sample per point, so a crease's twins do not count twice.
+        std::vector<u32> seen;
+        for (const u32 v : vertices) {
+            const u32 p = view.points.pointOfVertex(v);
+            if (v >= at.size() || std::find(seen.begin(), seen.end(), p) != seen.end())
+                continue;
+            seen.push_back(p);
+            sum = sum + at[v];
+            ++points;
+        }
+        if (!local || !mesh.hasConnectivity())
+            continue;
+        const geom::Topology& topology = mesh.topology();
+        for (const u32 f : FacesAround(mesh, vertices)) {
+            // The face's Newell normal, area-weighted.
+            Vector3f n{0, 0, 0};
+            for (const geom::HalfedgeId h : topology.fh(geom::FaceId(f))) {
+                const Vector3f& a = at[topology.from(h).value()];
+                const Vector3f& b = at[topology.to(h).value()];
+                n = n + Vector3f{(a.y - b.y) * (a.z + b.z), (a.z - b.z) * (a.x + b.x), (a.x - b.x) * (a.y + b.y)};
+            }
+            normal = normal + n;
+        }
+        for (u32 e = 0; e < topology.edgeCount(); ++e) {
+            const geom::HalfedgeId h = geom::Topology::halfedge(geom::EdgeId(e), 0);
+            if (topology.isDeleted(geom::EdgeId(e)))
+                continue;
+            const u32 a = topology.from(h).value(), b = topology.to(h).value();
+            if (!std::binary_search(vertices.begin(), vertices.end(), a) ||
+                !std::binary_search(vertices.begin(), vertices.end(), b))
+                continue;
+            const Vector3f d = at[b] - at[a];
+            if (d.length() > longestLength) {
+                longestLength = d.length();
+                longest = d;
+            }
+        }
+    }
+    if (points == 0)
+        return frame;
+    frame.any = true;
+    frame.origin = sum * (1.0f / static_cast<f32>(points));
+    if (!local || !(normal.length() > 1e-12f))
+        return frame;
+    const Vector3f z = normal.normalized();
+    Vector3f x = longestLength > 0.0f ? longest : Vector3f{1, 0, 0};
+    x = x - z * x.dot(z);
+    if (!(x.length() > 1e-6f)) {
+        x = Vector3f{0, 1, 0} - z * z.y;
+        if (!(x.length() > 1e-6f))
+            return frame;
+    }
+    x = x.normalized();
+    frame.axis[0] = x;
+    frame.axis[1] = cross(z, x);
+    frame.axis[2] = z;
+    return frame;
+}
+
+ToolRefusal BeginMove(const ElementScope& scope, MeshLevel level, MoveDrag& drag, u32 primaryMesh,
+                      u32 primaryVertex) {
+    EditSession& session = scope.session;
+    session.Settle();
+    drag = {};
+    const std::vector<u32> meshes = SelectedMeshes(scope, level);
+    if (meshes.empty())
+        return {.model = wem::geom::ModelRefusal::EmptySelection};
+    // The points, in each view's numbering, read before anything is written:
+    // a first edit's write is that numbering (§4.2).
+    std::vector<std::vector<u32>> vertices;
+    for (const u32 m : meshes)
+        vertices.push_back(VerticesOf(scope, m, level));
+    LiveGesture gesture;
+    gesture.tool = LiveTool::Move;
+    gesture.level = level;
+    gesture.selectionBefore = session.ElementPicks();
+    gesture.renumbers = false;
+    gesture.planSelects = false;
+    const ToolRefusal refusal = CaptureAndWrite(scope, meshes, gesture.captured);
+    if (refusal.Refused())
+        return refusal;
+    wem::Model& model = ModelOf(session);
+    for (usize i = 0; i < meshes.size(); ++i) {
+        const wem::Mesh& mesh = model.meshes[meshes[i]];
+        const std::span<const Vector3f> positions =
+            mesh.attributes.get<const Vector3f>(geom::names::kPosition, geom::Domain::Vertex);
+        MoveDrag::Part part;
+        part.mesh = meshes[i];
+        for (const u32 v : vertices[i]) {
+            if (v >= positions.size())
+                continue;
+            part.vertices.push_back(v);
+            part.base.push_back(positions[v]);
+        }
+        part.faces = FacesAround(mesh, part.vertices);
+        // A move renumbers nothing; its finish keeps the rows of the faces it
+        // bent valid (§5.3).
+        wem::geom::ModelPlan plan;
+        plan.renumbers = false;
+        plan.changedFaces = part.faces;
+        gesture.plans.push_back(std::move(plan));
+        drag.parts.push_back(std::move(part));
+    }
+    // Snap's primary: the one asked for, else the first point moved.
+    for (const MoveDrag::Part& part : drag.parts) {
+        const auto at = std::find(part.vertices.begin(), part.vertices.end(), primaryVertex);
+        if (part.mesh == primaryMesh && at != part.vertices.end()) {
+            drag.primaryMesh = part.mesh;
+            drag.primaryVertex = primaryVertex;
+            drag.primaryBase = part.base[static_cast<usize>(at - part.vertices.begin())];
+        }
+    }
+    if (drag.primaryMesh == wem::kInvalidIndex && !drag.parts.empty() && !drag.parts.front().vertices.empty()) {
+        drag.primaryMesh = drag.parts.front().mesh;
+        drag.primaryVertex = drag.parts.front().vertices.front();
+        drag.primaryBase = drag.parts.front().base.front();
+    }
+    session.BeginLive(std::move(gesture), /*reshaped=*/false);
+    return {};
+}
+
+void MoveTo(EditSession& session, MoveDrag& drag, const Matrix44f& delta, const std::optional<Vector3f>& snapTo,
+            bool reshade) {
+    wem::Model& model = ModelOf(session);
+    drag.snapped = snapTo.has_value();
+    for (const MoveDrag::Part& part : drag.parts) {
+        if (part.mesh >= model.meshes.size())
+            continue;
+        wem::Mesh& mesh = model.meshes[part.mesh];
+        const std::span<Vector3f> positions = mesh.attributes.get<Vector3f>(geom::names::kPosition, geom::Domain::Vertex);
+        for (usize i = 0; i < part.vertices.size(); ++i) {
+            if (part.vertices[i] >= positions.size())
+                continue;
+            // The primary lands exactly: its point's members share its base,
+            // since the prepare snapped a point to one position (§2.2).
+            const bool primary = snapTo && part.mesh == drag.primaryMesh && part.base[i] == drag.primaryBase;
+            positions[part.vertices[i]] = primary ? *snapTo : ::whiteout::transform_point(part.base[i], delta);
+        }
+        if (reshade && mesh.hasConnectivity()) {
+            std::vector<geom::FaceId> faces;
+            faces.reserve(part.faces.size());
+            for (const u32 f : part.faces)
+                faces.push_back(geom::FaceId(f));
+            geom::RecomputeNormals(mesh, faces, geom::ShadingAngle(mesh));
+            if (mesh.attributes.has(geom::names::kTangent, geom::Domain::Halfedge))
+                geom::RecomputeTangents(mesh, faces, 0);
+        }
+        session.NoteLiveWrite(part.mesh);
+    }
+}
+
+ToolRefusal EndMove(const ElementScope& scope, MoveDrag& drag, bool weld) {
+    EditSession& session = scope.session;
+    LiveGesture* gesture = session.LiveToChange();
+    if (!gesture || gesture->tool != LiveTool::Move)
+        return {};
+    ToolRefusal refusal;
+    if (weld) {
+        wem::Model& model = ModelOf(session);
+        for (usize i = 0; i < drag.parts.size() && i < gesture->plans.size(); ++i) {
+            const MoveDrag::Part& part = drag.parts[i];
+            wem::Mesh& mesh = model.meshes[part.mesh];
+            if (!mesh.hasConnectivity() && !mesh.ensureConnectivity().ok())
+                continue;
+            // Onto every point the drag did not move; one to one, within the
+            // mesh's own coincidence (U5), so a crease the prepare kept apart
+            // inside the selection survives the drag.
+            geom::ElementSet sources;
+            sources.vertices = SortedUnique(part.vertices);
+            geom::ElementSet targets;
+            for (u32 v = 0; v < mesh.vertexCount(); ++v)
+                if (!std::binary_search(sources.vertices.begin(), sources.vertices.end(), v))
+                    targets.vertices.push_back(v);
+            const skinning::PointTable points = skinning::BuildPointTable(mesh);
+            wem::geom::ModelPlan plan =
+                geom::PlanWeld(mesh, points, sources, targets, geom::CoincidenceTolerance(mesh));
+            if (plan.refused()) {
+                refusal.model = plan.refusal;
+                continue;
+            }
+            if (plan.changed == 0)
+                continue;
+            // The move's bent faces keep valid rows too.
+            plan.changedFaces.insert(plan.changedFaces.end(), gesture->plans[i].changedFaces.begin(),
+                                     gesture->plans[i].changedFaces.end());
+            plan.changedFaces = SortedUnique(std::move(plan.changedFaces));
+            gesture->plans[i] = std::move(plan);
+            gesture->renumbers = true;
+            gesture->planSelects = true;
+        }
+    }
+    session.ApplyLive();
+    drag = {};
+    return refusal;
+}
+
+// ---- Presses ---------------------------------------------------------------------
+
+ToolRefusal RunWeld(const ElementScope& scope, MeshLevel level, f32 threshold) {
+    EditSession& session = scope.session;
+    session.Settle();
+    const std::vector<u32> meshes = SelectedMeshes(scope, level);
+    if (meshes.empty())
+        return {.model = wem::geom::ModelRefusal::EmptySelection};
+    std::vector<std::vector<u32>> vertices;
+    for (const u32 m : meshes)
+        vertices.push_back(VerticesOf(scope, m, level));
+    LiveGesture gesture;
+    gesture.level = level;
+    gesture.selectionBefore = session.ElementPicks();
+    const ToolRefusal refusal = CaptureAndWrite(scope, meshes, gesture.captured);
+    if (refusal.Refused())
+        return refusal;
+    wem::Model& model = ModelOf(session);
+    for (usize i = 0; i < meshes.size(); ++i) {
+        wem::Mesh& mesh = model.meshes[meshes[i]];
+        const skinning::PointTable points = skinning::BuildPointTable(mesh);
+        geom::ElementSet selection;
+        selection.vertices = vertices[i];
+        const f32 reach = threshold > 0.0f ? threshold : geom::DefaultWeldThreshold(mesh);
+        wem::geom::ModelPlan plan = geom::PlanWeld(mesh, points, selection, reach);
+        if (plan.refused()) {
+            Restore(session, gesture.captured);
+            return {.model = plan.refusal};
+        }
+        gesture.plans.push_back(std::move(plan));
+    }
+    Press(session, std::move(gesture));
+    return {};
+}
+
+ToolRefusal RunTargetWeld(const ElementScope& scope, MeshLevel level, u32 mesh, u32 source, u32 target) {
+    EditSession& session = scope.session;
+    session.Settle();
+    const PreparedMesh* view = scope.views.Of(mesh);
+    if (!view || (level != MeshLevel::Vertex && level != MeshLevel::Border))
+        return {.model = wem::geom::ModelRefusal::EmptySelection};
+    // The clicks name points (Vertex) or edges (Border) of the view.
+    u32 from = source, onto = target;
+    if (level == MeshLevel::Vertex) {
+        if (source >= view->points.pointCount || target >= view->points.pointCount)
+            return {.model = wem::geom::ModelRefusal::EmptySelection};
+        from = view->points.membersOf(source).front();
+        onto = view->points.membersOf(target).front();
+    }
+    LiveGesture gesture;
+    gesture.level = level;
+    gesture.selectionBefore = session.ElementPicks();
+    const ToolRefusal refusal = CaptureAndWrite(scope, {mesh}, gesture.captured);
+    if (refusal.Refused())
+        return refusal;
+    wem::Mesh& document = ModelOf(session).meshes[mesh];
+    const skinning::PointTable points = skinning::BuildPointTable(document);
+    wem::geom::ModelPlan plan =
+        level == MeshLevel::Vertex
+            ? geom::PlanTargetWeld(document, points, geom::VertexId(from), geom::VertexId(onto))
+            : geom::PlanTargetWeldEdges(document, points, geom::EdgeId(from), geom::EdgeId(onto));
+    if (plan.refused()) {
+        Restore(session, gesture.captured);
+        return {.model = plan.refusal};
+    }
+    gesture.plans.push_back(std::move(plan));
+    Press(session, std::move(gesture));
+    return {};
+}
+
+// ---- To Quads ----------------------------------------------------------------------
+
+wem::geom::JoinTrianglesParams JoinParamsOf(const ElementTools& tools) {
+    wem::geom::JoinTrianglesParams params;
+    params.faceAngle = tools.joinFaceAngle * kDegrees;
+    params.shapeAngle = tools.joinShapeAngle * kDegrees;
+    params.delimitFlagged = tools.joinFlagged;
+    return params;
+}
+
+namespace {
+
+/// The faces a Topology tool runs over in @p mesh: at the Mesh level all of
+/// @p view's, else the selected polygons.
+geom::ElementSet JoinFaces(const ElementSelections& picks, u32 mesh, MeshLevel level, const wem::Mesh& view) {
+    geom::ElementSet faces;
+    if (level == MeshLevel::Mesh) {
+        if (!view.hasConnectivity())
+            return faces;
+        const geom::Topology& topology = view.topology();
+        for (u32 f = 0; f < topology.faceCount(); ++f)
+            if (!topology.isDeleted(geom::FaceId(f)))
+                faces.faces.push_back(f);
+        return faces;
+    }
+    if (const ElementSelection* selection = picks.Find(mesh))
+        faces.faces = selection->polygons.Items();
+    return faces;
+}
+
+u32 TrianglesAmong(const wem::Mesh& mesh, const std::vector<u32>& faces) {
+    u32 triangles = 0;
+    const geom::Topology& topology = mesh.topology();
+    for (const u32 f : faces)
+        if (f < topology.faceCount() && !topology.isDeleted(geom::FaceId(f)) &&
+            topology.valence(geom::FaceId(f)) == 3)
+            ++triangles;
+    return triangles;
+}
+
+/// @p mesh joined over @p faces and finished, or the refusal; the level's
+/// selection of it becomes the joined faces.
+ToolRefusal JoinOne(EditSession& session, u32 mesh, wem::Mesh& document, const geom::ElementSet& faces,
+                    const wem::geom::JoinTrianglesParams& params, wem::geom::ModelPlan& plan) {
+    if (!document.hasConnectivity() && !document.ensureConnectivity().ok())
+        return {.model = wem::geom::ModelRefusal::NotBuiltYet};
+    const skinning::PointTable points = skinning::BuildPointTable(document);
+    plan = geom::PlanJoinTriangles(document, points, faces, params);
+    if (plan.refused())
+        return {.model = plan.refusal};
+    // Finished now: the preview shows the final mesh (`LiveGesture::finished`).
+    geom::FinishTool(document, plan);
+    ElementSelection& selection = session.ElementPicksToChange().Of(mesh);
+    selection.Clear();
+    selection.polygons.SetAll(SortedUnique(plan.selection.faces));
+    return {};
+}
+
+} // namespace
+
+JoinCount CountToQuads(const ElementScope& scope, MeshLevel level, const wem::geom::JoinTrianglesParams& params) {
+    JoinCount count;
+    const wem::Model& model = ModelOf(scope.session);
+    for (const u32 m : TopologyMeshes(scope, level)) {
+        const PreparedMesh& view = *scope.views.Of(m);
+        wem::Mesh copy = view.View(model, m);
+        if (!copy.hasConnectivity() && !copy.ensureConnectivity().ok())
+            continue;
+        const geom::ElementSet faces = JoinFaces(scope.session.ElementPicks(), m, level, copy);
+        count.of += TrianglesAmong(copy, faces.faces);
+        const wem::geom::ModelPlan plan = geom::PlanJoinTriangles(copy, view.points, faces, params);
+        if (!plan.refused())
+            count.joined += plan.changed * 2; // two triangles per quad
+    }
+    return count;
+}
+
+ToolRefusal BeginToQuads(const ElementScope& scope, MeshLevel level, const wem::geom::JoinTrianglesParams& params) {
+    EditSession& session = scope.session;
+    wem::Model& model = ModelOf(session);
+    // A parameter moved under an open join: re-planned from the captured
+    // meshes and the selection it started from, and rebuilt once (§5.4).
+    if (LiveGesture* open = session.LiveToChange(); open && open->tool == LiveTool::ToQuads) {
+        for (usize i = 0; i < open->captured.size(); ++i) {
+            const u32 m = open->captured[i].mesh;
+            wem::Mesh& document = model.meshes[m];
+            document = *open->captured[i].before;
+            if (!geom::IsModelled(document))
+                geom::PrepareForModelling(document);
+            document.ensureConnectivity();
+            const ToolRefusal refusal = JoinOne(session, m, document,
+                                                JoinFaces(open->selectionBefore, m, open->level, document), params,
+                                                open->plans[i]);
+            if (refusal.Refused()) {
+                session.CancelLive();
+                return refusal;
+            }
+            session.NoteLiveReshape(m);
+        }
+        return {};
+    }
+    session.Settle();
+    if (level != MeshLevel::Polygon && level != MeshLevel::Mesh)
+        return {.model = wem::geom::ModelRefusal::EmptySelection};
+    const std::vector<u32> meshes = TopologyMeshes(scope, level);
+    if (meshes.empty())
+        return {.model = wem::geom::ModelRefusal::EmptySelection};
+    LiveGesture gesture;
+    gesture.tool = LiveTool::ToQuads;
+    gesture.level = level;
+    gesture.selectionBefore = session.ElementPicks();
+    gesture.finished = true;
+    gesture.planSelects = false; // the joined faces are selected already
+    const ToolRefusal written = CaptureAndWrite(scope, meshes, gesture.captured);
+    if (written.Refused())
+        return written;
+    for (const MeshGeometryEdit::Change& change : gesture.captured) {
+        wem::geom::ModelPlan plan;
+        wem::Mesh& document = model.meshes[change.mesh];
+        const ToolRefusal refusal = JoinOne(session, change.mesh, document,
+                                            JoinFaces(gesture.selectionBefore, change.mesh, level, document), params,
+                                            plan);
+        if (refusal.Refused()) {
+            Restore(session, gesture.captured);
+            session.ElementPicksToChange() = gesture.selectionBefore;
+            return refusal;
+        }
+        gesture.plans.push_back(std::move(plan));
+    }
+    session.BeginLive(std::move(gesture), /*reshaped=*/true);
+    return {};
+}
+
+// ---- Extrude, Border Extrude and Inset --------------------------------------------------
+
+namespace {
+
+/// The level's own selection of @p mesh, as the library's set.
+geom::ElementSet SelectionSetOf(const ElementSelections& picks, u32 mesh, MeshLevel level) {
+    geom::ElementSet out;
+    const ElementSelection* selection = picks.Find(mesh);
+    if (!selection)
+        return out;
+    if (level == MeshLevel::Vertex)
+        out.vertices = selection->vertices.Items();
+    else if (level == MeshLevel::Polygon)
+        out.faces = selection->polygons.Items();
+    else
+        out.edges = selection->At(level).Items();
+    return out;
+}
+
+/// A tool with an amount, opened as a preview over the meshes with a selection
+/// at @p level (§5.4 step 1), or re-planned when one of the same tool is
+/// already open (step 3). A refusal writes nothing and cancels neither.
+template <class Plan>
+ToolRefusal OpenAmountTool(const ElementScope& scope, MeshLevel level, LiveTool tool, Plan&& plan) {
+    EditSession& session = scope.session;
+    wem::Model& model = ModelOf(session);
+    if (LiveGesture* open = session.LiveToChange(); open && open->tool == tool) {
+        const f32 amount = open->amount;
+        for (usize i = 0; i < open->captured.size(); ++i) {
+            const u32 mesh = open->captured[i].mesh;
+            wem::Mesh& document = model.meshes[mesh];
+            document = *open->captured[i].before;
+            if (!geom::IsModelled(document))
+                geom::PrepareForModelling(document);
+            document.ensureConnectivity();
+            wem::geom::ModelPlan made = plan(document, mesh, open->selectionBefore);
+            if (made.refused()) {
+                session.CancelLive();
+                return {.model = made.refusal};
+            }
+            open->plans[i] = std::move(made);
+            session.NoteLiveReshape(mesh);
+        }
+        SetLiveAmount(session, amount);
+        return {};
+    }
+    session.Settle();
+    const std::vector<u32> meshes = SelectedMeshes(scope, level);
+    if (meshes.empty())
+        return {.model = wem::geom::ModelRefusal::EmptySelection};
+    LiveGesture gesture;
+    gesture.tool = tool;
+    gesture.level = level;
+    gesture.selectionBefore = session.ElementPicks();
+    const ToolRefusal written = CaptureAndWrite(scope, meshes, gesture.captured);
+    if (written.Refused())
+        return written;
+    for (const MeshGeometryEdit::Change& change : gesture.captured) {
+        wem::Mesh& document = model.meshes[change.mesh];
+        wem::geom::ModelPlan made = plan(document, change.mesh, gesture.selectionBefore);
+        if (made.refused()) {
+            Restore(session, gesture.captured);
+            session.ElementPicksToChange() = gesture.selectionBefore;
+            return {.model = made.refusal};
+        }
+        gesture.plans.push_back(std::move(made));
+    }
+    session.BeginLive(std::move(gesture), /*reshaped=*/true);
+    return {};
+}
+
+} // namespace
+
+wem::geom::ExtrudeType ExtrudeTypeOf(const ElementTools& tools) {
+    return tools.extrudeType == ExtrudeKind::LocalNormal ? wem::geom::ExtrudeType::LocalNormal
+           : tools.extrudeType == ExtrudeKind::ByPolygon ? wem::geom::ExtrudeType::ByPolygon
+                                                         : wem::geom::ExtrudeType::Group;
+}
+
+wem::geom::InsetType InsetTypeOf(const ElementTools& tools) {
+    return tools.insetType == InsetKind::ByPolygon ? wem::geom::InsetType::ByPolygon
+                                                   : wem::geom::InsetType::Group;
+}
+
+ToolRefusal BeginExtrude(const ElementScope& scope, MeshLevel level, wem::geom::ExtrudeType type) {
+    if (level != MeshLevel::Polygon)
+        return {.model = wem::geom::ModelRefusal::EmptySelection};
+    return OpenAmountTool(scope, level, LiveTool::Extrude,
+                          [&](wem::Mesh& mesh, u32 m, const ElementSelections& picks) {
+                              return geom::PlanExtrudeFaces(mesh, skinning::BuildPointTable(mesh),
+                                                            SelectionSetOf(picks, m, level), type);
+                          });
+}
+
+ToolRefusal BeginExtrudeBorder(const ElementScope& scope, MeshLevel level) {
+    if (level != MeshLevel::Border)
+        return {.model = wem::geom::ModelRefusal::EmptySelection};
+    return OpenAmountTool(scope, level, LiveTool::ExtrudeBorder,
+                          [&](wem::Mesh& mesh, u32 m, const ElementSelections& picks) {
+                              return geom::PlanExtrudeBorder(mesh, skinning::BuildPointTable(mesh),
+                                                             SelectionSetOf(picks, m, level));
+                          });
+}
+
+ToolRefusal BeginInset(const ElementScope& scope, MeshLevel level, wem::geom::InsetType type) {
+    if (level != MeshLevel::Polygon)
+        return {.model = wem::geom::ModelRefusal::EmptySelection};
+    return OpenAmountTool(scope, level, LiveTool::Inset,
+                          [&](wem::Mesh& mesh, u32 m, const ElementSelections& picks) {
+                              return geom::PlanInset(mesh, skinning::BuildPointTable(mesh),
+                                                     SelectionSetOf(picks, m, level), type);
+                          });
+}
+
+ToolRefusal BeginChamfer(const ElementScope& scope, MeshLevel level) {
+    if (level != MeshLevel::Edge)
+        return {.model = wem::geom::ModelRefusal::EmptySelection};
+    return OpenAmountTool(scope, level, LiveTool::Chamfer,
+                          [&](wem::Mesh& mesh, u32 m, const ElementSelections& picks) {
+                              return geom::PlanChamferEdges(mesh, skinning::BuildPointTable(mesh),
+                                                            SelectionSetOf(picks, m, level));
+                          });
+}
+
+std::pair<f32, f32> LiveAmountRange(const EditSession& session) {
+    const LiveGesture* open = session.Live();
+    if (!open || open->plans.empty())
+        return {0.0f, 0.0f};
+    f32 low = -FLT_MAX;
+    f32 high = FLT_MAX;
+    for (const wem::geom::ModelPlan& plan : open->plans) {
+        low = std::max(low, plan.amountMin);
+        high = std::min(high, plan.amountMax);
+    }
+    return {low, high};
+}
+
+f32 SetLiveAmount(EditSession& session, f32 amount) {
+    LiveGesture* open = session.LiveToChange();
+    if (!open || open->plans.empty())
+        return 0.0f;
+    const auto [low, high] = LiveAmountRange(session);
+    const f32 clamped = std::clamp(amount, low, high);
+    wem::Model& model = ModelOf(session);
+    for (usize i = 0; i < open->captured.size() && i < open->plans.size(); ++i) {
+        const u32 mesh = open->captured[i].mesh;
+        if (mesh >= model.meshes.size())
+            continue;
+        // Every amount is placed from the plan's own bases, so setting one is
+        // the same whatever came before it.
+        geom::ApplyAmount(model.meshes[mesh], open->plans[i], clamped);
+        session.NoteLiveWrite(mesh);
+    }
+    open->amount = clamped;
+    return clamped;
+}
+
+// ---- Collapse, Remove, Delete, Cap, Flip, Hard and Soft ---------------------------------
+
+namespace {
+
+/// A press over @p meshes: each captured and written, @p set taken from it and
+/// @p plan run on that, and all of it one entry; any refusal, nothing written.
+template <class Set, class Plan>
+ToolRefusal PressOver(const ElementScope& scope, MeshLevel level, const std::vector<u32>& meshes, bool renumbers,
+                      Set&& set, Plan&& plan) {
+    EditSession& session = scope.session;
+    if (meshes.empty())
+        return {.model = wem::geom::ModelRefusal::EmptySelection};
+    LiveGesture gesture;
+    gesture.level = level;
+    gesture.selectionBefore = session.ElementPicks();
+    gesture.renumbers = renumbers;
+    const ToolRefusal written = CaptureAndWrite(scope, meshes, gesture.captured);
+    if (written.Refused())
+        return written;
+    wem::Model& model = ModelOf(session);
+    for (const MeshGeometryEdit::Change& change : gesture.captured) {
+        wem::Mesh& document = model.meshes[change.mesh];
+        const geom::ElementSet elements = set(gesture.selectionBefore, change.mesh, document);
+        wem::geom::ModelPlan made = plan(document, elements);
+        if (made.refused()) {
+            Restore(session, gesture.captured);
+            return {.model = made.refusal};
+        }
+        gesture.plans.push_back(std::move(made));
+    }
+    Press(session, std::move(gesture));
+    return {};
+}
+
+/// A Topology press over `TopologyMeshes`: the level's faces of each.
+template <class Plan>
+ToolRefusal PressOverMeshes(const ElementScope& scope, MeshLevel level, bool renumbers, Plan&& plan) {
+    scope.session.Settle();
+    return PressOver(
+        scope, level, TopologyMeshes(scope, level), renumbers,
+        [&](const ElementSelections& picks, u32 mesh, wem::Mesh& document) {
+            return JoinFaces(picks, mesh, level, document);
+        },
+        std::forward<Plan>(plan));
+}
+
+/// An element press over `SelectedMeshes`: the level's own selection of each.
+template <class Plan>
+ToolRefusal PressOverSelection(const ElementScope& scope, MeshLevel level, bool renumbers, Plan&& plan) {
+    scope.session.Settle();
+    return PressOver(
+        scope, level, SelectedMeshes(scope, level), renumbers,
+        [&](const ElementSelections& picks, u32 mesh, wem::Mesh&) {
+            return SelectionSetOf(picks, mesh, level);
+        },
+        std::forward<Plan>(plan));
+}
+
+} // namespace
+
+ToolRefusal RunCollapse(const ElementScope& scope, MeshLevel level) {
+    return PressOverSelection(scope, level, true, [&](wem::Mesh& mesh, const wem::geom::ElementSet& set) {
+        return geom::PlanCollapse(mesh, skinning::BuildPointTable(mesh), set);
+    });
+}
+
+ToolRefusal RunRemove(const ElementScope& scope, MeshLevel level) {
+    wem::geom::RemoveParams params;
+    params.cleanVertices = scope.session.ElementToolState().cleanVertices;
+    return PressOverSelection(scope, level, true, [&](wem::Mesh& mesh, const wem::geom::ElementSet& set) {
+        return geom::PlanRemove(mesh, skinning::BuildPointTable(mesh), set, params);
+    });
+}
+
+ToolRefusal RunDelete(const ElementScope& scope, MeshLevel level) {
+    if (level != MeshLevel::Polygon)
+        return {.model = wem::geom::ModelRefusal::EmptySelection};
+    return PressOverSelection(scope, level, true, [&](wem::Mesh& mesh, const wem::geom::ElementSet& set) {
+        return geom::PlanDelete(mesh, set);
+    });
+}
+
+ToolRefusal RunFlip(const ElementScope& scope, MeshLevel level) {
+    if (level != MeshLevel::Polygon)
+        return {.model = wem::geom::ModelRefusal::EmptySelection};
+    return PressOverSelection(scope, level, true, [&](wem::Mesh& mesh, const wem::geom::ElementSet& set) {
+        return geom::PlanFlip(mesh, set);
+    });
+}
+
+ToolRefusal RunSharpen(const ElementScope& scope, MeshLevel level, bool hard) {
+    if (level != MeshLevel::Edge)
+        return {.model = wem::geom::ModelRefusal::EmptySelection};
+    return PressOverSelection(scope, level, false, [&](wem::Mesh& mesh, const wem::geom::ElementSet& set) {
+        return geom::PlanSharpen(mesh, set, hard);
+    });
+}
+
+ToolRefusal RunCap(const ElementScope& scope, MeshLevel level) {
+    if (level != MeshLevel::Border)
+        return {.model = wem::geom::ModelRefusal::EmptySelection};
+    // A Border selection is whole loops, and each is capped in turn: the caps
+    // renumber the edges, so every loop is held by one of its vertex pairs and
+    // found again after the one before it.
+    return PressOverSelection(scope, level, true, [&](wem::Mesh& mesh, const wem::geom::ElementSet& set) {
+        wem::geom::ModelPlan made;
+        const geom::Topology& topology = std::as_const(mesh).topology();
+        std::vector<std::pair<u32, u32>> loops; // one edge of each loop, by its ends
+        std::vector<u8> seen(topology.edgeCount(), 0);
+        for (const u32 e : set.edges) {
+            if (e >= topology.edgeCount() || topology.isDeleted(geom::EdgeId(e)) || seen[e] != 0)
+                continue;
+            const skinning::PointTable points = skinning::BuildPointTable(mesh);
+            for (const u32 other : geom::BorderLoop(mesh, points, geom::EdgeId(e)).edges)
+                if (other < seen.size())
+                    seen[other] = 1;
+            const geom::HalfedgeId h = geom::Topology::halfedge(geom::EdgeId(e), 0);
+            loops.emplace_back(topology.from(h).value(), topology.to(h).value());
+        }
+        for (const auto& [a, b] : loops) {
+            mesh.ensureConnectivity();
+            const geom::HalfedgeId h = std::as_const(mesh).topology().findHalfedge(geom::VertexId(a), geom::VertexId(b));
+            if (!h.valid())
+                continue;
+            const skinning::PointTable points = skinning::BuildPointTable(mesh);
+            wem::geom::ModelPlan one = geom::PlanCap(mesh, points, geom::Topology::edge(h));
+            if (one.refused())
+                return one;
+            made.changed += one.changed;
+            made.changedFaces.insert(made.changedFaces.end(), one.changedFaces.begin(), one.changedFaces.end());
+            made.selection.faces.insert(made.selection.faces.end(), one.selection.faces.begin(),
+                                        one.selection.faces.end());
+        }
+        made.selection.normalise();
+        return made;
+    });
+}
+
+ToolRefusal RunInsertVertex(const ElementScope& scope, u32 mesh, u32 edge, f32 t) {
+    EditSession& session = scope.session;
+    session.Settle();
+    LiveGesture gesture;
+    gesture.level = MeshLevel::Edge;
+    gesture.selectionBefore = session.ElementPicks();
+    const ToolRefusal written = CaptureAndWrite(scope, {mesh}, gesture.captured);
+    if (written.Refused())
+        return written;
+    wem::geom::ModelPlan plan = geom::PlanInsertVertex(ModelOf(session).meshes[mesh], geom::EdgeId(edge), t);
+    if (plan.refused()) {
+        Restore(session, gesture.captured);
+        return {.model = plan.refusal};
+    }
+    gesture.plans.push_back(std::move(plan));
+    Press(session, std::move(gesture));
+    return {};
+}
+
+ToolRefusal RunDivide(const ElementScope& scope, MeshLevel level, u32 segments) {
+    if (level != MeshLevel::Edge)
+        return {.model = wem::geom::ModelRefusal::EmptySelection};
+    return PressOverSelection(scope, level, true, [&](wem::Mesh& mesh, const geom::ElementSet& set) {
+        return geom::PlanDivide(mesh, set, segments);
+    });
+}
+
+ToolRefusal RunConnect(const ElementScope& scope, MeshLevel level,
+                       const wem::geom::ConnectParams& params) {
+    if (level == MeshLevel::Vertex) {
+        return PressOverSelection(scope, level, true, [&](wem::Mesh& mesh, const geom::ElementSet& set) {
+            return geom::PlanConnectVertices(mesh, skinning::BuildPointTable(mesh), set);
+        });
+    }
+    if (level != MeshLevel::Edge)
+        return {.model = wem::geom::ModelRefusal::EmptySelection};
+    // At the Edge level the slide is an amount, so it is a preview.
+    return OpenAmountTool(scope, level, LiveTool::Connect,
+                          [&](wem::Mesh& mesh, u32 m, const ElementSelections& picks) {
+                              return geom::PlanConnectEdges(mesh, skinning::BuildPointTable(mesh),
+                                                            SelectionSetOf(picks, m, level), params);
+                          });
+}
+
+ToolRefusal BeginLoopCut(const ElementScope& scope, u32 mesh, u32 edge) {
+    EditSession& session = scope.session;
+    session.Settle();
+    const PreparedMesh* view = scope.views.Of(mesh);
+    if (!view)
+        return {.viewer = ViewerRefusal::MeshChanged};
+    // The ring the cut crosses, taken on the view before anything is written.
+    const geom::ElementSet ring =
+        geom::EdgeRing(view->View(ModelOf(session), mesh), view->points, geom::EdgeId(edge));
+    if (ring.edges.empty())
+        return {.model = wem::geom::ModelRefusal::EmptySelection};
+    LiveGesture gesture;
+    // Its own tool, not Connect: a Connect re-plans from the edge selection, and
+    // this one is planned over the ring of the edge that was clicked.
+    gesture.tool = LiveTool::LoopCut;
+    gesture.level = MeshLevel::Edge;
+    gesture.selectionBefore = session.ElementPicks();
+    const ToolRefusal written = CaptureAndWrite(scope, {mesh}, gesture.captured);
+    if (written.Refused())
+        return written;
+    wem::geom::ModelPlan plan =
+        geom::PlanConnectEdges(ModelOf(session).meshes[mesh], skinning::BuildPointTable(ModelOf(session).meshes[mesh]),
+                               ring, {});
+    if (plan.refused()) {
+        Restore(session, gesture.captured);
+        return {.model = plan.refusal};
+    }
+    gesture.plans.push_back(std::move(plan));
+    session.BeginLive(std::move(gesture), /*reshaped=*/true);
+    return {};
+}
+
+ToolRefusal RunSlice(const ElementScope& scope, MeshLevel level, const wem::geom::SliceParams& params) {
+    return PressOverMeshes(scope, level, true, [&](wem::Mesh& mesh, const geom::ElementSet& faces) {
+        return geom::PlanSlice(mesh, skinning::BuildPointTable(mesh), faces, params);
+    });
+}
+
+ToolRefusal BeginCut(const ElementScope& scope, u32 mesh) {
+    EditSession& session = scope.session;
+    session.Settle();
+    LiveGesture gesture;
+    gesture.tool = LiveTool::Cut;
+    gesture.level = session.Level();
+    gesture.selectionBefore = session.ElementPicks();
+    // Each segment finishes itself as it is cut, so Apply only journals what
+    // the chain left: one entry for the whole cut (§3.14).
+    gesture.finished = true;
+    gesture.planSelects = false;
+    const ToolRefusal written = CaptureAndWrite(scope, {mesh}, gesture.captured);
+    if (written.Refused())
+        return written;
+    session.BeginLive(std::move(gesture), /*reshaped=*/true);
+    return {};
+}
+
+ToolRefusal RunCutSegment(const ElementScope& scope, u32 mesh, const wem::geom::CutPoint& from,
+                          const wem::geom::CutPoint& to, const Vector3f& plane) {
+    EditSession& session = scope.session;
+    if (!session.HasLive())
+        return {.model = wem::geom::ModelRefusal::EmptySelection};
+    wem::Mesh& document = ModelOf(session).meshes[mesh];
+    wem::geom::ModelPlan plan =
+        geom::PlanCut(document, skinning::BuildPointTable(document), from, to, plane);
+    if (plan.refused())
+        return {.model = plan.refusal};
+    geom::FinishTool(document, plan, session.ElementToolState().creaseAngle * kDegrees);
+    session.NoteLiveReshape(mesh);
+    return {};
+}
+
+// ---- Parts (§3.16) -------------------------------------------------------------
+
+namespace {
+
+/// The one mesh a parts tool works on: the level's selection must be in one,
+/// since a part comes out of one mesh (§3.16).
+u32 OneMesh(const ElementScope& scope, MeshLevel level, ToolRefusal& refusal) {
+    const std::vector<u32> meshes = SelectedMeshes(scope, level);
+    if (meshes.empty()) {
+        refusal = {.model = wem::geom::ModelRefusal::EmptySelection};
+        return wem::kInvalidIndex;
+    }
+    if (meshes.size() > 1) {
+        refusal = {.model = wem::geom::ModelRefusal::DifferentMeshes};
+        return wem::kInvalidIndex;
+    }
+    return meshes.front();
+}
+
+/// The mesh @p made appended to the model, as its own change in @p edit: its
+/// `before` is null, so undoing the entry takes it away again (§3.16).
+void AppendMesh(EditSession& session, MeshGeometryEdit& edit, wem::Mesh made) {
+    std::vector<wem::Mesh>& meshes = ModelOf(session).meshes;
+    const u32 at = static_cast<u32>(meshes.size());
+    meshes.push_back(std::move(made));
+    edit.changes.push_back({at, nullptr, std::make_shared<const wem::Mesh>(meshes.back())});
+}
+
+} // namespace
+
+ToolRefusal RunDetach(const ElementScope& scope, MeshLevel level, DetachTo to) {
+    if (level != MeshLevel::Polygon)
+        return {.model = wem::geom::ModelRefusal::EmptySelection};
+    if (to == DetachTo::Element) {
+        return PressOverSelection(scope, level, true, [&](wem::Mesh& mesh, const geom::ElementSet& set) {
+            return geom::PlanDetachToElement(mesh, set);
+        });
+    }
+    EditSession& session = scope.session;
+    session.Settle();
+    ToolRefusal refusal;
+    const u32 mesh = OneMesh(scope, level, refusal);
+    if (refusal.Refused())
+        return refusal;
+    MeshGeometryEdit edit;
+    edit.level = level;
+    edit.selectionBefore = session.ElementPicks();
+    std::vector<MeshGeometryEdit::Change> written;
+    const ToolRefusal captured = CaptureAndWrite(scope, {mesh}, written);
+    if (captured.Refused())
+        return captured;
+    wem::Mesh& document = ModelOf(session).meshes[mesh];
+    wem::Mesh made;
+    wem::geom::ModelPlan plan =
+        geom::PlanDetach(document, SelectionSetOf(session.ElementPicks(), mesh, level), made,
+                         to == DetachTo::Clone);
+    if (plan.refused()) {
+        Restore(session, written);
+        return {.model = plan.refusal};
+    }
+    geom::FinishTool(document, plan, session.ElementToolState().creaseAngle * kDegrees);
+    edit.changes.push_back({mesh, written.front().before, std::make_shared<const wem::Mesh>(document)});
+    AppendMesh(session, edit, std::move(made));
+    edit.selectionAfter = session.ElementPicks();
+    edit.selectionAfter.ClearAt(level);
+    session.Commit(EditStep(std::move(edit)));
+    return {};
+}
+
+ToolRefusal RunDuplicate(const ElementScope& scope, MeshLevel level) {
+    if (level != MeshLevel::Polygon)
+        return {.model = wem::geom::ModelRefusal::EmptySelection};
+    return PressOverSelection(scope, level, true, [&](wem::Mesh& mesh, const geom::ElementSet& set) {
+        return geom::PlanDuplicate(mesh, set);
+    });
+}
+
+ToolRefusal RunCreatePolygon(const ElementScope& scope, MeshLevel level) {
+    if (level != MeshLevel::Vertex && level != MeshLevel::Border)
+        return {.model = wem::geom::ModelRefusal::EmptySelection};
+    EditSession& session = scope.session;
+    session.Settle();
+    ToolRefusal refusal;
+    const u32 mesh = OneMesh(scope, level, refusal);
+    if (refusal.Refused())
+        return refusal;
+    // The selected border vertices, in the order the border runs: the loop the
+    // new face closes (§3.16).
+    const PreparedMesh* view = scope.views.Of(mesh);
+    if (!view)
+        return {.viewer = ViewerRefusal::MeshChanged};
+    const wem::Mesh& seen = view->View(ModelOf(session), mesh);
+    const geom::ElementSet set = SelectionSetOf(session.ElementPicks(), mesh, level);
+    std::vector<u32> loop;
+    if (level == MeshLevel::Vertex) {
+        loop = set.vertices;
+    } else {
+        // A border selection is edges: their ends, in the border's own order.
+        const geom::Topology& topology = seen.topology();
+        for (const u32 e : set.edges) {
+            if (e >= topology.edgeCount() || topology.isDeleted(geom::EdgeId(e)))
+                continue;
+            geom::HalfedgeId h = geom::Topology::halfedge(geom::EdgeId(e), 0);
+            if (topology.face(h).valid())
+                h = geom::Topology::opposite(h);
+            loop.push_back(topology.from(h).value());
+        }
+    }
+    if (loop.size() < 3)
+        return {.model = wem::geom::ModelRefusal::CapTooShort};
+    std::vector<MeshGeometryEdit::Change> written;
+    const ToolRefusal captured = CaptureAndWrite(scope, {mesh}, written);
+    if (captured.Refused())
+        return captured;
+    wem::Mesh& document = ModelOf(session).meshes[mesh];
+    wem::geom::ModelPlan plan =
+        geom::PlanCreatePolygon(document, skinning::BuildPointTable(document), loop);
+    if (plan.refused()) {
+        Restore(session, written);
+        return {.model = plan.refusal};
+    }
+    LiveGesture gesture;
+    gesture.level = level;
+    gesture.selectionBefore = session.ElementPicks();
+    gesture.captured = std::move(written);
+    gesture.plans.push_back(std::move(plan));
+    Press(session, std::move(gesture));
+    return {};
+}
+
+ToolRefusal RunBridge(const ElementScope& scope, MeshLevel level) {
+    // D§3.16 gives Bridge a second form at the Polygon level: two selected
+    // faces, deleted first, and their rims bridged. `PlanBridge` takes two
+    // border EDGES, so that form is a delete-then-bridge step that is not
+    // built. The ribbon offers the button there (§5.1), so say which it is
+    // rather than blaming a selection that is perfectly good.
+    if (level == MeshLevel::Polygon)
+        return {.model = wem::geom::ModelRefusal::NotBuiltYet};
+    if (level != MeshLevel::Border)
+        return {.model = wem::geom::ModelRefusal::EmptySelection};
+    EditSession& session = scope.session;
+    session.Settle();
+    ToolRefusal refusal;
+    const u32 mesh = OneMesh(scope, level, refusal);
+    if (refusal.Refused())
+        return refusal;
+    const PreparedMesh* view = scope.views.Of(mesh);
+    if (!view)
+        return {.viewer = ViewerRefusal::MeshChanged};
+    // The two loops the selection holds: one edge of each is all Bridge wants.
+    const wem::Mesh& seen = view->View(ModelOf(session), mesh);
+    const geom::ElementSet set = SelectionSetOf(session.ElementPicks(), mesh, level);
+    std::vector<u32> loops;
+    std::vector<u8> taken(seen.topology().edgeCount(), 0);
+    for (const u32 e : set.edges) {
+        if (e >= taken.size() || taken[e] != 0)
+            continue;
+        for (const u32 other : geom::BorderLoop(seen, view->points, geom::EdgeId(e)).edges)
+            if (other < taken.size())
+                taken[other] = 1;
+        loops.push_back(e);
+    }
+    if (loops.size() != 2)
+        return {.model = loops.size() < 2 ? wem::geom::ModelRefusal::EmptySelection
+                                          : wem::geom::ModelRefusal::DifferentMeshes};
+    std::vector<MeshGeometryEdit::Change> written;
+    const ToolRefusal captured = CaptureAndWrite(scope, {mesh}, written);
+    if (captured.Refused())
+        return captured;
+    wem::Mesh& document = ModelOf(session).meshes[mesh];
+    wem::geom::ModelPlan plan = geom::PlanBridge(document, skinning::BuildPointTable(document),
+                                                 geom::EdgeId(loops[0]), geom::EdgeId(loops[1]));
+    if (plan.refused()) {
+        Restore(session, written);
+        return {.model = plan.refusal};
+    }
+    LiveGesture gesture;
+    gesture.level = level;
+    gesture.selectionBefore = session.ElementPicks();
+    gesture.captured = std::move(written);
+    gesture.plans.push_back(std::move(plan));
+    Press(session, std::move(gesture));
+    return {};
+}
+
+ToolRefusal RunSymmetrize(const ElementScope& scope, MeshLevel level, u32 axis, bool fromPositive) {
+    EditSession& session = scope.session;
+    // Skin's own bone map, so the Mesh levels and Skin agree on what mirrors
+    // what (§3.15's single chokepoint).
+    std::vector<u32> boneMirror;
+    {
+        const std::vector<wem::skinning::BoneMirror> mirrors = wem::skinning::BuildBoneMirror(
+            ModelOf(session).nodes, static_cast<wem::skinning::MirrorAxis>(std::min(2u, axis)));
+        boneMirror.reserve(mirrors.size());
+        for (const wem::skinning::BoneMirror& one : mirrors)
+            boneMirror.push_back(one.node == wem::kInvalidNode ? wem::geom::kInvalidId : one.node);
+    }
+    wem::geom::SymmetrizeParams params;
+    params.axis = std::min(2u, axis);
+    params.fromPositive = fromPositive;
+    return PressOverMeshes(scope, level, true, [&](wem::Mesh& mesh, const geom::ElementSet&) {
+        return geom::PlanSymmetrize(mesh, skinning::BuildPointTable(mesh), params, boneMirror);
+    });
+}
+
+ToolRefusal RunMakePlanar(const ElementScope& scope, MeshLevel level, u32 axis) {
+    if (level == MeshLevel::Mesh)
+        return {.model = wem::geom::ModelRefusal::EmptySelection};
+    return PressOverSelection(scope, level, false, [&](wem::Mesh& mesh, const geom::ElementSet& set) {
+        wem::geom::ModelPlan made = geom::PlanMakePlanar(mesh, skinning::BuildPointTable(mesh), set, axis);
+        // A press goes all the way onto the plane; a part of the way would be a
+        // preview, and Make Planar is not one (§3.17).
+        if (!made.refused())
+            geom::ApplyAmount(mesh, made, 1.0f);
+        return made;
+    });
+}
+
+ToolRefusal RunPrimitive(const ElementScope& scope, PrimitiveKind kind,
+                         const wem::geom::PrimitiveParams& params, const Vector3f& at) {
+    EditSession& session = scope.session;
+    session.Settle();
+    wem::Mesh made = kind == PrimitiveKind::Box        ? geom::MakeBox(params)
+                     : kind == PrimitiveKind::Plane    ? geom::MakePlane(params)
+                     : kind == PrimitiveKind::Cylinder ? geom::MakeCylinder(params)
+                     : kind == PrimitiveKind::Cone     ? geom::MakeCone(params)
+                                                       : geom::MakeSphere(params);
+    if (made.faceCount() == 0)
+        return {.model = wem::geom::ModelRefusal::WouldFold};
+    // It is built round the origin and put where the gizmo is (§3.16).
+    {
+        const std::span<Vector3f> places =
+            made.attributes.get<Vector3f>(geom::names::kPosition, geom::Domain::Vertex);
+        for (Vector3f& place : places)
+            place = place + at;
+        made.recomputeBounds();
+    }
+    // A new mesh wears the selected mesh's material, or the model's first.
+    const wem::Model& model = ModelOf(session);
+    if (!model.meshes.empty()) {
+        const std::vector<u32> picked = session.MeshPicks().Items();
+        const wem::Mesh& like = model.meshes[picked.empty() ? 0 : std::min<u32>(picked.front(),
+                                                                                static_cast<u32>(model.meshes.size() - 1))];
+        // A mesh wears its material through its section (§3.16).
+        if (!like.sections.empty())
+            made.sections = {like.sections.front()};
+    }
+    MeshGeometryEdit edit;
+    edit.level = session.Level();
+    edit.selectionBefore = session.ElementPicks();
+    AppendMesh(session, edit, std::move(made));
+    edit.selectionAfter = edit.selectionBefore;
+    session.Commit(EditStep(std::move(edit)));
+    return {};
+}
+
+// ---- The rest of the Topology group ---------------------------------------------------
+
+wem::geom::LimitedDissolveParams DissolveParamsOf(const ElementTools& tools) {
+    wem::geom::LimitedDissolveParams params;
+    params.angle = tools.dissolveAngle * kDegrees;
+    params.delimitFlagged = tools.dissolveFlagged;
+    return params;
+}
+
+JoinCount CountToPolygons(const ElementScope& scope, MeshLevel level, const wem::geom::LimitedDissolveParams& params) {
+    JoinCount count;
+    const wem::Model& model = ModelOf(scope.session);
+    for (const u32 m : TopologyMeshes(scope, level)) {
+        const PreparedMesh& view = *scope.views.Of(m);
+        wem::Mesh copy = view.View(model, m);
+        if (!copy.hasConnectivity() && !copy.ensureConnectivity().ok())
+            continue;
+        const geom::ElementSet faces = JoinFaces(scope.session.ElementPicks(), m, level, copy);
+        // "of": the interior edges between two of the faces.
+        const geom::Topology& topology = std::as_const(copy).topology();
+        for (u32 e = 0; e < topology.edgeCount(); ++e) {
+            if (topology.isDeleted(geom::EdgeId(e)) || topology.isBoundary(geom::EdgeId(e)))
+                continue;
+            const geom::HalfedgeId h = geom::Topology::halfedge(geom::EdgeId(e), 0);
+            const u32 a = topology.face(h).value(), b = topology.face(geom::Topology::opposite(h)).value();
+            if (std::binary_search(faces.faces.begin(), faces.faces.end(), a) &&
+                std::binary_search(faces.faces.begin(), faces.faces.end(), b))
+                ++count.of;
+        }
+        const wem::geom::ModelPlan plan = geom::PlanLimitedDissolve(copy, view.points, faces, params);
+        if (!plan.refused())
+            count.joined += plan.changed;
+    }
+    return count;
+}
+
+ToolRefusal RunToPolygons(const ElementScope& scope, MeshLevel level, const wem::geom::LimitedDissolveParams& params) {
+    return PressOverMeshes(scope, level, true, [&](wem::Mesh& mesh, const geom::ElementSet& faces) {
+        return geom::PlanLimitedDissolve(mesh, skinning::BuildPointTable(mesh), faces, params);
+    });
+}
+
+ToolRefusal RunRetriangulate(const ElementScope& scope, MeshLevel level) {
+    return PressOverMeshes(scope, level, false, [&](wem::Mesh& mesh, const geom::ElementSet& faces) {
+        return geom::PlanRetriangulate(mesh, faces);
+    });
+}
+
+ToolRefusal RunTriangulate(const ElementScope& scope, MeshLevel level) {
+    return PressOverMeshes(scope, level, true, [&](wem::Mesh& mesh, const geom::ElementSet& faces) {
+        return geom::PlanTriangulate(mesh, faces);
+    });
+}
+
+ToolRefusal RunTurn(const ElementScope& scope, u32 mesh, u32 diagonal) {
+    EditSession& session = scope.session;
+    session.Settle();
+    const PreparedMesh* view = scope.views.Of(mesh);
+    if (!view || diagonal >= view->cast.diagonalFace.size())
+        return {.model = wem::geom::ModelRefusal::EmptySelection};
+    const u32 face = view->cast.diagonalFace[diagonal];
+    const u32 a = view->cast.diagonalVertex[diagonal * 2], b = view->cast.diagonalVertex[diagonal * 2 + 1];
+    LiveGesture gesture;
+    gesture.level = session.Level();
+    gesture.selectionBefore = session.ElementPicks();
+    gesture.renumbers = false; // rows only (§7.2)
+    const ToolRefusal written = CaptureAndWrite(scope, {mesh}, gesture.captured);
+    if (written.Refused())
+        return written;
+    wem::geom::ModelPlan plan =
+        geom::PlanTurn(ModelOf(session).meshes[mesh], geom::FaceId(face), geom::VertexId(a), geom::VertexId(b));
+    if (plan.refused()) {
+        Restore(session, gesture.captured);
+        return {.model = plan.refusal};
+    }
+    gesture.plans.push_back(std::move(plan));
+    Press(session, std::move(gesture));
+    return {};
+}
+
+ToolRefusal RunEditTriangulation(const ElementScope& scope, u32 mesh, u32 a, u32 b) {
+    EditSession& session = scope.session;
+    session.Settle();
+    const PreparedMesh* view = scope.views.Of(mesh);
+    if (!view || a >= view->points.pointCount || b >= view->points.pointCount)
+        return {.model = wem::geom::ModelRefusal::EmptySelection};
+    // The polygon both corners are on: a member of each point, one face.
+    const wem::Mesh& seen = view->View(ModelOf(session), mesh);
+    const geom::Topology& topology = seen.topology();
+    u32 face = wem::kInvalidIndex, va = wem::kInvalidIndex, vb = wem::kInvalidIndex;
+    for (const u32 x : view->points.membersOf(a)) {
+        for (const geom::FaceId f : topology.vf(geom::VertexId(x))) {
+            if (!f.valid() || face != wem::kInvalidIndex)
+                continue;
+            for (const geom::HalfedgeId h : topology.fh(f)) {
+                const u32 corner = topology.to(h).value();
+                if (view->points.pointOfVertex(corner) == b) {
+                    face = f.value();
+                    va = x;
+                    vb = corner;
+                }
+            }
+        }
+    }
+    if (face == wem::kInvalidIndex)
+        return {.model = wem::geom::ModelRefusal::NotOneFace};
+    LiveGesture gesture;
+    gesture.level = session.Level();
+    gesture.selectionBefore = session.ElementPicks();
+    gesture.renumbers = false; // rows only (§7.2)
+    const ToolRefusal written = CaptureAndWrite(scope, {mesh}, gesture.captured);
+    if (written.Refused())
+        return written;
+    wem::geom::ModelPlan plan = geom::PlanEditTriangulation(ModelOf(session).meshes[mesh], geom::FaceId(face),
+                                                            geom::VertexId(va), geom::VertexId(vb));
+    if (plan.refused()) {
+        Restore(session, gesture.captured);
+        return {.model = plan.refusal};
+    }
+    gesture.plans.push_back(std::move(plan));
+    Press(session, std::move(gesture));
+    return {};
+}
+
+// ---- The live write ------------------------------------------------------------------
+
+LiveSpans FillLiveSpans(const wem::Mesh& mesh, const wem::DrawnElements& drawn) {
+    LiveSpans out;
+    const auto& attributes = mesh.attributes;
+    const auto positions = attributes.get<const Vector3f>(geom::names::kPosition, geom::Domain::Vertex);
+    const auto cornerNormals = attributes.get<const Vector3f>(geom::names::kNormal, geom::Domain::Halfedge);
+    const auto vertexNormals = attributes.get<const Vector3f>(geom::names::kNormal, geom::Domain::Vertex);
+    const auto cornerTangents = attributes.get<const Vector4f>(geom::names::kTangent, geom::Domain::Halfedge);
+    const auto vertexTangents = attributes.get<const Vector4f>(geom::names::kTangent, geom::Domain::Vertex);
+    const auto cornerUv0 = attributes.get<const Vector2f>(geom::names::uv(0), geom::Domain::Halfedge);
+    const auto vertexUv0 = attributes.get<const Vector2f>(geom::names::uv(0), geom::Domain::Vertex);
+    const auto cornerUv1 = attributes.get<const Vector2f>(geom::names::uv(1), geom::Domain::Halfedge);
+    const auto vertexUv1 = attributes.get<const Vector2f>(geom::names::uv(1), geom::Domain::Vertex);
+    const bool second = !cornerUv1.empty() || !vertexUv1.empty();
+    const usize count = drawn.vertices.size();
+    out.positions.resize(count);
+    out.normals.resize(count);
+    out.tangents.resize(count);
+    out.uvs.resize(count);
+    if (second)
+        out.uvs1.resize(count);
+    for (usize i = 0; i < count; ++i) {
+        const u32 v = drawn.vertices[i];
+        const geom::HalfedgeId h = i < drawn.halfedges.size() ? drawn.halfedges[i] : geom::HalfedgeId{};
+        out.positions[i] = v < positions.size() ? positions[v] : Vector3f{0, 0, 0};
+        out.normals[i] = ReadAt(cornerNormals, vertexNormals, h, v, Vector3f{0, 0, 1});
+        out.tangents[i] = ReadAt(cornerTangents, vertexTangents, h, v, Vector4f{1, 0, 0, 1});
+        out.uvs[i] = ReadAt(cornerUv0, vertexUv0, h, v, Vector2f{0, 0});
+        if (second)
+            out.uvs1[i] = ReadAt(cornerUv1, vertexUv1, h, v, Vector2f{0, 0});
+    }
+    return out;
+}
+
+} // namespace whiteout::flakes::edit

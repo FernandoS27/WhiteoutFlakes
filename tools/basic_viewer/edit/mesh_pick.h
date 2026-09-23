@@ -30,8 +30,8 @@ namespace wem = ::whiteout::models::wem;
 
 struct MeshHit {
     u32 mesh = wem::kInvalidIndex;
-    u32 face = 0;            ///< The document face; for an n-gon, the face the fan came from.
-    Vector3f bary{0, 0, 0};  ///< In the fan triangle that was hit.
+    u32 face = 0;            ///< The document face slot; for a polygon, the face the drawn triangle came from.
+    Vector3f bary{0, 0, 0};  ///< In the drawn triangle that was hit.
     f32 distance = 0.0f;     ///< Along the ray, in the ray direction's units.
 
     bool Hit() const {
@@ -65,14 +65,15 @@ bool MeshDrawnAtRest(const wem::Model& model, u32 mesh, wem::ProfileId profile);
 /// The classifier's threshold: an alpha at or under ~1/255 is not drawn.
 inline constexpr f32 kMeshAlphaDrawn = 0.004f;
 
-/// Why the view does not show a mesh (§3.4), and so why it is not picked.
-enum class MeshAbsence : u8 { None, OtherLod, ViewHidden, ModelHidden };
+/// Why the view does not show a mesh (§3.4), and so why it is not picked. A
+/// document holds no level of detail but LOD 0 and every-level meshes
+/// (EDIT_MODE_MODELLING_DESIGN.md §8.1), so none is ever another level's.
+enum class MeshAbsence : u8 { None, ViewHidden, ModelHidden };
 
-/// Asked in this order: a level of detail other than @p lod, the one drawn (a
-/// mesh of every level is in all of them); its geosets in the view's hidden
-/// set (@p viewHidden); the model hiding it at rest while Show ▸ Hidden Meshes
-/// (@p ghosts) is off. An index past the end is ModelHidden: nothing draws it.
-MeshAbsence WhyMeshAbsent(const wem::Model& model, u32 mesh, wem::ProfileId profile, i32 lod,
+/// Asked in this order: its geosets in the view's hidden set (@p viewHidden);
+/// the model hiding it at rest while Show ▸ Hidden Meshes (@p ghosts) is off.
+/// An index past the end is ModelHidden: nothing draws it.
+MeshAbsence WhyMeshAbsent(const wem::Model& model, u32 mesh, wem::ProfileId profile,
                           bool viewHidden, bool ghosts);
 
 } // namespace whiteout::flakes::edit

@@ -79,7 +79,6 @@ void MeshOverlay::Build() {
 
     // What each mesh is to the view this frame (§3.4): drawn, or absent and why.
     const bool ghosts = session->MeshView().hiddenMeshes;
-    const i32 lod = actor->render.lastSelectedLod;
     absent_.assign(meshCount, Absent::None);
     modelHidden_.assign(meshCount, 0);
     pickable_.assign(meshCount, 0);
@@ -88,12 +87,22 @@ void MeshOverlay::Build() {
         for (const u32 g : GeosetsOf(state, m))
             viewHidden = viewHidden || Hidden(state, g);
         modelHidden_[m] = edit::MeshDrawnAtRest(model, m, session->Profile()) ? 0 : 1;
-        absent_[m] = edit::WhyMeshAbsent(model, m, session->Profile(), lod, viewHidden, ghosts);
+        absent_[m] = edit::WhyMeshAbsent(model, m, session->Profile(), viewHidden, ghosts);
         pickable_[m] = absent_[m] == Absent::None ? 1 : 0;
     }
 
     const ImGuiViewport* vp = ImGui::GetMainViewport();
     camera_ = tools::MakeCameraProjection(app.Service().Scene().Camera(), vp->Pos, vp->Size);
+    // At an element level the element overlay picks and marks; this one keeps
+    // only the ghosts (EDIT_MODE_MODELLING_DESIGN.md §4.1).
+    if (session->Level() != edit::MeshLevel::Mesh) {
+        hovered_ = kNoMesh;
+        pressing_ = marquee_ = false;
+        wantsMouse_ = false;
+        Publish(true);
+        listHover_ = kNoMesh;
+        return;
+    }
     ImGuiIO& io = ImGui::GetIO();
     // Alt+left falls through to the camera, which pans with it (§7.1).
     const bool blocked = io.WantCaptureMouse || io.KeyAlt;
@@ -212,10 +221,14 @@ void MeshOverlay::Publish(bool shown) {
         for (const u32 g : GeosetsOf(state, mesh))
             marks.push_back({static_cast<i32>(g), flags});
     };
-    for (const u32 m : session->MeshPicks().Items())
-        mark(m, renderer::core::kMeshElementSelected);
+    // Whole-mesh marks are the Mesh level's: at an element level the elements
+    // carry the state.
+    const bool atMeshLevel = session->Level() == edit::MeshLevel::Mesh;
+    if (atMeshLevel)
+        for (const u32 m : session->MeshPicks().Items())
+            mark(m, renderer::core::kMeshElementSelected);
     const u32 hover = shotHover_ != kNoMesh ? shotHover_ : listHover_ != kNoMesh ? listHover_ : hovered_;
-    if (hover != kNoMesh)
+    if (hover != kNoMesh && atMeshLevel)
         mark(hover, renderer::core::kMeshElementHovered);
     service.SetGeosetMarks(handle, marks);
     service.SetGhostHiddenGeosets(handle, session->MeshView().hiddenMeshes);

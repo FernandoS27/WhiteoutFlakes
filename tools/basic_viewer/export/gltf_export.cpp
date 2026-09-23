@@ -9,6 +9,7 @@
 #include "texture_io.h"
 
 #include "io/wem/wem_export.h"
+#include "io/wem/wem_import.h"
 #include "io/wem/wem_profiles.h"
 #include "renderer/profiles/sc2_heroes/sc2_team_colors.h"
 #include "whiteout/flakes/util/path_utf8.h"
@@ -297,6 +298,11 @@ GltfExportReport ExportModelAsGltf(const GltfExportRequest& request) {
                      : document.carries(document.defaultProfile) ? document.defaultProfile
                      : !document.profiles.empty()                ? document.profiles.front()
                                                                  : wem::ProfileId::Generic;
+
+    // One skin profile and one geoset array, as every other game gets: glTF
+    // draws every mesh it is given too (`io::KeepOneSet`). `toGltf` is called
+    // without the staging that does this for the other exports.
+    io::KeepOneSet(document, wem::ProfileId::Generic, 0, report.diagnostics);
 
     const wem::GltfConverter converter;
     wem::Result<gltf::Asset> converted = converter.toGltf(document, report.profile);

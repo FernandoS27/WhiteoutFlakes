@@ -425,7 +425,7 @@ TEST_CASE("a refresh re-exports the mesh that moved and no other", "[skin_view]"
     wem::Model& model = document.models.front();
 
     edit::WrittenSkins skins;
-    edit::RefreshWrittenSkins(skins, document, 0, wem::ProfileId::Wc3Classic, std::nullopt);
+    edit::RefreshWrittenSkins(skins, document, 0, wem::ProfileId::Wc3Classic, std::nullopt, {});
     REQUIRE(skins.meshes.size() == 2u);
     REQUIRE(skins.prints.size() == 2u);
     const u64 printBefore0 = skins.prints[0];
@@ -433,15 +433,24 @@ TEST_CASE("a refresh re-exports the mesh that moved and no other", "[skin_view]"
 
     // Nothing moved: both fingerprints stand, and both readings still equal a
     // fresh one.
-    edit::RefreshWrittenSkins(skins, document, 0, wem::ProfileId::Wc3Classic, std::nullopt);
+    edit::RefreshWrittenSkins(skins, document, 0, wem::ProfileId::Wc3Classic, std::nullopt, {});
     CHECK(skins.prints[0] == printBefore0);
     CHECK(skins.prints[1] == printBefore1);
 
     // One mesh moves.
     SetVertex(model.meshes[1], 0, {{0, 0.5f}, {1, 0.5f}});
-    edit::RefreshWrittenSkins(skins, document, 0, wem::ProfileId::Wc3Classic, std::nullopt);
+    edit::RefreshWrittenSkins(skins, document, 0, wem::ProfileId::Wc3Classic, std::nullopt, {});
     CHECK(skins.prints[0] == printBefore0);
     CHECK(skins.prints[1] != printBefore1);
+
+    // A geometry edit of mesh 0 moves its topology counter and no weight: its
+    // faces decide which geoset a vertex lands in, so it is read again
+    // (EDIT_MODE_MODELLING_DESIGN.md §7.2), and mesh 1 is not.
+    const u64 printAfter1 = skins.prints[1];
+    const u32 counters[] = {1, 0};
+    edit::RefreshWrittenSkins(skins, document, 0, wem::ProfileId::Wc3Classic, std::nullopt, counters);
+    CHECK(skins.prints[0] != printBefore0);
+    CHECK(skins.prints[1] == printAfter1);
 
     const edit::WrittenSkins fresh =
         edit::ReadWrittenSkins(document, 0, wem::ProfileId::Wc3Classic);
@@ -469,13 +478,13 @@ TEST_CASE("a refresh re-exports the mesh that moved and no other", "[skin_view]"
         wem::geom::names::kClassicBones, wem::geom::Domain::Vertex, wem::geom::AttrType::U16);
     REQUIRE(pins.size() == 4u);
     pins[0] = 1;
-    edit::RefreshWrittenSkins(skins, document, 0, wem::ProfileId::Wc3Classic, std::nullopt);
+    edit::RefreshWrittenSkins(skins, document, 0, wem::ProfileId::Wc3Classic, std::nullopt, {});
     CHECK(skins.prints[0] != printBefore0);
 
     // And the other profile is a different FILE, so nothing is reused across it.
     edit::WrittenSkins other = skins;
     edit::RefreshWrittenSkins(other, document, 0, wem::ProfileId::Wc3Reforged,
-                              wem::ProfileId::Wc3Reforged);
+                              wem::ProfileId::Wc3Reforged, {});
     CHECK_FALSE(other.classic);
     CHECK(skins.classic);
 }
@@ -506,12 +515,12 @@ TEST_CASE("a node change moves the written fingerprint", "[skin_view]") {
     // move the fingerprint even though no weight changed.
     wem::Document document = Import(MakeMdx({Quad(0.0f, 0), Quad(10.0f, 1)}, 2));
     edit::WrittenSkins skins;
-    edit::RefreshWrittenSkins(skins, document, 0, wem::ProfileId::Wc3Reforged, std::nullopt);
+    edit::RefreshWrittenSkins(skins, document, 0, wem::ProfileId::Wc3Reforged, std::nullopt, {});
     const u64 before = skins.prints[0];
     wem::Node& bone = document.models[0].nodes.nodes[1];
     bone.kind = wem::NodeKind::Helper;
     bone.resetPayloadForKind();
-    edit::RefreshWrittenSkins(skins, document, 0, wem::ProfileId::Wc3Reforged, std::nullopt);
+    edit::RefreshWrittenSkins(skins, document, 0, wem::ProfileId::Wc3Reforged, std::nullopt, {});
     CHECK(skins.prints[0] != before);
 }
 
