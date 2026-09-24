@@ -60,8 +60,11 @@ std::vector<ToolField> FieldsOf(ToolId tool, MeshLevel level, const ElementTools
         return {Choice(ToolParam::ExtrudeType, "edit.mesh.tool.type", kExtrudeTypes, true),
                 Amount("edit.mesh.tool.extrude.height")};
     case ToolId::ExtrudeBorder:
-        // A border has one way to go, so there is no type to pick.
-        return {Amount("edit.mesh.tool.extrude.height")};
+        // A border has one way to go, so there is no type to pick -- and that
+        // way is outward IN the surface (§3.8), so what the amount sets is a
+        // distance across it, never a height above it. The Polygon level's
+        // extrude does lift along the normal, and keeps the word.
+        return {Amount("edit.mesh.tool.extrude.distance")};
     case ToolId::Inset:
         return {Choice(ToolParam::InsetType, "edit.mesh.tool.type", kInsetTypes, true),
                 Amount("edit.mesh.tool.inset.amount")};

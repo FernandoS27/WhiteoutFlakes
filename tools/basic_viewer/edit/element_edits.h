@@ -38,6 +38,14 @@ enum class ViewerRefusal : u8 {
     /// kernel takes the two, so counting them is the viewer's own job, and
     /// "nothing is selected" would be a lie about a selection of five.
     NeedsTwoPolygons,
+    /// Extrude at the Edge level grows a quad from each selected edge, and an
+    /// edge only has a free side to grow from where it is a border (§3.8).
+    /// `PlanExtrudeBorder` takes the border ones and passes over the rest
+    /// without a word, which at the Border level it is never asked to do: a
+    /// loop is border by construction. Holding an Edge-level run to all of
+    /// them is therefore the viewer's own job, as Bridge's count is — half a
+    /// command, silently, is worse than one that says why it did nothing.
+    NeedsBorderEdges,
 };
 
 /// Why a command did not run, one sentence each (§5.6).
@@ -169,11 +177,14 @@ ToolRefusal RunSharpen(const ElementScope& scope, MeshLevel level, bool hard);
 wem::geom::ExtrudeType ExtrudeTypeOf(const ElementTools& tools);
 wem::geom::InsetType InsetTypeOf(const ElementTools& tools);
 
-/// Extrude and Inset at the Polygon level, Border Extrude at the Border level:
-/// each opens a preview the caller then gives an amount. Called again with
-/// another type while one is open, it re-plans that one from what it captured
-/// (§5.4 step 3).
+/// Extrude and Inset at the Polygon level, Border Extrude at the Border and
+/// Edge levels: each opens a preview the caller then gives an amount. Called
+/// again with another type while one is open, it re-plans that one from what it
+/// captured (§5.4 step 3).
 ToolRefusal BeginExtrude(const ElementScope& scope, MeshLevel level, wem::geom::ExtrudeType type);
+/// One strip, grown from border edges (§3.8). The Border level hands it whole
+/// loops; the Edge level hands it the run picked edge by edge (§5.2), and every
+/// edge of that run must be a border -- `NeedsBorderEdges` otherwise.
 ToolRefusal BeginExtrudeBorder(const ElementScope& scope, MeshLevel level);
 ToolRefusal BeginInset(const ElementScope& scope, MeshLevel level, wem::geom::InsetType type);
 

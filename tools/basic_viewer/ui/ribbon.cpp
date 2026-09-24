@@ -1159,7 +1159,7 @@ void Ribbon::BuildElementLevelGroups(edit::MeshLevel level) {
         static constexpr LevelCommand kC[] = {
             {"##e.hard", ui::Icon::Hard, "edit.mesh.tool.hard", nullptr},
             {"##e.soft", ui::Icon::Soft, "edit.mesh.tool.soft", nullptr},
-            {"##e.extrude", ui::Icon::Extrude, "edit.mesh.tool.extrude", "edit.mesh.tool.extrude_border.tip"},
+            {"##e.extrude", ui::Icon::Extrude, "edit.mesh.tool.extrude", "edit.mesh.tool.extrude_edge.tip"},
         };
         ui::RibbonGroup(i18n::tr("ribbon.group.edge"), ui::Icon::Edge, [&] {
             ui::BeginRibbonRows(2, 0.0f);
@@ -1192,7 +1192,9 @@ void Ribbon::BuildElementLevelGroups(edit::MeshLevel level) {
                 elementOverlay_.Sharpen(true);
             if (Live(false, kC[1], live) == ui::RibbonPress::Main)
                 elementOverlay_.Sharpen(false);
-            LevelNext(kC[2]);
+            if (Live(false, kC[2], live, Previewing(session, edit::LiveTool::ExtrudeBorder)) ==
+                ui::RibbonPress::Main)
+                elementOverlay_.Extrude();
             ui::EndRibbonRows();
         });
     } else if (level == L::Border) {

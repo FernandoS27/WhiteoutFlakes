@@ -125,10 +125,16 @@ MeshWheelRing BuildMeshRing(const MeshWheelState& state) {
         r.Command(ui::Icon::LoopCut, "edit.mesh.tool.loop_cut", C::LoopCut);
         r.Command(ui::Icon::Cut, "edit.mesh.tool.cut", C::Cut);
         r.Opens(ui::Icon::MeshLevel, "ribbon.group.level", MeshSubmenu::Level);
-        r.Command(ui::Icon::Collapse, "edit.mesh.tool.collapse", C::Collapse);
+        // A SECTOR, not a row below: Extrude is a sector at the Border and
+        // Polygon levels and it is the same verb here (§3.8), so burying it in
+        // the list would be the one level where the wheel hid it. Collapse
+        // takes its place in the list, which is where the Polygon ring keeps
+        // Collapse too.
+        r.Command(ui::Icon::Extrude, "edit.mesh.tool.extrude", C::Extrude);
         r.Opens(ui::Icon::Pointer, "ribbon.group.selection", MeshSubmenu::Select);
         r.Opens(ui::Icon::Visible, "viewport.section.view", MeshSubmenu::View);
         r.EndSectors();
+        r.Command(ui::Icon::Collapse, "edit.mesh.tool.collapse", C::Collapse);
         r.Command(ui::Icon::Remove, "edit.mesh.tool.remove", C::Remove);
         r.Command(ui::Icon::InsertVertex, "edit.mesh.tool.insert_vertex", C::InsertVertex);
         r.Command(ui::Icon::InsertVertex, "edit.mesh.tool.divide", C::Divide);

@@ -65,9 +65,12 @@ u8 LevelsOf(ToolId tool) {
     case ToolId::Flip:
     case ToolId::Duplicate:
         return kPolygon;
-    case ToolId::ExtrudeBorder:
     case ToolId::Cap:
         return kBorder;
+    // Border Extrude runs wherever border edges can be selected: whole loops at
+    // the Border level, a run picked edge by edge at the Edge level (§5.2).
+    case ToolId::ExtrudeBorder:
+        return static_cast<u8>(kEdge | kBorder);
     case ToolId::Chamfer:
     case ToolId::Divide:
     case ToolId::LoopCut:
@@ -251,9 +254,13 @@ PickKind PickOf(ToolId tool, MeshStep step, MeshLevel level) {
     // publishing the hover through the session's level lights the wrong thing.
     case ToolId::EditTriangulation:
         return PickKind::Vertex;
-    case ToolId::ExtrudeBorder:
     case ToolId::Cap:
         return PickKind::Border;
+    // The Edge level's target is ONE border edge, not the loop it belongs to:
+    // picking the loop is exactly what the Border level is for, and a tool that
+    // took it here would leave the level with nothing of its own to do.
+    case ToolId::ExtrudeBorder:
+        return level == MeshLevel::Edge ? PickKind::Edge : PickKind::Border;
     case ToolId::Extrude:
     case ToolId::Inset:
     case ToolId::MakePlanar:
@@ -360,8 +367,10 @@ const char* StepKey(const MeshDraft& draft) {
     case MeshStep::Amount:
         switch (draft.tool) {
         case ToolId::Extrude:
-        case ToolId::ExtrudeBorder:
             return "edit.mesh.step.height";
+        // Outward in the surface, not up off it (§3.8): a distance, not a height.
+        case ToolId::ExtrudeBorder:
+            return "edit.mesh.step.distance";
         case ToolId::Inset:
             return "edit.mesh.step.inset";
         case ToolId::Chamfer:
@@ -442,7 +451,7 @@ std::span<const ToolId> ToolsOffered(MeshLevel level) {
     static constexpr ToolId kEdge[] = {ToolId::Chamfer,  ToolId::Connect,  ToolId::LoopCut,
                                        ToolId::InsertVertex, ToolId::Divide, ToolId::Cut,
                                        ToolId::Turn,     ToolId::Collapse, ToolId::Remove,
-                                       ToolId::Hard,     ToolId::Soft};
+                                       ToolId::Hard,     ToolId::Soft,     ToolId::ExtrudeBorder};
     static constexpr ToolId kBorder[] = {ToolId::ExtrudeBorder, ToolId::Cap,        ToolId::Bridge,
                                          ToolId::CreatePolygon, ToolId::TargetWeld, ToolId::Weld};
     static constexpr ToolId kPolygon[] = {

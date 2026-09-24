@@ -14,6 +14,8 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
+#include <span>
 #include <string_view>
 #include <vector>
 
@@ -105,6 +107,31 @@ TEST_CASE("Extrude: the selection closes the first step, a click closes the last
     CHECK(edit::StepAt(warm) == MeshStep::Amount);
     CHECK(edit::Advance(warm));
     CHECK(edit::Done(warm));
+}
+
+TEST_CASE("Border Extrude runs at both edge levels and picks each level's own element") {
+    // One tool, two levels (§3.8): the Border level hands it whole loops, the
+    // Edge level the run picked edge by edge.
+    CHECK(edit::RunsAt(ToolId::ExtrudeBorder, MeshLevel::Edge));
+    CHECK(edit::RunsAt(ToolId::ExtrudeBorder, MeshLevel::Border));
+    CHECK_FALSE(edit::RunsAt(ToolId::ExtrudeBorder, MeshLevel::Polygon));
+    CHECK_FALSE(edit::RunsAt(ToolId::ExtrudeBorder, MeshLevel::Vertex));
+    CHECK_FALSE(edit::RunsAt(ToolId::ExtrudeBorder, MeshLevel::Mesh));
+
+    // Both ask the same two things, and each asks for its OWN element: picking
+    // a whole loop at the Edge level would leave the level nothing of its own.
+    CHECK(Shape(ToolId::ExtrudeBorder, MeshLevel::Edge) ==
+          std::vector{MeshStep::Target, MeshStep::Amount});
+    CHECK(Shape(ToolId::ExtrudeBorder, MeshLevel::Border) ==
+          std::vector{MeshStep::Target, MeshStep::Amount});
+    CHECK(edit::PickOf(ToolId::ExtrudeBorder, MeshStep::Target, MeshLevel::Edge) ==
+          edit::PickKind::Edge);
+    CHECK(edit::PickOf(ToolId::ExtrudeBorder, MeshStep::Target, MeshLevel::Border) ==
+          edit::PickKind::Border);
+
+    // And the Edge level offers it, so the panel and the ribbon both name it.
+    const std::span<const ToolId> offered = edit::ToolsOffered(MeshLevel::Edge);
+    CHECK(std::find(offered.begin(), offered.end(), ToolId::ExtrudeBorder) != offered.end());
 }
 
 TEST_CASE("A right click goes back a step, and off the end puts the tool down") {
@@ -314,7 +341,12 @@ TEST_CASE("Each amount says which amount it is") {
     // nothing. Each one now names its own.
     const Row kRows[] = {
         {ToolId::Extrude, MeshLevel::Polygon, "edit.mesh.step.height"},
-        {ToolId::ExtrudeBorder, MeshLevel::Border, "edit.mesh.step.height"},
+        // A border extrude runs OUTWARD in the surface rather than up off it
+        // (MODELLING §3.8, changed 2026-09-24), so its amount is a distance
+        // across the surface and stopped calling itself a height. Both levels
+        // it runs at say the same thing, because it is the same motion.
+        {ToolId::ExtrudeBorder, MeshLevel::Border, "edit.mesh.step.distance"},
+        {ToolId::ExtrudeBorder, MeshLevel::Edge, "edit.mesh.step.distance"},
         {ToolId::Inset, MeshLevel::Polygon, "edit.mesh.step.inset"},
         {ToolId::Chamfer, MeshLevel::Edge, "edit.mesh.step.chamfer"},
         {ToolId::Weld, MeshLevel::Vertex, "edit.mesh.step.radius"},

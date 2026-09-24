@@ -21,6 +21,7 @@
 #include <whiteout/models/wem/reflect_bytes.h>
 #include <whiteout/models/wem/validate.h>
 
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
@@ -30,6 +31,7 @@
 #include <optional>
 #include <span>
 #include <set>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -901,6 +903,100 @@ TEST_CASE("A border extrude grows a strip and is the Border level's own", "[elem
     edit::SetLiveAmount(bench.session, 0.3f);
     REQUIRE(bench.session.ApplyLive());
     CHECK(bench.session.JournalSize() == 1);
+}
+
+TEST_CASE("An edge extrude grows one quad per selected border edge", "[elements][edits]") {
+    Bench bench;
+    const wem::Mesh file = bench.Mesh(0);
+    // Mesh A is a 3 x 2 grid: the run along y = 0 is its bottom border, and the
+    // upright at x = 1 from y = 1 to y = 2 has a quad on either side.
+    const u32 first = bench.EdgeAt(0, {0, 0, 0}, {1, 0, 0});
+    const u32 second = bench.EdgeAt(0, {1, 0, 0}, {2, 0, 0});
+    const u32 interior = bench.EdgeAt(0, {1, 1, 0}, {1, 2, 0});
+    REQUIRE(first != wem::kInvalidIndex);
+    REQUIRE(second != wem::kInvalidIndex);
+    REQUIRE(interior != wem::kInvalidIndex);
+    REQUIRE(bench.View(0).cast.edgeBorder[first] != 0);
+    REQUIRE(bench.View(0).cast.edgeBorder[second] != 0);
+    REQUIRE(bench.View(0).cast.edgeBorder[interior] == 0);
+
+    // One interior edge among them refuses the WHOLE command. `PlanExtrudeBorder`
+    // would take the two border edges and pass over the third in silence, and a
+    // command that half ran is the malformed mesh this gate exists to stop.
+    bench.session.ElementPicksToChange().Of(0).edges.SetAll({first, second, interior});
+    const edit::ToolRefusal mixed = edit::BeginExtrudeBorder(bench.Scope(), MeshLevel::Edge);
+    CHECK(mixed.viewer == edit::ViewerRefusal::NeedsBorderEdges);
+    CHECK(std::string_view(edit::RefusalKey(mixed)) == "edit.mesh.refused.needs_border_edges");
+    CHECK_FALSE(bench.session.HasLive());
+    // Refused before the first edit: the file's own mesh, unwelded and unwritten.
+    CHECK(Same(bench.Mesh(0), file));
+    CHECK(bench.session.JournalSize() == 0);
+
+    // The border run alone: one quad for each of its edges. Counted from the
+    // prepared view, since the first edit welds and a weld is not a face count.
+    bench.session.ElementPicksToChange().Of(0).edges.SetAll({first, second});
+    const u32 faces = bench.View(0).View(bench.session.Document().models[0], 0).faceCount();
+    REQUIRE_FALSE(edit::BeginExtrudeBorder(bench.Scope(), MeshLevel::Edge).Refused());
+    bench.Refresh();
+    CHECK(bench.Mesh(0).faceCount() == faces + 2);
+    edit::SetLiveAmount(bench.session, 0.3f);
+    REQUIRE(bench.session.ApplyLive());
+    CHECK(bench.session.JournalSize() == 1);
+    bench.Refresh();
+
+    // OUTWARD IN THE SURFACE, not up off it. Mesh A is flat at z = 0 and the
+    // run is its bottom border at y = 0, so the three copies sit at y = -0.3
+    // and nothing leaves the plane. The mesh is TRIANGLES -- every Warcraft III
+    // mesh is -- and each triangle's centre is off to one side of the edge, so
+    // this is also what says the direction is squared to the edge rather than
+    // leaning along it: a sawtooth would land these three at three different
+    // y, and a strip grown up the normal would put them all at z = 0.3.
+    const wem::Mesh& grown = bench.Mesh(0);
+    const auto where = grown.attributes.get<const Vector3f>(geom::names::kPosition, geom::Domain::Vertex);
+    u32 onTheNewBorder = 0;
+    for (u32 v = 0; v < where.size(); ++v) {
+        if (grown.topology().isDeleted(geom::VertexId(v)))
+            continue;
+        CHECK(where[v].z == 0.0f); // the surface it grew from is z = 0, and it stayed there
+        CHECK(where[v].y >= -0.3f - 1e-5f);
+        if (where[v].y < -1e-5f) {
+            CHECK(where[v].y == Catch::Approx(-0.3f).margin(1e-5));
+            ++onTheNewBorder;
+        }
+    }
+    CHECK(onTheNewBorder == 3u); // the run's three vertices, copied and moved out
+
+    // What it selected is the strip's new border, which is its whole rim: one
+    // far edge per extruded edge, and the two ends of the run. The side edge at
+    // the vertex the two quads share is interior and is not in it. That the rim
+    // is all border is what lets the tool be started again on what it just made
+    // (the caddy's "+") without its own output refusing it.
+    const edit::ElementSelection* selected = bench.session.ElementPicks().Find(0);
+    REQUIRE(selected != nullptr);
+    const std::vector<u32>& after = selected->edges.Items();
+    REQUIRE(after.size() == 4);
+    for (const u32 e : after)
+        CHECK(bench.View(0).cast.edgeBorder[e] != 0);
+    CHECK_FALSE(edit::BeginExtrudeBorder(bench.Scope(), MeshLevel::Edge).Refused());
+    REQUIRE(bench.session.CancelLive());
+
+    REQUIRE(bench.session.Undo());
+    CHECK(Same(bench.Mesh(0), file));
+}
+
+TEST_CASE("An edge extrude is refused where no border edge is selected", "[elements][edits]") {
+    Bench bench;
+    const wem::Mesh file = bench.Mesh(0);
+    const u32 interior = bench.EdgeAt(0, {1, 1, 0}, {1, 2, 0});
+    REQUIRE(interior != wem::kInvalidIndex);
+    bench.session.ElementPicksToChange().Of(0).edges.SetAll({interior});
+    // Every selected edge interior is the same refusal as some of them being:
+    // the gate is about the selection, not about how much of it would survive.
+    CHECK(edit::BeginExtrudeBorder(bench.Scope(), MeshLevel::Edge).viewer ==
+          edit::ViewerRefusal::NeedsBorderEdges);
+    // And the Polygon level still has no border to grow from at all.
+    CHECK(edit::BeginExtrudeBorder(bench.Scope(), MeshLevel::Polygon).Refused());
+    CHECK(Same(bench.Mesh(0), file));
 }
 
 TEST_CASE("A chamfer previews at the Edge level and nowhere else", "[elements][edits]") {

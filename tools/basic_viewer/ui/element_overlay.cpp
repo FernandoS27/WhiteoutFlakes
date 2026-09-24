@@ -393,6 +393,25 @@ void ElementOverlay::Build() {
         Extrude();
         SetAmount(shotAmount_);
     }
+    if (!shotLoop_ && shotEdgeRun_) {
+        // The border loop the shot found, moved to the EDGE level: the same
+        // edges, held as the level that picks them one at a time holds them,
+        // which is the selection Extrude runs on there (§3.8). Every one of
+        // them is a border, so the gate passes.
+        shotEdgeRun_ = false;
+        session->SetLevel(edit::MeshLevel::Edge);
+        edit::ElementSelections& picks = session->ElementPicksToChange();
+        for (edit::ElementSelection& selection : picks.meshes)
+            selection.edges.SetAll(selection.borders.Items());
+        picks.ClearAt(edit::MeshLevel::Border);
+        // Left here when nothing asked for the tool: a shot driving Shift+E or
+        // a Shift-drag needs the selection standing and the tool NOT started.
+        if (shotExtrudeEdge_) {
+            shotExtrudeEdge_ = false;
+            Extrude();
+            SetAmount(shotAmount_);
+        }
+    }
     if (!shotLoop_ && shotQuads_ != 0) {
         // Every polygon of the offered mesh (Ctrl+A), then the join.
         const bool apply = shotQuads_ == 2;
@@ -1272,15 +1291,21 @@ bool ElementOverlay::RunTransform(ImDrawList* dl, edit::EditSession& session, bo
         // so the selection is not also moved, and the SAME drag goes on to give
         // the new faces their amount: `RunPreview` takes it from this press's
         // origin next frame, and Enter, a click or Esc ends it like any other
-        // preview. At the Border level it is the border that extrudes, as the
-        // button's own two meanings are.
+        // preview. Whichever extrude the level means, as the button does: faces
+        // at the Polygon level, the border at the Border and Edge levels.
         if (ImGui::GetIO().KeyShift && opts.tool == edit::TransformTool::Move &&
-            (level == edit::MeshLevel::Polygon || level == edit::MeshLevel::Border)) {
-            tools::ResetGizmo(tools::GizmoOwner::Elements);
+            (level == edit::MeshLevel::Polygon || level == edit::MeshLevel::Border ||
+             level == edit::MeshLevel::Edge)) {
             Extrude();
-            // Only once one opened: a refused extrude leaves the press alone.
-            previewPress_ = session.HasLive();
-            return true;
+            // Only if one opened. A refused extrude falls through to the move
+            // the drag would otherwise have been, rather than swallowing it --
+            // which matters at the Edge level, where a selection holding one
+            // interior edge refuses and is the common case.
+            if (session.HasLive()) {
+                tools::ResetGizmo(tools::GizmoOwner::Elements);
+                previewPress_ = true;
+                return true;
+            }
         }
         // Snap's primary: the last point clicked at the Vertex level, else the
         // selection's vertex nearest the pointer (§5.3).
@@ -3405,10 +3430,14 @@ void ElementOverlay::Extrude() {
     if (!session)
         return;
     refusal_ = nullptr;
-    // The Border level extrudes its border, the Polygon level its faces: one
-    // button, the level says which (§5.3).
-    StartTool(session->Level() == edit::MeshLevel::Border ? edit::ToolId::ExtrudeBorder
-                                                          : edit::ToolId::Extrude);
+    // The Border level extrudes its whole border and the Edge level the border
+    // run it has picked; the Polygon level extrudes its faces. One button, and
+    // the level says which (§5.3) -- so every way in (the ribbon, Shift+E, the
+    // wheel, the caddy's repeat) gets the third meaning from this one line.
+    const edit::MeshLevel level = session->Level();
+    StartTool(level == edit::MeshLevel::Border || level == edit::MeshLevel::Edge
+                  ? edit::ToolId::ExtrudeBorder
+                  : edit::ToolId::Extrude);
 }
 
 void ElementOverlay::Inset() {
@@ -3689,6 +3718,16 @@ void ElementOverlay::ExtrudeForShot(f32 amount) {
 void ElementOverlay::ConnectForShot(f32 amount, u32 segments) {
     shotAmount_ = amount;
     shotConnect_ = std::max<u32>(1, segments);
+}
+
+void ElementOverlay::SelectBorderRunForShot() {
+    shotEdgeRun_ = true;
+}
+
+void ElementOverlay::ExtrudeEdgeForShot(f32 amount) {
+    shotEdgeRun_ = true;
+    shotExtrudeEdge_ = true;
+    shotAmount_ = amount;
 }
 
 void ElementOverlay::ChamferForShot(f32 amount) {

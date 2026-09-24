@@ -100,9 +100,14 @@ TEST_CASE("each level's ring is the design's table") {
           std::vector<Does>{Fire(C::Weld), Fire(C::TargetWeld), Fire(C::Connect), Fire(C::Cut),
                             Open(MeshSubmenu::Level), Fire(C::Collapse), Open(MeshSubmenu::Select),
                             Open(MeshSubmenu::View)});
+    // Extrude took the sixth sector from Collapse on 2026-09-24, when Extrude
+    // came to the Edge level (MODELLING §3.8): it is a sector at the Border and
+    // Polygon levels and it is the same verb here, so the list below -- where
+    // Collapse now sits, as it does on the Polygon ring -- would have been the
+    // one level whose wheel hid it.
     CHECK(SectorsOf(edit::BuildMeshRing(At(MeshLevel::Edge))) ==
           std::vector<Does>{Fire(C::Chamfer), Fire(C::Connect), Fire(C::LoopCut), Fire(C::Cut),
-                            Open(MeshSubmenu::Level), Fire(C::Collapse), Open(MeshSubmenu::Select),
+                            Open(MeshSubmenu::Level), Fire(C::Extrude), Open(MeshSubmenu::Select),
                             Open(MeshSubmenu::View)});
     CHECK(SectorsOf(edit::BuildMeshRing(At(MeshLevel::Border))) ==
           std::vector<Does>{Fire(C::Extrude), Fire(C::Cap), Fire(C::Bridge), Fire(C::CreatePolygon),

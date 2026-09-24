@@ -209,6 +209,8 @@ const char* RefusalKey(const ToolRefusal& refusal) {
         return "edit.mesh.refused.mesh_changed";
     if (refusal.viewer == ViewerRefusal::NeedsTwoPolygons)
         return "edit.mesh.refused.needs_two_polygons";
+    if (refusal.viewer == ViewerRefusal::NeedsBorderEdges)
+        return "edit.mesh.refused.needs_border_edges";
     return RefusalKey(refusal.model);
 }
 
@@ -781,6 +783,23 @@ geom::ElementSet SelectionSetOf(const ElementSelections& picks, u32 mesh, MeshLe
     return out;
 }
 
+/// Whether every edge @p level has selected, in every mesh, is a border edge.
+///
+/// The view's cast already answers this per edge -- it is what lights a border
+/// under the pointer -- so the check costs a lookup and no rebuilt topology. An
+/// edge the cast cannot speak for (a view with no connectivity, or an id past
+/// its end) counts as not a border: nothing here may assume a free side it has
+/// not seen.
+bool EveryEdgeIsBorder(const ElementScope& scope, MeshLevel level) {
+    for (const u32 m : SelectedMeshes(scope, level)) {
+        const std::vector<u8>& border = scope.views.Of(m)->cast.edgeBorder;
+        for (const u32 e : SelectionSetOf(scope.session.ElementPicks(), m, level).edges)
+            if (e >= border.size() || border[e] == 0)
+                return false;
+    }
+    return true;
+}
+
 /// A tool with an amount, opened as a preview over the meshes with a selection
 /// at @p level (§5.4 step 1), or re-planned when one of the same tool is
 /// already open (step 3). A refusal writes nothing and cancels neither.
@@ -857,8 +876,21 @@ ToolRefusal BeginExtrude(const ElementScope& scope, MeshLevel level, wem::geom::
 }
 
 ToolRefusal BeginExtrudeBorder(const ElementScope& scope, MeshLevel level) {
-    if (level != MeshLevel::Border)
+    if (level != MeshLevel::Border && level != MeshLevel::Edge)
         return {.model = wem::geom::ModelRefusal::EmptySelection};
+    // A border loop is border by construction, so only the Edge level's run,
+    // picked edge by edge, can hold an interior one -- and the plan would take
+    // the rest and say nothing (§3.8). Gated before `OpenAmountTool`, so a
+    // refusal captures no mesh and writes no view.
+    //
+    // Not when one of these is already open: that call re-plans from the
+    // selection it captured, which passed this on the way in, while the views
+    // by then describe the mesh WITH the strip -- the same edge ids, a
+    // different mesh, and an answer about neither.
+    const LiveGesture* open = scope.session.Live();
+    const bool replanning = open != nullptr && open->tool == LiveTool::ExtrudeBorder;
+    if (level == MeshLevel::Edge && !replanning && !EveryEdgeIsBorder(scope, level))
+        return {.viewer = ViewerRefusal::NeedsBorderEdges};
     return OpenAmountTool(scope, level, LiveTool::ExtrudeBorder,
                           [&](wem::Mesh& mesh, u32 m, const ElementSelections& picks) {
                               return geom::PlanExtrudeBorder(mesh, skinning::BuildPointTable(mesh),

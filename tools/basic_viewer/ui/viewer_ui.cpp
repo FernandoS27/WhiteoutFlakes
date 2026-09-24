@@ -251,7 +251,7 @@ bool ViewerUI::HandleMeshToolKeys(edit::EditSession& session, const ImGuiIO& io)
         {ImGuiKey_X, false, kPolygon, &ElementOverlay::Delete},
         {ImGuiKey_P, false, kPolygon, &ElementOverlay::DetachToNewMesh},
         // Blender's letter under Shift, because the bare key is a gizmo's.
-        {ImGuiKey_E, true, static_cast<u8>(kPolygon | kBorder), &ElementOverlay::Extrude},
+        {ImGuiKey_E, true, static_cast<u8>(kEdge | kPolygon | kBorder), &ElementOverlay::Extrude},
         // At the Mesh level the same key duplicates the selected MESHES (§7.5):
         // one letter, one command, whatever the level is about.
         {ImGuiKey_D, true, static_cast<u8>(kMesh | kPolygon), &ElementOverlay::Duplicate},
@@ -1403,7 +1403,9 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
         panel == "edit-mesh-border" || panel == "edit-mesh-polygon" || panel == "edit-mesh-move" ||
         panel == "edit-mesh-moved" || panel == "edit-mesh-weld" || panel == "edit-mesh-toquads" ||
         panel == "edit-mesh-quads" || panel == "edit-mesh-lods-preview" ||
-        panel == "edit-mesh-extrude" || panel == "edit-mesh-chamfer" ||
+        panel == "edit-mesh-extrude" || panel == "edit-mesh-extrude-edge" ||
+        panel == "edit-mesh-edge-border" ||
+        panel == "edit-mesh-chamfer" ||
         panel == "edit-mesh-connect" || panel == "edit-mesh-slice" ||
         panel == "edit-mesh-weld-ring" || panel == "edit-mesh-divide" ||
         panel == "edit-mesh-primitive" || panel == "edit-mesh-mirror" ||
@@ -1415,7 +1417,8 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
         panel == "edit-mesh-step-pick" ||
         panel == "edit-mesh-hold" ||
         panel == "edit-mesh-step-aim" ||
-        panel == "edit-mesh-wheel" || panel == "edit-mesh-wheel-level" ||
+        panel == "edit-mesh-wheel" || panel == "edit-mesh-wheel-edge" ||
+        panel == "edit-mesh-wheel-level" ||
         panel == "edit-mesh-wheel-select" || panel == "edit-mesh-wheel-planar" ||
         panel == "edit-mesh-create")
         return OpenMeshForShot(panel);
@@ -1788,6 +1791,16 @@ bool ViewerUI::OpenMeshForShot(std::string_view panel) {
             return true;
         }
     }
+    if (panel == "edit-mesh-wheel-edge") {
+        // The EDGE level's ring, which the shots above cannot show: they all
+        // stand at the Polygon level. Extrude is a sector of it (§3.8), and
+        // this is the picture that says so.
+        session->SetLevel(edit::MeshLevel::Edge);
+        picks.Clear();
+        elementOverlay_.SelectLoopForShot();
+        meshWheel_.HoldOpenForShot(edit::MeshSubmenu::None, ImVec2(420.0f, 300.0f));
+        return true;
+    }
     // The element levels' tools (MV2), driven as a drag would drive them: a
     // patch moved and left open (its live write on screen), the same move
     // journalled (the rebuild on screen), a point snapped onto its neighbour
@@ -1986,6 +1999,29 @@ bool ViewerUI::OpenMeshForShot(std::string_view panel) {
         picks.Set(drawn.front());
         elementOverlay_.SelectLoopForShot();
         elementOverlay_.ExtrudeForShot(8.0f);
+        return true;
+    }
+    if (panel == "edit-mesh-edge-border") {
+        // The same run of border edges, selected and left alone: the state the
+        // Edge level's Extrude acts on, with nothing started. Driven with
+        // `--ui-shot-key shift+e` it is what proves the key reaches the tool.
+        session->SetLevel(edit::MeshLevel::Border);
+        picks.Clear();
+        picks.Set(drawn.front());
+        elementOverlay_.SelectLoopForShot();
+        elementOverlay_.SelectBorderRunForShot();
+        return true;
+    }
+    if (panel == "edit-mesh-extrude-edge") {
+        // The Edge level's own extrude (§3.8): a strip grown from a run of
+        // border edges, one quad each. The Border level is set so the shot's
+        // loop hunt finds a border to begin with; the overlay then holds those
+        // same edges at the Edge level, which is where the tool runs.
+        session->SetLevel(edit::MeshLevel::Border);
+        picks.Clear();
+        picks.Set(drawn.front());
+        elementOverlay_.SelectLoopForShot();
+        elementOverlay_.ExtrudeEdgeForShot(6.0f);
         return true;
     }
     if (panel == "edit-mesh-toquads" || panel == "edit-mesh-quads") {

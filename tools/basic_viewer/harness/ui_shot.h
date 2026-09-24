@@ -75,7 +75,9 @@
 // left open and journalled), edit-mesh-weld (a point snapped onto its neighbour
 // with Weld on Snap), edit-mesh-toquads and -quads (To Quads' preview, and the
 // same applied), edit-mesh-extrude (a band lifted, the preview open at half its
-// height) and edit-mesh-chamfer (a loop cut into strips, the preview open),
+// height), edit-mesh-extrude-edge (the Edge level's own: a strip grown from a
+// run of border edges, one quad each) and edit-mesh-chamfer (a loop cut into
+// strips, the preview open),
 // edit-skin
 // (the Bone view, a bone's heaviest points selected), edit-skin-influences,
 // edit-skin-problems, edit-skin-sd-group (the Count view on a classic file),

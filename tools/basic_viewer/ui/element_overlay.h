@@ -96,6 +96,14 @@ public:
     /// The shot's extrude: the loop's polygons lifted to @p amount, left open
     /// so the preview and its panel are on screen.
     void ExtrudeForShot(f32 amount);
+    /// The border loop the Border level found, taken at the EDGE level instead:
+    /// the same edges, held as the level that picks them one at a time holds
+    /// them (§5.2). The panel must have set the Border level, which is what
+    /// finds the loop. On its own this leaves a selection and starts nothing,
+    /// which is what a shot driving `--ui-shot-key shift+e` wants.
+    void SelectBorderRunForShot();
+    /// The same selection, then extruded to @p amount and left open.
+    void ExtrudeEdgeForShot(f32 amount);
     /// The shot's chamfer: the loop's edges cut to @p amount, left open.
     void ChamferForShot(f32 amount);
     /// The shot's connect: the loop's edges joined with @p segments loops, the
@@ -495,6 +503,8 @@ private:
     } shotMove_;
     u8 shotQuads_ = 0; ///< 1 preview, 2 preview and apply.
     bool shotExtrude_ = false;
+    bool shotEdgeRun_ = false;    ///< Move the found border loop to the Edge level.
+    bool shotExtrudeEdge_ = false; ///< And extrude it there.
     bool shotChamfer_ = false;
     u32 shotConnect_ = 0; ///< The segment count, or 0 for no connect.
     i32 shotMirror_ = -1;  ///< Symmetrize's axis, or -1.
