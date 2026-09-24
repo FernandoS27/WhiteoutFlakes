@@ -74,6 +74,35 @@ public:
         return wantsScroll_;
     }
 
+    // ---- The UV workspace (EDIT_MODE_UV_DESIGN.md §10.2) ----
+    /// The levels' maps and views made for the UV workspace, as a level makes
+    /// them each frame, and the scope its commands run in. The views are the
+    /// levels' own, so entering either from the other prepares nothing twice.
+    edit::ElementScope UvScope(edit::EditSession& session);
+    /// Per offered mesh, what the UV workspace marks beside the selection: the
+    /// edges a set's UVs are cut along, the marks not yet a cut (EDIT_MODE_UV
+    /// §10.2), and the faces stretched past the panel's threshold (§10.3).
+    struct UvMarks {
+        std::vector<std::vector<u32>> cuts;
+        std::vector<std::vector<u32>> marks;
+        std::vector<std::vector<u32>> flagged;
+    };
+    /// The UV selection published through the levels' own path: the cage and
+    /// its dots, then per offered mesh the elements at @p level that @p selected
+    /// names (points, edges or polygons) and @p marks, re-sent when @p serial
+    /// moves, and the hover. A selection repaints the element (the one rule for
+    /// overlays).
+    void PublishUv(edit::EditSession& session, edit::MeshLevel level,
+                   const std::vector<std::vector<u32>>& selected, const UvMarks& marks, u32 serial,
+                   u32 hoverMesh, const std::vector<u32>& hover);
+    /// The 3D pick's inputs, for the Seam tool.
+    std::vector<edit::PickTarget> UvTargets(edit::EditSession& session) const {
+        return Targets(session);
+    }
+    edit::PickView UvPickViewAt(ImVec2 pointer) const {
+        return PickViewAt(pointer);
+    }
+
     // ---- The Selection group's commands and keys (§4.3) ----
     void Run(edit::ElementCommand command);
     /// Convert the active level's selection to @p to's; Ctrl+Shift encloses.

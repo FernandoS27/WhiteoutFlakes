@@ -459,6 +459,7 @@ void MeshOverlayRenderer::Emit(gfx::IGFXCommandList* cmd, const OverlayDraw& dra
                             std::min<usize>(overlay.hoverIds.size(), core::kMeshHoverMax) * sizeof(u32));
             c->faceIdBase = g.layout.faceIdCount != 0 ? g.layout.faceIdBase : core::kMeshNoFaceIds;
             Copy4(c->diagonalColor, colors.diagonal);
+            c->seamColor = core::PackOverlayColor(colors.seam);
             c->halfViewport[0] = halfViewport_[0];
             c->halfViewport[1] = halfViewport_[1];
             c->edgeWidth = kEdgeWidthPx;

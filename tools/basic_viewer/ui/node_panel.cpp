@@ -166,10 +166,18 @@ void NodeInspector::BuildBody(edit::EditSession& session) {
     if (!ImGui::BeginTabBar("##nodepanel"))
         return;
 
+    // The T-Pose section IS its tab (R§4.1): the ribbon's button selects the
+    // tab on the way in and leaves it on the way out, so the button never
+    // shows the section closed under a tab that still says it is armed.
+    const bool open = ctx_.app.Edit().TPoseOpen();
+    const bool entering = open && !wasOpen_;
+    const bool leaving = !open && wasOpen_;
+    wasOpen_ = open;
+
     const ImGuiTabItemFlags createFlags =
         shotTab_ == 0 ? ImGuiTabItemFlags_SetSelected : ImGuiTabItemFlags_None;
     const ImGuiTabItemFlags editFlags =
-        shotTab_ == 1 ? ImGuiTabItemFlags_SetSelected : ImGuiTabItemFlags_None;
+        shotTab_ == 1 || (leaving && sawTPose_) ? ImGuiTabItemFlags_SetSelected : ImGuiTabItemFlags_None;
 
     bool creating = false;
     if (ImGui::BeginTabItem(T("edit.panel.tab.create"), nullptr, createFlags)) {
@@ -180,9 +188,8 @@ void NodeInspector::BuildBody(edit::EditSession& session) {
     // The third question a node editor asks, after what to add and what one
     // node is: what the whole rig should REST as
     // (EDIT_MODE_TPOSE_DESIGN.md §6). The ribbon's T-Pose button selects it.
-    const ImGuiTabItemFlags tposeFlags = shotTab_ == 2 || ctx_.app.Edit().TPoseOpen()
-                                             ? ImGuiTabItemFlags_SetSelected
-                                             : ImGuiTabItemFlags_None;
+    const ImGuiTabItemFlags tposeFlags =
+        shotTab_ == 2 || entering ? ImGuiTabItemFlags_SetSelected : ImGuiTabItemFlags_None;
     bool posing = false;
     if (ImGui::BeginTabItem(T("edit.panel.tab.tpose"), nullptr, tposeFlags)) {
         posing = true;
@@ -212,11 +219,17 @@ void NodeInspector::BuildBody(edit::EditSession& session) {
     // Latched, because a tab asked for with `SetSelected` does not come up
     // until the frame after: closing on the first frame that is not it would
     // shut the section the ribbon's button had just opened.
-    if (posing)
+    if (posing) {
         sawTPose_ = true;
-    else if (sawTPose_) {
+        // Picked by its tab rather than the button: open, and armed.
+        if (!open && !leaving) {
+            ctx_.app.Edit().SetTPoseOpen(true);
+            wasOpen_ = true;
+        }
+    } else if (sawTPose_) {
         sawTPose_ = false;
         ctx_.app.Edit().SetTPoseOpen(false);
+        wasOpen_ = false;
     }
 }
 

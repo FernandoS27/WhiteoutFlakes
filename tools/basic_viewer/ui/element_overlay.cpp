@@ -216,6 +216,11 @@ void ElementOverlay::Build() {
     const DocumentState& state = app.Documents().ActiveState();
     edit::EditSession* session = app.Edit().Session();
     model::Actor* actor = app.Playback().FocusActor();
+    // The UV workspace drives this overlay's views and publishing itself
+    // (`UvScope`, `PublishUv`): standing down here would take its flags off
+    // the actor every frame.
+    if (state.mode == ViewerMode::Edit && state.workspace == Workspace::Uv && session && actor)
+        return;
     if (!AtLevel(state, session) || !actor) {
         // Two of this overlay's things do run at the Mesh level: Create, which
         // MAKES a mesh rather than changing one, and the transform gizmo, which
@@ -603,6 +608,90 @@ std::vector<u8> ElementOverlay::OfferedAt(edit::EditSession& session) const {
     return offered;
 }
 
+edit::ElementScope ElementOverlay::UvScope(edit::EditSession& session) {
+    ViewerApp& app = ctx_.app;
+    // The map for the actor on screen, and the views, exactly as a level
+    // makes them (§4.2).
+    app.Edit().EnsureGeosetElements();
+    offered_ = OfferedAt(session);
+    UpdateViews(session, offered_);
+    UpdateDrawn(session);
+    const ImGuiViewport* vp = ImGui::GetMainViewport();
+    camera_ = tools::MakeCameraProjection(app.Service().Scene().Camera(), vp->Pos, vp->Size);
+    return {session, Views(session), offered_};
+}
+
+void ElementOverlay::PublishUv(edit::EditSession& session, edit::MeshLevel level,
+                               const std::vector<std::vector<u32>>& selected, const UvMarks& marks, u32 serial,
+                               u32 hoverMesh, const std::vector<u32>& hover) {
+    ViewerApp& app = ctx_.app;
+    renderer::RenderService& service = app.Service();
+    const model::Actor* actor = app.Playback().FocusActor();
+    const u32 handle = actor ? actor->handle : 0;
+    if (publishedActor_ != 0 && publishedActor_ != handle) {
+        service.ClearMeshElementFlags(publishedActor_, core::kMeshElementSelected | core::kMeshElementHovered);
+        service.SetGeosetElementDisplay(publishedActor_, {});
+        service.SetMeshHover(publishedActor_, -1, core::MeshElementKind::Vertex, {});
+        flags_ = {};
+        facesFor_ = ~0u;
+    }
+    publishedActor_ = handle;
+    if (!handle)
+        return;
+    const edit::ElementViews& views = Views(session);
+    std::vector<core::GeosetElementDisplay> display;
+    for (u32 m = 0; m < views.drawn.size(); ++m)
+        for (const edit::DrawnMap& map : views.drawn[m])
+            display.push_back({.geosetId = static_cast<i32>(map.geoset),
+                               .cage = true,
+                               .dots = level == edit::MeshLevel::Vertex,
+                               .diagonals = false,
+                               .xray = session.ElementToolState().through});
+    service.SetGeosetElementDisplay(handle, display);
+    if (facesFor_ != mapsSerial_) {
+        for (u32 m = 0; m < views.drawn.size(); ++m)
+            for (const edit::DrawnMap& map : views.drawn[m])
+                service.SetGeosetFaceIds(handle, static_cast<i32>(map.geoset), map.faceOf);
+        facesFor_ = mapsSerial_;
+    }
+    if (flags_.Needs(serial, mapsSerial_, level)) {
+        service.ClearMeshElementFlags(handle, core::kMeshElementSelected | core::kMeshElementSeam |
+                                                  core::kMeshElementMark | core::kMeshElementFlagged);
+        bool landed = true;
+        // One mesh's list of @p kind elements at @p at, under @p flag.
+        const auto send = [&](const std::vector<std::vector<u32>>& lists, edit::MeshLevel at, u8 flag) {
+            for (u32 m = 0; m < views.drawn.size() && m < lists.size(); ++m) {
+                if (lists[m].empty())
+                    continue;
+                for (const edit::DrawnMap& map : views.drawn[m]) {
+                    const std::vector<u32> ids = DrawnIds(map, at, lists[m]);
+                    if (!ids.empty())
+                        landed = service.SetMeshElementFlags(handle, static_cast<i32>(map.geoset), KindOf(at), ids,
+                                                             flag, flag) &&
+                                 landed;
+                }
+            }
+        };
+        send(selected, level, core::kMeshElementSelected);
+        send(marks.cuts, edit::MeshLevel::Edge, core::kMeshElementSeam);
+        send(marks.marks, edit::MeshLevel::Edge, core::kMeshElementMark);
+        send(marks.flagged, edit::MeshLevel::Polygon, core::kMeshElementFlagged);
+        flags_.Sent(serial, mapsSerial_, level, landed);
+    }
+    i32 hoverGeoset = -1;
+    std::vector<u32> hoverIds;
+    if (hoverMesh < views.drawn.size() && !hover.empty()) {
+        for (const edit::DrawnMap& map : views.drawn[hoverMesh]) {
+            hoverIds = DrawnIds(map, level, hover);
+            if (!hoverIds.empty()) {
+                hoverGeoset = static_cast<i32>(map.geoset);
+                break;
+            }
+        }
+    }
+    service.SetMeshHover(handle, hoverGeoset, KindOf(level), hoverIds);
+}
+
 edit::ElementScope ElementOverlay::MeshLevelScope(edit::EditSession& session) {
     // The Mesh level's Topology section plans on the same views a level
     // would, prepared on the spot: it is a command, not a frame.
@@ -644,8 +733,12 @@ void ElementOverlay::UpdateViews(edit::EditSession& session, const std::vector<u
         return session.SelectionStamp(m) == std::pair<u32, u32>{key.topology, key.positions};
     };
     const auto made = [&](u32 m, const edit::PreparedMesh* had, const edit::ViewKey& key, bool modelled) {
-        if (!had || !edit::SelectionSurvives(had->key, key, modelled, stampedAt(m, key)))
+        // The UV selection is in the view's numbering too, and keeps it by the
+        // same rule (EDIT_MODE_UV_DESIGN.md §11.3).
+        if (!had || !edit::SelectionSurvives(had->key, key, modelled, stampedAt(m, key))) {
             session.ElementPicksToChange().Of(m).Clear();
+            session.UvPicksToChange().Of(m).Clear();
+        }
         ++mapsSerial_;
     };
     u32 prepared = 0;
@@ -724,8 +817,10 @@ void ElementOverlay::UpdateViews(edit::EditSession& session, const std::vector<u
                 std::unique_ptr<edit::PreparedMesh> had = std::move(v->views[m]);
                 v->views[m] = std::make_unique<edit::PreparedMesh>(std::move(*result));
                 const bool stamped = s->SelectionStamp(m) == std::pair<u32, u32>{key.topology, key.positions};
-                if (!had || !edit::SelectionSurvives(had->key, key, false, stamped))
+                if (!had || !edit::SelectionSurvives(had->key, key, false, stamped)) {
                     s->ElementPicksToChange().Of(m).Clear();
+                    s->UvPicksToChange().Of(m).Clear();
+                }
                 ++mapsSerial_;
             },
             /*cancellable=*/false, /*modal=*/false);

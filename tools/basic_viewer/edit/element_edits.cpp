@@ -1976,7 +1976,7 @@ ToolRefusal RunEditTriangulation(const ElementScope& scope, u32 mesh, u32 a, u32
 
 // ---- The live write ------------------------------------------------------------------
 
-LiveSpans FillLiveSpans(const wem::Mesh& mesh, const wem::DrawnElements& drawn) {
+LiveSpans FillLiveSpans(const wem::Mesh& mesh, const wem::DrawnElements& drawn, u32 secondSet) {
     LiveSpans out;
     const auto& attributes = mesh.attributes;
     const auto positions = attributes.get<const Vector3f>(geom::names::kPosition, geom::Domain::Vertex);
@@ -1986,8 +1986,8 @@ LiveSpans FillLiveSpans(const wem::Mesh& mesh, const wem::DrawnElements& drawn) 
     const auto vertexTangents = attributes.get<const Vector4f>(geom::names::kTangent, geom::Domain::Vertex);
     const auto cornerUv0 = attributes.get<const Vector2f>(geom::names::uv(0), geom::Domain::Halfedge);
     const auto vertexUv0 = attributes.get<const Vector2f>(geom::names::uv(0), geom::Domain::Vertex);
-    const auto cornerUv1 = attributes.get<const Vector2f>(geom::names::uv(1), geom::Domain::Halfedge);
-    const auto vertexUv1 = attributes.get<const Vector2f>(geom::names::uv(1), geom::Domain::Vertex);
+    const auto cornerUv1 = attributes.get<const Vector2f>(geom::names::uv(secondSet), geom::Domain::Halfedge);
+    const auto vertexUv1 = attributes.get<const Vector2f>(geom::names::uv(secondSet), geom::Domain::Vertex);
     const bool second = !cornerUv1.empty() || !vertexUv1.empty();
     const usize count = drawn.vertices.size();
     out.positions.resize(count);

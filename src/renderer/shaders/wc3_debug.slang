@@ -24,6 +24,7 @@ static const uint kWc3DbgTeamLayer = 2u;  // the multi-layer (team colour) mater
 static const uint kWc3DbgAoMap = 4u;      // ORM.x at UV1 is a real occlusion map
 static const uint kWc3DbgLit = 8u;        // the layer is not unshaded
 static const uint kWc3DbgAlphaTest = 16u; // the real program's ALPHA_TEST axis
+static const uint kWc3DbgNoUv1 = 32u;     // the second UV checker has no stream here
 
 // hd_ps_lighting.slang's hdLookupCluster, light count only. It is `static`
 // there and Wc3Shaders is not ours to change, so the lookup is copied.
@@ -85,6 +86,10 @@ float4 Wc3HdDebug<let HAS_SHADOW_CASCADE : bool, let HAS_POINT_SHADOWS : bool>(
     s.lightCount = (float)Wc3DbgClusterLightCount(input.svPosition.xy);
     s.present = kDbgHasMip | kDbgHasVertexNormal | kDbgHasVertexColor | kDbgHasLightCount |
                 kDbgHasAlbedo | kDbgHasNormal | kDbgHasLit;
+    // The checkers: set 0 is .xy, set 1 rides .zw beside it.
+    s.uv = DebugWantsUv1(d) ? input.uv.zw : uv;
+    if (!DebugWantsUv1(d) || (flags & kWc3DbgNoUv1) == 0u)
+        s.present |= kDbgHasUv;
 
     float3 N;
     float ndv;
@@ -224,6 +229,10 @@ float4 psWc3SdDebug(SDPSInput input) : SV_Target
     s.opacity = saturate(input.vertColor.w * tex0.w);
     s.lightCount = (float)d.ctl.z;
     s.present = kDbgHasMip | kDbgHasAlbedo | kDbgHasLightCount | kDbgHasLit;
+    // The checkers: slot 0 already carries set 1 when the second one asks.
+    s.uv = uv;
+    if (!DebugWantsUv1(d) || (d.ctl.w & kWc3DbgNoUv1) == 0u)
+        s.present |= kDbgHasUv;
 
     let lighting = DebugLightingOverride(d);
     if (lighting == 1u || lighting == 2u)

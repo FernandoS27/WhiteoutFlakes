@@ -27,6 +27,8 @@
 #include "io/file_content_provider.h"
 #include "io/storage/casc_registry.h"
 
+#include "edit/anim_sample.h"
+
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
@@ -39,6 +41,7 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <tuple>
 #include <vector>
 
 using namespace whiteout;
@@ -97,6 +100,11 @@ struct Unit {
     f32 selfMaxEndTurnDeg = 0;
     /// Every joint, frame and trunk included (G-HD complete, R6).
     f32 selfMaxAnyTurnDeg = 0;
+    /// The preview against the solve (the preview drawing `PoseNodes` over the
+    /// stored deltas, the solve `TPoseRest`): the largest gap any node shows,
+    /// in units and degrees — stored as test-pose deltas, and stored as the
+    /// raw rows the viewer used to write.
+    f32 previewMove = 0, previewTurn = 0, rawMove = 0, rawTurn = 0;
     /// Q1, measured: the trunk rule on. An HD unit as its own twin, its
     /// largest turn; a DE unit with a twin, its head against the twin's.
     f32 trunkSelfMaxTurnDeg = 0;
@@ -148,6 +156,36 @@ u32 Compare(const wem::RigDirections& de, const wem::RigDirections& hd, bool& di
     if (Have(de.hips) && Have(hd.hips) && wem::LineAngleDeg(de.hips, hd.hips) > 0.5f)
         differs = true;
     return common;
+}
+
+/// How far the preview stands @p model from @p rest when the pose is stored
+/// as @p turns (one per node): the largest gap in position and in rotation,
+/// each measured as the change from the unposed rest, both ways.
+std::pair<f32, f32> PreviewGap(const wem::Document& doc, const std::vector<Quaternion>& turns,
+                               const std::vector<wem::Transform>& rest,
+                               const std::vector<wem::Transform>& bindRest) {
+    const wem::Model& model = doc.models[0];
+    std::vector<edit::NodeDelta> deltas;
+    for (u32 n = 0; n < model.nodes.size(); ++n)
+        if (std::fabs(turns[n].w) < 0.9999999f)
+            deltas.push_back({n, turns[n], Vector3f{0, 0, 0}});
+    const edit::NodePose posed = edit::PoseNodes(doc, 0, edit::PoseTime{}, deltas);
+    const edit::NodePose unposed = edit::PoseNodes(doc, 0, edit::PoseTime{}, {});
+    const auto origin = [](const Matrix44f& m) { return Vector3f{m.data[3][0], m.data[3][1], m.data[3][2]}; };
+    f32 move = 0, turn = 0;
+    for (u32 n = 0; n < model.nodes.size(); ++n) {
+        const Vector3f shown = origin(posed.frame[n]) - origin(unposed.frame[n]);
+        const Vector3f solved = rest[n].translation - bindRest[n].translation;
+        move = std::max(move, (shown - solved).length());
+        const Quaternion a =
+            wem::FromMatrix(Matrix44f::inverse(unposed.frame[n]) * posed.frame[n]).rotation.normalized();
+        const Quaternion b =
+            wem::FromMatrix(Matrix44f::inverse(wem::ToMatrix(bindRest[n])) * wem::ToMatrix(rest[n]))
+                .rotation.normalized();
+        const f32 dot = std::min(1.0f, std::fabs(a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w));
+        turn = std::max(turn, 2.0f * std::acos(dot) * 180.0f / 3.14159265358979323846f);
+    }
+    return {move, turn};
 }
 
 const Sweep& InstallSweep() {
@@ -219,6 +257,14 @@ const Sweep& InstallSweep() {
                 }
                 for (const wem::TPoseJoint& j : result.joints)
                     u.maxTurnDeg = std::max(u.maxTurnDeg, j.turnDeg);
+                if (!result.joints.empty()) {
+                    std::tie(u.previewMove, u.previewTurn) =
+                        PreviewGap(doc, wem::TPoseDeltaTurns(model.nodes, result), rest, bindRest);
+                    std::vector<Quaternion> raw(model.nodes.size(), Quaternion::identity());
+                    for (const wem::TPoseJoint& j : result.joints)
+                        raw[j.node] = j.turn;
+                    std::tie(u.rawMove, u.rawTurn) = PreviewGap(doc, raw, rest, bindRest);
+                }
                 u.tableAtBind = wem::MeasureTPose(model, bindRest, canon, nullptr);
                 u.tableAfter = wem::MeasureTPose(model, rest, canon, nullptr);
                 if (hd != nullptr) {
@@ -341,6 +387,39 @@ std::string ScoreTable(const std::map<std::string, std::vector<f32>>& before,
 }
 
 } // namespace
+
+TEST_CASE("the preview stands every solved unit where the solve scored it", "[canon][corpus]") {
+    // The stored pose is a test pose, drawn by `PoseNodes`; the solve, the
+    // score and the re-bind read it through `TPoseRest`. Every node of every
+    // solved unit has to stand in one place both ways — the raw rows the
+    // viewer used to store are the failure this gates.
+    const Sweep& s = InstallSweep();
+    if (!s.install)
+        SKIP("no Warcraft III install with a CASC storage");
+    std::vector<f32> move, turn, rawMove, rawTurn;
+    std::string worst;
+    for (const Unit& u : s.units) {
+        if (u.joints == 0)
+            continue;
+        move.push_back(u.previewMove);
+        turn.push_back(u.previewTurn);
+        rawMove.push_back(u.rawMove);
+        rawTurn.push_back(u.rawTurn);
+        if ((u.previewMove > 0.01f || u.previewTurn > 0.1f) && worst.size() < 2000)
+            worst += u.name + " " + std::to_string(u.previewMove).substr(0, 5) + "u " +
+                     std::to_string(u.previewTurn).substr(0, 5) + "deg, ";
+    }
+    std::string table;
+    table += Line("preview off the solve, moved", StatOf(move, 0.01f), 0.01f, "units");
+    table += Line("preview off the solve, turned", StatOf(turn, 0.1f), 0.1f);
+    table += Line("as the raw rows were stored, moved", StatOf(rawMove, 0.01f), 0.01f, "units");
+    table += Line("as the raw rows were stored, turned", StatOf(rawTurn, 0.1f), 0.1f);
+    UNSCOPED_INFO("solved units: " << move.size() << table << "\n  off: " << worst);
+    CHECK(!move.empty());
+    CHECK(StatOf(move, 0.01f).within == 100.0f);
+    CHECK(StatOf(turn, 0.1f).within == 100.0f);
+    WARN("preview" << table);
+}
 
 TEST_CASE("HD is the canon", "[canon][corpus]") {
     const Sweep& s = InstallSweep();

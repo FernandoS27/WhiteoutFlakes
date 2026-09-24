@@ -32,6 +32,10 @@ public static const uint kDbgSpecular = 16;
 public static const uint kDbgGloss = 17;
 public static const uint kDbgVertexColor = 18;
 public static const uint kDbgOpacity = 19;
+// The UV checkers (EDIT_MODE_UV_DESIGN.md §10.3): the product puts the stream
+// the view names in `uv`.
+public static const uint kDbgUvChecker = 25;
+public static const uint kDbgUvChecker2 = 26;
 
 // DebugSurface::present bits.
 public static const uint kDbgHasAlbedo = 1u << 0;
@@ -48,6 +52,7 @@ public static const uint kDbgHasVertexColor = 1u << 10;
 public static const uint kDbgHasLit = 1u << 11;
 public static const uint kDbgHasLightCount = 1u << 12;
 public static const uint kDbgHasMip = 1u << 13;
+public static const uint kDbgHasUv = 1u << 14;
 
 // DebugViewData::ctl.y bits (core::DebugTargetInfo).
 public static const uint kDbgColorSamplesLinear = 1u;
@@ -85,6 +90,9 @@ public struct DebugSurface
     public float mipLevel;
     // Radiance for the lighting views, already lit by the product's own code.
     public float3 lit;
+    // The UV stream the checker views read: the first or the second, as the
+    // view names it.
+    public float2 uv;
 };
 
 public DebugSurface DebugSurfaceInit()
@@ -107,7 +115,15 @@ public DebugSurface DebugSurfaceInit()
     s.lightCount = 0;
     s.mipLevel = 0;
     s.lit = float3(0, 0, 0);
+    s.uv = float2(0, 0);
     return s;
+}
+
+// Whether the view reads the second UV stream: what a product binds or samples
+// for it.
+public bool DebugWantsUv1(DebugViewData d)
+{
+    return d.ctl.x == kDbgUvChecker2;
 }
 
 public uint DebugMode(DebugViewData d)
@@ -226,6 +242,26 @@ float3 DbgCountRamp(float count, float redAt)
     return float3(saturate(x - 2.0), saturate(x) - saturate(x - 3.0), 1.0 - saturate(x - 1.0));
 }
 
+// The UV checker (EDIT_MODE_UV_DESIGN.md §10.3; the plan's P9): 8 x 8 cells over
+// the tile, each named by a hue along u and a brightness along v, so a cell is
+// told apart from its neighbours and a flipped or turned island shows it. A
+// cell outside the tile is grey, which is the repeat the tile makes.
+float3 DbgChecker(float2 uv)
+{
+    let cell = floor(uv * 8.0);
+    let inside = all(uv >= float2(0, 0)) && all(uv < float2(1, 1));
+    let odd = (uint(abs(cell.x) + abs(cell.y)) & 1u) != 0u;
+    if (!inside)
+        return odd ? float3(0.42, 0.42, 0.42) : float3(0.30, 0.30, 0.30);
+    let column = uint(cell.x) & 7u;
+    // Eight hues round the wheel, one per column.
+    let h = float(column) / 8.0;
+    let hue = saturate(abs(frac(float3(h, h, h) + float3(1.0, 2.0 / 3.0, 1.0 / 3.0)) * 6.0 - 3.0) - 1.0);
+    let row = cell.y / 7.0;
+    let value = lerp(0.45, 1.0, row) * (odd ? 0.72 : 1.0);
+    return hue * value;
+}
+
 // Views both families share. Returns false when `mode` is not one of them.
 bool DbgShared(DebugSurface s, DebugViewData d, float2 svPos, out float4 o)
 {
@@ -261,6 +297,10 @@ bool DbgShared(DebugSurface s, DebugViewData d, float2 svPos, out float4 o)
         o = ((s.present & kDbgHasEmissive) != 0)
                 ? DbgOut(d, DbgColor(d, s.emissive), s.opacity)
                 : DbgAbsent(d, svPos);
+        return true;
+    case kDbgUvChecker:
+    case kDbgUvChecker2:
+        o = ((s.present & kDbgHasUv) != 0) ? DbgOut(d, DbgChecker(s.uv), 1.0) : DbgAbsent(d, svPos);
         return true;
     default:
         return false;

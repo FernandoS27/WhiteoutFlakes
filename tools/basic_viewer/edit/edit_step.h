@@ -21,6 +21,8 @@
 #include "edit/rig_edits.h"
 #include "edit/skin_edits.h"
 #include "edit/tpose_edits.h"
+#include "edit/uv_edit.h"
+#include "edit/uv_sets.h"
 #include "whiteout/flakes/types.h"
 
 #include <whiteout/models/wem/document.h>
@@ -40,7 +42,7 @@ using EditStep =
                  MaterialRemoveEdit, SectionMaterialEdit, TextureAddEdit, TextureValueEdit,
                  TextureRemoveEdit, AnimEdit, ClipAddEdit, ClipRemoveEdit, ExtentEdit,
                  MeshPropsEdit, MeshMergeEdit, MeshRemoveEdit, SkinEdit, SkinSetupEdit, NewPartEdit, ProfileEdit,
-                 RigEdit, LodExportEdit, MeshGeometryEdit, RebindEdit>;
+                 RigEdit, LodExportEdit, MeshGeometryEdit, RebindEdit, UvSetEdit, UvEdit>;
 
 /// True for an edit that changed nothing — a drag that ended where it started,
 /// a field re-typed to the value it held. Never journalled.

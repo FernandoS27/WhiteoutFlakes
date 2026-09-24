@@ -7,6 +7,7 @@
 
 #include "renderer/model/model_source_utils.h"
 #include "whiteout/flakes/content_provider.h"
+#include "whiteout/flakes/util/path_utf8.h"
 
 #include <cstdlib>
 #include <exception>
@@ -109,6 +110,17 @@ bool WriteFileCreatingDirs(const fs::path& path, std::span<const u8> bytes) {
                    static_cast<std::streamsize>(bytes.size()));
     }
     return static_cast<bool>(file);
+}
+
+std::optional<std::string> RelativeToModelFolder(const fs::path& file, const fs::path& folder) {
+    std::error_code error;
+    const fs::path relative = fs::relative(file, folder, error);
+    const std::string text = PathToUtf8(relative);
+    if (error || relative.empty() || text.rfind("..", 0) == 0 || relative.is_absolute())
+        return std::nullopt;
+    // Forward slashes, as a listing path is written.
+    const std::u8string generic = relative.generic_u8string();
+    return std::string(reinterpret_cast<const char*>(generic.data()), generic.size());
 }
 
 ExportTextureCache::ExportTextureCache(wem::Document& document, io::IContentProvider* provider)

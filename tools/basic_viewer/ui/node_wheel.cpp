@@ -447,7 +447,7 @@ void NodeWheel::Run(Submenu from, u32 id) {
             step = edit::MirrorTPoseLimbs(model, nodes);
             break;
         case kTPoseStraighten:
-            step = edit::StraightenTPoseLimbs(model, nodes);
+            step = edit::StraightenTPoseLimbs(session->Document(), session->ModelIndex(), nodes);
             break;
         case kTPoseZero:
             step = edit::ZeroTPoseJoints(model, nodes);

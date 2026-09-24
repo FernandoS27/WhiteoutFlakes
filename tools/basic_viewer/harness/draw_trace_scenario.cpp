@@ -541,6 +541,27 @@ std::vector<u32> FacePairs(std::span<const u32> indices) {
 
 } // namespace
 
+void MarkUvEdges(renderer::RenderService& renderer, Actors spawned, i32 stride) {
+    namespace core = renderer::core;
+    for (auto* a : spawned)
+        for (const auto& geo : a->render.gpuGeosets) {
+            if (!geo.overlaySource)
+                continue;
+            std::vector<u32> marks;
+            std::vector<u32> cuts;
+            const u32 count = static_cast<u32>(geo.overlaySource->Edges().size());
+            for (u32 e = 0; e < count; e += static_cast<u32>(stride)) {
+                marks.push_back(e);
+                if (e + 1 < count)
+                    cuts.push_back(e + 1);
+            }
+            renderer.SetMeshElementFlags(a->handle, geo.geosetId, core::MeshElementKind::Edge, marks,
+                                         core::kMeshElementMark, core::kMeshElementMark);
+            renderer.SetMeshElementFlags(a->handle, geo.geosetId, core::MeshElementKind::Edge, cuts,
+                                         core::kMeshElementSeam, core::kMeshElementSeam);
+        }
+}
+
 bool ApplyModellingOverlay(renderer::RenderService& renderer, Actors spawned,
                            const std::string& display, bool facePairs, i32 edgeStride,
                            const std::string& hoverKind) {

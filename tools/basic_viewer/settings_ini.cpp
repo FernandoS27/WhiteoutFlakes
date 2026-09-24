@@ -136,6 +136,11 @@ void LoadSettingsIni(RenderService& service, bool& loopNonLoopingPolicy, bool& f
         i32 v = 0;
         if (ParseInt(*s, v))
             service.Settings().SetHdDebugMode(v);
+        // The UV workspace sets the checkers and takes them back on leaving;
+        // a file saved while it was up must not open Preview on one.
+        const DebugView view = service.Settings().GetDebugView();
+        if (view == DebugView::UvChecker || view == DebugView::UvChecker2)
+            service.Settings().SetDebugView(DebugView::Off);
     }
     if (auto* s = ini.Get(KeyOf("LodOverride"))) {
         i32 v = 0;

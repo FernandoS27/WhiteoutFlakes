@@ -36,6 +36,11 @@
 #include "ui/settings_window.h"
 #include "ui/ribbon.h"
 #include "ui/ui_context.h"
+#include "ui/uv_overlay.h"
+#include "ui/uv_panel.h"
+#include "ui/uv_ribbon.h"
+#include "ui/uv_wheel.h"
+#include "ui/uv_window.h"
 #include "ui/viewport_menu.h"
 
 #include <string_view>
@@ -64,6 +69,8 @@ public:
     /// that samples them: the Materials workspace's images and preview cells.
     /// True when it changed the active scene, which the host re-publishes.
     bool RenderOffscreen(f32 dt) {
+        // The UV window's backdrop decodes after the frame that asked for it.
+        uvWindow_.EndFrame();
         return materialPanel_.RenderOffscreen(dt);
     }
     /// Free what the panels hold on the device, while it is alive.
@@ -101,7 +108,7 @@ public:
     /// camera stands down for it exactly as it does for ImGui.
     bool EditorWantsMouse() const {
         return nodeOverlay_.WantsMouse() || meshOverlay_.WantsMouse() ||
-               elementOverlay_.WantsMouse() || skinOverlay_.WantsMouse();
+               elementOverlay_.WantsMouse() || skinOverlay_.WantsMouse() || uvOverlay_.WantsMouse();
     }
     /// The wheel, which only the element levels ever take, and only while a
     /// Connect or Loop Cut preview is reading it as a segment count
@@ -148,6 +155,10 @@ private:
     bool EditSkinAfterSettleForShot(std::string_view panel);
     /// The Profiles workspace's shots.
     bool OpenProfilesForShot(std::string_view panel);
+    /// The UV workspace's shots (EDIT_MODE_UV_PLAN.md U10), and the edits
+    /// three of them make once the model is on the GPU.
+    bool OpenUvForShot(std::string_view panel);
+    bool EditUvAfterSettleForShot(std::string_view panel);
     /// `--ui-shot-panel icons`: every ribbon glyph under its name, over
     /// everything else (EDIT_MODE_SKIN_UX_PLAN.md G-U0).
     void BuildIconSheet();
@@ -179,6 +190,14 @@ private:
     /// The element levels' view half (EDIT_MODE_MODELLING_DESIGN.md §4, §6.2),
     /// built after the mesh overlay, which stands down at a level.
     ElementOverlay elementOverlay_;
+    /// The UV workspace (EDIT_MODE_UV_DESIGN.md §10): its 3D view, which runs
+    /// on the element levels' views; the window over the view; the panel; the
+    /// wheel; and its ribbon groups. After the element overlay they share.
+    UvOverlay uvOverlay_;
+    UvWindow uvWindow_;
+    UvPanel uvPanel_;
+    UvWheel uvWheel_;
+    UvRibbon uvRibbon_;
     /// The Skin workspace's view half (EDIT_MODE_SKIN_DESIGN.md §3, §4): the
     /// posed pick, and the element states and weight view it hands the
     /// renderer. Declared before the menu and the panel, which both read it.

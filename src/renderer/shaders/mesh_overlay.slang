@@ -55,6 +55,11 @@ public static const uint kMeshElementHidden = 4u;
 public static const uint kMeshElementLocked = 8u;
 public static const uint kMeshElementFlagged = 16u;
 public static const uint kMeshElementDiagonal = 32u;
+// A UV cut, solid, and a mark not yet a cut, dashed (EDIT_MODE_UV_DESIGN.md §10.2).
+public static const uint kMeshElementSeam = 64u;
+public static const uint kMeshElementMark = 128u;
+// A dashed line's period, in pixels: on for half, off for half.
+public static const float kMeshOverlayDashPx = 8.0;
 
 // core::MeshElementKind, as MeshOverlayData::sections.w names a hover's kind.
 public static const uint kMeshElementKindVertex = 0u;
@@ -108,7 +113,7 @@ public struct MeshOverlayData
     public float4 hoveredColor;
     public float4 diagonalColor;
     // .x where the per-triangle face ids start (four per element), or
-    // kMeshNoFaceIds.
+    // kMeshNoFaceIds; .y the seam colour, packed r | g << 8 | b << 16 | a << 24.
     public uint4 ext;
     // The hovered elements, four per uint4: a change writes the constant,
     // never the element buffer.
@@ -440,7 +445,8 @@ MeshOverlayVSOut MeshOverlayFace(MeshOverlayData d, MeshOverlayCorner c, float4 
 {
     let markedOnly = (d.ctl.y & kMeshOverlayMarkedFacesOnly) != 0u;
     let marked = (c.state & (kMeshElementSelected | kMeshElementHovered)) != 0u;
-    if (markedOnly && !marked)
+    let flagged = (c.state & kMeshElementFlagged) != 0u;
+    if (markedOnly && !marked && !flagged)
         return MeshOverlayCulled();
 
     MeshOverlayVSOut o;
@@ -450,7 +456,9 @@ MeshOverlayVSOut MeshOverlayFace(MeshOverlayData d, MeshOverlayCorner c, float4 
     {
         // A tint over the product's own surface, so it has to win that depth.
         o.position.z -= d.depth.x;
-        color = MeshOverlayStateColor(d, float4(0, 0, 0, 0), c.state);
+        // A flagged face alone is the Problems view's magenta; a selection
+        // over it keeps the selection's colour.
+        color = marked ? MeshOverlayStateColor(d, float4(0, 0, 0, 0), c.state) : float4(0.95, 0.20, 0.85, 1.0);
         color.a *= 0.4;
     }
     else
@@ -482,8 +490,13 @@ MeshOverlayVSOut MeshOverlayEdge(MeshOverlayData d, MeshOverlayCorner c, float4 
     let diagonal = (c.state & kMeshElementDiagonal) != 0u;
     if (diagonal && (d.ctl.y & kMeshOverlayHideDiagonals) != 0u)
         return MeshOverlayCulled();
-    let wire = (diagonal && (d.ctl.y & kMeshOverlayShowDiagonals) != 0u) ? d.diagonalColor
-                                                                           : d.edgeColor;
+    let seam = (c.state & (kMeshElementSeam | kMeshElementMark)) != 0u;
+    let dashed = (c.state & kMeshElementMark) != 0u && (c.state & kMeshElementSeam) == 0u;
+    let seamColor = float4(float((d.ext.y >> 0u) & 255u), float((d.ext.y >> 8u) & 255u),
+                           float((d.ext.y >> 16u) & 255u), float((d.ext.y >> 24u) & 255u)) / 255.0;
+    let wire = seam ? seamColor
+                    : ((diagonal && (d.ctl.y & kMeshOverlayShowDiagonals) != 0u) ? d.diagonalColor
+                                                                                 : d.edgeColor);
     if (a.w <= kMeshOverlayNearW && b.w <= kMeshOverlayNearW)
         return MeshOverlayCulled();
     // Slide an end that sits behind the eye up to it; the rasteriser's own near
@@ -512,7 +525,10 @@ MeshOverlayVSOut MeshOverlayEdge(MeshOverlayData d, MeshOverlayCorner c, float4 
     o.weight = 0;
     o.posed = float3(0, 0, 0);
     o.rest = float3(0, 0, 0);
-    o.shape = float4(0, side * halfWidth, d.viewport.z * 0.5 + 0.5, 1);
+    // .x the pixel distance along the edge from A, for a dashed mark; a dashed
+    // line is still a line (.w < 1.5), marked by the quarter.
+    let along = atB ? len + 0.5 : -0.5;
+    o.shape = float4(along, side * halfWidth, d.viewport.z * 0.5 + 0.5, dashed ? 1.25 : 1.0);
     o.facet = float3(0, 0, 0);
     return o;
 }
@@ -714,6 +730,9 @@ float4 psMeshOverlay(MeshOverlayVSOut input) : SV_Target
         // Coverage across the line: full inside the width, a pixel of falloff.
         let cover = saturate(input.shape.z - abs(input.shape.y));
         if (cover <= 0.0)
+            discard;
+        // A mark that is not yet a cut: on for half the period, off for half.
+        if (input.shape.w > 1.1 && frac(input.shape.x / kMeshOverlayDashPx) < 0.5)
             discard;
         return float4(input.color.rgb, input.color.a * cover);
     }

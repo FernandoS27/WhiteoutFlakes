@@ -783,8 +783,13 @@ bool RenderService::SetGeosetGeometry(u32 actor, i32 geosetId, std::span<const V
     const usize count = static_cast<usize>(geo->vertexCount);
     const bool tangentStream = geo->tangentVb != gfx::BufferHandle::Invalid;
     const bool uv1Stream = geo->uv1Vb != gfx::BufferHandle::Invalid;
+    // The slot-0 copy with the second set baked into `uv`, which a layer
+    // reading set 1 draws from: rewritten with the base, or it keeps both the
+    // old positions and the old corners.
+    const bool uv1Copy = geo->unskinnedVb1 != gfx::BufferHandle::Invalid;
     if (positions.size() != count || normals.size() != count || uvs.size() != count ||
-        (tangentStream && tangents.size() != count) || (uv1Stream && uvs1.size() != count))
+        (tangentStream && tangents.size() != count) ||
+        ((uv1Stream || uv1Copy) && uvs1.size() != count))
         return false;
     auto* gfx = Pipeline().Gfx();
     if (!gfx)
@@ -803,12 +808,16 @@ bool RenderService::SetGeosetGeometry(u32 actor, i32 geosetId, std::span<const V
             tangentStream ? make(sizeof(Vector4f) * count) : gfx::BufferHandle::Invalid;
         const gfx::BufferHandle uv1 =
             uv1Stream ? make(sizeof(Vector2f) * count) : gfx::BufferHandle::Invalid;
+        const gfx::BufferHandle base1 =
+            uv1Copy ? make(sizeof(Vertex) * count) : gfx::BufferHandle::Invalid;
         if (base == gfx::BufferHandle::Invalid ||
             (tangentStream && tangent == gfx::BufferHandle::Invalid) ||
-            (uv1Stream && uv1 == gfx::BufferHandle::Invalid)) {
+            (uv1Stream && uv1 == gfx::BufferHandle::Invalid) ||
+            (uv1Copy && base1 == gfx::BufferHandle::Invalid)) {
             gfx->Destroy(base);
             gfx->Destroy(tangent);
             gfx->Destroy(uv1);
+            gfx->Destroy(base1);
             return false;
         }
         gfx->Destroy(geo->unskinnedVb);
@@ -820,6 +829,10 @@ bool RenderService::SetGeosetGeometry(u32 actor, i32 geosetId, std::span<const V
         if (uv1Stream) {
             gfx->Destroy(geo->uv1Vb);
             geo->uv1Vb = uv1;
+        }
+        if (uv1Copy) {
+            gfx->Destroy(geo->unskinnedVb1);
+            geo->unskinnedVb1 = base1;
         }
         // The overlay's source is shared const: this actor takes its own copy,
         // edges and all, and rewrites its positions from here on.
@@ -852,6 +865,18 @@ bool RenderService::SetGeosetGeometry(u32 actor, i32 geosetId, std::span<const V
         if (void* mapped = gfx->MapBuffer(geo->uv1Vb)) {
             std::memcpy(mapped, uvs1.data(), sizeof(Vector2f) * count);
             gfx->UnmapBuffer(geo->uv1Vb);
+        }
+    }
+    if (uv1Copy) {
+        if (void* mapped = gfx->MapBuffer(geo->unskinnedVb1)) {
+            Vertex* records = static_cast<Vertex*>(mapped);
+            for (usize i = 0; i < count; ++i) {
+                records[i].position = positions[i];
+                records[i].normal = normals[i];
+                records[i].color = {1.0f, 1.0f, 1.0f, 1.0f};
+                records[i].uv = uvs1[i];
+            }
+            gfx->UnmapBuffer(geo->unskinnedVb1);
         }
     }
     if (geo->liveOverlay) {

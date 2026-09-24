@@ -1,4 +1,5 @@
 #include "ui/viewer_ui.h"
+#include "edit/uv_edits.h"
 
 #include "app/viewer_app.h"
 #include "edit/anim_edits.h"
@@ -40,6 +41,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <filesystem>
 #include <cstring>
 #include <optional>
 #include <utility>
@@ -62,6 +64,8 @@ ViewerUI::ViewerUI(ViewerApp& app)
       menuBar_(ctx_, openDialog_, exportDialogs_, exportWindow_, settings_, animationManager_, curveEditor_),
       meshOverlay_(ctx_),
       elementOverlay_(ctx_),
+      uvOverlay_(ctx_, elementOverlay_), uvWindow_(ctx_, uvOverlay_), uvPanel_(ctx_, uvOverlay_),
+      uvWheel_(ctx_, uvOverlay_, uvWindow_, uvPanel_), uvRibbon_(ctx_, uvOverlay_, uvPanel_, uvWindow_),
       skinOverlay_(ctx_),
       viewportMenu_(ctx_, meshOverlay_, skinOverlay_),
       nodeOverlay_(ctx_),
@@ -78,7 +82,7 @@ ViewerUI::ViewerUI(ViewerApp& app)
       poseStrip_(ctx_, skinOverlay_), transformBar_(ctx_, elementOverlay_), profilePanel_(ctx_),
       ribbon_(ctx_, menuBar_, animationWindow_, openDialog_, exportDialogs_, exportWindow_, settings_,
               nodeOverlay_, nodeList_, materialPanel_, animationManager_, curveEditor_, meshPanel_,
-              meshOverlay_, elementOverlay_, skinOverlay_, profilePanel_) {
+              meshOverlay_, elementOverlay_, skinOverlay_, profilePanel_, uvRibbon_) {
     // NFD's init / quit can be reference-counted; once, at first UI
     // construction, matches its single-process expectations.
     NFD::Init();
@@ -98,6 +102,7 @@ void ViewerUI::BuildFrame() {
     materialPanel_.Build();
     meshPanel_.Build();
     skinPanel_.Build();
+    uvPanel_.Build();
     poseStrip_.Build();
     transformBar_.Build();
     profilePanel_.Build();
@@ -115,6 +120,8 @@ void ViewerUI::BuildFrame() {
     // double-click in them opens (§3.3, §11.3).
     curveEditor_.Build();
     keyProperties_.Build();
+    // The UV window floats over the view as the curve windows do (§10.1).
+    uvWindow_.Build();
     nodeList_.Build();
     exportDialogs_.Build();
     openDialog_.Build();
@@ -159,10 +166,14 @@ void ViewerUI::BuildFrame() {
     // level this one runs Create, which is placed by hand up there too, and the
     // transform gizmo, which moves whole meshes.
     elementOverlay_.Build();
+    // The UV workspace's view, on the element levels' views, after them.
+    uvOverlay_.Build();
     // Last in the Mesh workspace's right-button queue, for the node wheel's
     // reason: it reads the element overlay's own claims on the button -- an open
     // preview, an armed click mode -- this frame rather than a frame late.
     meshWheel_.Build();
+    // And the UV wheel, after its overlay, for the same reason.
+    uvWheel_.Build();
     // And after it, for the same reason: the skin overlay writes element states
     // and the weight view (EDIT_MODE_SKIN_DESIGN.md §2.6).
     skinOverlay_.Build();
@@ -585,6 +596,104 @@ void ViewerUI::HandleShortcuts() {
         if (ImGui::IsKeyPressed(ImGuiKey_5, false)) {
             session->SetLevel(edit::MeshLevel::Mesh);
             return;
+        }
+    }
+    // The UV workspace's keys (EDIT_MODE_UV_DESIGN.md §10.5), each named in its
+    // button's tooltip: 1-4 the levels, Q and S the tools, W E R the window's
+    // gizmo, then the commands. H and its kin stay the meshes' everywhere.
+    if (editing && state.workspace == Workspace::Uv && uvOverlay_.Active()) {
+        edit::UvViewOptions& uvView = session->UvView();
+        const auto run = [this](auto command) { uvOverlay_.Run(command); };
+        if (!io.KeyCtrl && !io.KeyShift) {
+            constexpr std::pair<ImGuiKey, edit::UvLevel> kLevels[] = {
+                {ImGuiKey_1, edit::UvLevel::Vertex},
+                {ImGuiKey_2, edit::UvLevel::Edge},
+                {ImGuiKey_3, edit::UvLevel::Face},
+                {ImGuiKey_4, edit::UvLevel::Island},
+            };
+            for (const auto& [key, level] : kLevels) {
+                if (ImGui::IsKeyPressed(key, false)) {
+                    uvView.level = level;
+                    return;
+                }
+            }
+            if (ImGui::IsKeyPressed(ImGuiKey_Q, false)) {
+                uvView.tool = edit::UvTool::Select;
+                return;
+            }
+            if (ImGui::IsKeyPressed(ImGuiKey_S, false)) {
+                uvView.tool = edit::UvTool::Seam;
+                return;
+            }
+            if (uvWindow_.Hovered()) {
+                if (ImGui::IsKeyPressed(ImGuiKey_W, false))
+                    uvWindow_.SetGizmo(UvWindow::Gizmo::Move);
+                else if (ImGui::IsKeyPressed(ImGuiKey_E, false))
+                    uvWindow_.SetGizmo(UvWindow::Gizmo::Rotate);
+                else if (ImGui::IsKeyPressed(ImGuiKey_R, false))
+                    uvWindow_.SetGizmo(UvWindow::Gizmo::Scale);
+                else if (ImGui::IsKeyPressed(ImGuiKey_F, false))
+                    uvWindow_.Frame();
+            }
+            if (ImGui::IsKeyPressed(ImGuiKey_C, false)) {
+                run([](const edit::ElementScope& s) { return edit::MarkSelection(s, true); });
+                return;
+            }
+            if (ImGui::IsKeyPressed(ImGuiKey_U, false)) {
+                run([](const edit::ElementScope& s) { return edit::Unwrap(s); });
+                return;
+            }
+            if (ImGui::IsKeyPressed(ImGuiKey_P, false)) {
+                run([](const edit::ElementScope& s) { return edit::Pin(s); });
+                return;
+            }
+            if (ImGui::IsKeyPressed(ImGuiKey_L, false)) {
+                run([](const edit::ElementScope& s) { return edit::FreeLock(s); });
+                return;
+            }
+            if (ImGui::IsKeyPressed(ImGuiKey_Z, false)) {
+                elementOverlay_.FrameSelection();
+                return;
+            }
+        }
+        if (!io.KeyCtrl && io.KeyShift) {
+            if (ImGui::IsKeyPressed(ImGuiKey_C, false)) {
+                run([](const edit::ElementScope& s) { return edit::Sew(s); });
+                return;
+            }
+            if (ImGui::IsKeyPressed(ImGuiKey_U, false)) {
+                const u32 passes = uvView.relaxPasses;
+                run([passes](const edit::ElementScope& s) { return edit::RelaxCmd(s, passes); });
+                return;
+            }
+            if (ImGui::IsKeyPressed(ImGuiKey_P, false)) {
+                wem::geom::uv::PackOptions pack;
+                pack.resolution = uvView.packResolution != 0 ? uvView.packResolution : 1024;
+                pack.padding = uvView.padding;
+                pack.rotate = uvView.rotate;
+                run([pack](const edit::ElementScope& s) { return edit::PackCmd(s, pack); });
+                return;
+            }
+            if (ImGui::IsKeyPressed(ImGuiKey_S, false)) {
+                run([](const edit::ElementScope& s) { return edit::StackCmd(s); });
+                return;
+            }
+        }
+        if (io.KeyCtrl && !io.KeyShift) {
+            constexpr std::pair<ImGuiKey, edit::ElementCommand> kSelect[] = {
+                {ImGuiKey_A, edit::ElementCommand::All},
+                {ImGuiKey_D, edit::ElementCommand::None},
+                {ImGuiKey_I, edit::ElementCommand::Invert},
+                {ImGuiKey_PageUp, edit::ElementCommand::Grow},
+                {ImGuiKey_PageDown, edit::ElementCommand::Shrink},
+            };
+            for (const auto& [key, command] : kSelect) {
+                if (ImGui::IsKeyPressed(key, false)) {
+                    const edit::ElementCommand c = command;
+                    run([c](const edit::ElementScope& s) { return edit::UvSelect(s, c); });
+                    return;
+                }
+            }
         }
     }
     // The Skin workspace's share of the same letters, over its own selection
@@ -1456,6 +1565,8 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
         return OpenSkinForShot(panel);
     if (panel.rfind("edit-profiles", 0) == 0)
         return OpenProfilesForShot(panel);
+    if (panel.rfind("edit-uv", 0) == 0)
+        return OpenUvForShot(panel);
     // The Animations workspace (EDIT_MODE_ANIMATIONS_DESIGN.md §14, A7): the
     // model in its Stand at 40 % and at 0 — two POSES, not two labels, because a
     // correct picture of a frozen model passes every other check — Manage
@@ -1660,6 +1771,112 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
 // deriving it first on a model without it, so the actor behind the panel is the
 // other file in the other render mode. `-deleted` deletes the Warcraft III
 // profile that is not active, on a model carrying both.
+// The UV workspace (EDIT_MODE_UV_PLAN.md U10). `edit-uv` is the window and
+// the panel as the workspace opens; `-window` selects the biggest island,
+// which the window frames on; `-seams` holds the Seam tool, its hover wherever `--ui-shot-pointer`
+// puts the pointer. `-pack`, `-occlusion` and `-transfer` edit once the model
+// is on the GPU (EditUvAfterSettleForShot).
+bool ViewerUI::OpenUvForShot(std::string_view panel) {
+    ViewerApp& app = ctx_.app;
+    if (!app.Edit().Enter())
+        return false;
+    app.Edit().SetWorkspace(Workspace::Uv);
+    edit::EditSession* session = app.Edit().Session();
+    if (!session)
+        return false;
+    // A persisted setting, as the skin shots say.
+    app.Service().Settings().SetDebugView(DebugView::Off);
+    edit::UvViewOptions& options = session->UvView();
+    if (panel == "edit-uv-seams") {
+        options.tool = edit::UvTool::Seam;
+        return true;
+    }
+    options.level = edit::UvLevel::Island;
+    if (panel == "edit-uv")
+        return true;
+    const edit::ElementScope scope = uvOverlay_.Scope(*session);
+    u32 bestMesh = ~0u;
+    u32 bestIsland = ~0u;
+    usize most = 0;
+    for (const u32 m : edit::UvMeshes(scope)) {
+        const edit::UvPickTarget* target = edit::CachedUvTarget(scope, m);
+        if (!target)
+            continue;
+        std::vector<usize> faces(target->islands.islandOfFace.size() + 1, 0);
+        for (const u32 island : target->islands.islandOfFace)
+            if (island < faces.size() && ++faces[island] > most) {
+                most = faces[island];
+                bestMesh = m;
+                bestIsland = island;
+            }
+    }
+    if (bestMesh == ~0u)
+        return false;
+    const edit::UvPickTarget* target = edit::CachedUvTarget(scope, bestMesh);
+    std::vector<u32> island;
+    for (u32 f = 0; f < target->islands.islandOfFace.size(); ++f)
+        if (target->islands.islandOf(f) == bestIsland)
+            island.push_back(f);
+    session->UvPicksToChange().Of(bestMesh).faces.AddAll(island);
+    if (panel == "edit-uv-window")
+        uvWindow_.Frame();
+    return panel == "edit-uv" || panel == "edit-uv-window" || panel == "edit-uv-pack" ||
+           panel == "edit-uv-occlusion" || panel == "edit-uv-transfer";
+}
+
+// `-pack` packs every island, so the strip under the tile is empty; `-occlusion`
+// is set 1 after the Occlusion button, with the checker on; `-transfer` bakes
+// set 0's images into that layout, the document saved first to a folder of its
+// own, so the images land there and not beside the model.
+bool ViewerUI::EditUvAfterSettleForShot(std::string_view panel) {
+    ViewerApp& app = ctx_.app;
+    edit::EditSession* session = app.Edit().Session();
+    if (!session)
+        return false;
+    app.Service().SetActiveScene(app.Documents().ActiveScene());
+    edit::UvViewOptions& options = session->UvView();
+    // A refusal is said, or the shot is a picture of the model unedited.
+    const auto refused = [&] {
+        std::fprintf(stderr, "[uishot] %.*s: the edit was refused: %s\n", static_cast<int>(panel.size()),
+                     panel.data(), uvOverlay_.Notice().c_str());
+        return false;
+    };
+    if (panel == "edit-uv-pack") {
+        if (!uvOverlay_.Run([](const edit::ElementScope& s) { return edit::UvSelect(s, edit::ElementCommand::All); }))
+            return refused();
+        wem::geom::uv::PackOptions pack;
+        pack.resolution = 1024;
+        pack.padding = options.padding;
+        pack.rotate = options.rotate;
+        if (!uvOverlay_.Run([pack](const edit::ElementScope& s) { return edit::PackCmd(s, pack); }))
+            return refused();
+        return app.Edit().Apply();
+    }
+    if (panel == "edit-uv-occlusion" || panel == "edit-uv-transfer") {
+        if (panel == "edit-uv-transfer") {
+            std::error_code error;
+            const std::filesystem::path folder = std::filesystem::temp_directory_path(error) / "wf-uv-shot";
+            std::filesystem::create_directories(folder, error);
+            if (error)
+                return refused();
+            session->MarkSaved(folder / "shot.wem");
+        }
+        uvPanel_.Occlusion();
+        if (options.set != 1)
+            return refused();
+        options.backdrop = edit::UvBackdrop::Checker;
+        if (panel == "edit-uv-transfer") {
+            options.transferFrom = 0;
+            options.transferResolution = 256;
+            uvPanel_.Transfer();
+            if (!uvOverlay_.Notice().empty())
+                return refused();
+        }
+        return app.Edit().Apply();
+    }
+    return false;
+}
+
 bool ViewerUI::OpenProfilesForShot(std::string_view panel) {
     ViewerApp& app = ctx_.app;
     if (!app.Edit().Enter())
@@ -2223,6 +2440,8 @@ bool ViewerUI::OpenMeshForShot(std::string_view panel) {
 bool ViewerUI::EditAfterSettleForShot(std::string_view panel) {
     if (panel.rfind("edit-skin", 0) == 0)
         return EditSkinAfterSettleForShot(panel);
+    if (panel.rfind("edit-uv", 0) == 0)
+        return EditUvAfterSettleForShot(panel);
     // The mesh Create made during the settle: selected, so the form under the
     // list shows its material -- none -- and the actor rebuilt, because the
     // shot ticks dt = 0 and the auto-rebuild's timer never reaches its delay.

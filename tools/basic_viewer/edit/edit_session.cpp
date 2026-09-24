@@ -431,17 +431,35 @@ void EditSession::DropUnchanged(MeshGeometryEdit& edit) {
 }
 
 void EditSession::FollowGeometry(const EditStep& step, bool forward) {
+    // The snapshots a step carries. A UV step's and a set step's follow the
+    // geometry step's rule (EDIT_MODE_UV_PLAN.md P4): each writes whole meshes,
+    // so the views, the casts and the shared snapshot move exactly as a move's
+    // do. Neither renumbers an element -- a UV edit writes corner values and
+    // Bool layers -- so only a first edit's weld counts as one.
     const auto* geometry = std::get_if<MeshGeometryEdit>(&step);
-    if (!geometry) {
+    const auto* uv = std::get_if<UvEdit>(&step);
+    const auto* sets = std::get_if<UvSetEdit>(&step);
+    std::vector<MeshGeometryEdit::Change> setChanges;
+    const std::vector<MeshGeometryEdit::Change>* changes = nullptr;
+    if (geometry) {
+        changes = &geometry->changes;
+    } else if (uv) {
+        changes = &uv->changes;
+    } else if (sets) {
+        for (const UvSetEdit::MeshChange& change : sets->meshes)
+            setChanges.push_back({change.mesh, change.before, change.after});
+        changes = &setChanges;
+    } else {
         // Any other kind may write a mesh -- an extent's bounds, a slot
         // removal's sections, a merge -- and a list of the kinds that do
         // cannot be kept true (§7.1): no snapshot is shared past it.
         shared_.clear();
         return;
     }
+    const bool renumbers = geometry && geometry->renumbers;
     const u32 count = static_cast<u32>(document_.models[model_].meshes.size());
     shared_.resize(std::max<usize>(shared_.size(), count));
-    for (const MeshGeometryEdit::Change& change : geometry->changes) {
+    for (const MeshGeometryEdit::Change& change : *changes) {
         if (!change.before) {
             // A mesh this entry added, or took away again: the model's list is
             // another shape, so everything keyed on it is stale (§3.16).
@@ -455,7 +473,7 @@ void EditSession::FollowGeometry(const EditStep& step, bool forward) {
         // ELEMENTS renumbered is another question, for the selections: a first
         // edit, either way, swaps the file's mesh and the welded one.
         const bool first = change.before && !geom::IsModelled(*change.before);
-        const bool renumbered = geometry->renumbers || first;
+        const bool renumbered = renumbers || first;
         MoveCounters(change.mesh, true);
         if (change.mesh < shared_.size())
             shared_[change.mesh] = forward ? change.after : change.before;
@@ -469,8 +487,12 @@ void EditSession::FollowGeometry(const EditStep& step, bool forward) {
         }
     }
     // The selection the entry carries, but never the serial: a restored serial
-    // would repeat a number a publisher already saw (§4.3).
-    elementPicks_ = forward ? geometry->selectionAfter : geometry->selectionBefore;
+    // would repeat a number a publisher already saw (§4.3). A set step carries
+    // none, and keeps what was selected.
+    if (geometry)
+        elementPicks_ = forward ? geometry->selectionAfter : geometry->selectionBefore;
+    if (uv)
+        uvPicks_ = forward ? uv->selectionAfter : uv->selectionBefore;
     ++selectionSerial_;
     RequestRebuild();
 }

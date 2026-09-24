@@ -21,6 +21,9 @@ inline constexpr u32 kWc3DebugTeamLayer = 2u;
 inline constexpr u32 kWc3DebugAoMap = 4u;
 inline constexpr u32 kWc3DebugLit = 8u;
 inline constexpr u32 kWc3DebugAlphaTest = 16u;
+// The second UV checker asked for a stream this geoset has not got: the
+// surface answers with the "no such channel" hatch rather than set 0.
+inline constexpr u32 kWc3DebugNoUv1 = 32u;
 
 class Wc3DebugPrograms {
 public:

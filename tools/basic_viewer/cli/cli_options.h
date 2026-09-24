@@ -141,6 +141,9 @@ struct DrawTraceOptions {
     bool facePairs = false;
     /// Select every Nth edge by its own state (MeshElementKind::Edge); 0 none.
     i32 edgeSelectStride = 0;
+    /// Mark every Nth edge as a UV mark and the edge after it as a UV cut
+    /// (EDIT_MODE_UV_PLAN.md U9); 0 none.
+    i32 edgeMarkStride = 0;
     /// Hover the first 16 elements of this kind (`vertex`, `edge`, `face`) on
     /// the lowest-id geoset of every actor. Empty is none.
     std::string hoverKind;

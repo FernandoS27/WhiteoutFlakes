@@ -19,7 +19,10 @@
 #include <whiteout/models/wem/rigging/tpose.h>
 #include <whiteout/models/wem/writer.h>
 
+#include "edit/anim_sample.h"
+#include "edit/auto_ik.h"
 #include "edit/edit_step.h"
+#include "edit/skin_edits.h"
 #include "edit/tpose_edits.h"
 
 #include <catch2/catch_test_macros.hpp>
@@ -241,38 +244,115 @@ u32 Named(const wem::Model& model, const char* name) {
     return wem::kInvalidNode;
 }
 
+/// Every node's posed frame as the preview draws it (the stored pose read as
+/// the test pose it is) against @p rest, the library's: the largest gap in
+/// position and in rotation, degrees.
+std::pair<f32, f32> PreviewOff(const wem::Document& document, const std::vector<wem::Transform>& rest) {
+    const wem::Model& model = document.models.front();
+    const edit::NodePose posed =
+        edit::PoseNodes(document, 0, edit::PoseTime{}, edit::TestPoseDeltas(model, model.tPose));
+    f32 moved = 0, turned = 0;
+    for (u32 n = 0; n < model.nodes.size(); ++n) {
+        const Matrix44f& frame = posed.frame[n];
+        const Vector3f at{frame.data[3][0], frame.data[3][1], frame.data[3][2]};
+        moved = std::max(moved, (at - rest[n].translation).length());
+        const Quaternion a = wem::FromMatrix(frame).rotation.normalized();
+        const Quaternion b = rest[n].rotation.normalized();
+        const f32 dot = std::min(1.0f, std::fabs(a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w));
+        turned = std::max(turned, 2.0f * std::acos(dot) * 180.0f / kPi);
+    }
+    return {moved, turned};
+}
+
 } // namespace
 
-TEST_CASE("an End drag writes three turns and the End lands under the gizmo", "[tpose][correct]") {
-    // R§4.3: drag a foot, the leg follows. The press is the stored pose, the
-    // End lands on the goal, the foot keeps the rotation it stood in, and the
-    // mirrored partner lands on the mirrored goal — one gesture, both legs.
+TEST_CASE("the preview stands the pose where the solve scored it", "[tpose][correct]") {
+    // The stored pose is a test pose (`PoseDelta`: about the pivot, in the
+    // parent's space) and the preview draws it as one. The solve, the score
+    // and the re-bind read it through `StoredTPose`: every node has to stand
+    // in the same place both ways, or what is shown is not what was solved.
+    wem::Document document = Figure();
+    wem::Model& model = document.models.front();
+    const wem::TPoseResult solved = wem::SolveTPose(document, 0, Tee());
+    REQUIRE_FALSE(edit::StoreTPose(model, solved).empty());
+    // Turns inside turns, or the order of composition would not matter.
+    u32 nested = 0;
+    for (const wem::TPoseJoint& joint : solved.joints)
+        for (const wem::TPoseJoint& above : solved.joints)
+            nested += model.nodes.nodes[joint.node].parent == above.node ? 1u : 0u;
+    REQUIRE(nested > 0);
+    const auto [moved, turned] = PreviewOff(document, wem::TPoseRest(model, solved));
+    CHECK(moved < 1e-3f);
+    CHECK(turned < 0.05f);
+    // And read back, the stored pose is the solve's.
+    const auto [movedBack, turnedBack] = PreviewOff(document, wem::TPoseRest(model, edit::StoredTPose(model)));
+    CHECK(movedBack < 1e-3f);
+    CHECK(turnedBack < 0.05f);
+}
+
+namespace {
+
+Vector3f At(const edit::NodePose& pose, u32 node) {
+    const Matrix44f& m = pose.frame[node];
+    return Vector3f{m.data[3][0], m.data[3][1], m.data[3][2]};
+}
+
+f32 DegreesBetween(const Quaternion& a, const Quaternion& b) {
+    const f32 dot = std::min(1.0f, std::fabs(a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w));
+    return 2.0f * std::acos(dot) * 180.0f / kPi;
+}
+
+Quaternion TurnOf(const edit::NodePose& pose, u32 node) {
+    return wem::FromMatrix(pose.frame[node]).rotation.normalized();
+}
+
+/// The largest distance any node stands from where @p was stood it.
+f32 Drift(const edit::NodePose& was, const edit::NodePose& now) {
+    f32 worst = 0;
+    for (u32 n = 0; n < was.frame.size(); ++n)
+        worst = std::max(worst, (At(now, n) - At(was, n)).length());
+    return worst;
+}
+
+edit::TPoseIkDrag Press(const wem::Document& document, u32 node, edit::TransformTool tool, bool mirrored) {
+    return edit::PlanTPoseIk(document, 0, std::span<const u32>(&node, 1), node, tool, 2, mirrored, true);
+}
+
+} // namespace
+
+TEST_CASE("Move reaches with a hand or a foot, as Auto IK does", "[tpose][correct]") {
+    // R§4.3: the press is the pose the preview draws, the End lands under the
+    // drag, the foot keeps the rotation it stood in, and the mirrored partner
+    // lands on the mirrored goal — one gesture, both legs.
     wem::Document document = Figure();
     wem::Model& model = document.models.front();
     REQUIRE_FALSE(edit::StoreTPose(model, wem::SolveTPose(document, 0, Tee())).empty());
     const u32 foot = Named(model, "bone_foot_left");
     const u32 other = Named(model, "bone_foot_right");
     REQUIRE(foot != wem::kInvalidNode);
-    const std::vector<wem::Transform> was = wem::TPoseRest(model, edit::StoredTPose(model));
+    const edit::NodePose was = edit::PoseTPose(document, 0);
 
     for (const bool mirrored : {false, true}) {
-        const edit::TPoseLimbDrag drag = edit::BeginTPoseLimbDrag(model, foot, mirrored);
-        REQUIRE(drag.active());
-        CHECK(drag.mirror.has_value() == mirrored);
-        CHECK(drag.Nodes().size() == (mirrored ? 6u : 3u));
-        const Vector3f goal = was[foot].translation + Vector3f{6, 3, 8};
-        REQUIRE(edit::ApplyTPoseLimbDrag(model, drag, goal));
-        const std::vector<wem::Transform> now = wem::TPoseRest(model, edit::StoredTPose(model));
         INFO((mirrored ? "mirrored" : "one side"));
-        CHECK((now[foot].translation - goal).length() < 1e-3f);
-        // The foot's rotation is the one it stood in.
-        const Quaternion a = was[foot].rotation, b = now[foot].rotation;
-        CHECK(std::fabs(a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w) > 0.9999f);
-        if (mirrored) {
-            const Vector3f want = was[other].translation + Vector3f{6, -3, 8};
-            CHECK((now[other].translation - want).length() < 1e-3f);
-        }
-        for (const u32 n : drag.Nodes()) {
+        const edit::TPoseIkDrag drag = Press(document, foot, edit::TransformTool::Move, mirrored);
+        REQUIRE(drag.active());
+        CHECK(drag.plan.action == edit::AutoIkAction::Reach);
+        CHECK(drag.plan.mirrored.size() == (mirrored ? 1u : 0u));
+        // A press that has not moved yet changes nothing: the first frame is
+        // the pose as it stood.
+        REQUIRE(edit::ApplyTPoseIk(document, 0, drag, Matrix44f::identity()));
+        CHECK(Drift(was, edit::PoseTPose(document, 0)) < 1e-3f);
+
+        const Vector3f step{6, 3, 8};
+        REQUIRE(edit::ApplyTPoseIk(document, 0, drag, Matrix44f::translation(step)));
+        const edit::NodePose now = edit::PoseTPose(document, 0);
+        CHECK((At(now, foot) - (At(was, foot) + step)).length() < 1e-3f);
+        CHECK(DegreesBetween(TurnOf(was, foot), TurnOf(now, foot)) < 0.05f);
+        if (mirrored)
+            CHECK((At(now, other) - (At(was, other) + Vector3f{6, -3, 8})).length() < 1e-3f);
+        else
+            CHECK((At(now, other) - At(was, other)).length() < 1e-4f);
+        for (const u32 n : drag.nodes) {
             bool mine = false;
             for (const wem::TPoseJoint& joint : edit::StoredTPose(model).joints)
                 if (joint.node == n)
@@ -280,12 +360,97 @@ TEST_CASE("an End drag writes three turns and the End lands under the gizmo", "[
             CHECK(mine);
         }
         // Back to the press for the next round: the drag is a total from it.
-        REQUIRE(edit::ApplyTPoseLimbDrag(model, drag, was[foot].translation));
-        const std::vector<wem::Transform> back = wem::TPoseRest(model, edit::StoredTPose(model));
-        CHECK((back[foot].translation - was[foot].translation).length() < 1e-3f);
+        REQUIRE(edit::ApplyTPoseIk(document, 0, drag, Matrix44f::identity()));
+        CHECK(Drift(was, edit::PoseTPose(document, 0)) < 1e-3f);
     }
-    // Not an End, no drag.
-    CHECK_FALSE(edit::BeginTPoseLimbDrag(model, Named(model, "L_leg_02_bind_jnt"), true).active());
+}
+
+TEST_CASE("Move swivels a knee, turns a chain, and never moves the figure", "[tpose][correct]") {
+    wem::Document document = Figure();
+    wem::Model& model = document.models.front();
+    REQUIRE_FALSE(edit::StoreTPose(model, wem::SolveTPose(document, 0, Tee())).empty());
+    const edit::NodePose was = edit::PoseTPose(document, 0);
+
+    // The knee swings about the hip-to-foot line, and the foot stays.
+    const u32 knee = Named(model, "L_leg_02_bind_jnt");
+    const u32 foot = Named(model, "bone_foot_left");
+    const edit::TPoseIkDrag swivel = Press(document, knee, edit::TransformTool::Move, false);
+    REQUIRE(swivel.active());
+    CHECK(swivel.plan.action == edit::AutoIkAction::Swivel);
+    REQUIRE(edit::ApplyTPoseIk(document, 0, swivel, Matrix44f::translation(Vector3f{0, 6, 0})));
+    {
+        // A quarter turn about the line: the knee's chord is √2 times how far
+        // it stands off the line.
+        const u32 hip = Named(model, "L_leg_01_bind_jnt");
+        const Vector3f line = (At(was, foot) - At(was, hip)).normalized();
+        const Vector3f off = At(was, knee) - At(was, hip);
+        const f32 radius = (off - line * off.dot(line)).length();
+        REQUIRE(radius > 1e-3f);
+        const edit::NodePose now = edit::PoseTPose(document, 0);
+        CHECK((At(now, foot) - At(was, foot)).length() < 1e-3f);
+        CHECK((At(now, knee) - At(was, knee)).length() > radius);
+    }
+    REQUIRE(edit::ApplyTPoseIk(document, 0, swivel, Matrix44f::identity()));
+
+    // The pelvis would have to translate: refused, not moved.
+    const u32 pelvis = Named(model, "pelvis_bind_jnt");
+    CHECK_FALSE(Press(document, pelvis, edit::TransformTool::Move, false).active());
+    // Rotate on the Body turns the figure about it, planted feet held.
+    const edit::TPoseIkDrag turn = Press(document, pelvis, edit::TransformTool::Rotate, false);
+    if (turn.active()) {
+        const Quaternion q = Quaternion::from_axis_angle(Vector3f{0, 0, 1}, 0.3f);
+        REQUIRE(edit::ApplyTPoseIk(document, 0, turn, edit::TurnAboutPoint(q, At(was, pelvis))));
+        const edit::NodePose now = edit::PoseTPose(document, 0);
+        CHECK((At(now, pelvis) - At(was, pelvis)).length() < 1e-3f);
+        CHECK(DegreesBetween(TurnOf(was, pelvis), TurnOf(now, pelvis)) > 10.0f);
+        // Held, give or take soft reach near a straight leg — Auto IK's own.
+        CHECK((At(now, foot) - At(was, foot)).length() < 0.05f);
+    }
+}
+
+TEST_CASE("Rotate turns one joint and what hangs from it follows rigidly", "[tpose][correct]") {
+    // The stored delta lives in the parent's space, so a turn at the shoulder
+    // carries the elbow's and the hand's turns with it: nothing below twists.
+    wem::Document document = Figure();
+    wem::Model& model = document.models.front();
+    REQUIRE_FALSE(edit::StoreTPose(model, wem::SolveTPose(document, 0, Tee())).empty());
+    const u32 shoulder = Named(model, "L_upr_arm_bind_jnt");
+    const u32 elbow = Named(model, "L_lwr_arm_bind_jnt");
+    const u32 hand = Named(model, "bone_hand_left");
+    REQUIRE(std::fabs(edit::TPoseTurnOf(model, elbow).w) < 0.9999f);
+    const edit::NodePose was = edit::PoseTPose(document, 0);
+
+    const Quaternion q = Quaternion::from_axis_angle(Vector3f{0.6f, 0.0f, 0.8f}, 0.6f);
+    REQUIRE(edit::TurnTPoseJoint(model, shoulder, was, q));
+    const edit::NodePose now = edit::PoseTPose(document, 0);
+    for (const u32 n : {shoulder, elbow, hand}) {
+        INFO(model.nodes.nodes[n].name);
+        // Each frame gained exactly the turn, about the shoulder.
+        const Quaternion gained =
+            wem::FromMatrix(Matrix44f::inverse(was.frame[n]) * now.frame[n]).rotation.normalized();
+        CHECK(DegreesBetween(gained, q) < 0.05f);
+        const Vector3f from = At(was, n) - At(was, shoulder);
+        CHECK((At(now, n) - (At(was, shoulder) + wem::Rotate(q, from))).length() < 1e-3f);
+    }
+
+    // It is yours now, and a re-solve keeps it as it stands.
+    bool mine = false;
+    Quaternion row{0, 0, 0, 1};
+    for (const wem::TPoseJoint& joint : edit::StoredTPose(model).joints)
+        if (joint.node == shoulder) {
+            mine = joint.source == wem::TPoseSource::You;
+            row = joint.turn;
+        }
+    CHECK(mine);
+    const wem::TPoseResult again = wem::SolveTPose(document, 0, Tee(), wem::TPoseInputs{model.tPose});
+    bool kept = false;
+    for (const wem::TPoseJoint& joint : again.joints)
+        if (joint.node == shoulder)
+            kept = DegreesBetween(joint.turn, row) < 0.01f;
+    CHECK(kept);
+
+    // And a correction that puts the node back where it was is no entry at all.
+    CHECK(edit::CorrectTPose(model, shoulder, edit::TPoseTurnOf(model, shoulder)).empty());
 }
 
 TEST_CASE("lock keeps a joint through a re-solve, reset clears one node", "[tpose][correct]") {
@@ -329,12 +494,11 @@ TEST_CASE("the wheel's verbs: straighten, mirror, zero", "[tpose][correct]") {
 
     // Bend it by hand first, so straightening has something to do.
     {
-        const edit::TPoseLimbDrag drag = edit::BeginTPoseLimbDrag(model, hand, false);
+        const edit::TPoseIkDrag drag = Press(document, hand, edit::TransformTool::Move, false);
         REQUIRE(drag.active());
-        const std::vector<wem::Transform> was = wem::TPoseRest(model, edit::StoredTPose(model));
-        REQUIRE(edit::ApplyTPoseLimbDrag(model, drag, was[hand].translation + Vector3f{-4, -3, 5}));
+        REQUIRE(edit::ApplyTPoseIk(document, 0, drag, Matrix44f::translation(Vector3f{-4, -3, 5})));
     }
-    CHECK_FALSE(edit::StraightenTPoseLimbs(model, std::span<const u32>(&elbow, 1)).empty());
+    CHECK_FALSE(edit::StraightenTPoseLimbs(document, 0, std::span<const u32>(&elbow, 1)).empty());
     {
         const std::vector<wem::Transform> now = wem::TPoseRest(model, edit::StoredTPose(model));
         const Vector3f u = (now[arm->lower].translation - now[arm->upper].translation).normalized();
@@ -360,63 +524,4 @@ TEST_CASE("the wheel's verbs: straighten, mirror, zero", "[tpose][correct]") {
     const std::optional<wem::Limb> rightArm = wem::LimbOf(model.nodes, rightHand);
     REQUIRE(rightArm.has_value());
     CHECK(std::fabs(edit::TPoseTurnOf(model, rightArm->upper).w) < 0.99999f);
-}
-
-TEST_CASE("a correction turns the node exactly where the preview stands it",
-          "[tpose][correct]") {
-    wem::Document document = Figure();
-    wem::Model& model = document.models.front();
-    REQUIRE_FALSE(edit::StoreTPose(model, wem::SolveTPose(document, 0, Tee())).empty());
-
-    const u32 elbow = [&] {
-        const wem::NodeTree& tree = model.nodes;
-        for (u32 n = 0; n < tree.size(); ++n)
-            if (tree.nodes[n].name == "L_lwr_arm_bind_jnt")
-                return n;
-        return wem::kInvalidNode;
-    }();
-    REQUIRE(elbow != wem::kInvalidNode);
-
-    // A joint the solve already turned, so the composition order MATTERS here:
-    // two turns about one axis commute and would pass either way round.
-    const Quaternion base = edit::TPoseTurnOf(model, elbow);
-    REQUIRE(std::fabs(base.w) < 0.9999f);
-    const std::vector<wem::Transform> was = wem::TPoseRest(model, edit::StoredTPose(model));
-
-    // What the drag computes, in the drag's own words: the total delta since
-    // the press, composed onto the turn the press started at, through
-    // `ToMatrix`/`FromMatrix` rather than quaternion algebra.
-    const Quaternion delta = Quaternion::from_axis_angle(Vector3f{0.6f, 0.0f, 0.8f}, 0.6f);
-    const Quaternion turn =
-        wem::FromMatrix(
-            wem::ToMatrix(wem::Transform{Vector3f{0, 0, 0}, base, Vector3f{1, 1, 1}}) *
-            wem::ToMatrix(wem::Transform{Vector3f{0, 0, 0}, delta, Vector3f{1, 1, 1}}))
-            .rotation;
-    REQUIRE(edit::WriteTPoseCorrection(model, elbow, turn.normalized()));
-    const std::vector<wem::Transform> now = wem::TPoseRest(model, edit::StoredTPose(model));
-
-    // The node's frame gained EXACTLY the drag and not its mirror: run the two
-    // frames against each other and what is left over has to be the delta.
-    const Matrix44f between =
-        Matrix44f::inverse(wem::ToMatrix(was[elbow])) * wem::ToMatrix(now[elbow]);
-    const Quaternion got = wem::FromMatrix(between).rotation;
-    const f32 dot =
-        std::fabs(got.x * delta.x + got.y * delta.y + got.z * delta.z + got.w * delta.w);
-    CHECK(dot > 0.9999f);
-
-    // It is yours now, which is what a re-solve reads to leave it alone (§3.1).
-    bool mine = false;
-    for (const wem::TPoseJoint& joint : edit::StoredTPose(model).joints)
-        if (joint.node == elbow)
-            mine = joint.source == wem::TPoseSource::You;
-    CHECK(mine);
-    const wem::TPoseResult again = wem::SolveTPose(document, 0, Tee(), wem::TPoseInputs{model.tPose});
-    bool kept = false;
-    for (const wem::TPoseJoint& joint : again.joints)
-        if (joint.node == elbow)
-            kept = std::fabs(joint.turn.w - turn.normalized().w) < 1e-4f;
-    CHECK(kept);
-
-    // And a drag that put the node back where it was is no entry at all.
-    CHECK(edit::CorrectTPose(model, elbow, turn.normalized()).empty());
 }

@@ -80,6 +80,8 @@ bool RenumbersNodes(const EditStep& edit) {
                           // changes its number, which is what lets `MeshGeometryEdit`
                           // ride inside one.
                           [](const RebindEdit&) { return false; },
+                          [](const UvSetEdit&) { return false; },
+                          [](const UvEdit&) { return false; },
                       },
                       edit);
 }
@@ -119,6 +121,10 @@ bool RenumbersMaterials(const EditStep& edit) {
                           [](const LodExportEdit&) { return false; },
                           [](const MeshGeometryEdit&) { return false; },
                           [](const RebindEdit&) { return false; },
+                          // A Transfer appends textures, and an undo pops them: an index
+                          // past the table's old end means something else afterwards.
+                          [](const UvSetEdit& sets) { return !sets.textures.empty(); },
+                          [](const UvEdit&) { return false; },
                       },
                       edit);
 }
@@ -155,6 +161,8 @@ bool RenumbersClips(const EditStep& edit) {
                           [](const LodExportEdit&) { return false; },
                           [](const MeshGeometryEdit&) { return false; },
                           [](const RebindEdit&) { return false; },
+                          [](const UvSetEdit&) { return false; },
+                          [](const UvEdit&) { return false; },
                       },
                       edit);
 }
@@ -191,6 +199,8 @@ bool RenumbersMeshes(const EditStep& edit) {
                           [](const LodExportEdit&) { return false; },
                           [](const MeshGeometryEdit&) { return false; },
                           [](const RebindEdit&) { return false; },
+                          [](const UvSetEdit&) { return false; },
+                          [](const UvEdit&) { return false; },
                       },
                       edit);
 }
@@ -249,6 +259,8 @@ std::vector<u32> SkinMeshesOf(const EditStep& edit) {
                           // Every vertex of the model moved, so the rebuild carries the
                           // skin rather than a live send racing it.
                           [](const RebindEdit&) { return std::vector<u32>{}; },
+                          [](const UvSetEdit&) { return std::vector<u32>{}; },
+                          [](const UvEdit&) { return std::vector<u32>{}; },
                       },
                       edit);
 }
@@ -291,6 +303,10 @@ std::vector<u32> ReshapesMeshes(const EditStep& edit) {
                                   meshes.push_back(m);
                               return meshes;
                           },
+                          // Adding or deleting a set re-splits every drawn vertex of the
+                          // meshes it touched, so the picture has to come back.
+                          [](const UvSetEdit& sets) { return MeshesOf(sets); },
+                          [](const UvEdit& uv) { return MeshesOf(uv); },
                       },
                       edit);
 }

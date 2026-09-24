@@ -11,18 +11,14 @@
 // re-solve can leave alone what a person moved (§3.1).
 // ============================================================================
 
+#include "edit/anim_sample.h"
 #include "edit/extent_edits.h"
 #include "edit/skin_edits.h"
 #include "whiteout/flakes/types.h"
 
 #include <whiteout/models/wem/document.h>
-#include <whiteout/models/wem/rigging/ik.h>
-#include <whiteout/models/wem/rigging/limbs.h>
 #include <whiteout/models/wem/rigging/rebind.h>
 #include <whiteout/models/wem/rigging/tpose.h>
-#include <array>
-#include <optional>
-
 #include <span>
 #include <string>
 #include <utility>
@@ -41,18 +37,32 @@ SkinSetupEdit StoreTPose(wem::Model& model, const wem::TPoseResult& result);
 
 /// One node's turn set by hand while the section is open (§6, the plan's P4):
 /// the delta goes in the stored pose with source `You`, which a re-solve then
-/// leaves alone. @p turn is a rotation about the node's rest point, the same
-/// shape an Auto IK drag hands back. Empty when there is no stored pose.
+/// leaves alone. @p turn is the node's `PoseDelta`: about its pivot, in its
+/// parent's space. Empty when there is no stored pose.
 SkinSetupEdit CorrectTPose(wem::Model& model, u32 node, const Quaternion& turn);
 
-/// The same write with no capture and no entry: what a correction DRAG calls
-/// every frame, because the entry spans the gesture rather than the frame.
-/// False when the model has no stored pose to correct.
-bool WriteTPoseCorrection(wem::Model& model, u32 node, const Quaternion& turn);
+/// The same write with no capture and no entry, under @p source: what a drag
+/// calls every frame, because the entry spans the gesture rather than the
+/// frame. False when the model has no stored pose to correct.
+bool WriteTPoseCorrection(wem::Model& model, u32 node, const Quaternion& turn,
+                          wem::TPoseSource source = wem::TPoseSource::You);
 
-/// The turn @p node holds in the stored T-pose, the identity where it holds
-/// none — what a correction drag composes its own delta onto.
+/// The delta @p node holds in the stored T-pose, the identity where it holds
+/// none.
 Quaternion TPoseTurnOf(const wem::Model& model, u32 node);
+
+/// The stored T-pose as the preview draws it: the test pose, over the rest.
+NodePose PoseTPose(const wem::Document& document, u32 model);
+
+/**
+ * @brief @p node turned by @p turn — a world turn about where @p posed stands
+ *        it — written into the stored pose as yours.
+ *
+ * What every drag writes through, as `KeyTurn` is for keys: the delta lives in
+ * the parent's space, so the parent's posed frame carries the world turn into
+ * it, and everything below follows rigidly. False when there is no stored pose.
+ */
+bool TurnTPoseJoint(wem::Model& model, u32 node, const NodePose& posed, const Quaternion& turn);
 
 /// One node's turn back to nothing, and its source with it: the solve's and
 /// yours alike (R§4.2's [reset]). Empty when there was nothing to reset.
@@ -60,30 +70,6 @@ SkinSetupEdit ResetTPoseJoint(wem::Model& model, u32 node);
 /// One node's turn kept as it stands and marked yours, so a re-solve leaves
 /// it (R§4.2's [lock]). Empty when it already was.
 SkinSetupEdit LockTPoseJoint(wem::Model& model, u32 node);
-
-// ---- Drag an End (R§4.3; the redesign plan's R7) -----------------------------------
-
-/// A hand or a foot dragged by hand, its limb following: the press taken once,
-/// `SolveLimb` run from it every frame, three turns written. The mirror
-/// partner, when asked for, is its own limb solved toward the mirrored goal,
-/// so an asymmetric rig still lands both hands where they are dragged.
-struct TPoseLimbDrag {
-    struct Side {
-        wem::Limb limb;
-        wem::LimbPress press;
-        wem::LimbSetup setup;
-        /// The stored turns of the Upper, the Lower and the End at the press.
-        std::array<Quaternion, 3> rows{};
-        /// A foot keeps the rotation it stands in; a hand rides the arm.
-        bool foot = false;
-    };
-    std::optional<Side> own;
-    std::optional<Side> mirror;
-
-    bool active() const { return own.has_value(); }
-    /// Every node the drag can write, for the one entry the gesture makes.
-    std::vector<u32> Nodes() const;
-};
 
 // ---- The wheel's T-Pose ▸ (R§4.4) ------------------------------------------------
 // Each is one entry over the selection, marked yours, so a click and a drag
@@ -95,23 +81,12 @@ SkinSetupEdit ZeroTPoseJoints(wem::Model& model, std::span<const u32> nodes);
 /// reflected across the figure's plane (Mirror from the other side).
 SkinSetupEdit MirrorTPoseLimbs(wem::Model& model, std::span<const u32> nodes);
 /// Every limb a selected node belongs to straightened along the line it
-/// stands on now, its End sent to the limb's full reach (Straighten).
-SkinSetupEdit StraightenTPoseLimbs(wem::Model& model, std::span<const u32> nodes);
+/// stands on now, its End sent to the limb's full reach; a foot keeps the
+/// rotation it stood in (Straighten).
+SkinSetupEdit StraightenTPoseLimbs(wem::Document& document, u32 model, std::span<const u32> nodes);
 /// The Upper, Lower and End of every limb a selected node belongs to, so a
 /// verb acts on the limb whichever of its joints was picked.
 std::vector<u32> TPoseLimbJoints(const wem::Model& model, std::span<const u32> nodes);
-
-/// Whether @p node is an End a drag can take: the record names its whole limb
-/// and there is a stored pose to correct. Cheap enough to ask every frame.
-bool CanDragTPoseEnd(const wem::Model& model, u32 node);
-/// @p end's limb, pressed where the stored pose stands it; inactive when @p end
-/// is not an End whose whole limb the record names, or there is no stored
-/// pose. @p mirrored takes the partner along.
-TPoseLimbDrag BeginTPoseLimbDrag(const wem::Model& model, u32 end, bool mirrored);
-/// The End sent to @p goal, in the model's space, and the partner to the
-/// mirrored goal; the turns written as corrections, marked yours. False when
-/// the limb could not be solved.
-bool ApplyTPoseLimbDrag(wem::Model& model, const TPoseLimbDrag& drag, const Vector3f& goal);
 
 /// @p model's stored T-pose read back as the solve would hand it over, so the
 /// preview and the re-bind take one shape whether the pose was just solved or

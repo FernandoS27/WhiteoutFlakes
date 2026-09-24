@@ -1,9 +1,11 @@
 #include "edit/auto_ik.h"
 
 #include "edit/skin_motion.h"
+#include "edit/tpose_edits.h"
 
 #include <whiteout/models/wem/rigging/limbs.h>
 #include <whiteout/models/wem/rigging/record.h>
+#include <whiteout/models/wem/skinning/mirror.h>
 
 #include <algorithm>
 #include <cmath>
@@ -125,32 +127,57 @@ LimbSetup SetupOf(const wem::NodeTree& tree, const NodePose& pose, const Limb& l
     return setup;
 }
 
-/// @p limb solved from the document's pose at @p when to @p goal, and keyed:
+/// Where a drag's turns land: keys on @ref clip at @ref when, or — with
+/// @ref tpose — the model's stored T-pose, as corrections. One solve, two
+/// places to write it.
+struct IkTarget {
+    wem::Document& document;
+    u32 model;
+    u32 clip;
+    PoseTime when;
+    bool tpose;
+};
+
+NodePose PoseAt(const IkTarget& at) {
+    return at.tpose ? PoseTPose(at.document, at.model) : PoseNodes(at.document, at.model, at.when);
+}
+
+void TurnAt(const IkTarget& at, u32 node, const NodePose& pose, const Matrix44f& delta) {
+    if (at.tpose)
+        TurnTPoseJoint(at.document.models[at.model], node, pose, WorldRotation(delta));
+    else
+        KeyTurn(at.document, at.model, at.clip, node, at.when, pose, delta);
+}
+
+/// A T-pose turns only: the re-bind it becomes takes no translation, and no
+/// plan for it steps.
+void StepAt(const IkTarget& at, u32 node, const NodePose& pose, const Vector3f& step) {
+    if (!at.tpose)
+        KeyStep(at.document, at.model, at.clip, node, at.when, pose, step);
+}
+
+/// @p limb solved from the pose @p at stands it in to @p goal, and written:
 /// the Upper, then the Lower where that left it, then the End.
-bool SolveAndKeyLimb(wem::Document& document, u32 model, u32 clip, const Limb& limb,
-                     const PoseTime& when, const IkGoal& goal) {
-    const wem::NodeTree& tree = document.models[model].nodes;
-    const NodePose now = PoseNodes(document, model, when);
+bool SolveAndWriteLimb(const IkTarget& at, const Limb& limb, const IkGoal& goal) {
+    const wem::NodeTree& tree = at.document.models[at.model].nodes;
+    const NodePose now = PoseAt(at);
     const LimbPress press = PressOf(now, limb);
     const LimbSolve solve = SolveLimb(press, SetupOf(tree, now, limb, press), goal);
     if (!solve.ok)
         return false;
-    KeyTurn(document, model, clip, limb.upper, when, now, TurnAboutPoint(solve.upperDelta, press.upper));
-    const NodePose turned = PoseNodes(document, model, when);
-    KeyTurn(document, model, clip, limb.lower, when, turned,
-            TurnAboutPoint(solve.lowerDelta, OriginOf(turned.frame[limb.lower])));
+    TurnAt(at, limb.upper, now, TurnAboutPoint(solve.upperDelta, press.upper));
+    const NodePose turned = PoseAt(at);
+    TurnAt(at, limb.lower, turned, TurnAboutPoint(solve.lowerDelta, OriginOf(turned.frame[limb.lower])));
     if (goal.holdOrientation) {
-        const NodePose bent = PoseNodes(document, model, when);
-        KeyTurn(document, model, clip, limb.end, when, bent,
-                TurnAboutPoint(solve.endDelta, OriginOf(bent.frame[limb.end])));
+        const NodePose bent = PoseAt(at);
+        TurnAt(at, limb.end, bent, TurnAboutPoint(solve.endDelta, OriginOf(bent.frame[limb.end])));
     }
     return true;
 }
 
 /// The knee swung about the hip-to-foot line toward @p target, the foot held.
-bool SwivelAndKeyLimb(wem::Document& document, u32 model, u32 clip, const Limb& limb,
-                      const PoseTime& when, const Vector3f& target) {
-    const NodePose now = PoseNodes(document, model, when);
+bool SwivelAndWriteLimb(const IkTarget& at, const Limb& limb, const Vector3f& target) {
+    const NodePose now = PoseAt(at);
     const LimbPress press = PressOf(now, limb);
     const Vector3f line = press.end - press.upper;
     if (line.length() < 1e-6f)
@@ -169,18 +196,16 @@ bool SwivelAndKeyLimb(wem::Document& document, u32 model, u32 clip, const Limb& 
     const LimbSolve solve = SwivelLimb(press, angle);
     if (!solve.ok)
         return false;
-    KeyTurn(document, model, clip, limb.upper, when, now, TurnAboutPoint(solve.upperDelta, press.upper));
-    const NodePose swung = PoseNodes(document, model, when);
-    KeyTurn(document, model, clip, limb.end, when, swung,
-            TurnAboutPoint(solve.endDelta, OriginOf(swung.frame[limb.end])));
+    TurnAt(at, limb.upper, now, TurnAboutPoint(solve.upperDelta, press.upper));
+    const NodePose swung = PoseAt(at);
+    TurnAt(at, limb.end, swung, TurnAboutPoint(solve.endDelta, OriginOf(swung.frame[limb.end])));
     return true;
 }
 
 /// A chain of any length reaching @p goal with its tip: a limb's solve at two
 /// joints, FABRIK above and below. The tip rides; it has no End to hold.
-bool ReachAndKeyChain(wem::Document& document, u32 model, u32 clip, const std::vector<u32>& chain,
-                      u32 tip, const PoseTime& when, const Vector3f& goal) {
-    const NodePose now = PoseNodes(document, model, when);
+bool ReachAndWriteChain(const IkTarget& at, const std::vector<u32>& chain, u32 tip, const Vector3f& goal) {
+    const NodePose now = PoseAt(at);
     IkGoal aim;
     aim.position = goal;
     aim.holdOrientation = false;
@@ -195,10 +220,9 @@ bool ReachAndKeyChain(wem::Document& document, u32 model, u32 clip, const std::v
         const LimbSolve solve = SolveLimb(press, setup, aim);
         if (!solve.ok)
             return false;
-        KeyTurn(document, model, clip, chain[0], when, now, TurnAboutPoint(solve.upperDelta, press.upper));
-        const NodePose turned = PoseNodes(document, model, when);
-        KeyTurn(document, model, clip, chain[1], when, turned,
-                TurnAboutPoint(solve.lowerDelta, OriginOf(turned.frame[chain[1]])));
+        TurnAt(at, chain[0], now, TurnAboutPoint(solve.upperDelta, press.upper));
+        const NodePose turned = PoseAt(at);
+        TurnAt(at, chain[1], turned, TurnAboutPoint(solve.lowerDelta, OriginOf(turned.frame[chain[1]])));
         return true;
     }
     std::vector<Vector3f> points;
@@ -209,9 +233,8 @@ bool ReachAndKeyChain(wem::Document& document, u32 model, u32 clip, const std::v
     if (!solve.ok)
         return false;
     for (usize i = 0; i < chain.size(); ++i) {
-        const NodePose at = i == 0 ? now : PoseNodes(document, model, when);
-        KeyTurn(document, model, clip, chain[i], when, at,
-                TurnAboutPoint(solve.deltas[i], OriginOf(at.frame[chain[i]])));
+        const NodePose pose = i == 0 ? now : PoseAt(at);
+        TurnAt(at, chain[i], pose, TurnAboutPoint(solve.deltas[i], OriginOf(pose.frame[chain[i]])));
     }
     return true;
 }
@@ -219,14 +242,13 @@ bool ReachAndKeyChain(wem::Document& document, u32 model, u32 clip, const std::v
 /// Each rider root carried with its host (§4): turned and stepped so it keeps
 /// the frame it had against the host at @p press. Hosts first, so a face rides
 /// a rider who rides a mount.
-void CarryRiders(wem::Document& document, u32 model, u32 clip, const std::vector<u32>& riders,
-                 const PoseTime& when, const NodePose& press) {
-    const wem::NodeTree& tree = document.models[model].nodes;
+void CarryRiders(const IkTarget& at, const std::vector<u32>& riders, const NodePose& press) {
+    const wem::NodeTree& tree = at.document.models[at.model].nodes;
     for (const u32 rider : riders) {
         const u32 host = tree.nodes[rider].rig.ridesWith;
         if (host >= tree.size())
             continue;
-        const NodePose now = PoseNodes(document, model, when);
+        const NodePose now = PoseAt(at);
         const Matrix44f& was = press.frame[host];
         const Matrix44f& is = now.frame[host];
         bool moved = false;
@@ -241,10 +263,9 @@ void CarryRiders(wem::Document& document, u32 model, u32 clip, const std::vector
         const Matrix44f delta = Matrix44f::inverse(was) * is;
         const Vector3f from = OriginOf(now.frame[rider]);
         const Vector3f to = ::whiteout::transform_point(from, delta);
-        KeyTurn(document, model, clip, rider, when, now,
-                TurnAboutPoint(wem::FromMatrix(delta).rotation.normalized(), from));
-        const NodePose turned = PoseNodes(document, model, when);
-        KeyStep(document, model, clip, rider, when, turned, to - from);
+        TurnAt(at, rider, now, TurnAboutPoint(wem::FromMatrix(delta).rotation.normalized(), from));
+        const NodePose turned = PoseAt(at);
+        StepAt(at, rider, turned, to - from);
     }
 }
 
@@ -346,43 +367,47 @@ std::vector<u32> RidersOf(const wem::Document& document, u32 model, const PoseTi
     return riders;
 }
 
-/// One time of the drag, from the document's pose there: the action, then the
-/// holds, then the riders.
-bool ApplyAt(wem::Document& document, u32 model, u32 clip, const AutoIkDrag& drag,
-             const PoseTime& when, const Matrix44f& delta) {
-    const NodePose press = PoseNodes(document, model, when);
+/// One time of the drag, from the pose @p at stands it in there: the action,
+/// then the holds, then the riders.
+bool ApplyAt(const IkTarget& at, const AutoIkDrag& drag, const Matrix44f& delta) {
+    const NodePose press = PoseAt(at);
     const Vector3f step = OriginOf(delta);
+    // The T-pose's Mirror: the partner limbs take the step seen across the
+    // figure's plane.
+    const Vector3f across{step.x, -step.y, step.z};
     switch (drag.action) {
     case AutoIkAction::Reach:
-        for (const Limb& limb : drag.limbs) {
-            IkGoal goal;
-            goal.position = OriginOf(press.frame[limb.end]) + step;
-            goal.orientation = WorldRotation(press.frame[limb.end]);
-            if (!SolveAndKeyLimb(document, model, clip, limb, when, goal))
-                return false;
+        for (const std::vector<Limb>* limbs : {&drag.limbs, &drag.mirrored}) {
+            for (const Limb& limb : *limbs) {
+                IkGoal goal;
+                goal.position = OriginOf(press.frame[limb.end]) + (limbs == &drag.limbs ? step : across);
+                goal.orientation = WorldRotation(press.frame[limb.end]);
+                // A partner out of reach stops short; only the limb dragged refuses.
+                if (!SolveAndWriteLimb(at, limb, goal) && limbs == &drag.limbs)
+                    return false;
+            }
         }
         break;
     case AutoIkAction::Swivel:
         if (drag.limbs.empty() ||
-            !SwivelAndKeyLimb(document, model, clip, drag.limbs.front(), when,
-                              OriginOf(press.frame[drag.limbs.front().lower]) + step))
+            !SwivelAndWriteLimb(at, drag.limbs.front(), OriginOf(press.frame[drag.limbs.front().lower]) + step))
             return false;
+        for (const Limb& limb : drag.mirrored)
+            SwivelAndWriteLimb(at, limb, OriginOf(press.frame[limb.lower]) + across);
         break;
     case AutoIkAction::Body:
         for (const u32 body : drag.bodies) {
             if (drag.turn) {
-                KeyTurn(document, model, clip, body, when, press,
-                        TurnAboutPoint(wem::FromMatrix(delta).rotation.normalized(),
-                                       OriginOf(press.frame[body])));
+                TurnAt(at, body, press,
+                       TurnAboutPoint(wem::FromMatrix(delta).rotation.normalized(), OriginOf(press.frame[body])));
             } else {
-                KeyStep(document, model, clip, body, when, press, step);
+                StepAt(at, body, press, step);
             }
         }
         break;
     case AutoIkAction::ChainReach:
         if (drag.chain.empty() ||
-            !ReachAndKeyChain(document, model, clip, drag.chain, drag.tip, when,
-                              OriginOf(press.frame[drag.tip]) + step))
+            !ReachAndWriteChain(at, drag.chain, drag.tip, OriginOf(press.frame[drag.tip]) + step))
             return false;
         break;
     case AutoIkAction::Fk:
@@ -394,10 +419,37 @@ bool ApplyAt(wem::Document& document, u32 model, u32 clip, const AutoIkDrag& dra
         IkGoal goal;
         goal.position = OriginOf(press.frame[limb.end]);
         goal.orientation = WorldRotation(press.frame[limb.end]);
-        SolveAndKeyLimb(document, model, clip, limb, when, goal);
+        SolveAndWriteLimb(at, limb, goal);
     }
-    CarryRiders(document, model, clip, drag.riders, when, press);
+    CarryRiders(at, drag.riders, press);
     return true;
+}
+
+/// Plants (§6): a planted End below what moves holds — never the node being
+/// dragged, and never a limb the drag itself turns. Found at @p press.
+void AddPlants(const wem::NodeTree& tree, AutoIkDrag& drag, const NodePose& press) {
+    const std::vector<u32> moved = drag.action == AutoIkAction::Body ? drag.bodies : drag.chain;
+    if (moved.empty())
+        return;
+    for (u32 end = 0; end < tree.size(); ++end) {
+        if (RoleOf(tree, end) != RigRole::End)
+            continue;
+        const std::optional<Limb> limb = LimbOf(tree, end);
+        if (!limb || LimbHas(*limb, drag.tip))
+            continue;
+        bool clash = false;
+        for (const u32 node : drag.chain)
+            clash = clash || LimbHas(*limb, node);
+        for (const Limb& held : drag.holds)
+            clash = clash || held.end == end;
+        if (clash)
+            continue;
+        bool below = false;
+        for (const u32 node : moved)
+            below = below || Under(tree, limb->upper, node);
+        if (below && Planted(tree, end, press))
+            drag.holds.push_back(*limb);
+    }
 }
 
 /// The kinds of key @p drag writes on @p node, for the pins Blend writes first.
@@ -554,31 +606,7 @@ AutoIkDrag PlanAutoIk(const wem::Document& document, u32 model, std::span<const 
     if (drag.action == AutoIkAction::Fk || !atPress)
         return drag;
 
-    // Plants (§6): a planted End below what moves holds — never the node being
-    // dragged, and never a limb the drag itself turns.
-    const NodePose press = PoseNodes(document, model, when);
-    const std::vector<u32> moved = drag.action == AutoIkAction::Body ? drag.bodies : drag.chain;
-    if (!moved.empty()) {
-        for (u32 end = 0; end < tree.size(); ++end) {
-            if (RoleOf(tree, end) != RigRole::End)
-                continue;
-            const std::optional<Limb> limb = LimbOf(tree, end);
-            if (!limb || LimbHas(*limb, drag.tip))
-                continue;
-            bool clash = false;
-            for (const u32 node : drag.chain)
-                clash = clash || LimbHas(*limb, node);
-            for (const Limb& held : drag.holds)
-                clash = clash || held.end == end;
-            if (clash)
-                continue;
-            bool below = false;
-            for (const u32 node : moved)
-                below = below || Under(tree, limb->upper, node);
-            if (below && Planted(tree, end, press))
-                drag.holds.push_back(*limb);
-        }
-    }
+    AddPlants(tree, drag, PoseNodes(document, model, when));
     drag.riders = RidersOf(document, model, when);
     return drag;
 }
@@ -594,10 +622,12 @@ std::vector<u32> AutoIkNodes(const wem::NodeTree& tree, const AutoIkDrag& drag) 
         add(limb.lower);
         add(limb.end);
     }
-    for (const Limb& limb : drag.holds) {
-        add(limb.upper);
-        add(limb.lower);
-        add(limb.end);
+    for (const std::vector<Limb>* limbs : {&drag.holds, &drag.mirrored}) {
+        for (const Limb& limb : *limbs) {
+            add(limb.upper);
+            add(limb.lower);
+            add(limb.end);
+        }
     }
     for (const u32 node : drag.bodies)
         add(node);
@@ -615,7 +645,7 @@ bool ApplyAutoIk(wem::Document& document, u32 model, const KeyDrag& keys, const 
         return false;
     bool ok = true;
     if (blendMs == 0 || drag.when.clip >= document.clips.size()) {
-        ok = ApplyAt(document, model, keys.clip, drag, drag.when, delta);
+        ok = ApplyAt(IkTarget{document, model, keys.clip, drag.when, false}, drag, delta);
     } else {
         // Blend (§7): every key time in the window, each solved on its own
         // from the clip as it stood there, the drag scaled by a cosine that is
@@ -662,12 +692,71 @@ bool ApplyAutoIk(wem::Document& document, u32 model, const KeyDrag& keys, const 
                 scaled = TurnAboutPoint(Quaternion::slerp(Quaternion::identity(), turn, weight),
                                         Vector3f{0, 0, 0});
             const PoseTime when{drag.when.clip, t, static_cast<i32>(t)};
-            ok = ApplyAt(document, model, keys.clip, drag, when, scaled) && ok;
+            ok = ApplyAt(IkTarget{document, model, keys.clip, when, false}, drag, scaled) && ok;
         }
     }
     if (!ok)
         ResetKeyDrag(document, model, keys);
     return ok;
+}
+
+// ---- The T-pose's drags ----------------------------------------------------------
+
+TPoseIkDrag PlanTPoseIk(const wem::Document& document, u32 model, std::span<const u32> nodes, u32 primary,
+                        TransformTool tool, u32 chainLength, bool mirrored, bool atPress) {
+    TPoseIkDrag drag;
+    if (model >= document.models.size() || document.models[model].tPose >= document.models[model].testPoses.size())
+        return drag;
+    drag.plan = PlanAutoIk(document, model, nodes, primary, tool, chainLength, PoseTime{}, false);
+    // A Body moved would be a translation, which a re-bind does not take; a
+    // chain with nothing above it to turn is refused, as Auto IK refuses it.
+    if ((drag.plan.action == AutoIkAction::Body && !drag.plan.turn) ||
+        (drag.plan.action == AutoIkAction::ChainReach && drag.plan.chain.empty()))
+        drag.plan = AutoIkDrag{};
+    if (drag.plan.action == AutoIkAction::Fk)
+        return drag;
+    const wem::NodeTree& tree = document.models[model].nodes;
+    if (mirrored && (drag.plan.action == AutoIkAction::Reach || drag.plan.action == AutoIkAction::Swivel)) {
+        const std::vector<wem::skinning::BoneMirror> mirror =
+            wem::skinning::BuildBoneMirror(tree, wem::skinning::MirrorAxis::Y);
+        for (const Limb& limb : drag.plan.limbs) {
+            const u32 partner = limb.end < mirror.size() ? mirror[limb.end].node : kNone;
+            if (partner >= tree.size() || partner == limb.end)
+                continue;
+            const std::optional<Limb> other = LimbOf(tree, partner);
+            // Not one the drag already moves: two hands picked together each
+            // take the drag as it is.
+            if (other && std::none_of(drag.plan.limbs.begin(), drag.plan.limbs.end(),
+                                      [&](const Limb& one) { return one.end == other->end; }))
+                drag.plan.mirrored.push_back(*other);
+        }
+    }
+    if (!atPress)
+        return drag;
+    AddPlants(tree, drag.plan, PoseTPose(document, model));
+    const wem::Model& owner = document.models[model];
+    for (const u32 node : AutoIkNodes(tree, drag.plan)) {
+        drag.nodes.push_back(node);
+        drag.turns.push_back(TPoseTurnOf(owner, node));
+        const u32 slot = owner.tPose;
+        const std::vector<wem::TPoseSource>& sources = owner.nodes.nodes[node].skin.poseSources;
+        drag.sources.push_back(slot < sources.size() ? sources[slot] : wem::TPoseSource::None);
+    }
+    return drag;
+}
+
+bool ApplyTPoseIk(wem::Document& document, u32 model, const TPoseIkDrag& drag, const Matrix44f& delta) {
+    if (model >= document.models.size() || !drag.active())
+        return false;
+    // Every frame from the press, as a key drag replays from its base.
+    wem::Model& owner = document.models[model];
+    for (usize i = 0; i < drag.nodes.size(); ++i)
+        WriteTPoseCorrection(owner, drag.nodes[i], drag.turns[i], drag.sources[i]);
+    if (ApplyAt(IkTarget{document, model, kNone, PoseTime{}, true}, drag.plan, delta))
+        return true;
+    for (usize i = 0; i < drag.nodes.size(); ++i)
+        WriteTPoseCorrection(owner, drag.nodes[i], drag.turns[i], drag.sources[i]);
+    return false;
 }
 
 } // namespace whiteout::flakes::edit

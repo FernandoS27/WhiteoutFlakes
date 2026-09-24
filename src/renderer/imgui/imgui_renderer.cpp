@@ -257,6 +257,9 @@ ImGuiRenderer::ImGuiRenderer(gfx::IGFXDevice& device, bls::BlsShaderCache& shade
     // exists; for hosts that don't use ImGui (Max plugin) we just skip
     // and the lazy path in Render() never fires either.
     if (ImGui::GetCurrentContext()) {
+        // Each draw's base vertex is its list's plus `VtxOffset`, so a list
+        // past 64k vertices splits instead of wrapping its 16-bit indices.
+        ImGui::GetIO().BackendFlags |= ImGuiBackendFlags_RendererHasVtxOffset;
         if (BuildFontAtlas(*impl_)) {
             impl_->fontReady = true;
         } else {
@@ -410,6 +413,7 @@ void ImGuiRenderer::Render(gfx::IGFXCommandList& cmd, i32 viewportW, i32 viewpor
     // EnsureImGui() (via Pipeline().InitDevice) without ever creating an
     // ImGui context; touching io.Fonts there would crash.
     if (!im.fontReady) {
+        ImGui::GetIO().BackendFlags |= ImGuiBackendFlags_RendererHasVtxOffset;
         if (!BuildFontAtlas(im)) {
             std::fprintf(stderr, "[imgui] font atlas build FAILED\n");
             return;

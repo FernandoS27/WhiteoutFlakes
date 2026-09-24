@@ -187,19 +187,26 @@ private:
     /// left open would otherwise drop whatever the other two had written.
     void WriteTPoseOverrides(edit::EditSession* session);
 
-    // ---- The correction drag (EDIT_MODE_TPOSE_DESIGN.md §6) ----
-    /// Whether a Rotate drag would correct the T-pose rather than key: the
-    /// section open, Preview on, in Nodes, on a model that has a stored pose.
-    /// A correction writes a `PoseDelta` and never a key, which is why Auto
-    /// IK's P10 does not reach it.
+    // ---- The correction drag (EDIT_MODE_TPOSE_REDESIGN.md §4.3) ----
+    /// Whether a drag corrects the T-pose rather than the rest: the section
+    /// open, the pose shown, in Nodes, on a model that has a stored pose. A
+    /// correction writes a `PoseDelta` and never a key or a rest.
     bool TPoseCorrecting(const edit::EditSession& session) const;
-    void BeginTPoseDrag(edit::EditSession& session, u32 node);
-    void BeginTPoseLimbDrag(edit::EditSession& session, u32 node);
+    /// Space held over an armed section: the rest is shown, and nothing edits.
+    bool TPoseComparing() const;
+    /// The gizmo while armed: Auto IK's table over the stored pose.
+    bool RunTPoseGizmo(ImDrawList* dl, edit::wem::NodeTree& tree, edit::EditSession& session, bool blocked);
+    edit::TPoseIkDrag PlanTPose(const edit::EditSession& session, std::span<const u32> nodes, u32 primary,
+                                bool atPress) const;
+    /// False, and nothing begun, when the plan has nothing for the press: Move
+    /// with nothing to reach with.
+    bool BeginTPoseDrag(edit::EditSession& session, std::span<const u32> nodes, u32 primary);
     void ApplyTPoseDrag(edit::EditSession& session, const Matrix44f& delta);
+    /// One entry when the drag moved; a click puts the press back and is none.
     void EndTPoseDrag(edit::EditSession& session);
-    /// Back to the turn the press started at, with no entry. What a workspace
-    /// change and Esc take.
+    /// Back to the press, with no entry. What a workspace change and Esc take.
     void CancelTPoseDrag(edit::EditSession& session);
+    void ForgetTPoseDrag();
 
     /// The document's pose at the Animations workspace's playhead, recomputed
     /// only when what it was taken at moved (§4.3).
@@ -317,12 +324,13 @@ private:
     // ---- The correction drag ----
     bool tposeDragging_ = false;
     u32 tposeNode_ = edit::wem::kInvalidNode;
-    /// The node's turn when the press landed: each frame writes the drag's
-    /// total onto this, never onto the last frame.
+    /// FK: the node's delta and the pose when the press landed. Each frame
+    /// writes the drag's total from these, never onto the last frame.
     Quaternion tposeBase_{0, 0, 0, 1};
+    edit::NodePose tposePress_;
     edit::SkinSetupCapture tposeCapture_;
-    /// Move on a hand or a foot: its limb, and its mirror's, pressed once.
-    edit::TPoseLimbDrag tposeLimb_;
+    /// Anything else: Auto IK's plan over the stored pose, with its press.
+    edit::TPoseIkDrag tposeIk_;
 
     /// §10.5's two marks. `columns` is every key of the clip, over the WHOLE
     /// tree rather than the selection the track bar asks about, so a node the
@@ -421,7 +429,7 @@ private:
     /// `AutoIk` is a marker or a trail key dragged with Auto IK live
     /// (EDIT_MODE_AUTO_IK_DESIGN.md §4), replaying `autoIk_` to follow the
     /// pointer. The gizmo's Auto IK drags stay `Gizmo`.
-    enum class Drag : u8 { None, Marquee, Gizmo, Screen, Trail, AutoIk };
+    enum class Drag : u8 { None, Marquee, Gizmo, Screen, Trail, AutoIk, TPose };
     Drag drag_ = Drag::None;
     ImVec2 pressAt_{0, 0};
     bool pressAdditive_ = false;

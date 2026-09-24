@@ -349,6 +349,8 @@ i32 RunDrawTrace(const GateContext& ctx, const cli::DrawTraceOptions& o,
         !draw_trace::ApplyModellingOverlay(renderer, spawned, o.elementDisplay, o.facePairs,
                                            o.edgeSelectStride, o.hoverKind))
         return exit_code::kUsage;
+    if (o.edgeMarkStride > 0)
+        draw_trace::MarkUvEdges(renderer, spawned, o.edgeMarkStride);
 
     // G5's scenario. After the settle, not at spawn: the animation source arrives
     // with the template, so a sequence table asked for earlier is empty.

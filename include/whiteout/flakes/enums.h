@@ -81,7 +81,7 @@ enum class IblMode : u8 {
 ///
 /// Two families share one value space: 1–14 are the PBR views (0–9 are the
 /// values the old `HdDebugMode` integer used, unchanged), 15–19 the legacy
-/// ones, and 1–7, 13 and the geometry views 20–24 serve both. Contiguous on
+/// ones, and 1–7, 13 and the geometry views 20–26 serve both. Contiguous on
 /// purpose: the generated C enum numbers its constants by position. A view a
 /// surface cannot answer draws a hatch rather than black. See
 /// @ref DebugViewInFamily for the menus.
@@ -112,6 +112,8 @@ enum class DebugView : u8 {
     WireframeTeamColor = 22, ///< Flat team-colour faces with their edges.
     WireframeWhite = 23,     ///< Lit white surfaces with their edges.
     SeeThrough = 24,         ///< Translucent grey faces, nothing hidden.
+    UvChecker = 25,          ///< An 8 x 8 checker through the first UV stream.
+    UvChecker2 = 26,         ///< The same through the second stream.
 };
 
 /// @brief Which debug views describe a model's materials.
@@ -126,8 +128,9 @@ inline constexpr bool DebugViewInFamily(DebugView view, DebugViewFamily family) 
     const auto v = static_cast<u8>(view);
     if (v == 0)
         return true;
-    // The geometry views read geometry, not materials.
-    if (v >= 20 && v <= 24)
+    // The geometry views read geometry, not materials: the wireframes and the
+    // UV checkers (EDIT_MODE_UV_DESIGN.md §10.3).
+    if (v >= 20 && v <= 26)
         return true;
     if (family == DebugViewFamily::Pbr)
         return v <= 14;

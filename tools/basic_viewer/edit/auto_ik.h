@@ -95,6 +95,9 @@ struct AutoIkDrag {
     /// sitting near where it sits on its host at rest — a rider thrown off, or
     /// lying where it fell, is not carried.
     std::vector<u32> riders;
+    /// The T-pose's Mirror: each limb's partner, which takes the drag seen
+    /// across the figure's plane (Reach and Swivel only).
+    std::vector<Limb> mirrored;
     /// The key time: the playhead, or a trail dot's own time.
     PoseTime when;
 };
@@ -136,6 +139,37 @@ std::vector<u32> AutoIkNodes(const wem::NodeTree& tree, const AutoIkDrag& drag);
  */
 bool ApplyAutoIk(wem::Document& document, u32 model, const KeyDrag& keys, const AutoIkDrag& drag,
                  const Matrix44f& delta, u32 blendMs = 0);
+
+// ---- The T-pose's drags (EDIT_MODE_TPOSE_REDESIGN.md §4.3) -------------------------
+//
+// §4's table and the same solves over the stored T-pose instead of a clip: the
+// press is the pose the preview draws, and every turn lands in it as a
+// correction, yours (`TurnTPoseJoint`). Turns only, since a re-bind takes no
+// translation: Move on a Body is not in the table here, and nothing rides.
+
+struct TPoseIkDrag {
+    AutoIkDrag plan;
+    /// Every node the drag writes, with its stored delta and source at the
+    /// press: each frame starts again from them.
+    std::vector<u32> nodes;
+    std::vector<Quaternion> turns;
+    std::vector<wem::TPoseSource> sources;
+
+    bool active() const { return plan.action != AutoIkAction::Fk; }
+};
+
+/// What a press on @p nodes does to @p model's stored T-pose under @p tool;
+/// inactive for FK, a Body moved and a chain with nothing to turn, or when there
+/// is no stored pose. @p mirrored takes each limb's partner along. @p atPress
+/// finds the plants and the press's deltas; without it the plan is cheap
+/// enough to ask every frame.
+TPoseIkDrag PlanTPoseIk(const wem::Document& document, u32 model, std::span<const u32> nodes, u32 primary,
+                        TransformTool tool, u32 chainLength, bool mirrored, bool atPress);
+
+/// One frame of @p drag from its press: @p delta is the drag's total world
+/// delta in document space, as `ApplyAutoIk` takes it. False, with the press
+/// restored, when the drag's own solve refuses.
+bool ApplyTPoseIk(wem::Document& document, u32 model, const TPoseIkDrag& drag, const Matrix44f& delta);
 
 // ---- The keying the solves write through -------------------------------------------
 

@@ -123,6 +123,8 @@ private:
     i32 shotTab_ = -1;
     /// Whether the T-Pose tab has actually come up since it was asked for.
     bool sawTPose_ = false;
+    /// The section's open state the last frame, so the tab follows the button.
+    bool wasOpen_ = false;
 
     /// The Create tab's category. The form's own values are the tool's
     /// (`NodeCreateTool`), since the click that reads them is in the view.

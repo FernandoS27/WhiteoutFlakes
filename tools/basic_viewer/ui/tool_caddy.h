@@ -22,6 +22,7 @@
 #include <imgui.h>
 
 #include <span>
+#include <vector>
 
 namespace whiteout::flakes {
 
@@ -68,11 +69,20 @@ public:
     /// for. Opening the tool that is already open leaves it where the user put
     /// it; a different tool is a different thing being held, so it comes back.
     void Open(edit::ToolId tool, ImVec2 at, f32 clear = 0.0f);
+    /// The same box for a command that has parameters and no `ToolId`: the UV
+    /// workspace's Relax, Pack and From shape (EDIT_MODE_UV_DESIGN.md §10.4).
+    /// @p fields is copied, so the caller may build it on its stack; @p titleKey
+    /// names the box, as a tool's own name does. Opening it again with the same
+    /// key leaves the box where the user put it, which is the `ToolId` rule.
+    void Open(std::span<const edit::ToolField> fields, const char* titleKey, ImVec2 at,
+              f32 clear = 0.0f);
     void Close() {
         tool_ = edit::ToolId::None;
+        fields_.clear();
+        titleKey_ = nullptr;
     }
     bool IsOpen() const {
-        return tool_ != edit::ToolId::None;
+        return tool_ != edit::ToolId::None || !fields_.empty();
     }
     edit::ToolId Tool() const {
         return tool_;
@@ -97,6 +107,11 @@ public:
 
 private:
     edit::ToolId tool_ = edit::ToolId::None;
+    /// The rows when the caller named them; empty when @ref tool_ names them
+    /// and `FieldsOf` answers per frame.
+    std::vector<edit::ToolField> fields_;
+    /// The title when the caller named it; null when the tool names itself.
+    const char* titleKey_ = nullptr;
     ImVec2 at_{0.0f, 0.0f};
     f32 clear_ = 0.0f;
     /// The next frame places it: after that the user's own drag owns it.

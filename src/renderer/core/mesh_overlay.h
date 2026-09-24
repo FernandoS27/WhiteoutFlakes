@@ -37,6 +37,11 @@ enum MeshElementFlag : u8 {
     // never set by a host; an element display culls it, or draws it in its own
     // colour under `diagonals`.
     kMeshElementDiagonal = 1u << 5,
+    // A UV cut (EDIT_MODE_UV_DESIGN.md §10.2): the edge draws in the seam
+    // colour, solid. Edges only.
+    kMeshElementSeam = 1u << 6,
+    // A UV mark that is not yet a cut: the seam colour, dashed. Edges only.
+    kMeshElementMark = 1u << 7,
 };
 
 enum class MeshElementKind : u8 { Vertex = 0, Face = 1, Edge = 2 };
@@ -273,7 +278,21 @@ struct MeshOverlayColors {
     /// view (EDIT_MODE_MODELLING_DESIGN.md §6.2): the Wireframe's edge, which
     /// reads against the background. Host-side only; it rides `edgeColor`.
     f32 wire[4] = {0.85f, 0.87f, 0.90f, 1.0f};
+    /// A UV cut or mark (EDIT_MODE_UV_DESIGN.md §10.2). Rides `ext.y` packed
+    /// as RGBA8, so the constant buffer keeps its shape on every backend.
+    f32 seam[4] = {0.92f, 0.31f, 0.27f, 1.0f};
 };
+
+/// @p c as r | g << 8 | b << 16 | a << 24, each channel clamped: how the seam
+/// colour rides a spare word of the constant buffer.
+inline u32 PackOverlayColor(const f32 (&c)[4]) {
+    u32 out = 0;
+    for (u32 i = 0; i < 4; ++i) {
+        const f32 v = c[i] < 0.0f ? 0.0f : (c[i] > 1.0f ? 1.0f : c[i]);
+        out |= static_cast<u32>(v * 255.0f + 0.5f) << (8u * i);
+    }
+    return out;
+}
 
 // Colours are packed r | g << 8 | b << 16, as Actor::teamColor and the
 // background setting store them. A bare wireframe has only the background to
@@ -347,7 +366,9 @@ struct MeshOverlayCbData {
     f32 diagonalColor[4] = {0, 0, 0, 1};
     /// ext.x: where the face ids start, or kMeshNoFaceIds.
     u32 faceIdBase = kMeshNoFaceIds;
-    u32 extReserved[3] = {0, 0, 0};
+    /// ext.y: the seam colour, `PackOverlayColor`.
+    u32 seamColor = 0;
+    u32 extReserved[2] = {0, 0};
     /// The hovered elements (uint4 hover[16] in the shader): a change writes
     /// the constant, never the element buffer.
     u32 hoverIds[kMeshHoverMax] = {};

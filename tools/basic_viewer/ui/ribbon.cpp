@@ -34,6 +34,7 @@
 #include "ui/settings_window.h"
 #include "ui/ui_context.h"
 #include "ui/ui_metrics.h"
+#include "ui/uv_ribbon.h"
 #include "ui/widgets.h"
 #include "whiteout/flakes/util/path_utf8.h"
 
@@ -69,12 +70,15 @@ struct WorkspaceTab {
     ui::Icon icon;
     const char* key;
 };
-constexpr std::array<WorkspaceTab, 7> kWorkspaces = {{
+constexpr std::array<WorkspaceTab, 8> kWorkspaces = {{
     {Workspace::Preview, ViewerMode::Preview, "##mode.preview", ui::Icon::Cube, "ribbon.mode.preview"},
     {Workspace::Nodes, ViewerMode::Edit, "##mode.nodes", ui::Icon::Nodes, "ribbon.mode.nodes"},
     // Between Nodes and Materials: the mesh wears the material, so picking a
     // mesh and then going to its material reads left to right.
     {Workspace::Mesh, ViewerMode::Edit, "##mode.mesh", ui::Icon::Mesh, "ribbon.mode.mesh"},
+    // After Mesh: the surface, then how it is laid flat (EDIT_MODE_UV_DESIGN.md
+    // §10.5, §14 Q3).
+    {Workspace::Uv, ViewerMode::Edit, "##mode.uv", ui::Icon::Texture, "ribbon.mode.uv"},
     // After Mesh and before Materials: the rig, the meshes, the binding of one
     // to the other, then how they look (EDIT_MODE_SKIN_DESIGN.md §2.1).
     {Workspace::Skin, ViewerMode::Edit, "##mode.skin", ui::Icon::Skin, "ribbon.mode.skin"},
@@ -124,13 +128,13 @@ Ribbon::Ribbon(UiContext& ctx, MenuBar& menus, AnimationWindow& animationWindow,
                NodeOverlay& nodeOverlay, NodeListWindow& nodeList, MaterialPanel& materialPanel,
                AnimationManager& animationManager, CurveEditor& curveEditor, MeshPanel& meshPanel,
                MeshOverlay& meshOverlay, ElementOverlay& elementOverlay, SkinOverlay& skinOverlay,
-               ProfilePanel& profilePanel)
+               ProfilePanel& profilePanel, UvRibbon& uvRibbon)
     : ctx_(ctx), menus_(menus), animationWindow_(animationWindow), openDialog_(openDialog),
       exportDialogs_(exportDialogs), exportWindow_(exportWindow), settings_(settings),
       nodeOverlay_(nodeOverlay), nodeList_(nodeList), materialPanel_(materialPanel),
       animationManager_(animationManager), curveEditor_(curveEditor), meshPanel_(meshPanel),
       meshOverlay_(meshOverlay), elementOverlay_(elementOverlay), skinOverlay_(skinOverlay),
-      profilePanel_(profilePanel),
+      profilePanel_(profilePanel), uvRibbon_(uvRibbon),
       bonePicker_(skinOverlay) {}
 
 bool Ribbon::ShotHolds(const char* popupId) const {
@@ -215,6 +219,9 @@ void Ribbon::Build() {
             } else {
                 BuildElementLevelGroups(level);
             }
+        } else if (workspace == Workspace::Uv) {
+            // No Playback: the clock is stopped, as in Mesh.
+            uvRibbon_.Build();
         } else if (workspace == Workspace::Skin) {
             // Tool, Selection, Weights, Generate: most used first, so what a
             // narrow window collapses is what is used least

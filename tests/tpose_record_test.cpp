@@ -29,6 +29,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <optional>
@@ -187,13 +188,17 @@ TEST_CASE("a solved T-pose round-trips through a .wem", "[tpose][record]") {
         CHECK(back.nodes.nodes[n].skin.poseSources == model.nodes.nodes[n].skin.poseSources);
     }
 
-    // And the stored pose reads back as the solve handed it over.
+    // And the stored pose reads back as the solve handed it over: every row,
+    // in the solve's own shape, whatever order the tree walk finds them in.
     const wem::TPoseResult stored = edit::StoredTPose(back);
     REQUIRE(stored.joints.size() == result.joints.size());
-    for (std::size_t i = 0; i < stored.joints.size(); ++i) {
-        CAPTURE(i);
-        CHECK(stored.joints[i].node == result.joints[i].node);
-        CHECK(std::fabs(stored.joints[i].turn.w - result.joints[i].turn.w) < 1e-6f);
+    for (const wem::TPoseJoint& solved : result.joints) {
+        CAPTURE(solved.node);
+        const auto read = std::find_if(stored.joints.begin(), stored.joints.end(),
+                                       [&](const wem::TPoseJoint& one) { return one.node == solved.node; });
+        REQUIRE(read != stored.joints.end());
+        const Quaternion a = read->turn, b = solved.turn;
+        CHECK(std::fabs(a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w) > 1.0f - 1e-5f);
     }
 }
 

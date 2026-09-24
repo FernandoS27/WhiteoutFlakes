@@ -161,6 +161,51 @@ struct MeshViewOptions {
     bool hiddenMeshes = true;
 };
 
+/// What the UV window draws behind the layout (EDIT_MODE_UV_DESIGN.md §10.1).
+enum class UvBackdrop : u8 {
+    Texture, ///< The texture the active set's layers sample, tiled by its wrap.
+    Checker, ///< The checker view's own grid, for reading stretch and density.
+    None,
+};
+
+/// The UV workspace's two tools (§5.1): the editor's Select, and Seam, which
+/// takes the left button in the 3D view with its own modifiers, as Skin's
+/// Paint does.
+enum class UvTool : u8 { Select, Seam };
+
+/// What the UV workspace shows and how it behaves, per document.
+struct UvViewOptions {
+    /// The set being worked on. 0 is the file's own; anything above it rides
+    /// the geoset's second slot while the workspace is open (§9.1).
+    u32 set = 0;
+    UvLevel level = UvLevel::Vertex;
+    UvBackdrop backdrop = UvBackdrop::Texture;
+    /// Faces stretched more than this against their island's own scale are
+    /// flagged (§10.3). 1 is isometric.
+    f32 stretchThreshold = 1.5f;
+    /// Re-solve the free islands a mark, a pin or a sew touched, as the gesture
+    /// happens (§6.5, D§14 Q2). On by default, and a toggle because a mesh
+    /// heavy enough to stall is a mesh someone wants to work on anyway.
+    bool live = true;
+    bool snap = false;
+    bool stretch = false;
+    /// A cut made on one side of a figure is made on the other.
+    bool mirror = true;
+    UvTool tool = UvTool::Select;
+    /// The amounts the caddy and the panel edit (§10.4).
+    u32 relaxPasses = 10;
+    u32 padding = 4;
+    bool rotate = true;
+    /// Pack's map: 0 is the backdrop texture's size, else this.
+    u32 packResolution = 0;
+    /// From shape's Detail, xatlas's `maxCost` (§5.4).
+    f32 detail = 2.0f;
+    u32 occlusionPadding = 4;
+    /// Transfer's source set and size; 0 is each image's own size (§9.3).
+    u32 transferFrom = 0;
+    u32 transferResolution = 0;
+};
+
 /// The Materials workspace's selection (EDIT_MODE_MATERIALS_DESIGN.md §10.2):
 /// the row of each list the form, the preview and the Library commands act on.
 /// Not journalled, for the node selection's reason. One row is always selected
@@ -415,6 +460,17 @@ public:
     MeshViewOptions& MeshView() {
         return meshView_;
     }
+    /// The UV workspace's view state (EDIT_MODE_UV_DESIGN.md §10). Per
+    /// document, like every other workspace's, and kept when it is left so the
+    /// next visit opens where the last one stopped -- except the set, which the
+    /// host returns to 0 on the way out, because an authoring set drawn in
+    /// another workspace would be drawing the wrong thing (§9.1).
+    UvViewOptions& UvView() {
+        return uvView_;
+    }
+    const UvViewOptions& UvView() const {
+        return uvView_;
+    }
     /// The Mesh workspace's level (EDIT_MODE_MODELLING_DESIGN.md §4.1): this
     /// document's, and kept when the workspace is left, for the next visit.
     MeshLevel Level() const {
@@ -434,6 +490,15 @@ public:
     ElementSelections& ElementPicksToChange() {
         ++selectionSerial_;
         return elementPicks_;
+    }
+    /// The UV workspace's selection (EDIT_MODE_UV_DESIGN.md §11.1), in the
+    /// prepared views' numbering, beside the levels' and on the same serial.
+    const UvSelections& UvPicks() const {
+        return uvPicks_;
+    }
+    UvSelections& UvPicksToChange() {
+        ++selectionSerial_;
+        return uvPicks_;
     }
     /// Moved by every change of the element selections, and by every undo
     /// and redo: monotonic, so a publisher that saw one number never skips
@@ -463,6 +528,11 @@ public:
     /// selection, since the step chose it (§4.3).
     std::pair<u32, u32> SelectionStamp(u32 mesh) const {
         return mesh < selectionStamps_.size() ? selectionStamps_[mesh] : std::pair<u32, u32>{~0u, ~0u};
+    }
+    /// The UV workspace's islands (§11.3), per mesh and set, made by the UV
+    /// code the session never calls -- the element views' arrangement.
+    OpaqueCache& UvCache() {
+        return uvCache_;
     }
     /// The element levels' views (§4.2), held for this document and made by
     /// code the session never calls (plan C56).
@@ -824,8 +894,10 @@ private:
     NodeViewOptions view_;
     MeshSelection meshPicks_;
     MeshViewOptions meshView_;
+    UvViewOptions uvView_;
     MeshLevel level_ = MeshLevel::Mesh;
     ElementSelections elementPicks_;
+    UvSelections uvPicks_;
     u32 selectionSerial_ = 0;
     std::vector<u32> meshTopology_;
     std::vector<u32> meshPositions_;
@@ -837,6 +909,7 @@ private:
     std::vector<u32> steppedReshapes_;
     u32 rebuildSerial_ = 0;
     OpaqueCache elementCache_;
+    OpaqueCache uvCache_;
     ElementTools elementTools_;
     SkinSelection skinPicks_;
     SkinViewOptions skinView_;

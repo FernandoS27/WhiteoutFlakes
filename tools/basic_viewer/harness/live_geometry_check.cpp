@@ -25,6 +25,7 @@
 #include "renderer/model/model_loader.h"
 #include "renderer/render_pipeline.h"
 #include "renderer/render_service.h"
+#include "renderer/render_settings.h"
 #include "renderer/scene_manager.h"
 #include "whiteout/flakes/util/path_utf8.h"
 
@@ -302,6 +303,96 @@ i32 RunLiveGeometryCheck(const GateContext& ctx) {
               << "\n";
     if (back.bytes > control && back.worst > kPackFloor) {
         std::cerr << kTag << " FAIL: writing the originals back did not restore the frame\n";
+        return kFailed;
+    }
+
+    // --- the UV workspace's drag (EDIT_MODE_UV_PLAN.md U9) ----------------------
+    // The window's drag writes the same geoset through the same call with its
+    // positions untouched and its corners moved: half a tile over, so every
+    // texel it samples changes.
+    const auto uvWrite = [&](const std::vector<Vector2f>& uvs,
+                             const std::vector<Vector2f>& uvs1) {
+        return renderer.SetGeosetGeometry(live->handle, geosetId, original.positions,
+                                          original.normals, original.tangents, uvs, uvs1);
+    };
+    std::vector<Vector2f> shifted = original.uvs;
+    for (Vector2f& uv : shifted)
+        uv.x += 0.5f;
+    if (!uvWrite(shifted, original.uvs1)) {
+        std::cerr << kTag << " FAIL: the UV write was refused\n";
+        return kFailed;
+    }
+    geo = find();
+    if ((geo->uv1Vb != gfx::BufferHandle::Invalid) != hadUv1 ||
+        (geo->tangentVb != gfx::BufferHandle::Invalid) != hadTangents) {
+        std::cerr << kTag << " FAIL: the UV write changed the geoset's streams\n";
+        return kFailed;
+    }
+    const std::optional<Readback> uvAfter = Still(renderer, ctx.scene, target);
+    renderer.SetGeosetsViewHidden(live->handle, hidden);
+    const std::optional<Readback> uvOthers = Still(renderer, ctx.scene, target);
+    renderer.SetGeosetsViewHidden(live->handle, {});
+    if (!uvAfter || !uvOthers) {
+        std::cerr << kTag << " no readback\n";
+        return exit_code::kTraceIo;
+    }
+    const Difference uvMoved = Compare(*before, *uvAfter);
+    const Difference uvOthersMoved = Compare(*othersBefore, *uvOthers);
+    std::cout << kTag << " uv drag: bytes differing " << uvMoved.bytes << "; the other geosets: "
+              << uvOthersMoved.bytes << "\n";
+    if (uvMoved.bytes <= control) {
+        std::cerr << kTag << " FAIL: the UV write moved no texel\n";
+        return kFailed;
+    }
+    if (uvOthersMoved.bytes > control) {
+        std::cerr << kTag << " FAIL: another geoset's texels moved with the UV write\n";
+        return kFailed;
+    }
+    // The second set's drag, seen as the workspace sees it: through the second
+    // checker, which reads the slot-0 copy a layer naming set 1 draws from.
+    if (hadUv1) {
+        renderer::RenderSettings& settings = renderer.Settings();
+        const DebugView was = settings.GetDebugView();
+        settings.SetDebugView(DebugView::UvChecker2);
+        // From the originals, so only set 1 differs between the two frames.
+        const bool restored = uvWrite(original.uvs, original.uvs1);
+        const std::optional<Readback> checkerBefore = Still(renderer, ctx.scene, target);
+        std::vector<Vector2f> shifted1 = original.uvs1;
+        for (Vector2f& uv : shifted1)
+            uv.x += 0.5f / 8.0f;
+        const bool written = restored && uvWrite(original.uvs, shifted1);
+        const std::optional<Readback> uv1After = Still(renderer, ctx.scene, target);
+        settings.SetDebugView(was);
+        if (!written) {
+            std::cerr << kTag << " FAIL: the second set's write was refused\n";
+            return kFailed;
+        }
+        if (!checkerBefore || !uv1After) {
+            std::cerr << kTag << " no readback\n";
+            return exit_code::kTraceIo;
+        }
+        const Difference uv1Moved = Compare(*checkerBefore, *uv1After);
+        std::cout << kTag << " second set's drag, under the second checker: bytes differing "
+                  << uv1Moved.bytes << "\n";
+        if (uv1Moved.bytes <= control) {
+            std::cerr << kTag << " FAIL: the second set's write never reached the screen\n";
+            return kFailed;
+        }
+    }
+    if (!uvWrite(original.uvs, original.uvs1)) {
+        std::cerr << kTag << " FAIL: the UV restore was refused\n";
+        return kFailed;
+    }
+    const std::optional<Readback> uvRestored = Still(renderer, ctx.scene, target);
+    if (!uvRestored) {
+        std::cerr << kTag << " no readback\n";
+        return exit_code::kTraceIo;
+    }
+    const Difference uvBack = Compare(*before, *uvRestored);
+    std::cout << kTag << " uv restored: bytes differing " << uvBack.bytes << ", worst "
+              << uvBack.worst << "\n";
+    if (uvBack.bytes > control && uvBack.worst > kPackFloor) {
+        std::cerr << kTag << " FAIL: writing the corners back did not restore the frame\n";
         return kFailed;
     }
 

@@ -19,6 +19,7 @@ if(EMSCRIPTEN)
     set(WDX_ENABLE_WEBGPU ON  CACHE BOOL "" FORCE)  # only web backend
     set(WDX_ENABLE_WEBP   OFF CACHE BOOL "" FORCE)  # viewer-only export
     set(WDX_ENABLE_MESHOPT OFF CACHE BOOL "" FORCE) # viewer-only export
+    set(WDX_ENABLE_XATLAS OFF CACHE BOOL "" FORCE)  # viewer-only export
     # Exceptions: -fno-exceptions everywhere. The renderer doesn't throw
     # and WhiteoutLib has been adjusted to compile without `throw` under
     # Emscripten — so there's no reason to ship EH machinery. This is
@@ -1900,6 +1901,9 @@ add_library(WhiteoutFlakesConvert STATIC
     # The `.mdx` export's generated levels of detail: the simplifier the
     # ladder policy in `io::ConvertWemToMdx` is handed.
     tools/basic_viewer/export/lod_simplify.cpp
+    # Charting a mesh into pieces that flatten: the one step of the UV
+    # workspace the geometry kernel has no answer for.
+    tools/basic_viewer/export/uv_charts.cpp
 )
 # "Save As" for a model that IS `.m3`: written back through m3::Writer with no
 # WEM hop. Needs the `.m3` adapter, so it ships only where that adapter does.
@@ -1968,6 +1972,39 @@ if(WDX_ENABLE_MESHOPT)
     target_link_libraries(WhiteoutFlakesConvert PRIVATE meshoptimizer)
     target_compile_definitions(WhiteoutFlakesConvert PRIVATE WDX_HAVE_MESHOPT=1)
     message(STATUS "WhiteoutFlakesConvert: generated levels of detail (meshoptimizer v1.2)")
+endif()
+
+# xatlas charts a mesh into pieces that flatten (EDIT_MODE_UV_DESIGN.md §9.2).
+# Only `export/uv_charts.cpp` calls it, so -- like meshoptimizer above -- it
+# links to WhiteoutFlakesConvert alone and reaches the viewer and the tests
+# through that library, never WhiteoutFlakesLib, WhiteoutLib or the renderer.
+# Upstream builds with premake and ships no CMake at all, so the content is
+# populated and its one translation unit is compiled here. Off, "Charts by
+# shape" says why and every other seam tool still works.
+option(WDX_ENABLE_XATLAS
+    "Chart meshes for UV unwrapping (fetches xatlas)" ON)
+if(WDX_ENABLE_XATLAS)
+    include(FetchContent)
+    FetchContent_Declare(xatlas
+        GIT_REPOSITORY https://github.com/jpcy/xatlas.git
+        GIT_TAG        f700c7790aaa030e794b52ba7791a05c085faf0c
+    )
+    # There is no CMakeLists.txt in the content, so this populates and adds
+    # nothing; the library below is ours.
+    FetchContent_MakeAvailable(xatlas)
+    add_library(xatlas_lib STATIC "${xatlas_SOURCE_DIR}/source/xatlas/xatlas.cpp")
+    target_include_directories(xatlas_lib PUBLIC "${xatlas_SOURCE_DIR}/source/xatlas")
+    set_target_properties(xatlas_lib PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON)
+    if(MSVC)
+        # Third-party: its warnings are not ours to fix, and one translation
+        # unit this size needs the wide object format.
+        target_compile_options(xatlas_lib PRIVATE /W0 /EHsc /bigobj)
+    else()
+        target_compile_options(xatlas_lib PRIVATE -w)
+    endif()
+    target_link_libraries(WhiteoutFlakesConvert PRIVATE xatlas_lib)
+    target_compile_definitions(WhiteoutFlakesConvert PRIVATE WDX_HAVE_XATLAS=1)
+    message(STATUS "WhiteoutFlakesConvert: UV charting by shape (xatlas f700c779)")
 endif()
 
 set(WHITEOUTFLAKES_VIEWER_SOURCES
@@ -2042,6 +2079,12 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     # point table, what the panel and the Problems view show, and the journal
     # entries the commands make.
     tools/basic_viewer/edit/skin_edits.cpp
+    tools/basic_viewer/edit/uv_edit.cpp
+    tools/basic_viewer/edit/uv_sets.cpp
+    tools/basic_viewer/edit/uv_edits.cpp
+    tools/basic_viewer/edit/uv_pick.cpp
+    tools/basic_viewer/edit/uv_wheel_commands.cpp
+    tools/basic_viewer/edit/uv_transfer.cpp
     tools/basic_viewer/edit/skin_pick.cpp
     tools/basic_viewer/edit/skin_motion.cpp
     tools/basic_viewer/edit/skin_brush.cpp
@@ -2137,6 +2180,12 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/basic_viewer/ui/pose_strip.cpp
     tools/basic_viewer/ui/transform_bar.cpp
     tools/basic_viewer/ui/profile_panel.cpp
+    # The UV workspace: its 3D view, its window, its panel and its wheel.
+    tools/basic_viewer/ui/uv_overlay.cpp
+    tools/basic_viewer/ui/uv_window.cpp
+    tools/basic_viewer/ui/uv_panel.cpp
+    tools/basic_viewer/ui/uv_wheel.cpp
+    tools/basic_viewer/ui/uv_ribbon.cpp
     tools/basic_viewer/ui/live_tint.cpp
     # The scalar settings as descriptors: ini key, read rule, page row, reset.
     tools/basic_viewer/settings/setting_descriptors.cpp

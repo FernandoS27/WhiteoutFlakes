@@ -386,6 +386,8 @@ struct LiveSpans {
     std::vector<Vector2f> uvs;
     std::vector<Vector2f> uvs1;
 };
-LiveSpans FillLiveSpans(const wem::Mesh& mesh, const wem::DrawnElements& drawn);
+/// @p secondSet is the set the actor's second stream carries: 1, or the UV
+/// workspace's active set past 0 (EDIT_MODE_UV_DESIGN.md §9.1).
+LiveSpans FillLiveSpans(const wem::Mesh& mesh, const wem::DrawnElements& drawn, u32 secondSet = 1);
 
 } // namespace whiteout::flakes::edit

@@ -410,7 +410,8 @@ WemSourceResult BuildWemSource(const WemDocument& parsed, wem::ProfileId profile
         // sub-textures, which `Parser::upgradeMaterials` makes of an older file.
         wem::MdxConverter converter;
         wem::Result<::whiteout::mdx::Model> converted =
-            converter.toMdx(*source, profile, MdxVersionForWemProfile(profile), mdx.skinAs);
+            converter.toMdx(*source, profile, MdxVersionForWemProfile(profile), mdx.skinAs,
+                            mdx.secondUvSet);
         result.diagnostics.append(converted.diagnostics);
         if (!converted.ok()) {
             result.error = "converting '" + parsed.name + "' to a Warcraft III model failed";

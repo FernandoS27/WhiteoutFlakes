@@ -68,6 +68,10 @@ bool ApplyModellingOverlay(renderer::RenderService& renderer, Actors spawned,
                            const std::string& display, bool facePairs, i32 edgeStride,
                            const std::string& hoverKind);
 
+/// The UV workspace's edge marks (EDIT_MODE_UV_PLAN.md U9): every `stride`th
+/// edge of every geoset a mark, drawn dashed, and the edge after it a cut.
+void MarkUvEdges(renderer::RenderService& renderer, Actors spawned, i32 stride);
+
 /// Mark the listed geoset ids (`"3"`, `"0,4"`) Selected on every actor: the
 /// geoset marks the Mesh workspace draws (EDIT_MODE_MESH_DESIGN.md §4.1).
 /// False when the list does not parse.

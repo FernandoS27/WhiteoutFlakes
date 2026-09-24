@@ -148,6 +148,12 @@ struct WemMdxOptions {
     /// else at the opened profile's: `Wc3Classic` in a Reforged session is
     /// D§12.6's "show me the classic file". Absent is the profile's own.
     std::optional<wem::ProfileId> skinAs;
+
+    /// Fill every geoset's second UV slot from this WEM set, whatever the
+    /// profile holds and whether or not the set varies: what the UV workspace
+    /// draws an authoring set through (EDIT_MODE_UV_DESIGN.md §9.1). Absent is
+    /// the export's own rule, and the export never sets it.
+    std::optional<u32> secondUvSet;
 };
 
 } // namespace whiteout::flakes::io

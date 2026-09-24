@@ -173,6 +173,8 @@ param(
     [string]$Display = '',
     [switch]$FacePairs,
     [int]$EdgeSelect = 0,
+    # Every Nth edge a UV mark (dashed) and the next a UV cut (EDIT_MODE_UV_PLAN.md U9).
+    [int]$EdgeMark = 0,
     [string]$Hover = '',
     [int]$Frames = 30,
     [int]$Perturb = 0,
@@ -333,6 +335,7 @@ if ($Select -gt 0) { $mode += "_sel$Select" }
 if ($Display -ne '') { $mode += "_disp" + ($Display -replace '\+', '-') }
 if ($FacePairs) { $mode += "_pairs" }
 if ($EdgeSelect -gt 0) { $mode += "_esel$EdgeSelect" }
+if ($EdgeMark -gt 0) { $mode += "_emark$EdgeMark" }
 if ($Hover -ne '') { $mode += "_hov$Hover" }
 
 # One entry per corpus line. The animation corpus adds whitespace-separated
@@ -497,6 +500,7 @@ foreach ($entry in $entries) {
     if ($Display -ne '') { $argv += @('--draw-trace-display', $Display) }
     if ($FacePairs) { $argv += '--draw-trace-face-pairs' }
     if ($EdgeSelect -gt 0) { $argv += @('--draw-trace-edge-select', $EdgeSelect) }
+    if ($EdgeMark -gt 0) { $argv += @('--draw-trace-edge-mark', $EdgeMark) }
     if ($Hover -ne '') { $argv += @('--draw-trace-hover', $Hover) }
     if ($LazyAnim) { $argv += '--draw-trace-lazy-anim' }
     if ($Listfile) { $argv += @('--listfile', $Listfile, '--content-root', $CorpusRoot) }

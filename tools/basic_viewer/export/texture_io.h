@@ -69,6 +69,12 @@ TextureDecode ReadDecodedTexture(io::IContentProvider& provider, const ContentRe
 /// could not be opened or written.
 bool WriteFileCreatingDirs(const std::filesystem::path& path, std::span<const u8> bytes);
 
+/// @p file as a model stores a texture found on disk: relative to @p folder,
+/// with forward slashes. Nothing when it is not inside that folder -- a model
+/// stores a game path, and a drive path is not one.
+std::optional<std::string> RelativeToModelFolder(const std::filesystem::path& file,
+                                                 const std::filesystem::path& folder);
+
 /// Resolves a source path to its `Document::textures` index, decodes it once
 /// (failures too, so a missing file is looked for once), and interns the
 /// textures a bake invents. Paths compare with trailing NULs and spaces cut —

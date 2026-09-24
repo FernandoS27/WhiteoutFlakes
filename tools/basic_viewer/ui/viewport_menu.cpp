@@ -46,12 +46,15 @@ struct GeometryMode {
     DebugView view;
     const char* key;
 };
-constexpr std::array<GeometryMode, 5> kGeometryModes = {{
+constexpr std::array<GeometryMode, 7> kGeometryModes = {{
     {DebugView::Off, "viewport.shading.shaded"},
     {DebugView::Albedo, "viewport.shading.unshaded"},
     {DebugView::Wireframe, "viewport.shading.wireframe"},
     {DebugView::WireframeWhite, "viewport.shading.wireframe_white"},
     {DebugView::SeeThrough, "viewport.shading.see_through"},
+    // The map read through each UV stream (EDIT_MODE_UV_DESIGN.md §10.3).
+    {DebugView::UvChecker, "viewport.shading.uv_checker"},
+    {DebugView::UvChecker2, "viewport.shading.uv_checker2"},
 }};
 
 // The debug views, in menu order, with the label each wears in the PBR and the

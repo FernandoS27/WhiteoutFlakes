@@ -79,7 +79,7 @@ std::string EnteredLine(wem::ProfileId profile) {
 /// its first frame.
 bool RestsTheModel(Workspace workspace) {
     return workspace == Workspace::Nodes || workspace == Workspace::Mesh ||
-           workspace == Workspace::Skin;
+           workspace == Workspace::Skin || workspace == Workspace::Uv;
 }
 
 /// What the element levels' map was just made from (§6.1): the numbering and
@@ -350,7 +350,21 @@ void EditService::LeaveWorkspace(DocumentState& state, Workspace workspace) {
     switch (workspace) {
     case Workspace::Nodes:
     case Workspace::Mesh:
+    case Workspace::Uv:
     case Workspace::Skin:
+        // The set the UV workspace was drawing goes back to 0: an authoring
+        // set drawn in another workspace would be drawing the wrong thing
+        // (EDIT_MODE_UV_DESIGN.md §9.1).
+        if (workspace == Workspace::Uv && state.edit && state.edit->UvView().set != 0) {
+            state.edit->UvView().set = 0;
+            state.edit->RequestRebuild();
+        }
+        if (workspace == Workspace::Uv && actor)
+            service_.ClearMeshElementFlags(actor->handle, renderer::core::kMeshElementSelected |
+                                                              renderer::core::kMeshElementHovered |
+                                                              renderer::core::kMeshElementSeam |
+                                                              renderer::core::kMeshElementMark |
+                                                              renderer::core::kMeshElementFlagged);
         if (actor) {
             actor->restPose = false;
             actor->holdClothDeform = false;
@@ -487,6 +501,9 @@ void EditService::EnterWorkspace(Document& doc, Workspace workspace) {
     // against, and every surface shows the static values the form edits
     // (EDIT_MODE_MESH_DESIGN.md §2.2).
     case Workspace::Mesh:
+    // UV picks on the same cast as Mesh does, so it stands still for the same
+    // reason (EDIT_MODE_UV_PLAN.md §13.1).
+    case Workspace::Uv:
     // Skin opens at Rest, where every skin matrix of a pivot rig is the
     // identity and the posed cast is the stored positions; the pose strip
     // moves it from there (EDIT_MODE_SKIN_DESIGN.md §2.2, §11.1).
@@ -1356,6 +1373,11 @@ bool EditService::RebuildActor(Document& doc, bool forced) {
     }
     io::WemMdxOptions mdx;
     mdx.skinAs = SkinAs(state);
+    // The UV workspace draws the set it is working on, whatever the profile
+    // writes (EDIT_MODE_UV_DESIGN.md §9.1): set 0 is already the first slot,
+    // so only a set past it asks for anything.
+    if (session->UvView().set >= 1)
+        mdx.secondUvSet = session->UvView().set;
     // Before the spawn, so a failed one is not retried every frame by `Tick`.
     state.builtSkinAs = mdx.skinAs;
     // Every mesh of the buffer, every skin profile of a World of Warcraft
@@ -1430,8 +1452,14 @@ bool EditService::RebuildActor(Document& doc, bool forced) {
     state.nodeObjectIdNumbering = session->Numbering();
     // The element levels' map, for the same reason and only at a level
     // (EDIT_MODE_MODELLING_DESIGN.md §4.2): the new actor's drawn elements.
-    const bool atLevel = state.workspace == Workspace::Mesh && session->Level() != edit::MeshLevel::Mesh;
-    state.geosetElements = atLevel ? wem::MdxGeosetElements(session->Document(), session->ModelIndex(), drawn)
+    const bool atLevel =
+        (state.workspace == Workspace::Mesh && session->Level() != edit::MeshLevel::Mesh) ||
+        state.workspace == Workspace::Uv;
+    // The same option the actor was built with, or the map would be the map of
+    // geosets that were not drawn (EDIT_MODE_UV_PLAN.md C5).
+    state.geosetElements = atLevel ? wem::MdxGeosetElements(session->Document(),
+                                                            session->ModelIndex(), drawn,
+                                                            mdx.secondUvSet)
                                    : std::vector<wem::DrawnElements>{};
     ++state.geosetElementsSerial;
     StampGeosetElements(state, *session);

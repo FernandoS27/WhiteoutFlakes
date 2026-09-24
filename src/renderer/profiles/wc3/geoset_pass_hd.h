@@ -509,6 +509,10 @@ public:
                     // SelectPermutes' ALPHA_TEST axis.
                     if (rs.alphaMode != 0)
                         dbgFlags |= profiles::wc3::kWc3DebugAlphaTest;
+                    // The second UV checker reads TEXCOORD1, which only a
+                    // geoset with a second set binds.
+                    if (debug_.surfaceView == DebugView::UvChecker2 && geo.uv1Vb == gfx::BufferHandle::Invalid)
+                        dbgFlags |= profiles::wc3::kWc3DebugNoUv1;
                     cmd->BindConstantBuffer(gfx::ShaderStage::Pixel, 3,
                                             DebugPrograms().Write(core::MakeDebugViewCb(
                                                 debug_, debugTarget_, 0, dbgFlags)));

@@ -135,6 +135,31 @@ Vector3f GeosetBoundsCenter(i32 count, Get&& get) {
     }
     return {(lo.x + hi.x) * 0.5f, (lo.y + hi.y) * 0.5f, (lo.z + hi.z) * 0.5f};
 }
+
+// True when a layer of the material draws through UV set 1, which is what
+// makes the second interleaved copy worth uploading. Templated over the layer
+// container because the two upload paths hold different material shapes.
+template <class Layers>
+bool AnyLayerReadsUv1(const Layers& layers) {
+    for (const auto& lay : layers)
+        if (lay.coordId == 1)
+            return true;
+    return false;
+}
+
+// The second interleaved copy of a geoset's vertices: the same base with `uv`
+// carrying the second unwrap. `PickSlot0Vb` hands it to a layer whose
+// `coordId` names set 1, and both upload paths — the shared template's and a
+// document's own geosets — build it here, so an edited `.wem` draws its
+// occlusion layer exactly as the `.mdx` it came from.
+std::vector<Vertex> MakeUv1Vertices(const std::vector<Vertex>& base,
+                                    const std::vector<Vector2f>& uv1) {
+    std::vector<Vertex> out = base;
+    const usize n = std::min(out.size(), uv1.size());
+    for (usize i = 0; i < n; ++i)
+        out[i].uv = uv1[i];
+    return out;
+}
 } // namespace
 
 ModelLoader::ModelLoader(RenderService& rs) : rs_(rs) {}
@@ -2389,24 +2414,12 @@ void ModelLoader::uploadTemplateGpu(ModelTemplate& tmpl) {
             for (const auto& mat : tmpl.materials) {
                 if (mat.materialId != mesh.materialId)
                     continue;
-                for (const auto& lay : mat.layers) {
-                    if (lay.coordId == 1) {
-                        wantsUv1 = true;
-                        break;
-                    }
-                }
+                wantsUv1 = AnyLayerReadsUv1(mat.layers);
                 break;
             }
         }
         if (wantsUv1) {
-            std::vector<Vertex> verticesUv1(sg.vertexCount);
-            for (i32 i = 0; i < sg.vertexCount; i++) {
-                verticesUv1[i].position = mesh.positions[i];
-                verticesUv1[i].normal =
-                    (i < (i32)mesh.normals.size()) ? mesh.normals[i] : Vector3f{0, 0, 1};
-                verticesUv1[i].uv = mesh.uvs1[i];
-                verticesUv1[i].color = {1.0f, 1.0f, 1.0f, 1.0f};
-            }
+            const std::vector<Vertex> verticesUv1 = MakeUv1Vertices(vertices, mesh.uvs1);
             sg.unskinnedVb1 = rs_.Pipeline().Gfx()->CreateBuffer(
                 {
                     .size = (u32)(sizeof(Vertex) * sg.vertexCount),
@@ -2573,13 +2586,13 @@ void ModelLoader::UploadStagedGeosets(Actor& mi) {
                 // The slot-0 twin a layer with coordId 1 draws from (see
                 // PickSlot0Vb). The template path builds it only for materials
                 // that ask for set 1; staged geosets can meet their materials
-                // later (a live host re-sends them on every edit), so build it
-                // whenever a second unwrap exists. Without it such a layer
-                // silently samples set 0.
+                // later (a live host re-sends them on every edit), and the UV
+                // workspace's second checker reads it whether or not a layer
+                // names it yet (EDIT_MODE_UV_DESIGN.md §10.3), so build it
+                // whenever a second unwrap exists. A baked blob brings its own
+                // stride, so the interleaved copy has nothing to say about it.
                 if (!baked) {
-                    std::vector<Vertex> verticesUv1 = sg.vertices;
-                    for (i32 i = 0; i < gg.vertexCount; i++)
-                        verticesUv1[i].uv = sg.uv1[i];
+                    const std::vector<Vertex> verticesUv1 = MakeUv1Vertices(sg.vertices, sg.uv1);
                     gg.unskinnedVb1 = rs_.Pipeline().Gfx()->CreateBuffer(
                         {
                             .size = (u32)(sizeof(Vertex) * verticesUv1.size()),

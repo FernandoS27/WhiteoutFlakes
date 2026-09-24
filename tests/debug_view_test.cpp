@@ -20,7 +20,7 @@ using renderer::core::ResolveDebugFrame;
 
 namespace {
 
-constexpr u8 kLastView = static_cast<u8>(DebugView::SeeThrough);
+constexpr u8 kLastView = static_cast<u8>(DebugView::UvChecker2);
 
 } // namespace
 

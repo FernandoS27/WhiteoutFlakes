@@ -221,7 +221,10 @@ public:
         if (pso == gfx::PipelineHandle::Invalid)
             return;
         cmd->BindPipeline(pso);
-        cmd->BindVertexBuffer(0, render_detail::PickSlot0Vb(geo, layer.coordId), sizeof(Vertex));
+        // The second UV checker reads set 1 through slot 0, as a layer whose
+        // coordId names it does (EDIT_MODE_UV_DESIGN.md §10.3).
+        const bool checker2 = debugDraw && debug_.surfaceView == DebugView::UvChecker2;
+        cmd->BindVertexBuffer(0, render_detail::PickSlot0Vb(geo, checker2 ? 1 : layer.coordId), sizeof(Vertex));
 
         frame.world = view_.worldTransform;
         if (auto vs = bls::ScopedCb<bls::SdVsCbA>(rs_.Pipeline().Gfx(), impl->blsSdVsCb_))
@@ -242,7 +245,9 @@ public:
                                        rs_.Textures().GetDefaults().White, rs_.Samplers());
         if (debugDraw) {
             // SelectPermutes' ALPHA_TEST axis; lights are chosen per draw here.
-            const u32 dbgFlags = (rsLocal.alphaMode != 0) ? profiles::wc3::kWc3DebugAlphaTest : 0u;
+            u32 dbgFlags = (rsLocal.alphaMode != 0) ? profiles::wc3::kWc3DebugAlphaTest : 0u;
+            if (checker2 && geo.Stream(core::StreamId::BaseUv1) == gfx::BufferHandle::Invalid)
+                dbgFlags |= profiles::wc3::kWc3DebugNoUv1;
             cmd->BindConstantBuffer(
                 gfx::ShaderStage::Pixel, 3,
                 DebugPrograms().Write(core::MakeDebugViewCb(debug_, debugTarget_,

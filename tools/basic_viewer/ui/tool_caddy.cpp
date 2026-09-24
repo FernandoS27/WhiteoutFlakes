@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <cstring>
 
 namespace whiteout::flakes {
 
@@ -330,7 +331,7 @@ void ToolCaddy::Open(edit::ToolId tool, ImVec2 at, f32 clear) {
     // The same tool again -- a second press, a re-plan -- leaves the box where
     // the user dragged it. A different tool is a different thing being held, so
     // it comes back to the pointer.
-    if (tool != tool_) {
+    if (tool != tool_ || !fields_.empty()) {
         at_ = at;
         // A whole mesh selected would push the box off the screen: past this
         // much, standing further clear buys nothing.
@@ -338,18 +339,43 @@ void ToolCaddy::Open(edit::ToolId tool, ImVec2 at, f32 clear) {
         place_ = true;
     }
     tool_ = tool;
+    fields_.clear();
+    titleKey_ = nullptr;
+}
+
+void ToolCaddy::Open(std::span<const edit::ToolField> fields, const char* titleKey, ImVec2 at,
+                     f32 clear) {
+    // Same rule as a tool's: the same box again stays where it was dragged to,
+    // a different one comes back to the pointer. The key is the identity,
+    // because the rows themselves change as the command's own state does.
+    const bool same = titleKey_ != nullptr && titleKey != nullptr &&
+                      std::strcmp(titleKey_, titleKey) == 0;
+    if (!same) {
+        at_ = at;
+        clear_ = std::clamp(clear, 0.0f, 160.0f);
+        place_ = true;
+    }
+    tool_ = edit::ToolId::None;
+    fields_.assign(fields.begin(), fields.end());
+    titleKey_ = titleKey;
 }
 
 ToolCaddy::Outcome ToolCaddy::Build(edit::MeshLevel level, edit::ElementTools& tools,
                                     const AmountRange& amount, const char* refusalKey, const char* note) {
     Outcome outcome;
-    if (tool_ == edit::ToolId::None)
+    if (!IsOpen())
         return outcome;
-    const std::vector<edit::ToolField> fields = edit::FieldsOf(tool_, level, tools);
+    // A tool's rows are asked for per frame, because the level and the tool's
+    // own state decide them; a named list is the caller's, held as given.
+    std::vector<edit::ToolField> resolved;
+    if (fields_.empty())
+        resolved = edit::FieldsOf(tool_, level, tools);
+    const std::span<const edit::ToolField> fields =
+        fields_.empty() ? std::span<const edit::ToolField>(resolved) : std::span<const edit::ToolField>(fields_);
     // §3's rule, kept here rather than trusted to every caller: a tool with
     // nothing to set never shows a box.
     if (fields.empty()) {
-        tool_ = edit::ToolId::None;
+        Close();
         return outcome;
     }
     if (place_) {
@@ -369,7 +395,8 @@ ToolCaddy::Outcome ToolCaddy::Build(edit::MeshLevel level, edit::ElementTools& t
     // The title is the tool's own name, and the id behind `###` is fixed: the
     // window keeps the place the user dragged it to when the tool changes.
     char title[160];
-    std::snprintf(title, sizeof(title), "%s###toolcaddy", T(edit::ToolNameKey(tool_)));
+    std::snprintf(title, sizeof(title), "%s###toolcaddy",
+                  T(titleKey_ != nullptr ? titleKey_ : edit::ToolNameKey(tool_)));
     // No focus and no nav focus: the keys stay the viewport's, so Enter and Esc
     // keep meaning Apply and Cancel while the box is up (§5.2).
     constexpr ImGuiWindowFlags kFlags = ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings |

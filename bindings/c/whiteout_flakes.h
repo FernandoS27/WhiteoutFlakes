@@ -99,6 +99,8 @@ typedef enum {
     whiteout_flakes_DebugView_WireframeTeamColor,
     whiteout_flakes_DebugView_WireframeWhite,
     whiteout_flakes_DebugView_SeeThrough,
+    whiteout_flakes_DebugView_UvChecker,
+    whiteout_flakes_DebugView_UvChecker2,
 } whiteout_flakes_DebugView;
 
 typedef enum {

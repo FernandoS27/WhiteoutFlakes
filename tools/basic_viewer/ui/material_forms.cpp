@@ -16,6 +16,7 @@
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
 #include "edit/material_edits.h"
+#include "export/texture_io.h"
 #include "localization.h"
 #include "renderer/model/model_instance.h"
 #include "renderer/model/model_source_utils.h"
@@ -529,7 +530,11 @@ void MaterialPanel::BuildLayerForm(edit::EditSession& session, u32 slot, u32 mat
     // ---- UV set: disabled while the sphere map replaces it ----
     {
         const bool sphere = !hd && (static_cast<u32>(layer.shadingFlags) & kSphereEnvMap) != 0;
-        const int sets = static_cast<int>(edit::WidestUvSetCount(model));
+        // What the model holds AND what the session's profile writes: a layer
+        // pointed at an authoring set would sample nothing in the game
+        // (EDIT_MODE_UV_DESIGN.md §9.1).
+        const int sets = static_cast<int>(std::min(edit::WidestUvSetCount(model),
+                                                   edit::ExportedUvSets(session.Profile())));
         int coord = static_cast<int>(layer.coordId);
         ImGui::BeginDisabled(sphere);
         const bool changed = ImGui::SliderInt(T("mat.field.uv_set"), &coord, 0, std::max(0, sets - 1));
@@ -1061,17 +1066,13 @@ void MaterialPanel::NewTextureFromDisk() {
     // finds and a map archive's layout mirrors. A drive path is refused: a
     // model stores a game path, and copying files beside a model is Save As's
     // job, not a texture field's (§5.6).
-    std::error_code error;
-    const std::filesystem::path relative = std::filesystem::relative(*picked, folder, error);
-    const std::string text = io::PathToUtf8(relative);
-    if (error || relative.empty() || text.rfind("..", 0) == 0 || relative.is_absolute()) {
+    const std::optional<std::string> relative = RelativeToModelFolder(*picked, folder);
+    if (!relative) {
         notice_ = T("tex.pick.outside_folder");
         pickPurpose_ = PickPurpose::None;
         return;
     }
-    // Forward slashes, as a listing path is written.
-    const std::u8string generic = relative.generic_u8string();
-    pickedPath_.assign(reinterpret_cast<const char*>(generic.data()), generic.size());
+    pickedPath_ = *relative;
     pickArrived_ = true;
 }
 
