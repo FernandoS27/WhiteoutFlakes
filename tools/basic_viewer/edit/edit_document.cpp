@@ -832,6 +832,10 @@ void EditService::SetTPoseOpen(bool open) {
         return;
     tpose.open = open;
     if (open) {
+        // Opening arms the mode (R§4.1): the pose is shown and a gesture
+        // corrects it. "Make this the rest pose" is the one thing that turns
+        // the preview off, and a closed section forgets that.
+        tpose.preview = true;
         // The preview writes `Actor::hostOverrides`, which name RENDERER nodes:
         // the map across is the export map's node half, and it is built at a
         // rebuild rather than per frame (EDIT_MODE_SKIN_DESIGN.md §12.4). The
@@ -870,13 +874,33 @@ bool EditService::SolveTPose() {
     inputs.donor = tpose.twin.has_value() ? &*tpose.twin : nullptr;
     tpose.solved = wem::SolveTPose(session.Document(), model, tpose.rules, inputs);
     tpose.report.reset();
-    if (tpose.solved.empty())
+    if (tpose.solved.empty()) {
+        ScoreTPose();
         return false;
+    }
     edit::SkinSetupEdit step = edit::StoreTPose(session.Document().models[model], tpose.solved);
     if (step.empty())
         return false;
     session.Commit(edit::EditStep{std::move(step)});
+    tpose.preview = true;
+    ScoreTPose();
     return true;
+}
+
+void EditService::ScoreTPose() {
+    Document* doc = documents_.Active();
+    if (!doc || !doc->state.edit)
+        return;
+    edit::EditSession& session = *doc->state.edit;
+    const u32 model = session.ModelIndex();
+    TPoseState& tpose = doc->state.tpose;
+    if (model >= session.Document().models.size()) {
+        tpose.score.reset();
+        return;
+    }
+    const wem::Model& owner = session.Document().models[model];
+    tpose.score = wem::MeasureTPose(owner, wem::TPoseRest(owner, edit::StoredTPose(owner)),
+                                    tpose.rules.canon, tpose.twin ? &*tpose.twin : nullptr);
 }
 
 // ---- The twin (EDIT_MODE_TPOSE_REDESIGN.md §3.0; the PLAN's R2) -------------------
@@ -1024,6 +1048,7 @@ bool EditService::MakeTPoseRest() {
     // The rest pose IS the pose now, so there is nothing left to preview and
     // nothing left to store.
     tpose.solved = {};
+    tpose.score.reset();
     tpose.preview = false;
     return true;
 }

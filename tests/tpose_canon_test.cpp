@@ -36,6 +36,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <map>
+#include <optional>
 #include <set>
 #include <string>
 #include <vector>
@@ -88,6 +89,23 @@ struct Unit {
     bool differs = false;
     wem::TPoseScore atBind;
     wem::TPoseScore afterSolve;
+    /// An HD unit solved as its own twin (R2: what the viewer hands the solve
+    /// for a Reforged rig): what it looks like after, and the largest turn on
+    /// an Upper or Lower, and on an End, of any limb.
+    wem::RigDirections selfSolved;
+    f32 selfMaxJointTurnDeg = 0;
+    f32 selfMaxEndTurnDeg = 0;
+    /// Every joint, frame and trunk included (G-HD complete, R6).
+    f32 selfMaxAnyTurnDeg = 0;
+    /// Q1, measured: the trunk rule on. An HD unit as its own twin, its
+    /// largest turn; a DE unit with a twin, its head against the twin's.
+    f32 trunkSelfMaxTurnDeg = 0;
+    f32 trunkHeadDeg = -1;
+    f32 headDeg = -1;
+    /// The Upper and Lower of every leg the solve bent further to level its
+    /// ankle with its partner's (R§3.5), and by how much.
+    std::set<u32> raisedJoints;
+    std::vector<f32> raised;
 };
 
 struct Sweep {
@@ -115,8 +133,10 @@ std::vector<std::string> LayerPaths(const io::SharedCasc& casc, const char* laye
 u32 Compare(const wem::RigDirections& de, const wem::RigDirections& hd, bool& differs) {
     u32 common = 0;
     differs = false;
-    for (const wem::LimbDirections& d : de.limbs) {
-        const wem::LimbDirections* t = hd.Find(d.limb, d.side);
+    const std::vector<const wem::LimbDirections*> paired = wem::PairLimbs(de.limbs, hd);
+    for (usize i = 0; i < de.limbs.size(); ++i) {
+        const wem::LimbDirections& d = de.limbs[i];
+        const wem::LimbDirections* t = paired[i];
         if (t == nullptr)
             continue;
         ++common;
@@ -173,26 +193,77 @@ const Sweep& InstallSweep() {
                 u.hd = layer[1] == 'h';
                 u.bind = wem::DirectionsAtBind(model);
                 const wem::TPoseRules rules; // arms, legs, hands and feet, symmetry; the trunk off
-                const wem::TPoseResult result = wem::SolveTPose(doc, 0, rules);
-                const std::vector<wem::Transform> rest = wem::TPoseRest(model, result);
-                u.solved = wem::DirectionsOf(model, rest);
-                u.joints = static_cast<u32>(result.joints.size());
-                for (const wem::TPoseJoint& j : result.joints)
-                    u.maxTurnDeg = std::max(u.maxTurnDeg, j.turnDeg);
-                u.tableAtBind = wem::MeasureTPose(model, wem::TPoseRest(model, wem::TPoseResult{}), canon, nullptr);
-                u.tableAfter = wem::MeasureTPose(model, rest, canon, nullptr);
+                // A DE unit with a twin solves against it (R§3.0), as the viewer
+                // does; every other unit against the table.
+                const wem::RigDirections* hd = nullptr;
                 if (!u.hd) {
                     const auto twin = s.hdByKey.find(u.key);
-                    if (twin != s.hdByKey.end()) {
-                        const wem::RigDirections& hd = s.units[twin->second].bind;
-                        u.twin = true;
-                        u.common = Compare(u.bind, hd, u.differs);
-                        u.atBind = wem::MeasureTPose(model, wem::TPoseRest(model, wem::TPoseResult{}), canon, &hd);
-                        u.afterSolve = wem::MeasureTPose(model, rest, canon, &hd);
+                    if (twin != s.hdByKey.end())
+                        hd = &s.units[twin->second].bind;
+                }
+                wem::TPoseInputs inputs;
+                inputs.donor = hd;
+                const wem::TPoseResult result = wem::SolveTPose(doc, 0, rules, inputs);
+                const std::vector<wem::Transform> rest = wem::TPoseRest(model, result);
+                const std::vector<wem::Transform> bindRest = wem::TPoseRest(model, wem::TPoseResult{});
+                u.solved = wem::DirectionsOf(model, rest);
+                u.joints = static_cast<u32>(result.joints.size());
+                for (const wem::TPoseLimb& row : result.limbs) {
+                    if (row.raised <= 0)
+                        continue;
+                    u.raised.push_back(row.raised);
+                    if (const std::optional<wem::Limb> limb = wem::LimbOf(model.nodes, row.end)) {
+                        u.raisedJoints.insert(limb->upper);
+                        u.raisedJoints.insert(limb->lower);
                     }
                 }
-                if (u.hd)
+                for (const wem::TPoseJoint& j : result.joints)
+                    u.maxTurnDeg = std::max(u.maxTurnDeg, j.turnDeg);
+                u.tableAtBind = wem::MeasureTPose(model, bindRest, canon, nullptr);
+                u.tableAfter = wem::MeasureTPose(model, rest, canon, nullptr);
+                if (hd != nullptr) {
+                    u.twin = true;
+                    u.common = Compare(u.bind, *hd, u.differs);
+                    u.atBind = wem::MeasureTPose(model, bindRest, canon, hd);
+                    u.afterSolve = wem::MeasureTPose(model, rest, canon, hd);
+                }
+                if (u.hd) {
+                    // As its own twin: the Reforged rig the viewer hands over
+                    // with its own bind as the donor (R2), and the solve must
+                    // then turn no limb joint.
+                    wem::TPoseInputs self;
+                    self.donor = &u.bind;
+                    const wem::TPoseResult own = wem::SolveTPose(doc, 0, rules, self);
+                    u.selfSolved = wem::DirectionsOf(model, wem::TPoseRest(model, own));
+                    for (const wem::TPoseJoint& j : own.joints) {
+                        u.selfMaxAnyTurnDeg = std::max(u.selfMaxAnyTurnDeg, j.turnDeg);
+                        const wem::NodeRig& rig = model.nodes.nodes[j.node].rig;
+                        if (rig.limb == wem::RigLimb::Other)
+                            continue;
+                        if (rig.role == wem::RigRole::Upper || rig.role == wem::RigRole::Lower)
+                            u.selfMaxJointTurnDeg = std::max(u.selfMaxJointTurnDeg, j.turnDeg);
+                        if (rig.role == wem::RigRole::End)
+                            u.selfMaxEndTurnDeg = std::max(u.selfMaxEndTurnDeg, j.turnDeg);
+                    }
                     s.hdByKey[u.key] = s.units.size();
+                    wem::TPoseRules trunk = rules;
+                    trunk.spineAndHead = true;
+                    for (const wem::TPoseJoint& j : wem::SolveTPose(doc, 0, trunk, self).joints)
+                        u.trunkSelfMaxTurnDeg = std::max(u.trunkSelfMaxTurnDeg, j.turnDeg);
+                }
+                if (hd != nullptr) {
+                    for (const wem::TPoseScoreRow& r : u.afterSolve.rows)
+                        if (r.kind == wem::TPoseScoreKind::Head)
+                            u.headDeg = r.value;
+                    wem::TPoseRules trunk = rules;
+                    trunk.spineAndHead = true;
+                    const wem::TPoseResult withTrunk = wem::SolveTPose(doc, 0, trunk, inputs);
+                    const wem::TPoseScore scored =
+                        wem::MeasureTPose(model, wem::TPoseRest(model, withTrunk), canon, hd);
+                    for (const wem::TPoseScoreRow& r : scored.rows)
+                        if (r.kind == wem::TPoseScoreKind::Head)
+                            u.trunkHeadDeg = r.value;
+                }
                 s.units.push_back(std::move(u));
             }
         }
@@ -365,6 +436,10 @@ TEST_CASE("a correct rig is left alone", "[canon][corpus]") {
     std::map<std::string, std::vector<f32>> turned; // per role: bind direction vs solved
     std::vector<f32> maxTurn, ankleMove, footUpAfter, elbowAfter, kneeAfter, footPitchAfter;
     std::map<int, std::vector<f32>> ankleByKnee; // knee bend band at the bind -> ankle z move
+    // The same, solved as its own twin.
+    std::vector<f32> selfJoint, selfEnd, selfAnkle, selfAny, trunkSelf;
+    std::map<int, std::vector<f32>> selfAnkleByKnee;
+    std::vector<std::string> selfTurned; // the units whose Upper or Lower turned 2 degrees
     u32 rigged = 0, untouched = 0, left = 0;
     for (const Unit& u : s.units) {
         if (!u.hd)
@@ -376,11 +451,27 @@ TEST_CASE("a correct rig is left alone", "[canon][corpus]") {
         ++rigged;
         left += u.joints == 0 ? 1u : 0u;
         maxTurn.push_back(u.maxTurnDeg);
+        selfJoint.push_back(u.selfMaxJointTurnDeg);
+        selfAny.push_back(u.selfMaxAnyTurnDeg);
+        trunkSelf.push_back(u.trunkSelfMaxTurnDeg);
+        selfEnd.push_back(u.selfMaxEndTurnDeg);
+        if (u.selfMaxJointTurnDeg >= 2.0f)
+            selfTurned.push_back(u.name);
         for (const wem::LimbDirections& b : u.bind.limbs) {
             const wem::LimbDirections* a = nullptr;
+            const wem::LimbDirections* own = nullptr;
             for (const wem::LimbDirections& d : u.solved.limbs)
                 if (d.end == b.end)
                     a = &d;
+            for (const wem::LimbDirections& d : u.selfSolved.limbs)
+                if (d.end == b.end)
+                    own = &d;
+            if (own != nullptr && b.limb == wem::RigLimb::Leg) {
+                const f32 bend = wem::AngleDeg(b.upperDir, b.lowerDir);
+                selfAnkle.push_back(own->endHeight - b.endHeight);
+                selfAnkleByKnee[bend < 10 ? 0 : bend < 20 ? 1 : bend < 40 ? 2 : 3].push_back(own->endHeight -
+                                                                                              b.endHeight);
+            }
             if (a == nullptr)
                 continue;
             turned[RoleName(b.limb, wem::RigRole::Upper)].push_back(wem::AngleDeg(b.upperDir, a->upperDir));
@@ -409,6 +500,13 @@ TEST_CASE("a correct rig is left alone", "[canon][corpus]") {
     for (const auto& [band, xs] : ankleByKnee)
         bands += Line((std::string("knee bent ") + kBands[band] + " at the bind: ankle moved in z").c_str(),
                       StatOf(xs, 0.5f), 0.5f, "units");
+    std::string selfBands;
+    for (const auto& [band, xs] : selfAnkleByKnee)
+        selfBands += Line((std::string("as its own twin, knee bent ") + kBands[band] + ": ankle moved in z").c_str(),
+                          StatOf(xs, 0.5f), 0.5f, "units");
+    std::string turnedList;
+    for (usize i = 0; i < selfTurned.size() && i < 12; ++i)
+        turnedList += (i ? ", " : "") + selfTurned[i];
     // The same rigs against the table: how far a correct rig sits from the
     // medians (the spread a table-aimed solve has to leave alone), and where
     // the solve puts it.
@@ -428,9 +526,30 @@ TEST_CASE("a correct rig is left alone", "[canon][corpus]") {
                                 << Line("elbow bend after", StatOf(elbowAfter, 3), 3)
                                 << Line("knee bend after", StatOf(kneeAfter, 3), 3)
                                 << Line("foot bone pitch after", StatOf(footPitchAfter, 5), 5) << bands
+                                << Line("as its own twin: largest Upper/Lower turn", StatOf(selfJoint, 2), 2)
+                                << Line("as its own twin: largest End turn", StatOf(selfEnd, 2), 2)
+                                << Line("as its own twin: ankle moved in z", StatOf(selfAnkle, 0.5f), 0.5f, "units")
+                                << selfBands << "\n  turned 2 deg or more as its own twin (" << selfTurned.size()
+                                << "): " << turnedList
                                 << "\nHD, scored against the table (the canon's spread):"
                                 << ScoreTable(tableBefore, tableAfter));
     CHECK(rigged > 400u);
+    // R3 (G-HD): a Reforged rig handed over as its own twin has no Upper or
+    // Lower turned by 2 degrees, and its ankles stay where they were in every
+    // band of knee bend — the bend is kept, not straightened. The Ends are
+    // R4's row.
+    CHECK(selfTurned.empty());
+    // R4: nor any End — a foot turns about +Z to its own heading, a hand
+    // rolls onto its own fingers — and every foot stays flat.
+    CHECK(StatOf(selfEnd, 2).within == 100.0f);
+    // R6 (G-HD complete): no joint at all — the frame, the trunk, the limbs.
+    CHECK(StatOf(selfAny, 2).within == 100.0f);
+    WARN("Q1, the trunk rule on:" << Line("HD as its own twin: largest turn", StatOf(trunkSelf, 2), 2));
+    CHECK(StatOf(footUpAfter, 2).within == 100.0f);
+    for (const auto& [band, xs] : selfAnkleByKnee) {
+        INFO("knee bent " << kBands[band] << " at the bind");
+        CHECK(std::fabs(StatOf(xs, 0.5f).median) < 0.5f);
+    }
 }
 
 TEST_CASE("the broken rigs reach the twin", "[canon][corpus]") {
@@ -442,7 +561,16 @@ TEST_CASE("the broken rigs reach the twin", "[canon][corpus]") {
     if (!s.install)
         SKIP("no Warcraft III install with a CASC storage");
     u32 twins = 0, identical = 0, differs = 0, unmatched = 0, deOnly = 0;
+    std::string legMisses;
+    std::vector<f32> heads, trunkHeads;
+    std::string ankleMisses;
     std::map<std::string, std::vector<f32>> atBind, afterSolve, onlyBefore, onlyAfter;
+    // The legs levelling bent, apart: their aim is traded for a level stance.
+    std::vector<f32> raisedBy, raisedAim, notRaisedLegUpper, notRaisedLegLower;
+    // Ankles on two-legged rigs, and on rigs with more legs a side: the second
+    // pair their legs with the twin's by order, and DE and HD number a
+    // spider's legs differently (an open item).
+    std::vector<f32> anklesBiped, anklesMany;
     const auto label = RowLabel;
     for (const Unit& u : s.units) {
         if (u.hd)
@@ -461,10 +589,37 @@ TEST_CASE("the broken rigs reach the twin", "[canon][corpus]") {
             continue;
         }
         ++differs;
+        f32 worstLeg = 0;
+        for (const wem::TPoseScoreRow& r : u.afterSolve.rows)
+            if (r.kind == wem::TPoseScoreKind::Aim && r.limb == wem::RigLimb::Leg && r.role != wem::RigRole::End)
+                worstLeg = std::max(worstLeg, r.value);
+        for (const wem::TPoseScoreRow& r : u.afterSolve.rows)
+            if (r.kind == wem::TPoseScoreKind::AnkleHeight && r.value > 0.5f && ankleMisses.size() < 2000)
+                ankleMisses += u.name + " " + std::to_string(r.value).substr(0, 4) + ", ";
+        if (worstLeg > 5.0f && legMisses.size() < 2000)
+            legMisses += u.name + " " + std::to_string(static_cast<int>(worstLeg)) + ", ";
         for (const wem::TPoseScoreRow& r : u.atBind.rows)
             atBind[label(r)].push_back(r.value);
-        for (const wem::TPoseScoreRow& r : u.afterSolve.rows)
+        for (const wem::TPoseScoreRow& r : u.afterSolve.rows) {
             afterSolve[label(r)].push_back(r.value);
+            if (r.kind == wem::TPoseScoreKind::Aim && r.limb == wem::RigLimb::Leg && r.role != wem::RigRole::End) {
+                if (u.raisedJoints.count(r.node))
+                    raisedAim.push_back(r.value);
+                else
+                    (r.role == wem::RigRole::Upper ? notRaisedLegUpper : notRaisedLegLower).push_back(r.value);
+            }
+        }
+        raisedBy.insert(raisedBy.end(), u.raised.begin(), u.raised.end());
+        if (u.headDeg >= 0)
+            heads.push_back(u.headDeg);
+        if (u.trunkHeadDeg >= 0)
+            trunkHeads.push_back(u.trunkHeadDeg);
+        u32 leftLegs = 0;
+        for (const wem::LimbDirections& d : u.bind.limbs)
+            leftLegs += d.limb == wem::RigLimb::Leg && d.side == wem::RigSide::Left ? 1u : 0u;
+        for (const wem::TPoseScoreRow& r : u.afterSolve.rows)
+            if (r.kind == wem::TPoseScoreKind::AnkleHeight)
+                (leftLegs > 1 ? anklesMany : anklesBiped).push_back(r.value);
     }
     // The DE units with no twin at all, against the table: what the canon
     // alone does for them.
@@ -481,6 +636,35 @@ TEST_CASE("the broken rigs reach the twin", "[canon][corpus]") {
                                      << "\nThe differing twins, scored against the HD twin's bind:"
                                      << ScoreTable(atBind, afterSolve)
                                      << "\nThe DE-only units, scored against the table:"
-                                     << ScoreTable(onlyBefore, onlyAfter));
+                                     << ScoreTable(onlyBefore, onlyAfter)
+                                     << "\nLegs more than 5 deg off the twin: " << legMisses
+                                     << "\nAnkles off the twin's gap: " << ankleMisses
+                                     << Line("legs raised to level, by", StatOf(raisedBy, 0.5f), 0.5f, "units")
+                                     << Line("  and their joints then off the twin", StatOf(raisedAim, 5), 5)
+                                     << Line("leg upper off the twin, not raised", StatOf(notRaisedLegUpper, 5), 5)
+                                     << Line("leg lower off the twin, not raised", StatOf(notRaisedLegLower, 5), 5)
+                                     << Line("ankles off the twin's gap, two legs", StatOf(anklesBiped, 0.5f), 0.5f, "units")
+                                     << Line("ankles off the twin's gap, more legs a side", StatOf(anklesMany, 0.5f), 0.5f, "units")
+                                     << "\nQ1:" << Line("head off the twin's, trunk rule off", StatOf(heads, 5), 5)
+                                     << Line("head off the twin's, trunk rule on", StatOf(trunkHeads, 5), 5));
     CHECK(differs > 100u);
+    // R3 (G-twin): with the twin's directions as the targets, the limbs land
+    // on them — nine in ten within 5 degrees, for the upper arm R2 deferred
+    // and the three joints R3 owns.
+    // R4 (G-twin): the hand aims along the twin's and rolls onto its
+    // fingers, the feet head where the twin's do, mirrored and flat.
+    for (const char* row : {"Aim: arm upper", "Aim: arm lower", "Aim: arm end", "Roll", "Heading: leg end",
+                            "Mirror: leg end", "Level: leg end"}) {
+        INFO(row);
+        REQUIRE(afterSolve.count(row) == 1u);
+        CHECK(StatOf(afterSolve[row], 5).within >= 90.0f);
+    }
+    // A leg lands on the twin unless levelling bent it: two legs of unequal
+    // length cannot both hold the twin's directions and stand level, and the
+    // stance wins (R5; the row says how far it was raised).
+    CHECK(StatOf(notRaisedLegUpper, 5).within >= 90.0f);
+    CHECK(StatOf(notRaisedLegLower, 5).within >= 90.0f);
+    // R5 (G-twin): the ankles stand as the twin's do, on every rig that
+    // stands on two legs.
+    CHECK(StatOf(anklesBiped, 0.5f).within >= 95.0f);
 }

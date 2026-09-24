@@ -15,6 +15,7 @@
 #include <whiteout/models/wem/converters.h>
 #include <whiteout/models/wem/document.h>
 #include <whiteout/models/wem/rigging/detect.h>
+#include <whiteout/models/wem/rigging/limbs.h>
 #include <whiteout/models/wem/rigging/tpose.h>
 #include <whiteout/models/wem/writer.h>
 
@@ -23,7 +24,10 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <cmath>
+#include <optional>
+#include <span>
 #include <string>
 #include <tuple>
 #include <vector>
@@ -226,6 +230,136 @@ TEST_CASE("a rest of the wrong length leaves the document alone", "[tpose][edits
     CHECK_FALSE(bound.result.ok);
     CHECK(bound.edit.empty());
     CHECK(Bytes(document) == opened);
+}
+
+namespace {
+
+u32 Named(const wem::Model& model, const char* name) {
+    for (u32 n = 0; n < model.nodes.size(); ++n)
+        if (model.nodes.nodes[n].name == name)
+            return n;
+    return wem::kInvalidNode;
+}
+
+} // namespace
+
+TEST_CASE("an End drag writes three turns and the End lands under the gizmo", "[tpose][correct]") {
+    // R§4.3: drag a foot, the leg follows. The press is the stored pose, the
+    // End lands on the goal, the foot keeps the rotation it stood in, and the
+    // mirrored partner lands on the mirrored goal — one gesture, both legs.
+    wem::Document document = Figure();
+    wem::Model& model = document.models.front();
+    REQUIRE_FALSE(edit::StoreTPose(model, wem::SolveTPose(document, 0, Tee())).empty());
+    const u32 foot = Named(model, "bone_foot_left");
+    const u32 other = Named(model, "bone_foot_right");
+    REQUIRE(foot != wem::kInvalidNode);
+    const std::vector<wem::Transform> was = wem::TPoseRest(model, edit::StoredTPose(model));
+
+    for (const bool mirrored : {false, true}) {
+        const edit::TPoseLimbDrag drag = edit::BeginTPoseLimbDrag(model, foot, mirrored);
+        REQUIRE(drag.active());
+        CHECK(drag.mirror.has_value() == mirrored);
+        CHECK(drag.Nodes().size() == (mirrored ? 6u : 3u));
+        const Vector3f goal = was[foot].translation + Vector3f{6, 3, 8};
+        REQUIRE(edit::ApplyTPoseLimbDrag(model, drag, goal));
+        const std::vector<wem::Transform> now = wem::TPoseRest(model, edit::StoredTPose(model));
+        INFO((mirrored ? "mirrored" : "one side"));
+        CHECK((now[foot].translation - goal).length() < 1e-3f);
+        // The foot's rotation is the one it stood in.
+        const Quaternion a = was[foot].rotation, b = now[foot].rotation;
+        CHECK(std::fabs(a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w) > 0.9999f);
+        if (mirrored) {
+            const Vector3f want = was[other].translation + Vector3f{6, -3, 8};
+            CHECK((now[other].translation - want).length() < 1e-3f);
+        }
+        for (const u32 n : drag.Nodes()) {
+            bool mine = false;
+            for (const wem::TPoseJoint& joint : edit::StoredTPose(model).joints)
+                if (joint.node == n)
+                    mine = joint.source == wem::TPoseSource::You;
+            CHECK(mine);
+        }
+        // Back to the press for the next round: the drag is a total from it.
+        REQUIRE(edit::ApplyTPoseLimbDrag(model, drag, was[foot].translation));
+        const std::vector<wem::Transform> back = wem::TPoseRest(model, edit::StoredTPose(model));
+        CHECK((back[foot].translation - was[foot].translation).length() < 1e-3f);
+    }
+    // Not an End, no drag.
+    CHECK_FALSE(edit::BeginTPoseLimbDrag(model, Named(model, "L_leg_02_bind_jnt"), true).active());
+}
+
+TEST_CASE("lock keeps a joint through a re-solve, reset clears one node", "[tpose][correct]") {
+    wem::Document document = Figure();
+    wem::Model& model = document.models.front();
+    REQUIRE_FALSE(edit::StoreTPose(model, wem::SolveTPose(document, 0, Tee())).empty());
+    const u32 elbow = Named(model, "L_lwr_arm_bind_jnt");
+    const u32 knee = Named(model, "R_leg_02_bind_jnt");
+    const Quaternion held = edit::TPoseTurnOf(model, elbow);
+    REQUIRE(std::fabs(held.w) < 0.9999f);
+
+    CHECK_FALSE(edit::LockTPoseJoint(model, elbow).empty());
+    CHECK(edit::LockTPoseJoint(model, elbow).empty()); // already yours
+    const wem::TPoseResult again = wem::SolveTPose(document, 0, Tee(), wem::TPoseInputs{model.tPose});
+    bool kept = false;
+    for (const wem::TPoseJoint& joint : again.joints)
+        if (joint.node == elbow)
+            kept = joint.source == wem::TPoseSource::You && std::fabs(joint.turn.w - held.w) < 1e-5f;
+    CHECK(kept);
+
+    const Quaternion kneeWas = edit::TPoseTurnOf(model, knee);
+    REQUIRE(std::fabs(kneeWas.w) < 0.9999f);
+    CHECK_FALSE(edit::ResetTPoseJoint(model, knee).empty());
+    CHECK(std::fabs(edit::TPoseTurnOf(model, knee).w) > 0.99999f);
+    // Only that node.
+    CHECK(std::fabs(edit::TPoseTurnOf(model, elbow).w - held.w) < 1e-6f);
+}
+
+TEST_CASE("the wheel's verbs: straighten, mirror, zero", "[tpose][correct]") {
+    // R§4.4: each one entry over the selection, on the limb whichever of its
+    // joints was picked.
+    wem::Document document = Figure();
+    wem::Model& model = document.models.front();
+    REQUIRE_FALSE(edit::StoreTPose(model, wem::SolveTPose(document, 0, Tee())).empty());
+    const u32 elbow = Named(model, "L_lwr_arm_bind_jnt");
+    const u32 hand = Named(model, "bone_hand_left");
+    const u32 rightHand = Named(model, "bone_hand_right");
+    const std::optional<wem::Limb> arm = wem::LimbOf(model.nodes, hand);
+    REQUIRE(arm.has_value());
+    CHECK(edit::TPoseLimbJoints(model, std::span<const u32>(&elbow, 1)).size() == 3u);
+
+    // Bend it by hand first, so straightening has something to do.
+    {
+        const edit::TPoseLimbDrag drag = edit::BeginTPoseLimbDrag(model, hand, false);
+        REQUIRE(drag.active());
+        const std::vector<wem::Transform> was = wem::TPoseRest(model, edit::StoredTPose(model));
+        REQUIRE(edit::ApplyTPoseLimbDrag(model, drag, was[hand].translation + Vector3f{-4, -3, 5}));
+    }
+    CHECK_FALSE(edit::StraightenTPoseLimbs(model, std::span<const u32>(&elbow, 1)).empty());
+    {
+        const std::vector<wem::Transform> now = wem::TPoseRest(model, edit::StoredTPose(model));
+        const Vector3f u = (now[arm->lower].translation - now[arm->upper].translation).normalized();
+        const Vector3f v = (now[arm->end].translation - now[arm->lower].translation).normalized();
+        CHECK(std::acos(std::clamp(u.dot(v), -1.0f, 1.0f)) * 180.0f / kPi < 1.0f);
+    }
+
+    // The right arm takes the left's turns, reflected: the two hands stand
+    // mirrored across the figure's plane.
+    CHECK_FALSE(edit::MirrorTPoseLimbs(model, std::span<const u32>(&rightHand, 1)).empty());
+    {
+        const std::vector<wem::Transform> now = wem::TPoseRest(model, edit::StoredTPose(model));
+        const Vector3f l = now[hand].translation;
+        const Vector3f r = now[rightHand].translation;
+        CHECK((Vector3f{r.x, -r.y, r.z} - l).length() < 1e-3f);
+    }
+
+    // Zero puts the picked joints back and leaves the rest.
+    const std::vector<u32> joints = edit::TPoseLimbJoints(model, std::span<const u32>(&hand, 1));
+    CHECK_FALSE(edit::ZeroTPoseJoints(model, joints).empty());
+    for (const u32 n : joints)
+        CHECK(std::fabs(edit::TPoseTurnOf(model, n).w) > 0.99999f);
+    const std::optional<wem::Limb> rightArm = wem::LimbOf(model.nodes, rightHand);
+    REQUIRE(rightArm.has_value());
+    CHECK(std::fabs(edit::TPoseTurnOf(model, rightArm->upper).w) < 0.99999f);
 }
 
 TEST_CASE("a correction turns the node exactly where the preview stands it",

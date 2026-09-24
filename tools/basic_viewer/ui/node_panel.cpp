@@ -295,14 +295,39 @@ const char* CaseKey(wem::RebindCase which) {
     return "";
 }
 
+const char* ScoreKindKey(wem::TPoseScoreKind kind) {
+    switch (kind) {
+    case wem::TPoseScoreKind::Aim:
+        return "edit.tpose.score.aim";
+    case wem::TPoseScoreKind::Heading:
+        return "edit.tpose.score.heading";
+    case wem::TPoseScoreKind::Level:
+        return "edit.tpose.score.level";
+    case wem::TPoseScoreKind::Roll:
+        return "edit.tpose.score.roll";
+    case wem::TPoseScoreKind::Mirror:
+        return "edit.tpose.score.mirror";
+    case wem::TPoseScoreKind::AnkleHeight:
+        return "edit.tpose.score.ankle";
+    case wem::TPoseScoreKind::Head:
+        return "edit.tpose.score.head";
+    case wem::TPoseScoreKind::Hips:
+        return "edit.tpose.score.hips";
+    }
+    return "edit.tpose.score.aim";
+}
+
+const char* SideKey(wem::RigSide side) {
+    return side == wem::RigSide::Left    ? "edit.tpose.side.left"
+           : side == wem::RigSide::Right ? "edit.tpose.side.right"
+                                         : "edit.tpose.side.centre";
+}
+
 /// A limb's own name: which side, and which kind. A row has to say which arm.
 std::string LimbLabel(const wem::TPoseLimb& limb) {
-    const char* side = limb.side == wem::RigSide::Left    ? T("edit.tpose.side.left")
-                       : limb.side == wem::RigSide::Right ? T("edit.tpose.side.right")
-                                                          : T("edit.tpose.side.centre");
     const char* kind =
         limb.limb == wem::RigLimb::Leg ? T("edit.tpose.limb.leg") : T("edit.tpose.limb.arm");
-    return std::string(side) + " " + kind;
+    return std::string(T(SideKey(limb.side))) + " " + kind;
 }
 
 } // namespace
@@ -377,13 +402,21 @@ void NodeInspector::BuildTPoseTab(edit::EditSession& session, wem::NodeTree& tre
             service.ClearTPoseTwin();
     }
 
+    const wem::TPoseResult stored = edit::StoredTPose(*owner);
+    // Solve says what it keeps: the joints set by hand survive it (§3.1).
+    u32 yours = 0;
+    for (const wem::TPoseJoint& joint : stored.joints)
+        yours += joint.source == wem::TPoseSource::You ? 1u : 0u;
+    char solveLabel[128];
+    if (yours > 0)
+        std::snprintf(solveLabel, sizeof solveLabel, T("edit.tpose.solve.keeps"), yours);
+    else
+        std::snprintf(solveLabel, sizeof solveLabel, "%s", T("edit.tpose.solve"));
     ImGui::Spacing();
-    if (ImGui::Button(T("edit.tpose.solve"), ImVec2(-FLT_MIN, 0.0f)))
+    if (ImGui::Button(solveLabel, ImVec2(-FLT_MIN, 0.0f)))
         service.SolveTPose();
     if (ImGui::IsItemHovered())
         ImGui::SetTooltip("%s", T("edit.tpose.solve.tip"));
-
-    const wem::TPoseResult stored = edit::StoredTPose(*owner);
     // A solve that found every limb already in the canon has rows and no
     // joints: the rows say so below, and that is not "no limbs".
     if (stored.empty() && state.solved.empty() && state.solved.limbs.empty()) {
@@ -393,19 +426,28 @@ void NodeInspector::BuildTPoseTab(edit::EditSession& session, wem::NodeTree& tre
         return;
     }
 
-    // Preview is free and is the default: the markers and the mesh stand in
-    // the pose, and Show rest flips back.
+    // R§4.1: open is armed. The pose is shown and every gesture corrects it;
+    // Space held shows the rest beside it. The gestures have no control of
+    // their own, so this is the one place that says they are there.
     ImGui::Spacing();
-    if (ImGui::RadioButton(T("edit.tpose.preview"), state.preview))
-        state.preview = true;
-    ImGui::SameLine();
-    if (ImGui::RadioButton(T("edit.tpose.show_rest"), !state.preview))
-        state.preview = false;
-    // The correction drag has no control of its own, so this is the only place
-    // that says it is there (§6).
-    if (state.preview) {
-        ImGui::Spacing();
-        ImGui::TextWrapped("%s", T("edit.tpose.correct"));
+    if (!state.preview) {
+        if (ImGui::Button(T("edit.tpose.show_pose")))
+            state.preview = true;
+    } else {
+        ImGui::TextWrapped("%s", T(state.comparing ? "edit.tpose.comparing" : "edit.tpose.correct"));
+        // The bones' colours while armed, named once.
+        const auto swatch = [](u32 rgba, const char* key) {
+            const ImVec4 c = ImGui::ColorConvertU32ToFloat4(rgba);
+            ImGui::TextColored(c, "%s", T(key));
+        };
+        swatch(edit::kTPoseTwinRgba, "edit.tpose.legend.twin");
+        ImGui::SameLine();
+        swatch(edit::kTPoseSolvedRgba, "edit.tpose.legend.solved");
+        ImGui::SameLine();
+        swatch(edit::kTPoseYoursRgba, "edit.tpose.legend.yours");
+        ImGui::Checkbox(T("edit.tpose.mirror_drag"), &state.mirrorDrag);
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("%s", T("edit.tpose.mirror_drag.tip"));
     }
 
     // Per limb: where the target came from, how far it turns, which rung the
@@ -415,7 +457,9 @@ void NodeInspector::BuildTPoseTab(edit::EditSession& session, wem::NodeTree& tre
         if (ImGui::CollapsingHeader(T("edit.tpose.limbs"), ImGuiTreeNodeFlags_DefaultOpen)) {
             for (const wem::TPoseLimb& limb : state.solved.limbs) {
                 const std::string label = LimbLabel(limb);
-                if (limb.refusal != wem::TPoseRefusal::None) {
+                // R§3.8's three states: never applied, and the refusal says
+                // why; applied and on target; applied, so far off, and why.
+                if (limb.landing == wem::TPoseLanding::Refused) {
                     ImGui::TextWrapped("%s — %s", label.c_str(), T(RefusalKey(limb.refusal)));
                     continue;
                 }
@@ -428,10 +472,98 @@ void NodeInspector::BuildTPoseTab(edit::EditSession& session, wem::NodeTree& tre
                 for (const wem::TPoseJoint& joint : state.solved.joints)
                     if (joint.node == limb.end)
                         source = joint.source;
-                ImGui::Text("%s — %.1f deg, %s, %s", label.c_str(),
-                            static_cast<double>(limb.turnDeg), T(TPoseSourceKey(source)),
-                            T(HingeKey(limb.hinge.source)));
+                // The hinge, and whose it was when the pair shares one (R§3.2).
+                char hinge[256];
+                if (limb.hinge.from != wem::RigSide::Centre && limb.hinge.from != limb.side)
+                    std::snprintf(hinge, sizeof hinge, T("edit.tpose.hinge.from"),
+                                  T(HingeKey(limb.hinge.source)), T(SideKey(limb.hinge.from)));
+                else
+                    std::snprintf(hinge, sizeof hinge, "%s", T(HingeKey(limb.hinge.source)));
+                char landed[256];
+                if (limb.landing == wem::TPoseLanding::Off)
+                    std::snprintf(landed, sizeof landed, T("edit.tpose.landed.off"),
+                                  static_cast<double>(limb.landedDeg), T(RefusalKey(limb.refusal)));
+                else
+                    std::snprintf(landed, sizeof landed, "%s", T("edit.tpose.landed.on_target"));
+                // R§3.5: a leg bent further to stand level says by how much.
+                char raised[128] = "";
+                if (limb.raised > 0.0f)
+                    std::snprintf(raised, sizeof raised, T("edit.tpose.raised"), static_cast<double>(limb.raised));
+                ImGui::TextWrapped("%s — %.1f deg, %s, %s; %s%s", label.c_str(),
+                                   static_cast<double>(limb.turnDeg), T(TPoseSourceKey(source)),
+                                   hinge, landed, raised);
             }
+        }
+    }
+
+    // R§4.2: every joint the pose turns, what turned it, and the two things a
+    // person does to one: keep it through a re-solve, or put it back.
+    if (!stored.joints.empty()) {
+        ImGui::Spacing();
+        if (ImGui::CollapsingHeader(T("edit.tpose.joints"))) {
+            for (const wem::TPoseJoint& joint : stored.joints) {
+                if (joint.node >= tree.size())
+                    continue;
+                ImGui::PushID(static_cast<int>(joint.node));
+                char row[256];
+                std::snprintf(row, sizeof row, "%s — %.1f deg, %s", tree.nodes[joint.node].name.c_str(),
+                              static_cast<double>(joint.turnDeg), T(TPoseSourceKey(joint.source)));
+                if (ImGui::Selectable(row, session.Selection().Contains(joint.node), 0,
+                                      ImVec2(ImGui::GetContentRegionAvail().x - 120.0f, 0.0f)))
+                    session.Selection().Set(joint.node);
+                ImGui::SameLine();
+                ImGui::BeginDisabled(joint.source == wem::TPoseSource::You);
+                if (ImGui::SmallButton(T("edit.tpose.joint.lock"))) {
+                    edit::SkinSetupEdit step = edit::LockTPoseJoint(session.Document().models[model], joint.node);
+                    if (!step.empty())
+                        session.Commit(edit::EditStep{std::move(step)});
+                }
+                ImGui::EndDisabled();
+                if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+                    ImGui::SetTooltip("%s", T("edit.tpose.joint.lock.tip"));
+                ImGui::SameLine();
+                if (ImGui::SmallButton(T("edit.tpose.joint.reset"))) {
+                    edit::SkinSetupEdit step = edit::ResetTPoseJoint(session.Document().models[model], joint.node);
+                    if (!step.empty()) {
+                        session.Commit(edit::EditStep{std::move(step)});
+                        state.report.reset();
+                        service.ScoreTPose();
+                    }
+                }
+                if (ImGui::IsItemHovered())
+                    ImGui::SetTooltip("%s", T("edit.tpose.joint.reset.tip"));
+                ImGui::PopID();
+            }
+        }
+    }
+
+    // R§4.5: what is still off, from the same measurement the gates read.
+    // Degrees over 5, an ankle gap over half a unit; a row selects its node.
+    if (state.score.has_value()) {
+        ImGui::Spacing();
+        f32 ankles = 0;
+        for (const wem::TPoseScoreRow& row : state.score->rows)
+            if (row.kind == wem::TPoseScoreKind::AnkleHeight)
+                ankles = std::max(ankles, row.value);
+        ImGui::Text(T("edit.tpose.feet_level"), static_cast<double>(ankles));
+        if (ImGui::CollapsingHeader(T("edit.tpose.still_off"), ImGuiTreeNodeFlags_DefaultOpen)) {
+            u32 listed = 0;
+            for (const wem::TPoseScoreRow& row : state.score->rows) {
+                const bool units = row.kind == wem::TPoseScoreKind::AnkleHeight;
+                if (row.value <= (units ? 0.5f : 5.0f) || row.node >= tree.size())
+                    continue;
+                ++listed;
+                char line[256];
+                std::snprintf(line, sizeof line, T(units ? "edit.tpose.still_off.units" : "edit.tpose.still_off.deg"),
+                              tree.nodes[row.node].name.c_str(), T(ScoreKindKey(row.kind)),
+                              static_cast<double>(row.value));
+                ImGui::PushID(static_cast<int>(listed));
+                if (ImGui::Selectable(line, session.Selection().Contains(row.node)))
+                    session.Selection().Set(row.node);
+                ImGui::PopID();
+            }
+            if (listed == 0)
+                ImGui::TextWrapped("%s", T("edit.tpose.still_off.none"));
         }
     }
 
@@ -456,7 +588,9 @@ void NodeInspector::BuildTPoseTab(edit::EditSession& session, wem::NodeTree& tre
         const wem::RebindResult& report = *state.report;
         ImGui::Spacing();
         ImGui::Text("%s", T("edit.tpose.report"));
-        ImGui::BulletText(T("edit.tpose.report.nodes"), report.nodesMoved);
+        // R§4.6: what a person turned, and what moves with it, first.
+        ImGui::BulletText(T("edit.tpose.report.joints"), static_cast<u32>(stored.joints.size()),
+                          report.nodesMoved);
         ImGui::BulletText(T("edit.tpose.report.vertices"), report.verticesMoved);
         ImGui::BulletText(T("edit.tpose.report.keys"), report.keysRewritten, report.keysAdded);
         if (report.shapesMoved > 0)

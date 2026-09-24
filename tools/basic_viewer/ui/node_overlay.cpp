@@ -589,6 +589,20 @@ void NodeOverlay::SubmitShapes(const wem::NodeTree& tree, const edit::EditSessio
     renderer::SceneOverlay& overlay = ctx_.app.Service().Scene().Overlay();
     const edit::NodeViewOptions& view = DrawnView(session);
 
+    // While the T-pose mode is armed every turned joint wears where its turn
+    // came from (R§4.1): the twin, the solve, or a hand.
+    std::vector<u32> tints;
+    if (TPoseCorrecting(session)) {
+        const wem::Document& document = session.Document();
+        tints.assign(tree.size(), 0);
+        for (const wem::TPoseJoint& joint : edit::StoredTPose(document.models[session.ModelIndex()]).joints) {
+            if (joint.node >= tints.size())
+                continue;
+            tints[joint.node] = joint.source == wem::TPoseSource::Donor ? edit::kTPoseTwinRgba
+                                : joint.source == wem::TPoseSource::You ? edit::kTPoseYoursRgba
+                                                                         : edit::kTPoseSolvedRgba;
+        }
+    }
     shapeFrames_.clear();
     shapeFrames_.reserve(points_.size());
     for (const NodePoint& point : points_) {
@@ -603,6 +617,8 @@ void NodeOverlay::SubmitShapes(const wem::NodeTree& tree, const edit::EditSessio
         // area (§5).
         frame.hoverPromoted = emphasisPick_[point.node] != point.emphasis;
         frame.pixel = tools::WorldSizeForPixels(camera_, point.world, 1.0f);
+        if (point.node < tints.size())
+            frame.tint = tints[point.node];
         shapeFrames_.push_back(frame);
     }
     bodyEdges_.clear();
@@ -924,8 +940,17 @@ bool NodeOverlay::RunKeyGizmo(ImDrawList* dl, wem::NodeTree& tree, edit::EditSes
     std::string refusal;
     // A correction is not a key, so no clip, no playhead and no detach can
     // refuse it: the drag writes into the stored pose (§6, the plan's P4).
-    const bool correcting = tool == edit::KeyTool::Rotate && TPoseCorrecting(session);
-    if (!keyDragging_ && !tposeDragging_ && !correcting) {
+    // Rotate turns the one joint; Move drags a hand or a foot and its limb
+    // follows (R§4.3). Move on anything else would move the REST, which the
+    // mode is not editing, so it is refused and says what Move does here.
+    const bool armed = TPoseCorrecting(session);
+    const bool correcting = armed && tool == edit::KeyTool::Rotate;
+    const bool dragsEnd = armed && tool == edit::KeyTool::Move &&
+                          (tposeLimb_.active() ||
+                           edit::CanDragTPoseEnd(session.Document().models[session.ModelIndex()], primary));
+    if (armed && tool == edit::KeyTool::Move && !dragsEnd && !tposeDragging_)
+        refusal = i18n::tr("edit.tpose.move_end_only");
+    else if (!keyDragging_ && !tposeDragging_ && !correcting && !dragsEnd) {
         if (AutoIkLive(session)) {
             ik = KeyableAutoIk(session, selected, primary, ctx_.app.Edit().PlayheadTime(), &refusal);
             if (ik && ik->action == edit::AutoIkAction::Fk) {
@@ -986,6 +1011,8 @@ bool NodeOverlay::RunKeyGizmo(ImDrawList* dl, wem::NodeTree& tree, edit::EditSes
         moved_ = false;
         if (correcting)
             BeginTPoseDrag(session, primary);
+        else if (dragsEnd)
+            BeginTPoseLimbDrag(session, primary);
         else if (ik)
             BeginAutoIkDrag(session, selected, primary, anchor.world, ctx_.app.Edit().PlayheadTime(),
                             ImGui::GetIO().MousePos);
@@ -1109,7 +1136,7 @@ void NodeOverlay::EndKeyDrag(edit::EditSession& session) {
 
 bool NodeOverlay::TPoseCorrecting(const edit::EditSession& session) const {
     const TPoseState& tpose = ctx_.app.Edit().TPose();
-    if (animating_ || skinning_ || !tpose.open || !tpose.preview)
+    if (animating_ || skinning_ || !tpose.open || !tpose.preview || tpose.comparing)
         return false;
     const wem::Document& document = session.Document();
     const u32 model = session.ModelIndex();
@@ -1135,6 +1162,26 @@ void NodeOverlay::BeginTPoseDrag(edit::EditSession& session, u32 node) {
     tposeDragging_ = true;
 }
 
+void NodeOverlay::BeginTPoseLimbDrag(edit::EditSession& session, u32 node) {
+    const model::Actor* actor = ctx_.app.Playback().FocusActor();
+    wem::Document& document = session.Document();
+    const u32 model = session.ModelIndex();
+    if (model >= document.models.size())
+        return;
+    tposeLimb_ = edit::BeginTPoseLimbDrag(document.models[model], node, ctx_.app.Edit().TPose().mirrorDrag);
+    if (!tposeLimb_.active())
+        return;
+    docToRender_ = actor ? edit::DocumentToRender(actor->worldTransform, actor->worldScale,
+                                                  document.space)
+                         : Matrix44f::identity();
+    renderToDoc_ = Matrix44f::inverse(docToRender_);
+    tposeNode_ = node;
+    tposeCapture_ = {};
+    const std::vector<u32> nodes = tposeLimb_.Nodes();
+    edit::CaptureSkinNodes(tposeCapture_, document.models[model], nodes);
+    tposeDragging_ = true;
+}
+
 void NodeOverlay::ApplyTPoseDrag(edit::EditSession& session, const Matrix44f& delta) {
     if (!tposeDragging_)
         return;
@@ -1142,6 +1189,15 @@ void NodeOverlay::ApplyTPoseDrag(edit::EditSession& session, const Matrix44f& de
     const u32 model = session.ModelIndex();
     if (model >= document.models.size())
         return;
+    if (tposeLimb_.active()) {
+        // The gizmo's total since the press, in the document's space, moves
+        // the End from where the press found it; the limb follows.
+        const Matrix44f inDocument = docToRender_ * delta * renderToDoc_;
+        const Vector3f goal = ::whiteout::transform_point(tposeLimb_.own->press.end, inDocument);
+        if (edit::ApplyTPoseLimbDrag(document.models[model], tposeLimb_, goal))
+            session.MarkWritten();
+        return;
+    }
     // The drag is a world delta in RENDER space; the pose is the document's.
     // The gizmo turns about the node where the preview stands it, which is
     // exactly the point the stored turn is measured about, so the two compose
@@ -1169,9 +1225,11 @@ void NodeOverlay::EndTPoseDrag(edit::EditSession& session) {
             session.Commit(edit::EditStep{std::move(step)});
         // The report described a re-bind of the pose as it was before this.
         ctx_.app.Edit().TPose().report.reset();
+        ctx_.app.Edit().ScoreTPose();
     }
     session.MarkWritten();
     tposeDragging_ = false;
+    tposeLimb_ = {};
     tposeNode_ = edit::wem::kInvalidNode;
     tposeCapture_ = {};
     moved_ = false;
@@ -1900,7 +1958,7 @@ void NodeOverlay::WriteTPoseOverrides(edit::EditSession* session) {
     tposePose_.reset();
     const DocumentState& state = app.Documents().ActiveState();
     const TPoseState& tpose = app.Edit().TPose();
-    if (!actor || !session || !tpose.open || !tpose.preview ||
+    if (!actor || !session || !tpose.open || !tpose.preview || tpose.comparing ||
         state.workspace != Workspace::Nodes || state.mode != ViewerMode::Edit) {
         return;
     }

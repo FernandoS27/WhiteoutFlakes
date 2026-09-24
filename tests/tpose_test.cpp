@@ -21,6 +21,7 @@
 #include <whiteout/models/wem/converters.h>
 #include <whiteout/models/wem/document.h>
 #include <whiteout/models/wem/rigging/detect.h>
+#include <whiteout/models/wem/rigging/ik.h>
 #include <whiteout/models/wem/rigging/limbs.h>
 #include <whiteout/models/wem/rigging/tpose.h>
 
@@ -598,8 +599,14 @@ Vector3f YawedAboutZ(const Vector3f& p, f32 deg) {
 struct Figure {
     wem::Document document;
     u32 hipLeft{}, hipRight{}, shoulderLeft{}, shoulderRight{};
+    u32 footLeft{}, toeLeft = wem::kInvalidNode;
+    u32 handLeft{};
+    std::vector<u32> fingersLeft;
 
-    explicit Figure(f32 yaw) {
+    /// @p ends adds a toe under each foot, sloped down and toed out 30
+    /// degrees, and three fingers under each hand spread across the palm,
+    /// rolled @p palmRollDeg about the hand's bone.
+    explicit Figure(f32 yaw, bool ends = false, f32 palmRollDeg = 0.0f) {
         wem::Model model;
         model.name = "square";
         const auto add = [&](const std::string& name, u32 parent, const Vector3f& at) {
@@ -626,18 +633,85 @@ struct Figure {
             const u32 clavicle = add(tag + "_shoulder_bind_jnt", chest, {0, s * 12, 95});
             const u32 upper = add(tag + "_upr_arm_bind_jnt", clavicle, {0, s * 20, 95});
             const u32 lower = add(tag + "_lwr_arm_bind_jnt", upper, {-3, s * 22, 78});
-            add("bone_hand_" + end, lower, {-1, s * 22, 64});
+            const Vector3f wrist{-1, s * 22, 64};
+            const u32 hand = add("bone_hand_" + end, lower, wrist);
             const u32 thigh = add(tag + "_leg_01_bind_jnt", root, {0, s * 10, 55});
             const u32 knee = add(tag + "_leg_02_bind_jnt", thigh, {4, s * 10, 32});
-            add("bone_leg_" + end, knee, {0, s * 10, 8});
+            const Vector3f ankle{0, s * 10, 8};
+            const u32 foot = add("bone_leg_" + end, knee, ankle);
             (side == 0 ? hipLeft : hipRight) = thigh;
             (side == 0 ? shoulderLeft : shoulderRight) = upper;
+            if (side == 0) {
+                footLeft = foot;
+                handLeft = hand;
+            }
+            if (ends) {
+                const f32 out = 30.0f * 3.14159265358979323846f / 180.0f;
+                const u32 toe = add(tag + "_toe_bind_jnt", foot,
+                                    ankle + Vector3f{7.0f * std::cos(out), s * 7.0f * std::sin(out), -4.0f});
+                if (side == 0)
+                    toeLeft = toe;
+                // The hand's bone runs down (-Z); its fingers spread across it,
+                // along +X rolled about the bone.
+                const f32 roll = palmRollDeg * 3.14159265358979323846f / 180.0f;
+                const Vector3f across{std::cos(roll), s * std::sin(roll), 0};
+                const u32 palm = add(tag + "_palm_bind_jnt", hand, wrist + Vector3f{0, 0, -4});
+                for (const f32 k : {-1.0f, 0.0f, 1.0f}) {
+                    const u32 finger =
+                        add(tag + "_finger_0" + std::to_string(static_cast<int>(k + 2)) + "_bind_jnt", palm,
+                            wrist + Vector3f{0, 0, -6} + across * (2.0f * k));
+                    if (side == 0)
+                        fingersLeft.push_back(finger);
+                }
+            }
         }
         model.nodes.poseSchema.push_back(wem::PoseSchema{});
         document.models.push_back(std::move(model));
         wem::EnsureRig(document.models.front());
     }
 };
+
+/// A rotation clip on @p node alone, bending about @p axis: enough turning
+/// keys for `HingeFromClips` to call it a hinge.
+void AddBendClip(wem::Document& document, u32 node, const Vector3f& axis) {
+    wem::Model& model = document.models.front();
+    wem::AnimChannel channel;
+    channel.id = static_cast<u32>(model.animChannels.channels.size()) + 1;
+    channel.target.kind = wem::TrackTarget::Kind::Node;
+    channel.target.node = node;
+    channel.target.channel = wem::Channel::Rotation;
+    channel.valueType = wem::geom::AttrType::Quat;
+    model.animChannels.add(channel);
+    wem::Clip clip;
+    clip.name = "Stand";
+    clip.model = 0;
+    clip.duration = 1.0f;
+    wem::SubTrackContainer container;
+    wem::SubTrack track;
+    track.channel = channel.id;
+    track.interp = wem::Interpolation::Slerp;
+    const Vector3f unit = axis.normalized();
+    u32 k = 0;
+    for (const f32 deg : {10.0f, 25.0f, 40.0f, 55.0f, 70.0f, 55.0f, 40.0f, 25.0f}) {
+        track.times.push_back(static_cast<f32>(k++) * 0.1f);
+        const f32 half = deg * 3.14159265358979323846f / 360.0f;
+        const f32 sine = std::sin(half);
+        const f32 q[4] = {unit.x * sine, unit.y * sine, unit.z * sine, std::cos(half)};
+        const u8* bytes = reinterpret_cast<const u8*>(q);
+        track.values.insert(track.values.end(), bytes, bytes + sizeof(q));
+    }
+    container.subTracks.push_back(std::move(track));
+    clip.containers.push_back(std::move(container));
+    document.clips.push_back(std::move(clip));
+}
+
+/// The row for @p kind on @p side, or null.
+const wem::TPoseLimb* RowOf(const wem::TPoseResult& result, wem::RigLimb kind, wem::RigSide side) {
+    for (const wem::TPoseLimb& row : result.limbs)
+        if (row.limb == kind && row.side == side)
+            return &row;
+    return nullptr;
+}
 
 /// How far the line from @p right to @p left leans off +Y, about +Z, in degrees.
 f32 OffPlusY(const std::vector<wem::Transform>& rest, u32 left, u32 right) {
@@ -717,4 +791,152 @@ TEST_CASE("a twin's directions are the targets, and the joints say so", "[tpose]
         }
         CHECK(stamped == 2u);
     }
+}
+
+TEST_CASE("a foot turns about +Z only", "[tpose][solve][ends]") {
+    // R§3.4: a sloped foot toed out 30 degrees. After the solve its heading is
+    // the canon's, its pitch is the bind's, and its up is +Z: the leg's own
+    // turn does not reach it and nothing tips it off the floor.
+    Figure figure(0.0f, true);
+    wem::Model& model = figure.document.models.front();
+    REQUIRE(figure.toeLeft != wem::kInvalidNode);
+    wem::TPoseRules rules;
+    rules.canon.spreadDeg = 0;
+    const wem::TPoseResult result = wem::SolveTPose(figure.document, 0, rules);
+    const std::vector<wem::Transform> rest = wem::TPoseRest(model, result);
+    const std::vector<wem::Transform> bind = wem::TPoseRest(model, wem::TPoseResult{});
+    const Vector3f was = bind[figure.toeLeft].translation - bind[figure.footLeft].translation;
+    const Vector3f now = rest[figure.toeLeft].translation - rest[figure.footLeft].translation;
+    CHECK(std::fabs(wem::HeadingDeg(was) - 30.0f) < 0.01f);
+    CHECK(std::fabs(wem::HeadingDeg(now) - rules.canon.footOutDeg) < 0.1f);
+    CHECK(std::fabs(wem::PitchDeg(now) - wem::PitchDeg(was)) < 0.1f);
+    CHECK(wem::AngleDeg(wem::Rotate(rest[figure.footLeft].rotation, Vector3f{0, 0, 1}), Vector3f{0, 0, 1}) < 0.1f);
+}
+
+TEST_CASE("a hand rolls onto its twin's fingers", "[tpose][solve][ends]") {
+    // R§3.4: the twin's fingers spread along +X; this rig's are rolled 50
+    // degrees about the hand's bone. With the twin as donor the hand lands
+    // with its spread on the twin's; with no twin it keeps the roll the arm
+    // gave it.
+    Figure twin(0.0f, true, 0.0f);
+    const wem::RigDirections donor = wem::DirectionsAtBind(twin.document.models.front());
+    const wem::LimbDirections* want = donor.Find(wem::RigLimb::Arm, wem::RigSide::Left);
+    REQUIRE(want != nullptr);
+    REQUIRE(want->spread.length() > 0.5f);
+
+    Figure figure(0.0f, true, 50.0f);
+    wem::Model& model = figure.document.models.front();
+    const wem::RigDirections before = wem::DirectionsAtBind(model);
+    REQUIRE(before.Find(wem::RigLimb::Arm, wem::RigSide::Left) != nullptr);
+    CHECK(wem::LineAngleDeg(before.Find(wem::RigLimb::Arm, wem::RigSide::Left)->spread, want->spread) > 45.0f);
+    wem::TPoseInputs inputs;
+    inputs.donor = &donor;
+    const wem::TPoseResult result = wem::SolveTPose(figure.document, 0, {}, inputs);
+    const wem::RigDirections after = wem::DirectionsOf(model, wem::TPoseRest(model, result));
+    const wem::LimbDirections* got = after.Find(wem::RigLimb::Arm, wem::RigSide::Left);
+    REQUIRE(got != nullptr);
+    CHECK(wem::AngleDeg(got->bone, want->bone) < 1.0f);
+    CHECK(wem::LineAngleDeg(got->spread, want->spread) < 1.0f);
+    const wem::TPoseScore score = wem::MeasureTPose(model, wem::TPoseRest(model, result), {}, &donor);
+    u32 rolls = 0;
+    for (const wem::TPoseScoreRow& row : score.rows)
+        if (row.kind == wem::TPoseScoreKind::Roll) {
+            ++rolls;
+            CHECK(row.value < 1.0f);
+        }
+    CHECK(rolls == 2u);
+}
+
+TEST_CASE("the pair shares one hinge", "[tpose][solve][hinge]") {
+    // R§3.2: clips on the LEFT elbow only. Under symmetry the right arm takes
+    // the left's axis reflected, and its row says whose it was; with the
+    // switch off it keeps the plane it rests in.
+    for (const bool symmetry : {true, false}) {
+        Figure figure(0.0f);
+        wem::Model& model = figure.document.models.front();
+        const std::vector<wem::Limb> left = LimbsOf(model, wem::RigLimb::Arm, wem::RigSide::Left);
+        REQUIRE_FALSE(left.empty());
+        AddBendClip(figure.document, left.front().lower, Vector3f{0.3f, 1.0f, 0.2f});
+        wem::TPoseRules rules;
+        rules.symmetry = symmetry;
+        rules.canon.spreadDeg = 0;
+        const wem::TPoseResult result = wem::SolveTPose(figure.document, 0, rules);
+        const wem::TPoseLimb* l = RowOf(result, wem::RigLimb::Arm, wem::RigSide::Left);
+        const wem::TPoseLimb* r = RowOf(result, wem::RigLimb::Arm, wem::RigSide::Right);
+        REQUIRE(l != nullptr);
+        REQUIRE(r != nullptr);
+        INFO("symmetry " << (symmetry ? "on" : "off"));
+        CHECK(l->hinge.source == wem::HingeSource::Clips);
+        CHECK(l->hinge.from == wem::RigSide::Left);
+        if (symmetry) {
+            CHECK(r->hinge.source == wem::HingeSource::Clips);
+            CHECK(r->hinge.from == wem::RigSide::Left);
+            const Vector3f mirrored{-l->hinge.axis.x, l->hinge.axis.y, -l->hinge.axis.z};
+            CHECK((r->hinge.axis - mirrored).length() < 1e-5f);
+        } else {
+            CHECK(r->hinge.source == wem::HingeSource::Fallback);
+            CHECK(r->hinge.from == wem::RigSide::Right);
+        }
+    }
+}
+
+TEST_CASE("the hinge is carried into the press frame", "[tpose][solve]") {
+    // R§3.1: a figure bound yawed is squared first, and a hinge read where the
+    // file rests the limb has to turn with it — left behind by the yaw it is
+    // not square to the pressed bones, and a strict T is then out of its
+    // reach. Every limb lands within tolerance, whatever the yaw and whichever
+    // canon.
+    for (const bool strict : {false, true}) {
+        for (const f32 yaw : {25.7f, -55.9f}) {
+            Figure figure(yaw);
+            wem::TPoseRules rules;
+            rules.canon = strict ? wem::TPoseCanon::StrictT() : wem::TPoseCanon{};
+            rules.canon.spreadDeg = 0; // the band would leave the limbs alone
+            const wem::TPoseResult result = wem::SolveTPose(figure.document, 0, rules);
+            REQUIRE(result.limbs.size() == 4u);
+            for (const wem::TPoseLimb& row : result.limbs) {
+                INFO((strict ? "strict T" : "HD's A-pose") << ", yaw " << yaw << ": "
+                     << wem::ToString(row.landing) << ", " << row.landedDeg << " deg off");
+                CHECK(row.landing == wem::TPoseLanding::OnTarget);
+                CHECK(row.landedDeg <= wem::kAimTolerance);
+            }
+        }
+    }
+}
+
+TEST_CASE("a limb that lands off says how far", "[tpose][solve]") {
+    // R§3.8: a `Bend` record that clamps the knee. The limb is applied — its
+    // joints are in the result — and its row says it landed off, how far and
+    // why, rather than being refused or forced past its limits.
+    Figure figure(0.0f);
+    wem::Model& model = figure.document.models.front();
+    const std::vector<wem::Limb> legs = LimbsOf(model, wem::RigLimb::Leg, wem::RigSide::Left);
+    REQUIRE_FALSE(legs.empty());
+    wem::Joint joint;
+    joint.motion = wem::JointMotion::Bend;
+    joint.axis = wem::JointAxis::Y;
+    // Two degrees either way, and a knee asked to bend to 60: the limits stop
+    // it (a limit never pulls a bend inward, it only stops one going out).
+    joint.low = -2.0f;
+    joint.high = 2.0f;
+    model.nodes.nodes[legs.front().lower].skin.joint = joint;
+    wem::TPoseRules rules;
+    rules.canon.spreadDeg = 0;
+    rules.canon.kneeDeg = 60.0f;
+    rules.symmetry = false;
+    const wem::TPoseResult result = wem::SolveTPose(figure.document, 0, rules);
+    const wem::TPoseLimb* row = RowOf(result, wem::RigLimb::Leg, wem::RigSide::Left);
+    REQUIRE(row != nullptr);
+    CHECK(row->landing == wem::TPoseLanding::Off);
+    CHECK(row->landedDeg > 10.0f);
+    CHECK(row->refusal == wem::TPoseRefusal::JointLimits);
+    CHECK(row->hinge.source == wem::HingeSource::Joint);
+    u32 present = 0;
+    for (const wem::TPoseJoint& j : result.joints)
+        present += (j.node == legs.front().upper || j.node == legs.front().lower) ? 1u : 0u;
+    CHECK(present == 2u);
+    // The other leg, unclamped, lands.
+    const wem::TPoseLimb* other = RowOf(result, wem::RigLimb::Leg, wem::RigSide::Right);
+    REQUIRE(other != nullptr);
+    CHECK(other->landing == wem::TPoseLanding::OnTarget);
 }

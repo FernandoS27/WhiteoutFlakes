@@ -157,6 +157,9 @@ public:
     /// Solve @p model's T-pose under the current rules and store it, as one
     /// entry. False when the rig has no limb the record can name.
     bool SolveTPose();
+    /// The stored pose measured again, for the panel's Still off list. Cheap;
+    /// called after a solve and at the end of a gesture.
+    void ScoreTPose();
     /// Make the stored T-pose the rest pose: the whole re-bind, one entry.
     bool MakeTPoseRest();
     /// The active document's twin (R§3.0): a DE unit opened out of the install

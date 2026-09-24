@@ -651,8 +651,9 @@ void BuildNodeShapes(const wem::NodeTree& tree, std::span<const NodeShapeFrame> 
         // One ink for the whole node: its kind's, or its state's where it is in
         // one. A frozen node is in neither — it is not pickable.
         const bool marked = !here.frozen && (selected || hovered == i);
-        const u32 ink = NodeStateColorRgba(node, here.emphasis, selected, hovered == i,
-                                           here.frozen);
+        u32 ink = NodeStateColorRgba(node, here.emphasis, selected, hovered == i, here.frozen);
+        if (here.tint != 0 && !marked && !here.frozen)
+            ink = here.emphasis == NodeEmphasis::Rest ? Dim(here.tint, 0.55f) : here.tint;
         // Which nodes earn a ghost (§2): under `Ghost` the ones the user is
         // working on and their neighbourhood, under `Occlude` only the Focus
         // ones — so a selected bone is never invisible — and under `Always`

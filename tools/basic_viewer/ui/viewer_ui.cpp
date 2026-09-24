@@ -35,6 +35,8 @@
 #include <imgui_internal.h> // SetKeyOwner: the arrows are ImGui's nav keys
 #include <nfd.hpp>
 
+#include <cstdlib>
+#include <filesystem>
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -296,6 +298,14 @@ void ViewerUI::HandleShortcuts() {
     // held mode that misses its release is a mode stuck on with nothing
     // holding it (§6).
     HoldIsolateFocus(*session, state, io);
+    // Space held shows the rest beside the pose it is being corrected into
+    // (R§4.1's hold-to-compare): held, not toggled, for the reason above.
+    {
+        TPoseState& tpose = ctx_.app.Edit().TPose();
+        tpose.comparing = tpose.open && state.mode == ViewerMode::Edit &&
+                          state.workspace == Workspace::Nodes && !io.WantTextInput &&
+                          ImGui::IsKeyDown(ImGuiKey_Space);
+    }
     // A text field owns every key while it has focus, and a drag in flight is
     // writing the very tree an undo would rewrite under it.
     if (io.WantTextInput || ImGui::IsMouseDown(ImGuiMouseButton_Left) || io.KeyAlt)
@@ -1139,7 +1149,7 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
         panel == "edit-nodes-wheel-onnode" || panel == "edit-nodes-frozen" ||
         panel == "edit-nodes-gizmo-drag" || panel == "edit-nodes-tpose" ||
         panel == "edit-nodes-tpose-preview" || panel == "edit-nodes-tpose-report" ||
-        panel == "edit-nodes-tpose-fit") {
+        panel == "edit-nodes-tpose-fit" || panel == "edit-nodes-tpose-mode") {
         if (!app.Edit().Enter())
             return false;
         app.Edit().SetWorkspace(Workspace::Nodes);
@@ -1167,7 +1177,15 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
             // rows have something to say. The report shot runs the re-bind's
             // report without running the re-bind.
             app.Edit().SetTPoseOpen(true);
-            app.Edit().TPose().preview = panel == "edit-nodes-tpose-preview";
+            app.Edit().TPose().preview =
+                panel == "edit-nodes-tpose-preview" || panel == "edit-nodes-tpose-mode";
+            // The mode shot (R§4.1): armed, the bones in their provenance
+            // colours, the Still off list. A model on disk has no twin by key,
+            // so the shot can be handed one, as the picker would.
+            if (panel == "edit-nodes-tpose-mode") {
+                if (const char* twin = std::getenv("WDX_TPOSE_TWIN"); twin && *twin)
+                    app.Edit().PickTPoseTwin(std::filesystem::path(twin));
+            }
             // The fit shot is the report shot with D5.5's option on, so the
             // drift row that only it can produce has a baseline of its own.
             app.Edit().TPose().favourAnimations = panel == "edit-nodes-tpose-fit";

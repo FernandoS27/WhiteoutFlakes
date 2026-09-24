@@ -118,8 +118,18 @@ struct TPoseState {
     /// model and a T-pose exists to be worked in.
     bool favourAnimations = false;
     /// The mesh and the markers stand in the pose. Free, and the default
-    /// once there is one to show.
+    /// once there is one to show. Open with a pose to show is the mode armed
+    /// (R§4.1): Rotate turns a joint, Move drags a hand or a foot.
     bool preview = true;
+    /// Space held while the mode is armed: the rest shown for comparison and
+    /// no gesture taken. Set every frame by the key, never stored.
+    bool comparing = false;
+    /// A hand or a foot dragged takes its mirror partner along (R§4.3).
+    bool mirrorDrag = true;
+    /// The stored pose measured against the twin, or the canon where there is
+    /// none (`MeasureTPose`): what the panel lists as still off. Refreshed
+    /// after a solve and at the end of every gesture.
+    std::optional<::whiteout::models::wem::TPoseScore> score;
     /// The last solve, for the panel's rows. The turns themselves are in
     /// the document.
     ::whiteout::models::wem::TPoseResult solved;

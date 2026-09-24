@@ -194,6 +194,7 @@ private:
     /// IK's P10 does not reach it.
     bool TPoseCorrecting(const edit::EditSession& session) const;
     void BeginTPoseDrag(edit::EditSession& session, u32 node);
+    void BeginTPoseLimbDrag(edit::EditSession& session, u32 node);
     void ApplyTPoseDrag(edit::EditSession& session, const Matrix44f& delta);
     void EndTPoseDrag(edit::EditSession& session);
     /// Back to the turn the press started at, with no entry. What a workspace
@@ -320,6 +321,8 @@ private:
     /// total onto this, never onto the last frame.
     Quaternion tposeBase_{0, 0, 0, 1};
     edit::SkinSetupCapture tposeCapture_;
+    /// Move on a hand or a foot: its limb, and its mirror's, pressed once.
+    edit::TPoseLimbDrag tposeLimb_;
 
     /// §10.5's two marks. `columns` is every key of the clip, over the WHOLE
     /// tree rather than the selection the track bar asks about, so a node the

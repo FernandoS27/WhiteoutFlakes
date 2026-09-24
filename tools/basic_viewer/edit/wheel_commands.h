@@ -107,11 +107,21 @@ enum RigCommand : u32 {
     kRigCommandCount = kRigPlant0 + 4,
 };
 
+/// `T-Pose ▸` (EDIT_MODE_TPOSE_REDESIGN.md §4.4), offered in Nodes while the
+/// T-pose mode is armed. Each writes the stored pose; none previews.
+enum TPoseCommand : u32 {
+    kTPoseMatch,
+    kTPoseMirror,
+    kTPoseStraighten,
+    kTPoseZero,
+    kTPoseCommandCount,
+};
+
 /// Which menu an id came from. Each has its own id space: a `Command` for the
 /// ring, a `NodeKindGroup` for Select by Kind, a `NodeKindGroup` or a
 /// `ShowRow` for Show, a mirror for Copy, a `CreateTool` for Create, the two
 /// enums above for the Animations workspace's two, and `RigCommand` for Rig.
-enum class Menu : u8 { Ring, Copy, SelectByKind, Create, Show, Pose, Animate, Rig };
+enum class Menu : u8 { Ring, Copy, SelectByKind, Create, Show, Pose, Animate, Rig, TPose };
 
 } // namespace wheel
 

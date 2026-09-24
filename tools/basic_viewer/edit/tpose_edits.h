@@ -16,8 +16,12 @@
 #include "whiteout/flakes/types.h"
 
 #include <whiteout/models/wem/document.h>
+#include <whiteout/models/wem/rigging/ik.h>
+#include <whiteout/models/wem/rigging/limbs.h>
 #include <whiteout/models/wem/rigging/rebind.h>
 #include <whiteout/models/wem/rigging/tpose.h>
+#include <array>
+#include <optional>
 
 #include <span>
 #include <string>
@@ -49,6 +53,65 @@ bool WriteTPoseCorrection(wem::Model& model, u32 node, const Quaternion& turn);
 /// The turn @p node holds in the stored T-pose, the identity where it holds
 /// none — what a correction drag composes its own delta onto.
 Quaternion TPoseTurnOf(const wem::Model& model, u32 node);
+
+/// One node's turn back to nothing, and its source with it: the solve's and
+/// yours alike (R§4.2's [reset]). Empty when there was nothing to reset.
+SkinSetupEdit ResetTPoseJoint(wem::Model& model, u32 node);
+/// One node's turn kept as it stands and marked yours, so a re-solve leaves
+/// it (R§4.2's [lock]). Empty when it already was.
+SkinSetupEdit LockTPoseJoint(wem::Model& model, u32 node);
+
+// ---- Drag an End (R§4.3; the redesign plan's R7) -----------------------------------
+
+/// A hand or a foot dragged by hand, its limb following: the press taken once,
+/// `SolveLimb` run from it every frame, three turns written. The mirror
+/// partner, when asked for, is its own limb solved toward the mirrored goal,
+/// so an asymmetric rig still lands both hands where they are dragged.
+struct TPoseLimbDrag {
+    struct Side {
+        wem::Limb limb;
+        wem::LimbPress press;
+        wem::LimbSetup setup;
+        /// The stored turns of the Upper, the Lower and the End at the press.
+        std::array<Quaternion, 3> rows{};
+        /// A foot keeps the rotation it stands in; a hand rides the arm.
+        bool foot = false;
+    };
+    std::optional<Side> own;
+    std::optional<Side> mirror;
+
+    bool active() const { return own.has_value(); }
+    /// Every node the drag can write, for the one entry the gesture makes.
+    std::vector<u32> Nodes() const;
+};
+
+// ---- The wheel's T-Pose ▸ (R§4.4) ------------------------------------------------
+// Each is one entry over the selection, marked yours, so a click and a drag
+// are the same write.
+
+/// Every selected node's turn back to nothing (Zero).
+SkinSetupEdit ZeroTPoseJoints(wem::Model& model, std::span<const u32> nodes);
+/// Every limb a selected node belongs to takes its mirror partner's turns,
+/// reflected across the figure's plane (Mirror from the other side).
+SkinSetupEdit MirrorTPoseLimbs(wem::Model& model, std::span<const u32> nodes);
+/// Every limb a selected node belongs to straightened along the line it
+/// stands on now, its End sent to the limb's full reach (Straighten).
+SkinSetupEdit StraightenTPoseLimbs(wem::Model& model, std::span<const u32> nodes);
+/// The Upper, Lower and End of every limb a selected node belongs to, so a
+/// verb acts on the limb whichever of its joints was picked.
+std::vector<u32> TPoseLimbJoints(const wem::Model& model, std::span<const u32> nodes);
+
+/// Whether @p node is an End a drag can take: the record names its whole limb
+/// and there is a stored pose to correct. Cheap enough to ask every frame.
+bool CanDragTPoseEnd(const wem::Model& model, u32 node);
+/// @p end's limb, pressed where the stored pose stands it; inactive when @p end
+/// is not an End whose whole limb the record names, or there is no stored
+/// pose. @p mirrored takes the partner along.
+TPoseLimbDrag BeginTPoseLimbDrag(const wem::Model& model, u32 end, bool mirrored);
+/// The End sent to @p goal, in the model's space, and the partner to the
+/// mirrored goal; the turns written as corrections, marked yours. False when
+/// the limb could not be solved.
+bool ApplyTPoseLimbDrag(wem::Model& model, const TPoseLimbDrag& drag, const Vector3f& goal);
 
 /// @p model's stored T-pose read back as the solve would hand it over, so the
 /// preview and the re-bind take one shape whether the pose was just solved or

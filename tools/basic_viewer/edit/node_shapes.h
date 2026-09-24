@@ -58,7 +58,17 @@ struct NodeShapeFrame {
     /// is measured in (EDIT_MODE_READABILITY_DESIGN.md §7). Zero draws every
     /// line one hardware pixel wide, as a caller with no camera gets.
     f32 pixel = 0.0f;
+    /// A mode's colour for this node — the T-pose's provenance while it is
+    /// armed (EDIT_MODE_TPOSE_REDESIGN.md §4.1). It REPLACES the kind's ink and
+    /// never a state's: a selected, hovered or frozen node keeps its state's.
+    /// Zero for none.
+    u32 tint = 0;
 };
+
+/// The T-pose's provenance inks, shared by the bodies and the panel's legend.
+inline constexpr u32 kTPoseTwinRgba = 0xFFD2C850u;   ///< From the twin: teal.
+inline constexpr u32 kTPoseSolvedRgba = 0xFFFF966Eu; ///< Solved from the record or the clips: blue.
+inline constexpr u32 kTPoseYoursRgba = 0xFF3CAAFFu;  ///< Set by hand: orange.
 
 /// How wide a selected or hovered node's lines are drawn, in pixels: its state
 /// colour at a weight the eye finds before it finds the hue. Everything else

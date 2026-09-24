@@ -37,6 +37,9 @@
 // edit-nodes-tpose-report (what a re-bind would do, before it runs),
 // edit-nodes-tpose-fit (the same report with Favour the animations on, which
 //   is the only way the rest-mesh drift row appears),
+// edit-nodes-tpose-mode (the mode armed: the pose shown, the bones in their
+//   provenance colours, the Still off list; WDX_TPOSE_TWIN names a twin file
+//   for a model opened from disk),
 // edit-nodes-frozen (a rig with some nodes hidden and some
 // frozen grey, both marked in Select from List), edit-nodes-gizmo-drag (the
 // Move gizmo with a 5-unit snap, for --ui-shot-drag on one of its handles),

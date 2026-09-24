@@ -1992,9 +1992,10 @@ void Ribbon::BuildTransformGroup() {
         if (animating && ui::RibbonButton("##scale", ui::Icon::Scale, i18n::tr("edit.scale"), true,
                                           opts.tool == edit::TransformTool::Scale))
             opts.tool = edit::TransformTool::Scale;
-        // T-Pose (EDIT_MODE_TPOSE_DESIGN.md §6): not a tool and no gesture —
-        // it opens the panel's section, where the pose is solved and looked at.
-        // Nodes only: it moves the REST, which is what Nodes edits.
+        // T-Pose arms a mode (EDIT_MODE_TPOSE_REDESIGN.md §4.1): the panel's
+        // section opens, the pose is shown, and Move and Rotate correct it —
+        // Rotate one joint, Move a hand or a foot with its limb. Space held
+        // shows the rest. Nodes only: it moves the REST, which Nodes edits.
         const bool inNodes = ActiveWorkspace() == Workspace::Nodes;
         if (inNodes) {
             if (ui::RibbonButton("##tpose", ui::Icon::TPose, i18n::tr("edit.tpose"), true,

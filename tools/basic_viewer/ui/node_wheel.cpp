@@ -7,6 +7,7 @@
 #include "edit/node_create.h"
 #include "edit/node_emphasis.h"
 #include "edit/rig_edits.h"
+#include "edit/tpose_edits.h"
 #include "edit/wheel_commands.h"
 #include "localization.h"
 #include "ui/animation_timeline.h"
@@ -71,6 +72,8 @@ Menu MenuOf(NodeWheel::Submenu submenu) {
         return Menu::Animate;
     case NodeWheel::Submenu::Rig:
         return Menu::Rig;
+    case NodeWheel::Submenu::TPose:
+        return Menu::TPose;
     case NodeWheel::Submenu::None:
         break;
     }
@@ -159,6 +162,9 @@ void NodeWheel::BuildRing(Ring ring, std::vector<Command>& out, i32& sectors) co
         // Rig ▸, beside the walk, as a row: no learnt direction moves for it
         // (EDIT_MODE_AUTO_IK_PLAN.md A3).
         out.push_back({Opens(ui::Icon::None, "edit.wheel.rig", true), Submenu::Rig, 0});
+        // T-Pose ▸ beside it while the mode is armed, a row for the same reason.
+        if (structural && ctx_.app.Edit().TPose().open && ctx_.app.Edit().TPose().preview)
+            out.push_back({Opens(ui::Icon::TPose, "edit.wheel.tpose", true), Submenu::TPose, 0});
         if (structural) {
             out.push_back({Sector(ui::Icon::Link, "edit.link", any), Submenu::None, kLink});
             out.push_back({Sector(ui::Icon::Unlink, "edit.unlink", any), Submenu::None, kUnlink});
@@ -336,6 +342,20 @@ void NodeWheel::BuildSubmenu(Submenu submenu, std::vector<Command>& out, i32& se
         sectors = static_cast<i32>(out.size());
         return;
     }
+    case Submenu::TPose: {
+        // On the limbs the selection touches; a joint of no limb has none.
+        const wem::Model& model = session->Document().models[session->ModelIndex()];
+        const bool limbs = !edit::TPoseLimbJoints(model, session->Selection().Nodes()).empty();
+        const char* note = limbs ? nullptr : T("edit.wheel.tpose.no_limb");
+        out.push_back({Sector(ui::Icon::Link, "edit.wheel.tpose.match", limbs, note), Submenu::None, kTPoseMatch});
+        out.push_back({Sector(ui::Icon::Copy, "edit.wheel.tpose.mirror", limbs, note), Submenu::None, kTPoseMirror});
+        out.push_back({Sector(ui::Icon::Move, "edit.wheel.tpose.straighten", limbs, note), Submenu::None,
+                       kTPoseStraighten});
+        out.push_back({Sector(ui::Icon::Delete, "edit.wheel.tpose.zero", !session->Selection().Empty()),
+                       Submenu::None, kTPoseZero});
+        sectors = static_cast<i32>(out.size());
+        return;
+    }
     case Submenu::Rig: {
         // The primary's record ticks the rows: a correction is made looking at
         // one node, and applies to every one selected.
@@ -407,6 +427,39 @@ void NodeWheel::Run(Submenu from, u32 id) {
         return;
     if (from == Submenu::Create) {
         overlay_.BeginCreate(static_cast<edit::CreateTool>(id));
+        return;
+    }
+    if (from == Submenu::TPose) {
+        wem::Model& model = session->Document().models[session->ModelIndex()];
+        const std::vector<u32> nodes = session->Selection().Nodes();
+        auto& service = ctx_.app.Edit();
+        edit::SkinSetupEdit step;
+        switch (static_cast<TPoseCommand>(id)) {
+        case kTPoseMatch:
+            // Give the limb back to the solve, then solve: the twin's, or the
+            // canon's, directions again; every other joint set by hand stays.
+            step = edit::ZeroTPoseJoints(model, edit::TPoseLimbJoints(model, nodes));
+            if (!step.empty())
+                session->Commit(edit::EditStep{std::move(step)});
+            service.SolveTPose();
+            return;
+        case kTPoseMirror:
+            step = edit::MirrorTPoseLimbs(model, nodes);
+            break;
+        case kTPoseStraighten:
+            step = edit::StraightenTPoseLimbs(model, nodes);
+            break;
+        case kTPoseZero:
+            step = edit::ZeroTPoseJoints(model, nodes);
+            break;
+        case kTPoseCommandCount:
+            return;
+        }
+        if (!step.empty()) {
+            session->Commit(edit::EditStep{std::move(step)});
+            service.TPose().report.reset();
+            service.ScoreTPose();
+        }
         return;
     }
     if (from == Submenu::Rig) {
