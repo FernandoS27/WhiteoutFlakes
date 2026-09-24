@@ -241,13 +241,39 @@ void SetFree(wem::Mesh& mesh, const uv::UvIslands& islands, std::span<const u32>
                 flags[f] = free ? 1 : 0;
 }
 
+/// The density a new island is born at (§6.1): the locked islands' median,
+/// else every island's; and when nothing in the set has a map yet, the one
+/// that lays @p list out over half the tile together, so a first unwrap or
+/// projection is never left at the model's own scale -- hundreds of tiles wide.
+f32 NewIslandDensity(const wem::Mesh& mesh, const uv::UvIslands& islands, std::span<const u32> list, u32 set) {
+    f32 density = uv::MedianDensity(mesh, islands, set, kDefaultResolution, true);
+    if (density <= 0.0f)
+        density = uv::MedianDensity(mesh, islands, set, kDefaultResolution, false);
+    if (density > 0.0f)
+        return density;
+    const std::span<const Vector3f> positions =
+        mesh.attributes.get<const Vector3f>(geom::names::kPosition, geom::Domain::Vertex);
+    const geom::Topology& topology = mesh.topology();
+    f64 world = 0.0;
+    for (const u32 island : list)
+        for (const u32 f : islands.facesOf(island)) {
+            std::vector<Vector3f> ring;
+            for (const geom::HalfedgeId h : topology.fh(geom::FaceId(f)))
+                if (topology.from(h).index() < positions.size())
+                    ring.push_back(positions[topology.from(h).index()]);
+            for (usize i = 1; i + 1 < ring.size(); ++i)
+                world += 0.5 * cross(ring[i] - ring[0], ring[i + 1] - ring[0]).length();
+        }
+    return world > 0.0 ? static_cast<f32>(kDefaultResolution * std::sqrt(0.5 / world)) : 0.0f;
+}
+
 /// Flattens @p list (§6.1): an island that had a map lands where it was; one
 /// that had none -- a degenerate map, a new island -- goes to the staging strip
 /// at the model's median density. Frees what it remakes. The closed ones are
 /// counted and left.
 u32 Flatten(wem::Mesh& mesh, const uv::UvIslands& islands, std::span<const u32> list, u32 set) {
     u32 closed = 0;
-    const f32 density = uv::MedianDensity(mesh, islands, set, kDefaultResolution, false);
+    const f32 density = NewIslandDensity(mesh, islands, list, set);
     for (const u32 island : list) {
         if (island < islands.closed.size() && islands.closed[island]) {
             ++closed;
@@ -559,6 +585,33 @@ bool CommitUvEdit(const ElementScope& scope, UvEdit& edit) {
 
 // ---- Seams ------------------------------------------------------------------------------
 
+namespace {
+
+/// @p edges and, with Mirror on, each one's mirror (§5.1): the edge joining
+/// its two ends' mirrors, found on @p document as the marks are written. Only
+/// the edges asked for: the marks already made elsewhere stay one-sided.
+std::vector<u32> WithMirrors(const ElementScope& scope, const wem::Mesh& document, std::span<const u32> edges) {
+    std::vector<u32> all(edges.begin(), edges.end());
+    if (!scope.session.UvView().mirror)
+        return all;
+    const std::vector<u32> mirror = VertexMirror(document);
+    const geom::Topology& topology = document.topology();
+    for (const u32 e : edges) {
+        const geom::HalfedgeId h = geom::Topology::halfedge(geom::EdgeId(e), 0);
+        const u32 a = topology.from(h).value();
+        const u32 b = topology.to(h).value();
+        if (a >= mirror.size() || b >= mirror.size() || mirror[a] == wem::kInvalidIndex ||
+            mirror[b] == wem::kInvalidIndex)
+            continue;
+        const geom::HalfedgeId twin = topology.findHalfedge(geom::VertexId(mirror[a]), geom::VertexId(mirror[b]));
+        if (twin.valid())
+            all.push_back(geom::Topology::edge(twin).value());
+    }
+    return Sorted(std::move(all));
+}
+
+} // namespace
+
 UvRefusal MarkEdges(const ElementScope& scope, u32 mesh, std::span<const u32> edges, bool mark) {
     if (edges.empty())
         return {"edit.uv.refused.empty_selection"};
@@ -569,25 +622,7 @@ UvRefusal MarkEdges(const ElementScope& scope, u32 mesh, std::span<const u32> ed
     if (const UvRefusal refused = BeginUvEdit(scope, meshes, edit); refused.Refused())
         return refused;
     wem::Mesh& document = ModelOf(scope.session).meshes[mesh];
-    std::vector<u32> all(edges.begin(), edges.end());
-    if (scope.session.UvView().mirror) {
-        // Mirrored through the point mirror, found on the mesh as the marks
-        // are written: an edge's mirror is the edge joining its ends' mirrors.
-        const std::vector<u32> mirror = VertexMirror(document);
-        const geom::Topology& topology = document.topology();
-        for (const u32 e : edges) {
-            const geom::HalfedgeId h = geom::Topology::halfedge(geom::EdgeId(e), 0);
-            const u32 a = topology.from(h).value();
-            const u32 b = topology.to(h).value();
-            if (a >= mirror.size() || b >= mirror.size() || mirror[a] == wem::kInvalidIndex ||
-                mirror[b] == wem::kInvalidIndex)
-                continue;
-            const geom::HalfedgeId twin = topology.findHalfedge(geom::VertexId(mirror[a]), geom::VertexId(mirror[b]));
-            if (twin.valid())
-                all.push_back(geom::Topology::edge(twin).value());
-        }
-        all = Sorted(std::move(all));
-    }
+    const std::vector<u32> all = WithMirrors(scope, document, edges);
     std::vector<geom::EdgeId> ids;
     for (const u32 e : all)
         ids.push_back(geom::EdgeId(e));
@@ -622,18 +657,13 @@ UvRefusal MarkSelection(const ElementScope& scope, bool mark) {
             continue;
         any = true;
         wem::Mesh& document = ModelOf(scope.session).meshes[meshes[i]];
+        const std::vector<u32> all = WithMirrors(scope, document, edges[i]);
         std::vector<geom::EdgeId> ids;
-        for (const u32 e : edges[i])
+        for (const u32 e : all)
             ids.push_back(geom::EdgeId(e));
         uv::EnsureUvSet(document, set);
         uv::ApplyMarks(document, set, ids, mark);
-        if (scope.session.UvView().mirror)
-            if (mark) {
-                const std::vector<u32> mirror = VertexMirror(document);
-                if (!mirror.empty())
-                    uv::MirrorMarks(document, set, mirror);
-            }
-        paused = LiveResolve(scope, document, edges[i], set) || paused;
+        paused = LiveResolve(scope, document, all, set) || paused;
     }
     if (!any) {
         for (const MeshGeometryEdit::Change& change : edit.changes)
@@ -855,6 +885,14 @@ UvRefusal Unwrap(const ElementScope& scope) {
                     if (marks[e] != 0 && SidesAgree(mesh, set, e))
                         pending.push_back(e);
                 list = IslandsTouching(mesh, islands, pending);
+                // And every island with no map at all -- new geometry, a
+                // cleared set -- which no mark has to ask for.
+                for (u32 island = 0; island < islands.count; ++island) {
+                    const uv::UvBounds b = uv::BoundsOf(mesh, islands, island, set);
+                    if (b.empty || (b.high.x - b.low.x) * (b.high.y - b.low.y) <= 1e-12f)
+                        list.push_back(island);
+                }
+                list = Sorted(std::move(list));
             }
             closed += Flatten(mesh, islands, list, set);
             return {};
@@ -891,17 +929,20 @@ UvRefusal ProjectCmd(const ElementScope& scope, uv::ProjectShape shape, const uv
     return OverSelection(scope, [&](u32 m, wem::Mesh& mesh) -> UvRefusal {
         uv::EnsureUvSet(mesh, set);
         std::vector<geom::FaceId> faces;
-        for (const u32 f : SelectedFaces(scope, m, mesh))
+        std::vector<u32> faceIds = SelectedFaces(scope, m, mesh);
+        for (const u32 f : faceIds)
             faces.push_back(geom::FaceId(f));
+        // The density is the model's before the projection replaces any of it.
+        f32 density = 0.0f;
+        {
+            const uv::UvIslands before = uv::BuildUvIslands(mesh, set);
+            density = NewIslandDensity(mesh, before, IslandsOfFaces(before, faceIds), set);
+        }
         uv::Project(mesh, faces, set, shape, frame);
         // A projection is a new island (§6.2): at the median density, in the
         // strip, free.
         const uv::UvIslands islands = uv::BuildUvIslands(mesh, set);
-        std::vector<u32> faceIds;
-        for (const geom::FaceId f : faces)
-            faceIds.push_back(f.value());
         const std::vector<u32> list = IslandsOfFaces(islands, faceIds);
-        const f32 density = uv::MedianDensity(mesh, islands, set, kDefaultResolution, true);
         if (density > 0.0f)
             for (const u32 island : list)
                 uv::PlaceInStrip(mesh, islands, island, set, density, kDefaultResolution);
@@ -1068,6 +1109,33 @@ UvRefusal UnpinAll(const ElementScope& scope) {
             return {};
         },
         false);
+}
+
+UvRefusal ClearSetCmd(const ElementScope& scope) {
+    const u32 set = SetOf(scope);
+    const UvRefusal refused = OverSelection(
+        scope,
+        [&](u32, wem::Mesh& mesh) -> UvRefusal {
+            uv::EnsureUvSet(mesh, set);
+            for (const std::string& name : {geom::names::uvSeam(set), geom::names::uvPin(set)})
+                for (const geom::Domain domain : {geom::Domain::Edge, geom::Domain::Halfedge})
+                    if (mesh.attributes.has(name, domain)) {
+                        const std::span<u8> bits = mesh.attributes.get<u8>(name, domain);
+                        std::fill(bits.begin(), bits.end(), static_cast<u8>(0));
+                    }
+            const std::span<Vector2f> uvs = mesh.attributes.getOrCreate<Vector2f>(
+                geom::names::uv(set), geom::Domain::Halfedge, geom::AttrType::F32x2);
+            std::fill(uvs.begin(), uvs.end(), Vector2f{0.0f, 0.0f});
+            const std::span<u8> free =
+                mesh.attributes.getOrCreate<u8>(geom::names::uvFree(set), geom::Domain::Face, geom::AttrType::Bool);
+            std::fill(free.begin(), free.end(), static_cast<u8>(1));
+            return {};
+        },
+        false);
+    // The corners and edges picked named wedges the clear welded away.
+    if (!refused.Refused())
+        scope.session.UvPicksToChange().KeepFacesOnly();
+    return refused;
 }
 
 // ---- Arrange ----------------------------------------------------------------------------
@@ -1410,7 +1478,7 @@ UvRefusal UvSelect(const ElementScope& scope, ElementCommand command) {
                 return faces;
             for (const u32 f : faces)
                 for (const geom::HalfedgeId h : topology.fh(geom::FaceId(f)))
-                    out.push_back(h.value());
+                    out.push_back(level == UvLevel::Edge ? UvEdgeSide(*view, islands, h.value()) : h.value());
             return Sorted(std::move(out));
         };
 

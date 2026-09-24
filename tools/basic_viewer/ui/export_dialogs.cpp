@@ -183,7 +183,9 @@ void ExportDialogs::PrepareMdxChoices(const std::filesystem::path& target) {
     MdxChoices& o = mdx_.Values();
     o.mdl = LowerExtension(target) == ".mdl";
     o.held = ctx_.app.Exports().HeldDocument() != nullptr;
-    o.classic = ctx_.app.Exports().Capabilities().exportMdxClassic;
+    const ModelCapabilities caps = ctx_.app.Exports().Capabilities();
+    o.classic = caps.exportMdxClassic;
+    o.wow = caps.exportMdxWow;
     const DocumentState& state = ctx_.app.Documents().ActiveState();
     const wem::ProfileId shown = state.edit ? state.edit->DrawnProfile() : state.interchangeProfile;
     o.profile = o.held && shown == wem::ProfileId::Wc3Classic ? 0 : 1;
@@ -328,7 +330,7 @@ void ExportDialogs::Build() {
                 ImGui::TextDisabled("%s", i18n::tr("dialog.saveas.wc3_desc"));
                 ImGui::TextDisabled("%s", i18n::tr("dialog.saveas.hive_desc"));
             }
-            if (o.profileTriangles.size() >= 2) {
+            if (o.wow && o.profileTriangles.size() >= 2) {
                 ImGui::Separator();
                 const i32 count = static_cast<i32>(o.profileTriangles.size());
                 o.skinProfile = std::clamp(o.skinProfile, 0, count - 1);
@@ -397,29 +399,34 @@ void ExportDialogs::Build() {
                                 Wc3TextureExtension(o.profile == 0 ? wem::ProfileId::Wc3Classic
                                                                    : wem::ProfileId::Wc3Reforged));
             ImGui::TextDisabled("%s", i18n::tr("dialog.mdx.export_hint"));
-            // A bake is textures; with none written there is nothing to bake into.
-            const char* cards[] = {i18n::tr("dialog.mdx.effect_cards_off"),
-                                   i18n::tr("dialog.mdx.effect_cards_still"),
-                                   i18n::tr("dialog.mdx.effect_cards_flipbook")};
-            ImGui::Combo(i18n::tr("dialog.mdx.effect_cards"), &o.effectCards, cards,
-                         IM_ARRAYSIZE(cards));
-            ImGui::TextDisabled("%s", i18n::tr("dialog.mdx.effect_cards_hint"));
-            // The frame rate is a flipbook's alone; the resolution is any bake's.
-            ImGui::BeginDisabled(o.effectCards != 2);
-            const char* rates[] = {i18n::tr("dialog.mdx.flipbook_fps_low"),
-                                   i18n::tr("dialog.mdx.flipbook_fps_medium"),
-                                   i18n::tr("dialog.mdx.flipbook_fps_high")};
-            ImGui::Combo(i18n::tr("dialog.mdx.flipbook_fps"), &o.flipbookRate, rates,
-                         IM_ARRAYSIZE(rates));
-            ImGui::EndDisabled();
-            ImGui::BeginDisabled(o.effectCards == 0);
-            const char* qualities[] = {i18n::tr("dialog.mdx.bake_quality_low"),
-                                       i18n::tr("dialog.mdx.bake_quality_high")};
-            ImGui::Combo(i18n::tr("dialog.mdx.bake_quality"), &o.bakeQuality, qualities,
-                         IM_ARRAYSIZE(qualities));
-            ImGui::EndDisabled();
+            if (o.wow) {
+                // A bake is textures; with none written there is nothing to bake into.
+                const char* cards[] = {i18n::tr("dialog.mdx.effect_cards_off"),
+                                       i18n::tr("dialog.mdx.effect_cards_still"),
+                                       i18n::tr("dialog.mdx.effect_cards_flipbook")};
+                ImGui::Combo(i18n::tr("dialog.mdx.effect_cards"), &o.effectCards, cards,
+                             IM_ARRAYSIZE(cards));
+                ImGui::TextDisabled("%s", i18n::tr("dialog.mdx.effect_cards_hint"));
+                // The frame rate is a flipbook's alone; the resolution is any bake's.
+                ImGui::BeginDisabled(o.effectCards != 2);
+                const char* rates[] = {i18n::tr("dialog.mdx.flipbook_fps_low"),
+                                       i18n::tr("dialog.mdx.flipbook_fps_medium"),
+                                       i18n::tr("dialog.mdx.flipbook_fps_high")};
+                ImGui::Combo(i18n::tr("dialog.mdx.flipbook_fps"), &o.flipbookRate, rates,
+                             IM_ARRAYSIZE(rates));
+                ImGui::EndDisabled();
+                ImGui::BeginDisabled(o.effectCards == 0);
+                const char* qualities[] = {i18n::tr("dialog.mdx.bake_quality_low"),
+                                           i18n::tr("dialog.mdx.bake_quality_high")};
+                ImGui::Combo(i18n::tr("dialog.mdx.bake_quality"), &o.bakeQuality, qualities,
+                             IM_ARRAYSIZE(qualities));
+                ImGui::EndDisabled();
+            }
             ImGui::EndDisabled();
 
+            // The particle rows are World of Warcraft's emitters too.
+            if (!o.wow)
+                return;
             // PopcornFX is Reforged's (a CORN node) and built by cornsyrup.exe;
             // without either the row shows PRE2 and says why.
             ImGui::Separator();
@@ -443,16 +450,17 @@ void ExportDialogs::Build() {
             options.profile = o.profile == 0 && o.classic ? wem::ProfileId::Wc3Classic
                                                           : wem::ProfileId::Wc3Reforged;
             options.textures = o.textures;
-            options.effectCards = static_cast<EffectCardBake>(o.effectCards);
+            // The World of Warcraft rows not drawn are not applied either.
+            options.effectCards = o.wow ? static_cast<EffectCardBake>(o.effectCards) : EffectCardBake::Off;
             options.flipbookRate = static_cast<FlipbookRate>(o.flipbookRate);
             options.bakeQuality = static_cast<BakeQuality>(o.bakeQuality);
             options.hiveMdl = o.mdl && o.dialect == 1;
-            const bool popcorn = options.profile == wem::ProfileId::Wc3Reforged &&
+            const bool popcorn = o.wow && options.profile == wem::ProfileId::Wc3Reforged &&
                                  !o.cornSyrupFound.empty() && o.particles == 1;
             options.particles = popcorn ? MdxParticles::PopcornFx : MdxParticles::Pre2;
             options.keepEffectSources = popcorn && o.keepEffectSources;
             options.cornSyrup = o.cornSyrup;
-            options.skinProfile = static_cast<u32>(std::max(o.skinProfile, 0));
+            options.skinProfile = o.wow ? static_cast<u32>(std::max(o.skinProfile, 0)) : 0u;
             wem::LodExport lods;
             lods.generate = o.lodGenerate;
             for (i32 level = 0; level < 3; ++level)

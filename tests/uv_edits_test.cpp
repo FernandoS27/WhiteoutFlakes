@@ -25,6 +25,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <functional>
+#include <source_location>
 #include <string>
 #include <vector>
 
@@ -205,7 +206,9 @@ struct Bench {
 
 /// Runs @p command and holds it to one journal entry that undoes byte for
 /// byte, the selection included, and redoes to what it made.
-void JournalsOnce(Bench& bench, const std::function<edit::UvRefusal(const edit::ElementScope&)>& command) {
+void JournalsOnce(Bench& bench, const std::function<edit::UvRefusal(const edit::ElementScope&)>& command,
+                  const std::source_location where = std::source_location::current()) {
+    INFO("called from line " << where.line());
     const std::vector<u8> before = wem::ReflectBytes(bench.session.Document());
     const edit::UvSelections picks = bench.session.UvPicks();
     const usize entries = bench.session.JournalSize();
@@ -357,6 +360,46 @@ TEST_CASE("uv edits: Sew brings the smaller side to the larger", "[edit][uv]") {
     CHECK(moved == 0u);
 }
 
+TEST_CASE("uv edits: Clear wipes the active set alone, and it can be laid out again", "[edit][uv]") {
+    Bench bench;
+    bench.SelectEdges(bench.Column(2));
+    REQUIRE_FALSE(edit::MarkSelection(bench.Scope(), true).Refused());
+    bench.session.UvView().level = edit::UvLevel::Vertex;
+    bench.session.UvPicksToChange().Of(0).corners.SetAll({bench.SideAt(1, 1, 2, 1)});
+    REQUIRE_FALSE(edit::Pin(bench.Scope()).Refused());
+    REQUIRE(bench.Islands(0) == 2u);
+    const std::vector<Vector2f> other = UvsOf(bench.View(), 1);
+
+    bench.session.UvView().set = 0;
+    JournalsOnce(bench, [](const edit::ElementScope& s) { return edit::ClearSetCmd(s); });
+    const wem::Mesh& view = bench.View();
+    CHECK(bench.Islands(0) == 1u);
+    for (const Vector2f& p : UvsOf(view, 0))
+        CHECK((p.x == 0.0f && p.y == 0.0f));
+    for (const char* name : {"marks", "pins"}) {
+        INFO(name);
+        const std::string attribute = name[0] == 'm' ? geom::names::uvSeam(0) : geom::names::uvPin(0);
+        const geom::Domain domain = name[0] == 'm' ? geom::Domain::Edge : geom::Domain::Halfedge;
+        u32 set = 0;
+        if (view.attributes.has(attribute, domain))
+            for (const u8 bit : view.attributes.get<const u8>(attribute, domain))
+                set += bit != 0 ? 1 : 0;
+        CHECK(set == 0u);
+    }
+    CHECK(UvsOf(view, 1) == other);
+
+    // And laid out again: a mark, then Unwrap over everything.
+    bench.SelectEdges(bench.Column(2));
+    REQUIRE_FALSE(edit::MarkSelection(bench.Scope(), true).Refused());
+    bench.SelectAllFaces();
+    REQUIRE_FALSE(edit::Unwrap(bench.Scope()).Refused());
+    CHECK(bench.Islands(0) == 2u);
+    bool laid = false;
+    for (const Vector2f& p : UvsOf(bench.View(), 0))
+        laid = laid || p.x != 0.0f || p.y != 0.0f;
+    CHECK(laid);
+}
+
 TEST_CASE("uv edits: every command is one entry that undoes", "[edit][uv]") {
     Bench bench;
     bench.SelectAllFaces();
@@ -400,7 +443,16 @@ TEST_CASE("uv edits: every command is one entry that undoes", "[edit][uv]") {
     bench.session.UvPicksToChange().primaryElement = 0;
     JournalsOnce(bench, [](const edit::ElementScope& s) { return edit::StackCmd(s); });
 
-    // Straighten at the Edge level.
+    // Straighten at the Edge level, over a run bent first: the unwrap left it
+    // straight, and a straighten of a straight run changes nothing.
+    bench.session.UvView().level = edit::UvLevel::Vertex;
+    bench.session.UvPicksToChange().Of(0).corners.SetAll({bench.SideAt(1, 0, 2, 0)});
+    {
+        edit::UvTransformGesture gesture;
+        REQUIRE_FALSE(edit::BeginTransform(bench.Scope(), gesture).Refused());
+        edit::TrackTransform(bench.Scope(), gesture, Vector2f{0.0f, 0.05f}, 0.0f, Vector2f{1, 1});
+        REQUIRE(edit::EndTransform(bench.Scope(), gesture));
+    }
     bench.SelectEdges({bench.SideAt(0, 0, 1, 0), bench.SideAt(1, 0, 2, 0)});
     JournalsOnce(bench, [](const edit::ElementScope& s) { return edit::StraightenCmd(s); });
 

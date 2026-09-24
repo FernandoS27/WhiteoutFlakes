@@ -77,6 +77,7 @@ private:
         i32 bakeQuality = 1;  // BakeQuality: 0 low, 1 high
         bool held = false;    // the active tab holds a WEM document
         bool classic = false; // Classic is offered (ModelCapabilities::exportMdxClassic)
+        bool wow = false;     // the World of Warcraft rows are offered (ModelCapabilities::exportMdxWow)
         bool mdl = false;     // the target is .mdl: offer the dialect
         i32 dialect = 0;     // 0 = Warcraft III, 1 = Hiveworkshop
         i32 particles = 0;    // MdxParticles: 0 PRE2, 1 PopcornFX (Reforged, with cornsyrup)

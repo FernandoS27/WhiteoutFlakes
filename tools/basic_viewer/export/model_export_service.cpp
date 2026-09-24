@@ -215,6 +215,10 @@ ModelCapabilities ModelExportService::Capabilities() const {
     const bool held = HeldDocument() != nullptr;
     caps.exportMdx = caps.exportWem && actor && (held || !IsMdxSource(actor));
     caps.exportMdxClassic = caps.exportMdx && (held || IsM2Source(actor));
+    // A held document's current profile is the one drawn; a preview's is its file's.
+    const DocumentState& state = documents_.ActiveState();
+    const wem::ProfileId current = state.edit ? state.edit->DrawnProfile() : state.interchangeProfile;
+    caps.exportMdxWow = caps.exportMdx && (held ? current == wem::ProfileId::Wow : IsM2Source(actor));
 #if WDX_ENABLE_M3
     caps.exportM3 = caps.exportWem && actor && (held || !IsM3Source(actor));
 #else

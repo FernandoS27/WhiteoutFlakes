@@ -57,6 +57,9 @@ struct ModelCapabilities {
     /// Export MDX may write Classic (v800): a WEM model, or a World of Warcraft
     /// one — the one other source whose classic derive has been measured.
     bool exportMdxClassic = false;
+    /// The current profile is World of Warcraft's, so Export MDX offers its
+    /// rows (skin profile, effect-card bake, PopcornFX particles).
+    bool exportMdxWow = false;
     bool exportM3 = false;
     /// Any carried profile (GLTF_DESIGN §2): exactly exportWem.
     bool exportGltf = false;

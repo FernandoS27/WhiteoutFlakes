@@ -116,6 +116,10 @@ UvRefusal RectangleCmd(const ElementScope& scope);
 /// Pin (`P`): toggles the pin on the selected UV vertices.
 UvRefusal Pin(const ElementScope& scope);
 UvRefusal UnpinAll(const ElementScope& scope);
+/// Clear (§9): the active set wiped on every offered mesh -- no marks, no
+/// pins, every corner at the origin, every face free -- as one step, so seams,
+/// Unwrap and Pack can start it again.
+UvRefusal ClearSetCmd(const ElementScope& scope);
 
 // ---- Arrange (§7, §8) -------------------------------------------------------------
 

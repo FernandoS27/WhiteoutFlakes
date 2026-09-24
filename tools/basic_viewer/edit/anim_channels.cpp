@@ -106,7 +106,7 @@ std::vector<TrackRow> NodeTracks(const wem::Document& document, u32 model, u32 n
     constexpr const char* kVisibility = "animpanel.section.visibility";
 
     // A camera is not in the hierarchy: its translation keys add to its
-    // position, and it has no rotation or scale track (KCTR alone crosses).
+    // position, and it has no rotation or scale track (KCTR and KCVS cross).
     rows.push_back(Row(NodeTarget(node, Channel::Translation), Type::F32x3, "track.position", kTransform));
     if (kind != wem::NodeKind::Camera) {
         rows.push_back(Row(NodeTarget(node, Channel::Rotation), Type::Quat, "track.rotation", kTransform));
@@ -115,6 +115,7 @@ std::vector<TrackRow> NodeTracks(const wem::Document& document, u32 model, u32 n
 
     switch (kind) {
     case wem::NodeKind::Attachment:
+    case wem::NodeKind::Camera:
         rows.push_back(Row(NodeTarget(node, Channel::Visibility), Type::F32, "track.visibility", kVisibility));
         break;
     case wem::NodeKind::Light: {
