@@ -2018,6 +2018,8 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/basic_viewer/edit/auto_ik.cpp
     tools/basic_viewer/edit/anim_pose.cpp
     tools/basic_viewer/edit/node_create.cpp
+    # File ▸ New: what a model made from nothing holds (EDIT_MODE_DESIGN.md §1.3).
+    tools/basic_viewer/edit/model_create.cpp
     tools/basic_viewer/edit/node_emphasis.cpp
     tools/basic_viewer/edit/node_pick.cpp
     tools/basic_viewer/edit/node_shapes.cpp
@@ -2083,6 +2085,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/basic_viewer/ui/settings_io_page.cpp
     tools/basic_viewer/ui/export_dialogs.cpp
     tools/basic_viewer/ui/open_dialog.cpp
+    tools/basic_viewer/ui/new_model_dialog.cpp
     tools/basic_viewer/ui/widgets.cpp
     tools/basic_viewer/ui/setting_rows.cpp
     # Where the chrome is, and therefore where the 3D view is.

@@ -682,22 +682,27 @@ void EditSession::FollowClips(const EditStep& step, bool forward) {
 }
 
 void EditSession::FollowMeshes(const EditStep& step, bool forward) {
+    // The two steps that renumber a mesh: a merge and a delete. They move the
+    // numbering the same way -- a remap forward, its inverse back -- and differ
+    // only in what they leave selected.
     const auto* merge = std::get_if<MeshMergeEdit>(&step);
-    if (!merge)
+    const auto* remove = std::get_if<MeshRemoveEdit>(&step);
+    if (!merge && !remove)
         return;
-    // This step's own numbering move: the merge's remap forward, its inverse
-    // back — where an absorbed mesh, gone at the build, stays gone.
+    const std::vector<u32>& remap = merge ? merge->meshRemap : remove->meshRemap;
+    // This step's own numbering move: the remap forward, its inverse back —
+    // where a mesh that is gone at the build stays gone.
     std::vector<u32> through;
     if (forward) {
-        through = merge->meshRemap;
+        through = remap;
     } else {
         u32 surviving = 0;
-        for (const u32 to : merge->meshRemap)
+        for (const u32 to : remap)
             surviving += to != wem::kInvalidIndex ? 1u : 0u;
         through.assign(surviving, wem::kInvalidIndex);
-        for (u32 from = 0; from < merge->meshRemap.size(); ++from)
-            if (merge->meshRemap[from] < through.size())
-                through[merge->meshRemap[from]] = from;
+        for (u32 from = 0; from < remap.size(); ++from)
+            if (remap[from] < through.size())
+                through[remap[from]] = from;
     }
     if (meshRemapSinceBuild_.empty()) {
         meshRemapSinceBuild_.resize(through.size());
@@ -708,12 +713,17 @@ void EditSession::FollowMeshes(const EditStep& step, bool forward) {
         at = at < through.size() ? through[at] : wem::kInvalidIndex;
 
     // The selection is the merged mesh after a merge, and the meshes that went
-    // into it again after its undo, the primary still primary.
+    // into it again after its undo, the primary still primary. A delete leaves
+    // nothing selected going forward -- what it selected is not there any more,
+    // and the caller picks what stands in its place -- and selects the meshes
+    // it took back again on its undo.
     if (forward) {
-        meshPicks_.Remap(merge->meshRemap);
-    } else {
+        meshPicks_.Remap(remap);
+    } else if (merge) {
         meshPicks_.SetAll(merge->meshes);
         meshPicks_.Add(merge->keep);
+    } else {
+        meshPicks_.SetAll(remove->meshes);
     }
     // The skin selection is in vertices, and a merge moves the absorbed mesh's
     // (EDIT_MODE_SKIN_DESIGN.md §3.1): only a mesh that kept its own keeps them.
@@ -787,6 +797,25 @@ bool EditSession::MergeSelectedMeshes() {
     if (merge.empty())
         return false;
     return Commit(std::move(merge));
+}
+
+bool EditSession::DeleteSelectedMeshes() {
+    const std::vector<u32> going = meshPicks_.Items();
+    MeshRemoveEdit remove = RemoveMeshes(document_, model_, going);
+    if (remove.empty())
+        return false;
+    // Where the selection lands: the first mesh at or after the lowest index
+    // that went, which is what a list leaves selected when a row is deleted.
+    // `FollowMeshes` renumbers it through the removal's remap first.
+    const bool committed = Commit(std::move(remove));
+    if (committed) {
+        const u32 count = model_ < document_.models.size()
+                              ? static_cast<u32>(document_.models[model_].meshes.size())
+                              : 0;
+        if (meshPicks_.Empty() && count != 0)
+            meshPicks_.Set(std::min(going.front(), count - 1));
+    }
+    return committed;
 }
 
 bool EditSession::Undo() {

@@ -34,6 +34,10 @@ struct UiContext {
     /// to save unsaved edits first.
     i32 closeTabRequested = -1;
     bool quitRequested = false;
+    /// File ▸ New (EDIT_MODE_DESIGN.md §1.3) was picked, or Ctrl+N pressed.
+    /// Raised by the menu and by the ribbon, consumed by ViewerUI, so neither
+    /// has to hold the prompt — `createKeyRequested`'s arrangement.
+    bool newModelRequested = false;
     /// The live mesh every transform drag of the Animations workspace hands its
     /// nodes to: the gizmo's, the right panel's fields, a curve window's.
     LiveMesh liveMesh;

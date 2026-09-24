@@ -59,6 +59,14 @@ public:
     bool Placing() const {
         return armed_ == edit::ToolId::Primitive && stepping_;
     }
+    /// This overlay has the button at the MESH level: a shape being stepped
+    /// out, or the transform gizmo under the pointer or in a drag (UX §7.5,
+    /// §7.6). The Mesh overlay keeps its ghosts and its marks and lets the
+    /// button alone while it is true -- a mesh picked from under a gizmo handle
+    /// is a selection nobody asked for.
+    bool Grabbed() const {
+        return Placing() || gizmoHot_;
+    }
     /// The wheel is this level's this frame (UX §7.3): Connect's and Loop Cut's
     /// open previews read it as their segment count, so the camera's zoom
     /// stands down for exactly as long as one of them is up.
@@ -139,6 +147,11 @@ public:
     /// press places it and its move sizes the base (UX §7.6).
     void CreateStepForShot(edit::PrimitiveKind kind) {
         shotArmCreate_ = static_cast<i32>(kind);
+    }
+    /// The shot's Create, MADE: @p kind armed and applied in one frame, so the
+    /// picture is of the new mesh rather than of a shape waiting to be placed.
+    void CreateNowForShot(edit::PrimitiveKind kind) {
+        shotMakeCreate_ = static_cast<i32>(kind);
     }
 
     // ---- The tools (§5.3-§5.6) ----
@@ -300,12 +313,12 @@ private:
         const edit::PreparedMesh* view = nullptr;
     };
     void StandDown();
-    /// The Mesh level's narrow path: Create, and nothing else. A shape is MADE
-    /// rather than changed, so it needs none of the prepared views the rest of
-    /// this overlay stands down without -- and the Mesh level is where a new
-    /// mesh is most often made (§4.2, UX §7.6). Stands down when no shape is
-    /// in flight, which is what the level used to do every frame.
-    void BuildPlacing(edit::EditSession& session, bool wheelBlocked);
+    /// The Mesh level's narrow path: Create and the transform gizmo, and
+    /// nothing else. A shape is MADE rather than changed and a mesh is moved
+    /// whole, so neither picks anything -- which is what the rest of this
+    /// overlay needs its prepared views for, and why the level stood the whole
+    /// of it down (§4.2, UX §7.5, §7.6).
+    void BuildMeshLevel(edit::EditSession& session, bool wheelBlocked);
 
     // ---- The steps (mesh_steps.h, UX §2) ----
 
@@ -488,6 +501,10 @@ private:
     i32 shotPlanar_ = -1;  ///< Make Planar's plane, or -1.
     i32 shotShell_ = -1;   ///< The shell's `PrimitiveKind`, or -1.
     i32 shotArmCreate_ = -1; ///< Create armed and left on its first step.
+    i32 shotMakeCreate_ = -1; ///< Create armed and applied: the mesh made.
+    /// The Mesh level's gizmo has the pointer, this frame: what `Grabbed` adds
+    /// to a shape in flight, and what the Mesh overlay stands down for.
+    bool gizmoHot_ = false;
     bool shotBridge_ = false;
     edit::ToolId shotDissolve_ = edit::ToolId::None;
     bool shotSlice_ = false;

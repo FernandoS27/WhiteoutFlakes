@@ -39,7 +39,7 @@ using EditStep =
                  MaterialAddEdit, MaterialBindEdit, MaterialRenameEdit, MaterialValueEdit,
                  MaterialRemoveEdit, SectionMaterialEdit, TextureAddEdit, TextureValueEdit,
                  TextureRemoveEdit, AnimEdit, ClipAddEdit, ClipRemoveEdit, ExtentEdit,
-                 MeshPropsEdit, MeshMergeEdit, SkinEdit, SkinSetupEdit, NewPartEdit, ProfileEdit,
+                 MeshPropsEdit, MeshMergeEdit, MeshRemoveEdit, SkinEdit, SkinSetupEdit, NewPartEdit, ProfileEdit,
                  RigEdit, LodExportEdit, MeshGeometryEdit, RebindEdit>;
 
 /// True for an edit that changed nothing — a drag that ended where it started,
@@ -68,7 +68,7 @@ bool RenumbersMaterials(const EditStep& edit);
 bool RenumbersClips(const EditStep& edit);
 
 /// Whether stepping @p edit, either way, changes what a mesh index means: a
-/// merge (EDIT_MODE_MESH_DESIGN.md §3.1).
+/// merge or a delete (EDIT_MODE_MESH_DESIGN.md §3.1, §7.5).
 bool RenumbersMeshes(const EditStep& edit);
 
 /// Which meshes' WEIGHTS stepping @p edit rewrites, ascending; empty for an

@@ -444,6 +444,98 @@ MeshMergeEdit MergeMeshes(wem::Document& document, u32 model, const IndexSelecti
     return edit;
 }
 
+// ---- Delete (§7.5) ------------------------------------------------------------------
+
+MeshRemoveEdit RemoveMeshes(wem::Document& document, u32 model, std::vector<u32> meshes) {
+    MeshRemoveEdit edit;
+    if (model >= document.models.size() || meshes.empty())
+        return edit;
+    wem::Model& m = document.models[model];
+    std::sort(meshes.begin(), meshes.end());
+    meshes.erase(std::unique(meshes.begin(), meshes.end()), meshes.end());
+    std::vector<u8> drop(m.meshes.size(), 0);
+    for (const u32 i : meshes) {
+        if (i >= m.meshes.size())
+            return {};
+        drop[i] = 1;
+        edit.before.push_back(m.meshes[i]);
+    }
+    // What `wem::RemoveMeshes` is about to erase, read while it is all still
+    // there: the `Section` channels of the meshes that go, and the sub-tracks
+    // that drive them. It reports them; it cannot give them back.
+    for (u32 c = 0; c < m.animChannels.channels.size(); ++c) {
+        const wem::AnimChannel& channel = m.animChannels.channels[c];
+        if (channel.target.kind != wem::TrackTarget::Kind::Section ||
+            channel.target.mesh >= drop.size() || drop[channel.target.mesh] == 0)
+            continue;
+        edit.channels.push_back({c, channel});
+        for (u32 k = 0; k < document.clips.size(); ++k) {
+            const wem::Clip& clip = document.clips[k];
+            if (clip.model != model)
+                continue;
+            for (u32 b = 0; b < clip.containers.size(); ++b)
+                for (u32 s = 0; s < clip.containers[b].subTracks.size(); ++s)
+                    if (clip.containers[b].subTracks[s].channel == channel.id)
+                        edit.tracks.push_back({k, b, s, clip.containers[b].subTracks[s]});
+        }
+    }
+    edit.axisBefore = CaptureMeshAxis(m);
+    wem::Diagnostics diagnostics;
+    if (wem::RemoveMeshes(document, model, drop, diagnostics) == 0)
+        return {};
+    edit.meshes = std::move(meshes);
+    edit.meshRemap.assign(drop.size(), wem::kInvalidIndex);
+    for (u32 i = 0, kept = 0; i < drop.size(); ++i)
+        if (drop[i] == 0)
+            edit.meshRemap[i] = kept++;
+    edit.axisAfter = CaptureMeshAxis(m);
+    return edit;
+}
+
+void Undo(wem::Document& document, const MeshRemoveEdit& edit, u32 model) {
+    if (model >= document.models.size())
+        return;
+    wem::Model& m = document.models[model];
+    // The meshes first and ascending: each goes back at the index it had, and
+    // the ones before it are already in place by then.
+    for (usize i = 0; i < edit.meshes.size() && i < edit.before.size(); ++i)
+        m.meshes.insert(m.meshes.begin() + std::min<usize>(edit.meshes[i], m.meshes.size()),
+                        edit.before[i]);
+    // Then the channels, by the same rule -- `MeshAxisState` names a channel by
+    // its INDEX, so the table has to be the table it was before the axis is
+    // restored -- and then the sub-tracks that drove them.
+    for (const MeshRemoveEdit::Channel& channel : edit.channels) {
+        std::vector<wem::AnimChannel>& table = m.animChannels.channels;
+        table.insert(table.begin() + std::min<usize>(channel.at, table.size()), channel.channel);
+    }
+    for (const MeshRemoveEdit::Track& track : edit.tracks) {
+        if (track.clip >= document.clips.size())
+            continue;
+        wem::Clip& clip = document.clips[track.clip];
+        if (track.container >= clip.containers.size())
+            continue;
+        std::vector<wem::SubTrack>& tracks = clip.containers[track.container].subTracks;
+        tracks.insert(tracks.begin() + std::min<usize>(track.at, tracks.size()), track.track);
+    }
+    RestoreMeshAxis(m, edit.axisBefore);
+}
+
+void Redo(wem::Document& document, const MeshRemoveEdit& edit, u32 model) {
+    if (model >= document.models.size())
+        return;
+    wem::Model& m = document.models[model];
+    // The same order the removal ran in: the channels and their sub-tracks, by
+    // id, then the meshes highest first so no index moves under the next.
+    std::vector<u32> ids;
+    for (const MeshRemoveEdit::Channel& channel : edit.channels)
+        ids.push_back(channel.channel.id);
+    wem::EraseChannels(document, model, ids);
+    for (usize i = edit.meshes.size(); i-- > 0;)
+        if (edit.meshes[i] < m.meshes.size())
+            m.meshes.erase(m.meshes.begin() + edit.meshes[i]);
+    RestoreMeshAxis(m, edit.axisAfter);
+}
+
 bool SameLodExport(const wem::LodExport& a, const wem::LodExport& b) {
     return a.generate == b.generate && a.ratios == b.ratios && a.lockBorders == b.lockBorders &&
            a.sourceHadLevels == b.sourceHadLevels;

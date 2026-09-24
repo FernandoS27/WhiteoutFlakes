@@ -202,6 +202,7 @@ void ElementOverlay::StandDown() {
     pressing_ = dragging_ = false;
     lasso_.clear();
     wantsMouse_ = false;
+    gizmoHot_ = false;
     preparing_ = false;
 }
 
@@ -215,14 +216,14 @@ void ElementOverlay::Build() {
     edit::EditSession* session = app.Edit().Session();
     model::Actor* actor = app.Playback().FocusActor();
     if (!AtLevel(state, session) || !actor) {
-        // One tool of this overlay does run at the Mesh level: Create. It makes
-        // a mesh rather than changing one, so it needs no views to pick in, and
-        // the Mesh level is where a new mesh is most often made -- clicking a
-        // shape out there is the whole of UX §7.6. Everything else up there is
-        // the Mesh overlay's (§4.2).
+        // Two of this overlay's things do run at the Mesh level: Create, which
+        // MAKES a mesh rather than changing one, and the transform gizmo, which
+        // moves whole ones. Neither picks anything, which is what the rest of
+        // this overlay needs its prepared views for; the picking up there is the
+        // Mesh overlay's (§4.2, UX §7.5, §7.6).
         if (state.mode == ViewerMode::Edit && state.workspace == Workspace::Mesh && session && actor &&
             session->Level() == edit::MeshLevel::Mesh) {
-            BuildPlacing(*session, wheelBlocked);
+            BuildMeshLevel(*session, wheelBlocked);
             return;
         }
         StandDown();
@@ -456,11 +457,28 @@ void ElementOverlay::Build() {
     RunCaddy(*session);
 }
 
-void ElementOverlay::BuildPlacing(edit::EditSession& session, bool wheelBlocked) {
-    // The camera first: everything below projects through it, and the path that
-    // usually makes it -- `Build`'s -- does not run at this level.
+void ElementOverlay::BuildMeshLevel(edit::EditSession& session, bool wheelBlocked) {
+    ViewerApp& app = ctx_.app;
+    // The same preamble `Build` runs, because the two things this level does --
+    // step a shape out and move whole meshes -- both project through the camera
+    // and the second writes the model live, which needs the map and the views
+    // that a live write is sent through (§6.1).
+    app.Edit().EnsureGeosetElements();
+    // Only the SELECTED meshes, never every pickable one: a prepared view costs
+    // tens of milliseconds per mesh, the gizmo moves what is selected and
+    // nothing else, and standing on the Mesh level with nothing selected must
+    // not cost a model's worth of them (§4.2's filter is for the levels, which
+    // edit inside a mesh; this one is about whole ones).
+    offered_ = OfferedAt(session);
+    for (u32 m = 0; m < offered_.size(); ++m)
+        offered_[m] = session.MeshPicks().Contains(m) ? offered_[m] : u8{0};
+    if (session.HasLive() && !moving_ && !offeredBefore_.empty() && offeredBefore_ != offered_)
+        session.Settle();
+    offeredBefore_ = offered_;
+    UpdateViews(session, offered_);
+    UpdateDrawn(session);
     const ImGuiViewport* vp = ImGui::GetMainViewport();
-    camera_ = tools::MakeCameraProjection(ctx_.app.Service().Scene().Camera(), vp->Pos, vp->Size);
+    camera_ = tools::MakeCameraProjection(app.Service().Scene().Camera(), vp->Pos, vp->Size);
     // The harness's "arm Create and leave it on its first step", taken here for
     // the reason the level path takes its own copy: a shot of the Mesh level
     // stepping cannot be set up by a path that never runs.
@@ -470,25 +488,53 @@ void ElementOverlay::BuildPlacing(edit::EditSession& session, bool wheelBlocked)
         session.ElementToolState().primitiveTo = 0; // a mesh of its own
         Primitive(kind);
     }
+    // And the harness's "make one now": armed, then applied, so the picture is
+    // of a mesh that EXISTS -- which is what a shot of a new mesh's material
+    // has to be about.
+    if (shotMakeCreate_ >= 0) {
+        const edit::PrimitiveKind kind = static_cast<edit::PrimitiveKind>(shotMakeCreate_);
+        shotMakeCreate_ = -1;
+        session.ElementToolState().primitiveTo = 0;
+        Primitive(kind);
+        Primitive(kind);
+    }
     // A shape armed at an element level and carried up here by a level change
     // is not this level's shape -- its steps were chosen for the old one -- and
     // `SyncDraft` is the one place that says so.
     SyncDraft(session);
-    if (armed_ != edit::ToolId::Primitive || !stepping_) {
-        StandDown();
-        return;
-    }
     ImGuiIO& io = ImGui::GetIO();
     // Alt+left falls through to the camera, which pans with it (§7.1).
     const bool blocked = io.WantCaptureMouse || io.KeyAlt || wheelBlocked;
     ImDrawList* dl = ImGui::GetBackgroundDrawList();
-    const bool taken = RunPickStep(dl, session, blocked);
-    RunArmed(dl, session, blocked); // the shape as the step has measured it
+    bool taken = false;
+    if (armed_ == edit::ToolId::Primitive && stepping_) {
+        taken = RunPickStep(dl, session, blocked);
+        RunArmed(dl, session, blocked); // the shape as the step has measured it
+        gizmoHot_ = false;
+    } else if (armed_ != edit::ToolId::None) {
+        // A shape armed with its steps put down (the caddy's Apply): it still
+        // has to be drawn and still has its caddy.
+        taken = RunArmed(dl, session, blocked);
+        gizmoHot_ = false;
+    } else {
+        // Nothing in hand: the transform gizmo, standing on the selected
+        // MESHES and moving every vertex of them (§7.5). It is the only other
+        // thing this level's pointer does, and the Mesh overlay lets the button
+        // alone while it has it.
+        taken = RunTransform(dl, session, blocked);
+        // A hover claims the button only while the button is UP: a marquee that
+        // began on the model and was dragged over a handle is still the Mesh
+        // overlay's drag, and standing it down mid-drag would drop it.
+        gizmoHot_ = taken && (moving_ || !ImGui::IsMouseDown(ImGuiMouseButton_Left));
+    }
     if (!blocked && ImGui::IsMousePosValid())
         DrawStepHint(dl);
     wantsMouse_ = taken;
-    // No `Interact` and no `Publish`: there is nothing to pick up here and
-    // nothing to mark. The caddy is the shape's own numbers, as it is anywhere.
+    // No `Interact` and no `Publish`: there is nothing to pick up here -- the
+    // meshes are the Mesh overlay's -- and nothing to mark. The caddy is the
+    // tool's own numbers, as it is anywhere.
+    if (livePending_)
+        livePending_ = !LiveWrite(session);
     RunCaddy(session);
 }
 

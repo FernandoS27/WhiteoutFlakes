@@ -23,6 +23,7 @@
 #include <whiteout/models/wem/converters.h>
 #include <whiteout/models/wem/parser.h>
 #include <whiteout/models/wem/reflect_bytes.h>
+#include <whiteout/models/wem/validate.h>
 #include <whiteout/models/wem/writer.h>
 
 #include <catch2/catch_test_macros.hpp>
@@ -836,4 +837,99 @@ TEST_CASE("a mixed history with two merges undoes to the start and redoes to the
     while (f.session.CanRedo())
         REQUIRE(f.session.Redo());
     CHECK(wem::SameReflected(f.Doc(), end));
+}
+
+// ---- Delete (§7.5) ---------------------------------------------------------
+//
+// The one command in this workspace that takes geometry AWAY, so the one whose
+// undo has to put back more than a value: the meshes, the `Section` channels
+// that drove them, those channels' sub-tracks, and every §5.12 referencer that
+// named a mesh by index.
+
+TEST_CASE("a deleted mesh takes its channel with it, and undo puts the document back to the byte",
+          "[mesh_edits][delete]") {
+    Fixture f(800);
+    const wem::Document before = f.Doc();
+    const usize meshes = f.Model().meshes.size();
+    const usize channels = f.Model().animChannels.channels.size();
+    // Mesh 4 is the one with an alpha track of its own (§14's fixture).
+    REQUIRE(edit::AnimationsKeyingMesh(f.Doc(), 0, 4) == 1);
+
+    f.session.MeshPicks().SetAll({4});
+    REQUIRE(f.session.DeleteSelectedMeshes());
+    CHECK(f.Model().meshes.size() == meshes - 1);
+    // ERASED, not invalidated: a channel naming a mesh that is gone fails
+    // `Validate`, and nothing would ever repoint it.
+    CHECK(f.Model().animChannels.channels.size() == channels - 1);
+    for (const wem::AnimChannel& channel : f.Model().animChannels.channels)
+        CHECK(channel.target.mesh != wem::kInvalidIndex);
+    CHECK_FALSE(wem::Validate(f.Doc(), wem::ValidateLevel::Profile).hasErrors());
+    // The file the export would write has one geoset fewer and no record for it.
+    CHECK(f.Export().geosets.size() == meshes - 1);
+
+    REQUIRE(f.session.Undo());
+    CHECK(wem::SameReflected(before, f.Doc()));
+    // And the selection is what it took back.
+    CHECK(f.session.MeshPicks().Items() == std::vector<u32>{4});
+}
+
+TEST_CASE("a delete renumbers what named the meshes after it", "[mesh_edits][delete]") {
+    Fixture f(800);
+    // The bone gated on mesh 3, before and after mesh 0 goes: the gate follows
+    // the mesh, it does not follow the index (§5.12's table).
+    const auto gateOf = [&](const char* name) {
+        for (const wem::Node& node : f.Model().nodes.nodes)
+            if (node.name == name)
+                if (const auto* bone = std::get_if<wem::BonePayload>(&node.payload))
+                    return bone->gateMesh;
+        return wem::kInvalidIndex;
+    };
+    const u32 gated = gateOf("gate");
+    REQUIRE(gated != wem::kInvalidIndex);
+    REQUIRE(gated != 0u);
+    const wem::Mesh kept = f.Model().meshes[gated];
+
+    f.session.MeshPicks().SetAll({0});
+    REQUIRE(f.session.DeleteSelectedMeshes());
+    REQUIRE(gateOf("gate") == gated - 1);
+    CHECK(wem::SameReflected(kept, f.Model().meshes[gated - 1]));
+    CHECK_FALSE(wem::Validate(f.Doc(), wem::ValidateLevel::Profile).hasErrors());
+
+    REQUIRE(f.session.Undo());
+    CHECK(gateOf("gate") == gated);
+}
+
+TEST_CASE("every mesh can go, and the model is still a model", "[mesh_edits][delete]") {
+    Fixture f(800);
+    const wem::Document before = f.Doc();
+    std::vector<u32> all(f.Model().meshes.size());
+    for (u32 m = 0; m < all.size(); ++m)
+        all[m] = m;
+    f.session.MeshPicks().SetAll(all);
+    REQUIRE(f.session.DeleteSelectedMeshes());
+    CHECK(f.Model().meshes.empty());
+    // No geometry is a state, not a corruption: nothing names a mesh that is
+    // not there, and Create is how it stops being that state.
+    CHECK_FALSE(wem::Validate(f.Doc(), wem::ValidateLevel::Profile).hasErrors());
+    CHECK(f.Export().geosets.empty());
+
+    REQUIRE(f.session.Undo());
+    CHECK(wem::SameReflected(before, f.Doc()));
+}
+
+TEST_CASE("a delete redoes to exactly what it undid", "[mesh_edits][delete]") {
+    Fixture f(800);
+    f.session.MeshPicks().SetAll({1, 4});
+    REQUIRE(f.session.DeleteSelectedMeshes());
+    const wem::Document deleted = f.Doc();
+    REQUIRE(f.session.Undo());
+    REQUIRE(f.session.Redo());
+    CHECK(wem::SameReflected(deleted, f.Doc()));
+}
+
+TEST_CASE("deleting nothing is no entry", "[mesh_edits][delete]") {
+    Fixture f(800);
+    f.session.MeshPicks().Clear();
+    CHECK_FALSE(f.session.DeleteSelectedMeshes());
+    CHECK(f.session.JournalSize() == 0);
 }

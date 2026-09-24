@@ -76,6 +76,12 @@ void MenuBar::BuildStrip() {
 
 void MenuBar::BuildFileItems() {
     ViewerApp& app = ctx_.app;
+    // New asks which profile the model is authored in and opens it straight
+    // into Edit Mode (EDIT_MODE_DESIGN.md §1.3). Raised rather than opened
+    // from here: the prompt makes a tab, and a menu cannot do that from inside
+    // itself.
+    if (ImGui::MenuItem(i18n::tr("menu.file.new"), "Ctrl+N"))
+        ctx_.newModelRequested = true;
     if (ImGui::MenuItem(i18n::tr("menu.file.open"), "Ctrl+O"))
         openDialog_.PickAndOpen();
     // Save is Edit Mode's: the buffer to the `.wem` it came from or last went

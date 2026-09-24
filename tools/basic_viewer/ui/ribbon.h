@@ -86,8 +86,12 @@ private:
     // ---- The Mesh workspace (EDIT_MODE_MESH_DESIGN.md §2.3) ----
     /// All, None, Invert and By Material, over meshes.
     void BuildMeshSelectionGroup();
-    /// Merge, disabled with its refusal as the tooltip while one applies.
+    /// Merge, disabled with its refusal as the tooltip while one applies, and
+    /// beside it Duplicate and Delete over the selected meshes (§7.5).
     void BuildMeshGroup();
+    /// The Mesh level's gizmo: Move, Rotate, Scale, Space and the grid snap,
+    /// over whole meshes (EDIT_MODE_MODELLING_UX_DESIGN.md §7.5).
+    void BuildMeshTransformGroup();
     // ---- The Mesh workspace's levels (EDIT_MODE_MODELLING_DESIGN.md §5.1) ----
     /// Mesh, Vertex, Edge, Border and Polygon: five toggles, keys 5 and 1-4.
     void BuildMeshLevelGroup();

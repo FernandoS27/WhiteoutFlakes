@@ -528,3 +528,105 @@ TEST_CASE("a switch turns its own rule off", "[tpose][solve]") {
     for (const wem::TPoseLimb& row : result.limbs)
         CHECK(row.limb != wem::RigLimb::Arm);
 }
+
+// ============================================================================
+// T2b — the frame the rules aim in (EDIT_MODE_TPOSE_DESIGN.md §4).
+//
+// Every aim is written in the space the file header names: the figure faces
+// +X, so its hips and its shoulders run along +Y. Reforged HD rigs are bound
+// that way to a hundredth of a degree. Warcraft III's Deluxe Edition rigs are
+// not — measured across 771 DE units, 251 stand yawed about +Z at rest, the
+// footman by 25.7 degrees and the paladin by 55.9 — and aiming a limb at a
+// canonical direction in a frame the figure does not stand in is what threw
+// their arms across their chests.
+//
+// There is no DE model in the corpus (it mirrors `_hd.w3mod` only), so the
+// figure is built here instead: one rig, bound square and bound yawed, asked
+// to land in the same place.
+// ============================================================================
+
+namespace {
+
+Vector3f YawedAboutZ(const Vector3f& p, f32 deg) {
+    const f32 a = deg * 3.14159265358979323846f / 180.0f;
+    return {p.x * std::cos(a) - p.y * std::sin(a), p.x * std::sin(a) + p.y * std::cos(a), p.z};
+}
+
+/// A two-armed, two-legged figure on one root, bound turned about +Z by @p yaw.
+/// The names are the ones the record knows, so the roles come from the same
+/// tier ladder a real file goes through rather than being set by hand.
+struct Figure {
+    wem::Document document;
+    u32 hipLeft{}, hipRight{}, shoulderLeft{}, shoulderRight{};
+
+    explicit Figure(f32 yaw) {
+        wem::Model model;
+        model.name = "square";
+        const auto add = [&](const std::string& name, u32 parent, const Vector3f& at) {
+            wem::Node node;
+            node.name = name;
+            node.parent = parent;
+            node.kind = wem::NodeKind::Bone;
+            node.resetPayloadForKind();
+            node.pivot = YawedAboutZ(at, yaw);
+            // A rest is read through `worldBind`, which is built from the local
+            // transforms: a figure given pivots alone has no rest to square.
+            node.local.translation =
+                parent == wem::kInvalidNode ? node.pivot
+                                            : node.pivot - model.nodes.nodes[parent].pivot;
+            return model.nodes.add(std::move(node));
+        };
+        const u32 root = add("pelvis_bind_jnt", wem::kInvalidNode, {0, 0, 60});
+        const u32 spine = add("spine_01_bind_jnt", root, {0, 0, 72});
+        const u32 chest = add("bone_chest", spine, {0, 0, 86});
+        for (const int side : {0, 1}) {
+            const f32 s = side == 0 ? 1.0f : -1.0f;
+            const std::string tag = side == 0 ? "L" : "R";
+            const std::string end = side == 0 ? "left" : "right";
+            const u32 clavicle = add(tag + "_shoulder_bind_jnt", chest, {0, s * 12, 95});
+            const u32 upper = add(tag + "_upr_arm_bind_jnt", clavicle, {0, s * 20, 95});
+            const u32 lower = add(tag + "_lwr_arm_bind_jnt", upper, {-3, s * 22, 78});
+            add("bone_hand_" + end, lower, {-1, s * 22, 64});
+            const u32 thigh = add(tag + "_leg_01_bind_jnt", root, {0, s * 10, 55});
+            const u32 knee = add(tag + "_leg_02_bind_jnt", thigh, {4, s * 10, 32});
+            add("bone_leg_" + end, knee, {0, s * 10, 8});
+            (side == 0 ? hipLeft : hipRight) = thigh;
+            (side == 0 ? shoulderLeft : shoulderRight) = upper;
+        }
+        model.nodes.poseSchema.push_back(wem::PoseSchema{});
+        document.models.push_back(std::move(model));
+        wem::EnsureRig(document.models.front());
+    }
+};
+
+/// How far the line from @p right to @p left leans off +Y, about +Z, in degrees.
+f32 OffPlusY(const std::vector<wem::Transform>& rest, u32 left, u32 right) {
+    const Vector3f across = rest[left].translation - rest[right].translation;
+    return std::atan2(across.x, across.y) * 180.0f / 3.14159265358979323846f;
+}
+
+} // namespace
+
+TEST_CASE("a figure bound yawed is squared before its limbs are aimed", "[tpose][solve]") {
+    for (const f32 yaw : {0.0f, 25.7f, -55.9f}) {
+        Figure figure(yaw);
+        const wem::TPoseResult result = wem::SolveTPose(figure.document, 0);
+        const std::vector<wem::Transform> rest =
+            wem::TPoseRest(figure.document.models.front(), result);
+        INFO("bound yawed by " << yaw << " degrees");
+        CHECK(std::fabs(OffPlusY(rest, figure.hipLeft, figure.hipRight)) < 0.5f);
+        CHECK(std::fabs(OffPlusY(rest, figure.shoulderLeft, figure.shoulderRight)) < 0.5f);
+    }
+}
+
+TEST_CASE("a figure already square is not turned for it", "[tpose][solve]") {
+    // A frame turn rewrites every key in the model, so a rig that stands where
+    // the rules aim pays nothing: the root carries no turn at all.
+    Figure figure(0.0f);
+    const wem::TPoseResult result = wem::SolveTPose(figure.document, 0);
+    const wem::NodeTree& tree = figure.document.models.front().nodes;
+    for (const wem::TPoseJoint& joint : result.joints) {
+        INFO("turned " << tree.nodes[joint.node].name);
+        CHECK(tree.nodes[joint.node].name != "pelvis_bind_jnt");
+    }
+}

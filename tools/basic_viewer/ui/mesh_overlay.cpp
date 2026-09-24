@@ -50,7 +50,7 @@ bool Hidden(const DocumentState& state, u32 geoset) {
 
 MeshOverlay::MeshOverlay(UiContext& ctx) : ctx_(ctx) {}
 
-void MeshOverlay::Build(bool placing) {
+void MeshOverlay::Build(bool grabbed) {
     ViewerApp& app = ctx_.app;
     const DocumentState& state = app.Documents().ActiveState();
     edit::EditSession* session = app.Edit().Session();
@@ -94,10 +94,10 @@ void MeshOverlay::Build(bool placing) {
     const ImGuiViewport* vp = ImGui::GetMainViewport();
     camera_ = tools::MakeCameraProjection(app.Service().Scene().Camera(), vp->Pos, vp->Size);
     // At an element level the element overlay picks and marks; this one keeps
-    // only the ghosts (EDIT_MODE_MODELLING_DESIGN.md §4.1). And while a shape
-    // is being stepped out at THIS level, the click that places it is that
-    // overlay's too (UX §7.6).
-    if (session->Level() != edit::MeshLevel::Mesh || placing) {
+    // only the ghosts (EDIT_MODE_MODELLING_DESIGN.md §4.1). And while that
+    // overlay has the button at THIS level -- a shape being placed, a gizmo
+    // handle under the pointer -- the click is its too (UX §7.5, §7.6).
+    if (session->Level() != edit::MeshLevel::Mesh || grabbed) {
         hovered_ = kNoMesh;
         pressing_ = marquee_ = false;
         wantsMouse_ = false;

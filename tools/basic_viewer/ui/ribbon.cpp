@@ -207,6 +207,9 @@ void Ribbon::Build() {
             const edit::MeshLevel level = levelSession ? levelSession->Level() : edit::MeshLevel::Mesh;
             if (level == edit::MeshLevel::Mesh) {
                 BuildMeshSelectionGroup();
+                // Between Selection and Mesh, where the element levels put it:
+                // the gizmo moves whole meshes up here (UX §7.5).
+                BuildMeshTransformGroup();
                 BuildMeshGroup();
                 BuildMeshLevelExtras();
             } else {
@@ -290,6 +293,15 @@ void Ribbon::BuildDocumentGroup() {
     static constexpr std::array<const char*, 3> kCommandKeys = {"ribbon.save", "ribbon.export",
                                                                 "ribbon.frames"};
     ui::RibbonGroup(i18n::tr("ribbon.group.document"), ui::Icon::Open, [&] {
+        // New is the other way a session starts, so it stands beside Open — and
+        // only while nothing is being edited, where Save takes the second large
+        // slot. Editing, it is still File ▸ New and Ctrl+N; there is no room for
+        // three large buttons in a group that was already the widest one.
+        if (!app.Edit().Session()) {
+            if (ui::RibbonButton("##new", ui::Icon::File, i18n::tr("ribbon.new")))
+                ctx_.newModelRequested = true;
+            Tip("menu.file.new");
+        }
         if (ui::RibbonButton("##open", ui::Icon::Open, i18n::tr("ribbon.open")))
             openDialog_.PickAndOpen();
         Tip("menu.file.open");
@@ -612,6 +624,18 @@ void Ribbon::BuildMeshGroup() {
                 ImGui::SetTooltip("%s", why);
             }
         }
+        // Duplicate and Delete, on the selection (§7.5). Delete asks first,
+        // which is why it takes Del and Duplicate takes no key: a question
+        // opened by accident is worse than a button nobody found.
+        const bool picked = session != nullptr && !session->MeshPicks().Empty();
+        if (ui::RibbonButton("##meshduplicate", ui::Icon::Copy, i18n::tr("edit.mesh.duplicate"),
+                             picked, false))
+            elementOverlay_.Duplicate();
+        Tip("edit.mesh.duplicate.tip");
+        if (ui::RibbonButton("##meshdelete", ui::Icon::Delete, i18n::tr("edit.mesh.delete"), picked,
+                             false))
+            meshPanel_.RequestDelete();
+        Tip("edit.mesh.delete.tip");
     });
 }
 
@@ -822,6 +846,59 @@ void Ribbon::BuildMeshLevelExtras() {
                               i18n::tr(!LodSimplifierAvailable() ? "edit.mesh.lods.nomeshopt"
                                        : classic                  ? "edit.mesh.lods.classic"
                                                                   : "edit.mesh.lods.generate.tip"));
+        ui::EndRibbonRows();
+    });
+}
+
+// The gizmo at the Mesh level (UX §7.5): the same three tools, the same Space
+// and the same grid snap as a level's, over whole meshes. What a level's group
+// has and this one does not is everything that names an ELEMENT -- Snap to
+// vertex, Weld on snap, Edge slide, Make Planar -- because there is no element
+// here to snap to or slide along.
+void Ribbon::BuildMeshTransformGroup() {
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    static constexpr LevelCommand kMove[] = {
+        {"##mxf.move", ui::Icon::Move, "edit.move", nullptr},
+        {"##mxf.rotate", ui::Icon::Rotate, "edit.rotate", nullptr},
+        {"##mxf.scale", ui::Icon::Scale, "edit.scale", nullptr},
+        {"##mxf.space", ui::Icon::Cube, "edit.space", nullptr, true},
+        {"##mxf.snap", ui::Icon::Extents, "edit.snap", nullptr},
+    };
+    static constexpr LevelCommand kNormals = {"##mxf.normals", ui::Icon::Soft,
+                                              "edit.mesh.transform.recompute_normals",
+                                              "edit.mesh.transform.recompute_normals.tip"};
+    ui::RibbonGroup(i18n::tr("ribbon.group.transform"), ui::Icon::Move, [&] {
+        const bool live = session != nullptr;
+        edit::TransformOptions fallbackGizmo;
+        edit::TransformOptions& gizmo = session ? session->Gizmo() : fallbackGizmo;
+        edit::ElementTools fallbackTools;
+        edit::ElementTools& tools = session ? session->ElementToolState() : fallbackTools;
+        using Press = ui::RibbonPress;
+        ui::BeginRibbonRows(2, 0.0f);
+        constexpr edit::TransformTool kTools[] = {edit::TransformTool::Move, edit::TransformTool::Rotate,
+                                                  edit::TransformTool::Scale};
+        for (usize i = 0; i < 3; ++i)
+            if (Live(i == 0, kMove[i], live, gizmo.tool == kTools[i]) == Press::Main)
+                gizmo.tool = kTools[i];
+        // World and Local, as a level's are: here Local is the mesh's own mean
+        // normal and longest edge, which is what `FrameOfSelection` measures
+        // over every vertex of it.
+        const Press space = Live(false, kMove[3], live, gizmo.space == edit::TransformSpace::Local);
+        const ui::PopupAnchor spaceAnchor = ui::RibbonIconAnchor();
+        if (space != Press::None)
+            ImGui::OpenPopup("##mxf.spacemenu");
+        ui::SetNextPopupUnder(spaceAnchor);
+        if (ImGui::BeginPopup("##mxf.spacemenu")) {
+            if (ImGui::MenuItem(i18n::tr("edit.space.world"), nullptr, gizmo.space != edit::TransformSpace::Local))
+                gizmo.space = edit::TransformSpace::World;
+            if (ImGui::MenuItem(i18n::tr("edit.space.local"), nullptr, gizmo.space == edit::TransformSpace::Local))
+                gizmo.space = edit::TransformSpace::Local;
+            ImGui::EndPopup();
+        }
+        if (Live(false, kMove[4], live, gizmo.snapTranslate) == Press::Main)
+            gizmo.snapTranslate = !gizmo.snapTranslate;
+        if (Live(true, kNormals, live, tools.recomputeNormals) == Press::Main)
+            tools.recomputeNormals = !tools.recomputeNormals;
         ui::EndRibbonRows();
     });
 }

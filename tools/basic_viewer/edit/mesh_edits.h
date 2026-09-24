@@ -181,6 +181,55 @@ MeshMergeEdit MergeMeshes(wem::Document& document, u32 model, const IndexSelecti
 /// How many animations of @p model key a `Section` channel of @p mesh.
 i32 AnimationsKeyingMesh(const wem::Document& document, u32 model, u32 mesh);
 
+// ---- Delete and Duplicate (§7.5) ---------------------------------------------
+
+/// Some meshes taken out of one model, through `wem::RemoveMeshes` and the
+/// §5.12 referencer table it walks.
+///
+/// Captured whole rather than inverted, for the reason `NodeGraphState` is
+/// (node_edits.h): a removal renumbers every mesh after the first it takes, and
+/// it ERASES the `Section` channels of the meshes that go along with every
+/// sub-track that drove one. An erased channel has no inverse short of the rows
+/// it held, so the rows are what is kept.
+struct MeshRemoveEdit {
+    std::vector<u32> meshes;       ///< Removed, ascending, as numbered before.
+    std::vector<wem::Mesh> before; ///< Parallel to @ref meshes.
+    /// Old mesh -> new, `kInvalidIndex` for one that went.
+    std::vector<u32> meshRemap;
+    /// A channel that went, at the index it held: put back in order, the table
+    /// is the table it was.
+    struct Channel {
+        u32 at = 0;
+        wem::AnimChannel channel;
+    };
+    std::vector<Channel> channels;
+    /// And every sub-track that drove one, named by where it was.
+    struct Track {
+        u32 clip = 0;
+        u32 container = 0;
+        u32 at = 0;
+        wem::SubTrack track;
+    };
+    std::vector<Track> tracks;
+    MeshAxisState axisBefore;
+    MeshAxisState axisAfter;
+
+    bool empty() const {
+        return meshes.empty();
+    }
+};
+
+/// Removes @p meshes from `document.models[model]` and returns the entry that
+/// puts them back. Empty -- and the document untouched -- when @p meshes is
+/// empty or names one that is not there.
+///
+/// Deleting every mesh is allowed: a model with none is what a document being
+/// built from nothing starts as, and Create is how it stops being that.
+MeshRemoveEdit RemoveMeshes(wem::Document& document, u32 model, std::vector<u32> meshes);
+
+void Undo(wem::Document& document, const MeshRemoveEdit& edit, u32 model);
+void Redo(wem::Document& document, const MeshRemoveEdit& edit, u32 model);
+
 // ---- Levels of detail (EDIT_MODE_MODELLING_DESIGN.md §8.2) --------------------
 
 /// Whether @p a and @p b are the same setting, field by field.

@@ -1167,7 +1167,10 @@ bool EditService::RebuildActor(Document& doc, bool forced) {
     // keeps nothing.
     io::WemDocument staged;
     staged.document = session->Document();
-    staged.name = io::PathToUtf8(state.modelPath.filename());
+    // A model made in the editor has no file to be named after, so it is named
+    // by what it calls itself — the only name it has until the first Save.
+    staged.name = state.modelPath.empty() ? staged.document.name
+                                          : io::PathToUtf8(state.modelPath.filename());
     // `Generic` is drawn as its own set derived to Reforged, in the copy and
     // never in the buffer (§1.1).
     if (!edit::StageDrawnSet(staged.document, session->Profile())) {

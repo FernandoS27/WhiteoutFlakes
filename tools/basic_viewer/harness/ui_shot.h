@@ -7,7 +7,13 @@
 // gates never build an ImGui frame.
 //
 // Panels: main, menu-file, edit-menu-file (the same, in Edit Mode, where Save
-// and Save As write the buffer), edit-unsaved (a tab closed over an unsaved
+// and Save As write the buffer), new-model (File ▸ New's prompt: the name and
+// the three profiles a model can be authored in), edit-new (what answering it
+// leaves — a model made from nothing, on its own tab, already in Edit Mode),
+// edit-new-generic (the same answered Generic, which is the one spawned through
+// a derive), edit-new-mesh (and the first thing done with one: a box made in it,
+// bound to the root bone New put there and wearing no material),
+// edit-unsaved (a tab closed over an unsaved
 // edit: the Save / Don't Save / Cancel prompt), menu-tools, menu-language,
 // viewport-menu,
 // settings-general, settings-{wc3,sc2,wow,d3}[-io], animation, export,
@@ -61,6 +67,9 @@
 // edit-mesh-create (the panel's Create tab: the five primitives and their shape),
 // edit-mesh-create-place, -base and -mesh (a shape being stepped out: waiting to
 // be placed, having its base sized, and the same at the Mesh level),
+// edit-mesh-created (the mesh Create makes: white, wearing no material),
+// edit-mesh-gizmo and -delete (the Mesh level's transform gizmo on a whole
+// mesh, and the question Delete asks before it takes one away),
 // edit-mesh-vertex, -edge, -border and -polygon (the element levels, every drawn
 // mesh offered and a loop selected), edit-mesh-move and -moved (a loop moved,
 // left open and journalled), edit-mesh-weld (a point snapped onto its neighbour

@@ -139,14 +139,30 @@ bool DocumentLoader::OpenWemAs(const fs::path& path, std::shared_ptr<io::WemDocu
     return ok;
 }
 
+bool DocumentLoader::OpenNewWemDocument(std::shared_ptr<io::WemDocument> document,
+                                        ProfileId profile, std::string title) {
+    if (!document)
+        return false;
+    // The same two fields every `.wem` open sets, and then the same open: a
+    // model authored here differs from one read off disk in having no path,
+    // which is the difference between a Save that writes and one that asks.
+    pendingWemDocument_ = std::move(document);
+    pendingWemProfile_ = profile;
+    const bool ok = OpenDocument({}, /*effect=*/false, std::move(title));
+    pendingWemDocument_.reset();
+    return ok;
+}
+
 // ---- Documents ------------------------------------------------------------------------
 
-bool DocumentLoader::OpenDocument(const fs::path& path, bool effect) {
+bool DocumentLoader::OpenDocument(const fs::path& path, bool effect, std::string title) {
     session_.FollowModelGame(path, pendingWemProfile_);
+    if (title.empty())
+        title = io::PathToUtf8(path.stem());
     // All documents share one configured game provider, so the CASC/MPQ/install
     // set is identical across tabs.
     const bool opened =
-        documents_.Open(session_.SharedProvider(), io::PathToUtf8(path.stem()), [&](Document& doc) {
+        documents_.Open(session_.SharedProvider(), std::move(title), [&](Document& doc) {
             // SetPE1BasePath on a scene with an external provider updates only the
             // template cache's base path, not the shared provider's: set its local
             // file root directly so sibling textures resolve.
@@ -272,7 +288,10 @@ bool DocumentLoader::LoadModelInto(Document& doc, const fs::path& path) {
     service_.Scene().SetPE1BasePath(path.parent_path());
 
     const ModelFormat* format = FindModelFormat(path);
-    if (format && IsInterchangeKind(format->kind)) {
+    // A document already in hand IS this tab's model: New has no file at all,
+    // and the profile picker holds the `.wem` it parsed. Asking the suffix then
+    // would be guessing about bytes that are right here.
+    if (pendingWemDocument_ || (format && IsInterchangeKind(format->kind))) {
         // The mode comes from the PROFILE, not a probe: "is this Reforged" is
         // which Warcraft III profile was picked. Every other profile is SD for
         // the reason `.m2` and `.m3` are — its frame is the scene product's.
@@ -281,7 +300,7 @@ bool DocumentLoader::LoadModelInto(Document& doc, const fs::path& path) {
         service_.Loader().RequestClearAll();
 
         std::shared_ptr<io::WemDocument> document = pendingWemDocument_;
-        if (!document)
+        if (!document && format)
             document = format->kind == ModelKind::Gltf ? io::ParseGltfFile(path) : io::ParseWemFile(path);
         if (!document) {
             std::fprintf(stderr, "[viewer] '%s' is not a file this build can read\n",
@@ -290,7 +309,10 @@ bool DocumentLoader::LoadModelInto(Document& doc, const fs::path& path) {
         }
         model::Actor* hero = service_.Loader().SpawnWemDocument(*document, pendingWemProfile_);
         if (!hero) {
-            std::fprintf(stderr, "[viewer] SpawnWemDocument FAILED for %s\n", io::PathToUtf8(path).c_str());
+            // A new model has no path to name, so it is named by what it calls
+            // itself, which is the only name it has.
+            std::fprintf(stderr, "[viewer] SpawnWemDocument FAILED for %s\n",
+                         path.empty() ? document->name.c_str() : io::PathToUtf8(path).c_str());
             return false;
         }
         // Kept on the document because Edit Mode's gate asks what the tab was

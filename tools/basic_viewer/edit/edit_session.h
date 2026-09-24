@@ -738,6 +738,10 @@ public:
     /// (EDIT_MODE_MESH_DESIGN.md §7). The selection becomes the merged mesh;
     /// undo selects the meshes that went into it again.
     bool MergeSelectedMeshes();
+    /// Delete the selected meshes as one entry (EDIT_MODE_MESH_DESIGN.md §7.5).
+    /// The selection is what survives nearest where they were; undo selects
+    /// them again. The question is the panel's -- this one asks nothing.
+    bool DeleteSelectedMeshes();
     /// True while a gesture is open too: Undo then cancels it (plan C49).
     bool CanUndo() const {
         return journal_.CanUndo() || HasLive();

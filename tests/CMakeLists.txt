@@ -176,6 +176,19 @@ wdx_add_test(node_create_test node_create_test.cpp
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/skin_motion.cpp"
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/skin_brush.cpp"
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/extent_edits.cpp")
+# File ▸ New: that a model made from nothing is one §1.1's predicate OPENS —
+# in every profile the prompt offers, and nowhere else (EDIT_MODE_DESIGN.md §1.3).
+wdx_add_test(model_create_test model_create_test.cpp
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/model_create.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/node_create.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/node_edits.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/anim_edits.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/anim_channels.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/anim_curves.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/anim_sample.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/profile_edits.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/material_edits.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/edit_scope.cpp")
 # G9 — removal: the one edit that renumbers the tree, and every referencer
 # (skin, sections, channels, clip events) that has to follow it.
 wdx_add_test(node_remove_test node_remove_test.cpp
@@ -868,6 +881,9 @@ wdx_add_test(mesh_primitive_test mesh_primitive_test.cpp
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/mesh_primitive.cpp"
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/mesh_steps.cpp"
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/tool_fields.cpp")
+# A mesh may wear no material at all, and is written a blank SD material when
+# it does: the one thing an MDX geoset can name that draws plain white.
+wdx_add_test(mesh_no_material_test mesh_no_material_test.cpp)
 wdx_add_test(element_pick_test element_pick_test.cpp ${WDX_ELEMENT_SOURCES})
 wdx_add_test(element_selection_test element_selection_test.cpp ${WDX_ELEMENT_SOURCES})
 # G26's journal, settling and commands (MV2): the session's gesture, the
@@ -904,7 +920,7 @@ foreach(_edit_test edit_session_test node_edit_test node_create_test node_remove
                    mesh_edits_test mesh_pick_test skin_pick_test skin_view_test
                    skin_edits_test skin_pose_test skin_organic_test element_pick_test
                    element_selection_test element_edits_test tool_fields_test tool_caddy_test
-                   mesh_steps_test mesh_primitive_test)
+                   mesh_steps_test mesh_primitive_test model_create_test)
     target_include_directories(${_edit_test} PRIVATE
                                "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer"
                                "${WhiteoutFlakes_SOURCE_DIR}/tools/common"

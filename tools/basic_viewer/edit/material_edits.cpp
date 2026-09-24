@@ -371,7 +371,9 @@ std::vector<u32> ReplacementSlots(const wem::Model& model, u32 slot) {
 
 bool SectionCanUse(const wem::Model& model, const wem::MeshSection& section, u32 slot,
                    wem::ProfileId* missing) {
-    return slot < model.materialSlots.size() &&
+    // No material at all is always takeable: there is no binding to be missing
+    // in any profile, which is what the coverage rule asks about (§4.6).
+    return (slot == wem::kInvalidIndex || slot < model.materialSlots.size()) &&
            wem::SlotCoversSection(model, section, slot, missing);
 }
 

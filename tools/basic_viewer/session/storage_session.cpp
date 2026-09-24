@@ -119,13 +119,17 @@ void StorageSession::ApplyProfile(ProductId game, bool force) {
 // truth for the session.
 void StorageSession::FollowModelGame(const std::filesystem::path& path, wem::ProfileId wemProfile) {
     const ModelFormat* format = FindModelFormat(path);
-    if (!format)
+    // A model authored in the editor (File ▸ New) has no file to belong to, and
+    // its profile is the whole of what it is: the same answer an interchange
+    // file gives, arrived at without one.
+    if (!format && !(path.empty() && wemProfile != wem::ProfileId::Count))
         return;
     // One `.wem` opens as any profile it carries, and the profile decides which
     // game's storage its textures resolve against. A glTF import derives into
     // Reforged, so its answer is Warcraft III.
-    const ProductId game =
-        IsInterchangeKind(format->kind) ? io::ProductForWemProfile(wemProfile) : format->game;
+    const ProductId game = (!format || IsInterchangeKind(format->kind))
+                               ? io::ProductForWemProfile(wemProfile)
+                               : format->game;
     if (game == ProductId::Neutral)
         return;
 

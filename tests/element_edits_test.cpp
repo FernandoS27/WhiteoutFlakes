@@ -19,6 +19,7 @@
 #include <whiteout/models/wem/geometry/attributes.h>
 #include <whiteout/models/wem/geometry/modelling.h>
 #include <whiteout/models/wem/reflect_bytes.h>
+#include <whiteout/models/wem/validate.h>
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -1270,4 +1271,127 @@ TEST_CASE("The live spans carry the tangents the export writes on the HD footman
         differ += spans.uvs[v] == geoset.textureCoordinateSets[0][v] ? 0 : 1;
     }
     CHECK(differ == 0);
+}
+
+// ---- The Mesh level's own pointer (EDIT_MODE_MODELLING_UX_DESIGN.md §7.5) ----
+//
+// Up there the selection is MESHES, not elements, and the two things the
+// pointer does act on whole ones: the gizmo moves every vertex, and Duplicate
+// copies the mesh. Every other command at that level is the panel's.
+
+TEST_CASE("the Mesh level moves whole meshes, and undoes to the byte", "[elements][edits][meshlevel]") {
+    Bench bench;
+    const wem::Mesh before = bench.Mesh(0);
+    const wem::Mesh untouched = bench.Mesh(1);
+    // No element is selected anywhere: the Mesh level's selection is its own.
+    bench.session.MeshPicks().SetAll({0});
+
+    const edit::SelectionFrame frame = edit::FrameOfSelection(bench.Scope(), MeshLevel::Mesh, false);
+    REQUIRE(frame.any);
+
+    edit::MoveDrag drag;
+    REQUIRE_FALSE(
+        edit::BeginMove(bench.Scope(), MeshLevel::Mesh, drag, wem::kInvalidIndex, wem::kInvalidIndex).Refused());
+    // The first edit writes the view, as it does at any level: welded, modelled
+    // and in the view's numbering. What the move did is measured from there.
+    const wem::Mesh started = bench.Mesh(0);
+    REQUIRE(drag.parts.size() == 1);
+    CHECK(drag.parts.front().vertices.size() == started.vertexCount()); // every one of them
+    edit::MoveTo(bench.session, drag, Matrix44f::translation({0, 0, 4}), std::nullopt, true);
+    REQUIRE_FALSE(edit::EndMove(bench.Scope(), drag, false).Refused());
+    bench.Refresh();
+    REQUIRE(bench.session.JournalSize() == 1);
+    // EVERY vertex went, and only that mesh's.
+    const wem::Mesh& moved = bench.Mesh(0);
+    REQUIRE(moved.vertexCount() == started.vertexCount());
+    for (u32 v = 0; v < moved.vertexCount(); ++v)
+        CHECK(PositionOf(moved, v) == PositionOf(started, v) + Vector3f{0, 0, 4});
+    CHECK(Same(bench.Mesh(1), untouched));
+
+    REQUIRE(bench.session.Undo());
+    bench.Refresh();
+    CHECK(Same(bench.Mesh(0), before));
+}
+
+TEST_CASE("the Mesh level moves only the meshes selected THERE", "[elements][edits][meshlevel]") {
+    Bench bench;
+    const wem::Mesh was = bench.Mesh(0);
+    // An element selection left over from a level does not decide this: the
+    // mesh selection does, and it names the other mesh.
+    bench.SelectPoints(0, {{0, 0}, {1, 0}});
+    bench.session.MeshPicks().SetAll({1});
+    REQUIRE_FALSE(bench.Move(MeshLevel::Mesh, {1, 0, 0}).Refused());
+    CHECK(Same(bench.Mesh(0), was));
+
+    // And with nothing selected up there, there is nothing to move.
+    bench.session.MeshPicks().Clear();
+    edit::MoveDrag drag;
+    CHECK(edit::BeginMove(bench.Scope(), MeshLevel::Mesh, drag, wem::kInvalidIndex, wem::kInvalidIndex)
+              .Refused());
+    CHECK_FALSE(edit::FrameOfSelection(bench.Scope(), MeshLevel::Mesh, false).any);
+}
+
+TEST_CASE("Duplicate at the Mesh level copies the mesh whole", "[elements][edits][meshlevel]") {
+    Bench bench;
+    const u32 count = static_cast<u32>(bench.session.Document().models[0].meshes.size());
+    const wem::Mesh source = bench.Mesh(0);
+    bench.session.MeshPicks().SetAll({0});
+
+    REQUIRE_FALSE(edit::RunDuplicate(bench.Scope(), MeshLevel::Mesh).Refused());
+    bench.Refresh();
+    REQUIRE(bench.session.Document().models[0].meshes.size() == count + 1);
+    // A copy is a copy, down to its material and its skin.
+    CHECK(Same(bench.Mesh(count), source));
+    CHECK(Same(bench.Mesh(0), source));
+    // And what is selected is what was just made, not what it was made from.
+    CHECK(bench.session.MeshPicks().Items() == std::vector<u32>{count});
+
+    REQUIRE(bench.session.Undo());
+    bench.Refresh();
+    CHECK(bench.session.Document().models[0].meshes.size() == count);
+
+    // With nothing selected there is nothing to copy.
+    bench.session.MeshPicks().Clear();
+    CHECK(edit::RunDuplicate(bench.Scope(), MeshLevel::Mesh).Refused());
+}
+
+TEST_CASE("a new mesh wears no material and binds to a bone", "[elements][edits][meshlevel]") {
+    Bench bench;
+    wem::Model& model = bench.session.Document().models[0];
+    const u32 count = static_cast<u32>(model.meshes.size());
+    // The first bone of the fixture, which is the one the Skin workspace opens
+    // on and the one a new mesh is bound to.
+    u32 root = wem::kInvalidIndex;
+    for (u32 n = 0; n < model.nodes.nodes.size() && root == wem::kInvalidIndex; ++n)
+        if (model.nodes.nodes[n].kind == wem::NodeKind::Bone)
+            root = n;
+    REQUIRE(root != wem::kInvalidIndex);
+
+    wem::geom::PrimitiveParams params;
+    params.size = {2.0f, 2.0f, 2.0f};
+    REQUIRE_FALSE(
+        edit::RunPrimitive(bench.Scope(), edit::PrimitiveKind::Box, params, Vector3f{0, 0, 0}).Refused());
+    bench.Refresh();
+    REQUIRE(model.meshes.size() == count + 1);
+    const wem::Mesh& made = model.meshes[count];
+
+    // No material: `kInvalidIndex`, which is a state and not a hole, and which
+    // `toMdx` draws as a blank SD material.
+    REQUIRE(made.sections.size() == 1);
+    CHECK(made.sections.front().materialSlot == wem::kInvalidIndex);
+    CHECK_FALSE(wem::Validate(bench.session.Document(), wem::ValidateLevel::Profile).hasErrors());
+
+    // And every vertex names a bone: a geoset bound to nothing has no palette
+    // to write and would stand still while the model moved.
+    REQUIRE(made.vertexCount() != 0);
+    for (u32 v = 0; v < made.vertexCount(); ++v) {
+        const std::span<const geom::Influence> on = made.skin.forVertex(v);
+        REQUIRE(on.size() == 1);
+        CHECK(on.front().bone == root);
+        CHECK(on.front().weight == 1.0f);
+    }
+
+    REQUIRE(bench.session.Undo());
+    bench.Refresh();
+    CHECK(model.meshes.size() == count);
 }

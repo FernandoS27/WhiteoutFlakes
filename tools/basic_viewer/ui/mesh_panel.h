@@ -43,11 +43,18 @@ public:
     /// Why Merge is refused for the selection now; asked by the ribbon's
     /// button. Worked out once per selection change or commit, not per frame.
     const edit::MergeCheck& CheckMerge();
+    /// Del and the ribbon's Delete: the question first, always (§7.5). Nothing
+    /// else in this workspace takes geometry away, so nothing else has asked.
+    void RequestDelete();
 
     /// The `--ui-shot` harness has no pointer.
     void SelectForShot(const std::vector<u32>& meshes);
     void OpenMergeForShot() {
         mergeRequested_ = true;
+    }
+    /// The Delete question, for the shot that has no Del key to press.
+    void OpenDeleteForShot() {
+        deleteRequested_ = true;
     }
     /// The Create tab, for the shot that has no pointer to click it with.
     void OpenCreateForShot() {
@@ -83,6 +90,7 @@ private:
     /// level, Shading and Statistics, each filled by its phase.
     void BuildLevelForm(edit::EditSession& session);
     void BuildMergePopup(edit::EditSession& session);
+    void BuildDeletePopup(edit::EditSession& session);
 
     /// One gesture of a live field: capture the selection's fields on the
     /// first change, write every change, journal it once when nothing is
@@ -118,6 +126,7 @@ private:
     u32 mergeRevision_ = ~0u;
     const edit::EditSession* mergeSession_ = nullptr;
     bool mergeRequested_ = false;
+    bool deleteRequested_ = false;
     std::vector<edit::MergeDifference> differences_;
 
     // Statistics' written vertex count, which runs the export's own path.

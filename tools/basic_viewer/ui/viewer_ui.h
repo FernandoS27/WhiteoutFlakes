@@ -18,6 +18,7 @@
 #include "ui/material_panel.h"
 #include "ui/menu_bar.h"
 #include "ui/mesh_overlay.h"
+#include "ui/new_model_dialog.h"
 #include "ui/skin_overlay.h"
 #include "ui/mesh_panel.h"
 #include "ui/pose_strip.h"
@@ -156,6 +157,9 @@ private:
     /// scrubber both need the viewport reachable while it is open.
     ExportWindow exportWindow_;
     OpenDialog openDialog_;
+    /// File ▸ New: which profile a model authored here is authored in, and the
+    /// tab it opens (EDIT_MODE_DESIGN.md §1.3).
+    NewModelDialog newModelDialog_;
     ExportDialogs exportDialogs_;
     SettingsWindow settings_;
     AnimationWindow animationWindow_;

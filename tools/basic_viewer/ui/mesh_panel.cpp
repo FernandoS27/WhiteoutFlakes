@@ -52,6 +52,11 @@ void Tip(const char* key) {
 }
 
 std::string SlotLabel(const wem::Model& model, u32 slot) {
+    // No material at all (§6.1): a mesh may wear none, and does until one is
+    // chosen for it. It draws plain white, and the word says so rather than a
+    // number naming nothing.
+    if (slot == wem::kInvalidIndex)
+        return T("edit.mesh.material.none");
     char buffer[160];
     std::snprintf(buffer, sizeof(buffer), "[%u] %s", slot,
                   slot < model.materialSlots.size() ? model.materialSlots[slot].c_str() : "?");
@@ -59,7 +64,7 @@ std::string SlotLabel(const wem::Model& model, u32 slot) {
 }
 
 u32 SlotOf(const wem::Mesh& mesh) {
-    return mesh.sections.empty() ? 0u : mesh.sections.front().materialSlot;
+    return mesh.sections.empty() ? wem::kInvalidIndex : mesh.sections.front().materialSlot;
 }
 
 u32 Triangles(const wem::Mesh& mesh) {
@@ -118,6 +123,7 @@ void MeshPanel::Build() {
         if (gestureOpen_ && session)
             EndGesture(*session);
         mergeRequested_ = false;
+        deleteRequested_ = false;
         nameRefused_ = false;
         return;
     }
@@ -149,6 +155,7 @@ void MeshPanel::Build() {
     }
     ImGui::End();
     BuildMergePopup(*session);
+    BuildDeletePopup(*session);
 }
 
 void MeshPanel::BuildOverviewTab(edit::EditSession& session) {
@@ -475,10 +482,20 @@ void MeshPanel::BuildMaterialSection(edit::EditSession& session) {
             sections.push_back({m, s});
     }
     const std::string preview = slots.size() == 1 ? SlotLabel(model, *slots.begin()) : kMixed;
+    // `picked` alone cannot say "nothing was clicked" any more: no material IS
+    // a value now, and it is spelt `kInvalidIndex`.
+    bool chose = false;
     u32 picked = wem::kInvalidIndex;
     ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - ImGui::GetFrameHeight() -
                             ImGui::GetStyle().ItemSpacing.x);
     if (ImGui::BeginCombo("##material", preview.c_str())) {
+        // First, above every slot: none. A mesh made here starts with none, so
+        // the state has to be reachable again once one has been chosen.
+        if (ImGui::Selectable(SlotLabel(model, wem::kInvalidIndex).c_str(),
+                              slots.size() == 1 && *slots.begin() == wem::kInvalidIndex)) {
+            picked = wem::kInvalidIndex;
+            chose = true;
+        }
         for (u32 slot = 0; slot < model.materialSlots.size(); ++slot) {
             // Disabled where a selected section's profiles do not bind it
             // (§6.1, the coverage rule); the pick is refused whole anyway.
@@ -487,19 +504,25 @@ void MeshPanel::BuildMaterialSection(edit::EditSession& session) {
                 usable = usable &&
                          edit::SectionCanUse(model, model.meshes[ref.mesh].sections[ref.section], slot);
             ImGui::BeginDisabled(!usable);
-            if (ImGui::Selectable(SlotLabel(model, slot).c_str(), slots.size() == 1 && *slots.begin() == slot))
+            if (ImGui::Selectable(SlotLabel(model, slot).c_str(), slots.size() == 1 && *slots.begin() == slot)) {
                 picked = slot;
+                chose = true;
+            }
             ImGui::EndDisabled();
         }
         ImGui::EndCombo();
     }
     ImGui::SameLine();
-    if (ImGui::ArrowButton("##gotomaterial", ImGuiDir_Right) && slots.size() == 1) {
+    // Nothing to go to when the selection wears no material.
+    const bool goable = slots.size() == 1 && *slots.begin() != wem::kInvalidIndex;
+    ImGui::BeginDisabled(!goable);
+    if (ImGui::ArrowButton("##gotomaterial", ImGuiDir_Right) && goable) {
         session.MaterialPicks().slot = *slots.begin();
         app.Edit().SetWorkspace(Workspace::Materials);
     }
+    ImGui::EndDisabled();
     Tip("edit.mesh.material.goto");
-    if (picked != wem::kInvalidIndex) {
+    if (chose) {
         if (gestureOpen_)
             EndGesture(session);
         session.Commit(edit::SetSectionMaterials(session.Document(), session.ModelIndex(), sections, picked));
@@ -1171,6 +1194,63 @@ void MeshPanel::BuildMergePopup(edit::EditSession& session) {
         ImGui::CloseCurrentPopup();
         differences_.clear();
     }
+    ImGui::EndPopup();
+}
+
+// ---- Delete (§7.5) -------------------------------------------------------------
+
+void MeshPanel::RequestDelete() {
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    if (!session || session->Level() != edit::MeshLevel::Mesh || session->MeshPicks().Empty())
+        return;
+    deleteRequested_ = true;
+}
+
+void MeshPanel::BuildDeletePopup(edit::EditSession& session) {
+    const wem::Model& model = session.Document().models[session.ModelIndex()];
+    if (deleteRequested_) {
+        deleteRequested_ = false;
+        ImGui::OpenPopup("##meshdeletepopup");
+    }
+    if (!ImGui::BeginPopupModal("##meshdeletepopup", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+        return;
+    const std::vector<u32> going = session.MeshPicks().Items();
+    char line[320];
+    // The question names what goes, by name where there is one: a mesh is asked
+    // about before it is deleted, because nothing else in this workspace takes
+    // geometry away and an accidental Del is a model with a hole in it.
+    if (going.size() == 1 && going.front() < model.meshes.size()) {
+        const wem::Mesh& one = model.meshes[going.front()];
+        std::snprintf(line, sizeof(line), T("edit.mesh.delete.one"),
+                      one.name.empty() ? T("edit.mesh.delete.unnamed") : one.name.c_str(),
+                      static_cast<int>(going.front()));
+    } else {
+        std::snprintf(line, sizeof(line), T("edit.mesh.delete.many"), static_cast<int>(going.size()));
+    }
+    ImGui::TextUnformatted(line);
+    // And what goes WITH them, where anything does: an animation that keys a
+    // mesh loses those keys, and nothing puts them back but the undo.
+    i32 keyed = 0;
+    for (const u32 m : going)
+        keyed += edit::AnimationsKeyingMesh(session.Document(), session.ModelIndex(), m);
+    if (keyed != 0) {
+        std::snprintf(line, sizeof(line), T("edit.mesh.delete.keyed"), keyed);
+        ImGui::Indent();
+        ImGui::TextUnformatted(line);
+        ImGui::Unindent();
+    }
+    if (going.size() == model.meshes.size())
+        ImGui::TextWrapped("%s", T("edit.mesh.delete.all"));
+    ImGui::Separator();
+    if (ImGui::Button(T("edit.mesh.delete.confirm"), ImVec2(ui::kDialogButtonWidth, 0.0f))) {
+        ImGui::CloseCurrentPopup();
+        if (gestureOpen_)
+            EndGesture(session);
+        session.DeleteSelectedMeshes();
+    }
+    ImGui::SameLine();
+    if (ImGui::Button(T("app.cancel"), ImVec2(ui::kDialogCancelWidth, 0.0f)))
+        ImGui::CloseCurrentPopup();
     ImGui::EndPopup();
 }
 

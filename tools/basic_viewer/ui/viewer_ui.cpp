@@ -50,6 +50,7 @@ ViewerUI::ViewerUI(ViewerApp& app)
     : ctx_{app},
       exportWindow_(app),
       openDialog_(ctx_),
+      newModelDialog_(ctx_),
       exportDialogs_(ctx_),
       settings_(ctx_),
       animationWindow_(ctx_),
@@ -114,6 +115,14 @@ void ViewerUI::BuildFrame() {
     nodeList_.Build();
     exportDialogs_.Build();
     openDialog_.Build();
+    // Raised by File ▸ New, by the ribbon and by Ctrl+N, consumed here: the
+    // prompt makes a TAB, which neither a menu nor a ribbon group can do from
+    // inside its own popup.
+    if (ctx_.newModelRequested) {
+        ctx_.newModelRequested = false;
+        newModelDialog_.Open();
+    }
+    newModelDialog_.Build();
     exportWindow_.Build();
     app.Explorer().BuildWindow();
     tools::LogConsole::Instance().DrawUi(&menuBar_.ShowLogConsole());
@@ -139,11 +148,13 @@ void ViewerUI::BuildFrame() {
     // After the node overlay, which clears the scene overlay whatever the
     // workspace: the mesh overlay writes renderer marks, not scene lines.
     // Its one argument is what the element overlay was holding when this frame
-    // began: a shape mid-placement takes the button, wherever the level is.
-    meshOverlay_.Build(elementOverlay_.Placing());
+    // began: a shape mid-placement or a gizmo handle takes the button, wherever
+    // the level is.
+    meshOverlay_.Build(elementOverlay_.Grabbed());
     // And after it: at an element level the mesh overlay stands down and this
     // one takes the view, writing element states and the cage. At the Mesh
-    // level this one runs only Create, which is placed by hand up there too.
+    // level this one runs Create, which is placed by hand up there too, and the
+    // transform gizmo, which moves whole meshes.
     elementOverlay_.Build();
     // Last in the Mesh workspace's right-button queue, for the node wheel's
     // reason: it reads the element overlay's own claims on the button -- an open
@@ -241,7 +252,9 @@ bool ViewerUI::HandleMeshToolKeys(edit::EditSession& session, const ImGuiIO& io)
         {ImGuiKey_P, false, kPolygon, &ElementOverlay::DetachToNewMesh},
         // Blender's letter under Shift, because the bare key is a gizmo's.
         {ImGuiKey_E, true, static_cast<u8>(kPolygon | kBorder), &ElementOverlay::Extrude},
-        {ImGuiKey_D, true, kPolygon, &ElementOverlay::Duplicate},
+        // At the Mesh level the same key duplicates the selected MESHES (§7.5):
+        // one letter, one command, whatever the level is about.
+        {ImGuiKey_D, true, static_cast<u8>(kMesh | kPolygon), &ElementOverlay::Duplicate},
         {ImGuiKey_M, true, static_cast<u8>(kVertex | kBorder), &ElementOverlay::ArmTargetWeld},
         // Blender's under Alt, which orbits here.
         {ImGuiKey_N, true, kPolygon, &ElementOverlay::Flip},
@@ -263,10 +276,19 @@ bool ViewerUI::HandleMeshToolKeys(edit::EditSession& session, const ImGuiIO& io)
 }
 
 void ViewerUI::HandleShortcuts() {
+    const ImGuiIO& io = ImGui::GetIO();
+    // New, before the guard below: it is the one command here that needs no
+    // document, and a viewer with nothing open is exactly where it is reached
+    // for. Never while a modal is asking something, as Save is not.
+    if (io.KeyCtrl && !io.KeyShift && !io.WantTextInput &&
+        ImGui::IsKeyPressed(ImGuiKey_N, false) &&
+        !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel)) {
+        ctx_.newModelRequested = true;
+        return;
+    }
     edit::EditSession* session = ctx_.app.Edit().Session();
     if (!session)
         return;
-    const ImGuiIO& io = ImGui::GetIO();
     const DocumentState& state = ctx_.app.Documents().ActiveState();
     // Held, not pressed, and before every guard below: a text field taking the
     // keyboard or a drag starting mid-hold would swallow the RELEASE, and a
@@ -300,6 +322,9 @@ void ViewerUI::HandleShortcuts() {
         else if (editing && state.workspace == Workspace::Mesh &&
                  session->Level() == edit::MeshLevel::Polygon)
             elementOverlay_.Delete(); // the selected polygons, leaving a hole (§3.7)
+        else if (editing && state.workspace == Workspace::Mesh &&
+                 session->Level() == edit::MeshLevel::Mesh)
+            meshPanel_.RequestDelete(); // the selected MESHES, after the question (§7.5)
         return;
     }
     if (curves && !io.KeyShift) {
@@ -474,13 +499,28 @@ void ViewerUI::HandleShortcuts() {
         elementOverlay_.ApplyAndRepeat();
         return;
     }
-    // A shape being stepped out at the Mesh level: Esc puts it down, as it does
-    // at every other level (UX §7.6). Before the Topology block below, because
-    // a shape in flight is what the key is nearest to.
-    if (meshes && session->Level() == edit::MeshLevel::Mesh && !io.KeyCtrl && !io.KeyShift &&
-        elementOverlay_.Placing() && ImGui::IsKeyPressed(ImGuiKey_Escape, false) &&
-        elementOverlay_.Escape())
-        return;
+    // The Mesh level's own pointer keys (UX §7.5, §7.6): W, E and R pick the
+    // gizmo, which moves whole meshes up here, and Esc puts down a shape being
+    // stepped out or cancels a move. Before the Topology block below, because
+    // what is in the hand is what the key is nearest to.
+    if (meshes && session->Level() == edit::MeshLevel::Mesh && !io.KeyCtrl && !io.KeyShift) {
+        edit::TransformOptions& gizmo = session->Gizmo();
+        if (ImGui::IsKeyPressed(ImGuiKey_W, false)) {
+            gizmo.tool = edit::TransformTool::Move;
+            return;
+        }
+        if (ImGui::IsKeyPressed(ImGuiKey_E, false)) {
+            gizmo.tool = edit::TransformTool::Rotate;
+            return;
+        }
+        if (ImGui::IsKeyPressed(ImGuiKey_R, false)) {
+            gizmo.tool = edit::TransformTool::Scale;
+            return;
+        }
+        if (elementOverlay_.Grabbed() && ImGui::IsKeyPressed(ImGuiKey_Escape, false) &&
+            elementOverlay_.Escape())
+            return;
+    }
     // The Mesh level's Topology section opens a preview too (§5.5): Enter and
     // Esc are its Apply and Cancel there as well.
     if (meshes && session->Level() == edit::MeshLevel::Mesh && session->HasLive() && !io.KeyCtrl && !io.KeyShift) {
@@ -948,6 +988,33 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
         ribbon_.HoldPopupOpen("##file");
         return true;
     }
+    // File ▸ New: the prompt, and what answering it leaves — a model that came
+    // from nothing, already in Edit Mode, on its own tab (§1.3). The second one
+    // is the whole claim: no file was opened and the editor is up.
+    if (panel == "new-model") {
+        newModelDialog_.Open();
+        return true;
+    }
+    if (panel == "edit-new" || panel == "edit-new-generic" || panel == "edit-new-mesh") {
+        // Generic is the answer with a step the other two do not have: no
+        // converter serves it, so the tab is SPAWNED through a derive into
+        // Reforged (`StageWemDocument`) as well as drawn through one.
+        if (!newModelDialog_.CreateForShot(panel == "edit-new-generic" ? wem::ProfileId::Generic
+                                                                      : wem::ProfileId::Wc3Classic))
+            return false;
+        if (panel != "edit-new-mesh")
+            return true;
+        // And the first thing anyone does with one: make geometry in it. The
+        // mesh binds to the root bone New put there, and wears no material —
+        // which is why an empty model needs a bone and needs no slot (§1.3).
+        app.Edit().SetWorkspace(Workspace::Mesh);
+        edit::EditSession* session = app.Edit().Session();
+        if (!session)
+            return false;
+        session->SetLevel(edit::MeshLevel::Mesh);
+        elementOverlay_.CreateNowForShot(edit::PrimitiveKind::Box);
+        return true;
+    }
     // The same popup over an editor session, which is where the file commands
     // differ: Save appears, Save As writes the buffer as `.wem`, and Export ▸
     // MDX asks which generation.
@@ -1343,7 +1410,8 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
         panel == "edit-mesh-planar" || panel == "edit-mesh-dissolve" ||
         panel == "edit-mesh-bridge" || panel == "edit-mesh-shell" ||
         panel == "edit-mesh-create-place" || panel == "edit-mesh-create-base" ||
-        panel == "edit-mesh-create-mesh" ||
+        panel == "edit-mesh-create-mesh" || panel == "edit-mesh-created" ||
+        panel == "edit-mesh-gizmo" || panel == "edit-mesh-delete" ||
         panel == "edit-mesh-step-pick" ||
         panel == "edit-mesh-hold" ||
         panel == "edit-mesh-step-aim" ||
@@ -1837,6 +1905,32 @@ bool ViewerUI::OpenMeshForShot(std::string_view panel) {
         elementOverlay_.BridgeFacesForShot();
         return true;
     }
+    if (panel == "edit-mesh-gizmo") {
+        // The Mesh level's own gizmo, standing on the selected mesh: it moves
+        // every vertex of it, which is what that level is about (UX §7.5).
+        session->SetLevel(edit::MeshLevel::Mesh);
+        picks.Clear();
+        picks.Set(drawn.front());
+        session->Gizmo().tool = edit::TransformTool::Move;
+        return true;
+    }
+    if (panel == "edit-mesh-delete") {
+        // And the question Delete asks before it takes one away (§7.5).
+        session->SetLevel(edit::MeshLevel::Mesh);
+        meshPanel_.SelectForShot({drawn.front()});
+        meshPanel_.OpenDeleteForShot();
+        return true;
+    }
+    if (panel == "edit-mesh-created") {
+        // The mesh a Create MAKES: a box of its own, wearing no material, which
+        // is what a new mesh wears until one is chosen for it (§6.1). The
+        // selection and the rebuild are `EditAfterSettleForShot`'s, because the
+        // mesh does not exist until the overlay has run.
+        session->SetLevel(edit::MeshLevel::Mesh);
+        picks.Clear();
+        elementOverlay_.CreateNowForShot(edit::PrimitiveKind::Box);
+        return true;
+    }
     if (panel == "edit-mesh-create-mesh") {
         // The same steps at the MESH level, which is where a new mesh is most
         // often made and where Create was a press for a round too long: the
@@ -2033,6 +2127,23 @@ bool ViewerUI::OpenMeshForShot(std::string_view panel) {
 bool ViewerUI::EditAfterSettleForShot(std::string_view panel) {
     if (panel.rfind("edit-skin", 0) == 0)
         return EditSkinAfterSettleForShot(panel);
+    // The mesh Create made during the settle: selected, so the form under the
+    // list shows its material -- none -- and the actor rebuilt, because the
+    // shot ticks dt = 0 and the auto-rebuild's timer never reaches its delay.
+    // `edit-new-mesh` is the same half, over a model that came from New rather
+    // than from a file: the mesh has to be there and the rebuild has to draw it.
+    if (panel == "edit-mesh-created" || panel == "edit-new-mesh") {
+        ViewerApp& app = ctx_.app;
+        edit::EditSession* session = app.Edit().Session();
+        if (!session)
+            return false;
+        const wem::Model& model = session->Document().models[session->ModelIndex()];
+        if (model.meshes.empty())
+            return false;
+        meshPanel_.SelectForShot({static_cast<u32>(model.meshes.size() - 1)});
+        app.Service().SetActiveScene(app.Documents().ActiveScene());
+        return app.Edit().Apply();
+    }
     return false;
 }
 

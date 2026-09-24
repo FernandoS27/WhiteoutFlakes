@@ -32,11 +32,12 @@ class MeshOverlay {
 public:
     explicit MeshOverlay(UiContext& ctx);
 
-    /// @p placing: the element overlay is stepping a shape out in the view
-    /// (UX §7.6). This one then keeps its ghosts and lets the button alone --
-    /// a mesh picked from under a shape being placed is a selection nobody
-    /// asked for.
-    void Build(bool placing);
+    /// @p grabbed: the element overlay has the button at this level -- a shape
+    /// being stepped out, or the transform gizmo under the pointer (UX §7.5,
+    /// §7.6). This one then keeps its ghosts and its marks and lets the button
+    /// alone: a mesh picked from under a shape being placed, or from under a
+    /// gizmo handle, is a selection nobody asked for.
+    void Build(bool grabbed);
 
     /// §3.5: the left button is the workspace's while the pointer is over the
     /// view and not taken by a panel or Alt.

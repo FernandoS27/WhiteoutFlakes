@@ -39,8 +39,19 @@ std::vector<u32> SortedUnique(std::vector<u32> list) {
 /// takes and a weld merges.
 std::vector<u32> VerticesOf(const ElementScope& scope, u32 mesh, MeshLevel level) {
     const PreparedMesh* view = scope.views.Of(mesh);
+    if (!view)
+        return {};
+    // The Mesh level selects MESHES, so its "elements" are every vertex of one:
+    // a gizmo up there moves the whole thing (§7.5).
+    if (level == MeshLevel::Mesh) {
+        const u32 count = view->View(ModelOf(scope.session), mesh).vertexCount();
+        std::vector<u32> all(count);
+        for (u32 v = 0; v < count; ++v)
+            all[v] = v;
+        return all;
+    }
     const ElementSelection* picks = scope.session.ElementPicks().Find(mesh);
-    if (!view || !picks)
+    if (!picks)
         return {};
     if (level == MeshLevel::Vertex)
         return picks->vertices.Items();
@@ -48,6 +59,20 @@ std::vector<u32> VerticesOf(const ElementScope& scope, u32 mesh, MeshLevel level
     ConvertElementSelection(copy, level, MeshLevel::Vertex, false, view->View(ModelOf(scope.session), mesh),
                             view->points);
     return copy.vertices.Items();
+}
+
+/// The meshes a MOVE acts on: at an element level the ones with a selection at
+/// it, and at the Mesh level the selected meshes themselves (§7.5). Only this
+/// and `VerticesOf` know that the Mesh level has a selection at all; every
+/// other command up there is the panel's or the Mesh overlay's.
+std::vector<u32> MovedMeshes(const ElementScope& scope, MeshLevel level) {
+    if (level != MeshLevel::Mesh)
+        return SelectedMeshes(scope, level);
+    std::vector<u32> meshes;
+    for (const u32 m : scope.session.MeshPicks().Items())
+        if (m < scope.offered.size() && scope.offered[m] != 0 && scope.views.Of(m) != nullptr)
+            meshes.push_back(m);
+    return meshes;
 }
 
 /// Every live face touching @p vertices.
@@ -244,7 +269,7 @@ SelectionFrame FrameOfSelection(const ElementScope& scope, MeshLevel level, bool
     Vector3f longest{0, 0, 0};
     f32 longestLength = 0.0f;
     u32 points = 0;
-    for (const u32 m : SelectedMeshes(scope, level)) {
+    for (const u32 m : MovedMeshes(scope, level)) {
         const PreparedMesh& view = *scope.views.Of(m);
         const wem::Mesh& mesh = view.View(ModelOf(scope.session), m);
         const std::vector<u32> vertices = VerticesOf(scope, m, level);
@@ -318,7 +343,7 @@ ToolRefusal BeginMove(const ElementScope& scope, MeshLevel level, MoveDrag& drag
     EditSession& session = scope.session;
     session.Settle();
     drag = {};
-    const std::vector<u32> meshes = SelectedMeshes(scope, level);
+    const std::vector<u32> meshes = MovedMeshes(scope, level);
     if (meshes.empty())
         return {.model = wem::geom::ModelRefusal::EmptySelection};
     // The points, in each view's numbering, read before anything is written:
@@ -1247,6 +1272,38 @@ ToolRefusal RunDetach(const ElementScope& scope, MeshLevel level, DetachTo to) {
 }
 
 ToolRefusal RunDuplicate(const ElementScope& scope, MeshLevel level) {
+    // At the Mesh level the thing duplicated is the MESH: each selected one
+    // copied whole, appended, and selected in its place -- the same command
+    // one level up, acting on what that level is about (§7.5).
+    if (level == MeshLevel::Mesh) {
+        EditSession& session = scope.session;
+        session.Settle();
+        const std::vector<u32> picked = session.MeshPicks().Items();
+        if (picked.empty())
+            return {.model = wem::geom::ModelRefusal::EmptySelection};
+        wem::Model& model = ModelOf(session);
+        for (const u32 m : picked)
+            if (m >= model.meshes.size())
+                return {.model = wem::geom::ModelRefusal::EmptySelection};
+        MeshGeometryEdit edit;
+        edit.level = level;
+        edit.selectionBefore = session.ElementPicks();
+        std::vector<u32> made;
+        for (const u32 m : picked) {
+            // A copy is a copy: its material, its skin and its name go with it,
+            // because what was duplicated is what should come back.
+            wem::Mesh copy = model.meshes[m];
+            made.push_back(static_cast<u32>(model.meshes.size()));
+            AppendMesh(session, edit, std::move(copy));
+        }
+        edit.selectionAfter = edit.selectionBefore;
+        if (!session.Commit(EditStep(std::move(edit))))
+            return {.model = wem::geom::ModelRefusal::EmptySelection};
+        // The copies, not the originals: the next thing done is done to what
+        // was just made, as it is everywhere else this workspace duplicates.
+        session.MeshPicks().SetAll(made);
+        return {};
+    }
     if (level != MeshLevel::Polygon)
         return {.model = wem::geom::ModelRefusal::EmptySelection};
     return PressOverSelection(scope, level, true, [&](wem::Mesh& mesh, const geom::ElementSet& set) {
@@ -1522,15 +1579,33 @@ ToolRefusal RunPrimitive(const ElementScope& scope, PrimitiveKind kind,
         session.Commit(EditStep(std::move(shell)));
         return {};
     }
-    // A new mesh wears the selected mesh's material, or the model's first.
-    const wem::Model& model = ModelOf(session);
-    if (!model.meshes.empty()) {
-        const std::vector<u32> picked = session.MeshPicks().Items();
-        const wem::Mesh& like = model.meshes[picked.empty() ? 0 : std::min<u32>(picked.front(),
-                                                                                static_cast<u32>(model.meshes.size() - 1))];
-        // A mesh wears its material through its section (§3.16).
-        if (!like.sections.empty())
-            made.sections = {like.sections.front()};
+    // A new mesh wears NO MATERIAL, and says so (`kInvalidIndex`): it is drawn
+    // plain white until one is chosen for it in the Material section. It used
+    // to inherit the selected mesh's, which meant a box came out wearing a
+    // face's texture stretched over it -- a material nobody asked for, and one
+    // that reads as a choice already made.
+    if (!made.sections.empty())
+        made.sections.front().materialSlot = wem::kInvalidIndex;
+    // It is bound to something, though: a geoset whose vertices name no bone is
+    // one the file has no palette to write and the game has nothing to draw it
+    // with -- the shell path says the same about a shell that would "sit still
+    // while the model moved". The model's first BONE, which is the one the Skin
+    // workspace opens on and where this is changed.
+    {
+        const wem::Model& model = ModelOf(session);
+        bool found = false;
+        u32 bone = 0;
+        for (u32 n = 0; n < model.nodes.nodes.size() && !found; ++n)
+            if (model.nodes.nodes[n].kind == wem::NodeKind::Bone) {
+                bone = n;
+                found = true;
+            }
+        if (found) {
+            const geom::Influence one{bone, 1.0f};
+            made.skin.reset(made.vertexCount());
+            for (u32 v = 0; v < made.vertexCount(); ++v)
+                made.skin.assignVertex(v, std::span<const geom::Influence>(&one, 1));
+        }
     }
     MeshGeometryEdit edit;
     edit.level = session.Level();

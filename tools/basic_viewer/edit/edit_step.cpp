@@ -68,6 +68,7 @@ bool RenumbersNodes(const EditStep& edit) {
                           [](const ExtentEdit&) { return false; },
                           [](const MeshPropsEdit&) { return false; },
                           [](const MeshMergeEdit&) { return false; },
+                          [](const MeshRemoveEdit&) { return false; },
                           [](const SkinEdit&) { return false; },
                           [](const SkinSetupEdit&) { return false; },
                           [](const NewPartEdit&) { return false; },
@@ -106,6 +107,7 @@ bool RenumbersMaterials(const EditStep& edit) {
                           [](const ExtentEdit&) { return false; },
                           [](const MeshPropsEdit&) { return false; },
                           [](const MeshMergeEdit&) { return false; },
+                          [](const MeshRemoveEdit&) { return false; },
                           [](const SkinEdit&) { return false; },
                           [](const SkinSetupEdit&) { return false; },
                           [](const NewPartEdit&) { return false; },
@@ -144,6 +146,7 @@ bool RenumbersClips(const EditStep& edit) {
                           [](const ExtentEdit&) { return false; },
                           [](const MeshPropsEdit&) { return false; },
                           [](const MeshMergeEdit&) { return false; },
+                          [](const MeshRemoveEdit&) { return false; },
                           [](const SkinEdit&) { return false; },
                           [](const SkinSetupEdit&) { return false; },
                           [](const NewPartEdit&) { return false; },
@@ -179,6 +182,7 @@ bool RenumbersMeshes(const EditStep& edit) {
                           [](const ExtentEdit&) { return false; },
                           [](const MeshPropsEdit&) { return false; },
                           [](const MeshMergeEdit&) { return true; },
+                          [](const MeshRemoveEdit&) { return true; },
                           [](const SkinEdit&) { return false; },
                           [](const SkinSetupEdit&) { return false; },
                           [](const NewPartEdit&) { return false; },
@@ -218,6 +222,7 @@ std::vector<u32> SkinMeshesOf(const EditStep& edit) {
                           // rebuild that renumbering forces is the only honest
                           // picture, so nothing is sent live.
                           [](const MeshMergeEdit&) { return std::vector<u32>{}; },
+                          [](const MeshRemoveEdit&) { return std::vector<u32>{}; },
                           [](const SkinEdit& skin) { return MeshesOf(skin); },
                           // The saved setup holds locks, envelopes, joints and
                           // test poses -- none of them a weight. A classic PIN is
@@ -271,6 +276,7 @@ std::vector<u32> ReshapesMeshes(const EditStep& edit) {
                           [](const ExtentEdit&) { return std::vector<u32>{}; },
                           [](const MeshPropsEdit&) { return std::vector<u32>{}; },
                           [](const MeshMergeEdit&) { return std::vector<u32>{}; },
+                          [](const MeshRemoveEdit&) { return std::vector<u32>{}; },
                           [](const SkinEdit&) { return std::vector<u32>{}; },
                           [](const SkinSetupEdit&) { return std::vector<u32>{}; },
                           [](const NewPartEdit&) { return std::vector<u32>{}; },

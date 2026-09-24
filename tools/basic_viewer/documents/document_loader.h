@@ -70,6 +70,13 @@ public:
     /// failing that the document's own default.
     bool OpenWemAs(const std::filesystem::path& path, std::shared_ptr<io::WemDocument> document,
                    ::whiteout::models::wem::ProfileId profile);
+    /// File ▸ New (EDIT_MODE_DESIGN.md §1.3): @p document opens in its own tab
+    /// labelled @p title with NO FILE behind it — so the first Save asks where
+    /// — and the interchange callback below takes it straight into Edit Mode.
+    /// @p profile is the one it is DRAWN as, which for a Generic model is the
+    /// Reforged derive (`edit::DrawnProfile`).
+    bool OpenNewWemDocument(std::shared_ptr<io::WemDocument> document,
+                            ::whiteout::models::wem::ProfileId profile, std::string title);
     /// Called after a WEM or glTF file opens into a new tab — never after a
     /// reload, which is how Close Editor leaves Edit Mode. The host enters Edit
     /// Mode from here (EDIT_MODE_DESIGN.md §1.1).
@@ -106,7 +113,9 @@ public:
     void RestyleOrReload(const std::function<bool(u32 focusActor)>& restyle);
 
 private:
-    bool OpenDocument(const std::filesystem::path& path, bool effect);
+    /// @p title labels the tab; empty takes the file's stem, which is what
+    /// every open but New has.
+    bool OpenDocument(const std::filesystem::path& path, bool effect, std::string title = {});
     bool OpenStorageDocumentNow(const std::string& archivePath, bool effect,
                                 std::shared_ptr<io::IContentProvider> provider);
     bool LoadModelInto(Document& doc, const std::filesystem::path& path);
