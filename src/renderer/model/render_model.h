@@ -31,6 +31,13 @@ struct GeosetTintOverride {
     f32 alpha = 1.0f;
 };
 
+/// A host's colour multiplied into whole geosets, after every override: the
+/// editor's colour for a mesh that wears no material. State, not policy.
+struct GeosetColorScale {
+    i32 geosetId = -1;
+    Vector3f scale{1.0f, 1.0f, 1.0f};
+};
+
 struct StagedTexture {
 
     std::vector<u8> pixels;
@@ -586,6 +593,8 @@ struct RenderModel {
     void ApplyLayerStates(const FrameState& state);
     /// Overrides the evaluated colour and alpha of the geosets named, by id.
     void ApplyGeosetTintOverrides(std::span<const GeosetTintOverride> overrides);
+    /// Multiplies the colour of the geosets named, by id.
+    void ApplyGeosetColorScales(std::span<const GeosetColorScale> scales);
 };
 
 } // namespace whiteout::flakes::renderer::model

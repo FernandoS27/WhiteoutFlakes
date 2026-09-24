@@ -490,6 +490,23 @@ TEST_CASE("a material pick is refused whole where one section cannot wear it", "
 
 // ---- Levels of detail (EDIT_MODE_MODELLING_PLAN.md MX2) ------------------------
 
+TEST_CASE("the geosets drawn with no material are the unset, the out of range and the sectionless",
+          "[mesh_edits]") {
+    wem::Model model;
+    model.materialSlots = {"stone"};
+    model.meshes.resize(3);
+    model.meshes[0].sections.resize(2);
+    model.meshes[0].sections[0].materialSlot = 0;
+    model.meshes[0].sections[1].materialSlot = wem::kInvalidIndex;
+    model.meshes[1].sections.resize(1);
+    model.meshes[1].sections[0].materialSlot = 1;
+    // No sections: `toMdx` still writes it one geoset, which names no material.
+    const std::vector<std::vector<u32>> geosets = {{4, 5}, {6}, {7}};
+    CHECK(edit::GeosetsWithoutMaterial(model, geosets) == std::vector<u32>{5, 6, 7});
+    model.meshes[1].sections[0].materialSlot = 0;
+    CHECK(edit::GeosetsWithoutMaterial(model, geosets) == std::vector<u32>{5, 7});
+}
+
 TEST_CASE("the levels-of-detail setting is one entry that undoes to the byte", "[mesh_edits][lod]") {
     Fixture f(1000);
     const wem::Document original = f.Doc();

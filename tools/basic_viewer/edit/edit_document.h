@@ -197,6 +197,13 @@ public:
     /// actor on screen, made on entering a level when no rebuild has made it;
     /// the rebuild keeps it while a level is up.
     void EnsureGeosetElements();
+    /// What a mesh that wears no material is drawn in, for every document:
+    /// multiplied into its geosets in place of the file's white. Setting it
+    /// repaints the actor on screen at once; @p save writes it to the ini.
+    const Vector3f& NoMaterialColor() const {
+        return noMaterialColor_;
+    }
+    void SetNoMaterialColor(const Vector3f& color, bool save);
 
     // ---- The Profiles workspace (profile_edits.h) ----
     /// Add @p profile's material set, derived from @p from's; Delete one; and
@@ -253,6 +260,8 @@ private:
     /// The render mode the active document's scene is in — §2's tie-break
     /// between the two Warcraft III profiles.
     bool IsHd() const;
+    /// Lays `noMaterialColor_` on @p actor's geosets that wear no material.
+    void PaintNoMaterial(const DocumentState& state, renderer::model::Actor& actor) const;
 
     renderer::RenderService& service_;
     DocumentManager& documents_;
@@ -265,6 +274,7 @@ private:
     TPoseState noDocument_;
     /// The session that was active last frame (`EditSession::Serial`).
     u64 activeSession_ = 0;
+    Vector3f noMaterialColor_;
 };
 
 } // namespace whiteout::flakes

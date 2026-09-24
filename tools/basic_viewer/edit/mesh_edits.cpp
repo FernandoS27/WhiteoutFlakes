@@ -345,6 +345,19 @@ MergeCheck CanMerge(const wem::Document& document, u32 model, const IndexSelecti
     return check;
 }
 
+std::vector<u32> GeosetsWithoutMaterial(const wem::Model& model,
+                                        const std::vector<std::vector<u32>>& geosetsOfMesh) {
+    const usize slots = model.materialSlots.size();
+    std::vector<u32> out;
+    for (u32 m = 0; m < model.meshes.size() && m < geosetsOfMesh.size(); ++m) {
+        const std::vector<wem::MeshSection>& sections = model.meshes[m].sections;
+        for (u32 g = 0; g < geosetsOfMesh[m].size(); ++g)
+            if (g >= sections.size() || sections[g].materialSlot >= slots)
+                out.push_back(geosetsOfMesh[m][g]);
+    }
+    return out;
+}
+
 i32 AnimationsKeyingMesh(const wem::Document& document, u32 model, u32 mesh) {
     if (model >= document.models.size())
         return 0;

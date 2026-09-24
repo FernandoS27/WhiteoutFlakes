@@ -1,6 +1,7 @@
 #pragma once
 
 #include "whiteout/flakes/enums.h" // ProductId
+#include "whiteout/flakes/types.h" // Vector3f
 
 #include <filesystem>
 #include <string>
@@ -94,6 +95,11 @@ void SaveIoProduct(ProductId game);
 // Empty means "look on PATH". `--cornsyrup` overrides it for one run.
 std::string LoadCornSyrupPath();
 void SaveCornSyrupPath(const std::string& path);
+
+// `[Edit] NoMaterialColor=r,g,b`: what the editor draws a mesh that wears no
+// material in, in place of the file's white. The viewer's, never the model's.
+Vector3f LoadNoMaterialColor();
+void SaveNoMaterialColor(const Vector3f& color);
 
 // Point @p provider at @p game and apply that game's saved overrides. Startup
 // and the Settings profile panel both go through here so a provider is

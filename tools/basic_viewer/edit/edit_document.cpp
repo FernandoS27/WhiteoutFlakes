@@ -4,6 +4,7 @@
 #include "documents/document_manager.h"
 #include "documents/playback_controller.h"
 #include "edit/extent_edits.h"
+#include "edit/mesh_edits.h"
 #include "edit/tpose_edits.h"
 #include "edit/profile_edits.h"
 #include "export/lod_simplify.h"
@@ -18,6 +19,7 @@
 #include "renderer/model/model_template.h"
 #include "renderer/render_service.h"
 #include "renderer/scene_manager.h"
+#include "settings_ini.h"
 #include "string_util.h"
 #include "whiteout/flakes/util/path_utf8.h"
 
@@ -125,7 +127,24 @@ void FollowMeshNumbering(DocumentState& state, const std::vector<u32>& meshRemap
 
 EditService::EditService(renderer::RenderService& service, DocumentManager& documents,
                          PlaybackController& playback, DocumentLoader& loader)
-    : service_(service), documents_(documents), playback_(playback), loader_(loader) {}
+    : service_(service), documents_(documents), playback_(playback), loader_(loader),
+      noMaterialColor_(LoadNoMaterialColor()) {}
+
+void EditService::SetNoMaterialColor(const Vector3f& color, bool save) {
+    noMaterialColor_ = color;
+    if (save)
+        SaveNoMaterialColor(color);
+    const DocumentState& state = documents_.ActiveState();
+    if (state.edit)
+        if (model::Actor* actor = playback_.FocusActor())
+            PaintNoMaterial(state, *actor);
+}
+
+void EditService::PaintNoMaterial(const DocumentState& state, model::Actor& actor) const {
+    actor.geosetColorScales.clear();
+    for (const u32 geoset : state.geosetsWithoutMaterial)
+        actor.geosetColorScales.push_back({static_cast<i32>(geoset), noMaterialColor_});
+}
 
 bool EditService::IsHd() const {
     return service_.EffectiveRenderMode(service_.SceneAt(documents_.ActiveScene())) == RenderMode::HD;
@@ -1386,6 +1405,13 @@ bool EditService::RebuildActor(Document& doc, bool forced) {
         wem::MdxExportMapOf(session->Document(), session->ModelIndex(), drawn);
     FollowMeshNumbering(state, session->MeshRemapSinceBuild(), built.geosetsOfMesh);
     state.geosetsOfMesh = built.geosetsOfMesh;
+    // A preview level draws the ladder's geosets, which this map does not number.
+    state.geosetsWithoutMaterial =
+        state.lodPreview == 0
+            ? edit::GeosetsWithoutMaterial(session->Document().models[session->ModelIndex()],
+                                           built.geosetsOfMesh)
+            : std::vector<u32>{};
+    PaintNoMaterial(state, *hero);
     // The Skin workspace's half of the map, which builds every mesh's render
     // view: asked for at a rebuild, never per frame, and only where it is read
     // (EDIT_MODE_SKIN_DESIGN.md §12.4).

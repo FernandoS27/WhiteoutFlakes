@@ -53,8 +53,8 @@ void Tip(const char* key) {
 
 std::string SlotLabel(const wem::Model& model, u32 slot) {
     // No material at all (§6.1): a mesh may wear none, and does until one is
-    // chosen for it. It draws plain white, and the word says so rather than a
-    // number naming nothing.
+    // chosen for it. It draws in the editor's no-material colour, and the word
+    // says so rather than a number naming nothing.
     if (slot == wem::kInvalidIndex)
         return T("edit.mesh.material.none");
     char buffer[160];
@@ -522,6 +522,17 @@ void MeshPanel::BuildMaterialSection(edit::EditSession& session) {
     }
     ImGui::EndDisabled();
     Tip("edit.mesh.material.goto");
+    // The viewer's colour, not the mesh's: shown where it is being drawn.
+    if (slots.count(wem::kInvalidIndex) != 0) {
+        const Vector3f& was = app.Edit().NoMaterialColor();
+        f32 colour[3] = {was.x, was.y, was.z};
+        if (ImGui::ColorEdit3(T("edit.mesh.material.nonecolour"), colour,
+                              ImGuiColorEditFlags_Float | ImGuiColorEditFlags_NoInputs))
+            app.Edit().SetNoMaterialColor({colour[0], colour[1], colour[2]}, false);
+        if (ImGui::IsItemDeactivatedAfterEdit())
+            app.Edit().SetNoMaterialColor(app.Edit().NoMaterialColor(), true);
+        Tip("edit.mesh.material.nonecolour.tip");
+    }
     if (chose) {
         if (gestureOpen_)
             EndGesture(session);

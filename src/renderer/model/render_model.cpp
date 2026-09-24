@@ -43,6 +43,17 @@ void RenderModel::ApplyGeosetTintOverrides(std::span<const GeosetTintOverride> o
     }
 }
 
+void RenderModel::ApplyGeosetColorScales(std::span<const GeosetColorScale> scales) {
+    for (const GeosetColorScale& s : scales) {
+        for (GPUGeoset& geo : gpuGeosets) {
+            if (geo.geosetId != s.geosetId)
+                continue;
+            geo.geosetColor = {geo.geosetColor.x * s.scale.x, geo.geosetColor.y * s.scale.y,
+                               geo.geosetColor.z * s.scale.z};
+        }
+    }
+}
+
 bool RenderModel::SetGeosetMarks(std::span<const core::GeosetMark> marks) {
     std::vector<core::GeosetMark> sorted;
     sorted.reserve(marks.size());

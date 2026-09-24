@@ -196,6 +196,9 @@ struct Actor {
     // the view follows it before the rebuild. By geoset id. They do not reach
     // the adapter's bone gate, so a gated node follows only at the rebuild.
     std::vector<GeosetTintOverride> geosetTintOverrides;
+    /// Multiplied in after them, every frame: the editor's colour for the
+    /// geosets of a mesh that wears no material. By geoset id.
+    std::vector<GeosetColorScale> geosetColorScales;
 
     // ActorRole::Skinned only: which of the *parent's* nodes drives each of
     // this actor's, or -1 for one it poses itself. Indexed by this actor's node.

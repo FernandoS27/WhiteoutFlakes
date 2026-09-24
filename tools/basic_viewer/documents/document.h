@@ -201,6 +201,9 @@ struct DocumentState {
     /// What the Mesh workspace's marks, eye and pick filter speak through, so
     /// between an edit and its rebuild they still land on what is drawn.
     std::vector<std::vector<u32>> geosetsOfMesh;
+    /// The geoset ids of that numbering that wear no material, which the
+    /// editor's no-material colour is laid on (`edit::GeosetsWithoutMaterial`).
+    std::vector<u32> geosetsWithoutMaterial;
     /// The same map's other half (EDIT_MODE_SKIN_DESIGN.md §12.4): per geoset
     /// id, the WEM vertex of each of its vertices, in the geoset's own order.
     /// It is what turns a document vertex into an overlay element (§4.3), and

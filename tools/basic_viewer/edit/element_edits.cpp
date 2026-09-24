@@ -1811,10 +1811,10 @@ ToolRefusal RunPrimitive(const ElementScope& scope, PrimitiveKind kind,
         return {};
     }
     // A new mesh wears NO MATERIAL, and says so (`kInvalidIndex`): it is drawn
-    // plain white until one is chosen for it in the Material section. It used
-    // to inherit the selected mesh's, which meant a box came out wearing a
-    // face's texture stretched over it -- a material nobody asked for, and one
-    // that reads as a choice already made.
+    // in the editor's no-material colour until one is chosen for it in the
+    // Material section. It used to inherit the selected mesh's, which meant a
+    // box came out wearing a face's texture stretched over it -- a material
+    // nobody asked for, and one that reads as a choice already made.
     if (!made.sections.empty())
         made.sections.front().materialSlot = wem::kInvalidIndex;
     // It is bound to something, though: a geoset whose vertices name no bone is

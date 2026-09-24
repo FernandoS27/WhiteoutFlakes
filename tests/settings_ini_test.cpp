@@ -135,6 +135,17 @@ TEST_CASE("The selected game persists", "[settings]") {
     CHECK(LoadIoProduct() == ProductId::Wow);
 }
 
+TEST_CASE("The editor's no-material colour persists, and is never white when unset", "[settings]") {
+    ScopedIni ini("test_no_material_colour.ini");
+    const whiteout::Vector3f unset = whiteout::flakes::LoadNoMaterialColor();
+    CHECK(!(unset.x == 1.0f && unset.y == 1.0f && unset.z == 1.0f));
+    whiteout::flakes::SaveNoMaterialColor({0.25f, 0.5f, 0.75f});
+    const whiteout::Vector3f saved = whiteout::flakes::LoadNoMaterialColor();
+    CHECK(saved.x == 0.25f);
+    CHECK(saved.y == 0.5f);
+    CHECK(saved.z == 0.75f);
+}
+
 TEST_CASE("cornsyrup's path lives in [Tools] and leaves the IO sections alone", "[settings]") {
     ScopedIni ini("test_tools_cornsyrup.ini");
     // Unset is empty: PATH is looked at instead.

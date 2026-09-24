@@ -70,7 +70,7 @@
 // edit-mesh-create (the panel's Create tab: the five primitives and their shape),
 // edit-mesh-create-place, -base and -mesh (a shape being stepped out: waiting to
 // be placed, having its base sized, and the same at the Mesh level),
-// edit-mesh-created (the mesh Create makes: white, wearing no material),
+// edit-mesh-created (the mesh Create makes, wearing no material),
 // edit-mesh-gizmo and -delete (the Mesh level's transform gizmo on a whole
 // mesh, and the question Delete asks before it takes one away),
 // edit-mesh-vertex, -edge, -border and -polygon (the element levels, every drawn

@@ -15,6 +15,7 @@
 #include "whiteout/flakes/types.h"
 #include "whiteout/flakes/util/path_utf8.h"
 
+#include <algorithm>
 #include <cstdlib>
 #include <filesystem>
 #include <string>
@@ -244,6 +245,34 @@ void SaveCornSyrupPath(const std::string& path) {
     IniMap ini;
     ini.Load(file);
     ini.Set("Tools.CornSyrup", path);
+    ini.Save(file);
+}
+
+Vector3f LoadNoMaterialColor() {
+    Vector3f color{0.62f, 0.64f, 0.68f};
+    IniMap ini;
+    ini.Load(SettingsIniPath());
+    const std::string* s = ini.Get("Edit.NoMaterialColor");
+    if (!s)
+        return color;
+    f32 rgb[3];
+    usize at = 0;
+    for (i32 i = 0; i < 3; ++i) {
+        const usize comma = i < 2 ? s->find(',', at) : s->size();
+        if (comma == std::string::npos || !ini::ParseFloat(s->substr(at, comma - at), rgb[i]))
+            return color;
+        at = comma + 1;
+    }
+    return {std::clamp(rgb[0], 0.0f, 1.0f), std::clamp(rgb[1], 0.0f, 1.0f),
+            std::clamp(rgb[2], 0.0f, 1.0f)};
+}
+
+void SaveNoMaterialColor(const Vector3f& color) {
+    const fs::path file = SettingsIniPath();
+    IniMap ini;
+    ini.Load(file);
+    ini.Set("Edit.NoMaterialColor", ini::FloatToString(color.x) + "," + ini::FloatToString(color.y) +
+                                        "," + ini::FloatToString(color.z));
     ini.Save(file);
 }
 

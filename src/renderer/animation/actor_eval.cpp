@@ -467,6 +467,8 @@ void Actor::ApplyFrameState(const FrameState& state, i32 localTimeMs, const Acto
     render.ApplyGeosetStates(state);
     if (!geosetTintOverrides.empty())
         render.ApplyGeosetTintOverrides(geosetTintOverrides);
+    if (!geosetColorScales.empty())
+        render.ApplyGeosetColorScales(geosetColorScales);
     render.ApplyLayerStates(state);
     if (ctx.particles)
         ApplyParticleFrameStates(*this, state, *ctx.particles, ctx.camPos, ctx.view,
