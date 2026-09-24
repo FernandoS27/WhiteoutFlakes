@@ -167,6 +167,32 @@ void SeedPayload(CreateTool tool, wem::NodePayload& payload) {
     }
 }
 
+/// Stand @p draft's node at @p at, in model space.
+void Stand(NodeDraft& draft, const wem::NodeTree& tree, const Vector3f& at) {
+    draft.anchor = at;
+    wem::Transform world;
+    world.translation = at;
+    draft.node.local = wem::FromMatrix(wem::ToMatrix(world) *
+                                       Matrix44f::inverse(wem::ToMatrix(ParentBind(tree, draft.node.parent))));
+}
+
+/// The pointer's corner across from `draft.corner`, on the plane with normal
+/// @p axis: the node moves to the middle between the two, and @p extent is the
+/// snapped span along each axis in it.
+bool SpanBase(NodeDraft& draft, const wem::NodeTree& tree, const CreateRay& ray, u32 axis, f32 snap,
+              Vector3f* extent) {
+    Vector3f hit;
+    if (!Hit(ray, draft.corner, Axis(axis), &hit))
+        return false;
+    Vector3f d = hit - draft.corner;
+    for (u32 a = 0; a < 3; ++a)
+        d.data[a] = a == axis ? 0.0f : Snapped(d.data[a], snap);
+    Stand(draft, tree, draft.corner + d * 0.5f);
+    for (u32 a = 0; a < 3; ++a)
+        extent->data[a] = std::abs(d.data[a]);
+    return true;
+}
+
 wem::CollisionShapeDesc* ShapeOf(NodeDraft& draft) {
     auto* collision = std::get_if<wem::CollisionPayload>(&draft.node.payload);
     return collision ? &collision->shape : nullptr;
@@ -261,24 +287,22 @@ bool AimDraft(NodeDraft& draft, const wem::NodeTree& tree, const CreateRay& ray,
         Vector3f offset = hit - draft.plane.origin;
         for (u32 a = 0; a < 3; ++a)
             offset.data[a] = a == draft.plane.axis ? 0.0f : Snapped(offset.data[a], snap);
-        draft.anchor = draft.plane.origin + offset;
-        wem::Transform world;
-        world.translation = draft.anchor;
-        draft.node.local = wem::FromMatrix(wem::ToMatrix(world) *
-                                           Matrix44f::inverse(wem::ToMatrix(parent)));
+        Stand(draft, tree, draft.plane.origin + offset);
+        draft.corner = draft.anchor;
         // A sphere's centre is a model-space point, not an offset (§5.2).
         if (shape && shape->kind == wem::CollisionShapeKind::Sphere)
             shape->sphere.center = draft.anchor;
         return true;
     }
     case CreateStep::Base: {
-        if (!shape || !Hit(ray, draft.anchor, Axis(n), &hit))
+        // From the corner that was placed to the one under the pointer, as a
+        // rectangle is drawn: the node stands in the middle of the two.
+        Vector3f extent;
+        if (!shape || !SpanBase(draft, tree, ray, n, snap, &extent))
             return false;
-        const Vector3f d = hit - draft.anchor;
         for (u32 a = 0; a < 3; ++a) {
-            const f32 half = a == n ? 0.0f : Snapped(std::abs(d.data[a]), snap);
-            shape->box.minimum.data[a] = -half;
-            shape->box.maximum.data[a] = half;
+            shape->box.minimum.data[a] = -0.5f * extent.data[a];
+            shape->box.maximum.data[a] = 0.5f * extent.data[a];
         }
         return true;
     }
@@ -286,11 +310,11 @@ bool AimDraft(NodeDraft& draft, const wem::NodeTree& tree, const CreateRay& ray,
         // The emitter's own plane, whatever the view's: a Warcraft III node
         // has no rest rotation to turn it by (§9.3).
         auto* pe = std::get_if<wem::Wc3ParticleEmitter2Payload>(&draft.node.payload);
-        if (!pe || !Hit(ray, draft.anchor, Axis(2), &hit))
+        Vector3f extent;
+        if (!pe || !SpanBase(draft, tree, ray, 2, snap, &extent))
             return false;
-        const Vector3f d = hit - draft.anchor;
-        pe->length = Snapped(std::abs(d.x) * 2.0f, snap);
-        pe->width = Snapped(std::abs(d.y) * 2.0f, snap);
+        pe->length = extent.x;
+        pe->width = extent.y;
         return true;
     }
     case CreateStep::Radius: {

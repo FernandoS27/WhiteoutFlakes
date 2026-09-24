@@ -16,6 +16,8 @@
 //   - `knightnorider.mdx`: one figure, and no Body rides anything.
 //   - WoW: knees, hips and feet from the attachment ids.
 //   - EnsureRig on the HD Footman and the HD Knight: under 50 ms each.
+//   - Deluxe Edition, from the install (`[de]`): every `_end`-named limb ends
+//     there, on real bones, from where the naming starts.
 //
 // Skips with a warning when the corpus is not there, as anim_key_test's Footman
 // case does. `WDX_TEST_WC3_CORPUS` and `WDX_TEST_WOW_CORPUS` point elsewhere;
@@ -31,6 +33,9 @@
 #include <whiteout/models/wem/rigging/detect.h>
 #include <whiteout/models/wem/rigging/record.h>
 
+#include "io/file_content_provider.h"
+#include "io/storage/casc_registry.h"
+
 #if WDX_ENABLE_M2
 #include "io/file_content_provider.h"
 #include "io/m2/m2_model_adapter.h"
@@ -40,9 +45,12 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <array>
+#include <cctype>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -477,6 +485,214 @@ TEST_CASE("EnsureRig on the HD Footman and the HD Knight takes under 50 ms", "[r
         CHECK(ms < 50.0);
 #endif
     }
+}
+
+// ---- Warcraft III Deluxe Edition, from the install ---------------------------
+//
+// EDIT_MODE_TPOSE_REDESIGN_PLAN.md R0 (G-record). The `_de.w3mod` rigs live only
+// in the install, so this opens it the way audio_decode_test's [corpus] cases
+// do and skips without one. The DE scheme names where a limb ends —
+// `leg_L0_end_jnt`, `arm_L0_end_jnt` — and the record has to say so: that joint
+// is the End; and on the figure the scheme is made for (figure 0, a person),
+// the Lower and the Upper above it are bones and not the terminator's stub or
+// the ball of the foot, and the chain starts where the naming starts. Before
+// the name tier read `end`, 106 of these rigs had a leg of knee -> ankle -> ball.
+// A mount's forelegs (`arm_L1_…`) and the creature schemes (`legHind_`,
+// `rmid_leg_`) are reported, not gated: a hock is a third bend the shape tier
+// does not name.
+
+namespace {
+
+/// The figure index of a `leg_l0_…` or `arm_r1_…` name — the humanoid DE
+/// scheme: the limb word, the side, the figure — or -1 for any other scheme.
+i32 DeLimbFigure(const std::string& name, const char* limb) {
+    const std::string stem = std::string(limb) + "_";
+    if (name.rfind(stem, 0) != 0 || name.size() < stem.size() + 3)
+        return -1;
+    const char side = name[stem.size()];
+    if (side != 'l' && side != 'r')
+        return -1;
+    usize at = stem.size() + 1;
+    if (!std::isdigit(static_cast<unsigned char>(name[at])))
+        return -1;
+    i32 figure = 0;
+    while (at < name.size() && std::isdigit(static_cast<unsigned char>(name[at])))
+        figure = figure * 10 + (name[at++] - '0');
+    return at < name.size() && name[at] == '_' ? figure : -1;
+}
+
+bool EndsWith(const std::string& text, const char* suffix) {
+    const usize n = std::strlen(suffix);
+    return text.size() >= n && text.compare(text.size() - n, n, suffix) == 0;
+}
+
+/// The DE units in the install, once per distinct content, portraits left out.
+std::vector<std::string> DeUnitPaths(const io::SharedCasc& casc) {
+    std::vector<std::string> paths;
+    std::set<std::array<u8, 16>> seen;
+    casc.Storage().enumerate([&](const whiteout::storages::casc::EnumerateEntry& e) {
+        const std::string low = Lower(std::string(e.path));
+        if (Has(low, "_de.w3mod:units") && EndsWith(low, ".mdx") && !Has(low, "portrait") &&
+            seen.insert(e.cKey).second)
+            paths.push_back(std::string(e.path));
+        return true;
+    });
+    std::sort(paths.begin(), paths.end());
+    return paths;
+}
+
+} // namespace
+
+TEST_CASE("Deluxe Edition limbs end where their names say", "[rig][de][corpus]") {
+    io::FileContentProvider p;
+    if (p.GamePath(ProductId::Wc3).empty())
+        SKIP("no Warcraft III install found");
+    p.SetGame(ProductId::Wc3);
+    if (!p.HasCasc())
+        SKIP("Warcraft III install has no CASC storage (pre-Reforged?)");
+    io::CascOpenKey key;
+    key.root = p.InstallPath();
+    std::string err;
+    const auto casc = io::AcquireSharedCasc(key, err);
+    REQUIRE(casc);
+    const std::vector<std::string> paths = DeUnitPaths(*casc);
+    REQUIRE_FALSE(paths.empty());
+
+    // Per `_end` joint of the scheme: it is the End (a spider's `arm_` may be
+    // a Leg to the record, which is the record's call). On figure 0, for a
+    // joint that hangs in a hierarchy at all: a Lower and an Upper stand above
+    // it; both bones are at least a quarter of the limb's reach (the
+    // peasant's ball is a fifth, a terminator's stub under a hundredth); and
+    // the chain starts where the naming starts — the Upper's parent is not
+    // this limb's joint, unless the joints above it bend, which is a hock the
+    // shape tier does not name (reported, not gated); and a leg descends.
+    Row ends;
+    Row chains;
+    Row bones;
+    Row starts;
+    u32 rigs = 0;
+    u32 read = 0;
+    u32 mounts = 0;                    // figure 1 and up: reported
+    u32 orphans = 0;                   // an `_end` joint with no parent: no chain to find
+    u32 hocks = 0;                     // a third bend above the Upper: a creature leg
+    u32 relimbed = 0;                  // an `arm_` the record made a Leg, or the reverse
+    std::map<std::string, u32> others; // creature-named ends, by scheme and role
+    // R§1.5 by name: the rigs the redesign measured, whose left leg must now
+    // start at the hip joint, `leg_L0_0_jnt`.
+    Row measured;
+    static const char* const kNamed[] = {"peasant.mdx", "grunt.mdx", "footman.mdx", "heropaladin.mdx",
+                                         "knight.mdx", "mortarteam.mdx", "heroarchmage.mdx"};
+    for (const std::string& path : paths) {
+        const auto bytes = p.ReadFile(path);
+        if (!bytes || bytes->empty())
+            continue;
+        const wem::MdxConverter converter;
+        wem::Result<wem::Document> imported =
+            converter.importFromBytes(std::span<const u8>(bytes->data(), bytes->size()));
+        if (!imported.ok() || imported.value->models.empty())
+            continue;
+        ++read;
+        wem::Model& model = imported.value->models[0];
+        wem::DetectRig(model, {});
+        const View v(model.nodes);
+        const auto bends = [&](u32 a, u32 b, u32 c) {
+            const Vector3f u = v.tree.worldBind(b).translation - v.tree.worldBind(a).translation;
+            const Vector3f w = v.tree.worldBind(c).translation - v.tree.worldBind(b).translation;
+            return u.length() > 1e-4f && w.length() > 1e-4f &&
+                   u.normalized().dot(w.normalized()) < std::cos(15.0f * 3.14159265f / 180.0f);
+        };
+        const std::string where = Lower(path.substr(path.rfind('\\') + 1));
+        bool counted = false;
+        for (u32 n = 0; n < v.tree.size(); ++n) {
+            if (!v.Joint(n) || !EndsWith(v.names[n], "_end_jnt"))
+                continue;
+            const std::string& name = v.names[n];
+            const i32 legFigure = DeLimbFigure(name, "leg");
+            const i32 armFigure = DeLimbFigure(name, "arm");
+            const bool leg = legFigure >= 0;
+            const i32 figure = leg ? legFigure : armFigure;
+            if (figure < 0) {
+                if (Has(name, "leg") || Has(name, "arm"))
+                    ++others[name.substr(0, name.find('_')) + " = " + wem::ToString(v.Rig(n).role)];
+                continue;
+            }
+            const std::string what = where + " " + v.tree.nodes[n].name;
+            const wem::NodeRig& rig = v.Rig(n);
+            ends.Count(rig.role == Role::End, what);
+            relimbed += rig.limb != (leg ? wem::RigLimb::Leg : wem::RigLimb::Arm) ? 1u : 0u;
+            if (figure > 0) {
+                ++mounts;
+                continue;
+            }
+            if (v.Parent(n) == wem::kInvalidNode) {
+                ++orphans;
+                continue;
+            }
+            counted = true;
+            const u32 lower = v.Up(n, Role::Lower);
+            const u32 upper = lower == wem::kInvalidNode ? wem::kInvalidNode : v.Up(lower, Role::Upper);
+            chains.Count(upper != wem::kInvalidNode, what);
+            if (leg && name == "leg_l0_end_jnt" &&
+                std::find(std::begin(kNamed), std::end(kNamed), where) != std::end(kNamed))
+                measured.Count(upper != wem::kInvalidNode && v.names[upper] == "leg_l0_0_jnt",
+                            what + " starts at " + (upper == wem::kInvalidNode ? "-" : v.tree.nodes[upper].name));
+            if (upper == wem::kInvalidNode)
+                continue;
+            const Vector3f e = v.tree.worldBind(n).translation;
+            const Vector3f l = v.tree.worldBind(lower).translation;
+            const Vector3f u = v.tree.worldBind(upper).translation;
+            const f32 bar = 0.25f * (u - e).length();
+            bones.Count((u - l).length() >= bar && (l - e).length() >= bar,
+                        what + " " + v.tree.nodes[upper].name + " > " + v.tree.nodes[lower].name);
+            // Up from the Upper through this limb's own joints: a bend among
+            // them is a hock, a straight run is a chain that should have gone
+            // higher.
+            bool hock = false;
+            for (u32 prev = upper, at = v.Parent(upper);
+                 at != wem::kInvalidNode && DeLimbFigure(v.names[at], leg ? "leg" : "arm") == 0;
+                 prev = at, at = v.Parent(at)) {
+                const u32 up = v.Parent(at);
+                hock = hock || (up != wem::kInvalidNode && bends(up, at, prev));
+            }
+            if (hock) {
+                ++hocks;
+                continue;
+            }
+            const u32 top = v.Parent(upper);
+            const bool fromTheTop = top != wem::kInvalidNode &&
+                                    DeLimbFigure(v.names[top], leg ? "leg" : "arm") < 0 &&
+                                    (!leg || (u.z > l.z && l.z > e.z));
+            starts.Count(fromTheTop, what + " under " +
+                                         (top == wem::kInvalidNode ? "-" : v.tree.nodes[top].name));
+        }
+        rigs += counted ? 1u : 0u;
+    }
+    INFO(ends.Report("the _end joint is the End"));
+    INFO(chains.Report("a Lower and an Upper above it"));
+    INFO(bones.Report("both bones at least a quarter of the limb's reach"));
+    INFO(starts.Report("the chain starts where the naming starts, and a leg descends"));
+    INFO(measured.Report("the measured rigs start their left leg at leg_L0_0_jnt"));
+    std::string named;
+    for (const auto& [what, count] : others)
+        named += what + " x" + std::to_string(count) + "; ";
+    WARN("DE units read " << read << ", figure-0 rigs " << rigs << "; ends " << ends.good << "/" << ends.of
+                          << ", chains " << chains.good << "/" << chains.of << ", bones " << bones.good << "/"
+                          << bones.of << ", starts " << starts.good << "/" << starts.of << "; mount ends "
+                          << mounts << ", orphaned ends " << orphans << ", hock legs " << hocks
+                          << ", ends the record gave the other limb kind " << relimbed
+                          << "; creature-named ends: " << named);
+    CHECK(rigs > 100u);
+    CHECK(ends.good == ends.of);
+    // The measured rigs, by name: the whole of R§1.5's claim.
+    CHECK(measured.of >= 4u);
+    CHECK(measured.good == measured.of);
+    // The scheme as a whole, less the shapes the record does not yet name: a
+    // golem or a lion with no bend to find, a demon's digitigrade leg that
+    // bends under 15 degrees at the hock, an ent whose upper arm is a stub
+    // beside its branch. Reported above; 95 % is where the humanoids sit.
+    CHECK(chains.good * 100u >= chains.of * 95u);
+    CHECK(bones.good * 100u >= bones.of * 95u);
+    CHECK(starts.good * 100u >= starts.of * 95u);
 }
 
 #if WDX_ENABLE_M2

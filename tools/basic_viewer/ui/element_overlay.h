@@ -261,6 +261,12 @@ public:
     bool ToolArmed() const {
         return armed_ != edit::ToolId::None;
     }
+    /// The armed tool's Apply, as its caddy's: what Enter does with no
+    /// preview open.
+    void ApplyArmedTool() {
+        ApplyArmed();
+        StopSteps();
+    }
     /// §3.14's presses: Connect (a press at the Vertex level, a preview at the
     /// Edge level), Divide, and Slice over the gizmo's plane.
     void Connect();
@@ -306,6 +312,20 @@ public:
     const char* Refusal() const {
         return refusal_;
     }
+
+    // ---- The transform bar's type-in ----
+    /// The gizmo stood idle over a selection last frame: nothing armed, no
+    /// preview, no drag. Only then does a typed value move anything.
+    bool TypeInReady() const {
+        return typeInReady_;
+    }
+    /// The selection's centroid as the gizmo last stood on it, document space.
+    Vector3f TypeInCentre() const {
+        return typeInCentre_;
+    }
+    /// The selection through @p delta (document space, row vectors): a move
+    /// begun, written and ended at once, so one journal entry.
+    void TypeIn(const Matrix44f& delta);
 
     /// Start @p tool through the very entry its ribbon button uses, so the
     /// panel, the ribbon and the wheel cannot start the same tool three
@@ -522,6 +542,8 @@ private:
     /// The Mesh level's gizmo has the pointer, this frame: what `Grabbed` adds
     /// to a shape in flight, and what the Mesh overlay stands down for.
     bool gizmoHot_ = false;
+    bool typeInReady_ = false;
+    Vector3f typeInCentre_{0, 0, 0};
     bool shotBridge_ = false;
     edit::ToolId shotDissolve_ = edit::ToolId::None;
     bool shotSlice_ = false;
@@ -542,8 +564,10 @@ private:
     /// lands, as the flags are, so a drag held still after a first edit's
     /// rebuild still shows where it is.
     bool livePending_ = false;
-    /// Cut's chain (§3.14): where the last click landed, and the mesh it is on.
+    /// Cut's chain (§3.14): where the last click landed, in the document, and
+    /// the mesh it is on.
     ::whiteout::models::wem::geom::CutPoint cutFrom_;
+    Vector3f cutFromAt_{0.0f, 0.0f, 0.0f};
     u32 cutMesh_ = ::whiteout::models::wem::kInvalidIndex;
     bool cutting_ = false;
     /// Loop Cut's ring, repainted as Hovered while the pointer is on an edge.

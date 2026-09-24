@@ -1521,6 +1521,140 @@ TEST_CASE("Duplicate and Detach to element stay in their own mesh", "[elements][
     CHECK(bench.session.JournalSize() == 2);
 }
 
+TEST_CASE("After an edge extrude a plane's other edges still move alone", "[elements][edits]") {
+    // A primitive has no `mergeGroup` layer, which is every vertex its own
+    // point. The extrude's copies are the first to need one, and a layer made
+    // at zero put the plane's four corners in one group: every edge of it then
+    // moved the whole plane.
+    Bench bench;
+    const u32 plane = static_cast<u32>(bench.session.Document().models[0].meshes.size());
+    wem::geom::PrimitiveParams params;
+    params.size = {2.0f, 2.0f, 1.0f};
+    REQUIRE_FALSE(edit::RunPrimitive(bench.Scope(), edit::PrimitiveKind::Plane, params, Vector3f{0, 0, 0}).Refused());
+    bench.Refresh();
+    const auto edgeOf = [&](Vector3f a, Vector3f b) {
+        const u32 e = bench.EdgeAt(plane, a, b);
+        REQUIRE(e != wem::kInvalidIndex);
+        return e;
+    };
+    bench.session.ElementPicksToChange().ClearAt(MeshLevel::Edge);
+    bench.session.ElementPicksToChange().Of(plane).edges.SetAll({edgeOf({-2, -2, 0}, {2, -2, 0})});
+    REQUIRE_FALSE(edit::BeginExtrudeBorder(bench.Scope(), MeshLevel::Edge).Refused());
+    edit::SetLiveAmount(bench.session, 1.0f);
+    REQUIRE(bench.session.ApplyLive());
+    bench.Refresh();
+    CHECK(bench.View(plane).points.pointCount == bench.View(plane).cast.positions.size());
+
+    for (const auto& [a, b] : {std::pair{Vector3f{-2, 2, 0}, Vector3f{2, 2, 0}},
+                               std::pair{Vector3f{2, -2, 0}, Vector3f{2, 2, 0}},
+                               std::pair{Vector3f{-2, -2, 0}, Vector3f{2, -2, 0}}}) {
+        bench.session.ElementPicksToChange().ClearAt(MeshLevel::Edge);
+        bench.session.ElementPicksToChange().Of(plane).edges.SetAll({edgeOf(a, b)});
+        edit::MoveDrag drag;
+        REQUIRE_FALSE(edit::BeginMove(bench.Scope(), MeshLevel::Edge, drag, wem::kInvalidIndex, wem::kInvalidIndex)
+                          .Refused());
+        REQUIRE(drag.parts.size() == 1);
+        CHECK(drag.parts[0].vertices.size() == 2);
+        for (const Vector3f& base : drag.parts[0].base)
+            CHECK((base == a || base == b));
+        REQUIRE(bench.session.CancelLive());
+        bench.Refresh();
+    }
+}
+
+TEST_CASE("A loop cut runs every face of its ring whichever way its edges run", "[elements][edits]") {
+    // An edge's own direction is whichever halfedge came first, and round a
+    // box's ring they disagree: a second loop used to be joined across the
+    // first, and the slide moved some edges of the loop one way and the rest
+    // the other.
+    wem::geom::PrimitiveParams params;
+    params.size = {2.0f, 2.0f, 2.0f};
+    const auto boxed = [&](Bench& bench) {
+        REQUIRE_FALSE(edit::RunPrimitive(bench.Scope(), edit::PrimitiveKind::Box, params, Vector3f{0, 0, 0}).Refused());
+        bench.Refresh();
+        return static_cast<u32>(bench.session.Document().models[0].meshes.size()) - 1;
+    };
+    for (u32 e = 0; e < 12; ++e) {
+        CAPTURE(e);
+        // Two loops at once, and two loops re-planned from one: every face of
+        // the ring of four is cut in three.
+        for (const bool replanned : {false, true}) {
+            Bench bench;
+            const u32 box = boxed(bench);
+            wem::geom::ConnectParams loops;
+            loops.segments = replanned ? 1 : 2;
+            REQUIRE_FALSE(edit::BeginLoopCut(bench.Scope(), box, e, loops).Refused());
+            if (replanned) {
+                bench.Refresh();
+                loops.segments = 2;
+                REQUIRE_FALSE(edit::BeginLoopCut(bench.Scope(), box, e, loops).Refused());
+            }
+            REQUIRE(bench.session.ApplyLive());
+            CHECK(bench.Mesh(box).faceCount() == 14u);
+        }
+    }
+    // One loop round the uprights, slid: it stays level.
+    Bench bench;
+    const u32 box = boxed(bench);
+    const u32 upright = bench.EdgeAt(box, {-2, -2, -2}, {-2, -2, 2});
+    REQUIRE(upright != wem::kInvalidIndex);
+    REQUIRE_FALSE(edit::BeginLoopCut(bench.Scope(), box, upright, wem::geom::ConnectParams{}).Refused());
+    edit::SetLiveAmount(bench.session, 0.5f);
+    REQUIRE(bench.session.ApplyLive());
+    const auto at =
+        bench.Mesh(box).attributes.get<const Vector3f>(geom::names::kPosition, wem::geom::Domain::Vertex);
+    std::vector<f32> heights;
+    for (const Vector3f& place : at)
+        if (std::abs(place.z) < 1.9f)
+            heights.push_back(place.z);
+    REQUIRE(heights.size() == 4);
+    for (const f32 z : heights)
+        CHECK(z == Catch::Approx(heights.front()));
+    CHECK(std::abs(heights.front()) > 0.1f); // it did slide
+}
+
+TEST_CASE("A cut carries on from where its last segment ended", "[elements][edits]") {
+    // A click on an edge is split into a vertex, and the cut renumbers the
+    // mesh: the next segment starts from the vertex the last one reports, not
+    // from an edge that no longer exists.
+    Bench bench;
+    wem::geom::PrimitiveParams params;
+    params.size = {2.0f, 2.0f, 1.0f};
+    params.segments = 2;
+    REQUIRE_FALSE(edit::RunPrimitive(bench.Scope(), edit::PrimitiveKind::Plane, params, Vector3f{0, 0, 0}).Refused());
+    bench.Refresh();
+    const u32 plane = static_cast<u32>(bench.session.Document().models[0].meshes.size()) - 1;
+    const u32 faces = bench.Mesh(plane).faceCount();
+    REQUIRE_FALSE(edit::BeginCut(bench.Scope(), plane).Refused());
+    bench.Refresh();
+    // Along y = -1 seen from above: the plane holding the view ray and the line.
+    const Vector3f normal{0.0f, -1.0f, 0.0f};
+    const auto onEdge = [&](Vector3f a, Vector3f b) {
+        wem::geom::CutPoint point;
+        point.edge = bench.EdgeAt(plane, a, b);
+        REQUIRE(point.edge != wem::kInvalidIndex);
+        return point;
+    };
+    const auto positionOf = [&](u32 v) {
+        return bench.Mesh(plane).attributes.get<const Vector3f>(geom::names::kPosition, wem::geom::Domain::Vertex)[v];
+    };
+    u32 end = wem::kInvalidIndex;
+    REQUIRE_FALSE(edit::RunCutSegment(bench.Scope(), plane, onEdge({-2, -2, 0}, {-2, 0, 0}),
+                                      onEdge({0, -2, 0}, {0, 0, 0}), normal, &end)
+                      .Refused());
+    bench.Refresh();
+    REQUIRE(end != wem::kInvalidIndex);
+    CHECK(positionOf(end) == Vector3f{0, -1, 0});
+    wem::geom::CutPoint from;
+    from.vertex = end;
+    REQUIRE_FALSE(
+        edit::RunCutSegment(bench.Scope(), plane, from, onEdge({2, -2, 0}, {2, 0, 0}), normal, &end).Refused());
+    bench.Refresh();
+    CHECK(positionOf(end) == Vector3f{2, -1, 0});
+    REQUIRE(bench.session.ApplyLive());
+    CHECK(bench.Mesh(plane).faceCount() == faces + 2); // both lower cells cut in two
+}
+
 TEST_CASE("A primitive is a mesh of its own, born finished", "[elements][edits]") {
     Bench bench;
     const usize meshes = bench.session.Document().models[0].meshes.size();

@@ -317,10 +317,12 @@ ToolRefusal RunPrimitive(const ElementScope& scope, PrimitiveKind kind,
 
 /// Cut (§3.14): the chain's first click opens one gesture, so the whole cut is
 /// one journal entry; each pair of clicks cuts its own segment into it, and
-/// Apply or Cancel ends it.
+/// Apply or Cancel ends it. @p plane is the cut plane's normal, and @p end gets
+/// the vertex the segment ended on, as the mesh is now numbered: the next
+/// segment's start.
 ToolRefusal BeginCut(const ElementScope& scope, u32 mesh);
 ToolRefusal RunCutSegment(const ElementScope& scope, u32 mesh, const wem::geom::CutPoint& from,
-                          const wem::geom::CutPoint& to, const Vector3f& plane);
+                          const wem::geom::CutPoint& to, const Vector3f& plane, u32* end = nullptr);
 
 /// The open preview's amount: every mesh re-placed by `ApplyAmount` and its
 /// geometry written live (§5.4 step 2). The amount it was clamped into the

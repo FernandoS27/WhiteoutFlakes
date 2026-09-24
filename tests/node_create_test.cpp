@@ -668,18 +668,20 @@ TEST_CASE("each step measures what its type sizes", "[edit][create][tool]") {
     wem::NodeTree tree = BuildTree();
     const u32 root = wem::kInvalidNode;
 
-    SECTION("a box: its base about the node, then its height") {
+    SECTION("a box: its base corner to corner, then its height") {
         const u32 box = CreateBy(tree, edit::CreateTool::Box, root,
-                                 {FromAbove(10, 10), FromAbove(13, 6), FromAbove(0, 16)});
+                                 {FromAbove(10, 10), FromAbove(16, 2), FromAbove(0, 12)});
         const wem::CollisionShapeDesc& shape = ShapeOf(tree, box);
-        // Corners around the pivot (§5.2): half the drag each way in the base,
-        // and the height is how far the pointer moved UP from where the step
-        // began — here 10, from y 6 to y 16.
+        // The node stands between the two corners, and the box's corners are
+        // around it (§5.2); the height is how far the pointer moved UP from
+        // where the step began — here 10, from y 2 to y 12.
+        CheckClose(tree.worldBind(box).translation, Vector3f{13, 6, 0});
         CheckClose(shape.box.minimum, Vector3f{-3, -4, 0});
         CheckClose(shape.box.maximum, Vector3f{3, 4, 10});
         // Down is a box that hangs below its node.
         const u32 low = CreateBy(tree, edit::CreateTool::Box, root,
-                                 {FromAbove(0, 0), FromAbove(2, 2), FromAbove(0, -3)});
+                                 {FromAbove(0, 0), FromAbove(4, 4), FromAbove(0, -1)});
+        CheckClose(tree.worldBind(low).translation, Vector3f{2, 2, 0});
         CheckClose(ShapeOf(tree, low).box.minimum, Vector3f{-2, -2, -5});
         CheckClose(ShapeOf(tree, low).box.maximum, Vector3f{2, 2, 0});
     }
@@ -716,8 +718,9 @@ TEST_CASE("each step measures what its type sizes", "[edit][create][tool]") {
     }
     SECTION("a PRE2's plane is its own, whatever the view") {
         const u32 pe2 = CreateBy(tree, edit::CreateTool::Particle2, root,
-                                 {FromAbove(0, 0), FromAbove(6, -2)});
+                                 {FromAbove(0, 0), FromAbove(12, -4)});
         const auto& payload = std::get<wem::Wc3ParticleEmitter2Payload>(tree.nodes[pe2].payload);
+        CheckClose(tree.worldBind(pe2).translation, Vector3f{6, -2, 0});
         // LENGTH on the node's X and WIDTH on its Y, as §5.2 draws them.
         CHECK(payload.length == Catch::Approx(12.0f));
         CHECK(payload.width == Catch::Approx(4.0f));
@@ -731,7 +734,7 @@ TEST_CASE("each step measures what its type sizes", "[edit][create][tool]") {
         CHECK(draft.plane.axis == 1);
         CHECK_FALSE(edit::AdvanceDraft(draft, tilted));
         edit::CreateRay down = tilted;
-        down.origin = draft.anchor + Vector3f{3, 5, 10};
+        down.origin = draft.anchor + Vector3f{6, 10, 10};
         down.direction = Vector3f{0, 0, -1};
         REQUIRE(edit::AimDraft(draft, tree, down, 0.0f));
         const auto& drawn = std::get<wem::Wc3ParticleEmitter2Payload>(draft.node.payload);
@@ -749,9 +752,10 @@ TEST_CASE("each step measures what its type sizes", "[edit][create][tool]") {
         edit::NodeDraft draft = edit::BeginDraft(edit::CreateTool::Box, tree, root, {});
         REQUIRE(edit::AimDraft(draft, tree, FromAbove(0, 0), 2.0f));
         CHECK_FALSE(edit::AdvanceDraft(draft, FromAbove(0, 0)));
-        REQUIRE(edit::AimDraft(draft, tree, FromAbove(2.9f, 4.2f), 2.0f));
+        REQUIRE(edit::AimDraft(draft, tree, FromAbove(5.9f, 8.2f), 2.0f));
         const auto& shape = std::get<wem::CollisionPayload>(draft.node.payload).shape;
-        CheckClose(shape.box.maximum, Vector3f{2, 4, 0});
+        CheckClose(shape.box.maximum, Vector3f{3, 4, 0});
+        CheckClose(draft.anchor, Vector3f{3, 4, 0});
     }
 }
 

@@ -348,6 +348,19 @@ std::vector<wem::Transform> TurnedRest(const wem::Model& model, f32 degrees) {
 
 } // namespace
 
+namespace {
+
+/// The rules these cases solve under: a strict T, band off. They test the
+/// mechanics on rigs already in HD's pose, which the default canon (R§2)
+/// would leave alone.
+wem::TPoseRules Tee() {
+    wem::TPoseRules rules;
+    rules.canon = wem::TPoseCanon::StrictT();
+    return rules;
+}
+
+} // namespace
+
 TEST_CASE("a re-bind leaves every animated frame where it was", "[rebind][exact]") {
     wem::Document before = Figure(false, 0);
     wem::Document after = before;
@@ -637,7 +650,7 @@ TEST_CASE("the HD corpus keeps its animations through a T-pose re-bind",
     }
     wem::EnsureRig(before->models.front());
     wem::Document after = *before;
-    const wem::TPoseResult solved = wem::SolveTPose(*before, 0);
+    const wem::TPoseResult solved = wem::SolveTPose(*before, 0, Tee());
     REQUIRE_FALSE(solved.empty());
     const std::vector<wem::Transform> rest = wem::TPoseRest(before->models.front(), solved);
     const wem::RebindResult result = wem::Rebind(after, 0, rest);
@@ -790,7 +803,7 @@ TEST_CASE("favouring the animations trades the rest mesh for the frames", "[rebi
             continue;
         }
         wem::EnsureRig(before->models.front());
-        const wem::TPoseResult solved = wem::SolveTPose(*before, 0);
+        const wem::TPoseResult solved = wem::SolveTPose(*before, 0, Tee());
         if (solved.empty()) {
             WARN("no limb solved on " << name);
             continue;

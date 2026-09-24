@@ -138,10 +138,23 @@ u32 ChunkEnd(const wem::WEMHeader& header, const std::vector<wem::IndexEntry>& e
 
 } // namespace
 
+namespace {
+
+/// The rules these cases solve under: a strict T, band off. They test the
+/// mechanics on rigs already in HD's pose, which the default canon (R§2)
+/// would leave alone.
+wem::TPoseRules Tee() {
+    wem::TPoseRules rules;
+    rules.canon = wem::TPoseCanon::StrictT();
+    return rules;
+}
+
+} // namespace
+
 TEST_CASE("a solved T-pose round-trips through a .wem", "[tpose][record]") {
     wem::Document document = Import();
     wem::Model& model = document.models.front();
-    const wem::TPoseResult result = wem::SolveTPose(document, 0);
+    const wem::TPoseResult result = wem::SolveTPose(document, 0, Tee());
     REQUIRE_FALSE(result.empty());
 
     const edit::SkinSetupEdit step = edit::StoreTPose(model, result);
@@ -243,7 +256,7 @@ TEST_CASE("a MODL written before v5 has no T-pose", "[tpose][record]") {
 TEST_CASE("removing a node takes its delta and its source", "[tpose][record]") {
     wem::Document document = Import();
     wem::Model& model = document.models.front();
-    edit::StoreTPose(model, wem::SolveTPose(document, 0));
+    edit::StoreTPose(model, wem::SolveTPose(document, 0, Tee()));
     const u32 slot = model.tPose;
     REQUIRE(slot != wem::kInvalidIndex);
     const u32 hand = NodeNamed(document, "bone_hand_right");
@@ -279,7 +292,7 @@ TEST_CASE("removing a node takes its delta and its source", "[tpose][record]") {
 TEST_CASE("a re-solve keeps what you set by hand", "[tpose][record]") {
     wem::Document document = Import();
     wem::Model& model = document.models.front();
-    edit::StoreTPose(model, wem::SolveTPose(document, 0));
+    edit::StoreTPose(model, wem::SolveTPose(document, 0, Tee()));
     const u32 slot = model.tPose;
     REQUIRE(slot != wem::kInvalidIndex);
 
@@ -291,7 +304,7 @@ TEST_CASE("a re-solve keeps what you set by hand", "[tpose][record]") {
 
     wem::TPoseInputs inputs;
     inputs.keep = slot;
-    const wem::TPoseResult again = wem::SolveTPose(document, 0, {}, inputs);
+    const wem::TPoseResult again = wem::SolveTPose(document, 0, Tee(), inputs);
     bool kept = false;
     for (const wem::TPoseJoint& joint : again.joints) {
         if (joint.node != elbow)
@@ -312,7 +325,7 @@ TEST_CASE("validation refuses a source list the deltas do not match",
           "[tpose][record]") {
     wem::Document document = Import();
     wem::Model& model = document.models.front();
-    edit::StoreTPose(model, wem::SolveTPose(document, 0));
+    edit::StoreTPose(model, wem::SolveTPose(document, 0, Tee()));
     model.nodes.nodes[0].skin.poseSources.push_back(wem::TPoseSource::You);
     CHECK(wem::Validate(document, wem::ValidateLevel::Structural).hasErrors());
 
@@ -327,7 +340,7 @@ TEST_CASE("no exporter writes a byte of the stored pose", "[tpose][record]") {
                                     wem::ProfileId::Sc2, wem::ProfileId::Generic})
         wem::DeriveProfile(empty, wem::ProfileId::Wc3Classic, to);
     wem::Document filled = empty;
-    edit::StoreTPose(filled.models.front(), wem::SolveTPose(filled, 0));
+    edit::StoreTPose(filled.models.front(), wem::SolveTPose(filled, 0, Tee()));
     REQUIRE(filled.models.front().tPose != wem::kInvalidIndex);
 
     const auto same = [&](const wem::FormatConverter& converter, wem::ProfileId profile) {

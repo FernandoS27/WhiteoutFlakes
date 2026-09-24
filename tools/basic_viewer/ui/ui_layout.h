@@ -35,8 +35,9 @@ f32 ChromeTop(const ViewerApp& app);
 /// while none is up.
 f32 InspectorWidth(const ViewerApp& app);
 
-/// The strip under the 3D view: the Animations workspace's timeline, and zero
-/// in every other workspace (EDIT_MODE_ANIMATIONS_DESIGN.md §6.1).
+/// The strip under the 3D view: the Animations workspace's timeline, the Skin
+/// workspace's pose strip, the Nodes and Mesh transform bar, and zero in every
+/// other workspace (EDIT_MODE_ANIMATIONS_DESIGN.md §6.1).
 f32 ChromeBottom(const ViewerApp& app);
 
 /// The timeline's three rows, each derived from the frame height so they follow

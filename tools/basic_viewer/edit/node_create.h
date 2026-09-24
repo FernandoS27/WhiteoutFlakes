@@ -61,8 +61,8 @@ bool ToolOffered(wem::ProfileId profile, CreateTool tool);
 /// What one step of a creation measures. Every length is in model units.
 enum class CreateStep : u8 {
     Place,  ///< The node: the pointer on the construction plane.
-    Base,   ///< A box's base, centred on the node, in the construction plane.
-    Plane,  ///< A `PRE2`'s emission area: length along X, width along Y.
+    Base,   ///< A box's base, corner to corner in the construction plane.
+    Plane,  ///< A `PRE2`'s emission area, corner to corner: length X, width Y.
     Radius, ///< A sphere's or a cylinder's.
     Height, ///< A box's or a cylinder's, along the construction plane's normal.
     Span,   ///< A ribbon's height, the same above and below.
@@ -110,7 +110,10 @@ struct NodeDraft {
     CreatePlane plane;
     u32 step = 0; ///< Into `StepsOf(tool)`.
     /// Where the node stands, in model space, once the pointer has placed it.
+    /// A box or an emission plane then moves it to the middle of its base.
     Vector3f anchor{0, 0, 0};
+    /// The first corner of a box's base or an emission plane: where it was placed.
+    Vector3f corner{0, 0, 0};
     /// A height step's starting point: the pointer, on the camera-facing plane
     /// through `anchor`, when the step began. Moving up from it is the height.
     Vector3f grab{0, 0, 0};

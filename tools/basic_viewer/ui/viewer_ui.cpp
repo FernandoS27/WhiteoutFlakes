@@ -73,7 +73,7 @@ ViewerUI::ViewerUI(ViewerApp& app)
       animationPanel_(ctx_, keyProperties_, curveEditor_),
       animationTimeline_(ctx_, animationManager_, keyProperties_),
       meshPanel_(ctx_, meshOverlay_, elementOverlay_, curveEditor_), skinPanel_(ctx_, skinOverlay_),
-      poseStrip_(ctx_, skinOverlay_), profilePanel_(ctx_),
+      poseStrip_(ctx_, skinOverlay_), transformBar_(ctx_, elementOverlay_), profilePanel_(ctx_),
       ribbon_(ctx_, menuBar_, animationWindow_, openDialog_, exportDialogs_, exportWindow_, settings_,
               nodeOverlay_, nodeList_, materialPanel_, animationManager_, curveEditor_, meshPanel_,
               meshOverlay_, elementOverlay_, skinOverlay_, profilePanel_) {
@@ -97,6 +97,7 @@ void ViewerUI::BuildFrame() {
     meshPanel_.Build();
     skinPanel_.Build();
     poseStrip_.Build();
+    transformBar_.Build();
     profilePanel_.Build();
     animationPanel_.Build();
     animationTimeline_.Build();
@@ -472,10 +473,16 @@ void ViewerUI::HandleShortcuts() {
             gizmo.tool = edit::TransformTool::Scale;
             return;
         }
-        if (session->HasLive() &&
-            (ImGui::IsKeyPressed(ImGuiKey_Enter, false) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false))) {
-            elementOverlay_.ApplyGesture();
-            return;
+        if (ImGui::IsKeyPressed(ImGuiKey_Enter, false) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false)) {
+            // A preview, else an armed tool: Slice's plane, placed by the gizmo.
+            if (session->HasLive()) {
+                elementOverlay_.ApplyGesture();
+                return;
+            }
+            if (elementOverlay_.ToolArmed()) {
+                elementOverlay_.ApplyArmedTool();
+                return;
+            }
         }
         if (ImGui::IsKeyPressed(ImGuiKey_Escape, false) && elementOverlay_.Escape())
             return;

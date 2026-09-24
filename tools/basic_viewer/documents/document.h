@@ -107,8 +107,8 @@ struct WalkDrift {
 /// so that switching tabs switches them together with everything else.
 struct TPoseState {
     bool open = false;
-    /// Q1 and Q2 ship here: arms and legs on, the spine left alone, and a
-    /// T rather than an A.
+    /// Q1 ships here: arms and legs on, the spine left alone. The canon is
+    /// HD's relaxed A (R§2); a strict T is one button away.
     ::whiteout::models::wem::TPoseRules rules;
     /// Q3: whether "Make this the rest pose" also puts the figure on the
     /// grid. A switch beside the report, off.
@@ -126,6 +126,17 @@ struct TPoseState {
     /// What the last "Make this the rest pose" would do, shown before it
     /// runs. Cleared when the pose changes under it.
     std::optional<::whiteout::models::wem::RebindResult> report;
+    /// R§3.0: the HD twin of a DE unit, read at its bind — the bone directions
+    /// the solve takes as targets for every role the twin has. Found by key
+    /// from the install once per document (`EditService::FindTPoseTwin`), or
+    /// picked from disk; the state is the document's, so it goes with it.
+    std::optional<::whiteout::models::wem::RigDirections> twin;
+    /// What the panel calls it: "hd footman", or the file picked.
+    std::string twinName;
+    enum class TwinFrom : u8 { None, Install, Picked, Itself };
+    TwinFrom twinFrom = TwinFrom::None;
+    /// The key the install lookup last ran for, so it runs once.
+    std::string twinLookedUpFor;
 };
 
 struct DocumentState {

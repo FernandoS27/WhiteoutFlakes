@@ -52,6 +52,7 @@ PrimitiveDraft BeginPrimitive(PrimitiveKind kind, const Vector3f& at, const Vect
     PrimitiveDraft draft;
     draft.kind = kind;
     draft.base = at;
+    draft.corner = at;
     draft.size = {std::max(size.x, kLeast), std::max(size.y, kLeast), std::max(size.z, kLeast)};
     // The height it already has, so the box drawn before the `Rise` step is
     // reached is the height the shape would be made at.
@@ -85,16 +86,20 @@ bool AimPrimitive(PrimitiveDraft& draft, MeshStep step, const PrimitiveRay& ray,
         draft.base.y = Snapped(at.y, snap);
         if (level)
             draft.base.z = Snapped(at.z, snap);
+        draft.corner = draft.base;
         return true;
     }
     case MeshStep::Base: {
-        // Out from the placed point, which is the MIDDLE of the base: each
-        // reach is a half-extent, as `PrimitiveParams::size` is and as the node
-        // editor's box measures its own.
-        if (!Hit(ray, draft.base, Vector3f{0, 0, 1}, &at))
+        // From the placed corner to the one under the pointer, as the node
+        // editor's box is drawn: the base's middle is halfway between them.
+        if (!Hit(ray, draft.corner, Vector3f{0, 0, 1}, &at))
             return false;
-        draft.size.x = std::max(Snapped(std::abs(at.x - draft.base.x), snap), kLeast);
-        draft.size.y = std::max(Snapped(std::abs(at.y - draft.base.y), snap), kLeast);
+        const f32 dx = Snapped(at.x - draft.corner.x, snap);
+        const f32 dy = Snapped(at.y - draft.corner.y, snap);
+        draft.base.x = draft.corner.x + dx * 0.5f;
+        draft.base.y = draft.corner.y + dy * 0.5f;
+        draft.size.x = std::max(std::abs(dx) * 0.5f, kLeast);
+        draft.size.y = std::max(std::abs(dy) * 0.5f, kLeast);
         return true;
     }
     case MeshStep::Radius: {

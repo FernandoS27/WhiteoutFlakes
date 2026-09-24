@@ -2135,6 +2135,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/basic_viewer/ui/bone_picker.cpp
     tools/basic_viewer/ui/skin_wheel.cpp
     tools/basic_viewer/ui/pose_strip.cpp
+    tools/basic_viewer/ui/transform_bar.cpp
     tools/basic_viewer/ui/profile_panel.cpp
     tools/basic_viewer/ui/live_tint.cpp
     # The scalar settings as descriptors: ini key, read rule, page row, reset.

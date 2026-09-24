@@ -152,7 +152,10 @@ std::span<const MeshStep> StepsOf(ToolId tool, MeshLevel level, PrimitiveKind sh
         return kTargetSlide;
 
     // ---- A plane, placed (§5.1, §5.2) ----
+    // Slice's plane is up at once, through the selection, for the gizmo to
+    // move and turn; Apply or Enter cuts along it.
     case ToolId::Slice:
+        return {};
     case ToolId::Symmetrize:
         return kWhereAim;
     case ToolId::MakePlanar:
@@ -407,7 +410,10 @@ const char* StepKey(const MeshDraft& draft) {
     case MeshStep::Where:
         switch (draft.tool) {
         case ToolId::Primitive:
-            return "edit.mesh.step.place";
+            // A box and a plane are drawn corner to corner.
+            return draft.shape == PrimitiveKind::Box || draft.shape == PrimitiveKind::Plane
+                       ? "edit.mesh.step.corner"
+                       : "edit.mesh.step.place";
         case ToolId::Symmetrize:
             return "edit.mesh.step.plane.mirror";
         case ToolId::MakePlanar:

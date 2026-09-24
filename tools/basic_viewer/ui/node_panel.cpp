@@ -9,6 +9,7 @@
 #include "edit/node_shapes.h"
 #include "edit/tpose_edits.h"
 #include "localization.h"
+#include "ui/file_dialogs.h"
 #include "ui/node_glyphs.h"
 #include "ui/node_overlay.h"
 #include "ui/ui_context.h"
@@ -23,7 +24,9 @@
 #include <cfloat>
 #include <cmath>
 #include <cstdio>
+#include <filesystem>
 #include <iterator>
+#include <optional>
 #include <string>
 #include <utility>
 #include <variant>
@@ -325,12 +328,53 @@ void NodeInspector::BuildTPoseTab(edit::EditSession& session, wem::NodeTree& tre
         ImGui::Checkbox(T("edit.tpose.rules.spine"), &rules.spineAndHead);
         ImGui::Checkbox(T("edit.tpose.rules.hands"), &rules.handsAndFeet);
         ImGui::Checkbox(T("edit.tpose.rules.symmetry"), &rules.symmetry);
-        // The A-pose is the same solve with the arms brought down, so it is a
-        // number rather than a second button.
+        // R§2: the canon is HD's relaxed A, measured, and a strict T stays one
+        // button away for a retarget. The arms' droop is the one number a
+        // person tunes, so it is a slider; the rest of the canon is the
+        // measurement's or the twin's, never a slider.
+        if (ImGui::Button(T("edit.tpose.canon.hd"))) {
+            rules.canon = wem::TPoseCanon{};
+            service.ClearTPoseTwin(); // and the twin is looked for again
+        }
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("%s", T("edit.tpose.canon.hd.tip"));
+        ImGui::SameLine();
+        if (ImGui::Button(T("edit.tpose.strict_t"))) {
+            rules.canon = wem::TPoseCanon::StrictT();
+            // A T is asked for (R§3.0's last rung): no twin answers it.
+            service.ClearTPoseTwin(true);
+        }
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("%s", T("edit.tpose.strict_t.tip"));
         ImGui::SetNextItemWidth(ui::kEditSnapStepWidth * 2.0f);
-        ImGui::SliderFloat(T("edit.tpose.a_pose"), &rules.armDownDeg, 0.0f, 90.0f, "%.0f deg");
+        ImGui::SliderFloat(T("edit.tpose.a_pose"), &rules.canon.armDownDeg, 0.0f, 90.0f, "%.0f deg");
         if (ImGui::IsItemHovered())
             ImGui::SetTooltip("%s", T("edit.tpose.a_pose.tip"));
+    }
+
+    // R§3.0: the twin, named or its absence. A DE unit out of the install finds
+    // its HD twin by key; anything else can be handed one from disk (Q6).
+    ImGui::Spacing();
+    service.FindTPoseTwin();
+    if (state.twinFrom == TPoseState::TwinFrom::Itself)
+        ImGui::TextUnformatted(T("edit.tpose.twin.itself"));
+    else if (state.twin.has_value())
+        ImGui::Text(T("edit.tpose.twin"), state.twinName.c_str());
+    else
+        ImGui::TextUnformatted(T("edit.tpose.twin.none"));
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("%s", T("edit.tpose.twin.tip"));
+    ImGui::SameLine();
+    if (ImGui::SmallButton(T("edit.tpose.twin.pick"))) {
+        if (const std::optional<std::filesystem::path> file = PickModelToOpen())
+            service.PickTPoseTwin(*file);
+    }
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("%s", T("edit.tpose.twin.pick.tip"));
+    if (state.twinFrom == TPoseState::TwinFrom::Picked) {
+        ImGui::SameLine();
+        if (ImGui::SmallButton(T("edit.tpose.twin.forget")))
+            service.ClearTPoseTwin();
     }
 
     ImGui::Spacing();
@@ -340,7 +384,9 @@ void NodeInspector::BuildTPoseTab(edit::EditSession& session, wem::NodeTree& tre
         ImGui::SetTooltip("%s", T("edit.tpose.solve.tip"));
 
     const wem::TPoseResult stored = edit::StoredTPose(*owner);
-    if (stored.empty() && state.solved.empty()) {
+    // A solve that found every limb already in the canon has rows and no
+    // joints: the rows say so below, and that is not "no limbs".
+    if (stored.empty() && state.solved.empty() && state.solved.limbs.empty()) {
         // A model with no limbs says so and offers nothing (§6).
         ImGui::Spacing();
         ImGui::TextWrapped("%s", T("edit.tpose.no_limbs"));
@@ -371,6 +417,11 @@ void NodeInspector::BuildTPoseTab(edit::EditSession& session, wem::NodeTree& tre
                 const std::string label = LimbLabel(limb);
                 if (limb.refusal != wem::TPoseRefusal::None) {
                     ImGui::TextWrapped("%s — %s", label.c_str(), T(RefusalKey(limb.refusal)));
+                    continue;
+                }
+                // R§2: a limb the table found already in the canon is left as it is.
+                if (limb.inCanon) {
+                    ImGui::TextWrapped("%s — %s", label.c_str(), T("edit.tpose.in_canon"));
                     continue;
                 }
                 wem::TPoseSource source = wem::TPoseSource::None;

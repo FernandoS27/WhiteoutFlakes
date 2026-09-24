@@ -138,12 +138,10 @@ std::vector<ToolField> FieldsOf(ToolId tool, MeshLevel level, const ElementTools
         return {Int(ToolParam::DivideSegments, "edit.mesh.tool.divide.segments", 2.0f, 8.0f, false)};
     case ToolId::Slice: {
         std::vector<ToolField> fields;
-        // At an element level the plane is PLACED -- pointed at, then turned
-        // (UX §5.1) -- so an axis to borrow is no longer a question anyone is
-        // asked. The Mesh level still presses over every mesh on offer, with no
-        // viewport to place one in (§4.2), so up there the axis is all it has.
-        if (level == MeshLevel::Mesh)
-            fields.push_back(Choice(ToolParam::SliceAxis, "edit.mesh.tool.slice.axis", kSliceAxes, true));
+        // The axis is where the plane starts, through the selection; at an
+        // element level the gizmo moves and turns it from there. The Mesh level
+        // presses at once, with no viewport to place one in (§4.2).
+        fields.push_back(Choice(ToolParam::SliceAxis, "edit.mesh.tool.slice.axis", kSliceAxes, true));
         fields.push_back(Choice(ToolParam::SliceMode, "edit.mesh.tool.slice", kSliceModes, true));
         // Which half is kept is only a question when one is thrown away.
         if (tools.sliceMode == 2)

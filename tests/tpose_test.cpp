@@ -366,7 +366,10 @@ TEST_CASE("the solve straightens a limb onto its canonical direction", "[tpose][
         if (left.empty())
             continue;
         ++rigs;
-        const wem::TPoseResult result = wem::SolveTPose(*document, 0);
+        // The table, band off: this gates the landing, not what is left alone.
+        wem::TPoseRules rules;
+        rules.canon.spreadDeg = 0;
+        const wem::TPoseResult result = wem::SolveTPose(*document, 0, rules);
         const std::vector<wem::Transform> rest = wem::TPoseRest(model, result);
         REQUIRE(rest.size() == model.nodes.size());
         std::vector<wem::TPoseRefusal> refusalOf(model.nodes.size(), wem::TPoseRefusal::None);
@@ -380,7 +383,8 @@ TEST_CASE("the solve straightens a limb onto its canonical direction", "[tpose][
             }
         }
 
-        const Vector3f wanted{0, 1, 0};
+        const Vector3f wanted =
+            wem::TPoseCanon{}.Direction(wem::RigLimb::Arm, wem::RigSide::Left, wem::RigRole::Upper);
         const wem::Limb& arm = left.front();
         const Vector3f was = model.nodes.nodes[arm.lower].pivot - model.nodes.nodes[arm.upper].pivot;
         if (was.length() > 1e-4f)
@@ -425,7 +429,7 @@ TEST_CASE("the solve straightens a limb onto its canonical direction", "[tpose][
                 mirrorGap.push_back((now - Vector3f{other.x, -other.y, other.z}).length());
         }
     }
-    std::printf("[tpose] %zu rigs with a left arm; off +Y before: median %.1f deg p90 %.1f; after: "
+    std::printf("[tpose] %zu rigs with a left arm; off the canon before: median %.1f deg p90 %.1f; after: "
                 "median %.3f p90 %.3f worst %.3f; straightened only: p99 %.3f worst %.3f; "
                 "bone length drift p99 %.2e; mirror gap worst %.2e; %zu limb rows, refused "
                 "%zu no-chain %zu zero-length %zu no-hinge %zu limits %zu unreachable %zu "
@@ -439,8 +443,9 @@ TEST_CASE("the solve straightens a limb onto its canonical direction", "[tpose][
                 worstSolved, worstAt.c_str(), Quantile(composeGap, 0.99f),
                 Quantile(composeGap, 1.0f));
     REQUIRE(rigs > 200);
-    // §4's measurement, as a gate: a median 52.9 degrees off becomes 0.
-    CHECK(Quantile(before, 0.5f) > 40.0f);
+    // R§2: a correct rig sits near the canon at the bind (HD upper arms a median
+    // 9 degrees off the table), and the solve lands it on the direction exactly.
+    CHECK(Quantile(before, 0.5f) < 15.0f);
     CHECK(Quantile(after, 0.5f) < 0.5f);
     // And where the solve did not refuse, the rest it hands back is the pose
     // the solver landed on — the turn composition, gated.
@@ -454,7 +459,10 @@ TEST_CASE("the solve straightens a limb onto its canonical direction", "[tpose][
     CHECK(Quantile(mirrorGap, 1.0f) < 0.035f);
 }
 
-TEST_CASE("an A-pose takes the arms down and nothing else", "[tpose][solve]") {
+TEST_CASE("the canon is HD's A-pose, and a strict T is one control away", "[tpose][solve][canon]") {
+    // R§2, Q0: the rules aim at what Reforged ships — arms 45 degrees down and
+    // 11 back, legs 14 out — and a T is `StrictT()`, whose droop is the old
+    // A-pose slider.
     const fs::path path = MdlRoot() / "war3.w3mod/_hd.w3mod/units/human/footman/footman.mdx";
     std::optional<wem::Document> document = ImportMdx(path);
     if (!document) {
@@ -467,24 +475,56 @@ TEST_CASE("an A-pose takes the arms down and nothing else", "[tpose][solve]") {
     const std::vector<wem::Limb> legs = LimbsOf(model, wem::RigLimb::Leg, wem::RigSide::Left);
     REQUIRE_FALSE(arms.empty());
     REQUIRE_FALSE(legs.empty());
+    const auto arm = [&](const std::vector<wem::Transform>& rest) {
+        return AimOf(rest, arms.front().upper, arms.front().lower);
+    };
+    const auto leg = [&](const std::vector<wem::Transform>& rest) {
+        return AimOf(rest, legs.front().upper, legs.front().lower);
+    };
 
+    // With the band on (the default), the footman is a correct rig 7 degrees
+    // off the table's medians and is left as it stands.
     wem::TPoseRules rules;
+    const wem::TPoseCanon canon;
+    {
+        const wem::TPoseResult left = wem::SolveTPose(*document, 0, rules);
+        u32 inCanon = 0;
+        for (const wem::TPoseLimb& row : left.limbs)
+            inCanon += row.limb == wem::RigLimb::Arm && row.inCanon ? 1u : 0u;
+        CHECK(inCanon == 2u);
+        for (const wem::TPoseJoint& joint : left.joints)
+            CHECK(joint.node != arms.front().upper);
+    }
+    // The canon exactly, band off: where the table points.
+    rules.canon.spreadDeg = 0;
+    const std::vector<wem::Transform> relaxed =
+        wem::TPoseRest(model, wem::SolveTPose(*document, 0, rules));
+    CHECK(DegreesBetween(arm(relaxed), canon.Direction(wem::RigLimb::Arm, wem::RigSide::Left,
+                                                       wem::RigRole::Upper)) < 0.5f);
+    CHECK(DegreesBetween(leg(relaxed), canon.Direction(wem::RigLimb::Leg, wem::RigSide::Left,
+                                                       wem::RigRole::Upper)) < 0.5f);
+    // And the numbers behind those directions are the ones stated.
+    CHECK(std::fabs(wem::DroopDeg(arm(relaxed)) - canon.armDownDeg) < 0.5f);
+    CHECK(std::fabs(-wem::SweepDeg(arm(relaxed), wem::RigSide::Left) - canon.armBackDeg) < 0.5f);
+    const Vector3f thigh = leg(relaxed);
+    CHECK(std::fabs(std::atan2(thigh.y, -thigh.z) * 180.0f / 3.14159265f - canon.legOutDeg) < 0.5f);
+    CHECK(std::fabs(std::atan2(thigh.x, -thigh.z) * 180.0f / 3.14159265f - canon.legForwardDeg) < 0.5f);
+
+    rules.canon = wem::TPoseCanon::StrictT(); // and no band: a T is asked for
     const std::vector<wem::Transform> tee =
         wem::TPoseRest(model, wem::SolveTPose(*document, 0, rules));
-    CHECK(DegreesBetween(AimOf(tee, arms.front().upper, arms.front().lower), Vector3f{0, 1, 0}) <
-          0.5f);
-    CHECK(DegreesBetween(AimOf(tee, legs.front().upper, legs.front().lower), Vector3f{0, 0, -1}) <
-          0.5f);
+    CHECK(DegreesBetween(arm(tee), Vector3f{0, 1, 0}) < 0.5f);
+    CHECK(DegreesBetween(leg(tee), Vector3f{0, 0, -1}) < 0.5f);
 
-    rules.armDownDeg = 45.0f;
+    // The slider is the droop alone: 45 down on a T is the old A-pose.
+    rules.canon.armDownDeg = 45.0f;
     const std::vector<wem::Transform> ay =
         wem::TPoseRest(model, wem::SolveTPose(*document, 0, rules));
     const f32 half = 45.0f * 3.14159265358979323846f / 180.0f;
     const Vector3f want{0, std::cos(half), -std::sin(half)};
-    CHECK(DegreesBetween(AimOf(ay, arms.front().upper, arms.front().lower), want) < 0.5f);
+    CHECK(DegreesBetween(arm(ay), want) < 0.5f);
     // The legs do not hear about it.
-    CHECK(DegreesBetween(AimOf(ay, legs.front().upper, legs.front().lower), Vector3f{0, 0, -1}) <
-          0.5f);
+    CHECK(DegreesBetween(leg(ay), Vector3f{0, 0, -1}) < 0.5f);
 }
 
 TEST_CASE("a model with no limb offers nothing", "[tpose][solve]") {
@@ -628,5 +668,53 @@ TEST_CASE("a figure already square is not turned for it", "[tpose][solve]") {
     for (const wem::TPoseJoint& joint : result.joints) {
         INFO("turned " << tree.nodes[joint.node].name);
         CHECK(tree.nodes[joint.node].name != "pelvis_bind_jnt");
+    }
+}
+
+TEST_CASE("a twin's directions are the targets, and the joints say so", "[tpose][solve][canon]") {
+    // R§3.0's ladder: a donor outranks the canon role by role, and every joint
+    // it aimed is stamped `Donor`. The donor is written by hand — directions
+    // only, which is all a twin of another size can give.
+    Figure figure(0.0f);
+    wem::Model& model = figure.document.models.front();
+    wem::RigDirections donor;
+    for (const wem::RigSide side : {wem::RigSide::Left, wem::RigSide::Right}) {
+        const f32 s = side == wem::RigSide::Left ? 1.0f : -1.0f;
+        const f32 down = 30.0f * 3.14159265358979323846f / 180.0f;
+        const f32 fore = 5.0f * 3.14159265358979323846f / 180.0f;
+        wem::LimbDirections arm;
+        arm.limb = wem::RigLimb::Arm;
+        arm.side = side;
+        arm.upperDir = Vector3f{std::sin(fore) * std::cos(down), s * std::cos(fore) * std::cos(down),
+                                -std::sin(down)}
+                           .normalized();
+        arm.lowerDir = arm.upperDir;
+        donor.limbs.push_back(arm);
+        wem::LimbDirections leg;
+        leg.limb = wem::RigLimb::Leg;
+        leg.side = side;
+        leg.upperDir = Vector3f{0, s * std::sin(fore), -std::cos(fore)};
+        leg.lowerDir = leg.upperDir;
+        donor.limbs.push_back(leg);
+    }
+    wem::TPoseInputs inputs;
+    inputs.donor = &donor;
+    const wem::TPoseResult result = wem::SolveTPose(figure.document, 0, {}, inputs);
+    const std::vector<wem::Transform> rest = wem::TPoseRest(model, result);
+    for (const wem::RigLimb kind : {wem::RigLimb::Arm, wem::RigLimb::Leg}) {
+        const std::vector<wem::Limb> limbs = LimbsOf(model, kind, wem::RigSide::Left);
+        REQUIRE_FALSE(limbs.empty());
+        const wem::LimbDirections* want = donor.Find(kind, wem::RigSide::Left);
+        REQUIRE(want != nullptr);
+        CHECK(DegreesBetween(AimOf(rest, limbs.front().upper, limbs.front().lower), want->upperDir) <
+              0.5f);
+        u32 stamped = 0;
+        for (const wem::TPoseJoint& joint : result.joints) {
+            if (joint.node == limbs.front().upper || joint.node == limbs.front().lower) {
+                CHECK(joint.source == wem::TPoseSource::Donor);
+                ++stamped;
+            }
+        }
+        CHECK(stamped == 2u);
     }
 }

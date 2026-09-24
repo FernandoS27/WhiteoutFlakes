@@ -122,6 +122,19 @@ std::vector<u8> Bytes(const wem::Document& document) {
 
 } // namespace
 
+namespace {
+
+/// The rules these cases solve under: a strict T, band off. They test the
+/// mechanics on rigs already in HD's pose, which the default canon (R§2)
+/// would leave alone.
+wem::TPoseRules Tee() {
+    wem::TPoseRules rules;
+    rules.canon = wem::TPoseCanon::StrictT();
+    return rules;
+}
+
+} // namespace
+
 TEST_CASE("undo puts the whole document back, byte for byte", "[tpose][edits]") {
     wem::Document document = Figure();
     const std::vector<u8> opened = Bytes(document);
@@ -130,7 +143,7 @@ TEST_CASE("undo puts the whole document back, byte for byte", "[tpose][edits]") 
     // Solve, store, correct by hand, then make it the rest pose: four presses,
     // four entries, and undo three of them back to the file that was opened.
     const edit::SkinSetupEdit stored =
-        edit::StoreTPose(document.models.front(), wem::SolveTPose(document, 0));
+        edit::StoreTPose(document.models.front(), wem::SolveTPose(document, 0, Tee()));
     REQUIRE_FALSE(stored.empty());
     const std::vector<u8> afterStore = Bytes(document);
 
@@ -175,7 +188,7 @@ TEST_CASE("undo puts the whole document back, byte for byte", "[tpose][edits]") 
 
 TEST_CASE("the re-bind renumbers nothing", "[tpose][edits]") {
     wem::Document document = Figure();
-    const wem::TPoseResult pose = wem::SolveTPose(document, 0);
+    const wem::TPoseResult pose = wem::SolveTPose(document, 0, Tee());
     const std::vector<wem::Transform> rest = wem::TPoseRest(document.models.front(), pose);
     const edit::RebindOutcome bound = edit::MakeRestPose(document, 0, rest);
     REQUIRE(bound.result.ok);
@@ -219,7 +232,7 @@ TEST_CASE("a correction turns the node exactly where the preview stands it",
           "[tpose][correct]") {
     wem::Document document = Figure();
     wem::Model& model = document.models.front();
-    REQUIRE_FALSE(edit::StoreTPose(model, wem::SolveTPose(document, 0)).empty());
+    REQUIRE_FALSE(edit::StoreTPose(model, wem::SolveTPose(document, 0, Tee())).empty());
 
     const u32 elbow = [&] {
         const wem::NodeTree& tree = model.nodes;
@@ -263,7 +276,7 @@ TEST_CASE("a correction turns the node exactly where the preview stands it",
         if (joint.node == elbow)
             mine = joint.source == wem::TPoseSource::You;
     CHECK(mine);
-    const wem::TPoseResult again = wem::SolveTPose(document, 0, {}, wem::TPoseInputs{model.tPose});
+    const wem::TPoseResult again = wem::SolveTPose(document, 0, Tee(), wem::TPoseInputs{model.tPose});
     bool kept = false;
     for (const wem::TPoseJoint& joint : again.joints)
         if (joint.node == elbow)

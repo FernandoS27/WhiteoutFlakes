@@ -33,9 +33,12 @@ struct PrimitiveRay {
 /// A shape being made. It holds the ANSWERS the steps gave, not the mesh.
 struct PrimitiveDraft {
     PrimitiveKind kind = PrimitiveKind::Box;
-    /// Where the `Where` step put it: the middle of its BASE, in model space --
-    /// and a sphere's own centre, which is what the node editor places too.
+    /// The middle of its BASE, in model space -- and a sphere's own centre,
+    /// which is what the node editor places too. The `Where` step puts it; a
+    /// box's or a plane's `Base` step then moves it between the two corners.
     Vector3f base{0, 0, 0};
+    /// Where the `Where` step put it: a box's or a plane's first corner.
+    Vector3f corner{0, 0, 0};
     /// Half-extents, as `PrimitiveParams::size` is: x and y across the base (x
     /// the radius for the round ones), z half the height.
     Vector3f size{10.0f, 10.0f, 10.0f};

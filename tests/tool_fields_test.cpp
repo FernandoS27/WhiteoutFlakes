@@ -164,24 +164,22 @@ TEST_CASE("Slice asks which half to keep only when it throws one away") {
     edit::ElementTools state;
     state.sliceMode = 0; // Cut
     CHECK(ParamsOf(ToolId::Slice, MeshLevel::Polygon, state) ==
-          std::vector<ToolParam>{ToolParam::SliceMode});
+          std::vector<ToolParam>{ToolParam::SliceAxis, ToolParam::SliceMode});
     state.sliceMode = 1; // Split: both halves stay
     CHECK(ParamsOf(ToolId::Slice, MeshLevel::Polygon, state) ==
-          std::vector<ToolParam>{ToolParam::SliceMode});
+          std::vector<ToolParam>{ToolParam::SliceAxis, ToolParam::SliceMode});
     state.sliceMode = 2; // Remove: now there is a side to name
     CHECK(ParamsOf(ToolId::Slice, MeshLevel::Polygon, state) ==
-          std::vector<ToolParam>{ToolParam::SliceMode, ToolParam::SliceKeep});
+          std::vector<ToolParam>{ToolParam::SliceAxis, ToolParam::SliceMode, ToolParam::SliceKeep});
 }
 
-TEST_CASE("The axis to slice on is the Mesh level's question alone") {
-    // UX §5.1: at an element level the plane is pointed at and then turned, so
-    // there is no axis to borrow. At the Mesh level there is no viewport to
-    // place one in (§4.2), and the axis is the only thing the press can be told.
+TEST_CASE("The axis to slice on is where the plane starts, at every level") {
+    // At an element level the gizmo moves and turns the plane from the axis;
+    // at the Mesh level there is no viewport (§4.2), and the axis is all of it.
     const edit::ElementTools state;
-    CHECK(ParamsOf(ToolId::Slice, MeshLevel::Mesh, state) ==
-          std::vector<ToolParam>{ToolParam::SliceAxis, ToolParam::SliceMode});
-    CHECK(ParamsOf(ToolId::Slice, MeshLevel::Polygon, state) ==
-          std::vector<ToolParam>{ToolParam::SliceMode});
+    for (const MeshLevel level : {MeshLevel::Mesh, MeshLevel::Polygon})
+        CHECK(ParamsOf(ToolId::Slice, level, state) ==
+              std::vector<ToolParam>{ToolParam::SliceAxis, ToolParam::SliceMode});
 }
 
 TEST_CASE("Chamfer says it has the two controls the kernel has not built") {

@@ -1413,17 +1413,23 @@ ToolRefusal BeginCut(const ElementScope& scope, u32 mesh) {
 }
 
 ToolRefusal RunCutSegment(const ElementScope& scope, u32 mesh, const wem::geom::CutPoint& from,
-                          const wem::geom::CutPoint& to, const Vector3f& plane) {
+                          const wem::geom::CutPoint& to, const Vector3f& plane, u32* end) {
     EditSession& session = scope.session;
     if (!session.HasLive())
         return {.model = wem::geom::ModelRefusal::EmptySelection};
     wem::Mesh& document = ModelOf(session).meshes[mesh];
-    wem::geom::ModelPlan plan =
-        geom::PlanCut(document, skinning::BuildPointTable(document), from, to, plane);
+    // On a copy: a cut can split the clicked edges before it finds it has
+    // nothing to cut, and a refusal must leave the chain's mesh as it was.
+    wem::Mesh cut = document;
+    wem::geom::ModelPlan plan = geom::PlanCut(cut, skinning::BuildPointTable(cut), from, to, plane);
     if (plan.refused())
         return {.model = plan.refusal};
+    document = std::move(cut);
+    // Finishing renumbers, and the plan's selection is renumbered with it.
     geom::FinishTool(document, plan, session.ElementToolState().creaseAngle * kDegrees);
     session.NoteLiveReshape(mesh);
+    if (end)
+        *end = plan.selection.vertices.empty() ? wem::kInvalidIndex : plan.selection.vertices.front();
     return {};
 }
 

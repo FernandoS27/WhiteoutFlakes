@@ -196,7 +196,12 @@ const char* NodeCreateTool::StepKey() const {
     const std::span<const edit::CreateStep> steps = edit::StepsOf(tool_);
     switch (steps[std::min<usize>(draft_.step, steps.size() - 1)]) {
     case edit::CreateStep::Place:
-        return chain_ != kNoNode ? "edit.create.step.joint" : "edit.create.step.place";
+        if (chain_ != kNoNode)
+            return "edit.create.step.joint";
+        // A box and an emission plane are drawn corner to corner.
+        return steps.size() > 1 && (steps[1] == edit::CreateStep::Base || steps[1] == edit::CreateStep::Plane)
+                   ? "edit.create.step.corner"
+                   : "edit.create.step.place";
     case edit::CreateStep::Base:
         return "edit.create.step.base";
     case edit::CreateStep::Plane:

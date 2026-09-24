@@ -159,6 +159,15 @@ public:
     bool SolveTPose();
     /// Make the stored T-pose the rest pose: the whole re-bind, one entry.
     bool MakeTPoseRest();
+    /// The active document's twin (R§3.0): a DE unit opened out of the install
+    /// has its HD rig under the same key, and that rig's bind is where the
+    /// solve aims. Looked up once per document; true when there is one.
+    bool FindTPoseTwin();
+    /// A twin from disk (Q6), for a model the install cannot pair.
+    bool PickTPoseTwin(const std::filesystem::path& file);
+    /// Back to the install's twin, or to none; @p forGood keeps it away until
+    /// the document changes (a strict T is asked for, and no twin answers it).
+    void ClearTPoseTwin(bool forGood = false);
 
     // ---- Keeping the picture honest (§10) ----
     /// Rebuild the actor from the buffer now. What the Apply button calls.

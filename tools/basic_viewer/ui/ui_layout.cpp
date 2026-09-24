@@ -48,6 +48,9 @@ f32 ChromeBottom(const ViewerApp& app) {
         return TimelineRowHeights().total();
     if (s.workspace == Workspace::Skin)
         return TimelineRowHeights().controls;
+    // The transform bar's one row.
+    if (s.workspace == Workspace::Nodes || s.workspace == Workspace::Mesh)
+        return TimelineRowHeights().controls;
     return 0.0f;
 }
 

@@ -7,6 +7,7 @@
 #include "edit/tpose_edits.h"
 #include "edit/profile_edits.h"
 #include "export/lod_simplify.h"
+#include "io/storage/storage_paths.h"
 #include "io/wem/wem_export.h"
 #include "io/wem/wem_import.h"
 #include "io/wem/wem_profiles.h"
@@ -21,11 +22,15 @@
 #include "whiteout/flakes/util/path_utf8.h"
 
 #include <whiteout/models/wem/converters.h>
+#include <whiteout/models/wem/rigging/detect.h>
+#include <whiteout/models/wem/rigging/tpose.h>
 
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <optional>
 #include <string>
 #include <system_error>
@@ -859,6 +864,10 @@ bool EditService::SolveTPose() {
     wem::TPoseInputs inputs;
     // A re-solve keeps every joint a person set by hand (§3.1).
     inputs.keep = session.Document().models[model].tPose;
+    // R§3.0: the twin's directions outrank the canon, role by role. This is
+    // the one place the solver meets it.
+    FindTPoseTwin();
+    inputs.donor = tpose.twin.has_value() ? &*tpose.twin : nullptr;
     tpose.solved = wem::SolveTPose(session.Document(), model, tpose.rules, inputs);
     tpose.report.reset();
     if (tpose.solved.empty())
@@ -868,6 +877,116 @@ bool EditService::SolveTPose() {
         return false;
     session.Commit(edit::EditStep{std::move(step)});
     return true;
+}
+
+// ---- The twin (EDIT_MODE_TPOSE_REDESIGN.md §3.0; the PLAN's R2) -------------------
+
+namespace {
+
+/// A rig read for its directions alone: imported, detected, measured at the
+/// bind, and dropped. Null when the bytes hold no model or no limb.
+std::optional<wem::RigDirections> TwinDirections(std::span<const u8> bytes) {
+    const wem::MdxConverter converter;
+    wem::Result<wem::Document> imported = converter.importFromBytes(bytes);
+    if (!imported.ok() || imported.value->models.empty())
+        return std::nullopt;
+    wem::Model& model = imported.value->models[0];
+    wem::EnsureRig(model);
+    wem::RigDirections directions = wem::DirectionsAtBind(model);
+    if (directions.limbs.empty())
+        return std::nullopt;
+    return directions;
+}
+
+} // namespace
+
+bool EditService::FindTPoseTwin() {
+    Document* doc = documents_.Active();
+    if (!doc)
+        return false;
+    TPoseState& tpose = doc->state.tpose;
+    if (tpose.twinFrom == TPoseState::TwinFrom::Picked)
+        return true;
+    const std::string key = io::PathToUtf8(doc->state.modelPath);
+    if (tpose.twinLookedUpFor == key)
+        return tpose.twin.has_value();
+    tpose.twinLookedUpFor = key;
+    tpose.twin.reset();
+    tpose.twinName.clear();
+    tpose.twinFrom = TPoseState::TwinFrom::None;
+    // An HD unit is correct as it stands (the user's rule): its own bind is the
+    // pose, so it is its own twin and the solve turns nothing.
+    const std::optional<Wc3ArtTier> tier = io::Wc3TierOfPath(key);
+    if (tier == Wc3ArtTier::Reforged && doc->state.edit) {
+        edit::EditSession& session = *doc->state.edit;
+        const u32 model = session.ModelIndex();
+        if (model < session.Document().models.size()) {
+            wem::RigDirections own = wem::DirectionsAtBind(session.Document().models[model]);
+            if (!own.limbs.empty()) {
+                tpose.twin = std::move(own);
+                tpose.twinName = io::PathToUtf8(doc->state.modelPath.stem());
+                tpose.twinFrom = TPoseState::TwinFrom::Itself;
+                return true;
+            }
+        }
+    }
+    // Only a DE unit out of the install has a twin by key: the same path one
+    // layer down, under `_hd.w3mod:`.
+    if (tier != Wc3ArtTier::Definitive)
+        return false;
+    const std::string::size_type layer = key.find("_de.w3mod:");
+    if (layer == std::string::npos)
+        return false;
+    std::string twinKey = key;
+    twinKey.replace(layer, 10, "_hd.w3mod:");
+    io::IContentProvider* provider = service_.Scene().ActiveContentProvider();
+    if (provider == nullptr)
+        return false;
+    const auto bytes = provider->ReadFile(twinKey);
+    if (!bytes || bytes->empty())
+        return false;
+    tpose.twin = TwinDirections(std::span<const u8>(bytes->data(), bytes->size()));
+    if (!tpose.twin.has_value())
+        return false;
+    tpose.twinName = "hd " + io::PathToUtf8(doc->state.modelPath.stem());
+    tpose.twinFrom = TPoseState::TwinFrom::Install;
+    return true;
+}
+
+bool EditService::PickTPoseTwin(const std::filesystem::path& file) {
+    Document* doc = documents_.Active();
+    if (!doc)
+        return false;
+    std::ifstream in(file, std::ios::binary);
+    if (!in)
+        return false;
+    const std::vector<u8> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    std::optional<wem::RigDirections> directions = TwinDirections(std::span<const u8>(bytes));
+    if (!directions.has_value()) {
+        status_ = i18n::tr("edit.tpose.twin.refused");
+        return false;
+    }
+    TPoseState& tpose = doc->state.tpose;
+    tpose.twin = std::move(directions);
+    tpose.twinName = io::PathToUtf8(file.stem());
+    tpose.twinFrom = TPoseState::TwinFrom::Picked;
+    return true;
+}
+
+void EditService::ClearTPoseTwin(bool forGood) {
+    Document* doc = documents_.Active();
+    if (!doc)
+        return;
+    TPoseState& tpose = doc->state.tpose;
+    tpose.twin.reset();
+    tpose.twinName.clear();
+    tpose.twinFrom = TPoseState::TwinFrom::None;
+    // The install's twin, if there is one, is found again on the next look —
+    // unless a T was asked for, which no twin answers.
+    if (forGood)
+        tpose.twinLookedUpFor = io::PathToUtf8(doc->state.modelPath);
+    else
+        tpose.twinLookedUpFor.clear();
 }
 
 bool EditService::MakeTPoseRest() {

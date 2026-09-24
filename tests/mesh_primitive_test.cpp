@@ -70,24 +70,27 @@ TEST_CASE("A shape opens at the numbers the tool already has", "[mesh][primitive
     CHECK(edit::PrimitiveCentre(draft).z - draft.size.z == Catch::Approx(2.0f));
 }
 
-TEST_CASE("A box is placed at its base, sized from it and grown up from it",
+TEST_CASE("A box's base is drawn corner to corner, then grown up from it",
           "[mesh][primitive]") {
     PrimitiveDraft draft = edit::BeginPrimitive(PrimitiveKind::Box, {0, 0, 0}, {10, 10, 10});
 
-    // Placed: on the ground plane through where it stands, which is the plane
-    // its base will be cut in.
+    // Placed: the first corner, on the ground plane through where it stands,
+    // which is the plane its base will be cut in.
     REQUIRE(edit::AimPrimitive(draft, MeshStep::Where, Over({30, -12, 0}), 0.0f));
     CHECK(Near(draft.base, {30, -12, 0}));
+    CHECK(Near(draft.corner, {30, -12, 0}));
 
-    // Sized: each reach is a HALF-extent out from the placed point, because the
-    // point is the middle of the base and `PrimitiveParams::size` is a half.
-    REQUIRE(edit::AimPrimitive(draft, MeshStep::Base, Over({36, -8, 0}), 0.0f));
+    // Sized: the pointer is the opposite corner, so the base's middle sits
+    // halfway and each half-extent is half the span.
+    REQUIRE(edit::AimPrimitive(draft, MeshStep::Base, Over({42, -4, 0}), 0.0f));
     CHECK(draft.size.x == Catch::Approx(6.0f));
     CHECK(draft.size.y == Catch::Approx(4.0f));
-    // The other side of the point measures the same: a base has no sign.
-    REQUIRE(edit::AimPrimitive(draft, MeshStep::Base, Over({24, -16, 0}), 0.0f));
+    CHECK(Near(draft.base, {36, -8, 0}));
+    // The other side of the corner spans the same, the other way.
+    REQUIRE(edit::AimPrimitive(draft, MeshStep::Base, Over({18, -20, 0}), 0.0f));
     CHECK(draft.size.x == Catch::Approx(6.0f));
     CHECK(draft.size.y == Catch::Approx(4.0f));
+    CHECK(Near(draft.base, {24, -16, 0}));
 
     // Raised: the step opens at nothing and grows with the hand, measured by
     // moving UP the screen from where the pointer was when it opened.
@@ -100,7 +103,7 @@ TEST_CASE("A box is placed at its base, sized from it and grown up from it",
 
     // And it stands ON its base, not around it: `MakeBox` cuts about the
     // origin, so the shape is placed half its height above what was clicked.
-    CHECK(Near(edit::PrimitiveCentre(draft), {30, -12, 10}));
+    CHECK(Near(edit::PrimitiveCentre(draft), {24, -16, 10}));
     CHECK(Near(draft.size, {6, 4, 10}));
 }
 
@@ -169,11 +172,11 @@ TEST_CASE("A round base is measured in the base, not at the camera", "[mesh][pri
 TEST_CASE("A plane has no height to rise by", "[mesh][primitive]") {
     PrimitiveDraft draft = edit::BeginPrimitive(PrimitiveKind::Plane, {0, 0, 0}, {10, 10, 10});
     REQUIRE(edit::AimPrimitive(draft, MeshStep::Where, Over({-4, 6, 0}), 0.0f));
-    REQUIRE(edit::AimPrimitive(draft, MeshStep::Base, Over({-1, 11, 0}), 0.0f));
+    REQUIRE(edit::AimPrimitive(draft, MeshStep::Base, Over({2, 16, 0}), 0.0f));
     CHECK(draft.size.x == Catch::Approx(3.0f));
     CHECK(draft.size.y == Catch::Approx(5.0f));
-    // Flat on the ground where it was placed, however tall the last shape was.
-    CHECK(Near(edit::PrimitiveCentre(draft), {-4, 6, 0}));
+    // Flat on the ground between its corners, however tall the last shape was.
+    CHECK(Near(edit::PrimitiveCentre(draft), {-1, 11, 0}));
 }
 
 TEST_CASE("A view too level to meet the ground places in the air instead",
@@ -209,7 +212,7 @@ TEST_CASE("The grid snaps a placement and a size", "[mesh][primitive]") {
     PrimitiveDraft draft = edit::BeginPrimitive(PrimitiveKind::Box, {0, 0, 0}, {10, 10, 10});
     REQUIRE(edit::AimPrimitive(draft, MeshStep::Where, Over({12, -7, 0}), 5.0f));
     CHECK(Near(draft.base, {10, -5, 0}));
-    REQUIRE(edit::AimPrimitive(draft, MeshStep::Base, Over({16.4f, -5, 0}), 5.0f));
+    REQUIRE(edit::AimPrimitive(draft, MeshStep::Base, Over({21, -5, 0}), 5.0f));
     CHECK(draft.size.x == Catch::Approx(5.0f));
     // Snapped to nothing is still a shape: a half-extent of zero is a shape
     // with no inside, which the kernel would take and nobody could see.

@@ -240,15 +240,15 @@ TEST_CASE("A picking step picks the kind the tool means, not the level's") {
 }
 
 TEST_CASE("The plane tools place the plane and then turn it") {
-    for (const ToolId tool : {ToolId::Slice, ToolId::Symmetrize}) {
-        CAPTURE(static_cast<u32>(tool));
-        CHECK(Shape(tool, MeshLevel::Polygon) == std::vector{MeshStep::Where, MeshStep::Aim});
-        // Over the whole mesh too: the plane is the tool, at either level.
-        CHECK(Shape(tool, MeshLevel::Mesh) == std::vector{MeshStep::Where, MeshStep::Aim});
-        // A selection cannot answer "where": the plane is placed, never assumed.
-        const MeshDraft draft = edit::BeginDraft(tool, MeshLevel::Polygon, true);
-        CHECK(edit::StepAt(draft) == MeshStep::Where);
-    }
+    CHECK(Shape(ToolId::Symmetrize, MeshLevel::Polygon) == std::vector{MeshStep::Where, MeshStep::Aim});
+    // Over the whole mesh too: the plane is the tool, at either level.
+    CHECK(Shape(ToolId::Symmetrize, MeshLevel::Mesh) == std::vector{MeshStep::Where, MeshStep::Aim});
+    // A selection cannot answer "where": the plane is placed, never assumed.
+    const MeshDraft mirror = edit::BeginDraft(ToolId::Symmetrize, MeshLevel::Polygon, true);
+    CHECK(edit::StepAt(mirror) == MeshStep::Where);
+    // Slice's plane is the gizmo's to move and turn, so it has no steps at all.
+    CHECK(Shape(ToolId::Slice, MeshLevel::Polygon).empty());
+    CHECK(edit::Done(edit::BeginDraft(ToolId::Slice, MeshLevel::Polygon, true)));
     // Make Planar flattens a selection ONTO a plane, so it asks for both.
     CHECK(Shape(ToolId::MakePlanar, MeshLevel::Polygon) ==
           std::vector{MeshStep::Target, MeshStep::Where, MeshStep::Aim});
@@ -414,13 +414,14 @@ TEST_CASE("Create places a shape, sizes it and raises it") {
         CHECK_FALSE(Shape(kind, MeshLevel::Mesh).empty());
     }
 
-    // A box, clicked out: place, base, height -- and the words beside the
-    // pointer name what THIS click does, not what some other shape's would.
+    // A box, clicked out: a corner, the opposite corner, height -- and the
+    // words beside the pointer name what THIS click does, not what some other
+    // shape's would.
     MeshDraft draft = edit::BeginDraft(ToolId::Primitive, MeshLevel::Polygon, true,
                                        PrimitiveKind::Box);
     CHECK(edit::StepCount(draft) == 3u);
     CHECK(edit::StepNumber(draft) == 1u);
-    CHECK(std::string_view(edit::StepKey(draft)) == "edit.mesh.step.place");
+    CHECK(std::string_view(edit::StepKey(draft)) == "edit.mesh.step.corner");
     CHECK_FALSE(edit::Advance(draft));
     CHECK(std::string_view(edit::StepKey(draft)) == "edit.mesh.step.base");
     CHECK_FALSE(edit::Advance(draft));

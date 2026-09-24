@@ -22,6 +22,7 @@
 #include "ui/skin_overlay.h"
 #include "ui/mesh_panel.h"
 #include "ui/pose_strip.h"
+#include "ui/transform_bar.h"
 #include "ui/profile_panel.h"
 #include "ui/skin_panel.h"
 #include "ui/node_list_window.h"
@@ -216,6 +217,8 @@ private:
     /// The Skin workspace's, which prints what the overlay derived.
     SkinPanel skinPanel_;
     PoseStrip poseStrip_;
+    /// Nodes' and Mesh's, in the same slot.
+    TransformBar transformBar_;
     /// The Profiles workspace's right-edge panel, whose row the ribbon's
     /// Profiles group acts on.
     ProfilePanel profilePanel_;

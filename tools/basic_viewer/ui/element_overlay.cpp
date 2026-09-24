@@ -211,6 +211,7 @@ void ElementOverlay::Build() {
     // so a request never outlives the frame that made it.
     const bool wheelBlocked = blockFrame_;
     blockFrame_ = false;
+    typeInReady_ = false;
     ViewerApp& app = ctx_.app;
     const DocumentState& state = app.Documents().ActiveState();
     edit::EditSession* session = app.Edit().Session();
@@ -1359,6 +1360,8 @@ bool ElementOverlay::RunTransform(ImDrawList* dl, edit::EditSession& session, bo
     edit::SelectionFrame frame = moving_ ? dragFrame_ : edit::FrameOfSelection(Scope(session), level, local);
     if (!frame.any)
         return false;
+    typeInReady_ = !moving_;
+    typeInCentre_ = frame.origin;
     if (moving_) {
         frame.origin = ::whiteout::transform_point(frame.origin, dragDelta_);
         for (Vector3f& axis : frame.axis)
@@ -1549,6 +1552,20 @@ bool ElementOverlay::RunTransform(ImDrawList* dl, edit::EditSession& session, bo
         gizmoDrag_ = false;
     }
     return result.hovered || result.dragging || moving_;
+}
+
+void ElementOverlay::TypeIn(const Matrix44f& delta) {
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    if (!session || !typeInReady_ || moving_)
+        return;
+    // No live write: the commit moves the topology counter, and the rebuild
+    // that follows draws what was written.
+    edit::MoveDrag drag;
+    if (Show(edit::BeginMove(Scope(*session), session->Level(), drag, session->ElementPicks().primaryMesh,
+                             wem::kInvalidIndex)))
+        return;
+    edit::MoveTo(*session, drag, delta, std::nullopt, session->ElementToolState().recomputeNormals);
+    Show(edit::EndMove(Scope(*session), drag, false));
 }
 
 bool ElementOverlay::LiveWrite(edit::EditSession& session) {
@@ -2110,7 +2127,9 @@ void ElementOverlay::SyncDraft(edit::EditSession& session) {
     // An open preview means every pick was answered -- Hinge's edge included,
     // which the derived draft would otherwise still be asking for while the
     // angle is already on screen (§3.8).
-    if (live && live->tool != edit::LiveTool::Move)
+    // Cut's chain is open from its first click and never advances, so walking
+    // it here would never end.
+    if (live && live->tool != edit::LiveTool::Move && live->tool != edit::LiveTool::Cut)
         while (!edit::Done(draft_) && IsPickStep(edit::StepAt(draft_)))
             edit::Advance(draft_);
     if (clickElement_ != ~0u &&
@@ -2122,6 +2141,13 @@ void ElementOverlay::SyncDraft(edit::EditSession& session) {
 
 void ElementOverlay::DrawStepHint(ImDrawList* dl) const {
     (void)dl;
+    // Slice has no steps to name, and a plane waiting on the gizmo does not
+    // say by itself that Enter cuts.
+    if (armed_ == edit::ToolId::Slice && !stepping_) {
+        ui::DrawPointerHint(ImGui::GetForegroundDrawList(), i18n::tr("edit.mesh.step.slice"),
+                            ui::kPointerWaiting, i18n::tr("edit.mesh.right.exit"));
+        return;
+    }
     if (draft_.tool == edit::ToolId::None || edit::Done(draft_))
         return;
     // On the FOREGROUND list, above the caddy. The caddy opens beside the
@@ -2280,7 +2306,8 @@ void ElementOverlay::StartTool(edit::ToolId tool) {
             return;
         }
         draft_ = edit::BeginDraft(tool, level, HaveTarget(*session));
-        stepping_ = true;
+        // Slice has no steps: the gizmo places its plane and Apply cuts.
+        stepping_ = !edit::Done(draft_);
         return;
     }
     draft_ = edit::BeginDraft(tool, level, HaveTarget(*session));
@@ -3394,14 +3421,18 @@ void ElementOverlay::ArmTurn() {
 
 f32 ElementOverlay::EdgeParameterAt(edit::EditSession& session, const edit::ElementPick& pick, ImVec2 at) {
     const edit::PreparedMesh* view = pick.Hit() ? Views(session).Of(pick.mesh) : nullptr;
-    if (!view || pick.element * 2 + 1 >= view->cast.edgeVertex.size()) {
+    const model::Actor* actor = ctx_.app.Playback().FocusActor();
+    if (!view || !actor || pick.element * 2 + 1 >= view->cast.edgeVertex.size()) {
         return 0.5f;
     }
+    const Matrix44f toRender =
+        edit::DocumentToRender(actor->worldTransform, actor->worldScale, session.Document().space);
     const Vector3f first = view->cast.positions[view->cast.edgeVertex[pick.element * 2]];
     const Vector3f second = view->cast.positions[view->cast.edgeVertex[pick.element * 2 + 1]];
     ImVec2 a;
     ImVec2 b;
-    if (!tools::WorldToScreen(camera_, first, &a) || !tools::WorldToScreen(camera_, second, &b)) {
+    if (!tools::WorldToScreen(camera_, ::whiteout::transform_point(first, toRender), &a) ||
+        !tools::WorldToScreen(camera_, ::whiteout::transform_point(second, toRender), &b)) {
         return 0.5f;
     }
     // Where the pointer falls along the edge on screen, which is where the
@@ -3449,16 +3480,27 @@ void ElementOverlay::RunCutMode(ImDrawList* dl, edit::EditSession& session, bool
     if (!ImGui::IsMouseClicked(ImGuiMouseButton_Left) || !hovered_.Hit()) {
         return;
     }
+    const model::Actor* actor = ctx_.app.Playback().FocusActor();
+    const edit::PreparedMesh* view = Views(session).Of(hovered_.mesh);
+    if (!actor || !view)
+        return;
     wem::geom::CutPoint point;
+    Vector3f pointAt{0.0f, 0.0f, 0.0f};
     if (vertex.Hit()) {
         // The pick names a point of the view; the cut wants one of its members,
         // and the first is the one the fan walks from.
-        const edit::PreparedMesh* view = Views(session).Of(vertex.mesh);
-        const std::span<const u32> members = view ? view->points.membersOf(vertex.element) : std::span<const u32>{};
+        const std::span<const u32> members = view->points.membersOf(vertex.element);
         point.vertex = members.empty() ? vertex.element : members.front();
+        if (point.vertex < view->cast.positions.size())
+            pointAt = view->cast.positions[point.vertex];
     } else {
         point.edge = edge.element;
         point.t = EdgeParameterAt(session, edge, at);
+        if (static_cast<usize>(edge.element) * 2 + 1 < view->cast.edgeVertex.size()) {
+            const Vector3f a = view->cast.positions[view->cast.edgeVertex[edge.element * 2]];
+            const Vector3f b = view->cast.positions[view->cast.edgeVertex[edge.element * 2 + 1]];
+            pointAt = a + (b - a) * point.t;
+        }
     }
     refusal_ = nullptr;
     if (!cutting_) {
@@ -3470,18 +3512,33 @@ void ElementOverlay::RunCutMode(ImDrawList* dl, edit::EditSession& session, bool
         cutting_ = true;
         cutMesh_ = hovered_.mesh;
         cutFrom_ = point;
+        cutFromAt_ = pointAt;
         return;
     }
     if (hovered_.mesh != cutMesh_) {
         Show({.model = wem::geom::ModelRefusal::DifferentMeshes});
         return;
     }
-    // The plane through the eye and the two clicks: in an orthographic view,
-    // the one holding the view direction (§3.14).
-    const Vector3f plane = camera_.forward;
-    Show(edit::RunCutSegment(Scope(session), cutMesh_, cutFrom_, point, plane));
-    cutFrom_ = point;
-    cutFrom_.edge = wem::kInvalidIndex; // the split renumbered it: the vertex stands
+    // The plane through the eye and the two clicks (§3.14), as the kernel
+    // takes it: its normal, in the document. The view ray at the first point
+    // lies in it, which in an orthographic view is the view direction.
+    const Matrix44f toRender =
+        edit::DocumentToRender(actor->worldTransform, actor->worldScale, session.Document().space);
+    Vector3f ray = camera_.forward;
+    ImVec2 fromPx;
+    if (tools::WorldToScreen(camera_, ::whiteout::transform_point(cutFromAt_, toRender), &fromPx))
+        tools::ScreenToRay(camera_, fromPx, nullptr, &ray);
+    const Vector3f plane = cross(::whiteout::transform_normal(ray, Matrix44f::inverse(toRender)), pointAt - cutFromAt_);
+    u32 end = wem::kInvalidIndex;
+    const edit::ToolRefusal cut = edit::RunCutSegment(Scope(session), cutMesh_, cutFrom_, point, plane, &end);
+    Show(cut);
+    if (!cut.Refused()) {
+        // The next segment starts where this one ended, which the cut
+        // renumbered: an edge click is now a vertex of its own.
+        cutFrom_ = {};
+        cutFrom_.vertex = end;
+        cutFromAt_ = pointAt;
+    }
     UpdateViews(session, offered_);
 }
 

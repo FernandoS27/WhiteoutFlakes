@@ -138,6 +138,19 @@ std::map<int, std::vector<u32>> TrackTimes(const io::MdxHierarchy& hierarchy) {
 
 } // namespace
 
+namespace {
+
+/// The rules these cases solve under: a strict T, band off. They test the
+/// mechanics on rigs already in HD's pose, which the default canon (R§2)
+/// would leave alone.
+wem::TPoseRules Tee() {
+    wem::TPoseRules rules;
+    rules.canon = wem::TPoseCanon::StrictT();
+    return rules;
+}
+
+} // namespace
+
 TEST_CASE("a re-bind leaves the rendered animation where it was", "[tpose][render][g4]") {
     // Two rigs rather than one: the Footman is the model every other gate in
     // this phase is quoted on, and the Huntress is the one whose limbs the
@@ -152,7 +165,7 @@ TEST_CASE("a re-bind leaves the rendered animation where it was", "[tpose][rende
             continue;
         }
         wem::EnsureRig(before->models.front());
-        const wem::TPoseResult solved = wem::SolveTPose(*before, 0);
+        const wem::TPoseResult solved = wem::SolveTPose(*before, 0, Tee());
         if (solved.empty()) {
             WARN("no limb solved on " << name);
             continue;

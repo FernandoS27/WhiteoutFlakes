@@ -676,6 +676,13 @@ target_include_directories(tpose_record_test PRIVATE
                            "${WhiteoutFlakes_SOURCE_DIR}/tools/common"
                            "${WhiteoutFlakes_SOURCE_DIR}/src"
                            "${WhiteoutFlakes_SOURCE_DIR}/externals/WhiteoutLib/src")
+# The canon, measured on the install (EDIT_MODE_TPOSE_REDESIGN_PLAN.md R1): HD
+# medians pin `TPoseCanon`, the solve is measured on HD (G-HD) and on the DE
+# units against their HD twin (G-twin). Reads the Warcraft III install through
+# the shared CASC storage and skips without one.
+wdx_add_test(tpose_canon_test tpose_canon_test.cpp)
+target_include_directories(tpose_canon_test PRIVATE
+                           "${WhiteoutFlakes_SOURCE_DIR}/src")
 # EDIT_MODE_AUTO_IK_PLAN.md A2 — the rig record in WEM: its round trip, an older
 # `NODE`, the referencer row, validation and the exporters; `DetectRig` on
 # hand-built trees; and on the corpus, through the real converters.
