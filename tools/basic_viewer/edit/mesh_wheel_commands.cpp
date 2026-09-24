@@ -164,6 +164,9 @@ MeshWheelRing BuildMeshRing(const MeshWheelState& state) {
         r.Opens(ui::Icon::Pointer, "ribbon.group.selection", MeshSubmenu::Select);
         r.Opens(ui::Icon::Visible, "viewport.section.view", MeshSubmenu::View);
         r.EndSectors();
+        // First of the list, under Extrude and Inset's sectors: the third of
+        // the Polygon group's amount tools (§3.8), and Shift+Rotate's.
+        r.Command(ui::Icon::Hinge, "edit.mesh.tool.hinge", C::Hinge);
         r.Command(ui::Icon::Collapse, "edit.mesh.tool.collapse", C::Collapse);
         r.Command(ui::Icon::Flip, "edit.mesh.tool.flip", C::Flip);
         r.Command(ui::Icon::Slice, "edit.mesh.tool.slice", C::Slice);

@@ -44,6 +44,12 @@ $ErrorActionPreference = "Stop"
 # panel, and the extra arguments it needs. A shot that says something beside the
 # pointer needs a pointer to say it beside, so the step shots carry one.
 $shots = @(
+    # File > New: the prompt, and the tab answering it leaves -- a model made
+    # from nothing, already in Edit Mode. The one pair that opens no file.
+    @{ panel = "new-model";            args = @() },
+    @{ panel = "edit-new";             args = @() },
+    @{ panel = "edit-new-generic";     args = @() },
+    @{ panel = "edit-new-mesh";        args = @() },
     @{ panel = "edit-mesh";            args = @() },
     @{ panel = "edit-mesh-hd";         args = @() },
     @{ panel = "edit-mesh-wire";       args = @() },
@@ -65,6 +71,38 @@ $shots = @(
     @{ panel = "edit-mesh-quads";      args = @() },
     @{ panel = "edit-mesh-dissolve";   args = @() },
     @{ panel = "edit-mesh-extrude";    args = @() },
+    # The same verb at the Edge level: one quad per selected border edge, which
+    # only runs when every selected edge IS a border.
+    @{ panel = "edit-mesh-extrude-edge"; args = @() },
+    # Hinge (§3.8): the same band swung 45 degrees about one of its boundary
+    # edges, the caddy open on its Angle.
+    @{ panel = "edit-mesh-hinge";        args = @() },
+    # And the SHORTCUT reaching it: the same run of border edges selected and
+    # nothing started, with Shift+E driven into it. A picture with no caddy in
+    # it is the key having stopped working.
+    @{ panel = "edit-mesh-edge-border";  args = @("--ui-shot-key", "shift+e") },
+    # Fast Extrude (§5.3): Shift held as a gizmo drag begins clones the
+    # selection out of its base and the drag moves the clone, with no caddy.
+    # Mid-flight first -- the walls stretching behind the clone and NO caddy in
+    # the picture -- then dropped: one entry (the Undo lamp lit), the selection
+    # on the clone, the gizmo standing where it went. The drag runs up the blue
+    # arrow of the gizmo at the Polygon level's loop, measured on
+    # edit-mesh-polygon.png (reference_ui_shot_pointer_gizmo): the origin is at
+    # (687, 385) and the arrow's tip at (687, 272).
+    @{ panel = "edit-mesh-extrude-fast";      args = @("--ui-shot-hold", "shift", "--ui-shot-drag", "687", "310", "687", "220") },
+    @{ panel = "edit-mesh-extrude-fast-drop"; args = @("--ui-shot-hold", "shift", "--ui-shot-drag", "687", "310", "687", "220", "--ui-shot-drop") },
+    # Its siblings (§5.3): Shift as a ROTATE drag begins is a Fast Hinge, the
+    # band swung about the boundary edge nearest the press -- the drag runs
+    # along the grey view ring from its top, measured on edit-mesh-hinge-fast
+    # (centre (690, 376), radius 121) -- and Shift as a SCALE drag begins is a
+    # Fast Inset, the drag on the gizmo's centre cube down and to the left,
+    # which is the direction that shrinks. Dropped, each is one entry with the
+    # polygon count up by the walls or the ring; a caddy in any of the four is
+    # the Shift-drag having gone back to the amount tool.
+    @{ panel = "edit-mesh-hinge-fast";        args = @("--ui-shot-hold", "shift", "--ui-shot-drag", "690", "255", "760", "275") },
+    @{ panel = "edit-mesh-hinge-fast-drop";   args = @("--ui-shot-hold", "shift", "--ui-shot-drag", "690", "255", "760", "275", "--ui-shot-drop") },
+    @{ panel = "edit-mesh-inset-fast";        args = @("--ui-shot-hold", "shift", "--ui-shot-drag", "687", "385", "657", "415") },
+    @{ panel = "edit-mesh-inset-fast-drop";   args = @("--ui-shot-hold", "shift", "--ui-shot-drag", "687", "385", "657", "415", "--ui-shot-drop") },
     @{ panel = "edit-mesh-chamfer";    args = @() },
     @{ panel = "edit-mesh-connect";    args = @() },
     @{ panel = "edit-mesh-divide";     args = @() },
@@ -81,6 +119,11 @@ $shots = @(
     @{ panel = "edit-mesh-create-base";  args = @("--ui-shot-drag", "560", "430", "680", "480") },
     # And the same at the MESH level, which is the one that was still a press.
     @{ panel = "edit-mesh-create-mesh";  args = @("--ui-shot-pointer", "560", "430") },
+    # And the mesh it MAKES: white, because it wears no material yet.
+    @{ panel = "edit-mesh-created";      args = @() },
+    # The Mesh level's gizmo and its Delete question.
+    @{ panel = "edit-mesh-gizmo";        args = @() },
+    @{ panel = "edit-mesh-delete";       args = @() },
     # The steps (EDIT_MODE_MODELLING_UX_DESIGN.md §2): a tool waiting for the
     # click that says what it works on, and a plane being placed.
     @{ panel = "edit-mesh-step-pick";  args = @("--ui-shot-pointer", "500", "450") },
@@ -94,6 +137,9 @@ $shots = @(
     # preview that only ever arrived on Apply passed 37 of them.
     @{ panel = "edit-mesh-hold";       args = @("--ui-shot-drag", "400", "800", "400", "650", "--ui-shot-drop") },
     @{ panel = "edit-mesh-wheel";        args = @() },
+    # The Edge level's ring, the one with Extrude in it; every other wheel shot
+    # stands at the Polygon level.
+    @{ panel = "edit-mesh-wheel-edge";   args = @() },
     @{ panel = "edit-mesh-wheel-level";  args = @() },
     @{ panel = "edit-mesh-wheel-select"; args = @() },
     @{ panel = "edit-mesh-wheel-planar"; args = @() }

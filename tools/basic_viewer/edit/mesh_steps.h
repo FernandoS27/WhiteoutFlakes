@@ -150,6 +150,12 @@ bool AnsweredBySelection(ToolId tool, MeshStep step);
 /// not a picking one.
 PickKind PickOf(ToolId tool, MeshStep step, MeshLevel level);
 
+/// Whether the pick @p tool's @p step takes answers the TOOL rather than the
+/// selection: Hinge's edge (§3.8) is a parameter of the swing, picked at the
+/// Polygon level where an edge is no element of the selection at all, and the
+/// polygons stay exactly as they were. Every other pick selects.
+bool PickAnswersTool(ToolId tool, MeshStep step);
+
 /// A draft of @p tool at @p level. @p haveSelection closes the first step when
 /// the selection can answer it, so the tool opens on the step that still needs
 /// the hand. @p shape is Create's, and only Create's.

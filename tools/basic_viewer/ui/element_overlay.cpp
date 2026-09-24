@@ -383,6 +383,31 @@ void ElementOverlay::Build() {
         Chamfer();
         SetAmount(shotAmount_);
     }
+    if (!shotLoop_ && shotHinge_) {
+        // The loop's polygons hinged on the boundary edge nearest the
+        // selection's centre on screen, and left mid-angle: the caddy's Hinge
+        // with its arrow, its Angle, and the walls that are triangles at the
+        // hinge (§3.8).
+        shotHinge_ = false;
+        Convert(edit::MeshLevel::Polygon, false);
+        Run(edit::ElementCommand::Grow);
+        Run(edit::ElementCommand::Grow);
+        const model::Actor* actor = ctx_.app.Playback().FocusActor();
+        const edit::SelectionFrame frame =
+            edit::FrameOfSelection(Scope(*session), edit::MeshLevel::Polygon, false);
+        ImVec2 centre;
+        u32 mesh = wem::kInvalidIndex;
+        u32 edge = wem::kInvalidIndex;
+        if (actor && frame.any) {
+            const Matrix44f toRender =
+                edit::DocumentToRender(actor->worldTransform, actor->worldScale, session->Document().space);
+            if (tools::WorldToScreen(camera_, ::whiteout::transform_point(frame.origin, toRender), &centre) &&
+                HingeUnderPointer(*session, edit::MeshLevel::Polygon, toRender, centre.x, centre.y, &mesh, &edge)) {
+                Show(edit::BeginHinge(Scope(*session), edit::MeshLevel::Polygon, mesh, edge));
+                SetAmount(shotAmount_);
+            }
+        }
+    }
     if (!shotLoop_ && shotExtrude_) {
         // The loop's polygons, extruded and left mid-amount: the preview, its
         // walls and the panel's height are what the shot shows.
@@ -1241,6 +1266,86 @@ bool ElementOverlay::Show(const edit::ToolRefusal& refusal) {
     return refusal.Refused();
 }
 
+/// How far @p p is from the segment @p a to @p b, in pixels.
+static f32 PointToSegment(const ImVec2& p, const ImVec2& a, const ImVec2& b) {
+    const f32 dx = b.x - a.x;
+    const f32 dy = b.y - a.y;
+    const f32 length = dx * dx + dy * dy;
+    f32 t = length > 1e-12f ? ((p.x - a.x) * dx + (p.y - a.y) * dy) / length : 0.0f;
+    t = std::clamp(t, 0.0f, 1.0f);
+    return std::hypot(p.x - (a.x + dx * t), p.y - (a.y + dy * t));
+}
+
+bool ElementOverlay::HingeUnderPointer(edit::EditSession& session, edit::MeshLevel level, const Matrix44f& toRender,
+                                       f32 x, f32 y, u32* mesh, u32* element) {
+    const ImVec2 at(x, y);
+    const wem::Model& model = session.Document().models[session.ModelIndex()];
+    f32 nearest = std::numeric_limits<f32>::max();
+    *mesh = wem::kInvalidIndex;
+    *element = wem::kInvalidIndex;
+    const auto onScreen = [&](const Vector3f& p, ImVec2* px) {
+        return tools::WorldToScreen(camera_, ::whiteout::transform_point(p, toRender), px);
+    };
+    for (const u32 m : edit::SelectedMeshes(Scope(session), level)) {
+        const edit::PreparedMesh* view = Views(session).Of(m);
+        const edit::ElementSelection* picks = session.ElementPicks().Find(m);
+        if (!view || !picks)
+            continue;
+        const wem::Mesh& viewed = view->View(model, m);
+        if (!viewed.hasConnectivity())
+            continue;
+        const wem::geom::Topology& topology = viewed.topology();
+        const std::span<const Vector3f> pos = view->cast.positions;
+        if (level == edit::MeshLevel::Polygon) {
+            // The selection's boundary: an edge of a selected face whose other
+            // side is not selected, a hole included.
+            std::vector<u8> chosen(topology.faceCount(), 0);
+            for (const u32 f : picks->polygons.Items())
+                if (f < chosen.size())
+                    chosen[f] = 1;
+            for (const u32 f : picks->polygons.Items()) {
+                if (f >= chosen.size() || topology.isDeleted(wem::geom::FaceId(f)))
+                    continue;
+                for (const wem::geom::HalfedgeId h : topology.fh(wem::geom::FaceId(f))) {
+                    const wem::geom::FaceId across = topology.face(wem::geom::Topology::opposite(h));
+                    if (across.valid() && across.value() < chosen.size() && chosen[across.value()] != 0)
+                        continue;
+                    const u32 a = topology.from(h).value();
+                    const u32 b = topology.to(h).value();
+                    ImVec2 pa;
+                    ImVec2 pb;
+                    if (a >= pos.size() || b >= pos.size() || !onScreen(pos[a], &pa) || !onScreen(pos[b], &pb))
+                        continue;
+                    const f32 d = PointToSegment(at, pa, pb);
+                    if (d < nearest) {
+                        nearest = d;
+                        *mesh = m;
+                        *element = wem::geom::Topology::edge(h).value();
+                    }
+                }
+            }
+            continue;
+        }
+        for (const u32 e : picks->At(level).Items()) {
+            if (e >= topology.edgeCount() || topology.isDeleted(wem::geom::EdgeId(e)))
+                continue;
+            const wem::geom::HalfedgeId h = wem::geom::Topology::halfedge(wem::geom::EdgeId(e), 0);
+            for (const u32 v : {topology.from(h).value(), topology.to(h).value()}) {
+                ImVec2 px;
+                if (v >= pos.size() || !onScreen(pos[v], &px))
+                    continue;
+                const f32 d = std::hypot(px.x - at.x, px.y - at.y);
+                if (d < nearest) {
+                    nearest = d;
+                    *mesh = m;
+                    *element = v;
+                }
+            }
+        }
+    }
+    return *mesh != wem::kInvalidIndex;
+}
+
 bool ElementOverlay::RunTransform(ImDrawList* dl, edit::EditSession& session, bool blocked) {
     const model::Actor* actor = ctx_.app.Playback().FocusActor();
     if (!actor)
@@ -1286,27 +1391,6 @@ bool ElementOverlay::RunTransform(ImDrawList* dl, edit::EditSession& session, bo
     const tools::GizmoResult result = tools::DrawGizmo(dl, camera_, g, options);
 
     if (result.began && !moving_) {
-        // Shift held as the drag begins extrudes instead of moving, Maya's rule
-        // (EDIT_MODE_MODELLING_DESIGN.md §5.2). The gizmo's own drag is dropped
-        // so the selection is not also moved, and the SAME drag goes on to give
-        // the new faces their amount: `RunPreview` takes it from this press's
-        // origin next frame, and Enter, a click or Esc ends it like any other
-        // preview. Whichever extrude the level means, as the button does: faces
-        // at the Polygon level, the border at the Border and Edge levels.
-        if (ImGui::GetIO().KeyShift && opts.tool == edit::TransformTool::Move &&
-            (level == edit::MeshLevel::Polygon || level == edit::MeshLevel::Border ||
-             level == edit::MeshLevel::Edge)) {
-            Extrude();
-            // Only if one opened. A refused extrude falls through to the move
-            // the drag would otherwise have been, rather than swallowing it --
-            // which matters at the Edge level, where a selection holding one
-            // interior edge refuses and is the common case.
-            if (session.HasLive()) {
-                tools::ResetGizmo(tools::GizmoOwner::Elements);
-                previewPress_ = true;
-                return true;
-            }
-        }
         // Snap's primary: the last point clicked at the Vertex level, else the
         // selection's vertex nearest the pointer (§5.3).
         const edit::ElementSelections& picks = session.ElementPicks();
@@ -1336,9 +1420,73 @@ bool ElementOverlay::RunTransform(ImDrawList* dl, edit::EditSession& session, bo
                 }
             }
         }
-        if (Show(edit::BeginMove(Scope(session), level, drag_, primaryMesh, primaryVertex))) {
-            tools::ResetGizmo(tools::GizmoOwner::Elements);
-            return true;
+        // Shift held as the drag begins is a Shift-transform (§5.3), 3ds Max's
+        // Shift+Clone: the selection is cloned out of its base and THIS drag
+        // works the clone -- Move extrudes it, Rotate hinges it, Scale insets
+        // it -- and the release journals it. No caddy: the gesture is a move
+        // whose plan is the tool's, so everything below this line is the
+        // move's own, with the hinge and the inset fed an amount off the
+        // gizmo rather than a transform. Shift is read here and never again
+        // (rule 1). A refusal -- another level, an interior edge in an Edge
+        // selection, nothing to hinge on -- falls through to the transform the
+        // drag would have been, and its sentence is put back after the move's
+        // own `Show` clears it, so the panel says why the hand got a move
+        // (rule 4). Until 2026-09-24 this opened the caddy's Extrude and drove
+        // its amount off the press, which stopped for an Apply.
+        bool cloned = false;
+        const char* refused = nullptr;
+        hingeSign_ = 1.0f;
+        if (ImGui::GetIO().KeyShift &&
+            (level == edit::MeshLevel::Polygon || level == edit::MeshLevel::Border ||
+             level == edit::MeshLevel::Edge)) {
+            bool tried = true;
+            edit::ToolRefusal refusal;
+            switch (opts.tool) {
+            case edit::TransformTool::Move:
+                refusal = edit::BeginExtrudeDrag(Scope(session), level, drag_, primaryMesh, primaryVertex);
+                break;
+            case edit::TransformTool::Rotate: {
+                // The hinge is the boundary element nearest the pointer (rule
+                // 11). The ring's axis is a vertex hinge's axis outright, and
+                // lends an edge hinge's angle its sign (rule 12).
+                const Vector3f ring =
+                    ::whiteout::transform_normal(result.rotationAxis, Matrix44f::inverse(toRender));
+                u32 hingeMesh = wem::kInvalidIndex;
+                u32 hinge = wem::kInvalidIndex;
+                if (!HingeUnderPointer(session, level, toRender, ImGui::GetIO().MousePos.x,
+                                       ImGui::GetIO().MousePos.y, &hingeMesh, &hinge))
+                    refusal = {.model = wem::geom::ModelRefusal::HingeNotOnBoundary};
+                else
+                    refusal = edit::BeginHingeDrag(Scope(session), level, drag_, hingeMesh, hinge, ring,
+                                                   primaryMesh, primaryVertex);
+                if (!refusal.Refused() && level == edit::MeshLevel::Polygon) {
+                    const edit::LiveGesture* open = session.Live();
+                    if (open && !open->plans.empty() && open->plans.front().hinge)
+                        hingeSign_ = ring.dot(open->plans.front().hinge->axis) < 0.0f ? -1.0f : 1.0f;
+                }
+                break;
+            }
+            case edit::TransformTool::Scale:
+                // Edge and Border have no inset: the plain scale, and nothing
+                // said (rule 13).
+                if (level != edit::MeshLevel::Polygon) {
+                    tried = false;
+                    break;
+                }
+                refusal = edit::BeginInsetDrag(Scope(session), level, drag_, primaryMesh, primaryVertex);
+                break;
+            }
+            if (tried) {
+                cloned = !Show(refusal);
+                refused = refusal_;
+            }
+        }
+        if (!cloned) {
+            if (Show(edit::BeginMove(Scope(session), level, drag_, primaryMesh, primaryVertex))) {
+                tools::ResetGizmo(tools::GizmoOwner::Elements);
+                return true;
+            }
+            refusal_ = refused;
         }
         moving_ = true;
         gizmoDrag_ = true;
@@ -1347,7 +1495,23 @@ bool ElementOverlay::RunTransform(ImDrawList* dl, edit::EditSession& session, bo
         docToRender_ = toRender;
         renderToDoc_ = Matrix44f::inverse(toRender);
     }
-    if (moving_ && (result.changed || result.began)) {
+    if (moving_ && (result.changed || result.began) && drag_.kind == edit::DragKind::Hinge) {
+        // The ring's angle IS the hinge's, in the caddy's degrees and signed as
+        // rule 12 says. The gizmo stays put: the pivot is the hinge, not the
+        // frame the gizmo stands on.
+        edit::SetLiveAmount(session, result.rotationAngle * (180.0f / 3.14159265358979f) * hingeSign_);
+        livePending_ = !LiveWrite(session);
+    } else if (moving_ && (result.changed || result.began) && drag_.kind == edit::DragKind::Inset) {
+        // The factor farthest from 1 over the three axes, against the
+        // selection's reach at the press: a drag to half insets half-way in,
+        // whatever the model's units (§5.3).
+        f32 factor = 1.0f;
+        for (const f32 k : {result.scale.x, result.scale.y, result.scale.z})
+            if (std::abs(k - 1.0f) > std::abs(factor - 1.0f))
+                factor = k;
+        edit::SetLiveAmount(session, (1.0f - factor) * dragFrame_.radius);
+        livePending_ = !LiveWrite(session);
+    } else if (moving_ && (result.changed || result.began)) {
         // The drag is a world delta in render space: back into the document's.
         Matrix44f delta = docToRender_ * result.delta * renderToDoc_;
         std::optional<Vector3f> snapTo;
@@ -1708,6 +1872,12 @@ bool ElementOverlay::RunAmountHandle(ImDrawList* dl, edit::EditSession& session,
         h.shape = tools::HandleShape::Ring;
         h.direction = frame.axis[2];
         break;
+    case edit::LiveTool::Hinge:
+        // The swing lifts the faces along their normal (§3.8), so the arrow
+        // stands where Extrude's does; what it measures is degrees.
+        h.shape = tools::HandleShape::Arrow;
+        h.direction = frame.axis[2];
+        break;
     // Answered above: their amount is a share of an edge, not a length.
     case edit::LiveTool::Connect:
     case edit::LiveTool::LoopCut:
@@ -1721,12 +1891,17 @@ bool ElementOverlay::RunAmountHandle(ImDrawList* dl, edit::EditSession& session,
     // amount is in the document's units, so it is scaled across and back.
     const Matrix44f& toRender = toDoc;
     const Vector3f mapped = ::whiteout::transform_normal(h.direction, toRender);
-    const f32 scale = mapped.length();
+    // A hinge's amount is an angle (§3.8), so its arrow measures degrees: the
+    // selection's own reach stands for a right angle, whatever the model's
+    // units, and the Transform group's rotate snap is the one that applies.
+    const bool angular = open->tool == edit::LiveTool::Hinge;
+    const f32 unitsPerAmount = angular ? std::max(frame.radius, 1e-3f) / 90.0f : 1.0f;
+    const f32 scale = mapped.length() * unitsPerAmount;
     if (!(scale > 1e-9f))
         return false;
     h.origin = ::whiteout::transform_point(frame.origin, toRender);
-    h.direction = mapped * (1.0f / scale);
-    h.radius = frame.radius * scale;
+    h.direction = mapped * (1.0f / mapped.length());
+    h.radius = frame.radius * mapped.length();
 
     const auto [low, high] = edit::LiveAmountRange(session);
     const bool bounded = low > -1e9f && high < 1e9f && high > low;
@@ -1739,15 +1914,20 @@ bool ElementOverlay::RunAmountHandle(ImDrawList* dl, edit::EditSession& session,
         h.low = (inward ? -high : low) * scale;
         h.high = (inward ? -low : high) * scale;
     }
-    // The grid snap, Ctrl inverting it, as every other drag in the editor.
+    // The grid snap, Ctrl inverting it, as every other drag in the editor --
+    // the rotate snap for the one amount that is an angle.
     const edit::TransformOptions& opts = session.Gizmo();
-    if (opts.snapTranslate != ImGui::GetIO().KeyCtrl)
-        h.snap = std::max(opts.translateStep, 0.001f) * scale;
+    const bool ctrl = ImGui::GetIO().KeyCtrl;
+    if (angular ? opts.snapRotate != ctrl : opts.snapTranslate != ctrl)
+        h.snap = (angular ? std::max(opts.rotateStepDeg, 0.1f) : std::max(opts.translateStep, 0.001f)) * scale;
 
     // The number at the handle, in the document's units: the same value the
     // caddy's field shows, so the two cannot read differently.
     char readout[48];
-    std::snprintf(readout, sizeof(readout), "%+.2f", open->amount);
+    if (angular)
+        std::snprintf(readout, sizeof(readout), "%+.1f\xC2\xB0", open->amount);
+    else
+        std::snprintf(readout, sizeof(readout), "%+.2f", open->amount);
     h.readout = readout;
 
     const tools::HandleResult r = tools::DrawHandle(dl, camera_, h);
@@ -1927,8 +2107,11 @@ void ElementOverlay::SyncDraft(edit::EditSession& session) {
     // Each old shape keeps its own progress, so read it into the draft rather
     // than have two notions of which step is open. From S3 this turns round --
     // the draft leads and the tool follows it.
+    // An open preview means every pick was answered -- Hinge's edge included,
+    // which the derived draft would otherwise still be asking for while the
+    // angle is already on screen (§3.8).
     if (live && live->tool != edit::LiveTool::Move)
-        while (!edit::Done(draft_) && edit::StepAt(draft_) == edit::MeshStep::Target)
+        while (!edit::Done(draft_) && IsPickStep(edit::StepAt(draft_)))
             edit::Advance(draft_);
     if (clickElement_ != ~0u &&
         (clickMode_ == ClickMode::TargetWeld || clickMode_ == ClickMode::EditTriangulation) &&
@@ -1957,6 +2140,9 @@ void ElementOverlay::StartToolById(edit::ToolId tool) {
         break;
     case edit::ToolId::Inset:
         Inset();
+        break;
+    case edit::ToolId::Hinge:
+        Hinge();
         break;
     case edit::ToolId::Chamfer:
         Chamfer();
@@ -2154,6 +2340,10 @@ bool ElementOverlay::BeginDraftTool(edit::EditSession& session, edit::ToolId too
         return Show(edit::BeginExtrudeBorder(Scope(session), level));
     case edit::ToolId::Inset:
         return Show(edit::BeginInset(Scope(session), level, edit::InsetTypeOf(tools)));
+    // The hinge is the draft's second pick, which answered the tool and not
+    // the selection (`PickAnswersTool`), in the mesh that pick landed in.
+    case edit::ToolId::Hinge:
+        return Show(edit::BeginHinge(Scope(session), level, draft_.mesh, draft_.second));
     case edit::ToolId::Chamfer:
         return Show(edit::BeginChamfer(Scope(session), level));
     // These wear a ring, a row of ticks or a caddy rather than a gesture, and
@@ -2394,15 +2584,25 @@ bool ElementOverlay::RunPickStep(ImDrawList* dl, edit::EditSession& session, boo
         }
     }
     // The left click closes the step, and the step it opens is the tool's own.
-    if (!blocked && ImGui::IsMouseClicked(ImGuiMouseButton_Left) && hovered_.Hit() &&
-        SelectPick(session, hovered_, level, step == edit::MeshStep::Second)) {
-        if (step == edit::MeshStep::Second) {
-            draft_.second = hovered_.element;
-        } else {
+    if (!blocked && ImGui::IsMouseClicked(ImGuiMouseButton_Left) && hovered_.Hit()) {
+        if (edit::PickAnswersTool(draft_.tool, step)) {
+            // The pick is the tool's own parameter -- Hinge's edge (§3.8) --
+            // and the selection is not touched by it: at the Polygon level an
+            // edge is no element of the selection, and selecting by its number
+            // would light some polygon. The tool's start checks it is in the
+            // selection's mesh.
             draft_.mesh = hovered_.mesh;
-            draft_.first = hovered_.element;
+            draft_.second = hovered_.element;
+            CloseStep(session);
+        } else if (SelectPick(session, hovered_, level, step == edit::MeshStep::Second)) {
+            if (step == edit::MeshStep::Second) {
+                draft_.second = hovered_.element;
+            } else {
+                draft_.mesh = hovered_.mesh;
+                draft_.first = hovered_.element;
+            }
+            CloseStep(session);
         }
-        CloseStep(session);
     }
     // The pointer belongs to the tool while it waits, so the click that answers
     // a step does not also start a marquee behind it.
@@ -3164,8 +3364,9 @@ void ElementOverlay::ReplanLive() {
         Show(edit::BeginLoopCut(Scope(*session), loopCutMesh_, loopCutEdge_, params));
         break;
     }
-    // Chamfer's two are §3.9's unbuilt ones, and a move and a cut have nothing
-    // to re-plan.
+    // Chamfer's two are §3.9's unbuilt ones, a hinge has no type, and a move
+    // and a cut have nothing to re-plan.
+    case edit::LiveTool::Hinge:
     case edit::LiveTool::Chamfer:
     case edit::LiveTool::Cut:
     case edit::LiveTool::Move:
@@ -3448,6 +3649,14 @@ void ElementOverlay::Inset() {
     StartTool(edit::ToolId::Inset);
 }
 
+void ElementOverlay::Hinge() {
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    if (!session)
+        return;
+    refusal_ = nullptr;
+    StartTool(edit::ToolId::Hinge);
+}
+
 void ElementOverlay::Chamfer() {
     edit::EditSession* session = ctx_.app.Edit().Session();
     if (!session)
@@ -3572,6 +3781,9 @@ void ElementOverlay::ApplyAndRepeat() {
         break;
     case edit::LiveTool::Inset:
         Inset();
+        break;
+    case edit::LiveTool::Hinge:
+        Hinge(); // asks for its edge again: the last one is inside the swing now
         break;
     case edit::LiveTool::Chamfer:
         Chamfer();
@@ -3713,6 +3925,11 @@ void ElementOverlay::ToQuadsForShot(bool apply) {
 void ElementOverlay::ExtrudeForShot(f32 amount) {
     shotExtrude_ = true;
     shotAmount_ = amount;
+}
+
+void ElementOverlay::HingeForShot(f32 degrees) {
+    shotHinge_ = true;
+    shotAmount_ = degrees;
 }
 
 void ElementOverlay::ConnectForShot(f32 amount, u32 segments) {

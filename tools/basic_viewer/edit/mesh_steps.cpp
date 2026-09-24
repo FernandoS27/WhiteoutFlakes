@@ -22,6 +22,7 @@ constexpr MeshStep kTargetSegments[] = {MeshStep::Target, MeshStep::Segments};
 constexpr MeshStep kTargetSegmentsSlide[] = {MeshStep::Target, MeshStep::Segments, MeshStep::Slide};
 constexpr MeshStep kTargetSlide[] = {MeshStep::Target, MeshStep::Slide};
 constexpr MeshStep kTargetSecond[] = {MeshStep::Target, MeshStep::Second};
+constexpr MeshStep kTargetSecondAmount[] = {MeshStep::Target, MeshStep::Second, MeshStep::Amount};
 constexpr MeshStep kWhereAim[] = {MeshStep::Where, MeshStep::Aim};
 constexpr MeshStep kTargetWhereAim[] = {MeshStep::Target, MeshStep::Where, MeshStep::Aim};
 constexpr MeshStep kChainOnly[] = {MeshStep::Chain};
@@ -58,6 +59,7 @@ u8 LevelsOf(ToolId tool) {
     switch (tool) {
     case ToolId::Extrude:
     case ToolId::Inset:
+    case ToolId::Hinge:
     case ToolId::MakePlanar:
     case ToolId::EditTriangulation:
     case ToolId::Detach:
@@ -131,6 +133,10 @@ std::span<const MeshStep> StepsOf(ToolId tool, MeshLevel level, PrimitiveKind sh
     case ToolId::ToPolygons:
         return whole ? std::span<const MeshStep>(kAmountOnly)
                      : std::span<const MeshStep>(kTargetAmount);
+    // The polygons, then the edge they swing on, then how far (§3.8): the one
+    // amount tool with a pick of its own between its target and its amount.
+    case ToolId::Hinge:
+        return kTargetSecondAmount;
 
     // ---- A count, and where the loops sit (§7.3) ----
     case ToolId::Divide:
@@ -261,6 +267,10 @@ PickKind PickOf(ToolId tool, MeshStep step, MeshLevel level) {
     // took it here would leave the level with nothing of its own to do.
     case ToolId::ExtrudeBorder:
         return level == MeshLevel::Edge ? PickKind::Edge : PickKind::Border;
+    // The polygons first, as any polygon tool; then the hinge, which is an
+    // EDGE of them, picked at the Polygon level (§3.8).
+    case ToolId::Hinge:
+        return step == MeshStep::Second ? PickKind::Edge : PickKind::Polygon;
     case ToolId::Extrude:
     case ToolId::Inset:
     case ToolId::MakePlanar:
@@ -278,6 +288,10 @@ PickKind PickOf(ToolId tool, MeshStep step, MeshLevel level) {
         // the level's own elements, which is how each already reads them.
         return OfLevel(level);
     }
+}
+
+bool PickAnswersTool(ToolId tool, MeshStep step) {
+    return tool == ToolId::Hinge && step == MeshStep::Second;
 }
 
 MeshDraft BeginDraft(ToolId tool, MeshLevel level, bool haveSelection, PrimitiveKind shape) {
@@ -344,6 +358,8 @@ const char* StepKey(const MeshDraft& draft) {
             return step == MeshStep::Second ? "edit.mesh.step.corner.to" : "edit.mesh.step.corner.from";
         if (draft.tool == ToolId::Cut)
             return draft.chaining ? "edit.mesh.step.cut.next" : "edit.mesh.step.cut.first";
+        if (draft.tool == ToolId::Hinge && step == MeshStep::Second)
+            return "edit.mesh.step.hinge.edge";
         switch (PickOf(draft.tool, step, draft.level)) {
         case PickKind::Vertex:
             return "edit.mesh.step.pick.vertex";
@@ -379,6 +395,7 @@ const char* StepKey(const MeshDraft& draft) {
             return "edit.mesh.step.radius";
         case ToolId::ToQuads:
         case ToolId::ToPolygons:
+        case ToolId::Hinge:
             return "edit.mesh.step.angle";
         default:
             return "edit.mesh.step.amount";
@@ -455,7 +472,7 @@ std::span<const ToolId> ToolsOffered(MeshLevel level) {
     static constexpr ToolId kBorder[] = {ToolId::ExtrudeBorder, ToolId::Cap,        ToolId::Bridge,
                                          ToolId::CreatePolygon, ToolId::TargetWeld, ToolId::Weld};
     static constexpr ToolId kPolygon[] = {
-        ToolId::Extrude,    ToolId::Inset,     ToolId::Slice,      ToolId::Bridge,
+        ToolId::Extrude,    ToolId::Inset,     ToolId::Hinge,      ToolId::Slice,      ToolId::Bridge,
         ToolId::Detach,     ToolId::Duplicate, ToolId::Symmetrize, ToolId::MakePlanar,
         ToolId::Primitive,  ToolId::Cut,       ToolId::ToQuads,    ToolId::ToPolygons,
         ToolId::EditTriangulation, ToolId::Retriangulate, ToolId::Triangulate,

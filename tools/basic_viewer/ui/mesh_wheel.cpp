@@ -147,6 +147,9 @@ void MeshWheel::Run(edit::EditSession& session, u32 id) {
     case C::Inset:
         elements_.Inset();
         break;
+    case C::Hinge:
+        elements_.Hinge();
+        break;
     case C::Chamfer:
         elements_.Chamfer();
         break;

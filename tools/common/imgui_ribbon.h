@@ -192,6 +192,7 @@ enum class Icon {
     Polygon,       ///< Two quads, one filled.
     Extrude,       ///< A face lifted off its footprint on walls, an arrow up.
     Inset,         ///< A quad, a filled one inside it, their corners joined.
+    Hinge,         ///< A flap swung up off its footprint, the hinge edge solid.
     Chamfer,       ///< A square with a corner cut, the cut solid.
     Collapse,      ///< Three points drawn into one.
     TargetWeld,    ///< A point, an arrow, and the ringed point it lands on.

@@ -96,6 +96,9 @@ public:
     /// The shot's extrude: the loop's polygons lifted to @p amount, left open
     /// so the preview and its panel are on screen.
     void ExtrudeForShot(f32 amount);
+    /// The same loop's polygons hinged on the boundary edge nearest the
+    /// selection's centre on screen, the preview open at @p degrees (§3.8).
+    void HingeForShot(f32 degrees);
     /// The border loop the Border level found, taken at the EDGE level instead:
     /// the same edges, held as the level that picks them one at a time holds
     /// them (§5.2). The panel must have set the Border level, which is what
@@ -217,6 +220,9 @@ public:
     /// level's, Border Extrude the Border level's.
     void Extrude();
     void Inset();
+    /// Hinge (§3.8): the polygons swung about one of their edges, which its
+    /// second step picks; the amount is the angle.
+    void Hinge();
     void Chamfer();
     /// The parts tools (§3.16): Detach its three ways, Duplicate, Create
     /// Polygon, Bridge, and a primitive at the gizmo's place. Detach's plain
@@ -503,6 +509,7 @@ private:
     } shotMove_;
     u8 shotQuads_ = 0; ///< 1 preview, 2 preview and apply.
     bool shotExtrude_ = false;
+    bool shotHinge_ = false;
     bool shotEdgeRun_ = false;    ///< Move the found border loop to the Edge level.
     bool shotExtrudeEdge_ = false; ///< And extrude it there.
     bool shotChamfer_ = false;
@@ -594,6 +601,15 @@ private:
     f32 amountAtPress_ = 0.0f;
     edit::SelectionFrame dragFrame_; ///< Where the gizmo stood at `began`.
     Matrix44f dragDelta_ = Matrix44f::identity(); ///< The drag's last delta, document space.
+    /// A Fast Hinge's angle is the ring's, signed by the ring's axis against the
+    /// hinge's (§5.3 rule 12): +1 when they run the same way, else -1.
+    f32 hingeSign_ = 1.0f;
+    /// The hinge a Shift+Rotate takes (§5.3 rule 11): at the Polygon level the
+    /// selection's boundary edge nearest (@p x, @p y) on screen, at the Edge
+    /// and Border levels the selected edges' vertex nearest it. False with
+    /// nothing to choose from -- a closed shell selected whole has no boundary.
+    bool HingeUnderPointer(edit::EditSession& session, edit::MeshLevel level, const Matrix44f& toRender,
+                           f32 x, f32 y, u32* mesh, u32* element);
     Matrix44f docToRender_ = Matrix44f::identity();
     Matrix44f renderToDoc_ = Matrix44f::identity();
     const char* refusal_ = nullptr;

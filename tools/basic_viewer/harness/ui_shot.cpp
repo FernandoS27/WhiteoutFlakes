@@ -66,6 +66,11 @@ bool ParseShotKey(std::string_view spec, ImGuiKey* key, ImGuiKey* mods, usize* m
         *key = static_cast<ImGuiKey>(ImGuiKey_0 + (spec[0] - '0'));
         return true;
     }
+    // A bare modifier, or several: what `--ui-shot-hold` spells.
+    if (spec.empty()) {
+        *key = ImGuiKey_None;
+        return *modCount != 0;
+    }
     static const std::pair<std::string_view, ImGuiKey> kNamed[] = {
         {"escape", ImGuiKey_Escape}, {"enter", ImGuiKey_Enter},
         {"backspace", ImGuiKey_Backspace}, {"delete", ImGuiKey_Delete},
@@ -162,6 +167,24 @@ i32 RunUiShot(ViewerApp& app, const UiShotOptions& options) {
         }
     }
 
+    // The modifiers held through the drag: down before its press, since a
+    // gesture reads them as it begins and never again, and up once the drag
+    // has done whatever it does.
+    ImGuiKey held[3] = {};
+    usize heldCount = 0;
+    if (!options.hold.empty()) {
+        ImGuiKey none = ImGuiKey_None;
+        if (!ParseShotKey(options.hold + "+", &none, held, &heldCount)) {
+            std::fprintf(stderr, "[uishot] hold '%s' is not a modifier this harness spells\n",
+                         options.hold.c_str());
+            return 2;
+        }
+        for (usize i = 0; i < heldCount; ++i)
+            ImGui::GetIO().AddKeyEvent(held[i], true);
+        placePointer();
+        app.Tick(0.0f);
+    }
+
     // The drag, once everything it could land on is in place: down where the
     // pointer settled — which is what made the handle under it hot — then
     // to the end with the button held. A few frames each, because the grab is
@@ -195,6 +218,11 @@ i32 RunUiShot(ViewerApp& app, const UiShotOptions& options) {
             }
         }
     }
+    // Up after the drop, not before it: a held drag's picture is still taken
+    // with them down, as the hand would have them.
+    if (options.drop || !options.drag)
+        for (usize i = 0; i < heldCount; ++i)
+            ImGui::GetIO().AddKeyEvent(held[i], false);
 
     // One key, after everything the pointer did: a tool key acts on the
     // selection a click or a marquee just made.

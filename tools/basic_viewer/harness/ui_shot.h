@@ -76,8 +76,16 @@
 // with Weld on Snap), edit-mesh-toquads and -quads (To Quads' preview, and the
 // same applied), edit-mesh-extrude (a band lifted, the preview open at half its
 // height), edit-mesh-extrude-edge (the Edge level's own: a strip grown from a
-// run of border edges, one quad each) and edit-mesh-chamfer (a loop cut into
-// strips, the preview open),
+// run of border edges, one quad each), edit-mesh-hinge (the band swung 45
+// degrees about one of its boundary edges, the caddy's Angle beside it),
+// edit-mesh-hinge-fast and -fast-drop, edit-mesh-inset-fast and -fast-drop
+// (the same loop under the Rotate and the Scale gizmo with nothing started,
+// for --ui-shot-hold shift with a drag on a ring or on the centre cube: the
+// Fast Hinge and the Fast Inset, §5.3), edit-mesh-extrude-fast and -fast-drop
+// (the Polygon level's loop selected and left alone, for --ui-shot-hold shift
+// with a drag on the gizmo's arrow: the clone the drag pulls out of its base
+// with no caddy in sight, mid-flight and then let go) and edit-mesh-chamfer (a
+// loop cut into strips, the preview open),
 // edit-skin
 // (the Bone view, a bone's heaviest points selected), edit-skin-influences,
 // edit-skin-problems, edit-skin-sd-group (the Count view on a classic file),
@@ -122,6 +130,12 @@
 // showing mid-flight. With both points the same it is a click, which is the
 // only way to shoot the half of the UI that happens on the button coming up:
 // a click selects there, and a gizmo drag commits there.
+//
+// `--ui-shot-hold <mods>` holds `shift`, `ctrl` or `alt` (joined with `+`)
+// down from before the drag's press until after its drop, for a gesture the
+// modifier changes as it begins -- Shift as a gizmo drag begins is Fast
+// Extrude (EDIT_MODE_MODELLING_DESIGN.md §5.3). Not `--ui-shot-key`, which is
+// one key for one frame after everything the pointer did.
 //
 // Left out, the harness posts the pointer OFF the world instead of posting
 // nothing. Where the operator's hand left the real mouse is not an input to a
@@ -168,6 +182,9 @@ struct UiShotOptions {
     /// (`escape`, `enter`, `backspace`, `delete`, `tab`), optionally behind
     /// `shift+`, `ctrl+` or `alt+`. Empty presses nothing.
     std::string key;
+    /// Modifiers held through @ref drag -- `shift`, `ctrl`, `alt`, joined with
+    /// `+` -- from before its press until after its drop. Empty holds nothing.
+    std::string hold;
     std::string panel = "main";
     std::optional<UiShotPointer> pointer;
     /// Takes the place of @ref pointer when both are given.

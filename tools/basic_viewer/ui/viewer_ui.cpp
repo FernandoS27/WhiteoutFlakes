@@ -1405,6 +1405,10 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
         panel == "edit-mesh-quads" || panel == "edit-mesh-lods-preview" ||
         panel == "edit-mesh-extrude" || panel == "edit-mesh-extrude-edge" ||
         panel == "edit-mesh-edge-border" ||
+        panel == "edit-mesh-extrude-fast" || panel == "edit-mesh-extrude-fast-drop" ||
+        panel == "edit-mesh-hinge" ||
+        panel == "edit-mesh-hinge-fast" || panel == "edit-mesh-hinge-fast-drop" ||
+        panel == "edit-mesh-inset-fast" || panel == "edit-mesh-inset-fast-drop" ||
         panel == "edit-mesh-chamfer" ||
         panel == "edit-mesh-connect" || panel == "edit-mesh-slice" ||
         panel == "edit-mesh-weld-ring" || panel == "edit-mesh-divide" ||
@@ -1764,6 +1768,12 @@ bool ViewerUI::OpenMeshForShot(std::string_view panel) {
         {"edit-mesh-edge", edit::MeshLevel::Edge},
         {"edit-mesh-border", edit::MeshLevel::Border},
         {"edit-mesh-polygon", edit::MeshLevel::Polygon},
+        // Fast Extrude's two (§5.3): the Polygon level's loop, and nothing
+        // started -- `--ui-shot-hold shift` and a drag on the gizmo's arrow do
+        // the rest, mid-flight and then dropped. A picture of these with a
+        // caddy in it is the Shift-drag having gone back to the amount tool.
+        {"edit-mesh-extrude-fast", edit::MeshLevel::Polygon},
+        {"edit-mesh-extrude-fast-drop", edit::MeshLevel::Polygon},
     };
     for (const auto& [name, level] : kLevelShots) {
         if (panel == name) {
@@ -1990,6 +2000,31 @@ bool ViewerUI::OpenMeshForShot(std::string_view panel) {
         picks.Set(drawn.front());
         elementOverlay_.SelectLoopForShot();
         elementOverlay_.ChamferForShot(2.0f);
+        return true;
+    }
+    if (panel == "edit-mesh-hinge-fast" || panel == "edit-mesh-hinge-fast-drop" ||
+        panel == "edit-mesh-inset-fast" || panel == "edit-mesh-inset-fast-drop") {
+        // The Polygon level's loop under the Rotate or the Scale gizmo, and
+        // nothing started: `--ui-shot-hold shift` and a drag on a ring or on
+        // the centre cube are what make the Fast Hinge and the Fast Inset
+        // (§5.3), mid-flight and then dropped. A caddy in either picture is
+        // the Shift-drag having gone back to the amount tool.
+        session->SetLevel(edit::MeshLevel::Polygon);
+        session->Gizmo().tool = panel.rfind("edit-mesh-hinge", 0) == 0 ? edit::TransformTool::Rotate
+                                                                        : edit::TransformTool::Scale;
+        picks.Clear();
+        elementOverlay_.SelectLoopForShot();
+        return true;
+    }
+    if (panel == "edit-mesh-hinge") {
+        // The same band hinged on one of its boundary edges, the preview open
+        // at 45 degrees (§3.8): the flap standing off the body on walls that
+        // are triangles at the hinge, the caddy's Angle beside it.
+        session->SetLevel(edit::MeshLevel::Edge);
+        picks.Clear();
+        picks.Set(drawn.front());
+        elementOverlay_.SelectLoopForShot();
+        elementOverlay_.HingeForShot(45.0f);
         return true;
     }
     if (panel == "edit-mesh-extrude") {

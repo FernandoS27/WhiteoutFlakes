@@ -170,6 +170,8 @@ const char* RefusalKey(wem::geom::ModelRefusal refusal) {
         return "edit.mesh.refused.target_collapse_illegal";
     case R::AllFaces:
         return "edit.mesh.refused.all_faces";
+    case R::HingeNotOnBoundary:
+        return "edit.mesh.refused.hinge_not_on_boundary";
     case R::ZeroAmount:
         return "edit.mesh.refused.zero_amount";
     case R::ConcaveTurn:
@@ -432,11 +434,42 @@ void MoveTo(EditSession& session, MoveDrag& drag, const Matrix44f& delta, const 
     }
 }
 
+/// Whether any point of @p drag stands anywhere but at its `began` position.
+/// Bit for bit: an identity delta hands a position back unchanged, and a grid
+/// snap that came back to zero lands on it exactly.
+bool AnyMoved(EditSession& session, const MoveDrag& drag) {
+    const wem::Model& model = ModelOf(session);
+    for (const MoveDrag::Part& part : drag.parts) {
+        if (part.mesh >= model.meshes.size())
+            continue;
+        const std::span<const Vector3f> positions =
+            model.meshes[part.mesh].attributes.get<const Vector3f>(geom::names::kPosition, geom::Domain::Vertex);
+        for (usize i = 0; i < part.vertices.size() && i < part.base.size(); ++i)
+            if (part.vertices[i] < positions.size() && !(positions[part.vertices[i]] == part.base[i]))
+                return true;
+    }
+    return false;
+}
+
 ToolRefusal EndMove(const ElementScope& scope, MoveDrag& drag, bool weld) {
     EditSession& session = scope.session;
     LiveGesture* gesture = session.LiveToChange();
     if (!gesture || gesture->tool != LiveTool::Move)
         return {};
+    if (drag.kind != DragKind::Move) {
+        // A clone the drag never took anywhere is taken back (§5.3 rule 7):
+        // nothing journalled, and no zero-area walls left standing in the
+        // mesh -- which `DropUnchanged` could not do for it, since the
+        // topology DID change. And a clone never welds (rule 8): the weld
+        // below replaces the gesture's plan, and this gesture's plan is the
+        // tool itself.
+        if (!AnyMoved(session, drag)) {
+            session.CancelLive();
+            drag = {};
+            return {};
+        }
+        weld = false;
+    }
     ToolRefusal refusal;
     if (weld) {
         wem::Model& model = ModelOf(session);
@@ -929,6 +962,166 @@ std::pair<f32, f32> LiveAmountRange(const EditSession& session) {
         high = std::min(high, plan.amountMax);
     }
     return {low, high};
+}
+
+ToolRefusal BeginHinge(const ElementScope& scope, MeshLevel level, u32 hingeMesh, u32 hingeEdge) {
+    if (level != MeshLevel::Polygon)
+        return {.model = wem::geom::ModelRefusal::EmptySelection};
+    // One mesh, and the hinge's: a swing about an edge of one mesh has nothing
+    // to say to polygons selected in another.
+    const std::vector<u32> meshes = SelectedMeshes(scope, level);
+    if (meshes.empty())
+        return {.model = wem::geom::ModelRefusal::EmptySelection};
+    if (meshes.size() != 1 || meshes.front() != hingeMesh)
+        return {.model = wem::geom::ModelRefusal::DifferentMeshes};
+    return OpenAmountTool(scope, level, LiveTool::Hinge,
+                          [&](wem::Mesh& mesh, u32 m, const ElementSelections& picks) {
+                              return geom::PlanHingeFaces(mesh, skinning::BuildPointTable(mesh),
+                                                          SelectionSetOf(picks, m, level), hingeEdge);
+                          });
+}
+
+/// The Shift-transforms' one start (§5.3): a MOVE gesture whose plans are
+/// @p plan's -- everything that treats a move as the gizmo's rather than a
+/// caddy's is then already right for it, and its Apply finishes the plans and
+/// selects their output as any tool's -- with @p drag holding the plans' movers
+/// as its points and @p kind saying how the frames drive them.
+template <class Plan>
+ToolRefusal BeginCloneDrag(const ElementScope& scope, MeshLevel level, MoveDrag& drag, DragKind kind,
+                           u32 primaryMesh, u32 primaryVertex, Plan&& plan) {
+    EditSession& session = scope.session;
+    drag = {};
+    session.Settle();
+    const std::vector<u32> meshes = SelectedMeshes(scope, level);
+    if (meshes.empty())
+        return {.model = wem::geom::ModelRefusal::EmptySelection};
+    LiveGesture gesture;
+    gesture.tool = LiveTool::Move;
+    gesture.level = level;
+    gesture.selectionBefore = session.ElementPicks();
+    const ToolRefusal written = CaptureAndWrite(scope, meshes, gesture.captured);
+    if (written.Refused())
+        return written;
+    wem::Model& model = ModelOf(session);
+    for (const MeshGeometryEdit::Change& change : gesture.captured) {
+        wem::Mesh& document = model.meshes[change.mesh];
+        wem::geom::ModelPlan made =
+            plan(document, change.mesh, SelectionSetOf(gesture.selectionBefore, change.mesh, level));
+        if (made.refused()) {
+            Restore(session, gesture.captured);
+            session.ElementPicksToChange() = gesture.selectionBefore;
+            return {.model = made.refusal};
+        }
+        // The drag's points are the plan's movers -- the clone, and nothing of
+        // the base -- from the bases the plan recorded, which is where the
+        // clone sits now. An amount-driven kind never reads them through
+        // `MoveTo`, but the live write and the snap's exclusion list do.
+        MoveDrag::Part part;
+        part.mesh = change.mesh;
+        for (const wem::geom::VertexMotion& motion : made.motions) {
+            part.vertices.push_back(motion.vertex);
+            part.base.push_back(motion.base);
+        }
+        part.faces = FacesAround(document, part.vertices);
+        gesture.plans.push_back(std::move(made));
+        drag.parts.push_back(std::move(part));
+    }
+    // Snap's primary, as a move's: the vertex asked for when it is a mover
+    // (a region's inside vertex is), else its COPY, which stands on it -- a
+    // copy's base is its source's position, bit for bit -- else the first
+    // mover.
+    for (const MoveDrag::Part& part : drag.parts) {
+        if (part.mesh != primaryMesh || part.mesh >= model.meshes.size())
+            continue;
+        const std::span<const Vector3f> positions =
+            model.meshes[part.mesh].attributes.get<const Vector3f>(geom::names::kPosition, geom::Domain::Vertex);
+        const auto at = std::find(part.vertices.begin(), part.vertices.end(), primaryVertex);
+        usize found = static_cast<usize>(at - part.vertices.begin());
+        if (at == part.vertices.end() && primaryVertex < positions.size()) {
+            const Vector3f source = positions[primaryVertex];
+            for (usize i = 0; i < part.base.size() && found == part.vertices.size(); ++i)
+                if (part.base[i] == source)
+                    found = i;
+        }
+        if (found < part.vertices.size()) {
+            drag.primaryMesh = part.mesh;
+            drag.primaryVertex = part.vertices[found];
+            drag.primaryBase = part.base[found];
+        }
+    }
+    if (drag.primaryMesh == wem::kInvalidIndex && !drag.parts.empty() && !drag.parts.front().vertices.empty()) {
+        drag.primaryMesh = drag.parts.front().mesh;
+        drag.primaryVertex = drag.parts.front().vertices.front();
+        drag.primaryBase = drag.parts.front().base.front();
+    }
+    drag.kind = kind;
+    // The selection is the clone from the first frame (rule 6), in the plan's
+    // own numbering, which the mesh keeps until Apply canonicalises it and
+    // selects from the finished plan; Cancel puts `selectionBefore` back. For
+    // faces these are the same ids, moved; for edges, the strip's far edges.
+    ElementSelections& picks = session.ElementPicksToChange();
+    for (usize i = 0; i < gesture.captured.size() && i < gesture.plans.size(); ++i) {
+        ElementSelection& selection = picks.Of(gesture.captured[i].mesh);
+        selection.Clear();
+        selection.At(level).SetAll(level == MeshLevel::Polygon ? gesture.plans[i].selection.faces
+                                                                : gesture.plans[i].selection.edges);
+    }
+    session.BeginLive(std::move(gesture), /*reshaped=*/true);
+    return {};
+}
+
+ToolRefusal BeginExtrudeDrag(const ElementScope& scope, MeshLevel level, MoveDrag& drag, u32 primaryMesh,
+                             u32 primaryVertex) {
+    drag = {};
+    // The levels with something to clone (§5.3 rule 5); the rest are the
+    // caller's move.
+    if (level != MeshLevel::Polygon && level != MeshLevel::Border && level != MeshLevel::Edge)
+        return {.model = wem::geom::ModelRefusal::EmptySelection};
+    // The Edge level's gate (§3.8, rule 3), before anything is captured or
+    // written -- the same gate the caddy's start keeps.
+    if (level == MeshLevel::Edge && !EveryEdgeIsBorder(scope, level))
+        return {.viewer = ViewerRefusal::NeedsBorderEdges};
+    // Group, always (rule 2): the selection cloned as one block. The direction
+    // the plan aims along goes unused -- the drag is the direction -- so its
+    // Local Normal fallback changes nothing here.
+    return BeginCloneDrag(scope, level, drag, DragKind::Clone, primaryMesh, primaryVertex,
+                          [&](wem::Mesh& mesh, u32, const geom::ElementSet& chosen) {
+                              return level == MeshLevel::Polygon
+                                         ? geom::PlanExtrudeFaces(mesh, skinning::BuildPointTable(mesh), chosen,
+                                                                  wem::geom::ExtrudeType::Group)
+                                         : geom::PlanExtrudeBorder(mesh, skinning::BuildPointTable(mesh), chosen);
+                          });
+}
+
+ToolRefusal BeginHingeDrag(const ElementScope& scope, MeshLevel level, MoveDrag& drag, u32 hingeMesh, u32 hinge,
+                           const Vector3f& axis, u32 primaryMesh, u32 primaryVertex) {
+    drag = {};
+    if (level != MeshLevel::Polygon && level != MeshLevel::Border && level != MeshLevel::Edge)
+        return {.model = wem::geom::ModelRefusal::EmptySelection};
+    if (level == MeshLevel::Edge && !EveryEdgeIsBorder(scope, level))
+        return {.viewer = ViewerRefusal::NeedsBorderEdges};
+    // A mesh that is not the hinge's has no hinge at all, and refuses: a swing
+    // is about one edge of one mesh (rule 11).
+    return BeginCloneDrag(scope, level, drag, DragKind::Hinge, primaryMesh, primaryVertex,
+                          [&](wem::Mesh& mesh, u32 m, const geom::ElementSet& chosen) {
+                              const u32 at = m == hingeMesh ? hinge : wem::kInvalidIndex;
+                              return level == MeshLevel::Polygon
+                                         ? geom::PlanHingeFaces(mesh, skinning::BuildPointTable(mesh), chosen, at)
+                                         : geom::PlanHingeBorder(mesh, skinning::BuildPointTable(mesh), chosen,
+                                                                 at, axis);
+                          });
+}
+
+ToolRefusal BeginInsetDrag(const ElementScope& scope, MeshLevel level, MoveDrag& drag, u32 primaryMesh,
+                           u32 primaryVertex) {
+    drag = {};
+    if (level != MeshLevel::Polygon)
+        return {.model = wem::geom::ModelRefusal::EmptySelection};
+    return BeginCloneDrag(scope, level, drag, DragKind::Inset, primaryMesh, primaryVertex,
+                          [&](wem::Mesh& mesh, u32, const geom::ElementSet& chosen) {
+                              return geom::PlanInset(mesh, skinning::BuildPointTable(mesh), chosen,
+                                                     wem::geom::InsetType::Group);
+                          });
 }
 
 f32 SetLiveAmount(EditSession& session, f32 amount) {

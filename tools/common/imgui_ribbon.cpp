@@ -1875,6 +1875,18 @@ void DrawModellingGlyph(ImDrawList* dl, Icon icon, ImVec2 c, f32 s, ImU32 col) {
             dl->AddLine(q[k], in[k], Fade(col, 0.6f), th * 0.8f);
         break;
     }
+    case Icon::Hinge: {
+        // A flap swung up from its hinge: the footprint faint, the hinge edge
+        // solid, the flap standing off it.
+        const ImVec2 hA(c.x - r * 0.85f, c.y + r * 0.55f), hB(c.x + r * 0.3f, c.y + r * 0.55f);
+        const ImVec2 fB(c.x + r * 0.9f, c.y + r * 0.95f), fA(c.x - r * 0.25f, c.y + r * 0.95f);
+        dl->AddQuad(hA, hB, fB, fA, Fade(col, 0.4f), th * 0.8f);
+        const f32 lift = r * 1.15f;
+        const ImVec2 tB(fB.x - r * 0.3f, fB.y - lift), tA(fA.x - r * 0.3f, fA.y - lift);
+        dl->AddQuadFilled(hA, hB, tB, tA, Fade(col, 0.85f));
+        dl->AddLine(hA, hB, col, th * 2.0f);
+        break;
+    }
     case Icon::Chamfer: {
         // A corner cut away, the cut solid.
         const ImVec2 cutA(c.x + r * 0.15f, q[0].y), cutB(q[1].x, c.y - r * 0.15f);
@@ -2362,6 +2374,7 @@ void DrawIcon(ImDrawList* dl, Icon icon, ImVec2 centre, f32 size, ImU32 col) {
     case Icon::Polygon:
     case Icon::Extrude:
     case Icon::Inset:
+    case Icon::Hinge:
     case Icon::Chamfer:
     case Icon::Collapse:
     case Icon::TargetWeld:
@@ -2419,7 +2432,7 @@ constexpr const char* kIconNames[] = {
     "FalloffConstant", "ViewBone", "ViewInfluences", "ViewCount", "ViewProblems", "ViewStretch", "Stress",
     "BonesHere", "SetWeight", "Cross",
     // The Mesh workspace's levels and tools.
-    "MeshLevel", "Vertex", "Edge", "Border", "Polygon", "Extrude", "Inset", "Chamfer", "Collapse", "TargetWeld", "Weld", "Remove", "Cap", "Flip", "Turn", "ToQuads", "ToPolygons", "Triangulate", "Hard", "Soft", "SnapVertex", "Connect", "LoopCut", "InsertVertex", "Cut", "Slice", "Bridge", "CreatePolygon", "Detach", "Symmetrize", "Primitive", "PreserveUvs", "EdgeSlide", "MakePlanar", "TPose",
+    "MeshLevel", "Vertex", "Edge", "Border", "Polygon", "Extrude", "Inset", "Hinge", "Chamfer", "Collapse", "TargetWeld", "Weld", "Remove", "Cap", "Flip", "Turn", "ToQuads", "ToPolygons", "Triangulate", "Hard", "Soft", "SnapVertex", "Connect", "LoopCut", "InsertVertex", "Cut", "Slice", "Bridge", "CreatePolygon", "Detach", "Symmetrize", "Primitive", "PreserveUvs", "EdgeSlide", "MakePlanar", "TPose",
 };
 static_assert(sizeof(kIconNames) / sizeof(kIconNames[0]) == static_cast<usize>(Icon::TPose) + 1,
               "every Icon needs its name in kIconNames");

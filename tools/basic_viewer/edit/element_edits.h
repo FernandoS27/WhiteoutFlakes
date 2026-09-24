@@ -111,7 +111,17 @@ struct MoveDrag {
     u32 primaryVertex = wem::kInvalidIndex;
     Vector3f primaryBase{0, 0, 0};
     bool snapped = false; ///< The last frame landed the primary on a point.
+    /// What the drag is (§5.3). Anything but a plain move is a Shift-transform:
+    /// its points are a clone pulled out of the selection's base, a drag that
+    /// never moved them is cancelled at its end rather than journalled with
+    /// zero-area walls, and Weld on Snap does not apply. A Clone is driven by
+    /// transform (`MoveTo`); a Hinge and an Inset by amount (`SetLiveAmount`),
+    /// the angle off the rotate gizmo's ring and the distance off the scale
+    /// gizmo's factor.
+    enum class Kind : u8 { Move, Clone, Hinge, Inset };
+    Kind kind = Kind::Move;
 };
+using DragKind = MoveDrag::Kind;
 
 /// `began`: the selection's points captured, each mesh's view written on its
 /// first edit, and the move opened as the session's gesture. @p primaryVertex
@@ -126,8 +136,34 @@ void MoveTo(EditSession& session, MoveDrag& drag, const Matrix44f& delta, const 
 /// `ended`: with @p weld, every moved point that landed on an unmoved one is
 /// welded onto it (`PlanWeld`'s `onto` form, within `CoincidenceTolerance`);
 /// then the move, and the weld with it, is one journal entry. A weld the
-/// kernel refuses leaves the move standing and is returned.
+/// kernel refuses leaves the move standing and is returned. A CLONED drag
+/// (`BeginExtrudeDrag`) that moved nothing is cancelled instead, and one that
+/// did never welds.
 ToolRefusal EndMove(const ElementScope& scope, MoveDrag& drag, bool weld);
+
+/// Fast Extrude (§5.3, 3ds Max's Shift+Clone): `began` with Shift held. The
+/// selection is cloned out of its base -- the extrude's own plan, at no height
+/// yet: `PlanExtrudeFaces(Group)` at the Polygon level, `PlanExtrudeBorder` at
+/// the Border and Edge levels -- and @p drag holds the CLONE's points, so the
+/// frames that follow are `MoveTo` and the release is `EndMove`, as any move's:
+/// one entry, journalled on release, and the selection is the clone throughout.
+/// Refused at every other level, and at the Edge level unless every selected
+/// edge is a border (`NeedsBorderEdges`); the caller then begins the move the
+/// drag would otherwise have been.
+ToolRefusal BeginExtrudeDrag(const ElementScope& scope, MeshLevel level, MoveDrag& drag, u32 primaryMesh,
+                             u32 primaryVertex);
+/// Fast Hinge (§5.3, §3.8): Shift held as a ROTATE drag begins. The selection
+/// is cloned about a hinge -- @p hinge an edge of @p hingeMesh's view at the
+/// Polygon level (`PlanHingeFaces`), a vertex at the Border and Edge levels
+/// (`PlanHingeBorder`, along @p axis, the ring's, in document space) -- and the
+/// drag's angle is the plan's amount, `SetLiveAmount` per frame. Refused as
+/// `BeginExtrudeDrag` is, and when the hinge is not on the selection's boundary.
+ToolRefusal BeginHingeDrag(const ElementScope& scope, MeshLevel level, MoveDrag& drag, u32 hingeMesh, u32 hinge,
+                           const Vector3f& axis, u32 primaryMesh, u32 primaryVertex);
+/// Fast Inset (§5.3): Shift held as a SCALE drag begins, at the Polygon level
+/// alone. `PlanInset(Group)`, its amount set per frame from the scale's factor.
+ToolRefusal BeginInsetDrag(const ElementScope& scope, MeshLevel level, MoveDrag& drag, u32 primaryMesh,
+                           u32 primaryVertex);
 
 // ---- Presses (§3.6) -----------------------------------------------------------
 
@@ -186,6 +222,13 @@ ToolRefusal BeginExtrude(const ElementScope& scope, MeshLevel level, wem::geom::
 /// loops; the Edge level hands it the run picked edge by edge (§5.2), and every
 /// edge of that run must be a border -- `NeedsBorderEdges` otherwise.
 ToolRefusal BeginExtrudeBorder(const ElementScope& scope, MeshLevel level);
+/// Hinge (§3.8, 3ds Max's Hinge From Edge; Polygon level): the selected
+/// polygons swung about @p hingeEdge of @p hingeMesh's view, which must be a
+/// boundary edge of the selection (`HingeNotOnBoundary`). One mesh only: a
+/// selection reaching into another has no hinge there (`DifferentMeshes`).
+/// The amount is the angle in degrees; pressing it again with another edge
+/// re-plans.
+ToolRefusal BeginHinge(const ElementScope& scope, MeshLevel level, u32 hingeMesh, u32 hingeEdge);
 ToolRefusal BeginInset(const ElementScope& scope, MeshLevel level, wem::geom::InsetType type);
 
 /// Chamfer at the Edge level (§3.9): a strip per selected edge, opened as a

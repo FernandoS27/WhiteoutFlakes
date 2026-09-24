@@ -331,6 +331,36 @@ TEST_CASE("Two picks name what each pick is for") {
     CHECK(tri.second == edit::wem::kInvalidIndex);
 }
 
+TEST_CASE("Hinge asks for its edge after the selection and before the angle") {
+    // §3.8: the polygons, the edge they swing on, the angle -- the one amount
+    // tool with a pick of its own in the middle. The edge is picked at the
+    // Polygon level and answers the tool, not the selection.
+    CHECK(edit::RunsAt(ToolId::Hinge, MeshLevel::Polygon));
+    CHECK_FALSE(edit::RunsAt(ToolId::Hinge, MeshLevel::Edge));
+    CHECK_FALSE(edit::RunsAt(ToolId::Hinge, MeshLevel::Mesh));
+    MeshDraft draft = edit::BeginDraft(ToolId::Hinge, MeshLevel::Polygon, true);
+    REQUIRE(draft.fromSelection);
+    REQUIRE(edit::StepAt(draft) == MeshStep::Second);
+    CHECK(edit::PickOf(ToolId::Hinge, MeshStep::Target, MeshLevel::Polygon) == PickKind::Polygon);
+    CHECK(edit::PickOf(ToolId::Hinge, MeshStep::Second, MeshLevel::Polygon) == PickKind::Edge);
+    CHECK(std::string_view(edit::StepKey(draft)) == "edit.mesh.step.hinge.edge");
+    CHECK(edit::PickAnswersTool(ToolId::Hinge, MeshStep::Second));
+    CHECK_FALSE(edit::PickAnswersTool(ToolId::Hinge, MeshStep::Target));
+    CHECK_FALSE(edit::PickAnswersTool(ToolId::Bridge, MeshStep::Second));
+    CHECK_FALSE(edit::Advance(draft));
+    REQUIRE(edit::StepAt(draft) == MeshStep::Amount);
+    CHECK(std::string_view(edit::StepKey(draft)) == "edit.mesh.step.angle");
+    CHECK(edit::Advance(draft));
+    CHECK(edit::Done(draft));
+    // Without a selection the first step is the polygons themselves.
+    const MeshDraft bare = edit::BeginDraft(ToolId::Hinge, MeshLevel::Polygon, false);
+    CHECK(edit::StepAt(bare) == MeshStep::Target);
+    CHECK(edit::StepCount(bare) == 3);
+    // And the panel offers it where Extrude and Inset are.
+    const std::span<const ToolId> offered = edit::ToolsOffered(MeshLevel::Polygon);
+    CHECK(std::find(offered.begin(), offered.end(), ToolId::Hinge) != offered.end());
+}
+
 TEST_CASE("Each amount says which amount it is") {
     struct Row {
         ToolId tool;

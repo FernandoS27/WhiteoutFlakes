@@ -37,6 +37,7 @@ enum class ToolId : u8 {
     Extrude,
     ExtrudeBorder,
     Inset,
+    Hinge,
     Chamfer,
     Connect,
     LoopCut,

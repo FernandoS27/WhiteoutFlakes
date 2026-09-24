@@ -1234,6 +1234,7 @@ void Ribbon::BuildElementLevelGroups(edit::MeshLevel level) {
         static constexpr LevelCommand kA[] = {
             {"##p.extrude", ui::Icon::Extrude, "edit.mesh.tool.extrude", "edit.mesh.tool.extrude.tip", true},
             {"##p.inset", ui::Icon::Inset, "edit.mesh.tool.inset", "edit.mesh.tool.inset.tip", true},
+            {"##p.hinge", ui::Icon::Hinge, "edit.mesh.tool.hinge", "edit.mesh.tool.hinge.tip"},
             {"##p.bridge", ui::Icon::Bridge, "edit.mesh.tool.bridge", "edit.mesh.tool.bridge.tip"},
             {"##p.collapse", ui::Icon::Collapse, "edit.mesh.tool.collapse", "edit.mesh.tool.collapse.tip"},
         };
@@ -1297,9 +1298,13 @@ void Ribbon::BuildElementLevelGroups(edit::MeshLevel level) {
                 if (Previewing(session, edit::LiveTool::Inset))
                     elementOverlay_.Inset();
             });
-            if (Live(false, kA[2], live) == ui::RibbonPress::Main)
-                elementOverlay_.Bridge();
+            // The third amount tool of the group (§3.8), after its two popups
+            // so neither anchor is this one's button.
+            if (Live(false, kA[2], live, Previewing(session, edit::LiveTool::Hinge)) == ui::RibbonPress::Main)
+                elementOverlay_.Hinge();
             if (Live(false, kA[3], live) == ui::RibbonPress::Main)
+                elementOverlay_.Bridge();
+            if (Live(false, kA[4], live) == ui::RibbonPress::Main)
                 elementOverlay_.Collapse();
             if (Live(true, kB[0], live) == ui::RibbonPress::Main)
                 elementOverlay_.Delete();

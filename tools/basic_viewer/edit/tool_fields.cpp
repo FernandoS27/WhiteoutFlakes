@@ -68,6 +68,13 @@ std::vector<ToolField> FieldsOf(ToolId tool, MeshLevel level, const ElementTools
     case ToolId::Inset:
         return {Choice(ToolParam::InsetType, "edit.mesh.tool.type", kInsetTypes, true),
                 Amount("edit.mesh.tool.inset.amount")};
+    case ToolId::Hinge:
+        // One amount, and it is an angle in degrees (§3.8): a tenth of one is
+        // as fine as a hand sets it, where a height shows thousandths.
+        return {{.param = ToolParam::Amount,
+                 .kind = FieldKind::Amount,
+                 .label = "edit.mesh.tool.angle",
+                 .format = "%.1f"}};
     case ToolId::Chamfer:
         // Segments and Open are §3.9's unbuilt two, described so the caddy and
         // the panel both say the tool has them and neither has them yet.
@@ -233,6 +240,8 @@ const char* ToolNameKey(ToolId tool) {
         return "edit.mesh.tool.extrude";
     case ToolId::Inset:
         return "edit.mesh.tool.inset";
+    case ToolId::Hinge:
+        return "edit.mesh.tool.hinge";
     case ToolId::Chamfer:
         return "edit.mesh.tool.chamfer";
     case ToolId::Connect:
@@ -304,6 +313,8 @@ ToolId ToolOf(LiveTool tool) {
         return ToolId::Extrude;
     case LiveTool::ExtrudeBorder:
         return ToolId::ExtrudeBorder;
+    case LiveTool::Hinge:
+        return ToolId::Hinge;
     case LiveTool::Inset:
         return ToolId::Inset;
     case LiveTool::Chamfer:

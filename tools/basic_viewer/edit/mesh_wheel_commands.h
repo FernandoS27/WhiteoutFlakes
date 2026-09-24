@@ -45,6 +45,7 @@ enum class MeshWheelCommand : u8 {
     // The tools, each the same command the ribbon button of that name runs.
     Extrude,
     Inset,
+    Hinge,
     Chamfer,
     Weld,
     TargetWeld,

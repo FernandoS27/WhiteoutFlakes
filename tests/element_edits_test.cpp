@@ -966,20 +966,389 @@ TEST_CASE("An edge extrude grows one quad per selected border edge", "[elements]
     }
     CHECK(onTheNewBorder == 3u); // the run's three vertices, copied and moved out
 
-    // What it selected is the strip's new border, which is its whole rim: one
-    // far edge per extruded edge, and the two ends of the run. The side edge at
-    // the vertex the two quads share is interior and is not in it. That the rim
-    // is all border is what lets the tool be started again on what it just made
-    // (the caddy's "+") without its own output refusing it.
+    // What it selected is the strip's far edges -- the copies of the two it was
+    // given, both ends at y = -0.3 -- and NOT the two side edges at the run's
+    // ends, border though they are: selected, a second extrude would grow
+    // flaps off the strip instead of running it on, and a Shift-drag's clone
+    // (§5.3) would not be what it moves. Every far edge IS a border, which is
+    // what lets the tool be started again on its own output (the caddy's "+")
+    // without refusing.
     const edit::ElementSelection* selected = bench.session.ElementPicks().Find(0);
     REQUIRE(selected != nullptr);
     const std::vector<u32>& after = selected->edges.Items();
-    REQUIRE(after.size() == 4);
-    for (const u32 e : after)
+    REQUIRE(after.size() == 2);
+    for (const u32 e : after) {
         CHECK(bench.View(0).cast.edgeBorder[e] != 0);
+        for (const u32 end : {bench.View(0).cast.edgeVertex[e * 2], bench.View(0).cast.edgeVertex[e * 2 + 1]})
+            CHECK(bench.View(0).cast.positions[end].y == Catch::Approx(-0.3f).margin(1e-5));
+    }
     CHECK_FALSE(edit::BeginExtrudeBorder(bench.Scope(), MeshLevel::Edge).Refused());
     REQUIRE(bench.session.CancelLive());
 
+    REQUIRE(bench.session.Undo());
+    CHECK(Same(bench.Mesh(0), file));
+}
+
+TEST_CASE("A fast extrude is a move that clones first and journals once", "[elements][edits]") {
+    // Shift held as a gizmo drag begins (§5.3): the selected polygon is cloned
+    // out of its base, the drag moves the clone, the release journals ONE
+    // entry, and the selection is the clone throughout -- so the next drag
+    // extrudes again from where this one stopped.
+    Bench bench;
+    const wem::Mesh file = bench.Mesh(0);
+    bench.session.ElementPicksToChange().Of(0).polygons.SetAll({0});
+    const u32 faces = bench.View(0).View(bench.session.Document().models[0], 0).faceCount();
+
+    edit::MoveDrag drag;
+    REQUIRE_FALSE(edit::BeginExtrudeDrag(bench.Scope(), MeshLevel::Polygon, drag, wem::kInvalidIndex,
+                                         wem::kInvalidIndex)
+                      .Refused());
+    bench.Refresh();
+    // A MOVE gesture, so nothing that draws a caddy sees a tool; but the walls
+    // are already there -- a triangle's three -- and the drag holds the clone's
+    // three points and none of the base's.
+    REQUIRE(bench.session.HasLive());
+    CHECK(bench.session.Live()->tool == edit::LiveTool::Move);
+    CHECK(drag.kind == edit::DragKind::Clone);
+    REQUIRE(drag.parts.size() == 1);
+    CHECK(drag.parts[0].vertices.size() == 3);
+    CHECK(bench.Mesh(0).faceCount() == faces + 3);
+    CHECK(bench.session.JournalSize() == 0);
+    // And the selection is the clone from the first frame (rule 6): still one
+    // polygon, whose three corners are the drag's own three points.
+    {
+        const edit::ElementSelection* during = bench.session.ElementPicks().Find(0);
+        REQUIRE(during != nullptr);
+        REQUIRE(during->polygons.Count() == 1);
+        const wem::Mesh& planned = bench.Mesh(0);
+        for (const geom::HalfedgeId h : planned.topology().fh(geom::FaceId(during->polygons.Items().front())))
+            CHECK(std::find(drag.parts[0].vertices.begin(), drag.parts[0].vertices.end(),
+                            planned.topology().from(h).value()) != drag.parts[0].vertices.end());
+    }
+
+    const auto topOf = [&](u32 face) {
+        // Every vertex of @p face at one height, and that height.
+        const wem::Mesh& grown = bench.Mesh(0);
+        const auto where = grown.attributes.get<const Vector3f>(geom::names::kPosition, geom::Domain::Vertex);
+        std::optional<f32> z;
+        for (const geom::HalfedgeId h : grown.topology().fh(geom::FaceId(face))) {
+            const f32 at = where[grown.topology().from(h).value()].z;
+            if (z && *z != at)
+                return std::optional<f32>{};
+            z = at;
+        }
+        return z;
+    };
+    edit::MoveTo(bench.session, drag, Matrix44f::translation({0, 0, 0.5f}), std::nullopt, true);
+    REQUIRE_FALSE(edit::EndMove(bench.Scope(), drag, false).Refused());
+    bench.Refresh();
+    CHECK(bench.session.JournalSize() == 1);
+    CHECK_FALSE(bench.session.HasLive());
+    CHECK(bench.Mesh(0).faceCount() == faces + 3);
+    // The selection is the clone: one polygon, the whole of it at z = 0.5, and
+    // everything else -- the base it came from included -- still at 0.
+    const edit::ElementSelection* selected = bench.session.ElementPicks().Find(0);
+    REQUIRE(selected != nullptr);
+    REQUIRE(selected->polygons.Count() == 1);
+    CHECK(topOf(selected->polygons.Items().front()) == 0.5f);
+    {
+        const auto where = bench.Mesh(0).attributes.get<const Vector3f>(geom::names::kPosition, geom::Domain::Vertex);
+        u32 lifted = 0;
+        for (const Vector3f& at : where)
+            lifted += at.z != 0.0f ? 1 : 0;
+        CHECK(lifted == 3);
+    }
+
+    // Again, from the clone: Shift still down, the next drag extrudes what the
+    // last one made. Three more walls, a second entry, the top at 1.0.
+    REQUIRE_FALSE(edit::BeginExtrudeDrag(bench.Scope(), MeshLevel::Polygon, drag, wem::kInvalidIndex,
+                                         wem::kInvalidIndex)
+                      .Refused());
+    edit::MoveTo(bench.session, drag, Matrix44f::translation({0, 0, 0.5f}), std::nullopt, true);
+    REQUIRE_FALSE(edit::EndMove(bench.Scope(), drag, false).Refused());
+    bench.Refresh();
+    CHECK(bench.session.JournalSize() == 2);
+    CHECK(bench.Mesh(0).faceCount() == faces + 6);
+    selected = bench.session.ElementPicks().Find(0);
+    REQUIRE(selected != nullptr);
+    REQUIRE(selected->polygons.Count() == 1);
+    CHECK(topOf(selected->polygons.Items().front()) == 1.0f);
+
+    // Two entries, two undos: the file's mesh byte for byte -- the first
+    // edit's weld went with the first entry -- and polygon 0 selected again.
+    REQUIRE(bench.session.Undo());
+    REQUIRE(bench.session.Undo());
+    CHECK(Same(bench.Mesh(0), file));
+    CHECK(bench.session.ElementPicks().Find(0)->polygons.Items() == std::vector<u32>{0});
+}
+
+TEST_CASE("A fast extrude that went nowhere leaves nothing behind", "[elements][edits]") {
+    // Rule 7: the clone a drag never took anywhere is taken back. A plain
+    // move's nowhere is `DropUnchanged`'s; a clone's cannot be, since its
+    // topology DID change, so `EndMove` cancels it instead -- no entry, no
+    // zero-area walls, and the first edit's weld gone with it.
+    Bench bench;
+    const wem::Mesh file = bench.Mesh(0);
+    bench.session.ElementPicksToChange().Of(0).polygons.SetAll({0});
+    edit::MoveDrag drag;
+    REQUIRE_FALSE(edit::BeginExtrudeDrag(bench.Scope(), MeshLevel::Polygon, drag, wem::kInvalidIndex,
+                                         wem::kInvalidIndex)
+                      .Refused());
+    edit::MoveTo(bench.session, drag, Matrix44f::identity(), std::nullopt, true);
+    REQUIRE_FALSE(edit::EndMove(bench.Scope(), drag, false).Refused());
+    bench.Refresh();
+    CHECK(bench.session.JournalSize() == 0);
+    CHECK_FALSE(bench.session.HasLive());
+    CHECK(Same(bench.Mesh(0), file));
+    CHECK(bench.session.ElementPicks().Find(0)->polygons.Items() == std::vector<u32>{0});
+    // And the same at the other levels the clone runs at: a Vertex-level drag
+    // has nothing to clone and is refused, which is the caller's cue to move.
+    CHECK(edit::BeginExtrudeDrag(bench.Scope(), MeshLevel::Vertex, drag, wem::kInvalidIndex, wem::kInvalidIndex)
+              .Refused());
+    CHECK_FALSE(bench.session.HasLive());
+    CHECK(drag.kind == edit::DragKind::Move);
+}
+
+TEST_CASE("A fast extrude at the Edge level runs the strip on from its far edges", "[elements][edits]") {
+    Bench bench;
+    const u32 first = bench.EdgeAt(0, {0, 0, 0}, {1, 0, 0});
+    const u32 second = bench.EdgeAt(0, {1, 0, 0}, {2, 0, 0});
+    const u32 interior = bench.EdgeAt(0, {1, 1, 0}, {1, 2, 0});
+    REQUIRE(first != wem::kInvalidIndex);
+    REQUIRE(second != wem::kInvalidIndex);
+    REQUIRE(interior != wem::kInvalidIndex);
+
+    // The caddy's gate is this one's too (rule 3): an interior edge among the
+    // selection refuses before anything is written, and the drag is then the
+    // caller's move.
+    bench.session.ElementPicksToChange().Of(0).edges.SetAll({first, second, interior});
+    edit::MoveDrag drag;
+    CHECK(edit::BeginExtrudeDrag(bench.Scope(), MeshLevel::Edge, drag, wem::kInvalidIndex, wem::kInvalidIndex)
+              .viewer == edit::ViewerRefusal::NeedsBorderEdges);
+    CHECK_FALSE(bench.session.HasLive());
+    CHECK(drag.kind == edit::DragKind::Move);
+    CHECK(bench.session.JournalSize() == 0);
+
+    // The border run: the drag holds the three copies, and the selection is the
+    // clone from the FIRST frame (rule 6) -- two edges, every end of them one
+    // of the drag's own points -- so the highlight moves with the hand.
+    bench.session.ElementPicksToChange().Of(0).edges.SetAll({first, second});
+    const u32 faces = bench.View(0).View(bench.session.Document().models[0], 0).faceCount();
+    REQUIRE_FALSE(edit::BeginExtrudeDrag(bench.Scope(), MeshLevel::Edge, drag, wem::kInvalidIndex,
+                                         wem::kInvalidIndex)
+                      .Refused());
+    REQUIRE(drag.parts.size() == 1);
+    CHECK(drag.parts[0].vertices.size() == 3);
+    {
+        const std::vector<u32>& during = bench.session.ElementPicks().Find(0)->edges.Items();
+        REQUIRE(during.size() == 2);
+        const wem::Mesh& planned = bench.Mesh(0);
+        const std::vector<u32>& movers = drag.parts[0].vertices;
+        for (const u32 e : during) {
+            const geom::HalfedgeId h = geom::Topology::halfedge(geom::EdgeId(e), 0);
+            for (const u32 end : {planned.topology().from(h).value(), planned.topology().to(h).value()})
+                CHECK(std::find(movers.begin(), movers.end(), end) != movers.end());
+        }
+    }
+    const auto farEdgesAt = [&](f32 y) {
+        // The selection: two border edges, both ends of each at @p y.
+        bench.Refresh();
+        const edit::ElementSelection* selected = bench.session.ElementPicks().Find(0);
+        REQUIRE(selected != nullptr);
+        const std::vector<u32>& edges = selected->edges.Items();
+        REQUIRE(edges.size() == 2);
+        for (const u32 e : edges) {
+            CHECK(bench.View(0).cast.edgeBorder[e] != 0);
+            for (const u32 end : {bench.View(0).cast.edgeVertex[e * 2], bench.View(0).cast.edgeVertex[e * 2 + 1]})
+                CHECK(bench.View(0).cast.positions[end].y == Catch::Approx(y).margin(1e-5));
+        }
+    };
+    edit::MoveTo(bench.session, drag, Matrix44f::translation({0, -0.3f, 0}), std::nullopt, true);
+    REQUIRE_FALSE(edit::EndMove(bench.Scope(), drag, false).Refused());
+    bench.Refresh();
+    CHECK(bench.session.JournalSize() == 1);
+    CHECK(bench.Mesh(0).faceCount() == faces + 2);
+    farEdgesAt(-0.3f);
+
+    // And on: the next drag grows the next two quads from those far edges,
+    // and never from the strip's ends.
+    REQUIRE_FALSE(edit::BeginExtrudeDrag(bench.Scope(), MeshLevel::Edge, drag, wem::kInvalidIndex,
+                                         wem::kInvalidIndex)
+                      .Refused());
+    edit::MoveTo(bench.session, drag, Matrix44f::translation({0, -0.3f, 0}), std::nullopt, true);
+    REQUIRE_FALSE(edit::EndMove(bench.Scope(), drag, false).Refused());
+    bench.Refresh();
+    CHECK(bench.session.JournalSize() == 2);
+    CHECK(bench.Mesh(0).faceCount() == faces + 4);
+    farEdgesAt(-0.6f);
+}
+
+TEST_CASE("A hinge swings the selection about its edge and keeps the hinge attached", "[elements][edits]") {
+    // The caddy's Hinge (§3.8): polygon 0 of mesh A -- the triangle (0,0),
+    // (1,0), (1,1) -- hinged on its bottom edge. The hinge's two vertices are
+    // pinned, the hinge edge grows no wall, the other two edges grow triangles,
+    // and a quarter turn stands the far corner up at (1, 0, 1).
+    Bench bench;
+    const wem::Mesh file = bench.Mesh(0);
+    bench.session.ElementPicksToChange().Of(0).polygons.SetAll({0});
+    const u32 bottom = bench.EdgeAt(0, {0, 0, 0}, {1, 0, 0});
+    const u32 interior = bench.EdgeAt(0, {1, 1, 0}, {1, 2, 0});
+    REQUIRE(bottom != wem::kInvalidIndex);
+    REQUIRE(interior != wem::kInvalidIndex);
+
+    // An edge that is not on the selection's boundary is no hinge, and the
+    // refusal leaves the file's mesh unwritten.
+    const edit::ToolRefusal off = edit::BeginHinge(bench.Scope(), MeshLevel::Polygon, 0, interior);
+    CHECK(off.model == wem::geom::ModelRefusal::HingeNotOnBoundary);
+    CHECK(std::string_view(edit::RefusalKey(off)) == "edit.mesh.refused.hinge_not_on_boundary");
+    CHECK_FALSE(bench.session.HasLive());
+    CHECK(Same(bench.Mesh(0), file));
+
+    const u32 faces = bench.View(0).View(bench.session.Document().models[0], 0).faceCount();
+    REQUIRE_FALSE(edit::BeginHinge(bench.Scope(), MeshLevel::Polygon, 0, bottom).Refused());
+    bench.Refresh();
+    REQUIRE(bench.session.HasLive());
+    CHECK(bench.session.Live()->tool == edit::LiveTool::Hinge);
+    CHECK(bench.Mesh(0).faceCount() == faces + 2);
+    CHECK(edit::SetLiveAmount(bench.session, 90.0f) == 90.0f); // unbounded: nothing clamps a swing
+    REQUIRE(bench.session.ApplyLive());
+    bench.Refresh();
+    CHECK(bench.session.JournalSize() == 1);
+    {
+        const auto where = bench.Mesh(0).attributes.get<const Vector3f>(geom::names::kPosition, geom::Domain::Vertex);
+        u32 standing = 0;
+        for (const Vector3f& at : where) {
+            if (at.z == 0.0f)
+                continue;
+            ++standing;
+            CHECK(at.x == Catch::Approx(1.0f).margin(1e-5));
+            CHECK(at.y == Catch::Approx(0.0f).margin(1e-5));
+            CHECK(at.z == Catch::Approx(1.0f).margin(1e-5));
+        }
+        CHECK(standing == 1); // the far corner alone; the hinge's two never moved
+        CHECK(bench.PointAt(0, 0.0f, 0.0f) != wem::kInvalidIndex);
+        CHECK(bench.PointAt(0, 1.0f, 0.0f) != wem::kInvalidIndex);
+    }
+    REQUIRE(bench.session.Undo());
+    CHECK(Same(bench.Mesh(0), file));
+}
+
+TEST_CASE("The Shift-transforms hinge by the ring's angle and inset by the scale's factor",
+          "[elements][edits]") {
+    // §5.3: Rotate with Shift is a hinge driven by amount, Scale with Shift an
+    // inset driven by amount, both move gestures like the clone's -- one entry
+    // on release, nothing when the amount stayed at zero.
+    Bench bench;
+    const wem::Mesh file = bench.Mesh(0);
+    bench.session.ElementPicksToChange().Of(0).polygons.SetAll({0});
+    const u32 bottom = bench.EdgeAt(0, {0, 0, 0}, {1, 0, 0});
+    REQUIRE(bottom != wem::kInvalidIndex);
+    const u32 faces = bench.View(0).View(bench.session.Document().models[0], 0).faceCount();
+    edit::MoveDrag drag;
+
+    // A hinge that never swung is nothing (rule 7).
+    REQUIRE_FALSE(edit::BeginHingeDrag(bench.Scope(), MeshLevel::Polygon, drag, 0, bottom, Vector3f{1, 0, 0},
+                                       wem::kInvalidIndex, wem::kInvalidIndex)
+                      .Refused());
+    CHECK(drag.kind == edit::DragKind::Hinge);
+    CHECK(bench.session.Live()->tool == edit::LiveTool::Move);
+    edit::SetLiveAmount(bench.session, 0.0f);
+    REQUIRE_FALSE(edit::EndMove(bench.Scope(), drag, false).Refused());
+    bench.Refresh();
+    CHECK(bench.session.JournalSize() == 0);
+    CHECK(Same(bench.Mesh(0), file));
+
+    // Swung: one entry, the far corner standing at (1, 0, 1), as the caddy's.
+    REQUIRE_FALSE(edit::BeginHingeDrag(bench.Scope(), MeshLevel::Polygon, drag, 0, bottom, Vector3f{1, 0, 0},
+                                       wem::kInvalidIndex, wem::kInvalidIndex)
+                      .Refused());
+    edit::SetLiveAmount(bench.session, 90.0f);
+    REQUIRE_FALSE(edit::EndMove(bench.Scope(), drag, false).Refused());
+    bench.Refresh();
+    CHECK(bench.session.JournalSize() == 1);
+    CHECK(bench.Mesh(0).faceCount() == faces + 2);
+    {
+        const auto where = bench.Mesh(0).attributes.get<const Vector3f>(geom::names::kPosition, geom::Domain::Vertex);
+        u32 standing = 0;
+        for (const Vector3f& at : where)
+            if (at.z != 0.0f) {
+                ++standing;
+                CHECK(at.z == Catch::Approx(1.0f).margin(1e-5));
+            }
+        CHECK(standing == 1);
+    }
+    REQUIRE(bench.session.Undo());
+    bench.Refresh();
+    CHECK(Same(bench.Mesh(0), file));
+
+    // Scale: an inset. A ring of three quads around the triangle, the inner
+    // one a tenth in and flat, its corners off every old corner.
+    REQUIRE_FALSE(edit::BeginInsetDrag(bench.Scope(), MeshLevel::Polygon, drag, wem::kInvalidIndex,
+                                       wem::kInvalidIndex)
+                      .Refused());
+    CHECK(drag.kind == edit::DragKind::Inset);
+    CHECK(bench.Mesh(0).faceCount() == faces + 3);
+    CHECK(edit::SetLiveAmount(bench.session, 0.1f) == 0.1f);
+    REQUIRE_FALSE(edit::EndMove(bench.Scope(), drag, false).Refused());
+    bench.Refresh();
+    CHECK(bench.session.JournalSize() == 1);
+    CHECK(bench.Mesh(0).faceCount() == faces + 3);
+    {
+        const edit::ElementSelection* selected = bench.session.ElementPicks().Find(0);
+        REQUIRE(selected != nullptr);
+        REQUIRE(selected->polygons.Count() == 1);
+        const wem::Mesh& inset = bench.Mesh(0);
+        const auto where = inset.attributes.get<const Vector3f>(geom::names::kPosition, geom::Domain::Vertex);
+        for (const geom::HalfedgeId h : inset.topology().fh(geom::FaceId(selected->polygons.Items().front()))) {
+            const Vector3f at = where[inset.topology().from(h).value()];
+            CHECK(at.z == 0.0f);
+            CHECK(at.x > 0.05f);
+            CHECK(at.x < 0.95f);
+            CHECK(at.y > 0.05f);
+            CHECK(at.y < 0.95f);
+        }
+    }
+    REQUIRE(bench.session.Undo());
+    bench.Refresh();
+    CHECK(Same(bench.Mesh(0), file));
+    // Edge and Border have no inset (rule 13).
+    CHECK(edit::BeginInsetDrag(bench.Scope(), MeshLevel::Edge, drag, wem::kInvalidIndex, wem::kInvalidIndex)
+              .Refused());
+
+    // At the Edge level Rotate hinges the run about one of its vertices along
+    // the ring's axis: the bottom run swung a quarter turn about its left end
+    // and the normal lays it down the y axis, and the selection is the swung
+    // run -- the hinge's own end included, two edges.
+    const u32 first = bottom;
+    const u32 second = bench.EdgeAt(0, {1, 0, 0}, {2, 0, 0});
+    REQUIRE(second != wem::kInvalidIndex);
+    bench.session.ElementPicksToChange().Of(0).edges.SetAll({first, second});
+    const u32 endA = bench.View(0).cast.edgeVertex[first * 2];
+    const u32 endB = bench.View(0).cast.edgeVertex[first * 2 + 1];
+    const u32 corner = bench.View(0).cast.positions[endA].x == 0.0f ? endA : endB;
+    REQUIRE_FALSE(edit::BeginHingeDrag(bench.Scope(), MeshLevel::Edge, drag, 0, corner, Vector3f{0, 0, 1},
+                                       wem::kInvalidIndex, wem::kInvalidIndex)
+                      .Refused());
+    REQUIRE(drag.parts.size() == 1);
+    CHECK(drag.parts[0].vertices.size() == 2); // the run's other two, copied; the hinge is pinned
+    edit::SetLiveAmount(bench.session, -90.0f);
+    REQUIRE_FALSE(edit::EndMove(bench.Scope(), drag, false).Refused());
+    bench.Refresh();
+    CHECK(bench.session.JournalSize() == 1);
+    CHECK(bench.Mesh(0).faceCount() == faces + 2);
+    {
+        const edit::ElementSelection* selected = bench.session.ElementPicks().Find(0);
+        REQUIRE(selected != nullptr);
+        CHECK(selected->edges.Count() == 2);
+        const auto where = bench.Mesh(0).attributes.get<const Vector3f>(geom::names::kPosition, geom::Domain::Vertex);
+        u32 down = 0;
+        for (const Vector3f& at : where)
+            if (at.y < -1e-5f) {
+                ++down;
+                CHECK(at.x == Catch::Approx(0.0f).margin(1e-5));
+            }
+        CHECK(down == 2);
+    }
     REQUIRE(bench.session.Undo());
     CHECK(Same(bench.Mesh(0), file));
 }

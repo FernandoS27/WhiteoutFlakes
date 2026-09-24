@@ -143,6 +143,8 @@ constexpr std::array kOptions = {
         "--ui-shot: release the drag at its end (both ends alike: a click)", ROW_FLAG(uiShot.drop)},
     Option{"--ui-shot-key", "", "s", Group::Viewer, "<key>",
         "--ui-shot: press one key first (i, shift+e, 4, escape)", ROW_STRING(uiShot.key)},
+    Option{"--ui-shot-hold", "", "s", Group::Viewer, "<mods>",
+        "--ui-shot: hold these through the drag (shift, ctrl, alt, shift+ctrl)", ROW_STRING(uiShot.hold)},
     Option{"--ui-shot-lang", "", "s", Group::Viewer, "<code>",
         "--ui-shot: the UI language for this shot (de, fr, ja...), whatever the settings say",
         ROW_STRING(uiShot.language)},
