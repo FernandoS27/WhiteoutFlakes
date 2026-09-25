@@ -28,7 +28,7 @@
 namespace whiteout::flakes::edit {
 
 /// A second ring, in `WheelPopup`'s numbering: 0 is none.
-enum class UvSubmenu : u8 { None = 0, Level, View, Select, Project, Seams, Sets };
+enum class UvSubmenu : u8 { None = 0, Level, View, Select, Project, Seams, Sets, Arrange };
 
 /// What an entry runs, one id space over every ring.
 enum class UvWheelCommand : u8 {
@@ -39,7 +39,7 @@ enum class UvWheelCommand : u8 {
     Pin,
     Pack,
     Relax,
-    Rotate,
+    Rotate, ///< 0 clockwise, 1 counter-clockwise.
     Straighten,
     Rectangle,
     Project, ///< A `geom::uv::ProjectShape`.
@@ -72,6 +72,9 @@ enum class UvWheelCommand : u8 {
     Live,
     // Level >.
     SetLevel, ///< A `UvLevel`.
+    // Arrange >.
+    Flip,  ///< A `UvAxis`.
+    Align, ///< A `UvAlign`.
     Count,
 };
 

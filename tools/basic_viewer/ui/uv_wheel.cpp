@@ -139,9 +139,21 @@ void UvWheel::Run(edit::EditSession& session, u32 id) {
         run([passes](const edit::ElementScope& s) { return edit::RelaxCmd(s, passes); });
         break;
     }
-    case C::Rotate:
-        run([](const edit::ElementScope& s) { return edit::Rotate90(s, true); });
+    case C::Rotate: {
+        const bool clockwise = arg == 0;
+        run([clockwise](const edit::ElementScope& s) { return edit::Rotate90(s, clockwise); });
         break;
+    }
+    case C::Flip: {
+        const auto axis = static_cast<edit::UvAxis>(arg);
+        run([axis](const edit::ElementScope& s) { return edit::Flip(s, axis); });
+        break;
+    }
+    case C::Align: {
+        const auto to = static_cast<edit::UvAlign>(arg);
+        run([to](const edit::ElementScope& s) { return edit::Align(s, to); });
+        break;
+    }
     case C::Straighten:
         run([](const edit::ElementScope& s) { return edit::StraightenCmd(s); });
         break;

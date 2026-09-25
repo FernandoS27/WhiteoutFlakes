@@ -105,11 +105,14 @@
 // profile made active, derived first where the model lacks it),
 // edit-profiles-deleted (the inactive Warcraft III profile deleted),
 // edit-uv (the UV workspace as it opens: the window, the panel), edit-uv-window
-// (the window framed on the biggest island, selected), edit-uv-seams (the Seam
+// (the window framed on the biggest island, selected), edit-uv-layout (that,
+// with the panel scrolled to Layout), edit-uv-seams (the Seam
 // tool's hover in the 3D view, at the pointer), edit-uv-pack (every island
 // packed, the strip empty), edit-uv-occlusion (set 1 after the Occlusion
-// button, the checker on) and edit-uv-transfer (set 0's images baked into that
-// layout, the document saved to a folder of its own first; EDIT_MODE_UV_PLAN.md U10).
+// button, the checker on), edit-uv-transfer (set 0's images baked into that
+// layout, the document saved to a folder of its own first; EDIT_MODE_UV_PLAN.md U10)
+// and edit-uv-redo (set 0 cleared and made again: seams from the shape,
+// Unwrap, Pack).
 //
 // The `edit-*` panels ENTER Edit Mode, so they also exercise §1.1's gate:
 // a model the predicate refuses reports "not available" rather than capturing

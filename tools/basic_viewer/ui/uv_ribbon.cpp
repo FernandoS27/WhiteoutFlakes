@@ -35,6 +35,8 @@ struct Command {
     const char* key;
     const char* tip;
     std::function<void()> run;
+    /// Lit, for a toggle that is on.
+    bool active = false;
 };
 
 /// @p commands in columns of up to three, each column as wide as its widest.
@@ -47,7 +49,9 @@ void Columns(const std::vector<Command>& commands, bool enabled) {
         const f32 width = ui::RibbonSmallButtonWidth(labels.data(), static_cast<i32>(labels.size()));
         ui::BeginRibbonRows(3, 0.0f);
         for (usize i = start; i < end; ++i) {
-            if (ui::RibbonSmallButton(commands[i].id, commands[i].icon, labels[i - start], enabled, false, width) && enabled)
+            if (ui::RibbonSmallButton(commands[i].id, commands[i].icon, labels[i - start], enabled, commands[i].active,
+                                      width) &&
+                enabled)
                 commands[i].run();
             if (commands[i].tip && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
                 ImGui::SetTooltip("%s", T(commands[i].tip));
@@ -185,7 +189,8 @@ void UvRibbon::BuildUnwrap() {
              [session] {
                  if (session)
                      session->UvView().live = !session->UvView().live;
-             }},
+             },
+             session && session->UvView().live},
             {"##uv.relax", ui::Icon::Smooth, "uv.tool.relax", "uv.tool.relax.tip",
              [this, passes] {
                  overlay_.Run([passes](const edit::ElementScope& s) { return edit::RelaxCmd(s, passes); });
@@ -230,6 +235,12 @@ void UvRibbon::BuildLayout() {
                  pack.rotate = options.rotate;
                  overlay_.Run([pack](const edit::ElementScope& s) { return edit::PackCmd(s, pack); });
              }},
+            {"##uv.flip_u", ui::Icon::Symmetry, "uv.tool.flip_u", "uv.tool.flip_u.tip",
+             [this] { overlay_.Run([](const edit::ElementScope& s) { return edit::Flip(s, edit::UvAxis::U); }); }},
+            {"##uv.flip_v", ui::Icon::Symmetry, "uv.tool.flip_v", "uv.tool.flip_v.tip",
+             [this] { overlay_.Run([](const edit::ElementScope& s) { return edit::Flip(s, edit::UvAxis::V); }); }},
+            {"##uv.rotate", ui::Icon::Rotate, "uv.tool.rotate.cw", "uv.tool.rotate.tip",
+             [this] { overlay_.Run([](const edit::ElementScope& s) { return edit::Rotate90(s, true); }); }},
         };
         Columns(commands, session != nullptr);
     });

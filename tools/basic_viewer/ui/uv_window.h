@@ -60,6 +60,9 @@ private:
     void DrawBackdrop(ImDrawList* dl, edit::EditSession& session, const Backdrop& backdrop);
     void DrawIslands(ImDrawList* dl, edit::EditSession& session, const edit::ElementScope& scope);
     void Interact(edit::EditSession& session, const edit::ElementScope& scope);
+    /// A click's pick at @p at: the element under it, or with @p doubleClick
+    /// its island.
+    void ClickAt(edit::EditSession& session, const edit::ElementScope& scope, ImVec2 at, bool doubleClick);
     bool RunGizmo(ImDrawList* dl, edit::EditSession& session, const edit::ElementScope& scope);
     Backdrop BackdropOf(edit::EditSession& session, const edit::ElementScope& scope) const;
 
@@ -82,6 +85,12 @@ private:
     /// A left drag: a marquee from `pressAt_`, unless it began on the gizmo.
     bool pressing_ = false;
     ImVec2 pressAt_{0, 0};
+    /// The press was a double-click's second: ImGui says so on the press, and
+    /// the pick happens on the release.
+    bool doubleClick_ = false;
+    /// The move began inside the selection's bounds rather than on a handle:
+    /// released where it started, it was a click, and picks.
+    bool gestureInside_ = false;
     Gizmo gizmo_ = Gizmo::Move;
     edit::UvTransformGesture gesture_;
     u8 gestureHandle_ = 0; ///< 1 move, 2 rotate, 3 scale.

@@ -27,6 +27,11 @@ public:
     void Transfer();
     void Occlusion();
 
+    /// `edit-uv-layout`: the panel scrolled to its end, where Layout is.
+    void ScrollToEndForShot() {
+        scrollEnd_ = true;
+    }
+
 private:
     void BuildSets(edit::EditSession& session);
     void BuildSelection(edit::EditSession& session);
@@ -48,6 +53,7 @@ private:
     std::string report_;
     i32 projectShape_ = 0;
     i32 projectAxis_ = 0;
+    bool scrollEnd_ = false;
 };
 
 } // namespace whiteout::flakes

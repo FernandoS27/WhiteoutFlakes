@@ -69,6 +69,8 @@ bool UvWheelNeedsSelection(UvWheelCommand command) {
     case C::Pin:
     case C::Relax:
     case C::Rotate:
+    case C::Flip:
+    case C::Align:
     case C::Straighten:
     case C::Rectangle:
     case C::Project:
@@ -116,6 +118,7 @@ UvWheelRing BuildUvRing(const UvWheelState& state) {
         r.Command(ui::Icon::Scale, "uv.tool.density", C::MatchDensity);
     }
     r.Command(ui::Icon::Frozen, "uv.tool.free", C::FreeLock);
+    r.Opens(ui::Icon::Move, "uv.tool.arrange", UvSubmenu::Arrange);
     r.Opens(ui::Icon::Symmetry, "uv.tool.seams", UvSubmenu::Seams);
     r.Command(ui::Icon::UnlockPoints, "uv.tool.unpin_all", C::UnpinAll);
     r.Opens(ui::Icon::Texture, "ribbon.group.uv_sets", UvSubmenu::Sets);
@@ -206,6 +209,20 @@ UvWheelRing BuildUvSubmenu(UvSubmenu submenu, const UvWheelState& state) {
         r.EndSectors();
         break;
     }
+    case UvSubmenu::Arrange:
+        // Flip and turn on the sectors; the six alignments in the list.
+        r.Command(ui::Icon::Symmetry, "uv.tool.flip_u", C::Flip, 0);
+        r.Command(ui::Icon::Rotate, "uv.tool.rotate.cw", C::Rotate, 0);
+        r.Command(ui::Icon::Symmetry, "uv.tool.flip_v", C::Flip, 1);
+        r.Command(ui::Icon::Rotate, "uv.tool.rotate.ccw", C::Rotate, 1);
+        r.EndSectors();
+        for (u32 a = 0; a < 6; ++a) {
+            static constexpr const char* kAlign[] = {"uv.tool.align.left",   "uv.tool.align.right",
+                                                     "uv.tool.align.top",    "uv.tool.align.bottom",
+                                                     "uv.tool.align.centre_u", "uv.tool.align.centre_v"};
+            r.Command(ui::Icon::Extents, kAlign[a], C::Align, a);
+        }
+        break;
     case UvSubmenu::None:
         break;
     }

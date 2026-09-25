@@ -521,6 +521,7 @@ void UvWindow::Interact(edit::EditSession& session, const edit::ElementScope& sc
     if (hovered_ && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
         pressing_ = true;
         pressAt_ = io.MousePos;
+        doubleClick_ = ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left);
     }
     if (!pressing_)
         return;
@@ -536,31 +537,45 @@ void UvWindow::Interact(edit::EditSession& session, const edit::ElementScope& sc
         return;
     pressing_ = false;
 
+    if (!dragged) {
+        ClickAt(session, scope, io.MousePos, doubleClick_);
+        return;
+    }
     std::vector<edit::UvPickTarget> targets;
     for (const u32 m : edit::UvMeshes(scope))
         if (const edit::UvPickTarget* target = edit::CachedUvTarget(scope, m))
             targets.push_back(*target);
-    const edit::SelectCombine combine =
-        edit::CombineOf(io.KeyCtrl, io.KeyShift, dragged ? edit::SelectGesture::Drag : edit::SelectGesture::Click);
+    const edit::SelectCombine combine = edit::CombineOf(io.KeyCtrl, io.KeyShift, edit::SelectGesture::Drag);
     edit::UvSelections& picks = session.UvPicksToChange();
     if (combine == edit::SelectCombine::Replace)
         picks.ClearAt(level);
-    if (dragged) {
-        const Vector2f a = ToUv(pressAt_);
-        const Vector2f b = ToUv(io.MousePos);
-        const Vector2f box[] = {{a.x, a.y}, {b.x, a.y}, {b.x, b.y}, {a.x, b.y}};
-        for (const edit::UvPickResult& region : edit::PickUvInPolygon(targets, box, level))
-            edit::CombineInto(picks.Of(region.mesh).At(level), edit::PerMeshCombine(combine), region.elements);
-        return;
-    }
-    const edit::UvPickResult pick = edit::PickUvAt(targets, ToUv(io.MousePos), kDotPx, kEdgePx, zoom_, level);
+    const Vector2f a = ToUv(pressAt_);
+    const Vector2f b = ToUv(io.MousePos);
+    const Vector2f box[] = {{a.x, a.y}, {b.x, a.y}, {b.x, b.y}, {a.x, b.y}};
+    for (const edit::UvPickResult& region : edit::PickUvInPolygon(targets, box, level))
+        edit::CombineInto(picks.Of(region.mesh).At(level), edit::PerMeshCombine(combine), region.elements);
+}
+
+void UvWindow::ClickAt(edit::EditSession& session, const edit::ElementScope& scope, ImVec2 at, bool doubleClick) {
+    const ImGuiIO& io = ImGui::GetIO();
+    const edit::UvLevel level = session.UvView().level;
+    std::vector<edit::UvPickTarget> targets;
+    for (const u32 m : edit::UvMeshes(scope))
+        if (const edit::UvPickTarget* target = edit::CachedUvTarget(scope, m))
+            targets.push_back(*target);
+    const edit::SelectCombine combine = edit::CombineOf(
+        io.KeyCtrl, io.KeyShift, doubleClick ? edit::SelectGesture::DoubleClick : edit::SelectGesture::Click);
+    edit::UvSelections& picks = session.UvPicksToChange();
+    if (combine == edit::SelectCombine::Replace)
+        picks.ClearAt(level);
+    const edit::UvPickResult pick = edit::PickUvAt(targets, ToUv(at), kDotPx, kEdgePx, zoom_, level);
     if (pick.empty())
         return;
     edit::CombineInto(picks.Of(pick.mesh).At(level), edit::PerMeshCombine(combine), pick.elements);
     picks.primaryMesh = pick.mesh;
     picks.primaryElement = pick.primary;
     // A double-click takes the island, at every level.
-    if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
+    if (doubleClick)
         edit::UvSelect(scope, edit::ElementCommand::Linked);
 }
 
@@ -621,7 +636,9 @@ bool UvWindow::RunGizmo(ImDrawList* dl, edit::EditSession& session, const edit::
         for (const ImVec2& corner : {a, ImVec2(b.x, a.y), b, ImVec2(a.x, b.y)})
             dl->AddRectFilled(ImVec2(corner.x - handle, corner.y - handle), ImVec2(corner.x + handle, corner.y + handle),
                               gizmo_ == Gizmo::Scale ? kSelected : kGizmo);
-        if (!hovered_ || !ImGui::IsMouseClicked(ImGuiMouseButton_Left))
+        // A double-click is a pick, never a move.
+        if (!hovered_ || !ImGui::IsMouseClicked(ImGuiMouseButton_Left) ||
+            ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
             return false;
         // Which handle the press is on.
         const ImVec2 p = io.MousePos;
@@ -636,9 +653,12 @@ bool UvWindow::RunGizmo(ImDrawList* dl, edit::EditSession& session, const edit::
         if (!which && std::abs(d - radius) <= 6.0f)
             which = 2;
         // Inside the bounds, the gizmo's own mode leads.
+        gestureInside_ = false;
         if (!which && gizmo_ == Gizmo::Move && p.x >= std::min(a.x, b.x) && p.x <= std::max(a.x, b.x) &&
-            p.y >= std::min(a.y, b.y) && p.y <= std::max(a.y, b.y))
+            p.y >= std::min(a.y, b.y) && p.y <= std::max(a.y, b.y)) {
             which = 1;
+            gestureInside_ = true;
+        }
         if (!which)
             return false;
         if (edit::BeginTransform(scope, gesture_).Refused())
@@ -685,8 +705,20 @@ bool UvWindow::RunGizmo(ImDrawList* dl, edit::EditSession& session, const edit::
     // On screen as it happens (§11.2); the release rebuilds.
     overlay_.LiveWrite(session, gesture_);
     if (ImGui::IsMouseReleased(ImGuiMouseButton_Left)) {
-        edit::EndTransform(scope, gesture_);
-        gesture_ = {};
+        const f32 dx = p.x - pressAt_.x;
+        const f32 dy = p.y - pressAt_.y;
+        if (gestureInside_ && dx * dx + dy * dy <= io.MouseDragThreshold * io.MouseDragThreshold) {
+            // Pressed inside the bounds and let go where it started: a click,
+            // which picks what is under it.
+            edit::CancelTransform(scope, gesture_);
+            edit::InvalidateUvTargets(session);
+            gesture_ = {};
+            ClickAt(session, scope, p, false);
+        } else {
+            edit::EndTransform(scope, gesture_);
+            gesture_ = {};
+        }
+        gestureInside_ = false;
     }
     return true;
 }

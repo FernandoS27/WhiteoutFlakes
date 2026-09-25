@@ -1773,9 +1773,10 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
 // profile that is not active, on a model carrying both.
 // The UV workspace (EDIT_MODE_UV_PLAN.md U10). `edit-uv` is the window and
 // the panel as the workspace opens; `-window` selects the biggest island,
-// which the window frames on; `-seams` holds the Seam tool, its hover wherever `--ui-shot-pointer`
-// puts the pointer. `-pack`, `-occlusion` and `-transfer` edit once the model
-// is on the GPU (EditUvAfterSettleForShot).
+// which the window frames on; `-layout` is that with the panel scrolled to
+// its Layout section; `-seams` holds the Seam tool, its hover wherever `--ui-shot-pointer`
+// puts the pointer. `-pack`, `-occlusion`, `-transfer` and `-redo` edit once
+// the model is on the GPU (EditUvAfterSettleForShot).
 bool ViewerUI::OpenUvForShot(std::string_view panel) {
     ViewerApp& app = ctx_.app;
     if (!app.Edit().Enter())
@@ -1792,7 +1793,7 @@ bool ViewerUI::OpenUvForShot(std::string_view panel) {
         return true;
     }
     options.level = edit::UvLevel::Island;
-    if (panel == "edit-uv")
+    if (panel == "edit-uv" || panel == "edit-uv-redo")
         return true;
     const edit::ElementScope scope = uvOverlay_.Scope(*session);
     u32 bestMesh = ~0u;
@@ -1818,12 +1819,17 @@ bool ViewerUI::OpenUvForShot(std::string_view panel) {
         if (target->islands.islandOf(f) == bestIsland)
             island.push_back(f);
     session->UvPicksToChange().Of(bestMesh).faces.AddAll(island);
-    if (panel == "edit-uv-window")
+    if (panel == "edit-uv-window" || panel == "edit-uv-layout")
         uvWindow_.Frame();
-    return panel == "edit-uv" || panel == "edit-uv-window" || panel == "edit-uv-pack" ||
+    if (panel == "edit-uv-layout")
+        uvPanel_.ScrollToEndForShot();
+    return panel == "edit-uv" || panel == "edit-uv-window" || panel == "edit-uv-layout" || panel == "edit-uv-pack" ||
            panel == "edit-uv-occlusion" || panel == "edit-uv-transfer";
 }
 
+// `-redo` is set 0 made again from nothing, as an artist would: Clear set,
+// Seams from shape, Unwrap over them, Pack, the checker behind it; the log
+// line counts its islands, the faces turned over and any left off the tile.
 // `-pack` packs every island, so the strip under the tile is empty; `-occlusion`
 // is set 1 after the Occlusion button, with the checker on; `-transfer` bakes
 // set 0's images into that layout, the document saved first to a folder of its
@@ -1850,6 +1856,58 @@ bool ViewerUI::EditUvAfterSettleForShot(std::string_view panel) {
         pack.rotate = options.rotate;
         if (!uvOverlay_.Run([pack](const edit::ElementScope& s) { return edit::PackCmd(s, pack); }))
             return refused();
+        return app.Edit().Apply();
+    }
+    if (panel == "edit-uv-redo") {
+        const f32 detail = options.detail;
+        if (!uvOverlay_.Run([](const edit::ElementScope& s) { return edit::ClearSetCmd(s); }) ||
+            !uvOverlay_.Run([detail](const edit::ElementScope& s) { return edit::SeamsFromShapeCmd(s, detail); }))
+            return refused();
+        // Unwrap says how many islands a mark left closed, and still did the rest.
+        uvOverlay_.Run([](const edit::ElementScope& s) { return edit::Unwrap(s); });
+        const std::string unwrapNotice = uvOverlay_.Notice();
+        wem::geom::uv::PackOptions pack;
+        pack.resolution = 1024;
+        pack.padding = options.padding;
+        pack.rotate = options.rotate;
+        if (!uvOverlay_.Run([pack](const edit::ElementScope& s) { return edit::PackCmd(s, pack); }))
+            return refused();
+        const edit::ElementScope scope = uvOverlay_.Scope(*session);
+        u32 islands = 0;
+        u32 flipped = 0;
+        u32 outside = 0;
+        const u32 set = options.set;
+        for (const u32 m : edit::UvMeshes(scope)) {
+            const wem::Mesh& mesh = session->Document().models[session->ModelIndex()].meshes[m];
+            if (!mesh.hasConnectivity())
+                continue;
+            const wem::geom::uv::UvIslands found = wem::geom::uv::BuildUvIslands(mesh, set);
+            const std::span<const Vector2f> uvs =
+                mesh.attributes.get<const Vector2f>(wem::geom::names::uv(set), wem::geom::Domain::Halfedge);
+            islands += found.count;
+            for (u32 island = 0; island < found.count; ++island) {
+                u32 positive = 0;
+                u32 negative = 0;
+                for (const u32 f : found.facesOf(island)) {
+                    f32 area = 0.0f;
+                    std::vector<Vector2f> ring;
+                    for (const wem::geom::HalfedgeId h : mesh.topology().fh(wem::geom::FaceId(f))) {
+                        const Vector2f p = h.index() < uvs.size() ? uvs[h.index()] : Vector2f{0, 0};
+                        outside += (p.x < -1e-3f || p.y < -1e-3f || p.x > 1.001f || p.y > 1.001f) ? 1 : 0;
+                        ring.push_back(p);
+                    }
+                    for (usize i = 0; i < ring.size(); ++i)
+                        area += ring[i].x * ring[(i + 1) % ring.size()].y - ring[(i + 1) % ring.size()].x * ring[i].y;
+                    (area >= 0.0f ? positive : negative) += 1;
+                }
+                flipped += std::min(positive, negative);
+            }
+        }
+        std::fprintf(stderr, "[uishot] edit-uv-redo: %u islands, %u faces turned over, %u corners off the tile%s%s\n",
+                     islands, flipped, outside, unwrapNotice.empty() ? "" : "; unwrap: ", unwrapNotice.c_str());
+        uvOverlay_.Run([](const edit::ElementScope& s) { return edit::UvSelect(s, edit::ElementCommand::None); });
+        options.backdrop = edit::UvBackdrop::Checker;
+        uvWindow_.Frame();
         return app.Edit().Apply();
     }
     if (panel == "edit-uv-occlusion" || panel == "edit-uv-transfer") {
