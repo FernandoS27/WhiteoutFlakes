@@ -171,10 +171,11 @@ std::vector<TrackRow> NodeTracks(const wem::Document& document, u32 model, u32 n
         break;
     }
     case wem::NodeKind::Wc3CornEmitter: {
-        // Every one a multiplier on what the PopcornFX effect does itself.
+        // Every one a multiplier on what the PopcornFX effect does itself. No
+        // visibility row: the game never reads KPPV, and when the effect plays
+        // is its animation-visibility guide, which the Nodes form edits.
         constexpr const char* kParticles = "animpanel.section.particles";
         using P = wem::Wc3CornProperty;
-        rows.push_back(Row(NodeTarget(node, Channel::Visibility), Type::F32, "track.visibility", kVisibility));
         rows.push_back(Row(NodeTarget(node, Channel::Color), Type::F32x3, "edit.panel.color", kParticles));
         rows.push_back(Row(NodeTarget(node, Channel::Alpha), Type::F32, "edit.field.alpha", kParticles));
         AddEmitterProperty(rows, node, static_cast<u32>(P::EmissionRate), "edit.field.emission_rate", kParticles);
@@ -184,7 +185,8 @@ std::vector<TrackRow> NodeTracks(const wem::Document& document, u32 model, u32 n
     }
     default:
         // A bone, a helper, an event and a collision shape have their
-        // transform alone: a bone hides what it carries through its geosets.
+        // transform alone: a bone hides what it carries through its geosets,
+        // and an event's firing times are no channel (`EventTrack`).
         break;
     }
     return Joined(source, std::move(rows));
@@ -267,22 +269,47 @@ std::vector<TrackRow> AllTracks(const wem::Document& document, u32 model) {
     return rows;
 }
 
+bool IsEventsTarget(const wem::TrackTarget& target) {
+    return target.kind == Kind::Node && target.channel == kEventsChannel;
+}
+
+std::optional<TrackRow> EventTrack(const wem::Document& document, u32 model, u32 node) {
+    if (model >= document.models.size() || node >= document.models[model].nodes.size())
+        return std::nullopt;
+    bool fires = document.models[model].nodes.nodes[node].kind == wem::NodeKind::Event;
+    for (const wem::Clip& clip : document.clips)
+        for (const wem::ClipEvent& event : clip.events)
+            fires = fires || (clip.model == model && event.node == node);
+    if (!fires)
+        return std::nullopt;
+    return Row(NodeTarget(node, kEventsChannel), Type::F32, "track.events", "animpanel.section.events");
+}
+
 std::vector<u32> UnlistedChannels(const wem::Document& document, u32 model) {
     std::vector<u32> unlisted;
     if (model >= document.models.size())
         return unlisted;
+    const wem::Model& source = document.models[model];
     const std::vector<TrackRow> rows = AllTracks(document, model);
-    for (const wem::AnimChannel& channel : document.models[model].animChannels.channels) {
+    for (const wem::AnimChannel& channel : source.animChannels.channels) {
         const bool claimed = std::any_of(rows.begin(), rows.end(), [&](const TrackRow& row) {
             return row.channel == channel.id && row.type == channel.valueType;
         });
-        if (!claimed)
+        // A PopcornFX emitter's KPPV, which the game never reads: kept, so the
+        // file round-trips, but not offered (`NodeTracks`).
+        const wem::TrackTarget& t = channel.target;
+        const bool cornVisibility = t.kind == Kind::Node && t.channel == Channel::Visibility &&
+                                    t.node < source.nodes.size() &&
+                                    source.nodes.nodes[t.node].kind == wem::NodeKind::Wc3CornEmitter;
+        if (!claimed && !cornVisibility)
             unlisted.push_back(channel.id);
     }
     return unlisted;
 }
 
 std::optional<TrackRow> RowOf(const wem::Document& document, u32 model, const wem::TrackTarget& target) {
+    if (IsEventsTarget(target))
+        return EventTrack(document, model, target.node);
     std::vector<TrackRow> rows;
     switch (target.kind) {
     case Kind::Node:

@@ -45,6 +45,7 @@
 // Move gizmo with a 5-unit snap, for --ui-shot-drag on one of its handles),
 // edit-materials,
 // edit-materials-hd, edit-materials-textures, edit-materials-delete,
+// edit-materials-storage-pick (the Storage Picker on the profile's game),
 // edit-materials-library, edit-materials-options, edit-materials-layer,
 // edit-materials-layer-crystal, edit-materials-layer-sd-on-hd, edit-anim (with
 // the Rotate gizmo), edit-anim-new (Manage Animations' New, on "Start from pose
@@ -112,7 +113,15 @@
 // button, the checker on), edit-uv-transfer (set 0's images baked into that
 // layout, the document saved to a folder of its own first; EDIT_MODE_UV_PLAN.md U10)
 // and edit-uv-redo (set 0 cleared and made again: seams from the shape,
-// Unwrap, Pack).
+// Unwrap, Pack),
+// edit-workshop (the Workshop as it opens, no donor), edit-workshop-self (the
+// model's own file as the donor), edit-workshop-donor (the file
+// WDX_WORKSHOP_DONOR names as the donor) and edit-workshop-transfer (that, with
+// every animation transferred), edit-workshop-storage-pick (the Storage
+// Explorer armed for a donor) and edit-workshop-storage (the archive path
+// WDX_WORKSHOP_STORAGE_DONOR names, read out of the scene's storage),
+// edit-workshop-tracksets (the Track Sets tool with a LowerBody set of the
+// legs, played by Walk).
 //
 // The `edit-*` panels ENTER Edit Mode, so they also exercise §1.1's gate:
 // a model the predicate refuses reports "not available" rather than capturing

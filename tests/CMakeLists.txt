@@ -151,6 +151,10 @@ wdx_add_test(edit_session_test edit_session_test.cpp
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/skin_motion.cpp"
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/skin_brush.cpp"
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/extent_edits.cpp")
+# A PopcornFX emitter's animation-visibility guide, as the Nodes form edits it.
+wdx_add_test(corn_guide_test corn_guide_test.cpp
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/corn_guide.cpp")
+target_include_directories(corn_guide_test PRIVATE "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer")
 # G1 — the edit kernel: the pose delta and the pivot re-derive. The important one.
 wdx_add_test(node_edit_test node_edit_test.cpp
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/node_edits.cpp")
@@ -862,6 +866,41 @@ wdx_add_test(anim_key_test anim_key_test.cpp
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/skin_motion.cpp"
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/skin_brush.cpp"
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/extent_edits.cpp")
+# What the rig record detects across a game's shipped models, by hand
+# against a real install (`[.rig-census]`).
+wdx_add_test(rig_census_test rig_census_test.cpp)
+# The Workshop's Anim Transfer: the equivalence and the bake, judged by the
+# sampler.
+wdx_add_test(anim_transfer_test anim_transfer_test.cpp
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/anim_transfer.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/workshop_donor.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/auto_ik.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/anim_pose.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/edit_session.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/edit_step.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/uv_sets.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/uv_edit.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/tpose_edits.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/rig_edits.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/geometry_edits.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/profile_edits.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/edit_scope.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/skin_edits.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/skin_view.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/material_edits.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/mesh_edits.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/node_edits.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/anim_edits.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/anim_channels.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/anim_curves.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/anim_sample.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/skin_motion.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/skin_brush.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/extent_edits.cpp")
+# The Workshop's Track Sets: the sets, their tracks, the clips that play them.
+wdx_add_test(track_set_edits_test track_set_edits_test.cpp
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/track_set_edits.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/anim_channels.cpp")
 # A6 — animations: New, Duplicate, Delete and each field through the journal,
 # and the numbering a delete moves.
 wdx_add_test(anim_clip_test anim_clip_test.cpp
@@ -1102,7 +1141,7 @@ foreach(_edit_test edit_session_test node_edit_test node_create_test node_remove
                    node_link_test node_pick_test node_shapes_test node_emphasis_test
                    gizmo_math_test gizmo_handle_test
                    edit_space_test material_edits_test material_preview_test profile_edits_test
-                   anim_sample_test anim_mdx_roundtrip_test anim_clip_test anim_key_test
+                   anim_sample_test anim_mdx_roundtrip_test anim_clip_test anim_key_test anim_transfer_test track_set_edits_test
                    timeline_math_test anim_live_mesh_test extent_edits_test anim_track_test
                    mesh_edits_test mesh_pick_test skin_pick_test skin_view_test
                    skin_edits_test skin_pose_test skin_organic_test element_pick_test

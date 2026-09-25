@@ -31,6 +31,7 @@
 #include "ui/node_overlay.h"
 #include "ui/open_dialog.h"
 #include "ui/profile_panel.h"
+#include "ui/workshop_panel.h"
 #include "ui/settings_window.h"
 #include "ui/ui_context.h"
 #include "ui/ui_metrics.h"
@@ -70,7 +71,7 @@ struct WorkspaceTab {
     ui::Icon icon;
     const char* key;
 };
-constexpr std::array<WorkspaceTab, 8> kWorkspaces = {{
+constexpr std::array<WorkspaceTab, 9> kWorkspaces = {{
     {Workspace::Preview, ViewerMode::Preview, "##mode.preview", ui::Icon::Cube, "ribbon.mode.preview"},
     {Workspace::Nodes, ViewerMode::Edit, "##mode.nodes", ui::Icon::Nodes, "ribbon.mode.nodes"},
     // Between Nodes and Materials: the mesh wears the material, so picking a
@@ -90,6 +91,9 @@ constexpr std::array<WorkspaceTab, 8> kWorkspaces = {{
     // whole model.
     {Workspace::Profiles, ViewerMode::Edit, "##mode.profiles", ui::Icon::Profiles,
      "ribbon.mode.profiles"},
+    // After everything that edits this model: the Workshop brings in what
+    // another model has.
+    {Workspace::Workshop, ViewerMode::Edit, "##mode.workshop", ui::Icon::Merge, "ribbon.mode.workshop"},
 }};
 
 /// The preview's channel views (§9.4), each with the viewport menu's label for
@@ -240,6 +244,10 @@ void Ribbon::Build() {
         } else if (workspace == Workspace::Profiles) {
             // A set is judged the way it draws, so the model plays here too.
             BuildProfilesGroup();
+            BuildPlaybackGroup();
+        } else if (workspace == Workspace::Workshop) {
+            // The preview is a donor animation in motion.
+            BuildWorkshopGroup();
             BuildPlaybackGroup();
         } else {
             BuildPlaybackGroup();
@@ -448,6 +456,27 @@ void Ribbon::BuildEditGroup() {
 // Add is a menu of what the model does not carry, derived from the panel's
 // source; Make Active and Delete act on the panel's row. A refusal is the
 // tooltip, as Merge's is.
+void Ribbon::BuildWorkshopGroup() {
+    ViewerApp& app = ctx_.app;
+    ui::RibbonGroup(i18n::tr("ribbon.group.workshop"), ui::Icon::Merge, [&] {
+        if (ui::RibbonButton("##workshop.pick", ui::Icon::Open, i18n::tr("workshop.donor.pick"), true, false))
+            WorkshopPanel::PickDonor(app);
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("%s", i18n::tr("workshop.donor.pick.tip"));
+        if (ui::RibbonButton("##workshop.storage", ui::Icon::Storage, i18n::tr("workshop.donor.storage"), true,
+                             app.Explorer().PickingModel()))
+            WorkshopPanel::PickDonorFromStorage(app);
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("%s", i18n::tr("workshop.donor.storage.tip"));
+        const bool ready = app.Edit().Workshop().donor != nullptr;
+        if (ui::RibbonButton("##workshop.transfer", ui::Icon::Animation, i18n::tr("workshop.transfer"), ready,
+                             false))
+            app.Edit().RunWorkshopTransfer();
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+            ImGui::SetTooltip("%s", i18n::tr(ready ? "workshop.transfer.tip" : "workshop.refused.no_donor"));
+    });
+}
+
 void Ribbon::BuildProfilesGroup() {
     edit::EditSession* session = ctx_.app.Edit().Session();
     static constexpr std::array<const char*, 2> kKeys = {"profiles.activate", "profiles.delete"};

@@ -48,8 +48,8 @@ namespace whiteout::flakes::tools {
 enum class StorageFileKind { Mdx, Mdl, Pkb, Pkfx, M2, M3, Texture };
 
 // Handed to the activate callback when a file is double-clicked. `path` (the
-// CASC-native archive path) and `provider` (the storage it lives in) are always
-// set; `bytes` is filled only when DeliverBytes() is on — the panel reads the
+// CASC-native archive path) and `provider` (the storage it lives in, the
+// consumer's own: see DetachedProvider) are always set; `bytes` is filled only when DeliverBytes() is on — the panel reads the
 // file synchronously and hands the consumer the content directly.
 struct ActivatedFile {
     std::string path;
@@ -233,6 +233,29 @@ public:
         filterUiVisible_ = on;
     }
 
+    // ---- Picker mode ----
+    //
+    // A host that browses on behalf of something already tied to one game (a
+    // texture field on a Warcraft III model) locks the panel to it: the game is
+    // shown but not switchable, and the File menu, which opens other storages,
+    // is gone. The host picks the game with OpenGame. Types locked hides the
+    // checkboxes and keeps whatever SetBrowseTypes chose.
+    void SetGameLocked(bool on) {
+        gameLocked_ = on;
+    }
+    void SetTypesLocked(bool on) {
+        typesLocked_ = on;
+    }
+    // The ImGui window name; a second panel needs its own or the two merge.
+    void SetWindowTitle(std::string title) {
+        windowTitle_ = std::move(title);
+    }
+    // What the preview's activate button says, for every kind ("Use this
+    // file"). Empty keeps "Use this texture" / "Open in viewer".
+    void SetActivateLabel(std::string label) {
+        activateLabel_ = std::move(label);
+    }
+
     // Which browser the panel shows. The user drives this with the switch in
     // the panel's top-right corner; a host can preselect one. Switching to the
     // tree reveals the folder the grid was in, so the two feel like one
@@ -323,6 +346,12 @@ public:
 
     // The CASC-backed provider the panel reads through.
     std::shared_ptr<io::IContentProvider> Provider() const;
+    // A new provider on the storage the panel shows, configured as the panel's
+    // is now. What a file leaves the panel with: the panel re-points its own
+    // at every game it opens and every tier a thumbnail comes from, and a
+    // document reading through it would follow (its next rebuild reads its
+    // textures out of whatever game the panel went on to).
+    std::shared_ptr<io::FileContentProvider> DetachedProvider() const;
 
 private:
     // The one open path. `kind` unset means "work out what @p root is"
@@ -401,6 +430,10 @@ private:
     // empty folder rather than as a missing setting.
     bool openedEmpty_ = false;
     bool filterUiVisible_ = true;
+    bool gameLocked_ = false;
+    bool typesLocked_ = false;
+    std::string windowTitle_ = "Storage Explorer";
+    std::string activateLabel_;
     bool deliverBytes_ = false;
 
     // Search box contents (a plain buffer: ImGui's InputText owns the editing,

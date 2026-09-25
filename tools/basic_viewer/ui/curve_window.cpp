@@ -276,6 +276,8 @@ void CurveWindow::Resample(const edit::EditSession& session, Shown& shown, const
     shown.rotation = type == wem::geom::AttrType::Quat;
     shown.colour = shown.row.target.channel == wem::Channel::Color && type == wem::geom::AttrType::F32x3;
     shown.visibility = shown.row.target.channel == wem::Channel::Visibility;
+    shown.events = edit::IsEventsTarget(shown.row.target);
+    shown.eventMs.clear();
     shown.components = edit::CurveComponents(type);
     shown.label = track_ui::OwnerName(session, shown.row.target) + " · " + track_ui::TrackName(shown.row);
 
@@ -285,6 +287,25 @@ void CurveWindow::Resample(const edit::EditSession& session, Shown& shown, const
     }
     const wem::Clip& clip = document.clips[clipIndex];
     const u32 duration = edit::ClipMs(clip);
+    if (shown.events) {
+        // Its times, and no curve (§4.11); on another clock, the note.
+        const u32 node = shown.row.target.node;
+        const edit::KeyGate gate = edit::CanKeyEvents(document, model, clipIndex, node);
+        if (gate.refusal == edit::KeyRefusal::OnGlobalLoop || gate.refusal == edit::KeyRefusal::OnAnimations) {
+            shown.state = Shown::State::OtherClock;
+            shown.clock = gate.loop;
+            for (u32 c = 0; c < document.clips.size() && shown.clock == wem::kInvalidIndex; ++c)
+                if (document.clips[c].model == model && !edit::IsGlobalLoop(document.clips[c]) &&
+                    !edit::EventTimes(document, c, node).empty())
+                    shown.clock = c;
+            return;
+        }
+        shown.state = Shown::State::Keyed;
+        for (const u32 ms : edit::EventTimes(document, clipIndex, node))
+            if (ms <= duration)
+                shown.eventMs.push_back(ms);
+        return;
+    }
     const wem::SubTrack* track = channel ? edit::FindSubTrack(clip, channel->id) : nullptr;
     const std::vector<u32> keyTimes =
         channel && track ? edit::KeyTimes(document, clipIndex, channel->id) : std::vector<u32>{};
@@ -663,6 +684,7 @@ void CurveWindow::BuildGraph(edit::EditSession& session, ImVec2 size) {
     // Another animation: the selection was chosen on the last one (§5.1).
     if (selectionClip_ != timeline.clip) {
         selection_.clear();
+        eventSelection_.clear();
         selectionClip_ = timeline.clip;
     }
 
@@ -766,6 +788,11 @@ void CurveWindow::BuildGraph(edit::EditSession& session, ImVec2 size) {
     rests_.clear();
     restRefs_.clear();
     restLabels_.clear();
+    marks_.clear();
+    markRefs_.clear();
+    lanes_.clear();
+    laneLabels_.clear();
+    laneTracks_.clear();
     lineLabels_.clear();
     lineRefs_.clear();
     note_.clear();
@@ -781,6 +808,25 @@ void CurveWindow::BuildGraph(edit::EditSession& session, ImVec2 size) {
                 std::snprintf(line, sizeof(line), "%s", T("curves.on_animations"));
             note_ = line;
             noteClock_ = shown.clock;
+        }
+        if (shown.events) {
+            // A lane of its own, one mark per event (§4.11).
+            if (shown.state != Shown::State::Keyed)
+                continue;
+            const u32 lane = static_cast<u32>(laneTracks_.size());
+            laneTracks_.push_back(t);
+            laneLabels_.push_back(shown.label);
+            for (u32 k = 0; k < shown.eventMs.size(); ++k) {
+                tools::CurveMark mark;
+                mark.ms = static_cast<f32>(shown.eventMs[k]);
+                mark.lane = lane;
+                mark.color = Colour(ui::kCurveEvent);
+                mark.selected = MarkSelected({shown.row.target.node, shown.eventMs[k]});
+                mark.dimmed = !shown.refusal.empty();
+                marks_.push_back(mark);
+                markRefs_.push_back({t, k});
+            }
+            continue;
         }
         if (shown.state == Shown::State::Rest) {
             char line[256];
@@ -847,6 +893,9 @@ void CurveWindow::BuildGraph(edit::EditSession& session, ImVec2 size) {
         lines_[l].label = lineLabels_[l].empty() ? nullptr : lineLabels_[l].c_str();
     for (usize r = 0; r < rests_.size(); ++r)
         rests_[r].label = restLabels_[r].empty() ? nullptr : restLabels_[r].c_str();
+    lanes_.resize(laneLabels_.size());
+    for (usize l = 0; l < lanes_.size(); ++l)
+        lanes_[l].label = laneLabels_[l].c_str();
 
     // The selected keys' handles (§5.4).
     if (clipOk) {
@@ -911,6 +960,9 @@ void CurveWindow::BuildGraph(edit::EditSession& session, ImVec2 size) {
     in.handles = handles_;
     in.bands = bands_;
     in.rests = rests_;
+    in.marks = marks_;
+    in.lanes = lanes_;
+    in.laneHeight = ImGui::GetFrameHeight();
     in.playheadMs = static_cast<f32>(timeline.ms);
     in.durationMs = duration;
     in.editable = clipOk && !editor.TimelinePlaying();
@@ -937,7 +989,17 @@ void CurveWindow::BuildGraph(edit::EditSession& session, ImVec2 size) {
     // Hovering names a curve when there are several, and a rest line says
     // where its value is edited (§4.7).
     if (result.hovered && gesture_ == Gesture::None && !ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId)) {
-        if (result.hoveredRest >= 0 && static_cast<usize>(result.hoveredRest) < restRefs_.size()) {
+        if (result.hoveredMark >= 0 && static_cast<usize>(result.hoveredMark) < markRefs_.size()) {
+            // The event's name, which is what the game reads: its code.
+            const edit::EventRef event = EventOf(static_cast<u32>(result.hoveredMark));
+            std::string names;
+            for (const wem::ClipEvent& e : document.clips[timeline.clip].events)
+                if (e.node == event.node && edit::Milliseconds(e.time) == event.ms &&
+                    names.find(e.name) == std::string::npos)
+                    names += (names.empty() ? "" : ", ") + e.name;
+            ImGui::SetTooltip("%s\n%.3f s  %s", shown_[markRefs_[static_cast<usize>(result.hoveredMark)].first].label.c_str(),
+                              static_cast<double>(event.ms) / 1000.0, names.c_str());
+        } else if (result.hoveredRest >= 0 && static_cast<usize>(result.hoveredRest) < restRefs_.size()) {
             const Shown& shown = shown_[restRefs_[static_cast<usize>(result.hoveredRest)].first];
             const wem::AnimChannel* channel = shown.row.channel != edit::kNoChannel
                                                   ? document.models[model].animChannels.find(shown.row.channel)
@@ -981,7 +1043,7 @@ void CurveWindow::SelectDot(const DotRef& dot, bool ctrl, bool shift) {
     const edit::KeyRef key{shown.row.channel, shown.keyMs[dot.key]};
     const u8 bit = static_cast<u8>(1u << dot.component);
     if (!ctrl && !shift)
-        selection_.clear();
+        ClearSelection();
     for (edit::CurveKeyRef& ref : selection_) {
         if (ref.key != key)
             continue;
@@ -990,6 +1052,26 @@ void CurveWindow::SelectDot(const DotRef& dot, bool ctrl, bool shift) {
         return;
     }
     selection_.push_back({key, bit});
+}
+
+edit::EventRef CurveWindow::EventOf(u32 mark) const {
+    const auto [track, index] = markRefs_[mark];
+    return {shown_[track].row.target.node, shown_[track].eventMs[index]};
+}
+
+bool CurveWindow::MarkSelected(const edit::EventRef& event) const {
+    return std::find(eventSelection_.begin(), eventSelection_.end(), event) != eventSelection_.end();
+}
+
+void CurveWindow::SelectMark(u32 mark, bool ctrl, bool shift) {
+    const edit::EventRef event = EventOf(mark);
+    if (!ctrl && !shift)
+        ClearSelection();
+    const auto at = std::find(eventSelection_.begin(), eventSelection_.end(), event);
+    if (at == eventSelection_.end())
+        eventSelection_.push_back(event);
+    else if (ctrl)
+        eventSelection_.erase(at);
 }
 
 void CurveWindow::PruneSelection(const edit::EditSession& session) {
@@ -1003,12 +1085,22 @@ void CurveWindow::PruneSelection(const edit::EditSession& session) {
             return shown.state == Shown::State::Keyed && shown.row.channel == ref.key.channel;
         });
     });
+    std::erase_if(eventSelection_, [&](const edit::EventRef& event) {
+        if (!edit::HasEvent(session.Document(), clip, event))
+            return true;
+        return std::none_of(shown_.begin(), shown_.end(), [&](const Shown& shown) {
+            return shown.events && shown.state == Shown::State::Keyed && shown.row.target.node == event.node;
+        });
+    });
 }
 
 void CurveWindow::SelectAll(edit::EditSession& session) {
     (void)session;
-    selection_.clear();
+    ClearSelection();
     for (const Shown& shown : shown_) {
+        if (shown.events && shown.state == Shown::State::Keyed)
+            for (const u32 ms : shown.eventMs)
+                eventSelection_.push_back({shown.row.target.node, ms});
         if (shown.state != Shown::State::Keyed || shown.row.channel == edit::kNoChannel)
             continue;
         u8 mask = 0;
@@ -1029,10 +1121,12 @@ void CurveWindow::SelectKeysOf(edit::EditSession& session, const wem::TrackTarge
         pendingTarget_ = target;
         return;
     }
-    selection_.clear();
+    ClearSelection();
     for (const Shown& shown : shown_) {
         if (!edit::SameTarget(shown.row.target, target) || shown.state != Shown::State::Keyed)
             continue;
+        for (const u32 ms : shown.events ? shown.eventMs : std::vector<u32>{})
+            eventSelection_.push_back({shown.row.target.node, ms});
         u8 mask = 0;
         for (u32 c = 0; c < shown.components; ++c)
             mask |= static_cast<u8>(1u << c);
@@ -1091,6 +1185,10 @@ void CurveWindow::FitView(const edit::EditSession& session, bool selectedOnly) {
                 note(curves::ToNormal(normal, p.y));
         }
     }
+    for (const edit::EventRef& event : selectedOnly ? eventSelection_ : std::vector<edit::EventRef>{}) {
+        t0 = std::min<f64>(t0, event.ms);
+        t1 = std::max<f64>(t1, event.ms);
+    }
     if (t0 > t1) {
         t0 = 0.0;
         t1 = duration;
@@ -1100,11 +1198,19 @@ void CurveWindow::FitView(const edit::EditSession& session, bool selectedOnly) {
         t0 = mid - duration * 0.1;
         t1 = mid + duration * 0.1;
     }
-    if (!(lo <= hi)) {
+    // Events alone have no value to frame: the value axis stays where it is.
+    const bool valued = lo <= hi;
+    const f64 v0 = graph_.view.v0;
+    const f64 v1 = graph_.view.v1;
+    if (!valued) {
         lo = -1.0;
         hi = 1.0;
     }
     curves::Fit(graph_.view, t0, t1, lo, hi, 0.08f);
+    if (!valued && selectedOnly) {
+        graph_.view.v0 = v0;
+        graph_.view.v1 = v1;
+    }
 }
 
 bool CurveWindow::AnyValueInView() const {
@@ -1131,7 +1237,7 @@ bool CurveWindow::AnyValueInView() const {
 }
 
 void CurveWindow::Frame(edit::EditSession& session) {
-    FitView(session, !selection_.empty());
+    FitView(session, !selection_.empty() || !eventSelection_.empty());
 }
 
 void CurveWindow::FrameTrack(edit::EditSession& session, const wem::TrackTarget& target) {
@@ -1140,10 +1246,7 @@ void CurveWindow::FrameTrack(edit::EditSession& session, const wem::TrackTarget&
         pending_ = Pending::Frame;
         return;
     }
-    if (selection_.empty())
-        FitView(session, false);
-    else
-        FitView(session, true);
+    FitView(session, !selection_.empty() || !eventSelection_.empty());
 }
 
 // ---- Gestures (§5) ------------------------------------------------------------------------
@@ -1161,13 +1264,28 @@ void CurveWindow::HandleResult(edit::EditSession& session, const CurveGraphResul
         return index >= 0 && static_cast<usize>(index) < dotRefs_.size() ? &dotRefs_[static_cast<usize>(index)]
                                                                          : nullptr;
     };
+    const auto markOf = [&](i32 index) {
+        return index >= 0 && static_cast<usize>(index) < markRefs_.size() ? index : -1;
+    };
     if (const DotRef* dot = dotOf(result.clickedDot))
         SelectDot(*dot, result.ctrl, result.shift);
+    if (const i32 mark = markOf(result.clickedMark); mark >= 0)
+        SelectMark(static_cast<u32>(mark), result.ctrl, result.shift);
     if (result.clickedEmpty && !result.ctrl)
-        selection_.clear();
+        ClearSelection();
     if (result.marqueeEnded) {
         if (!result.ctrl)
-            selection_.clear();
+            ClearSelection();
+        if (result.marqueeLane0 >= 0) {
+            const f32 m0 = std::min(result.marqueeMs0, result.marqueeMs1);
+            const f32 m1 = std::max(result.marqueeMs0, result.marqueeMs1);
+            for (usize m = 0; m < marks_.size(); ++m) {
+                const i32 lane = static_cast<i32>(marks_[m].lane);
+                if (!marks_[m].dimmed && marks_[m].ms >= m0 && marks_[m].ms <= m1 && lane >= result.marqueeLane0 &&
+                    lane <= result.marqueeLane1 && !MarkSelected(EventOf(static_cast<u32>(m))))
+                    eventSelection_.push_back(EventOf(static_cast<u32>(m)));
+            }
+        }
         const f32 m0 = std::min(result.marqueeMs0, result.marqueeMs1);
         const f32 m1 = std::max(result.marqueeMs0, result.marqueeMs1);
         const f32 v0 = std::min(result.marqueeValue0, result.marqueeValue1);
@@ -1184,6 +1302,8 @@ void CurveWindow::HandleResult(edit::EditSession& session, const CurveGraphResul
     if (result.rightClicked) {
         if (const DotRef* dot = dotOf(result.rightClickedDot); dot && !DotSelected(*dot))
             SelectDot(*dot, false, false);
+        if (const i32 mark = markOf(result.rightClickedMark); mark >= 0 && !MarkSelected(EventOf(static_cast<u32>(mark))))
+            SelectMark(static_cast<u32>(mark), false, false);
         openMenu_ = true;
     }
 
@@ -1198,12 +1318,16 @@ void CurveWindow::HandleResult(edit::EditSession& session, const CurveGraphResul
     if (result.handleEnded && gesture_ == Gesture::Handle)
         EndGesture(session, true);
 
-    if (result.add)
+    if (result.add && result.addLane >= 0)
+        BeginAddEvent(session, result);
+    else if (result.add)
         BeginAdd(session, result);
     if (result.moveBegan) {
-        // A press on a dot outside the selection moves that dot alone.
+        // A press on a dot or a mark outside the selection moves it alone.
         if (const DotRef* dot = dotOf(result.moveDot); dot && !DotSelected(*dot))
             SelectDot(*dot, false, false);
+        if (const i32 mark = markOf(result.moveMark); mark >= 0 && !MarkSelected(EventOf(static_cast<u32>(mark))))
+            SelectMark(static_cast<u32>(mark), false, false);
         BeginMove(session, result.copy);
     }
     if ((gesture_ == Gesture::Move || gesture_ == Gesture::Add) && result.moving)
@@ -1226,7 +1350,7 @@ std::vector<u32> CurveWindow::TransformNodes(const edit::EditSession& session,
 }
 
 void CurveWindow::BeginMove(edit::EditSession& session, bool copy) {
-    if (selection_.empty() || gesture_ != Gesture::None)
+    if ((selection_.empty() && eventSelection_.empty()) || gesture_ != Gesture::None)
         return;
     wem::Document& document = session.Document();
     const u32 model = session.ModelIndex();
@@ -1259,9 +1383,18 @@ void CurveWindow::BeginMove(edit::EditSession& session, bool copy) {
             dragScale_.push_back(static_cast<f32>(1.0 / normal.scale));
         }
     }
-    if (dragRefs_.empty())
+    // The events whose lanes take them.
+    dragEvents_.clear();
+    for (const edit::EventRef& event : eventSelection_)
+        if (std::any_of(shown_.begin(), shown_.end(), [&](const Shown& shown) {
+                return shown.events && shown.state == Shown::State::Keyed && shown.refusal.empty() &&
+                       shown.row.target.node == event.node;
+            }))
+            dragEvents_.push_back(event);
+    dragLanded_ = dragEvents_;
+    if (dragRefs_.empty() && dragEvents_.empty())
         return;
-    drag_ = edit::BeginKeyDrag(document, model, clip);
+    drag_ = edit::BeginKeyDrag(document, model, clip, !dragRefs_.empty());
     dragCopy_ = copy;
     dragChanged_ = false;
     dragOffset_ = 0;
@@ -1288,18 +1421,23 @@ void CurveWindow::UpdateMove(edit::EditSession& session, const CurveGraphResult&
                                          std::max(1e-6, graph_.view.t1 - graph_.view.t0));
     const bool add = gesture_ == Gesture::Add;
     const Tool tool = add ? Tool::Move : toolMode_;
-    const MoveMode mode = add ? MoveMode::Value : moveMode_;
+    // An added key is pulled to its value, an added event along in time.
+    const MoveMode mode = add ? (dragRefs_.empty() ? MoveMode::Time : MoveMode::Value) : moveMode_;
 
     i32 offset = 0;
     f32 value = 0.0f;
     f32 factor = 1.0f;
     if (tool == Tool::Move) {
-        if (mode != MoveMode::Value && !keys.empty()) {
+        if (mode != MoveMode::Value && (!keys.empty() || !dragEvents_.empty())) {
             u32 earliest = ~0u;
             u32 latest = 0;
             for (const edit::KeyRef& key : keys) {
                 earliest = std::min(earliest, key.ms);
                 latest = std::max(latest, key.ms);
+            }
+            for (const edit::EventRef& event : dragEvents_) {
+                earliest = std::min(earliest, event.ms);
+                latest = std::max(latest, event.ms);
             }
             offset = tools::timeline::MoveOffsetMs(result.moveMs, timeline.snapStep * 1000.0f,
                                                    timeline.snap != result.invertSnap, earliest, latest, duration);
@@ -1342,6 +1480,13 @@ void CurveWindow::UpdateMove(edit::EditSession& session, const CurveGraphResult&
             edit::OffsetKeyValues(document, model, clip, moved, deltas, dragNear_);
         }
     }
+    // The events along in time; a value moves none of them.
+    if (tool == Tool::ScaleTime)
+        dragLanded_ = edit::ScaleEventTimes(document, clip, dragEvents_, static_cast<i32>(timeline.ms), factor);
+    else if (tool == Tool::Move && (offset != 0 || dragCopy_))
+        dragLanded_ = edit::ShiftEvents(document, clip, dragEvents_, offset, dragCopy_);
+    else
+        dragLanded_ = dragEvents_;
     session.MarkWritten();
     if (dragTransform_)
         ctx_.liveMesh.Write(ctx_.app, session, edit::PoseNodes(document, model, ctx_.app.Edit().PlayheadTime()));
@@ -1504,6 +1649,46 @@ void CurveWindow::BeginAdd(edit::EditSession& session, const CurveGraphResult& r
     session.MarkWritten();
 }
 
+void CurveWindow::BeginAddEvent(edit::EditSession& session, const CurveGraphResult& result) {
+    if (gesture_ != Gesture::None || result.addLane < 0 || static_cast<usize>(result.addLane) >= laneTracks_.size())
+        return;
+    wem::Document& document = session.Document();
+    const u32 model = session.ModelIndex();
+    const u32 clip = session.Timeline().clip;
+    if (!edit::IsModelClip(document, model, clip) || ctx_.app.Edit().TimelinePlaying())
+        return;
+    const Shown& shown = shown_[laneTracks_[static_cast<usize>(result.addLane)]];
+    if (!shown.refusal.empty())
+        return;
+    const u32 ms = std::min(Snapped(session, result.addMs, ImGui::GetIO().KeyCtrl), edit::ClipMs(document.clips[clip]));
+    const edit::EventRef event{shown.row.target.node, ms};
+    ClearSelection();
+    selectionClip_ = clip;
+    eventSelection_ = {event};
+    if (edit::HasEvent(document, clip, event))
+        return;
+    // The event added, and the clip with it the base a drag writes over; the
+    // entry is the release's diff.
+    drag_ = {};
+    drag_.clip = clip;
+    drag_.before = edit::CaptureClips(document, model, {clip});
+    edit::AddEvent(document, model, clip, event.node, event.ms);
+    drag_.base = document.clips[clip];
+    dragRefs_.clear();
+    dragNear_.clear();
+    dragScale_.clear();
+    dragEvents_ = eventSelection_;
+    dragLanded_ = dragEvents_;
+    dragCopy_ = false;
+    dragOffset_ = 0;
+    dragValue_ = 0.0f;
+    dragFactor_ = 1.0f;
+    dragChanged_ = true;
+    dragTransform_ = false;
+    gesture_ = Gesture::Add;
+    session.MarkWritten();
+}
+
 void CurveWindow::EndGesture(edit::EditSession& session, bool keep) {
     if (gesture_ == Gesture::None)
         return;
@@ -1532,6 +1717,8 @@ void CurveWindow::EndGesture(edit::EditSession& session, bool keep) {
         session.Commit(std::move(edit));
         if (!moves.empty() && !dragCopy_)
             edit::FollowMoves(selection_, moves, true);
+        if (!dragCopy_ && !dragEvents_.empty())
+            eventSelection_ = dragLanded_;
         if (dragTransform_)
             ctx_.liveMesh.Hold(session, ctx_.app.Edit().PlayheadTime());
     } else {
@@ -1539,7 +1726,7 @@ void CurveWindow::EndGesture(edit::EditSession& session, bool keep) {
         // keys included.
         edit::Undo(document, edit::DiffClips(document, model, drag_.before), model);
         if (gesture == Gesture::Add)
-            selection_.clear();
+            ClearSelection();
         if (dragTransform_)
             ctx_.liveMesh.Clear(ctx_.app);
     }
@@ -1548,16 +1735,36 @@ void CurveWindow::EndGesture(edit::EditSession& session, bool keep) {
     dragRefs_.clear();
     dragNear_.clear();
     dragScale_.clear();
+    dragEvents_.clear();
+    dragLanded_.clear();
     dragTransform_ = false;
 }
 
 void CurveWindow::EraseSelected(edit::EditSession& session) {
-    if (gesture_ != Gesture::None || selection_.empty() || ctx_.app.Edit().TimelinePlaying())
+    if (gesture_ != Gesture::None || (selection_.empty() && eventSelection_.empty()) ||
+        ctx_.app.Edit().TimelinePlaying())
         return;
+    wem::Document& document = session.Document();
+    const u32 model = session.ModelIndex();
+    const u32 clip = session.Timeline().clip;
     // Whole keys: a key is atomic (§5.6).
     const std::vector<edit::KeyRef> keys = edit::KeysOf(selection_);
-    session.Commit(edit::EraseKeys(session.Document(), session.ModelIndex(), session.Timeline().clip, keys));
-    selection_.clear();
+    if (eventSelection_.empty()) {
+        session.Commit(edit::EraseKeys(document, model, clip, keys));
+    } else if (keys.empty()) {
+        session.Commit(edit::EraseEvents(document, model, clip, eventSelection_));
+    } else {
+        // Both as one entry. The keys' erase can key the other animations
+        // (CURVE §7.2), so every clip of the model is captured.
+        const edit::TimelineClips all = edit::ListTimelineClips(document, model);
+        std::vector<u32> clips = all.animations;
+        clips.insert(clips.end(), all.globalLoops.begin(), all.globalLoops.end());
+        const edit::AnimCapture capture = edit::CaptureClips(document, model, clips);
+        edit::EraseKeys(document, model, clip, keys);
+        edit::RemoveEvents(document, clip, eventSelection_);
+        session.Commit(edit::DiffClips(document, model, capture));
+    }
+    ClearSelection();
 }
 
 // ---- The key bar (§5.8) ---------------------------------------------------------------------
@@ -1583,13 +1790,18 @@ void CurveWindow::BuildKeyBar(edit::EditSession& session) {
     const edit::TimelineState& timeline = session.Timeline();
     const u32 clip = timeline.clip;
     const std::vector<edit::KeyRef> keys = edit::KeysOf(selection_);
+    const usize total = keys.size() + eventSelection_.size();
     ImGui::AlignTextToFramePadding();
-    if (keys.empty() || !edit::IsModelClip(document, model, clip)) {
+    if (total == 0 || !edit::IsModelClip(document, model, clip)) {
         ImGui::TextDisabled(" ");
         return;
     }
-    if (keys.size() > 1) {
-        ImGui::TextDisabled(T("curves.keys_selected"), static_cast<int>(keys.size()));
+    if (total > 1) {
+        ImGui::TextDisabled(T("curves.keys_selected"), static_cast<int>(total));
+        return;
+    }
+    if (keys.empty()) {
+        BuildEventBar(session);
         return;
     }
     const edit::KeyRef key = keys.front();
@@ -1672,6 +1884,42 @@ void CurveWindow::BuildKeyBar(edit::EditSession& session) {
     ImGui::EndDisabled();
 }
 
+void CurveWindow::BuildEventBar(edit::EditSession& session) {
+    wem::Document& document = session.Document();
+    const u32 model = session.ModelIndex();
+    const u32 clip = session.Timeline().clip;
+    const edit::EventRef event = eventSelection_.front();
+    const std::optional<edit::TrackRow> row = edit::EventTrack(document, model, event.node);
+    if (!row)
+        return;
+    if (tool_) {
+        ImGui::TextUnformatted((track_ui::OwnerName(session, row->target) + " · " + track_ui::TrackName(*row)).c_str());
+        ImGui::SameLine();
+    }
+    ImGui::BeginDisabled(ctx_.app.Edit().TimelinePlaying() || gesture_ != Gesture::None);
+    // The time, as a key's: the one thing an event has to edit.
+    ImGui::SetNextItemWidth(ui::kTimelineTimeFieldWidth);
+    f32 seconds = static_cast<f32>(event.ms) / 1000.0f;
+    if (ImGui::InputFloat("##eventtime", &seconds, 0.0f, 0.0f, "%.3f", ImGuiInputTextFlags_EnterReturnsTrue)) {
+        const u32 to = std::min(Snapped(session, seconds * 1000.0f, false), edit::ClipMs(document.clips[clip]));
+        if (to != event.ms &&
+            session.Commit(edit::MoveEvents(document, model, clip, std::span<const edit::EventRef>(&event, 1),
+                                            static_cast<i32>(to) - static_cast<i32>(event.ms))))
+            eventSelection_ = {{event.node, to}};
+    }
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("%s", T("key.time"));
+    ImGui::EndDisabled();
+    // Its name, which is what the game reads: the event object's code.
+    for (const wem::ClipEvent& e : document.clips[clip].events) {
+        if (e.node != event.node || edit::Milliseconds(e.time) != event.ms)
+            continue;
+        ImGui::SameLine();
+        ImGui::TextDisabled("%s", e.name.c_str());
+        break;
+    }
+}
+
 // ---- The context menu (§5.2) ---------------------------------------------------------------
 
 void CurveWindow::BuildContextMenu(edit::EditSession& session) {
@@ -1688,8 +1936,9 @@ void CurveWindow::BuildContextMenu(edit::EditSession& session) {
     const std::vector<edit::KeyRef> keys = edit::KeysOf(selection_);
 
     char label[128];
-    std::snprintf(label, sizeof(label), "%s (%d)", T("curves.delete_keys"), static_cast<int>(keys.size()));
-    if (ImGui::MenuItem(label, "Del", false, !keys.empty() && !playing))
+    const usize total = keys.size() + eventSelection_.size();
+    std::snprintf(label, sizeof(label), "%s (%d)", T("curves.delete_keys"), static_cast<int>(total));
+    if (ImGui::MenuItem(label, "Del", false, total > 0 && !playing))
         EraseSelected(session);
     if (ImGui::MenuItem(T("curves.key_properties"), nullptr, false, !keys.empty()))
         keyProperties_.Open(keys.front());
@@ -1707,7 +1956,7 @@ void CurveWindow::BuildContextMenu(edit::EditSession& session) {
         const bool selected = std::any_of(keys.begin(), keys.end(), [&](const edit::KeyRef& key) {
             return key.channel == shown.row.channel;
         });
-        if (selected || (!tool_ && shown_.size() == 1))
+        if (!shown.events && (selected || (!tool_ && shown_.size() == 1)))
             rows.push_back(shown.row);
     }
     if (ImGui::BeginMenu(T("timeline.controller"), !rows.empty() && !playing)) {

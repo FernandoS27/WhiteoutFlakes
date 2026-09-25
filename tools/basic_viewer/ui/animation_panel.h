@@ -37,6 +37,9 @@ private:
     /// The keys, or the loop chip that puts the timeline on the track's own
     /// clock (§2.2).
     void BuildKeys(edit::EditSession& session, const edit::TrackRow& row);
+    /// An event node's events (CURVE §4.11): where it fires, an event added or
+    /// taken away at the playhead, and its times in the timeline's animation.
+    void BuildEvents(edit::EditSession& session, const edit::TrackRow& row);
 
     /// A value field taken (§2.3): the clips it may write captured, and what
     /// the track showed before; a transform's node handed to the live mesh.

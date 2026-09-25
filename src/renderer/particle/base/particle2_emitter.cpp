@@ -103,9 +103,13 @@ i32 Emitter2::TotalAlive() const {
     return static_cast<i32>(pool_.AliveCount());
 }
 
+f32 Emitter2::Wc3LifeSpan() const {
+    return animatedLifeSpan_ >= 0.0f ? animatedLifeSpan_ : desc_->lifeSpan;
+}
+
 f32 Emitter2::EffectiveLifeSpan(const Particle2& p) const {
     if (!behavior_.perParticleLifespan)
-        return desc_->lifeSpan;
+        return Wc3LifeSpan();
     // Re-read against the CURRENT animated lifespan, not the one in force when
     // the particle was born — the client does this every frame, so a lifespan
     // keyframe resizes particles already in flight.
@@ -307,7 +311,7 @@ void Emitter2::Sync() {
     const f32 rate = behavior_.rateJitterPerFrame
                          ? (std::max)(emissionRate_, 0.0f) + std::fabs(desc_->emissionRateVariation)
                          : emissionRate_;
-    if (rate <= 0.0f || desc_->lifeSpan <= 0.0f)
+    if (rate <= 0.0f || Wc3LifeSpan() <= 0.0f)
         return;
     // The lifespan that actually decides how long a slot stays occupied. Under
     // WoW that is the ANIMATED track plus the record's variance, not the desc's
@@ -317,7 +321,7 @@ void Emitter2::Sync() {
     const f32 life = behavior_.perParticleLifespan
                          ? ((std::max)(wow_.lifeSpan, 0.0f) +
                             std::fabs(desc_->lifespanVariation))
-                         : desc_->lifeSpan;
+                         : Wc3LifeSpan();
     // Headroom over the steady-state population (rate x lifespan) so a rate
     // spike does not immediately starve the free list.
     const u32 capacity = static_cast<u32>(kPoolHeadroom * rate * life);

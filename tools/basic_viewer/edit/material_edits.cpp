@@ -919,6 +919,39 @@ const char* MaterialShaderName(wem::native::MdxShaderType shader) {
 
 } // namespace
 
+MaterialValueEdit AddTextureAnimation(wem::Document& document, u32 model, wem::ProfileId profile, u32 slot,
+                                      u32 layer) {
+    if (model >= document.models.size())
+        return {};
+    const wem::ProfileMaterialSet* set = document.models[model].setFor(profile);
+    const wem::Material* resolved = wem::Resolve(document.models[model], slot, profile);
+    if (!set || !resolved)
+        return {};
+    const u32 material = static_cast<u32>(resolved - set->materials.data());
+    const auto* block = std::get_if<wem::native::MdxMaterial>(&resolved->Native());
+    if (!block || layer >= block->layers.size())
+        return {};
+    for (const wem::MaterialFeature& feature : resolved->Common().features)
+        if (feature.kind() == wem::FeatureKind::UvAnimation && feature.layer == layer)
+            return {};
+    MaterialCapture before = CaptureMaterial(document, model, profile, material);
+    // `InitCommon`, as `FeatureIdFor` makes it on import: the native block says
+    // nothing about UV motion, so it does not go stale.
+    wem::CommonMaterial& common = MaterialAt(document, model, profile, material)->InitCommon();
+    wem::MaterialFeature feature;
+    feature.id = wem::NextFeatureId(common.features);
+    // Never an id a channel still names, whose feature is gone: the channel
+    // would join the new one (`setMaterialBlock`'s rule).
+    for (const wem::AnimChannel& channel : document.models[model].animChannels.channels)
+        if (channel.target.kind == wem::TrackTarget::Kind::MaterialFeature &&
+            channel.target.material.profile == profile && channel.target.material.slot == slot)
+            feature.id = std::max(feature.id, channel.target.sub + 1);
+    feature.layer = layer;
+    feature.payload = wem::UvAnimationFeature{};
+    common.features.push_back(feature);
+    return MakeMaterialValueEdit(document, model, std::move(before));
+}
+
 MaterialValueEdit SetLayerShader(wem::Document& document, u32 model, wem::ProfileId profile,
                                  u32 material, u32 layer, wem::native::MdxShaderType shader) {
     const wem::Material* target = MaterialAt(document, model, profile, material);

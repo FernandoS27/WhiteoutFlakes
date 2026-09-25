@@ -436,6 +436,9 @@ void EditService::LeaveWorkspace(DocumentState& state, Workspace workspace) {
         break;
     case Workspace::Materials:
     case Workspace::Profiles:
+    // The preview a Workshop left up goes at the next tick, which sees it is
+    // no longer wanted (`WantedWorkshopPreview`).
+    case Workspace::Workshop:
     case Workspace::Preview:
         break;
     }
@@ -556,6 +559,10 @@ void EditService::EnterWorkspace(Document& doc, Workspace workspace) {
     case Workspace::Materials:
     case Workspace::Profiles:
     case Workspace::Preview:
+        break;
+    // The Workshop plays too: its preview is a donor animation in motion.
+    case Workspace::Workshop:
+        TouchWorkshop();
         break;
     }
 }
@@ -1284,6 +1291,14 @@ void EditService::Tick(f32 dt) {
             TickSkinPose(state, *actor);
     }
 
+    // The Workshop's preview is a view too: built when it changes, dropped
+    // when the workspace goes.
+    if (WantedWorkshopPreview(state) != state.workshop.builtPreview) {
+        // A spawn that fails is not retried every frame.
+        if (!RebuildActor(*doc, /*forced=*/true))
+            state.workshop.builtPreview = WantedWorkshopPreview(state);
+        return;
+    }
     // Written as ▸ Classic is a view, not an edit, so it moves no revision:
     // the actor is rebuilt from the file it asks for as soon as it differs
     // from the one the actor was built from (§12.6) -- the toggle either way,
@@ -1371,6 +1386,8 @@ bool EditService::RebuildActor(Document& doc, bool forced) {
         if (ladder.perLevel == 0)
             state.lodPreview = 0;
     }
+    // The Workshop's preview: a donor animation transferred into the copy.
+    StageWorkshopPreview(state, staged.document);
     io::WemMdxOptions mdx;
     mdx.skinAs = SkinAs(state);
     // The UV workspace draws the set it is working on, whatever the profile
@@ -1406,6 +1423,9 @@ bool EditService::RebuildActor(Document& doc, bool forced) {
     const i32 restored = timelineSequence >= 0 ? timelineSequence : sequence;
     if (restored >= 0 && restored < static_cast<i32>(state.sequences.size()))
         hero->animation.SetActiveSequenceIndex(restored);
+    const i32 previewed = state.workshop.previewSequence;
+    if (previewed >= 0 && previewed < static_cast<i32>(state.sequences.size()))
+        hero->animation.SetActiveSequenceIndex(previewed);
     // After the sequence: an animated camera samples the one now playing.
     playback_.RefreshCameraPresets(hero);
     // Skin rests the model only while its strip says Rest, as `Tick` asserts:

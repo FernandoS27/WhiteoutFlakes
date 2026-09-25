@@ -14,6 +14,7 @@
 #include "app/viewer_app.h"
 #include "documents/document_manager.h"
 #include "edit/edit_document.h"
+#include "edit/anim_channels.h"
 #include "edit/edit_session.h"
 #include "edit/material_edits.h"
 #include "export/texture_io.h"
@@ -21,6 +22,7 @@
 #include "renderer/model/model_instance.h"
 #include "renderer/model/model_source_utils.h"
 #include "texture_thumbnail_cache.h"
+#include "ui/curve_editor.h"
 #include "ui/file_dialogs.h"
 #include "ui/material_preview_pool.h"
 #include "ui/ui_context.h"
@@ -610,9 +612,35 @@ void MaterialPanel::BuildLayerForm(edit::EditSession& session, u32 slot, u32 mat
         }
     }
 
-    // ---- Texture animation: the Animation workspace's (§7.5) ----
-    ImGui::LabelText(T("mat.field.texture_animation"), "%s",
-                     T(keyed.uv != 0 ? "mat.field.keyed_animation" : "mat.field.texture_animation.none"));
+    // ---- Texture animation (§7.5): made here, keyed in the Animations workspace ----
+    u32 uvFeature = wem::kInvalidIndex;
+    if (const wem::Material* resolved = wem::Resolve(model, slot, session.Profile()))
+        for (const wem::MaterialFeature& feature : resolved->Common().features)
+            if (feature.kind() == wem::FeatureKind::UvAnimation && feature.layer == index)
+                uvFeature = feature.id;
+    const char* uvState = keyed.uv != 0                       ? "mat.field.keyed_animation"
+                          : uvFeature != wem::kInvalidIndex ? "mat.field.texture_animation.unkeyed"
+                                                            : "mat.field.texture_animation.none";
+    ImGui::LabelText(T("mat.field.texture_animation"), "%s", T(uvState));
+    if (uvFeature == wem::kInvalidIndex) {
+        if (ImGui::Button(T("curves.add_texture_animation")))
+            session.Commit(edit::AddTextureAnimation(session.Document(), session.ModelIndex(), session.Profile(),
+                                                     slot, index));
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("%s", T("mat.field.texture_animation.add.tip"));
+        return;
+    }
+    if (ImGui::ArrowButton("##uvcurves", ImGuiDir_Right)) {
+        std::vector<edit::TrackRow> rows;
+        for (const edit::TrackRow& row :
+             edit::MaterialTracks(session.Document(), session.ModelIndex(), session.Profile(), slot))
+            if (row.target.kind == wem::TrackTarget::Kind::MaterialFeature && row.target.sub == uvFeature)
+                rows.push_back(row);
+        ctx_.app.Edit().SetWorkspace(Workspace::Animations);
+        curveEditor_.OpenTool(rows);
+    }
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("%s", T("mat.field.texture_animation.curves"));
 }
 
 void MaterialPanel::BuildAnimation(edit::EditSession& session, u32 slot) {
@@ -695,10 +723,12 @@ void MaterialPanel::BuildTextureForm(edit::EditSession& session, u32 texture) {
         if (ImGui::Button(T("tex.field.browse_storage"))) {
             pickPurpose_ = PickPurpose::Relink;
             pickTexture_ = texture;
-            ctx_.app.Explorer().BeginPick([this](const std::string& path) {
-                pickedPath_ = path;
-                pickArrived_ = true;
-            });
+            ctx_.app.Explorer().BeginPick(
+                [this](const std::string& path) {
+                    pickedPath_ = path;
+                    pickArrived_ = true;
+                },
+                StorageExplorerHost::PickKind::Texture, session.Profile());
         }
         ImGui::SameLine();
         const char* diskRefusal = DiskPickRefusalKey();
@@ -1045,10 +1075,15 @@ void MaterialPanel::NewTextureFromStorage() {
     pickPurpose_ = PickPurpose::NewTexture;
     pickTexture_ = edit::wem::kInvalidIndex;
     notice_ = T("tex.pick.storage");
-    ctx_.app.Explorer().BeginPick([this](const std::string& path) {
-        pickedPath_ = path;
-        pickArrived_ = true;
-    });
+    const edit::EditSession* session = Session();
+    if (!session)
+        return;
+    ctx_.app.Explorer().BeginPick(
+        [this](const std::string& path) {
+            pickedPath_ = path;
+            pickArrived_ = true;
+        },
+        StorageExplorerHost::PickKind::Texture, session->Profile());
 }
 
 void MaterialPanel::NewTextureFromDisk() {

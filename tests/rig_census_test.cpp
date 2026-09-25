@@ -1,0 +1,374 @@
+// ============================================================================
+// Rig census: what the rig record detects across a game's shipped models.
+//
+// Hidden, by hand, against a real install: WDX_RIG_CENSUS_GAME names the game
+// (wc3, sc2, wow, d3) and WDX_RIG_CENSUS_OUT a folder. Each model is read the
+// way the viewer reads it, its rig detected as the editor detects it, and two
+// files written: `<game>_models.csv`, one row per model with what was found,
+// and `<game>_names.csv`, the joints nothing recognised, grouped by the shape
+// of their names and ranked by how many models carry them. A rig with sided
+// joints (`L_`, `Right`) and fewer than two whole limbs is where detection
+// fails a figure: its tree goes to `<game>_misses.txt` and its undetected
+// names to `<game>_missnames.csv`. WDX_RIG_CENSUS_LIMIT caps the models read,
+// WDX_RIG_CENSUS_FILTER keeps paths containing it, and WDX_RIG_CENSUS_SHARD
+// (`i/n`) reads every n-th from the i-th, for n processes side by side.
+// ============================================================================
+
+#include "io/file_content_provider.h"
+#include "io/m2/m2_model_adapter.h"
+#include "io/wem/wem_export.h"
+#include "whiteout/flakes/content_ref.h"
+
+#include <whiteout/models/wem/converters.h>
+#include <whiteout/models/wem/d3_converter.h>
+#include <whiteout/models/wem/rigging/detect.h>
+
+#include <catch2/catch_test_macros.hpp>
+
+#include <algorithm>
+#include <cctype>
+#include <chrono>
+#include <cstdio>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <map>
+#include <optional>
+#include <set>
+#include <span>
+#include <string>
+#include <vector>
+
+using namespace whiteout;
+using namespace whiteout::flakes;
+namespace wem = ::whiteout::models::wem;
+
+namespace {
+
+std::string Lower(std::string text) {
+    for (char& c : text)
+        c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    return text;
+}
+
+bool EndsWith(const std::string& text, const char* suffix) {
+    const std::string s = suffix;
+    return text.size() >= s.size() && text.compare(text.size() - s.size(), s.size(), s) == 0;
+}
+
+/// A name's shape: lower-cased, digit runs as `#`, sides as `<s>`, so every
+/// `Box04` and every `L_finger_02` count as one.
+std::string Shape(const std::string& name) {
+    std::string out;
+    std::string word;
+    const auto flush = [&] {
+        if (word.empty())
+            return;
+        if (word == "l" || word == "r" || word == "left" || word == "right" || word == "lf" || word == "rt")
+            word = "<s>";
+        out += word;
+        word.clear();
+    };
+    for (usize i = 0; i < name.size(); ++i) {
+        const unsigned char c = static_cast<unsigned char>(name[i]);
+        if (std::isdigit(c)) {
+            flush();
+            if (out.empty() || out.back() != '#')
+                out.push_back('#');
+            continue;
+        }
+        if (!std::isalpha(c)) {
+            flush();
+            if (!out.empty() && out.back() != '_')
+                out.push_back('_');
+            continue;
+        }
+        if (!word.empty() && std::isupper(c) && std::islower(static_cast<unsigned char>(name[i - 1]))) {
+            flush();
+            out.push_back('_');
+        }
+        word.push_back(static_cast<char>(std::tolower(c)));
+    }
+    flush();
+    while (!out.empty() && out.back() == '_')
+        out.pop_back();
+    return out;
+}
+
+struct NameTally {
+    u32 models = 0;
+    u32 joints = 0;
+    std::string example;
+    std::string exampleModel;
+};
+
+void Tally(std::map<std::string, NameTally>& names, std::set<std::string>& seen, const std::string& name,
+           const std::string& path) {
+    const std::string shape = Shape(name);
+    NameTally& tally = names[shape];
+    ++tally.joints;
+    if (seen.insert(shape).second)
+        ++tally.models;
+    if (tally.example.empty()) {
+        tally.example = name;
+        tally.exampleModel = path;
+    }
+}
+
+void WriteNames(const std::filesystem::path& file, const std::map<std::string, NameTally>& names) {
+    std::vector<std::pair<std::string, NameTally>> ranked(names.begin(), names.end());
+    std::sort(ranked.begin(), ranked.end(),
+              [](const auto& a, const auto& b) { return a.second.models > b.second.models; });
+    std::ofstream out(file, std::ios::binary);
+    out << "shape,models,joints,example,model\n";
+    for (const auto& [shape, tally] : ranked)
+        out << '"' << shape << "\"," << tally.models << ',' << tally.joints << ",\"" << tally.example << "\",\""
+            << tally.exampleModel << "\"\n";
+}
+
+struct Census {
+    std::string game;
+    std::ofstream models;
+    std::ofstream misses;
+    std::map<std::string, NameTally> names;
+    std::map<std::string, NameTally> missNames;
+    u32 missed = 0; ///< Sided rigs with fewer than two whole limbs.
+    u32 read = 0;
+    u32 failed = 0;
+    u32 rigs = 0; ///< Models with at least four joints.
+    u32 none = 0; ///< ...of which nothing was detected.
+    u32 limbless = 0; ///< ...with joints enough for limbs and no hand or foot.
+    u32 complete = 0; ///< ...with a Body, a Head and two whole arms and legs.
+
+    void Record(const std::string& path, const wem::Document& document) {
+        ++read;
+        for (const wem::Model& model : document.models) {
+            const wem::NodeTree& tree = model.nodes;
+            u32 joints = 0;
+            u32 found = 0;
+            std::map<wem::RigRole, u32> roles;
+            // Per limb and side: Upper, Lower, End seen.
+            std::map<std::pair<wem::RigLimb, wem::RigSide>, u32> chains;
+            std::set<std::string> shapes;
+            u32 sided = 0;
+            for (u32 n = 0; n < tree.size(); ++n) {
+                const wem::Node& node = tree.nodes[n];
+                if (node.kind != wem::NodeKind::Bone && node.kind != wem::NodeKind::Helper)
+                    continue;
+                ++joints;
+                sided += Shape(node.name).find("<s>") != std::string::npos;
+                const wem::NodeRig& rig = node.rig;
+                if (rig.role == wem::RigRole::None) {
+                    Tally(names, shapes, node.name, path);
+                    continue;
+                }
+                ++found;
+                ++roles[rig.role];
+                u32& bits = chains[{rig.limb, rig.side}];
+                if (rig.role == wem::RigRole::Upper)
+                    bits |= 1;
+                if (rig.role == wem::RigRole::Lower)
+                    bits |= 2;
+                if (rig.role == wem::RigRole::End)
+                    bits |= 4;
+            }
+            if (joints == 0)
+                continue;
+            const auto whole = [&](wem::RigLimb limb, wem::RigSide side) {
+                const auto it = chains.find({limb, side});
+                return it != chains.end() && it->second == 7;
+            };
+            const u32 arms = whole(wem::RigLimb::Arm, wem::RigSide::Left) + whole(wem::RigLimb::Arm, wem::RigSide::Right);
+            const u32 legs = whole(wem::RigLimb::Leg, wem::RigSide::Left) + whole(wem::RigLimb::Leg, wem::RigSide::Right);
+            const u32 ends = roles[wem::RigRole::End];
+            // WDX_RIG_CENSUS_DUMP writes every tree, not only the misses.
+            const bool miss = sided >= 2 && arms + legs < 2;
+            if (miss || std::getenv("WDX_RIG_CENSUS_DUMP")) {
+                missed += miss;
+                misses << "== " << path << "  (" << joints << " joints, " << found << " detected, arms " << arms
+                       << ", legs " << legs << ")\n";
+                std::set<std::string> missShapes;
+                // Depth first, so the indentation is the tree.
+                std::vector<std::vector<u32>> children(tree.size());
+                std::vector<std::pair<u32, u32>> stack; // node, depth
+                for (u32 n = tree.size(); n-- > 0;) {
+                    const u32 parent = tree.nodes[n].parent;
+                    if (parent < tree.size() && parent != n)
+                        children[parent].push_back(n);
+                    else
+                        stack.emplace_back(n, 0);
+                }
+                for (usize guard = 0; !stack.empty() && guard <= tree.size(); ++guard) {
+                    const auto [n, depth] = stack.back();
+                    stack.pop_back();
+                    for (auto it = children[n].begin(); it != children[n].end(); ++it)
+                        stack.emplace_back(*it, depth + 1);
+                    const wem::Node& node = tree.nodes[n];
+                    const bool joint = node.kind == wem::NodeKind::Bone || node.kind == wem::NodeKind::Helper;
+                    if (!joint && node.kind != wem::NodeKind::Attachment)
+                        continue;
+                    if (joint && node.rig.role == wem::RigRole::None)
+                        Tally(missNames, missShapes, node.name, path);
+                    const Vector3f point = tree.rig == wem::RigConvention::PivotRelative
+                                               ? node.pivot
+                                               : tree.worldBind(n).translation;
+                    char line[512];
+                    std::snprintf(line, sizeof(line), "%*s%s  [%s %s/%s/%s]  (%.2f %.2f %.2f)\n", 2 * depth, "",
+                                  node.name.c_str(), wem::ToString(node.kind), wem::ToString(node.rig.role),
+                                  wem::ToString(node.rig.side), wem::ToString(node.rig.limb), point.x, point.y,
+                                  point.z);
+                    misses << line;
+                }
+            }
+            if (joints >= 4) {
+                ++rigs;
+                none += found == 0;
+                limbless += joints >= 12 && ends == 0;
+                complete += roles[wem::RigRole::Body] > 0 && roles[wem::RigRole::Head] > 0 && arms == 2 && legs == 2;
+            }
+            models << '"' << path << "\"," << joints << ',' << found << ',' << roles[wem::RigRole::Body] << ','
+                   << roles[wem::RigRole::Spine] << ',' << roles[wem::RigRole::Head] << ','
+                   << roles[wem::RigRole::Clavicle] << ',' << ends << ',' << arms << ',' << legs << ','
+                   << roles[wem::RigRole::Twist] << ',' << roles[wem::RigRole::Pad] << ','
+                   << roles[wem::RigRole::Prop] << '\n';
+        }
+    }
+
+    void Finish(const std::filesystem::path& out) {
+        WriteNames(out / (game + "_names.csv"), names);
+        WriteNames(out / (game + "_missnames.csv"), missNames);
+        std::printf("[census] %s: %u read, %u failed; %u rigs of 4+ joints: %u nothing detected, "
+                    "%u of 12+ joints with no hand or foot, %u whole bipeds; %u sided rigs short of limbs\n",
+                    game.c_str(), read, failed, rigs, none, limbless, complete, missed);
+    }
+};
+
+std::optional<wem::Document> Detected(wem::Result<wem::Document> result) {
+    if (!result.ok() || !result.value)
+        return std::nullopt;
+    wem::Document document = std::move(*result.value);
+    for (wem::Model& model : document.models)
+        wem::EnsureRig(model);
+    return document;
+}
+
+} // namespace
+
+TEST_CASE("Rig census over a game's models", "[.rig-census]") {
+    const char* gameName = std::getenv("WDX_RIG_CENSUS_GAME");
+    const char* outName = std::getenv("WDX_RIG_CENSUS_OUT");
+    if (!gameName || !outName)
+        SKIP("set WDX_RIG_CENSUS_GAME (wc3, sc2, wow, d3) and WDX_RIG_CENSUS_OUT");
+    const std::string game = gameName;
+    const std::filesystem::path out = outName;
+    std::filesystem::create_directories(out);
+    const u32 limit = std::getenv("WDX_RIG_CENSUS_LIMIT") ? std::atoi(std::getenv("WDX_RIG_CENSUS_LIMIT")) : ~0u;
+    const std::string filter = std::getenv("WDX_RIG_CENSUS_FILTER") ? Lower(std::getenv("WDX_RIG_CENSUS_FILTER")) : "";
+    u32 shard = 0;
+    u32 shards = 1;
+    if (const char* named = std::getenv("WDX_RIG_CENSUS_SHARD"))
+        std::sscanf(named, "%u/%u", &shard, &shards);
+    shards = std::max(shards, 1u);
+
+    Census census;
+    census.game = shards > 1 ? game + "_" + std::to_string(shard) : game;
+    census.models.open(out / (census.game + "_models.csv"), std::ios::binary);
+    census.misses.open(out / (census.game + "_misses.txt"), std::ios::binary);
+    census.models << "path,joints,detected,body,spine,head,clavicle,ends,whole_arms,whole_legs,twist,pad,prop\n";
+    const auto started = std::chrono::steady_clock::now();
+    u32 candidate = 0;
+    const auto wanted = [&](const std::string& path) {
+        if (census.read + census.failed >= limit || (!filter.empty() && Lower(path).find(filter) == std::string::npos))
+            return false;
+        return candidate++ % shards == shard;
+    };
+
+    if (game == "d3") {
+        // The loose corpus: an appearance carries the skeleton and its hardpoints.
+        for (const auto& entry : std::filesystem::recursive_directory_iterator("C:/Projects/WhiteoutLib/Corpus/D3/Appearances")) {
+            const std::string path = entry.path().generic_string();
+            if (!entry.is_regular_file() || !EndsWith(Lower(path), ".app") || !wanted(path))
+                continue;
+            std::ifstream in(entry.path(), std::ios::binary);
+            const std::vector<u8> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+            const std::optional<wem::Document> document =
+                Detected(wem::D3Converter{}.importFromBytes(std::span<const u8>(bytes.data(), bytes.size())));
+            if (document)
+                census.Record(entry.path().filename().string(), *document);
+            else
+                ++census.failed;
+        }
+    } else {
+        io::FileContentProvider provider;
+        const ProductId product = game == "wc3" ? ProductId::Wc3 : game == "sc2" ? ProductId::Sc2 : ProductId::Wow;
+        provider.SetGame(product);
+        if (product == ProductId::Wow) {
+            provider.SetListfilePath("C:/Projects/WhiteoutLib/Corpus/community-listfile.csv");
+            provider.SetTactKeyPath("C:/Projects/WhiteoutLib/Corpus/tactkeys.txt");
+        }
+        REQUIRE(provider.HasCasc());
+        const char* extension = product == ProductId::Wc3 ? ".mdx" : product == ProductId::Sc2 ? ".m3" : ".m2";
+        std::vector<std::string> paths;
+        for (const std::string& path : provider.ListFiles("", true))
+            if (EndsWith(Lower(path), extension))
+                paths.push_back(path);
+        std::printf("[census] %s: %zu %s files listed\n", game.c_str(), paths.size(), extension);
+        for (const std::string& path : paths) {
+            if (!wanted(path))
+                continue;
+            if (product == ProductId::Wc3) {
+                // Each tier its own model; one that only falls back reads the
+                // same bytes as the tier before and is not counted twice.
+                std::vector<std::vector<u8>> seen;
+                for (const auto& [tier, label] : {std::pair{Wc3ArtTier::Classic, "sd"}, std::pair{Wc3ArtTier::Reforged, "hd"},
+                                                  std::pair{Wc3ArtTier::Definitive, "de"}}) {
+                    provider.SetArtTier(tier);
+                    const std::optional<std::vector<u8>> bytes = provider.ReadFile(path);
+                    if (!bytes || bytes->empty() || std::find(seen.begin(), seen.end(), *bytes) != seen.end())
+                        continue;
+                    seen.push_back(*bytes);
+                    const std::optional<wem::Document> document =
+                        Detected(wem::MdxConverter{}.importFromBytes(std::span<const u8>(bytes->data(), bytes->size())));
+                    if (document)
+                        census.Record(std::string(label) + ":" + path, *document);
+                    else
+                        ++census.failed;
+                }
+                continue;
+            }
+            const std::optional<std::vector<u8>> bytes = provider.ReadFile(path);
+            if (!bytes || bytes->empty()) {
+                ++census.failed;
+                continue;
+            }
+            std::optional<wem::Document> document;
+            if (product == ProductId::Sc2) {
+                document = Detected(wem::M3Converter{}.importFromBytes(std::span<const u8>(bytes->data(), bytes->size())));
+            } else {
+                const std::shared_ptr<io::M2ModelAdapter> source = io::M2ModelAdapter::Load(
+                    ContentRef::FromPath(path), std::span<const u8>(bytes->data(), bytes->size()), &provider,
+                    /*lazyAnimations=*/true);
+                if (source) {
+                    io::WemExportResult exported = io::ExportModelToWem(*source, &provider, io::WemExportOptions{});
+                    if (exported.ok()) {
+                        for (wem::Model& model : exported.document->models)
+                            wem::EnsureRig(model);
+                        document = std::move(*exported.document);
+                    }
+                }
+            }
+            if (document)
+                census.Record(path, *document);
+            else
+                ++census.failed;
+            if ((census.read + census.failed) % 500 == 0)
+                std::printf("[census] %s: %u models, %.0f s\n", game.c_str(), census.read + census.failed,
+                            std::chrono::duration<f64>(std::chrono::steady_clock::now() - started).count());
+        }
+    }
+    census.models.close();
+    census.Finish(out);
+    std::printf("[census] %s: %.0f s\n", game.c_str(),
+                std::chrono::duration<f64>(std::chrono::steady_clock::now() - started).count());
+}

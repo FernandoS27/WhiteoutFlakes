@@ -24,6 +24,7 @@
 #include "ui/pose_strip.h"
 #include "ui/transform_bar.h"
 #include "ui/profile_panel.h"
+#include "ui/workshop_panel.h"
 #include "ui/skin_panel.h"
 #include "ui/node_list_window.h"
 #include "ui/node_overlay.h"
@@ -155,6 +156,7 @@ private:
     bool EditSkinAfterSettleForShot(std::string_view panel);
     /// The Profiles workspace's shots.
     bool OpenProfilesForShot(std::string_view panel);
+    bool OpenWorkshopForShot(std::string_view panel);
     /// The UV workspace's shots (EDIT_MODE_UV_PLAN.md U10), and the edits
     /// three of them make once the model is on the GPU.
     bool OpenUvForShot(std::string_view panel);
@@ -241,6 +243,8 @@ private:
     /// The Profiles workspace's right-edge panel, whose row the ribbon's
     /// Profiles group acts on.
     ProfilePanel profilePanel_;
+    /// The Workshop workspace's: the Anim Transfer and its equivalence tree.
+    WorkshopPanel workshopPanel_;
     /// Last: it hosts the menus and drives every panel above it.
     Ribbon ribbon_;
     /// Whether the KEY is what turned focus mode on, so releasing it turns off

@@ -1368,6 +1368,9 @@ struct FrameState {
         Matrix44f transform;
         f32 emissionRate, speed, latitude, longitude;
         f32 gravity, visibility;
+        /// KPEL, in seconds: what live particles die at. Negative, as a host
+        /// that sets none leaves it: the emitter's own.
+        f32 lifespan = -1.0f;
     };
     std::vector<PE1FrameState> pe1States;
 

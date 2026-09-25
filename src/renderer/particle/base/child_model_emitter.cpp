@@ -10,6 +10,7 @@ ChildModelEmitter::ChildModelEmitter(ModelId owner, i32 emitterId, HandleAllocat
 
 void ChildModelEmitter::ApplyPE1State(const model::FrameState::PE1FrameState& st) {
     SetEmissionRate(st.emissionRate);
+    SetAnimatedLifeSpan(st.lifespan);
     Motion().gravity = {0.0f, 0.0f, -st.gravity};
 
     SpawnParams& spawn = Spawn();

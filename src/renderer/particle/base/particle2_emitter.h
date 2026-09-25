@@ -157,6 +157,12 @@ public:
         wow_.lifeSpan = s;
     }
 
+    /// PE1's KPEL: the lifespan in force this frame, which every live particle
+    /// is measured against and the pool is sized by. Negative: the desc's.
+    void SetAnimatedLifeSpan(f32 s) {
+        animatedLifeSpan_ = s;
+    }
+
     /// See @ref WowRuntime::viewDistance. Ignored under the WC3 dialect.
     void SetViewDistance(f32 d) {
         wow_.viewDistance = d;
@@ -356,6 +362,10 @@ private:
     bool emitting_ = true;
 
     WowRuntime wow_;
+    f32 animatedLifeSpan_ = -1.0f;
+    /// The lifespan a WC3-dialect particle dies at: `animatedLifeSpan_` when
+    /// set, else the desc's.
+    f32 Wc3LifeSpan() const;
 
     // Renderer units -> the space this emitter's particles are stored in. Emitter
     // motion (travel, inherited velocity, follow delta) arrives in renderer units;

@@ -1,6 +1,7 @@
 #include "ui/curve_tree.h"
 
 #include "edit/edit_session.h"
+#include "edit/material_edits.h"
 #include "localization.h"
 #include "ui/curve_editor.h"
 #include "ui/curve_window.h"
@@ -110,6 +111,17 @@ void CurveTree::GatherFacts(const edit::EditSession& session) {
     if (edit::IsModelClip(document, model, timelineClip))
         for (const auto& [channel, controller] : controllers_)
             keyCounts_[channel] = static_cast<u32>(edit::KeyTimes(document, timelineClip, channel).size());
+    eventCounts_.clear();
+    eventsAnywhere_.clear();
+    for (u32 c = 0; c < document.clips.size(); ++c) {
+        if (document.clips[c].model != model)
+            continue;
+        for (const wem::ClipEvent& event : document.clips[c].events)
+            eventsAnywhere_[event.node] = true;
+    }
+    if (edit::IsModelClip(document, model, timelineClip))
+        for (const auto& [node, fires] : eventsAnywhere_)
+            eventCounts_[node] = static_cast<u32>(edit::EventTimes(document, timelineClip, node).size());
 }
 
 u32 CurveTree::Add(i32 parent, std::string key, std::string label) {
@@ -150,6 +162,8 @@ void CurveTree::Collect(const edit::EditSession& session) {
             Add(parent, "n:" + std::to_string(node), n.name.empty() ? wem::ToString(n.kind) : n.name));
         for (const edit::TrackRow& row : edit::NodeTracks(document, model, node))
             AddTrack(item, row);
+        if (const std::optional<edit::TrackRow> events = edit::EventTrack(document, model, node))
+            AddTrack(item, *events);
         if (nested)
             for (const u32 child : source.nodes.children(node))
                 self(self, item, child, true);
@@ -182,6 +196,8 @@ void CurveTree::Collect(const edit::EditSession& session) {
                 layer = row.target.sub;
                 layerItem = static_cast<i32>(Add(slotItem, "l:" + std::to_string(slot) + ":" + std::to_string(layer),
                                                  LayerLabel(layer)));
+                items_[static_cast<usize>(layerItem)].slot = slot;
+                items_[static_cast<usize>(layerItem)].layer = layer;
                 section.clear();
             }
             const i32 parent = layerItem >= 0 ? layerItem : slotItem;
@@ -226,7 +242,9 @@ bool CurveTree::Filter(const edit::EditSession& session, u32 index, bool matched
     Item& item = items_[index];
     const bool matches = matchedAbove || Holds(item.label, needle_);
     if (item.track) {
-        const bool animated = item.row.channel != edit::kNoChannel && controllers_.count(item.row.channel) != 0;
+        const bool animated = edit::IsEventsTarget(item.row.target)
+                                  ? eventsAnywhere_.count(item.row.target.node) != 0
+                                  : item.row.channel != edit::kNoChannel && controllers_.count(item.row.channel) != 0;
         item.hidden = !matches || (animatedOnly_ && !animated);
         return !item.hidden;
     }
@@ -463,6 +481,8 @@ void CurveTree::Draw(edit::EditSession& session, CurveEditor& editor, CurveWindo
             editor.OpenTrack(item.row);
         RowMenu(session, editor, window, item);
         DrawTrack(session, item);
+    } else if (item.layer != ~0u) {
+        LayerMenu(session, item);
     }
     ImGui::PopID();
     if (open && !leaf) {
@@ -475,16 +495,24 @@ void CurveTree::Draw(edit::EditSession& session, CurveEditor& editor, CurveWindo
 
 void CurveTree::DrawTrack(edit::EditSession& session, const Item& item) {
     // ◆ n in the timeline's animation, and the controller (§9.1).
+    // An events row has no controller: its keys have no value to carry between.
     const f32 right = ImGui::GetWindowContentRegionMax().x;
+    const bool events = edit::IsEventsTarget(item.row.target);
     const u32 channel = item.row.channel;
     const auto controller = controllers_.find(channel);
-    const auto keys = keyCounts_.find(channel);
     const edit::Controller shown = controller == controllers_.end() ? edit::Controller::None : controller->second;
-    const char* name = T(track_ui::ControllerNameKey(shown));
+    const char* name = events ? "" : T(track_ui::ControllerNameKey(shown));
     const f32 nameWidth = ImGui::CalcTextSize(name).x;
-    if (keys != keyCounts_.end() && keys->second > 0) {
+    u32 keys = 0;
+    if (events) {
+        const auto found = eventCounts_.find(item.row.target.node);
+        keys = found == eventCounts_.end() ? 0 : found->second;
+    } else if (const auto found = keyCounts_.find(channel); found != keyCounts_.end()) {
+        keys = found->second;
+    }
+    if (keys > 0) {
         char count[32];
-        std::snprintf(count, sizeof(count), "%u", keys->second);
+        std::snprintf(count, sizeof(count), "%u", keys);
         ImGui::SameLine(std::max(ImGui::GetCursorPosX(), right - nameWidth - ImGui::GetFontSize() * 3.5f));
         const f32 h = ImGui::GetTextLineHeight();
         const ImVec2 at = ImGui::GetCursorScreenPos();
@@ -508,7 +536,7 @@ void CurveTree::RowMenu(edit::EditSession& session, CurveEditor& editor, CurveWi
     const u32 model = session.ModelIndex();
     const edit::TrackRow& row = item.row;
     // Controller ▸ (§6), a pick applying in every animation.
-    if (ImGui::BeginMenu(T("timeline.controller"))) {
+    if (!edit::IsEventsTarget(row.target) && ImGui::BeginMenu(T("timeline.controller"))) {
         ImGui::TextDisabled("%s", T("ctrl.applies_everywhere"));
         const wem::AnimChannel* found = edit::FindChannel(document.models[model], row.target);
         const edit::Controller current = found ? edit::ControllerOf(document, model, *found) : edit::Controller::None;
@@ -544,6 +572,36 @@ void CurveTree::RowMenu(edit::EditSession& session, CurveEditor& editor, CurveWi
     }
     if (ImGui::MenuItem(T("curves.frame")))
         window.FrameTrack(session, row.target);
+    ImGui::EndPopup();
+}
+
+void CurveTree::LayerMenu(edit::EditSession& session, const Item& item) {
+    if (!ImGui::BeginPopupContextItem("##layermenu"))
+        return;
+    const wem::Document& document = session.Document();
+    const u32 model = session.ModelIndex();
+    const wem::Material* material = wem::Resolve(document.models[model], item.slot, session.Profile());
+    bool has = false;
+    for (const wem::MaterialFeature& feature : material ? material->Common().features : std::vector<wem::MaterialFeature>{})
+        has = has || (feature.kind() == wem::FeatureKind::UvAnimation && feature.layer == item.layer);
+    if (ImGui::MenuItem(T("curves.add_texture_animation"), nullptr, false, material && !has)) {
+        // Its rows then shown and selected, though nothing keys them yet.
+        if (session.Commit(edit::AddTextureAnimation(session.Document(), model, session.Profile(), item.slot,
+                                                     item.layer))) {
+            const wem::Material* now = wem::Resolve(session.Document().models[model], item.slot, session.Profile());
+            u32 id = ~0u;
+            for (const wem::MaterialFeature& feature : now ? now->Common().features : std::vector<wem::MaterialFeature>{})
+                if (feature.kind() == wem::FeatureKind::UvAnimation && feature.layer == item.layer)
+                    id = feature.id;
+            std::vector<edit::TrackRow> rows;
+            for (const edit::TrackRow& row : edit::MaterialTracks(session.Document(), model, session.Profile(), item.slot))
+                if (row.target.kind == wem::TrackTarget::Kind::MaterialFeature && row.target.sub == id)
+                    rows.push_back(row);
+            Select(rows);
+        }
+    }
+    if (has && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+        ImGui::SetTooltip("%s", T("curves.add_texture_animation.has"));
     ImGui::EndPopup();
 }
 

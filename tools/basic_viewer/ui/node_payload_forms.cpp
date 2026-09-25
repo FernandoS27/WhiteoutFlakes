@@ -10,8 +10,16 @@
 
 #include "ui/node_panel.h"
 
+#include "app/storage_explorer_host.h"
+#include "app/viewer_app.h"
+#include "documents/document_manager.h"
+#include "edit/anim_edits.h"
+#include "edit/corn_guide.h"
 #include "edit/edit_session.h"
+#include "export/texture_io.h"
 #include "localization.h"
+#include "ui/file_dialogs.h"
+#include "ui/ui_context.h"
 #include "ui/widgets.h"
 
 #include <imgui.h>
@@ -470,6 +478,134 @@ public:
         });
     }
 
+    /// A PopcornFX effect's path: typed, or browsed for on disk or in storage.
+    void Effect(const char* key, std::string& path) {
+        Text(key, path);
+        const char* refusal = panel_.DiskFolder().empty() ? "tex.pick.no_folder" : nullptr;
+        ImGui::BeginDisabled(refusal != nullptr);
+        if (ImGui::SmallButton(T("edit.field.effect.disk")))
+            panel_.PickEffectFromDisk(node_);
+        ImGui::EndDisabled();
+        if (refusal && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+            ImGui::SetTooltip("%s", T(refusal));
+        ImGui::SameLine();
+        if (ImGui::SmallButton(T("edit.field.effect.storage")))
+            panel_.PickEffectFromStorage(node_);
+        if (panel_.effectArrived_ && panel_.effectNode_ == node_) {
+            panel_.effectArrived_ = false;
+            Discrete("##effectpick", path, [&](std::string& v) {
+                v = panel_.pickedEffect_;
+                return true;
+            });
+        }
+        if (panel_.effectNotice_ && panel_.effectNode_ == node_)
+            ImGui::TextWrapped("%s", T(panel_.effectNotice_));
+    }
+
+    /// The animation-visibility guide as the Max exporter's rollout edits it: a
+    /// default, and the animations that flip it (edit/corn_guide.h). Every
+    /// change writes the whole string, once.
+    void VisibilityGuide(std::string& guide) {
+        ImGui::PushID("guide");
+        ImGui::SeparatorText(T("edit.guide.title"));
+        const edit::CornGuide decoded = edit::DecodeCornGuide(guide);
+        const auto write = [&](const edit::CornGuide& next) {
+            Discrete("##guide", guide, [&](std::string& v) {
+                v = edit::EncodeCornGuide(next);
+                return true;
+            });
+        };
+
+        bool always = decoded.alwaysOn;
+        if (ImGui::Checkbox(T("edit.guide.default"), &always)) {
+            edit::CornGuide next = decoded;
+            next.alwaysOn = always;
+            write(next);
+        }
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
+            ImGui::SetTooltip("%s", T("edit.guide.default.tip"));
+
+        // The model's animations, which is what an exception is matched against.
+        std::vector<std::string> animations;
+        const wem::Document& document = session_.Document();
+        for (u32 c = 0; c < document.clips.size(); ++c)
+            if (edit::IsModelClip(document, session_.ModelIndex(), c) && !edit::IsGlobalLoop(document.clips[c]))
+                animations.push_back(document.clips[c].name);
+
+        ImGui::TextDisabled("%s", T(decoded.alwaysOn ? "edit.guide.hidden_in" : "edit.guide.shown_in"));
+        if (decoded.exceptions.empty())
+            ImGui::TextDisabled("  %s", T("edit.guide.none"));
+        for (u32 i = 0; i < decoded.exceptions.size(); ++i) {
+            const std::string& name = decoded.exceptions[i];
+            ImGui::PushID(static_cast<i32>(i));
+            if (ImGui::SmallButton("x")) {
+                edit::CornGuide next = decoded;
+                next.exceptions.erase(next.exceptions.begin() + i);
+                write(next);
+            }
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("%s", T("edit.guide.remove"));
+            ImGui::SameLine();
+            // A name reaches every animation containing it, so say which.
+            std::string matched;
+            i32 count = 0;
+            for (const std::string& animation : animations) {
+                if (!edit::CornGuideMatches(name, animation))
+                    continue;
+                matched += (count++ != 0 ? "\n" : "") + animation;
+            }
+            char line[256];
+            std::snprintf(line, sizeof(line), T("edit.guide.matches"), count);
+            ImGui::Text("%s  (%s)", name.c_str(), line);
+            if (!matched.empty() && ImGui::IsItemHovered())
+                ImGui::SetTooltip("%s", matched.c_str());
+            ImGui::PopID();
+        }
+
+        // Add: one of the model's animations, or any name or part of one.
+        const auto listed = [&](const std::string& name) {
+            for (const std::string& e : decoded.exceptions)
+                if (e.size() == name.size() && edit::CornGuideMatches(e, name))
+                    return true;
+            return false;
+        };
+        if (ImGui::BeginCombo(T("edit.guide.add"), T("edit.guide.add.preview"))) {
+            for (u32 i = 0; i < animations.size(); ++i) {
+                if (listed(animations[i]))
+                    continue;
+                ImGui::PushID(static_cast<i32>(i));
+                if (ImGui::Selectable(animations[i].c_str())) {
+                    edit::CornGuide next = decoded;
+                    next.exceptions.push_back(animations[i]);
+                    write(next);
+                }
+                ImGui::PopID();
+            }
+            ImGui::EndCombo();
+        }
+        ImGui::InputTextWithHint("##name", T("edit.guide.name_hint"), &panel_.guideName_);
+        // A comma or an equals sign would split the name when the game reads it.
+        const bool typed = !panel_.guideName_.empty() &&
+                           panel_.guideName_.find_first_of(",=") == std::string::npos && !listed(panel_.guideName_);
+        ImGui::BeginDisabled(!typed);
+        if (ImGui::Button(T("edit.guide.add_name"))) {
+            edit::CornGuide next = decoded;
+            next.exceptions.push_back(panel_.guideName_);
+            panel_.guideName_.clear();
+            write(next);
+        }
+        ImGui::EndDisabled();
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+            ImGui::SetTooltip("%s", T("edit.guide.add_name.tip"));
+
+        // The string itself, as the file keeps it.
+        if (ImGui::TreeNode(T("edit.guide.text"))) {
+            Text("edit.field.visibility_guide", guide);
+            ImGui::TreePop();
+        }
+        ImGui::PopID();
+    }
+
     wem::NodeTree& Tree() {
         return tree_;
     }
@@ -536,6 +672,53 @@ private:
     wem::NodeTree& tree_;
     u32 node_;
 };
+
+// ============================================================================
+// Browsing for a PopcornFX effect
+// ============================================================================
+
+std::filesystem::path NodeInspector::DiskFolder() const {
+    const std::filesystem::path& model = ctx_.app.Documents().ActiveState().modelPath;
+    // A model read out of storage names an archive path, not a file on disk.
+    if (model.empty() || !model.is_absolute() || !std::filesystem::is_directory(model.parent_path()))
+        return {};
+    return model.parent_path();
+}
+
+void NodeInspector::PickEffectFromDisk(u32 node) {
+    const std::filesystem::path folder = DiskFolder();
+    if (folder.empty())
+        return;
+    effectNode_ = node;
+    effectNotice_ = nullptr;
+    const std::optional<std::filesystem::path> picked = PickEffectFile(folder);
+    if (!picked)
+        return;
+    // Relative to the model's folder, as a texture picked from disk is: a model
+    // stores a path the game can find, never a drive path.
+    const std::optional<std::string> relative = RelativeToModelFolder(*picked, folder);
+    if (!relative) {
+        effectNotice_ = "tex.pick.outside_folder";
+        return;
+    }
+    pickedEffect_ = *relative;
+    effectArrived_ = true;
+}
+
+void NodeInspector::PickEffectFromStorage(u32 node) {
+    const edit::EditSession* session = ctx_.app.Edit().Session();
+    if (!session)
+        return;
+    effectNode_ = node;
+    effectNotice_ = "edit.field.effect.pick_storage";
+    ctx_.app.Explorer().BeginPick(
+        [this](const std::string& path) {
+            pickedEffect_ = path;
+            effectArrived_ = true;
+            effectNotice_ = nullptr;
+        },
+        StorageExplorerHost::PickKind::Effect, session->Profile());
+}
 
 // ============================================================================
 // The forms
@@ -741,9 +924,9 @@ void Wc3CornForm(Fields& f, wem::Wc3CornEmitterPayload& corn) {
     if (f.Begin("edit.section.effect", true)) {
         // The `.pkb` the game loads, and a guide named inside it: both are the
         // effect's, which WEM holds by name only.
-        f.Text("edit.field.effect", corn.effect.path);
-        f.Text("edit.field.visibility_guide", corn.animVisibilityGuide);
+        f.Effect("edit.field.effect", corn.effect.path);
         f.UInt("edit.field.replaceable_id", corn.replaceableId);
+        f.VisibilityGuide(corn.animVisibilityGuide);
         f.End();
     }
     if (f.Begin("edit.section.multipliers", true)) {

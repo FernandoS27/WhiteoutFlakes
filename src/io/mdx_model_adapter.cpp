@@ -1009,6 +1009,7 @@ FrameState MdxModelAdapter::Evaluate(const ::whiteout::flakes::PoseRequest& req)
         ps.latitude = prop(pe.latitudeTracks, pe.latitude);
         ps.longitude = prop(pe.longitudeTracks, pe.longitude);
         ps.gravity = prop(pe.gravityTracks, pe.gravity);
+        ps.lifespan = prop(pe.lifespanTracks, pe.lifespan);
         ps.visibility = evalF32(pe.visibilityTracks, 1.0f) * gateByBoneAncestors(nodeIdx);
         fs.pe1States.push_back(ps);
     }

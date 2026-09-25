@@ -11,6 +11,8 @@
 // sampler, so a curve is what the renderer plays (§4.3) — and turns what the
 // pointer did into edits: selecting dots, moving and scaling keys, dragging
 // handles, adding keys, and the tangent commands, each one journal entry.
+// An events row is no curve: its events are marks on a lane of their own,
+// selected, moved in time, added and erased beside the keys (§4.11).
 // The animation and the playhead are the timeline's (§3.4).
 // ============================================================================
 
@@ -79,6 +81,7 @@ public:
     /// Esc with no drag in flight: the selection cleared.
     void ClearSelection() {
         selection_.clear();
+        eventSelection_.clear();
     }
     /// A tree row's menu (§9.4): every key of @p target's curves selected, or
     /// the view fitted to them.
@@ -114,6 +117,9 @@ private:
         bool rotation = false;
         bool colour = false;
         bool visibility = false;
+        /// An events row: its times, and no curve.
+        bool events = false;
+        std::vector<u32> eventMs;
         u32 components = 1;
         /// Per component: (ms, value) in the track's own unit.
         std::array<std::vector<ImVec2>, 4> points;
@@ -152,6 +158,8 @@ private:
     void BuildToolbar(edit::EditSession& session);
     void BuildGraph(edit::EditSession& session, ImVec2 size);
     void BuildKeyBar(edit::EditSession& session);
+    /// The key bar for one event: its time, and its name.
+    void BuildEventBar(edit::EditSession& session);
     void BuildContextMenu(edit::EditSession& session);
 
     /// The tracks shown this frame, resolved against the document; false when
@@ -175,6 +183,12 @@ private:
     void HandleResult(edit::EditSession& session, const tools::CurveGraphResult& result);
     void SelectDot(const DotRef& dot, bool ctrl, bool shift);
     bool DotSelected(const DotRef& dot) const;
+    /// The event mark @p mark stands for, and its selection as a dot's.
+    edit::EventRef EventOf(u32 mark) const;
+    void SelectMark(u32 mark, bool ctrl, bool shift);
+    bool MarkSelected(const edit::EventRef& event) const;
+    /// An Add click on a lane: an event there, and a drag of it in time.
+    void BeginAddEvent(edit::EditSession& session, const tools::CurveGraphResult& result);
     void BeginMove(edit::EditSession& session, bool copy);
     void UpdateMove(edit::EditSession& session, const tools::CurveGraphResult& result);
     void BeginHandle(edit::EditSession& session, const HandleRef& handle);
@@ -215,6 +229,7 @@ private:
     bool rowsChanged_ = true;
     tools::CurveGraphState graph_;
     std::vector<edit::CurveKeyRef> selection_;
+    std::vector<edit::EventRef> eventSelection_;
     u32 selectionClip_ = ~0u;
 
     // This frame's graph input, which must outlive the call.
@@ -228,6 +243,13 @@ private:
     std::vector<tools::CurveRest> rests_;
     std::vector<std::pair<u32, u32>> restRefs_;
     std::vector<std::string> restLabels_;
+    std::vector<tools::CurveMark> marks_;
+    /// Each mark's track and its index among that track's `eventMs`.
+    std::vector<std::pair<u32, u32>> markRefs_;
+    std::vector<tools::CurveLane> lanes_;
+    std::vector<std::string> laneLabels_;
+    /// Each lane's track.
+    std::vector<u32> laneTracks_;
     /// Each line's track and component, and its label.
     using LineRef = std::pair<u32, u32>;
     std::vector<LineRef> lineRefs_;
@@ -251,6 +273,9 @@ private:
     Gesture gesture_ = Gesture::None;
     edit::KeyDrag drag_;
     std::vector<edit::CurveKeyRef> dragRefs_;
+    /// The events a drag moves, and where they landed on its last frame.
+    std::vector<edit::EventRef> dragEvents_;
+    std::vector<edit::EventRef> dragLanded_;
     std::vector<Vector3f> dragNear_;
     std::vector<f32> dragScale_;
     bool dragCopy_ = false;

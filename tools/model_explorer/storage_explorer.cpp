@@ -261,6 +261,19 @@ std::shared_ptr<io::IContentProvider> StorageExplorer::Provider() const {
     return provider_;
 }
 
+std::shared_ptr<io::FileContentProvider> StorageExplorer::DetachedProvider() const {
+    // Game first: the rest belongs to its slot (FinishOpenCasc). The storages
+    // themselves are shared per install, so this opens nothing twice.
+    auto out = std::make_shared<io::FileContentProvider>();
+    out->SetGame(provider_->Game());
+    out->SetListfilePath(FsPathFromUtf8(provider_->ListfilePath()));
+    out->SetTactKeyPath(FsPathFromUtf8(provider_->TactKeyPath()));
+    out->SetInstallPath(provider_->InstallPath());
+    out->SetHotsInstallPath(provider_->HotsInstallPath());
+    out->SetArtTier(provider_->ArtTier());
+    return out;
+}
+
 bool StorageExplorer::OpenCasc(const std::string& root) {
     return OpenInternal(root, io::StorageKind::Casc);
 }
@@ -560,23 +573,31 @@ void StorageExplorer::BuildFilterBar() {
     ImGui::Spacing(); // clear of the menu bar above
     const ProductId open = browser_.Product();
 
-    ImGui::SetNextItemWidth(180);
-    if (ImGui::BeginCombo("Game", GameLabel(open, browser_.IsHeroes()))) {
-        for (const BrowseTarget& target : kGames) {
-            // Asked through ResolveGame rather than GamePath, so a host override
-            // and Heroes' separate root both count as installed. A target with
-            // no install is shown disabled, not hidden.
-            const bool installed = !ResolveGame(target.game, target.heroes).installPath.empty();
-            const bool current = target.game == open && target.heroes == browser_.IsHeroes();
-            ImGui::BeginDisabled(!installed);
-            if (ImGui::Selectable(GameLabel(target.game, target.heroes), current))
-                OpenGame(target.game, target.heroes);
-            ImGui::EndDisabled();
-            if (!installed && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-                ImGui::SetTooltip("Not installed");
+    if (gameLocked_) {
+        ImGui::AlignTextToFramePadding();
+        ImGui::Text("Game: %s", GameLabel(open, browser_.IsHeroes()));
+    } else {
+        ImGui::SetNextItemWidth(180);
+        if (ImGui::BeginCombo("Game", GameLabel(open, browser_.IsHeroes()))) {
+            for (const BrowseTarget& target : kGames) {
+                // Asked through ResolveGame rather than GamePath, so a host override
+                // and Heroes' separate root both count as installed. A target with
+                // no install is shown disabled, not hidden.
+                const bool installed = !ResolveGame(target.game, target.heroes).installPath.empty();
+                const bool current = target.game == open && target.heroes == browser_.IsHeroes();
+                ImGui::BeginDisabled(!installed);
+                if (ImGui::Selectable(GameLabel(target.game, target.heroes), current))
+                    OpenGame(target.game, target.heroes);
+                ImGui::EndDisabled();
+                if (!installed && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+                    ImGui::SetTooltip("Not installed");
+            }
+            ImGui::EndCombo();
         }
-        ImGui::EndCombo();
     }
+    // A picker already said which type it wants.
+    if (typesLocked_)
+        return;
 
     // Only the types the open storage was actually walked for. A Warcraft III
     // install gets models, effects and textures; World of Warcraft gets `.m2`
@@ -758,13 +779,14 @@ void StorageExplorer::BuildWindow(bool* pOpen) {
         return;
 
     ImGui::SetNextWindowSize(ImVec2(960, 640), ImGuiCond_FirstUseEver);
-    if (!ImGui::Begin("Storage Explorer", pOpen, ImGuiWindowFlags_MenuBar)) {
+    if (!ImGui::Begin(windowTitle_.c_str(), pOpen, ImGuiWindowFlags_MenuBar)) {
         ImGui::End();
         return;
     }
 
     if (ImGui::BeginMenuBar()) {
-        if (ImGui::BeginMenu("File")) {
+        // Every entry opens another storage, which a locked panel does not.
+        if (!gameLocked_ && ImGui::BeginMenu("File")) {
             // The host's own installs first: switching between the two
             // generations of Warcraft III, which a machine may well have both
             // of, is then one click and no path typed. Check-marked rather
@@ -799,9 +821,10 @@ void StorageExplorer::BuildWindow(bool* pOpen) {
     }
 
     if (!browser_.IsOpen()) {
-        ImGui::TextWrapped("Open a game folder (File ▸ Open game folder…) to browse its "
-                           "models, effects and textures. A CASC install, a directory of "
-                           "MPQ archives, or any folder of loose files.");
+        if (!gameLocked_)
+            ImGui::TextWrapped("Open a game folder (File ▸ Open game folder…) to browse its "
+                               "models, effects and textures. A CASC install, a directory of "
+                               "MPQ archives, or any folder of loose files.");
         if (!lastError_.empty()) {
             ImGui::Spacing();
             ImGui::TextColored(ImVec4(1, 0.4f, 0.4f, 1), "%s", lastError_.c_str());
@@ -864,7 +887,7 @@ void StorageExplorer::Activate(const std::string& archivePath, StorageFileKind k
     af.kind = kind;
     af.isEffect = IsEffectKind(kind);
     af.isTexture = IsTextureKind(kind);
-    af.provider = provider_;
+    af.provider = DetachedProvider();
     if (deliverBytes_ && provider_) {
         if (auto data = provider_->ReadFile(archivePath)) {
             af.bytes = std::move(*data);
@@ -1392,7 +1415,8 @@ void StorageExplorer::BuildPreviewPane() {
     if (selectedPath_.empty()) {
         ImGui::TextDisabled("Select a file to preview it.");
         ImGui::Spacing();
-        ImGui::TextDisabled("Double-click opens it in the viewer.");
+        ImGui::TextDisabled("%s", activateLabel_.empty() ? "Double-click opens it in the viewer."
+                                                         : "Double-click to use it.");
         ImGui::EndChild();
         return;
     }
@@ -1400,7 +1424,10 @@ void StorageExplorer::BuildPreviewPane() {
     ImGui::TextWrapped("%s", treeSelectedDisplay_.empty() ? selectedPath_.c_str()
                                                           : treeSelectedDisplay_.c_str());
     const bool isTexture = IsTextureKind(selectedKind_);
-    if (ImGui::SmallButton(isTexture ? "Use this texture" : "Open in viewer"))
+    const char* use = !activateLabel_.empty() ? activateLabel_.c_str()
+                      : isTexture                ? "Use this texture"
+                                                 : "Open in viewer";
+    if (ImGui::SmallButton(use))
         Activate(selectedPath_, selectedKind_);
 
     // What a texture preview is for: the numbers you cannot read off the

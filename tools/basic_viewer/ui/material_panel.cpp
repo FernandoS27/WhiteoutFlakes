@@ -104,7 +104,7 @@ std::span<const ReplaceableTexture> KnownReplaceables() {
     return kReplaceables;
 }
 
-MaterialPanel::MaterialPanel(UiContext& ctx) : ctx_(ctx) {}
+MaterialPanel::MaterialPanel(UiContext& ctx, CurveEditor& curveEditor) : ctx_(ctx), curveEditor_(curveEditor) {}
 
 MaterialPanel::~MaterialPanel() = default;
 

@@ -48,7 +48,20 @@ std::vector<TrackRow> GeosetTracks(const wem::Document& document, u32 model, u32
 /// Every row of @p model: its nodes', every material set's, and its meshes'.
 std::vector<TrackRow> AllTracks(const wem::Document& document, u32 model);
 
-/// The channels no row claims: listed under Other (§9.1), so nothing is hidden.
+/// The channel an events row names, which no channel carries: an event node's
+/// firing times are not a channel but the clips' `ClipEvent`s at the node
+/// (MDX KEVT), keys with no value (CURVE §4.11).
+inline constexpr wem::Channel kEventsChannel = wem::Channel::Count;
+
+/// Whether @p target is an events row's.
+bool IsEventsTarget(const wem::TrackTarget& target);
+
+/// @p node's events row: an event object's, or any node's that a clip fires an
+/// event at. Not among `NodeTracks`, which are channels alone.
+std::optional<TrackRow> EventTrack(const wem::Document& document, u32 model, u32 node);
+
+/// The channels no row claims: listed under Other (§9.1), so nothing is hidden —
+/// but a PopcornFX emitter's visibility, which the game never reads.
 std::vector<u32> UnlistedChannels(const wem::Document& document, u32 model);
 
 /// Whether two targets name the same track: kind, owner, `sub` and channel.

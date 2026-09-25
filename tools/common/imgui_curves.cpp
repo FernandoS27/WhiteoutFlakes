@@ -209,8 +209,9 @@ void DashedLine(ImDrawList* dl, ImVec2 a, ImVec2 b, ImU32 col, f32 thickness, f3
 CurveGraphResult CurveGraph(const char* id, const CurveGraphInput& in, CurveGraphState& state, ImVec2 size) {
     CurveGraphResult result;
     ImGuiIO& io = ImGui::GetIO();
+    const f32 lanesHeight = in.laneHeight * static_cast<f32>(in.lanes.size());
     size.x = std::max(size.x, 32.0f);
-    size.y = std::max(size.y, in.rulerHeight + 32.0f);
+    size.y = std::max(size.y, in.rulerHeight + lanesHeight + 32.0f);
     const ImVec2 origin = ImGui::GetCursorScreenPos();
     ImGui::InvisibleButton(id, size,
                            ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight |
@@ -219,17 +220,19 @@ CurveGraphResult CurveGraph(const char* id, const CurveGraphInput& in, CurveGrap
     const ImVec2 mouse = io.MousePos;
     const ImGuiStyle& style = ImGui::GetStyle();
 
-    // The rectangles: the ruler along the top, the graph under it, and the
-    // value labels down its left side when there are any.
+    // The rectangles: the ruler along the top, the graph under it with the
+    // lanes of marks along its top, and the value labels down its left side
+    // when there are any.
     const f32 labelWidth = in.valueLabels ? ImGui::CalcTextSize("-0000.00").x + style.ItemInnerSpacing.x : 0.0f;
     const ImVec2 rulerMin = origin;
     const ImVec2 rulerMax(origin.x + size.x, origin.y + in.rulerHeight);
     const ImVec2 graphMin(origin.x, rulerMax.y);
     const ImVec2 graphMax(origin.x + size.x, origin.y + size.y);
+    const f32 lanesMax = graphMin.y + lanesHeight;
     View& view = state.view;
     view.x0 = graphMin.x + labelWidth;
     view.x1 = std::max(graphMax.x - 4.0f, view.x0 + 1.0f);
-    view.y0 = graphMin.y + 6.0f;
+    view.y0 = lanesMax + 6.0f;
     view.y1 = std::max(graphMax.y - 6.0f, view.y0 + 1.0f);
     const f32 radius = in.dotRadius;
 
@@ -241,6 +244,16 @@ CurveGraphResult CurveGraph(const char* id, const CurveGraphInput& in, CurveGrap
     for (usize i = 0; i < in.dots.size(); ++i)
         if (in.dots[i].dimmed)
             grabbable[i] = ImVec2(-1e9f, -1e9f);
+    std::vector<ImVec2> markPx(in.marks.size());
+    std::vector<ImVec2> markGrab(in.marks.size());
+    for (usize i = 0; i < in.marks.size(); ++i) {
+        markPx[i] = ImVec2(curves::TimeToX(view, in.marks[i].ms),
+                           graphMin.y + (static_cast<f32>(in.marks[i].lane) + 0.5f) * in.laneHeight);
+        markGrab[i] = in.marks[i].dimmed ? ImVec2(-1e9f, -1e9f) : markPx[i];
+    }
+    const auto laneAt = [&](f32 y) {
+        return y >= graphMin.y && y < lanesMax ? static_cast<i32>((y - graphMin.y) / in.laneHeight) : -1;
+    };
     std::vector<ImVec2> handlePx(in.handles.size());
     for (usize i = 0; i < in.handles.size(); ++i)
         handlePx[i] = ImVec2(curves::TimeToX(view, in.handles[i].ms), curves::ValueToY(view, in.handles[i].value));
@@ -269,8 +282,11 @@ CurveGraphResult CurveGraph(const char* id, const CurveGraphInput& in, CurveGrap
         lineBox[l] = box;
     }
     const bool inGraph = mouse.y >= graphMin.y;
+    const i32 lane = laneAt(mouse.y);
+    if (result.hovered && lane >= 0)
+        result.hoveredMark = curves::Nearest(markPx, mouse, radius + 3.0f);
 
-    if (result.hovered && state.drag == CurveGraphState::Drag::None && inGraph) {
+    if (result.hovered && state.drag == CurveGraphState::Drag::None && inGraph && lane < 0) {
         f32 best = kLineRadius;
         for (usize l = 0; l < linePx.size(); ++l) {
             const ImVec4& box = lineBox[l];
@@ -315,9 +331,20 @@ CurveGraphResult CurveGraph(const char* id, const CurveGraphInput& in, CurveGrap
         state.pressShift = io.KeyShift;
         state.pressMs = static_cast<f32>(curves::XToTime(view, mouse.x));
         state.pressValue = static_cast<f32>(curves::YToValue(view, mouse.y));
-        state.pressDot = state.pressHandle = state.pressLine = -1;
+        state.pressDot = state.pressMark = state.pressHandle = state.pressLine = -1;
+        const i32 mark = in.editable && lane >= 0 ? curves::Nearest(markGrab, mouse, radius + 3.0f) : -1;
         if (!inGraph) {
             state.drag = CurveGraphState::Drag::Scrub;
+        } else if (mark >= 0) {
+            state.drag = CurveGraphState::Drag::Press;
+            state.pressMark = mark;
+        } else if (lane >= 0 && in.addMode && in.editable && !io.KeyCtrl) {
+            state.drag = CurveGraphState::Drag::Add;
+            result.add = true;
+            result.addMs = state.pressMs;
+            result.addLane = lane;
+        } else if (lane >= 0) {
+            state.drag = CurveGraphState::Drag::Marquee;
         } else {
             const i32 handle = in.editable ? curves::Nearest(handlePx, mouse, radius + 3.0f) : -1;
             const i32 dot = in.editable ? curves::Nearest(grabbable, mouse, radius + 3.0f) : -1;
@@ -349,7 +376,10 @@ CurveGraphResult CurveGraph(const char* id, const CurveGraphInput& in, CurveGrap
     }
     if (result.hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Right)) {
         result.rightClicked = true;
-        result.rightClickedDot = curves::Nearest(grabbable, mouse, radius + 3.0f);
+        if (lane >= 0)
+            result.rightClickedMark = curves::Nearest(markGrab, mouse, radius + 3.0f);
+        else
+            result.rightClickedDot = curves::Nearest(grabbable, mouse, radius + 3.0f);
     }
 
     const f32 travelX = mouse.x - state.pressAt.x;
@@ -377,6 +407,7 @@ CurveGraphResult CurveGraph(const char* id, const CurveGraphInput& in, CurveGrap
     case CurveGraphState::Drag::Press:
         if (!down) {
             result.clickedDot = state.pressDot;
+            result.clickedMark = state.pressMark;
             state.drag = CurveGraphState::Drag::None;
             break;
         }
@@ -393,6 +424,7 @@ CurveGraphResult CurveGraph(const char* id, const CurveGraphInput& in, CurveGrap
     case CurveGraphState::Drag::Move:
     case CurveGraphState::Drag::Add:
         result.moveDot = state.pressDot;
+        result.moveMark = state.pressMark;
         result.copy = state.pressShift;
         result.invertSnap = io.KeyCtrl;
         result.moveMs = static_cast<f32>(curves::XToTime(view, mouse.x)) - state.pressMs;
@@ -422,6 +454,13 @@ CurveGraphResult CurveGraph(const char* id, const CurveGraphInput& in, CurveGrap
             result.marqueeMs1 = static_cast<f32>(curves::XToTime(view, mouse.x));
             result.marqueeValue0 = state.pressValue;
             result.marqueeValue1 = static_cast<f32>(curves::YToValue(view, mouse.y));
+            // The lanes the box crosses: every one between its top and bottom.
+            const f32 top = std::max(std::min(state.pressAt.y, mouse.y), graphMin.y);
+            const f32 bottom = std::min(std::max(state.pressAt.y, mouse.y), lanesMax - 0.5f);
+            if (top <= bottom && !in.lanes.empty()) {
+                result.marqueeLane0 = laneAt(top);
+                result.marqueeLane1 = laneAt(bottom);
+            }
         }
         if (!down) {
             if (travelled)
@@ -478,7 +517,7 @@ CurveGraphResult CurveGraph(const char* id, const CurveGraphInput& in, CurveGrap
     const f64 vhi = std::max(view.v0, view.v1);
     for (f64 v = std::ceil(vlo / step) * step; v <= vhi; v += step) {
         const f32 y = curves::ValueToY(view, v);
-        if (y < graphMin.y || y > graphMax.y)
+        if (y < lanesMax || y > graphMax.y)
             continue;
         dl->AddLine(ImVec2(view.x0, y), ImVec2(graphMax.x, y), std::abs(v) < step * 1e-6 ? Faded(dim, 0.55f) : grid);
         if (in.valueLabels) {
@@ -491,6 +530,23 @@ CurveGraphResult CurveGraph(const char* id, const CurveGraphInput& in, CurveGrap
     }
 
     dl->PushClipRect(ImVec2(view.x0, graphMin.y), graphMax, true);
+    // The lanes, each a strip with its name at its left; their marks' lines
+    // run down through the curves.
+    for (usize l = 0; l < in.lanes.size(); ++l) {
+        const f32 top = graphMin.y + in.laneHeight * static_cast<f32>(l);
+        dl->AddRectFilled(ImVec2(view.x0, top), ImVec2(graphMax.x, top + in.laneHeight),
+                          l % 2 ? IM_COL32(0, 0, 0, 30) : IM_COL32(0, 0, 0, 50));
+        if (in.lanes[l].label)
+            dl->AddText(ImVec2(view.x0 + 4.0f, top + (in.laneHeight - ImGui::GetTextLineHeight()) * 0.5f), dim,
+                        in.lanes[l].label);
+    }
+    if (!in.lanes.empty())
+        dl->AddLine(ImVec2(view.x0, lanesMax), ImVec2(graphMax.x, lanesMax), Faded(dim, 0.5f));
+    for (usize i = 0; i < in.marks.size(); ++i)
+        dl->AddLine(ImVec2(markPx[i].x, lanesMax), ImVec2(markPx[i].x, graphMax.y),
+                    Faded(in.marks[i].color, in.marks[i].selected ? 0.45f : 0.2f));
+    dl->PopClipRect();
+    dl->PushClipRect(ImVec2(view.x0, lanesMax), graphMax, true);
     // Nothing plays outside the animation (CURVE §4.1).
     const ImU32 outside = IM_COL32(0, 0, 0, 70);
     const f32 startX = curves::TimeToX(view, 0.0);
@@ -563,6 +619,25 @@ CurveGraphResult CurveGraph(const char* id, const CurveGraphInput& in, CurveGrap
             dl->AddCircle(dotPx[i], radius, col, 0, 1.6f);
         }
     }
+    dl->PopClipRect();
+    dl->PushClipRect(ImVec2(view.x0, graphMin.y), graphMax, true);
+    // Marks over their lanes, each a diamond, filled when selected.
+    for (usize i = 0; i < in.marks.size(); ++i) {
+        const CurveMark& mark = in.marks[i];
+        const ImVec2 c = markPx[i];
+        const f32 r = radius + (static_cast<i32>(i) == result.hoveredMark ? 1.5f : 1.0f);
+        const ImU32 col = mark.dimmed ? Faded(mark.color, 0.35f) : mark.color;
+        const ImVec2 top(c.x, c.y - r), right(c.x + r, c.y), bottom(c.x, c.y + r), left(c.x - r, c.y);
+        if (mark.selected) {
+            const f32 o = r + 1.5f;
+            dl->AddQuadFilled(ImVec2(c.x, c.y - o), ImVec2(c.x + o, c.y), ImVec2(c.x, c.y + o), ImVec2(c.x - o, c.y),
+                              IM_COL32_WHITE);
+            dl->AddQuadFilled(top, right, bottom, left, col);
+        } else {
+            dl->AddQuadFilled(top, right, bottom, left, ImGui::GetColorU32(ImGuiCol_FrameBg));
+            dl->AddQuad(top, right, bottom, left, col, 1.6f);
+        }
+    }
     if (result.marquee) {
         const ImVec2 a(std::min(state.pressAt.x, mouse.x), std::min(state.pressAt.y, mouse.y));
         const ImVec2 b(std::max(state.pressAt.x, mouse.x), std::max(state.pressAt.y, mouse.y));
@@ -571,7 +646,7 @@ CurveGraphResult CurveGraph(const char* id, const CurveGraphInput& in, CurveGrap
     }
     if (in.note) {
         const ImVec2 w = ImGui::CalcTextSize(in.note);
-        dl->AddText(ImVec2((view.x0 + graphMax.x - w.x) * 0.5f, (graphMin.y + graphMax.y - w.y) * 0.5f), dim, in.note);
+        dl->AddText(ImVec2((view.x0 + graphMax.x - w.x) * 0.5f, (lanesMax + graphMax.y - w.y) * 0.5f), dim, in.note);
     }
     dl->PopClipRect();
 

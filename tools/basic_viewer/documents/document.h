@@ -10,6 +10,7 @@
 // nothing, because each document keeps its own.
 // ============================================================================
 
+#include "edit/anim_transfer.h"
 #include "edit/edit_session.h"
 #include "render_target.h"
 #include "whiteout/flakes/display.h"
@@ -46,7 +47,7 @@ enum class ViewerMode : u8 { Preview, Edit };
 /// (modelling, UV mapping, Looks) append here. The rail's order is
 /// `kWorkspaces`' (ribbon.cpp), not this one: Mesh sits between Nodes and
 /// Materials there.
-enum class Workspace : u8 { Preview, Nodes, Materials, Animations, Mesh, Skin, Profiles, Uv };
+enum class Workspace : u8 { Preview, Nodes, Materials, Animations, Mesh, Skin, Profiles, Uv, Workshop };
 
 /// The Skin workspace's first entry has set the node view to bones in x-ray
 /// (EDIT_MODE_SKIN_DESIGN.md §2.2). Per tab, like every other view option, and
@@ -147,6 +148,46 @@ struct TPoseState {
     TwinFrom twinFrom = TwinFrom::None;
     /// The key the install lookup last ran for, so it runs once.
     std::string twinLookedUpFor;
+};
+
+/// The Workshop workspace (merging from other models): its tool, the donor
+/// model, the Anim Transfer's settings and equivalence, and the Track Sets
+/// tool's pick. The document's, so
+/// switching tabs switches them with everything else.
+struct WorkshopState {
+    enum class Tool : u8 { AnimTransfer, TrackSets };
+    Tool tool = Tool::AnimTransfer;
+    /// The Track Sets tool's set being edited: an index into the model's.
+    u32 trackSet = 0;
+    /// The donor, read once when picked; never drawn and never edited.
+    std::shared_ptr<const ::whiteout::models::wem::Document> donor;
+    u32 donorModel = 0;
+    std::string donorName;
+    std::string donorPath;
+    /// Every node of ours against the donor's: the automatic match with the
+    /// hand's changes on top. Made again when our numbering moves.
+    edit::NodeEquivalence map;
+    u32 mapNumbering = ~0u;
+    u64 mapSession = 0;
+    /// The hand's changes, by our node's NAME so they survive a renumbering:
+    /// the donor node, or `kInvalidNode` for one cleared.
+    std::vector<std::pair<std::string, u32>> manual;
+    /// All anims, or the ones picked (donor clip indices).
+    bool allClips = true;
+    std::vector<u32> picked;
+    edit::AnimTransferOptions options;
+    /// The donor animation the viewport plays, transferred onto a copy of the
+    /// model; the model itself is not touched until Transfer.
+    bool preview = true;
+    u32 previewClip = ~0u;
+    /// Moves whenever something the preview shows changes; the actor was built
+    /// for `builtPreview` (0: no preview).
+    u32 serial = 1;
+    u32 builtPreview = 0;
+    /// The renderer sequence the previewed clip plays as, or -1.
+    i32 previewSequence = -1;
+    /// What the last Transfer or pick said.
+    std::string status;
 };
 
 struct DocumentState {
@@ -250,6 +291,7 @@ struct DocumentState {
     std::optional<::whiteout::models::wem::ProfileId> builtSkinAs;
     /// The T-Pose section's own state, reached through `EditService::TPose()`.
     TPoseState tpose;
+    WorkshopState workshop;
 
     /// The interchange document this tab was opened from and the profile it was
     /// picked at, kept because §1.1's predicate asks the document rather than

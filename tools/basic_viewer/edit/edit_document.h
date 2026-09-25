@@ -17,6 +17,7 @@
 
 #include "documents/document.h"
 #include "edit/edit_scope.h"
+#include "edit/workshop_donor.h"
 #include "whiteout/flakes/types.h"
 
 #include <whiteout/models/wem/profile.h>
@@ -24,6 +25,7 @@
 #include <whiteout/models/wem/rigging/tpose.h>
 
 #include <filesystem>
+#include <memory>
 #include <optional>
 #include <string>
 
@@ -172,6 +174,33 @@ public:
     /// the document changes (a strict T is asked for, and no twin answers it).
     void ClearTPoseTwin(bool forGood = false);
 
+    // ---- The Workshop workspace (anim_transfer.h, workshop_donor.h) ----
+    /// The active document's Workshop state, or a scratch one when no
+    /// document is open, as `TPose` gives.
+    WorkshopState& Workshop();
+    const WorkshopState& Workshop() const;
+    /// Read @p file as the donor and match its nodes to ours. False with the
+    /// reason in the state's `status`; the donor held before is kept then.
+    bool PickWorkshopDonor(const std::filesystem::path& file);
+    /// The same for a model out of a storage: @p archivePath, read through the
+    /// Storage Explorer's @p provider, which its siblings are read through too.
+    bool PickWorkshopDonorFromStorage(const std::string& archivePath,
+                                      const std::shared_ptr<io::IContentProvider>& provider);
+    void ClearWorkshopDonor();
+    /// The equivalence for the model as it stands: the automatic match with the
+    /// hand's changes on top, made again when our nodes are renumbered.
+    const edit::NodeEquivalence& WorkshopMap();
+    /// Our @p node driven by the donor's @p source by hand; `kInvalidNode`
+    /// unmatches it.
+    void SetWorkshopSource(u32 node, u32 source);
+    /// Auto match: the hand's changes dropped. Clear all: every node unmatched.
+    void RematchWorkshop();
+    void ClearWorkshopMatch();
+    /// Something the preview shows changed: it is rebuilt on the next tick.
+    void TouchWorkshop();
+    /// The transfer the panel describes, as one journal entry.
+    bool RunWorkshopTransfer();
+
     // ---- Keeping the picture honest (§10) ----
     /// Rebuild the actor from the buffer now. What the Apply button calls.
     bool Apply();
@@ -254,6 +283,15 @@ private:
     i32 TimelineSequence(const DocumentState& state) const;
     /// @p forced skips the budget's bookkeeping (§6.4).
     bool RebuildActor(Document& doc, bool forced = false);
+    /// The Workshop preview a rebuild of @p state should carry: the state's
+    /// serial while one is up, 0 otherwise.
+    u32 WantedWorkshopPreview(const DocumentState& state) const;
+    /// RebuildActor's share of it: the previewed donor clip transferred into
+    /// the staged copy, never the buffer.
+    void StageWorkshopPreview(DocumentState& state, ::whiteout::models::wem::Document& staged);
+    /// Both picks' second half: the donor read, or its refusal said; @p from is
+    /// what the panel's tooltip names it by.
+    bool AdoptWorkshopDonor(edit::DonorModel donor, const std::string& from);
     /// A tab switch is seen a frame late (plan C46): an open gesture in the
     /// session left is applied into it, and its rebuild waits for the tab.
     void SettleSwitchedAway();
@@ -272,6 +310,7 @@ private:
     /// What `TPose()` hands back with no document open, so the panel and the
     /// overlay still have somewhere to read. Never shown.
     TPoseState noDocument_;
+    WorkshopState noWorkshop_;
     /// The session that was active last frame (`EditSession::Serial`).
     u64 activeSession_ = 0;
     Vector3f noMaterialColor_;

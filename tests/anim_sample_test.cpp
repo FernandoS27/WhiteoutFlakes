@@ -952,7 +952,8 @@ Expect Renderer(const RendererView& view, const edit::TrackRow& row) {
             case P1::Longitude: return Of({pe.longitude});
             case P1::Latitude: return Of({pe.latitude});
             case P1::Speed: return Of({pe.speed});
-            default: return {}; // KPEL: the renderer has no lifespan to report.
+            case P1::Lifespan: return Of({pe.lifespan});
+            default: return {};
             }
         }
         if (const i32 i = RecordOf(view.exported.particleEmitters2, objectId); i >= 0) {

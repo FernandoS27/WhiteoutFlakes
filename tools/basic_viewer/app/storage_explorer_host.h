@@ -3,10 +3,14 @@
 // ============================================================================
 // The Storage Explorer panel embedded in the viewer (Tools ▸ Storage Explorer):
 // created on first show, fed each product's install keys, persisted to the
-// `[StorageExplorer]` ini section once its state settles.
+// `[StorageExplorer]` ini section once its state settles. Beside it, the
+// Storage Picker: a second panel that texture and effect fields browse with.
 // ============================================================================
 
+#include "whiteout/flakes/enums.h"
 #include "whiteout/flakes/types.h"
+
+#include <whiteout/models/wem/profile.h>
 
 #include <functional>
 #include <memory>
@@ -58,19 +62,35 @@ public:
     /// False when there was nothing to render.
     bool RenderThumbnails(f32 dt);
 
-    // ---- Pick mode (EDIT_MODE_MATERIALS_DESIGN.md §5.5) ----
+    // ---- The Storage Picker (EDIT_MODE_MATERIALS_DESIGN.md §5.5) ----
     //
-    // Host-side only: the explorer does not learn what a pick is for. While one
-    // is armed, the next IMAGE it activates — a double-click, or its preview's
-    // "Use this texture" — goes to @p onPick, as the game names it (the mod
-    // chain dropped: `ToListingPath`), instead of opening a document. Anything
-    // else still opens as it always did.
+    // Its own panel, not the explorer: it is locked to the game of the profile
+    // being edited — a Warcraft III model's texture has to come out of Warcraft
+    // III's storage — and to the one kind of file asked for, and the explorer's
+    // own game, folder and filters are left where the user put them. The file
+    // picked by a double-click or the preview's button goes to @p onPick, as
+    // the game names it (the mod chain dropped: `ToListingPath`), and the
+    // picker closes. Closing it cancels the pick.
 
-    /// Arm a pick and show the explorer. A second pick replaces the first.
-    void BeginPick(std::function<void(const std::string& listingPath)> onPick);
+    /// What a pick takes.
+    enum class PickKind : u8 { Texture, Effect };
+
+    /// Arm a pick and show the picker on @p profile's game. A second pick
+    /// replaces the first.
+    void BeginPick(std::function<void(const std::string& listingPath)> onPick, PickKind kind,
+                   ::whiteout::models::wem::ProfileId profile);
     void CancelPick();
     bool Picking() const {
         return static_cast<bool>(pick_);
+    }
+
+    /// Arm a MODEL pick (the Workshop's donor) and show the explorer: the next
+    /// model double-clicked goes to @p onPick whole — its archive path and the
+    /// storage it lives in, which a model's siblings are read through — instead
+    /// of opening a document. Replaces any pick armed before it.
+    void BeginModelPick(std::function<void(const tools::ActivatedFile& file)> onPick);
+    bool PickingModel() const {
+        return static_cast<bool>(modelPick_);
     }
 
 private:
@@ -78,17 +98,32 @@ private:
     /// it is open AND settled: a panel mid-open describes the storage it is
     /// leaving, and saving that would hand the next session the wrong game.
     void PollState(f32 dt);
-    /// Every activation passes here: to an armed pick when it is an image, to
-    /// the host's own handler otherwise.
+    /// Every explorer activation passes here: to an armed model pick, or to
+    /// the host's own handler.
     void Route(const tools::ActivatedFile& file);
+    /// A picker activation: to the armed pick when it is the kind asked for.
+    void RoutePick(const tools::ActivatedFile& file);
+    /// Where a product's storage lives, as both panels are told.
+    void ApplyGameKeys(tools::StorageExplorer& panel);
+    void MakePicker();
+    /// Whether the picker shows the game the armed pick is for.
+    bool PickerOnGame() const;
+    /// Reopen the picker on that game when an open one shows another.
+    void FollowPickGame();
 
     renderer::RenderService& service_;
     io::LoadTaskRunner& tasks_;
     StorageSession& session_;
     OnActivate onActivate_;
     std::function<void(const std::string&)> pick_;
+    std::function<void(const tools::ActivatedFile&)> modelPick_;
+    PickKind pickKind_ = PickKind::Texture;
     std::unique_ptr<tools::StorageExplorer> explorer_;
     bool open_ = false;
+    std::unique_ptr<tools::StorageExplorer> picker_;
+    bool pickerOpen_ = false;
+    ProductId pickGame_ = ProductId::Wc3;
+    bool pickHeroes_ = false;
     /// What the ini section last held, and how long until it is rewritten. The
     /// state moves continuously while a splitter or a zoom slider is dragged, so
     /// the write waits for it to settle.

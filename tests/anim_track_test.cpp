@@ -15,6 +15,7 @@
 #include "edit/anim_channels.h"
 #include "edit/anim_edits.h"
 #include "edit/anim_sample.h"
+#include "edit/material_edits.h"
 #include "io/mdx_animation.h"
 #include "imgui_curves.h"
 #include "io/wem/wem_profiles.h"
@@ -35,7 +36,9 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <iterator>
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -169,6 +172,13 @@ mdx::Model Everything() {
     ribbon.node = next("ribbon");
     ribbon.materialId = 0;
     model.ribbonEmitters.push_back(ribbon);
+    mdx::CornEmitter corn;
+    corn.node = next("corn");
+    corn.path = "effects/corn.pkfx";
+    corn.lifeSpan = 1.0f;
+    corn.emissionRate = 1.0f;
+    corn.speed = 1.0f;
+    model.cornEmitters.push_back(corn);
     mdx::EventObject event;
     event.node = next("SNDxEVENT");
     model.eventObjects.push_back(event);
@@ -418,6 +428,44 @@ TEST_CASE("every track row crosses the export and comes back as itself", "[anim]
     }
     std::cout << "C2: " << rows.size() << " rows keyed, " << checked << " checked through the bytes" << std::endl;
     CHECK(checked >= rows.size());
+}
+
+TEST_CASE("every track an emitter's chunk animates is a row of it", "[anim][curves][c2]") {
+    const wem::Document document = Import(Everything());
+    const wem::Model& model = document.models[0];
+    const auto rowsOf = [&](const std::string& name) {
+        std::set<std::pair<wem::Channel, u32>> rows;
+        for (u32 n = 0; n < model.nodes.size(); ++n)
+            if (model.nodes.nodes[n].name == name)
+                for (const edit::TrackRow& row : edit::NodeTracks(document, 0, n))
+                    rows.insert({row.target.channel, row.target.sub});
+        return rows;
+    };
+    using C = wem::Channel;
+    const auto property = [](auto p) { return std::pair{C::EmitterProperty, wem::EmitterPropertySub(static_cast<u32>(p))}; };
+    const std::pair<C, u32> transform[] = {{C::Translation, 0}, {C::Rotation, 0}, {C::Scale, 0}};
+    const auto expect = [&](const std::string& name, std::set<std::pair<C, u32>> tracks) {
+        INFO(name);
+        tracks.insert(std::begin(transform), std::end(transform));
+        CHECK(rowsOf(name) == tracks);
+    };
+    // PREM: KPEE KPEG KPLN KPLT KPEL KPES KPEV.
+    using P1 = wem::Wc3Particle1Property;
+    expect("pe1", {property(P1::EmissionRate), property(P1::Gravity), property(P1::Longitude),
+                   property(P1::Latitude), property(P1::Lifespan), property(P1::Speed), {C::Visibility, 0}});
+    // PRE2: KP2S KP2R KP2L KP2G KP2E KP2W KP2N KP2V.
+    using P2 = wem::Wc3Particle2Property;
+    expect("pe2", {property(P2::Speed), property(P2::Variation), property(P2::Latitude), property(P2::Gravity),
+                   property(P2::EmissionRate), property(P2::Width), property(P2::Length), {C::Visibility, 0}});
+    // RIBB: KRHA KRHB KRAL KRCO KRTX KRVS.
+    using R = wem::Wc3RibbonProperty;
+    expect("ribbon", {property(R::HeightAbove), property(R::HeightBelow), {C::Alpha, 0}, {C::Color, 0},
+                      {C::TextureIndex, 0}, {C::Visibility, 0}});
+    // CORN: KPPL KPPE KPPS KPPC KPPA. Not KPPV, which the game never reads:
+    // the animation-visibility guide says when the effect plays.
+    using PC = wem::Wc3CornProperty;
+    expect("corn", {property(PC::Lifespan), property(PC::EmissionRate), property(PC::Speed), {C::Color, 0},
+                    {C::Alpha, 0}});
 }
 
 TEST_CASE("a row joins its channel by target and never by accident", "[anim][curves][c2]") {
@@ -1378,4 +1426,187 @@ TEST_CASE("the curves of one bone cost this much to draw", "[.][bench][curves]")
               << "  sampling and drawing: median " << percentile(total, 0.5) << " ms, p95 "
               << percentile(total, 0.95) << " ms" << std::endl;
     CHECK(percentile(total, 0.5) > 0.0);
+}
+
+// ---------------------------------------------------------------------------
+// §4.11 — an event object's events: keys with no value
+// ---------------------------------------------------------------------------
+
+namespace {
+
+/// @p node's events in the clip of @p back named @p clip, by name, as a
+/// re-import numbers the nodes afresh.
+std::vector<u32> EventsBack(const wem::Document& back, const std::string& clip, const std::string& node) {
+    return edit::EventTimes(back, ClipNamed(back, clip), NodeNamed(back, node));
+}
+
+} // namespace
+
+TEST_CASE("an event object's events are a row of their own, keyed and moved in time", "[anim][curves][events]") {
+    wem::Document document = Import(Everything());
+    const u32 event = NodeNamed(document, "SNDxEVENT");
+    const u32 bone = NodeNamed(document, "bone");
+    const u32 a = ClipNamed(document, "A");
+    const u32 b = ClipNamed(document, "B");
+
+    // Its row is not a channel's: kept out of the channel table C2 holds.
+    const std::optional<edit::TrackRow> row = edit::EventTrack(document, 0, event);
+    REQUIRE(row.has_value());
+    CHECK(edit::IsEventsTarget(row->target));
+    CHECK(row->channel == edit::kNoChannel);
+    CHECK_FALSE(edit::EventTrack(document, 0, bone).has_value());
+    for (const edit::TrackRow& r : edit::NodeTracks(document, 0, event))
+        CHECK_FALSE(edit::IsEventsTarget(r.target));
+    CHECK(edit::RowOf(document, 0, row->target).has_value());
+    CHECK(edit::FindChannel(document.models[0], row->target) == nullptr);
+
+    // Added, once; the animation stays on its imported timeline.
+    REQUIRE(edit::OnImportedTimeline(document.clips[a]));
+    const edit::AnimEdit added = edit::AddEvent(document, 0, a, event, 250);
+    REQUIRE_FALSE(added.empty());
+    CHECK(edit::OnImportedTimeline(document.clips[a]));
+    CHECK(edit::AddEvent(document, 0, a, event, 250).empty());
+    CHECK(edit::EventTimes(document, a, event) == std::vector<u32>{250});
+    CHECK(document.clips[a].events.back().name == "SNDxEVENT");
+    edit::Undo(document, added, 0);
+    CHECK(edit::EventTimes(document, a, event).empty());
+    edit::Redo(document, added, 0);
+    CHECK(edit::EventTimes(document, a, event) == std::vector<u32>{250});
+
+    // Moved, merged where one lands on another, copied, clamped and scaled.
+    REQUIRE_FALSE(edit::AddEvent(document, 0, a, event, 600).empty());
+    const std::vector<edit::EventRef> both{{event, 250}, {event, 600}};
+    CHECK(edit::ShiftEvents(document, a, both, 100, false) == std::vector<edit::EventRef>{{event, 350}, {event, 700}});
+    CHECK(edit::EventTimes(document, a, event) == std::vector<u32>{350, 700});
+    const std::vector<edit::EventRef> first{{event, 350}};
+    edit::ShiftEvents(document, a, first, 350, false);
+    CHECK(edit::EventTimes(document, a, event) == std::vector<u32>{700});
+    CHECK(document.clips[a].events.size() == 1u);
+    const std::vector<edit::EventRef> last{{event, 700}};
+    edit::ShiftEvents(document, a, last, -500, true);
+    CHECK(edit::EventTimes(document, a, event) == std::vector<u32>{200, 700});
+    CHECK(edit::ShiftEvents(document, a, last, 5000, false) == std::vector<edit::EventRef>{{event, 1000}});
+    const std::vector<edit::EventRef> ends{{event, 200}, {event, 1000}};
+    edit::ScaleEventTimes(document, a, ends, 0, 0.5f);
+    CHECK(edit::EventTimes(document, a, event) == std::vector<u32>{100, 500});
+    const edit::AnimEdit moved = edit::MoveEvents(document, 0, a, std::vector<edit::EventRef>{{event, 500}}, 20);
+    CHECK_FALSE(moved.empty());
+    CHECK(edit::EventTimes(document, a, event) == std::vector<u32>{100, 520});
+
+    // Through the bytes: each clip's events as its own, the KEVT between them.
+    REQUIRE_FALSE(edit::AddEvent(document, 0, b, event, 400).empty());
+    for (const wem::ProfileId profile : {wem::ProfileId::Wc3Classic, wem::ProfileId::Wc3Reforged}) {
+        INFO("written as " << wem::ToString(profile));
+        const wem::Document back = RoundTrip(document, profile);
+        CHECK(EventsBack(back, "A", "SNDxEVENT") == std::vector<u32>{100, 520});
+        CHECK(EventsBack(back, "B", "SNDxEVENT") == std::vector<u32>{400});
+    }
+
+    // Erased, as one entry.
+    const edit::AnimEdit erased = edit::EraseEvents(document, 0, a, std::vector<edit::EventRef>{{event, 100}});
+    CHECK_FALSE(erased.empty());
+    CHECK(edit::EventTimes(document, a, event) == std::vector<u32>{520});
+    edit::Undo(document, erased, 0);
+    CHECK(edit::EventTimes(document, a, event) == std::vector<u32>{100, 520});
+}
+
+TEST_CASE("an event node fires on one clock", "[anim][curves][events]") {
+    const wem::Document imported = Import(Everything());
+    const u32 event = NodeNamed(imported, "SNDxEVENT");
+    const u32 a = ClipNamed(imported, "A");
+    edit::NewClip spec;
+    spec.name = "loop";
+    spec.globalLoop = true;
+    spec.duration = 2.0f;
+
+    SECTION("fired in a global loop, it fires in no animation") {
+        wem::Document document = imported;
+        REQUIRE_FALSE(edit::AddClip(document, 0, spec).empty());
+        const u32 loop = static_cast<u32>(document.clips.size() - 1);
+        CHECK(edit::CanKeyEvents(document, 0, a, event).ok());
+        REQUIRE_FALSE(edit::AddEvent(document, 0, loop, event, 1500).empty());
+        const edit::KeyGate gate = edit::CanKeyEvents(document, 0, a, event);
+        CHECK(gate.refusal == edit::KeyRefusal::OnGlobalLoop);
+        CHECK(gate.loop == loop);
+        CHECK(edit::AddEvent(document, 0, a, event, 100).empty());
+        // And the loop's events cross as the event object's global sequence,
+        // which comes back as a loop with no name of its own.
+        const wem::Document back = RoundTrip(document, wem::ProfileId::Wc3Reforged);
+        const std::vector<u32> loops = edit::ListTimelineClips(back, 0).globalLoops;
+        REQUIRE(loops.size() == 1u);
+        CHECK(edit::EventTimes(back, loops.front(), NodeNamed(back, "SNDxEVENT")) == std::vector<u32>{1500});
+    }
+    SECTION("fired in the animations, it fires in no global loop") {
+        wem::Document document = imported;
+        REQUIRE_FALSE(edit::AddEvent(document, 0, a, event, 100).empty());
+        REQUIRE_FALSE(edit::AddClip(document, 0, spec).empty());
+        const u32 loop = static_cast<u32>(document.clips.size() - 1);
+        CHECK(edit::CanKeyEvents(document, 0, loop, event).refusal == edit::KeyRefusal::OnAnimations);
+        CHECK(edit::AddEvent(document, 0, loop, event, 100).empty());
+    }
+}
+
+// ---------------------------------------------------------------------------
+// CURVE §1.2 — a texture animation added to a layer that has none
+// ---------------------------------------------------------------------------
+
+TEST_CASE("a texture animation added to a layer has rows, and crosses once keyed", "[anim][curves][uv]") {
+    wem::Document document = Import(Everything());
+    const wem::ProfileId profile = wem::ProfileId::Wc3Reforged;
+    const u32 a = ClipNamed(document, "A");
+    // The HD layer: a fresnel term, and no texture animation.
+    u32 slot = wem::kInvalidIndex;
+    for (u32 s = 0; s < document.models[0].materialSlots.size(); ++s)
+        if (const wem::Material* material = wem::Resolve(document.models[0], s, profile))
+            for (const wem::MaterialFeature& feature : material->Common().features)
+                if (feature.kind() == wem::FeatureKind::Fresnel)
+                    slot = s;
+    REQUIRE(slot != wem::kInvalidIndex);
+    const auto uvRows = [&](const wem::Document& d) {
+        std::vector<edit::TrackRow> rows;
+        for (const edit::TrackRow& row : edit::MaterialTracks(d, 0, profile, slot))
+            if (row.target.channel == wem::Channel::UvTranslate || row.target.channel == wem::Channel::UvRotate ||
+                row.target.channel == wem::Channel::UvScale)
+                rows.push_back(row);
+        return rows;
+    };
+    REQUIRE(uvRows(document).empty());
+
+    const edit::MaterialValueEdit added = edit::AddTextureAnimation(document, 0, profile, slot, 0);
+    REQUIRE_FALSE(added.empty());
+    const std::vector<edit::TrackRow> rows = uvRows(document);
+    REQUIRE(rows.size() == 3u);
+    for (const edit::TrackRow& row : rows)
+        CHECK(row.channel == edit::kNoChannel);
+    CHECK(edit::AddTextureAnimation(document, 0, profile, slot, 0).empty());
+    // Unkeyed, it writes nothing, and a re-import has none.
+    CHECK(uvRows(RoundTrip(document, profile)).empty());
+    edit::Undo(document, added, 0);
+    CHECK(uvRows(document).empty());
+    edit::Redo(document, added, 0);
+    REQUIRE(uvRows(document).size() == 3u);
+
+    // Keyed, it is a TXAN the layer names, and comes back as the same rows.
+    const edit::TrackRow translate = uvRows(document).front();
+    REQUIRE(translate.target.channel == wem::Channel::UvTranslate);
+    const std::vector<u8> rest = edit::RestValue(document, 0, translate);
+    const Vector3f offset{0.5f, 0.25f, 0.0f};
+    std::vector<u8> value(sizeof(offset));
+    std::memcpy(value.data(), &offset, sizeof(offset));
+    edit::WriteTrackKey(document, 0, a, translate.target, translate.type, 500, value, rest);
+    const wem::Document back = RoundTrip(document, profile);
+    const std::optional<wem::TrackTarget> target = Rejoin(document, back, translate.target);
+    REQUIRE(target.has_value());
+    const wem::AnimChannel* channel = edit::FindChannel(back.models[0], *target);
+    REQUIRE(channel != nullptr);
+    const wem::SubTrack* track = edit::FindSubTrack(back.clips[ClipNamed(back, "A")], channel->id);
+    REQUIRE(track != nullptr);
+    bool found = false;
+    for (usize k = 0; k < track->times.size(); ++k) {
+        Vector3f v{};
+        std::memcpy(&v, track->values.data() + k * sizeof(Vector3f) * wem::ValuesPerKey(track->interp), sizeof(v));
+        found = found || (std::abs(track->times[k] - 0.5f) < 1e-6f && std::abs(v.x - 0.5f) < 1e-6f &&
+                          std::abs(v.y - 0.25f) < 1e-6f);
+    }
+    CHECK(found);
 }

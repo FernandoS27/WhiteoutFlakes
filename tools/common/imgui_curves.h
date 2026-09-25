@@ -135,12 +135,30 @@ struct CurveRest {
     const char* label = nullptr;
 };
 
+/// An event (CURVE §4.11): a time with no value, so it has no place on the value
+/// axis. Drawn as a diamond on its lane, a strip between the ruler and the
+/// curves, with a faint line down through them.
+struct CurveMark {
+    f32 ms = 0.0f;
+    u32 lane = 0;
+    ImU32 color = IM_COL32_WHITE;
+    bool selected = false;
+    bool dimmed = false;
+};
+
+/// One lane of marks, named at its left end.
+struct CurveLane {
+    const char* label = nullptr;
+};
+
 struct CurveGraphInput {
     std::span<const CurveLine> lines;
     std::span<const CurveDot> dots;
     std::span<const CurveHandle> handles;
     std::span<const CurveBand> bands;
     std::span<const CurveRest> rests;
+    std::span<const CurveMark> marks;
+    std::span<const CurveLane> lanes;
     f32 playheadMs = 0.0f;
     u32 durationMs = 0;
     /// Presses on dots and handles select and move them; off, the graph only
@@ -155,6 +173,7 @@ struct CurveGraphInput {
     f32 rulerHeight = 18.0f;
     f32 minLabelSpacing = 60.0f;
     f32 dotRadius = 4.0f;
+    f32 laneHeight = 18.0f;
 };
 
 /// The view and the gesture in flight, one per graph, owned by the host.
@@ -170,6 +189,7 @@ struct CurveGraphState {
     /// never does is a click, and a click moves nothing.
     bool pressTravelled = false;
     i32 pressDot = -1;
+    i32 pressMark = -1;
     i32 pressHandle = -1;
     i32 pressLine = -1;
     bool pressCtrl = false;
@@ -198,13 +218,23 @@ struct CurveGraphResult {
     bool ctrl = false;
     bool shift = false;
 
+    /// Marks, as dots: a click, a right click, and a press that drags moves
+    /// them (@ref moveMark), in time alone. @ref hoveredMark is under the
+    /// pointer, for its name.
+    i32 clickedMark = -1;
+    i32 rightClickedMark = -1;
+    i32 hoveredMark = -1;
+
     /// A drag across the graph that began on an empty stretch, or with Ctrl.
+    /// It covers lanes @ref marqueeLane0 to @ref marqueeLane1, or none (-1).
     bool marquee = false;
     bool marqueeEnded = false;
     f32 marqueeMs0 = 0.0f;
     f32 marqueeMs1 = 0.0f;
     f32 marqueeValue0 = 0.0f;
     f32 marqueeValue1 = 0.0f;
+    i32 marqueeLane0 = -1;
+    i32 marqueeLane1 = -1;
 
     /// A drag that began on a dot without Ctrl (@ref moveDot): the selection
     /// moves by (@ref moveMs, @ref moveValue), the pointer's travel since the
@@ -214,6 +244,7 @@ struct CurveGraphResult {
     bool moving = false;
     bool moveEnded = false;
     i32 moveDot = -1;
+    i32 moveMark = -1;
     bool copy = false;
     bool invertSnap = false;
     f32 moveMs = 0.0f;
@@ -229,13 +260,15 @@ struct CurveGraphResult {
     bool broken = false;
 
     /// An Add click (CURVE §5.5): at (@ref addMs, @ref addValue) on curve
-    /// @ref addLine, or on rest line @ref addRest. Held and dragged, it goes on
-    /// as a move (@ref moving, @ref moveValue) of what it added.
+    /// @ref addLine, on rest line @ref addRest, or on lane @ref addLane. Held
+    /// and dragged, it goes on as a move (@ref moving, @ref moveValue) of what
+    /// it added.
     bool add = false;
     f32 addMs = 0.0f;
     f32 addValue = 0.0f;
     i32 addLine = -1;
     i32 addRest = -1;
+    i32 addLane = -1;
 
     /// Esc during a drag: everything since the press goes back.
     bool cancelled = false;

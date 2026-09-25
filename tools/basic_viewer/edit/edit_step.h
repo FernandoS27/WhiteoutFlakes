@@ -12,6 +12,7 @@
 // ============================================================================
 
 #include "edit/anim_edits.h"
+#include "edit/anim_transfer.h"
 #include "edit/extent_edits.h"
 #include "edit/geometry_edits.h"
 #include "edit/material_edits.h"
@@ -21,6 +22,7 @@
 #include "edit/rig_edits.h"
 #include "edit/skin_edits.h"
 #include "edit/tpose_edits.h"
+#include "edit/track_set_edits.h"
 #include "edit/uv_edit.h"
 #include "edit/uv_sets.h"
 #include "whiteout/flakes/types.h"
@@ -42,7 +44,8 @@ using EditStep =
                  MaterialRemoveEdit, SectionMaterialEdit, TextureAddEdit, TextureValueEdit,
                  TextureRemoveEdit, AnimEdit, ClipAddEdit, ClipRemoveEdit, ExtentEdit,
                  MeshPropsEdit, MeshMergeEdit, MeshRemoveEdit, SkinEdit, SkinSetupEdit, NewPartEdit, ProfileEdit,
-                 RigEdit, LodExportEdit, MeshGeometryEdit, RebindEdit, UvSetEdit, UvEdit>;
+                 RigEdit, LodExportEdit, MeshGeometryEdit, RebindEdit, UvSetEdit, UvEdit,
+                 AnimTransferEdit, TrackSetEdit>;
 
 /// True for an edit that changed nothing — a drag that ended where it started,
 /// a field re-typed to the value it held. Never journalled.

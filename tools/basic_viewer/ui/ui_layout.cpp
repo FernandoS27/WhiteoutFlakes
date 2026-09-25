@@ -24,6 +24,8 @@ f32 InspectorWidth(const ViewerApp& app) {
     const DocumentState& state = app.Documents().ActiveState();
     // Every editing workspace's panel takes the same frame.
     const bool up = state.mode == ViewerMode::Edit && state.workspace != Workspace::Preview;
+    if (up && state.workspace == Workspace::Workshop)
+        return kWorkshopPanelWidth;
     return up ? kNodePanelWidth : 0.0f;
 }
 

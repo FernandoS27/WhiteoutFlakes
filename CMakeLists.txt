@@ -2049,6 +2049,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     # The first three are device-free, which is where the gates aim.
     tools/basic_viewer/edit/edit_scope.cpp
     tools/basic_viewer/edit/node_edits.cpp
+    tools/basic_viewer/edit/corn_guide.cpp
     tools/basic_viewer/edit/node_commands.cpp
     tools/basic_viewer/edit/wheel_commands.cpp
     tools/basic_viewer/edit/anim_trail.cpp
@@ -2107,6 +2108,10 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     # The Animations workspace (EDIT_MODE_ANIMATIONS_DESIGN.md): a model's
     # clips and the keys in them.
     tools/basic_viewer/edit/anim_edits.cpp
+    tools/basic_viewer/edit/anim_transfer.cpp
+    tools/basic_viewer/edit/track_set_edits.cpp
+    tools/basic_viewer/edit/workshop_donor.cpp
+    tools/basic_viewer/edit/edit_workshop.cpp
     tools/basic_viewer/edit/anim_curves.cpp
     tools/basic_viewer/edit/anim_sample.cpp
     tools/basic_viewer/edit/anim_channels.cpp
@@ -2180,6 +2185,8 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/basic_viewer/ui/pose_strip.cpp
     tools/basic_viewer/ui/transform_bar.cpp
     tools/basic_viewer/ui/profile_panel.cpp
+    tools/basic_viewer/ui/workshop_panel.cpp
+    tools/basic_viewer/ui/track_set_editor.cpp
     # The UV workspace: its 3D view, its window, its panel and its wheel.
     tools/basic_viewer/ui/uv_overlay.cpp
     tools/basic_viewer/ui/uv_window.cpp

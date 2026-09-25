@@ -33,6 +33,7 @@ enum class TextureChannel : std::uint8_t;
 
 namespace whiteout::flakes {
 
+class CurveEditor;
 class MaterialPreviewPool;
 struct UiContext;
 
@@ -48,7 +49,7 @@ class MaterialPanel {
 public:
     enum class Tab : u8 { Materials, Textures };
 
-    explicit MaterialPanel(UiContext& ctx);
+    MaterialPanel(UiContext& ctx, CurveEditor& curveEditor);
     ~MaterialPanel();
 
     /// One frame. Draws nothing outside the Materials workspace.
@@ -173,6 +174,8 @@ private:
     edit::EditSession* Session() const;
 
     UiContext& ctx_;
+    /// Where a layer's texture animation is keyed: the tool window, in Animations.
+    CurveEditor& curveEditor_;
     Tab tab_ = Tab::Materials;
     i32 shotTab_ = -1;
     bool shotScrollToLayer_ = false;

@@ -3,6 +3,8 @@
 #include "app/viewer_tuning.h"
 #include "io/file_content_provider.h"
 #include "io/storage/storage_paths.h"
+#include "io/wem/wem_profiles.h"
+#include "localization.h"
 #include "renderer/render_service.h"
 #include "renderer/scene_manager.h"
 #include "session/storage_session.h"
@@ -30,27 +32,7 @@ void StorageExplorerHost::SetOpen(bool on) {
         // A double-clicked model opens as a new tab through the explorer's own
         // provider: the viewer wants the path, not the bytes.
         explorer_->SetOnActivate([this](const tools::ActivatedFile& file) { Route(file); });
-        // A product's install path and (for World of Warcraft, the difference
-        // between a browse and an empty grid) its listfile, answered per product
-        // on demand. The live provider is authoritative for the game it serves —
-        // Settings ▸ IO edits and the session-only keys adopted beside a loose
-        // model both land there — while the ini is the only record of the games
-        // it is not on, which the panel's own combo can still browse.
-        explorer_->SetGameKeys([this](ProductId game) {
-            auto& provider = session_.Provider();
-            tools::GameStorageKeys keys;
-            if (provider.Game() == game) {
-                keys.installPath = provider.InstallPath();
-                keys.listfilePath = provider.ListfilePath();
-                keys.tactKeyPath = provider.TactKeyPath();
-            } else {
-                const IoPathOverrides o = LoadIoPathOverrides(game);
-                keys.installPath = o.installPath;
-                keys.listfilePath = o.listfilePath;
-                keys.tactKeyPath = o.tactKeyPath;
-            }
-            return keys;
-        });
+        ApplyGameKeys(*explorer_);
         // Before Sync, which prefers the restored game over the settings
         // profile: where the panel points is the user's own setting.
         explorer_->RestoreState(LoadStorageExplorerState());
@@ -59,34 +41,133 @@ void StorageExplorerHost::SetOpen(bool on) {
     explorer_->Sync(session_.SettingsProfile());
 }
 
-void StorageExplorerHost::Shutdown() {
-    pick_ = nullptr;
-    explorer_.reset();
+// A product's install path and (for World of Warcraft, the difference between
+// a browse and an empty grid) its listfile, answered per product on demand. The
+// live provider is authoritative for the game it serves — Settings ▸ IO edits
+// and the session-only keys adopted beside a loose model both land there —
+// while the ini is the only record of the games it is not on, which the
+// explorer's own combo can still browse.
+void StorageExplorerHost::ApplyGameKeys(tools::StorageExplorer& panel) {
+    panel.SetGameKeys([this](ProductId game) {
+        auto& provider = session_.Provider();
+        tools::GameStorageKeys keys;
+        if (provider.Game() == game) {
+            keys.installPath = provider.InstallPath();
+            keys.listfilePath = provider.ListfilePath();
+            keys.tactKeyPath = provider.TactKeyPath();
+        } else {
+            const IoPathOverrides o = LoadIoPathOverrides(game);
+            keys.installPath = o.installPath;
+            keys.listfilePath = o.listfilePath;
+            keys.tactKeyPath = o.tactKeyPath;
+        }
+        return keys;
+    });
 }
 
-void StorageExplorerHost::BeginPick(std::function<void(const std::string& listingPath)> onPick) {
+void StorageExplorerHost::Shutdown() {
+    pick_ = nullptr;
+    modelPick_ = nullptr;
+    explorer_.reset();
+    picker_.reset();
+}
+
+void StorageExplorerHost::MakePicker() {
+    picker_ = std::make_unique<tools::StorageExplorer>(service_);
+    picker_->SetTaskRunner(&tasks_);
+    picker_->SetOnActivate([this](const tools::ActivatedFile& file) { RoutePick(file); });
+    ApplyGameKeys(*picker_);
+    picker_->SetGameLocked(true);
+    picker_->SetTypesLocked(true);
+    // Walked once for both kinds, so a texture pick after an effect pick
+    // re-filters rather than reopens.
+    picker_->SetOpenTypes(io::BrowseType::Textures | io::BrowseType::Effects);
+    // The tree: a pick is a search for one file, and its preview is big enough
+    // to tell two textures apart.
+    picker_->SetView(tools::ExplorerView::Tree);
+}
+
+void StorageExplorerHost::BeginPick(std::function<void(const std::string& listingPath)> onPick,
+                                    PickKind kind, models::wem::ProfileId profile) {
     pick_ = std::move(onPick);
+    pickKind_ = kind;
+    pickGame_ = io::ProductForWemProfile(profile);
+    pickHeroes_ = profile == models::wem::ProfileId::Heroes;
+    if (!picker_)
+        MakePicker();
+    picker_->SetWindowTitle(std::string(i18n::tr(kind == PickKind::Effect ? "storage.picker.effect"
+                                                                          : "storage.picker.texture")) +
+                            "###StoragePicker");
+    picker_->SetActivateLabel(i18n::tr("storage.picker.use"));
+    pickerOpen_ = true;
+    if (!picker_->Opening() && !picker_->IsOpen())
+        picker_->OpenGame(pickGame_, pickHeroes_);
+    else if (PickerOnGame())
+        picker_->Sync(pickGame_); // a listfile set since the last pick still lands
+    else
+        FollowPickGame();
+}
+
+bool StorageExplorerHost::PickerOnGame() const {
+    return picker_->IsOpen() && picker_->Game() == pickGame_ && picker_->IsHeroes() == pickHeroes_;
+}
+
+void StorageExplorerHost::FollowPickGame() {
+    // An open in flight comes back here from NewFrame once it lands.
+    if (picker_->Opening() || !picker_->IsOpen() || PickerOnGame())
+        return;
+    if (picker_->OpenGame(pickGame_, pickHeroes_))
+        return;
+    // Not installed. A fresh panel says so, where this one would go on offering
+    // the last game's files.
+    MakePicker();
+    picker_->OpenGame(pickGame_, pickHeroes_);
+}
+
+void StorageExplorerHost::BeginModelPick(std::function<void(const tools::ActivatedFile& file)> onPick) {
+    modelPick_ = std::move(onPick);
     SetOpen(true);
 }
 
 void StorageExplorerHost::CancelPick() {
     pick_ = nullptr;
+    modelPick_ = nullptr;
+    pickerOpen_ = false;
 }
 
 void StorageExplorerHost::Route(const tools::ActivatedFile& file) {
-    if (pick_ && file.isTexture) {
-        // Stored as the game names it: the CASC-native form carries the mod
-        // chain, which resolves in this viewer and nowhere else (§5.5).
-        auto pick = std::move(pick_);
-        pick_ = nullptr;
-        pick(io::ToListingPath(file.path));
+    if (modelPick_ && !file.isEffect && !file.isTexture) {
+        auto pick = std::move(modelPick_);
+        modelPick_ = nullptr;
+        pick(file);
         return;
     }
     if (onActivate_)
         onActivate_(file);
 }
 
+void StorageExplorerHost::RoutePick(const tools::ActivatedFile& file) {
+    const bool wanted = pickKind_ == PickKind::Effect ? file.kind == tools::StorageFileKind::Pkb : file.isTexture;
+    if (!pick_ || !wanted)
+        return;
+    // Stored as the game names it: the CASC-native form carries the mod
+    // chain, which resolves in this viewer and nowhere else (§5.5).
+    auto pick = std::move(pick_);
+    pick_ = nullptr;
+    pickerOpen_ = false;
+    pick(io::ToListingPath(file.path));
+}
+
 void StorageExplorerHost::NewFrame(f32 dt) {
+    if (pickerOpen_ && picker_) {
+        // Every frame, because the mask only takes once an open has walked the
+        // storage; a no-op after that.
+        FollowPickGame();
+        if (picker_->IsOpen() && !picker_->Opening())
+            picker_->SetBrowseTypes(pickKind_ == PickKind::Effect ? io::BrowseType::Effects
+                                                                  : io::BrowseType::Textures);
+        picker_->NewFrame(dt);
+    }
     if (!open_ || !explorer_)
         return;
     explorer_->NewFrame(dt);
@@ -96,16 +177,26 @@ void StorageExplorerHost::NewFrame(f32 dt) {
 void StorageExplorerHost::BuildWindow() {
     if (open_ && explorer_)
         explorer_->BuildWindow(&open_);
-    // Closing the explorer is one of the ways a pick is cancelled.
+    // Closing a panel is one of the ways its pick is cancelled.
     if (!open_)
+        modelPick_ = nullptr;
+    if (pickerOpen_ && picker_)
+        picker_->BuildWindow(&pickerOpen_);
+    if (!pickerOpen_)
         pick_ = nullptr;
 }
 
 bool StorageExplorerHost::RenderThumbnails(f32 dt) {
-    if (!open_ || !explorer_)
-        return false;
-    explorer_->RenderThumbnails(dt);
-    return true;
+    bool rendered = false;
+    if (pickerOpen_ && picker_) {
+        picker_->RenderThumbnails(dt);
+        rendered = true;
+    }
+    if (open_ && explorer_) {
+        explorer_->RenderThumbnails(dt);
+        rendered = true;
+    }
+    return rendered;
 }
 
 void StorageExplorerHost::PollState(f32 dt) {

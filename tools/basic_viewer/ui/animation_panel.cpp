@@ -193,7 +193,94 @@ void AnimationPanel::BuildNode(edit::EditSession& session, u32 node) {
         note();
         ImGui::PopStyleColor();
     }
+    if (const std::optional<edit::TrackRow> events = edit::EventTrack(document, model, node)) {
+        ImGui::SeparatorText(T(events->sectionKey));
+        BuildEvents(session, *events);
+    }
     ImGui::PopStyleColor();
+}
+
+void AnimationPanel::BuildEvents(edit::EditSession& session, const edit::TrackRow& row) {
+    wem::Document& document = session.Document();
+    const u32 model = session.ModelIndex();
+    const edit::TimelineState& timeline = session.Timeline();
+    const u32 node = row.target.node;
+    const bool clipOk = edit::IsModelClip(document, model, timeline.clip);
+    ImGui::PushID("events");
+
+    // The name, with where it fires on hover.
+    std::string firesIn;
+    for (u32 c = 0; c < document.clips.size(); ++c) {
+        const usize times = document.clips[c].model == model ? edit::EventTimes(document, c, node).size() : 0;
+        if (times > 0)
+            firesIn += (firesIn.empty() ? "" : ", ") + document.clips[c].name + " (" + std::to_string(times) + ")";
+    }
+    const f32 width = ImGui::GetContentRegionAvail().x;
+    const f32 button = ImGui::GetFrameHeight();
+    const f32 spacing = ImGui::GetStyle().ItemSpacing.x;
+    const f32 x0 = ImGui::GetCursorPosX();
+    ImGui::AlignTextToFramePadding();
+    const std::string name = track_ui::TrackName(row);
+    if (firesIn.empty())
+        ImGui::TextDisabled("%s", name.c_str());
+    else
+        ImGui::TextUnformatted(name.c_str());
+    if (ImGui::IsItemHovered()) {
+        char line[512];
+        std::snprintf(line, sizeof(line), T("animpanel.events.tip"), firesIn.c_str());
+        ImGui::SetTooltip("%s", firesIn.empty() ? T("animpanel.events.none") : line);
+    }
+
+    // ◆ n, or the loop chip, as a track's (§2.2).
+    ImGui::SameLine(x0 + width * 0.42f);
+    const edit::KeyGate gate = edit::CanKeyEvents(document, model, timeline.clip, node);
+    std::vector<u32> times = clipOk ? edit::EventTimes(document, timeline.clip, node) : std::vector<u32>{};
+    if (gate.refusal == edit::KeyRefusal::OnGlobalLoop && gate.loop < document.clips.size()) {
+        char label[160];
+        std::snprintf(label, sizeof(label), T("animpanel.on_loop"), document.clips[gate.loop].name.c_str());
+        if (ImGui::SmallButton(label))
+            ctx_.app.Edit().SetTimelineClip(gate.loop);
+    } else if (!times.empty()) {
+        KeyCount(times.size());
+    } else {
+        ImGui::Dummy(ImVec2(1.0f, ImGui::GetFrameHeight()));
+    }
+
+    // An event at the playhead added, or the one there taken away; ⤴.
+    ImGui::SameLine(x0 + width - button * 2.0f - spacing);
+    const edit::EventRef here{node, timeline.ms};
+    const bool at = clipOk && edit::HasEvent(document, timeline.clip, here);
+    const bool playing = ctx_.app.Edit().TimelinePlaying();
+    const std::string refusal = playing ? std::string() : track_ui::KeyRefusal(session, row);
+    const bool locked = playing || !refusal.empty();
+    if (track_ui::IconButton("##event", at ? ui::Icon::Delete : ui::Icon::AddKey, !locked))
+        session.Commit(at ? edit::EraseEvents(document, model, timeline.clip, std::span<const edit::EventRef>(&here, 1))
+                          : edit::AddEvent(document, model, timeline.clip, node, timeline.ms));
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+        ImGui::SetTooltip("%s", locked ? refusal.c_str() : T(at ? "animpanel.event_remove.tip" : "animpanel.event_add.tip"));
+    ImGui::SameLine(0.0f, spacing);
+    if (track_ui::IconButton("##curves", ui::Icon::Curve))
+        curveEditor_.OpenTrack(row);
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+        ImGui::SetTooltip("%s", T("animpanel.open_curve.tip"));
+
+    // Its times in this animation, each putting the playhead there.
+    ImGui::Indent();
+    for (usize i = 0; i < times.size(); ++i) {
+        char label[32];
+        std::snprintf(label, sizeof(label), "%.3f", static_cast<double>(times[i]) / 1000.0);
+        if (i > 0) {
+            ImGui::SameLine();
+            if (ImGui::GetContentRegionAvail().x < ImGui::CalcTextSize(label).x + ImGui::GetStyle().FramePadding.x * 2.0f)
+                ImGui::NewLine();
+        }
+        ImGui::PushID(static_cast<int>(i));
+        if (ImGui::SmallButton(label))
+            ctx_.app.Edit().SeekTimeline(times[i]);
+        ImGui::PopID();
+    }
+    ImGui::Unindent();
+    ImGui::PopID();
 }
 
 void AnimationPanel::BuildKeys(edit::EditSession& session, const edit::TrackRow& row) {

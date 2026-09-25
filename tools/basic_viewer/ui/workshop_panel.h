@@ -1,0 +1,57 @@
+#pragma once
+
+// ============================================================================
+// The Workshop workspace's right-edge panel: the tool, and under it that
+// tool's own panel. Anim Transfer: the donor model, what comes over and how,
+// and below them the equivalence tree — our node hierarchy with the donor node
+// that drives each one, which the user changes row by row; the viewport
+// previews the highlighted animation. Track Sets: `TrackSetEditor`.
+// ============================================================================
+
+#include "ui/track_set_editor.h"
+#include "whiteout/flakes/types.h"
+
+namespace whiteout::flakes {
+
+struct UiContext;
+class ViewerApp;
+
+namespace edit {
+class EditSession;
+}
+
+class WorkshopPanel {
+public:
+    explicit WorkshopPanel(UiContext& ctx);
+
+    void Build();
+
+    /// The file dialog, then the donor read: the panel's button and the
+    /// ribbon's run the same thing.
+    static void PickDonor(ViewerApp& app);
+    /// The Storage Explorer, armed so the next model double-clicked in it is
+    /// the donor rather than a new tab.
+    static void PickDonorFromStorage(ViewerApp& app);
+
+private:
+    void BuildDonor(edit::EditSession& session);
+    void BuildClips(edit::EditSession& session);
+    void BuildOptions(edit::EditSession& session);
+    void BuildEquivalence(edit::EditSession& session);
+    void BuildRow(edit::EditSession& session, u32 node);
+    void BuildFlatRow(edit::EditSession& session, u32 node);
+    void BuildDonorCell(edit::EditSession& session, u32 node);
+    void BuildDonorPicker(edit::EditSession& session);
+
+    UiContext& ctx_;
+    /// Our rows narrowed by name, ours or the donor's; empty shows the tree.
+    char filter_[64] = {};
+    char pickFilter_[64] = {};
+    /// Every node, not only the bones and helpers a transfer drives.
+    bool allNodes_ = false;
+    /// The row whose donor the picker is choosing.
+    u32 pickFor_ = ~0u;
+    TrackSetEditor trackSets_;
+};
+
+} // namespace whiteout::flakes

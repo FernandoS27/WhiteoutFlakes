@@ -233,6 +233,7 @@ wem::Clip FieldsOf(const wem::Clip& clip) {
     fields.events = clip.events;
     fields.native = clip.native;
     fields.bounds = clip.bounds;
+    fields.trackSets = clip.trackSets;
     return fields;
 }
 
@@ -1311,13 +1312,14 @@ AnimEdit SetKeys(wem::Document& document, u32 model, u32 clip, std::span<const u
     return DiffClips(document, model, capture);
 }
 
-KeyDrag BeginKeyDrag(wem::Document& document, u32 model, u32 clip) {
+KeyDrag BeginKeyDrag(wem::Document& document, u32 model, u32 clip, bool detach) {
     KeyDrag drag;
     if (!IsModelClip(document, model, clip))
         return drag;
     drag.clip = clip;
     drag.before = CaptureClips(document, model, {clip});
-    Detach(document, model, clip);
+    if (detach)
+        Detach(document, model, clip);
     drag.base = document.clips[clip];
     return drag;
 }
@@ -2283,6 +2285,147 @@ AnimEdit EndTrailDrag(wem::Document& document, u32 model, const KeyDrag& drag,
         return {};
     }
     return DiffClips(document, model, drag.before);
+}
+
+// ---- Events (CURVE §4.11) ---------------------------------------------------------------
+
+namespace {
+
+bool Names(std::span<const EventRef> events, const wem::ClipEvent& event) {
+    return std::find(events.begin(), events.end(), EventRef{event.node, Milliseconds(event.time)}) != events.end();
+}
+
+/// Each of @p events taken to `to(ms)` — or a copy of it, with @p copy — and
+/// every two left on one time of one node under one name merged.
+template <class To>
+std::vector<EventRef> RetimeEvents(wem::Document& document, u32 clip, std::span<const EventRef> events, bool copy,
+                                   const To& to) {
+    std::vector<EventRef> landed;
+    if (clip >= document.clips.size() || events.empty())
+        return landed;
+    std::vector<wem::ClipEvent>& list = document.clips[clip].events;
+    std::vector<wem::ClipEvent> copies;
+    for (wem::ClipEvent& event : list) {
+        if (!Names(events, event))
+            continue;
+        const u32 ms = to(Milliseconds(event.time));
+        wem::ClipEvent& moved = copy ? copies.emplace_back(event) : event;
+        moved.time = static_cast<f32>(ms) / 1000.0f;
+    }
+    list.insert(list.end(), copies.begin(), copies.end());
+    for (usize i = 0; i < list.size(); ++i)
+        for (usize j = list.size(); j-- > i + 1;)
+            if (list[j].node == list[i].node && list[j].name == list[i].name &&
+                Milliseconds(list[j].time) == Milliseconds(list[i].time))
+                list.erase(list.begin() + static_cast<std::ptrdiff_t>(j));
+    for (const EventRef& event : events) {
+        const EventRef at{event.node, to(event.ms)};
+        if (std::find(landed.begin(), landed.end(), at) == landed.end())
+            landed.push_back(at);
+    }
+    return landed;
+}
+
+} // namespace
+
+std::vector<u32> EventTimes(const wem::Document& document, u32 clip, u32 node) {
+    std::vector<u32> times;
+    if (clip >= document.clips.size())
+        return times;
+    for (const wem::ClipEvent& event : document.clips[clip].events)
+        if (event.node == node)
+            times.push_back(Milliseconds(event.time));
+    std::sort(times.begin(), times.end());
+    times.erase(std::unique(times.begin(), times.end()), times.end());
+    return times;
+}
+
+bool HasEvent(const wem::Document& document, u32 clip, const EventRef& event) {
+    if (clip >= document.clips.size())
+        return false;
+    const std::vector<wem::ClipEvent>& list = document.clips[clip].events;
+    return std::any_of(list.begin(), list.end(), [&](const wem::ClipEvent& e) {
+        return e.node == event.node && Milliseconds(e.time) == event.ms;
+    });
+}
+
+KeyGate CanKeyEvents(const wem::Document& document, u32 model, u32 clip, u32 node) {
+    KeyGate gate;
+    if (!IsModelClip(document, model, clip)) {
+        gate.refusal = KeyRefusal::NoAnimation;
+        return gate;
+    }
+    const bool clipLoop = IsGlobalLoop(document.clips[clip]);
+    for (u32 c = 0; c < document.clips.size(); ++c) {
+        const wem::Clip& other = document.clips[c];
+        if (c == clip || other.model != model ||
+            std::none_of(other.events.begin(), other.events.end(),
+                         [&](const wem::ClipEvent& event) { return event.node == node; }))
+            continue;
+        if (IsGlobalLoop(other)) {
+            gate.refusal = KeyRefusal::OnGlobalLoop;
+            gate.loop = c;
+            return gate;
+        }
+        if (clipLoop)
+            gate.refusal = KeyRefusal::OnAnimations;
+    }
+    return gate;
+}
+
+AnimEdit AddEvent(wem::Document& document, u32 model, u32 clip, u32 node, u32 ms) {
+    if (!CanKeyEvents(document, model, clip, node).ok() || node >= document.models[model].nodes.size())
+        return {};
+    ms = std::min(ms, ClipMs(document.clips[clip]));
+    if (HasEvent(document, clip, {node, ms}))
+        return {};
+    const AnimCapture capture = CaptureClips(document, model, {clip});
+    document.clips[clip].events.push_back(
+        wem::ClipEvent{static_cast<f32>(ms) / 1000.0f, node, document.models[model].nodes.nodes[node].name, 0});
+    return DiffClips(document, model, capture);
+}
+
+std::vector<EventRef> ShiftEvents(wem::Document& document, u32 clip, std::span<const EventRef> events,
+                                  i32 offsetMs, bool copy) {
+    if (clip >= document.clips.size())
+        return {};
+    const i64 end = ClipMs(document.clips[clip]);
+    return RetimeEvents(document, clip, events, copy, [&](u32 ms) {
+        return static_cast<u32>(std::clamp<i64>(static_cast<i64>(ms) + offsetMs, 0, end));
+    });
+}
+
+std::vector<EventRef> ScaleEventTimes(wem::Document& document, u32 clip, std::span<const EventRef> events,
+                                      i32 pivotMs, f32 factor) {
+    if (clip >= document.clips.size())
+        return {};
+    const i64 end = ClipMs(document.clips[clip]);
+    return RetimeEvents(document, clip, events, false, [&](u32 ms) {
+        const f64 scaled = static_cast<f64>(pivotMs) + (static_cast<f64>(ms) - pivotMs) * factor;
+        return static_cast<u32>(std::clamp<i64>(std::llround(scaled), 0, end));
+    });
+}
+
+void RemoveEvents(wem::Document& document, u32 clip, std::span<const EventRef> events) {
+    if (clip < document.clips.size())
+        std::erase_if(document.clips[clip].events, [&](const wem::ClipEvent& event) { return Names(events, event); });
+}
+
+AnimEdit MoveEvents(wem::Document& document, u32 model, u32 clip, std::span<const EventRef> events,
+                    i32 offsetMs) {
+    if (!IsModelClip(document, model, clip) || events.empty() || offsetMs == 0)
+        return {};
+    const AnimCapture capture = CaptureClips(document, model, {clip});
+    ShiftEvents(document, clip, events, offsetMs, false);
+    return DiffClips(document, model, capture);
+}
+
+AnimEdit EraseEvents(wem::Document& document, u32 model, u32 clip, std::span<const EventRef> events) {
+    if (!IsModelClip(document, model, clip) || events.empty())
+        return {};
+    const AnimCapture capture = CaptureClips(document, model, {clip});
+    RemoveEvents(document, clip, events);
+    return DiffClips(document, model, capture);
 }
 
 } // namespace whiteout::flakes::edit

@@ -16,4 +16,7 @@ std::optional<std::filesystem::path> PickModelToOpen();
 /// An image for a texture entry, opening in @p folder (the model's own).
 std::optional<std::filesystem::path> PickTextureFile(const std::filesystem::path& folder);
 
+/// A PopcornFX effect (`.pkb`) for a PopcornFX emitter, opening in @p folder.
+std::optional<std::filesystem::path> PickEffectFile(const std::filesystem::path& folder);
+
 } // namespace whiteout::flakes

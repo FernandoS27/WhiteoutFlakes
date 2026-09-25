@@ -34,6 +34,7 @@
 #include "edit/node_edits.h"
 #include "whiteout/flakes/types.h"
 
+#include <filesystem>
 #include <string>
 #include <vector>
 
@@ -142,6 +143,22 @@ private:
     u32 gestureNode_ = edit::wem::kInvalidNode;
     std::vector<edit::NodeRestState> gestureRest_;
     edit::NodeProps gestureProps_;
+
+    // ---- A PopcornFX effect being browsed for (node_payload_forms.cpp) ----
+    /// The Browse buttons: a `.pkb` from disk, relative to the model's folder,
+    /// or from the Storage Explorer, which answers a frame or more later. Either
+    /// lands in `pickedEffect_` for @p node, which its form then commits.
+    void PickEffectFromDisk(u32 node);
+    /// The model's folder on disk, or empty for one opened from storage.
+    std::filesystem::path DiskFolder() const;
+    void PickEffectFromStorage(u32 node);
+    u32 effectNode_ = edit::wem::kInvalidNode;
+    bool effectArrived_ = false;
+    std::string pickedEffect_;
+    /// Why the last pick came to nothing, or what the explorer is waiting for.
+    const char* effectNotice_ = nullptr;
+    /// The Visibility guide's free-text exception being typed.
+    std::string guideName_;
 };
 
 } // namespace whiteout::flakes

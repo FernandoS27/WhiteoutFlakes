@@ -14,8 +14,10 @@
 #include "edit/profile_edits.h"
 #include "edit/skin_bone_tree.h"
 #include "edit/tpose_edits.h"
+#include "edit/track_set_edits.h"
 #include "imgui_ribbon.h"
 #include "imgui_viewcube.h"
+#include "io/file_content_provider.h"
 #include "io/wem/wem_profiles.h"
 #include "localization.h"
 #include "log_console.h"
@@ -31,6 +33,7 @@
 #include "ui/tab_bar.h"
 #include "ui/ui_layout.h"
 #include "ui/ui_metrics.h"
+#include "whiteout/flakes/util/path_utf8.h"
 
 #include <imgui.h>
 #include <imgui_internal.h> // SetKeyOwner: the arrows are ImGui's nav keys
@@ -39,6 +42,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
@@ -75,11 +79,11 @@ ViewerUI::ViewerUI(ViewerApp& app)
       skinWheel_(ctx_, skinOverlay_),
       meshWheel_(ctx_, elementOverlay_, meshOverlay_, meshPanel_),
       createKey_(ctx_, nodeOverlay_),
-      materialPanel_(ctx_),
+      materialPanel_(ctx_, curveEditor_),
       animationPanel_(ctx_, keyProperties_, curveEditor_),
       animationTimeline_(ctx_, animationManager_, keyProperties_),
       meshPanel_(ctx_, meshOverlay_, elementOverlay_, curveEditor_), skinPanel_(ctx_, skinOverlay_),
-      poseStrip_(ctx_, skinOverlay_), transformBar_(ctx_, elementOverlay_), profilePanel_(ctx_),
+      poseStrip_(ctx_, skinOverlay_), transformBar_(ctx_, elementOverlay_), profilePanel_(ctx_), workshopPanel_(ctx_),
       ribbon_(ctx_, menuBar_, animationWindow_, openDialog_, exportDialogs_, exportWindow_, settings_,
               nodeOverlay_, nodeList_, materialPanel_, animationManager_, curveEditor_, meshPanel_,
               meshOverlay_, elementOverlay_, skinOverlay_, profilePanel_, uvRibbon_) {
@@ -106,6 +110,7 @@ void ViewerUI::BuildFrame() {
     poseStrip_.Build();
     transformBar_.Build();
     profilePanel_.Build();
+    workshopPanel_.Build();
     animationPanel_.Build();
     animationTimeline_.Build();
     viewportMenu_.Build();
@@ -1484,17 +1489,19 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
                            panel == "edit-materials-layer-sd-on-hd";
     if (panel == "edit-materials" || panel == "edit-materials-hd" ||
         panel == "edit-materials-delete" || panel == "edit-materials-textures" ||
-        panel == "edit-materials-options" || layerShot) {
+        panel == "edit-materials-options" || panel == "edit-materials-storage-pick" || layerShot) {
         if (!app.Edit().Enter())
             return false;
         app.Edit().SetWorkspace(Workspace::Materials);
-        const bool textures = panel == "edit-materials-textures";
+        const bool textures = panel == "edit-materials-textures" || panel == "edit-materials-storage-pick";
         materialPanel_.SelectTabForShot(textures ? 1 : 0);
         if (textures) {
             edit::EditSession* session = app.Edit().Session();
             if (!session || session->Document().textures.empty())
                 return false;
             session->MaterialPicks().texture = 0;
+            if (panel == "edit-materials-storage-pick")
+                materialPanel_.NewTextureFromStorage();
             return true;
         }
         edit::EditSession* session = app.Edit().Session();
@@ -1567,6 +1574,8 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
         return OpenProfilesForShot(panel);
     if (panel.rfind("edit-uv", 0) == 0)
         return OpenUvForShot(panel);
+    if (panel.rfind("edit-workshop", 0) == 0)
+        return OpenWorkshopForShot(panel);
     // The Animations workspace (EDIT_MODE_ANIMATIONS_DESIGN.md §14, A7): the
     // model in its Stand at 40 % and at 0 — two POSES, not two labels, because a
     // correct picture of a frozen model passes every other check — Manage
@@ -1933,6 +1942,114 @@ bool ViewerUI::EditUvAfterSettleForShot(std::string_view panel) {
         return app.Edit().Apply();
     }
     return false;
+}
+
+// The Workshop workspace. `edit-workshop` is the workspace as it opens, with no
+// donor; `-self` takes the open model's own file as the donor, so every node
+// matches by name and the preview is its own Stand; `-donor` takes the file
+// `WDX_WORKSHOP_DONOR` names, as the picker would; `-transfer` is that with
+// every animation brought over. `-storage-pick` arms the Storage Explorer's
+// model pick; `-storage` reads the archive path `WDX_WORKSHOP_STORAGE_DONOR`
+// names out of the scene's storage, as a double-click there would, and
+// `-storage-transfer` brings every animation of it over.
+// `-tracksets` is the Track Sets tool with a LowerBody set made of the legs,
+// played by Walk (or the first animation) one above its default.
+bool ViewerUI::OpenWorkshopForShot(std::string_view panel) {
+    ViewerApp& app = ctx_.app;
+    if (!app.Edit().Enter())
+        return false;
+    app.Edit().SetWorkspace(Workspace::Workshop);
+    if (panel == "edit-workshop")
+        return true;
+    if (panel == "edit-workshop-tracksets") {
+        edit::EditSession* session = app.Edit().Session();
+        if (!session)
+            return false;
+        app.Edit().Workshop().tool = WorkshopState::Tool::TrackSets;
+        wem::Document& document = session->Document();
+        const u32 model = session->ModelIndex();
+        const edit::TrackSetState before = edit::CaptureTrackSets(document, model);
+        const u32 set = edit::AddTrackSet(document, model, "LowerBody");
+        std::vector<wem::AnimChannel> appended;
+        u32 first = wem::kInvalidNode;
+        const wem::NodeTree& tree = document.models[model].nodes;
+        for (u32 n = 0; n < tree.size(); ++n) {
+            std::string name = tree.nodes[n].name;
+            for (char& c : name)
+                c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+            if (tree.nodes[n].removed || (name.find("leg") == std::string::npos &&
+                                          name.find("foot") == std::string::npos &&
+                                          name.find("thigh") == std::string::npos))
+                continue;
+            first = std::min(first, n);
+            std::vector<edit::TrackRow> rows = edit::NodeTracks(document, model, n);
+            std::erase_if(rows, [](const edit::TrackRow& row) { return row.channel == edit::kNoChannel; });
+            for (wem::AnimChannel& made : edit::SetTrackSetRows(document, model, set, rows, true))
+                appended.push_back(std::move(made));
+        }
+        u32 walk = wem::kInvalidIndex;
+        for (u32 c = 0; c < document.clips.size(); ++c) {
+            if (document.clips[c].model != model)
+                continue;
+            const bool named = document.clips[c].name.rfind("Walk", 0) == 0;
+            if (walk == wem::kInvalidIndex || named)
+                walk = c;
+            if (named)
+                break;
+        }
+        if (walk != wem::kInvalidIndex)
+            edit::SetClipTrackSet(document, model, walk, set, true, edit::ClipDefaultPriority(document, walk) + 1);
+        session->Commit(edit::EditStep{edit::FinishTrackSets(document, model, before, std::move(appended))});
+        if (first != wem::kInvalidNode)
+            session->Selection().Set(first);
+        return true;
+    }
+    if (panel == "edit-workshop-storage-pick") {
+        WorkshopPanel::PickDonorFromStorage(app);
+        return true;
+    }
+    if (panel == "edit-workshop-storage" || panel == "edit-workshop-storage-transfer") {
+        // What a double-click in the explorer hands over, through the scene's
+        // own storage: the provider is borrowed, not owned.
+        const char* named = std::getenv("WDX_WORKSHOP_STORAGE_DONOR");
+        io::IContentProvider* provider = app.Service().Scene().ActiveContentProvider();
+        if (!named || !*named || !provider)
+            return false;
+        // `WDX_WORKSHOP_STORAGE_GAME` (sc2, d3): another game's storage, open
+        // beside the scene's as the explorer opens it.
+        const std::string game = std::getenv("WDX_WORKSHOP_STORAGE_GAME") ? std::getenv("WDX_WORKSHOP_STORAGE_GAME") : "";
+        std::shared_ptr<io::IContentProvider> from(std::shared_ptr<void>{}, provider);
+        if (game == "sc2" || game == "d3") {
+            auto own = std::make_shared<io::FileContentProvider>();
+            own->SetGame(game == "sc2" ? ProductId::Sc2 : ProductId::D3);
+            from = own;
+        }
+        if (!app.Edit().PickWorkshopDonorFromStorage(named, from))
+            return false;
+        if (panel != "edit-workshop-storage-transfer")
+            return true;
+        // `WDX_WORKSHOP_REPLACE`: Replace instead of Add; `WDX_WORKSHOP_TWICE`: the
+        // transfer run a second time over the first.
+        if (std::getenv("WDX_WORKSHOP_REPLACE"))
+            app.Edit().Workshop().options.mode = edit::TransferMode::Replace;
+        if (std::getenv("WDX_WORKSHOP_TWICE") && !app.Edit().RunWorkshopTransfer())
+            return false;
+        return app.Edit().RunWorkshopTransfer();
+    }
+    std::filesystem::path donor;
+    if (panel == "edit-workshop-self") {
+        donor = app.Documents().ActiveState().modelPath;
+    } else if (panel == "edit-workshop-donor" || panel == "edit-workshop-transfer") {
+        const char* named = std::getenv("WDX_WORKSHOP_DONOR");
+        if (!named || !*named)
+            return false;
+        donor = FsPathFromUtf8(named);
+    } else {
+        return false;
+    }
+    if (!app.Edit().PickWorkshopDonor(donor))
+        return false;
+    return panel != "edit-workshop-transfer" || app.Edit().RunWorkshopTransfer();
 }
 
 bool ViewerUI::OpenProfilesForShot(std::string_view panel) {

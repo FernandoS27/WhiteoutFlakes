@@ -125,9 +125,10 @@ std::string KeyRefusal(const edit::EditSession& session, const edit::TrackRow& r
     if (target.kind == wem::TrackTarget::Kind::Node && model < document.models.size() &&
         target.node < document.models[model].nodes.size() &&
         document.models[model].nodes.nodes[target.node].kind == wem::NodeKind::Camera &&
-        target.channel != wem::Channel::Translation)
+        (target.channel == wem::Channel::Rotation || target.channel == wem::Channel::Scale))
         return T("timeline.refused.camera");
-    const edit::KeyGate gate = edit::CanKeyTrack(document, model, clip, target);
+    const edit::KeyGate gate = edit::IsEventsTarget(target) ? edit::CanKeyEvents(document, model, clip, target.node)
+                                                            : edit::CanKeyTrack(document, model, clip, target);
     char line[320];
     switch (gate.refusal) {
     case edit::KeyRefusal::None:

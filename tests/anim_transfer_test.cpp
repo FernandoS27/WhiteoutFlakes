@@ -1,0 +1,571 @@
+// ============================================================================
+// The Workshop's Anim Transfer: the equivalence and the bake.
+//
+// The equivalence reads names through their sides and wrappers, then the rig
+// record, then the chains. The bake is judged by what the sampler draws: every
+// driven bone of ours turns in the world as the donor's turns (faced our way),
+// the body travels the donor's distance scaled by the heights, Replace lands a
+// clip where the same-named one stood, and the journal undoes it to the byte.
+//
+// Device-free.
+// ============================================================================
+
+#include "edit/anim_edits.h"
+#include "edit/anim_sample.h"
+#include "edit/anim_transfer.h"
+#include "edit/edit_session.h"
+#include "edit/workshop_donor.h"
+#include "io/file_content_provider.h"
+
+#include <whiteout/models/mdx/structures.h>
+#include <whiteout/models/wem/converters.h>
+#include <whiteout/models/wem/retarget.h>
+#include <whiteout/models/wem/rigging/detect.h>
+
+#include <catch2/catch_approx.hpp>
+#include <catch2/catch_test_macros.hpp>
+
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <fstream>
+#include <iterator>
+#include <string>
+#include <vector>
+
+using namespace whiteout;
+using namespace whiteout::flakes;
+namespace wem = ::whiteout::models::wem;
+using Catch::Approx;
+
+namespace {
+
+template <class T>
+mdx::Track<T> MakeTrack(mdx::InterpolationType interp, std::vector<u32> times, std::vector<T> keys) {
+    mdx::Track<T> track;
+    track.isUsed = true;
+    track.interpolationType = interp;
+    track.keyCount = times.size();
+    track.timestamps = std::move(times);
+    track.keys_data = std::move(keys);
+    return track;
+}
+
+struct Joint {
+    std::string name;
+    u32 parent;
+    Vector3f pivot;
+};
+
+/// A figure: body, spine, and each arm as upper, lower and hand, sides at ±Y
+/// when @p facingX, at ∓X when not (facing +Y). @p scale sizes it.
+std::vector<Joint> Figure(const std::vector<std::string>& names, bool facingX, f32 scale) {
+    const auto side = [&](f32 y, f32 z) {
+        return facingX ? Vector3f{0, y * scale, z * scale} : Vector3f{-y * scale, 0, z * scale};
+    };
+    return {
+        {names[0], mdx::Node::NO_PARENT, side(0, 50)}, {names[1], 0, side(0, 70)},
+        {names[2], 1, side(10, 90)},                   {names[3], 2, side(30, 90)},
+        {names[4], 3, side(50, 90)},                   {names[5], 1, side(-10, 90)},
+        {names[6], 5, side(-30, 90)},                  {names[7], 6, side(-50, 90)},
+    };
+}
+
+const std::vector<std::string> kBiped = {"Bip01 Pelvis",   "Bip01 Spine",   "Bip01 L UpperArm",
+                                         "Bip01 L Forearm", "Bip01 L Hand",  "Bip01 R UpperArm",
+                                         "Bip01 R Forearm", "Bip01 R Hand"};
+const std::vector<std::string> kOurs = {"Bone_Root",      "Bone_Chest",     "Bone_Arm_Upper_L",
+                                        "Bone_LowerArm_L", "Bone_Hand_L",    "Bone_Arm_Upper_R",
+                                        "Bone_LowerArm_R", "Bone_Hand_R"};
+
+mdx::Model Model(const std::vector<Joint>& joints, bool animated, Vector3f turnAxis) {
+    mdx::Model model;
+    model.version = 800;
+    model.modelName = "transfer";
+    for (const auto& [name, start] : {std::pair{"Stand", 0u}, std::pair{"Walk", 2000u}}) {
+        mdx::Sequence sequence;
+        sequence.name = name;
+        sequence.intervalStart = start;
+        sequence.intervalEnd = start + 1000;
+        model.sequences.push_back(sequence);
+    }
+    for (u32 j = 0; j < joints.size(); ++j) {
+        mdx::Bone bone;
+        bone.node.name = joints[j].name;
+        bone.node.objectId = j;
+        bone.node.parentId = joints[j].parent;
+        if (animated && j == 0) {
+            bone.node.translationTracks = MakeTrack<Vector3f>(
+                mdx::InterpolationType::Linear, {2000, 3000}, {Vector3f{0, 0, 0}, Vector3f{40, 0, 10}});
+            bone.node.rotationTracks = MakeTrack<Quaternion>(
+                mdx::InterpolationType::Linear, {2000, 3000},
+                {Quaternion::identity(), Quaternion::from_axis_angle(turnAxis, 0.5f)});
+        }
+        if (animated && (j == 2 || j == 3)) {
+            bone.node.rotationTracks = MakeTrack<Quaternion>(
+                mdx::InterpolationType::Linear, {2000, 2500, 3000},
+                {Quaternion::identity(), Quaternion::from_axis_angle(Vector3f{0, 0.6f, 0.8f}, 0.9f),
+                 Quaternion::from_axis_angle(Vector3f{1, 0, 0}, -0.4f)});
+        }
+        model.bones.push_back(bone);
+        model.pivotPoints.push_back(joints[j].pivot);
+    }
+    return model;
+}
+
+wem::Document Document(const mdx::Model& model) {
+    wem::MdxConverter converter;
+    wem::Result<wem::Document> result = converter.fromMdx(model);
+    REQUIRE(result.ok());
+    wem::Document document = std::move(*result.value);
+    for (wem::Model& m : document.models)
+        wem::EnsureRig(m);
+    return document;
+}
+
+u32 ClipNamed(const wem::Document& document, const std::string& name) {
+    for (u32 c = 0; c < document.clips.size(); ++c)
+        if (document.clips[c].name == name)
+            return c;
+    return wem::kInvalidIndex;
+}
+
+Quaternion TurnOf(const Matrix44f& frame) {
+    return wem::FromMatrix(frame).rotation.normalized();
+}
+
+/// The world turn a frame took away from its rest, in the row convention.
+Quaternion WorldTurn(const Matrix44f& rest, const Matrix44f& now) {
+    wem::Transform undo;
+    undo.rotation = TurnOf(rest);
+    wem::Transform then;
+    then.rotation = TurnOf(now);
+    return wem::Compose(then, wem::Inverse(undo)).rotation.normalized();
+}
+
+f32 Degrees(const Quaternion& a, const Quaternion& b) {
+    return 2.0f * std::acos(std::min(1.0f, std::abs(a.dot(b)))) * 57.2957795f;
+}
+
+Vector3f Apply(const Quaternion& q, const Vector3f& v) {
+    wem::Transform turn;
+    turn.rotation = q;
+    return wem::TransformPoint(turn, v);
+}
+
+} // namespace
+
+TEST_CASE("NameKey reads sides and wrappers the same whatever the spelling", "[workshop]") {
+    CHECK(edit::NameKey("Bip01 L UpperArm") == edit::NameKey("L_UpperArm"));
+    CHECK(edit::NameKey("upperArm_l_jnt") == edit::NameKey("Bip001 L UpperArm"));
+    CHECK(edit::NameKey("Bone_Head") == edit::NameKey("head"));
+    CHECK(edit::NameKey("mixamorig:LeftHand") == edit::NameKey("hand_left"));
+    CHECK(edit::NameKey("Finger1_L") != edit::NameKey("Finger2_L"));
+    CHECK(edit::NameKey("Bone_Arm_L") != edit::NameKey("Bone_Arm_R"));
+}
+
+TEST_CASE("MatchNodes pairs a biped with other names by name then by rig", "[workshop]") {
+    const wem::Document ours = Document(Model(Figure(kOurs, true, 1.0f), false, {}));
+    const wem::Document donor = Document(Model(Figure(kBiped, true, 1.0f), true, Vector3f{0, 0, 1}));
+    const edit::NodeEquivalence map = edit::MatchNodes(ours.models[0], donor.models[0]);
+    const wem::NodeTree& tree = ours.models[0].nodes;
+    const wem::NodeTree& theirs = donor.models[0].nodes;
+    for (u32 n = 0; n < tree.size(); ++n) {
+        INFO(tree.nodes[n].name);
+        REQUIRE(map.source[n] != wem::kInvalidNode);
+        // Same place in the figure: the fixtures list them in one order.
+        CHECK(theirs.nodes[map.source[n]].name == kBiped[n]);
+        CHECK(map.how[n] != edit::NodeMatch::None);
+    }
+}
+
+TEST_CASE("A transfer turns every driven bone as the donor turns and scales the travel", "[workshop]") {
+    // Ours is twice the donor's size and faces +X; the donor faces +Y, so every
+    // turn arrives turned a quarter about +Z.
+    for (const bool sameFacing : {true, false}) {
+        DYNAMIC_SECTION("donor faces " << (sameFacing ? "+X" : "+Y")) {
+            wem::Document ours = Document(Model(Figure(kOurs, true, 2.0f), false, {}));
+            const wem::Document donor =
+                Document(Model(Figure(kBiped, sameFacing, 1.0f), true, Vector3f{1, 0, 0}));
+            const edit::NodeEquivalence map = edit::MatchNodes(ours.models[0], donor.models[0]);
+            edit::AnimTransferOptions options;
+            options.matchBind = false;
+            options.reduceDegrees = 0.0f;
+            const auto started = std::chrono::steady_clock::now();
+            const edit::AnimTransferReport report =
+                edit::TransferAnimations(ours, 0, donor, 0, map, options);
+            std::printf("[workshop] transfer: %u keys in %.1f ms, facing %.1f deg, height x%.3f\n",
+                        report.keys,
+                        std::chrono::duration<f64, std::milli>(std::chrono::steady_clock::now() - started)
+                            .count(),
+                        report.facingDegrees, report.heightRatio);
+            REQUIRE(report.ok());
+            CHECK(report.added == 2);
+            CHECK(report.heightRatio == Approx(2.0f));
+            CHECK(std::abs(report.facingDegrees) == Approx(sameFacing ? 0.0f : 90.0f).margin(0.01));
+
+            // The facing turn: donor directions onto ours.
+            const Vector3f theirForward = sameFacing ? Vector3f{1, 0, 0} : Vector3f{0, 1, 0};
+            // Added beside our own Walk, in the donor's order.
+            const u32 donorWalk = ClipNamed(donor, "Walk");
+            REQUIRE(report.landed.size() == 2);
+            const u32 walk = report.landed[1];
+            REQUIRE(ours.clips[walk].name == "Walk");
+            const edit::NodePose ourRest = edit::PoseNodes(ours, 0, edit::PoseTime{});
+            const edit::NodePose theirRest = edit::PoseNodes(donor, 0, edit::PoseTime{});
+            for (const u32 ms : {0u, 250u, 500u, 800u, 1000u}) {
+                const edit::NodePose ourPose = edit::PoseNodes(ours, 0, edit::PoseTime{walk, ms, 0});
+                const edit::NodePose theirPose = edit::PoseNodes(donor, 0, edit::PoseTime{donorWalk, ms, 0});
+                for (u32 n = 0; n < ours.models[0].nodes.size(); ++n) {
+                    const u32 s = map.source[n];
+                    const Quaternion mine = WorldTurn(ourRest.frame[n], ourPose.frame[n]);
+                    const Quaternion theirs = WorldTurn(theirRest.frame[s], theirPose.frame[s]);
+                    // Compare what each does to our forward and our up, the
+                    // donor's read in its own axes.
+                    for (const Vector3f& axis : {Vector3f{1, 0, 0}, Vector3f{0, 1, 0}, Vector3f{0, 0, 1}}) {
+                        const Vector3f theirAxis = sameFacing ? axis : Vector3f{-axis.y, axis.x, axis.z};
+                        const Vector3f want = Apply(theirs, theirAxis);
+                        const Vector3f wantOurs = sameFacing ? want : Vector3f{want.y, -want.x, want.z};
+                        INFO("node " << ours.models[0].nodes.nodes[n].name << " at " << ms);
+                        CHECK((Apply(mine, axis) - wantOurs).length() < 0.01f);
+                    }
+                }
+                // The body's travel, twice the donor's and faced.
+                const Vector3f theirTravel = Vector3f{theirPose.frame[0].data[3][0], theirPose.frame[0].data[3][1],
+                                                      theirPose.frame[0].data[3][2]} -
+                                             Vector3f{theirRest.frame[0].data[3][0], theirRest.frame[0].data[3][1],
+                                                      theirRest.frame[0].data[3][2]};
+                const Vector3f ourTravel = Vector3f{ourPose.frame[0].data[3][0], ourPose.frame[0].data[3][1],
+                                                    ourPose.frame[0].data[3][2]} -
+                                           Vector3f{ourRest.frame[0].data[3][0], ourRest.frame[0].data[3][1],
+                                                    ourRest.frame[0].data[3][2]};
+                const Vector3f faced =
+                    sameFacing ? theirTravel : Vector3f{theirTravel.y, -theirTravel.x, theirTravel.z};
+                CHECK((ourTravel - faced * 2.0f).length() < 0.05f);
+                (void)theirForward;
+            }
+        }
+    }
+}
+
+TEST_CASE("A transfer onto Hermite channels plays between its keys as the donor does", "[workshop]") {
+    // Our own animation keys every channel Hermite, so the baked keys take that
+    // controller: their tangents must follow the curve, not hold the values.
+    wem::Document ours = Document(Model(Figure(kOurs, true, 1.0f), true, Vector3f{1, 0, 0}));
+    for (wem::Clip& clip : ours.clips)
+        for (wem::SubTrackContainer& container : clip.containers)
+            for (wem::SubTrack& track : container.subTracks)
+                edit::ConvertTrack(track, ours.models[0].animChannels.find(track.channel)->valueType,
+                                   edit::Controller::Hermite);
+    const wem::Document donor = Document(Model(Figure(kBiped, true, 1.0f), true, Vector3f{1, 0, 0}));
+    const edit::NodeEquivalence map = edit::MatchNodes(ours.models[0], donor.models[0]);
+    edit::AnimTransferOptions options;
+    options.matchBind = false;
+    options.clips = {ClipNamed(donor, "Walk")};
+    const edit::AnimTransferReport report = edit::TransferAnimations(ours, 0, donor, 0, map, options);
+    REQUIRE(report.ok());
+    const u32 walk = report.landed.front();
+    const edit::NodePose ourRest = edit::PoseNodes(ours, 0, edit::PoseTime{});
+    const edit::NodePose theirRest = edit::PoseNodes(donor, 0, edit::PoseTime{});
+    const auto at = [](const Matrix44f& m) { return Vector3f{m.data[3][0], m.data[3][1], m.data[3][2]}; };
+    for (u32 ms = 0; ms <= 1000; ms += 7) {
+        const edit::NodePose ourPose = edit::PoseNodes(ours, 0, edit::PoseTime{walk, ms, 0});
+        const edit::NodePose theirPose = edit::PoseNodes(donor, 0, edit::PoseTime{options.clips[0], ms, 0});
+        for (u32 n = 0; n < ours.models[0].nodes.size(); ++n) {
+            const u32 s = map.source[n];
+            INFO("node " << ours.models[0].nodes.nodes[n].name << " at " << ms);
+            // A smooth curve rounds the donor's linear corner at 500 ms by a degree.
+            CHECK(Degrees(WorldTurn(ourRest.frame[n], ourPose.frame[n]),
+                          WorldTurn(theirRest.frame[s], theirPose.frame[s])) < 1.5f);
+        }
+        INFO("travel at " << ms);
+        CHECK(((at(ourPose.frame[0]) - at(ourRest.frame[0])) - (at(theirPose.frame[0]) - at(theirRest.frame[0])))
+                  .length() < 0.1f);
+    }
+}
+
+TEST_CASE("A transfer carries our own channels from our animation of that name", "[workshop]") {
+    // Only the spine is driven; the arms and the body keep what our Walk
+    // keys, or a classic model's hidden gore would show in every new clip.
+    wem::Document ours = Document(Model(Figure(kOurs, true, 1.0f), true, Vector3f{0, 0, 1}));
+    const wem::Document donor = Document(Model(Figure(kBiped, true, 1.0f), true, Vector3f{1, 0, 0}));
+    edit::NodeEquivalence map = edit::MatchNodes(ours.models[0], donor.models[0]);
+    for (u32 n = 0; n < map.source.size(); ++n)
+        if (n != 1) {
+            map.source[n] = wem::kInvalidNode;
+            map.how[n] = edit::NodeMatch::None;
+        }
+    const u32 ourWalk = ClipNamed(ours, "Walk");
+    edit::AnimTransferOptions options;
+    options.clips = {ClipNamed(donor, "Walk")};
+    const edit::AnimTransferReport report = edit::TransferAnimations(ours, 0, donor, 0, map, options);
+    REQUIRE(report.ok());
+    const u32 walk = report.landed.front();
+    REQUIRE(walk != ourWalk);
+    for (const u32 ms : {0u, 300u, 500u, 900u}) {
+        const edit::NodePose made = edit::PoseNodes(ours, 0, edit::PoseTime{walk, ms, 0});
+        const edit::NodePose own = edit::PoseNodes(ours, 0, edit::PoseTime{ourWalk, ms, 0});
+        for (const u32 n : {0u, 2u, 3u}) {
+            INFO("node " << n << " at " << ms);
+            // Our Walk keeps its window on the timeline and the new clip is
+            // its own: the two round the same keys a hair apart.
+            CHECK(Degrees(made.r[n], own.r[n]) < 0.1f);
+        }
+        CHECK((made.t[0] - own.t[0]).length() < 1e-4f);
+    }
+}
+
+TEST_CASE("Match Bind points our bones where the donor's point at rest", "[workshop]") {
+    // Our arms hang 45 degrees down; the donor's are straight out. At the
+    // donor's rest ours stand straight out too.
+    std::vector<Joint> hanging = Figure(kOurs, true, 1.0f);
+    hanging[3].pivot = Vector3f{0, 24.14f, 75.86f};
+    hanging[4].pivot = Vector3f{0, 38.28f, 61.72f};
+    wem::Document ours = Document(Model(hanging, false, {}));
+    const wem::Document donor = Document(Model(Figure(kBiped, true, 1.0f), true, Vector3f{1, 0, 0}));
+    const edit::NodeEquivalence map = edit::MatchNodes(ours.models[0], donor.models[0]);
+    edit::AnimTransferOptions options;
+    options.clips = {ClipNamed(donor, "Stand")};
+    const edit::AnimTransferReport report = edit::TransferAnimations(ours, 0, donor, 0, map, options);
+    REQUIRE(report.ok());
+    const edit::NodePose pose = edit::PoseNodes(ours, 0, edit::PoseTime{report.landed.front(), 0, 0});
+    const auto origin = [&](u32 n) {
+        return Vector3f{pose.frame[n].data[3][0], pose.frame[n].data[3][1], pose.frame[n].data[3][2]};
+    };
+    const Vector3f upper = (origin(3) - origin(2)).normalized();
+    CHECK(upper.y == Approx(1.0f).margin(1e-3));
+    CHECK(upper.z == Approx(0.0f).margin(1e-3));
+}
+
+TEST_CASE("Replace lands in place, Add appends, and the journal undoes both to the byte", "[workshop]") {
+    edit::EditSession session(Document(Model(Figure(kOurs, true, 1.0f), true, Vector3f{0, 0, 1})),
+                              wem::ProfileId::Wc3Classic);
+    const wem::Document donor = Document(Model(Figure(kBiped, true, 1.0f), true, Vector3f{1, 0, 0}));
+    const edit::NodeEquivalence map = edit::MatchNodes(session.Document().models[0], donor.models[0]);
+    const wem::Document before = session.Document();
+    const usize clips = before.clips.size();
+    const u32 walk = ClipNamed(before, "Walk");
+
+    edit::AnimTransferOptions options;
+    options.clips = {ClipNamed(donor, "Walk")};
+    options.mode = edit::TransferMode::Replace;
+    edit::AnimTransferReport report;
+    edit::AnimTransferEdit edit =
+        edit::TransferAnimationsEdit(session.Document(), 0, donor, 0, map, options, &report);
+    REQUIRE(report.ok());
+    CHECK(report.replaced == 1);
+    CHECK(report.landed.front() == walk);
+    CHECK(session.Document().clips.size() == clips);
+    const wem::Document replaced = session.Document();
+    REQUIRE(session.Commit(edit::EditStep{std::move(edit)}));
+
+    options.mode = edit::TransferMode::Add;
+    options.clips.clear();
+    edit = edit::TransferAnimationsEdit(session.Document(), 0, donor, 0, map, options, &report);
+    REQUIRE(report.added == 2);
+    CHECK(session.Document().clips.size() == clips + 2);
+    REQUIRE(session.Commit(edit::EditStep{std::move(edit)}));
+
+    REQUIRE(session.Undo());
+    CHECK(session.Document().clips.size() == replaced.clips.size());
+    REQUIRE(session.Undo());
+    CHECK(session.Document().clips.size() == before.clips.size());
+    CHECK(session.Document().models[0].animChannels.channels.size() ==
+          before.models[0].animChannels.channels.size());
+    REQUIRE(session.Redo());
+    REQUIRE(session.Redo());
+    CHECK(session.Document().clips.size() == clips + 2);
+}
+
+TEST_CASE("A transfer with nothing matched is refused and writes nothing", "[workshop]") {
+    wem::Document ours = Document(Model(Figure(kOurs, true, 1.0f), false, {}));
+    const wem::Document donor = Document(Model(Figure(kBiped, true, 1.0f), true, Vector3f{1, 0, 0}));
+    edit::NodeEquivalence none;
+    none.source.assign(ours.models[0].nodes.size(), wem::kInvalidNode);
+    none.how.assign(ours.models[0].nodes.size(), edit::NodeMatch::None);
+    const usize clips = ours.clips.size();
+    const edit::AnimTransferReport report =
+        edit::TransferAnimations(ours, 0, donor, 0, none, edit::AnimTransferOptions{});
+    CHECK_FALSE(report.ok());
+    CHECK(ours.clips.size() == clips);
+}
+
+// A real pair, by hand: WDX_WORKSHOP_TARGET and WDX_WORKSHOP_DONOR name two
+// `.mdx`. Prints the match, the fit, and each driven bone's worst turn off the
+// donor's (Match Bind off, so the two should agree to the solver's precision).
+TEST_CASE("Corpus pair transfer report", "[.workshop-corpus]") {
+    const char* targetPath = std::getenv("WDX_WORKSHOP_TARGET");
+    const char* donorPath = std::getenv("WDX_WORKSHOP_DONOR");
+    if (!targetPath || !donorPath)
+        SKIP("set WDX_WORKSHOP_TARGET and WDX_WORKSHOP_DONOR");
+    const auto read = [](const char* path) {
+        // `sd:units\...`: a classic model out of the Warcraft III storage.
+        if (std::string(path).rfind("sd:", 0) == 0) {
+            io::FileContentProvider provider;
+            provider.SetGame(ProductId::Wc3);
+            provider.SetArtTier(Wc3ArtTier::Classic);
+            const std::optional<std::vector<u8>> bytes = provider.ReadFile(path + 3);
+            REQUIRE(bytes);
+            wem::Result<wem::Document> result =
+                wem::MdxConverter{}.importFromBytes(std::span<const u8>(bytes->data(), bytes->size()));
+            REQUIRE(result.ok());
+            wem::Document document = std::move(*result.value);
+            for (wem::Model& m : document.models)
+                wem::EnsureRig(m);
+            return document;
+        }
+        // The app's own read: the renderer's adapter and `ExportModelToWem`.
+        if (std::getenv("WDX_WORKSHOP_ADAPTER")) {
+            const edit::DonorModel loaded = edit::LoadDonorModel(path, nullptr);
+            REQUIRE(loaded.ok());
+            return wem::Document(*loaded.document);
+        }
+        std::ifstream in(path, std::ios::binary);
+        const std::vector<u8> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+        const std::string name(path);
+        wem::Result<wem::Document> result = name.ends_with(".m3") ? wem::M3Converter{}.importFromBytes(bytes)
+                                                                  : wem::MdxConverter{}.importFromBytes(bytes);
+        REQUIRE(result.ok());
+        wem::Document document = std::move(*result.value);
+        if (document.models[0].nodes.rig != wem::RigConvention::PivotRelative)
+            REQUIRE(wem::RetargetSkeleton(document, wem::ProfileId::Wc3Reforged).ok);
+        for (wem::Model& m : document.models)
+            wem::EnsureRig(m);
+        return document;
+    };
+    wem::Document ours = read(targetPath);
+    const wem::Document donor = read(donorPath);
+    const edit::NodeEquivalence map = edit::MatchNodes(ours.models[0], donor.models[0]);
+    const wem::NodeTree& tree = ours.models[0].nodes;
+    const wem::NodeTree& theirs = donor.models[0].nodes;
+    if (std::getenv("WDX_WORKSHOP_DONOR_TREE"))
+        for (u32 n = 0; n < theirs.size(); ++n)
+            std::printf("  donor %-32s parent %-28s %s/%s/%s\n", theirs.nodes[n].name.c_str(),
+                        theirs.nodes[n].parent < theirs.size() ? theirs.nodes[theirs.nodes[n].parent].name.c_str() : "-",
+                        wem::ToString(theirs.nodes[n].rig.role), wem::ToString(theirs.nodes[n].rig.side),
+                        wem::ToString(theirs.nodes[n].kind));
+    for (u32 n = 0; n < tree.size(); ++n)
+        if (edit::TransfersNode(tree.nodes[n]))
+            std::printf("  %-32s <- %-32s %d  %s/%s\n", tree.nodes[n].name.c_str(),
+                        map.source[n] < theirs.size() ? theirs.nodes[map.source[n]].name.c_str() : "-",
+                        static_cast<int>(map.how[n]), wem::ToString(tree.nodes[n].rig.role),
+                        wem::ToString(tree.nodes[n].rig.side));
+    edit::AnimTransferOptions options;
+    options.matchBind = std::getenv("WDX_WORKSHOP_BIND") != nullptr;
+    if (!std::getenv("WDX_WORKSHOP_REDUCE"))
+        options.reduceDegrees = 0.0f;
+    u32 donorClip = edit::TransferableClips(donor, 0).front();
+    if (const char* clipName = std::getenv("WDX_WORKSHOP_CLIP"))
+        donorClip = ClipNamed(donor, clipName);
+    REQUIRE(donorClip != wem::kInvalidIndex);
+    options.clips = {donorClip};
+    const auto started = std::chrono::steady_clock::now();
+    const edit::AnimTransferReport report = edit::TransferAnimations(ours, 0, donor, 0, map, options);
+    REQUIRE(report.ok());
+    std::printf("clip %s: %u keys, facing %.1f, height x%.3f, %.1f ms\n", donor.clips[donorClip].name.c_str(),
+                report.keys, report.facingDegrees, report.heightRatio,
+                std::chrono::duration<f64, std::milli>(std::chrono::steady_clock::now() - started).count());
+    const edit::NodePose ourRest = edit::PoseNodes(ours, 0, edit::PoseTime{});
+    const edit::NodePose theirRest = edit::PoseNodes(donor, 0, edit::PoseTime{});
+    const f32 facing = report.facingDegrees / 57.2957795f;
+    const Quaternion face = Quaternion::from_axis_angle(Vector3f{0, 0, 1}, facing);
+    f32 worst = 0.0f;
+    std::string worstName;
+    for (u32 ms = 0; ms <= edit::Milliseconds(donor.clips[donorClip].duration); ms += 97) {
+        const edit::NodePose ourPose = edit::PoseNodes(ours, 0, edit::PoseTime{report.landed.front(), ms, 0});
+        const edit::NodePose theirPose = edit::PoseNodes(donor, 0, edit::PoseTime{donorClip, ms, 0});
+        for (u32 n = 0; n < tree.size(); ++n) {
+            const u32 s = map.source[n];
+            if (s >= theirs.size() || !edit::TransfersNode(tree.nodes[n]))
+                continue;
+            const Quaternion mine = WorldTurn(ourRest.frame[n], ourPose.frame[n]);
+            const Quaternion want = WorldTurn(theirRest.frame[s], theirPose.frame[s]);
+            f32 off = 0.0f;
+            for (const Vector3f& axis : {Vector3f{1, 0, 0}, Vector3f{0, 1, 0}, Vector3f{0, 0, 1}}) {
+                wem::Transform f;
+                f.rotation = face;
+                const Vector3f theirAxis = wem::TransformPoint(wem::Inverse(f), axis);
+                const Vector3f expected = wem::TransformPoint(f, Apply(want, theirAxis));
+                off = std::max(off, (Apply(mine, axis) - expected).length());
+            }
+            if (options.matchBind && ms == 0 && tree.nodes[n].rig.role != wem::RigRole::None)
+                std::printf("  bind %-28s ours %.1f deg, donor %.1f deg off rest\n", tree.nodes[n].name.c_str(),
+                            Degrees(mine, Quaternion::identity()), Degrees(want, Quaternion::identity()));
+            if (off > worst) {
+                worst = off;
+                worstName = tree.nodes[n].name;
+            }
+        }
+    }
+    std::printf("worst axis error %.4f at %s\n", worst, worstName.c_str());
+
+    // Noise: each bone's world path, 10 ms apart, against the donor bone's.
+    // A clean bake walks as far as the donor does; jitter walks further.
+    const u32 durationMs = edit::Milliseconds(donor.clips[donorClip].duration);
+    std::vector<f32> ourPath(tree.size(), 0.0f);
+    std::vector<f32> theirPath(tree.size(), 0.0f);
+    std::vector<f32> ourTravel(tree.size(), 0.0f);
+    std::vector<f32> theirTravel(tree.size(), 0.0f);
+    edit::NodePose ourLast = edit::PoseNodes(ours, 0, edit::PoseTime{report.landed.front(), 0, 0});
+    edit::NodePose theirLast = edit::PoseNodes(donor, 0, edit::PoseTime{donorClip, 0, 0});
+    for (u32 ms = 10; ms <= durationMs; ms += 10) {
+        const edit::NodePose ourPose = edit::PoseNodes(ours, 0, edit::PoseTime{report.landed.front(), ms, 0});
+        const edit::NodePose theirPose = edit::PoseNodes(donor, 0, edit::PoseTime{donorClip, ms, 0});
+        for (u32 n = 0; n < tree.size(); ++n) {
+            const u32 s = map.source[n];
+            if (s >= theirs.size() || !edit::TransfersNode(tree.nodes[n]))
+                continue;
+            ourPath[n] += Degrees(WorldTurn(ourLast.frame[n], ourPose.frame[n]), Quaternion::identity());
+            theirPath[s] += Degrees(WorldTurn(theirLast.frame[s], theirPose.frame[s]), Quaternion::identity());
+            const auto at = [](const Matrix44f& m) { return Vector3f{m.data[3][0], m.data[3][1], m.data[3][2]}; };
+            ourTravel[n] += (at(ourPose.frame[n]) - at(ourLast.frame[n])).length();
+            theirTravel[s] += (at(theirPose.frame[s]) - at(theirLast.frame[s])).length() * report.heightRatio;
+        }
+        ourLast = ourPose;
+        theirLast = theirPose;
+    }
+    for (u32 n = 0; n < tree.size(); ++n) {
+        const u32 s = map.source[n];
+        if (s >= theirs.size() || !edit::TransfersNode(tree.nodes[n]))
+            continue;
+        const f32 turnRatio = theirPath[s] > 1.0f ? ourPath[n] / theirPath[s] : 1.0f;
+        const f32 moveRatio = theirTravel[s] > 1e-3f ? ourTravel[n] / theirTravel[s] : 1.0f;
+        if (std::abs(turnRatio - 1.0f) > 0.1f || std::abs(moveRatio - 1.0f) > 0.1f || std::getenv("WDX_WORKSHOP_ALL"))
+            std::printf("  path %-28s turn %7.1f vs %7.1f deg  move %8.2f vs %8.2f\n", tree.nodes[n].name.c_str(),
+                        ourPath[n], theirPath[s], ourTravel[n], theirTravel[s]);
+    }
+
+    // What the preview and a save draw: the same bake through the `.mdx` export.
+    wem::MdxConverter converter;
+    const wem::Result<std::vector<u8>> saved = converter.exportToBytes(ours, ours.defaultProfile, 0);
+    REQUIRE(saved.ok());
+    const wem::Result<wem::Document> reopened =
+        converter.importFromBytes(std::span<const u8>(saved.value->data(), saved.value->size()));
+    REQUIRE(reopened.ok());
+    u32 reopenedClip = wem::kInvalidIndex;
+    for (u32 c = 0; c < reopened.value->clips.size(); ++c)
+        if (reopened.value->clips[c].name == donor.clips[donorClip].name)
+            reopenedClip = c;
+    REQUIRE(reopenedClip != wem::kInvalidIndex);
+    f32 exportWorst = 0.0f;
+    std::string exportWorstName;
+    u32 exportWorstMs = 0;
+    for (u32 ms = 0; ms <= durationMs; ms += 5) {
+        const edit::NodePose baked = edit::PoseNodes(ours, 0, edit::PoseTime{report.landed.front(), ms, 0});
+        const edit::NodePose played = edit::PoseNodes(*reopened.value, 0, edit::PoseTime{reopenedClip, ms, 0});
+        for (u32 n = 0; n < tree.size() && n < played.frame.size(); ++n) {
+            if (map.source[n] >= theirs.size() || !edit::TransfersNode(tree.nodes[n]))
+                continue;
+            const f32 off = Degrees(WorldTurn(baked.frame[n], played.frame[n]), Quaternion::identity());
+            if (off > exportWorst) {
+                exportWorst = off;
+                exportWorstName = tree.nodes[n].name;
+                exportWorstMs = ms;
+            }
+        }
+    }
+    std::printf("export: worst turn %.3f deg at %s, %u ms\n", exportWorst, exportWorstName.c_str(), exportWorstMs);
+    if (!options.matchBind)
+        CHECK(worst < 0.02f);
+}

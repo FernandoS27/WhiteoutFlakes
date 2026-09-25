@@ -1,0 +1,174 @@
+#include "edit/workshop_donor.h"
+
+#include "io/mdx_model_adapter.h"
+#include "io/wem/wem_export.h"
+#include "io/wem/wem_import.h"
+#include "whiteout/flakes/content_provider.h"
+#include "whiteout/flakes/content_ref.h"
+#include "whiteout/flakes/util/path_utf8.h"
+
+#if WDX_ENABLE_M2
+#include "io/m2/m2_model_adapter.h"
+#endif
+#if WDX_ENABLE_M3
+#include "io/m3/m3_model_adapter.h"
+#endif
+#if WDX_ENABLE_D3
+#include "io/d3/d3_model_adapter.h"
+#include "io/d3/d3_sno_cache.h"
+#endif
+
+#include <whiteout/models/mdx/parser.h>
+#include <whiteout/models/wem/retarget.h>
+#include <whiteout/models/wem/rigging/detect.h>
+
+#include <cctype>
+#include <cstdio>
+#include <fstream>
+#include <iterator>
+#include <optional>
+#include <span>
+#include <vector>
+
+namespace whiteout::flakes::edit {
+
+namespace {
+
+std::string LowerExtension(const std::filesystem::path& file) {
+    std::string ext = io::PathToUtf8(file.extension());
+    for (char& c : ext)
+        c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    return ext;
+}
+
+DonorModel Refused(const char* key, std::string detail = {}) {
+    DonorModel out;
+    out.refusal = key;
+    out.detail = std::move(detail);
+    return out;
+}
+
+/// The document's rigs detected, as every model entering the editor has them,
+/// and the first model with nodes named.
+DonorModel Finish(wem::Document document, std::string name) {
+    DonorModel out;
+    // The transfer poses the donor with the editor's sampler, which composes a
+    // pivot rig: an explicit bind (`.m3`, `.m2`, Diablo III, glTF) is restated
+    // as one first, or its rest is not its bind.
+    bool pivots = true;
+    for (const wem::Model& model : document.models)
+        pivots = pivots && model.nodes.rig == wem::RigConvention::PivotRelative;
+    if (!pivots) {
+        const wem::SkeletonRetargetResult rig = wem::RetargetSkeleton(document, wem::ProfileId::Wc3Reforged);
+        if (!rig.ok)
+            return Refused("workshop.donor.failed", "the skeleton could not be restated as a pivot rig");
+    }
+    for (wem::Model& model : document.models)
+        wem::EnsureRig(model);
+    out.model = 0;
+    for (u32 m = 0; m < document.models.size(); ++m)
+        if (document.models[m].nodes.size() > 0) {
+            out.model = m;
+            break;
+        }
+    if (document.models.empty() || document.models[out.model].nodes.size() == 0) {
+        out.refusal = "workshop.donor.no_nodes";
+        return out;
+    }
+    out.name = std::move(name);
+    out.document = std::make_shared<const wem::Document>(std::move(document));
+    return out;
+}
+
+/// The core both reads share: @p data, named @p path (a disk path or an
+/// archive path), through the adapter its extension names. @p provider reads
+/// what the model names beside itself.
+DonorModel LoadDonorBytes(const std::string& path, std::span<const u8> data, io::IContentProvider* provider) {
+    const std::filesystem::path named = io::FsPathFromUtf8(path);
+    const std::string name = io::PathToUtf8(named.stem());
+    const std::string ext = LowerExtension(named);
+    if (data.empty())
+        return Refused("workshop.donor.unreadable");
+
+    if (io::LooksLikeWem(data)) {
+        std::shared_ptr<io::WemDocument> parsed = io::ParseWemDocument(data, name);
+        if (!parsed)
+            return Refused("workshop.donor.failed");
+        return Finish(std::move(parsed->document), name);
+    }
+
+    const ContentRef ref = ContentRef::FromPath(path);
+#if WDX_ENABLE_D3
+    // The donor's own, and declared first so it outlives the adapter that
+    // points at it: the scene's would be left on a provider that dies with
+    // the pick, and cleared.
+    io::D3SnoCache d3(provider);
+#endif
+    std::shared_ptr<renderer::model::IModelSource> source;
+    if (ext == ".mdx" || ext == ".mdl") {
+        mdx::Parser parser;
+        mdx::Model model = parser.parse(data, ext == ".mdl" ? mdx::MDLXFormat::MDL : mdx::MDLXFormat::MDX);
+        source = std::make_shared<io::MdxModelAdapter>(std::move(model), named.parent_path(), provider);
+    }
+#if WDX_ENABLE_M3
+    else if (ext == ".m3") {
+        source = io::M3ModelAdapter::Load(ref, data);
+    }
+#endif
+#if WDX_ENABLE_M2
+    else if (ext == ".m2") {
+        // Its `.skin` and `.anim` siblings come through the provider, every
+        // animation read now: a donor is read for them.
+        source = io::M2ModelAdapter::Load(ref, data, provider, /*lazyAnimations=*/false);
+    }
+#endif
+#if WDX_ENABLE_D3
+    else if (ext == ".acr" || ext == ".app") {
+        if (io::D3GroupFor(ref, data) == io::d3n::Group::Actor)
+            source = io::D3ModelAdapter::LoadActor(ref, data, d3, /*lazyClips=*/false);
+        else
+            source = io::D3ModelAdapter::LoadAppearance(ref, data, d3);
+    }
+#endif
+    else {
+        return Refused("workshop.donor.unknown");
+    }
+    if (!source || !io::CanExportModelToWem(*source))
+        return Refused("workshop.donor.failed");
+
+    io::WemExportOptions options;
+    options.documentName = name;
+    io::WemExportResult exported = io::ExportModelToWem(*source, provider, options);
+    if (!exported.ok())
+        return Refused("workshop.donor.failed", exported.error);
+    if (!exported.diagnostics.empty())
+        std::fprintf(stderr, "[viewer] Workshop: %zu conversion diagnostic(s) reading %s\n",
+                     exported.diagnostics.size(), name.c_str());
+    return Finish(std::move(*exported.document), name);
+}
+
+} // namespace
+
+DonorModel LoadDonorModel(const std::filesystem::path& file, io::IContentProvider* provider) {
+    // glTF reads its buffers beside itself, so it takes the path.
+    if (io::LooksLikeGltfPath(file)) {
+        std::shared_ptr<io::WemDocument> parsed = io::ParseGltfFile(file);
+        if (!parsed)
+            return Refused("workshop.donor.failed");
+        return Finish(std::move(parsed->document), io::PathToUtf8(file.stem()));
+    }
+    std::ifstream in(file, std::ios::binary);
+    if (!in)
+        return Refused("workshop.donor.unreadable");
+    const std::vector<u8> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    return LoadDonorBytes(io::PathToUtf8(file), std::span<const u8>(bytes.data(), bytes.size()), provider);
+}
+
+DonorModel LoadStorageDonor(const std::string& archivePath, io::IContentProvider& provider) {
+    const std::optional<std::vector<u8>> bytes = provider.ReadFile(archivePath);
+    if (!bytes)
+        return Refused("workshop.donor.unreadable");
+    return LoadDonorBytes(archivePath, std::span<const u8>(bytes->data(), bytes->size()), &provider);
+}
+
+} // namespace whiteout::flakes::edit

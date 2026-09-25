@@ -63,6 +63,9 @@ private:
         /// Hidden by the filters.
         bool hidden = false;
         bool defaultOpen = true;
+        /// A layer heading's slot and layer, for its menu.
+        u32 slot = ~0u;
+        u32 layer = ~0u;
     };
 
     void Collect(const edit::EditSession& session);
@@ -75,6 +78,8 @@ private:
     void Draw(edit::EditSession& session, CurveEditor& editor, CurveWindow& window, u32 item);
     void DrawTrack(edit::EditSession& session, const Item& item);
     void RowMenu(edit::EditSession& session, CurveEditor& editor, CurveWindow& window, const Item& item);
+    /// A layer heading's menu: a texture animation added where it has none.
+    void LayerMenu(edit::EditSession& session, const Item& item);
     /// Follow selection: the node rows follow the view's selection.
     void FollowNodes(const edit::EditSession& session);
     bool Selected(u32 item) const;
@@ -94,6 +99,10 @@ private:
     /// animation: gathered once a frame for every row.
     std::map<u32, edit::Controller> controllers_;
     std::map<u32, u32> keyCounts_;
+    /// Each node's events in the timeline's animation, and whether any clip
+    /// fires it: an events row has no channel to count by.
+    std::map<u32, u32> eventCounts_;
+    std::map<u32, bool> eventsAnywhere_;
     bool reveal_ = false;
 
     std::string search_;

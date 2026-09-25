@@ -122,6 +122,7 @@ private:
     // ---- The Profiles workspace ----
     /// Add, Make Active and Delete, on the panel's row.
     void BuildProfilesGroup();
+    void BuildWorkshopGroup();
     void BuildWowControls(WowAppearance& wow);
     void BuildD3Equip();
     /// The widest caption of the rows in one group, so its controls line up.
