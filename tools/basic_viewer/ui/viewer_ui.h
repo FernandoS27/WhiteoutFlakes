@@ -15,6 +15,7 @@
 #include "ui/key_properties.h"
 #include "ui/animation_window.h"
 #include "ui/export_dialogs.h"
+#include "ui/hotkeys_window.h"
 #include "ui/material_panel.h"
 #include "ui/menu_bar.h"
 #include "ui/mesh_overlay.h"
@@ -122,20 +123,21 @@ private:
     /// A host-side widget the renderer has no notion of (imgui_viewcube.h),
     /// offset below the ribbon and, with documents open, the tab strip.
     void BuildViewCube();
-    /// Undo and redo from the keyboard (Ctrl+Z, Ctrl+Y / Ctrl+Shift+Z), Save
-    /// (Ctrl+S), Delete in the Nodes workspace, and the timeline's keys in
-    /// Animations.
+    /// Every command key, through the hotkeys registry (ui/hotkeys.h): the
+    /// file commands, undo and redo, and each workspace's own.
     void HandleShortcuts();
-    /// `Q` held, isolating the selection while it is down (§6). Its own
+    /// Last in the frame, once its clicks and keys have done their work: the
+    /// selection's journal (`EditSession::RecordSelection`) and the options a
+    /// new tab opens with (`EditService::KeepDefaults`).
+    void KeepEditState();
+    /// Isolate Hold, isolating the selection while it is down (§6). Its own
     /// function because it runs BEFORE the guards the rest of the shortcuts
     /// take: a hold that misses its release is a mode stuck on.
     void HoldIsolateFocus(edit::EditSession& session, const DocumentState& state,
                           const ImGuiIO& io);
     /// The modelling tools' keys in the Mesh workspace
-    /// (EDIT_MODE_MODELLING_DESIGN.md §5.2), true when one of them ran. Called
-    /// with Ctrl up; Chamfer and Loop Cut are Blender's Ctrl+B and Ctrl+R and
-    /// are handled with the other Ctrl keys.
-    bool HandleMeshToolKeys(edit::EditSession& session, const ImGuiIO& io);
+    /// (EDIT_MODE_MODELLING_DESIGN.md §5.2), true when one of them ran.
+    bool HandleMeshToolKeys(edit::EditSession& session);
     /// What the unsaved-edits prompt is asking before: File ▸ Close Editor,
     /// which reloads the file from disk (§2.1), a tab's close button, or the
     /// viewer closing.
@@ -176,6 +178,8 @@ private:
     NewModelDialog newModelDialog_;
     ExportDialogs exportDialogs_;
     SettingsWindow settings_;
+    /// Preferences ▸ Hotkeys.
+    HotkeysWindow hotkeys_;
     AnimationWindow animationWindow_;
     /// Manage Animations (EDIT_MODE_ANIMATIONS_DESIGN.md §7), which the menu
     /// strip and the ribbon's Tools group both open.
@@ -262,6 +266,10 @@ private:
     /// skips, and whether it moves to the next one this frame.
     std::vector<i32> declined_;
     bool quitNext_ = false;
+    /// The workspace and tab `KeepEditState` last saw: a frame that changes
+    /// either selects nothing of the user's, whatever entering it chose.
+    Workspace keptWorkspace_ = Workspace::Preview;
+    u64 keptSession_ = 0;
 };
 
 } // namespace whiteout::flakes

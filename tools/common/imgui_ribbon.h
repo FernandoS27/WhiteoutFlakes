@@ -369,6 +369,14 @@ enum class RibbonPress : u8 { None, Main, Menu };
 /// every ribbon button.
 RibbonPress RibbonIconButton(const char* id, Icon icon, const char* tip, bool enabled = true,
                              bool active = false, bool menu = false);
+
+/// Opens a tooltip line that names a command's keys: TooltipText draws the rest
+/// of that line in the key colour, so the shortcut stands out from the prose.
+inline constexpr char kTooltipKeysMark = '\x1f';
+/// @p text inside an open tooltip, its kTooltipKeysMark lines in the key colour.
+void TooltipText(const char* text);
+/// @p text as the hovered item's tooltip, as ImGui::SetTooltip("%s") would.
+void Tooltip(const char* text);
 /// Where the last RibbonIconButton was, for the popup its ▾ opens. Read this
 /// rather than ItemPopupAnchor: the button draws its own tooltip after itself,
 /// and ImGui's last item is then the tooltip's.

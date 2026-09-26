@@ -15,7 +15,8 @@
 // bound to the root bone New put there and wearing no material),
 // edit-unsaved (a tab closed over an unsaved
 // edit: the Save / Don't Save / Cancel prompt), menu-tools, menu-language,
-// viewport-menu,
+// menu-preferences, hotkeys (Preferences ▸ Hotkeys), hotkeys-conflict (the
+// same with Hide moved onto Cycle Depth's key, in memory only), viewport-menu,
 // settings-general, settings-{wc3,sc2,wow,d3}[-io], animation, export,
 // d3-equip, wow-customize, dialog-mdx, dialog-mdl (Export MDX to a text target:
 // the dialect row; on a `.wem` both generations live), dialog-m3, dialog-gltf, dialog-saveas,

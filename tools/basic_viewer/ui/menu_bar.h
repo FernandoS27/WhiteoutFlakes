@@ -1,7 +1,7 @@
 #pragma once
 
 // ============================================================================
-// The ribbon's menus: Tools and Language along its slim top row, and the File
+// The ribbon's menus: Tools, Preferences and Language along its slim top row, and the File
 // items behind the rail's application tile. What the view shows is the
 // viewport's own menu (ui/viewport_menu.h).
 // ============================================================================
@@ -12,6 +12,7 @@ class AnimationManager;
 class CurveEditor;
 class ExportDialogs;
 class ExportWindow;
+class HotkeysWindow;
 class OpenDialog;
 class SettingsWindow;
 struct UiContext;
@@ -19,7 +20,8 @@ struct UiContext;
 class MenuBar {
 public:
     MenuBar(UiContext& ctx, OpenDialog& openDialog, ExportDialogs& exportDialogs, ExportWindow& exportWindow,
-            SettingsWindow& settings, AnimationManager& animationManager, CurveEditor& curveEditor);
+            SettingsWindow& settings, AnimationManager& animationManager, CurveEditor& curveEditor,
+            HotkeysWindow& hotkeys);
 
     /// Inside the ribbon's menu row.
     void BuildStrip();
@@ -45,6 +47,7 @@ private:
     SettingsWindow& settings_;
     AnimationManager& animationManager_;
     CurveEditor& curveEditor_;
+    HotkeysWindow& hotkeys_;
     bool showLogConsole_ = false;
     const char* shotMenuKey_ = nullptr;
 };

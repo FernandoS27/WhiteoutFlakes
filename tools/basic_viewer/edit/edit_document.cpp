@@ -152,7 +152,18 @@ void StampNodeMap(DocumentState& state) {
 EditService::EditService(renderer::RenderService& service, DocumentManager& documents,
                          PlaybackController& playback, DocumentLoader& loader)
     : service_(service), documents_(documents), playback_(playback), loader_(loader),
-      noMaterialColor_(LoadNoMaterialColor()) {}
+      noMaterialColor_(LoadNoMaterialColor()), defaults_(edit::LoadEditDefaults()) {}
+
+void EditService::KeepDefaults(bool settled) {
+    if (!keepDefaults_)
+        return;
+    if (const edit::EditSession* session = Session())
+        defaultsUnsaved_ |= edit::TakeFromSession(defaults_, *session);
+    if (defaultsUnsaved_ && settled) {
+        edit::SaveEditDefaults(defaults_);
+        defaultsUnsaved_ = false;
+    }
+}
 
 void EditService::SetNoMaterialColor(const Vector3f& color, bool save) {
     noMaterialColor_ = color;
@@ -276,6 +287,7 @@ bool EditService::Enter() {
                                     : RenderMode::SD);
 
     state.edit = std::make_unique<edit::EditSession>(std::move(*buffer), profile);
+    edit::SeedSession(*state.edit, defaults_);
     // A `.wem` on disk is what the buffer is a copy of, so Save writes back to
     // it. Anything else — an `.mdx`, a `.wem` out of a storage — has no file
     // that holds all of the buffer, and the first Save asks for one.

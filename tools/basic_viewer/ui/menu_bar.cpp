@@ -8,6 +8,8 @@
 #include "ui/animation_manager.h"
 #include "ui/curve_editor.h"
 #include "ui/export_dialogs.h"
+#include "ui/hotkeys.h"
+#include "ui/hotkeys_window.h"
 #include "ui/open_dialog.h"
 #include "ui/settings_window.h"
 #include "ui/ui_context.h"
@@ -17,9 +19,10 @@
 namespace whiteout::flakes {
 
 MenuBar::MenuBar(UiContext& ctx, OpenDialog& openDialog, ExportDialogs& exportDialogs, ExportWindow& exportWindow,
-                 SettingsWindow& settings, AnimationManager& animationManager, CurveEditor& curveEditor)
+                 SettingsWindow& settings, AnimationManager& animationManager, CurveEditor& curveEditor,
+                 HotkeysWindow& hotkeys)
     : ctx_(ctx), openDialog_(openDialog), exportDialogs_(exportDialogs), exportWindow_(exportWindow),
-      settings_(settings), animationManager_(animationManager), curveEditor_(curveEditor) {}
+      settings_(settings), animationManager_(animationManager), curveEditor_(curveEditor), hotkeys_(hotkeys) {}
 
 void MenuBar::BuildStrip() {
     // Every frame: a window appearing takes focus and closes popups.
@@ -59,6 +62,12 @@ void MenuBar::BuildStrip() {
         ImGui::EndMenu();
     }
 
+    if (ImGui::BeginMenu(i18n::tr("menu.preferences"))) {
+        if (ImGui::MenuItem(i18n::tr("menu.preferences.hotkeys")))
+            hotkeys_.Open();
+        ImGui::EndMenu();
+    }
+
     // Endonyms in their own script, not translated; the bundled Noto fonts
     // cover every entry. Switching swaps the in-memory catalog, so the whole
     // UI re-localises next frame.
@@ -80,20 +89,22 @@ void MenuBar::BuildFileItems() {
     // into Edit Mode (EDIT_MODE_DESIGN.md §1.3). Raised rather than opened
     // from here: the prompt makes a tab, and a menu cannot do that from inside
     // itself.
-    if (ImGui::MenuItem(i18n::tr("menu.file.new"), "Ctrl+N"))
+    // The keys as the registry has them now (ui/hotkeys.h), not as they shipped.
+    if (ImGui::MenuItem(i18n::tr("menu.file.new"), hotkeys::Label(hotkeys::Hotkey::New).c_str()))
         ctx_.newModelRequested = true;
-    if (ImGui::MenuItem(i18n::tr("menu.file.open"), "Ctrl+O"))
+    if (ImGui::MenuItem(i18n::tr("menu.file.open"), hotkeys::Label(hotkeys::Hotkey::Open).c_str()))
         openDialog_.PickAndOpen();
     // Save is Edit Mode's: the buffer to the `.wem` it came from or last went
     // to, asking where the first time (ExportDialogs::Save).
-    if (app.Edit().Session() && ImGui::MenuItem(i18n::tr("menu.file.save"), "Ctrl+S"))
+    if (app.Edit().Session() && ImGui::MenuItem(i18n::tr("menu.file.save"), hotkeys::Label(hotkeys::Hotkey::Save).c_str()))
         exportDialogs_.Save();
     // Save As writes a model back in its own format: MDX/MDL, a `.m3` through
     // the M3 writer, an effect copied verbatim, and a WEM model — the edit
     // buffer, a `.wem` tab — as `.wem`. A `.m2` has no writer, so the item
     // greys out rather than opening a dialog that can only fail at the end.
     const ModelCapabilities caps = app.Exports().Capabilities();
-    if (ImGui::MenuItem(i18n::tr("menu.file.save_as"), "Ctrl+Shift+S", false, caps.saveAs()))
+    if (ImGui::MenuItem(i18n::tr("menu.file.save_as"), hotkeys::Label(hotkeys::Hotkey::SaveAs).c_str(), false,
+                        caps.saveAs()))
         exportDialogs_.SaveAs();
     // Separate from Save As: everything in here CONVERTS. Every model this build
     // draws can be written to WEM, which is why the submenu is gated on the

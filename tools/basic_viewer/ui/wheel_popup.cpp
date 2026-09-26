@@ -1,4 +1,5 @@
 #include "ui/wheel_popup.h"
+#include "ui/hotkeys.h"
 
 #include "ui/ui_metrics.h"
 
@@ -88,7 +89,7 @@ WheelPopup::Outcome WheelPopup::Build(std::span<const WheelEntry> first, i32 fir
         // Escape at the top of the frame, so by the time this runs the popup is
         // already gone: the parent ring is opened again rather than the wheel
         // closing. Anything else — a click outside — closed it for good.
-        if (nested && ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
+        if (nested && hotkeys::Pressed(hotkeys::Hotkey::Cancel)) {
             submenu_ = 0;
             ImGui::OpenPopup(id_);
             return out;

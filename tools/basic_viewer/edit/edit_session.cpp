@@ -117,27 +117,44 @@ void EditJournal::Clear() {
     savePoint_ = kLostSavePoint;
 }
 
-void EditJournal::Push(EditStep edit) {
+void EditJournal::Push(JournalEntry entry) {
+    // The branch dropped here held the save point. Selections alone leave the
+    // document where it was saved, so the point moves back to the cursor.
     if (savePoint_ > cursor_)
-        savePoint_ = kLostSavePoint;
+        savePoint_ = savePoint_ <= entries_.size() && OnlySelections(cursor_, savePoint_) ? cursor_ : kLostSavePoint;
     entries_.resize(cursor_);
-    entries_.push_back(std::move(edit));
+    entries_.push_back(std::move(entry));
     cursor_ = entries_.size();
 }
 
-const EditStep* EditJournal::Undo(wem::Document& document, u32 model) {
+const JournalEntry* EditJournal::Undo(wem::Document& document, u32 model) {
     if (!CanUndo())
         return nullptr;
     --cursor_;
-    UndoEdit(document, entries_[cursor_], model);
+    if (const EditStep* step = std::get_if<EditStep>(&entries_[cursor_]))
+        UndoEdit(document, *step, model);
     return &entries_[cursor_];
 }
 
-const EditStep* EditJournal::Redo(wem::Document& document, u32 model) {
+const JournalEntry* EditJournal::Redo(wem::Document& document, u32 model) {
     if (!CanRedo())
         return nullptr;
-    RedoEdit(document, entries_[cursor_], model);
+    if (const EditStep* step = std::get_if<EditStep>(&entries_[cursor_]))
+        RedoEdit(document, *step, model);
     return &entries_[cursor_++];
+}
+
+bool EditJournal::AtSavePoint() const {
+    if (savePoint_ == kLostSavePoint)
+        return false;
+    return OnlySelections(std::min(cursor_, savePoint_), std::max(cursor_, savePoint_));
+}
+
+bool EditJournal::OnlySelections(usize from, usize to) const {
+    for (usize i = from; i < to && i < entries_.size(); ++i)
+        if (!std::holds_alternative<SelectionStep>(entries_[i]))
+            return false;
+    return true;
 }
 
 // ---- EditSession ------------------------------------------------------------
@@ -218,6 +235,10 @@ bool EditSession::Commit(EditStep edit) {
     // The net under every builder that did not settle first (plan C45): the
     // open gesture is journalled before this entry, and before its empty check.
     Settle();
+    // A press that selected and then dragged: the selection first, so the
+    // first Undo takes back the drag and the second the click.
+    JournalHeldSelection();
+    ++selectionFollowed_;
     if (auto* geometry = std::get_if<MeshGeometryEdit>(&edit))
         DropUnchanged(*geometry);
     if (Empty(edit))
@@ -322,6 +343,7 @@ void EditSession::BeginLive(LiveGesture gesture, bool reshaped) {
     live_ = std::move(gesture);
     ++generation_;
     ++selectionSerial_;
+    ++selectionFollowed_;
     if (rebuild)
         RequestRebuild();
 }
@@ -339,6 +361,7 @@ void EditSession::NoteLiveReshape(u32 mesh) {
     MoveCounters(mesh, true);
     ++generation_;
     ++selectionSerial_;
+    ++selectionFollowed_;
     RequestRebuild();
 }
 
@@ -374,6 +397,7 @@ bool EditSession::ApplyLive() {
         // Nothing to journal: whatever the gesture left is the document's.
         ++generation_;
         ++selectionSerial_;
+        ++selectionFollowed_;
         RequestRebuild();
     }
     return true;
@@ -394,6 +418,7 @@ bool EditSession::CancelLive() {
     elementPicks_ = std::move(live_->selectionBefore);
     live_.reset();
     ++selectionSerial_;
+    ++selectionFollowed_;
     ++generation_;
     RequestRebuild();
     return true;
@@ -844,10 +869,17 @@ bool EditSession::Undo() {
     // Under a gesture, Undo cancels it and nothing else (§5.4).
     if (CancelLive())
         return true;
+    heldSelection_.reset();
     wem::NodeTree* tree = Nodes();
-    const EditStep* entry = tree ? journal_.Undo(document_, model_) : nullptr;
-    if (!entry)
+    const JournalEntry* stepped = tree ? journal_.Undo(document_, model_) : nullptr;
+    if (!stepped)
         return false;
+    ++selectionFollowed_;
+    if (const auto* selection = std::get_if<SelectionStep>(stepped)) {
+        StepSelection(*selection, true);
+        return true;
+    }
+    const EditStep* entry = &std::get<EditStep>(*stepped);
     if (const auto* remove = std::get_if<NodeRemoveEdit>(entry)) {
         // The removal's remap read backwards: every index that survived it is
         // where it was again. A node that was hidden or frozen and then deleted
@@ -886,10 +918,17 @@ bool EditSession::Undo() {
 bool EditSession::Redo() {
     if (CancelLive())
         return true;
+    heldSelection_.reset();
     wem::NodeTree* tree = Nodes();
-    const EditStep* entry = tree ? journal_.Redo(document_, model_) : nullptr;
-    if (!entry)
+    const JournalEntry* stepped = tree ? journal_.Redo(document_, model_) : nullptr;
+    if (!stepped)
         return false;
+    ++selectionFollowed_;
+    if (const auto* selection = std::get_if<SelectionStep>(stepped)) {
+        StepSelection(*selection, false);
+        return true;
+    }
+    const EditStep* entry = &std::get<EditStep>(*stepped);
     if (const auto* remove = std::get_if<NodeRemoveEdit>(entry))
         FollowNodeIndices(remove->remap);
     if (const auto* link = std::get_if<NodeLinkEdit>(entry); link && !link->remap.empty())
@@ -911,6 +950,112 @@ bool EditSession::Redo() {
     ++revision_;
     ++generation_;
     return true;
+}
+
+// ---- The selection's journal -------------------------------------------------
+
+namespace {
+
+bool Same(const IndexSelection& a, const IndexSelection& b) {
+    return a.Primary() == b.Primary() && a.Items() == b.Items();
+}
+
+/// Per-mesh lists compared as long as the longer: a mesh a list has not grown
+/// to yet selects nothing, as an empty entry does.
+template <class T, class Eq>
+bool SameMeshes(const std::vector<T>& a, const std::vector<T>& b, Eq&& same) {
+    static const T kNone{};
+    for (usize m = 0; m < std::max(a.size(), b.size()); ++m)
+        if (!same(m < a.size() ? a[m] : kNone, m < b.size() ? b[m] : kNone))
+            return false;
+    return true;
+}
+
+bool Same(const ElementSelections& a, const ElementSelections& b) {
+    return a.primaryMesh == b.primaryMesh && a.primaryElement == b.primaryElement &&
+           SameMeshes(a.meshes, b.meshes, [](const ElementSelection& x, const ElementSelection& y) {
+               return Same(x.vertices, y.vertices) && Same(x.edges, y.edges) && Same(x.borders, y.borders) &&
+                      Same(x.polygons, y.polygons);
+           });
+}
+
+bool Same(const UvSelections& a, const UvSelections& b) {
+    return a.primaryMesh == b.primaryMesh && a.primaryElement == b.primaryElement &&
+           SameMeshes(a.meshes, b.meshes, [](const UvSelection& x, const UvSelection& y) {
+               return Same(x.corners, y.corners) && Same(x.edges, y.edges) && Same(x.faces, y.faces);
+           });
+}
+
+bool Same(const SkinSelection& a, const SkinSelection& b) {
+    return a.primaryMesh == b.primaryMesh && a.primaryVertex == b.primaryVertex &&
+           SameMeshes(a.meshes, b.meshes, [](const IndexSelection& x, const IndexSelection& y) { return Same(x, y); });
+}
+
+} // namespace
+
+SelectionState EditSession::CaptureSelection() const {
+    return {selection_, meshPicks_, elementPicks_, uvPicks_, uvView_.set, skinPicks_, primaryBone_, timeline_.keys};
+}
+
+bool EditSession::SelectionIs(const SelectionState& state) const {
+    return Same(selection_, state.nodes) && Same(meshPicks_, state.meshes) && Same(elementPicks_, state.elements) &&
+           Same(uvPicks_, state.uv) && Same(skinPicks_, state.skin) && primaryBone_ == state.primaryBone &&
+           timeline_.keys == state.keys;
+}
+
+void EditSession::StepSelection(const SelectionStep& step, bool undo) {
+    const SelectionState& from = undo ? step.after : step.before;
+    const SelectionState& to = undo ? step.before : step.after;
+    if (!Same(from.nodes, to.nodes))
+        selection_ = to.nodes;
+    if (!Same(from.meshes, to.meshes))
+        meshPicks_ = to.meshes;
+    if (!Same(from.elements, to.elements))
+        elementPicks_ = to.elements;
+    // Corners and edges are one set's numbering; under another set they would
+    // name other wedges, so the entry leaves the UV selection alone there.
+    if (!Same(from.uv, to.uv) && uvView_.set == to.uvSet)
+        uvPicks_ = to.uv;
+    if (!Same(from.skin, to.skin))
+        skinPicks_ = to.skin;
+    if (from.primaryBone != to.primaryBone)
+        primaryBone_ = to.primaryBone;
+    if (from.keys != to.keys)
+        timeline_.keys = to.keys;
+    ++selectionSerial_;
+}
+
+void EditSession::JournalHeldSelection() {
+    if (!heldSelection_)
+        return;
+    journal_.Push(SelectionStep{std::move(recordedSelection_), *heldSelection_});
+    recordedSelection_ = std::move(*heldSelection_);
+    heldSelection_.reset();
+}
+
+void EditSession::RecordSelection(bool acted, bool held) {
+    const bool followed = selectionFollowed_ != recordedFollowed_;
+    recordedFollowed_ = selectionFollowed_;
+    // A UV set switch keeps the faces and drops the rest (EDIT_MODE_UV_DESIGN.md
+    // §9.1): the switch's doing, like a step's, and not a selection to undo.
+    if (followed || HasLive() || uvView_.set != recordedSelection_.uvSet) {
+        recordedSelection_ = CaptureSelection();
+        heldSelection_.reset();
+        return;
+    }
+    if (SelectionIs(recordedSelection_)) {
+        heldSelection_.reset();
+        return;
+    }
+    if (held) {
+        heldSelection_ = CaptureSelection();
+        return;
+    }
+    SelectionState now = CaptureSelection();
+    if (acted || heldSelection_)
+        journal_.Push(SelectionStep{std::move(recordedSelection_), now});
+    recordedSelection_ = std::move(now);
+    heldSelection_.reset();
 }
 
 } // namespace whiteout::flakes::edit

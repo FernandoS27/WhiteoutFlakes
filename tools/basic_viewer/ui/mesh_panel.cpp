@@ -1,4 +1,5 @@
 #include "ui/mesh_panel.h"
+#include "ui/hotkeys.h"
 
 #include "app/viewer_app.h"
 #include "documents/document_manager.h"
@@ -46,9 +47,17 @@ const char* T(const char* key) {
     return i18n::tr(key);
 }
 
-void Tip(const char* key) {
-    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-        ImGui::SetTooltip("%s", T(key));
+/// @p key's sentence, with @p hotkey's keys under it; a null @p key leaves
+/// the keys alone.
+void Tip(const char* key, hotkeys::Hotkey hotkey = hotkeys::Hotkey::Count) {
+    if (!ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+        return;
+    if (!key)
+        ui::Tooltip(hotkeys::KeysLine(hotkey).c_str());
+    else if (hotkey == hotkeys::Hotkey::Count)
+        ui::Tooltip(T(key));
+    else
+        ui::Tooltip(hotkeys::WithKeys(T(key), hotkey).c_str());
 }
 
 std::string SlotLabel(const wem::Model& model, u32 slot) {
@@ -790,7 +799,7 @@ void MeshPanel::BuildLevelForm(edit::EditSession& session) {
         ImGui::TextDisabled("%s", T("edit.mesh.tool.preparing"));
     const edit::LiveGesture* live = session.Live();
     const bool previewing = live && live->tool != edit::LiveTool::Move;
-    ImGui::TextWrapped("%s", T(previewing ? "edit.mesh.hint.preview" : "edit.mesh.hint.select"));
+    ImGui::TextWrapped("%s", hotkeys::Expand(T(previewing ? "edit.mesh.hint.preview" : "edit.mesh.hint.select")).c_str());
     // The Tool section (§5.5): the running tool, its parameters and its
     // Apply and Cancel, and a refused command's sentence until the next one
     // (§5.6).
@@ -857,20 +866,30 @@ void MeshPanel::BuildLevelForm(edit::EditSession& session) {
                 second = !second;
                 if (ImGui::Button(T(edit::ToolNameKey(tool)), ImVec2(half, 0.0f)))
                     elements_.StartToolById(tool);
+                // What the ribbon's glyph for the same tool says: the word
+                // alone names the tool, not what it does or its key.
+                const char* tip = edit::ToolTipKey(tool, level);
+                const hotkeys::Hotkey hotkey = MeshToolHotkey(tool, level);
+                if ((tip || hotkey != hotkeys::Hotkey::Count) && ImGui::IsItemHovered())
+                    ui::Tooltip((tip ? hotkeys::WithKeys(hotkeys::Expand(T(tip)).c_str(), hotkey)
+                                     : hotkeys::KeysLine(hotkey)).c_str());
             }
         }
         if (previewing) {
             if (ImGui::Button(T("edit.mesh.tool.apply")))
                 elements_.ApplyGesture();
+            Tip(nullptr, hotkeys::Hotkey::Apply);
             ImGui::SameLine();
             if (ImGui::Button(T("edit.mesh.tool.cancel")))
                 elements_.CancelGesture();
+            Tip(nullptr, hotkeys::Hotkey::Cancel);
         } else if (armedTool != edit::ToolId::None) {
             // A tool waiting on a pick has nothing to apply yet, and Esc is
             // what puts it down; the button says so rather than leaving the
             // only way out unmentioned.
             if (ImGui::Button(T("edit.mesh.tool.cancel")))
                 elements_.Escape();
+            Tip(nullptr, hotkeys::Hotkey::Cancel);
         }
     }
     // No Topology section here any more: To Quads, To Polygons, Retriangulate
@@ -928,14 +947,17 @@ void MeshPanel::BuildTopologySection(edit::EditSession& session) {
         ImGui::TextDisabled("%s", line);
         if (ImGui::Button(T("edit.mesh.tool.to_quads")))
             elements_.ToQuads();
+        Tip("edit.mesh.tool.to_quads.tip", MeshToolHotkey(edit::ToolId::ToQuads, edit::MeshLevel::Mesh));
     } else {
         if (released)
             elements_.ToQuads();
         if (ImGui::Button(T("edit.mesh.tool.apply")))
             elements_.ApplyGesture();
+        Tip(nullptr, hotkeys::Hotkey::Apply);
         ImGui::SameLine();
         if (ImGui::Button(T("edit.mesh.tool.cancel")))
             elements_.CancelGesture();
+        Tip(nullptr, hotkeys::Hotkey::Cancel);
     }
     ImGui::Separator();
     // To Polygons, Retriangulate and Triangulate: presses. Its own id, since
@@ -953,14 +975,15 @@ void MeshPanel::BuildTopologySection(edit::EditSession& session) {
     ImGui::TextDisabled("%s", line);
     if (ImGui::Button(T("edit.mesh.tool.to_polygons")))
         elements_.ToPolygons();
+    Tip("edit.mesh.tool.to_polygons.tip", hotkeys::Hotkey::ToPolygons);
     if (ImGui::Button(T("edit.mesh.tool.retriangulate")))
         elements_.Retriangulate();
-    Tip("edit.mesh.tool.retriangulate.tip");
+    Tip("edit.mesh.tool.retriangulate.tip", hotkeys::Hotkey::Retriangulate);
     if (polygon) {
         ImGui::SameLine();
         if (ImGui::Button(T("edit.mesh.tool.triangulate")))
             elements_.Triangulate();
-        Tip("edit.mesh.tool.triangulate.tip");
+        Tip("edit.mesh.tool.triangulate.tip", hotkeys::Hotkey::Triangulate);
     }
     ImGui::EndDisabled();
     ImGui::PopID();

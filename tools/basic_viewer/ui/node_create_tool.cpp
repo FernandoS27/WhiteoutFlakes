@@ -1,4 +1,5 @@
 #include "ui/node_create_tool.h"
+#include "ui/hotkeys.h"
 
 #include "edit/edit_session.h"
 #include "edit/node_edits.h"
@@ -108,7 +109,7 @@ void NodeCreateTool::Frame(wem::NodeTree& tree, edit::EditSession& session,
         return;
     }
     const ImGuiIO& io = ImGui::GetIO();
-    if (!io.WantTextInput && ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
+    if (!io.WantTextInput && hotkeys::Pressed(hotkeys::Hotkey::Cancel)) {
         Disarm();
         return;
     }

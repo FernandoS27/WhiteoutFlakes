@@ -1,4 +1,5 @@
 #include "ui/uv_panel.h"
+#include "ui/hotkeys.h"
 
 #include "app/viewer_app.h"
 #include "documents/document_manager.h"
@@ -70,9 +71,15 @@ bool Flow(const std::string& label, bool first, bool enabled = true) {
     return pressed && enabled;
 }
 
-/// A command's label and the key that runs it, as the three verbs show them.
-std::string WithKey(const char* key, const char* shortcut) {
-    return std::string(T(key)) + "  " + shortcut + "###" + key;
+/// A command's label and the keys that run it, as the three verbs show them.
+std::string WithKey(const char* key, hotkeys::Hotkey hotkey) {
+    return std::string(T(key)) + "  " + hotkeys::Label(hotkey) + "###" + key;
+}
+
+/// The ribbon's tooltip for the same verb.
+void VerbTip(const char* tipKey, hotkeys::Hotkey hotkey) {
+    if (ImGui::IsItemHovered())
+        ui::Tooltip(hotkeys::WithKeys(hotkeys::Expand(T(tipKey)).c_str(), hotkey).c_str());
 }
 
 constexpr ImVec4 kWarn{0.95f, 0.6f, 0.35f, 1.0f};
@@ -232,17 +239,20 @@ void UvPanel::BuildVerbs(edit::EditSession& session) {
     edit::UvViewOptions& options = session.UvView();
     const ImGuiStyle& style = ImGui::GetStyle();
     const f32 third = (ImGui::GetContentRegionAvail().x - style.ItemSpacing.x * 2.0f) / 3.0f;
-    if (ImGui::Button(WithKey("uv.tool.mark_seam", "C").c_str(), ImVec2(third, 0.0f)))
+    if (ImGui::Button(WithKey("uv.tool.mark_seam", hotkeys::Hotkey::UvMarkSeam).c_str(), ImVec2(third, 0.0f)))
         overlay_.Run([](const edit::ElementScope& s) { return edit::MarkSelection(s, true); }, T("uv.tool.mark_seam"),
                      true);
+    VerbTip("uv.tool.mark_seam.tip", hotkeys::Hotkey::UvMarkSeam);
     ImGui::SameLine();
-    if (ImGui::Button(WithKey("uv.tool.unwrap", "U").c_str(), ImVec2(third, 0.0f)))
+    if (ImGui::Button(WithKey("uv.tool.unwrap", hotkeys::Hotkey::UvUnwrap).c_str(), ImVec2(third, 0.0f)))
         overlay_.Run([](const edit::ElementScope& s) { return edit::Unwrap(s); }, T("uv.tool.unwrap"), false);
+    VerbTip("uv.tool.unwrap.tip", hotkeys::Hotkey::UvUnwrap);
     ImGui::SameLine();
-    if (ImGui::Button(WithKey("uv.tool.pack", "Shift+P").c_str(), ImVec2(third, 0.0f))) {
+    if (ImGui::Button(WithKey("uv.tool.pack", hotkeys::Hotkey::UvPack).c_str(), ImVec2(third, 0.0f))) {
         const uv::PackOptions pack = edit::PackOptionsOf(options);
         overlay_.Run([pack](const edit::ElementScope& s) { return edit::PackCmd(s, pack); }, T("uv.tool.pack"), false);
     }
+    VerbTip("uv.tool.pack.tip", hotkeys::Hotkey::UvPack);
     ImGui::Checkbox(Id("uv.window.live").c_str(), &options.live);
     ImGui::SameLine();
     ImGui::Checkbox(Id("uv.tool.mirror").c_str(), &options.mirror);
@@ -401,12 +411,16 @@ void UvPanel::BuildCards(edit::EditSession& session) {
                 const u32 passes = options.relaxPasses;
                 run([passes](const edit::ElementScope& s) { return edit::RelaxCmd(s, passes); }, "uv.tool.relax", true);
             }
+            VerbTip("uv.tool.relax.tip", hotkeys::Hotkey::UvRelax);
             if (Flow(T("uv.tool.straighten"), false))
                 run([](const edit::ElementScope& s) { return edit::StraightenCmd(s); }, "uv.tool.straighten", true);
+            VerbTip("uv.tool.straighten.tip", hotkeys::Hotkey::UvStraighten);
             if (Flow(T("uv.tool.rectangle"), false))
                 run([](const edit::ElementScope& s) { return edit::RectangleCmd(s); }, "uv.tool.rectangle", true);
+            VerbTip("uv.tool.rectangle.tip", hotkeys::Hotkey::UvRectangle);
             if (Flow(T("uv.tool.pin"), false))
                 run([](const edit::ElementScope& s) { return edit::Pin(s); }, "uv.tool.pin", true);
+            VerbTip("uv.tool.pin.tip", hotkeys::Hotkey::UvPin);
         },
         [&] {
             i32 passes = static_cast<i32>(options.relaxPasses);
@@ -423,9 +437,11 @@ void UvPanel::BuildCards(edit::EditSession& session) {
         [&] {
             if (Flow(T("uv.tool.orient"), true))
                 run([](const edit::ElementScope& s) { return edit::OrientCmd(s); }, "uv.tool.orient", true);
+            VerbTip("uv.tool.orient.tip", hotkeys::Hotkey::UvOrient);
             if (Flow(T("uv.tool.stack_mirrored"), false))
                 run([](const edit::ElementScope& s) { return edit::StackMirroredCmd(s); }, "uv.tool.stack_mirrored",
                     true);
+            VerbTip("uv.tool.stack_mirrored.tip", hotkeys::Hotkey::UvStackMirrored);
             if (Flow(T("uv.tool.flip_u"), false))
                 run([](const edit::ElementScope& s) { return edit::Flip(s, edit::UvAxis::U); }, "uv.tool.flip_u", true);
             if (Flow(T("uv.tool.rotate.cw"), false))
@@ -460,6 +476,7 @@ void UvPanel::BuildCards(edit::EditSession& session) {
                 const u32 r = options.packResolution;
                 run([r](const edit::ElementScope& s) { return edit::MatchDensityCmd(s, r); }, "uv.tool.density", true);
             }
+            VerbTip("uv.tool.density.tip", hotkeys::Hotkey::UvMatchDensity);
             if (Flow(T("uv.tool.set_density"), false)) {
                 const f32 texels = setDensity_;
                 const u32 r = options.packResolution;
@@ -468,6 +485,7 @@ void UvPanel::BuildCards(edit::EditSession& session) {
             }
             if (Flow(T("uv.tool.lock"), false))
                 run([](const edit::ElementScope& s) { return edit::LockCmd(s); }, "uv.tool.lock", true);
+            VerbTip("uv.tool.lock.tip", hotkeys::Hotkey::UvLock);
         },
         [&] {
             ImGui::SetNextItemWidth(-1.0f);

@@ -1,4 +1,5 @@
 #include "ui/track_controls.h"
+#include "ui/hotkeys.h"
 
 #include "edit/edit_session.h"
 #include "localization.h"
@@ -181,7 +182,9 @@ bool ToolButton(const char* id, ui::Icon icon, bool on, const char* name, const 
         ImGui::TextUnformatted(name);
         if (tip) {
             ImGui::PushTextWrapPos(ImGui::GetFontSize() * 24.0f);
-            ImGui::TextDisabled("%s", tip);
+            ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetColorU32(ImGuiCol_TextDisabled));
+            ui::TooltipText(tip);
+            ImGui::PopStyleColor();
             ImGui::PopTextWrapPos();
         }
         ImGui::EndTooltip();
@@ -260,7 +263,7 @@ bool BuildNoneConfirm(edit::EditSession& session, NoneConfirm& confirm) {
             ImGui::CloseCurrentPopup();
         }
         ImGui::SameLine();
-        if (ImGui::Button(T("app.cancel")) || ImGui::IsKeyPressed(ImGuiKey_Escape)) {
+        if (ImGui::Button(T("app.cancel")) || hotkeys::Pressed(hotkeys::Hotkey::Cancel)) {
             confirm = {};
             ImGui::CloseCurrentPopup();
         }

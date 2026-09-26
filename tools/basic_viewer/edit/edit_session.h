@@ -52,7 +52,7 @@ using MeshSelection = IndexSelection;
 ///
 /// It is held in vertices rather than point ids so that it survives a rebuild
 /// of the point table, and every command writes the same influences to every
-/// member of a point (§3.2). Not journalled, for the node selection's reason.
+/// member of a point (§3.2). Journalled as the node selection is.
 struct SkinSelection {
     /// Per mesh, the selected vertices of that mesh. A mesh with none has an
     /// empty entry, so the vector is as long as the model's mesh list.
@@ -236,7 +236,8 @@ struct UvViewOptions {
 
 /// The Materials workspace's selection (EDIT_MODE_MATERIALS_DESIGN.md §10.2):
 /// the row of each list the form, the preview and the Library commands act on.
-/// Not journalled, for the node selection's reason. One row is always selected
+/// Not journalled: it is which row the form shows, not a selection to act on,
+/// and it is clamped whenever a list changes. One row is always selected
 /// while its list is non-empty.
 struct MaterialSelection {
     u32 slot = ::whiteout::models::wem::kInvalidIndex;
@@ -337,7 +338,9 @@ struct NodeViewOptions {
     IndexSelection frozen;
 };
 
-enum class TransformSpace : u8 { Local, Parent, World };
+/// `View` is the screen's right and up and the way to the eye, as Blender's.
+/// Last, because the value is what the settings ini holds.
+enum class TransformSpace : u8 { Local, Parent, World, View };
 /// Scale exists in the Animations workspace only: Nodes has no rest scale to
 /// write (EDIT_MODE_ANIMATIONS_DESIGN.md §2.3).
 /// `Chain` is the Animations workspace's alone (EDIT_MODE_READABILITY_DESIGN.md
@@ -438,13 +441,38 @@ inline bool SnapOn(const TimelineState& timeline) {
     return timeline.snap || FramesPerSecond(timeline.scale) != 0;
 }
 
+/// Every selection the session holds, as one value: what a selection entry of
+/// the journal puts back.
+struct SelectionState {
+    NodeSelection nodes;
+    MeshSelection meshes;
+    ElementSelections elements;
+    UvSelections uv;
+    /// The UV set `uv`'s corners and edges are numbered in.
+    u32 uvSet = 0;
+    SkinSelection skin;
+    u32 primaryBone = ::whiteout::models::wem::kInvalidNode;
+    std::vector<KeyRef> keys;
+};
+
+/// A click, a marquee, Select All: the selection before and after, journalled
+/// so Undo steps back through it as through an edit. Never counted as one: the
+/// document does not change, so it neither goes stale nor unsaved.
+struct SelectionStep {
+    SelectionState before;
+    SelectionState after;
+};
+
+using JournalEntry = std::variant<EditStep, SelectionStep>;
+
 /// Inverse-pair commands, not snapshots. Snapshotting the whole document per
 /// drag would be simpler, and would stop being viable at the first format
 /// heavier than a `.mdx`.
 ///
 /// An entry is an `EditStep`, so every writer — the gizmo, the inspector's
 /// forms, the Create button, Delete and Link — lands in one ordered list and
-/// one pair of keys.
+/// one pair of keys. The selection's changes land in the same list, beside
+/// them, so Undo walks back through both in the order they were made.
 class EditJournal {
 public:
     bool CanUndo() const {
@@ -461,18 +489,18 @@ public:
         return cursor_;
     }
     void Clear();
-    /// Push one edit. Anything that had been undone is dropped, as in every
+    /// Push one entry. Anything that had been undone is dropped, as in every
     /// editor: the redo branch the user walked away from is gone.
-    void Push(EditStep edit);
-    /// The entry stepped over, or null when there was nothing to step over.
-    const EditStep* Undo(wem::Document& document, u32 model);
-    const EditStep* Redo(wem::Document& document, u32 model);
+    void Push(JournalEntry entry);
+    /// The entry stepped over, or null when there was nothing to step over. A
+    /// selection entry leaves the document alone; the session steps it.
+    const JournalEntry* Undo(wem::Document& document, u32 model);
+    const JournalEntry* Redo(wem::Document& document, u32 model);
 
     /// Whether the document is where it was at the last save point: undoing
-    /// back to it counts, since the document is then what the file holds.
-    bool AtSavePoint() const {
-        return cursor_ == savePoint_;
-    }
+    /// back to it counts, since the document is then what the file holds, and
+    /// so does a selection made since, which the file does not hold.
+    bool AtSavePoint() const;
     void MarkSavePoint() {
         savePoint_ = cursor_;
     }
@@ -481,7 +509,10 @@ private:
     /// No cursor reaches it: the save point was on a redo branch a push dropped.
     static constexpr usize kLostSavePoint = ~usize{0};
 
-    std::vector<EditStep> entries_;
+    /// Whether entries [@p from, @p to) are selection entries alone.
+    bool OnlySelections(usize from, usize to) const;
+
+    std::vector<JournalEntry> entries_;
     usize cursor_ = 0;
     usize savePoint_ = 0;
 };
@@ -901,6 +932,14 @@ public:
     /// does not step (§5.4).
     bool Undo();
     bool Redo();
+    /// What the host calls once a frame, after everything that selects has
+    /// run. A change since the last call is one journal entry when @p acted --
+    /// the frame had a click or a key -- and waits while @p held, so a marquee
+    /// or a painted selection is one entry for the stroke. A change with
+    /// neither -- a view re-validating, Skin choosing a bone on entry -- is
+    /// taken as it stands, and so is whatever a step, an undo or a gesture
+    /// selected: those are the step's, and undo with it.
+    void RecordSelection(bool acted, bool held);
     /// Whether anything has been committed at all.
     usize JournalSize() const {
         return journal_.Size();
@@ -963,6 +1002,14 @@ private:
     /// A geometry edit's meshes that did not change, dropped (§7.1); a first
     /// edit that changed nothing but the weld puts the file's mesh back.
     void DropUnchanged(MeshGeometryEdit& edit);
+    SelectionState CaptureSelection() const;
+    bool SelectionIs(const SelectionState& state) const;
+    /// A selection entry stepped: each part it changed is put back to
+    /// @p undo ? before : after, and the parts it did not change are left.
+    void StepSelection(const SelectionStep& step, bool undo);
+    /// A held selection change the frame has not journalled yet, as its own
+    /// entry: what `Commit` does before the step that ends the press.
+    void JournalHeldSelection();
 
     wem::Document document_;
     wem::ProfileId profile_;
@@ -1005,6 +1052,14 @@ private:
     std::vector<u32> meshRemapSinceBuild_;
     std::vector<u32> steppedSkinMeshes_;
     TransformOptions transform_;
+    /// The selection as the journal last saw it, and the change a held button
+    /// is still making (`RecordSelection`).
+    SelectionState recordedSelection_;
+    std::optional<SelectionState> heldSelection_;
+    /// Moved by everything here that sets the selection itself -- a step, an
+    /// undo, a gesture -- so the frame's check takes the result as it stands.
+    u32 selectionFollowed_ = 0;
+    u32 recordedFollowed_ = 0;
     MaterialPreviewOptions preview_;
     MaterialSelection materialPicks_;
     TimelineState timeline_;

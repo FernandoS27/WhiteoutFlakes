@@ -1,0 +1,36 @@
+#pragma once
+
+// ============================================================================
+// The options a new tab's session opens with: whatever the user last left
+// them at, kept in the settings ini's `[Edit]` section. A session still owns
+// its own copy, so two tabs can differ; the last one touched is what the next
+// tab and the next run start from.
+//
+// Only the options that are a way of working are here: snaps, spaces, what
+// the rig shows, the brush, the UV amounts. What names a thing in one document
+// -- a selection, a clip, a UV set, hidden nodes -- stays with that document.
+// ============================================================================
+
+#include "edit/edit_session.h"
+
+namespace whiteout::flakes::edit {
+
+struct EditDefaults {
+    TransformOptions gizmo;
+    NodeViewOptions nodes;
+    TimelineState timeline;
+    SkinViewOptions skinView;
+    BrushState brush;
+    UvViewOptions uv;
+};
+
+/// The ini's, over the built-in ones where a key is missing or unreadable.
+EditDefaults LoadEditDefaults();
+void SaveEditDefaults(const EditDefaults& defaults);
+
+/// @p session's options set from @p defaults, the rest of it untouched.
+void SeedSession(EditSession& session, const EditDefaults& defaults);
+/// @p defaults taken from @p session. True when anything changed.
+bool TakeFromSession(EditDefaults& defaults, const EditSession& session);
+
+} // namespace whiteout::flakes::edit

@@ -43,8 +43,9 @@ struct UvSelection {
     }
 };
 
-/// Every mesh's, and the primary. Journalled only as a UV edit's before and
-/// after; the session moves its selection serial for every other change.
+/// Every mesh's, and the primary. Journalled as a UV edit's before and
+/// after, and otherwise as the node selection is; the session moves its
+/// selection serial for every other change.
 struct UvSelections {
     std::vector<UvSelection> meshes;
     u32 primaryMesh = ::whiteout::models::wem::kInvalidIndex;

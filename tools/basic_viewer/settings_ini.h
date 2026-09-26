@@ -101,6 +101,11 @@ void SaveCornSyrupPath(const std::string& path);
 Vector3f LoadNoMaterialColor();
 void SaveNoMaterialColor(const Vector3f& color);
 
+// `[Viewer] ShowViewCube=`: View ▸ Show ▸ View Cube. The viewer's own widget
+// rather than a render setting, so it is not in `[Display]`'s table.
+bool LoadShowViewCube();
+void SaveShowViewCube(bool show);
+
 // Point @p provider at @p game and apply that game's saved overrides. Startup
 // and the Settings profile panel both go through here so a provider is
 // configured identically whether the user picked the game now or last week.

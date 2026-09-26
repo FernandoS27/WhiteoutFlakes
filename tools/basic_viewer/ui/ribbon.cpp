@@ -21,6 +21,7 @@
 #include "ui/animation_window.h"
 #include "ui/curve_editor.h"
 #include "ui/export_dialogs.h"
+#include "ui/hotkeys.h"
 #include "ui/material_panel.h"
 #include "ui/menu_bar.h"
 #include "ui/element_overlay.h"
@@ -118,11 +119,20 @@ constexpr std::array<PreviewView, 9> kPreviewViews = {{
 constexpr std::array<u32, 3> kPreviewTilings = {1, 2, 4};
 
 
+using hotkeys::Hotkey;
+
+/// @p text with its `{command}` tokens spelled out, and the keys that run
+/// @p hotkey on a line under it.
+std::string TipText(const char* text, Hotkey hotkey = Hotkey::Count) {
+    const std::string expanded = hotkeys::Expand(text);
+    return hotkey == Hotkey::Count ? expanded : hotkeys::WithKeys(expanded.c_str(), hotkey);
+}
+
 /// A ribbon button says what it does in two words; the tooltip is where the
-/// sentence goes.
-void Tip(const char* key) {
+/// sentence goes, and the keys that run it.
+void Tip(const char* key, Hotkey hotkey = Hotkey::Count) {
     if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("%s", i18n::tr(key));
+        ui::Tooltip(TipText(i18n::tr(key), hotkey).c_str());
 }
 
 } // namespace
@@ -315,11 +325,11 @@ void Ribbon::BuildDocumentGroup() {
         if (!app.Edit().Session()) {
             if (ui::RibbonButton("##new", ui::Icon::File, i18n::tr("ribbon.new")))
                 ctx_.newModelRequested = true;
-            Tip("menu.file.new");
+            Tip("menu.file.new", Hotkey::New);
         }
         if (ui::RibbonButton("##open", ui::Icon::Open, i18n::tr("ribbon.open")))
             openDialog_.PickAndOpen();
-        Tip("menu.file.open");
+        Tip("menu.file.open", Hotkey::Open);
 
         // Edit Mode's Save, as large as Open: while editing it is the other
         // command this group is for. Always live — the first Save of a buffer
@@ -334,7 +344,7 @@ void Ribbon::BuildDocumentGroup() {
                 else
                     std::snprintf(tip, sizeof(tip), i18n::tr("edit.save.tip"),
                                   io::PathToUtf8(session->SavePath().filename()).c_str());
-                ImGui::SetTooltip("%s", tip);
+                ui::Tooltip(TipText(tip, Hotkey::Save).c_str());
             }
         }
 
@@ -349,7 +359,7 @@ void Ribbon::BuildDocumentGroup() {
         if (ui::RibbonSmallButton("##saveas", ui::Icon::Save, i18n::tr("ribbon.save"), caps.saveAs(),
                                   false, w))
             exportDialogs_.SaveAs();
-        Tip("menu.file.save_as");
+        Tip("menu.file.save_as", Hotkey::SaveAs);
 
         // Separate from Save As: everything behind this one CONVERTS. Every model
         // this build draws can be written to WEM, which is why the button is gated
@@ -439,13 +449,13 @@ void Ribbon::BuildEditGroup() {
             skinOverlay_.SettleLive();
             session->Undo();
         }
-        Tip("edit.undo.tip");
+        Tip("edit.undo.tip", Hotkey::Undo);
         if (ui::RibbonSmallButton("##redo", ui::Icon::Redo, i18n::tr("edit.redo"),
                                   session && session->CanRedo(), false, w)) {
             skinOverlay_.SettleLive();
             session->Redo();
         }
-        Tip("edit.redo.tip");
+        Tip("edit.redo.tip", Hotkey::Redo);
 
         ui::EndRibbonRows();
     });
@@ -587,7 +597,7 @@ void Ribbon::BuildSelectionGroup(bool withDelete) {
             if (ui::RibbonButton("##delete", ui::Icon::Delete, i18n::tr("edit.delete"),
                                  session && !session->Selection().Empty(), false))
                 session->RemoveSelected();
-            Tip("edit.delete.tip");
+            Tip("edit.delete.tip", Hotkey::Delete);
         }
         ImGui::EndDisabled();
     });
@@ -667,11 +677,11 @@ void Ribbon::BuildMeshGroup() {
         if (ui::RibbonButton("##meshduplicate", ui::Icon::Copy, i18n::tr("edit.mesh.duplicate"),
                              picked, false))
             elementOverlay_.Duplicate();
-        Tip("edit.mesh.duplicate.tip");
+        Tip("edit.mesh.duplicate.tip", Hotkey::Duplicate);
         if (ui::RibbonButton("##meshdelete", ui::Icon::Delete, i18n::tr("edit.mesh.delete"), picked,
                              false))
             meshPanel_.RequestDelete();
-        Tip("edit.mesh.delete.tip");
+        Tip("edit.mesh.delete.tip", Hotkey::Delete);
     });
 }
 
@@ -692,6 +702,7 @@ struct LevelCommand {
     const char* nameKey;
     const char* tipKey; ///< Null for a command whose name says it all.
     bool menu = false;  ///< It opens its variants (a ▾).
+    Hotkey hotkey = Hotkey::Count; ///< The command whose keys the tooltip names.
 };
 
 /// A row of @p commands, each disabled until its phase, the first starting the
@@ -737,10 +748,10 @@ ui::RibbonPress Pressed(bool first, const char* id, ui::Icon icon, bool enabled,
 ui::RibbonPress Live(bool first, const LevelCommand& c, bool enabled, bool active = false) {
     const ui::RibbonPress press = Pressed(first, c.id, c.icon, enabled, active, c.menu);
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+        std::string text = i18n::tr(c.nameKey);
         if (c.tipKey)
-            ImGui::SetTooltip("%s\n%s", i18n::tr(c.nameKey), i18n::tr(c.tipKey));
-        else
-            ImGui::SetTooltip("%s", i18n::tr(c.nameKey));
+            text = text + "\n" + i18n::tr(c.tipKey);
+        ui::Tooltip(TipText(text.c_str(), c.hotkey).c_str());
     }
     return press;
 }
@@ -801,13 +812,19 @@ void Ribbon::BuildMeshLevelGroup() {
             ui::Icon icon;
             const char* nameKey;
             const char* tipKey;
+            Hotkey hotkey;
         };
         static constexpr std::array<Level, 5> kLevels = {{
-            {edit::MeshLevel::Mesh, "##level.mesh", ui::Icon::MeshLevel, "edit.mesh.level.mesh", "edit.mesh.level.mesh.tip"},
-            {edit::MeshLevel::Vertex, "##level.vertex", ui::Icon::Vertex, "edit.mesh.level.vertex", "edit.mesh.level.vertex.tip"},
-            {edit::MeshLevel::Edge, "##level.edge", ui::Icon::Edge, "edit.mesh.level.edge", "edit.mesh.level.edge.tip"},
-            {edit::MeshLevel::Border, "##level.border", ui::Icon::Border, "edit.mesh.level.border", "edit.mesh.level.border.tip"},
-            {edit::MeshLevel::Polygon, "##level.polygon", ui::Icon::Polygon, "edit.mesh.level.polygon", "edit.mesh.level.polygon.tip"},
+            {edit::MeshLevel::Mesh, "##level.mesh", ui::Icon::MeshLevel, "edit.mesh.level.mesh", "edit.mesh.level.mesh.tip",
+             Hotkey::LevelNone},
+            {edit::MeshLevel::Vertex, "##level.vertex", ui::Icon::Vertex, "edit.mesh.level.vertex",
+             "edit.mesh.level.vertex.tip", Hotkey::Level1},
+            {edit::MeshLevel::Edge, "##level.edge", ui::Icon::Edge, "edit.mesh.level.edge", "edit.mesh.level.edge.tip",
+             Hotkey::Level2},
+            {edit::MeshLevel::Border, "##level.border", ui::Icon::Border, "edit.mesh.level.border",
+             "edit.mesh.level.border.tip", Hotkey::Level3},
+            {edit::MeshLevel::Polygon, "##level.polygon", ui::Icon::Polygon, "edit.mesh.level.polygon",
+             "edit.mesh.level.polygon.tip", Hotkey::Level4},
         }};
         ui::BeginRibbonRows(1, 0.0f);
         for (usize i = 0; i < kLevels.size(); ++i) {
@@ -823,7 +840,8 @@ void Ribbon::BuildMeshLevelGroup() {
                                       ? edit::MeshLevel::Mesh
                                       : l.level);
             if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-                ImGui::SetTooltip("%s\n%s", i18n::tr(l.nameKey), i18n::tr(l.tipKey));
+                ui::Tooltip(TipText((std::string(i18n::tr(l.nameKey)) + "\n" + i18n::tr(l.tipKey)).c_str(),
+                                                l.hotkey).c_str());
         }
         ui::EndRibbonRows();
     });
@@ -831,14 +849,17 @@ void Ribbon::BuildMeshLevelGroup() {
 
 void Ribbon::BuildMeshLevelExtras() {
     static constexpr LevelCommand kCreate[] = {
-        {"##mesh.primitive", ui::Icon::Primitive, "edit.mesh.tool.primitive", nullptr, true},
-        {"##mesh.symmetrize", ui::Icon::Symmetrize, "edit.mesh.tool.symmetrize", "edit.mesh.tool.symmetrize.tip"},
+        {"##mesh.primitive", ui::Icon::Primitive, "edit.mesh.tool.primitive", nullptr, true, Hotkey::Primitive},
+        {"##mesh.symmetrize", ui::Icon::Symmetrize, "edit.mesh.tool.symmetrize", "edit.mesh.tool.symmetrize.tip", false,
+         Hotkey::Symmetrize},
     };
     ui::RibbonGroup(i18n::tr("ribbon.group.create"), ui::Icon::Primitive, [&] {
         ui::BeginRibbonRows(1, 0.0f);
-        BuildPrimitiveMenu(true, kCreate[0], ctx_.app.Edit().Session() != nullptr, &elementOverlay_,
-                           "##mesh.primitivemenu");
-        LevelNext(kCreate[1]);
+        const bool live = ctx_.app.Edit().Session() != nullptr;
+        BuildPrimitiveMenu(true, kCreate[0], live, &elementOverlay_, "##mesh.primitivemenu");
+        // Over every offered mesh, as the panel's Mesh level offers it.
+        if (Live(false, kCreate[1], live) == ui::RibbonPress::Main)
+            elementOverlay_.Symmetrize();
         ui::EndRibbonRows();
     });
     // The Topology group (§5.5, MV3): over the selected meshes, or every
@@ -846,10 +867,12 @@ void Ribbon::BuildMeshLevelExtras() {
     // section.
     edit::EditSession* session = ctx_.app.Edit().Session();
     static constexpr LevelCommand kTopology[] = {
-        {"##mesh.to_quads", ui::Icon::ToQuads, "edit.mesh.tool.to_quads", "edit.mesh.tool.to_quads.tip"},
-        {"##mesh.to_polygons", ui::Icon::ToPolygons, "edit.mesh.tool.to_polygons", "edit.mesh.tool.to_polygons.tip"},
+        {"##mesh.to_quads", ui::Icon::ToQuads, "edit.mesh.tool.to_quads", "edit.mesh.tool.to_quads.tip", false,
+         Hotkey::ToQuads},
+        {"##mesh.to_polygons", ui::Icon::ToPolygons, "edit.mesh.tool.to_polygons", "edit.mesh.tool.to_polygons.tip",
+         false, Hotkey::ToPolygons},
         {"##mesh.retriangulate", ui::Icon::Triangulate, "edit.mesh.tool.retriangulate",
-         "edit.mesh.tool.retriangulate.tip"},
+         "edit.mesh.tool.retriangulate.tip", false, Hotkey::Retriangulate},
     };
     ui::RibbonGroup(i18n::tr("ribbon.group.topology"), ui::Icon::ToQuads, [&] {
         const bool live = session != nullptr && !ctx_.app.Edit().LodPreviewing();
@@ -894,9 +917,9 @@ void Ribbon::BuildMeshLevelExtras() {
 void Ribbon::BuildMeshTransformGroup() {
     edit::EditSession* session = ctx_.app.Edit().Session();
     static constexpr LevelCommand kMove[] = {
-        {"##mxf.move", ui::Icon::Move, "edit.move", nullptr},
-        {"##mxf.rotate", ui::Icon::Rotate, "edit.rotate", nullptr},
-        {"##mxf.scale", ui::Icon::Scale, "edit.scale", nullptr},
+        {"##mxf.move", ui::Icon::Move, "edit.move", nullptr, false, Hotkey::Move},
+        {"##mxf.rotate", ui::Icon::Rotate, "edit.rotate", nullptr, false, Hotkey::Rotate},
+        {"##mxf.scale", ui::Icon::Scale, "edit.scale", nullptr, false, Hotkey::Scale},
         {"##mxf.space", ui::Icon::Cube, "edit.space", nullptr, true},
         {"##mxf.snap", ui::Icon::Extents, "edit.snap", nullptr},
     };
@@ -916,19 +939,24 @@ void Ribbon::BuildMeshTransformGroup() {
         for (usize i = 0; i < 3; ++i)
             if (Live(i == 0, kMove[i], live, gizmo.tool == kTools[i]) == Press::Main)
                 gizmo.tool = kTools[i];
-        // World and Local, as a level's are: here Local is the mesh's own mean
-        // normal and longest edge, which is what `FrameOfSelection` measures
-        // over every vertex of it.
-        const Press space = Live(false, kMove[3], live, gizmo.space == edit::TransformSpace::Local);
+        // World, Local and View, as a level's are: here Local is the mesh's own
+        // mean normal and longest edge, which is what `FrameOfSelection`
+        // measures over every vertex of it.
+        // Parent has no meaning for an element and reads as World.
+        const bool localOrView =
+            gizmo.space == edit::TransformSpace::Local || gizmo.space == edit::TransformSpace::View;
+        const Press space = Live(false, kMove[3], live, localOrView);
         const ui::PopupAnchor spaceAnchor = ui::RibbonIconAnchor();
         if (space != Press::None)
             ImGui::OpenPopup("##mxf.spacemenu");
         ui::SetNextPopupUnder(spaceAnchor);
         if (ImGui::BeginPopup("##mxf.spacemenu")) {
-            if (ImGui::MenuItem(i18n::tr("edit.space.world"), nullptr, gizmo.space != edit::TransformSpace::Local))
+            if (ImGui::MenuItem(i18n::tr("edit.space.world"), nullptr, !localOrView))
                 gizmo.space = edit::TransformSpace::World;
             if (ImGui::MenuItem(i18n::tr("edit.space.local"), nullptr, gizmo.space == edit::TransformSpace::Local))
                 gizmo.space = edit::TransformSpace::Local;
+            if (ImGui::MenuItem(i18n::tr("edit.space.view"), nullptr, gizmo.space == edit::TransformSpace::View))
+                gizmo.space = edit::TransformSpace::View;
             ImGui::EndPopup();
         }
         if (Live(false, kMove[4], live, gizmo.snapTranslate) == Press::Main)
@@ -948,13 +976,13 @@ void Ribbon::BuildElementLevelGroups(edit::MeshLevel level) {
         edit::ElementTools& tools = session ? session->ElementToolState() : fallback;
         const bool live = session != nullptr;
         using Press = ui::RibbonPress;
-        const auto named = [](const char* nameKey, const char* tipKey) {
+        const auto named = [](const char* nameKey, const char* tipKey, Hotkey hotkey = Hotkey::Count) {
             if (!ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
                 return;
+            std::string text = i18n::tr(nameKey);
             if (tipKey)
-                ImGui::SetTooltip("%s\n%s", i18n::tr(nameKey), i18n::tr(tipKey));
-            else
-                ImGui::SetTooltip("%s", i18n::tr(nameKey));
+                text = text + "\n" + i18n::tr(tipKey);
+            ui::Tooltip(TipText(text.c_str(), hotkey).c_str());
         };
         ui::BeginRibbonRows(2, 0.0f);
         struct Command {
@@ -962,23 +990,26 @@ void Ribbon::BuildElementLevelGroups(edit::MeshLevel level) {
             ui::Icon icon;
             const char* nameKey;
             edit::ElementCommand command;
+            Hotkey hotkey;
         };
         static constexpr std::array<Command, 5> kCommon = {{
-            {"##sel.all", ui::Icon::SelectAll, "edit.select_all", edit::ElementCommand::All},
-            {"##sel.none", ui::Icon::SelectNone, "edit.select_none", edit::ElementCommand::None},
-            {"##sel.invert", ui::Icon::SelectInvert, "edit.select_invert", edit::ElementCommand::Invert},
-            {"##sel.grow", ui::Icon::Grow, "edit.mesh.select.grow", edit::ElementCommand::Grow},
-            {"##sel.shrink", ui::Icon::Shrink, "edit.mesh.select.shrink", edit::ElementCommand::Shrink},
+            {"##sel.all", ui::Icon::SelectAll, "edit.select_all", edit::ElementCommand::All, Hotkey::SelectAll},
+            {"##sel.none", ui::Icon::SelectNone, "edit.select_none", edit::ElementCommand::None, Hotkey::SelectNone},
+            {"##sel.invert", ui::Icon::SelectInvert, "edit.select_invert", edit::ElementCommand::Invert,
+             Hotkey::SelectInvert},
+            {"##sel.grow", ui::Icon::Grow, "edit.mesh.select.grow", edit::ElementCommand::Grow, Hotkey::SelectGrow},
+            {"##sel.shrink", ui::Icon::Shrink, "edit.mesh.select.shrink", edit::ElementCommand::Shrink,
+             Hotkey::SelectShrink},
         }};
         for (usize i = 0; i < kCommon.size(); ++i) {
             if (Pressed(i == 0, kCommon[i].id, kCommon[i].icon, live) == Press::Main)
                 elementOverlay_.Run(kCommon[i].command);
-            named(kCommon[i].nameKey, nullptr);
+            named(kCommon[i].nameKey, nullptr, kCommon[i].hotkey);
         }
         // Linked ▾: the glyph runs it, the arrow says where it stops.
         const Press linked = Pressed(true, "##sel.linked", ui::Icon::Islands, live, false, true);
         const ui::PopupAnchor linkedAnchor = ui::RibbonIconAnchor();
-        named("edit.mesh.select.linked", nullptr);
+        named("edit.mesh.select.linked", nullptr, Hotkey::SelectLinked);
         if (linked == Press::Main)
             elementOverlay_.Run(edit::ElementCommand::Linked);
         if (linked == Press::Menu)
@@ -1036,12 +1067,12 @@ void Ribbon::BuildElementLevelGroups(edit::MeshLevel level) {
         if (level == L::Edge || level == L::Polygon) {
             if (Pressed(false, "##sel.loop", ui::Icon::LoopCut, live) == Press::Main)
                 elementOverlay_.Run(edit::ElementCommand::Loop);
-            named("edit.mesh.select.loop", nullptr);
+            named("edit.mesh.select.loop", nullptr, Hotkey::SelectLoop);
         }
         if (level == L::Edge) {
             if (Pressed(false, "##sel.ring", ui::Icon::Connect, live) == Press::Main)
                 elementOverlay_.Run(edit::ElementCommand::Ring);
-            named("edit.mesh.select.ring", nullptr);
+            named("edit.mesh.select.ring", nullptr, Hotkey::SelectRing);
             static constexpr LevelCommand kSharp[] = {
                 {"##sel.sharp", ui::Icon::Hard, "edit.mesh.select.sharp", "edit.mesh.select.sharp.tip"}};
             ImGui::SameLine(0.0f, ui::RibbonIconGap());
@@ -1053,9 +1084,9 @@ void Ribbon::BuildElementLevelGroups(edit::MeshLevel level) {
 
     // ---- Transform (§5.3): the gizmo's tools, space and snaps, live from MV2 ----
     static constexpr LevelCommand kMove[] = {
-        {"##xf.move", ui::Icon::Move, "edit.move", nullptr},
-        {"##xf.rotate", ui::Icon::Rotate, "edit.rotate", nullptr},
-        {"##xf.scale", ui::Icon::Scale, "edit.scale", nullptr},
+        {"##xf.move", ui::Icon::Move, "edit.move", nullptr, false, Hotkey::Move},
+        {"##xf.rotate", ui::Icon::Rotate, "edit.rotate", nullptr, false, Hotkey::Rotate},
+        {"##xf.scale", ui::Icon::Scale, "edit.scale", nullptr, false, Hotkey::Scale},
         {"##xf.space", ui::Icon::Cube, "edit.space", nullptr, true},
         {"##xf.snap", ui::Icon::Extents, "edit.snap", nullptr},
         {"##xf.snap_vertex", ui::Icon::SnapVertex, "edit.mesh.transform.snap_vertex",
@@ -1087,18 +1118,23 @@ void Ribbon::BuildElementLevelGroups(edit::MeshLevel level) {
         for (usize i = 0; i < 3; ++i)
             if (Live(i == 0, kMove[i], live, gizmo.tool == kTools[i]) == Press::Main)
                 gizmo.tool = kTools[i];
-        // The levels' spaces are World and Local (§5.3): the selection's mean
-        // normal and its longest edge.
-        const Press space = Live(false, kMove[3], live, gizmo.space == edit::TransformSpace::Local);
+        // The levels' spaces are World, Local (§5.3) -- the selection's mean
+        // normal and its longest edge -- and View.
+        // Parent has no meaning for an element and reads as World.
+        const bool localOrView =
+            gizmo.space == edit::TransformSpace::Local || gizmo.space == edit::TransformSpace::View;
+        const Press space = Live(false, kMove[3], live, localOrView);
         const ui::PopupAnchor spaceAnchor = ui::RibbonIconAnchor();
         if (space != Press::None)
             ImGui::OpenPopup("##xf.spacemenu");
         ui::SetNextPopupUnder(spaceAnchor);
         if (ImGui::BeginPopup("##xf.spacemenu")) {
-            if (ImGui::MenuItem(i18n::tr("edit.space.world"), nullptr, gizmo.space != edit::TransformSpace::Local))
+            if (ImGui::MenuItem(i18n::tr("edit.space.world"), nullptr, !localOrView))
                 gizmo.space = edit::TransformSpace::World;
             if (ImGui::MenuItem(i18n::tr("edit.space.local"), nullptr, gizmo.space == edit::TransformSpace::Local))
                 gizmo.space = edit::TransformSpace::Local;
+            if (ImGui::MenuItem(i18n::tr("edit.space.view"), nullptr, gizmo.space == edit::TransformSpace::View))
+                gizmo.space = edit::TransformSpace::View;
             ImGui::EndPopup();
         }
         if (Live(false, kMove[4], live, gizmo.snapTranslate) == Press::Main)
@@ -1119,7 +1155,10 @@ void Ribbon::BuildElementLevelGroups(edit::MeshLevel level) {
         // the axis planes through the centre and 3 the fit (`RunMakePlanar`),
         // which until now nothing could choose -- the caret was drawn and never
         // read, so the tool only ever flattened onto one of them.
-        const Press planar = Live(false, kShape[3], live);
+        LevelCommand planarCommand = kShape[3];
+        if (level == L::Polygon)
+            planarCommand.hotkey = Hotkey::MakePlanar;
+        const Press planar = Live(false, planarCommand, live);
         const ui::PopupAnchor planarAnchor = ui::RibbonIconAnchor();
         if (planar == Press::Main)
             elementOverlay_.MakePlanar();
@@ -1144,18 +1183,22 @@ void Ribbon::BuildElementLevelGroups(edit::MeshLevel level) {
     const bool live = session != nullptr;
     if (level == L::Vertex) {
         static constexpr LevelCommand kWelds[] = {
-            {"##v.target_weld", ui::Icon::TargetWeld, "edit.mesh.tool.target_weld", "edit.mesh.tool.target_weld.tip"},
-            {"##v.weld", ui::Icon::Weld, "edit.mesh.tool.weld", "edit.mesh.tool.weld.tip"},
+            {"##v.target_weld", ui::Icon::TargetWeld, "edit.mesh.tool.target_weld", "edit.mesh.tool.target_weld.tip",
+             false, Hotkey::TargetWeld},
+            {"##v.weld", ui::Icon::Weld, "edit.mesh.tool.weld", "edit.mesh.tool.weld.tip", false, Hotkey::Weld},
         };
         static constexpr LevelCommand kA[] = {
-            {"##v.collapse", ui::Icon::Collapse, "edit.mesh.tool.collapse", "edit.mesh.tool.collapse.tip"},
-            {"##v.remove", ui::Icon::Remove, "edit.mesh.tool.remove", "edit.mesh.tool.remove.tip"},
+            {"##v.collapse", ui::Icon::Collapse, "edit.mesh.tool.collapse", "edit.mesh.tool.collapse.tip", false,
+             Hotkey::Collapse},
+            {"##v.remove", ui::Icon::Remove, "edit.mesh.tool.remove", "edit.mesh.tool.remove.tip", false,
+             Hotkey::Remove},
         };
         static constexpr LevelCommand kB[] = {
-            {"##v.connect", ui::Icon::Connect, "edit.mesh.tool.connect", "edit.mesh.tool.connect.tip"},
+            {"##v.connect", ui::Icon::Connect, "edit.mesh.tool.connect", "edit.mesh.tool.connect.tip", false,
+             Hotkey::Connect},
             {"##v.create_polygon", ui::Icon::CreatePolygon, "edit.mesh.tool.create_polygon",
-             "edit.mesh.tool.create_polygon.tip"},
-            {"##v.cut", ui::Icon::Cut, "edit.mesh.tool.cut", "edit.mesh.tool.cut.tip"},
+             "edit.mesh.tool.create_polygon.tip", false, Hotkey::MakeFace},
+            {"##v.cut", ui::Icon::Cut, "edit.mesh.tool.cut", "edit.mesh.tool.cut.tip", false, Hotkey::Cut},
         };
         ui::RibbonGroup(i18n::tr("ribbon.group.vertex"), ui::Icon::Vertex, [&] {
             ui::BeginRibbonRows(2, 0.0f);
@@ -1179,23 +1222,31 @@ void Ribbon::BuildElementLevelGroups(edit::MeshLevel level) {
         });
     } else if (level == L::Edge) {
         static constexpr LevelCommand kA[] = {
-            {"##e.chamfer", ui::Icon::Chamfer, "edit.mesh.tool.chamfer", "edit.mesh.tool.chamfer.tip"},
-            {"##e.connect", ui::Icon::Connect, "edit.mesh.tool.connect", "edit.mesh.tool.connect.tip"},
-            {"##e.loop_cut", ui::Icon::LoopCut, "edit.mesh.tool.loop_cut", "edit.mesh.tool.loop_cut.tip"},
+            {"##e.chamfer", ui::Icon::Chamfer, "edit.mesh.tool.chamfer", "edit.mesh.tool.chamfer.tip", false,
+             Hotkey::Chamfer},
+            {"##e.connect", ui::Icon::Connect, "edit.mesh.tool.connect", "edit.mesh.tool.connect.tip", false,
+             Hotkey::Connect},
+            {"##e.loop_cut", ui::Icon::LoopCut, "edit.mesh.tool.loop_cut", "edit.mesh.tool.loop_cut.tip", false,
+             Hotkey::LoopCut},
             {"##e.insert_vertex", ui::Icon::InsertVertex, "edit.mesh.tool.insert_vertex",
-             "edit.mesh.tool.insert_vertex.tip"},
-            {"##e.divide", ui::Icon::InsertVertex, "edit.mesh.tool.divide", "edit.mesh.tool.divide.tip"},
-            {"##e.cut", ui::Icon::Cut, "edit.mesh.tool.cut", "edit.mesh.tool.cut.tip"},
+             "edit.mesh.tool.insert_vertex.tip", false, Hotkey::InsertVertex},
+            {"##e.divide", ui::Icon::InsertVertex, "edit.mesh.tool.divide", "edit.mesh.tool.divide.tip", false,
+             Hotkey::Divide},
+            {"##e.cut", ui::Icon::Cut, "edit.mesh.tool.cut", "edit.mesh.tool.cut.tip", false, Hotkey::Cut},
         };
         static constexpr LevelCommand kB[] = {
-            {"##e.collapse", ui::Icon::Collapse, "edit.mesh.tool.collapse", "edit.mesh.tool.collapse.tip"},
-            {"##e.remove", ui::Icon::Remove, "edit.mesh.tool.remove", "edit.mesh.tool.remove.tip"},
+            {"##e.collapse", ui::Icon::Collapse, "edit.mesh.tool.collapse", "edit.mesh.tool.collapse.tip", false,
+             Hotkey::Collapse},
+            {"##e.remove", ui::Icon::Remove, "edit.mesh.tool.remove", "edit.mesh.tool.remove.tip", false,
+             Hotkey::Remove},
         };
-        static constexpr LevelCommand kTurn = {"##e.turn", ui::Icon::Turn, "edit.mesh.tool.turn", "edit.mesh.tool.turn.tip"};
+        static constexpr LevelCommand kTurn = {"##e.turn", ui::Icon::Turn, "edit.mesh.tool.turn", "edit.mesh.tool.turn.tip",
+                                               false, Hotkey::Turn};
         static constexpr LevelCommand kC[] = {
-            {"##e.hard", ui::Icon::Hard, "edit.mesh.tool.hard", nullptr},
-            {"##e.soft", ui::Icon::Soft, "edit.mesh.tool.soft", nullptr},
-            {"##e.extrude", ui::Icon::Extrude, "edit.mesh.tool.extrude", "edit.mesh.tool.extrude_edge.tip"},
+            {"##e.hard", ui::Icon::Hard, "edit.mesh.tool.hard", nullptr, false, Hotkey::Hard},
+            {"##e.soft", ui::Icon::Soft, "edit.mesh.tool.soft", nullptr, false, Hotkey::Soft},
+            {"##e.extrude", ui::Icon::Extrude, "edit.mesh.tool.extrude", "edit.mesh.tool.extrude_edge.tip", false,
+             Hotkey::Extrude},
         };
         ui::RibbonGroup(i18n::tr("ribbon.group.edge"), ui::Icon::Edge, [&] {
             ui::BeginRibbonRows(2, 0.0f);
@@ -1235,9 +1286,11 @@ void Ribbon::BuildElementLevelGroups(edit::MeshLevel level) {
         });
     } else if (level == L::Border) {
         static constexpr LevelCommand kA[] = {
-            {"##b.extrude", ui::Icon::Extrude, "edit.mesh.tool.extrude", "edit.mesh.tool.extrude_border.tip"},
-            {"##b.cap", ui::Icon::Cap, "edit.mesh.tool.cap", "edit.mesh.tool.cap.tip"},
-            {"##b.bridge", ui::Icon::Bridge, "edit.mesh.tool.bridge", "edit.mesh.tool.bridge.tip"},
+            {"##b.extrude", ui::Icon::Extrude, "edit.mesh.tool.extrude", "edit.mesh.tool.extrude_border.tip", false,
+             Hotkey::Extrude},
+            {"##b.cap", ui::Icon::Cap, "edit.mesh.tool.cap", "edit.mesh.tool.cap.tip", false, Hotkey::MakeFace},
+            {"##b.bridge", ui::Icon::Bridge, "edit.mesh.tool.bridge", "edit.mesh.tool.bridge.tip", false,
+             Hotkey::Bridge},
         };
         static constexpr LevelCommand kB[] = {
             {"##b.create_polygon", ui::Icon::CreatePolygon, "edit.mesh.tool.create_polygon",
@@ -1245,8 +1298,8 @@ void Ribbon::BuildElementLevelGroups(edit::MeshLevel level) {
         };
         static constexpr LevelCommand kWelds[] = {
             {"##b.target_weld", ui::Icon::TargetWeld, "edit.mesh.tool.target_weld",
-             "edit.mesh.tool.target_weld_edge.tip"},
-            {"##b.weld", ui::Icon::Weld, "edit.mesh.tool.weld", "edit.mesh.tool.weld.tip"},
+             "edit.mesh.tool.target_weld_edge.tip", false, Hotkey::TargetWeld},
+            {"##b.weld", ui::Icon::Weld, "edit.mesh.tool.weld", "edit.mesh.tool.weld.tip", false, Hotkey::Weld},
         };
         ui::RibbonGroup(i18n::tr("ribbon.group.border"), ui::Icon::Border, [&] {
             ui::BeginRibbonRows(2, 0.0f);
@@ -1268,17 +1321,21 @@ void Ribbon::BuildElementLevelGroups(edit::MeshLevel level) {
         });
     } else if (level == L::Polygon) {
         static constexpr LevelCommand kA[] = {
-            {"##p.extrude", ui::Icon::Extrude, "edit.mesh.tool.extrude", "edit.mesh.tool.extrude.tip", true},
-            {"##p.inset", ui::Icon::Inset, "edit.mesh.tool.inset", "edit.mesh.tool.inset.tip", true},
-            {"##p.hinge", ui::Icon::Hinge, "edit.mesh.tool.hinge", "edit.mesh.tool.hinge.tip"},
-            {"##p.bridge", ui::Icon::Bridge, "edit.mesh.tool.bridge", "edit.mesh.tool.bridge.tip"},
-            {"##p.collapse", ui::Icon::Collapse, "edit.mesh.tool.collapse", "edit.mesh.tool.collapse.tip"},
+            {"##p.extrude", ui::Icon::Extrude, "edit.mesh.tool.extrude", "edit.mesh.tool.extrude.tip", true,
+             Hotkey::Extrude},
+            {"##p.inset", ui::Icon::Inset, "edit.mesh.tool.inset", "edit.mesh.tool.inset.tip", true, Hotkey::Inset},
+            {"##p.hinge", ui::Icon::Hinge, "edit.mesh.tool.hinge", "edit.mesh.tool.hinge.tip", false, Hotkey::Hinge},
+            {"##p.bridge", ui::Icon::Bridge, "edit.mesh.tool.bridge", "edit.mesh.tool.bridge.tip", false,
+             Hotkey::Bridge},
+            {"##p.collapse", ui::Icon::Collapse, "edit.mesh.tool.collapse", "edit.mesh.tool.collapse.tip", false,
+             Hotkey::Collapse},
         };
         static constexpr LevelCommand kB[] = {
-            {"##p.delete", ui::Icon::Delete, "edit.mesh.tool.delete", "edit.mesh.tool.delete.tip"},
-            {"##p.flip", ui::Icon::Flip, "edit.mesh.tool.flip", "edit.mesh.tool.flip.tip"},
-            {"##p.cut", ui::Icon::Cut, "edit.mesh.tool.cut", "edit.mesh.tool.cut.tip"},
-            {"##p.slice", ui::Icon::Slice, "edit.mesh.tool.slice", "edit.mesh.tool.slice.tip"},
+            {"##p.delete", ui::Icon::Delete, "edit.mesh.tool.delete", "edit.mesh.tool.delete.tip", false,
+             Hotkey::Remove},
+            {"##p.flip", ui::Icon::Flip, "edit.mesh.tool.flip", "edit.mesh.tool.flip.tip", false, Hotkey::Flip},
+            {"##p.cut", ui::Icon::Cut, "edit.mesh.tool.cut", "edit.mesh.tool.cut.tip", false, Hotkey::Cut},
+            {"##p.slice", ui::Icon::Slice, "edit.mesh.tool.slice", "edit.mesh.tool.slice.tip", false, Hotkey::Slice},
         };
         ui::RibbonGroup(i18n::tr("ribbon.group.polygon"), ui::Icon::Polygon, [&] {
             ui::BeginRibbonRows(2, 0.0f);
@@ -1353,12 +1410,15 @@ void Ribbon::BuildElementLevelGroups(edit::MeshLevel level) {
             ui::EndRibbonRows();
         });
         static constexpr LevelCommand kParts[] = {
-            {"##p.detach", ui::Icon::Detach, "edit.mesh.tool.detach", "edit.mesh.tool.detach.tip", true},
-            {"##p.duplicate", ui::Icon::Copy, "edit.mesh.tool.duplicate", "edit.mesh.tool.duplicate.tip"},
+            {"##p.detach", ui::Icon::Detach, "edit.mesh.tool.detach", "edit.mesh.tool.detach.tip", true,
+             Hotkey::Detach},
+            {"##p.duplicate", ui::Icon::Copy, "edit.mesh.tool.duplicate", "edit.mesh.tool.duplicate.tip", false,
+             Hotkey::Duplicate},
         };
         static constexpr LevelCommand kParts2[] = {
-            {"##p.symmetrize", ui::Icon::Symmetrize, "edit.mesh.tool.symmetrize", "edit.mesh.tool.symmetrize.tip"},
-            {"##p.primitive", ui::Icon::Primitive, "edit.mesh.tool.primitive", nullptr, true},
+            {"##p.symmetrize", ui::Icon::Symmetrize, "edit.mesh.tool.symmetrize", "edit.mesh.tool.symmetrize.tip", false,
+             Hotkey::Symmetrize},
+            {"##p.primitive", ui::Icon::Primitive, "edit.mesh.tool.primitive", nullptr, true, Hotkey::Primitive},
         };
         ui::RibbonGroup(i18n::tr("ribbon.group.parts"), ui::Icon::Detach, [&] {
             ui::BeginRibbonRows(2, 0.0f);
@@ -1388,13 +1448,16 @@ void Ribbon::BuildElementLevelGroups(edit::MeshLevel level) {
             ui::EndRibbonRows();
         });
         static constexpr LevelCommand kTopo[] = {
-            {"##p.to_quads", ui::Icon::ToQuads, "edit.mesh.tool.to_quads", "edit.mesh.tool.to_quads.tip"},
-            {"##p.to_polygons", ui::Icon::ToPolygons, "edit.mesh.tool.to_polygons", "edit.mesh.tool.to_polygons.tip"},
+            {"##p.to_quads", ui::Icon::ToQuads, "edit.mesh.tool.to_quads", "edit.mesh.tool.to_quads.tip", false,
+             Hotkey::ToQuads},
+            {"##p.to_polygons", ui::Icon::ToPolygons, "edit.mesh.tool.to_polygons", "edit.mesh.tool.to_polygons.tip",
+             false, Hotkey::ToPolygons},
             {"##p.edit_triangulation", ui::Icon::Turn, "edit.mesh.tool.edit_triangulation",
-             "edit.mesh.tool.edit_triangulation.tip"},
+             "edit.mesh.tool.edit_triangulation.tip", false, Hotkey::EditTriangulation},
             {"##p.retriangulate", ui::Icon::Triangulate, "edit.mesh.tool.retriangulate",
-             "edit.mesh.tool.retriangulate.tip"},
-            {"##p.triangulate", ui::Icon::Triangulate, "edit.mesh.tool.triangulate", "edit.mesh.tool.triangulate.tip"},
+             "edit.mesh.tool.retriangulate.tip", false, Hotkey::Retriangulate},
+            {"##p.triangulate", ui::Icon::Triangulate, "edit.mesh.tool.triangulate", "edit.mesh.tool.triangulate.tip",
+             false, Hotkey::Triangulate},
         };
         ui::RibbonGroup(i18n::tr("ribbon.group.topology"), ui::Icon::ToQuads, [&] {
             ui::BeginRibbonRows(2, 0.0f);
@@ -1431,13 +1494,14 @@ void Ribbon::BuildElementLevelGroups(edit::MeshLevel level) {
 namespace {
 
 /// One glyph of a grid row, beside the one before it unless it starts the row
-/// (EDIT_MODE_SKIN_UX_DESIGN.md §3.2). @p tipKey is the name and the key; null
-/// leaves the tooltip to the caller.
+/// (EDIT_MODE_SKIN_UX_DESIGN.md §3.2). @p tipKey is the name, with @p hotkey's
+/// keys under it; null leaves the tooltip to the caller.
 ui::RibbonPress Glyph(bool first, const char* id, ui::Icon icon, const char* tipKey, bool enabled = true,
-                      bool active = false, bool menu = false) {
+                      bool active = false, bool menu = false, Hotkey hotkey = Hotkey::Count) {
     if (!first)
         ImGui::SameLine(0.0f, ui::RibbonIconGap());
-    return ui::RibbonIconButton(id, icon, tipKey ? i18n::tr(tipKey) : nullptr, enabled, active, menu);
+    const std::string tip = tipKey ? TipText(i18n::tr(tipKey), hotkey) : std::string();
+    return ui::RibbonIconButton(id, icon, tipKey ? tip.c_str() : nullptr, enabled, active, menu);
 }
 
 /// A glyph that runs one weight operation, asked of `CanRun` for its enabled
@@ -1445,7 +1509,7 @@ ui::RibbonPress Glyph(bool first, const char* id, ui::Icon icon, const char* tip
 /// nothing is disabled WITH the reason, never greyed in silence
 /// (EDIT_MODE_SKIN_DESIGN.md §2.3).
 void SkinOpGlyph(bool first, const char* id, ui::Icon icon, const char* tipKey,
-                 const edit::SkinOpRequest& request, SkinOverlay& overlay) {
+                 const edit::SkinOpRequest& request, SkinOverlay& overlay, Hotkey hotkey = Hotkey::Count) {
     const edit::SkinCommandCheck check = overlay.CanRun(request);
     if (Glyph(first, id, icon, nullptr, check.ok()) == ui::RibbonPress::Main)
         overlay.RunCommand(request);
@@ -1456,7 +1520,7 @@ void SkinOpGlyph(bool first, const char* id, ui::Icon icon, const char* tipKey,
         std::snprintf(second, sizeof(second), i18n::tr("skin.assign.scope"), check.points);
     else
         std::snprintf(second, sizeof(second), "%s", i18n::tr(edit::SkinRefusalKey(check.refusal)));
-    ImGui::SetTooltip("%s\n%s", i18n::tr(tipKey), second);
+    ui::Tooltip(TipText((std::string(i18n::tr(tipKey)) + "\n" + second).c_str(), hotkey).c_str());
 }
 
 } // namespace
@@ -1470,21 +1534,22 @@ void Ribbon::BuildSkinToolGroup() {
             const char* key;
             const char* tip;
             edit::SkinTool tool;
+            Hotkey hotkey;
         };
         static constexpr std::array<Tool, 4> kTools = {{
             {"##skin.tool.select", ui::Icon::Pointer, "skin.tool.select", "skin.tool.select.tip",
-             edit::SkinTool::Select},
+             edit::SkinTool::Select, Hotkey::SkinSelectTool},
             {"##skin.tool.paint", ui::Icon::Paint, "skin.tool.paint", "skin.tool.paint.tip",
-             edit::SkinTool::Paint},
+             edit::SkinTool::Paint, Hotkey::SkinPaintTool},
             {"##skin.tool.envelope", ui::Icon::Envelope, "skin.tool.envelopes",
-             "skin.tool.envelopes.tip", edit::SkinTool::Envelopes},
+             "skin.tool.envelopes.tip", edit::SkinTool::Envelopes, Hotkey::SkinEnvelopesTool},
             {"##skin.tool.pose", ui::Icon::Pose, "skin.tool.pose", "skin.tool.pose.tip",
-             edit::SkinTool::Pose},
+             edit::SkinTool::Pose, Hotkey::SkinPoseTool},
         }};
         // Two by two, a glyph and a word each: four full-height buttons took a
         // quarter of the strip, and in German that was the room Weights needed
         // to stay open at 1280 (UX §3.1). Read across: Select, Paint, then
-        // Envelopes, Pose -- Q, B, V, T.
+        // Envelopes, Pose.
         std::array<const char*, kTools.size()> labels{};
         for (usize i = 0; i < kTools.size(); ++i)
             labels[i] = i18n::tr(kTools[i].key);
@@ -1498,7 +1563,7 @@ void Ribbon::BuildSkinToolGroup() {
                 if (ui::RibbonSmallButton(tool.id, tool.icon, labels[i], session != nullptr, lit, width) && session)
                     session->SkinTools().tool = tool.tool;
                 if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-                    ImGui::SetTooltip("%s", i18n::tr(tool.tip));
+                    ui::Tooltip(TipText(i18n::tr(tool.tip), tool.hotkey).c_str());
             }
             ui::EndRibbonRows();
         }
@@ -1533,8 +1598,10 @@ void Ribbon::BuildSkinSelectionGroup() {
             {"##skin.pick.island", ui::Icon::PickIsland, "skin.tip.pick.island"},
             {"##skin.pick.mesh", ui::Icon::PickMesh, "skin.tip.pick.mesh"},
         }};
+        constexpr Hotkey kPickKeys[] = {Hotkey::Level1, Hotkey::Level2, Hotkey::Level3, Hotkey::Level4};
         for (u8 m = 0; m < kPicks.size(); ++m)
-            if (Glyph(m == 0, kPicks[m].id, kPicks[m].icon, kPicks[m].tip, live, view.mode == m) == Press::Main)
+            if (Glyph(m == 0, kPicks[m].id, kPicks[m].icon, kPicks[m].tip, live, view.mode == m, false, kPickKeys[m]) ==
+                Press::Main)
                 view.mode = m;
         static constexpr std::array<Pick, 3> kRegions = {{
             {"##skin.region.box", ui::Icon::RegionBox, "skin.tip.region.box"},
@@ -1550,9 +1617,9 @@ void Ribbon::BuildSkinSelectionGroup() {
         if (Glyph(false, "##skin.visible", ui::Icon::Visible, "skin.tip.visible", live, view.visibleOnly) ==
             Press::Main)
             view.visibleOnly = !view.visibleOnly;
-        // Hide ▾: the glyph hides, the arrow offers the other two (H, Shift+H,
-        // Ctrl+H are the keys).
-        const Press hide = Glyph(true, "##skin.hide", ui::Icon::Hidden, "skin.tip.hide", live, false, true);
+        // Hide ▾: the glyph hides, the arrow offers the other two.
+        const Press hide =
+            Glyph(true, "##skin.hide", ui::Icon::Hidden, "skin.tip.hide", live, false, true, Hotkey::Hide);
         const ui::PopupAnchor hideAnchor = ui::RibbonIconAnchor();
         if (hide == Press::Main)
             skinOverlay_.HideSelected();
@@ -1560,30 +1627,36 @@ void Ribbon::BuildSkinSelectionGroup() {
             ImGui::OpenPopup("##skin.hidemenu");
         ui::SetNextPopupUnder(hideAnchor);
         if (ImGui::BeginPopup("##skin.hidemenu")) {
-            if (ImGui::MenuItem(i18n::tr("edit.wheel.hide"), nullptr, false, any))
+            if (ImGui::MenuItem(i18n::tr("edit.wheel.hide"), hotkeys::Label(Hotkey::Hide).c_str(), false, any))
                 skinOverlay_.HideSelected();
-            if (ImGui::MenuItem(i18n::tr("edit.wheel.isolate"), nullptr, false, any))
+            if (ImGui::MenuItem(i18n::tr("edit.wheel.isolate"), hotkeys::Label(Hotkey::Isolate).c_str(), false, any))
                 skinOverlay_.IsolateSelected();
-            if (ImGui::MenuItem(i18n::tr("edit.wheel.unhide_all")))
+            if (ImGui::MenuItem(i18n::tr("edit.wheel.unhide_all"), hotkeys::Label(Hotkey::ShowAll).c_str()))
                 skinOverlay_.ShowAll();
             ImGui::EndPopup();
         }
-        if (Glyph(false, "##skin.frame", ui::Icon::Extents, "skin.tip.frame", live) == Press::Main)
+        if (Glyph(false, "##skin.frame", ui::Icon::Extents, "skin.tip.frame", live, false, false, Hotkey::Frame) ==
+            Press::Main)
             skinOverlay_.FrameSelection();
         ui::EndRibbonRows();
 
         // The commands, a column apart from the state they sit beside.
         ImGui::SameLine(0.0f, ui::RibbonIconGap() * 4.0f);
         ui::BeginRibbonRows(3, 0.0f);
-        if (Glyph(true, "##skin.all", ui::Icon::SelectAll, "skin.tip.all", live) == Press::Main)
+        if (Glyph(true, "##skin.all", ui::Icon::SelectAll, "skin.tip.all", live, false, false, Hotkey::SelectAll) ==
+            Press::Main)
             skinOverlay_.SelectAll();
-        if (Glyph(false, "##skin.none", ui::Icon::SelectNone, "skin.tip.none", any) == Press::Main)
+        if (Glyph(false, "##skin.none", ui::Icon::SelectNone, "skin.tip.none", any, false, false, Hotkey::SelectNone) ==
+            Press::Main)
             skinOverlay_.SelectNone();
-        if (Glyph(false, "##skin.invert", ui::Icon::SelectInvert, "skin.tip.invert", live) == Press::Main)
+        if (Glyph(false, "##skin.invert", ui::Icon::SelectInvert, "skin.tip.invert", live, false, false,
+                  Hotkey::SelectInvert) == Press::Main)
             skinOverlay_.SelectInvert();
-        if (Glyph(true, "##skin.grow", ui::Icon::Grow, "skin.tip.grow", any) == Press::Main)
+        if (Glyph(true, "##skin.grow", ui::Icon::Grow, "skin.tip.grow", any, false, false, Hotkey::SelectGrow) ==
+            Press::Main)
             skinOverlay_.Grow();
-        if (Glyph(false, "##skin.shrink", ui::Icon::Shrink, "skin.tip.shrink", any) == Press::Main)
+        if (Glyph(false, "##skin.shrink", ui::Icon::Shrink, "skin.tip.shrink", any, false, false,
+                  Hotkey::SelectShrink) == Press::Main)
             skinOverlay_.Shrink();
         if (Glyph(false, "##skin.islands", ui::Icon::Islands, "skin.tip.islands", any) == Press::Main)
             skinOverlay_.GrowToIslands();
@@ -1605,8 +1678,8 @@ void Ribbon::BuildSkinSelectionGroup() {
             }
             ImGui::EndPopup();
         }
-        if (Glyph(false, "##skin.mirrorselect", ui::Icon::MirrorSelect, "skin.tip.mirrorselect", any) ==
-            Press::Main)
+        if (Glyph(false, "##skin.mirrorselect", ui::Icon::MirrorSelect, "skin.tip.mirrorselect", any, false, false,
+                  Hotkey::SkinSelectMirror) == Press::Main)
             skinOverlay_.SelectMirror();
         const Press sets = Glyph(false, "##skin.sets", ui::Icon::Sets, "skin.tip.sets", live);
         const ui::PopupAnchor setsAnchor = ui::RibbonIconAnchor();
@@ -1639,17 +1712,19 @@ void Ribbon::BuildSkinWeightsGroup() {
         if (ui::RibbonButton("##skin.rigid", ui::Icon::Rigid, i18n::tr("skin.assign.rigid"), can.ok(), false))
             skinOverlay_.RunCommand(rigid);
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-            ImGui::SetTooltip("%s", can.ok() ? i18n::tr("skin.assign.rigid.tip")
-                                             : i18n::tr(edit::SkinRefusalKey(can.refusal)));
+            ui::Tooltip(TipText(can.ok() ? i18n::tr("skin.assign.rigid.tip")
+                                         : i18n::tr(edit::SkinRefusalKey(can.refusal)),
+                                Hotkey::SkinRigid)
+                            .c_str());
 
         ui::BeginRibbonRows(3, 0.0f);
         // Row 1: Smooth, Remove, Mirror.
         SkinOpGlyph(true, "##skin.smooth", ui::Icon::Smooth, "skin.tip.smooth", of(edit::SkinOp::Smooth, 0.5f),
-                    skinOverlay_);
+                    skinOverlay_, Hotkey::SkinSmooth);
         SkinOpGlyph(false, "##skin.remove", ui::Icon::RemoveBone, "skin.tip.remove", of(edit::SkinOp::Remove),
                     skinOverlay_);
         const Press mirror = Glyph(false, "##skin.mirror", ui::Icon::MirrorWeights, "skin.tip.mirror",
-                                   session != nullptr, false, true);
+                                   session != nullptr, false, true, Hotkey::SkinMirror);
         const ui::PopupAnchor mirrorAnchor = ui::RibbonIconAnchor();
         if (mirror == Press::Main)
             skinOverlay_.MirrorWeights();
@@ -1665,7 +1740,7 @@ void Ribbon::BuildSkinWeightsGroup() {
 
         // Row 2: Normalize, Replace, Soften.
         SkinOpGlyph(true, "##skin.normalize", ui::Icon::Normalize, "skin.tip.normalize",
-                    of(edit::SkinOp::Normalize), skinOverlay_);
+                    of(edit::SkinOp::Normalize), skinOverlay_, Hotkey::SkinNormalize);
         BuildSkinReplace();
         // Soften finds the bone that holds the far side of the band itself
         // (§9.4), and is refused rather than guessing when it cannot.
@@ -1673,17 +1748,19 @@ void Ribbon::BuildSkinWeightsGroup() {
         if (Glyph(false, "##skin.soften", ui::Icon::Soften, nullptr, partner != wem::kInvalidNode) == Press::Main)
             skinOverlay_.SoftenJoint();
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+            char text[256];
             if (partner != wem::kInvalidNode && session && partner < session->Document().models[session->ModelIndex()].nodes.size())
-                ImGui::SetTooltip(i18n::tr("skin.assign.soften.tip"),
-                                  session->Document().models[session->ModelIndex()].nodes.nodes[partner].name.c_str());
+                std::snprintf(text, sizeof(text), i18n::tr("skin.assign.soften.tip"),
+                              session->Document().models[session->ModelIndex()].nodes.nodes[partner].name.c_str());
             else
-                ImGui::SetTooltip("%s", i18n::tr("skin.assign.soften.none"));
+                std::snprintf(text, sizeof(text), "%s", i18n::tr("skin.assign.soften.none"));
+            ui::Tooltip(TipText(text, Hotkey::SkinSoften).c_str());
         }
 
         // Row 3: Prune, Limit, Unify.
         // §8.1's prune threshold, which the generators use as well.
         SkinOpGlyph(true, "##skin.prune", ui::Icon::Prune, "skin.tip.prune", of(edit::SkinOp::Prune, 0.01f),
-                    skinOverlay_);
+                    skinOverlay_, Hotkey::SkinPrune);
         SkinOpGlyph(false, "##skin.limit", ui::Icon::Limit, "skin.tip.limit", of(edit::SkinOp::Limit),
                     skinOverlay_);
         SkinOpGlyph(false, "##skin.unify", ui::Icon::Unify, "skin.tip.unify", of(edit::SkinOp::Unify),
@@ -1715,7 +1792,8 @@ void Ribbon::BuildSkinMirrorMenu() {
     if (ImGui::IsItemHovered())
         ImGui::SetTooltip("%s", i18n::tr("skin.mirror.direction.tip"));
     ImGui::Checkbox(i18n::tr("skin.mirror.topology"), &tools.mirrorTopology);
-    if (ImGui::MenuItem(i18n::tr("skin.mirror.select"), nullptr, false, !session->SkinPicks().Empty()))
+    if (ImGui::MenuItem(i18n::tr("skin.mirror.select"), hotkeys::Label(Hotkey::SkinSelectMirror).c_str(), false,
+                        !session->SkinPicks().Empty()))
         skinOverlay_.SelectMirror();
     if (skinOverlay_.LastUnmapped() != 0)
         ImGui::TextColored(ImVec4(1.0f, 0.75f, 0.35f, 1.0f), i18n::tr("skin.mirror.unmapped"),
@@ -1875,7 +1953,8 @@ void Ribbon::BuildSkinGenerateGroup() {
         const bool picked = session && !session->SkinPicks().Empty();
         const bool copied = skinOverlay_.HasClipboard();
         ui::BeginRibbonRows(3, 0.0f);
-        if (Glyph(true, "##skin.copy", ui::Icon::Copy, "skin.tip.copy", picked) == Press::Main)
+        if (Glyph(true, "##skin.copy", ui::Icon::Copy, "skin.tip.copy", picked, false, false, Hotkey::SkinCopy) ==
+            Press::Main)
             skinOverlay_.CopyWeights();
         const Press transfer =
             Glyph(false, "##skin.transfer", ui::Icon::Transfer, "skin.tip.transfer", session != nullptr, false, true);
@@ -1891,7 +1970,8 @@ void Ribbon::BuildSkinGenerateGroup() {
             BuildSkinTransferMenu();
             ImGui::EndPopup();
         }
-        if (Glyph(true, "##skin.paste", ui::Icon::Paste, "skin.tip.paste", picked && copied) == Press::Main)
+        if (Glyph(true, "##skin.paste", ui::Icon::Paste, "skin.tip.paste", picked && copied, false, false,
+                  Hotkey::SkinPaste) == Press::Main)
             skinOverlay_.PasteWeights();
         if (Glyph(true, "##skin.pastenearest", ui::Icon::PasteNearest, "skin.tip.pastenearest", picked && copied) ==
             Press::Main)
@@ -1906,7 +1986,9 @@ void Ribbon::BuildSkinGenerateGroup() {
                 skinOverlay_.ArmNewPart();
         }
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-            ImGui::SetTooltip("%s", i18n::tr(armed ? "skin.generate.newpart.armed" : "skin.generate.newpart.tip"));
+            ImGui::SetTooltip("%s",
+                              TipText(i18n::tr(armed ? "skin.generate.newpart.armed" : "skin.generate.newpart.tip"))
+                                  .c_str());
         ui::EndRibbonRows();
     });
 }
@@ -2022,12 +2104,17 @@ void Ribbon::BuildTransformGroup() {
         if (ui::RibbonButton("##move", ui::Icon::Move, i18n::tr("edit.move"), true,
                              opts.tool == edit::TransformTool::Move))
             opts.tool = edit::TransformTool::Move;
+        Tip("edit.move", Hotkey::Move);
         if (ui::RibbonButton("##rotate", ui::Icon::Rotate, i18n::tr("edit.rotate"), true,
                              opts.tool == edit::TransformTool::Rotate))
             opts.tool = edit::TransformTool::Rotate;
-        if (animating && ui::RibbonButton("##scale", ui::Icon::Scale, i18n::tr("edit.scale"), true,
-                                          opts.tool == edit::TransformTool::Scale))
-            opts.tool = edit::TransformTool::Scale;
+        Tip("edit.rotate", Hotkey::Rotate);
+        if (animating) {
+            if (ui::RibbonButton("##scale", ui::Icon::Scale, i18n::tr("edit.scale"), true,
+                                 opts.tool == edit::TransformTool::Scale))
+                opts.tool = edit::TransformTool::Scale;
+            Tip("edit.scale", Hotkey::Scale);
+        }
         // T-Pose arms a mode (EDIT_MODE_TPOSE_REDESIGN.md §4.1): the panel's
         // section opens, the pose is shown, and Move and Rotate correct it —
         // Rotate one joint, Move a hand or a foot with its limb. Space held
@@ -2053,14 +2140,14 @@ void Ribbon::BuildTransformGroup() {
             if (ui::RibbonButton("##autoik", ui::Icon::Link, i18n::tr("edit.auto_ik"), true,
                                  opts.autoIk))
                 opts.autoIk = !opts.autoIk;
-            Tip("edit.auto_ik.tip");
+            Tip("edit.auto_ik.tip", Hotkey::AutoIk);
         }
 
         // Blend is a third row in Animations, where every drag writes keys.
         ui::BeginRibbonRows(animating ? 3 : 2,
                             RowLabelWidth(kSpaceRowKeys.data(), animating ? 3 : 2));
-        static constexpr std::array<const char*, 3> kSpaceKeys = {
-            "edit.space.local", "edit.space.parent", "edit.space.world"};
+        static constexpr std::array<const char*, 4> kSpaceKeys = {
+            "edit.space.local", "edit.space.parent", "edit.space.world", "edit.space.view"};
         // Scale is always along the node's own axes: a scale along any others
         // is a shear the format cannot hold (§5.2), so Space stands down.
         const bool scaling = opts.tool == edit::TransformTool::Scale;
@@ -2171,7 +2258,7 @@ void Ribbon::BuildLibraryGroup() {
         if (ui::RibbonSmallButton("##libdelete", ui::Icon::Delete, i18n::tr(copyKeys[1]),
                                   library.canDelete, false, w))
             materialPanel_.RequestDelete();
-        Tip(textures ? "tex.delete.tip" : "mat.delete.tip");
+        Tip(textures ? "tex.delete.tip" : "mat.delete.tip", Hotkey::Delete);
         ui::EndRibbonRows();
 
         const f32 w2 = ColumnWidth(renameKeys, 2);
@@ -2179,7 +2266,7 @@ void Ribbon::BuildLibraryGroup() {
         if (ui::RibbonSmallButton("##librename", ui::Icon::File, i18n::tr(renameKeys[0]),
                                   library.canRename, false, w2))
             materialPanel_.BeginRename();
-        Tip(textures ? "tex.rename.tip" : "mat.rename.tip");
+        Tip(textures ? "tex.rename.tip" : "mat.rename.tip", Hotkey::Rename);
         if (ui::RibbonSmallButton("##libpurge", ui::Icon::Purge, i18n::tr(renameKeys[1]),
                                   library.unused != 0, false, w2))
             materialPanel_.RequestPurge();

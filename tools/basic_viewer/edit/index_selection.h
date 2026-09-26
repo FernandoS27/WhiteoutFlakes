@@ -19,8 +19,8 @@ namespace whiteout::flakes::edit {
 /// one the gizmo stands on, or which meshes and which one a merge keeps. It
 /// holds nothing of either kind, so both are this one type.
 ///
-/// Not journalled: it is not part of the document, and restoring it on undo
-/// would fight the user's next click.
+/// Not part of the document. The session journals its changes beside the
+/// edits (`EditSession::RecordSelection`), so a click is undone like a drag.
 class IndexSelection {
 public:
     bool Empty() const {

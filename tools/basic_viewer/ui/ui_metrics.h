@@ -136,6 +136,12 @@ inline constexpr f32 kWardrobeLookComboWidth = 150.0f;
 // ---- Settings window ----
 inline constexpr f32 kSettingsWindowWidth = 660.0f;
 inline constexpr f32 kSettingsWindowHeight = 560.0f;
+
+// ---- Preferences ▸ Hotkeys ----
+inline constexpr f32 kHotkeysWindowWidth = 760.0f;
+inline constexpr f32 kHotkeysWindowHeight = 600.0f;
+/// A binding's button, wide enough for Ctrl+Shift+PageDown.
+inline constexpr f32 kHotkeyButtonWidth = 150.0f;
 inline constexpr f32 kSettingsProfileListWidth = 170.0f;
 /// The sliders, drags and combos on a settings page.
 inline constexpr f32 kSettingsFieldWidth = 180.0f;

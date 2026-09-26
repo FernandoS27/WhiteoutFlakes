@@ -16,6 +16,7 @@
 // ============================================================================
 
 #include "documents/document.h"
+#include "edit/edit_defaults.h"
 #include "edit/edit_scope.h"
 #include "edit/workshop_donor.h"
 #include "export/pose_stage_physics.h"
@@ -237,6 +238,16 @@ public:
         return noMaterialColor_;
     }
     void SetNoMaterialColor(const Vector3f& color, bool save);
+    /// Once a frame, after the UI: the active session's options become the
+    /// ones a new tab opens with (edit_defaults.h), written to the ini once no
+    /// button is held, so dragging a step is one write rather than one a frame.
+    void KeepDefaults(bool settled);
+    /// A scripted run -- a shot, a bench -- opens every tab on the built-in
+    /// options and never writes them, so what it draws does not hang on the ini.
+    void UseBuiltInDefaults() {
+        defaults_ = {};
+        keepDefaults_ = false;
+    }
 
     // ---- The Profiles workspace (profile_edits.h) ----
     /// Add @p profile's material set, derived from @p from's; Delete one; and
@@ -326,6 +337,9 @@ private:
     /// The session that was active last frame (`EditSession::Serial`).
     u64 activeSession_ = 0;
     Vector3f noMaterialColor_;
+    edit::EditDefaults defaults_;
+    bool defaultsUnsaved_ = false;
+    bool keepDefaults_ = true;
     /// The pose feed's physics (WEM_ANIMATION_RUNTIME_DESIGN.md §5.2): one
     /// runner for the session, clip and edit generation it was made for, so
     /// every edit, undo and clip change starts it again.

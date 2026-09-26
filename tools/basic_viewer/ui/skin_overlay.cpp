@@ -1,4 +1,5 @@
 #include "ui/skin_overlay.h"
+#include "ui/hotkeys.h"
 
 #include "app/viewer_app.h"
 #include "documents/document_manager.h"
@@ -345,6 +346,8 @@ bool SkinOverlay::RunPoseTool(edit::EditSession& session, bool blocked) {
             for (i32 a = 0; a < 3; ++a)
                 gizmo.axis[a] = AxisOf(at, a);
         }
+    } else if (opts.space == edit::TransformSpace::View) {
+        tools::AlignToView(gizmo, camera_);
     }
 
     const bool invert = ImGui::GetIO().KeyCtrl;
@@ -360,7 +363,7 @@ bool SkinOverlay::RunPoseTool(edit::EditSession& session, bool blocked) {
     options.inputEnabled = !blocked;
 
     const tools::GizmoResult result = tools::DrawGizmo(dl, camera_, gizmo, options);
-    if (posing_ && ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
+    if (posing_ && hotkeys::Pressed(hotkeys::Hotkey::Cancel)) {
         // Esc puts the bone back where the drag found it, as every gesture
         // does (§2.4). The gizmo is held until the release; nothing it reports
         // until then is applied.
@@ -1064,7 +1067,7 @@ void SkinOverlay::BuildAsk() {
         std::snprintf(body, sizeof(body), i18n::tr(words.body), static_cast<unsigned>(ask_.points),
                       static_cast<unsigned>(ask_.meshes));
     ImGui::PushTextWrapPos(ImGui::GetFontSize() * 26.0f);
-    ImGui::TextUnformatted(body);
+    ImGui::TextUnformatted(hotkeys::Expand(body).c_str());
     ImGui::PopTextWrapPos();
     ImGui::Spacing();
     ImGui::Checkbox(i18n::tr("skin.ask.dontask"), &askDontAgain_);
@@ -1074,8 +1077,8 @@ void SkinOverlay::BuildAsk() {
     bool confirm = ImGui::Button(i18n::tr(words.confirm), ImVec2(ui::kDialogButtonWidth, 0.0f));
     ImGui::SameLine();
     bool cancel = ImGui::Button(i18n::tr("app.cancel"), ImVec2(ui::kDialogCancelWidth, 0.0f));
-    confirm = confirm || ImGui::IsKeyPressed(ImGuiKey_Enter, false) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false);
-    cancel = cancel || ImGui::IsKeyPressed(ImGuiKey_Escape, false);
+    confirm = confirm || hotkeys::Pressed(hotkeys::Hotkey::Apply);
+    cancel = cancel || hotkeys::Pressed(hotkeys::Hotkey::Cancel);
     if (!confirm && !cancel) {
         ImGui::EndPopup();
         return;
@@ -1293,7 +1296,7 @@ void SkinOverlay::Interact(edit::EditSession& session, bool blocked) {
         marquee_ = false;
         // The drag shape the ribbon chose, or L held at the press, which makes
         // this one drag a lasso whatever the key does after (§3.3, UX §5.2).
-        lasso_ = ImGui::IsKeyDown(ImGuiKey_L) || session.SkinTools().region == edit::SkinRegion::Lasso;
+        lasso_ = hotkeys::Down(hotkeys::Hotkey::SkinLasso) || session.SkinTools().region == edit::SkinRegion::Lasso;
         // The second press of a double-click picks the island under it (UX
         // §5.1): decided at the press, which is where ImGui counts clicks.
         pressDouble_ = ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left);
@@ -1451,6 +1454,7 @@ bool SkinOverlay::RunRadial(edit::EditSession& session) {
     char label[128];
     std::snprintf(label, sizeof(label), i18n::tr(strength ? "skin.radial.strength" : "skin.radial.radius"),
                   static_cast<double>(strength ? brush.strength : brush.radiusPixels));
+    std::snprintf(label, sizeof(label), "%s", hotkeys::Expand(label).c_str());
     // A shadow under it: the label sits over the model, which is as often
     // light as dark.
     const ImVec2 at(io.MousePos.x + 16.0f, io.MousePos.y + 16.0f);
@@ -1458,10 +1462,11 @@ bool SkinOverlay::RunRadial(edit::EditSession& session) {
     dl->AddText(at, IM_COL32(255, 255, 255, 230), label);
 
     const bool began = ImGui::GetFrameCount() == s_radialFrame;
-    if (ImGui::IsKeyPressed(ImGuiKey_Escape, false) || ImGui::IsMouseClicked(ImGuiMouseButton_Right)) {
+    if (hotkeys::Pressed(hotkeys::Hotkey::Cancel) || ImGui::IsMouseClicked(ImGuiMouseButton_Right)) {
         (strength ? brush.strength : brush.radiusPixels) = radialBefore_;
         radial_ = 0;
-    } else if (!began && (ImGui::IsMouseClicked(ImGuiMouseButton_Left) || ImGui::IsKeyPressed(ImGuiKey_F, false))) {
+    } else if (!began && (ImGui::IsMouseClicked(ImGuiMouseButton_Left) || hotkeys::Pressed(hotkeys::Hotkey::SkinRadius) ||
+                          hotkeys::Pressed(hotkeys::Hotkey::SkinStrength))) {
         radial_ = 0;
     }
     return true;
@@ -1486,7 +1491,8 @@ void SkinOverlay::DrawToolHint(edit::SkinTool tool) const {
         break;
     }
     const ui::Rect view = ui::ViewportRect(ctx_.app);
-    const char* text = i18n::tr(key);
+    const std::string hint = hotkeys::Expand(i18n::tr(key));
+    const char* text = hint.c_str();
     const f32 pad = ImGui::GetStyle().FramePadding.x;
     const ImVec2 at(view.min.x + pad * 2.0f, view.max.y - ImGui::GetTextLineHeight() - pad * 1.5f);
     ImDrawList* dl = ImGui::GetBackgroundDrawList();
@@ -2748,7 +2754,7 @@ bool SkinOverlay::RunPaintTool(edit::EditSession& session, bool blocked, bool se
         dl->AddCircle(mouse, brush.radiusPixels, kBrushRing, 32, 1.6f);
     }
 
-    if (stroke_ && ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
+    if (stroke_ && hotkeys::Pressed(hotkeys::Hotkey::Cancel)) {
         CancelStroke();
         return true;
     }
@@ -3199,7 +3205,7 @@ bool SkinOverlay::RunEnvelopeTool(edit::EditSession& session, bool blocked) {
     if (bone >= session.Document().models[session.ModelIndex()].nodes.size())
         return false;
 
-    if (envelopeHandle_ != 0 && ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
+    if (envelopeHandle_ != 0 && hotkeys::Pressed(hotkeys::Hotkey::Cancel)) {
         // Esc during a drag puts the HANDLE back, as every gesture does
         // (§2.4), with no entry: the saved setup is what it was at the press,
         // no envelope saved included. The preview weights follow it.
@@ -3217,7 +3223,7 @@ bool SkinOverlay::RunEnvelopeTool(edit::EditSession& session, bool blocked) {
     // name, a radius typed into the panel.
     const bool keysFree = !io.WantTextInput && !ImGui::IsAnyItemActive();
     if (envelopePreview_ && envelopeHandle_ == 0 && keysFree &&
-        ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
+        hotkeys::Pressed(hotkeys::Hotkey::Cancel)) {
         CancelEnvelopePreview();
         return true;
     }

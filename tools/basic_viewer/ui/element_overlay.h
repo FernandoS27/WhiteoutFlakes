@@ -24,6 +24,7 @@
 #include "edit/mesh_primitive.h"
 #include "edit/mesh_steps.h"
 #include "ui/drag_select.h"
+#include "ui/hotkeys.h"
 #include "ui/tool_caddy.h"
 #include "whiteout/flakes/types.h"
 
@@ -38,6 +39,18 @@ struct UiContext;
 namespace edit {
 class EditSession;
 }
+
+/// The key that starts a mesh tool, at the levels where it does.
+struct MeshToolKey {
+    hotkeys::Hotkey hotkey;
+    /// Bit `1 << MeshLevel` per level.
+    u8 levels;
+    edit::ToolId tool;
+};
+/// Every such key: what the viewer's keys run and what the tooltips name.
+std::span<const MeshToolKey> MeshToolKeys();
+/// The key that starts @p tool at @p level, or Hotkey::Count when none does.
+hotkeys::Hotkey MeshToolHotkey(edit::ToolId tool, edit::MeshLevel level);
 
 class ElementOverlay {
 public:

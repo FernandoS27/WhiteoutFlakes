@@ -1,4 +1,5 @@
 #include "ui/curve_window.h"
+#include "ui/hotkeys.h"
 
 #include "app/viewer_app.h"
 #include "documents/document_manager.h"
@@ -658,7 +659,8 @@ void CurveWindow::BuildToolbar(edit::EditSession& session) {
         refitValues_ = true;
     }
     Flow(side, gap);
-    if (track_ui::ToolButton("##curveframe", ui::Icon::FrameKeys, false, T("curves.frame"), T("curves.frame.tip")))
+    if (track_ui::ToolButton("##curveframe", ui::Icon::FrameKeys, false, T("curves.frame"),
+                             hotkeys::WithKeys(T("curves.frame.tip"), hotkeys::Hotkey::FrameWindow).c_str()))
         Frame(session);
     if (!tool_) {
         Flow(side, gap);
@@ -1919,7 +1921,7 @@ void CurveWindow::BuildContextMenu(edit::EditSession& session) {
     char label[128];
     const usize total = keys.size() + eventSelection_.size();
     std::snprintf(label, sizeof(label), "%s (%d)", T("curves.delete_keys"), static_cast<int>(total));
-    if (ImGui::MenuItem(label, "Del", false, total > 0 && !playing))
+    if (ImGui::MenuItem(label, hotkeys::Label(hotkeys::Hotkey::Delete).c_str(), false, total > 0 && !playing))
         EraseSelected(session);
     if (ImGui::MenuItem(T("curves.key_properties"), nullptr, false, !keys.empty()))
         keyProperties_.Open(keys.front());
@@ -1976,7 +1978,7 @@ void CurveWindow::BuildContextMenu(edit::EditSession& session) {
         ImGui::EndMenu();
     }
     ImGui::Separator();
-    if (ImGui::MenuItem(T("curves.frame"), "F"))
+    if (ImGui::MenuItem(T("curves.frame"), hotkeys::Label(hotkeys::Hotkey::FrameWindow).c_str()))
         Frame(session);
     ImGui::EndPopup();
 }

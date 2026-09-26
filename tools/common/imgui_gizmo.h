@@ -36,11 +36,18 @@ enum class GizmoMode : u8 {
 };
 
 /// Where the gizmo stands. @ref axis is orthonormal and world-space: the caller
-/// has already resolved Local / Parent / World into three directions.
+/// has already resolved Local / Parent / World / View into three directions.
 struct GizmoFrame {
     Vector3f origin{0, 0, 0};
     Vector3f axis[3] = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}};
 };
+
+/// The View space's axes: the screen's right and up, and the way to the eye.
+inline void AlignToView(GizmoFrame& frame, const CameraProjection& camera) {
+    frame.axis[0] = camera.right;
+    frame.axis[1] = camera.up;
+    frame.axis[2] = camera.forward * -1.0f;
+}
 
 /// Which overlay a gizmo belongs to.
 ///

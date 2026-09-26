@@ -1,4 +1,5 @@
 #include "ui/animation_timeline.h"
+#include "ui/hotkeys.h"
 
 #include "app/viewer_app.h"
 #include "documents/document_manager.h"
@@ -79,7 +80,7 @@ ImU32 Colour(const ui::Rgba& c, f32 alpha = 1.0f) {
 
 /// A square button wearing a ribbon glyph, the transport's shape: one frame
 /// high, lit while @p active, and named by its tooltip.
-bool IconButton(const char* id, ui::Icon icon, const char* tipKey, bool enabled = true,
+bool IconButton(const char* id, ui::Icon icon, const char* tipKey, hotkeys::Hotkey hotkey, bool enabled = true,
                 bool active = false) {
     const f32 h = ImGui::GetFrameHeight();
     ImGui::BeginDisabled(!enabled);
@@ -98,7 +99,7 @@ bool IconButton(const char* id, ui::Icon icon, const char* tipKey, bool enabled 
     const ImU32 ink = ImGui::GetColorU32(enabled ? ImGuiCol_Text : ImGuiCol_TextDisabled);
     ui::DrawIcon(dl, icon, ImVec2((p0.x + p1.x) * 0.5f, (p0.y + p1.y) * 0.5f), h * 0.95f, ink);
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-        ImGui::SetTooltip("%s", i18n::tr(tipKey));
+        ui::Tooltip(hotkeys::WithKeys(i18n::tr(tipKey), hotkey).c_str());
     return pressed && enabled;
 }
 
@@ -221,7 +222,7 @@ void AnimationTimeline::BuildBody(edit::EditSession& session, f32 width) {
 
     // ---- The track bar ----
     FollowNodeSelection(session);
-    if (keyMoving_ && ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
+    if (keyMoving_ && hotkeys::Pressed(hotkeys::Hotkey::Cancel)) {
         tools::ResetTrackBar();
         EndKeyMove(session, false);
     }
@@ -386,7 +387,7 @@ void AnimationTimeline::BuildControls(edit::EditSession& session) {
         SetKey();
     ImGui::EndDisabled();
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-        ImGui::SetTooltip("%s", i18n::tr("timeline.set_key.tip"));
+        ui::Tooltip(hotkeys::WithKeys(i18n::tr("timeline.set_key.tip"), hotkeys::Hotkey::SetKey).c_str());
 
     // The filter: which channels count, for display, selection, moving,
     // erasing and Set Key alike (§6.3).
@@ -458,28 +459,29 @@ void AnimationTimeline::BuildControls(edit::EditSession& session) {
 void AnimationTimeline::BuildTransport(edit::EditSession& session, u32 durationMs) {
     const edit::TimelineState& timeline = session.Timeline();
     const bool playing = ctx_.app.Edit().TimelinePlaying();
-    if (IconButton("##tlstart", ui::Icon::GoStart, "timeline.start"))
+    using hotkeys::Hotkey;
+    if (IconButton("##tlstart", ui::Icon::GoStart, "timeline.start", Hotkey::GoToStart))
         GoToStart();
     ImGui::SameLine();
     const u32 previous = AdjacentKey(timeline.ms, -1);
-    if (IconButton("##tlprevkey", ui::Icon::PrevKey, "timeline.prev_key", previous != timeline.ms))
+    if (IconButton("##tlprevkey", ui::Icon::PrevKey, "timeline.prev_key", Hotkey::PreviousKey, previous != timeline.ms))
         ctx_.app.Edit().SeekTimeline(previous);
     ImGui::SameLine();
-    if (IconButton("##tlstepback", ui::Icon::StepBack, "timeline.step_back"))
+    if (IconButton("##tlstepback", ui::Icon::StepBack, "timeline.step_back", Hotkey::StepBack))
         Step(-1);
     ImGui::SameLine();
     if (IconButton("##tlplay", playing ? ui::Icon::Stop : ui::Icon::Play,
-                   playing ? "timeline.stop" : "timeline.play", durationMs > 0, playing))
+                   playing ? "timeline.stop" : "timeline.play", Hotkey::PlayPause, durationMs > 0, playing))
         TogglePlay();
     ImGui::SameLine();
-    if (IconButton("##tlstepforward", ui::Icon::StepForward, "timeline.step_forward"))
+    if (IconButton("##tlstepforward", ui::Icon::StepForward, "timeline.step_forward", Hotkey::StepForward))
         Step(1);
     ImGui::SameLine();
     const u32 next = AdjacentKey(timeline.ms, 1);
-    if (IconButton("##tlnextkey", ui::Icon::NextKey, "timeline.next_key", next != timeline.ms))
+    if (IconButton("##tlnextkey", ui::Icon::NextKey, "timeline.next_key", Hotkey::NextKey, next != timeline.ms))
         ctx_.app.Edit().SeekTimeline(next);
     ImGui::SameLine();
-    if (IconButton("##tlend", ui::Icon::GoEnd, "timeline.end"))
+    if (IconButton("##tlend", ui::Icon::GoEnd, "timeline.end", Hotkey::GoToEnd))
         GoToEnd();
 }
 
@@ -781,7 +783,7 @@ void AnimationTimeline::BuildContextMenu(edit::EditSession& session) {
     edit::TimelineState& timeline = session.Timeline();
     const wem::NodeTree* tree = session.Nodes();
 
-    if (ImGui::MenuItem(i18n::tr("timeline.delete_keys"), "Del", false, !timeline.keys.empty()))
+    if (ImGui::MenuItem(i18n::tr("timeline.delete_keys"), hotkeys::Label(hotkeys::Hotkey::Delete).c_str(), false, !timeline.keys.empty()))
         EraseSelectedKeys();
     // §10.7: a pose from anywhere to here, from the strip it lands on.
     if (ImGui::MenuItem(i18n::tr("timeline.create_key"), nullptr, false,

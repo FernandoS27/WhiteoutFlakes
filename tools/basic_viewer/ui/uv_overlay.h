@@ -74,7 +74,7 @@ public:
     const edit::UvNext& NextStep() const {
         return next_;
     }
-    const char* NextLabel() const;
+    std::string NextLabel() const;
     /// The button: selects what the notice names and runs its command on it,
     /// through `Run`, so the undo step holds the selection before.
     void RunNext();

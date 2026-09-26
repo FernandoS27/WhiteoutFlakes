@@ -1,4 +1,5 @@
 #include "ui/tool_caddy.h"
+#include "ui/hotkeys.h"
 
 #include "localization.h"
 #include "ui/ui_metrics.h"
@@ -416,13 +417,17 @@ ToolCaddy::Outcome ToolCaddy::Build(edit::MeshLevel level, edit::ElementTools& t
             ImGui::TextDisabled("%s", note);
         ImGui::Separator();
         outcome.apply = ImGui::Button(T("edit.mesh.tool.apply"));
+        if (ImGui::IsItemHovered())
+            ui::Tooltip(hotkeys::KeysLine(hotkeys::Hotkey::Apply).c_str());
         ImGui::SameLine();
         // 3ds Max's caddy "+": apply, then start the same tool on what it made.
         outcome.repeat = ImGui::Button("+");
         if (ImGui::IsItemHovered())
-            ImGui::SetTooltip("%s", T("edit.mesh.tool.repeat.tip"));
+            ui::Tooltip(hotkeys::WithKeys(T("edit.mesh.tool.repeat.tip"), hotkeys::Hotkey::ApplyRepeat).c_str());
         ImGui::SameLine();
         outcome.cancel = ImGui::Button(T("edit.mesh.tool.cancel"));
+        if (ImGui::IsItemHovered())
+            ui::Tooltip(hotkeys::KeysLine(hotkeys::Hotkey::Cancel).c_str());
     }
     ImGui::End();
     return outcome;

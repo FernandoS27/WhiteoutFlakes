@@ -305,6 +305,78 @@ const char* ToolNameKey(ToolId tool) {
     return "edit.mesh.section.tool";
 }
 
+const char* ToolTipKey(ToolId tool, MeshLevel level) {
+    switch (tool) {
+    case ToolId::ExtrudeBorder:
+        return level == MeshLevel::Edge ? "edit.mesh.tool.extrude_edge.tip" : "edit.mesh.tool.extrude_border.tip";
+    case ToolId::TargetWeld:
+        return level == MeshLevel::Border ? "edit.mesh.tool.target_weld_edge.tip" : "edit.mesh.tool.target_weld.tip";
+    case ToolId::Extrude:
+        return "edit.mesh.tool.extrude.tip";
+    case ToolId::Inset:
+        return "edit.mesh.tool.inset.tip";
+    case ToolId::Hinge:
+        return "edit.mesh.tool.hinge.tip";
+    case ToolId::Chamfer:
+        return "edit.mesh.tool.chamfer.tip";
+    case ToolId::Connect:
+        return "edit.mesh.tool.connect.tip";
+    case ToolId::LoopCut:
+        return "edit.mesh.tool.loop_cut.tip";
+    case ToolId::ToQuads:
+        return "edit.mesh.tool.to_quads.tip";
+    case ToolId::Weld:
+        return "edit.mesh.tool.weld.tip";
+    case ToolId::Remove:
+        return "edit.mesh.tool.remove.tip";
+    case ToolId::Divide:
+        return "edit.mesh.tool.divide.tip";
+    case ToolId::Slice:
+        return "edit.mesh.tool.slice.tip";
+    case ToolId::Symmetrize:
+        return "edit.mesh.tool.symmetrize.tip";
+    case ToolId::MakePlanar:
+        return "edit.mesh.tool.make_planar.tip";
+    case ToolId::ToPolygons:
+        return "edit.mesh.tool.to_polygons.tip";
+    case ToolId::Detach:
+        return "edit.mesh.tool.detach.tip";
+    case ToolId::Cut:
+        return "edit.mesh.tool.cut.tip";
+    case ToolId::Turn:
+        return "edit.mesh.tool.turn.tip";
+    case ToolId::EditTriangulation:
+        return "edit.mesh.tool.edit_triangulation.tip";
+    case ToolId::InsertVertex:
+        return "edit.mesh.tool.insert_vertex.tip";
+    case ToolId::Bridge:
+        return "edit.mesh.tool.bridge.tip";
+    case ToolId::Cap:
+        return "edit.mesh.tool.cap.tip";
+    case ToolId::Flip:
+        return "edit.mesh.tool.flip.tip";
+    case ToolId::Delete:
+        return "edit.mesh.tool.delete.tip";
+    case ToolId::Collapse:
+        return "edit.mesh.tool.collapse.tip";
+    case ToolId::Duplicate:
+        return "edit.mesh.tool.duplicate.tip";
+    case ToolId::CreatePolygon:
+        return "edit.mesh.tool.create_polygon.tip";
+    case ToolId::Retriangulate:
+        return "edit.mesh.tool.retriangulate.tip";
+    case ToolId::Triangulate:
+        return "edit.mesh.tool.triangulate.tip";
+    case ToolId::Primitive:
+    case ToolId::Hard:
+    case ToolId::Soft:
+    case ToolId::None:
+    case ToolId::Count:
+        break;
+    }
+    return nullptr;
+}
+
 ToolId ToolOf(LiveTool tool) {
     switch (tool) {
     case LiveTool::Extrude:

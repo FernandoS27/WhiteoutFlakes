@@ -1,4 +1,5 @@
 #include "ui/material_panel.h"
+#include "ui/hotkeys.h"
 
 #include "app/viewer_app.h"
 #include "documents/document_manager.h"
@@ -145,7 +146,7 @@ void MaterialPanel::Build() {
     // Esc cancels a pick waiting on the explorer; closing the explorer did so
     // on its side already.
     if (pickPurpose_ != PickPurpose::None && !pickArrived_ &&
-        (ImGui::IsKeyPressed(ImGuiKey_Escape, false) || !app.Explorer().Picking())) {
+        (hotkeys::Pressed(hotkeys::Hotkey::Cancel) || !app.Explorer().Picking())) {
         CancelPick();
         notice_.clear();
     }
@@ -282,11 +283,11 @@ void MaterialPanel::BuildMaterialList(edit::EditSession& session) {
                 ImGui::SetScrollHereY(0.5f);
             if (ImGui::BeginPopupContextItem("##rowmenu")) {
                 session.MaterialPicks().slot = slot;
-                if (ImGui::MenuItem(T("mat.rename"), "F2"))
+                if (ImGui::MenuItem(T("mat.rename"), hotkeys::Label(hotkeys::Hotkey::Rename).c_str()))
                     BeginRename();
                 if (ImGui::MenuItem(T("mat.copy")))
                     Copy();
-                if (ImGui::MenuItem(T("mat.delete"), "Del"))
+                if (ImGui::MenuItem(T("mat.delete"), hotkeys::Label(hotkeys::Hotkey::Delete).c_str()))
                     RequestDelete();
                 ImGui::EndPopup();
             }
@@ -347,7 +348,7 @@ void MaterialPanel::BuildRenameField(edit::EditSession& session, u32 slot) {
                                                                            : "mat.name.taken"));
     }
     if (ImGui::IsItemDeactivated()) {
-        const bool cancelled = ImGui::IsKeyPressed(ImGuiKey_Escape);
+        const bool cancelled = hotkeys::Pressed(hotkeys::Hotkey::Cancel);
         if (cancelled || problem == edit::NameProblem::None) {
             if (!cancelled)
                 session.Commit(edit::RenameMaterial(session.Document(), session.ModelIndex(), slot,
@@ -610,7 +611,7 @@ void MaterialPanel::BuildTextureList(edit::EditSession& session) {
                 session.MaterialPicks().texture = t;
                 if (ImGui::MenuItem(T("tex.copy")))
                     Copy();
-                if (ImGui::MenuItem(T("tex.delete"), "Del"))
+                if (ImGui::MenuItem(T("tex.delete"), hotkeys::Label(hotkeys::Hotkey::Delete).c_str()))
                     RequestDelete();
                 ImGui::EndPopup();
             }

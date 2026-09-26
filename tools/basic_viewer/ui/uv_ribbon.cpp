@@ -9,6 +9,7 @@
 #include "export/uv_charts.h"
 #include "imgui_ribbon.h"
 #include "localization.h"
+#include "ui/hotkeys.h"
 #include "ui/ui_context.h"
 #include "ui/uv_overlay.h"
 #include "ui/uv_panel.h"
@@ -26,13 +27,13 @@ namespace whiteout::flakes {
 namespace {
 
 namespace uv = ::whiteout::models::wem::geom::uv;
+using hotkeys::Hotkey;
 
 const char* T(const char* key) {
     return i18n::tr(key);
 }
 
-/// One small button: its word, its glyph, its tooltip (which names the key),
-/// and what it runs.
+/// One small button: its word, its glyph, its tooltip, and what it runs.
 struct Command {
     const char* id;
     ui::Icon icon;
@@ -41,7 +42,14 @@ struct Command {
     std::function<void()> run;
     /// Lit, for a toggle that is on.
     bool active = false;
+    /// The command whose keys the tooltip names.
+    Hotkey hotkey = Hotkey::Count;
 };
+
+/// @p tipKey's words with @p hotkey's keys under them.
+std::string Tip(const char* tipKey, Hotkey hotkey) {
+    return hotkeys::WithKeys(hotkeys::Expand(T(tipKey)).c_str(), hotkey);
+}
 
 /// @p commands in columns of up to three, each column as wide as its widest.
 void Columns(const std::vector<Command>& commands, bool enabled) {
@@ -57,8 +65,12 @@ void Columns(const std::vector<Command>& commands, bool enabled) {
                                       width) &&
                 enabled)
                 commands[i].run();
-            if (commands[i].tip && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-                ImGui::SetTooltip("%s", T(commands[i].tip));
+            if (!ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+                continue;
+            if (commands[i].tip)
+                ui::Tooltip(Tip(commands[i].tip, commands[i].hotkey).c_str());
+            else if (commands[i].hotkey != Hotkey::Count)
+                ui::Tooltip(hotkeys::KeysLine(commands[i].hotkey).c_str());
         }
         ui::EndRibbonRows();
         if (end < commands.size())
@@ -110,13 +122,14 @@ void UvRibbon::BuildSelect() {
             ui::Icon icon;
             const char* tip;
             i32 level; ///< -1 is Auto.
+            Hotkey hotkey;
         };
         static constexpr std::array<Level, 5> kLevels = {{
-            {"##uvlevel.auto", ui::Icon::Auto, "uv.level.auto.tip", -1},
-            {"##uvlevel.vertex", ui::Icon::PickPoint, "uv.level.vertex.tip", 0},
-            {"##uvlevel.edge", ui::Icon::Curve, "uv.level.edge.tip", 1},
-            {"##uvlevel.face", ui::Icon::PickFace, "uv.level.face.tip", 2},
-            {"##uvlevel.island", ui::Icon::PickIsland, "uv.level.island.tip", 3},
+            {"##uvlevel.auto", ui::Icon::Auto, "uv.level.auto.tip", -1, Hotkey::LevelNone},
+            {"##uvlevel.vertex", ui::Icon::PickPoint, "uv.level.vertex.tip", 0, Hotkey::Level1},
+            {"##uvlevel.edge", ui::Icon::Curve, "uv.level.edge.tip", 1, Hotkey::Level2},
+            {"##uvlevel.face", ui::Icon::PickFace, "uv.level.face.tip", 2, Hotkey::Level3},
+            {"##uvlevel.island", ui::Icon::PickIsland, "uv.level.island.tip", 3, Hotkey::Level4},
         }};
         ui::BeginRibbonRows(3, 0.0f);
         for (usize i = 0; i < kLevels.size(); ++i) {
@@ -126,7 +139,7 @@ void UvRibbon::BuildSelect() {
             const bool active = session && (kLevels[i].level < 0 ? automatic
                                                                  : !automatic && static_cast<i32>(session->UvView().level) ==
                                                                                      kLevels[i].level);
-            std::string tip = T(kLevels[i].tip);
+            std::string tip = Tip(kLevels[i].tip, kLevels[i].hotkey);
             if (kLevels[i].level < 0 && automatic)
                 tip = std::string(T(session->UvView().level == edit::UvLevel::Edge ? "uv.status.auto.edges"
                                                                                    : "uv.status.auto.faces")) +
@@ -144,13 +157,14 @@ void UvRibbon::BuildSelect() {
         }
         // The tools on the second row: Select and the Cut brush.
         const bool select = session && session->UvView().tool == edit::UvTool::Select;
-        if (ui::RibbonIconButton("##uvtool.select", ui::Icon::Pointer, T("uv.tool.select.tip"), session != nullptr,
+        if (ui::RibbonIconButton("##uvtool.select", ui::Icon::Pointer,
+                                 Tip("uv.tool.select.tip", Hotkey::UvSelectTool).c_str(), session != nullptr,
                                  select) == ui::RibbonPress::Main &&
             session)
             session->UvView().tool = edit::UvTool::Select;
         ImGui::SameLine(0.0f, ui::RibbonIconGap());
-        if (ui::RibbonIconButton("##uvtool.cut", ui::Icon::Unlink, T("uv.tool.cut_brush.tip"), session != nullptr,
-                                 !select && session) == ui::RibbonPress::Main &&
+        if (ui::RibbonIconButton("##uvtool.cut", ui::Icon::Unlink, Tip("uv.tool.cut_brush.tip", Hotkey::UvCutTool).c_str(),
+                                 session != nullptr, !select && session) == ui::RibbonPress::Main &&
             session)
             session->UvView().tool = edit::UvTool::CutBrush;
         ui::EndRibbonRows();
@@ -163,15 +177,17 @@ void UvRibbon::BuildSelect() {
         Columns(
             {
                 {"##uvsel.linked", ui::Icon::Islands, "edit.mesh.select.linked", "uv.select.linked.tip",
-                 select_(edit::ElementCommand::Linked)},
-                {"##uvsel.loop", ui::Icon::Curve, "edit.mesh.select.loop", nullptr, select_(edit::ElementCommand::Loop)},
-                {"##uvsel.ring", ui::Icon::Curve, "edit.mesh.select.ring", nullptr, select_(edit::ElementCommand::Ring)},
+                 select_(edit::ElementCommand::Linked), false, Hotkey::SelectLinked},
+                {"##uvsel.loop", ui::Icon::Curve, "edit.mesh.select.loop", nullptr, select_(edit::ElementCommand::Loop),
+                 false, Hotkey::SelectLoop},
+                {"##uvsel.ring", ui::Icon::Curve, "edit.mesh.select.ring", nullptr, select_(edit::ElementCommand::Ring),
+                 false, Hotkey::SelectRing},
                 {"##uvsel.grow", ui::Icon::Grow, "edit.mesh.select.grow", "uv.select.grow.tip",
-                 select_(edit::ElementCommand::Grow)},
+                 select_(edit::ElementCommand::Grow), false, Hotkey::SelectGrow},
                 {"##uvsel.shrink", ui::Icon::Shrink, "edit.mesh.select.shrink", "uv.select.shrink.tip",
-                 select_(edit::ElementCommand::Shrink)},
+                 select_(edit::ElementCommand::Shrink), false, Hotkey::SelectShrink},
                 {"##uvsel.all", ui::Icon::SelectAll, "edit.select_all", "uv.select.all.tip",
-                 select_(edit::ElementCommand::All)},
+                 select_(edit::ElementCommand::All), false, Hotkey::SelectAll},
             },
             session != nullptr);
     });
@@ -183,7 +199,7 @@ void UvRibbon::BuildCut() {
         if (ui::RibbonButton("##uv.mark", ui::Icon::Unlink, T("uv.tool.mark_seam"), session != nullptr) && session)
             Run([](const edit::ElementScope& s) { return edit::MarkSelection(s, true); }, "uv.tool.mark_seam", true);
         if (ImGui::IsItemHovered())
-            ImGui::SetTooltip("%s", T("uv.tool.mark_seam.tip"));
+            ui::Tooltip(Tip("uv.tool.mark_seam.tip", Hotkey::UvMarkSeam).c_str());
         ImGui::SameLine();
         const edit::UvViewOptions options = session ? session->UvView() : edit::UvViewOptions{};
         bool autoSeams = false;
@@ -193,9 +209,11 @@ void UvRibbon::BuildCut() {
                  [this] {
                      Run([](const edit::ElementScope& s) { return edit::MarkSelection(s, false); }, "uv.tool.clear_seam",
                          true);
-                 }},
+                 },
+                 false, Hotkey::UvClearSeam},
                 {"##uv.around", ui::Icon::PickFace, "uv.tool.around", "uv.tool.around.tip",
-                 [this] { Run([](const edit::ElementScope& s) { return edit::MarkAroundCmd(s); }, "uv.tool.around", true); }},
+                 [this] { Run([](const edit::ElementScope& s) { return edit::MarkAroundCmd(s); }, "uv.tool.around", true); },
+                 false, Hotkey::UvMarkAround},
                 {"##uv.autoseams", ui::Icon::Symmetry, "uv.tool.auto_seams", "uv.tool.auto_seams.tip",
                  [&autoSeams] { autoSeams = true; }},
                 {"##uv.mirror", ui::Icon::Symmetry, "uv.tool.mirror", "uv.tool.mirror.tip",
@@ -209,7 +227,7 @@ void UvRibbon::BuildCut() {
                      if (session)
                          session->UvView().tool = edit::UvTool::CutBrush;
                  },
-                 options.tool == edit::UvTool::CutBrush},
+                 options.tool == edit::UvTool::CutBrush, Hotkey::UvCutTool},
             },
             session != nullptr);
         const f32 detail = options.detail;
@@ -241,7 +259,7 @@ void UvRibbon::BuildUnwrap() {
         if (ui::RibbonButton("##uv.unwrap", ui::Icon::Islands, T("uv.tool.unwrap"), session != nullptr) && session)
             Run([](const edit::ElementScope& s) { return edit::Unwrap(s); }, "uv.tool.unwrap", false);
         if (ImGui::IsItemHovered())
-            ImGui::SetTooltip("%s", T("uv.tool.unwrap.tip"));
+            ui::Tooltip(Tip("uv.tool.unwrap.tip", Hotkey::UvUnwrap).c_str());
         ImGui::SameLine();
         bool project = false;
         bool quick = false;
@@ -300,7 +318,7 @@ void UvRibbon::BuildPack() {
             Run([pack](const edit::ElementScope& s) { return edit::PackCmd(s, pack); }, "uv.tool.pack", false);
         }
         if (ImGui::IsItemHovered())
-            ImGui::SetTooltip("%s", T("uv.tool.pack.tip"));
+            ui::Tooltip(Tip("uv.tool.pack.tip", Hotkey::UvPack).c_str());
         ImGui::SameLine();
         Columns(
             {
@@ -309,7 +327,8 @@ void UvRibbon::BuildPack() {
                      const u32 r = options.packResolution;
                      Run([r](const edit::ElementScope& s) { return edit::MatchDensityCmd(s, r); }, "uv.tool.density",
                          true);
-                 }},
+                 },
+                 false, Hotkey::UvMatchDensity},
                 {"##uv.setdensity", ui::Icon::Scale, "uv.tool.set_density", "uv.tool.set_density.tip",
                  [this, session, options] {
                      if (!session)
@@ -320,9 +339,11 @@ void UvRibbon::BuildPack() {
                      const f32 texels = edit::SelectionDensity(overlay_.Scope(*session), r);
                      Run([texels, r](const edit::ElementScope& s) { return edit::SetDensityCmd(s, texels, r); },
                          "uv.tool.set_density", true);
-                 }},
+                 },
+                 false, Hotkey::UvSetDensity},
                 {"##uv.lock", ui::Icon::Frozen, "uv.tool.lock", "uv.tool.lock.tip",
-                 [this] { Run([](const edit::ElementScope& s) { return edit::LockCmd(s); }, "uv.tool.lock", true); }},
+                 [this] { Run([](const edit::ElementScope& s) { return edit::LockCmd(s); }, "uv.tool.lock", true); },
+                 false, Hotkey::UvLock},
             },
             session != nullptr);
     });
@@ -407,17 +428,21 @@ void UvRibbon::BuildStraighten() {
                  [this, passes] {
                      Run([passes](const edit::ElementScope& s) { return edit::RelaxCmd(s, passes); }, "uv.tool.relax",
                          true);
-                 }},
+                 },
+                 false, Hotkey::UvRelax},
                 {"##uv.straighten", ui::Icon::Move, "uv.tool.straighten", "uv.tool.straighten.tip",
                  [this] {
                      Run([](const edit::ElementScope& s) { return edit::StraightenCmd(s); }, "uv.tool.straighten", true);
-                 }},
+                 },
+                 false, Hotkey::UvStraighten},
                 {"##uv.rectangle", ui::Icon::Extents, "uv.tool.rectangle", "uv.tool.rectangle.tip",
                  [this] {
                      Run([](const edit::ElementScope& s) { return edit::RectangleCmd(s); }, "uv.tool.rectangle", true);
-                 }},
+                 },
+                 false, Hotkey::UvRectangle},
                 {"##uv.pin", ui::Icon::PickPoint, "uv.tool.pin", "uv.tool.pin.tip",
-                 [this] { Run([](const edit::ElementScope& s) { return edit::Pin(s); }, "uv.tool.pin", true); }},
+                 [this] { Run([](const edit::ElementScope& s) { return edit::Pin(s); }, "uv.tool.pin", true); },
+                 false, Hotkey::UvPin},
             },
             session != nullptr);
     });
@@ -432,12 +457,14 @@ void UvRibbon::BuildArrange() {
         Columns(
             {
                 {"##uv.orient", ui::Icon::Rotate, "uv.tool.orient", "uv.tool.orient.tip",
-                 [this] { Run([](const edit::ElementScope& s) { return edit::OrientCmd(s); }, "uv.tool.orient", true); }},
+                 [this] { Run([](const edit::ElementScope& s) { return edit::OrientCmd(s); }, "uv.tool.orient", true); },
+                 false, Hotkey::UvOrient},
                 {"##uv.stackmirrored", ui::Icon::Copy, "uv.tool.stack_mirrored", "uv.tool.stack_mirrored.tip",
                  [this] {
                      Run([](const edit::ElementScope& s) { return edit::StackMirroredCmd(s); }, "uv.tool.stack_mirrored",
                          true);
-                 }},
+                 },
+                 false, Hotkey::UvStackMirrored},
                 {"##uv.flip", ui::Icon::Symmetry, "uv.tool.flip", nullptr, [&flip] { flip = true; }},
                 {"##uv.turn", ui::Icon::Rotate, "uv.tool.rotate", "uv.tool.rotate.tip", [&turn] { turn = true; }},
                 {"##uv.align", ui::Icon::Extents, "uv.tool.align", nullptr, [&align] { align = true; }},

@@ -276,6 +276,23 @@ void SaveNoMaterialColor(const Vector3f& color) {
     ini.Save(file);
 }
 
+bool LoadShowViewCube() {
+    IniMap ini;
+    ini.Load(SettingsIniPath());
+    bool show = true;
+    if (const std::string* s = ini.Get("Viewer.ShowViewCube"))
+        ini::ParseBool(*s, show);
+    return show;
+}
+
+void SaveShowViewCube(bool show) {
+    const fs::path file = SettingsIniPath();
+    IniMap ini;
+    ini.Load(file);
+    ini.Set("Viewer.ShowViewCube", show ? "1" : "0");
+    ini.Save(file);
+}
+
 void ApplyIoPathOverrides(io::FileContentProvider& provider, ProductId game) {
     const IoPathOverrides o = LoadIoPathOverrides(game);
     // Game first: every setting below belongs to one product's slot, so

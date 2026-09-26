@@ -1,4 +1,5 @@
 #include "ui/uv_overlay.h"
+#include "ui/hotkeys.h"
 
 #include "app/viewer_app.h"
 #include "documents/document_manager.h"
@@ -133,6 +134,7 @@ bool UvOverlay::Run(const std::function<edit::UvRefusal(const edit::ElementScope
         }
         notice_ += text[i];
     }
+    notice_ = hotkeys::Expand(notice_.c_str());
     next_ = said.next;
     return false;
 }
@@ -175,22 +177,22 @@ bool UvOverlay::SelectPathTo(ImVec2 pointer) {
     return true;
 }
 
-const char* UvOverlay::NextLabel() const {
+std::string UvOverlay::NextLabel() const {
     switch (next_.kind) {
     case edit::UvNextKind::Select:
-        return i18n::tr("uv.next.select");
+        return hotkeys::Expand(i18n::tr("uv.next.select"));
     case edit::UvNextKind::Unlock:
-        return i18n::tr("uv.next.unlock");
+        return hotkeys::Expand(i18n::tr("uv.next.unlock"));
     case edit::UvNextKind::Unwrap:
-        return i18n::tr("uv.next.unwrap");
+        return hotkeys::Expand(i18n::tr("uv.next.unwrap"));
     case edit::UvNextKind::CutRing:
-        return i18n::tr("uv.next.cut_ring");
+        return hotkeys::Expand(i18n::tr("uv.next.cut_ring"));
     case edit::UvNextKind::Pack:
-        return i18n::tr("uv.next.pack");
+        return hotkeys::Expand(i18n::tr("uv.next.pack"));
     case edit::UvNextKind::None:
         break;
     }
-    return "";
+    return {};
 }
 
 void UvOverlay::RunNext() {
@@ -231,7 +233,7 @@ void UvOverlay::DrawNoticeRow() {
     ImGui::TextColored(ImVec4(0.95f, 0.6f, 0.35f, 1.0f), "%s", notice_.c_str());
     ImGui::PopTextWrapPos();
     if (next_.Has()) {
-        if (ImGui::SmallButton(NextLabel()))
+        if (ImGui::SmallButton(NextLabel().c_str()))
             RunNext();
     }
 }
@@ -330,7 +332,7 @@ void UvOverlay::LiveWrite(edit::EditSession& session, const edit::UvTransformGes
 
 void UvOverlay::Interact(edit::EditSession& session, const edit::ElementScope& scope, bool blocked) {
     const ImGuiIO& io = ImGui::GetIO();
-    if (!notice_.empty() && !io.WantCaptureKeyboard && ImGui::IsKeyPressed(ImGuiKey_Escape, false))
+    if (!notice_.empty() && !io.WantCaptureKeyboard && hotkeys::Pressed(hotkeys::Hotkey::Cancel))
         ClearNotice();
     // Alt is the camera's; a panel or the UV window over the pointer has it.
     const bool free = !blocked && !io.WantCaptureMouse && !io.KeyAlt;
@@ -465,7 +467,7 @@ void UvOverlay::HoverAt(edit::EditSession& session, const edit::ElementScope& sc
 
 bool UvOverlay::PathAt(edit::EditSession& session, const edit::ElementScope& scope, ImVec2 pointer) {
     const ImGuiIO& io = ImGui::GetIO();
-    const bool held = !io.WantCaptureKeyboard && !io.KeyCtrl && ImGui::IsKeyDown(ImGuiKey_J);
+    const bool held = !io.WantCaptureKeyboard && hotkeys::Down(hotkeys::Hotkey::UvPath);
     if (!held && pathMesh_ == ~0u)
         return false;
     edit::UvSelections& picks = session.UvPicksToChange();
@@ -733,7 +735,7 @@ void UvOverlay::StatusRow(edit::EditSession& session, f32 wrap) {
     if (options.tool == edit::UvTool::CutBrush) {
         kind = i18n::tr("uv.tool.cut_brush");
         hint = i18n::tr("uv.status.hint.cut");
-    } else if (pathMesh_ != ~0u || (ImGui::IsKeyDown(ImGuiKey_J) && !ImGui::GetIO().WantCaptureKeyboard)) {
+    } else if (pathMesh_ != ~0u || (hotkeys::Down(hotkeys::Hotkey::UvPath) && !ImGui::GetIO().WantCaptureKeyboard)) {
         kind = i18n::tr("uv.level.edge");
         hint = i18n::tr("uv.status.hint.path");
     } else if (options.autoLevel) {
@@ -751,12 +753,12 @@ void UvOverlay::StatusRow(edit::EditSession& session, f32 wrap) {
         ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + wrap);
     ImGui::TextUnformatted(kind);
     ImGui::SameLine();
-    ImGui::TextDisabled("%s", hint);
+    ImGui::TextDisabled("%s", hotkeys::Expand(hint).c_str());
     if (!notice_.empty()) {
         ImGui::TextColored(ImVec4(0.95f, 0.6f, 0.35f, 1.0f), "%s", notice_.c_str());
         if (next_.Has()) {
             ImGui::SameLine();
-            if (ImGui::SmallButton(NextLabel()))
+            if (ImGui::SmallButton(NextLabel().c_str()))
                 RunNext();
         }
     }

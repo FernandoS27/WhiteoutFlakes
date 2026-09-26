@@ -9,6 +9,7 @@
 // lets go (§6.2).
 
 #include "ui/material_panel.h"
+#include "ui/hotkeys.h"
 
 #include "app/storage_explorer_host.h"
 #include "app/viewer_app.h"
@@ -1074,7 +1075,7 @@ const char* MaterialPanel::DiskPickRefusalKey() const {
 void MaterialPanel::NewTextureFromStorage() {
     pickPurpose_ = PickPurpose::NewTexture;
     pickTexture_ = edit::wem::kInvalidIndex;
-    notice_ = T("tex.pick.storage");
+    notice_ = hotkeys::Expand(T("tex.pick.storage"));
     const edit::EditSession* session = Session();
     if (!session)
         return;

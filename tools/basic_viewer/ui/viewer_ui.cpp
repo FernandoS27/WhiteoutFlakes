@@ -31,6 +31,7 @@
 #include "settings_ini.h"
 #include "ui/curve_tree.h"
 #include "ui/curve_window.h"
+#include "ui/hotkeys.h"
 #include "ui/tab_bar.h"
 #include "ui/ui_layout.h"
 #include "ui/ui_metrics.h"
@@ -54,6 +55,8 @@
 namespace whiteout::flakes {
 
 namespace wem = ::whiteout::models::wem;
+using hotkeys::Hotkey;
+using hotkeys::Pressed;
 
 namespace {
 
@@ -109,7 +112,8 @@ ViewerUI::ViewerUI(ViewerApp& app)
       animationManager_(ctx_),
       keyProperties_(ctx_),
       curveEditor_(ctx_, keyProperties_),
-      menuBar_(ctx_, openDialog_, exportDialogs_, exportWindow_, settings_, animationManager_, curveEditor_),
+      menuBar_(ctx_, openDialog_, exportDialogs_, exportWindow_, settings_, animationManager_, curveEditor_,
+               hotkeys_),
       meshOverlay_(ctx_),
       elementOverlay_(ctx_),
       uvOverlay_(ctx_, elementOverlay_), uvWindow_(ctx_, uvOverlay_), uvPanel_(ctx_, uvOverlay_, materialPanel_),
@@ -163,6 +167,7 @@ void ViewerUI::BuildFrame() {
     if (viewportMenu_.ShowViewCube() && !app.Playback().ActiveCameraPreset())
         BuildViewCube();
     settings_.Build();
+    hotkeys_.Build();
     animationWindow_.Build();
     animationManager_.Build();
     // The curve windows float over the view as Key Properties does, which a
@@ -236,11 +241,33 @@ void ViewerUI::BuildFrame() {
     // rest of the UI cannot usefully be clicked during.
     tools::DrawProgressModal(app.Tasks());
 
+    KeepEditState();
     if (ctx_.settingsDirty) {
         SaveSettingsIni(app.Service(), app.Playback().LoopNonLooping(), app.Loader().ForceHd(),
                         i18n::languageCode(i18n::Localizer::instance().current()));
         ctx_.settingsDirty = false;
     }
+}
+
+void ViewerUI::KeepEditState() {
+    ViewerApp& app = ctx_.app;
+    const ImGuiIO& io = ImGui::GetIO();
+    const bool held = ImGui::IsAnyMouseDown() || ImGui::IsAnyItemActive();
+    app.Edit().KeepDefaults(!held);
+    edit::EditSession* session = app.Edit().Session();
+    if (!session)
+        return;
+    bool acted = false;
+    for (i32 b = 0; b < ImGuiMouseButton_COUNT; ++b)
+        acted |= io.MouseReleased[b];
+    for (i32 key = ImGuiKey_NamedKey_BEGIN; key < ImGuiKey_NamedKey_END && !acted; ++key)
+        acted = ImGui::IsKeyPressed(static_cast<ImGuiKey>(key));
+    const Workspace workspace = app.Edit().ActiveWorkspace();
+    if (workspace != keptWorkspace_ || session->Serial() != keptSession_)
+        acted = false;
+    keptWorkspace_ = workspace;
+    keptSession_ = session->Serial();
+    session->RecordSelection(acted, held);
 }
 
 // The keyboard half of the commands that have a button: undo and redo, the two
@@ -250,8 +277,7 @@ void ViewerUI::HoldIsolateFocus(edit::EditSession& session, const DocumentState&
     const bool here = state.mode == ViewerMode::Edit &&
                       (state.workspace == Workspace::Nodes ||
                        state.workspace == Workspace::Animations);
-    const bool down = here && !io.WantTextInput && !io.KeyCtrl && !io.KeyShift && !io.KeyAlt &&
-                      ImGui::IsKeyDown(ImGuiKey_Q);
+    const bool down = here && !io.WantTextInput && hotkeys::Down(Hotkey::IsolateHold);
     if (down && !isolateByKey_ && !session.View().isolateFocus) {
         isolateByKey_ = true;
         edit::SetIsolateFocus(session.View(), true);
@@ -261,77 +287,20 @@ void ViewerUI::HoldIsolateFocus(edit::EditSession& session, const DocumentState&
     }
 }
 
-// The modelling tools' keys (EDIT_MODE_MODELLING_DESIGN.md §5.2): Blender's
-// letters, because that is where a modeller's hands come from, except where this
-// viewer has already spent the letter and except Alt.
+// The modelling tools' keys (EDIT_MODE_MODELLING_DESIGN.md §5.2), whose
+// defaults are Blender's letters except where this viewer has already spent
+// the letter and except Alt, which belongs to the orbit camera (hotkeys.cpp).
 //
-//  - W, E and R are 3ds Max's Move, Rotate and Scale here, where Blender has
-//    G, R and S, so Blender's E for Extrude is Shift+E and its M for Merge
-//    keeps the bare key;
-//  - Alt belongs to the orbit camera -- `HandleShortcuts` returns on it -- so
-//    Blender's Alt+J (Tris to Quads) is Q and its Alt+N (flip) is Shift+N;
-//  - Bridge has no Blender letter of its own (it lives in the Ctrl+E menu), and
-//    takes Shift+B beside Chamfer's Ctrl+B.
-//
-// None of them asks a question: each either opens a preview Esc cancels or
-// writes one journal entry Ctrl+Z takes back. That is what §5.2's older rule --
-// "a key that opens a question is a key pressed by accident" -- guarded, and it
-// still holds. A key at a level that has no such tool does nothing at all,
-// rather than acting at another level (the wheel's rule for a sector that
-// cannot fire, EDIT_MODE_WHEEL_PLAN.md §6).
-bool ViewerUI::HandleMeshToolKeys(edit::EditSession& session, const ImGuiIO& io) {
-    using L = edit::MeshLevel;
+// The table is MeshToolKeys (element_overlay.h), which the tooltips read too.
+bool ViewerUI::HandleMeshToolKeys(edit::EditSession& session) {
     // Preview level draws meshes that are not the document's (§8.3), as the
     // level keys are also guarded.
     if (ctx_.app.Edit().LodPreviewing())
         return false;
-    constexpr auto bit = [](L level) { return static_cast<u8>(1u << static_cast<u8>(level)); };
-    const u8 kMesh = bit(L::Mesh);
-    const u8 kVertex = bit(L::Vertex);
-    const u8 kEdge = bit(L::Edge);
-    const u8 kBorder = bit(L::Border);
-    const u8 kPolygon = bit(L::Polygon);
-    struct ToolKey {
-        ImGuiKey key;
-        bool shift;
-        u8 levels;
-        void (ElementOverlay::*run)();
-    };
-    const ToolKey kKeys[] = {
-        // Blender's letter, unchanged.
-        {ImGuiKey_I, false, kPolygon, &ElementOverlay::Inset},
-        {ImGuiKey_K, false, static_cast<u8>(kVertex | kEdge | kPolygon), &ElementOverlay::ArmCut},
-        {ImGuiKey_J, false, static_cast<u8>(kVertex | kEdge), &ElementOverlay::Connect},
-        {ImGuiKey_M, false, static_cast<u8>(kVertex | kBorder), &ElementOverlay::Weld},
-        // F makes a face out of what is selected, which is Cap on a border loop
-        // and Create Polygon on loose border vertices.
-        {ImGuiKey_F, false, kBorder, &ElementOverlay::Cap},
-        {ImGuiKey_F, false, kVertex, &ElementOverlay::CreatePolygon},
-        // X deletes what the level is, as Blender's does: the ring closed at
-        // the Vertex and Edge levels, the hole left at the Polygon level.
-        // Backspace and Del, 3ds Max's, keep doing the same.
-        {ImGuiKey_X, false, static_cast<u8>(kVertex | kEdge), &ElementOverlay::Remove},
-        {ImGuiKey_X, false, kPolygon, &ElementOverlay::Delete},
-        {ImGuiKey_P, false, kPolygon, &ElementOverlay::DetachToNewMesh},
-        // Blender's letter under Shift, because the bare key is a gizmo's.
-        {ImGuiKey_E, true, static_cast<u8>(kEdge | kPolygon | kBorder), &ElementOverlay::Extrude},
-        // At the Mesh level the same key duplicates the selected MESHES (§7.5):
-        // one letter, one command, whatever the level is about.
-        {ImGuiKey_D, true, static_cast<u8>(kMesh | kPolygon), &ElementOverlay::Duplicate},
-        {ImGuiKey_M, true, static_cast<u8>(kVertex | kBorder), &ElementOverlay::ArmTargetWeld},
-        // Blender's under Alt, which orbits here.
-        {ImGuiKey_N, true, kPolygon, &ElementOverlay::Flip},
-        {ImGuiKey_Q, false, static_cast<u8>(kMesh | kPolygon), &ElementOverlay::ToQuads},
-        // No letter of its own in Blender. Both levels now: the border loops
-        // form and §3.16's two-polygons form are one call (`RunBridge`).
-        {ImGuiKey_B, true, static_cast<u8>(kBorder | kPolygon), &ElementOverlay::Bridge},
-    };
-    const u8 level = bit(session.Level());
-    for (const ToolKey& k : kKeys) {
-        if (k.shift != io.KeyShift || (k.levels & level) == 0)
-            continue;
-        if (ImGui::IsKeyPressed(k.key, false)) {
-            (elementOverlay_.*k.run)();
+    const u32 level = 1u << static_cast<u8>(session.Level());
+    for (const MeshToolKey& k : MeshToolKeys()) {
+        if ((k.levels & level) != 0 && Pressed(k.hotkey)) {
+            elementOverlay_.StartToolById(k.tool);
             return true;
         }
     }
@@ -340,14 +309,24 @@ bool ViewerUI::HandleMeshToolKeys(edit::EditSession& session, const ImGuiIO& io)
 
 void ViewerUI::HandleShortcuts() {
     const ImGuiIO& io = ImGui::GetIO();
-    // New, before the guard below: it is the one command here that needs no
-    // document, and a viewer with nothing open is exactly where it is reached
-    // for. Never while a modal is asking something, as Save is not.
-    if (io.KeyCtrl && !io.KeyShift && !io.WantTextInput &&
-        ImGui::IsKeyPressed(ImGuiKey_N, false) &&
-        !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel)) {
-        ctx_.newModelRequested = true;
-        return;
+    const bool asking = ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel);
+    // New, Open and Save As, before the guard below: they need no edit
+    // session, and a viewer with nothing open is exactly where the first two
+    // are reached for. Never while a modal is asking something, as Save is not.
+    if (!io.WantTextInput && !asking) {
+        if (Pressed(Hotkey::New)) {
+            ctx_.newModelRequested = true;
+            return;
+        }
+        if (Pressed(Hotkey::Open)) {
+            openDialog_.PickAndOpen();
+            return;
+        }
+        if (Pressed(Hotkey::SaveAs)) {
+            if (ctx_.app.Exports().Capabilities().saveAs())
+                exportDialogs_.SaveAs();
+            return;
+        }
     }
     edit::EditSession* session = ctx_.app.Edit().Session();
     if (!session)
@@ -358,192 +337,197 @@ void ViewerUI::HandleShortcuts() {
     // held mode that misses its release is a mode stuck on with nothing
     // holding it (§6).
     HoldIsolateFocus(*session, state, io);
-    // Space held shows the rest beside the pose it is being corrected into
+    // Held shows the rest beside the pose it is being corrected into
     // (R§4.1's hold-to-compare): held, not toggled, for the reason above.
     {
         TPoseState& tpose = ctx_.app.Edit().TPose();
         tpose.comparing = tpose.open && state.mode == ViewerMode::Edit &&
                           state.workspace == Workspace::Nodes && !io.WantTextInput &&
-                          ImGui::IsKeyDown(ImGuiKey_Space);
+                          hotkeys::Down(Hotkey::TPoseCompare);
     }
     // A text field owns every key while it has focus, and a drag in flight is
-    // writing the very tree an undo would rewrite under it.
+    // writing the very tree an undo would rewrite under it. Alt is the orbit
+    // camera's.
     if (io.WantTextInput || ImGui::IsMouseDown(ImGuiMouseButton_Left) || io.KeyAlt)
         return;
-    // Bare Delete, and only where the selection it deletes is on screen: the
-    // nodes in Nodes, the row of the list that is up in Materials — which asks
-    // first when something uses it, as the button does — and the selected keys
-    // in Animations.
+    // Delete, and only where the selection it deletes is on screen: the nodes
+    // in Nodes, the row of the list that is up in Materials — which asks first
+    // when something uses it, as the button does — and the selected keys in
+    // Animations.
     const bool editing = state.mode == ViewerMode::Edit;
-    // A curve window that had the keyboard takes Del, Ctrl+A, F and Esc, and
-    // the timeline's Del is not also run (EDIT_MODE_CURVE_EDITOR_DESIGN.md §10).
+    // A curve window that had the keyboard takes Delete, Select All, Frame and
+    // Cancel, and the timeline's Delete is not also run
+    // (EDIT_MODE_CURVE_EDITOR_DESIGN.md §10).
     CurveWindow* curves =
         editing && state.workspace == Workspace::Animations ? curveEditor_.KeyFocus() : nullptr;
-    if (!io.KeyCtrl && !io.KeyShift && ImGui::IsKeyPressed(ImGuiKey_Delete, false)) {
-        if (editing && state.workspace == Workspace::Nodes)
+    if (editing && Pressed(Hotkey::Delete)) {
+        bool ran = true;
+        if (state.workspace == Workspace::Nodes)
             session->RemoveSelected();
-        else if (editing && state.workspace == Workspace::Materials)
+        else if (state.workspace == Workspace::Materials)
             materialPanel_.RequestDelete();
         else if (curves)
             curves->EraseSelected(*session);
-        else if (editing && state.workspace == Workspace::Animations)
+        else if (state.workspace == Workspace::Animations)
             animationTimeline_.EraseSelectedKeys();
-        else if (editing && state.workspace == Workspace::Profiles)
+        else if (state.workspace == Workspace::Profiles)
             ctx_.app.Edit().RemoveProfile(profilePanel_.Selected(*session));
-        else if (editing && state.workspace == Workspace::Mesh &&
-                 session->Level() == edit::MeshLevel::Polygon)
+        else if (state.workspace == Workspace::Mesh && session->Level() == edit::MeshLevel::Polygon)
             elementOverlay_.Delete(); // the selected polygons, leaving a hole (§3.7)
-        else if (editing && state.workspace == Workspace::Mesh &&
-                 session->Level() == edit::MeshLevel::Mesh)
+        else if (state.workspace == Workspace::Mesh && session->Level() == edit::MeshLevel::Mesh)
             meshPanel_.RequestDelete(); // the selected MESHES, after the question (§7.5)
-        return;
+        else
+            ran = false;
+        if (ran)
+            return;
     }
-    if (curves && !io.KeyShift) {
-        if (io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_A, false)) {
+    if (curves) {
+        if (Pressed(Hotkey::SelectAll)) {
             curves->SelectAll(*session);
             return;
         }
-        if (!io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_F, false)) {
+        if (Pressed(Hotkey::FrameWindow)) {
             curves->Frame(*session);
             return;
         }
-        if (!io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
+        if (Pressed(Hotkey::Cancel)) {
             curves->ClearSelection();
             return;
         }
     }
-    if (!io.KeyCtrl && !io.KeyShift && ImGui::IsKeyPressed(ImGuiKey_F2, false)) {
-        if (editing && state.workspace == Workspace::Materials)
-            materialPanel_.BeginRename();
+    if (editing && state.workspace == Workspace::Materials && Pressed(Hotkey::Rename)) {
+        materialPanel_.BeginRename();
         return;
     }
-    // W, E and R: Max's Move, Rotate and Scale. Nodes takes the first two for
-    // its own tools, and has no Scale (EDIT_MODE_ANIMATIONS_DESIGN.md §2.4).
+    // Move, Rotate and Scale, 3ds Max's W, E and R. Nodes takes the first two
+    // for its own tools, and has no Scale (EDIT_MODE_ANIMATIONS_DESIGN.md §2.4).
     const bool nodes = editing && state.workspace == Workspace::Nodes;
     const bool animations = editing && state.workspace == Workspace::Animations;
-    if ((nodes || animations) && !io.KeyCtrl && !io.KeyShift) {
+    if (nodes || animations) {
         edit::TransformOptions& tools = session->Gizmo();
-        if (ImGui::IsKeyPressed(ImGuiKey_W, false))
+        if (Pressed(Hotkey::Move))
             tools.tool = edit::TransformTool::Move;
-        else if (ImGui::IsKeyPressed(ImGuiKey_E, false))
+        else if (Pressed(Hotkey::Rotate))
             tools.tool = edit::TransformTool::Rotate;
-        else if (animations && ImGui::IsKeyPressed(ImGuiKey_R, false))
+        else if (animations && Pressed(Hotkey::Scale))
             tools.tool = edit::TransformTool::Scale;
-        // T, beside them: Auto IK, a switch on Move and Rotate
-        // (EDIT_MODE_AUTO_IK_DESIGN.md §4), Animations only.
-        else if (animations && ImGui::IsKeyPressed(ImGuiKey_T, false))
+        // Auto IK, a switch on Move and Rotate (EDIT_MODE_AUTO_IK_DESIGN.md §4),
+        // Animations only.
+        else if (animations && Pressed(Hotkey::AutoIk))
             tools.autoIk = !tools.autoIk;
-        // PageUp and PageDown: the chain a node that is not a limb reaches
-        // with, during a drag or between. The mouse wheel is the camera's
-        // zoom and stays so.
+        // The chain a node that is not a limb reaches with, during a drag or
+        // between. The mouse wheel is the camera's zoom and stays so.
         if (animations && tools.autoIk) {
-            if (ImGui::IsKeyPressed(ImGuiKey_PageUp))
+            if (Pressed(Hotkey::ChainLonger, true))
                 tools.chainLength = std::min(tools.chainLength + 1, edit::kChainLengthMax);
-            else if (ImGui::IsKeyPressed(ImGuiKey_PageDown))
+            else if (Pressed(Hotkey::ChainShorter, true))
                 tools.chainLength = std::max(tools.chainLength, edit::kChainLengthMin + 1) - 1;
         }
     }
-    if (animations && !io.KeyCtrl && !io.KeyShift && ImGui::IsKeyPressed(ImGuiKey_K, false))
-        animationTimeline_.SetKey();
     // The timeline's keys (EDIT_MODE_ANIMATIONS_DESIGN.md §2.4), in Animations
-    // only. `/`, `,` and `.` are read as the characters typed, not as keys, so
-    // each works wherever the layout puts it: `/` is Shift+7 on a German
-    // keyboard, and no key there is ImGui's Slash. The OS repeats a held one.
-    if (animations && !io.KeyCtrl) {
-        if (ImGui::IsKeyPressed(ImGuiKey_Home, false))
+    // only. The transport's defaults are characters, so each works wherever
+    // the layout puts it, and the OS repeats a held one.
+    if (animations) {
+        if (Pressed(Hotkey::SetKey))
+            animationTimeline_.SetKey();
+        if (Pressed(Hotkey::GoToStart))
             animationTimeline_.GoToStart();
-        else if (ImGui::IsKeyPressed(ImGuiKey_End, false))
+        else if (Pressed(Hotkey::GoToEnd))
             animationTimeline_.GoToEnd();
-        for (const ImWchar typed : io.InputQueueCharacters) {
-            if (typed == '/')
-                animationTimeline_.TogglePlay();
-            else if (typed == ',')
-                animationTimeline_.Step(-1);
-            else if (typed == '.')
-                animationTimeline_.Step(1);
-            else if (typed == '<')
-                animationTimeline_.SeekAdjacentKey(-1);
-            else if (typed == '>')
-                animationTimeline_.SeekAdjacentKey(1);
-        }
+        if (Pressed(Hotkey::PlayPause))
+            animationTimeline_.TogglePlay();
+        if (Pressed(Hotkey::StepBack, true))
+            animationTimeline_.Step(-1);
+        if (Pressed(Hotkey::StepForward, true))
+            animationTimeline_.Step(1);
+        if (Pressed(Hotkey::PreviousKey, true))
+            animationTimeline_.SeekAdjacentKey(-1);
+        if (Pressed(Hotkey::NextKey, true))
+            animationTimeline_.SeekAdjacentKey(1);
     }
-    // The same three letters in Nodes and Animations, over the node selection
-    // and the view's own hidden set (EDIT_MODE_WHEEL_PLAN.md §7). Freeze gets
-    // none: there is no letter left that is not a tool or a frame somewhere in
-    // this viewer, and a wheel sector is the thing it is for.
+    // The view keys in Nodes and Animations, over the node selection and the
+    // view's own hidden set (EDIT_MODE_WHEEL_PLAN.md §7). Freeze gets none: a
+    // wheel sector is the thing it is for.
     wem::NodeTree* nodeTree = (nodes || animations) ? session->Nodes() : nullptr;
-    if (nodeTree && !io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_H, false)) {
-        if (io.KeyShift)
-            edit::IsolateSelected(*nodeTree, session->View(), session->Selection());
-        else
+    if (nodeTree) {
+        if (Pressed(Hotkey::Hide)) {
             edit::HideSelected(session->View(), session->Selection());
-        return;
-    }
-    if (nodeTree && !io.KeyCtrl && !io.KeyShift && ImGui::IsKeyPressed(ImGuiKey_Z, false)) {
-        nodeOverlay_.FrameSelection();
-        return;
-    }
-    // Occlude, Ghost, X-Ray, round again — in the order of how much rig is on
-    // screen, so the key reads as a dial and not a shuffle (§6). `Q`, the
-    // other half of this pair, is held rather than pressed and is handled
-    // above.
-    if (nodeTree && !io.KeyCtrl && !io.KeyShift && ImGui::IsKeyPressed(ImGuiKey_X, false)) {
-        edit::CycleDepth(session->View());
-        return;
+            return;
+        }
+        if (Pressed(Hotkey::Isolate)) {
+            edit::IsolateSelected(*nodeTree, session->View(), session->Selection());
+            return;
+        }
+        if (Pressed(Hotkey::ShowAll)) {
+            edit::UnhideAll(session->View());
+            return;
+        }
+        if (Pressed(Hotkey::Frame)) {
+            nodeOverlay_.FrameSelection();
+            return;
+        }
+        // Occlude, Ghost, X-Ray, round again — in the order of how much rig is
+        // on screen, so the key reads as a dial and not a shuffle (§6). Isolate
+        // Hold, the other half of this pair, is held and is handled above.
+        if (Pressed(Hotkey::CycleDepth)) {
+            edit::CycleDepth(session->View());
+            return;
+        }
     }
     // Pick-walk (§10.1): up the parent, down the first child, left and right the
     // siblings, and Ctrl adds the hop instead of replacing. REPEATING, unlike
-    // every other key here — a held arrow runs down a limb, which is what the
+    // most keys here — a held arrow runs down a limb, which is what the
     // binding is for, and the alternative is orbiting until the next marker is
     // clear of the mesh.
     //
-    // The four are CLAIMED every frame rather than only when one is pressed:
-    // ImGui's keyboard nav reads them with `ImGuiKeyOwner_NoOwner`, and an
-    // owner set during a frame is not seen until the next one, so claiming
+    // The keys are CLAIMED every frame rather than only when one is pressed:
+    // ImGui's keyboard nav reads the arrows with `ImGuiKeyOwner_NoOwner`, and
+    // an owner set during a frame is not seen until the next one, so claiming
     // them lazily would let the first press also move the focus rectangle. A
     // popup keeps them — arrows walk a menu, and the menu is what is on top.
-    if (nodeTree && !io.KeyShift &&
-        !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel)) {
+    if (nodeTree && !asking) {
         static const ImGuiID kWalkOwner = ImHashStr("##nodePickWalk");
-        constexpr std::pair<ImGuiKey, edit::WalkDirection> kWalks[] = {
-            {ImGuiKey_UpArrow, edit::WalkDirection::Parent},
-            {ImGuiKey_DownArrow, edit::WalkDirection::Child},
-            {ImGuiKey_LeftArrow, edit::WalkDirection::PreviousSibling},
-            {ImGuiKey_RightArrow, edit::WalkDirection::NextSibling},
+        constexpr std::pair<Hotkey, edit::WalkDirection> kWalks[] = {
+            {Hotkey::WalkParent, edit::WalkDirection::Parent},
+            {Hotkey::WalkChild, edit::WalkDirection::Child},
+            {Hotkey::WalkPrevious, edit::WalkDirection::PreviousSibling},
+            {Hotkey::WalkNext, edit::WalkDirection::NextSibling},
         };
-        for (const auto& [key, direction] : kWalks)
-            ImGui::SetKeyOwner(key, kWalkOwner);
-        for (const auto& [key, direction] : kWalks)
-            if (ImGui::IsKeyPressed(key, true)) {
+        for (const auto& [hotkey, direction] : kWalks)
+            hotkeys::ClaimKeys(hotkey, kWalkOwner);
+        for (const auto& [hotkey, direction] : kWalks)
+            if (Pressed(hotkey, true)) {
                 edit::PickWalk(*nodeTree, session->View(), direction, io.KeyCtrl,
                                session->Selection());
                 return;
             }
     }
-    // The Mesh workspace's view keys (EDIT_MODE_MESH_DESIGN.md §2.4): H hides
-    // the selection, Shift+H everything else, Ctrl+H shows every mesh again —
-    // Blender's letters, since Alt, Blender's modifier for showing again, is
-    // the guard's above — and Z frames the selection, 3ds Max's Zoom Extents
-    // Selected. They edit the view's hidden set and the camera, not the model.
+    // The Mesh workspace (EDIT_MODE_MESH_DESIGN.md §2.4,
+    // EDIT_MODE_MODELLING_DESIGN.md §5.2): the gizmo, a tool's preview and
+    // click modes, the tools' own keys, then the view and the levels.
     const bool meshes = editing && state.workspace == Workspace::Mesh;
-    // At a level (EDIT_MODE_MODELLING_DESIGN.md §5.2, §5.4): W, E and R pick
-    // the gizmo, Enter applies a tool's preview, and Esc ends a click mode or
-    // cancels a drag or a preview.
-    if (meshes && session->Level() != edit::MeshLevel::Mesh && !io.KeyCtrl && !io.KeyShift) {
+    const bool atLevel = meshes && session->Level() != edit::MeshLevel::Mesh;
+    // Move, Rotate and Scale pick the gizmo, which moves whole meshes at the
+    // Mesh level (UX §7.5).
+    if (meshes) {
         edit::TransformOptions& gizmo = session->Gizmo();
-        if (ImGui::IsKeyPressed(ImGuiKey_W, false)) {
+        if (Pressed(Hotkey::Move)) {
             gizmo.tool = edit::TransformTool::Move;
             return;
         }
-        if (ImGui::IsKeyPressed(ImGuiKey_E, false)) {
+        if (Pressed(Hotkey::Rotate)) {
             gizmo.tool = edit::TransformTool::Rotate;
             return;
         }
-        if (ImGui::IsKeyPressed(ImGuiKey_R, false)) {
+        if (Pressed(Hotkey::Scale)) {
             gizmo.tool = edit::TransformTool::Scale;
             return;
         }
-        if (ImGui::IsKeyPressed(ImGuiKey_Enter, false) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false)) {
+    }
+    // At a level, Apply takes a tool's preview and Cancel ends a click mode or
+    // cancels a drag or a preview.
+    if (atLevel) {
+        if (Pressed(Hotkey::Apply)) {
             // A preview, else an armed tool: Slice's plane, placed by the gizmo.
             if (session->HasLive()) {
                 elementOverlay_.ApplyGesture();
@@ -554,437 +538,421 @@ void ViewerUI::HandleShortcuts() {
                 return;
             }
         }
-        if (ImGui::IsKeyPressed(ImGuiKey_Escape, false) && elementOverlay_.Escape())
+        if (Pressed(Hotkey::Cancel) && elementOverlay_.Escape())
             return;
-        // Backspace is Remove, 3ds Max's key for it, at the two levels that
-        // have one (§3.7); Clean vertices is the panel's.
-        if (ImGui::IsKeyPressed(ImGuiKey_Backspace, false) &&
-            (session->Level() == edit::MeshLevel::Vertex || session->Level() == edit::MeshLevel::Edge)) {
-            elementOverlay_.Remove();
-            return;
-        }
     }
-    // The tools' own letters, at every level including Mesh (Q is To Quads
-    // there). After the gizmo and the preview keys above, which are the ones a
-    // hand reaches for mid-tool.
-    if (meshes && !io.KeyCtrl && HandleMeshToolKeys(*session, io))
+    // The tools' own keys, at every level including Mesh (To Quads there).
+    // After the gizmo and the preview keys above, which are the ones a hand
+    // reaches for mid-tool.
+    if (meshes && HandleMeshToolKeys(*session))
         return;
-    // Ctrl+Enter applies a preview and starts the same tool again on its
+    // Apply and Repeat takes a preview and starts the same tool again on its
     // output: 3ds Max's caddy "+" (§5.2).
-    if (meshes && session->HasLive() && io.KeyCtrl && !io.KeyShift &&
-        (ImGui::IsKeyPressed(ImGuiKey_Enter, false) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false))) {
+    if (meshes && session->HasLive() && Pressed(Hotkey::ApplyRepeat)) {
         elementOverlay_.ApplyAndRepeat();
         return;
     }
-    // The Mesh level's own pointer keys (UX §7.5, §7.6): W, E and R pick the
-    // gizmo, which moves whole meshes up here, and Esc puts down a shape being
-    // stepped out or cancels a move. Before the Topology block below, because
-    // what is in the hand is what the key is nearest to.
-    if (meshes && session->Level() == edit::MeshLevel::Mesh && !io.KeyCtrl && !io.KeyShift) {
-        edit::TransformOptions& gizmo = session->Gizmo();
-        if (ImGui::IsKeyPressed(ImGuiKey_W, false)) {
-            gizmo.tool = edit::TransformTool::Move;
+    if (meshes && !atLevel) {
+        // Cancel puts down a shape being stepped out or cancels a move (UX
+        // §7.6), because what is in the hand is what the key is nearest to.
+        if (elementOverlay_.Grabbed() && Pressed(Hotkey::Cancel) && elementOverlay_.Escape())
             return;
-        }
-        if (ImGui::IsKeyPressed(ImGuiKey_E, false)) {
-            gizmo.tool = edit::TransformTool::Rotate;
-            return;
-        }
-        if (ImGui::IsKeyPressed(ImGuiKey_R, false)) {
-            gizmo.tool = edit::TransformTool::Scale;
-            return;
-        }
-        if (elementOverlay_.Grabbed() && ImGui::IsKeyPressed(ImGuiKey_Escape, false) &&
-            elementOverlay_.Escape())
-            return;
-    }
-    // The Mesh level's Topology section opens a preview too (§5.5): Enter and
-    // Esc are its Apply and Cancel there as well.
-    if (meshes && session->Level() == edit::MeshLevel::Mesh && session->HasLive() && !io.KeyCtrl && !io.KeyShift) {
-        if (ImGui::IsKeyPressed(ImGuiKey_Enter, false) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false)) {
-            elementOverlay_.ApplyGesture();
-            return;
-        }
-        if (ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
-            elementOverlay_.CancelGesture();
-            return;
+        // The Topology section opens a preview too (§5.5): Apply and Cancel
+        // are its buttons there as well.
+        if (session->HasLive()) {
+            if (Pressed(Hotkey::Apply)) {
+                elementOverlay_.ApplyGesture();
+                return;
+            }
+            if (Pressed(Hotkey::Cancel)) {
+                elementOverlay_.CancelGesture();
+                return;
+            }
         }
     }
-    if (meshes && !io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_H, false)) {
-        if (io.KeyShift)
-            meshOverlay_.IsolateSelected();
-        else
+    // The view keys edit the view's hidden set and the camera, not the model.
+    if (meshes) {
+        if (Pressed(Hotkey::Hide)) {
             meshOverlay_.HideSelected();
-        return;
-    }
-    if (meshes && !io.KeyCtrl && !io.KeyShift && ImGui::IsKeyPressed(ImGuiKey_Z, false)) {
-        // At a level, the selected elements; else, or with none, the meshes
-        // (EDIT_MODE_MODELLING_DESIGN.md §5.2).
-        if (!elementOverlay_.FrameSelection())
-            meshOverlay_.FrameSelection();
-        return;
-    }
-    // The levels (EDIT_MODE_MODELLING_DESIGN.md §4.1): 1-4 are Vertex, Edge,
-    // Border and Polygon, 3ds Max's sub-object keys, and the active level's
-    // number again, or 5, goes back to Mesh. Skin's 1-4 are its pick modes;
-    // each workspace's tooltips say which.
-    // Not while Preview level draws meshes that are not the document's (§8.3).
-    if (meshes && !io.KeyCtrl && !io.KeyShift && !ctx_.app.Edit().LodPreviewing()) {
-        constexpr std::pair<ImGuiKey, edit::MeshLevel> kLevelKeys[] = {
-            {ImGuiKey_1, edit::MeshLevel::Vertex},
-            {ImGuiKey_2, edit::MeshLevel::Edge},
-            {ImGuiKey_3, edit::MeshLevel::Border},
-            {ImGuiKey_4, edit::MeshLevel::Polygon},
-        };
-        for (const auto& [key, level] : kLevelKeys) {
-            if (ImGui::IsKeyPressed(key, false)) {
-                session->SetLevel(session->Level() == level ? edit::MeshLevel::Mesh : level);
-                return;
-            }
-        }
-        if (ImGui::IsKeyPressed(ImGuiKey_5, false)) {
-            session->SetLevel(edit::MeshLevel::Mesh);
             return;
         }
-    }
-    // The UV workspace's keys (EDIT_MODE_UV_REDESIGN.md §14.7), each named in
-    // its button's tooltip: 1-4 hold a level and the active one's number again,
-    // or 5, is Auto (the Mesh levels' rule); Q and K the tools, W E R the
-    // window's gizmo, then the commands. J is the overlay's, held. H and its
-    // kin stay the meshes' everywhere.
-    if (editing && state.workspace == Workspace::Uv && uvOverlay_.Active()) {
-        edit::UvViewOptions& uvView = session->UvView();
-        const auto run = [this](auto command) { uvOverlay_.Run(command); };
-        if (!io.KeyCtrl && !io.KeyShift) {
-            constexpr std::pair<ImGuiKey, edit::UvLevel> kLevels[] = {
-                {ImGuiKey_1, edit::UvLevel::Vertex},
-                {ImGuiKey_2, edit::UvLevel::Edge},
-                {ImGuiKey_3, edit::UvLevel::Face},
-                {ImGuiKey_4, edit::UvLevel::Island},
-            };
-            for (const auto& [key, level] : kLevels) {
-                if (ImGui::IsKeyPressed(key, false)) {
-                    const bool again = !uvView.autoLevel && uvView.level == level;
-                    uvView.autoLevel = again;
-                    if (!again)
-                        uvView.level = level;
-                    return;
-                }
-            }
-            if (ImGui::IsKeyPressed(ImGuiKey_5, false)) {
-                uvView.autoLevel = true;
-                return;
-            }
-            if (ImGui::IsKeyPressed(ImGuiKey_Q, false)) {
-                uvView.tool = edit::UvTool::Select;
-                if (uvWindow_.Hovered())
-                    uvWindow_.SetGizmo(UvWindow::Gizmo::None);
-                return;
-            }
-            if (ImGui::IsKeyPressed(ImGuiKey_K, false)) {
-                uvView.tool = edit::UvTool::CutBrush;
-                return;
-            }
-            if (uvWindow_.Hovered()) {
-                // The strip's handles, which are the Select tool's.
-                static constexpr std::pair<ImGuiKey, UvWindow::Gizmo> kGizmos[] = {
-                    {ImGuiKey_W, UvWindow::Gizmo::Move},
-                    {ImGuiKey_E, UvWindow::Gizmo::Rotate},
-                    {ImGuiKey_R, UvWindow::Gizmo::Scale},
-                };
-                for (const auto& [key, gizmo] : kGizmos)
-                    if (ImGui::IsKeyPressed(key, false)) {
-                        uvView.tool = edit::UvTool::Select;
-                        uvWindow_.SetGizmo(gizmo);
-                    }
-                if (ImGui::IsKeyPressed(ImGuiKey_F, false))
-                    uvWindow_.Frame();
-            }
-            if (ImGui::IsKeyPressed(ImGuiKey_C, false)) {
-                run([](const edit::ElementScope& s) { return edit::MarkSelection(s, true); });
-                return;
-            }
-            if (ImGui::IsKeyPressed(ImGuiKey_U, false)) {
-                run([](const edit::ElementScope& s) { return edit::Unwrap(s); });
-                return;
-            }
-            if (ImGui::IsKeyPressed(ImGuiKey_P, false)) {
-                run([](const edit::ElementScope& s) { return edit::Pin(s); });
-                return;
-            }
-            if (ImGui::IsKeyPressed(ImGuiKey_L, false)) {
-                run([](const edit::ElementScope& s) { return edit::UvSelect(s, edit::ElementCommand::Linked); });
-                return;
-            }
-            if (ImGui::IsKeyPressed(ImGuiKey_Z, false)) {
-                elementOverlay_.FrameSelection();
-                return;
-            }
-        }
-        if (!io.KeyCtrl && io.KeyShift) {
-            if (ImGui::IsKeyPressed(ImGuiKey_C, false)) {
-                run([](const edit::ElementScope& s) { return edit::MarkSelection(s, false); });
-                return;
-            }
-            if (ImGui::IsKeyPressed(ImGuiKey_U, false)) {
-                const u32 passes = uvView.relaxPasses;
-                run([passes](const edit::ElementScope& s) { return edit::RelaxCmd(s, passes); });
-                return;
-            }
-            if (ImGui::IsKeyPressed(ImGuiKey_P, false)) {
-                const wem::geom::uv::PackOptions pack = edit::PackOptionsOf(uvView);
-                run([pack](const edit::ElementScope& s) { return edit::PackCmd(s, pack); });
-                return;
-            }
-            if (ImGui::IsKeyPressed(ImGuiKey_S, false)) {
-                run([](const edit::ElementScope& s) { return edit::StackMirroredCmd(s); });
-                return;
-            }
-        }
-        if (io.KeyCtrl && !io.KeyShift) {
-            if (ImGui::IsKeyPressed(ImGuiKey_L, false)) {
-                run([](const edit::ElementScope& s) { return edit::LockCmd(s); });
-                return;
-            }
-            constexpr std::pair<ImGuiKey, edit::ElementCommand> kSelect[] = {
-                {ImGuiKey_A, edit::ElementCommand::All},
-                {ImGuiKey_D, edit::ElementCommand::None},
-                {ImGuiKey_I, edit::ElementCommand::Invert},
-                {ImGuiKey_PageUp, edit::ElementCommand::Grow},
-                {ImGuiKey_PageDown, edit::ElementCommand::Shrink},
-            };
-            for (const auto& [key, command] : kSelect) {
-                if (ImGui::IsKeyPressed(key, false)) {
-                    const edit::ElementCommand c = command;
-                    run([c](const edit::ElementScope& s) { return edit::UvSelect(s, c); });
-                    return;
-                }
-            }
-        }
-    }
-    // The Skin workspace's share of the same letters, over its own selection
-    // and the same hidden set (EDIT_MODE_SKIN_DESIGN.md §2.4), plus I, the
-    // eyedropper — Alt is the camera's, so the key is I, not it.
-    const bool skinning = editing && state.workspace == Workspace::Skin;
-    if (skinning && !io.KeyCtrl && io.KeyShift) {
-        // Shift+F: drag the brush's strength (UX §10).
-        if (ImGui::IsKeyPressed(ImGuiKey_F, false)) {
-            skinOverlay_.BeginRadial(/*strength=*/true);
+        if (Pressed(Hotkey::Isolate)) {
+            meshOverlay_.IsolateSelected();
             return;
         }
-        edit::BrushState& brush = session->SkinTools().brush;
-        if (ImGui::IsKeyPressed(ImGuiKey_LeftBracket, true)) {
-            brush.strength = std::clamp(brush.strength - 0.05f, 0.0f, 1.0f);
+        if (Pressed(Hotkey::ShowAll)) {
+            meshOverlay_.ShowAll();
             return;
         }
-        if (ImGui::IsKeyPressed(ImGuiKey_RightBracket, true)) {
-            brush.strength = std::clamp(brush.strength + 0.05f, 0.0f, 1.0f);
+        if (Pressed(Hotkey::Frame)) {
+            // At a level, the selected elements; else, or with none, the meshes
+            // (EDIT_MODE_MODELLING_DESIGN.md §5.2).
+            if (!elementOverlay_.FrameSelection())
+                meshOverlay_.FrameSelection();
             return;
         }
-    }
-    if (skinning && !io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_H, false)) {
-        if (io.KeyShift)
-            skinOverlay_.IsolateSelected();
-        else
-            skinOverlay_.HideSelected();
-        return;
-    }
-    // The arrows walk the primary bone through the Bones — up the parent, down
-    // the first child, across the siblings — so a chain is worked joint by
-    // joint with two keys a joint (EDIT_MODE_SKIN_UX_DESIGN.md §6.2). Claimed
-    // every frame, as Nodes' pick-walk claims them, so ImGui's navigation does
-    // not move first; a popup keeps them.
-    if (skinning && !io.KeyCtrl && !io.KeyShift &&
-        !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel)) {
-        static const ImGuiID kBoneWalkOwner = ImHashStr("##skinBoneWalk");
-        constexpr std::pair<ImGuiKey, edit::BoneStep> kSteps[] = {
-            {ImGuiKey_UpArrow, edit::BoneStep::Parent},
-            {ImGuiKey_DownArrow, edit::BoneStep::Child},
-            {ImGuiKey_LeftArrow, edit::BoneStep::Previous},
-            {ImGuiKey_RightArrow, edit::BoneStep::Next},
-        };
-        for (const auto& [key, step] : kSteps)
-            ImGui::SetKeyOwner(key, kBoneWalkOwner);
-        for (const auto& [key, step] : kSteps) {
-            if (ImGui::IsKeyPressed(key, true)) {
-                const wem::NodeTree& tree = session->Document().models[session->ModelIndex()].nodes;
-                session->SetPrimaryBone(edit::WalkBone(tree, session->PrimaryBone(), step));
-                return;
-            }
-        }
-        // X: back to the bone before this one — the joint painter's key.
-        if (ImGui::IsKeyPressed(ImGuiKey_X, false)) {
-            if (!session->RecentBones().empty())
-                session->SetPrimaryBone(session->RecentBones().front());
-            return;
-        }
-    }
-    if (skinning && !io.KeyCtrl && !io.KeyShift) {
-        // Esc drops whatever is in flight: here, the click New Part is waiting
-        // for (§2.4, §9.2).
-        if (ImGui::IsKeyPressed(ImGuiKey_Escape, false) && skinOverlay_.NewPartArmed()) {
-            skinOverlay_.CancelNewPart();
-            return;
-        }
-        if (ImGui::IsKeyPressed(ImGuiKey_Z, false)) {
-            skinOverlay_.FrameSelection();
-            return;
-        }
-        if (ImGui::IsKeyPressed(ImGuiKey_I, false)) {
-            skinOverlay_.Eyedropper();
-            return;
-        }
-        // F: drag the brush's radius, Blender's radial control (UX §10).
-        if (ImGui::IsKeyPressed(ImGuiKey_F, false) && !skinOverlay_.RadialActive()) {
-            skinOverlay_.BeginRadial(/*strength=*/false);
-            return;
-        }
-        // The tools (§2.4): Q select, B brush, V envelopes, T pose.
-        edit::SkinToolState& tools = session->SkinTools();
-        if (ImGui::IsKeyPressed(ImGuiKey_Q, false)) {
-            tools.tool = edit::SkinTool::Select;
-            return;
-        }
-        if (ImGui::IsKeyPressed(ImGuiKey_B, false)) {
-            tools.tool = edit::SkinTool::Paint;
-            return;
-        }
-        if (ImGui::IsKeyPressed(ImGuiKey_V, false)) {
-            tools.tool = edit::SkinTool::Envelopes;
-            return;
-        }
-        if (ImGui::IsKeyPressed(ImGuiKey_T, false)) {
-            tools.tool = edit::SkinTool::Pose;
-            return;
-        }
-        // 1 to 4: what a click picks, 3ds Max's sub-object keys (UX §5.3).
-        constexpr ImGuiKey kPickKeys[4] = {ImGuiKey_1, ImGuiKey_2, ImGuiKey_3, ImGuiKey_4};
-        for (u8 mode = 0; mode < 4; ++mode) {
-            if (ImGui::IsKeyPressed(kPickKeys[mode], false)) {
-                session->SkinView().mode = mode;
-                return;
-            }
-        }
-        // The brush's radius and strength (§2.4): [ and ] by 15 %, and with
-        // Shift the strength by 0.05, in the panel's own ranges.
-        edit::BrushState& brush = tools.brush;
-        if (ImGui::IsKeyPressed(ImGuiKey_LeftBracket, true)) {
-            brush.radiusPixels = std::clamp(brush.radiusPixels / 1.15f, 2.0f, 400.0f);
-            return;
-        }
-        if (ImGui::IsKeyPressed(ImGuiKey_RightBracket, true)) {
-            brush.radiusPixels = std::clamp(brush.radiusPixels * 1.15f, 2.0f, 400.0f);
-            return;
-        }
-        // Enter applies the envelope preview (§8.2), where Esc cancels it --
-        // and only with no widget holding the key (C26).
-        if (tools.tool == edit::SkinTool::Envelopes && skinOverlay_.EnvelopePreviewing() &&
-            !ImGui::IsAnyItemActive() && !io.WantCaptureMouse &&
-            (ImGui::IsKeyPressed(ImGuiKey_Enter, false) ||
-             ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false))) {
-            skinOverlay_.ApplyEnvelopeWeights();
-            return;
-        }
-        // W and E are the Pose gizmo's, as in Nodes, and only while it is up:
-        // everywhere else in this workspace they are free (§2.4).
-        if (tools.tool == edit::SkinTool::Pose) {
-            if (ImGui::IsKeyPressed(ImGuiKey_W, false)) {
-                tools.move = true;
-                return;
-            }
-            if (ImGui::IsKeyPressed(ImGuiKey_E, false)) {
-                tools.move = false;
-                return;
-            }
-        }
-    }
-    if (!io.KeyCtrl)
-        return;
-    // Save, in every workspace; never while a modal is asking something.
-    if (!io.KeyShift && ImGui::IsKeyPressed(ImGuiKey_S, false) &&
-        !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel)) {
-        exportDialogs_.Save();
-        return;
-    }
-    if (nodeTree && !io.KeyShift && ImGui::IsKeyPressed(ImGuiKey_H, false)) {
-        edit::UnhideAll(session->View());
-        return;
     }
     // At an element level: All, None, Invert, Grow and Shrink, the keys Skin's
     // selection has (EDIT_MODE_MODELLING_DESIGN.md §5.2).
-    if (meshes && session->Level() != edit::MeshLevel::Mesh && !io.KeyShift) {
-        constexpr std::pair<ImGuiKey, edit::ElementCommand> kSelectKeys[] = {
-            {ImGuiKey_A, edit::ElementCommand::All},        {ImGuiKey_D, edit::ElementCommand::None},
-            {ImGuiKey_I, edit::ElementCommand::Invert},     {ImGuiKey_PageUp, edit::ElementCommand::Grow},
-            {ImGuiKey_PageDown, edit::ElementCommand::Shrink},
+    if (atLevel) {
+        constexpr std::pair<Hotkey, edit::ElementCommand> kSelectKeys[] = {
+            {Hotkey::SelectAll, edit::ElementCommand::All},       {Hotkey::SelectNone, edit::ElementCommand::None},
+            {Hotkey::SelectInvert, edit::ElementCommand::Invert}, {Hotkey::SelectGrow, edit::ElementCommand::Grow},
+            {Hotkey::SelectShrink, edit::ElementCommand::Shrink}, {Hotkey::SelectLinked, edit::ElementCommand::Linked},
+            {Hotkey::SelectLoop, edit::ElementCommand::Loop},     {Hotkey::SelectRing, edit::ElementCommand::Ring},
         };
-        for (const auto& [key, command] : kSelectKeys) {
-            if (ImGui::IsKeyPressed(key, false)) {
+        for (const auto& [hotkey, command] : kSelectKeys) {
+            if (Pressed(hotkey)) {
                 elementOverlay_.Run(command);
                 return;
             }
         }
     }
-    if (meshes && !io.KeyShift && ImGui::IsKeyPressed(ImGuiKey_H, false)) {
-        meshOverlay_.ShowAll();
-        return;
-    }
-    // Chamfer and Loop Cut keep Blender's own Ctrl+B and Ctrl+R (§5.2).
-    if (meshes && !io.KeyShift && !ctx_.app.Edit().LodPreviewing()) {
-        if (session->Level() == edit::MeshLevel::Edge && ImGui::IsKeyPressed(ImGuiKey_B, false)) {
-            elementOverlay_.Chamfer();
+    // The levels (EDIT_MODE_MODELLING_DESIGN.md §4.1): 1-4 are Vertex, Edge,
+    // Border and Polygon, 3ds Max's sub-object keys, and the active level's
+    // key again, or 5, goes back to Mesh. Skin's are its pick modes; each
+    // workspace's tooltips say which.
+    // Not while Preview level draws meshes that are not the document's (§8.3).
+    if (meshes && !ctx_.app.Edit().LodPreviewing()) {
+        constexpr std::pair<Hotkey, edit::MeshLevel> kLevelKeys[] = {
+            {Hotkey::Level1, edit::MeshLevel::Vertex},
+            {Hotkey::Level2, edit::MeshLevel::Edge},
+            {Hotkey::Level3, edit::MeshLevel::Border},
+            {Hotkey::Level4, edit::MeshLevel::Polygon},
+        };
+        for (const auto& [hotkey, level] : kLevelKeys) {
+            if (Pressed(hotkey)) {
+                session->SetLevel(session->Level() == level ? edit::MeshLevel::Mesh : level);
+                return;
+            }
+        }
+        if (Pressed(Hotkey::LevelNone)) {
+            session->SetLevel(edit::MeshLevel::Mesh);
             return;
         }
-        if (session->Level() == edit::MeshLevel::Edge && ImGui::IsKeyPressed(ImGuiKey_R, false)) {
-            elementOverlay_.ArmLoopCut();
+    }
+    // The UV workspace's keys (EDIT_MODE_UV_REDESIGN.md §14.7), each named in
+    // its button's tooltip: the levels, where the active one's key again, or
+    // Level None, is Auto (the Mesh levels' rule); the two tools; the window's
+    // gizmo; then the commands. The path key is the overlay's, held.
+    if (editing && state.workspace == Workspace::Uv && uvOverlay_.Active()) {
+        edit::UvViewOptions& uvView = session->UvView();
+        const auto run = [this](auto command) { uvOverlay_.Run(command); };
+        constexpr std::pair<Hotkey, edit::UvLevel> kLevels[] = {
+            {Hotkey::Level1, edit::UvLevel::Vertex},
+            {Hotkey::Level2, edit::UvLevel::Edge},
+            {Hotkey::Level3, edit::UvLevel::Face},
+            {Hotkey::Level4, edit::UvLevel::Island},
+        };
+        for (const auto& [hotkey, level] : kLevels) {
+            if (Pressed(hotkey)) {
+                const bool again = !uvView.autoLevel && uvView.level == level;
+                uvView.autoLevel = again;
+                if (!again)
+                    uvView.level = level;
+                return;
+            }
+        }
+        if (Pressed(Hotkey::LevelNone)) {
+            uvView.autoLevel = true;
             return;
         }
+        if (Pressed(Hotkey::UvSelectTool)) {
+            uvView.tool = edit::UvTool::Select;
+            if (uvWindow_.Hovered())
+                uvWindow_.SetGizmo(UvWindow::Gizmo::None);
+            return;
+        }
+        if (Pressed(Hotkey::UvCutTool)) {
+            uvView.tool = edit::UvTool::CutBrush;
+            return;
+        }
+        if (uvWindow_.Hovered()) {
+            // The strip's handles, which are the Select tool's.
+            static constexpr std::pair<Hotkey, UvWindow::Gizmo> kGizmos[] = {
+                {Hotkey::Move, UvWindow::Gizmo::Move},
+                {Hotkey::Rotate, UvWindow::Gizmo::Rotate},
+                {Hotkey::Scale, UvWindow::Gizmo::Scale},
+            };
+            for (const auto& [hotkey, gizmo] : kGizmos)
+                if (Pressed(hotkey)) {
+                    uvView.tool = edit::UvTool::Select;
+                    uvWindow_.SetGizmo(gizmo);
+                }
+            if (Pressed(Hotkey::FrameWindow))
+                uvWindow_.Frame();
+        }
+        if (Pressed(Hotkey::UvMarkSeam)) {
+            run([](const edit::ElementScope& s) { return edit::MarkSelection(s, true); });
+            return;
+        }
+        if (Pressed(Hotkey::UvClearSeam)) {
+            run([](const edit::ElementScope& s) { return edit::MarkSelection(s, false); });
+            return;
+        }
+        if (Pressed(Hotkey::UvUnwrap)) {
+            run([](const edit::ElementScope& s) { return edit::Unwrap(s); });
+            return;
+        }
+        if (Pressed(Hotkey::UvRelax)) {
+            const u32 passes = uvView.relaxPasses;
+            run([passes](const edit::ElementScope& s) { return edit::RelaxCmd(s, passes); });
+            return;
+        }
+        if (Pressed(Hotkey::UvPin)) {
+            run([](const edit::ElementScope& s) { return edit::Pin(s); });
+            return;
+        }
+        if (Pressed(Hotkey::UvPack)) {
+            const wem::geom::uv::PackOptions pack = edit::PackOptionsOf(uvView);
+            run([pack](const edit::ElementScope& s) { return edit::PackCmd(s, pack); });
+            return;
+        }
+        if (Pressed(Hotkey::UvStackMirrored)) {
+            run([](const edit::ElementScope& s) { return edit::StackMirroredCmd(s); });
+            return;
+        }
+        if (Pressed(Hotkey::UvLock)) {
+            run([](const edit::ElementScope& s) { return edit::LockCmd(s); });
+            return;
+        }
+        if (Pressed(Hotkey::UvMarkAround)) {
+            run([](const edit::ElementScope& s) { return edit::MarkAroundCmd(s); });
+            return;
+        }
+        if (Pressed(Hotkey::UvStraighten)) {
+            run([](const edit::ElementScope& s) { return edit::StraightenCmd(s); });
+            return;
+        }
+        if (Pressed(Hotkey::UvRectangle)) {
+            run([](const edit::ElementScope& s) { return edit::RectangleCmd(s); });
+            return;
+        }
+        if (Pressed(Hotkey::UvOrient)) {
+            run([](const edit::ElementScope& s) { return edit::OrientCmd(s); });
+            return;
+        }
+        if (Pressed(Hotkey::UvMatchDensity)) {
+            const u32 r = uvView.packResolution;
+            run([r](const edit::ElementScope& s) { return edit::MatchDensityCmd(s, r); });
+            return;
+        }
+        if (Pressed(Hotkey::UvSetDensity)) {
+            // The selection's own density, as the ribbon's button takes it.
+            const u32 r = uvView.packResolution;
+            const f32 texels = edit::SelectionDensity(uvOverlay_.Scope(*session), r);
+            run([texels, r](const edit::ElementScope& s) { return edit::SetDensityCmd(s, texels, r); });
+            return;
+        }
+        if (Pressed(Hotkey::Frame)) {
+            elementOverlay_.FrameSelection();
+            return;
+        }
+        constexpr std::pair<Hotkey, edit::ElementCommand> kSelect[] = {
+            {Hotkey::SelectLinked, edit::ElementCommand::Linked},
+            {Hotkey::SelectLoop, edit::ElementCommand::Loop},
+            {Hotkey::SelectRing, edit::ElementCommand::Ring},
+            {Hotkey::SelectAll, edit::ElementCommand::All},
+            {Hotkey::SelectNone, edit::ElementCommand::None},
+            {Hotkey::SelectInvert, edit::ElementCommand::Invert},
+            {Hotkey::SelectGrow, edit::ElementCommand::Grow},
+            {Hotkey::SelectShrink, edit::ElementCommand::Shrink},
+        };
+        for (const auto& [hotkey, command] : kSelect) {
+            if (Pressed(hotkey)) {
+                const edit::ElementCommand c = command;
+                run([c](const edit::ElementScope& s) { return edit::UvSelect(s, c); });
+                return;
+            }
+        }
     }
-    if (skinning && !io.KeyShift) {
-        if (ImGui::IsKeyPressed(ImGuiKey_H, false)) {
+    // The Skin workspace's share of the same keys, over its own selection
+    // and the same hidden set (EDIT_MODE_SKIN_DESIGN.md §2.4), plus the
+    // eyedropper, the brush and the tools.
+    const bool skinning = editing && state.workspace == Workspace::Skin;
+    if (skinning) {
+        edit::SkinToolState& tools = session->SkinTools();
+        edit::BrushState& brush = tools.brush;
+        // Drag the brush's radius or strength, Blender's radial control (UX §10).
+        if (!skinOverlay_.RadialActive()) {
+            if (Pressed(Hotkey::SkinStrength)) {
+                skinOverlay_.BeginRadial(/*strength=*/true);
+                return;
+            }
+            if (Pressed(Hotkey::SkinRadius)) {
+                skinOverlay_.BeginRadial(/*strength=*/false);
+                return;
+            }
+        }
+        // The brush's radius by 15 % and strength by 0.05 (§2.4), in the
+        // panel's own ranges.
+        if (Pressed(Hotkey::SkinRadiusDown, true)) {
+            brush.radiusPixels = std::clamp(brush.radiusPixels / 1.15f, 2.0f, 400.0f);
+            return;
+        }
+        if (Pressed(Hotkey::SkinRadiusUp, true)) {
+            brush.radiusPixels = std::clamp(brush.radiusPixels * 1.15f, 2.0f, 400.0f);
+            return;
+        }
+        if (Pressed(Hotkey::SkinStrengthDown, true)) {
+            brush.strength = std::clamp(brush.strength - 0.05f, 0.0f, 1.0f);
+            return;
+        }
+        if (Pressed(Hotkey::SkinStrengthUp, true)) {
+            brush.strength = std::clamp(brush.strength + 0.05f, 0.0f, 1.0f);
+            return;
+        }
+        if (Pressed(Hotkey::Hide)) {
+            skinOverlay_.HideSelected();
+            return;
+        }
+        if (Pressed(Hotkey::Isolate)) {
+            skinOverlay_.IsolateSelected();
+            return;
+        }
+        if (Pressed(Hotkey::ShowAll)) {
             skinOverlay_.ShowAll();
             return;
         }
-        // All, None, Invert: 3ds Max's keys (UX §5.3).
-        if (ImGui::IsKeyPressed(ImGuiKey_A, false)) {
-            skinOverlay_.SelectAll();
-            return;
+    }
+    // The walk keys move the primary bone through the Bones — up the parent,
+    // down the first child, across the siblings — so a chain is worked joint
+    // by joint with two keys a joint (EDIT_MODE_SKIN_UX_DESIGN.md §6.2).
+    // Claimed every frame, as Nodes' pick-walk claims them, so ImGui's
+    // navigation does not move first; a popup keeps them. Ctrl adds nothing
+    // here, so it walks nothing either.
+    if (skinning && !asking) {
+        static const ImGuiID kBoneWalkOwner = ImHashStr("##skinBoneWalk");
+        constexpr std::pair<Hotkey, edit::BoneStep> kSteps[] = {
+            {Hotkey::WalkParent, edit::BoneStep::Parent},
+            {Hotkey::WalkChild, edit::BoneStep::Child},
+            {Hotkey::WalkPrevious, edit::BoneStep::Previous},
+            {Hotkey::WalkNext, edit::BoneStep::Next},
+        };
+        for (const auto& [hotkey, step] : kSteps)
+            hotkeys::ClaimKeys(hotkey, kBoneWalkOwner);
+        for (const auto& [hotkey, step] : kSteps) {
+            if (!io.KeyCtrl && Pressed(hotkey, true)) {
+                const wem::NodeTree& tree = session->Document().models[session->ModelIndex()].nodes;
+                session->SetPrimaryBone(edit::WalkBone(tree, session->PrimaryBone(), step));
+                return;
+            }
         }
-        if (ImGui::IsKeyPressed(ImGuiKey_D, false)) {
-            skinOverlay_.SelectNone();
-            return;
-        }
-        if (ImGui::IsKeyPressed(ImGuiKey_I, false)) {
-            skinOverlay_.SelectInvert();
-            return;
-        }
-        // Grow and Shrink, one ring of the welded adjacency each (§3.3).
-        if (ImGui::IsKeyPressed(ImGuiKey_PageUp, false)) {
-            skinOverlay_.Grow();
-            return;
-        }
-        if (ImGui::IsKeyPressed(ImGuiKey_PageDown, false)) {
-            skinOverlay_.Shrink();
-            return;
-        }
-        // Copy the primary point's weights, paste them onto the selection (§7.4).
-        if (ImGui::IsKeyPressed(ImGuiKey_C, false)) {
-            skinOverlay_.CopyWeights();
-            return;
-        }
-        if (ImGui::IsKeyPressed(ImGuiKey_V, false)) {
-            skinOverlay_.PasteWeights();
+        // Back to the bone before this one — the joint painter's key.
+        if (Pressed(Hotkey::SkinPreviousBone)) {
+            if (!session->RecentBones().empty())
+                session->SetPrimaryBone(session->RecentBones().front());
             return;
         }
     }
-    // Ctrl+Y and Ctrl+Shift+Z both redo: Windows expects the first, everything
-    // that grew up on a Mac expects the second, and neither costs anything.
+    if (skinning) {
+        // Cancel drops whatever is in flight: here, the click New Part is
+        // waiting for (§2.4, §9.2).
+        if (skinOverlay_.NewPartArmed() && Pressed(Hotkey::Cancel)) {
+            skinOverlay_.CancelNewPart();
+            return;
+        }
+        if (Pressed(Hotkey::Frame)) {
+            skinOverlay_.FrameSelection();
+            return;
+        }
+        if (Pressed(Hotkey::SkinEyedropper)) {
+            skinOverlay_.Eyedropper();
+            return;
+        }
+        // The tools (§2.4): select, brush, envelopes, pose.
+        edit::SkinToolState& tools = session->SkinTools();
+        constexpr std::pair<Hotkey, edit::SkinTool> kTools[] = {
+            {Hotkey::SkinSelectTool, edit::SkinTool::Select},
+            {Hotkey::SkinPaintTool, edit::SkinTool::Paint},
+            {Hotkey::SkinEnvelopesTool, edit::SkinTool::Envelopes},
+            {Hotkey::SkinPoseTool, edit::SkinTool::Pose},
+        };
+        for (const auto& [hotkey, tool] : kTools) {
+            if (Pressed(hotkey)) {
+                tools.tool = tool;
+                return;
+            }
+        }
+        // What a click picks, 3ds Max's sub-object keys (UX §5.3).
+        constexpr Hotkey kPickKeys[4] = {Hotkey::Level1, Hotkey::Level2, Hotkey::Level3, Hotkey::Level4};
+        for (u8 mode = 0; mode < 4; ++mode) {
+            if (Pressed(kPickKeys[mode])) {
+                session->SkinView().mode = mode;
+                return;
+            }
+        }
+        // Apply takes the envelope preview (§8.2), where Cancel drops it --
+        // and only with no widget holding the key (C26).
+        if (tools.tool == edit::SkinTool::Envelopes && skinOverlay_.EnvelopePreviewing() &&
+            !ImGui::IsAnyItemActive() && !io.WantCaptureMouse && Pressed(Hotkey::Apply)) {
+            skinOverlay_.ApplyEnvelopeWeights();
+            return;
+        }
+        // Move and Rotate are the Pose gizmo's, as in Nodes, and only while it
+        // is up: everywhere else in this workspace they are free (§2.4).
+        if (tools.tool == edit::SkinTool::Pose) {
+            if (Pressed(Hotkey::Move)) {
+                tools.move = true;
+                return;
+            }
+            if (Pressed(Hotkey::Rotate)) {
+                tools.move = false;
+                return;
+            }
+        }
+        // All, None, Invert: 3ds Max's keys (UX §5.3); Grow and Shrink, one
+        // ring of the welded adjacency each (§3.3); and the primary point's
+        // weights copied, then pasted onto the selection (§7.4).
+        const std::pair<Hotkey, void (SkinOverlay::*)()> kSelect[] = {
+            {Hotkey::SelectAll, &SkinOverlay::SelectAll},       {Hotkey::SelectNone, &SkinOverlay::SelectNone},
+            {Hotkey::SelectInvert, &SkinOverlay::SelectInvert}, {Hotkey::SelectGrow, &SkinOverlay::Grow},
+            {Hotkey::SelectShrink, &SkinOverlay::Shrink},       {Hotkey::SkinCopy, &SkinOverlay::CopyWeights},
+            {Hotkey::SkinPaste, &SkinOverlay::PasteWeights},   {Hotkey::SkinSoften, &SkinOverlay::SoftenJoint},
+            {Hotkey::SkinMirror, &SkinOverlay::MirrorWeights}, {Hotkey::SkinSelectMirror, &SkinOverlay::SelectMirror},
+        };
+        for (const auto& [hotkey, run] : kSelect) {
+            if (Pressed(hotkey)) {
+                (skinOverlay_.*run)();
+                return;
+            }
+        }
+        // The weight commands with the ribbon's values: Smooth's half pass,
+        // Prune's 0.01.
+        struct WeightKey {
+            Hotkey hotkey;
+            edit::SkinOp op;
+            f32 value;
+        };
+        constexpr WeightKey kWeights[] = {
+            {Hotkey::SkinRigid, edit::SkinOp::Rigid, 0.0f},
+            {Hotkey::SkinSmooth, edit::SkinOp::Smooth, 0.5f},
+            {Hotkey::SkinNormalize, edit::SkinOp::Normalize, 0.0f},
+            {Hotkey::SkinPrune, edit::SkinOp::Prune, 0.01f},
+        };
+        for (const WeightKey& k : kWeights) {
+            if (Pressed(k.hotkey)) {
+                edit::SkinOpRequest request;
+                request.op = k.op;
+                request.bone = session->PrimaryBone();
+                request.value = k.value;
+                request.width = wem::skinning::kToolInfluenceLimit;
+                skinOverlay_.RunCommand(request);
+                return;
+            }
+        }
+    }
+    // Save, in every workspace; never while a modal is asking something.
+    if (!asking && Pressed(Hotkey::Save)) {
+        exportDialogs_.Save();
+        return;
+    }
     // Nothing live may be under a step: an envelope preview cancelled after an
     // undo would restore over what the undo put back.
-    if (ImGui::IsKeyPressed(ImGuiKey_Z, false)) {
+    if (Pressed(Hotkey::Undo)) {
         skinOverlay_.SettleLive();
-        io.KeyShift ? session->Redo() : session->Undo();
-    } else if (ImGui::IsKeyPressed(ImGuiKey_Y, false)) {
+        session->Undo();
+    } else if (Pressed(Hotkey::Redo)) {
         skinOverlay_.SettleLive();
         session->Redo();
     }
@@ -1113,7 +1081,7 @@ void ViewerUI::BuildUnsavedModal() {
         answer = Answer::Discard;
     ImGui::SameLine();
     if (ImGui::Button(i18n::tr("app.cancel"), ImVec2(ui::kDialogCancelWidth, 0.0f)) ||
-        ImGui::IsKeyPressed(ImGuiKey_Escape, false))
+        hotkeys::Pressed(hotkeys::Hotkey::Cancel))
         answer = Answer::Cancel;
     if (answer != Answer::None)
         ImGui::CloseCurrentPopup();
@@ -1153,6 +1121,7 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
         const char* key;
     };
     constexpr MenuShot kMenus[] = {{"menu-tools", "menu.tools"},
+                                   {"menu-preferences", "menu.preferences"},
                                    {"menu-language", "menu.language"}};
     struct SettingsShot {
         std::string_view name;
@@ -1285,6 +1254,12 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
     }
     if (panel == "settings-general") {
         settings_.ShowGeneralForShot();
+        return true;
+    }
+    if (panel == "hotkeys" || panel == "hotkeys-conflict") {
+        if (panel == "hotkeys-conflict")
+            hotkeys::SetBindings(Hotkey::Hide, {*hotkeys::Parse("X")});
+        hotkeys_.Open(panel == "hotkeys-conflict" ? "X" : "");
         return true;
     }
     for (const SettingsShot& s : kSettings) {

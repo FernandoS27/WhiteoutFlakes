@@ -1,4 +1,5 @@
 #include "ui/element_overlay.h"
+#include "ui/hotkeys.h"
 
 #include "app/viewer_app.h"
 #include "documents/document_manager.h"
@@ -1425,13 +1426,22 @@ bool ElementOverlay::RunTransform(ImDrawList* dl, edit::EditSession& session, bo
         return false;
     typeInReady_ = !moving_;
     typeInCentre_ = frame.origin;
+    const Matrix44f toRender =
+        edit::DocumentToRender(actor->worldTransform, actor->worldScale, session.Document().space);
+    if (!moving_ && opts.space == edit::TransformSpace::View) {
+        // In the document's space like the rest of the frame, so a drag keeps
+        // the axes it began on.
+        tools::GizmoFrame view;
+        tools::AlignToView(view, camera_);
+        const Matrix44f toDocument = Matrix44f::inverse(toRender);
+        for (i32 a = 0; a < 3; ++a)
+            frame.axis[a] = ::whiteout::transform_normal(view.axis[a], toDocument);
+    }
     if (moving_) {
         frame.origin = ::whiteout::transform_point(frame.origin, dragDelta_);
         for (Vector3f& axis : frame.axis)
             axis = ::whiteout::transform_normal(axis, dragDelta_);
     }
-    const Matrix44f toRender =
-        edit::DocumentToRender(actor->worldTransform, actor->worldScale, session.Document().space);
     tools::GizmoFrame g;
     g.origin = ::whiteout::transform_point(frame.origin, toRender);
     for (i32 a = 0; a < 3; ++a) {
@@ -2219,6 +2229,76 @@ void ElementOverlay::DrawStepHint(ImDrawList* dl) const {
     // -- and the box is the thing you can move.
     ui::DrawPointerHint(ImGui::GetForegroundDrawList(), i18n::tr(edit::StepKey(draft_)),
                         ui::kPointerWaiting, i18n::tr(edit::RightClickKey(draft_)));
+}
+
+// None of them asks a question: each either opens a preview Esc cancels or
+// writes one journal entry Ctrl+Z takes back. That is what §5.2's older rule --
+// "a key that opens a question is a key pressed by accident" -- guarded, and it
+// still holds. A key at a level that has no such tool does nothing at all,
+// rather than acting at another level (the wheel's rule for a sector that
+// cannot fire, EDIT_MODE_WHEEL_PLAN.md §6).
+std::span<const MeshToolKey> MeshToolKeys() {
+    using L = edit::MeshLevel;
+    using T = edit::ToolId;
+    using hotkeys::Hotkey;
+    constexpr auto bit = [](L level) { return static_cast<u8>(1u << static_cast<u8>(level)); };
+    constexpr u8 kMesh = bit(L::Mesh);
+    constexpr u8 kVertex = bit(L::Vertex);
+    constexpr u8 kEdge = bit(L::Edge);
+    constexpr u8 kBorder = bit(L::Border);
+    constexpr u8 kPolygon = bit(L::Polygon);
+    static constexpr MeshToolKey kKeys[] = {
+        {Hotkey::Inset, kPolygon, T::Inset},
+        {Hotkey::Cut, static_cast<u8>(kVertex | kEdge | kPolygon), T::Cut},
+        {Hotkey::Connect, static_cast<u8>(kVertex | kEdge), T::Connect},
+        {Hotkey::Weld, static_cast<u8>(kVertex | kBorder), T::Weld},
+        // One key makes a face out of what is selected, which is Cap on a
+        // border loop and Create Polygon on loose border vertices.
+        {Hotkey::MakeFace, kBorder, T::Cap},
+        {Hotkey::MakeFace, kVertex, T::CreatePolygon},
+        // Remove deletes what the level is, as Blender's X does: the ring
+        // closed at the Vertex and Edge levels, the hole left at the Polygon
+        // level. Del keeps doing the same.
+        {Hotkey::Remove, static_cast<u8>(kVertex | kEdge), T::Remove},
+        {Hotkey::Remove, kPolygon, T::Delete},
+        {Hotkey::Detach, kPolygon, T::Detach},
+        {Hotkey::Extrude, static_cast<u8>(kEdge | kBorder), T::ExtrudeBorder},
+        {Hotkey::Extrude, kPolygon, T::Extrude},
+        // At the Mesh level the same key duplicates the selected MESHES (§7.5):
+        // one key, one command, whatever the level is about.
+        {Hotkey::Duplicate, static_cast<u8>(kMesh | kPolygon), T::Duplicate},
+        {Hotkey::TargetWeld, static_cast<u8>(kVertex | kBorder), T::TargetWeld},
+        {Hotkey::Flip, kPolygon, T::Flip},
+        {Hotkey::ToQuads, static_cast<u8>(kMesh | kPolygon), T::ToQuads},
+        // Both levels: the border loops form and §3.16's two-polygons form are
+        // one call (`RunBridge`).
+        {Hotkey::Bridge, static_cast<u8>(kBorder | kPolygon), T::Bridge},
+        {Hotkey::Chamfer, kEdge, T::Chamfer},
+        {Hotkey::LoopCut, kEdge, T::LoopCut},
+        {Hotkey::Hinge, kPolygon, T::Hinge},
+        {Hotkey::Collapse, static_cast<u8>(kVertex | kEdge | kPolygon), T::Collapse},
+        {Hotkey::InsertVertex, kEdge, T::InsertVertex},
+        {Hotkey::Divide, kEdge, T::Divide},
+        {Hotkey::Turn, kEdge, T::Turn},
+        {Hotkey::Hard, kEdge, T::Hard},
+        {Hotkey::Soft, kEdge, T::Soft},
+        {Hotkey::Slice, static_cast<u8>(kMesh | kPolygon), T::Slice},
+        {Hotkey::Symmetrize, static_cast<u8>(kMesh | kPolygon), T::Symmetrize},
+        {Hotkey::MakePlanar, kPolygon, T::MakePlanar},
+        {Hotkey::Primitive, static_cast<u8>(kMesh | kPolygon), T::Primitive},
+        {Hotkey::ToPolygons, static_cast<u8>(kMesh | kPolygon), T::ToPolygons},
+        {Hotkey::EditTriangulation, kPolygon, T::EditTriangulation},
+        {Hotkey::Triangulate, static_cast<u8>(kMesh | kPolygon), T::Triangulate},
+        {Hotkey::Retriangulate, static_cast<u8>(kMesh | kPolygon), T::Retriangulate},
+    };
+    return kKeys;
+}
+
+hotkeys::Hotkey MeshToolHotkey(edit::ToolId tool, edit::MeshLevel level) {
+    for (const MeshToolKey& k : MeshToolKeys())
+        if (k.tool == tool && (k.levels & (1u << static_cast<u8>(level))) != 0)
+            return k.hotkey;
+    return hotkeys::Hotkey::Count;
 }
 
 void ElementOverlay::StartToolById(edit::ToolId tool) {
@@ -3531,7 +3611,7 @@ void ElementOverlay::RunCutMode(ImDrawList* dl, edit::EditSession& session, bool
     if (blocked) {
         return;
     }
-    if (ImGui::IsKeyPressed(ImGuiKey_Enter, false) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false)) {
+    if (hotkeys::Pressed(hotkeys::Hotkey::Apply)) {
         // What the chain committed stands as one entry; a trailing click that
         // reached no edge or vertex was never cut, and the hint says so.
         ApplyGesture();

@@ -1,4 +1,5 @@
 #include "ui/uv_window.h"
+#include "ui/hotkeys.h"
 
 #include "app/viewer_app.h"
 #include "documents/document_manager.h"
@@ -299,7 +300,8 @@ void UvWindow::BuildToolbar(edit::EditSession& session) {
     if (track_ui::ToolButton("##uv.live", ui::Icon::Auto, options.live, T("uv.window.live"), T("uv.window.live.tip")))
         options.live = !options.live;
     ImGui::SameLine(0.0f, track_ui::ToolGap());
-    if (track_ui::ToolButton("##uv.frame", ui::Icon::FrameKeys, false, T("uv.window.frame"), T("uv.window.frame.tip")))
+    if (track_ui::ToolButton("##uv.frame", ui::Icon::FrameKeys, false, T("uv.window.frame"),
+                             hotkeys::WithKeys(T("uv.window.frame.tip"), hotkeys::Hotkey::FrameWindow).c_str()))
         Frame();
 }
 
@@ -311,16 +313,19 @@ void UvWindow::BuildToolStrip(edit::EditSession& session) {
         ui::Icon icon;
         const char* id;
         const char* key;
+        hotkeys::Hotkey hotkey;
     };
     static constexpr Tool kTools[] = {
-        {Gizmo::None, ui::Icon::Pointer, "##uv.tool.select", "uv.window.tool.select"},
-        {Gizmo::Move, ui::Icon::Move, "##uv.tool.move", "uv.window.tool.move"},
-        {Gizmo::Rotate, ui::Icon::Rotate, "##uv.tool.rotate", "uv.window.tool.rotate"},
-        {Gizmo::Scale, ui::Icon::Scale, "##uv.tool.scale", "uv.window.tool.scale"},
+        {Gizmo::None, ui::Icon::Pointer, "##uv.tool.select", "uv.window.tool.select", hotkeys::Hotkey::UvSelectTool},
+        {Gizmo::Move, ui::Icon::Move, "##uv.tool.move", "uv.window.tool.move", hotkeys::Hotkey::Move},
+        {Gizmo::Rotate, ui::Icon::Rotate, "##uv.tool.rotate", "uv.window.tool.rotate", hotkeys::Hotkey::Rotate},
+        {Gizmo::Scale, ui::Icon::Scale, "##uv.tool.scale", "uv.window.tool.scale", hotkeys::Hotkey::Scale},
     };
     ImGui::BeginGroup();
     for (const Tool& tool : kTools) {
-        if (track_ui::ToolButton(tool.id, tool.icon, select && gizmo_ == tool.gizmo, T(tool.key))) {
+        const std::string keys = hotkeys::KeysLine(tool.hotkey);
+        if (track_ui::ToolButton(tool.id, tool.icon, select && gizmo_ == tool.gizmo, T(tool.key),
+                                 keys.empty() ? nullptr : keys.c_str())) {
             options.tool = edit::UvTool::Select;
             gizmo_ = tool.gizmo;
         }
@@ -910,7 +915,7 @@ bool UvWindow::RunGizmo(ImDrawList* dl, edit::EditSession& session, const edit::
 
     // In a drag: the handle's transform, every frame, journalled once on
     // release; Escape puts it all back.
-    if (ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
+    if (hotkeys::Pressed(hotkeys::Hotkey::Cancel)) {
         edit::CancelTransform(scope, gesture_);
         edit::InvalidateUvTargets(session);
         gesture_ = {};

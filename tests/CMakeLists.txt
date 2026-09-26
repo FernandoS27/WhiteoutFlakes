@@ -101,10 +101,13 @@ wdx_add_test(wc3_art_tier_test wc3_art_tier_test.cpp)
 # which would drag a gfx backend into a device-free test.
 wdx_add_test(settings_ini_test settings_ini_test.cpp
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/settings_io.cpp"
-             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/storage_explorer_ini.cpp")
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/storage_explorer_ini.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/edit_defaults.cpp")
 target_include_directories(settings_ini_test PRIVATE
                            "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer"
-                           "${WhiteoutFlakes_SOURCE_DIR}/tools/model_explorer")
+                           "${WhiteoutFlakes_SOURCE_DIR}/tools/common"
+                           "${WhiteoutFlakes_SOURCE_DIR}/tools/model_explorer"
+                           "${WhiteoutFlakes_SOURCE_DIR}/src")
 # The animation-export recipe: the schedule arithmetic (clip boundaries,
 # fill-to-duration, drift compensation, loop closure), the name templates and
 # the ini round trip. Same precedent as settings_ini_test above — both viewer
@@ -1058,7 +1061,12 @@ wdx_add_test(tool_fields_test tool_fields_test.cpp
 # amount it carries has to be the one on screen (UX §3).
 wdx_add_test(tool_caddy_test tool_caddy_test.cpp
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/ui/tool_caddy.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/ui/hotkeys.cpp"
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/tool_fields.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/localization.cpp")
+# The command keys: the table, its text in the ini, and where two collide.
+wdx_add_test(hotkeys_test hotkeys_test.cpp
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/ui/hotkeys.cpp"
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/localization.cpp")
 # What each tool asks for, step by step: the click order the node editor set
 # (EDIT_MODE_MODELLING_UX_DESIGN.md §2).
@@ -1211,7 +1219,7 @@ foreach(_edit_test edit_session_test node_edit_test node_create_test node_remove
                    timeline_math_test anim_live_mesh_test mix_test pose_stage_edits_test extent_edits_test anim_track_test
                    mesh_edits_test mesh_pick_test skin_pick_test skin_view_test
                    skin_edits_test skin_pose_test skin_organic_test element_pick_test
-                   element_selection_test element_edits_test tool_fields_test tool_caddy_test
+                   element_selection_test element_edits_test tool_fields_test tool_caddy_test hotkeys_test
                    mesh_steps_test mesh_primitive_test model_create_test
                    uv_sets_test uv_transfer_test uv_edits_test uv_tools_test uv_workflow_test uv_pick_test)
     target_include_directories(${_edit_test} PRIVATE

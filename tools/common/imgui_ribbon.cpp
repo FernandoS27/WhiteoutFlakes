@@ -1,5 +1,7 @@
 #include "imgui_ribbon.h"
 
+#include <imgui_internal.h>
+
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -2824,6 +2826,29 @@ PopupAnchor RibbonIconAnchor() {
     return s_iconAnchor;
 }
 
+void TooltipText(const char* text) {
+    // Light blue: apart from the prose, and from the disabled grey a refusal wears.
+    constexpr ImU32 kKeysColour = IM_COL32(125, 195, 255, 255);
+    for (const char* line = text; line;) {
+        const char* end = std::strchr(line, '\n');
+        const bool keys = *line == kTooltipKeysMark;
+        if (keys)
+            ImGui::PushStyleColor(ImGuiCol_Text, kKeysColour);
+        ImGui::TextUnformatted(line + (keys ? 1 : 0), end);
+        if (keys)
+            ImGui::PopStyleColor();
+        line = end ? end + 1 : nullptr;
+    }
+}
+
+void Tooltip(const char* text) {
+    // Overriding, as SetTooltip does: a later tooltip this frame replaces this one.
+    if (!ImGui::BeginTooltipEx(ImGuiTooltipFlags_OverridePrevious, ImGuiWindowFlags_None))
+        return;
+    TooltipText(text);
+    ImGui::EndTooltip();
+}
+
 RibbonPress RibbonIconButton(const char* id, Icon icon, const char* tip, bool enabled, bool active,
                              bool menu) {
     const f32 h = ImGui::GetFrameHeight();
@@ -2841,7 +2866,7 @@ RibbonPress RibbonIconButton(const char* id, Icon icon, const char* tip, bool en
     ImGui::EndDisabled();
     s_iconAnchor = ItemPopupAnchor();
     if (tip && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-        ImGui::SetTooltip("%s", tip);
+        Tooltip(tip);
 
     // The draw list does not honour BeginDisabled's alpha, as for the others.
     const ImU32 fg = ImGui::GetColorU32(enabled ? ImGuiCol_Text : ImGuiCol_TextDisabled);

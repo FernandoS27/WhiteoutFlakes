@@ -12,6 +12,7 @@
 #include "renderer/scene_manager.h"
 #include "settings_ini.h"
 #include "ui/file_dialogs.h"
+#include "ui/hotkeys.h"
 #include "ui/ui_metrics.h"
 #include "app/viewer_app.h"
 #include "whiteout/flakes/util/path_utf8.h"
@@ -66,6 +67,7 @@ void ApplySettings(ViewerApp& app, renderer::RenderService& renderer, const CliO
     LoadSettingsIni(renderer, loopPolicy, forceHdPolicy, languageCode);
     app.Playback().SetLoopNonLooping(loopPolicy);
     app.Loader().SetForceHd(forceHdPolicy);
+    hotkeys::Load(SettingsIniPath());
 
     // The `<code>.ini` catalogs in `lang/` next to the exe; English otherwise.
     i18n::Localizer::instance().load(io::PathToUtf8(AssetDir() / "lang"),
@@ -351,6 +353,8 @@ i32 RunViewer(renderer::RenderService& renderer, renderer::SceneManager& scene,
     }
 
     ViewerApp app(renderer);
+    if (!interactive)
+        app.Edit().UseBuiltInDefaults();
     const bool uiShot = mode == RunMode::UiShot;
     if (uiShot)
         app.SetDpiScaleOverride(1.0f);

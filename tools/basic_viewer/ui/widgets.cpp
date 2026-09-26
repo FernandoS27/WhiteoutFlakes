@@ -1,4 +1,5 @@
 #include "ui/widgets.h"
+#include "ui/hotkeys.h"
 
 #include "localization.h"
 #include "ui/ui_metrics.h"
@@ -82,9 +83,14 @@ void ErrorText(const char* caption, const char* detail) {
     ImGui::TextColored(ImVec4(kErrorText.r, kErrorText.g, kErrorText.b, kErrorText.a), "%s: %s", caption, detail);
 }
 
-void DrawPointerHint(ImDrawList* dl, const char* text, ImU32 colour, const char* second) {
-    if (!dl || !text || !ImGui::IsMousePosValid())
+void DrawPointerHint(ImDrawList* dl, const char* rawText, ImU32 colour, const char* rawSecond) {
+    if (!dl || !rawText || !ImGui::IsMousePosValid())
         return;
+    // A hint that names a command's key names it as it is bound now.
+    const std::string expanded = hotkeys::Expand(rawText);
+    const std::string expandedSecond = rawSecond ? hotkeys::Expand(rawSecond) : std::string();
+    const char* text = expanded.c_str();
+    const char* second = rawSecond ? expandedSecond.c_str() : nullptr;
     const ImVec2 mouse = ImGui::GetIO().MousePos;
     // On a plate: the words sit over the model, and a textured mesh is the
     // worst background a line of text can have.

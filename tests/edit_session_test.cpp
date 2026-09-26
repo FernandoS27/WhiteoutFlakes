@@ -645,3 +645,97 @@ TEST_CASE("the buffer is one model and says which", "[edit]") {
     CHECK(session.Nodes() == &session.Document().models.front().nodes);
     CHECK(edit::EditableProfile(session.Profile()));
 }
+
+// ---- The selection's journal ---------------------------------------------------
+
+TEST_CASE("a selection is one journal entry that undo and redo step through", "[edit][selection]") {
+    edit::EditSession session = MakeSession();
+    session.RecordSelection(false, false);
+    session.Selection().Set(1);
+    session.RecordSelection(true, false);
+    CHECK(session.JournalSize() == 1);
+    // The document did not change: nothing to apply and nothing to save.
+    CHECK_FALSE(session.Stale());
+    CHECK_FALSE(session.Unsaved());
+
+    REQUIRE(session.Undo());
+    CHECK(session.Selection().Empty());
+    session.RecordSelection(true, false);
+    CHECK(session.JournalSize() == 1); // the undo's own result is not an entry
+    REQUIRE(session.Redo());
+    CHECK(session.Selection().Primary() == 1);
+}
+
+TEST_CASE("a selection no click or key made is taken as it stands", "[edit][selection]") {
+    edit::EditSession session = MakeSession();
+    session.RecordSelection(false, false);
+    session.Selection().Set(2);
+    session.RecordSelection(false, false);
+    CHECK(session.JournalSize() == 0);
+    CHECK_FALSE(session.CanUndo());
+}
+
+TEST_CASE("a held selection waits for the release, and a drag it began comes after it", "[edit][selection]") {
+    edit::EditSession session = MakeSession();
+    wem::NodeTree* tree = session.Nodes();
+    session.RecordSelection(false, false);
+    session.Selection().Set(1);
+    session.RecordSelection(false, true);
+    session.Selection().Add(2);
+    session.RecordSelection(false, true);
+    CHECK(session.JournalSize() == 0);
+
+    // The release commits the drag the press began.
+    REQUIRE(session.Commit(edit::SetNodeLocal(*tree, 1, Moved(70.0f))));
+    session.RecordSelection(true, false);
+    CHECK(session.JournalSize() == 2);
+
+    REQUIRE(session.Undo());
+    CHECK(session.Selection().Count() == 2);
+    REQUIRE(session.Undo());
+    CHECK(session.Selection().Empty());
+}
+
+TEST_CASE("what a step selects is the step's, not an entry of its own", "[edit][selection]") {
+    edit::EditSession session = MakeSession();
+    wem::NodeTree* tree = session.Nodes();
+    session.RecordSelection(false, false);
+    REQUIRE(session.Commit(edit::SetNodeLocal(*tree, 1, Moved(70.0f))));
+    session.Selection().Set(1); // as Create selects what it made
+    session.RecordSelection(true, false);
+    CHECK(session.JournalSize() == 1);
+}
+
+TEST_CASE("an entry puts back only what it changed", "[edit][selection]") {
+    edit::EditSession session = MakeSession();
+    session.RecordSelection(false, false);
+    session.Selection().Set(1);
+    session.RecordSelection(true, false);
+    session.MeshPicks().Set(0); // chosen by nobody, taken as it stands
+    session.RecordSelection(false, false);
+    REQUIRE(session.Undo());
+    CHECK(session.Selection().Empty());
+    CHECK(session.MeshPicks().Primary() == 0);
+}
+
+TEST_CASE("selecting after a save leaves the document saved", "[edit][selection]") {
+    edit::EditSession session = MakeSession();
+    wem::NodeTree* tree = session.Nodes();
+    REQUIRE(session.Commit(edit::SetNodeLocal(*tree, 1, Moved(70.0f))));
+    session.MarkSaved("footman.wem");
+    session.RecordSelection(false, false);
+    session.Selection().Set(1);
+    session.RecordSelection(true, false);
+    CHECK_FALSE(session.Unsaved());
+    REQUIRE(session.Undo());
+    CHECK_FALSE(session.Unsaved());
+    session.RecordSelection(false, false); // the frame after the undo
+    // A new selection drops the undone one; the save point is still reached.
+    session.Selection().Set(2);
+    session.RecordSelection(true, false);
+    CHECK_FALSE(session.Unsaved());
+    // Undoing past the save point is unsaved, as ever.
+    REQUIRE(session.Undo());
+    REQUIRE(session.Undo());
+    CHECK(session.Unsaved());
+}

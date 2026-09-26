@@ -1,4 +1,5 @@
 #include "ui/viewport_menu.h"
+#include "ui/hotkeys.h"
 
 #include "app/viewer_app.h"
 #include "edit/edit_document.h"
@@ -16,6 +17,7 @@
 #include "renderer/render_service.h"
 #include "renderer/scene_manager.h"
 #include "settings/setting_descriptors.h"
+#include "settings_ini.h"
 #include "ui/mesh_overlay.h"
 #include "ui/skin_overlay.h"
 #include "ui/ui_context.h"
@@ -155,7 +157,7 @@ bool LabelButton(const char* text, bool open) {
 } // namespace
 
 ViewportMenu::ViewportMenu(UiContext& ctx, MeshOverlay& meshOverlay, SkinOverlay& skinOverlay)
-    : ctx_(ctx), meshOverlay_(meshOverlay), skinOverlay_(skinOverlay) {}
+    : ctx_(ctx), meshOverlay_(meshOverlay), skinOverlay_(skinOverlay), showViewCube_(LoadShowViewCube()) {}
 
 const char* ViewportMenu::LabelText() {
     ViewerApp& app = ctx_.app;
@@ -541,17 +543,17 @@ void ViewportMenu::BuildGeosets() {
     const edit::EditSession* session = ctx_.app.Edit().Session();
     if (session && state.mode == ViewerMode::Edit && state.workspace == Workspace::Mesh) {
         const bool picked = !session->MeshPicks().Empty();
-        if (ImGui::MenuItem(i18n::tr("viewport.geosets.hide_selected"), "H", false, picked))
+        if (ImGui::MenuItem(i18n::tr("viewport.geosets.hide_selected"), hotkeys::Label(hotkeys::Hotkey::Hide).c_str(), false, picked))
             meshOverlay_.HideSelected();
-        if (ImGui::MenuItem(i18n::tr("viewport.geosets.isolate"), "Shift+H", false, picked))
+        if (ImGui::MenuItem(i18n::tr("viewport.geosets.isolate"), hotkeys::Label(hotkeys::Hotkey::Isolate).c_str(), false, picked))
             meshOverlay_.IsolateSelected();
     }
     // The same two, over the Skin workspace's own selection (§2.4).
     if (session && state.mode == ViewerMode::Edit && state.workspace == Workspace::Skin) {
         const bool picked = !session->SkinPicks().Empty();
-        if (ImGui::MenuItem(i18n::tr("viewport.geosets.hide_selected"), "H", false, picked))
+        if (ImGui::MenuItem(i18n::tr("viewport.geosets.hide_selected"), hotkeys::Label(hotkeys::Hotkey::Hide).c_str(), false, picked))
             skinOverlay_.HideSelected();
-        if (ImGui::MenuItem(i18n::tr("viewport.geosets.isolate"), "Shift+H", false, picked))
+        if (ImGui::MenuItem(i18n::tr("viewport.geosets.isolate"), hotkeys::Label(hotkeys::Hotkey::Isolate).c_str(), false, picked))
             skinOverlay_.IsolateSelected();
     }
     if (ImGui::MenuItem(i18n::tr("viewport.geosets.show_all"), nullptr, false, !hidden.empty()))
@@ -601,8 +603,9 @@ void ViewportMenu::BuildShow() {
     DisplayFlags df = render.GetDisplayFlags();
     bool changed = false;
     changed |= ImGui::MenuItem(i18n::tr("menu.view.grid"), nullptr, &df.showGrid);
-    // Not persisted: the cube is the viewer's own widget, not a render setting.
-    ImGui::MenuItem(i18n::tr("menu.view.viewcube"), nullptr, &showViewCube_);
+    // The viewer's own widget rather than a render setting, so saved apart.
+    if (ImGui::MenuItem(i18n::tr("menu.view.viewcube"), nullptr, &showViewCube_))
+        SaveShowViewCube(showViewCube_);
     changed |= ImGui::MenuItem(i18n::tr("menu.view.particles"), nullptr, &df.showParticles);
     changed |= ImGui::MenuItem(i18n::tr("menu.view.ribbons"), nullptr, &df.showRibbons);
     changed |= ImGui::MenuItem(i18n::tr("menu.view.events"), nullptr, &df.showEvents);
@@ -720,14 +723,14 @@ void ViewportMenu::BuildNodes() {
     // Latchable here and held on `Q` in the view (§6). A menu cannot hold a key
     // down, and the mode is the one thing in this list a user might want to
     // leave on while they work.
-    if (ImGui::MenuItem(i18n::tr("edit.show.focus"), "Q", view.isolateFocus))
+    if (ImGui::MenuItem(i18n::tr("edit.show.focus"), hotkeys::Label(hotkeys::Hotkey::IsolateHold).c_str(), view.isolateFocus))
         edit::SetIsolateFocus(view, !view.isolateFocus);
     ImGui::PopItemFlag();
     // The view's per-node sets (EDIT_MODE_WHEEL_PLAN.md §3), which the wheel
     // fills and which would otherwise have no way out but the wheel: a rig with
     // every node hidden has nothing left to right-click on.
     ImGui::Separator();
-    if (ImGui::MenuItem(i18n::tr("edit.wheel.unhide_all"), "Ctrl+H", false,
+    if (ImGui::MenuItem(i18n::tr("edit.wheel.unhide_all"), hotkeys::Label(hotkeys::Hotkey::ShowAll).c_str(), false,
                         !view.hidden.Empty()))
         edit::UnhideAll(view);
     if (ImGui::MenuItem(i18n::tr("edit.wheel.unfreeze_all"), nullptr, false, !view.frozen.Empty()))

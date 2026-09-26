@@ -54,7 +54,7 @@ struct ElementSelection {
     }
 };
 
-/// Every mesh's, and the primary. Not journalled; the session moves its
+/// Every mesh's, and the primary. Journalled as the node selection is; the session moves its
 /// `SelectionSerial()` for every change, so a publisher can tell.
 struct ElementSelections {
     std::vector<ElementSelection> meshes;

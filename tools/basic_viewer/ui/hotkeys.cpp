@@ -1,0 +1,509 @@
+#include "ui/hotkeys.h"
+
+#include "ini_file.h"
+#include "localization.h"
+
+#include <imgui_internal.h> // SetKeyOwner
+
+#include <algorithm>
+#include <array>
+#include <cstdio>
+#include <cstring>
+
+namespace whiteout::flakes::hotkeys {
+
+namespace {
+
+constexpr ImGuiKeyChord kCtrl = ImGuiMod_Ctrl;
+constexpr ImGuiKeyChord kShift = ImGuiMod_Shift;
+constexpr ImGuiKeyChord kMods = ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiMod_Alt;
+
+constexpr Binding K(ImGuiKeyChord chord) {
+    return {chord, 0};
+}
+constexpr Binding C(char character) {
+    return {ImGuiKey_None, character};
+}
+
+constexpr u16 kEditing = kNodes | kAnimations | kMesh | kUv | kSkin;
+constexpr u16 kRig = kNodes | kAnimations;
+
+using G = Group;
+using H = Hotkey;
+
+// In Hotkey's order; the static_assert below holds the two together.
+constexpr Command kCommands[] = {
+    {H::New, "file_new", G::General, kEverywhere, {K(kCtrl | ImGuiKey_N)}},
+    {H::Open, "file_open", G::General, kEverywhere, {K(kCtrl | ImGuiKey_O)}},
+    {H::Save, "file_save", G::General, kEverywhere, {K(kCtrl | ImGuiKey_S)}},
+    {H::SaveAs, "file_save_as", G::General, kEverywhere, {K(kCtrl | kShift | ImGuiKey_S)}},
+    {H::Undo, "undo", G::General, kEverywhere, {K(kCtrl | ImGuiKey_Z)}},
+    // Windows expects the first, everything that grew up on a Mac the second.
+    {H::Redo, "redo", G::General, kEverywhere, {K(kCtrl | ImGuiKey_Y), K(kCtrl | kShift | ImGuiKey_Z)}},
+    {H::Delete, "delete", G::General, kNodes | kAnimations | kMesh | kMaterials | kProfiles, {K(ImGuiKey_Delete)}},
+    {H::Rename, "rename", G::General, kMaterials, {K(ImGuiKey_F2)}},
+    {H::Apply, "apply", G::General, kMesh | kSkin | kUv, {K(ImGuiKey_Enter), K(ImGuiKey_KeypadEnter)}},
+    {H::ApplyRepeat, "apply_repeat", G::General, kMesh,
+     {K(kCtrl | ImGuiKey_Enter), K(kCtrl | ImGuiKey_KeypadEnter)}},
+    {H::Cancel, "cancel", G::General, kEverywhere, {K(ImGuiKey_Escape)}},
+
+    {H::Move, "move", G::Transform, kEditing, {K(ImGuiKey_W)}},
+    {H::Rotate, "rotate", G::Transform, kEditing, {K(ImGuiKey_E)}},
+    {H::Scale, "scale", G::Transform, kAnimations | kMesh | kUv, {K(ImGuiKey_R)}},
+
+    {H::Hide, "hide", G::View, kRig | kMesh | kSkin, {K(ImGuiKey_H)}},
+    {H::Isolate, "isolate", G::View, kRig | kMesh | kSkin, {K(kShift | ImGuiKey_H)}},
+    {H::ShowAll, "show_all", G::View, kRig | kMesh | kSkin, {K(kCtrl | ImGuiKey_H)}},
+    {H::Frame, "frame", G::View, kEditing, {K(ImGuiKey_Z)}},
+    {H::FrameWindow, "frame_window", G::View, kAnimations | kUv, {K(ImGuiKey_F)}},
+    {H::IsolateHold, "isolate_hold", G::View, kRig, {K(ImGuiKey_Q)}, 0, true},
+    {H::CycleDepth, "cycle_depth", G::View, kRig, {K(ImGuiKey_X)}},
+    {H::TPoseCompare, "tpose_compare", G::View, kNodes, {K(ImGuiKey_Space)}, kMods, true},
+
+    {H::SelectAll, "select_all", G::Selection, kAnimations | kMesh | kUv | kSkin, {K(kCtrl | ImGuiKey_A)}},
+    {H::SelectNone, "select_none", G::Selection, kMesh | kUv | kSkin, {K(kCtrl | ImGuiKey_D)}},
+    {H::SelectInvert, "select_invert", G::Selection, kMesh | kUv | kSkin, {K(kCtrl | ImGuiKey_I)}},
+    {H::SelectGrow, "select_grow", G::Selection, kMesh | kUv | kSkin, {K(kCtrl | ImGuiKey_PageUp)}},
+    {H::SelectShrink, "select_shrink", G::Selection, kMesh | kUv | kSkin, {K(kCtrl | ImGuiKey_PageDown)}},
+    {H::SelectLinked, "select_linked", G::Selection, kMesh | kUv, {K(ImGuiKey_L)}},
+    {H::SelectLoop, "select_loop", G::Selection, kMesh | kUv, {K(kShift | ImGuiKey_L)}},
+    {H::SelectRing, "select_ring", G::Selection, kMesh | kUv, {K(kCtrl | kShift | ImGuiKey_L)}},
+    // Ctrl adds the hop to the selection instead of replacing it (Nodes).
+    {H::WalkParent, "walk_parent", G::Selection, kRig | kSkin, {K(ImGuiKey_UpArrow)}, kCtrl},
+    {H::WalkChild, "walk_child", G::Selection, kRig | kSkin, {K(ImGuiKey_DownArrow)}, kCtrl},
+    {H::WalkPrevious, "walk_previous", G::Selection, kRig | kSkin, {K(ImGuiKey_LeftArrow)}, kCtrl},
+    {H::WalkNext, "walk_next", G::Selection, kRig | kSkin, {K(ImGuiKey_RightArrow)}, kCtrl},
+
+    {H::Level1, "level_1", G::Levels, kMesh | kUv | kSkin, {K(ImGuiKey_1)}},
+    {H::Level2, "level_2", G::Levels, kMesh | kUv | kSkin, {K(ImGuiKey_2)}},
+    {H::Level3, "level_3", G::Levels, kMesh | kUv | kSkin, {K(ImGuiKey_3)}},
+    {H::Level4, "level_4", G::Levels, kMesh | kUv | kSkin, {K(ImGuiKey_4)}},
+    {H::LevelNone, "level_none", G::Levels, kMesh | kUv, {K(ImGuiKey_5)}},
+
+    {H::AutoIk, "auto_ik", G::Animation, kAnimations, {K(ImGuiKey_T)}},
+    {H::ChainLonger, "chain_longer", G::Animation, kAnimations, {K(ImGuiKey_PageUp)}},
+    {H::ChainShorter, "chain_shorter", G::Animation, kAnimations, {K(ImGuiKey_PageDown)}},
+    {H::SetKey, "set_key", G::Animation, kAnimations, {K(ImGuiKey_K)}},
+    {H::GoToStart, "go_to_start", G::Animation, kAnimations, {K(ImGuiKey_Home)}},
+    {H::GoToEnd, "go_to_end", G::Animation, kAnimations, {K(ImGuiKey_End)}},
+    {H::PlayPause, "play_pause", G::Animation, kAnimations, {C('/')}},
+    {H::StepBack, "step_back", G::Animation, kAnimations, {C(',')}},
+    {H::StepForward, "step_forward", G::Animation, kAnimations, {C('.')}},
+    {H::PreviousKey, "previous_key", G::Animation, kAnimations, {C('<')}},
+    {H::NextKey, "next_key", G::Animation, kAnimations, {C('>')}},
+
+    {H::Inset, "mesh_inset", G::Mesh, kMesh, {K(ImGuiKey_I)}},
+    {H::Cut, "mesh_cut", G::Mesh, kMesh, {K(ImGuiKey_K)}},
+    {H::Connect, "mesh_connect", G::Mesh, kMesh, {K(ImGuiKey_J)}},
+    {H::Weld, "mesh_weld", G::Mesh, kMesh, {K(ImGuiKey_M)}},
+    {H::TargetWeld, "mesh_target_weld", G::Mesh, kMesh, {K(kShift | ImGuiKey_M)}},
+    {H::MakeFace, "mesh_make_face", G::Mesh, kMesh, {K(ImGuiKey_F)}},
+    // X is Blender's, Backspace 3ds Max's.
+    {H::Remove, "mesh_remove", G::Mesh, kMesh, {K(ImGuiKey_X), K(ImGuiKey_Backspace)}},
+    {H::Detach, "mesh_detach", G::Mesh, kMesh, {K(ImGuiKey_P)}},
+    {H::Extrude, "mesh_extrude", G::Mesh, kMesh, {K(kShift | ImGuiKey_E)}},
+    {H::Duplicate, "mesh_duplicate", G::Mesh, kMesh, {K(kShift | ImGuiKey_D)}},
+    {H::Flip, "mesh_flip", G::Mesh, kMesh, {K(kShift | ImGuiKey_N)}},
+    {H::ToQuads, "mesh_to_quads", G::Mesh, kMesh, {K(ImGuiKey_Q)}},
+    {H::Bridge, "mesh_bridge", G::Mesh, kMesh, {K(kShift | ImGuiKey_B)}},
+    {H::Chamfer, "mesh_chamfer", G::Mesh, kMesh, {K(kCtrl | ImGuiKey_B)}},
+    {H::LoopCut, "mesh_loop_cut", G::Mesh, kMesh, {K(kCtrl | ImGuiKey_R)}},
+    {H::Hinge, "mesh_hinge", G::Mesh, kMesh, {K(ImGuiKey_G)}},
+    {H::Collapse, "mesh_collapse", G::Mesh, kMesh, {K(ImGuiKey_C)}},
+    {H::InsertVertex, "mesh_insert_vertex", G::Mesh, kMesh, {K(ImGuiKey_V)}},
+    {H::Divide, "mesh_divide", G::Mesh, kMesh, {K(ImGuiKey_D)}},
+    {H::Turn, "mesh_turn", G::Mesh, kMesh, {K(ImGuiKey_T)}},
+    {H::Hard, "mesh_hard", G::Mesh, kMesh, {K(kShift | ImGuiKey_S)}},
+    {H::Soft, "mesh_soft", G::Mesh, kMesh, {K(ImGuiKey_S)}},
+    // Slice is Cut's plane, Make Planar flattens what Make Face made.
+    {H::Slice, "mesh_slice", G::Mesh, kMesh, {K(kShift | ImGuiKey_K)}},
+    {H::Symmetrize, "mesh_symmetrize", G::Mesh, kMesh, {K(kCtrl | ImGuiKey_M)}},
+    {H::MakePlanar, "mesh_make_planar", G::Mesh, kMesh, {K(kShift | ImGuiKey_F)}},
+    // Blender's Add; the key makes the last shape made.
+    {H::Primitive, "mesh_primitive", G::Mesh, kMesh, {K(kShift | ImGuiKey_A)}},
+    {H::ToPolygons, "mesh_to_polygons", G::Mesh, kMesh, {K(kShift | ImGuiKey_Q)}},
+    {H::EditTriangulation, "mesh_edit_triangulation", G::Mesh, kMesh, {K(kShift | ImGuiKey_T)}},
+    // Blender's Triangulate Faces.
+    {H::Triangulate, "mesh_triangulate", G::Mesh, kMesh, {K(kCtrl | ImGuiKey_T)}},
+    {H::Retriangulate, "mesh_retriangulate", G::Mesh, kMesh, {K(kCtrl | kShift | ImGuiKey_T)}},
+
+    {H::UvSelectTool, "uv_select_tool", G::Uv, kUv, {K(ImGuiKey_Q)}},
+    {H::UvCutTool, "uv_cut_tool", G::Uv, kUv, {K(ImGuiKey_K)}},
+    {H::UvMarkSeam, "uv_mark_seam", G::Uv, kUv, {K(ImGuiKey_C)}},
+    {H::UvClearSeam, "uv_clear_seam", G::Uv, kUv, {K(kShift | ImGuiKey_C)}},
+    {H::UvUnwrap, "uv_unwrap", G::Uv, kUv, {K(ImGuiKey_U)}},
+    {H::UvRelax, "uv_relax", G::Uv, kUv, {K(kShift | ImGuiKey_U)}},
+    {H::UvPin, "uv_pin", G::Uv, kUv, {K(ImGuiKey_P)}},
+    {H::UvPack, "uv_pack", G::Uv, kUv, {K(kShift | ImGuiKey_P)}},
+    {H::UvStackMirrored, "uv_stack_mirrored", G::Uv, kUv, {K(kShift | ImGuiKey_S)}},
+    {H::UvLock, "uv_lock", G::Uv, kUv, {K(kCtrl | ImGuiKey_L)}},
+    // Shift+click still extends the path while it is held.
+    {H::UvPath, "uv_path", G::Uv, kUv, {K(ImGuiKey_J)}, kShift, true},
+    {H::UvMarkAround, "uv_mark_around", G::Uv, kUv, {K(kCtrl | kShift | ImGuiKey_C)}},
+    {H::UvStraighten, "uv_straighten", G::Uv, kUv, {K(ImGuiKey_T)}},
+    {H::UvRectangle, "uv_rectangle", G::Uv, kUv, {K(kShift | ImGuiKey_T)}},
+    {H::UvOrient, "uv_orient", G::Uv, kUv, {K(ImGuiKey_O)}},
+    {H::UvMatchDensity, "uv_match_density", G::Uv, kUv, {K(ImGuiKey_D)}},
+    {H::UvSetDensity, "uv_set_density", G::Uv, kUv, {K(kShift | ImGuiKey_D)}},
+
+    {H::SkinSelectTool, "skin_select_tool", G::Skin, kSkin, {K(ImGuiKey_Q)}},
+    {H::SkinPaintTool, "skin_paint_tool", G::Skin, kSkin, {K(ImGuiKey_B)}},
+    {H::SkinEnvelopesTool, "skin_envelopes_tool", G::Skin, kSkin, {K(ImGuiKey_V)}},
+    {H::SkinPoseTool, "skin_pose_tool", G::Skin, kSkin, {K(ImGuiKey_T)}},
+    {H::SkinEyedropper, "skin_eyedropper", G::Skin, kSkin, {K(ImGuiKey_I)}},
+    {H::SkinPreviousBone, "skin_previous_bone", G::Skin, kSkin, {K(ImGuiKey_X)}},
+    {H::SkinRadius, "skin_radius", G::Skin, kSkin, {K(ImGuiKey_F)}},
+    {H::SkinStrength, "skin_strength", G::Skin, kSkin, {K(kShift | ImGuiKey_F)}},
+    {H::SkinRadiusDown, "skin_radius_down", G::Skin, kSkin, {K(ImGuiKey_LeftBracket)}},
+    {H::SkinRadiusUp, "skin_radius_up", G::Skin, kSkin, {K(ImGuiKey_RightBracket)}},
+    {H::SkinStrengthDown, "skin_strength_down", G::Skin, kSkin, {K(kShift | ImGuiKey_LeftBracket)}},
+    {H::SkinStrengthUp, "skin_strength_up", G::Skin, kSkin, {K(kShift | ImGuiKey_RightBracket)}},
+    {H::SkinCopy, "skin_copy", G::Skin, kSkin, {K(kCtrl | ImGuiKey_C)}},
+    {H::SkinPaste, "skin_paste", G::Skin, kSkin, {K(kCtrl | ImGuiKey_V)}},
+    // Held at the press, it makes that drag a lasso; a modifier still combines.
+    {H::SkinLasso, "skin_lasso", G::Skin, kSkin, {K(ImGuiKey_L)}, kCtrl | kShift, true},
+    {H::SkinRigid, "skin_rigid", G::Skin, kSkin, {K(ImGuiKey_R)}},
+    {H::SkinSmooth, "skin_smooth", G::Skin, kSkin, {K(ImGuiKey_S)}},
+    {H::SkinSoften, "skin_soften", G::Skin, kSkin, {K(kShift | ImGuiKey_S)}},
+    {H::SkinNormalize, "skin_normalize", G::Skin, kSkin, {K(ImGuiKey_N)}},
+    {H::SkinPrune, "skin_prune", G::Skin, kSkin, {K(ImGuiKey_P)}},
+    {H::SkinMirror, "skin_mirror", G::Skin, kSkin, {K(ImGuiKey_M)}},
+    {H::SkinSelectMirror, "skin_select_mirror", G::Skin, kSkin, {K(kShift | ImGuiKey_M)}},
+};
+
+constexpr usize kCount = static_cast<usize>(Hotkey::Count);
+static_assert(std::size(kCommands) == kCount);
+static_assert([] {
+    for (usize i = 0; i < kCount; ++i)
+        if (static_cast<usize>(kCommands[i].id) != i)
+            return false;
+    return true;
+}());
+
+struct State {
+    std::array<std::vector<Binding>, kCount> bindings;
+    bool capturing = false;
+};
+
+std::vector<Binding> Defaults(const Command& command) {
+    std::vector<Binding> out;
+    for (const Binding& b : command.defaults)
+        if (!b.Empty())
+            out.push_back(b);
+    return out;
+}
+
+State& Live() {
+    static State state = [] {
+        State s;
+        for (const Command& c : kCommands)
+            s.bindings[static_cast<usize>(c.id)] = Defaults(c);
+        return s;
+    }();
+    return state;
+}
+
+ImGuiKey KeyOf(const Binding& b) {
+    return static_cast<ImGuiKey>(b.chord & ~ImGuiMod_Mask_);
+}
+
+ImGuiKeyChord ModsHeld() {
+    const ImGuiIO& io = ImGui::GetIO();
+    return (io.KeyCtrl ? ImGuiMod_Ctrl : 0) | (io.KeyShift ? ImGuiMod_Shift : 0) | (io.KeyAlt ? ImGuiMod_Alt : 0);
+}
+
+bool Matches(const Command& command, const Binding& b, bool repeat, bool down) {
+    if (b.character != 0) {
+        if (down)
+            return false;
+        for (const ImWchar typed : ImGui::GetIO().InputQueueCharacters)
+            if (typed == static_cast<ImWchar>(static_cast<unsigned char>(b.character)))
+                return true;
+        return false;
+    }
+    const ImGuiKey key = KeyOf(b);
+    if (key == ImGuiKey_None || ((ModsHeld() ^ (b.chord & ImGuiMod_Mask_)) & ~command.loose) != 0)
+        return false;
+    return down ? ImGui::IsKeyDown(key) : ImGui::IsKeyPressed(key, repeat);
+}
+
+/// Same key under the modifiers either side counts.
+bool Same(const Binding& a, const Binding& b, ImGuiKeyChord loose) {
+    if (a.character != 0 || b.character != 0)
+        return a.character == b.character;
+    return KeyOf(a) == KeyOf(b) && ((a.chord ^ b.chord) & ImGuiMod_Mask_ & ~loose) == 0;
+}
+
+/// The keys whose names the catalogs carry; everything else is its own name.
+const char* KeyCatalogName(ImGuiKey key) {
+    switch (key) {
+    case ImGuiKey_PageUp: return "hotkey.key.page_up";
+    case ImGuiKey_PageDown: return "hotkey.key.page_down";
+    case ImGuiKey_Delete: return "hotkey.key.delete";
+    case ImGuiKey_Backspace: return "hotkey.key.backspace";
+    case ImGuiKey_Enter: return "hotkey.key.enter";
+    case ImGuiKey_KeypadEnter: return "hotkey.key.keypad_enter";
+    case ImGuiKey_Escape: return "hotkey.key.escape";
+    case ImGuiKey_Space: return "hotkey.key.space";
+    case ImGuiKey_Home: return "hotkey.key.home";
+    case ImGuiKey_End: return "hotkey.key.end";
+    case ImGuiKey_Insert: return "hotkey.key.insert";
+    case ImGuiKey_Tab: return "hotkey.key.tab";
+    case ImGuiKey_UpArrow: return "hotkey.key.up";
+    case ImGuiKey_DownArrow: return "hotkey.key.down";
+    case ImGuiKey_LeftArrow: return "hotkey.key.left";
+    case ImGuiKey_RightArrow: return "hotkey.key.right";
+    default: return nullptr;
+    }
+}
+
+/// The punctuation keys, as the character a US layout prints on them.
+const char* KeyGlyph(ImGuiKey key) {
+    switch (key) {
+    case ImGuiKey_Apostrophe: return "'";
+    case ImGuiKey_Comma: return ",";
+    case ImGuiKey_Minus: return "-";
+    case ImGuiKey_Period: return ".";
+    case ImGuiKey_Slash: return "/";
+    case ImGuiKey_Semicolon: return ";";
+    case ImGuiKey_Equal: return "=";
+    case ImGuiKey_LeftBracket: return "[";
+    case ImGuiKey_Backslash: return "\\";
+    case ImGuiKey_RightBracket: return "]";
+    case ImGuiKey_GraveAccent: return "`";
+    default: return nullptr;
+    }
+}
+
+std::string_view Trim(std::string_view s) {
+    while (!s.empty() && (s.front() == ' ' || s.front() == '\t'))
+        s.remove_prefix(1);
+    while (!s.empty() && (s.back() == ' ' || s.back() == '\t'))
+        s.remove_suffix(1);
+    return s;
+}
+
+std::vector<Binding> ParseList(std::string_view text) {
+    std::vector<Binding> out;
+    usize at = 0;
+    while (at < text.size()) {
+        while (at < text.size() && (text[at] == ' ' || text[at] == ','))
+            ++at;
+        if (at >= text.size())
+            break;
+        // A quoted character may itself be the separator.
+        usize end = text[at] == '\'' && at + 2 < text.size() && text[at + 2] == '\'' ? at + 3 : text.find(',', at);
+        if (end == std::string_view::npos)
+            end = text.size();
+        if (const std::optional<Binding> b = Parse(text.substr(at, end - at)); b && !b->Empty())
+            out.push_back(*b);
+        at = end;
+    }
+    return out;
+}
+
+} // namespace
+
+std::span<const Command> Commands() {
+    return kCommands;
+}
+
+const Command& Info(Hotkey hotkey) {
+    return kCommands[static_cast<usize>(hotkey)];
+}
+
+std::optional<Hotkey> Find(std::string_view name) {
+    for (const Command& c : kCommands)
+        if (name == c.name)
+            return c.id;
+    return std::nullopt;
+}
+
+std::span<const Binding> Bindings(Hotkey hotkey) {
+    // Count is "no command": a tooltip for a tool without a key asks for it.
+    if (hotkey >= Hotkey::Count)
+        return {};
+    return Live().bindings[static_cast<usize>(hotkey)];
+}
+
+void SetBindings(Hotkey hotkey, std::vector<Binding> bindings) {
+    std::erase_if(bindings, [](const Binding& b) { return b.Empty(); });
+    Live().bindings[static_cast<usize>(hotkey)] = std::move(bindings);
+}
+
+bool IsDefault(Hotkey hotkey) {
+    const std::span<const Binding> now = Bindings(hotkey);
+    const std::vector<Binding> defaults = Defaults(Info(hotkey));
+    return std::equal(now.begin(), now.end(), defaults.begin(), defaults.end());
+}
+
+void ResetBindings(Hotkey hotkey) {
+    SetBindings(hotkey, Defaults(Info(hotkey)));
+}
+
+void ResetAll() {
+    for (const Command& c : kCommands)
+        ResetBindings(c.id);
+}
+
+bool Pressed(Hotkey hotkey, bool repeat) {
+    if (Live().capturing)
+        return false;
+    for (const Binding& b : Bindings(hotkey))
+        if (Matches(Info(hotkey), b, repeat, false))
+            return true;
+    return false;
+}
+
+bool Down(Hotkey hotkey) {
+    if (Live().capturing)
+        return false;
+    for (const Binding& b : Bindings(hotkey))
+        if (Matches(Info(hotkey), b, false, true))
+            return true;
+    return false;
+}
+
+void ClaimKeys(Hotkey hotkey, ImGuiID owner) {
+    for (const Binding& b : Bindings(hotkey))
+        if (b.character == 0 && KeyOf(b) != ImGuiKey_None)
+            ImGui::SetKeyOwner(KeyOf(b), owner);
+}
+
+void SetCapturing(bool capturing) {
+    Live().capturing = capturing;
+}
+
+std::string Text(const Binding& binding) {
+    if (binding.character != 0)
+        return std::string("'") + binding.character + "'";
+    if (KeyOf(binding) == ImGuiKey_None)
+        return {};
+    std::string s;
+    if (binding.chord & ImGuiMod_Ctrl)
+        s += "Ctrl+";
+    if (binding.chord & ImGuiMod_Shift)
+        s += "Shift+";
+    return s + ImGui::GetKeyName(KeyOf(binding));
+}
+
+std::optional<Binding> Parse(std::string_view text) {
+    text = Trim(text);
+    if (text.empty())
+        return Binding{};
+    if (text.size() == 3 && text.front() == '\'' && text.back() == '\'')
+        return C(text[1]);
+    ImGuiKeyChord mods = 0;
+    for (usize plus = text.find('+'); plus != std::string_view::npos; plus = text.find('+')) {
+        const std::string_view mod = Trim(text.substr(0, plus));
+        if (mod == "Ctrl")
+            mods |= ImGuiMod_Ctrl;
+        else if (mod == "Shift")
+            mods |= ImGuiMod_Shift;
+        else
+            return std::nullopt;
+        text = Trim(text.substr(plus + 1));
+    }
+    for (i32 k = ImGuiKey_NamedKey_BEGIN; k < ImGuiKey_NamedKey_END; ++k)
+        if (text == ImGui::GetKeyName(static_cast<ImGuiKey>(k)))
+            return K(mods | k);
+    return std::nullopt;
+}
+
+std::string Label(const Binding& binding) {
+    if (binding.character != 0)
+        return std::string(1, binding.character);
+    const ImGuiKey key = KeyOf(binding);
+    if (key == ImGuiKey_None)
+        return {};
+    std::string s;
+    if (binding.chord & ImGuiMod_Ctrl)
+        s += std::string(i18n::tr("hotkey.mod.ctrl")) + "+";
+    if (binding.chord & ImGuiMod_Shift)
+        s += std::string(i18n::tr("hotkey.mod.shift")) + "+";
+    if (const char* catalog = KeyCatalogName(key))
+        return s + i18n::tr(catalog);
+    if (const char* glyph = KeyGlyph(key))
+        return s + glyph;
+    return s + ImGui::GetKeyName(key);
+}
+
+std::string Label(Hotkey hotkey) {
+    std::string s;
+    for (const Binding& b : Bindings(hotkey)) {
+        if (!s.empty())
+            s += ", ";
+        s += Label(b);
+    }
+    return s;
+}
+
+std::string KeysLine(Hotkey hotkey) {
+    const std::string keys = Label(hotkey);
+    if (keys.empty())
+        return {};
+    char line[160];
+    std::snprintf(line, sizeof(line), i18n::tr("hotkey.tip"), keys.c_str());
+    return ui::kTooltipKeysMark + std::string(line);
+}
+
+std::string WithKeys(const char* text, Hotkey hotkey) {
+    const std::string line = KeysLine(hotkey);
+    return line.empty() ? std::string(text) : std::string(text) + "\n" + line;
+}
+
+std::string Expand(const char* text) {
+    std::string out;
+    for (const char* at = text; *at;) {
+        const char* close = *at == '{' ? std::strchr(at, '}') : nullptr;
+        const std::optional<Hotkey> hotkey = close ? Find(std::string_view(at + 1, close - at - 1)) : std::nullopt;
+        if (!hotkey) {
+            out += *at++;
+            continue;
+        }
+        const std::string keys = Label(*hotkey);
+        out += keys.empty() ? i18n::tr("hotkey.none") : keys;
+        at = close + 1;
+    }
+    return out;
+}
+
+std::vector<Hotkey> Conflicts(Hotkey hotkey, const Binding& binding) {
+    std::vector<Hotkey> out;
+    const Command& self = Info(hotkey);
+    for (const Command& other : kCommands) {
+        if (other.id == hotkey || (other.scope & self.scope) == 0)
+            continue;
+        for (const Binding& b : Bindings(other.id))
+            if (Same(binding, b, self.loose | other.loose)) {
+                out.push_back(other.id);
+                break;
+            }
+    }
+    return out;
+}
+
+void Load(const std::filesystem::path& file) {
+    ini::IniMap ini;
+    ini.Load(file);
+    for (const Command& c : kCommands)
+        if (const std::string* value = ini.Get(std::string("Hotkeys.") + c.name))
+            SetBindings(c.id, ParseList(*value));
+}
+
+void Save(const std::filesystem::path& file) {
+    ini::IniMap ini;
+    ini.Load(file);
+    ini.RemovePrefix("Hotkeys.");
+    for (const Command& c : kCommands) {
+        if (IsDefault(c.id))
+            continue;
+        std::string value;
+        for (const Binding& b : Bindings(c.id))
+            value += (value.empty() ? "" : ", ") + Text(b);
+        ini.Set(std::string("Hotkeys.") + c.name, value);
+    }
+    ini.Save(file);
+}
+
+} // namespace whiteout::flakes::hotkeys

@@ -1,4 +1,5 @@
 #include "ui/skin_panel.h"
+#include "ui/hotkeys.h"
 
 #include "app/viewer_app.h"
 #include "documents/document_manager.h"
@@ -652,7 +653,7 @@ void SkinPanel::BuildWeights() {
         }
         ImGui::EndPopup();
     }
-    const auto cleanup = [&](const char* key, edit::SkinOp op, f32 value, const char* tip) {
+    const auto cleanup = [&](const char* key, edit::SkinOp op, f32 value, const char* tip, hotkeys::Hotkey hotkey) {
         ImGui::SameLine();
         edit::SkinOpRequest request;
         request.op = op;
@@ -664,10 +665,10 @@ void SkinPanel::BuildWeights() {
             overlay_.RunCommand(request);
         ImGui::EndDisabled();
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-            ImGui::SetTooltip("%s", T(check.ok() ? tip : edit::SkinRefusalKey(check.refusal)));
+            ui::Tooltip(hotkeys::WithKeys(T(check.ok() ? tip : edit::SkinRefusalKey(check.refusal)), hotkey).c_str());
     };
-    cleanup("skin.assign.normalize", edit::SkinOp::Normalize, 0.0f, "skin.tip.normalize");
-    cleanup("skin.assign.prune", edit::SkinOp::Prune, 0.01f, "skin.tip.prune");
+    cleanup("skin.assign.normalize", edit::SkinOp::Normalize, 0.0f, "skin.tip.normalize", hotkeys::Hotkey::SkinNormalize);
+    cleanup("skin.assign.prune", edit::SkinOp::Prune, 0.01f, "skin.tip.prune", hotkeys::Hotkey::SkinPrune);
     // The vertex locks: the selected points, not a bone, so they sit with the
     // selection's table rather than in the ribbon (§6.2).
     const auto lockGlyph = [&](const char* id, ui::Icon icon, edit::SkinOp op, const char* tip) {
@@ -809,7 +810,7 @@ void SkinPanel::BuildBrush() {
         Press::Main)
         brush.limit = !brush.limit;
     ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
-    ImGui::TextWrapped("%s", T("skin.brush.keys"));
+    ImGui::TextWrapped("%s", hotkeys::Expand(T("skin.brush.keys")).c_str());
     ImGui::PopStyleColor();
 }
 
@@ -823,13 +824,16 @@ void SkinPanel::BuildPoseTool() {
         return;
     edit::SkinToolState& tools = session->SkinTools();
     using Press = ui::RibbonPress;
-    // Move and Rotate were W and E alone; Reset was off the strip's edge at
-    // 1280 (UX §1.4).
-    if (ui::RibbonIconButton("##pose.move", ui::Icon::Move, T("skin.tip.pose.move"), true, tools.move) == Press::Main)
+    // Move and Rotate were keys alone; Reset was off the strip's edge at 1280
+    // (UX §1.4).
+    if (ui::RibbonIconButton("##pose.move", ui::Icon::Move,
+                             hotkeys::WithKeys(T("skin.tip.pose.move"), hotkeys::Hotkey::Move).c_str(), true,
+                             tools.move) == Press::Main)
         tools.move = true;
     ImGui::SameLine(0.0f, ui::RibbonIconGap());
-    if (ui::RibbonIconButton("##pose.rotate", ui::Icon::Rotate, T("skin.tip.pose.rotate"), true, !tools.move) ==
-        Press::Main)
+    if (ui::RibbonIconButton("##pose.rotate", ui::Icon::Rotate,
+                             hotkeys::WithKeys(T("skin.tip.pose.rotate"), hotkeys::Hotkey::Rotate).c_str(), true,
+                             !tools.move) == Press::Main)
         tools.move = false;
     ImGui::SameLine(0.0f, ui::RibbonIconGap() * 4.0f);
     if (ui::RibbonIconButton("##pose.reset", ui::Icon::Restart, T("skin.pose.reset.tip"),
@@ -933,6 +937,8 @@ void SkinPanel::BuildEnvelope() {
     ImGui::BeginDisabled(!overlay_.EnvelopePreviewing());
     if (ImGui::Button(T("skin.envelope.cancel")))
         overlay_.CancelEnvelopePreview();
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+        ui::Tooltip(hotkeys::KeysLine(hotkeys::Hotkey::Cancel).c_str());
     ImGui::EndDisabled();
     ImGui::SameLine();
     ImGui::BeginDisabled(!saved);
@@ -943,7 +949,7 @@ void SkinPanel::BuildEnvelope() {
         ImGui::SetTooltip("%s", T("skin.envelope.clear.tip"));
     if (overlay_.EnvelopePreviewing()) {
         ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
-        ImGui::TextWrapped("%s", T("skin.envelope.preview"));
+        ImGui::TextWrapped("%s", hotkeys::Expand(T("skin.envelope.preview")).c_str());
         ImGui::PopStyleColor();
     }
 }

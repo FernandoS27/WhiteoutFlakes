@@ -2131,9 +2131,14 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     # The Profiles workspace: add, delete and activate a profile's material set.
     tools/basic_viewer/edit/profile_edits.cpp
     tools/basic_viewer/edit/edit_document.cpp
+    # The options a new tab opens with, kept in the ini's [Edit] section.
+    tools/basic_viewer/edit/edit_defaults.cpp
     # The UI: the frame and its panels, and the widgets they share.
     tools/basic_viewer/ui/viewer_ui.cpp
     tools/basic_viewer/ui/menu_bar.cpp
+    # The command keys, and Preferences ▸ Hotkeys that rebinds them.
+    tools/basic_viewer/ui/hotkeys.cpp
+    tools/basic_viewer/ui/hotkeys_window.cpp
     tools/basic_viewer/ui/viewport_menu.cpp
     tools/basic_viewer/ui/ribbon.cpp
     tools/basic_viewer/ui/d3_equip_popup.cpp

@@ -158,6 +158,9 @@ std::span<const ToolId> ToolsAt(MeshLevel level);
 
 /// The catalog key of @p tool's name, which is the caddy's title.
 const char* ToolNameKey(ToolId tool);
+/// The catalog key of the sentence saying what @p tool does at @p level, or
+/// null for one whose name says it all.
+const char* ToolTipKey(ToolId tool, MeshLevel level);
 
 /// The tool an open gesture is running, or `None` for a move, a cut, and
 /// anything that is not one.

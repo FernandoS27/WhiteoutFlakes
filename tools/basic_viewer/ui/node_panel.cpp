@@ -1,4 +1,5 @@
 #include "ui/node_panel.h"
+#include "ui/hotkeys.h"
 
 #include "app/viewer_app.h"
 #include "documents/document_manager.h"
@@ -447,7 +448,7 @@ void NodeInspector::BuildTPoseTab(edit::EditSession& session, wem::NodeTree& tre
         if (ImGui::Button(T("edit.tpose.show_pose")))
             state.preview = true;
     } else {
-        ImGui::TextWrapped("%s", T(state.comparing ? "edit.tpose.comparing" : "edit.tpose.correct"));
+        ImGui::TextWrapped("%s", hotkeys::Expand(T(state.comparing ? "edit.tpose.comparing" : "edit.tpose.correct")).c_str());
         // The bones' colours while armed, named once.
         const auto swatch = [](u32 rgba, const char* key) {
             const ImVec4 c = ImGui::ColorConvertU32ToFloat4(rgba);
@@ -807,7 +808,7 @@ void NodeInspector::BuildIdentity(edit::EditSession& session, wem::NodeTree& tre
         }
     }
     if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("%s", T("edit.node.hide.tip"));
+        ui::Tooltip(hotkeys::WithKeys(T("edit.node.hide.tip"), hotkeys::Hotkey::Hide).c_str());
     ImGui::SameLine();
     bool frozen = view.frozen.Contains(node);
     if (ImGui::Checkbox(T("edit.node.frozen"), &frozen)) {

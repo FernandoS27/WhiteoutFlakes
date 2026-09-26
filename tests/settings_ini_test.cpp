@@ -15,10 +15,12 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "edit/edit_defaults.h"
 #include "settings_ini.h"
 #include "storage_explorer_ini.h"
 #include "whiteout/flakes/util/path_utf8.h"
 
+#include <cmath>
 #include <fstream>
 #include <string>
 
@@ -313,4 +315,58 @@ TEST_CASE("An unrecorded browse-type mask restores the game's own default", "[se
 
     // The rest of the section still round-trips around it.
     CHECK(whiteout::flakes::LoadStorageExplorerState().folder == st.folder);
+}
+
+TEST_CASE("The editor's options come back as they were left", "[settings]") {
+    namespace edit = whiteout::flakes::edit;
+    ScopedIni ini("test_edit_defaults.ini");
+    edit::EditDefaults saved;
+    saved.gizmo.space = edit::TransformSpace::View;
+    saved.gizmo.snapRotate = true;
+    saved.gizmo.translateStep = 2.5f;
+    saved.nodes.showLabels = true;
+    saved.nodes.depth = edit::SkeletonDepth::Always;
+    saved.timeline.scale = edit::TimeScale::Fps60;
+    saved.timeline.snapStep = 1.0f / 30.0f;
+    saved.brush.radiusPixels = 64.0f;
+    saved.uv.packResolution = 1024;
+    saved.uv.backdrop = edit::UvBackdrop::Checker;
+    edit::SaveEditDefaults(saved);
+
+    const edit::EditDefaults loaded = edit::LoadEditDefaults();
+    CHECK(loaded.gizmo.space == edit::TransformSpace::View);
+    CHECK(loaded.gizmo.snapRotate);
+    CHECK(loaded.gizmo.translateStep == 2.5f);
+    CHECK(loaded.nodes.showLabels);
+    CHECK(loaded.nodes.depth == edit::SkeletonDepth::Always);
+    CHECK(loaded.timeline.scale == edit::TimeScale::Fps60);
+    // Six places, so a 30 fps frame is still one frame.
+    CHECK(std::abs(loaded.timeline.snapStep - 1.0f / 30.0f) < 1e-6f);
+    CHECK(loaded.brush.radiusPixels == 64.0f);
+    CHECK(loaded.uv.packResolution == 1024);
+    CHECK(loaded.uv.backdrop == edit::UvBackdrop::Checker);
+}
+
+TEST_CASE("An editor option past its end keeps the built-in one", "[settings]") {
+    namespace edit = whiteout::flakes::edit;
+    ScopedIni ini("test_edit_defaults_bad.ini");
+    {
+        std::ofstream f(ini.path);
+        f << "[Edit]\nTransformSpace=9\nChainLength=0\nWeightOpacity=4\nGhostPoses=-1\n";
+    }
+    const edit::EditDefaults loaded = edit::LoadEditDefaults();
+    CHECK(loaded.gizmo.space == edit::TransformSpace::World);
+    CHECK(loaded.gizmo.chainLength >= 1);
+    CHECK(loaded.skinView.opacity == 1.0f);
+    CHECK(loaded.nodes.ghostPoses == 0);
+}
+
+TEST_CASE("The view cube's switch persists beside the editor's options", "[settings]") {
+    ScopedIni ini("test_view_cube.ini");
+    CHECK(whiteout::flakes::LoadShowViewCube());
+    whiteout::flakes::SaveShowViewCube(false);
+    CHECK_FALSE(whiteout::flakes::LoadShowViewCube());
+    // Saving the editor options rewrites the file around it.
+    whiteout::flakes::edit::SaveEditDefaults({});
+    CHECK_FALSE(whiteout::flakes::LoadShowViewCube());
 }

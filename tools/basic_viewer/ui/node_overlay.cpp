@@ -1,4 +1,5 @@
 #include "ui/node_overlay.h"
+#include "ui/hotkeys.h"
 
 #include "app/viewer_app.h"
 #include "documents/document_manager.h"
@@ -744,6 +745,9 @@ bool NodeOverlay::RunGizmo(ImDrawList* dl, wem::NodeTree& tree, edit::EditSessio
     }
     case edit::TransformSpace::World:
         break;
+    case edit::TransformSpace::View:
+        tools::AlignToView(frame, camera_);
+        break;
     }
 
     // Ctrl overrides the snap per drag, in both directions: a snapped tool
@@ -804,6 +808,8 @@ bool NodeOverlay::RunTPoseGizmo(ImDrawList* dl, wem::NodeTree& tree, edit::EditS
         if (parent < tree.size())
             for (i32 a = 0; a < 3; ++a)
                 frame.axis[a] = AxisOf(points_[byNode_[parent]].frame, a);
+    } else if (opts.space == edit::TransformSpace::View) {
+        tools::AlignToView(frame, camera_);
     }
     const bool invert = ImGui::GetIO().KeyCtrl;
     tools::GizmoOptions options;
@@ -1025,6 +1031,8 @@ bool NodeOverlay::RunKeyGizmo(ImDrawList* dl, wem::NodeTree& tree, edit::EditSes
         if (parent < tree.size())
             for (i32 a = 0; a < 3; ++a)
                 frame.axis[a] = AxisOf(points_[byNode_[parent]].frame, a);
+    } else if (space == edit::TransformSpace::View) {
+        tools::AlignToView(frame, camera_);
     }
 
     const bool invert = ImGui::GetIO().KeyCtrl;
@@ -1860,7 +1868,7 @@ void NodeOverlay::PickParent(ImDrawList* dl, wem::NodeTree& tree, edit::EditSess
                              bool blocked) {
     const ImGuiIO& io = ImGui::GetIO();
     hovered_ = kNoNode;
-    if (!io.WantTextInput && ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
+    if (!io.WantTextInput && hotkeys::Pressed(hotkeys::Hotkey::Cancel)) {
         linkPick_ = false;
         return;
     }
@@ -2114,7 +2122,7 @@ void NodeOverlay::Build() {
         create_.Disarm();
         linkPick_ = false;
         // Esc takes a key drag back to the press (§5.4).
-        if (keyDragging_ && !ImGui::GetIO().WantTextInput && ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
+        if (keyDragging_ && !ImGui::GetIO().WantTextInput && hotkeys::Pressed(hotkeys::Hotkey::Cancel)) {
             CancelKeyDrag(*session);
             drag_ = Drag::None;
             tools::ResetGizmo(tools::GizmoOwner::Nodes);
