@@ -1160,6 +1160,35 @@ wdx_add_test(uv_tools_test uv_tools_test.cpp
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/uv_pick.cpp"
              ${WDX_ELEMENT_SOURCES})
 target_link_libraries(uv_tools_test PRIVATE WhiteoutFlakesConvert)
+# R6: EDIT_MODE_UV_REDESIGN.md §13's workflows W1-W17, each driven through the
+# commands in its diagram's order and held to the state it ends in.
+wdx_add_test(uv_workflow_test uv_workflow_test.cpp
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/edit_scope.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/edit_session.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/edit_step.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/uv_sets.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/uv_edit.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/tpose_edits.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/geometry_edits.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/rig_edits.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/profile_edits.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/skin_edits.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/skin_view.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/material_edits.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/mesh_edits.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/node_edits.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/anim_edits.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/anim_channels.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/anim_curves.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/anim_sample.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/skin_motion.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/skin_brush.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/extent_edits.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/element_edits.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/uv_edits.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/uv_pick.cpp"
+             ${WDX_ELEMENT_SOURCES})
+target_link_libraries(uv_workflow_test PRIVATE WhiteoutFlakesConvert)
 # U8: the UV wheel's rings -- the fixed directions, what each level lacks,
 # what refuses with nothing selected (EDIT_MODE_UV_PLAN.md §13.5).
 wdx_add_test(uv_wheel_test uv_wheel_test.cpp
@@ -1168,9 +1197,11 @@ target_include_directories(uv_wheel_test PRIVATE
                            "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer"
                            "${WhiteoutFlakes_SOURCE_DIR}/tools/common"
                            "${WhiteoutFlakes_SOURCE_DIR}/src")
-# U8: the UV window's pick, device-free (EDIT_MODE_UV_PLAN.md §13.3).
+# U8: the UV window's pick, device-free (EDIT_MODE_UV_PLAN.md §13.3), and the
+# 3D view's over the element casts (EDIT_MODE_UV_REDESIGN_PLAN.md R1).
 wdx_add_test(uv_pick_test uv_pick_test.cpp
-             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/uv_pick.cpp")
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/uv_pick.cpp"
+             ${WDX_ELEMENT_SOURCES})
 foreach(_edit_test edit_session_test node_edit_test node_create_test node_remove_test
                    node_commands_test node_copy_test
                    node_link_test node_pick_test node_shapes_test node_emphasis_test
@@ -1182,7 +1213,7 @@ foreach(_edit_test edit_session_test node_edit_test node_create_test node_remove
                    skin_edits_test skin_pose_test skin_organic_test element_pick_test
                    element_selection_test element_edits_test tool_fields_test tool_caddy_test
                    mesh_steps_test mesh_primitive_test model_create_test
-                   uv_sets_test uv_transfer_test uv_edits_test uv_tools_test uv_pick_test)
+                   uv_sets_test uv_transfer_test uv_edits_test uv_tools_test uv_workflow_test uv_pick_test)
     target_include_directories(${_edit_test} PRIVATE
                                "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer"
                                "${WhiteoutFlakes_SOURCE_DIR}/tools/common"

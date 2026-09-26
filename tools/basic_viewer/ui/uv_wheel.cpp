@@ -42,17 +42,32 @@ std::vector<WheelEntry> EntriesOf(const edit::UvWheelRing& ring) {
     return entries;
 }
 
+/// A catalogue sentence with its one `%s` filled by hand: a translation is
+/// data, never a format string.
+std::string Fill(const char* key, const std::string& name) {
+    const std::string text = i18n::tr(key);
+    const usize at = text.find("%s");
+    return at == std::string::npos ? text : text.substr(0, at) + name + text.substr(at + 2);
+}
+
 } // namespace
 
 UvWheel::UvWheel(UiContext& ctx, UvOverlay& overlay, UvWindow& window, UvPanel& panel)
     : ctx_(ctx), overlay_(overlay), window_(window), panel_(panel) {}
 
-edit::UvWheelState UvWheel::State(const edit::EditSession& session) const {
+edit::UvWheelState UvWheel::State(edit::EditSession& session) const {
     edit::UvWheelState state;
     state.tr = [](const char* key) { return i18n::tr(key); };
     const edit::UvViewOptions& options = session.UvView();
     state.level = options.level;
-    state.selection = !session.UvPicks().EmptyAt(options.level);
+    state.autoLevel = options.autoLevel;
+    state.kind = kind_;
+    state.edgeAtPointer = edgeAtPointer_;
+    const edit::ElementScope scope = overlay_.Scope(session);
+    state.pending = kind_ != edit::UvRingKind::Nothing || edit::UnwrapHasWork(scope);
+    const edit::UvProblems& problems = edit::CachedProblems(scope);
+    for (u32 row = 0; row < edit::kUvCheckRows; ++row)
+        state.problems[row] = static_cast<u32>(problems.Row(static_cast<edit::UvCheckRow>(row)).size());
     const auto& model = session.Document().models[session.ModelIndex()];
     state.sets = std::max(1u, edit::UvSetCount(model));
     state.activeSet = options.set;
@@ -60,7 +75,12 @@ edit::UvWheelState UvWheel::State(const edit::EditSession& session) const {
     state.checker = options.backdrop == edit::UvBackdrop::Checker;
     state.stretch = options.stretch;
     state.live = options.live;
+    state.mirror = options.mirror;
+    state.snap = options.snap;
+    state.overlaps = options.overlaps;
+    state.window = fromWindow_;
     state.shapeCharts = ShapeChartsAvailable();
+    state.lastProject = options.lastProject;
     return state;
 }
 
@@ -81,9 +101,19 @@ void UvWheel::Build() {
         // window's canvas, which asked this frame.
         const bool fromView = !io.WantCaptureMouse && !ImGui::IsMouseDown(ImGuiMouseButton_Left) &&
                               !overlay_.Dragging() && WheelPopup::QuickRightClick();
-        if (!fromView && !window_.WheelRequested())
+        const bool fromWindow = window_.WheelRequested();
+        if (!fromView && !fromWindow)
             return;
         at_ = io.MousePos;
+        fromWindow_ = !fromView;
+        // The ring is the selection's kind as the wheel opens, and Path to
+        // here aims at the edge under the click that opened it.
+        const edit::UvViewOptions& options = session->UvView();
+        kind_ = session->UvPicks().EmptyAt(options.level)  ? edit::UvRingKind::Nothing
+                : options.level == edit::UvLevel::Vertex ? edit::UvRingKind::Vertices
+                : options.level == edit::UvLevel::Edge   ? edit::UvRingKind::Edges
+                                                         : edit::UvRingKind::Faces;
+        edgeAtPointer_ = !fromWindow_ && overlay_.EdgeUnder(at_);
         popup_.Open(at_, false);
     }
     const auto open = static_cast<UvSubmenu>(popup_.Submenu());
@@ -92,45 +122,61 @@ void UvWheel::Build() {
     const edit::UvWheelRing child = open != UvSubmenu::None ? edit::BuildUvSubmenu(open, state) : edit::UvWheelRing{};
     const std::vector<WheelEntry> firstEntries = EntriesOf(first);
     const std::vector<WheelEntry> childEntries = EntriesOf(child);
+    // The centre: the last named command, again, on the selection as it is.
+    const UvOverlay::Repeat& repeat = overlay_.LastRepeat();
+    const edit::UvWheelItem again =
+        edit::UvWheelCentre(state, repeat.command ? Fill("uv.wheel.again", repeat.label) : std::string(),
+                            repeat.needsSelection);
+    WheelEntry centre;
+    centre.item.label = again.label.c_str();
+    centre.item.enabled = again.enabled;
+    centre.item.note = again.note.empty() ? nullptr : again.note.c_str();
     tools::WheelStyle style;
     style.radius = ui::kNodeWheelRadius;
     style.deadZone = ui::kNodeWheelDeadZone;
     style.reach = ui::kNodeWheelReach;
     style.rowWidth = ui::kSkinWheelRowWidth;
-    const WheelPopup::Outcome outcome = popup_.Build(firstEntries, first.sectors, childEntries, child.sectors, style);
+    const WheelPopup::Outcome outcome = popup_.Build(firstEntries, first.sectors, childEntries, child.sectors, style,
+                                                     repeat.command ? &centre : nullptr);
     // The click that closed the ring picks nothing.
     overlay_.BlockForFrame();
-    if (outcome.fired != tools::kNoSector) {
+    if (outcome.fired == tools::kCentre) {
+        const UvOverlay::Repeat again = repeat;
+        overlay_.Run(again.command, again.label, again.needsSelection);
+    } else if (outcome.fired != tools::kNoSector) {
         const std::vector<WheelEntry>& from = outcome.ring == 0 ? firstEntries : childEntries;
-        Run(*session, from[static_cast<usize>(outcome.fired)].id);
+        const WheelEntry& entry = from[static_cast<usize>(outcome.fired)];
+        Run(*session, entry.id, entry.item.label ? entry.item.label : "");
     }
 }
 
-void UvWheel::Run(edit::EditSession& session, u32 id) {
+void UvWheel::Run(edit::EditSession& session, u32 id, const std::string& label) {
     const u32 arg = edit::UvWheelArgOf(id);
+    const C command = edit::UvWheelCommandOf(id);
     edit::UvViewOptions& options = session.UvView();
-    const auto run = [&](auto command) { overlay_.Run(command); };
-    const auto select = [&](edit::ElementCommand command) {
-        run([command](const edit::ElementScope& s) { return edit::UvSelect(s, command); });
+    // A named command, which the centre then offers again.
+    const auto run = [&](auto body) { overlay_.Run(body, label, edit::UvWheelNeedsSelection(command)); };
+    const auto select = [&](edit::ElementCommand which) {
+        overlay_.Run([which](const edit::ElementScope& s) { return edit::UvSelect(s, which); });
     };
-    switch (edit::UvWheelCommandOf(id)) {
+    switch (command) {
     case C::Unwrap:
         run([](const edit::ElementScope& s) { return edit::Unwrap(s); });
         break;
     case C::Cut:
         run([](const edit::ElementScope& s) { return edit::MarkSelection(s, true); });
         break;
-    case C::Sew:
-        run([](const edit::ElementScope& s) { return edit::Sew(s); });
+    case C::ClearSeam:
+        run([](const edit::ElementScope& s) { return edit::MarkSelection(s, false); });
+        break;
+    case C::PathToHere:
+        overlay_.SelectPathTo(at_);
         break;
     case C::Pin:
         run([](const edit::ElementScope& s) { return edit::Pin(s); });
         break;
     case C::Pack: {
-        uv::PackOptions pack;
-        pack.resolution = options.packResolution != 0 ? options.packResolution : 1024;
-        pack.padding = options.padding;
-        pack.rotate = options.rotate;
+        const uv::PackOptions pack = edit::PackOptionsOf(options);
         run([pack](const edit::ElementScope& s) { return edit::PackCmd(s, pack); });
         break;
     }
@@ -161,23 +207,33 @@ void UvWheel::Run(edit::EditSession& session, u32 id) {
         run([](const edit::ElementScope& s) { return edit::RectangleCmd(s); });
         break;
     case C::Project: {
-        const auto shape = static_cast<uv::ProjectShape>(arg);
-        run([shape](const edit::ElementScope& s) {
-            return edit::ProjectCmd(s, shape, edit::ProjectFrameOf(s, shape, edit::UvProjectAxis::Fit));
+        options.lastProject = arg;
+        const bool fromView = arg == edit::kProjectView;
+        const auto shape = fromView ? uv::ProjectShape::Planar : static_cast<uv::ProjectShape>(arg);
+        const edit::UvProjectAxis axis = fromView ? edit::UvProjectAxis::View : edit::UvProjectAxis::Fit;
+        const edit::UvProjectView camera = overlay_.ProjectView(session);
+        run([shape, axis, camera](const edit::ElementScope& s) {
+            return edit::ProjectCmd(s, shape, edit::ProjectFrameOf(s, shape, axis, camera));
         });
         break;
     }
-    case C::Stack:
-        run([](const edit::ElementScope& s) { return edit::StackCmd(s); });
+    case C::StackMirrored:
+        run([](const edit::ElementScope& s) { return edit::StackMirroredCmd(s); });
         break;
-    case C::FreeLock:
-        run([](const edit::ElementScope& s) { return edit::FreeLock(s); });
+    case C::Orient:
+        run([](const edit::ElementScope& s) { return edit::OrientCmd(s); });
+        break;
+    case C::Lock:
+        run([](const edit::ElementScope& s) { return edit::LockCmd(s); });
         break;
     case C::MatchDensity: {
         const u32 resolution = options.packResolution;
         run([resolution](const edit::ElementScope& s) { return edit::MatchDensityCmd(s, resolution); });
         break;
     }
+    case C::ClearInside:
+        run([](const edit::ElementScope& s) { return edit::ClearSeamsInsideCmd(s); });
+        break;
     case C::SeamsFromSkeleton:
         run([](const edit::ElementScope& s) { return edit::SeamsFromSkeletonCmd(s); });
         break;
@@ -186,11 +242,28 @@ void UvWheel::Run(edit::EditSession& session, u32 id) {
         run([detail](const edit::ElementScope& s) { return edit::SeamsFromShapeCmd(s, detail); });
         break;
     }
-    case C::MirrorSeams:
-        run([](const edit::ElementScope& s) { return edit::MirrorMarksCmd(s); });
+    case C::SeamsByAngle: {
+        const f32 angle = options.seamAngle;
+        run([angle](const edit::ElementScope& s) { return edit::SeamsByAngleCmd(s, angle); });
+        break;
+    }
+    case C::Mirror:
+        options.mirror = !options.mirror;
         break;
     case C::UnpinAll:
         run([](const edit::ElementScope& s) { return edit::UnpinAll(s); });
+        break;
+    case C::CutBrush:
+        options.tool = edit::UvTool::CutBrush;
+        break;
+    case C::Preset:
+        panel_.AskPreset(static_cast<edit::UvPreset>(arg));
+        break;
+    case C::StartOver:
+        panel_.AskStartOver();
+        break;
+    case C::SelectProblem:
+        panel_.SelectProblem(static_cast<edit::UvCheckRow>(arg));
         break;
     case C::SetActive:
         if (options.set != arg) {
@@ -204,9 +277,6 @@ void UvWheel::Run(edit::EditSession& session, u32 id) {
         break;
     case C::DeleteSet:
         panel_.DeleteSet();
-        break;
-    case C::Transfer:
-        panel_.Transfer();
         break;
     case C::Occlusion:
         panel_.Occlusion();
@@ -248,8 +318,18 @@ void UvWheel::Run(edit::EditSession& session, u32 id) {
     case C::Live:
         options.live = !options.live;
         break;
+    case C::Snap:
+        options.snap = !options.snap;
+        break;
+    case C::Overlaps:
+        options.overlaps = !options.overlaps;
+        break;
     case C::SetLevel:
         options.level = static_cast<edit::UvLevel>(arg);
+        options.autoLevel = false;
+        break;
+    case C::SetAuto:
+        options.autoLevel = true;
         break;
     case C::None:
     case C::Count:

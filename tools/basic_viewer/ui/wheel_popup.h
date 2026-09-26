@@ -86,8 +86,13 @@ public:
     /// One frame of the open wheel. @p first is the first ring's sectors and
     /// then its list rows, @p child the open second ring's (ignored when none
     /// is open). Nothing is drawn, and nothing returned, while it is closed.
+    ///
+    /// @p centreEntry, when given, is the first ring's centre: a click in the
+    /// dead zone fires it as `tools::kCentre`. Null leaves the dead zone as it
+    /// always was, so a host without one is untouched.
     Outcome Build(std::span<const WheelEntry> first, i32 firstSectors,
-                  std::span<const WheelEntry> child, i32 childSectors, const tools::WheelStyle& style);
+                  std::span<const WheelEntry> child, i32 childSectors, const tools::WheelStyle& style,
+                  const WheelEntry* centreEntry = nullptr);
 
 private:
     const char* id_;

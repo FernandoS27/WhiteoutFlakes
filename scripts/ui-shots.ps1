@@ -57,8 +57,13 @@ $shots = @(
     @{ panel = "edit-uv-seams";        args = @("--ui-shot-pointer", "400", "450") },
     @{ panel = "edit-uv-pack";         args = @() },
     @{ panel = "edit-uv-occlusion";    args = @() },
-    @{ panel = "edit-uv-transfer";     args = @() },
     @{ panel = "edit-uv-redo";         args = @() },
+    # R5's window: the strip and status line, the 3D view's hover shown in the
+    # window, and Show overlaps' tint.
+    @{ panel = "edit-uv-window-tools"; args = @() },
+    @{ panel = "edit-uv-hover";        args = @("--ui-shot-pointer", "500", "650") },
+    @{ panel = "edit-uv-overlaps";     args = @() },
+    @{ panel = "edit-uv-mesh";         args = @() },
     @{ panel = "edit-workshop";        args = @() },
     @{ panel = "edit-workshop-tracksets"; args = @() },
     @{ panel = "edit-mesh-hd";         args = @() },

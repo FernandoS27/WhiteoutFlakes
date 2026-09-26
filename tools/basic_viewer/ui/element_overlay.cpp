@@ -15,6 +15,7 @@
 #include "renderer/model/model_instance.h"
 #include "renderer/render_service.h"
 #include "renderer/scene_manager.h"
+#include "ui/drag_select.h"
 #include "ui/ui_context.h"
 #include "ui/ui_layout.h"
 #include "ui/ui_metrics.h"
@@ -41,8 +42,7 @@ namespace core = renderer::core;
 namespace wem = ::whiteout::models::wem;
 
 // The Nodes marquee's colours, so a drag reads the same in every workspace.
-constexpr ImU32 kMarquee = IM_COL32(255, 160, 40, 230);
-constexpr ImU32 kMarqueeFill = IM_COL32(255, 160, 40, 36);
+constexpr ImU32 kMarquee = ui::kMarqueeLine;
 /// An unmodelled mesh with fewer faces is prepared on the spot: the task's
 /// own cost is more than the prepare's.
 constexpr u32 kPrepareOnTaskFaces = 2000;
@@ -199,8 +199,7 @@ void ElementOverlay::StandDown() {
     flags_ = {};
     facesFor_ = ~0u;
     hovered_ = {};
-    pressing_ = dragging_ = false;
-    lasso_.clear();
+    select_.Cancel();
     wantsMouse_ = false;
     gizmoHot_ = false;
     preparing_ = false;
@@ -483,7 +482,7 @@ void ElementOverlay::Build() {
         RunClickMode(dl, *session, blocked);
         taken = true;
     } else {
-        taken = RunTransform(dl, *session, blocked || pressing_);
+        taken = RunTransform(dl, *session, blocked || select_.Pressing());
     }
     // After the tool, so the lit edges sit over the cage rather than under it.
     if (dissolveShow_ != edit::ToolId::None || armed_ == edit::ToolId::ToQuads ||
@@ -496,7 +495,7 @@ void ElementOverlay::Build() {
     // headless capture has no pointer to say it beside.
     if (!blocked && ImGui::IsMousePosValid())
         DrawStepHint(dl);
-    Interact(*session, blocked || (taken && !pressing_));
+    Interact(*session, blocked || (taken && !select_.Pressing()));
     wantsMouse_ = wantsMouse_ || taken;
     // EVERY live write, not only a move's: an amount is a live write too, and
     // gating this on the gizmo's drag is what kept an open Extrude off the
@@ -588,23 +587,29 @@ void ElementOverlay::BuildMeshLevel(edit::EditSession& session, bool wheelBlocke
     RunCaddy(session);
 }
 
-std::vector<u8> ElementOverlay::OfferedAt(edit::EditSession& session) const {
+std::vector<u8> ElementOverlay::PickableAt(edit::EditSession& session) const {
     const DocumentState& state = ctx_.app.Documents().ActiveState();
     const wem::Model& model = session.Document().models[session.ModelIndex()];
     const u32 meshCount = static_cast<u32>(model.meshes.size());
-    // What the Mesh level would let you pick (EDIT_MODE_MESH §3.4) and, when
-    // meshes are selected there, only those (§4.2).
     const bool ghosts = session.MeshView().hiddenMeshes;
-    const edit::MeshSelection& meshes = session.MeshPicks();
-    std::vector<u8> offered(meshCount, 0);
+    std::vector<u8> pickable(meshCount, 0);
     for (u32 m = 0; m < meshCount; ++m) {
         bool viewHidden = false;
         for (const u32 g : GeosetsOf(state, m))
             viewHidden = viewHidden || Hidden(state, g);
-        const bool pickable =
-            edit::WhyMeshAbsent(model, m, session.Profile(), viewHidden, ghosts) == edit::MeshAbsence::None;
-        offered[m] = pickable && (meshes.Empty() || meshes.Contains(m)) ? 1 : 0;
+        pickable[m] =
+            edit::WhyMeshAbsent(model, m, session.Profile(), viewHidden, ghosts) == edit::MeshAbsence::None ? 1 : 0;
     }
+    return pickable;
+}
+
+std::vector<u8> ElementOverlay::OfferedAt(edit::EditSession& session) const {
+    // What the Mesh level would let you pick (EDIT_MODE_MESH §3.4) and, when
+    // meshes are selected there, only those (§4.2).
+    const edit::MeshSelection& meshes = session.MeshPicks();
+    std::vector<u8> offered = PickableAt(session);
+    for (u32 m = 0; m < offered.size(); ++m)
+        offered[m] = offered[m] && (meshes.Empty() || meshes.Contains(m)) ? 1 : 0;
     return offered;
 }
 
@@ -623,7 +628,7 @@ edit::ElementScope ElementOverlay::UvScope(edit::EditSession& session) {
 
 void ElementOverlay::PublishUv(edit::EditSession& session, edit::MeshLevel level,
                                const std::vector<std::vector<u32>>& selected, const UvMarks& marks, u32 serial,
-                               u32 hoverMesh, const std::vector<u32>& hover) {
+                               u32 hoverMesh, const std::vector<u32>& hover, edit::MeshLevel hoverLevel) {
     ViewerApp& app = ctx_.app;
     renderer::RenderService& service = app.Service();
     const model::Actor* actor = app.Playback().FocusActor();
@@ -682,14 +687,14 @@ void ElementOverlay::PublishUv(edit::EditSession& session, edit::MeshLevel level
     std::vector<u32> hoverIds;
     if (hoverMesh < views.drawn.size() && !hover.empty()) {
         for (const edit::DrawnMap& map : views.drawn[hoverMesh]) {
-            hoverIds = DrawnIds(map, level, hover);
+            hoverIds = DrawnIds(map, hoverLevel, hover);
             if (!hoverIds.empty()) {
                 hoverGeoset = static_cast<i32>(map.geoset);
                 break;
             }
         }
     }
-    service.SetMeshHover(handle, hoverGeoset, KindOf(level), hoverIds);
+    service.SetMeshHover(handle, hoverGeoset, KindOf(hoverLevel), hoverIds);
 }
 
 edit::ElementScope ElementOverlay::MeshLevelScope(edit::EditSession& session) {
@@ -916,7 +921,7 @@ void ElementOverlay::Interact(edit::EditSession& session, bool blocked) {
     const wem::Model& model = session.Document().models[session.ModelIndex()];
 
     // The cast, again only when the pointer or the selection moved.
-    if (!blocked && ImGui::IsMousePosValid() && !dragging_) {
+    if (!blocked && ImGui::IsMousePosValid() && !select_.Dragging()) {
         if (mouse.x != castAt_.x || mouse.y != castAt_.y || session.SelectionSerial() != castSerial_) {
             const edit::PickView pick = PickViewAt(mouse);
             hovered_ = level == edit::MeshLevel::Vertex   ? edit::PickVertex(targets, pick)
@@ -926,11 +931,11 @@ void ElementOverlay::Interact(edit::EditSession& session, bool blocked) {
             castAt_ = mouse;
             castSerial_ = session.SelectionSerial();
         }
-    } else if (!pressing_) {
+    } else if (!select_.Pressing()) {
         hovered_ = {};
         castAt_ = ImVec2(-1.0f, -1.0f);
     }
-    wantsMouse_ = !blocked || pressing_;
+    wantsMouse_ = !blocked || select_.Pressing();
 
     const auto viewOf = [&](u32 m) -> const edit::PreparedMesh* { return views.Of(m); };
     const auto elementsOf = [&](const edit::ElementPick& pick, bool doubled) {
@@ -961,56 +966,19 @@ void ElementOverlay::Interact(edit::EditSession& session, bool blocked) {
     if (!blocked && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left) && hovered_.Hit()) {
         combine(edit::CombineOf(io.KeyCtrl, io.KeyShift, edit::SelectGesture::DoubleClick), hovered_.mesh,
                 elementsOf(hovered_, true), true);
-        pressing_ = false;
+        select_.Cancel();
         return;
     }
-    if (!pressing_ && !blocked && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
-        pressing_ = true;
-        dragging_ = false;
-        pressAt_ = mouse;
-        lasso_.assign(1, mouse);
-    }
-    if (!pressing_)
+    if (!select_.Pressing() && !blocked && ImGui::IsMouseClicked(ImGuiMouseButton_Left))
+        select_.Press(mouse);
+    const ui::DragSelect::Step step = select_.Track(mouse, ImGui::IsMouseDown(ImGuiMouseButton_Left),
+                                                  session.ElementToolState().lasso, ImGui::GetBackgroundDrawList());
+    if (step == ui::DragSelect::Step::Idle || step == ui::DragSelect::Step::Held)
         return;
-
-    const bool lasso = session.ElementToolState().lasso;
-    const f32 dx = mouse.x - pressAt_.x;
-    const f32 dy = mouse.y - pressAt_.y;
-    if (!dragging_ && std::sqrt(dx * dx + dy * dy) > ui::kMarqueeThreshold)
-        dragging_ = true;
-    ImDrawList* dl = ImGui::GetBackgroundDrawList();
-    const ImVec2 lo(std::min(pressAt_.x, mouse.x), std::min(pressAt_.y, mouse.y));
-    const ImVec2 hi(std::max(pressAt_.x, mouse.x), std::max(pressAt_.y, mouse.y));
-    if (dragging_) {
-        if (lasso) {
-            const ImVec2& last = lasso_.back();
-            if (std::hypot(mouse.x - last.x, mouse.y - last.y) > 2.0f)
-                lasso_.push_back(mouse);
-            dl->AddPolyline(lasso_.data(), static_cast<int>(lasso_.size()), kMarquee, ImDrawFlags_Closed, 1.4f);
-        } else {
-            dl->AddRectFilled(lo, hi, kMarqueeFill);
-            dl->AddRect(lo, hi, kMarquee, 0.0f, 0, 1.4f);
-        }
-    }
-    if (ImGui::IsMouseDown(ImGuiMouseButton_Left))
-        return;
-
-    pressing_ = false;
-    if (dragging_) {
-        dragging_ = false;
-        // Pixels to NDC, y up.
-        const auto ndc = [&](ImVec2 p) {
-            return Vector2f{((p.x - camera_.origin.x) / camera_.size.x) * 2.0f - 1.0f,
-                            1.0f - ((p.y - camera_.origin.y) / camera_.size.y) * 2.0f};
-        };
-        std::vector<Vector2f> polygon;
-        if (lasso) {
-            for (const ImVec2& p : lasso_)
-                polygon.push_back(ndc(p));
-        } else {
-            polygon = {ndc(lo), ndc(ImVec2(hi.x, lo.y)), ndc(hi), ndc(ImVec2(lo.x, hi.y))};
-        }
-        lasso_.clear();
+    if (step == ui::DragSelect::Step::Drag) {
+        const std::vector<Vector2f> polygon =
+            ui::PixelsToNdc(select_.Polygon(), ImVec2(camera_.origin.x, camera_.origin.y),
+                            ImVec2(camera_.size.x, camera_.size.y));
         const std::vector<edit::ElementRegion> caught =
             edit::PickElementsInPolygon(targets, PickViewAt(mouse), level, polygon);
         const edit::SelectCombine how = edit::CombineOf(io.KeyCtrl, io.KeyShift, edit::SelectGesture::Drag);
@@ -2495,6 +2463,17 @@ void ElementOverlay::RunFinishedTool(edit::EditSession& session, edit::ToolId to
     default:
         break;
     }
+}
+
+bool ElementOverlay::CameraInDocument(edit::EditSession& session, Vector3f& ahead, Vector3f& up) const {
+    const model::Actor* actor = ctx_.app.Playback().FocusActor();
+    if (!actor)
+        return false;
+    const Matrix44f toDoc =
+        Matrix44f::inverse(edit::DocumentToRender(actor->worldTransform, actor->worldScale, session.Document().space));
+    ahead = ::whiteout::transform_normal(camera_.forward, toDoc);
+    up = ::whiteout::transform_normal(camera_.up, toDoc);
+    return ahead.length_squared() > 1e-12f && up.length_squared() > 1e-12f;
 }
 
 bool ElementOverlay::AimPlaneStep(edit::EditSession& session, edit::MeshStep step, bool blocked) {

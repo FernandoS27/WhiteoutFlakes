@@ -7,6 +7,7 @@
 #include <whiteout/models/wem/geometry/modelling.h>
 #include <whiteout/models/wem/geometry/ops.h>
 #include <whiteout/models/wem/geometry/select.h>
+#include <whiteout/models/wem/geometry/uv/checks.h>
 #include <whiteout/models/wem/geometry/uv/layout.h>
 #include <whiteout/models/wem/geometry/uv/seams.h>
 #include <whiteout/models/wem/native/mdx_native.h>
@@ -17,8 +18,12 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstring>
+#include <deque>
 #include <map>
+#include <optional>
 #include <set>
+#include <thread>
 
 namespace whiteout::flakes::edit {
 
@@ -232,13 +237,57 @@ std::vector<u32> IslandsTouching(const wem::Mesh& mesh, const uv::UvIslands& isl
     return Sorted(std::move(out));
 }
 
-void SetFree(wem::Mesh& mesh, const uv::UvIslands& islands, std::span<const u32> list, u32 set, bool free) {
+/// What a notice calls the part face @p f is on: its section's name, else the
+/// mesh's.
+std::string PartName(const wem::Mesh& mesh, u32 f) {
+    const std::span<const u32> sections = mesh.faceSections();
+    if (f < sections.size() && sections[f] < mesh.sections.size() && !mesh.sections[sections[f]].name.empty())
+        return mesh.sections[sections[f]].name;
+    return mesh.name;
+}
+
+/// Touched (R§4.1): every island of @p after with a face whose corner's UV or
+/// pin differs from @p before's, bit for bit. The only writer of `uvFreeN`
+/// inside an edit; @p before is the edit's start on the same welded numbering.
+void MarkTouched(const wem::Mesh& before, wem::Mesh& after, u32 set) {
+    if (!after.hasConnectivity())
+        return;
+    const geom::Topology& topology = after.topology();
+    // A UV edit never changes topology; if one ever did, every face is touched.
+    const bool same = before.hasConnectivity() && before.topology().halfedgeCount() == topology.halfedgeCount();
+    const std::string uvName = geom::names::uv(set);
+    const std::string pinName = geom::names::uvPin(set);
+    const std::span<const Vector2f> uvBefore = before.attributes.get<const Vector2f>(uvName, geom::Domain::Halfedge);
+    const std::span<const Vector2f> uvAfter = after.attributes.get<const Vector2f>(uvName, geom::Domain::Halfedge);
+    const std::span<const u8> pinBefore = before.attributes.get<const u8>(pinName, geom::Domain::Halfedge);
+    const std::span<const u8> pinAfter = after.attributes.get<const u8>(pinName, geom::Domain::Halfedge);
+    // A missing layer reads as zeros, as `EnsureUvSet` would have made it.
+    const auto uvAt = [](std::span<const Vector2f> uvs, u32 h) { return h < uvs.size() ? uvs[h] : Vector2f{0, 0}; };
+    const auto pinAt = [](std::span<const u8> pins, u32 h) { return h < pins.size() ? pins[h] : u8{0}; };
+    std::vector<u32> changed;
+    for (u32 f = 0; f < topology.faceCount(); ++f) {
+        if (topology.isDeleted(geom::FaceId(f)))
+            continue;
+        bool moved = !same;
+        for (const geom::HalfedgeId h : topology.fh(geom::FaceId(f))) {
+            if (moved)
+                break;
+            const Vector2f a = uvAt(uvBefore, h.value());
+            const Vector2f b = uvAt(uvAfter, h.value());
+            moved = std::memcmp(&a, &b, sizeof(Vector2f)) != 0 || pinAt(pinBefore, h.value()) != pinAt(pinAfter, h.value());
+        }
+        if (moved)
+            changed.push_back(f);
+    }
+    if (changed.empty())
+        return;
+    const uv::UvIslands islands = uv::BuildUvIslands(after, set);
     const std::span<u8> flags =
-        mesh.attributes.getOrCreate<u8>(geom::names::uvFree(set), geom::Domain::Face, geom::AttrType::Bool);
-    for (const u32 island : list)
+        after.attributes.getOrCreate<u8>(geom::names::uvFree(set), geom::Domain::Face, geom::AttrType::Bool);
+    for (const u32 island : IslandsOfFaces(islands, changed))
         for (const u32 f : islands.facesOf(island))
             if (f < flags.size())
-                flags[f] = free ? 1 : 0;
+                flags[f] = 1;
 }
 
 /// The density a new island is born at (§6.1): the locked islands' median,
@@ -267,13 +316,85 @@ f32 NewIslandDensity(const wem::Mesh& mesh, const uv::UvIslands& islands, std::s
     return world > 0.0 ? static_cast<f32>(kDefaultResolution * std::sqrt(0.5 / world)) : 0.0f;
 }
 
-/// Flattens @p list (§6.1): an island that had a map lands where it was; one
-/// that had none -- a degenerate map, a new island -- goes to the staging strip
-/// at the model's median density. Frees what it remakes. The closed ones are
+/// The median density of @p others -- the other meshes on the image -- or zero:
+/// what a mesh with nothing mapped of its own is born at, as new geometry is.
+f32 ImageDensity(std::span<wem::Mesh> others, u32 set) {
+    std::vector<f32> theirs;
+    for (const wem::Mesh& other : others)
+        if (const f32 d = uv::MedianDensity(other, uv::BuildUvIslands(other, set), set, kDefaultResolution, false);
+            d > 0.0f)
+            theirs.push_back(d);
+    if (theirs.empty())
+        return 0.0f;
+    std::sort(theirs.begin(), theirs.end());
+    return theirs[theirs.size() / 2];
+}
+
+/// With nothing in the set mapped to take a density from, a new island fits the
+/// tile instead: half a tile's area leaves a long one wider than the tile.
+void FitTile(wem::Mesh& mesh, const uv::UvIslands& islands, u32 island, u32 set) {
+    constexpr f32 kMost = 0.9f;
+    const uv::UvBounds bounds = uv::BoundsOf(mesh, islands, island, set);
+    const f32 extent = std::max(bounds.width(), bounds.height());
+    if (!bounds.empty && extent > kMost)
+        uv::TransformIsland(mesh, islands, island, set, kMost / extent, Vector2f{0.0f, 0.0f});
+}
+
+/// Lays @p list in the tile's free space (R§4.3), each at the size it has, with
+/// every other island an obstacle -- @p obstacles' too, the other meshes that
+/// draw the same image (R§10); what finds no room goes to the staging strip at
+/// @p density. @p grouped lands them as one block.
+void PlaceNew(wem::Mesh& mesh, const uv::UvIslands& islands, std::span<const u32> list, u32 set, f32 density,
+              bool grouped, std::span<wem::Mesh> obstacles) {
+    if (list.empty())
+        return;
+    std::vector<u8> movable(islands.count, 0);
+    std::vector<u32> groupOf(grouped ? islands.count : 0, wem::kInvalidIndex);
+    for (const u32 island : list) {
+        movable[island] = 1;
+        if (grouped)
+            groupOf[island] = 0;
+    }
+    std::vector<u32> unplaced;
+    if (obstacles.empty()) {
+        unplaced = uv::PlaceInFreeSpace(mesh, islands, set, movable, groupOf, kDefaultResolution);
+    } else {
+        // PlaceInFreeSpace's rules over one map with the others fixed on it.
+        std::vector<uv::UvIslands> fixedIslands;
+        std::vector<std::vector<u8>> fixed;
+        for (wem::Mesh& other : obstacles) {
+            fixedIslands.push_back(uv::BuildUvIslands(other, set));
+            fixed.emplace_back(fixedIslands.back().count, u8{0});
+        }
+        std::vector<uv::PackInput> inputs;
+        inputs.push_back({&mesh, &islands, set, movable, groupOf});
+        for (usize i = 0; i < obstacles.size(); ++i)
+            inputs.push_back({&obstacles[i], &fixedIslands[i], set, fixed[i], {}});
+        uv::PackOptions options;
+        options.resolution = kDefaultResolution;
+        options.allowScale = false;
+        options.refuseTiling = false;
+        options.keepStacks = false;
+        unplaced = uv::PackMeshes(inputs, options).unplacedByInput.front();
+    }
+    for (const u32 island : unplaced)
+        uv::PlaceInStrip(mesh, islands, island, set, density, kDefaultResolution);
+}
+
+/// Flattens @p list (R§4.3): an island that had a map is fitted back over it; one
+/// that had none -- a degenerate map, a new island -- is brought to the model's
+/// median density and laid in the tile's free space. The closed ones are
 /// counted and left.
-u32 Flatten(wem::Mesh& mesh, const uv::UvIslands& islands, std::span<const u32> list, u32 set) {
+u32 Flatten(wem::Mesh& mesh, const uv::UvIslands& islands, std::span<const u32> list, u32 set,
+            std::span<wem::Mesh> obstacles = {}) {
     u32 closed = 0;
-    const f32 density = NewIslandDensity(mesh, islands, list, set);
+    f32 density = NewIslandDensity(mesh, islands, list, set);
+    bool reference = uv::MedianDensity(mesh, islands, set, kDefaultResolution, false) > 0.0f;
+    if (const f32 image = reference ? 0.0f : ImageDensity(obstacles, set); image > 0.0f) {
+        density = image;
+        reference = true;
+    }
+    std::vector<u32> unmapped;
     for (const u32 island : list) {
         if (island < islands.closed.size() && islands.closed[island]) {
             ++closed;
@@ -282,36 +403,274 @@ u32 Flatten(wem::Mesh& mesh, const uv::UvIslands& islands, std::span<const u32> 
         const uv::UvBounds before = uv::BoundsOf(mesh, islands, island, set);
         const bool hadMap = !before.empty && (before.high.x - before.low.x) * (before.high.y - before.low.y) > 1e-12f;
         uv::Lscm(mesh, islands, island, set);
-        if (!hadMap && density > 0.0f)
-            uv::PlaceInStrip(mesh, islands, island, set, density, kDefaultResolution);
+        if (!hadMap && density > 0.0f) {
+            const f32 now = uv::TexelDensity(mesh, islands, island, set, kDefaultResolution);
+            if (now > 0.0f)
+                uv::TransformIsland(mesh, islands, island, set, density / now, Vector2f{0.0f, 0.0f});
+            if (!reference)
+                FitTile(mesh, islands, island, set);
+            unmapped.push_back(island);
+        }
     }
-    SetFree(mesh, islands, list, set, true);
+    PlaceNew(mesh, islands, unmapped, set, density, false, obstacles);
     return closed;
 }
 
-/// How long Live may take over one gesture before it stands down for the rest
-/// of it (the plan's P8): G-U1's number.
-constexpr auto kLiveBudget = std::chrono::milliseconds(100);
-
-/// Re-solves the free islands among @p touched (§6.1's Live): a locked one
-/// keeps its map, and its new mark stays a mark until `U` frees it. True when
-/// the budget ran out and some were left, dashed, for `U`.
-bool LiveResolve(const ElementScope& scope, wem::Mesh& mesh, std::span<const u32> edges, u32 set) {
-    if (!scope.session.UvView().live || edges.empty())
-        return false;
-    const auto started = std::chrono::steady_clock::now();
-    const uv::UvIslands islands = uv::BuildUvIslands(mesh, set);
-    std::vector<u32> free;
-    for (const u32 island : IslandsTouching(mesh, islands, edges))
-        if (uv::IslandIsFree(mesh, islands, island, set))
-            free.push_back(island);
-    for (const u32 island : free) {
-        if (std::chrono::steady_clock::now() - started > kLiveBudget)
-            return true;
-        const u32 one[] = {island};
-        Flatten(mesh, islands, one, set);
+/// The sides of @p e that disagree get side 0's UVs, a whole wedge at a time so
+/// no face round either end tears: what makes a cleared mark stop cutting.
+void WeldAcross(wem::Mesh& mesh, const uv::UvIslands& islands, std::span<const u32> edges, u32 set) {
+    const geom::Topology& topology = mesh.topology();
+    const std::span<Vector2f> uvs =
+        mesh.attributes.getOrCreate<Vector2f>(geom::names::uv(set), geom::Domain::Halfedge, geom::AttrType::F32x2);
+    for (const u32 e : edges) {
+        const geom::HalfedgeId h0 = geom::Topology::halfedge(geom::EdgeId(e), 0);
+        const geom::HalfedgeId h1 = geom::Topology::halfedge(geom::EdgeId(e), 1);
+        if (!topology.face(h0).valid() || !topology.face(h1).valid())
+            continue;
+        // h0 runs a->b and h1 b->a, so the ends pair as (h0, next(h1)) and
+        // (next(h0), h1).
+        const std::pair<geom::HalfedgeId, geom::HalfedgeId> ends[2] = {{h0, topology.next(h1)},
+                                                                        {topology.next(h0), h1}};
+        for (const auto& [keep, move] : ends) {
+            const u32 wedge = islands.wedgeOf(move);
+            if (keep.index() >= uvs.size() || wedge == wem::kInvalidIndex)
+                continue;
+            const Vector2f value = uvs[keep.index()];
+            for (const u32 c : islands.cornersOf(wedge))
+                if (c < uvs.size())
+                    uvs[c] = value;
+        }
     }
-    return false;
+}
+
+/// The interior edges of @p island that still cut it though nothing marks them:
+/// what a clear left open, which a re-solve closes first so the island is the
+/// one its marks describe. Section borders cut on their own and stay.
+std::vector<u32> StaleCuts(const wem::Mesh& mesh, const uv::UvIslands& islands, u32 island, u32 set) {
+    std::vector<u32> out;
+    const std::span<const u8> marks = mesh.attributes.get<const u8>(geom::names::uvSeam(set), geom::Domain::Edge);
+    if (marks.empty())
+        return out;
+    const geom::Topology& topology = mesh.topology();
+    const std::span<const u32> sections = mesh.faceSections();
+    for (const u32 f : islands.facesOf(island))
+        for (const geom::HalfedgeId h : topology.fh(geom::FaceId(f))) {
+            const geom::FaceId across = topology.face(topology.opposite(h));
+            const u32 e = geom::Topology::edge(h).value();
+            if (!across.valid() || across.value() < f || islands.islandOf(across.value()) != island)
+                continue;
+            if ((e < marks.size() && marks[e] != 0) || SidesAgree(mesh, set, e))
+                continue;
+            if (f < sections.size() && across.value() < sections.size() && sections[f] != sections[across.value()])
+                continue;
+            out.push_back(e);
+        }
+    return Sorted(std::move(out));
+}
+
+/// @p island re-solved in place, its stale cuts welded first.
+void Resolve(wem::Mesh& mesh, u32 island, u32 set) {
+    uv::UvIslands islands = uv::BuildUvIslands(mesh, set);
+    const std::vector<u32> stale = StaleCuts(mesh, islands, island, set);
+    if (!stale.empty()) {
+        const u32 face = islands.facesOf(island).front();
+        WeldAcross(mesh, islands, stale, set);
+        islands = uv::BuildUvIslands(mesh, set);
+        island = islands.islandOf(face);
+    }
+    const u32 one[] = {island};
+    Flatten(mesh, islands, one, set);
+}
+
+/// The islands @p edges slit (R§4.5): a marked edge with the same island on both
+/// sides whose corners still agree -- a cut not yet opened. An edge with two
+/// islands either side only separated them, and nothing re-solves for it.
+std::vector<u32> SlitIslands(const wem::Mesh& mesh, const uv::UvIslands& islands, std::span<const u32> edges, u32 set) {
+    std::vector<u32> out;
+    const std::span<const u8> marks = mesh.attributes.get<const u8>(geom::names::uvSeam(set), geom::Domain::Edge);
+    const geom::Topology& topology = mesh.topology();
+    for (const u32 e : edges) {
+        if (e >= marks.size() || marks[e] == 0)
+            continue;
+        const geom::FaceId a = topology.face(geom::Topology::halfedge(geom::EdgeId(e), 0));
+        const geom::FaceId b = topology.face(geom::Topology::halfedge(geom::EdgeId(e), 1));
+        if (!a.valid() || !b.valid())
+            continue;
+        const u32 island = islands.islandOf(a.value());
+        if (island != wem::kInvalidIndex && island == islands.islandOf(b.value()) && SidesAgree(mesh, set, e))
+            out.push_back(island);
+    }
+    return Sorted(std::move(out));
+}
+
+/// What Live left for later: islands the budget did not reach, and locked ones
+/// a slit crossed, which wait for Unlock (R§4.2). One face of each.
+struct LiveLeft {
+    std::vector<u32> overBudget;
+    std::vector<u32> locked;
+};
+
+/// Re-solves the islands @p edges slit, in place (§4.5's Live). A fully pinned
+/// one keeps its map and its mark waits, dashed; past the budget the rest wait
+/// for `U`.
+LiveLeft LiveResolve(const ElementScope& scope, wem::Mesh& mesh, std::span<const u32> edges, u32 set) {
+    LiveLeft left;
+    if (!scope.session.UvView().live || edges.empty())
+        return left;
+    const auto started = std::chrono::steady_clock::now();
+    const auto budget = std::chrono::milliseconds(scope.session.UvView().liveBudgetMs);
+    const uv::UvIslands islands = uv::BuildUvIslands(mesh, set);
+    // By a face each, since every re-solve renumbers what follows it.
+    std::vector<u32> faces;
+    for (const u32 island : SlitIslands(mesh, islands, edges, set)) {
+        if (uv::IslandIsPinned(mesh, islands, island, set))
+            left.locked.push_back(islands.facesOf(island).front());
+        else
+            faces.push_back(islands.facesOf(island).front());
+    }
+    for (const u32 face : faces) {
+        if (std::chrono::steady_clock::now() - started >= budget) {
+            left.overBudget.push_back(face);
+            continue;
+        }
+        Resolve(mesh, uv::BuildUvIslands(mesh, set).islandOf(face), set);
+    }
+    return left;
+}
+
+/// The notice for what Live left, for mesh @p m: the locked islands first
+/// (their Unlock is the only way on), then the budget's (`U`).
+UvRefusal LiveNotice(u32 m, const wem::Mesh& mesh, const LiveLeft& left) {
+    if (!left.locked.empty()) {
+        UvRefusal out{"edit.uv.live.locked_waits", static_cast<u32>(left.locked.size()), 0,
+                      PartName(mesh, left.locked.front())};
+        out.next.kind = UvNextKind::Unlock;
+        out.next.parts.push_back({m, {}, left.locked});
+        return out;
+    }
+    if (!left.overBudget.empty()) {
+        UvRefusal out{"edit.uv.unwrap.live.paused"};
+        out.next.kind = UvNextKind::Unwrap;
+        out.next.parts.push_back({m, {}, left.overBudget});
+        return out;
+    }
+    return {};
+}
+
+/// Sew (D§7.3) over @p edges, whose marks are already cleared: at each edge
+/// that parts two islands the smaller side's corners take the larger's, and
+/// the joined island is solved with the larger side pinned.
+void SewJoins(wem::Mesh& mesh, std::span<const u32> edges, u32 set) {
+    // The UVs across a cleared edge still disagree, so they still cut: the
+    // islands read now are the two sides.
+    const uv::UvIslands before = uv::BuildUvIslands(mesh, set);
+    const geom::Topology& topology = mesh.topology();
+    std::vector<std::pair<u32, u32>> joins;
+    for (const u32 e : edges) {
+        const geom::FaceId a = topology.face(geom::Topology::halfedge(geom::EdgeId(e), 0));
+        const geom::FaceId b = topology.face(geom::Topology::halfedge(geom::EdgeId(e), 1));
+        if (!a.valid() || !b.valid())
+            continue;
+        const u32 ia = before.islandOf(a.value());
+        const u32 ib = before.islandOf(b.value());
+        if (ia != ib && ia != wem::kInvalidIndex && ib != wem::kInvalidIndex)
+            joins.emplace_back(ia, ib);
+    }
+    const std::span<Vector2f> uvs =
+        mesh.attributes.getOrCreate<Vector2f>(geom::names::uv(set), geom::Domain::Halfedge, geom::AttrType::F32x2);
+    std::vector<u32> larger;
+    for (const auto& [ia, ib] : joins) {
+        const u32 big = before.facesOf(ia).size() >= before.facesOf(ib).size() ? ia : ib;
+        larger.push_back(big);
+        for (const u32 e : edges) {
+            const geom::HalfedgeId h0 = geom::Topology::halfedge(geom::EdgeId(e), 0);
+            const geom::HalfedgeId h1 = geom::Topology::halfedge(geom::EdgeId(e), 1);
+            const geom::FaceId f0 = topology.face(h0);
+            const geom::FaceId f1 = topology.face(h1);
+            if (!f0.valid() || !f1.valid())
+                continue;
+            const bool bigFirst = before.islandOf(f0.value()) == big;
+            if (!bigFirst && before.islandOf(f1.value()) != big)
+                continue;
+            const geom::HalfedgeId from = bigFirst ? h0 : h1;
+            const geom::HalfedgeId into = bigFirst ? h1 : h0;
+            // `from` runs a->b on its side and `into` b->a on the other, so
+            // the ends pair as (from, next(into)) and (next(from), into).
+            // The small side's whole wedge moves, not one corner, or the
+            // small island would tear at every other face round the vertex.
+            const std::pair<geom::HalfedgeId, geom::HalfedgeId> ends[2] = {{from, topology.next(into)},
+                                                                            {topology.next(from), into}};
+            for (const auto& [bigCorner, smallCorner] : ends) {
+                if (bigCorner.index() >= uvs.size())
+                    continue;
+                const u32 wedge = before.wedgeOf(smallCorner);
+                if (wedge == wem::kInvalidIndex)
+                    continue;
+                for (const u32 c : before.cornersOf(wedge))
+                    if (c < uvs.size())
+                        uvs[c] = uvs[bigCorner.index()];
+            }
+        }
+    }
+    const uv::UvIslands after = uv::BuildUvIslands(mesh, set);
+    std::vector<u32> pinned;
+    for (const u32 big : larger)
+        for (const u32 f : before.facesOf(big))
+            for (const geom::HalfedgeId h : topology.fh(geom::FaceId(f))) {
+                const u32 w = after.wedgeOf(h);
+                if (w != wem::kInvalidIndex)
+                    pinned.push_back(w);
+            }
+    pinned = Sorted(std::move(pinned));
+    std::vector<u32> joined;
+    for (const u32 big : larger)
+        if (!before.facesOf(big).empty())
+            joined.push_back(after.islandOf(before.facesOf(big).front()));
+    joined = Sorted(std::move(joined));
+    for (const u32 island : joined) {
+        uv::LscmOptions options;
+        options.holdCurrent = true;
+        uv::LscmPinning(mesh, after, island, set, pinned, options);
+    }
+}
+
+/// A cleared mark is a cut undone (R§4.5): where @p edges still part two
+/// islands the smaller comes to the larger, which is Sew; where they part one
+/// island from itself the slit closes and the island re-solves -- unless that
+/// would leave it closed, which keeps its coordinates and names one of its
+/// faces in the return. The marks are already cleared.
+u32 CloseCuts(wem::Mesh& mesh, std::span<const u32> edges, u32 set) {
+    SewJoins(mesh, edges, set);
+    const uv::UvIslands islands = uv::BuildUvIslands(mesh, set);
+    const geom::Topology& topology = mesh.topology();
+    // The slits, by island: an edge that still cuts with one island round it.
+    std::map<u32, std::vector<u32>> slits;
+    for (const u32 e : edges) {
+        const geom::FaceId a = topology.face(geom::Topology::halfedge(geom::EdgeId(e), 0));
+        const geom::FaceId b = topology.face(geom::Topology::halfedge(geom::EdgeId(e), 1));
+        if (!a.valid() || !b.valid() || SidesAgree(mesh, set, e))
+            continue;
+        const u32 island = islands.islandOf(a.value());
+        if (island != wem::kInvalidIndex && island == islands.islandOf(b.value()))
+            slits[islands.facesOf(island).front()].push_back(e);
+    }
+    u32 closedFace = wem::kInvalidIndex;
+    for (const auto& [face, cut] : slits) {
+        // Tried on a copy first: a slit whose closing leaves no boundary at all
+        // keeps what it has (Live never adds a seam; only `U` does).
+        wem::Mesh trial = mesh;
+        const uv::UvIslands now = uv::BuildUvIslands(trial, set);
+        WeldAcross(trial, now, cut, set);
+        const uv::UvIslands welded = uv::BuildUvIslands(trial, set);
+        const u32 island = welded.islandOf(face);
+        if (island != wem::kInvalidIndex && welded.closed[island]) {
+            closedFace = face;
+            continue;
+        }
+        mesh = std::move(trial);
+        Resolve(mesh, island, set);
+    }
+    return closedFace;
 }
 
 /// Every selected mesh: those with anything selected at the active level.
@@ -483,6 +842,12 @@ struct UvTargetCache {
         UvPickTarget target;
     };
     std::vector<Entry> meshes;
+    /// The checks, and what they were made at.
+    UvProblems problems;
+    u32 problemsSet = ~0u;
+    u32 problemsGeneration = ~0u;
+    u64 problemsOptions = ~0ull;
+    bool problemsValid = false;
 };
 
 } // namespace
@@ -512,9 +877,11 @@ const UvPickTarget* CachedUvTarget(const ElementScope& scope, u32 mesh) {
 }
 
 void InvalidateUvTargets(EditSession& session) {
-    if (UvTargetCache* cache = session.UvCache().Get<UvTargetCache>())
+    if (UvTargetCache* cache = session.UvCache().Get<UvTargetCache>()) {
         for (UvTargetCache::Entry& entry : cache->meshes)
             entry.valid = false;
+        cache->problemsValid = false;
+    }
 }
 
 // ---- The chokepoint -------------------------------------------------------------------
@@ -568,6 +935,7 @@ bool CommitUvEdit(const ElementScope& scope, UvEdit& edit) {
         uv::MarkDelimitSeams(unchanged);
         if (tangents)
             geom::RecomputeTangents(unchanged, edit.set);
+        MarkTouched(unchanged, mesh, edit.set);
         if (wem::SameReflected(unchanged, mesh)) {
             if (change.before)
                 mesh = *change.before;
@@ -590,24 +958,59 @@ namespace {
 /// @p edges and, with Mirror on, each one's mirror (§5.1): the edge joining
 /// its two ends' mirrors, found on @p document as the marks are written. Only
 /// the edges asked for: the marks already made elsewhere stay one-sided.
-std::vector<u32> WithMirrors(const ElementScope& scope, const wem::Mesh& document, std::span<const u32> edges) {
+/// @p missing counts those with no twin, on a mesh that has a mirror at all.
+std::vector<u32> WithMirrors(const ElementScope& scope, const wem::Mesh& document, std::span<const u32> edges,
+                             u32& missing) {
     std::vector<u32> all(edges.begin(), edges.end());
+    missing = 0;
     if (!scope.session.UvView().mirror)
         return all;
     const std::vector<u32> mirror = VertexMirror(document);
+    if (mirror.empty())
+        return all;
     const geom::Topology& topology = document.topology();
     for (const u32 e : edges) {
         const geom::HalfedgeId h = geom::Topology::halfedge(geom::EdgeId(e), 0);
         const u32 a = topology.from(h).value();
         const u32 b = topology.to(h).value();
-        if (a >= mirror.size() || b >= mirror.size() || mirror[a] == wem::kInvalidIndex ||
-            mirror[b] == wem::kInvalidIndex)
-            continue;
-        const geom::HalfedgeId twin = topology.findHalfedge(geom::VertexId(mirror[a]), geom::VertexId(mirror[b]));
+        geom::HalfedgeId twin;
+        if (a < mirror.size() && b < mirror.size() && mirror[a] != wem::kInvalidIndex &&
+            mirror[b] != wem::kInvalidIndex)
+            twin = topology.findHalfedge(geom::VertexId(mirror[a]), geom::VertexId(mirror[b]));
         if (twin.valid())
             all.push_back(geom::Topology::edge(twin).value());
+        else
+            ++missing;
     }
     return Sorted(std::move(all));
+}
+
+/// Every mark and clear, one body: @p edges and their mirrors marked or
+/// cleared on @p document, then Live's answer to it (R§4.5).
+UvRefusal ApplySeams(const ElementScope& scope, u32 m, wem::Mesh& document, std::span<const u32> edges, bool mark) {
+    const u32 set = SetOf(scope);
+    u32 missing = 0;
+    const std::vector<u32> all = WithMirrors(scope, document, edges, missing);
+    std::vector<geom::EdgeId> ids;
+    for (const u32 e : all)
+        ids.push_back(geom::EdgeId(e));
+    uv::EnsureUvSet(document, set);
+    uv::ApplyMarks(document, set, ids, mark);
+    UvRefusal said;
+    if (mark) {
+        said = LiveNotice(m, document, LiveResolve(scope, document, all, set));
+    } else if (scope.session.UvView().live) {
+        const u32 closed = CloseCuts(document, all, set);
+        if (closed != wem::kInvalidIndex)
+            said = {"edit.uv.seam.left_closed", 0, 0, PartName(document, closed)};
+    }
+    // What Live left waits on a button; a gap in the mirror is only said
+    // (R§13 W11): the artist finishes the other side by hand.
+    if (!said.Refused() && missing != 0) {
+        const u32 asked = static_cast<u32>(edges.size());
+        said = {"edit.uv.mirror.partial", asked - missing, asked};
+    }
+    return said;
 }
 
 } // namespace
@@ -615,55 +1018,59 @@ std::vector<u32> WithMirrors(const ElementScope& scope, const wem::Mesh& documen
 UvRefusal MarkEdges(const ElementScope& scope, u32 mesh, std::span<const u32> edges, bool mark) {
     if (edges.empty())
         return {"edit.uv.refused.empty_selection"};
-    const u32 set = SetOf(scope);
     scope.session.Settle();
     UvEdit edit;
     const u32 meshes[] = {mesh};
     if (const UvRefusal refused = BeginUvEdit(scope, meshes, edit); refused.Refused())
         return refused;
     wem::Mesh& document = ModelOf(scope.session).meshes[mesh];
-    const std::vector<u32> all = WithMirrors(scope, document, edges);
-    std::vector<geom::EdgeId> ids;
-    for (const u32 e : all)
-        ids.push_back(geom::EdgeId(e));
-    uv::EnsureUvSet(document, set);
-    uv::ApplyMarks(document, set, ids, mark);
-    const bool paused = LiveResolve(scope, document, all, set);
+    const UvRefusal said = ApplySeams(scope, mesh, document, edges, mark);
     CommitUvEdit(scope, edit);
-    // Done, and said: the marks are in, and Live left some for `U`.
-    return paused ? UvRefusal{"edit.uv.unwrap.live.paused"} : UvRefusal{};
+    // Done, and said: the marks are in, and Live left some for later.
+    return said;
 }
 
-UvRefusal MarkSelection(const ElementScope& scope, bool mark) {
-    const std::vector<u32> meshes = SelectedMeshes(scope);
-    if (meshes.empty())
-        return {"edit.uv.refused.empty_selection"};
-    // One entry for every mesh: each mesh's edges marked in turn inside one
-    // edit, as the gate asks of every command.
-    const u32 set = SetOf(scope);
-    scope.session.Settle();
-    std::vector<std::vector<u32>> edges;
-    for (const u32 m : meshes) {
-        const wem::Mesh* view = ViewMesh(scope, m);
-        edges.push_back(view ? SelectedMeshEdges(scope, m, *view) : std::vector<u32>{});
+namespace {
+
+/// The marked edges of @p mesh both of whose faces the selection covers, read
+/// on @p view.
+std::vector<u32> SeamsInside(const ElementScope& scope, u32 mesh, const wem::Mesh& view) {
+    std::vector<u32> out;
+    if (!view.hasConnectivity())
+        return out;
+    const std::vector<u32> faces = SelectedFaces(scope, mesh, view);
+    const std::span<const u8> marks =
+        view.attributes.get<const u8>(geom::names::uvSeam(SetOf(scope)), geom::Domain::Edge);
+    const geom::Topology& topology = view.topology();
+    for (u32 e = 0; e < marks.size(); ++e) {
+        if (marks[e] == 0)
+            continue;
+        const geom::FaceId a = topology.face(geom::Topology::halfedge(geom::EdgeId(e), 0));
+        const geom::FaceId b = topology.face(geom::Topology::halfedge(geom::EdgeId(e), 1));
+        if (a.valid() && b.valid() && std::binary_search(faces.begin(), faces.end(), a.value()) &&
+            std::binary_search(faces.begin(), faces.end(), b.value()))
+            out.push_back(e);
     }
+    return out;
+}
+
+/// Marks or clears @p edges of each of @p meshes, one entry for all of them:
+/// each mesh's edges in turn inside one edit, as the gate asks of every command.
+UvRefusal SeamsOnMeshes(const ElementScope& scope, std::span<const u32> meshes,
+                        const std::vector<std::vector<u32>>& edges, bool mark) {
     UvEdit edit;
     if (const UvRefusal refused = BeginUvEdit(scope, meshes, edit); refused.Refused())
         return refused;
     bool any = false;
-    bool paused = false;
+    UvRefusal said;
     for (std::size_t i = 0; i < meshes.size(); ++i) {
         if (edges[i].empty())
             continue;
         any = true;
         wem::Mesh& document = ModelOf(scope.session).meshes[meshes[i]];
-        const std::vector<u32> all = WithMirrors(scope, document, edges[i]);
-        std::vector<geom::EdgeId> ids;
-        for (const u32 e : all)
-            ids.push_back(geom::EdgeId(e));
-        uv::EnsureUvSet(document, set);
-        uv::ApplyMarks(document, set, ids, mark);
-        paused = LiveResolve(scope, document, all, set) || paused;
+        UvRefusal one = ApplySeams(scope, meshes[i], document, edges[i], mark);
+        if (!said.Refused())
+            said = std::move(one);
     }
     if (!any) {
         for (const MeshGeometryEdit::Change& change : edit.changes)
@@ -672,7 +1079,61 @@ UvRefusal MarkSelection(const ElementScope& scope, bool mark) {
         return {"edit.uv.refused.empty_selection"};
     }
     CommitUvEdit(scope, edit);
-    return paused ? UvRefusal{"edit.uv.unwrap.live.paused"} : UvRefusal{};
+    return said;
+}
+
+} // namespace
+
+UvRefusal MarkSelection(const ElementScope& scope, bool mark) {
+    const std::vector<u32> meshes = SelectedMeshes(scope);
+    if (meshes.empty())
+        return {"edit.uv.refused.empty_selection"};
+    scope.session.Settle();
+    // Clearing on faces means the seams inside them; their border, which
+    // would sew them to what is round them, only when none is.
+    const UvLevel level = LevelOf(scope);
+    if (!mark && (level == UvLevel::Face || level == UvLevel::Island)) {
+        std::vector<std::vector<u32>> inside;
+        bool any = false;
+        for (const u32 m : meshes) {
+            const wem::Mesh* view = ViewMesh(scope, m);
+            inside.push_back(view ? SeamsInside(scope, m, *view) : std::vector<u32>{});
+            any = any || !inside.back().empty();
+        }
+        if (any)
+            return SeamsOnMeshes(scope, meshes, inside, false);
+    }
+    std::vector<std::vector<u32>> edges;
+    for (const u32 m : meshes) {
+        const wem::Mesh* view = ViewMesh(scope, m);
+        edges.push_back(view ? SelectedMeshEdges(scope, m, *view) : std::vector<u32>{});
+    }
+    return SeamsOnMeshes(scope, meshes, edges, mark);
+}
+
+UvRefusal MarkAroundCmd(const ElementScope& scope) {
+    const std::vector<u32> meshes = SelectedMeshes(scope);
+    if (meshes.empty())
+        return {"edit.uv.refused.empty_selection"};
+    scope.session.Settle();
+    // The border of the faces the selection covers, whatever the level: an
+    // edge with one side among them and one side not.
+    std::vector<std::vector<u32>> edges;
+    for (const u32 m : meshes) {
+        std::vector<u32> border;
+        if (const wem::Mesh* view = ViewMesh(scope, m); view && view->hasConnectivity()) {
+            const std::vector<u32> faces = SelectedFaces(scope, m, *view);
+            const geom::Topology& topology = view->topology();
+            for (const u32 f : faces)
+                for (const geom::HalfedgeId h : topology.fh(geom::FaceId(f))) {
+                    const geom::FaceId across = topology.face(topology.opposite(h));
+                    if (across.valid() && !std::binary_search(faces.begin(), faces.end(), across.value()))
+                        border.push_back(geom::Topology::edge(h).value());
+                }
+        }
+        edges.push_back(Sorted(std::move(border)));
+    }
+    return SeamsOnMeshes(scope, meshes, edges, true);
 }
 
 std::vector<u32> LoopOf(const ElementScope& scope, u32 mesh, u32 edge) {
@@ -691,9 +1152,15 @@ std::vector<u32> PreviewPath(const ElementScope& scope, u32 mesh, u32 from, u32 
     uv::SeamPathOptions options;
     options.visible = visible;
     const uv::SeamPath path = uv::FindSeamPath(*at, view->points, geom::EdgeId(from), geom::EdgeId(to), options);
+    if (path.stopped)
+        return {};
+    // The library walks between the two; the edge it walks to is the path's
+    // too, and a neighbour of @p from is a path of one.
     std::vector<u32> out;
     for (const geom::EdgeId e : path.edges)
         out.push_back(e.value());
+    if (std::find(out.begin(), out.end(), to) == out.end())
+        out.push_back(to);
     return out;
 }
 
@@ -708,91 +1175,11 @@ UvRefusal Sew(const ElementScope& scope) {
         const std::vector<u32> edges = SelectedMeshEdges(scope, m, mesh);
         if (edges.empty())
             return {"edit.uv.refused.empty_selection"};
-        // The two sides of each join, before it: which one is larger is read
-        // from the islands the marks make now.
-        const uv::UvIslands before = uv::BuildUvIslands(mesh, set);
-        std::vector<std::pair<u32, u32>> joins;
-        const geom::Topology& topology = mesh.topology();
-        for (const u32 e : edges) {
-            const geom::FaceId a = topology.face(geom::Topology::halfedge(geom::EdgeId(e), 0));
-            const geom::FaceId b = topology.face(geom::Topology::halfedge(geom::EdgeId(e), 1));
-            if (!a.valid() || !b.valid())
-                continue;
-            const u32 ia = before.islandOf(a.value());
-            const u32 ib = before.islandOf(b.value());
-            if (ia != ib && ia != wem::kInvalidIndex && ib != wem::kInvalidIndex)
-                joins.emplace_back(ia, ib);
-        }
         std::vector<geom::EdgeId> ids;
         for (const u32 e : edges)
             ids.push_back(geom::EdgeId(e));
         uv::ApplyMarks(mesh, set, ids, false);
-        // The UVs across a cleared edge still disagree, so they still cut:
-        // the smaller side's corners at the join take the larger side's, and
-        // then the joined island is solved with the larger side pinned.
-        const std::span<Vector2f> uvs =
-            mesh.attributes.getOrCreate<Vector2f>(geom::names::uv(set), geom::Domain::Halfedge, geom::AttrType::F32x2);
-        std::vector<u32> larger;
-        for (const auto& [ia, ib] : joins) {
-            const u32 big = before.facesOf(ia).size() >= before.facesOf(ib).size() ? ia : ib;
-            larger.push_back(big);
-            for (const u32 e : edges) {
-                const geom::HalfedgeId h0 = geom::Topology::halfedge(geom::EdgeId(e), 0);
-                const geom::HalfedgeId h1 = geom::Topology::halfedge(geom::EdgeId(e), 1);
-                const geom::FaceId f0 = topology.face(h0);
-                const geom::FaceId f1 = topology.face(h1);
-                if (!f0.valid() || !f1.valid())
-                    continue;
-                const bool bigFirst = before.islandOf(f0.value()) == big;
-                if (!bigFirst && before.islandOf(f1.value()) != big)
-                    continue;
-                const geom::HalfedgeId from = bigFirst ? h0 : h1;
-                const geom::HalfedgeId into = bigFirst ? h1 : h0;
-                // `from` runs a->b on its side and `into` b->a on the other, so
-                // the ends pair as (from, next(into)) and (next(from), into).
-                // The small side's whole wedge moves, not one corner, or the
-                // small island would tear at every other face round the vertex.
-                const std::pair<geom::HalfedgeId, geom::HalfedgeId> ends[2] = {
-                    {from, topology.next(into)}, {topology.next(from), into}};
-                for (const auto& [bigCorner, smallCorner] : ends) {
-                    if (bigCorner.index() >= uvs.size())
-                        continue;
-                    const u32 wedge = before.wedgeOf(smallCorner);
-                    if (wedge == wem::kInvalidIndex)
-                        continue;
-                    for (const u32 c : before.cornersOf(wedge))
-                        if (c < uvs.size())
-                            uvs[c] = uvs[bigCorner.index()];
-                }
-            }
-        }
-        const uv::UvIslands after = uv::BuildUvIslands(mesh, set);
-        std::vector<u32> pinned;
-        for (const u32 big : larger)
-            for (const u32 f : before.facesOf(big))
-                for (const geom::HalfedgeId h : topology.fh(geom::FaceId(f))) {
-                    const u32 w = after.wedgeOf(h);
-                    if (w != wem::kInvalidIndex)
-                        pinned.push_back(w);
-                }
-        pinned = Sorted(std::move(pinned));
-        std::vector<u32> joined;
-        for (const u32 big : larger)
-            if (!before.facesOf(big).empty())
-                joined.push_back(after.islandOf(before.facesOf(big).front()));
-        joined = Sorted(std::move(joined));
-        for (const u32 island : joined) {
-            uv::LscmOptions options;
-            options.holdCurrent = true;
-            uv::LscmPinning(mesh, after, island, set, pinned, options);
-        }
-        // A sew gives the joined island the larger side's flag (§7.2).
-        for (const u32 big : larger) {
-            const bool free = uv::IslandIsFree(mesh, before, big, set);
-            const u32 island = after.islandOf(before.facesOf(big).front());
-            const u32 list[] = {island};
-            SetFree(mesh, after, list, set, free);
-        }
+        SewJoins(mesh, edges, set);
         return {};
     });
 }
@@ -862,19 +1249,128 @@ UvRefusal MirrorMarksCmd(const ElementScope& scope) {
 
 // ---- Unwrap -------------------------------------------------------------------------------
 
+namespace {
+
+/// The model's meshes besides @p skip that draw @p image (R§10), offered or
+/// not -- the window's mesh list narrows what is worked on, never what shares
+/// the texture, and a mesh hidden at rest still has its place on it: copies,
+/// as they stand in this edit, else in their views, else joined up here, for
+/// what is laid out to keep clear of.
+std::vector<wem::Mesh> OthersOnImage(const ElementScope& scope, std::span<const u32> skip, u32 image, u32 set) {
+    std::vector<wem::Mesh> out;
+    const wem::Document& document = scope.session.Document();
+    const u32 model = scope.session.ModelIndex();
+    const wem::Model& held = ModelOf(scope.session);
+    for (u32 o = 0; o < held.meshes.size(); ++o) {
+        if (std::find(skip.begin(), skip.end(), o) != skip.end())
+            continue;
+        if (UvImageOf(document, model, scope.session.Profile(), o, set) != image)
+            continue;
+        if (held.meshes[o].hasConnectivity()) {
+            out.push_back(held.meshes[o]);
+        } else if (const wem::Mesh* view = ViewMesh(scope, o)) {
+            out.push_back(*view);
+        } else {
+            wem::Mesh copy = held.meshes[o];
+            if (copy.ensureConnectivity().ok())
+                out.push_back(std::move(copy));
+        }
+    }
+    return out;
+}
+
+/// The meshes besides @p m that draw its image: what a new island lands clear of.
+std::vector<wem::Mesh> ObstaclesOf(const ElementScope& scope, u32 m, u32 set) {
+    const u32 image = UvImageOf(scope.session.Document(), scope.session.ModelIndex(), scope.session.Profile(), m, set);
+    const u32 skip[] = {m};
+    return OthersOnImage(scope, skip, image, set);
+}
+
+/// Unwraps the islands @p faces are in (R§4.4): a closed one is opened first,
+/// down its side away from the front (+X, the figure's), what a clear left
+/// cutting is closed, and each is flattened and landed as §4.3 says. The
+/// notice for an added seam goes in @p said, once. @p obstacles are the other
+/// meshes on its image, which a new island lands clear of.
+void UnwrapFaces(u32 m, wem::Mesh& mesh, std::span<const u32> faces, u32 set, UvRefusal& said,
+                 std::span<wem::Mesh> obstacles = {}) {
+    uv::UvIslands islands = uv::BuildUvIslands(mesh, set);
+    std::vector<u32> list = IslandsOfFaces(islands, faces);
+
+    std::vector<geom::EdgeId> added;
+    u32 closedFace = wem::kInvalidIndex;
+    std::optional<wem::skinning::PointTable> points;
+    for (const u32 island : list) {
+        if (island >= islands.closed.size() || !islands.closed[island])
+            continue;
+        if (!points)
+            points = wem::skinning::BuildPointTable(mesh);
+        std::vector<geom::FaceId> region;
+        for (const u32 f : islands.facesOf(island))
+            region.push_back(geom::FaceId(f));
+        uv::SeamPathOptions options;
+        options.visible = Vector3f{1.0f, 0.0f, 0.0f};
+        const uv::SeamPath path = uv::ClosingSeam(mesh, *points, region, options);
+        if (path.stopped)
+            continue;
+        added.insert(added.end(), path.edges.begin(), path.edges.end());
+        if (closedFace == wem::kInvalidIndex)
+            closedFace = islands.facesOf(island).front();
+    }
+    if (!added.empty()) {
+        uv::ApplyMarks(mesh, set, added, true);
+        islands = uv::BuildUvIslands(mesh, set);
+        list = IslandsOfFaces(islands, faces);
+    }
+    // What a clear left cutting is closed first, so each island is the
+    // one its marks describe.
+    std::vector<u32> firsts;
+    for (const u32 island : list)
+        firsts.push_back(islands.facesOf(island).front());
+    for (const u32 face : firsts) {
+        const uv::UvIslands now = uv::BuildUvIslands(mesh, set);
+        const std::vector<u32> stale = StaleCuts(mesh, now, now.islandOf(face), set);
+        if (!stale.empty())
+            WeldAcross(mesh, now, stale, set);
+    }
+    islands = uv::BuildUvIslands(mesh, set);
+    list = IslandsOfFaces(islands, faces);
+    Flatten(mesh, islands, list, set, obstacles);
+    if (closedFace != wem::kInvalidIndex && !said.Refused()) {
+        said = {"edit.uv.unwrap.closing_seam", 0, 0, PartName(mesh, closedFace)};
+        said.next.kind = UvNextKind::Select;
+        UvNext::Part part{m, {}, {}};
+        for (const geom::EdgeId e : added)
+            part.edges.push_back(e.value());
+        said.next.parts.push_back(std::move(part));
+    }
+}
+
+} // namespace
+
 UvRefusal Unwrap(const ElementScope& scope) {
     const u32 set = SetOf(scope);
-    const bool selected = !scope.session.UvPicks().EmptyAt(LevelOf(scope));
-    u32 closed = 0;
+    const UvLevel level = LevelOf(scope);
+    const bool selected = !scope.session.UvPicks().EmptyAt(level);
+    UvRefusal said;
     const UvRefusal refused = OverSelection(
         scope,
         [&](u32 m, wem::Mesh& mesh) -> UvRefusal {
             uv::EnsureUvSet(mesh, set);
-            const uv::UvIslands islands = uv::BuildUvIslands(mesh, set);
-            std::vector<u32> list;
+            // The faces whose islands unwrap: faces stay put while seams go in,
+            // islands do not.
+            std::vector<u32> faces;
             if (selected) {
-                list = IslandsOfFaces(islands, SelectedFaces(scope, m, mesh));
+                faces = SelectedFaces(scope, m, mesh);
+                if (level == UvLevel::Face) {
+                    // Exactly the selected faces: their border is cut in the same
+                    // step, so the region comes out as its own island (R§4.4).
+                    std::vector<geom::EdgeId> border;
+                    for (const u32 e : SelectedMeshEdges(scope, m, mesh))
+                        border.push_back(geom::EdgeId(e));
+                    uv::ApplyMarks(mesh, set, border, true);
+                }
             } else {
+                const uv::UvIslands islands = uv::BuildUvIslands(mesh, set);
                 // Every island a mark has not yet cut: a marked edge whose two
                 // sides still agree -- the dashed mark (§5.1) -- is exactly an
                 // edit Unwrap has not run over since it was made.
@@ -884,7 +1380,7 @@ UvRefusal Unwrap(const ElementScope& scope) {
                 for (u32 e = 0; e < marks.size(); ++e)
                     if (marks[e] != 0 && SidesAgree(mesh, set, e))
                         pending.push_back(e);
-                list = IslandsTouching(mesh, islands, pending);
+                std::vector<u32> list = IslandsTouching(mesh, islands, pending);
                 // And every island with no map at all -- new geometry, a
                 // cleared set -- which no mark has to ask for.
                 for (u32 island = 0; island < islands.count; ++island) {
@@ -892,15 +1388,15 @@ UvRefusal Unwrap(const ElementScope& scope) {
                     if (b.empty || (b.high.x - b.low.x) * (b.high.y - b.low.y) <= 1e-12f)
                         list.push_back(island);
                 }
-                list = Sorted(std::move(list));
+                for (const u32 island : Sorted(std::move(list)))
+                    faces.push_back(islands.facesOf(island).front());
             }
-            closed += Flatten(mesh, islands, list, set);
+            std::vector<wem::Mesh> obstacles = ObstaclesOf(scope, m, set);
+            UnwrapFaces(m, mesh, faces, set, said, obstacles);
             return {};
         },
         selected);
-    if (refused.Refused())
-        return refused;
-    return closed != 0 ? UvRefusal{"edit.uv.refused.closed", closed} : UvRefusal{};
+    return refused.Refused() ? refused : said;
 }
 
 UvRefusal RelaxCmd(const ElementScope& scope, u32 passes) {
@@ -934,24 +1430,36 @@ UvRefusal ProjectCmd(const ElementScope& scope, uv::ProjectShape shape, const uv
             faces.push_back(geom::FaceId(f));
         // The density is the model's before the projection replaces any of it.
         f32 density = 0.0f;
+        bool reference = false;
+        std::vector<wem::Mesh> obstacles = ObstaclesOf(scope, m, set);
         {
             const uv::UvIslands before = uv::BuildUvIslands(mesh, set);
             density = NewIslandDensity(mesh, before, IslandsOfFaces(before, faceIds), set);
+            reference = uv::MedianDensity(mesh, before, set, kDefaultResolution, false) > 0.0f;
+        }
+        if (const f32 image = reference ? 0.0f : ImageDensity(obstacles, set); image > 0.0f) {
+            density = image;
+            reference = true;
         }
         uv::Project(mesh, faces, set, shape, frame);
-        // A projection is a new island (§6.2): at the median density, in the
-        // strip, free.
+        // A projection is new islands (R§4.3): at the median density, laid
+        // together in the tile's free space, the strip only when there is none.
         const uv::UvIslands islands = uv::BuildUvIslands(mesh, set);
         const std::vector<u32> list = IslandsOfFaces(islands, faceIds);
         if (density > 0.0f)
+            uv::MatchDensity(mesh, islands, list, set, density, kDefaultResolution);
+        if (!reference)
             for (const u32 island : list)
-                uv::PlaceInStrip(mesh, islands, island, set, density, kDefaultResolution);
-        SetFree(mesh, islands, list, set, true);
+                FitTile(mesh, islands, island, set);
+        // A projection's pieces land together; Box's six sides would land on
+        // one another as a block, so each finds its own place.
+        PlaceNew(mesh, islands, list, set, density, shape != uv::ProjectShape::Box, obstacles);
         return {};
     });
 }
 
-uv::ProjectFrame ProjectFrameOf(const ElementScope& scope, uv::ProjectShape shape, UvProjectAxis axis) {
+uv::ProjectFrame ProjectFrameOf(const ElementScope& scope, uv::ProjectShape shape, UvProjectAxis axis,
+                                const UvProjectView& view) {
     uv::ProjectFrame frame;
     const u32 set = SetOf(scope);
     (void)set;
@@ -978,6 +1486,24 @@ uv::ProjectFrame ProjectFrameOf(const ElementScope& scope, uv::ProjectShape shap
         centre = centre + p;
     centre = centre * (1.0f / static_cast<f32>(points.size()));
     frame.origin = centre;
+    const auto unit = [](const Vector3f& v) {
+        const f32 length = v.length();
+        return length > 1e-12f ? v * (1.0f / length) : Vector3f{0, 0, 1};
+    };
+    if (axis == UvProjectAxis::View) {
+        // u along the screen's right and v down it: the window draws v
+        // downwards, so the map reads the way the view does.
+        const Vector3f look = unit(view.look);
+        const Vector3f right = unit(cross(look, view.up));
+        frame.axisU = right;
+        frame.axisV = cross(look, right);
+        frame.axisN = cross(frame.axisU, frame.axisV);
+        return frame;
+    }
+    if (shape == uv::ProjectShape::Box && axis != UvProjectAxis::Fit) {
+        // Box reads all six directions of its frame: the model's own axes.
+        return frame;
+    }
 
     Vector3f n{0, 0, 1};
     if (axis == UvProjectAxis::X) {
@@ -1026,6 +1552,14 @@ uv::ProjectFrame ProjectFrameOf(const ElementScope& scope, uv::ProjectShape shap
                 }
             }
         }
+        if (shape == uv::ProjectShape::Box) {
+            // The three principal axes themselves, right-handed.
+            frame.axisU = unit(Vector3f{static_cast<f32>(v[0][0]), static_cast<f32>(v[1][0]), static_cast<f32>(v[2][0])});
+            frame.axisV = unit(Vector3f{static_cast<f32>(v[0][1]), static_cast<f32>(v[1][1]), static_cast<f32>(v[2][1])});
+            frame.axisN = unit(cross(frame.axisU, frame.axisV));
+            frame.axisV = cross(frame.axisN, frame.axisU);
+            return frame;
+        }
         // The plane's normal is the least-variance axis; a cylinder's and a
         // sphere's pole the greatest.
         u32 pick = 0;
@@ -1046,6 +1580,40 @@ uv::ProjectFrame ProjectFrameOf(const ElementScope& scope, uv::ProjectShape shap
     frame.axisU = u;
     frame.axisV = cross(n, u);
     return frame;
+}
+
+UvRefusal SeamsByAngleCmd(const ElementScope& scope, f32 degrees) {
+    const bool selected = !scope.session.UvPicks().EmptyAt(LevelOf(scope));
+    UvRefusal said;
+    const UvRefusal refused = OverSelection(
+        scope,
+        [&](u32 m, wem::Mesh& mesh) -> UvRefusal {
+            const geom::ElementSet sharp = geom::SharpEdges(mesh, degrees * 0.01745329252f);
+            std::vector<u32> edges;
+            if (selected) {
+                // Only among the selected faces: an edge with a selected face.
+                const std::vector<u32> faces = SelectedFaces(scope, m, mesh);
+                const geom::Topology& topology = mesh.topology();
+                for (const u32 e : sharp.edges)
+                    for (u32 side = 0; side < 2; ++side) {
+                        const geom::FaceId f = topology.face(geom::Topology::halfedge(geom::EdgeId(e), side));
+                        if (f.valid() && std::binary_search(faces.begin(), faces.end(), f.value())) {
+                            edges.push_back(e);
+                            break;
+                        }
+                    }
+            } else {
+                edges = sharp.edges;
+            }
+            if (edges.empty())
+                return {};
+            UvRefusal one = ApplySeams(scope, m, mesh, Sorted(std::move(edges)), true);
+            if (!said.Refused())
+                said = std::move(one);
+            return {};
+        },
+        selected);
+    return refused.Refused() ? refused : said;
 }
 
 UvRefusal StraightenCmd(const ElementScope& scope) {
@@ -1200,7 +1768,7 @@ bool EndTransform(const ElementScope& scope, UvTransformGesture& gesture) {
     if (!gesture.open)
         return false;
     gesture.open = false;
-    // A moved island that was locked stays locked (§7.1).
+    // Moving an island touches it (R§4.1); the commit says so.
     return CommitUvEdit(scope, gesture.edit);
 }
 
@@ -1287,24 +1855,51 @@ UvRefusal Align(const ElementScope& scope, UvAlign to) {
     });
 }
 
-UvRefusal FreeLock(const ElementScope& scope) {
+UvRefusal LockCmd(const ElementScope& scope) {
     const u32 set = SetOf(scope);
-    // All free when any was locked, across every selected mesh: one answer.
-    bool anyLocked = false;
+    // Unlocked when every selected island already was locked, and locked
+    // otherwise, across every selected mesh: one answer.
+    bool any = false;
+    bool allLocked = true;
     for (const u32 m : SelectedMeshes(scope)) {
         const wem::Mesh* view = ViewMesh(scope, m);
         if (!view)
             continue;
         const uv::UvIslands islands = uv::BuildUvIslands(*view, set);
-        for (const u32 island : IslandsOfFaces(islands, SelectedFaces(scope, m, *view)))
-            anyLocked = anyLocked || !uv::IslandIsFree(*view, islands, island, set);
+        for (const u32 island : IslandsOfFaces(islands, SelectedFaces(scope, m, *view))) {
+            any = true;
+            allLocked = allLocked && uv::IslandIsPinned(*view, islands, island, set);
+        }
     }
-    return OverSelection(scope, [&](u32 m, wem::Mesh& mesh) -> UvRefusal {
+    const bool unlock = any && allLocked;
+    UvRefusal said;
+    const UvRefusal refused = OverSelection(scope, [&](u32 m, wem::Mesh& mesh) -> UvRefusal {
         uv::EnsureUvSet(mesh, set);
         const uv::UvIslands islands = uv::BuildUvIslands(mesh, set);
-        SetFree(mesh, islands, IslandsOfFaces(islands, SelectedFaces(scope, m, mesh)), set, anyLocked);
+        const geom::Topology& topology = mesh.topology();
+        const std::span<u8> pins =
+            mesh.attributes.getOrCreate<u8>(geom::names::uvPin(set), geom::Domain::Halfedge, geom::AttrType::Bool);
+        const std::span<const u8> marks = mesh.attributes.get<const u8>(geom::names::uvSeam(set), geom::Domain::Edge);
+        // Unlocking frees what a seam was waiting on (R§4.2): its marks whose
+        // sides still agree are the dashed ones.
+        std::vector<u32> waiting;
+        for (const u32 island : IslandsOfFaces(islands, SelectedFaces(scope, m, mesh)))
+            for (const u32 f : islands.facesOf(island))
+                for (const geom::HalfedgeId h : topology.fh(geom::FaceId(f))) {
+                    if (h.index() < pins.size())
+                        pins[h.index()] = unlock ? 0 : 1;
+                    const u32 e = geom::Topology::edge(h).value();
+                    if (unlock && e < marks.size() && marks[e] != 0 && SidesAgree(mesh, set, e))
+                        waiting.push_back(e);
+                }
+        if (unlock && !waiting.empty()) {
+            UvRefusal left = LiveNotice(m, mesh, LiveResolve(scope, mesh, Sorted(std::move(waiting)), set));
+            if (!said.Refused())
+                said = std::move(left);
+        }
         return {};
     });
+    return refused.Refused() ? refused : said;
 }
 
 UvRefusal StackCmd(const ElementScope& scope) {
@@ -1351,6 +1946,148 @@ UvRefusal StackCmd(const ElementScope& scope) {
     return refused.Refused() ? refused : shape;
 }
 
+namespace {
+
+/// @p island's twin through @p mirror (per vertex, its mirror vertex): the
+/// island most of its faces' mirror faces are in, or `kInvalidIndex` for none
+/// or itself. A mirrored face runs the other way round, so each edge is found
+/// backwards; a face votes through the first of its edges that has a mirror,
+/// so a twin that split one of them (a grip, a strap) is still found.
+u32 TwinOf(const wem::Mesh& mesh, const uv::UvIslands& islands, u32 island, std::span<const u32> mirror) {
+    if (mirror.empty())
+        return wem::kInvalidIndex;
+    const geom::Topology& topology = mesh.topology();
+    std::map<u32, u32> votes;
+    for (const u32 f : islands.facesOf(island)) {
+        for (const geom::HalfedgeId h : topology.fh(geom::FaceId(f))) {
+            const u32 a = topology.from(h).value();
+            const u32 b = topology.to(h).value();
+            if (a >= mirror.size() || b >= mirror.size() || mirror[a] == wem::kInvalidIndex ||
+                mirror[b] == wem::kInvalidIndex)
+                continue;
+            const geom::HalfedgeId back =
+                topology.findHalfedge(geom::VertexId(mirror[b]), geom::VertexId(mirror[a]));
+            if (!back.valid() || !topology.face(back).valid())
+                continue;
+            ++votes[islands.islandOf(topology.face(back).value())];
+            break;
+        }
+    }
+    u32 best = wem::kInvalidIndex;
+    u32 most = 0;
+    for (const auto& [twin, count] : votes)
+        if (count > most) {
+            most = count;
+            best = twin;
+        }
+    // Half of its faces at least: a pairing that finds a few stray faces is
+    // no pairing.
+    if (best == island || most * 2 < islands.facesOf(island).size())
+        return wem::kInvalidIndex;
+    return best;
+}
+
+} // namespace
+
+UvRefusal StackMirroredCmd(const ElementScope& scope) {
+    const u32 set = SetOf(scope);
+    const std::vector<u32> meshes = SelectedMeshes(scope);
+    if (meshes.size() > 1)
+        return {"edit.mesh.refused.different_meshes"};
+    if (meshes.empty())
+        return {"edit.uv.refused.empty_selection"};
+    // With no twin anywhere in the selection, two or more islands are today's
+    // Stack onto the primary.
+    {
+        const wem::Mesh* view = ViewMesh(scope, meshes.front());
+        if (!view)
+            return {"edit.uv.refused.empty_selection"};
+        const uv::UvIslands islands = uv::BuildUvIslands(*view, set);
+        const std::vector<u32> mirror = VertexMirror(*view);
+        bool anyTwin = false;
+        for (const u32 island : IslandsOfFaces(islands, SelectedFaces(scope, meshes.front(), *view)))
+            anyTwin = anyTwin || TwinOf(*view, islands, island, mirror) != wem::kInvalidIndex;
+        if (!anyTwin)
+            return StackCmd(scope);
+    }
+    UvRefusal said;
+    const UvRefusal refused = OverSelection(scope, [&](u32 m, wem::Mesh& mesh) -> UvRefusal {
+        const uv::UvIslands islands = uv::BuildUvIslands(mesh, set);
+        const std::vector<u32> mirror = VertexMirror(mesh);
+        std::vector<u8> done(islands.count, 0);
+        u32 tried = 0;
+        u32 stacked = 0;
+        u32 left = wem::kInvalidIndex;
+        uv::StackResult why;
+        for (const u32 island : IslandsOfFaces(islands, SelectedFaces(scope, m, mesh))) {
+            if (done[island])
+                continue;
+            const u32 twin = TwinOf(mesh, islands, island, mirror);
+            if (twin == wem::kInvalidIndex || done[twin])
+                continue;
+            done[island] = done[twin] = 1;
+            ++tried;
+            // The selected one holds; its twin is laid on it.
+            const uv::StackResult result = uv::Stack(mesh, islands, island, twin, set, mirror);
+            if (result.ok()) {
+                ++stacked;
+            } else if (left == wem::kInvalidIndex) {
+                left = island;
+                why = result;
+            }
+        }
+        if (left != wem::kInvalidIndex) {
+            said = {"edit.uv.stack.partial", stacked, tried, PartName(mesh, islands.facesOf(left).front())};
+            said.next.kind = UvNextKind::Select;
+            said.next.parts.push_back({m, {}, {islands.facesOf(left).front()}});
+        }
+        return {};
+    });
+    return refused.Refused() ? refused : said;
+}
+
+UvRefusal OrientCmd(const ElementScope& scope) {
+    const u32 set = SetOf(scope);
+    return OverSelection(scope, [&](u32 m, wem::Mesh& mesh) -> UvRefusal {
+        const uv::UvIslands islands = uv::BuildUvIslands(mesh, set);
+        for (const u32 island : IslandsOfFaces(islands, SelectedFaces(scope, m, mesh)))
+            uv::OrientIsland(mesh, islands, island, set);
+        return {};
+    });
+}
+
+UvRefusal SetDensityCmd(const ElementScope& scope, f32 texelsPerUnit, u32 resolution) {
+    const u32 set = SetOf(scope);
+    const u32 at = resolution != 0 ? resolution : kDefaultResolution;
+    if (texelsPerUnit <= 0.0f)
+        return {"edit.uv.refused.empty_selection"};
+    return OverSelection(scope, [&](u32 m, wem::Mesh& mesh) -> UvRefusal {
+        const uv::UvIslands islands = uv::BuildUvIslands(mesh, set);
+        uv::MatchDensity(mesh, islands, IslandsOfFaces(islands, SelectedFaces(scope, m, mesh)), set, texelsPerUnit,
+                         at);
+        return {};
+    });
+}
+
+f32 SelectionDensity(const ElementScope& scope, u32 resolution) {
+    const u32 set = SetOf(scope);
+    const u32 at = resolution != 0 ? resolution : kDefaultResolution;
+    std::vector<f32> values;
+    for (const u32 m : SelectedMeshes(scope)) {
+        const wem::Mesh* view = ViewMesh(scope, m);
+        if (!view)
+            continue;
+        const uv::UvIslands islands = uv::BuildUvIslands(*view, set);
+        for (const u32 island : IslandsOfFaces(islands, SelectedFaces(scope, m, *view)))
+            if (const f32 d = uv::TexelDensity(*view, islands, island, set, at); d > 0.0f)
+                values.push_back(d);
+    }
+    if (values.empty())
+        return 0.0f;
+    std::sort(values.begin(), values.end());
+    return values[values.size() / 2];
+}
+
 UvRefusal MatchDensityCmd(const ElementScope& scope, u32 resolution) {
     const u32 set = SetOf(scope);
     const u32 at = resolution != 0 ? resolution : kDefaultResolution;
@@ -1366,22 +2103,575 @@ UvRefusal MatchDensityCmd(const ElementScope& scope, u32 resolution) {
     });
 }
 
-UvRefusal PackCmd(const ElementScope& scope, const uv::PackOptions& options) {
+uv::PackOptions PackOptionsOf(const UvViewOptions& view) {
+    uv::PackOptions pack;
+    pack.resolution = view.packResolution != 0 ? view.packResolution : kDefaultResolution;
+    pack.padding = view.padding;
+    pack.rotate = view.rotate;
+    pack.leavePinned = view.leavePinned;
+    return pack;
+}
+
+namespace {
+
+/// Packs each image's map, one thread apiece: the maps share no mesh, and the
+/// largest of them is what the wait comes to.
+std::vector<uv::PackResult> PackImages(const std::vector<std::vector<uv::PackInput>>& maps,
+                                       const uv::PackOptions& options) {
+    std::vector<uv::PackResult> out(maps.size());
+    std::vector<std::thread> threads;
+    for (usize k = 1; k < maps.size(); ++k)
+        threads.emplace_back([&, k] { out[k] = uv::PackMeshes(maps[k], options); });
+    if (!maps.empty())
+        out[0] = uv::PackMeshes(maps[0], options);
+    for (std::thread& thread : threads)
+        thread.join();
+    return out;
+}
+
+/// One pack map per image (R§10) over @p meshes, with every other mesh that
+/// draws the image on it too, fixed, so nothing is laid over a mesh the
+/// window's list left out.
+struct ImageMaps {
+    std::vector<std::vector<uv::PackInput>> maps;
+    /// The fixed meshes, and what the packer reads of them: held here, where
+    /// the inputs' pointers stay put.
+    std::deque<wem::Mesh> others;
+    std::deque<uv::UvIslands> otherIslands;
+    std::deque<std::vector<u8>> fixed;
+};
+void MapsOf(const ElementScope& scope, std::span<const u32> meshes, std::vector<uv::UvIslands>& islands,
+            const std::vector<std::vector<u8>>& movable, u32 set, ImageMaps& out) {
+    wem::Model& model = ModelOf(scope.session);
+    std::map<u32, std::vector<usize>> byImage;
+    for (usize i = 0; i < meshes.size(); ++i)
+        byImage[UvImageOf(scope.session.Document(), scope.session.ModelIndex(), scope.session.Profile(), meshes[i],
+                          set)]
+            .push_back(i);
+    for (const auto& [image, members] : byImage) {
+        std::vector<uv::PackInput>& inputs = out.maps.emplace_back();
+        for (const usize i : members)
+            inputs.push_back({&model.meshes[meshes[i]], &islands[i], set, movable[i], {}});
+        for (wem::Mesh& other : OthersOnImage(scope, meshes, image, set)) {
+            out.others.push_back(std::move(other));
+            out.otherIslands.push_back(uv::BuildUvIslands(out.others.back(), set));
+            out.fixed.emplace_back(out.otherIslands.back().count, u8{0});
+            inputs.push_back({&out.others.back(), &out.otherIslands.back(), set, out.fixed.back(), {}});
+        }
+    }
+}
+
+} // namespace
+
+UvRefusal PackCmd(const ElementScope& scope, const uv::PackOptions& options, std::optional<UvPackScope> asked) {
     const u32 set = SetOf(scope);
-    bool tiling = false;
-    const UvRefusal refused = OverSelection(
-        scope,
-        [&](u32, wem::Mesh& mesh) -> UvRefusal {
-            uv::EnsureUvSet(mesh, set);
-            const uv::UvIslands islands = uv::BuildUvIslands(mesh, set);
-            const uv::PackResult result = uv::Pack(mesh, islands, set, options);
-            tiling = tiling || result.refusedTiling;
-            return {};
-        },
-        false);
-    if (refused.Refused())
+    const UvViewOptions& view = scope.session.UvView();
+    const UvLevel level = LevelOf(scope);
+    // What moves (R§10): Auto takes the selection's islands at the Face and
+    // Island levels and the touched ones otherwise.
+    const bool facesSelected = (level == UvLevel::Face || level == UvLevel::Island) &&
+                               !scope.session.UvPicks().EmptyAt(level);
+    const UvPackScope chosen = asked.value_or(view.packScope);
+    const UvPackScope what = chosen == UvPackScope::Auto
+                                 ? (facesSelected ? UvPackScope::Selection : UvPackScope::Auto)
+                                 : chosen;
+    if (what == UvPackScope::Selection && scope.session.UvPicks().EmptyAt(level))
+        return {"edit.uv.refused.empty_selection"};
+    scope.session.Settle();
+    const std::vector<u32> meshes = UvMeshes(scope);
+    if (meshes.empty())
+        return {"edit.uv.refused.empty_selection"};
+    // The selection is read on the views, before the weld renumbers nothing.
+    std::vector<std::vector<u32>> selectedFaces(meshes.size());
+    if (what == UvPackScope::Selection)
+        for (usize i = 0; i < meshes.size(); ++i)
+            if (const wem::Mesh* v = ViewMesh(scope, meshes[i]))
+                selectedFaces[i] = SelectedFaces(scope, meshes[i], *v);
+    UvEdit edit;
+    if (const UvRefusal refused = BeginUvEdit(scope, meshes, edit); refused.Refused())
         return refused;
+    wem::Model& model = ModelOf(scope.session);
+    std::vector<uv::UvIslands> islands(meshes.size());
+    std::vector<std::vector<u8>> movable(meshes.size());
+    for (usize i = 0; i < meshes.size(); ++i) {
+        wem::Mesh& mesh = model.meshes[meshes[i]];
+        uv::EnsureUvSet(mesh, set);
+        islands[i] = uv::BuildUvIslands(mesh, set);
+        if (what == UvPackScope::Auto)
+            continue; // the touched ones: `Pack`'s own rule
+        movable[i].assign(islands[i].count, what == UvPackScope::Everything ? 1 : 0);
+        if (what == UvPackScope::Selection)
+            for (const u32 island : IslandsOfFaces(islands[i], selectedFaces[i]))
+                movable[i][island] = 1;
+    }
+    // One map per image: every mesh that draws the same one packs together.
+    ImageMaps maps;
+    MapsOf(scope, meshes, islands, movable, set, maps);
+    bool tiling = false;
+    for (const uv::PackResult& result : PackImages(maps.maps, options))
+        tiling = result.refusedTiling || tiling;
+    CommitUvEdit(scope, edit);
     return tiling ? UvRefusal{"edit.uv.refused.tiling"} : UvRefusal{};
+}
+
+u32 UvImageOf(const wem::Document& document, u32 modelIndex, wem::ProfileId profile, u32 mesh, u32 set) {
+    if (modelIndex >= document.models.size())
+        return wem::kInvalidIndex;
+    const wem::Model& model = document.models[modelIndex];
+    if (mesh >= model.meshes.size() || model.meshes[mesh].sections.empty())
+        return wem::kInvalidIndex;
+    const u32 slot = model.meshes[mesh].sections.front().materialSlot;
+    const wem::ProfileMaterialSet* materials = model.setFor(profile);
+    if (!materials || slot >= materials->slotBindings.size() || materials->slotBindings[slot].byLook.empty())
+        return wem::kInvalidIndex;
+    const std::vector<u32>& byLook = materials->slotBindings[slot].byLook;
+    const u32 index = byLook[std::min<usize>(materials->defaultLook, byLook.size() - 1)];
+    if (index >= materials->materials.size())
+        return wem::kInvalidIndex;
+    const wem::Material& material = materials->materials[index];
+    const auto colourOf = [&](u32 layer) -> u32 {
+        if (const auto* mdx = std::get_if<wem::native::MdxMaterial>(&material.Native())) {
+            if (layer >= mdx->layers.size())
+                return wem::kInvalidIndex;
+            const wem::native::MdxLayer& l = mdx->layers[layer];
+            for (const wem::native::MdxSubTexture& sub : l.subTextures)
+                if (sub.slot == wem::native::MdxSlotType::DiffuseMap)
+                    return sub.textureId;
+            return l.subTextures.empty() ? l.textureId : wem::kInvalidIndex;
+        }
+        const auto* body = std::get_if<wem::CompositeBody>(&material.Common().body);
+        return body && layer < body->layers.size() ? body->layers[layer].input.texture : wem::kInvalidIndex;
+    };
+    // The first layer that reads the set, else the first colour layer.
+    u32 texture = wem::kInvalidIndex;
+    const u32 layers = LayerCountOf(material);
+    for (u32 l = 0; l < layers && texture == wem::kInvalidIndex; ++l)
+        if (LayerUvSet(material, l) == std::optional<u32>(set))
+            texture = colourOf(l);
+    for (u32 l = 0; l < layers && texture == wem::kInvalidIndex; ++l)
+        texture = colourOf(l);
+    return texture < document.textures.size() ? texture : wem::kInvalidIndex;
+}
+
+// ---- Check -------------------------------------------------------------------------------
+
+const UvProblems& CachedProblems(const ElementScope& scope) {
+    static const UvProblems kNone;
+    OpaqueCache& opaque = scope.session.UvCache();
+    UvTargetCache* cache = opaque.Get<UvTargetCache>();
+    if (!cache)
+        cache = &opaque.Set(new UvTargetCache());
+    const UvViewOptions& view = scope.session.UvView();
+    const u32 set = SetOf(scope);
+    const u32 generation = scope.session.Generation();
+    const u32 resolution = view.packResolution != 0 ? view.packResolution : kDefaultResolution;
+    const std::vector<u32> meshes = UvMeshes(scope);
+    u64 options = (static_cast<u64>(resolution) << 32) ^ static_cast<u64>(view.stretchThreshold * 1000.0f) ^
+                  (static_cast<u64>(meshes.size()) << 48);
+    for (const u32 m : meshes)
+        options = options * 1099511628211ull ^ m;
+    if (cache->problemsValid && cache->problemsSet == set && cache->problemsGeneration == generation &&
+        cache->problemsOptions == options)
+        return cache->problems;
+    // Every target first: the cache grows as it is asked.
+    for (const u32 m : meshes)
+        CachedUvTarget(scope, m);
+    cache = opaque.Get<UvTargetCache>();
+    if (!cache)
+        return kNone;
+    UvProblems out;
+    out.islandOfFace.resize(scope.offered.size());
+    const wem::Document& document = scope.session.Document();
+    // One map per image, as Pack has it.
+    std::map<u32, std::vector<u32>> byImage;
+    for (const u32 m : meshes)
+        byImage[UvImageOf(document, scope.session.ModelIndex(), scope.session.Profile(), m, set)].push_back(m);
+    for (const auto& [image, members] : byImage) {
+        std::vector<uv::UvCheckInput> inputs;
+        std::vector<u32> meshOf;
+        for (const u32 m : members) {
+            const wem::Mesh* at = ViewMesh(scope, m);
+            if (!at || m >= cache->meshes.size() || !cache->meshes[m].valid)
+                continue;
+            inputs.push_back({at, &cache->meshes[m].target.islands, set});
+            meshOf.push_back(m);
+            out.islandOfFace[m] = cache->meshes[m].target.islands.islandOfFace;
+        }
+        uv::UvCheckOptions check;
+        check.resolution = resolution;
+        check.stretchThreshold = view.stretchThreshold;
+        // A texture that tiles has nothing outside it.
+        if (image < document.textures.size())
+            check.wraps = (document.textures[image].flags & 0x3u) != 0;
+        uv::UvChecks result = uv::CheckUv(inputs, check);
+        const auto refOf = [&](const uv::UvIslandRef& r) {
+            const u32 m = meshOf[r.input];
+            const uv::UvIslands& islands = cache->meshes[m].target.islands;
+            const std::span<const u32> faces = islands.facesOf(r.island);
+            return UvProblemRef{m, r.island, faces.empty() ? 0u : faces.front(),
+                                uv::IslandIsFree(*inputs[r.input].mesh, islands, r.island, set)};
+        };
+        const std::pair<const std::vector<uv::UvIslandRef>*, UvCheckRow> rows[] = {
+            {&result.overlapping, UvCheckRow::Overlapping}, {&result.flipped, UvCheckRow::Flipped},
+            {&result.stretched, UvCheckRow::Stretched},     {&result.outside, UvCheckRow::Outside},
+            {&result.noMap, UvCheckRow::NoMap},             {&result.rings, UvCheckRow::Rings},
+            {&result.density, UvCheckRow::Density}};
+        for (const auto& [refs, row] : rows)
+            for (const uv::UvIslandRef& r : *refs)
+                out.rows[static_cast<u32>(row)].push_back(refOf(r));
+        for (const auto& [a, b] : result.overlapPairs)
+            out.overlapPairs.emplace_back(refOf(a), refOf(b));
+        out.stacks += result.stacks;
+        if (!result.overlapTexels.empty())
+            out.overlapMaps.push_back({resolution, std::move(result.overlapTexels)});
+    }
+    cache->problems = std::move(out);
+    cache->problemsSet = set;
+    cache->problemsGeneration = generation;
+    cache->problemsOptions = options;
+    cache->problemsValid = true;
+    return cache->problems;
+}
+
+bool UnwrapHasWork(const ElementScope& scope) {
+    if (!CachedProblems(scope).Row(UvCheckRow::NoMap).empty())
+        return true;
+    const u32 set = SetOf(scope);
+    for (const u32 m : UvMeshes(scope)) {
+        const wem::Mesh* view = ViewMesh(scope, m);
+        if (!view || !view->hasConnectivity())
+            continue;
+        const std::span<const u8> marks = view->attributes.get<const u8>(geom::names::uvSeam(set), geom::Domain::Edge);
+        for (u32 e = 0; e < marks.size(); ++e)
+            if (marks[e] != 0 && SidesAgree(*view, set, e))
+                return true;
+    }
+    return false;
+}
+
+namespace {
+
+/// @p refs as a notice's parts: per mesh, one face of each island.
+std::vector<UvNext::Part> PartsOf(std::span<const UvProblemRef> refs) {
+    std::map<u32, std::vector<u32>> faces;
+    for (const UvProblemRef& r : refs)
+        faces[r.mesh].push_back(r.face);
+    std::vector<UvNext::Part> out;
+    for (auto& [mesh, list] : faces)
+        out.push_back({mesh, {}, Sorted(std::move(list))});
+    return out;
+}
+
+} // namespace
+
+UvRefusal CutRingCmd(const ElementScope& scope) {
+    const u32 set = SetOf(scope);
+    UvRefusal said;
+    const UvRefusal refused = OverSelection(scope, [&](u32 m, wem::Mesh& mesh) -> UvRefusal {
+        const uv::UvIslands islands = uv::BuildUvIslands(mesh, set);
+        const wem::skinning::PointTable points = wem::skinning::BuildPointTable(mesh);
+        uv::SeamPathOptions options;
+        options.visible = Vector3f{1.0f, 0.0f, 0.0f};
+        std::vector<u32> cuts;
+        for (const u32 island : IslandsOfFaces(islands, SelectedFaces(scope, m, mesh))) {
+            if (island >= islands.loops.size() || islands.loops[island] < 2)
+                continue;
+            const uv::SeamPath path = uv::RingSeam(mesh, points, islands, island, options);
+            for (const geom::EdgeId e : path.edges)
+                cuts.push_back(e.value());
+        }
+        if (cuts.empty())
+            return {};
+        UvRefusal one = ApplySeams(scope, m, mesh, Sorted(std::move(cuts)), true);
+        if (!said.Refused())
+            said = std::move(one);
+        return {};
+    });
+    return refused.Refused() ? refused : said;
+}
+
+UvRefusal FixCmd(const ElementScope& scope, UvCheckRow row, bool shipped) {
+    const UvProblems problems = CachedProblems(scope);
+    std::vector<UvProblemRef> islands;
+    if (row == UvCheckRow::Overlapping) {
+        // The touched side of each overlap; both sides only when neither was
+        // touched and the file's own overlaps were asked for.
+        for (const auto& [a, b] : problems.overlapPairs) {
+            if (a.touched)
+                islands.push_back(a);
+            if (b.touched)
+                islands.push_back(b);
+            if (!a.touched && !b.touched && shipped) {
+                islands.push_back(a);
+                islands.push_back(b);
+            }
+        }
+    } else {
+        islands = problems.Row(row);
+    }
+    if (islands.empty())
+        return {"edit.uv.refused.empty_selection"};
+    UvNext next;
+    next.kind = UvNextKind::Pack;
+    next.parts = PartsOf(islands);
+    SelectNext(scope, next);
+    const UvViewOptions& view = scope.session.UvView();
+    switch (row) {
+    case UvCheckRow::Overlapping:
+    case UvCheckRow::Outside:
+        return PackCmd(scope, PackOptionsOf(view), UvPackScope::Selection);
+    case UvCheckRow::Flipped:
+    case UvCheckRow::Stretched:
+        return RelaxCmd(scope, view.relaxPasses);
+    case UvCheckRow::NoMap:
+        return Unwrap(scope);
+    case UvCheckRow::Rings:
+        return CutRingCmd(scope);
+    case UvCheckRow::Density:
+    case UvCheckRow::Count:
+        return MatchDensityCmd(scope, view.packResolution);
+    }
+    return {};
+}
+
+UvRefusal CheckNotice(const ElementScope& scope, const UvProblems& before) {
+    const UvProblems& after = CachedProblems(scope);
+    // Whether @p a and @p b, faces now, were islands that already overlapped.
+    const auto islandBefore = [&](const UvProblemRef& r) {
+        return r.mesh < before.islandOfFace.size() && r.face < before.islandOfFace[r.mesh].size()
+                   ? before.islandOfFace[r.mesh][r.face]
+                   : wem::kInvalidIndex;
+    };
+    const auto overlappedBefore = [&](const UvProblemRef& a, const UvProblemRef& b) {
+        const u32 ia = islandBefore(a);
+        const u32 ib = islandBefore(b);
+        for (const auto& [x, y] : before.overlapPairs)
+            if ((x.mesh == a.mesh && x.island == ia && y.mesh == b.mesh && y.island == ib) ||
+                (x.mesh == b.mesh && x.island == ib && y.mesh == a.mesh && y.island == ia))
+                return true;
+        return false;
+    };
+    // An island the edit touched, newly on others: the first one found, and
+    // how many it now lies on.
+    std::vector<UvProblemRef> moved;
+    u32 count = 0;
+    for (const auto& [a, b] : after.overlapPairs) {
+        if (!(a.touched || b.touched) || overlappedBefore(a, b))
+            continue;
+        const UvProblemRef& mine = a.touched ? a : b;
+        if (moved.empty() || (moved.front().mesh == mine.mesh && moved.front().island == mine.island))
+            ++count;
+        if (std::none_of(moved.begin(), moved.end(),
+                         [&](const UvProblemRef& r) { return r.mesh == mine.mesh && r.island == mine.island; }))
+            moved.push_back(mine);
+    }
+    const wem::Model& model = ModelOf(scope.session);
+    if (!moved.empty()) {
+        UvRefusal out{"edit.uv.overlap.new", count, 0,
+                      moved.front().mesh < model.meshes.size() ? PartName(model.meshes[moved.front().mesh], moved.front().face)
+                                                               : std::string()};
+        out.next.kind = UvNextKind::Pack;
+        out.next.parts = PartsOf(moved);
+        return out;
+    }
+    // A touched island that is newly a ring.
+    std::vector<UvProblemRef> rings;
+    for (const UvProblemRef& r : after.Row(UvCheckRow::Rings)) {
+        if (!r.touched)
+            continue;
+        const u32 was = islandBefore(r);
+        const std::vector<UvProblemRef>& old = before.Row(UvCheckRow::Rings);
+        if (std::none_of(old.begin(), old.end(), [&](const UvProblemRef& o) { return o.mesh == r.mesh && o.island == was; }))
+            rings.push_back(r);
+    }
+    if (!rings.empty()) {
+        UvRefusal out{"edit.uv.ring.made", static_cast<u32>(rings.size()), 0,
+                      rings.front().mesh < model.meshes.size() ? PartName(model.meshes[rings.front().mesh], rings.front().face)
+                                                               : std::string()};
+        out.next.kind = UvNextKind::CutRing;
+        out.next.parts = PartsOf(rings);
+        return out;
+    }
+    return {};
+}
+
+// ---- Quick unwrap ----------------------------------------------------------------------
+
+u32 PresetReplaces(const ElementScope& scope) {
+    const u32 set = SetOf(scope);
+    u32 out = 0;
+    for (const u32 m : UvMeshes(scope)) {
+        const wem::Mesh* view = ViewMesh(scope, m);
+        if (!view)
+            continue;
+        const uv::UvIslands islands = uv::BuildUvIslands(*view, set);
+        for (u32 island = 0; island < islands.count; ++island) {
+            const uv::UvBounds b = uv::BoundsOf(*view, islands, island, set);
+            const bool mapped = !b.empty && b.width() * b.height() > 1e-12f;
+            if (mapped && !uv::IslandIsFree(*view, islands, island, set))
+                ++out;
+        }
+    }
+    return out;
+}
+
+UvRefusal PresetCmd(const ElementScope& scope, UvPreset preset) {
+    if (preset == UvPreset::Prop && !ShapeChartsAvailable())
+        return {"edit.uv.seams.from_shape.unavailable"};
+    const u32 set = SetOf(scope);
+    const UvViewOptions& view = scope.session.UvView();
+    const bool selected = !scope.session.UvPicks().EmptyAt(LevelOf(scope));
+    scope.session.Settle();
+    const std::vector<u32> meshes = selected ? SelectedMeshes(scope) : UvMeshes(scope);
+    if (meshes.empty())
+        return {"edit.uv.refused.empty_selection"};
+    // The faces, read on the views before the weld: it keeps the numbering.
+    std::vector<std::vector<u32>> faces(meshes.size());
+    for (usize i = 0; i < meshes.size(); ++i) {
+        const wem::Mesh* v = ViewMesh(scope, meshes[i]);
+        if (!v || !v->hasConnectivity())
+            continue;
+        if (selected) {
+            faces[i] = SelectedFaces(scope, meshes[i], *v);
+        } else {
+            for (u32 f = 0; f < v->topology().faceCount(); ++f)
+                if (!v->topology().isDeleted(geom::FaceId(f)))
+                    faces[i].push_back(f);
+        }
+    }
+    UvEdit edit;
+    if (const UvRefusal refused = BeginUvEdit(scope, meshes, edit); refused.Refused())
+        return refused;
+    wem::Model& model = ModelOf(scope.session);
+    const auto restore = [&]() {
+        for (const MeshGeometryEdit::Change& change : edit.changes)
+            if (change.before)
+                model.meshes[change.mesh] = *change.before;
+    };
+    constexpr u32 kResolution = kDefaultResolution;
+    bool limbs = false;
+    UvRefusal said;
+    std::vector<uv::UvIslands> islands(meshes.size());
+    std::vector<std::vector<u8>> movable(meshes.size());
+    for (usize i = 0; i < meshes.size(); ++i) {
+        wem::Mesh& mesh = model.meshes[meshes[i]];
+        uv::EnsureUvSet(mesh, set);
+        // 1. Seams, added to what is there.
+        switch (preset) {
+        case UvPreset::Character: {
+            const uv::SkeletonSeams seams = uv::SeamsFromSkeleton(model, meshes[i], mesh, set, VertexMirror(mesh));
+            limbs = limbs || seams.ok();
+            break;
+        }
+        case UvPreset::Prop: {
+            std::vector<geom::FaceId> ids;
+            for (const u32 f : faces[i])
+                ids.push_back(geom::FaceId(f));
+            ChartsFromShape(mesh, ids, set, view.detail);
+            break;
+        }
+        case UvPreset::HardSurface: {
+            const geom::ElementSet sharp = geom::SharpEdges(mesh, view.seamAngle * 0.01745329252f);
+            std::vector<geom::EdgeId> cuts;
+            const geom::Topology& topology = mesh.topology();
+            for (const u32 e : sharp.edges)
+                for (u32 side = 0; side < 2; ++side) {
+                    const geom::FaceId f = topology.face(geom::Topology::halfedge(geom::EdgeId(e), side));
+                    if (f.valid() && std::binary_search(faces[i].begin(), faces[i].end(), f.value())) {
+                        cuts.push_back(geom::EdgeId(e));
+                        break;
+                    }
+                }
+            uv::ApplyMarks(mesh, set, cuts, true);
+            break;
+        }
+        }
+        // 2. Unwrap every island the faces are in, a closed one opened first.
+        UvRefusal one;
+        UnwrapFaces(meshes[i], mesh, faces[i], set, one);
+        islands[i] = uv::BuildUvIslands(mesh, set);
+        const std::vector<u32> list = IslandsOfFaces(islands[i], faces[i]);
+        // 3. Stacked through the mirror, or turned square.
+        if (preset == UvPreset::Character) {
+            const std::vector<u32> mirror = VertexMirror(mesh);
+            std::vector<u8> done(islands[i].count, 0);
+            for (const u32 island : list) {
+                const u32 twin = TwinOf(mesh, islands[i], island, mirror);
+                if (done[island] || twin == wem::kInvalidIndex || done[twin] ||
+                    !std::binary_search(list.begin(), list.end(), twin))
+                    continue;
+                done[island] = done[twin] = 1;
+                uv::Stack(mesh, islands[i], island, twin, set, mirror);
+            }
+        } else {
+            for (const u32 island : list) {
+                uv::OrientIsland(mesh, islands[i], island, set);
+                if (preset == UvPreset::HardSurface)
+                    uv::Rectangle(mesh, islands[i], island, set);
+            }
+        }
+        // 4. One density over what was remade.
+        const f32 density = uv::MedianDensity(mesh, islands[i], set, kResolution, false);
+        if (density > 0.0f)
+            uv::MatchDensity(mesh, islands[i], list, set, density, kResolution);
+        movable[i].assign(islands[i].count, 0);
+        for (const u32 island : list)
+            movable[i][island] = 1;
+    }
+    if (preset == UvPreset::Character && !limbs) {
+        restore();
+        UvRefusal out{"edit.uv.refused.no_limbs"};
+        out.next.kind = UvNextKind::Prop;
+        return out;
+    }
+    // 5. Packed, one map per image, around everything the preset did not make.
+    uv::PackOptions pack = PackOptionsOf(view);
+    pack.refuseTiling = false;
+    ImageMaps maps;
+    MapsOf(scope, meshes, islands, movable, set, maps);
+    PackImages(maps.maps, pack);
+    CommitUvEdit(scope, edit);
+    return said;
+}
+
+UvRefusal ClearSeamsInsideCmd(const ElementScope& scope) {
+    const u32 set = SetOf(scope);
+    const std::vector<u32> meshes = SelectedMeshes(scope);
+    if (meshes.empty())
+        return {"edit.uv.refused.empty_selection"};
+    scope.session.Settle();
+    // The marked edges both of whose faces are selected, read on the views.
+    std::vector<std::vector<u32>> inside(meshes.size());
+    for (usize i = 0; i < meshes.size(); ++i)
+        if (const wem::Mesh* v = ViewMesh(scope, meshes[i]))
+            inside[i] = SeamsInside(scope, meshes[i], *v);
+    UvEdit edit;
+    if (const UvRefusal refused = BeginUvEdit(scope, meshes, edit); refused.Refused())
+        return refused;
+    UvRefusal said;
+    bool any = false;
+    for (usize i = 0; i < meshes.size(); ++i) {
+        if (inside[i].empty())
+            continue;
+        any = true;
+        wem::Mesh& mesh = ModelOf(scope.session).meshes[meshes[i]];
+        std::vector<geom::EdgeId> ids;
+        for (const u32 e : inside[i])
+            ids.push_back(geom::EdgeId(e));
+        uv::ApplyMarks(mesh, set, ids, false);
+        // Sewn whatever Live says: clearing inside is asking for one piece.
+        const u32 closed = CloseCuts(mesh, inside[i], set);
+        if (closed != wem::kInvalidIndex && !said.Refused())
+            said = {"edit.uv.seam.left_closed", 0, 0, PartName(mesh, closed)};
+    }
+    if (!any) {
+        for (const MeshGeometryEdit::Change& change : edit.changes)
+            if (change.before)
+                ModelOf(scope.session).meshes[change.mesh] = *change.before;
+        return {"edit.uv.refused.no_seams_inside"};
+    }
+    CommitUvEdit(scope, edit);
+    return said;
 }
 
 // ---- Sets --------------------------------------------------------------------------------
@@ -1550,6 +2840,42 @@ UvRefusal UvSelect(const ElementScope& scope, ElementCommand command) {
         }
     }
     return {};
+}
+
+void SelectNext(const ElementScope& scope, const UvNext& next) {
+    // Prop runs on what Character was asked of: the selection as it is.
+    if (next.kind == UvNextKind::Prop)
+        return;
+    bool edges = false;
+    for (const UvNext::Part& part : next.parts)
+        edges = edges || !part.edges.empty();
+    const UvLevel level = edges                            ? UvLevel::Edge
+                          : next.kind == UvNextKind::Select ? UvLevel::Face
+                                                           : UvLevel::Island;
+    scope.session.UvView().level = level;
+    UvSelections& picks = scope.session.UvPicksToChange();
+    picks.ClearAt(level);
+    const u32 set = SetOf(scope);
+    for (const UvNext::Part& part : next.parts) {
+        const wem::Mesh* view = ViewMesh(scope, part.mesh);
+        if (!view || !view->hasConnectivity())
+            continue;
+        const uv::UvIslands islands = uv::BuildUvIslands(*view, set);
+        std::vector<u32> items;
+        if (edges) {
+            items = UvSidesOfEdges(*view, islands, part.edges);
+        } else {
+            for (const u32 island : IslandsOfFaces(islands, part.faces))
+                for (const u32 f : islands.facesOf(island))
+                    items.push_back(f);
+            items = Sorted(std::move(items));
+        }
+        if (items.empty())
+            continue;
+        picks.Of(part.mesh).At(level).AddAll(items);
+        picks.primaryMesh = part.mesh;
+        picks.primaryElement = items.front();
+    }
 }
 
 } // namespace whiteout::flakes::edit

@@ -116,3 +116,20 @@ TEST_CASE("a ring with no sectors answers with none", "[wheel]") {
     CHECK(tools::SectorAt(kCentre, At(0.0f, 90.0f), 0, kDeadZone) == tools::kNoSector);
     CHECK(tools::SectorAt(kCentre, At(0.0f, 90.0f), -3, kDeadZone) == tools::kNoSector);
 }
+
+TEST_CASE("the dead zone takes a click only on a wheel with a centre entry", "[wheel]") {
+    // The UV wheel's repeat (EDIT_MODE_UV_REDESIGN.md §14.8) lives there; every
+    // other wheel has none, and its dead zone still chooses nothing.
+    tools::WheelStyle style;
+    style.deadZone = kDeadZone;
+    CHECK(tools::WheelHit(kCentre, kCentre, 8, style, true) == tools::kCentre);
+    CHECK(tools::WheelHit(kCentre, At(30.0f, kDeadZone - 1.0f), 8, style, true) == tools::kCentre);
+    CHECK(tools::WheelHit(kCentre, kCentre, 8, style, false) == tools::kNoSector);
+    CHECK(tools::WheelHit(kCentre, At(30.0f, kDeadZone - 1.0f), 8, style, false) == tools::kNoSector);
+    for (i32 i = 0; i < 8; ++i) {
+        const f32 deg = 45.0f * static_cast<f32>(i);
+        CHECK(tools::WheelHit(kCentre, At(deg, style.radius), 8, style, true) == i);
+        CHECK(tools::WheelHit(kCentre, At(deg, style.radius), 8, style, false) == i);
+        CHECK(tools::WheelHit(kCentre, At(deg, 4000.0f), 8, style, true) == tools::kNoSector);
+    }
+}

@@ -12,6 +12,7 @@
 #include "renderer/model/model_instance.h"
 #include "renderer/render_service.h"
 #include "renderer/scene_manager.h"
+#include "ui/drag_select.h"
 #include "ui/ui_context.h"
 #include "ui/ui_layout.h"
 #include "ui/ui_metrics.h"
@@ -29,8 +30,8 @@ namespace wem = ::whiteout::models::wem;
 
 constexpr u32 kNoMesh = ~0u;
 // The Nodes marquee's colours, so a drag reads the same in both workspaces.
-constexpr ImU32 kMarquee = IM_COL32(255, 160, 40, 230);
-constexpr ImU32 kMarqueeFill = IM_COL32(255, 160, 40, 36);
+constexpr ImU32 kMarquee = ui::kMarqueeLine;
+constexpr ImU32 kMarqueeFill = ui::kMarqueeFill;
 
 bool InMesh(const DocumentState& state) {
     return state.mode == ViewerMode::Edit && state.workspace == Workspace::Mesh;

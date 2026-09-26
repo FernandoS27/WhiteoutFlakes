@@ -168,17 +168,33 @@ enum class UvBackdrop : u8 {
     None,
 };
 
-/// The UV workspace's two tools (§5.1): the editor's Select, and Seam, which
-/// takes the left button in the 3D view with its own modifiers, as Skin's
-/// Paint does.
-enum class UvTool : u8 { Select, Seam };
+/// The UV workspace's two tools (§5.1): the editor's Select, and the Cut brush
+/// (`K`, EDIT_MODE_UV_REDESIGN.md §7), which takes the left button with its own
+/// modifiers, as Skin's Paint does.
+enum class UvTool : u8 { Select, CutBrush };
+
+/// What Pack moves (EDIT_MODE_UV_REDESIGN.md §10).
+enum class UvPackScope : u8 {
+    /// At the Face or Island level the islands the selection covers; else the
+    /// touched ones. An edge selection is what a cut leaves behind, and must not
+    /// make Pack move the untouched island across the seam.
+    Auto,
+    Selection,  ///< The selected islands only.
+    Everything, ///< Every island not pinned: the full repack.
+};
 
 /// What the UV workspace shows and how it behaves, per document.
 struct UvViewOptions {
     /// The set being worked on. 0 is the file's own; anything above it rides
     /// the geoset's second slot while the workspace is open (§9.1).
     u32 set = 0;
-    UvLevel level = UvLevel::Vertex;
+    /// The kind a selection is in. With `autoLevel`, a plain click sets it --
+    /// an edge within reach, else a face (EDIT_MODE_UV_REDESIGN.md §14.4) --
+    /// and every command reads it as it always has.
+    UvLevel level = UvLevel::Face;
+    /// Auto, the level the workspace opens in: cleared by a level key, set
+    /// again by the active one's number or `5`.
+    bool autoLevel = true;
     UvBackdrop backdrop = UvBackdrop::Texture;
     /// Faces stretched more than this against their island's own scale are
     /// flagged (§10.3). 1 is isometric.
@@ -187,8 +203,17 @@ struct UvViewOptions {
     /// happens (§6.5, D§14 Q2). On by default, and a toggle because a mesh
     /// heavy enough to stall is a mesh someone wants to work on anyway.
     bool live = true;
+    /// How long Live may take over one gesture before it stands down for the
+    /// rest of it, leaving the islands to `U` (the plan's P8, G-U1's number).
+    u32 liveBudgetMs = 100;
     bool snap = false;
     bool stretch = false;
+    /// The window tints the texels two islands cover (EDIT_MODE_UV_REDESIGN.md
+    /// §6.3), from the checks' own raster.
+    bool overlaps = false;
+    /// The shape Project last ran, which its button and ring offer first: a
+    /// `geom::uv::ProjectShape`, or `kProjectView`.
+    u32 lastProject = 0;
     /// A cut made on one side of a figure is made on the other.
     bool mirror = true;
     UvTool tool = UvTool::Select;
@@ -198,12 +223,15 @@ struct UvViewOptions {
     bool rotate = true;
     /// Pack's map: 0 is the backdrop texture's size, else this.
     u32 packResolution = 0;
+    UvPackScope packScope = UvPackScope::Auto;
+    /// Leave pinned islands where they are (Blender's word): Lock's promise.
+    bool leavePinned = true;
+    /// By angle's threshold, in degrees (Blender's Smart UV Project's 66, Max's
+    /// and Maya's hard edges start near it).
+    f32 seamAngle = 60.0f;
     /// From shape's Detail, xatlas's `maxCost` (§5.4).
     f32 detail = 2.0f;
     u32 occlusionPadding = 4;
-    /// Transfer's source set and size; 0 is each image's own size (§9.3).
-    u32 transferFrom = 0;
-    u32 transferResolution = 0;
 };
 
 /// The Materials workspace's selection (EDIT_MODE_MATERIALS_DESIGN.md §10.2):

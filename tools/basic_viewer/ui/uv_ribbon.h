@@ -1,9 +1,14 @@
 #pragma once
 
-// The UV workspace's ribbon groups (EDIT_MODE_UV_DESIGN.md §10.5): Level,
-// Tool, Selection, Seams, Unwrap, Layout, Sets, between the ribbon's own
-// Document, Edit and Tools. Each button runs the command its key and its wheel
-// sector run, through the overlay, and its tooltip names the key.
+// The UV workspace's ribbon groups (EDIT_MODE_UV_REDESIGN.md §6.1), ordered by
+// use -- Select, Cut, Unwrap, Pack, Check, Straighten, Arrange -- between the
+// ribbon's own Document, Edit and Tools. Each step's main command is its large
+// button. Each button runs the command its key and its wheel sector run,
+// through the overlay, and its tooltip names the key.
+
+#include "edit/uv_edits.h"
+
+#include <functional>
 
 namespace whiteout::flakes {
 
@@ -20,13 +25,16 @@ public:
     void Build();
 
 private:
-    void BuildLevel();
-    void BuildTool();
-    void BuildSelection();
-    void BuildSeams();
+    void BuildSelect();
+    void BuildCut();
     void BuildUnwrap();
-    void BuildLayout();
-    void BuildSets();
+    void BuildPack();
+    void BuildCheck();
+    void BuildStraighten();
+    void BuildArrange();
+    /// A named command, which the wheel's centre can then repeat.
+    void Run(const std::function<edit::UvRefusal(const edit::ElementScope&)>& command, const char* key,
+             bool needsSelection);
 
     UiContext& ctx_;
     UvOverlay& overlay_;

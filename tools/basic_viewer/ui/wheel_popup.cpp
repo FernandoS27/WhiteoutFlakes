@@ -43,7 +43,7 @@ void WheelPopup::Open(ImVec2 centre, bool harness) {
 
 WheelPopup::Outcome WheelPopup::Build(std::span<const WheelEntry> first, i32 firstSectors,
                                       std::span<const WheelEntry> child, i32 childSectors,
-                                      const tools::WheelStyle& style) {
+                                      const tools::WheelStyle& style, const WheelEntry* centreEntry) {
     Outcome out;
     if (!open_)
         return out;
@@ -102,7 +102,7 @@ WheelPopup::Outcome WheelPopup::Build(std::span<const WheelEntry> first, i32 fir
     // cut off by its own window. Taken from the window, so the wheel slides
     // away from the edge the way every menu does.
     const ImVec2 origin = ImGui::GetWindowPos();
-    const ImVec2 centre(origin.x + layout.centre.x, origin.y + layout.centre.y);
+    const ImVec2 ringCentre(origin.x + layout.centre.x, origin.y + layout.centre.y);
 
     ImDrawList* dl = ImGui::GetWindowDrawList();
     // A right click closes it with nothing chosen, as Esc and a click outside
@@ -118,8 +118,13 @@ WheelPopup::Outcome WheelPopup::Build(std::span<const WheelEntry> first, i32 fir
     i32 chosen = tools::kNoSector;
     i32 hovered = tools::kNoSector;
     if (!nested) {
-        chosen = tools::DrawWheel(dl, centre, firstItems, firstSectors, style, &hovered);
-        if (chosen != tools::kNoSector) {
+        chosen = tools::DrawWheel(dl, ringCentre, firstItems, firstSectors, style, &hovered,
+                                  centreEntry ? &centreEntry->item : nullptr);
+        if (chosen == tools::kCentre) {
+            out.fired = tools::kCentre;
+            open_ = false;
+            ImGui::CloseCurrentPopup();
+        } else if (chosen != tools::kNoSector) {
             const WheelEntry& entry = first[static_cast<usize>(chosen)];
             if (entry.opens != 0) {
                 submenu_ = entry.opens;
@@ -136,8 +141,8 @@ WheelPopup::Outcome WheelPopup::Build(std::span<const WheelEntry> first, i32 fir
     } else {
         tools::WheelStyle behind = style;
         behind.dimmed = true;
-        tools::DrawWheel(dl, centre, firstItems, firstSectors, behind);
-        chosen = tools::DrawWheel(dl, centre, ItemsOf(child), childSectors, outer, &hovered);
+        tools::DrawWheel(dl, ringCentre, firstItems, firstSectors, behind);
+        chosen = tools::DrawWheel(dl, ringCentre, ItemsOf(child), childSectors, outer, &hovered);
         if (chosen != tools::kNoSector) {
             out.fired = chosen;
             out.ring = submenu_;
@@ -159,8 +164,8 @@ WheelPopup::Outcome WheelPopup::Build(std::span<const WheelEntry> first, i32 fir
     if (!harness_ && open_ && chosen == tools::kNoSector && hovered == tools::kNoSector &&
         ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
         const ImVec2 pointer = ImGui::GetIO().MousePos;
-        const f32 dx = pointer.x - centre.x;
-        const f32 dy = pointer.y - centre.y;
+        const f32 dx = pointer.x - ringCentre.x;
+        const f32 dy = pointer.y - ringCentre.y;
         const f32 edge = live.radius + live.reach;
         if (dx * dx + dy * dy > edge * edge) {
             open_ = false;

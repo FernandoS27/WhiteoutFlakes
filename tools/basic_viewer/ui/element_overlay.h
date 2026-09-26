@@ -23,6 +23,7 @@
 #include "edit/element_view.h"
 #include "edit/mesh_primitive.h"
 #include "edit/mesh_steps.h"
+#include "ui/drag_select.h"
 #include "ui/tool_caddy.h"
 #include "whiteout/flakes/types.h"
 
@@ -79,6 +80,9 @@ public:
     /// them each frame, and the scope its commands run in. The views are the
     /// levels' own, so entering either from the other prepares nothing twice.
     edit::ElementScope UvScope(edit::EditSession& session);
+    /// Every mesh the Mesh level would let you pick (EDIT_MODE_MESH §3.4),
+    /// selected or not: what the UV window's mesh list offers.
+    std::vector<u8> PickableAt(edit::EditSession& session) const;
     /// Per offered mesh, what the UV workspace marks beside the selection: the
     /// edges a set's UVs are cut along, the marks not yet a cut (EDIT_MODE_UV
     /// §10.2), and the faces stretched past the panel's threshold (§10.3).
@@ -94,13 +98,22 @@ public:
     /// overlays).
     void PublishUv(edit::EditSession& session, edit::MeshLevel level,
                    const std::vector<std::vector<u32>>& selected, const UvMarks& marks, u32 serial,
-                   u32 hoverMesh, const std::vector<u32>& hover);
+                   u32 hoverMesh, const std::vector<u32>& hover, edit::MeshLevel hoverLevel);
     /// The 3D pick's inputs, for the Seam tool.
     std::vector<edit::PickTarget> UvTargets(edit::EditSession& session) const {
         return Targets(session);
     }
     edit::PickView UvPickViewAt(ImVec2 pointer) const {
         return PickViewAt(pointer);
+    }
+    /// The camera's look and up in document space: UV's Project From view.
+    /// False with no actor.
+    bool CameraInDocument(edit::EditSession& session, Vector3f& ahead, Vector3f& up) const;
+    /// A marquee's or a lasso's pixels in this view's NDC, for the UV view's
+    /// polygon pick.
+    std::vector<Vector2f> UvNdc(std::span<const ImVec2> pixels) const {
+        return ui::PixelsToNdc(pixels, ImVec2(camera_.origin.x, camera_.origin.y),
+                               ImVec2(camera_.size.x, camera_.size.y));
     }
 
     // ---- The Selection group's commands and keys (§4.3) ----
@@ -534,10 +547,7 @@ private:
     edit::ElementPick hovered_;
     ImVec2 castAt_{-1.0f, -1.0f};
     u32 castSerial_ = ~0u;
-    bool pressing_ = false;
-    bool dragging_ = false;
-    ImVec2 pressAt_{0.0f, 0.0f};
-    std::vector<ImVec2> lasso_;
+    ui::DragSelect select_;
     // The renderer's side, re-sent when it moved.
     edit::FlagPublisher flags_;
     u32 mapsSerial_ = 0;

@@ -58,6 +58,9 @@ struct WheelItem {
 /// No sector: the pointer is in the dead zone at the centre, or nothing was
 /// chosen this frame.
 inline constexpr i32 kNoSector = -1;
+/// The ring's centre, on a wheel that has a centre entry (the UV wheel's
+/// repeat, EDIT_MODE_UV_REDESIGN.md §14.8): the dead zone takes a click.
+inline constexpr i32 kCentre = -2;
 
 struct WheelStyle {
     /// Where a sector's label is centred, in pixels from the ring's centre.
@@ -87,6 +90,11 @@ i32 SectorAt(ImVec2 centre, ImVec2 pointer, i32 count, f32 deadZone);
 /// dismissed with a click below it — on the timeline, say.
 i32 SectorInReach(ImVec2 centre, ImVec2 pointer, i32 count, const WheelStyle& style);
 
+/// What a click at @p pointer lands on: @ref SectorInReach's sector, or
+/// @ref kCentre inside the dead zone when @p hasCentre, which is otherwise the
+/// place that chooses nothing.
+i32 WheelHit(ImVec2 centre, ImVec2 pointer, i32 count, const WheelStyle& style, bool hasCentre);
+
 /// What a wheel of this shape needs, so the host can size its popup and put the
 /// ring's centre on the click.
 struct WheelLayout {
@@ -104,7 +112,11 @@ WheelLayout LayoutWheel(i32 sectorCount, i32 listRows, const WheelStyle& style);
 ///
 /// @p hovered, when given, receives the index under the pointer whether it can
 /// be chosen or not, so the host can light its own chrome with it.
+///
+/// @p centreItem, when given, is drawn in the dead zone and answers a click
+/// there with @ref kCentre. Without it the dead zone draws and does what it
+/// always did, so a wheel that has none is untouched by this existing.
 i32 DrawWheel(ImDrawList* dl, ImVec2 centre, std::span<const WheelItem> items, i32 sectorCount,
-              const WheelStyle& style, i32* hovered = nullptr);
+              const WheelStyle& style, i32* hovered = nullptr, const WheelItem* centreItem = nullptr);
 
 } // namespace whiteout::flakes::tools

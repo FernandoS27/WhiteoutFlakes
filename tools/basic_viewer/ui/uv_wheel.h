@@ -1,13 +1,17 @@
 #pragma once
 
-// The UV wheel (EDIT_MODE_UV_DESIGN.md §10.5): `edit/uv_wheel_commands`' rings
+// The UV wheel (EDIT_MODE_UV_REDESIGN.md §14.8): `edit/uv_wheel_commands`' rings
 // in a `WheelPopup`, opened by a quick right click in the 3D view or in the UV
-// window's canvas, and what each entry runs.
+// window's canvas; the ring the selection had when it opened, the edge under
+// the pointer then for Path to here, the last named command at the centre, and
+// what each entry runs.
 
 #include "edit/uv_wheel_commands.h"
 #include "ui/wheel_popup.h"
 
 #include <imgui.h>
+
+#include <string>
 
 namespace whiteout::flakes {
 
@@ -30,8 +34,8 @@ public:
     }
 
 private:
-    edit::UvWheelState State(const edit::EditSession& session) const;
-    void Run(edit::EditSession& session, u32 id);
+    edit::UvWheelState State(edit::EditSession& session) const;
+    void Run(edit::EditSession& session, u32 id, const std::string& label);
 
     UiContext& ctx_;
     UvOverlay& overlay_;
@@ -40,6 +44,10 @@ private:
     WheelPopup popup_{"##uvwheel"};
     const edit::EditSession* session_ = nullptr;
     ImVec2 at_{0, 0};
+    /// Read as it opens and held while it is up (R§14.8).
+    edit::UvRingKind kind_ = edit::UvRingKind::Nothing;
+    bool edgeAtPointer_ = false;
+    bool fromWindow_ = false;
 };
 
 } // namespace whiteout::flakes

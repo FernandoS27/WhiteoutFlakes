@@ -3,9 +3,11 @@
 // The UV window (EDIT_MODE_UV_DESIGN.md §10.1): the active set's layout over
 // its texture, in a window that floats over the 3D view as the Curve Editor's
 // does. Islands, cuts, marks, free islands dashed, pins, stretch; the pick,
-// the marquee and the gizmo; navigation; the toolbar.
+// the marquee and the gizmo; navigation; the toolbar, the tool strip and the
+// status line (EDIT_MODE_UV_REDESIGN.md §6.3).
 
 #include "edit/uv_edits.h"
+#include "ui/drag_select.h"
 
 #include <imgui.h>
 
@@ -37,8 +39,8 @@ public:
     }
     /// `F`: the selection's bounds, or the tile.
     void Frame();
-    /// `W`, `E`, `R`: which handle the gizmo leads with.
-    enum class Gizmo : u8 { Move, Rotate, Scale };
+    /// `Q`, `W`, `E`, `R`: no gizmo, or which handle it leads with.
+    enum class Gizmo : u8 { None, Move, Rotate, Scale };
     void SetGizmo(Gizmo gizmo) {
         gizmo_ = gizmo;
     }
@@ -56,10 +58,20 @@ private:
     };
 
     void BuildToolbar(edit::EditSession& session);
+    /// Which meshes the window shows and the commands work on: the Mesh
+    /// level's selection, which already narrows what every level offers.
+    void BuildMeshPicker(edit::EditSession& session);
+    /// Select, Move, Rotate, Scale, the Cut brush, down the left (R§6.3).
+    void BuildToolStrip(edit::EditSession& session);
     void BuildCanvas(edit::EditSession& session, const edit::ElementScope& scope);
     void DrawBackdrop(ImDrawList* dl, edit::EditSession& session, const Backdrop& backdrop);
     void DrawIslands(ImDrawList* dl, edit::EditSession& session, const edit::ElementScope& scope);
     void Interact(edit::EditSession& session, const edit::ElementScope& scope);
+    /// The Cut brush over island edges: a drag cuts, Ctrl+drag sews, a
+    /// double-click takes the UV loop.
+    void CutAt(edit::EditSession& session, const edit::ElementScope& scope);
+    /// Show overlaps: the texels two islands cover, tinted.
+    void DrawOverlaps(ImDrawList* dl, const edit::ElementScope& scope);
     /// A click's pick at @p at: the element under it, or with @p doubleClick
     /// its island.
     void ClickAt(edit::EditSession& session, const edit::ElementScope& scope, ImVec2 at, bool doubleClick);
@@ -82,8 +94,9 @@ private:
     bool frameNext_ = true;
     bool hovered_ = false;
     bool wheelRequested_ = false;
-    /// A left drag: a marquee from `pressAt_`, unless it began on the gizmo.
-    bool pressing_ = false;
+    /// A left drag: a marquee, unless it began on the gizmo.
+    ui::DragSelect drag_;
+    /// Where the gizmo's drag began.
     ImVec2 pressAt_{0, 0};
     /// The press was a double-click's second: ImGui says so on the press, and
     /// the pick happens on the release.
@@ -93,6 +106,11 @@ private:
     bool gestureInside_ = false;
     Gizmo gizmo_ = Gizmo::Move;
     edit::UvTransformGesture gesture_;
+    /// The Cut brush's drag: its mesh and the UV edges crossed, marked on
+    /// release as one entry.
+    bool cutting_ = false;
+    u32 cutMesh_ = ~0u;
+    std::vector<u32> cutSides_;
     u8 gestureHandle_ = 0; ///< 1 move, 2 rotate, 3 scale.
     Vector2f gestureStart_{0, 0};
     /// The backdrop texture's size, for Snap to texels and the texel grid.

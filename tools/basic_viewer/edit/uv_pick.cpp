@@ -294,4 +294,267 @@ u32 WedgeThroughFace(const wem::Mesh& view, const uv::UvIslands& islands, u32 fa
     return wem::kInvalidIndex;
 }
 
+// ---- The 3D view ----------------------------------------------------------------------
+
+UvLevel ClickLevel(UvLevel current, bool autoLevel, bool modifier, bool edgeInReach) {
+    if (!autoLevel || modifier)
+        return current;
+    return edgeInReach ? UvLevel::Edge : UvLevel::Face;
+}
+
+namespace {
+
+const UvViewMesh* MeshOf(std::span<const UvViewMesh> meshes, u32 mesh) {
+    if (mesh >= meshes.size())
+        return nullptr;
+    const UvViewMesh& m = meshes[mesh];
+    return m.view && m.points && m.target && m.view->hasConnectivity() ? &m : nullptr;
+}
+
+/// Every corner of @p vertices, each a corner of a face.
+std::vector<u32> CornersOfVertices(const wem::Mesh& view, std::span<const u32> vertices) {
+    std::vector<u32> out;
+    const geom::Topology& topology = view.topology();
+    for (const u32 v : vertices) {
+        if (v >= topology.vertexCount())
+            continue;
+        for (const geom::HalfedgeId h : topology.voh(geom::VertexId(v)))
+            if (topology.face(h).valid())
+                out.push_back(h.value());
+    }
+    std::sort(out.begin(), out.end());
+    out.erase(std::unique(out.begin(), out.end()), out.end());
+    return out;
+}
+
+/// @p faces grown to their islands, whole.
+std::vector<u32> IslandFaces(const UvPickTarget& t, std::span<const u32> faces) {
+    std::vector<u32> islands;
+    for (const u32 f : faces)
+        if (const u32 island = t.islands.islandOf(f); island != wem::kInvalidIndex)
+            islands.push_back(island);
+    std::sort(islands.begin(), islands.end());
+    islands.erase(std::unique(islands.begin(), islands.end()), islands.end());
+    std::vector<u32> out;
+    for (const u32 island : islands)
+        for (const u32 f : t.islands.facesOf(island))
+            out.push_back(f);
+    std::sort(out.begin(), out.end());
+    return out;
+}
+
+} // namespace
+
+std::vector<u32> UvSidesOfEdges(const wem::Mesh& view, const uv::UvIslands& islands, std::span<const u32> edges) {
+    std::vector<u32> out;
+    const geom::Topology& topology = view.topology();
+    for (const u32 e : edges)
+        for (u32 side = 0; side < 2; ++side) {
+            const geom::HalfedgeId h = geom::Topology::halfedge(geom::EdgeId(e), side);
+            if (h.index() < topology.halfedgeCount() && topology.face(h).valid())
+                out.push_back(UvEdgeSide(view, islands, h.value()));
+        }
+    std::sort(out.begin(), out.end());
+    out.erase(std::unique(out.begin(), out.end()), out.end());
+    return out;
+}
+
+namespace {
+
+/// @p h's face and the one across it are one island there.
+bool Joined(const geom::Topology& topology, const uv::UvIslands& islands, geom::HalfedgeId h) {
+    const geom::HalfedgeId other = topology.opposite(h);
+    return topology.face(h).valid() && topology.face(other).valid() &&
+           islands.wedgeOf(h) == islands.wedgeOf(topology.next(other)) &&
+           islands.wedgeOf(topology.next(h)) == islands.wedgeOf(other);
+}
+
+bool IsQuad(const geom::Topology& topology, geom::FaceId face) {
+    u32 sides = 0;
+    for ([[maybe_unused]] const geom::HalfedgeId h : topology.fh(face))
+        ++sides;
+    return sides == 4;
+}
+
+/// Past @p h's head: the halfedge the grid line goes on with, or invalid where
+/// the head is not four quads of one island.
+geom::HalfedgeId GridStep(const geom::Topology& topology, const uv::UvIslands& islands, geom::HalfedgeId h) {
+    // Round the head, one outgoing halfedge per face.
+    const geom::HalfedgeId first = topology.next(h);
+    geom::HalfedgeId out = first;
+    geom::HalfedgeId across;
+    for (u32 k = 0; k < 4; ++k) {
+        if (!Joined(topology, islands, out) || !IsQuad(topology, topology.face(out)))
+            return {};
+        if (k == 1)
+            across = out;
+        out = topology.next(topology.opposite(out));
+    }
+    return out == first ? across : geom::HalfedgeId{};
+}
+
+} // namespace
+
+std::vector<u32> UvLoopInWindow(const wem::Mesh& view, const uv::UvIslands& islands, u32 side) {
+    std::vector<u32> out;
+    if (!view.hasConnectivity())
+        return out;
+    const geom::Topology& topology = view.topology();
+    if (side >= topology.halfedgeCount())
+        return out;
+    geom::HalfedgeId h(side);
+    if (!topology.face(h).valid())
+        h = topology.opposite(h);
+    const u32 guard = topology.halfedgeCount();
+    if (!Joined(topology, islands, h)) {
+        // The border: round each head to the next side that is not joined.
+        geom::HalfedgeId at = h;
+        for (u32 steps = 0; steps < guard; ++steps) {
+            out.push_back(at.value());
+            geom::HalfedgeId next = topology.next(at);
+            for (u32 k = 0; k < guard && Joined(topology, islands, next); ++k)
+                next = topology.next(topology.opposite(next));
+            at = next;
+            if (at == h)
+                break;
+        }
+    } else {
+        // Both ways from the edge.
+        for (const geom::HalfedgeId start : {h, topology.opposite(h)}) {
+            geom::HalfedgeId at = start;
+            for (u32 steps = 0; steps < guard && at.valid(); ++steps) {
+                out.push_back(UvEdgeSide(view, islands, at.value()));
+                at = GridStep(topology, islands, at);
+                if (at == start)
+                    break;
+            }
+        }
+    }
+    std::sort(out.begin(), out.end());
+    out.erase(std::unique(out.begin(), out.end()), out.end());
+    return out;
+}
+
+UvPickResult PickUvInView(std::span<const PickTarget> targets, const PickView& view,
+                          std::span<const UvViewMesh> meshes, UvLevel level, bool doubleClick) {
+    UvPickResult out;
+    const ElementPick face = PickPolygon(targets, view);
+    if (level == UvLevel::Vertex) {
+        const ElementPick point = PickVertex(targets, view);
+        const UvViewMesh* m = point.Hit() ? MeshOf(meshes, point.mesh) : nullptr;
+        if (!m)
+            return out;
+        const std::span<const u32> members = m->points->membersOf(point.element);
+        if (doubleClick) {
+            const std::vector<u32> vertices =
+                ElementsOfDoubleClick(MeshLevel::Vertex, point.element, *m->view, *m->points);
+            out.elements = CornersOfVertices(*m->view, vertices);
+        } else {
+            // The member of the point in the face under the pointer, and that
+            // face's wedge there: the seam-vertex rule. Else its first corner.
+            u32 wedge = wem::kInvalidIndex;
+            for (const u32 v : members) {
+                if (face.Hit() && face.mesh == point.mesh)
+                    wedge = WedgeThroughFace(*m->view, m->target->islands, face.element, v);
+                if (wedge != wem::kInvalidIndex)
+                    break;
+            }
+            const geom::Topology& topology = m->view->topology();
+            for (const u32 v : members) {
+                if (wedge != wem::kInvalidIndex)
+                    break;
+                for (const geom::HalfedgeId h : topology.voh(geom::VertexId(v)))
+                    if (topology.face(h).valid()) {
+                        wedge = m->target->islands.wedgeOf(h);
+                        break;
+                    }
+            }
+            if (wedge != wem::kInvalidIndex)
+                out.elements = WedgeCorners(*m->target, wedge);
+        }
+        if (!out.elements.empty()) {
+            out.mesh = point.mesh;
+            out.primary = out.elements.front();
+        }
+        return out;
+    }
+    if (level == UvLevel::Edge) {
+        const ElementPick edge = PickEdge(targets, view, false);
+        const UvViewMesh* m = edge.Hit() ? MeshOf(meshes, edge.mesh) : nullptr;
+        if (!m)
+            return out;
+        // The side whose face is under the pointer, else the side with a face
+        // at all: the UV edge the click names.
+        const geom::Topology& topology = m->view->topology();
+        geom::HalfedgeId side = geom::Topology::halfedge(geom::EdgeId(edge.element), 0);
+        const geom::HalfedgeId other = topology.opposite(side);
+        const bool otherUnder = face.Hit() && face.mesh == edge.mesh && topology.face(other).valid() &&
+                                topology.face(other).value() == face.element;
+        if (otherUnder || !topology.face(side).valid())
+            side = other;
+        const u32 named = UvEdgeSide(*m->view, m->target->islands, side.value());
+        if (doubleClick) {
+            // The Mesh levels' loop on the same edge, as its UV edges.
+            const std::vector<u32> loop = ElementsOfDoubleClick(MeshLevel::Edge, edge.element, *m->view, *m->points);
+            out.elements = UvSidesOfEdges(*m->view, m->target->islands, loop);
+        } else {
+            out.elements = {named};
+        }
+        out.mesh = edge.mesh;
+        out.primary = named;
+        return out;
+    }
+    const UvViewMesh* m = face.Hit() ? MeshOf(meshes, face.mesh) : nullptr;
+    if (!m)
+        return out;
+    std::vector<u32> faces = {face.element};
+    if (doubleClick)
+        faces = ElementsOfDoubleClick(MeshLevel::Polygon, face.element, *m->view, *m->points);
+    // One island alone is a 3D-view click; a stack is the window's.
+    out.elements = level == UvLevel::Island ? IslandFaces(*m->target, faces) : faces;
+    out.mesh = face.mesh;
+    out.primary = face.element;
+    return out;
+}
+
+std::vector<UvPickResult> PickUvInViewPolygon(std::span<const PickTarget> targets, const PickView& view,
+                                              std::span<const UvViewMesh> meshes, UvLevel level,
+                                              std::span<const Vector2f> polygon) {
+    std::vector<UvPickResult> out;
+    const MeshLevel at = level == UvLevel::Vertex ? MeshLevel::Vertex
+                         : level == UvLevel::Edge ? MeshLevel::Edge
+                                                  : MeshLevel::Polygon;
+    for (const ElementRegion& region : PickElementsInPolygon(targets, view, at, polygon)) {
+        const UvViewMesh* m = MeshOf(meshes, region.mesh);
+        if (!m)
+            continue;
+        UvPickResult one;
+        one.mesh = region.mesh;
+        switch (level) {
+        case UvLevel::Vertex: {
+            std::vector<u32> vertices;
+            for (const u32 point : region.elements)
+                for (const u32 v : m->points->membersOf(point))
+                    vertices.push_back(v);
+            one.elements = CornersOfVertices(*m->view, vertices);
+            break;
+        }
+        case UvLevel::Edge:
+            one.elements = UvSidesOfEdges(*m->view, m->target->islands, region.elements);
+            break;
+        case UvLevel::Face:
+            one.elements = region.elements;
+            break;
+        case UvLevel::Island:
+            one.elements = IslandFaces(*m->target, region.elements);
+            break;
+        }
+        if (!one.elements.empty()) {
+            one.primary = one.elements.front();
+            out.push_back(std::move(one));
+        }
+    }
+    return out;
+}
+
 } // namespace whiteout::flakes::edit

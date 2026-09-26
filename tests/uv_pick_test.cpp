@@ -2,6 +2,7 @@
 // §13.3): the seam-vertex rule in UV space and through the 3D face, a stack
 // picked whole, and the marquee at every level.
 
+#include "edit/element_view.h"
 #include "edit/uv_pick.h"
 
 #include <whiteout/models/wem/geometry/attributes.h>
@@ -129,4 +130,192 @@ TEST_CASE("uv pick: the marquee at every level", "[edit][uv][pick]") {
     REQUIRE(islands.size() == 1u);
     // Any face touching the box brings its island: both, here.
     CHECK(islands[0].elements == std::vector<u32>{0, 1});
+}
+
+// ---- The 3D view (EDIT_MODE_UV_REDESIGN.md §6.4, §14.4) --------------------------
+
+namespace {
+
+// An orthographic camera down -Z, 200 pixels to a unit, centred on the sheet.
+constexpr f32 kScale = 0.4f;
+constexpr f32 kCx = 1.5f;
+constexpr f32 kCy = 1.5f;
+
+edit::PickView ViewAt(f32 x, f32 y) {
+    edit::PickView v;
+    v.viewProjection = Matrix44f::identity();
+    v.viewProjection.data[0][0] = kScale;
+    v.viewProjection.data[3][0] = -kCx * kScale;
+    v.viewProjection.data[1][1] = kScale;
+    v.viewProjection.data[3][1] = -kCy * kScale;
+    v.viewProjection.data[2][2] = 0.01f;
+    v.viewport = {1000.0f, 1000.0f};
+    const Vector2f n{(x - kCx) * kScale, (y - kCy) * kScale};
+    v.pointer = {(n.x * 0.5f + 0.5f) * 1000.0f, (0.5f - n.y * 0.5f) * 1000.0f};
+    v.origin = {x, y, 10.0f};
+    v.direction = {0, 0, -1};
+    v.eye = {kCx, kCy, 10.0f};
+    return v;
+}
+
+/// A 3 x 3 sheet of quads over [0, 3]^2, set 0 the tile, prepared as a level
+/// prepares it.
+struct Sheet3 {
+    edit::PreparedMesh prepared;
+    edit::UvPickTarget target;
+    std::vector<edit::PickTarget> targets;
+    std::vector<edit::UvViewMesh> meshes;
+
+    Sheet3() {
+        std::vector<Vector3f> positions;
+        for (u32 y = 0; y <= 3; ++y)
+            for (u32 x = 0; x <= 3; ++x)
+                positions.push_back({static_cast<f32>(x), static_cast<f32>(y), 0.0f});
+        std::vector<std::vector<u32>> faces;
+        std::vector<std::vector<Vector2f>> uvs;
+        for (u32 y = 0; y < 3; ++y)
+            for (u32 x = 0; x < 3; ++x) {
+                faces.push_back({y * 4 + x, y * 4 + x + 1, (y + 1) * 4 + x + 1, (y + 1) * 4 + x});
+                const auto at = [](u32 u, u32 v) { return Vector2f{u / 3.0f, v / 3.0f}; };
+                uvs.push_back({at(x, y), at(x + 1, y), at(x + 1, y + 1), at(x, y + 1)});
+            }
+        prepared = edit::PrepareView(Quads(positions, faces, uvs), {});
+        target = edit::MakeUvPickTarget(*prepared.copy, 0, 0);
+        targets = {{0, &prepared.points, &prepared.cast}};
+        meshes = {{prepared.copy.get(), &prepared.points, &target}};
+    }
+    /// What a click takes at Auto, with or without a modifier held.
+    edit::UvLevel AutoLevel(f32 x, f32 y, edit::UvLevel current, bool modifier) const {
+        const bool edge = edit::PickEdge(targets, ViewAt(x, y), false).Hit();
+        return edit::ClickLevel(current, true, modifier, edge);
+    }
+};
+
+} // namespace
+
+TEST_CASE("uv pick: Auto takes an edge within reach and a face beyond it", "[edit][uv][pick]") {
+    const Sheet3 sheet;
+    // The edge at x = 1 is 5 pixels away at 1.025 and 7 at 1.035 (kPickEdgePixels
+    // is 6).
+    CHECK(sheet.AutoLevel(1.025f, 1.5f, edit::UvLevel::Face, false) == edit::UvLevel::Edge);
+    CHECK(sheet.AutoLevel(1.035f, 1.5f, edit::UvLevel::Edge, false) == edit::UvLevel::Face);
+    const edit::UvPickResult edge =
+        edit::PickUvInView(sheet.targets, ViewAt(1.025f, 1.5f), sheet.meshes, edit::UvLevel::Edge, false);
+    REQUIRE(edge.elements.size() == 1u);
+    const edit::UvPickResult face =
+        edit::PickUvInView(sheet.targets, ViewAt(1.035f, 1.5f), sheet.meshes, edit::UvLevel::Face, false);
+    CHECK(face.elements == std::vector<u32>{4}); // the middle quad
+}
+
+TEST_CASE("uv pick: a modifier click never changes the level, nor does a held one", "[edit][uv][pick]") {
+    const Sheet3 sheet;
+    for (const edit::UvLevel current :
+         {edit::UvLevel::Vertex, edit::UvLevel::Edge, edit::UvLevel::Face, edit::UvLevel::Island}) {
+        CHECK(sheet.AutoLevel(1.025f, 1.5f, current, true) == current);
+        CHECK(sheet.AutoLevel(1.5f, 1.5f, current, true) == current);
+        CHECK(edit::ClickLevel(current, false, false, true) == current);
+        CHECK(edit::ClickLevel(current, false, false, false) == current);
+    }
+}
+
+TEST_CASE("uv pick: the 3D double-click is the Mesh levels' loop and part", "[edit][uv][pick]") {
+    const Sheet3 sheet;
+    const wem::Mesh& view = *sheet.prepared.copy;
+    // On the edge at x = 1: the Mesh levels' loop there, up the whole column,
+    // as the UV edges a selection names.
+    const edit::ElementPick hit = edit::PickEdge(sheet.targets, ViewAt(1.0f, 1.5f), false);
+    REQUIRE(hit.Hit());
+    const std::vector<u32> loop =
+        edit::ElementsOfDoubleClick(edit::MeshLevel::Edge, hit.element, view, sheet.prepared.points);
+    CHECK(loop.size() == 3u);
+    const edit::UvPickResult picked =
+        edit::PickUvInView(sheet.targets, ViewAt(1.0f, 1.5f), sheet.meshes, edit::UvLevel::Edge, true);
+    CHECK(picked.elements == edit::UvSidesOfEdges(view, sheet.target.islands, loop));
+    // Inside a face: the connected part, every face of the sheet.
+    const edit::UvPickResult part =
+        edit::PickUvInView(sheet.targets, ViewAt(1.5f, 1.5f), sheet.meshes, edit::UvLevel::Face, true);
+    CHECK(part.elements.size() == 9u);
+}
+
+TEST_CASE("uv pick: the 3D marquee takes faces, and whole islands at the Island level", "[edit][uv][pick]") {
+    const Sheet3 sheet;
+    // Round the middle quad: pixels to NDC by hand, the camera's.
+    const auto ndc = [](f32 x, f32 y) { return Vector2f{(x - kCx) * kScale, (y - kCy) * kScale}; };
+    const Vector2f box[] = {ndc(0.9f, 0.9f), ndc(2.1f, 0.9f), ndc(2.1f, 2.1f), ndc(0.9f, 2.1f)};
+    const std::vector<edit::UvPickResult> faces =
+        edit::PickUvInViewPolygon(sheet.targets, ViewAt(1.5f, 1.5f), sheet.meshes, edit::UvLevel::Face, box);
+    REQUIRE(faces.size() == 1u);
+    CHECK(faces[0].elements == std::vector<u32>{4});
+    const std::vector<edit::UvPickResult> islands =
+        edit::PickUvInViewPolygon(sheet.targets, ViewAt(1.5f, 1.5f), sheet.meshes, edit::UvLevel::Island, box);
+    REQUIRE(islands.size() == 1u);
+    CHECK(islands[0].elements.size() == 9u);
+}
+
+namespace {
+
+/// A 3 by 3 grid of quads over [0, 3]^2, one island, UV its position over 3.
+wem::Mesh Grid() {
+    std::vector<Vector3f> positions;
+    for (u32 y = 0; y <= 3; ++y)
+        for (u32 x = 0; x <= 3; ++x)
+            positions.push_back({static_cast<f32>(x), static_cast<f32>(y), 0.0f});
+    std::vector<std::vector<u32>> faces;
+    std::vector<std::vector<Vector2f>> uvs;
+    for (u32 y = 0; y < 3; ++y)
+        for (u32 x = 0; x < 3; ++x) {
+            const u32 v[4] = {y * 4 + x, y * 4 + x + 1, (y + 1) * 4 + x + 1, (y + 1) * 4 + x};
+            faces.push_back({v[0], v[1], v[2], v[3]});
+            std::vector<Vector2f> corner;
+            for (const u32 i : v)
+                corner.push_back({positions[i].x / 3.0f, positions[i].y / 3.0f});
+            uvs.push_back(corner);
+        }
+    wem::Mesh mesh = Quads(positions, faces, uvs);
+    uv::EnsureUvSet(mesh, 0);
+    return mesh;
+}
+
+/// The sides as vertex pairs, lower first.
+std::vector<std::pair<u32, u32>> PairsOf(const wem::Mesh& mesh, const std::vector<u32>& sides) {
+    const geom::Topology& topology = mesh.topology();
+    std::vector<std::pair<u32, u32>> out;
+    for (const u32 s : sides) {
+        const geom::HalfedgeId h(s);
+        const u32 a = topology.from(h).value();
+        const u32 b = topology.from(topology.next(h)).value();
+        out.emplace_back(std::min(a, b), std::max(a, b));
+    }
+    std::sort(out.begin(), out.end());
+    return out;
+}
+
+} // namespace
+
+TEST_CASE("uv pick: the window's loop on a border is the border all round", "[edit][uv][pick]") {
+    const wem::Mesh mesh = Grid();
+    const uv::UvIslands islands = uv::BuildUvIslands(mesh, 0);
+    REQUIRE(islands.count == 1u);
+    const geom::HalfedgeId h = mesh.topology().findHalfedge(geom::VertexId(1), geom::VertexId(2));
+    REQUIRE(h.valid());
+    const std::vector<u32> loop = edit::UvLoopInWindow(mesh, islands, h.value());
+    // Twelve sides round the grid, and none inside it.
+    CHECK(loop.size() == 12u);
+    for (const auto& [a, b] : PairsOf(mesh, loop)) {
+        const auto onBorder = [](u32 v) { return v % 4 == 0 || v % 4 == 3 || v / 4 == 0 || v / 4 == 3; };
+        CHECK((onBorder(a) && onBorder(b)));
+    }
+}
+
+TEST_CASE("uv pick: the window's loop inside an island is the grid line", "[edit][uv][pick]") {
+    const wem::Mesh mesh = Grid();
+    const uv::UvIslands islands = uv::BuildUvIslands(mesh, 0);
+    // The middle of the line y = 1: on to both borders, and no further.
+    const geom::HalfedgeId h = mesh.topology().findHalfedge(geom::VertexId(5), geom::VertexId(6));
+    REQUIRE(h.valid());
+    const std::vector<u32> loop = edit::UvLoopInWindow(mesh, islands, h.value());
+    const std::vector<std::pair<u32, u32>> expected = {{4, 5}, {5, 6}, {6, 7}};
+    CHECK(PairsOf(mesh, loop) == expected);
+    // From either side of the edge, the same line.
+    CHECK(edit::UvLoopInWindow(mesh, islands, mesh.topology().opposite(h).value()) == loop);
 }

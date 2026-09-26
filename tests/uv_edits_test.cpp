@@ -6,8 +6,8 @@
 // workspace drives them. Every command is one journal entry that undoes byte
 // for byte; the first edit welds and a no-op leaves nothing behind; a cut stops
 // the modelling tools' Linked; the tangents follow the normal map's set alone;
-// Live re-solves a free island and leaves a locked one's mark dashed; Sew
-// brings the smaller side.
+// a separating seam moves nothing, a slit re-solves and a locked one waits
+// (EDIT_MODE_UV_REDESIGN.md §4.5); Sew brings the smaller side.
 
 #include "edit/edit_session.h"
 #include "edit/element_edits.h"
@@ -24,6 +24,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <functional>
 #include <source_location>
 #include <string>
@@ -253,12 +254,18 @@ TEST_CASE("uv edits: the first edit welds, a no-op leaves nothing behind", "[edi
 TEST_CASE("uv edits: a cut is a stop for the modelling tools' Linked", "[edit][uv]") {
     Bench bench;
     bench.session.UvView().live = true;
-    // Freed, so Live re-solves it and the cut is a cut, not a dashed mark.
-    bench.SelectAllFaces();
-    JournalsOnce(bench, [](const edit::ElementScope& s) { return edit::FreeLock(s); });
     bench.SelectEdges(bench.Column(2));
     JournalsOnce(bench, [](const edit::ElementScope& s) { return edit::MarkSelection(s, true); });
     CHECK(bench.Islands(0) == 2u);
+    // The seam only separated the halves, so their corners still agree; one
+    // moved, and the texture parts there.
+    bench.SelectFaces({0, 1, 4, 5});
+    {
+        edit::UvTransformGesture gesture;
+        REQUIRE_FALSE(edit::BeginTransform(bench.Scope(), gesture).Refused());
+        edit::TrackTransform(bench.Scope(), gesture, Vector2f{-0.1f, 0.0f}, 0.0f, Vector2f{1, 1});
+        REQUIRE(edit::EndTransform(bench.Scope(), gesture));
+    }
 
     // `seam` was re-derived in the same commit: Linked from the left stops.
     const wem::Mesh& view = bench.View();
@@ -307,45 +314,127 @@ TEST_CASE("uv edits: the tangents follow the normal map's set alone", "[edit][uv
     CHECK(moved);
 }
 
-TEST_CASE("uv edits: Live re-solves a free island and leaves a locked one's mark dashed", "[edit][uv]") {
+namespace {
+
+/// Whether the two sides of the edge the UV edge @p h names hold one UV at
+/// both ends: a mark there has moved nothing yet.
+bool SidesAgree(Bench& bench, u32 h) {
+    const std::vector<Vector2f> uvs = UvsOf(bench.View(), 0);
+    const geom::Topology& topology = bench.View().topology();
+    const geom::HalfedgeId side(h);
+    const geom::HalfedgeId across = topology.opposite(side);
+    const auto same = [&](geom::HalfedgeId a, geom::HalfedgeId b) {
+        return uvs[a.value()].x == uvs[b.value()].x && uvs[a.value()].y == uvs[b.value()].y;
+    };
+    return same(side, topology.next(across)) && same(topology.next(side), across);
+}
+
+bool AnyTouched(Bench& bench) {
+    const uv::UvIslands islands = uv::BuildUvIslands(bench.View(), 0);
+    for (u32 island = 0; island < islands.count; ++island)
+        if (uv::IslandIsFree(bench.View(), islands, island, 0))
+            return true;
+    return false;
+}
+
+void MoveSelection(Bench& bench, const Vector2f& by) {
+    edit::UvTransformGesture gesture;
+    REQUIRE_FALSE(edit::BeginTransform(bench.Scope(), gesture).Refused());
+    edit::TrackTransform(bench.Scope(), gesture, by, 0.0f, Vector2f{1, 1});
+    REQUIRE(edit::EndTransform(bench.Scope(), gesture));
+}
+
+} // namespace
+
+TEST_CASE("uv edits: a separating seam moves nothing, a slit re-solves, a locked slit waits", "[edit][uv]") {
     Bench bench;
     bench.session.UvView().live = true;
-    // Locked (the file placed it): the mark stays a mark.
+    const std::vector<Vector2f> start = UvsOf(bench.View(), 0);
+    // Across the sheet: two pieces, each still a valid map of itself, so no
+    // coordinate is written and nothing is touched (R§4.5).
     bench.SelectEdges(bench.Column(2));
     JournalsOnce(bench, [](const edit::ElementScope& s) { return edit::MarkSelection(s, true); });
-    CHECK(bench.Islands(0) == 2u); // a mark cuts the island by definition
+    CHECK(bench.Islands(0) == 2u);
     {
         const std::vector<Vector2f> uvs = UvsOf(bench.View(), 0);
-        const wem::Mesh& view = bench.View();
-        const u32 h = bench.Column(2).front();
-        const geom::HalfedgeId across = view.topology().opposite(geom::HalfedgeId(h));
-        // Both sides still hold the same UVs: dashed.
-        CHECK(uvs[h].x == uvs[view.topology().next(across).value()].x);
+        const geom::Topology& topology = bench.View().topology();
+        u32 moved = 0;
+        for (u32 f = 0; f < kColumns * kRows; ++f)
+            for (const geom::HalfedgeId h : topology.fh(geom::FaceId(f)))
+                moved += (uvs[h.value()].x != start[h.value()].x || uvs[h.value()].y != start[h.value()].y) ? 1 : 0;
+        CHECK(moved == 0u);
+        CHECK_FALSE(AnyTouched(bench));
     }
     REQUIRE(bench.session.Undo());
-    // Free: the same mark re-solves, and the two sides part.
-    bench.SelectAllFaces();
-    REQUIRE_FALSE(edit::FreeLock(bench.Scope()).Refused());
-    bench.SelectEdges(bench.Column(2));
+
+    // Half way up from the border: one piece on both sides, a slit, which
+    // re-solves the sheet where it lies. Its map was squashed 2:1 into the
+    // tile, so a re-solve moves it.
+    const auto moved = [&]() {
+        const std::vector<Vector2f> uvs = UvsOf(bench.View(), 0);
+        const geom::Topology& topology = bench.View().topology();
+        f32 most = 0.0f;
+        for (u32 f = 0; f < kColumns * kRows; ++f)
+            for (const geom::HalfedgeId h : topology.fh(geom::FaceId(f)))
+                most = std::max(most, (uvs[h.value()] - start[h.value()]).length());
+        return most;
+    };
+    const u32 slit = bench.SideAt(2, 0, 2, 1);
+    bench.SelectEdges({slit});
     REQUIRE_FALSE(edit::MarkSelection(bench.Scope(), true).Refused());
-    const std::vector<Vector2f> uvs = UvsOf(bench.View(), 0);
-    const wem::Mesh& view = bench.View();
-    const u32 h = bench.Column(2).front();
-    const geom::HalfedgeId across = view.topology().opposite(geom::HalfedgeId(h));
-    const Vector2f a = uvs[h];
-    const Vector2f b = uvs[view.topology().next(across).value()];
-    CHECK((a.x != b.x || a.y != b.y));
+    CHECK(bench.Islands(0) == 1u);
+    CHECK(moved() > 0.05f);
+    CHECK(AnyTouched(bench));
+    REQUIRE(bench.session.Undo());
+
+    // Locked: the slit waits, and the notice names the island and offers
+    // Unlock, which re-solves it.
+    bench.SelectAllFaces();
+    REQUIRE_FALSE(edit::LockCmd(bench.Scope()).Refused());
+    bench.SelectEdges({slit});
+    const edit::UvRefusal waits = edit::MarkSelection(bench.Scope(), true);
+    REQUIRE(waits.key != nullptr);
+    CHECK(std::string(waits.key) == "edit.uv.live.locked_waits");
+    CHECK(waits.name == "sheet");
+    REQUIRE(waits.next.kind == edit::UvNextKind::Unlock);
+    REQUIRE(waits.next.parts.size() == 1u);
+    CHECK_FALSE(waits.next.parts[0].faces.empty());
+    CHECK(moved() == 0.0f);
+    bench.SelectAllFaces();
+    REQUIRE_FALSE(edit::LockCmd(bench.Scope()).Refused());
+    CHECK(moved() > 0.05f);
+}
+
+TEST_CASE("uv edits: a notice's button runs on what it names, as one step", "[edit][uv]") {
+    Bench bench;
+    bench.session.UvView().live = true;
+    bench.SelectAllFaces();
+    REQUIRE_FALSE(edit::LockCmd(bench.Scope()).Refused());
+    bench.SelectEdges({bench.SideAt(2, 0, 2, 1)});
+    const edit::UvRefusal waits = edit::MarkSelection(bench.Scope(), true);
+    REQUIRE(waits.next.kind == edit::UvNextKind::Unlock);
+    // Whatever is selected when the button is pressed, it is the island the
+    // notice names that the command runs on.
+    for (const edit::UvLevel level :
+         {edit::UvLevel::Vertex, edit::UvLevel::Edge, edit::UvLevel::Face, edit::UvLevel::Island})
+        bench.session.UvPicksToChange().ClearAt(level);
+    edit::SelectNext(bench.Scope(), waits.next);
+    CHECK(bench.session.UvView().level == edit::UvLevel::Island);
+    CHECK(bench.session.UvPicks().Find(0)->faces.Items().size() == kColumns * kRows);
+    JournalsOnce(bench, [](const edit::ElementScope& s) { return edit::LockCmd(s); });
+    const uv::UvIslands islands = uv::BuildUvIslands(bench.View(), 0);
+    CHECK_FALSE(uv::IslandIsPinned(bench.View(), islands, 0, 0));
 }
 
 TEST_CASE("uv edits: Sew brings the smaller side to the larger", "[edit][uv]") {
     Bench bench;
     bench.session.UvView().live = true;
-    bench.SelectAllFaces();
-    REQUIRE_FALSE(edit::FreeLock(bench.Scope()).Refused());
-    // Cut one column off: 2 faces against 6.
+    // Cut one column off, 2 faces against 6, and move it away.
     bench.SelectEdges(bench.Column(1));
     REQUIRE_FALSE(edit::MarkSelection(bench.Scope(), true).Refused());
     REQUIRE(bench.Islands(0) == 2u);
+    bench.SelectFaces({0, 4});
+    MoveSelection(bench, Vector2f{-0.2f, 0.1f});
     // Faces 1..3 and 5..7 are the larger side: it does not move.
     const std::vector<Vector2f> before = UvsOf(bench.View(), 0);
     bench.SelectEdges(bench.Column(1));
@@ -354,10 +443,27 @@ TEST_CASE("uv edits: Sew brings the smaller side to the larger", "[edit][uv]") {
     const std::vector<Vector2f> after = UvsOf(bench.View(), 0);
     const wem::Mesh& view = bench.View();
     u32 moved = 0;
-    for (const u32 f : {2u, 3u, 6u, 7u})
+    for (const u32 f : {1u, 2u, 3u, 5u, 6u, 7u})
         for (const geom::HalfedgeId h : view.topology().fh(geom::FaceId(f)))
             moved += (before[h.value()].x != after[h.value()].x || before[h.value()].y != after[h.value()].y) ? 1 : 0;
     CHECK(moved == 0u);
+    for (const u32 h : bench.Column(1))
+        CHECK(SidesAgree(bench, h));
+}
+
+TEST_CASE("uv edits: Clear seam sews what it joins", "[edit][uv]") {
+    Bench bench;
+    bench.session.UvView().live = true;
+    // Cut off and moved, as above; Shift+C over the cut is the Sew.
+    bench.SelectEdges(bench.Column(1));
+    REQUIRE_FALSE(edit::MarkSelection(bench.Scope(), true).Refused());
+    bench.SelectFaces({0, 4});
+    MoveSelection(bench, Vector2f{-0.2f, 0.1f});
+    bench.SelectEdges(bench.Column(1));
+    JournalsOnce(bench, [](const edit::ElementScope& s) { return edit::MarkSelection(s, false); });
+    CHECK(bench.Islands(0) == 1u);
+    for (const u32 h : bench.Column(1))
+        CHECK(SidesAgree(bench, h));
 }
 
 TEST_CASE("uv edits: Clear wipes the active set alone, and it can be laid out again", "[edit][uv]") {
@@ -403,7 +509,8 @@ TEST_CASE("uv edits: Clear wipes the active set alone, and it can be laid out ag
 TEST_CASE("uv edits: every command is one entry that undoes", "[edit][uv]") {
     Bench bench;
     bench.SelectAllFaces();
-    JournalsOnce(bench, [](const edit::ElementScope& s) { return edit::FreeLock(s); });
+    JournalsOnce(bench, [](const edit::ElementScope& s) { return edit::LockCmd(s); });
+    JournalsOnce(bench, [](const edit::ElementScope& s) { return edit::LockCmd(s); });
 
     // An interior UV vertex dragged off true, then relaxed back.
     bench.session.UvView().level = edit::UvLevel::Vertex;
@@ -456,8 +563,8 @@ TEST_CASE("uv edits: every command is one entry that undoes", "[edit][uv]") {
     bench.SelectEdges({bench.SideAt(0, 0, 1, 0), bench.SideAt(1, 0, 2, 0)});
     JournalsOnce(bench, [](const edit::ElementScope& s) { return edit::StraightenCmd(s); });
 
-    // Match density: the left half scaled up, the right half locked, and the
-    // left brought back to the locked median.
+    // Match density: the left half scaled up, and the right brought to the
+    // median, which with every island touched is the median of them all.
     bench.SelectFaces({0, 1, 4, 5});
     {
         edit::UvTransformGesture gesture;
@@ -466,8 +573,6 @@ TEST_CASE("uv edits: every command is one entry that undoes", "[edit][uv]") {
         REQUIRE(edit::EndTransform(bench.Scope(), gesture));
     }
     bench.SelectFaces({2, 3, 6, 7});
-    REQUIRE_FALSE(edit::FreeLock(bench.Scope()).Refused());
-    bench.SelectFaces({0, 1, 4, 5});
     JournalsOnce(bench, [](const edit::ElementScope& s) { return edit::MatchDensityCmd(s, 256); });
 
 }

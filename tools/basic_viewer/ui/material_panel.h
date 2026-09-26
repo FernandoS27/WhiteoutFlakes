@@ -15,6 +15,7 @@
 // edit/material_edits.h and one `EditSession::Commit`.
 // ============================================================================
 
+#include "edit/uv_transfer.h"
 #include "edit/material_edits.h"
 #include "whiteout/flakes/types.h"
 
@@ -45,12 +46,20 @@ struct ReplaceableTexture {
 };
 std::span<const ReplaceableTexture> KnownReplaceables();
 
+class ElementOverlay;
+
 class MaterialPanel {
 public:
     enum class Tab : u8 { Materials, Textures };
 
-    MaterialPanel(UiContext& ctx, CurveEditor& curveEditor);
+    MaterialPanel(UiContext& ctx, CurveEditor& curveEditor, ElementOverlay& elements);
     ~MaterialPanel();
+
+    /// Opens the Textures tab on the next frame: the UV sets card's link to
+    /// Re-bake (EDIT_MODE_UV_REDESIGN.md §12).
+    void ShowTexturesTab() {
+        showTextures_ = true;
+    }
 
     /// One frame. Draws nothing outside the Materials workspace.
     void Build();
@@ -119,6 +128,11 @@ private:
     void BuildBody(edit::EditSession& session);
     void BuildMaterialsTab(edit::EditSession& session);
     void BuildTexturesTab(edit::EditSession& session);
+    /// Re-bake through UV set (EDIT_MODE_UV_REDESIGN.md §12): the UV
+    /// workspace's Transfer, where the layers and images it rewrites live.
+    void BuildRebake(edit::EditSession& session);
+    const edit::UvTransferPlan& RebakePlan(edit::EditSession& session);
+    void Rebake(edit::EditSession& session);
     void BuildMaterialList(edit::EditSession& session);
     void BuildTextureList(edit::EditSession& session);
     /// A slot the edited profile does not bind: one sentence and one button.
@@ -176,8 +190,21 @@ private:
     UiContext& ctx_;
     /// Where a layer's texture animation is keyed: the tool window, in Animations.
     CurveEditor& curveEditor_;
+    /// The element views Re-bake plans and runs over.
+    ElementOverlay& elements_;
     Tab tab_ = Tab::Materials;
     i32 shotTab_ = -1;
+    bool showTextures_ = false;
+
+    // ---- Re-bake ----
+    u32 rebakeFrom_ = 0;
+    u32 rebakeTo_ = 1;
+    u32 rebakeResolution_ = 0;
+    edit::UvTransferPlan rebakePlan_;
+    u32 rebakeGeneration_ = ~0u;
+    u64 rebakeSession_ = 0;
+    u32 rebakeKey_ = ~0u;
+    std::string rebakeReport_;
     bool shotScrollToLayer_ = false;
 
     // ---- Requests made from outside the panel's window (the ribbon, a key),

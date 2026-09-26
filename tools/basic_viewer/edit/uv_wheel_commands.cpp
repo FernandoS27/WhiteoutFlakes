@@ -31,7 +31,7 @@ struct Ring {
     /// is none.
     UvWheelItem& Command(ui::Icon icon, const char* key, C command, u32 arg = 0) {
         const bool needs = UvWheelNeedsSelection(command);
-        UvWheelItem& item = Add(icon, key, PackUvWheel(command, arg), !needs || state.selection);
+        UvWheelItem& item = Add(icon, key, PackUvWheel(command, arg), !needs || state.kind != UvRingKind::Nothing);
         if (!item.enabled)
             item.note = T("edit.uv.refused.empty_selection");
         return item;
@@ -47,25 +47,56 @@ struct Ring {
         item.sticky = true;
         return item;
     }
+    /// A direction this ring leaves empty, so the rest keep theirs.
+    void Empty() {
+        UvWheelItem item;
+        item.enabled = false;
+        out.items.push_back(std::move(item));
+    }
     void EndSectors() {
         out.sectors = static_cast<i32>(out.items.size());
     }
 };
 
-bool HasEdges(UvLevel level) {
-    return level != UvLevel::Vertex;
+/// The six directions every ring shares hold what they hold wherever they
+/// are; @p ne, @p e and @p se fill the ring's own.
+template <class Ne, class E, class Se>
+void Sectors(Ring& r, Ne ne, E e, Se se) {
+    UvWheelItem& unwrap = r.Command(ui::Icon::Islands, "uv.tool.unwrap", C::Unwrap);
+    if (r.state.kind == UvRingKind::Nothing && !r.state.pending) {
+        unwrap.enabled = false;
+        unwrap.note = r.T("uv.wheel.unwrap.nothing");
+    }
+    ne();
+    e();
+    se();
+    r.Opens(ui::Icon::PickIsland, "ribbon.group.level", UvSubmenu::Level);
+    r.Command(ui::Icon::Sets, "uv.tool.pack", C::Pack);
+    r.Opens(ui::Icon::Pointer, "ribbon.group.selection", UvSubmenu::Select);
+    r.Opens(ui::Icon::Visible, "viewport.section.view", UvSubmenu::View);
+    r.EndSectors();
 }
 
-bool HasIslands(UvLevel level) {
-    return level == UvLevel::Face || level == UvLevel::Island;
-}
+const char* const kCheckRowKeys[kUvCheckRows] = {"uv.check.overlapping", "uv.check.flipped", "uv.check.stretched",
+                                                 "uv.check.outside",     "uv.check.no_map",  "uv.check.rings",
+                                                 "uv.check.density"};
 
 } // namespace
+
+UvWheelItem UvWheelCentre(const UvWheelState& state, std::string again, bool needsSelection) {
+    UvWheelItem item;
+    item.label = std::move(again);
+    item.enabled = !needsSelection || state.kind != UvRingKind::Nothing;
+    if (!item.enabled)
+        item.note = state.tr("edit.uv.refused.empty_selection");
+    return item;
+}
 
 bool UvWheelNeedsSelection(UvWheelCommand command) {
     switch (command) {
     case C::Cut:
-    case C::Sew:
+    case C::ClearSeam:
+    case C::PathToHere:
     case C::Pin:
     case C::Relax:
     case C::Rotate:
@@ -74,9 +105,11 @@ bool UvWheelNeedsSelection(UvWheelCommand command) {
     case C::Straighten:
     case C::Rectangle:
     case C::Project:
-    case C::Stack:
-    case C::FreeLock:
+    case C::StackMirrored:
+    case C::Orient:
+    case C::Lock:
     case C::MatchDensity:
+    case C::ClearInside:
     case C::Grow:
     case C::Shrink:
     case C::Linked:
@@ -88,40 +121,96 @@ bool UvWheelNeedsSelection(UvWheelCommand command) {
     }
 }
 
+bool UvWheelRepeatable(UvWheelCommand command) {
+    switch (command) {
+    case C::Unwrap:
+    case C::Cut:
+    case C::ClearSeam:
+    case C::Pin:
+    case C::Pack:
+    case C::Relax:
+    case C::Rotate:
+    case C::Straighten:
+    case C::Rectangle:
+    case C::Project:
+    case C::StackMirrored:
+    case C::Orient:
+    case C::Lock:
+    case C::MatchDensity:
+    case C::ClearInside:
+    case C::SeamsFromSkeleton:
+    case C::SeamsFromShape:
+    case C::SeamsByAngle:
+    case C::UnpinAll:
+    case C::Flip:
+    case C::Align:
+        return true;
+    default:
+        return false;
+    }
+}
+
 UvWheelRing BuildUvRing(const UvWheelState& state) {
     Ring r{state, {}};
-    // N, NE, E, SE, S, SW, W, NW.
-    r.Command(ui::Icon::Islands, "uv.tool.unwrap", C::Unwrap);
-    if (HasEdges(state.level)) {
-        r.Command(ui::Icon::Unlink, "uv.tool.cut", C::Cut);
-        r.Command(ui::Icon::Link, "uv.tool.sew", C::Sew);
-    } else {
-        r.Command(ui::Icon::Smooth, "uv.tool.relax", C::Relax);
-        r.Command(ui::Icon::Rotate, "uv.tool.rotate", C::Rotate);
-    }
-    r.Command(ui::Icon::PickPoint, "uv.tool.pin", C::Pin);
-    r.Opens(ui::Icon::PickIsland, "ribbon.group.level", UvSubmenu::Level);
-    r.Command(ui::Icon::Sets, "uv.tool.pack", C::Pack);
-    r.Opens(ui::Icon::Pointer, "ribbon.group.selection", UvSubmenu::Select);
-    r.Opens(ui::Icon::Visible, "viewport.section.view", UvSubmenu::View);
-    r.EndSectors();
-
-    // The list: what does not earn a direction.
-    if (HasEdges(state.level))
-        r.Command(ui::Icon::Smooth, "uv.tool.relax", C::Relax);
-    if (state.level == UvLevel::Edge)
+    // N, NE, E, SE, S, SW, W, NW; then the list, most used first.
+    switch (state.kind) {
+    case UvRingKind::Edges:
+        Sectors(
+            r, [&] { r.Command(ui::Icon::Unlink, "uv.tool.mark_seam", C::Cut); },
+            [&] { r.Command(ui::Icon::Link, "uv.tool.clear_seam", C::ClearSeam); },
+            [&] {
+                UvWheelItem& path = r.Command(ui::Icon::Curve, "uv.tool.path_to_here", C::PathToHere);
+                if (!state.edgeAtPointer) {
+                    path.enabled = false;
+                    path.note = r.T("uv.wheel.path.no_edge");
+                }
+            });
         r.Command(ui::Icon::Move, "uv.tool.straighten", C::Straighten);
-    if (HasIslands(state.level)) {
+        r.Opens(ui::Icon::Symmetry, "uv.tool.auto_seams", UvSubmenu::AutoSeams);
+        r.Toggle(ui::Icon::Symmetry, "uv.tool.mirror", C::Mirror, state.mirror);
+        r.Command(ui::Icon::Smooth, "uv.tool.relax", C::Relax);
+        r.Command(ui::Icon::Unlink, "uv.tool.cut_brush", C::CutBrush);
+        break;
+    case UvRingKind::Faces:
+        Sectors(
+            r, [&] { r.Command(ui::Icon::Unlink, "uv.tool.mark_seam", C::Cut); },
+            [&] { r.Opens(ui::Icon::Cube, "uv.tool.project", UvSubmenu::Project); },
+            [&] { r.Command(ui::Icon::Smooth, "uv.tool.relax", C::Relax).sticky = true; });
+        {
+            UvWheelItem& straighten = r.Command(ui::Icon::Move, "uv.tool.straighten", C::Straighten);
+            straighten.enabled = false;
+            straighten.note = r.T("edit.uv.refused.needs_edges");
+        }
         r.Command(ui::Icon::Extents, "uv.tool.rectangle", C::Rectangle);
-        r.Opens(ui::Icon::Cube, "uv.tool.project", UvSubmenu::Project);
-        r.Command(ui::Icon::Copy, "uv.tool.stack", C::Stack);
+        r.Command(ui::Icon::Rotate, "uv.tool.orient", C::Orient);
+        r.Command(ui::Icon::Copy, "uv.tool.stack_mirrored", C::StackMirrored);
+        r.Command(ui::Icon::Rotate, "uv.tool.rotate", C::Rotate, 0).sticky = true;
+        r.Opens(ui::Icon::Symmetry, "uv.tool.flip", UvSubmenu::Flip);
+        r.Opens(ui::Icon::Extents, "uv.tool.align", UvSubmenu::Align);
         r.Command(ui::Icon::Scale, "uv.tool.density", C::MatchDensity);
+        r.Command(ui::Icon::Frozen, "uv.tool.lock", C::Lock);
+        r.Command(ui::Icon::Link, "uv.tool.clear_inside", C::ClearInside);
+        r.Opens(ui::Icon::Auto, "uv.tool.quick_unwrap", UvSubmenu::QuickUnwrap);
+        r.Opens(ui::Icon::Symmetry, "uv.tool.auto_seams", UvSubmenu::AutoSeams);
+        break;
+    case UvRingKind::Vertices:
+        Sectors(
+            r, [&] { r.Empty(); }, [&] { r.Command(ui::Icon::PickPoint, "uv.tool.pin", C::Pin); },
+            [&] { r.Command(ui::Icon::Smooth, "uv.tool.relax", C::Relax).sticky = true; });
+        r.Command(ui::Icon::UnlockPoints, "uv.tool.unpin_all", C::UnpinAll);
+        r.Command(ui::Icon::Move, "uv.tool.straighten", C::Straighten);
+        break;
+    case UvRingKind::Nothing:
+        Sectors(
+            r, [&] { r.Opens(ui::Icon::Auto, "uv.tool.quick_unwrap", UvSubmenu::QuickUnwrap); },
+            [&] { r.Opens(ui::Icon::Heat, "uv.tool.problems", UvSubmenu::Problems); },
+            [&] { r.Opens(ui::Icon::Symmetry, "uv.tool.auto_seams", UvSubmenu::AutoSeams); });
+        r.Command(ui::Icon::Delete, "uv.tool.start_over", C::StartOver);
+        r.Toggle(ui::Icon::Auto, "uv.window.live", C::Live, state.live);
+        r.Toggle(ui::Icon::Symmetry, "uv.tool.mirror", C::Mirror, state.mirror);
+        r.Opens(ui::Icon::Texture, "ribbon.group.uv_sets", UvSubmenu::Sets);
+        break;
     }
-    r.Command(ui::Icon::Frozen, "uv.tool.free", C::FreeLock);
-    r.Opens(ui::Icon::Move, "uv.tool.arrange", UvSubmenu::Arrange);
-    r.Opens(ui::Icon::Symmetry, "uv.tool.seams", UvSubmenu::Seams);
-    r.Command(ui::Icon::UnlockPoints, "uv.tool.unpin_all", C::UnpinAll);
-    r.Opens(ui::Icon::Texture, "ribbon.group.uv_sets", UvSubmenu::Sets);
     return r.out;
 }
 
@@ -129,6 +218,9 @@ UvWheelRing BuildUvSubmenu(UvSubmenu submenu, const UvWheelState& state) {
     Ring r{state, {}};
     switch (submenu) {
     case UvSubmenu::Level: {
+        // Auto at N, then the four levels clockwise.
+        UvWheelItem& automatic = r.Add(ui::Icon::Auto, "uv.level.auto", PackUvWheel(C::SetAuto));
+        automatic.check = state.autoLevel ? WheelCheck::On : WheelCheck::Off;
         struct Level {
             UvLevel level;
             ui::Icon icon;
@@ -142,48 +234,100 @@ UvWheelRing BuildUvSubmenu(UvSubmenu submenu, const UvWheelState& state) {
         };
         for (const Level& l : kLevels) {
             UvWheelItem& item = r.Add(l.icon, l.key, PackUvWheel(C::SetLevel, static_cast<u32>(l.level)));
-            item.check = state.level == l.level ? WheelCheck::On : WheelCheck::Off;
+            item.check = !state.autoLevel && state.level == l.level ? WheelCheck::On : WheelCheck::Off;
         }
         r.EndSectors();
         break;
     }
     case UvSubmenu::Select:
         r.Command(ui::Icon::SelectAll, "edit.select_all", C::SelectAll);
-        r.Command(ui::Icon::Grow, "edit.mesh.select.grow", C::Grow);
-        r.Command(ui::Icon::Shrink, "edit.mesh.select.shrink", C::Shrink);
+        r.Command(ui::Icon::Grow, "edit.mesh.select.grow", C::Grow).sticky = true;
+        r.Command(ui::Icon::Shrink, "edit.mesh.select.shrink", C::Shrink).sticky = true;
         r.Command(ui::Icon::SelectNone, "edit.select_none", C::SelectNone);
         r.Command(ui::Icon::Islands, "edit.mesh.select.linked", C::Linked);
         r.Command(ui::Icon::SelectInvert, "edit.select_invert", C::SelectInvert);
         r.EndSectors();
-        if (state.level == UvLevel::Edge) {
+        if (state.kind == UvRingKind::Edges) {
             r.Command(ui::Icon::Curve, "edit.mesh.select.loop", C::Loop);
             r.Command(ui::Icon::Curve, "edit.mesh.select.ring", C::Ring);
         }
+        r.Opens(ui::Icon::Heat, "uv.wheel.select_problem", UvSubmenu::Problems);
         break;
     case UvSubmenu::View:
         r.Command(ui::Icon::FrameKeys, "uv.window.frame", C::Frame);
         r.Toggle(ui::Icon::Frames, "uv.window.backdrop.checker", C::Checker, state.checker);
         r.Toggle(ui::Icon::Heat, "uv.window.stretch", C::Stretch, state.stretch);
         r.Toggle(ui::Icon::Auto, "uv.window.live", C::Live, state.live);
+        if (state.window) {
+            r.Toggle(ui::Icon::Sets, "uv.window.overlaps", C::Overlaps, state.overlaps);
+            r.Toggle(ui::Icon::Extents, "uv.window.snap", C::Snap, state.snap);
+        }
         r.EndSectors();
         break;
-    case UvSubmenu::Project:
-        r.Command(ui::Icon::PickFace, "uv.panel.project.planar", C::Project, 0);
-        r.Command(ui::Icon::Rotate, "uv.panel.project.cylinder", C::Project, 1);
-        r.Command(ui::Icon::Cube, "uv.panel.project.sphere", C::Project, 2);
+    case UvSubmenu::Project: {
+        // The last shape used at N, then the rest in their order.
+        struct Shape {
+            u32 arg;
+            ui::Icon icon;
+            const char* key;
+        };
+        static constexpr Shape kShapes[] = {
+            {3, ui::Icon::Cube, "uv.panel.project.box"},         {0, ui::Icon::PickFace, "uv.panel.project.planar"},
+            {1, ui::Icon::Rotate, "uv.panel.project.cylinder"},  {2, ui::Icon::Cube, "uv.panel.project.sphere"},
+            {kProjectView, ui::Icon::Visible, "uv.panel.project.view"},
+        };
+        for (const Shape& s : kShapes)
+            if (s.arg == state.lastProject)
+                r.Command(s.icon, s.key, C::Project, s.arg);
+        for (const Shape& s : kShapes)
+            if (s.arg != state.lastProject)
+                r.Command(s.icon, s.key, C::Project, s.arg);
         r.EndSectors();
         break;
-    case UvSubmenu::Seams: {
+    }
+    case UvSubmenu::AutoSeams: {
         r.Command(ui::Icon::Skin, "uv.panel.seams.skeleton", C::SeamsFromSkeleton);
         UvWheelItem& shape = r.Command(ui::Icon::Mesh, "uv.panel.seams.shape", C::SeamsFromShape);
         if (!state.shapeCharts) {
             shape.enabled = false;
             shape.note = r.T("edit.uv.seams.from_shape.unavailable");
         }
-        r.Command(ui::Icon::Symmetry, "uv.panel.seams.mirror_marks", C::MirrorSeams);
+        r.Command(ui::Icon::Extents, "uv.tool.by_angle", C::SeamsByAngle);
         r.EndSectors();
         break;
     }
+    case UvSubmenu::QuickUnwrap: {
+        static constexpr const char* kPresets[] = {"uv.preset.character", "uv.preset.prop", "uv.preset.hard_surface"};
+        static constexpr ui::Icon kIcons[] = {ui::Icon::Skin, ui::Icon::Mesh, ui::Icon::Cube};
+        for (u32 p = 0; p < 3; ++p) {
+            UvWheelItem& item = r.Add(kIcons[p], kPresets[p], PackUvWheel(C::Preset, p));
+            item.note = r.T(p == 0 ? "uv.preset.character.for" : p == 1 ? "uv.preset.prop.for" : "uv.preset.hard_surface.for");
+            if (p == 1 && !state.shapeCharts) {
+                item.enabled = false;
+                item.note = r.T("edit.uv.seams.from_shape.unavailable");
+            }
+        }
+        r.EndSectors();
+        break;
+    }
+    case UvSubmenu::Problems:
+        // One sector per row in §11's order, empty where a row counts none, so
+        // Overlapping is always at the same angle.
+        for (u32 row = 0; row < kUvCheckRows; ++row) {
+            if (state.problems[row] == 0) {
+                r.Empty();
+                continue;
+            }
+            char label[128];
+            std::snprintf(label, sizeof(label), "%s  %u", r.T(kCheckRowKeys[row]), state.problems[row]);
+            UvWheelItem item;
+            item.icon = ui::Icon::Heat;
+            item.label = label;
+            item.id = PackUvWheel(C::SelectProblem, row);
+            r.out.items.push_back(std::move(item));
+        }
+        r.EndSectors();
+        break;
     case UvSubmenu::Sets: {
         for (u32 s = 0; s < state.sets; ++s) {
             char label[64];
@@ -200,7 +344,6 @@ UvWheelRing BuildUvSubmenu(UvSubmenu submenu, const UvWheelState& state) {
         }
         r.Command(ui::Icon::AddKey, "uv.panel.set.add", C::AddSet);
         r.Command(ui::Icon::Delete, "uv.panel.set.delete", C::DeleteSet);
-        r.Command(ui::Icon::Transfer, "uv.panel.transfer.run", C::Transfer);
         UvWheelItem& occlusion = r.Command(ui::Icon::Heat, "uv.panel.occlusion.run", C::Occlusion);
         if (!state.shapeCharts) {
             occlusion.enabled = false;
@@ -209,20 +352,20 @@ UvWheelRing BuildUvSubmenu(UvSubmenu submenu, const UvWheelState& state) {
         r.EndSectors();
         break;
     }
-    case UvSubmenu::Arrange:
-        // Flip and turn on the sectors; the six alignments in the list.
+    case UvSubmenu::Flip:
         r.Command(ui::Icon::Symmetry, "uv.tool.flip_u", C::Flip, 0);
-        r.Command(ui::Icon::Rotate, "uv.tool.rotate.cw", C::Rotate, 0);
         r.Command(ui::Icon::Symmetry, "uv.tool.flip_v", C::Flip, 1);
-        r.Command(ui::Icon::Rotate, "uv.tool.rotate.ccw", C::Rotate, 1);
         r.EndSectors();
-        for (u32 a = 0; a < 6; ++a) {
-            static constexpr const char* kAlign[] = {"uv.tool.align.left",   "uv.tool.align.right",
-                                                     "uv.tool.align.top",    "uv.tool.align.bottom",
-                                                     "uv.tool.align.centre_u", "uv.tool.align.centre_v"};
-            r.Command(ui::Icon::Extents, kAlign[a], C::Align, a);
-        }
         break;
+    case UvSubmenu::Align: {
+        static constexpr const char* kAlign[] = {"uv.tool.align.left",     "uv.tool.align.right",
+                                                 "uv.tool.align.top",      "uv.tool.align.bottom",
+                                                 "uv.tool.align.centre_u", "uv.tool.align.centre_v"};
+        for (u32 a = 0; a < 6; ++a)
+            r.Command(ui::Icon::Extents, kAlign[a], C::Align, a);
+        r.EndSectors();
+        break;
+    }
     case UvSubmenu::None:
         break;
     }

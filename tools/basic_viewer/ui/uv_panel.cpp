@@ -5,13 +5,17 @@
 #include "edit/edit_document.h"
 #include "edit/edit_scope.h"
 #include "edit/uv_edits.h"
+#include "edit/uv_sets.h"
+#include "edit/uv_wheel_commands.h"
 #include "export/uv_charts.h"
 #include "localization.h"
+#include "ui/material_panel.h"
 #include "ui/ui_context.h"
 #include "ui/ui_layout.h"
 #include "ui/ui_metrics.h"
 #include "ui/uv_overlay.h"
 
+#include <whiteout/models/wem/geometry/attributes.h>
 #include <whiteout/models/wem/geometry/uv/flatten.h>
 #include <whiteout/models/wem/geometry/uv/layout.h>
 
@@ -36,48 +40,50 @@ const char* T(const char* key) {
 }
 
 /// @p key's text with the key as its ImGui id: two translations that read the
-/// same ("Unwrap" the section and "Unwrap" the button) stay two items.
+/// same stay two items.
 std::string Id(const char* key) {
     return std::string(T(key)) + "###" + key;
 }
 
-/// One line from a catalogue sentence with its numbers, drawn unformatted: a
-/// translation is data, never ImGui's format string.
+/// A catalogue sentence with its numbers, formatted into a string: a
+/// translation is data, and only ever reaches ImGui as text.
 template <class... Args>
-void Line(const char* key, Args... args) {
+std::string Say(const char* key, Args... args) {
     char text[512];
     std::snprintf(text, sizeof(text), T(key), args...);
-    ImGui::TextUnformatted(text);
+    return text;
 }
 
-/// A full-width button that runs @p command through the overlay, dim with its
-/// tooltip when @p enabled is false.
-bool Button(const char* key, bool enabled = true) {
+/// A small button that joins the line when it fits and starts the next one
+/// when it does not: the 320-pixel panel's rows.
+bool Flow(const std::string& label, bool first, bool enabled = true) {
+    const ImGuiStyle& style = ImGui::GetStyle();
+    const f32 width = ImGui::CalcTextSize(label.c_str(), nullptr, true).x + style.FramePadding.x * 2.0f;
+    if (!first) {
+        const f32 right = ImGui::GetItemRectMax().x + style.ItemSpacing.x + width;
+        if (right <= ImGui::GetWindowPos().x + ImGui::GetWindowContentRegionMax().x)
+            ImGui::SameLine();
+    }
     ImGui::BeginDisabled(!enabled);
-    const bool pressed = ImGui::Button(Id(key).c_str(), ImVec2(-1.0f, 0.0f));
+    const bool pressed = ImGui::SmallButton(label.c_str());
     ImGui::EndDisabled();
     return pressed && enabled;
 }
 
-/// Where a Transfer writes and what its paths are relative to: the folder of
-/// the file the document was saved to, else of the model it was opened from
-/// when that is on disk. Empty for a document out of storage (§9.3).
-std::filesystem::path FolderOf(const edit::EditSession& session, const DocumentState& state) {
-    std::error_code error;
-    if (!session.SavePath().empty()) {
-        const std::filesystem::path folder = session.SavePath().parent_path();
-        if (std::filesystem::is_directory(folder, error))
-            return folder;
-    }
-    const std::filesystem::path& model = state.modelPath;
-    if (!model.empty() && model.is_absolute() && std::filesystem::is_directory(model.parent_path(), error))
-        return model.parent_path();
-    return {};
+/// A command's label and the key that runs it, as the three verbs show them.
+std::string WithKey(const char* key, const char* shortcut) {
+    return std::string(T(key)) + "  " + shortcut + "###" + key;
 }
+
+constexpr ImVec4 kWarn{0.95f, 0.6f, 0.35f, 1.0f};
+
+const char* const kRowKeys[] = {"uv.check.overlapping", "uv.check.flipped", "uv.check.stretched", "uv.check.outside",
+                                "uv.check.no_map",      "uv.check.rings",   "uv.check.density"};
 
 } // namespace
 
-UvPanel::UvPanel(UiContext& ctx, UvOverlay& overlay) : ctx_(ctx), overlay_(overlay) {}
+UvPanel::UvPanel(UiContext& ctx, UvOverlay& overlay, MaterialPanel& materials)
+    : ctx_(ctx), overlay_(overlay), materials_(materials) {}
 
 void UvPanel::Build() {
     ViewerApp& app = ctx_.app;
@@ -93,41 +99,431 @@ void UvPanel::Build() {
                                         ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings |
                                         ImGuiWindowFlags_NoBringToFrontOnFocus;
     if (ImGui::Begin(T("ribbon.mode.uv"), nullptr, kFlags)) {
-        if (!overlay_.Notice().empty())
-            ImGui::TextColored(ImVec4(0.95f, 0.6f, 0.35f, 1.0f), "%s", overlay_.Notice().c_str());
+        if (scrollEnd_)
+            std::fill(std::begin(open_), std::end(open_), true);
+        BuildHeader(*session);
+        overlay_.DrawNoticeRow();
+        ImGui::Separator();
+        BuildProblems(*session);
+        ImGui::Separator();
+        BuildVerbs(*session);
+        ImGui::Separator();
+        BuildQuickUnwrap(*session);
+        ImGui::Separator();
+        BuildCards(*session);
         BuildSets(*session);
-        BuildSelection(*session);
-        BuildSeams(*session);
-        BuildUnwrap(*session);
-        BuildLayout(*session);
-        BuildOcclusion(*session);
+        BuildQuestions(*session);
         if (scrollEnd_)
             ImGui::SetScrollY(ImGui::GetScrollMaxY());
     }
     ImGui::End();
 }
 
-// ---- Sets (§9) -------------------------------------------------------------------
+// ---- What the rows read ----------------------------------------------------------------
 
-const edit::UvTransferPlan& UvPanel::Plan(edit::EditSession& session) {
+const UvPanel::Stats& UvPanel::StatsOf(edit::EditSession& session) {
     const edit::UvViewOptions& options = session.UvView();
-    const u32 from = options.transferFrom;
-    const u32 to = options.set;
-    const u32 resolution = options.transferResolution;
-    if (planGeneration_ != session.Generation() || planSession_ != session.Serial() || planFrom_ != from ||
-        planTo_ != to || planResolution_ != resolution) {
-        const Document* doc = ctx_.app.Documents().Active();
-        const DocumentState& state = ctx_.app.Documents().ActiveState();
-        plan_ = edit::PlanTransfer(session, doc ? doc->provider.get() : nullptr, FolderOf(session, state), from, to,
-                                   resolution);
-        planGeneration_ = session.Generation();
-        planSession_ = session.Serial();
-        planFrom_ = from;
-        planTo_ = to;
-        planResolution_ = resolution;
+    const u64 key = (static_cast<u64>(session.Generation()) << 32) ^
+                    (static_cast<u64>(session.SelectionSerial()) << 8) ^ options.set ^
+                    (static_cast<u64>(options.packResolution) << 48);
+    if (key == stats_.key)
+        return stats_;
+    Stats out;
+    out.key = key;
+    const edit::ElementScope scope = overlay_.Scope(session);
+    const u32 resolution = options.packResolution != 0 ? options.packResolution : 1024;
+    const wem::Document& document = session.Document();
+    f64 stretchSum = 0.0;
+    u32 stretchCount = 0;
+    for (const u32 m : edit::UvMeshes(scope)) {
+        const edit::UvPickTarget* target = edit::CachedUvTarget(scope, m);
+        const edit::PreparedMesh* prepared = scope.views.Of(m);
+        if (!target || !prepared)
+            continue;
+        const wem::Mesh& view = prepared->View(document.models[session.ModelIndex()], m);
+        out.islands += target->islands.count;
+        for (u32 island = 0; island < target->islands.count; ++island)
+            out.touched += uv::IslandIsFree(view, target->islands, island, options.set) ? 1u : 0u;
+        const std::span<const u8> marks =
+            view.attributes.get<const u8>(geom::names::uvSeam(options.set), geom::Domain::Edge);
+        for (const u8 bit : marks)
+            out.marks += bit != 0 ? 1u : 0u;
+        // Stretch over the islands the selection reaches, else every one.
+        const edit::UvSelection* picks = session.UvPicks().Find(m);
+        std::set<u32> reached;
+        if (picks)
+            for (const u32 f : picks->faces.Items())
+                reached.insert(target->islands.islandOf(f));
+        const std::vector<f32> stretch = uv::FaceStretch(view, target->islands, options.set);
+        for (u32 f = 0; f < stretch.size(); ++f) {
+            if (stretch[f] <= 0.0f || (!reached.empty() && !reached.count(target->islands.islandOf(f))))
+                continue;
+            stretchSum += stretch[f];
+            ++stretchCount;
+            out.stretchWorst = std::max(out.stretchWorst, stretch[f]);
+        }
+        if (out.image.empty()) {
+            const u32 image = edit::UvImageOf(document, session.ModelIndex(), session.Profile(), m, options.set);
+            if (image < document.textures.size())
+                out.image = std::filesystem::path(document.textures[image].path).filename().string();
+        }
     }
-    return plan_;
+    out.stretchMean = stretchCount != 0 ? static_cast<f32>(stretchSum / stretchCount) : 0.0f;
+    out.density = edit::SelectionDensity(scope, resolution);
+    stats_ = std::move(out);
+    return stats_;
 }
+
+// ---- The header, the problems, the verbs ------------------------------------------------
+
+void UvPanel::BuildHeader(edit::EditSession& session) {
+    edit::UvViewOptions& options = session.UvView();
+    const wem::Model& model = session.Document().models[session.ModelIndex()];
+    const u32 sets = std::max(1u, edit::UvSetCount(model));
+    ImGui::TextUnformatted(T("uv.panel.header.set"));
+    for (u32 s = 0; s < sets; ++s) {
+        ImGui::SameLine();
+        char label[32];
+        std::snprintf(label, sizeof(label), "%u##uvheaderset", s);
+        const bool active = options.set == s;
+        if (active)
+            ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive));
+        if (ImGui::SmallButton(label) && !active) {
+            options.set = s;
+            session.UvPicksToChange().KeepFacesOnly();
+            session.RequestRebuild();
+        }
+        if (active)
+            ImGui::PopStyleColor();
+    }
+    const Stats& stats = StatsOf(session);
+    const u32 resolution = options.packResolution != 0 ? options.packResolution : 1024;
+    ImGui::TextDisabled("%s", Say("uv.panel.header.counts", stats.image.empty() ? "-" : stats.image.c_str(),
+                                  static_cast<int>(resolution), static_cast<int>(stats.islands),
+                                  static_cast<int>(stats.touched))
+                                  .c_str());
+}
+
+void UvPanel::BuildProblems(edit::EditSession& session) {
+    const edit::UvProblems& problems = edit::CachedProblems(overlay_.Scope(session));
+    bool any = false;
+    // Every row above none, density's aside: it is information, in Check.
+    for (u32 row = 0; row + 1 < edit::kUvCheckRows; ++row) {
+        const auto which = static_cast<edit::UvCheckRow>(row);
+        const u32 count = static_cast<u32>(problems.Row(which).size());
+        if (count == 0)
+            continue;
+        any = true;
+        ImGui::PushID(static_cast<int>(row));
+        ImGui::TextColored(kWarn, "%s", Say("uv.panel.problem.row", T(kRowKeys[row]), static_cast<int>(count)).c_str());
+        ImGui::SameLine(ImGui::GetContentRegionMax().x - 110.0f);
+        if (ImGui::SmallButton(T("uv.panel.select")))
+            SelectProblem(which);
+        ImGui::SameLine();
+        if (ImGui::SmallButton(T("uv.panel.fix")))
+            Fix(which);
+        ImGui::PopID();
+    }
+    if (!any)
+        ImGui::TextDisabled("%s", T("uv.panel.no_problems"));
+}
+
+void UvPanel::BuildVerbs(edit::EditSession& session) {
+    edit::UvViewOptions& options = session.UvView();
+    const ImGuiStyle& style = ImGui::GetStyle();
+    const f32 third = (ImGui::GetContentRegionAvail().x - style.ItemSpacing.x * 2.0f) / 3.0f;
+    if (ImGui::Button(WithKey("uv.tool.mark_seam", "C").c_str(), ImVec2(third, 0.0f)))
+        overlay_.Run([](const edit::ElementScope& s) { return edit::MarkSelection(s, true); }, T("uv.tool.mark_seam"),
+                     true);
+    ImGui::SameLine();
+    if (ImGui::Button(WithKey("uv.tool.unwrap", "U").c_str(), ImVec2(third, 0.0f)))
+        overlay_.Run([](const edit::ElementScope& s) { return edit::Unwrap(s); }, T("uv.tool.unwrap"), false);
+    ImGui::SameLine();
+    if (ImGui::Button(WithKey("uv.tool.pack", "Shift+P").c_str(), ImVec2(third, 0.0f))) {
+        const uv::PackOptions pack = edit::PackOptionsOf(options);
+        overlay_.Run([pack](const edit::ElementScope& s) { return edit::PackCmd(s, pack); }, T("uv.tool.pack"), false);
+    }
+    ImGui::Checkbox(Id("uv.window.live").c_str(), &options.live);
+    ImGui::SameLine();
+    ImGui::Checkbox(Id("uv.tool.mirror").c_str(), &options.mirror);
+}
+
+void UvPanel::BuildQuickUnwrap(edit::EditSession& session) {
+    ImGui::TextDisabled("%s", T("uv.tool.quick_unwrap"));
+    static constexpr const char* kPresets[] = {"uv.preset.character", "uv.preset.prop", "uv.preset.hard_surface"};
+    const ImGuiStyle& style = ImGui::GetStyle();
+    const f32 third = (ImGui::GetContentRegionAvail().x - style.ItemSpacing.x * 2.0f) / 3.0f;
+    for (u32 p = 0; p < 3; ++p) {
+        if (p != 0)
+            ImGui::SameLine();
+        const bool enabled = p != 1 || ShapeChartsAvailable();
+        ImGui::BeginDisabled(!enabled);
+        if (ImGui::Button(Id(kPresets[p]).c_str(), ImVec2(third, 0.0f)))
+            AskPreset(static_cast<edit::UvPreset>(p));
+        ImGui::EndDisabled();
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+            ImGui::SetTooltip("%s", enabled ? T((std::string(kPresets[p]) + ".tip").c_str())
+                                            : T("edit.uv.seams.from_shape.unavailable"));
+    }
+    // What each is for, dim under its button: the name is never the only clue.
+    static constexpr const char* kFor[] = {"uv.preset.character.for", "uv.preset.prop.for",
+                                           "uv.preset.hard_surface.for"};
+    ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+    const f32 x = ImGui::GetCursorPosX();
+    for (u32 p = 0; p < 3; ++p) {
+        if (p != 0)
+            ImGui::SameLine(x + (third + style.ItemSpacing.x) * static_cast<f32>(p));
+        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + third);
+        ImGui::TextWrapped("%s", T(kFor[p]));
+        ImGui::PopTextWrapPos();
+    }
+    ImGui::PopStyleColor();
+    if (ImGui::SmallButton(T("uv.tool.start_over")))
+        AskStartOver();
+    (void)session;
+}
+
+// ---- The steps ------------------------------------------------------------------------
+
+void UvPanel::Card(u32 step, const char* key, bool warn, const std::string& status, bool& open,
+                   const std::function<void()>& body, const std::function<void()>& options) {
+    ImGui::PushID(static_cast<int>(step));
+    char name[128];
+    std::snprintf(name, sizeof(name), "%u %s", step, T(key));
+    if (warn)
+        ImGui::TextColored(kWarn, "%s", name);
+    else
+        ImGui::TextUnformatted(name);
+    // The status and the fold, at the right.
+    const f32 right = ImGui::GetContentRegionMax().x;
+    const f32 statusWidth = ImGui::CalcTextSize(status.c_str()).x;
+    ImGui::SameLine(std::max(ImGui::GetCursorPosX(), right - statusWidth - 22.0f));
+    ImGui::TextDisabled("%s", status.c_str());
+    ImGui::SameLine(right - 16.0f);
+    if (ImGui::SmallButton(open ? "v" : ">"))
+        open = !open;
+    body();
+    if (open) {
+        ImGui::Indent();
+        options();
+        ImGui::Unindent();
+    }
+    ImGui::Separator();
+    ImGui::PopID();
+}
+
+void UvPanel::BuildCards(edit::EditSession& session) {
+    edit::UvViewOptions& options = session.UvView();
+    const edit::UvProblems& problems = edit::CachedProblems(overlay_.Scope(session));
+    const Stats& stats = StatsOf(session);
+    const auto count = [&](edit::UvCheckRow row) { return problems.Row(row).size(); };
+    const auto run = [this](auto command, const char* key, bool needs) { overlay_.Run(command, T(key), needs); };
+
+    // 1 Cut.
+    Card(
+        1, "uv.card.cut", count(edit::UvCheckRow::Rings) != 0, Say("uv.card.cut.status", static_cast<int>(stats.marks)),
+        open_[0],
+        [&] {
+            if (Flow(T("uv.tool.clear_seam"), true))
+                run([](const edit::ElementScope& s) { return edit::MarkSelection(s, false); }, "uv.tool.clear_seam", true);
+            if (Flow(T("uv.panel.seams.skeleton"), false))
+                run([](const edit::ElementScope& s) { return edit::SeamsFromSkeletonCmd(s); }, "uv.panel.seams.skeleton",
+                    false);
+            if (Flow(T("uv.panel.seams.shape"), false, ShapeChartsAvailable())) {
+                const f32 detail = options.detail;
+                run([detail](const edit::ElementScope& s) { return edit::SeamsFromShapeCmd(s, detail); },
+                    "uv.panel.seams.shape", false);
+            }
+            if (Flow(T("uv.tool.by_angle"), false)) {
+                const f32 angle = options.seamAngle;
+                run([angle](const edit::ElementScope& s) { return edit::SeamsByAngleCmd(s, angle); }, "uv.tool.by_angle",
+                    false);
+            }
+        },
+        [&] {
+            ImGui::SetNextItemWidth(-1.0f);
+            ImGui::SliderFloat("##uv.angle", &options.seamAngle, 10.0f, 120.0f, T("uv.panel.angle"));
+            ImGui::SetNextItemWidth(-1.0f);
+            ImGui::SliderFloat("##uv.detail", &options.detail, 1.0f, 8.0f, T("uv.panel.seams.detail"));
+            if (Flow(T("uv.panel.seams.mirror_marks"), true))
+                overlay_.Run([](const edit::ElementScope& s) { return edit::MirrorMarksCmd(s); });
+            if (Flow(T("uv.tool.cut_brush"), false))
+                options.tool = edit::UvTool::CutBrush;
+        });
+
+    // 2 Unwrap: the projections, the last one used first.
+    Card(
+        2, "uv.card.unwrap", count(edit::UvCheckRow::NoMap) != 0, std::string(), open_[1],
+        [&] {
+            struct Shape {
+                u32 arg;
+                const char* key;
+            };
+            static constexpr Shape kShapes[] = {{3, "uv.panel.project.box"},
+                                                {0, "uv.panel.project.planar"},
+                                                {1, "uv.panel.project.cylinder"},
+                                                {2, "uv.panel.project.sphere"},
+                                                {edit::kProjectView, "uv.panel.project.view"}};
+            bool first = true;
+            for (const Shape& s : kShapes) {
+                if (!Flow(Id(s.key), first)) {
+                    first = false;
+                    continue;
+                }
+                first = false;
+                options.lastProject = s.arg;
+                const bool fromView = s.arg == edit::kProjectView;
+                const auto shape = fromView ? uv::ProjectShape::Planar : static_cast<uv::ProjectShape>(s.arg);
+                const edit::UvProjectAxis axis =
+                    fromView ? edit::UvProjectAxis::View : static_cast<edit::UvProjectAxis>(projectAxis_);
+                const edit::UvProjectView camera = overlay_.ProjectView(session);
+                run([shape, axis, camera](const edit::ElementScope& sc) {
+                    return edit::ProjectCmd(sc, shape, edit::ProjectFrameOf(sc, shape, axis, camera));
+                }, s.key, true);
+            }
+        },
+        [&] {
+            const char* axes[] = {T("uv.panel.project.fit"), "X", "Y", "Z"};
+            ImGui::SetNextItemWidth(-1.0f);
+            ImGui::Combo("##uv.project.axis", &projectAxis_, axes, 4);
+        });
+
+    // 3 Straighten.
+    const bool bent = count(edit::UvCheckRow::Flipped) != 0 || count(edit::UvCheckRow::Stretched) != 0;
+    Card(
+        3, "uv.card.straighten", bent,
+        stats.stretchWorst > 0.0f ? Say("uv.card.straighten.status", static_cast<f64>(stats.stretchMean),
+                                        static_cast<f64>(stats.stretchWorst))
+                                  : std::string(),
+        open_[2],
+        [&] {
+            if (Flow(T("uv.tool.relax"), true)) {
+                const u32 passes = options.relaxPasses;
+                run([passes](const edit::ElementScope& s) { return edit::RelaxCmd(s, passes); }, "uv.tool.relax", true);
+            }
+            if (Flow(T("uv.tool.straighten"), false))
+                run([](const edit::ElementScope& s) { return edit::StraightenCmd(s); }, "uv.tool.straighten", true);
+            if (Flow(T("uv.tool.rectangle"), false))
+                run([](const edit::ElementScope& s) { return edit::RectangleCmd(s); }, "uv.tool.rectangle", true);
+            if (Flow(T("uv.tool.pin"), false))
+                run([](const edit::ElementScope& s) { return edit::Pin(s); }, "uv.tool.pin", true);
+        },
+        [&] {
+            i32 passes = static_cast<i32>(options.relaxPasses);
+            ImGui::SetNextItemWidth(-1.0f);
+            if (ImGui::SliderInt("##uv.passes", &passes, 1, 100, T("uv.panel.unwrap.passes")))
+                options.relaxPasses = static_cast<u32>(std::max(1, passes));
+            if (Flow(T("uv.tool.unpin_all"), true))
+                run([](const edit::ElementScope& s) { return edit::UnpinAll(s); }, "uv.tool.unpin_all", false);
+        });
+
+    // 4 Arrange.
+    Card(
+        4, "uv.card.arrange", false, std::string(), open_[3],
+        [&] {
+            if (Flow(T("uv.tool.orient"), true))
+                run([](const edit::ElementScope& s) { return edit::OrientCmd(s); }, "uv.tool.orient", true);
+            if (Flow(T("uv.tool.stack_mirrored"), false))
+                run([](const edit::ElementScope& s) { return edit::StackMirroredCmd(s); }, "uv.tool.stack_mirrored",
+                    true);
+            if (Flow(T("uv.tool.flip_u"), false))
+                run([](const edit::ElementScope& s) { return edit::Flip(s, edit::UvAxis::U); }, "uv.tool.flip_u", true);
+            if (Flow(T("uv.tool.rotate.cw"), false))
+                run([](const edit::ElementScope& s) { return edit::Rotate90(s, true); }, "uv.tool.rotate.cw", true);
+        },
+        [&] {
+            if (Flow(T("uv.tool.flip_v"), true))
+                run([](const edit::ElementScope& s) { return edit::Flip(s, edit::UvAxis::V); }, "uv.tool.flip_v", true);
+            if (Flow(T("uv.tool.rotate.ccw"), false))
+                run([](const edit::ElementScope& s) { return edit::Rotate90(s, false); }, "uv.tool.rotate.ccw", true);
+            static constexpr std::pair<const char*, edit::UvAlign> kAlign[] = {
+                {"uv.tool.align.left", edit::UvAlign::Left},     {"uv.tool.align.centre_u", edit::UvAlign::CentreU},
+                {"uv.tool.align.right", edit::UvAlign::Right},   {"uv.tool.align.top", edit::UvAlign::Top},
+                {"uv.tool.align.centre_v", edit::UvAlign::CentreV}, {"uv.tool.align.bottom", edit::UvAlign::Bottom},
+            };
+            for (usize i = 0; i < std::size(kAlign); ++i) {
+                const edit::UvAlign to = kAlign[i].second;
+                if (Flow(T(kAlign[i].first), i == 0))
+                    run([to](const edit::ElementScope& s) { return edit::Align(s, to); }, kAlign[i].first, true);
+            }
+        });
+
+    // 5 Pack, with Lock: what a lock protects against is Pack.
+    const bool packing = count(edit::UvCheckRow::Overlapping) != 0 || count(edit::UvCheckRow::Outside) != 0;
+    if (setDensity_ <= 0.0f && stats.density > 0.0f)
+        setDensity_ = stats.density;
+    Card(
+        5, "uv.card.pack", packing,
+        stats.density > 0.0f ? Say("uv.card.pack.status", static_cast<f64>(stats.density)) : std::string(), open_[4],
+        [&] {
+            if (Flow(T("uv.tool.density"), true)) {
+                const u32 r = options.packResolution;
+                run([r](const edit::ElementScope& s) { return edit::MatchDensityCmd(s, r); }, "uv.tool.density", true);
+            }
+            if (Flow(T("uv.tool.set_density"), false)) {
+                const f32 texels = setDensity_;
+                const u32 r = options.packResolution;
+                run([texels, r](const edit::ElementScope& s) { return edit::SetDensityCmd(s, texels, r); },
+                    "uv.tool.set_density", true);
+            }
+            if (Flow(T("uv.tool.lock"), false))
+                run([](const edit::ElementScope& s) { return edit::LockCmd(s); }, "uv.tool.lock", true);
+        },
+        [&] {
+            ImGui::SetNextItemWidth(-1.0f);
+            ImGui::DragFloat("##uv.setdensity", &setDensity_, 1.0f, 1.0f, 100000.0f, T("uv.panel.set_density"));
+            static constexpr const char* kScopes[] = {"uv.pack.scope.auto", "uv.pack.scope.selection",
+                                                      "uv.pack.scope.everything"};
+            i32 scope = static_cast<i32>(options.packScope);
+            const char* scopes[] = {T(kScopes[0]), T(kScopes[1]), T(kScopes[2])};
+            ImGui::SetNextItemWidth(-1.0f);
+            if (ImGui::Combo("##uv.pack.scope", &scope, scopes, 3))
+                options.packScope = static_cast<edit::UvPackScope>(scope);
+            ImGui::Checkbox(Id("uv.pack.leave_pinned").c_str(), &options.leavePinned);
+            i32 padding = static_cast<i32>(options.padding);
+            ImGui::SetNextItemWidth(-1.0f);
+            if (ImGui::SliderInt("##uv.padding", &padding, 0, 32, T("uv.panel.layout.padding")))
+                options.padding = static_cast<u32>(std::max(0, padding));
+            ImGui::Checkbox(Id("uv.panel.layout.rotate").c_str(), &options.rotate);
+            static constexpr u32 kSizes[] = {0, 256, 512, 1024, 2048, 4096};
+            const auto sizeText = [&](u32 size) {
+                return size == 0 ? std::string(T("uv.pack.resolution.texture")) : std::to_string(size);
+            };
+            ImGui::SetNextItemWidth(-1.0f);
+            if (ImGui::BeginCombo("##uv.pack.resolution", sizeText(options.packResolution).c_str())) {
+                for (const u32 size : kSizes)
+                    if (ImGui::Selectable(sizeText(size).c_str(), options.packResolution == size))
+                        options.packResolution = size;
+                ImGui::EndCombo();
+            }
+        });
+
+    // 6 Check: every row, zeros too, and the stacks the file laid.
+    Card(
+        6, "uv.card.check", problems.Problems() != 0,
+        problems.Problems() != 0 ? Say("uv.card.check.status", static_cast<int>(problems.Problems())) : std::string(),
+        open_[5], [] {},
+        [&] {
+            for (u32 row = 0; row < edit::kUvCheckRows; ++row) {
+                const auto which = static_cast<edit::UvCheckRow>(row);
+                const u32 n = static_cast<u32>(problems.Row(which).size());
+                ImGui::PushID(static_cast<int>(row) + 100);
+                ImGui::TextUnformatted(Say("uv.panel.problem.row", T(kRowKeys[row]), static_cast<int>(n)).c_str());
+                if (n != 0) {
+                    ImGui::SameLine(ImGui::GetContentRegionMax().x - 110.0f);
+                    if (ImGui::SmallButton(T("uv.panel.select")))
+                        SelectProblem(which);
+                    ImGui::SameLine();
+                    if (ImGui::SmallButton(T("uv.panel.fix")))
+                        Fix(which);
+                }
+                ImGui::PopID();
+            }
+            ImGui::TextDisabled("%s", Say("uv.panel.stacks", static_cast<int>(problems.stacks)).c_str());
+        });
+}
+
+// ---- UV sets (§12) -------------------------------------------------------------------
 
 void UvPanel::AddSet() {
     edit::EditSession* session = ctx_.app.Edit().Session();
@@ -174,42 +570,6 @@ void UvPanel::DeleteSet() {
     });
 }
 
-void UvPanel::Transfer() {
-    edit::EditSession* session = ctx_.app.Edit().Session();
-    if (!session)
-        return;
-    const edit::UvTransferPlan plan = Plan(*session);
-    report_.clear();
-    overlay_.Run([&](const edit::ElementScope& scope) -> edit::UvRefusal {
-        if (!plan.ok()) {
-            const wem::Model& model = session->Document().models[session->ModelIndex()];
-            std::string name;
-            if (plan.refusalMesh < model.meshes.size())
-                name = model.meshes[plan.refusalMesh].name;
-            return {plan.refusal, plan.refusalSet, 0, name};
-        }
-        edit::UvSetEdit edit;
-        const edit::UvTransferRun run = edit::RunTransfer(scope, plan, session->UvView().padding, edit);
-        if (!run.ok())
-            return {run.refusal, 0, 0, run.path};
-        session->Commit(edit::EditStep(std::move(edit)));
-        char line[256];
-        std::snprintf(line, sizeof(line), T("edit.uv.transfer.report"), static_cast<int>(run.images));
-        report_ = line;
-        if (run.report.twiceDiffering != 0) {
-            std::snprintf(line, sizeof(line), T("edit.uv.transfer.report.twice"),
-                          static_cast<int>(run.report.twiceDiffering));
-            report_ += std::string(" ") + line;
-        }
-        if (run.report.unmappedFaces != 0) {
-            std::snprintf(line, sizeof(line), T("edit.uv.transfer.report.unmapped"),
-                          static_cast<int>(run.report.unmappedFaces));
-            report_ += std::string(" ") + line;
-        }
-        return {};
-    });
-}
-
 void UvPanel::Occlusion() {
     edit::EditSession* session = ctx_.app.Edit().Session();
     if (!session)
@@ -221,14 +581,12 @@ void UvPanel::Occlusion() {
         })) {
         session->UvView().set = 1;
         session->RequestRebuild();
-        char line[256];
-        std::snprintf(line, sizeof(line), T("uv.panel.occlusion.done"), static_cast<int>(coverage * 100.0f + 0.5f));
-        report_ = line;
+        report_ = Say("uv.panel.occlusion.done", static_cast<int>(coverage * 100.0f + 0.5f));
     }
 }
 
 void UvPanel::BuildSets(edit::EditSession& session) {
-    if (!ImGui::CollapsingHeader(Id("uv.panel.sets").c_str(), ImGuiTreeNodeFlags_DefaultOpen))
+    if (!ImGui::CollapsingHeader(Id("uv.panel.sets").c_str()))
         return;
     edit::UvViewOptions& options = session.UvView();
     const wem::Document& document = session.Document();
@@ -240,314 +598,147 @@ void UvPanel::BuildSets(edit::EditSession& session) {
         std::set<std::pair<u32, u32>> materials;
         for (const edit::LayerRef& r : readers)
             materials.insert({static_cast<u32>(r.profile), r.material});
-        char label[256];
-        std::snprintf(label, sizeof(label), T("uv.panel.set.row"), static_cast<int>(s), static_cast<int>(readers.size()),
-                      static_cast<int>(materials.size()));
+        const std::string label =
+            Say("uv.panel.set.row", static_cast<int>(s), static_cast<int>(readers.size()),
+                static_cast<int>(materials.size())) +
+            "##uvsetrow" + std::to_string(s);
         const bool authoring = s >= exported;
         if (authoring)
             ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
-        char id[32];
-        std::snprintf(id, sizeof(id), "##uvsetrow%u", s);
-        if (ImGui::Selectable((std::string(label) + id).c_str(), options.set == s) && options.set != s) {
+        if (ImGui::Selectable(label.c_str(), options.set == s) && options.set != s) {
             options.set = s;
             session.UvPicksToChange().KeepFacesOnly();
             session.RequestRebuild();
         }
         if (authoring) {
             ImGui::PopStyleColor();
-            char tip[256];
-            std::snprintf(tip, sizeof(tip), T("uv.window.set.authoring"), T(edit::ProfileNameKey(session.Profile())));
             if (ImGui::IsItemHovered())
-                ImGui::SetTooltip("%s", tip);
+                ImGui::SetTooltip("%s", Say("uv.window.set.authoring", T(edit::ProfileNameKey(session.Profile()))).c_str());
         }
     }
-    const f32 half = (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x) * 0.5f;
-    if (ImGui::Button(Id("uv.panel.set.add").c_str(), ImVec2(half, 0.0f)))
+    if (Flow(T("uv.panel.set.add"), true))
         AddSet();
-    ImGui::SameLine();
-    if (ImGui::Button(Id("uv.panel.set.delete").c_str(), ImVec2(half, 0.0f)))
+    if (Flow(T("uv.panel.set.delete"), false))
         DeleteSet();
-    if (Button("uv.panel.set.clear"))
-        overlay_.Run([](const edit::ElementScope& s) { return edit::ClearSetCmd(s); });
-    if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("%s", T("uv.panel.set.clear.tip"));
-
-    // Transfer (§9.3): From, Resolution, the list, the button dim with why.
-    ImGui::SeparatorText(T("uv.panel.transfer"));
-    std::vector<std::string> fromLabels;
-    for (u32 s = 0; s < sets; ++s)
-        fromLabels.push_back(std::to_string(s));
-    if (options.transferFrom >= sets)
-        options.transferFrom = 0;
-    ImGui::SetNextItemWidth(-1.0f);
-    if (ImGui::BeginCombo(T("uv.panel.transfer.from"), fromLabels[options.transferFrom].c_str())) {
-        for (u32 s = 0; s < sets; ++s)
-            if (s != options.set && ImGui::Selectable(fromLabels[s].c_str(), options.transferFrom == s))
-                options.transferFrom = s;
-        ImGui::EndCombo();
-    }
-    static constexpr u32 kSizes[] = {0, 512, 1024, 2048, 4096};
-    char current[32];
-    if (options.transferResolution == 0)
-        std::snprintf(current, sizeof(current), "%s", T("uv.panel.transfer.own"));
-    else
-        std::snprintf(current, sizeof(current), "%u", options.transferResolution);
-    ImGui::SetNextItemWidth(-1.0f);
-    if (ImGui::BeginCombo(T("uv.panel.transfer.resolution"), current)) {
-        for (const u32 size : kSizes) {
-            char text[32];
-            if (size == 0)
-                std::snprintf(text, sizeof(text), "%s", T("uv.panel.transfer.own"));
-            else
-                std::snprintf(text, sizeof(text), "%u", size);
-            if (ImGui::Selectable(text, options.transferResolution == size))
-                options.transferResolution = size;
-        }
-        ImGui::EndCombo();
-    }
-    const edit::UvTransferPlan& plan = Plan(session);
-    for (const edit::UvTransferImage& image : plan.images)
-        if (image.texture < document.textures.size())
-            ImGui::BulletText("%s", document.textures[image.texture].path.c_str());
-    for (const edit::UvTransferSkip& skip : plan.skipped)
-        if (skip.texture < document.textures.size())
-            ImGui::TextDisabled("%s: %s", document.textures[skip.texture].path.c_str(), T(skip.key));
-    if (!plan.ok()) {
-        // Each refusal key takes one placeholder: the mesh for `no_set`, the
-        // set for `strip` and `tiling`, nothing for the rest.
-        char why[512];
-        if (plan.refusalMesh != wem::kInvalidIndex && plan.refusalMesh < model.meshes.size())
-            std::snprintf(why, sizeof(why), T(plan.refusal), model.meshes[plan.refusalMesh].name.c_str());
-        else
-            std::snprintf(why, sizeof(why), T(plan.refusal), static_cast<int>(plan.refusalSet));
-        ImGui::TextWrapped("%s", why);
-    }
-    if (Button("uv.panel.transfer.run", plan.ok()))
-        Transfer();
-    if (!report_.empty())
-        ImGui::TextWrapped("%s", report_.c_str());
-}
-
-// ---- Selection (§10.4) --------------------------------------------------------------
-
-void UvPanel::BuildSelection(edit::EditSession& session) {
-    if (!ImGui::CollapsingHeader(Id("uv.panel.selection").c_str(), ImGuiTreeNodeFlags_DefaultOpen))
-        return;
-    const edit::ElementScope scope = overlay_.Scope(session);
-    const edit::UvViewOptions& options = session.UvView();
-    u32 elements = 0;
-    u32 faces = 0;
-    u32 freeIslands = 0;
-    u32 lockedIslands = 0;
-    u32 pinned = 0;
-    f32 worst = 0.0f;
-    f64 sum = 0.0;
-    u32 counted = 0;
-    f64 density = 0.0;
-    u32 densityCount = 0;
-    const u32 resolution = options.packResolution != 0 ? options.packResolution : 1024;
-    for (const u32 m : edit::UvMeshes(scope)) {
-        const edit::UvSelection* picks = session.UvPicks().Find(m);
-        const edit::UvPickTarget* target = edit::CachedUvTarget(scope, m);
-        const edit::PreparedMesh* prepared = scope.views.Of(m);
-        if (!picks || !target || !prepared)
-            continue;
-        const wem::Mesh& view = prepared->View(session.Document().models[session.ModelIndex()], m);
-        elements += static_cast<u32>(picks->At(options.level).Count());
-        // The islands the selection reaches, whatever the level.
-        std::set<u32> islands;
-        for (const u32 f : picks->faces.Items())
-            islands.insert(target->islands.islandOf(f));
-        for (const u32 h : picks->corners.Items())
-            if (h < target->islands.wedgeOfCorner.size() && target->islands.wedgeOfCorner[h] != wem::kInvalidIndex)
-                islands.insert(target->islands.wedgeIsland[target->islands.wedgeOfCorner[h]]);
-        const std::vector<f32> stretch = islands.empty() ? std::vector<f32>{} : uv::FaceStretch(view, target->islands, options.set);
-        const std::span<const u8> pins = view.attributes.get<const u8>(geom::names::uvPin(options.set), geom::Domain::Halfedge);
-        for (const u32 island : islands) {
-            if (island == wem::kInvalidIndex)
-                continue;
-            (uv::IslandIsFree(view, target->islands, island, options.set) ? freeIslands : lockedIslands) += 1;
-            const f32 d = uv::TexelDensity(view, target->islands, island, options.set, resolution);
-            if (d > 0.0f) {
-                density += d;
-                ++densityCount;
-            }
-            for (const u32 f : target->islands.facesOf(island)) {
-                ++faces;
-                if (f < stretch.size()) {
-                    sum += stretch[f];
-                    worst = std::max(worst, stretch[f]);
-                    ++counted;
-                }
-                for (const geom::HalfedgeId h : view.topology().fh(geom::FaceId(f)))
-                    pinned += h.index() < pins.size() && pins[h.index()] != 0 ? 1 : 0;
-            }
-        }
-    }
-    Line("uv.panel.selection.count", static_cast<int>(elements));
-    if (faces != 0) {
-        Line("uv.panel.selection.faces", static_cast<int>(faces));
-        if (densityCount != 0)
-            Line("uv.panel.selection.density", density / densityCount);
-        if (counted != 0)
-            Line("uv.panel.selection.stretch", sum / counted, static_cast<f64>(worst));
-        Line("uv.panel.selection.free", static_cast<int>(freeIslands), static_cast<int>(lockedIslands));
-        Line("uv.panel.selection.pins", static_cast<int>(pinned));
-    }
-}
-
-// ---- Seams, Unwrap, Layout, Occlusion (§10.4) ---------------------------------------
-
-void UvPanel::BuildSeams(edit::EditSession& session) {
-    if (!ImGui::CollapsingHeader(Id("uv.panel.seams").c_str(), ImGuiTreeNodeFlags_DefaultOpen))
-        return;
-    edit::UvViewOptions& options = session.UvView();
-    ImGui::Checkbox(Id("uv.panel.seams.mirror").c_str(), &options.mirror);
-    if (Button("uv.panel.seams.skeleton"))
-        overlay_.Run([](const edit::ElementScope& s) { return edit::SeamsFromSkeletonCmd(s); });
-    const bool shape = ShapeChartsAvailable();
-    if (Button("uv.panel.seams.shape", shape)) {
-        const f32 detail = options.detail;
-        overlay_.Run([detail](const edit::ElementScope& s) { return edit::SeamsFromShapeCmd(s, detail); });
-    }
-    if (!shape && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-        ImGui::SetTooltip("%s", T("edit.uv.seams.from_shape.unavailable"));
-    ImGui::SetNextItemWidth(-1.0f);
-    ImGui::SliderFloat("##uv.detail", &options.detail, 1.0f, 8.0f, T("uv.panel.seams.detail"));
-    if (Button("uv.panel.seams.mirror_marks"))
-        overlay_.Run([](const edit::ElementScope& s) { return edit::MirrorMarksCmd(s); });
-}
-
-void UvPanel::BuildUnwrap(edit::EditSession& session) {
-    if (!ImGui::CollapsingHeader(Id("uv.panel.unwrap").c_str(), ImGuiTreeNodeFlags_DefaultOpen))
-        return;
-    edit::UvViewOptions& options = session.UvView();
-    ImGui::Checkbox(Id("uv.window.live").c_str(), &options.live);
-    if (Button("uv.panel.unwrap.run"))
-        overlay_.Run([](const edit::ElementScope& s) { return edit::Unwrap(s); });
-    i32 passes = static_cast<i32>(options.relaxPasses);
-    ImGui::SetNextItemWidth(-1.0f);
-    if (ImGui::SliderInt("##uv.passes", &passes, 1, 100, T("uv.panel.unwrap.passes")))
-        options.relaxPasses = static_cast<u32>(std::max(1, passes));
-    if (Button("uv.panel.unwrap.relax")) {
-        const u32 n = options.relaxPasses;
-        overlay_.Run([n](const edit::ElementScope& s) { return edit::RelaxCmd(s, n); });
-    }
-    const char* shapes[] = {T("uv.panel.project.planar"), T("uv.panel.project.cylinder"), T("uv.panel.project.sphere")};
-    const char* axes[] = {T("uv.panel.project.fit"), "X", "Y", "Z"};
-    ImGui::SetNextItemWidth(-1.0f);
-    ImGui::Combo("##uv.project.shape", &projectShape_, shapes, 3);
-    ImGui::SetNextItemWidth(-1.0f);
-    ImGui::Combo("##uv.project.axis", &projectAxis_, axes, 4);
-    if (Button("uv.panel.unwrap.project")) {
-        const auto shape = static_cast<uv::ProjectShape>(projectShape_);
-        const auto axis = static_cast<edit::UvProjectAxis>(projectAxis_);
-        overlay_.Run([shape, axis](const edit::ElementScope& s) {
-            return edit::ProjectCmd(s, shape, edit::ProjectFrameOf(s, shape, axis));
-        });
-    }
-    if (Button("uv.panel.unwrap.straighten"))
-        overlay_.Run([](const edit::ElementScope& s) { return edit::StraightenCmd(s); });
-    if (Button("uv.panel.unwrap.rectangle"))
-        overlay_.Run([](const edit::ElementScope& s) { return edit::RectangleCmd(s); });
-    const f32 half = (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x) * 0.5f;
-    if (ImGui::Button(Id("uv.panel.unwrap.pin").c_str(), ImVec2(half, 0.0f)))
-        overlay_.Run([](const edit::ElementScope& s) { return edit::Pin(s); });
-    ImGui::SameLine();
-    if (ImGui::Button(Id("uv.panel.unwrap.unpin_all").c_str(), ImVec2(half, 0.0f)))
-        overlay_.Run([](const edit::ElementScope& s) { return edit::UnpinAll(s); });
-}
-
-void UvPanel::BuildLayout(edit::EditSession& session) {
-    if (!ImGui::CollapsingHeader(Id("uv.panel.layout").c_str(), ImGuiTreeNodeFlags_DefaultOpen))
-        return;
-    edit::UvViewOptions& options = session.UvView();
-    // An island left in the staging strip exports there (the plan's P7): the
-    // writers change nothing, so the count is where it is seen.
-    {
-        const edit::ElementScope scope = overlay_.Scope(session);
-        u32 outside = 0;
-        for (const u32 m : edit::UvMeshes(scope)) {
-            const edit::UvPickTarget* target = edit::CachedUvTarget(scope, m);
-            if (!target)
-                continue;
-            std::vector<u8> out(target->islands.count, 0);
-            for (u32 w = 0; w < target->wedgeUv.size(); ++w) {
-                const Vector2f p = target->wedgeUv[w];
-                const u32 island = w < target->islands.wedgeIsland.size() ? target->islands.wedgeIsland[w] : ~0u;
-                if (island < out.size() && (p.x < -1e-3f || p.y < -1e-3f || p.x > 1.001f || p.y > 1.001f))
-                    out[island] = 1;
-            }
-            for (const u8 o : out)
-                outside += o;
-        }
-        if (outside != 0)
-            Line("edit.uv.layout.outside", static_cast<int>(outside));
-    }
-    // Flip, turn and align, on the selection's bounds (§7.1).
-    {
-        const ImGuiStyle& style = ImGui::GetStyle();
-        const f32 half = (ImGui::GetContentRegionAvail().x - style.ItemSpacing.x) * 0.5f;
-        const f32 third = (ImGui::GetContentRegionAvail().x - style.ItemSpacing.x * 2.0f) / 3.0f;
-        const auto run = [this](auto command) { overlay_.Run(command); };
-        if (ImGui::Button(Id("uv.tool.flip_u").c_str(), ImVec2(half, 0.0f)))
-            run([](const edit::ElementScope& s) { return edit::Flip(s, edit::UvAxis::U); });
-        ImGui::SameLine();
-        if (ImGui::Button(Id("uv.tool.flip_v").c_str(), ImVec2(half, 0.0f)))
-            run([](const edit::ElementScope& s) { return edit::Flip(s, edit::UvAxis::V); });
-        if (ImGui::Button(Id("uv.tool.rotate.ccw").c_str(), ImVec2(half, 0.0f)))
-            run([](const edit::ElementScope& s) { return edit::Rotate90(s, false); });
-        ImGui::SameLine();
-        if (ImGui::Button(Id("uv.tool.rotate.cw").c_str(), ImVec2(half, 0.0f)))
-            run([](const edit::ElementScope& s) { return edit::Rotate90(s, true); });
-        // Laid out as they align: left, across, right; then top, up and down, bottom.
-        static constexpr std::pair<const char*, edit::UvAlign> kAlign[] = {
-            {"uv.tool.align.left", edit::UvAlign::Left},     {"uv.tool.align.centre_u", edit::UvAlign::CentreU},
-            {"uv.tool.align.right", edit::UvAlign::Right},   {"uv.tool.align.top", edit::UvAlign::Top},
-            {"uv.tool.align.centre_v", edit::UvAlign::CentreV}, {"uv.tool.align.bottom", edit::UvAlign::Bottom},
-        };
-        for (usize i = 0; i < std::size(kAlign); ++i) {
-            if (i % 3 != 0)
-                ImGui::SameLine();
-            const edit::UvAlign to = kAlign[i].second;
-            if (ImGui::Button(Id(kAlign[i].first).c_str(), ImVec2(third, 0.0f)))
-                run([to](const edit::ElementScope& s) { return edit::Align(s, to); });
-        }
-    }
-    if (Button("uv.panel.layout.free"))
-        overlay_.Run([](const edit::ElementScope& s) { return edit::FreeLock(s); });
-    if (Button("uv.panel.layout.stack"))
-        overlay_.Run([](const edit::ElementScope& s) { return edit::StackCmd(s); });
-    if (Button("uv.panel.layout.density")) {
-        const u32 r = options.packResolution;
-        overlay_.Run([r](const edit::ElementScope& s) { return edit::MatchDensityCmd(s, r); });
-    }
-    i32 padding = static_cast<i32>(options.padding);
-    ImGui::SetNextItemWidth(-1.0f);
-    if (ImGui::SliderInt("##uv.padding", &padding, 0, 32, T("uv.panel.layout.padding")))
-        options.padding = static_cast<u32>(std::max(0, padding));
-    ImGui::Checkbox(Id("uv.panel.layout.rotate").c_str(), &options.rotate);
-    if (Button("uv.panel.layout.pack")) {
-        uv::PackOptions pack;
-        pack.resolution = options.packResolution != 0 ? options.packResolution : 1024;
-        pack.padding = options.padding;
-        pack.rotate = options.rotate;
-        overlay_.Run([pack](const edit::ElementScope& s) { return edit::PackCmd(s, pack); });
-    }
-}
-
-void UvPanel::BuildOcclusion(edit::EditSession& session) {
-    if (!ImGui::CollapsingHeader(Id("uv.panel.occlusion").c_str()))
-        return;
-    edit::UvViewOptions& options = session.UvView();
+    if (Flow(T("uv.panel.occlusion.run"), false, ShapeChartsAvailable()))
+        Occlusion();
     i32 padding = static_cast<i32>(options.occlusionPadding);
     ImGui::SetNextItemWidth(-1.0f);
     if (ImGui::SliderInt("##uv.occlusion.padding", &padding, 0, 32, T("uv.panel.layout.padding")))
         options.occlusionPadding = static_cast<u32>(std::max(0, padding));
-    if (Button("uv.panel.occlusion.run", ShapeChartsAvailable()))
-        Occlusion();
-    // It does not touch the material: that is the Materials workspace's form.
     ImGui::TextWrapped("%s", T("uv.panel.occlusion.note"));
+    // Transfer is Materials' now (§12): the images and the layers it rewrites
+    // live there.
+    if (ImGui::SmallButton(T("uv.panel.rebake.link"))) {
+        materials_.ShowTexturesTab();
+        ctx_.app.Edit().SetWorkspace(Workspace::Materials);
+    }
+    if (!report_.empty())
+        ImGui::TextWrapped("%s", report_.c_str());
+}
+
+// ---- The questions -------------------------------------------------------------------
+
+void UvPanel::AskPreset(edit::UvPreset preset) {
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    if (!session)
+        return;
+    const edit::ElementScope scope = overlay_.Scope(*session);
+    const bool selected = !session->UvPicks().EmptyAt(session->UvView().level);
+    const u32 replaces = selected ? 0u : edit::PresetReplaces(scope);
+    if (replaces == 0) {
+        overlay_.Run([preset](const edit::ElementScope& s) { return edit::PresetCmd(s, preset); });
+        return;
+    }
+    askPreset_ = preset;
+    askCount_ = replaces;
+}
+
+void UvPanel::AskStartOver() {
+    askStartOver_ = true;
+}
+
+void UvPanel::SelectProblem(edit::UvCheckRow row) {
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    if (!session)
+        return;
+    const edit::ElementScope scope = overlay_.Scope(*session);
+    edit::UvNext next;
+    next.kind = edit::UvNextKind::Select;
+    for (const edit::UvProblemRef& r : edit::CachedProblems(scope).Row(row)) {
+        auto part = std::find_if(next.parts.begin(), next.parts.end(),
+                                 [&](const edit::UvNext::Part& p) { return p.mesh == r.mesh; });
+        if (part == next.parts.end()) {
+            next.parts.push_back({r.mesh, {}, {}});
+            part = next.parts.end() - 1;
+        }
+        part->faces.push_back(r.face);
+    }
+    edit::SelectNext(scope, next);
+}
+
+void UvPanel::Fix(edit::UvCheckRow row) {
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    if (!session)
+        return;
+    if (row == edit::UvCheckRow::Overlapping) {
+        // An overlap between two islands nobody has touched is the file's own:
+        // asked once before moving what was shipped (§11).
+        u32 shipped = 0;
+        bool touchedAny = false;
+        for (const auto& [a, b] : edit::CachedProblems(overlay_.Scope(*session)).overlapPairs) {
+            shipped += !a.touched && !b.touched ? 1u : 0u;
+            touchedAny = touchedAny || a.touched || b.touched;
+        }
+        if (shipped != 0 && !touchedAny) {
+            askShipped_ = true;
+            askCount_ = shipped;
+            return;
+        }
+    }
+    overlay_.Run([row](const edit::ElementScope& s) { return edit::FixCmd(s, row, false); });
+}
+
+void UvPanel::BuildQuestions(edit::EditSession& session) {
+    const wem::Model& model = session.Document().models[session.ModelIndex()];
+    const auto ask = [&](const char* id, const std::string& question, const char* yes, auto onYes, bool& pending) {
+        if (pending && !ImGui::IsPopupOpen(id))
+            ImGui::OpenPopup(id);
+        if (!ImGui::BeginPopupModal(id, nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+            return;
+        ImGui::PushTextWrapPos(360.0f);
+        ImGui::TextWrapped("%s", question.c_str());
+        ImGui::PopTextWrapPos();
+        if (ImGui::Button(T(yes))) {
+            pending = false;
+            ImGui::CloseCurrentPopup();
+            onYes();
+        }
+        ImGui::SameLine();
+        if (ImGui::Button(T("uv.ask.cancel"))) {
+            pending = false;
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::EndPopup();
+    };
+    bool preset = askPreset_.has_value();
+    ask("##uvaskpreset", Say("uv.ask.preset", static_cast<int>(askCount_), model.name.c_str()), "uv.ask.preset.yes",
+        [&] {
+            const edit::UvPreset which = *askPreset_;
+            overlay_.Run([which](const edit::ElementScope& s) { return edit::PresetCmd(s, which); });
+        },
+        preset);
+    if (!preset)
+        askPreset_.reset();
+    ask("##uvaskstartover", Say("uv.ask.start_over", model.name.c_str()), "uv.tool.start_over",
+        [&] { overlay_.Run([](const edit::ElementScope& s) { return edit::ClearSetCmd(s); }); }, askStartOver_);
+    ask("##uvaskshipped", Say("uv.ask.shipped", static_cast<int>(askCount_)), "uv.ask.shipped.yes",
+        [&] {
+            overlay_.Run([](const edit::ElementScope& s) {
+                return edit::FixCmd(s, edit::UvCheckRow::Overlapping, true);
+            });
+        },
+        askShipped_);
 }
 
 } // namespace whiteout::flakes

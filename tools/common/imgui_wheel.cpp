@@ -79,6 +79,14 @@ i32 SectorInReach(ImVec2 centre, ImVec2 pointer, i32 count, const WheelStyle& st
     return SectorAt(centre, pointer, count, style.deadZone);
 }
 
+i32 WheelHit(ImVec2 centre, ImVec2 pointer, i32 count, const WheelStyle& style, bool hasCentre) {
+    const f32 dx = pointer.x - centre.x;
+    const f32 dy = pointer.y - centre.y;
+    if (hasCentre && dx * dx + dy * dy <= style.deadZone * style.deadZone)
+        return kCentre;
+    return SectorInReach(centre, pointer, count, style);
+}
+
 WheelLayout LayoutWheel(i32 sectorCount, i32 listRows, const WheelStyle& style) {
     const f32 row = style.rowHeight > 0.0f ? style.rowHeight : ImGui::GetFrameHeight();
     const f32 outer = style.radius + style.reach;
@@ -94,7 +102,7 @@ WheelLayout LayoutWheel(i32 sectorCount, i32 listRows, const WheelStyle& style) 
 }
 
 i32 DrawWheel(ImDrawList* dl, ImVec2 centre, std::span<const WheelItem> items, i32 sectorCount,
-              const WheelStyle& style, i32* hovered) {
+              const WheelStyle& style, i32* hovered, const WheelItem* centreItem) {
     if (hovered)
         *hovered = kNoSector;
     if (!dl || items.empty())
@@ -157,6 +165,21 @@ i32 DrawWheel(ImDrawList* dl, ImVec2 centre, std::span<const WheelItem> items, i
                         Faded(kSpoke, fade), 1.0f);
         }
         dl->AddCircle(centre, style.deadZone, Faded(kSpoke, fade), 24, 1.0f);
+        if (centreItem) {
+            const bool inCentre = live && !inRows &&
+                                  WheelHit(centre, io.MousePos, sectorCount, style, true) == kCentre;
+            if (inCentre && centreItem->enabled)
+                dl->AddCircleFilled(centre, style.deadZone, Faded(kWedge, fade), 24);
+            // The label on a plate of its own: wider than the dead zone, and
+            // read over the spokes.
+            const ImVec2 size = ImGui::CalcTextSize(centreItem->label);
+            dl->AddRectFilled(ImVec2(centre.x - size.x * 0.5f - 4.0f, centre.y - size.y * 0.5f - 2.0f),
+                              ImVec2(centre.x + size.x * 0.5f + 4.0f, centre.y + size.y * 0.5f + 2.0f),
+                              Faded(kPlate, fade), 3.0f);
+            CentredText(dl, centre, centreItem->label, centreItem->enabled ? text : disabled);
+            if (inCentre)
+                pick = kCentre;
+        }
 
         for (i32 i = 0; i < sectorCount; ++i) {
             const WheelItem& item = items[static_cast<usize>(i)];
@@ -221,7 +244,7 @@ i32 DrawWheel(ImDrawList* dl, ImVec2 centre, std::span<const WheelItem> items, i
     // The hovered item says its piece beside the pointer, the way a refused key
     // drag does — a sector that does nothing and explains nothing is a dead
     // button, and one that quietly does less than its name says is worse.
-    const WheelItem& item = items[static_cast<usize>(pick)];
+    const WheelItem& item = pick == kCentre ? *centreItem : items[static_cast<usize>(pick)];
     if (item.note && *item.note) {
         const ImVec2 size = ImGui::CalcTextSize(item.note);
         const ImVec2 at(io.MousePos.x + 16.0f, io.MousePos.y + 16.0f);

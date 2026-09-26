@@ -13,10 +13,12 @@
 #include "edit/uv_edits.h"
 #include "edit/uv_pick.h"
 #include "export/uv_charts.h"
+#include "uv_bench.h"
 
 #include <whiteout/models/wem/geometry/attributes.h>
 #include <whiteout/models/wem/geometry/builder.h>
 #include <whiteout/models/wem/geometry/modelling.h>
+#include <whiteout/models/wem/geometry/primitives.h>
 #include <whiteout/models/wem/geometry/uv/flatten.h>
 #include <whiteout/models/wem/geometry/uv/islands.h>
 #include <whiteout/models/wem/geometry/uv/layout.h>
@@ -27,6 +29,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <functional>
 #include <set>
 #include <string>
@@ -38,343 +41,38 @@ namespace wem = ::whiteout::models::wem;
 namespace geom = ::whiteout::models::wem::geom;
 namespace uv = ::whiteout::models::wem::geom::uv;
 
-namespace {
-
-/// @p columns x @p rows quads over [x0, x0 + columns] x [y0, y0 + rows] at
-/// height @p z(x, y), set 0 the tile -- squashed into it, or, @p true to
-/// scale, at the sheet's own proportions.
-wem::Mesh Grid(u32 columns, u32 rows, f32 x0, f32 y0, const std::function<f32(f32, f32)>& z = {},
-               bool trueToScale = false) {
-    const f32 across = static_cast<f32>(trueToScale ? std::max(columns, rows) : columns);
-    const f32 down = static_cast<f32>(trueToScale ? std::max(columns, rows) : rows);
-    geom::MeshBuilder builder;
-    wem::MeshSection section;
-    section.name = "grid";
-    section.materialSlot = 0;
-    builder.addSection(std::move(section));
-    std::vector<geom::VertexId> v;
-    for (u32 y = 0; y <= rows; ++y)
-        for (u32 x = 0; x <= columns; ++x) {
-            const f32 px = x0 + static_cast<f32>(x);
-            const f32 py = y0 + static_cast<f32>(y);
-            v.push_back(builder.addVertex(Vector3f{px, py, z ? z(px, py) : 0.0f}));
-        }
-    const auto at = [&](u32 x, u32 y) { return v[y * (columns + 1) + x]; };
-    for (u32 y = 0; y < rows; ++y)
-        for (u32 x = 0; x < columns; ++x) {
-            const geom::VertexId corners[4] = {at(x, y), at(x + 1, y), at(x + 1, y + 1), at(x, y + 1)};
-            const u32 cx[4] = {x, x + 1, x + 1, x};
-            const u32 cy[4] = {y, y, y + 1, y + 1};
-            const geom::FaceId face = builder.addFace(corners, 0);
-            for (u32 c = 0; c < 4; ++c) {
-                builder.setCornerAttr(face, c, geom::names::kNormal, Vector3f{0, 0, 1});
-                builder.setCornerAttr(face, c, geom::names::uv(0),
-                                      Vector2f{static_cast<f32>(cx[c]) / across, static_cast<f32>(cy[c]) / down});
-            }
-        }
-    return builder.build().mesh;
-}
-
-/// A closed unit cube of six quads, every corner at the UV origin: new
-/// geometry with no map, one closed island.
-wem::Mesh Cube() {
-    geom::MeshBuilder builder;
-    wem::MeshSection section;
-    section.name = "cube";
-    section.materialSlot = 0;
-    builder.addSection(std::move(section));
-    std::vector<geom::VertexId> v;
-    for (u32 i = 0; i < 8; ++i)
-        v.push_back(builder.addVertex(
-            Vector3f{static_cast<f32>(i & 1), static_cast<f32>((i >> 1) & 1), static_cast<f32>((i >> 2) & 1)}));
-    // Outward, counter-clockwise.
-    const u32 quads[6][4] = {{0, 2, 3, 1}, {4, 5, 7, 6}, {0, 1, 5, 4}, {2, 6, 7, 3}, {0, 4, 6, 2}, {1, 3, 7, 5}};
-    for (const auto& q : quads) {
-        const geom::VertexId corners[4] = {v[q[0]], v[q[1]], v[q[2]], v[q[3]]};
-        const geom::FaceId face = builder.addFace(corners, 0);
-        for (u32 c = 0; c < 4; ++c)
-            builder.setCornerAttr(face, c, geom::names::uv(0), Vector2f{0, 0});
-    }
-    return builder.build().mesh;
-}
-
-/// An open tube of @p segments round the z axis, two rings high, unmapped.
-wem::Mesh Tube(u32 segments) {
-    geom::MeshBuilder builder;
-    wem::MeshSection section;
-    section.name = "tube";
-    section.materialSlot = 0;
-    builder.addSection(std::move(section));
-    std::vector<geom::VertexId> v;
-    for (u32 ring = 0; ring < 3; ++ring)
-        for (u32 s = 0; s < segments; ++s) {
-            const f32 a = 6.2831853f * static_cast<f32>(s) / static_cast<f32>(segments);
-            v.push_back(builder.addVertex(Vector3f{std::cos(a), std::sin(a), static_cast<f32>(ring)}));
-        }
-    for (u32 ring = 0; ring < 2; ++ring)
-        for (u32 s = 0; s < segments; ++s) {
-            const u32 n = (s + 1) % segments;
-            const geom::VertexId corners[4] = {v[ring * segments + s], v[ring * segments + n],
-                                               v[(ring + 1) * segments + n], v[(ring + 1) * segments + s]};
-            const geom::FaceId face = builder.addFace(corners, 0);
-            for (u32 c = 0; c < 4; ++c)
-                builder.setCornerAttr(face, c, geom::names::uv(0), Vector2f{0, 0});
-        }
-    return builder.build().mesh;
-}
-
-wem::Document DocumentOf(wem::Mesh mesh) {
-    wem::Document document;
-    document.declare(wem::ProfileId::Wc3Reforged);
-    document.defaultProfile = wem::ProfileId::Wc3Reforged;
-    document.name = "tools";
-    wem::Model model;
-    model.name = "tools";
-    model.meshes.push_back(std::move(mesh));
-    model.addSlot("tools");
-    document.models.push_back(std::move(model));
-    return document;
-}
-
-/// The session and the levels' views, refreshed as the overlay does.
-struct Bench {
-    edit::EditSession session;
-    edit::ElementViews views;
-    std::vector<u8> offered;
-
-    explicit Bench(wem::Mesh mesh) : session(DocumentOf(std::move(mesh)), wem::ProfileId::Wc3Reforged) {
-        session.UvView().live = false;
-        session.UvView().mirror = false;
-        Refresh();
-    }
-    edit::ElementScope Scope() {
-        Refresh();
-        return {session, views, offered};
-    }
-    const wem::Mesh& View() {
-        Refresh();
-        return views.views[0]->View(session.Document().models[0], 0);
-    }
-    void Refresh() {
-        wem::Model& model = session.Document().models[0];
-        views.views.resize(model.meshes.size());
-        offered.assign(model.meshes.size(), 1);
-        for (u32 m = 0; m < model.meshes.size(); ++m) {
-            const edit::ViewKey key{session.MeshNumbering(), session.TopologyNumbering(m), session.PositionNumbering(m),
-                                    0};
-            std::unique_ptr<edit::PreparedMesh>& have = views.views[m];
-            if (have && have->key == key)
-                continue;
-            wem::Mesh& document = model.meshes[m];
-            have = std::make_unique<edit::PreparedMesh>(geom::IsModelled(document) ? edit::ModelledView(document, key)
-                                                                                    : edit::PrepareView(document, key));
-        }
-    }
-    uv::UvIslands Islands() {
-        return uv::BuildUvIslands(View(), session.UvView().set);
-    }
-    std::vector<Vector2f> Uvs() {
-        const std::span<const Vector2f> uvs =
-            View().attributes.get<const Vector2f>(geom::names::uv(session.UvView().set), geom::Domain::Halfedge);
-        return {uvs.begin(), uvs.end()};
-    }
-    /// The corners that belong to a face: a border halfedge's slot holds
-    /// whatever it held, and no layout is read from it.
-    std::vector<u32> Corners() {
-        std::vector<u32> out;
-        const geom::Topology& topology = View().topology();
-        for (u32 h = 0; h < topology.halfedgeCount(); ++h)
-            if (!topology.isDeleted(geom::HalfedgeId(h)) && topology.face(geom::HalfedgeId(h)).valid())
-                out.push_back(h);
-        return out;
-    }
-    /// The layout: the UVs of every face's corners.
-    std::vector<Vector2f> FaceUvs() {
-        const std::vector<Vector2f> uvs = Uvs();
-        std::vector<Vector2f> out;
-        for (const u32 h : Corners())
-            out.push_back(uvs[h]);
-        return out;
-    }
-    u32 VertexAt(const Vector3f& p) {
-        const std::span<const Vector3f> positions =
-            View().attributes.get<const Vector3f>(geom::names::kPosition, geom::Domain::Vertex);
-        for (u32 v = 0; v < positions.size(); ++v)
-            if ((positions[v] - p).length() < 1e-4f)
-                return v;
-        return wem::kInvalidIndex;
-    }
-    /// The mesh edge between two positions.
-    u32 EdgeAt(const Vector3f& a, const Vector3f& b) {
-        const geom::HalfedgeId h =
-            View().topology().findHalfedge(geom::VertexId(VertexAt(a)), geom::VertexId(VertexAt(b)));
-        REQUIRE(h.valid());
-        return geom::Topology::edge(h).value();
-    }
-    /// The UV edge (the side the pick names) of the edge between two positions.
-    u32 SideAt(const Vector3f& a, const Vector3f& b) {
-        const wem::Mesh& view = View();
-        geom::HalfedgeId h = view.topology().findHalfedge(geom::VertexId(VertexAt(a)), geom::VertexId(VertexAt(b)));
-        REQUIRE(h.valid());
-        if (!view.topology().face(h).valid())
-            h = view.topology().opposite(h);
-        return edit::UvEdgeSide(view, Islands(), h.value());
-    }
-    void SelectFaces(std::vector<u32> faces) {
-        session.UvView().level = edit::UvLevel::Face;
-        session.UvPicksToChange().ClearAt(edit::UvLevel::Face);
-        session.UvPicksToChange().Of(0).faces.SetAll(faces);
-    }
-    void SelectAllFaces() {
-        std::vector<u32> all(View().topology().faceCount());
-        for (u32 f = 0; f < all.size(); ++f)
-            all[f] = f;
-        SelectFaces(all);
-    }
-    void SelectEdges(std::vector<u32> sides) {
-        std::sort(sides.begin(), sides.end());
-        session.UvView().level = edit::UvLevel::Edge;
-        session.UvPicksToChange().ClearAt(edit::UvLevel::Edge);
-        session.UvPicksToChange().Of(0).edges.SetAll(sides);
-    }
-    void Mark(const std::vector<u32>& edges) {
-        REQUIRE_FALSE(edit::MarkEdges(Scope(), 0, edges, true).Refused());
-    }
-    std::set<u32> Marks() {
-        std::set<u32> out;
-        const wem::Mesh& view = View();
-        const std::string name = geom::names::uvSeam(session.UvView().set);
-        if (view.attributes.has(name, geom::Domain::Edge)) {
-            const std::span<const u8> bits = view.attributes.get<const u8>(name, geom::Domain::Edge);
-            for (u32 e = 0; e < bits.size(); ++e)
-                if (bits[e] != 0)
-                    out.insert(e);
-        }
-        return out;
-    }
-};
-
-void Ran(const edit::UvRefusal& refusal) {
-    INFO("refused: " << (refusal.key ? refusal.key : "(none)"));
-    REQUIRE_FALSE(refusal.Refused());
-}
-
-/// Twice the signed UV area of face @p f.
-f32 SignedArea(const wem::Mesh& mesh, const std::vector<Vector2f>& uvs, u32 f) {
-    std::vector<Vector2f> ring;
-    for (const geom::HalfedgeId h : mesh.topology().fh(geom::FaceId(f)))
-        ring.push_back(uvs[h.index()]);
-    f32 area = 0.0f;
-    for (usize i = 0; i < ring.size(); ++i) {
-        const Vector2f& a = ring[i];
-        const Vector2f& b = ring[(i + 1) % ring.size()];
-        area += a.x * b.y - b.x * a.y;
-    }
-    return area;
-}
-
-/// What a flattened layout must be: every face of an island turned the same
-/// way and none of zero area. Counts the faces that are not.
-u32 Flipped(const wem::Mesh& mesh, const uv::UvIslands& islands, const std::vector<Vector2f>& uvs) {
-    u32 bad = 0;
-    for (u32 island = 0; island < islands.count; ++island) {
-        u32 positive = 0;
-        u32 negative = 0;
-        for (const u32 f : islands.facesOf(island)) {
-            const f32 a = SignedArea(mesh, uvs, f);
-            if (a > 1e-9f)
-                ++positive;
-            else if (a < -1e-9f)
-                ++negative;
-            else
-                ++bad;
-        }
-        bad += std::min(positive, negative);
-    }
-    return bad;
-}
-
-/// Grid cells (at @p resolution) whose centre lies in faces of two different
-/// islands: overlap, counted the way a texture would show it.
-u32 Overlap(const wem::Mesh& mesh, const uv::UvIslands& islands, const std::vector<Vector2f>& uvs,
-            u32 resolution = 128) {
-    std::vector<u32> owner(resolution * resolution, wem::kInvalidIndex);
-    u32 shared = 0;
-    const geom::Topology& topology = mesh.topology();
-    for (u32 island = 0; island < islands.count; ++island) {
-        std::vector<u8> mine(resolution * resolution, 0);
-        for (const u32 f : islands.facesOf(island)) {
-            std::vector<Vector2f> ring;
-            for (const geom::HalfedgeId h : topology.fh(geom::FaceId(f)))
-                ring.push_back(uvs[h.index()]);
-            for (usize t = 1; t + 1 < ring.size(); ++t) {
-                const Vector2f a = ring[0], b = ring[t], c = ring[t + 1];
-                const f32 area = (b.x - a.x) * (c.y - a.y) - (c.x - a.x) * (b.y - a.y);
-                if (std::abs(area) < 1e-12f)
-                    continue;
-                for (u32 y = 0; y < resolution; ++y)
-                    for (u32 x = 0; x < resolution; ++x) {
-                        const Vector2f p{(x + 0.5f) / resolution, (y + 0.5f) / resolution};
-                        const f32 w0 = ((b.x - p.x) * (c.y - p.y) - (c.x - p.x) * (b.y - p.y)) / area;
-                        const f32 w1 = ((c.x - p.x) * (a.y - p.y) - (a.x - p.x) * (c.y - p.y)) / area;
-                        const f32 w2 = 1.0f - w0 - w1;
-                        if (w0 >= 0 && w1 >= 0 && w2 >= 0)
-                            mine[y * resolution + x] = 1;
-                    }
-            }
-        }
-        for (u32 i = 0; i < mine.size(); ++i) {
-            if (!mine[i])
-                continue;
-            if (owner[i] != wem::kInvalidIndex)
-                ++shared;
-            owner[i] = island;
-        }
-    }
-    return shared;
-}
-
-/// Each island's UV bounds, for a failure to say where things went.
-std::string Describe(const wem::Mesh& mesh, const uv::UvIslands& islands, const std::vector<Vector2f>& uvs) {
-    std::string out;
-    for (u32 island = 0; island < islands.count; ++island) {
-        Vector2f low{1e9f, 1e9f}, high{-1e9f, -1e9f};
-        for (const u32 f : islands.facesOf(island))
-            for (const geom::HalfedgeId h : mesh.topology().fh(geom::FaceId(f))) {
-                low = {std::min(low.x, uvs[h.index()].x), std::min(low.y, uvs[h.index()].y)};
-                high = {std::max(high.x, uvs[h.index()].x), std::max(high.y, uvs[h.index()].y)};
-            }
-        char line[160];
-        std::snprintf(line, sizeof(line), "island %u (%zu faces): [%.4f, %.4f] - [%.4f, %.4f]\n", island,
-                      islands.facesOf(island).size(), low.x, low.y, high.x, high.y);
-        out += line;
-    }
-    return out;
-}
-
-f32 MeanStretch(const wem::Mesh& mesh, const uv::UvIslands& islands, u32 set) {
-    const std::vector<f32> stretch = uv::FaceStretch(mesh, islands, set);
-    f64 sum = 0.0;
-    u32 n = 0;
-    for (const f32 s : stretch)
-        if (s > 0.0f) {
-            sum += s;
-            ++n;
-        }
-    return n ? static_cast<f32>(sum / n) : 0.0f;
-}
-
-} // namespace
-
 // ---- Unwrap (§6.1) --------------------------------------------------------------
 
-TEST_CASE("uv tools: Unwrap refuses a closed island and flattens a cut cube with nothing turned over",
+TEST_CASE("uv tools: Unwrap opens a closed island with one seam, and flattens a cut cube with nothing turned over",
           "[edit][uv][tools]") {
     Bench bench(Cube());
     bench.SelectAllFaces();
-    const edit::UvRefusal closed = edit::Unwrap(bench.Scope());
-    REQUIRE(closed.Refused());
-    CHECK(std::string(closed.key) == "edit.uv.refused.closed");
+    // Closed: one seam goes in down its hidden side, in the same step, and the
+    // notice names it with a button that selects it (R§4.4).
+    const edit::UvRefusal opened = edit::Unwrap(bench.Scope());
+    REQUIRE(opened.key != nullptr);
+    CHECK(std::string(opened.key) == "edit.uv.unwrap.closing_seam");
+    CHECK(opened.name == "cube");
+    REQUIRE(opened.next.kind == edit::UvNextKind::Select);
+    REQUIRE(opened.next.parts.size() == 1u);
+    const std::set<u32> added(opened.next.parts[0].edges.begin(), opened.next.parts[0].edges.end());
+    CHECK_FALSE(added.empty());
+    CHECK(bench.Marks() == added);
+    {
+        const uv::UvIslands islands = bench.Islands();
+        REQUIRE(islands.count == 1u);
+        CHECK(islands.closed[0] == 0u);
+        CHECK(Flipped(bench.View(), islands, bench.Uvs()) == 0u);
+    }
+    // Its button selects the seam it added, at the Edge level.
+    bench.SelectAllFaces();
+    edit::SelectNext(bench.Scope(), opened.next);
+    CHECK(bench.session.UvView().level == edit::UvLevel::Edge);
+    std::set<u32> selected;
+    for (const u32 h : bench.session.UvPicks().Find(0)->edges.Items())
+        selected.insert(geom::Topology::edge(geom::HalfedgeId(h)).value());
+    CHECK(selected == added);
+    REQUIRE(bench.session.Undo());
 
     // The cross: the top's four edges but one, and the four vertical edges
     // but one, open the cube into a single disc.
@@ -408,8 +106,9 @@ TEST_CASE("uv tools: Unwrap with nothing selected re-solves the marked islands w
     f32 moved = 0.0f;
     for (const u32 c : bench.Corners())
         moved = std::max(moved, (after[c] - before[c]).length());
+    // A solve that lands on the bits it had writes nothing, and so touches
+    // nothing: touched is a diff (R§4.1).
     CHECK(moved < 1e-3f);
-    CHECK(uv::IslandIsFree(bench.View(), islands, 0, 0));
 }
 
 TEST_CASE("uv tools: a re-unwrap of a squashed map stays upright, its size, on its place", "[edit][uv][tools]") {
@@ -488,8 +187,6 @@ TEST_CASE("uv tools: Relax takes the stretch out of a dragged vertex", "[edit][u
 
 TEST_CASE("uv tools: Straighten puts a run of edges on one line", "[edit][uv][tools]") {
     Bench bench(Grid(4, 2, 0, 0));
-    bench.SelectAllFaces();
-    Ran(edit::FreeLock(bench.Scope()));
     // The bottom row's inner points pushed off their line.
     bench.session.UvView().level = edit::UvLevel::Vertex;
     bench.session.UvPicksToChange().Of(0).corners.SetAll({bench.SideAt({2, 0, 0}, {3, 0, 0})});
@@ -515,8 +212,6 @@ TEST_CASE("uv tools: Straighten puts a run of edges on one line", "[edit][uv][to
 
 TEST_CASE("uv tools: Rectangle lays a bent island's boundary on four sides", "[edit][uv][tools]") {
     Bench bench(Grid(4, 2, 0, 0));
-    bench.SelectAllFaces();
-    Ran(edit::FreeLock(bench.Scope()));
     bench.session.UvView().level = edit::UvLevel::Vertex;
     bench.session.UvPicksToChange().Of(0).corners.SetAll({bench.SideAt({4, 2, 0}, {3, 2, 0})});
     {
@@ -552,7 +247,8 @@ TEST_CASE("uv tools: Rectangle lays a bent island's boundary on four sides", "[e
 
 // ---- Project (§6.2) -------------------------------------------------------------
 
-TEST_CASE("uv tools: a planar projection keeps proportions and waits in the strip, free", "[edit][uv][tools]") {
+TEST_CASE("uv tools: a planar projection keeps proportions, and with no room waits in the strip, touched",
+          "[edit][uv][tools]") {
     // A tilted plane: its fit normal is not an axis.
     Bench bench(Grid(4, 2, 0, 0, [](f32 x, f32) { return 0.5f * x; }));
     bench.SelectAllFaces();
@@ -564,8 +260,10 @@ TEST_CASE("uv tools: a planar projection keeps proportions and waits in the stri
     CHECK(Flipped(bench.View(), islands, bench.Uvs()) == 0u);
     CHECK(MeanStretch(bench.View(), islands, 0) == Catch::Approx(1.0f).margin(0.02));
     CHECK(uv::IslandIsFree(bench.View(), islands, 0, 0));
+    // At the model's density the unsquashed sheet is wider than the tile its
+    // old map filled, so there is no room for it there (R§4.3's last row).
     for (const Vector2f& p : bench.FaceUvs())
-        CHECK((p.x >= 1.0f - 1e-3f && p.x <= 2.001f));
+        CHECK((p.x >= 1.0f - 1e-3f && p.x <= 3.001f));
 }
 
 TEST_CASE("uv tools: a cylinder projection opens a tube along one meridian", "[edit][uv][tools]") {
@@ -580,15 +278,15 @@ TEST_CASE("uv tools: a cylinder projection opens a tube along one meridian", "[e
     // Round in arc length against the height: an octagon's chords are within
     // a few percent of the circle's arc.
     CHECK(MeanStretch(bench.View(), islands, 0) < 1.05f);
-    // The tube had no map at all, so there is no density to match: it waits
-    // in the strip at a tile's size, not at the model's scale.
+    // The tube had no map at all, so there is no density to match: it lands
+    // in the tile at half a tile's area, not at the model's scale.
     Vector2f low{1e9f, 1e9f}, high{-1e9f, -1e9f};
     for (const Vector2f& p : bench.FaceUvs()) {
         low = {std::min(low.x, p.x), std::min(low.y, p.y)};
         high = {std::max(high.x, p.x), std::max(high.y, p.y)};
     }
     INFO(Describe(bench.View(), islands, bench.Uvs()));
-    CHECK(low.x >= 1.0f - 1e-3f);
+    CHECK((low.x >= -1e-3f && low.y >= -1e-3f && high.x <= 1.001f && high.y <= 1.001f));
     CHECK(std::max(high.x - low.x, high.y - low.y) < 2.0f);
     CHECK(std::max(high.x - low.x, high.y - low.y) > 0.1f);
     // Its wrap is a cut, and one ring of edges high.
@@ -661,13 +359,11 @@ TEST_CASE("uv tools: Stack lays a twin corner for corner on the primary", "[edit
     CHECK(Flipped(bench.View(), islands, bench.Uvs()) == 0u);
 }
 
-TEST_CASE("uv tools: Match density brings a scaled island to the locked ones", "[edit][uv][tools]") {
+TEST_CASE("uv tools: Match density brings a scaled island to the untouched ones", "[edit][uv][tools]") {
     Bench bench(Grid(4, 2, 0, 0));
+    // Separated, which touches neither half; then the right half scaled, which
+    // touches it and leaves the left the file's (R§10).
     bench.Mark({bench.EdgeAt({2, 0, 0}, {2, 1, 0}), bench.EdgeAt({2, 1, 0}, {2, 2, 0})});
-    bench.SelectAllFaces();
-    Ran(edit::Unwrap(bench.Scope()));
-    // The right half at half size and locked out of the median; the left
-    // locked at its size.
     bench.SelectFaces({2, 3, 6, 7});
     {
         edit::UvTransformGesture gesture;
@@ -675,8 +371,6 @@ TEST_CASE("uv tools: Match density brings a scaled island to the locked ones", "
         edit::TrackTransform(bench.Scope(), gesture, Vector2f{0, 0}, 0.0f, Vector2f{0.5f, 0.5f});
         REQUIRE(edit::EndTransform(bench.Scope(), gesture));
     }
-    bench.SelectFaces({0, 1, 4, 5});
-    Ran(edit::FreeLock(bench.Scope())); // Unwrap freed both: lock the left
     bench.SelectFaces({2, 3, 6, 7});
     Ran(edit::MatchDensityCmd(bench.Scope(), 1024));
     const uv::UvIslands islands = bench.Islands();
@@ -688,7 +382,7 @@ TEST_CASE("uv tools: Match density brings a scaled island to the locked ones", "
 
 // ---- Pack (§8) ------------------------------------------------------------------
 
-TEST_CASE("uv tools: Pack lays the free islands in the tile round the locked ones", "[edit][uv][tools]") {
+TEST_CASE("uv tools: Pack lays the touched islands in the tile round a locked one", "[edit][uv][tools]") {
     // True to scale, so the column locked below stays inside the tile: a
     // locked island outside it is a tiling map, which Pack refuses.
     Bench bench(Grid(4, 2, 0, 0, {}, true));
@@ -699,9 +393,9 @@ TEST_CASE("uv tools: Pack lays the free islands in the tile round the locked one
     bench.SelectAllFaces();
     Ran(edit::Unwrap(bench.Scope()));
     REQUIRE(bench.Islands().count == 4u);
-    // The first column locked where it is.
+    // The first column locked where it is: every corner pinned (R§4.2).
     bench.SelectFaces({0, 4});
-    Ran(edit::FreeLock(bench.Scope()));
+    Ran(edit::LockCmd(bench.Scope()));
     const std::vector<Vector2f> before = bench.Uvs();
     uv::PackOptions pack;
     pack.resolution = 256;
@@ -822,4 +516,296 @@ TEST_CASE("uv tools: selection commands at the Edge level keep the sides the pic
         INFO("command " << static_cast<int>(command));
         CHECK(foreign == 0u);
     }
+}
+
+// ---- The five rules (EDIT_MODE_UV_REDESIGN.md §4) --------------------------------
+
+TEST_CASE("uv tools: every command leaves every untouched island byte-identical", "[edit][uv][tools]") {
+    // Faces by column: x of face f is f % 6. The first island is x 0..1.
+    const std::vector<u32> first = {0, 1, 6, 7};
+    const std::vector<u32> rest = {2, 3, 4, 5, 8, 9, 10, 11};
+    struct Case {
+        const char* name;
+        std::function<edit::UvRefusal(Bench&)> run;
+        /// It writes a corner or a pin of the first island for certain; the
+        /// others may land on the bits they had, which touches nothing.
+        bool touches = false;
+    };
+    const auto faces = [&](Bench& bench) { bench.SelectFaces(first); };
+    const std::vector<Case> cases = {
+        {"slit", [&](Bench& bench) {
+             bench.session.UvView().live = true;
+             bench.SelectEdges({bench.SideAt({1, 0, 0}, {1, 1, 0})});
+             return edit::MarkSelection(bench.Scope(), true);
+         }},
+        {"unwrap", [&](Bench& bench) { faces(bench); return edit::Unwrap(bench.Scope()); }},
+        {"relax", [&](Bench& bench) { faces(bench); return edit::RelaxCmd(bench.Scope(), 10); }},
+        {"project", [&](Bench& bench) {
+             faces(bench);
+             const edit::ElementScope scope = bench.Scope();
+             return edit::ProjectCmd(scope, uv::ProjectShape::Planar,
+                                     edit::ProjectFrameOf(scope, uv::ProjectShape::Planar, edit::UvProjectAxis::Fit));
+         }, true},
+        {"rectangle", [&](Bench& bench) { faces(bench); return edit::RectangleCmd(bench.Scope()); }},
+        {"straighten", [&](Bench& bench) {
+             bench.SelectEdges({bench.SideAt({0, 0, 0}, {1, 0, 0}), bench.SideAt({1, 0, 0}, {2, 0, 0})});
+             return edit::StraightenCmd(bench.Scope());
+         }},
+        {"pin", [&](Bench& bench) { faces(bench); return edit::Pin(bench.Scope()); }, true},
+        {"lock", [&](Bench& bench) { faces(bench); return edit::LockCmd(bench.Scope()); }, true},
+        {"flip", [&](Bench& bench) { faces(bench); return edit::Flip(bench.Scope(), edit::UvAxis::U); }, true},
+        {"rotate", [&](Bench& bench) { faces(bench); return edit::Rotate90(bench.Scope(), true); }, true},
+        {"align", [&](Bench& bench) { faces(bench); return edit::Align(bench.Scope(), edit::UvAlign::Left); }},
+        {"density", [&](Bench& bench) { faces(bench); return edit::MatchDensityCmd(bench.Scope(), 1024); }},
+        {"pack", [&](Bench& bench) {
+             uv::PackOptions options;
+             options.resolution = 256;
+             return edit::PackCmd(bench.Scope(), options);
+         }},
+    };
+    for (const Case& c : cases) {
+        INFO(c.name);
+        Bench bench(Grid(6, 2, 0, 0, {}, true));
+        CutInThree(bench);
+        const std::vector<Vector2f> before = CornersOfFaces(bench, rest);
+        Ran(c.run(bench));
+        CHECK(SameBits(CornersOfFaces(bench, rest), before));
+        const uv::UvIslands islands = bench.Islands();
+        for (const u32 f : {2u, 4u})
+            CHECK_FALSE(uv::IslandIsFree(bench.View(), islands, islands.islandOf(f), 0));
+        if (c.touches)
+            CHECK(uv::IslandIsFree(bench.View(), islands, islands.islandOf(first.front()), 0));
+    }
+}
+
+TEST_CASE("uv tools: Face-level Unwrap takes exactly the selected faces as their own island", "[edit][uv][tools]") {
+    // A 2 x 2 region out of the middle of an 8 x 6 sheet: its border is cut in
+    // the same step, the region re-solves, and the ring round it keeps every
+    // coordinate and stays untouched (R§4.4, §4.5).
+    Bench bench(Grid(8, 6, 0, 0, {}, true));
+    const std::vector<u32> region = {3 * 8 + 3, 3 * 8 + 4, 4 * 8 + 3, 4 * 8 + 4};
+    std::vector<u32> others;
+    for (u32 f = 0; f < 48; ++f)
+        if (std::find(region.begin(), region.end(), f) == region.end())
+            others.push_back(f);
+    const std::vector<Vector2f> before = CornersOfFaces(bench, others);
+    bench.SelectFaces(region);
+    Ran(edit::Unwrap(bench.Scope()));
+    const uv::UvIslands islands = bench.Islands();
+    REQUIRE(islands.count == 2u);
+    const u32 island = islands.islandOf(region.front());
+    std::vector<u32> got(islands.facesOf(island).begin(), islands.facesOf(island).end());
+    std::sort(got.begin(), got.end());
+    CHECK(got == region);
+    CHECK(uv::IslandIsFree(bench.View(), islands, island, 0));
+    CHECK_FALSE(uv::IslandIsFree(bench.View(), islands, islands.islandOf(0), 0));
+    CHECK(SameBits(CornersOfFaces(bench, others), before));
+    CHECK(Flipped(bench.View(), islands, bench.Uvs()) == 0u);
+}
+
+TEST_CASE("uv tools: a closed sphere unwraps with one added seam and nothing turned over", "[edit][uv][tools]") {
+    geom::PrimitiveParams params;
+    params.sides = 16;
+    params.segments = 7;
+    Bench bench(geom::MakeSphere(params));
+    // Its shipped map cleared: one closed island with no map at all.
+    Ran(edit::ClearSetCmd(bench.Scope()));
+    REQUIRE(bench.Islands().closed[0] == 1u);
+    bench.session.UvPicksToChange().ClearAt(edit::UvLevel::Face);
+    bench.session.UvView().level = edit::UvLevel::Face;
+    const edit::UvRefusal said = edit::Unwrap(bench.Scope());
+    REQUIRE(said.key != nullptr);
+    CHECK(std::string(said.key) == "edit.uv.unwrap.closing_seam");
+    REQUIRE(said.next.parts.size() == 1u);
+    CHECK(said.next.parts[0].edges.size() == 8u); // pole to pole
+    const uv::UvIslands islands = bench.Islands();
+    REQUIRE(islands.count == 1u);
+    CHECK(islands.closed[0] == 0u);
+    CHECK(Flipped(bench.View(), islands, bench.Uvs()) == 0u);
+    // It had no map, so it lands in the tile's free space.
+    for (const Vector2f& p : bench.FaceUvs())
+        CHECK((p.x >= -1e-3f && p.x <= 1.001f && p.y >= -1e-3f && p.y <= 1.001f));
+}
+
+// ---- The new tools (EDIT_MODE_UV_REDESIGN.md §7-§10) ------------------------------
+
+TEST_CASE("uv tools: Box maps a cube into six squares in the tile, nothing on anything", "[edit][uv][tools]") {
+    Bench bench(Cube());
+    bench.SelectAllFaces();
+    const edit::ElementScope scope = bench.Scope();
+    Ran(edit::ProjectCmd(scope, uv::ProjectShape::Box,
+                         edit::ProjectFrameOf(scope, uv::ProjectShape::Box, edit::UvProjectAxis::X)));
+    const uv::UvIslands islands = bench.Islands();
+    INFO(Describe(bench.View(), islands, bench.Uvs()));
+    REQUIRE(islands.count == 6u);
+    CHECK(Flipped(bench.View(), islands, bench.Uvs()) == 0u);
+    CHECK(Overlap(bench.View(), islands, bench.Uvs()) == 0u);
+    CHECK(MeanStretch(bench.View(), islands, 0) == Catch::Approx(1.0f).margin(1e-3));
+    for (const Vector2f& p : bench.FaceUvs())
+        CHECK((p.x >= -1e-3f && p.x <= 1.001f && p.y >= -1e-3f && p.y <= 1.001f));
+}
+
+TEST_CASE("uv tools: Stack mirrored lays the other half on the selected one", "[edit][uv][tools]") {
+    // Symmetric about y = 0, cut there: two halves in different places, twins
+    // through the point mirror.
+    Bench bench(Grid(2, 4, 0, -2));
+    bench.Mark({bench.EdgeAt({0, 0, 0}, {1, 0, 0}), bench.EdgeAt({1, 0, 0}, {2, 0, 0})});
+    REQUIRE(bench.Islands().count == 2u);
+    REQUIRE(uv::FindStacks(bench.View(), bench.Islands(), 0).empty());
+    // Only the upper half selected: its twin is found, not asked for.
+    std::vector<u32> upper;
+    const std::span<const Vector3f> positions =
+        bench.View().attributes.get<const Vector3f>(geom::names::kPosition, geom::Domain::Vertex);
+    for (u32 f = 0; f < 8; ++f) {
+        f32 y = 0.0f;
+        for (const geom::HalfedgeId h : bench.View().topology().fh(geom::FaceId(f)))
+            y += positions[bench.View().topology().from(h).index()].y;
+        if (y > 0.0f)
+            upper.push_back(f);
+    }
+    REQUIRE(upper.size() == 4u);
+    bench.SelectFaces(upper);
+    const std::vector<Vector2f> kept = CornersOfFaces(bench, upper);
+    Ran(edit::StackMirroredCmd(bench.Scope()));
+    const std::vector<std::vector<u32>> stacks = uv::FindStacks(bench.View(), bench.Islands(), 0);
+    REQUIRE(stacks.size() == 1u);
+    CHECK(stacks[0].size() == 2u);
+    CHECK(SameBits(CornersOfFaces(bench, upper), kept));
+}
+
+TEST_CASE("uv tools: Orient lays a turned island square to the axes", "[edit][uv][tools]") {
+    Bench bench(Grid(4, 2, 0, 0, {}, true));
+    bench.SelectAllFaces();
+    {
+        edit::UvTransformGesture gesture;
+        REQUIRE_FALSE(edit::BeginTransform(bench.Scope(), gesture).Refused());
+        edit::TrackTransform(bench.Scope(), gesture, Vector2f{0, 0}, 1.9f, Vector2f{1, 1});
+        REQUIRE(edit::EndTransform(bench.Scope(), gesture));
+    }
+    bench.SelectAllFaces();
+    Ran(edit::OrientCmd(bench.Scope()));
+    const uv::UvBounds bounds = uv::BoundsOf(bench.View(), bench.Islands(), 0, 0);
+    // Four by two, true to scale in a tile a side of four: lying along u.
+    CHECK(bounds.width() == Catch::Approx(1.0f).margin(1e-3));
+    CHECK(bounds.height() == Catch::Approx(0.5f).margin(1e-3));
+}
+
+TEST_CASE("uv tools: Set density scales the selection to the texels asked for", "[edit][uv][tools]") {
+    Bench bench(Grid(4, 2, 0, 0, {}, true));
+    bench.SelectAllFaces();
+    Ran(edit::SetDensityCmd(bench.Scope(), 100.0f, 1024));
+    bench.SelectAllFaces();
+    CHECK(edit::SelectionDensity(bench.Scope(), 1024) == Catch::Approx(100.0f).epsilon(0.01));
+}
+
+TEST_CASE("uv tools: Pack with an edge selected moves only what was touched (W1)", "[edit][uv][tools]") {
+    const std::vector<u32> rest = {2, 3, 4, 5, 8, 9, 10, 11};
+    Bench bench(Grid(6, 2, 0, 0, {}, true));
+    CutInThree(bench);
+    // The first island moved off the tile: touched, and in need of a place.
+    bench.SelectFaces({0, 1, 6, 7});
+    {
+        edit::UvTransformGesture gesture;
+        REQUIRE_FALSE(edit::BeginTransform(bench.Scope(), gesture).Refused());
+        edit::TrackTransform(bench.Scope(), gesture, Vector2f{3.0f, 0.0f}, 0.0f, Vector2f{1, 1});
+        REQUIRE(edit::EndTransform(bench.Scope(), gesture));
+    }
+    const std::vector<Vector2f> before = CornersOfFaces(bench, rest);
+    // An edge of the middle island selected: what a cut leaves behind, which
+    // must not move the untouched islands.
+    bench.SelectEdges({bench.SideAt({2, 0, 0}, {3, 0, 0})});
+    uv::PackOptions pack;
+    pack.resolution = 256;
+    Ran(edit::PackCmd(bench.Scope(), pack));
+    CHECK(SameBits(CornersOfFaces(bench, rest), before));
+    for (const Vector2f& p : CornersOfFaces(bench, {0, 1, 6, 7}))
+        CHECK((p.x >= -1e-3f && p.x <= 1.001f && p.y >= -1e-3f && p.y <= 1.001f));
+    CHECK(Overlap(bench.View(), bench.Islands(), bench.Uvs()) == 0u);
+}
+
+TEST_CASE("uv tools: two meshes on one image pack on one map (W14)", "[edit][uv][tools]") {
+    // The body's map is the file's, in the tile's lower-left quarter; the
+    // cape was mapped onto the same place.
+    const auto quarter = [](wem::Mesh mesh) {
+        const std::span<Vector2f> uvs = mesh.attributes.get<Vector2f>(geom::names::uv(0), geom::Domain::Halfedge);
+        for (Vector2f& p : uvs)
+            p = p * 0.5f;
+        return mesh;
+    };
+    std::vector<wem::Mesh> meshes;
+    meshes.push_back(quarter(Grid(2, 2, 0, 0, {}, true)));
+    meshes.push_back(quarter(Grid(2, 2, 10, 0, {}, true)));
+    Bench bench(std::move(meshes));
+    // The cape moved away, which touches it, then Pack with nothing selected.
+    bench.session.UvView().level = edit::UvLevel::Face;
+    bench.session.UvPicksToChange().Of(1).faces.SetAll({0, 1, 2, 3});
+    {
+        edit::UvTransformGesture gesture;
+        REQUIRE_FALSE(edit::BeginTransform(bench.Scope(), gesture).Refused());
+        edit::TrackTransform(bench.Scope(), gesture, Vector2f{3.0f, 0.0f}, 0.0f, Vector2f{1, 1});
+        REQUIRE(edit::EndTransform(bench.Scope(), gesture));
+    }
+    bench.session.UvPicksToChange().ClearAt(edit::UvLevel::Face);
+    uv::PackOptions pack;
+    pack.resolution = 256;
+    Ran(edit::PackCmd(bench.Scope(), pack));
+    const wem::Mesh& body = bench.ViewOf(0);
+    const uv::UvBounds held = uv::BoundsOf(body, uv::BuildUvIslands(body, 0), 0, 0);
+    const wem::Mesh& cape = bench.ViewOf(1);
+    const uv::UvBounds moved = uv::BoundsOf(cape, uv::BuildUvIslands(cape, 0), 0, 0);
+    CHECK(held.high.x == Catch::Approx(0.5f));
+    CHECK((moved.low.x >= -1e-3f && moved.high.x <= 1.001f && moved.low.y >= -1e-3f && moved.high.y <= 1.001f));
+    const bool apart = moved.low.x >= held.high.x || moved.high.x <= held.low.x || moved.low.y >= held.high.y ||
+                       moved.high.y <= held.low.y;
+    CHECK(apart);
+}
+
+// ---- Check (EDIT_MODE_UV_REDESIGN.md §11, §14.5) ------------------------------------
+
+TEST_CASE("uv tools: an island moved over others is said, and its Fix packs only it", "[edit][uv][tools]") {
+    const std::vector<u32> rest = {2, 3, 4, 5, 8, 9, 10, 11};
+    Bench bench(Grid(6, 2, 0, 0, {}, true));
+    CutInThree(bench);
+    REQUIRE(edit::CachedProblems(bench.Scope()).Row(edit::UvCheckRow::Overlapping).empty());
+    const edit::UvProblems before = edit::CachedProblems(bench.Scope());
+    // The first island dragged onto the second.
+    bench.SelectFaces({0, 1, 6, 7});
+    {
+        edit::UvTransformGesture gesture;
+        REQUIRE_FALSE(edit::BeginTransform(bench.Scope(), gesture).Refused());
+        edit::TrackTransform(bench.Scope(), gesture, Vector2f{0.25f, 0.1f}, 0.0f, Vector2f{1, 1});
+        REQUIRE(edit::EndTransform(bench.Scope(), gesture));
+    }
+    const edit::UvRefusal said = edit::CheckNotice(bench.Scope(), before);
+    REQUIRE(said.key != nullptr);
+    CHECK(std::string(said.key) == "edit.uv.overlap.new");
+    CHECK(said.count == 1u);
+    REQUIRE(said.next.kind == edit::UvNextKind::Pack);
+    REQUIRE(said.next.parts.size() == 1u);
+    CHECK(said.next.parts[0].faces == std::vector<u32>{0});
+    const std::vector<Vector2f> kept = CornersOfFaces(bench, rest);
+    Ran(edit::FixCmd(bench.Scope(), edit::UvCheckRow::Overlapping, false));
+    CHECK(edit::CachedProblems(bench.Scope()).Row(edit::UvCheckRow::Overlapping).empty());
+    CHECK(SameBits(CornersOfFaces(bench, rest), kept));
+}
+
+TEST_CASE("uv tools: an unwrap that makes a ring says so, and Cut it opens it", "[edit][uv][tools]") {
+    Bench bench(Tube(8));
+    bench.session.UvView().live = true;
+    const edit::UvProblems before = edit::CachedProblems(bench.Scope());
+    bench.session.UvView().level = edit::UvLevel::Face;
+    bench.session.UvPicksToChange().ClearAt(edit::UvLevel::Face);
+    Ran(edit::Unwrap(bench.Scope()));
+    REQUIRE(edit::CachedProblems(bench.Scope()).Row(edit::UvCheckRow::Rings).size() == 1u);
+    const edit::UvRefusal said = edit::CheckNotice(bench.Scope(), before);
+    REQUIRE(said.key != nullptr);
+    CHECK(std::string(said.key) == "edit.uv.ring.made");
+    REQUIRE(said.next.kind == edit::UvNextKind::CutRing);
+    edit::SelectNext(bench.Scope(), said.next);
+    Ran(edit::CutRingCmd(bench.Scope()));
+    const uv::UvIslands islands = bench.Islands();
+    REQUIRE(islands.count == 1u);
+    CHECK(islands.loops[0] == 1u);
+    CHECK(edit::CachedProblems(bench.Scope()).Row(edit::UvCheckRow::Rings).empty());
+    CHECK(Flipped(bench.View(), islands, bench.Uvs()) == 0u);
 }
