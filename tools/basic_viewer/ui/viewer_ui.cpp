@@ -1665,7 +1665,7 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
                         panel == "edit-curves-normalized";
     if (panel == "edit-anim" || panel == "edit-anim-start" || panel == "edit-anim-dialog" ||
         panel == "edit-anim-empty" || panel == "edit-anim-keys" || panel == "edit-anim-keyprops" ||
-        panel == "edit-anim-panel" || panel == "edit-anim-trail" ||
+        panel == "edit-anim-panel" || panel == "edit-anim-trail" || panel == "edit-anim-frames" ||
         panel == "edit-anim-wheel-pose" || panel.rfind("edit-anim-auto-ik", 0) == 0 ||
         panel == "edit-anim-createkey" || panel == "edit-anim-new" || panel == "edit-anim-constraint" ||
         panel == "edit-preview-constraint" || curves) {
@@ -1812,6 +1812,13 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
                 return false;
             nodeWheel_.HoldOpenForShot(NodeWheel::ShotSubmenu::Pose);
             return true;
+        }
+        if (panel == "edit-anim-frames") {
+            // Every node: the densest track bar the model has, ruled in frames.
+            for (u32 n = 0; tree && n < tree->size(); ++n)
+                session->Selection().Add(n);
+            session->Timeline().scale = edit::TimeScale::Fps30;
+            return best != wem::kInvalidNode;
         }
         if (panel == "edit-anim-keys") {
             animationTimeline_.OpenKeysForShot();
@@ -2134,10 +2141,12 @@ bool ViewerUI::OpenWorkshopForShot(std::string_view panel) {
             return false;
         if (panel != "edit-workshop-storage-transfer")
             return true;
-        // `WDX_WORKSHOP_REPLACE`: Replace instead of Add; `WDX_WORKSHOP_TWICE`: the
-        // transfer run a second time over the first.
+        // `WDX_WORKSHOP_REPLACE` / `WDX_WORKSHOP_UNION`: that mode instead of Add;
+        // `WDX_WORKSHOP_TWICE`: the transfer run a second time over the first.
         if (std::getenv("WDX_WORKSHOP_REPLACE"))
             app.Edit().Workshop().options.mode = edit::TransferMode::Replace;
+        else if (std::getenv("WDX_WORKSHOP_UNION"))
+            app.Edit().Workshop().options.mode = edit::TransferMode::Union;
         if (std::getenv("WDX_WORKSHOP_TWICE") && !app.Edit().RunWorkshopTransfer())
             return false;
         return app.Edit().RunWorkshopTransfer();

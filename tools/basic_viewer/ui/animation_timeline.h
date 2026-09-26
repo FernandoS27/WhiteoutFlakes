@@ -46,7 +46,8 @@ public:
     void TogglePlay();
     void GoToStart();
     void GoToEnd();
-    /// One snap step, or one millisecond with snap off.
+    /// One frame in a frame scale, else one snap step, or one millisecond with
+    /// snap off.
     void Step(i32 direction);
     /// `<` and `>` (§10.1): the playhead to the previous or next key column of
     /// the SELECTION, which is where there is actually something to edit.
@@ -86,7 +87,8 @@ private:
     // ---- The key selection and its edits (§6.4–6.7) ----
     /// Clicks, the marquee, a double-click and a right-click on the bar.
     void HandleTrackBar(edit::EditSession& session, const tools::TrackBarResult& bar, u32 durationMs);
-    void BeginKeyMove(edit::EditSession& session, bool copy);
+    /// @p anchorMs is the grabbed column's time, which the snap lands on a step.
+    void BeginKeyMove(edit::EditSession& session, bool copy, u32 anchorMs);
     void UpdateKeyMove(edit::EditSession& session, const tools::TrackBarResult& bar, u32 durationMs);
     /// Release commits the move as one entry; Esc, or a move that ends where
     /// it began, puts the document back as it was before the press.
@@ -111,6 +113,7 @@ private:
     edit::KeyDrag keyMove_;
     std::vector<edit::KeyRef> keyMoveKeys_;
     i32 keyMoveOffset_ = 0;
+    u32 keyMoveAnchor_ = 0;
     bool keyMoveCopy_ = false;
     /// Where the move lands on keys it does not carry: the red outlines.
     std::vector<u32> overwritten_;

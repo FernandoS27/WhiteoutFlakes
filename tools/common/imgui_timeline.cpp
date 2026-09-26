@@ -22,6 +22,20 @@ f32 Span(const TimeAxis& axis) {
 constexpr std::array<u32, 13> kMajorSteps = {10,   25,   50,    100,   250,   500,  1000,
                                              2000, 5000, 10000, 15000, 30000, 60000};
 
+/// The frame ruler's steps: 1, 2, 5, 10, 20, 50, ... frames.
+constexpr u32 kFrameSteps = 18;
+u32 FrameStep(u32 i) {
+    constexpr u32 kMantissa[3] = {1, 2, 5};
+    u32 step = kMantissa[i % 3];
+    for (u32 k = 0; k < i / 3; ++k)
+        step *= 10;
+    return step;
+}
+
+f32 PxPerFrame(const TimeAxis& axis, u32 fps) {
+    return (axis.x1 - axis.x0) / Span(axis) * 1000.0f / static_cast<f32>(std::max(1u, fps));
+}
+
 } // namespace
 
 f32 MsToX(const TimeAxis& axis, f32 ms) {
@@ -63,6 +77,22 @@ u32 MinorDivisions(u32 majorStepMs) {
     }
 }
 
+u32 MajorStepFrames(const TimeAxis& axis, u32 fps, f32 minLabelPx) {
+    const f32 px = PxPerFrame(axis, fps);
+    for (u32 i = 0; i < kFrameSteps; ++i)
+        if (static_cast<f32>(FrameStep(i)) * px >= minLabelPx)
+            return FrameStep(i);
+    return FrameStep(kFrameSteps - 1);
+}
+
+u32 MinorStepFrames(const TimeAxis& axis, u32 fps, u32 majorFrames, f32 minTickPx) {
+    const f32 px = PxPerFrame(axis, fps);
+    for (u32 i = 0; i < kFrameSteps && FrameStep(i) < majorFrames; ++i)
+        if (majorFrames % FrameStep(i) == 0 && static_cast<f32>(FrameStep(i)) * px >= minTickPx)
+            return FrameStep(i);
+    return std::max(1u, majorFrames);
+}
+
 u32 SnapMs(f32 ms, f32 stepMs, bool snap) {
     f32 t = std::max(ms, 0.0f);
     if (snap && stepMs > 0.0f)
@@ -93,10 +123,12 @@ u32 StepMs(u32 ms, i32 direction, f32 stepMs, bool snap, u32 durationMs) {
 }
 
 i32 MoveOffsetMs(f32 rawOffsetMs, f32 stepMs, bool snap, u32 earliestMs, u32 latestMs,
-                 u32 durationMs) {
+                 u32 durationMs, u32 anchorMs) {
     f32 offset = rawOffsetMs;
-    if (snap && stepMs > 0.0f)
-        offset = std::round(offset / stepMs) * stepMs;
+    if (snap && stepMs > 0.0f) {
+        const f32 anchor = static_cast<f32>(anchorMs);
+        offset = std::round((anchor + offset) / stepMs) * stepMs - anchor;
+    }
     const i64 whole = std::lround(offset);
     const i64 lo = -static_cast<i64>(earliestMs);
     const i64 hi = static_cast<i64>(durationMs) - static_cast<i64>(latestMs);
@@ -114,6 +146,22 @@ i32 NearestColumn(const TimeAxis& axis, std::span<const u32> columnMs, f32 x, f3
         }
     }
     return best;
+}
+
+std::vector<u32> KeyWidths(const TimeAxis& axis, std::span<const u32> columnMs, u32 maxWidthPx) {
+    const u32 widest = std::max(1u, maxWidthPx);
+    std::vector<u32> widths(columnMs.size(), widest);
+    for (usize i = 0; i < columnMs.size(); ++i) {
+        const f32 x = MsToX(axis, static_cast<f32>(columnMs[i]));
+        f32 gap = static_cast<f32>(widest) + 1.0f;
+        if (i > 0)
+            gap = std::min(gap, x - MsToX(axis, static_cast<f32>(columnMs[i - 1])));
+        if (i + 1 < columnMs.size())
+            gap = std::min(gap, MsToX(axis, static_cast<f32>(columnMs[i + 1])) - x);
+        // A pixel of background between neighbours, so each reads on its own.
+        widths[i] = static_cast<u32>(std::clamp<f32>(std::floor(gap) - 1.0f, 1.0f, static_cast<f32>(widest)));
+    }
+    return widths;
 }
 
 ColumnRange ColumnsInRange(std::span<const u32> columnMs, f32 fromMs, f32 toMs) {
@@ -156,6 +204,8 @@ GestureState s_gesture;
 
 /// How far the pointer travels before a press on the keys is a drag.
 constexpr f32 kDragThreshold = 4.0f;
+/// The closest a frame ruler draws its minor ticks.
+constexpr f32 kMinTickSpacing = 5.0f;
 
 ImVec2 Add(ImVec2 a, ImVec2 b) {
     return ImVec2(a.x + b.x, a.y + b.y);
@@ -325,6 +375,7 @@ TrackBarResult TrackBar(const char* id, u32 playheadMs, u32 durationMs,
                 if (s_gesture.pressColumn >= 0 && s_gesture.pressSelected && !s_gesture.ctrl) {
                     s_gesture.gesture = Gesture::Move;
                     result.moveBegan = true;
+                    result.moveColumn = s_gesture.pressColumn;
                 } else {
                     s_gesture.gesture = Gesture::Marquee;
                 }
@@ -361,33 +412,55 @@ TrackBarResult TrackBar(const char* id, u32 playheadMs, u32 durationMs,
     dl->AddRectFilled(p0, ImVec2(p1.x, rulerBottom), ImGui::GetColorU32(ImGuiCol_FrameBg));
     dl->AddRectFilled(ImVec2(p0.x, rulerBottom), p1, ImGui::GetColorU32(ImGuiCol_FrameBg, 0.55f));
 
-    // The ruler: minor ticks, and a labelled major one every step.
-    const u32 major = timeline::MajorStepMs(axis, style.minLabelSpacing);
-    const u32 minor = std::max(1u, major / timeline::MinorDivisions(major));
+    // The ruler: minor ticks, and a labelled major one every step, in seconds
+    // or in frames.
     const ImU32 tick = ImGui::GetColorU32(ImGuiCol_TextDisabled);
     const f32 rulerH = rulerBottom - p0.y;
-    for (u32 t = 0; t <= durationMs; t += minor) {
-        const f32 x = std::floor(timeline::MsToX(axis, static_cast<f32>(t))) + 0.5f;
-        const bool isMajor = t % major == 0;
-        dl->AddLine(ImVec2(x, rulerBottom - (isMajor ? rulerH * 0.55f : rulerH * 0.25f)),
+    const auto drawTick = [&](f32 ms, const char* label) {
+        const f32 x = std::floor(timeline::MsToX(axis, ms)) + 0.5f;
+        dl->AddLine(ImVec2(x, rulerBottom - (label ? rulerH * 0.55f : rulerH * 0.25f)),
                     ImVec2(x, rulerBottom), tick);
-        if (isMajor) {
-            char text[24];
-            FormatSeconds(text, sizeof(text), t);
-            dl->AddText(ImVec2(x + 2.0f, p0.y), tick, text);
+        if (label)
+            dl->AddText(ImVec2(x + 2.0f, p0.y), tick, label);
+    };
+    char text[24];
+    if (style.fps > 0) {
+        const u32 major = timeline::MajorStepFrames(axis, style.fps, style.minLabelSpacing);
+        const u32 minor = timeline::MinorStepFrames(axis, style.fps, major, kMinTickSpacing);
+        const u64 frames = static_cast<u64>(durationMs) * style.fps / 1000;
+        for (u64 f = 0; f <= frames; f += minor) {
+            const bool isMajor = f % major == 0;
+            if (isMajor)
+                std::snprintf(text, sizeof(text), "%llu", static_cast<unsigned long long>(f));
+            drawTick(static_cast<f32>(static_cast<f64>(f) * 1000.0 / style.fps), isMajor ? text : nullptr);
         }
-        if (durationMs - t < minor)
-            break;
+    } else {
+        const u32 major = timeline::MajorStepMs(axis, style.minLabelSpacing);
+        const u32 minor = std::max(1u, major / timeline::MinorDivisions(major));
+        for (u32 t = 0; t <= durationMs; t += minor) {
+            const bool isMajor = t % major == 0;
+            if (isMajor)
+                FormatSeconds(text, sizeof(text), t);
+            drawTick(static_cast<f32>(t), isMajor ? text : nullptr);
+            if (durationMs - t < minor)
+                break;
+        }
     }
 
     // The columns: a key's colour is what it holds, in stripes when it holds
-    // more than one kind, white when selected.
+    // more than one kind, white when selected. Close keys narrow, down to a
+    // line each, as Max draws them.
     const f32 keyTop = rulerBottom + (p1.y - rulerBottom) * 0.2f;
     const f32 keyBottom = p1.y - (p1.y - rulerBottom) * 0.2f;
-    for (const TimelineColumn& column : columns) {
-        const f32 x = std::floor(timeline::MsToX(axis, static_cast<f32>(column.ms))) + 0.5f;
-        const ImVec2 k0(x - keyHalf, keyTop);
-        const ImVec2 k1(x + keyHalf, keyBottom);
+    const std::vector<u32> widths =
+        timeline::KeyWidths(axis, times, static_cast<u32>(std::lround(keyHalf * 2.0f)));
+    for (usize c = 0; c < columns.size(); ++c) {
+        const TimelineColumn& column = columns[c];
+        const u32 w = widths[c];
+        const f32 left = std::floor(timeline::MsToX(axis, static_cast<f32>(column.ms))) -
+                         static_cast<f32>((w - 1) / 2);
+        const ImVec2 k0(left, keyTop);
+        const ImVec2 k1(left + static_cast<f32>(w), keyBottom);
         if (column.selected) {
             dl->AddRectFilled(k0, k1, style.selected, 1.0f);
         } else {
@@ -398,11 +471,16 @@ TrackBarResult TrackBar(const char* id, u32 playheadMs, u32 durationMs,
                     kinds[count++] = k;
             if (count == 0)
                 kinds[count++] = 0;
-            const f32 stripe = (k1.x - k0.x) / static_cast<f32>(count);
-            for (i32 i = 0; i < count; ++i)
-                dl->AddRectFilled(ImVec2(k0.x + stripe * static_cast<f32>(i), k0.y),
-                                  ImVec2(k0.x + stripe * static_cast<f32>(i + 1), k1.y),
+            // Side by side while there is room for each, stacked once there is not.
+            const bool across = w >= 3u * static_cast<u32>(count);
+            const f32 stripe = (across ? k1.x - k0.x : k1.y - k0.y) / static_cast<f32>(count);
+            for (i32 i = 0; i < count; ++i) {
+                const f32 a = stripe * static_cast<f32>(i);
+                const f32 b = stripe * static_cast<f32>(i + 1);
+                dl->AddRectFilled(across ? ImVec2(k0.x + a, k0.y) : ImVec2(k0.x, k0.y + a),
+                                  across ? ImVec2(k0.x + b, k1.y) : ImVec2(k1.x, k0.y + b),
                                   style.kinds[kinds[i]]);
+            }
         }
         if (column.overwritten)
             dl->AddRect(ImVec2(k0.x - 2.0f, k0.y - 2.0f), ImVec2(k1.x + 2.0f, k1.y + 2.0f),

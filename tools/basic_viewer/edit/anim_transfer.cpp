@@ -573,6 +573,16 @@ NodeEquivalence MatchNodes(const wem::Model& target, const wem::Model& source) {
     };
     const auto freeOurs = [&](u32 t) { return TransfersNode(ours.nodes[t]) && out.source[t] == wem::kInvalidNode; };
     const auto freeTheirs = [&](u32 s) { return TransfersNode(theirs.nodes[s]) && !used[s]; };
+    const auto trunk = [](wem::RigRole role) { return role == wem::RigRole::Body || role == wem::RigRole::Spine; };
+    // Two rig records that read a node differently: HD's foot `bone_leg_left`
+    // has the words of StarCraft's thigh `Bone Leg L`.
+    const auto disagree = [&](u32 t, u32 s) {
+        const wem::NodeRig& a = ours.nodes[t].rig;
+        const wem::NodeRig& b = theirs.nodes[s].rig;
+        if (a.role == wem::RigRole::None || b.role == wem::RigRole::None)
+            return false;
+        return !(a.role == b.role || (trunk(a.role) && trunk(b.role))) || a.side != b.side || a.limb != b.limb;
+    };
 
     // 1. The same name, then the same words. First come, first matched: a donor
     // with two nodes of one name gives the first to the first of ours.
@@ -592,7 +602,7 @@ NodeEquivalence MatchNodes(const wem::Model& target, const wem::Model& source) {
             if (key.empty() || found == byKey.end())
                 continue;
             for (const u32 s : found->second)
-                if (!used[s]) {
+                if (!used[s] && !(byWords && disagree(t, s))) {
                     assign(t, s, NodeMatch::Name);
                     break;
                 }
@@ -608,13 +618,12 @@ NodeEquivalence MatchNodes(const wem::Model& target, const wem::Model& source) {
     const auto isRoot = [](const wem::NodeTree& tree, u32 n) {
         return tree.nodes[n].parent >= tree.size() || tree.nodes[n].parent == n;
     };
-    // A Body under a bare root is trunk like a spine: HD hangs its pelvis and
-    // its spine side by side under `root`, a classic rig chains Root, Pelvis
-    // and Chest.
+    // Body and spine are one trunk: HD stands its pelvis and its turret side by
+    // side as two roots, a classic rig chains Root, Pelvis and Chest, and
+    // StarCraft hangs `Bone Root` under `Main`.
     const auto kindOf = [&](const wem::NodeTree& tree, u32 n) {
         const wem::NodeRig& rig = tree.nodes[n].rig;
-        const bool trunk = rig.role == wem::RigRole::Body && !isRoot(tree, n);
-        return std::tuple{trunk ? wem::RigRole::Spine : rig.role, rig.side, rig.limb};
+        return std::tuple{trunk(rig.role) ? wem::RigRole::Spine : rig.role, rig.side, rig.limb};
     };
     using Kind = std::tuple<wem::RigRole, wem::RigSide, wem::RigLimb>;
     std::map<Kind, std::pair<std::vector<u32>, std::vector<u32>>> groups;
@@ -647,8 +656,32 @@ NodeEquivalence MatchNodes(const wem::Model& target, const wem::Model& source) {
             }
         return nearest;
     };
+    // A pair that crosses one already made: ours above it, the donor's below.
+    const auto crosses = [&](u32 t, u32 s) {
+        for (u32 other = 0; other < ours.size(); ++other) {
+            const u32 at = out.source[other];
+            if (at == wem::kInvalidNode)
+                continue;
+            if ((IsBelow(ours, t, other) && IsBelow(theirs, at, s)) ||
+                (IsBelow(ours, other, t) && IsBelow(theirs, s, at)))
+                return true;
+        }
+        return false;
+    };
+    // How much of the figure hangs from a node: of HD's two roots the turret,
+    // carrying the head and arms, is the one a donor's single root stands for.
+    const auto sizeOf = [](const wem::NodeTree& tree, u32 node) {
+        i32 count = 0;
+        for (const u32 n : tree.subtree(node))
+            count += TransfersNode(tree.nodes[n]) ? 1 : 0;
+        return count;
+    };
+    using Score = std::tuple<u32, u32, u32, u32, u32, u32>;
     for (auto& [kind, members] : groups) {
         auto& [mine, donors] = members;
+        // Every pair scored, then taken best first, so a node's second choice
+        // never takes what another node fits better.
+        std::vector<std::tuple<Score, u32, u32>> pairs;
         std::stable_sort(mine.begin(), mine.end(), [&](u32 a, u32 b) { return ourDepth[a] < ourDepth[b]; });
         for (const u32 t : mine) {
             const u32 ourLimbs = carries(ours, t);
@@ -658,28 +691,33 @@ NodeEquivalence MatchNodes(const wem::Model& target, const wem::Model& source) {
             const wem::RigRole role = ours.nodes[t].rig.role;
             const bool sameKindOnly = role == wem::RigRole::Pad || role == wem::RigRole::Prop;
             const i32 ourReach = static_cast<i32>(reach(ours, ourDepth, t));
-            u32 best = wem::kInvalidNode;
-            std::tuple<u32, u32, u32, u32> bestScore{~0u, ~0u, ~0u, ~0u};
+            const i32 ourSize = sizeOf(ours, t);
             for (const u32 s : donors) {
                 const bool sameKind = ours.nodes[t].kind == theirs.nodes[s].kind;
                 const u32 theirLimbs = carries(theirs, s);
                 // A trunk carrying only the legs is never one carrying only the arms.
                 const bool apart = ourLimbs != 0 && theirLimbs != 0 && (ourLimbs & theirLimbs) == 0;
-                if (used[s] || apart || (sameKindOnly && !sameKind) || isRoot(ours, t) != isRoot(theirs, s))
+                // A donor root pairs only with a root of ours. Ours may take a
+                // trunk node below the donor's root, last: HD's second body
+                // root is the pelvis a single-rooted rig hangs lower.
+                const bool rootOnly = isRoot(theirs, s) && !isRoot(ours, t);
+                const bool lowered = isRoot(ours, t) && !isRoot(theirs, s);
+                if (apart || rootOnly || (lowered && !trunk(role)) || (sameKindOnly && !sameKind))
                     continue;
-                const std::tuple<u32, u32, u32, u32> score{
-                    static_cast<u32>(std::popcount(ourLimbs ^ theirLimbs)),
-                    static_cast<u32>(std::abs(ourReach - static_cast<i32>(reach(theirs, theirDepth, s)))),
-                    sameKind ? 0u : 1u,
-                    static_cast<u32>(std::abs(static_cast<i32>(ourDepth[t]) - static_cast<i32>(theirDepth[s])))};
-                if (score < bestScore) {
-                    best = s;
-                    bestScore = score;
-                }
+                pairs.emplace_back(
+                    Score{lowered ? 1u : 0u, static_cast<u32>(std::popcount(ourLimbs ^ theirLimbs)),
+                          static_cast<u32>(std::abs(ourReach - static_cast<i32>(reach(theirs, theirDepth, s)))),
+                          sameKind ? 0u : 1u,
+                          static_cast<u32>(std::abs(static_cast<i32>(ourDepth[t]) - static_cast<i32>(theirDepth[s]))),
+                          static_cast<u32>(std::abs(ourSize - sizeOf(theirs, s)))},
+                    t, s);
             }
-            if (best != wem::kInvalidNode)
-                assign(t, best, NodeMatch::Semantic);
         }
+        std::stable_sort(pairs.begin(), pairs.end(),
+                         [](const auto& a, const auto& b) { return std::get<0>(a) < std::get<0>(b); });
+        for (const auto& [score, t, s] : pairs)
+            if (freeOurs(t) && !used[s] && !crosses(t, s))
+                assign(t, s, NodeMatch::Semantic);
     }
 
     // 3. Down the chains: a matched parent with one free child on each side
@@ -854,12 +892,14 @@ AnimTransferReport TransferAnimations(wem::Document& target, u32 model, const we
         ourBind[t] = Then(ourBind[t], Arc(mine, theirsDir));
     }
 
-    // The body carries the travel: a driven node the donor calls the body, or
+    // The body carries the travel: a driven node either rig calls the body (HD's
+    // pelvis and turret move together, whichever donor node each took), or
     // failing that every driven node with no driven ancestor.
     std::vector<u32> roots;
     if (options.rootMotion) {
         for (const u32 t : driven)
-            if (theirs.nodes[map.source[t]].rig.role == wem::RigRole::Body)
+            if (theirs.nodes[map.source[t]].rig.role == wem::RigRole::Body ||
+                ourModel.nodes.nodes[t].rig.role == wem::RigRole::Body)
                 roots.push_back(t);
         if (roots.empty())
             for (const u32 t : driven) {
@@ -921,12 +961,14 @@ AnimTransferReport TransferAnimations(wem::Document& target, u32 model, const we
         wem::SetClipRarity(made, wem::ClipRarity(from));
         wem::SetClipMoveSpeed(made, wem::ClipMoveSpeed(from) * (options.rootMotion ? report.heightRatio : 1.0f));
         // What our own channels play in it: our animation of that name, else
-        // our Stand, taken before a Replace writes over it.
+        // our Stand, taken before a Union writes over it.
         const u32 named = SameNamed(target, model, from.name);
         const u32 stand = named != wem::kInvalidIndex ? named : OurStand(target, model);
         const std::optional<wem::Clip> reference =
             stand != wem::kInvalidIndex ? std::optional<wem::Clip>(target.clips[stand]) : std::nullopt;
-        u32 landed = options.mode == TransferMode::Replace ? named : wem::kInvalidIndex;
+        // A donor with two of one name lands the second beside the first.
+        const bool broughtHere = std::find(report.landed.begin(), report.landed.end(), named) != report.landed.end();
+        u32 landed = options.mode != TransferMode::Add && !broughtHere ? named : wem::kInvalidIndex;
         if (landed != wem::kInvalidIndex) {
             // The animation's place, and the track sets it plays, stay ours.
             made.trackSets = target.clips[landed].trackSets;
@@ -1015,6 +1057,21 @@ AnimTransferReport TransferAnimations(wem::Document& target, u32 model, const we
                 report.keys += WriteBaked(target, model, landed, ms, moves[i], options.reduceDegrees, ourHeight);
         }
     }
+
+    // Replace: ours the donor brought nothing for go, last first so the
+    // indices still to visit stay put. Global loops are no animation.
+    if (options.mode == TransferMode::Replace)
+        for (u32 c = static_cast<u32>(target.clips.size()); c-- > 0;) {
+            const wem::Clip& clip = target.clips[c];
+            if (clip.model != model || IsGlobalLoop(clip) ||
+                std::find(report.landed.begin(), report.landed.end(), c) != report.landed.end())
+                continue;
+            RemoveClip(target, model, c);
+            for (u32& at : report.landed)
+                if (at > c)
+                    --at;
+            ++report.removed;
+        }
     return report;
 }
 
@@ -1026,12 +1083,24 @@ AnimTransferEdit TransferAnimationsEdit(wem::Document& target, u32 model, const 
         return edit;
     std::vector<wem::Clip> clipsBefore = target.clips;
     wem::AnimChannelTable channelsBefore = target.models[model].animChannels;
+    const auto posesOf = [&] {
+        std::vector<std::vector<wem::TestPose>> poses;
+        for (const wem::Model& each : target.models)
+            poses.push_back(each.testPoses);
+        return poses;
+    };
+    std::vector<wem::AnimSet> setsBefore = target.animSets;
+    std::vector<std::vector<wem::TestPose>> posesBefore = posesOf();
     AnimTransferReport made = TransferAnimations(target, model, source, sourceModel, map, options);
     if (made.ok()) {
         edit.clipsBefore = std::move(clipsBefore);
         edit.channelsBefore = std::move(channelsBefore);
+        edit.setsBefore = std::move(setsBefore);
+        edit.posesBefore = std::move(posesBefore);
         edit.clipsAfter = target.clips;
         edit.channelsAfter = target.models[model].animChannels;
+        edit.setsAfter = target.animSets;
+        edit.posesAfter = posesOf();
     }
     if (report)
         *report = std::move(made);

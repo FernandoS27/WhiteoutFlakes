@@ -287,6 +287,10 @@ void WorkshopPanel::BuildOptions(edit::EditSession& session) {
         options.mode = edit::TransferMode::Add;
     Tip("workshop.mode.add.tip");
     ImGui::SameLine();
+    if (ImGui::RadioButton(T("workshop.mode.union"), options.mode == edit::TransferMode::Union))
+        options.mode = edit::TransferMode::Union;
+    Tip("workshop.mode.union.tip");
+    ImGui::SameLine();
     if (ImGui::RadioButton(T("workshop.mode.replace"), options.mode == edit::TransferMode::Replace))
         options.mode = edit::TransferMode::Replace;
     Tip("workshop.mode.replace.tip");

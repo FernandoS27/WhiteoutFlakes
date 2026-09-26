@@ -201,6 +201,54 @@ TEST_CASE("a move's offset is snapped and whole and keeps every key in the anima
     // Clamped: the latest cannot pass the end, nor the earliest the start.
     CHECK(tl::MoveOffsetMs(900.0f, 10.0f, true, 200, 700, 1000) == 300);
     CHECK(tl::MoveOffsetMs(-900.0f, 10.0f, true, 200, 700, 1000) == -200);
+    // With the grabbed key's time, that key lands on a step rather than moving
+    // by one: a key at 20 pulled 45 ms at 30 fps lands on frame 2, at 67.
+    CHECK(tl::MoveOffsetMs(45.0f, 1000.0f / 30.0f, true, 20, 700, 1000, 20) == 47);
+    CHECK(tl::MoveOffsetMs(45.0f, 1000.0f / 30.0f, false, 20, 700, 1000, 20) == 45);
+}
+
+TEST_CASE("a frame scale snaps every time to its frame and rules in frames", "[anim][a5]") {
+    edit::TimelineState timeline;
+    timeline.snap = false;
+    timeline.snapStep = 0.01f;
+    CHECK_FALSE(edit::SnapOn(timeline));
+    CHECK(edit::SnapStepMs(timeline) == 10.0f);
+    for (const auto& [scale, fps] : {std::pair{edit::TimeScale::Fps30, 30u}, std::pair{edit::TimeScale::Fps50, 50u},
+                                     std::pair{edit::TimeScale::Fps60, 60u}}) {
+        INFO(fps << " fps");
+        timeline.scale = scale;
+        CHECK(edit::FramesPerSecond(scale) == fps);
+        // Snap is on whatever the checkbox says, one frame a step.
+        CHECK(edit::SnapOn(timeline));
+        CHECK(std::abs(edit::SnapStepMs(timeline) - 1000.0f / static_cast<f32>(fps)) < 1e-4f);
+        CHECK(tl::StepMs(0, 1, edit::SnapStepMs(timeline), true, 5000) == static_cast<u32>(std::lround(1000.0 / fps)));
+
+        // The ruler's frame steps: labels never crowd, minor ticks divide them.
+        for (const f32 width : {300.0f, 1900.0f}) {
+            const tl::TimeAxis axis{0.0f, width, 2667};
+            const f32 pxPerFrame = width / 2667.0f * 1000.0f / static_cast<f32>(fps);
+            const u32 major = tl::MajorStepFrames(axis, fps, 60.0f);
+            CHECK(static_cast<f32>(major) * pxPerFrame >= 60.0f);
+            const u32 minor = tl::MinorStepFrames(axis, fps, major, 5.0f);
+            CHECK(major % minor == 0u);
+            CHECK((minor == major || static_cast<f32>(minor) * pxPerFrame >= 5.0f));
+        }
+    }
+    CHECK(edit::FramesPerSecond(edit::TimeScale::Milliseconds) == 0u);
+}
+
+TEST_CASE("close keys narrow to lines rather than merge into one", "[anim][a5]") {
+    // 1000 ms over 1000 px: a pixel a millisecond.
+    const tl::TimeAxis axis{0.0f, 1000.0f, 1000};
+    // Alone, a key is as wide as it can be.
+    CHECK(tl::KeyWidths(axis, std::vector<u32>{500}, 12) == std::vector<u32>{12});
+    // Neighbours leave a pixel between them: 5 apart is 4 wide, 2 apart is 1.
+    CHECK(tl::KeyWidths(axis, std::vector<u32>{100, 105, 110, 300}, 12) == std::vector<u32>{4, 4, 4, 12});
+    CHECK(tl::KeyWidths(axis, std::vector<u32>{100, 102, 103}, 12) == std::vector<u32>{1, 1, 1});
+    // Never below one pixel, however close.
+    const tl::TimeAxis tight{0.0f, 100.0f, 10000};
+    for (const u32 w : tl::KeyWidths(tight, std::vector<u32>{0, 1, 2, 3}, 12))
+        CHECK(w == 1u);
 }
 
 TEST_CASE("the marquee takes the columns in its range whichever way it was dragged", "[anim][a5]") {

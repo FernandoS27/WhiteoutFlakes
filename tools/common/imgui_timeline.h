@@ -24,6 +24,7 @@
 #include <imgui.h>
 
 #include <span>
+#include <vector>
 
 namespace whiteout::flakes::tools {
 
@@ -49,6 +50,13 @@ u32 MajorStepMs(const TimeAxis& axis, f32 minLabelPx);
 /// How many parts the minor ticks divide one major step into.
 u32 MinorDivisions(u32 majorStepMs);
 
+/// A ruler in frames at @p fps: the major step, the smallest of 1, 2, 5, 10,
+/// 20, 50, ... frames that leaves at least @p minLabelPx between labels.
+u32 MajorStepFrames(const TimeAxis& axis, u32 fps, f32 minLabelPx);
+/// And its minor step: the smallest on the same ladder that divides
+/// @p majorFrames and leaves at least @p minTickPx between ticks.
+u32 MinorStepFrames(const TimeAxis& axis, u32 fps, u32 majorFrames, f32 minTickPx);
+
 /// @p ms rounded to the nearest multiple of @p stepMs when @p snap, then to a
 /// whole millisecond, and never below zero.
 u32 SnapMs(f32 ms, f32 stepMs, bool snap);
@@ -56,11 +64,16 @@ u32 SnapMs(f32 ms, f32 stepMs, bool snap);
 /// multiple of @p stepMs, or one millisecond without snap; clamped to the axis.
 u32 StepMs(u32 ms, i32 direction, f32 stepMs, bool snap, u32 durationMs);
 
-/// A move of the selection by @p rawOffsetMs: snapped as a time is, then
-/// clamped so that every moved key stays inside `[0, durationMs]`, given the
-/// earliest and latest of them.
+/// A move of the selection by @p rawOffsetMs: snapped so that the key grabbed
+/// at @p anchorMs lands on a step, then clamped so that every moved key stays
+/// inside `[0, durationMs]`, given the earliest and latest of them.
 i32 MoveOffsetMs(f32 rawOffsetMs, f32 stepMs, bool snap, u32 earliestMs, u32 latestMs,
-                 u32 durationMs);
+                 u32 durationMs, u32 anchorMs = 0);
+
+/// How wide each column's key is drawn, in whole pixels: @p maxWidthPx, or
+/// narrower where a neighbour is close, down to a one-pixel line — so a run
+/// of close keys reads as many keys rather than one. @p columnMs ascending.
+std::vector<u32> KeyWidths(const TimeAxis& axis, std::span<const u32> columnMs, u32 maxWidthPx);
 
 /// The column nearest @p x within @p radiusPx, or -1. @p columnMs ascending.
 i32 NearestColumn(const TimeAxis& axis, std::span<const u32> columnMs, f32 x, f32 radiusPx);
@@ -114,6 +127,8 @@ struct TrackBarStyle {
     /// The ruler's height inside the bar; the keys take the rest.
     f32 rulerHeight = 16.0f;
     f32 minLabelSpacing = 60.0f;
+    /// The ruler's unit: seconds at 0, frames at this rate otherwise.
+    u32 fps = 0;
     /// Drawn centred where the keys go when there are none.
     const char* emptyText = nullptr;
     /// Drawn right-aligned in the keys band, dimmed: a line about what is not
@@ -162,6 +177,8 @@ struct TrackBarResult {
     bool copy = false;
     bool invertSnap = false;
     f32 moveMs = 0.0f;
+    /// The column the move was grabbed by, on @ref moveBegan.
+    i32 moveColumn = -1;
 };
 
 /// The ruler and the columns under it, with the playhead through both.

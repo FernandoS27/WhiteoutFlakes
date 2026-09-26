@@ -1247,7 +1247,7 @@ void CurveWindow::FrameTrack(edit::EditSession& session, const wem::TrackTarget&
 
 u32 CurveWindow::Snapped(const edit::EditSession& session, f32 ms, bool invert) const {
     const edit::TimelineState& timeline = session.Timeline();
-    return tools::timeline::SnapMs(ms, timeline.snapStep * 1000.0f, timeline.snap != invert);
+    return tools::timeline::SnapMs(ms, edit::SnapStepMs(timeline), edit::SnapOn(timeline) != invert);
 }
 
 void CurveWindow::HandleResult(edit::EditSession& session, const CurveGraphResult& result) {
@@ -1431,8 +1431,9 @@ void CurveWindow::UpdateMove(edit::EditSession& session, const CurveGraphResult&
                 earliest = std::min(earliest, event.ms);
                 latest = std::max(latest, event.ms);
             }
-            offset = tools::timeline::MoveOffsetMs(result.moveMs, timeline.snapStep * 1000.0f,
-                                                   timeline.snap != result.invertSnap, earliest, latest, duration);
+            offset = tools::timeline::MoveOffsetMs(result.moveMs, edit::SnapStepMs(timeline),
+                                                   edit::SnapOn(timeline) != result.invertSnap, earliest, latest,
+                                                   duration, earliest);
         }
         if (mode != MoveMode::Time)
             value = result.moveValue;

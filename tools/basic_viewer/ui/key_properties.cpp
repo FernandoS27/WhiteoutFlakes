@@ -178,7 +178,7 @@ void KeyProperties::BuildBody(edit::EditSession& session, const edit::KeyView& v
     if (ImGui::InputFloat(T("key.time"), &seconds, 0.0f, 0.0f, "%.3f", ImGuiInputTextFlags_EnterReturnsTrue)) {
         const u32 duration = edit::ClipMs(document.clips[clip]);
         const u32 to = std::min(
-            tools::timeline::SnapMs(seconds * 1000.0f, timeline.snapStep * 1000.0f, timeline.snap), duration);
+            tools::timeline::SnapMs(seconds * 1000.0f, edit::SnapStepMs(timeline), edit::SnapOn(timeline)), duration);
         if (to != key_.ms) {
             const edit::KeyRef moving = key_;
             if (session.Commit(edit::MoveKeys(document, model, clip, std::span<const edit::KeyRef>(&moving, 1),

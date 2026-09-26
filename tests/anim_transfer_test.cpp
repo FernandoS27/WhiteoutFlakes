@@ -4,8 +4,9 @@
 // The equivalence reads names through their sides and wrappers, then the rig
 // record, then the chains. The bake is judged by what the sampler draws: every
 // driven bone of ours turns in the world as the donor's turns (faced our way),
-// the body travels the donor's distance scaled by the heights, Replace lands a
-// clip where the same-named one stood, and the journal undoes it to the byte.
+// the body travels the donor's distance scaled by the heights, Union lands a
+// clip where the same-named one stood, Replace also removes the rest of ours,
+// and the journal undoes it to the byte.
 //
 // Device-free.
 // ============================================================================
@@ -180,6 +181,68 @@ TEST_CASE("MatchNodes pairs a biped with other names by name then by rig", "[wor
     }
 }
 
+TEST_CASE("MatchNodes finds an HD pelvis and thighs in a StarCraft-shaped rig", "[workshop]") {
+    // HD: turret and pelvis two roots on one point, the foot a bare
+    // `bone_leg_left`. The donor: one root `Main` over `Bone Root`, whose
+    // thigh `Bone Leg L` has the foot's words.
+    const Vector3f at{0, 0, 50};
+    const std::vector<Joint> hd = {
+        {"bone_turret", mdx::Node::NO_PARENT, at},   {"spine_01_bind_jnt", 0, {0, 0, 60}},
+        {"bone_chest", 1, {0, 0, 80}},               {"L_upr_arm_bind_jnt", 2, {0, 20, 85}},
+        {"L_lwr_arm_bind_jnt", 3, {0, 35, 85}},      {"bone_hand_left", 4, {0, 50, 85}},
+        {"R_upr_arm_bind_jnt", 2, {0, -20, 85}},     {"R_lwr_arm_bind_jnt", 6, {0, -35, 85}},
+        {"bone_hand_right", 7, {0, -50, 85}},        {"pelvis_bind_jnt", mdx::Node::NO_PARENT, at},
+        {"L_leg_01_bind_jnt", 9, {0, 10, 45}},       {"L_leg_02_bind_jnt", 10, {0, 10, 25}},
+        {"bone_leg_left", 11, {0, 10, 5}},           {"R_leg_01_bind_jnt", 9, {0, -10, 45}},
+        {"R_leg_02_bind_jnt", 13, {0, -10, 25}},     {"bone_leg_right", 14, {0, -10, 5}},
+    };
+    const std::vector<Joint> sc2 = {
+        {"Main", mdx::Node::NO_PARENT, at}, {"Bone Root", 0, at},
+        {"Bone Stomach", 1, {0, 0, 60}},    {"Bone Chest", 2, {0, 0, 80}},
+        {"Bone ARM L", 3, {0, 20, 85}},     {"Bone 4ARM L", 4, {0, 35, 85}},
+        {"Bone Hand L", 5, {0, 50, 85}},    {"Bone ARM R", 3, {0, -20, 85}},
+        {"Bone 4Arm R", 7, {0, -35, 85}},   {"Bone Hand R", 8, {0, -50, 85}},
+        {"Bone Leg L", 1, {0, 10, 45}},     {"Bone Shin L", 10, {0, 10, 25}},
+        {"Bone Foot L", 11, {0, 10, 5}},    {"Bone Leg R", 1, {0, -10, 45}},
+        {"Bone Shin R", 13, {0, -10, 25}},  {"Bone Foot R", 14, {0, -10, 5}},
+    };
+    const wem::Document ours = Document(Model(hd, false, {}));
+    const wem::Document donor = Document(Model(sc2, true, Vector3f{0, 0, 1}));
+    const edit::NodeEquivalence map = edit::MatchNodes(ours.models[0], donor.models[0]);
+    const wem::NodeTree& tree = ours.models[0].nodes;
+    const wem::NodeTree& theirs = donor.models[0].nodes;
+    const auto drivenBy = [&](const std::string& name) {
+        for (u32 n = 0; n < tree.size(); ++n)
+            if (tree.nodes[n].name == name)
+                return map.source[n] < theirs.size() ? theirs.nodes[map.source[n]].name : std::string("-");
+        return std::string("?");
+    };
+    CHECK(drivenBy("bone_turret") == "Main");
+    CHECK(drivenBy("pelvis_bind_jnt") == "Bone Root");
+    CHECK(drivenBy("spine_01_bind_jnt") == "Bone Stomach");
+    CHECK(drivenBy("bone_chest") == "Bone Chest");
+    CHECK(drivenBy("L_leg_01_bind_jnt") == "Bone Leg L");
+    CHECK(drivenBy("L_leg_02_bind_jnt") == "Bone Shin L");
+    CHECK(drivenBy("bone_leg_left") == "Bone Foot L");
+    CHECK(drivenBy("R_leg_01_bind_jnt") == "Bone Leg R");
+    CHECK(drivenBy("bone_leg_right") == "Bone Foot R");
+    CHECK(drivenBy("L_upr_arm_bind_jnt") == "Bone ARM L");
+    CHECK(drivenBy("bone_hand_right") == "Bone Hand R");
+
+    // Both HD roots carry the travel, or the waist tears.
+    wem::Document moved = ours;
+    edit::AnimTransferOptions options;
+    options.clips = {ClipNamed(donor, "Walk")};
+    const edit::AnimTransferReport report = edit::TransferAnimations(moved, 0, donor, 0, map, options);
+    REQUIRE(report.ok());
+    const edit::NodePose pose = edit::PoseNodes(moved, 0, edit::PoseTime{report.landed.front(), 1000, 0});
+    const auto origin = [&](u32 n) {
+        return Vector3f{pose.frame[n].data[3][0], pose.frame[n].data[3][1], pose.frame[n].data[3][2]};
+    };
+    CHECK((origin(0) - at).length() > 10.0f);
+    CHECK((origin(0) - origin(9)).length() < 0.05f);
+}
+
 TEST_CASE("A transfer turns every driven bone as the donor turns and scales the travel", "[workshop]") {
     // Ours is twice the donor's size and faces +X; the donor faces +Y, so every
     // turn arrives turned a quarter about +Z.
@@ -338,7 +401,7 @@ TEST_CASE("Match Bind points our bones where the donor's point at rest", "[works
     CHECK(upper.z == Approx(0.0f).margin(1e-3));
 }
 
-TEST_CASE("Replace lands in place, Add appends, and the journal undoes both to the byte", "[workshop]") {
+TEST_CASE("Union lands in place, Add appends, and the journal undoes both to the byte", "[workshop]") {
     edit::EditSession session(Document(Model(Figure(kOurs, true, 1.0f), true, Vector3f{0, 0, 1})),
                               wem::ProfileId::Wc3Classic);
     const wem::Document donor = Document(Model(Figure(kBiped, true, 1.0f), true, Vector3f{1, 0, 0}));
@@ -349,7 +412,7 @@ TEST_CASE("Replace lands in place, Add appends, and the journal undoes both to t
 
     edit::AnimTransferOptions options;
     options.clips = {ClipNamed(donor, "Walk")};
-    options.mode = edit::TransferMode::Replace;
+    options.mode = edit::TransferMode::Union;
     edit::AnimTransferReport report;
     edit::AnimTransferEdit edit =
         edit::TransferAnimationsEdit(session.Document(), 0, donor, 0, map, options, &report);
@@ -376,6 +439,41 @@ TEST_CASE("Replace lands in place, Add appends, and the journal undoes both to t
     REQUIRE(session.Redo());
     REQUIRE(session.Redo());
     CHECK(session.Document().clips.size() == clips + 2);
+}
+
+TEST_CASE("Replace keeps only what was brought, and the journal gives the rest back", "[workshop]") {
+    edit::EditSession session(Document(Model(Figure(kOurs, true, 1.0f), true, Vector3f{0, 0, 1})),
+                              wem::ProfileId::Wc3Classic);
+    const wem::Document donor = Document(Model(Figure(kBiped, true, 1.0f), true, Vector3f{1, 0, 0}));
+    const edit::NodeEquivalence map = edit::MatchNodes(session.Document().models[0], donor.models[0]);
+    const wem::Document before = session.Document();
+    // A test pose on our Stand, which the Replace removes.
+    session.Document().models[0].testPoses.push_back(wem::TestPose{});
+    session.Document().models[0].testPoses.back().clip = ClipNamed(before, "Stand");
+    const u32 walk = ClipNamed(before, "Walk");
+
+    edit::AnimTransferOptions options;
+    options.clips = {ClipNamed(donor, "Walk")};
+    options.mode = edit::TransferMode::Replace;
+    edit::AnimTransferReport report;
+    edit::AnimTransferEdit edit =
+        edit::TransferAnimationsEdit(session.Document(), 0, donor, 0, map, options, &report);
+    REQUIRE(report.ok());
+    CHECK(report.replaced == 1);
+    CHECK(report.removed == 1);
+    const wem::Document& after = session.Document();
+    REQUIRE(after.clips.size() == 1);
+    CHECK(after.clips[report.landed.front()].name == "Walk");
+    CHECK(ClipNamed(after, "Stand") == wem::kInvalidIndex);
+    CHECK(after.models[0].testPoses.front().clip == wem::kInvalidIndex);
+    REQUIRE(session.Commit(edit::EditStep{std::move(edit)}));
+
+    REQUIRE(session.Undo());
+    CHECK(session.Document().clips.size() == before.clips.size());
+    CHECK(ClipNamed(session.Document(), "Walk") == walk);
+    CHECK(session.Document().models[0].testPoses.front().clip == ClipNamed(before, "Stand"));
+    REQUIRE(session.Redo());
+    CHECK(session.Document().clips.size() == 1);
 }
 
 TEST_CASE("A transfer with nothing matched is refused and writes nothing", "[workshop]") {

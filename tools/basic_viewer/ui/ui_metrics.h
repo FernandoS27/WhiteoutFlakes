@@ -98,9 +98,11 @@ inline constexpr f32 kTimelineSliderRows = 1.0f;
 inline constexpr f32 kTimelineRulerRows = 0.8f;
 inline constexpr f32 kTimelineKeysRows = 1.1f;
 inline constexpr f32 kTimelineControlsRows = 1.45f;
-/// The timeline's animation combo, its time field and its snap step.
+/// The timeline's animation combo, its time field, its time scale and its snap
+/// step.
 inline constexpr f32 kTimelineClipComboWidth = 180.0f;
 inline constexpr f32 kTimelineTimeFieldWidth = 80.0f;
+inline constexpr f32 kTimelineScaleComboWidth = 80.0f;
 inline constexpr f32 kTimelineSnapComboWidth = 80.0f;
 /// Space between labels the ruler leaves at least (§6.2).
 inline constexpr f32 kTimelineLabelSpacing = 60.0f;

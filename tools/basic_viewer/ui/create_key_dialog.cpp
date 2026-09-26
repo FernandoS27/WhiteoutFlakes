@@ -15,6 +15,7 @@
 #include <imgui.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <string>
 #include <vector>
@@ -95,17 +96,29 @@ void CreateKeyDialog::Build() {
                 source_ = clip;
         ImGui::EndCombo();
     }
-    const i32 sourceEnd = static_cast<i32>(edit::ClipMs(document.clips[source_]));
-    ImGui::SetNextItemWidth(ui::kSettingsFieldWidth);
-    ImGui::InputInt(i18n::tr("createkey.source_time"), &sourceMs_, 1, 33);
-    sourceMs_ = std::clamp(sourceMs_, 0, sourceEnd);
+    // A time in the timeline's scale: milliseconds, or whole frames of it,
+    // held as the millisecond each frame lands on.
+    const u32 fps = edit::FramesPerSecond(timeline.scale);
+    const auto timeField = [&](const char* msKey, const char* framesKey, i32& ms, i32 endMs) {
+        ImGui::SetNextItemWidth(ui::kSettingsFieldWidth);
+        if (fps == 0) {
+            ImGui::InputInt(i18n::tr(msKey), &ms, 1, 33);
+            ms = std::clamp(ms, 0, endMs);
+            return;
+        }
+        const i32 lastFrame = static_cast<i32>(static_cast<i64>(endMs) * fps / 1000);
+        i32 frame = std::clamp(static_cast<i32>(std::llround(static_cast<f64>(ms) * fps / 1000.0)), 0, lastFrame);
+        ImGui::InputInt(i18n::tr(framesKey), &frame, 1, 10);
+        frame = std::clamp(frame, 0, lastFrame);
+        ms = static_cast<i32>(std::llround(static_cast<f64>(frame) * 1000.0 / fps));
+    };
+    timeField("createkey.source_time", "createkey.source_time.frames", sourceMs_,
+              static_cast<i32>(edit::ClipMs(document.clips[source_])));
 
     const bool destinationOk = edit::IsModelClip(document, model, timeline.clip);
     const i32 destinationEnd =
         destinationOk ? static_cast<i32>(edit::ClipMs(document.clips[timeline.clip])) : 0;
-    ImGui::SetNextItemWidth(ui::kSettingsFieldWidth);
-    ImGui::InputInt(i18n::tr("createkey.destination"), &destinationMs_, 1, 33);
-    destinationMs_ = std::clamp(destinationMs_, 0, destinationEnd);
+    timeField("createkey.destination", "createkey.destination.frames", destinationMs_, destinationEnd);
     ImGui::SameLine();
     if (ImGui::SmallButton(i18n::tr("createkey.playhead")))
         destinationMs_ = static_cast<i32>(timeline.ms);

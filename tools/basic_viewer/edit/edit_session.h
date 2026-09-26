@@ -380,6 +380,24 @@ struct MixPlay {
     bool loop = true;
 };
 
+/// The timeline's unit: milliseconds, or frames at one of the rates games play.
+/// A frame scale always snaps to its frame.
+enum class TimeScale : u8 { Milliseconds, Fps30, Fps50, Fps60 };
+
+/// Frames per second of @p scale, or 0 for milliseconds.
+constexpr u32 FramesPerSecond(TimeScale scale) {
+    switch (scale) {
+    case TimeScale::Fps30:
+        return 30;
+    case TimeScale::Fps50:
+        return 50;
+    case TimeScale::Fps60:
+        return 60;
+    default:
+        return 0;
+    }
+}
+
 /// Where the Animations workspace is looking (§8.3). Per document, like the rest
 /// of the session, and not journalled: it records where the user is, not what
 /// the model is.
@@ -393,6 +411,7 @@ struct TimelineState {
     u8 filter = kTrsAll;
     bool snap = true;
     f32 snapStep = 1.0f / 30.0f; ///< Seconds: a 30 fps frame by default.
+    TimeScale scale = TimeScale::Milliseconds;
     /// Play the animation on repeat whatever its Looping flag says (§4.5).
     bool loop = true;
     /// Game preview (WEM_ANIMATION_RUNTIME_DESIGN.md §7.3): the actor built
@@ -407,6 +426,17 @@ struct TimelineState {
     /// the timeline follows it.
     i32 sequence = -1;
 };
+
+/// The step every time the timeline writes is rounded to, in milliseconds: one
+/// frame in a frame scale, the snap step otherwise.
+inline f32 SnapStepMs(const TimelineState& timeline) {
+    const u32 fps = FramesPerSecond(timeline.scale);
+    return fps ? 1000.0f / static_cast<f32>(fps) : timeline.snapStep * 1000.0f;
+}
+/// Whether the timeline snaps, before Ctrl inverts it for a drag.
+inline bool SnapOn(const TimelineState& timeline) {
+    return timeline.snap || FramesPerSecond(timeline.scale) != 0;
+}
 
 /// Inverse-pair commands, not snapshots. Snapshotting the whole document per
 /// drag would be simpler, and would stop being viable at the first format

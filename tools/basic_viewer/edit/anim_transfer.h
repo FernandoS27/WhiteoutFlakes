@@ -15,8 +15,9 @@
 // Only the body translates; its motion is scaled by the two rigs' heights.
 //
 // The undo step keeps the model's clip list and channel table whole, before
-// and after: a transfer appends or replaces many clips and adds channels, which
-// no single clip step can hold.
+// and after: a transfer appends, replaces or removes many clips and adds
+// channels, which no single clip step can hold. A removal moves the clip
+// indices the anim sets and test poses name, so those are kept too.
 // ============================================================================
 
 #include "whiteout/flakes/types.h"
@@ -68,7 +69,8 @@ std::string NameKey(const std::string& name);
 
 enum class TransferMode : u8 {
     Add,     ///< Every clip is appended beside ours.
-    Replace, ///< A clip of ours with the same name is replaced in place; the rest are appended.
+    Union,   ///< A clip of ours with the same name is replaced in place; the rest are appended.
+    Replace, ///< As Union, and every animation of ours none was brought for is removed.
 };
 
 struct AnimTransferOptions {
@@ -98,6 +100,8 @@ struct AnimTransferReport {
     std::vector<u32> landed;
     u32 added = 0;
     u32 replaced = 0;
+    /// Our animations a Replace removed.
+    u32 removed = 0;
     u32 keys = 0;
     /// The turn about +Z that faces the donor the way we face, in degrees.
     f32 facingDegrees = 0.0f;
@@ -122,12 +126,17 @@ AnimTransferReport TransferAnimations(wem::Document& target, u32 model, const we
                                       u32 sourceModel, const NodeEquivalence& map,
                                       const AnimTransferOptions& options);
 
-/// The journal's entry: the model's clips and channel table either side.
+/// The journal's entry: the model's clips and channel table either side, and
+/// what names a clip by index (every model's test poses, per model).
 struct AnimTransferEdit {
     std::vector<wem::Clip> clipsBefore;
     std::vector<wem::Clip> clipsAfter;
     wem::AnimChannelTable channelsBefore;
     wem::AnimChannelTable channelsAfter;
+    std::vector<wem::AnimSet> setsBefore;
+    std::vector<wem::AnimSet> setsAfter;
+    std::vector<std::vector<wem::TestPose>> posesBefore;
+    std::vector<std::vector<wem::TestPose>> posesAfter;
 
     bool empty() const {
         return clipsBefore.empty() && clipsAfter.empty();
@@ -146,12 +155,18 @@ inline void Undo(wem::Document& document, const AnimTransferEdit& edit, u32 mode
         return;
     document.clips = edit.clipsBefore;
     document.models[model].animChannels = edit.channelsBefore;
+    document.animSets = edit.setsBefore;
+    for (usize m = 0; m < edit.posesBefore.size() && m < document.models.size(); ++m)
+        document.models[m].testPoses = edit.posesBefore[m];
 }
 inline void Redo(wem::Document& document, const AnimTransferEdit& edit, u32 model) {
     if (model >= document.models.size())
         return;
     document.clips = edit.clipsAfter;
     document.models[model].animChannels = edit.channelsAfter;
+    document.animSets = edit.setsAfter;
+    for (usize m = 0; m < edit.posesAfter.size() && m < document.models.size(); ++m)
+        document.models[m].testPoses = edit.posesAfter[m];
 }
 
 } // namespace whiteout::flakes::edit

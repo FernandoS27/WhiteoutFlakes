@@ -40,6 +40,39 @@ constexpr std::array<SnapChoice, 5> kSnapChoices = {{
     {0.1f, "0.1 s"},
 }};
 
+constexpr edit::TimeScale kScales[] = {edit::TimeScale::Milliseconds, edit::TimeScale::Fps30,
+                                       edit::TimeScale::Fps50, edit::TimeScale::Fps60};
+
+/// @p scale as the list names it, or @p brief as the closed combo does.
+std::string ScaleName(edit::TimeScale scale, bool brief = false) {
+    const u32 fps = edit::FramesPerSecond(scale);
+    if (fps == 0)
+        return i18n::tr(brief ? "timeline.scale.ms.short" : "timeline.scale.ms");
+    char text[32];
+    std::snprintf(text, sizeof(text), i18n::tr("timeline.scale.fps"), fps);
+    return text;
+}
+
+/// @p ms as a frame at @p fps: whole when it is the millisecond that frame
+/// lands on, as 33 is 1/30 s.
+f64 FrameOf(u32 ms, u32 fps) {
+    const f64 exact = static_cast<f64>(ms) * fps / 1000.0;
+    const f64 whole = std::round(exact);
+    return std::llround(whole * 1000.0 / fps) == static_cast<i64>(ms) ? whole : exact;
+}
+
+/// @p ms as the timeline shows it: seconds, or a frame in a frame scale.
+std::string TimeText(u32 ms, u32 fps) {
+    char text[32];
+    if (fps == 0) {
+        std::snprintf(text, sizeof(text), "%.3f", static_cast<double>(ms) / 1000.0);
+    } else {
+        const f64 frame = FrameOf(ms, fps);
+        std::snprintf(text, sizeof(text), frame == std::round(frame) ? "%.0f" : "%.2f", frame);
+    }
+    return text;
+}
+
 ImU32 Colour(const ui::Rgba& c, f32 alpha = 1.0f) {
     return ImGui::ColorConvertFloat4ToU32(ImVec4(c.r, c.g, c.b, c.a * alpha));
 }
@@ -171,9 +204,14 @@ void AnimationTimeline::BuildBody(edit::EditSession& session, f32 width) {
     EditService& editor = ctx_.app.Edit();
 
     // ---- The time slider ----
+    const u32 fps = edit::FramesPerSecond(timeline.scale);
     char label[64];
-    std::snprintf(label, sizeof(label), i18n::tr("timeline.slider"),
-                  static_cast<double>(timeline.ms) / 1000.0, static_cast<double>(duration) / 1000.0);
+    if (fps != 0)
+        std::snprintf(label, sizeof(label), "%s / %s", TimeText(timeline.ms, fps).c_str(),
+                      TimeText(duration, fps).c_str());
+    else
+        std::snprintf(label, sizeof(label), i18n::tr("timeline.slider"),
+                      static_cast<double>(timeline.ms) / 1000.0, static_cast<double>(duration) / 1000.0);
     const tools::TimeSliderResult slider =
         tools::TimeSlider("##timeslider", timeline.ms, duration, label, ImVec2(width, rows.slider));
     if (slider.step != 0)
@@ -224,6 +262,7 @@ void AnimationTimeline::BuildBody(edit::EditSession& session, f32 width) {
     style.kinds[2] = Colour(ui::kKeyScale);
     style.rulerHeight = rows.ruler;
     style.minLabelSpacing = ui::kTimelineLabelSpacing;
+    style.fps = fps;
     style.emptyText = nodes.empty() ? i18n::tr("timeline.no_selection") : nullptr;
     style.note = note.empty() ? nullptr : note.c_str();
     style.editable = !editor.TimelinePlaying();
@@ -242,7 +281,10 @@ void AnimationTimeline::BuildBody(edit::EditSession& session, f32 width) {
         // keys there (§6.3).
         const edit::TrackColumn& column = columns_[static_cast<usize>(bar.hoveredColumn)];
         ImGui::BeginTooltip();
-        ImGui::Text("%.3f s", static_cast<double>(column.ms) / 1000.0);
+        if (fps != 0)
+            ImGui::Text(i18n::tr("timeline.frame_at"), TimeText(column.ms, fps).c_str());
+        else
+            ImGui::Text("%.3f s", static_cast<double>(column.ms) / 1000.0);
         for (const edit::ColumnHolder& holder : column.holders) {
             std::string kinds;
             for (const auto& [bit, key] : {std::pair{edit::kTrsTranslation, "timeline.filter.t"},
@@ -325,14 +367,15 @@ void AnimationTimeline::BuildControls(edit::EditSession& session) {
     ImGui::SameLine(0.0f, inset * 2.0f);
     BuildTransport(session, duration);
 
-    // The time field: type a time, press Enter (§6.1).
+    // The time field: type a time, or a frame, press Enter (§6.1).
     ImGui::SameLine(0.0f, inset * 2.0f);
-    f32 seconds = static_cast<f32>(timeline.ms) / 1000.0f;
+    const u32 fps = edit::FramesPerSecond(timeline.scale);
+    f32 typed = fps != 0 ? static_cast<f32>(FrameOf(timeline.ms, fps)) : static_cast<f32>(timeline.ms) / 1000.0f;
     ImGui::SetNextItemWidth(ui::kTimelineTimeFieldWidth);
-    if (ImGui::InputFloat("##timelinetime", &seconds, 0.0f, 0.0f, "%.3f",
+    if (ImGui::InputFloat("##timelinetime", &typed, 0.0f, 0.0f, fps != 0 ? "%g" : "%.3f",
                           ImGuiInputTextFlags_EnterReturnsTrue))
-        editor.SeekTimeline(tools::timeline::SnapMs(seconds * 1000.0f, timeline.snapStep * 1000.0f,
-                                                    timeline.snap));
+        editor.SeekTimeline(tools::timeline::SnapMs(typed * 1000.0f / (fps != 0 ? static_cast<f32>(fps) : 1.0f),
+                                                    edit::SnapStepMs(timeline), edit::SnapOn(timeline)));
     if (ImGui::IsItemHovered())
         ImGui::SetTooltip("%s", i18n::tr("timeline.time"));
 
@@ -360,24 +403,44 @@ void AnimationTimeline::BuildControls(edit::EditSession& session) {
                    timeline.filter & edit::kTrsScale))
         timeline.filter ^= edit::kTrsScale;
 
+    // The time scale: milliseconds, or frames that every time snaps to.
     ImGui::SameLine(0.0f, inset * 2.0f);
-    ImGui::Checkbox(i18n::tr("timeline.snap"), &timeline.snap);
-    if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("%s", i18n::tr("timeline.snap.tip"));
-    ImGui::SameLine();
-    const char* step = kSnapChoices[1].label;
-    for (const SnapChoice& choice : kSnapChoices)
-        if (std::abs(choice.seconds - timeline.snapStep) < 1e-6f)
-            step = choice.label;
-    ImGui::SetNextItemWidth(ui::kTimelineSnapComboWidth);
-    ImGui::BeginDisabled(!timeline.snap);
-    if (ImGui::BeginCombo("##timelinesnap", step)) {
-        for (const SnapChoice& choice : kSnapChoices)
-            if (ImGui::Selectable(choice.label, std::abs(choice.seconds - timeline.snapStep) < 1e-6f))
-                timeline.snapStep = choice.seconds;
+    ImGui::SetNextItemWidth(ui::kTimelineScaleComboWidth);
+    if (ImGui::BeginCombo("##timelinescale", ScaleName(timeline.scale, true).c_str())) {
+        for (const edit::TimeScale scale : kScales)
+            if (ImGui::Selectable(ScaleName(scale).c_str(), scale == timeline.scale) && scale != timeline.scale) {
+                timeline.scale = scale;
+                // The playhead onto the new scale's nearest frame.
+                if (edit::FramesPerSecond(scale) != 0)
+                    editor.SeekTimeline(std::min(
+                        tools::timeline::SnapMs(static_cast<f32>(timeline.ms), edit::SnapStepMs(timeline), true),
+                        duration));
+            }
         ImGui::EndCombo();
     }
-    ImGui::EndDisabled();
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("%s", i18n::tr("timeline.scale.tip"));
+
+    if (fps == 0) {
+        ImGui::SameLine(0.0f, inset * 2.0f);
+        ImGui::Checkbox(i18n::tr("timeline.snap"), &timeline.snap);
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("%s", i18n::tr("timeline.snap.tip"));
+        ImGui::SameLine();
+        const char* step = kSnapChoices[1].label;
+        for (const SnapChoice& choice : kSnapChoices)
+            if (std::abs(choice.seconds - timeline.snapStep) < 1e-6f)
+                step = choice.label;
+        ImGui::SetNextItemWidth(ui::kTimelineSnapComboWidth);
+        ImGui::BeginDisabled(!timeline.snap);
+        if (ImGui::BeginCombo("##timelinesnap", step)) {
+            for (const SnapChoice& choice : kSnapChoices)
+                if (ImGui::Selectable(choice.label, std::abs(choice.seconds - timeline.snapStep) < 1e-6f))
+                    timeline.snapStep = choice.seconds;
+            ImGui::EndCombo();
+        }
+        ImGui::EndDisabled();
+    }
 
     ImGui::SameLine(0.0f, inset * 2.0f);
     ImGui::Checkbox(i18n::tr("timeline.loop"), &timeline.loop);
@@ -466,8 +529,8 @@ void AnimationTimeline::SeekAdjacentKey(i32 direction) {
 u32 AnimationTimeline::Snapped(const edit::EditSession& session, f32 ms) const {
     const edit::TimelineState& timeline = session.Timeline();
     // Ctrl inverts snapping for one drag, as it does for the gizmo (§6.2).
-    const bool snap = timeline.snap != ImGui::GetIO().KeyCtrl;
-    return tools::timeline::SnapMs(ms, timeline.snapStep * 1000.0f, snap);
+    const bool snap = edit::SnapOn(timeline) != ImGui::GetIO().KeyCtrl;
+    return tools::timeline::SnapMs(ms, edit::SnapStepMs(timeline), snap);
 }
 
 bool AnimationTimeline::CanSetKey() const {
@@ -606,14 +669,17 @@ void AnimationTimeline::HandleTrackBar(edit::EditSession& session, const tools::
     }
 
     if (bar.moveBegan)
-        BeginKeyMove(session, bar.copy);
+        BeginKeyMove(session, bar.copy,
+                     bar.moveColumn >= 0 && static_cast<usize>(bar.moveColumn) < columns_.size()
+                         ? columnMs(bar.moveColumn)
+                         : 0);
     if (bar.moving && keyMoving_)
         UpdateKeyMove(session, bar, durationMs);
     if (bar.moveEnded)
         EndKeyMove(session, true);
 }
 
-void AnimationTimeline::BeginKeyMove(edit::EditSession& session, bool copy) {
+void AnimationTimeline::BeginKeyMove(edit::EditSession& session, bool copy, u32 anchorMs) {
     edit::TimelineState& timeline = session.Timeline();
     if (timeline.keys.empty())
         return;
@@ -625,6 +691,7 @@ void AnimationTimeline::BeginKeyMove(edit::EditSession& session, bool copy) {
     keyMove_ = edit::BeginKeyDrag(session.Document(), session.ModelIndex(), timeline.clip);
     keyMoveKeys_ = timeline.keys;
     keyMoveOffset_ = 0;
+    keyMoveAnchor_ = anchorMs;
     keyMoveCopy_ = copy;
     overwritten_.clear();
     keyMoving_ = true;
@@ -640,11 +707,12 @@ void AnimationTimeline::UpdateKeyMove(edit::EditSession& session, const tools::T
         earliest = std::min(earliest, key.ms);
         latest = std::max(latest, key.ms);
     }
-    // Snapped, rounded to the millisecond and clamped so that no key leaves
-    // the animation; Ctrl held now inverts the snap (§6.2, §6.5).
-    const bool snap = timeline.snap != bar.invertSnap;
-    const i32 offset =
-        tools::timeline::MoveOffsetMs(bar.moveMs, timeline.snapStep * 1000.0f, snap, earliest, latest, durationMs);
+    // Snapped so the grabbed key lands on a step, rounded to the millisecond
+    // and clamped so that no key leaves the animation; Ctrl held now inverts
+    // the snap (§6.2, §6.5).
+    const bool snap = edit::SnapOn(timeline) != bar.invertSnap;
+    const i32 offset = tools::timeline::MoveOffsetMs(bar.moveMs, edit::SnapStepMs(timeline), snap, earliest,
+                                                     latest, durationMs, keyMoveAnchor_);
     if (offset == keyMoveOffset_)
         return;
     keyMoveOffset_ = offset;
@@ -821,9 +889,8 @@ void AnimationTimeline::Step(i32 direction) {
     if (!edit::IsModelClip(session->Document(), session->ModelIndex(), timeline.clip))
         return;
     const u32 duration = edit::ClipMs(session->Document().clips[timeline.clip]);
-    ctx_.app.Edit().SeekTimeline(tools::timeline::StepMs(timeline.ms, direction,
-                                                         timeline.snapStep * 1000.0f,
-                                                         timeline.snap, duration));
+    ctx_.app.Edit().SeekTimeline(tools::timeline::StepMs(timeline.ms, direction, edit::SnapStepMs(timeline),
+                                                         edit::SnapOn(timeline), duration));
 }
 
 } // namespace whiteout::flakes

@@ -59,7 +59,8 @@
 // marker and --ui-shot-pointer over it), edit-anim-wheel-pose (the wheel's Pose submenu, in the
 // slot Copy takes in Nodes), edit-anim-trail (Attack or Walk, its busiest node and
 // that node's parent selected: two motion trails), edit-anim-start, edit-anim-keys (columns selected, the
-// context menu open), edit-anim-keyprops (Key Properties on a TCB key),
+// context menu open), edit-anim-frames (every node selected, at 30 fps),
+// edit-anim-keyprops (Key Properties on a TCB key),
 // edit-anim-dialog, edit-anim-empty (a model with no animations), edit-anim-panel
 // (the right panel on the first light, or on the busiest bone of a model with
 // none), edit-curves-track (a track window on a rotation, beside Key

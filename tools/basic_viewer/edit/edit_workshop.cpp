@@ -225,7 +225,7 @@ bool EditService::RunWorkshopTransfer() {
     session.Commit(edit::EditStep{std::move(step)});
     char line[256];
     std::snprintf(line, sizeof(line), i18n::tr("workshop.transferred"), report.added, report.replaced,
-                  report.keys);
+                  report.removed, report.keys);
     ws.status = line;
     if (std::abs(report.facingDegrees) > 0.5f || std::abs(report.heightRatio - 1.0f) > 0.005f) {
         const f32 facing = std::abs(report.facingDegrees) < 0.5f ? 0.0f : report.facingDegrees;
