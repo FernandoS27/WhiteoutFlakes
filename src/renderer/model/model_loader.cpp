@@ -2568,6 +2568,24 @@ void ModelLoader::UploadStagedGeosets(Actor& mi) {
                         .usage = gfx::BufferUsage::Vertex,
                     },
                     sg.uv1.data());
+
+                // The slot-0 twin a layer with coordId 1 draws from (see
+                // PickSlot0Vb). The template path builds it only for materials
+                // that ask for set 1; staged geosets can meet their materials
+                // later (a live host re-sends them on every edit), so build it
+                // whenever a second unwrap exists. Without it such a layer
+                // silently samples set 0.
+                if (!baked) {
+                    std::vector<Vertex> verticesUv1 = sg.vertices;
+                    for (i32 i = 0; i < gg.vertexCount; i++)
+                        verticesUv1[i].uv = sg.uv1[i];
+                    gg.unskinnedVb1 = rs_.Pipeline().Gfx()->CreateBuffer(
+                        {
+                            .size = (u32)(sizeof(Vertex) * verticesUv1.size()),
+                            .usage = gfx::BufferUsage::Vertex,
+                        },
+                        verticesUv1.data());
+                }
             }
 
             if (skinInfo && (i32)skinInfo->vertices.size() == gg.vertexCount) {
