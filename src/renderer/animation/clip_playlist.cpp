@@ -244,17 +244,30 @@ void ClipPlaylist::RetireCovered(std::span<const SequenceInfo> seqs) {
     // full-weight it is. Judging that from `desc.mask` alone (the host's word
     // for the same idea) retired the primary play the moment any such layer
     // settled, which reads as the model snapping to the layer's pose.
+    //
+    // And the cull is per sub-track in StarCraft II: each STC is a player of
+    // its own in one priority-sorted list, so the covering container buries
+    // only what sits at or below its priority (an older play loses the tie).
+    // A play keeps living while any of its sub-tracks outranks it — Walk's
+    // legs over Attack's body.
     const i32 n = (i32)seqs.size();
+    const auto seqOf = [&](const PlayState& p) -> const SequenceInfo* {
+        return n > 0 ? &seqs[((p.desc.sequence % n) + n) % n] : nullptr;
+    };
     for (std::size_t i = 0; i < plays_.size(); ++i) {
         const PlayState& p = plays_[i];
-        const i32 idx = n > 0 ? ((p.desc.sequence % n) + n) % n : -1;
+        const SequenceInfo* seq = seqOf(p);
         const bool covers = !p.global && p.phase == Phase::Steady && p.envelope >= 1.0f &&
                             p.desc.weight >= 1.0f && p.desc.mask == ClipMask::FillDefault &&
-                            p.desc.rootNode < 0 && (idx < 0 || !seqs[idx].concurrent);
+                            p.desc.rootNode < 0 && (!seq || !seq->concurrent);
         if (!covers)
             continue;
+        const i32 cover = seq ? seq->coverPriority : 0;
         plays_.erase(std::remove_if(plays_.begin() + (std::ptrdiff_t)i + 1, plays_.end(),
-                                    [](const PlayState& q) { return !q.desc.persistent; }),
+                                    [&](const PlayState& q) {
+                                        const SequenceInfo* below = seqOf(q);
+                                        return !q.desc.persistent && (!below || below->topPriority <= cover);
+                                    }),
                      plays_.end());
         return;
     }

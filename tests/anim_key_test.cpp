@@ -554,6 +554,38 @@ TEST_CASE("a channel keys in one clock only", "[anim][a2]") {
           edit::KeyRefusal::NoAnimation);
 }
 
+TEST_CASE("a key goes to the layer that plays its channel and undoes there", "[anim][a2]") {
+    // A layered clip (an .m3 import): "plain"'s translation lives in a second
+    // container. A key must land there, not in a copy in container 0, and the
+    // journal must carry both containers.
+    edit::EditSession session = Session();
+    wem::Document& document = session.Document();
+    const u32 walk = ClipNamed(document, "Walk");
+    const u32 plain = NodeNamed(document, "plain");
+    const u32 channel = ChannelOf(document, plain, edit::kTrsTranslation);
+    wem::Clip& clip = document.clips[walk];
+    REQUIRE(clip.containers.size() == 1u);
+    std::vector<wem::SubTrack>& first = clip.containers[0].subTracks;
+    const auto held = std::find_if(first.begin(), first.end(),
+                                   [&](const wem::SubTrack& t) { return t.channel == channel; });
+    REQUIRE(held != first.end());
+    wem::SubTrackContainer upper;
+    upper.name = "Walk_Upper";
+    upper.priority = 1;
+    upper.subTracks.push_back(*held);
+    first.erase(held);
+    clip.containers.push_back(std::move(upper));
+    const usize keysBefore = clip.containers[1].subTracks[0].times.size();
+
+    Journalled(session, walk, [&](wem::Document& d) {
+        edit::WriteKey(d, 0, walk, plain, edit::kTrsTranslation, 400, Bytes(Vector3f{7, 8, 9}), Bytes(Vector3f{}));
+    });
+    const wem::Clip& keyed = document.clips[walk];
+    CHECK(keyed.containers[0].find(channel) == nullptr);
+    REQUIRE(keyed.containers[1].find(channel) != nullptr);
+    CHECK(keyed.containers[1].find(channel)->times.size() > keysBefore);
+}
+
 // ---------------------------------------------------------------------------
 // A2 — moving, copying and erasing keys (§6.5, §6.6)
 // ---------------------------------------------------------------------------

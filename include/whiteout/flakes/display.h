@@ -127,6 +127,15 @@ struct SequenceInfo {
     /// that to the players below it. Never set by Warcraft III or World of
     /// Warcraft, whose sequences always drive the whole skeleton.
     bool concurrent = false;
+    /// @brief The priority of this sequence's highest opaque sub-track, and of
+    ///        its highest sub-track of any kind.
+    ///
+    /// StarCraft II culls per sub-track: a settled opaque one buries only the
+    /// sub-tracks at or below its priority, so a Walk whose legs outrank an
+    /// Attack's body keeps its legs. Both 0 for Warcraft III and World of
+    /// Warcraft, which have one layer per sequence.
+    i32 coverPriority = 0;
+    i32 topPriority = 0;
 };
 
 } // namespace whiteout::flakes

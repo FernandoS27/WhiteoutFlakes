@@ -480,6 +480,34 @@ TEST_CASE("A concurrent sequence covers nothing", "[clip_playlist]") {
     REQUIRE(pl2.PlayCount() == 1);
 }
 
+TEST_CASE("A covering sub-track buries only what it outranks", "[clip_playlist]") {
+    // StarCraft II culls per STC: Attack's opaque body (priority 9) buries
+    // Walk's own body (5), but not Walk's legs (10), so Walk keeps playing.
+    std::vector<SequenceInfo> seqs = {Seq("Walk", 0, 1000), Seq("Attack", 0, 800)};
+    seqs[0].coverPriority = 5;
+    seqs[0].topPriority = 10;
+    seqs[1].coverPriority = 9;
+    seqs[1].topPriority = 9;
+
+    PlayDesc walk;
+    walk.sequence = 0;
+    PlayDesc attack;
+    attack.sequence = 1;
+    ClipPlaylist pl;
+    pl.Play(walk, 0);
+    pl.Play(attack, 0);
+    pl.Advance(0, seqs, false);
+    REQUIRE(pl.PlayCount() == 2);
+
+    // Legs level with the body: the older play loses the tie and goes.
+    seqs[0].topPriority = 9;
+    ClipPlaylist pl2;
+    pl2.Play(walk, 0);
+    pl2.Play(attack, 0);
+    pl2.Advance(0, seqs, false);
+    REQUIRE(pl2.PlayCount() == 1);
+}
+
 TEST_CASE("Global loops play themselves", "[clip_playlist]") {
     std::vector<SequenceInfo> seqs = {Seq("Stand", 0, 1000), Seq("GLstand", 0, 500),
                                       Seq("GLbirth", 0, 700)};

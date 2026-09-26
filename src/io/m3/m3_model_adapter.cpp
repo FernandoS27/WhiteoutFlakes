@@ -1520,8 +1520,15 @@ std::vector<SequenceInfo> M3ModelAdapter::GetSequences() const {
         info.alwaysPlays = IsGlobalLoop(static_cast<i32>(q));
         const auto defs = tables_.LayersFor(static_cast<i32>(q));
         info.concurrent = !defs.empty();
-        for (const auto& d : defs)
+        bool first = true;
+        for (const auto& d : defs) {
             info.concurrent = info.concurrent && d.transparent;
+            const i32 priority = static_cast<i32>(d.priority);
+            info.topPriority = first ? priority : std::max(info.topPriority, priority);
+            if (!d.transparent)
+                info.coverPriority = std::max(info.coverPriority, priority);
+            first = false;
+        }
         out.push_back(std::move(info));
     }
     if (out.empty()) {

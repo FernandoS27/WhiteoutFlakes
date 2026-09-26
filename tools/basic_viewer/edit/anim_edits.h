@@ -136,16 +136,22 @@ struct AnimCapture {
 };
 AnimCapture CaptureClips(const wem::Document& document, u32 model, std::vector<u32> clips);
 
-/// One clip an edit changed. Container 0's channel order before and after, and
-/// only the sub-tracks that differ: undoing rebuilds the list in the old order,
-/// taking the unchanged sub-tracks from where they are. The clip's own fields
-/// ride along whole, containers left out, when any of them changed.
-struct ClipChange {
-    u32 clip = wem::kInvalidIndex;
+/// One container an edit changed: its channel order before and after, and only
+/// the sub-tracks that differ. Undoing rebuilds the list in the old order,
+/// taking the unchanged sub-tracks from where they are.
+struct ContainerChange {
+    u32 container = 0;
     std::vector<u32> orderBefore;
     std::vector<u32> orderAfter;
     std::vector<wem::SubTrack> before;
     std::vector<wem::SubTrack> after;
+};
+
+/// One clip an edit changed: each container that differs, and the clip's own
+/// fields whole, containers left out, when any of them changed.
+struct ClipChange {
+    u32 clip = wem::kInvalidIndex;
+    std::vector<ContainerChange> containers;
     std::optional<wem::Clip> fieldsBefore;
     std::optional<wem::Clip> fieldsAfter;
 };

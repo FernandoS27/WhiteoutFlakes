@@ -405,14 +405,20 @@ u32 WriteBaked(wem::Document& document, u32 model, u32 clip, std::span<const u32
         encode(std::type_identity<f32>{});
     else
         encode(std::type_identity<Vector3f>{});
+    // Replaced where the channel plays, so a layered clip does not key it twice.
     wem::Clip& target = document.clips[clip];
     if (target.containers.empty())
         target.containers.emplace_back();
-    std::vector<wem::SubTrack>& tracks = target.containers.front().subTracks;
-    tracks.erase(std::remove_if(tracks.begin(), tracks.end(),
-                                [&](const wem::SubTrack& t) { return t.channel == channel.id; }),
-                 tracks.end());
-    tracks.push_back(std::move(track));
+    const auto holds = [&](const wem::SubTrack& t) { return t.channel == channel.id; };
+    wem::SubTrackContainer* home = &target.containers.front();
+    for (wem::SubTrackContainer& container : target.containers)
+        if (std::any_of(container.subTracks.begin(), container.subTracks.end(), holds)) {
+            home = &container;
+            break;
+        }
+    for (wem::SubTrackContainer& container : target.containers)
+        std::erase_if(container.subTracks, holds);
+    home->subTracks.push_back(std::move(track));
     HoldOtherAnimations(document, model, clip, channel.id, wasKeyed);
     return static_cast<u32>(kept.size());
 }
