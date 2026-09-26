@@ -133,6 +133,10 @@ Workspaces, each with its own ribbon, panel and viewport tools:
 - **Materials** — layers, textures and their previews.
 - **Animations** — sequences, keys and the curve editor.
 - **Profiles** — which games a document states, and what each one keeps.
+- **Workshop** — bring things over from other models. Anim Transfer plays the
+  animations of any model the viewer reads (`.wem`, `.mdx`, `.m3`, `.m2`, D3
+  `.acr`, glTF) on this skeleton, through an editable node equivalence matched
+  by name and bone role, previewed in the viewport before it is applied.
 
 Levels of detail are not kept in a document: an `.mdx` import drops them, and an
 export generates the ladder from the base level when it is asked to. The design
@@ -181,9 +185,14 @@ python tools/web_viewer/serve_nocache.py 8080   # then open http://localhost:808
 | `WDX_USE_PREBUILT_SHADERS`     | auto  | Use the committed `prebuilt/shaders/` pack. |
 | `WDX_ENABLE_TRACY`             | `ON`  | Link the Tracy profiler client. |
 | `WDX_ENABLE_IMGUI`             | `ON`  | Engine-side BLS-backed Dear ImGui adapter + GLFW/Win32 frontends. |
+| `WDX_ENABLE_MESHOPT`           | `ON`  | Generate levels of detail at `.mdx` export (fetches meshoptimizer). |
+| `WDX_ENABLE_XATLAS`            | `ON`  | Chart meshes for UV unwrapping (fetches xatlas). |
 | `WDX_BUILD_MAX_PLUGIN`         | `OFF` | Build the 3ds Max plugin (Windows; needs `-DMAX_VERSION=<year>`). |
 | `WDX_BUILD_CASC_SERVER`        | `OFF` | Build `wf_casc_server` — local dev replacement for Hive's CASC delivery. |
 | `WDX_BUILD_TESTS`              | `OFF` | Build the Catch2 unit tests under `tests/`. |
+
+The two options that fetch a third-party library record their licences in
+[THIRD-PARTY.md](THIRD-PARTY.md); nothing is vendored.
 
 Warcraft III rendering is unaffected by the other games' toggles; configure with
 `-DWDX_ENABLE_M2=OFF -DWDX_ENABLE_M3=OFF -DWDX_ENABLE_D3=OFF` for a WC3-only
