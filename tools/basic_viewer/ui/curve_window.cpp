@@ -144,13 +144,7 @@ CurveWindow::CurveWindow(UiContext& ctx, KeyProperties& keyProperties, CurveEdit
     : ctx_(ctx), keyProperties_(keyProperties), editor_(editor), session_(&session), tool_(true),
       tree_(std::make_unique<CurveTree>()), treeWidth_(ui::kCurveTreeWidth) {}
 
-CurveWindow::~CurveWindow() {
-    // Destroyed with its document (§3.3), which a gesture cannot survive: the
-    // session is gone, so there is nothing to put back, but the live mesh holds
-    // its overrides on the actor until someone lets go of them.
-    if (gesture_ != Gesture::None && dragTransform_)
-        ctx_.liveMesh.Clear(ctx_.app);
-}
+CurveWindow::~CurveWindow() = default;
 
 bool CurveWindow::Shows(const wem::TrackTarget& target) const {
     return !tool_ && edit::SameTarget(row_.target, target);
@@ -1403,8 +1397,6 @@ void CurveWindow::BeginMove(edit::EditSession& session, bool copy) {
     gesture_ = Gesture::Move;
     const std::vector<u32> nodes = TransformNodes(session, dragRefs_);
     dragTransform_ = !nodes.empty();
-    if (dragTransform_)
-        ctx_.liveMesh.Begin(ctx_.app, session, nodes);
     session.MarkWritten();
 }
 
@@ -1488,8 +1480,6 @@ void CurveWindow::UpdateMove(edit::EditSession& session, const CurveGraphResult&
     else
         dragLanded_ = dragEvents_;
     session.MarkWritten();
-    if (dragTransform_)
-        ctx_.liveMesh.Write(ctx_.app, session, edit::PoseNodes(document, model, ctx_.app.Edit().PlayheadTime()));
 }
 
 void CurveWindow::BeginHandle(edit::EditSession& session, const HandleRef& handle) {
@@ -1536,8 +1526,6 @@ void CurveWindow::BeginHandle(edit::EditSession& session, const HandleRef& handl
     gesture_ = Gesture::Handle;
     const std::vector<u32> nodes = TransformNodes(session, dragRefs_);
     dragTransform_ = !nodes.empty();
-    if (dragTransform_)
-        ctx_.liveMesh.Begin(ctx_.app, session, nodes);
     session.MarkWritten();
 }
 
@@ -1561,8 +1549,6 @@ void CurveWindow::UpdateHandle(edit::EditSession& session, const CurveGraphResul
                                     out ? other : moved, out ? moved : other);
     dragChanged_ = true;
     session.MarkWritten();
-    if (dragTransform_)
-        ctx_.liveMesh.Write(ctx_.app, session, edit::PoseNodes(document, model, ctx_.app.Edit().PlayheadTime()));
 }
 
 void CurveWindow::BeginAdd(edit::EditSession& session, const CurveGraphResult& result) {
@@ -1644,8 +1630,6 @@ void CurveWindow::BeginAdd(edit::EditSession& session, const CurveGraphResult& r
     gesture_ = Gesture::Add;
     const std::vector<u32> nodes = TransformNodes(session, dragRefs_);
     dragTransform_ = !nodes.empty();
-    if (dragTransform_)
-        ctx_.liveMesh.Begin(ctx_.app, session, nodes);
     session.MarkWritten();
 }
 
@@ -1719,16 +1703,12 @@ void CurveWindow::EndGesture(edit::EditSession& session, bool keep) {
             edit::FollowMoves(selection_, moves, true);
         if (!dragCopy_ && !dragEvents_.empty())
             eventSelection_ = dragLanded_;
-        if (dragTransform_)
-            ctx_.liveMesh.Hold(session, ctx_.app.Edit().PlayheadTime());
     } else {
         // Everything since the press put back, the added key and its hold
         // keys included.
         edit::Undo(document, edit::DiffClips(document, model, drag_.before), model);
         if (gesture == Gesture::Add)
             ClearSelection();
-        if (dragTransform_)
-            ctx_.liveMesh.Clear(ctx_.app);
     }
     session.MarkWritten();
     drag_ = {};

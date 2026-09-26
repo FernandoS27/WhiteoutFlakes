@@ -11,6 +11,7 @@
 #include "edit/mesh_pick.h"
 #include "edit/auto_ik.h"
 #include "edit/node_commands.h"
+#include "edit/pose_stage_edits.h"
 #include "edit/profile_edits.h"
 #include "edit/skin_bone_tree.h"
 #include "edit/tpose_edits.h"
@@ -53,6 +54,49 @@
 namespace whiteout::flakes {
 
 namespace wem = ::whiteout::models::wem;
+
+namespace {
+
+/// The constraint shots' constraint: a Position on the weapon's node, or the
+/// first bone with a child, pulling it onto the node farthest from it, so the
+/// mesh it carries has to go with it. The node is selected.
+bool ConstrainForShot(edit::EditSession& session) {
+    wem::Document& document = session.Document();
+    const u32 model = session.ModelIndex();
+    const wem::NodeTree* nodes = session.Nodes();
+    if (!nodes)
+        return false;
+    const wem::NodeTree& tree = *nodes;
+    u32 driven = wem::kInvalidNode;
+    for (u32 i = 0; i < tree.size() && driven == wem::kInvalidNode; ++i)
+        if (tree.nodes[i].name.find("weapon") != std::string::npos)
+            driven = i;
+    for (u32 i = 0; i < tree.size() && driven == wem::kInvalidNode; ++i)
+        if (tree.nodes[i].kind == wem::NodeKind::Bone && !tree.children(i).empty())
+            driven = i;
+    if (driven == wem::kInvalidNode)
+        return false;
+    const Vector3f at = tree.worldBind(driven).translation;
+    u32 source = wem::kInvalidNode;
+    f32 farthest = 0.0f;
+    for (u32 i = 0; i < tree.size(); ++i) {
+        bool under = false;
+        for (u32 up = i; up < tree.size() && !under; up = tree.nodes[up].parent)
+            under = up == driven;
+        const f32 d = (tree.worldBind(i).translation - at).length();
+        if (!under && d > farthest) {
+            farthest = d;
+            source = i;
+        }
+    }
+    if (source == wem::kInvalidNode)
+        return false;
+    session.Commit(edit::AddStage(document, model, wem::StageKind::Position, {driven}, {source}, "Position"));
+    session.Selection().Set(driven);
+    return true;
+}
+
+} // namespace
 
 ViewerUI::ViewerUI(ViewerApp& app)
     : ctx_{app},
@@ -1263,7 +1307,8 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
         panel == "edit-nodes-wheel-onnode" || panel == "edit-nodes-frozen" ||
         panel == "edit-nodes-gizmo-drag" || panel == "edit-nodes-tpose" ||
         panel == "edit-nodes-tpose-preview" || panel == "edit-nodes-tpose-report" ||
-        panel == "edit-nodes-tpose-fit" || panel == "edit-nodes-tpose-mode") {
+        panel == "edit-nodes-tpose-fit" || panel == "edit-nodes-tpose-mode" ||
+        panel == "edit-nodes-constraint") {
         if (!app.Edit().Enter())
             return false;
         app.Edit().SetWorkspace(Workspace::Nodes);
@@ -1283,7 +1328,7 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
                                     ? edit::SkeletonDepth::Always
                                     : edit::SkeletonDepth::Ghost;
         const bool editTab = panel == "edit-nodes-inspect" || panel == "edit-nodes-emitter" ||
-                             panel == "edit-nodes-collision";
+                             panel == "edit-nodes-collision" || panel == "edit-nodes-constraint";
         const bool posing = panel.rfind("edit-nodes-tpose", 0) == 0;
         nodeInspector_.SelectTabForShot(posing ? 2 : editTab ? 1 : 0);
         if (posing) {
@@ -1319,6 +1364,8 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
             }
             return true;
         }
+        if (panel == "edit-nodes-constraint")
+            return ConstrainForShot(*session);
         if (panel == "edit-nodes-emitter" || panel == "edit-nodes-collision") {
             // The first Warcraft III emitter system — its form is the longest in
             // the panel, and its body is the one shape a bone never draws — or
@@ -1603,7 +1650,8 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
         panel == "edit-anim-empty" || panel == "edit-anim-keys" || panel == "edit-anim-keyprops" ||
         panel == "edit-anim-panel" || panel == "edit-anim-trail" ||
         panel == "edit-anim-wheel-pose" || panel.rfind("edit-anim-auto-ik", 0) == 0 ||
-        panel == "edit-anim-createkey" || panel == "edit-anim-new" || curves) {
+        panel == "edit-anim-createkey" || panel == "edit-anim-new" || panel == "edit-anim-constraint" ||
+        panel == "edit-preview-constraint" || curves) {
         if (!app.Edit().Enter())
             return false;
         app.Edit().SetWorkspace(Workspace::Animations);
@@ -1645,6 +1693,18 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
             }
         }
         app.Edit().SetTimelineClip(stand);
+        if (panel == "edit-anim-constraint") {
+            // The same constraint as in Nodes, played: Stand, part way in.
+            app.Edit().SeekTimeline(edit::ClipMs(document.clips[stand]) * 2 / 5);
+            return ConstrainForShot(*session);
+        }
+        if (panel == "edit-preview-constraint") {
+            // Played by the actor alone, the stages baked into its tracks.
+            if (!ConstrainForShot(*session))
+                return false;
+            app.Edit().SetWorkspace(Workspace::Preview);
+            return true;
+        }
         if (panel == "edit-anim-dialog") {
             animationManager_.OpenForShot(stand);
             return true;

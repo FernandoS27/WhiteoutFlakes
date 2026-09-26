@@ -155,7 +155,7 @@ struct TPoseState {
 /// tool's pick. The document's, so
 /// switching tabs switches them with everything else.
 struct WorkshopState {
-    enum class Tool : u8 { AnimTransfer, TrackSets };
+    enum class Tool : u8 { AnimTransfer, TrackSets, PoseStages };
     Tool tool = Tool::AnimTransfer;
     /// The Track Sets tool's set being edited: an index into the model's.
     u32 trackSet = 0;
@@ -289,6 +289,9 @@ struct DocumentState {
     /// What the actor was last built with for Written as ▸ Classic (§12.6): a
     /// toggle, or leaving the workspace with it on, rebuilds when it differs.
     std::optional<::whiteout::models::wem::ProfileId> builtSkinAs;
+    /// Whether the actor was last built with its pose stages baked
+    /// (`WemMdxOptions::bakeStages`): a workspace that wants the other rebuilds.
+    bool builtStagesBaked = false;
     /// The T-Pose section's own state, reached through `EditService::TPose()`.
     TPoseState tpose;
     WorkshopState workshop;

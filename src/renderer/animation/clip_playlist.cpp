@@ -249,7 +249,8 @@ void ClipPlaylist::RetireCovered(std::span<const SequenceInfo> seqs) {
     // its own in one priority-sorted list, so the covering container buries
     // only what sits at or below its priority (an older play loses the tie).
     // A play keeps living while any of its sub-tracks outranks it — Walk's
-    // legs over Attack's body.
+    // legs over Attack's body. A replay of the covering sequence itself is
+    // buried whole, and each covering play culls what is under it.
     const i32 n = (i32)seqs.size();
     const auto seqOf = [&](const PlayState& p) -> const SequenceInfo* {
         return n > 0 ? &seqs[((p.desc.sequence % n) + n) % n] : nullptr;
@@ -266,10 +267,11 @@ void ClipPlaylist::RetireCovered(std::span<const SequenceInfo> seqs) {
         plays_.erase(std::remove_if(plays_.begin() + (std::ptrdiff_t)i + 1, plays_.end(),
                                     [&](const PlayState& q) {
                                         const SequenceInfo* below = seqOf(q);
-                                        return !q.desc.persistent && (!below || below->topPriority <= cover);
+                                        return !q.desc.persistent &&
+                                               (q.desc.sequence == p.desc.sequence || !below ||
+                                                below->topPriority <= cover);
                                     }),
                      plays_.end());
-        return;
     }
 }
 

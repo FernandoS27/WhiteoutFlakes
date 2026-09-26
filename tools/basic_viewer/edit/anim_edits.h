@@ -15,6 +15,7 @@
 #include "whiteout/flakes/types.h"
 
 #include <whiteout/models/wem/anim/clip.h>
+#include <whiteout/models/wem/anim/track_read.h>
 #include <whiteout/models/wem/document.h>
 
 #include <compare>
@@ -29,18 +30,16 @@ namespace wem = ::whiteout::models::wem;
 
 // ---- Time -------------------------------------------------------------------
 
-/// @p seconds as the whole millisecond `toMdx` writes (§1.2): rounded, and
-/// never below zero.
-u32 Milliseconds(f32 seconds);
-
-/// A clip's duration in whole milliseconds.
-u32 ClipMs(const wem::Clip& clip);
+/// @p seconds as the whole millisecond `toMdx` writes (§1.2), rounded and
+/// never below zero, and a clip's duration so (`wem/anim/track_read.h`).
+using wem::ClipMs;
+using wem::Milliseconds;
 
 // ---- Clips --------------------------------------------------------------------
 
 /// A global loop: an auto-play clip on a clock of its own, what Warcraft III
 /// calls a global sequence (§1.1).
-bool IsGlobalLoop(const wem::Clip& clip);
+using wem::IsGlobalLoop;
 
 /// The clips of @p model the way the timeline's combo and the dialog list them
 /// (§6.1, §7.2): its animations in document order, then its global loops.
@@ -76,7 +75,7 @@ u8 TrsBit(const wem::AnimChannel& channel);
 
 /// The sub-track driving @p channelId in @p clip, or null. Every container is
 /// read; a Warcraft III clip has exactly one (§1.1).
-const wem::SubTrack* FindSubTrack(const wem::Clip& clip, u32 channelId);
+using wem::FindSubTrack;
 
 /// How many transform keys @p clip holds inside `[0, duration]` — its own keys,
 /// not the bracket keys it carries of its neighbours' (§1.5).

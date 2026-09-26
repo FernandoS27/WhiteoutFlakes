@@ -10,7 +10,8 @@
 //     in the view (ui/node_create_tool.h). No selection needed, so a model
 //     with nothing selected is not a dead panel.
 //   * **Edit** — the base values of the one selected node: its name, its rest
-//     transform, its flags and its per-kind payload. Exactly one node, because
+//     transform, its flags, its per-kind payload and the constraints that
+//     drive it (ui/node_constraints.cpp). Exactly one node, because
 //     "set this field on eleven nodes of four different kinds" is a different
 //     feature with a different form, and pretending otherwise is how a panel
 //     ends up writing a Light's falloff onto a Bone.
@@ -33,6 +34,8 @@
 
 #include "edit/node_edits.h"
 #include "whiteout/flakes/types.h"
+
+#include <whiteout/models/wem/anim/pose_stage.h>
 
 #include <filesystem>
 #include <string>
@@ -94,6 +97,12 @@ private:
     void BuildFlags(edit::EditSession& session, edit::wem::NodeTree& tree, u32 node);
     /// The kind's own values. In node_payload_forms.cpp, with the forms.
     void BuildPayload(edit::EditSession& session, edit::wem::NodeTree& tree, u32 node);
+    /// The constraints driving @p node, and a new one. In node_constraints.cpp.
+    void BuildConstraints(edit::EditSession& session, edit::wem::NodeTree& tree, u32 node);
+    /// Constraint @p index's fields; true when an edit changed the list, which
+    /// ends the section's frame. @p editing is set while a field is dragged.
+    bool BuildConstraint(edit::EditSession& session, edit::wem::NodeTree& tree, u32 node, u32 index,
+                         bool& editing);
 
     /// Capture the state the gesture started from, once. Called on the frame a
     /// widget takes the mouse, not on the frame it first changes a value: a
@@ -159,6 +168,11 @@ private:
     const char* effectNotice_ = nullptr;
     /// The Visibility guide's free-text exception being typed.
     std::string guideName_;
+
+    // ---- The Constraints section (node_constraints.cpp) ----
+    /// The constraint whose weight is being dragged, as it stands mid-drag.
+    edit::wem::PoseStage constraintDraft_;
+    bool constraintEditing_ = false;
 };
 
 } // namespace whiteout::flakes

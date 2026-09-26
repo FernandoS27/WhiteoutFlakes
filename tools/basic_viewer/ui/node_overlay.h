@@ -178,14 +178,10 @@ private:
     void ApplyDrag(edit::wem::NodeTree& tree, const Matrix44f& delta);
     void EndDrag(edit::wem::NodeTree& tree, edit::EditSession& session);
     void CancelDrag();
-    /// The mesh and the markers stand in the recovered T-pose while the
-    /// section is open and Preview is on (EDIT_MODE_TPOSE_DESIGN.md §6).
-    ///
-    /// Through `Actor::hostOverrides`, like the Animations live mesh and the
-    /// Skin workspace's hand-posed bones — which is why it takes its own off
-    /// through `ForgetOverrides` rather than emptying the vector: a preview
-    /// left open would otherwise drop whatever the other two had written.
-    void WriteTPoseOverrides(edit::EditSession* session);
+    /// The T-pose preview's pose, for the markers, while the Recover T-pose
+    /// section is open and Preview is on (EDIT_MODE_TPOSE_DESIGN.md §6). The
+    /// actor shows it through the pose feed (`EditService::FeedPose`).
+    void PoseTPosePreview(edit::EditSession* session);
 
     // ---- The correction drag (EDIT_MODE_TPOSE_REDESIGN.md §4.3) ----
     /// Whether a drag corrects the T-pose rather than the rest: the section
@@ -313,10 +309,6 @@ private:
     };
     PoseKey poseKey_;
     edit::NodePose pose_;
-    /// The renderer nodes this overlay's T-pose preview has written, and the
-    /// actor it wrote them to: a rebuilt actor never had them.
-    std::vector<i32> posedTPose_;
-    const renderer::model::Actor* tposeActor_ = nullptr;
     /// The previewed pose itself, so the MARKERS stand in it too and the gizmo
     /// is where the mesh is. Unset when nothing is being previewed.
     std::optional<edit::NodePose> tposePose_;

@@ -176,7 +176,11 @@ Controller ControllerOf(const wem::Document& document, u32 model, const wem::Ani
     return common;
 }
 
-bool ControllerAllowed(Controller controller, const wem::TrackTarget& target, wem::geom::AttrType type) {
+bool ControllerAllowed(Controller controller, const wem::TrackTarget& target, wem::geom::AttrType type,
+                       wem::Game game) {
+    if (game == wem::Game::StarCraft && (controller == Controller::Hermite || controller == Controller::Tcb ||
+                                         controller == Controller::Bezier))
+        return false;
     const bool transform = target.kind == wem::TrackTarget::Kind::Node &&
                            (target.channel == wem::Channel::Translation || target.channel == wem::Channel::Rotation ||
                             target.channel == wem::Channel::Scale);
@@ -196,8 +200,8 @@ bool ControllerAllowed(Controller controller, const wem::TrackTarget& target, we
     }
 }
 
-bool ControllerAllowed(Controller controller, const wem::AnimChannel& channel) {
-    return ControllerAllowed(controller, channel.target, channel.valueType);
+bool ControllerAllowed(Controller controller, const wem::AnimChannel& channel, wem::Game game) {
+    return ControllerAllowed(controller, channel.target, channel.valueType, game);
 }
 
 wem::Interpolation InterpOf(Controller controller, wem::geom::AttrType valueType) {

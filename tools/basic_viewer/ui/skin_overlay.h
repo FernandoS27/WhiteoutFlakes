@@ -447,10 +447,6 @@ private:
     /// it is a matrix per node and an influence list per vertex, and an
     /// animation playing moves the strip every frame.
     void RefreshPose(edit::EditSession& session);
-    /// Hand the actor its hand-moved bones as `replace` overrides. Written
-    /// after the node overlay, which owns the same vector, and taking back only
-    /// this workspace's own entries (C23).
-    void WritePoseOverrides(edit::EditSession& session);
     /// Per mesh, the vertices a command selects (By Bone, a Problems count, a
     /// classic count), into the selection by UX §5.1's rule for a command.
     void ApplyFound(edit::EditSession& session, const std::vector<std::vector<u32>>& found);
@@ -588,10 +584,6 @@ private:
     /// What that was computed FOR: the strip, the hand moves and the written
     /// skin, mixed. `~0` means "not computed".
     u64 poseKey_ = ~0ull;
-    /// The renderer nodes this workspace last wrote overrides for, and the
-    /// actor they went on, so it takes back its own and no one else's.
-    std::vector<i32> posed_;
-    const renderer::model::Actor* posedActor_ = nullptr;
     /// The Pose drag: the delta the bone carried when it began, and the frame
     /// the gizmo's world delta is solved against.
     edit::NodeDelta poseBefore_;

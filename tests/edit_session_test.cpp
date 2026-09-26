@@ -161,6 +161,21 @@ TEST_CASE("a document is entered as the profile it is shown as, else a Warcraft 
     CHECK(edit::EntryProfile(document, wem::ProfileId::Generic, true) == wem::ProfileId::Generic);
 }
 
+TEST_CASE("a document made for another game is not entered as Warcraft III", "[edit]") {
+    // Entering never converts (WEM_ANIMATION_RUNTIME_DESIGN.md §3.7): with a
+    // StarCraft II main profile, the Warcraft III sets it carries are export
+    // targets, not something to open it as.
+    wem::Document document;
+    document.declare(wem::ProfileId::Sc2);
+    document.declare(wem::ProfileId::Wc3Reforged);
+    document.declare(wem::ProfileId::Generic);
+    document.defaultProfile = wem::ProfileId::Sc2;
+    CHECK(edit::EntryProfile(document, wem::ProfileId::Wc3Reforged, true) == wem::ProfileId::Count);
+    CHECK(edit::EntryProfile(document, wem::ProfileId::Sc2, true) == wem::ProfileId::Count);
+    document.defaultProfile = wem::ProfileId::Generic;
+    CHECK(edit::EntryProfile(document, wem::ProfileId::Sc2, true) == wem::ProfileId::Wc3Reforged);
+}
+
 TEST_CASE("a Warcraft III document is editable, and says why when it is not", "[edit]") {
     const wem::Document document = Wc3Document();
     // `fromMdx` declares what it drew, so the document carries at least one of

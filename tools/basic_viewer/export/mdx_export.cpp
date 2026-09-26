@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Fernando Sahmkow
 
 #include "mdx_export.h"
+#include "pose_stage_physics.h"
 
 #include "corn_effect_build.h"
 #include "effect_card_bake.h"
@@ -449,6 +450,11 @@ MdxExportReport ExportModelAsMdx(const MdxExportRequest& request) {
         };
     }
 
+    // A ragdoll stage bakes through the host's physics, run afresh for the
+    // export rather than from wherever the preview left it.
+    StagePhysics bakePhysics;
+    const wem::StageHooks bakeHooks = bakePhysics.Hooks();
+    mdxOptions.stageHooks = &bakeHooks;
     io::MdxExportResult converted = io::ConvertWemToMdx(document, mdxOptions);
     report.diagnostics.append(converted.diagnostics);
     if (!converted.ok()) {

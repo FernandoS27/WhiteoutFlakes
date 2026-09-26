@@ -15,20 +15,6 @@
 
 namespace whiteout::flakes::edit {
 
-u32 Milliseconds(f32 seconds) {
-    const f32 ms = seconds * 1000.0f;
-    return ms <= 0.0f ? 0u : static_cast<u32>(ms + 0.5f);
-}
-
-u32 ClipMs(const wem::Clip& clip) {
-    return Milliseconds(clip.duration);
-}
-
-bool IsGlobalLoop(const wem::Clip& clip) {
-    return wem::hasFlag(clip.flags, wem::ClipFlags::AutoPlay) &&
-           wem::hasFlag(clip.flags, wem::ClipFlags::WorldClocked);
-}
-
 TimelineClips ListTimelineClips(const wem::Document& document, u32 model) {
     TimelineClips out;
     for (u32 c = 0; c < document.clips.size(); ++c) {
@@ -66,13 +52,6 @@ u8 TrsBit(const wem::AnimChannel& channel) {
     default:
         return 0;
     }
-}
-
-const wem::SubTrack* FindSubTrack(const wem::Clip& clip, u32 channelId) {
-    for (const wem::SubTrackContainer& container : clip.containers)
-        if (const wem::SubTrack* track = container.find(channelId))
-            return track;
-    return nullptr;
 }
 
 namespace {
@@ -639,7 +618,12 @@ ClipAddEdit AddClip(wem::Document& document, u32 model, const NewClip& spec) {
     clip.looping = spec.globalLoop ? true : spec.looping;
     if (spec.globalLoop)
         clip.flags = wem::ClipFlags::AutoPlay | wem::ClipFlags::WorldClocked;
+    // A clip made here is read as the main profile's game reads one.
+    clip.readRule = wem::RuleOf(wem::GameOf(document.defaultProfile));
     clip.containers.emplace_back();
+    // A global loop plays over whatever animation runs, so it abstains where
+    // it keys nothing, as every importer makes one.
+    clip.containers.front().concurrent = spec.globalLoop;
     edit.clip = clip;
     document.clips.push_back(std::move(clip));
     return edit;
@@ -899,25 +883,20 @@ const wem::AnimChannel* TrsChannel(const wem::Model& model, u32 node, u8 kind) {
 
 namespace {
 
-/// The first of @p model's clips, in document order, that keys @p channel: the
-/// clip the export takes the merged track's clock from (§1.4).
-u32 ClockOwner(const wem::Document& document, u32 model, u32 channel) {
-    for (u32 c = 0; c < document.clips.size(); ++c) {
-        if (document.clips[c].model != model)
-            continue;
-        const wem::SubTrack* track = FindSubTrack(document.clips[c], channel);
-        if (track && !track->times.empty())
-            return c;
-    }
-    return wem::kInvalidIndex;
+/// The index of the clip the export takes the merged track's clock from
+/// (§1.4, `wem::ClockOwner`).
+u32 ClockOwnerIndex(const wem::Document& document, u32 model, u32 channel) {
+    const wem::Clip* owner = wem::ClockOwner(document, model, channel);
+    return owner ? static_cast<u32>(owner - document.clips.data()) : wem::kInvalidIndex;
 }
 
 /// The controller a track keyed nowhere yet takes (CURVE §6.3): Don't
-/// Interpolate for a visibility and an integer, an on/off switch and a texture
-/// frame that hold from key to key; Linear for everything else (§3.7), which a
-/// rotation spells Slerp.
+/// Interpolate for a visibility, a Link source's Enabled and an integer, the
+/// on/off switches and a texture frame that hold from key to key; Linear for
+/// everything else (§3.7), which a rotation spells Slerp.
 wem::Interpolation NewController(const wem::TrackTarget& target, wem::geom::AttrType type) {
-    if (type == wem::geom::AttrType::U32 || target.channel == wem::Channel::Visibility)
+    if (type == wem::geom::AttrType::U32 || target.channel == wem::Channel::Visibility ||
+        target.channel == wem::Channel::StageSourceEnabled)
         return wem::Interpolation::Step;
     return type == wem::geom::AttrType::Quat ? wem::Interpolation::Slerp : wem::Interpolation::Linear;
 }
@@ -1092,7 +1071,7 @@ KeyGate CanKeyTrack(const wem::Document& document, u32 model, u32 clip, const we
         return gate;
     }
     const wem::AnimChannel* channel = FindChannel(document.models[model], target);
-    const u32 owner = channel ? ClockOwner(document, model, channel->id) : wem::kInvalidIndex;
+    const u32 owner = channel ? ClockOwnerIndex(document, model, channel->id) : wem::kInvalidIndex;
     if (owner == wem::kInvalidIndex || owner == clip)
         return gate;
     const bool ownerLoop = IsGlobalLoop(document.clips[owner]);
@@ -1283,14 +1262,14 @@ void HoldOtherAnimations(wem::Document& document, u32 model, u32 clip, u32 chann
     if (!found)
         return;
     const wem::AnimChannel channel = *found;
-    const u32 owner = ClockOwner(document, model, channelId);
+    const u32 owner = ClockOwnerIndex(document, model, channelId);
     const bool keyed = owner != wem::kInvalidIndex;
     if (keyed == wasKeyed)
         return;
     // A global track plays in every animation on its own clock.
     if (keyed && IsGlobalLoop(document.clips[owner]))
         return;
-    const TrackRests rests = RestsOf(document, model, channel.target, channel.valueType);
+    const TrackRests rests = RestsOf(document, model, channel, wem::GameOf(document.defaultProfile));
     if (!rests.differ())
         return;
     // What every other animation showed before the edit: the static while
@@ -1652,7 +1631,7 @@ AnimEdit SetController(wem::Document& document, u32 model, u32 channel, Controll
     if (model >= document.models.size())
         return {};
     const wem::AnimChannel* found = document.models[model].animChannels.find(channel);
-    if (!found || !ControllerAllowed(to, *found))
+    if (!found || !ControllerAllowed(to, *found, wem::GameOf(document.defaultProfile)))
         return {};
     const wem::AnimChannel entry = *found;
     std::vector<u32> clips;
@@ -1696,7 +1675,8 @@ NoneEffect PreviewNone(const wem::Document& document, u32 model, u32 channel) {
 AnimEdit AnimateTrack(wem::Document& document, u32 model, u32 clip, const wem::TrackTarget& target,
                       wem::geom::AttrType type, Controller to) {
     if (!IsModelClip(document, model, clip) || model >= document.models.size() || to == Controller::None ||
-        !ControllerAllowed(to, target, type) || !CanKeyTrack(document, model, clip, target).ok())
+        !ControllerAllowed(to, target, type, wem::GameOf(document.defaultProfile)) ||
+        !CanKeyTrack(document, model, clip, target).ok())
         return {};
     if (target.kind == wem::TrackTarget::Kind::Node && target.node >= document.models[model].nodes.size())
         return {};

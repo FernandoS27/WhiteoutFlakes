@@ -915,6 +915,8 @@ AnimTransferReport TransferAnimations(wem::Document& target, u32 model, const we
         made.model = model;
         made.duration = static_cast<f32>(durationMs) / 1000.0f;
         made.looping = from.looping;
+        // New keys, written for the main profile's game.
+        made.readRule = wem::RuleOf(wem::GameOf(target.defaultProfile));
         made.containers.emplace_back();
         wem::SetClipRarity(made, wem::ClipRarity(from));
         wem::SetClipMoveSpeed(made, wem::ClipMoveSpeed(from) * (options.rootMotion ? report.heightRatio : 1.0f));

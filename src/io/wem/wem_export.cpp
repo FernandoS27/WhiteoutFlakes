@@ -21,6 +21,7 @@
 
 #include <whiteout/models/cross/m2_wc3_emitters.h>
 #include <whiteout/models/cross/m2_wc3_sequences.h>
+#include <whiteout/models/wem/anim/crossing.h>
 #include <whiteout/models/wem/converters.h>
 #include <whiteout/models/wem/retarget.h>
 #include <whiteout/models/wem/writer.h>
@@ -527,6 +528,48 @@ MdxLodResult GenerateLodLadder(wem::Document& document, const wem::LodExport& se
     return result;
 }
 
+WemStagingResult PrepareWemExport(const wem::Document& document, wem::ProfileId profile,
+                                  wem::Document& scratch, const WemStagingOptions& options,
+                                  const wem::StageHooks* hooks) {
+    // The bake, on a copy only when there is something to bake: a pose stage,
+    // or a layered clip for a game that plays one.
+    const bool layers = std::any_of(document.models.begin(), document.models.end(),
+                                    [](const wem::Model& model) { return !model.poseStages.empty(); }) ||
+                        (wem::GameOf(profile) != wem::Game::StarCraft &&
+                         std::any_of(document.clips.begin(), document.clips.end(),
+                                     [](const wem::Clip& clip) { return clip.containers.size() > 1; }));
+    wem::Document baked;
+    wem::Diagnostics bakeReport;
+    if (layers) {
+        baked = document;
+        wem::BakeStages(baked, profile, hooks, bakeReport);
+    }
+    WemStagingResult staged = StageWemDocument(layers ? baked : document, profile, scratch, options);
+    staged.diagnostics.append(bakeReport);
+    if (!staged.ok())
+        return staged;
+    if (staged.document == &baked) {
+        scratch = std::move(baked);
+        staged.document = &scratch;
+    }
+
+    // The crossings, where the staged copy has one: a clip of another game's
+    // rule, or a storage the editor did not show it in.
+    const wem::Game shown = wem::GameOf(document.defaultProfile);
+    const wem::ReadRule rule = wem::RuleOf(wem::GameOf(profile));
+    const bool crosses = shown != wem::GameOf(profile) ||
+                         std::any_of(staged.document->clips.begin(), staged.document->clips.end(),
+                                     [&](const wem::Clip& clip) { return clip.readRule != rule; });
+    if (crosses && wem::GameOf(profile) != wem::Game::Diablo) {
+        if (staged.document != &scratch) {
+            scratch = *staged.document;
+            staged.document = &scratch;
+        }
+        wem::ResampleForTarget(scratch, profile, shown, staged.diagnostics);
+    }
+    return staged;
+}
+
 MdxExportResult ConvertWemToMdx(const wem::Document& document, const MdxExportOptions& options) {
     MdxExportResult result;
 
@@ -548,7 +591,8 @@ MdxExportResult ConvertWemToMdx(const wem::Document& document, const MdxExportOp
     }
 
     wem::Document scratch;
-    const WemStagingResult staged = StageWemDocument(document, options.profile, scratch, staging);
+    const WemStagingResult staged =
+        PrepareWemExport(document, options.profile, scratch, staging, options.stageHooks);
     result.diagnostics.append(staged.diagnostics);
     if (!staged.ok()) {
         result.error = "this model " + staged.error;
@@ -658,7 +702,8 @@ M3ExportResult ConvertWemToM3(const wem::Document& document, const M3ExportOptio
     }
 
     wem::Document scratch;
-    const WemStagingResult staged = StageWemDocument(document, options.profile, scratch, staging);
+    const WemStagingResult staged =
+        PrepareWemExport(document, options.profile, scratch, staging, options.stageHooks);
     result.diagnostics.append(staged.diagnostics);
     if (!staged.ok()) {
         result.error = "this model " + staged.error;

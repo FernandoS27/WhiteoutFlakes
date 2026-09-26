@@ -453,3 +453,50 @@ TEST_CASE("the list reports what each profile carries", "[profile_edits]") {
     CHECK(rows[2].profile == kGeneric);
     CHECK(rows[2].sections == 0u);
 }
+
+// ---- A main profile of another game converts the clips (G-G, the undo half) --------
+
+TEST_CASE("Moving the main profile to another game converts every clip in one entry",
+          "[profile_edits][convert]") {
+    Fixture f;
+    // A second clip made for StarCraft II, as an `.m3` import leaves one.
+    f.Doc().declare(wem::ProfileId::Sc2);
+    wem::Clip m3 = f.Doc().clips.front();
+    m3.name = "Walk";
+    m3.native = wem::NativeBag{};
+    m3.native.set("sequenceId", 4);
+    m3.readRule = wem::ReadRule::Sc2;
+    f.Doc().clips.push_back(m3);
+    const wem::Document original = f.Doc();
+    REQUIRE(original.clips.front().readRule == wem::ReadRule::Wc3);
+    REQUIRE(original.clips.front().native.value("intervalStart", -1) >= 0);
+    REQUIRE(TracksOf(original, kReforged) > 0u);
+
+    wem::Diagnostics report;
+    REQUIRE(f.session.Commit(edit::MakeMainProfile(f.Doc(), wem::ProfileId::Sc2, f.session.Profile(), &report)));
+    CHECK(f.Doc().defaultProfile == wem::ProfileId::Sc2);
+    for (const wem::Clip& clip : f.Doc().clips)
+        CHECK(clip.readRule == wem::ReadRule::Sc2);
+    // The Warcraft III window went with the conversion; the clip's own keys stay.
+    CHECK(f.Doc().clips.front().native.value("intervalStart", -1) < 0);
+    CHECK(report.countOf(wem::DiagCode::ClipRuleConverted) == 1u);
+    CHECK(TracksOf(f.Doc(), kReforged) > 0u);
+    const wem::Document converted = f.Doc();
+
+    // One undo puts back every clip and the channel table, the material
+    // tracks among them at their places; redo is the conversion again.
+    REQUIRE(f.session.Undo());
+    CHECK(wem::SameReflected(f.Doc(), original));
+    REQUIRE(f.session.Redo());
+    CHECK(wem::SameReflected(f.Doc(), converted));
+}
+
+TEST_CASE("A move within Warcraft III converts nothing", "[profile_edits][convert]") {
+    Fixture f;
+    const std::vector<wem::Clip> clips = f.Doc().clips;
+    REQUIRE(f.Activate(kClassic));
+    CHECK(f.Doc().defaultProfile == kClassic);
+    REQUIRE(f.Doc().clips.size() == clips.size());
+    for (std::size_t c = 0; c < clips.size(); ++c)
+        CHECK(wem::ReflectBytes(f.Doc().clips[c]) == wem::ReflectBytes(clips[c]));
+}

@@ -33,6 +33,9 @@ public:
 
 private:
     void BuildNode(edit::EditSession& session, u32 node);
+    /// The mix (WEM_ANIMATION_RUNTIME_DESIGN.md §7.4): clips played beside the
+    /// timeline's, their weights and offsets, and *Bake mix as clip*.
+    void BuildMix(edit::EditSession& session);
     void BuildRow(edit::EditSession& session, const edit::TrackRow& row);
     /// The keys, or the loop chip that puts the timeline on the track's own
     /// clock (§2.2).

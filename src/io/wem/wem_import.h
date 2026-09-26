@@ -236,8 +236,8 @@ struct WemSourceResult {
 ///        through this cache and through nothing else, so opening a Diablo III
 ///        `.wem` needs one; without it that profile is refused rather than
 ///        opened as a statue.
-/// @param mdx what the Warcraft III arm writes beyond the profile; ignored by
-///        every other format, which has no second skin encoding to choose.
+/// @param mdx what the Warcraft III arm writes beyond the profile, which every
+///        other format ignores, and whether the pose stages bake, which none does.
 /// @param oneSet `WemStagingOptions::oneSet`: false for Edit Mode's spawn,
 ///        which draws every mesh of the buffer.
 WemSourceResult BuildWemSource(const WemDocument& document, wem::ProfileId profile,

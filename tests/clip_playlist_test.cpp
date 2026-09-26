@@ -508,6 +508,21 @@ TEST_CASE("A covering sub-track buries only what it outranks", "[clip_playlist]"
     REQUIRE(pl2.PlayCount() == 1);
 }
 
+TEST_CASE("A replayed sequence buries its own older play", "[clip_playlist]") {
+    // Its legs outrank its own body, which must not keep every replay alive.
+    std::vector<SequenceInfo> seqs = {Seq("Walk", 0, 1000)};
+    seqs[0].coverPriority = 0;
+    seqs[0].topPriority = 3;
+    PlayDesc walk;
+    walk.sequence = 0;
+    ClipPlaylist pl;
+    for (i32 k = 0; k < 4; ++k) {
+        pl.Play(walk, 0);
+        pl.Advance(0, seqs, false);
+    }
+    REQUIRE(pl.PlayCount() == 1);
+}
+
 TEST_CASE("Global loops play themselves", "[clip_playlist]") {
     std::vector<SequenceInfo> seqs = {Seq("Stand", 0, 1000), Seq("GLstand", 0, 500),
                                       Seq("GLbirth", 0, 700)};

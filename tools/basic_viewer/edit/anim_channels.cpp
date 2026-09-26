@@ -189,6 +189,31 @@ std::vector<TrackRow> NodeTracks(const wem::Document& document, u32 model, u32 n
         // and an event's firing times are no channel (`EventTrack`).
         break;
     }
+
+    // The constraints driving it, which every animation keys on its own.
+    constexpr const char* kConstraints = "edit.constraints.section";
+    for (const wem::PoseStage& stage : source.poseStages) {
+        if (!wem::IsConstraint(stage.kind) || stage.driven.empty() || stage.driven.front() != node)
+            continue;
+        TrackRow weight = Row(NodeTarget(node, Channel::StageWeight, wem::StageSub(stage.id)), Type::F32,
+                              "edit.constraints.weight", kConstraints);
+        weight.label = stage.name;
+        rows.push_back(std::move(weight));
+        const bool link = stage.kind == wem::StageKind::Link;
+        for (const wem::StageSource& from : stage.sources) {
+            // A Link's world source has no node to name, so its key says it.
+            const bool world = from.node >= source.nodes.size();
+            TrackRow row = Row(NodeTarget(node, link ? Channel::StageSourceEnabled : Channel::StageSourceWeight,
+                                          wem::StageSub(stage.id, from.id)),
+                               Type::F32,
+                               world  ? "edit.constraints.world_enabled"
+                               : link ? "edit.constraints.enabled"
+                                      : "edit.constraints.weight",
+                               kConstraints);
+            row.label = world ? stage.name : stage.name + " · " + source.nodes.nodes[from.node].name;
+            rows.push_back(std::move(row));
+        }
+    }
     return Joined(source, std::move(rows));
 }
 

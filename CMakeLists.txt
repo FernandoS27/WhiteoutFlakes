@@ -1880,6 +1880,9 @@ add_library(WhiteoutFlakesConvert STATIC
     tools/basic_viewer/export/mdx_export.cpp
     # "Export to M3": the same crossing pointed at StarCraft II.
     tools/basic_viewer/export/m3_export.cpp
+    # The host physics a pose stage's bake steps (WEM_ANIMATION_RUNTIME_DESIGN.md
+    # §5.2), which the editor's preview borrows.
+    tools/basic_viewer/export/pose_stage_physics.cpp
     # Which textures those write: what the written model reads, less War3 (Mod)'s.
     tools/basic_viewer/export/export_texture_set.cpp
     # "Export to glTF": the crossing pointed out of the Blizzard family.
@@ -1946,6 +1949,11 @@ target_include_directories(WhiteoutFlakesConvert
     PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tools/basic_viewer/export"
     INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/tools/basic_viewer")
 target_link_libraries(WhiteoutFlakesConvert PUBLIC WhiteoutFlakesLib)
+# A ragdoll stage bakes through Snowball when the physics build has it.
+if(TARGET snowball)
+    target_link_libraries(WhiteoutFlakesConvert PRIVATE snowball)
+    target_compile_definitions(WhiteoutFlakesConvert PRIVATE WDX_HAS_SNOWBALL=1)
+endif()
 if(MSVC)
     target_compile_options(WhiteoutFlakesConvert PRIVATE
         /W3 /EHsc /wd4100 /wd4127 /wd4244 /wd4267)
@@ -2089,7 +2097,10 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/basic_viewer/edit/skin_pick.cpp
     tools/basic_viewer/edit/skin_motion.cpp
     tools/basic_viewer/edit/skin_brush.cpp
+    tools/basic_viewer/edit/anim_mix.cpp
+    tools/basic_viewer/edit/pose_feed.cpp
     tools/basic_viewer/edit/skin_pose.cpp
+    tools/basic_viewer/edit/pose_stage_edits.cpp
     tools/basic_viewer/edit/skin_view.cpp
     # The bone palette as rows, and where the arrow keys walk
     # (EDIT_MODE_SKIN_UX_DESIGN.md §6).
@@ -2144,6 +2155,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/basic_viewer/ui/node_create_tool.cpp
     tools/basic_viewer/ui/node_panel.cpp
     tools/basic_viewer/ui/node_payload_forms.cpp
+    tools/basic_viewer/ui/node_constraints.cpp
     tools/basic_viewer/ui/material_panel.cpp
     tools/basic_viewer/ui/material_forms.cpp
     tools/basic_viewer/ui/material_preview_pool.cpp
@@ -2166,7 +2178,6 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/basic_viewer/ui/animation_timeline.cpp
     tools/basic_viewer/ui/key_properties.cpp
     tools/basic_viewer/ui/track_controls.cpp
-    tools/basic_viewer/ui/live_mesh.cpp
     tools/basic_viewer/ui/curve_editor.cpp
     tools/basic_viewer/ui/curve_tree.cpp
     tools/basic_viewer/ui/curve_window.cpp
@@ -2186,6 +2197,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/basic_viewer/ui/transform_bar.cpp
     tools/basic_viewer/ui/profile_panel.cpp
     tools/basic_viewer/ui/workshop_panel.cpp
+    tools/basic_viewer/ui/pose_stage_editor.cpp
     tools/basic_viewer/ui/track_set_editor.cpp
     # The UV workspace: its 3D view, its window, its panel and its wheel.
     tools/basic_viewer/ui/uv_overlay.cpp

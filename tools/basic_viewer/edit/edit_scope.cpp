@@ -36,12 +36,18 @@ wem::ProfileId DrawnProfile(wem::ProfileId profile) {
 }
 
 wem::ProfileId EntryProfile(const wem::Document& document, wem::ProfileId shown, bool hd) {
-    if (EditableProfile(shown) && document.carries(shown))
+    // Only a profile of the main profile's game: entering never converts, so a
+    // document made for another game is not opened as this one (§3.7).
+    const wem::Game game = wem::GameOf(document.defaultProfile);
+    const auto ofGame = [&](wem::ProfileId profile) {
+        return document.carries(profile) && wem::GameOf(profile) == game;
+    };
+    if (EditableProfile(shown) && ofGame(shown))
         return shown;
     const wem::ProfileId wanted = hd ? wem::ProfileId::Wc3Reforged : wem::ProfileId::Wc3Classic;
     const wem::ProfileId other = hd ? wem::ProfileId::Wc3Classic : wem::ProfileId::Wc3Reforged;
     for (const wem::ProfileId profile : {wanted, other, wem::ProfileId::Generic})
-        if (document.carries(profile))
+        if (ofGame(profile))
             return profile;
     return wem::ProfileId::Count;
 }

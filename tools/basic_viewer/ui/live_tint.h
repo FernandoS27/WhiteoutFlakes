@@ -6,7 +6,7 @@
 // each geoset those meshes became is handed to the actor as an override of its
 // evaluated colour and alpha (`Actor::geosetTintOverrides`).
 //
-// LiveMesh's shape: the drag writes on every frame it changes the value; after
+// The old live mesh's shape: the drag writes on every frame it changes the value; after
 // the release the overrides are held until the rebuild replaces the actor, so
 // the colour does not snap back first, and let go sooner when the document
 // moves past the drag or the workspace is left. The release is Commit and

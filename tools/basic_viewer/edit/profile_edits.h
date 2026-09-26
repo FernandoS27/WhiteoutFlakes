@@ -118,6 +118,12 @@ struct ProfileEdit {
     wem::ProfileId activeBefore = wem::ProfileId::Generic;
     wem::ProfileId activeAfter = wem::ProfileId::Generic;
     ProfileAxisState before, after;
+    /// Whether the main profile moved to another game, which converts every
+    /// clip of another rule (WEM_ANIMATION_RUNTIME_DESIGN.md §3.7): the clips
+    /// are then kept whole on both sides, and put back before the axis state,
+    /// whose material tracks go back by their places in them.
+    bool converts = false;
+    std::vector<wem::Clip> clipsBefore, clipsAfter;
 
     bool empty() const {
         return op == ProfileOp::None;
@@ -141,7 +147,15 @@ ProfileEdit RemoveProfile(wem::Document& document, wem::ProfileId profile, wem::
 
 /// Make Active: the session edits and draws @p profile, and the document names
 /// it its default, so a saved `.wem` opens as what was being edited.
-ProfileEdit ActivateProfile(wem::Document& document, wem::ProfileId profile, wem::ProfileId active);
+ProfileEdit ActivateProfile(wem::Document& document, wem::ProfileId profile, wem::ProfileId active,
+                            wem::Diagnostics* report = nullptr);
+
+/// Make Active without the workspace's refusals: @p profile becomes the main
+/// profile, and when that moves the document to another game every clip of
+/// another rule converts (`wem::ConvertClips`) in the same entry. What Make
+/// Active does once it has said yes, and what StarCraft II editing will offer.
+ProfileEdit MakeMainProfile(wem::Document& document, wem::ProfileId profile, wem::ProfileId active,
+                            wem::Diagnostics* report = nullptr);
 
 void Undo(wem::Document& document, const ProfileEdit& edit, u32 model);
 void Redo(wem::Document& document, const ProfileEdit& edit, u32 model);

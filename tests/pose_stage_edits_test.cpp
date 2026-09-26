@@ -1,0 +1,266 @@
+// The pose stage edits (edit/pose_stage_edits.h; WEM_ANIMATION_RUNTIME_PLAN.md
+// §9), the node panel's constraints among them: each one journal entry whose
+// undo puts the document back to the byte, a stage that loses its node going
+// with it and a constraint that loses a source keeping the rest.
+#include "edit/anim_channels.h"
+#include "edit/anim_edits.h"
+#include "edit/anim_sample.h"
+#include "edit/edit_session.h"
+#include "edit/node_edits.h"
+#include "edit/pose_stage_edits.h"
+
+#include <whiteout/models/wem/anim/animator.h>
+#include <whiteout/models/wem/anim/stages.h>
+#include <whiteout/models/wem/reflect_bytes.h>
+
+#include <catch2/catch_test_macros.hpp>
+
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+#include <vector>
+
+using namespace whiteout;
+using namespace whiteout::flakes;
+namespace wem = ::whiteout::models::wem;
+
+namespace {
+
+/// A root bone, a head on it, a target helper, and one clip.
+wem::Document Rig() {
+    wem::Document document;
+    document.declare(wem::ProfileId::Wc3Reforged);
+    document.defaultProfile = wem::ProfileId::Wc3Reforged;
+    wem::Model& model = document.models.emplace_back();
+    const auto node = [&](const char* name, u32 parent, wem::NodeKind kind) {
+        wem::Node made;
+        made.name = name;
+        made.parent = parent;
+        made.kind = kind;
+        return model.nodes.add(made);
+    };
+    const u32 root = node("root", wem::kInvalidNode, wem::NodeKind::Bone);
+    node("head", root, wem::NodeKind::Bone);
+    node("target", wem::kInvalidNode, wem::NodeKind::Helper);
+    wem::Clip clip;
+    clip.name = "Stand";
+    clip.model = 0;
+    clip.duration = 1.0f;
+    clip.containers.emplace_back();
+    document.clips.push_back(clip);
+    return document;
+}
+
+constexpr u32 kHead = 1;
+constexpr u32 kTarget = 2;
+
+} // namespace
+
+TEST_CASE("adding and changing a stage each undo to the byte", "[stages]") {
+    edit::EditSession session{Rig(), wem::ProfileId::Wc3Reforged};
+    const wem::Document original = session.Document();
+
+    REQUIRE(session.Commit(
+        edit::AddStage(session.Document(), 0, wem::StageKind::LookAt, {kHead}, {kTarget}, "Look At")));
+    const wem::Model& model = session.Document().models[0];
+    REQUIRE(model.poseStages.size() == 1u);
+    CHECK(wem::StageWeightChannel(model, model.poseStages[0]) != nullptr);
+    const wem::Document added = session.Document();
+
+    wem::PoseStage changed = model.poseStages[0];
+    changed.axis = Vector3f{0, 0, 1};
+    changed.enabled = false;
+    REQUIRE(session.Commit(edit::SetStage(session.Document(), 0, 0, changed)));
+    CHECK_FALSE(session.Document().models[0].poseStages[0].enabled);
+    const wem::Document edited = session.Document();
+
+    REQUIRE(session.Undo());
+    CHECK(wem::SameReflected(session.Document(), added));
+    REQUIRE(session.Undo());
+    CHECK(wem::SameReflected(session.Document(), original));
+    REQUIRE(session.Redo());
+    REQUIRE(session.Redo());
+    CHECK(wem::SameReflected(session.Document(), edited));
+}
+
+TEST_CASE("removing a stage takes its weight's keys, and undo gives them back", "[stages]") {
+    wem::Document document = Rig();
+    edit::AddStage(document, 0, wem::StageKind::LookAt, {kHead}, {kTarget}, "Look At");
+    const u32 weight = wem::StageWeightChannel(document.models[0], document.models[0].poseStages[0])->id;
+    wem::SubTrack key;
+    key.channel = weight;
+    key.times = {0.0f};
+    const f32 half = 0.5f;
+    key.values.resize(sizeof(f32));
+    std::memcpy(key.values.data(), &half, sizeof(f32));
+    document.clips[0].containers[0].subTracks.push_back(key);
+
+    edit::EditSession session{document, wem::ProfileId::Wc3Reforged};
+    const wem::Document keyed = session.Document();
+    REQUIRE(session.Commit(edit::RemoveStage(session.Document(), 0, 0)));
+    CHECK(session.Document().models[0].poseStages.empty());
+    CHECK(session.Document().models[0].animChannels.find(weight) == nullptr);
+    CHECK(session.Document().clips[0].containers[0].subTracks.empty());
+    REQUIRE(session.Undo());
+    CHECK(wem::SameReflected(session.Document(), keyed));
+}
+
+TEST_CASE("removing a constraint's source keeps the constraint, and removing its node removes it",
+          "[stages]") {
+    edit::EditSession session{Rig(), wem::ProfileId::Wc3Reforged};
+    REQUIRE(session.Commit(
+        edit::AddStage(session.Document(), 0, wem::StageKind::Position, {kHead}, {kTarget}, "Position")));
+    const wem::Document staged = session.Document();
+    REQUIRE(session.Commit(edit::RemoveNodes(session.Document(), 0, {kTarget})));
+    REQUIRE(session.Document().models[0].poseStages.size() == 1u);
+    CHECK(session.Document().models[0].poseStages[0].sources.empty());
+    REQUIRE(session.Undo());
+    CHECK(wem::SameReflected(session.Document(), staged));
+
+    REQUIRE(session.Commit(edit::RemoveNodes(session.Document(), 0, {kHead})));
+    CHECK(session.Document().models[0].poseStages.empty());
+    REQUIRE(session.Undo());
+    CHECK(wem::SameReflected(session.Document(), staged));
+}
+
+TEST_CASE("a Link's sources start off, and a source added and removed undoes to the byte",
+          "[stages]") {
+    edit::EditSession session{Rig(), wem::ProfileId::Wc3Reforged};
+    REQUIRE(session.Commit(edit::AddStage(session.Document(), 0, wem::StageKind::Link, {kHead}, {kTarget}, "Link")));
+    const wem::Document one = session.Document();
+    // The world, then the same node again, which is refused.
+    REQUIRE(session.Commit(edit::AddSource(session.Document(), 0, 0, wem::kInvalidNode)));
+    CHECK_FALSE(session.Commit(edit::AddSource(session.Document(), 0, 0, kTarget)));
+    const wem::PoseStage& link = session.Document().models[0].poseStages[0];
+    REQUIRE(link.sources.size() == 2u);
+    CHECK(link.sources[0].weight == 0.0f);
+    CHECK(link.sources[1].node == wem::kInvalidNode);
+    CHECK(link.sources[1].weight == 0.0f);
+    CHECK(link.sources[1].id == 2u);
+    REQUIRE(session.Commit(edit::RemoveSource(session.Document(), 0, 0, 2)));
+    REQUIRE(session.Undo());
+    REQUIRE(session.Undo());
+    CHECK(wem::SameReflected(session.Document(), one));
+}
+
+TEST_CASE("a Link source's Enabled keyed in an animation carries the node from then on", "[stages]") {
+    wem::Document document = Rig();
+    edit::AddStage(document, 0, wem::StageKind::Link, {kHead}, {kTarget}, "Link");
+    const wem::PoseStage& link = document.models[0].poseStages[0];
+    // Its row is the head's own, under Constraints, as the Curve Editor lists it.
+    const std::vector<edit::TrackRow> rows = edit::NodeTracks(document, 0, kHead);
+    const auto row = std::find_if(rows.begin(), rows.end(), [](const edit::TrackRow& r) {
+        return r.target.channel == wem::Channel::StageSourceEnabled;
+    });
+    REQUIRE(row != rows.end());
+    CHECK(row->target.sub == wem::StageSub(link.id, 1));
+    // Off, then on at half a second, keyed as the Curve Editor keys it.
+    const f32 off = 0.0f, on = 1.0f;
+    std::vector<u8> value(sizeof(f32)), before(sizeof(f32));
+    std::memcpy(value.data(), &on, sizeof(f32));
+    std::memcpy(before.data(), &off, sizeof(f32));
+    edit::WriteTrackKey(document, 0, 0, row->target, row->type, 500, value, before);
+    const wem::AnimChannel* channel = edit::FindChannel(document.models[0], row->target);
+    REQUIRE(channel != nullptr);
+    CHECK(edit::KeyTimes(document, 0, channel->id).back() == 500u);
+    CHECK(edit::FindSubTrack(document.clips[0], channel->id)->interp == wem::Interpolation::Step);
+    // The target rises after the switch, and the head goes with it.
+    wem::AnimChannel rise;
+    rise.id = document.models[0].animChannels.nextFreeId();
+    rise.target.kind = wem::TrackTarget::Kind::Node;
+    rise.target.node = kTarget;
+    rise.target.channel = wem::Channel::Translation;
+    rise.valueType = wem::geom::AttrType::F32x3;
+    document.models[0].animChannels.add(rise);
+    wem::SubTrack track;
+    track.channel = rise.id;
+    track.times = {0.0f, 0.5f, 1.0f};
+    for (const Vector3f at : {Vector3f{0, 0, 0}, Vector3f{0, 0, 0}, Vector3f{0, 0, 14}}) {
+        const u8* bytes = reinterpret_cast<const u8*>(&at);
+        track.values.insert(track.values.end(), bytes, bytes + sizeof(at));
+    }
+    document.clips[0].containers[0].subTracks.push_back(track);
+    const wem::Animator animator(document, 0);
+    const auto headAt = [&](f32 seconds) {
+        wem::Mix mix;
+        mix.plays.push_back(wem::Play{0, seconds, 1.0f, false});
+        wem::Pose pose;
+        animator.evaluate(mix, pose);
+        wem::StageRunner(document, 0).constrain(animator, mix, pose);
+        return pose.frame[kHead].data[3][2];
+    };
+    CHECK(std::fabs(headAt(0.8f) - headAt(0.4f) - 8.4f) < 1e-3f);
+}
+
+TEST_CASE("a Move or a Rotate on a linked node moves it by the drag, under a turning source", "[stages]") {
+    wem::Document document = Rig();
+    edit::AddStage(document, 0, wem::StageKind::Link, {kHead}, {kTarget}, "Link");
+    const wem::PoseStage& link = document.models[0].poseStages[0];
+    wem::TrackTarget enabled;
+    enabled.node = kHead;
+    enabled.channel = wem::Channel::StageSourceEnabled;
+    enabled.sub = wem::StageSub(link.id, 1);
+    const f32 off = 0.0f, on = 1.0f;
+    std::vector<u8> value(sizeof(f32)), before(sizeof(f32));
+    std::memcpy(value.data(), &on, sizeof(f32));
+    std::memcpy(before.data(), &off, sizeof(f32));
+    edit::WriteTrackKey(document, 0, 0, enabled, wem::geom::AttrType::F32, 500, value, before);
+    // The head stands 5 out from the target, which turns a quarter about Z
+    // after the head links to it.
+    const auto keyed = [&](u32 node, wem::Channel channel, wem::geom::AttrType type, std::vector<f32> times,
+                           const auto& values) {
+        wem::AnimChannel made;
+        made.id = document.models[0].animChannels.nextFreeId();
+        made.target.node = node;
+        made.target.channel = channel;
+        made.valueType = type;
+        document.models[0].animChannels.add(made);
+        wem::SubTrack track;
+        track.channel = made.id;
+        track.times = std::move(times);
+        for (const auto& at : values) {
+            const u8* bytes = reinterpret_cast<const u8*>(&at);
+            track.values.insert(track.values.end(), bytes, bytes + sizeof(at));
+        }
+        document.clips[0].containers[0].subTracks.push_back(track);
+    };
+    const Vector3f out{5, 0, 0};
+    keyed(kHead, wem::Channel::Translation, wem::geom::AttrType::F32x3, {0.0f}, std::vector<Vector3f>{out});
+    const f32 half = std::sqrt(0.5f);
+    const Quaternion still{0, 0, 0, 1};
+    keyed(kTarget, wem::Channel::Rotation, wem::geom::AttrType::F32x4, {0.0f, 0.5f, 1.0f},
+          std::vector<Quaternion>{still, still, Quaternion{0, 0, half, half}});
+    const auto bytesOf = [](const auto& v) {
+        std::vector<u8> b(sizeof(v));
+        std::memcpy(b.data(), &v, sizeof(v));
+        return b;
+    };
+
+    edit::PoseTime when;
+    when.clip = 0;
+    when.ms = 800;
+    const edit::NodePose was = edit::PoseNodes(document, 0, when);
+    const Vector3f from{was.frame[kHead].data[3][0], was.frame[kHead].data[3][1], was.frame[kHead].data[3][2]};
+    // Carried, the head's frame is no longer what its tracks compose.
+    REQUIRE(std::fabs(from.x) + std::fabs(from.y) > 1e-3f);
+    Matrix44f step = Matrix44f::identity();
+    step.data[3][0] = 3.0f;
+    const std::vector<u8> moved = edit::SolveKey(edit::SolveFrameOf(document.models[0].nodes, was, kHead),
+                                                 edit::KeyTool::Move, step, Vector3f{1, 1, 1});
+    edit::WriteKey(document, 0, 0, kHead, edit::KindOf(edit::KeyTool::Move), 800, moved, bytesOf(out));
+    const edit::NodePose now = edit::PoseNodes(document, 0, when);
+    CHECK(std::fabs(now.frame[kHead].data[3][0] - from.x - 3.0f) < 1e-3f);
+    CHECK(std::fabs(now.frame[kHead].data[3][1] - from.y) < 1e-3f);
+    CHECK(std::fabs(now.frame[kHead].data[3][2] - from.z) < 1e-3f);
+
+    // A quarter about Z in the world turns the head's X row onto its Y.
+    const Matrix44f spin = Matrix44f::rotation(Quaternion{0, 0, half, half}).transpose();
+    const std::vector<u8> turned = edit::SolveKey(edit::SolveFrameOf(document.models[0].nodes, now, kHead),
+                                                  edit::KeyTool::Rotate, spin, Vector3f{1, 1, 1});
+    edit::WriteKey(document, 0, 0, kHead, edit::KindOf(edit::KeyTool::Rotate), 800, turned, bytesOf(still));
+    const edit::NodePose after = edit::PoseNodes(document, 0, when);
+    const Vector3f x{now.frame[kHead].data[0][0], now.frame[kHead].data[0][1], now.frame[kHead].data[0][2]};
+    const Vector3f expect = whiteout::transform_point(x, spin);
+    for (int c = 0; c < 3; ++c)
+        CHECK(std::fabs(after.frame[kHead].data[0][c] - (&expect.x)[c]) < 1e-3f);
+}

@@ -733,6 +733,7 @@ void NodeInspector::BuildEditTab(edit::EditSession& session, wem::NodeTree& tree
     BuildFlags(session, tree, node);
     ImGui::SeparatorText(T(kKindKeys[static_cast<usize>(tree.nodes[node].kind)]));
     BuildPayload(session, tree, node);
+    BuildConstraints(session, tree, node);
     ImGui::PopItemWidth();
 }
 

@@ -2,6 +2,7 @@
 
 #include "app/viewer_app.h"
 #include "documents/document_manager.h"
+#include "edit/anim_mix.h"
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
 #include "localization.h"
@@ -11,10 +12,12 @@
 #include "ui/ui_context.h"
 #include "ui/ui_layout.h"
 #include "ui/ui_metrics.h"
+#include "ui/widgets.h"
 
 #include <imgui.h>
 
 #include <cstdio>
+#include <optional>
 #include <cstdlib>
 #include <string>
 
@@ -126,9 +129,95 @@ void AnimationPanel::Build() {
         } else {
             BuildNode(*session, selection.Primary());
         }
+        BuildMix(*session);
         track_ui::BuildNoneConfirm(*session, noneConfirm_);
     }
     ImGui::End();
+}
+
+void AnimationPanel::BuildMix(edit::EditSession& session) {
+    wem::Document& document = session.Document();
+    const u32 model = session.ModelIndex();
+    edit::TimelineState& timeline = session.Timeline();
+    if (!edit::IsModelClip(document, model, timeline.clip))
+        return;
+    ImGui::SeparatorText(T("mix.title"));
+    ImGui::PushID("mix");
+    // Warcraft III plays one sequence at a time (WEM_ANIMATION_RUNTIME_DESIGN.md
+    // §7.4): nothing mixed reaches it unless it is baked into one clip.
+    if (wem::GameOf(document.defaultProfile) == wem::Game::Warcraft)
+        ui::Warn(ui::kWarnAmber, T("mix.note"));
+
+    // Each layer's priority, which decides what a mix shows (split body wants
+    // the lower body's set above the other play's remainder).
+    const auto priorities = [&](u32 clip) {
+        std::string line;
+        for (const wem::SubTrackContainer& container : document.clips[clip].containers)
+            line += (line.empty() ? "" : ", ") + std::to_string(container.priority);
+        const wem::Clip& source = document.clips[clip];
+        for (const wem::ClipTrackSet& use : source.trackSets)
+            if (use.set < document.models[model].trackSets.size())
+                line += ", " + document.models[model].trackSets[use.set].name + " " + std::to_string(use.priority);
+        return line;
+    };
+    ImGui::TextDisabled("%s  %s: %s", document.clips[timeline.clip].name.c_str(), T("mix.priorities"),
+                        priorities(timeline.clip).c_str());
+
+    std::optional<usize> removed;
+    for (usize i = 0; i < timeline.extra.size(); ++i) {
+        edit::MixPlay& play = timeline.extra[i];
+        const u32 clip = edit::MixClipOf(document, model, play);
+        ImGui::PushID(static_cast<int>(i));
+        if (clip == wem::kInvalidIndex) {
+            // Deleted or renamed since: it plays nothing.
+            ImGui::TextDisabled("%s", play.name.c_str());
+        } else {
+            play.clip = clip;
+            ImGui::TextUnformatted(play.name.c_str());
+            ImGui::SameLine();
+            ImGui::TextDisabled("%s: %s", T("mix.priorities"), priorities(clip).c_str());
+        }
+        ImGui::SetNextItemWidth(ui::kSettingsFieldWidth);
+        ImGui::SliderFloat(T("mix.weight"), &play.weight, 0.0f, 1.0f, "%.2f");
+        ImGui::SetNextItemWidth(ui::kSettingsFieldWidth);
+        ImGui::DragInt(T("mix.offset"), &play.offsetMs, 5.0f);
+        if (ImGui::Button(T("mix.sync")))
+            play.offsetMs = 0;
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("%s", T("mix.sync.tip"));
+        ImGui::SameLine();
+        if (ImGui::Button(T("mix.remove")))
+            removed = i;
+        ImGui::PopID();
+    }
+    if (removed)
+        timeline.extra.erase(timeline.extra.begin() + static_cast<std::ptrdiff_t>(*removed));
+
+    // Another animation of the model, beside this one.
+    if (ImGui::BeginCombo("##mixadd", T("mix.add"))) {
+        for (const u32 c : edit::ListTimelineClips(document, model).animations) {
+            if (c == timeline.clip)
+                continue;
+            char label[256];
+            std::snprintf(label, sizeof(label), "%s##mixclip%u", document.clips[c].name.c_str(), c);
+            if (ImGui::Selectable(label))
+                timeline.extra.push_back(edit::MixPlay{c, document.clips[c].name});
+        }
+        ImGui::EndCombo();
+    }
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("%s", T("mix.add.tip"));
+
+    ImGui::BeginDisabled(timeline.extra.empty());
+    if (ImGui::Button(T("mix.bake"))) {
+        wem::Diagnostics report;
+        const std::string name = document.clips[timeline.clip].name + " " + T("mix.baked_suffix");
+        session.Commit(edit::BakeMixClip(document, model, timeline, name, &report));
+    }
+    ImGui::EndDisabled();
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+        ImGui::SetTooltip("%s", T("mix.bake.tip"));
+    ImGui::PopID();
 }
 
 void AnimationPanel::BuildNode(edit::EditSession& session, u32 node) {
@@ -390,8 +479,6 @@ void AnimationPanel::BuildRow(edit::EditSession& session, const edit::TrackRow& 
         if (gesture_ && edit::SameTarget(gestureRow_.target, row.target)) {
             edit::WriteTrackKey(document, model, timeline.clip, row.target, row.type, timeline.ms, value, before_);
             session.MarkWritten();
-            if (IsTransform(row.target))
-                ctx_.liveMesh.Write(ctx_.app, session, edit::PoseNodes(document, model, when));
         }
     }
     if (ours && ImGui::IsItemDeactivated())
@@ -413,10 +500,6 @@ void AnimationPanel::BeginValue(edit::EditSession& session, const edit::TrackRow
     const wem::AnimChannel* channel = edit::FindChannel(document.models[model], row.target);
     before_ = channel ? edit::SampleChannel(document, model, *channel, ctx_.app.Edit().PlayheadTime())
                       : edit::RestValue(document, model, row);
-    if (IsTransform(row.target)) {
-        const u32 node[] = {row.target.node};
-        ctx_.liveMesh.Begin(ctx_.app, session, node);
-    }
 }
 
 void AnimationPanel::EndValue(edit::EditSession& session) {
@@ -425,9 +508,6 @@ void AnimationPanel::EndValue(edit::EditSession& session) {
     gesture_ = false;
     session.Commit(edit::DiffClips(session.Document(), session.ModelIndex(), capture_));
     session.MarkWritten();
-    // The mesh keeps the drag's pose until the rebuild takes over (ANIM §5.5).
-    if (IsTransform(gestureRow_.target))
-        ctx_.liveMesh.Hold(session, ctx_.app.Edit().PlayheadTime());
     capture_ = {};
     before_.clear();
 }

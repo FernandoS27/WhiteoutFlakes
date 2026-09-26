@@ -84,6 +84,7 @@ bool RenumbersNodes(const EditStep& edit) {
                           [](const UvEdit&) { return false; },
                           [](const AnimTransferEdit&) { return false; },
                           [](const TrackSetEdit&) { return false; },
+                          [](const StageEdit&) { return false; },
                       },
                       edit);
 }
@@ -129,6 +130,7 @@ bool RenumbersMaterials(const EditStep& edit) {
                           [](const UvEdit&) { return false; },
                           [](const AnimTransferEdit&) { return false; },
                           [](const TrackSetEdit&) { return false; },
+                          [](const StageEdit&) { return false; },
                       },
                       edit);
 }
@@ -170,6 +172,7 @@ bool RenumbersClips(const EditStep& edit) {
                           // A transfer appends animations, or replaces one where it stood.
                           [](const AnimTransferEdit&) { return true; },
                           [](const TrackSetEdit&) { return false; },
+                          [](const StageEdit&) { return false; },
                       },
                       edit);
 }
@@ -210,6 +213,7 @@ bool RenumbersMeshes(const EditStep& edit) {
                           [](const UvEdit&) { return false; },
                           [](const AnimTransferEdit&) { return false; },
                           [](const TrackSetEdit&) { return false; },
+                          [](const StageEdit&) { return false; },
                       },
                       edit);
 }
@@ -272,6 +276,7 @@ std::vector<u32> SkinMeshesOf(const EditStep& edit) {
                           [](const UvEdit&) { return std::vector<u32>{}; },
                           [](const AnimTransferEdit&) { return std::vector<u32>{}; },
                           [](const TrackSetEdit&) { return std::vector<u32>{}; },
+                          [](const StageEdit&) { return std::vector<u32>{}; },
                       },
                       edit);
 }
@@ -320,6 +325,7 @@ std::vector<u32> ReshapesMeshes(const EditStep& edit) {
                           [](const UvEdit& uv) { return MeshesOf(uv); },
                           [](const AnimTransferEdit&) { return std::vector<u32>{}; },
                           [](const TrackSetEdit&) { return std::vector<u32>{}; },
+                          [](const StageEdit&) { return std::vector<u32>{}; },
                       },
                       edit);
 }

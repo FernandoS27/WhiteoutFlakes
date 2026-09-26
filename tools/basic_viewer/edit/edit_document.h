@@ -18,8 +18,10 @@
 #include "documents/document.h"
 #include "edit/edit_scope.h"
 #include "edit/workshop_donor.h"
+#include "export/pose_stage_physics.h"
 #include "whiteout/flakes/types.h"
 
+#include <whiteout/models/wem/anim/stages.h>
 #include <whiteout/models/wem/profile.h>
 #include <whiteout/models/wem/rigging/rebind.h>
 #include <whiteout/models/wem/rigging/tpose.h>
@@ -104,6 +106,8 @@ public:
     void SeekTimeline(u32 ms);
     /// Whether the timeline's animation is playing (§4.5).
     bool TimelinePlaying() const;
+    /// Game preview on or off, rebuilding the actor at once.
+    void SetGamePreview(bool on);
     /// Play from the playhead: the buffer is synced first, the global loops are
     /// released to the scene clock, and the playhead follows the play. Stop
     /// leaves the playhead where the play had reached.
@@ -278,6 +282,14 @@ private:
     /// The Skin workspace's pose strip, asserted per frame as the timeline is
     /// (EDIT_MODE_SKIN_DESIGN.md §11.1).
     void TickSkinPose(DocumentState& state, renderer::model::Actor& actor);
+    /// The pose feed (WEM_ANIMATION_RUNTIME_DESIGN.md §7.2): the pose the
+    /// workspace shows, from WEM, written as @p actor's host overrides — the
+    /// timeline's in Animations, the pose strip's in Skin, the T-pose preview
+    /// in Nodes — and none anywhere else, which rests the model.
+    void FeedPose(DocumentState& state, renderer::model::Actor& actor);
+    /// The timeline's pose with its physics stages stepped to the playhead.
+    edit::NodePose PoseWithPhysics(const edit::EditSession& session, const ::whiteout::models::wem::Mix& mix,
+                                   const edit::PoseTime& at);
     /// The renderer sequence the timeline's clip plays as, through the export's
     /// own map; -1 for a global loop or no clip.
     i32 TimelineSequence(const DocumentState& state) const;
@@ -314,6 +326,16 @@ private:
     /// The session that was active last frame (`EditSession::Serial`).
     u64 activeSession_ = 0;
     Vector3f noMaterialColor_;
+    /// The pose feed's physics (WEM_ANIMATION_RUNTIME_DESIGN.md §5.2): one
+    /// runner for the session, clip and edit generation it was made for, so
+    /// every edit, undo and clip change starts it again.
+    std::unique_ptr<::whiteout::models::wem::StageRunner> stages_;
+    u64 stagesSession_ = 0;
+    u32 stagesGeneration_ = ~0u;
+    u32 stagesClip_ = ~0u;
+    /// What the host lends the stages: Snowball for a ragdoll.
+    std::unique_ptr<StagePhysics> physics_;
+    ::whiteout::models::wem::StageHooks stageHooks_;
 };
 
 } // namespace whiteout::flakes

@@ -109,7 +109,7 @@ bool Listed(const wem::Node& node, bool all) {
 
 } // namespace
 
-WorkshopPanel::WorkshopPanel(UiContext& ctx) : ctx_(ctx), trackSets_(ctx) {}
+WorkshopPanel::WorkshopPanel(UiContext& ctx) : ctx_(ctx), trackSets_(ctx), stages_(ctx) {}
 
 void WorkshopPanel::PickDonor(ViewerApp& app) {
     if (const std::optional<std::filesystem::path> file = PickModelToOpen())
@@ -148,15 +148,20 @@ void WorkshopPanel::Build() {
             }
         };
         const bool transfer = ws.tool == WorkshopState::Tool::AnimTransfer;
+        const char* shown = transfer                                      ? "workshop.tool.anim_transfer"
+                            : ws.tool == WorkshopState::Tool::TrackSets ? "workshop.tool.track_sets"
+                                                                        : "workshop.tool.pose_stages";
         ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * 0.6f);
-        if (ImGui::BeginCombo(T("workshop.tool"),
-                              T(transfer ? "workshop.tool.anim_transfer" : "workshop.tool.track_sets"))) {
+        if (ImGui::BeginCombo(T("workshop.tool"), T(shown))) {
             pick(WorkshopState::Tool::AnimTransfer, "workshop.tool.anim_transfer");
             pick(WorkshopState::Tool::TrackSets, "workshop.tool.track_sets");
+            pick(WorkshopState::Tool::PoseStages, "workshop.tool.pose_stages");
             ImGui::EndCombo();
         }
-        if (!transfer) {
+        if (ws.tool == WorkshopState::Tool::TrackSets) {
             trackSets_.Build(*session);
+        } else if (ws.tool == WorkshopState::Tool::PoseStages) {
+            stages_.Build(*session);
         } else {
             // Said until there is a donor; after that the tree wants the room.
             if (!ws.donor)

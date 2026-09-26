@@ -23,6 +23,7 @@
 #include <whiteout/models/mdx/structures.h>
 #include <whiteout/models/wem/converters.h>
 
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
@@ -1343,4 +1344,51 @@ TEST_CASE("every attribute track samples as the renderer plays it across the cor
     REQUIRE(models > 0u);
     REQUIRE(tally.compared > 0u);
     CHECK(tally.misses == 0u);
+}
+
+// ---------------------------------------------------------------------------
+// A clip of another game reads by its own rule (WEM_ANIMATION_RUNTIME_DESIGN.md
+// §7.1): the one intended change to what the editor shows
+// ---------------------------------------------------------------------------
+
+TEST_CASE("an .m3 clip in a Warcraft III document previews as StarCraft II plays it", "[anim][rule]") {
+    wem::Document document;
+    document.declare(wem::ProfileId::Wc3Reforged);
+    document.defaultProfile = wem::ProfileId::Wc3Reforged;
+    wem::Model& model = document.models.emplace_back();
+    wem::Node bone;
+    bone.name = "bone";
+    bone.kind = wem::NodeKind::Bone;
+    model.nodes.add(bone);
+    wem::AnimChannel channel;
+    channel.id = 1;
+    channel.target.kind = wem::TrackTarget::Kind::Node;
+    channel.target.node = 0;
+    channel.target.channel = wem::Channel::Translation;
+    channel.valueType = wem::geom::AttrType::F32x3;
+    model.animChannels.add(channel);
+
+    // A looping 1 s clip whose only track stops at 0.5 s.
+    wem::Clip clip;
+    clip.name = "Walk";
+    clip.model = 0;
+    clip.duration = 1.0f;
+    clip.looping = true;
+    clip.native.set("sequenceId", 0);
+    wem::SubTrack track;
+    track.channel = 1;
+    track.times = {0.0f, 0.5f};
+    for (const Vector3f& v : {Vector3f{0, 0, 0}, Vector3f{10, 0, 0}}) {
+        const u8* bytes = reinterpret_cast<const u8*>(&v);
+        track.values.insert(track.values.end(), bytes, bytes + sizeof(v));
+    }
+    clip.containers.emplace_back().subTracks.push_back(track);
+    document.clips.push_back(clip);
+
+    // StarCraft II wraps the track at its own last key: at 0.75 s it is a
+    // quarter of the way round again. Read as Warcraft III, the clip held.
+    document.clips[0].readRule = wem::ReadRule::Sc2;
+    CHECK(edit::PoseNodes(document, 0, edit::PoseTime{0, 750, 750}).t[0].x == Catch::Approx(5.0f));
+    document.clips[0].readRule = wem::ReadRule::Wc3;
+    CHECK(edit::PoseNodes(document, 0, edit::PoseTime{0, 750, 750}).t[0].x == Catch::Approx(10.0f));
 }

@@ -13,6 +13,7 @@
 
 #include "edit/anim_edits.h"
 #include "edit/anim_sample.h"
+#include "edit/pose_feed.h"
 #include "io/mdx_animation.h"
 
 #include <whiteout/models/mdx/structures.h>
@@ -288,4 +289,61 @@ TEST_CASE("no override changes nothing", "[anim][a8]") {
     REQUIRE(plain.all.size() == ignored.all.size());
     for (usize i = 0; i < plain.all.size(); ++i)
         CHECK(std::memcmp(&plain.all[i], &ignored.all[i], sizeof(Matrix44f)) == 0);
+}
+
+// ---------------------------------------------------------------------------
+// G-E — the pose feed (WEM_ANIMATION_RUNTIME_DESIGN.md §7.2): every node the
+// actor can take, written as the Animator poses it, whatever the actor itself
+// is playing; a billboarded subtree left to the actor.
+// ---------------------------------------------------------------------------
+
+namespace {
+
+std::vector<i32> TargetsOf(const Evaluated& evaluated, const wem::NodeTree& tree) {
+    std::vector<i32> targets(tree.size(), -1);
+    for (u32 n = 0; n < tree.size(); ++n)
+        targets[n] = HierarchyIndex(evaluated, n);
+    return targets;
+}
+
+} // namespace
+
+TEST_CASE("the pose feed poses the actor as the Animator does", "[anim][ge]") {
+    const wem::Document document = Import();
+    const u32 walk = ClipNamed(document, "Walk");
+    const u32 stand = ClipNamed(document, "Stand");
+    const wem::NodeTree& tree = document.models[0].nodes;
+    for (const u32 ms : {0u, 300u, 777u, 1000u}) {
+        INFO("Walk at " << ms);
+        const edit::NodePose pose = edit::PoseNodes(document, 0, edit::PoseTime{walk, ms, static_cast<i32>(ms)});
+        // The actor stands in another clip: the feed alone decides the pose.
+        const Evaluated actor = Evaluate(document, stand, 500);
+        const std::vector<NodeOverride> overrides =
+            edit::MdxPoseOverrides(document, 0, pose, TargetsOf(actor, tree));
+        CHECK(overrides.size() == tree.size());
+        const Evaluated fed = Evaluate(document, stand, 500, overrides);
+        for (u32 n = 0; n < tree.size(); ++n) {
+            INFO("node " << tree.nodes[n].name);
+            const i32 at = HierarchyIndex(fed, n);
+            REQUIRE(at >= 0);
+            CHECK(Close(fed.all[static_cast<usize>(at)], pose.skin[n], 1e-5f));
+        }
+    }
+}
+
+TEST_CASE("the pose feed leaves a billboarded subtree to the actor", "[anim][ge]") {
+    wem::Document document = Import();
+    const u32 walk = ClipNamed(document, "Walk");
+    const u32 turned = NodeNamed(document, "plain");
+    document.models[0].nodes.nodes[turned].flags = wem::NodeFlags::Billboarded;
+    const wem::NodeTree& tree = document.models[0].nodes;
+    const edit::NodePose pose = edit::PoseNodes(document, 0, edit::PoseTime{walk, 300, 300});
+    const Evaluated actor = Evaluate(document, walk, 300);
+    const std::vector<i32> targets = TargetsOf(actor, tree);
+    const std::vector<NodeOverride> overrides = edit::MdxPoseOverrides(document, 0, pose, targets);
+    for (const NodeOverride& entry : overrides) {
+        CHECK(entry.node != targets[turned]);
+        CHECK(entry.node != targets[NodeNamed(document, "plain_tip")]);
+    }
+    CHECK(overrides.size() == tree.size() - 2);
 }

@@ -17,12 +17,14 @@
 // See WEM_INTEGRATION_DESIGN.md §5.
 // ============================================================================
 
+#include "io/wem/wem_import.h"
 #include "whiteout/flakes/model_source.h"
 #include "whiteout/flakes/types.h"
 
 #include <whiteout/models/cross/wc3_sc2_emitters.h>
 #include <whiteout/models/m3/structures.h>
 #include <whiteout/models/mdx/structures.h>
+#include <whiteout/models/wem/anim/stages.h>
 #include <whiteout/models/wem/converters.h>
 #include <whiteout/models/wem/diagnostics.h>
 #include <whiteout/models/wem/document.h>
@@ -175,6 +177,10 @@ struct MdxExportOptions {
     /// Both viewer callers set it (`MakeLodSimplifier`); a consumer without the
     /// viewer (the web package, the Python bindings) has none.
     LodSimplifier simplifyLod;
+
+    /// The host's physics for the pose stages' bake (`PrepareWemExport`); a
+    /// ragdoll or cloth stage without it is reported and left out.
+    const wem::StageHooks* stageHooks = nullptr;
 };
 
 /// The ladder one export wrote, or why it wrote none.
@@ -229,6 +235,20 @@ MdxLodResult GenerateLodLadder(wem::Document& document, const wem::LodExport& se
 /// one because the two differ in exactly the way a file differs from a view —
 /// a file has no host to stamp a `worldScale` on, so it is rescaled, and its
 /// textures have to be named rather than keyed by id.
+/// @brief The one way a document goes to a file (WEM_ANIMATION_RUNTIME_DESIGN.md
+///        §6.1): baked in its own space, staged for @p profile, and its
+///        crossings resampled in the target's.
+///
+/// `BakeStages` runs on a copy before the staging, `wem::ResampleForTarget` on
+/// the staged copy after it, against what the editor showed under the main
+/// profile's storage. Each copies only when it has something to do, so an
+/// untouched document stages exactly as `StageWemDocument` stages it. Every
+/// export route calls this. An open (`BuildWemSource`) bakes the stages alone,
+/// and the editor's rebuild asks it not to where the editor poses the model.
+WemStagingResult PrepareWemExport(const wem::Document& document, wem::ProfileId profile,
+                                  wem::Document& scratch, const WemStagingOptions& options = {},
+                                  const wem::StageHooks* hooks = nullptr);
+
 MdxExportResult ConvertWemToMdx(const wem::Document& document,
                                 const MdxExportOptions& options = {});
 
@@ -271,6 +291,9 @@ struct M3ExportOptions {
     /// rescaled -- beside the model, for a crossing that joins records to it
     /// through @ref M3ExportResult::map. A copy, so only when asked.
     bool keepStagedDocument = false;
+
+    /// The host's physics for the pose stages' bake (`PrepareWemExport`).
+    const wem::StageHooks* stageHooks = nullptr;
 };
 
 struct M3ExportResult {

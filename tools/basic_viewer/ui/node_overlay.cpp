@@ -963,8 +963,6 @@ void NodeOverlay::ApplyTrailDrag(edit::EditSession& session, const Vector3f& ren
     edit::DragTrailKey(session.Document(), session.ModelIndex(), keyDrag_, trailNode_, trailMs_,
                        inDocument);
     session.MarkWritten();
-    if (const model::Actor* actor = ctx_.app.Playback().FocusActor())
-        ctx_.liveMesh.Write(ctx_.app, session, PoseAtPlayhead(session, *actor));
 }
 
 void NodeOverlay::EndTrailDrag(edit::EditSession& session) {
@@ -976,12 +974,6 @@ void NodeOverlay::EndTrailDrag(edit::EditSession& session) {
     if (changed)
         session.Commit(std::move(edit));
     session.MarkWritten();
-    // As a gizmo key drag ends (§5.5): the mesh holds the drag's pose until
-    // the rebuild catches up, or lets go at once when nothing changed.
-    if (changed)
-        ctx_.liveMesh.Hold(session, ctx_.app.Edit().PlayheadTime());
-    else
-        ctx_.liveMesh.Clear(ctx_.app);
     keyDragging_ = false;
     keyDrag_ = {};
     dragRoots_.clear();
@@ -1124,8 +1116,6 @@ void NodeOverlay::BeginKeyDrag(edit::EditSession& session, edit::KeyTool tool) {
             std::memcpy(before.data(), kind == edit::kTrsScale ? &at.s : &at.t, sizeof(Vector3f));
         keyBefore_.push_back(std::move(before));
     }
-    // The live mesh follows the roots (§5.5).
-    ctx_.liveMesh.Begin(ctx_.app, session, dragRoots_);
     keyDragging_ = true;
 }
 
@@ -1147,9 +1137,6 @@ void NodeOverlay::ApplyKeyDrag(edit::EditSession& session, const Matrix44f& delt
                                  keyBlendMs_, inDocument, factors);
     }
     session.MarkWritten();
-    // The markers' own pose, so mesh and markers agree.
-    if (const model::Actor* actor = ctx_.app.Playback().FocusActor())
-        ctx_.liveMesh.Write(ctx_.app, session, PoseAtPlayhead(session, *actor));
 }
 
 void NodeOverlay::EndKeyDrag(edit::EditSession& session) {
@@ -1159,14 +1146,8 @@ void NodeOverlay::EndKeyDrag(edit::EditSession& session) {
         session.Commit(edit::DiffClips(session.Document(), session.ModelIndex(), keyDrag_.before));
     } else {
         edit::CancelKeyDrag(session.Document(), session.ModelIndex(), keyDrag_);
-        ctx_.liveMesh.Clear(ctx_.app);
     }
     session.MarkWritten();
-    // The mesh keeps the drag's pose until the rebuild takes over (§5.5): held
-    // at the generation after the release's own write, or the next frame would
-    // take that write for a newer edit and let them go.
-    if (moved_)
-        ctx_.liveMesh.Hold(session, ctx_.app.Edit().PlayheadTime());
     keyDragging_ = false;
     autoIking_ = false;
     autoIk_ = {};
@@ -1301,7 +1282,6 @@ void NodeOverlay::CancelKeyDrag(edit::EditSession& session) {
         edit::CancelKeyDrag(session.Document(), session.ModelIndex(), keyDrag_);
         session.MarkWritten();
     }
-    ctx_.liveMesh.Clear(ctx_.app);
     keyDragging_ = false;
     autoIking_ = false;
     autoIk_ = {};
@@ -1391,7 +1371,6 @@ bool NodeOverlay::BeginAutoIkDrag(edit::EditSession& session, std::span<const u3
     keyTool_ = edit::KeyTool::Rotate;
     autoIk_ = std::move(drag);
     dragRoots_ = edit::AutoIkNodes(*tree, autoIk_);
-    ctx_.liveMesh.Begin(ctx_.app, session, dragRoots_);
     lastScreenDelta_ = Vector3f{0, 0, 0};
     // A marker is grabbed on the camera-facing plane through where it stands.
     grabOrigin_ = origin;
@@ -1418,7 +1397,6 @@ void NodeOverlay::ApplyAutoIkDrag(edit::EditSession& session, const Matrix44f& d
             if (keyable && chain != autoIk_.chain) {
                 autoIk_.chain = std::move(chain);
                 dragRoots_ = edit::AutoIkNodes(*tree, autoIk_);
-                ctx_.liveMesh.Begin(ctx_.app, session, dragRoots_);
             }
         }
     }
@@ -1426,8 +1404,6 @@ void NodeOverlay::ApplyAutoIkDrag(edit::EditSession& session, const Matrix44f& d
     const Matrix44f inDocument = docToRender_ * delta * renderToDoc_;
     edit::ApplyAutoIk(document, model, keyDrag_, autoIk_, inDocument, ctx_.app.Edit().BlendMs());
     session.MarkWritten();
-    if (const model::Actor* actor = ctx_.app.Playback().FocusActor())
-        ctx_.liveMesh.Write(ctx_.app, session, PoseAtPlayhead(session, *actor));
 }
 
 std::string NodeOverlay::AutoIkHint(const edit::EditSession& session, u32 node) const {
@@ -1628,7 +1604,6 @@ void NodeOverlay::Interact(ImDrawList* dl, wem::NodeTree& tree, edit::EditSessio
             trailMs_ = dot.ms;
             trailDelta_ = Vector3f{0, 0, 0};
             dragRoots_ = {dot.node};
-            ctx_.liveMesh.Begin(ctx_.app, session, dragRoots_);
             // The screen plane through the dot's own point, as a marker drag
             // takes the plane through the marker.
             Vector3f rayO, rayD;
@@ -2029,60 +2004,39 @@ void NodeOverlay::FrameNodes(const std::vector<u32>& nodes) {
 
 // ---- The frame --------------------------------------------------------------
 
-void NodeOverlay::WriteTPoseOverrides(edit::EditSession* session) {
+void NodeOverlay::PoseTPosePreview(edit::EditSession* session) {
     ViewerApp& app = ctx_.app;
-    model::Actor* actor = app.Playback().FocusActor();
-    if (tposeActor_ != actor)
-        posedTPose_.clear();
-    if (actor != nullptr && !posedTPose_.empty()) {
-        // Only this overlay's own, for the reason the live mesh has.
-        edit::ForgetOverrides(actor->hostOverrides, posedTPose_);
-        posedTPose_.clear();
-    }
-    tposeActor_ = actor;
     tposePose_.reset();
     const DocumentState& state = app.Documents().ActiveState();
     const TPoseState& tpose = app.Edit().TPose();
-    if (!actor || !session || !tpose.open || !tpose.preview || tpose.comparing ||
-        state.workspace != Workspace::Nodes || state.mode != ViewerMode::Edit) {
+    if (!session || state.workspace != Workspace::Nodes || state.mode != ViewerMode::Edit)
         return;
-    }
     const wem::Document& document = session->Document();
     const u32 model = session->ModelIndex();
     if (model >= document.models.size())
         return;
+    // Out of the T-pose preview, the rest with its constraints on, as the pose
+    // feed shows the mesh (`EditService::FeedPose`).
+    if (!(tpose.open && tpose.preview)) {
+        if (edit::Constrained(document, model))
+            tposePose_ = edit::PoseNodes(document, model, edit::PoseTime{});
+        return;
+    }
+    if (tpose.comparing)
+        return;
     const u32 slot = document.models[model].tPose;
     if (slot >= document.models[model].testPoses.size())
         return;
-    // The stored pose IS a test pose, so the sampler that shows the Skin
-    // workspace's shows this one: no second path, and no second answer.
+    // What the pose feed shows on the actor (`EditService::FeedPose`), posed
+    // again for the markers: the stored pose IS a test pose, so the sampler
+    // that shows the Skin workspace's shows this one.
     const std::vector<edit::NodeDelta> deltas =
         edit::TestPoseDeltas(document.models[model], slot);
     if (deltas.empty())
         return;
     const edit::NodePose posed = edit::PoseNodes(document, model, edit::PoseTime{}, deltas);
-    if (posed.skin.empty())
-        return;
-    // The markers read it from here rather than posing the tree a second time.
-    tposePose_ = posed;
-    // The space half of `DocumentToRender`, without the actor's world, which
-    // the override request adds -- as the live mesh does it.
-    const Matrix44f space =
-        edit::DocumentToRender(Matrix44f::identity(), 1.0f, document.space);
-    const Matrix44f back = Matrix44f::inverse(space);
-    // One entry per MOVED node: the renderer composes every child from its
-    // parent's overridden frame, so a turned shoulder takes the arm with it.
-    for (const edit::NodeDelta& delta : deltas) {
-        const i32 target =
-            session->Numbering() == state.nodeObjectIdNumbering
-                ? edit::RendererNodeOf(*actor, state.nodeObjectId, delta.node)
-                : -1;
-        if (target < 0 || delta.node >= posed.skin.size())
-            continue;
-        actor->hostOverrides.push_back(
-            {target, back * posed.skin[delta.node] * space, /*replace=*/true});
-        posedTPose_.push_back(target);
-    }
+    if (!posed.skin.empty())
+        tposePose_ = posed;
 }
 
 void NodeOverlay::Build() {
@@ -2096,11 +2050,7 @@ void NodeOverlay::Build() {
     // so a workspace left behind would leave its rig standing in the viewport.
     app.Service().Scene().Overlay().Clear();
 
-    // Overrides held past a release (§5.5): the rebuild's new actor never had
-    // them, and an undo, a playhead move or leaving the workspace means they
-    // no longer show the document. Whoever's drag wrote them.
-    ctx_.liveMesh.Tick(app, session, state.workspace == Workspace::Animations && state.mode == ViewerMode::Edit);
-    WriteTPoseOverrides(session);
+    PoseTPosePreview(session);
 
     // Another document's buffer, or none: a pick waiting for a parent belongs
     // to the selection it was begun on.

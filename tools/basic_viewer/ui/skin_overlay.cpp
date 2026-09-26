@@ -245,43 +245,6 @@ void SkinOverlay::RefreshPose(edit::EditSession& session) {
     ++pose_.key;
 }
 
-void SkinOverlay::WritePoseOverrides(edit::EditSession& session) {
-    model::Actor* actor = ctx_.app.Playback().FocusActor();
-    if (!actor) {
-        posed_.clear();
-        posedActor_ = nullptr;
-        return;
-    }
-    // A rebuilt actor never had them: the old one went with its overrides.
-    if (posedActor_ != actor)
-        posed_.clear();
-    std::vector<NodeOverride>& held = actor->hostOverrides;
-    if (!posed_.empty()) {
-        // Only this workspace's own, for the reason the live mesh has (C23).
-        edit::ForgetOverrides(held, posed_);
-        posed_.clear();
-    }
-    posedActor_ = actor;
-    const edit::PoseStripState& strip = session.PoseStrip();
-    if (strip.deltas.empty() || nodePose_.skin.empty())
-        return;
-    // The space half of `DocumentToRender`, without the actor's world, which the
-    // override request adds -- as the live mesh does it.
-    const Matrix44f space =
-        edit::DocumentToRender(Matrix44f::identity(), 1.0f, session.Document().space);
-    const Matrix44f back = Matrix44f::inverse(space);
-    // One entry per MOVED bone, not per bone it reaches: the renderer composes
-    // every child from its parent's overridden frame, so a turned shoulder
-    // takes the arm with it (§11.2).
-    for (const edit::NodeDelta& delta : strip.deltas) {
-        const i32 target = RendererNodeOf(delta.node);
-        if (target < 0 || delta.node >= nodePose_.skin.size())
-            continue;
-        held.push_back({target, back * nodePose_.skin[delta.node] * space, /*replace=*/true});
-        posed_.push_back(target);
-    }
-}
-
 namespace {
 
 /// Row @p row of @p m as a direction, or +Z when it is degenerate.
@@ -1199,12 +1162,8 @@ void SkinOverlay::Build() {
             (radial_ == 1 ? brush.radiusPixels : brush.strength) = radialBefore_;
             radial_ = 0;
         }
-        // The overrides go with the workspace: a hand pose is not what another
-        // workspace should be looking at (§11.2).
-        if (posedActor_ && session)
-            WritePoseOverrides(*session);
-        posed_.clear();
-        posedActor_ = nullptr;
+        // The hand pose goes with the workspace: the pose feed shows it only
+        // here (§11.2, WEM_ANIMATION_RUNTIME_DESIGN.md §7.2).
         posing_ = false;
         poseKey_ = ~0ull;
         pose_ = {};
@@ -1266,9 +1225,6 @@ void SkinOverlay::Build() {
     DrawToolHint(session->SkinTools().tool);
     DrawHover();
     Publish(true);
-    // After every panel and after the node overlay, which owns the same
-    // override vector (C23).
-    WritePoseOverrides(*session);
     if (frameWanted_) {
         frameWanted_ = false;
         FrameSelection();

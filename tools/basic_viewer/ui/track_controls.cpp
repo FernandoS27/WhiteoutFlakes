@@ -86,6 +86,8 @@ std::string OwnerName(const edit::EditSession& session, const wem::TrackTarget& 
 std::string TrackName(const edit::TrackRow& row) {
     if (!row.nameKey || !*row.nameKey)
         return edit::DescribeTarget(row.target);
+    if (!row.label.empty())
+        return row.label + " · " + T(row.nameKey);
     return T(row.nameKey);
 }
 

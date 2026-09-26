@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Fernando Sahmkow
 
 #include "m3_export.h"
+#include "pose_stage_physics.h"
 
 #include "color_math.h"
 #include "export_text.h"
@@ -1046,6 +1047,11 @@ M3ExportReport ExportInChain(const M3ExportRequest& request, M3ExportChain& chai
         m3Options.warcraftEmitters = std::move(emitters);
     }
     m3Options.keepStagedDocument = source != nullptr;
+    // A ragdoll stage bakes through the host's physics, run afresh for the
+    // export rather than from wherever the preview left it.
+    StagePhysics bakePhysics;
+    const wem::StageHooks bakeHooks = bakePhysics.Hooks();
+    m3Options.stageHooks = &bakeHooks;
     io::M3ExportResult converted = io::ConvertWemToM3(document, m3Options);
     report.diagnostics.append(converted.diagnostics);
     if (!converted.ok()) {

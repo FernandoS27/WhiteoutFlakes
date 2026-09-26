@@ -10,7 +10,6 @@
 // widget saving on its own.
 // ============================================================================
 
-#include "ui/live_mesh.h"
 #include "ui/live_tint.h"
 #include "whiteout/flakes/types.h"
 
@@ -38,9 +37,6 @@ struct UiContext {
     /// Raised by the menu and by the ribbon, consumed by ViewerUI, so neither
     /// has to hold the prompt — `createKeyRequested`'s arrangement.
     bool newModelRequested = false;
-    /// The live mesh every transform drag of the Animations workspace hands its
-    /// nodes to: the gizmo's, the right panel's fields, a curve window's.
-    LiveMesh liveMesh;
     /// The live tint the Mesh workspace's colour and alpha drags hand their
     /// meshes to.
     LiveTint liveTint;

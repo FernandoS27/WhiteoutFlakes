@@ -105,6 +105,12 @@ const wem::ClipTrackSet* ClipTrackSetUse(const wem::Document& document, u32 clip
 void SetClipTrackSet(wem::Document& document, u32 model, u32 clip, u32 set, bool used, i32 priority);
 void SetClipTrackSetPriority(wem::Document& document, u32 clip, u32 set, i32 priority);
 
+/// The lowest priority a use of @p set in @p clip may take: above everything it
+/// splits from under a Warcraft III main profile (`wem::TrackSetFloor`), and
+/// anything at all under a game that layers. Both setters clamp to it, and
+/// the default is kept below the sets its clip plays.
+i32 LowestTrackSetPriority(const wem::Document& document, u32 clip, u32 set);
+
 /// Container 0's priority: what the default set plays at.
 i32 ClipDefaultPriority(const wem::Document& document, u32 clip);
 void SetClipDefaultPriority(wem::Document& document, u32 clip, i32 priority);

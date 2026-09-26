@@ -144,6 +144,18 @@ const wem::ClipTrackSet* ClipTrackSetUse(const wem::Document& document, u32 clip
     return nullptr;
 }
 
+i32 LowestTrackSetPriority(const wem::Document& document, u32 clip, u32 set) {
+    if (clip >= document.clips.size() || document.clips[clip].model >= document.models.size())
+        return 0;
+    const wem::Clip& target = document.clips[clip];
+    const std::vector<wem::TrackSet>& sets = document.models[target.model].trackSets;
+    // A game that plays one layer gets nothing from a set below what it splits
+    // from, and loses its tracks to rest in the preview (§3.4).
+    if (wem::GameOf(document.defaultProfile) != wem::Game::Warcraft || set >= sets.size())
+        return 0;
+    return wem::TrackSetFloor(target, sets[set]) + 1;
+}
+
 void SetClipTrackSet(wem::Document& document, u32 model, u32 clip, u32 set, bool used, i32 priority) {
     if (clip >= document.clips.size() || document.clips[clip].model != model || model >= document.models.size() ||
         set >= document.models[model].trackSets.size())
@@ -151,7 +163,7 @@ void SetClipTrackSet(wem::Document& document, u32 model, u32 clip, u32 set, bool
     std::vector<wem::ClipTrackSet>& uses = document.clips[clip].trackSets;
     const auto at = std::find_if(uses.begin(), uses.end(), [&](const wem::ClipTrackSet& use) { return use.set == set; });
     if (used && at == uses.end())
-        uses.push_back({set, priority});
+        uses.push_back({set, std::max(priority, LowestTrackSetPriority(document, clip, set))});
     else if (!used && at != uses.end())
         uses.erase(at);
 }
@@ -159,9 +171,10 @@ void SetClipTrackSet(wem::Document& document, u32 model, u32 clip, u32 set, bool
 void SetClipTrackSetPriority(wem::Document& document, u32 clip, u32 set, i32 priority) {
     if (clip >= document.clips.size())
         return;
+    const i32 lowest = LowestTrackSetPriority(document, clip, set);
     for (wem::ClipTrackSet& use : document.clips[clip].trackSets)
         if (use.set == set)
-            use.priority = priority;
+            use.priority = std::max(priority, lowest);
 }
 
 i32 ClipDefaultPriority(const wem::Document& document, u32 clip) {
@@ -176,6 +189,10 @@ void SetClipDefaultPriority(wem::Document& document, u32 clip, i32 priority) {
     wem::Clip& target = document.clips[clip];
     if (target.containers.empty())
         target.containers.emplace_back();
+    // The default may not climb to a set it plays (§3.4).
+    if (wem::GameOf(document.defaultProfile) == wem::Game::Warcraft)
+        for (const wem::ClipTrackSet& use : target.trackSets)
+            priority = std::min(priority, use.priority - 1);
     target.containers.front().priority = priority;
 }
 

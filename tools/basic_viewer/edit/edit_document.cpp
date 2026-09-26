@@ -4,7 +4,11 @@
 #include "documents/document_manager.h"
 #include "documents/playback_controller.h"
 #include "edit/extent_edits.h"
+#include "edit/anim_mix.h"
 #include "edit/mesh_edits.h"
+#include "edit/pose_feed.h"
+#include "edit/skin_edits.h"
+#include "edit/skin_pose.h"
 #include "edit/tpose_edits.h"
 #include "edit/profile_edits.h"
 #include "export/lod_simplify.h"
@@ -56,8 +60,10 @@ constexpr f32 kRebuildBudgetMs = 50.0f;
 /// the user asked to edit it. Entering Edit Mode changes what the model *is*,
 /// not what it looks like.
 wem::ProfileId PickProfile(const wem::Document& document, bool hd) {
+    // Never another game's: a document whose main profile is StarCraft II is
+    // not opened as Warcraft III (WEM_ANIMATION_RUNTIME_DESIGN.md §3.7).
     const wem::ProfileId wanted = hd ? wem::ProfileId::Wc3Reforged : wem::ProfileId::Wc3Classic;
-    if (document.carries(wanted))
+    if (document.carries(wanted) && wem::GameOf(wanted) == wem::GameOf(document.defaultProfile))
         return wanted;
     return document.defaultProfile;
 }
@@ -80,6 +86,13 @@ std::string EnteredLine(wem::ProfileId profile) {
 bool RestsTheModel(Workspace workspace) {
     return workspace == Workspace::Nodes || workspace == Workspace::Mesh ||
            workspace == Workspace::Skin || workspace == Workspace::Uv;
+}
+
+/// Whether the actor plays the pose stages baked into its tracks: everywhere
+/// but where the editor poses the model itself (`FeedPose`) or rests it.
+bool BakesStages(const DocumentState& state) {
+    return state.mode != ViewerMode::Edit ||
+           (state.workspace != Workspace::Animations && !RestsTheModel(state.workspace));
 }
 
 /// What the element levels' map was just made from (§6.1): the numbering and
@@ -121,6 +134,17 @@ void FollowMeshNumbering(DocumentState& state, const std::vector<u32>& meshRemap
     std::sort(hidden.begin(), hidden.end());
     hidden.erase(std::unique(hidden.begin(), hidden.end()), hidden.end());
     state.hiddenGeosets = std::move(hidden);
+}
+
+/// The map's node half for the actor already up, which the pose feed names
+/// renderer nodes through: entering a workspace does not always rebuild.
+void StampNodeMap(DocumentState& state) {
+    if (!state.edit)
+        return;
+    const edit::EditSession& session = *state.edit;
+    state.nodeObjectId =
+        wem::MdxExportMapOf(session.Document(), session.ModelIndex(), session.DrawnProfile()).nodeObjectId;
+    state.nodeObjectIdNumbering = session.Numbering();
 }
 
 } // namespace
@@ -431,6 +455,12 @@ void EditService::LeaveWorkspace(DocumentState& state, Workspace workspace) {
         state.timelinePose = {};
         if (state.edit)
             state.edit->Timeline().sequence = actor ? actor->animation.ActiveSequenceIndex() : -1;
+        // Game preview is the timeline's: every other workspace poses the
+        // document, and the rebuild puts it back on screen.
+        if (state.edit && state.edit->Timeline().gamePreview) {
+            state.edit->Timeline().gamePreview = false;
+            state.edit->RequestRebuild();
+        }
         if (state.restorePlaying)
             playback_.SetPaused(false);
         break;
@@ -533,6 +563,9 @@ void EditService::EnterWorkspace(Document& doc, Workspace workspace) {
         }
         if (workspace == Workspace::Skin && state.edit)
             EnterSkin(state);
+        // Nodes poses its constraints at rest through the pose feed.
+        if (workspace == Workspace::Nodes)
+            StampNodeMap(state);
         // The rest pose is the whole point of the workspace: the clock stops,
         // the actor is pinned at its bind, and `Tick` holds its cloth — a solver
         // keeps stepping while the clock is paused, and a cape drooping under a
@@ -553,6 +586,7 @@ void EditService::EnterWorkspace(Document& doc, Workspace workspace) {
         playback_.SetPaused(true);
         ResolveTimelineClip(state);
         state.timelinePose = {};
+        StampNodeMap(state);
         break;
     // Profiles neither stops nor rests the model: a set is judged the way it
     // draws, animated.
@@ -808,6 +842,100 @@ void EditService::TickSkinPose(DocumentState& state, model::Actor& actor) {
     request.ms = pose.ms;
     request.clock = edit::PoseRequest::Clock::Pin;
     edit::PoseActorAt(actor, request);
+}
+
+void EditService::FeedPose(DocumentState& state, model::Actor& actor) {
+    edit::EditSession& session = *state.edit;
+    const wem::Document& document = session.Document();
+    const u32 model = session.ModelIndex();
+    std::optional<edit::NodePose> pose;
+    if (state.mode == ViewerMode::Edit && model < document.models.size() && !session.Timeline().gamePreview &&
+        session.Numbering() == state.nodeObjectIdNumbering) {
+        if (state.workspace == Workspace::Animations) {
+            // The mix beside the timeline's clip, when there is one (§7.4).
+            edit::PoseTime at = PlayheadTime();
+            const wem::Mix mix = edit::TimelineMix(document, model, session.Timeline(), at.ms, at.globalMs);
+            if (!session.Timeline().extra.empty())
+                at.mix = &mix;
+            const bool physics = std::any_of(document.models[model].poseStages.begin(),
+                                             document.models[model].poseStages.end(), [](const wem::PoseStage& s) {
+                                                 return s.enabled && wem::IsPhysicsStage(s.kind);
+                                             });
+            pose = physics ? PoseWithPhysics(session, mix, at) : edit::PoseNodes(document, model, at);
+        } else if (state.workspace == Workspace::Skin) {
+            const edit::PoseStripState& strip = session.PoseStrip();
+            const edit::PoseTime at = strip.rest ? edit::PoseTime{}
+                                                 : edit::PoseTime{strip.clip, strip.ms, static_cast<i32>(strip.ms)};
+            if (!strip.rest || !strip.deltas.empty())
+                pose = edit::PoseNodes(document, model, at, strip.deltas);
+        } else if (state.workspace == Workspace::Nodes && edit::Constrained(document, model) &&
+                   !(state.tpose.open && state.tpose.preview)) {
+            // The rest, with its constraints on: a constrained node stands where
+            // they put it, as the markers draw it (`NodeOverlay`).
+            pose = edit::PoseNodes(document, model, edit::PoseTime{});
+        } else if (state.workspace == Workspace::Nodes && state.tpose.open && state.tpose.preview &&
+                   !state.tpose.comparing) {
+            // The stored pose IS a test pose, so the sampler that shows the
+            // Skin workspace's shows this one.
+            const u32 slot = document.models[model].tPose;
+            if (slot < document.models[model].testPoses.size()) {
+                const std::vector<edit::NodeDelta> deltas = edit::TestPoseDeltas(document.models[model], slot);
+                if (!deltas.empty())
+                    pose = edit::PoseNodes(document, model, edit::PoseTime{}, deltas);
+            }
+        }
+    }
+    if (!pose) {
+        actor.hostOverrides.clear();
+        return;
+    }
+    std::vector<i32> targets(document.models[model].nodes.size(), -1);
+    for (u32 n = 0; n < targets.size(); ++n)
+        targets[n] = edit::RendererNodeOf(actor, state.nodeObjectId, n);
+    actor.hostOverrides = edit::MdxPoseOverrides(document, model, *pose, targets);
+}
+
+edit::NodePose EditService::PoseWithPhysics(const edit::EditSession& session, const wem::Mix& mix,
+                                           const edit::PoseTime& at) {
+    const wem::Document& document = session.Document();
+    const u32 model = session.ModelIndex();
+    const edit::TimelineState& timeline = session.Timeline();
+    // A physics state is only good for the document, clip and session it was
+    // run on: anything else starts it again, warmed.
+    if (!physics_) {
+        physics_ = std::make_unique<StagePhysics>();
+        stageHooks_ = physics_->Hooks();
+    }
+    if (!stages_ || stagesSession_ != session.Serial() || stagesGeneration_ != session.Generation() ||
+        stagesClip_ != timeline.clip) {
+        if (stages_)
+            stages_->reset(&stageHooks_);
+        stages_ = std::make_unique<wem::StageRunner>(document, model);
+        stagesSession_ = session.Serial();
+        stagesGeneration_ = session.Generation();
+        stagesClip_ = timeline.clip;
+    }
+    const wem::Animator animator(document, model);
+    wem::Pose posed;
+    animator.evaluate(mix, posed);
+    const bool loops = edit::IsModelClip(document, model, timeline.clip) &&
+                       (timeline.loop || document.clips[timeline.clip].looping);
+    const f32 loop = loops ? document.clips[timeline.clip].duration : 0.0f;
+    stages_->run(animator, mix, posed, static_cast<f32>(at.ms) / 1000.0f, loop, &stageHooks_);
+    edit::NodePose out;
+    out.skin = std::move(posed.skinning);
+    out.frame = std::move(posed.frame);
+    return out;
+}
+
+void EditService::SetGamePreview(bool on) {
+    Document* doc = documents_.Active();
+    edit::EditSession* session = doc ? doc->state.edit.get() : nullptr;
+    if (!session || session->Timeline().gamePreview == on)
+        return;
+    session->Settle();
+    session->Timeline().gamePreview = on;
+    RebuildActor(*doc, /*forced=*/true);
 }
 
 void EditService::TickTimeline(DocumentState& state, model::Actor& actor) {
@@ -1222,12 +1350,16 @@ bool EditService::ActivateProfile(wem::ProfileId profile) {
         return false;
     }
     session->Settle();
-    session->Commit(edit::ActivateProfile(session->Document(), profile, session->Profile()));
+    // A move to another game converts the clips, and says what it did.
+    wem::Diagnostics report;
+    session->Commit(edit::ActivateProfile(session->Document(), profile, session->Profile(), &report));
     // Another profile is another file in another render mode: rebuilt now,
     // rather than a quarter-second behind the button.
     RebuildActor(*doc);
     status_ = EnteredLine(profile);
     std::printf("[viewer] %s\n", status_.c_str());
+    if (!report.empty())
+        std::fprintf(stderr, "%s", io::DescribeWemDiagnostics(report).c_str());
     return true;
 }
 
@@ -1289,6 +1421,7 @@ void EditService::Tick(f32 dt) {
             TickTimeline(state, *actor);
         if (state.mode == ViewerMode::Edit && state.workspace == Workspace::Skin)
             TickSkinPose(state, *actor);
+        FeedPose(state, *actor);
     }
 
     // The Workshop's preview is a view too: built when it changes, dropped
@@ -1304,6 +1437,15 @@ void EditService::Tick(f32 dt) {
     // from the one the actor was built from (§12.6) -- the toggle either way,
     // and leaving the workspace with it on.
     if (state.mode == ViewerMode::Edit && SkinAs(state) != state.builtSkinAs) {
+        RebuildActor(*doc);
+        return;
+    }
+    // The same for the pose stages, on a model that has one.
+    const wem::Document& document = state.edit->Document();
+    const u32 model = state.edit->ModelIndex();
+    if (BakesStages(state) != state.builtStagesBaked && model < document.models.size() &&
+        std::any_of(document.models[model].poseStages.begin(), document.models[model].poseStages.end(),
+                    [](const wem::PoseStage& s) { return s.enabled; })) {
         RebuildActor(*doc);
         return;
     }
@@ -1388,8 +1530,27 @@ bool EditService::RebuildActor(Document& doc, bool forced) {
     }
     // The Workshop's preview: a donor animation transferred into the copy.
     StageWorkshopPreview(state, staged.document);
+    // Game preview (WEM_ANIMATION_RUNTIME_DESIGN.md §7.3): the copy baked as
+    // its export bakes it, so the viewport shows what the game will play.
+    if (session->Timeline().gamePreview) {
+        io::WemStagingOptions options;
+        options.oneSet = false;
+        wem::Document baked;
+        // Physics as the export runs it: afresh, from rest.
+        StagePhysics bakePhysics;
+        const wem::StageHooks bakeHooks = bakePhysics.Hooks();
+        const io::WemStagingResult prepared =
+            io::PrepareWemExport(staged.document, drawn, baked, options, &bakeHooks);
+        if (prepared.ok() && prepared.document != &staged.document)
+            staged.document = *prepared.document;
+    }
     io::WemMdxOptions mdx;
     mdx.skinAs = SkinAs(state);
+    StagePhysics spawnPhysics;
+    const wem::StageHooks spawnHooks = spawnPhysics.Hooks();
+    mdx.bakeStages = BakesStages(state);
+    mdx.stageHooks = &spawnHooks;
+    state.builtStagesBaked = mdx.bakeStages;
     // The UV workspace draws the set it is working on, whatever the profile
     // writes (EDIT_MODE_UV_DESIGN.md §9.1): set 0 is already the first slot,
     // so only a set past it asks for anything.
@@ -1467,8 +1628,10 @@ bool EditService::RebuildActor(Document& doc, bool forced) {
                                     : std::vector<std::vector<u32>>{};
     // The T-pose preview reads the same map, in Nodes (EDIT_MODE_TPOSE_DESIGN.md
     // §6), so a rebuild while its section is open keeps it.
-    state.nodeObjectId =
-        skinning || state.tpose.open ? built.nodeObjectId : std::vector<u32>{};
+    state.nodeObjectId = skinning || state.tpose.open || state.workspace == Workspace::Animations ||
+                                 state.workspace == Workspace::Nodes
+                             ? built.nodeObjectId
+                             : std::vector<u32>{};
     state.nodeObjectIdNumbering = session->Numbering();
     // The element levels' map, for the same reason and only at a level
     // (EDIT_MODE_MODELLING_DESIGN.md §4.2): the new actor's drawn elements.

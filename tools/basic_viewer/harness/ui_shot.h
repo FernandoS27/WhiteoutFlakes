@@ -32,6 +32,10 @@
 // edit-nodes-wheel-onnode (nothing selected, and --ui-shot-pointer on a node at
 // the ring's centre, which the harness puts mid-view — 640 400 lands on the
 // footman's torso: the ring the node under a right click earns, §11.5),
+// edit-nodes-constraint (a Position constraint on the weapon's node pulling it
+//   onto the farthest node: the Edit tab's Constraints section, and the mesh
+//   following it at rest), edit-anim-constraint (the same, Stand playing),
+//   edit-preview-constraint (the same, played in the Preview workspace),
 // edit-nodes-tpose (the T-Pose section on a solved rig),
 // edit-nodes-tpose-preview (the mesh standing in the pose, markers on it),
 // edit-nodes-tpose-report (what a re-bind would do, before it runs),

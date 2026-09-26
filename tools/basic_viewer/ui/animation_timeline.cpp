@@ -383,6 +383,12 @@ void AnimationTimeline::BuildControls(edit::EditSession& session) {
     ImGui::Checkbox(i18n::tr("timeline.loop"), &timeline.loop);
     if (ImGui::IsItemHovered())
         ImGui::SetTooltip("%s", i18n::tr("timeline.loop.tip"));
+    ImGui::SameLine(0.0f, inset * 2.0f);
+    bool gamePreview = timeline.gamePreview;
+    if (ImGui::Checkbox(i18n::tr("timeline.game_preview"), &gamePreview))
+        ctx_.app.Edit().SetGamePreview(gamePreview);
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("%s", i18n::tr("timeline.game_preview.tip"));
     ImGui::PopStyleVar();
 }
 

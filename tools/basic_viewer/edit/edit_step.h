@@ -21,6 +21,7 @@
 #include "edit/profile_edits.h"
 #include "edit/rig_edits.h"
 #include "edit/skin_edits.h"
+#include "edit/pose_stage_edits.h"
 #include "edit/tpose_edits.h"
 #include "edit/track_set_edits.h"
 #include "edit/uv_edit.h"
@@ -45,7 +46,7 @@ using EditStep =
                  TextureRemoveEdit, AnimEdit, ClipAddEdit, ClipRemoveEdit, ExtentEdit,
                  MeshPropsEdit, MeshMergeEdit, MeshRemoveEdit, SkinEdit, SkinSetupEdit, NewPartEdit, ProfileEdit,
                  RigEdit, LodExportEdit, MeshGeometryEdit, RebindEdit, UvSetEdit, UvEdit,
-                 AnimTransferEdit, TrackSetEdit>;
+                 AnimTransferEdit, TrackSetEdit, StageEdit>;
 
 /// True for an edit that changed nothing — a drag that ended where it started,
 /// a field re-typed to the value it held. Never journalled.

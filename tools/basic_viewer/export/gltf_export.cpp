@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Fernando Sahmkow
 
 #include "gltf_export.h"
+#include "pose_stage_physics.h"
 
 #include "color_math.h"
 #include "sc2_pbr_export.h"
@@ -15,6 +16,8 @@
 #include "whiteout/flakes/util/path_utf8.h"
 
 #include <whiteout/models/gltf/writer.h>
+#include <whiteout/models/wem/anim/crossing.h>
+#include <whiteout/models/wem/anim/stages.h>
 #include <whiteout/models/wem/converters.h>
 #include <whiteout/textures/pbr_bake.h>
 #include <whiteout/textures/png/writer.h>
@@ -303,6 +306,15 @@ GltfExportReport ExportModelAsGltf(const GltfExportRequest& request) {
     // draws every mesh it is given too (`io::KeepOneSet`). `toGltf` is called
     // without the staging that does this for the other exports.
     io::KeepOneSet(document, wem::ProfileId::Generic, 0, report.diagnostics);
+    // The two animation passes every export takes (WEM_ANIMATION_RUNTIME_DESIGN.md
+    // §6.1), in place, since this document is already the export's own copy:
+    // glTF plays one layer and slerps, so a layered or StarCraft II clip is
+    // baked as `.mdx` gets it.
+    StagePhysics bakePhysics;
+    const wem::StageHooks bakeHooks = bakePhysics.Hooks();
+    wem::BakeStages(document, wem::ProfileId::Generic, &bakeHooks, report.diagnostics);
+    wem::ResampleForTarget(document, wem::ProfileId::Generic, wem::GameOf(document.defaultProfile),
+                           report.diagnostics);
 
     const wem::GltfConverter converter;
     wem::Result<gltf::Asset> converted = converter.toGltf(document, report.profile);

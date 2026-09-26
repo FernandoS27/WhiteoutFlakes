@@ -437,6 +437,16 @@ void AnimationManager::BuildFields(edit::EditSession& session) {
                         i18n::tr(animation ? "animations.kind.animation" : "animations.kind.global"));
     if (ImGui::IsItemHovered())
         ImGui::SetTooltip("%s", i18n::tr("animations.kind.fixed"));
+
+    // How its keys are read, which only a conversion changes
+    // (WEM_ANIMATION_RUNTIME_DESIGN.md §3.7).
+    const wem::ReadRule rule = document.clips[selected_].readRule;
+    ImGui::TextDisabled("%s: %s", i18n::tr("animations.read_as"),
+                        i18n::tr(rule == wem::ReadRule::Sc2   ? "animations.read_as.sc2"
+                                 : rule == wem::ReadRule::Wow ? "animations.read_as.wow"
+                                                              : "animations.read_as.wc3"));
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("%s", i18n::tr("animations.read_as.tip"));
     ImGui::PopID();
 }
 

@@ -339,6 +339,19 @@ struct TransformOptions {
 /// One key of the Animations workspace's key selection
 /// (EDIT_MODE_ANIMATIONS_DESIGN.md §6.4): named by channel and time rather than
 /// by index, because inserting a key renumbers a sub-track without moving any.
+/// One clip of the mix beside the timeline's (WEM_ANIMATION_RUNTIME_DESIGN.md
+/// §7.4, `anim_mix.h`).
+struct MixPlay {
+    /// A `Document::clips` index, and its name, which finds it again when the
+    /// clips renumber.
+    u32 clip = ::whiteout::models::wem::kInvalidIndex;
+    std::string name;
+    f32 weight = 1.0f;
+    /// Milliseconds it runs ahead of the timeline's playhead.
+    i32 offsetMs = 0;
+    bool loop = true;
+};
+
 /// Where the Animations workspace is looking (§8.3). Per document, like the rest
 /// of the session, and not journalled: it records where the user is, not what
 /// the model is.
@@ -354,6 +367,13 @@ struct TimelineState {
     f32 snapStep = 1.0f / 30.0f; ///< Seconds: a 30 fps frame by default.
     /// Play the animation on repeat whatever its Looping flag says (§4.5).
     bool loop = true;
+    /// Game preview (WEM_ANIMATION_RUNTIME_DESIGN.md §7.3): the actor built
+    /// from the copy an export would write, played by the game's own runtime,
+    /// and the pose feed off.
+    bool gamePreview = false;
+    /// The clips played beside this one (§7.4): a preview of motion, oldest
+    /// first.
+    std::vector<MixPlay> extra;
     /// The active sequence the timeline last left the actor on. Another one on
     /// entering the workspace means a sequence was picked in Preview since, and
     /// the timeline follows it.

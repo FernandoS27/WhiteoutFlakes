@@ -28,12 +28,17 @@ struct TrackRow {
     wem::TrackTarget target;
     wem::geom::AttrType type = wem::geom::AttrType::F32; ///< What `fromMdx` gives the same MDX track.
     const char* nameKey = "";    ///< i18n: the Nodes inspector's own key where it has one.
+    /// What it belongs to, named by the document rather than a key — a
+    /// constraint and its source — shown ahead of `nameKey`'s text.
+    std::string label;
     const char* sectionKey = ""; ///< The panel's and the tree's heading.
     u32 channel = kNoChannel;    ///< The channel's id once it exists.
 };
 
 /// @p node's rows, in the order the right panel lists them: its transform, its
-/// visibility where its kind has one, and its kind's own.
+/// visibility where its kind has one, its kind's own, and the constraints that
+/// drive it — each one's weight, and each source's weight or, on a Link, its
+/// Enabled.
 std::vector<TrackRow> NodeTracks(const wem::Document& document, u32 model, u32 node);
 
 /// The rows of @p profile's material at @p slot, layer by layer: Alpha, Texture,

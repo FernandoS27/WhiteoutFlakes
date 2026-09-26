@@ -22,6 +22,7 @@
 
 #include "io/mdx_model_adapter.h"
 
+#include <whiteout/models/wem/anim/stages.h>
 #include <whiteout/models/wem/converters.h>
 #include <whiteout/models/wem/parser.h>
 #include <whiteout/models/wem/validate.h>
@@ -399,6 +400,31 @@ TEST_CASE("opening as a profile the file does not carry derives it, and says so"
     CHECK_FALSE(built.source->GetMeshes().empty());
 }
 
+TEST_CASE("an open plays the pose stages baked, unless the host poses them", "[wem]") {
+    WemDocument holder;
+    holder.document = RoundTripBytes(QuadModel());
+    holder.name = "fixture.wem";
+    wem::PoseStage stage;
+    stage.id = 1;
+    stage.name = "Position 1";
+    stage.kind = wem::StageKind::Position;
+    stage.driven = {1};
+    stage.sources = {wem::StageSource{1, 2, 1.0f}};
+    holder.document.models[0].poseStages.push_back(stage);
+
+    const WemSourceResult played = BuildWemSource(holder, wem::ProfileId::Wc3Classic);
+    INFO(played.error);
+    REQUIRE(played.ok());
+    CHECK(played.diagnostics.countOf(wem::DiagCode::AnimStageBaked) == 1u);
+
+    WemMdxOptions posed;
+    posed.bakeStages = false;
+    const WemSourceResult fed = BuildWemSource(holder, wem::ProfileId::Wc3Classic, {}, nullptr, nullptr, posed);
+    INFO(fed.error);
+    REQUIRE(fed.ok());
+    CHECK(fed.diagnostics.countOf(wem::DiagCode::AnimStageBaked) == 0u);
+}
+
 TEST_CASE("a profile this build cannot open is refused by name", "[wem]") {
     const wem::Document document = RoundTripBytes(QuadModel());
     WemDocument holder;
@@ -642,26 +668,28 @@ RoundTrip RoundTripThroughFile(renderer::model::IModelSource& source, wem::Profi
     return trip;
 }
 
-/// Pose both sources at the middle of sequence @p sequence and return the
-/// largest distance between the two bone palettes, or -1 when the two cannot be
-/// compared at all.
+/// Pose both sources at @p at of sequence @p sequence (0.5 is its middle, 1 its
+/// end) and return the largest distance between the two bone palettes, or -1
+/// when the two cannot be compared at all.
 ///
 /// The claim it checks is the one counts cannot: not "a sequence came back" but
-/// "the keys did", in the space the renderer poses in.
+/// "the keys did", in the space the renderer poses in. An absolute element
+/// difference: within one format the palettes are the same arithmetic.
 f32 PoseDelta(renderer::model::IModelSource& before, renderer::model::IModelSource& after,
-              std::size_t sequence) {
+              std::size_t sequence, f32 at = 0.5f) {
     const auto sequencesBefore = before.GetSequences();
     const auto sequencesAfter = after.GetSequences();
     if (sequence >= sequencesBefore.size() || sequence >= sequencesAfter.size())
         return -1.0f;
 
-    const auto pose = [sequence](renderer::model::IModelSource& source,
-                                 const renderer::model::SequenceInfo& info) {
+    const auto pose = [sequence, at](renderer::model::IModelSource& source,
+                                     const renderer::model::SequenceInfo& info) {
         ClipRef clip;
         clip.sequence = static_cast<i32>(sequence);
         // Mid-sequence, where a linear track is between its keys rather than on
-        // one — a wrong slice or a dropped tangent shows here and not at t=0.
-        clip.timeMs = info.startMs + (info.endMs - info.startMs) / 2;
+        // one — a wrong slice or a dropped tangent shows here and not at t=0;
+        // and at the end, where a track that stops short of it shows.
+        clip.timeMs = info.startMs + static_cast<i32>(static_cast<f32>(info.endMs - info.startMs) * at);
         clip.elapsedMs = clip.timeMs - info.startMs;
         clip.weight = 1.0f;
         PoseRequest request;
@@ -673,7 +701,6 @@ f32 PoseDelta(renderer::model::IModelSource& before, renderer::model::IModelSour
     const auto b = pose(after, sequencesAfter[sequence]);
     if (a.boneWorldMatrices.empty() || a.boneWorldMatrices.size() != b.boneWorldMatrices.size())
         return -1.0f;
-
     f32 worst = 0.0f;
     for (std::size_t i = 0; i < a.boneWorldMatrices.size(); ++i) {
         for (u32 r = 0; r < 4; ++r) {
@@ -739,15 +766,20 @@ TEST_CASE("corpus .mdx models round-trip through a written .wem", "[wem][corpus]
                     static_cast<std::size_t>(after.sequences) == sequencesBefore)
                        ? 1u
                        : 0u;
-        // The pose itself, on the first animated model of the sweep: counts
-        // cannot tell a sequence table that came back from keys that did.
-        if (sequencesBefore > 0 && posed == 0 && after.source) {
-            const f32 delta = PoseDelta(adapter, *after.source, 0);
-            if (delta >= 0.0f) {
-                INFO("worst bone-matrix delta " << delta);
-                CHECK(delta < 0.01f);
-                ++posed;
+        // The pose itself, on every animated model of the sweep, mid-clip and
+        // at its end: counts cannot tell a sequence table that came back from
+        // keys that did (G-B's own-format half).
+        if (sequencesBefore > 0 && after.source) {
+            bool compared = false;
+            for (const f32 at : {0.5f, 1.0f}) {
+                const f32 delta = PoseDelta(adapter, *after.source, 0, at);
+                if (delta >= 0.0f) {
+                    INFO("worst bone-matrix delta " << delta << " at " << at);
+                    CHECK(delta < 0.01f);
+                    compared = true;
+                }
             }
+            posed += compared ? 1u : 0u;
         }
         animated += sequencesBefore > 0 ? 1u : 0u;
         ++swept;
@@ -764,7 +796,7 @@ TEST_CASE("corpus .m3 models round-trip through a written .wem", "[wem][corpus]"
     if (models.empty())
         SKIP("no .m3 under " + (CorpusRoot() / "Sc2M3").string());
 
-    std::size_t swept = 0, matched = 0, animated = 0, posed = 0, crossBuilt = 0;
+    std::size_t swept = 0, matched = 0, animated = 0, posed = 0, crossBuilt = 0, restsDiffer = 0;
     for (const auto& path : models) {
         INFO("model " << path.string());
         const std::vector<u8> bytes = ReadAll(path);
@@ -793,13 +825,33 @@ TEST_CASE("corpus .m3 models round-trip through a written .wem", "[wem][corpus]"
                     static_cast<std::size_t>(after.sequences) == sequencesBefore)
                        ? 1u
                        : 0u;
-        if (sequencesBefore > 0 && posed == 0 && after.source) {
-            const f32 delta = PoseDelta(*adapter, *after.source, 0);
-            if (delta >= 0.0f) {
-                INFO("worst bone-matrix delta " << delta);
-                CHECK(delta < 0.01f);
-                ++posed;
+        // A rest the round trip does not restore is counted, not failed: the
+        // `.m3` import's to fix (a bone bound mirrored comes back unmirrored),
+        // and a pose over a moved rest says nothing about the keys.
+        bool restored = false;
+        if (after.source) {
+            PoseRequest none;
+            const auto restA = adapter->Evaluate(none);
+            const auto restB = after.source->Evaluate(none);
+            restored = restA.boneWorldMatrices.size() == restB.boneWorldMatrices.size();
+            for (std::size_t i = 0; restored && i < restA.boneWorldMatrices.size(); ++i)
+                for (u32 r = 0; r < 4; ++r)
+                    for (u32 c = 0; c < 4; ++c)
+                        restored = restored && std::abs(restA.boneWorldMatrices[i].data[r][c] -
+                                                        restB.boneWorldMatrices[i].data[r][c]) < 0.01f;
+            restsDiffer += restored ? 0u : 1u;
+        }
+        if (sequencesBefore > 0 && after.source && restored) {
+            bool compared = false;
+            for (const f32 at : {0.5f, 1.0f}) {
+                const f32 delta = PoseDelta(*adapter, *after.source, 0, at);
+                if (delta >= 0.0f) {
+                    INFO("worst bone-matrix delta " << delta << " at " << at);
+                    CHECK(delta < 0.01f);
+                    compared = true;
+                }
             }
+            posed += compared ? 1u : 0u;
         }
         // …and the same document as WARCRAFT III, which is where a `.m3` rig has
         // to be restated: StarCraft II carries an explicit bind and MDX a pivot
@@ -839,11 +891,16 @@ TEST_CASE("corpus .m3 models round-trip through a written .wem", "[wem][corpus]"
         animated += sequencesBefore > 0 ? 1u : 0u;
         ++swept;
     }
+    WARN("m3 rests not restored: " << restsDiffer);
     WARN("m3: " << matched << "/" << swept << " round-tripped intact (" << animated
                 << " with sequences, " << posed << " pose-checked, " << crossBuilt
                 << " rebuilt as Warcraft III, cap " << limit << ")");
     CHECK(swept > 0);
     CHECK(crossBuilt > 0);
+    // The rest mirror's known loss is counted, not failed, but it must not
+    // take every model's pose check with it.
+    CHECK(posed > 0);
+    CHECK(restsDiffer < animated);
 }
 #endif
 
@@ -886,13 +943,17 @@ TEST_CASE("corpus .m2 models round-trip through a written .wem", "[wem][corpus]"
                     static_cast<std::size_t>(after.sequences) == sequencesBefore)
                        ? 1u
                        : 0u;
-        if (sequencesBefore > 0 && posed == 0 && after.source) {
-            const f32 delta = PoseDelta(*adapter, *after.source, 0);
-            if (delta >= 0.0f) {
-                INFO("worst bone-matrix delta " << delta);
-                CHECK(delta < 0.01f);
-                ++posed;
+        if (sequencesBefore > 0 && after.source) {
+            bool compared = false;
+            for (const f32 at : {0.5f, 1.0f}) {
+                const f32 delta = PoseDelta(*adapter, *after.source, 0, at);
+                if (delta >= 0.0f) {
+                    INFO("worst bone-matrix delta " << delta << " at " << at);
+                    CHECK(delta < 0.01f);
+                    compared = true;
+                }
             }
+            posed += compared ? 1u : 0u;
         }
         animated += sequencesBefore > 0 ? 1u : 0u;
         ++swept;

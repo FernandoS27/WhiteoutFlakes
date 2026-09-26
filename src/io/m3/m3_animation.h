@@ -33,6 +33,7 @@
 #include "whiteout/flakes/types.h"
 
 #include <whiteout/models/m3/structures.h>
+#include <whiteout/models/wem/anim/m3_math.h>
 
 #include <cstdint>
 #include <span>
@@ -197,54 +198,15 @@ private:
     std::vector<const ::whiteout::m3::Sequence*> seqs_;
 };
 
-/// @brief Where a time lands in a keyframe block.
-struct M3KeySpan {
-    /// @brief Indices of the bracketing keys; equal when the time is pinned to
-    ///        a single key.
-    std::size_t i0 = 0;
-    std::size_t i1 = 0;
-    ::whiteout::f32 frac = 0.0f;
-    bool valid = false;
-};
-
-/// @brief Bracket @p timeMs inside @p times.
-///
-/// @param loop wrap on the block's own last timestamp, per the note above.
-/// @param interpolate false ⇒ hold the left key (a step track).
-M3KeySpan M3LocateKey(std::span<const ::whiteout::i32> times, ::whiteout::i32 timeMs, bool loop,
-                      bool interpolate);
-
-/// @brief Componentwise quaternion lerp — deliberately not a slerp.
-///
-/// Reproduces `M3Anim_EvalTrackQuat`, which does a plain SSE lerp with no
-/// normalisation and no hemisphere correction. Real slerping happens one level
-/// up, when several layers are combined.
-::whiteout::Quaternion M3LerpQuatRaw(const ::whiteout::Quaternion& a,
-                                     const ::whiteout::Quaternion& b, ::whiteout::f32 t);
-
-/// @brief Slerp used to combine two layers' rotations, with the shortest-arc
-///        sign fix the track-level lerp omits.
-::whiteout::Quaternion M3SlerpQuat(const ::whiteout::Quaternion& a, const ::whiteout::Quaternion& b,
-                                   ::whiteout::f32 t);
-
-/// @brief The blend factor one contribution applies, given the weight already
-///        accumulated below it.
-///
-/// `t = w / (acc + w)`, shaped by `t²(3 − 2t)`. Constants verified in the
-/// binary (`-2.0f`, `3.0f`); a plain normalised mean is visibly different on
-/// any three-way blend.
-inline ::whiteout::f32 M3SmoothstepFactor(::whiteout::f32 accumulated, ::whiteout::f32 w) {
-    const ::whiteout::f32 denom = accumulated + w;
-    if (denom <= 0.0f)
-        return 1.0f;
-    const ::whiteout::f32 t = w / denom;
-    return t * t * (3.0f - 2.0f * t);
-}
-
-/// @brief Budget the weight walk starts with, and the epsilon it stops at.
-inline constexpr ::whiteout::f32 kM3StartBudget = 1.0f;
-inline constexpr ::whiteout::f32 kM3BudgetEpsilon = 1e-5f;
-/// @brief Above this remaining budget the first contribution is returned as-is.
-inline constexpr ::whiteout::f32 kM3SettledBudget = 0.99999f;
+// The track read and layer blend arithmetic lives in WhiteoutLib, shared with
+// the `Animator`.
+using ::whiteout::models::wem::kM3BudgetEpsilon;
+using ::whiteout::models::wem::kM3SettledBudget;
+using ::whiteout::models::wem::kM3StartBudget;
+using ::whiteout::models::wem::M3KeySpan;
+using ::whiteout::models::wem::M3LerpQuatRaw;
+using ::whiteout::models::wem::M3LocateKey;
+using ::whiteout::models::wem::M3SlerpQuat;
+using ::whiteout::models::wem::M3SmoothstepFactor;
 
 } // namespace whiteout::flakes::io

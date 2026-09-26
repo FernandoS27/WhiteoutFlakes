@@ -1,4 +1,5 @@
 #include "export/mdx_save.h"
+#include "export/pose_stage_physics.h"
 
 #include "export/lod_simplify.h"
 
@@ -203,6 +204,11 @@ bool SaveDocumentAsMdx(renderer::RenderService* service, const wem::Document& do
         options.lodExport = lods;
     }
 
+    // A ragdoll stage bakes through the host's physics, run afresh for the
+    // export rather than from wherever the preview left it.
+    StagePhysics bakePhysics;
+    const wem::StageHooks bakeHooks = bakePhysics.Hooks();
+    options.stageHooks = &bakeHooks;
     io::MdxExportResult converted = io::ConvertWemToMdx(document, options);
     if (!converted.diagnostics.empty())
         std::fprintf(stderr, "[viewer] Save As: %zu conversion diagnostic(s)\n%s",

@@ -2,8 +2,10 @@
 
 #include "edit/edit_scope.h"
 
+#include <whiteout/models/wem/anim/crossing.h>
 #include <whiteout/models/wem/materials/ops.h>
 #include <whiteout/models/wem/retarget.h>
+#include <whiteout/models/wem/validate.h>
 
 #include <algorithm>
 #include <unordered_set>
@@ -144,6 +146,31 @@ void RemoveSet(wem::Document& document, wem::ProfileId profile, wem::Diagnostics
     std::erase(document.profiles, profile);
 }
 
+/// What a conversion leaves that the new game's layering rules refuse: legal
+/// under StarCraft II, an error under Warcraft III, and not re-authored (§3.7).
+void ReportLayering(const wem::Document& document, wem::Diagnostics* report) {
+    if (!report)
+        return;
+    const wem::Diagnostics found = wem::Validate(document, wem::ValidateLevel::Profile);
+    for (const wem::Diagnostic& entry : found.all())
+        if (entry.code == wem::DiagCode::TrackSetBelowDefault || entry.code == wem::DiagCode::GlobalAndClipChannel)
+            report->add(entry.severity, entry.code, entry.message, entry.where, entry.profile);
+}
+
+/// Every clip whose rule is not @p to's converted to it, from what it showed
+/// stored as @p from's format.
+void ConvertToGame(wem::Document& document, wem::Game from, wem::Game to, wem::Diagnostics* report) {
+    const wem::ReadRule rule = wem::RuleOf(to);
+    std::vector<u32> clips;
+    for (u32 c = 0; c < document.clips.size(); ++c)
+        if (document.clips[c].readRule != rule)
+            clips.push_back(c);
+    wem::Diagnostics diagnostics;
+    wem::ConvertClips(document, clips, rule, from, to, diagnostics);
+    if (report)
+        report->append(diagnostics);
+}
+
 } // namespace
 
 bool WorkspaceProfile(wem::ProfileId profile) {
@@ -267,9 +294,19 @@ ProfileEdit RemoveProfile(wem::Document& document, wem::ProfileId profile, wem::
         return {};
     ProfileEdit edit;
     edit.before = Capture(document);
+    const wem::Game game = wem::GameOf(document.defaultProfile);
+    if (document.defaultProfile == profile && wem::GameOf(active) != game) {
+        edit.converts = true;
+        edit.clipsBefore = document.clips;
+        ConvertToGame(document, game, wem::GameOf(active), report);
+    }
     RemoveSet(document, profile, report);
     if (document.defaultProfile == profile)
         document.defaultProfile = active;
+    if (edit.converts) {
+        edit.clipsAfter = document.clips;
+        ReportLayering(document, report);
+    }
     edit.op = ProfileOp::Remove;
     edit.profile = profile;
     edit.activeBefore = edit.activeAfter = active;
@@ -277,18 +314,38 @@ ProfileEdit RemoveProfile(wem::Document& document, wem::ProfileId profile, wem::
     return edit;
 }
 
-ProfileEdit ActivateProfile(wem::Document& document, wem::ProfileId profile, wem::ProfileId active) {
+ProfileEdit ActivateProfile(wem::Document& document, wem::ProfileId profile, wem::ProfileId active,
+                            wem::Diagnostics* report) {
     if (CanActivateProfile(document, profile, active) != ProfileRefusal::None)
         return {};
+    return MakeMainProfile(document, profile, active, report);
+}
+
+ProfileEdit MakeMainProfile(wem::Document& document, wem::ProfileId profile, wem::ProfileId active,
+                            wem::Diagnostics* report) {
     ProfileEdit edit;
     edit.op = ProfileOp::Activate;
     edit.profile = profile;
     edit.activeBefore = active;
     edit.activeAfter = profile;
-    edit.before.profiles = edit.after.profiles = document.profiles;
-    edit.before.defaultProfile = document.defaultProfile;
-    edit.after.defaultProfile = profile;
+    const wem::Game from = wem::GameOf(document.defaultProfile);
+    const wem::Game to = wem::GameOf(profile);
+    if (from == to) {
+        // Within a game nothing converts, and the move writes no model.
+        edit.before.profiles = edit.after.profiles = document.profiles;
+        edit.before.defaultProfile = document.defaultProfile;
+        edit.after.defaultProfile = profile;
+        document.defaultProfile = profile;
+        return edit;
+    }
+    edit.converts = true;
+    edit.before = Capture(document);
+    edit.clipsBefore = document.clips;
+    ConvertToGame(document, from, to, report);
     document.defaultProfile = profile;
+    ReportLayering(document, report);
+    edit.after = Capture(document);
+    edit.clipsAfter = document.clips;
     return edit;
 }
 
@@ -304,10 +361,14 @@ bool StageDrawnSet(wem::Document& document, wem::ProfileId active, wem::Diagnost
 }
 
 void Undo(wem::Document& document, const ProfileEdit& edit, u32) {
+    if (edit.converts)
+        document.clips = edit.clipsBefore;
     Restore(document, edit.before);
 }
 
 void Redo(wem::Document& document, const ProfileEdit& edit, u32) {
+    if (edit.converts)
+        document.clips = edit.clipsAfter;
     Restore(document, edit.after);
 }
 

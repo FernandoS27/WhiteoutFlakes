@@ -16,6 +16,7 @@
 #endif
 
 #include <whiteout/models/gltf/parser.h>
+#include <whiteout/models/wem/anim/stages.h>
 #include <whiteout/models/wem/converters.h>
 #include <whiteout/models/wem/meshes/remove.h>
 #include <whiteout/models/wem/parser.h>
@@ -381,11 +382,24 @@ WemSourceResult BuildWemSource(const WemDocument& parsed, wem::ProfileId profile
     // An open leaves the geometry in the units it was authored in and stamps
     // `worldScale` above; only a WRITTEN file has to be rescaled, which is what
     // the export path asks the staging for.
+    // The pose stages as their export plays them, on a copy only when there
+    // is one to bake.
+    wem::Document baked;
+    const bool bake = mdx.bakeStages &&
+                      std::any_of(parsed.document.models.begin(), parsed.document.models.end(),
+                                  [](const wem::Model& model) {
+                                      return std::any_of(model.poseStages.begin(), model.poseStages.end(),
+                                                         [](const wem::PoseStage& s) { return s.enabled; });
+                                  });
+    if (bake) {
+        baked = parsed.document;
+        wem::BakeStages(baked, profile, mdx.stageHooks, result.diagnostics);
+    }
     wem::Document stagedDocument;
     WemStagingOptions staging;
     staging.oneSet = oneSet;
     const WemStagingResult staged =
-        StageWemDocument(parsed.document, profile, stagedDocument, staging);
+        StageWemDocument(bake ? baked : parsed.document, profile, stagedDocument, staging);
     result.diagnostics.append(staged.diagnostics);
     if (!staged.ok()) {
         result.error = "'" + parsed.name + "' " + staged.error;

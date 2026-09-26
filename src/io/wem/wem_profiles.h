@@ -29,6 +29,10 @@
 #include <string>
 #include <vector>
 
+namespace whiteout::models::wem {
+struct StageHooks;
+} // namespace whiteout::models::wem
+
 namespace whiteout::flakes::io {
 
 namespace wem = ::whiteout::models::wem;
@@ -154,6 +158,12 @@ struct WemMdxOptions {
     /// draws an authoring set through (EDIT_MODE_UV_DESIGN.md §9.1). Absent is
     /// the export's own rule, and the export never sets it.
     std::optional<u32> secondUvSet;
+
+    /// Bake the pose stages into keys first, in every format: the renderer
+    /// plays tracks and nothing else, so a constraint is only seen baked. Off
+    /// where the host poses the model itself; @ref stageHooks runs its physics.
+    bool bakeStages = true;
+    const wem::StageHooks* stageHooks = nullptr;
 };
 
 } // namespace whiteout::flakes::io

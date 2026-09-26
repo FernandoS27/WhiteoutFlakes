@@ -8,6 +8,7 @@
 // previews the highlighted animation. Track Sets: `TrackSetEditor`.
 // ============================================================================
 
+#include "ui/pose_stage_editor.h"
 #include "ui/track_set_editor.h"
 #include "whiteout/flakes/types.h"
 
@@ -52,6 +53,7 @@ private:
     /// The row whose donor the picker is choosing.
     u32 pickFor_ = ~0u;
     TrackSetEditor trackSets_;
+    PoseStageEditor stages_;
 };
 
 } // namespace whiteout::flakes

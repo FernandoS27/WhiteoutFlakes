@@ -39,11 +39,15 @@ Controller ControllerOf(const wem::Document& document, u32 model, const wem::Ani
 /// Where §3.1's table has a dash: None for a transform, which has no static
 /// value to fall back to (§3.2), and Bezier for a rotation, which Warcraft III
 /// plays exactly as Hermite (§3.4). An integer takes None and Don't Interpolate
-/// alone (CURVE §6.1). `Mixed` is never a choice.
-bool ControllerAllowed(Controller controller, const wem::AnimChannel& channel);
+/// alone (CURVE §6.1). `Mixed` is never a choice. Under a StarCraft II main
+/// profile a track is Step or Linear, since an M3 stream has no tangents
+/// (WEM_ANIMATION_RUNTIME_DESIGN.md §7.1).
+bool ControllerAllowed(Controller controller, const wem::AnimChannel& channel,
+                       wem::Game game = wem::Game::Warcraft);
 /// The same for a track by its target and value type, which a track at None
 /// has before it has a channel.
-bool ControllerAllowed(Controller controller, const wem::TrackTarget& target, wem::geom::AttrType type);
+bool ControllerAllowed(Controller controller, const wem::TrackTarget& target, wem::geom::AttrType type,
+                       wem::Game game = wem::Game::Warcraft);
 
 /// The interpolation @p controller stores on a channel of @p valueType: Linear
 /// is Slerp on a quaternion, and TCB is Hermite.

@@ -245,7 +245,7 @@ void TrackSetEditor::BuildUses(edit::EditSession& session, u32 set) {
         if (use) {
             int priority = use->priority;
             if (ImGui::InputInt("##set", &priority, 1, 1)) {
-                const i32 value = std::clamp(priority, 0, 0xFFFF);
+                const i32 value = std::clamp(priority, edit::LowestTrackSetPriority(document, c, set), 0xFFFF);
                 Change(session, [&](wem::Document& doc, u32) {
                     edit::SetClipTrackSetPriority(doc, c, set, value);
                     return std::vector<wem::AnimChannel>{};
