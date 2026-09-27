@@ -253,13 +253,10 @@ void AnimationPanel::BuildNode(edit::EditSession& session, u32 node) {
         euler_ = {};
         eulerNode_ = node;
     }
-    // Under a bone's or a helper's transform, where its visibility would be;
-    // a camera's target and roll are not tracks here yet (§2.2).
+    // Under a bone's or a helper's transform, where its visibility would be.
     const auto note = [&] {
         if (self.kind == wem::NodeKind::Bone || self.kind == wem::NodeKind::Helper)
             ImGui::TextWrapped("%s", T("animpanel.bone_visibility"));
-        else if (self.kind == wem::NodeKind::Camera)
-            ImGui::TextWrapped("%s", T("animpanel.camera"));
     };
     ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_Text));
     const char* section = nullptr;

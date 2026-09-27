@@ -271,17 +271,12 @@ bool PlaybackController::CameraLocked() const {
 
 namespace {
 
-// The focus actor's time, and the active sequence's range it is sampled
-// against (open-ended when it has none).
-struct PresetClock {
-    i32 timeMs = 0;
-    i32 seqStart = 0;
-    i32 seqEnd = 0;
-};
-
-PresetClock PresetClockOf(const model::Actor* focus, const std::vector<SequenceInfo>& sequences,
-                          i32 sceneTimeMs) {
-    PresetClock clock;
+// The focus actor's time, the active sequence's range it is sampled against
+// (open-ended when it has none), and the clock its global sequences run on,
+// the frame ticker's for a top-level actor.
+CameraPresetClock PresetClockOf(const model::Actor* focus, const std::vector<SequenceInfo>& sequences,
+                                i32 sceneTimeMs) {
+    CameraPresetClock clock;
     const i32 seqIdx = focus ? focus->animation.ActiveSequenceIndex() : 0;
     if (seqIdx >= 0 && seqIdx < static_cast<i32>(sequences.size())) {
         clock.seqStart = sequences[static_cast<usize>(seqIdx)].startMs;
@@ -290,25 +285,28 @@ PresetClock PresetClockOf(const model::Actor* focus, const std::vector<SequenceI
     if (clock.seqStart == 0 && clock.seqEnd == 0)
         clock.seqEnd = tuning::kOpenEndedSequenceEndMs;
     clock.timeMs = focus ? focus->animation.TimeMs() : sceneTimeMs;
+    if (focus)
+        clock.globalTimeMs =
+            focus->globalClockMs ? *focus->globalClockMs : sceneTimeMs - focus->animation.BirthTimeMs();
     return clock;
 }
 
 // Where an animated preset puts the camera at @p clock.
-void SamplePresetPose(const CameraPreset& preset, const PresetClock& clock, Vector3f& pos,
+void SamplePresetPose(const CameraPreset& preset, const CameraPresetClock& clock, Vector3f& pos,
                       Vector3f& target, f32& roll) {
     pos = preset.position;
     target = preset.target;
     roll = preset.staticRoll;
     if (preset.animator)
-        preset.animator(pos, target, roll, clock.timeMs, clock.seqStart, clock.seqEnd);
+        preset.animator(pos, target, roll, clock);
 }
 
 // The preset's visibility and depth of field at @p clock; one without a lens
 // is always visible and leaves depth of field to the settings.
-CameraPresetLens SamplePresetLens(const CameraPreset& preset, const PresetClock& clock) {
+CameraPresetLens SamplePresetLens(const CameraPreset& preset, const CameraPresetClock& clock) {
     CameraPresetLens lens;
     if (preset.lensAnimator)
-        preset.lensAnimator(lens, clock.timeMs, clock.seqStart, clock.seqEnd);
+        preset.lensAnimator(lens, clock);
     return lens;
 }
 
@@ -344,11 +342,14 @@ void PlaybackController::ActivateCameraPreset(std::optional<i32> index) {
     Vector3f pos;
     Vector3f tgt;
     f32 roll = 0.0f;
-    const PresetClock clock = PresetClockOf(FocusActor(), State().sequences, service_.Scene().GetAnimationTime());
+    const CameraPresetClock clock =
+        PresetClockOf(FocusActor(), State().sequences, service_.Scene().GetAnimationTime());
     SamplePresetPose(preset, clock, pos, tgt, roll);
     cam.SetDirectPose(pos, tgt, roll);
     cam.SetFovDiagonal(preset.fovDiagonal > tuning::kPresetFovUnset ? preset.fovDiagonal
                                                                    : Camera::kDefaultFovDiagonal);
+    if (preset.fovVertical > 0.0f)
+        cam.SetFovVertical(preset.fovVertical);
     cam.SetClip(preset.zNear, preset.zFar);
     ApplyPresetLens(cam, preset, SamplePresetLens(preset, clock));
 }
@@ -430,7 +431,8 @@ void PlaybackController::UpdateCameraPresetAnimator() {
     const CameraPreset& preset = state.camera.presets[static_cast<usize>(*active)];
     if (!preset.animator && !preset.lensAnimator)
         return;
-    const PresetClock clock = PresetClockOf(FocusActor(), state.sequences, service_.Scene().GetAnimationTime());
+    const CameraPresetClock clock =
+        PresetClockOf(FocusActor(), state.sequences, service_.Scene().GetAnimationTime());
     const CameraPresetLens lens = SamplePresetLens(preset, clock);
     // The game stops updating a hidden camera (`AnimateCamera`): it holds
     // its last pose and focus until it shows again.

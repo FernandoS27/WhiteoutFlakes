@@ -316,6 +316,9 @@ void CameraView::SetOrbitalMode() {
 void CameraView::SetFovDiagonal(f32 r) {
     Cam(impl_, cam_).SetFovDiagonal(r);
 }
+void CameraView::SetFovVertical(f32 r) {
+    Cam(impl_, cam_).SetFovVertical(r);
+}
 void CameraView::SetClip(f32 nz, f32 fz) {
     Cam(impl_, cam_).SetClip(nz, fz);
 }
@@ -749,6 +752,13 @@ void ActorView::SetActiveSequence(i32 i) {
 i32 ActorView::AnimationTimeMs() const {
     auto* a = FindActor(impl_, handle_);
     return a ? a->animation.TimeMs() : 0;
+}
+i32 ActorView::GlobalTimeMs() const {
+    auto* a = FindActor(impl_, handle_);
+    if (!a)
+        return 0;
+    // The frame ticker's clock for a top-level actor.
+    return a->globalClockMs ? *a->globalClockMs : Scn(impl_).GetAnimationTime() - a->animation.BirthTimeMs();
 }
 void ActorView::SetAnimationTimeMs(i32 t) {
     auto* a = FindActor(impl_, handle_);

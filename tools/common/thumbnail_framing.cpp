@@ -75,6 +75,8 @@ bool ApplyModelCamera(Camera& cam, renderer::model::Actor* hero) {
     cam.SetDirectPose(preset.position, preset.target, preset.staticRoll);
     const f32 fov = (preset.fovDiagonal > 1e-3f) ? preset.fovDiagonal : Camera::kDefaultFovDiagonal;
     cam.SetFovDiagonal(fov);
+    if (preset.fovVertical > 0.0f)
+        cam.SetFovVertical(preset.fovVertical);
     cam.SetClip(preset.zNear, preset.zFar);
     return true;
 }

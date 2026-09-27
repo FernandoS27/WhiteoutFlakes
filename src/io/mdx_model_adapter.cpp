@@ -40,6 +40,39 @@ inline void swizTangent(Vector4f& t) {
     t = {t.y, -t.x, t.z, t.w};
 }
 
+bool IsShotCamera(const whiteout::mdx::Camera& camera) {
+    return camera.name.find("CAM_") != std::string::npos;
+}
+
+// A `CCineCamera` states its field of view across a 16:9 frame and holds the
+// vertical one that implies at every aspect (`SetupWorldProjection`).
+f32 CineVerticalFov(f32 fov) {
+    return 2.0f * std::atan(std::tan(0.5f * fov) / (16.0f / 9.0f));
+}
+
+// A plain `CCamera` never has its angle of attack or direction set, so its up
+// is (0, -sin roll, cos roll) in model space wherever it looks: a roll about
+// model X, which is the line of sight only for a camera looking down -X, as
+// portraits do. Restated as the roll about the line of sight that frames the
+// same, on the basis `renderer::Camera` rolls.
+f32 PlainCameraRoll(const Vector3f& pos, const Vector3f& target, f32 roll) {
+    if (roll == 0.0f)
+        return 0.0f;
+    Vector3f forward = target - pos;
+    if (forward.length_squared() < 1e-8f)
+        return roll;
+    forward = forward.normalized();
+    Vector3f right = cross(forward, Vector3f{0.0f, 0.0f, 1.0f});
+    if (right.length_squared() < 1e-6f)
+        right = cross(forward, Vector3f{1.0f, 0.0f, 0.0f});
+    right = right.normalized();
+    const Vector3f up = cross(right, forward).normalized();
+    Vector3f plain{0.0f, -std::sin(roll), std::cos(roll)};
+    if constexpr (kDefaultCoordSpace == CoordSpace::Max)
+        swizPos(plain); // as the constructor turned the camera
+    return std::atan2(-plain.dot(right), plain.dot(up));
+}
+
 // Some authoring tools leave the static EmissiveGain f32 as 0x7FC00000
 // (canonical NaN) on layers the artist never touched. Clamp on load so HdPsCb.emissiveGain stays
 // finite.
@@ -742,19 +775,8 @@ FrameState MdxModelAdapter::Evaluate(const ::whiteout::flakes::PoseRequest& req)
     fs.boneWorldMatrices = std::move(allNodes);
 
     auto effectiveTime = [&](u32 gsId) -> std::tuple<i32, i32, i32> {
-        if (gsId != whiteout::mdx::Track<whiteout::f32>::kNoGlobalSequence &&
-            gsId < (u32)model_.globalSequences.size()) {
-            u32 duration = model_.globalSequences[gsId];
-            if (duration > 0) {
-                i32 gsTime = (globalTimeMs >= 0) ? globalTimeMs : timeMs;
-                i32 t = (i32)std::fmod((f32)gsTime, (f32)duration);
-                return {t, 0, (i32)duration};
-            } else {
-
-                return {0, 0, 0x3FFFFFFF};
-            }
-        }
-        return {timeMs, seqStart, seqEnd};
+        const TrackTime at = GlobalSequenceTime(gsId, model_.globalSequences, timeMs, seqStart, seqEnd, globalTimeMs);
+        return {at.time, at.start, at.end};
     };
 
     auto evalF32 = [&](const Track<f32>& tr, f32 def, bool forceNoInterp = false) {
@@ -1395,6 +1417,7 @@ std::vector<SequenceInfo> MdxModelAdapter::GetSequences() const {
 
 std::vector<CameraPreset> MdxModelAdapter::GetCameraPresets() {
     std::vector<CameraPreset> presets;
+    const bool shots = std::any_of(model_.cameras.begin(), model_.cameras.end(), IsShotCamera);
     for (const auto& cam : model_.cameras) {
         const auto& pos = cam.position;
         const auto& tgt = cam.targetPosition;
@@ -1407,11 +1430,16 @@ std::vector<CameraPreset> MdxModelAdapter::GetCameraPresets() {
         f32 pitch = std::asin(std::clamp(dz * invD, -1.0f, 1.0f));
         f32 yaw = std::atan2(dy * invD, dx * invD);
 
+        // `MdlReadCameras`: a model with a `CAM_` camera keeps those alone, each
+        // a `CCineCamera`; every other camera is a plain `CCamera`.
+        const bool cine = shots && IsShotCamera(cam);
+
         CameraPreset cp;
         cp.name = cam.name;
         cp.position = pos;
         cp.target = tgt;
         cp.fovDiagonal = cam.fieldOfView;
+        cp.fovVertical = cine ? CineVerticalFov(cam.fieldOfView) : 0.0f;
         cp.zNear = cam.nearClippingPlane;
         cp.zFar = cam.farClippingPlane;
         cp.staticRoll = 0.0f;
@@ -1420,41 +1448,50 @@ std::vector<CameraPreset> MdxModelAdapter::GetCameraPresets() {
         cp.distance = dist;
         cp.isLive = false;
 
+        const auto& sequences = model_.globalSequences;
+        const auto sample = [](const auto& track, const CameraPresetClock& clock,
+                               const std::vector<u32>& globalSequences) {
+            return GlobalSequenceTime(track.globalSequenceId, globalSequences, clock.timeMs, clock.seqStart,
+                                      clock.seqEnd, clock.globalTimeMs);
+        };
+
         const bool animated = cam.positionTracks.isUsed || cam.targetPositionTracks.isUsed ||
                               cam.targetRotationTracks.isUsed;
         if (animated) {
-            auto posTracks = cam.positionTracks;
-            auto tgtTracks = cam.targetPositionTracks;
-            auto rollTracks = cam.targetRotationTracks;
-            Vector3f pivot = pos;
-            Vector3f targetPivot = tgt;
-            cp.animator = [posTracks = std::move(posTracks), tgtTracks = std::move(tgtTracks),
-                           rollTracks = std::move(rollTracks), pivot,
-                           targetPivot](Vector3f& outPos, Vector3f& outTgt, f32& outRoll,
-                                        i32 timeMs, i32 seqStart, i32 seqEnd) {
+            cp.animator = [posTracks = cam.positionTracks, tgtTracks = cam.targetPositionTracks,
+                           rollTracks = cam.targetRotationTracks, pivot = pos, targetPivot = tgt, sequences,
+                           sample, cine](Vector3f& outPos, Vector3f& outTgt, f32& outRoll,
+                                         const CameraPresetClock& clock) {
                 const Vector3f zero{0.0f, 0.0f, 0.0f};
-                Vector3f posDelta = EvaluateTrackVec3(posTracks, timeMs, seqStart, seqEnd, zero);
-                Vector3f tgtDelta = EvaluateTrackVec3(tgtTracks, timeMs, seqStart, seqEnd, zero);
+                TrackTime at = sample(posTracks, clock, sequences);
+                const Vector3f posDelta = EvaluateTrackVec3(posTracks, at.time, at.start, at.end, zero);
+                at = sample(tgtTracks, clock, sequences);
+                const Vector3f tgtDelta = EvaluateTrackVec3(tgtTracks, at.time, at.start, at.end, zero);
                 outPos = {pivot.x + posDelta.x, pivot.y + posDelta.y, pivot.z + posDelta.z};
                 outTgt = {targetPivot.x + tgtDelta.x, targetPivot.y + tgtDelta.y,
                           targetPivot.z + tgtDelta.z};
-                outRoll = EvaluateTrackF32(rollTracks, timeMs, seqStart, seqEnd, 0.0f);
+                at = sample(rollTracks, clock, sequences);
+                const f32 roll = EvaluateTrackF32(rollTracks, at.time, at.start, at.end, 0.0f);
+                outRoll = cine ? roll : PlainCameraRoll(outPos, outTgt, roll);
             };
         }
 
         if (cam.visibilityTracks.isUsed || cam.focusDistanceTracks.isUsed) {
             cp.lensAnimator = [visibility = cam.visibilityTracks, focus = cam.focusDistanceTracks,
-                               focal = cam.focalLengthTracks,
-                               fStop = cam.fStopTracks](CameraPresetLens& lens, i32 timeMs, i32 seqStart,
-                                                        i32 seqEnd) {
+                               focal = cam.focalLengthTracks, fStop = cam.fStopTracks, sequences,
+                               sample](CameraPresetLens& lens, const CameraPresetClock& clock) {
                 // `AnimateCamera`: a track with no key in the window has no value,
                 // the focus is then 0, and the blur is set only where all three
                 // have one.
                 constexpr f32 kUnkeyed = std::numeric_limits<f32>::quiet_NaN();
-                lens.visible = EvaluateTrackF32(visibility, timeMs, seqStart, seqEnd, 1.0f) != 0.0f;
-                const f32 distance = EvaluateTrackF32(focus, timeMs, seqStart, seqEnd, kUnkeyed);
-                const f32 length = EvaluateTrackF32(focal, timeMs, seqStart, seqEnd, kUnkeyed);
-                const f32 stop = EvaluateTrackF32(fStop, timeMs, seqStart, seqEnd, kUnkeyed);
+                const auto value = [&](const auto& track, f32 unkeyed) {
+                    const TrackTime at = sample(track, clock, sequences);
+                    return EvaluateTrackF32(track, at.time, at.start, at.end, unkeyed);
+                };
+                lens.visible = value(visibility, 1.0f) != 0.0f;
+                const f32 distance = value(focus, kUnkeyed);
+                const f32 length = value(focal, kUnkeyed);
+                const f32 stop = value(fStop, kUnkeyed);
                 lens.focusDistance = std::isnan(distance) ? 0.0f : distance;
                 lens.focusScale = std::isnan(distance) || std::isnan(length) || std::isnan(stop) || stop == 0.0f
                                       ? 0.0f

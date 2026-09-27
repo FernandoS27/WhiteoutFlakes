@@ -487,12 +487,12 @@ TEST_CASE("a row joins its channel by target and never by accident", "[anim][cur
     // Rows no channel names are rows all the same, each with a type of its own.
     for (const edit::TrackRow& row : rows)
         CHECK(wem::geom::AttrTypeSize(row.type) > 0u);
-    // A camera has its position, visibility and 3.0 depth of field; a bone its
-    // transform alone.
+    // A camera has its position, target, roll, visibility and 3.0 depth of
+    // field; a bone its transform alone.
     for (u32 n = 0; n < model.nodes.size(); ++n) {
         const std::vector<edit::TrackRow> of = edit::NodeTracks(document, 0, n);
         if (model.nodes.nodes[n].kind == wem::NodeKind::Camera)
-            CHECK(of.size() == 5u);
+            CHECK(of.size() == 7u);
         if (model.nodes.nodes[n].kind == wem::NodeKind::Bone)
             CHECK(of.size() == 3u);
     }

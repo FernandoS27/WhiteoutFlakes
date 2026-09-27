@@ -332,6 +332,17 @@ bool ValueField(const char* label, const edit::TrackRow& row, std::vector<u8>& v
             std::memcpy(value.data(), &v, sizeof(v));
             return true;
         }
+        // A camera's roll is keyed in radians and read in degrees, as a rotation is.
+        if (row.type == wem::geom::AttrType::F32 && row.target.channel == wem::Channel::Roll) {
+            f32 radians = 0;
+            std::memcpy(&radians, value.data(), sizeof(radians));
+            f32 degrees = radians * kRadToDeg;
+            if (!ImGui::DragFloat(label, &degrees, 0.5f, 0.0f, 0.0f, "%.2f\xC2\xB0"))
+                return false;
+            radians = degrees * kDegToRad;
+            std::memcpy(value.data(), &radians, sizeof(radians));
+            return true;
+        }
         const i32 components = static_cast<i32>(size / sizeof(f32));
         if (components < 1 || components > 4)
             return false;

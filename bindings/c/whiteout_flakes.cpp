@@ -390,6 +390,14 @@ void whiteout_flakes_FlakesCameraPreset_set_fovDiagonal(whiteout_FlakesCameraPre
     reinterpret_cast<whiteout::flakes::CameraPreset*>(self)->fovDiagonal = value;
 }
 
+float whiteout_flakes_FlakesCameraPreset_get_fovVertical(const whiteout_FlakesCameraPreset* self) {
+    return reinterpret_cast<const whiteout::flakes::CameraPreset*>(self)->fovVertical;
+}
+
+void whiteout_flakes_FlakesCameraPreset_set_fovVertical(whiteout_FlakesCameraPreset* self, float value) {
+    reinterpret_cast<whiteout::flakes::CameraPreset*>(self)->fovVertical = value;
+}
+
 float whiteout_flakes_FlakesCameraPreset_get_zNear(const whiteout_FlakesCameraPreset* self) {
     return reinterpret_cast<const whiteout::flakes::CameraPreset*>(self)->zNear;
 }
@@ -682,6 +690,10 @@ void whiteout_flakes_FlakesCameraView_SetOrbitalMode(whiteout_FlakesCameraView* 
 
 void whiteout_flakes_FlakesCameraView_SetFovDiagonal(whiteout_FlakesCameraView* self, float arg) {
     reinterpret_cast<whiteout::flakes::CameraView*>(self)->SetFovDiagonal(arg);
+}
+
+void whiteout_flakes_FlakesCameraView_SetFovVertical(whiteout_FlakesCameraView* self, float arg) {
+    reinterpret_cast<whiteout::flakes::CameraView*>(self)->SetFovVertical(arg);
 }
 
 void whiteout_flakes_FlakesCameraView_SetClip(whiteout_FlakesCameraView* self, float nz, float fz) {
@@ -1154,6 +1166,10 @@ int32_t whiteout_flakes_FlakesActorView_AnimationTimeMs(const whiteout_FlakesAct
 
 void whiteout_flakes_FlakesActorView_SetAnimationTimeMs(whiteout_FlakesActorView* self, int32_t arg) {
     reinterpret_cast<whiteout::flakes::ActorView*>(self)->SetAnimationTimeMs(arg);
+}
+
+int32_t whiteout_flakes_FlakesActorView_GlobalTimeMs(const whiteout_FlakesActorView* self) {
+    return reinterpret_cast<const whiteout::flakes::ActorView*>(self)->GlobalTimeMs();
 }
 
 int32_t whiteout_flakes_FlakesActorView_HasAnimationSource(const whiteout_FlakesActorView* self) {

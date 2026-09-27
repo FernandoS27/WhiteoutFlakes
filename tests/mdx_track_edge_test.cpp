@@ -16,6 +16,7 @@
 #include "io/mdx_animation.h"
 #include "io/mdx_eval_math.h"
 #include "io/mdx_model_adapter.h"
+#include "renderer/camera.h"
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -187,7 +188,7 @@ TEST_CASE("A model camera's lens is AnimateCamera's", "[mdx][camera]") {
     const auto at = [](const CameraPreset& preset, i32 ms, i32 start, i32 end) {
         CameraPresetLens out;
         REQUIRE(preset.lensAnimator);
-        preset.lensAnimator(out, ms, start, end);
+        preset.lensAnimator(out, CameraPresetClock{ms, start, end});
         return out;
     };
 
@@ -209,4 +210,100 @@ TEST_CASE("A model camera's lens is AnimateCamera's", "[mdx][camera]") {
 
     // Neither keyed: no lens, so the view keeps the settings' own.
     CHECK_FALSE(presets[2].lensAnimator);
+}
+
+TEST_CASE("A model camera frames as its class does", "[mdx][camera]") {
+    // `MdlReadCameras` makes a `CAM_` camera a `CCineCamera`, which rolls about
+    // its line of sight and holds a vertical field of view across 16:9. Any
+    // other camera is a `CCamera`, whose roll turns about model X.
+    const auto rolled = [](std::string name, Vector3f position, Vector3f target) {
+        mdx::Camera camera;
+        camera.name = std::move(name);
+        camera.position = position;
+        camera.targetPosition = target;
+        camera.fieldOfView = 0.8f;
+        camera.targetRotationTracks = MakeTrack<f32>(mdx::InterpolationType::None, {0}, {0.5f});
+        return camera;
+    };
+    const auto rollOf = [](const CameraPreset& preset) {
+        Vector3f position = preset.position;
+        Vector3f target = preset.target;
+        f32 roll = preset.staticRoll;
+        REQUIRE(preset.animator);
+        preset.animator(position, target, roll, CameraPresetClock{0, 0, 1000});
+        return roll;
+    };
+
+    mdx::Model shots;
+    shots.cameras.push_back(rolled("CAM_010", {300, 0, 100}, {0, 300, 100}));
+    io::MdxModelAdapter cine(std::move(shots));
+    const CameraPreset shot = cine.GetCameraPresets()[0];
+    CHECK(Near(rollOf(shot), 0.5f));
+    CHECK(Near(shot.fovVertical, 2.0f * std::atan(std::tan(0.4f) * 9.0f / 16.0f)));
+
+    // Down -X, as a portrait looks, the two agree; down +X a plain camera rolls
+    // the other way, and down Y not at all.
+    mdx::Model portraits;
+    portraits.cameras.push_back(rolled("Portrait_Camera", {400, 0, 60}, {0, 0, 60}));
+    portraits.cameras.push_back(rolled("Behind", {-400, 0, 60}, {0, 0, 60}));
+    portraits.cameras.push_back(rolled("Side", {0, -400, 60}, {0, 0, 60}));
+    io::MdxModelAdapter plain(std::move(portraits));
+    const std::vector<CameraPreset> presets = plain.GetCameraPresets();
+    REQUIRE(presets.size() == 3u);
+    CHECK(presets[0].fovVertical == 0.0f);
+    CHECK(Near(rollOf(presets[0]), 0.5f));
+    CHECK(Near(rollOf(presets[1]), -0.5f));
+    CHECK(Near(rollOf(presets[2]), 0.0f));
+}
+
+TEST_CASE("A model camera's track on a global sequence loops on the model's clock", "[mdx][camera]") {
+    // The shipped camera-shake rigs (`objects\cinematiccameras\*noise.mdx`) key
+    // KCTR on a global sequence: the loop is its window, not the playing one.
+    mdx::Model model;
+    model.globalSequences = {1000};
+    mdx::Camera shake;
+    shake.name = "Camera02";
+    shake.position = Vector3f{100, 0, 0};
+    shake.positionTracks =
+        MakeTrack<Vector3f>(mdx::InterpolationType::Linear, {0, 1000}, {Vector3f{0, 0, 0}, Vector3f{0, 0, 100}});
+    shake.positionTracks.globalSequenceId = 0;
+    model.cameras.push_back(shake);
+    io::MdxModelAdapter adapter(std::move(model));
+    const CameraPreset preset = adapter.GetCameraPresets()[0];
+    REQUIRE(preset.animator);
+    Vector3f position;
+    Vector3f target;
+    f32 roll = 0.0f;
+    preset.animator(position, target, roll, CameraPresetClock{5000, 5000, 6000, 1250});
+    CHECK(Near(position.z, 25.0f));
+}
+
+TEST_CASE("A rolled camera's view is CCineCamera's in every pass", "[camera]") {
+    renderer::Camera camera;
+    // Looking down +Y: u = +Z and right = forward x u = +X, so CCineCamera's
+    // up is u cos(roll) - right sin(roll) = (-sin, 0, cos).
+    camera.SetDirectPose(Vector3f{0, -400, 60}, Vector3f{0, 0, 60}, 0.5f);
+    const Matrix44f lh = camera.ViewLH();
+    CHECK(Near(lh.data[0][1], -std::sin(0.5f)));
+    CHECK(Near(lh.data[1][1], 0.0f));
+    CHECK(Near(lh.data[2][1], std::cos(0.5f)));
+    // The RH view is the same frame with z mirrored: it rolls too.
+    const Matrix44f rh = camera.ViewRH();
+    for (int r = 0; r < 3; ++r) {
+        CHECK(Near(rh.data[r][0], lh.data[r][0]));
+        CHECK(Near(rh.data[r][1], lh.data[r][1]));
+        CHECK(Near(rh.data[r][2], -lh.data[r][2]));
+    }
+    // The free camera does not keep a model camera's roll.
+    camera.SetOrbitalMode();
+    CHECK(camera.GetRoll() == 0.0f);
+
+    // A vertical field of view holds at every aspect, until a diagonal one.
+    camera.SetFovVertical(0.6f);
+    for (const f32 aspect : {1.0f, 16.0f / 9.0f, 2.4f}) {
+        CHECK(Near(camera.ProjectionLH(aspect).data[1][1], 1.0f / std::tan(0.3f)));
+        CHECK(Near(camera.ProjectionRH(aspect).data[1][1], 1.0f / std::tan(0.3f)));
+    }
+    camera.SetFovDiagonal(1.0f);
+    CHECK(Near(camera.ProjectionLH(1.0f).data[1][1], 1.0f / std::tan(0.5f / std::sqrt(2.0f))));
 }

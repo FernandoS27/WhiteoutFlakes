@@ -58,6 +58,17 @@ static T EvaluateTrackImpl(const Track<T>& track, i32 timeMs, i32 seqStart, i32 
     return lerp(keys[br.lo], keys[br.hi], br.t);
 }
 
+TrackTime GlobalSequenceTime(u32 globalSequenceId, const std::vector<u32>& globalSequences, i32 timeMs,
+                             i32 seqStart, i32 seqEnd, i32 globalTimeMs) {
+    if (globalSequenceId == Track<f32>::kNoGlobalSequence || globalSequenceId >= globalSequences.size())
+        return {timeMs, seqStart, seqEnd};
+    const u32 duration = globalSequences[globalSequenceId];
+    if (duration == 0)
+        return {0, 0, 0x3FFFFFFF};
+    const i32 loopTime = globalTimeMs >= 0 ? globalTimeMs : timeMs;
+    return {(i32)std::fmod((f32)loopTime, (f32)duration), 0, (i32)duration};
+}
+
 f32 EvaluateTrackF32(const Track<f32>& track, i32 timeMs, i32 seqStart, i32 seqEnd, f32 defaultVal,
                      bool forceNoInterp) {
     return EvaluateTrackImpl<f32>(
@@ -405,32 +416,11 @@ void MdxHierarchy::Evaluate(i32 timeMs, i32 seqStart, i32 seqEnd,
 
     std::vector<Matrix44f> stackM(nc, Matrix44f::identity());
 
-    struct EffTime {
-        i32 time;
-        i32 start;
-        i32 end;
-    };
-    auto effTime = [&](const auto* track) -> EffTime {
-        EffTime e{timeMs, seqStart, seqEnd};
+    auto effTime = [&](const auto* track) -> TrackTime {
         if (!track || !track->isUsed)
-            return e;
-        if (track->globalSequenceId == Track<f32>::kNoGlobalSequence)
-            return e;
-        u32 gsId = track->globalSequenceId;
-        if (gsId >= (u32)globalSequences.size())
-            return e;
-        u32 duration = globalSequences[gsId];
-        if (duration == 0) {
-            e.start = 0;
-            e.end = 0x3FFFFFFF;
-            e.time = 0;
-            return e;
-        }
-        i32 gsTime = (globalTimeMs >= 0) ? globalTimeMs : timeMs;
-        e.start = 0;
-        e.end = (i32)duration;
-        e.time = (i32)std::fmod((f32)gsTime, (f32)duration);
-        return e;
+            return {timeMs, seqStart, seqEnd};
+        return GlobalSequenceTime(track->globalSequenceId, globalSequences, timeMs, seqStart, seqEnd,
+                                  globalTimeMs);
     };
 
     // At the rest pose a node contributes nothing: the pivot chain IS the bind

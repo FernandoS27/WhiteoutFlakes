@@ -88,6 +88,7 @@ void wf_camera_activate_preset(WfRenderer* h, uint32_t actor, int idx) {
     cam.SetFovDiagonal(p.fovDiagonal > 1e-3f
                        ? p.fovDiagonal
                        : whiteout::flakes::CameraView::kDefaultFovDiagonal);
+    if (p.fovVertical > 0.0f) cam.SetFovVertical(p.fovVertical);
     cam.SetClip(p.zNear, p.zFar);
     cam.SetDirectPose(p.position, p.target, p.staticRoll);
 

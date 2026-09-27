@@ -36,21 +36,23 @@ void UpdateAnimatedCameraPreset(WfRenderer* h) {
 
     const auto seqs   = av.Sequences();
     const int  seqIdx = av.ActiveSequenceIndex();
-    whiteout::flakes::i32 seqStart = 0;
-    whiteout::flakes::i32 seqEnd   = 1 << 30;
+    whiteout::flakes::CameraPresetClock clock;
+    clock.seqEnd = 1 << 30;
     if (seqIdx >= 0 && seqIdx < static_cast<int>(seqs.size())) {
-        seqStart = seqs[seqIdx].startMs;
-        seqEnd   = seqs[seqIdx].endMs;
+        clock.seqStart = seqs[seqIdx].startMs;
+        clock.seqEnd   = seqs[seqIdx].endMs;
     }
+    clock.timeMs       = av.AnimationTimeMs();
+    clock.globalTimeMs = av.GlobalTimeMs();
     // A hidden Warcraft III 3.0 camera holds its last pose and focus.
     whiteout::flakes::CameraPresetLens lens;
-    if (p.lensAnimator) p.lensAnimator(lens, av.AnimationTimeMs(), seqStart, seqEnd);
+    if (p.lensAnimator) p.lensAnimator(lens, clock);
     if (!lens.visible) return;
     if (p.animator) {
         whiteout::flakes::Vector3f pos = p.position;
         whiteout::flakes::Vector3f tgt = p.target;
         whiteout::flakes::f32      roll = p.staticRoll;
-        p.animator(pos, tgt, roll, av.AnimationTimeMs(), seqStart, seqEnd);
+        p.animator(pos, tgt, roll, clock);
         cam.SetDirectPose(pos, tgt, roll);
     }
     if (p.lensAnimator) cam.SetDepthOfField(lens.focusDistance, lens.focusScale);

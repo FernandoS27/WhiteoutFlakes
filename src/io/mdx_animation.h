@@ -30,6 +30,21 @@ whiteout::Quaternion EvaluateTrackQuat(const whiteout::mdx::Track<whiteout::Quat
                                        i32 timeMs, i32 seqStart, i32 seqEnd,
                                        whiteout::Quaternion defaultVal);
 
+/// A time and the window it is sampled in.
+struct TrackTime {
+    i32 time = 0;
+    i32 start = 0;
+    i32 end = 0;
+};
+
+/// Where a track on global sequence @p globalSequenceId samples: that loop's
+/// time on @p globalTimeMs (or on @p timeMs while it is negative), over the
+/// whole loop. A track on none, or on one the model does not list, samples
+/// the playing sequence.
+TrackTime GlobalSequenceTime(whiteout::u32 globalSequenceId,
+                             const std::vector<whiteout::u32>& globalSequences, i32 timeMs,
+                             i32 seqStart, i32 seqEnd, i32 globalTimeMs);
+
 struct HierarchyNode {
     i32 objectId = 0;
     i32 parentIdx = -1;

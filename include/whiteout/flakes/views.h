@@ -257,9 +257,13 @@ public:
     void SetOrbitalMode();
     /// @brief Diagonal field of view (radians).
     void SetFovDiagonal(f32);
+    /// @brief A vertical field of view (radians) that holds at every aspect,
+    ///        until the next `SetFovDiagonal` (`CameraPreset::fovVertical`).
+    void SetFovVertical(f32);
     /// @brief Near + far clip planes.
     void SetClip(f32 nz, f32 fz);
-    /// @brief Switch to `Direct` mode and set the pose.
+    /// @brief Switch to `Direct` mode and set the pose. @p roll is radians
+    ///        about the line of sight, as `CameraPreset::staticRoll`.
     void SetDirectPose(Vector3f pos, Vector3f target, f32 roll);
     /// @brief Focus the HD depth-of-field pass the way this camera's model
     ///        camera does (`CameraPresetLens`), over the settings' own focus.

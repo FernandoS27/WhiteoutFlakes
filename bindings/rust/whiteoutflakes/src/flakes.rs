@@ -1218,6 +1218,17 @@ impl CameraPreset {
         unsafe { ffi::whiteout_flakes_FlakesCameraPreset_set_fovDiagonal(self.raw.as_ptr(), value) }
     }
 
+    /// Above 0, a vertical field of view (radians) that holds at every aspect, in place of `fovDiagonal`: a Warcraft III 3.0 `CAM_` camera's.
+    pub fn fov_vertical(&self) -> f32 {
+        // SAFETY: plain scalar read through a live handle.
+        unsafe { ffi::whiteout_flakes_FlakesCameraPreset_get_fovVertical(self.raw.as_ptr()) }
+    }
+
+    pub fn set_fov_vertical(&mut self, value: f32) {
+        // SAFETY: plain scalar write through a live handle.
+        unsafe { ffi::whiteout_flakes_FlakesCameraPreset_set_fovVertical(self.raw.as_ptr(), value) }
+    }
+
     /// Near clip plane.
     pub fn z_near(&self) -> f32 {
         // SAFETY: plain scalar read through a live handle.
@@ -1240,7 +1251,7 @@ impl CameraPreset {
         unsafe { ffi::whiteout_flakes_FlakesCameraPreset_set_zFar(self.raw.as_ptr(), value) }
     }
 
-    /// Roll around the view axis (radians).
+    /// Roll about the line of sight (radians), turning the up vector away from the right as Warcraft III 3.0's `CCineCamera` does.
     pub fn static_roll(&self) -> f32 {
         // SAFETY: plain scalar read through a live handle.
         unsafe { ffi::whiteout_flakes_FlakesCameraPreset_get_staticRoll(self.raw.as_ptr()) }
@@ -1838,6 +1849,14 @@ impl CameraView {
         // SAFETY: handle is live for the duration of the call.
         unsafe {
             ffi::whiteout_flakes_FlakesCameraView_SetFovDiagonal(self.raw.as_ptr(), arg);
+        }
+    }
+
+    /// A vertical field of view (radians) that holds at every aspect, until the next `SetFovDiagonal` (`CameraPreset::fovVertical`).
+    pub fn set_fov_vertical(&mut self, arg: f32) {
+        // SAFETY: handle is live for the duration of the call.
+        unsafe {
+            ffi::whiteout_flakes_FlakesCameraView_SetFovVertical(self.raw.as_ptr(), arg);
         }
     }
 
@@ -2897,6 +2916,12 @@ impl ActorView {
         }
     }
 
+    /// The clock the actor's global sequences loop on: time since it spawned (`CameraPresetClock::globalTimeMs`).
+    pub fn global_time_ms(&self) -> i32 {
+        // SAFETY: handle is live for the duration of the call.
+        unsafe { ffi::whiteout_flakes_FlakesActorView_GlobalTimeMs(self.raw.as_ptr()) }
+    }
+
     /// `true` once the actor has an `IAnimationSource` bound (i.e. spawn-from-source completed successfully).
     pub fn has_animation_source(&self) -> bool {
         // SAFETY: handle is live for the duration of the call.
@@ -3855,6 +3880,13 @@ pub mod ffi {
             self_: *mut whiteout_FlakesCameraPreset,
             value: f32,
         );
+        pub fn whiteout_flakes_FlakesCameraPreset_get_fovVertical(
+            self_: *mut whiteout_FlakesCameraPreset,
+        ) -> f32;
+        pub fn whiteout_flakes_FlakesCameraPreset_set_fovVertical(
+            self_: *mut whiteout_FlakesCameraPreset,
+            value: f32,
+        );
         pub fn whiteout_flakes_FlakesCameraPreset_get_zNear(
             self_: *mut whiteout_FlakesCameraPreset,
         ) -> f32;
@@ -4087,6 +4119,10 @@ pub mod ffi {
             self_: *mut whiteout_FlakesCameraView,
         );
         pub fn whiteout_flakes_FlakesCameraView_SetFovDiagonal(
+            self_: *mut whiteout_FlakesCameraView,
+            arg: f32,
+        );
+        pub fn whiteout_flakes_FlakesCameraView_SetFovVertical(
             self_: *mut whiteout_FlakesCameraView,
             arg: f32,
         );
@@ -4402,6 +4438,9 @@ pub mod ffi {
             self_: *mut whiteout_FlakesActorView,
             arg: i32,
         );
+        pub fn whiteout_flakes_FlakesActorView_GlobalTimeMs(
+            self_: *mut whiteout_FlakesActorView,
+        ) -> i32;
         pub fn whiteout_flakes_FlakesActorView_HasAnimationSource(
             self_: *mut whiteout_FlakesActorView,
         ) -> i32;

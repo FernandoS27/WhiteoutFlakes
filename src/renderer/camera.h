@@ -56,6 +56,7 @@ public:
         roll_ = 0.0f;
         localYaw_ = localPitch_ = localRoll_ = 0.0f;
         fovDiagonal_ = kDefaultFovDiagonal;
+        fovVertical_ = 0.0f;
         zNear_ = kDefaultNearZ;
         zFar_ = kDefaultFarZ;
         directPosition_ = {0.f, 0.f, 0.f};
@@ -134,6 +135,11 @@ public:
     f32 GetFovDiagonal() const {
         return fovDiagonal_;
     }
+    /// The diagonal field of view the projection has at @p aspect, which is
+    /// the fixed vertical one's when that is set.
+    f32 DiagonalFovAt(f32 aspect) const {
+        return fovVertical_ > 0.0f ? fovVertical_ * std::sqrt(aspect * aspect + 1.0f) : fovDiagonal_;
+    }
     f32 GetNearZ() const {
         return zNear_;
     }
@@ -142,6 +148,12 @@ public:
     }
     void SetFovDiagonal(f32 rad) {
         fovDiagonal_ = rad;
+        fovVertical_ = 0.0f;
+    }
+    /// A vertical field of view that holds at every aspect, where a diagonal
+    /// one narrows as the view widens: a Warcraft III 3.0 `CAM_` camera's.
+    void SetFovVertical(f32 rad) {
+        fovVertical_ = rad;
     }
     void SetClip(f32 nearZ, f32 farZ) {
         zNear_ = nearZ;
@@ -187,7 +199,9 @@ public:
     }
     void SetOrbitalMode() {
         mode_ = Mode::Orbital;
-        hasDepthOfField_ = false; // a model camera's lens leaves with its pose
+        // A model camera's roll and lens leave with its pose.
+        roll_ = 0.0f;
+        hasDepthOfField_ = false;
     }
     void SetDirectPose(const Vector3f& pos, const Vector3f& target, f32 rollRad = 0.0f) {
         mode_ = Mode::Direct;
@@ -197,26 +211,27 @@ public:
     }
 
     Matrix44f ViewLH() const {
-        Vector3f up =
-            (mode_ == Mode::Direct) ? ComputeUpFromLookDirection() : ComputeUpFromAngles();
-        Matrix44f view = Matrix44f::look_at_lh_sgcompat(GetSource(), GetTarget(), up);
+        Matrix44f view = Matrix44f::look_at_lh_sgcompat(GetSource(), GetTarget(), ViewUp());
         if (localYaw_ != 0.0f || localPitch_ != 0.0f || localRoll_ != 0.0f) {
             view = view * LocalEulerMatrix();
         }
         return view;
     }
 
+    // The same view as `ViewLH` with z mirrored: the same up, so the roll too.
     Matrix44f ViewRH() const {
-        return Matrix44f::look_at_rh(GetSource(), GetTarget(), GetUp());
+        return Matrix44f::look_at_rh(GetSource(), GetTarget(), ViewUp());
     }
 
     Matrix44f ProjectionLH(f32 aspect) const {
+        if (fovVertical_ > 0.0f)
+            return Matrix44f::perspective_fov_lh(fovVertical_, aspect, zNear_, zFar_);
         return Matrix44f::perspective_diag_sgcompat(fovDiagonal_, aspect, zNear_, zFar_);
     }
 
     Matrix44f ProjectionRH(f32 aspect) const {
         const f32 invDiag = 1.0f / std::sqrt(aspect * aspect + 1.0f);
-        const f32 fovY = 2.0f * std::atan(std::tan(0.5f * fovDiagonal_ * invDiag));
+        const f32 fovY = fovVertical_ > 0.0f ? fovVertical_ : 2.0f * std::atan(std::tan(0.5f * fovDiagonal_ * invDiag));
         return Matrix44f::perspective_fov_rh(fovY, aspect, zNear_, zFar_);
     }
 
@@ -251,6 +266,13 @@ public:
     }
 
 private:
+    Vector3f ViewUp() const {
+        return mode_ == Mode::Direct ? ComputeUpFromLookDirection() : ComputeUpFromAngles();
+    }
+
+    // Warcraft III 3.0's `CCineCamera` (SetupWorldProjection): world up made
+    // perpendicular to the line of sight, then turned by the roll away from the
+    // right, which is also the roll Blizzard's own MDX-to-M3 conversions bake.
     Vector3f ComputeUpFromLookDirection() const {
         Vector3f forward = GetTarget() - GetSource();
         const f32 fLen = forward.length();
@@ -271,9 +293,9 @@ private:
             return upBase;
         const f32 c = std::cos(roll_), s = std::sin(roll_);
         return {
-            c * upBase.x + s * right.x,
-            c * upBase.y + s * right.y,
-            c * upBase.z + s * right.z,
+            c * upBase.x - s * right.x,
+            c * upBase.y - s * right.y,
+            c * upBase.z - s * right.z,
         };
     }
 
@@ -323,6 +345,7 @@ private:
     f32 roll_ = 0.0f;
     f32 localYaw_ = 0.0f, localPitch_ = 0.0f, localRoll_ = 0.0f;
     f32 fovDiagonal_ = kDefaultFovDiagonal;
+    f32 fovVertical_ = 0.0f; // above 0 it replaces fovDiagonal_ (SetFovVertical)
     f32 zNear_ = kDefaultNearZ;
     f32 zFar_ = kDefaultFarZ;
 

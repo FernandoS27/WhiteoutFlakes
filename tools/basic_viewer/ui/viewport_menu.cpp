@@ -455,7 +455,9 @@ void ViewportMenu::CreateCameraFromView() {
     edit::ViewCamera view;
     view.eye = camera.GetSource();
     view.target = camera.GetTarget();
-    view.fov = camera.GetFovDiagonal();
+    // What the view shows now, which a `CAM_` camera fixes vertically.
+    const ImGuiViewport* viewport = ImGui::GetMainViewport();
+    view.fov = camera.DiagonalFovAt(viewport->Size.y > 1.0f ? viewport->Size.x / viewport->Size.y : 1.0f);
     view.nearClip = camera.GetNearZ();
     view.farClip = camera.GetFarZ();
     const Matrix44f docToRender =

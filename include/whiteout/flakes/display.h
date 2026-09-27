@@ -66,6 +66,16 @@ struct CameraPresetLens {
     f32 focusScale = 0.0f;
 };
 
+/// @brief When a `CameraPreset` is sampled.
+struct CameraPresetClock {
+    i32 timeMs = 0;   ///< The focus actor's animation time.
+    i32 seqStart = 0; ///< The active sequence's range.
+    i32 seqEnd = 0;
+    /// The clock a track on a global sequence loops on: time since the model
+    /// spawned. Negative samples those tracks at `timeMs`.
+    i32 globalTimeMs = -1;
+};
+
 /// @brief Scripted camera the host may select for a loaded model.
 ///
 /// Mirrors the engine's MDX camera-chunk semantics: a static pose
@@ -87,9 +97,14 @@ struct CameraPreset {
     Vector3f position{0.f, 0.f, 0.f}; ///< World-space camera position.
     Vector3f target{0.f, 0.f, 0.f};   ///< World-space look-at point.
     f32 fovDiagonal = 0.95f;          ///< Diagonal field of view (radians).
-    f32 zNear = 1.0f;                 ///< Near clip plane.
-    f32 zFar = 10000.0f;              ///< Far clip plane.
-    f32 staticRoll = 0.0f;            ///< Roll around the view axis (radians).
+    /// Above 0, a vertical field of view (radians) that holds at every aspect,
+    /// in place of `fovDiagonal`: a Warcraft III 3.0 `CAM_` camera's.
+    f32 fovVertical = 0.0f;
+    f32 zNear = 1.0f;     ///< Near clip plane.
+    f32 zFar = 10000.0f;  ///< Far clip plane.
+    /// Roll about the line of sight (radians), turning the up vector away from
+    /// the right as Warcraft III 3.0's `CCineCamera` does.
+    f32 staticRoll = 0.0f;
 
     /// @name Derived orbital pose
     /// @{ Convenience values populated by the MDX adapter for free-camera
@@ -99,16 +114,14 @@ struct CameraPreset {
     f32 distance = 100.0f;
     /// @}
 
-    /// Optional animator: when set, the host calls it every frame with
-    /// the current animation time and the active sequence's [start,end]
-    /// range, and the animator mutates `pos` / `target` / `roll` in place.
-    std::function<void(Vector3f& pos, Vector3f& target, f32& roll, i32 timeMs, i32 seqStart,
-                       i32 seqEnd)>
+    /// Optional animator: when set, the host calls it every frame and the
+    /// animator mutates `pos` / `target` / `roll` in place.
+    std::function<void(Vector3f& pos, Vector3f& target, f32& roll, const CameraPresetClock& clock)>
         animator;
 
     /// Optional, called like `animator`: fills the camera's visibility and
     /// depth of field. Unset for a camera that keys neither.
-    std::function<void(CameraPresetLens& lens, i32 timeMs, i32 seqStart, i32 seqEnd)> lensAnimator;
+    std::function<void(CameraPresetLens& lens, const CameraPresetClock& clock)> lensAnimator;
 };
 
 /// @brief Description of one animation sequence (`SEQS` chunk entry).

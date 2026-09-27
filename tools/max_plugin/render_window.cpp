@@ -520,32 +520,37 @@ void RenderWindow::ActivateCameraPreset(i32 idx) {
     Vector3f tgt = preset.target;
     f32 roll = preset.staticRoll;
     if (preset.animator) {
-        i32 seqStart = 0, seqEnd = 0;
+        CameraPresetClock clock;
         auto* focus = service_.Scene().Actors().Find(focusActor_.load(std::memory_order_relaxed));
         i32 seqIdx = focus ? focus->animation.ActiveSequenceIndex() : 0;
         {
             std::lock_guard<std::mutex> lk(hostMutex_);
             if (seqIdx >= 0 && seqIdx < (i32)sequenceRanges_.size()) {
-                seqStart = sequenceRanges_[seqIdx].startMs;
-                seqEnd = sequenceRanges_[seqIdx].endMs;
+                clock.seqStart = sequenceRanges_[seqIdx].startMs;
+                clock.seqEnd = sequenceRanges_[seqIdx].endMs;
             }
         }
-        if (seqStart == 0 && seqEnd == 0)
-            seqEnd = 1 << 30;
-        const i32 sampleMs =
-            focus ? focus->animation.TimeMs() : service_.Scene().GetAnimationTime();
-        preset.animator(pos, tgt, roll, sampleMs, seqStart, seqEnd);
+        if (clock.seqStart == 0 && clock.seqEnd == 0)
+            clock.seqEnd = 1 << 30;
+        clock.timeMs = focus ? focus->animation.TimeMs() : service_.Scene().GetAnimationTime();
+        if (focus)
+            clock.globalTimeMs = focus->globalClockMs
+                                     ? *focus->globalClockMs
+                                     : service_.Scene().GetAnimationTime() - focus->animation.BirthTimeMs();
+        preset.animator(pos, tgt, roll, clock);
     }
 
     cam.SetDirectPose(pos, tgt, roll);
     const f32 fov = (preset.fovDiagonal > 1e-3f) ? preset.fovDiagonal : Camera::kDefaultFovDiagonal;
     cam.SetFovDiagonal(fov);
+    if (preset.fovVertical > 0.0f)
+        cam.SetFovVertical(preset.fovVertical);
     cam.SetClip(preset.zNear, preset.zFar);
 }
 
 void RenderWindow::UpdateCameraPresetAnimator() {
     CameraPreset preset;
-    i32 seqStart = 0, seqEnd = 0;
+    CameraPresetClock clock;
     {
         std::lock_guard<std::mutex> lk(hostMutex_);
         if (activeCameraPresetIdx_ < 0 || activeCameraPresetIdx_ >= (i32)cameraPresets_.size())
@@ -557,19 +562,23 @@ void RenderWindow::UpdateCameraPresetAnimator() {
         auto* focus = service_.Scene().Actors().Find(focusActor_.load(std::memory_order_relaxed));
         const i32 seqIdx = focus ? focus->animation.ActiveSequenceIndex() : 0;
         if (seqIdx >= 0 && seqIdx < (i32)sequenceRanges_.size()) {
-            seqStart = sequenceRanges_[seqIdx].startMs;
-            seqEnd = sequenceRanges_[seqIdx].endMs;
+            clock.seqStart = sequenceRanges_[seqIdx].startMs;
+            clock.seqEnd = sequenceRanges_[seqIdx].endMs;
         }
     }
-    if (seqStart == 0 && seqEnd == 0)
-        seqEnd = 1 << 30;
+    if (clock.seqStart == 0 && clock.seqEnd == 0)
+        clock.seqEnd = 1 << 30;
 
     auto* focus = service_.Scene().Actors().Find(focusActor_.load(std::memory_order_relaxed));
     Vector3f pos = preset.position;
     Vector3f tgt = preset.target;
     f32 roll = preset.staticRoll;
-    const i32 sampleMs = focus ? focus->animation.TimeMs() : service_.Scene().GetAnimationTime();
-    preset.animator(pos, tgt, roll, sampleMs, seqStart, seqEnd);
+    clock.timeMs = focus ? focus->animation.TimeMs() : service_.Scene().GetAnimationTime();
+    if (focus)
+        clock.globalTimeMs = focus->globalClockMs
+                                 ? *focus->globalClockMs
+                                 : service_.Scene().GetAnimationTime() - focus->animation.BirthTimeMs();
+    preset.animator(pos, tgt, roll, clock);
     service_.Scene().Camera().SetDirectPose(pos, tgt, roll);
 }
 

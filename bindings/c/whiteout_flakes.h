@@ -313,13 +313,16 @@ void whiteout_flakes_FlakesCameraPreset_set_isLive(whiteout_FlakesCameraPreset* 
 /* Diagonal field of view (radians). */
 float whiteout_flakes_FlakesCameraPreset_get_fovDiagonal(const whiteout_FlakesCameraPreset* self);
 void whiteout_flakes_FlakesCameraPreset_set_fovDiagonal(whiteout_FlakesCameraPreset* self, float value);
+/* Above 0, a vertical field of view (radians) that holds at every aspect, in place of `fovDiagonal`: a Warcraft III 3.0 `CAM_` camera's. */
+float whiteout_flakes_FlakesCameraPreset_get_fovVertical(const whiteout_FlakesCameraPreset* self);
+void whiteout_flakes_FlakesCameraPreset_set_fovVertical(whiteout_FlakesCameraPreset* self, float value);
 /* Near clip plane. */
 float whiteout_flakes_FlakesCameraPreset_get_zNear(const whiteout_FlakesCameraPreset* self);
 void whiteout_flakes_FlakesCameraPreset_set_zNear(whiteout_FlakesCameraPreset* self, float value);
 /* Far clip plane. */
 float whiteout_flakes_FlakesCameraPreset_get_zFar(const whiteout_FlakesCameraPreset* self);
 void whiteout_flakes_FlakesCameraPreset_set_zFar(whiteout_FlakesCameraPreset* self, float value);
-/* Roll around the view axis (radians). */
+/* Roll about the line of sight (radians), turning the up vector away from the right as Warcraft III 3.0's `CCineCamera` does. */
 float whiteout_flakes_FlakesCameraPreset_get_staticRoll(const whiteout_FlakesCameraPreset* self);
 void whiteout_flakes_FlakesCameraPreset_set_staticRoll(whiteout_FlakesCameraPreset* self, float value);
 /* @name Derived orbital pose @{ Convenience values populated by the MDX adapter for free-camera fallback (`pitch`/`yaw` in radians, `distance` from `target`). */
@@ -452,6 +455,8 @@ void whiteout_flakes_FlakesCameraView_ZoomSmooth(whiteout_FlakesCameraView* self
 void whiteout_flakes_FlakesCameraView_SetOrbitalMode(whiteout_FlakesCameraView* self);
 /* Diagonal field of view (radians). */
 void whiteout_flakes_FlakesCameraView_SetFovDiagonal(whiteout_FlakesCameraView* self, float arg);
+/* A vertical field of view (radians) that holds at every aspect, until the next `SetFovDiagonal` (`CameraPreset::fovVertical`). */
+void whiteout_flakes_FlakesCameraView_SetFovVertical(whiteout_FlakesCameraView* self, float arg);
 /* Near + far clip planes. */
 void whiteout_flakes_FlakesCameraView_SetClip(whiteout_FlakesCameraView* self, float nz, float fz);
 /* Focus the HD depth-of-field pass the way this camera's model camera does (`CameraPresetLens`), over the settings' own focus. A 0 in either value turns depth of field off. */
@@ -669,6 +674,8 @@ int32_t whiteout_flakes_FlakesActorView_ActiveSequenceIndex(const whiteout_Flake
 void whiteout_flakes_FlakesActorView_SetActiveSequence(whiteout_FlakesActorView* self, int32_t arg);
 int32_t whiteout_flakes_FlakesActorView_AnimationTimeMs(const whiteout_FlakesActorView* self);
 void whiteout_flakes_FlakesActorView_SetAnimationTimeMs(whiteout_FlakesActorView* self, int32_t arg);
+/* The clock the actor's global sequences loop on: time since it spawned (`CameraPresetClock::globalTimeMs`). */
+int32_t whiteout_flakes_FlakesActorView_GlobalTimeMs(const whiteout_FlakesActorView* self);
 /* `true` once the actor has an `IAnimationSource` bound (i.e. spawn-from-source completed successfully). */
 int32_t whiteout_flakes_FlakesActorView_HasAnimationSource(const whiteout_FlakesActorView* self);
 /* Stack another play on top of whatever is running. */

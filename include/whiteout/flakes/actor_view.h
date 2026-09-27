@@ -86,6 +86,9 @@ public:
     void SetActiveSequence(i32);
     i32 AnimationTimeMs() const;
     void SetAnimationTimeMs(i32);
+    /// @brief The clock the actor's global sequences loop on: time since it
+    ///        spawned (`CameraPresetClock::globalTimeMs`).
+    i32 GlobalTimeMs() const;
     /// @brief `true` once the actor has an `IAnimationSource` bound (i.e.
     ///        spawn-from-source completed successfully).
     bool HasAnimationSource() const;
