@@ -531,6 +531,47 @@ TEST_CASE("an export reduces keys in its own copy only when asked", "[wem]") {
     CHECK(wem::CountKeys(document, 0) == keys);
 }
 
+TEST_CASE("a World of Warcraft event is left out of an .mdx, and a Warcraft III one is not",
+          "[wem]") {
+    // Two events on the root, each firing once in Stand. The first is then
+    // marked as `fromM2` marks every event, and is ahead of the other so that
+    // the survivor's firing has to be renumbered.
+    mdx::Model model = QuadModel();
+    mdx::EventObject wow;
+    wow.node = MakeNode("event_0", 3, mdx::Node::NodeType::EventObject, 0);
+    wow.eventTrackTimes = {250};
+    mdx::EventObject sound;
+    sound.node = MakeNode("SNDxDEAT", 4, mdx::Node::NodeType::EventObject, 0);
+    sound.eventTrackTimes = {500};
+    model.eventObjects = {wow, sound};
+    model.pivotPoints.push_back({0, 0, 3});
+    model.pivotPoints.push_back({0, 0, 4});
+    MdxModelAdapter adapter(std::move(model));
+    const WemExportResult exported = ExportModelToWem(adapter);
+    REQUIRE(exported.ok());
+    wem::Document document = *exported.document;
+    std::vector<wem::Node>& nodes = document.models[0].nodes.nodes;
+    const auto marked = std::find_if(nodes.begin(), nodes.end(),
+                                     [](const wem::Node& node) { return node.name == "event_0"; });
+    REQUIRE(marked != nodes.end());
+    marked->native.set("eventData", i64{0});
+    const usize nodeCount = nodes.size();
+
+    MdxExportOptions reforged;
+    reforged.profile = wem::ProfileId::Wc3Reforged;
+    const MdxExportResult written = ConvertWemToMdx(document, reforged);
+    INFO(written.error);
+    REQUIRE(written.ok());
+    REQUIRE(written.model->eventObjects.size() == 1);
+    CHECK(written.model->eventObjects[0].node.name == "SNDxDEAT");
+    CHECK(written.model->eventObjects[0].eventTrackTimes == std::vector<u32>{500});
+    CHECK(written.model->bones.size() == 2);
+    CHECK(written.model->attachments.size() == 1);
+    CHECK(written.diagnostics.byCode(wem::DiagCode::NodeKindNotCarried).size() == 1);
+    // Out of the export's own copy: the document keeps both.
+    CHECK(document.models[0].nodes.size() == nodeCount);
+}
+
 TEST_CASE("a source from no known format is refused rather than written empty", "[wem]") {
     // A host's own IModelSource — the shape the Max plugin has — carries no
     // parsed native model, so there is nothing for a converter to read.

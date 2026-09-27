@@ -23,6 +23,7 @@
 #include <whiteout/models/cross/m2_wc3_sequences.h>
 #include <whiteout/models/wem/anim/crossing.h>
 #include <whiteout/models/wem/converters.h>
+#include <whiteout/models/wem/nodes/remove.h>
 #include <whiteout/models/wem/retarget.h>
 #include <whiteout/models/wem/writer.h>
 
@@ -475,6 +476,56 @@ void CloneSectionChannels(wem::Document& document, u32 model, u32 from, u32 to) 
     }
 }
 
+/// A World of Warcraft event: `fromM2` gives every one its `eventData`.
+bool IsM2Event(const wem::Node& node) {
+    return node.kind == wem::NodeKind::Event && !node.removed &&
+           node.native.find("eventData") != nullptr;
+}
+
+/// Warcraft III takes only an event object its own tables name, and a World of
+/// Warcraft event names a sound or effect of WoW's, so none is written.
+void DropM2Events(wem::Document& document, wem::Diagnostics& diagnostics) {
+    u32 dropped = 0;
+    for (u32 m = 0; m < document.models.size(); ++m) {
+        wem::Model& model = document.models[m];
+        wem::NodeReferencers referencers;
+        referencers.meshes = std::span<wem::Mesh>(model.meshes);
+        referencers.channels = &model.animChannels;
+        referencers.stages = &model.poseStages;
+        u32 removed = 0;
+        for (u32 n = 0; n < model.nodes.size(); ++n) {
+            if (!IsM2Event(model.nodes.nodes[n]))
+                continue;
+            const wem::RemoveResult result =
+                wem::RemoveNode(model.nodes, n, wem::RemovePolicy::ReparentChildren,
+                                wem::SkinPolicy::ReassignToParent, true, referencers);
+            removed += result.removed ? 1u : 0u;
+        }
+        if (removed == 0)
+            continue;
+        const wem::NodeRemaps remaps = wem::CompactNodes(model.nodes, referencers, diagnostics);
+        // `CompactNodes` takes a clip span, and this model's clips are not one.
+        for (wem::Clip& clip : document.clips) {
+            if (clip.model != m)
+                continue;
+            std::erase_if(clip.events, [&](wem::ClipEvent& event) {
+                if (event.node >= remaps.nodes.size())
+                    return false;
+                event.node = remaps.nodes[event.node];
+                return event.node == wem::kInvalidNode;
+            });
+        }
+        dropped += removed;
+    }
+    if (dropped != 0) {
+        diagnostics.warn(wem::DiagCode::NodeKindNotCarried,
+                         std::to_string(dropped) +
+                             " World of Warcraft events left out: Warcraft III takes only an "
+                             "event object its own tables name",
+                         wem::ElementRef(wem::ElementKind::Document, 0));
+    }
+}
+
 } // namespace
 
 MdxLodResult GenerateLodLadder(wem::Document& document, const wem::LodExport& setting,
@@ -653,8 +704,8 @@ MdxExportResult ConvertWemToMdx(const wem::Document& document, const MdxExportOp
     result.keys = staged.keys;
 
     // World of Warcraft's particle emitters and animation names become Warcraft
-    // III's in the staged document, where every length is already Warcraft
-    // III's.
+    // III's, and its events leave, in the staged document, where every length
+    // is already Warcraft III's.
     const wem::Document* toWrite = staged.document;
     const auto writable = [&]() -> wem::Document& {
         if (toWrite != &scratch) {
@@ -692,6 +743,14 @@ MdxExportResult ConvertWemToMdx(const wem::Document& document, const MdxExportOp
         result.diagnostics.append(
             ::whiteout::models::cross::CrossM2Sequences(writable()).diagnostics);
     }
+    const auto carriesM2Events = [](const wem::Document& doc) {
+        for (const wem::Model& model : doc.models)
+            if (std::any_of(model.nodes.nodes.begin(), model.nodes.nodes.end(), IsM2Event))
+                return true;
+        return false;
+    };
+    if (carriesM2Events(*toWrite))
+        DropM2Events(writable(), result.diagnostics);
     // A file for the classic game has no CORN chunk; its PopcornFX emitters go
     // out as helpers. Only here: the in-memory view of an SD look keeps them.
     const auto carriesCorn = [](const wem::Document& doc) {
