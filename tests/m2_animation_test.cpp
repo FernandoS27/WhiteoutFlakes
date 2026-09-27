@@ -185,6 +185,64 @@ TEST_CASE("M2 global-sequence tracks ignore the clip and wrap on their period",
     CHECK_THAT(io::SampleM2Vec3(track, at, {}).x, WithinAbs(5.0f, 1e-5f));
 }
 
+TEST_CASE("M2 samplers blend toward the sequence a switch left", "[m2][anim][transition]") {
+    // One constant key per sequence: 0 in sequence 0, 10 in sequence 1.
+    const auto track = MakeTrack<Vector3f>({{0}, {0}}, {{{0, 0, 0}}, {{10, 0, 0}}});
+    io::M2AnimTime at = At(0, 0);
+    at.secondarySequence = 1;
+
+    SECTION("a linear track moves toward the secondary by its weight") {
+        at.secondaryWeight = 0.25f;
+        CHECK_THAT(io::SampleM2Vec3(track, at, {}).x, WithinAbs(2.5f, 1e-5f));
+    }
+    SECTION("a zero weight is no blend") {
+        CHECK_THAT(io::SampleM2Vec3(track, at, {}).x, WithinAbs(0.0f, 1e-6f));
+    }
+    SECTION("a stepped track returns before the blend, as the client's does") {
+        const auto stepped = MakeTrack<Vector3f>({{0}, {0}}, {{{0, 0, 0}}, {{10, 0, 0}}},
+                                                 wm2::InterpolationType::None);
+        at.secondaryWeight = 0.5f;
+        CHECK_THAT(io::SampleM2Vec3(stepped, at, {}).x, WithinAbs(0.0f, 1e-6f));
+    }
+    SECTION("a secondary with no keys of its own blends toward the default") {
+        const auto partial = MakeTrack<Vector3f>({{0}, {}}, {{{10, 0, 0}}, {}});
+        at.secondaryWeight = 0.5f;
+        CHECK_THAT(io::SampleM2Vec3(partial, at, Vector3f{2, 0, 0}).x, WithinAbs(6.0f, 1e-5f));
+    }
+    SECTION("fixed16 and float tracks blend; integer tracks do not") {
+        at.secondaryWeight = 0.5f;
+        const auto alpha = MakeTrack<whiteout::i16>({{0}, {0}}, {{0}, {32767}});
+        CHECK_THAT(io::SampleM2Fixed16(alpha, at, 1.0f), WithinAbs(0.5f, 1e-4f));
+        const auto intensity = MakeTrack<whiteout::f32>({{0}, {0}}, {{1.0f}, {3.0f}});
+        CHECK_THAT(io::SampleM2Float(intensity, at, 0.0f), WithinAbs(2.0f, 1e-5f));
+        const auto visible = MakeTrack<whiteout::u8>({{0}, {0}}, {{0}, {1}});
+        at.secondaryWeight = 0.9f;
+        CHECK(io::SampleM2U8(visible, at, 0) == 0);
+    }
+}
+
+TEST_CASE("M2 rotations blend by the client's slerp", "[m2][anim][transition]") {
+    const whiteout::Quaternion a{0, 0, 0, 1};
+    const whiteout::Quaternion b = whiteout::Quaternion::from_axis_angle(Vector3f{0, 0, 1}, 1.5707963f);
+    const whiteout::Quaternion half = io::M2Slerp(a, b, 0.5f);
+    CHECK_THAT(half.z, WithinAbs(std::sin(0.39269908f), 1e-5f));
+    CHECK_THAT(half.w, WithinAbs(std::cos(0.39269908f), 1e-5f));
+
+    // The short arc: -b is the same rotation, and lands in the same place.
+    const whiteout::Quaternion flipped = io::M2Slerp(a, {-b.x, -b.y, -b.z, -b.w}, 0.5f);
+    CHECK_THAT(flipped.z, WithinAbs(half.z, 1e-5f));
+    CHECK_THAT(flipped.w, WithinAbs(half.w, 1e-5f));
+
+    // And a track reaches it through the secondary.
+    const auto track = MakeTrack<whiteout::Quaternion>({{0}, {0}}, {{a}, {b}});
+    io::M2AnimTime at = At(0, 0);
+    at.secondarySequence = 1;
+    at.secondaryWeight = 0.5f;
+    const whiteout::Quaternion sampled = io::SampleM2Quat(track, at, a);
+    CHECK_THAT(sampled.z, WithinAbs(half.z, 1e-5f));
+    CHECK_THAT(sampled.w, WithinAbs(half.w, 1e-5f));
+}
+
 TEST_CASE("M2 animation names match the client's table", "[m2][anim]") {
     CHECK(io::M2AnimationName(0) == "Stand");
     CHECK(io::M2AnimationName(1) == "Death");

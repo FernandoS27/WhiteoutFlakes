@@ -796,6 +796,16 @@ std::vector<SequenceInfo> M2ModelAdapter::GetSequences() const {
     return out;
 }
 
+TransitionPolicy M2ModelAdapter::DefaultTransition() const {
+    TransitionPolicy p;
+    p.crossFade = true;
+    p.style = TransitionStyle::TwoSlot;
+    p.sequenceBlendInMs.reserve(model_.sequences.size());
+    for (const auto& seq : model_.sequences)
+        p.sequenceBlendInMs.push_back(static_cast<i32>(seq.blendTimeIn));
+    return p;
+}
+
 renderer::model::FrameState M2ModelAdapter::Evaluate(const PoseRequest& req) const {
     renderer::model::FrameState fs;
     const ClipRef clip = req.PrimaryClip();
@@ -803,10 +813,13 @@ renderer::model::FrameState M2ModelAdapter::Evaluate(const PoseRequest& req) con
     // A lazily parsed model has not read this sequence's `.anim` yet. Asking
     // first keeps a model whose siblings are missing from re-reading them every
     // frame — sequenceKeysPending is false once a load has been tried.
-    if (clip.sequence >= 0 &&
-        ::whiteout::m2::sequenceKeysPending(model_, static_cast<u32>(clip.sequence))) {
-        ::whiteout::m2::loadSequence(model_, static_cast<u32>(clip.sequence));
-    }
+    const auto ensureKeys = [&](i32 sequence) {
+        if (sequence >= 0 &&
+            ::whiteout::m2::sequenceKeysPending(model_, static_cast<u32>(sequence))) {
+            ::whiteout::m2::loadSequence(model_, static_cast<u32>(sequence));
+        }
+    };
+    ensureKeys(clip.sequence);
 
     M2AnimTime at;
     at.sequence = clip.sequence;
@@ -817,6 +830,19 @@ renderer::model::FrameState M2ModelAdapter::Evaluate(const PoseRequest& req) con
     // animref default and every local transform is identity. That reproduces the
     // stored vertex positions exactly, because an `.m2` stores them posed.
     const bool bindPose = clip.sequence < 0;
+
+    // A switch still blending: the second clip is the sequence it left, and the
+    // first clip's weight is how far the ramp has run. The client weighs the old
+    // sequence by `smoothstep(remaining / blendTime)`; one model-wide sequence
+    // gives every bone that same factor, which is also the one colours and
+    // texture weights read off bone 0.
+    if (!bindPose && req.clips.size() >= 2 && req.clips[1].sequence >= 0) {
+        const f32 x = 1.0f - std::clamp(clip.weight, 0.0f, 1.0f);
+        at.secondarySequence = req.clips[1].sequence;
+        at.secondaryTimeMs = req.clips[1].timeMs;
+        at.secondaryWeight = (x * -2.0f + 3.0f) * (x * x);
+        ensureKeys(at.secondarySequence);
+    }
 
     EvaluateBones(at, bindPose, req, fs);
     EvaluateTextureTransforms(at, bindPose, fs);

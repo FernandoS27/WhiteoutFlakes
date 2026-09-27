@@ -85,6 +85,15 @@ struct MdxBillboardCamera {
     Vector3f up = {0, 0, 1};
 };
 
+/// One clip of a Warcraft III sequence switch in flight: where it samples, and
+/// how far it has blended in over the clips older than it.
+struct MdxBlendClip {
+    i32 timeMs = 0;
+    i32 seqStart = 0;
+    i32 seqEnd = 0;
+    f32 weight = 1.0f;
+};
+
 class MdxHierarchy {
 public:
     void Build(const whiteout::mdx::Model& model);
@@ -104,13 +113,20 @@ public:
     /// is `T(pivot_i) · m`, and its children compose from that frame as from any
     /// other — so its own flags and billboard never come up. A composing
     /// override is not honoured here: no Warcraft III host writes one.
+    ///
+    /// @p transition is a switch in flight, newest clip first — the one the
+    /// time parameters name. Each node's local T/R/S is folded up from the
+    /// oldest clip still showing: `(1 - t)·from + t·clip` and a `Wc3Slerp`,
+    /// `t` the newer clip's weight (`Blend` in `TransformObjectView`). Only the
+    /// node transforms blend, as in the client.
     void Evaluate(i32 timeMs, i32 seqStart, i32 seqEnd,
                   const std::vector<whiteout::u32>& globalSequences,
                   std::vector<Matrix44f>& boneWorldMatrices,
                   std::vector<Matrix44f>& allNodeMatrices,
                   const MdxBillboardCamera* camera = nullptr,
                   i32 globalTimeMs = -1, bool bindPose = false,
-                  std::span<const ::whiteout::flakes::NodeOverride> overrides = {}) const;
+                  std::span<const ::whiteout::flakes::NodeOverride> overrides = {},
+                  std::span<const MdxBlendClip> transition = {}) const;
 
     i32 BoneCount() const {
         return boneCount_;

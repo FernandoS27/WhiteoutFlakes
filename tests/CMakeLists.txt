@@ -1551,6 +1551,8 @@ wdx_add_test(pose_request_test       pose_request_test.cpp)
 # The shared playback layer. Its parity case carries a transcription of the
 # pre-refactor Actor::Advance — that copy is the point, see the file header.
 wdx_add_test(clip_playlist_test     clip_playlist_test.cpp)
+# Warcraft III's sequence-switch blend, folded in MdxHierarchy.
+wdx_add_test(mdx_transition_test    mdx_transition_test.cpp)
 # Kernels shared between format adapters. Values pinned by hand, not captured
 # from the copies the extraction replaced.
 wdx_add_test(anim_math_test         anim_math_test.cpp)

@@ -725,10 +725,11 @@ FrameState MdxModelAdapter::Evaluate(const ::whiteout::flakes::PoseRequest& req)
     // changes the signature and nothing else, so the body stays as it was and
     // the byte-identical gate still means something.
     //
-    // MDX has one clip and no blending concept, so `clips` beyond the first,
-    // `weight`, `speed`, `mask` and `rootNode` have nowhere to go here — as has
-    // `externallyDriven`. `overrides` does: the editor's live mesh during a key
-    // drag replaces the dragged nodes' matrices (MdxHierarchy::Evaluate).
+    // Everything but the node transforms follows the newest clip: the clips
+    // after it are a sequence switch still blending, and Warcraft III blends
+    // nothing else. `speed`, `mask` and `rootNode` have nowhere to go here — as
+    // has `externallyDriven`. `overrides` does: the editor's live mesh during a
+    // key drag replaces the dragged nodes' matrices (MdxHierarchy::Evaluate).
     const ::whiteout::flakes::ClipRef clip = req.PrimaryClip();
     const i32 sequenceIdx = clip.sequence;
     const i32 timeMs = clip.timeMs;
@@ -764,13 +765,29 @@ FrameState MdxModelAdapter::Evaluate(const ::whiteout::flakes::PoseRequest& req)
         seqEnd = (i32)model_.sequences[sequenceIdx].intervalEnd;
     }
 
+    std::vector<MdxBlendClip> transition;
+    if (req.clips.size() >= 2) {
+        transition.reserve(req.clips.size());
+        for (const auto& c : req.clips) {
+            MdxBlendClip b;
+            b.timeMs = c.timeMs;
+            b.weight = c.weight;
+            if (c.sequence >= 0 && c.sequence < (i32)model_.sequences.size()) {
+                b.seqStart = (i32)model_.sequences[c.sequence].intervalStart;
+                b.seqEnd = (i32)model_.sequences[c.sequence].intervalEnd;
+            }
+            transition.push_back(b);
+        }
+    }
+
     FrameState fs;
 
     std::vector<Matrix44f> boneWorld, allNodes;
     // A negative sequence is the bind pose (pose_request.h). MDX answers it by
     // sampling nothing rather than by sampling at t = 0: see MdxHierarchy.
     hierarchy_.Evaluate(timeMs, seqStart, seqEnd, model_.globalSequences, boneWorld, allNodes,
-                        &camera, globalTimeMs, /*bindPose=*/sequenceIdx < 0, req.overrides);
+                        &camera, globalTimeMs, /*bindPose=*/sequenceIdx < 0, req.overrides,
+                        transition);
 
     fs.boneWorldMatrices = std::move(allNodes);
 
@@ -1413,6 +1430,17 @@ std::vector<SequenceInfo> MdxModelAdapter::GetSequences() const {
     if (!b.valid)
         consume(model_.modelExtent);
     return b;
+}
+
+::whiteout::flakes::TransitionPolicy MdxModelAdapter::DefaultTransition() const {
+    ::whiteout::flakes::TransitionPolicy p;
+    // A zero blend time is the client's "no blending" (`SetSequence` hands
+    // every node 0 ms), and 29 of the corpus's 4268 models carry one.
+    p.crossFade = model_.blendTime > 0;
+    p.style = ::whiteout::flakes::TransitionStyle::Snapshot;
+    p.blendInMs = static_cast<i32>(model_.blendTime);
+    p.blendOutMs = p.blendInMs;
+    return p;
 }
 
 std::vector<CameraPreset> MdxModelAdapter::GetCameraPresets() {

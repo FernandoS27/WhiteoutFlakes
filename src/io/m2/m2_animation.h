@@ -46,6 +46,17 @@ struct M2AnimTime {
     i32 timeMs = 0;
     i32 globalTimeMs = 0;
     std::span<const u32> globalLoops;
+    /// @brief The sequence a switch is blending from (`M2ModelBone+72`), still
+    ///        playing on its own clock, and how much of it shows: the client's
+    ///        `smoothstep(remaining / blendTime)`. Zero is no blend.
+    ///
+    /// Every sampler below takes it, as every `M2AnimateTrack` does — bones,
+    /// colours, texture weights and transforms, lights, ribbons and particles
+    /// alike. A global-sequence track, a stepped track and a `u8`/`u16` one
+    /// never blend.
+    i32 secondarySequence = -1;
+    i32 secondaryTimeMs = 0;
+    f32 secondaryWeight = 0.0f;
 };
 
 /// @brief One M2CompQuat word to `[-1, 1]`. See the header note on why this is
@@ -172,7 +183,8 @@ Vector3f SampleM2Vec3(const ::whiteout::m2::AnimationTrack<Vector3f>& track, con
 /// @brief Rotation track. Keys are nlerped, not slerped: the client's
 ///        `M2AnimateTrack<M2CompQuat, C4Quaternion>` calls `C4Quaternion::Nlerp`
 ///        and does not test the dot sign, so neighbouring keys are trusted to
-///        share a hemisphere.
+///        share a hemisphere. The secondary blend, unlike the keys, is a real
+///        slerp that does take the short arc (@ref M2Slerp).
 Quaternion SampleM2Quat(const ::whiteout::m2::AnimationTrack<::whiteout::m2::CompatQuaternion>& tr,
                         const M2AnimTime& at, const Quaternion& def);
 
@@ -181,6 +193,10 @@ Quaternion SampleM2Quat(const ::whiteout::m2::AnimationTrack<::whiteout::m2::Com
 ///        never are.
 Quaternion SampleM2Quat(const ::whiteout::m2::AnimationTrack<Quaternion>& tr, const M2AnimTime& at,
                         const Quaternion& def);
+
+/// @brief `C4Quaternion::Slerp` (6.0.1 @ 0x100ee2180): the short arc from
+///        @p a, and @p a itself when the two are too close to divide by.
+Quaternion M2Slerp(const Quaternion& a, const Quaternion& b, f32 t);
 
 /// @brief fixed16 track — texture weights and colour alpha.
 f32 SampleM2Fixed16(const ::whiteout::m2::AnimationTrack<i16>& track, const M2AnimTime& at, f32 def);

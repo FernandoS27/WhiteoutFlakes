@@ -275,6 +275,81 @@ void ClipPlaylist::RetireCovered(std::span<const SequenceInfo> seqs) {
     }
 }
 
+PlayHandle ClipPlaylist::StartPrimary(i32 nowMs, i32 blendInMs) {
+    PlayDesc d;
+    d.sequence = requestedSequence_;
+    d.blendInMs = blendInMs;
+    d.blendOutMs = policy_.blendOutMs;
+    const PlayHandle h = Play(d, nowMs);
+    for (auto& p : plays_)
+        if (p.handle == h)
+            p.primary = true;
+    return h;
+}
+
+void ClipPlaylist::BlendToRequested(i32 nowMs, std::span<const SequenceInfo> seqs) {
+    const i32 n = (i32)seqs.size();
+    const i32 blendIn = policy_.BlendInFor(((requestedSequence_ % n) + n) % n);
+    PlayState* old = Primary();
+
+    switch (policy_.style) {
+    case TransitionStyle::Layered:
+        Stop(old->handle, policy_.blendOutMs, nowMs);
+        StartPrimary(nowMs, blendIn);
+        return;
+
+    case TransitionStyle::Snapshot:
+        // The last frame's pose, clock and envelope both: Warcraft III copies
+        // each node's last OUTPUT into the blend source, so a switch mid-blend
+        // freezes the blended pose, which is this play over the ones it was
+        // still frozen above. One that had not begun to show adds nothing.
+        if (old->envelope <= 0.0f) {
+            std::erase_if(plays_, [](const PlayState& p) { return p.primary; });
+        } else {
+            old->phase = Phase::Hold;
+            old->frozen = true;
+            old->primary = false;
+        }
+        StartPrimary(nowMs, blendIn);
+        return;
+
+    case TransitionStyle::TwoSlot: {
+        // Judged at the switch, as the client judges it: the old play's weight
+        // is smoothstep(1 - e), which is at most one half exactly when e is at
+        // least one half.
+        const bool blending = old->phase == Phase::BlendIn;
+        const f32 e = blending ? EnvelopeBlendIn(nowMs, old->phaseStartMs, old->desc.blendInMs,
+                                                 old->phaseStartWeight)
+                               : 1.0f;
+        if (!blending || e >= 0.5f) {
+            // The current play becomes the one blended from, and the one it
+            // was itself blending from is dropped: a bone has two slots.
+            std::erase_if(plays_, [](const PlayState& p) { return p.phase == Phase::Hold; });
+            old = Primary();
+            old->phase = Phase::Hold;
+            old->envelope = 1.0f;
+            old->primary = false;
+            StartPrimary(nowMs, blendIn);
+            return;
+        }
+        // The old play still outweighs the current one, so the current one
+        // gives up its slot and the incoming play inherits its ramp.
+        const PlayState ramp = *old;
+        std::erase_if(plays_, [](const PlayState& p) { return p.primary; });
+        const PlayHandle h = StartPrimary(nowMs, ramp.desc.blendInMs);
+        for (auto& p : plays_) {
+            if (p.handle != h)
+                continue;
+            p.phase = Phase::BlendIn;
+            p.phaseStartMs = ramp.phaseStartMs;
+            p.phaseStartWeight = ramp.phaseStartWeight;
+            p.envelope = ramp.envelope;
+        }
+        return;
+    }
+    }
+}
+
 void ClipPlaylist::Advance(i32 nowMs, std::span<const SequenceInfo> seqs, bool forceLoop) {
     if (seqs.empty()) {
         // Matches the old cursor exactly: with no sequence table there is
@@ -312,24 +387,16 @@ void ClipPlaylist::Advance(i32 nowMs, std::span<const SequenceInfo> seqs, bool f
     // saying so outright.
     const bool noticed = restartPending_ ||
                          (requestedSequence_ != acknowledgedSequence_ && (primary || onlyGlobals));
+    const bool cut = cutPending_;
+    cutPending_ = false;
     if (noticed) {
         const bool hadPrimary = primary != nullptr && !restartPending_;
         acknowledgedSequence_ = requestedSequence_;
         restartPending_ = false;
         ++sequenceCycle_;
 
-        if (policy_.crossFade && hadPrimary) {
-            for (auto& p : plays_)
-                if (p.primary)
-                    Stop(p.handle, policy_.blendOutMs, nowMs);
-            PlayDesc d;
-            d.sequence = requestedSequence_;
-            d.blendInMs = policy_.blendInMs;
-            d.blendOutMs = policy_.blendOutMs;
-            const PlayHandle h = Play(d, nowMs);
-            for (auto& p : plays_)
-                if (p.handle == h)
-                    p.primary = true;
+        if (policy_.crossFade && hadPrimary && !cut) {
+            BlendToRequested(nowMs, seqs);
         } else {
             // Hard cut. The primary play is replaced and restarted at `now` —
             // the old `sequenceStartTimeMs = now` in a different container.
@@ -353,6 +420,28 @@ void ClipPlaylist::Advance(i32 nowMs, std::span<const SequenceInfo> seqs, bool f
         PlayState& p = plays_[i];
         const i32 idx = ((p.desc.sequence % n) + n) % n;
         const SequenceInfo& seq = seqs[idx];
+        const bool nonLooping = seq.nonLooping || !p.desc.loop;
+
+        const auto emit = [&] {
+            ClipRef c;
+            c.sequence = idx;
+            c.timeMs = p.frameMs;
+            c.elapsedMs = p.elapsedMs;
+            c.weight = p.desc.weight * p.envelope;
+            c.speed = p.desc.speed;
+            c.loop = !nonLooping;
+            c.mask = p.desc.mask;
+            c.rootNode = p.desc.rootNode;
+            c.subtrack = p.desc.subtrack;
+            c.global = p.global;
+            c.blendingOut = p.phase == Phase::BlendOut || p.phase == Phase::Hold;
+            clips_.push_back(c);
+        };
+        if (p.frozen) {
+            emit();
+            ++i;
+            continue;
+        }
 
         i32 elapsed = nowMs - p.startTimeMs;
         i32 unwrapped = nowMs - p.originTimeMs;
@@ -361,7 +450,6 @@ void ClipPlaylist::Advance(i32 nowMs, std::span<const SequenceInfo> seqs, bool f
             unwrapped = (i32)((f32)unwrapped * p.desc.speed);
         }
 
-        const bool nonLooping = seq.nonLooping || !p.desc.loop;
         SequenceWindow w = WindowSequence(seq.startMs, seq.endMs, nonLooping, elapsed, forceLoop);
         // A scrub to the end holds it while the clock stands still; the first
         // step past it wraps from the unshifted start, as a play would have.
@@ -383,9 +471,10 @@ void ClipPlaylist::Advance(i32 nowMs, std::span<const SequenceInfo> seqs, bool f
         // blend-out if it has one and the policy's otherwise.
         if (w.ended && p.phase != Phase::BlendOut) {
             const i32 dur = p.desc.blendOutMs >= 0 ? p.desc.blendOutMs : policy_.blendOutMs;
-            // Hard-cut sources hold the last frame forever rather than fading
-            // out of a pose nothing replaces — the old behaviour.
-            if (policy_.crossFade) {
+            // Only StarCraft II fades a finished play out; Warcraft III and WoW
+            // hold its last frame until something replaces it, and a hard-cut
+            // source has nothing to fade into.
+            if (policy_.crossFade && policy_.style == TransitionStyle::Layered) {
                 p.phase = Phase::BlendOut;
                 p.phaseStartMs = nowMs;
                 p.phaseStartWeight = p.envelope;
@@ -410,6 +499,8 @@ void ClipPlaylist::Advance(i32 nowMs, std::span<const SequenceInfo> seqs, bool f
         case Phase::Steady:
             p.envelope = 1.0f;
             break;
+        case Phase::Hold:
+            break;
         }
 
         if (p.phase == Phase::BlendOut && p.envelope <= 0.0f) {
@@ -417,19 +508,9 @@ void ClipPlaylist::Advance(i32 nowMs, std::span<const SequenceInfo> seqs, bool f
             continue;
         }
 
-        ClipRef c;
-        c.sequence = idx;
-        c.timeMs = w.frameMs;
-        c.elapsedMs = unwrapped < 0 ? 0 : unwrapped;
-        c.weight = p.desc.weight * p.envelope;
-        c.speed = p.desc.speed;
-        c.loop = !nonLooping;
-        c.mask = p.desc.mask;
-        c.rootNode = p.desc.rootNode;
-        c.subtrack = p.desc.subtrack;
-        c.global = p.global;
-        c.blendingOut = p.phase == Phase::BlendOut;
-        clips_.push_back(c);
+        p.frameMs = w.frameMs;
+        p.elapsedMs = unwrapped < 0 ? 0 : unwrapped;
+        emit();
 
         // With no primary play the newest one reports the time, so a purely
         // layered host still has a meaningful TimeMs().

@@ -337,6 +337,14 @@ public:
     /// for a sequence with no keys of its own — which is what an alias is.
     std::vector<renderer::model::SequenceInfo> GetSequences() const override;
 
+    /// @brief World of Warcraft blends a switch over the incoming sequence's
+    ///        `blendTimeIn`, with the outgoing one still playing beneath it.
+    ///
+    /// `blendTimeIn`, not `blendTimeOut`: the pre-Legion `u32 blendTime` the
+    /// 6.0.1 client reads is `blendTimeIn` whenever `blendTimeOut` is zero, and
+    /// it is zero on 98% of the corpus's Legion+ sequences.
+    TransitionPolicy DefaultTransition() const override;
+
     /// @brief Sample the whole model at one pose: bone matrices, texture
     ///        transforms, and per-batch colour / alpha / weights.
     ///

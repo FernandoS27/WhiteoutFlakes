@@ -94,7 +94,12 @@ void PlaybackController::SelectSequence(i32 index) {
     if (!focus)
         return;
     const i32 previous = focus->animation.ActiveSequenceIndex();
-    focus->animation.SetActiveSequenceIndex(index);
+    // The format blends a switch over the actor clock, which a pause stops: a
+    // blend begun now would hold the old pose until playback resumed.
+    if (IsPaused())
+        focus->animation.CutToSequenceIndex(index);
+    else
+        focus->animation.SetActiveSequenceIndex(index);
     if (index == previous || index < 0 || index >= static_cast<i32>(SequenceNames().size()))
         return;
     FollowShotCamera(index);
@@ -128,7 +133,7 @@ void PlaybackController::RefreshSequences(DocumentState& state, model::Actor* he
     const i32 count = static_cast<i32>(state.sequences.size());
     const i32 current = hero->animation.ActiveSequenceIndex();
     if (resetSelection || current < 0 || current >= count)
-        hero->animation.SetActiveSequenceIndex(0);
+        hero->animation.CutToSequenceIndex(0);
 }
 
 // ---- Layered plays --------------------------------------------------------------
@@ -498,7 +503,7 @@ void PlaybackController::OnEffectLoaded(DocumentState& state, model::Actor* hero
     for (const SequenceInfo& s : state.sequences)
         state.sequenceNames.push_back(s.name);
     if (!state.sequences.empty())
-        hero->animation.SetActiveSequenceIndex(0);
+        hero->animation.CutToSequenceIndex(0);
 
     // No mesh bounds, and the PopcornFX extents are unknown until the sim has
     // run a few frames: a provisional pose now, the real framing once the cloud

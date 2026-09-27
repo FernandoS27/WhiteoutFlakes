@@ -396,7 +396,8 @@ void MdxHierarchy::Evaluate(i32 timeMs, i32 seqStart, i32 seqEnd,
                             std::vector<Matrix44f>& allNodeMatrices,
                             const MdxBillboardCamera* camera,
                             i32 globalTimeMs, bool bindPose,
-                            std::span<const ::whiteout::flakes::NodeOverride> overrides) const {
+                            std::span<const ::whiteout::flakes::NodeOverride> overrides,
+                            std::span<const MdxBlendClip> transition) const {
     i32 nc = (i32)nodes_.size();
     allNodeMatrices.resize(nc);
 
@@ -438,6 +439,45 @@ void MdxHierarchy::Evaluate(i32 timeMs, i32 seqStart, i32 seqEnd,
         return EvaluateTrackQuat(*tr, e.time, e.start, e.end, def);
     };
 
+    // The older clips of a switch in flight sample by the primary's rules. A
+    // global-sequence track reads the live clock in every one of them, where
+    // the client's frozen pose holds the value it had: a looping part runs on
+    // through the blend instead of easing from where it stopped.
+    // A clip fully blended in hides every older one: the fold starts from the
+    // newest such, and a settled primary folds nothing.
+    usize base = transition.empty() ? 0 : transition.size() - 1;
+    for (usize k = 0; k < transition.size(); ++k) {
+        if (transition[k].weight >= 1.0f) {
+            base = k;
+            break;
+        }
+    }
+    const bool blending = base > 0 && !bindPose;
+    auto clipTime = [&](const auto* track, const MdxBlendClip& c) -> TrackTime {
+        if (!track->isUsed)
+            return {c.timeMs, c.seqStart, c.seqEnd};
+        return GlobalSequenceTime(track->globalSequenceId, globalSequences, c.timeMs, c.seqStart,
+                                  c.seqEnd, globalTimeMs);
+    };
+    auto clipVec3 = [&](const MdxBlendClip& c, const Track<Vector3f>* tr, const Vector3f& def) {
+        if (!tr)
+            return def;
+        const TrackTime e = clipTime(tr, c);
+        return EvaluateTrackVec3(*tr, e.time, e.start, e.end, def);
+    };
+    auto clipQuat = [&](const MdxBlendClip& c, const Track<Quaternion>* tr, const Quaternion& def) {
+        if (!tr)
+            return def;
+        const TrackTime e = clipTime(tr, c);
+        return EvaluateTrackQuat(*tr, e.time, e.start, e.end, def);
+    };
+    // `Blend(C3Vector)`'s arithmetic, term order included.
+    auto blendVec3 = [](const Vector3f& from, const Vector3f& to, f32 t) {
+        return Vector3f{(1.0f - t) * from.x + t * to.x, (1.0f - t) * from.y + t * to.y,
+                        (1.0f - t) * from.z + t * to.z};
+    };
+    auto keyed = [](const auto* track) { return track && track->isUsed; };
+
     for (i32 i = 0; i < nc; i++) {
         const auto& n = nodes_[i];
         if (!replaced.empty() && replaced[i]) {
@@ -446,9 +486,26 @@ void MdxHierarchy::Evaluate(i32 timeMs, i32 seqStart, i32 seqEnd,
             continue;
         }
 
-        const Vector3f localT = evalVec3(n.translation, defaultT);
-        const Quaternion localR = evalQuat(n.rotation, defaultR);
-        const Vector3f localS = evalVec3(n.scaling, defaultS);
+        Vector3f localT = evalVec3(n.translation, defaultT);
+        Quaternion localR = evalQuat(n.rotation, defaultR);
+        Vector3f localS = evalVec3(n.scaling, defaultS);
+        if (blending && (keyed(n.translation) || keyed(n.rotation) || keyed(n.scaling))) {
+            const MdxBlendClip& oldest = transition[base];
+            Vector3f t = clipVec3(oldest, n.translation, defaultT);
+            Quaternion r = clipQuat(oldest, n.rotation, defaultR);
+            Vector3f s = clipVec3(oldest, n.scaling, defaultS);
+            for (usize k = base; k-- > 0;) {
+                const MdxBlendClip& c = transition[k];
+                const f32 w = std::clamp(c.weight, 0.0f, 1.0f);
+                // The newest clip is the primary, already sampled above.
+                t = blendVec3(t, k == 0 ? localT : clipVec3(c, n.translation, defaultT), w);
+                r = Wc3Slerp(r, k == 0 ? localR : clipQuat(c, n.rotation, defaultR), w);
+                s = blendVec3(s, k == 0 ? localS : clipVec3(c, n.scaling, defaultS), w);
+            }
+            localT = t;
+            localR = r;
+            localS = s;
+        }
 
         const Vector3f& currPivot = n.pivot;
         Vector3f parentPivot = {0, 0, 0};

@@ -136,8 +136,8 @@ public:
 
     /// @brief What a bare sequence switch should do for this format.
     ///
-    /// Defaults to a hard cut, which is what Warcraft III and World of
-    /// Warcraft do. StarCraft II overrides it.
+    /// Defaults to a hard cut, for a source that carries no blend time. Every
+    /// game format overrides it.
     virtual TransitionPolicy DefaultTransition() const {
         return {};
     }

@@ -5,12 +5,12 @@
 ///        blend envelopes, projected into the `ClipRef` span `PoseRequest`
 ///        carries.
 ///
-/// Warcraft III and World of Warcraft each play exactly one sequence at a time
-/// and cut hard between them, so playback state was one index plus one start
-/// time living on `Actor::Cursor`. StarCraft II does not work that way: an
-/// actor runs an unbounded, priority-ordered stack of plays, each with its own
-/// clock, weight and blend-in/out envelope, and a plain sequence switch is a
-/// cross-fade rather than a cut.
+/// Playback state was once one index plus one start time on `Actor::Cursor`,
+/// which can only cut between sequences. None of the three games cuts: each
+/// blends a switch, keeping the outgoing animation in its own way
+/// (`TransitionStyle`), and StarCraft II runs an unbounded, priority-ordered
+/// stack of plays besides, each with its own clock, weight and blend-in/out
+/// envelope.
 ///
 /// This class is that capability, factored out of `Actor::Advance` so all three
 /// games share one implementation. The single-play hard-cut path is a *verbatim*
@@ -109,7 +109,21 @@ public:
     /// The index is stored raw (unbounded); @ref Advance does the bounding.
     /// Hosts pass out-of-range values and rely on the wrap.
     void SetActiveSequence(i32 raw) {
+        // Only a different request withdraws a cut: hosts re-assert the index
+        // they already asked for every frame.
+        if (raw != requestedSequence_)
+            cutPending_ = false;
         requestedSequence_ = raw;
+    }
+    /// @brief @ref SetActiveSequence, but the switch is a hard cut whatever the
+    ///        policy says. Applies to the next @ref Advance only.
+    ///
+    /// For a host that needs the new sequence's pose at once: a blend runs on
+    /// the actor clock, so one begun while playback is paused never progresses,
+    /// and an editor keying a clip has to show that clip.
+    void CutToSequence(i32 raw) {
+        requestedSequence_ = raw;
+        cutPending_ = true;
     }
     i32 ActiveSequenceIndex() const {
         return requestedSequence_;
@@ -200,7 +214,9 @@ public:
     }
 
 private:
-    enum class Phase : u8 { BlendIn, Steady, BlendOut };
+    /// `Hold` is an outgoing play under a `TwoSlot` or `Snapshot` switch: its
+    /// envelope stays where it was, and the incoming play settling culls it.
+    enum class Phase : u8 { BlendIn, Steady, BlendOut, Hold };
     static constexpr i32 kNoHold = -2147483647 - 1;
 
     struct PlayState {
@@ -224,6 +240,13 @@ private:
         f32 phaseStartWeight = 0.0f;
         /// @brief Blend envelope, 0..1. Multiplies `desc.weight`.
         f32 envelope = 1.0f;
+        /// @brief The window time and unwrapped elapsed the last @ref Advance
+        ///        reported — what a frozen play keeps reporting.
+        i32 frameMs = 0;
+        i32 elapsedMs = 0;
+        /// @brief Neither clock nor envelope moves: the pose a `Snapshot`
+        ///        switch froze, as the last frame showed it.
+        bool frozen = false;
         /// @brief Set when the switch that spawned this play is the one the
         ///        simple surface tracks, so `SetActiveSequence` can find it.
         bool primary = false;
@@ -243,6 +266,10 @@ private:
     };
 
     void RetireCovered(std::span<const SequenceInfo> seqs);
+    /// @brief The requested sequence replaces the primary play by the policy's
+    ///        style. Only called with a primary play live.
+    void BlendToRequested(i32 nowMs, std::span<const SequenceInfo> seqs);
+    PlayHandle StartPrimary(i32 nowMs, i32 blendInMs);
     /// @brief Bring the live global plays in line with @ref globalSeqs_.
     void ReconcileGlobals(i32 nowMs, std::span<const SequenceInfo> seqs);
     /// @brief Leading overlay plays — where a host play has to be inserted so
@@ -263,6 +290,7 @@ private:
     i32 requestedSequence_ = 0;
     i32 acknowledgedSequence_ = -1;
     bool restartPending_ = false;
+    bool cutPending_ = false;
     i32 primaryTimeMs_ = 0;
     i32 sequenceCycle_ = 0;
 };

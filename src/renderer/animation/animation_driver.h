@@ -34,6 +34,10 @@ public:
     void SetActiveSequenceIndex(i32 idx) {
         playlist_.SetActiveSequence(idx);
     }
+    /// @brief Switch without the format's blend. See @ref ClipPlaylist::CutToSequence.
+    void CutToSequenceIndex(i32 idx) {
+        playlist_.CutToSequence(idx);
+    }
 
     i32 TimeMs() const {
         return timeMs_;

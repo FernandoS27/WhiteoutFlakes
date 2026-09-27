@@ -357,9 +357,9 @@ void FrameTicker::EvaluateActorTreeRec(Actor& actor, const ActorEvalContext& ctx
             globalTimeMs = 0;
         }
         PoseRequest req = PoseRequest::OneClip(clip);
-        // More than one play only exists once a host asks for a layer through
-        // `ActorView::Play`, so the single-clip path above stays the one every
-        // existing caller takes.
+        // More than one play exists while a sequence switch blends, or once a
+        // host asks for a layer through `ActorView::Play`; a settled actor
+        // stays on the single-clip path above.
         if (!actor.restPose && playlistClips.size() > 1)
             req.clips = playlistClips;
         req.globalTimeMs = globalTimeMs;

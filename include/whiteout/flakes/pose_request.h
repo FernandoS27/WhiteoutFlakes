@@ -9,12 +9,12 @@
 /// clips per *key bone*; StarCraft II blends an unbounded priority-ordered
 /// layer list. Both need a list of clips with per-clip scope and weight.
 ///
-/// **Warcraft III passes exactly one clip and none of the rest of this is
-/// live.** The full shape lands anyway, because the alternative is breaking
-/// the signature a second time later — and later means four implementations
-/// instead of three, with no byte-identical gate to check them against. Every
-/// field below is here because a specific engine demands it; none is here for
-/// symmetry.
+/// **Warcraft III reads only each clip's time and weight**, and holds more than
+/// one clip only while a sequence switch blends. The full shape lands anyway,
+/// because the alternative is breaking the signature a second time later — and
+/// later means four implementations instead of three, with no byte-identical
+/// gate to check them against. Every field below is here because a specific
+/// engine demands it; none is here for symmetry.
 ///
 /// What the core deliberately does *not* offer is blending two `FrameState`s
 /// after the fact. Blending belongs inside the adapter at track-sample time,
@@ -26,6 +26,7 @@
 #include "types.h"
 
 #include <span>
+#include <vector>
 
 namespace whiteout::flakes {
 
@@ -55,7 +56,9 @@ struct ClipRef {
     /// the windowed time would alias every track whose duration differs from
     /// its sequence's. Ignored by the MDX and M2 adapters.
     i32 elapsedMs = 0;
-    /// @brief Blend weight against the other clips in the request.
+    /// @brief Blend weight against the other clips in the request. Warcraft III
+    ///        and World of Warcraft read it as how far this clip has blended in
+    ///        over the older clips after it.
     f32 weight = 1.0f;
     /// @brief Per-clip playback rate. Per-*bone* in WoW and per-*layer* in
     ///        SC2; both collapse to per-clip once @ref rootNode scopes it.
@@ -89,18 +92,53 @@ struct ClipRef {
     bool blendingOut = false;
 };
 
+/// @brief What becomes of the outgoing play when a sequence switch blends.
+///
+/// All three engines blend a switch, and each keeps the old animation in a
+/// different way — which is why this is the source's to answer.
+enum class TransitionStyle : u8 {
+    /// @brief StarCraft II: the outgoing play keeps its clock and fades out on
+    ///        its own envelope, and any number of plays overlap.
+    Layered = 0,
+    /// @brief World of Warcraft: the outgoing play keeps its clock and holds
+    ///        its weight while the incoming one ramps over it, and a bone has
+    ///        two slots. A switch that lands mid-blend restarts the ramp from
+    ///        the current play only once that play outweighs the old one;
+    ///        before then it replaces the current play and the ramp runs on
+    ///        (`CM2Model::SetPrimaryBoneSequence`).
+    TwoSlot = 1,
+    /// @brief Warcraft III: the outgoing pose freezes where the switch found
+    ///        it — clock and envelope — and the incoming play ramps over the
+    ///        frozen pose (`TransformObjectView`'s `CAnimObjBlendStatus`).
+    Snapshot = 2,
+};
+
 /// @brief What a bare sequence switch should do, answered by the source.
 ///
 /// A property of how the format's content was authored, not of the render
-/// profile. MDX and M2 cut — neither format's parsed blend times are consumed
-/// by its engine's model layer — while M3 cross-fades, because StarCraft II's
-/// runtime does and its animations are authored expecting the overlap.
+/// profile: every engine's model layer blends a switch over a time its content
+/// carries — the MDX model's `BlendTime`, each M2 sequence's `blendTimeIn`, and
+/// StarCraft II's 150 ms default.
 struct TransitionPolicy {
     bool crossFade = false;
+    TransitionStyle style = TransitionStyle::Layered;
     /// @brief Ramp for the incoming play, ms. StarCraft II's default is 150.
     i32 blendInMs = 150;
-    /// @brief Ramp for the outgoing play, ms.
+    /// @brief Ramp for the outgoing play, ms. Only @ref TransitionStyle::Layered
+    ///        fades an outgoing play.
     i32 blendOutMs = 150;
+    /// @brief Ramp for an incoming play of each sequence, indexed like the
+    ///        sequence table; a missing or negative entry falls back to
+    ///        @ref blendInMs. World of Warcraft times a switch by the sequence
+    ///        it switches *to*.
+    std::vector<i32> sequenceBlendInMs;
+
+    i32 BlendInFor(i32 sequence) const {
+        return sequence >= 0 && static_cast<usize>(sequence) < sequenceBlendInMs.size() &&
+                       sequenceBlendInMs[static_cast<usize>(sequence)] >= 0
+                   ? sequenceBlendInMs[static_cast<usize>(sequence)]
+                   : blendInMs;
+    }
 };
 
 /// @brief A host-supplied transform applied to one node after its local TRS is

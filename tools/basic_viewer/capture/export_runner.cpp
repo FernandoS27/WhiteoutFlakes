@@ -262,22 +262,28 @@ public:
                 // repeat is handled below instead.
                 if (step.blendMs > 0) {
                     // Cross-fade through the documented path: flipping the
-                    // transition policy for exactly one Advance is what an SC2
+                    // transition policy for exactly one Advance is what a
                     // sequence switch does, and it is the only route that
                     // marks the incoming play PRIMARY — a bare `Play()` would
                     // leave the scrub, the hold and TimeMs() all pointing at
-                    // the outgoing clip. Restored immediately, so nothing
-                    // outside this frame sees it and the Warcraft III / WoW
-                    // hard-cut path is untouched.
+                    // the outgoing clip. The format keeps its own way of
+                    // blending; only the time is the recipe's, which is why
+                    // WoW's per-sequence times are dropped. Restored
+                    // immediately, so nothing outside this frame sees it.
                     savedPolicy_ = hero_.animation.Playlist().Policy();
                     TransitionPolicy p = savedPolicy_;
                     p.crossFade = true;
                     p.blendInMs = step.blendMs;
                     p.blendOutMs = step.blendMs;
+                    p.sequenceBlendInMs.clear();
                     hero_.animation.Playlist().SetTransitionPolicy(p);
                     blendThisFrame_ = true;
+                    hero_.animation.SetActiveSequenceIndex(bounded);
+                } else {
+                    // A recipe without a blend asks for a cut, whatever the
+                    // format would do on its own.
+                    hero_.animation.CutToSequenceIndex(bounded);
                 }
-                hero_.animation.SetActiveSequenceIndex(bounded);
                 acked_ = bounded;
             }
             // A repeat of the sequence already playing changes no index, so

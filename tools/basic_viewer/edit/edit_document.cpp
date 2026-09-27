@@ -698,10 +698,12 @@ void EditService::ResolveTimelineClip(DocumentState& state) {
     }
     if (edit::IsModelClip(document, model, timeline.clip))
         timeline.ms = std::min(timeline.ms, edit::ClipMs(document.clips[timeline.clip]));
-    // The timeline's clip is the source and the active sequence follows it.
+    // The timeline's clip is the source and the active sequence follows it —
+    // cut to, not blended into, as every timeline switch is: the pose on screen
+    // is the one being keyed.
     const i32 sequence = TimelineSequence(state);
     if (actor && sequence >= 0)
-        actor->animation.SetActiveSequenceIndex(sequence);
+        actor->animation.CutToSequenceIndex(sequence);
     timeline.sequence = actor ? actor->animation.ActiveSequenceIndex() : -1;
 }
 
@@ -721,7 +723,7 @@ void EditService::SetTimelineClip(u32 clip) {
     model::Actor* actor = playback_.FocusActor();
     const i32 sequence = TimelineSequence(doc->state);
     if (actor && sequence >= 0)
-        actor->animation.SetActiveSequenceIndex(sequence);
+        actor->animation.CutToSequenceIndex(sequence);
     timeline.sequence = actor ? actor->animation.ActiveSequenceIndex() : -1;
 }
 

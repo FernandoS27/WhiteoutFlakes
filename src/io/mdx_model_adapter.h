@@ -42,6 +42,12 @@ public:
 
     std::vector<::whiteout::flakes::renderer::model::SequenceInfo> GetSequences() const override;
 
+    /// @brief Warcraft III blends a switch over the model's `BlendTime`, from
+    ///        the pose it froze (`SetSequence`, `TransformObjectView`). A unit's
+    ///        own blend time (`uble`) replaces it in the game; nothing here
+    ///        reads unit data.
+    ::whiteout::flakes::TransitionPolicy DefaultTransition() const override;
+
     std::vector<::whiteout::flakes::renderer::model::CameraPreset> GetCameraPresets() override;
 
     // The union of every non-excluded sequence's extent — the box the model

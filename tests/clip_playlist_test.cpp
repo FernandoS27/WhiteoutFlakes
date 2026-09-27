@@ -952,3 +952,234 @@ TEST_CASE("Restart re-bases global loops", "[clip_playlist]") {
     }
     REQUIRE(sawGlow);
 }
+
+// ---------------------------------------------------------------------------
+// The three ways a switch keeps its outgoing animation (TransitionStyle).
+// ---------------------------------------------------------------------------
+
+namespace {
+
+ClipPlaylist StyledPlaylist(TransitionStyle style, int blendInMs) {
+    ClipPlaylist pl;
+    TransitionPolicy p;
+    p.crossFade = true;
+    p.style = style;
+    p.blendInMs = blendInMs;
+    p.blendOutMs = blendInMs;
+    pl.SetTransitionPolicy(p);
+    return pl;
+}
+
+} // namespace
+
+TEST_CASE("A Snapshot switch freezes the outgoing pose where the last frame left it",
+          "[clip_playlist][transition]") {
+    const std::vector<SequenceInfo> seqs = {Seq("Stand", 0, 1000), Seq("Walk", 2000, 2800)};
+    ClipPlaylist pl = StyledPlaylist(TransitionStyle::Snapshot, 200);
+    pl.SetActiveSequence(0);
+    pl.Advance(0, seqs, false);
+    pl.Advance(300, seqs, false);
+
+    pl.SetActiveSequence(1);
+    pl.Advance(350, seqs, false);
+    REQUIRE(pl.Clips().size() == 2);
+    REQUIRE(pl.Clips()[0].sequence == 1);
+    REQUIRE(pl.Clips()[0].timeMs == 2000);
+    REQUIRE(pl.Clips()[0].weight == Approx(0.0f));
+    // The frame the last Advance showed, not the one the clock has reached.
+    REQUIRE(pl.Clips()[1].sequence == 0);
+    REQUIRE(pl.Clips()[1].timeMs == 300);
+    REQUIRE(pl.Clips()[1].weight == Approx(1.0f));
+    REQUIRE(pl.Clips()[1].blendingOut);
+
+    pl.Advance(450, seqs, false);
+    REQUIRE(pl.Clips().size() == 2);
+    REQUIRE(pl.Clips()[0].weight == Approx(0.5f));
+    REQUIRE(pl.Clips()[0].timeMs == 2100);
+    REQUIRE(pl.Clips()[1].timeMs == 300);
+    REQUIRE(pl.Clips()[1].weight == Approx(1.0f));
+
+    pl.Advance(550, seqs, false);
+    REQUIRE(pl.Clips()[0].sequence == 1);
+    REQUIRE(pl.Clips()[0].weight == Approx(1.0f));
+    REQUIRE(pl.PrimaryTimeMs() == 2200);
+    // The settle culls the frozen pose, which the next frame no longer reports.
+    pl.Advance(566, seqs, false);
+    REQUIRE(pl.Clips().size() == 1);
+}
+
+TEST_CASE("A Snapshot switch mid-blend freezes the blended pose", "[clip_playlist][transition]") {
+    const std::vector<SequenceInfo> seqs = {Seq("Stand", 0, 1000), Seq("Walk", 0, 1000),
+                                            Seq("Attack", 0, 1000)};
+    ClipPlaylist pl = StyledPlaylist(TransitionStyle::Snapshot, 200);
+    pl.SetActiveSequence(0);
+    pl.Advance(0, seqs, false);
+    pl.SetActiveSequence(1);
+    pl.Advance(1000, seqs, false);
+    pl.Advance(1050, seqs, false);
+
+    pl.SetActiveSequence(2);
+    pl.Advance(1100, seqs, false);
+    // Newest first: the incoming play, then Walk frozen a quarter of the way
+    // over Stand, then Stand frozen under it.
+    REQUIRE(pl.Clips().size() == 3);
+    REQUIRE(pl.Clips()[0].sequence == 2);
+    REQUIRE(pl.Clips()[1].sequence == 1);
+    REQUIRE(pl.Clips()[1].weight == Approx(0.25f));
+    REQUIRE(pl.Clips()[1].timeMs == 50);
+    REQUIRE(pl.Clips()[2].sequence == 0);
+
+    pl.Advance(1200, seqs, false);
+    REQUIRE(pl.Clips()[1].weight == Approx(0.25f));
+    REQUIRE(pl.Clips()[1].timeMs == 50);
+
+    // One settle culls the whole frozen chain.
+    pl.Advance(1300, seqs, false);
+    pl.Advance(1316, seqs, false);
+    REQUIRE(pl.Clips().size() == 1);
+    REQUIRE(pl.Clips()[0].sequence == 2);
+}
+
+TEST_CASE("A Snapshot switch drops a play that had not begun to show",
+          "[clip_playlist][transition]") {
+    // What a paused clock does: every switch lands at the same instant, and
+    // without the drop the frozen chain would grow by one per switch.
+    const std::vector<SequenceInfo> seqs = {Seq("Stand", 0, 1000), Seq("Walk", 0, 1000),
+                                            Seq("Attack", 0, 1000)};
+    ClipPlaylist pl = StyledPlaylist(TransitionStyle::Snapshot, 200);
+    pl.SetActiveSequence(0);
+    pl.Advance(0, seqs, false);
+    pl.SetActiveSequence(1);
+    pl.Advance(500, seqs, false);
+    pl.SetActiveSequence(2);
+    pl.Advance(500, seqs, false);
+    REQUIRE(pl.Clips().size() == 2);
+    REQUIRE(pl.Clips()[0].sequence == 2);
+    REQUIRE(pl.Clips()[1].sequence == 0);
+}
+
+TEST_CASE("Warcraft III and WoW hold a finished play instead of fading it",
+          "[clip_playlist][transition]") {
+    const std::vector<SequenceInfo> seqs = {Seq("Death", 0, 500, true)};
+    for (const TransitionStyle style : {TransitionStyle::Snapshot, TransitionStyle::TwoSlot}) {
+        ClipPlaylist pl = StyledPlaylist(style, 150);
+        pl.SetActiveSequence(0);
+        pl.Advance(0, seqs, false);
+        pl.Advance(5000, seqs, false);
+        REQUIRE(pl.Clips().size() == 1);
+        REQUIRE(pl.Clips()[0].timeMs == 500);
+        REQUIRE(pl.Clips()[0].weight == Approx(1.0f));
+    }
+}
+
+TEST_CASE("A TwoSlot switch keeps the outgoing play running", "[clip_playlist][transition]") {
+    const std::vector<SequenceInfo> seqs = {Seq("Stand", 0, 1000), Seq("Walk", 0, 800)};
+    ClipPlaylist pl = StyledPlaylist(TransitionStyle::TwoSlot, 200);
+    pl.SetActiveSequence(0);
+    pl.Advance(0, seqs, false);
+    pl.Advance(300, seqs, false);
+    pl.SetActiveSequence(1);
+    pl.Advance(300, seqs, false);
+    pl.Advance(400, seqs, false);
+    REQUIRE(pl.Clips().size() == 2);
+    REQUIRE(pl.Clips()[0].sequence == 1);
+    REQUIRE(pl.Clips()[0].weight == Approx(0.5f));
+    REQUIRE(pl.Clips()[1].sequence == 0);
+    REQUIRE(pl.Clips()[1].timeMs == 400);
+    REQUIRE(pl.Clips()[1].blendingOut);
+
+    pl.Advance(500, seqs, false);
+    pl.Advance(516, seqs, false);
+    REQUIRE(pl.Clips().size() == 1);
+    REQUIRE(pl.Clips()[0].sequence == 1);
+}
+
+TEST_CASE("A TwoSlot switch mid-blend follows the half-way rule", "[clip_playlist][transition]") {
+    const std::vector<SequenceInfo> seqs = {Seq("Stand", 0, 1000), Seq("Walk", 0, 1000),
+                                            Seq("Attack", 0, 1000)};
+
+    SECTION("past half way the current play becomes the one blended from") {
+        ClipPlaylist pl = StyledPlaylist(TransitionStyle::TwoSlot, 200);
+        pl.SetActiveSequence(0);
+        pl.Advance(0, seqs, false);
+        pl.SetActiveSequence(1);
+        pl.Advance(1000, seqs, false);
+        pl.SetActiveSequence(2);
+        pl.Advance(1150, seqs, false);
+        REQUIRE(pl.Clips().size() == 2);
+        REQUIRE(pl.Clips()[0].sequence == 2);
+        REQUIRE(pl.Clips()[0].weight == Approx(0.0f)); // a fresh ramp
+        REQUIRE(pl.Clips()[1].sequence == 1);
+        REQUIRE(pl.Clips()[1].timeMs == 150); // and Walk runs on under it
+    }
+
+    SECTION("before half way the old play stays and the ramp runs on") {
+        ClipPlaylist pl = StyledPlaylist(TransitionStyle::TwoSlot, 200);
+        pl.SetActiveSequence(0);
+        pl.Advance(0, seqs, false);
+        pl.SetActiveSequence(1);
+        pl.Advance(1000, seqs, false);
+        pl.SetActiveSequence(2);
+        pl.Advance(1050, seqs, false);
+        REQUIRE(pl.Clips().size() == 2);
+        REQUIRE(pl.Clips()[0].sequence == 2);
+        REQUIRE(pl.Clips()[0].weight == Approx(0.25f)); // Walk's ramp, inherited
+        REQUIRE(pl.Clips()[0].timeMs == 0);             // on Attack's own clock
+        REQUIRE(pl.Clips()[1].sequence == 0);
+        pl.Advance(1100, seqs, false);
+        REQUIRE(pl.Clips()[0].weight == Approx(0.5f));
+        pl.Advance(1200, seqs, false);
+        pl.Advance(1216, seqs, false);
+        REQUIRE(pl.Clips().size() == 1);
+    }
+}
+
+TEST_CASE("The incoming sequence's own blend-in wins over the policy's",
+          "[clip_playlist][transition]") {
+    const std::vector<SequenceInfo> seqs = {Seq("Stand", 0, 1000), Seq("Walk", 0, 1000),
+                                            Seq("Attack", 0, 1000)};
+    ClipPlaylist pl;
+    TransitionPolicy p;
+    p.crossFade = true;
+    p.style = TransitionStyle::TwoSlot;
+    p.blendInMs = 200;
+    p.sequenceBlendInMs = {-1, 400};
+    pl.SetTransitionPolicy(p);
+    pl.SetActiveSequence(0);
+    pl.Advance(0, seqs, false);
+
+    pl.SetActiveSequence(1);
+    pl.Advance(1000, seqs, false);
+    pl.Advance(1100, seqs, false);
+    REQUIRE(pl.Clips()[0].weight == Approx(0.25f));
+
+    // Past the table: the policy's own.
+    pl.Advance(2000, seqs, false);
+    pl.SetActiveSequence(2);
+    pl.Advance(2000, seqs, false);
+    pl.Advance(2100, seqs, false);
+    REQUIRE(pl.Clips()[0].weight == Approx(0.5f));
+}
+
+TEST_CASE("CutToSequence cuts under a blending policy, once", "[clip_playlist][transition]") {
+    const std::vector<SequenceInfo> seqs = {Seq("Stand", 0, 1000), Seq("Walk", 0, 1000),
+                                            Seq("Attack", 0, 1000)};
+    ClipPlaylist pl = StyledPlaylist(TransitionStyle::Snapshot, 200);
+    pl.SetActiveSequence(0);
+    pl.Advance(0, seqs, false);
+
+    pl.CutToSequence(1);
+    pl.SetActiveSequence(1); // a host re-asserting the index keeps the cut
+    pl.Advance(500, seqs, false);
+    REQUIRE(pl.Clips().size() == 1);
+    REQUIRE(pl.Clips()[0].sequence == 1);
+    REQUIRE(pl.Clips()[0].weight == Approx(1.0f));
+
+    // A cut to what is already playing switches nothing, and the next real
+    // switch blends again.
+    pl.CutToSequence(1);
+    pl.Advance(600, seqs, false);
+    pl.SetActiveSequence(2);
+    pl.Advance(700, seqs, false);
+    REQUIRE(pl.Clips().size() == 2);
+}
