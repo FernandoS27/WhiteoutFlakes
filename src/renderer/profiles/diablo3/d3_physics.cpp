@@ -3,6 +3,7 @@
 #include "io/d3/d3_types.h"
 #include "renderer/profiles/diablo3/d3_collision.h"
 #include "renderer/physics/ground_plane.h"
+#include "renderer/physics/rig_settle.h"
 
 #include "snowball/joint.h"
 #include "snowball/polytope.h"
@@ -198,6 +199,9 @@ constexpr sb::Vec4 kShoulderPreRotation{-0.5f, -0.5f, -0.5f, 0.5f};
 constexpr f32 kSnapLinear = 0.25f;
 constexpr f32 kSnapAngular = 0.3926991f;  // pi/8
 constexpr f32 kDriveEpsilon = 9.0e-6f;
+
+/// Slower than this, a sleeping anchor is left asleep where it is rather than woken.
+constexpr f32 kWakeSpeed = 1.0e-3f;
 /// @}
 
 /// @brief The D3 joint types that reach a `switch` case at all.
@@ -253,51 +257,35 @@ bool MakeJointDef(const d3n::ConstraintParameters& c, sb::BodyId bodyA, sb::Body
     def.bodyA = bodyA;
     def.bodyB = bodyB;
     def.collideConnected = (c.dwFlags & 1) != 0;
+    // A modern frame joint lands frame C on B onto frame B on A, so both
+    // anchors are read; the spherical takes the same two points.
+    def.localAnchorA = anchorB;
+    def.localAnchorB = anchorC;
 
     switch (kind) {
-    case sb::JointKind::Revolute: {
-        const sb::Vec4 fa = sb::QuatMultiply(qB, kRevolutePreRotation);
-        const sb::Vec4 fb = sb::QuatMultiply(qC, kRevolutePreRotation);
-        def.localFrameA = fa;
-        def.localFrameB = fb;
-        // The hinge reference is the anchor-A slot read as a quaternion, whose
-        // z axis is the hinge axis; a zero reference leaves the whole angular
-        // half silently inert.
-        def.localAnchorA = fa;
-        // Every family but distance and spherical pins *B's origin* at the
-        // point `localAnchorB` expressed in **A's** frame and ignores
-        // `localAnchorA` for position, so the A-space slot takes frame A's
-        // origin.
-        def.localAnchorB = anchorB;
-        def.lowerTwist = c.flLimitLower;
-        def.upperTwist = c.flLimitUpper;
+    case sb::JointKind::Revolute:
+        def.localFrameA = sb::QuatMultiply(qB, kRevolutePreRotation);
+        def.localFrameB = sb::QuatMultiply(qC, kRevolutePreRotation);
+        def.lower = c.flLimitLower;
+        def.upper = c.flLimitUpper;
         // **`dwFlags` bit 1, and only for the revolute.** The shoulder below
         // enables its twist unconditionally.
-        def.enableTwistLimit = (c.dwFlags & 2) != 0;
+        def.enableLimit = (c.dwFlags & 2) != 0;
         break;
-    }
 
-    case sb::JointKind::Shoulder: {
-        const sb::Vec4 fa = sb::QuatMultiply(qB, kShoulderPreRotation);
-        const sb::Vec4 fb = sb::QuatMultiply(qC, kShoulderPreRotation);
-        def.localFrameA = fa;
-        def.localFrameB = fb;
-        def.localAnchorA = fa;
-        def.localAnchorB = anchorB;
+    case sb::JointKind::Shoulder:
+        def.localFrameA = sb::QuatMultiply(qB, kShoulderPreRotation);
+        def.localFrameB = sb::QuatMultiply(qC, kShoulderPreRotation);
         // Clamped to [10, 170] degrees by Snowball on construction, so a
         // zero-cone constraint gets a ten-degree cone rather than a lock.
         def.coneAngle = c.flConeAngle;
-        def.lowerTwist = c.flTwistLower;
-        def.upperTwist = c.flTwistUpper;
-        def.enableTwistLimit = true;
+        def.lower = c.flTwistLower;
+        def.upper = c.flTwistUpper;
+        def.enableLimit = true;
         break;
-    }
 
     case sb::JointKind::Spherical:
-        // The one family that keeps the symmetric two-anchor rule; both
-        // rotations are discarded outright.
-        def.localAnchorA = anchorB;
-        def.localAnchorB = anchorC;
+        // Both rotations are discarded outright.
         break;
 
     case sb::JointKind::Weld:
@@ -305,18 +293,21 @@ bool MakeJointDef(const d3n::ConstraintParameters& c, sb::BodyId bodyA, sb::Body
         // Frames raw -- no pre-rotation, because a weld names no axis.
         def.localFrameA = qB;
         def.localFrameB = qC;
-        // The weld's angular target, read as a quaternion and deliberately not
-        // normalised: its length is the gain on the position correction.
-        def.localAnchorA = qB;
-        def.localAnchorB = anchorB;
-        // **D3's weld is soft and Snowball's is rigid**, the same divergence
-        // StarCraft II's stage records. The client synthesises
-        // `hz = max(1 - flParam06, 0) * 15 + 1` at damping 0.9 whenever the
-        // explicit pair is unset -- which is every shipped constraint, both
-        // halves being zero on all 14,570. Snowball runs its angular spring for
-        // the shoulder only, so setting it here would be dead weight that reads
-        // as implemented. A welded D3 attachment is stiffer here than in the
-        // client: a piece that does not wobble, not one in the wrong place.
+        // **Soft about its angles.** The explicit pair (`flParam07/08`) when it
+        // is authored, which it never is; otherwise the client synthesises
+        // `hz = max(1 - flParam06, 0) * 15 + 1` at damping 0.9 from the
+        // normalised stiffness, and (0.7, 0.7) when that is zero too
+        // (D3_PHYSICS_PLAN.md §3.4).
+        if (c.flParam07 > 0.0f) {
+            def.angularHertz = c.flParam07;
+            def.angularDampingRatio = c.flParam08;
+        } else if (c.flParam06 > 0.0f) {
+            def.angularHertz = (std::max)(1.0f - c.flParam06, 0.0f) * 15.0f + 1.0f;
+            def.angularDampingRatio = 0.9f;
+        } else {
+            def.angularHertz = 0.7f;
+            def.angularDampingRatio = 0.7f;
+        }
         break;
     }
     return true;
@@ -419,6 +410,11 @@ private:
     /// @ref built_ because releasing a rig keeps its bodies and only stops
     /// claiming, and re-arming has to re-seed rather than resume.
     bool armed_ = false;
+    /// Joints as link pairs, each link's body and whether it is dynamic, for @ref settle_.
+    std::vector<std::pair<std::size_t, std::size_t>> jointPairs_;
+    std::vector<sb::BodyId> bodies_;
+    std::vector<u8> dynamic_;
+    renderer::physics::SettleRamp settle_;
     f32 accumulator_ = 0.0f;
     int debugFrame_ = 0;
 };
@@ -435,10 +431,9 @@ i32 D3PhysicsStage::AddBoneBody(std::size_t bone, const FrameState& fs, sb::Body
     // written 1.0 whatever the asset says, and `.phy` has no path to either.
     def.gravityScale = 1.0f;
     def.inertiaScale = 1.0f;
-    // A rig that sleeps mid-collapse stays folded until something wakes it, and
-    // nothing here wakes bodies — Snowball's public API has no wake at all, so a
-    // sleeping body repositioned by a write-back would hang in mid-air.
-    def.allowSleep = false;
+    // A collapsed rig goes under; the seed and the anchor drive wake what they
+    // move, so a re-armed or dragged rig never hangs asleep in mid-air.
+    def.allowSleep = true;
 
     const sb::BodyId body = scene_.AddBody(def);
     scene_.SetTransform(body, frame.xf);
@@ -542,6 +537,20 @@ void D3PhysicsStage::BuildAnchoredRig(const FrameState& fs) {
 
 void D3PhysicsStage::BuildJoints() {
     const auto& bones = app_->arBones;
+    // How far apart a joint's two anchors sit at the pose the rig is built on:
+    // zero for a constraint authored to one point, the violation the solver
+    // starts from otherwise.
+    const bool debug = std::getenv("WDX_PHYSICS_DEBUG") != nullptr;
+    const auto report = [&](const sb::JointDef& def) {
+        if (!debug)
+            return;
+        const sb::Transform& a = scene_.Get(def.bodyA).transform;
+        const sb::Transform& b = scene_.Get(def.bodyB).transform;
+        const sb::Vec4 gap = (b.position + sb::QuatRotate(b.rotation, def.localAnchorB)) -
+                             (a.position + sb::QuatRotate(a.rotation, def.localAnchorA));
+        std::fprintf(stderr, "[phys]   d3 joint kind=%d gap=%.4f\n", static_cast<int>(def.kind),
+                     Length3(gap));
+    };
 
     // ---- the per-bone list ---------------------------------------------
     //
@@ -561,6 +570,9 @@ void D3PhysicsStage::BuildJoints() {
                           links_[static_cast<std::size_t>(l.ancestor)].body, l.body, def))
             continue;
         scene_.AddJoint(def);
+        jointPairs_.emplace_back(static_cast<std::size_t>(l.ancestor),
+                                 static_cast<std::size_t>(&l - links_.data()));
+        report(def);
         ++joints_;
     }
 
@@ -585,6 +597,8 @@ void D3PhysicsStage::BuildJoints() {
                           links_[static_cast<std::size_t>(ib)].body, def))
             continue;
         scene_.AddJoint(def);
+        jointPairs_.emplace_back(static_cast<std::size_t>(ia), static_cast<std::size_t>(ib));
+        report(def);
         ++joints_;
     }
 }
@@ -621,6 +635,17 @@ void D3PhysicsStage::Build(const FrameState& fs) {
         }
     }
 
+    // The bodies stand at the build pose already (@ref AddBoneBody places them), which is the
+    // pose their overlaps are read from.
+    std::vector<u8> movable;
+    for (const Link& l : links_) {
+        bodies_.push_back(l.body);
+        dynamic_.push_back(l.dynamic ? 1 : 0);
+        movable.push_back(l.dynamic ? 1 : 0);
+    }
+    const int excluded = renderer::physics::ExcludeSeedOverlaps(scene_, shapes_, bodies_, movable);
+    settle_.Build(links_.size(), jointPairs_);
+
     if (debug) {
         std::size_t dyn = 0, kin = 0;
         for (const Link& l : links_) {
@@ -628,10 +653,10 @@ void D3PhysicsStage::Build(const FrameState& fs) {
             kin += l.kinematic ? 1u : 0u;
         }
         std::fprintf(stderr,
-                     "[phys] d3: mode=%s lod=%d bodies=%zu dyn=%zu kine=%zu joints=%d "
+                     "[phys] d3: mode=%s lod=%d bodies=%zu dyn=%zu kine=%zu joints=%d apart=%d "
                      "density=%g friction=%g restitution=%g\n",
                      mode_ == D3RigMode::Ragdoll ? "ragdoll" : "bone-bodies", lod_, links_.size(),
-                     dyn, kin, joints_, density_, friction_, restitution_);
+                     dyn, kin, joints_, excluded, density_, friction_, restitution_);
     }
 }
 
@@ -680,6 +705,15 @@ void D3PhysicsStage::DriveAnchors(const FrameState& fs, f32 invT) {
         const f32 overAngular = angular > kSnapAngular ? (angular - kSnapAngular) / angular : 0.0f;
         const f32 t = (std::max)(overLinear, overAngular);
 
+        // A sleeping anchor is woken before it is driven -- waking clears its velocity -- and
+        // one the pose barely moves stays put: placing a sleeper without waking it would leave
+        // the chain asleep on it while the two drift apart.
+        if (scene_.Get(l.body).sleeping) {
+            if (t <= 0.0f && (std::max)(linear, angular) * invT < kWakeSpeed)
+                continue;
+            scene_.Wake(l.body);
+        }
+
         sb::Transform driven = cur;
         if (t > 0.0f) {
             driven.position = cur.position + dp * t;
@@ -693,7 +727,13 @@ void D3PhysicsStage::DriveAnchors(const FrameState& fs, f32 invT) {
                           targetRot.z - driven.rotation.z, targetRot.w - driven.rotation.w};
         }
 
-        const sb::Vec4 linVel = dp * invT;
+        // The centre's velocity: a kinematic body integrates at its fixtures'
+        // centroid and turns about it, so the origin lands on the bone only if
+        // the centre is sent to where the target pose puts it.
+        const sb::Vec4& lc = scene_.Get(l.body).localCentre;
+        const sb::Vec4 turn =
+            sb::QuatRotate(targetRot, lc) - sb::QuatRotate(driven.rotation, lc);
+        const sb::Vec4 linVel = (dp + turn) * invT;
         const sb::Vec4 angVel = angularOf(dq, driven.rotation) * invT;
         scene_.SetLinearVelocity(l.body, Length3(linVel) < kDriveEpsilon ? sb::Vec4{} : linVel);
         scene_.SetAngularVelocity(l.body, Length3(angVel) < kDriveEpsilon ? sb::Vec4{} : angVel);
@@ -768,9 +808,9 @@ int D3PhysicsStage::BuildFixtures(const d3n::BoneStructure& bone, sb::BodyId bod
         // Friction and restitution are per *actor* and replicated into every
         // fixture — the appearance has no material of its own. `.phy`'s third
         // material float has no Snowball counterpart, and the polytope path
-        // zeroes it anyway.
-        scene_.AddFixture(body, shape, density_ * s.flScaleX, friction_, restitution_);
-        ++made;
+        // zeroes it anyway. -1 is a shape Snowball refused (a non-finite point).
+        if (scene_.AddFixture(body, shape, density_ * s.flScaleX, friction_, restitution_) >= 0)
+            ++made;
     }
     return made;
 }
@@ -781,6 +821,7 @@ void D3PhysicsStage::Seed(const FrameState& fs) {
         if (bone >= fs.boneWorldMatrices.size())
             continue;
         const BoneFrame frame = DecomposeBone(fs.boneWorldMatrices[bone]);
+        scene_.Wake(l.body);
         scene_.SetTransform(l.body, frame.xf);
         scene_.SetLinearVelocity(l.body, sb::Vec4{});
         scene_.SetAngularVelocity(l.body, sb::Vec4{});
@@ -901,6 +942,7 @@ void D3PhysicsStage::Run(FrameState& fs, const PoseStageContext& ctx) {
         // the end of the frame, not by the end of the first sixtieth of it.
         DriveAnchors(fs, 1.0f / (static_cast<f32>(substeps) * kSubStep));
         for (i32 k = 0; k < substeps; ++k) {
+            settle_.Apply(scene_, bodies_, dynamic_, kSubStep);
             scene_.Step(kSubStep, kVelocityIterations, kPositionIterations);
             accumulator_ -= kSubStep;
         }

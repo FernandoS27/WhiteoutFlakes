@@ -11,19 +11,21 @@
 // while `BuildTree` is a convenience for meshes that arrive without a tree and is free to
 // choose its strategy. A host that has its own baked trees should feed them straight in.
 //
-// Nodes are 16 bytes and quantised: six `int16` bounds and a packed word. Queries therefore run
-// in the mesh's own quantised space, and the query AABB is brought *down* into it rather than
-// the nodes being brought up -- one transform for the whole descent instead of one per node.
+// This is modern Domino's format: 32-byte nodes with float bounds, 32-byte triangles carrying a
+// mask, one uniform scale and no vertex offset. 2014's quantised int16 nodes are gone. The mask
+// is the change with teeth: it is ANDed with the colliding fixture's category bits (and a
+// query's own mask), so it now decides which fixtures a triangle collides with, not only which
+// rays it stops.
 //===----------------------------------------------------------------------===//
 #pragma once
 
 #include <span>
-#include <vector>
 
 #include "snowball/common_types.h"
 #include "snowball/raycast.h"
 #include "snowball/transform.h"
 #include "snowball/triangle.h"
+#include "snowball/alloc.h"
 
 namespace snowball {
 
@@ -33,18 +35,14 @@ namespace snowball {
 /// the first triangle index, on an interior node it is the distance **in nodes** to the right
 /// child. The left child is always the next node, so it needs no storage.
 struct MeshNode {
-    i16 lower[3]{};
-    i16 upper[3]{};
-    u32 packed{0};
+    f32 lower[3]{};
+    f32 upper[3]{};
+    i32 payload{0};
+    u16 mask{0xFFFF};     ///< the OR of the masks below; a query sharing no bit skips the subtree
+    u8 axis{0};           ///< split axis, read only by the ray cast to visit the near side first
+    u8 triangleCount{0};  ///< triangles in this leaf; zero means an interior node
 
-    /// Triangles in this leaf; zero means an interior node. Four bits, so at most 15.
-    i32 TriangleCount() const { return static_cast<i32>((packed >> 2) & 0xF); }
-    i32 Payload() const { return static_cast<i32>(packed >> 6); }
-    bool IsLeaf() const { return TriangleCount() != 0; }
-
-    static u32 Pack(i32 triangleCount, i32 payload) {
-        return (static_cast<u32>(payload) << 6) | ((static_cast<u32>(triangleCount) & 0xF) << 2);
-    }
+    bool IsLeaf() const { return triangleCount != 0; }
 };
 
 /// A triangle's topology: three corners, and the far corner of each neighbour. `-1` marks an
@@ -54,11 +52,11 @@ struct MeshTriangle {
     i32 vertex[3]{-1, -1, -1};
     i32 adjacent[3]{-1, -1, -1};
     u16 material{0};
+    u16 flags{0};
 
-    /// A **ray filter mask**, ANDed with `RayCastInput::mask`; a triangle sharing no bit with
-    /// the ray is skipped. Nothing on the contact path reads it, and height fields have no
-    /// equivalent -- the ray cast is this field's only consumer.
-    u16 mask{0};
+    /// ANDed with the colliding fixture's category bits and with a ray's or query's mask; a
+    /// triangle sharing no bit is skipped by all three.
+    u16 mask{0xFFFF};
 };
 
 /// The asset side: everything a mesh needs, none of it owned.
@@ -67,13 +65,6 @@ struct MeshData {
     std::span<const Vec4> vertices;
     std::span<const MeshTriangle> triangles;
 
-    /// Added to a vertex *before* scaling; the query maps the other way, so the two must stay
-    /// exact inverses or a query returns triangles that are not there.
-    Vec4 offset{};
-
-    /// Multiplies a node's quantised bounds back into vertex space.
-    Vec4 quantScale{constants::kOne};
-
     /// The traversal stack is a fixed 128 entries, and this baked figure is what gets checked
     /// against that limit -- the descent never tracks its own depth.
     i32 treeDepth{0};
@@ -81,72 +72,79 @@ struct MeshData {
 
 class TreeMesh {
 public:
-    /// @brief Adopt a baked mesh at `scale`. Computes only the reciprocal.
+    /// @brief Adopt a baked mesh at a uniform `scale`.
     ///
-    /// The inverse scale goes through the engine's `Rcp` -- estimate plus one Newton step,
-    /// masked to zero on a zero component -- so a mesh created at scale s and one created at 1
-    /// then scaled by s do **not** hold the same inverse. `ApplyScale` divides exactly, and the
-    /// disagreement is deliberate: unifying the two would change query results at the bit
-    /// level, which the engine's determinism contract forbids.
-    void Create(const MeshData& data, const Vec4& scale);
+    /// Refuses (returns false and stays empty) a mesh whose indices leave their arrays, whose
+    /// adjacency is below -1, whose vertices are not all finite, whose nodes point outside the
+    /// node array, nest deeper than the fixed traversal stack or are not a tree (a node reached
+    /// from two parents, `payload == 1` included), or a scale that is not positive and finite.
+    /// Mirroring is not supported: a host mirrors the vertices itself. The traversal trusts the
+    /// asset, so this is where it is checked.
+    bool Create(const MeshData& data, f32 scale);
 
-    /// @brief Rescale in place. Divides exactly; see `Create`.
-    void ApplyScale(const Vec4& scale);
+    /// @brief Rescale in place. A product `Create` would refuse leaves the scale as it was.
+    void ApplyScale(f32 scale);
 
     i32 TriangleCount() const { return triangleCount_; }
 
-    /// @brief The `index`-th triangle in world-local space: `(vertex + offset) * scale`.
+    const MeshData& Data() const { return data_; }
+    f32 Scale() const { return scale_; }
+    f32 InverseScale() const { return inverseScale_; }
+
+    /// @brief The `index`-th triangle in the mesh's frame: `vertex * scale`.
     Triangle GetTriangle(i32 index) const;
 
     /// @brief The same, plus adjacency, identity and material.
     Triangle GetTriangleFull(i32 index) const;
 
-    /// @brief Append every triangle whose bounds overlap `bounds`.
+    /// @brief Append every triangle that overlaps `bounds` and shares a bit with `mask`.
     ///
-    /// Two filters, not one: the descent rejects whole subtrees on their quantised bounds, and
-    /// then each triangle of a surviving leaf is tested again against its *exact* corners. The
-    /// second pass is what keeps quantisation from leaking false positives out to the
-    /// narrowphase.
-    void Query(const Aabb& bounds, std::vector<i32>& out) const;
+    /// Two filters: the descent rejects whole subtrees on their bounds and masks, and then each
+    /// triangle of a surviving leaf faces a full triangle/box separating-axis test -- the box's
+    /// three axes, the face normal, and the nine edge-cross axes (with a 0.005 tolerance on the
+    /// last nine). 2014 tested only the triangle's bounds. A node's bounds are tested by the
+    /// sign bits of the two gaps, as the engine does, so a -0 or NaN bound meets the same nodes.
+    void Query(const Aabb& bounds, u16 mask, Vector<i32>& out) const;
 
     /// @brief The nearest triangle a ray hits, or false.
     ///
-    /// Descends the same hierarchy `Query` does, with two differences that matter. Each node is
-    /// rejected by a segment/box separating-axis test rather than by bounds overlap alone, which
-    /// is far tighter for a long thin ray. And **bits 0..1 of a node's packed word name its split
-    /// axis** -- the only use those bits have -- so the child on the ray's own side of the split
-    /// is visited first and the far one is usually rejected outright by the shortened
-    /// `maxFraction`.
+    /// The world cast's mesh walk (`CastMesh`, D4 0x141A571C0) with nothing swept, so it answers
+    /// exactly as `Scene::RayCast` does against the same mesh. Each node is rejected by a
+    /// segment/box separating-axis test rather than by bounds overlap alone, which is far
+    /// tighter for a long thin ray. And a node's `axis` names its split, so the child on the
+    /// ray's own side is visited first and the far one is usually rejected outright by the
+    /// shortened `maxFraction`; an exact tie goes to the triangle met last. A non-finite ray or
+    /// transform hits nothing.
     bool RayCast(const RayCastInput& input, const Transform& xf, RayCastOutput& out) const;
 
-    /// @brief World bounds over every vertex, expanded by `radius`.
+    /// @brief World bounds of the root node's box, expanded by `radius`.
     ///
-    /// A mesh with no vertices reports the **unit cube**, not inverted bounds. The asymmetry
-    /// with a height field in the same situation matches the reference engine; do not align
-    /// the two.
+    /// A mesh with no nodes reports the zero box at the transform's origin, not inverted bounds,
+    /// as modern Domino does (2014 reported the unit cube).
     Aabb GetAabb(const Transform& xf, f32 radius = 0.0f) const;
 
 private:
     MeshData data_{};
-    Vec4 scale_{constants::kOne};
-    Vec4 inverseScale_{constants::kOne};
+    f32 scale_{1.0f};
+    f32 inverseScale_{1.0f};
     i32 triangleCount_{0};
 };
 
 /// @brief Build a hierarchy over `triangles`, and fill in their adjacency.
 ///
 /// Only the node encoding is contractual (see the header note); the strategy is a free
-/// choice: median split on the widest axis, leaves of at most `kMaxLeafTriangles`, which is
-/// the encoding's own ceiling.
+/// choice: median split on the widest axis, leaves of at most `kMaxLeafTriangles`. Node masks
+/// are the OR of their triangles'.
 ///
-/// Adjacency is derived by matching each edge against its reverse: an edge shared by exactly two
-/// triangles links them, and anything else is left open. That deliberately refuses to link an
-/// edge shared by three or more faces, where there is no single neighbour to name.
-std::vector<MeshNode> BuildTree(std::span<const Vec4> vertices,
-                                std::vector<MeshTriangle>& triangles, const Vec4& quantScale,
-                                const Vec4& offset);
+/// Adjacency is derived by matching each directed edge against its reverse: an edge a -> b used
+/// once, whose reverse b -> a is used once by another triangle, links the two, and every other
+/// edge is reset to open (-1), whatever the input carried. That deliberately refuses to link an
+/// edge shared by three or more faces, where there is no single neighbour to name, and one two
+/// faces run the same way (a duplicate, or a neighbour wound the other way).
+Vector<MeshNode> BuildTree(std::span<const Vec4> vertices,
+                                Vector<MeshTriangle>& triangles);
 
-/// The four bits the node encoding gives a leaf's triangle count.
+/// A leaf holds a byte's worth of triangles; the builder keeps them small.
 inline constexpr i32 kMaxLeafTriangles = 15;
 
 }  // namespace snowball

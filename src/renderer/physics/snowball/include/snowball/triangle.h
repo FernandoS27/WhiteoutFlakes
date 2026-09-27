@@ -6,16 +6,15 @@
 // triangle entry points do not agree about whether to use it -- that margin asymmetry is
 // deliberate and part of the engine's numeric contract, not something to tidy up.
 //
-// **A triangle pulled out of a mesh knows its neighbours, and that is load-bearing.** The three
-// `adjacent` vertices are the far corners of the triangles across each edge, and `hasAdjacent`
-// says whether each one is real. `MakePartialPolytope` turns them into the edge planes the
-// SAT runs against, which is the whole internal-edge fix: without them a body sliding across a
-// mesh catches on every seam it crosses, because each triangle is free to push along its own
-// edge normal into a neighbour that is really there.
+// **A triangle pulled out of a mesh knows its neighbours.** The three `adjacent` vertices are
+// the far corners of the triangles across each edge, and `adjacentId` names each one, -1 for an
+// open edge. The capsule collider builds the neighbours' normals from the vertices and asks the
+// ids which neighbours are real; that is its internal-edge fix. The sphere and polytope
+// colliders read neither.
 //
-// The identity fields are diagnostic: nothing in the collision path reads them. They let a
-// test check that a height field numbered its neighbours correctly at the border, where the
-// clamped positions alone cannot tell a correct answer from a plausible one.
+// The vertex ids are diagnostic: they let a test check that a height field numbered its
+// neighbours correctly at the border, where the clamped positions alone cannot tell a correct
+// answer from a plausible one.
 //===----------------------------------------------------------------------===//
 #pragma once
 
@@ -33,18 +32,20 @@ struct Triangle {
     f32 radius{0.0f};
 
     /// The far vertex of the triangle across edge k, where edge 0 is v1->v2, 1 is v2->v3 and 2
-    /// is v3->v1. Only meaningful where the matching `hasAdjacent` is set.
-    std::array<Vec4, 3> adjacent{};
+    /// is v3->v1. Written for an open edge too, and the capsule's face clip reads it either way:
+    /// an open edge's is corner (k+2)%3, as TreeMesh::GetTriangleFull writes it, and a triangle
+    /// built whole (`Triangle{v1, v2, v3}`) starts with all three edges open that way.
+    std::array<Vec4, 3> adjacent{{v3, v1, v2}};
     std::array<bool, 3> hasAdjacent{};
 
-    /// Stable per-mesh identities: the three corners, then the three neighbours. Diagnostic
-    /// only -- the collider never reads them.
+    /// Stable per-mesh identities: the three corners, then the three neighbours, -1 where an
+    /// edge is open. The capsule collider reads `adjacentId` for that; the rest is diagnostic.
     std::array<i32, 3> vertexId{{-1, -1, -1}};
     std::array<i32, 3> adjacentId{{-1, -1, -1}};
 
-    /// Index within the mesh that produced it, and the high half of every contact id the mesh
-    /// path emits -- which is what keeps two neighbouring triangles' features from colliding in
-    /// the warm-start table.
+    /// Index within the mesh that produced it, and the high half of the contact ids the mesh
+    /// path emits for it -- every round-shape point's, and the polytope points the engine's
+    /// collider names it on.
     i32 index{-1};
 
     u16 material{0};

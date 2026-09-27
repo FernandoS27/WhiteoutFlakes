@@ -21,6 +21,21 @@ Mtx RotationMatrix(const Vec4& q) {
     return m;
 }
 
+Mtx SolverRotation(const Vec4& q) {
+    const Vec4 q2 = q + q;
+    const Vec4 sq = q2 * q;
+    const Vec4 cross{q2.z * q.x, q2.y * q.x, q2.z * q.y, 0.0f};
+    const Vec4 spin{q.w * q2.y, q.w * q2.z, q.w * q2.x, 0.0f};
+    const Vec4 sum = spin + cross;
+    const Vec4 difference = cross - spin;
+    Mtx r;
+    r.c[0] = {(1.0f - sq.y) - sq.z, sum.y, difference.x, 0.0f};
+    r.c[1] = {difference.y, (1.0f - sq.x) - sq.z, sum.z, 0.0f};
+    r.c[2] = {sum.x, difference.z, (1.0f - sq.x) - sq.y, 0.0f};
+    r.c[3] = constants::kUnitW;
+    return r;
+}
+
 Vec4 QuatMultiply(const Vec4& a, const Vec4& b) {
     const Vec4 av{a.x, a.y, a.z, 0.0f};
     const Vec4 bv{b.x, b.y, b.z, 0.0f};

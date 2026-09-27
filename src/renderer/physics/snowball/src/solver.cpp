@@ -3,247 +3,391 @@
 #include <algorithm>
 #include <cmath>
 
+#include "snowball/scene.h"
+#include "snowball/alloc.h"
+
 namespace snowball {
 namespace {
 
-Vec4 Normalize3(const Vec4& v) {
+constexpr f32 kTiny = 1.1754944e-35f;
+
+/// The engine's guarded reciprocal: a true divide, and zero for anything within `kTiny` of zero.
+f32 SafeRcp(f32 x) { return std::abs(x) > kTiny ? 1.0f / x : 0.0f; }
+
+/// `M * v` with the columns summed in the engine's order.
+Vec4 Mul(const Mtx& m, const Vec4& v) { return (m.c[1] * v.y + m.c[0] * v.x) + m.c[2] * v.z; }
+
+Vec4 Normalize4(const Vec4& q) {
+    const f32 lengthSquared = (q.x * q.x + q.y * q.y) + (q.z * q.z + q.w * q.w);
+    return q * (1.0f / std::sqrt(lengthSquared));
+}
+
+/// `q * (t, 0)`: a body-frame angular displacement applied to an orientation, summed as
+/// dmContactSolver::SolvePositionConstraints does (WoW 0x1434CBE50) -- q's t.y column, then
+/// t.x's, then t.z's.
+Vec4 QuatTimesVector(const Vec4& q, const Vec4& t) {
+    const Vec4 x{q.w, q.z, -q.y, -q.x};
+    const Vec4 y{-q.z, q.w, q.x, -q.y};
+    const Vec4 z{q.y, -q.x, q.w, -q.z};
+    return (y * t.y + x * t.x) + z * t.z;
+}
+
+/// Scale `v` onto the circle of radius `limit` if it lies outside it, as the velocity pass
+/// does (WoW 0x1434CB680): one Newton step on the reciprocal square root, then `(v * r) *
+/// limit`. The step starts from the correctly rounded `1/sqrt`, which is the estimate the
+/// reference oracle executes for RSQRTPS; the hardware estimate differs by vendor.
+Vec4 ClampLength(const Vec4& v, f32 limit) {
     const f32 lengthSquared = LengthSquared3(v);
-    return lengthSquared > 0.0f ? v * Rsqrt(lengthSquared) : Vec4{};
+    if (limit * limit < lengthSquared && kTiny < lengthSquared) {
+        const f32 r = 1.0f / std::sqrt(lengthSquared);
+        const f32 refined = (0.5f - (r * r) * (lengthSquared * 0.5f)) * r + r;
+        return (v * refined) * limit;
+    }
+    return v;
 }
 
-/// Two directions spanning the contact plane. Which two is arbitrary and does not need to be
-/// stable, because the accumulated friction is stored as a world vector and re-projected each
-/// step rather than kept in these coordinates.
-void BuildTangents(const Vec4& normal, Vec4& t1, Vec4& t2) {
-    const Vec4 axis = std::abs(normal.x) < 0.57735f ? constants::kUnitX : constants::kUnitY;
-    t1 = Normalize3(Cross3(normal, axis));
-    t2 = Cross3(normal, t1);
-}
+f32 HertzOf(const Fixture& f) { return f.def.softContactHertz; }
+f32 DampingOf(const Fixture& f) { return f.def.softContactDampingRatio; }
 
-/// The effective mass along `direction` for a pair of bodies pinned at `rA`/`rB`.
-f32 EffectiveMass(const Body& a, const Body& b, const Vec4& rA, const Vec4& rB,
-                  const Vec4& direction) {
-    const Vec4 crossA = Cross3(rA, direction);
-    const Vec4 crossB = Cross3(rB, direction);
-    return a.invMass + b.invMass +
-           Dot3(direction, Cross3(a.invInertiaWorld.Transform(crossA), rA)) +
-           Dot3(direction, Cross3(b.invInertiaWorld.Transform(crossB), rB));
-}
-
-Vec4 PointVelocity(const Body& body, const Vec4& r) {
-    return body.linearVelocity + Cross3(body.angularVelocity, r);
+/// `(IA + IB)^-1` by cofactors, the rows stored as columns the way the setup writes them.
+Mtx InvertSymmetric(const Mtx& m) {
+    const Vec4 r0 = Cross3(m.c[1], m.c[2]);
+    const Vec4 r1 = Cross3(m.c[2], m.c[0]);
+    const Vec4 r2 = Cross3(m.c[0], m.c[1]);
+    const f32 inv = SafeRcp(Dot3(r0, m.c[0]));
+    const Vec4 a = r0 * inv;
+    const Vec4 b = r1 * inv;
+    const Vec4 c = r2 * inv;
+    Mtx out;
+    out.c[0] = {a.x, b.x, c.x, 0.0f};
+    out.c[1] = {a.y, b.y, c.y, 0.0f};
+    out.c[2] = {a.z, b.z, c.z, 0.0f};
+    return out;
 }
 
 }  // namespace
 
-ContactSolver::ContactSolver(std::vector<Body>& bodies, const std::vector<Contact*>& contacts,
-                             f32 dt)
-    : bodies_(&bodies) {
-    (void)dt;
-    for (Contact* contact : contacts) {
-        for (Manifold& manifold : contact->manifolds) {
-            if (manifold.count == 0) {
-                continue;
-            }
-            Body& a = bodies[static_cast<usize>(contact->bodyA)];
-            Body& b = bodies[static_cast<usize>(contact->bodyB)];
-            if (!a.IsDynamic() && !b.IsDynamic()) {
-                continue;
-            }
+Mtx WorldInverseInertia(const Vec4& q, const Mtx& local) { return Sandwich(SolverRotation(q), local); }
 
+ContactSolver::ContactSolver(const Vector<Body>& bodies, const Vector<Fixture>& fixtures,
+                             const Vector<IslandContact>& contacts, const SolverData& data)
+    : bodies_(data.bodies) {
+    const StepContext& step = *data.step;
+    Vector<SolverBody>& sb = *data.bodies;
+    for (const IslandContact& ic : contacts) {
+        Contact& contact = *ic.contact;
+        const Body& a = bodies[static_cast<usize>(contact.bodyA)];
+        const Body& b = bodies[static_cast<usize>(contact.bodyB)];
+        const Fixture& fa = fixtures[static_cast<usize>(contact.fixtureA)];
+        const Fixture& fb = fixtures[static_cast<usize>(contact.fixtureB)];
+
+        // Which pairs are soft, and how soft.
+        bool soft = false;
+        f32 hertz = 10.0f;
+        f32 zeta = 0.7f;
+        if (a.type == BodyType::Dynamic && b.type == BodyType::Dynamic) {
+            soft = b.mass * 10.0f < a.mass || a.mass * 10.0f < b.mass;
+        } else if (a.type == BodyType::Kinematic) {
+            hertz = HertzOf(fb);
+            zeta = DampingOf(fb);
+            soft = 0.0f < hertz;
+        } else if (b.type == BodyType::Kinematic) {
+            hertz = HertzOf(fa);
+            zeta = DampingOf(fa);
+            soft = 0.0f < hertz;
+        }
+
+        SolverBody& sa = sb[static_cast<usize>(ic.indexA)];
+        SolverBody& sbB = sb[static_cast<usize>(ic.indexB)];
+        Vec4 vA = sa.v;
+        Vec4 wA = sa.w;
+        Vec4 vB = sbB.v;
+        Vec4 wB = sbB.w;
+
+        for (Manifold& manifold : contact.manifolds) {
+            if (manifold.count <= 0) {
+                continue;
+            }
             Constraint c;
             c.manifold = &manifold;
-            c.bodyA = contact->bodyA;
-            c.bodyB = contact->bodyB;
-            c.friction = contact->friction;
-            c.restitution = contact->restitution;
+            c.indexA = ic.indexA;
+            c.indexB = ic.indexB;
+            c.invMassA = a.invMass;
+            c.invMassB = b.invMass;
+            c.massA = a.mass;
+            c.massB = b.mass;
+            c.invIA = sa.invInertiaWorld;
+            c.invIB = sbB.invInertiaWorld;
+            c.localInvIA = a.invInertia;
+            c.localInvIB = b.invInertia;
             c.normal = manifold.normal;
             c.count = manifold.count;
-            BuildTangents(c.normal, c.tangent[0], c.tangent[1]);
+            // A soft pair is solved as a spring in the velocity pass alone: setup writes it no
+            // position points (WoW 0x1434C9F20), and the position pass walks none.
+            c.positionCount = soft ? 0 : manifold.count;
+            const Vec4 n = c.normal;
+            const f32 mAB = c.invMassB + c.invMassA;
 
-            const Mtx rotationA = RotationMatrix(a.transform.rotation);
-            const Mtx rotationB = RotationMatrix(b.transform.rotation);
             Vec4 patch{};
-            for (i32 i = 0; i < c.count; ++i) {
-                const ManifoldPoint& mp = manifold.points[static_cast<usize>(i)];
-                Point& p = c.points[static_cast<usize>(i)];
-                p.rA = mp.point - a.worldCentre;
-                p.rB = mp.point - b.worldCentre;
-                // Held in each body's own frame so the position pass can re-derive the anchor
-                // after the body has been rotated, rather than pushing along a stale lever arm.
-                p.localA = Transpose3(rotationA).Transform(p.rA);
-                p.localB = Transpose3(rotationB).Transform(p.rB);
-                p.separation = mp.separation;
-                p.impulse = mp.normalImpulse;
-
-                const f32 k = EffectiveMass(a, b, p.rA, p.rB, c.normal);
-                p.normalMass = k > 0.0f ? Rcp(k) : 0.0f;
-
-                // Restitution is a coefficient on the approach speed, not a spring. Below the
-                // threshold it is suppressed entirely, or a resting body bounces on its own
-                // micro-impacts for ever.
-                const f32 approach =
-                    Dot3(c.normal, PointVelocity(b, p.rB) - PointVelocity(a, p.rA));
-                p.velocityBias = approach < -kVelocityThreshold ? -c.restitution * approach : 0.0f;
+            for (i32 j = 0; j < c.count; ++j) {
+                const ManifoldPoint& mp = manifold.points[static_cast<usize>(j)];
+                Point& p = c.points[j];
+                PositionPoint& pp = c.positionPoints[j];
+                const Vec4 rA = mp.point - a.sweep.c;
+                const Vec4 rB = mp.point - b.sweep.c;
+                pp.localA = QuatInvRotate(a.sweep.q, rA);
+                pp.localB = QuatInvRotate(b.sweep.q, rB);
+                pp.separation = mp.separation;
                 patch = patch + mp.point;
+
+                p.rAxN = Cross3(rA, n);
+                p.rBxN = Cross3(rB, n);
+                p.iArAxN = Mul(c.invIA, p.rAxN);
+                p.iBrBxN = Mul(c.invIB, p.rBxN);
+                const f32 kA = Dot3(p.iArAxN, p.rAxN);
+                const f32 kB = Dot3(p.iBrBxN, p.rBxN);
+                const f32 k = (mAB + kA) + kB;
+                p.normalMass = SafeRcp(k);
+
+                f32 softBias = 0.0f;
+                if (soft) {
+                    const f32 omega = hertz * 6.2831855f;
+                    const f32 kh = ((omega * p.normalMass) * omega) * step.dt;
+                    const f32 denominator =
+                        (((p.normalMass * 2.0f) * zeta) * omega + kh) * step.dt;
+                    p.gamma = SafeRcp(denominator);
+                    softBias = std::fmax(mp.separation, -0.25f) * (p.gamma * kh);
+                    p.bias = softBias;
+                    p.normalMass = SafeRcp(p.gamma + k);
+                }
+                pp.mass = SafeRcp(((kB + c.invMassB) * c.massB) + ((kA + c.invMassA) * c.massA));
+
+                // Restitution, from the velocities the bodies arrived with.
+                const Vec4 relative =
+                    ((Cross3(b.angularVelocity, rB) + b.linearVelocity) - a.linearVelocity) -
+                    Cross3(a.angularVelocity, rA);
+                const f32 vn = Dot3(relative, n);
+                if (vn + kVelocityThreshold < 0.0f) {
+                    p.bias = vn * contact.restitution + softBias;
+                }
+
+                if (step.warmStarting) {
+                    p.impulse = mp.normalImpulse * step.dtRatio;
+                    const Vec4 impulse = n * p.impulse;
+                    vA = vA - impulse * c.invMassA;
+                    wA = wA - p.iArAxN * p.impulse;
+                    vB = vB + impulse * c.invMassB;
+                    wB = wB + p.iBrBxN * p.impulse;
+                }
             }
 
-            // One friction anchor for the whole patch, because friction here is one accumulated
-            // impulse for the whole manifold, not one per point.
+            // Friction acts at the patch centre, in a tangent basis built from the normal.
             patch = patch * (1.0f / static_cast<f32>(c.count));
-            c.anchorA = patch - a.worldCentre;
-            c.anchorB = patch - b.worldCentre;
-            for (i32 t = 0; t < 2; ++t) {
-                const f32 k = EffectiveMass(a, b, c.anchorA, c.anchorB, c.tangent[t]);
-                c.tangentMass[t] = k > 0.0f ? Rcp(k) : 0.0f;
-                c.tangentImpulse[t] = Dot3(manifold.frictionImpulse, c.tangent[t]);
+            const Vec4 rA = patch - a.sweep.c;
+            const Vec4 rB = patch - b.sweep.c;
+            const Vec4 seed = std::abs(n.y) > 0.5f ? Vec4{n.y, -n.x, 0.0f, 0.0f}
+                                                   : Vec4{n.z, 0.0f, -n.x, 0.0f};
+            c.tangent1 = seed * (1.0f / std::sqrt(LengthSquared3(seed)));
+            c.tangent2 = Cross3(n, c.tangent1);
+            c.rAxT1 = Cross3(rA, c.tangent1);
+            c.rBxT1 = Cross3(rB, c.tangent1);
+            c.rAxT2 = Cross3(rA, c.tangent2);
+            c.rBxT2 = Cross3(rB, c.tangent2);
+            c.iArAxT1 = Mul(c.invIA, c.rAxT1);
+            c.iBrBxT1 = Mul(c.invIB, c.rBxT1);
+            c.iArAxT2 = Mul(c.invIA, c.rAxT2);
+            c.iBrBxT2 = Mul(c.invIB, c.rBxT2);
+            const f32 k11 = (Dot3(c.iArAxT1, c.rAxT1) + mAB) + Dot3(c.iBrBxT1, c.rBxT1);
+            const f32 k22 = (Dot3(c.iArAxT2, c.rAxT2) + mAB) + Dot3(c.iBrBxT2, c.rBxT2);
+            const f32 k12 = Dot3(c.iArAxT2, c.rAxT1) + Dot3(c.iBrBxT2, c.rBxT1);
+            const f32 invDet = SafeRcp(k22 * k11 - k12 * k12);
+            c.k11 = invDet * k22;
+            c.k12 = -invDet * k12;
+            c.k22 = invDet * k11;
+            c.twistMass = SafeRcp(Dot3(Mul(c.invIB, n), n) + Dot3(Mul(c.invIA, n), n));
+
+            f32 spread = 0.0f;
+            for (i32 j = 0; j < c.count; ++j) {
+                spread = spread + LengthSquared3(manifold.points[static_cast<usize>(j)].point - patch);
+            }
+            const f32 radius = std::sqrt(spread * (1.0f / static_cast<f32>(c.count)));
+            c.friction = contact.friction;
+            c.twistFriction = (c.friction * 0.5f) * radius;
+            c.rollingResistance = contact.rollingResistance;
+            if (0.0f < c.rollingResistance) {
+                Mtx sum;
+                for (i32 k = 0; k < 3; ++k) {
+                    sum.c[k] = c.invIB.c[k] + c.invIA.c[k];
+                }
+                c.rollingMass = InvertSymmetric(sum);
+            }
+
+            if (step.warmStarting) {
+                c.frictionImpulse[0] = Dot3(manifold.frictionImpulse, c.tangent1) * step.dtRatio;
+                c.frictionImpulse[1] = Dot3(manifold.frictionImpulse, c.tangent2) * step.dtRatio;
+                c.twistImpulse = manifold.twistImpulse * step.dtRatio;
+                c.rollingImpulse = manifold.rollingImpulse * step.dtRatio;
+                const Vec4 impulse =
+                    c.tangent2 * c.frictionImpulse[1] + c.tangent1 * c.frictionImpulse[0];
+                const Vec4 twist = n * c.twistImpulse;
+                vA = vA - impulse * c.invMassA;
+                vB = vB + impulse * c.invMassB;
+                const Vec4 angularA =
+                    ((c.rAxT2 * c.frictionImpulse[1] + c.rAxT1 * c.frictionImpulse[0]) + twist) +
+                    c.rollingImpulse;
+                const Vec4 angularB =
+                    ((c.rBxT2 * c.frictionImpulse[1] + c.rBxT1 * c.frictionImpulse[0]) + twist) +
+                    c.rollingImpulse;
+                wA = wA - Mul(c.invIA, angularA);
+                wB = wB + Mul(c.invIB, angularB);
             }
             constraints_.push_back(c);
         }
-    }
-}
-
-void ContactSolver::ApplyImpulse(Constraint& c, const Vec4& impulse, const Vec4& rA,
-                                 const Vec4& rB) {
-    Body& a = (*bodies_)[static_cast<usize>(c.bodyA)];
-    Body& b = (*bodies_)[static_cast<usize>(c.bodyB)];
-    if (a.IsDynamic()) {
-        a.linearVelocity = a.linearVelocity - impulse * a.invMass;
-        a.angularVelocity =
-            a.angularVelocity - a.invInertiaWorld.Transform(Cross3(rA, impulse));
-    }
-    if (b.IsDynamic()) {
-        b.linearVelocity = b.linearVelocity + impulse * b.invMass;
-        b.angularVelocity =
-            b.angularVelocity + b.invInertiaWorld.Transform(Cross3(rB, impulse));
-    }
-}
-
-void ContactSolver::WarmStart() {
-    for (Constraint& c : constraints_) {
-        for (i32 i = 0; i < c.count; ++i) {
-            Point& p = c.points[static_cast<usize>(i)];
-            ApplyImpulse(c, c.normal * p.impulse, p.rA, p.rB);
-        }
-        const Vec4 friction =
-            c.tangent[0] * c.tangentImpulse[0] + c.tangent[1] * c.tangentImpulse[1];
-        ApplyImpulse(c, friction, c.anchorA, c.anchorB);
+        sa.v = vA;
+        sa.w = wA;
+        sbB.v = vB;
+        sbB.w = wB;
     }
 }
 
 void ContactSolver::SolveVelocityConstraints() {
+    Vector<SolverBody>& sb = *bodies_;
     for (Constraint& c : constraints_) {
-        const Body& a = (*bodies_)[static_cast<usize>(c.bodyA)];
-        const Body& b = (*bodies_)[static_cast<usize>(c.bodyB)];
+        SolverBody& sa = sb[static_cast<usize>(c.indexA)];
+        SolverBody& sbB = sb[static_cast<usize>(c.indexB)];
+        Vec4 vA = sa.v;
+        Vec4 wA = sa.w;
+        Vec4 vB = sbB.v;
+        Vec4 wB = sbB.w;
+        const Vec4 n = c.normal;
 
-        // Friction first, then the normal -- Box2D's order, and the two are coupled through the
-        // bound, so swapping them changes where a sliding crate stops.
         f32 totalNormal = 0.0f;
-        for (i32 i = 0; i < c.count; ++i) {
-            totalNormal += c.points[static_cast<usize>(i)].impulse;
-        }
-        const f32 bound = c.friction * totalNormal;
-        for (i32 t = 0; t < 2; ++t) {
-            const f32 vt = Dot3(c.tangent[t],
-                                PointVelocity(b, c.anchorB) - PointVelocity(a, c.anchorA));
-            f32 lambda = -c.tangentMass[t] * vt;
-            const f32 wanted = c.tangentImpulse[t] + lambda;
-            const f32 clamped = std::clamp(wanted, -bound, bound);
-            lambda = clamped - c.tangentImpulse[t];
-            c.tangentImpulse[t] = clamped;
-            ApplyImpulse(c, c.tangent[t] * lambda, c.anchorA, c.anchorB);
+        for (i32 j = 0; j < c.count; ++j) {
+            totalNormal = totalNormal + c.points[j].impulse;
         }
 
-        for (i32 i = 0; i < c.count; ++i) {
-            Point& p = c.points[static_cast<usize>(i)];
-            const f32 vn = Dot3(c.normal, PointVelocity(b, p.rB) - PointVelocity(a, p.rA));
-            f32 lambda = -p.normalMass * (vn - p.velocityBias);
-            // Accumulate and clamp the total rather than the increment: a contact may pull the
-            // impulse back down between iterations, but never below zero, because it can push
-            // and cannot pull.
-            const f32 wanted = std::max(p.impulse + lambda, 0.0f);
-            lambda = wanted - p.impulse;
-            p.impulse = wanted;
-            ApplyImpulse(c, c.normal * lambda, p.rA, p.rB);
+        // Rolling resistance.
+        {
+            const Vec4 old = c.rollingImpulse;
+            const Vec4 wanted = Mul(c.rollingMass, wA - wB) + old;
+            c.rollingImpulse = ClampLength(wanted, c.rollingResistance * totalNormal);
+            const Vec4 delta = c.rollingImpulse - old;
+            wA = wA - Mul(c.invIA, delta);
+            wB = Mul(c.invIB, delta) + wB;
         }
+
+        // Friction: a 2x2 block at the patch centre, clamped to a circle.
+        {
+            const Vec4 dv = vB - vA;
+            const f32 vt1 = (Dot3(dv, c.tangent1) + Dot3(wB, c.rBxT1)) - Dot3(wA, c.rAxT1);
+            const f32 vt2 = (Dot3(dv, c.tangent2) + Dot3(wB, c.rBxT2)) - Dot3(wA, c.rAxT2);
+            const f32 lambda1 = -(c.k11 * vt1 + c.k12 * vt2);
+            const f32 lambda2 = -(c.k22 * vt2 + c.k12 * vt1);
+            const Vec4 old{c.frictionImpulse[0], c.frictionImpulse[1], 0.0f, 0.0f};
+            const Vec4 wanted = Vec4{lambda1, lambda2, 0.0f, 0.0f} + old;
+            const Vec4 clamped = ClampLength(wanted, c.friction * totalNormal);
+            c.frictionImpulse[0] = clamped.x;
+            c.frictionImpulse[1] = clamped.y;
+            const f32 d1 = clamped.x - old.x;
+            const f32 d2 = clamped.y - old.y;
+            const Vec4 impulse = c.tangent2 * d2 + c.tangent1 * d1;
+            vB = vB + impulse * c.invMassB;
+            vA = vA - impulse * c.invMassA;
+            wA = wA - (c.iArAxT2 * d2 + c.iArAxT1 * d1);
+            wB = (c.iBrBxT2 * d2 + c.iBrBxT1 * d1) + wB;
+        }
+
+        // Twist about the normal.
+        {
+            const f32 spin = Dot3(wB - wA, n);
+            const f32 limit = c.twistFriction * totalNormal;
+            const f32 old = c.twistImpulse;
+            const f32 wanted = -c.twistMass * spin + old;
+            const f32 capped = wanted < limit ? wanted : limit;
+            c.twistImpulse = -limit > capped ? -limit : capped;
+            const f32 delta = c.twistImpulse - old;
+            wA = wA - Mul(c.invIA, n * delta);
+            wB = Mul(c.invIB, n * delta) + wB;
+        }
+
+        // Normal impulses, point by point. The relative velocity is combined lane by lane
+        // before the lanes are summed, y first.
+        for (i32 j = 0; j < c.count; ++j) {
+            Point& p = c.points[j];
+            const Vec4 lanes = ((vB - vA) * n + wB * p.rBxN) - wA * p.rAxN;
+            const f32 vn = ((lanes.y + lanes.x) + lanes.z) + p.bias;
+            const f32 raw = (vn + p.gamma * p.impulse) * -p.normalMass + p.impulse;
+            const f32 wanted = raw > 0.0f ? raw : 0.0f;
+            const f32 delta = wanted - p.impulse;
+            p.impulse = wanted;
+            const Vec4 impulse = n * delta;
+            vB = vB + impulse * c.invMassB;
+            vA = vA - impulse * c.invMassA;
+            wA = wA - p.iArAxN * delta;
+            wB = wB + p.iBrBxN * delta;
+        }
+        sa.v = vA;
+        sa.w = wA;
+        sbB.v = vB;
+        sbB.w = wB;
     }
 }
 
 bool ContactSolver::SolvePositionConstraints(f32 baumgarte) {
-    f32 worst = 0.0f;
+    constexpr f32 kSlop = 0.005f;
+    Vector<SolverBody>& sb = *bodies_;
+    f32 minSeparation = 0.0f;
     for (Constraint& c : constraints_) {
-        Body& a = (*bodies_)[static_cast<usize>(c.bodyA)];
-        Body& b = (*bodies_)[static_cast<usize>(c.bodyB)];
-
-        // Sequential within the manifold: each point re-derives its anchors from whatever the
-        // point before it left, and the pose is carried through the loop rather than a sum
-        // being applied at the end.
-        //
-        // The sequential form is load-bearing even though a summed pass produces almost the
-        // same resting heights. The *rotation* nearly cancels the shortfall -- pushing at one
-        // corner tilts the body down at the others, so the later points see close to the
-        // separation they would have seen anyway -- which makes heights a poor test of the
-        // difference. What the sum drops is entirely angular, and dropping it is what gives a
-        // symmetric flat contact its slow yaw.
-        for (i32 i = 0; i < c.count; ++i) {
-            const Point& p = c.points[static_cast<usize>(i)];
-            const Vec4 rA = RotationMatrix(a.transform.rotation).Transform(p.localA);
-            const Vec4 rB = RotationMatrix(b.transform.rotation).Transform(p.localB);
-            // The anchors coincided when the constraint was set up, so whatever the bodies have
-            // moved since shows up here as the change in separation.
-            const f32 separation =
-                p.separation + Dot3((b.worldCentre + rB) - (a.worldCentre + rA), c.normal);
-            worst = std::min(worst, separation);
-
-            // Push out a fraction of the remaining overlap, and stop at linearSlop rather than
-            // at zero: the 0.005 residue is pinned regression behaviour, and an implementation
-            // that resolves to zero leaves every object resting 5 mm high with the error
-            // compounding up a stack.
-            //
-            // Clamped at zero and **nowhere else**: there is no b2_maxLinearCorrection here.
-            // Box2D caps a single iteration's push at 0.2 so a deep overlap cannot resolve as
-            // an explosion; this pass deliberately has only the min against zero.
-            const f32 correction =
-                std::min(baumgarte * (separation + constants::kLinearSlop.x), 0.0f);
-            if (correction == 0.0f) {
+        SolverBody& sa = sb[static_cast<usize>(c.indexA)];
+        SolverBody& sbB = sb[static_cast<usize>(c.indexB)];
+        Vec4 cA = sa.c;
+        Vec4 qA = sa.q;
+        Vec4 cB = sbB.c;
+        Vec4 qB = sbB.q;
+        const f32 moveA = c.invMassA * c.massA;
+        const f32 moveB = c.invMassB * c.massB;
+        // The local inverse tensors come pre-scaled by the mass, column by column.
+        Mtx scaledA;
+        Mtx scaledB;
+        for (i32 k = 0; k < 3; ++k) {
+            scaledA.c[k] = c.localInvIA.c[k] * c.massA;
+            scaledB.c[k] = c.localInvIB.c[k] * c.massB;
+        }
+        for (i32 j = 0; j < c.positionCount; ++j) {
+            const PositionPoint& pp = c.positionPoints[j];
+            const Vec4 rA = QuatRotate(qA, pp.localA);
+            const Vec4 rB = QuatRotate(qB, pp.localB);
+            const f32 separation = Dot3((rB + cB) - (rA + cA), c.normal) + pp.separation;
+            minSeparation = std::min(minSeparation, separation);
+            const f32 correction = std::min((separation + kSlop) * baumgarte, 0.0f);
+            if (!(correction < 0.0f)) {
                 continue;
             }
-
-            // The effective mass is the one `Setup` stored, not one re-derived from the pose
-            // this iteration has moved to. The anchors above track and this does not, which is
-            // the asymmetry that keeps the pass stable while the body rotates under it.
-            const Vec4 impulse = c.normal * (-correction * p.normalMass);
-            if (a.IsDynamic()) {
-                a.worldCentre = a.worldCentre - impulse * a.invMass;
-                a.transform.rotation = IntegrateRotation(
-                    a.transform.rotation, -a.invInertiaWorld.Transform(Cross3(rA, impulse)),
-                    1.0f);
-                a.SyncTransform();
-            }
-            if (b.IsDynamic()) {
-                b.worldCentre = b.worldCentre + impulse * b.invMass;
-                b.transform.rotation = IntegrateRotation(
-                    b.transform.rotation, b.invInertiaWorld.Transform(Cross3(rB, impulse)),
-                    1.0f);
-                b.SyncTransform();
-            }
+            const Vec4 impulse = c.normal * (-pp.mass * correction);
+            cA = cA - impulse * moveA;
+            const Vec4 turnA = Mul(scaledA, QuatInvRotate(qA, Cross3(rA, impulse)));
+            qA = Normalize4(qA - QuatTimesVector(qA, turnA) * 0.5f);
+            cB = cB + impulse * moveB;
+            const Vec4 turnB = Mul(scaledB, QuatInvRotate(qB, Cross3(rB, impulse)));
+            qB = Normalize4(QuatTimesVector(qB, turnB) * 0.5f + qB);
         }
+        sa.c = cA;
+        sa.q = qA;
+        sbB.c = cB;
+        sbB.q = qB;
     }
-    // Rest threshold: -1.5 slops of residual overlap is converged enough to sleep on. The test
-    // is `-(slop + 0.5*slop) <= worst` -- deliberately tighter than Box2D's three slops, so a
-    // body is held to a higher standard before its island is allowed to rest.
-    return worst >= -1.5f * constants::kLinearSlop.x;
+    return -(0.5f * kSlop + kSlop) <= minSeparation;
 }
 
 void ContactSolver::StoreImpulses() {
     for (Constraint& c : constraints_) {
-        for (i32 i = 0; i < c.count; ++i) {
-            c.manifold->points[static_cast<usize>(i)].normalImpulse =
-                c.points[static_cast<usize>(i)].impulse;
+        for (i32 j = 0; j < c.count; ++j) {
+            c.manifold->points[static_cast<usize>(j)].normalImpulse = c.points[j].impulse;
         }
-        // One vector for the patch, in world space -- not a tangent impulse per point.
         c.manifold->frictionImpulse =
-            c.tangent[0] * c.tangentImpulse[0] + c.tangent[1] * c.tangentImpulse[1];
+            c.tangent2 * c.frictionImpulse[1] + c.tangent1 * c.frictionImpulse[0];
+        c.manifold->twistImpulse = c.twistImpulse;
+        c.manifold->rollingImpulse = c.rollingImpulse;
     }
 }
 

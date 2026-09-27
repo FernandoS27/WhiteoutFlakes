@@ -11,9 +11,11 @@
 // the animation drives.
 //
 // The engine underneath is Snowball, our re-implementation of Blizzard's
-// Domino (../Domino). What the client does *with* it — the drive, the writeback
-// and the conventions at the boundary — is recovered in `DOMINO_GLUE.md` §2-§5
-// from a WoW 6.0.1 client, and the section references below point at it.
+// modern Domino (../Domino). What the client does *with* it — the drive, the
+// writeback and the conventions at the boundary — is recovered in
+// `DOMINO_GLUE.md` §2-§5 from a WoW 6.0.1 client; the joint and fixture defs
+// follow retail 12.1 instead (`PHYS_FORMAT.md` §4.3), which reads the v6
+// chunks 6.0.1 predates.
 //
 // This stage is compiled only under WDX_ENABLE_PHYSICS.
 // ============================================================================

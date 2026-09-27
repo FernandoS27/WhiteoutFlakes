@@ -29,8 +29,33 @@ struct Aabb {
 /// @brief The rotation matrix for a unit quaternion, as three column basis images.
 Mtx RotationMatrix(const Vec4& q);
 
+/// @brief The same matrix as the island, the joints and the capsule mass expand it: the
+/// diagonal summed `(1 - 2y^2) - 2z^2` where RotationMatrix sums `1 - 2(y^2 + z^2)`.
+Mtx SolverRotation(const Vec4& q);
+
 /// @brief Hamilton product, scalar last.
 Vec4 QuatMultiply(const Vec4& a, const Vec4& b);
+
+/// @brief `q v q^-1` as the engine writes it out: `t = q.xyz x v + w v`, then `(u + u) + v`
+/// with `u = q.xyz x t`. `RotationMatrix(q).Transform(v)` rounds differently.
+constexpr Vec4 QuatRotate(const Vec4& q, const Vec4& v) {
+    const Vec4 axis{q.x, q.y, q.z, 0.0f};
+    const Vec4 t = Cross3(axis, v) + v * q.w;
+    const Vec4 u = Cross3(axis, t);
+    return (u + u) + v;
+}
+
+/// @brief A body-frame point in the world as the engine's bounds place it (dmFixture::GetAABB,
+/// WoW 0x14349C500): through `rotation` (a SolverRotation), with the translation added after the
+/// x column, `((x c0 + p) + y c1) + z c2`.
+constexpr Vec4 PlacePoint(const Mtx& rotation, const Vec4& position, const Vec4& v) {
+    return ((rotation.c[0] * v.x + position) + rotation.c[1] * v.y) + rotation.c[2] * v.z;
+}
+
+/// @brief `q^-1 v q`: QuatRotate by the conjugate.
+constexpr Vec4 QuatInvRotate(const Vec4& q, const Vec4& v) {
+    return QuatRotate(Vec4{-q.x, -q.y, -q.z, q.w}, v);
+}
 
 /// @brief Renormalise, through the approximate reciprocal square root the engine uses.
 ///

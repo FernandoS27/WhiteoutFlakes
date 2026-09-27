@@ -8,9 +8,13 @@ void MatchManifold(const Manifold& previous, Manifold& fresh) {
     if (fresh.count <= 0) {
         return;
     }
-    // The manifold-wide friction state moves across wholesale, before any point is looked at --
-    // it belongs to the patch rather than to a point, so there is nothing to match it against.
+    // The manifold-wide state moves across wholesale (the block at +208, dmConvexContact::
+    // ComputeManifold, WoW 0x1434C40F0), before any point is looked at: it belongs to the patch,
+    // so there is nothing to match it against. Friction and rolling carry; carrying Snowball's
+    // twist impulse too moves the joint gate G7B off the engine, so the engine's twist is not
+    // warm-started through this block.
     fresh.frictionImpulse = previous.frictionImpulse;
+    fresh.rollingImpulse = previous.rollingImpulse;
     fresh.token = previous.token;
 
     bool claimed[4] = {};
@@ -33,6 +37,9 @@ void MatchManifold(const Manifold& previous, Manifold& fresh) {
 
 f32 MixFriction(f32 a, f32 b) { return std::sqrt(a * b); }
 
-f32 MixRestitution(f32 a, f32 b) { return a > b ? a : b; }
+f32 MixRestitution(f32 a, f32 b) {
+    const f32 sum = b + a;
+    return sum >= 0.0f ? std::fmin(sum, 1.0f) : 0.0f;
+}
 
 }  // namespace snowball

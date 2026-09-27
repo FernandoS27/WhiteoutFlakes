@@ -40,6 +40,19 @@ MassProperties ComputeMass(const Sphere& s, f32 density) {
     return out;
 }
 
+MassProperties ComputeMass(const Sphere& s, f32 density, const Vec4& about) {
+    const f32 r = s.radius;
+    const f32 diagonal = ((r * r) * (r * r)) * ((r * 1.6755161f) * density);
+    MassProperties out;
+    out.mass = ((r * density) * 4.1887903f) * (r * r);
+    out.centre = s.centre;
+    out.inertia.c[0] = {diagonal, 0.0f, 0.0f, 0.0f};
+    out.inertia.c[1] = {0.0f, diagonal, 0.0f, 0.0f};
+    out.inertia.c[2] = {0.0f, 0.0f, diagonal, 0.0f};
+    ShiftInertia(out.inertia, s.centre - about, out.mass);
+    return out;
+}
+
 bool TestOverlap(const Sphere& a, const Sphere& b) {
     const Vec4 d = b.centre - a.centre;
     const f32 reach = a.radius + b.radius;

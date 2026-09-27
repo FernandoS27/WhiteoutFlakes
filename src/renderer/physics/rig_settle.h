@@ -1,0 +1,56 @@
+#pragma once
+// ============================================================================
+// Bringing a fallen rig to rest.
+//
+// The clients step their rigs the way their content was tuned for, and remove
+// a corpse long before it matters whether it ever stops. A viewer shows it
+// indefinitely, so the SC2 and D3 stages add two things on top of their
+// clients' step: pairs the seed pose already overlaps stop colliding, and a
+// rig that has been wholly dynamic for a while is damped until sleep takes it.
+// ============================================================================
+
+#include "whiteout/flakes/types.h"
+
+#include "snowball/scene.h"
+#include "snowball/shape.h"
+
+#include <cstddef>
+#include <span>
+#include <utility>
+#include <vector>
+
+namespace whiteout::flakes::renderer::physics {
+
+/// @brief Stop every pair of @p bodies the current pose overlaps from colliding, through a
+///        no-collide joint. Pairs a joint already connects are left alone, and so are pairs
+///        where neither body can ever move. Returns how many pairs it separated.
+///
+/// Two bodies that overlap without sharing a joint -- an upper arm inside the chest, a cape
+/// inside the back -- are held there by the joints between them, so their contact never
+/// resolves: it pushes, the chain pulls back, and the rig never settles. The clients' contacts
+/// are soft enough to hide it; Snowball's rigid ones are not.
+int ExcludeSeedOverlaps(::snowball::Scene& scene, const ::snowball::ShapeStore& shapes,
+                        std::span<const ::snowball::BodyId> bodies,
+                        std::span<const u8> movable);
+
+/// @brief Damping that ramps in once a joint-connected group has been all dynamic for a while.
+///
+/// A group with an animated anchor never qualifies, so a live model's cape keeps its swing;
+/// a ragdoll keeps its authored damping for the fall and is then damped until it sleeps.
+class SettleRamp {
+public:
+    /// @p pairs are joints, as indices into the host's body list of @p count.
+    void Build(std::size_t count, std::span<const std::pair<std::size_t, std::size_t>> pairs);
+
+    /// Before each step: advance each group's clock, then damp the awake bodies of every group
+    /// that has been all dynamic for longer than the delay.
+    void Apply(::snowball::Scene& scene, std::span<const ::snowball::BodyId> bodies,
+               std::span<const u8> dynamic, f32 h);
+
+private:
+    std::vector<std::size_t> group_;
+    std::vector<f32> time_;
+    std::vector<u8> free_;
+};
+
+} // namespace whiteout::flakes::renderer::physics

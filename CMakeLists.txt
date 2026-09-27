@@ -1622,6 +1622,7 @@ endif()
 # there is nothing to drive and Snowball is not built at all.
 if(WDX_ENABLE_PHYSICS AND (WDX_ENABLE_M2 OR WDX_ENABLE_M3 OR WDX_ENABLE_D3))
     add_subdirectory(src/renderer/physics/snowball EXCLUDE_FROM_ALL)
+    target_sources(WhiteoutFlakesLib PRIVATE src/renderer/physics/rig_settle.cpp)
     if(WDX_ENABLE_M2)
         target_sources(WhiteoutFlakesLib PRIVATE
             src/renderer/profiles/wow/wow_physics.cpp

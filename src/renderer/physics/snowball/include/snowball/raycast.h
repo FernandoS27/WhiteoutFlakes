@@ -51,7 +51,8 @@ bool TriangleRayCast(const Triangle& t, const Vec4& p1, const Vec4& p2, f32 maxF
 ///
 /// A two-dimensional DDA in the field's own frame: the ray is brought into local space once, the
 /// cells it crosses are visited in order, and each solid one tests its two triangles. Cells
-/// outside the grid and cells flagged as holes are stepped over rather than clamped.
+/// flagged as holes are stepped over, and the walk starts and ends within 16384 cells of the
+/// grid, so a segment reaching far past it costs no more than one across it.
 bool HeightFieldRayCast(const HeightField& field, const RayCastInput& input, const Transform& xf,
                         RayCastOutput& out);
 

@@ -2,21 +2,18 @@
 
 #include <algorithm>
 #include <cmath>
-#include <initializer_list>
 
 namespace snowball {
 namespace {
 
-Aabb Bounds(std::initializer_list<Vec4> points, f32 radius) {
-    Aabb box{Vec4::Splat(constants::kMaxFloat.x), Vec4::Splat(-constants::kMaxFloat.x)};
-    for (const Vec4& p : points) {
-        box.lower = {std::min(box.lower.x, p.x), std::min(box.lower.y, p.y),
-                     std::min(box.lower.z, p.z)};
-        box.upper = {std::max(box.upper.x, p.x), std::max(box.upper.y, p.y),
-                     std::max(box.upper.z, p.z)};
-    }
-    const Vec4 skin = Vec4::Splat(radius);
-    return Aabb{box.lower - skin, box.upper + skin};
+/// SSE's minps and maxps: the second operand wins a tie and a NaN, which sets a zero bound's
+/// sign.
+Vec4 MinPs(const Vec4& a, const Vec4& b) {
+    return {a.x < b.x ? a.x : b.x, a.y < b.y ? a.y : b.y, a.z < b.z ? a.z : b.z, 0.0f};
+}
+
+Vec4 MaxPs(const Vec4& a, const Vec4& b) {
+    return {a.x > b.x ? a.x : b.x, a.y > b.y ? a.y : b.y, a.z > b.z ? a.z : b.z, 0.0f};
 }
 
 Vec4 ToWorld(const Transform& xf, const Vec4& p) {
@@ -26,7 +23,7 @@ Vec4 ToWorld(const Transform& xf, const Vec4& p) {
 }  // namespace
 
 ShapeType TypeOf(const Shape& shape) {
-    return std::visit(
+    return Visit(
         [](const auto& s) {
             using T = std::decay_t<decltype(s)>;
             if constexpr (std::is_same_v<T, Sphere>) {
@@ -47,7 +44,7 @@ ShapeType TypeOf(const Shape& shape) {
 }
 
 f32 Margin(const Shape& shape) {
-    return std::visit(
+    return Visit(
         [](const auto& s) {
             using T = std::decay_t<decltype(s)>;
             if constexpr (std::is_same_v<T, Polytope>) {
@@ -66,7 +63,7 @@ f32 Margin(const Shape& shape) {
 }
 
 Vec4 ShapeCentroid(const Shape& shape) {
-    return std::visit(
+    return Visit(
         [](const auto& s) -> Vec4 {
             using T = std::decay_t<decltype(s)>;
             if constexpr (std::is_same_v<T, Sphere>) {
@@ -85,7 +82,7 @@ Vec4 ShapeCentroid(const Shape& shape) {
 }
 
 f32 Volume(const Shape& shape) {
-    return std::visit(
+    return Visit(
         [](const auto& s) {
             using T = std::decay_t<decltype(s)>;
             if constexpr (std::is_same_v<T, Sphere> || std::is_same_v<T, Capsule> ||
@@ -100,7 +97,7 @@ f32 Volume(const Shape& shape) {
 
 Shape TransformShape(const Shape& shape, const Transform& xf) {
     const Mtx rotation = RotationMatrix(xf.rotation);
-    return std::visit(
+    return Visit(
         [&](const auto& s) -> Shape {
             using T = std::decay_t<decltype(s)>;
             T out = s;
@@ -118,6 +115,13 @@ Shape TransformShape(const Shape& shape, const Transform& xf) {
                 out.v1 = ToWorld(xf, s.v1);
                 out.v2 = ToWorld(xf, s.v2);
                 out.v3 = ToWorld(xf, s.v3);
+                // The far vertices move with the corners, and an open edge's is corner (k+2)%3
+                // whatever the host left there, as TreeMesh::GetTriangleFull writes it.
+                const Vec4 corner[3] = {out.v1, out.v2, out.v3};
+                for (usize k = 0; k < 3; ++k) {
+                    out.adjacent[k] = s.adjacentId[k] < 0 ? corner[(k + 2) % 3]
+                                                          : ToWorld(xf, s.adjacent[k]);
+                }
             } else {
                 for (Vec4& v : out.hull.vertices) {
                     v = ToWorld(xf, v);
@@ -139,44 +143,110 @@ Shape TransformShape(const Shape& shape, const Transform& xf) {
 }
 
 Aabb ComputeAabb(const Shape& shape, const Transform& xf) {
-    // One rule for every shape: bound the *core* geometry, then expand by the shape's margin.
-    // A sphere's core is its centre and a capsule's is its segment, so their radius comes back
-    // through the margin rather than being special-cased -- and a polytope's 0.01 skin is
-    // included on the same footing, so a half-0.5 box bounds one skin wider than a radius-0.5
-    // sphere on every axis.
-    const f32 margin = Margin(shape);
-    return std::visit(
-        [&xf, margin](const auto& s) {
+    // dmFixture::GetAABB (WoW 0x14349C500, D4 0x141A32360): the core geometry through the
+    // body's matrix, then the margin -- a sphere's radius and a polytope's 0.01 skin on the same
+    // footing, so a half-0.5 box bounds one skin wider than a radius-0.5 sphere. A polytope
+    // rotates its vertices and adds the skin and then the translation after the min/max. A
+    // triangle, Snowball's own fixture, is bounded as the capsule is.
+    const Mtx r = SolverRotation(xf.rotation);
+    const Vec4& p = xf.position;
+    return Visit(
+        [&](const auto& s) -> Aabb {
             using T = std::decay_t<decltype(s)>;
             if constexpr (std::is_same_v<T, Sphere>) {
-                return Bounds({ToWorld(xf, s.centre)}, margin);
+                const Vec4 c = PlacePoint(r, p, s.centre);
+                const Vec4 skin = Vec4::Splat(s.radius);
+                return Aabb{c - skin, c + skin};
             } else if constexpr (std::is_same_v<T, Capsule>) {
-                return Bounds({ToWorld(xf, s.p1), ToWorld(xf, s.p2)}, margin);
+                const Vec4 a = PlacePoint(r, p, s.p1);
+                const Vec4 b = PlacePoint(r, p, s.p2);
+                const Vec4 skin = Vec4::Splat(s.radius);
+                return Aabb{MinPs(a, b) - skin, MaxPs(a, b) + skin};
             } else if constexpr (std::is_same_v<T, Triangle>) {
-                return Bounds({ToWorld(xf, s.v1), ToWorld(xf, s.v2), ToWorld(xf, s.v3)}, margin);
+                const Vec4 a = PlacePoint(r, p, s.v1);
+                const Vec4 b = PlacePoint(r, p, s.v2);
+                const Vec4 c = PlacePoint(r, p, s.v3);
+                const Vec4 skin = Vec4::Splat(s.radius);
+                return Aabb{MinPs(MinPs(a, b), c) - skin, MaxPs(MaxPs(a, b), c) + skin};
             } else if constexpr (std::is_same_v<T, TreeMesh>) {
-                return s.GetAabb(xf, margin);
+                return s.GetAabb(xf);
             } else if constexpr (std::is_same_v<T, HeightField>) {
-                return HeightFieldAabb(s, xf, margin);
+                return HeightFieldAabb(s, xf);
             } else {
-                Aabb box{Vec4::Splat(constants::kMaxFloat.x),
-                         Vec4::Splat(-constants::kMaxFloat.x)};
+                Vec4 lower = Vec4::Splat(constants::kMaxFloat.x);
+                Vec4 upper = Vec4::Splat(-constants::kMaxFloat.x);
                 for (const Vec4& v : s.hull.vertices) {
-                    const Vec4 p = ToWorld(xf, v);
-                    box.lower = {std::min(box.lower.x, p.x), std::min(box.lower.y, p.y),
-                                 std::min(box.lower.z, p.z)};
-                    box.upper = {std::max(box.upper.x, p.x), std::max(box.upper.y, p.y),
-                                 std::max(box.upper.z, p.z)};
+                    const Vec4 q = r.Transform(v);
+                    lower = MinPs(lower, q);
+                    upper = MaxPs(upper, q);
                 }
-                const Vec4 skin = Vec4::Splat(margin);
-                return Aabb{box.lower - skin, box.upper + skin};
+                const Vec4 skin = Vec4::Splat(s.margin);
+                return Aabb{(lower - skin) + p, (p + upper) + skin};
+            }
+        },
+        shape);
+}
+
+Aabb SweptAabb(const Shape& shape, const Transform& start, const Transform& end) {
+    // dmFixture::Synchronize (WoW 0x14349C7C0, D4 0x141A32610): both poses' points placed as
+    // ComputeAabb places them -- a polytope's translation included, before one min/max over
+    // both -- then the margin. A mesh bounds each pose as ComputeAabb does. The engine leaves a
+    // height field's box where it was, stale once its body has moved; Snowball bounds both poses
+    // (DOMINO_SPEC 1.9).
+    const Mtx r0 = SolverRotation(start.rotation);
+    const Mtx r1 = SolverRotation(end.rotation);
+    const Vec4& p0 = start.position;
+    const Vec4& p1 = end.position;
+    return Visit(
+        [&](const auto& s) -> Aabb {
+            using T = std::decay_t<decltype(s)>;
+            if constexpr (std::is_same_v<T, Sphere>) {
+                const Vec4 a = PlacePoint(r0, p0, s.centre);
+                const Vec4 b = PlacePoint(r1, p1, s.centre);
+                const Vec4 skin = Vec4::Splat(s.radius);
+                return Aabb{MinPs(a, b) - skin, MaxPs(a, b) + skin};
+            } else if constexpr (std::is_same_v<T, Capsule>) {
+                const Vec4 a0 = PlacePoint(r0, p0, s.p1);
+                const Vec4 b0 = PlacePoint(r0, p0, s.p2);
+                const Vec4 a1 = PlacePoint(r1, p1, s.p1);
+                const Vec4 b1 = PlacePoint(r1, p1, s.p2);
+                const Vec4 skin = Vec4::Splat(s.radius);
+                return Aabb{MinPs(MinPs(a0, b0), MinPs(a1, b1)) - skin,
+                            MaxPs(MaxPs(a0, b0), MaxPs(a1, b1)) + skin};
+            } else if constexpr (std::is_same_v<T, Triangle>) {
+                const Vec4 a0 = PlacePoint(r0, p0, s.v1);
+                const Vec4 b0 = PlacePoint(r0, p0, s.v2);
+                const Vec4 c0 = PlacePoint(r0, p0, s.v3);
+                const Vec4 a1 = PlacePoint(r1, p1, s.v1);
+                const Vec4 b1 = PlacePoint(r1, p1, s.v2);
+                const Vec4 c1 = PlacePoint(r1, p1, s.v3);
+                const Vec4 skin = Vec4::Splat(s.radius);
+                return Aabb{MinPs(MinPs(MinPs(a0, b0), c0), MinPs(MinPs(a1, b1), c1)) - skin,
+                            MaxPs(MaxPs(MaxPs(a0, b0), c0), MaxPs(MaxPs(a1, b1), c1)) + skin};
+            } else if constexpr (std::is_same_v<T, Polytope>) {
+                Vec4 lower = Vec4::Splat(constants::kMaxFloat.x);
+                Vec4 upper = Vec4::Splat(-constants::kMaxFloat.x);
+                for (const Vec4& v : s.hull.vertices) {
+                    const Vec4 a = PlacePoint(r0, p0, v);
+                    lower = MinPs(lower, a);
+                    upper = MaxPs(upper, a);
+                    const Vec4 b = PlacePoint(r1, p1, v);
+                    lower = MinPs(lower, b);
+                    upper = MaxPs(upper, b);
+                }
+                const Vec4 skin = Vec4::Splat(s.margin);
+                return Aabb{lower - skin, skin + upper};
+            } else {
+                const Aabb from = ComputeAabb(shape, start);
+                const Aabb to = ComputeAabb(shape, end);
+                return Aabb{MinPs(from.lower, to.lower), MaxPs(from.upper, to.upper)};
             }
         },
         shape);
 }
 
 void ShapeExtents(const Shape& shape, f32& minExtent, f32& maxExtent) {
-    std::visit(
+    Visit(
         [&](const auto& s) {
             using T = std::decay_t<decltype(s)>;
             if constexpr (std::is_same_v<T, Sphere>) {
@@ -214,7 +284,7 @@ void ShapeExtents(const Shape& shape, f32& minExtent, f32& maxExtent) {
 }
 
 MassProperties ComputeMass(const Shape& shape, f32 density) {
-    return std::visit(
+    return Visit(
         [density](const auto& s) {
             using T = std::decay_t<decltype(s)>;
             if constexpr (std::is_same_v<T, Sphere> || std::is_same_v<T, Polytope> ||
@@ -224,6 +294,40 @@ MassProperties ComputeMass(const Shape& shape, f32 density) {
                 // Triangles and meshes are static geometry: a triangle has no volume to
                 // weigh, and a fixture built on either is static by construction.
                 return MassProperties{};
+            }
+        },
+        shape);
+}
+
+MassProperties ComputeMass(const Shape& shape, f32 density, const Vec4& about) {
+    return Visit(
+        [density, &about](const auto& s) {
+            using T = std::decay_t<decltype(s)>;
+            if constexpr (std::is_same_v<T, Sphere> || std::is_same_v<T, Polytope> ||
+                          std::is_same_v<T, Capsule>) {
+                return ComputeMass(s, density, about);
+            } else {
+                return MassProperties{};
+            }
+        },
+        shape);
+}
+
+f32 MassVolume(const Shape& shape) {
+    return Visit(
+        [](const auto& s) {
+            using T = std::decay_t<decltype(s)>;
+            if constexpr (std::is_same_v<T, Sphere>) {
+                const f32 r = s.radius;
+                return (r * r) * (r * 4.1887903f);
+            } else if constexpr (std::is_same_v<T, Capsule>) {
+                const f32 r = s.radius;
+                const f32 length = std::sqrt(LengthSquared3(s.p2 - s.p1));
+                return (r * r) * (r * 4.1887903f) + (r * length) * (r * 3.1415927f);
+            } else if constexpr (std::is_same_v<T, Polytope>) {
+                return s.volume;
+            } else {
+                return 0.0f;
             }
         },
         shape);

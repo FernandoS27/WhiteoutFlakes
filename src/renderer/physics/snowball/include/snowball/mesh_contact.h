@@ -8,13 +8,12 @@
 //
 // It is three ideas, in order:
 //
-//   * **A triangle is not a plane.** `MakePartialPolytope` builds the four planes the SAT runs
-//     against, and three of them come from the *neighbours*. Where a neighbour bends up out of
-//     the face, the edge plane is replaced by the face normal itself, so the triangle can never
-//     push a body along an edge that is really interior to a flat surface. That is the internal
-//     edge fix, and it is why `Triangle` carries adjacency at all. (The classic fix has a
-//     second half -- `CheckAxis` refusing already-generated faceB/edge normals -- which is
-//     deliberately absent from the collider; the capsule path keeps its own wing gate.)
+//   * **A triangle is not a plane -- for a capsule.** The capsule collider reads the
+//     neighbour across each edge: a witness normal leaning into a real neighbour is left for
+//     that neighbour to report, an edge axis stands only across an open edge or a real fold,
+//     and a clip point on a seam flat to within 2 degrees is dropped. The sphere and polytope
+//     colliders read no adjacency at all, as WoW 12.1's do; for them the reduction below is
+//     the whole of the seam handling.
 //   * **Manifolds are clustered by normal, not merged.** `ReduceManifolds` runs k-means over the
 //     contact normals with a 5-degree seeding threshold, so a body in a valley keeps one patch
 //     per wall and a body on a flat run of triangles collapses to one. At most three clusters
@@ -23,13 +22,13 @@
 //     convex path uses.
 //
 // Warm starting survives all of it, which is the part that is easy to lose: the accumulated
-// impulse is matched across steps by *contact id*, and the mesh path stamps the triangle index
-// into the high half of every id so that two neighbouring triangles cannot collide in the table.
+// impulse is matched across steps by *contact id*. The round shapes' ids carry the triangle
+// index in their high half; a polytope's carry it only where the engine's collider writes it,
+// so its face-clip points on neighbouring triangles can share an id -- as the engine's do.
 //===----------------------------------------------------------------------===//
 #pragma once
 
 #include <span>
-#include <vector>
 
 #include "snowball/common_types.h"
 #include "snowball/contact.h"
@@ -38,6 +37,7 @@
 #include "snowball/toi.h"
 #include "snowball/tree_mesh.h"
 #include "snowball/triangle.h"
+#include "snowball/alloc.h"
 
 namespace snowball {
 
@@ -73,7 +73,7 @@ void ReducePoints(Manifold& manifold, std::span<const ManifoldPoint> points);
 /// normals can be compared against old ones that are already there. Contacts are matched to a
 /// previous patch by normal to within `kClusterCosine`, an old patch may be claimed once, and a
 /// new patch that matches nothing starts cold.
-std::vector<Manifold> ReduceManifolds(std::span<const Manifold> fresh,
+Vector<Manifold> ReduceManifolds(std::span<const Manifold> fresh,
                                       std::span<const Manifold> previous,
                                       const Vec4& meshRotation);
 
@@ -91,7 +91,7 @@ public:
 
     /// Triangle indices overlapping `bounds`, in the mesh's own frame, **strictly ascending**
     /// -- both implementations below produce them sorted and the buffer merge relies on it.
-    virtual void Query(const Aabb& bounds, std::vector<i32>& out) const = 0;
+    virtual void Query(const Aabb& bounds, Vector<i32>& out) const = 0;
 };
 
 class HeightFieldSource final : public TriangleSource {
@@ -103,7 +103,7 @@ public:
     Triangle PlainTriangle(i32 index) const override {
         return HeightFieldTriangle(*field_, index);
     }
-    void Query(const Aabb& bounds, std::vector<i32>& out) const override {
+    void Query(const Aabb& bounds, Vector<i32>& out) const override {
         HeightFieldQuery(*field_, bounds, out);
     }
 
@@ -111,17 +111,20 @@ private:
     const HeightField* field_;
 };
 
+/// `mask` is the colliding fixture's category bits: a triangle whose mask shares none of them
+/// is invisible to that fixture.
 class TreeMeshSource final : public TriangleSource {
 public:
-    explicit TreeMeshSource(const TreeMesh& mesh) : mesh_(&mesh) {}
+    explicit TreeMeshSource(const TreeMesh& mesh, u16 mask = 0xFFFF) : mesh_(&mesh), mask_(mask) {}
     Triangle FullTriangle(i32 index) const override { return mesh_->GetTriangleFull(index); }
     Triangle PlainTriangle(i32 index) const override { return mesh_->GetTriangle(index); }
-    void Query(const Aabb& bounds, std::vector<i32>& out) const override {
-        mesh_->Query(bounds, out);
+    void Query(const Aabb& bounds, Vector<i32>& out) const override {
+        mesh_->Query(bounds, mask_, out);
     }
 
 private:
     const TreeMesh* mesh_;
+    u16 mask_;
 };
 
 /// @brief Collide a shape against every triangle the entries name, and reduce the result.
@@ -131,23 +134,21 @@ private:
 /// arrives already expressed in that frame -- a whole transform for the polytope, a transformed
 /// copy for the sphere and capsule.
 ///
-/// The three are separate entry points on purpose: they disagree about how the 0.01 margin
-/// enters (the capsule reads the triangle's stamped radius, the sphere and polytope bake their
-/// own), and unifying them would change resting separations. Only the polytope entry is
-/// stateful: it runs each triangle's `SatCache` protocol (mutable entries), and `invalidateSat`
-/// -- set by a TOI advance -- cools every cache first, because a freshly teleported body's
-/// pre-advance separating axes mean nothing. Sphere and capsule take the entries only for the
-/// triangle indices; their GJK warm start changes which simplex the exact answer is found from,
-/// never the answer.
-std::vector<Manifold> CollideMeshSphere(const TriangleSource& mesh,
-                                        std::span<const MeshTriangleEntry> entries,
+/// Every entry is stateful. The sphere and capsule warm-start GJK from each triangle's
+/// simplex and write it back -- the capsule names its witness features from that simplex, so
+/// the warm start is part of the answer -- and the TOI core reads the same cache. The polytope
+/// runs each triangle's `SatCache` protocol instead, and `invalidateSat` -- set by a TOI
+/// advance -- cools every cache first, because a freshly teleported body's pre-advance
+/// separating axes mean nothing.
+Vector<Manifold> CollideMeshSphere(const TriangleSource& mesh,
+                                        std::span<MeshTriangleEntry> entries,
                                         const Sphere& sphere, const Transform& xfMesh,
                                         std::span<const Manifold> previous);
-std::vector<Manifold> CollideMeshCapsule(const TriangleSource& mesh,
-                                         std::span<const MeshTriangleEntry> entries,
+Vector<Manifold> CollideMeshCapsule(const TriangleSource& mesh,
+                                         std::span<MeshTriangleEntry> entries,
                                          const Capsule& capsule, const Transform& xfMesh,
                                          std::span<const Manifold> previous);
-std::vector<Manifold> CollideMeshPolytope(const TriangleSource& mesh,
+Vector<Manifold> CollideMeshPolytope(const TriangleSource& mesh,
                                           std::span<MeshTriangleEntry> entries,
                                           const Polytope& polytope, const Transform& xfShape,
                                           const Transform& xfMesh,
@@ -159,14 +160,15 @@ std::vector<Manifold> CollideMeshPolytope(const TriangleSource& mesh,
 // the two functions below are their whole behaviour.
 
 /// @brief Refresh `state` for a convex fixture whose swept bounds are `localBounds` (already
-/// in the mesh's frame).
+/// in the mesh's frame) and whose broadphase margin is `margin`.
 ///
-/// If the box still fits inside the cached fattened one, the previous triangle set and all of
-/// its warm state are kept untouched -- a body settling on terrain re-queries nothing. On a
-/// refresh, entries are merged by ascending triangle index: a survivor keeps its cache and
-/// axis, a newcomer starts cold.
+/// The triangles are gathered over the box grown by `margin`. While the box still fits inside
+/// that cached one, and the cached one is no looser than four margins on any side, the
+/// previous triangle set and all of its warm state are kept untouched -- a body settling on
+/// terrain re-queries nothing. On a refresh, entries are merged by ascending triangle index: a
+/// survivor keeps its cache and axis, a newcomer starts cold.
 void UpdateTriangleBuffer(MeshContactState& state, const TriangleSource& mesh,
-                          const Aabb& localBounds);
+                          const Aabb& localBounds, f32 margin);
 
 /// @brief The mesh half of continuous collision: the convex core once per candidate triangle,
 /// wrapped in per-triangle early-outs and a deliberately asymmetric reduction.

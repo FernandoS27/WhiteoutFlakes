@@ -1,426 +1,345 @@
 //===----------------------------------------------------------------------===//
-// snowball/cloth.h -- the soft-body solver: cloth as position-based dynamics.
+// snowball/cloth.h -- modern Domino cloth (Diablo IV's generation of dmCloth).
 //
-// A particle system that lives beside the rigid-body engine and shares nothing with it: no
-// bodies, no islands, no scene. One Cloth is one independent simulation, stepped by its host
-// once per frame with that frame's world transform, bone anchors and staged colliders. Every
-// scaled quantity runs through one uniform world scale -- applied to the record lanes at
-// Create/SetScale and to the colliders at advection/narrowphase time.
+// A particle system beside the rigid-body engine that shares nothing with it. One Cloth is
+// one simulation, created from a cooked ClothAsset and stepped once per frame by its host with
+// the frame's world transform, skeleton pose and staged world colliders. Particles live in the
+// cloth's own (local, scaled-model) space; bones arrive in that space too.
 //
-// A naming warning for readers of the types below: the "sphere" world collider has never
-// been a sphere -- it is a half-space -- and the "swept sphere" query is a segment cast.
-// Both names are API surface and stay; the behaviour documented on each is what counts.
+// Step order, which is the contract: dt smoothing (EMA 0.05, clamped to [1/360, 1/15]) ->
+// world/bone roll -> collider advection -> world colliders staged -> teleport handling
+// (PreSolve) -> wind, on non-teleport frames -> integrate in the moving frame ->
+// skin + rest-pose spring -> `iterations` x {four constraint phases} -> tethers ->
+// attachments -> height field -> colliders -> velocity rebuild -> output frames.
 //
-// Step order, which is the contract: transform-group teleport handling -> wind impulse (only
-// on non-teleport frames) -> integrate (v = v*exp(-damping*dt) + g*dt) -> distance sweep ->
-// bend sweep -> distance sweep AGAIN -> tethers -> colliders -> rest-pose pull -> velocity
-// recompute -> per-particle output frames.
+// Constraint stiffnesses are frame-rate normalised: k' = 1 - (1 - k)^(dt / referenceDt).
+// The solver keeps the engine's approximate reciprocals (rsqrtps/rcpps without refinement)
+// where the engine uses them; they are part of what it computes.
+//
+// D4 cooks cloth offline, so ClothAsset is the cooked record itself: constraints arrive
+// already grouped into quads of vertex-disjoint pairs. CookCloth (cloth_cook.h) is
+// Snowball's own cooker for hosts that start from a mesh.
 //===----------------------------------------------------------------------===//
 #pragma once
 
-#include <vector>
+#include <array>
 
 #include "snowball/common_types.h"
-#include "snowball/transform.h"
 #include "snowball/vec.h"
+#include "snowball/alloc.h"
 
 namespace snowball {
 
-/// An SQT anchor record -- the format shared by the def's bind pose and the frame's
-/// animated bones (quat xyzw + position).
-struct ClothAnchor {
-    Vec4 rotation{constants::kQuatIdentity};
+/// {position, rotation, scale} -- bones, bind poses and the world frame. Scale is a vec4 and
+/// the engine keeps it per lane, though hosts pass a uniform splat.
+struct ClothSqt {
     Vec4 position{};
+    Vec4 rotation{0.0f, 0.0f, 0.0f, 1.0f};
+    Vec4 scale{1.0f, 1.0f, 1.0f, 1.0f};
 };
 
-/// One particle of the authored cloth. Particles [0, pinnedCount) of the def are pinned and
-/// driven by the world transform; the rest are dynamic. Positions are LOCAL and unscaled --
-/// Create applies the def's world transform and uniform scale.
-struct ClothParticleDef {
-    Vec4 restPosition{};
-    Vec4 restNormal{constants::kUnitY};    // the UNSKINNED attachment direction
-    Vec4 skinnedRestNormal{};              // rest normal for the SKINNED attachment path
-    f32 inverseMass{1.0f};       // authored; 0 pins the mass without pinning the particle
-    f32 tetherRestLength{0.0f};  // scaled by worldScale at solve time
-    i16 tetherRoot{-1};          // particle whose position bounds this one; -1 = none.
-                                 // With anchors it doubles as the particle whose anchor
-                                 // table the group advection borrows.
-    i16 lutIndex{0};             // hop count from the pinned boundary (tether LUT index)
-    i16 transformGroup{-1};      // teleport-detection group; -1 = none
-    i16 frameReference{-1};      // tangent reference particle for the output frame; -1 = none
-    i32 collisionProxy{-1};      // particle sampled by the capsule query; -1 = itself
-    bool selfCollision{false};   // freezes this particle when EnableSelfCollision fires
-    u16 anchorSlots[4]{};        // raw model bone slots for the 4-way skin
-    Vec4 anchorWeights{};        // skin weights over the four slots
-    // The authoring-built reference matrix rows the output frame composes through the
-    // particle basis; identity rows leave the basis as the output.
-    Vec4 refRow0{constants::kUnitX};
-    Vec4 refRow1{constants::kUnitY};
-    Vec4 refRow2{constants::kUnitZ};
-    Vec4 refRow3{};
-};
-
-/// A stretch constraint between two particles. `restLength` is unscaled; the two blend lanes
-/// select a mix of the three global distance stiffnesses:
-/// stiffness = (1-b1-b2)*s0 + b1*s1 + b2*s2.
-struct ClothEdgeDef {
-    u16 a{0};
-    u16 b{0};
-    f32 restLength{0.0f};
-    f32 stiffnessBlend1{0.0f};
-    f32 stiffnessBlend2{0.0f};
-    f32 selfCollisionMask{0.0f};
-};
-
-/// A bend (dihedral) constraint over four particles. Endpoints are stored in baked-record
-/// order; the solve reads them back as (p1, p2, p0, p3). Create scales `clampA`/`clampB` by
-/// worldScale squared -- and SetScale deliberately disagrees, rescaling only the rest-angle
-/// lane (see SetScale for why the disagreement is contract).
-struct ClothBendDef {
-    u16 e0{0};
-    u16 e1{0};
-    u16 e2{0};
-    u16 e3{0};
-    f32 restAngle{0.0f};         // killed when params.killBendRestAngle
-    f32 selfCollisionMask{0.0f};
-    f32 clampA{0.0f};
-    f32 clampB{0.0f};
-};
-
-/// A triangle: the aerodynamics quantum and the source of particle normals. `area` is the
-/// authored rest area, unscaled (Create applies worldScale squared).
-struct ClothTriangleDef {
-    u16 a{0};
-    u16 b{0};
-    u16 c{0};
-    f32 area{0.0f};
-    bool selfCollision{false};
-};
-
-/// A capsule collider record. The shape is a tapered capsule along local +x:
-/// sphere(-L/2, radius0), the cone lateral surface, sphere(+L/2, radius1) -- degenerate
-/// forms selected by `featureType` (1 = sphere at the origin, 2 = plain segment of radius0,
-/// anything else = the full tapered shape). `radii`/`inverseRadii` are the per-axis forward
-/// and inverse radii of the unit-space transform the narrowphase works in. The local pose
-/// rides its anchor bone when `anchor` >= 0, and the bare cloth world transform otherwise.
+/// A cooked capsule: axis local +X, centred, radius0 at -X and radius1 at +X (tapered when
+/// they differ). Placed in its bone's frame, or the cloth frame when `bone` is -1.
 struct ClothCapsuleDef {
-    Vec4 localRotation{constants::kQuatIdentity};
-    Vec4 localPosition{};        // UNSCALED -- worldScale is applied at advection
-    Vec4 radii{1.0f, 1.0f, 1.0f, 0.0f};         // unit -> local map, AABB extents
-    Vec4 inverseRadii{1.0f, 1.0f, 1.0f, 0.0f};  // local -> unit map
-    f32 radius0{0.0f};                          // -x end / sphere / segment radius
-    f32 radius1{0.0f};                          // +x end (taper)
-    f32 fullLength{0.0f};                       // FULL length (code halves it)
-    Vec4 taper{};       // {region extent, tilt axial, tilt radial, pushout scale}
-    u16 featureType{2};                         // narrowphase dispatch selector
-    i16 anchor{-1};     // raw model bone index; -1 = world/model-driven
+    Vec4 position{};
+    Vec4 rotation{0.0f, 0.0f, 0.0f, 1.0f};
+    Vec4 scale{1.0f, 1.0f, 1.0f, 1.0f};  // clamped to [0.5, 2] per lane
+    f32 radius0{0.1f};
+    f32 radius1{0.1f};
+    f32 length{1.0f};
+    f32 friction{0.0f};
+    i16 bone{-1};          // skeleton bone, mapped through the asset's bone map
+    u8 mode{1};            // 1 point, 2 parent-side normal, else 2 plus a surface refine
+    u8 flag{0};
 };
 
-/// The capsule classifier's input: a raw pose + per-axis scale + two end radii and a
-/// length, turned into a classified ClothCapsuleDef record.
-struct ClothCapsuleDesc {
-    Vec4 localRotation{constants::kQuatIdentity};
-    Vec4 localPosition{};
-    Vec4 scale{constants::kOne};   // per-axis, clamped to [0.5, 2.0]
-    f32 radius0{0.0f};
-    f32 radius1{0.0f};
-    f32 length{0.0f};
-    f32 pushScale{1.0f};
-    i16 anchor{0};
-};
-
-/// Classify a capsule desc into a record. Returns false for a degenerate desc (radius <=
-/// 0.005 or negative length) -- the record is still fully written, with featureType 0, on
-/// purpose: the world staging KEEPS such records, and type 0 dispatches into the tapered
-/// narrowphase branch rather than being rejected.
-bool ClassifyClothCapsule(const ClothCapsuleDesc& desc, ClothCapsuleDef& out);
-
-/// A half-space collider: particles are kept on the positive side of the plane through
-/// `localPosition` with normal rotate(q, +z). The local pose rides its anchor bone when
-/// `anchor` >= 0, like the capsules.
+/// A cooked half-space: normal = local +Z of `rotation`, through `origin`.
 struct ClothPlaneDef {
-    Vec4 localRotation{constants::kQuatIdentity};
-    Vec4 localPosition{};
-    f32 pushScale{1.0f};
-    i16 anchor{-1};     // raw model bone index; -1 = world/model-driven
+    Vec4 origin{};
+    Vec4 rotation{0.0f, 0.0f, 0.0f, 1.0f};
+    f32 push{1.0f};        // fraction of the penetration corrected per step
+    f32 friction{0.0f};
+    i16 bone{-1};
 };
 
-/// One world-driven capsule handed in per frame: both world poses plus the raw radii. Step
-/// classifies it like a def capsule and collides it with radius scale 1 -- world capsules
-/// do not pick up the cloth's uniform scale.
-struct ClothWorldCapsule {
-    Vec4 prevRotation{constants::kQuatIdentity};
-    Vec4 prevPosition{};
-    Vec4 rotation{constants::kQuatIdentity};
-    Vec4 position{};
-    f32 radius0{0.0f};
-    f32 radius1{0.0f};
-    f32 fullLength{0.0f};
+/// A constraint range {start, end}; `start` is a multiple of 4 and the solver always runs
+/// whole quads, so the cooked pairs past `end` in the last quad must be inert.
+struct ClothBatch {
+    u16 start{};
+    u16 end{};
 };
 
-/// One world-driven half-space per frame (both world poses; the plane normal is
-/// rotate(rotation, +z)). Despite the name there is no sphere here -- see the file comment.
-/// Hosts historically never write `pushScale` when staging these records, so the member
-/// default is load-bearing rather than cosmetic: it is what actually collides.
-struct ClothWorldSphere {
-    Vec4 prevRotation{constants::kQuatIdentity};
-    Vec4 prevPosition{};
-    Vec4 rotation{constants::kQuatIdentity};
-    Vec4 position{};
-    f32 pushScale{1.0f};
+/// The cooked record. Per-particle arrays are sized `padded` (the count rounded up to 4).
+/// Particles [0, firstSimulated) are kinematic: skinned to their bones, never integrated.
+struct ClothAsset {
+    Vector<Vec4> rest;              // rest position, cloth space
+    Vector<f32> weight;             // inverse mass; 0 = immovable
+    Vector<f32> pullWeight;         // blends the rest pull's two frequencies
+    Vector<f32> skinBlend;          // per-particle output blend (the step's flag path)
+    Vector<Vec4> attachNormal;      // attachment half-space normal (anchor = rest)
+    Vector<std::array<Vec4, 4>> refFrame;  // output frame = refFrame * {T, B, N}
+    Vector<i16> level;              // collider batch level and attachment LUT index
+    Vector<f32> tetherLength;
+    Vector<i16> parent;             // guide particle of the side-aware capsule modes
+    Vector<i16> tetherRoot;         // -1 = none
+    Vector<i16> frameNeighbour;     // tangent reference of the output frame
+    Vector<Vec4> skinWeights;
+    Vector<std::array<i16, 4>> skinBones;  // local bones
+    Vector<i16> outputMap;          // host bone per particle, -1 = not read back
+    Vector<std::array<i16, 3>> triangles;  // normal / output-frame mesh
+    Vector<std::array<i16, 2>> pairs;      // distance constraints, laid out in quads
+    Vector<f32> restLength;
+    Vector<std::array<i16, 3>> bendTriangles;   // centroid bend (mode 1)
+    Vector<std::array<f32, 3>> bendWeights;
+    /// Constraint phases in solve order; the default parameters give them stiffness 0.1,
+    /// 0.25, 0.9 and 1.0. The last two bound the broadphase margin (max rest length).
+    std::array<Vector<ClothBatch>, 4> phases;
+    Vector<ClothCapsuleDef> capsules;
+    Vector<ClothPlaneDef> planes;
+    Vector<ClothSqt> bind;          // local bone bind poses
+    Vector<i16> boneMap;            // skeleton bone -> local bone, -1 = unused
+    f32 density{1.0f};                   // divides aerodynamic forces and impulses
+    i16 count{0};
+    i16 padded{0};
+    i16 firstSimulated{0};
+    i16 lutLevels{0};                    // the attachment LUT has lutLevels + 1 entries
+    i16 count268{0};                     // header +268: never read by the solver, but
+                                         // CopyState compares it
 };
 
-/// Tuning block, one per cloth.
+/// The tuning block. Defaults are the D4 host's; field comments give the engine offset
+/// (cloth +624 + ...), which is also the C API's byte layout.
 struct ClothParams {
-    Vec4 gravity{0.0f, 0.0f, -10.0f};
-    Vec4 windVelocity{};
-
-    /// Group pull toward the world transform below the teleport threshold.
-    f32 worldFollowStiffness{1.0f};
-    f32 distanceStiffness[3]{1.0f, 1.0f, 1.0f};
-    f32 bendStiffness{1.0f};
-    f32 radialImpulseScale{0.0f};
-
-    /// The wind pass: flow = aeroVelocityGain/3 * (2*vAux[b] + vAux[a]) - windVelocity -
-    /// aeroNoiseGain * windNoise. Pass runs only when either gain is positive.
-    f32 aeroNoiseGain{0.0f};
-    f32 aeroVelocityGain{0.0f};
-    f32 liftFactor{0.0f};        // scales the (n x v) x v lift term
-
-    f32 damping{0.0f};           // per second; velocity *= exp(-damping*dt)
-    f32 friction{0.0f};          // collider Coulomb mu
-    f32 tetherScale{1.0f};
-    f32 tetherExponent{1.0f};
-    f32 attachmentStiffness{0.0f};
-    f32 tetherStiffness{0.0f};
-    f32 massMultiplier{1.0f};    // divides every inverse mass
-
-    bool killBendRestAngle{false};  // zeroes every bend rest angle at solve time
-    bool attachmentsEnabled{false}; // gates the attachment pass
-    bool hasColliders{false};
-
-    f32 windImpulseScale{0.0f};  // scales the whole wind impulse
-    f32 restPoseStiffness{0.0f}; // pull toward the (skinned) rest pose
+    Vec4 gravity{0.0f, -10.0f, 0.0f};           // +0
+    Vec4 localWind{};                           // +16, rotated by windRotation
+    Vec4 windRotation{0.0f, 0.0f, 0.0f, 1.0f};  // +32
+    i16 windBone{-1};                           // +48, skeleton bone that also turns the wind
+    i32 iterations{2};                          // +52
+    f32 teleportFrame{0.0f};    // +56: 0 = full frame inertia, 1 = follow the frame rigidly
+    f32 teleportParent{0.0f};   // +60: the same for the parent-bone carry
+    f32 stiffness3{1.0f};       // +64: phase 3 (solved last)
+    f32 stiffness2{0.9f};       // +68: phase 2
+    f32 stiffness0{0.1f};       // +72: phase 0 (solved first)
+    i32 mode{0};                // +76: phase 1 is 0 distance, 1 centroid bend, else skipped
+    f32 stiffness1{0.25f};      // +80: phase 1
+    f32 impulseScale{1.0f};     // +84
+    f32 unused88{1.0f};         // +88
+    f32 impulseClamp{0.0f};     // +92: > 0 caps an impulse's velocity change
+    f32 windGain{0.0f};         // +96: weight of the global wind
+    f32 aeroVelocity{0.0f};     // +100: weight of the particle's own velocity
+    f32 lift{1.0f};             // +104
+    f32 drag{0.0f};             // +108: v *= exp(-drag * dt)
+    f32 lutScale{0.0f};         // +112: attachment offset LUT = scale * (i / levels)^exp
+    f32 lutExponent{0.0f};      // +116
+    f32 attachStiffness{0.0f};  // +120 (not frame-rate normalised)
+    f32 tetherStiffness{0.1f};  // +124
+    f32 pullFrequencyA{0.0f};   // +128: rest-pose spring, Hz
+    f32 pullFrequencyB{0.0f};   // +132: blended in by the particle's pullWeight
+    f32 pullDamping{0.7f};      // +136: damping ratio
+    f32 skinBlend{0.0f};        // +140: output blend toward the skinned pose
+    f32 frictionScale{1.0f};    // +144
+    f32 referenceDt{1.0f / 60.0f};  // +148
+    bool collide{true};         // +152
+    bool heightField{true};     // +153
+    i32 unused156{4};           // +156
+    bool frozenFrame{false};    // +160: the world and bones stop rolling; no teleports
+    i32 capsuleMode{3};         // +164: 1..3 overrides every capsule's mode, else per capsule
 };
 
-struct ClothDef {
-    Transform world{};
-    f32 worldScale{1.0f};        // clamped to >= 0.01 at Create
-    u32 pinnedCount{0};
-    u32 transformGroupCount{0};
-    u32 tetherLutCount{0};       // the LUT holds tetherLutCount + 1 entries
-    ClothParams params{};
-    std::vector<ClothParticleDef> particles;
-    std::vector<ClothEdgeDef> edges;
-    std::vector<ClothBendDef> bends;
-    std::vector<ClothTriangleDef> triangles;
-    std::vector<ClothCapsuleDef> capsules;
-    std::vector<ClothPlaneDef> planes;
-    // The anchor tables (empty = the cloth is unanchored and every skinned path falls back
-    // to the bare world transform). `bindPose` is indexed by RAW model bone slot;
-    // `anchorMap` maps slot -> anchor state index or -1.
-    std::vector<ClothAnchor> bindPose;
-    std::vector<i16> anchorMap;
-    u32 anchorStateCount{0};
+/// A world-driven capsule the host stages for one step (world space, both frame ends).
+struct ClothWorldCapsule {
+    Vec4 prevPosition{};
+    Vec4 prevRotation{0.0f, 0.0f, 0.0f, 1.0f};
+    Vec4 position{};
+    Vec4 rotation{0.0f, 0.0f, 0.0f, 1.0f};
+    f32 radius{0.0f};
+    f32 length{0.0f};
 };
 
-/// Per-frame input, authored by the host before every step. The anchor arrays are indexed
-/// by RAW model bone slot and must stay alive for the duration of the Step call -- the
-/// skinned attachment and rest-pull passes read them mid-solve.
-struct ClothFrame {
+/// A world-driven half-space (normal = local +Z), staged per step.
+struct ClothWorldPlane {
+    Vec4 prevPosition{};
+    Vec4 prevRotation{0.0f, 0.0f, 0.0f, 1.0f};
+    Vec4 position{};
+    Vec4 rotation{0.0f, 0.0f, 0.0f, 1.0f};
+};
+
+/// A ground patch in the particles' space: heights[y * countX + x], Z up, over the XY grid.
+struct ClothHeightField {
+    Vec4 origin{};
+    f32 cellsPerUnit{1.0f};
+    i32 countX{0};
+    i32 countY{0};
+    const f32* heights{nullptr};
+    f32 friction{0.0f};
+};
+
+/// One frame's input. The arrays must stay alive for the duration of Step.
+struct ClothStepInput {
     f32 dt{1.0f / 60.0f};
-    Transform world{};
-    Vec4 windNoise{};            // sampled by the host, written before each step
-    const ClothAnchor* bind{nullptr};   // bind bone SQTs
-    const ClothAnchor* anim{nullptr};   // this frame's animated bone SQTs
-    const ClothWorldCapsule* worldCapsules{nullptr};   // world-driven capsules, staged raw
-    i32 worldCapsuleCount{0};
-    const ClothWorldSphere* worldSpheres{nullptr};     // world-driven half-spaces
-    i32 worldSphereCount{0};
+    f32 blend{1.0f};             // below 0.001 the simulation holds still this frame
+    ClothSqt world{};
+    const ClothSqt* bones{nullptr};  // indexed by skeleton bone; required once skinned
+    i32 boneCount{-1};               // how many `bones` holds, -1 = trust the wind bone
+    const ClothWorldCapsule* capsules{nullptr};
+    i32 capsuleCount{0};
+    const ClothWorldPlane* planes{nullptr};
+    i32 planeCount{0};
+    bool perParticleBlend{false};    // output blend by each particle's skinBlend
+    f32 pullFrequencyB{-1.0f};       // negative = the parameter's
+    f32 skinBlend{-1.0f};            // negative = the parameter's
+    bool kinematic{false};           // skin every particle and skip the simulation
+    const ClothHeightField* heightField{nullptr};
 };
 
-/// SweptSphereQuery's hit record.
-struct ClothSweepHit {
-    Vec4 point{};        // the segment point at the hit
-    Vec4 normal{};       // unit triangle normal, straight from cross(e01, e02) --
-                         // NOT flipped toward the segment
-    f32 t{};             // the segment fraction of the hit
-    i32 triangle{-1};    // index of the winning triangle
-    i32 triangleCount{0};  // total triangles scanned
+/// The settle loop's input: sub-steps at a fixed dt from the rest pose while the bones ramp
+/// from their bind pose to `bones` over the first half.
+struct ClothRelaxInput {
+    f32 dt{1.0f / 60.0f};
+    f32 drag{0.0f};
+    i32 steps{0};
+    ClothSqt world{};
+    const ClothSqt* bones{nullptr};
+    bool perParticleBlend{false};
 };
+
+/// A 4x4 in rows: three basis rows and the origin.
+using ClothFrame = std::array<Vec4, 4>;
+
+/// Every per-particle array holds the padded count, and every index -- particles in the
+/// triangles, pairs, bends, parents, tether roots and frame neighbours; pairs in the phase
+/// batches, whole quads included; bind poses in the bone map and (once skinned) the skin bones;
+/// skeleton bones in the colliders; LUT entries in the levels when lutLevels > 0 -- stays
+/// inside its array. The solver trusts all of them, so this is where they are checked. With
+/// lutLevels <= 0 the levels are only the collider batching key, and the attachments clamp
+/// them to the LUT's one entry.
+bool ValidClothAsset(const ClothAsset& asset);
 
 class Cloth {
 public:
-    void Create(const ClothDef& def);
-    void Step(const ClothFrame& frame);
+    /// False, leaving the cloth empty, for an asset `ValidClothAsset` refuses or a skinned one
+    /// (a non-empty bone map) given no bones.
+    bool Create(const ClothAsset& asset, const ClothSqt& world, const ClothSqt* bones,
+                const ClothParams& params);
+    /// Replaces the tuning block and rebuilds the attachment offset LUT.
+    void SetParams(const ClothParams& params);
+    /// Refused, leaving the cloth as it was, for a negative capsule or plane count.
+    void Step(const ClothStepInput& input);
+    /// Settles the cloth from rest; returns the sub-step it came to rest on (0.5 s with every
+    /// |v|^2 <= 0.0025), or `steps` when it never did.
+    i32 Relax(const ClothRelaxInput& input);
+    /// A velocity kick of `strength` (scaled by impulseScale / density, capped by
+    /// impulseClamp) on the simulated particles within `radius` of the world `centre`: radial
+    /// by default, else along `direction`, which is added in cloth space unturned and
+    /// unnormalised (D4 0x141A42500, record +72 != 2). A NaN kick (strength 0 over density 0,
+    /// or a NaN density) is skipped.
+    void ApplyImpulse(const Vec4& centre, f32 radius, f32 strength,
+                      const Vec4* direction = nullptr);
+    /// Every cooked capsule's friction (D4 SetCapsuleParamW 0x141A4C5B0, which the host calls
+    /// after Create and on a def change); the step's world capsules keep their 0.1.
+    void SetCapsuleFriction(f32 friction);
+    /// Every cooked plane's friction and push, in the engine's argument order (D4
+    /// SetPlaneParams 0x141A4C610).
+    void SetPlaneParams(f32 friction, f32 push);
+    /// Takes `source`'s simulation state (D4 CopyState 0x141A4C660): particles, bones,
+    /// colliders, the world frames, the parameters and LUT. Not the dt filter, a pending
+    /// teleport, the skin targets, the output frames or the staged world colliders. Refuses,
+    /// returning false, unless the two assets' counts agree.
+    bool CopyState(const Cloth& source);
 
-    /// Despite the name, a SEGMENT cast -- no radius ever enters: each triangle runs an
-    /// analytic ray test (signed-volume sign gate, FLT_EPSILON parallel guard, t through
-    /// the form-E reciprocal). Hits accept on 0 <= t <= the clamp, which starts at `maxT`
-    /// and tightens to each accepted t -- so the result is the nearest hit. Every triangle
-    /// is scanned (no broadphase, no degenerate skip), against CURRENT particle positions;
-    /// `out` is written on hits only. An external query API, like ApplyRadialImpulse --
-    /// nothing inside the solver calls it.
-    bool SweptSphereQuery(const Vec4& start, const Vec4& end, f32 maxT,
-                          ClothSweepHit& out) const;
+    /// The host's wind, written before every step: `local` is rotated by the parameters'
+    /// wind rotation, `global` (world) is weighted by windGain.
+    void SetWind(const Vec4& local, const Vec4& global);
+    /// The next step treats the frame as a teleport.
+    void ForceTeleport() { forceTeleport_ = true; }
+    /// Verification only: replace the engine's reciprocal estimates (rsqrtps/rcpps) with
+    /// correctly rounded 1/sqrt and 1/x, the arithmetic of the emulator the oracle runs D4
+    /// under. With it Snowball reproduces the oracle bit for bit; hardware (and the game)
+    /// differ from the oracle by the estimates' vendor tables.
+    void SetExactEstimates(bool exact) { exactEstimates_ = exact; }
 
-    /// A one-way switch that zeroes the masses and velocities of every flagged particle and
-    /// turns the self-collision mode on (frozen proxies + masked constraints; there is no
-    /// extra narrowphase pass anywhere in it).
-    void EnableSelfCollision();
-
-    /// Outward velocity kick on dynamic particles within `radius` of `center` -- no falloff,
-    /// magnitude = scaledInverseMass * radialImpulseScale * strength capped at 0.25 per
-    /// particle. Returns the largest PRE-clamp magnitude seen on a self-collision-flagged
-    /// particle (0 when the scale parameter is zero).
-    f32 ApplyRadialImpulse(const Vec4& center, f32 radius, f32 strength);
-
-    /// Rescale the cloth to a new uniform world scale, rebuilding the scaled record lanes
-    /// from the immutable `source` (which must be the def Create consumed). No-op when the
-    /// scale moved less than FLT_EPSILON; the next PreSolve is forced hard. Collider records
-    /// are NOT touched -- the scale reaches them at advection/narrowphase time. Create and
-    /// SetScale deliberately disagree on the bend lanes: SetScale multiplies the bend REST
-    /// ANGLE by the scale and restores the clamps raw, where Create leaves the angle alone
-    /// and squares the clamps. Both sides are contract -- harmonising them changes how a
-    /// rescaled cloth bends.
-    void SetScale(const ClothDef& source, f32 newScale);
-
-    i32 ParticleCount() const { return static_cast<i32>(particles_.size()); }
-    const Vec4& Position(i32 i) const { return particles_[i].position; }
-    const Vec4& Velocity(i32 i) const { return particles_[i].velocity; }
-    const Vec4& AuxVelocity(i32 i) const { return particles_[i].auxVelocity; }
-    /// Output-frame readback: rows 0..2 = the composed X/Y/Z axes, row 3 = the origin.
-    /// Rebuilt at the end of every Step and once at Create.
-    const Vec4& OutputRow(i32 i, i32 row) const { return particles_[i].outputRows[row]; }
-
-    // Derived-state readback: the quantities Create computes from the def.
-    f32 WorldScale() const { return worldScale_; }
-    f32 MaxScaledRestEdge() const { return maxScaledRestEdge_; }
-    f32 ScaledInverseMass(i32 i) const { return particles_[i].scaledInverseMass; }
-    f32 EdgeWeightA(i32 k) const { return edges_[k].weightA; }
-    f32 EdgeWeightB(i32 k) const { return edges_[k].weightB; }
-    f32 TetherLut(i32 i) const { return tetherLut_[i]; }
-    f32 BendWeightA(i32 k) const { return bends_[k].weightA; }
-    f32 BendWeightB(i32 k) const { return bends_[k].weightB; }
+    i32 ParticleCount() const { return asset_.count; }
+    const Vec4& Position(i32 i) const { return pos_[i]; }
+    const Vec4& Velocity(i32 i) const { return vel_[i]; }
+    /// What a host reads back: rotation rows relative to the cooked reference frame, row 3
+    /// the (possibly skin-blended) position.
+    const ClothFrame& OutputFrame(i32 i) const { return outFrames_[i]; }
+    f32 SmoothedDt() const { return dt_; }
+    f32 MaxRestLength() const { return maxRest_; }
+    const ClothParams& Params() const { return params_; }
+    /// Skeleton bones the bone map covers; Step also reads the wind bone.
+    i32 SkeletonBoneCount() const { return static_cast<i32>(asset_.boneMap.size()); }
 
 private:
-    struct Particle {
-        Vec4 position{};
-        Vec4 prevPosition{};       // at step start; teleports rewrite it
-        Vec4 integrationStart{};   // just before velocities integrate
-        Vec4 velocity{};
-        Vec4 auxVelocity{};        // (position - prevPosition) / dt
-        Vec4 restPosition{};       // local, unscaled
-        Vec4 restNormal{};         // the unskinned attachment direction
-        Vec4 skinnedRestNormal{};  // the skinned attachment direction source
-        Vec4 normalAccum{};        // area-weighted normal accumulator for the output sweep
-        Vec4 outputRows[4]{};      // composed X/Y/Z rows + origin
-        Vec4 refRows[4]{};         // the authoring-built reference matrix
-        Vec4 attachTarget{};       // cached attachment target (world)
-        Vec4 attachDir{};          // cached attachment direction
-        Vec4 anchorWeights{};      // skin weights over the four slots
-        u16 anchorSlots[4]{};      // raw model bone slots
-        f32 penetrationDepth{};    // per-step collider accumulator
-        f32 authoredInverseMass{};
-        f32 scaledInverseMass{};   // authored / (massMultiplier * scale^2)
-        f32 tetherRestLength{};
-        i16 tetherRoot{};
-        i16 lutIndex{};
-        i16 group{};
-        i16 frameReference{};
-        i32 proxy{};               // capsule-query sample particle (itself unless authored)
-        bool selfFlag{};           // authored self-collision flag
-    };
-    struct Edge {
-        u16 a{}, b{};
-        f32 restLength{};          // scaled
-        f32 blend1{}, blend2{}, selfMask{};
-        f32 weightA{}, weightB{};  // invMass_i / (invMass_a + invMass_b), 0 when both pinned
-    };
-    struct Bend {
-        u16 e0{}, e1{}, e2{}, e3{};  // baked-record order; the solve's (p1, p2, p0, p3)
-        f32 invMass[4]{};            // the four endpoints' scaled inverse masses
-        f32 restAngle{}, selfMask{};
-        f32 clampA{}, clampB{};      // scaled by worldScale^2 at Create
-        f32 weightA{}, weightB{};    // the e0/e1 pair weights, both-pinned guard
-    };
-    struct Triangle {
-        u16 a{}, b{}, c{};
-        f32 area{};                // scaled by worldScale^2
-        Vec4 normal{};             // cached face normal, refreshed every step
-        bool selfCollision{};
-    };
     struct Capsule {
-        Vec4 localRotation{}, localPosition{};
-        Vec4 prevRotation{}, prevPosition{};
-        Vec4 rotation{}, position{};
-        Vec4 radii{}, inverseRadii{};
-        Vec4 taper{};
-        f32 radius0{}, radius1{}, fullLength{};
-        u16 featureType{};
-        i16 anchor{-1};            // raw model bone; -1 = world/model-driven
+        Vec4 localPosition, localRotation;
+        Vec4 prevPosition, prevRotation, prevScale;
+        Vec4 position, rotation, scale;
+        ClothFrame prevMatrix, matrix, inverse;
+        Vec4 boundsMin, boundsMax;
+        Vec4 shapeScale, inverseShapeScale;
+        Vec4 shape;        // (radius0, radius1, halfLength, friction)
+        Vec4 taper;        // (sin, tan, 0, 0)
+        i16 bone;
+        i32 type;
+        i32 mode;
+        bool flag;
     };
     struct Plane {
-        Vec4 localRotation{}, localPosition{};
-        Vec4 prevRotation{}, prevPosition{};
-        Vec4 rotation{}, position{};
-        Vec4 axis{};               // rotate(rotation, +z), cached
-        f32 pushScale{};
-        i16 anchor{-1};            // raw model bone; -1 = world/model-driven
-    };
-    struct GroupScratch {
-        f32 maxDisplacementSq{};
-        bool active{};
+        Vec4 prevPosition, prevRotation, prevScale;
+        Vec4 position, rotation, scale;
+        Vec4 origin, localRotation;
+        f32 push, friction;
+        i16 bone;
     };
 
-    bool PreSolve();               // teleport handling; true when any group went hard
-    void AdvanceAnchors(const ClothFrame& frame);      // Step stage 3
-    void AdvanceColliders(const ClothAnchor* anim);    // Step stage 4 (local records)
-    void StageWorldColliders(const ClothFrame& frame);
-    void WindImpulse(f32 dt);
-    void Integrate(f32 dt);
-    void SolveDistance();
-    void SolveBend();
-    void SolveTethers();
-    void SolveAttachments();
-    void CollideCapsules();
-    void CollideParticleCapsule(i32 i, const Capsule& c, f32 radiusScale);
-    void CollidePlanes();
-    void RestPosePull();
-    void RecomputeVelocities(f32 dt);
-    void BuildOutputFrames();      // triangle-normal sweep + per-particle frames
-    // The pinned 4-way skin and the (bind^-1 -> anim) rest skins share this kernel.
-    Vec4 SkinPoint(const Particle& p, const Vec4& local, const ClothAnchor* bind,
-                   const ClothAnchor* anim, bool translate) const;
+    static void InitCapsule(Capsule& c, const ClothCapsuleDef& def, const i16* boneMap);
+    void PlaceCapsules(const ClothSqt* bones, bool rollPrevious);
+    void PlacePlanes(const ClothSqt* bones, bool rollPrevious);
+    void RollBones(const ClothSqt* bones);
+    void StageWorldColliders(const ClothStepInput& input);
+    bool PreSolve(f32 blend);
+    void Wind(const Vec4& windLocal);
+    void Skin();
+    void RestPull(f32 frequencyA, f32 frequencyB, f32 damping);
+    void DistancePhase(const Vector<ClothBatch>& batches, f32 stiffness);
+    void Bend(f32 stiffness);
+    void Tethers(f32 stiffness);
+    void Attachments();
+    void CollideHeightField(const ClothHeightField* field, bool hard);
+    void Collide(bool hard);
+    void CollideCapsule(Capsule& c, i32 mode, f32 margin, const Vec4& friction);
+    void CollidePlane(const Plane& p, const Vec4& friction, bool writeAlways);
+    void BuildOutputFrames(const Vec4& blend, bool perParticle);
+    void FrameBasis(const Vector<Vec4>& positions, Vector<Vec4>& normals,
+                    Vector<ClothFrame>& frames, const Vector<Vec4>* framePositions);
+    void Kinematic(const ClothStepInput& input);
+    Vec4 SkinPoint(i32 i, const Vec4& p, const Vector<ClothFrame>& mats) const;
+    std::array<f32, 5> Stiffnesses() const;
+    f32 Rsqrt(f32 x) const;
+    f32 Rcp(f32 x) const;
+    void Iterate(const std::array<f32, 5>& k);
 
-    std::vector<Particle> particles_;
-    std::vector<Edge> edges_;
-    std::vector<Bend> bends_;
-    std::vector<Triangle> triangles_;
-    std::vector<Capsule> capsules_;
-    std::vector<Plane> planes_;
-    std::vector<Capsule> worldCapsules_;   // world-collider staging, rebuilt every step
-    std::vector<Plane> worldPlanes_;       // world half-space staging
-    std::vector<GroupScratch> groups_;
-    std::vector<f32> tetherLut_;
-    std::vector<i16> anchorMap_;           // raw model bone slot -> anchor state index
-    std::vector<ClothAnchor> anchors_;     // this frame's anchor SQTs
-    std::vector<ClothAnchor> anchorDeltas_;  // per-step affine deltas between anchor frames
-    ClothParams params_{};
-    Transform worldPrev_{};
-    Transform worldCur_{};
-    Vec4 windNoise_{};
-    // Frame anchor arrays, raw-slot indexed; valid for the duration of Step (the skinned
-    // attachment/rest-pull passes read them mid-solve).
-    const ClothAnchor* frameBind_{nullptr};
-    const ClothAnchor* frameAnim_{nullptr};
-    f32 worldScale_{1.0f};
-    f32 maxScaledRestEdge_{0.0f};
-    f32 invTetherLutCount_{0.0f};
-    i32 pinnedCount_{0};
+    ClothAsset asset_;
+    ClothParams params_;
+    Vector<Vec4> pos_, prev_, start_, vel_, vel2_;
+    Vector<Vec4> normals_, skin_, outNormals_, attachAnchor_, attachNormal_;
+    Vector<ClothFrame> simFrames_, outFrames_;
+    Vector<ClothSqt> bonePrev_, boneCur_;
+    Vector<ClothFrame> motion_, skinMats_;
+    Vector<Capsule> capsules_, worldCapsules_;
+    Vector<Plane> planes_, worldPlanes_;
+    Vector<f32> lut_;
+    ClothSqt worldPrev_{}, worldCur_{}, worldSnap_{};
+    Vec4 globalWind_{};
+    f32 dt_{1.0f / 60.0f};
+    f32 invDt_{60.0f};
+    i32 frameCount_{0};
+    f32 maxRest_{0.0f};
+    f32 collideScale_{1.0f};
     bool forceTeleport_{false};
-    bool hasSelfCollision_{false};      // any particle flagged (data-level, set at Create)
-    bool selfCollisionEnabled_{false};  // the one-way runtime switch
+    bool skipPlanes_{false};
+    bool exactEstimates_{false};
 };
 
 }  // namespace snowball

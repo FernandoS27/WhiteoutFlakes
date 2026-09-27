@@ -28,9 +28,11 @@ inline constexpr f32 kGroundZ = 0.0f;
 /// so 100 of either is a world.
 inline constexpr f32 kGroundSlabHalfExtent = 100.0f;
 
-/// Slab thickness below the plane. A box rather than a halfspace because it is
-/// the shape the narrowphase already proves.
-inline constexpr f32 kGroundSlabThickness = 1.0f;
+/// Half-thickness of the slab, whose top face is the plane. A box rather than a
+/// halfspace because it is the shape the narrowphase already proves, and deep
+/// because terrain pushes a body up: a box pushes out through its nearest face,
+/// so a body that starts below a thin slab's middle is pushed out of the bottom.
+inline constexpr f32 kGroundSlabThickness = 50.0f;
 
 /// Terrain-IK ground query against the plane. `up` / `down` bound how far a
 /// foot will reach for a surface, exactly as an IKJT chunk's raycast range

@@ -14,23 +14,21 @@ constexpr f32 kTolerance = 0.00125f;
 constexpr f32 kRootTolerance = 1.25e-4f;
 constexpr i32 kMaxOuterIterations = 20;
 constexpr i32 kMaxRootIterations = 50;
-constexpr i32 kMaxAxisIterations = 32;
+constexpr i32 kMaxAxisIterations = 96;
 
-Vec4 Rotate(const Vec4& q, const Vec4& v) { return RotationMatrix(q).Transform(v); }
-
-Vec4 InvRotate(const Vec4& q, const Vec4& v) {
-    return Transpose3(RotationMatrix(q)).Transform(v);
-}
-
+// The homing functions rotate by the quaternion itself, never a matrix (WoW 0x1434A0470,
+// 0x1434A0D30, 0x1434A1920).
 Vec4 ToWorld(const Transform& xf, const Vec4& p) {
-    return RotationMatrix(xf.rotation).Transform(p) + xf.position;
+    return QuatRotate(xf.rotation, p) + xf.position;
 }
 
-/// nlerp with the dot-sign flip: the shorter arc, through the approximate rsqrt.
+/// nlerp with the dot-sign flip: the shorter arc, normalised by an exact `1 / sqrt` -- the
+/// engine divides here (dmTimeOfImpact, dmHomingFunction), it does not estimate.
 Vec4 NlerpRotation(const Vec4& q0, const Vec4& q1, f32 t) {
     const f32 dot = (q0.x * q1.x + q0.y * q1.y) + (q0.z * q1.z + q0.w * q1.w);
     const Vec4 target = dot > 0.0f ? q1 : -q1;
-    return QuatNormalize(q0 + (target - q0) * t);
+    const Vec4 q = (target - q0) * t + q0;
+    return q * (1.0f / std::sqrt((q.x * q.x + q.y * q.y) + (q.z * q.z + q.w * q.w)));
 }
 
 /// The separation function -- b2SeparationFunction taken to 3D, plus the extra edge-edge
@@ -59,12 +57,12 @@ public:
                 // face path below does renormalise -- a deliberate asymmetry; normalising
                 // here would move every separation built on this path).
                 type_ = Type::FaceA;
-                localPoint_ = InvRotate(xfA.rotation, distance.pointA - xfA.position);
-                axis_ = InvRotate(xfA.rotation, distance.normal);
+                localPoint_ = QuatInvRotate(xfA.rotation, distance.pointA - xfA.position);
+                axis_ = QuatInvRotate(xfA.rotation, distance.normal);
             } else {
                 type_ = Type::FaceB;
-                localPoint_ = InvRotate(xfB.rotation, distance.pointB - xfB.position);
-                axis_ = -InvRotate(xfB.rotation, distance.normal);
+                localPoint_ = QuatInvRotate(xfB.rotation, distance.pointB - xfB.position);
+                axis_ = -QuatInvRotate(xfB.rotation, distance.normal);
             }
             return;
         }
@@ -96,7 +94,7 @@ public:
             const Vec4 edgeB =
                 input_->proxyB.Vertex(otherB) - input_->proxyB.Vertex(cache.indexB[0]);
             const Vec4 cross =
-                Cross3(Rotate(xfB.rotation, edgeB), Rotate(xfA.rotation, edgeA));
+                Cross3(QuatRotate(xfA.rotation, edgeA), QuatRotate(xfB.rotation, edgeB));
             if (LengthSquared3(cross) > constants::kZeroSafe.x) {
                 type_ = Type::EdgeEdge;
                 localEdgeA_ = edgeA;
@@ -111,18 +109,18 @@ public:
 
         if (distinctA >= distinctB) {
             type_ = Type::FaceA;
-            localPoint_ = InvRotate(xfA.rotation, distance.pointA - xfA.position);
-            axis_ = Normalize(InvRotate(xfA.rotation, distance.normal));
+            localPoint_ = QuatInvRotate(xfA.rotation, distance.pointA - xfA.position);
+            axis_ = Normalize(QuatInvRotate(xfA.rotation, distance.normal));
         } else {
             type_ = Type::FaceB;
-            localPoint_ = InvRotate(xfB.rotation, distance.pointB - xfB.position);
-            axis_ = Normalize(-InvRotate(xfB.rotation, distance.normal));
+            localPoint_ = QuatInvRotate(xfB.rotation, distance.pointB - xfB.position);
+            axis_ = Normalize(-QuatInvRotate(xfB.rotation, distance.normal));
         }
     }
 
     /// The deepest pair along the axis at time `t`, and the separation there. Returns false
-    /// only for a degenerate edge-edge cross, which the caller treats as "retry without
-    /// edge-edge".
+    /// only for an edge-edge axis that degenerated or flipped, which the caller treats as
+    /// "retry without edge-edge".
     bool FindMinSeparation(f32 t, f32& separation, i32& indexA, i32& indexB) const {
         const Transform xfA = SweepTransform(*sweepA_, input_->localCentreA, t);
         const Transform xfB = SweepTransform(*sweepB_, input_->localCentreB, t);
@@ -133,21 +131,21 @@ public:
         switch (type_) {
             case Type::Points:
             case Type::EdgeEdge:
-                indexA = input_->proxyA.Support(InvRotate(xfA.rotation, axis));
-                indexB = input_->proxyB.Support(InvRotate(xfB.rotation, -axis));
+                indexA = input_->proxyA.SupportFromFirst(QuatInvRotate(xfA.rotation, axis));
+                indexB = input_->proxyB.SupportFromFirst(QuatInvRotate(xfB.rotation, -axis));
                 separation = Dot3(ToWorld(xfB, input_->proxyB.Vertex(indexB)) -
                                       ToWorld(xfA, input_->proxyA.Vertex(indexA)),
                                   axis);
                 return true;
             case Type::FaceA:
                 indexA = -1;
-                indexB = input_->proxyB.Support(InvRotate(xfB.rotation, -axis));
+                indexB = input_->proxyB.SupportFromFirst(QuatInvRotate(xfB.rotation, -axis));
                 separation = Dot3(ToWorld(xfB, input_->proxyB.Vertex(indexB)) -
                                       ToWorld(xfA, localPoint_),
                                   axis);
                 return true;
             case Type::FaceB:
-                indexA = input_->proxyA.Support(InvRotate(xfA.rotation, -axis));
+                indexA = input_->proxyA.SupportFromFirst(QuatInvRotate(xfA.rotation, -axis));
                 indexB = -1;
                 separation = Dot3(ToWorld(xfA, input_->proxyA.Vertex(indexA)) -
                                       ToWorld(xfB, localPoint_),
@@ -189,7 +187,7 @@ public:
 private:
     static Vec4 Normalize(const Vec4& v) {
         const f32 lengthSquared = LengthSquared3(v);
-        return lengthSquared > 0.0f ? v * Rsqrt(lengthSquared) : v;
+        return lengthSquared > 0.0f ? v * (1.0f / std::sqrt(lengthSquared)) : v;
     }
 
     /// The axis in world space at the given poses. Only edge-edge can fail, and only edge-edge
@@ -201,19 +199,25 @@ private:
                 axis = axis_;
                 return true;
             case Type::FaceA:
-                axis = Rotate(xfA.rotation, axis_);
+                axis = QuatRotate(xfA.rotation, axis_);
                 return true;
             case Type::FaceB:
-                axis = Rotate(xfB.rotation, axis_);
+                axis = QuatRotate(xfB.rotation, axis_);
                 return true;
             case Type::EdgeEdge: {
-                const Vec4 cross = Cross3(Rotate(xfB.rotation, localEdgeB_),
-                                          Rotate(xfA.rotation, localEdgeA_));
+                const Vec4 cross = Cross3(QuatRotate(xfA.rotation, localEdgeA_),
+                                          QuatRotate(xfB.rotation, localEdgeB_));
+                // Once the edges turn through parallel the cross flips against the normal the
+                // axis was built along, and the axis is abandoned -- tested before the length
+                // (dmHomingFunction__Evaluate, WoW 0x1434A1C5B).
+                if (Dot3(localPoint_, cross) <= 0.0f) {
+                    return false;
+                }
                 const f32 lengthSquared = LengthSquared3(cross);
                 if (lengthSquared <= constants::kZeroSafe.x) {
                     return false;
                 }
-                axis = cross * Rsqrt(lengthSquared);
+                axis = cross * (1.0f / std::sqrt(lengthSquared));
                 return true;
             }
         }
@@ -236,7 +240,7 @@ Transform SweepTransform(const Sweep& sweep, const Vec4& localCentre, f32 t) {
     Transform xf;
     xf.rotation = NlerpRotation(sweep.q0, sweep.q, t);
     const Vec4 centre = sweep.c0 + (sweep.c - sweep.c0) * t;
-    xf.position = centre - RotationMatrix(xf.rotation).Transform(localCentre);
+    xf.position = centre - QuatRotate(xf.rotation, localCentre);
     return xf;
 }
 
@@ -245,8 +249,8 @@ void AdvanceSweep(Sweep& sweep, f32 alpha) {
     if (!(sweep.alpha0 < alpha) || remaining <= constants::kEpsilon.x) {
         return;
     }
-    // `Rcp` (rcpps plus a Newton step), not a true divide -- deliberate, and ulp-pinned.
-    const f32 beta = (alpha - sweep.alpha0) * Rcp(remaining);
+    // A true divide (dmWorld::ProcessTOIJob, WoW 0x14348E6D0).
+    const f32 beta = (alpha - sweep.alpha0) / remaining;
     sweep.c0 = sweep.c0 + (sweep.c - sweep.c0) * beta;
     sweep.q0 = NlerpRotation(sweep.q0, sweep.q, beta);
     sweep.alpha0 = alpha;
@@ -339,19 +343,17 @@ ToiOutput TimeOfImpactRun(const ToiInput& input, GjkCache& cache) {
             }
 
             // This pair crosses the target somewhere in [t1, t2]: root-find it, alternating
-            // bisection (even iterations) with false position. The false-position divide is
-            // an `Rcp`, not a true divide -- deliberate; see the header note.
+            // bisection (even iterations) with false position, a true divide (WoW 0x1434C4CE0).
             f32 a1 = t1, a2 = t2;
-            for (i32 root = 0;;) {
-                const f32 t = (root & 1) != 0
-                                  ? a1 + (a2 - a1) * (target - s1) * Rcp(s2 - s1)
-                                  : (a1 + a2) * 0.5f;
+            i32 root = 0;
+            for (;;) {
+                const f32 t = (root & 1) != 0 ? ((a2 - a1) * (target - s1)) / (s2 - s1) + a1
+                                              : (a1 + a2) * 0.5f;
                 f32 s = 0.0f;
                 if (!fcn.Evaluate(indexA, indexB, t, s)) {
                     degenerate = true;
                     break;
                 }
-                out.rootIterations = std::max(out.rootIterations, root + 1);
                 if (std::abs(s - target) < kRootTolerance) {
                     // Converged: pull the outer candidate time down to the crossing.
                     t2 = t;
@@ -368,6 +370,8 @@ ToiOutput TimeOfImpactRun(const ToiInput& input, GjkCache& cache) {
                     break;
                 }
             }
+            // The iterations that did not converge, 0 when the first one does (WoW 0x1434C4CE0).
+            out.rootIterations = std::max(out.rootIterations, root);
             if (degenerate || ++pushBack == kMaxAxisIterations) {
                 break;
             }

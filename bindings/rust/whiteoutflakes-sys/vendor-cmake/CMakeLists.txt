@@ -122,8 +122,8 @@ set(_excluded_dirs
     # build only configures when one of the three formats above is on —
     # physics reaches the renderer through their profiles and nowhere else.
     # Globbed in without that include root, every file fails on its own
-    # first line.
-    "/src/renderer/physics/snowball/"
+    # first line, and so does the profiles' shared helper beside it.
+    "/src/renderer/physics/"
 )
 if(NOT WFS_ENABLE_WEBGPU)
     list(APPEND _excluded_dirs "/src/gfx/webgpu/")

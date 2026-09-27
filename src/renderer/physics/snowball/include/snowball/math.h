@@ -1,16 +1,17 @@
 //===----------------------------------------------------------------------===//
 // snowball/math.h -- approximate reciprocals, and the 3x3 solve built on them.
 //
-// This engine does not divide on the simulation path. `Rcp` and `Rsqrt` compute a hardware
-// estimate refined by one Newton-Raphson step -- roughly 22 bits of precision, deliberately NOT
-// a correctly-rounded divide -- and everything on the solver path routes through them: the
-// contact solver, every joint's velocity-constraint setup, quaternion normalisation, distance
-// queries. Because the approximation feeds every impulse, rewriting any of those sites as
-// `1.0f / x` changes results from the first step, compounds through the solver, and breaks
-// bit-for-bit reproducibility, while looking completely reasonable in review.
+// `Rcp` and `Rsqrt` compute a hardware estimate refined by one Newton-Raphson step -- roughly 22
+// bits, NOT a correctly-rounded divide. 2014's Domino routed its whole solver path through
+// them; modern Domino (WoW 12.1) divides and takes true square roots almost everywhere, and
+// Snowball follows it site by site. A site still calling these is either the engine's own
+// estimate (the cloth, unrefined) or 2014 arithmetic no gate has told apart from the engine
+// (parts of the joints). Where the rigid path refines RSQRTPS (the contact and weld/shoulder
+// clamps), the Newton step starts from a correctly rounded `1/sqrt` -- what the reference
+// oracle executes -- so the result does not depend on the CPU vendor's estimate.
 //
-// The `-ffp-contract=off` / `/fp:precise` in CMakeLists is part of the same contract: a
-// compiler allowed to rewrite rcp-plus-Newton back into a true divide would silently undo it.
+// Rewriting a site from one form to the other changes results from the first step. The
+// `-ffp-contract=off` / `/fp:precise` in CMakeLists stops the compiler doing it silently.
 //===----------------------------------------------------------------------===//
 #pragma once
 
@@ -112,6 +113,24 @@ constexpr Mtx Concat3(const Mtx& a, const Mtx& b) {
     }
     out.c[3] = constants::kUnitW;
     return out;
+}
+
+/// @brief `S M S^T`, as the solvers and the capsule mass build it: M times each row of S, S
+/// times that, and only the lower triangle computed, then mirrored.
+inline Mtx Sandwich(const Mtx& s, const Mtx& inner) {
+    // M times each row of S, then S times that: the columns of S M S^T.
+    const auto times = [&](f32 x, f32 y, f32 z) {
+        return (inner.c[2] * z + inner.c[1] * y) + inner.c[0] * x;
+    };
+    const auto outer = [&](const Vec4& v) { return (s.c[2] * v.z + s.c[1] * v.y) + s.c[0] * v.x; };
+    const Vec4 col0 = outer(times(s.c[0].x, s.c[1].x, s.c[2].x));
+    const Vec4 col1 = outer(times(s.c[0].y, s.c[1].y, s.c[2].y));
+    const Vec4 col2 = outer(times(s.c[0].z, s.c[1].z, s.c[2].z));
+    Mtx m;
+    m.c[0] = {col0.x, col0.y, col0.z, 0.0f};
+    m.c[1] = {col0.y, col1.y, col1.z, 0.0f};
+    m.c[2] = {col0.z, col1.z, col2.z, 0.0f};
+    return m;
 }
 
 /// @brief Solve `A x = b` by Cramer's rule, with a masked approximate reciprocal.

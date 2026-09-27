@@ -1,20 +1,11 @@
 //===----------------------------------------------------------------------===//
-// snowball/partial_polytope.h -- a triangle promoted to something the SAT can run against.
+// snowball/partial_polytope.h -- a triangle and the planes its neighbours give it.
 //
-// The triangle/polytope entry does not collide a triangle. It collides a four-plane convex body
-// built from the triangle *and its neighbours*, and that is the whole internal-edge fix: three
-// of the four planes come from the adjacent triangles, so a face can never push a body along an
-// edge that is really interior to a flat surface.
-//
-// Two of the four planes' jobs are easy to conflate and are not the same:
-//
-//   * As **separating axes** the edge planes use their adjacency-modified normals, and an edge
-//     plane that wins the sweep means the contact belongs to the neighbour -- so this triangle
-//     produces *nothing* and the neighbour produces it. That is what stops a body picking up two
-//     contacts as it crosses a seam.
-//   * As **clip planes** the face contact uses the plain geometric side planes,
-//     `cross(edge, faceNormal)`, not the adjacency-modified ones. Reproducing the modified
-//     planes here instead quietly narrows every contact patch near a fold.
+// 2014's triangle/polytope entry collided this four-plane body -- the face, plus an edge plane
+// per neighbour -- and an edge plane winning its sweep handed the contact to the neighbour.
+// WoW 12.1's dmTPCollider::Collide still builds it (dmPartialPolytope::Create) and then reads
+// only the face plane and the centroid; the capsule collider builds its own neighbour normals.
+// What is left here is the construction, pinned as it was, and `CheckAxis`.
 //===----------------------------------------------------------------------===//
 #pragma once
 
@@ -37,7 +28,9 @@ struct Plane {
     f32 Distance(const Vec4& p) const { return Dot3(normal, p) - offset; }
 };
 
-/// A triangle and the four planes it collides through.
+/// A triangle and the four planes dmPartialPolytope::Create (0x1434BF8B0) builds from it. The
+/// triangle/polytope collider takes only the face plane and centroid; no collider reads the
+/// three edge planes.
 struct PartialPolytope {
     Vec4 v1{};
     Vec4 v2{};

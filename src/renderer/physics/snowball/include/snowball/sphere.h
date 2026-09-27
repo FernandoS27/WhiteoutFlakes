@@ -32,6 +32,11 @@ f32 Volume(const Sphere& s);
 /// diagonal plus the parallel-axis terms from the local position.
 MassProperties ComputeMass(const Sphere& s, f32 density);
 
+/// @brief The same, about `about`, in the association dmBody::SetMassFromFixtures inlines for
+/// a body's own mass (WoW 0x143493DF0): `((r * density) * 4pi/3) * (r*r)` and the diagonal
+/// `(r^2 * r^2) * ((r * 1.6755161) * density)`.
+MassProperties ComputeMass(const Sphere& s, f32 density, const Vec4& about);
+
 /// @brief Do two spheres overlap? Centre distance against the sum of the radii.
 bool TestOverlap(const Sphere& a, const Sphere& b);
 

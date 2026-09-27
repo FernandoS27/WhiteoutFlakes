@@ -1,6 +1,7 @@
 #include "renderer/profiles/sc2_heroes/sc2_physics.h"
 
 #include "renderer/physics/ground_plane.h"
+#include "renderer/physics/rig_settle.h"
 #include "whiteout/models/m3/structures.h"
 
 #include "snowball/joint.h"
@@ -74,9 +75,17 @@ constexpr f32 kMaxTransitionLinear = 8.0f;
 constexpr f32 kMaxTransitionAngular = 4.0f;
 /// @}
 
+/// The most a jointed body may outweigh its partner, in mass and in rotational inertia. Content
+/// ships far past it -- a 0.4 g placeholder root between 100 kg limbs -- and a sequential-impulse
+/// solver cannot hold a pair like that together, so the lighter body is raised to within it.
+constexpr f32 kMaxJointMassRatio = 10.0f;
+
 /// Below this a driven velocity is written as exactly zero rather than left as a crawl; the
 /// binary compares the squared length against 8.1e-11.
 constexpr f32 kDriveEpsilon = 9.0e-6f;
+
+/// Slower than this, a sleeping anchor is left asleep where it is rather than woken.
+constexpr f32 kWakeSpeed = 1.0e-3f;
 
 /// A bone matrix row this short is treated as degenerate rather than normalised.
 constexpr f32 kTinyScale = 1.0e-8f;
@@ -296,8 +305,12 @@ private:
     };
 
     void Build(FrameState& fs);
-    void BuildFixtures(const w3::RigidBody& rb, sb::BodyId body, const Vector3f& boneScale);
+    void BuildFixtures(const w3::RigidBody& rb, const Vector3f& boneScale,
+                       std::vector<sb::FixtureDef>& out);
+    void LiftLightBodies(std::vector<sb::BodyDef>& bodies,
+                         std::vector<std::vector<sb::FixtureDef>>& fixtures) const;
     void BuildJoints(const FrameState& fs);
+    f32 HoldingTorque(sb::BodyId body, const sb::Transform& xf, const sb::Vec4& anchor) const;
     void Seed(const FrameState& fs);
     void UpdateDrivenState(FrameState& fs);
     void EnterDynamic(Link& l, const FrameState& fs);
@@ -324,6 +337,10 @@ private:
     /// transform. Members rather than locals so a per-actor stage allocates nothing per frame.
     std::vector<Matrix44f> animated_;
     std::vector<u8> written_;
+    /// Each link's body and whether it is dynamic now, in link order, for @ref settle_.
+    std::vector<sb::BodyId> bodies_;
+    std::vector<u8> dynamic_;
+    renderer::physics::SettleRamp settle_;
     bool built_ = false;
     f32 accumulator_ = 0.0f;
     int debugFrame_ = 0;
@@ -526,6 +543,9 @@ void Sc2PhysicsStage::UpdateDrivenState(FrameState& fs) {
 
 void Sc2PhysicsStage::EnterDynamic(Link& l, const FrameState& fs) {
     scene_.SetBodyType(l.body, sb::BodyType::Dynamic);
+    // Both transitions wake the body first (`dmBody_SetAwake(body, 0)`, §6.7); Snowball's
+    // setters never do, and a sleeper would hang where it slept.
+    scene_.Wake(l.body);
     l.dynamic = true;
 
     const auto bone = static_cast<std::size_t>(l.bone);
@@ -553,6 +573,7 @@ void Sc2PhysicsStage::EnterKinematic(Link& l) {
     // the body where the simulation left it and drives it home from there, which is what turns
     // a settled ragdoll back into an animated model without a jump.
     scene_.SetBodyType(l.body, sb::BodyType::Kinematic);
+    scene_.Wake(l.body);
     l.dynamic = false;
 }
 
@@ -561,6 +582,10 @@ void Sc2PhysicsStage::Build(FrameState& fs) {
     const std::size_t boneCount = model.bones.size();
     const bool debug = std::getenv("WDX_PHYSICS_DEBUG") != nullptr;
     int fixtureCount = 0, skippedShapes = 0;
+    // Per link, and created only once every link is known: @ref LiftLightBodies weighs each
+    // body against its joint partners first.
+    std::vector<sb::BodyDef> bodyDefs;
+    std::vector<std::vector<sb::FixtureDef>> fixtures;
 
     linkOfBone_.assign(boneCount, -1);
 
@@ -594,16 +619,15 @@ void Sc2PhysicsStage::Build(FrameState& fs) {
         // (§7.2). Reading it as gravity would make heavy-inertia bodies fall slowly.
         def.gravityScale = 1.0f;
         def.inertiaScale = rb.gravityScale;
-        // A chain that sleeps mid-swing stays folded until something wakes it, and nothing here
-        // wakes bodies on an animation change yet.
-        def.allowSleep = false;
+        // As `M3Physics_CreateRigidBody` sets it (def+52). A settled ragdoll goes under; the
+        // drive and the type changes wake what they move.
+        def.allowSleep = true;
+        bodyDefs.push_back(def);
 
-        const sb::BodyId body = scene_.AddBody(def);
         const auto flags = static_cast<::whiteout::u32>(rb.flags);
         linkOfBone_[bone] = static_cast<i32>(links_.size());
         Link link;
         link.bone = static_cast<i32>(bone);
-        link.body = body;
         link.dynamic = false;
         link.isStatic = isStatic;
         link.inherit = (flags & kFlagInheritDynamic) != 0u;
@@ -626,12 +650,10 @@ void Sc2PhysicsStage::Build(FrameState& fs) {
         // body that gets none because it is kinematic now has no mass to find when the channel
         // turns it dynamic later.
         const bool inert = !CouldBeDynamic(rb) && (flags & 0x3u) == 0u;
+        fixtures.emplace_back();
         if (!inert) {
-            BuildFixtures(rb, body, frame.scale);
+            BuildFixtures(rb, frame.scale, fixtures.back());
         }
-        fixtureCount += static_cast<int>(scene_.Get(body).fixtures.size());
-        skippedShapes += static_cast<int>(rb.rigidBodyShape.size() -
-                                          scene_.Get(body).fixtures.size());
 
         if (debug) {
             std::fprintf(stderr,
@@ -639,6 +661,37 @@ void Sc2PhysicsStage::Build(FrameState& fs) {
                          isStatic ? "static" : "kine", rb.rigidBodyShape.size(), uniform,
                          rb.density, static_cast<int>(DynamicStateSampled(rb)));
         }
+    }
+
+    LiftLightBodies(bodyDefs, fixtures);
+    for (std::size_t i = 0; i < links_.size(); ++i) {
+        links_[i].body = scene_.AddBody(bodyDefs[i]);
+        for (const sb::FixtureDef& fd : fixtures[i]) {
+            scene_.AddFixture(links_[i].body, fd);
+        }
+        const i32 attached = scene_.Get(links_[i].body).fixtureCount;
+        fixtureCount += attached;
+        skippedShapes += static_cast<int>(
+            model.rigidBodies[static_cast<std::size_t>(links_[i].rbIndex)].rigidBodyShape.size()) -
+            attached;
+    }
+
+    // Joints by link, for the settle ramp's groups.
+    {
+        std::vector<std::pair<std::size_t, std::size_t>> pairs;
+        for (const w3::PhysicsJoint& pj : model.physicsJoints) {
+            if (pj.boneIndex1 < boneCount && pj.boneIndex2 < boneCount &&
+                linkOfBone_[pj.boneIndex1] >= 0 && linkOfBone_[pj.boneIndex2] >= 0) {
+                pairs.emplace_back(static_cast<std::size_t>(linkOfBone_[pj.boneIndex1]),
+                                   static_cast<std::size_t>(linkOfBone_[pj.boneIndex2]));
+            }
+        }
+        settle_.Build(links_.size(), pairs);
+        bodies_.clear();
+        for (const Link& l : links_) {
+            bodies_.push_back(l.body);
+        }
+        dynamic_.assign(links_.size(), 0);
     }
 
     // Resolved once because it is a pure function of the bone tree, unlike the answer it feeds.
@@ -680,13 +733,33 @@ void Sc2PhysicsStage::Build(FrameState& fs) {
             const sb::ShapeId slab = shapes_.Add(sb::MakeBox(
                 sb::Vec4{kGroundSlabHalfExtent, kGroundSlabHalfExtent, kGroundSlabThickness, 0.0f},
                 xf));
-            scene_.AddFixture(ground, slab, 0.0f, 0.5f, 0.0f);
+            // The terrain's own material (0x102B5CFF0: friction 0.8, rolling 0). SC2 mixes
+            // rolling resistance as the larger side's `radius * coefficient`, where modern Domino
+            // takes the radius times the geometric mean, so the ground carries the round shapes'
+            // 0.05 to give a ball rolling on it the resistance it has in the client.
+            sb::FixtureDef fd;
+            fd.shape = slab;
+            fd.density = 0.0f;
+            fd.friction = 0.8f;
+            fd.rollingResistance = 0.05f;
+            scene_.AddFixture(ground, fd);
         }
     }
 
     // Seeded before the first driven pass, because a body that goes dynamic reads the bone it
     // is placed on — and because the pass is what decides which bodies those are.
     Seed(fs);
+    int excluded = 0;
+    {
+        std::vector<u8> movable(links_.size(), 0);
+        for (std::size_t i = 0; i < links_.size(); ++i) {
+            movable[i] = !links_[i].isStatic &&
+                         CouldBeDynamic(model.rigidBodies[static_cast<std::size_t>(links_[i].rbIndex)]);
+        }
+        // StarCraft II lets these collide and its 2018 soft contacts make the fight gentle;
+        // modern Domino's rigid ones do not.
+        excluded = renderer::physics::ExcludeSeedOverlaps(scene_, shapes_, bodies_, movable);
+    }
     UpdateDrivenState(fs);
     RebuildClaims(fs);
     Sc2PlaceCollisionShapes(shapeBones_, shapeLocals_, shapeAniso_, fs.boneWorldMatrices,
@@ -694,9 +767,9 @@ void Sc2PhysicsStage::Build(FrameState& fs) {
 
     if (debug) {
         std::fprintf(stderr,
-                     "[phys] sc2: bodies=%zu dyn=%zu fixtures=%d joints=%d/%zu skipped=%d\n",
+                     "[phys] sc2: bodies=%zu dyn=%zu fixtures=%d joints=%d/%zu skipped=%d apart=%d\n",
                      links_.size(), claims_.size(), fixtureCount, scene_.JointCount(),
-                     model.physicsJoints.size(), skippedShapes);
+                     model.physicsJoints.size(), skippedShapes, excluded);
     }
 }
 
@@ -713,8 +786,8 @@ void Sc2PhysicsStage::RebuildClaims(const FrameState& fs) {
     }
 }
 
-void Sc2PhysicsStage::BuildFixtures(const w3::RigidBody& rb, sb::BodyId body,
-                                    const Vector3f& boneScale) {
+void Sc2PhysicsStage::BuildFixtures(const w3::RigidBody& rb, const Vector3f& boneScale,
+                                    std::vector<sb::FixtureDef>& out) {
     // **The bone's scale arrives per axis and is collapsed per shape, not per body.**
     //
     // StarCraft II collapses it once for the whole body: `M3Physics_CreateRigidBody` reduces the
@@ -878,11 +951,124 @@ void Sc2PhysicsStage::BuildFixtures(const w3::RigidBody& rb, sb::BodyId body,
 
         if (shape >= 0) {
             // Density is per *body* and replicated into every fixture, as are friction and
-            // restitution — the file has no per-shape material (§7.2). Rolling resistance
-            // (0.05 on spheres and capsules, 0 elsewhere) has no Snowball counterpart.
-            scene_.AddFixture(body, shape, rb.density, rb.friction, rb.restitution);
+            // restitution — the file has no per-shape material (§7.2). A shape Snowball
+            // refuses (a non-finite hull point) makes no fixture, which the build's
+            // fixture count already reports as skipped.
+            sb::FixtureDef fd;
+            fd.shape = shape;
+            fd.density = rb.density;
+            fd.friction = rb.friction;
+            fd.restitution = rb.restitution;
+            // 0.05 on spheres and capsules, 0 elsewhere.
+            const bool round = ps.shapeType == w3::PhysicsShapeType::Sphere ||
+                               ps.shapeType == w3::PhysicsShapeType::Capsule;
+            fd.rollingResistance = round ? 0.05f : 0.0f;
+            out.push_back(fd);
         }
     }
+}
+
+/// @brief Raise every jointed body to within @ref kMaxJointMassRatio of its partner, in mass
+///        through its fixtures' density and in rotational inertia through its inertia scale.
+///
+/// Both halves matter: a 5 mm sphere lifted to a limb's mass still turns like a bead, and a
+/// hub that spins freely drags the frames of every joint it carries.
+void Sc2PhysicsStage::LiftLightBodies(std::vector<sb::BodyDef>& bodies,
+                                      std::vector<std::vector<sb::FixtureDef>>& fixtures) const {
+    const std::size_t n = links_.size();
+    std::vector<f32> mass(n, 0.0f), inertia(n, 0.0f);
+    std::vector<u8> movable(n, 0);
+    for (std::size_t i = 0; i < n; ++i) {
+        sb::Vec4 moment{};
+        for (const sb::FixtureDef& fd : fixtures[i]) {
+            const sb::Shape& shape = shapes_.Get(fd.shape);
+            const f32 m = sb::MassVolume(shape) * fd.density;
+            mass[i] += m;
+            moment = moment + sb::ShapeCentroid(shape) * m;
+        }
+        const sb::Vec4 centre = mass[i] > 0.0f ? moment * (1.0f / mass[i]) : sb::Vec4{};
+        for (const sb::FixtureDef& fd : fixtures[i]) {
+            const sb::Mtx t = sb::ComputeMass(shapes_.Get(fd.shape), fd.density, centre).inertia;
+            inertia[i] += (t.c[0].x + t.c[1].y + t.c[2].z) * (1.0f / 3.0f);
+        }
+        inertia[i] *= bodies[i].inertiaScale;
+        movable[i] = !links_[i].isStatic &&
+                     CouldBeDynamic(model_->rigidBodies[static_cast<std::size_t>(links_[i].rbIndex)]);
+    }
+
+    std::vector<std::pair<std::size_t, std::size_t>> pairs;
+    for (const w3::PhysicsJoint& pj : model_->physicsJoints) {
+        if (pj.boneIndex1 >= linkOfBone_.size() || pj.boneIndex2 >= linkOfBone_.size()) {
+            continue;
+        }
+        const i32 a = linkOfBone_[pj.boneIndex1];
+        const i32 b = linkOfBone_[pj.boneIndex2];
+        if (a >= 0 && b >= 0 && movable[static_cast<std::size_t>(a)] &&
+            movable[static_cast<std::size_t>(b)]) {
+            pairs.emplace_back(static_cast<std::size_t>(a), static_cast<std::size_t>(b));
+        }
+    }
+
+    // Only ever raised, so a lift can push a lighter neighbour past the bound in turn; a chain
+    // settles within one pass per link. A density lift scales the inertia with it.
+    std::vector<f32> densityScale(n, 1.0f), inertiaScale(n, 1.0f);
+    for (std::size_t pass = 0; pass <= n; ++pass) {
+        bool lifted = false;
+        for (const auto& [a, b] : pairs) {
+            for (const auto& [light, heavy] : {std::pair{a, b}, std::pair{b, a}}) {
+                const f32 massFloor = mass[heavy] / kMaxJointMassRatio;
+                if (mass[light] > 0.0f && mass[light] < massFloor) {
+                    const f32 k = massFloor / mass[light];
+                    densityScale[light] *= k;
+                    inertia[light] *= k;
+                    mass[light] = massFloor;
+                    lifted = true;
+                }
+                const f32 inertiaFloor = inertia[heavy] / kMaxJointMassRatio;
+                if (inertia[light] > 0.0f && inertia[light] < inertiaFloor) {
+                    inertiaScale[light] *= inertiaFloor / inertia[light];
+                    inertia[light] = inertiaFloor;
+                    lifted = true;
+                }
+            }
+        }
+        if (!lifted) {
+            break;
+        }
+    }
+    for (std::size_t i = 0; i < n; ++i) {
+        for (sb::FixtureDef& fd : fixtures[i]) {
+            fd.density *= densityScale[i];
+        }
+        bodies[i].inertiaScale *= inertiaScale[i];
+    }
+}
+
+/// @brief `M3Physics_CreateJoint`'s friction estimate (SC2 5.0 `0x102B55470`): the torque that
+///        holds @p body up at the joint, `|g| * sum(friction * volume) * lever`.
+///
+/// The lever runs from the joint's world anchor to the body's centroid weighed with each
+/// fixture's friction as its density, floored at 0.01. The authored `PHYJ.friction` multiplies
+/// the result, so it is a fraction of "enough to hold the limb", not a torque (§6.4).
+f32 Sc2PhysicsStage::HoldingTorque(sb::BodyId body, const sb::Transform& xf,
+                                   const sb::Vec4& anchor) const {
+    f32 frictionVolume = 0.0f;
+    f32 weight = 0.0f;
+    sb::Vec4 moment{};
+    for (sb::FixtureId f = scene_.FirstFixture(body); f >= 0; f = scene_.GetFixture(f).next) {
+        const sb::Fixture& fixture = scene_.GetFixture(f);
+        const sb::Shape& shape = shapes_.Get(fixture.shape());
+        const f32 friction = fixture.def.friction;
+        frictionVolume += sb::MassVolume(shape) * friction;
+        if (friction != 0.0f) {
+            const sb::MassProperties m = sb::ComputeMass(shape, friction);
+            weight += m.mass;
+            moment = moment + m.centre * m.mass;
+        }
+    }
+    const sb::Vec4 centroid = weight > 0.0f ? moment * (1.0f / weight) : sb::Vec4{};
+    const f32 lever = Length3(xf.position + sb::QuatRotate(xf.rotation, centroid) - anchor);
+    return Length3(kGravity) * frictionVolume * (lever > 0.01f ? lever : 0.01f);
 }
 
 void Sc2PhysicsStage::BuildJoints(const FrameState& fs) {
@@ -921,55 +1107,63 @@ void Sc2PhysicsStage::BuildJoints(const FrameState& fs) {
         // SC2 authors it, and 0 is the common value.
         def.collideConnected = pj.enableShape != 0;
 
+        // Both frames go over whole, `(anchor, rotation)` per body, which is what
+        // `M3Physics_CreateJoint` writes and what a modern frame joint reads: B's frame lands on
+        // A's. The friction, when enabled, is a speed-zero velocity motor (a torque ceiling on the
+        // spherical) whose strength is the estimate below times `PHYJ.friction`.
+        const f32 friction =
+            (pj.enableFriction & 0xFFu) != 0u
+                ? HoldingTorque(def.bodyB, fb.xf,
+                                fb.xf.position + sb::QuatRotate(fb.xf.rotation, anchorB)) *
+                      pj.friction
+                : 0.0f;
+        def.localAnchorA = anchorA;
+        def.localAnchorB = anchorB;
+
         switch (pj.jointType) {
         case 0:
-            // Spherical is the one family that keeps the symmetric two-anchor rule; the two
-            // matrices' rotations are discarded outright.
+            // The two matrices' rotations are discarded outright.
             def.kind = sb::JointKind::Spherical;
-            def.localAnchorA = anchorA;
-            def.localAnchorB = anchorB;
+            def.frictionTorque = friction;
             break;
 
         case 1:
             def.kind = sb::JointKind::Revolute;
             def.localFrameA = frameA.rotation;
             def.localFrameB = frameB.rotation;
-            // The hinge reference is **the anchor-A slot read as a quaternion**, whose z axis
-            // is the hinge axis; a zero reference leaves the whole angular half silently inert.
-            def.localAnchorA = frameA.rotation;
-            // Every family except distance and spherical pins *B's origin* at the point
-            // `localAnchorB` expressed in **A's** frame, and ignores `localAnchorA` for
-            // position entirely. So the A-space slot receives frame A's origin.
-            def.localAnchorB = anchorA;
-            def.lowerTwist = pj.limitMin;
-            def.upperTwist = pj.limitMax;
-            def.enableTwistLimit = LimitsEnabled(pj);
+            def.lower = pj.limitMin;
+            def.upper = pj.limitMax;
+            def.enableLimit = LimitsEnabled(pj);
+            if (friction > 0.0f) {
+                def.motorMode = sb::MotorMode::Velocity;
+                def.maxMotorTorque = friction;
+            }
             break;
 
         case 2:
             def.kind = sb::JointKind::Shoulder;
             def.localFrameA = frameA.rotation;
             def.localFrameB = frameB.rotation;
-            def.localAnchorA = frameA.rotation;
-            def.localAnchorB = anchorA;
             def.coneAngle = pj.coneAngle;
-            def.lowerTwist = pj.limitMin;
-            def.upperTwist = pj.limitMax;
+            def.lower = pj.limitMin;
+            def.upper = pj.limitMax;
             // `enableLimits` gates the twist only; the cone is unconditional.
-            def.enableTwistLimit = LimitsEnabled(pj);
+            def.enableLimit = LimitsEnabled(pj);
+            if (friction > 0.0f) {
+                def.motorMode = sb::MotorMode::Velocity;
+                def.maxMotorTorque = friction;
+            }
             break;
 
         case 3:
             def.kind = sb::JointKind::Weld;
             def.localFrameA = frameA.rotation;
             def.localFrameB = frameB.rotation;
-            def.localAnchorA = frameA.rotation;
-            def.localAnchorB = anchorA;
-            // `angularFrequency` (5 Hz across the corpus) and `dampingRatio` (0.7) make SC2's
-            // weld a *soft* constraint. Snowball's weld is rigid and its only soft drive is the
-            // shoulder's opt-in angular spring, so a welded SC2 attachment is stiffer here than
-            // in the client — visible as a piece that does not wobble, not as one in the wrong
-            // place.
+            // Soft about its angles (5 Hz at 0.7 across the corpus) and rigid along its axes;
+            // the 0.7 linear damping is a literal in the client that rigidity makes moot.
+            def.angularHertz = pj.angularFrequency;
+            def.angularDampingRatio = pj.dampingRatio;
+            def.linearDampingRatio = 0.7f;
             break;
 
         default:
@@ -977,14 +1171,20 @@ void Sc2PhysicsStage::BuildJoints(const FrameState& fs) {
             continue;
         }
 
-        scene_.AddJoint(def);
+        const sb::JointId joint = scene_.AddJoint(def);
 
-        if (debug) {
+        if (debug && joint >= 0) {
+            // How far apart the two frames sit at the pose the rig is built on: zero for
+            // content authored to one joint point, the violation the solver starts from
+            // otherwise.
+            const sb::Vec4 onA = fa.xf.position + sb::QuatRotate(fa.xf.rotation, anchorA);
+            const sb::Vec4 onB = fb.xf.position + sb::QuatRotate(fb.xf.rotation, anchorB);
             std::fprintf(stderr,
-                         "[phys]   joint type=%u bones %u->%u cone=%.3f twist=[%.3f %.3f] "
-                         "limits=%u collide=%d\n",
+                         "[phys]   joint type=%u bones %u->%u cone=%.3f limit=[%.3f %.3f] "
+                         "limits=%u collide=%d friction=%g |anchorB|=%.4f gap=%.4f\n",
                          pj.jointType, pj.boneIndex1, pj.boneIndex2, pj.coneAngle, pj.limitMin,
-                         pj.limitMax, pj.enableLimits, static_cast<int>(def.collideConnected));
+                         pj.limitMax, pj.enableLimits, static_cast<int>(def.collideConnected),
+                         friction, Length3(anchorB), Length3(onB - onA));
         }
     }
 }
@@ -1049,6 +1249,16 @@ void Sc2PhysicsStage::DriveKinematic(const FrameState& fs, f32 invT) {
             angular > kSnapAngular ? (angular - kSnapAngular) / angular : 0.0f;
         const f32 t = (std::max)(overLinear, overAngular);
 
+        // A sleeping anchor is woken before it is driven -- waking clears its velocity -- and
+        // one the pose barely moves stays put: placing a sleeper without waking it would leave
+        // the chain asleep on it while the two drift apart.
+        if (b.sleeping) {
+            if (t <= 0.0f && (std::max)(linear, angular) * invT < kWakeSpeed) {
+                continue;
+            }
+            scene_.Wake(l.body);
+        }
+
         sb::Transform driven = cur;
         if (t > 0.0f) {
             driven.position = cur.position + dp * t;
@@ -1064,8 +1274,12 @@ void Sc2PhysicsStage::DriveKinematic(const FrameState& fs, f32 invT) {
 
         // The residual becomes velocity rather than being snapped away: that is what the
         // contact solver reads, and it is why a moving collider drags what it touches instead
-        // of merely passing through it.
-        const sb::Vec4 linVel = dp * invT;
+        // of merely passing through it. **The centre's**, because a kinematic body integrates
+        // at its fixtures' centroid and turns about it: the origin lands on the bone only if
+        // the centre is sent to where the target pose puts it.
+        const sb::Vec4 turn = sb::QuatRotate(targetRot, b.localCentre) -
+                              sb::QuatRotate(driven.rotation, b.localCentre);
+        const sb::Vec4 linVel = (dp + turn) * invT;
         const sb::Vec4 angVel = angularOf(dq, driven.rotation) * invT;
         scene_.SetLinearVelocity(l.body, Length3(linVel) < kDriveEpsilon ? sb::Vec4{} : linVel);
         scene_.SetAngularVelocity(l.body, Length3(angVel) < kDriveEpsilon ? sb::Vec4{} : angVel);
@@ -1154,7 +1368,13 @@ void Sc2PhysicsStage::Run(FrameState& fs, const PoseStageContext& ctx) {
         // the binary computes `1 / (substeps * (1/60))` once and lets the body integrate
         // across all of them.
         DriveKinematic(fs, 1.0f / (static_cast<f32>(substeps) * kSubStep));
+        // SC2 ships 0.01 damping and a joint friction weighed from volume, not mass
+        // (`HoldingTorque`), so a limb swings for minutes once the rig is down.
+        for (std::size_t i = 0; i < links_.size(); ++i) {
+            dynamic_[i] = links_[i].dynamic ? 1 : 0;
+        }
         for (i32 k = 0; k < substeps; ++k) {
+            settle_.Apply(scene_, bodies_, dynamic_, kSubStep);
             scene_.Step(kSubStep, kVelocityIterations, kPositionIterations);
             accumulator_ -= kSubStep;
         }

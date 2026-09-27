@@ -47,6 +47,9 @@ constexpr f32 kSnapFloor = 0.8f;
 constexpr f32 kMaxAngularStep = 0.25f * 3.14159265f;  // 45 degrees per step
 constexpr f32 kMaxLinearStep = 1.0f;                  // one yard per step
 
+/// Slower than this, a sleeping anchor is left asleep where it is rather than woken.
+constexpr f32 kWakeSpeed = 1.0e-3f;
+
 sb::Vec4 ToVec4(const Vector3f& v) {
     return sb::Vec4{v.x, v.y, v.z, 0.0f};
 }
@@ -196,26 +199,21 @@ f32 Excess(f32 magnitude, f32 cap) {
 /// through itself and through the body.
 constexpr f32 kDegreesToRadians = 3.14159265f / 180.0f;
 
-/// @brief Whether to drive shoulders with Snowball's angular spring. `WDX_PHYSICS_SPRING=0` off.
-///
-/// **Opt-out rather than opt-in, and the only inferred behaviour in this stage.** `SHJ2` gives
-/// every shoulder a motor — Lor'themar's are all 1 Hz at damping 0.7 — and without something
-/// pulling a joint back toward its rest orientation a chain is a string of beads: it hangs, it
-/// collides, and it rotates freely inside its cone.
-///
-/// The drive is real and in the shipped engine. What is *not* recoverable from the 6.0.1
-/// reference is how the authored hertz/damping reach it, because that client predates `SHJ2`
-/// and zeroes the two def fields outright. So the spring here is Box2D's soft constraint rather
-/// than a transcription, it is switchable, and it stays that way until a retail client settles
-/// the mapping.
-/// **Default off, on the binary's authority.** `CPhysicsShoulderJointDef::CreateInstance` @
-/// 0x1017269B0 initialises the def's drive fields (`+124`, `+128`) to zero and never copies over
-/// them — it copies the two frames, the anchors, the twist angles and the cone, and stops. So a
-/// WoW shoulder has no angular drive at all, whatever `SHJ2` carries. Opt in with
-/// `WDX_PHYSICS_SPRING=1`; measured to change nothing on Lor'themar either way.
-bool AngularSpringEnabled() {
-    const char* v = std::getenv("WDX_PHYSICS_SPRING");
-    return v != nullptr && v[0] == '1' && v[1] == '\0';
+/// @brief A frame joint's two frames, `(position, quaternion)` per body, as retail's
+///        `PhysicsDef_BuildJointDefs` writes them (`PHYS_FORMAT.md` §4.3).
+void SetFrames(sb::JointDef& def, const ::whiteout::m2::PhysicsFrame& a,
+               const ::whiteout::m2::PhysicsFrame& b) {
+    const sb::Transform fa = FrameToTransform(a);
+    const sb::Transform fb = FrameToTransform(b);
+    def.localAnchorA = fa.position;
+    def.localFrameA = fa.rotation;
+    def.localAnchorB = fb.position;
+    def.localFrameB = fb.rotation;
+}
+
+/// The motor mode is the low byte of the file's word (`PHYS_FORMAT.md` §3.8).
+sb::MotorMode MotorModeOf(::whiteout::u32 mode) {
+    return static_cast<sb::MotorMode>(mode & 0xFFu);
 }
 
 // ---------------------------------------------------------------------------
@@ -283,9 +281,6 @@ void WowPhysicsStage::Build(const ::whiteout::m2::Model& model) {
     const std::size_t boneCount = model.bones.size();
     int fixtureCount = 0, jointCount = 0, skippedShapes = 0;
     const bool debug = std::getenv("WDX_PHYSICS_DEBUG") != nullptr;
-    const bool spring = AngularSpringEnabled();
-    const char* twistEnv = std::getenv("WDX_PHYSICS_TWIST");
-    const bool twist = !(twistEnv != nullptr && twistEnv[0] == '0' && twistEnv[1] == '\0');
 
     std::vector<sb::BodyId> bodyOf(phys.bodies.size(), -1);
 
@@ -305,10 +300,9 @@ void WowPhysicsStage::Build(const ::whiteout::m2::Model& model) {
         def.angularDamping = pb.angularDamping;
         def.gravityScale = pb.gravityScale;
         def.inertiaScale = pb.inertiaScale;
-        // The client passes `allowSleep = true`, but a cloth chain that sleeps
-        // mid-swing stays folded until something wakes it, and nothing here
-        // wakes bodies on animation change yet. Off until that exists.
-        def.allowSleep = false;
+        // As the client passes it: a still chain goes under, and the drive wakes
+        // an anchor the animation moves, which wakes the chain through its joints.
+        def.allowSleep = true;
 
         const sb::BodyId body = scene_.AddBody(def);
         bodyOf[i] = body;
@@ -367,8 +361,20 @@ void WowPhysicsStage::Build(const ::whiteout::m2::Model& model) {
                 break;
             }
 
+            // Every `.phys` fixture is continuous in retail (`PHYS_FORMAT.md` §3.3), which keeps a
+            // falling chain from tunnelling the ground. -1 is a shape Snowball refused (a
+            // non-finite hull point, say).
+            sb::FixtureId fixture = -1;
             if (shape >= 0) {
-                scene_.AddFixture(body, shape, ps.density, ps.friction, ps.restitution);
+                sb::FixtureDef fd;
+                fd.shape = shape;
+                fd.density = ps.density;
+                fd.friction = ps.friction;
+                fd.restitution = ps.restitution;
+                fd.useContinuous = true;
+                fixture = scene_.AddFixture(body, fd);
+            }
+            if (fixture >= 0) {
                 ++fixtureCount;
                 // Shape type next to the mass it produces: a whole shape family with no mass
                 // association is invisible in every other view of the rig, and looks exactly
@@ -410,145 +416,115 @@ void WowPhysicsStage::Build(const ::whiteout::m2::Model& model) {
         // halves of a chain from colliding at the hinge (§3.4).
         def.collideConnected = false;
 
+        // Retail's mapping, family by family (`PHYS_FORMAT.md` §4.3): frames as
+        // `(position, quaternion)` per body, angles converted, `enableLimit` derived as
+        // `upper > lower` because the file stores no enable, and the motor fields straight
+        // through — `SHJ2`/`REV2`/`PRS2`'s spring included, which 6.0.1 zeroed.
         switch (pj.jointType) {
-        case w2::PhysicsJointType::Spherical:
+        case w2::PhysicsJointType::Spherical: {
             if (id >= phys.sphericalJoints.size()) continue;
+            const w2::SphericalJoint& sj = phys.sphericalJoints[id];
             def.kind = sb::JointKind::Spherical;
-            def.localAnchorA = ToVec4(phys.sphericalJoints[id].anchorA);
-            def.localAnchorB = ToVec4(phys.sphericalJoints[id].anchorB);
+            def.localAnchorA = ToVec4(sj.anchorA);
+            def.localAnchorB = ToVec4(sj.anchorB);
+            def.frictionTorque = sj.frictionTorque;
             break;
+        }
         case w2::PhysicsJointType::Shoulder: {
             if (id >= phys.shoulderJoints.size()) continue;
             const w2::ShoulderJoint& sj = phys.shoulderJoints[id];
-            const sb::Transform fa = FrameToTransform(sj.frameA);
-            const sb::Transform fb = FrameToTransform(sj.frameB);
             def.kind = sb::JointKind::Shoulder;
-            def.localFrameA = fa.rotation;
-            def.localFrameB = fb.rotation;
-            // **Not the symmetric assignment the names suggest.** Every family
-            // except distance and spherical pins *B's origin* at the point
-            // `localAnchorB` expressed in **A's** frame, and ignores
-            // `localAnchorA` for position entirely (`snowball/joint.cpp`,
-            // `Resolve` — measured, not assumed). So the A-space slot has to
-            // receive frameA's origin.
-            //
-            // Feeding it frameB's origin instead is silent and total: a joint
-            // frame sits at its own body's origin, so frameB's origin is ~0,
-            // and every link pins B onto A. The chain concertinas into a point
-            // and the skinned mesh stretches to follow — which reads as "the
-            // joints are broken" when they are holding perfectly, at the wrong
-            // place.
-            def.localAnchorA = fb.position;
-            def.localAnchorB = fa.position;
+            SetFrames(def, sj.frameA, sj.frameB);
             def.coneAngle = sj.coneAngle * kDegreesToRadians;
-            def.lowerTwist = sj.lowerTwistAngle * kDegreesToRadians;
-            def.upperTwist = sj.upperTwistAngle * kDegreesToRadians;
-            // **On for modern content, and that is a dated decision, not a contradiction of the
-            // binary.** The 6.0.1 loader provably ships the limit off —
-            // `CPhysicsShoulderJointDef::CreateInstance` @ 0x1017269B0 zeroes `def+132` and
-            // never copies over it — but 6.0.1 predates `SHJ2`, so for its content there were
-            // no twist angles to honour in the first place. This model authors real ranges
-            // (±20/±10/±5 degrees, not 0/0) in a chunk only later clients read, and the visible
-            // cost of dropping them is exactly what it sounds like: every strip free to
-            // corkscrew about its own length. `WDX_PHYSICS_TWIST=0` restores the 6.0.1 reading.
-            def.enableTwistLimit = twist;
-            // **`motorMode` is the enable; a zero `maxMotorTorque` is off, not unclamped.**
-            //
-            // Measured on Lor'themar: 19 of 23 shoulders are `mode=0 torque=0`, and 4 are
-            // `mode=1 torque=0.01`. `motorFrequencyHz` is 1 and damping 0.7 on every one of
-            // them, which is what an authored default looks like when it is written whether or
-            // not the drive runs — so gating on the frequency enables all 23.
-            //
-            // The previous gate did exactly that *and* read torque 0 as unbounded, which put an
-            // unclamped 1 Hz spring on nearly every joint in the rig. That is not a weak
-            // restoring force: it holds each chain at its authored rest orientation hard enough
-            // that gravity never visibly sags it, so the cloth hangs in bind pose and the whole
-            // rig reads as "the joints are solving wrong" while every joint solves fine.
-            //
-            // Measured either way on Lor'themar, because the old gate looked like a prime
-            // suspect for a rig that would not sag: it is not. Both gates settle bone 161 at
-            // ~0.85 below its seed. The gate below is the better *reading* of the file; it is
-            // not the fix for anything.
-            def.enableAngularSpring = spring && sj.motorMode != 0 && sj.maxMotorTorque > 0.0f;
-            def.springHertz = sj.motorFrequencyHz;
-            def.springDamping = sj.motorDampingRatio;
-            def.maxSpringTorque = sj.maxMotorTorque;
-            if (debug) {
-                std::fprintf(stderr,
-                             "[phys]   shoulder motor: mode=%u torque=%g freq=%g damping=%g\n",
-                             sj.motorMode, sj.maxMotorTorque, sj.motorFrequencyHz,
-                             sj.motorDampingRatio);
-            }
+            def.lower = sj.lowerTwistAngle * kDegreesToRadians;
+            def.upper = sj.upperTwistAngle * kDegreesToRadians;
+            def.enableLimit = def.upper > def.lower;
+            // Mode 0 on 19 of Lor'themar's 23 shoulders; the other four are mode 1 at a
+            // 0.01 torque ceiling, which is a weak pull toward the rest pose, not a hold.
+            def.motorMode = MotorModeOf(sj.motorMode);
+            def.maxMotorTorque = sj.maxMotorTorque;
+            def.motorHertz = sj.motorFrequencyHz;
+            def.motorDampingRatio = sj.motorDampingRatio;
             break;
         }
         case w2::PhysicsJointType::Weld: {
             if (id >= phys.weldJoints.size()) continue;
             const w2::WeldJoint& wj = phys.weldJoints[id];
-            const sb::Transform fa = FrameToTransform(wj.frameA);
-            const sb::Transform fb = FrameToTransform(wj.frameB);
             def.kind = sb::JointKind::Weld;
-            def.localFrameA = fa.rotation;
-            def.localFrameB = fb.rotation;
-            // A-space slot, as above.
-            def.localAnchorA = fb.position;
-            def.localAnchorB = fa.position;
+            SetFrames(def, wj.frameA, wj.frameB);
+            // Zero hertz is a rigid axis. `unknown70` (WLJ3+112) is read by nothing.
+            def.angularHertz = wj.angularFrequencyHz;
+            def.angularDampingRatio = wj.angularDampingRatio;
+            def.linearHertz = wj.linearFrequencyHz;
+            def.linearDampingRatio = wj.linearDampingRatio;
             break;
         }
-        case w2::PhysicsJointType::Distance:
+        case w2::PhysicsJointType::Distance: {
             if (id >= phys.distanceJoints.size()) continue;
+            const w2::DistanceJoint& dj = phys.distanceJoints[id];
             def.kind = sb::JointKind::Distance;
-            def.localAnchorA = ToVec4(phys.distanceJoints[id].localAnchorA);
-            def.localAnchorB = ToVec4(phys.distanceJoints[id].localAnchorB);
-            def.restLength = phys.distanceJoints[id].distance;
+            def.localAnchorA = ToVec4(dj.localAnchorA);
+            def.localAnchorB = ToVec4(dj.localAnchorB);
+            // A rod: both lengths the authored distance, rigid at damping 0.7.
+            def.minLength = dj.distance;
+            def.maxLength = dj.distance;
+            def.hertz = 0.0f;
+            def.dampingRatio = 0.7f;
             break;
+        }
         case w2::PhysicsJointType::Revolute: {
             if (id >= phys.revoluteJoints.size()) continue;
             const w2::RevoluteJoint& rj = phys.revoluteJoints[id];
-            const sb::Transform fa = FrameToTransform(rj.frameA);
-            const sb::Transform fb = FrameToTransform(rj.frameB);
-            // A real hinge now — Snowball's Revolute reproduces `dmRevoluteJoint` as measured
-            // on the oracle (probe_revolute.py; G7 `revolute_hinge`): the angular reference is
-            // **the anchor-A slot read as a quaternion** — the weld convention on a second
-            // family — whose z axis is the hinge axis; the 2-DOF swing lock arms on that
-            // reference alone, and the byte gates the [lower, upper] twist limit about it. A
-            // zero reference leaves the whole angular half silently inert, which is what the
-            // previous mapping (frameB's ~zero origin in this slot) would have authored.
-            //
-            // The reference is frameA's quaternion, plainly, and frameB rides `localFrameB` for
-            // the B side — Snowball reads it there for revolutes precisely so modern content's
-            // two authored frames both land (a 2014 def leaves it neutral and is unaffected).
-            // An earlier draft folded conj(frameB) into the reference and measured B raw
-            // instead: bind pose stays exact under that composition, but the twist coordinate
-            // is conjugated by frameB, and an asymmetric range like [-90, 0] then bounds the
-            // wrong direction — the chain roots swung backward into the torso. The motor is
-            // not mapped; see the Snowball dispatch note.
             def.kind = sb::JointKind::Revolute;
-            def.localFrameA = fa.rotation;
-            def.localFrameB = fb.rotation;
-            def.localAnchorA = fa.rotation;
-            def.localAnchorB = fa.position;  // A-space slot, as above
-            def.lowerTwist = rj.lowerAngle * kDegreesToRadians;
-            def.upperTwist = rj.upperAngle * kDegreesToRadians;
-            def.enableTwistLimit = true;
+            SetFrames(def, rj.frameA, rj.frameB);
+            def.lower = rj.lowerAngle * kDegreesToRadians;
+            def.upper = rj.upperAngle * kDegreesToRadians;
+            def.enableLimit = def.upper > def.lower;
+            def.motorMode = MotorModeOf(rj.motorMode);
+            def.maxMotorTorque = rj.maxMotorTorque;
+            def.motorHertz = rj.motorFrequencyHz;
+            def.motorDampingRatio = rj.motorDampingRatio;
             break;
         }
-        // Prismatic is a slider; there is no nearby family to stand in for one,
-        // and the whole corpus holds 12 of them against 1158 shoulders. Dropped.
+        case w2::PhysicsJointType::Prismatic: {
+            if (id >= phys.prismaticJoints.size()) continue;
+            const w2::PrismaticJoint& pr = phys.prismaticJoints[id];
+            def.kind = sb::JointKind::Prismatic;
+            SetFrames(def, pr.frameA, pr.frameB);
+            // Distances, not converted.
+            def.lower = pr.lowerLimit;
+            def.upper = pr.upperLimit;
+            def.enableLimit = def.upper > def.lower;
+            def.motorMode = MotorModeOf(pr.motorMode);
+            def.maxMotorTorque = pr.maxMotorForce;
+            def.motorHertz = pr.motorFrequencyHz;
+            def.motorDampingRatio = pr.motorDampingRatio;
+            // `unknown70` is the motor speed retail writes into the live joint after
+            // creation. `unknown68`, the reference translation, has no Snowball slot; it is
+            // zero in all twelve corpus prismatics.
+            def.motorSpeed = pr.unknown70;
+            break;
+        }
         default:
             continue;
         }
-        scene_.AddJoint(def);
+        if (scene_.AddJoint(def) < 0) {
+            continue;
+        }
         ++jointCount;
 
         if (debug) {
             std::fprintf(stderr,
                          "[phys] joint filetype=%d kind=%d %d(%s) -> %d(%s) "
-                         "aB=(%.3f %.3f %.3f) cone=%g twist=[%g %g]\n",
+                         "aA=(%.3f %.3f %.3f) aB=(%.3f %.3f %.3f) cone=%g limit=[%g %g] "
+                         "motor=%d torque=%g hz=%g\n",
                          static_cast<int>(pj.jointType), static_cast<int>(def.kind),
                          boneOfBody(a), scene_.Get(a).IsDynamic() ? "dyn" : "kine",
                          boneOfBody(b), scene_.Get(b).IsDynamic() ? "dyn" : "kine",
+                         def.localAnchorA.x, def.localAnchorA.y, def.localAnchorA.z,
                          def.localAnchorB.x, def.localAnchorB.y, def.localAnchorB.z,
-                         def.coneAngle, def.lowerTwist, def.upperTwist);
+                         def.coneAngle, def.lower, def.upper, static_cast<int>(def.motorMode),
+                         def.maxMotorTorque, def.motorHertz);
         }
     }
 
@@ -614,10 +590,10 @@ void WowPhysicsStage::Build(const ::whiteout::m2::Model& model) {
         for (std::size_t k = 0; k < links_.size(); ++k) {
             const sb::Body& b = scene_.Get(links_[k].body);
             std::fprintf(stderr,
-                         "[phys]   bone %d %s mass=%g fixtures=%zu joints=%d gravityScale=%g "
+                         "[phys]   bone %d %s mass=%g fixtures=%d joints=%d gravityScale=%g "
                          "linDamp=%g angDamp=%g\n",
                          links_[k].bone, links_[k].dynamic ? "dyn " : "kine", b.mass,
-                         b.fixtures.size(), jointsOn[k], b.gravityScale, b.linearDamping,
+                         b.fixtureCount, jointsOn[k], b.gravityScale, b.linearDamping,
                          b.angularDamping);
         }
     }
@@ -668,6 +644,16 @@ void WowPhysicsStage::DriveKinematic(const FrameState& fs, f32 dt) {
         const sb::Vec4 dq{targetRot.x - cur.rotation.x, targetRot.y - cur.rotation.y,
                           targetRot.z - cur.rotation.z, targetRot.w - cur.rotation.w};
 
+        // A sleeping anchor is woken before it is moved -- waking clears its velocity -- and
+        // one the pose barely moves stays put: placing a sleeper without waking it would leave
+        // the chain asleep on it while the two drift apart.
+        if (scene_.Get(l.body).sleeping) {
+            if ((Length3(dp) + 2.0f * Length3(dq)) * invDt < kWakeSpeed) {
+                continue;
+            }
+            scene_.Wake(l.body);
+        }
+
         // §5.2: how far past the per-step caps the required motion is, floored
         // at 0.8. `t` is therefore never below 0.8 and rises to 1 for a large
         // move, which is what makes a warped character's cloth follow rather
@@ -687,7 +673,14 @@ void WowPhysicsStage::DriveKinematic(const FrameState& fs, f32 dt) {
         // The residual becomes velocity rather than being snapped away. That is
         // what the contact solver reads, and it is why the cloth is dragged
         // instead of merely displaced — the whole point of the split.
-        scene_.SetLinearVelocity(l.body, (targetPos - snapped.position) * invDt);
+        //
+        // **The centre's velocity, not the origin's**: a kinematic body integrates
+        // at its fixtures' centroid and turns about it, so the origin only lands
+        // on `targetPos` if the centre is sent to where the target pose puts it.
+        const sb::Vec4& lc = scene_.Get(l.body).localCentre;
+        const sb::Vec4 targetCentre = targetPos + sb::QuatRotate(targetRot, lc);
+        const sb::Vec4 snappedCentre = snapped.position + sb::QuatRotate(snapped.rotation, lc);
+        scene_.SetLinearVelocity(l.body, (targetCentre - snappedCentre) * invDt);
         const sb::Vec4 rq{targetRot.x - snapped.rotation.x, targetRot.y - snapped.rotation.y,
                           targetRot.z - snapped.rotation.z, targetRot.w - snapped.rotation.w};
         // `IntegrateRotation` is `dq/dt = 0.5 * w (x) q` with **world-frame** w on the left, so
@@ -764,28 +757,31 @@ void WowPhysicsStage::Run(FrameState& fs, const PoseStageContext& ctx) {
         std::fprintf(stderr, "[phys] f%d moved-from-seed max=%.4f (bone %d) lowest dz=%.4f\n",
                      debugFrame_ + 1, worst, worstBone, drop);
 
-        // **Are the joints actually holding?** Every non-spherical family pins B's origin at
-        // `localAnchorB` expressed in A's frame, so the residual is a direct read of how well
-        // the position constraint converged. A chain that has visibly come apart and one that
-        // is merely posed oddly look the same in a wireframe; they do not look the same here.
+        // **Are the joints actually holding?** Every family joins `localAnchorA` on A to
+        // `localAnchorB` on B, so the gap between their world images is a direct read of how
+        // well the position constraint converged. A chain that has visibly come apart and one
+        // that is merely posed oddly look the same in a wireframe; they do not look the same
+        // here.
         f32 worstSep = 0.0f, worstCone = 0.0f;
         i32 sepJoint = -1, coneJoint = -1;
         for (i32 j = 0; j < scene_.JointCount(); ++j) {
             const sb::Joint& jt = scene_.GetJoint(j);
             const sb::Transform& ta = scene_.Get(jt.bodyA).transform;
             const sb::Transform& tb = scene_.Get(jt.bodyB).transform;
-            const sb::Vec4 want =
-                ta.position + sb::RotationMatrix(ta.rotation).Transform(jt.localAnchorB);
-            const f32 sep = Length3(tb.position - want);
+            const sb::Vec4 onA = ta.position + sb::QuatRotate(ta.rotation, jt.def.localAnchorA);
+            const sb::Vec4 onB = tb.position + sb::QuatRotate(tb.rotation, jt.def.localAnchorB);
+            const f32 sep = Length3(onB - onA);
             if (sep > worstSep) { worstSep = sep; sepJoint = BoneOf(jt.bodyB); }
+            if (jt.def.kind != sb::JointKind::Shoulder) {
+                continue;
+            }
             // Cone: the angle between the two frames' local +Z against the limit it was given.
             auto axis = [](const sb::Vec4& q, const sb::Vec4& f) {
-                return sb::RotationMatrix(sb::QuatMultiply(q, f))
-                    .Transform(sb::Vec4{0.0f, 0.0f, 1.0f, 0.0f});
+                return sb::QuatRotate(sb::QuatMultiply(q, f), sb::Vec4{0.0f, 0.0f, 1.0f, 0.0f});
             };
-            const f32 dot = std::clamp(
-                sb::Dot3(axis(ta.rotation, jt.localFrameA), axis(tb.rotation, jt.localFrameB)),
-                -1.0f, 1.0f);
+            const f32 dot = std::clamp(sb::Dot3(axis(ta.rotation, jt.def.localFrameA),
+                                                axis(tb.rotation, jt.def.localFrameB)),
+                                       -1.0f, 1.0f);
             const f32 over = std::acos(dot) - jt.coneAngle;
             if (over > worstCone) { worstCone = over; coneJoint = BoneOf(jt.bodyB); }
         }
@@ -846,9 +842,9 @@ void WowPhysicsStage::Run(FrameState& fs, const PoseStageContext& ctx) {
                 auto conj = [](const sb::Vec4& q) {
                     return sb::Vec4{-q.x, -q.y, -q.z, q.w};
                 };
-                sumDirect += sb::Dot3(axis(qa, jt.localFrameA), axis(qb, jt.localFrameB));
-                sumConj += sb::Dot3(axis(qa, conj(jt.localFrameA)),
-                                    axis(qb, conj(jt.localFrameB)));
+                sumDirect += sb::Dot3(axis(qa, jt.def.localFrameA), axis(qb, jt.def.localFrameB));
+                sumConj += sb::Dot3(axis(qa, conj(jt.def.localFrameA)),
+                                    axis(qb, conj(jt.def.localFrameB)));
                 ++n;
             }
             if (n > 0) {

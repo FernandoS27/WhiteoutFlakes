@@ -491,11 +491,11 @@ TEST_CASE("a D3 revolute frame is pre-rotated by the cyclic axis permutation", "
 
     CHECK(NearQ(def.localFrameA, sb::QuatMultiply(qB, rev)));
     CHECK(NearQ(def.localFrameB, sb::QuatMultiply(qC, rev)));
-    // The hinge reference is the anchor-A slot read as a quaternion. A zero
-    // there leaves the whole angular half silently inert.
-    CHECK(NearQ(def.localAnchorA, def.localFrameA));
     // …and it is NOT the raw frame, which is what a missing pre-rotation gives.
     CHECK_FALSE(NearQ(def.localFrameA, qB));
+    // The frames' origins are the two anchors, one per body.
+    CHECK(NearV(def.localAnchorA, c.tFrameB.vTranslation));
+    CHECK(NearV(def.localAnchorB, c.tFrameC.vTranslation));
 
     // What `c` actually is: x -> y -> z -> x. That is the whole reason it
     // exists — D3 authors the constrained axis on a different axis than Domino
@@ -529,13 +529,12 @@ TEST_CASE("a D3 shoulder takes the conjugate, and spherical and weld take neithe
     // twice — which a copy-paste between the branches would give.
     CHECK_FALSE(NearQ(sb::QuatMultiply(qB, sho), sb::QuatMultiply(qB, rev)));
     CHECK(def.coneAngle == c.flConeAngle);
-    CHECK(def.lowerTwist == c.flTwistLower);
-    CHECK(def.upperTwist == c.flTwistUpper);
+    CHECK(def.lower == c.flTwistLower);
+    CHECK(def.upper == c.flTwistUpper);
     // **Unconditional**, unlike the revolute's. `v63 = 1` with no flag test.
-    CHECK(def.enableTwistLimit);
+    CHECK(def.enableLimit);
 
-    // Spherical is the one family that keeps the symmetric two-anchor rule, and
-    // it discards both rotations outright.
+    // Spherical discards both rotations outright.
     REQUIRE(d3p::D3MakeJointDef(MakeConstraint(2, 0), 0, 1, def));
     CHECK(NearV(def.localAnchorA, c.tFrameB.vTranslation));
     CHECK(NearV(def.localAnchorB, c.tFrameC.vTranslation));
@@ -544,8 +543,40 @@ TEST_CASE("a D3 shoulder takes the conjugate, and spherical and weld take neithe
     REQUIRE(d3p::D3MakeJointDef(MakeConstraint(3, 0), 0, 1, def));
     CHECK(NearQ(def.localFrameA, qB));
     CHECK(NearQ(def.localFrameB, qC));
-    CHECK(NearQ(def.localAnchorA, qB));
-    CHECK(NearV(def.localAnchorB, c.tFrameB.vTranslation));
+    CHECK(NearV(def.localAnchorA, c.tFrameB.vTranslation));
+    CHECK(NearV(def.localAnchorB, c.tFrameC.vTranslation));
+}
+
+TEST_CASE("a D3 weld is soft about its angles", "[d3][phys]") {
+    // The explicit spring pair is zero on every shipped constraint, so the
+    // client synthesises one from the normalised stiffness `flParam06`:
+    // `max(1 - s, 0) * 15 + 1` hertz at damping 0.9, and (0.7, 0.7) when that
+    // is zero as well. The linear half stays rigid.
+    auto c = MakeConstraint(3, 0);
+    sb::JointDef def;
+
+    c.flParam06 = 1.0f;
+    REQUIRE(d3p::D3MakeJointDef(c, 0, 1, def));
+    CHECK(def.angularHertz == 1.0f);
+    CHECK(def.angularDampingRatio == 0.9f);
+    CHECK(def.linearHertz == 0.0f);
+
+    c.flParam06 = 0.5f;
+    REQUIRE(d3p::D3MakeJointDef(c, 0, 1, def));
+    CHECK(def.angularHertz == 8.5f);
+
+    c.flParam06 = 0.0f;
+    REQUIRE(d3p::D3MakeJointDef(c, 0, 1, def));
+    CHECK(def.angularHertz == 0.7f);
+    CHECK(def.angularDampingRatio == 0.7f);
+
+    // An authored pair wins over the synthesis.
+    c.flParam06 = 1.0f;
+    c.flParam07 = 3.0f;
+    c.flParam08 = 0.2f;
+    REQUIRE(d3p::D3MakeJointDef(c, 0, 1, def));
+    CHECK(def.angularHertz == 3.0f);
+    CHECK(def.angularDampingRatio == 0.2f);
 }
 
 TEST_CASE("D3 joint flags: collide is bit 0, the revolute's twist limit is bit 1",
@@ -553,24 +584,24 @@ TEST_CASE("D3 joint flags: collide is bit 0, the revolute's twist limit is bit 1
     sb::JointDef def;
     REQUIRE(d3p::D3MakeJointDef(MakeConstraint(0, 0), 0, 1, def));
     CHECK_FALSE(def.collideConnected);
-    CHECK_FALSE(def.enableTwistLimit);
+    CHECK_FALSE(def.enableLimit);
 
     REQUIRE(d3p::D3MakeJointDef(MakeConstraint(0, 1), 0, 1, def));
     CHECK(def.collideConnected);
-    CHECK_FALSE(def.enableTwistLimit);
+    CHECK_FALSE(def.enableLimit);
 
     REQUIRE(d3p::D3MakeJointDef(MakeConstraint(0, 2), 0, 1, def));
     CHECK_FALSE(def.collideConnected);
-    CHECK(def.enableTwistLimit);
-    CHECK(def.lowerTwist == -0.785398f);
-    CHECK(def.upperTwist == 0.785398f);
+    CHECK(def.enableLimit);
+    CHECK(def.lower == -0.785398f);
+    CHECK(def.upper == 0.785398f);
 
     // The shipped bitfield: 12, 13, 14, 15, 30, 31 — bits 1..3 on all 14,570,
     // so the twist limit is on for every shipped revolute and bit 0 decides
     // collision on 95 of them.
     REQUIRE(d3p::D3MakeJointDef(MakeConstraint(0, 15), 0, 1, def));
     CHECK(def.collideConnected);
-    CHECK(def.enableTwistLimit);
+    CHECK(def.enableLimit);
 }
 
 TEST_CASE("a D3 anchored rig hangs from its anchors instead of falling",
@@ -636,4 +667,52 @@ TEST_CASE("a D3 anchored rig hangs from its anchors instead of falling",
     // fails when they are not built.
     CHECK(drop > -20.0f);
     CHECK(worst < 50.0f);
+}
+
+TEST_CASE("an armed D3 rig comes to rest", "[d3][phys][corpus]") {
+    // "At rest" is exact: a whole second in which no bone moves at all, which only sleep gives.
+    // The skeleton is the plain case; the revived archer used to fling itself apart, its bodies
+    // overlapping in the pose it was armed from.
+    for (const char* file : {"skeleton_oneHand.app", "p6_necro_revive_westmarchRanged.app"}) {
+        const Rig rig = LoadRig(file);
+        if (!rig.app)
+            continue;
+        INFO(file);
+        auto control = std::make_shared<d3p::D3PhysicsControl>();
+        auto stage = d3p::CreateD3PhysicsStage(*rig.app, rig.bytes, nullptr, control);
+        REQUIRE(stage);
+        const FrameState bind = BindPose(*rig.app);
+        const std::vector<i32> parents = Parents(*rig.app);
+        PoseStageContext ctx;
+        ctx.nodeParents = parents;
+        ctx.frameDtMs = 16;
+        control->simulating = true;
+
+        FrameState fs = bind;
+        stage->Run(fs, ctx);
+        std::vector<Matrix44f> last = fs.boneWorldMatrices;
+        int restedAt = -1;
+        f32 drop = 0.0f, farthest = 0.0f;
+        for (int second = 1; second <= 30 && restedAt < 0; ++second) {
+            for (int frame = 0; frame < 60; ++frame) {
+                fs = bind;
+                stage->Run(fs, ctx);
+            }
+            f32 moved = 0.0f;
+            for (std::size_t i = 0; i < fs.boneWorldMatrices.size(); ++i) {
+                REQUIRE(Finite(fs.boneWorldMatrices[i]));
+                const Vector3f now = Origin(fs.boneWorldMatrices[i]);
+                moved = (std::max)(moved, Dist(now, Origin(last[i])));
+                drop = (std::min)(drop, now.z - Origin(bind.boneWorldMatrices[i]).z);
+                farthest = (std::max)(farthest, Dist(now, {0.0f, 0.0f, 0.0f}));
+            }
+            if (moved == 0.0f)
+                restedAt = second;
+            last = fs.boneWorldMatrices;
+        }
+        INFO("rested at " << restedAt << " s, dropped " << drop << ", farthest " << farthest);
+        CHECK(drop < -0.5f);
+        CHECK(farthest < 200.0f);
+        CHECK(restedAt > 0);
+    }
 }

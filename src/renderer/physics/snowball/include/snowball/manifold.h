@@ -5,12 +5,10 @@
 // generic path. That matters because the entries do **not** agree with each other about
 // margins, and those disagreements are deliberate behaviour, not accidents to unify:
 //
-//   * The triangle/sphere entry ignores the triangle's own radius and applies a hard-coded
-//     0.01, while triangle/capsule uses the radius and applies no constant. So a sphere and a
-//     capsule resting on the same mesh settle at *different heights*. Keep it that way.
-//   * Two fully overlapping parallel capsules produce a **single** contact point where the true
-//     contact region is a segment. A two-point manifold would resist rolling about the shared
-//     axis; one does not.
+//   * The triangle entries ignore the triangle's own radius and apply a hard-coded 0.01 -- the
+//     triangle's skin in every mesh collider -- where the convex entries read each shape's.
+//   * Two overlapping parallel capsules produce TWO contact points, at the ends of the shared
+//     segment (modern dmCCManifold; 2014 produced one).
 //
 // Feature ids only have to be *distinct and stable* -- the exact values are a free choice --
 // but stability is load-bearing: the id is the key the warm-start matcher carries accumulated
@@ -27,8 +25,9 @@
 
 namespace snowball {
 
-/// What the triangle/sphere and triangle/polytope entries add regardless of the triangle's own
-/// radius. Deliberately not shared with triangle/capsule, which uses the radius instead.
+struct GjkCache;
+
+/// What every triangle entry adds for the triangle, regardless of the triangle's own radius.
 inline constexpr f32 kTriangleContactMargin = 0.01f;
 
 struct ContactPoint {
@@ -41,6 +40,12 @@ struct ContactManifold {
     i32 count{0};
     Vec4 normal{};
     std::array<ContactPoint, 4> points{};
+    /// The upper half of each point's 64-bit mesh id: the triangle's index where the engine's
+    /// triangle colliders write it, and zero where they write none -- a clip crossing, a
+    /// capsule's witness or edge point, a point clipped against a polytope's face. Only the
+    /// polytope's survive into a mesh contact; the mesh stamps the index onto every sphere and
+    /// capsule point itself.
+    std::array<u32, 4> idHigh{};
 };
 
 /// The polytope SAT's warm axis: which axis won -- or separated -- last time, and at what
@@ -59,8 +64,11 @@ struct SatCache {
 ContactManifold CollideSphereSphere(const Sphere& a, const Sphere& b);
 ContactManifold CollideCapsuleSphere(const Capsule& a, const Sphere& b);
 ContactManifold CollideCapsuleCapsule(const Capsule& a, const Capsule& b);
-ContactManifold CollidePolytopeSphere(const Polytope& a, const Sphere& b);
-ContactManifold CollidePolytopeCapsule(const Polytope& a, const Capsule& b);
+/// `cache`, when given, is the contact's warm simplex: GJK starts from it and writes it back.
+ContactManifold CollidePolytopeSphere(const Polytope& a, const Sphere& b,
+                                      GjkCache* cache = nullptr);
+ContactManifold CollidePolytopeCapsule(const Polytope& a, const Capsule& b,
+                                       GjkCache* cache = nullptr);
 
 /// With a warm `cache` this runs the same cached-axis fast path as the triangle collider --
 /// but with one structural difference: a cached-axis collide that produces no points here
@@ -70,20 +78,28 @@ ContactManifold CollidePolytopePolytope(const Polytope& a, const Polytope& b,
                                         const Transform& xfB, SatCache* cache = nullptr);
 
 /// Triangles are one-sided: only the side the winding normal points to generates contacts.
-ContactManifold CollideTriangleSphere(const Triangle& a, const Sphere& b);
-ContactManifold CollideTriangleCapsule(const Triangle& a, const Capsule& b);
+/// `cache` is the triangle's GJK simplex, read and rewritten -- the mesh keeps one per
+/// triangle -- and null means a cold start.
+ContactManifold CollideTriangleSphere(const Triangle& a, const Sphere& b,
+                                      GjkCache* cache = nullptr);
+
+/// The one triangle entry that reads adjacency: a witness normal leaning into a real
+/// neighbour (`adjacentId` not -1) across its vertex or edge is refused, and an edge axis in
+/// the SAT stands only across an open edge or a real fold.
+ContactManifold CollideTriangleCapsule(const Triangle& a, const Capsule& b,
+                                       GjkCache* cache = nullptr);
 
 /// With a warm `cache` this runs the cached-axis fast path first, and it carries this engine's
-/// one DELIBERATE collision defect: a cached **edge** axis whose pair goes degenerate inside
-/// the staleness band returns an empty manifold with NO full-SAT fallback. Intentional,
-/// preserved for compatibility with the reference engine; adding the fallback diverges from
-/// the pinned behaviour. Null cache = always the full sweep, no writes -- the direct
-/// narrowphase entry.
+/// one DELIBERATE collision defect: a cached **edge** pair whose collide finds it degenerate
+/// returns an empty manifold with NO full-SAT fallback. (A pair already degenerate when its
+/// separation is measured goes to the sweep, as the engine's does, so this takes a cross
+/// product right at the threshold.) Intentional, preserved for compatibility with the
+/// reference engine; adding the fallback diverges from the pinned behaviour. Null cache =
+/// always the full sweep, no writes -- the direct narrowphase entry.
 ///
-/// There is deliberately no admissibility check on the winning axis: a generated faceB or edge
-/// normal is never refused for pointing into a neighbouring triangle's territory. The
-/// adjacency-modified planes still steer the sweep -- and one of them winning yields nothing
-/// -- but once an axis generates a manifold, no test second-guesses its direction.
+/// Adjacency plays no part: the SAT runs over the triangle's face, B's faces and the edge
+/// pairs, as the engine's collider does. The internal-edge handling a mesh gets comes from
+/// the manifold reduction, not from here.
 ContactManifold CollideTrianglePolytope(const Triangle& a, const Polytope& b,
                                         const Transform& xfB, SatCache* cache = nullptr);
 

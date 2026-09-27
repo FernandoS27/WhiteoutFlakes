@@ -34,10 +34,12 @@
 // vertex buffer. The product is the same; a renderer that already has a
 // skinning palette can hand the second half to the GPU.
 //
-// The recovery is `DOMINO_GLUE.md` §6.8 (this half) and `CLOTH_HOST_NOTES.md`
-// (the solver's host contract) in the Domino repo, from `CModelPhysics_Build`,
-// `M3Physics_StepCloth` and `M3Cloth_SkinInfluencedMesh` in the SC2 IDB.
-// Compiled only under WDX_ENABLE_PHYSICS.
+// The chunk half is recovered in `DOMINO_GLUE.md` §6.8 in the Domino repo, from
+// `CModelPhysics_Build`, `M3Physics_StepCloth` and `M3Cloth_SkinInfluencedMesh`
+// in the SC2 IDB. The solver is not StarCraft II's any more: Snowball's cloth
+// is Diablo IV's generation of `dmCloth`, so the mesh goes through Snowball's
+// cooker and `PHCL`'s tuning is mapped onto D4's parameter block (see
+// `ParamsOf`). Compiled only under WDX_ENABLE_PHYSICS.
 // ============================================================================
 
 #include "whiteout/flakes/pose_stage.h"
@@ -55,11 +57,14 @@ struct Model;
 
 namespace whiteout::flakes::renderer::profiles::sc2_heroes {
 
-/// @brief One `PHCL`, built into the records `snowball::Cloth::Create` consumes.
+/// @brief One `PHCL`, cooked into the record `snowball::Cloth::Create` consumes.
 struct Sc2ClothPiece {
-    /// @brief Everything but the per-frame inputs. Kept for the lifetime of the
-    ///        stage because `Cloth::SetScale` rebuilds from it.
-    ::snowball::ClothDef def;
+    /// @brief The cooked cloth: particles pinned-first, the mesh edges and the
+    ///        pairs across them as distance constraints, the capsules, and the
+    ///        local bones with their bind poses.
+    ::snowball::ClothAsset asset;
+    /// @brief `PHCL`'s tuning block, mapped onto D4's.
+    ::snowball::ClothParams params;
 
     /// @brief Which `PHCL` this came from, so a caller can get back to the
     ///        `PHAC` records without re-deriving which chunk names which region.
@@ -71,7 +76,7 @@ struct Sc2ClothPiece {
     std::vector<std::size_t> influencedRegions;
 
     /// @brief Simulated-region vertex -> particle, `-1` for a vertex the build
-    ///        dropped. `BuildCloth` reorders particles pinned-first, so this is
+    ///        dropped. `CookCloth` reorders particles pinned-first, so this is
     ///        the only way back from a `PHAC` slot to a palette slot.
     std::vector<::whiteout::i16> oldToNew;
 
@@ -79,9 +84,6 @@ struct Sc2ClothPiece {
     ///        bind of the node the particle drives is `translate(-restPosition)`
     ///        — see @ref Sc2ClothBuild.
     std::vector<Vector3f> restPositions;
-
-    /// @brief Bones whose anchor SQTs the frame has to refresh (`PHCL.skinBones`).
-    std::vector<::whiteout::u16> skinBones;
 
     /// @brief First palette node this cloth's particles occupy, relative to the
     ///        end of the real skeleton.
@@ -103,10 +105,10 @@ struct Sc2ClothPiece {
 ///     model-space matrix" is exactly what a pose stage does.
 ///
 /// A particle's inverse bind is a pure translation because the *rotation* half
-/// is already inside the output frame: Snowball's `BuildOutputFrames` composes
-/// the authoring-built reference rows through the live particle basis, and with
-/// the identity bind rows fed in here that product is exactly
-/// `restBasis^-1 * liveBasis`, with the live particle position as the origin.
+/// is already inside the output frame: the cooker stores each particle's rest
+/// basis inverted, and the solver composes it through the live basis, so the
+/// frame is exactly `restBasis^-1 * liveBasis`, with the live particle position
+/// as the origin.
 struct Sc2ClothBuild {
     std::vector<Sc2ClothPiece> pieces;
     /// @brief Particles across all pieces; the number of nodes appended.

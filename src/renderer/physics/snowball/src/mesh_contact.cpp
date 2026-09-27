@@ -5,6 +5,7 @@
 
 #include "snowball/manifold.h"
 #include "snowball/shape.h"
+#include "snowball/alloc.h"
 
 namespace snowball {
 namespace {
@@ -13,13 +14,13 @@ f32 SignedArea(const Vec4& normal, const Vec4& a, const Vec4& b) {
     return Dot3(Cross3(a, b), normal);
 }
 
-/// Cluster normals are renormalised through the engine's reciprocal square root, not a divide.
-Vec4 Normalize(const Vec4& v) { return v * Rsqrt(Vec4::Splat(LengthSquared3(v))).x; }
+/// Cluster normals are renormalised through a true divide (sqrtss + divss in ReduceManifolds,
+/// 0x1434A54F0), not the engine's reciprocal estimate.
+Vec4 Normalize(const Vec4& v) { return v * (1.0f / std::sqrt(LengthSquared3(v))); }
 
 /// Every triangle the mesh paths collide carries this radius -- neither triangle accessor
-/// sets one, so each loop stamps it onto its local copy before colliding. The sphere and
-/// polytope entries ignore it (their 0.01 is hard-coded); the capsule entry READS it, and
-/// forgetting the stamp rests a capsule exactly 0.01 too low on every mesh.
+/// sets one, so each loop stamps it onto its local copy. The discrete colliders hard-code
+/// their own 0.01 and ignore it; the TOI core's proxy reads it.
 constexpr f32 kMeshTriangleRadius = 0.01f;
 
 }  // namespace
@@ -31,13 +32,19 @@ void ReducePoints(Manifold& manifold, std::span<const ManifoldPoint> points) {
     }
     const Vec4& normal = manifold.normal;
 
-    // 1. The deepest point. Every stage uses the same 1% bias, so a tie is broken by whichever
-    //    candidate came first rather than by the last one to arrive.
+    // 1. The point farthest along a tangent seeded from the normal. Every stage compares the
+    //    candidate scaled by the 1% bias against the unscaled best, so which of two equal
+    //    candidates wins depends on the value's sign.
+    Vec4 tangent = std::abs(normal.y) > 0.5f ? Vec4{normal.y, -normal.x, 0.0f, 0.0f}
+                                             : Vec4{normal.z, 0.0f, -normal.x, 0.0f};
+    tangent = tangent * (1.0f / std::sqrt(LengthSquared3(tangent)));
     i32 best = 0;
-    f32 bestSeparation = constants::kMaxFloat.x;
+    f32 bestExtent = -constants::kMaxFloat.x;
     for (usize i = 0; i < points.size(); ++i) {
-        if (points[i].separation * kReduceBias < bestSeparation) {
-            bestSeparation = points[i].separation;
+        const Vec4& p = points[i].point;
+        const f32 d = (p.y * tangent.y + p.x * tangent.x) + p.z * tangent.z;
+        if (d * kReduceBias > bestExtent) {
+            bestExtent = d;
             best = static_cast<i32>(i);
         }
     }
@@ -104,16 +111,16 @@ void ReducePoints(Manifold& manifold, std::span<const ManifoldPoint> points) {
     }
 }
 
-std::vector<Manifold> ReduceManifolds(std::span<const Manifold> fresh,
+Vector<Manifold> ReduceManifolds(std::span<const Manifold> fresh,
                                       std::span<const Manifold> previous,
                                       const Vec4& meshRotation) {
-    std::vector<Manifold> out;
+    Vector<Manifold> out;
     if (fresh.empty()) {
         return out;
     }
 
     // -- seed: distinct normals, more than 5 degrees apart, at most three of them ------------
-    std::vector<Vec4> clusters;
+    Vector<Vec4> clusters;
     clusters.push_back(fresh[0].normal);
     for (usize i = 1; i < fresh.size() && clusters.size() < kMaxMeshManifolds; ++i) {
         f32 closest = -constants::kMaxFloat.x;
@@ -126,9 +133,9 @@ std::vector<Manifold> ReduceManifolds(std::span<const Manifold> fresh,
     }
 
     // -- refine: Lloyd's algorithm, four passes at most, stopping as soon as nothing moves ---
-    std::vector<i32> assignment(fresh.size(), -1);
+    Vector<i32> assignment(fresh.size(), -1);
     for (i32 pass = 0; pass < 4; ++pass) {
-        std::vector<Vec4> sum(clusters.size());
+        Vector<Vec4> sum(clusters.size());
         bool moved = false;
         for (usize i = 0; i < fresh.size(); ++i) {
             i32 best = 0;
@@ -161,7 +168,7 @@ std::vector<Manifold> ReduceManifolds(std::span<const Manifold> fresh,
     }
 
     // -- gather: every point of every manifold, into its cluster ------------------------------
-    std::vector<std::vector<ManifoldPoint>> gathered(clusters.size());
+    Vector<Vector<ManifoldPoint>> gathered(clusters.size());
     for (usize i = 0; i < fresh.size(); ++i) {
         const Manifold& m = fresh[i];
         auto& bucket = gathered[static_cast<usize>(assignment[i])];
@@ -182,10 +189,9 @@ std::vector<Manifold> ReduceManifolds(std::span<const Manifold> fresh,
     }
 
     // -- warm start: match each new patch to an old one by normal, then by point id -----------
-    const Mtx toWorld = RotationMatrix(meshRotation);
-    std::vector<bool> claimed(previous.size(), false);
+    Vector<bool> claimed(previous.size(), false);
     for (Manifold& m : out) {
-        const Vec4 worldNormal = toWorld.Transform(m.normal);
+        const Vec4 worldNormal = QuatRotate(meshRotation, m.normal);
         for (usize j = 0; j < previous.size(); ++j) {
             if (claimed[j] || Dot3(worldNormal, previous[j].normal) <= kClusterCosine) {
                 continue;
@@ -203,18 +209,17 @@ namespace {
 /// The shared tail of all three entry points: collide every queried triangle in the mesh's own
 /// frame, keep the manifolds that touched, reduce them, then lift the survivors into the world.
 ///
-/// Stamping the triangle index into the high half of each id happens here rather than in the
-/// narrowphase, because the narrowphase does not know which triangle it was handed. Feature
-/// ids only ever meet other ids produced by this same path, so their values are free to
-/// choose; what matters is that the stamp is uniform across every point of a manifold, which
-/// is what keeps warm-start matching from pairing a point with its namesake on a neighbouring
-/// triangle.
+/// The high half of each id is the warm-start matcher's too. The sphere and capsule loops
+/// stamp the triangle's index onto every point (`stamp`); the polytope loop stamps nothing
+/// and keeps what the collider wrote (`ContactManifold::idHigh`) -- so a polytope's face-clip
+/// points on two neighbouring triangles can share an id, and warm-start from each other,
+/// exactly as the engine's do.
 template <typename Collide>
-std::vector<Manifold> CollideMesh(const TriangleSource& mesh,
-                                  std::span<const MeshTriangleEntry> entries,
+Vector<Manifold> CollideMesh(const TriangleSource& mesh,
+                                  std::span<MeshTriangleEntry> entries,
                                   const Transform& xfMesh, std::span<const Manifold> previous,
-                                  Collide&& collide) {
-    std::vector<Manifold> touched;
+                                  bool stamp, Collide&& collide) {
+    Vector<Manifold> touched;
     for (usize i = 0; i < entries.size(); ++i) {
         Triangle triangle = mesh.FullTriangle(entries[i].triangle);
         triangle.radius = kMeshTriangleRadius;
@@ -230,20 +235,19 @@ std::vector<Manifold> CollideMesh(const TriangleSource& mesh,
             ManifoldPoint& point = m.points[static_cast<usize>(p)];
             point.point = source.point;
             point.separation = source.separation;
-            point.id = static_cast<u64>(source.id) |
-                       (static_cast<u64>(static_cast<u32>(triangle.index))
-                        << 32);
+            const u32 high =
+                stamp ? static_cast<u32>(triangle.index) : hit.idHigh[static_cast<usize>(p)];
+            point.id = static_cast<u64>(source.id) | (static_cast<u64>(high) << 32);
         }
         touched.push_back(m);
     }
 
-    std::vector<Manifold> out = ReduceManifolds(touched, previous, xfMesh.rotation);
-    const Mtx rotation = RotationMatrix(xfMesh.rotation);
+    Vector<Manifold> out = ReduceManifolds(touched, previous, xfMesh.rotation);
     for (Manifold& m : out) {
-        m.normal = rotation.Transform(m.normal);
+        m.normal = QuatRotate(xfMesh.rotation, m.normal);
         for (i32 p = 0; p < m.count; ++p) {
             ManifoldPoint& point = m.points[static_cast<usize>(p)];
-            point.point = rotation.Transform(point.point) + xfMesh.position;
+            point.point = QuatRotate(xfMesh.rotation, point.point) + xfMesh.position;
         }
     }
     return out;
@@ -251,29 +255,30 @@ std::vector<Manifold> CollideMesh(const TriangleSource& mesh,
 
 }  // namespace
 
-std::vector<Manifold> CollideMeshSphere(const TriangleSource& mesh,
-                                        std::span<const MeshTriangleEntry> entries,
+Vector<Manifold> CollideMeshSphere(const TriangleSource& mesh,
+                                        std::span<MeshTriangleEntry> entries,
                                         const Sphere& sphere, const Transform& xfMesh,
                                         std::span<const Manifold> previous) {
-    return CollideMesh(mesh, entries, xfMesh, previous,
-                       [&](const Triangle& t, usize) { return CollideTriangleSphere(t, sphere); });
-}
-
-std::vector<Manifold> CollideMeshCapsule(const TriangleSource& mesh,
-                                         std::span<const MeshTriangleEntry> entries,
-                                         const Capsule& capsule, const Transform& xfMesh,
-                                         std::span<const Manifold> previous) {
-    return CollideMesh(mesh, entries, xfMesh, previous, [&](const Triangle& t, usize) {
-        return CollideTriangleCapsule(t, capsule);
+    return CollideMesh(mesh, entries, xfMesh, previous, true, [&](const Triangle& t, usize i) {
+        return CollideTriangleSphere(t, sphere, &entries[i].cache);
     });
 }
 
-std::vector<Manifold> CollideMeshPolytope(const TriangleSource& mesh,
+Vector<Manifold> CollideMeshCapsule(const TriangleSource& mesh,
+                                         std::span<MeshTriangleEntry> entries,
+                                         const Capsule& capsule, const Transform& xfMesh,
+                                         std::span<const Manifold> previous) {
+    return CollideMesh(mesh, entries, xfMesh, previous, true, [&](const Triangle& t, usize i) {
+        return CollideTriangleCapsule(t, capsule, &entries[i].cache);
+    });
+}
+
+Vector<Manifold> CollideMeshPolytope(const TriangleSource& mesh,
                                           std::span<MeshTriangleEntry> entries,
                                           const Polytope& polytope, const Transform& xfShape,
                                           const Transform& xfMesh,
                                           std::span<const Manifold> previous, bool invalidateSat) {
-    return CollideMesh(mesh, entries, xfMesh, previous, [&](const Triangle& t, usize i) {
+    return CollideMesh(mesh, entries, xfMesh, previous, false, [&](const Triangle& t, usize i) {
         // The TOI advance teleported the body; whatever axis separated it before the advance
         // says nothing now. Cooling happens per triangle as it is visited: clearing the type
         // byte marks the cache cold before the SAT reads it.
@@ -293,50 +298,40 @@ namespace {
 constexpr f32 kAxisStore = 32767.0f;
 constexpr f32 kAxisLoad = 0.000030518509f;
 
-/// A cached axis is trusted only while the pair closes by less than this over the step.
-/// linearSlop, reused -- and compared against zero separation, not the core's target.
-constexpr f32 kAxisApproach = 0.005f;
 
-Vec4 Rotate(const Vec4& q, const Vec4& v) { return RotationMatrix(q).Transform(v); }
-
-Vec4 InvRotate(const Vec4& q, const Vec4& v) {
-    return Transpose3(RotationMatrix(q)).Transform(v);
-}
-
-Vec4 ToWorld(const Transform& xf, const Vec4& p) {
-    return RotationMatrix(xf.rotation).Transform(p) + xf.position;
-}
 
 }  // namespace
 
 void UpdateTriangleBuffer(MeshContactState& state, const TriangleSource& mesh,
-                          const Aabb& localBounds) {
-    // The reuse check, xyz lanes only: while the query box still fits inside the fattened one,
-    // the previous triangle set AND its warm state stand.
-    if (state.primed && state.cached.lower.x <= localBounds.lower.x &&
-        state.cached.lower.y <= localBounds.lower.y &&
-        state.cached.lower.z <= localBounds.lower.z &&
-        localBounds.upper.x <= state.cached.upper.x &&
-        localBounds.upper.y <= state.cached.upper.y &&
-        localBounds.upper.z <= state.cached.upper.z) {
+                          const Aabb& localBounds, f32 margin) {
+    // The reuse check, xyz lanes only (dmMeshContact::UpdateTriangleBuffer, WoW 0x1434A4E80):
+    // the previous triangle set AND its warm state stand while the query box still fits inside
+    // the cached one, and the cached one is no looser than four margins on any side.
+    const Aabb& c = state.cached;
+    const Aabb& b = localBounds;
+    const f32 slack = margin * 4.0f;
+    if (state.primed && b.upper.x <= c.upper.x && b.upper.y <= c.upper.y &&
+        b.upper.z <= c.upper.z && c.lower.x <= b.lower.x && c.lower.y <= b.lower.y &&
+        c.lower.z <= b.lower.z && c.upper.x <= b.upper.x + slack &&
+        c.upper.y <= b.upper.y + slack && c.upper.z <= b.upper.z + slack &&
+        b.lower.x - slack <= c.lower.x && b.lower.y - slack <= c.lower.y &&
+        b.lower.z - slack <= c.lower.z) {
         return;
     }
     state.primed = true;
 
-    // centre +/- 1.5x the half extent, associated exactly as written: 1.5 applied to the
-    // half extent (0.5 * (upper - lower)). Reassociating changes the box's last bits, and
-    // with them the step on which a moving body re-queries.
-    const Vec4 centre = (localBounds.lower + localBounds.upper) * 0.5f;
-    const Vec4 reach = ((localBounds.upper - localBounds.lower) * 0.5f) * 1.5f;
+    // The query box grown by the fixture's own margin, as centre and half extent.
+    const Vec4 centre = (b.upper + b.lower) * 0.5f;
+    const Vec4 reach = (b.upper - b.lower) * 0.5f + Vec4::Splat(margin);
     state.cached = Aabb{centre - reach, centre + reach};
 
-    std::vector<i32> indices;
+    Vector<i32> indices;
     mesh.Query(state.cached, indices);
 
     // Sorted merge -- both sides ascend by triangle index, which `TriangleSource::Query`
     // guarantees; an unsorted query would silently shed warm state here. A survivor keeps
     // its whole entry; a newcomer starts with a cold cache and a zero axis.
-    std::vector<MeshTriangleEntry> merged;
+    Vector<MeshTriangleEntry> merged;
     merged.reserve(indices.size());
     auto old = state.entries.begin();
     for (const i32 triangle : indices) {
@@ -365,48 +360,51 @@ ToiOutput MeshTimeOfImpact(MeshContactState& state, const TriangleSource& mesh,
 
     // The convex shape's centroid at sweep start, in the mesh's own frame -- what the
     // back-face cull tests every triangle against.
-    const Vec4 originMesh = sweepMesh.c0 - Rotate(sweepMesh.q0, localCentreMesh);
-    const Vec4 originConvex = sweepConvex.c0 - Rotate(sweepConvex.q0, localCentreConvex);
-    const Vec4 centroidLocal = InvRotate(
-        sweepMesh.q0, Rotate(sweepConvex.q0, convexCentroid) + originConvex - originMesh);
+    const Vec4 originMesh = sweepMesh.c0 - QuatRotate(sweepMesh.q0, localCentreMesh);
+    const Vec4 originConvex = sweepConvex.c0 - QuatRotate(sweepConvex.q0, localCentreConvex);
+    const Vec4 endMesh = sweepMesh.c - QuatRotate(sweepMesh.q, localCentreMesh);
+    const Vec4 endConvex = sweepConvex.c - QuatRotate(sweepConvex.q, localCentreConvex);
+    const Vec4 centroidLocal = QuatInvRotate(
+        sweepMesh.q0, QuatRotate(sweepConvex.q0, convexCentroid) + originConvex - originMesh);
 
     for (MeshTriangleEntry& entry : state.entries) {
         Triangle tri = mesh.PlainTriangle(entry.triangle);
         tri.radius = kMeshTriangleRadius;
         const SupportProxy triProxy{Shape{tri}};
 
-        // Early-out 1: the cached separating axis, when there is one. Separation is measured
-        // support-to-support at both sweep endpoints -- endpoint-only on purpose, mid-sweep
-        // rotation is deliberately ignored -- and the skip needs "separated at both ends,
-        // closing slower than the slop".
-        const Vec4 axis{static_cast<f32>(entry.axis[0]) * kAxisLoad,
-                        static_cast<f32>(entry.axis[1]) * kAxisLoad,
-                        static_cast<f32>(entry.axis[2]) * kAxisLoad};
-        if (Dot3(axis, axis) > 0.0f) {
-            const auto separation = [&](f32 t) {
-                const Transform xfA = SweepTransform(sweepMesh, localCentreMesh, t);
-                const Transform xfB = SweepTransform(sweepConvex, localCentreConvex, t);
-                const Vec4 supportA =
-                    triProxy.Vertex(triProxy.Support(InvRotate(xfA.rotation, axis)));
-                const Vec4 supportB =
-                    convex.Vertex(convex.Support(InvRotate(xfB.rotation, -axis)));
-                return Dot3(axis, ToWorld(xfB, supportB) - ToWorld(xfA, supportA));
-            };
-            const f32 sepEnd = separation(1.0f);
-            if (sepEnd > 0.0f) {
-                const f32 sepStart = separation(0.0f);
-                if (sepStart > 0.0f && sepEnd - sepStart >= -kAxisApproach) {
-                    continue;
-                }
-            }
+        // Triangles are one-sided: a convex centred behind the face is culled first.
+        const Vec4 raw = tri.RawNormal();
+        const Vec4 normal = raw * (1.0f / std::sqrt(LengthSquared3(raw)));
+        if (!(Dot3(normal, centroidLocal - tri.v1) > 0.0f)) {
+            continue;
         }
 
-        // Early-out 2: triangles are one-sided. The normal goes through the approximate
-        // rsqrt before the sign test, which matters exactly once: a degenerate triangle's
-        // NaN compares false and is NOT culled, and the core sorts it out instead.
-        const Vec4 raw = tri.RawNormal();
-        const Vec4 normal = raw * Rsqrt(Vec4::Splat(LengthSquared3(raw))).x;
-        if (Dot3(normal, centroidLocal - tri.v1) <= 0.0f) {
+        // Then the pair is skipped outright while it stays clear along one axis at both sweep
+        // ends -- the axis the last separated sweep cached, or else the face normal. "Clear"
+        // is beyond the convex's radius less the triangle's 0.01, which is zero for a
+        // polytope: a body resting just above the face with nothing closing never reaches the
+        // time-of-impact solve at all.
+        Vec4 axis{static_cast<f32>(entry.axis[0]) * kAxisLoad,
+                  static_cast<f32>(entry.axis[1]) * kAxisLoad,
+                  static_cast<f32>(entry.axis[2]) * kAxisLoad};
+        if (Dot3(axis, axis) == 0.0f) {
+            axis = QuatRotate(sweepMesh.q0, normal);
+        }
+        // Both ends are the sweeps' stored poses, not a SweepTransform, and the supports are
+        // measured from vertex 0 (dmMeshContact::TimeOfImpact, WoW 0x1434A3F30).
+        const auto separation = [&](const Vec4& qMesh, const Vec4& atMesh, const Vec4& qConvex,
+                                    const Vec4& atConvex) {
+            const Vec4 supportA =
+                triProxy.Vertex(triProxy.SupportFromFirst(QuatInvRotate(qMesh, axis)));
+            const Vec4 supportB =
+                convex.Vertex(convex.SupportFromFirst(QuatInvRotate(qConvex, axis) * -1.0f));
+            return Dot3((QuatRotate(qConvex, supportB) + atConvex) -
+                            (QuatRotate(qMesh, supportA) + atMesh),
+                        axis);
+        };
+        const f32 clear = std::fmax(convex.Radius() - kMeshTriangleRadius, 0.0f);
+        if (separation(sweepMesh.q0, originMesh, sweepConvex.q0, originConvex) > clear &&
+            separation(sweepMesh.q, endMesh, sweepConvex.q, endConvex) > clear) {
             continue;
         }
 
@@ -426,7 +424,7 @@ ToiOutput MeshTimeOfImpact(MeshContactState& state, const TriangleSource& mesh,
             const Vec4 d = o.witnessB - o.witnessA;
             const f32 lengthSquared = LengthSquared3(d);
             if (lengthSquared > constants::kZeroSafe.x) {
-                const Vec4 scaled = d * Rsqrt(Vec4::Splat(lengthSquared)).x * kAxisStore;
+                const Vec4 scaled = d * (1.0f / std::sqrt(lengthSquared)) * kAxisStore;
                 entry.axis = {
                     static_cast<i16>(std::clamp(scaled.x, -kAxisStore, kAxisStore)),
                     static_cast<i16>(std::clamp(scaled.y, -kAxisStore, kAxisStore)),

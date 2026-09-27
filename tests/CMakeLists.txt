@@ -1426,8 +1426,9 @@ if(WDX_ENABLE_M3)
         wdx_add_test(sc2_physics_test sc2_physics_test.cpp)
         # PHCL -> Snowball's cloth solver, and back into the skinning palette.
         # Unlike the rigid-body test this one reads the built records, so it
-        # needs Snowball's headers — `Sc2ClothPiece` carries a `ClothDef` by
-        # value rather than hiding one, because the records *are* the result.
+        # needs Snowball's headers — `Sc2ClothPiece` carries the cooked
+        # `ClothAsset` by value rather than hiding it, because the record *is* the
+        # result.
         wdx_add_test(sc2_cloth_test sc2_cloth_test.cpp)
         target_link_libraries(sc2_cloth_test PRIVATE snowball)
     endif()
@@ -1526,6 +1527,11 @@ if(WDX_ENABLE_D3)
         # option turns off.
         wdx_add_test(d3_cloth_test d3_cloth_test.cpp)
     endif()
+endif()
+# The settle helper the SC2 and D3 stages share, against a bare Snowball scene.
+if(WDX_ENABLE_PHYSICS AND (WDX_ENABLE_M2 OR WDX_ENABLE_M3 OR WDX_ENABLE_D3))
+    wdx_add_test(rig_settle_test rig_settle_test.cpp)
+    target_link_libraries(rig_settle_test PRIVATE snowball)
 endif()
 
 # The baked-vertex-buffer description check. Compiled unconditionally — it

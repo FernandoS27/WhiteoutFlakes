@@ -12,11 +12,10 @@
 //     the iteration cap.
 //   * **The tolerances are this engine's, not stock.** target = max(rA + rB - 0.015, 0.005)
 //     with a band of +/-0.00125 and a root tolerance of 1.25e-4; caps of 20 outer / 50 root /
-//     32 axis iterations. Every pinned impact time depends on these exact numbers.
-//   * **The false position step divides through `Rcp`.** The approximate reciprocal (rcpps
-//     plus a Newton step), not a true divide -- and so does the sweep advance's `beta`.
-//     Swapping in an exact divide moves the roots by ulps and every regression value pinned
-//     downstream of them.
+//     96 axis iterations. Every pinned impact time depends on these exact numbers.
+//   * **Modern Domino divides.** The false position step, the sweep advance's `beta` and
+//     every normalisation are true divides and square roots (WoW 0x1434C4CE0, 0x14348E6D0),
+//     and every rotation goes through the quaternion, never a matrix.
 //
 // The overlap state reports the trial time it was discovered at, not zero -- a distinction
 // that only matters to a caller that rescales, which is exactly what ProcessToiCandidate does.
@@ -44,15 +43,15 @@ struct Sweep {
 };
 
 /// @brief The pose at fraction `t` of the sweep: nlerp for the rotation -- with the dot-sign
-/// flip and the approximate-rsqrt normalise -- and a lerp for the centre, with the body origin
+/// flip and an exact `1/sqrt` normalise -- and a lerp for the centre, with the body origin
 /// re-derived from the local centre.
 Transform SweepTransform(const Sweep& sweep, const Vec4& localCentre, f32 t);
 
 /// @brief Move the sweep's START to fraction `alpha`, leaving the end where it is.
 ///
 /// A no-op unless `alpha0 < alpha` and at least FLT_EPSILON of the step remains: the first
-/// guard stops the start moving backwards, the second keeps `beta`'s reciprocal away from a
-/// vanishing remainder. `beta` goes through `Rcp`, not a true divide (see the header note).
+/// guard stops the start moving backwards, the second keeps `beta`'s divide away from a
+/// vanishing remainder.
 void AdvanceSweep(Sweep& sweep, f32 alpha);
 
 /// The per-body sub-step budget: a body that has hit this many impacts in one step is
@@ -72,10 +71,9 @@ inline constexpr f32 kToiBaumgarte = 0.75f;
 /// bit pattern 0x3F7FFF38 is the contract, not a rounding of anything simpler).
 inline constexpr f32 kToiSnapToOne = 0.99998808f;
 
-/// The TOI island's velocity clamps: one sub-integrate may move a body at most 2 units and
-/// turn it at most pi/4 -- an eighth of a turn, a deliberately tight rotation budget that
-/// every fast-rotation trajectory is pinned against. Widening it is a behaviour change.
-inline constexpr f32 kMaxTranslation = 2.0f;
+/// The per-integrate velocity clamps, shared by the main and TOI islands: one integrate may
+/// move a body at most 4 units and turn it at most pi/4, both by one shared scale factor.
+inline constexpr f32 kMaxTranslation = 4.0f;
 inline constexpr f32 kMaxRotation = 0.7853981852531433f;  // pi/4 as float32 (0x3F490FDB)
 
 enum class ToiState : i32 {

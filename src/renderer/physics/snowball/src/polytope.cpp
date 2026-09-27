@@ -2,61 +2,44 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 
 namespace snowball {
 namespace {
 
-/// Accumulated second moments of the whole solid about the origin, plus its volume and the
-/// first moment. Every face is fanned into triangles and each triangle closed to the origin as
-/// a tetrahedron, so a closed hull sums to the solid regardless of how its faces are shaped.
-struct Moments {
-    f32 volume{0.0f};
-    Vec4 firstMoment{};
-    f32 covariance[3][3]{};
-};
-
-void AccumulateTetrahedron(Moments& m, const Vec4& a, const Vec4& b, const Vec4& c) {
-    // Signed six-volume of the tet (0, a, b, c).
-    const f32 det = Dot3(a, Cross3(b, c));
-    if (det == 0.0f) {
+/// Every face fanned from its first half-edge's origin, relative to vertex 0 -- the walk both
+/// dmPolytopeData::ComputeMassProperties (WoW 0x1434927E0) and dmPolytope::ComputeMass
+/// (0x1434BEA80) make, so their sums run in this order.
+template <typename Fn>
+void ForEachFanTriangle(const Hull& hull, Fn&& fn) {
+    if (hull.vertices.empty()) {
         return;
     }
-    m.volume += det;
-    m.firstMoment = m.firstMoment + (a + b + c) * det;
-
-    // C = det * A * Ccanon * A^T with A's columns a, b, c, and Ccanon the canonical tetrahedron
-    // covariance (2,1,1 / 1,2,1 / 1,1,2) over 120.
-    const std::array<Vec4, 3> col{a, b, c};
-    constexpr f32 canon[3][3] = {{2.0f, 1.0f, 1.0f}, {1.0f, 2.0f, 1.0f}, {1.0f, 1.0f, 2.0f}};
-    for (i32 i = 0; i < 3; ++i) {
-        const f32 ai[3] = {col[0].x, col[1].x, col[2].x};
-        const f32 aj[3] = {col[0].y, col[1].y, col[2].y};
-        const f32 ak[3] = {col[0].z, col[1].z, col[2].z};
-        const f32* rows[3] = {ai, aj, ak};
-        for (i32 j = 0; j < 3; ++j) {
-            f32 sum = 0.0f;
-            for (i32 p = 0; p < 3; ++p) {
-                for (i32 q = 0; q < 3; ++q) {
-                    sum += canon[p][q] * rows[i][p] * rows[j][q];
-                }
-            }
-            m.covariance[i][j] += det * sum;
+    const Vec4 ref = hull.vertices[0];
+    const auto origin = [&](i32 e) {
+        return hull.vertices[static_cast<usize>(hull.edges[static_cast<usize>(e)].origin)] - ref;
+    };
+    const auto next = [&](i32 e) { return hull.edges[static_cast<usize>(e)].next; };
+    for (const HullFace& face : hull.faces) {
+        const i32 e0 = face.firstEdge;
+        const i32 e1 = next(e0);
+        const Vec4 p0 = origin(e0);
+        Vec4 p1 = origin(e1);
+        usize guard = hull.edges.size();
+        for (i32 e = next(e1); e != e0 && guard-- > 0; e = next(e)) {
+            const Vec4 p2 = origin(e);
+            fn(p0, p1, p2);
+            p1 = p2;
         }
     }
 }
 
-Moments HullMoments(const Hull& hull) {
-    Moments m;
-    for (i32 f = 0; f < static_cast<i32>(hull.faces.size()); ++f) {
-        const std::vector<i32> loop = hull.FaceVertices(f);
-        for (usize k = 1; k + 1 < loop.size(); ++k) {
-            AccumulateTetrahedron(m, hull.vertices[static_cast<usize>(loop[0])],
-                                  hull.vertices[static_cast<usize>(loop[k])],
-                                  hull.vertices[static_cast<usize>(loop[k + 1])]);
-        }
-    }
-    return m;
-}
+constexpr f32 kSixth = 0.16666667f;          // 0x3E2AAAAB
+constexpr f32 kTwentyFourth = 0.041666668f;  // 0x3D2AAAAB
+constexpr f32 kSixtieth = 0.016666668f;      // 0x3C888889
+constexpr f32 kOneTwentieth = 0.0083333338f; // 0x3C088889
+
+Vec4 Yzx(const Vec4& v) { return {v.y, v.z, v.x, 0.0f}; }
 
 }  // namespace
 
@@ -66,61 +49,98 @@ Polytope MakePolytope(std::span<const Vec4> points, f32 scale) {
     ScaleHull(p.hull, scale);
     p.margin = kPolytopeMargin;
 
-    const Moments m = HullMoments(p.hull);
-    p.volume = m.volume / 6.0f;
-    // First moment is sum(det * (a+b+c)); the tet centroid is (a+b+c)/4, so the division by
-    // four and the six from the volume fold into this.
-    p.centroid = m.volume != 0.0f ? m.firstMoment * (1.0f / (4.0f * m.volume)) : Vec4{};
+    // dmPolytopeData::ComputeMassProperties: the volume from the fans' x terms, the centroid
+    // from their first moments, both about vertex 0.
+    f32 volume6 = 0.0f;
+    Vec4 moment{};
+    ForEachFanTriangle(p.hull, [&](const Vec4& p0, const Vec4& p1, const Vec4& p2) {
+        const Vec4 d = Cross3(p1 - p0, p2 - p0);
+        const Vec4 s01 = p1 + p0;
+        const Vec4 f1 = s01 + p2;
+        volume6 = volume6 + d.x * f1.x;
+        moment = moment + ((s01 * p1 + p0 * p0) + p2 * f1) * d;
+    });
+    p.volume = kSixth * volume6;
+    const Vec4 ref = p.hull.vertices.empty() ? Vec4{} : p.hull.vertices[0];
+    p.centroid = 0.0f < p.volume
+                     ? Vec4{(0.25f * moment.x) * kSixth / p.volume,
+                            (0.25f * moment.y) * kSixth / p.volume,
+                            (0.25f * moment.z) * kSixth / p.volume, 0.0f} +
+                           ref
+                     : ref;
     return p;
 }
 
 Polytope MakeBox(const Vec4& halfExtents, const Transform& xf, f32 scale) {
-    const Vec4 h{std::max(halfExtents.x, kMinBoxHalfExtent),
-                 std::max(halfExtents.y, kMinBoxHalfExtent),
-                 std::max(halfExtents.z, kMinBoxHalfExtent)};
-    const Mtx rotation = RotationMatrix(xf.rotation);
-
+    // The minimum first, so a NaN extent clamps to it as the builder's maxps does (a NaN
+    // hands back its second operand, the minimum).
+    const Vec4 h{std::max(kMinBoxHalfExtent, halfExtents.x),
+                 std::max(kMinBoxHalfExtent, halfExtents.y),
+                 std::max(kMinBoxHalfExtent, halfExtents.z)};
+    // The engine's corner order -- the bottom ring then the top, each counter-clockwise from
+    // (-x, -z) seen from above -- which fixes the hull's vertex numbering.
+    const Vec4 signs[8] = {{-1, -1, -1, 0}, {1, -1, -1, 0}, {1, -1, 1, 0}, {-1, -1, 1, 0},
+                           {-1, 1, -1, 0},  {1, 1, -1, 0},  {1, 1, 1, 0},  {-1, 1, 1, 0}};
     std::array<Vec4, 8> corners{};
-    i32 at = 0;
-    for (i32 sx = -1; sx <= 1; sx += 2) {
-        for (i32 sy = -1; sy <= 1; sy += 2) {
-            for (i32 sz = -1; sz <= 1; sz += 2) {
-                const Vec4 corner{h.x * static_cast<f32>(sx), h.y * static_cast<f32>(sy),
-                                  h.z * static_cast<f32>(sz)};
-                corners[static_cast<usize>(at++)] = rotation.Transform(corner) + xf.position;
-            }
-        }
+    for (usize i = 0; i < 8; ++i) {
+        const Vec4 p{h.x * signs[i].x, h.y * signs[i].y, h.z * signs[i].z, 0.0f};
+        corners[i] = QuatRotate(xf.rotation, p) + xf.position;
     }
     return MakePolytope(corners, scale);
 }
 
 f32 Volume(const Polytope& p) { return p.volume; }
 
-MassProperties ComputeMass(const Polytope& p, f32 density) {
-    const Moments m = HullMoments(p.hull);
+MassProperties ComputeMass(const Polytope& p, f32 density, const Vec4& about) {
+    // dmPolytope::ComputeMass (WoW 0x1434BEA80): the fan integrals about vertex 0, moved to
+    // the centroid and from there to `about`, each move in dmSphere::ComputeMass's order.
+    Vec4 volume6{};
+    Vec4 moment{};
+    Vec4 products{};
+    Vec4 squares{};
+    ForEachFanTriangle(p.hull, [&](const Vec4& p0, const Vec4& p1, const Vec4& p2) {
+        const Vec4 p0sq = p0 * p0;
+        const Vec4 s01 = p1 + p0;
+        const Vec4 f1 = p2 + s01;
+        const Vec4 t1 = s01 * p1 + p0sq;
+        const Vec4 d = Cross3(p1 - p0, p2 - p0);
+        const Vec4 f2 = p2 * f1 + t1;
+        volume6 = volume6 + Vec4::Splat(f1.x * d.x);
+        moment = moment + f2 * d;
+        squares = squares + ((t1 * p1 + p0sq * p0) + p2 * f2) * d;
+        const Vec4 g0 = (f1 + p0) * p0 + f2;
+        const Vec4 g1 = (f1 + p1) * p1 + f2;
+        const Vec4 g2 = (p2 + f1) * p2 + f2;
+        products = products + ((g1 * Yzx(p1) + g0 * Yzx(p0)) + g2 * Yzx(p2)) * d;
+    });
 
     MassProperties out;
-    const f32 volume = m.volume / 6.0f;
-    out.mass = density * volume;
-    out.centre = m.volume != 0.0f ? m.firstMoment * (1.0f / (4.0f * m.volume)) : Vec4{};
-    if (m.volume == 0.0f) {
-        return out;
+    const Vec4 sq = squares * kSixtieth;
+    const Vec4 pr = products * kOneTwentieth;
+    const f32 volume = kSixth * volume6.x;
+    const f32 mass = volume * density;
+    out.mass = mass;
+    Vec4 cc{};  // the centroid, still about vertex 0
+    if (0.0f < volume) {
+        const Vec4 scaled = moment * kTwentyFourth;
+        cc = {scaled.x / volume, scaled.y / volume, scaled.z / volume, 0.0f};
     }
+    out.centre = cc + (p.hull.vertices.empty() ? Vec4{} : p.hull.vertices[0]);
 
-    // The covariance carries det, which is six times the volume, and the canonical matrix
-    // divides by 120; together that is the 1/120 the tetrahedron formula asks for.
-    f32 c[3][3];
-    for (i32 i = 0; i < 3; ++i) {
-        for (i32 j = 0; j < 3; ++j) {
-            c[i][j] = density * m.covariance[i][j] / 120.0f;
-        }
-    }
-
-    // I = trace(C) * Identity - C.
-    const f32 trace = c[0][0] + c[1][1] + c[2][2];
-    out.inertia.c[0] = {trace - c[0][0], -c[0][1], -c[0][2], 0.0f};
-    out.inertia.c[1] = {-c[1][0], trace - c[1][1], -c[1][2], 0.0f};
-    out.inertia.c[2] = {-c[2][0], -c[2][1], trace - c[2][2], 0.0f};
+    // Unit-density rows about vertex 0, then the move to the centroid (subtracting the
+    // centroid's own term).
+    const Vec4 row0 = Vec4{sq.z + sq.y, -pr.x, -pr.z, 0.0f} * density;
+    const Vec4 row1 = Vec4{-pr.x, sq.z + sq.x, -pr.y, 0.0f} * density;
+    const Vec4 row2 = Vec4{-pr.z, -pr.y, sq.y + sq.x, 0.0f} * density;
+    const f32 negM = -mass;
+    const f32 cxm = cc.x * negM;
+    Mtx& I = out.inertia;
+    I.c[0] = {((cc.z * cc.z + cc.y * cc.y) * negM) + row0.x, row0.y - cc.y * cxm,
+              row0.z - cc.z * cxm, 0.0f};
+    const f32 i12 = row1.z - (cc.y * negM) * cc.z;
+    I.c[1] = {I.c[0].y, ((cc.x * cc.x + cc.z * cc.z) * negM) + row1.y, i12, 0.0f};
+    I.c[2] = {I.c[0].z, i12, ((cc.x * cc.x + cc.y * cc.y) * negM) + row2.z, 0.0f};
+    ShiftInertia(I, out.centre - about, mass);
     return out;
 }
 

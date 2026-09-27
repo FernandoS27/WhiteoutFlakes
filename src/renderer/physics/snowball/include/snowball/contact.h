@@ -26,12 +26,12 @@
 #pragma once
 
 #include <array>
-#include <vector>
 
 #include "snowball/common_types.h"
 #include "snowball/distance.h"
 #include "snowball/manifold.h"
 #include "snowball/transform.h"
+#include "snowball/alloc.h"
 
 namespace snowball {
 
@@ -52,6 +52,10 @@ struct Manifold {
 
     /// Accumulated friction for the whole patch. Per manifold, not per point, by design.
     Vec4 frictionImpulse{};
+
+    /// The patch's rolling-resistance and twist impulses, carried the same way.
+    Vec4 rollingImpulse{};
+    f32 twistImpulse{0.0f};
 
     /// Identifies this allocation, so "the same manifold, not a fresh one" is answerable. Zero
     /// until the contact first touches.
@@ -87,7 +91,7 @@ struct MeshTriangleEntry {
 struct MeshContactState {
     bool primed{false};
     Aabb cached{};   ///< 1.5x-fattened query box, in the mesh's own frame
-    std::vector<MeshTriangleEntry> entries;
+    Vector<MeshTriangleEntry> entries;
 };
 
 /// @brief The pair itself. Existing and touching are different states.
@@ -106,21 +110,36 @@ struct Contact {
     i32 fixtureB{-1};
     f32 friction{0.0f};
     f32 restitution{0.0f};
+    f32 rollingResistance{0.0f};
+
+    /// False for a sensor pair: it exists and is collided but never solved.
+    bool enabled{true};
     bool touching{false};
-    std::vector<Manifold> manifolds;
+
+    /// Links in each fixture's contact edge list (side 0 is A's), as `contact << 1 | side`.
+    i32 prev[2]{-1, -1};
+    i32 next[2]{-1, -1};
+
+    i32 updateIndex{-1};   ///< slot on the world's contact update list, or -1
+    i32 islandStamp{0};
+
+    Vector<Manifold> manifolds;
     MeshContactState mesh;
 
-    /// The convex record's warm axis, consumed only when both fixtures are polytopes -- the
-    /// sphere and capsule colliders are closed-form and keep no per-pair state, so this cache
-    /// is the only warm data a convex contact carries besides the manifold itself.
+    /// The convex record's warm axis, consumed only when both fixtures are polytopes.
     SatCache sat{};
+
+    /// The warm simplex a sphere or capsule against a polytope starts GJK from, and writes
+    /// back (dmPSManifold 0x1434CD030, dmPCCollider::Collide 0x1434CD880). Which path the
+    /// capsule collider takes depends on it, so a cold start is not the same answer.
+    GjkCache gjk{};
 };
 
-/// @brief The material mixing rules, Box2D's: geometric mean for friction, max for restitution.
+/// @brief The material mixing rules: geometric mean for friction, and for restitution the
+/// **sum**, clamped to [0, 1].
 ///
-/// Note that both rules are the identity when the two fixtures share a material, so a scene
-/// that never mixes materials exercises neither -- only differing inputs can tell these apart
-/// from any other symmetric combination.
+/// The additive restitution is modern Domino's (2014 and 2018 took the max): two 0.8 surfaces
+/// bounce perfectly, and a 0.3 ball on a 0.4 floor returns 0.7 of its speed.
 f32 MixFriction(f32 a, f32 b);
 f32 MixRestitution(f32 a, f32 b);
 

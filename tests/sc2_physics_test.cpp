@@ -1162,3 +1162,148 @@ TEST_CASE("every PHSH kind draws as its own kind, at its own scale", "[m3][phys]
         }
     }
 }
+
+namespace {
+
+/// Bone origins, for measuring what moved.
+std::vector<Vector3f> Origins(const FrameState& fs) {
+    std::vector<Vector3f> out;
+    for (const auto& m : fs.boneWorldMatrices)
+        out.push_back(Origin(m));
+    return out;
+}
+
+f32 Farthest(const std::vector<Vector3f>& a, const std::vector<Vector3f>& b) {
+    f32 d = 0.0f;
+    for (std::size_t i = 0; i < a.size() && i < b.size(); ++i)
+        d = std::max(d, Dist(a[i], b[i]));
+    return d;
+}
+
+} // namespace
+
+TEST_CASE("a death ragdoll comes to rest", "[m3][phys][corpus]") {
+    // One rig per way a fallen ragdoll kept moving, and the one that was reported. "At rest" is
+    // exact: a whole second in which no bone moves at all, which only sleep produces -- a rig
+    // that merely jitters small never passes, however small.
+    struct Case {
+        const char* file;
+        const char* why;
+    };
+    const Case cases[] = {
+        {"Storm_Hero_Kerrigan_Base_DeathRagdoll.m3", "the report: 36 bodies lying tangled"},
+        {"Storm_Hero_Alarak_Base_DeathRagdoll.m3",
+         "a revolute whose frames meet in the other quaternion hemisphere (Snowball V16)"},
+        {"Storm_Hero_Rehgar_WCAV_DeathRagdoll.m3", "a 5 mm, 0.4 g root between 100 kg limbs"},
+        {"Storm_Hero_Samuro_Ultimate_DeathRagdoll.m3", "unjointed bodies overlapping at the seed"},
+        {"Storm_Hero_Falstad_Base_DeathRagdoll.m3", "a body seeded below the ground"},
+        {"Storm_Hero_Anduin_Base_DeathRagdoll.m3", "free spheres rolling on the ground"},
+        {"Storm_Hero_Zeratul_Base_DeathRagdoll.m3", "limbs swinging at 0.01 damping"},
+    };
+    int ran = 0;
+    for (const Case& c : cases) {
+        const fs::path path = CorpusRoot() / "HotSM3" / c.file;
+        if (!fs::exists(path))
+            continue;
+        INFO(c.file << " -- " << c.why);
+        whiteout::m3::Model model;
+        {
+            whiteout::m3::Parser parser;
+            model = parser.parse(ReadAll(path));
+        }
+        const M3ModelAdapter adapter(model);
+        auto stage = sc2::CreateSc2PhysicsStage(model);
+        REQUIRE(stage);
+        const FrameState bind = adapter.Evaluate(flakes::PoseRequest{});
+        const auto skeleton = const_cast<M3ModelAdapter&>(adapter).GetSkeleton();
+        PoseStageContext ctx;
+        ctx.nodeParents = skeleton.nodeParents;
+        ctx.frameDtMs = 16;
+
+        FrameState fs = bind;
+        stage->Run(fs, ctx);
+        std::vector<Vector3f> last = Origins(fs);
+        int restedAt = -1;
+        f32 drop = 0.0f, farthest = 0.0f;
+        for (int second = 1; second <= 40 && restedAt < 0; ++second) {
+            for (int frame = 0; frame < 60; ++frame) {
+                fs = bind;
+                stage->Run(fs, ctx);
+            }
+            const std::vector<Vector3f> now = Origins(fs);
+            for (std::size_t i = 0; i < now.size(); ++i) {
+                REQUIRE(Finite(fs.boneWorldMatrices[i]));
+                drop = std::min(drop, now[i].z - Origin(bind.boneWorldMatrices[i]).z);
+                farthest = std::max(farthest, Dist(now[i], {0.0f, 0.0f, 0.0f}));
+            }
+            if (Farthest(now, last) == 0.0f)
+                restedAt = second;
+            last = now;
+        }
+        INFO("rested at " << restedAt << " s, dropped " << drop << ", farthest " << farthest);
+        // It fell first -- a rig frozen where it was seeded would also be "at rest" -- and it
+        // came down beside its model rather than being flung off.
+        CHECK(drop < -0.3f);
+        CHECK(farthest < 20.0f);
+        CHECK(restedAt > 0);
+        ++ran;
+    }
+    if (ran == 0)
+        SKIP("no corpus ragdolls under " + CorpusRoot().string());
+}
+
+TEST_CASE("a sleeping chain wakes when its anchor moves", "[m3][phys][corpus]") {
+    // Sleep is only safe because the drive wakes an anchor the animation moves; without that a
+    // settled cape stays asleep in mid-air while the model walks off. Held still until the whole
+    // rig is asleep, then carried half a unit sideways: every simulated bone has to come along.
+    const fs::path path = HangingPath();
+    if (!fs::exists(path))
+        SKIP("no corpus model at " + path.string());
+    whiteout::m3::Model model;
+    {
+        whiteout::m3::Parser parser;
+        model = parser.parse(ReadAll(path));
+    }
+    const M3ModelAdapter adapter(model);
+    auto stage = sc2::CreateSc2PhysicsStage(model);
+    REQUIRE(stage);
+    const FrameState still = adapter.Evaluate(flakes::PoseRequest{});
+    const auto skeleton = const_cast<M3ModelAdapter&>(adapter).GetSkeleton();
+    PoseStageContext ctx;
+    ctx.nodeParents = skeleton.nodeParents;
+    ctx.frameDtMs = 16;
+
+    FrameState fs = still;
+    stage->Run(fs, ctx);
+    std::vector<Vector3f> last = Origins(fs);
+    bool asleep = false;
+    for (int second = 0; second < 60 && !asleep; ++second) {
+        for (int frame = 0; frame < 60; ++frame) {
+            fs = still;
+            stage->Run(fs, ctx);
+        }
+        const std::vector<Vector3f> now = Origins(fs);
+        asleep = Farthest(now, last) == 0.0f;
+        last = now;
+    }
+    REQUIRE(asleep);
+    REQUIRE_FALSE(stage->Claims().empty());
+
+    // The furthest each bone gets, not where it ends: a dragged chain trails and swings, but a
+    // chain left asleep does not move at all.
+    FrameState moved = still;
+    for (auto& m : moved.boneWorldMatrices)
+        m.data[3][0] += 0.5f;
+    std::vector<f32> reach(last.size(), 0.0f);
+    for (int frame = 0; frame < 180; ++frame) {
+        fs = moved;
+        stage->Run(fs, ctx);
+        for (std::size_t i = 0; i < reach.size(); ++i)
+            reach[i] = std::max(reach[i], Origin(fs.boneWorldMatrices[i]).x - last[i].x);
+    }
+    for (const auto& claim : stage->Claims()) {
+        const auto bone = static_cast<std::size_t>(claim.node);
+        INFO("bone " << bone);
+        CHECK(reach[bone] > 0.05f);
+    }
+}

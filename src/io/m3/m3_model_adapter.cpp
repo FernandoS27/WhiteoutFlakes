@@ -1891,26 +1891,32 @@ std::vector<renderer::model::ClothOverlayData> M3ModelAdapter::GetClothOverlays(
         for (std::size_t i = 0; i < piece.particleCount; ++i) {
             d.particleNodes.push_back(boneCount + static_cast<i32>(piece.firstParticle + i));
         }
-        d.pinnedCount = piece.def.pinnedCount;
-        d.links.reserve(piece.def.edges.size() * 2);
-        for (const auto& e : piece.def.edges) {
-            if (e.a >= piece.particleCount || e.b >= piece.particleCount) {
-                continue;
+        d.pinnedCount = static_cast<u32>(piece.asset.firstSimulated);
+        // The mesh edges are the cooker's last phase. Each batch is a run of
+        // quads whose short tail repeats its first pair, so only [start, end)
+        // is read.
+        for (const auto& batch : piece.asset.phases[3]) {
+            for (u32 j = batch.start; j < batch.end && j < piece.asset.pairs.size(); ++j) {
+                const auto& pair = piece.asset.pairs[j];
+                if (pair[0] < 0 || pair[1] < 0 ||
+                    static_cast<std::size_t>(pair[0]) >= piece.particleCount ||
+                    static_cast<std::size_t>(pair[1]) >= piece.particleCount) {
+                    continue;
+                }
+                d.links.push_back(static_cast<u16>(pair[0]));
+                d.links.push_back(static_cast<u16>(pair[1]));
             }
-            d.links.push_back(e.a);
-            d.links.push_back(e.b);
         }
-        d.colliders.reserve(piece.def.capsules.size());
-        for (const auto& c : piece.def.capsules) {
+        d.colliders.reserve(piece.asset.capsules.size());
+        for (const auto& c : piece.asset.capsules) {
             renderer::model::ClothColliderData cd;
-            cd.node = c.anchor >= 0 && c.anchor < boneCount ? c.anchor : -1;
+            cd.node = c.bone >= 0 && c.bone < boneCount ? c.bone : -1;
             cd.local = sc2::Sc2ComposeBone(
-                Quaternion{c.localRotation.x, c.localRotation.y, c.localRotation.z,
-                           c.localRotation.w},
-                Vector3f{c.localPosition.x, c.localPosition.y, c.localPosition.z});
+                Quaternion{c.rotation.x, c.rotation.y, c.rotation.z, c.rotation.w},
+                Vector3f{c.position.x, c.position.y, c.position.z});
             cd.radius0 = c.radius0;
             cd.radius1 = c.radius1;
-            cd.length = c.fullLength;
+            cd.length = c.length;
             d.colliders.push_back(cd);
         }
         d.activeIndex = static_cast<i32>(piece.chunkIndex);

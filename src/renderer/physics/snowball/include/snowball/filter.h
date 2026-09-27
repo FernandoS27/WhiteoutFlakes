@@ -1,10 +1,9 @@
 //===----------------------------------------------------------------------===//
 // snowball/filter.h -- collision filtering.
 //
-// Box2D's category/mask/group semantics. The widths are contractual: the group index is a
-// full 32 bits, while the category and include masks really are 16 -- debug output that
-// formats them as plain ints makes them look wider than they are, but storage and matching
-// are 16-bit.
+// Box2D's category/mask/group semantics. The widths are contractual and all three are 16 bits
+// in modern Domino: two masks and a signed group, as the fixture def stores them (+76) --
+// debug output that formats them as plain ints makes them look wider than they are.
 //===----------------------------------------------------------------------===//
 #pragma once
 
@@ -15,7 +14,7 @@ namespace snowball {
 struct Filter {
     u16 categoryBits{1};
     u16 includeMask{0xFFFF};
-    i32 groupIndex{0};
+    i16 groupIndex{0};
 };
 
 /// @brief Do these two filters permit a contact?

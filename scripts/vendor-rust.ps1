@@ -122,7 +122,7 @@ $excludePatterns = @(
     '/src/renderer/profiles/wow/'
     '/src/renderer/profiles/sc2_heroes/'
     '/src/renderer/profiles/diablo3/'
-    '/src/renderer/physics/snowball/'
+    '/src/renderer/physics/'
     '/src/io/m2/'
     '/src/io/m3/'
     '/src/io/d3/'

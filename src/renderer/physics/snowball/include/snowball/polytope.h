@@ -30,18 +30,21 @@ struct Polytope {
 /// @brief Build a polytope from a point cloud, applying `scale` to the finished hull.
 ///
 /// `scale` is a scale and not a margin -- passing 0 gives perfect topology enclosing no volume
-/// (`ScaleHull`).
+/// (`ScaleHull`). A negative or non-finite scale, or a point that is not finite, gives an empty
+/// hull, which a fixture refuses.
 Polytope MakePolytope(std::span<const Vec4> points, f32 scale = 1.0f);
 
 /// @brief The eight corners of a box, transformed, run through the hull builder.
 ///
 /// Deliberately not a special case: asking for a box exercises the real hull builder, which is
-/// what makes a cube's 8-vertex/6-face/24-half-edge invariant worth checking at all.
+/// what makes a cube's 8-vertex/6-face/24-half-edge invariant worth checking at all. It refuses
+/// what `MakePolytope` refuses, a negative scale among them.
 Polytope MakeBox(const Vec4& halfExtents, const Transform& xf = {}, f32 scale = 1.0f);
 
 f32 Volume(const Polytope& p);
 
-/// @brief Mass and inertia about the shape's own origin, matching the sphere's convention.
-MassProperties ComputeMass(const Polytope& p, f32 density);
+/// @brief Mass and inertia about `about` (the shape's origin by default), as
+/// dmPolytope::ComputeMass computes them for dmBody::SetMassFromFixtures.
+MassProperties ComputeMass(const Polytope& p, f32 density, const Vec4& about = Vec4{});
 
 }  // namespace snowball

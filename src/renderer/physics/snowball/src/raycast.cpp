@@ -80,8 +80,52 @@ bool HeightFieldRayCast(const HeightField& field, const RayCastInput& input, con
     }
     const Vec4 from = ToLocal(xf, input.p1);
     const Vec4 to = ToLocal(xf, input.p2);
-    Walk row = SetUpWalk(from.x, to.x, field.gridScale);
-    Walk column = SetUpWalk(from.y, to.y, field.gridScale);
+    // The walk converts cell coordinates to int and steps one cell at a time: a non-finite ray,
+    // or one starting a billion cells away, would overflow or never finish. Finiteness is its own
+    // test, since std::max can drop a NaN from `reach`.
+    constexpr f32 kMaxCells = 1073741824.0f;
+    const auto finite = [](const Vec4& v) {
+        return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z);
+    };
+    const f32 reach = std::max(std::max(std::abs(from.x), std::abs(from.y)),
+                               std::max(std::abs(to.x), std::abs(to.y)));
+    if (!finite(from) || !finite(to) || !(reach / field.gridScale < kMaxCells) ||
+        !std::isfinite(input.maxFraction)) {
+        return false;
+    }
+    // Cells off the grid hold nothing, so the walk covers only the stretch of the segment within
+    // 16384 cells of it, `enter` to `exit`; the triangles still see the whole segment. A segment
+    // inside that margin walks exactly as it always has (re-basing the walk moves the rounding
+    // that picks the corner cell a ray through a lattice point visits).
+    constexpr i32 kMargin = 16384;
+    const Vec4 d = to - from;
+    f32 enter = 0.0f;
+    f32 exit = 1.0f;
+    const f32 origin[2] = {from.x, from.y};
+    const f32 delta[2] = {d.x, d.y};
+    const f32 high[2] = {static_cast<f32>(field.countX + kMargin) * field.gridScale,
+                         static_cast<f32>(field.countY + kMargin) * field.gridScale};
+    for (i32 a = 0; a < 2; ++a) {
+        const f32 low = -static_cast<f32>(kMargin) * field.gridScale;
+        if (delta[a] == 0.0f) {
+            if (!(low <= origin[a] && origin[a] <= high[a])) {
+                return false;
+            }
+            continue;
+        }
+        const f32 t0 = (low - origin[a]) / delta[a];
+        const f32 t1 = (high[a] - origin[a]) / delta[a];
+        enter = std::max(enter, std::min(t0, t1));
+        exit = std::min(exit, std::max(t0, t1));
+    }
+    if (!(enter <= exit)) {
+        return false;
+    }
+    const Vec4 start = enter > 0.0f ? d * enter + from : from;
+    const Vec4 finish = exit < 1.0f ? d * exit + from : to;
+    const f32 span = exit - enter;
+    Walk row = SetUpWalk(start.x, finish.x, field.gridScale);
+    Walk column = SetUpWalk(start.y, finish.y, field.gridScale);
 
     f32 maxFraction = input.maxFraction;
     bool hit = false;
@@ -108,7 +152,8 @@ bool HeightFieldRayCast(const HeightField& field, const RayCastInput& input, con
         }
         // The 0.01 slack is deliberate: a cell whose entry parameter is only a hundredth
         // past the ray's end is still visited, so a hit exactly at the endpoint is not lost.
-        if (row.next > maxFraction + 0.01f && column.next > maxFraction + 0.01f) {
+        if (enter + row.next * span > maxFraction + 0.01f &&
+            enter + column.next * span > maxFraction + 0.01f) {
             break;
         }
         if (row.next > column.next) {

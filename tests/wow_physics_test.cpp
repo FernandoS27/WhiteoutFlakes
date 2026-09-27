@@ -193,13 +193,12 @@ TEST_CASE("Lor'themar's .phys drives his ponytail and robes", "[m2][phys][corpus
         CHECK(std::isfinite(late[i].z));
     }
 
-    // **The collapse guard.** Every joint family except distance and spherical
-    // pins B's origin at `localAnchorB` read in *A's* frame. Hand it the anchor
-    // from B's frame instead — the symmetric-looking assignment, and the wrong
-    // one — and every link pins its child onto its parent. The rig concertinas
-    // into a point while each joint holds perfectly, so nothing is unstable,
-    // nothing is NaN, and the only visible symptom is the skinned mesh
-    // stretching. This is the assertion that catches it.
+    // **The collapse guard.** A frame joint lands frame B's origin on frame A's.
+    // Hand both slots the same frame's origin — or swap them — and every link
+    // pins its child onto its parent. The rig concertinas into a point while
+    // each joint holds perfectly, so nothing is unstable, nothing is NaN, and
+    // the only visible symptom is the skinned mesh stretching. This is the
+    // assertion that catches it.
     const f32 spreadEarly = spread(early);
     const f32 spreadLate = spread(late);
     INFO("spread " << spreadEarly << " -> " << spreadLate);
@@ -573,5 +572,77 @@ TEST_CASE("a PLYT hull's overlay edges are the hull's own", "[m2][phys]") {
         CHECK(a != b);
         CHECK(std::find(std::begin(wanted), std::end(wanted), std::pair<int, int>{a, b}) !=
               std::end(wanted));
+    }
+}
+
+TEST_CASE("Lor'themar's chains sleep in a still pose and wake when it moves", "[m2][phys][corpus]") {
+    // The client lets a still chain sleep. That is only safe because the drive wakes an anchor
+    // the animation moves: without it a settled ponytail stays asleep in mid-air while the model
+    // walks off. "Asleep" is exact -- a whole second in which no simulated bone moves at all.
+    const fs::path path = LorthemarPath();
+    if (!fs::exists(path))
+        SKIP("no corpus model at " + path.string());
+    whiteout::utils::OsFileSystem vfs(path.parent_path().string());
+    whiteout::m2::Parser parser;
+    const whiteout::m2::Model model = parser.parse(vfs, path.string());
+    REQUIRE(model.physics.has_value());
+    auto stage = flakes::renderer::profiles::wow::CreateWowPhysicsStage(model);
+    REQUIRE(stage != nullptr);
+
+    // Bone positions are `pivot * palette`, the palette being identity at bind.
+    FrameState fs;
+    const auto pose = [&](f32 dx) {
+        fs.boneWorldMatrices.assign(model.bones.size(), Matrix44f::identity());
+        for (auto& m : fs.boneWorldMatrices)
+            m.data[3][0] = dx;
+    };
+    const auto sample = [&]() {
+        std::vector<whiteout::Vector3f> out;
+        for (const auto& c : stage->Claims()) {
+            const Matrix44f& m = fs.boneWorldMatrices[static_cast<std::size_t>(c.node)];
+            const auto& p = model.bones[static_cast<std::size_t>(c.node)].pivot;
+            out.push_back({p.x * m.data[0][0] + p.y * m.data[1][0] + p.z * m.data[2][0] + m.data[3][0],
+                           p.x * m.data[0][1] + p.y * m.data[1][1] + p.z * m.data[2][1] + m.data[3][1],
+                           p.x * m.data[0][2] + p.y * m.data[1][2] + p.z * m.data[2][2] + m.data[3][2]});
+        }
+        return out;
+    };
+    flakes::renderer::animation::PoseStageContext ctx;
+    ctx.frameDtMs = 16;
+
+    pose(0.0f);
+    stage->Run(fs, ctx);
+    std::vector<whiteout::Vector3f> last = sample();
+    int asleepAt = -1;
+    for (int second = 1; second <= 30 && asleepAt < 0; ++second) {
+        for (int frame = 0; frame < 60; ++frame) {
+            pose(0.0f);
+            stage->Run(fs, ctx);
+        }
+        const std::vector<whiteout::Vector3f> now = sample();
+        f32 moved = 0.0f;
+        for (std::size_t i = 0; i < now.size(); ++i)
+            moved = std::max(moved, Dist(now[i], last[i]));
+        if (moved == 0.0f)
+            asleepAt = second;
+        last = now;
+    }
+    INFO("asleep at " << asleepAt << " s");
+    REQUIRE(asleepAt > 0);
+
+    // Carried half a yard sideways. The furthest each bone gets, not where it ends: a dragged
+    // robe trails and swings, some pieces by as little as 0.12, but one left asleep does not
+    // move at all.
+    std::vector<f32> reach(last.size(), 0.0f);
+    for (int frame = 0; frame < 180; ++frame) {
+        pose(0.5f);
+        stage->Run(fs, ctx);
+        const std::vector<whiteout::Vector3f> now = sample();
+        for (std::size_t i = 0; i < now.size(); ++i)
+            reach[i] = std::max(reach[i], now[i].x - last[i].x);
+    }
+    for (std::size_t i = 0; i < reach.size(); ++i) {
+        INFO("claim " << i);
+        CHECK(reach[i] > 0.05f);
     }
 }

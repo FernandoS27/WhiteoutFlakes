@@ -34,6 +34,10 @@ public:
     /// @brief The vertex furthest along `direction`, and its index.
     i32 Support(const Vec4& direction) const;
 
+    /// @brief The same, measured from vertex 0 as the engine's time-of-impact supports measure
+    /// it: `dot(v - v0, d)` from a best of 0, the first winning a tie.
+    i32 SupportFromFirst(const Vec4& direction) const;
+
 private:
     std::array<Vec4, 3> local_{};
     const Vec4* external_{nullptr};
@@ -47,7 +51,11 @@ private:
 /// sentinel, with no count field, reads its all-zero value as a valid four-vertex simplex of
 /// vertex 0 and warm-starts from nonsense. With the count, a value-initialised cache is
 /// simply empty and cannot express that trap.
+///
+/// `metric` is the simplex's size when it was stored (squared length, squared area or signed
+/// volume): a warm start whose simplex has since grown or shrunk more than fourfold is dropped.
 struct GjkCache {
+    f32 metric{0.0f};
     i32 count{0};
     std::array<i32, 4> indexA{};
     std::array<i32, 4> indexB{};
@@ -65,9 +73,9 @@ struct DistanceInput {
 struct DistanceOutput {
     Vec4 pointA{};
     Vec4 pointB{};
-    Vec4 normal{};
+    Vec4 normal{};      ///< A to B: the last search direction, normalised; zero on overlap
     f32 distance{0.0f};
-    i32 iterations{0};
+    i32 iterations{0};  ///< support searches made
 };
 
 /// @brief Closest points between two convex shapes. `cache` is read and then overwritten.
