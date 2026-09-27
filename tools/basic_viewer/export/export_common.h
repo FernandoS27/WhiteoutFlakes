@@ -9,6 +9,7 @@
 #include "whiteout/flakes/model_source.h"
 #include "whiteout/flakes/types.h"
 
+#include <whiteout/models/wem/anim/key_reduce.h>
 #include <whiteout/models/wem/diagnostics.h>
 #include <whiteout/models/wem/document.h>
 
@@ -69,7 +70,14 @@ struct ConversionReport {
     /// Conversion + derive + rescale diagnostics. Never empty after a
     /// cross-format write: there is always something it could not carry.
     ::whiteout::models::wem::Diagnostics diagnostics;
+    /// What the export's key reduction did (`io::DescribeKeyReduction`);
+    /// empty when none was asked for.
+    std::string keys;
 };
+
+/// The library's options for an export's reduction within @p percent of the
+/// model's height, or none.
+std::optional<::whiteout::models::wem::KeyReduceOptions> ExportKeyReduction(std::optional<f32> percent);
 
 /// Create @p path's folder, run @p write with the path in UTF-8, and check the
 /// file landed. A writer's failed open is not an exception — an `ofstream`

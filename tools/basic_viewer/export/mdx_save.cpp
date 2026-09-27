@@ -191,10 +191,11 @@ bool SaveDocumentAsMdx(renderer::RenderService* service, const wem::Document& do
                        wem::ProfileId profile, const std::string& outPath,
                        whiteout::mdx::MdlFormat dialect, bool exportTextures,
                        const std::string& formatExt, u32 skinProfile,
-                       std::optional<bool> generateLods) {
+                       std::optional<bool> generateLods, std::optional<f32> reduceKeysPercent) {
     io::MdxExportOptions options;
     options.profile = profile;
     options.skinProfile = skinProfile;
+    options.reduceKeys = ExportKeyReduction(reduceKeysPercent);
     // The ladder (EDIT_MODE_MODELLING_DESIGN.md §8.3): the model's own
     // setting, with `--save-mdx-lods` turning generation on or off over it.
     options.simplifyLod = MakeLodSimplifier();
@@ -223,6 +224,8 @@ bool SaveDocumentAsMdx(renderer::RenderService* service, const wem::Document& do
                 converted.model->version);
     if (!converted.lods.line.empty())
         std::printf("[viewer] Save As: levels of detail: %s\n", converted.lods.line.c_str());
+    if (converted.keys)
+        std::printf("[viewer] Save As: keys: %s\n", io::DescribeKeyReduction(*converted.keys).c_str());
     return WriteMdxModel(service, std::move(*converted.model), outPath, dialect, exportTextures,
                          formatExt);
 }

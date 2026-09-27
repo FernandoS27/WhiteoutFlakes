@@ -857,6 +857,100 @@ DurationEffect PreviewDuration(const wem::Document& document, u32 model, u32 cli
     return ApplyDuration(scratch.clips[0], scratch.models[model].animChannels, seconds, stretch);
 }
 
+namespace {
+
+/// @p t mirrored in a clip @p endMs long, on the whole millisecond.
+f32 Mirrored(f32 t, u32 endMs) {
+    return Seconds(static_cast<i64>(endMs) - std::llround(static_cast<f64>(t) * 1000.0));
+}
+
+/// One sub-track backwards. A curve key keeps its value and trades its two
+/// tangents; a Hermite derivative also changes sign, since time runs the other
+/// way, and so does a TCB key's bias, which derives the same tangents. A
+/// rotation's tangents are squad's points, and only trade. A held value holds
+/// from its key up to the next, so backwards it holds from the next key's
+/// mirror: each mirror takes the value of the key before it. The ends hold, so
+/// the first key's mirror keeps its own and the start is keyed with the last
+/// value; on a window that wraps (§1.5) the last carries round instead.
+void ReverseTrack(wem::SubTrack& track, wem::geom::AttrType type, u32 endMs, bool wraps) {
+    const usize size = wem::geom::AttrTypeSize(type);
+    const usize stride = wem::ValuesPerKey(track.interp) * size;
+    const usize n = track.times.size();
+    if (n == 0 || size == 0 || track.values.size() != n * stride)
+        return;
+    const bool held = type == wem::geom::AttrType::U32 || track.interp == wem::Interpolation::Step;
+    const bool smooth = !held && stride == 3 * size;
+    const bool negate =
+        smooth && track.interp == wem::Interpolation::Hermite && type != wem::geom::AttrType::Quat;
+    const bool hasTcb = track.tcb.size() == 3 * n;
+    std::vector<f32> times;
+    std::vector<u8> values;
+    std::vector<f32> tcb;
+    const auto push = [&](f32 time, usize from) {
+        times.push_back(time);
+        const u8* at = track.values.data() + from * stride;
+        const usize begin = values.size();
+        values.insert(values.end(), at, at + size);
+        if (!smooth) {
+            values.insert(values.end(), at + size, at + stride);
+        } else {
+            values.insert(values.end(), at + 2 * size, at + 3 * size);
+            values.insert(values.end(), at + size, at + 2 * size);
+        }
+        if (negate) {
+            for (usize b = begin + size; b < values.size(); b += sizeof(f32)) {
+                f32 v;
+                std::memcpy(&v, values.data() + b, sizeof(f32));
+                v = -v;
+                std::memcpy(values.data() + b, &v, sizeof(f32));
+            }
+        }
+        if (hasTcb)
+            tcb.insert(tcb.end(), {track.tcb[3 * from], track.tcb[3 * from + 1], -track.tcb[3 * from + 2]});
+    };
+    if (held && !wraps && Milliseconds(track.times.back()) < endMs)
+        push(0.0f, n - 1);
+    for (usize k = n; k-- > 0;)
+        push(Mirrored(track.times[k], endMs), !held ? k : k > 0 ? k - 1 : wraps ? n - 1 : 0);
+    track.times = std::move(times);
+    track.values = std::move(values);
+    if (hasTcb)
+        track.tcb = std::move(tcb);
+}
+
+} // namespace
+
+AnimEdit ReverseClip(wem::Document& document, u32 model, u32 clip) {
+    if (!IsModelClip(document, model, clip) || model >= document.models.size())
+        return {};
+    const AnimCapture capture = CaptureClips(document, model, {clip});
+    Detach(document, model, clip);
+    wem::Clip& target = document.clips[clip];
+    const u32 endMs = ClipMs(target);
+    // Past its last key an imported global loop's kept window wraps round to
+    // the first; every other clip holds (`ExportedKeys`).
+    const bool wraps = target.readRule == wem::ReadRule::Wc3 && wem::KeepsWindow(target);
+    const wem::AnimChannelTable& table = document.models[model].animChannels;
+    std::vector<KeyMove> moves;
+    for (wem::SubTrackContainer& container : target.containers) {
+        for (wem::SubTrack& track : container.subTracks) {
+            const wem::AnimChannel* channel = table.find(track.channel);
+            if (!channel)
+                continue;
+            for (const f32 t : track.times)
+                if (Inside(t, target))
+                    moves.push_back({track.channel, Milliseconds(t), endMs - Milliseconds(t)});
+            ReverseTrack(track, channel->valueType, endMs, wraps);
+        }
+    }
+    for (wem::ClipEvent& event : target.events)
+        event.time = Mirrored(event.time, endMs);
+    AnimEdit edit = DiffClips(document, model, capture);
+    if (!edit.empty())
+        edit.moved = std::move(moves);
+    return edit;
+}
+
 bool ClipNameTaken(const wem::Document& document, u32 model, u32 clip, const std::string& name) {
     for (u32 c = 0; c < document.clips.size(); ++c)
         if (c != clip && document.clips[c].model == model && document.clips[c].name == name)

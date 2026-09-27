@@ -4,6 +4,8 @@
 #include "edit/anim_sample.h"
 #include "io/mdx_eval_math.h"
 
+#include <whiteout/models/wem/anim/key_reduce.h>
+
 #include <whiteout/models/wem/nodes/node.h>
 #include <whiteout/models/wem/rigging/record.h>
 
@@ -114,11 +116,6 @@ Quaternion Arc(Vector3f from, Vector3f to) {
     if ((Rotated(q, from) - to).length() > 1e-3f)
         q = Quaternion::from_axis_angle(axis.normalized(), -angle);
     return q;
-}
-
-f32 AngleDegrees(const Quaternion& a, const Quaternion& b) {
-    const f32 d = std::min(1.0f, std::abs(a.dot(b)));
-    return 2.0f * std::acos(d) * 180.0f / kPi;
 }
 
 template <class T>
@@ -261,39 +258,6 @@ bool ShareWord(const std::string& a, const std::string& b) {
 
 // ---- Keys ----------------------------------------------------------------------------
 
-/// Which of @p values a straight line between kept neighbours reproduces to
-/// within @p close — dropped. The first and last are always kept.
-template <class T, class Lerp, class Near>
-std::vector<u32> KeptKeys(std::span<const u32> ms, std::span<const T> values, Lerp lerp, Near close) {
-    std::vector<u32> kept;
-    const u32 n = static_cast<u32>(values.size());
-    if (n == 0)
-        return kept;
-    kept.push_back(0);
-    u32 anchor = 0;
-    for (u32 next = 2; next < n; ++next) {
-        bool fits = true;
-        for (u32 i = anchor + 1; i < next && fits; ++i) {
-            const f32 span = static_cast<f32>(ms[next] - ms[anchor]);
-            const f32 u = span > 0.0f ? static_cast<f32>(ms[i] - ms[anchor]) / span : 0.0f;
-            fits = close(lerp(values[anchor], values[next], u), values[i]);
-        }
-        if (!fits) {
-            anchor = next - 1;
-            kept.push_back(anchor);
-        }
-    }
-    if (n > 1)
-        kept.push_back(n - 1);
-    // A track that never moves is one key.
-    bool still = true;
-    for (u32 i = 1; i < n && still; ++i)
-        still = close(values[0], values[i]);
-    if (still)
-        kept.resize(1);
-    return kept;
-}
-
 bool Smooth(wem::Interpolation interp) {
     return interp == wem::Interpolation::Hermite || interp == wem::Interpolation::Bezier;
 }
@@ -337,9 +301,10 @@ struct Baked {
 };
 
 /// @p baked written as @p clip's sub-track for its channel, made when the
-/// model has none. Returns the keys written.
+/// model has none, every sample a key: the transfer reduces them afterwards.
+/// Returns the keys written, and adds the channel to @p written.
 u32 WriteBaked(wem::Document& document, u32 model, u32 clip, std::span<const u32> ms, const Baked& baked,
-               f32 tolerance, f32 height) {
+               std::vector<u32>& written) {
     if (!CanKey(document, model, clip, baked.node, baked.kind).ok() || ms.empty())
         return 0;
     wem::Model& owner = document.models[model];
@@ -360,29 +325,10 @@ u32 WriteBaked(wem::Document& document, u32 model, u32 clip, std::span<const u32
     const wem::Interpolation interp =
         keyed ? keyed->interp : rotation ? wem::Interpolation::Slerp : wem::Interpolation::Linear;
 
-    // The keys a line reproduces are dropped, where the controller is a line: a
-    // smooth one curves between whatever keys are kept, so it keeps them all.
     std::vector<u32> kept;
-    if (Smooth(interp) || tolerance <= 0.0f) {
-        for (u32 i = 0; i < ms.size(); ++i)
-            kept.push_back(i);
-    } else if (rotation) {
-        std::vector<Quaternion> q;
-        for (const std::vector<u8>& v : baked.values)
-            q.push_back(Load<Quaternion>(v));
-        kept = KeptKeys<Quaternion>(
-            ms, q, [](const Quaternion& a, const Quaternion& b, f32 u) { return Quaternion::slerp(a, b, u); },
-            [&](const Quaternion& a, const Quaternion& b) { return AngleDegrees(a, b) <= tolerance; });
-    } else {
-        std::vector<Vector3f> p;
-        for (const std::vector<u8>& v : baked.values)
-            p.push_back(Load<Vector3f>(v));
-        const f32 reach = baked.kind == kTrsTranslation ? std::max(height, 1e-3f) * tolerance * 0.01f
-                                                        : tolerance * 0.01f;
-        kept = KeptKeys<Vector3f>(
-            ms, p, [](const Vector3f& a, const Vector3f& b, f32 u) { return a + (b - a) * u; },
-            [&](const Vector3f& a, const Vector3f& b) { return (a - b).length() <= reach; });
-    }
+    for (u32 i = 0; i < ms.size(); ++i)
+        kept.push_back(i);
+    written.push_back(channel.id);
 
     wem::SubTrack track;
     track.channel = channel.id;
@@ -799,6 +745,7 @@ AnimTransferReport TransferAnimations(wem::Document& target, u32 model, const we
                                       u32 sourceModel, const NodeEquivalence& map,
                                       const AnimTransferOptions& options) {
     AnimTransferReport report;
+    std::vector<u32> written; // The channels the bake keyed, which the reduction may touch.
     if (model >= target.models.size() || sourceModel >= source.models.size()) {
         report.refusal = "workshop.refused.no_model";
         return report;
@@ -1050,12 +997,27 @@ AnimTransferReport TransferAnimations(wem::Document& target, u32 model, const we
             }
         }
         for (u32 i = 0; i < driven.size(); ++i) {
-            report.keys += WriteBaked(target, model, landed, ms, turns[i], options.reduceDegrees, ourHeight);
+            report.keys += WriteBaked(target, model, landed, ms, turns[i], written);
             if (options.scale && scaled[i])
-                report.keys += WriteBaked(target, model, landed, ms, scales[i], options.reduceDegrees, ourHeight);
+                report.keys += WriteBaked(target, model, landed, ms, scales[i], written);
             if (travels[driven[i]])
-                report.keys += WriteBaked(target, model, landed, ms, moves[i], options.reduceDegrees, ourHeight);
+                report.keys += WriteBaked(target, model, landed, ms, moves[i], written);
         }
+    }
+
+    // The baked samples reduced by the library, judged as the game reads them
+    // and in model space (EDIT_MODE_KEY_OPTIMIZE_DESIGN.md §5.3): the channels
+    // the transfer wrote, within the option's share of the height.
+    if (options.reduceDegrees > 0.0f && !report.landed.empty() && !written.empty()) {
+        wem::KeyReduceOptions reduce;
+        reduce.heightShare = options.reduceDegrees * 0.01f;
+        reduce.clips = report.landed;
+        std::sort(written.begin(), written.end());
+        written.erase(std::unique(written.begin(), written.end()), written.end());
+        reduce.channels = written;
+        const wem::KeyReduceReport reduced = wem::ReduceKeys(target, model, reduce);
+        const u64 gone = reduced.keysBefore - std::min(reduced.keysAfter, reduced.keysBefore);
+        report.keys -= static_cast<u32>(std::min<u64>(gone, report.keys));
     }
 
     // Replace: ours the donor brought nothing for go, last first so the

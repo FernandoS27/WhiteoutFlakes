@@ -608,6 +608,22 @@ void DrawCurve(ImDrawList* dl, ImVec2 c, f32 s, ImU32 col) {
     dl->AddRectFilled(ImVec2(c.x - th * 1.4f, c.y - th * 1.4f), ImVec2(c.x + th * 1.4f, c.y + th * 1.4f), col);
 }
 
+/// Three clips one after another, each a row lower: the model's sequences,
+/// which Warcraft III lays end to end on one timeline. Stepped, so it does not
+/// read as Tracks' flush-left list.
+void DrawSequences(ImDrawList* dl, ImVec2 c, f32 s, ImU32 col) {
+    const f32 w = s * kWide;
+    const f32 half = s * 0.075f;
+    // Where each clip ends, as a fraction of the width: unequal, as clips are,
+    // or three equal blocks read as a staircase.
+    constexpr f32 kEnds[4] = {0.0f, 0.42f, 0.74f, 1.0f};
+    for (i32 i = 0; i < 3; ++i) {
+        const f32 y = c.y + (static_cast<f32>(i) - 1.0f) * s * 0.215f;
+        dl->AddRectFilled(ImVec2(c.x - w + 2.0f * w * kEnds[i], y - half),
+                          ImVec2(c.x - w + 2.0f * w * kEnds[i + 1], y + half), col, half * 0.4f);
+    }
+}
+
 /// Corner brackets round a solid box: a model and the bounds it is measured to,
 /// framed the way a viewfinder frames what it measures.
 void DrawMeshQuad(ImDrawList* dl, ImVec2 c, f32 s, ImU32 col) {
@@ -2287,6 +2303,9 @@ void DrawIcon(ImDrawList* dl, Icon icon, ImVec2 centre, f32 size, ImU32 col) {
     case Icon::Curve:
         DrawCurve(dl, centre, size, col);
         break;
+    case Icon::Sequences:
+        DrawSequences(dl, centre, size, col);
+        break;
     case Icon::MoveKeys:
     case Icon::MoveKeysTime:
     case Icon::MoveKeysValue:
@@ -2435,8 +2454,9 @@ constexpr const char* kIconNames[] = {
     "BonesHere", "SetWeight", "Cross",
     // The Mesh workspace's levels and tools.
     "MeshLevel", "Vertex", "Edge", "Border", "Polygon", "Extrude", "Inset", "Hinge", "Chamfer", "Collapse", "TargetWeld", "Weld", "Remove", "Cap", "Flip", "Turn", "ToQuads", "ToPolygons", "Triangulate", "Hard", "Soft", "SnapVertex", "Connect", "LoopCut", "InsertVertex", "Cut", "Slice", "Bridge", "CreatePolygon", "Detach", "Symmetrize", "Primitive", "PreserveUvs", "EdgeSlide", "MakePlanar", "TPose",
+    "Sequences",
 };
-static_assert(sizeof(kIconNames) / sizeof(kIconNames[0]) == static_cast<usize>(Icon::TPose) + 1,
+static_assert(sizeof(kIconNames) / sizeof(kIconNames[0]) == static_cast<usize>(Icon::Sequences) + 1,
               "every Icon needs its name in kIconNames");
 
 } // namespace

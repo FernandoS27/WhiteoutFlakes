@@ -21,9 +21,13 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <cmath>
+#include <cstring>
 #include <fstream>
 #include <functional>
 #include <iterator>
+#include <map>
+#include <numeric>
 #include <string>
 #include <vector>
 
@@ -157,6 +161,71 @@ void CheckSequenceNames(const wem::Document& document) {
     }
 }
 
+/// Every channel @p clip keys, read as its rule plays it at each whole
+/// millisecond of it, as floats by channel.
+std::map<u32, std::vector<f32>> Played(const wem::Document& document, u32 model, u32 clip) {
+    const wem::Clip& source = document.clips[clip];
+    std::vector<i32> times(edit::ClipMs(source) + 1);
+    std::iota(times.begin(), times.end(), 0);
+    std::map<u32, std::vector<f32>> out;
+    for (const wem::SubTrackContainer& container : source.containers) {
+        for (const wem::SubTrack& track : container.subTracks) {
+            const wem::AnimChannel* channel = document.models[model].animChannels.find(track.channel);
+            REQUIRE(channel);
+            const std::vector<u8> fallback(wem::geom::AttrTypeSize(channel->valueType), 0);
+            const std::vector<u8> bytes =
+                wem::SampleSubTrackBatch(source, track, channel->valueType, times, fallback);
+            std::vector<f32>& floats = out[track.channel];
+            floats.resize(bytes.size() / sizeof(f32));
+            std::memcpy(floats.data(), bytes.data(), floats.size() * sizeof(f32));
+        }
+    }
+    return out;
+}
+
+/// @p after at each millisecond `ms` of `[from, to]` reads what @p before read
+/// at `end - ms`, but where @p skip says a held value changes there: a hold is
+/// half open, `[key, next)`, so its mirror flips one millisecond apart.
+void CheckMirrored(const std::map<u32, std::vector<f32>>& before, const std::map<u32, std::vector<f32>>& after,
+                   u32 end, u32 from, u32 to, const std::function<bool(u32)>& skip = {}) {
+    REQUIRE(before.size() == after.size());
+    for (const auto& [channel, was] : before) {
+        INFO("channel " << channel);
+        REQUIRE(after.count(channel) == 1u);
+        const std::vector<f32>& now = after.at(channel);
+        REQUIRE(now.size() == was.size());
+        const usize width = was.size() / (end + 1);
+        for (u32 ms = from; ms <= to; ++ms) {
+            if (skip && skip(ms))
+                continue;
+            for (usize c = 0; c < width; ++c) {
+                INFO("ms " << ms << " component " << c);
+                CHECK(std::abs(now[ms * width + c] - was[(end - ms) * width + c]) < 1e-4f);
+            }
+        }
+    }
+}
+
+/// A clip @p seconds long whose only sub-track holds the root's translation from
+/// key to key: @p a from 200 ms, @p b from 500.
+u32 HeldClip(edit::EditSession& session, f32 seconds, const Vector3f& a, const Vector3f& b) {
+    wem::Document& document = session.Document();
+    const u32 model = session.ModelIndex();
+    REQUIRE(session.Commit(edit::AddClip(document, model, {"Held", seconds, false, true})));
+    const u32 clip = static_cast<u32>(document.clips.size() - 1);
+    const wem::AnimChannel* channel = edit::TrsChannel(document.models[model], 0, edit::kTrsTranslation);
+    REQUIRE(channel);
+    wem::SubTrack track;
+    track.channel = channel->id;
+    track.interp = wem::Interpolation::Step;
+    track.times = {0.2f, 0.5f};
+    track.values.resize(2 * sizeof(Vector3f));
+    std::memcpy(track.values.data(), &a, sizeof(Vector3f));
+    std::memcpy(track.values.data() + sizeof(Vector3f), &b, sizeof(Vector3f));
+    document.clips[clip].containers[0].subTracks.push_back(track);
+    return clip;
+}
+
 } // namespace
 
 TEST_CASE("every clip command undoes and redoes to the byte", "[anim][a6]") {
@@ -215,9 +284,81 @@ TEST_CASE("every clip command undoes and redoes to the byte", "[anim][a6]") {
         RoundTrip(session, [&](wem::Document& d) { return edit::SetClipDuration(d, model, walk, 1.8f, true); });
         CHECK(edit::ClipMs(document.clips[walk]) == 1800u);
     }
+    SECTION("reverse") {
+        RoundTrip(session, [&](wem::Document& d) { return edit::ReverseClip(d, model, walk); });
+        CHECK_FALSE(edit::OnImportedTimeline(document.clips[walk]));
+    }
     SECTION("a field set to what it holds is no entry") {
         CHECK(edit::SetClipName(document, model, walk, "Walk").empty());
         CHECK(edit::SetClipDuration(document, model, walk, document.clips[walk].duration, true).empty());
+    }
+}
+
+TEST_CASE("reverse plays every track backwards", "[anim][a6]") {
+    edit::EditSession session = Session();
+    wem::Document& document = session.Document();
+    const u32 model = session.ModelIndex();
+
+    SECTION("an animation on its imported window, Hermite with bracket keys") {
+        const u32 walk = ClipNamed(document, "Walk");
+        const auto before = Played(document, model, walk);
+        const u32 end = edit::ClipMs(document.clips[walk]);
+        const std::vector<wem::ClipEvent> events = document.clips[walk].events;
+        REQUIRE(session.Commit(edit::ReverseClip(document, model, walk)));
+        CheckMirrored(before, Played(document, model, walk), end, 0, end);
+        REQUIRE(document.clips[walk].events.size() == events.size());
+        for (usize e = 0; e < events.size(); ++e)
+            CHECK(edit::Milliseconds(document.clips[walk].events[e].time) ==
+                  end - edit::Milliseconds(events[e].time));
+    }
+    SECTION("a global loop whose kept window wraps") {
+        const edit::TimelineClips clips = edit::ListTimelineClips(document, model);
+        REQUIRE(clips.globalLoops.size() == 1u);
+        const u32 loop = clips.globalLoops.front();
+        const auto before = Played(document, model, loop);
+        const u32 end = edit::ClipMs(document.clips[loop]);
+        REQUIRE(session.Commit(edit::ReverseClip(document, model, loop)));
+        // A loop reads its end as its start, so the ends are the one frame.
+        CheckMirrored(before, Played(document, model, loop), end, 1, end - 1);
+    }
+    SECTION("held keys hold over the mirror of their span") {
+        const u32 held = HeldClip(session, 1.0f, Vector3f{1, 2, 3}, Vector3f{7, 8, 9});
+        const auto before = Played(document, model, held);
+        REQUIRE(session.Commit(edit::ReverseClip(document, model, held)));
+        CheckMirrored(before, Played(document, model, held), 1000, 0, 1000,
+                      [](u32 ms) { return ms == 800 || ms == 500; });
+    }
+    SECTION("held keys on a wrapping window carry the last value round") {
+        const u32 held = HeldClip(session, 1.5f, Vector3f{1, 2, 3}, Vector3f{7, 8, 9});
+        document.clips[held].flags = wem::ClipFlags::AutoPlay | wem::ClipFlags::WorldClocked;
+        document.clips[held].native.set("globalSequenceId", i64{1});
+        const auto before = Played(document, model, held);
+        REQUIRE(session.Commit(edit::ReverseClip(document, model, held)));
+        CheckMirrored(before, Played(document, model, held), 1500, 1, 1499,
+                      [](u32 ms) { return ms == 1300 || ms == 1000; });
+    }
+    SECTION("twice is the clip it was, and the key selection follows") {
+        const u32 walk = ClipNamed(document, "Walk");
+        REQUIRE(session.Commit(edit::ReverseClip(document, model, walk)));
+        const auto once = Played(document, model, walk);
+        const wem::Document reversed = document;
+        const wem::SubTrack& track = document.clips[walk].containers[0].subTracks.front();
+        const u32 first = edit::Milliseconds(track.times.front());
+        const wem::AnimChannel* channel = document.models[model].animChannels.find(track.channel);
+        REQUIRE(channel);
+        // The key selection names the selected nodes' keys only.
+        session.Selection().Set(channel->target.node);
+        session.Timeline().clip = walk;
+        session.Timeline().keys = {{track.channel, first}};
+        REQUIRE(session.Commit(edit::ReverseClip(document, model, walk)));
+        REQUIRE(session.Commit(edit::ReverseClip(document, model, walk)));
+        CHECK(wem::SameReflected(document, reversed));
+        CHECK(Played(document, model, walk) == once);
+        REQUIRE(session.Undo());
+        REQUIRE(session.Timeline().keys.size() == 1u);
+        CHECK(session.Timeline().keys[0].ms == edit::ClipMs(document.clips[walk]) - first);
+        REQUIRE(session.Undo());
+        CHECK(session.Timeline().keys[0].ms == first);
     }
 }
 

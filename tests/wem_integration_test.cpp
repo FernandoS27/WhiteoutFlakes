@@ -458,6 +458,79 @@ TEST_CASE("export dispatches on the adapter and refuses what it does not know", 
     CHECK_FALSE(report.hasErrors());
 }
 
+TEST_CASE("export optimizes the conversion only when asked", "[wem]") {
+    // A second geoset like the first: the pass makes the two one.
+    mdx::Model model = QuadModel();
+    mdx::Geoset twin = model.geosets.front();
+    for (Vector3f& position : twin.vertexPositions)
+        position.x += 3.0f;
+    model.geosets.push_back(std::move(twin));
+    MdxModelAdapter adapter(std::move(model));
+
+    const WemExportResult plain = ExportModelToWem(adapter);
+    REQUIRE(plain.ok());
+    CHECK_FALSE(plain.optimized.has_value());
+    CHECK(plain.document->models[0].meshes.size() == 2);
+
+    WemExportOptions options;
+    options.optimize = wem::OptimizeOptions{};
+    const WemExportResult optimized = ExportModelToWem(adapter, nullptr, options);
+    REQUIRE(optimized.ok());
+    REQUIRE(optimized.optimized.has_value());
+    CHECK(optimized.optimized->meshesMerged == 1);
+    CHECK(optimized.document->models[0].meshes.size() == 1);
+    CHECK_FALSE(DescribeOptimizeReport(*optimized.optimized).empty());
+    // `root` weights the quad with no parent to hand them to, and `child` is
+    // keyed: both stay.
+    CHECK(optimized.document->models[0].nodes.size() == plain.document->models[0].nodes.size());
+    CHECK_FALSE(wem::Validate(*optimized.document, wem::ValidateLevel::Profile).hasErrors());
+
+    MdxExportOptions classic;
+    classic.profile = wem::ProfileId::Wc3Classic;
+    const MdxExportResult written = ConvertWemToMdx(*optimized.document, classic);
+    INFO(written.error);
+    REQUIRE(written.ok());
+    CHECK(written.model->geosets.size() == 1);
+}
+
+TEST_CASE("an export reduces keys in its own copy only when asked", "[wem]") {
+    // The child's move keyed at 21 points of one straight line: the written
+    // file needs its two ends, and the document keeps all 21.
+    mdx::Model model = QuadModel();
+    auto& track = model.bones[1].node.translationTracks;
+    track.timestamps.clear();
+    track.keys_data.clear();
+    for (u32 k = 0; k <= 20; ++k) {
+        track.timestamps.push_back(k * 50);
+        track.keys_data.push_back(Vector3f{0, 0, 0.25f * static_cast<f32>(k)});
+    }
+    track.keyCount = 21;
+    MdxModelAdapter adapter(std::move(model));
+    const WemExportResult exported = ExportModelToWem(adapter);
+    REQUIRE(exported.ok());
+    const wem::Document& document = *exported.document;
+    const u64 keys = wem::CountKeys(document, 0);
+
+    MdxExportOptions plain;
+    plain.profile = wem::ProfileId::Wc3Classic;
+    const MdxExportResult full = ConvertWemToMdx(document, plain);
+    REQUIRE(full.ok());
+    CHECK_FALSE(full.keys.has_value());
+    CHECK(full.model->bones[1].node.translationTracks.keyCount == 21);
+
+    MdxExportOptions reduced = plain;
+    reduced.reduceKeys = wem::KeyReduceOptions{};
+    const MdxExportResult fewer = ConvertWemToMdx(document, reduced);
+    INFO(fewer.error);
+    REQUIRE(fewer.ok());
+    REQUIRE(fewer.keys.has_value());
+    CHECK(fewer.keys->keysAfter < fewer.keys->keysBefore);
+    CHECK(fewer.keys->maxError <= fewer.keys->tolerance * 1.001f);
+    CHECK(fewer.model->bones[1].node.translationTracks.keyCount == 2);
+    CHECK_FALSE(DescribeKeyReduction(*fewer.keys).empty());
+    CHECK(wem::CountKeys(document, 0) == keys);
+}
+
 TEST_CASE("a source from no known format is refused rather than written empty", "[wem]") {
     // A host's own IModelSource — the shape the Max plugin has — carries no
     // parsed native model, so there is nothing for a converter to read.

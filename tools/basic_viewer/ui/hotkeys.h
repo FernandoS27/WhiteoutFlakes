@@ -172,6 +172,7 @@ enum Scope : u16 {
     kSkin = 1u << 5,
     kMaterials = 1u << 6,
     kProfiles = 1u << 7,
+    kWorkshop = 1u << 8,
     kEverywhere = 0xFFFFu,
 };
 

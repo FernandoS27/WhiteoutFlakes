@@ -5,9 +5,12 @@
 // tool's own panel. Anim Transfer: the donor model, what comes over and how,
 // and below them the equivalence tree — our node hierarchy with the donor node
 // that drives each one, which the user changes row by row; the viewport
-// previews the highlighted animation. Track Sets: `TrackSetEditor`.
+// previews the highlighted animation. Track Sets: `TrackSetEditor`. Anim
+// Layers: `AnimLayersEditor`. Reduce Keys: `KeyReduceEditor`.
 // ============================================================================
 
+#include "ui/anim_layers_editor.h"
+#include "ui/key_reduce_editor.h"
 #include "ui/pose_stage_editor.h"
 #include "ui/track_set_editor.h"
 #include "whiteout/flakes/types.h"
@@ -34,6 +37,10 @@ public:
     /// the donor rather than a new tab.
     static void PickDonorFromStorage(ViewerApp& app);
 
+    /// Delete in the Workshop: Anim Layers' selected weight keys, while that
+    /// tool is up. False when there was nothing to delete.
+    bool EraseSelected();
+
 private:
     void BuildDonor(edit::EditSession& session);
     void BuildClips(edit::EditSession& session);
@@ -54,6 +61,8 @@ private:
     u32 pickFor_ = ~0u;
     TrackSetEditor trackSets_;
     PoseStageEditor stages_;
+    AnimLayersEditor layers_;
+    KeyReduceEditor reduce_;
 };
 
 } // namespace whiteout::flakes

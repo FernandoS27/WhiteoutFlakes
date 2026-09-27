@@ -15,7 +15,7 @@ namespace {
 
 /// The session's options by reference, in `EditDefaults`' shape, so one list
 /// of fields walks both.
-template <class Gizmo, class Nodes, class Timeline, class SkinView, class Brush, class Uv>
+template <class Gizmo, class Nodes, class Timeline, class SkinView, class Brush, class Uv, class KeyReduce>
 struct Refs {
     Gizmo& gizmo;
     Nodes& nodes;
@@ -23,6 +23,7 @@ struct Refs {
     SkinView& skinView;
     Brush& brush;
     Uv& uv;
+    KeyReduce& keyReduce;
 };
 
 template <class S>
@@ -33,8 +34,10 @@ auto RefsOf(S& session) {
                 std::remove_reference_t<decltype(session.Timeline())>,
                 std::remove_reference_t<decltype(session.SkinView())>,
                 std::remove_reference_t<decltype(brush)>,
-                std::remove_reference_t<decltype(session.UvView())>>{
-        session.Gizmo(), session.View(), session.Timeline(), session.SkinView(), brush, session.UvView()};
+                std::remove_reference_t<decltype(session.UvView())>,
+                std::remove_reference_t<decltype(session.KeyReduce())>>{
+        session.Gizmo(), session.View(),     session.Timeline(), session.SkinView(),
+        brush,           session.UvView(),   session.KeyReduce()};
 }
 
 /// Every saved field, once: its key, and the same field of @p a and @p b. An
@@ -102,6 +105,12 @@ void Visit(A& a, B& b, F&& f) {
     f("UvSeamAngle", a.uv.seamAngle, b.uv.seamAngle, 0u);
     f("UvDetail", a.uv.detail, b.uv.detail, 0u);
     f("UvOcclusionPadding", a.uv.occlusionPadding, b.uv.occlusionPadding, 0u);
+
+    f("KeyReducePercent", a.keyReduce.percent, b.keyReduce.percent, 0u);
+    f("KeyReduceSearch", a.keyReduce.search, b.keyReduce.search, 2u);
+    f("KeyReduceMeasure", a.keyReduce.measure, b.keyReduce.measure, 2u);
+    f("KeyReduceAlign", a.keyReduce.align, b.keyReduce.align, 0u);
+    f("KeyReduceRefit", a.keyReduce.refit, b.keyReduce.refit, 0u);
 }
 
 template <class T>
@@ -148,6 +157,7 @@ EditDefaults LoadEditDefaults() {
     defaults.brush.strength = std::clamp(defaults.brush.strength, 0.0f, 1.0f);
     defaults.brush.target = std::clamp(defaults.brush.target, 0.0f, 1.0f);
     defaults.timeline.snapStep = std::max(defaults.timeline.snapStep, 0.001f);
+    defaults.keyReduce.percent = std::clamp(defaults.keyReduce.percent, 0.001f, 10.0f);
     return defaults;
 }
 

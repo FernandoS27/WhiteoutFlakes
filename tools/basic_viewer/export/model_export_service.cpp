@@ -3,6 +3,7 @@
 #include "documents/document_manager.h"
 #include "documents/model_formats.h"
 #include "documents/playback_controller.h"
+#include "edit/edit_document.h"
 #include "edit/edit_scope.h"
 #include "edit/profile_edits.h"
 #include "export/mdx_save.h"
@@ -131,8 +132,8 @@ void LogOutcome(std::string_view operation, const ExportOutcome& outcome) {
 }
 
 ModelExportService::ModelExportService(renderer::RenderService& service, DocumentManager& documents,
-                                       PlaybackController& playback)
-    : service_(service), documents_(documents), playback_(playback) {}
+                                       PlaybackController& playback, const EditService& edit)
+    : service_(service), documents_(documents), playback_(playback), edit_(edit) {}
 
 std::vector<u32> ModelExportService::SkinProfileTriangles() const {
     std::vector<u32> out;
@@ -285,6 +286,7 @@ ExportOutcome ModelExportService::ExportWem(const std::filesystem::path& outPath
     ExportOutcome outcome;
     io::WemExportOptions options;
     options.documentName = io::PathToUtf8(documents_.ActiveState().modelPath.stem());
+    options.optimize = edit_.ConversionOptions();
     const io::WemExportResult exported =
         io::ExportModelToWem(*source, service_.Scene().ActiveContentProvider(), options);
     if (!exported.ok()) {
@@ -302,6 +304,8 @@ ExportOutcome ModelExportService::ExportWem(const std::filesystem::path& outPath
     outcome.ok = true;
     outcome.summary.push_back(
         Format("Saved WEM (%s): %s", exported.formatId.c_str(), io::PathToUtf8(outPath).c_str()));
+    if (exported.optimized && exported.optimized->changed())
+        outcome.summary.push_back("Optimized: " + io::DescribeOptimizeReport(*exported.optimized));
     return outcome;
 }
 
@@ -339,6 +343,8 @@ ExportOutcome ModelExportService::ExportMdx(const std::filesystem::path& outPath
                                          report.textures.unused));
     if (!report.lods.empty())
         outcome.summary.push_back(Format("Levels of detail: %s", report.lods.c_str()));
+    if (!report.keys.empty())
+        outcome.summary.push_back(Format("Keys: %s", report.keys.c_str()));
     return outcome;
 }
 
@@ -352,6 +358,9 @@ ExportOutcome ModelExportService::ExportM3(const std::filesystem::path& outPath,
 
     M3ExportRequest request;
     request.subject = SubjectFor(*source, outPath);
+    // The edit buffer, as ExportMdx reads it: in Edit Mode the actor is a
+    // conversion of it that every edit leaves behind until the next rebuild.
+    request.subject.document = HeldDocument();
     request.options = options;
     // The tileset the viewer resolves replaceables with is the one the export
     // resolves them with.
@@ -386,6 +395,8 @@ ExportOutcome ModelExportService::ExportM3(const std::filesystem::path& outPath,
         outcome.summary.push_back(Format("Textures: %d exported, %d skipped, %d failed, %d unused, %d in War3 (Mod)",
                                          report.textures.exported, report.textures.skipped, report.textures.failed,
                                          report.textures.unused, report.textures.inWar3Mod));
+    if (!report.keys.empty())
+        outcome.summary.push_back(Format("Keys: %s", report.keys.c_str()));
     return outcome;
 }
 
@@ -397,6 +408,7 @@ ExportOutcome ModelExportService::ExportGltf(const std::filesystem::path& outPat
 
     GltfExportRequest request;
     request.subject = SubjectFor(*source, outPath);
+    request.subject.document = HeldDocument();
     request.options = options;
     request.teamColor = actor->teamColor;
     // Read under the tier the scene draws. A render-mode change forwards its
@@ -424,7 +436,7 @@ ExportOutcome ModelExportService::ExportGltf(const std::filesystem::path& outPat
 
 bool ModelExportService::SaveAsMdx(const std::string& outPath, bool hiveDialect, bool exportTextures,
                                    const std::string& textureFormat, u32 skinProfile,
-                                   std::optional<bool> generateLods) {
+                                   std::optional<bool> generateLods, std::optional<f32> reduceKeysPercent) {
     const auto dialect = hiveDialect ? whiteout::mdx::MdlFormat::Hiveworkshop : whiteout::mdx::MdlFormat::WarcraftIII;
     const DocumentState& state = documents_.ActiveState();
 
@@ -443,12 +455,13 @@ bool ModelExportService::SaveAsMdx(const std::string& outPath, bool hiveDialect,
         if (session->DrawnProfile() == session->Profile())
             return SaveDocumentAsMdx(&service_, session->Document(), session->Profile(), outPath,
                                      dialect, exportTextures, textureFormat, skinProfile,
-                                     generateLods);
+                                     generateLods, reduceKeysPercent);
         wem::Document drawn = session->Document();
         if (!edit::StageDrawnSet(drawn, session->Profile()))
             return false;
         return SaveDocumentAsMdx(&service_, drawn, session->DrawnProfile(), outPath, dialect,
-                                 exportTextures, textureFormat, skinProfile, generateLods);
+                                 exportTextures, textureFormat, skinProfile, generateLods,
+                                 reduceKeysPercent);
     }
     // 2. The interchange document a `.wem` / `.gltf` tab was opened from, as
     //    the profile it was opened AS — the same pair the picker settled and
@@ -456,7 +469,7 @@ bool ModelExportService::SaveAsMdx(const std::string& outPath, bool hiveDialect,
     if (state.interchangeDocument && io::MdxVersionForWemProfile(state.interchangeProfile) != 0)
         return SaveDocumentAsMdx(&service_, state.interchangeDocument->document,
                                  state.interchangeProfile, outPath, dialect, exportTextures,
-                                 textureFormat, skinProfile, generateLods);
+                                 textureFormat, skinProfile, generateLods, reduceKeysPercent);
     // 3. A parsed `.mdx` / `.mdl`, re-serialised as it stands.
     return SaveModelAsMdx(service_, playback_.FocusActor(), state.modelPath, outPath, dialect,
                           exportTextures, textureFormat);

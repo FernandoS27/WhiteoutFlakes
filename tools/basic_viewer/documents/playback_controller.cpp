@@ -468,8 +468,11 @@ void PlaybackController::AdvanceWalkDrift(f32 dt) {
         return;
     DocumentState& state = State();
     const i32 idx = hero->animation.ActiveSequenceIndex();
+    // A walk goes somewhere only where the model is watched play; a workspace
+    // that works on it keeps it where its tools and the grid are.
+    const bool drifts = state.mode != ViewerMode::Edit || state.workspace == Workspace::Preview;
     f32 delta = 0.0f;
-    if (idx != state.walkDrift.prevSequence) {
+    if (!drifts || idx != state.walkDrift.prevSequence) {
         delta = -state.walkDrift.accumulated;
         state.walkDrift.prevSequence = idx;
     } else if (idx >= 0 && idx < static_cast<i32>(state.sequences.size())) {

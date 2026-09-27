@@ -330,7 +330,7 @@ void AnimationTimeline::BuildControls(edit::EditSession& session) {
 
     const edit::TimelineClips clips = edit::ListTimelineClips(document, model);
     if (clips.empty()) {
-        // The empty state's way out: Manage Animations, with New up (§6.1).
+        // The empty state's way out: Sequences, with New up (§6.1).
         if (ImGui::Button(i18n::tr("timeline.new_animation")))
             manager_.OpenNew();
         ImGui::PopStyleVar();

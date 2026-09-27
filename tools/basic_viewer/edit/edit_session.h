@@ -183,6 +183,16 @@ enum class UvPackScope : u8 {
     Everything, ///< Every island not pinned: the full repack.
 };
 
+/// The Workshop's Reduce Keys options (EDIT_MODE_KEY_OPTIMIZE_DESIGN.md §5.1):
+/// a way of working, so the next tab opens where the last one left them.
+struct KeyReduceSettings {
+    f32 percent = 0.1f; ///< ε as a share of the model's height, in percent.
+    u32 search = 0;     ///< `wem::KeyReduceOptions::Search`.
+    u32 measure = 0;    ///< `wem::KeyReduceOptions::Measure`.
+    bool align = false;
+    bool refit = true;
+};
+
 /// What the UV workspace shows and how it behaves, per document.
 struct UvViewOptions {
     /// The set being worked on. 0 is the file's own; anything above it rides
@@ -579,6 +589,13 @@ public:
     }
     const UvViewOptions& UvView() const {
         return uvView_;
+    }
+    /// The Workshop's Reduce Keys options.
+    KeyReduceSettings& KeyReduce() {
+        return keyReduce_;
+    }
+    const KeyReduceSettings& KeyReduce() const {
+        return keyReduce_;
     }
     /// The Mesh workspace's level (EDIT_MODE_MODELLING_DESIGN.md §4.1): this
     /// document's, and kept when the workspace is left, for the next visit.
@@ -1020,6 +1037,7 @@ private:
     MeshSelection meshPicks_;
     MeshViewOptions meshView_;
     UvViewOptions uvView_;
+    KeyReduceSettings keyReduce_;
     MeshLevel level_ = MeshLevel::Mesh;
     ElementSelections elementPicks_;
     UvSelections uvPicks_;

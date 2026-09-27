@@ -288,6 +288,10 @@ struct CliOptions {
     wem::ProfileId wemProfile = wem::ProfileId::Count;
     /// `.m3a` files merged into the loaded `.m3` before anything else runs.
     std::vector<std::filesystem::path> attachAnims;
+    /// `--optimize`: a scripted run's conversions to WEM (`--export-wem`, an
+    /// Edit Mode entry) optimize as the settings' defaults say. Off without it,
+    /// so a round-trip gate converts the model it names.
+    bool optimize = false;
     bool listClips = false;
     /// G14: every material through the Materials preview, checked (harness/material_preview_check.h).
     bool materialPreviewCheck = false;

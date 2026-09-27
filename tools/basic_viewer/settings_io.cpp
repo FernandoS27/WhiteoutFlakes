@@ -276,6 +276,34 @@ void SaveNoMaterialColor(const Vector3f& color) {
     ini.Save(file);
 }
 
+ConversionOptimize LoadConversionOptimize() {
+    IniMap ini;
+    ini.Load(SettingsIniPath());
+    ConversionOptimize optimize;
+    const auto read = [&](const char* key, bool& value) {
+        if (const std::string* s = ini.Get(key))
+            ini::ParseBool(*s, value);
+    };
+    read("Edit.OptimizeMeshes", optimize.meshes);
+    read("Edit.OptimizeBlended", optimize.blended);
+    read("Edit.OptimizeNodes", optimize.nodes);
+    read("Edit.OptimizeMaterials", optimize.materials);
+    read("Edit.OptimizeKeys", optimize.keys);
+    return optimize;
+}
+
+void SaveConversionOptimize(const ConversionOptimize& optimize) {
+    const fs::path file = SettingsIniPath();
+    IniMap ini;
+    ini.Load(file);
+    ini.Set("Edit.OptimizeMeshes", optimize.meshes ? "1" : "0");
+    ini.Set("Edit.OptimizeBlended", optimize.blended ? "1" : "0");
+    ini.Set("Edit.OptimizeNodes", optimize.nodes ? "1" : "0");
+    ini.Set("Edit.OptimizeMaterials", optimize.materials ? "1" : "0");
+    ini.Set("Edit.OptimizeKeys", optimize.keys ? "1" : "0");
+    ini.Save(file);
+}
+
 bool LoadShowViewCube() {
     IniMap ini;
     ini.Load(SettingsIniPath());

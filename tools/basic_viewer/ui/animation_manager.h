@@ -1,11 +1,10 @@
 #pragma once
 
 // ============================================================================
-// Manage Animations (EDIT_MODE_ANIMATIONS_DESIGN.md §7): the model's clips in a
-// table — animations, then global loops — opened from Tools ▸ Animations... and
-// from the ribbon's Tools group, in every Edit Mode workspace. Non-modal, like
-// Select from List: an animation can be picked from anywhere, and it is edited
-// in the Animations workspace.
+// Sequences (EDIT_MODE_ANIMATIONS_DESIGN.md §7): the model's clips in a table —
+// animations, then global loops — opened from Tools ▸ Sequences... and from the
+// ribbon's Tools group, in the Animations workspace, where they are edited.
+// Non-modal, like Select from List.
 //
 // It is not the StarCraft II Animation window of the Playback group
 // (ui/animation_window.h), which layers plays and is unchanged.
@@ -55,7 +54,7 @@ public:
 
 private:
     void BuildTable(edit::EditSession& session);
-    /// New, Duplicate and Delete, under the table (§7.3, §7.4, §7.6).
+    /// New, Duplicate, Reverse and Delete, under the table (§7.3, §7.4, §7.6).
     void BuildCommands(edit::EditSession& session);
     void BuildNewPopup(edit::EditSession& session);
     void BuildDeletePopup(edit::EditSession& session);

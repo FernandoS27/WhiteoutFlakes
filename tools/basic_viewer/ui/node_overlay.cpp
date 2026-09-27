@@ -593,7 +593,20 @@ void NodeOverlay::SubmitShapes(const wem::NodeTree& tree, const edit::EditSessio
     // While the T-pose mode is armed every turned joint wears where its turn
     // came from (R§4.1): the twin, the solve, or a hand.
     std::vector<u32> tints;
-    if (TPoseCorrecting(session)) {
+    // Reduce Keys wears each bone's share of the tolerance its reduction used
+    // (EDIT_MODE_KEY_OPTIMIZE_DESIGN.md §5.1), while the viewport shows it.
+    const DocumentState& docState = ctx_.app.Documents().ActiveState();
+    const edit::KeyReduceState& reduce = docState.workshop.reduce;
+    const bool reducing = docState.workspace == Workspace::Workshop &&
+                          docState.workshop.tool == WorkshopState::Tool::ReduceKeys && reduce.showReduced &&
+                          edit::CurrentRun(reduce.result, session.Serial(), session.Revision(), reduce.serial);
+    if (reducing && reduce.result.report.tolerance > 0.0f) {
+        tints.assign(tree.size(), 0);
+        for (const wem::KeyErrorRow& row : reduce.result.report.nodes) {
+            if (row.index < tints.size())
+                tints[row.index] = edit::KeyErrorRgba(row.maxError / reduce.result.report.tolerance);
+        }
+    } else if (TPoseCorrecting(session)) {
         const wem::Document& document = session.Document();
         tints.assign(tree.size(), 0);
         for (const wem::TPoseJoint& joint : edit::StoredTPose(document.models[session.ModelIndex()]).joints) {

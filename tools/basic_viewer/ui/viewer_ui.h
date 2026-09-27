@@ -10,6 +10,7 @@
 #include "ui/animation_manager.h"
 #include "ui/animation_panel.h"
 #include "ui/animation_timeline.h"
+#include "ui/layer_strip.h"
 #include "ui/curve_editor.h"
 #include "ui/element_overlay.h"
 #include "ui/key_properties.h"
@@ -181,7 +182,7 @@ private:
     /// Preferences ▸ Hotkeys.
     HotkeysWindow hotkeys_;
     AnimationWindow animationWindow_;
-    /// Manage Animations (EDIT_MODE_ANIMATIONS_DESIGN.md §7), which the menu
+    /// Sequences (EDIT_MODE_ANIMATIONS_DESIGN.md §7), which the menu
     /// strip and the ribbon's Tools group both open.
     AnimationManager animationManager_;
     /// Key Properties and the Curve Editor's windows (EDIT_MODE_CURVE_EDITOR_
@@ -237,6 +238,7 @@ private:
     /// the view.
     AnimationPanel animationPanel_;
     AnimationTimeline animationTimeline_;
+    LayerStrip layerStrip_;
     /// The Mesh workspace's right-edge panel.
     MeshPanel meshPanel_;
     /// The Skin workspace's, which prints what the overlay derived.

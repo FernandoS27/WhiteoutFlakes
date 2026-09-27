@@ -39,11 +39,13 @@ void MenuBar::BuildStrip() {
             ctx_.app.Explorer().SetOpen(explorerOpen);
         if (ImGui::MenuItem(i18n::tr("menu.settings")))
             settings_.Open();
-        // Manage Animations and Recompute Extents, in every Edit Mode workspace
-        // (EDIT_MODE_ANIMATIONS_DESIGN.md §7.1).
+        // Sequences and the Curve Editor, whose windows live in Animations
+        // (EDIT_MODE_ANIMATIONS_DESIGN.md §7.1, EDIT_MODE_CURVE_EDITOR_DESIGN.md
+        // §3.1); Recompute Extents in every Edit Mode workspace.
         if (ctx_.app.Documents().ActiveState().mode == ViewerMode::Edit) {
+            const bool animations = ctx_.app.Documents().ActiveState().workspace == Workspace::Animations;
             bool open = animationManager_.IsOpen();
-            if (ImGui::MenuItem(i18n::tr("menu.tools.animations"), nullptr, &open)) {
+            if (ImGui::MenuItem(i18n::tr("menu.tools.sequences"), nullptr, &open, animations)) {
                 if (open)
                     animationManager_.Open();
                 else
@@ -51,10 +53,7 @@ void MenuBar::BuildStrip() {
             }
             if (ImGui::MenuItem(i18n::tr("menu.tools.recompute_extents")))
                 ctx_.app.Edit().RecomputeExtents();
-            // The Curve Editor, whose windows live in Animations
-            // (EDIT_MODE_CURVE_EDITOR_DESIGN.md §3.1).
-            if (ImGui::MenuItem(i18n::tr("menu.tools.curve_editor"), nullptr, false,
-                                ctx_.app.Documents().ActiveState().workspace == Workspace::Animations))
+            if (ImGui::MenuItem(i18n::tr("menu.tools.curve_editor"), nullptr, false, animations))
                 curveEditor_.OpenTool();
         }
         ImGui::Separator();

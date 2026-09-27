@@ -69,6 +69,10 @@ void AnimationManager::Build() {
         open_ = false;
         return;
     }
+    // Drawn only in Animations, like the Curve Editor; it keeps its row while
+    // hidden.
+    if (state.workspace != Workspace::Animations)
+        return;
     // An animation added or removed renumbers the clips: the selected row is
     // read again (§8.2).
     if (session->ClipNumbering() != clipNumbering_) {
@@ -139,11 +143,9 @@ void AnimationManager::BuildTable(edit::EditSession& session) {
                                       ImGuiSelectableFlags_AllowDoubleClick)) {
                 selected_ = c;
                 // Double-click: this is the one to edit, so the timeline shows
-                // it and the workspace is the one it is edited in (§7.2).
-                if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {
+                // it (§7.2).
+                if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
                     ctx_.app.Edit().SetTimelineClip(c);
-                    ctx_.app.Edit().SetWorkspace(Workspace::Animations);
-                }
             }
             if (c == current && ImGui::IsItemHovered())
                 ImGui::SetTooltip("%s", i18n::tr("animations.current"));
@@ -218,6 +220,14 @@ void AnimationManager::BuildCommands(edit::EditSession& session) {
     ImGui::EndDisabled();
     if (loop && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
         ImGui::SetTooltip("%s", i18n::tr("animations.duplicate.global"));
+
+    ImGui::SameLine();
+    ImGui::BeginDisabled(!valid);
+    if (ImGui::Button(i18n::tr("animations.reverse")))
+        CommitClipEdit(session, edit::ReverseClip(document, model, selected_));
+    ImGui::EndDisabled();
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+        ImGui::SetTooltip("%s", i18n::tr("animations.reverse.tip"));
 
     ImGui::SameLine();
     ImGui::BeginDisabled(!valid);

@@ -10,8 +10,10 @@
 // nothing, because each document keeps its own.
 // ============================================================================
 
+#include "edit/anim_layers.h"
 #include "edit/anim_transfer.h"
 #include "edit/edit_session.h"
+#include "edit/key_reduce_tool.h"
 #include "render_target.h"
 #include "whiteout/flakes/display.h"
 #include "whiteout/flakes/types.h"
@@ -151,11 +153,11 @@ struct TPoseState {
 };
 
 /// The Workshop workspace (merging from other models): its tool, the donor
-/// model, the Anim Transfer's settings and equivalence, and the Track Sets
-/// tool's pick. The document's, so
-/// switching tabs switches them with everything else.
+/// model, the Anim Transfer's settings and equivalence, the Track Sets tool's
+/// pick, the Anim Layers' layering and Reduce Keys' last run. The document's,
+/// so switching tabs switches them with everything else.
 struct WorkshopState {
-    enum class Tool : u8 { AnimTransfer, TrackSets, PoseStages };
+    enum class Tool : u8 { AnimTransfer, TrackSets, PoseStages, AnimLayers, ReduceKeys };
     Tool tool = Tool::AnimTransfer;
     /// The Track Sets tool's set being edited: an index into the model's.
     u32 trackSet = 0;
@@ -188,6 +190,28 @@ struct WorkshopState {
     i32 previewSequence = -1;
     /// What the last Transfer or pick said.
     std::string status;
+
+    /// Anim Layers (edit/anim_layers.h): the main animation and the layers
+    /// over it, and the output's playhead, which the viewport previews. It
+    /// plays while the scene does.
+    edit::AnimLayering layering;
+    /// The row the strip and the panel show: -1 the main, else a layer.
+    i32 layersSelected = -1;
+    u32 layersMs = 0;
+    f32 layersCarryMs = 0.0f;
+    /// The actor, the main's sequence and its time the actor was last pinned
+    /// to, so the tracks the pose feed does not write (visibility, colour)
+    /// follow the main; `layersPinnedMs` at ~0 pins again (a scrub).
+    bool layersPinned = false;
+    u32 layersActor = 0;
+    i32 layersSequence = -1;
+    u32 layersPinnedMs = ~0u;
+    /// The bake's name, and what the last bake said.
+    std::string layersName;
+    std::string layersStatus;
+
+    /// Reduce Keys (EDIT_MODE_KEY_OPTIMIZE_DESIGN.md §5.1).
+    edit::KeyReduceState reduce;
 };
 
 struct DocumentState {

@@ -309,8 +309,9 @@ void EmissionPlane(const Pen& pen, const Matrix44f& frame, f32 width, f32 length
 }
 
 /// The node axis a Warcraft III ribbon's span is drawn along: `heightAbove`
-/// toward +X, `heightBelow` toward -X.
-const Vector3f kRibbonSpanAxis{1.0f, 0.0f, 0.0f};
+/// toward +Y, `heightBelow` toward -Y, the edge the renderer sweeps
+/// (`RibbonEmitter::SetState`).
+const Vector3f kRibbonSpanAxis{0.0f, 1.0f, 0.0f};
 
 /// A Warcraft III ribbon, as the edge it lays down: one line through the node,
 /// `heightAbove` to one side and `heightBelow` to the other, in model units,

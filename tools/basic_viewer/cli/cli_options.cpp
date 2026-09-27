@@ -173,6 +173,9 @@ constexpr std::array kOptions = {
     // ---- Conversion ----
     Option{"--export-wem", "", "s", Group::Conversion, "<out.wem>", "write the model as WEM and exit",
         ROW_PATH(convert.wemPath)},
+    Option{"--optimize", "", "", Group::Conversion, "",
+        "optimize the conversion to WEM: merge meshes, drop inert nodes, merge materials",
+        ROW_FLAG(optimize)},
     Option{"--export-mdx", "", "s", Group::Conversion, "<out.mdx>",
         "write it as Warcraft III and exit", ROW_PATH(convert.mdxPath)},
     Option{"--export-mdx-profile", "", "s", Group::Conversion, "<name>",

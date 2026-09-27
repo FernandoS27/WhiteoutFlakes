@@ -390,6 +390,7 @@ MdxExportReport ExportModelAsMdx(const MdxExportRequest& request) {
     io::MdxExportOptions mdxOptions;
     mdxOptions.profile = options.profile;
     mdxOptions.skinProfile = options.skinProfile;
+    mdxOptions.reduceKeys = ExportKeyReduction(options.reduceKeysPercent);
     // The ladder (EDIT_MODE_MODELLING_DESIGN.md §8.3): the dialog's setting,
     // else the flag over the model's own, else the model's own.
     mdxOptions.simplifyLod = MakeLodSimplifier();
@@ -463,6 +464,8 @@ MdxExportReport ExportModelAsMdx(const MdxExportRequest& request) {
     }
     report.scale = converted.scale;
     report.lods = converted.lods.line;
+    if (converted.keys)
+        report.keys = io::DescribeKeyReduction(*converted.keys);
 
     ::whiteout::mdx::Model& model = *converted.model;
     if (options.textures)

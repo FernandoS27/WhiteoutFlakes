@@ -60,6 +60,8 @@ private:
         i32 dialect = 0;       // 0 = Warcraft III, 1 = Hiveworkshop
         bool textures = false; // write the used textures next to the model
         i32 textureFormat = 0; // index into kSaveAsTextureFormats (0 = keep)
+        bool reduceKeys = false;     // keys reduced in the written copy only
+        f32 reducePercent = 0.1f;    // within this share of the height, in percent
     };
     // Export to MDX. A WEM model (`held`) offers both generations — Classic is
     // v800, Reforged v1800 — since a set it carries is written as it is. So
@@ -97,6 +99,8 @@ private:
         bool lodLockBorders = false;
         bool lodSourceHad = false;
         bool lodEditing = false;
+        bool reduceKeys = false;
+        f32 reducePercent = 0.1f;
     };
     // Export to M3: both rows live — the two games share the container and the
     // version field is the difference (v29 imports as StarCraft II, v30 as Heroes).
@@ -106,6 +110,8 @@ private:
         bool exactPasses = false;
         bool sharpenTeamKey = false;
         bool war3ModTextures = false;
+        bool reduceKeys = false;
+        f32 reducePercent = 0.1f;
     };
     struct GltfChoices {
         bool textures = true;

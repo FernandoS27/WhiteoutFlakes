@@ -965,6 +965,19 @@ wdx_add_test(mix_test mix_test.cpp
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/anim_sample.cpp"
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/skin_motion.cpp"
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/skin_brush.cpp")
+# The Workshop's Anim Layers: the weight curve, the bars, the layered pose
+# against the plays it lays, the bake against the pose, and the strip's
+# arithmetic.
+wdx_add_test(anim_layers_test anim_layers_test.cpp
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/anim_layers.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/node_edits.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/common/imgui_clip_bars.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/anim_edits.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/anim_channels.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/anim_curves.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/anim_sample.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/skin_motion.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/skin_brush.cpp")
 wdx_add_test(anim_live_mesh_test anim_live_mesh_test.cpp
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/pose_feed.cpp"
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/anim_edits.cpp"
@@ -1216,7 +1229,7 @@ foreach(_edit_test edit_session_test node_edit_test node_create_test node_remove
                    gizmo_math_test gizmo_handle_test
                    edit_space_test material_edits_test material_preview_test profile_edits_test
                    anim_sample_test anim_mdx_roundtrip_test anim_clip_test anim_key_test anim_transfer_test track_set_edits_test
-                   timeline_math_test anim_live_mesh_test mix_test pose_stage_edits_test extent_edits_test anim_track_test
+                   timeline_math_test anim_live_mesh_test mix_test anim_layers_test pose_stage_edits_test extent_edits_test anim_track_test
                    mesh_edits_test mesh_pick_test skin_pick_test skin_view_test
                    skin_edits_test skin_pose_test skin_organic_test element_pick_test
                    element_selection_test element_edits_test tool_fields_test tool_caddy_test hotkeys_test

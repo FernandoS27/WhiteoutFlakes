@@ -4,6 +4,7 @@
 #include "documents/document_manager.h"
 #include "documents/playback_controller.h"
 #include "edit/extent_edits.h"
+#include "edit/anim_layers.h"
 #include "edit/anim_mix.h"
 #include "edit/mesh_edits.h"
 #include "edit/pose_feed.h"
@@ -152,7 +153,26 @@ void StampNodeMap(DocumentState& state) {
 EditService::EditService(renderer::RenderService& service, DocumentManager& documents,
                          PlaybackController& playback, DocumentLoader& loader)
     : service_(service), documents_(documents), playback_(playback), loader_(loader),
-      noMaterialColor_(LoadNoMaterialColor()), defaults_(edit::LoadEditDefaults()) {}
+      noMaterialColor_(LoadNoMaterialColor()), optimize_(LoadConversionOptimize()),
+      defaults_(edit::LoadEditDefaults()) {}
+
+void EditService::SetOptimize(const ConversionOptimize& optimize, bool save) {
+    optimize_ = optimize;
+    if (save)
+        SaveConversionOptimize(optimize);
+}
+
+std::optional<wem::OptimizeOptions> EditService::ConversionOptions() const {
+    if (!optimize_.any())
+        return std::nullopt;
+    wem::OptimizeOptions options;
+    options.mergeMeshes = optimize_.meshes;
+    options.mergeBlended = optimize_.blended;
+    options.reduceNodes = optimize_.nodes;
+    options.mergeMaterials = optimize_.materials;
+    options.reduceKeys = optimize_.keys;
+    return options;
+}
 
 void EditService::KeepDefaults(bool settled) {
     if (!keepDefaults_)
@@ -234,6 +254,7 @@ bool EditService::Enter() {
     }
 
     std::optional<wem::Document> buffer;
+    std::string optimized;
     if (state.interchangeDocument) {
         // A `.wem` already IS a document, so the buffer is a copy of the one
         // the tab was opened from: every profile and every name in it.
@@ -250,12 +271,23 @@ bool EditService::Enter() {
         // reading the very adapter the render thread is drawing.
         io::WemExportOptions options;
         options.documentName = io::PathToUtf8(state.modelPath.stem());
+        options.optimize = ConversionOptions();
         io::WemExportResult exported =
             io::ExportModelToWem(*source, service_.Scene().ActiveContentProvider(), options);
         if (!exported.ok()) {
             status_ = exported.error;
             std::fprintf(stderr, "[viewer] Edit Mode: conversion FAILED: %s\n", exported.error.c_str());
             return false;
+        }
+        if (exported.optimized && exported.optimized->changed()) {
+            std::printf("[viewer] Edit Mode: optimized: %s\n",
+                        io::DescribeOptimizeReport(*exported.optimized).c_str());
+            const wem::OptimizeReport& report = *exported.optimized;
+            char line[256];
+            std::snprintf(line, sizeof(line), i18n::tr("edit.optimized"),
+                          report.meshesMerged + report.meshesRemoved, report.nodesRemoved,
+                          report.slotsMerged + report.slotsRemoved, report.keysRemoved);
+            optimized = line;
         }
         // A lossy conversion that succeeded and one that failed are different
         // states, and this is the one the user can act on. Said at the moment the
@@ -308,6 +340,8 @@ bool EditService::Enter() {
 
     status_ = EnteredLine(profile);
     std::printf("[viewer] %s\n", status_.c_str());
+    if (!optimized.empty())
+        status_ += "  " + optimized;
     return true;
 }
 
@@ -880,6 +914,11 @@ void EditService::FeedPose(DocumentState& state, model::Actor& actor) {
                                                  : edit::PoseTime{strip.clip, strip.ms, static_cast<i32>(strip.ms)};
             if (!strip.rest || !strip.deltas.empty())
                 pose = edit::PoseNodes(document, model, at, strip.deltas);
+        } else if (state.workspace == Workspace::Workshop &&
+                   state.workshop.tool == WorkshopState::Tool::AnimLayers) {
+            // Anim Layers' output at its playhead, before it is baked.
+            if (edit::IsLayerSource(document, model, state.workshop.layering.main.clip))
+                pose = edit::PoseLayers(document, model, state.workshop.layering, state.workshop.layersMs);
         } else if (state.workspace == Workspace::Nodes && edit::Constrained(document, model) &&
                    !(state.tpose.open && state.tpose.preview)) {
             // The rest, with its constraints on: a constrained node stands where
@@ -1429,6 +1468,17 @@ void EditService::Tick(f32 dt) {
         actor->restPose = RestsTheModel(state.workspace) && !posed;
         actor->holdClothDeform =
             RestsTheModel(state.workspace) || state.workspace == Workspace::Animations;
+        // Anim Layers owns the actor's sequence and global clock while it is
+        // up; left, the scene's clock has them back. First, so a workspace
+        // that pins them itself below has the last word.
+        const bool layering = state.mode == ViewerMode::Edit && state.workspace == Workspace::Workshop &&
+                              state.workshop.tool == WorkshopState::Tool::AnimLayers;
+        if (layering) {
+            TickWorkshopLayers(state, *actor, dt);
+        } else if (state.workshop.layersPinned) {
+            actor->globalClockMs.reset();
+            state.workshop.layersPinned = false;
+        }
         if (state.mode == ViewerMode::Edit && state.workspace == Workspace::Animations)
             TickTimeline(state, *actor);
         if (state.mode == ViewerMode::Edit && state.workspace == Workspace::Skin)
@@ -1582,6 +1632,9 @@ bool EditService::RebuildActor(Document& doc, bool forced) {
     }
 
     state.focusActor = hero->handle;
+    // Where the walk drift had pushed the old actor, under the camera it pushed
+    // along too; at the origin, the camera would look at where it no longer is.
+    hero->worldTransform.data[3][0] += state.walkDrift.accumulated;
     hero->lodPin = state.lodPreview != 0 ? static_cast<i32>(state.lodPreview) : -1;
     hero->ignoreNonLooping = playback_.LoopNonLooping();
     hero->SetTeamColor(static_cast<u8>(team & 0xFFu), static_cast<u8>((team >> 8) & 0xFFu),
@@ -1639,9 +1692,12 @@ bool EditService::RebuildActor(Document& doc, bool forced) {
                                                              session->ModelIndex(), drawn)
                                     : std::vector<std::vector<u32>>{};
     // The T-pose preview reads the same map, in Nodes (EDIT_MODE_TPOSE_DESIGN.md
-    // §6), so a rebuild while its section is open keeps it.
+    // §6), so a rebuild while its section is open keeps it; so does Anim
+    // Layers' preview, in the Workshop.
+    const bool layering =
+        state.workspace == Workspace::Workshop && state.workshop.tool == WorkshopState::Tool::AnimLayers;
     state.nodeObjectId = skinning || state.tpose.open || state.workspace == Workspace::Animations ||
-                                 state.workspace == Workspace::Nodes
+                                 state.workspace == Workspace::Nodes || layering
                              ? built.nodeObjectId
                              : std::vector<u32>{};
     state.nodeObjectIdNumbering = session->Numbering();

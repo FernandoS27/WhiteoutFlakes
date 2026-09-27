@@ -20,6 +20,14 @@ TextureExportCounters& TextureExportCounters::operator+=(const TextureExportCoun
     return *this;
 }
 
+std::optional<::whiteout::models::wem::KeyReduceOptions> ExportKeyReduction(std::optional<f32> percent) {
+    if (!percent || !(*percent > 0.0f))
+        return std::nullopt;
+    ::whiteout::models::wem::KeyReduceOptions options;
+    options.heightShare = *percent * 0.01f;
+    return options;
+}
+
 std::string WriteModelFile(const std::filesystem::path& path,
                            const std::function<void(const std::string& utf8Path)>& write) {
     std::error_code dirError;

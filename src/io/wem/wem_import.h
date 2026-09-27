@@ -26,11 +26,13 @@
 #include "whiteout/flakes/model_source.h"
 #include "whiteout/flakes/types.h"
 
+#include <whiteout/models/wem/anim/key_reduce.h>
 #include <whiteout/models/wem/diagnostics.h>
 #include <whiteout/models/wem/document.h>
 
 #include <filesystem>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 
@@ -123,6 +125,11 @@ struct WemStagingOptions {
 
     /// The skin profile `oneSet` carries. 0 is the one our `.m2` view draws.
     u32 skinProfile = 0;
+
+    /// Keys reduced within a tolerance on the staged copy, last
+    /// (EDIT_MODE_KEY_OPTIMIZE_DESIGN.md §5.2): what the export's own bakes
+    /// added included, and the source untouched. Unset, every key is written.
+    std::optional<wem::KeyReduceOptions> reduceKeys;
 };
 
 /// @brief What staging had to do to make @p source convertible as a profile.
@@ -135,6 +142,8 @@ struct WemStagingResult {
     bool derived = false;
     /// The factor actually applied, so a caller can report it.
     f32 rescaled = 1.0f;
+    /// What @ref WemStagingOptions::reduceKeys did to the first model, when asked.
+    std::optional<wem::KeyReduceReport> keys;
     wem::Diagnostics diagnostics;
     std::string error;
 

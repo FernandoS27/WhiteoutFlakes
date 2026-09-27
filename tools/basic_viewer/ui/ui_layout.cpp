@@ -39,6 +39,19 @@ TimelineRows TimelineRowHeights() {
     return rows;
 }
 
+LayerStripRows LayerStripHeights(const ViewerApp& app) {
+    const f32 frame = ImGui::GetFrameHeight();
+    LayerStripRows rows;
+    rows.controls = std::floor(frame * kTimelineControlsRows);
+    rows.ruler = std::floor(frame * kTimelineRulerRows);
+    rows.row = std::floor(frame * kLayerStripRowRows);
+    const u32 wanted = 2 + static_cast<u32>(app.Documents().ActiveState().workshop.layering.layers.size());
+    const f32 room = ImGui::GetMainViewport()->WorkSize.y / 3.0f - rows.controls - rows.ruler;
+    const u32 fit = static_cast<u32>(std::max(room / std::max(rows.row, 1.0f), 3.0f));
+    rows.rows = std::clamp(wanted, 3u, fit);
+    return rows;
+}
+
 f32 ChromeBottom(const ViewerApp& app) {
     const DocumentState& state = app.Documents().ActiveState();
     // The Animations timeline, or the Skin workspace's pose strip in its slot
@@ -53,6 +66,8 @@ f32 ChromeBottom(const ViewerApp& app) {
     // The transform bar's one row.
     if (s.workspace == Workspace::Nodes || s.workspace == Workspace::Mesh)
         return TimelineRowHeights().controls;
+    if (s.workspace == Workspace::Workshop && s.workshop.tool == WorkshopState::Tool::AnimLayers)
+        return LayerStripHeights(app).total();
     return 0.0f;
 }
 

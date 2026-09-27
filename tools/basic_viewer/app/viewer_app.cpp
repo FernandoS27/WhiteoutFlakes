@@ -41,7 +41,7 @@ ViewerApp::ViewerApp(RenderService& service)
       loader_(service, documents_, playback_, session_),
       edit_(service, documents_, playback_, loader_),
       features_(service, tasks_, documents_, playback_, loader_),
-      exports_(service, documents_, playback_),
+      exports_(service, documents_, playback_, edit_),
       capture_(service, window_, documents_, playback_),
       cameraInput_(service, playback_),
       explorer_(service, tasks_, session_,

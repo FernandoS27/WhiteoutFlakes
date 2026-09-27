@@ -1,0 +1,526 @@
+// ============================================================================
+// The Workshop's Anim Layers (edit/anim_layers.h): the weight curve, a layer
+// laid over the main on the tracks it lays and nowhere else, its bar — where
+// it starts, past a cycle, rescaled, reversed, blended and mirrored — a
+// rotation and a visibility at a part weight, the bake against the pose it
+// bakes, and the strip's arithmetic (imgui_clip_bars.h).
+//
+// Walk moves the hips and chest from 0 to 10 over a second and Attack from 0
+// to 20; the LowerBody set is the hips. The chest also turns and the hips have
+// a visibility, Walk's upright and seen, Attack's turned a quarter and hidden.
+// ============================================================================
+
+#include "edit/anim_layers.h"
+#include "imgui_clip_bars.h"
+
+#include <whiteout/models/wem/anim/animator.h>
+#include <whiteout/models/wem/document.h>
+
+#include <catch2/catch_approx.hpp>
+#include <catch2/catch_test_macros.hpp>
+
+#include <cmath>
+#include <cstring>
+#include <vector>
+
+using namespace whiteout;
+using namespace whiteout::flakes;
+namespace wem = ::whiteout::models::wem;
+
+namespace {
+
+struct Body {
+    wem::Document document;
+    u32 hips = 0, chest = 0;             // Nodes.
+    u32 hipsT = 0, chestT = 0;           // Their translation channels, by index.
+    u32 chestR = 0, hipsV = 0;           // The chest's rotation, the hips' visibility.
+    u32 walk = 0, attack = 0;            // Clips.
+};
+
+template <class T>
+void Append(std::vector<u8>& out, const T& value) {
+    const u8* bytes = reinterpret_cast<const u8*>(&value);
+    out.insert(out.end(), bytes, bytes + sizeof(T));
+}
+
+wem::SubTrack Line(u32 channel, f32 x0, f32 x1) {
+    wem::SubTrack track;
+    track.channel = channel;
+    track.times = {0.0f, 1.0f};
+    Append(track.values, Vector3f{x0, 0, 0});
+    Append(track.values, Vector3f{x1, 0, 0});
+    return track;
+}
+
+wem::SubTrack Held(u32 channel, const Quaternion& q) {
+    wem::SubTrack track;
+    track.channel = channel;
+    track.interp = wem::Interpolation::Slerp;
+    track.times = {0.0f, 1.0f};
+    Append(track.values, q);
+    Append(track.values, q);
+    return track;
+}
+
+wem::SubTrack Seen(u32 channel, f32 alpha) {
+    wem::SubTrack track;
+    track.channel = channel;
+    track.interp = wem::Interpolation::Step;
+    track.times = {0.0f};
+    Append(track.values, alpha);
+    return track;
+}
+
+Quaternion QuarterTurn() {
+    return Quaternion::from_axis_angle(Vector3f{0, 0, 1}, 3.14159265f * 0.5f);
+}
+
+Body MakeBody() {
+    Body b;
+    b.document.declare(wem::ProfileId::Wc3Reforged);
+    b.document.defaultProfile = wem::ProfileId::Wc3Reforged;
+    wem::Model& model = b.document.models.emplace_back();
+    for (const char* name : {"hips", "chest"}) {
+        wem::Node node;
+        node.name = name;
+        node.kind = wem::NodeKind::Bone;
+        model.nodes.add(node);
+    }
+    b.hips = 0;
+    b.chest = 1;
+    const auto channel = [&](u32 node, wem::Channel which, wem::geom::AttrType type) {
+        wem::AnimChannel made;
+        made.id = model.animChannels.nextFreeId();
+        made.target.kind = wem::TrackTarget::Kind::Node;
+        made.target.node = node;
+        made.target.channel = which;
+        made.valueType = type;
+        return model.animChannels.add(made);
+    };
+    b.hipsT = channel(b.hips, wem::Channel::Translation, wem::geom::AttrType::F32x3);
+    b.chestT = channel(b.chest, wem::Channel::Translation, wem::geom::AttrType::F32x3);
+    b.chestR = channel(b.chest, wem::Channel::Rotation, wem::geom::AttrType::Quat);
+    b.hipsV = channel(b.hips, wem::Channel::Visibility, wem::geom::AttrType::F32);
+    const auto id = [&](u32 index) { return model.animChannels.channels[index].id; };
+    wem::TrackSet lower;
+    lower.name = "LowerBody";
+    lower.channels = {id(b.hipsT)};
+    model.trackSets.push_back(lower);
+
+    const auto clip = [&](const char* name, f32 x, const Quaternion& turn, f32 alpha) {
+        wem::Clip made;
+        made.name = name;
+        made.model = 0;
+        made.duration = 1.0f;
+        made.looping = true;
+        wem::SubTrackContainer& body = made.containers.emplace_back();
+        body.subTracks.push_back(Line(id(b.hipsT), 0, x));
+        body.subTracks.push_back(Line(id(b.chestT), 0, x));
+        body.subTracks.push_back(Held(id(b.chestR), turn));
+        body.subTracks.push_back(Seen(id(b.hipsV), alpha));
+        b.document.clips.push_back(made);
+        return static_cast<u32>(b.document.clips.size() - 1);
+    };
+    b.walk = clip("Walk", 10.0f, Quaternion::identity(), 1.0f);
+    b.attack = clip("Attack", 20.0f, QuarterTurn(), 0.0f);
+    return b;
+}
+
+edit::AnimLayering Layering(const Body& b, edit::LayerTracks tracks, f32 weight) {
+    edit::AnimLayering layering;
+    layering.main = edit::NewLayer(b.document, b.walk);
+    edit::AnimLayer layer = edit::NewLayer(b.document, b.attack);
+    layer.tracks = tracks;
+    edit::SetWeightKeys(layer.weight, {edit::WeightKey{0, weight}}, edit::WeightCurve::Linear);
+    layering.layers.push_back(layer);
+    return layering;
+}
+
+const edit::LayerTracks kLowerBody{edit::LayerTracks::Kind::TrackSet, 0};
+
+template <class T>
+T ValueOf(const wem::Pose& pose, u32 channel) {
+    T value{};
+    REQUIRE(pose.channelValues[channel].size() == sizeof(T));
+    std::memcpy(&value, pose.channelValues[channel].data(), sizeof(T));
+    return value;
+}
+
+f32 X(const wem::Pose& pose, u32 channel) {
+    return ValueOf<Vector3f>(pose, channel).x;
+}
+
+wem::Pose Sampled(const Body& b, const edit::AnimLayering& layering, u32 ms) {
+    const edit::LayerMixer mixer(b.document, 0, layering);
+    wem::Pose pose;
+    mixer.Sample(ms, pose, false, false);
+    return pose;
+}
+
+} // namespace
+
+TEST_CASE("a layer weight reads as its curve", "[workshop][layers]") {
+    CHECK(edit::LayerWeightAt(edit::DefaultWeight(), 700.0f) == Catch::Approx(1.0f));
+    CHECK(edit::LayerWeightAt(wem::SubTrack{}, 700.0f) == Catch::Approx(1.0f));
+
+    wem::SubTrack weight;
+    const std::vector<edit::WeightKey> ramp{{0, 0.0f}, {1000, 1.0f}};
+    edit::SetWeightKeys(weight, ramp, edit::WeightCurve::Linear);
+    CHECK(edit::LayerWeightAt(weight, 250.0f) == Catch::Approx(0.25f));
+    CHECK(edit::LayerWeightAt(weight, 1500.0f) == Catch::Approx(1.0f));
+    // Eased: a smoothstep between the two keys, flat at both.
+    edit::SetWeightKeys(weight, ramp, edit::WeightCurve::Ease);
+    CHECK(edit::WeightCurveOf(weight) == edit::WeightCurve::Ease);
+    CHECK(edit::LayerWeightAt(weight, 250.0f) == Catch::Approx(0.15625f));
+    CHECK(edit::LayerWeightAt(weight, 500.0f) == Catch::Approx(0.5f));
+    edit::SetWeightKeys(weight, ramp, edit::WeightCurve::Step);
+    CHECK(edit::LayerWeightAt(weight, 999.0f) == Catch::Approx(0.0f));
+    CHECK(edit::LayerWeightAt(weight, 1000.0f) == Catch::Approx(1.0f));
+
+    // Clamped, sorted, and one key a millisecond: the last of a tie wins.
+    edit::SetWeightKeys(weight, {{500, 2.0f}, {100, -1.0f}, {500, 0.75f}}, edit::WeightCurve::Linear);
+    const std::vector<edit::WeightKey> keys = edit::WeightKeys(weight);
+    REQUIRE(keys.size() == 2u);
+    CHECK(keys[0].ms == 100u);
+    CHECK(keys[0].value == Catch::Approx(0.0f));
+    CHECK(keys[1].ms == 500u);
+    CHECK(keys[1].value == Catch::Approx(0.75f));
+}
+
+TEST_CASE("a layer lays only the tracks it names and keys", "[workshop][layers]") {
+    Body b = MakeBody();
+    // The lower body's: the hips are Attack's, the chest still Walk's.
+    wem::Pose pose = Sampled(b, Layering(b, kLowerBody, 1.0f), 500);
+    CHECK(X(pose, b.hipsT) == Catch::Approx(10.0f));
+    CHECK(X(pose, b.chestT) == Catch::Approx(5.0f));
+    CHECK(edit::LaidChannels(b.document, 0, Layering(b, kLowerBody, 1.0f).layers[0]).size() == 1u);
+
+    // Half way, in a straight line.
+    pose = Sampled(b, Layering(b, kLowerBody, 0.5f), 500);
+    CHECK(X(pose, b.hipsT) == Catch::Approx(7.5f));
+
+    // Every track, and a track Attack does not key left to Walk.
+    pose = Sampled(b, Layering(b, edit::LayerTracks{}, 1.0f), 500);
+    CHECK(X(pose, b.chestT) == Catch::Approx(10.0f));
+    b.document.clips[b.attack].containers[0].subTracks.erase(
+        b.document.clips[b.attack].containers[0].subTracks.begin() + 1);
+    pose = Sampled(b, Layering(b, edit::LayerTracks{}, 1.0f), 500);
+    CHECK(X(pose, b.chestT) == Catch::Approx(5.0f));
+    CHECK(X(pose, b.hipsT) == Catch::Approx(10.0f));
+
+    // Off, it lays nothing.
+    edit::AnimLayering off = Layering(b, edit::LayerTracks{}, 1.0f);
+    off.layers[0].enabled = false;
+    CHECK(X(Sampled(b, off, 500), b.hipsT) == Catch::Approx(5.0f));
+}
+
+TEST_CASE("a bar plays its clip from where it starts and repeats or holds to its end", "[workshop][layers]") {
+    const Body b = MakeBody();
+    edit::AnimLayering layering = Layering(b, kLowerBody, 1.0f);
+    layering.main.bar.lengthMs = 2000;
+    edit::LayerBar& bar = layering.layers[0].bar;
+    bar.startMs = 400;
+    // Before its start, Walk's; after, Attack's own time.
+    CHECK(X(Sampled(b, layering, 200), b.hipsT) == Catch::Approx(2.0f));
+    CHECK(X(Sampled(b, layering, 600), b.hipsT) == Catch::Approx(4.0f));
+    // One cycle, then nothing: Walk's second cycle shows through.
+    CHECK(X(Sampled(b, layering, 1600), b.hipsT) == Catch::Approx(6.0f));
+    // A longer bar holds its last frame, or starts again.
+    bar.lengthMs = 1500;
+    bar.repeat = false;
+    CHECK(X(Sampled(b, layering, 1600), b.hipsT) == Catch::Approx(20.0f));
+    bar.repeat = true;
+    CHECK(X(Sampled(b, layering, 1600), b.hipsT) == Catch::Approx(4.0f));
+    // A cycle's last instant is the clip's last frame.
+    CHECK(X(Sampled(b, layering, 1400), b.hipsT) == Catch::Approx(20.0f));
+    // The main holds the same way, and past its bar is the rest.
+    CHECK(X(Sampled(b, layering, 1300), b.chestT) == Catch::Approx(3.0f));
+    layering.main.bar.repeat = false;
+    CHECK(X(Sampled(b, layering, 1300), b.chestT) == Catch::Approx(10.0f));
+    layering.main.bar.lengthMs = 0;
+    CHECK(X(Sampled(b, layering, 1300), b.chestT) == Catch::Approx(0.0f));
+    // The output reaches the last bar's end until it is given a length.
+    CHECK(edit::LayeringMs(b.document, layering) == 1900u);
+    layering.lengthMs = 1200;
+    CHECK(edit::LayeringMs(b.document, layering) == 1200u);
+    // A negative start begins it part way in.
+    bar.startMs = -250;
+    bar.lengthMs = 0;
+    CHECK(X(Sampled(b, layering, 0), b.hipsT) == Catch::Approx(5.0f));
+}
+
+TEST_CASE("a bar rescales reverses and blends its clip", "[workshop][layers]") {
+    const Body b = MakeBody();
+    edit::AnimLayering layering = Layering(b, kLowerBody, 1.0f);
+    edit::LayerBar& bar = layering.layers[0].bar;
+    // Twice as long, half as fast.
+    bar.scale = 2.0f;
+    CHECK(edit::BarMs(bar, 1000) == 2000u);
+    CHECK(X(Sampled(b, layering, 500), b.hipsT) == Catch::Approx(5.0f));
+    // Backwards.
+    bar.scale = 1.0f;
+    bar.reversed = true;
+    CHECK(X(Sampled(b, layering, 250), b.hipsT) == Catch::Approx(15.0f));
+    // Where a key of the clip is reached, cycle after cycle, either way.
+    edit::LayerBar placed;
+    placed.startMs = 100;
+    placed.lengthMs = 2000;
+    const std::vector<f64> forward = edit::BarTimesOf(placed, 1000, 250.0, 5000);
+    REQUIRE(forward.size() == 2u);
+    CHECK(forward[0] == Catch::Approx(350.0));
+    CHECK(forward[1] == Catch::Approx(1350.0));
+    placed.reversed = true;
+    const std::vector<f64> backward = edit::BarTimesOf(placed, 1000, 250.0, 5000);
+    REQUIRE(backward.size() == 2u);
+    CHECK(backward[0] == Catch::Approx(850.0));
+    // A key at the clip's start is not reached again at the bar's very end.
+    placed.reversed = false;
+    CHECK(edit::BarTimesOf(placed, 1000, 0.0, 5000).size() == 2u);
+    // Blended in: half way up at half the blend, eased.
+    bar.reversed = false;
+    bar.blendInMs = 200;
+    CHECK(edit::BarBlendAt(bar, 1000, 100.0) == Catch::Approx(0.5f));
+    CHECK(edit::BarBlendAt(bar, 1000, 50.0) == Catch::Approx(0.15625f));
+    CHECK(X(Sampled(b, layering, 100), b.hipsT) == Catch::Approx(1.5f));
+    bar.blendOutMs = 400;
+    CHECK(edit::BarBlendAt(bar, 1000, 800.0) == Catch::Approx(0.5f));
+    CHECK(edit::LayerStrengthAt(b.document, layering.layers[0], 1100.0) == Catch::Approx(0.0f));
+}
+
+TEST_CASE("a rotation lays along the short arc and a visibility switches at one half", "[workshop][layers]") {
+    const Body b = MakeBody();
+    wem::Pose pose = Sampled(b, Layering(b, edit::LayerTracks{}, 0.5f), 500);
+    const Quaternion half = ValueOf<Quaternion>(pose, b.chestR);
+    const Quaternion want = Quaternion::from_axis_angle(Vector3f{0, 0, 1}, 3.14159265f * 0.25f);
+    CHECK(std::fabs(std::fabs(half.dot(want)) - 1.0f) < 1e-4f);
+    CHECK(ValueOf<f32>(pose, b.hipsV) == Catch::Approx(0.0f));
+    pose = Sampled(b, Layering(b, edit::LayerTracks{}, 0.4f), 500);
+    CHECK(ValueOf<f32>(pose, b.hipsV) == Catch::Approx(1.0f));
+}
+
+TEST_CASE("the bake plays what the layers show", "[workshop][layers]") {
+    Body b = MakeBody();
+    b.document.clips[b.walk].events.push_back(wem::ClipEvent{0.1f, b.hips, "FSTP", 0});
+    b.document.clips[b.attack].events.push_back(wem::ClipEvent{0.1f, b.chest, "SWNG", 0});
+    b.document.clips[b.attack].events.push_back(wem::ClipEvent{0.9f, b.chest, "SWNG", 1});
+    edit::AnimLayering layering = Layering(b, edit::LayerTracks{}, 1.0f);
+    layering.lengthMs = 1000;
+    edit::AnimLayer& layer = layering.layers[0];
+    layer.bar.startMs = 200;
+    // Faded in over 0.4 s, eased, and out again at the end.
+    edit::SetWeightKeys(layer.weight, {{200, 0.0f}, {600, 1.0f}, {900, 1.0f}, {1000, 0.2f}},
+                        edit::WeightCurve::Ease);
+    CHECK(edit::LayerBakeRefusal(b.document, 0, layering, "") != nullptr);
+    REQUIRE(edit::LayerBakeRefusal(b.document, 0, layering, "Walk Attack") == nullptr);
+
+    const usize before = b.document.clips.size();
+    const edit::ClipAddEdit made = edit::BakeLayers(b.document, 0, layering, "Walk Attack");
+    REQUIRE_FALSE(made.empty());
+    REQUIRE(b.document.clips.size() == before + 1);
+    const u32 baked = static_cast<u32>(before);
+    const wem::Clip& clip = b.document.clips[baked];
+    CHECK(clip.name == "Walk Attack");
+    CHECK(clip.duration == Catch::Approx(1.0f));
+    CHECK(clip.containers.size() == 1u);
+    CHECK(clip.containers[0].subTracks.size() == 4u);
+
+    // The baked clip alone against the layers, every 10 ms.
+    const wem::Animator animator(b.document, 0);
+    for (u32 ms = 0; ms <= 1000; ms += 10) {
+        INFO("at " << ms);
+        const wem::Pose want = Sampled(b, layering, ms);
+        wem::Mix alone;
+        alone.globals = false;
+        alone.plays.push_back(wem::Play{baked, static_cast<f32>(ms) / 1000.0f, 1.0f, false});
+        wem::Pose have;
+        animator.sample(alone, have);
+        CHECK(std::fabs(X(want, b.hipsT) - X(have, b.hipsT)) < 0.02f);
+        CHECK(std::fabs(X(want, b.chestT) - X(have, b.chestT)) < 0.02f);
+        CHECK(std::fabs(ValueOf<Quaternion>(want, b.chestR).dot(ValueOf<Quaternion>(have, b.chestR))) > 0.9999f);
+        CHECK(ValueOf<f32>(want, b.hipsV) == ValueOf<f32>(have, b.hipsV));
+    }
+
+    // Walk's event, and Attack's where it weighs at least a half: at 300 it
+    // weighs under one, at 1100 it is past the end.
+    REQUIRE(clip.events.size() == 1u);
+    CHECK(clip.events[0].name == "FSTP");
+    layer.bar.startMs = 0;
+    edit::SetWeightKeys(layer.weight, {{0, 1.0f}}, edit::WeightCurve::Linear);
+    const edit::ClipAddEdit again = edit::BakeLayers(b.document, 0, layering, "Walk Attack 2");
+    REQUIRE_FALSE(again.empty());
+    const std::vector<wem::ClipEvent>& events = b.document.clips.back().events;
+    REQUIRE(events.size() == 3u);
+    CHECK(events[0].time == Catch::Approx(0.1f));
+    CHECK(events[2].name == "SWNG");
+    CHECK(events[2].value == 1u);
+}
+
+TEST_CASE("a layering finds its clips again after they renumber", "[workshop][layers]") {
+    Body b = MakeBody();
+    edit::AnimLayering layering = Layering(b, kLowerBody, 1.0f);
+    b.document.clips.erase(b.document.clips.begin());
+    edit::ResolveLayering(b.document, 0, layering);
+    CHECK(layering.main.clip == wem::kInvalidIndex);
+    CHECK(layering.layers[0].clip == 0u);
+    CHECK(edit::LayerBakeRefusal(b.document, 0, layering, "x") != nullptr);
+}
+
+namespace {
+
+/// Two arms a mirror pairs by name; Idle holds both still, Wave moves the
+/// left alone: up the Y axis and turned about X.
+struct Arms {
+    wem::Document document;
+    u32 leftT = 0, rightT = 0, leftR = 0, rightR = 0;
+    u32 idle = 0, wave = 0;
+};
+
+Arms MakeArms() {
+    Arms a;
+    a.document.declare(wem::ProfileId::Wc3Reforged);
+    a.document.defaultProfile = wem::ProfileId::Wc3Reforged;
+    wem::Model& model = a.document.models.emplace_back();
+    for (const char* name : {"Arm_L", "Arm_R"}) {
+        wem::Node node;
+        node.name = name;
+        node.kind = wem::NodeKind::Bone;
+        model.nodes.add(node);
+    }
+    const auto channel = [&](u32 node, wem::Channel which, wem::geom::AttrType type) {
+        wem::AnimChannel made;
+        made.id = model.animChannels.nextFreeId();
+        made.target.kind = wem::TrackTarget::Kind::Node;
+        made.target.node = node;
+        made.target.channel = which;
+        made.valueType = type;
+        return model.animChannels.add(made);
+    };
+    a.leftT = channel(0, wem::Channel::Translation, wem::geom::AttrType::F32x3);
+    a.rightT = channel(1, wem::Channel::Translation, wem::geom::AttrType::F32x3);
+    a.leftR = channel(0, wem::Channel::Rotation, wem::geom::AttrType::Quat);
+    a.rightR = channel(1, wem::Channel::Rotation, wem::geom::AttrType::Quat);
+    const auto id = [&](u32 index) { return model.animChannels.channels[index].id; };
+    const auto still = [&](u32 channel, const Vector3f& v) {
+        wem::SubTrack track;
+        track.channel = id(channel);
+        track.times = {0.0f, 1.0f};
+        Append(track.values, v);
+        Append(track.values, v);
+        return track;
+    };
+    const auto clip = [&](const char* name) {
+        wem::Clip made;
+        made.name = name;
+        made.model = 0;
+        made.duration = 1.0f;
+        made.looping = true;
+        made.containers.emplace_back();
+        a.document.clips.push_back(made);
+        return static_cast<u32>(a.document.clips.size() - 1);
+    };
+    a.idle = clip("Idle");
+    for (const u32 c : {a.leftT, a.rightT})
+        a.document.clips[a.idle].containers[0].subTracks.push_back(still(c, Vector3f{0, 0, 0}));
+    for (const u32 c : {a.leftR, a.rightR})
+        a.document.clips[a.idle].containers[0].subTracks.push_back(Held(id(c), Quaternion::identity()));
+    a.wave = clip("Wave");
+    a.document.clips[a.wave].containers[0].subTracks.push_back(still(a.leftT, Vector3f{1, 5, 2}));
+    a.document.clips[a.wave].containers[0].subTracks.push_back(
+        Held(id(a.leftR), Quaternion::from_axis_angle(Vector3f{1, 0, 0}, 3.14159265f * 0.5f)));
+    return a;
+}
+
+} // namespace
+
+TEST_CASE("a mirrored bar lays each node's motion on its mirror", "[workshop][layers]") {
+    const Arms a = MakeArms();
+    edit::AnimLayering layering;
+    layering.main = edit::NewLayer(a.document, a.idle);
+    layering.layers.push_back(edit::NewLayer(a.document, a.wave));
+    const auto sampled = [&](u32 ms) {
+        const edit::LayerMixer mixer(a.document, 0, layering);
+        wem::Pose pose;
+        mixer.Sample(ms, pose, false, false);
+        return pose;
+    };
+    // As it is: the left arm waves.
+    wem::Pose pose = sampled(500);
+    CHECK(ValueOf<Vector3f>(pose, a.leftT).y == Catch::Approx(5.0f));
+    CHECK(ValueOf<Vector3f>(pose, a.rightT).y == Catch::Approx(0.0f));
+
+    // Mirrored across Y: the right arm waves, reflected, and the left is still.
+    layering.layers[0].bar.mirrored = true;
+    const std::vector<edit::LaidChannel> laid = edit::LaidChannels(a.document, 0, layering.layers[0]);
+    REQUIRE(laid.size() == 2u);
+    CHECK(laid[0].channel == a.rightT);
+    CHECK(laid[0].source == a.leftT);
+    pose = sampled(500);
+    const Vector3f right = ValueOf<Vector3f>(pose, a.rightT);
+    CHECK(right.x == Catch::Approx(1.0f));
+    CHECK(right.y == Catch::Approx(-5.0f));
+    CHECK(right.z == Catch::Approx(2.0f));
+    CHECK(ValueOf<Vector3f>(pose, a.leftT).y == Catch::Approx(0.0f));
+    const Quaternion turned = ValueOf<Quaternion>(pose, a.rightR);
+    const Quaternion want = Quaternion::from_axis_angle(Vector3f{1, 0, 0}, -3.14159265f * 0.5f);
+    CHECK(std::fabs(std::fabs(turned.dot(want)) - 1.0f) < 1e-4f);
+    CHECK(std::fabs(std::fabs(ValueOf<Quaternion>(pose, a.leftR).w) - 1.0f) < 1e-4f);
+
+    // The main mirrors whole.
+    layering.layers.clear();
+    layering.main = edit::NewLayer(a.document, a.wave);
+    layering.main.bar.mirrored = true;
+    pose = sampled(500);
+    CHECK(ValueOf<Vector3f>(pose, a.rightT).y == Catch::Approx(-5.0f));
+}
+
+TEST_CASE("the bake plays a rescaled reversed repeated bar", "[workshop][layers]") {
+    Body b = MakeBody();
+    edit::AnimLayering layering = Layering(b, edit::LayerTracks{}, 1.0f);
+    layering.main.bar.lengthMs = 1600;
+    edit::LayerBar& bar = layering.layers[0].bar;
+    bar.startMs = 150;
+    bar.scale = 0.6f;
+    bar.reversed = true;
+    bar.lengthMs = 1300;
+    bar.blendInMs = 120;
+    bar.blendOutMs = 200;
+    REQUIRE(edit::LayeringMs(b.document, layering) == 1600u);
+    const edit::ClipAddEdit made = edit::BakeLayers(b.document, 0, layering, "Walk Attack");
+    REQUIRE_FALSE(made.empty());
+    const u32 baked = static_cast<u32>(b.document.clips.size() - 1);
+    const wem::Animator animator(b.document, 0);
+    for (u32 ms = 0; ms <= 1600; ms += 10) {
+        INFO("at " << ms);
+        const wem::Pose want = Sampled(b, layering, ms);
+        wem::Mix alone;
+        alone.globals = false;
+        alone.plays.push_back(wem::Play{baked, static_cast<f32>(ms) / 1000.0f, 1.0f, false});
+        wem::Pose have;
+        animator.sample(alone, have);
+        CHECK(std::fabs(X(want, b.hipsT) - X(have, b.hipsT)) < 0.02f);
+        CHECK(std::fabs(X(want, b.chestT) - X(have, b.chestT)) < 0.02f);
+        CHECK(ValueOf<f32>(want, b.hipsV) == ValueOf<f32>(have, b.hipsV));
+    }
+}
+
+TEST_CASE("the layer strip maps time to the screen and snaps to edges", "[workshop][layers]") {
+    namespace bars = tools::clipbars;
+    bars::View view{100.0f, 1100.0f, 0.0, 1000.0};
+    CHECK(bars::MsToX(view, 500.0) == Catch::Approx(600.0f));
+    CHECK(bars::XToMs(view, 600.0f) == Catch::Approx(500.0));
+    // A zoom keeps the time under the pointer where it is.
+    const f32 before = bars::MsToX(view, 250.0);
+    bars::Zoom(view, 250.0, 0.5);
+    CHECK(bars::MsToX(view, 250.0) == Catch::Approx(before));
+    CHECK(view.t1 - view.t0 == Catch::Approx(500.0));
+    bars::Pan(view, 100.0f);
+    CHECK(view.t0 == Catch::Approx(125.0 - 50.0));
+    // A magnet pulls within its radius, and to the nearest edge.
+    bars::View flat{0.0f, 1000.0f, 0.0, 1000.0};
+    const std::vector<f64> edges{0.0, 480.0, 494.0, 1000.0};
+    CHECK(bars::Magnet(flat, 490.0, edges, 8.0f).ms == Catch::Approx(494.0));
+    CHECK(bars::Magnet(flat, 470.0, edges, 8.0f).ms == Catch::Approx(470.0));
+    CHECK(bars::Magnet(flat, 470.0, edges, 8.0f).px < 0.0f);
+    // The ruler's step leaves room for its labels.
+    CHECK(bars::MajorStepMs(flat, 60.0f) == Catch::Approx(100.0));
+}

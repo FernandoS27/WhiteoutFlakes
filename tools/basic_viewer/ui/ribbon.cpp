@@ -2542,20 +2542,21 @@ void Ribbon::BuildToolsGroup() {
         if (ui::RibbonButton("##settingsbtn", ui::Icon::Settings, i18n::tr("menu.settings")))
             settings_.Open();
 
-        // Manage Animations, in every Edit Mode workspace: an animation can be
-        // made from anywhere, and it is edited in Animations (§7.1).
         if (Mode() == ViewerMode::Edit) {
-            if (ui::RibbonButton("##animationsbtn", ui::Icon::Animation, i18n::tr("ribbon.animations"),
-                                 true, animationManager_.IsOpen())) {
-                if (animationManager_.IsOpen())
-                    animationManager_.Close();
-                else
-                    animationManager_.Open();
+            // Sequences, in the workspace whose clips it lists (§7.1).
+            if (ActiveWorkspace() == Workspace::Animations) {
+                if (ui::RibbonButton("##sequencesbtn", ui::Icon::Sequences, i18n::tr("ribbon.sequences"), true,
+                                     animationManager_.IsOpen())) {
+                    if (animationManager_.IsOpen())
+                        animationManager_.Close();
+                    else
+                        animationManager_.Open();
+                }
+                Tip("ribbon.sequences.tip");
             }
-            Tip("ribbon.animations.tip");
-            // Beside it for the same reason: the extents are the whole model's,
-            // and an edit in any workspace can move them. Save As and Export
-            // run it on their own before they write.
+            // In every workspace: the extents are the whole model's, and an
+            // edit in any workspace can move them. Save As and Export run it
+            // on their own before they write.
             if (ui::RibbonButton("##extentsbtn", ui::Icon::Extents, i18n::tr("ribbon.extents")))
                 ctx_.app.Edit().RecomputeExtents();
             Tip("ribbon.extents.tip");
@@ -2565,6 +2566,14 @@ void Ribbon::BuildToolsGroup() {
                 if (ui::RibbonButton("##curveeditorbtn", ui::Icon::Curve, i18n::tr("ribbon.curve_editor")))
                     curveEditor_.OpenTool();
                 Tip("ribbon.curve_editor.tip");
+                // Reduce Keys is a Workshop tool: it previews on a copy and
+                // wants the Workshop's panel (EDIT_MODE_KEY_OPTIMIZE_DESIGN.md §5.1).
+                if (ui::RibbonButton("##reducekeysbtn", ui::Icon::Purge, i18n::tr("ribbon.reduce_keys"))) {
+                    ctx_.app.Edit().Workshop().tool = WorkshopState::Tool::ReduceKeys;
+                    ctx_.app.Edit().SetWorkspace(Workspace::Workshop);
+                    ctx_.app.Edit().TouchWorkshop();
+                }
+                Tip("ribbon.reduce_keys.tip");
             }
         }
     });

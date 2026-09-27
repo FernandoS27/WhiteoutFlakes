@@ -20,9 +20,11 @@
 #include "edit/edit_scope.h"
 #include "edit/workshop_donor.h"
 #include "export/pose_stage_physics.h"
+#include "settings_ini.h"
 #include "whiteout/flakes/types.h"
 
 #include <whiteout/models/wem/anim/stages.h>
+#include <whiteout/models/wem/optimize.h>
 #include <whiteout/models/wem/profile.h>
 #include <whiteout/models/wem/rigging/rebind.h>
 #include <whiteout/models/wem/rigging/tpose.h>
@@ -205,6 +207,15 @@ public:
     void TouchWorkshop();
     /// The transfer the panel describes, as one journal entry.
     bool RunWorkshopTransfer();
+    /// Anim Layers' output as a new animation (`edit::BakeLayers`), one
+    /// journal entry; the reason in the state's `layersStatus` when refused.
+    bool BakeWorkshopLayers();
+    /// Reduce Keys' last run written into the buffer, one journal entry
+    /// (EDIT_MODE_KEY_OPTIMIZE_DESIGN.md §5.1). Refused, the reason in the
+    /// tool's status, when the run is not for the buffer as it stands.
+    bool ApplyKeyReduce();
+    /// Anim Layers' playhead to @p ms, the actor pinned there again.
+    void SeekWorkshopLayers(u32 ms);
 
     // ---- Keeping the picture honest (§10) ----
     /// Rebuild the actor from the buffer now. What the Apply button calls.
@@ -244,10 +255,21 @@ public:
     void KeepDefaults(bool settled);
     /// A scripted run -- a shot, a bench -- opens every tab on the built-in
     /// options and never writes them, so what it draws does not hang on the ini.
+    /// Nor does it optimize a conversion, which `--optimize` asks for.
     void UseBuiltInDefaults() {
         defaults_ = {};
         keepDefaults_ = false;
+        optimize_ = {false, false, false, false, false};
     }
+    /// What a conversion to WEM does to the document it makes: entering Edit
+    /// Mode, and File ▸ Export ▸ WEM (EDIT_MODE_OPTIMIZE_DESIGN.md §1).
+    /// @p save writes it to the ini.
+    const ConversionOptimize& Optimize() const {
+        return optimize_;
+    }
+    void SetOptimize(const ConversionOptimize& optimize, bool save);
+    /// The same, as the conversion takes it: none when every step is off.
+    std::optional<::whiteout::models::wem::OptimizeOptions> ConversionOptions() const;
 
     // ---- The Profiles workspace (profile_edits.h) ----
     /// Add @p profile's material set, derived from @p from's; Delete one; and
@@ -293,10 +315,14 @@ private:
     /// The Skin workspace's pose strip, asserted per frame as the timeline is
     /// (EDIT_MODE_SKIN_DESIGN.md §11.1).
     void TickSkinPose(DocumentState& state, renderer::model::Actor& actor);
+    /// Anim Layers' share of `Tick`: its playhead played on, and the actor's
+    /// own sequence pinned to the main's time under the pose feed's.
+    void TickWorkshopLayers(DocumentState& state, renderer::model::Actor& actor, f32 dt);
     /// The pose feed (WEM_ANIMATION_RUNTIME_DESIGN.md §7.2): the pose the
     /// workspace shows, from WEM, written as @p actor's host overrides — the
     /// timeline's in Animations, the pose strip's in Skin, the T-pose preview
-    /// in Nodes — and none anywhere else, which rests the model.
+    /// in Nodes, Anim Layers' output in the Workshop — and none anywhere else,
+    /// which rests the model.
     void FeedPose(DocumentState& state, renderer::model::Actor& actor);
     /// The timeline's pose with its physics stages stepped to the playhead.
     edit::NodePose PoseWithPhysics(const edit::EditSession& session, const ::whiteout::models::wem::Mix& mix,
@@ -310,7 +336,7 @@ private:
     /// serial while one is up, 0 otherwise.
     u32 WantedWorkshopPreview(const DocumentState& state) const;
     /// RebuildActor's share of it: the previewed donor clip transferred into
-    /// the staged copy, never the buffer.
+    /// the staged copy, or Reduce Keys' reduction laid over it; never the buffer.
     void StageWorkshopPreview(DocumentState& state, ::whiteout::models::wem::Document& staged);
     /// Both picks' second half: the donor read, or its refusal said; @p from is
     /// what the panel's tooltip names it by.
@@ -337,6 +363,7 @@ private:
     /// The session that was active last frame (`EditSession::Serial`).
     u64 activeSession_ = 0;
     Vector3f noMaterialColor_;
+    ConversionOptimize optimize_;
     edit::EditDefaults defaults_;
     bool defaultsUnsaved_ = false;
     bool keepDefaults_ = true;

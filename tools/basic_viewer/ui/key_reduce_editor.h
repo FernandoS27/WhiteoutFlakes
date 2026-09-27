@@ -1,0 +1,46 @@
+#pragma once
+
+// ============================================================================
+// The Workshop's Reduce Keys tool (EDIT_MODE_KEY_OPTIMIZE_DESIGN.md §5.1),
+// drawn in the Workshop panel: the tolerance and how to search, what to
+// reduce, and the last run's numbers per animation and per bone. A run starts
+// by itself whenever the last one is not for the model and the options as they
+// stand; the viewport shows its result, with each bone tinted by the share of
+// the tolerance it used and the vertices past half of it marked, until Apply
+// writes it as one undo step.
+// ============================================================================
+
+#include "whiteout/flakes/types.h"
+
+#include <memory>
+
+namespace whiteout::flakes {
+
+struct UiContext;
+
+namespace edit {
+class EditSession;
+}
+
+class KeyReduceEditor {
+public:
+    explicit KeyReduceEditor(UiContext& ctx);
+
+    void Build(edit::EditSession& session);
+
+private:
+    void BuildOptions(edit::EditSession& session);
+    void BuildScope(edit::EditSession& session);
+    void BuildResult(edit::EditSession& session);
+    void StartRun(edit::EditSession& session);
+    void MarkVertices(edit::EditSession& session);
+
+    UiContext& ctx_;
+    /// One run at a time across every document: its result lands in the one
+    /// whose session it was made from, if that is still the one up.
+    bool running_ = false;
+    /// What the vertex marks were last written for: the actor and the run.
+    u64 markedKey_ = ~0ull;
+};
+
+} // namespace whiteout::flakes

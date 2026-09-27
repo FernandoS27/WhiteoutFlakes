@@ -101,6 +101,23 @@ void SaveCornSyrupPath(const std::string& path);
 Vector3f LoadNoMaterialColor();
 void SaveNoMaterialColor(const Vector3f& color);
 
+// `[Edit] OptimizeMeshes= OptimizeBlended= OptimizeNodes= OptimizeMaterials=`:
+// what a conversion to WEM -- entering Edit Mode, File ▸ Export ▸ WEM -- does
+// to the document it makes (EDIT_MODE_OPTIMIZE_DESIGN.md).
+struct ConversionOptimize {
+    bool meshes = true;
+    bool blended = false;
+    bool nodes = true;
+    bool materials = true;
+    bool keys = true;
+
+    bool any() const {
+        return meshes || nodes || materials || keys;
+    }
+};
+ConversionOptimize LoadConversionOptimize();
+void SaveConversionOptimize(const ConversionOptimize& optimize);
+
 // `[Viewer] ShowViewCube=`: View ▸ Show ▸ View Cube. The viewer's own widget
 // rather than a render setting, so it is not in `[Display]`'s table.
 bool LoadShowViewCube();

@@ -222,6 +222,8 @@ enum class Icon {
     MakePlanar,    ///< Points pressed down onto one line.
     // The Nodes workspace's T-pose (EDIT_MODE_TPOSE_DESIGN.md §6).
     TPose, ///< A figure with its arms level and its legs straight.
+    // The Animations workspace's clip list.
+    Sequences, ///< Three clips one after another, each a row lower.
 };
 
 /// @p size is the box the glyph is drawn to fit, centred on @p centre.

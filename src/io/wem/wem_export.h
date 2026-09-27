@@ -28,6 +28,7 @@
 #include <whiteout/models/wem/converters.h>
 #include <whiteout/models/wem/diagnostics.h>
 #include <whiteout/models/wem/document.h>
+#include <whiteout/models/wem/optimize.h>
 
 #include <array>
 #include <filesystem>
@@ -80,7 +81,21 @@ struct WemExportOptions {
     /// retargeted for the crossing is still Heroes content, and its textures
     /// belong under `Heroes\` rather than in StarCraft II's folder.
     bool retargetHeroesToStarCraft2 = false;
+
+    /// Optimize the document once it is converted (`wem::OptimizeDocument`,
+    /// EDIT_MODE_OPTIMIZE_DESIGN.md). Set by the two conversions whose document
+    /// is the result -- entering Edit Mode, File ▸ Export ▸ WEM -- and by
+    /// nothing that goes through WEM on its way to another format.
+    std::optional<wem::OptimizeOptions> optimize;
 };
+
+/// One line for an export's key reduction: the keys before and after and the
+/// largest move, in the written model's units.
+std::string DescribeKeyReduction(const wem::KeyReduceReport& report);
+
+/// What an optimize did, as one log line: "12 meshes merged into 5, ...".
+/// Empty when it changed nothing.
+std::string DescribeOptimizeReport(const wem::OptimizeReport& report);
 
 struct WemExportResult {
     /// Absent on failure; @ref error then says why.
@@ -92,6 +107,8 @@ struct WemExportResult {
     /// something to say (converter_base.h).
     wem::Diagnostics diagnostics;
     std::string error;
+    /// What @ref WemExportOptions::optimize did, when it was asked.
+    std::optional<wem::OptimizeReport> optimized;
 
     bool ok() const {
         return document.has_value();
@@ -181,6 +198,10 @@ struct MdxExportOptions {
     /// The host's physics for the pose stages' bake (`PrepareWemExport`); a
     /// ragdoll or cloth stage without it is reported and left out.
     const wem::StageHooks* stageHooks = nullptr;
+
+    /// Keys reduced within a tolerance in the written copy
+    /// (`WemStagingOptions::reduceKeys`). Unset, every key is written.
+    std::optional<wem::KeyReduceOptions> reduceKeys;
 };
 
 /// The ladder one export wrote, or why it wrote none.
@@ -205,6 +226,8 @@ struct MdxExportResult {
     bool derived = false;
     /// The levels of detail (EDIT_MODE_MODELLING_DESIGN.md §8.3).
     MdxLodResult lods;
+    /// What @ref MdxExportOptions::reduceKeys did, when asked.
+    std::optional<wem::KeyReduceReport> keys;
     wem::Diagnostics diagnostics;
     std::string error;
 
@@ -294,6 +317,10 @@ struct M3ExportOptions {
 
     /// The host's physics for the pose stages' bake (`PrepareWemExport`).
     const wem::StageHooks* stageHooks = nullptr;
+
+    /// Keys reduced within a tolerance in the written copy, as
+    /// @ref MdxExportOptions::reduceKeys.
+    std::optional<wem::KeyReduceOptions> reduceKeys;
 };
 
 struct M3ExportResult {
@@ -310,6 +337,8 @@ struct M3ExportResult {
     /// What @ref M3ExportOptions::warcraftEmitters crossed; its diagnostics
     /// are also in @ref diagnostics.
     std::optional<::whiteout::models::cross::Wc3EmitterReport> emitters;
+    /// What @ref M3ExportOptions::reduceKeys did, when asked.
+    std::optional<wem::KeyReduceReport> keys;
     wem::Diagnostics diagnostics;
     std::string error;
 

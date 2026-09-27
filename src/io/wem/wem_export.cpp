@@ -202,6 +202,34 @@ void BakeD3Dressing(const D3ModelAdapter& adapter, wem::Document& document) {
 
 } // namespace
 
+std::string DescribeKeyReduction(const wem::KeyReduceReport& report) {
+    char line[160];
+    std::snprintf(line, sizeof(line), "%llu -> %llu, largest move %.4g (tolerance %.4g)",
+                  static_cast<unsigned long long>(report.keysBefore),
+                  static_cast<unsigned long long>(report.keysAfter), static_cast<double>(report.maxError),
+                  static_cast<double>(report.tolerance));
+    return line;
+}
+
+std::string DescribeOptimizeReport(const wem::OptimizeReport& report) {
+    std::string line;
+    const auto part = [&line](u32 count, const char* what) {
+        if (count == 0)
+            return;
+        line += (line.empty() ? "" : ", ") + std::to_string(count) + " " + what;
+    };
+    part(report.meshesMerged, "mesh(es) merged into another");
+    part(report.meshesRemoved, "empty mesh(es) dropped");
+    part(report.nodesRemoved, "node(s) removed");
+    part(report.helpersPromoted, "helper(s) made bones to take their weights");
+    part(report.slotsMerged, "duplicate material(s) merged");
+    part(report.slotsRemoved, "unused material(s) dropped");
+    part(report.texturesMerged, "duplicate texture(s) merged");
+    part(report.texturesRemoved, "unused texture(s) dropped");
+    part(report.keysRemoved, "key(s) no frame can tell apart removed");
+    return line;
+}
+
 bool CanExportModelToWem(const renderer::model::IModelSource& source) {
     if (dynamic_cast<const MdxModelAdapter*>(&source))
         return true;
@@ -224,9 +252,17 @@ WemExportResult ExportModelToWem(renderer::model::IModelSource& source, IContent
                                  const WemExportOptions& options) {
     WemExportResult result;
 
+    // After every bake: the dressing, the replaceable skins and the attached
+    // animations are part of what draws, so they are what the pass keeps.
     const auto finish = [&options](WemExportResult& out) {
         if (out.document && !options.documentName.empty())
             out.document->name = options.documentName;
+        if (out.document && options.optimize) {
+            out.optimized = wem::OptimizeDocument(*out.document, *options.optimize);
+            for (const wem::Diagnostic& entry : out.optimized->diagnostics.all())
+                if (entry.severity == wem::Severity::Error)
+                    out.diagnostics.add(entry.severity, entry.code, entry.message, entry.where, entry.profile);
+        }
     };
 
     if (auto* mdx = dynamic_cast<MdxModelAdapter*>(&source)) {
@@ -567,6 +603,19 @@ WemStagingResult PrepareWemExport(const wem::Document& document, wem::ProfileId 
         }
         wem::ResampleForTarget(scratch, profile, shown, staged.diagnostics);
     }
+    // Last, so the keys the bakes and the crossings added are reduced too.
+    if (options.reduceKeys && !staged.document->models.empty()) {
+        if (staged.document != &scratch) {
+            scratch = *staged.document;
+            staged.document = &scratch;
+        }
+        for (u32 m = 0; m < scratch.models.size(); ++m) {
+            wem::KeyReduceReport report = wem::ReduceKeys(scratch, m, *options.reduceKeys);
+            staged.diagnostics.append(report.diagnostics);
+            if (m == 0)
+                staged.keys = std::move(report);
+        }
+    }
     return staged;
 }
 
@@ -582,6 +631,7 @@ MdxExportResult ConvertWemToMdx(const wem::Document& document, const MdxExportOp
 
     WemStagingOptions staging;
     staging.skinProfile = options.skinProfile;
+    staging.reduceKeys = options.reduceKeys;
     if (options.rescale) {
         // The profile the GEOMETRY belongs to, which is not the one being
         // written: the derive below restates a material set and never touches a
@@ -600,6 +650,7 @@ MdxExportResult ConvertWemToMdx(const wem::Document& document, const MdxExportOp
     }
     result.derived = staged.derived;
     result.scale = staged.rescaled;
+    result.keys = staged.keys;
 
     // World of Warcraft's particle emitters and animation names become Warcraft
     // III's in the staged document, where every length is already Warcraft
@@ -697,6 +748,7 @@ M3ExportResult ConvertWemToM3(const wem::Document& document, const M3ExportOptio
 
     WemStagingOptions staging;
     staging.skinProfile = options.skinProfile;
+    staging.reduceKeys = options.reduceKeys;
     if (options.rescale) {
         staging.rescale = wem::RescaleFactorBetween(document.defaultProfile, options.profile);
     }
@@ -711,6 +763,7 @@ M3ExportResult ConvertWemToM3(const wem::Document& document, const M3ExportOptio
     }
     result.derived = staged.derived;
     result.scale = staged.rescaled;
+    result.keys = staged.keys;
 
     // Warcraft III's emitter systems become StarCraft II's in the staged
     // document, where every length is already StarCraft II's.

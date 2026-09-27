@@ -36,8 +36,9 @@ f32 ChromeTop(const ViewerApp& app);
 f32 InspectorWidth(const ViewerApp& app);
 
 /// The strip under the 3D view: the Animations workspace's timeline, the Skin
-/// workspace's pose strip, the Nodes and Mesh transform bar, and zero in every
-/// other workspace (EDIT_MODE_ANIMATIONS_DESIGN.md §6.1).
+/// workspace's pose strip, the Nodes and Mesh transform bar, the Workshop's
+/// layer strip while Anim Layers is up, and zero in every other workspace
+/// (EDIT_MODE_ANIMATIONS_DESIGN.md §6.1).
 f32 ChromeBottom(const ViewerApp& app);
 
 /// The timeline's three rows, each derived from the frame height so they follow
@@ -52,6 +53,20 @@ struct TimelineRows {
     }
 };
 TimelineRows TimelineRowHeights();
+
+/// Anim Layers' strip (ui/layer_strip.h): its transport, its ruler, and one
+/// row a bar — the output, the main and each layer — from three rows to as
+/// many as fit a third of the window.
+struct LayerStripRows {
+    f32 controls = 0.0f;
+    f32 ruler = 0.0f;
+    f32 row = 0.0f;
+    u32 rows = 0;
+    f32 total() const {
+        return controls + ruler + row * static_cast<f32>(rows);
+    }
+};
+LayerStripRows LayerStripHeights(const ViewerApp& app);
 
 /// The 3D view's screen rectangle: the main viewport, less the strips above and
 /// below it, the rail beside it and the inspector opposite.

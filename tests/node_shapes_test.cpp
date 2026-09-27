@@ -808,11 +808,13 @@ TEST_CASE("a ribbon is its span through the node") {
     renderer::SceneOverlay overlay;
     edit::BuildNodeShapes(tree, frames, selection, wem::kInvalidNode, view, overlay);
     const std::vector<Vector3f> points = Points(overlay);
-    // `heightAbove` toward +X, `heightBelow` toward -X — the two are not the
-    // same number, so a span drawn the wrong way round fails here.
-    CHECK(HasPoint(points, Vector3f{5.0f, 0.0f, 10.0f}));
-    CHECK(HasPoint(points, Vector3f{-2.0f, 0.0f, 10.0f}));
-    CHECK_FALSE(HasPoint(points, Vector3f{-5.0f, 0.0f, 10.0f}));
+    // `heightAbove` toward +Y, `heightBelow` toward -Y, along the edge the
+    // renderer sweeps — the two are not the same number, so a span drawn the
+    // wrong way round fails here, and so does one across the ribbon on X.
+    CHECK(HasPoint(points, Vector3f{0.0f, 5.0f, 10.0f}));
+    CHECK(HasPoint(points, Vector3f{0.0f, -2.0f, 10.0f}));
+    CHECK_FALSE(HasPoint(points, Vector3f{0.0f, -5.0f, 10.0f}));
+    CHECK_FALSE(HasPoint(points, Vector3f{5.0f, 0.0f, 10.0f}));
 
     // Both heights at zero leave the node itself, not nothing.
     ribbon.heightAbove = 0.0f;

@@ -6,7 +6,7 @@
 // Max's Create Key does, plus the two rows a Warcraft III model needs: which
 // ANIMATION the pose comes from, and Mirror.
 //
-// Non-modal, like Manage Animations. It says what it will refuse and what it
+// Non-modal, like Sequences. It says what it will refuse and what it
 // will pair before OK rather than after, and while it is up the source pose
 // stands on the selection's subtree as a ghost, next to the pose there now.
 // The write itself is `edit::CreateKeys`, which Paste Pose also calls.

@@ -129,7 +129,7 @@ ViewerUI::ViewerUI(ViewerApp& app)
       createKey_(ctx_, nodeOverlay_),
       materialPanel_(ctx_, curveEditor_, elementOverlay_),
       animationPanel_(ctx_, keyProperties_, curveEditor_),
-      animationTimeline_(ctx_, animationManager_, keyProperties_),
+      animationTimeline_(ctx_, animationManager_, keyProperties_), layerStrip_(ctx_),
       meshPanel_(ctx_, meshOverlay_, elementOverlay_, curveEditor_), skinPanel_(ctx_, skinOverlay_),
       poseStrip_(ctx_, skinOverlay_), transformBar_(ctx_, elementOverlay_), profilePanel_(ctx_), workshopPanel_(ctx_),
       ribbon_(ctx_, menuBar_, animationWindow_, openDialog_, exportDialogs_, exportWindow_, settings_,
@@ -161,6 +161,7 @@ void ViewerUI::BuildFrame() {
     workshopPanel_.Build();
     animationPanel_.Build();
     animationTimeline_.Build();
+    layerStrip_.Build();
     viewportMenu_.Build();
     // The cube turns the free camera, so it goes while the view is a model
     // camera's: a click would move a view nobody is looking through.
@@ -352,8 +353,8 @@ void ViewerUI::HandleShortcuts() {
         return;
     // Delete, and only where the selection it deletes is on screen: the nodes
     // in Nodes, the row of the list that is up in Materials — which asks first
-    // when something uses it, as the button does — and the selected keys in
-    // Animations.
+    // when something uses it, as the button does — the selected keys in
+    // Animations, and Anim Layers' selected weight keys in the Workshop.
     const bool editing = state.mode == ViewerMode::Edit;
     // A curve window that had the keyboard takes Delete, Select All, Frame and
     // Cancel, and the timeline's Delete is not also run
@@ -372,6 +373,8 @@ void ViewerUI::HandleShortcuts() {
             animationTimeline_.EraseSelectedKeys();
         else if (state.workspace == Workspace::Profiles)
             ctx_.app.Edit().RemoveProfile(profilePanel_.Selected(*session));
+        else if (state.workspace == Workspace::Workshop)
+            ran = workshopPanel_.EraseSelected();
         else if (state.workspace == Workspace::Mesh && session->Level() == edit::MeshLevel::Polygon)
             elementOverlay_.Delete(); // the selected polygons, leaving a hole (§3.7)
         else if (state.workspace == Workspace::Mesh && session->Level() == edit::MeshLevel::Mesh)
@@ -444,6 +447,19 @@ void ViewerUI::HandleShortcuts() {
             animationTimeline_.SeekAdjacentKey(-1);
         if (Pressed(Hotkey::NextKey, true))
             animationTimeline_.SeekAdjacentKey(1);
+    }
+    // The same transport keys drive Anim Layers' strip, while it is up.
+    if (editing && state.workspace == Workspace::Workshop && state.workshop.tool == WorkshopState::Tool::AnimLayers) {
+        if (Pressed(Hotkey::GoToStart))
+            layerStrip_.GoToStart();
+        else if (Pressed(Hotkey::GoToEnd))
+            layerStrip_.GoToEnd();
+        if (Pressed(Hotkey::PlayPause))
+            layerStrip_.TogglePlay();
+        if (Pressed(Hotkey::StepBack, true))
+            layerStrip_.Step(-1);
+        if (Pressed(Hotkey::StepForward, true))
+            layerStrip_.Step(1);
     }
     // The view keys in Nodes and Animations, over the node selection and the
     // view's own hidden set (EDIT_MODE_WHEEL_PLAN.md §7). Freeze gets none: a
@@ -2042,6 +2058,11 @@ bool ViewerUI::EditUvAfterSettleForShot(std::string_view panel) {
 // `-storage-transfer` brings every animation of it over.
 // `-tracksets` is the Track Sets tool with a LowerBody set made of the legs,
 // played by Walk (or the first animation) one above its default.
+// `-layers` is Anim Layers with Stand (or the first animation) as the main,
+// Attack (or another) laid over it from a fifth of the way in and blended in
+// and out, and a third animation mirrored, reversed, at double speed and
+// played twice, paused at 40 %; `-layers-menu` holds that third bar's menu
+// open, and `-layers-baked` bakes it all.
 bool ViewerUI::OpenWorkshopForShot(std::string_view panel) {
     ViewerApp& app = ctx_.app;
     if (!app.Edit().Enter())
@@ -2091,6 +2112,58 @@ bool ViewerUI::OpenWorkshopForShot(std::string_view panel) {
         if (first != wem::kInvalidNode)
             session->Selection().Set(first);
         return true;
+    }
+    if (panel == "edit-workshop-layers" || panel == "edit-workshop-layers-menu" ||
+        panel == "edit-workshop-layers-baked") {
+        edit::EditSession* session = app.Edit().Session();
+        if (!session)
+            return false;
+        const wem::Document& document = session->Document();
+        const u32 model = session->ModelIndex();
+        const std::vector<u32> clips = edit::ListTimelineClips(document, model).animations;
+        if (clips.size() < 2)
+            return false;
+        const auto named = [&](const char* prefix, u32 other) {
+            for (const u32 c : clips)
+                if (c != other && document.clips[c].name.rfind(prefix, 0) == 0)
+                    return c;
+            return clips[0] != other ? clips[0] : clips[1];
+        };
+        WorkshopState& ws = app.Edit().Workshop();
+        ws.tool = WorkshopState::Tool::AnimLayers;
+        ws.layering = {};
+        ws.layering.main = edit::NewLayer(document, named("Stand", wem::kInvalidIndex));
+        const u32 length = edit::ClipMs(document.clips[ws.layering.main.clip]);
+        edit::AnimLayer attack = edit::NewLayer(document, named("Attack", ws.layering.main.clip));
+        attack.bar.startMs = static_cast<i32>(length / 5);
+        attack.bar.repeat = false;
+        attack.bar.lengthMs = length / 2;
+        attack.bar.blendInMs = length / 10;
+        attack.bar.blendOutMs = length / 8;
+        ws.layering.layers.push_back(std::move(attack));
+        u32 third = wem::kInvalidIndex;
+        for (const u32 c : clips)
+            if (c != ws.layering.main.clip && c != ws.layering.layers[0].clip)
+                third = c;
+        if (third != wem::kInvalidIndex) {
+            edit::AnimLayer other = edit::NewLayer(document, third);
+            other.bar.startMs = static_cast<i32>(length / 3);
+            other.bar.scale = 0.5f;
+            other.bar.reversed = true;
+            other.bar.mirrored = true;
+            other.bar.repeat = true;
+            other.bar.lengthMs = edit::ClipMs(document.clips[third]);
+            edit::SetWeightKeys(other.weight, {{0, 0.4f}}, edit::WeightCurve::Linear);
+            ws.layering.layers.push_back(std::move(other));
+        }
+        ws.layersSelected = 0;
+        ws.layersName = ws.layering.main.name + " " + i18n::tr("layers.suffix");
+        ws.layersMs = length * 2 / 5;
+        ws.layersPinnedMs = ~0u;
+        app.Playback().SetPaused(true);
+        if (panel == "edit-workshop-layers-menu")
+            layerStrip_.OpenMenuForShot(1 + static_cast<i32>(ws.layering.layers.size()));
+        return panel != "edit-workshop-layers-baked" || app.Edit().BakeWorkshopLayers();
     }
     if (panel == "edit-workshop-storage-pick") {
         WorkshopPanel::PickDonorFromStorage(app);

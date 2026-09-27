@@ -53,7 +53,7 @@
 // edit-materials-storage-pick (the Storage Picker on the profile's game),
 // edit-materials-library, edit-materials-options, edit-materials-layer,
 // edit-materials-layer-crystal, edit-materials-layer-sd-on-hd, edit-anim (with
-// the Rotate gizmo), edit-anim-new (Manage Animations' New, on "Start from pose
+// the Rotate gizmo), edit-anim-new (Sequences' New, on "Start from pose
 // of"), edit-anim-createkey (Create Key over the busiest node,
 // Mirror on), edit-anim-auto-ik-reach, -swivel and -body (Auto IK under Move
 // on the first leg's End, its knee, or the Body, for --ui-shot-drag from its
@@ -131,7 +131,10 @@
 // Explorer armed for a donor) and edit-workshop-storage (the archive path
 // WDX_WORKSHOP_STORAGE_DONOR names, read out of the scene's storage),
 // edit-workshop-tracksets (the Track Sets tool with a LowerBody set of the
-// legs, played by Walk).
+// legs, played by Walk), edit-workshop-layers (Anim Layers: Attack blended in
+// over Stand and a third animation mirrored, reversed and at double speed, at
+// 40 %, with the layer strip under the view), edit-workshop-layers-menu (the
+// third bar's menu held open) and edit-workshop-layers-baked (it all, baked).
 //
 // The `edit-*` panels ENTER Edit Mode, so they also exercise §1.1's gate:
 // a model the predicate refuses reports "not available" rather than capturing

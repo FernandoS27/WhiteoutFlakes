@@ -17,7 +17,7 @@
 // III model without a sequence is not one the game can use. Neither is a
 // special case of anything -- the bone is `edit::BeginDraft`'s bone and the
 // clip is `edit::AddClip`'s clip, so what New makes and what the Create tab
-// and Manage Animations make are the same thing.
+// and Sequences make are the same thing.
 //
 // Device-free, like the rest of `edit/`: a document goes out, and the tab, the
 // spawn and the entry into Edit Mode are the host's (ui/new_model_dialog.h).

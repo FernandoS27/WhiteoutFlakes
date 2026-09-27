@@ -4,18 +4,24 @@
 #include "edit/edit_document.h"
 
 #include "documents/document_manager.h"
+#include "documents/playback_controller.h"
 #include "edit/anim_edits.h"
+#include "edit/anim_layers.h"
+#include "edit/skin_pose.h"
 #include "edit/workshop_donor.h"
 #include "localization.h"
+#include "renderer/model/model_instance.h"
 #include "renderer/render_service.h"
 #include "renderer/scene_manager.h"
 #include "whiteout/flakes/util/path_utf8.h"
 
 #include <whiteout/models/wem/converters.h>
 
+#include <algorithm>
 #include <cctype>
 #include <cmath>
 #include <cstdio>
+#include <optional>
 #include <string>
 
 namespace whiteout::flakes {
@@ -238,10 +244,141 @@ bool EditService::RunWorkshopTransfer() {
     return true;
 }
 
+bool EditService::BakeWorkshopLayers() {
+    Document* doc = documents_.Active();
+    if (!doc || !doc->state.edit)
+        return false;
+    edit::EditSession& session = *doc->state.edit;
+    WorkshopState& ws = doc->state.workshop;
+    session.Settle();
+    const u32 model = session.ModelIndex();
+    edit::ResolveLayering(session.Document(), model, ws.layering);
+    if (const char* refusal = edit::LayerBakeRefusal(session.Document(), model, ws.layering, ws.layersName)) {
+        ws.layersStatus = i18n::tr(refusal);
+        return false;
+    }
+    edit::ClipAddEdit made = edit::BakeLayers(session.Document(), model, ws.layering, ws.layersName);
+    if (made.empty())
+        return false;
+    usize keys = 0;
+    for (const wem::SubTrack& track : made.clip.containers.front().subTracks)
+        keys += track.times.size();
+    char line[256];
+    std::snprintf(line, sizeof(line), i18n::tr("layers.baked"), made.clip.name.c_str(),
+                  static_cast<unsigned>(made.clip.containers.front().subTracks.size()), static_cast<unsigned>(keys));
+    ws.layersStatus = line;
+    std::printf("[viewer] Workshop: %s\n", ws.layersStatus.c_str());
+    session.Commit(edit::EditStep{std::move(made)});
+    return true;
+}
+
+bool EditService::ApplyKeyReduce() {
+    Document* doc = documents_.Active();
+    if (!doc || !doc->state.edit)
+        return false;
+    edit::EditSession& session = *doc->state.edit;
+    edit::KeyReduceState& reduce = doc->state.workshop.reduce;
+    session.Settle();
+    if (!edit::CurrentRun(reduce.result, session.Serial(), session.Revision(), reduce.serial)) {
+        reduce.status = i18n::tr("keyreduce.refused.stale");
+        return false;
+    }
+    const wem::KeyReduceReport& report = reduce.result.report;
+    if (report.keysAfter >= report.keysBefore) {
+        reduce.status = i18n::tr("keyreduce.refused.nothing");
+        return false;
+    }
+    edit::AnimEdit step = edit::ApplyKeyReduction(session.Document(), session.ModelIndex(), reduce.result);
+    session.Commit(edit::EditStep{std::move(step)});
+    char line[256];
+    std::snprintf(line, sizeof(line), i18n::tr("keyreduce.applied"),
+                  static_cast<unsigned long long>(report.keysBefore),
+                  static_cast<unsigned long long>(report.keysAfter), report.maxError);
+    reduce.status = line;
+    std::printf("[viewer] Workshop: %s\n", reduce.status.c_str());
+    TouchWorkshop();
+    return true;
+}
+
+void EditService::SeekWorkshopLayers(u32 ms) {
+    WorkshopState& ws = Workshop();
+    ws.layersMs = ms;
+    ws.layersCarryMs = 0.0f;
+    ws.layersPinnedMs = ~0u;
+}
+
+void EditService::TickWorkshopLayers(DocumentState& state, renderer::model::Actor& actor, f32 dt) {
+    WorkshopState& ws = state.workshop;
+    const edit::EditSession& session = *state.edit;
+    const wem::Document& document = session.Document();
+    const u32 model = session.ModelIndex();
+    edit::ResolveLayering(document, model, ws.layering);
+    const u32 length = edit::LayeringMs(document, ws.layering);
+    const bool playing = !playback_.IsPaused();
+    if (playing && length > 0) {
+        ws.layersCarryMs += dt * 1000.0f;
+        const u32 step = static_cast<u32>(ws.layersCarryMs);
+        ws.layersCarryMs -= static_cast<f32>(step);
+        const u32 next = ws.layersMs + step;
+        ws.layersMs = next > length ? next % length : next;
+    }
+    ws.layersMs = std::min(ws.layersMs, length);
+
+    // The actor's own sequence is the main's, for the tracks the pose feed does
+    // not write. Pinned where the two part — another actor or sequence, a
+    // scrub, a wrap — and played on by the scene's clock in between; every
+    // frame while the main's bar plays it at another speed or backwards,
+    // which the scene's clock cannot.
+    const wem::MdxExportMap map = wem::MdxExportMapOf(document, model, session.DrawnProfile());
+    const u32 main = ws.layering.main.clip;
+    const i32 sequence = main < map.clipSequence.size() && map.clipSequence[main] != wem::kInvalidIndex
+                             ? static_cast<i32>(map.clipSequence[main])
+                             : -1;
+    // The pose feed's map onto the actor's nodes, which only the workspaces
+    // that pose the model keep: made here once the tool is up.
+    if (state.nodeObjectId.empty() || state.nodeObjectIdNumbering != session.Numbering()) {
+        state.nodeObjectId = map.nodeObjectId;
+        state.nodeObjectIdNumbering = session.Numbering();
+    }
+    const std::optional<f64> at = edit::MainClipMsAt(document, ws.layering, ws.layersMs);
+    const u32 mainMs = at ? static_cast<u32>(std::llround(*at)) : 0;
+    const edit::LayerBar& bar = ws.layering.main.bar;
+    const bool clocked = std::abs(bar.scale - 1.0f) < 1e-4f && !bar.reversed;
+    const bool parted = !ws.layersPinned || ws.layersActor != actor.handle || ws.layersSequence != sequence ||
+                        ws.layersPinnedMs == ~0u ||
+                        (playing && clocked ? mainMs < ws.layersPinnedMs : mainMs != ws.layersPinnedMs);
+    if (parted && at) {
+        edit::PoseRequest request;
+        request.sequence = sequence;
+        request.ms = mainMs;
+        edit::PoseActorAt(actor, request);
+    }
+    ws.layersPinned = true;
+    ws.layersActor = actor.handle;
+    ws.layersSequence = sequence;
+    ws.layersPinnedMs = mainMs;
+    // The global loops on the output's clock while it stands, as the pose feed
+    // reads them; the scene's while it plays.
+    if (playing)
+        actor.globalClockMs.reset();
+    else
+        actor.globalClockMs = static_cast<i32>(ws.layersMs);
+}
+
 u32 EditService::WantedWorkshopPreview(const DocumentState& state) const {
     const WorkshopState& ws = state.workshop;
-    if (state.mode != ViewerMode::Edit || state.workspace != Workspace::Workshop || !state.edit || !ws.preview ||
-        ws.tool != WorkshopState::Tool::AnimTransfer || !ws.donor || ws.previewClip >= ws.donor->clips.size())
+    if (state.mode != ViewerMode::Edit || state.workspace != Workspace::Workshop || !state.edit)
+        return 0;
+    if (ws.tool == WorkshopState::Tool::ReduceKeys) {
+        const edit::KeyReduceState& reduce = ws.reduce;
+        const edit::EditSession& session = *state.edit;
+        return reduce.showReduced &&
+                       edit::CurrentRun(reduce.result, session.Serial(), session.Revision(), reduce.serial)
+                   ? ws.serial
+                   : 0;
+    }
+    if (!ws.preview || ws.tool != WorkshopState::Tool::AnimTransfer || !ws.donor ||
+        ws.previewClip >= ws.donor->clips.size())
         return 0;
     return ws.serial;
 }
@@ -252,11 +389,22 @@ void EditService::StageWorkshopPreview(DocumentState& state, wem::Document& stag
     ws.builtPreview = WantedWorkshopPreview(state);
     if (ws.builtPreview == 0)
         return;
+    if (ws.tool == WorkshopState::Tool::ReduceKeys) {
+        // The run's clips over the copy: the same revision, so the same clips.
+        const edit::KeyReduceRun& run = ws.reduce.result;
+        for (const u32 c : run.clips) {
+            if (c < staged.clips.size() && c < run.reduced->clips.size())
+                staged.clips[c].containers = run.reduced->clips[c].containers;
+        }
+        return;
+    }
     const edit::EditSession& session = *state.edit;
     const edit::NodeEquivalence& map = EnsureMap(ws, session);
     edit::AnimTransferOptions options = ws.options;
     options.clips = {ws.previewClip};
     options.mode = edit::TransferMode::Add;
+    // A reduction within the tolerance is nothing to see, and costs a rebuild.
+    options.reduceDegrees = 0.0f;
     const edit::AnimTransferReport report =
         edit::TransferAnimations(staged, session.ModelIndex(), *ws.donor, ws.donorModel, map, options);
     if (!report.ok() || report.landed.empty())

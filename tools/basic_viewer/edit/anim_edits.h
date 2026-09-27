@@ -287,6 +287,12 @@ struct DurationEffect {
 DurationEffect PreviewDuration(const wem::Document& document, u32 model, u32 clip, f32 seconds,
                                bool stretch);
 
+/// @p clip played backwards: every key and event at `duration − t`, each
+/// curve the same shape mirrored, and a held value holding over the mirror of
+/// the span it held. The key selection follows the keys. Detaches an animation
+/// first; a global loop is reversed in place.
+AnimEdit ReverseClip(wem::Document& document, u32 model, u32 clip);
+
 /// Whether another of @p model's clips is called @p name (§7.5): allowed, and
 /// worth a warning.
 bool ClipNameTaken(const wem::Document& document, u32 model, u32 clip, const std::string& name);

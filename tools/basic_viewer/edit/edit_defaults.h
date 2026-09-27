@@ -22,6 +22,7 @@ struct EditDefaults {
     SkinViewOptions skinView;
     BrushState brush;
     UvViewOptions uv;
+    KeyReduceSettings keyReduce;
 };
 
 /// The ini's, over the built-in ones where a key is missing or unreadable.

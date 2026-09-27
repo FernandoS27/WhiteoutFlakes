@@ -53,6 +53,9 @@ private:
     void BuildDeviceChoice();
     /// The programs an export runs: cornsyrup.exe, for PopcornFX particles.
     void BuildToolsSection();
+    /// What a conversion to WEM does to the document it makes
+    /// (EDIT_MODE_OPTIMIZE_DESIGN.md §1).
+    void BuildOptimizeSection();
 
     // ---- settings_io_page.cpp ----
     void BuildIoTab(io::FileContentProvider& provider, ProductId game);

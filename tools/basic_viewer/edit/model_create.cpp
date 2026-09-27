@@ -66,7 +66,7 @@ wem::Document NewModelDocument(const NewModelSpec& spec) {
     // draw it with.
     AddNode(made.nodes, BeginDraft(CreateTool::Bone, made.nodes, wem::kInvalidNode, {}).node);
 
-    // And one animation, Manage Animations' own. A Warcraft III model with no
+    // And one animation, Sequences' own. A Warcraft III model with no
     // sequence at all is not a model the game can use, and an idle is the one
     // every model has; deleting it is one command in the Animations workspace.
     NewClip first;

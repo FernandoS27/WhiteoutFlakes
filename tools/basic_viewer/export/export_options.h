@@ -73,6 +73,10 @@ struct MdxExportOptions {
     /// `--export-mdx-lods on|off`: generation turned on or off over the
     /// model's own ratios. Unset, the model's own; `lods` wins over it.
     std::optional<bool> generateLods;
+    /// Keys reduced in the written copy only, nothing the model draws moving
+    /// further than this share of its height, in percent
+    /// (EDIT_MODE_KEY_OPTIMIZE_DESIGN.md §5.2). Unset, every key is written.
+    std::optional<f32> reduceKeysPercent;
 };
 
 /// Through WEM into StarCraft II (`--export-m3`). The last five matter only for
@@ -90,6 +94,10 @@ struct M3ExportOptions {
     bool effects = true;
     /// Ref_Origin / Ref_Overhead / Ref_Center / Ref_Target / Vol_Target.
     bool standardRefs = true;
+    /// Keys reduced in the written copy only, nothing the model draws moving
+    /// further than this share of its height, in percent
+    /// (EDIT_MODE_KEY_OPTIMIZE_DESIGN.md §5.2). Unset, every key is written.
+    std::optional<f32> reduceKeysPercent;
 };
 
 /// Out to glTF 2.0 (`--export-gltf`).

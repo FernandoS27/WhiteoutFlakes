@@ -2097,6 +2097,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/basic_viewer/edit/skin_pick.cpp
     tools/basic_viewer/edit/skin_motion.cpp
     tools/basic_viewer/edit/skin_brush.cpp
+    tools/basic_viewer/edit/anim_layers.cpp
     tools/basic_viewer/edit/anim_mix.cpp
     tools/basic_viewer/edit/pose_feed.cpp
     tools/basic_viewer/edit/skin_pose.cpp
@@ -2123,6 +2124,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/basic_viewer/edit/track_set_edits.cpp
     tools/basic_viewer/edit/workshop_donor.cpp
     tools/basic_viewer/edit/edit_workshop.cpp
+    tools/basic_viewer/edit/key_reduce_tool.cpp
     tools/basic_viewer/edit/anim_curves.cpp
     tools/basic_viewer/edit/anim_sample.cpp
     tools/basic_viewer/edit/anim_channels.cpp
@@ -2179,7 +2181,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     # draws with them (EDIT_MODE_MODELLING_UX_DESIGN.md §3).
     tools/basic_viewer/ui/tool_caddy.cpp
     # The Animations workspace: the timeline under the view, its (empty)
-    # right-edge panel, and Manage Animations.
+    # right-edge panel, and Sequences.
     tools/basic_viewer/ui/animation_timeline.cpp
     tools/basic_viewer/ui/key_properties.cpp
     tools/basic_viewer/ui/track_controls.cpp
@@ -2205,6 +2207,9 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/basic_viewer/ui/workshop_panel.cpp
     tools/basic_viewer/ui/pose_stage_editor.cpp
     tools/basic_viewer/ui/track_set_editor.cpp
+    tools/basic_viewer/ui/anim_layers_editor.cpp
+    tools/basic_viewer/ui/key_reduce_editor.cpp
+    tools/basic_viewer/ui/layer_strip.cpp
     # The UV workspace: its 3D view, its window, its panel and its wheel.
     tools/basic_viewer/ui/uv_overlay.cpp
     tools/basic_viewer/ui/uv_window.cpp
@@ -2251,6 +2256,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/common/imgui_wheel.cpp
     tools/common/imgui_timeline.cpp
     tools/common/imgui_curves.cpp
+    tools/common/imgui_clip_bars.cpp
     tools/common/imgui_app_icon.cpp
     tools/common/log_console.cpp
     # thumbnail_framing now ships in WhiteoutFlakesExplorerLib (linked below),

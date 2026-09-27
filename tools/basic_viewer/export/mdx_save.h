@@ -83,7 +83,8 @@ bool SaveDocumentAsMdx(renderer::RenderService* service,
                        ::whiteout::models::wem::ProfileId profile, const std::string& outPath,
                        ::whiteout::mdx::MdlFormat dialect, bool exportTextures,
                        const std::string& textureFormat, u32 skinProfile = 0,
-                       std::optional<bool> generateLods = std::nullopt);
+                       std::optional<bool> generateLods = std::nullopt,
+                       std::optional<f32> reduceKeysPercent = std::nullopt);
 
 /// Write the effect at @p modelPath to @p outPath verbatim: a file copy when it
 /// is on disk, otherwise its bytes read back through the active scene's provider

@@ -56,6 +56,11 @@ inline constexpr f32 kNodePanelWidth = 320.0f;
 /// The Workshop's panel, in the same place and wider: its equivalence tree is
 /// two node names a row. Its donor picker's list.
 inline constexpr f32 kWorkshopPanelWidth = 440.0f;
+/// Anim Layers' weight graph, across the Workshop panel.
+inline constexpr f32 kLayerGraphHeight = 160.0f;
+/// Anim Layers' strip: the names column, and a bar's row in frame heights.
+inline constexpr f32 kLayerStripNamesWidth = 230.0f;
+inline constexpr f32 kLayerStripRowRows = 1.2f;
 inline constexpr f32 kWorkshopPickerWidth = 280.0f;
 /// Select from List's first size; the user can pull it larger.
 inline constexpr f32 kNodeListWidth = 340.0f;
@@ -119,7 +124,7 @@ inline constexpr Rgba kCurveEvent = {0.80f, 0.50f, 0.95f, 1.0f};
 inline constexpr f32 kCurveTrackWindowWidth = 480.0f;
 inline constexpr f32 kCurveTrackWindowHeight = 260.0f;
 inline constexpr f32 kCurveTreeWidth = 240.0f;
-/// Manage Animations' first size; the user can pull it larger.
+/// Sequences' first size; the user can pull it larger.
 inline constexpr f32 kAnimationManagerWidth = 560.0f;
 inline constexpr f32 kAnimationManagerHeight = 420.0f;
 

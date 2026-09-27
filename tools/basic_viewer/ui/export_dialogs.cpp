@@ -46,6 +46,25 @@ std::string LowerExtension(const std::filesystem::path& path) {
     return tools::ToLowerAscii(io::PathToUtf8(path.extension()));
 }
 
+/// The key reduction every model export offers, off by default: the written
+/// copy's keys only (EDIT_MODE_KEY_OPTIMIZE_DESIGN.md §5.2).
+void ReduceKeysRow(bool& on, f32& percent) {
+    ImGui::Separator();
+    ImGui::Checkbox(i18n::tr("dialog.export.reduce_keys"), &on);
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+        ImGui::SetTooltip("%s", i18n::tr("dialog.export.reduce_keys.tip"));
+    ImGui::SameLine();
+    ImGui::BeginDisabled(!on);
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 7.0f);
+    ImGui::SliderFloat("##reduceKeys", &percent, 0.01f, 2.0f, "%.3f%%",
+                       ImGuiSliderFlags_Logarithmic | ImGuiSliderFlags_AlwaysClamp);
+    ImGui::EndDisabled();
+}
+
+std::optional<f32> ReduceKeysPercent(bool on, f32 percent) {
+    return on ? std::optional<f32>(percent) : std::nullopt;
+}
+
 } // namespace
 
 ExportDialogs::ExportDialogs(UiContext& ctx) : ctx_(ctx) {}
@@ -291,10 +310,12 @@ void ExportDialogs::Build() {
                 ImGui::EndCombo();
             }
             ImGui::EndDisabled();
+            ReduceKeysRow(o.reduceKeys, o.reducePercent);
         },
         [&](const std::filesystem::path& target, const SaveAsChoices& o) {
             exports.SaveAsMdx(io::PathToUtf8(target), o.dialect == 1, o.textures,
-                              kSaveAsTextureFormats[o.textureFormat].ext);
+                              kSaveAsTextureFormats[o.textureFormat].ext, 0, std::nullopt,
+                              ReduceKeysPercent(o.reduceKeys, o.reducePercent));
             return true;
         });
 
@@ -423,6 +444,7 @@ void ExportDialogs::Build() {
                 ImGui::EndDisabled();
             }
             ImGui::EndDisabled();
+            ReduceKeysRow(o.reduceKeys, o.reducePercent);
 
             // The particle rows are World of Warcraft's emitters too.
             if (!o.wow)
@@ -468,6 +490,7 @@ void ExportDialogs::Build() {
             lods.lockBorders = o.lodLockBorders;
             lods.sourceHadLevels = o.lodSourceHad;
             options.lods = lods;
+            options.reduceKeysPercent = ReduceKeysPercent(o.reduceKeys, o.reducePercent);
             // In Edit Mode the dialog's fields are the model's setting (C12),
             // journalled as one entry like the LODs section's.
             if (o.lodEditing)
@@ -504,6 +527,7 @@ void ExportDialogs::Build() {
             ImGui::Checkbox(i18n::tr("dialog.m3.war3_mod_textures"), &o.war3ModTextures);
             ImGui::TextDisabled("%s", i18n::tr("dialog.m3.war3_mod_hint"));
             ImGui::EndDisabled();
+            ReduceKeysRow(o.reduceKeys, o.reducePercent);
         },
         [&](const std::filesystem::path& target, const M3Choices& o) {
             M3ExportOptions options;
@@ -512,6 +536,7 @@ void ExportDialogs::Build() {
             options.exactPasses = o.exactPasses;
             options.sharpenTeamKey = o.sharpenTeamKey;
             options.war3ModTextures = o.war3ModTextures && o.profile == 0;
+            options.reduceKeysPercent = ReduceKeysPercent(o.reduceKeys, o.reducePercent);
             LogOutcome("Export M3", exports.ExportM3(target, options));
             return true;
         });

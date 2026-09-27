@@ -35,6 +35,7 @@ class RenderService;
 namespace whiteout::flakes {
 
 class DocumentManager;
+class EditService;
 class PlaybackController;
 
 struct ModelCapabilities {
@@ -100,8 +101,10 @@ void LogOutcome(std::string_view operation, const ExportOutcome& outcome);
 
 class ModelExportService {
 public:
+    /// @p edit holds the conversion's optimize setting, which Export to WEM
+    /// shares with entering Edit Mode.
     ModelExportService(renderer::RenderService& service, DocumentManager& documents,
-                       PlaybackController& playback);
+                       PlaybackController& playback, const EditService& edit);
 
     ModelCapabilities Capabilities() const;
 
@@ -133,7 +136,8 @@ public:
     /// writes (`io::KeepOneSet`); a parsed `.mdx` has one set and ignores it.
     bool SaveAsMdx(const std::string& outPath, bool hiveDialect, bool exportTextures,
                    const std::string& textureFormat, u32 skinProfile = 0,
-                   std::optional<bool> generateLods = std::nullopt);
+                   std::optional<bool> generateLods = std::nullopt,
+                   std::optional<f32> reduceKeysPercent = std::nullopt);
     /// Save As for an effect: its bytes, verbatim. Logs its own outcome.
     bool SaveEffect(const std::string& outPath);
 
@@ -146,6 +150,7 @@ private:
     renderer::RenderService& service_;
     DocumentManager& documents_;
     PlaybackController& playback_;
+    const EditService& edit_;
 };
 
 } // namespace whiteout::flakes
