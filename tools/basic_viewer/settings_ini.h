@@ -96,6 +96,12 @@ void SaveIoProduct(ProductId game);
 std::string LoadCornSyrupPath();
 void SaveCornSyrupPath(const std::string& path);
 
+// `[Export] MdxTexturePrefix=`: the folder the Export to MDX dialog last put in
+// front of every texture path (`war3mapImported\`). The command line reads
+// only `--export-mdx-texture-prefix`.
+std::string LoadMdxTexturePrefix();
+void SaveMdxTexturePrefix(const std::string& prefix);
+
 // `[Edit] NoMaterialColor=r,g,b`: what the editor draws a mesh that wears no
 // material in, in place of the file's white. The viewer's, never the model's.
 Vector3f LoadNoMaterialColor();

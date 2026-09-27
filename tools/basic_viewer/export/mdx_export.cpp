@@ -89,9 +89,9 @@ const char* AssetFolderFor(wem::ProfileId source) {
 /// Warcraft III path looks like and what a modder expects to find. One the
 /// source only had an id for gets `<model>_<index>`, because `#158949.dds` says
 /// nothing to anyone and two ids in one folder must not collide. Both go under
-/// @p folder when the source has one.
+/// @p folder when the source has one, and under the user's @p prefix before that.
 fs::path OutputRelPath(const std::string& fileName, const std::string& modelStem, std::size_t index,
-                       const char* extension, const char* folder) {
+                       const char* extension, const fs::path& prefix, const char* folder) {
     fs::path relative;
     if (!fileName.empty() && fileName[0] != '#') {
         relative = io::FsPathFromUtf8(export_text::ForwardSlashes(fileName));
@@ -100,9 +100,15 @@ fs::path OutputRelPath(const std::string& fileName, const std::string& modelStem
         relative = io::FsPathFromUtf8(modelStem + "_" + std::to_string(index) + extension);
     }
     if (folder != nullptr && *folder != '\0') {
-        return io::FsPathFromUtf8(folder) / relative;
+        relative = io::FsPathFromUtf8(folder) / relative;
     }
-    return relative;
+    return prefix / relative;
+}
+
+/// `MdxExportOptions::texturePrefix` as a folder under the model's. A drive or a
+/// leading slash is dropped, so the textures never land outside it.
+fs::path PrefixFolder(const std::string& prefix) {
+    return io::FsPathFromUtf8(export_text::ForwardSlashes(prefix)).relative_path();
 }
 
 /// The same path as Warcraft III spells it. MDX texture paths use backslashes,
@@ -124,12 +130,13 @@ public:
                     MdxExportReport& report)
         : request_(request), refs_(refs), baked_(baked), folder_(folder), report_(report),
           extension_(Wc3TextureExtension(request.options.profile)),
+          prefix_(PrefixFolder(request.options.texturePrefix)),
           targetDir_(request.subject.outPath.parent_path()),
           stem_(io::PathToUtf8(request.subject.outPath.stem())) {}
 
     /// Where document texture @p index goes under @p key, relative to the model.
     fs::path RelativePath(u32 index, const std::string& key) const {
-        return OutputRelPath(key, stem_, index, extension_, folder_);
+        return OutputRelPath(key, stem_, index, extension_, prefix_, folder_);
     }
 
     /// Document texture @p index's key: its path, else its id; empty past the
@@ -277,6 +284,7 @@ private:
     const char* folder_;
     MdxExportReport& report_;
     const char* extension_;
+    fs::path prefix_;
     fs::path targetDir_;
     std::string stem_;
     /// Relative path (UTF-8) → whether it was written.

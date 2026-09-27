@@ -190,6 +190,9 @@ constexpr std::array kOptions = {
         }},
     Option{"--export-mdx-no-textures", "", "", Group::Conversion, "",
         "do not write the textures beside it", ROW_CLEAR(convert.mdx.textures)},
+    Option{"--export-mdx-texture-prefix", "", "s", Group::Conversion, "<folder>",
+        "put this folder in front of every texture path, e.g. war3mapImported\\",
+        ROW_STRING(convert.mdx.texturePrefix)},
     Option{"--export-mdx-effect-cards", "", "s", Group::Conversion, "<mode>",
         "WoW effect cards and multi-texture particles no layer or PRE2 can draw: flipbook "
         "(default) | still | off",

@@ -19,6 +19,7 @@
 #include "whiteout/flakes/util/path_utf8.h"
 
 #include <imgui.h>
+#include <imgui_stdlib.h>
 #include <nfd.hpp>
 
 #include <algorithm>
@@ -212,6 +213,7 @@ void ExportDialogs::PrepareMdxChoices(const std::filesystem::path& target) {
     o.cornSyrup = LoadCornSyrupPath();
     const std::optional<CornSyrupTool> tool = FindCornSyrup(io::FsPathFromUtf8(o.cornSyrup));
     o.cornSyrupFound = tool ? tool->identity : std::string{};
+    o.texturePrefix = LoadMdxTexturePrefix();
     o.profileTriangles = ctx_.app.Exports().SkinProfileTriangles();
     o.skinProfile = 0;
     // What the export starts from: the model's own setting, or from a Preview
@@ -420,6 +422,10 @@ void ExportDialogs::Build() {
                                 Wc3TextureExtension(o.profile == 0 ? wem::ProfileId::Wc3Classic
                                                                    : wem::ProfileId::Wc3Reforged));
             ImGui::TextDisabled("%s", i18n::tr("dialog.mdx.export_hint"));
+            ImGui::SetNextItemWidth(ui::kTextureFormatComboWidth);
+            ImGui::InputTextWithHint(i18n::tr("dialog.mdx.texture_prefix"), "war3mapImported\\",
+                                     &o.texturePrefix);
+            ImGui::TextDisabled("%s", i18n::tr("dialog.mdx.texture_prefix_hint"));
             if (o.wow) {
                 // A bake is textures; with none written there is nothing to bake into.
                 const char* cards[] = {i18n::tr("dialog.mdx.effect_cards_off"),
@@ -472,6 +478,8 @@ void ExportDialogs::Build() {
             options.profile = o.profile == 0 && o.classic ? wem::ProfileId::Wc3Classic
                                                           : wem::ProfileId::Wc3Reforged;
             options.textures = o.textures;
+            options.texturePrefix = o.textures ? o.texturePrefix : std::string{};
+            SaveMdxTexturePrefix(o.texturePrefix);
             // The World of Warcraft rows not drawn are not applied either.
             options.effectCards = o.wow ? static_cast<EffectCardBake>(o.effectCards) : EffectCardBake::Off;
             options.flipbookRate = static_cast<FlipbookRate>(o.flipbookRate);

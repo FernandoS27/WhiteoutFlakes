@@ -248,6 +248,21 @@ void SaveCornSyrupPath(const std::string& path) {
     ini.Save(file);
 }
 
+std::string LoadMdxTexturePrefix() {
+    IniMap ini;
+    ini.Load(SettingsIniPath());
+    const std::string* s = ini.Get("Export.MdxTexturePrefix");
+    return s ? *s : std::string{};
+}
+
+void SaveMdxTexturePrefix(const std::string& prefix) {
+    const fs::path file = SettingsIniPath();
+    IniMap ini;
+    ini.Load(file);
+    ini.Set("Export.MdxTexturePrefix", prefix);
+    ini.Save(file);
+}
+
 Vector3f LoadNoMaterialColor() {
     Vector3f color{0.62f, 0.64f, 0.68f};
     IniMap ini;

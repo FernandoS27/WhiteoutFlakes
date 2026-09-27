@@ -435,3 +435,11 @@ TEST_CASE("The MDX export takes the particle kind, the sources and cornsyrup", "
     REQUIRE(bad.exitCode.has_value());
     CHECK(*bad.exitCode != 0);
 }
+
+TEST_CASE("The MDX export takes a texture path prefix", "[viewer][cli]") {
+    CHECK(Parse(std::vector<std::string>{"m.m2", "--export-mdx", "o.mdx"})
+              .options.convert.mdx.texturePrefix.empty());
+    CHECK(Parse(std::vector<std::string>{"m.m2", "--export-mdx", "o.mdx",
+                                         "--export-mdx-texture-prefix", "war3mapImported\\"})
+              .options.convert.mdx.texturePrefix == "war3mapImported\\");
+}

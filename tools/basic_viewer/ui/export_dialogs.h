@@ -74,6 +74,7 @@ private:
     struct MdxChoices {
         i32 profile = 1; // 0 = classic, 1 = Reforged
         bool textures = true;
+        std::string texturePrefix; // Settings' `[Export] MdxTexturePrefix=`, e.g. war3mapImported\ .
         i32 effectCards = 2;  // EffectCardBake: 0 off, 1 still, 2 flipbook
         i32 flipbookRate = 1; // FlipbookRate: 0 low, 1 medium, 2 high
         i32 bakeQuality = 1;  // BakeQuality: 0 low, 1 high
