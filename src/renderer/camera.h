@@ -60,6 +60,7 @@ public:
         zFar_ = kDefaultFarZ;
         directPosition_ = {0.f, 0.f, 0.f};
         directTarget_ = {0.f, 0.f, 0.f};
+        hasDepthOfField_ = false;
     }
 
     void SetFromModel(f32 boundsRadius) {
@@ -147,6 +148,27 @@ public:
         zFar_ = farZ;
     }
 
+    // A model camera's own depth of field, carried on the camera as Warcraft
+    // III's HCAMERA carries it: while set, the DoF pass focuses here instead of
+    // on RenderSettings' Dof* knobs, and a 0 in either turns it off.
+    void SetDepthOfField(f32 focusDistance, f32 focusScale) {
+        hasDepthOfField_ = true;
+        dofFocusDistance_ = focusDistance;
+        dofFocusScale_ = focusScale;
+    }
+    void ClearDepthOfField() {
+        hasDepthOfField_ = false;
+    }
+    bool HasDepthOfField() const {
+        return hasDepthOfField_;
+    }
+    f32 DofFocusDistance() const {
+        return dofFocusDistance_;
+    }
+    f32 DofFocusScale() const {
+        return dofFocusScale_;
+    }
+
     f32 GetRoll() const {
         return roll_;
     }
@@ -165,6 +187,7 @@ public:
     }
     void SetOrbitalMode() {
         mode_ = Mode::Orbital;
+        hasDepthOfField_ = false; // a model camera's lens leaves with its pose
     }
     void SetDirectPose(const Vector3f& pos, const Vector3f& target, f32 rollRad = 0.0f) {
         mode_ = Mode::Direct;
@@ -302,6 +325,10 @@ private:
     f32 fovDiagonal_ = kDefaultFovDiagonal;
     f32 zNear_ = kDefaultNearZ;
     f32 zFar_ = kDefaultFarZ;
+
+    bool hasDepthOfField_ = false;
+    f32 dofFocusDistance_ = 0.0f;
+    f32 dofFocusScale_ = 0.0f;
 };
 
 } // namespace whiteout::flakes::renderer

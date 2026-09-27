@@ -1443,6 +1443,31 @@ impl SequenceInfo {
             )
         }
     }
+
+    /// The priority of this sequence's highest opaque sub-track, and of its highest sub-track of any kind.
+    ///
+    /// StarCraft II culls per sub-track: a settled opaque one buries only the sub-tracks at or below its priority, so a Walk whose legs outrank an Attack's body keeps its legs. Both 0 for Warcraft III and World of Warcraft, which have one layer per sequence.
+    pub fn cover_priority(&self) -> i32 {
+        // SAFETY: plain scalar read through a live handle.
+        unsafe { ffi::whiteout_flakes_FlakesSequenceInfo_get_coverPriority(self.raw.as_ptr()) }
+    }
+
+    pub fn set_cover_priority(&mut self, value: i32) {
+        // SAFETY: plain scalar write through a live handle.
+        unsafe {
+            ffi::whiteout_flakes_FlakesSequenceInfo_set_coverPriority(self.raw.as_ptr(), value)
+        }
+    }
+
+    pub fn top_priority(&self) -> i32 {
+        // SAFETY: plain scalar read through a live handle.
+        unsafe { ffi::whiteout_flakes_FlakesSequenceInfo_get_topPriority(self.raw.as_ptr()) }
+    }
+
+    pub fn set_top_priority(&mut self, value: i32) {
+        // SAFETY: plain scalar write through a live handle.
+        unsafe { ffi::whiteout_flakes_FlakesSequenceInfo_set_topPriority(self.raw.as_ptr(), value) }
+    }
 }
 
 impl Default for SequenceInfo {
@@ -1821,6 +1846,26 @@ impl CameraView {
         // SAFETY: handle is live for the duration of the call.
         unsafe {
             ffi::whiteout_flakes_FlakesCameraView_SetClip(self.raw.as_ptr(), nz, fz);
+        }
+    }
+
+    /// Focus the HD depth-of-field pass the way this camera's model camera does (`CameraPresetLens`), over the settings' own focus. A 0 in either value turns depth of field off.
+    pub fn set_depth_of_field(&mut self, focus_distance: f32, focus_scale: f32) {
+        // SAFETY: handle is live for the duration of the call.
+        unsafe {
+            ffi::whiteout_flakes_FlakesCameraView_SetDepthOfField(
+                self.raw.as_ptr(),
+                focus_distance,
+                focus_scale,
+            );
+        }
+    }
+
+    /// Hand depth of field back to the render settings.
+    pub fn clear_depth_of_field(&mut self) {
+        // SAFETY: handle is live for the duration of the call.
+        unsafe {
+            ffi::whiteout_flakes_FlakesCameraView_ClearDepthOfField(self.raw.as_ptr());
         }
     }
 
@@ -3911,6 +3956,20 @@ pub mod ffi {
             self_: *mut whiteout_FlakesSequenceInfo,
             value: i32,
         );
+        pub fn whiteout_flakes_FlakesSequenceInfo_get_coverPriority(
+            self_: *mut whiteout_FlakesSequenceInfo,
+        ) -> i32;
+        pub fn whiteout_flakes_FlakesSequenceInfo_set_coverPriority(
+            self_: *mut whiteout_FlakesSequenceInfo,
+            value: i32,
+        );
+        pub fn whiteout_flakes_FlakesSequenceInfo_get_topPriority(
+            self_: *mut whiteout_FlakesSequenceInfo,
+        ) -> i32;
+        pub fn whiteout_flakes_FlakesSequenceInfo_set_topPriority(
+            self_: *mut whiteout_FlakesSequenceInfo,
+            value: i32,
+        );
         // PipelineView
         pub fn whiteout_flakes_FlakesPipelineView_delete(self_: *mut whiteout_FlakesPipelineView);
         pub fn whiteout_flakes_FlakesPipelineView_InitDevice(
@@ -4035,6 +4094,14 @@ pub mod ffi {
             self_: *mut whiteout_FlakesCameraView,
             nz: f32,
             fz: f32,
+        );
+        pub fn whiteout_flakes_FlakesCameraView_SetDepthOfField(
+            self_: *mut whiteout_FlakesCameraView,
+            focus_distance: f32,
+            focus_scale: f32,
+        );
+        pub fn whiteout_flakes_FlakesCameraView_ClearDepthOfField(
+            self_: *mut whiteout_FlakesCameraView,
         );
         pub fn whiteout_flakes_FlakesCameraView_Mode(self_: *mut whiteout_FlakesCameraView) -> i32;
         pub fn whiteout_flakes_FlakesCameraView_Distance(

@@ -322,6 +322,12 @@ void CameraView::SetClip(f32 nz, f32 fz) {
 void CameraView::SetDirectPose(Vector3f p, Vector3f t, f32 roll) {
     Cam(impl_, cam_).SetDirectPose(p, t, roll);
 }
+void CameraView::SetDepthOfField(f32 focusDistance, f32 focusScale) {
+    Cam(impl_, cam_).SetDepthOfField(focusDistance, focusScale);
+}
+void CameraView::ClearDepthOfField() {
+    Cam(impl_, cam_).ClearDepthOfField();
+}
 
 CameraView::Mode CameraView::GetMode() const {
     return Cam(impl_, cam_).GetMode() == ::whiteout::flakes::renderer::Camera::Mode::Orbital

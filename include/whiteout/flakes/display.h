@@ -52,6 +52,20 @@ struct FrameStats {
     i32 cornParticles = 0;
 };
 
+/// @brief What a Warcraft III 3.0 camera adds to its pose at one instant: its
+///        visibility (KCVS) and depth of field (IDUF/ELAF/PTSF), read the way
+///        the game's `AnimateCamera` reads them.
+struct CameraPresetLens {
+    /// False where the visibility keys 0. The game then stops updating the
+    /// camera, so a host holds the last pose it applied.
+    bool visible = true;
+    /// Scene units in focus; 0 is no depth of field.
+    f32 focusDistance = 0.0f;
+    /// The depth-of-field pass's focus scale, focalLength² / fStop / 2, as the
+    /// game hands a model camera's lens to it. 0 unless all three are keyed.
+    f32 focusScale = 0.0f;
+};
+
 /// @brief Scripted camera the host may select for a loaded model.
 ///
 /// Mirrors the engine's MDX camera-chunk semantics: a static pose
@@ -91,6 +105,10 @@ struct CameraPreset {
     std::function<void(Vector3f& pos, Vector3f& target, f32& roll, i32 timeMs, i32 seqStart,
                        i32 seqEnd)>
         animator;
+
+    /// Optional, called like `animator`: fills the camera's visibility and
+    /// depth of field. Unset for a camera that keys neither.
+    std::function<void(CameraPresetLens& lens, i32 timeMs, i32 seqStart, i32 seqEnd)> lensAnimator;
 };
 
 /// @brief Description of one animation sequence (`SEQS` chunk entry).

@@ -777,13 +777,22 @@ void LightForm(Fields& f, wem::LightPayload& light, bool warcraft) {
     }
 }
 
-void CameraForm(Fields& f, wem::CameraPayload& camera) {
+void CameraForm(Fields& f, wem::CameraPayload& camera, bool warcraft) {
     f.Float("edit.panel.fov", camera.fov, 0.5f);
     f.Positive("edit.panel.near_clip", camera.nearClip, 0.5f);
     f.Positive("edit.panel.far_clip", camera.farClip, 0.5f);
     // In model space, as MDX stores it: a camera is a root, and the point it
     // looks at does not move with it.
     f.Vec3("edit.panel.target", camera.target, 0.5f);
+    // Warcraft III 3.0's depth of field, offered where such a file is written.
+    if (warcraft && f.Begin("edit.section.depth_of_field")) {
+        f.Positive("edit.panel.focus_distance", camera.focusDistance, 0.5f);
+        f.Positive("edit.panel.focal_length", camera.focalLength, 0.5f);
+        f.Positive("edit.panel.f_stop", camera.fStop, 0.05f);
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
+            ImGui::SetTooltip("%s", T("edit.panel.depth_of_field.tip"));
+        f.End();
+    }
 }
 
 void CollisionForm(Fields& f, wem::CollisionShapeDesc& shape) {
@@ -1286,6 +1295,9 @@ void NodeInspector::BuildPayload(edit::EditSession& session, wem::NodeTree& tree
 
     Fields f(*this, session, tree, node);
     ImGui::PushItemWidth(-kFieldLabelWidth);
+    // Warcraft III 3.0's own terms are offered only where such a file is written.
+    const bool warcraft = session.Document().carries(wem::ProfileId::Wc3Classic) ||
+                          session.Document().carries(wem::ProfileId::Wc3Reforged);
     switch (self.kind) {
     case wem::NodeKind::Bone:
         BoneForm(f, std::get<wem::BonePayload>(self.payload));
@@ -1294,12 +1306,10 @@ void NodeInspector::BuildPayload(edit::EditSession& session, wem::NodeTree& tree
         AttachmentForm(f, std::get<wem::AttachmentPayload>(self.payload), session.Document());
         break;
     case wem::NodeKind::Light:
-        LightForm(f, std::get<wem::LightPayload>(self.payload),
-                  session.Document().carries(wem::ProfileId::Wc3Classic) ||
-                      session.Document().carries(wem::ProfileId::Wc3Reforged));
+        LightForm(f, std::get<wem::LightPayload>(self.payload), warcraft);
         break;
     case wem::NodeKind::Camera:
-        CameraForm(f, std::get<wem::CameraPayload>(self.payload));
+        CameraForm(f, std::get<wem::CameraPayload>(self.payload), warcraft);
         break;
     case wem::NodeKind::ParticleEmitter:
         f.Text("edit.panel.system", std::get<wem::ParticlePayload>(self.payload).system.path);

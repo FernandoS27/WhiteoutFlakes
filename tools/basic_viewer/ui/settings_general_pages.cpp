@@ -297,6 +297,8 @@ void SettingsWindow::BuildWc3Page() {
         }
         if (ui::SettingCheckbox(render, settings::kDofFarFieldOnly))
             ctx_.MarkSettingsDirty();
+        if (ui::SettingCheckbox(render, settings::kDofFromCamera))
+            ctx_.MarkSettingsDirty();
     }
 }
 

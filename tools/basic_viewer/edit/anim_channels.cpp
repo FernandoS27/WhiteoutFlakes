@@ -115,9 +115,16 @@ std::vector<TrackRow> NodeTracks(const wem::Document& document, u32 model, u32 n
 
     switch (kind) {
     case wem::NodeKind::Attachment:
-    case wem::NodeKind::Camera:
         rows.push_back(Row(NodeTarget(node, Channel::Visibility), Type::F32, "track.visibility", kVisibility));
         break;
+    case wem::NodeKind::Camera: {
+        constexpr const char* kDof = "edit.section.depth_of_field";
+        rows.push_back(Row(NodeTarget(node, Channel::Visibility), Type::F32, "track.visibility", kVisibility));
+        rows.push_back(Row(NodeTarget(node, Channel::FocusDistance), Type::F32, "edit.panel.focus_distance", kDof));
+        rows.push_back(Row(NodeTarget(node, Channel::FocalLength), Type::F32, "edit.panel.focal_length", kDof));
+        rows.push_back(Row(NodeTarget(node, Channel::FStop), Type::F32, "edit.panel.f_stop", kDof));
+        break;
+    }
     case wem::NodeKind::Light: {
         constexpr const char* kLight = "animpanel.section.light";
         rows.push_back(Row(NodeTarget(node, Channel::Visibility), Type::F32, "track.visibility", kVisibility));

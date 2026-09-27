@@ -222,6 +222,7 @@ void LoadSettingsIni(RenderService& service, bool& loopNonLoopingPolicy, bool& f
     settings::Load(service.Settings(), ini, settings::kDofEnabled);
     settings::Load(service.Settings(), ini, settings::kDofLevels);
     settings::Load(service.Settings(), ini, settings::kDofFarFieldOnly);
+    settings::Load(service.Settings(), ini, settings::kDofFromCamera);
     if (auto* dnc = service.GetDncService()) {
         if (auto* s = ini.Get(KeyOf("TimeOfDay"))) {
             f32 v = 0;
@@ -322,6 +323,7 @@ void SaveSettingsIni(const RenderService& service, bool loopNonLoopingPolicy, bo
     settings::Save(service.Settings(), ini, settings::kDofEnabled);
     settings::Save(service.Settings(), ini, settings::kDofLevels);
     settings::Save(service.Settings(), ini, settings::kDofFarFieldOnly);
+    settings::Save(service.Settings(), ini, settings::kDofFromCamera);
     if (const auto* dnc = service.GetDncService()) {
         ini.Set(KeyOf("TimeOfDay"), FloatToString(dnc->GetTimeOfDay()));
         ini.Set(KeyOf("AnimateTod"), dnc->GetTodScale() > 0.0f ? "1" : "0");

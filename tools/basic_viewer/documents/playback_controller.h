@@ -127,6 +127,9 @@ private:
     DocumentState& State();
     const DocumentState& State() const;
     void PublishGlobalLoops();
+    /// Looking through a `CAM_` camera, switch to the one paired with
+    /// @p sequence, as a Warcraft III 3.0 cinematic plays its shots.
+    void FollowShotCamera(i32 sequence);
 
     renderer::RenderService& service_;
     DocumentManager& documents_;

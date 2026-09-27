@@ -158,6 +158,11 @@ inline constexpr std::array<const FloatSetting*, 4> kDofLevels = {&kDofFocusDist
 inline constexpr BoolSetting kDofFarFieldOnly = {"DofFarFieldOnly", "settings.dof.far_field_only", nullptr,
                                                  &RenderSettings::DofFarFieldOnly,
                                                  &RenderSettings::SetDofFarFieldOnly};
+/// A model camera's own focus while the view looks through it (Warcraft III
+/// 3.0 cinematics), independent of the knobs above.
+inline constexpr BoolSetting kDofFromCamera = {"DofFromCamera", "settings.dof.from_camera",
+                                               "settings.dof.from_camera_tip", &RenderSettings::DofFromCamera,
+                                               &RenderSettings::SetDofFromCamera};
 
 // ---- Load and save ----
 // The ini section every descriptor above lives in.

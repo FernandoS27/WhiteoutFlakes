@@ -97,6 +97,7 @@ void PlaybackController::SelectSequence(i32 index) {
     focus->animation.SetActiveSequenceIndex(index);
     if (index == previous || index < 0 || index >= static_cast<i32>(SequenceNames().size()))
         return;
+    FollowShotCamera(index);
     const std::string& name = SequenceNames()[static_cast<usize>(index)];
     const bool keepSplats = std::any_of(std::begin(tuning::kSplatKeepingSequenceTokens),
                                         std::end(tuning::kSplatKeepingSequenceTokens),
@@ -270,27 +271,52 @@ bool PlaybackController::CameraLocked() const {
 
 namespace {
 
-// Where an animated preset puts the camera at the focus actor's time, sampled
-// against the active sequence's range (open-ended when it has none).
-void SamplePresetPose(const CameraPreset& preset, const model::Actor* focus,
-                      const std::vector<SequenceInfo>& sequences, i32 sceneTimeMs, Vector3f& pos,
+// The focus actor's time, and the active sequence's range it is sampled
+// against (open-ended when it has none).
+struct PresetClock {
+    i32 timeMs = 0;
+    i32 seqStart = 0;
+    i32 seqEnd = 0;
+};
+
+PresetClock PresetClockOf(const model::Actor* focus, const std::vector<SequenceInfo>& sequences,
+                          i32 sceneTimeMs) {
+    PresetClock clock;
+    const i32 seqIdx = focus ? focus->animation.ActiveSequenceIndex() : 0;
+    if (seqIdx >= 0 && seqIdx < static_cast<i32>(sequences.size())) {
+        clock.seqStart = sequences[static_cast<usize>(seqIdx)].startMs;
+        clock.seqEnd = sequences[static_cast<usize>(seqIdx)].endMs;
+    }
+    if (clock.seqStart == 0 && clock.seqEnd == 0)
+        clock.seqEnd = tuning::kOpenEndedSequenceEndMs;
+    clock.timeMs = focus ? focus->animation.TimeMs() : sceneTimeMs;
+    return clock;
+}
+
+// Where an animated preset puts the camera at @p clock.
+void SamplePresetPose(const CameraPreset& preset, const PresetClock& clock, Vector3f& pos,
                       Vector3f& target, f32& roll) {
     pos = preset.position;
     target = preset.target;
     roll = preset.staticRoll;
-    if (!preset.animator)
-        return;
-    i32 seqStart = 0;
-    i32 seqEnd = 0;
-    const i32 seqIdx = focus ? focus->animation.ActiveSequenceIndex() : 0;
-    if (seqIdx >= 0 && seqIdx < static_cast<i32>(sequences.size())) {
-        seqStart = sequences[static_cast<usize>(seqIdx)].startMs;
-        seqEnd = sequences[static_cast<usize>(seqIdx)].endMs;
-    }
-    if (seqStart == 0 && seqEnd == 0)
-        seqEnd = tuning::kOpenEndedSequenceEndMs;
-    const i32 sampleMs = focus ? focus->animation.TimeMs() : sceneTimeMs;
-    preset.animator(pos, target, roll, sampleMs, seqStart, seqEnd);
+    if (preset.animator)
+        preset.animator(pos, target, roll, clock.timeMs, clock.seqStart, clock.seqEnd);
+}
+
+// The preset's visibility and depth of field at @p clock; one without a lens
+// is always visible and leaves depth of field to the settings.
+CameraPresetLens SamplePresetLens(const CameraPreset& preset, const PresetClock& clock) {
+    CameraPresetLens lens;
+    if (preset.lensAnimator)
+        preset.lensAnimator(lens, clock.timeMs, clock.seqStart, clock.seqEnd);
+    return lens;
+}
+
+void ApplyPresetLens(Camera& cam, const CameraPreset& preset, const CameraPresetLens& lens) {
+    if (preset.lensAnimator)
+        cam.SetDepthOfField(lens.focusDistance, lens.focusScale);
+    else
+        cam.ClearDepthOfField();
 }
 
 } // namespace
@@ -318,12 +344,13 @@ void PlaybackController::ActivateCameraPreset(std::optional<i32> index) {
     Vector3f pos;
     Vector3f tgt;
     f32 roll = 0.0f;
-    SamplePresetPose(preset, FocusActor(), State().sequences, service_.Scene().GetAnimationTime(), pos,
-                     tgt, roll);
+    const PresetClock clock = PresetClockOf(FocusActor(), State().sequences, service_.Scene().GetAnimationTime());
+    SamplePresetPose(preset, clock, pos, tgt, roll);
     cam.SetDirectPose(pos, tgt, roll);
     cam.SetFovDiagonal(preset.fovDiagonal > tuning::kPresetFovUnset ? preset.fovDiagonal
                                                                    : Camera::kDefaultFovDiagonal);
     cam.SetClip(preset.zNear, preset.zFar);
+    ApplyPresetLens(cam, preset, SamplePresetLens(preset, clock));
 }
 
 namespace {
@@ -338,6 +365,27 @@ std::optional<i32> PresetNamed(const std::vector<CameraPreset>& presets, std::st
 }
 
 } // namespace
+
+void PlaybackController::FollowShotCamera(i32 sequence) {
+    // A Warcraft III 3.0 cinematic plays shot i as sequence i seen through the
+    // i-th `CAM_` camera (`MdlReadCameras` keeps only those when any exist).
+    const CameraPresetState& camera = State().camera;
+    if (!camera.active || *camera.active < 0 || *camera.active >= static_cast<i32>(camera.presets.size()))
+        return;
+    const auto isShot = [](const CameraPreset& preset) { return preset.name.find("CAM_") != std::string::npos; };
+    if (!isShot(camera.presets[static_cast<usize>(*camera.active)]))
+        return;
+    i32 ordinal = 0;
+    for (usize i = 0; i < camera.presets.size(); ++i) {
+        if (!isShot(camera.presets[i]))
+            continue;
+        if (ordinal++ == sequence) {
+            if (static_cast<i32>(i) != *camera.active)
+                ActivateCameraPreset(static_cast<i32>(i));
+            return;
+        }
+    }
+}
 
 void PlaybackController::StickToCamera(std::string name) {
     CameraPresetState& camera = State().camera;
@@ -380,14 +428,23 @@ void PlaybackController::UpdateCameraPresetAnimator() {
     if (!active || *active < 0 || *active >= static_cast<i32>(state.camera.presets.size()))
         return;
     const CameraPreset& preset = state.camera.presets[static_cast<usize>(*active)];
-    if (!preset.animator)
+    if (!preset.animator && !preset.lensAnimator)
         return;
-    Vector3f pos;
-    Vector3f tgt;
-    f32 roll = 0.0f;
-    SamplePresetPose(preset, FocusActor(), state.sequences, service_.Scene().GetAnimationTime(), pos, tgt,
-                     roll);
-    service_.Scene().Camera().SetDirectPose(pos, tgt, roll);
+    const PresetClock clock = PresetClockOf(FocusActor(), state.sequences, service_.Scene().GetAnimationTime());
+    const CameraPresetLens lens = SamplePresetLens(preset, clock);
+    // The game stops updating a hidden camera (`AnimateCamera`): it holds
+    // its last pose and focus until it shows again.
+    if (!lens.visible)
+        return;
+    Camera& cam = service_.Scene().Camera();
+    if (preset.animator) {
+        Vector3f pos;
+        Vector3f tgt;
+        f32 roll = 0.0f;
+        SamplePresetPose(preset, clock, pos, tgt, roll);
+        cam.SetDirectPose(pos, tgt, roll);
+    }
+    ApplyPresetLens(cam, preset, lens);
 }
 
 // ---- Host policy ----------------------------------------------------------------

@@ -360,6 +360,13 @@ void whiteout_flakes_FlakesSequenceInfo_set_alwaysPlays(whiteout_FlakesSequenceI
 /* `STC.runsConcurrent` aggregated over the containers the sequence spans, and the answer to "may the covered-play cull retire the stack under this?". Conservative on a mixed sequence: one opaque container is enough to bury, because in StarCraft II that container's player does exactly that to the players below it. Never set by Warcraft III or World of Warcraft, whose sequences always drive the whole skeleton. */
 int32_t whiteout_flakes_FlakesSequenceInfo_get_concurrent(const whiteout_FlakesSequenceInfo* self);
 void whiteout_flakes_FlakesSequenceInfo_set_concurrent(whiteout_FlakesSequenceInfo* self, int32_t value);
+/* The priority of this sequence's highest opaque sub-track, and of its highest sub-track of any kind. */
+/*  */
+/* StarCraft II culls per sub-track: a settled opaque one buries only the sub-tracks at or below its priority, so a Walk whose legs outrank an Attack's body keeps its legs. Both 0 for Warcraft III and World of Warcraft, which have one layer per sequence. */
+int32_t whiteout_flakes_FlakesSequenceInfo_get_coverPriority(const whiteout_FlakesSequenceInfo* self);
+void whiteout_flakes_FlakesSequenceInfo_set_coverPriority(whiteout_FlakesSequenceInfo* self, int32_t value);
+int32_t whiteout_flakes_FlakesSequenceInfo_get_topPriority(const whiteout_FlakesSequenceInfo* self);
+void whiteout_flakes_FlakesSequenceInfo_set_topPriority(whiteout_FlakesSequenceInfo* self, int32_t value);
 
 /* ── FlakesPipelineView ─────────────────────────────────────────────── */
 
@@ -447,6 +454,10 @@ void whiteout_flakes_FlakesCameraView_SetOrbitalMode(whiteout_FlakesCameraView* 
 void whiteout_flakes_FlakesCameraView_SetFovDiagonal(whiteout_FlakesCameraView* self, float arg);
 /* Near + far clip planes. */
 void whiteout_flakes_FlakesCameraView_SetClip(whiteout_FlakesCameraView* self, float nz, float fz);
+/* Focus the HD depth-of-field pass the way this camera's model camera does (`CameraPresetLens`), over the settings' own focus. A 0 in either value turns depth of field off. */
+void whiteout_flakes_FlakesCameraView_SetDepthOfField(whiteout_FlakesCameraView* self, float focusDistance, float focusScale);
+/* Hand depth of field back to the render settings. */
+void whiteout_flakes_FlakesCameraView_ClearDepthOfField(whiteout_FlakesCameraView* self);
 int32_t whiteout_flakes_FlakesCameraView_Mode(const whiteout_FlakesCameraView* self);
 float whiteout_flakes_FlakesCameraView_Distance(const whiteout_FlakesCameraView* self);
 

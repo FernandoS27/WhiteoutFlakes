@@ -15,6 +15,7 @@
 
 #include "io/mdx_animation.h"
 #include "io/mdx_eval_math.h"
+#include "io/mdx_model_adapter.h"
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -154,4 +155,58 @@ TEST_CASE("an integer track holds its last key before its first", "[anim][q16]")
     const auto linear = MakeTrack<u32>(mdx::InterpolationType::Linear, {300, 600, 800}, {1u, 2u, 3u});
     CHECK(io::EvaluateTrackU32(linear, 450, 0, 1000, 99u) == 1u);
     CHECK(io::EvaluateTrackU32(linear, 100, 0, 1000, 99u) == 3u);
+}
+
+TEST_CASE("A model camera's lens is AnimateCamera's", "[mdx][camera]") {
+    // The focus is the IDUF key in the window or 0; the blur scale is
+    // focalLength^2 / fStop, halved as the cinematic player hands it on, and
+    // only while all three have a key there; a camera keyed 0 visible is held.
+    mdx::Model model;
+    model.version = 1800;
+    mdx::Camera lens;
+    lens.name = "CAM_010";
+    lens.position = Vector3f{300, 0, 120};
+    lens.focusDistanceTracks = MakeTrack<f32>(mdx::InterpolationType::Linear, {0, 1000}, {500.0f, 700.0f});
+    lens.focalLengthTracks = MakeTrack<f32>(mdx::InterpolationType::Linear, {0}, {50.0f});
+    lens.fStopTracks = MakeTrack<f32>(mdx::InterpolationType::Linear, {0}, {5.0f});
+    lens.visibilityTracks = MakeTrack<f32>(mdx::InterpolationType::None, {0, 800}, {1.0f, 0.0f});
+    model.cameras.push_back(lens);
+    mdx::Camera focusOnly = lens;
+    focusOnly.name = "CAM_020";
+    focusOnly.fStopTracks = {};
+    focusOnly.visibilityTracks = {};
+    model.cameras.push_back(focusOnly);
+    mdx::Camera plain;
+    plain.name = "Portrait";
+    plain.position = Vector3f{100, 0, 50};
+    model.cameras.push_back(plain);
+
+    io::MdxModelAdapter adapter(std::move(model));
+    const std::vector<CameraPreset> presets = adapter.GetCameraPresets();
+    REQUIRE(presets.size() == 3u);
+    const auto at = [](const CameraPreset& preset, i32 ms, i32 start, i32 end) {
+        CameraPresetLens out;
+        REQUIRE(preset.lensAnimator);
+        preset.lensAnimator(out, ms, start, end);
+        return out;
+    };
+
+    const CameraPresetLens mid = at(presets[0], 500, 0, 1000);
+    CHECK(mid.visible);
+    CHECK(Near(mid.focusDistance, 600.0f));
+    CHECK(Near(mid.focusScale, 0.5f * 50.0f * 50.0f / 5.0f));
+    CHECK_FALSE(at(presets[0], 900, 0, 1000).visible);
+    // A later shot: none of its keys in the window, so no focus and no blur.
+    const CameraPresetLens later = at(presets[0], 2500, 2000, 3000);
+    CHECK(later.focusDistance == 0.0f);
+    CHECK(later.focusScale == 0.0f);
+    CHECK(later.visible);
+
+    // Focused, but with no f-stop the game never sets a blur.
+    const CameraPresetLens partial = at(presets[1], 500, 0, 1000);
+    CHECK(Near(partial.focusDistance, 600.0f));
+    CHECK(partial.focusScale == 0.0f);
+
+    // Neither keyed: no lens, so the view keeps the settings' own.
+    CHECK_FALSE(presets[2].lensAnimator);
 }

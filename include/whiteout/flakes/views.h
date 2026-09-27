@@ -261,6 +261,12 @@ public:
     void SetClip(f32 nz, f32 fz);
     /// @brief Switch to `Direct` mode and set the pose.
     void SetDirectPose(Vector3f pos, Vector3f target, f32 roll);
+    /// @brief Focus the HD depth-of-field pass the way this camera's model
+    ///        camera does (`CameraPresetLens`), over the settings' own focus.
+    ///        A 0 in either value turns depth of field off.
+    void SetDepthOfField(f32 focusDistance, f32 focusScale);
+    /// @brief Hand depth of field back to the render settings.
+    void ClearDepthOfField();
     /// @bind rename=Mode
     Mode GetMode() const;
     Vector3f GetTarget() const;

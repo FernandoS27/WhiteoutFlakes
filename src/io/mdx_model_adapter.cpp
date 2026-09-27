@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <limits>
 #include "mdx_model_adapter.h"
 #include "renderer/model/model_source_utils.h"
 #include "whiteout/flakes/content_provider.h"
@@ -20,6 +21,11 @@ using namespace whiteout::mdx;
 namespace fs = std::filesystem;
 
 namespace {
+
+// What 3.0's cinematic player and campaign backdrops multiply a model camera's
+// focalLength² / fStop by before GBuffer::ApplyDepthOfField (a field the player
+// constructs as 0.5; 0.5 again when no player is up).
+constexpr f32 kModelCameraFocusScale = 0.5f;
 
 inline void swizPos(Vector3f& v) {
     v = {v.y, -v.x, v.z};
@@ -1433,6 +1439,26 @@ std::vector<CameraPreset> MdxModelAdapter::GetCameraPresets() {
                 outTgt = {targetPivot.x + tgtDelta.x, targetPivot.y + tgtDelta.y,
                           targetPivot.z + tgtDelta.z};
                 outRoll = EvaluateTrackF32(rollTracks, timeMs, seqStart, seqEnd, 0.0f);
+            };
+        }
+
+        if (cam.visibilityTracks.isUsed || cam.focusDistanceTracks.isUsed) {
+            cp.lensAnimator = [visibility = cam.visibilityTracks, focus = cam.focusDistanceTracks,
+                               focal = cam.focalLengthTracks,
+                               fStop = cam.fStopTracks](CameraPresetLens& lens, i32 timeMs, i32 seqStart,
+                                                        i32 seqEnd) {
+                // `AnimateCamera`: a track with no key in the window has no value,
+                // the focus is then 0, and the blur is set only where all three
+                // have one.
+                constexpr f32 kUnkeyed = std::numeric_limits<f32>::quiet_NaN();
+                lens.visible = EvaluateTrackF32(visibility, timeMs, seqStart, seqEnd, 1.0f) != 0.0f;
+                const f32 distance = EvaluateTrackF32(focus, timeMs, seqStart, seqEnd, kUnkeyed);
+                const f32 length = EvaluateTrackF32(focal, timeMs, seqStart, seqEnd, kUnkeyed);
+                const f32 stop = EvaluateTrackF32(fStop, timeMs, seqStart, seqEnd, kUnkeyed);
+                lens.focusDistance = std::isnan(distance) ? 0.0f : distance;
+                lens.focusScale = std::isnan(distance) || std::isnan(length) || std::isnan(stop) || stop == 0.0f
+                                      ? 0.0f
+                                      : kModelCameraFocusScale * length * length / stop;
             };
         }
 

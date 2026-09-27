@@ -583,6 +583,15 @@ public:
     void SetDofFarFieldOnly(bool on) {
         dofFarFieldOnly_.store(on);
     }
+    // Whether a camera's own depth of field (a Warcraft III 3.0 model camera's,
+    // `Camera::SetDepthOfField`) runs, whatever DofEnabled says — the game's
+    // graphics option for the same thing.
+    bool DofFromCamera() const {
+        return dofFromCamera_.load();
+    }
+    void SetDofFromCamera(bool on) {
+        dofFromCamera_.store(on);
+    }
 
     // ---- Lighting / clear color ----
     LightingMode GetLightingMode() const {
@@ -793,6 +802,7 @@ private:
     std::atomic<u32> dofMaxBlurSize_{0x41200000u};    // 10.0f
     std::atomic<u32> dofRadiusScale_{0x3F800000u};    // 1.0f
     std::atomic<bool> dofFarFieldOnly_{false};
+    std::atomic<bool> dofFromCamera_{true};
 
     // Lighting + clear color.
     std::atomic<u8> lightingMode_{static_cast<u8>(LightingMode::InGame)};

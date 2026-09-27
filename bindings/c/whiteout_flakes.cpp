@@ -517,6 +517,22 @@ void whiteout_flakes_FlakesSequenceInfo_set_concurrent(whiteout_FlakesSequenceIn
     reinterpret_cast<whiteout::flakes::SequenceInfo*>(self)->concurrent = value;
 }
 
+int32_t whiteout_flakes_FlakesSequenceInfo_get_coverPriority(const whiteout_FlakesSequenceInfo* self) {
+    return reinterpret_cast<const whiteout::flakes::SequenceInfo*>(self)->coverPriority;
+}
+
+void whiteout_flakes_FlakesSequenceInfo_set_coverPriority(whiteout_FlakesSequenceInfo* self, int32_t value) {
+    reinterpret_cast<whiteout::flakes::SequenceInfo*>(self)->coverPriority = value;
+}
+
+int32_t whiteout_flakes_FlakesSequenceInfo_get_topPriority(const whiteout_FlakesSequenceInfo* self) {
+    return reinterpret_cast<const whiteout::flakes::SequenceInfo*>(self)->topPriority;
+}
+
+void whiteout_flakes_FlakesSequenceInfo_set_topPriority(whiteout_FlakesSequenceInfo* self, int32_t value) {
+    reinterpret_cast<whiteout::flakes::SequenceInfo*>(self)->topPriority = value;
+}
+
 } // extern "C"
 
 // ── FlakesPipelineView ─────────────────────────────────────────────────
@@ -670,6 +686,14 @@ void whiteout_flakes_FlakesCameraView_SetFovDiagonal(whiteout_FlakesCameraView* 
 
 void whiteout_flakes_FlakesCameraView_SetClip(whiteout_FlakesCameraView* self, float nz, float fz) {
     reinterpret_cast<whiteout::flakes::CameraView*>(self)->SetClip(nz, fz);
+}
+
+void whiteout_flakes_FlakesCameraView_SetDepthOfField(whiteout_FlakesCameraView* self, float focusDistance, float focusScale) {
+    reinterpret_cast<whiteout::flakes::CameraView*>(self)->SetDepthOfField(focusDistance, focusScale);
+}
+
+void whiteout_flakes_FlakesCameraView_ClearDepthOfField(whiteout_FlakesCameraView* self) {
+    reinterpret_cast<whiteout::flakes::CameraView*>(self)->ClearDepthOfField();
 }
 
 int32_t whiteout_flakes_FlakesCameraView_Mode(const whiteout_FlakesCameraView* self) {

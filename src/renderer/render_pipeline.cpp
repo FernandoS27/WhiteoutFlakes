@@ -2767,13 +2767,22 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
     // Depth of field — bokeh blur on `hdrColor` after GTAO/SSAO and before
     // bloom, exactly where WC3 runs GBuffer::ApplyDepthOfField (opaque → SSAO →
     // DoF → bloom). Forwards host-side `RenderSettings::Dof*` knobs into the
-    // service; the pass self-disables unless a focal distance is set.
+    // service; the pass self-disables unless a focal distance is set. A camera
+    // with its own depth of field (a model camera's IDUF/ELAF/PTSF) focuses
+    // it instead, and the game runs that one wherever both values are set.
     auto runDofPass = [&] {
         if (auto* d = rs_.GetDofService()) {
             dof::DofParams dp = d->Params();
-            dp.enabled = rs_.Settings().DofEnabled();
-            dp.focusDistance = rs_.Settings().DofFocusDistance();
-            dp.focusScale = rs_.Settings().DofFocusScale();
+            const Camera& camera = FrameCamera();
+            if (camera.HasDepthOfField() && rs_.Settings().DofFromCamera()) {
+                dp.enabled = camera.DofFocusScale() != 0.0f;
+                dp.focusDistance = camera.DofFocusDistance();
+                dp.focusScale = camera.DofFocusScale();
+            } else {
+                dp.enabled = rs_.Settings().DofEnabled();
+                dp.focusDistance = rs_.Settings().DofFocusDistance();
+                dp.focusScale = rs_.Settings().DofFocusScale();
+            }
             dp.maxBlurSize = rs_.Settings().DofMaxBlurSize();
             dp.radiusScale = rs_.Settings().DofRadiusScale();
             dp.farFieldOnly = rs_.Settings().DofFarFieldOnly();
