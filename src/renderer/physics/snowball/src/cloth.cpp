@@ -12,7 +12,10 @@
 #include <cmath>
 #include <cstring>
 
+#if defined(__x86_64__) || defined(_M_X64) || defined(__i386__) || defined(_M_IX86)
 #include <immintrin.h>
+#define SNOWBALL_SSE_ESTIMATES 1
+#endif
 #include "snowball/alloc.h"
 
 namespace snowball {
@@ -167,12 +170,21 @@ bool SignBit(f32 v) { return std::signbit(v); }
 
 // rsqrtps/rcpps where the engine uses them (no refinement); exact when verifying against the
 // emulator, which computes both correctly rounded.
+// Without SSE (ARM) there is no matching estimate, so both are exact there.
 f32 Cloth::Rsqrt(f32 x) const {
-    return exactEstimates_ ? 1.0f / std::sqrt(x) : _mm_cvtss_f32(_mm_rsqrt_ss(_mm_set_ss(x)));
+#if SNOWBALL_SSE_ESTIMATES
+    if (!exactEstimates_)
+        return _mm_cvtss_f32(_mm_rsqrt_ss(_mm_set_ss(x)));
+#endif
+    return 1.0f / std::sqrt(x);
 }
 
 f32 Cloth::Rcp(f32 x) const {
-    return exactEstimates_ ? 1.0f / x : _mm_cvtss_f32(_mm_rcp_ss(_mm_set_ss(x)));
+#if SNOWBALL_SSE_ESTIMATES
+    if (!exactEstimates_)
+        return _mm_cvtss_f32(_mm_rcp_ss(_mm_set_ss(x)));
+#endif
+    return 1.0f / x;
 }
 
 // -- Create and parameters -------------------------------------------------------------------

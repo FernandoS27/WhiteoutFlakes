@@ -56,8 +56,13 @@ std::optional<CornSyrupTool> Validate(const fs::path& exe) {
     }
     const auto written = fs::last_write_time(exe, ec);
     if (!ec) {
-        const auto utc = std::chrono::floor<std::chrono::minutes>(
-            std::chrono::clock_cast<std::chrono::system_clock>(written));
+        // libc++ has no clock_cast; MSVC's file_clock has no to_sys.
+#ifdef _LIBCPP_VERSION
+        const auto sys = std::chrono::file_clock::to_sys(written);
+#else
+        const auto sys = std::chrono::clock_cast<std::chrono::system_clock>(written);
+#endif
+        const auto utc = std::chrono::floor<std::chrono::minutes>(sys);
         tool.identity += std::format(", modified {:%Y-%m-%d %H:%M} UTC", utc);
     }
     return tool;

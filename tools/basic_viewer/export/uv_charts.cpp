@@ -91,17 +91,20 @@ std::vector<geom::FaceId> AllFaces(const wem::Mesh& view) {
 
 #if WDX_HAVE_XATLAS
 
+// A named function: clang can't convert a variadic lambda to a function pointer.
+int PrintToStderr(const char* format, ...) {
+    va_list args;
+    va_start(args, format);
+    const int written = std::vfprintf(stderr, format, args);
+    va_end(args);
+    return written;
+}
+
 /// xatlas prints through a callback; it goes to stderr once, and it is never
 /// verbose. Registered on the first call because xatlas keeps it globally.
 void InstallPrinter() {
     static const bool once = [] {
-        xatlas::SetPrint([](const char* format, ...) -> int {
-            va_list args;
-            va_start(args, format);
-            const int written = std::vfprintf(stderr, format, args);
-            va_end(args);
-            return written;
-        }, false);
+        xatlas::SetPrint(PrintToStderr, false);
         return true;
     }();
     (void)once;
