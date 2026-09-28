@@ -105,6 +105,8 @@ MeshWheelRing BuildMeshRing(const MeshWheelState& state) {
         r.Opens(ui::Icon::Visible, "viewport.section.view", MeshSubmenu::View);
         r.EndSectors();
         r.Command(ui::Icon::Triangulate, "edit.mesh.tool.triangulate", C::Triangulate);
+        r.Command(ui::Icon::Lattice, "edit.mesh.tool.lattice", C::ControlGizmo);
+        r.Command(ui::Icon::Mirror, "edit.mesh.tool.mirror", C::Mirror);
         break;
     case MeshLevel::Vertex:
         r.Command(ui::Icon::Weld, "edit.mesh.tool.weld", C::Weld);
@@ -173,6 +175,7 @@ MeshWheelRing BuildMeshRing(const MeshWheelState& state) {
         r.Command(ui::Icon::Copy, "edit.mesh.tool.duplicate", C::Duplicate);
         r.Opens(ui::Icon::Detach, "edit.mesh.tool.detach", MeshSubmenu::Detach);
         r.Opens(ui::Icon::MakePlanar, "edit.mesh.tool.make_planar", MeshSubmenu::Planar);
+        r.Command(ui::Icon::Lattice, "edit.mesh.tool.lattice", C::ControlGizmo);
         r.Opens(ui::Icon::Symmetrize, "edit.mesh.tool.symmetrize", MeshSubmenu::Symmetry);
         r.Command(ui::Icon::ToQuads, "edit.mesh.tool.to_quads", C::ToQuads);
         r.Command(ui::Icon::Turn, "edit.mesh.tool.edit_triangulation", C::EditTriangulation);

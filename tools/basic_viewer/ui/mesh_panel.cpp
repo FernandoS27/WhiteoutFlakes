@@ -799,7 +799,11 @@ void MeshPanel::BuildLevelForm(edit::EditSession& session) {
         ImGui::TextDisabled("%s", T("edit.mesh.tool.preparing"));
     const edit::LiveGesture* live = session.Live();
     const bool previewing = live && live->tool != edit::LiveTool::Move;
-    ImGui::TextWrapped("%s", hotkeys::Expand(T(previewing ? "edit.mesh.hint.preview" : "edit.mesh.hint.select")).c_str());
+    const bool bending = live && live->tool == edit::LiveTool::Lattice;
+    ImGui::TextWrapped("%s", hotkeys::Expand(T(bending      ? "edit.mesh.hint.lattice"
+                                               : previewing ? "edit.mesh.hint.preview"
+                                                            : "edit.mesh.hint.select"))
+                                 .c_str());
     // The Tool section (§5.5): the running tool, its parameters and its
     // Apply and Cancel, and a refused command's sentence until the next one
     // (§5.6).
@@ -837,6 +841,8 @@ void MeshPanel::BuildLevelForm(edit::EditSession& session) {
             const ToolFieldEdit changed = BuildToolFields(edit::FieldsOf(running, level, tools), tools, amount);
             if (changed.param == edit::ToolParam::Amount)
                 elements_.SetAmount(changed.amount);
+            else if (changed.param == edit::ToolParam::LatticeReset)
+                elements_.FieldPressed(changed.param);
             else if (changed.replans && changed.released)
                 elements_.ReplanLive();
             if (live && !live->plans.empty() && live->plans.front().fellBack)

@@ -18,6 +18,7 @@
 #include "whiteout/flakes/types.h"
 
 #include <whiteout/models/wem/converters.h>
+#include <whiteout/models/wem/geometry/lattice.h>
 #include <whiteout/models/wem/geometry/modelling.h>
 #include <whiteout/models/wem/geometry/primitives.h>
 
@@ -96,6 +97,11 @@ struct SelectionFrame {
     f32 radius = 0.0f;
 };
 SelectionFrame FrameOfSelection(const ElementScope& scope, MeshLevel level, bool local);
+/// The Space row's Parent for a selection: @p frame's axes turned to the bind
+/// frame of the bone it hangs from -- the one its skin weighs most, or its
+/// rigid section's node. False, and @p frame left as it was, when nothing binds
+/// it.
+bool AlignToBone(const ElementScope& scope, MeshLevel level, SelectionFrame& frame);
 
 /// One drag's points, captured at `began`.
 struct MoveDrag {
@@ -164,6 +170,38 @@ ToolRefusal BeginHingeDrag(const ElementScope& scope, MeshLevel level, MoveDrag&
 /// alone. `PlanInset(Group)`, its amount set per frame from the scale's factor.
 ToolRefusal BeginInsetDrag(const ElementScope& scope, MeshLevel level, MoveDrag& drag, u32 primaryMesh,
                            u32 primaryVertex);
+
+// ---- The Control Gizmo (3ds Max's FFD Box) -----------------------------------
+
+/// The lattice the Control Gizmo bends the selection with, and the vertices
+/// inside it: where each was when the tool opened, and where it sits in the box.
+struct LatticeDrag {
+    struct Part {
+        u32 mesh = wem::kInvalidIndex;
+        std::vector<u32> vertices;          ///< Every member of every point inside.
+        std::vector<Vector3f> base;         ///< Their positions as the tool opened.
+        std::vector<Vector3f> coordinates;  ///< Where each sits in the lattice.
+        std::vector<u32> faces;             ///< Re-shaded as it bends; their rows kept valid.
+    };
+    std::vector<Part> parts;
+    wem::geom::Lattice lattice;
+};
+
+/// The Control Gizmo opened over the selection: every vertex of the selected
+/// meshes at the Mesh level, of the selected polygons at the Polygon level. The
+/// lattice is fitted round them on @p axes (document space, unit and square)
+/// with `divisions + 1` points along each, and the tool is an open gesture
+/// (`LiveTool::Lattice`): Apply journals one entry, Cancel puts every vertex
+/// back. Refused at every other level.
+ToolRefusal BeginLattice(const ElementScope& scope, MeshLevel level, LatticeDrag& drag, const Vector3f (&axes)[3],
+                         const u32 (&divisions)[3]);
+/// Every vertex inside @p drag's lattice placed where its controls now bend it,
+/// the faces around re-shaded when @p reshade. Live writes.
+void DeformLattice(EditSession& session, const LatticeDrag& drag, bool reshade);
+/// The lattice fitted again round where the vertices started, with
+/// @p divisions, every control at rest and every vertex back at its start: a
+/// new count is a new lattice, and the same count is Reset.
+void RefitLattice(EditSession& session, LatticeDrag& drag, const u32 (&divisions)[3], bool reshade);
 
 // ---- Presses (§3.6) -----------------------------------------------------------
 
@@ -295,6 +333,14 @@ ToolRefusal RunBridge(const ElementScope& scope, MeshLevel level);
 /// where the widget starts and what the Mesh level's press uses.
 ToolRefusal RunSymmetrize(const ElementScope& scope, MeshLevel level, u32 axis, bool fromPositive,
                           const Vector3f& origin = {}, const Vector3f& normal = {});
+
+/// Mirror (the Mesh level's): the selected meshes reflected in the plane
+/// (@p origin, @p normal), in place -- or, with @p copy, a reflected copy of
+/// each appended and selected in its place, as Duplicate selects its copies.
+/// With @p bones the reflected skin crosses to the other side's bones through
+/// Skin's own map for @p axis (Left and Right, by name). One entry.
+ToolRefusal RunMirror(const ElementScope& scope, const Vector3f& origin, const Vector3f& normal, u32 axis, bool copy,
+                      bool bones);
 
 /// Make Planar (§3.17): the selection flattened onto the plane @p axis names —
 /// 0, 1, 2 for the axis planes through its centre, 3 for the fit — or onto

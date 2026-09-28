@@ -51,6 +51,10 @@ enum class ToolId : u8 {
     ToPolygons,
     Detach,
     Primitive,
+    /// A lattice round the selection whose points bend it (3ds Max's FFD Box).
+    ControlGizmo,
+    /// The selected meshes reflected in a plane, in place or as copies.
+    Mirror,
     // ---- No fields of their own: steps and a name, and never a caddy. ----
     Cut,
     TargetWeld,
@@ -102,6 +106,16 @@ enum class ToolParam : u8 {
     DissolveAngle,
     DissolveFlagged,
     DetachTo,
+    /// The Control Gizmo's cells along each axis, three numbers.
+    LatticeDivisions,
+    /// Every control point back where the lattice was fitted.
+    LatticeReset,
+    MirrorAxis,
+    /// Where the plane starts: the selection's centre, or the model's origin.
+    MirrorPivot,
+    MirrorCopy,
+    /// The mirrored skin bound to the other side's bones (Left and Right).
+    MirrorBones,
     Count,
 };
 
@@ -111,8 +125,11 @@ enum class FieldKind : u8 {
     Float,
     Float3, ///< Three numbers in one row: a size with an axis each (§3.16).
     Int,
+    Int3, ///< Three counts in one row, one per axis.
     Bool,
     Choice,
+    /// A button: pressing it is the edit, and nothing is read or written.
+    Press,
 };
 
 /// One control of one tool.

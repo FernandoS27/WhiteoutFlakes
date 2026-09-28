@@ -241,6 +241,12 @@ void MeshWheel::Run(edit::EditSession& session, u32 id) {
     case C::EditTriangulation:
         elements_.ArmEditTriangulation();
         break;
+    case C::ControlGizmo:
+        elements_.ControlGizmo();
+        break;
+    case C::Mirror:
+        elements_.Mirror();
+        break;
     case C::Merge:
         panel_.RequestMerge();
         break;

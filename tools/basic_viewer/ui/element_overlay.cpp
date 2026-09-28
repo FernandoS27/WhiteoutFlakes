@@ -33,6 +33,7 @@
 #include <optional>
 #include <limits>
 #include <memory>
+#include <span>
 
 namespace whiteout::flakes {
 
@@ -183,6 +184,7 @@ void ElementOverlay::StandDown() {
     previewPress_ = false;
     StopSteps();
     Disarm();
+    CloseLattice();
     armedAxis_ = ~0u;
     wantsScroll_ = false;
     dissolveAsk_ = dissolveShow_ = edit::ToolId::None;
@@ -246,6 +248,9 @@ void ElementOverlay::Build() {
     offeredBefore_ = offered_;
     UpdateViews(*session, offered_);
     UpdateDrawn(*session);
+    // Applied, cancelled or settled from anywhere: the lattice goes with it.
+    if (latticeOpen_ && !LatticeAlive(*session))
+        CloseLattice();
 
     const ImGuiViewport* vp = ImGui::GetMainViewport();
     camera_ = tools::MakeCameraProjection(app.Service().Scene().Camera(), vp->Pos, vp->Size);
@@ -253,6 +258,8 @@ void ElementOverlay::Build() {
         MakeShotLoop(*session);
     if (!shotLoop_ && shotMove_.stage != 0)
         RunShotMove(*session);
+    if (!shotLoop_ && shotLattice_ != 0)
+        RunShotLattice(*session);
     if (!shotLoop_ && shotDivide_ != 0) {
         session->ElementToolState().divideSegments = shotDivide_;
         shotDivide_ = 0;
@@ -468,7 +475,9 @@ void ElementOverlay::Build() {
     dissolveShow_ = dissolveAsk_;
     dissolveAsk_ = edit::ToolId::None;
     SyncDraft(*session);
-    if (live && live->tool != edit::LiveTool::Move && !moving_) {
+    if (LatticeAlive(*session)) {
+        taken = RunLattice(dl, *session, blocked);
+    } else if (live && live->tool != edit::LiveTool::Move && !moving_) {
         RunPreview(dl, *session, blocked);
         taken = true;
     } else if (stepping_) {
@@ -527,8 +536,20 @@ void ElementOverlay::BuildMeshLevel(edit::EditSession& session, bool wheelBlocke
     offeredBefore_ = offered_;
     UpdateViews(session, offered_);
     UpdateDrawn(session);
+    if (latticeOpen_ && !LatticeAlive(session))
+        CloseLattice();
     const ImGuiViewport* vp = ImGui::GetMainViewport();
     camera_ = tools::MakeCameraProjection(app.Service().Scene().Camera(), vp->Pos, vp->Size);
+    if (shotLattice_ != 0)
+        RunShotLattice(session);
+    if (shotMirrorTool_ >= 0) {
+        session.ElementToolState().mirrorAxis = static_cast<u32>(shotMirrorTool_);
+        session.ElementToolState().mirrorCopy = shotMirrorCopy_;
+        shotMirrorTool_ = -1;
+        Mirror();
+        if (shotMirrorApply_)
+            Mirror(); // the same button twice is Apply
+    }
     // The harness's "arm Create and leave it on its first step", taken here for
     // the reason the level path takes its own copy: a shot of the Mesh level
     // stepping cannot be set up by a path that never runs.
@@ -557,15 +578,21 @@ void ElementOverlay::BuildMeshLevel(edit::EditSession& session, bool wheelBlocke
     const bool blocked = io.WantCaptureMouse || io.KeyAlt || wheelBlocked;
     ImDrawList* dl = ImGui::GetBackgroundDrawList();
     bool taken = false;
-    if (armed_ == edit::ToolId::Primitive && stepping_) {
+    if (LatticeAlive(session)) {
+        // The lattice's points are what a click picks up here while it is
+        // open, so the Mesh overlay leaves the button alone.
+        taken = RunLattice(dl, session, blocked);
+        gizmoHot_ = true;
+    } else if (armed_ == edit::ToolId::Primitive && stepping_) {
         taken = RunPickStep(dl, session, blocked);
         RunArmed(dl, session, blocked); // the shape as the step has measured it
         gizmoHot_ = false;
     } else if (armed_ != edit::ToolId::None) {
         // A shape armed with its steps put down (the caddy's Apply): it still
-        // has to be drawn and still has its caddy.
+        // has to be drawn and still has its caddy. Mirror's plane has a gizmo,
+        // which a mesh picked from under it must not steal.
         taken = RunArmed(dl, session, blocked);
-        gizmoHot_ = false;
+        gizmoHot_ = taken && armed_ == edit::ToolId::Mirror;
     } else {
         // Nothing in hand: the transform gizmo, standing on the selected
         // MESHES and moving every vertex of them (§7.5). It is the only other
@@ -1141,6 +1168,9 @@ void ElementOverlay::Publish(edit::EditSession& session) {
 }
 
 void ElementOverlay::Run(edit::ElementCommand command) {
+    // While a lattice is open its points are the selection the keys work on.
+    if (LatticeSelect(command))
+        return;
     edit::EditSession* session = ctx_.app.Edit().Session();
     if (!session || session->Level() == edit::MeshLevel::Mesh)
         return;
@@ -1424,6 +1454,10 @@ bool ElementOverlay::RunTransform(ImDrawList* dl, edit::EditSession& session, bo
     edit::SelectionFrame frame = moving_ ? dragFrame_ : edit::FrameOfSelection(Scope(session), level, local);
     if (!frame.any)
         return false;
+    // Parent: the bone the selection hangs from, or the world's axes when
+    // nothing binds it.
+    if (!moving_ && opts.space == edit::TransformSpace::Parent)
+        edit::AlignToBone(Scope(session), level, frame);
     typeInReady_ = !moving_;
     typeInCentre_ = frame.origin;
     const Matrix44f toRender =
@@ -1974,6 +2008,7 @@ bool ElementOverlay::RunAmountHandle(ImDrawList* dl, edit::EditSession& session,
     case edit::LiveTool::ToQuads:
     case edit::LiveTool::Cut:
     case edit::LiveTool::Move:
+    case edit::LiveTool::Lattice:
         return false;
     }
 
@@ -2214,6 +2249,18 @@ void ElementOverlay::SyncDraft(edit::EditSession& session) {
 
 void ElementOverlay::DrawStepHint(ImDrawList* dl) const {
     (void)dl;
+    // The lattice has no steps: its points are picked and moved until Apply.
+    if (latticeOpen_) {
+        ui::DrawPointerHint(ImGui::GetForegroundDrawList(), i18n::tr("edit.mesh.step.lattice"),
+                            ui::kPointerWaiting, i18n::tr("edit.mesh.right.cancel"));
+        return;
+    }
+    // Mirror waits on the gizmo as Slice does, and Enter is what mirrors.
+    if (armed_ == edit::ToolId::Mirror) {
+        ui::DrawPointerHint(ImGui::GetForegroundDrawList(), i18n::tr("edit.mesh.step.mirror"),
+                            ui::kPointerWaiting, i18n::tr("edit.mesh.right.exit"));
+        return;
+    }
     // Slice has no steps to name, and a plane waiting on the gizmo does not
     // say by itself that Enter cuts.
     if (armed_ == edit::ToolId::Slice && !stepping_) {
@@ -2290,6 +2337,8 @@ std::span<const MeshToolKey> MeshToolKeys() {
         {Hotkey::EditTriangulation, kPolygon, T::EditTriangulation},
         {Hotkey::Triangulate, static_cast<u8>(kMesh | kPolygon), T::Triangulate},
         {Hotkey::Retriangulate, static_cast<u8>(kMesh | kPolygon), T::Retriangulate},
+        {Hotkey::ControlGizmo, static_cast<u8>(kMesh | kPolygon), T::ControlGizmo},
+        {Hotkey::Mirror, kMesh, T::Mirror},
     };
     return kKeys;
 }
@@ -2376,6 +2425,12 @@ void ElementOverlay::StartToolById(edit::ToolId tool) {
     case edit::ToolId::Primitive:
         Primitive(armedKind_);
         break;
+    case edit::ToolId::ControlGizmo:
+        ControlGizmo();
+        break;
+    case edit::ToolId::Mirror:
+        Mirror();
+        break;
     case edit::ToolId::Cap:
         Cap();
         break;
@@ -2432,6 +2487,17 @@ void ElementOverlay::StartTool(edit::ToolId tool) {
         ArmTool(tool); // the box, its caddy, and the shape seeded at the gizmo
         draft_ = edit::BeginDraft(tool, level, HaveTarget(*session), armedKind_);
         stepping_ = true;
+        return;
+    }
+    // Mirror stays armed at the Mesh level, the one tool besides Create that
+    // does: its plane and the reflection are drawn over the selected meshes
+    // until Apply. With nothing selected there is nothing to reflect.
+    if (tool == edit::ToolId::Mirror) {
+        if (session->MeshPicks().Empty()) {
+            Show({.model = wem::geom::ModelRefusal::EmptySelection});
+            return;
+        }
+        ArmTool(tool);
         return;
     }
     // A plane is placed in the viewport, and the overlay does not run at the
@@ -2539,6 +2605,9 @@ void ElementOverlay::RunFinishedTool(edit::EditSession& session, edit::ToolId to
     case edit::ToolId::Bridge:
         refusal_ = nullptr;
         Show(edit::RunBridge(Scope(session), session.Level()));
+        break;
+    case edit::ToolId::ControlGizmo:
+        BeginControlGizmo(session);
         break;
     default:
         break;
@@ -2859,6 +2928,14 @@ void ElementOverlay::ArmTool(edit::ToolId tool) {
     case edit::ToolId::Weld:
         // No plane: its picture is a ring at every point it measures from.
         break;
+    case edit::ToolId::Mirror:
+        // Square to the axis the caddy names, through the selected meshes'
+        // centre or the model's origin; the gizmo moves and turns it from there.
+        armedPlane_ = PlaneAbout(edit::SelectionFrame{}, tools.mirrorAxis);
+        armedPlane_.origin = tools.mirrorPivot == 1 || !frame.any ? Vector3f{0, 0, 0} : frame.origin;
+        armedPlane_.radius = frame.radius > 0.0f ? frame.radius * 1.5f : 0.0f;
+        armedPlane_.any = true;
+        break;
     case edit::ToolId::Primitive:
         // Where the shape starts out, which is where the gizmo stands (§3.16),
         // or the origin with nothing selected. The steps move it from there;
@@ -2882,6 +2959,7 @@ void ElementOverlay::ArmTool(edit::ToolId tool) {
     armedAxis_ = tool == edit::ToolId::Slice        ? tools.sliceAxis
                  : tool == edit::ToolId::Symmetrize ? tools.symmetryAxis
                  : tool == edit::ToolId::MakePlanar ? tools.planarAxis
+                 : tool == edit::ToolId::Mirror     ? tools.mirrorAxis + 4u * tools.mirrorPivot
                                                     : 0u;
     // The element overlay stands down at the Mesh level -- it has no views
     // there (§4.2) -- so nothing of this would survive to the next frame: no
@@ -2892,7 +2970,7 @@ void ElementOverlay::ArmTool(edit::ToolId tool) {
     //
     // Create is the exception, and the reason `BuildPlacing` keeps a narrow
     // path open up there: a shape is measured out by hand wherever it is made.
-    if (level == edit::MeshLevel::Mesh && tool != edit::ToolId::Primitive)
+    if (level == edit::MeshLevel::Mesh && tool != edit::ToolId::Primitive && tool != edit::ToolId::Mirror)
         ApplyArmed();
 }
 
@@ -2951,6 +3029,12 @@ void ElementOverlay::ApplyArmed() {
         break;
     case edit::ToolId::Detach:
         Show(edit::RunDetach(scope, level, static_cast<edit::DetachTo>(std::min<u32>(tools.detachTo, 2))));
+        break;
+    case edit::ToolId::Mirror:
+        // The plane as it now stands, which is the one the reflection was drawn
+        // in: the picture and the edit are the same plane.
+        Show(edit::RunMirror(scope, armedPlane_.origin, armedPlane_.axis[2], tools.mirrorAxis, tools.mirrorCopy,
+                             tools.mirrorBones));
         break;
     case edit::ToolId::Primitive: {
         wem::geom::PrimitiveParams params;
@@ -3072,6 +3156,42 @@ void ElementOverlay::DrawPlanarPreview(ImDrawList* dl, edit::EditSession& sessio
             continue;
         dl->AddLine(was, will, kTravel, 1.0f * dpi);
         dl->AddCircleFilled(will, 2.5f * dpi, kLands);
+    }
+}
+
+void ElementOverlay::DrawMirroredMeshes(ImDrawList* dl, edit::EditSession& session,
+                                        const Matrix44f& toRender) {
+    // Where the selected meshes will land: every edge of each reflected in the
+    // plane as it now stands. The views the Mesh level already keeps for its
+    // selected meshes, so a preview never prepares one.
+    const edit::ElementViews& views = Views(session);
+    const Vector3f normal = armedPlane_.axis[2];
+    const Vector3f origin = armedPlane_.origin;
+    constexpr ImU32 kMirror = IM_COL32(126, 214, 168, 200);
+    const f32 dpi = ImGuiDpiScale();
+    usize drawn = 0;
+    constexpr usize kMostEdges = 6000;
+    const auto reflect = [&](const Vector3f& p) { return p - normal * (2.0f * (p - origin).dot(normal)); };
+    for (const u32 m : session.MeshPicks().Items()) {
+        const edit::PreparedMesh* view = views.Of(m);
+        if (!view)
+            continue;
+        const std::vector<Vector3f>& at = view->cast.positions;
+        const std::vector<u32>& ends = view->cast.edgeVertex;
+        for (usize e = 0; e + 1 < ends.size(); e += 2) {
+            if (drawn >= kMostEdges)
+                return;
+            if (ends[e] >= at.size() || ends[e + 1] >= at.size())
+                continue;
+            ImVec2 first;
+            ImVec2 second;
+            if (tools::WorldToScreen(camera_, ::whiteout::transform_point(reflect(at[ends[e]]), toRender), &first) &&
+                tools::WorldToScreen(camera_, ::whiteout::transform_point(reflect(at[ends[e + 1]]), toRender),
+                                     &second)) {
+                dl->AddLine(first, second, kMirror, 1.0f * dpi);
+                ++drawn;
+            }
+        }
     }
 }
 
@@ -3269,6 +3389,7 @@ bool ElementOverlay::RunArmed(ImDrawList* dl, edit::EditSession& session, bool b
     // plane, not to be told about it.
     const u32 axis = armed_ == edit::ToolId::Slice        ? tools.sliceAxis
                      : armed_ == edit::ToolId::Symmetrize ? tools.symmetryAxis
+                     : armed_ == edit::ToolId::Mirror     ? tools.mirrorAxis + 4u * tools.mirrorPivot
                                                           : tools.planarAxis;
     if (axis != armedAxis_) {
         const edit::ToolId tool = armed_;
@@ -3306,6 +3427,8 @@ bool ElementOverlay::RunArmed(ImDrawList* dl, edit::EditSession& session, bool b
         DrawMirrorPreview(dl, session, toRender);
     else if (armed_ == edit::ToolId::MakePlanar)
         DrawPlanarPreview(dl, session, toRender);
+    else if (armed_ == edit::ToolId::Mirror)
+        DrawMirroredMeshes(dl, session, toRender);
 
     // All three planes are placed the same way: the same gizmo, the same delta,
     // the same plane read back by the same Apply. At the Mesh level there is no
@@ -3436,11 +3559,20 @@ void ElementOverlay::RunCaddy(edit::EditSession& session) {
         std::snprintf(note, sizeof(note), i18n::tr("edit.mesh.tool.dissolved"),
                       static_cast<int>(counts.joined), static_cast<int>(counts.of));
         line = note;
+    } else if (tool == edit::ToolId::ControlGizmo && latticeOpen_) {
+        // Points and not cells, since points are what the hand picks up.
+        const wem::geom::Lattice& lattice = lattice_.lattice;
+        std::snprintf(note, sizeof(note), i18n::tr("edit.mesh.tool.lattice.count"),
+                      static_cast<int>(lattice.points[0]), static_cast<int>(lattice.points[1]),
+                      static_cast<int>(lattice.points[2]), static_cast<int>(latticePicks_.Count()));
+        line = note;
     }
     const ToolCaddy::Outcome out =
         caddy_.Build(session.Level(), session.ElementToolState(), amount, refusal_, line);
     if (out.edit.param == edit::ToolParam::Amount)
         SetAmount(out.edit.amount);
+    else if (out.edit.param == edit::ToolParam::LatticeReset)
+        FieldPressed(out.edit.param);
     else if (out.edit.replans && out.edit.released && open)
         ReplanLive();
     // A hand on the angle is asking which edges go (UX §7.5). An armed To
@@ -3499,6 +3631,18 @@ ImVec2 ElementOverlay::CaddyAnchor(edit::EditSession& session, f32* clear) {
         // does not even have on screen.
         if (!frame.any && armed_ != edit::ToolId::None && armedPlane_.any)
             frame = armedPlane_;
+        // A lattice reaches past what it bends, and its points are what the
+        // hand goes for: the box stands clear of the whole cage.
+        if (latticeOpen_ && !lattice_.lattice.controls.empty()) {
+            Vector3f sum{0, 0, 0};
+            for (const Vector3f& control : lattice_.lattice.controls)
+                sum = sum + control;
+            frame.origin = sum * (1.0f / static_cast<f32>(lattice_.lattice.controls.size()));
+            frame.radius = 0.0f;
+            for (const Vector3f& control : lattice_.lattice.controls)
+                frame.radius = std::max(frame.radius, (control - frame.origin).length());
+            frame.any = true;
+        }
         if (frame.any) {
             const Matrix44f toRender =
                 edit::DocumentToRender(actor->worldTransform, actor->worldScale, session.Document().space);
@@ -3545,6 +3689,10 @@ void ElementOverlay::ReplanLive() {
         Show(edit::BeginLoopCut(Scope(*session), loopCutMesh_, loopCutEdge_, params));
         break;
     }
+    // A new count is a new lattice (3ds Max's Set Number of Points).
+    case edit::LiveTool::Lattice:
+        RefitLatticeNow(false);
+        break;
     // Chamfer's two are §3.9's unbuilt ones, a hinge has no type, and a move
     // and a cut have nothing to re-plan.
     case edit::LiveTool::Hinge:
@@ -4010,6 +4158,10 @@ void ElementOverlay::ApplyAndRepeat() {
     case edit::LiveTool::ToQuads:
         ToQuads();
         break;
+    // A fresh lattice round what the last one bent.
+    case edit::LiveTool::Lattice:
+        ControlGizmo();
+        break;
     case edit::LiveTool::Move:
         break;
     }
@@ -4238,6 +4390,366 @@ void ElementOverlay::RunShotMove(edit::EditSession& session) {
                     session.Document().models[session.ModelIndex()].meshes[mesh].vertexCount(), session.JournalSize());
     }
     shotMove_.stage = 3;
+}
+
+// ---- The Control Gizmo (3ds Max's FFD Box) ----------------------------------------
+
+namespace {
+
+/// Whether @p p is inside @p polygon (screen pixels), by the even-odd rule: a
+/// marquee's four corners or a lasso's many.
+bool InsidePolygon(std::span<const ImVec2> polygon, ImVec2 p) {
+    bool inside = false;
+    for (usize i = 0, j = polygon.size() - 1; i < polygon.size(); j = i++) {
+        const ImVec2 a = polygon[i];
+        const ImVec2 b = polygon[j];
+        if ((a.y > p.y) != (b.y > p.y) && p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x)
+            inside = !inside;
+    }
+    return inside;
+}
+
+} // namespace
+
+void ElementOverlay::ControlGizmo() {
+    // The same button twice is Apply, as it is for every armed tool: a lattice
+    // put round the shape it just bent would start over from rest.
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    if (session && LatticeAlive(*session)) {
+        ApplyGesture();
+        return;
+    }
+    StartTool(edit::ToolId::ControlGizmo);
+}
+
+void ElementOverlay::Mirror() {
+    StartTool(edit::ToolId::Mirror);
+}
+
+void ElementOverlay::BeginControlGizmo(edit::EditSession& session) {
+    refusal_ = nullptr;
+    const edit::MeshLevel level = session.Level();
+    // Up there it bends the selected meshes, and there is nothing else it could.
+    if (level == edit::MeshLevel::Mesh && session.MeshPicks().Empty()) {
+        Show({.model = wem::geom::ModelRefusal::EmptySelection});
+        return;
+    }
+    const edit::ElementScope scope = level == edit::MeshLevel::Mesh ? MeshLevelScope(session) : Scope(session);
+    const edit::TransformOptions& opts = session.Gizmo();
+    // The box stands on the axes the Space row names as it opens, as 3ds Max's
+    // stands on its object's: World by default, the selection's own frame for
+    // Local, the bone it hangs from for Parent, and the screen's for View.
+    edit::SelectionFrame frame = edit::FrameOfSelection(scope, level, opts.space == edit::TransformSpace::Local);
+    if (!frame.any) {
+        Show({.model = wem::geom::ModelRefusal::EmptySelection});
+        return;
+    }
+    edit::SelectionFrame bone;
+    edit::AlignToBone(scope, level, bone);
+    if (opts.space == edit::TransformSpace::Parent)
+        for (i32 a = 0; a < 3; ++a)
+            frame.axis[a] = bone.axis[a];
+    if (opts.space == edit::TransformSpace::View) {
+        if (const model::Actor* actor = ctx_.app.Playback().FocusActor()) {
+            tools::GizmoFrame view;
+            tools::AlignToView(view, camera_);
+            const Matrix44f toDocument = Matrix44f::inverse(
+                edit::DocumentToRender(actor->worldTransform, actor->worldScale, session.Document().space));
+            for (i32 a = 0; a < 3; ++a)
+                frame.axis[a] = ::whiteout::transform_normal(view.axis[a], toDocument);
+        }
+    }
+    // Square and unit, which the lattice's coordinates assume; the third keeps
+    // the side it had.
+    Vector3f axes[3];
+    axes[0] = frame.axis[0].length() > 1e-9f ? frame.axis[0].normalized() : Vector3f{1, 0, 0};
+    axes[1] = frame.axis[1] - axes[0] * frame.axis[1].dot(axes[0]);
+    axes[1] = axes[1].length() > 1e-6f ? axes[1].normalized() : cross(Vector3f{0, 0, 1}, axes[0]).normalized();
+    axes[2] = cross(axes[0], axes[1]);
+    if (axes[2].dot(frame.axis[2]) < 0.0f)
+        axes[2] = axes[2] * -1.0f;
+    CloseLattice();
+    const edit::ElementTools& tools = session.ElementToolState();
+    if (Show(edit::BeginLattice(scope, level, lattice_, axes, tools.latticeDivisions))) {
+        lattice_ = {};
+        return;
+    }
+    latticeOpen_ = true;
+    latticeSession_ = session.Serial();
+    for (u32 a = 0; a < 3; ++a) {
+        latticeDivisions_[a] = tools.latticeDivisions[a];
+        latticeParent_[a] = bone.axis[a];
+    }
+}
+
+bool ElementOverlay::LatticeAlive(const edit::EditSession& session) const {
+    const edit::LiveGesture* live = session.Live();
+    return latticeOpen_ && live && live->tool == edit::LiveTool::Lattice && latticeSession_ == session.Serial();
+}
+
+void ElementOverlay::CloseLattice() {
+    if (latticeMoving_)
+        tools::ResetGizmo(tools::GizmoOwner::Elements);
+    lattice_ = {};
+    latticeOpen_ = false;
+    latticeSession_ = 0;
+    latticePicks_.Clear();
+    latticeSelect_.Cancel();
+    latticeMoving_ = false;
+    latticeGrab_.clear();
+}
+
+void ElementOverlay::RefitLatticeNow(bool keepCount) {
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    if (!session || !LatticeAlive(*session) || latticeMoving_)
+        return;
+    const edit::ElementTools& tools = session->ElementToolState();
+    if (!keepCount)
+        for (u32 a = 0; a < 3; ++a)
+            latticeDivisions_[a] = std::clamp<u32>(tools.latticeDivisions[a], 1, wem::geom::kMaxLatticePoints - 1);
+    edit::RefitLattice(*session, lattice_, latticeDivisions_, tools.recomputeNormals);
+    latticePicks_.Clear();
+    livePending_ = !LiveWrite(*session);
+}
+
+void ElementOverlay::FieldPressed(edit::ToolParam param) {
+    if (param == edit::ToolParam::LatticeReset)
+        RefitLatticeNow(true);
+}
+
+bool ElementOverlay::LatticeSelect(edit::ElementCommand command) {
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    if (!session || !LatticeAlive(*session))
+        return false;
+    const u32 count = lattice_.lattice.count();
+    std::vector<u32> points;
+    switch (command) {
+    case edit::ElementCommand::All:
+        for (u32 c = 0; c < count; ++c)
+            points.push_back(c);
+        latticePicks_.SetAll(points);
+        break;
+    case edit::ElementCommand::None:
+        latticePicks_.Clear();
+        break;
+    case edit::ElementCommand::Invert:
+        for (u32 c = 0; c < count; ++c)
+            if (!latticePicks_.Contains(c))
+                points.push_back(c);
+        latticePicks_.SetAll(points);
+        break;
+    default:
+        break; // a loop or a grow means nothing on a box of points
+    }
+    return true;
+}
+
+bool ElementOverlay::RunLattice(ImDrawList* dl, edit::EditSession& session, bool blocked) {
+    const model::Actor* actor = ctx_.app.Playback().FocusActor();
+    if (!actor)
+        return false;
+    // A right click puts it down, as it cancels any preview (§5.4).
+    if (!latticeMoving_ && RightClicked(blocked)) {
+        CancelGesture();
+        CloseLattice();
+        return true;
+    }
+    const Matrix44f toRender =
+        edit::DocumentToRender(actor->worldTransform, actor->worldScale, session.Document().space);
+    const Matrix44f toDoc = Matrix44f::inverse(toRender);
+    wem::geom::Lattice& lattice = lattice_.lattice;
+    const u32 count = lattice.count();
+    const f32 dpi = ImGuiDpiScale();
+    const ImGuiIO& io = ImGui::GetIO();
+    const ImVec2 mouse = io.MousePos;
+    std::vector<ImVec2> px(count);
+    std::vector<u8> seen(count, 0);
+    for (u32 c = 0; c < count && c < lattice.controls.size(); ++c)
+        seen[c] = tools::WorldToScreen(camera_, ::whiteout::transform_point(lattice.controls[c], toRender), &px[c]);
+
+    // The cage and its points under, the gizmo and a marquee over.
+    ImDrawListSplitter layers;
+    layers.Split(dl, 2);
+    layers.SetCurrentChannel(dl, 1);
+    bool gizmoHas = false;
+    if (!latticePicks_.Empty() || latticeMoving_) {
+        const edit::TransformOptions& opts = session.Gizmo();
+        edit::SelectionFrame frame = latticeFrame_;
+        if (latticeMoving_) {
+            // Where the drag has taken the points; its grab and delta are the
+            // widget's own, from `began`.
+            frame.origin = ::whiteout::transform_point(frame.origin, latticeDelta_);
+            for (Vector3f& axis : frame.axis)
+                axis = ::whiteout::transform_normal(axis, latticeDelta_);
+        } else {
+            frame = {};
+            frame.any = true;
+            Vector3f sum{0, 0, 0};
+            for (const u32 c : latticePicks_.Items())
+                sum = sum + lattice.controls[c];
+            frame.origin = sum * (1.0f / static_cast<f32>(latticePicks_.Count()));
+            // Local is the box's own axes: its points move along its edges.
+            if (opts.space == edit::TransformSpace::Local)
+                for (i32 a = 0; a < 3; ++a)
+                    frame.axis[a] = lattice.axis[a];
+            else if (opts.space == edit::TransformSpace::Parent)
+                for (i32 a = 0; a < 3; ++a)
+                    frame.axis[a] = latticeParent_[a];
+            else if (opts.space == edit::TransformSpace::View) {
+                tools::GizmoFrame view;
+                tools::AlignToView(view, camera_);
+                for (i32 a = 0; a < 3; ++a)
+                    frame.axis[a] = ::whiteout::transform_normal(view.axis[a], toDoc);
+            }
+        }
+        tools::GizmoFrame g;
+        g.origin = ::whiteout::transform_point(frame.origin, toRender);
+        for (i32 a = 0; a < 3; ++a) {
+            const Vector3f axis = ::whiteout::transform_normal(frame.axis[a], toRender);
+            g.axis[a] = axis.length() > 1e-12f ? axis.normalized() : g.axis[a];
+        }
+        // Ctrl inverts the grid snap for the drag, as everywhere else.
+        const bool invert = io.KeyCtrl;
+        tools::GizmoOptions options;
+        options.owner = tools::GizmoOwner::Elements;
+        options.mode = opts.tool == edit::TransformTool::Rotate  ? tools::GizmoMode::Rotate
+                       : opts.tool == edit::TransformTool::Scale ? tools::GizmoMode::Scale
+                                                                 : tools::GizmoMode::Move;
+        options.pixelRadius = ui::kGizmoRadius;
+        options.dpiScale = dpi;
+        if (opts.snapTranslate != invert)
+            options.translateSnap = std::max(opts.translateStep, 0.001f);
+        if (opts.snapRotate != invert)
+            options.rotateSnapRad = std::max(opts.rotateStepDeg, 0.1f) * 3.14159265358979f / 180.0f;
+        if (opts.snapScale != invert)
+            options.scaleSnap = std::max(opts.scaleStepPct, 0.1f) / 100.0f;
+        options.inputEnabled = !blocked || latticeMoving_;
+        const tools::GizmoResult result = tools::DrawGizmo(dl, camera_, g, options);
+        if (result.began && !latticeMoving_) {
+            latticeMoving_ = true;
+            latticeGrab_ = lattice.controls;
+            latticeFrame_ = frame;
+            latticeDelta_ = Matrix44f::identity();
+        }
+        if (latticeMoving_ && (result.changed || result.began)) {
+            // The drag is a delta in render space: back into the document's,
+            // applied to where each point was at the grab.
+            const Matrix44f delta = toRender * result.delta * toDoc;
+            for (const u32 c : latticePicks_.Items())
+                if (c < latticeGrab_.size() && c < lattice.controls.size())
+                    lattice.controls[c] = ::whiteout::transform_point(latticeGrab_[c], delta);
+            latticeDelta_ = delta;
+            edit::DeformLattice(session, lattice_, session.ElementToolState().recomputeNormals);
+            livePending_ = !LiveWrite(session);
+        }
+        const bool lostGrab =
+            latticeMoving_ && !result.ended && !result.dragging && !ImGui::IsMouseDown(ImGuiMouseButton_Left);
+        if (latticeMoving_ && (result.ended || lostGrab))
+            latticeMoving_ = false;
+        gizmoHas = result.hovered || result.dragging || latticeMoving_;
+    }
+
+    // The point under the pointer, and a click or a marquee that picks by the
+    // editor's one rule (`CombineOf`).
+    i32 hovered = -1;
+    if (!blocked && !gizmoHas && ImGui::IsMousePosValid()) {
+        f32 nearest = 9.0f * dpi;
+        for (u32 c = 0; c < count; ++c) {
+            if (!seen[c])
+                continue;
+            const f32 d = std::hypot(px[c].x - mouse.x, px[c].y - mouse.y);
+            if (d < nearest) {
+                nearest = d;
+                hovered = static_cast<i32>(c);
+            }
+        }
+    }
+    if (!blocked && !gizmoHas && !latticeSelect_.Pressing() && ImGui::IsMouseClicked(ImGuiMouseButton_Left))
+        latticeSelect_.Press(mouse);
+    if (latticeSelect_.Pressing() || latticeSelect_.Dragging()) {
+        const ui::DragSelect::Step step =
+            latticeSelect_.Track(mouse, ImGui::IsMouseDown(ImGuiMouseButton_Left), false, dl);
+        std::vector<u32> items;
+        if (step == ui::DragSelect::Step::Click) {
+            if (hovered >= 0)
+                items.push_back(static_cast<u32>(hovered));
+            edit::CombineInto(latticePicks_, edit::CombineOf(io.KeyCtrl, io.KeyShift, edit::SelectGesture::Click),
+                              items);
+        } else if (step == ui::DragSelect::Step::Drag) {
+            const std::span<const ImVec2> polygon = latticeSelect_.Polygon();
+            for (u32 c = 0; c < count; ++c)
+                if (seen[c] && polygon.size() >= 3 && InsidePolygon(polygon, px[c]))
+                    items.push_back(c);
+            edit::CombineInto(latticePicks_, edit::CombineOf(io.KeyCtrl, io.KeyShift, edit::SelectGesture::Drag),
+                              items);
+        }
+    }
+
+    layers.SetCurrentChannel(dl, 0);
+    constexpr ImU32 kCage = IM_COL32(148, 186, 245, 210);
+    for (u32 k = 0; k < lattice.points[2]; ++k)
+        for (u32 j = 0; j < lattice.points[1]; ++j)
+            for (u32 i = 0; i < lattice.points[0]; ++i) {
+                const u32 c = lattice.index(i, j, k);
+                const u32 next[3] = {i + 1 < lattice.points[0] ? lattice.index(i + 1, j, k) : c,
+                                     j + 1 < lattice.points[1] ? lattice.index(i, j + 1, k) : c,
+                                     k + 1 < lattice.points[2] ? lattice.index(i, j, k + 1) : c};
+                for (const u32 n : next)
+                    if (n != c && seen[c] && seen[n])
+                        dl->AddLine(px[c], px[n], kCage, 1.2f * dpi);
+            }
+    // Each point in the colour of its state, the node overlay's: selected
+    // amber, hovered cream, both between -- the state repaints the point.
+    const f32 half = 3.5f * dpi;
+    for (u32 c = 0; c < count; ++c) {
+        if (!seen[c])
+            continue;
+        const bool picked = latticePicks_.Contains(c);
+        const bool under = static_cast<i32>(c) == hovered;
+        const ImU32 colour = picked && under ? IM_COL32(255, 194, 96, 255)
+                             : picked        ? IM_COL32(255, 150, 40, 255)
+                             : under         ? IM_COL32(255, 242, 170, 255)
+                                             : IM_COL32(196, 216, 250, 255);
+        const ImVec2 lo(px[c].x - half, px[c].y - half);
+        const ImVec2 hi(px[c].x + half, px[c].y + half);
+        dl->AddRectFilled(lo, hi, colour);
+        dl->AddRect(lo, hi, IM_COL32(20, 22, 28, 220), 0.0f, 0, 1.0f * dpi);
+    }
+    layers.Merge(dl);
+    // The pointer is the lattice's while it is open: nothing behind it selects.
+    return true;
+}
+
+void ElementOverlay::RunShotLattice(edit::EditSession& session) {
+    if (shotLattice_ == 1) {
+        for (u32& d : session.ElementToolState().latticeDivisions)
+            d = shotLatticeDivisions_;
+        // A patch worth bending: the shot's loop grown twice, as Extrude's is.
+        if (session.Level() == edit::MeshLevel::Polygon) {
+            Run(edit::ElementCommand::Grow);
+            Run(edit::ElementCommand::Grow);
+        }
+        ControlGizmo();
+        shotLattice_ = latticeOpen_ ? 2 : 0;
+        return;
+    }
+    if (shotLattice_ != 2 || !LatticeAlive(session))
+        return;
+    const edit::ElementViews& views = Views(session);
+    for (const edit::LatticeDrag::Part& part : lattice_.parts)
+        if (part.mesh >= views.drawn.size() || views.drawn[part.mesh].empty())
+            return; // the rebuilt actor's maps are not up yet
+    // The far top corner, pulled by the shot's amount in the box's own sizes.
+    wem::geom::Lattice& lattice = lattice_.lattice;
+    const u32 corner = lattice.index(lattice.points[0] - 1, lattice.points[1] - 1, lattice.points[2] - 1);
+    Vector3f by{0, 0, 0};
+    for (u32 a = 0; a < 3; ++a)
+        by = by + lattice.axis[a] * (shotLatticePull_.data[a] * lattice.size.data[a]);
+    lattice.controls[corner] = lattice.controls[corner] + by;
+    latticePicks_.Set(corner);
+    edit::DeformLattice(session, lattice_, session.ElementToolState().recomputeNormals);
+    livePending_ = !LiveWrite(session);
+    shotLattice_ = 0;
 }
 
 } // namespace whiteout::flakes

@@ -1994,3 +1994,271 @@ TEST_CASE("a new mesh wears no material and binds to a bone", "[elements][edits]
     bench.Refresh();
     CHECK(model.meshes.size() == count);
 }
+
+// ---- The Control Gizmo, Mirror and the Parent space ----------------------------
+
+namespace {
+
+/// The bone @p v of @p mesh hangs from: its heaviest influence, or its rigid
+/// section's node.
+u32 BoneOf(const wem::Mesh& mesh, u32 v) {
+    if (!mesh.skin.empty() && v < mesh.skin.vertexCount() && !mesh.skin.forVertex(v).empty())
+        return mesh.skin.forVertex(v).front().bone;
+    for (const wem::MeshSection& section : mesh.sections)
+        if (section.rigidNode)
+            return *section.rigidNode;
+    return wem::kInvalidIndex;
+}
+
+/// Every face's Newell normal, unit.
+std::vector<Vector3f> FaceNormals(const wem::Mesh& mesh) {
+    std::vector<Vector3f> out;
+    const geom::FaceSet& faces = mesh.faceSet();
+    const std::span<const Vector3f> at =
+        mesh.attributes.get<const Vector3f>(geom::names::kPosition, geom::Domain::Vertex);
+    u32 corner = 0;
+    for (const u32 valence : faces.faceValence) {
+        Vector3f n{0, 0, 0};
+        for (u32 i = 0; i < valence; ++i) {
+            const Vector3f& a = at[faces.cornerVertex[corner + i]];
+            const Vector3f& b = at[faces.cornerVertex[corner + (i + 1) % valence]];
+            n = n + Vector3f{(a.y - b.y) * (a.z + b.z), (a.z - b.z) * (a.x + b.x), (a.x - b.x) * (a.y + b.y)};
+        }
+        out.push_back(n.length() > 0.0f ? n.normalized() : n);
+        corner += valence;
+    }
+    return out;
+}
+
+constexpr Vector3f kWorld[3] = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}};
+constexpr u32 kFour[3] = {3, 3, 3};
+
+} // namespace
+
+TEST_CASE("A lattice at rest is its points, and moving all of it moves all of them", "[elements][lattice]") {
+    const std::vector<Vector3f> points = {{0, 0, 0}, {2, 1, 0.5f}, {-1, 3, 1}, {0.25f, 0.5f, -2}, {1, 1, 1}};
+    const u32 counts[3] = {4, 3, 5};
+    geom::Lattice lattice = geom::FitLattice(points, kWorld, counts);
+    REQUIRE(lattice.count() == 60);
+    std::vector<Vector3f> stu;
+    for (const Vector3f& p : points) {
+        stu.push_back(geom::LatticeCoordinates(lattice, p));
+        for (u32 a = 0; a < 3; ++a) {
+            CHECK(stu.back().data[a] >= -1e-6f);
+            CHECK(stu.back().data[a] <= 1.0f + 1e-6f);
+        }
+    }
+    // At rest the points come back bit for bit: the displacement form adds
+    // nothing at all, which is what lets a cancelled drag leave no trace.
+    std::vector<Vector3f> out(points.size());
+    geom::DeformByLattice(lattice, points, stu, out);
+    for (usize i = 0; i < points.size(); ++i)
+        CHECK(out[i] == points[i]);
+    // The Bernstein weights sum to one, so every point follows a lattice moved
+    // whole; and one corner pulled pulls the point at that corner all the way.
+    for (Vector3f& control : lattice.controls)
+        control = control + Vector3f{1, -2, 3};
+    geom::DeformByLattice(lattice, points, stu, out);
+    for (usize i = 0; i < points.size(); ++i) {
+        CHECK(out[i].x == Catch::Approx(points[i].x + 1).margin(1e-4));
+        CHECK(out[i].y == Catch::Approx(points[i].y - 2).margin(1e-4));
+        CHECK(out[i].z == Catch::Approx(points[i].z + 3).margin(1e-4));
+    }
+    // A flat set still gets a box with an inside.
+    const std::vector<Vector3f> flat = {{0, 0, 0}, {4, 0, 0}, {4, 2, 0}};
+    const geom::Lattice thin = geom::FitLattice(flat, kWorld, counts);
+    CHECK(thin.size.z > 0.0f);
+    CHECK(geom::LatticeCoordinates(thin, flat[1]).z == Catch::Approx(0.5f));
+}
+
+TEST_CASE("The Control Gizmo bends the selected polygons and applies as one entry", "[elements][edits][lattice]") {
+    Bench bench;
+    const wem::Mesh before = bench.Mesh(0);
+    const wem::Mesh other = bench.Mesh(1);
+    bench.session.SetLevel(MeshLevel::Polygon);
+    bench.SelectAllPolygons(0);
+    edit::LatticeDrag drag;
+    REQUIRE_FALSE(edit::BeginLattice(bench.Scope(), MeshLevel::Polygon, drag, kWorld, kFour).Refused());
+    REQUIRE(bench.session.Live() != nullptr);
+    CHECK(bench.session.Live()->tool == edit::LiveTool::Lattice);
+    REQUIRE(drag.parts.size() == 1);
+    CHECK(drag.lattice.points[0] == 4);
+    CHECK(drag.lattice.count() == 64);
+    // The first edit wrote the view; nothing has moved from it yet.
+    const wem::Mesh started = bench.Mesh(0);
+    edit::DeformLattice(bench.session, drag, false);
+    for (u32 v = 0; v < started.vertexCount(); ++v)
+        CHECK(PositionOf(bench.Mesh(0), v) == PositionOf(started, v));
+
+    // The top far corner of the box pulled up: the grid's own far corner, at
+    // (3, 2), rises with it and its near corner, at (0, 0), stays put.
+    wem::geom::Lattice& lattice = drag.lattice;
+    const u32 corner = lattice.index(3, 3, 3);
+    lattice.controls[corner] = lattice.controls[corner] + Vector3f{0, 0, 2};
+    edit::DeformLattice(bench.session, drag, true);
+    const wem::Mesh& bent = bench.Mesh(0);
+    f32 far = 0.0f;
+    f32 near = 1.0f;
+    for (u32 v = 0; v < bent.vertexCount(); ++v) {
+        const Vector3f was = PositionOf(started, v);
+        const Vector3f now = PositionOf(bent, v);
+        CHECK(now.x == was.x);
+        CHECK(now.y == was.y);
+        if (was.x == 3.0f && was.y == 2.0f)
+            far = now.z;
+        if (was.x == 0.0f && was.y == 0.0f)
+            near = now.z;
+    }
+    CHECK(far > 0.1f);
+    CHECK(near == Catch::Approx(0.0f).margin(1e-6));
+
+    bench.session.ApplyLive();
+    bench.Refresh();
+    CHECK(bench.session.JournalSize() == 1);
+    CHECK(Same(bench.Mesh(1), other));
+    REQUIRE(bench.session.Undo());
+    bench.Refresh();
+    CHECK(Same(bench.Mesh(0), before));
+}
+
+TEST_CASE("The Control Gizmo cancels to the file's mesh and refits at rest", "[elements][edits][lattice]") {
+    Bench bench;
+    const wem::Mesh before = bench.Mesh(0);
+    bench.session.SetLevel(MeshLevel::Polygon);
+    bench.SelectAllPolygons(0);
+    edit::LatticeDrag drag;
+    REQUIRE_FALSE(edit::BeginLattice(bench.Scope(), MeshLevel::Polygon, drag, kWorld, kFour).Refused());
+    const wem::Mesh started = bench.Mesh(0);
+    drag.lattice.controls[0] = drag.lattice.controls[0] + Vector3f{-1, 0, 1};
+    edit::DeformLattice(bench.session, drag, false);
+    // A new count is a new lattice, at rest, and the mesh back at its start.
+    const u32 two[3] = {1, 2, 1};
+    edit::RefitLattice(bench.session, drag, two, false);
+    CHECK(drag.lattice.count() == 2 * 3 * 2);
+    for (u32 v = 0; v < started.vertexCount(); ++v)
+        CHECK(PositionOf(bench.Mesh(0), v) == PositionOf(started, v));
+    // Cancel is the file's mesh, and nothing is journalled.
+    REQUIRE(bench.session.CancelLive());
+    bench.Refresh();
+    CHECK(bench.session.JournalSize() == 0);
+    CHECK(Same(bench.Mesh(0), before));
+    // It is the Mesh and Polygon levels' only.
+    bench.session.SetLevel(MeshLevel::Vertex);
+    bench.SelectPoints(0, {{0, 0}});
+    CHECK(edit::BeginLattice(bench.Scope(), MeshLevel::Vertex, drag, kWorld, kFour).Refused());
+}
+
+TEST_CASE("The Control Gizmo at the Mesh level bends the selected meshes whole", "[elements][edits][lattice]") {
+    Bench bench;
+    const wem::Mesh untouched = bench.Mesh(0);
+    bench.session.MeshPicks().SetAll({1});
+    edit::LatticeDrag drag;
+    REQUIRE_FALSE(edit::BeginLattice(bench.Scope(), MeshLevel::Mesh, drag, kWorld, kFour).Refused());
+    REQUIRE(drag.parts.size() == 1);
+    CHECK(drag.parts.front().mesh == 1);
+    CHECK(drag.parts.front().vertices.size() == bench.Mesh(1).vertexCount());
+    for (Vector3f& control : drag.lattice.controls)
+        control = control + Vector3f{0, 0, 1};
+    edit::DeformLattice(bench.session, drag, false);
+    bench.session.ApplyLive();
+    bench.Refresh();
+    for (u32 v = 0; v < bench.Mesh(1).vertexCount(); ++v)
+        CHECK(PositionOf(bench.Mesh(1), v).z == Catch::Approx(1.0f).margin(1e-5));
+    CHECK(Same(bench.Mesh(0), untouched));
+    // Nothing selected up there is nothing to bend.
+    bench.session.MeshPicks().Clear();
+    CHECK(edit::BeginLattice(bench.Scope(), MeshLevel::Mesh, drag, kWorld, kFour).Refused());
+}
+
+TEST_CASE("Mirror reflects the selected meshes in place, facing the way they faced", "[elements][edits][mirror]") {
+    Bench bench;
+    const wem::Mesh before = bench.Mesh(0);
+    const wem::Mesh other = bench.Mesh(1);
+    const std::vector<Vector3f> facing = FaceNormals(bench.View(0).View(bench.session.Document().models[0], 0));
+    bench.session.MeshPicks().SetAll({0});
+    REQUIRE_FALSE(
+        edit::RunMirror(bench.Scope(), Vector3f{0, 0, 0}, Vector3f{1, 0, 0}, 0, false, false).Refused());
+    bench.Refresh();
+    CHECK(bench.session.JournalSize() == 1);
+    const wem::Mesh& mirrored = bench.Mesh(0);
+    // Every place across the plane: the grid ran x 0..3 and now runs -3..0.
+    f32 lowest = 1e9f;
+    f32 highest = -1e9f;
+    for (u32 v = 0; v < mirrored.vertexCount(); ++v) {
+        lowest = std::min(lowest, PositionOf(mirrored, v).x);
+        highest = std::max(highest, PositionOf(mirrored, v).x);
+    }
+    CHECK(lowest == Catch::Approx(-3.0f));
+    CHECK(highest == Catch::Approx(0.0f));
+    // The winding turned with the reflection, so every face still faces +Z,
+    // and so does every corner's normal: a reflection across X leaves Z alone.
+    const std::vector<Vector3f> after = FaceNormals(mirrored);
+    REQUIRE(after.size() == facing.size());
+    for (const Vector3f& n : after)
+        CHECK(n.z == Catch::Approx(1.0f));
+    // (A border halfedge has no face, and no normal to turn.)
+    for (const Vector3f& n :
+         mirrored.attributes.get<const Vector3f>(geom::names::kNormal, geom::Domain::Halfedge))
+        if (n.length() > 0.0f)
+            CHECK(n.z == Catch::Approx(1.0f));
+    CHECK(Same(bench.Mesh(1), other));
+    REQUIRE(bench.session.Undo());
+    bench.Refresh();
+    CHECK(Same(bench.Mesh(0), before));
+    // Nothing selected, nothing mirrored.
+    bench.session.MeshPicks().Clear();
+    CHECK(edit::RunMirror(bench.Scope(), Vector3f{0, 0, 0}, Vector3f{1, 0, 0}, 0, false, false).Refused());
+}
+
+TEST_CASE("Mirror as a copy adds the reflection, selects it, and can cross to the other side's bones",
+          "[elements][edits][mirror]") {
+    Bench bench;
+    wem::Model& model = bench.session.Document().models[0];
+    // The fixture's two bones, named as a rig's two sides are.
+    model.nodes.nodes[0].name = "Hand_Left";
+    model.nodes.nodes[1].name = "Hand_Right";
+    const u32 count = static_cast<u32>(model.meshes.size());
+    const wem::Mesh source = bench.Mesh(0);
+    REQUIRE(BoneOf(source, 0) == 0);
+    bench.session.MeshPicks().SetAll({0});
+    REQUIRE_FALSE(
+        edit::RunMirror(bench.Scope(), Vector3f{0, 0, 0}, Vector3f{0, 1, 0}, 1, true, true).Refused());
+    bench.Refresh();
+    REQUIRE(model.meshes.size() == count + 1);
+    CHECK(Same(bench.Mesh(0), source)); // the source stays where it was
+    CHECK(bench.session.MeshPicks().Items() == std::vector<u32>{count});
+    const wem::Mesh& copy = bench.Mesh(count);
+    for (u32 v = 0; v < copy.vertexCount(); ++v) {
+        CHECK(PositionOf(copy, v).y <= 0.0f); // the grid ran y 0..2
+        CHECK(BoneOf(copy, v) == 1);          // and is bound to the right hand now
+    }
+    REQUIRE(bench.session.Undo());
+    bench.Refresh();
+    CHECK(model.meshes.size() == count);
+}
+
+TEST_CASE("Parent space is the bind frame of the bone the selection hangs from", "[elements][edits][space]") {
+    Bench bench;
+    wem::Model& model = bench.session.Document().models[0];
+    wem::Transform turned = model.nodes.nodes[0].local;
+    turned.rotation = Quaternion::from_axis_angle(Vector3f{0, 0, 1}, 3.14159265f * 0.5f);
+    edit::SetNodeLocal(model.nodes, 0, turned);
+    bench.session.SetLevel(MeshLevel::Polygon);
+    bench.SelectAllPolygons(0);
+    edit::SelectionFrame frame = edit::FrameOfSelection(bench.Scope(), MeshLevel::Polygon, false);
+    REQUIRE(edit::AlignToBone(bench.Scope(), MeshLevel::Polygon, frame));
+    // The bone turned a quarter about Z: its X runs along the world's Y.
+    CHECK(std::abs(frame.axis[0].y) == Catch::Approx(1.0f).margin(1e-5));
+    CHECK(std::abs(frame.axis[2].z) == Catch::Approx(1.0f).margin(1e-5));
+    // A mesh nothing binds keeps the frame it had.
+    for (wem::MeshSection& section : bench.Mesh(1).sections)
+        section.rigidNode.reset();
+    bench.Mesh(1).skin = {};
+    bench.session.ElementPicksToChange().ClearAt(MeshLevel::Polygon);
+    bench.views.views[1].reset(); // its key does not see a binding written by hand
+    bench.Refresh();
+    bench.SelectAllPolygons(1);
+    edit::SelectionFrame loose = edit::FrameOfSelection(bench.Scope(), MeshLevel::Polygon, false);
+    CHECK_FALSE(edit::AlignToBone(bench.Scope(), MeshLevel::Polygon, loose));
+    CHECK(loose.axis[0] == Vector3f{1, 0, 0});
+}

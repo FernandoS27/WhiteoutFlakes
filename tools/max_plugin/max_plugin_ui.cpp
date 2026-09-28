@@ -282,6 +282,7 @@ void MaxPluginUI::BuildToolbar() {
         if (ImGui::BeginCombo("Animation", seqs[sel].c_str())) {
             for (i32 i = 0; i < static_cast<i32>(seqs.size()); ++i) {
                 const bool isSel = (i == sel);
+                ImGui::PushID(i);
                 if (ImGui::Selectable(seqs[i].c_str(), isSel)) {
                     if (focus) {
                         const i32 prev = focus->animation.ActiveSequenceIndex();
@@ -295,6 +296,7 @@ void MaxPluginUI::BuildToolbar() {
                         }
                     }
                 }
+                ImGui::PopID();
                 if (isSel)
                     ImGui::SetItemDefaultFocus();
             }

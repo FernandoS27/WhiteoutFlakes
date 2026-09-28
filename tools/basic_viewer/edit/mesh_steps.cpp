@@ -103,7 +103,12 @@ u8 LevelsOf(ToolId tool) {
     case ToolId::Retriangulate:
     case ToolId::Triangulate:
     case ToolId::Primitive:
+    // The Control Gizmo bends whole meshes up there and the selected polygons
+    // down here, and nothing else in between.
+    case ToolId::ControlGizmo:
         return static_cast<u8>(kMesh | kPolygon);
+    case ToolId::Mirror:
+        return kMesh;
     case ToolId::None:
     case ToolId::Count:
         break;
@@ -189,9 +194,16 @@ std::span<const MeshStep> StepsOf(ToolId tool, MeshLevel level, PrimitiveKind sh
     // ---- What it works on, and then it runs ----
     case ToolId::Retriangulate:
     case ToolId::Triangulate:
+    // The lattice goes round what is selected and is worked by the gizmo from
+    // then on, so all it asks is its target.
+    case ToolId::ControlGizmo:
         // Nothing to ask over a whole mesh: the tool is finished the moment it
         // is started, which is what a press has always been.
         return whole ? std::span<const MeshStep>{} : std::span<const MeshStep>(kTargetOnly);
+    // Its plane is up at once, at the pivot, for the gizmo to move and turn;
+    // Apply or Enter mirrors, as Slice cuts.
+    case ToolId::Mirror:
+        return {};
     case ToolId::Detach:
     case ToolId::Delete:
     case ToolId::Flip:
@@ -285,6 +297,7 @@ PickKind PickOf(ToolId tool, MeshStep step, MeshLevel level) {
     case ToolId::ToPolygons:
     case ToolId::Retriangulate:
     case ToolId::Triangulate:
+    case ToolId::ControlGizmo:
         return PickKind::Polygon;
     default:
         // Weld, Target Weld, Bridge, Connect, Remove, Collapse, Create Polygon:
@@ -465,9 +478,9 @@ u32 StepNumber(const MeshDraft& draft) {
 std::span<const ToolId> ToolsOffered(MeshLevel level) {
     // The ribbon's own order, group by group, so the panel and the ribbon name
     // the level's tools in the same sequence.
-    static constexpr ToolId kMesh[] = {ToolId::ToQuads,     ToolId::ToPolygons, ToolId::Retriangulate,
-                                       ToolId::Triangulate, ToolId::Slice,      ToolId::Symmetrize,
-                                       ToolId::Primitive};
+    static constexpr ToolId kMesh[] = {ToolId::ToQuads,     ToolId::ToPolygons,   ToolId::Retriangulate,
+                                       ToolId::Triangulate, ToolId::Slice,        ToolId::Symmetrize,
+                                       ToolId::Primitive,   ToolId::ControlGizmo, ToolId::Mirror};
     static constexpr ToolId kVertex[] = {ToolId::Weld,   ToolId::TargetWeld,    ToolId::Connect,
                                          ToolId::Cut,    ToolId::Collapse,      ToolId::Remove,
                                          ToolId::CreatePolygon};
@@ -480,7 +493,7 @@ std::span<const ToolId> ToolsOffered(MeshLevel level) {
     static constexpr ToolId kPolygon[] = {
         ToolId::Extrude,    ToolId::Inset,     ToolId::Hinge,      ToolId::Slice,      ToolId::Bridge,
         ToolId::Detach,     ToolId::Duplicate, ToolId::Symmetrize, ToolId::MakePlanar,
-        ToolId::Primitive,  ToolId::Cut,       ToolId::ToQuads,    ToolId::ToPolygons,
+        ToolId::ControlGizmo, ToolId::Primitive, ToolId::Cut,       ToolId::ToQuads,    ToolId::ToPolygons,
         ToolId::EditTriangulation, ToolId::Retriangulate, ToolId::Triangulate,
         ToolId::Collapse,   ToolId::Delete,    ToolId::Flip};
     switch (level) {

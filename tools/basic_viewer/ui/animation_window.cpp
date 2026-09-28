@@ -129,6 +129,7 @@ bool AnimationWindow::BuildTrackRow(Sc2AnimationFiles& sc2, usize index) {
         (t.sequence >= 0 && t.sequence < static_cast<i32>(seqs.size())) ? seqs[t.sequence].c_str() : "";
     if (ImGui::BeginCombo("##seq", preview)) {
         for (i32 i = 0; i < static_cast<i32>(seqs.size()); ++i) {
+            ImGui::PushID(i);
             if (ImGui::Selectable(seqs[i].c_str(), i == t.sequence) && i != t.sequence) {
                 t.sequence = i;
                 // The old index named a container of the old sequence, and the
@@ -136,6 +137,7 @@ bool AnimationWindow::BuildTrackRow(Sc2AnimationFiles& sc2, usize index) {
                 t.subtrack.reset();
                 changed = true;
             }
+            ImGui::PopID();
         }
         ImGui::EndCombo();
     }
@@ -157,6 +159,7 @@ bool AnimationWindow::BuildTrackRow(Sc2AnimationFiles& sc2, usize index) {
                 changed = true;
             }
             for (i32 i = 0; i < static_cast<i32>(subs.size()); ++i) {
+                ImGui::PushID(i);
                 if (ImGui::Selectable(subs[i].name.c_str(), t.subtrack == i) && t.subtrack != i) {
                     t.subtrack = i;
                     changed = true;
@@ -169,6 +172,7 @@ bool AnimationWindow::BuildTrackRow(Sc2AnimationFiles& sc2, usize index) {
                                       i18n::tr(subs[i].concurrent ? "anim.track.concurrent" : "anim.track.exclusive"),
                                       i18n::tr("anim.track.tracks"), subs[i].trackCount);
                 }
+                ImGui::PopID();
             }
             ImGui::EndCombo();
         }

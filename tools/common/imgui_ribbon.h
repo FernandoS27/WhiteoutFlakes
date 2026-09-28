@@ -224,6 +224,9 @@ enum class Icon {
     TPose, ///< A figure with its arms level and its legs straight.
     // The Animations workspace's clip list.
     Sequences, ///< Three clips one after another, each a row lower.
+    // The Mesh workspace's Control Gizmo and Mirror, after the rest so no value moves.
+    Lattice, ///< A box of control points, one corner pulled out and the edges bent with it.
+    Mirror,  ///< Two solid halves facing each other across a dashed axis, an arrow over it.
 };
 
 /// @p size is the box the glyph is drawn to fit, centred on @p centre.

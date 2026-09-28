@@ -176,7 +176,7 @@ bool NodeInspector::BuildConstraint(edit::EditSession& session, wem::NodeTree& t
     }
 
     // The sources: a Position, Orientation or Look At pulls toward them all by
-    // weight; a Link rides its first enabled one, or the node's own parent.
+    // weight; a Link rides them by share, the node's own parent the rest.
     const bool link = stage.kind == wem::StageKind::Link;
     ImGui::TextUnformatted(T("edit.constraints.sources"));
     std::vector<u32> taken;
@@ -192,7 +192,7 @@ bool NodeInspector::BuildConstraint(edit::EditSession& session, wem::NodeTree& t
         Tip("edit.constraints.remove_source.tip");
         ImGui::SameLine();
         if (link) {
-            bool on = source.weight > 0.5f;
+            bool on = source.weight > 0.0f;
             if (ImGui::Checkbox(SourceLabel(tree, source).c_str(), &on)) {
                 source.weight = on ? 1.0f : 0.0f;
                 commit();

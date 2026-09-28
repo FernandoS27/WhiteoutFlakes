@@ -93,10 +93,12 @@ void PoseStrip::Build() {
             const auto row = [&](u32 clip) {
                 if (clip >= document.clips.size())
                     return;
+                ImGui::PushID(static_cast<int>(clip));
                 if (ImGui::Selectable(document.clips[clip].name.c_str(), clip == pose.clip)) {
                     pose.clip = clip;
                     pose.ms = 0;
                 }
+                ImGui::PopID();
             };
             for (const u32 clip : clips.animations)
                 row(clip);

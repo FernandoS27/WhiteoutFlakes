@@ -2174,6 +2174,52 @@ void DrawModellingGlyph(ImDrawList* dl, Icon icon, ImVec2 c, f32 s, ImU32 col) {
         }
         break;
     }
+    case Icon::Lattice: {
+        // A 3x3 lattice of points, its top-right corner pulled out and the two
+        // edges into it bent after it.
+        const f32 step = r * 0.8f;
+        ImVec2 p[3][3];
+        for (i32 y = 0; y < 3; ++y)
+            for (i32 x = 0; x < 3; ++x)
+                p[y][x] = ImVec2(c.x - step + step * static_cast<f32>(x), c.y - step + step * static_cast<f32>(y));
+        p[0][2] = ImVec2(c.x + r * 1.05f, c.y - r * 1.05f);
+        p[0][1].y -= r * 0.12f;
+        p[1][2].x += r * 0.12f;
+        for (i32 y = 0; y < 3; ++y)
+            for (i32 x = 0; x < 3; ++x) {
+                if (x < 2)
+                    dl->AddLine(p[y][x], p[y][x + 1], Fade(col, 0.6f), th * 0.9f);
+                if (y < 2)
+                    dl->AddLine(p[y][x], p[y + 1][x], Fade(col, 0.6f), th * 0.9f);
+            }
+        for (i32 y = 0; y < 3; ++y)
+            for (i32 x = 0; x < 3; ++x)
+                dl->AddRectFilled(ImVec2(p[y][x].x - dot, p[y][x].y - dot), ImVec2(p[y][x].x + dot, p[y][x].y + dot),
+                                  (x == 2 && y == 0) ? col : Fade(col, 0.8f));
+        dl->AddRect(ImVec2(p[0][2].x - dot * 1.8f, p[0][2].y - dot * 1.8f),
+                    ImVec2(p[0][2].x + dot * 1.8f, p[0][2].y + dot * 1.8f), col, 0.0f, 0, th);
+        break;
+    }
+    case Icon::Mirror: {
+        // Two solid halves facing each other across the axis, and the arrow
+        // that carries one onto the other over it.
+        for (i32 k = 0; k < 4; ++k) {
+            const f32 y0 = c.y - r * 0.55f + (1.55f * r) * (k / 4.0f);
+            dl->AddLine(ImVec2(c.x, y0), ImVec2(c.x, y0 + r * 0.22f), Fade(col, 0.7f), th);
+        }
+        const ImVec2 left[3] = {ImVec2(c.x - r * 0.15f, c.y - r * 0.3f), ImVec2(c.x - r, c.y + r * 0.95f),
+                                ImVec2(c.x - r * 0.15f, c.y + r * 0.95f)};
+        dl->AddConvexPolyFilled(left, 3, col);
+        const ImVec2 right[3] = {ImVec2(c.x + r * 0.15f, c.y - r * 0.3f), ImVec2(c.x + r * 0.15f, c.y + r * 0.95f),
+                                 ImVec2(c.x + r, c.y + r * 0.95f)};
+        dl->AddConvexPolyFilled(right, 3, Fade(col, 0.55f));
+        dl->PathArcTo(ImVec2(c.x, c.y - r * 0.35f), r * 0.6f, 3.14159265f * 1.15f, 3.14159265f * 1.85f, 12);
+        dl->PathStroke(col, 0, th);
+        const ImVec2 tip(c.x + r * 0.6f * std::cos(3.14159265f * 1.85f),
+                         c.y - r * 0.35f + r * 0.6f * std::sin(3.14159265f * 1.85f));
+        Arrow(dl, ImVec2(tip.x - r * 0.12f, tip.y - r * 0.08f), tip, th, head * 0.7f, col);
+        break;
+    }
     default:
         break;
     }
@@ -2423,6 +2469,8 @@ void DrawIcon(ImDrawList* dl, Icon icon, ImVec2 centre, f32 size, ImU32 col) {
     case Icon::PreserveUvs:
     case Icon::EdgeSlide:
     case Icon::MakePlanar:
+    case Icon::Lattice:
+    case Icon::Mirror:
         DrawModellingGlyph(dl, icon, centre, size, col);
         break;
     default:
@@ -2455,8 +2503,9 @@ constexpr const char* kIconNames[] = {
     // The Mesh workspace's levels and tools.
     "MeshLevel", "Vertex", "Edge", "Border", "Polygon", "Extrude", "Inset", "Hinge", "Chamfer", "Collapse", "TargetWeld", "Weld", "Remove", "Cap", "Flip", "Turn", "ToQuads", "ToPolygons", "Triangulate", "Hard", "Soft", "SnapVertex", "Connect", "LoopCut", "InsertVertex", "Cut", "Slice", "Bridge", "CreatePolygon", "Detach", "Symmetrize", "Primitive", "PreserveUvs", "EdgeSlide", "MakePlanar", "TPose",
     "Sequences",
+    "Lattice", "Mirror",
 };
-static_assert(sizeof(kIconNames) / sizeof(kIconNames[0]) == static_cast<usize>(Icon::Sequences) + 1,
+static_assert(sizeof(kIconNames) / sizeof(kIconNames[0]) == static_cast<usize>(Icon::Mirror) + 1,
               "every Icon needs its name in kIconNames");
 
 } // namespace

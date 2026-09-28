@@ -573,6 +573,26 @@ void ViewerUI::HandleShortcuts() {
         // §7.6), because what is in the hand is what the key is nearest to.
         if (elementOverlay_.Grabbed() && Pressed(Hotkey::Cancel) && elementOverlay_.Escape())
             return;
+        // Mirror waits armed up here with its plane, as a plane tool waits at
+        // a level: Apply mirrors, Cancel puts it down.
+        if (elementOverlay_.ToolArmed() && !session->HasLive()) {
+            if (Pressed(Hotkey::Apply)) {
+                elementOverlay_.ApplyArmedTool();
+                return;
+            }
+            if (Pressed(Hotkey::Cancel) && elementOverlay_.Escape())
+                return;
+        }
+        // An open lattice's points take All, None and Invert, as its points
+        // are what a click picks up here while it is open.
+        constexpr std::pair<Hotkey, edit::ElementCommand> kLatticeKeys[] = {
+            {Hotkey::SelectAll, edit::ElementCommand::All},
+            {Hotkey::SelectNone, edit::ElementCommand::None},
+            {Hotkey::SelectInvert, edit::ElementCommand::Invert},
+        };
+        for (const auto& [hotkey, command] : kLatticeKeys)
+            if (Pressed(hotkey) && elementOverlay_.LatticeSelect(command))
+                return;
         // The Topology section opens a preview too (§5.5): Apply and Cancel
         // are its buttons there as well.
         if (session->HasLive()) {
@@ -1614,6 +1634,9 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
         panel == "edit-mesh-create-place" || panel == "edit-mesh-create-base" ||
         panel == "edit-mesh-create-mesh" || panel == "edit-mesh-created" ||
         panel == "edit-mesh-gizmo" || panel == "edit-mesh-delete" ||
+        panel == "edit-mesh-lattice" || panel == "edit-mesh-lattice-mesh" ||
+        panel == "edit-mesh-mirror-tool" || panel == "edit-mesh-mirrored" ||
+        panel == "edit-mesh-space" ||
         panel == "edit-mesh-step-pick" ||
         panel == "edit-mesh-hold" ||
         panel == "edit-mesh-step-aim" ||
@@ -2515,6 +2538,39 @@ bool ViewerUI::OpenMeshForShot(std::string_view panel) {
         picks.Clear();
         picks.Set(drawn.front());
         session->Gizmo().tool = edit::TransformTool::Move;
+        return true;
+    }
+    if (panel == "edit-mesh-space") {
+        // The Polygon level's loop with the gizmo in Parent space: the bone the
+        // loop hangs from turns the gizmo, and the ribbon's Space row says so.
+        session->SetLevel(edit::MeshLevel::Polygon);
+        picks.Clear();
+        elementOverlay_.SelectLoopForShot();
+        session->Gizmo().space = edit::TransformSpace::Parent;
+        // The group collapses at the shot's 1280 px; held open, the rows show.
+        ui::HoldGroupOpen(i18n::tr("ribbon.group.transform"));
+        return true;
+    }
+    if (panel == "edit-mesh-lattice" || panel == "edit-mesh-lattice-mesh") {
+        // The Control Gizmo: a 4x4x4 lattice round a patch of polygons, or round
+        // a whole mesh, its far top corner pulled out so the bend is on screen.
+        const bool whole = panel == "edit-mesh-lattice-mesh";
+        session->SetLevel(whole ? edit::MeshLevel::Mesh : edit::MeshLevel::Polygon);
+        picks.Clear();
+        if (whole)
+            picks.Set(drawn.front());
+        else
+            elementOverlay_.SelectLoopForShot();
+        elementOverlay_.LatticeForShot(3, Vector3f{0.25f, 0.25f, 0.35f});
+        return true;
+    }
+    if (panel == "edit-mesh-mirror-tool" || panel == "edit-mesh-mirrored") {
+        // Mirror armed over one mesh across X from its own centre, the
+        // reflection drawn; and the same applied as a copy.
+        session->SetLevel(edit::MeshLevel::Mesh);
+        picks.Clear();
+        picks.Set(drawn.front());
+        elementOverlay_.MirrorToolForShot(0, panel == "edit-mesh-mirrored", true);
         return true;
     }
     if (panel == "edit-mesh-delete") {

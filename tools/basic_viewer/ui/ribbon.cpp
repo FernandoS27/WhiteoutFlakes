@@ -909,23 +909,60 @@ void Ribbon::BuildMeshLevelExtras() {
     });
 }
 
+// The Space and Snap rows of the Nodes workspace's Transform group, for the
+// Mesh workspace's gizmos: the same four spaces and one snap whose step follows
+// the tool. Local is the selection's own frame (§5.3), Parent the bind frame of
+// the bone the selection is bound to (`AlignToBone`).
+void Ribbon::BuildMeshSpaceRows(edit::TransformOptions& gizmo, bool live) {
+    static constexpr std::array<const char*, 2> kRowKeys = {"edit.space", "edit.snap"};
+    static constexpr std::array<const char*, 4> kSpaceKeys = {"edit.space.local", "edit.space.parent",
+                                                              "edit.space.world", "edit.space.view"};
+    ImGui::BeginDisabled(!live);
+    ui::BeginRibbonRows(2, RowLabelWidth(kRowKeys.data(), static_cast<i32>(kRowKeys.size())));
+    ui::RibbonRow(i18n::tr("edit.space"));
+    i32 space = static_cast<i32>(gizmo.space);
+    ImGui::SetNextItemWidth(ui::kEditSpaceComboWidth);
+    if (ui::KeyCombo("##meshspace", space, kSpaceKeys))
+        gizmo.space = static_cast<edit::TransformSpace>(space);
+    Tip("edit.space.mesh.tip");
+    const bool scaling = gizmo.tool == edit::TransformTool::Scale;
+    const bool rotating = gizmo.tool == edit::TransformTool::Rotate;
+    bool& snapOn = scaling ? gizmo.snapScale : rotating ? gizmo.snapRotate : gizmo.snapTranslate;
+    f32& stepValue = scaling ? gizmo.scaleStepPct : rotating ? gizmo.rotateStepDeg : gizmo.translateStep;
+    ui::RibbonRow(i18n::tr("edit.snap"));
+    ImGui::Checkbox("##meshsnap", &snapOn);
+    ImGui::SameLine();
+    ImGui::SetNextItemWidth(ui::kEditSnapStepWidth);
+    f32 step = stepValue;
+    if (ImGui::DragFloat("##meshsnapstep", &step, rotating || scaling ? 1.0f : 0.25f, 0.0f, 0.0f,
+                         scaling ? "%.0f %%" : rotating ? "%.0f deg" : "%.2f"))
+        stepValue = std::max(step, rotating || scaling ? 1.0f : 0.01f);
+    ui::EndRibbonRows();
+    ImGui::EndDisabled();
+}
+
 // The gizmo at the Mesh level (UX §7.5): the same three tools, the same Space
 // and the same grid snap as a level's, over whole meshes. What a level's group
 // has and this one does not is everything that names an ELEMENT -- Snap to
 // vertex, Weld on snap, Edge slide, Make Planar -- because there is no element
-// here to snap to or slide along.
+// here to snap to or slide along. The Control Gizmo and Mirror sit here: both
+// move whole meshes, as the gizmo does.
 void Ribbon::BuildMeshTransformGroup() {
     edit::EditSession* session = ctx_.app.Edit().Session();
     static constexpr LevelCommand kMove[] = {
         {"##mxf.move", ui::Icon::Move, "edit.move", nullptr, false, Hotkey::Move},
         {"##mxf.rotate", ui::Icon::Rotate, "edit.rotate", nullptr, false, Hotkey::Rotate},
         {"##mxf.scale", ui::Icon::Scale, "edit.scale", nullptr, false, Hotkey::Scale},
-        {"##mxf.space", ui::Icon::Cube, "edit.space", nullptr, true},
-        {"##mxf.snap", ui::Icon::Extents, "edit.snap", nullptr},
     };
     static constexpr LevelCommand kNormals = {"##mxf.normals", ui::Icon::Soft,
                                               "edit.mesh.transform.recompute_normals",
                                               "edit.mesh.transform.recompute_normals.tip"};
+    static constexpr LevelCommand kShape[] = {
+        {"##mxf.lattice", ui::Icon::Lattice, "edit.mesh.tool.lattice", "edit.mesh.tool.lattice.tip", false,
+         Hotkey::ControlGizmo},
+        {"##mxf.mirror", ui::Icon::Mirror, "edit.mesh.tool.mirror", "edit.mesh.tool.mirror.tip", false,
+         Hotkey::Mirror},
+    };
     ui::RibbonGroup(i18n::tr("ribbon.group.transform"), ui::Icon::Move, [&] {
         const bool live = session != nullptr;
         edit::TransformOptions fallbackGizmo;
@@ -939,31 +976,14 @@ void Ribbon::BuildMeshTransformGroup() {
         for (usize i = 0; i < 3; ++i)
             if (Live(i == 0, kMove[i], live, gizmo.tool == kTools[i]) == Press::Main)
                 gizmo.tool = kTools[i];
-        // World, Local and View, as a level's are: here Local is the mesh's own
-        // mean normal and longest edge, which is what `FrameOfSelection`
-        // measures over every vertex of it.
-        // Parent has no meaning for an element and reads as World.
-        const bool localOrView =
-            gizmo.space == edit::TransformSpace::Local || gizmo.space == edit::TransformSpace::View;
-        const Press space = Live(false, kMove[3], live, localOrView);
-        const ui::PopupAnchor spaceAnchor = ui::RibbonIconAnchor();
-        if (space != Press::None)
-            ImGui::OpenPopup("##mxf.spacemenu");
-        ui::SetNextPopupUnder(spaceAnchor);
-        if (ImGui::BeginPopup("##mxf.spacemenu")) {
-            if (ImGui::MenuItem(i18n::tr("edit.space.world"), nullptr, !localOrView))
-                gizmo.space = edit::TransformSpace::World;
-            if (ImGui::MenuItem(i18n::tr("edit.space.local"), nullptr, gizmo.space == edit::TransformSpace::Local))
-                gizmo.space = edit::TransformSpace::Local;
-            if (ImGui::MenuItem(i18n::tr("edit.space.view"), nullptr, gizmo.space == edit::TransformSpace::View))
-                gizmo.space = edit::TransformSpace::View;
-            ImGui::EndPopup();
-        }
-        if (Live(false, kMove[4], live, gizmo.snapTranslate) == Press::Main)
-            gizmo.snapTranslate = !gizmo.snapTranslate;
         if (Live(true, kNormals, live, tools.recomputeNormals) == Press::Main)
             tools.recomputeNormals = !tools.recomputeNormals;
+        if (Live(false, kShape[0], live, Previewing(session, edit::LiveTool::Lattice)) == Press::Main)
+            elementOverlay_.ControlGizmo();
+        if (Live(false, kShape[1], live, elementOverlay_.MirrorArmed()) == Press::Main)
+            elementOverlay_.Mirror();
         ui::EndRibbonRows();
+        BuildMeshSpaceRows(gizmo, live);
     });
 }
 
@@ -1087,11 +1107,11 @@ void Ribbon::BuildElementLevelGroups(edit::MeshLevel level) {
         {"##xf.move", ui::Icon::Move, "edit.move", nullptr, false, Hotkey::Move},
         {"##xf.rotate", ui::Icon::Rotate, "edit.rotate", nullptr, false, Hotkey::Rotate},
         {"##xf.scale", ui::Icon::Scale, "edit.scale", nullptr, false, Hotkey::Scale},
-        {"##xf.space", ui::Icon::Cube, "edit.space", nullptr, true},
-        {"##xf.snap", ui::Icon::Extents, "edit.snap", nullptr},
         {"##xf.snap_vertex", ui::Icon::SnapVertex, "edit.mesh.transform.snap_vertex",
          "edit.mesh.transform.snap_vertex.tip"},
     };
+    static constexpr LevelCommand kLattice = {"##xf.lattice", ui::Icon::Lattice, "edit.mesh.tool.lattice",
+                                              "edit.mesh.tool.lattice.polygon.tip", false, Hotkey::ControlGizmo};
     static constexpr LevelCommand kWeldOnSnap = {"##xf.weld_on_snap", ui::Icon::Weld,
                                                  "edit.mesh.transform.weld_on_snap",
                                                  "edit.mesh.transform.weld_on_snap.tip"};
@@ -1118,32 +1138,10 @@ void Ribbon::BuildElementLevelGroups(edit::MeshLevel level) {
         for (usize i = 0; i < 3; ++i)
             if (Live(i == 0, kMove[i], live, gizmo.tool == kTools[i]) == Press::Main)
                 gizmo.tool = kTools[i];
-        // The levels' spaces are World, Local (§5.3) -- the selection's mean
-        // normal and its longest edge -- and View.
-        // Parent has no meaning for an element and reads as World.
-        const bool localOrView =
-            gizmo.space == edit::TransformSpace::Local || gizmo.space == edit::TransformSpace::View;
-        const Press space = Live(false, kMove[3], live, localOrView);
-        const ui::PopupAnchor spaceAnchor = ui::RibbonIconAnchor();
-        if (space != Press::None)
-            ImGui::OpenPopup("##xf.spacemenu");
-        ui::SetNextPopupUnder(spaceAnchor);
-        if (ImGui::BeginPopup("##xf.spacemenu")) {
-            if (ImGui::MenuItem(i18n::tr("edit.space.world"), nullptr, !localOrView))
-                gizmo.space = edit::TransformSpace::World;
-            if (ImGui::MenuItem(i18n::tr("edit.space.local"), nullptr, gizmo.space == edit::TransformSpace::Local))
-                gizmo.space = edit::TransformSpace::Local;
-            if (ImGui::MenuItem(i18n::tr("edit.space.view"), nullptr, gizmo.space == edit::TransformSpace::View))
-                gizmo.space = edit::TransformSpace::View;
-            ImGui::EndPopup();
-        }
-        if (Live(false, kMove[4], live, gizmo.snapTranslate) == Press::Main)
-            gizmo.snapTranslate = !gizmo.snapTranslate;
-        if (Live(false, kMove[5], live, tools.snapVertex) == Press::Main)
+        if (Live(false, kMove[3], live, tools.snapVertex) == Press::Main)
             tools.snapVertex = !tools.snapVertex;
-        if (Live(true, kWeldOnSnap, live && tools.snapVertex, tools.weldOnSnap) == Press::Main)
+        if (Live(false, kWeldOnSnap, live && tools.snapVertex, tools.weldOnSnap) == Press::Main)
             tools.weldOnSnap = !tools.weldOnSnap;
-        ImGui::SameLine(0.0f, ui::RibbonIconGap());
         LevelRow({&kShape[1], 2});
         if (Live(false, kNormals, live, tools.recomputeNormals) == Press::Main)
             tools.recomputeNormals = !tools.recomputeNormals;
@@ -1176,7 +1174,13 @@ void Ribbon::BuildElementLevelGroups(edit::MeshLevel level) {
                 }
             ImGui::EndPopup();
         }
+        // The Control Gizmo bends the selected polygons, so it is the Polygon
+        // level's alone; after the popup, so its anchor is Make Planar's.
+        if (level == L::Polygon &&
+            Live(false, kLattice, live, Previewing(session, edit::LiveTool::Lattice)) == Press::Main)
+            elementOverlay_.ControlGizmo();
         ui::EndRibbonRows();
+        BuildMeshSpaceRows(gizmo, live);
     });
 
     // ---- The level's own group ----
@@ -2410,8 +2414,10 @@ void Ribbon::BuildSceneGroup() {
                               seqs[std::clamp(sel, 0, static_cast<i32>(seqs.size()) - 1)].c_str())) {
             for (i32 i = 0; i < static_cast<i32>(seqs.size()); ++i) {
                 const bool isSel = (i == sel);
+                ImGui::PushID(i);
                 if (ImGui::Selectable(seqs[i].c_str(), isSel))
                     playback.SelectSequence(i);
+                ImGui::PopID();
                 if (isSel)
                     ImGui::SetItemDefaultFocus();
             }

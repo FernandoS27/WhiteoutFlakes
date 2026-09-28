@@ -300,6 +300,36 @@ public:
     /// what commits. A second press of the same button applies it too.
     void Symmetrize();
     void MakePlanar();
+    /// The Control Gizmo: a lattice fitted round the selected meshes (Mesh
+    /// level) or polygons (Polygon level), whose points the gizmo moves to bend
+    /// what is inside. An open gesture, so Apply journals it and Esc puts it back.
+    void ControlGizmo();
+    /// Mirror (Mesh level): its plane armed at the pivot with the reflection
+    /// drawn, the caddy beside it, and Apply what reflects.
+    void Mirror();
+    bool MirrorArmed() const {
+        return armed_ == edit::ToolId::Mirror;
+    }
+    /// All, None and Invert over the lattice's points while one is open. False,
+    /// with nothing done, when none is.
+    bool LatticeSelect(edit::ElementCommand command);
+    /// A field that is a button, pressed in the caddy or the panel: Reset.
+    void FieldPressed(edit::ToolParam param);
+    /// The shot's Control Gizmo: opened over the selection with @p divisions,
+    /// and the lattice's top far corner pulled by @p pull (document space) once
+    /// the first edit's rebuild has landed, so the bend is on screen.
+    void LatticeForShot(u32 divisions, Vector3f pull) {
+        shotLattice_ = 1;
+        shotLatticeDivisions_ = divisions;
+        shotLatticePull_ = pull;
+    }
+    /// The shot's Mirror: armed over the selected meshes on @p axis, and with
+    /// @p apply run with @p copy, so the reflected copy is what is on screen.
+    void MirrorToolForShot(u32 axis, bool apply, bool copy) {
+        shotMirrorTool_ = static_cast<i32>(axis);
+        shotMirrorApply_ = apply;
+        shotMirrorCopy_ = copy;
+    }
     /// Whether a press is armed with its plane up, so the wheel and the panel
     /// can tell.
     /// Light the edges @p tool would take away, for this frame (UX §7.5).
@@ -516,6 +546,23 @@ private:
     /// Make Planar's result: every selected point on the plane, with the way it
     /// travels drawn from where it is now (UX §5.2).
     void DrawPlanarPreview(ImDrawList* dl, edit::EditSession& session, const Matrix44f& toRender);
+    /// Mirror's result: every edge of the selected meshes reflected in the
+    /// plane as it now stands.
+    void DrawMirroredMeshes(ImDrawList* dl, edit::EditSession& session, const Matrix44f& toRender);
+
+    // ---- The Control Gizmo ----
+    /// The lattice put round the selection, on the axes the Space row names.
+    void BeginControlGizmo(edit::EditSession& session);
+    /// One frame of an open lattice: its cage and points, their pick and
+    /// marquee, and the gizmo over the picked points. True: the pointer is its.
+    bool RunLattice(ImDrawList* dl, edit::EditSession& session, bool blocked);
+    /// Whether the session's open gesture is the lattice this overlay holds.
+    bool LatticeAlive(const edit::EditSession& session) const;
+    /// Forget the lattice: its gesture was applied, cancelled or replaced.
+    void CloseLattice();
+    /// Every point back at rest, or the lattice refitted with the caddy's
+    /// divisions: both are a refit, the reset keeping the count it has.
+    void RefitLatticeNow(bool keepCount);
     /// Where @p px meets the armed plane, in document space. False when the ray
     /// runs along the plane, which is a camera looking down its edge.
     bool PlanePointAt(ImVec2 px, const Matrix44f& toRender, Vector3f* at) const;
@@ -603,6 +650,7 @@ private:
     u32 shotDivide_ = 0;
     f32 shotAmount_ = 0.0f;
     void RunShotMove(edit::EditSession& session);
+    void RunShotLattice(edit::EditSession& session);
     // The tools.
     ClickMode clickMode_ = ClickMode::None;
     u32 clickMesh_ = ~0u;
@@ -680,6 +728,28 @@ private:
     /// A Fast Hinge's angle is the ring's, signed by the ring's axis against the
     /// hinge's (§5.3 rule 12): +1 when they run the same way, else -1.
     f32 hingeSign_ = 1.0f;
+    // The Control Gizmo's lattice, the vertices inside it and the session whose
+    // gesture it is; its picked points and the drag working them.
+    edit::LatticeDrag lattice_;
+    bool latticeOpen_ = false;
+    u64 latticeSession_ = 0;
+    /// The count it was fitted with, so Reset keeps it whatever the caddy says.
+    u32 latticeDivisions_[3] = {3, 3, 3};
+    edit::IndexSelection latticePicks_;
+    ui::DragSelect latticeSelect_;
+    bool latticeMoving_ = false;
+    std::vector<Vector3f> latticeGrab_;      ///< Every point where the drag found it.
+    edit::SelectionFrame latticeFrame_;      ///< The gizmo at `began`.
+    Matrix44f latticeDelta_ = Matrix44f::identity();
+    /// The Parent space's axes, the bone the selection hangs from, taken as it
+    /// opened; the world's when nothing binds it.
+    Vector3f latticeParent_[3] = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}};
+    u8 shotLattice_ = 0; ///< 1 open, 2 pull once mapped, 0 done.
+    u32 shotLatticeDivisions_ = 3;
+    Vector3f shotLatticePull_{0, 0, 0};
+    i32 shotMirrorTool_ = -1;
+    bool shotMirrorApply_ = false;
+    bool shotMirrorCopy_ = false;
     /// The hinge a Shift+Rotate takes (§5.3 rule 11): at the Polygon level the
     /// selection's boundary edge nearest (@p x, @p y) on screen, at the Edge
     /// and Border levels the selected edges' vertex nearest it. False with

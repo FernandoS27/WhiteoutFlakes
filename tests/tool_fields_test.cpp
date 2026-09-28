@@ -45,6 +45,7 @@ constexpr ToolId kWithFields[] = {
     ToolId::Connect, ToolId::LoopCut,       ToolId::ToQuads,    ToolId::Weld,
     ToolId::Remove,  ToolId::Divide,        ToolId::Slice,      ToolId::Symmetrize,
     ToolId::MakePlanar, ToolId::ToPolygons, ToolId::Detach,     ToolId::Primitive,
+    ToolId::ControlGizmo, ToolId::Mirror,
 };
 
 bool HasFieldsSomewhere(ToolId tool, const edit::ElementTools& state) {
@@ -124,6 +125,24 @@ TEST_CASE("Each tool's fields are the ones the design lists") {
     CHECK(ParamsOf(ToolId::Primitive, MeshLevel::Polygon, state) ==
           std::vector<ToolParam>{ToolParam::PrimitiveSize, ToolParam::PrimitiveSides,
                                  ToolParam::PrimitiveSegments, ToolParam::PrimitiveTo});
+    // The Control Gizmo's subdivisions and its Reset, at both its levels; a
+    // new count re-plans, which is what refits the lattice.
+    for (const MeshLevel level : {MeshLevel::Mesh, MeshLevel::Polygon}) {
+        CHECK(ParamsOf(ToolId::ControlGizmo, level, state) ==
+              std::vector<ToolParam>{ToolParam::LatticeDivisions, ToolParam::LatticeReset});
+        const std::vector<edit::ToolField> fields = edit::FieldsOf(ToolId::ControlGizmo, level, state);
+        CHECK(fields[0].kind == FieldKind::Int3);
+        CHECK(fields[0].replans);
+        CHECK(fields[0].low >= 1.0f);
+        CHECK(fields[1].kind == FieldKind::Press);
+    }
+    CHECK(ParamsOf(ToolId::Mirror, MeshLevel::Mesh, state) ==
+          std::vector<ToolParam>{ToolParam::MirrorAxis, ToolParam::MirrorPivot, ToolParam::MirrorCopy,
+                                 ToolParam::MirrorBones});
+    // 3ds Max's FFD 4x4x4 by default, and Mirror across the model's sides.
+    for (const u32 cells : state.latticeDivisions)
+        CHECK(cells == 3);
+    CHECK(state.mirrorAxis == 1);
 }
 
 TEST_CASE("A primitive's size is three numbers, because the shape's own size is") {

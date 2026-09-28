@@ -47,6 +47,10 @@ u32 ReadChoice(edit::ToolParam param, const edit::ElementTools& tools) {
         return std::min<u32>(tools.detachTo, 2);
     case edit::ToolParam::PrimitiveTo:
         return std::min<u32>(tools.primitiveTo, 1);
+    case edit::ToolParam::MirrorAxis:
+        return std::min<u32>(tools.mirrorAxis, 2);
+    case edit::ToolParam::MirrorPivot:
+        return std::min<u32>(tools.mirrorPivot, 1);
     default:
         return 0;
     }
@@ -78,8 +82,23 @@ void WriteChoice(edit::ToolParam param, edit::ElementTools& tools, u32 value) {
     case edit::ToolParam::PrimitiveTo:
         tools.primitiveTo = value;
         break;
+    case edit::ToolParam::MirrorAxis:
+        tools.mirrorAxis = value;
+        break;
+    case edit::ToolParam::MirrorPivot:
+        tools.mirrorPivot = value;
+        break;
     default:
         break;
+    }
+}
+
+u32* Int3Of(edit::ToolParam param, edit::ElementTools& tools) {
+    switch (param) {
+    case edit::ToolParam::LatticeDivisions:
+        return tools.latticeDivisions;
+    default:
+        return nullptr;
     }
 }
 
@@ -132,6 +151,10 @@ bool ReadBool(edit::ToolParam param, const edit::ElementTools& tools) {
         return tools.dissolveFlagged;
     case edit::ToolParam::CleanVertices:
         return tools.cleanVertices;
+    case edit::ToolParam::MirrorCopy:
+        return tools.mirrorCopy;
+    case edit::ToolParam::MirrorBones:
+        return tools.mirrorBones;
     default:
         return false;
     }
@@ -153,6 +176,12 @@ void WriteBool(edit::ToolParam param, edit::ElementTools& tools, bool value) {
         break;
     case edit::ToolParam::CleanVertices:
         tools.cleanVertices = value;
+        break;
+    case edit::ToolParam::MirrorCopy:
+        tools.mirrorCopy = value;
+        break;
+    case edit::ToolParam::MirrorBones:
+        tools.mirrorBones = value;
         break;
     default:
         break;
@@ -275,6 +304,29 @@ ToolFieldEdit BuildToolFields(std::span<const edit::ToolField> fields, edit::Ele
             }
             break;
         }
+        case edit::FieldKind::Int3: {
+            // One count per axis in one row, as a size is three numbers.
+            u32* counts = Int3Of(field.param, tools);
+            i32 value[3] = {counts ? static_cast<i32>(counts[0]) : 0, counts ? static_cast<i32>(counts[1]) : 0,
+                            counts ? static_cast<i32>(counts[2]) : 0};
+            if (counts && ImGui::SliderInt3(T(field.label), value, static_cast<i32>(field.low),
+                                            static_cast<i32>(field.high))) {
+                for (u32 a = 0; a < 3; ++a)
+                    counts[a] = static_cast<u32>(std::clamp(value[a], static_cast<i32>(field.low),
+                                                            static_cast<i32>(field.high)));
+                result.param = field.param;
+                moved = true;
+            }
+            break;
+        }
+        case edit::FieldKind::Press:
+            // The press is the whole edit, released as it is made.
+            if (ImGui::Button(T(field.label))) {
+                result.param = field.param;
+                result.released = true;
+                moved = true;
+            }
+            break;
         case edit::FieldKind::Bool: {
             bool value = ReadBool(field.param, tools);
             if (ImGui::Checkbox(T(field.label), &value)) {

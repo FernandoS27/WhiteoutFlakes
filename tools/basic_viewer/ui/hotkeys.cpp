@@ -127,6 +127,9 @@ constexpr Command kCommands[] = {
     // Blender's Triangulate Faces.
     {H::Triangulate, "mesh_triangulate", G::Mesh, kMesh, {K(kCtrl | ImGuiKey_T)}},
     {H::Retriangulate, "mesh_retriangulate", G::Mesh, kMesh, {K(kCtrl | kShift | ImGuiKey_T)}},
+    // G for the gizmo it puts up; Mirror sits by Symmetrize's Ctrl+M.
+    {H::ControlGizmo, "mesh_control_gizmo", G::Mesh, kMesh, {K(kCtrl | ImGuiKey_G)}},
+    {H::Mirror, "mesh_mirror", G::Mesh, kMesh, {K(kCtrl | kShift | ImGuiKey_M)}},
 
     {H::UvSelectTool, "uv_select_tool", G::Uv, kUv, {K(ImGuiKey_Q)}},
     {H::UvCutTool, "uv_cut_tool", G::Uv, kUv, {K(ImGuiKey_K)}},

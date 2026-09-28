@@ -39,6 +39,10 @@ class SettingsWindow;
 class WowAppearance;
 struct UiContext;
 
+namespace edit {
+struct TransformOptions;
+}
+
 class Ribbon {
 public:
     Ribbon(UiContext& ctx, MenuBar& menus, AnimationWindow& animationWindow, OpenDialog& openDialog,
@@ -93,6 +97,9 @@ private:
     /// The Mesh level's gizmo: Move, Rotate, Scale, Space and the grid snap,
     /// over whole meshes (EDIT_MODE_MODELLING_UX_DESIGN.md §7.5).
     void BuildMeshTransformGroup();
+    /// The Space and Snap rows Nodes has, for the Mesh workspace's gizmos: the
+    /// same four spaces, Parent being the bone the selection is bound to.
+    void BuildMeshSpaceRows(edit::TransformOptions& gizmo, bool live);
     // ---- The Mesh workspace's levels (EDIT_MODE_MODELLING_DESIGN.md §5.1) ----
     /// Mesh, Vertex, Edge, Border and Polygon: five toggles, keys 5 and 1-4.
     void BuildMeshLevelGroup();

@@ -52,7 +52,7 @@ void Redo(wem::Document& document, const MeshGeometryEdit& edit, u32 model);
 std::vector<u32> MeshesOf(const MeshGeometryEdit& edit);
 
 /// Which command opened a gesture: what a second press of it re-plans.
-enum class LiveTool : u8 { Move, ToQuads, Extrude, ExtrudeBorder, Inset, Hinge, Chamfer, Connect, Cut, LoopCut };
+enum class LiveTool : u8 { Move, ToQuads, Extrude, ExtrudeBorder, Inset, Hinge, Chamfer, Connect, Cut, LoopCut, Lattice };
 
 /// A tool's preview, open across frames with the mouse up (§5.4), held by the
 /// session so that every path that could act under it meets it in one place.

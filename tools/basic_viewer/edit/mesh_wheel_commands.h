@@ -75,6 +75,8 @@ enum class MeshWheelCommand : u8 {
     Retriangulate,
     Triangulate,
     EditTriangulation,
+    ControlGizmo,
+    Mirror,
     Merge,
     // Select >.
     SelectAll,

@@ -91,9 +91,12 @@ void CreateKeyDialog::Build() {
     // ---- Where the pose comes from, and where it goes ----
     ImGui::SetNextItemWidth(ui::kSettingsFieldWidth);
     if (ImGui::BeginCombo(i18n::tr("createkey.source"), document.clips[source_].name.c_str())) {
-        for (const u32 clip : clips.animations)
+        for (const u32 clip : clips.animations) {
+            ImGui::PushID(static_cast<int>(clip));
             if (ImGui::Selectable(document.clips[clip].name.c_str(), clip == source_))
                 source_ = clip;
+            ImGui::PopID();
+        }
         ImGui::EndCombo();
     }
     // A time in the timeline's scale: milliseconds, or whole frames of it,

@@ -8,6 +8,7 @@
 #include <whiteout/models/wem/geometry/attributes.h>
 #include <whiteout/models/wem/geometry/ops.h>
 #include <whiteout/models/wem/geometry/topology.h>
+#include <whiteout/models/wem/nodes/node.h>
 #include <whiteout/models/wem/reflect_bytes.h>
 #include <whiteout/models/wem/skinning/points.h>
 
@@ -89,6 +90,19 @@ std::vector<u32> FacesAround(const wem::Mesh& mesh, const std::vector<u32>& vert
                 faces.push_back(f.value());
     }
     return SortedUnique(std::move(faces));
+}
+
+/// @p around re-shaded where the points moved, as every frame of a move is.
+void Reshade(wem::Mesh& mesh, const std::vector<u32>& around) {
+    if (!mesh.hasConnectivity())
+        return;
+    std::vector<geom::FaceId> faces;
+    faces.reserve(around.size());
+    for (const u32 f : around)
+        faces.push_back(geom::FaceId(f));
+    geom::RecomputeNormals(mesh, faces, geom::ShadingAngle(mesh));
+    if (mesh.attributes.has(geom::names::kTangent, geom::Domain::Halfedge))
+        geom::RecomputeTangents(mesh, faces, 0);
 }
 
 /// Every mesh of @p written back as it was: a refused command writes nothing.
@@ -342,6 +356,44 @@ SelectionFrame FrameOfSelection(const ElementScope& scope, MeshLevel level, bool
     return frame;
 }
 
+bool AlignToBone(const ElementScope& scope, MeshLevel level, SelectionFrame& frame) {
+    const wem::Model& model = ModelOf(scope.session);
+    std::vector<f32> pull(model.nodes.size(), 0.0f);
+    for (const u32 m : MovedMeshes(scope, level)) {
+        const PreparedMesh& view = *scope.views.Of(m);
+        const wem::Mesh& mesh = view.View(model, m);
+        const std::vector<u32> vertices = VerticesOf(scope, m, level);
+        if (!mesh.skin.empty()) {
+            for (const u32 v : vertices)
+                if (v < mesh.skin.vertexCount())
+                    for (const geom::Influence& influence : mesh.skin.forVertex(v))
+                        if (influence.bone < pull.size())
+                            pull[influence.bone] += influence.weight;
+            continue;
+        }
+        // No skin: a rigid section binds every vertex of its faces to its node.
+        const std::span<const u32> sectionOf =
+            mesh.attributes.get<const u32>(geom::names::kSection, geom::Domain::Face);
+        for (const u32 f : FacesAround(mesh, vertices)) {
+            const u32 section = f < sectionOf.size() ? sectionOf[f] : 0u;
+            if (section < mesh.sections.size() && mesh.sections[section].rigidNode &&
+                *mesh.sections[section].rigidNode < pull.size())
+                pull[*mesh.sections[section].rigidNode] += 1.0f;
+        }
+    }
+    const auto most = std::max_element(pull.begin(), pull.end());
+    if (most == pull.end() || !(*most > 0.0f))
+        return false;
+    const Matrix44f bind = wem::ToMatrix(model.nodes.worldBind(static_cast<u32>(most - pull.begin())));
+    for (i32 a = 0; a < 3; ++a) {
+        const Vector3f axis{bind.data[a][0], bind.data[a][1], bind.data[a][2]};
+        if (!(axis.length() > 1e-9f))
+            return false;
+        frame.axis[a] = axis.normalized();
+    }
+    return true;
+}
+
 ToolRefusal BeginMove(const ElementScope& scope, MeshLevel level, MoveDrag& drag, u32 primaryMesh,
                       u32 primaryVertex) {
     EditSession& session = scope.session;
@@ -421,15 +473,8 @@ void MoveTo(EditSession& session, MoveDrag& drag, const Matrix44f& delta, const 
             const bool primary = snapTo && part.mesh == drag.primaryMesh && part.base[i] == drag.primaryBase;
             positions[part.vertices[i]] = primary ? *snapTo : ::whiteout::transform_point(part.base[i], delta);
         }
-        if (reshade && mesh.hasConnectivity()) {
-            std::vector<geom::FaceId> faces;
-            faces.reserve(part.faces.size());
-            for (const u32 f : part.faces)
-                faces.push_back(geom::FaceId(f));
-            geom::RecomputeNormals(mesh, faces, geom::ShadingAngle(mesh));
-            if (mesh.attributes.has(geom::names::kTangent, geom::Domain::Halfedge))
-                geom::RecomputeTangents(mesh, faces, 0);
-        }
+        if (reshade)
+            Reshade(mesh, part.faces);
         session.NoteLiveWrite(part.mesh);
     }
 }
@@ -508,6 +553,108 @@ ToolRefusal EndMove(const ElementScope& scope, MoveDrag& drag, bool weld) {
     session.ApplyLive();
     drag = {};
     return refusal;
+}
+
+// ---- The Control Gizmo -------------------------------------------------------------
+
+namespace {
+
+/// @p divisions as the lattice's points: one more than cells along each axis.
+void PointsOf(const u32 (&divisions)[3], u32 (&points)[3]) {
+    for (u32 a = 0; a < 3; ++a)
+        points[a] = std::clamp(divisions[a], 1u, geom::kMaxLatticePoints - 1) + 1;
+}
+
+/// @p drag's lattice fitted round every base, and each base placed in it.
+void FitAround(LatticeDrag& drag, const Vector3f (&axes)[3], const u32 (&divisions)[3]) {
+    std::vector<Vector3f> all;
+    for (const LatticeDrag::Part& part : drag.parts)
+        all.insert(all.end(), part.base.begin(), part.base.end());
+    u32 points[3];
+    PointsOf(divisions, points);
+    drag.lattice = geom::FitLattice(all, axes, points);
+    for (LatticeDrag::Part& part : drag.parts) {
+        part.coordinates.resize(part.base.size());
+        for (usize i = 0; i < part.base.size(); ++i)
+            part.coordinates[i] = geom::LatticeCoordinates(drag.lattice, part.base[i]);
+    }
+}
+
+} // namespace
+
+ToolRefusal BeginLattice(const ElementScope& scope, MeshLevel level, LatticeDrag& drag, const Vector3f (&axes)[3],
+                         const u32 (&divisions)[3]) {
+    EditSession& session = scope.session;
+    session.Settle();
+    drag = {};
+    if (level != MeshLevel::Mesh && level != MeshLevel::Polygon)
+        return {.model = wem::geom::ModelRefusal::EmptySelection};
+    const std::vector<u32> meshes = MovedMeshes(scope, level);
+    if (meshes.empty())
+        return {.model = wem::geom::ModelRefusal::EmptySelection};
+    // The points in each view's numbering, read before a first edit writes the
+    // view over the document's mesh, as a move reads them (§4.2).
+    std::vector<std::vector<u32>> vertices;
+    for (const u32 m : meshes)
+        vertices.push_back(VerticesOf(scope, m, level));
+    LiveGesture gesture;
+    gesture.tool = LiveTool::Lattice;
+    gesture.level = level;
+    gesture.selectionBefore = session.ElementPicks();
+    gesture.renumbers = false;
+    gesture.planSelects = false;
+    const ToolRefusal refusal = CaptureAndWrite(scope, meshes, gesture.captured);
+    if (refusal.Refused())
+        return refusal;
+    wem::Model& model = ModelOf(session);
+    for (usize i = 0; i < meshes.size(); ++i) {
+        const wem::Mesh& mesh = model.meshes[meshes[i]];
+        const std::span<const Vector3f> positions =
+            mesh.attributes.get<const Vector3f>(geom::names::kPosition, geom::Domain::Vertex);
+        LatticeDrag::Part part;
+        part.mesh = meshes[i];
+        for (const u32 v : vertices[i]) {
+            if (v >= positions.size())
+                continue;
+            part.vertices.push_back(v);
+            part.base.push_back(positions[v]);
+        }
+        part.faces = FacesAround(mesh, part.vertices);
+        // Nothing renumbers, and the finish keeps the bent faces' rows valid.
+        wem::geom::ModelPlan plan;
+        plan.renumbers = false;
+        plan.changedFaces = part.faces;
+        gesture.plans.push_back(std::move(plan));
+        drag.parts.push_back(std::move(part));
+    }
+    FitAround(drag, axes, divisions);
+    session.BeginLive(std::move(gesture), /*reshaped=*/false);
+    return {};
+}
+
+void DeformLattice(EditSession& session, const LatticeDrag& drag, bool reshade) {
+    wem::Model& model = ModelOf(session);
+    std::vector<Vector3f> placed;
+    for (const LatticeDrag::Part& part : drag.parts) {
+        if (part.mesh >= model.meshes.size())
+            continue;
+        wem::Mesh& mesh = model.meshes[part.mesh];
+        const std::span<Vector3f> positions = mesh.attributes.get<Vector3f>(geom::names::kPosition, geom::Domain::Vertex);
+        placed.resize(part.base.size());
+        geom::DeformByLattice(drag.lattice, part.base, part.coordinates, placed);
+        for (usize i = 0; i < part.vertices.size(); ++i)
+            if (part.vertices[i] < positions.size())
+                positions[part.vertices[i]] = placed[i];
+        if (reshade)
+            Reshade(mesh, part.faces);
+        session.NoteLiveWrite(part.mesh);
+    }
+}
+
+void RefitLattice(EditSession& session, LatticeDrag& drag, const u32 (&divisions)[3], bool reshade) {
+    const Vector3f axes[3] = {drag.lattice.axis[0], drag.lattice.axis[1], drag.lattice.axis[2]};
+    FitAround(drag, axes, divisions);
+    DeformLattice(session, drag, reshade);
 }
 
 // ---- Presses ---------------------------------------------------------------------
@@ -1683,6 +1830,62 @@ ToolRefusal RunSymmetrize(const ElementScope& scope, MeshLevel level, u32 axis, 
     return PressOverMeshes(scope, level, true, [&](wem::Mesh& mesh, const geom::ElementSet&) {
         return geom::PlanSymmetrize(mesh, skinning::BuildPointTable(mesh), params, boneMirror);
     });
+}
+
+ToolRefusal RunMirror(const ElementScope& scope, const Vector3f& origin, const Vector3f& normal, u32 axis, bool copy,
+                      bool bones) {
+    EditSession& session = scope.session;
+    session.Settle();
+    const std::vector<u32> meshes = MovedMeshes(scope, MeshLevel::Mesh);
+    if (meshes.empty())
+        return {.model = wem::geom::ModelRefusal::EmptySelection};
+    // Skin's own bone map, as Symmetrize takes it: the two agree on what
+    // mirrors what.
+    std::vector<u32> boneMirror;
+    if (bones) {
+        const std::vector<wem::skinning::BoneMirror> mirrors = wem::skinning::BuildBoneMirror(
+            ModelOf(session).nodes, static_cast<wem::skinning::MirrorAxis>(std::min(2u, axis)));
+        for (const wem::skinning::BoneMirror& one : mirrors)
+            boneMirror.push_back(one.node == wem::kInvalidNode ? wem::geom::kInvalidId : one.node);
+    }
+    wem::geom::MirrorParams params;
+    params.origin = origin;
+    params.normal = normal;
+    if (!copy) {
+        const auto none = [](const ElementSelections&, u32, wem::Mesh&) { return geom::ElementSet{}; };
+        return PressOver(scope, MeshLevel::Mesh, meshes, true, none, [&](wem::Mesh& mesh, const geom::ElementSet&) {
+            return geom::PlanMirror(mesh, params, boneMirror);
+        });
+    }
+    // Copies: each selected mesh copied whole, prepared as a first edit would
+    // prepare it, reflected, and appended -- one entry, whose undo takes them
+    // away again, and the copies selected, as Duplicate leaves its own.
+    wem::Model& model = ModelOf(session);
+    std::vector<wem::Mesh> reflected;
+    for (const u32 m : meshes) {
+        wem::Mesh made = model.meshes[m];
+        if (!geom::IsModelled(made))
+            geom::PrepareForModelling(made);
+        made.ensureConnectivity();
+        wem::geom::ModelPlan plan = geom::PlanMirror(made, params, boneMirror);
+        if (plan.refused())
+            return {.model = plan.refusal};
+        geom::FinishTool(made, plan, session.ElementToolState().creaseAngle * kDegrees);
+        reflected.push_back(std::move(made));
+    }
+    MeshGeometryEdit edit;
+    edit.level = MeshLevel::Mesh;
+    edit.selectionBefore = session.ElementPicks();
+    std::vector<u32> made;
+    for (wem::Mesh& mesh : reflected) {
+        made.push_back(static_cast<u32>(model.meshes.size()));
+        AppendMesh(session, edit, std::move(mesh));
+    }
+    edit.selectionAfter = edit.selectionBefore;
+    if (!session.Commit(EditStep(std::move(edit))))
+        return {.model = wem::geom::ModelRefusal::EmptySelection};
+    session.MeshPicks().SetAll(made);
+    return {};
 }
 
 ToolRefusal RunMakePlanar(const ElementScope& scope, MeshLevel level, u32 axis,

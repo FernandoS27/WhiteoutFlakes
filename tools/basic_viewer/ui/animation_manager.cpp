@@ -277,9 +277,12 @@ void AnimationManager::BuildNewPopup(edit::EditSession& session) {
         ImGui::Indent();
         ImGui::SetNextItemWidth(ui::kSettingsFieldWidth);
         if (ImGui::BeginCombo("##basedsource", document.clips[basedSource_].name.c_str())) {
-            for (const u32 clip : clips.animations)
+            for (const u32 clip : clips.animations) {
+                ImGui::PushID(static_cast<int>(clip));
                 if (ImGui::Selectable(document.clips[clip].name.c_str(), clip == basedSource_))
                     basedSource_ = clip;
+                ImGui::PopID();
+            }
             ImGui::EndCombo();
         }
         if (basedOn_ == 2) {

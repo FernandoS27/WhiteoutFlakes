@@ -259,6 +259,30 @@ TEST_CASE("The plane tools place the plane and then turn it") {
     CHECK(edit::Advance(planar));
 }
 
+TEST_CASE("The Control Gizmo asks for its polygons, and Mirror is the Mesh level's plane") {
+    // Whole meshes up there, what is selected down here: the target only.
+    CHECK(edit::RunsAt(ToolId::ControlGizmo, MeshLevel::Mesh));
+    CHECK(edit::RunsAt(ToolId::ControlGizmo, MeshLevel::Polygon));
+    CHECK_FALSE(edit::RunsAt(ToolId::ControlGizmo, MeshLevel::Vertex));
+    CHECK(Shape(ToolId::ControlGizmo, MeshLevel::Mesh).empty());
+    CHECK(Shape(ToolId::ControlGizmo, MeshLevel::Polygon) == std::vector{MeshStep::Target});
+    CHECK(edit::PickOf(ToolId::ControlGizmo, MeshStep::Target, MeshLevel::Polygon) == PickKind::Polygon);
+    CHECK(edit::Done(edit::BeginDraft(ToolId::ControlGizmo, MeshLevel::Polygon, true)));
+    CHECK_FALSE(edit::Done(Armed(ToolId::ControlGizmo, MeshLevel::Polygon)));
+    // Mirror's plane is the gizmo's to move, as Slice's is.
+    CHECK(edit::LevelsOf(ToolId::Mirror) == (1u << static_cast<u8>(MeshLevel::Mesh)));
+    CHECK(Shape(ToolId::Mirror, MeshLevel::Mesh).empty());
+    // Both are offered where they run.
+    const auto offered = [](MeshLevel level, ToolId tool) {
+        const std::span<const ToolId> tools = edit::ToolsOffered(level);
+        return std::find(tools.begin(), tools.end(), tool) != tools.end();
+    };
+    CHECK(offered(MeshLevel::Mesh, ToolId::ControlGizmo));
+    CHECK(offered(MeshLevel::Polygon, ToolId::ControlGizmo));
+    CHECK(offered(MeshLevel::Mesh, ToolId::Mirror));
+    CHECK_FALSE(offered(MeshLevel::Polygon, ToolId::Mirror));
+}
+
 TEST_CASE("A join over the whole mesh has nothing to point at first") {
     for (const ToolId tool : {ToolId::ToQuads, ToolId::ToPolygons}) {
         CAPTURE(static_cast<u32>(tool));

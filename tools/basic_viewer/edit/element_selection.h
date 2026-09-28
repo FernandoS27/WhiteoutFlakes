@@ -229,6 +229,16 @@ struct ElementTools {
     bool sliceLocal = false;
     u8 sliceMode = 0;
     bool sliceKeepPositive = true;
+    /// The Control Gizmo's cells per axis; one more point than cells, so the
+    /// default is 3ds Max's FFD 4x4x4.
+    u32 latticeDivisions[3] = {3, 3, 3};
+    /// Mirror: the axis its plane is square to, where the plane starts (0 the
+    /// selection's centre, 1 the model's origin), whether it mirrors copies,
+    /// and whether the skin crosses to the other side's bones.
+    u32 mirrorAxis = 1;
+    u32 mirrorPivot = 0;
+    bool mirrorCopy = false;
+    bool mirrorBones = false;
 };
 
 /// Runs @p command on @p selection at @p level over @p view (with its

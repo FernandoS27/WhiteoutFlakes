@@ -79,7 +79,11 @@
 // be placed, having its base sized, and the same at the Mesh level),
 // edit-mesh-created (the mesh Create makes, wearing no material),
 // edit-mesh-gizmo and -delete (the Mesh level's transform gizmo on a whole
-// mesh, and the question Delete asks before it takes one away),
+// mesh, and the question Delete asks before it takes one away), edit-mesh-space
+// (the Polygon level's gizmo in Parent space), edit-mesh-lattice and
+// -lattice-mesh (the Control Gizmo round a patch of polygons and round a whole
+// mesh, one corner pulled out), edit-mesh-mirror-tool and -mirrored (Mirror
+// armed over a mesh with its reflection drawn, and applied as a copy),
 // edit-mesh-vertex, -edge, -border and -polygon (the element levels, every drawn
 // mesh offered and a loop selected), edit-mesh-move and -moved (a loop moved,
 // left open and journalled), edit-mesh-weld (a point snapped onto its neighbour

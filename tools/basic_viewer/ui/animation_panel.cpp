@@ -404,7 +404,9 @@ void AnimationPanel::BuildRow(edit::EditSession& session, const edit::TrackRow& 
     wem::Document& document = session.Document();
     const u32 model = session.ModelIndex();
     const edit::TimelineState& timeline = session.Timeline();
-    ImGui::PushID(static_cast<int>(row.target.channel) * 1024 + static_cast<int>(row.target.sub & 1023));
+    // The whole sub: a constraint source's index sits in its high half.
+    ImGui::PushID(static_cast<int>(row.target.channel));
+    ImGui::PushID(static_cast<int>(row.target.sub));
     const wem::AnimChannel* channel = edit::FindChannel(document.models[model], row.target);
     const bool animated = channel && edit::KeyedAnywhere(document, model, channel->id);
 
@@ -481,6 +483,7 @@ void AnimationPanel::BuildRow(edit::EditSession& session, const edit::TrackRow& 
     if (ours && ImGui::IsItemDeactivated())
         EndValue(session);
     ImGui::Unindent();
+    ImGui::PopID();
     ImGui::PopID();
 }
 

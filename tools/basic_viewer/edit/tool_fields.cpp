@@ -27,6 +27,9 @@ constexpr const char* kDetachWays[] = {"edit.mesh.tool.detach.new", "edit.mesh.t
 /// the Mesh level has no selected mesh to put a shell in.
 constexpr const char* kPrimitiveWays[] = {"edit.mesh.tool.primitive.new_mesh",
                                           "edit.mesh.tool.primitive.shell"};
+/// Where Mirror's plane starts, as `ElementTools::mirrorPivot`.
+constexpr const char* kMirrorPivots[] = {"edit.mesh.tool.mirror.pivot.selection",
+                                         "edit.mesh.tool.mirror.pivot.origin"};
 
 ToolField Amount(const char* label) {
     return {.param = ToolParam::Amount, .kind = FieldKind::Amount, .label = label};
@@ -178,6 +181,27 @@ std::vector<ToolField> FieldsOf(ToolId tool, MeshLevel level, const ElementTools
                 Choice(ToolParam::PrimitiveTo, "edit.mesh.tool.primitive.to", kPrimitiveWays, false));
         return fields;
     }
+    case ToolId::ControlGizmo:
+        // A new count is a new lattice, fitted again at rest: 3ds Max's Set
+        // Number of Points does the same.
+        return {{.param = ToolParam::LatticeDivisions,
+                 .kind = FieldKind::Int3,
+                 .label = "edit.mesh.tool.lattice.divisions",
+                 .tip = "edit.mesh.tool.lattice.divisions.tip",
+                 .low = 1.0f,
+                 .high = 12.0f,
+                 .replans = true},
+                {.param = ToolParam::LatticeReset,
+                 .kind = FieldKind::Press,
+                 .label = "edit.mesh.tool.lattice.reset",
+                 .tip = "edit.mesh.tool.lattice.reset.tip"}};
+    case ToolId::Mirror:
+        // The axis and the pivot place the plane; the gizmo moves it from there.
+        return {Choice(ToolParam::MirrorAxis, "edit.mesh.tool.plane", kPlanes, true),
+                Choice(ToolParam::MirrorPivot, "edit.mesh.tool.mirror.pivot", kMirrorPivots, true),
+                Bool(ToolParam::MirrorCopy, "edit.mesh.tool.mirror.copy", "edit.mesh.tool.mirror.copy.tip", false),
+                Bool(ToolParam::MirrorBones, "edit.mesh.tool.mirror.bones", "edit.mesh.tool.mirror.bones.tip",
+                     false)};
     // Nothing to set: a press, or a tool whose whole answer is where it was
     // clicked. These have steps and a name and never a caddy (§3).
     case ToolId::Cut:
@@ -266,6 +290,10 @@ const char* ToolNameKey(ToolId tool) {
         return "edit.mesh.tool.detach";
     case ToolId::Primitive:
         return "edit.mesh.tool.primitive";
+    case ToolId::ControlGizmo:
+        return "edit.mesh.tool.lattice";
+    case ToolId::Mirror:
+        return "edit.mesh.tool.mirror";
     case ToolId::Cut:
         return "edit.mesh.tool.cut";
     case ToolId::TargetWeld:
@@ -341,6 +369,10 @@ const char* ToolTipKey(ToolId tool, MeshLevel level) {
         return "edit.mesh.tool.to_polygons.tip";
     case ToolId::Detach:
         return "edit.mesh.tool.detach.tip";
+    case ToolId::ControlGizmo:
+        return level == MeshLevel::Mesh ? "edit.mesh.tool.lattice.tip" : "edit.mesh.tool.lattice.polygon.tip";
+    case ToolId::Mirror:
+        return "edit.mesh.tool.mirror.tip";
     case ToolId::Cut:
         return "edit.mesh.tool.cut.tip";
     case ToolId::Turn:
@@ -400,6 +432,8 @@ ToolId ToolOf(LiveTool tool) {
     // tools while a chain of clicks is still open.
     case LiveTool::Cut:
         return ToolId::Cut;
+    case LiveTool::Lattice:
+        return ToolId::ControlGizmo;
     // A move has a gizmo rather than a caddy.
     case LiveTool::Move:
         break;
