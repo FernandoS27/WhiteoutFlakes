@@ -646,3 +646,308 @@ TEST_CASE("Lor'themar's chains sleep in a still pose and wake when it moves", "[
         CHECK(reach[i] > 0.05f);
     }
 }
+
+// ---------------------------------------------------------------------------
+// The 12.1 drive, on rigs small enough to work out by hand. Every expected number below comes
+// from `Physics_Update` and `PhysicsRagdoll_SyncKinematicBones` (`PHYS_FORMAT.md` §4.6), so these
+// pin the client's constants, which no corpus model can: a wrong ramp or step clamp still hangs
+// Lor'themar's cloth plausibly.
+// ---------------------------------------------------------------------------
+
+namespace {
+
+namespace wm2 = whiteout::m2;
+namespace wow = whiteout::flakes::renderer::profiles::wow;
+
+/// A kinematic anchor with no shape on bone 0 at the origin, and one dynamic sphere on bone 1
+/// two yards up and a yard across, grouped behind the anchor with no joint between them.
+wm2::Model AnchorAndSphere(f32 follow, f32 gravityScale) {
+    wm2::Model model;
+    model.bones.resize(2);
+    model.bones[1].parentBoneId = 0;
+    model.bones[1].pivot = {1.0f, 0.0f, 2.0f};
+    model.bones[1].flags = static_cast<whiteout::u32>(wm2::BoneFlag::Kinematic);
+
+    wm2::PhysicsData phys;
+    phys.phyt = static_cast<whiteout::u32>(wm2::PhysicsObjectKind::Ragdoll);
+    wm2::PhysicsBody anchor;
+    anchor.type = wm2::PhysicsBodyType::Kinematic;
+    anchor.boneIndex = 0;
+    anchor.shapeCount = 0;
+    anchor.followFactor = follow;
+    anchor.attachment = wm2::kPhysicsAttachmentHasChildren;
+    wm2::PhysicsBody sphere;
+    sphere.type = wm2::PhysicsBodyType::Dynamic;
+    sphere.boneIndex = 1;
+    sphere.position = model.bones[1].pivot;
+    sphere.shapeIndex = 0;
+    sphere.shapeCount = 1;
+    sphere.gravityScale = gravityScale;
+    sphere.attachment = 0;
+    phys.bodies = {anchor, sphere};
+
+    wm2::PhysicsShape shape;
+    shape.shapeType = wm2::PhysicsShapeType::Sphere;
+    shape.density = 1.0f;
+    shape.friction = 0.5f;
+    phys.shapes = {shape};
+    phys.sphereShapes = {wm2::SphereShape{{0.0f, 0.0f, 0.0f}, 0.1f}};
+    model.physics = phys;
+    return model;
+}
+
+whiteout::Vector3f BonePos(const wm2::Model& model, const FrameState& fs, std::size_t i) {
+    const Matrix44f& m = fs.boneWorldMatrices[i];
+    const auto& p = model.bones[i].pivot;
+    return {p.x * m.data[0][0] + p.y * m.data[1][0] + p.z * m.data[2][0] + m.data[3][0],
+            p.x * m.data[0][1] + p.y * m.data[1][1] + p.z * m.data[2][1] + m.data[3][1],
+            p.x * m.data[0][2] + p.y * m.data[1][2] + p.z * m.data[2][2] + m.data[3][2]};
+}
+
+/// Seed @p model at bind, then run one 16 ms frame with bone 0 carried @p dx along X. Returns how
+/// far the sphere on bone 1 went with it.
+f32 CarriedBy(const wm2::Model& model, f32 dx) {
+    auto stage = wow::CreateWowPhysicsStage(model);
+    REQUIRE(stage != nullptr);
+    FrameState fs;
+    fs.boneWorldMatrices.assign(model.bones.size(), Matrix44f::identity());
+    flakes::renderer::animation::PoseStageContext ctx;
+    ctx.frameDtMs = 16;
+    stage->Run(fs, ctx);
+    fs.boneWorldMatrices[0].data[3][0] = dx;
+    stage->Run(fs, ctx);
+    return BonePos(model, fs, 1).x - model.bones[1].pivot.x;
+}
+
+} // namespace
+
+TEST_CASE("A .phys anchor carries its bodies by its follow factor, ramping to a teleport",
+          "[m2][phys]") {
+    // At 16 ms the rate caps at 45, so the linear ramp runs from 11.25 to 22.5 yd/s. Below it
+    // the anchor snaps its follow factor of the way and carries the sphere with it; inside it the
+    // share climbs toward all of the move; past it the anchor teleports. The sphere has no
+    // gravity and no joint, so what it moves by is the carry and nothing else.
+    const wm2::Model rig = AnchorAndSphere(0.5f, 0.0f);
+    CHECK(CarriedBy(rig, 0.05f) == Approx(0.025f).margin(1e-4f)); // 3.1 yd/s: 0.5
+    CHECK(CarriedBy(rig, 0.3f) == Approx(0.25f).margin(1e-4f));   // 18.75: two thirds up, 0.833
+    CHECK(CarriedBy(rig, 0.5f) == Approx(0.5f).margin(1e-4f));    // 31.25: all of it
+}
+
+TEST_CASE("A PHAO list replaces every follow factor with 0.7", "[m2][phys]") {
+    // The list names the host skeletons the authored factors were tuned on; on any other the
+    // client drives with a flat 0.7. The viewer shows a model on no host, so it is always "other".
+    wm2::Model rig = AnchorAndSphere(0.5f, 0.0f);
+    rig.physics->allowList = wm2::PhysicsAllowList{0u, {0x1234u}};
+    CHECK(CarriedBy(rig, 0.05f) == Approx(0.035f).margin(1e-4f));
+}
+
+TEST_CASE("An attached .phys rig anchors to the model, not its bones", "[m2][phys]") {
+    // PHYT 0 and 1 are worn items: their kinematic bodies track the model's own transform, so a
+    // bone the animation moves drags nothing. A file with no PHYT is kind 0.
+    for (const whiteout::u32 kind : {0u, 1u}) {
+        INFO("PHYT " << kind);
+        wm2::Model rig = AnchorAndSphere(0.5f, 0.0f);
+        rig.physics->phyt = kind;
+        CHECK(CarriedBy(rig, 0.05f) == Approx(0.0f).margin(1e-6f));
+    }
+    wm2::Model unset = AnchorAndSphere(0.5f, 0.0f);
+    unset.physics->phyt.reset();
+    CHECK(CarriedBy(unset, 0.05f) == Approx(0.0f).margin(1e-6f));
+}
+
+TEST_CASE("Physics claims only the bones flagged Kinematic", "[m2][phys]") {
+    // `Physics_PostStepAll` writes every dynamic body into the palette, but the next animation
+    // pass keeps that pose only on a bone whose file flags carry 0x400; any other animates, and
+    // its children with it. A claim is how the sampler hears which is which.
+    wm2::Model rig = AnchorAndSphere(0.9f, 1.0f);
+    rig.bones[1].flags = 0;
+    auto stage = wow::CreateWowPhysicsStage(rig);
+    REQUIRE(stage != nullptr);
+    CHECK(stage->Claims().empty());
+
+    FrameState fs;
+    fs.boneWorldMatrices.assign(rig.bones.size(), Matrix44f::identity());
+    flakes::renderer::animation::PoseStageContext ctx;
+    ctx.frameDtMs = 16;
+    for (int frame = 0; frame < 30; ++frame)
+        stage->Run(fs, ctx);
+    // ...and the body still simulates, and this frame's palette still shows it.
+    CHECK(BonePos(rig, fs, 1).z < rig.bones[1].pivot.z - 0.1f);
+
+    rig.bones[1].flags = static_cast<whiteout::u32>(wm2::BoneFlag::Kinematic);
+    stage = wow::CreateWowPhysicsStage(rig);
+    REQUIRE(stage != nullptr);
+    REQUIRE(stage->Claims().size() == 1);
+    CHECK(stage->Claims()[0].node == 1);
+}
+
+TEST_CASE("12.1 builds no stage for a phantom, a future version or a disowned PFID",
+          "[m2][phys]") {
+    const wm2::Model rig = AnchorAndSphere(0.9f, 1.0f);
+    REQUIRE(wow::CreateWowPhysicsStage(rig) != nullptr);
+
+    wm2::Model phantom = rig;
+    phantom.physics->phyt = static_cast<whiteout::u32>(wm2::PhysicsObjectKind::VegetationPhantom);
+    CHECK(wow::CreateWowPhysicsStage(phantom) == nullptr);
+
+    wm2::Model future = rig;
+    future.physics->version = 7;
+    CHECK(wow::CreateWowPhysicsStage(future) == nullptr);
+
+    // The flag disowns the PFID file, not physics as such: an inline PFDC still builds.
+    wm2::Model suppressed = rig;
+    suppressed.globalFlags.value = wm2::GlobalFlag::SuppressPhysicsFile;
+    CHECK(wow::CreateWowPhysicsStage(suppressed) != nullptr);
+    suppressed.physicsFileId = 1234u;
+    CHECK(wow::CreateWowPhysicsStage(suppressed) == nullptr);
+    wm2::Model owned = rig;
+    owned.physicsFileId = 1234u;
+    CHECK(wow::CreateWowPhysicsStage(owned) != nullptr);
+}
+
+TEST_CASE("A long frame steps a thirtieth of a second under g = 10", "[m2][phys]") {
+    // One variable step, clamped to 1/30 (6.0.1 clamped to 1/60), with no accumulator: a 100 ms
+    // frame falls a free body `10 / 30^2` and the simulation runs slow rather than catching up.
+    // -10 is the client's gravity, not a rounding of 9.81; the two differ here by 2%.
+    const wm2::Model rig = AnchorAndSphere(0.9f, 1.0f);
+    auto stage = wow::CreateWowPhysicsStage(rig);
+    REQUIRE(stage != nullptr);
+    FrameState fs;
+    fs.boneWorldMatrices.assign(rig.bones.size(), Matrix44f::identity());
+    flakes::renderer::animation::PoseStageContext ctx;
+    ctx.frameDtMs = 100;
+    stage->Run(fs, ctx);
+    stage->Run(fs, ctx);
+    const f32 drop = rig.bones[1].pivot.z - BonePos(rig, fs, 1).z;
+    CHECK(drop == Approx(10.0f / 900.0f).epsilon(0.005f));
+}
+
+TEST_CASE("Every kind of .phys rig lands on the ground", "[m2][phys]") {
+    // Attachments collide as category 0x20 and ragdolls as 0x10, and both include masks take the
+    // ground's 0x2. A category the table leaves out would fall through the grid unnoticed by
+    // every corpus case, all of which hang their cloth well above it.
+    for (const whiteout::u32 kind : {0u, 1u, 3u, 4u}) {
+        INFO("PHYT " << kind);
+        wm2::Model rig = AnchorAndSphere(0.9f, 1.0f);
+        rig.physics->phyt = kind;
+        auto stage = wow::CreateWowPhysicsStage(rig);
+        REQUIRE(stage != nullptr);
+        FrameState fs;
+        fs.boneWorldMatrices.assign(rig.bones.size(), Matrix44f::identity());
+        flakes::renderer::animation::PoseStageContext ctx;
+        ctx.frameDtMs = 16;
+        stage->Run(fs, ctx);
+        f32 lowest = rig.bones[1].pivot.z;
+        for (int frame = 0; frame < 180; ++frame) {
+            stage->Run(fs, ctx);
+            lowest = std::min(lowest, BonePos(rig, fs, 1).z);
+        }
+        // Resting on its 0.1 radius; the slop allows a centimetre of penetration.
+        CHECK(BonePos(rig, fs, 1).z == Approx(0.1f).margin(0.01f));
+        CHECK(lowest > 0.05f);
+    }
+}
+
+namespace {
+
+/// An anchor and @p links spheres in a line along +X, ball-jointed halfway between each, released
+/// level so the chain swings down under its own weight.
+wm2::Model LevelChain(whiteout::u32 kind, int links) {
+    wm2::Model model;
+    model.bones.resize(static_cast<std::size_t>(links) + 1);
+    wm2::PhysicsData phys;
+    phys.phyt = kind;
+    for (int k = 0; k <= links; ++k) {
+        wm2::Bone& bone = model.bones[static_cast<std::size_t>(k)];
+        bone.parentBoneId = static_cast<whiteout::i16>(k - 1);
+        bone.pivot = {0.5f * static_cast<f32>(k), 0.0f, 5.0f};
+        wm2::PhysicsBody body;
+        body.boneIndex = static_cast<whiteout::u16>(k);
+        body.position = bone.pivot;
+        if (k == 0) {
+            body.type = wm2::PhysicsBodyType::Kinematic;
+            body.shapeCount = 0;
+            body.attachment = wm2::kPhysicsAttachmentHasChildren;
+        } else {
+            bone.flags = static_cast<whiteout::u32>(wm2::BoneFlag::Kinematic);
+            body.type = wm2::PhysicsBodyType::Dynamic;
+            body.shapeIndex = k - 1;
+            body.shapeCount = 1;
+            body.attachment = 0;
+            wm2::PhysicsShape shape;
+            shape.shapeType = wm2::PhysicsShapeType::Sphere;
+            shape.shapeIndex = static_cast<whiteout::i16>(k - 1);
+            shape.density = 1.0f;
+            phys.shapes.push_back(shape);
+            phys.sphereShapes.push_back(wm2::SphereShape{{0.0f, 0.0f, 0.0f}, 0.1f});
+
+            wm2::PhysicsJoint joint;
+            joint.bodyAIndex = static_cast<whiteout::u32>(k - 1);
+            joint.bodyBIndex = static_cast<whiteout::u32>(k);
+            joint.jointType = wm2::PhysicsJointType::Spherical;
+            joint.jointId = static_cast<whiteout::i16>(k - 1);
+            phys.joints.push_back(joint);
+            phys.sphericalJoints.push_back(
+                wm2::SphericalJoint{{0.25f, 0.0f, 0.0f}, {-0.25f, 0.0f, 0.0f}, 0.0f});
+        }
+        phys.bodies.push_back(body);
+    }
+    model.physics = phys;
+    return model;
+}
+
+/// The widest gap any ball joint in a LevelChain opens over two seconds of swinging.
+f32 WorstJointGap(const wm2::Model& model) {
+    auto stage = wow::CreateWowPhysicsStage(model);
+    REQUIRE(stage != nullptr);
+    FrameState fs;
+    fs.boneWorldMatrices.assign(model.bones.size(), Matrix44f::identity());
+    flakes::renderer::animation::PoseStageContext ctx;
+    ctx.frameDtMs = 16;
+    stage->Run(fs, ctx);
+    // A joint's anchor on a body is its pivot plus the local offset pushed through the palette's
+    // rows, which are the images of the body's axes.
+    const auto anchor = [&](std::size_t i, f32 local) {
+        const whiteout::Vector3f p = BonePos(model, fs, i);
+        const Matrix44f& m = fs.boneWorldMatrices[i];
+        return whiteout::Vector3f{p.x + local * m.data[0][0], p.y + local * m.data[0][1],
+                                  p.z + local * m.data[0][2]};
+    };
+    f32 worst = 0.0f;
+    for (int frame = 0; frame < 120; ++frame) {
+        stage->Run(fs, ctx);
+        for (std::size_t k = 1; k < model.bones.size(); ++k)
+            worst = std::max(worst, Dist(anchor(k - 1, 0.25f), anchor(k, -0.25f)));
+    }
+    return worst;
+}
+
+} // namespace
+
+TEST_CASE("A private-world rig holds its joints tighter than a shared-world one", "[m2][phys]") {
+    // PHYT 4 is stepped in a world of its own with twelve position iterations; everything else
+    // shares a world solved with two. The chain is identical, so the joints' worst gap is what
+    // the iteration count alone buys.
+    const f32 shared = WorstJointGap(LevelChain(3u, 8));
+    const f32 own = WorstJointGap(LevelChain(4u, 8));
+    INFO("worst gap: shared world " << shared << ", private world " << own);
+    CHECK(own < 0.5f * shared);
+}
+
+TEST_CASE("A pre-v5 capsule's density is rescaled to the mass it was authored with",
+          "[m2][phys]") {
+    // Radius 1 and a two-yard shaft: the exporter measured the caps as 4/3 where the solver
+    // sees 4pi/3, so the density shrinks by (4/3 + 2pi) / (4pi/3 + 2pi).
+    wm2::CapsuleShape c;
+    c.localPosition1 = {0.0f, 0.0f, 0.0f};
+    c.localPosition2 = {0.0f, 0.0f, 2.0f};
+    c.radius = 1.0f;
+    constexpr f32 kPi = 3.14159265f;
+    const f32 ratio = (4.0f / 3.0f + 2.0f * kPi) / (4.0f * kPi / 3.0f + 2.0f * kPi);
+    for (const whiteout::u16 v : {0, 1, 2, 3, 4}) {
+        INFO("version " << v);
+        CHECK(wow::WowCapsuleDensity(2.0f, c, v) == Approx(2.0f * ratio));
+    }
+    CHECK(wow::WowCapsuleDensity(2.0f, c, 5) == 2.0f);
+    CHECK(wow::WowCapsuleDensity(2.0f, c, 6) == 2.0f);
+}

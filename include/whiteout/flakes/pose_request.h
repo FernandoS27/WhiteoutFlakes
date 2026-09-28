@@ -180,12 +180,13 @@ struct PoseRequest {
     ///        rather than point-at-eye.
     ///
     /// Warcraft III needs only `cameraPos`: its billboard aims a node's axis at
-    /// the eye. WoW's does not aim at anything — the client builds its bone
-    /// palette in *view* space (a root bone's parent is `model x view`) and a
-    /// billboard overwrites the bone's basis with one that is constant in that
+    /// the eye. WoW's mostly does not aim at anything — the client builds its
+    /// bone palette in *view* space (a root bone's parent is `model x view`) and
+    /// a billboard overwrites the bone's basis with one that is constant in that
     /// space, so reproducing it from a model-space palette needs the basis
-    /// itself. Identity means "no camera", under which a WoW billboard aligns
-    /// to model axes instead of the screen.
+    /// itself. (Its one aiming kind, 12.1's aim-at-camera bit, takes the eye
+    /// from this matrix too.) Identity means "no camera", under which a WoW
+    /// billboard aligns to model axes instead of the screen.
     Matrix44f view = Matrix44f::identity();
 
     /// @brief Per-node transforms applied after local TRS composition. For

@@ -39,6 +39,7 @@ constexpr u32 kSpherical = 0x008;
 constexpr u32 kLockX = 0x010;
 constexpr u32 kLockY = 0x020;
 constexpr u32 kLockZ = 0x040;
+constexpr u32 kAimAtCamera = 0x4000000;
 constexpr u32 kTransformed = 0x200;
 
 // The packing M2DecodeQuatComponent inverts: `raw * (2/65535) - 1`.
@@ -330,5 +331,62 @@ TEST_CASE("a billboard is unaffected by the actor's world scale", "[m2][billboar
         // the world transform is applied downstream of it.
         RequireRowsMatch(big[1], unit[1]);
         RequireRowsMatch(big[2], unit[2]);
+    }
+}
+
+TEST_CASE("an aim-at-camera billboard points its X axis at the eye", "[m2][billboard]") {
+    // 12.1's fifth billboard bit (`0x4000000`). X runs from the bone to the eye rather than down
+    // the view axis, so unlike the spherical frame this one depends on where the bone sits on the
+    // screen. Y and Z are the screen's own X and Y, whatever X does: the client takes them from
+    // the sign of the eye direction's depth alone.
+    const Vector3f pivot{2.0f, -5.0f, 1.5f};
+    const Matrix44f world = Matrix44f::identity();
+    for (const Vector3f eye : {Vector3f{10.0f, 0.0f, 0.0f}, Vector3f{-3.0f, 7.0f, 4.0f}}) {
+        INFO("eye " << eye.x << ", " << eye.y << ", " << eye.z);
+        const Matrix44f view = ViewFrom(eye);
+        const auto posed = Pose(MakeModel(kAimAtCamera, pivot), view, world);
+        REQUIRE(posed.size() == 3);
+
+        const Vector3f toEye = (eye - pivot).normalized();
+        const Vector3f x = Row(posed[1], 0).normalized();
+        CHECK(x.x == Approx(toEye.x).margin(1e-4f));
+        CHECK(x.y == Approx(toEye.y).margin(1e-4f));
+        CHECK(x.z == Approx(toEye.z).margin(1e-4f));
+
+        const Matrix44f vs = ViewSpace(posed[1], world, view);
+        CHECK(Row(vs, 1).x == Approx(1.0f).margin(1e-4f));
+        CHECK(Row(vs, 1).y == Approx(0.0f).margin(1e-4f));
+        CHECK(Row(vs, 1).z == Approx(0.0f).margin(1e-4f));
+        CHECK(Row(vs, 2).x == Approx(0.0f).margin(1e-4f));
+        CHECK(Row(vs, 2).y == Approx(1.0f).margin(1e-4f));
+        CHECK(Row(vs, 2).z == Approx(0.0f).margin(1e-4f));
+
+        // It rotates in place, like every billboard.
+        const Vector3f isAt = whiteout::transform_point(pivot, posed[1]);
+        CHECK((isAt - pivot).length() == Approx(0.0f).margin(1e-3f));
+    }
+}
+
+TEST_CASE("at the centre of the screen an aim-at-camera bone is a spherical one",
+          "[m2][billboard]") {
+    // Looking straight at the bone, the eye direction is the view axis and the client's
+    // construction lands on the spherical literal `(0,0,-1) (1,0,0) (0,1,0)`. Pinning the two
+    // together is what ties the new case's handedness to the one the rest of this file proves.
+    const Matrix44f world = Matrix44f::identity();
+    const Matrix44f view = ViewFrom({5.0f, -3.0f, 4.0f});
+    RequireRowsMatch(Pose(MakeModel(kAimAtCamera), view, world)[1],
+                     Pose(MakeModel(kSpherical), view, world)[1]);
+}
+
+TEST_CASE("the aim-at-camera bit with another billboard bit does not billboard",
+          "[m2][billboard]") {
+    // 12.1 widened the switch to `flags & 0x4000078` and kept it without a `default`, so the new
+    // bit joins the rule the old four follow: two set is none.
+    const Matrix44f world = Matrix44f::identity();
+    const Matrix44f view = ViewFrom({5.0f, 5.0f, 2.0f});
+    const auto none = Pose(MakeModel(0), view, world);
+    for (u32 combo : {kAimAtCamera | kSpherical, kAimAtCamera | kLockZ}) {
+        INFO("flags " << combo);
+        RequireRowsMatch(Pose(MakeModel(combo), view, world)[1], none[1]);
     }
 }

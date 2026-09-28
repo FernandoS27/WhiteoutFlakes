@@ -112,23 +112,31 @@ std::vector<VertexAttribute> DescribeM2Vertex() {
 // kernel: `renderer::animation::ComposePivotSRT`. The copies existed only
 // because MDX's version took `mdx::` types and pulled that format's structure
 // header in behind it.
+// Where a skin profile's vertex indices start in the model's vertex array: its
+// own block when the model sets PerSkinVertexBlocks, the array's start
+// otherwise — the eight sites in 12.1 that apply `48 * lodVertexBase` all test it.
+std::size_t M2VertexBase(const ::whiteout::m2::Model& model,
+                         const ::whiteout::m2::SkinProfile& skin) {
+    return hasFlag(model.globalFlags.value, ::whiteout::m2::GlobalFlag::PerSkinVertexBlocks)
+               ? skin.lodVertexBase
+               : 0;
+}
+
 Matrix44f M2BoneLocal(const Vector3f& t, const Quaternion& r, const Vector3f& s,
                       const Vector3f& pivot) {
     return renderer::animation::ComposePivotSRT(t, r, s, pivot);
 }
 
-// The four billboard bits, as one value. Not a bitmask any more: the client
-// dispatches on `flags & 0x78` with a switch that has no `default`, so a bone
-// setting two of them billboards not at all. Six corpus bones do (two 0x18,
-// four 0x48) and this is why they are inert rather than picking a winner.
-enum class M2Billboard { None, Spherical, LockX, LockY, LockZ };
+// The five billboard bits, as one value. Not a bitmask any more: the client
+// dispatches on `flags & 0x4000078` with a switch that has no `default`, so a
+// bone setting two of them billboards not at all. Six corpus bones do (two
+// 0x18, four 0x48) and this is why they are inert rather than picking a winner.
+// 12.1 widened 6.0.1's `0x78` by the aim-at-camera bit.
+enum class M2Billboard { None, Spherical, LockX, LockY, LockZ, AimAtCamera };
 
 M2Billboard M2BillboardOf(u32 flags) {
     using ::whiteout::m2::BoneFlag;
-    switch (flags & (static_cast<u32>(BoneFlag::SphericalBillboard) |
-                     static_cast<u32>(BoneFlag::CylindricalBillboardX) |
-                     static_cast<u32>(BoneFlag::CylindricalBillboardY) |
-                     static_cast<u32>(BoneFlag::CylindricalBillboardZ))) {
+    switch (flags & ::whiteout::m2::kBoneBillboardMask) {
     case static_cast<u32>(BoneFlag::SphericalBillboard):
         return M2Billboard::Spherical;
     case static_cast<u32>(BoneFlag::CylindricalBillboardX):
@@ -137,6 +145,8 @@ M2Billboard M2BillboardOf(u32 flags) {
         return M2Billboard::LockY;
     case static_cast<u32>(BoneFlag::CylindricalBillboardZ):
         return M2Billboard::LockZ;
+    case static_cast<u32>(BoneFlag::BillboardAimAtCamera):
+        return M2Billboard::AimAtCamera;
     default:
         return M2Billboard::None;
     }
@@ -228,7 +238,7 @@ bool M2CameraBasis(const Matrix44f& world, const Matrix44f& view, Matrix44f& bas
 // where the pre-billboard matrix put it (a billboard rotates in place).
 Matrix44f M2BillboardBone(const Matrix44f& world, const Matrix44f& local, M2Billboard mode,
                           const Matrix44f& viewBasis, const Matrix44f& viewBasisInv,
-                          const Vector3f& pivot) {
+                          const Vector3f& pivot, const Vector3f& eye) {
     // The bone's axes as the camera sees them.
     const Matrix44f viewSpace = world * viewBasis;
     const f32 len[3] = {RowOf(viewSpace, 0).length(), RowOf(viewSpace, 1).length(),
@@ -275,6 +285,19 @@ Matrix44f M2BillboardBone(const Matrix44f& world, const Matrix44f& local, M2Bill
         SetRow(bb, 0, whiteout::cross(z, y));
         SetRow(bb, 1, y);
         SetRow(bb, 2, z);
+        break;
+    }
+    case M2Billboard::AimAtCamera: {
+        // X points from the bone at the eye rather than down the view axis. The
+        // client (AnimateBoneMT's 0x4000000 case) then takes Y as the view's X
+        // axis and Z as its Y, both signed by the eye direction's depth alone:
+        // at the centre of the screen that is the spherical frame, and off it the
+        // frame shears a little rather than staying square.
+        const Vector3f x = SafeNormalize(whiteout::transform_normal(eye - anchor, viewBasis));
+        const Vector3f y = SafeNormalize({-x.z, 0.0f, 0.0f});
+        SetRow(bb, 0, x);
+        SetRow(bb, 1, y);
+        SetRow(bb, 2, SafeNormalize({0.0f, -x.z * y.x, 0.0f}));
         break;
     }
     case M2Billboard::None:
@@ -490,6 +513,7 @@ std::vector<MeshData> M2ModelAdapter::GetMeshes() {
     if (profileIndex_ >= model_.skinProfiles.size())
         return out;
     const auto& skin = model_.skinProfiles[profileIndex_];
+    const std::size_t vertexBase = M2VertexBase(model_, skin);
     out.reserve(skin.submeshes.size());
 
     // Two levels of indirection, which is the whole trick of the format:
@@ -525,7 +549,7 @@ std::vector<MeshData> M2ModelAdapter::GetMeshes() {
         mesh.baked.data.resize(sec.vertexCount * sizeof(M2Vertex));
         u8* dst = mesh.baked.data.data();
         for (std::size_t v = vBegin; v < vEnd; ++v, dst += sizeof(M2Vertex)) {
-            const std::size_t gv = skin.vertices[v];
+            const std::size_t gv = vertexBase + skin.vertices[v];
             if (gv >= model_.vertices.size()) {
                 // Out-of-range index: a zeroed record, matching the zeroed
                 // position the CPU copy gets. Degenerate, but in-bounds.
@@ -682,6 +706,7 @@ SkeletonData M2ModelAdapter::GetSkeleton() {
         case M2Billboard::LockX: sk.billboardFlags[i] = BONE_BILLBOARD_LOCK_X; break;
         case M2Billboard::LockY: sk.billboardFlags[i] = BONE_BILLBOARD_LOCK_Y; break;
         case M2Billboard::LockZ: sk.billboardFlags[i] = BONE_BILLBOARD_LOCK_Z; break;
+        case M2Billboard::AimAtCamera: sk.billboardFlags[i] = BONE_BILLBOARD_FULL; break;
         case M2Billboard::None: break;
         }
     }
@@ -693,6 +718,7 @@ std::vector<SkinWeightData> M2ModelAdapter::GetSkinWeights() {
     if (profileIndex_ >= model_.skinProfiles.size())
         return out;
     const auto& skin = model_.skinProfiles[profileIndex_];
+    const std::size_t vertexBase = M2VertexBase(model_, skin);
     const i32 boneCount = static_cast<i32>(model_.bones.size());
     out.reserve(skin.submeshes.size());
 
@@ -718,7 +744,7 @@ std::vector<SkinWeightData> M2ModelAdapter::GetSkinWeights() {
 
         for (usize v = vBegin; v < vEnd; ++v) {
             VertexInfluence& inf = sw.influences[v - vBegin];
-            const usize gv = skin.vertices[v];
+            const usize gv = vertexBase + skin.vertices[v];
             if (gv >= model_.vertices.size())
                 continue; // zeroed record, matching GetMeshes
             const M2Vertex& src = model_.vertices[gv];
@@ -886,14 +912,13 @@ void M2ModelAdapter::EvaluateBones(const M2AnimTime& at, bool bindPose, const Po
         }
     }
 
-    // Flag coverage, for the ones nothing below acts on. `0x080` enables the
-    // sampled path alongside `Transformed` and multiplies in a host matrix, and
-    // `0x100` pairs with it — neither is set on a single bone in the 530283-bone
-    // corpus, so there is nothing to drive. `0x800` (608 bones), `0x1000`
-    // HelmetAnimScaled (143) and everything above `0x10000` (16548) are not read
-    // by `AnimateMT` at all: 6.0.1 is Warlords and the corpus is Legion+, so
-    // these are content the reference binary predates rather than behaviour it
-    // declines to implement. Inert until a binary that reads them says what for.
+    // Flag coverage, for the ones nothing below acts on (`WOW_M2_FLAGS.md` §7,
+    // 12.1). `ProceduralTransform` and its world-space variant multiply in a host
+    // matrix, and no host sets one here; `HelmetAnimScaled` takes a per-race scale
+    // from `HelmetAnimScaling` for a helmet worn on a head, which the viewer does
+    // not dress; `SkipSequenceBlendWeight` applies to per-bone sequences, which it
+    // does not play. The runtime bits (sequence latches, the two physics bits)
+    // are never meant to come from a file.
 
     // Built once per pose; false means the caller's world transform is
     // degenerate, and a bone with no camera basis to align to keeps the one the
@@ -901,6 +926,10 @@ void M2ModelAdapter::EvaluateBones(const M2AnimTime& at, bool bindPose, const Po
     Matrix44f viewBasis;
     Matrix44f viewBasisInv;
     const bool canBillboard = M2CameraBasis(req.world, req.view, viewBasis, viewBasisInv);
+    // The eye in model space, for the bones that aim at it: the translation of
+    // `(world * view)`'s inverse.
+    const Matrix44f modelView = Matrix44f::inverse(req.world * req.view);
+    const Vector3f eye{modelView.data[3][0], modelView.data[3][1], modelView.data[3][2]};
 
     for (usize i = 0; i < model_.bones.size(); ++i) {
         if (!driven.empty() && driven[i]) {
@@ -917,21 +946,15 @@ void M2ModelAdapter::EvaluateBones(const M2AnimTime& at, bool bindPose, const Po
                 ? M2ParentFor(fs.boneWorldMatrices[static_cast<usize>(parent)], b.flags, b.pivot)
                 : Matrix44f::identity();
 
-        // Only a bone the file marks `Transformed`, and not `Kinematic`, is
-        // sampled. Both halves are the client's own gate — `(flags & 0x280) ==
-        // 0 || (flags & 0x400) != 0` sends a bone down the unsampled path,
-        // where it takes the solver's matrix if it has one and its parent's
-        // otherwise. An unflagged bone inheriting its parent is what an
-        // identity local transform composes to anyway.
-        //
-        // `Kinematic` reaching this at all is narrow: of the corpus's 2162 such
-        // bones, 2142 carry no keys to sample, and the 20 that do (all in
-        // `moargbrute_boss`) also ship a `.phys`, so the physics claim above
-        // has already taken them. The gate is what makes that true when the
-        // solver is off rather than only when it happens to run.
-        const bool sampled = !bindPose &&
-                             hasFlag(static_cast<BoneFlag>(b.flags), BoneFlag::Transformed) &&
-                             !hasFlag(static_cast<BoneFlag>(b.flags), BoneFlag::Kinematic);
+        // Only a bone the file marks `Transformed` is sampled; one without it
+        // inherits its parent, which is what an identity local transform
+        // composes to anyway. `Kinematic` does not stop it: 12.1 replaces a
+        // bone's animation only when that bit meets the runtime one a live
+        // dynamic body sets (`0x400400`), and that bone arrives above as the
+        // physics stage's claim. The kinematic anchors that carry the bit —
+        // ten in `moargbrute_boss` — animate, and drive their bodies.
+        const bool sampled =
+            !bindPose && hasFlag(static_cast<BoneFlag>(b.flags), BoneFlag::Transformed);
         Matrix44f local = Matrix44f::identity();
         if (sampled) {
             const Vector3f t = SampleM2Vec3(b.translation, at, {0.0f, 0.0f, 0.0f});
@@ -949,7 +972,7 @@ void M2ModelAdapter::EvaluateBones(const M2AnimTime& at, bool bindPose, const Po
         // attached sprite.
         const M2Billboard bb = M2BillboardOf(b.flags);
         if (bb != M2Billboard::None && canBillboard)
-            world = M2BillboardBone(world, local, bb, viewBasis, viewBasisInv, b.pivot);
+            world = M2BillboardBone(world, local, bb, viewBasis, viewBasisInv, b.pivot, eye);
 
         fs.boneWorldMatrices[i] = world;
     }
@@ -1133,13 +1156,24 @@ void M2ModelAdapter::EvaluateLights(const M2AnimTime& at, const Matrix44f& world
         st.diffuse = {diffC.x * diffI, diffC.y * diffI, diffC.z * diffI};
         st.dirIntensity = diffI;
 
-        // Carried because the file has them and a future consumer may want
-        // them; the WoW shading path does not read them. 6.0.1 never animates
-        // these two tracks — AnimateMT walks the other five and skips this pair
-        // — so every `.m2` point light attenuates by CM2Light's fixed
-        // constants instead. See kM2Attenuation.
-        st.attenStart = SampleM2Float(L.attenuationStart, at, 0.0f);
-        st.attenEnd = SampleM2Float(L.attenuationEnd, at, 0.0f);
+        // 12.1 reads this pair only for a point light, and only from a model
+        // that sets LightAttenuationTracks; any other point light gets the
+        // client's constants times the model scale (1 in model space). An end
+        // before the start is pushed a unit past it. The WoW shading path does
+        // not read the pair: it still attenuates as 6.0.1's CM2Light did
+        // (kM2Attenuation).
+        if (st.kind == LightKind::Omni) {
+            if (hasFlag(model_.globalFlags.value,
+                        ::whiteout::m2::GlobalFlag::LightAttenuationTracks)) {
+                st.attenStart = SampleM2Float(L.attenuationStart, at, 0.0f);
+                st.attenEnd = SampleM2Float(L.attenuationEnd, at, 0.0f);
+                if (st.attenEnd < st.attenStart)
+                    st.attenEnd = st.attenStart + 1.0f;
+            } else {
+                st.attenStart = 1.6666f;
+                st.attenEnd = 5.2666602f;
+            }
+        }
 
         st.enabled = SampleM2U8(L.visibility, at, 1) != 0;
         fs.lights.push_back(st);
@@ -1256,7 +1290,12 @@ void M2ModelAdapter::EvaluateRibbons(const M2AnimTime& at, const Matrix44f& worl
         // one. Both misses below are silent by design — 1353 of those indices
         // resolve to the combos array's 0xFFFF "no transform" sentinel, which
         // leaves the identity the state already holds. 213 name a real one.
-        if (r.textureTransformIndex >= 0 &&
+        //
+        // 12.1 reads the index only from a model that sets RibbonTextureTransforms
+        // (`0x1418D0720`, which the IDB misnames CM2Model_AnimateParticles); without it the index is
+        // 0 on every corpus ribbon, and 0 would name a real combo.
+        if (hasFlag(model_.globalFlags.value, ::whiteout::m2::GlobalFlag::RibbonTextureTransforms) &&
+            r.textureTransformIndex >= 0 &&
             static_cast<usize>(r.textureTransformIndex) < model_.textureTransformCombos.size()) {
             const u16 combo =
                 model_.textureTransformCombos[static_cast<usize>(r.textureTransformIndex)];

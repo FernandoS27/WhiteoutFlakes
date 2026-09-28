@@ -12,10 +12,9 @@
 //
 // The engine underneath is Snowball, our re-implementation of Blizzard's
 // modern Domino (../Domino). What the client does *with* it — the drive, the
-// writeback and the conventions at the boundary — is recovered in
-// `DOMINO_GLUE.md` §2-§5 from a WoW 6.0.1 client; the joint and fixture defs
-// follow retail 12.1 instead (`PHYS_FORMAT.md` §4.3), which reads the v6
-// chunks 6.0.1 predates.
+// grouping, the writeback and the defs — follows retail 12.1
+// (`PHYS_FORMAT.md` §4, the step in §4.6 and where we differ in §4.7);
+// `../Domino/DOMINO_GLUE.md` §2-§5 has the 6.0.1 glue it replaced.
 //
 // This stage is compiled only under WDX_ENABLE_PHYSICS.
 // ============================================================================
@@ -29,6 +28,7 @@ namespace whiteout {
 namespace m2 {
 struct Model;
 struct PolytopeShape;
+struct CapsuleShape;
 }
 } // namespace whiteout
 
@@ -37,17 +37,17 @@ namespace whiteout::flakes::renderer::profiles::wow {
 /// @brief Build the `.phys` stage for @p model, or nullptr if it has none.
 ///
 /// Returns nullptr rather than an inert stage when the model carries no
-/// physics, no dynamic bodies, or no bone a body can attach to: an empty stage
-/// still costs a virtual call and a claim scan every frame, per actor.
+/// physics, no dynamic bodies, or nothing 12.1 would build: a file past version
+/// 6, a PFID the model's SuppressPhysicsFile flag disowns, or a vegetation
+/// phantom (PHYT 2). An empty stage still costs a virtual call and a claim scan
+/// every frame, per actor.
 ///
-/// One `snowball::Scene` per actor, which is not the arrangement the client
-/// uses and is nevertheless equivalent for this content. WoW runs every model
-/// in a single `dmWorld` and separates them with a per-model collision filter
-/// whose include mask is **zero** and whose group index is positive and unique
-/// (`DOMINO_GLUE.md` §3.3) — so a model's fixtures collide with each other and
-/// with nothing else in the world, which is exactly what per-actor isolation
-/// gives us for free. If world collision ever arrives, that stops being true
-/// and the scenes have to merge.
+/// One `snowball::Scene` per actor, holding the model and the ground. 12.1 puts
+/// every model in one shared world (a PHYT 4 model in a world of its own) and
+/// filters by category: a model's own fixtures always collide through their
+/// positive group, and the categories let them meet the world collider and
+/// other ragdolls. The viewer has no other ragdolls to meet, so per-actor
+/// scenes with a ground slab are what that reduces to.
 std::unique_ptr<animation::IPoseStage> CreateWowPhysicsStage(const ::whiteout::m2::Model& model);
 
 /// @brief Palette -> rigid-body frame -> palette, with no simulation in between.
@@ -78,5 +78,15 @@ Matrix44f RoundTripBoneFrame(const Matrix44f& palette, const Vector3f& pivot);
 /// `M2ModelAdapter` in a test, every polytope-bearing corpus model being one
 /// whose `.skin` profiles are not beside it.
 std::vector<::whiteout::u16> WowPolytopeEdges(const ::whiteout::m2::PolytopeShape& hull);
+
+/// @brief A `CAPS` capsule's density as the client simulates it.
+///
+/// Exporters before version 5 measured the end caps as a sphere without its pi;
+/// the loader rescales by `(4/3 r^3 + V) / (4pi/3 r^3 + V)`, `V` the cylinder's
+/// volume, so the body keeps the mass it was authored with (`PHYS_FORMAT.md`
+/// §4.2). Exposed for testing: a body's mass cannot be seen through `Run`.
+::whiteout::f32 WowCapsuleDensity(::whiteout::f32 density,
+                                  const ::whiteout::m2::CapsuleShape& capsule,
+                                  ::whiteout::u16 version);
 
 } // namespace whiteout::flakes::renderer::profiles::wow

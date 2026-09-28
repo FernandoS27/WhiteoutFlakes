@@ -1377,6 +1377,8 @@ if(WDX_ENABLE_M2)
     # with every assertion written on the view-space basis the client pins
     # down rather than on our model-space palette.
     wdx_add_test(m2_billboard_test m2_billboard_test.cpp)
+    # The 12.1 global and bone flags, each with and without. Pure.
+    wdx_add_test(m2_flags_test m2_flags_test.cpp)
     wdx_add_test(m2_lighting_test m2_lighting_test.cpp)
     wdx_add_test(wow_character_test wow_character_test.cpp)
     # `.m2` particle emitters. Half pure translation, half a corpus sweep — the
