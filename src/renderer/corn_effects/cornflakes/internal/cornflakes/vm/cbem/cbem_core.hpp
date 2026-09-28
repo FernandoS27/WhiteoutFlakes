@@ -14,8 +14,10 @@
 #include <set>
 #include <string>
 
-#if defined(_MSC_VER) || defined(__clang__)
+#if defined(_MSC_VER)
 #define CF_CBEM_OP __declspec(noinline)
+#elif defined(__clang__)
+#define CF_CBEM_OP __attribute__((noinline))
 #else
 #define CF_CBEM_OP
 #endif

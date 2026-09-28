@@ -6,6 +6,7 @@
 #include "whiteout/flakes/util/path_utf8.h"
 
 #include <array>
+#include <cctype>
 #include <charconv>
 #include <cstdlib>
 #include <cstring>
@@ -62,8 +63,14 @@ bool Parses(std::string_view v, auto parsed) {
 bool IsInt(std::string_view v) {
     return Parses(v, i32{});
 }
+// Floating-point from_chars needs macOS 26's libc++; strtof also agrees with Float()'s atof.
 bool IsFloat(std::string_view v) {
-    return Parses(v, f32{});
+    const std::string s(v);
+    if (s.empty() || std::isspace(static_cast<unsigned char>(s.front())))
+        return false;
+    char* end = nullptr;
+    std::strtof(s.c_str(), &end);
+    return end == s.c_str() + s.size();
 }
 
 Status Fail(i32 code, std::string message) {
