@@ -6,9 +6,11 @@
 // ============================================================================
 // The host half of the pose stages' physics (WEM_ANIMATION_RUNTIME_DESIGN.md
 // §5.2): a Ragdoll stage stepped in Snowball, the renderer's rigid-body
-// engine, which the library does not have. Each driven bone is a capsule from
-// its pivot to the next one's, hung from the bone before by a spherical joint,
-// and the first from a body that follows its parent in the pose.
+// engine, which the library does not have. A stage naming a `PhysicsRig` builds
+// that rig's bodies, shapes and joints (WEM_PHYSICS_DESIGN.md §7). One naming
+// none is a capsule chain: each driven bone a capsule from its pivot to the
+// next one's, hung from the bone before by a spherical joint, and the first
+// from a body that follows its parent in the pose.
 //
 // It sits in the conversion library because every export bakes through it;
 // the editor's preview borrows it. Cloth is not built here: a Cloth stage
@@ -41,6 +43,8 @@ public:
 private:
     struct Rig;
     bool Step(const wem::Document& document, u32 model, const wem::PoseStage& stage, wem::Pose& pose, f32 dt);
+    bool StepRig(const wem::Document& document, u32 model, const wem::PoseStage& stage, const wem::PhysicsRig& rig,
+                 wem::Pose& pose, f32 dt);
     void Reset(u32 model, const wem::PoseStage& stage);
 
     /// By model and stage id: ids are a model's own.

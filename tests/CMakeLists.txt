@@ -1288,6 +1288,12 @@ target_link_libraries(card_atlas_test PRIVATE WhiteoutFlakesConvert)
 # vertex colour and the crossing's runs on the frames. Hand-built maps, G0.
 wdx_add_test(multitex_particle_bake_test multitex_particle_bake_test.cpp)
 target_link_libraries(multitex_particle_bake_test PRIVATE WhiteoutFlakesConvert)
+# A Ragdoll stage naming a rig, built from the document's own bodies and joints
+# and baked for a game without physics (WEM_PHYSICS_DESIGN.md §7).
+if(TARGET snowball)
+    wdx_add_test(pose_stage_physics_test pose_stage_physics_test.cpp)
+    target_link_libraries(pose_stage_physics_test PRIVATE WhiteoutFlakesConvert)
+endif()
 # WoW particle emitters as PopcornFX effects (M2_CORN_EMITTER_PLAN.md). G5, the
 # corpus census, is `[.corpus]`: run by name, skipped without the corpus.
 wdx_add_test(m2_corn_census_test m2_corn_census_test.cpp)

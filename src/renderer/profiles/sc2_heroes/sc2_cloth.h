@@ -13,8 +13,8 @@
 //
 // An M3 cloth is three chunks and two mesh regions:
 //
-//   - `PHCL` names the simulated region (in `clothMeshCount`, which is a REGN
-//     *index*, not a count), carries the tuning block, and holds one
+//   - `PHCL` names the simulated region (`cageRegion`, a REGN index), carries
+//     the tuning block, and holds one
 //     per-simulated-vertex record: a movable flag and a four-slot bone skin.
 //   - `PHCC` is a capsule collider on a bone — the body the cloth drapes over.
 //   - `PHAC` binds the *rendered* region to the simulated one: four cloth
@@ -123,7 +123,7 @@ struct Sc2ClothBuild {
 ///   - a `PHCL` with **no per-vertex data at all**, which is not a cloth but a
 ///     *collider source* — capsules for another model's cape to collide with,
 ///     attached by the actor layer. Most of the corpus's records.
-///   - a chunk that disagrees with its geometry (a `clothMeshCount` that is not
+///   - a chunk that disagrees with its geometry (a `cageRegion` that is not
 ///     a region, a per-vertex array whose length is not the region's vertex
 ///     count). None measured.
 ///   - **more than 256 particles**, which neither an M3 vertex's `u8` bone

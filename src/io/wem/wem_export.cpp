@@ -492,6 +492,7 @@ void DropM2Events(wem::Document& document, wem::Diagnostics& diagnostics) {
         referencers.meshes = std::span<wem::Mesh>(model.meshes);
         referencers.channels = &model.animChannels;
         referencers.stages = &model.poseStages;
+        referencers.physics = &model.physics;
         u32 removed = 0;
         for (u32 n = 0; n < model.nodes.size(); ++n) {
             if (!IsM2Event(model.nodes.nodes[n]))

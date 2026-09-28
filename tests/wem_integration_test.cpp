@@ -47,6 +47,8 @@
 #include <whiteout/models/mdx/parser.h>
 
 #include <algorithm>
+#include <array>
+#include <cstdint>
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
@@ -1015,6 +1017,226 @@ TEST_CASE("corpus .m3 models round-trip through a written .wem", "[wem][corpus]"
     // take every model's pose check with it.
     CHECK(posed > 0);
     CHECK(restsDiffer < animated);
+}
+
+namespace {
+
+/// `M3_PHYSICS_LIST` (a path per line, a tab ends it) when set, else @p limit
+/// corpus `.m3` carrying a body or a cloth, spread over both games: the
+/// alphabetical head of StarCraft II is force fields and ragdolls that wait on
+/// the game's switch, and simulates nothing.
+std::vector<fs::path> PhysicsModels(std::size_t limit) {
+    std::vector<fs::path> out;
+    if (const char* list = std::getenv("M3_PHYSICS_LIST"); list && *list) {
+        std::ifstream in(list);
+        for (std::string line; std::getline(in, line) && out.size() < limit;) {
+            line.resize((std::min)(line.size(), line.find('\t')));
+            if (!line.empty())
+                out.emplace_back(line);
+        }
+        return out;
+    }
+    std::vector<fs::path> all;
+    for (const char* corpus : {"Sc2M3", "HotSM3"}) {
+        for (fs::path& path : FindByExtension(CorpusRoot() / corpus, ".m3", SIZE_MAX))
+            all.push_back(std::move(path));
+    }
+    const std::size_t step = (std::max<std::size_t>)(1, all.size() / (limit * 16));
+    for (std::size_t i = 0; i < all.size() && out.size() < limit; i += step) {
+        const std::vector<u8> bytes = ReadAll(all[i]);
+        auto adapter = io::M3ModelAdapter::Load(ContentRef::FromPath(all[i].string()),
+                                                std::span<const u8>(bytes.data(), bytes.size()));
+        if (adapter && (!adapter->SourceModel().rigidBodies.empty() ||
+                        !adapter->SourceModel().clothPhysics.empty()))
+            out.push_back(all[i]);
+    }
+    return out;
+}
+
+/// A source posed as the frame ticker poses it: evaluated afresh each frame,
+/// then run through every stage that needs nothing from the host. The others
+/// (terrain IK, the turret) are not physics, and WEM does not carry PATU.
+struct Stepped {
+    renderer::model::IModelSource& source;
+    renderer::animation::PoseStageList stages;
+    std::vector<i32> parents;
+    /// `dynamicState` as the source sampled it, before a stage decided.
+    std::vector<u8> sampled;
+    /// The palette as the source posed it, before a stage moved it.
+    std::vector<Matrix44f> animated;
+
+    explicit Stepped(renderer::model::IModelSource& s) : source(s) {
+        source.CreatePoseStages(stages);
+        std::erase_if(stages, [](const auto& stage) { return stage->NeedsHostInputs(); });
+        parents = source.GetSkeleton().nodeParents;
+    }
+
+    renderer::model::FrameState Step(const PoseRequest& request) {
+        renderer::model::FrameState fs = source.Evaluate(request);
+        sampled = fs.physicsBodyDynamic;
+        animated = fs.boneWorldMatrices;
+        renderer::animation::PoseStageContext ctx;
+        ctx.nodeParents = parents;
+        ctx.frameDtMs = 16;
+        for (auto& stage : stages)
+            stage->Run(fs, ctx);
+        return fs;
+    }
+};
+
+f32 PaletteDelta(std::span<const Matrix44f> a, std::span<const Matrix44f> b) {
+    f32 worst = 0.0f;
+    for (std::size_t i = 0; i < a.size() && i < b.size(); ++i)
+        for (u32 r = 0; r < 4; ++r)
+            for (u32 c = 0; c < 4; ++c)
+                worst = (std::max)(worst, std::abs(a[i].data[r][c] - b[i].data[r][c]));
+    return worst;
+}
+
+/// Whether @p a and @p b anchor their cloth particles alike but for the order
+/// of lanes sharing a weight. WEM keeps a skin heaviest first and breaks ties
+/// by bone, so the file's own tie order does not come back; the sum does, but
+/// in another order, and the cloth grows that last bit over the frames.
+bool AnchorTiesReordered(const ::whiteout::m3::Model& a, const ::whiteout::m3::Model& b) {
+    bool reordered = false;
+    for (std::size_t c = 0; c < a.clothPhysics.size() && c < b.clothPhysics.size(); ++c) {
+        const auto& x = a.clothPhysics[c];
+        const auto& y = b.clothPhysics[c];
+        if (x.vertexWeights != y.vertexWeights || x.vertexBones.size() != y.vertexBones.size())
+            return false;
+        for (std::size_t v = 0; v < x.vertexBones.size(); ++v) {
+            std::array<u32, 4> lanesA{}, lanesB{};
+            for (u32 k = 0; k < 4; ++k) {
+                const u32 weight = (x.vertexWeights[v] >> (8 * k)) & 0xFFu;
+                lanesA[k] = weight << 8 | ((x.vertexBones[v] >> (8 * k)) & 0xFFu);
+                lanesB[k] = weight << 8 | ((y.vertexBones[v] >> (8 * k)) & 0xFFu);
+            }
+            reordered = reordered || lanesA != lanesB;
+            std::sort(lanesA.begin(), lanesA.end());
+            std::sort(lanesB.begin(), lanesB.end());
+            if (lanesA != lanesB)
+                return false;
+        }
+    }
+    return reordered;
+}
+
+/// The first sequence that switches a body dynamic somewhere in it, else 0.
+std::size_t RagdollSequence(renderer::model::IModelSource& source) {
+    const auto sequences = source.GetSequences();
+    for (std::size_t s = 0; s < sequences.size(); ++s) {
+        for (const f32 at : {0.0f, 0.25f, 0.5f, 0.75f, 1.0f}) {
+            ClipRef clip;
+            clip.sequence = static_cast<i32>(s);
+            clip.elapsedMs = static_cast<i32>(static_cast<f32>(sequences[s].endMs - sequences[s].startMs) * at);
+            clip.timeMs = sequences[s].startMs + clip.elapsedMs;
+            clip.weight = 1.0f;
+            PoseRequest request;
+            request.clips = std::span<const ClipRef>(&clip, 1);
+            const auto fs = source.Evaluate(request);
+            if (std::find(fs.physicsBodyDynamic.begin(), fs.physicsBodyDynamic.end(), u8{1}) !=
+                fs.physicsBodyDynamic.end())
+                return s;
+        }
+    }
+    return 0;
+}
+
+} // namespace
+
+// G-P2 (WEM_PHYSICS_DESIGN.md §11): what the runtime does with the round trip,
+// not what the file holds — a written field the simulation never reads passes
+// G-P1 and fails here.
+TEST_CASE("corpus .m3 physics simulates the same after a written .wem", "[wem][corpus][phys]") {
+    const std::size_t limit = SweepLimit();
+    const auto models = PhysicsModels(limit);
+    if (models.empty())
+        SKIP("no .m3 with physics under " + CorpusRoot().string());
+
+    constexpr int kFrames = 90;
+    std::size_t swept = 0, exact = 0, ragdolls = 0, cloths = 0, simulated = 0, posesDiffer = 0, tieOrder = 0;
+    f32 worstOverall = 0.0f;
+    for (const auto& path : models) {
+        INFO("model " << path.string());
+        const std::vector<u8> bytes = ReadAll(path);
+        auto adapter = io::M3ModelAdapter::Load(ContentRef::FromPath(path.string()),
+                                                std::span<const u8>(bytes.data(), bytes.size()));
+        if (!adapter || adapter->GetMeshes().empty())
+            continue;
+        const io::WemExportResult probe = io::ExportModelToWem(*adapter);
+        REQUIRE(probe.ok());
+        std::string why;
+        const RoundTrip after = RoundTripThroughFile(*adapter, probe.document->defaultProfile, nullptr, why);
+        INFO(why);
+        const auto* rebuilt = dynamic_cast<const io::M3ModelAdapter*>(after.source.get());
+        REQUIRE(rebuilt != nullptr);
+
+        Stepped a(*adapter);
+        Stepped b(*after.source);
+        REQUIRE(a.stages.size() == b.stages.size());
+        if (a.stages.empty())
+            continue; // nothing that could simulate, or a build without physics
+        ++simulated;
+
+        // A body that never leaves its bone simulates nothing worth comparing.
+        // A rig whose every body inherits waits on the game's "ragdoll now",
+        // which no file carries, and stays kinematic here on both sides.
+        const std::size_t sequence = RagdollSequence(*adapter);
+        const auto sequences = adapter->GetSequences();
+        f32 worst = 0.0f, input = 0.0f;
+        bool dynamic = false, active = false;
+        for (int frame = 0; frame < kFrames; ++frame) {
+            ClipRef clip;
+            PoseRequest request;
+            if (sequence < sequences.size()) {
+                const i32 length = sequences[sequence].endMs - sequences[sequence].startMs;
+                clip.sequence = static_cast<i32>(sequence);
+                clip.elapsedMs = (std::min)(frame * 16, length);
+                clip.timeMs = sequences[sequence].startMs + clip.elapsedMs;
+                clip.weight = 1.0f;
+                request.clips = std::span<const ClipRef>(&clip, 1);
+            }
+            const auto fa = a.Step(request);
+            const auto fb = b.Step(request);
+            INFO("frame " << frame);
+            REQUIRE(fa.boneWorldMatrices.size() == fb.boneWorldMatrices.size());
+            CHECK(a.sampled == b.sampled);
+            CHECK(fa.physicsBodyDynamic == fb.physicsBodyDynamic);
+            CHECK(fa.clothActive == fb.clothActive);
+            dynamic = dynamic || std::find(fa.physicsBodyDynamic.begin(), fa.physicsBodyDynamic.end(),
+                                           u8{1}) != fa.physicsBodyDynamic.end();
+            active = active || std::find(fa.clothActive.begin(), fa.clothActive.end(), u8{1}) !=
+                                   fa.clothActive.end();
+            input = (std::max)(input, PaletteDelta(a.animated, b.animated));
+            worst = (std::max)(worst, PaletteDelta(fa.boneWorldMatrices, fb.boneWorldMatrices));
+        }
+        // A pose the round trip already moved says nothing about the physics
+        // fed from it: that loss is the rest mirror the .m3 sweep above counts.
+        if (input >= 0.01f) {
+            ++posesDiffer;
+            continue;
+        }
+        INFO("worst bone-matrix delta " << worst << " over " << kFrames << " frames");
+        if (AnchorTiesReordered(adapter->SourceModel(), rebuilt->SourceModel())) {
+            CHECK(worst < 0.01f);
+            ++tieOrder;
+        } else {
+            CHECK(worst == 0.0f);
+        }
+        worstOverall = (std::max)(worstOverall, worst);
+        exact += worst == 0.0f ? 1u : 0u;
+        ragdolls += dynamic ? 1u : 0u;
+        cloths += active ? 1u : 0u;
+        ++swept;
+    }
+    WARN("m3 physics: " << exact << "/" << swept << " bit-identical over " << kFrames << " frames, "
+                        << tieOrder << " with cloth anchor ties reordered, " << posesDiffer
+                        << " posed apart before any stage ran ("
+                        << ragdolls << " went dynamic, " << cloths << " with an active cloth, worst "
+                        << worstOverall << ", cap " << limit << ")");
+    if (simulated == 0)
+        SKIP("nothing in the sample simulates, or WDX_ENABLE_PHYSICS is off");
+    CHECK(swept > 0);
 }
 #endif
 

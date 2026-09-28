@@ -878,8 +878,11 @@ void CaptureReferencers(const wem::Document& document, u32 model, NodeGraphState
         state.sections.push_back(mesh.sections);
     }
     state.channelNodes.reserve(source.animChannels.channels.size());
-    for (const wem::AnimChannel& channel : source.animChannels.channels)
+    state.channelSubs.reserve(source.animChannels.channels.size());
+    for (const wem::AnimChannel& channel : source.animChannels.channels) {
         state.channelNodes.push_back(channel.target.node);
+        state.channelSubs.push_back(channel.target.sub);
+    }
     state.eventNodes.resize(document.clips.size());
     for (usize c = 0; c < document.clips.size(); ++c) {
         if (document.clips[c].model != model)
@@ -889,6 +892,7 @@ void CaptureReferencers(const wem::Document& document, u32 model, NodeGraphState
     }
     state.stagesKept = true;
     state.stages = source.poseStages;
+    state.physics = source.physics;
 }
 
 NodeGraphState CaptureGraph(const wem::Document& document, u32 model, bool referencers = true) {
@@ -912,6 +916,8 @@ void RestoreGraph(wem::Document& document, u32 model, const NodeGraphState& stat
     std::vector<wem::AnimChannel>& channels = target.animChannels.channels;
     for (usize c = 0; c < channels.size() && c < state.channelNodes.size(); ++c)
         channels[c].target.node = state.channelNodes[c];
+    for (usize c = 0; c < channels.size() && c < state.channelSubs.size(); ++c)
+        channels[c].target.sub = state.channelSubs[c];
     for (usize c = 0; c < document.clips.size() && c < state.eventNodes.size(); ++c) {
         if (document.clips[c].model != model)
             continue;
@@ -919,8 +925,10 @@ void RestoreGraph(wem::Document& document, u32 model, const NodeGraphState& stat
         for (usize e = 0; e < events.size() && e < state.eventNodes[c].size(); ++e)
             events[e].node = state.eventNodes[c][e];
     }
-    if (state.stagesKept)
+    if (state.stagesKept) {
         target.poseStages = state.stages;
+        target.physics = state.physics;
+    }
 }
 
 /// `ClipEvent::node` through @p remap, by hand: WEM takes the clips as one span,
@@ -984,6 +992,7 @@ NodeRemoveEdit RemoveNodes(wem::Document& document, u32 model, const std::vector
     referencers.meshes = std::span<wem::Mesh>(target.meshes);
     referencers.channels = &target.animChannels;
     referencers.stages = &target.poseStages;
+    referencers.physics = &target.physics;
     for (const u32 node : wanted) {
         // Already taken with an earlier one: a StarCraft II copy goes with the
         // emitter it copies.
@@ -1088,6 +1097,7 @@ NodeLinkEdit LinkNodes(wem::Document& document, u32 model, const std::vector<u32
         referencers.meshes = std::span<wem::Mesh>(target.meshes);
         referencers.channels = &target.animChannels;
         referencers.stages = &target.poseStages;
+        referencers.physics = &target.physics;
         wem::Diagnostics diagnostics;
         wem::RemapNodeReferencers(tree, remap, referencers, diagnostics);
         RemapClipEvents(document, model, remap);

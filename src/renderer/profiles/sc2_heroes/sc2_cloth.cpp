@@ -491,10 +491,7 @@ Sc2ClothBuild Sc2BuildCloth(const w3::Model& model) {
         if (c.simEnabled.empty())
             continue;
 
-        // `clothMeshCount` is a REGN *index*, not a count — measured over the
-        // corpus, and confirmed by every `PHAC` naming the same region in its
-        // `clothIndex`. The parser's field name is the tool's.
-        const std::size_t simRegion = c.clothMeshCount;
+        const std::size_t simRegion = c.cageRegion;
         if (simRegion >= div.regions.size())
             continue;
         const auto& region = div.regions[simRegion];
@@ -509,12 +506,8 @@ Sc2ClothBuild Sc2BuildCloth(const w3::Model& model) {
         if (iEnd > div.faces.size())
             continue;
 
-        // `padding` is the collider's **bone index**: the shipped record is
-        // {matrix, radius, length, bone} and the parser named the tail from its
-        // size rather than its use. Every value in the corpus is a bone this
-        // cloth already skins to.
         const auto colliderBone = [&](const w3::ClothCollider& cc) {
-            const std::size_t bone = cc.padding;
+            const std::size_t bone = cc.bone;
             return bone < boneCount && bone < model.initialReference.size() ? bone : boneCount;
         };
 

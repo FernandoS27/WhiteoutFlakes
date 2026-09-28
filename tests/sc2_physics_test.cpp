@@ -667,7 +667,7 @@ TEST_CASE("a convex hull's overlay geometry is the hull, at the hull's size",
         const auto& ps = model.rigidBodies[i].rigidBodyShape[0];
         const std::size_t V = shapes[i].hullPoints.size();
         const std::size_t E = shapes[i].hullEdges.size() / 2;
-        const std::size_t F = ps.hullVertexPositions.size();
+        const std::size_t F = ps.hullPlanes.size();
         CHECK(V + F == E + 2);
         CHECK(E == ps.hullHalfEdges.size() / 2);
     }
@@ -774,8 +774,7 @@ TEST_CASE("a hull's overlay placement is the fixture's, in the fixture's order",
     ps.transform.data[3][0] = offset.x;
     ps.transform.data[3][1] = offset.y;
     ps.transform.data[3][2] = offset.z;
-    // The point cloud lives in the array the parser calls `hullFaceNormals`.
-    ps.hullFaceNormals = {
+    ps.hullVertices = {
         {0.1f, 0.0f, 0.0f}, {0.0f, 0.2f, 0.0f}, {0.0f, 0.0f, 0.3f}, {-0.1f, -0.2f, -0.3f}};
 
     whiteout::m3::RigidBody rb;
@@ -798,7 +797,7 @@ TEST_CASE("a hull's overlay placement is the fixture's, in the fixture's order",
     CHECK(sh.bodyIndex == 0);
     CHECK(sh.bodyKind == static_cast<whiteout::i32>(
                              whiteout::flakes::renderer::model::CollisionBodyKind::Dynamic));
-    REQUIRE(sh.hullPoints.size() == ps.hullFaceNormals.size());
+    REQUIRE(sh.hullPoints.size() == ps.hullVertices.size());
 
     // An identity bone, so the whole placement is the shape frame and nothing
     // else can absorb an ordering slip.
@@ -1092,7 +1091,7 @@ TEST_CASE("every PHSH kind draws as its own kind, at its own scale", "[m3][phys]
         for (int sx = -1; sx <= 1; sx += 2)
             for (int sy = -1; sy <= 1; sy += 2)
                 for (int sz = -1; sz <= 1; sz += 2)
-                    hull.hullFaceNormals.push_back(
+                    hull.hullVertices.push_back(
                         {0.2f * (f32)sx, 0.2f * (f32)sy, 0.2f * (f32)sz});
         rb.rigidBodyShape.push_back(hull);
     }

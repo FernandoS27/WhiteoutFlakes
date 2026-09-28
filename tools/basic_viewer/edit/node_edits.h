@@ -362,6 +362,7 @@ struct NodeGraphState {
     std::vector<wem::geom::SkinBinding> skins;          ///< Per mesh.
     std::vector<std::vector<wem::MeshSection>> sections; ///< Per mesh: `rigidNode`, the gate.
     std::vector<u32> channelNodes;                      ///< Per channel: `target.node`.
+    std::vector<u32> channelSubs;                       ///< Per channel: `target.sub`, a physics record.
     /// Per `Document::clips` entry, its events' `node`; empty for a clip that
     /// drives another model.
     std::vector<std::vector<u32>> eventNodes;
@@ -369,6 +370,8 @@ struct NodeGraphState {
     /// with the rest of the referencers.
     bool stagesKept = false;
     std::vector<wem::PoseStage> stages;
+    /// The physics, whose bodies and colliders ride nodes and go with them.
+    wem::PhysicsSet physics;
 };
 
 /// Some nodes taken out of one model.

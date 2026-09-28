@@ -199,22 +199,10 @@ Matrix44f ToMatrix(const sb::Transform& xf, const Vector3f& scale) {
     return m;
 }
 
-/// @brief A `PHSH` convex hull's vertex cloud, which WhiteoutLib calls `hullFaceNormals`.
-///
-/// The chunk stores a `VEC3` array and then a `VEC4` array, and the parser names them
-/// `hullFaceNormals` and `hullVertexPositions` in that order. The data says the opposite, on all
-/// 401 hulls in the corpus and without an exception: every `VEC4` entry's `xyz` is **unit
-/// length**, and every `VEC3` point satisfies `dot(n, p) <= w` against every one of them
-/// exactly. So the `VEC4` array is the face **plane** table `(n, d)` and the `VEC3` array is the
-/// point cloud — which is also what makes `hullVertexFaceIndices` one entry per *face*.
-///
-/// Reading the `VEC4` array as the cloud is not a mild error: a hull built out of unit normals
-/// is a ~2-unit blob centred on the bone whatever the limb's real size, so every fixture is
-/// inflated to roughly the whole model and the overlay draws a cube to match.
-///
-/// Corrected here rather than in WhiteoutLib because the names are that library's to change.
+/// @brief A `PHSH` convex hull's vertex cloud: the `VEC3` table. The `VEC4` one is the face
+/// planes; reading it as the cloud builds every fixture as a ~2-unit blob of unit normals.
 std::span<const Vector3f> HullPoints(const w3::PhysicsShape& ps) {
-    return ps.hullFaceNormals;
+    return ps.hullVertices;
 }
 
 /// @brief The hull's edges as index pairs, from the `DMSE` half-edge table.
@@ -222,19 +210,14 @@ std::span<const Vector3f> HullPoints(const w3::PhysicsShape& ps) {
 /// Half-edges are stored in consecutive twin pairs, so pair `2k`/`2k+1` is one edge and their
 /// two target vertices are its endpoints.
 ///
-/// **`faceIndex` is the target vertex** — `ConvexHullHalfEdge`'s middle two bytes are named the
-/// wrong way round, the same slip as the two point arrays above and measurably so: read as
-/// named, only 13 of the corpus's 401 hulls keep both indices inside their own tables (and
-/// those 13 only because they happen to have as many faces as vertices); read swapped, all 401
-/// do. It also settles Euler — the Reaver's first hull is then 10 vertices, 19 edges and 11
-/// faces rather than a table indexing a vertex that does not exist.
+/// Each half-edge's origin is one end, so a pair's two origins are the edge.
 std::vector<::whiteout::u16> HullEdges(const w3::PhysicsShape& ps) {
     const std::span<const Vector3f> pts = HullPoints(ps);
     std::vector<::whiteout::u16> out;
     out.reserve(ps.hullHalfEdges.size());
     for (std::size_t k = 0; k + 1 < ps.hullHalfEdges.size(); k += 2) {
-        const auto a = static_cast<std::size_t>(ps.hullHalfEdges[k].faceIndex);
-        const auto b = static_cast<std::size_t>(ps.hullHalfEdges[k + 1].faceIndex);
+        const auto a = static_cast<std::size_t>(ps.hullHalfEdges[k].originVertex);
+        const auto b = static_cast<std::size_t>(ps.hullHalfEdges[k + 1].originVertex);
         if (a >= pts.size() || b >= pts.size() || a == b) {
             continue;
         }
@@ -614,11 +597,10 @@ void Sc2PhysicsStage::Build(FrameState& fs) {
         def.type = isStatic ? sb::BodyType::Static : sb::BodyType::Kinematic;
         def.linearDamping = rb.linearDamping;
         def.angularDamping = rb.angularDamping;
-        // **`m_gravityScale` is hardcoded to 1.0 and M3 has no path to it**; the field
-        // WhiteoutLib calls `gravityScale` (`PHRB+28`) is what SC2 feeds to `m_inertiaScale`
-        // (§7.2). Reading it as gravity would make heavy-inertia bodies fall slowly.
+        // **`m_gravityScale` is hardcoded to 1.0 and M3 has no path to it**; `PHRB+28` is the
+        // inertia scale (§7.2).
         def.gravityScale = 1.0f;
-        def.inertiaScale = rb.gravityScale;
+        def.inertiaScale = rb.inertiaScale;
         // As `M3Physics_CreateRigidBody` sets it (def+52). A settled ragdoll goes under; the
         // drive and the type changes wake what they move.
         def.allowSleep = true;

@@ -7,9 +7,9 @@
 // the result has to arrive back in the skinning palette as one node per
 // particle. Four seams, and three of them look identical from a screenshot:
 //
-//   - **Which region is the cloth.** `PHCL.clothMeshCount` is a REGN *index*
-//     wearing a count's name. Reading it as a count picks region 4 of a model
-//     whose cloth is region 0 and quietly builds a cape out of somebody's boot.
+//   - **Which region is the cloth.** `PHCL.cageRegion` is a REGN *index*;
+//     reading it as a count picks region 4 of a model whose cloth is region 0
+//     and quietly builds a cape out of somebody's boot.
 //   - **Which vertices are pinned.** `simEnabled` bit 0 is *movable*; inverting
 //     it gives a cloth pinned where it should hang and free where it should
 //     hold, which settles into a plausible shape and is completely wrong.
@@ -182,8 +182,7 @@ TEST_CASE("the cloth build agrees with the regions its PHAC records name", "[m3]
     const auto& piece = build.pieces[0];
 
     // The region the chunk names is the region the proxy names, and it is the
-    // one flagged ClothSimulated. Three sources, one answer — which is the
-    // check `clothMeshCount`'s name would otherwise fail.
+    // one flagged ClothSimulated. Three sources, one answer.
     const auto& div = model.divisions[0];
     REQUIRE(piece.simRegion < div.regions.size());
     const auto simFlags = static_cast<whiteout::u32>(div.regions[piece.simRegion].flags);

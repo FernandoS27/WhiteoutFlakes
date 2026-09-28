@@ -573,6 +573,10 @@ u32 NodeKindColorRgba(const wem::Node& node) {
         return Rgba(240, 226, 92, 235);
     case wem::NodeKind::CollisionShape:
         return Rgba(110, 212, 120, 235);
+    case wem::NodeKind::ForceField:
+        return Rgba(90, 200, 220, 235);
+    case wem::NodeKind::VertexWarp:
+        return Rgba(210, 120, 190, 235);
     case wem::NodeKind::Count:
         break;
     }
