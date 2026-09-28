@@ -26,11 +26,17 @@ compiler and about three minutes, no submodules, no vcpkg, no SDKs.
 | `casc` | yes | Reads assets out of an installed Warcraft III |
 | `d3d12` | | D3D12 backend + shader pack (10.7 MiB over two crates) |
 | `vulkan` | | Vulkan backend; needs a Vulkan SDK (with the VMA component) |
-| `metal` | | Metal shader pack only — backend not vendored, see the sys crate |
+| `metal` | | Metal backend + shader pack; macOS only |
 | `webgpu` | | WebGPU backend; Windows-only here, and needs `WHITEOUTFLAKES_DAWN_DIR` |
 
 ```toml
 whiteoutflakes = { version = "0.4", features = ["d3d12"] }
+```
+
+On macOS the default `d3d11` is dead weight; swap it for `metal`:
+
+```toml
+whiteoutflakes = { version = "0.4", default-features = false, features = ["metal", "casc", "bundled-whiteoutlib"] }
 ```
 
 Each backend brings its own prebuilt shader pack as a separate crate — the
@@ -120,9 +126,17 @@ wheel zooms. `--frames N` renders N frames, prints what the last one
 drew, and exits — a self-checking mode that needs nobody to close the
 window.
 
-Windows-only: `create_swap_chain_target` takes an HWND here, and the
-Linux / macOS equivalents (`VkSurfaceKHR`, `NSWindow`) would mean an
-`ash`/`objc` dependency the example declines to take. The bindings
+On macOS, build it with the Metal backend:
+
+```sh
+cd bindings/rust
+cargo run -p whiteoutflakes --no-default-features \
+    --features metal,casc,bundled-whiteoutlib --example viewer -- path/to/model.mdx
+```
+
+Windows and macOS: `create_swap_chain_target` takes an HWND on Windows
+and winit's `NSView` for Metal. Linux wants a `VkSurfaceKHR`, which would
+mean an `ash` dependency the example declines to take. The bindings
 themselves are platform-neutral.
 
 The example calls `Renderer::use_bundled_shaders()` before

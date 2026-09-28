@@ -1361,8 +1361,8 @@ endif()
 
 # ---- Metal backend wiring ----
 # Frameworks: Metal (id<MTLDevice> + all rendering APIs), QuartzCore
-# (CAMetalLayer for the swap chain), Foundation/Cocoa (NSWindow handle
-# from GLFW), MetalKit reserved for future MTKTextureLoader use.
+# (CAMetalLayer for the swap chain), Foundation/Cocoa (NSWindow/NSView
+# handed in by the host), MetalKit reserved for future MTKTextureLoader use.
 # `-fobjc-arc` is scoped to the .mm files only via set_source_files_properties
 # so the pure-C++ TUs (factory, etc.) don't see the flag.
 if(WDX_ENABLE_METAL AND APPLE)

@@ -2,8 +2,8 @@
 // per-frame [layer nextDrawable] acquire path. Mirrors
 // src/gfx/webgpu/webgpu_swap_chain.cpp.
 //
-// The swap chain attaches a CAMetalLayer to the GLFW NSWindow's
-// contentView (via metal_surface_macos.mm), sets the layer's pixelFormat
+// The swap chain attaches a CAMetalLayer to the host's NSView (via
+// metal_surface_macos.mm), sets the layer's pixelFormat
 // to the requested colorFormat (resolved sRGB ↔ linear), and stores two
 // proxy textures (sRGB view + linear partner view) in the texture slot
 // map. AcquireSwapChainImageIfNeeded — called from BeginRenderPass —
@@ -22,19 +22,10 @@
 
 #include <cstdio>
 
-#if defined(__APPLE__)
-// Force GLFW to expose the native-handle helpers (glfwGetCocoaWindow).
-// Pulled in headers-only — no link impact, GLFW is already linked into
-// the standalone target.
-#define GLFW_EXPOSE_NATIVE_COCOA
-#include <GLFW/glfw3.h>
-#include <GLFW/glfw3native.h>
-#endif
-
 namespace whiteout::flakes::gfx::metal {
 
 // Defined in metal_surface_macos.mm.
-void* CreateMetalLayerForCocoaWindow(void* nsWindow);
+void* CreateMetalLayerForCocoaHandle(void* nsWindowOrView);
 
 namespace {
 
@@ -118,24 +109,16 @@ SwapChainHandle MetalDevice::CreateSwapChain(void* nativeWindowHandle, i32 width
     @autoreleasepool {
         auto& state = *state_;
 
-        // The host (viewer_app.cpp / equivalent) passes a GLFWwindow* —
-        // same convention WebGPU uses on macOS. Pulling glfwGetCocoaWindow
-        // here keeps the gfx layer's contract platform-agnostic.
-        void* nsWindow = nullptr;
-#if defined(__APPLE__)
-        GLFWwindow* gw = static_cast<GLFWwindow*>(nativeWindowHandle);
-        // glfwGetCocoaWindow returns id (NSWindow*). Under ARC we cross
-        // back to a raw void* via __bridge — the contentView keeps the
-        // NSWindow alive, so no ownership transfer.
-        nsWindow = gw ? (__bridge void*)glfwGetCocoaWindow(gw) : nullptr;
-#endif
-        if (!nsWindow) {
-            std::fprintf(stderr, "[gfx/metal] CreateSwapChain: no NSWindow handle\n");
+        // The host passes an NSWindow* or NSView* — resolving it from its
+        // windowing library (GLFW, winit, ...) is the host's job, as the
+        // VkSurfaceKHR is for Vulkan.
+        if (!nativeWindowHandle) {
+            std::fprintf(stderr, "[gfx/metal] CreateSwapChain: no NSWindow/NSView handle\n");
             return SwapChainHandle::Invalid;
         }
 
         CAMetalLayer* layer =
-            (__bridge CAMetalLayer*)CreateMetalLayerForCocoaWindow(nsWindow);
+            (__bridge CAMetalLayer*)CreateMetalLayerForCocoaHandle(nativeWindowHandle);
         if (!layer) {
             std::fprintf(stderr, "[gfx/metal] CreateSwapChain: layer attach failed\n");
             return SwapChainHandle::Invalid;
@@ -229,6 +212,80 @@ void MetalDevice::DestroySwapChain(SwapChainHandle h) {
     }
 }
 
+namespace {
+
+// Close whatever encoder the frame left open — Present, SubmitFrame and
+// readback all need the command buffer quiescent before they touch it.
+FrameContext& EndOpenEncoders(MetalDeviceState& state) {
+    auto& frame = state.frames[state.currentFrame];
+    if (frame.renderEncoder) {
+        [frame.renderEncoder endEncoding];
+        frame.renderEncoder = nil;
+    }
+    if (frame.computeEncoder) {
+        [frame.computeEncoder endEncoding];
+        frame.computeEncoder = nil;
+    }
+    if (frame.blitEncoder) {
+        [frame.blitEncoder endEncoding];
+        frame.blitEncoder = nil;
+    }
+    return frame;
+}
+
+// Commit the frame's command buffer and advance the ring. Caller has ended
+// every encoder and checked there is a command buffer to commit.
+void CommitFrame(MetalDeviceState& state) {
+    auto& frame = state.frames[state.currentFrame];
+    const DeleteEpoch submittedEpoch = ++state.pendingEpoch;
+    frame.epoch = submittedEpoch;
+
+    // Completion handler runs on a Metal-internal thread — keep the
+    // captured set tiny and lock-free. Updating `completedEpoch`
+    // signals the deferred-delete drain that the GPU has retired
+    // everything submitted up to `submittedEpoch`. We also surface
+    // any command-buffer error (device lost, etc.) here — without
+    // this they go to dev/null and the visible symptom is just an
+    // all-black window with no log trace.
+    MetalDeviceState* sp = &state;
+    [frame.commandBuffer addCompletedHandler:^(id<MTLCommandBuffer> cb) {
+        // Relaxed is enough — readers (delete-queue drain in the
+        // command-list path) re-read with the same ordering.
+        DeleteEpoch prev =
+            sp->completedEpoch.load(std::memory_order_relaxed);
+        while (prev < submittedEpoch &&
+               !sp->completedEpoch.compare_exchange_weak(
+                   prev, submittedEpoch, std::memory_order_relaxed)) {
+        }
+        if (cb.status == MTLCommandBufferStatusError) {
+            NSError* e = cb.error;
+            std::fprintf(stderr,
+                "[gfx/metal] CB ERROR submitted=%llu: %s\n",
+                (unsigned long long)submittedEpoch,
+                e ? [[e localizedDescription] UTF8String] : "(no error info)");
+            NSArray<id<MTLCommandBufferEncoderInfo>>* infos =
+                e ? e.userInfo[MTLCommandBufferEncoderInfoErrorKey] : nil;
+            for (id<MTLCommandBufferEncoderInfo> info in infos) {
+                std::fprintf(stderr,
+                    "[gfx/metal]   encoder '%s' state=%ld signpost='%s'\n",
+                    info.label ? [info.label UTF8String] : "(unnamed)",
+                    (long)info.errorState,
+                    [[[info.debugSignposts componentsJoinedByString:@" → "]
+                        description] UTF8String]);
+            }
+        }
+    }];
+
+    [frame.commandBuffer commit];
+
+    frame.commandBuffer = nil;
+    frame.recording = false;
+
+    state.currentFrame = (state.currentFrame + 1) % kFramesInFlight;
+}
+
+} // namespace
+
 void MetalDevice::Present(SwapChainHandle h) {
     @autoreleasepool {
         auto& state = *state_;
@@ -239,19 +296,7 @@ void MetalDevice::Present(SwapChainHandle h) {
         // End any in-flight encoder before submitting. The renderer's
         // FrameTicker calls EndRenderPass before Present, but compute /
         // blit encoders might still be open if a future path doesn't.
-        auto& frame = state.frames[state.currentFrame];
-        if (frame.renderEncoder) {
-            [frame.renderEncoder endEncoding];
-            frame.renderEncoder = nil;
-        }
-        if (frame.computeEncoder) {
-            [frame.computeEncoder endEncoding];
-            frame.computeEncoder = nil;
-        }
-        if (frame.blitEncoder) {
-            [frame.blitEncoder endEncoding];
-            frame.blitEncoder = nil;
-        }
+        auto& frame = EndOpenEncoders(state);
 
         if (!frame.commandBuffer) {
             // Nothing was recorded this frame; skip the commit so we
@@ -268,51 +313,16 @@ void MetalDevice::Present(SwapChainHandle h) {
         }
         sc->acquiredThisFrame = false;
 
-        const DeleteEpoch submittedEpoch = ++state.pendingEpoch;
-        frame.epoch = submittedEpoch;
+        CommitFrame(state);
+    }
+}
 
-        // Completion handler runs on a Metal-internal thread — keep the
-        // captured set tiny and lock-free. Updating `completedEpoch`
-        // signals the deferred-delete drain that the GPU has retired
-        // everything submitted up to `submittedEpoch`. We also surface
-        // any command-buffer error (device lost, etc.) here — without
-        // this they go to dev/null and the visible symptom is just an
-        // all-black window with no log trace.
-        MetalDeviceState* sp = &state;
-        [frame.commandBuffer addCompletedHandler:^(id<MTLCommandBuffer> cb) {
-            // Relaxed is enough — readers (delete-queue drain in the
-            // command-list path) re-read with the same ordering.
-            DeleteEpoch prev =
-                sp->completedEpoch.load(std::memory_order_relaxed);
-            while (prev < submittedEpoch &&
-                   !sp->completedEpoch.compare_exchange_weak(
-                       prev, submittedEpoch, std::memory_order_relaxed)) {
-            }
-            if (cb.status == MTLCommandBufferStatusError) {
-                NSError* e = cb.error;
-                std::fprintf(stderr,
-                    "[gfx/metal] CB ERROR submitted=%llu: %s\n",
-                    (unsigned long long)submittedEpoch,
-                    e ? [[e localizedDescription] UTF8String] : "(no error info)");
-                NSArray<id<MTLCommandBufferEncoderInfo>>* infos =
-                    e ? e.userInfo[MTLCommandBufferEncoderInfoErrorKey] : nil;
-                for (id<MTLCommandBufferEncoderInfo> info in infos) {
-                    std::fprintf(stderr,
-                        "[gfx/metal]   encoder '%s' state=%ld signpost='%s'\n",
-                        info.label ? [info.label UTF8String] : "(unnamed)",
-                        (long)info.errorState,
-                        [[[info.debugSignposts componentsJoinedByString:@" → "]
-                            description] UTF8String]);
-                }
-            }
-        }];
-
-        [frame.commandBuffer commit];
-
-        frame.commandBuffer = nil;
-        frame.recording = false;
-
-        state.currentFrame = (state.currentFrame + 1) % kFramesInFlight;
+void MetalDevice::SubmitFrame() {
+    @autoreleasepool {
+        auto& state = *state_;
+        auto& frame = EndOpenEncoders(state);
+        if (frame.commandBuffer)
+            CommitFrame(state);
     }
 }
 

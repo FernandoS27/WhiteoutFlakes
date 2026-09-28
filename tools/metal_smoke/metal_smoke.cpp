@@ -16,6 +16,8 @@
 #include "gfx/gfx.h"
 
 #include <GLFW/glfw3.h>
+#define GLFW_EXPOSE_NATIVE_COCOA
+#include <GLFW/glfw3native.h>
 
 #include <chrono>
 #include <cstdio>
@@ -172,7 +174,7 @@ int main(int argc, char** argv) {
 
     int fbW = 0, fbH = 0;
     glfwGetFramebufferSize(window, &fbW, &fbH);
-    auto swap = device->CreateSwapChain(static_cast<void*>(window), fbW, fbH,
+    auto swap = device->CreateSwapChain((void*)glfwGetCocoaWindow(window), fbW, fbH,
                                         gfx::Format::B8G8R8A8_UNORM_SRGB);
     if (swap == gfx::SwapChainHandle::Invalid) {
         std::fprintf(stderr, "CreateSwapChain returned Invalid\n");

@@ -88,8 +88,9 @@ int32_t whiteout_flakes_BackendCompiledIn(int32_t api) {
 // ── PipelineView: swap-chain bring-up ─────────────────────────────────────
 
 /* Create a swap-chain target from a host window handle. `hwnd` is an HWND
- * on Windows and a pre-created VkSurfaceKHR elsewhere, in both cases
- * carried as an integer so no binding needs a pointer type for it. */
+ * on Windows, an NSView* / NSWindow* for Metal, and a pre-created
+ * VkSurfaceKHR for Vulkan elsewhere, in every case carried as an integer
+ * so no binding needs a pointer type for it. */
 uint32_t whiteout_flakes_FlakesPipelineView_CreateSwapChainTarget(
     whiteout_FlakesPipelineView* self, uintptr_t hwnd, int32_t width, int32_t height) {
     return as<PipelineView>(self)->CreateSwapChainTarget(

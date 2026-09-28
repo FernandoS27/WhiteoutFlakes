@@ -32,7 +32,13 @@ fn main() {
     let mut ran = 0;
     let mut corners: Vec<(String, [u8; 3])> = Vec::new();
 
-    for api in [GfxApi::D3D11, GfxApi::D3D12, GfxApi::Vulkan, GfxApi::WebGPU] {
+    for api in [
+        GfxApi::D3D11,
+        GfxApi::D3D12,
+        GfxApi::Vulkan,
+        GfxApi::WebGPU,
+        GfxApi::Metal,
+    ] {
         if !whiteoutflakes::backend_compiled_in(api) {
             continue;
         }

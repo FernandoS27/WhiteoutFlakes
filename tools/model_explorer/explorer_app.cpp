@@ -13,8 +13,13 @@
 
 #if defined(_WIN32)
 #define GLFW_EXPOSE_NATIVE_WIN32
+#elif defined(__APPLE__)
+#define GLFW_EXPOSE_NATIVE_COCOA
 #endif
 #include <GLFW/glfw3.h>
+#if defined(__APPLE__)
+#include <GLFW/glfw3native.h>
+#endif
 #if defined(_WIN32)
 #include <GLFW/glfw3native.h>
 #include <dwmapi.h>
@@ -100,8 +105,12 @@ bool ExplorerApp::Open(int width, int height, gfx::GfxApi api) {
 #if defined(_WIN32)
     swapHandle = static_cast<void*>(glfwGetWin32Window(window_));
 #else
-    if (api == gfx::GfxApi::WebGPU || api == gfx::GfxApi::Metal) {
+    if (api == gfx::GfxApi::WebGPU) {
         swapHandle = static_cast<void*>(window_);
+#if defined(__APPLE__)
+    } else if (api == gfx::GfxApi::Metal) {
+        swapHandle = (void*)glfwGetCocoaWindow(window_);
+#endif
     } else {
         std::fprintf(stderr, "This explorer build supports D3D/WebGPU/Metal swapchains.\n");
         Close();

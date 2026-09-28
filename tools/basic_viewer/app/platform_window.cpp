@@ -108,8 +108,8 @@ void ApplyWindowChrome(GLFWwindow* window) {
 
 // The swap-chain handle the gfx layer expects for @p api: an HWND on Windows, a
 // VkSurfaceKHR built here for Vulkan elsewhere (so gfx need not branch on
-// xcb / xlib / wayland), and the GLFWwindow* itself for WebGPU and Metal, whose
-// backends pull the native handles through glfw3native.
+// xcb / xlib / wayland), the NSWindow* for Metal, and the GLFWwindow* itself for
+// WebGPU, whose backend pulls the native handles through glfw3native.
 bool MakeSwapHandle(renderer::RenderService& service, GLFWwindow* window, gfx::GfxApi api, void*& out) {
 #if defined(_WIN32)
     (void)service;
@@ -137,7 +137,13 @@ bool MakeSwapHandle(renderer::RenderService& service, GLFWwindow* window, gfx::G
         std::memcpy(&out, &surface, sizeof(out));
         return true;
     }
-    if (api == gfx::GfxApi::WebGPU || api == gfx::GfxApi::Metal) {
+#if defined(__APPLE__)
+    if (api == gfx::GfxApi::Metal) {
+        out = (void*)glfwGetCocoaWindow(window);
+        return true;
+    }
+#endif
+    if (api == gfx::GfxApi::WebGPU) {
         out = static_cast<void*>(window);
         return true;
     }

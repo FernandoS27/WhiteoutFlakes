@@ -17,8 +17,10 @@
 #   WebGPU/Dawn   Dawn arrives via FetchContent — a network fetch during a
 #                 build script, which is not acceptable in a published
 #                 crate. WDX_HAS_WEBGPU=0.
-#   Vulkan/Metal  Need an SDK this build can't vendor. Off by default;
+#   Vulkan        Needs an SDK this build can't vendor. Off by default;
 #                 WFS_ENABLE_VULKAN=ON opts in if find_package finds one.
+#   Metal         Apple-only; WFS_ENABLE_METAL=ON builds it from the
+#                 macOS SDK the toolchain already has.
 #   CASC / MPQ    Pulled through WhiteoutLib's vcpkg ports. Off by
 #                 default — see WFS_ENABLE_CASC below for what that costs
 #                 at runtime.
@@ -35,6 +37,10 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 
 option(WFS_ENABLE_VULKAN "Build the Vulkan backend (requires a Vulkan SDK)" OFF)
+option(WFS_ENABLE_METAL  "Build the Metal backend (Apple only)"              OFF)
+if(WFS_ENABLE_METAL AND NOT APPLE)
+    message(FATAL_ERROR "WFS_ENABLE_METAL=ON needs an Apple target.")
+endif()
 # WebGPU needs a Dawn distribution. The repository fetches one by cloning
 # eliemichel/WebGPU-distribution at configure time; a published crate must
 # not do that, so here the path is supplied and nothing is downloaded.
@@ -68,6 +74,15 @@ set(WFS_WHITEOUTLIB_INCLUDE "" CACHE PATH "WhiteoutLib headers (external mode)")
 # apart from the backends and adapters excluded above.
 
 file(GLOB_RECURSE _flakes_src CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/*.cpp")
+# The Metal backend is all Obj-C++. Only its .mm files are wanted: the
+# WebGPU one needs GLFW (see WFS_ENABLE_WEBGPU below).
+set(_metal_mm)
+if(WFS_ENABLE_METAL)
+    file(GLOB _metal_mm CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/gfx/metal/*.mm")
+    # ARC is what the backend is written against; scoped to the .mm files
+    # so the C++ TUs never see the flag.
+    set_source_files_properties(${_metal_mm} PROPERTIES COMPILE_FLAGS "-fobjc-arc")
+endif()
 if(WFS_EXTERNAL_WHITEOUTLIB)
     if(NOT WFS_WHITEOUTLIB_INCLUDE OR NOT EXISTS "${WFS_WHITEOUTLIB_INCLUDE}")
         message(FATAL_ERROR
@@ -85,7 +100,6 @@ endif()
 
 set(_excluded_dirs
     "/src/renderer/imgui/"      # needs externals/imgui
-    "/src/gfx/metal/"           # needs the macOS SDK; .mm anyway
     # M2 / M3 / D3 support is gated on WDX_ENABLE_M2 / _M3 / _D3 in the real
     # build, and needs WhiteoutLib's m2/m3 parsers and client-database
     # reader — which the exclusions further down deliberately drop, because
@@ -132,6 +146,9 @@ endforeach()
 # deferred-light service beside SC2 code that is not gated at all.
 list(FILTER _flakes_src EXCLUDE REGEX "d3_attachment_pool\\.cpp$")
 list(FILTER _flakes_src EXCLUDE REGEX "m3_deferred_light_service\\.cpp$")
+# A standalone D3D11 reflection tool with its own main(), built by the real
+# build as a separate Windows executable — never part of the library.
+list(FILTER _flakes_src EXCLUDE REGEX "bls_reflect_tool\\.cpp$")
 
 # WhiteoutLib's storage headers `#error` unless their feature macro is set,
 # so every TU that reaches them has to go. Consumers guard their includes
@@ -201,7 +218,7 @@ set(_c_abi
     "${CMAKE_CURRENT_SOURCE_DIR}/c/whiteout_flakes_shims.cpp"
 )
 
-add_library(whiteoutflakes_native STATIC ${_flakes_src} ${_wlib_src} ${_c_abi})
+add_library(whiteoutflakes_native STATIC ${_flakes_src} ${_metal_mm} ${_wlib_src} ${_c_abi})
 
 target_include_directories(whiteoutflakes_native PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}/include"
@@ -229,7 +246,6 @@ endif()
 
 target_compile_definitions(whiteoutflakes_native PUBLIC
     WDX_ENABLE_IMGUI=0
-    WDX_HAS_METAL=0
     # cornflakes asserts this is defined in every TU that includes
     # core/determinism.hpp.
     CORNFLAKES_DETERMINISM_FLAGS_APPLIED=1
@@ -265,6 +281,16 @@ if(WFS_ENABLE_VULKAN)
     endif()
 else()
     target_compile_definitions(whiteoutflakes_native PUBLIC WDX_HAS_VULKAN=0)
+endif()
+
+if(WFS_ENABLE_METAL)
+    # Recorded for completeness; as with Vulkan, cargo only links what
+    # build.rs prints, and that is where the frameworks actually come from.
+    target_link_libraries(whiteoutflakes_native PUBLIC
+        "-framework Metal" "-framework QuartzCore" "-framework Foundation" "-framework Cocoa")
+    target_compile_definitions(whiteoutflakes_native PUBLIC WDX_HAS_METAL=1)
+else()
+    target_compile_definitions(whiteoutflakes_native PUBLIC WDX_HAS_METAL=0)
 endif()
 
 if(WFS_ENABLE_WEBGPU)

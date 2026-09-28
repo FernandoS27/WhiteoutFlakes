@@ -8,22 +8,23 @@
 //
 //   cargo run --example viewer -- path/to/model.mdx
 //
-// Windows-only. `create_swap_chain_target` wants an HWND here; on Linux
-// and macOS it wants a VkSurfaceKHR / NSWindow that the host has to
-// build itself, and doing that from Rust needs an `ash` (or objc)
-// dependency this example deliberately does not take.
+// Windows and macOS. `create_swap_chain_target` wants an HWND on Windows
+// and an NSView (or NSWindow) for Metal on macOS — both straight out of
+// winit. Linux wants a VkSurfaceKHR the host has to build itself, and
+// doing that from Rust needs an `ash` dependency this example
+// deliberately does not take.
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "macos")))]
 fn main() {
-    eprintln!("examples/viewer is Windows-only — see the header comment.");
+    eprintln!("examples/viewer runs on Windows and macOS only — see the header comment.");
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     imp::run()
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 mod imp {
     use std::path::PathBuf;
     use std::time::Instant;
@@ -143,6 +144,7 @@ mod imp {
         fn start(&mut self, window: &Window) -> Result<Gpu, Box<dyn std::error::Error>> {
             let hwnd = match window.window_handle()?.as_raw() {
                 RawWindowHandle::Win32(h) => isize::from(h.hwnd) as usize,
+                RawWindowHandle::AppKit(h) => h.ns_view.as_ptr() as usize,
                 other => return Err(format!("unexpected window handle: {other:?}").into()),
             };
 

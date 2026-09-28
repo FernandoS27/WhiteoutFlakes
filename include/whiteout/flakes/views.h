@@ -52,8 +52,9 @@ public:
     void InitDevice(GfxApi);
     bool IsDeviceReady() const;
     /// @brief Create a swap-chain target from a host window handle.
-    /// @param hwnd Platform-specific: HWND on Windows, pre-created
-    ///             VkSurfaceKHR (cast through `uintptr_t`) on Linux/macOS.
+    /// @param hwnd Platform-specific: HWND on Windows, NSView* or NSWindow*
+    ///             for Metal, pre-created VkSurfaceKHR (cast through
+    ///             `uintptr_t`) for Vulkan elsewhere.
     RenderTargetId CreateSwapChainTarget(void* hwnd, i32 width, i32 height);
     /// @brief Create a headless (off-screen) target with no swap-chain.
     ///        RenderFrame / RenderViewport draw into it; Present no-ops on it.

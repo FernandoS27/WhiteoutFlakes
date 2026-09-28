@@ -219,4 +219,69 @@ void MetalDevice::Destroy(TextureHandle h) {
     }
 }
 
+bool MetalDevice::ReadbackTexture(TextureHandle h, i32 width, i32 height,
+                                  std::vector<u8>& outRgba) {
+    @autoreleasepool {
+        auto& state = *state_;
+        auto* tex = state.textures.Get(static_cast<u64>(h));
+        if (!tex || !tex->texture || width <= 0 || height <= 0)
+            return false;
+        // A size mismatch means the target was resized under the caller;
+        // cropping silently would hand back a torn image.
+        id<MTLTexture> src = tex->texture;
+        if (static_cast<i32>(src.width) != width || static_cast<i32>(src.height) != height)
+            return false;
+
+        bool bgra = false;
+        switch (src.pixelFormat) {
+        case MTLPixelFormatRGBA8Unorm:
+        case MTLPixelFormatRGBA8Unorm_sRGB:
+            break;
+        case MTLPixelFormatBGRA8Unorm:
+        case MTLPixelFormatBGRA8Unorm_sRGB:
+            bgra = true;
+            break;
+        default:
+            return false; // the contract is RGBA8; nothing wider converts here
+        }
+
+        // Render targets are Private, so the pixels go through a Shared
+        // buffer. Flush the frame first so the copy lands after its draws.
+        SubmitFrame();
+
+        constexpr size_t kBpp = 4;
+        const size_t rowBytes = static_cast<size_t>(width) * kBpp;
+        const size_t totalBytes = rowBytes * static_cast<size_t>(height);
+        id<MTLBuffer> dst = [state.device newBufferWithLength:totalBytes
+                                                      options:MTLResourceStorageModeShared];
+        if (!dst)
+            return false;
+
+        id<MTLCommandBuffer> cb = [state.commandQueue commandBuffer];
+        id<MTLBlitCommandEncoder> blit = [cb blitCommandEncoder];
+        [blit copyFromTexture:src
+                         sourceSlice:0
+                         sourceLevel:0
+                        sourceOrigin:MTLOriginMake(0, 0, 0)
+                          sourceSize:MTLSizeMake(width, height, 1)
+                            toBuffer:dst
+                   destinationOffset:0
+              destinationBytesPerRow:rowBytes
+            destinationBytesPerImage:totalBytes];
+        [blit endEncoding];
+        [cb commit];
+        [cb waitUntilCompleted];
+        if (cb.status != MTLCommandBufferStatusCompleted)
+            return false;
+
+        outRgba.resize(totalBytes);
+        std::memcpy(outRgba.data(), dst.contents, totalBytes);
+        if (bgra) {
+            for (size_t i = 0; i < totalBytes; i += kBpp)
+                std::swap(outRgba[i], outRgba[i + 2]);
+        }
+        return true;
+    }
+}
+
 } // namespace whiteout::flakes::gfx::metal

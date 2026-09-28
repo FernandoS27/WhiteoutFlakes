@@ -162,7 +162,9 @@ impl PipelineView {
     ///
     /// # Safety
     /// `hwnd` must be a live window handle for the platform's backend: an
-    /// `HWND` on Windows, a pre-created `VkSurfaceKHR` elsewhere. It must
+    /// `HWND` on Windows, an `NSView*` (winit's `AppKitWindowHandle::ns_view`)
+    /// or `NSWindow*` for Metal, a pre-created `VkSurfaceKHR` for Vulkan
+    /// elsewhere. It must
     /// stay valid until the target is destroyed. Nothing on this side can
     /// check that, which is why the call is `unsafe`.
     pub unsafe fn create_swap_chain_target(&mut self, hwnd: usize, width: i32, height: i32) -> u32 {
@@ -182,7 +184,7 @@ impl PipelineView {
     /// How a GUI shows the renderer somewhere it cannot hand over a window: a
     /// preview thumbnail, a panel the toolkit composites itself, an
     /// off-screen export. Works on every backend this crate exposes — D3D11,
-    /// D3D12, Vulkan and WebGPU. Row padding and BGRA ordering are handled
+    /// D3D12, Vulkan, WebGPU and Metal. Row padding and BGRA ordering are handled
     /// below, so the result is always tight RGBA8 and `len() == w * h * 4`.
     ///
     /// Synchronous: it submits and waits for the copy, so it costs a stall
@@ -308,6 +310,34 @@ impl crate::Renderer {
         }
     }
 
+    /// The best backend this build can actually use here, if any.
+    ///
+    /// Walks the platform's preference order — D3D12 then D3D11 on
+    /// Windows, Metal on macOS, Vulkan elsewhere, mirroring the C++
+    /// viewer's own default — and returns the first that is both compiled
+    /// into the library and has a bundled shader pack. Prefer this to
+    /// naming a backend: which ones exist depends on the platform *and*
+    /// on which cargo features the crate was built with.
+    ///
+    /// `None` means this build has no usable backend here — every backend
+    /// feature for this platform turned off (on macOS, that is `metal`).
+    /// Say so rather than calling `init_device` and reading a null device
+    /// out of it.
+    ///
+    /// ```no_run
+    /// # use whiteoutflakes::Renderer;
+    /// let mut r = Renderer::new();
+    /// let api = r.preferred_backend().expect("no usable gfx backend");
+    /// r.use_bundled_shaders();
+    /// r.pipeline().unwrap().init_device(api);
+    /// ```
+    pub fn preferred_backend(&self) -> Option<crate::GfxApi> {
+        platform_order()
+            .iter()
+            .copied()
+            .find(|&api| backend_compiled_in(api) && self.has_shaders_for(api))
+    }
+
     /// Whether a bundled shader pack covers `api`.
     ///
     /// Enabling the `d3d12` feature and then asking for a D3D11 device is
@@ -325,34 +355,6 @@ impl crate::Renderer {
     ///     "no bundled shaders for {api:?} — enable the matching cargo feature"
     /// );
     /// ```
-    /// The best backend this build can actually use here, if any.
-    ///
-    /// Walks the platform's preference order — D3D12 then D3D11 on
-    /// Windows, Metal on macOS, Vulkan elsewhere, mirroring the C++
-    /// viewer's own default — and returns the first that is both compiled
-    /// into the library and has a bundled shader pack. Prefer this to
-    /// naming a backend: which ones exist depends on the platform *and*
-    /// on which cargo features the crate was built with.
-    ///
-    /// `None` means this build has no usable backend here — a macOS build
-    /// (the Metal backend isn't vendored), or every backend feature turned
-    /// off. Say so rather than calling `init_device` and reading a null
-    /// device out of it.
-    ///
-    /// ```no_run
-    /// # use whiteoutflakes::Renderer;
-    /// let mut r = Renderer::new();
-    /// let api = r.preferred_backend().expect("no usable gfx backend");
-    /// r.use_bundled_shaders();
-    /// r.pipeline().unwrap().init_device(api);
-    /// ```
-    pub fn preferred_backend(&self) -> Option<crate::GfxApi> {
-        platform_order()
-            .iter()
-            .copied()
-            .find(|&api| backend_compiled_in(api) && self.has_shaders_for(api))
-    }
-
     pub fn has_shaders_for(&self, api: crate::GfxApi) -> bool {
         // The subdirectory each backend reads from. D3D11 is the odd one
         // out — its DXBC sits directly under shaders/ps and shaders/vs.

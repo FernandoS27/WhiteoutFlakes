@@ -8,8 +8,8 @@ renderer, and stages its shader pack. Use
 
 A static `whiteoutflakes_native` from the vendored C++, via CMake. The
 vendored build is deliberately narrower than the repository's own: no Dear
-ImGui, Tracy, GLFW, cubeb or Dawn, and — by default — no Vulkan, Metal,
-CASC or MPQ. It needs a C++20 compiler and CMake 3.20+, and takes several
+ImGui, Tracy, GLFW, cubeb or Dawn, and — by default — no Vulkan, Metal
+or MPQ. It needs a C++20 compiler and CMake 3.20+, and takes several
 minutes.
 
 ## Features
@@ -19,7 +19,7 @@ minutes.
 | `d3d11` *(default)* | D3D11 backend + its shader pack (~1 MB) |
 | `d3d12` | D3D12 backend + its shader pack (~11 MB, split over two crates) |
 | `vulkan` | Vulkan backend; needs a Vulkan SDK on the build machine |
-| `metal` | Metal shader pack only — the backend's Objective-C++ sources are not vendored, so `GfxApi::Metal` will not initialise. The build script warns. |
+| `metal` | Metal backend + its shader pack (~47 MB raw); macOS only, needs nothing beyond Xcode's command-line tools. Elsewhere it stages the pack and builds no backend. |
 | `casc` | CASC storage, so assets resolve out of an installed Warcraft III; needs CascLib |
 
 Without `casc` the renderer reads loose files only — models referencing

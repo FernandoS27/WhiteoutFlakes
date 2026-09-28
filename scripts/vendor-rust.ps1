@@ -57,7 +57,7 @@ $shaderCrates = @(
        ) }
     # metal is the next one to split: 8.6 MB gz of 47 MB raw, and this
     # release alone added 16 bundles to it.
-    @{ Name = "metal"; Dirs = @("mtlvs", "mtlfs") }        # ~8.6 MB gz
+    @{ Name = "metal"; Dirs = @("metal") }                 # ~8.6 MB gz
     @{ Name = "webgpu"; Dirs = @("webgpu") }               # ~6.1 MB gz
 )
 
@@ -129,9 +129,9 @@ $excludePatterns = @(
     '/src/io/wow/'
     'd3_attachment_pool\.cpp$'
     'm3_deferred_light_service\.cpp$'
+    'bls_reflect_tool\.cpp$'
     '/database/'
     '/src/gfx/webgpu/'
-    '/src/gfx/metal/'
     '/src/gfx/vulkan/'
     '/src/gfx/d3d11/'
     '/src/gfx/d3d12/'

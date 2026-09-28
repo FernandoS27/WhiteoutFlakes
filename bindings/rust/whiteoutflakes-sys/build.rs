@@ -123,17 +123,6 @@ fn stage_shaders(out_dir: &Path) -> PathBuf {
         );
     }
 
-    // The Metal pack is real; the Metal *backend* is not vendored — its
-    // sources are Objective-C++ and vendor-cmake/CMakeLists.txt excludes
-    // them. Staging shaders for a backend that cannot be created is worth
-    // saying out loud rather than letting InitDevice discover it.
-    #[cfg(feature = "metal")]
-    println!(
-        "cargo:warning=the `metal` feature stages Metal shaders, but the \
-         Metal backend sources are not vendored — GfxApi::Metal will not \
-         initialise. Build the native library from the repository instead."
-    );
-
     for pack in &packs {
         println!("cargo:rerun-if-changed={}", pack.display());
     }
@@ -255,6 +244,17 @@ fn build_from_source(vendor: &Path) {
             }
         );
     }
+    // Metal is Apple-only; elsewhere the feature still stages its shader
+    // pack (harmless) but there is no backend to build.
+    let apple = env::var("CARGO_CFG_TARGET_VENDOR").as_deref() == Ok("apple");
+    cfg.define(
+        "WFS_ENABLE_METAL",
+        if cfg!(feature = "metal") && apple {
+            "ON"
+        } else {
+            "OFF"
+        },
+    );
     cfg.define(
         "WFS_ENABLE_CASC",
         if cfg!(feature = "casc") { "ON" } else { "OFF" },
@@ -399,13 +399,24 @@ fn link_prebuilt(dir: &Path) {
 /// Static linking means the consumer's binary, not the DLL, owns the
 /// dependency edges the shared build resolved for us.
 fn link_system_libs() {
-    if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
-        for lib in [
-            "d3d11", "d3d12", "dxgi", "user32", "gdi32", "ole32", "advapi32", "shell32", "dbghelp",
-            "ws2_32",
-        ] {
-            println!("cargo:rustc-link-lib=dylib={lib}");
+    match env::var("CARGO_CFG_TARGET_OS").as_deref() {
+        Ok("windows") => {
+            for lib in [
+                "d3d11", "d3d12", "dxgi", "user32", "gdi32", "ole32", "advapi32", "shell32",
+                "dbghelp", "ws2_32",
+            ] {
+                println!("cargo:rustc-link-lib=dylib={lib}");
+            }
         }
+        // Linked whether or not this build has the Metal backend: a
+        // WHITEOUTFLAKES_LIB_DIR archive from the repository build has it
+        // on by default, and nothing here can tell.
+        Ok("macos") => {
+            for fw in ["Metal", "QuartzCore", "Foundation", "Cocoa"] {
+                println!("cargo:rustc-link-lib=framework={fw}");
+            }
+        }
+        _ => {}
     }
 }
 
