@@ -905,6 +905,50 @@ TEST_CASE("corpus .mdx models round-trip through a written .wem", "[wem][corpus]
     CHECK(swept > 0);
 }
 
+namespace {
+
+/// A source posed as the frame ticker poses it: evaluated afresh each frame,
+/// then run through every stage that needs nothing from the host. The others
+/// (terrain IK, the turret) are not physics, and WEM does not carry PATU.
+struct Stepped {
+    renderer::model::IModelSource& source;
+    renderer::animation::PoseStageList stages;
+    std::vector<i32> parents;
+    /// `dynamicState` as the source sampled it, before a stage decided.
+    std::vector<u8> sampled;
+    /// The palette as the source posed it, before a stage moved it.
+    std::vector<Matrix44f> animated;
+
+    explicit Stepped(renderer::model::IModelSource& s) : source(s) {
+        source.CreatePoseStages(stages);
+        std::erase_if(stages, [](const auto& stage) { return stage->NeedsHostInputs(); });
+        parents = source.GetSkeleton().nodeParents;
+    }
+
+    renderer::model::FrameState Step(const PoseRequest& request) {
+        renderer::model::FrameState fs = source.Evaluate(request);
+        sampled = fs.physicsBodyDynamic;
+        animated = fs.boneWorldMatrices;
+        renderer::animation::PoseStageContext ctx;
+        ctx.nodeParents = parents;
+        ctx.frameDtMs = 16;
+        for (auto& stage : stages)
+            stage->Run(fs, ctx);
+        return fs;
+    }
+};
+
+f32 PaletteDelta(std::span<const Matrix44f> a, std::span<const Matrix44f> b) {
+    f32 worst = 0.0f;
+    for (std::size_t i = 0; i < a.size() && i < b.size(); ++i)
+        for (u32 r = 0; r < 4; ++r)
+            for (u32 c = 0; c < 4; ++c)
+                worst = (std::max)(worst, std::abs(a[i].data[r][c] - b[i].data[r][c]));
+    return worst;
+}
+
+} // namespace
+
 #if WDX_ENABLE_M3
 TEST_CASE("corpus .m3 models round-trip through a written .wem", "[wem][corpus]") {
     const std::size_t limit = SweepLimit();
@@ -1051,46 +1095,6 @@ std::vector<fs::path> PhysicsModels(std::size_t limit) {
             out.push_back(all[i]);
     }
     return out;
-}
-
-/// A source posed as the frame ticker poses it: evaluated afresh each frame,
-/// then run through every stage that needs nothing from the host. The others
-/// (terrain IK, the turret) are not physics, and WEM does not carry PATU.
-struct Stepped {
-    renderer::model::IModelSource& source;
-    renderer::animation::PoseStageList stages;
-    std::vector<i32> parents;
-    /// `dynamicState` as the source sampled it, before a stage decided.
-    std::vector<u8> sampled;
-    /// The palette as the source posed it, before a stage moved it.
-    std::vector<Matrix44f> animated;
-
-    explicit Stepped(renderer::model::IModelSource& s) : source(s) {
-        source.CreatePoseStages(stages);
-        std::erase_if(stages, [](const auto& stage) { return stage->NeedsHostInputs(); });
-        parents = source.GetSkeleton().nodeParents;
-    }
-
-    renderer::model::FrameState Step(const PoseRequest& request) {
-        renderer::model::FrameState fs = source.Evaluate(request);
-        sampled = fs.physicsBodyDynamic;
-        animated = fs.boneWorldMatrices;
-        renderer::animation::PoseStageContext ctx;
-        ctx.nodeParents = parents;
-        ctx.frameDtMs = 16;
-        for (auto& stage : stages)
-            stage->Run(fs, ctx);
-        return fs;
-    }
-};
-
-f32 PaletteDelta(std::span<const Matrix44f> a, std::span<const Matrix44f> b) {
-    f32 worst = 0.0f;
-    for (std::size_t i = 0; i < a.size() && i < b.size(); ++i)
-        for (u32 r = 0; r < 4; ++r)
-            for (u32 c = 0; c < 4; ++c)
-                worst = (std::max)(worst, std::abs(a[i].data[r][c] - b[i].data[r][c]));
-    return worst;
 }
 
 /// Whether @p a and @p b anchor their cloth particles alike but for the order
@@ -1296,6 +1300,104 @@ TEST_CASE("corpus .m2 models round-trip through a written .wem", "[wem][corpus]"
     }
     WARN("m2: " << matched << "/" << swept << " round-tripped intact (" << animated
                 << " with sequences, " << posed << " pose-checked, cap " << limit << ")");
+    CHECK(swept > 0);
+}
+#endif
+
+#if WDX_ENABLE_M2
+namespace {
+
+/// Whether @p path carries physics: an inline PFDC, a PFID or a `.phys` beside it.
+bool CarriesPhysics(const fs::path& path) {
+    if (fs::exists(fs::path(path).replace_extension(".phys")))
+        return true;
+    const std::vector<u8> bytes = ReadAll(path);
+    if (bytes.size() < 8 || std::memcmp(bytes.data(), "MD21", 4) != 0)
+        return false;
+    for (std::size_t pos = 0; pos + 8 <= bytes.size();) {
+        if (std::memcmp(bytes.data() + pos, "PFDC", 4) == 0 || std::memcmp(bytes.data() + pos, "PFID", 4) == 0)
+            return true;
+        u32 size = 0;
+        std::memcpy(&size, bytes.data() + pos + 4, 4);
+        pos += 8 + static_cast<std::size_t>(size);
+    }
+    return false;
+}
+
+} // namespace
+
+// G-W2 (WEM_PHYSICS_DESIGN.md §11): the World of Warcraft runtime over a model
+// and over its written .wem, as G-P2 for StarCraft II.
+TEST_CASE("corpus .m2 physics simulates the same after a written .wem", "[wem][corpus][phys]") {
+    const std::size_t limit = SweepLimit();
+    io::FileContentProvider provider;
+    provider.SetGame(ProductId::Wow);
+
+    constexpr int kFrames = 90;
+    std::size_t swept = 0, exact = 0, simulated = 0, posesDiffer = 0;
+    f32 worstOverall = 0.0f;
+    for (const auto& path : FindByExtension(CorpusRoot() / "WoW", ".m2", SIZE_MAX)) {
+        if (swept + posesDiffer >= limit)
+            break;
+        if (!CarriesPhysics(path))
+            continue;
+        INFO("model " << path.string());
+        provider.SetBasePath(path.parent_path());
+        const std::vector<u8> bytes = ReadAll(path);
+        auto adapter = io::M2ModelAdapter::Load(ContentRef::FromPath(path.string()),
+                                                std::span<const u8>(bytes.data(), bytes.size()), &provider);
+        if (!adapter || adapter->GetMeshes().empty())
+            continue;
+        std::string why;
+        const RoundTrip after = RoundTripThroughFile(*adapter, wem::ProfileId::Wow, &provider, why);
+        INFO(why);
+        REQUIRE(after.source);
+
+        Stepped a(*adapter);
+        Stepped b(*after.source);
+        REQUIRE(a.stages.size() == b.stages.size());
+        if (a.stages.empty())
+            continue; // no stage the file builds, or a build without physics
+        ++simulated;
+
+        // World of Warcraft simulates from creation: the first clip swings it.
+        const auto sequences = adapter->GetSequences();
+        f32 worst = 0.0f, input = 0.0f;
+        for (int frame = 0; frame < kFrames; ++frame) {
+            ClipRef clip;
+            PoseRequest request;
+            if (!sequences.empty()) {
+                const i32 length = sequences[0].endMs - sequences[0].startMs;
+                clip.sequence = 0;
+                clip.elapsedMs = length > 0 ? (frame * 16) % length : 0;
+                clip.timeMs = sequences[0].startMs + clip.elapsedMs;
+                clip.weight = 1.0f;
+                request.clips = std::span<const ClipRef>(&clip, 1);
+            }
+            const auto fa = a.Step(request);
+            const auto fb = b.Step(request);
+            INFO("frame " << frame);
+            REQUIRE(fa.boneWorldMatrices.size() == fb.boneWorldMatrices.size());
+            input = (std::max)(input, PaletteDelta(a.animated, b.animated));
+            worst = (std::max)(worst, PaletteDelta(fa.boneWorldMatrices, fb.boneWorldMatrices));
+        }
+        // A pose the round trip already moved, by any amount, says nothing
+        // about the physics: the chains grow its last bit over the frames.
+        if (input != 0.0f) {
+            ++posesDiffer;
+            continue;
+        }
+        INFO("worst bone-matrix delta " << worst << " over " << kFrames << " frames");
+        CHECK(worst == 0.0f);
+        worstOverall = (std::max)(worstOverall, worst);
+        exact += worst == 0.0f ? 1u : 0u;
+        ++swept;
+    }
+    WARN("m2 physics: " << exact << "/" << swept << " bit-identical over " << kFrames << " frames, "
+                        << posesDiffer << " posed apart before any stage ran (worst " << worstOverall
+                        << ", cap " << limit << ")");
+    if (simulated == 0)
+        SKIP("nothing in the sample simulates, or WDX_ENABLE_PHYSICS is off");
     CHECK(swept > 0);
 }
 #endif

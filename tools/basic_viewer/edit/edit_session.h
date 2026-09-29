@@ -205,6 +205,10 @@ struct UvViewOptions {
     /// Auto, the level the workspace opens in: cleared by a level key, set
     /// again by the active one's number or `5`.
     bool autoLevel = true;
+    /// The Mesh level, over the two above: a click picks whole meshes, as the
+    /// Mesh workspace's does, and the UV selection waits unread until a UV
+    /// level comes back. Never with the Cut brush, which marks edges.
+    bool meshLevel = false;
     UvBackdrop backdrop = UvBackdrop::Texture;
     /// Faces stretched more than this against their island's own scale are
     /// flagged (§10.3). 1 is isometric.
@@ -705,6 +709,13 @@ public:
     const SkinViewOptions& SkinView() const {
         return skinView_;
     }
+    /// The Physics workspace's picks and brush (WEM_PHYSICS_DESIGN.md §9).
+    PhysicsViewOptions& PhysicsView() {
+        return physicsView_;
+    }
+    const PhysicsViewOptions& PhysicsView() const {
+        return physicsView_;
+    }
     /// Which tool the left button is, and the Pose gizmo's mode (§2.6, §11.2).
     SkinToolState& SkinTools() {
         return skinTool_;
@@ -1037,6 +1048,7 @@ private:
     MeshSelection meshPicks_;
     MeshViewOptions meshView_;
     UvViewOptions uvView_;
+    PhysicsViewOptions physicsView_;
     KeyReduceSettings keyReduce_;
     MeshLevel level_ = MeshLevel::Mesh;
     ElementSelections elementPicks_;

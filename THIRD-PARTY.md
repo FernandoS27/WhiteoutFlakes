@@ -27,6 +27,7 @@ WhiteoutFlakes binary.
 | Vulkan Memory Allocator | Vulkan backend | MIT |
 | libwebp | viewer (capture export) | BSD-3-Clause + patent grant |
 | meshoptimizer | `WhiteoutFlakesConvert` | MIT |
+| xatlas | `WhiteoutFlakesConvert` | MIT |
 | Tracy Profiler | optional, `WDX_ENABLE_TRACY` | BSD-3-Clause |
 | Dawn | optional, `WDX_ENABLE_WEBGPU` | BSD-3-Clause |
 | WebGPU-distribution | optional, `WDX_ENABLE_WEBGPU` (build only) | MIT |
@@ -496,6 +497,44 @@ at build time via CMake FetchContent (`v1.2`).
 MIT License
 
 Copyright (c) 2016-2026 Arseny Kapoulkine
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+---
+
+## xatlas
+
+Charts meshes for the UV workspace's Charts by shape and its occlusion
+unwrap in the conversion tool (`WhiteoutFlakesConvert`). Fetched at build time
+via CMake FetchContent (`WDX_ENABLE_XATLAS`, commit `f700c779`).
+
+- **Repository:** <https://github.com/jpcy/xatlas>
+- **Author:** Jonathan Young
+- **License:** MIT
+
+### License Text
+
+```
+MIT License
+
+Copyright (c) 2018-2020 Jonathan Young
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

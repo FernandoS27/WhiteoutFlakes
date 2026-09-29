@@ -156,7 +156,7 @@ const UvPanel::Stats& UvPanel::StatsOf(edit::EditSession& session) {
         for (const u8 bit : marks)
             out.marks += bit != 0 ? 1u : 0u;
         // Stretch over the islands the selection reaches, else every one.
-        const edit::UvSelection* picks = session.UvPicks().Find(m);
+        const edit::UvSelection* picks = edit::ActiveUvPicks(session).Find(m);
         std::set<u32> reached;
         if (picks)
             for (const u32 f : picks->faces.Items())
@@ -357,8 +357,10 @@ void UvPanel::BuildCards(edit::EditSession& session) {
             ImGui::SliderFloat("##uv.detail", &options.detail, 1.0f, 8.0f, T("uv.panel.seams.detail"));
             if (Flow(T("uv.panel.seams.mirror_marks"), true))
                 overlay_.Run([](const edit::ElementScope& s) { return edit::MirrorMarksCmd(s); });
-            if (Flow(T("uv.tool.cut_brush"), false))
+            if (Flow(T("uv.tool.cut_brush"), false)) {
                 options.tool = edit::UvTool::CutBrush;
+                options.meshLevel = false;
+            }
         });
 
     // 2 Unwrap: the projections, the last one used first.
@@ -662,7 +664,7 @@ void UvPanel::AskPreset(edit::UvPreset preset) {
     if (!session)
         return;
     const edit::ElementScope scope = overlay_.Scope(*session);
-    const bool selected = !session->UvPicks().EmptyAt(session->UvView().level);
+    const bool selected = !edit::ActiveUvPicks(*session).EmptyAt(session->UvView().level);
     const u32 replaces = selected ? 0u : edit::PresetReplaces(scope);
     if (replaces == 0) {
         overlay_.Run([preset](const edit::ElementScope& s) { return edit::PresetCmd(s, preset); });

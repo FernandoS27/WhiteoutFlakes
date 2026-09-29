@@ -227,6 +227,11 @@ enum class Icon {
     // The Mesh workspace's Control Gizmo and Mirror, after the rest so no value moves.
     Lattice, ///< A box of control points, one corner pulled out and the edges bent with it.
     Mirror,  ///< Two solid halves facing each other across a dashed axis, an arrow over it.
+    // The Physics workspace (WEM_PHYSICS_DESIGN.md §9), after the rest so no value moves.
+    Physics, ///< Two capsules hung together at a joint ring.
+    Capsule, ///< One capsule, its axis drawn through it.
+    Cloth,   ///< A sheet hanging from a pinned bar, its hem blowing.
+    Pin,     ///< A push pin.
 };
 
 /// @p size is the box the glyph is drawn to fit, centred on @p centre.

@@ -29,6 +29,9 @@
 #include "ui/workshop_panel.h"
 #include "ui/skin_panel.h"
 #include "ui/node_list_window.h"
+#include "ui/physics_overlay.h"
+#include "ui/physics_panel.h"
+#include "ui/physics_ribbon.h"
 #include "ui/node_overlay.h"
 #include "ui/create_key_dialog.h"
 #include "ui/mesh_wheel.h"
@@ -111,7 +114,8 @@ public:
     /// camera stands down for it exactly as it does for ImGui.
     bool EditorWantsMouse() const {
         return nodeOverlay_.WantsMouse() || meshOverlay_.WantsMouse() ||
-               elementOverlay_.WantsMouse() || skinOverlay_.WantsMouse() || uvOverlay_.WantsMouse();
+               elementOverlay_.WantsMouse() || skinOverlay_.WantsMouse() || uvOverlay_.WantsMouse() ||
+               physicsOverlay_.WantsMouse();
     }
     /// The wheel, which only the element levels ever take, and only while a
     /// Connect or Loop Cut preview is reading it as a segment count
@@ -159,6 +163,7 @@ private:
     bool EditSkinAfterSettleForShot(std::string_view panel);
     /// The Profiles workspace's shots.
     bool OpenProfilesForShot(std::string_view panel);
+    bool OpenPhysicsForShot(std::string_view panel);
     bool OpenWorkshopForShot(std::string_view panel);
     /// The UV workspace's shots (EDIT_MODE_UV_PLAN.md U10), and the edits
     /// three of them make once the model is on the GPU.
@@ -205,6 +210,11 @@ private:
     UvPanel uvPanel_;
     UvWheel uvWheel_;
     UvRibbon uvRibbon_;
+    /// The Physics workspace (WEM_PHYSICS_DESIGN.md §9): its view, its
+    /// right-edge panel, and its ribbon groups, which run its keys too.
+    PhysicsOverlay physicsOverlay_;
+    PhysicsPanel physicsPanel_;
+    PhysicsRibbon physicsRibbon_;
     /// The Skin workspace's view half (EDIT_MODE_SKIN_DESIGN.md §3, §4): the
     /// posed pick, and the element states and weight view it hands the
     /// renderer. Declared before the menu and the panel, which both read it.

@@ -24,6 +24,7 @@
 #include <whiteout/models/wem/anim/crossing.h>
 #include <whiteout/models/wem/converters.h>
 #include <whiteout/models/wem/nodes/remove.h>
+#include <whiteout/models/wem/physics/crossing.h>
 #include <whiteout/models/wem/retarget.h>
 #include <whiteout/models/wem/writer.h>
 
@@ -620,12 +621,13 @@ WemStagingResult PrepareWemExport(const wem::Document& document, wem::ProfileId 
                                   wem::Document& scratch, const WemStagingOptions& options,
                                   const wem::StageHooks* hooks) {
     // The bake, on a copy only when there is something to bake: a pose stage,
-    // or a layered clip for a game that plays one.
+    // a layered clip for a game that plays one, or physics the target restates.
     const bool layers = std::any_of(document.models.begin(), document.models.end(),
                                     [](const wem::Model& model) { return !model.poseStages.empty(); }) ||
                         (wem::GameOf(profile) != wem::Game::StarCraft &&
                          std::any_of(document.clips.begin(), document.clips.end(),
-                                     [](const wem::Clip& clip) { return clip.containers.size() > 1; }));
+                                     [](const wem::Clip& clip) { return clip.containers.size() > 1; })) ||
+                        wem::NeedsPhysicsFit(document, profile);
     wem::Document baked;
     wem::Diagnostics bakeReport;
     if (layers) {

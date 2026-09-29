@@ -116,8 +116,9 @@ ViewerUI::ViewerUI(ViewerApp& app)
                hotkeys_),
       meshOverlay_(ctx_),
       elementOverlay_(ctx_),
-      uvOverlay_(ctx_, elementOverlay_), uvWindow_(ctx_, uvOverlay_), uvPanel_(ctx_, uvOverlay_, materialPanel_),
+      uvOverlay_(ctx_, elementOverlay_, meshOverlay_), uvWindow_(ctx_, uvOverlay_), uvPanel_(ctx_, uvOverlay_, materialPanel_),
       uvWheel_(ctx_, uvOverlay_, uvWindow_, uvPanel_), uvRibbon_(ctx_, uvOverlay_, uvPanel_, uvWindow_),
+      physicsOverlay_(ctx_), physicsPanel_(ctx_), physicsRibbon_(ctx_, physicsOverlay_),
       skinOverlay_(ctx_),
       viewportMenu_(ctx_, meshOverlay_, skinOverlay_),
       nodeOverlay_(ctx_),
@@ -134,7 +135,7 @@ ViewerUI::ViewerUI(ViewerApp& app)
       poseStrip_(ctx_, skinOverlay_), transformBar_(ctx_, elementOverlay_), profilePanel_(ctx_), workshopPanel_(ctx_),
       ribbon_(ctx_, menuBar_, animationWindow_, openDialog_, exportDialogs_, exportWindow_, settings_,
               nodeOverlay_, nodeList_, materialPanel_, animationManager_, curveEditor_, meshPanel_,
-              meshOverlay_, elementOverlay_, skinOverlay_, profilePanel_, uvRibbon_) {
+              meshOverlay_, elementOverlay_, skinOverlay_, profilePanel_, uvRibbon_, physicsRibbon_) {
     // NFD's init / quit can be reference-counted; once, at first UI
     // construction, matches its single-process expectations.
     NFD::Init();
@@ -158,6 +159,7 @@ void ViewerUI::BuildFrame() {
     poseStrip_.Build();
     transformBar_.Build();
     profilePanel_.Build();
+    physicsPanel_.Build();
     workshopPanel_.Build();
     animationPanel_.Build();
     animationTimeline_.Build();
@@ -232,6 +234,8 @@ void ViewerUI::BuildFrame() {
     // And after it, for the same reason: the skin overlay writes element states
     // and the weight view (EDIT_MODE_SKIN_DESIGN.md §2.6).
     skinOverlay_.Build();
+    // After the node overlay, which clears the scene lines it draws with.
+    physicsOverlay_.Build();
     // Last in the Skin workspace's right-button queue, as the node wheel is in
     // Nodes: it reads the overlay's stroke, radial and New Part this frame.
     skinWheel_.Build();
@@ -379,6 +383,8 @@ void ViewerUI::HandleShortcuts() {
             elementOverlay_.Delete(); // the selected polygons, leaving a hole (§3.7)
         else if (state.workspace == Workspace::Mesh && session->Level() == edit::MeshLevel::Mesh)
             meshPanel_.RequestDelete(); // the selected MESHES, after the question (§7.5)
+        else if (state.workspace == Workspace::Physics)
+            physicsRibbon_.Delete();
         else
             ran = false;
         if (ran)
@@ -426,6 +432,48 @@ void ViewerUI::HandleShortcuts() {
             else if (Pressed(Hotkey::ChainShorter, true))
                 tools.chainLength = std::max(tools.chainLength, edit::kChainLengthMin + 1) - 1;
         }
+    }
+    // The Physics workspace's (WEM_PHYSICS_DESIGN.md §9): the gizmo's three,
+    // the preview's transport, and its own verbs.
+    if (editing && state.workspace == Workspace::Physics) {
+        edit::TransformOptions& tools = session->Gizmo();
+        edit::PhysicsViewOptions& view = session->PhysicsView();
+        bool ran = true;
+        if (Pressed(Hotkey::Move))
+            tools.tool = edit::TransformTool::Move;
+        else if (Pressed(Hotkey::Rotate))
+            tools.tool = edit::TransformTool::Rotate;
+        else if (Pressed(Hotkey::Scale))
+            tools.tool = edit::TransformTool::Scale;
+        else if (Pressed(Hotkey::PlayPause))
+            physicsRibbon_.TogglePreview();
+        else if (Pressed(Hotkey::GoToStart))
+            physicsRibbon_.ResetPreview();
+        else if (Pressed(Hotkey::PhysicsAddBody))
+            physicsRibbon_.AddBodies();
+        else if (Pressed(Hotkey::PhysicsRagdoll))
+            physicsRibbon_.Ragdoll();
+        else if (Pressed(Hotkey::PhysicsAddCollider))
+            physicsRibbon_.AddColliders();
+        else if (Pressed(Hotkey::PhysicsFit))
+            physicsRibbon_.Fit();
+        else if (Pressed(Hotkey::PhysicsMirror))
+            physicsRibbon_.Mirror();
+        else if (Pressed(Hotkey::PhysicsPinBrush))
+            physicsRibbon_.ToggleBrush(true);
+        else if (Pressed(Hotkey::PhysicsFreeBrush))
+            physicsRibbon_.ToggleBrush(false);
+        else if (Pressed(Hotkey::PhysicsConnect))
+            physicsRibbon_.Connect();
+        // Escape puts the brush down first, then the picks.
+        else if (Pressed(Hotkey::Cancel) && view.brush != edit::PhysicsViewOptions::Brush::None)
+            view.brush = edit::PhysicsViewOptions::Brush::None;
+        else if (Pressed(Hotkey::Cancel) && !view.picked.empty())
+            view.picked.clear();
+        else
+            ran = false;
+        if (ran)
+            return;
     }
     // The timeline's keys (EDIT_MODE_ANIMATIONS_DESIGN.md §2.4), in Animations
     // only. The transport's defaults are characters, so each works wherever
@@ -669,8 +717,9 @@ void ViewerUI::HandleShortcuts() {
     }
     // The UV workspace's keys (EDIT_MODE_UV_REDESIGN.md §14.7), each named in
     // its button's tooltip: the levels, where the active one's key again, or
-    // Level None, is Auto (the Mesh levels' rule); the two tools; the window's
-    // gizmo; then the commands. The path key is the overlay's, held.
+    // Level None, is Auto (the Mesh levels' rule), and the Mesh level's key
+    // again goes back to the UVs; the two tools; the window's gizmo; then the
+    // commands. The path key is the overlay's, held.
     if (editing && state.workspace == Workspace::Uv && uvOverlay_.Active()) {
         edit::UvViewOptions& uvView = session->UvView();
         const auto run = [this](auto command) { uvOverlay_.Run(command); };
@@ -682,15 +731,21 @@ void ViewerUI::HandleShortcuts() {
         };
         for (const auto& [hotkey, level] : kLevels) {
             if (Pressed(hotkey)) {
-                const bool again = !uvView.autoLevel && uvView.level == level;
+                const bool again = !uvView.meshLevel && !uvView.autoLevel && uvView.level == level;
                 uvView.autoLevel = again;
                 if (!again)
                     uvView.level = level;
+                uvOverlay_.SetMeshLevel(false);
                 return;
             }
         }
         if (Pressed(Hotkey::LevelNone)) {
             uvView.autoLevel = true;
+            uvOverlay_.SetMeshLevel(false);
+            return;
+        }
+        if (Pressed(Hotkey::LevelMesh)) {
+            uvOverlay_.SetMeshLevel(!uvView.meshLevel);
             return;
         }
         if (Pressed(Hotkey::UvSelectTool)) {
@@ -701,6 +756,7 @@ void ViewerUI::HandleShortcuts() {
         }
         if (Pressed(Hotkey::UvCutTool)) {
             uvView.tool = edit::UvTool::CutBrush;
+            uvView.meshLevel = false;
             return;
         }
         if (uvWindow_.Hovered()) {
@@ -781,7 +837,10 @@ void ViewerUI::HandleShortcuts() {
             return;
         }
         if (Pressed(Hotkey::Frame)) {
-            elementOverlay_.FrameSelection();
+            if (uvView.meshLevel)
+                meshOverlay_.FrameSelection();
+            else
+                elementOverlay_.FrameSelection();
             return;
         }
         constexpr std::pair<Hotkey, edit::ElementCommand> kSelect[] = {
@@ -796,8 +855,7 @@ void ViewerUI::HandleShortcuts() {
         };
         for (const auto& [hotkey, command] : kSelect) {
             if (Pressed(hotkey)) {
-                const edit::ElementCommand c = command;
-                run([c](const edit::ElementScope& s) { return edit::UvSelect(s, c); });
+                uvOverlay_.Select(command);
                 return;
             }
         }
@@ -1650,6 +1708,9 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
         return OpenSkinForShot(panel);
     if (panel.rfind("edit-profiles", 0) == 0)
         return OpenProfilesForShot(panel);
+    // The Physics workspace (WEM_PHYSICS_DESIGN.md §9, G-E).
+    if (panel.rfind("edit-physics", 0) == 0)
+        return OpenPhysicsForShot(panel);
     if (panel.rfind("edit-uv", 0) == 0)
         return OpenUvForShot(panel);
     if (panel.rfind("edit-workshop", 0) == 0)
@@ -1903,8 +1964,22 @@ bool ViewerUI::OpenUvForShot(std::string_view panel) {
         uvWindow_.Frame();
         return true;
     }
-    if (panel == "edit-uv-mesh") {
-        // The mesh with the most faces picked alone in the window's list.
+    if (panel == "edit-uv-mesh-pick") {
+        // Every mesh in the window, at the Mesh level with nothing held open:
+        // an open drop-down would take the click `--ui-shot-drag` with
+        // `--ui-shot-drop` makes, and the list then names the mesh it hit.
+        uvOverlay_.SetMeshLevel(true);
+        session->MeshPicks().Clear();
+        return true;
+    }
+    if (panel == "edit-uv-mesh" || panel == "edit-uv-mesh-level") {
+        // The mesh with the most faces picked alone in the window's list; for
+        // `-level`, at the Mesh level with its row, which 1280 pixels fold into
+        // the drop-down, held open.
+        if (panel == "edit-uv-mesh-level") {
+            uvOverlay_.SetMeshLevel(true);
+            ui::HoldGroupOpen(i18n::tr("ribbon.group.selection"));
+        }
         const edit::ElementScope scope = uvOverlay_.Scope(*session);
         u32 best = ~0u;
         usize most = 0;
@@ -2236,6 +2311,64 @@ bool ViewerUI::OpenWorkshopForShot(std::string_view panel) {
     if (!app.Edit().PickWorkshopDonor(donor))
         return false;
     return panel != "edit-workshop-transfer" || app.Edit().RunWorkshopTransfer();
+}
+
+bool ViewerUI::OpenPhysicsForShot(std::string_view panel) {
+    ViewerApp& app = ctx_.app;
+    if (!app.Edit().Enter())
+        return false;
+    app.Edit().SetWorkspace(Workspace::Physics);
+    edit::EditSession* session = app.Edit().Session();
+    if (!session)
+        return false;
+    const wem::PhysicsSet& physics = session->Document().models[session->ModelIndex()].physics;
+    if (panel == "edit-physics")
+        return true;
+    if (panel == "edit-physics-ragdoll" || panel == "edit-physics-preview" || panel == "edit-physics-rest") {
+        physicsRibbon_.Ragdoll();
+        if (panel != "edit-physics-ragdoll")
+            app.Edit().SetPhysicsPreview(true);
+        return !physics.rigs.empty();
+    }
+    if (panel == "edit-physics-joint") {
+        // A body on an arm's upper and lower bones, which Add Body joins by a
+        // hinge, picked with its handles and its inspector.
+        const wem::NodeTree& tree = session->Document().models[session->ModelIndex()].nodes;
+        for (u32 n = 0; n < tree.size() && session->PhysicsView().nodes.empty(); ++n) {
+            if (tree.nodes[n].rig.role != wem::RigRole::Lower || tree.nodes[n].rig.limb != wem::RigLimb::Arm)
+                continue;
+            for (u32 up = tree.nodes[n].parent; up < tree.size(); up = tree.nodes[up].parent)
+                if (tree.nodes[up].rig.role == wem::RigRole::Upper) {
+                    session->PhysicsView().nodes = {up, n};
+                    break;
+                }
+        }
+        physicsRibbon_.AddBodies();
+        const auto hinge = std::find_if(physics.joints.begin(), physics.joints.end(), [](const wem::PhysicsJoint& j) {
+            return j.kind == wem::JointKind::Revolute;
+        });
+        if (hinge == physics.joints.end())
+            return false;
+        session->PhysicsView().picked = {hinge->id};
+        session->Gizmo().tool = edit::TransformTool::Rotate;
+        return true;
+    }
+    if (panel == "edit-physics-cloth") {
+        // The first section that can be cloth, made cloth and left picked.
+        const wem::Document& document = session->Document();
+        edit::PhysicsViewOptions& view = session->PhysicsView();
+        const wem::Model& model = document.models[session->ModelIndex()];
+        for (u32 m = 0; m < model.meshes.size() && view.clothMesh == wem::kInvalidIndex; ++m)
+            for (u32 s = 0; s < model.meshes[m].sections.size(); ++s)
+                if (edit::CanMakeCloth(document, session->ModelIndex(), m, s) == nullptr) {
+                    view.clothMesh = m;
+                    view.clothSection = s;
+                    break;
+                }
+        physicsRibbon_.MakeCloth();
+        return !physics.cloths.empty();
+    }
+    return false;
 }
 
 bool ViewerUI::OpenProfilesForShot(std::string_view panel) {
@@ -2836,6 +2969,11 @@ bool ViewerUI::EditAfterSettleForShot(std::string_view panel) {
         return EditSkinAfterSettleForShot(panel);
     if (panel.rfind("edit-uv", 0) == 0)
         return EditUvAfterSettleForShot(panel);
+    // A second of the ragdoll falling: the shot's frames take no time.
+    if (panel == "edit-physics-preview" || panel == "edit-physics-rest") {
+        ctx_.app.Edit().AdvancePhysicsPreview(panel == "edit-physics-rest" ? 5.0f : 1.0f);
+        return true;
+    }
     // The mesh Create made during the settle: selected, so the form under the
     // list shows its material -- none -- and the actor rebuilt, because the
     // shot ticks dt = 0 and the auto-rebuild's timer never reaches its delay.

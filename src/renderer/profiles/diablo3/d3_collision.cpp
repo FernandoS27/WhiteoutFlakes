@@ -14,10 +14,7 @@ using model::CollisionShapeType;
 } // namespace
 
 bool D3BoneIsDynamic(const d3n::BoneStructure& bone, i32 lod) {
-    for (const auto& s : bone.arCollisionShapes)
-        if (s.nLodIndex == lod && s.flScaleX > 0.0f)
-            return true;
-    return false;
+    return d3n::boneIsDynamic(bone, lod);
 }
 
 bool D3HasDynamicBody(const d3n::Appearances& app, i32 lod) {
@@ -28,10 +25,7 @@ bool D3HasDynamicBody(const d3n::Appearances& app, i32 lod) {
 }
 
 bool D3BoneIsAnchor(const d3n::BoneStructure& bone) {
-    for (const auto& s : bone.arCollisionShapes)
-        if ((s.dwFlags & 1) != 0)
-            return true;
-    return false;
+    return d3n::boneIsAnchor(bone);
 }
 
 bool D3HasRagdollAnchor(const d3n::Appearances& app) {

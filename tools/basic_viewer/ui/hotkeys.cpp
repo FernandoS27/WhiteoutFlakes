@@ -25,7 +25,7 @@ constexpr Binding C(char character) {
     return {ImGuiKey_None, character};
 }
 
-constexpr u16 kEditing = kNodes | kAnimations | kMesh | kUv | kSkin;
+constexpr u16 kEditing = kNodes | kAnimations | kMesh | kUv | kSkin | kPhysics;
 constexpr u16 kRig = kNodes | kAnimations;
 
 using G = Group;
@@ -40,7 +40,7 @@ constexpr Command kCommands[] = {
     {H::Undo, "undo", G::General, kEverywhere, {K(kCtrl | ImGuiKey_Z)}},
     // Windows expects the first, everything that grew up on a Mac the second.
     {H::Redo, "redo", G::General, kEverywhere, {K(kCtrl | ImGuiKey_Y), K(kCtrl | kShift | ImGuiKey_Z)}},
-    {H::Delete, "delete", G::General, kNodes | kAnimations | kMesh | kMaterials | kProfiles | kWorkshop,
+    {H::Delete, "delete", G::General, kNodes | kAnimations | kMesh | kMaterials | kProfiles | kWorkshop | kPhysics,
      {K(ImGuiKey_Delete)}},
     {H::Rename, "rename", G::General, kMaterials, {K(ImGuiKey_F2)}},
     {H::Apply, "apply", G::General, kMesh | kSkin | kUv, {K(ImGuiKey_Enter), K(ImGuiKey_KeypadEnter)}},
@@ -50,7 +50,7 @@ constexpr Command kCommands[] = {
 
     {H::Move, "move", G::Transform, kEditing, {K(ImGuiKey_W)}},
     {H::Rotate, "rotate", G::Transform, kEditing, {K(ImGuiKey_E)}},
-    {H::Scale, "scale", G::Transform, kAnimations | kMesh | kUv, {K(ImGuiKey_R)}},
+    {H::Scale, "scale", G::Transform, kAnimations | kMesh | kUv | kPhysics, {K(ImGuiKey_R)}},
 
     {H::Hide, "hide", G::View, kRig | kMesh | kSkin, {K(ImGuiKey_H)}},
     {H::Isolate, "isolate", G::View, kRig | kMesh | kSkin, {K(kShift | ImGuiKey_H)}},
@@ -80,14 +80,16 @@ constexpr Command kCommands[] = {
     {H::Level3, "level_3", G::Levels, kMesh | kUv | kSkin, {K(ImGuiKey_3)}},
     {H::Level4, "level_4", G::Levels, kMesh | kUv | kSkin, {K(ImGuiKey_4)}},
     {H::LevelNone, "level_none", G::Levels, kMesh | kUv, {K(ImGuiKey_5)}},
+    {H::LevelMesh, "level_mesh", G::Levels, kUv, {K(ImGuiKey_6)}},
 
     {H::AutoIk, "auto_ik", G::Animation, kAnimations, {K(ImGuiKey_T)}},
     {H::ChainLonger, "chain_longer", G::Animation, kAnimations, {K(ImGuiKey_PageUp)}},
     {H::ChainShorter, "chain_shorter", G::Animation, kAnimations, {K(ImGuiKey_PageDown)}},
     {H::SetKey, "set_key", G::Animation, kAnimations, {K(ImGuiKey_K)}},
-    {H::GoToStart, "go_to_start", G::Animation, kAnimations | kWorkshop, {K(ImGuiKey_Home)}},
+    // Physics' preview: back to rest, and play or hold.
+    {H::GoToStart, "go_to_start", G::Animation, kAnimations | kWorkshop | kPhysics, {K(ImGuiKey_Home)}},
     {H::GoToEnd, "go_to_end", G::Animation, kAnimations | kWorkshop, {K(ImGuiKey_End)}},
-    {H::PlayPause, "play_pause", G::Animation, kAnimations | kWorkshop, {C('/')}},
+    {H::PlayPause, "play_pause", G::Animation, kAnimations | kWorkshop | kPhysics, {C('/')}},
     {H::StepBack, "step_back", G::Animation, kAnimations | kWorkshop, {C(',')}},
     {H::StepForward, "step_forward", G::Animation, kAnimations | kWorkshop, {C('.')}},
     {H::PreviousKey, "previous_key", G::Animation, kAnimations, {C('<')}},
@@ -173,6 +175,15 @@ constexpr Command kCommands[] = {
     {H::SkinPrune, "skin_prune", G::Skin, kSkin, {K(ImGuiKey_P)}},
     {H::SkinMirror, "skin_mirror", G::Skin, kSkin, {K(ImGuiKey_M)}},
     {H::SkinSelectMirror, "skin_select_mirror", G::Skin, kSkin, {K(kShift | ImGuiKey_M)}},
+
+    {H::PhysicsAddBody, "physics_add_body", G::Physics, kPhysics, {K(ImGuiKey_B)}},
+    {H::PhysicsRagdoll, "physics_ragdoll", G::Physics, kPhysics, {K(kShift | ImGuiKey_B)}},
+    {H::PhysicsAddCollider, "physics_add_collider", G::Physics, kPhysics, {K(ImGuiKey_C)}},
+    {H::PhysicsFit, "physics_fit", G::Physics, kPhysics, {K(ImGuiKey_F)}},
+    {H::PhysicsMirror, "physics_mirror", G::Physics, kPhysics, {K(ImGuiKey_M)}},
+    {H::PhysicsPinBrush, "physics_pin_brush", G::Physics, kPhysics, {K(ImGuiKey_P)}},
+    {H::PhysicsFreeBrush, "physics_free_brush", G::Physics, kPhysics, {K(kShift | ImGuiKey_P)}},
+    {H::PhysicsConnect, "physics_connect", G::Physics, kPhysics, {K(ImGuiKey_J)}},
 };
 
 constexpr usize kCount = static_cast<usize>(Hotkey::Count);

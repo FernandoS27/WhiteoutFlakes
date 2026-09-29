@@ -33,6 +33,22 @@ int ExcludeSeedOverlaps(::snowball::Scene& scene, const ::snowball::ShapeStore& 
                         std::span<const ::snowball::BodyId> bodies,
                         std::span<const u8> movable);
 
+/// The most a jointed body may outweigh its partner, in mass and in rotational inertia. Content
+/// ships far past it -- a 0.4 g placeholder root between 100 kg limbs -- and a sequential-impulse
+/// solver cannot hold a pair like that together.
+inline constexpr f32 kMaxJointMassRatio = 10.0f;
+
+/// @brief Raise the lighter body of each of @p pairs to within @ref kMaxJointMassRatio of the
+///        other, in mass through its fixtures' density and in inertia through its inertia
+///        scale, before the bodies are created.
+///
+/// Only ever raised, so a lift can push a lighter neighbour past the bound in turn; a chain
+/// settles within one pass per body. @p pairs index @p bodies and @p fixtures, and should
+/// name only bodies that can move.
+void LiftLightBodies(const ::snowball::ShapeStore& shapes, std::span<::snowball::BodyDef> bodies,
+                     std::span<std::vector<::snowball::FixtureDef>> fixtures,
+                     std::span<const std::pair<std::size_t, std::size_t>> pairs);
+
 /// @brief Damping that ramps in once a joint-connected group has been all dynamic for a while.
 ///
 /// A group with an animated anchor never qualifies, so a live model's cape keeps its swing;

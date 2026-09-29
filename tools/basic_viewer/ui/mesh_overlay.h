@@ -4,7 +4,8 @@
 // The Mesh workspace's view half (EDIT_MODE_MESH_DESIGN.md §3, §4): the pick
 // under the pointer, click and marquee, the geoset marks and ghosts it hands
 // the renderer every frame, and the view commands the keys and the viewport
-// menu share — hide, isolate, show all and frame.
+// menu share — hide, isolate, show all and frame. The UV workspace's Mesh
+// level picks with it too.
 //
 // It draws nothing of its own into the scene: a mark is renderer state
 // (`RenderService::SetGeosetMarks`), so it shows in every geometry mode and
@@ -61,6 +62,10 @@ public:
     void SetListHover(u32 mesh) {
         listHover_ = mesh;
     }
+    /// The mesh under the view's pointer as of the last Build, or ~0u.
+    u32 Hovered() const {
+        return hovered_;
+    }
 
     // ---- The view commands (§2.4, §2.5) ----
     /// H: the selection's geosets join the view's hidden set.
@@ -82,7 +87,7 @@ public:
     }
 
 private:
-    void Publish(bool shown);
+    void Publish(bool shown, bool atMeshLevel);
     void Interact(edit::EditSession& session, bool blocked);
     void FrameMeshes(const std::vector<u32>& meshes);
 

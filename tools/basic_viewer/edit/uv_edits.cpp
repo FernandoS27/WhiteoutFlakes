@@ -68,7 +68,7 @@ std::vector<u32> Sorted(std::vector<u32> items) {
 /// a UV edge's face, a face.
 std::vector<u32> SelectedFaces(const ElementScope& scope, u32 mesh, const wem::Mesh& view) {
     std::vector<u32> faces;
-    const UvSelection* selection = scope.session.UvPicks().Find(mesh);
+    const UvSelection* selection = ActiveUvPicks(scope.session).Find(mesh);
     if (!selection || !view.hasConnectivity())
         return faces;
     const geom::Topology& topology = view.topology();
@@ -103,7 +103,7 @@ std::vector<u32> IslandsOfFaces(const uv::UvIslands& islands, std::span<const u3
 std::vector<u32> SelectedWedges(const ElementScope& scope, u32 mesh, const wem::Mesh& view,
                                 const uv::UvIslands& islands) {
     std::vector<u32> wedges;
-    const UvSelection* selection = scope.session.UvPicks().Find(mesh);
+    const UvSelection* selection = ActiveUvPicks(scope.session).Find(mesh);
     if (!selection || !view.hasConnectivity())
         return wedges;
     const geom::Topology& topology = view.topology();
@@ -150,7 +150,7 @@ std::vector<u32> CornersOf(const uv::UvIslands& islands, std::span<const u32> we
 /// levels the boundary of the selected faces.
 std::vector<u32> SelectedMeshEdges(const ElementScope& scope, u32 mesh, const wem::Mesh& view) {
     std::vector<u32> edges;
-    const UvSelection* selection = scope.session.UvPicks().Find(mesh);
+    const UvSelection* selection = ActiveUvPicks(scope.session).Find(mesh);
     if (!selection || !view.hasConnectivity())
         return edges;
     const geom::Topology& topology = view.topology();
@@ -678,7 +678,7 @@ std::vector<u32> SelectedMeshes(const ElementScope& scope) {
     std::vector<u32> out;
     const UvLevel level = LevelOf(scope);
     for (const u32 m : UvMeshes(scope)) {
-        const UvSelection* s = scope.session.UvPicks().Find(m);
+        const UvSelection* s = ActiveUvPicks(scope.session).Find(m);
         if (s && !s->At(level).Empty())
             out.push_back(m);
     }
@@ -810,6 +810,11 @@ std::vector<u32> UvMeshes(const ElementScope& scope) {
         if (scope.offered[m] && scope.views.Of(m))
             out.push_back(m);
     return out;
+}
+
+const UvSelections& ActiveUvPicks(const EditSession& session) {
+    static const UvSelections kNone;
+    return session.UvView().meshLevel ? kNone : session.UvPicks();
 }
 
 uv::UvIslands IslandsOf(const ElementScope& scope, u32 mesh, u32 set) {
@@ -1208,7 +1213,7 @@ UvRefusal SeamsFromShapeCmd(const ElementScope& scope, f32 detail) {
     if (!ShapeChartsAvailable())
         return {"edit.uv.seams.from_shape.unavailable"};
     const u32 set = SetOf(scope);
-    const bool selected = !scope.session.UvPicks().EmptyAt(LevelOf(scope));
+    const bool selected = !ActiveUvPicks(scope.session).EmptyAt(LevelOf(scope));
     const char* why = nullptr;
     const UvRefusal refused = OverSelection(
         scope,
@@ -1350,7 +1355,7 @@ void UnwrapFaces(u32 m, wem::Mesh& mesh, std::span<const u32> faces, u32 set, Uv
 UvRefusal Unwrap(const ElementScope& scope) {
     const u32 set = SetOf(scope);
     const UvLevel level = LevelOf(scope);
-    const bool selected = !scope.session.UvPicks().EmptyAt(level);
+    const bool selected = !ActiveUvPicks(scope.session).EmptyAt(level);
     UvRefusal said;
     const UvRefusal refused = OverSelection(
         scope,
@@ -1583,7 +1588,7 @@ uv::ProjectFrame ProjectFrameOf(const ElementScope& scope, uv::ProjectShape shap
 }
 
 UvRefusal SeamsByAngleCmd(const ElementScope& scope, f32 degrees) {
-    const bool selected = !scope.session.UvPicks().EmptyAt(LevelOf(scope));
+    const bool selected = !ActiveUvPicks(scope.session).EmptyAt(LevelOf(scope));
     UvRefusal said;
     const UvRefusal refused = OverSelection(
         scope,
@@ -1623,7 +1628,7 @@ UvRefusal StraightenCmd(const ElementScope& scope) {
     return OverSelection(scope, [&](u32 m, wem::Mesh& mesh) -> UvRefusal {
         const uv::UvIslands islands = uv::BuildUvIslands(mesh, set);
         std::vector<geom::HalfedgeId> edges;
-        if (const UvSelection* s = scope.session.UvPicks().Find(m))
+        if (const UvSelection* s = ActiveUvPicks(scope.session).Find(m))
             for (const u32 h : s->edges.Items())
                 edges.push_back(geom::HalfedgeId(h));
         uv::Straighten(mesh, islands, edges, set);
@@ -1904,7 +1909,7 @@ UvRefusal LockCmd(const ElementScope& scope) {
 
 UvRefusal StackCmd(const ElementScope& scope) {
     const u32 set = SetOf(scope);
-    const UvSelections& picks = scope.session.UvPicks();
+    const UvSelections& picks = ActiveUvPicks(scope.session);
     if (picks.primaryMesh == wem::kInvalidIndex)
         return {"edit.uv.refused.empty_selection"};
     const std::vector<u32> meshes = SelectedMeshes(scope);
@@ -2170,12 +2175,12 @@ UvRefusal PackCmd(const ElementScope& scope, const uv::PackOptions& options, std
     // What moves (R§10): Auto takes the selection's islands at the Face and
     // Island levels and the touched ones otherwise.
     const bool facesSelected = (level == UvLevel::Face || level == UvLevel::Island) &&
-                               !scope.session.UvPicks().EmptyAt(level);
+                               !ActiveUvPicks(scope.session).EmptyAt(level);
     const UvPackScope chosen = asked.value_or(view.packScope);
     const UvPackScope what = chosen == UvPackScope::Auto
                                  ? (facesSelected ? UvPackScope::Selection : UvPackScope::Auto)
                                  : chosen;
-    if (what == UvPackScope::Selection && scope.session.UvPicks().EmptyAt(level))
+    if (what == UvPackScope::Selection && ActiveUvPicks(scope.session).EmptyAt(level))
         return {"edit.uv.refused.empty_selection"};
     scope.session.Settle();
     const std::vector<u32> meshes = UvMeshes(scope);
@@ -2520,7 +2525,7 @@ UvRefusal PresetCmd(const ElementScope& scope, UvPreset preset) {
         return {"edit.uv.seams.from_shape.unavailable"};
     const u32 set = SetOf(scope);
     const UvViewOptions& view = scope.session.UvView();
-    const bool selected = !scope.session.UvPicks().EmptyAt(LevelOf(scope));
+    const bool selected = !ActiveUvPicks(scope.session).EmptyAt(LevelOf(scope));
     scope.session.Settle();
     const std::vector<u32> meshes = selected ? SelectedMeshes(scope) : UvMeshes(scope);
     if (meshes.empty())
@@ -2727,6 +2732,9 @@ UvRefusal UnwrapForOcclusionCmd(const ElementScope& scope, u32 padding, f32 deta
 // ---- Selection ---------------------------------------------------------------------------
 
 UvRefusal UvSelect(const ElementScope& scope, ElementCommand command) {
+    // The Mesh level's selection is the meshes, which the overlay picks.
+    if (scope.session.UvView().meshLevel)
+        return {};
     const u32 set = SetOf(scope);
     const UvLevel level = LevelOf(scope);
     UvSelections& picks = scope.session.UvPicksToChange();
@@ -2853,6 +2861,7 @@ void SelectNext(const ElementScope& scope, const UvNext& next) {
                           : next.kind == UvNextKind::Select ? UvLevel::Face
                                                            : UvLevel::Island;
     scope.session.UvView().level = level;
+    scope.session.UvView().meshLevel = false;
     UvSelections& picks = scope.session.UvPicksToChange();
     picks.ClearAt(level);
     const u32 set = SetOf(scope);

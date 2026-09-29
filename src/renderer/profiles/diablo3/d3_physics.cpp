@@ -62,12 +62,7 @@ constexpr f32 kTinyScale = 1.0e-8f;
 /// anything outside 1..14 takes the same 1.9375 the switch's default returns,
 /// which is also what a missing `.phy` gets here.
 f32 DensityForClass(i32 bodyClass) {
-    static constexpr f32 kTable[14] = {3.75f,   1.5625f, 1.9375f, 1.9375f, 1.9375f,
-                                       2.5f,    2.5f,    1.5625f, 3.75f,   3.75f,
-                                       1.5625f, 1.5625f, 2.5f,    2.5f};
-    if (bodyClass < 1 || bodyClass > 14)
-        return 1.9375f;
-    return kTable[bodyClass - 1];
+    return d3n::densityForClass(bodyClass);
 }
 
 /// @name `.phy` defaults, from the registered asset the client falls back on

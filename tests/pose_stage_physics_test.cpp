@@ -21,8 +21,9 @@ using namespace whiteout::models::wem;
 
 namespace {
 
-/// A root and an arm one unit along +X, the arm's box hanging past its pivot
-/// from a spherical joint on the root's body, and a rig of the arm alone.
+/// A root two units over the grid and an arm one unit along +X, the arm's box
+/// hanging past its pivot from a spherical joint on the root's body, and a rig
+/// of the arm alone.
 Document Arm() {
     Document document;
     document.profiles = {ProfileId::Sc2};
@@ -31,12 +32,13 @@ Document Arm() {
     Node root;
     root.name = "root";
     root.kind = NodeKind::Bone;
+    root.pivot = Vector3f{0, 0, 2};
     model.nodes.add(root);
     Node arm;
     arm.name = "arm";
     arm.kind = NodeKind::Bone;
     arm.parent = 0;
-    arm.pivot = Vector3f{1, 0, 0};
+    arm.pivot = Vector3f{1, 0, 2};
     model.nodes.add(arm);
 
     PhysicsSet& physics = model.physics;
@@ -52,6 +54,7 @@ Document Arm() {
     PhysicsBody limb = holder;
     limb.id = physics.allocateId();
     limb.node = 1;
+    limb.motion = BodyMotion::Dynamic;
     physics.bodies.push_back(limb);
     PhysicsJoint joint;
     joint.id = physics.allocateId();
@@ -115,7 +118,7 @@ TEST_CASE("a rig stage bakes its own bodies for a game without physics", "[wem][
         const Matrix44f arm = ArmAt(document, static_cast<f32>(k) / 60.0f);
         lowest = std::min(lowest, arm.data[0][2]);
         CHECK(std::abs(arm.data[3][0] - 1.0f) < 0.05f);
-        CHECK(std::abs(arm.data[3][2]) < 0.05f);
+        CHECK(std::abs(arm.data[3][2] - 2.0f) < 0.05f);
     }
     CHECK(lowest < -0.95f);
 }

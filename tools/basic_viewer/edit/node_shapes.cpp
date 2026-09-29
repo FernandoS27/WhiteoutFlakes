@@ -27,9 +27,11 @@ constexpr u32 Rgba(i32 r, i32 g, i32 b, i32 a) {
 /// dozen floating circles attached to nothing, and the thing selected was
 /// still drawn in the colour of not being selected. A state that repaints the
 /// node is the one the eye finds.
-constexpr u32 kSelected = Rgba(255, 150, 40, 255);
-constexpr u32 kHovered = Rgba(255, 242, 170, 255);
-constexpr u32 kSelectedHovered = Rgba(255, 194, 96, 255);
+constexpr u32 kSelected = kSelectedRgba;
+constexpr u32 kHovered = kHoveredRgba;
+constexpr u32 kSelectedHovered = kSelectedHoveredRgba;
+static_assert(kSelected == Rgba(255, 150, 40, 255) && kHovered == Rgba(255, 242, 170, 255) &&
+              kSelectedHovered == Rgba(255, 194, 96, 255));
 constexpr u32 kLink = Rgba(150, 152, 162, 210);
 /// A frozen node (EDIT_MODE_WHEEL_PLAN.md §3.2): 3ds Max's flat grey. Darker
 /// than it was, because Rest now dims toward grey too and the two converged —

@@ -74,6 +74,7 @@ enum class Hotkey : u16 {
     Level3,
     Level4,
     LevelNone,
+    LevelMesh,
     // Animation
     AutoIk,
     ChainLonger,
@@ -160,6 +161,15 @@ enum class Hotkey : u16 {
     SkinPrune,
     SkinMirror,
     SkinSelectMirror,
+    // Physics
+    PhysicsAddBody,
+    PhysicsRagdoll,
+    PhysicsAddCollider,
+    PhysicsFit,
+    PhysicsMirror,
+    PhysicsPinBrush,
+    PhysicsFreeBrush,
+    PhysicsConnect,
     Count,
 };
 
@@ -175,11 +185,12 @@ enum Scope : u16 {
     kMaterials = 1u << 6,
     kProfiles = 1u << 7,
     kWorkshop = 1u << 8,
+    kPhysics = 1u << 9,
     kEverywhere = 0xFFFFu,
 };
 
 /// The Hotkeys window's headings, in its order.
-enum class Group : u8 { General, Transform, View, Selection, Levels, Animation, Mesh, Uv, Skin, Count };
+enum class Group : u8 { General, Transform, View, Selection, Levels, Animation, Mesh, Uv, Skin, Physics, Count };
 
 /// One key and its modifiers (Ctrl and Shift; Alt is the camera's), or a typed
 /// character, which follows the keyboard layout: `/` is Shift+7 on a German

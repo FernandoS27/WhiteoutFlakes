@@ -75,6 +75,11 @@ struct UvRefusal {
 /// The meshes the workspace works on: offered, with a prepared view.
 std::vector<u32> UvMeshes(const ElementScope& scope);
 
+/// The UV selection as the commands and the views read it: empty at the Mesh
+/// level, where it waits, so a command there does what it does with nothing
+/// selected -- over the picked meshes.
+const UvSelections& ActiveUvPicks(const EditSession& session);
+
 /// @p mesh's islands in @p set, as the view has them now. The view's own, so
 /// the numbering is the selection's.
 wem::geom::uv::UvIslands IslandsOf(const ElementScope& scope, u32 mesh, u32 set);

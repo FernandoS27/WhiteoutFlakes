@@ -8,6 +8,7 @@
 
 #include <map>
 #include <string>
+#include <vector>
 
 using namespace whiteout;
 using namespace whiteout::flakes;
@@ -191,4 +192,29 @@ TEST_CASE("uv wheel: Project puts the last shape at N", "[edit][uv][wheel]") {
     const edit::UvWheelRing ring = edit::BuildUvSubmenu(edit::UvSubmenu::Project, state);
     REQUIRE(ring.sectors == 5);
     CHECK(edit::UvWheelArgOf(ring.items[0].id) == edit::kProjectView);
+}
+
+TEST_CASE("uv wheel: the Level ring ends with Mesh, the one checked while it is on", "[edit][uv][wheel]") {
+    edit::UvWheelState state;
+    const auto checked = [&] {
+        std::vector<i32> out;
+        const edit::UvWheelRing ring = edit::BuildUvSubmenu(edit::UvSubmenu::Level, state);
+        for (i32 i = 0; i < ring.sectors; ++i)
+            if (ring.items[i].check == tools::WheelCheck::On)
+                out.push_back(i);
+        return out;
+    };
+    const edit::UvWheelRing ring = edit::BuildUvSubmenu(edit::UvSubmenu::Level, state);
+    REQUIRE(ring.sectors == 6);
+    // Auto at N and the four levels where they were.
+    CHECK(edit::UvWheelCommandOf(ring.items[0].id) == C::SetAuto);
+    CHECK(edit::UvWheelCommandOf(ring.items[3].id) == C::SetLevel);
+    CHECK(edit::UvWheelCommandOf(ring.items[5].id) == C::SetMesh);
+    CHECK(checked() == std::vector<i32>{0});
+    state.meshLevel = true;
+    CHECK(checked() == std::vector<i32>{5});
+    state.autoLevel = false;
+    CHECK(checked() == std::vector<i32>{5});
+    state.meshLevel = false;
+    CHECK(checked() == std::vector<i32>{3}); // the Face level
 }

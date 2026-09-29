@@ -331,8 +331,10 @@ void UvWindow::BuildToolStrip(edit::EditSession& session) {
         }
     }
     if (track_ui::ToolButton("##uv.tool.cut", ui::Icon::Unlink, !select, T("uv.tool.cut_brush"),
-                             T("uv.window.tool.cut")))
+                             T("uv.window.tool.cut"))) {
         options.tool = edit::UvTool::CutBrush;
+        options.meshLevel = false;
+    }
     ImGui::EndGroup();
 }
 
@@ -432,7 +434,7 @@ void UvWindow::DrawIslands(ImDrawList* dl, edit::EditSession& session, const edi
         if (!target || !at || !at->hasConnectivity())
             continue;
         const geom::Topology& topology = at->topology();
-        const edit::UvSelection* picks = session.UvPicks().Find(m);
+        const edit::UvSelection* picks = edit::ActiveUvPicks(session).Find(m);
         const std::span<const u8> pins = at->attributes.get<const u8>(geom::names::uvPin(set), geom::Domain::Halfedge);
         const std::span<const u8> free = at->attributes.get<const u8>(geom::names::uvFree(set), geom::Domain::Face);
         const std::span<const u8> marks = at->attributes.get<const u8>(geom::names::uvSeam(set), geom::Domain::Edge);
@@ -516,7 +518,31 @@ void UvWindow::DrawIslands(ImDrawList* dl, edit::EditSession& session, const edi
         }
         hoverTargets.push_back(*target);
     }
-    if (hovered_ && !drag_.Pressing() && !gesture_.open) {
+    if (options.meshLevel) {
+        // The Mesh level lights a whole mesh: the one under the pointer here,
+        // which the view lights too, else the one under the view's.
+        u32 lit = overlay_.ViewMeshHover();
+        if (hovered_ && !drag_.Pressing()) {
+            const edit::UvPickResult under =
+                edit::PickUvAt(hoverTargets, ToUv(mouse), kDotPx, kEdgePx, zoom_, edit::UvLevel::Face);
+            lit = under.empty() ? ~0u : under.mesh;
+            overlay_.HoverMesh(lit);
+        }
+        for (const edit::UvPickTarget& target : hoverTargets) {
+            if (target.mesh != lit)
+                continue;
+            for (u32 f = 0; f + 1 < target.faceOffsets.size(); ++f) {
+                const u32 begin = target.faceOffsets[f];
+                const u32 end = target.faceOffsets[f + 1];
+                if (end - begin < 3)
+                    continue;
+                const ImVec2 a = ToScreen(target.wedgeUv[target.faceWedges[begin]]);
+                for (u32 i = begin + 1; i + 1 < end; ++i)
+                    dl->AddTriangleFilled(a, ToScreen(target.wedgeUv[target.faceWedges[i]]),
+                                          ToScreen(target.wedgeUv[target.faceWedges[i + 1]]), kHoveredFill);
+            }
+        }
+    } else if (hovered_ && !drag_.Pressing() && !gesture_.open) {
         // What a click would take: Auto's edge or face (R§14.4), else the
         // level's own.
         const ImGuiIO& io = ImGui::GetIO();
@@ -619,7 +645,7 @@ void UvWindow::BuildCanvas(edit::EditSession& session, const edit::ElementScope&
         bool any = false;
         for (const u32 m : edit::UvMeshes(scope)) {
             const edit::UvPickTarget* target = edit::CachedUvTarget(scope, m);
-            const edit::UvSelection* picks = session.UvPicks().Find(m);
+            const edit::UvSelection* picks = edit::ActiveUvPicks(session).Find(m);
             if (!target || !picks)
                 continue;
             const auto grow = [&](const Vector2f& p) {
@@ -756,18 +782,37 @@ void UvWindow::Interact(edit::EditSession& session, const edit::ElementScope& sc
     }
     const ui::DragSelect::Step step =
         drag_.Track(io.MousePos, ImGui::IsMouseDown(ImGuiMouseButton_Left), false, ImGui::GetWindowDrawList());
-    if (step == ui::DragSelect::Step::Click) {
+    edit::UvViewOptions& options = session.UvView();
+    if (step == ui::DragSelect::Step::Click && !options.meshLevel) {
         ClickAt(session, scope, io.MousePos, doubleClick_);
         return;
     }
-    if (step != ui::DragSelect::Step::Drag)
+    if (step != ui::DragSelect::Step::Click && step != ui::DragSelect::Step::Drag)
         return;
     std::vector<edit::UvPickTarget> targets;
     for (const u32 m : edit::UvMeshes(scope))
         if (const edit::UvPickTarget* target = edit::CachedUvTarget(scope, m))
             targets.push_back(*target);
+    if (options.meshLevel) {
+        // The mesh of the face under the click, or of every face the marquee
+        // holds.
+        std::vector<u32> meshes;
+        if (step == ui::DragSelect::Step::Click) {
+            const edit::UvPickResult pick =
+                edit::PickUvAt(targets, ToUv(io.MousePos), kDotPx, kEdgePx, zoom_, edit::UvLevel::Face);
+            if (!pick.empty())
+                meshes.push_back(pick.mesh);
+        } else {
+            std::vector<Vector2f> polygon;
+            for (const ImVec2& p : drag_.Polygon())
+                polygon.push_back(ToUv(p));
+            for (const edit::UvPickResult& region : edit::PickUvInPolygon(targets, polygon, edit::UvLevel::Face))
+                meshes.push_back(region.mesh);
+        }
+        PickMeshes(session, meshes, step == ui::DragSelect::Step::Drag);
+        return;
+    }
     // Auto's drag is a marquee of faces; with a modifier, of the kind selected.
-    edit::UvViewOptions& options = session.UvView();
     const bool modifier = io.KeyCtrl || io.KeyShift;
     const edit::UvLevel level = options.autoLevel && !modifier ? edit::UvLevel::Face : options.level;
     options.level = level;
@@ -824,6 +869,16 @@ void UvWindow::ClickAt(edit::EditSession& session, const edit::ElementScope& sco
     }
 }
 
+void UvWindow::PickMeshes(edit::EditSession& session, const std::vector<u32>& meshes, bool drag) {
+    const ImGuiIO& io = ImGui::GetIO();
+    const edit::SelectCombine combine =
+        edit::CombineOf(io.KeyCtrl, io.KeyShift, drag ? edit::SelectGesture::Drag : edit::SelectGesture::Click);
+    // The first caught is the primary, as the view's marquee makes it.
+    edit::MeshSelection& picks = session.MeshPicks();
+    if (edit::CombineInto(picks, combine, meshes))
+        picks.Add(meshes.front());
+}
+
 bool UvWindow::RunGizmo(ImDrawList* dl, edit::EditSession& session, const edit::ElementScope& scope) {
     const ImGuiIO& io = ImGui::GetIO();
     // The selection's bounds on screen.
@@ -833,7 +888,7 @@ bool UvWindow::RunGizmo(ImDrawList* dl, edit::EditSession& session, const edit::
     const edit::UvLevel level = session.UvView().level;
     for (const u32 m : edit::UvMeshes(scope)) {
         const edit::UvPickTarget* target = edit::CachedUvTarget(scope, m);
-        const edit::UvSelection* picks = session.UvPicks().Find(m);
+        const edit::UvSelection* picks = edit::ActiveUvPicks(session).Find(m);
         if (!target || !picks)
             continue;
         const auto grow = [&](u32 w) {

@@ -65,6 +65,12 @@ struct NodeShapeFrame {
     u32 tint = 0;
 };
 
+/// What a picked or hovered shape is repainted with, in every overlay:
+/// orange, pale yellow, and between the two when both.
+inline constexpr u32 kSelectedRgba = 0xFF2896FFu;
+inline constexpr u32 kHoveredRgba = 0xFFAAF2FFu;
+inline constexpr u32 kSelectedHoveredRgba = 0xFF60C2FFu;
+
 /// The T-pose's provenance inks, shared by the bodies and the panel's legend.
 inline constexpr u32 kTPoseTwinRgba = 0xFFD2C850u;   ///< From the twin: teal.
 inline constexpr u32 kTPoseSolvedRgba = 0xFFFF966Eu; ///< Solved from the record or the clips: blue.

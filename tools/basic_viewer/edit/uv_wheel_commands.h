@@ -93,6 +93,7 @@ enum class UvWheelCommand : u8 {
     // Level >.
     SetLevel, ///< A `UvLevel`.
     SetAuto,
+    SetMesh,
     // Flip > and Align >.
     Flip,  ///< A `UvAxis`.
     Align, ///< A `UvAlign`.
@@ -123,6 +124,7 @@ struct UvWheelState {
     const char* (*tr)(const char* key) = [](const char* key) { return key; };
     UvLevel level = UvLevel::Face;
     bool autoLevel = true;
+    bool meshLevel = false;
     UvRingKind kind = UvRingKind::Nothing;
     /// An edge was under the pointer when the wheel opened: Path to here's aim.
     bool edgeAtPointer = false;

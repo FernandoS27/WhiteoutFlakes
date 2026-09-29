@@ -16,6 +16,7 @@
 // ============================================================================
 
 #include "documents/document.h"
+#include "edit/anim_sample.h"
 #include "edit/edit_defaults.h"
 #include "edit/edit_scope.h"
 #include "edit/workshop_donor.h"
@@ -32,6 +33,7 @@
 #include <filesystem>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 
 namespace whiteout::flakes::renderer {
@@ -116,6 +118,27 @@ public:
     /// leaves the playhead where the play had reached.
     void PlayTimeline();
     void StopTimeline();
+
+    // ---- The Physics workspace's preview (WEM_PHYSICS_DESIGN.md §9) ----
+    /// Its rigs falling from rest under the game's gravity onto the grid, or
+    /// held where they got to.
+    void SetPhysicsPreview(bool playing);
+    bool PhysicsPreviewPlaying() const {
+        return preview_.playing;
+    }
+    /// Back to rest; a playing preview starts again from there.
+    void ResetPhysicsPreview();
+    /// @p seconds of the preview at once, at 60 Hz: what a shot, whose frames
+    /// take no time, shows.
+    void AdvancePhysicsPreview(f32 seconds);
+    /// The body on @p node pulled toward @p target (document space) while held.
+    void GrabPhysics(u32 node, const Vector3f& target);
+    void ReleasePhysics();
+    /// Every node's frame where the preview has it, empty at rest: what the
+    /// overlay draws the bodies on.
+    std::span<const Matrix44f> PhysicsPreviewFrames() const {
+        return preview_.pose.frame;
+    }
     /// Which profile's FILE the Skin workspace is showing (§12.6): the session's
     /// own, unless Weights ▸ Written as says Classic in a Reforged session.
     /// Absent everywhere else, which means "the profile's own".
@@ -324,6 +347,8 @@ private:
     /// in Nodes, Anim Layers' output in the Workshop — and none anywhere else,
     /// which rests the model.
     void FeedPose(DocumentState& state, renderer::model::Actor& actor);
+    /// The Physics workspace's share of `Tick`: its preview stepped by @p dt.
+    void TickPhysicsPreview(DocumentState& state, f32 dt);
     /// The timeline's pose with its physics stages stepped to the playhead.
     edit::NodePose PoseWithPhysics(const edit::EditSession& session, const ::whiteout::models::wem::Mix& mix,
                                    const edit::PoseTime& at);
@@ -377,6 +402,16 @@ private:
     /// What the host lends the stages: Snowball for a ragdoll.
     std::unique_ptr<StagePhysics> physics_;
     ::whiteout::models::wem::StageHooks stageHooks_;
+    /// The Physics workspace's preview: a solver of its own, for the session
+    /// and edit generation it was started on.
+    struct PhysicsPreview {
+        std::unique_ptr<StagePhysics> solver;
+        bool playing = false;
+        u64 session = 0;
+        u32 generation = ~0u;
+        edit::NodePose pose; ///< Empty at rest.
+    };
+    PhysicsPreview preview_;
 };
 
 } // namespace whiteout::flakes

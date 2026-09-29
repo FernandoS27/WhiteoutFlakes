@@ -611,3 +611,45 @@ TEST_CASE("uv edits: selection commands in wedges", "[edit][uv]") {
     REQUIRE_FALSE(edit::UvSelect(bench.Scope(), edit::ElementCommand::Grow).Refused());
     CHECK(bench.session.UvPicks().Find(0)->faces.Count() > 1u);
 }
+
+TEST_CASE("uv edits: the Mesh level sets the UV selection aside and gives it back", "[edit][uv]") {
+    Bench bench;
+    bench.SelectFaces({0, 1});
+    const std::vector<u32> picked = bench.session.UvPicks().Find(0)->faces.Items();
+    bench.session.UvView().meshLevel = true;
+    CHECK(edit::ActiveUvPicks(bench.session).EmptyAt(edit::UvLevel::Face));
+    // A command that needs a selection says so...
+    const edit::UvRefusal flip = edit::Flip(bench.Scope(), edit::UvAxis::U);
+    REQUIRE(flip.Refused());
+    CHECK(std::string(flip.key) == "edit.uv.refused.empty_selection");
+    // ...and one that does not does what it does with nothing selected: Unwrap
+    // leaves the two faces joined, where at the Face level it cuts them out as
+    // their own island, and makes the same bytes as a twin with none.
+    Bench cut;
+    cut.SelectFaces(picked);
+    edit::Unwrap(cut.Scope());
+    REQUIRE(cut.Islands(0) == 2u);
+    Bench twin;
+    twin.session.UvView().level = edit::UvLevel::Face;
+    edit::Unwrap(twin.Scope());
+    edit::Unwrap(bench.Scope());
+    CHECK(bench.Islands(0) == 1u);
+    CHECK(wem::ReflectBytes(bench.session.Document()) == wem::ReflectBytes(twin.session.Document()));
+    // The selection commands are the meshes' here, which the overlay picks.
+    REQUIRE_FALSE(edit::UvSelect(bench.Scope(), edit::ElementCommand::None).Refused());
+    CHECK(bench.session.UvPicks().Find(0)->faces.Items() == picked);
+
+    SECTION("a UV level brings it back") {
+        bench.session.UvView().meshLevel = false;
+        CHECK(edit::ActiveUvPicks(bench.session).Find(0)->faces.Items() == picked);
+        JournalsOnce(bench, [](const edit::ElementScope& s) { return edit::Flip(s, edit::UvAxis::U); });
+    }
+    SECTION("a notice's button leaves the level for what it selects") {
+        edit::UvNext next;
+        next.kind = edit::UvNextKind::Select;
+        next.parts.push_back({0, {}, {3}});
+        edit::SelectNext(bench.Scope(), next);
+        CHECK_FALSE(bench.session.UvView().meshLevel);
+        CHECK(edit::ActiveUvPicks(bench.session).Find(0)->faces.Count() == kColumns * kRows);
+    }
+}

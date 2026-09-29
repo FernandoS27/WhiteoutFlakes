@@ -2103,6 +2103,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/basic_viewer/edit/pose_feed.cpp
     tools/basic_viewer/edit/skin_pose.cpp
     tools/basic_viewer/edit/pose_stage_edits.cpp
+    tools/basic_viewer/edit/physics_edits.cpp
     tools/basic_viewer/edit/skin_view.cpp
     # The bone palette as rows, and where the arrow keys walk
     # (EDIT_MODE_SKIN_UX_DESIGN.md §6).
@@ -2217,6 +2218,9 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/basic_viewer/ui/uv_panel.cpp
     tools/basic_viewer/ui/uv_wheel.cpp
     tools/basic_viewer/ui/uv_ribbon.cpp
+    tools/basic_viewer/ui/physics_overlay.cpp
+    tools/basic_viewer/ui/physics_panel.cpp
+    tools/basic_viewer/ui/physics_ribbon.cpp
     tools/basic_viewer/ui/live_tint.cpp
     # The scalar settings as descriptors: ini key, read rule, page row, reset.
     tools/basic_viewer/settings/setting_descriptors.cpp

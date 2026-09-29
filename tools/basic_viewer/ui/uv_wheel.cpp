@@ -61,6 +61,7 @@ edit::UvWheelState UvWheel::State(edit::EditSession& session) const {
     const edit::UvViewOptions& options = session.UvView();
     state.level = options.level;
     state.autoLevel = options.autoLevel;
+    state.meshLevel = options.meshLevel;
     state.kind = kind_;
     state.edgeAtPointer = edgeAtPointer_;
     const edit::ElementScope scope = overlay_.Scope(session);
@@ -109,10 +110,10 @@ void UvWheel::Build() {
         // The ring is the selection's kind as the wheel opens, and Path to
         // here aims at the edge under the click that opened it.
         const edit::UvViewOptions& options = session->UvView();
-        kind_ = session->UvPicks().EmptyAt(options.level)  ? edit::UvRingKind::Nothing
-                : options.level == edit::UvLevel::Vertex ? edit::UvRingKind::Vertices
-                : options.level == edit::UvLevel::Edge   ? edit::UvRingKind::Edges
-                                                         : edit::UvRingKind::Faces;
+        kind_ = edit::ActiveUvPicks(*session).EmptyAt(options.level) ? edit::UvRingKind::Nothing
+                : options.level == edit::UvLevel::Vertex                ? edit::UvRingKind::Vertices
+                : options.level == edit::UvLevel::Edge                  ? edit::UvRingKind::Edges
+                                                                        : edit::UvRingKind::Faces;
         edgeAtPointer_ = !fromWindow_ && overlay_.EdgeUnder(at_);
         popup_.Open(at_, false);
     }
@@ -156,9 +157,7 @@ void UvWheel::Run(edit::EditSession& session, u32 id, const std::string& label) 
     edit::UvViewOptions& options = session.UvView();
     // A named command, which the centre then offers again.
     const auto run = [&](auto body) { overlay_.Run(body, label, edit::UvWheelNeedsSelection(command)); };
-    const auto select = [&](edit::ElementCommand which) {
-        overlay_.Run([which](const edit::ElementScope& s) { return edit::UvSelect(s, which); });
-    };
+    const auto select = [&](edit::ElementCommand which) { overlay_.Select(which); };
     switch (command) {
     case C::Unwrap:
         run([](const edit::ElementScope& s) { return edit::Unwrap(s); });
@@ -255,6 +254,7 @@ void UvWheel::Run(edit::EditSession& session, u32 id, const std::string& label) 
         break;
     case C::CutBrush:
         options.tool = edit::UvTool::CutBrush;
+        options.meshLevel = false;
         break;
     case C::Preset:
         panel_.AskPreset(static_cast<edit::UvPreset>(arg));
@@ -327,9 +327,14 @@ void UvWheel::Run(edit::EditSession& session, u32 id, const std::string& label) 
     case C::SetLevel:
         options.level = static_cast<edit::UvLevel>(arg);
         options.autoLevel = false;
+        options.meshLevel = false;
         break;
     case C::SetAuto:
         options.autoLevel = true;
+        options.meshLevel = false;
+        break;
+    case C::SetMesh:
+        overlay_.SetMeshLevel(true);
         break;
     case C::None:
     case C::Count:

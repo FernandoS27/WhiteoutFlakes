@@ -85,6 +85,7 @@ bool RenumbersNodes(const EditStep& edit) {
                           [](const AnimTransferEdit&) { return false; },
                           [](const TrackSetEdit&) { return false; },
                           [](const StageEdit&) { return false; },
+                          [](const PhysicsEdit&) { return false; },
                       },
                       edit);
 }
@@ -131,6 +132,7 @@ bool RenumbersMaterials(const EditStep& edit) {
                           [](const AnimTransferEdit&) { return false; },
                           [](const TrackSetEdit&) { return false; },
                           [](const StageEdit&) { return false; },
+                          [](const PhysicsEdit&) { return false; },
                       },
                       edit);
 }
@@ -173,6 +175,7 @@ bool RenumbersClips(const EditStep& edit) {
                           [](const AnimTransferEdit&) { return true; },
                           [](const TrackSetEdit&) { return false; },
                           [](const StageEdit&) { return false; },
+                          [](const PhysicsEdit&) { return false; },
                       },
                       edit);
 }
@@ -214,6 +217,7 @@ bool RenumbersMeshes(const EditStep& edit) {
                           [](const AnimTransferEdit&) { return false; },
                           [](const TrackSetEdit&) { return false; },
                           [](const StageEdit&) { return false; },
+                          [](const PhysicsEdit&) { return false; },
                       },
                       edit);
 }
@@ -277,6 +281,7 @@ std::vector<u32> SkinMeshesOf(const EditStep& edit) {
                           [](const AnimTransferEdit&) { return std::vector<u32>{}; },
                           [](const TrackSetEdit&) { return std::vector<u32>{}; },
                           [](const StageEdit&) { return std::vector<u32>{}; },
+                          [](const PhysicsEdit&) { return std::vector<u32>{}; },
                       },
                       edit);
 }
@@ -326,6 +331,13 @@ std::vector<u32> ReshapesMeshes(const EditStep& edit) {
                           [](const AnimTransferEdit&) { return std::vector<u32>{}; },
                           [](const TrackSetEdit&) { return std::vector<u32>{}; },
                           [](const StageEdit&) { return std::vector<u32>{}; },
+                          // *Make cloth* adds a cage to a mesh.
+                          [](const PhysicsEdit& physics) {
+                              std::vector<u32> meshes;
+                              for (u32 m = 0; physics.after.keepsMeshes && m < physics.after.meshes.size(); ++m)
+                                  meshes.push_back(m);
+                              return meshes;
+                          },
                       },
                       edit);
 }

@@ -36,6 +36,7 @@
 #include "ui/settings_window.h"
 #include "ui/ui_context.h"
 #include "ui/ui_metrics.h"
+#include "ui/physics_ribbon.h"
 #include "ui/uv_ribbon.h"
 #include "ui/widgets.h"
 #include "whiteout/flakes/util/path_utf8.h"
@@ -72,7 +73,7 @@ struct WorkspaceTab {
     ui::Icon icon;
     const char* key;
 };
-constexpr std::array<WorkspaceTab, 9> kWorkspaces = {{
+constexpr std::array<WorkspaceTab, 10> kWorkspaces = {{
     {Workspace::Preview, ViewerMode::Preview, "##mode.preview", ui::Icon::Cube, "ribbon.mode.preview"},
     {Workspace::Nodes, ViewerMode::Edit, "##mode.nodes", ui::Icon::Nodes, "ribbon.mode.nodes"},
     // Between Nodes and Materials: the mesh wears the material, so picking a
@@ -84,6 +85,8 @@ constexpr std::array<WorkspaceTab, 9> kWorkspaces = {{
     // After Mesh and before Materials: the rig, the meshes, the binding of one
     // to the other, then how they look (EDIT_MODE_SKIN_DESIGN.md §2.1).
     {Workspace::Skin, ViewerMode::Edit, "##mode.skin", ui::Icon::Skin, "ribbon.mode.skin"},
+    // After Skin: what the skinned rig does on its own (WEM_PHYSICS_DESIGN.md §9).
+    {Workspace::Physics, ViewerMode::Edit, "##mode.physics", ui::Icon::Physics, "ribbon.mode.physics"},
     {Workspace::Materials, ViewerMode::Edit, "##mode.materials", ui::Icon::Material,
      "ribbon.mode.materials"},
     {Workspace::Animations, ViewerMode::Edit, "##mode.animations", ui::Icon::Animation,
@@ -142,13 +145,13 @@ Ribbon::Ribbon(UiContext& ctx, MenuBar& menus, AnimationWindow& animationWindow,
                NodeOverlay& nodeOverlay, NodeListWindow& nodeList, MaterialPanel& materialPanel,
                AnimationManager& animationManager, CurveEditor& curveEditor, MeshPanel& meshPanel,
                MeshOverlay& meshOverlay, ElementOverlay& elementOverlay, SkinOverlay& skinOverlay,
-               ProfilePanel& profilePanel, UvRibbon& uvRibbon)
+               ProfilePanel& profilePanel, UvRibbon& uvRibbon, PhysicsRibbon& physicsRibbon)
     : ctx_(ctx), menus_(menus), animationWindow_(animationWindow), openDialog_(openDialog),
       exportDialogs_(exportDialogs), exportWindow_(exportWindow), settings_(settings),
       nodeOverlay_(nodeOverlay), nodeList_(nodeList), materialPanel_(materialPanel),
       animationManager_(animationManager), curveEditor_(curveEditor), meshPanel_(meshPanel),
       meshOverlay_(meshOverlay), elementOverlay_(elementOverlay), skinOverlay_(skinOverlay),
-      profilePanel_(profilePanel), uvRibbon_(uvRibbon),
+      profilePanel_(profilePanel), uvRibbon_(uvRibbon), physicsRibbon_(physicsRibbon),
       bonePicker_(skinOverlay) {}
 
 bool Ribbon::ShotHolds(const char* popupId) const {
@@ -245,6 +248,10 @@ void Ribbon::Build() {
             BuildSkinSelectionGroup();
             BuildSkinWeightsGroup();
             BuildSkinGenerateGroup();
+        } else if (workspace == Workspace::Physics) {
+            // No Playback: the model rests, and the preview has its own.
+            BuildTransformGroup();
+            physicsRibbon_.Build();
         } else if (workspace == Workspace::Materials) {
             // The model keeps playing in this workspace (§2.2), so the
             // transport stays.
@@ -2099,10 +2106,11 @@ void Ribbon::BuildTransformGroup() {
         ImGui::BeginDisabled(session == nullptr);
         edit::TransformOptions fallback;
         edit::TransformOptions& opts = session ? session->Gizmo() : fallback;
-        // Scale belongs to Animations alone: Nodes has no rest scale to write
-        // (EDIT_MODE_ANIMATIONS_DESIGN.md §2.3).
+        // Scale belongs to Animations and Physics: Nodes has no rest scale to
+        // write (EDIT_MODE_ANIMATIONS_DESIGN.md §2.3), and a shape has a size.
         const bool animating = ActiveWorkspace() == Workspace::Animations;
-        if (!animating && opts.tool == edit::TransformTool::Scale)
+        const bool scales = animating || ActiveWorkspace() == Workspace::Physics;
+        if (!scales && opts.tool == edit::TransformTool::Scale)
             opts.tool = edit::TransformTool::Move;
 
         if (ui::RibbonButton("##move", ui::Icon::Move, i18n::tr("edit.move"), true,
@@ -2113,7 +2121,7 @@ void Ribbon::BuildTransformGroup() {
                              opts.tool == edit::TransformTool::Rotate))
             opts.tool = edit::TransformTool::Rotate;
         Tip("edit.rotate", Hotkey::Rotate);
-        if (animating) {
+        if (scales) {
             if (ui::RibbonButton("##scale", ui::Icon::Scale, i18n::tr("edit.scale"), true,
                                  opts.tool == edit::TransformTool::Scale))
                 opts.tool = edit::TransformTool::Scale;

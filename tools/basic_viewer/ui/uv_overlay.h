@@ -4,7 +4,8 @@
 // EDIT_MODE_UV_REDESIGN.md §6.4): the element overlay's cage and views, the
 // Select tool's click, marquee, lasso and double-click as the Mesh levels have
 // them, Auto's choice of level (§14.4), the `J` path, and the Cut brush's hover
-// and gestures (§7). Also where every other piece of the workspace -- the
+// and gestures (§7); at the Mesh level the Mesh overlay has the click. Also
+// where every other piece of the workspace -- the
 // window, the panel, the ribbon, the wheel, the keys -- runs its commands, so a
 // notice is said, and its next step offered, in one place (§14.5).
 
@@ -23,10 +24,11 @@ namespace whiteout::flakes {
 
 struct UiContext;
 class ElementOverlay;
+class MeshOverlay;
 
 class UvOverlay {
 public:
-    UvOverlay(UiContext& ctx, ElementOverlay& elements);
+    UvOverlay(UiContext& ctx, ElementOverlay& elements, MeshOverlay& meshes);
 
     void Build();
 
@@ -60,6 +62,16 @@ public:
     }
     /// The camera, for Project From view.
     edit::UvProjectView ProjectView(edit::EditSession& session) const;
+    /// The Mesh level on, or back to the UV level it was over. On puts the
+    /// Cut brush down: its edges are not the level's.
+    void SetMeshLevel(bool on);
+    /// All, None and Invert over the meshes at the Mesh level, else the UV
+    /// selection command.
+    void Select(edit::ElementCommand command);
+    /// The Mesh level's hover, shared as `SharedHover` is: the window's mesh,
+    /// lit in the view this frame, and the view's, as of its last frame.
+    void HoverMesh(u32 mesh);
+    u32 ViewMeshHover() const;
     /// An edge of the model under @p pointer: what Path to here aims at.
     bool EdgeUnder(ImVec2 pointer);
     /// Path to here (R§14.8): the path from the primary edge to the edge under
@@ -156,6 +168,7 @@ private:
 
     UiContext& ctx_;
     ElementOverlay& elements_;
+    MeshOverlay& meshes_;
     std::string notice_;
     edit::UvNext next_;
     Repeat repeat_;

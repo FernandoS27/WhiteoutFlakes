@@ -116,15 +116,16 @@ void UvRibbon::Run(const std::function<edit::UvRefusal(const edit::ElementScope&
 void UvRibbon::BuildSelect() {
     edit::EditSession* session = ctx_.app.Edit().Session();
     ui::RibbonGroup(T("ribbon.group.selection"), ui::Icon::Pointer, [&] {
-        // Auto and the four levels, Auto lit with the kind it has taken.
+        // Mesh, Auto and the four levels, Auto lit with the kind it has taken.
         struct Level {
             const char* id;
             ui::Icon icon;
             const char* tip;
-            i32 level; ///< -1 is Auto.
+            i32 level; ///< -1 is Auto, -2 Mesh.
             Hotkey hotkey;
         };
-        static constexpr std::array<Level, 5> kLevels = {{
+        static constexpr std::array<Level, 6> kLevels = {{
+            {"##uvlevel.mesh", ui::Icon::MeshLevel, "uv.level.mesh.tip", -2, Hotkey::LevelMesh},
             {"##uvlevel.auto", ui::Icon::Auto, "uv.level.auto.tip", -1, Hotkey::LevelNone},
             {"##uvlevel.vertex", ui::Icon::PickPoint, "uv.level.vertex.tip", 0, Hotkey::Level1},
             {"##uvlevel.edge", ui::Icon::Curve, "uv.level.edge.tip", 1, Hotkey::Level2},
@@ -135,21 +136,26 @@ void UvRibbon::BuildSelect() {
         for (usize i = 0; i < kLevels.size(); ++i) {
             if (i != 0)
                 ImGui::SameLine(0.0f, ui::RibbonIconGap());
-            const bool automatic = session && session->UvView().autoLevel;
-            const bool active = session && (kLevels[i].level < 0 ? automatic
-                                                                 : !automatic && static_cast<i32>(session->UvView().level) ==
-                                                                                     kLevels[i].level);
+            const bool meshLevel = session && session->UvView().meshLevel;
+            const bool automatic = session && !meshLevel && session->UvView().autoLevel;
+            const bool active =
+                session && (kLevels[i].level == -2   ? meshLevel
+                            : kLevels[i].level == -1 ? automatic
+                                                     : !meshLevel && !automatic &&
+                                                           static_cast<i32>(session->UvView().level) == kLevels[i].level);
             std::string tip = Tip(kLevels[i].tip, kLevels[i].hotkey);
-            if (kLevels[i].level < 0 && automatic)
+            if (kLevels[i].level == -1 && automatic)
                 tip = std::string(T(session->UvView().level == edit::UvLevel::Edge ? "uv.status.auto.edges"
                                                                                    : "uv.status.auto.faces")) +
                       "\n" + tip;
             if (ui::RibbonIconButton(kLevels[i].id, kLevels[i].icon, tip.c_str(), session != nullptr, active) ==
                     ui::RibbonPress::Main &&
                 session) {
-                if (kLevels[i].level < 0) {
+                // Mesh again goes back to the UV level it was over.
+                overlay_.SetMeshLevel(kLevels[i].level == -2 && !meshLevel);
+                if (kLevels[i].level == -1) {
                     session->UvView().autoLevel = true;
-                } else {
+                } else if (kLevels[i].level >= 0) {
                     session->UvView().autoLevel = false;
                     session->UvView().level = static_cast<edit::UvLevel>(kLevels[i].level);
                 }
@@ -165,15 +171,13 @@ void UvRibbon::BuildSelect() {
         ImGui::SameLine(0.0f, ui::RibbonIconGap());
         if (ui::RibbonIconButton("##uvtool.cut", ui::Icon::Unlink, Tip("uv.tool.cut_brush.tip", Hotkey::UvCutTool).c_str(),
                                  session != nullptr, !select && session) == ui::RibbonPress::Main &&
-            session)
+            session) {
             session->UvView().tool = edit::UvTool::CutBrush;
+            session->UvView().meshLevel = false;
+        }
         ui::EndRibbonRows();
         ImGui::SameLine();
-        const auto select_ = [this](edit::ElementCommand command) {
-            return [this, command] {
-                overlay_.Run([command](const edit::ElementScope& s) { return edit::UvSelect(s, command); });
-            };
-        };
+        const auto select_ = [this](edit::ElementCommand command) { return [this, command] { overlay_.Select(command); }; };
         Columns(
             {
                 {"##uvsel.linked", ui::Icon::Islands, "edit.mesh.select.linked", "uv.select.linked.tip",
@@ -224,8 +228,10 @@ void UvRibbon::BuildCut() {
                  options.mirror},
                 {"##uv.brush", ui::Icon::Unlink, "uv.tool.cut_brush", "uv.tool.cut_brush.tip",
                  [session] {
-                     if (session)
-                         session->UvView().tool = edit::UvTool::CutBrush;
+                     if (!session)
+                         return;
+                     session->UvView().tool = edit::UvTool::CutBrush;
+                     session->UvView().meshLevel = false;
                  },
                  options.tool == edit::UvTool::CutBrush, Hotkey::UvCutTool},
             },

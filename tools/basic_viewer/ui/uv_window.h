@@ -75,6 +75,9 @@ private:
     /// A click's pick at @p at: the element under it, or with @p doubleClick
     /// its island.
     void ClickAt(edit::EditSession& session, const edit::ElementScope& scope, ImVec2 at, bool doubleClick);
+    /// The Mesh level's click or marquee: @p meshes, the ones it caught, into
+    /// the Mesh level's selection by the editor's one rule.
+    void PickMeshes(edit::EditSession& session, const std::vector<u32>& meshes, bool drag);
     bool RunGizmo(ImDrawList* dl, edit::EditSession& session, const edit::ElementScope& scope);
     Backdrop BackdropOf(edit::EditSession& session, const edit::ElementScope& scope) const;
 

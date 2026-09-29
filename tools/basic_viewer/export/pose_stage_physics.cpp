@@ -3,13 +3,17 @@
 
 #include "pose_stage_physics.h"
 
+#include "renderer/physics/ground_plane.h"
+
 #if defined(WDX_HAS_SNOWBALL)
+#include "renderer/physics/rig_settle.h"
 #include "snowball/joint.h"
 #include "snowball/polytope.h"
 #include "snowball/scene.h"
 #include "snowball/shape.h"
 #endif
 
+#include <whiteout/models/wem/anim/animator.h>
 #include <whiteout/models/wem/rigging/ik.h>
 
 #include <algorithm>
@@ -23,6 +27,17 @@ namespace whiteout::flakes {
 namespace {
 
 namespace sb = ::snowball;
+
+/// StarCraft II's step: a fixed 60 Hz behind an accumulator, at most four a
+/// call, and time past that dropped rather than banked, so a stall settles
+/// slowly instead of exploding.
+constexpr f32 kStep = 1.0f / 60.0f;
+constexpr i32 kMaxSteps = 4;
+/// Twice Domino's 8 and 2: a figure is a long chain of joints, and a corpus of
+/// 66 Warcraft III figures holds within 2% of its height at 16 and 4 where 8
+/// and 2 tear a quarter of them on landing.
+constexpr i32 kVelocityIterations = 16;
+constexpr i32 kPositionIterations = 4;
 
 sb::Vec4 ToVec4(const Vector3f& v) {
     return sb::Vec4{v.x, v.y, v.z, 0.0f};
@@ -52,6 +67,12 @@ Quaternion Conjugate(const Quaternion& q) {
     return Quaternion{-q.x, -q.y, -q.z, q.w};
 }
 
+/// Hamilton's product, @p b turned by @p a after it.
+Quaternion Product(const Quaternion& a, const Quaternion& b) {
+    return Quaternion{a.w * b.x + a.x * b.w + a.y * b.z - a.z * b.y, a.w * b.y - a.x * b.z + a.y * b.w + a.z * b.x,
+                      a.w * b.z + a.x * b.y - a.y * b.x + a.z * b.w, a.w * b.w - a.x * b.x - a.y * b.y - a.z * b.z};
+}
+
 Vector3f RowLengths(const Matrix44f& m) {
     return Vector3f{Vector3f{m.data[0][0], m.data[0][1], m.data[0][2]}.length(),
                     Vector3f{m.data[1][0], m.data[1][1], m.data[1][2]}.length(),
@@ -63,6 +84,19 @@ Vector3f Through(const Matrix44f& m, const Vector3f& p) {
     return Vector3f{p.x * m.data[0][0] + p.y * m.data[1][0] + p.z * m.data[2][0] + m.data[3][0],
                     p.x * m.data[0][1] + p.y * m.data[1][1] + p.z * m.data[2][1] + m.data[3][1],
                     p.x * m.data[0][2] + p.y * m.data[1][2] + p.z * m.data[2][2] + m.data[3][2]};
+}
+
+/// Metres per document unit: Earth's gravity over the document's game's.
+/// Snowball's slop and sleep tolerances are metres, and a Warcraft III
+/// figure is ninety units tall.
+f32 MetresPerUnit(const wem::Document& document) {
+    const f32 gravity = wem::DefaultGravity(wem::GameOf(document.defaultProfile));
+    return gravity > 0.0f ? 9.8f / gravity : 1.0f;
+}
+
+/// @p frame as a body stands, in the scene's metres.
+sb::Transform Placed(const Matrix44f& frame, f32 metres) {
+    return sb::Transform{ToVec4(RotationOf(frame)), ToVec4(Origin(frame) * metres)};
 }
 
 /// @p shape in its body's frame, which is its node's with @p scale taken out:
@@ -87,11 +121,13 @@ sb::ShapeId AddShape(sb::ShapeStore& shapes, const wem::PhysicsShape& shape, con
         break;
     case wem::PhysicsShapeKind::Sphere:
         return shapes.Add(sb::Sphere{place(Vector3f{0, 0, 0}), shape.radius * uniform});
-    case wem::PhysicsShapeKind::Capsule:
-        if (shape.length <= 1e-4f)
-            return shapes.Add(sb::Sphere{place(Vector3f{0, 0, 0}), shape.radius * uniform});
-        return shapes.Add(sb::Capsule{place(Vector3f{0, 0, shape.length * 0.5f}),
-                                      place(Vector3f{0, 0, -shape.length * 0.5f}), shape.radius * uniform});
+    case wem::PhysicsShapeKind::Capsule: {
+        const auto [a, b] = wem::CapsuleEnds(shape);
+        const auto scaled = [&](const Vector3f& p) { return sb::Vec4{p.x * scale.x, p.y * scale.y, p.z * scale.z, 0.0f}; };
+        if ((b - a).length() * uniform <= 1e-4f)
+            return shapes.Add(sb::Sphere{scaled((a + b) * 0.5f), shape.radius * uniform});
+        return shapes.Add(sb::Capsule{scaled(b), scaled(a), shape.radius * uniform});
+    }
     case wem::PhysicsShapeKind::Cylinder:
         // A prism: Snowball has no cylinder.
         for (int k = 0; k < 8; ++k) {
@@ -111,11 +147,35 @@ sb::ShapeId AddShape(sb::ShapeStore& shapes, const wem::PhysicsShape& shape, con
     return points.size() >= 4 ? shapes.Add(sb::MakePolytope(points)) : -1;
 }
 
+/// @p body's shapes as fixtures on a node scaled by @p scale, in metres, with
+/// the density that keeps the document's mass.
+std::vector<sb::FixtureDef> FixturesOf(sb::ShapeStore& shapes, const wem::PhysicsBody& body, const Vector3f& scale,
+                                       f32 metres) {
+    std::vector<sb::FixtureDef> out;
+    const f32 cube = metres * metres * metres;
+    for (const wem::PhysicsShape& shape : body.shapes) {
+        sb::FixtureDef fd;
+        fd.shape = AddShape(shapes, shape, scale * metres);
+        if (fd.shape < 0)
+            continue;
+        fd.density = shape.material.density / cube;
+        fd.friction = shape.material.friction;
+        fd.restitution = shape.material.restitution;
+        // As StarCraft II's round shapes: what stops a capsule rolling on.
+        const bool round = shape.kind == wem::PhysicsShapeKind::Sphere || shape.kind == wem::PhysicsShapeKind::Capsule;
+        fd.rollingResistance = round ? 0.05f : 0.0f;
+        out.push_back(fd);
+    }
+    return out;
+}
+
 /// @p joint between two built bodies, its frames' anchors scaled as their
-/// nodes are. A StarCraft II gravity-hold friction is the host's estimate
-/// (WEM_PHYSICS_DESIGN.md §3.9) and comes over frictionless.
+/// nodes are (@p scaleA, @p scaleB, metres included). A torque is the
+/// document's times @p metres squared, the masses being kept. A StarCraft II
+/// gravity-hold friction is the host's estimate (WEM_PHYSICS_DESIGN.md §3.9)
+/// and comes over frictionless.
 sb::JointDef JointOf(const wem::PhysicsJoint& joint, sb::BodyId a, sb::BodyId b, const Vector3f& scaleA,
-                     const Vector3f& scaleB) {
+                     const Vector3f& scaleB, f32 metres) {
     sb::JointDef def;
     def.bodyA = a;
     def.bodyB = b;
@@ -128,11 +188,29 @@ sb::JointDef JointOf(const wem::PhysicsJoint& joint, sb::BodyId a, sb::BodyId b,
     def.lower = joint.lower;
     def.upper = joint.upper;
     def.enableLimit = joint.limitEnabled;
-    const f32 friction = joint.friction == wem::JointFriction::Torque ? joint.frictionAmount : 0.0f;
-    const auto motor = [&] {
-        if (friction > 0.0f) {
+    const f32 lever = metres * metres;
+    const f32 friction = joint.friction == wem::JointFriction::Torque ? joint.frictionAmount * lever : 0.0f;
+    // A motor as World of Warcraft hands it over, a friction as a speed-zero
+    // drive under its torque.
+    const auto motor = [&](const wem::JointSpring& spring, f32 unit) {
+        switch (joint.motor) {
+        case wem::JointMotorMode::Position:
+            def.motorMode = sb::MotorMode::Spring;
+            def.motorHertz = spring.hz;
+            def.motorDampingRatio = spring.damping;
+            def.maxMotorTorque = joint.maxMotorForce * unit;
+            break;
+        case wem::JointMotorMode::Velocity:
             def.motorMode = sb::MotorMode::Velocity;
-            def.maxMotorTorque = friction;
+            def.maxMotorTorque = joint.maxMotorForce * unit;
+            def.motorSpeed = joint.motorSpeed;
+            break;
+        default:
+            if (friction > 0.0f) {
+                def.motorMode = sb::MotorMode::Velocity;
+                def.maxMotorTorque = friction;
+            }
+            break;
         }
     };
     switch (joint.kind) {
@@ -142,12 +220,12 @@ sb::JointDef JointOf(const wem::PhysicsJoint& joint, sb::BodyId a, sb::BodyId b,
         break;
     case wem::JointKind::Revolute:
         def.kind = sb::JointKind::Revolute;
-        motor();
+        motor(joint.angularSpring, lever);
         break;
     case wem::JointKind::ConeTwist:
         def.kind = sb::JointKind::Shoulder;
         def.coneAngle = joint.cone;
-        motor();
+        motor(joint.angularSpring, lever);
         break;
     case wem::JointKind::Weld:
         def.kind = sb::JointKind::Weld;
@@ -158,11 +236,14 @@ sb::JointDef JointOf(const wem::PhysicsJoint& joint, sb::BodyId a, sb::BodyId b,
         break;
     case wem::JointKind::Prismatic:
         def.kind = sb::JointKind::Prismatic;
-        motor();
+        def.lower = joint.lower * metres;
+        def.upper = joint.upper * metres;
+        motor(joint.linearSpring, metres);
+        def.motorSpeed *= metres;
         break;
     default:
         def.kind = sb::JointKind::Distance;
-        def.minLength = def.maxLength = joint.restLength;
+        def.minLength = def.maxLength = joint.restLength * metres;
         def.hertz = joint.linearSpring.hz;
         def.dampingRatio = joint.linearSpring.damping;
         break;
@@ -170,14 +251,34 @@ sb::JointDef JointOf(const wem::PhysicsJoint& joint, sb::BodyId a, sb::BodyId b,
     return def;
 }
 
+/// @p body taken to @p target over @p span seconds by its velocity, so what
+/// hangs from it or lies on it feels the move.
+void Drive(sb::Scene& scene, sb::BodyId body, const sb::Transform& target, f32 span) {
+    const sb::Transform& at = scene.Get(body).transform;
+    const sb::Vec4 linear = (target.position - at.position) * (1.0f / span);
+    Quaternion turn = Product(Quaternion{target.rotation.x, target.rotation.y, target.rotation.z, target.rotation.w},
+                              Conjugate(Quaternion{at.rotation.x, at.rotation.y, at.rotation.z, at.rotation.w}));
+    if (turn.w < 0.0f)
+        turn = Quaternion{-turn.x, -turn.y, -turn.z, -turn.w};
+    const Vector3f axis{turn.x, turn.y, turn.z};
+    const f32 half = std::atan2(axis.length(), turn.w);
+    const Vector3f spin =
+        axis.length() > 1e-8f ? axis * (2.0f * half / (axis.length() * span)) : Vector3f{0.0f, 0.0f, 0.0f};
+    scene.SetLinearVelocity(body, linear);
+    scene.SetAngularVelocity(body, ToVec4(spin));
+    if (linear.x != 0.0f || linear.y != 0.0f || linear.z != 0.0f || spin.length() > 0.0f)
+        scene.Wake(body);
+}
+
 } // namespace
 
 /// One stage's bodies.
 struct StagePhysics::Rig {
     /// Downward by the stage's gravity, in document units per second squared.
-    explicit Rig(f32 fall) : gravity(fall), scene{shapes, sb::Vec4{0.0f, 0.0f, -fall, 0.0f}} {}
+    Rig(f32 fall, f32 scale) : gravity(fall), metres(scale), scene{shapes, sb::Vec4{0.0f, 0.0f, -fall * scale, 0.0f}} {}
 
     f32 gravity = 0.0f;
+    f32 metres = 1.0f; ///< Per document unit.
     sb::ShapeStore shapes;
     sb::Scene scene;
     sb::BodyId anchor = -1;
@@ -188,11 +289,17 @@ struct StagePhysics::Rig {
 
     /// A rig stage's: the rig, the node under each body, and whether the body
     /// follows the animation instead: exempt from the rig, or outside it with
-    /// a rig body jointed to it. Written back parents first, in `order`.
+    /// a rig body jointed to it.
     u32 rig = 0;
     std::vector<u32> nodes;
     std::vector<u8> follows;
-    std::vector<std::size_t> order;
+    /// How the model composes, parents first: the write-back's order.
+    wem::Animator::Composition composition;
+
+    /// Per body, whether the solver moves it; what the settle ramp reads.
+    std::vector<u8> dynamic;
+    renderer::physics::SettleRamp settle;
+    f32 accumulator = 0.0f;
 };
 
 #else
@@ -203,7 +310,7 @@ struct StagePhysics::Rig {};
 
 #endif
 
-StagePhysics::StagePhysics() = default;
+StagePhysics::StagePhysics() : floor_(renderer::physics::kGroundZ) {}
 StagePhysics::~StagePhysics() = default;
 
 wem::StageHooks StagePhysics::Hooks() {
@@ -218,10 +325,26 @@ void StagePhysics::Reset(u32 model, const wem::PoseStage& stage) {
     rigs_.erase({model, stage.id});
 }
 
+void StagePhysics::Clear() {
+    rigs_.clear();
+}
+
 #if !defined(WDX_HAS_SNOWBALL)
 bool StagePhysics::Step(const wem::Document&, u32, const wem::PoseStage&, wem::Pose&, f32) {
     return false;
 }
+
+bool StagePhysics::StepPreview(const wem::Document&, u32, u32, const wem::PhysicsRig&, f32, wem::Pose&, f32) {
+    return false;
+}
+
+void StagePhysics::LayFloor(Rig&) const {}
+
+void StagePhysics::Pull(Rig&, const std::vector<u32>&) const {}
+
+void StagePhysics::Advance(Rig&, const std::vector<u32>&, const wem::Pose&, f32) const {}
+
+void StagePhysics::WriteBack(const wem::Document&, u32, const Rig&, wem::Pose&, f32) const {}
 
 bool StagePhysics::StepRig(const wem::Document&, u32, const wem::PoseStage&, const wem::PhysicsRig&, wem::Pose&,
                            f32) {
@@ -246,7 +369,8 @@ bool StagePhysics::Step(const wem::Document& document, u32 model, const wem::Pos
     std::unique_ptr<Rig>& slot = rigs_[{model, stage.id}];
     if (!slot || slot->driven != stage.driven || slot->gravity != stage.gravity) {
         // Made where the pose stands now, at rest.
-        slot = std::make_unique<Rig>(stage.gravity);
+        const f32 metres = MetresPerUnit(document);
+        slot = std::make_unique<Rig>(stage.gravity, metres);
         Rig& rig = *slot;
         rig.driven = stage.driven;
         const u32 first = stage.driven.front();
@@ -254,9 +378,9 @@ bool StagePhysics::Step(const wem::Document& document, u32 model, const wem::Pos
         const Matrix44f hold = parent < tree.size() ? pose.frame[parent] : Matrix44f::identity();
         sb::BodyDef fixed;
         fixed.type = sb::BodyType::Kinematic;
-        fixed.position = ToVec4(Origin(hold));
+        fixed.position = ToVec4(Origin(hold) * metres);
         rig.anchor = rig.scene.AddBody(fixed);
-        rig.scene.SetTransform(rig.anchor, sb::Transform{ToVec4(RotationOf(hold)), ToVec4(Origin(hold))});
+        rig.scene.SetTransform(rig.anchor, Placed(hold, metres));
 
         sb::BodyId previous = rig.anchor;
         Vector3f previousAt = Origin(hold);
@@ -273,15 +397,15 @@ bool StagePhysics::Step(const wem::Document& document, u32 model, const wem::Pos
             const f32 length = (to - at).length();
             sb::BodyDef def;
             def.type = sb::BodyType::Dynamic;
-            def.position = ToVec4(at);
+            def.position = ToVec4(at * metres);
             def.linearDamping = std::clamp(stage.damping, 0.0f, 1.0f) * 2.0f;
             def.angularDamping = std::clamp(stage.damping, 0.0f, 1.0f) * 2.0f;
-            def.allowSleep = false;
+            def.allowSleep = true;
             const sb::BodyId body = rig.scene.AddBody(def);
-            rig.scene.SetTransform(body, sb::Transform{ToVec4(turn), ToVec4(at)});
-            const Vector3f end = wem::Rotate(Conjugate(turn), to - at);
-            const sb::ShapeId shape =
-                rig.shapes.Add(sb::Capsule{sb::Vec4{0, 0, 0, 0}, ToVec4(end), std::max(length * 0.15f, 0.1f)});
+            rig.scene.SetTransform(body, Placed(frame, metres));
+            const Vector3f end = wem::Rotate(Conjugate(turn), to - at) * metres;
+            const sb::ShapeId shape = rig.shapes.Add(
+                sb::Capsule{sb::Vec4{0, 0, 0, 0}, ToVec4(end), std::max(length * 0.15f, 0.1f) * metres});
             rig.scene.AddFixture(body, shape, 1.0f, 0.5f, 0.0f);
 
             // Hung from the one before at this bone's pivot.
@@ -289,50 +413,39 @@ bool StagePhysics::Step(const wem::Document& document, u32 model, const wem::Pos
             joint.kind = sb::JointKind::Spherical;
             joint.bodyA = previous;
             joint.bodyB = body;
-            joint.localAnchorA = ToVec4(wem::Rotate(Conjugate(previousTurn), at - previousAt));
+            joint.localAnchorA = ToVec4(wem::Rotate(Conjugate(previousTurn), at - previousAt) * metres);
             joint.localAnchorB = sb::Vec4{0, 0, 0, 0};
             rig.scene.AddJoint(joint);
 
             rig.bodies.push_back(body);
-            rig.scales.push_back(Vector3f{Vector3f{frame.data[0][0], frame.data[0][1], frame.data[0][2]}.length(),
-                                          Vector3f{frame.data[1][0], frame.data[1][1], frame.data[1][2]}.length(),
-                                          Vector3f{frame.data[2][0], frame.data[2][1], frame.data[2][2]}.length()});
+            rig.nodes.push_back(stage.driven[k]);
+            rig.scales.push_back(RowLengths(frame));
             previous = body;
             previousAt = at;
             previousTurn = turn;
         }
+        // The anchor last: it follows, the chain does not.
+        rig.bodies.push_back(rig.anchor);
+        rig.nodes.push_back(parent);
+        rig.follows.assign(rig.bodies.size(), 0);
+        rig.follows.back() = 1;
+        rig.dynamic.assign(rig.bodies.size(), 1);
+        rig.dynamic.back() = 0;
+        std::vector<std::pair<std::size_t, std::size_t>> links;
+        for (std::size_t k = 0; k + 1 < stage.driven.size(); ++k)
+            links.emplace_back(k, k + 1);
+        links.emplace_back(0, rig.bodies.size() - 1);
+        rig.settle.Build(rig.bodies.size(), links);
+        rig.composition = wem::Animator(document, model).composition();
+        LayFloor(rig);
     }
     Rig& rig = *slot;
 
-    if (dt > 0.0f) {
-        // The anchor follows the animation; the chain hangs from it.
-        const u32 parent = tree.nodes[stage.driven.front()].parent;
-        const Matrix44f hold = parent < tree.size() ? pose.frame[parent] : Matrix44f::identity();
-        rig.scene.SetTransform(rig.anchor, sb::Transform{ToVec4(RotationOf(hold)), ToVec4(Origin(hold))});
-        rig.scene.Step(dt);
-    }
+    // The anchor follows the animation, or stays where it was made when the
+    // chain has no parent; the chain hangs from it.
+    Advance(rig, rig.nodes, pose, dt);
 
-    // The bodies onto the pose, root first, each over its parent's new frame,
-    // and weighed against the animation by the stage's weight.
-    const f32 weight = wem::StageWeight(document.models[model], stage, pose);
-    for (std::size_t k = 0; k < rig.bodies.size(); ++k) {
-        const sb::Transform& xf = rig.scene.Get(rig.bodies[k]).transform;
-        const Quaternion turn = Quaternion{xf.rotation.x, xf.rotation.y, xf.rotation.z, xf.rotation.w}.normalized();
-        Matrix44f frame = wem::ToMatrix(wem::Transform{Vector3f{xf.position.x, xf.position.y, xf.position.z}, turn,
-                                                       rig.scales[k]});
-        const u32 node = stage.driven[k];
-        const wem::Transform simulated = wem::StageLocalFor(tree, pose, node, frame);
-        if (weight >= 1.0f) {
-            pose.local[node] = simulated;
-            pose.frame[node] = frame;
-            continue;
-        }
-        // Part way: in the parent's space, and the runner composes it.
-        wem::Transform& local = pose.local[node];
-        local.translation = local.translation + (simulated.translation - local.translation) * weight;
-        local.scale = local.scale + (simulated.scale - local.scale) * weight;
-        local.rotation = Quaternion::slerp(local.rotation, simulated.rotation, weight);
-    }
+    WriteBack(document, model, rig, pose, wem::StageWeight(document.models[model], stage, pose));
     return true;
 }
 
@@ -358,7 +471,10 @@ bool StagePhysics::StepRig(const wem::Document& document, u32 model, const wem::
             const wem::PhysicsBody* body = physics.body(id);
             if (rides(body) && !has(id)) {
                 members.push_back(body);
-                follows.push_back(body->exemptFromRagdoll ? 1 : 0);
+                // Kinematic, switched off or exempt, a body follows its bone.
+                const bool moves = body->motion == wem::BodyMotion::Dynamic && body->simulates &&
+                                   !body->exemptFromRagdoll;
+                follows.push_back(moves ? 0 : 1);
             }
         }
         const std::size_t own = members.size();
@@ -373,33 +489,34 @@ bool StagePhysics::StepRig(const wem::Document& document, u32 model, const wem::
         if (own == 0)
             return false;
 
-        slot = std::make_unique<Rig>(stage.gravity);
+        const f32 metres = MetresPerUnit(document);
+        slot = std::make_unique<Rig>(stage.gravity, metres);
         Rig& built = *slot;
         built.rig = stage.rig;
         built.follows = std::move(follows);
-        for (const wem::PhysicsBody* body : members) {
-            const Matrix44f& frame = pose.frame[body->node];
+        std::vector<sb::BodyDef> defs;
+        std::vector<std::vector<sb::FixtureDef>> fixtures;
+        for (std::size_t k = 0; k < members.size(); ++k) {
+            const wem::PhysicsBody& body = *members[k];
+            const Matrix44f& frame = pose.frame[body.node];
             sb::BodyDef def;
-            def.type = body->motion == wem::BodyMotion::Static ? sb::BodyType::Static
-                       : built.follows[built.bodies.size()] != 0 ? sb::BodyType::Kinematic
-                                                                  : sb::BodyType::Dynamic;
-            def.position = ToVec4(Origin(frame));
-            def.linearDamping = body->linearDamping;
-            def.angularDamping = body->angularDamping;
-            def.gravityScale = body->gravityScale;
-            def.inertiaScale = body->inertiaScale;
-            const sb::BodyId id = built.scene.AddBody(def);
-            built.scene.SetTransform(id, sb::Transform{ToVec4(RotationOf(frame)), ToVec4(Origin(frame))});
+            def.type = body.motion == wem::BodyMotion::Static ? sb::BodyType::Static
+                       : built.follows[k] != 0                     ? sb::BodyType::Kinematic
+                                                                   : sb::BodyType::Dynamic;
+            if (def.type == sb::BodyType::Static)
+                built.follows[k] = 0;
+            def.position = ToVec4(Origin(frame) * metres);
+            def.linearDamping = body.linearDamping;
+            def.angularDamping = body.angularDamping;
+            def.gravityScale = body.gravityScale;
+            def.inertiaScale = body.inertiaScale;
+            def.allowSleep = true;
+            defs.push_back(def);
             const Vector3f scale = RowLengths(frame);
-            for (const wem::PhysicsShape& shape : body->shapes) {
-                const sb::ShapeId made = AddShape(built.shapes, shape, scale);
-                if (made >= 0)
-                    built.scene.AddFixture(id, made, shape.material.density, shape.material.friction,
-                                           shape.material.restitution);
-            }
-            built.bodies.push_back(id);
-            built.nodes.push_back(body->node);
+            fixtures.push_back(FixturesOf(built.shapes, body, scale, metres));
+            built.nodes.push_back(body.node);
             built.scales.push_back(scale);
+            built.dynamic.push_back(def.type == sb::BodyType::Dynamic ? 1 : 0);
         }
         const auto indexOf = [&](u32 id) {
             for (std::size_t k = 0; k < members.size(); ++k)
@@ -407,57 +524,183 @@ bool StagePhysics::StepRig(const wem::Document& document, u32 model, const wem::
                     return static_cast<i32>(k);
             return -1;
         };
+        std::vector<std::pair<std::size_t, std::size_t>> links, movingLinks;
         for (const wem::PhysicsJoint& joint : physics.joints) {
             const i32 a = indexOf(joint.bodyA), b = indexOf(joint.bodyB);
-            if (a >= 0 && b >= 0)
-                built.scene.AddJoint(JointOf(joint, built.bodies[static_cast<std::size_t>(a)],
-                                             built.bodies[static_cast<std::size_t>(b)],
-                                             built.scales[static_cast<std::size_t>(a)],
-                                             built.scales[static_cast<std::size_t>(b)]));
+            if (a < 0 || b < 0)
+                continue;
+            const auto pair = std::make_pair(static_cast<std::size_t>(a), static_cast<std::size_t>(b));
+            links.push_back(pair);
+            if (built.dynamic[pair.first] != 0 && built.dynamic[pair.second] != 0)
+                movingLinks.push_back(pair);
         }
-        // Parents first, so each node is written over its parent's new frame.
-        const auto depth = [&](u32 node) {
-            u32 d = 0;
-            for (u32 at = node; at < tree.size() && d <= tree.size(); at = tree.nodes[at].parent)
-                ++d;
-            return d;
-        };
-        built.order.resize(members.size());
-        for (std::size_t k = 0; k < members.size(); ++k)
-            built.order[k] = k;
-        std::stable_sort(built.order.begin(), built.order.end(),
-                         [&](std::size_t x, std::size_t y) { return depth(built.nodes[x]) < depth(built.nodes[y]); });
+        renderer::physics::LiftLightBodies(built.shapes, defs, fixtures, movingLinks);
+        for (std::size_t k = 0; k < members.size(); ++k) {
+            const sb::BodyId id = built.scene.AddBody(defs[k]);
+            built.scene.SetTransform(id, Placed(pose.frame[members[k]->node], metres));
+            for (const sb::FixtureDef& fd : fixtures[k])
+                built.scene.AddFixture(id, fd);
+            built.bodies.push_back(id);
+        }
+        // Each joint's anchor on B restated where A's stands in the pose it
+        // starts from: a bone the pose moved off its bind (a translation key,
+        // a stretched neck) would be yanked back on the first step. The
+        // limits stay the rest's.
+        const auto quat = [](const sb::Vec4& q) { return Quaternion{q.x, q.y, q.z, q.w}; };
+        const auto vec = [](const sb::Vec4& v) { return Vector3f{v.x, v.y, v.z}; };
+        for (const wem::PhysicsJoint& joint : physics.joints) {
+            const i32 a = indexOf(joint.bodyA), b = indexOf(joint.bodyB);
+            if (a < 0 || b < 0)
+                continue;
+            const sb::BodyId bodyA = built.bodies[static_cast<std::size_t>(a)];
+            const sb::BodyId bodyB = built.bodies[static_cast<std::size_t>(b)];
+            sb::JointDef def = JointOf(joint, bodyA, bodyB, built.scales[static_cast<std::size_t>(a)] * metres,
+                                       built.scales[static_cast<std::size_t>(b)] * metres, metres);
+            const sb::Transform& xa = built.scene.Get(bodyA).transform;
+            const sb::Transform& xb = built.scene.Get(bodyB).transform;
+            const Vector3f anchor = vec(xa.position) + wem::Rotate(quat(xa.rotation), vec(def.localAnchorA));
+            def.localAnchorB = ToVec4(wem::Rotate(Conjugate(quat(xb.rotation)), anchor - vec(xb.position)));
+            built.scene.AddJoint(def);
+        }
+        renderer::physics::ExcludeSeedOverlaps(built.scene, built.shapes, built.bodies, built.dynamic);
+        built.settle.Build(built.bodies.size(), links);
+        built.composition = wem::Animator(document, model).composition();
+        LayFloor(built);
     }
     Rig& built = *slot;
+    Advance(built, built.nodes, pose, dt);
 
-    if (dt > 0.0f) {
-        for (std::size_t k = 0; k < built.bodies.size(); ++k) {
-            if (built.follows[k] != 0) {
-                const Matrix44f& frame = pose.frame[built.nodes[k]];
-                built.scene.SetTransform(built.bodies[k], sb::Transform{ToVec4(RotationOf(frame)), ToVec4(Origin(frame))});
-            }
-        }
-        built.scene.Step(dt);
-    }
+    WriteBack(document, model, built, pose, wem::StageWeight(owner, stage, pose));
+    return true;
+}
 
-    const f32 weight = wem::StageWeight(owner, stage, pose);
-    for (const std::size_t k : built.order) {
-        if (built.follows[k] != 0)
+void StagePhysics::WriteBack(const wem::Document& document, u32 model, const Rig& rig, wem::Pose& pose,
+                             f32 weight) const {
+    const wem::NodeTree& tree = document.models[model].nodes;
+    const wem::Animator animator(document, model);
+    std::vector<i32> bodyOf(tree.size(), -1);
+    for (std::size_t k = 0; k < rig.bodies.size() && k < rig.nodes.size(); ++k)
+        if (rig.dynamic[k] != 0 && rig.nodes[k] < tree.size())
+            bodyOf[rig.nodes[k]] = static_cast<i32>(k);
+    // A node between two bodies -- a twist bone, a folded spine -- is carried
+    // by the one above, so it is composed again before the one below takes
+    // its local against it; else the lower limb lands where the upper was.
+    std::vector<u8> moved(tree.size(), 0);
+    const f32 back = 1.0f / rig.metres;
+    for (const u32 node : rig.composition.order) {
+        if (node >= pose.frame.size() || node >= pose.local.size())
             continue;
-        const sb::Transform& xf = built.scene.Get(built.bodies[k]).transform;
+        const u32 parent = rig.composition.parent[node];
+        const bool carried = parent < tree.size() && moved[parent] != 0;
+        const i32 k = bodyOf[node];
+        if (k < 0) {
+            if (carried) {
+                animator.composeNode(pose, node, parent);
+                moved[node] = 1;
+            }
+            continue;
+        }
+        const sb::Transform& xf = rig.scene.Get(rig.bodies[static_cast<std::size_t>(k)]).transform;
         const Quaternion turn = Quaternion{xf.rotation.x, xf.rotation.y, xf.rotation.z, xf.rotation.w}.normalized();
-        const Matrix44f frame = wem::ToMatrix(
-            wem::Transform{Vector3f{xf.position.x, xf.position.y, xf.position.z}, turn, built.scales[k]});
-        const u32 node = built.nodes[k];
+        const Matrix44f frame = wem::ToMatrix(wem::Transform{
+            Vector3f{xf.position.x * back, xf.position.y * back, xf.position.z * back}, turn,
+            rig.scales[static_cast<std::size_t>(k)]});
         const wem::Transform simulated = wem::StageLocalFor(tree, pose, node, frame);
         wem::Transform& local = pose.local[node];
         local.translation = local.translation + (simulated.translation - local.translation) * weight;
         local.scale = local.scale + (simulated.scale - local.scale) * weight;
         local.rotation = Quaternion::slerp(local.rotation, simulated.rotation, weight);
-        if (weight >= 1.0f)
-            pose.frame[node] = frame;
+        animator.composeNode(pose, node, parent);
+        moved[node] = 1;
     }
-    return true;
+}
+
+bool StagePhysics::StepPreview(const wem::Document& document, u32 model, u32 key, const wem::PhysicsRig& rig,
+                               f32 gravity, wem::Pose& pose, f32 dt) {
+    if (model >= document.models.size())
+        return false;
+    wem::PoseStage stage;
+    stage.id = key;
+    stage.kind = wem::StageKind::Ragdoll;
+    stage.rig = rig.id;
+    stage.gravity = gravity;
+    return StepRig(document, model, stage, rig, pose, dt);
+}
+
+void StagePhysics::Advance(Rig& rig, const std::vector<u32>& nodes, const wem::Pose& pose, f32 dt) const {
+    if (dt <= 0.0f)
+        return;
+    rig.accumulator = std::min(rig.accumulator + dt, kStep * static_cast<f32>(kMaxSteps));
+    // A hair short of a whole step is one: a bake's 1/60 must not drift a step.
+    const i32 steps = static_cast<i32>((rig.accumulator + kStep * 1e-3f) / kStep);
+    if (steps <= 0)
+        return;
+    const f32 span = kStep * static_cast<f32>(steps);
+    // Once per call against the whole span, as StarCraft II drives its bones.
+    for (std::size_t k = 0; k < rig.bodies.size() && k < nodes.size(); ++k)
+        if (rig.follows[k] != 0 && nodes[k] < pose.frame.size())
+            Drive(rig.scene, rig.bodies[k], Placed(pose.frame[nodes[k]], rig.metres), span);
+    for (i32 step = 0; step < steps; ++step) {
+        Pull(rig, nodes);
+        rig.settle.Apply(rig.scene, rig.bodies, rig.dynamic, kStep);
+        rig.scene.Step(kStep, kVelocityIterations, kPositionIterations);
+    }
+    rig.accumulator = std::max(rig.accumulator - span, 0.0f);
+    // Where the animation has them, whatever the integration made of it.
+    for (std::size_t k = 0; k < rig.bodies.size() && k < nodes.size(); ++k)
+        if (rig.follows[k] != 0 && nodes[k] < pose.frame.size())
+            rig.scene.SetTransform(rig.bodies[k], Placed(pose.frame[nodes[k]], rig.metres));
+}
+
+void StagePhysics::LayFloor(Rig& rig) const {
+    if (!floor_)
+        return;
+    // The grid, as the StarCraft II stage stands its ragdolls on it: a deep
+    // slab, so a fast body does not step through it, of the terrain's material.
+    // Where the pose starts deep through it -- a flier drawn about its origin,
+    // a hanging wing -- just under the lowest shape instead: a floor through a
+    // body throws it clear in one step. A foot ten centimetres under it is
+    // only lifted.
+    using namespace renderer::physics;
+    f32 top = *floor_ * rig.metres;
+    f32 low = top;
+    for (const sb::BodyId id : rig.bodies) {
+        const sb::Body& body = rig.scene.Get(id);
+        for (sb::FixtureId f = body.fixtureHead; f >= 0; f = rig.scene.GetFixture(f).next)
+            low = std::min(low, sb::ComputeAabb(rig.shapes.Get(rig.scene.GetFixture(f).def.shape), body.transform).lower.z);
+    }
+    if (low < top - 0.1f)
+        top = low - 0.01f;
+    sb::BodyDef floor;
+    floor.type = sb::BodyType::Static;
+    floor.position = sb::Vec4{0.0f, 0.0f, top - kGroundSlabThickness, 0.0f};
+    const sb::BodyId body = rig.scene.AddBody(floor);
+    sb::FixtureDef fd;
+    fd.shape = rig.shapes.Add(sb::MakeBox(sb::Vec4{kGroundSlabHalfExtent, kGroundSlabHalfExtent, kGroundSlabThickness, 0.0f}));
+    fd.density = 0.0f;
+    fd.friction = 0.8f;
+    fd.rollingResistance = 0.05f;
+    rig.scene.AddFixture(body, fd);
+}
+
+void StagePhysics::Pull(Rig& rig, const std::vector<u32>& nodes) const {
+    if (!grab_)
+        return;
+    for (std::size_t k = 0; k < nodes.size() && k < rig.bodies.size(); ++k) {
+        if (nodes[k] != grab_->first)
+            continue;
+        const sb::Body& body = rig.scene.Get(rig.bodies[k]);
+        if (!body.IsDynamic())
+            return;
+        // A spring near critical damping at about 1.6 Hz, by the body's own mass.
+        constexpr f32 kOmega = 10.0f;
+        const Vector3f at{body.worldCentre.x, body.worldCentre.y, body.worldCentre.z};
+        const Vector3f velocity{body.linearVelocity.x, body.linearVelocity.y, body.linearVelocity.z};
+        const Vector3f pull = ((grab_->second * rig.metres - at) * (kOmega * kOmega) - velocity * (2.0f * kOmega)) * body.mass;
+        rig.scene.Wake(rig.bodies[k]);
+        rig.scene.ApplyForceAtPoint(rig.bodies[k], ToVec4(pull), body.worldCentre);
+        return;
+    }
 }
 #endif
 

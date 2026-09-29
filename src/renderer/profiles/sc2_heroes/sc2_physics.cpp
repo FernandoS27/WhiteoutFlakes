@@ -75,11 +75,6 @@ constexpr f32 kMaxTransitionLinear = 8.0f;
 constexpr f32 kMaxTransitionAngular = 4.0f;
 /// @}
 
-/// The most a jointed body may outweigh its partner, in mass and in rotational inertia. Content
-/// ships far past it -- a 0.4 g placeholder root between 100 kg limbs -- and a sequential-impulse
-/// solver cannot hold a pair like that together, so the lighter body is raised to within it.
-constexpr f32 kMaxJointMassRatio = 10.0f;
-
 /// Below this a driven velocity is written as exactly zero rather than left as a crawl; the
 /// binary compares the squared length against 8.1e-11.
 constexpr f32 kDriveEpsilon = 9.0e-6f;
@@ -950,7 +945,7 @@ void Sc2PhysicsStage::BuildFixtures(const w3::RigidBody& rb, const Vector3f& bon
     }
 }
 
-/// @brief Raise every jointed body to within @ref kMaxJointMassRatio of its partner, in mass
+/// @brief Raise every jointed body to within `kMaxJointMassRatio` of its partner, in mass
 ///        through its fixtures' density and in rotational inertia through its inertia scale.
 ///
 /// Both halves matter: a 5 mm sphere lifted to a limb's mass still turns like a bead, and a
@@ -958,22 +953,8 @@ void Sc2PhysicsStage::BuildFixtures(const w3::RigidBody& rb, const Vector3f& bon
 void Sc2PhysicsStage::LiftLightBodies(std::vector<sb::BodyDef>& bodies,
                                       std::vector<std::vector<sb::FixtureDef>>& fixtures) const {
     const std::size_t n = links_.size();
-    std::vector<f32> mass(n, 0.0f), inertia(n, 0.0f);
     std::vector<u8> movable(n, 0);
     for (std::size_t i = 0; i < n; ++i) {
-        sb::Vec4 moment{};
-        for (const sb::FixtureDef& fd : fixtures[i]) {
-            const sb::Shape& shape = shapes_.Get(fd.shape);
-            const f32 m = sb::MassVolume(shape) * fd.density;
-            mass[i] += m;
-            moment = moment + sb::ShapeCentroid(shape) * m;
-        }
-        const sb::Vec4 centre = mass[i] > 0.0f ? moment * (1.0f / mass[i]) : sb::Vec4{};
-        for (const sb::FixtureDef& fd : fixtures[i]) {
-            const sb::Mtx t = sb::ComputeMass(shapes_.Get(fd.shape), fd.density, centre).inertia;
-            inertia[i] += (t.c[0].x + t.c[1].y + t.c[2].z) * (1.0f / 3.0f);
-        }
-        inertia[i] *= bodies[i].inertiaScale;
         movable[i] = !links_[i].isStatic &&
                      CouldBeDynamic(model_->rigidBodies[static_cast<std::size_t>(links_[i].rbIndex)]);
     }
@@ -990,40 +971,7 @@ void Sc2PhysicsStage::LiftLightBodies(std::vector<sb::BodyDef>& bodies,
             pairs.emplace_back(static_cast<std::size_t>(a), static_cast<std::size_t>(b));
         }
     }
-
-    // Only ever raised, so a lift can push a lighter neighbour past the bound in turn; a chain
-    // settles within one pass per link. A density lift scales the inertia with it.
-    std::vector<f32> densityScale(n, 1.0f), inertiaScale(n, 1.0f);
-    for (std::size_t pass = 0; pass <= n; ++pass) {
-        bool lifted = false;
-        for (const auto& [a, b] : pairs) {
-            for (const auto& [light, heavy] : {std::pair{a, b}, std::pair{b, a}}) {
-                const f32 massFloor = mass[heavy] / kMaxJointMassRatio;
-                if (mass[light] > 0.0f && mass[light] < massFloor) {
-                    const f32 k = massFloor / mass[light];
-                    densityScale[light] *= k;
-                    inertia[light] *= k;
-                    mass[light] = massFloor;
-                    lifted = true;
-                }
-                const f32 inertiaFloor = inertia[heavy] / kMaxJointMassRatio;
-                if (inertia[light] > 0.0f && inertia[light] < inertiaFloor) {
-                    inertiaScale[light] *= inertiaFloor / inertia[light];
-                    inertia[light] = inertiaFloor;
-                    lifted = true;
-                }
-            }
-        }
-        if (!lifted) {
-            break;
-        }
-    }
-    for (std::size_t i = 0; i < n; ++i) {
-        for (sb::FixtureDef& fd : fixtures[i]) {
-            fd.density *= densityScale[i];
-        }
-        bodies[i].inertiaScale *= inertiaScale[i];
-    }
+    renderer::physics::LiftLightBodies(shapes_, bodies, fixtures, pairs);
 }
 
 /// @brief `M3Physics_CreateJoint`'s friction estimate (SC2 5.0 `0x102B55470`): the torque that

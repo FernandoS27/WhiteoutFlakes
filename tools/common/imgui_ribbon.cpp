@@ -2220,6 +2220,47 @@ void DrawModellingGlyph(ImDrawList* dl, Icon icon, ImVec2 c, f32 s, ImU32 col) {
         Arrow(dl, ImVec2(tip.x - r * 0.12f, tip.y - r * 0.08f), tip, th, head * 0.7f, col);
         break;
     }
+    // ---- Physics ----
+    case Icon::Physics:
+    case Icon::Capsule: {
+        const auto capsule = [&](ImVec2 a, ImVec2 b, f32 w, ImU32 ink) {
+            dl->AddLine(a, b, ink, w * 2.0f);
+            dl->AddCircleFilled(a, w, ink);
+            dl->AddCircleFilled(b, w, ink);
+        };
+        if (icon == Icon::Capsule) {
+            capsule(ImVec2(c.x - r * 0.55f, c.y + r * 0.55f), ImVec2(c.x + r * 0.55f, c.y - r * 0.55f), r * 0.38f,
+                    Fade(col, 0.45f));
+            dl->AddLine(ImVec2(c.x - r * 0.55f, c.y + r * 0.55f), ImVec2(c.x + r * 0.55f, c.y - r * 0.55f), col, th);
+            dl->AddCircleFilled(ImVec2(c.x - r * 0.55f, c.y + r * 0.55f), dot, col);
+            dl->AddCircleFilled(ImVec2(c.x + r * 0.55f, c.y - r * 0.55f), dot, col);
+            break;
+        }
+        capsule(ImVec2(c.x - r * 0.6f, c.y - r * 0.75f), ImVec2(c.x - r * 0.1f, c.y - r * 0.1f), r * 0.24f, col);
+        capsule(ImVec2(c.x + r * 0.2f, c.y + r * 0.2f), ImVec2(c.x + r * 0.75f, c.y + r * 0.75f), r * 0.24f,
+                Fade(col, 0.6f));
+        dl->AddCircle(ImVec2(c.x + r * 0.05f, c.y + r * 0.05f), r * 0.2f, col, 12, th);
+        break;
+    }
+    case Icon::Cloth: {
+        const f32 top = c.y - r * 0.8f;
+        dl->AddLine(ImVec2(c.x - r, top), ImVec2(c.x + r, top), col, th * 1.4f);
+        for (const f32 x : {-0.75f, 0.0f, 0.75f})
+            dl->AddCircleFilled(ImVec2(c.x + r * x, top), dot, col);
+        // The sides fall straight; the hem blows.
+        dl->AddLine(ImVec2(c.x - r * 0.75f, top), ImVec2(c.x - r * 0.75f, c.y + r * 0.7f), col, th);
+        dl->AddLine(ImVec2(c.x + r * 0.75f, top), ImVec2(c.x + r * 0.75f, c.y + r * 0.45f), col, th);
+        dl->AddBezierCubic(ImVec2(c.x - r * 0.75f, c.y + r * 0.7f), ImVec2(c.x - r * 0.25f, c.y + r * 1.05f),
+                           ImVec2(c.x + r * 0.25f, c.y + r * 0.2f), ImVec2(c.x + r * 0.75f, c.y + r * 0.45f), col, th);
+        dl->AddLine(ImVec2(c.x, top), ImVec2(c.x, c.y + r * 0.6f), Fade(col, 0.5f), th * 0.8f);
+        break;
+    }
+    case Icon::Pin: {
+        dl->AddLine(ImVec2(c.x, c.y - r * 0.1f), ImVec2(c.x, c.y + r), col, th);
+        dl->AddCircleFilled(ImVec2(c.x, c.y - r * 0.45f), r * 0.45f, col);
+        dl->AddLine(ImVec2(c.x - r * 0.6f, c.y - r * 0.05f), ImVec2(c.x + r * 0.6f, c.y - r * 0.05f), col, th * 1.4f);
+        break;
+    }
     default:
         break;
     }
@@ -2471,6 +2512,10 @@ void DrawIcon(ImDrawList* dl, Icon icon, ImVec2 centre, f32 size, ImU32 col) {
     case Icon::MakePlanar:
     case Icon::Lattice:
     case Icon::Mirror:
+    case Icon::Physics:
+    case Icon::Capsule:
+    case Icon::Cloth:
+    case Icon::Pin:
         DrawModellingGlyph(dl, icon, centre, size, col);
         break;
     default:
@@ -2504,8 +2549,9 @@ constexpr const char* kIconNames[] = {
     "MeshLevel", "Vertex", "Edge", "Border", "Polygon", "Extrude", "Inset", "Hinge", "Chamfer", "Collapse", "TargetWeld", "Weld", "Remove", "Cap", "Flip", "Turn", "ToQuads", "ToPolygons", "Triangulate", "Hard", "Soft", "SnapVertex", "Connect", "LoopCut", "InsertVertex", "Cut", "Slice", "Bridge", "CreatePolygon", "Detach", "Symmetrize", "Primitive", "PreserveUvs", "EdgeSlide", "MakePlanar", "TPose",
     "Sequences",
     "Lattice", "Mirror",
+    "Physics", "Capsule", "Cloth", "Pin",
 };
-static_assert(sizeof(kIconNames) / sizeof(kIconNames[0]) == static_cast<usize>(Icon::Mirror) + 1,
+static_assert(sizeof(kIconNames) / sizeof(kIconNames[0]) == static_cast<usize>(Icon::Pin) + 1,
               "every Icon needs its name in kIconNames");
 
 } // namespace

@@ -1,6 +1,7 @@
 #include "renderer/profiles/wow/wow_physics.h"
 
 #include "renderer/physics/ground_plane.h"
+#include "whiteout/models/m2/phys_file.h"
 #include "whiteout/models/m2/structures.h"
 
 #include "snowball/joint.h"
@@ -197,7 +198,7 @@ f32 Length3(const sb::Vec4& v) {
 /// over as 60 does not blow up, it saturates at 170°. Every joint in the rig becomes a free
 /// ball joint that still looks like a configured cone in a debug dump, and the cloth folds
 /// through itself and through the body.
-constexpr f32 kDegreesToRadians = 3.14159265f / 180.0f;
+constexpr f32 kDegreesToRadians = ::whiteout::m2::kPhysicsDegreesToRadians;
 
 /// @brief A frame joint's two frames, `(position, quaternion)` per body, as retail's
 ///        `PhysicsDef_BuildJointDefs` writes them (`PHYS_FORMAT.md` §4.3).
@@ -997,16 +998,7 @@ std::vector<::whiteout::u16> WowPolytopeEdges(const ::whiteout::m2::PolytopeShap
 }
 
 f32 WowCapsuleDensity(f32 density, const ::whiteout::m2::CapsuleShape& c, u16 version) {
-    if (version > 4) {
-        return density;
-    }
-    const f32 dx = c.localPosition2.x - c.localPosition1.x;
-    const f32 dy = c.localPosition2.y - c.localPosition1.y;
-    const f32 dz = c.localPosition2.z - c.localPosition1.z;
-    const f32 r3 = c.radius * c.radius * c.radius;
-    const f32 cylinder = std::sqrt(dx * dx + dy * dy + dz * dz) * kPi * c.radius * c.radius;
-    const f32 authored = (4.0f / 3.0f) * kPi * r3 + cylinder;
-    return authored > 0.0f ? density * ((4.0f / 3.0f) * r3 + cylinder) / authored : density;
+    return ::whiteout::m2::capsuleDensity(density, c, version);
 }
 
 std::unique_ptr<animation::IPoseStage> CreateWowPhysicsStage(const ::whiteout::m2::Model& model) {

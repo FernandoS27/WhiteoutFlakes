@@ -75,6 +75,63 @@ int ExcludeSeedOverlaps(sb::Scene& scene, const sb::ShapeStore& shapes,
     return added;
 }
 
+void LiftLightBodies(const sb::ShapeStore& shapes, std::span<sb::BodyDef> bodies,
+                     std::span<std::vector<sb::FixtureDef>> fixtures,
+                     std::span<const std::pair<std::size_t, std::size_t>> pairs) {
+    const std::size_t n = bodies.size();
+    std::vector<f32> mass(n, 0.0f), inertia(n, 0.0f);
+    for (std::size_t i = 0; i < n; ++i) {
+        sb::Vec4 moment{};
+        for (const sb::FixtureDef& fd : fixtures[i]) {
+            const sb::Shape& shape = shapes.Get(fd.shape);
+            const f32 m = sb::MassVolume(shape) * fd.density;
+            mass[i] += m;
+            moment = moment + sb::ShapeCentroid(shape) * m;
+        }
+        const sb::Vec4 centre = mass[i] > 0.0f ? moment * (1.0f / mass[i]) : sb::Vec4{};
+        for (const sb::FixtureDef& fd : fixtures[i]) {
+            const sb::Mtx t = sb::ComputeMass(shapes.Get(fd.shape), fd.density, centre).inertia;
+            inertia[i] += (t.c[0].x + t.c[1].y + t.c[2].z) * (1.0f / 3.0f);
+        }
+        inertia[i] *= bodies[i].inertiaScale;
+    }
+
+    std::vector<f32> densityScale(n, 1.0f), inertiaScale(n, 1.0f);
+    for (std::size_t pass = 0; pass <= n; ++pass) {
+        bool lifted = false;
+        for (const auto& [a, b] : pairs) {
+            if (a >= n || b >= n) {
+                continue;
+            }
+            for (const auto& [light, heavy] : {std::pair{a, b}, std::pair{b, a}}) {
+                const f32 massFloor = mass[heavy] / kMaxJointMassRatio;
+                if (mass[light] > 0.0f && mass[light] < massFloor) {
+                    const f32 k = massFloor / mass[light];
+                    densityScale[light] *= k;
+                    inertia[light] *= k;
+                    mass[light] = massFloor;
+                    lifted = true;
+                }
+                const f32 inertiaFloor = inertia[heavy] / kMaxJointMassRatio;
+                if (inertia[light] > 0.0f && inertia[light] < inertiaFloor) {
+                    inertiaScale[light] *= inertiaFloor / inertia[light];
+                    inertia[light] = inertiaFloor;
+                    lifted = true;
+                }
+            }
+        }
+        if (!lifted) {
+            break;
+        }
+    }
+    for (std::size_t i = 0; i < n; ++i) {
+        for (sb::FixtureDef& fd : fixtures[i]) {
+            fd.density *= densityScale[i];
+        }
+        bodies[i].inertiaScale *= inertiaScale[i];
+    }
+}
+
 void SettleRamp::Build(std::size_t count,
                        std::span<const std::pair<std::size_t, std::size_t>> pairs) {
     group_.resize(count);

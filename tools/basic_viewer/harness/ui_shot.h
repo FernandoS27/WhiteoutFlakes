@@ -127,7 +127,9 @@
 // pointer, repainted in the window) and edit-uv-overlaps (the biggest island
 // slid over its neighbours, Show overlaps on; EDIT_MODE_UV_REDESIGN_PLAN.md R5),
 // edit-uv-mesh (the mesh with the most faces picked alone in the window's
-// mesh list),
+// mesh list), edit-uv-mesh-level (the same at the UV Mesh level, its level
+// row held open), edit-uv-mesh-pick (the Mesh level over every mesh, for a
+// --ui-shot-drag/--ui-shot-drop click whose mesh the list then names),
 // edit-workshop (the Workshop as it opens, no donor), edit-workshop-self (the
 // model's own file as the donor), edit-workshop-donor (the file
 // WDX_WORKSHOP_DONOR names as the donor) and edit-workshop-transfer (that, with
@@ -139,6 +141,13 @@
 // over Stand and a third animation mirrored, reversed and at double speed, at
 // 40 %, with the layer strip under the view), edit-workshop-layers-menu (the
 // third bar's menu held open) and edit-workshop-layers-baked (it all, baked).
+// edit-physics (the Physics workspace as it opens), edit-physics-ragdoll (a
+// ragdoll made from the rig and picked), edit-physics-preview (that, falling in
+// the preview), edit-physics-rest (that, five seconds on, at rest on the grid),
+// edit-physics-joint (Add Body on an arm's upper and lower bones, their hinge
+// picked with its handles, under the Rotate gizmo) and
+// edit-physics-cloth (the first section that can be cloth, made cloth;
+// WEM_PHYSICS_DESIGN.md §9).
 //
 // The `edit-*` panels ENTER Edit Mode, so they also exercise §1.1's gate:
 // a model the predicate refuses reports "not available" rather than capturing

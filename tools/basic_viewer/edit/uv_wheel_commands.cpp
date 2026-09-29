@@ -218,9 +218,9 @@ UvWheelRing BuildUvSubmenu(UvSubmenu submenu, const UvWheelState& state) {
     Ring r{state, {}};
     switch (submenu) {
     case UvSubmenu::Level: {
-        // Auto at N, then the four levels clockwise.
+        // Auto at N, then the four levels clockwise, then Mesh.
         UvWheelItem& automatic = r.Add(ui::Icon::Auto, "uv.level.auto", PackUvWheel(C::SetAuto));
-        automatic.check = state.autoLevel ? WheelCheck::On : WheelCheck::Off;
+        automatic.check = state.autoLevel && !state.meshLevel ? WheelCheck::On : WheelCheck::Off;
         struct Level {
             UvLevel level;
             ui::Icon icon;
@@ -234,8 +234,11 @@ UvWheelRing BuildUvSubmenu(UvSubmenu submenu, const UvWheelState& state) {
         };
         for (const Level& l : kLevels) {
             UvWheelItem& item = r.Add(l.icon, l.key, PackUvWheel(C::SetLevel, static_cast<u32>(l.level)));
-            item.check = !state.autoLevel && state.level == l.level ? WheelCheck::On : WheelCheck::Off;
+            item.check =
+                !state.meshLevel && !state.autoLevel && state.level == l.level ? WheelCheck::On : WheelCheck::Off;
         }
+        UvWheelItem& mesh = r.Add(ui::Icon::MeshLevel, "uv.level.mesh", PackUvWheel(C::SetMesh));
+        mesh.check = state.meshLevel ? WheelCheck::On : WheelCheck::Off;
         r.EndSectors();
         break;
     }

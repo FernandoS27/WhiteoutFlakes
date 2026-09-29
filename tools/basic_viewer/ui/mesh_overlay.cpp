@@ -37,6 +37,12 @@ bool InMesh(const DocumentState& state) {
     return state.mode == ViewerMode::Edit && state.workspace == Workspace::Mesh;
 }
 
+/// The UV workspace's Mesh level, which picks meshes as this workspace does.
+bool InUvMeshLevel(const DocumentState& state, const edit::EditSession* session) {
+    return state.mode == ViewerMode::Edit && state.workspace == Workspace::Uv && session &&
+           session->UvView().meshLevel;
+}
+
 const std::vector<u32>& GeosetsOf(const DocumentState& state, u32 mesh) {
     static const std::vector<u32> kNone;
     return mesh < state.geosetsOfMesh.size() ? state.geosetsOfMesh[mesh] : kNone;
@@ -56,7 +62,8 @@ void MeshOverlay::Build(bool grabbed) {
     const DocumentState& state = app.Documents().ActiveState();
     edit::EditSession* session = app.Edit().Session();
     model::Actor* actor = app.Playback().FocusActor();
-    const bool shown = InMesh(state) && session && actor;
+    const bool uvMeshLevel = InUvMeshLevel(state, session);
+    const bool shown = (InMesh(state) || uvMeshLevel) && session && actor;
     // A colour drag's overrides, held past its release, let go once they no
     // longer show the document.
     ctx_.liveTint.Tick(app, session, InMesh(state));
@@ -67,7 +74,7 @@ void MeshOverlay::Build(bool grabbed) {
         absent_.clear();
         modelHidden_.clear();
         pickable_.clear();
-        Publish(false);
+        Publish(false, false);
         listHover_ = kNoMesh;
         return;
     }
@@ -97,12 +104,14 @@ void MeshOverlay::Build(bool grabbed) {
     // At an element level the element overlay picks and marks; this one keeps
     // only the ghosts (EDIT_MODE_MODELLING_DESIGN.md §4.1). And while that
     // overlay has the button at THIS level -- a shape being placed, a gizmo
-    // handle under the pointer -- the click is its too (UX §7.5, §7.6).
-    if (session->Level() != edit::MeshLevel::Mesh || grabbed) {
+    // handle under the pointer -- the click is its too (UX §7.5, §7.6). The
+    // UV workspace's Mesh level has neither.
+    const bool meshLevel = uvMeshLevel || session->Level() == edit::MeshLevel::Mesh;
+    if (!meshLevel || (grabbed && !uvMeshLevel)) {
         hovered_ = kNoMesh;
         pressing_ = marquee_ = false;
         wantsMouse_ = false;
-        Publish(true);
+        Publish(true, meshLevel);
         listHover_ = kNoMesh;
         return;
     }
@@ -110,7 +119,7 @@ void MeshOverlay::Build(bool grabbed) {
     // Alt+left falls through to the camera, which pans with it (§7.1).
     const bool blocked = io.WantCaptureMouse || io.KeyAlt;
     Interact(*session, blocked);
-    Publish(true);
+    Publish(true, true);
     listHover_ = kNoMesh;
 }
 
@@ -203,7 +212,7 @@ void MeshOverlay::Interact(edit::EditSession& session, bool blocked) {
         picks.Set(hovered_);
 }
 
-void MeshOverlay::Publish(bool shown) {
+void MeshOverlay::Publish(bool shown, bool atMeshLevel) {
     ViewerApp& app = ctx_.app;
     renderer::RenderService& service = app.Service();
     model::Actor* actor = app.Playback().FocusActor();
@@ -226,7 +235,6 @@ void MeshOverlay::Publish(bool shown) {
     };
     // Whole-mesh marks are the Mesh level's: at an element level the elements
     // carry the state.
-    const bool atMeshLevel = session->Level() == edit::MeshLevel::Mesh;
     if (atMeshLevel)
         for (const u32 m : session->MeshPicks().Items())
             mark(m, renderer::core::kMeshElementSelected);

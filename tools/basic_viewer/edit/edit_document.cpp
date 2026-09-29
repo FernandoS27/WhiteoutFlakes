@@ -86,7 +86,7 @@ std::string EnteredLine(wem::ProfileId profile) {
 /// its first frame.
 bool RestsTheModel(Workspace workspace) {
     return workspace == Workspace::Nodes || workspace == Workspace::Mesh ||
-           workspace == Workspace::Skin || workspace == Workspace::Uv;
+           workspace == Workspace::Skin || workspace == Workspace::Uv || workspace == Workspace::Physics;
 }
 
 /// Whether the actor plays the pose stages baked into its tracks: everywhere
@@ -422,6 +422,13 @@ void EditService::LeaveWorkspace(DocumentState& state, Workspace workspace) {
     case Workspace::Mesh:
     case Workspace::Uv:
     case Workspace::Skin:
+    case Workspace::Physics:
+        // The preview goes back to rest with the workspace.
+        if (workspace == Workspace::Physics) {
+            preview_.playing = false;
+            ResetPhysicsPreview();
+            ReleasePhysics();
+        }
         // The set the UV workspace was drawing goes back to 0: an authoring
         // set drawn in another workspace would be drawing the wrong thing
         // (EDIT_MODE_UV_DESIGN.md §9.1).
@@ -587,6 +594,8 @@ void EditService::EnterWorkspace(Document& doc, Workspace workspace) {
     // identity and the posed cast is the stored positions; the pose strip
     // moves it from there (EDIT_MODE_SKIN_DESIGN.md §2.2, §11.1).
     case Workspace::Skin:
+    // Physics fits and previews from rest (WEM_PHYSICS_DESIGN.md §9).
+    case Workspace::Physics:
         // The rig this workspace is about is its BONES, and a rig is inside the
         // mesh it drives — so the first entry shows bones in x-ray and leaves
         // every other kind out. The viewport menu's toggles are the user's from
@@ -609,8 +618,9 @@ void EditService::EnterWorkspace(Document& doc, Workspace workspace) {
         }
         if (workspace == Workspace::Skin && state.edit)
             EnterSkin(state);
-        // Nodes poses its constraints at rest through the pose feed.
-        if (workspace == Workspace::Nodes)
+        // Nodes poses its constraints at rest through the pose feed, and
+        // Physics its preview.
+        if (workspace == Workspace::Nodes || workspace == Workspace::Physics)
             StampNodeMap(state);
         // The rest pose is the whole point of the workspace: the clock stops,
         // the actor is pinned at its bind, and `Tick` holds its cloth — a solver
@@ -921,6 +931,8 @@ void EditService::FeedPose(DocumentState& state, model::Actor& actor) {
             // Anim Layers' output at its playhead, before it is baked.
             if (edit::IsLayerSource(document, model, state.workshop.layering.main.clip))
                 pose = edit::PoseLayers(document, model, state.workshop.layering, state.workshop.layersMs);
+        } else if (state.workspace == Workspace::Physics && !preview_.pose.frame.empty()) {
+            pose = preview_.pose;
         } else if (state.workspace == Workspace::Nodes && edit::Constrained(document, model) &&
                    !(state.tpose.open && state.tpose.preview)) {
             // The rest, with its constraints on: a constrained node stands where
@@ -979,6 +991,81 @@ edit::NodePose EditService::PoseWithPhysics(const edit::EditSession& session, co
     out.skin = std::move(posed.skinning);
     out.frame = std::move(posed.frame);
     return out;
+}
+
+void EditService::SetPhysicsPreview(bool playing) {
+    preview_.playing = playing;
+}
+
+void EditService::ResetPhysicsPreview() {
+    if (preview_.solver)
+        preview_.solver->Clear();
+    preview_.pose = {};
+}
+
+void EditService::AdvancePhysicsPreview(f32 seconds) {
+    Document* doc = documents_.Active();
+    constexpr f32 kStep = 1.0f / 60.0f;
+    for (f32 t = 0.0f; doc && t < seconds; t += kStep)
+        TickPhysicsPreview(doc->state, kStep);
+}
+
+void EditService::GrabPhysics(u32 node, const Vector3f& target) {
+    if (preview_.solver)
+        preview_.solver->Grab(node, target);
+}
+
+void EditService::ReleasePhysics() {
+    if (preview_.solver)
+        preview_.solver->Release();
+}
+
+void EditService::TickPhysicsPreview(DocumentState& state, f32 dt) {
+    edit::EditSession* session = state.edit.get();
+    if (state.mode != ViewerMode::Edit || state.workspace != Workspace::Physics || !session)
+        return;
+    // Every edit, undo and tab starts it again from rest.
+    if (preview_.session != session->Serial() || preview_.generation != session->Generation()) {
+        ResetPhysicsPreview();
+        preview_.session = session->Serial();
+        preview_.generation = session->Generation();
+    }
+    const wem::Document& document = session->Document();
+    const u32 model = session->ModelIndex();
+    if (!preview_.playing || model >= document.models.size())
+        return;
+    if (!preview_.solver) {
+        preview_.solver = std::make_unique<StagePhysics>();
+        // The grid is the ground (§9).
+        preview_.solver->SetFloor(0.0f);
+    }
+    const wem::Model& owner = document.models[model];
+    const wem::Animator animator(document, model);
+    wem::Pose posed;
+    animator.evaluate(wem::Mix{}, posed);
+    const f32 gravity = wem::DefaultGravity(wem::GameOf(document.defaultProfile));
+    const f32 step = std::clamp(dt, 0.0f, 1.0f / 30.0f);
+    // Every rig that starts at all, and the bodies no rig holds as one more.
+    wem::PhysicsRig loose;
+    for (const wem::PhysicsBody& body : owner.physics.bodies) {
+        const bool held = std::any_of(owner.physics.rigs.begin(), owner.physics.rigs.end(), [&](const wem::PhysicsRig& rig) {
+            return std::find(rig.bodies.begin(), rig.bodies.end(), body.id) != rig.bodies.end();
+        });
+        if (!held)
+            loose.bodies.push_back(body.id);
+    }
+    bool stepped = false;
+    for (const wem::PhysicsRig& rig : owner.physics.rigs)
+        if (rig.start != wem::RigStart::Never)
+            stepped |= preview_.solver->StepPreview(document, model, rig.id, rig, gravity, posed, step);
+    if (!loose.bodies.empty())
+        stepped |= preview_.solver->StepPreview(document, model, 0, loose, gravity, posed, step);
+    if (!stepped)
+        return;
+    // What the bodies do not drive follows what they do.
+    animator.compose(posed);
+    preview_.pose.skin = std::move(posed.skinning);
+    preview_.pose.frame = std::move(posed.frame);
 }
 
 void EditService::SetGamePreview(bool on) {
@@ -1485,6 +1572,7 @@ void EditService::Tick(f32 dt) {
             TickTimeline(state, *actor);
         if (state.mode == ViewerMode::Edit && state.workspace == Workspace::Skin)
             TickSkinPose(state, *actor);
+        TickPhysicsPreview(state, dt);
         FeedPose(state, *actor);
     }
 
@@ -1699,7 +1787,8 @@ bool EditService::RebuildActor(Document& doc, bool forced) {
     const bool layering =
         state.workspace == Workspace::Workshop && state.workshop.tool == WorkshopState::Tool::AnimLayers;
     state.nodeObjectId = skinning || state.tpose.open || state.workspace == Workspace::Animations ||
-                                 state.workspace == Workspace::Nodes || layering
+                                 state.workspace == Workspace::Nodes || state.workspace == Workspace::Physics ||
+                                 layering
                              ? built.nodeObjectId
                              : std::vector<u32>{};
     state.nodeObjectIdNumbering = session->Numbering();

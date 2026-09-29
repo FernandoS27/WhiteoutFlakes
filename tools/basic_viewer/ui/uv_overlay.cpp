@@ -8,6 +8,7 @@
 #include "edit/select_combine.h"
 #include "localization.h"
 #include "ui/element_overlay.h"
+#include "ui/mesh_overlay.h"
 #include "ui/ui_context.h"
 #include "ui/ui_layout.h"
 
@@ -21,6 +22,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <string_view>
 
 namespace whiteout::flakes {
 
@@ -75,7 +77,8 @@ std::vector<u32> MeshElementsOf(const wem::Mesh& view, edit::UvLevel level, cons
 
 } // namespace
 
-UvOverlay::UvOverlay(UiContext& ctx, ElementOverlay& elements) : ctx_(ctx), elements_(elements) {}
+UvOverlay::UvOverlay(UiContext& ctx, ElementOverlay& elements, MeshOverlay& meshes)
+    : ctx_(ctx), elements_(elements), meshes_(meshes) {}
 
 bool UvOverlay::Active() const {
     ViewerApp& app = ctx_.app;
@@ -102,6 +105,11 @@ bool UvOverlay::Run(const std::function<edit::UvRefusal(const edit::ElementScope
     edit::UvRefusal said = command(Scope(*session));
     if (!said.Refused())
         said = edit::CheckNotice(Scope(*session), before);
+    // Nothing is selected at the Mesh level because the UVs wait there, which
+    // is what to say rather than to select something.
+    if (said.Refused() && session->UvView().meshLevel &&
+        std::string_view(said.key) == "edit.uv.refused.empty_selection")
+        said.key = "edit.uv.refused.mesh_level";
     ClearNotice();
     noticeGeneration_ = session->Generation();
     if (!said.Refused())
@@ -153,6 +161,46 @@ edit::UvProjectView UvOverlay::ProjectView(edit::EditSession& session) const {
         view.up = up;
     }
     return view;
+}
+
+void UvOverlay::SetMeshLevel(bool on) {
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    if (!session)
+        return;
+    edit::UvViewOptions& options = session->UvView();
+    options.meshLevel = on;
+    if (on)
+        options.tool = edit::UvTool::Select;
+}
+
+void UvOverlay::Select(edit::ElementCommand command) {
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    if (!session || !Active())
+        return;
+    if (!session->UvView().meshLevel) {
+        Run([command](const edit::ElementScope& s) { return edit::UvSelect(s, command); });
+        return;
+    }
+    // Over the meshes a click could pick, as the Mesh workspace's list offers
+    // them; the walks have nothing to walk between meshes.
+    const std::vector<u8> pickable = Pickable(*session);
+    edit::MeshSelection& picks = session->MeshPicks();
+    std::vector<u32> meshes;
+    for (u32 m = 0; m < pickable.size(); ++m)
+        if (pickable[m] && (command == edit::ElementCommand::All || !picks.Contains(m)))
+            meshes.push_back(m);
+    if (command == edit::ElementCommand::All || command == edit::ElementCommand::Invert)
+        picks.SetAll(meshes);
+    else if (command == edit::ElementCommand::None)
+        picks.Clear();
+}
+
+void UvOverlay::HoverMesh(u32 mesh) {
+    meshes_.SetListHover(mesh);
+}
+
+u32 UvOverlay::ViewMeshHover() const {
+    return meshes_.Hovered();
 }
 
 bool UvOverlay::EdgeUnder(ImVec2 pointer) {
@@ -334,6 +382,19 @@ void UvOverlay::Interact(edit::EditSession& session, const edit::ElementScope& s
     const ImGuiIO& io = ImGui::GetIO();
     if (!notice_.empty() && !io.WantCaptureKeyboard && hotkeys::Pressed(hotkeys::Hotkey::Cancel))
         ClearNotice();
+    // The Mesh level's click picks meshes, and that is the Mesh overlay's.
+    if (session.UvView().meshLevel) {
+        wantsMouse_ = false;
+        dragging_ = false;
+        drag_.Cancel();
+        hover_ = {};
+        hoverMesh_ = ~0u;
+        hoverElements_.clear();
+        hoverAt_ = ImVec2(-1.0f, -1.0f);
+        pathMesh_ = ~0u;
+        pathSides_.clear();
+        return;
+    }
     // Alt is the camera's; a panel or the UV window over the pointer has it.
     const bool free = !blocked && !io.WantCaptureMouse && !io.KeyAlt;
     wantsMouse_ = free || drag_.Pressing();
@@ -577,7 +638,11 @@ void UvOverlay::SeamAt(edit::EditSession& session, const edit::ElementScope& sco
 
 void UvOverlay::Publish(edit::EditSession& session, const edit::ElementScope& scope) {
     const bool seam = session.UvView().tool == edit::UvTool::CutBrush;
-    const edit::UvLevel level = seam ? edit::UvLevel::Edge : session.UvView().level;
+    // The Mesh level's cage has no dots: the Face level's picture, with no
+    // selection in it.
+    const edit::UvLevel level = seam                          ? edit::UvLevel::Edge
+                                : session.UvView().meshLevel ? edit::UvLevel::Face
+                                                             : session.UvView().level;
     const u32 meshCount = static_cast<u32>(scope.offered.size());
     const edit::UvViewOptions& options = session.UvView();
 
@@ -631,7 +696,7 @@ void UvOverlay::Publish(edit::EditSession& session, const edit::ElementScope& sc
     }
     std::vector<std::vector<u32>> selected(meshCount);
     for (u32 m = 0; m < meshCount; ++m) {
-        const edit::UvSelection* picks = session.UvPicks().Find(m);
+        const edit::UvSelection* picks = edit::ActiveUvPicks(session).Find(m);
         const wem::Mesh* at = ViewMesh(session, scope, m);
         if (picks && at)
             selected[m] = MeshElementsOf(*at, level, picks->At(level).Items());
@@ -735,6 +800,9 @@ void UvOverlay::StatusRow(edit::EditSession& session, f32 wrap) {
     if (options.tool == edit::UvTool::CutBrush) {
         kind = i18n::tr("uv.tool.cut_brush");
         hint = i18n::tr("uv.status.hint.cut");
+    } else if (options.meshLevel) {
+        kind = i18n::tr("uv.level.mesh");
+        hint = i18n::tr("uv.status.hint.mesh");
     } else if (pathMesh_ != ~0u || (hotkeys::Down(hotkeys::Hotkey::UvPath) && !ImGui::GetIO().WantCaptureKeyboard)) {
         kind = i18n::tr("uv.level.edge");
         hint = i18n::tr("uv.status.hint.path");
