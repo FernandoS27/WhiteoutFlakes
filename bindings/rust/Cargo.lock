@@ -1494,7 +1494,7 @@ dependencies = [
 
 [[package]]
 name = "whiteoutflakes"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "raw-window-handle",
  "whiteoutflakes-sys",
@@ -1519,7 +1519,7 @@ version = "0.3.0"
 
 [[package]]
 name = "whiteoutflakes-shaders-metal"
-version = "0.3.0"
+version = "0.4.0"
 
 [[package]]
 name = "whiteoutflakes-shaders-vulkan"
@@ -1543,7 +1543,7 @@ version = "0.3.0"
 
 [[package]]
 name = "whiteoutflakes-sys"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "cmake",
  "whiteoutflakes-shaders-d3d11",

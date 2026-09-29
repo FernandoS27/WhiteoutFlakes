@@ -99,5 +99,5 @@ cmake = "0.1"
 whiteoutflakes-shaders-d3d11  = { version = "0.3.0", path = "../whiteoutflakes-shaders-d3d11",  optional = true }
 whiteoutflakes-shaders-d3d12  = { version = "0.3.0", path = "../whiteoutflakes-shaders-d3d12",  optional = true }
 whiteoutflakes-shaders-vulkan = { version = "0.3.0", path = "../whiteoutflakes-shaders-vulkan", optional = true }
-whiteoutflakes-shaders-metal  = { version = "0.3.0", path = "../whiteoutflakes-shaders-metal",  optional = true }
+whiteoutflakes-shaders-metal  = { version = "0.4.0", path = "../whiteoutflakes-shaders-metal",  optional = true }
 whiteoutflakes-shaders-webgpu = { version = "0.3.0", path = "../whiteoutflakes-shaders-webgpu", optional = true }

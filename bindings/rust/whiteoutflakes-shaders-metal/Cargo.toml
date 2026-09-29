@@ -8,7 +8,7 @@ include     = ["src/**/*.rs", "pack/**", "README.md"]
 # Pinned, not inherited: the packs are prebuilt shader blobs that only
 # change when the shaders do, so they stay put while the crates around
 # them move.
-version                = "0.3.0"
+version                = "0.4.0"
 edition.workspace      = true
 rust-version.workspace = true
 license.workspace      = true
