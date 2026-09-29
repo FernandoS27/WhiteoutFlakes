@@ -50,6 +50,7 @@ struct Actor;
 
 namespace whiteout::flakes {
 
+struct Document;
 struct UiContext;
 
 class NodeOverlay {
@@ -178,31 +179,36 @@ private:
     void ApplyDrag(edit::wem::NodeTree& tree, const Matrix44f& delta);
     void EndDrag(edit::wem::NodeTree& tree, edit::EditSession& session);
     void CancelDrag();
-    /// The T-pose preview's pose, for the markers, while the Recover T-pose
-    /// section is open and Preview is on (EDIT_MODE_TPOSE_DESIGN.md §6). The
-    /// actor shows it through the pose feed (`EditService::FeedPose`).
-    void PoseTPosePreview(edit::EditSession* session);
+    /// The pose the markers stand in, in Nodes: the pending repose while
+    /// armed, the constrained rest otherwise. The actor shows the same through
+    /// the pose feed (`EditService::FeedPose`).
+    void PoseReposePreview(edit::EditSession* session);
 
-    // ---- The correction drag (EDIT_MODE_TPOSE_REDESIGN.md §4.3) ----
-    /// Whether a drag corrects the T-pose rather than the rest: the section
-    /// open, the pose shown, in Nodes, on a model that has a stored pose. A
-    /// correction writes a `PoseDelta` and never a key or a rest.
-    bool TPoseCorrecting(const edit::EditSession& session) const;
+    // ---- Reposing's drags (EDIT_MODE_REPOSING_DESIGN.md §4) ----
+    /// Whether a drag writes the pending repose rather than the rest: the
+    /// section open, in Nodes, not held for a look at the rest. No slot is
+    /// asked for — the first gesture makes it — so the rest edit is never
+    /// reachable while armed.
+    bool Reposing(const edit::EditSession& session) const;
     /// Space held over an armed section: the rest is shown, and nothing edits.
-    bool TPoseComparing() const;
-    /// The gizmo while armed: Auto IK's table over the stored pose.
-    bool RunTPoseGizmo(ImDrawList* dl, edit::wem::NodeTree& tree, edit::EditSession& session, bool blocked);
-    edit::TPoseIkDrag PlanTPose(const edit::EditSession& session, std::span<const u32> nodes, u32 primary,
+    /// Never engaged mid-gesture (`ReposeState::gesturing`).
+    bool ReposeComparing() const;
+    /// The gizmo while armed: §4's table, and the plate naming it.
+    bool RunReposeGizmo(ImDrawList* dl, edit::wem::NodeTree& tree, edit::EditSession& session, bool blocked);
+    edit::ReposeDrag PlanRepose(const edit::EditSession& session, std::span<const u32> nodes, u32 primary,
                                 bool atPress) const;
-    /// False, and nothing begun, when the plan has nothing for the press: Move
-    /// with nothing to reach with.
-    bool BeginTPoseDrag(edit::EditSession& session, std::span<const u32> nodes, u32 primary);
-    void ApplyTPoseDrag(edit::EditSession& session, const Matrix44f& delta);
+    /// False, and nothing begun, when the press does nothing: neither Move nor
+    /// Rotate is up, or no node picked is one the pose holds.
+    bool BeginReposeDrag(edit::EditSession& session, std::span<const u32> nodes, u32 primary);
+    void ApplyReposeDrag(edit::EditSession& session, const Matrix44f& delta);
     /// One entry when the drag moved; a click puts the press back and is none.
-    void EndTPoseDrag(edit::EditSession& session);
-    /// Back to the press, with no entry. What a workspace change and Esc take.
-    void CancelTPoseDrag(edit::EditSession& session);
-    void ForgetTPoseDrag();
+    void EndReposeDrag(edit::EditSession& session);
+    /// Back to the press, with no entry, in the document the press was made in:
+    /// Esc, and every way the drag can lose its gizmo or its document.
+    void CancelReposeDrag();
+    void ForgetReposeDrag();
+    /// The document the live gesture was pressed in, wherever the tabs are now.
+    Document* ReposeDocument();
 
     /// The document's pose at the Animations workspace's playhead, recomputed
     /// only when what it was taken at moved (§4.3).
@@ -310,19 +316,17 @@ private:
     PoseKey poseKey_;
     edit::NodePose pose_;
     /// The previewed pose itself, so the MARKERS stand in it too and the gizmo
-    /// is where the mesh is. Unset when nothing is being previewed.
-    std::optional<edit::NodePose> tposePose_;
+    /// is where the mesh is: the pending repose armed, the constrained rest
+    /// otherwise; unset where neither moves a node.
+    std::optional<edit::NodePose> reposePose_;
 
-    // ---- The correction drag ----
-    bool tposeDragging_ = false;
-    u32 tposeNode_ = edit::wem::kInvalidNode;
-    /// FK: the node's delta and the pose when the press landed. Each frame
-    /// writes the drag's total from these, never onto the last frame.
-    Quaternion tposeBase_{0, 0, 0, 1};
-    edit::NodePose tposePress_;
-    edit::SkinSetupCapture tposeCapture_;
-    /// Anything else: Auto IK's plan over the stored pose, with its press.
-    edit::TPoseIkDrag tposeIk_;
+    // ---- Reposing's drag ----
+    bool reposeDragging_ = false;
+    /// `EditSession::Serial` of the buffer it was pressed in.
+    u64 reposeSerial_ = 0;
+    /// The plan and the capture, taken at the press: every frame writes the
+    /// drag's total from them, never onto the last frame.
+    edit::ReposeGesture reposeGesture_;
 
     /// §10.5's two marks. `columns` is every key of the clip, over the WHOLE
     /// tree rather than the selection the track bar asks about, so a node the
@@ -420,8 +424,10 @@ private:
     /// plane as `Screen` moves a marker, and keyed at the DOT's time.
     /// `AutoIk` is a marker or a trail key dragged with Auto IK live
     /// (EDIT_MODE_AUTO_IK_DESIGN.md §4), replaying `autoIk_` to follow the
-    /// pointer. The gizmo's Auto IK drags stay `Gizmo`.
-    enum class Drag : u8 { None, Marquee, Gizmo, Screen, Trail, AutoIk, TPose };
+    /// pointer. The gizmo's Auto IK drags stay `Gizmo`. `Repose` is a marker
+    /// dragged under Move while Reposing is armed, writing the pending pose
+    /// through `reposeGesture_`; the gizmo's repose drags stay `Gizmo` too.
+    enum class Drag : u8 { None, Marquee, Gizmo, Screen, Trail, AutoIk, Repose };
     Drag drag_ = Drag::None;
     ImVec2 pressAt_{0, 0};
     bool pressAdditive_ = false;

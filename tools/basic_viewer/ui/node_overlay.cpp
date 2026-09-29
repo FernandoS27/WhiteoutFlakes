@@ -229,10 +229,11 @@ void NodeOverlay::Project(const wem::NodeTree& tree, const model::Actor& actor) 
     // In Animations a node stands where the pose at the playhead puts it:
     // `T(pivot) · PoseAt`, the renderer's own node frame, which is `worldBind`
     // at rest (EDIT_MODE_ANIMATIONS_DESIGN.md §4.3).
-    // In Nodes the T-pose preview poses them the same way, so that the markers,
-    // the gizmo and the mesh are all in one place (§6). `Show rest` unsets it.
+    // In Nodes the pending repose poses them the same way while armed, so that
+    // the markers, the gizmo and the mesh are all in one place; holding the
+    // compare key poses the rest instead, constraints on.
     const edit::NodePose* pose = animating_ ? &PoseAtPlayhead(*session, actor)
-                                 : tposePose_ ? &*tposePose_
+                                 : reposePose_ ? &*reposePose_
                                               : nullptr;
 
     // Skin's Focus node is the heat bone (EDIT_MODE_SKIN_DESIGN.md §2.6): its
@@ -590,8 +591,8 @@ void NodeOverlay::SubmitShapes(const wem::NodeTree& tree, const edit::EditSessio
     renderer::SceneOverlay& overlay = ctx_.app.Service().Scene().Overlay();
     const edit::NodeViewOptions& view = DrawnView(session);
 
-    // While the T-pose mode is armed every turned joint wears where its turn
-    // came from (R§4.1): the twin, the solve, or a hand.
+    // While Reposing is armed every posed joint wears where its delta came
+    // from (R§4.1): the twin, the solve or a clip, or a hand.
     std::vector<u32> tints;
     // Reduce Keys wears each bone's share of the tolerance its reduction used
     // (EDIT_MODE_KEY_OPTIMIZE_DESIGN.md §5.1), while the viewport shows it.
@@ -606,15 +607,19 @@ void NodeOverlay::SubmitShapes(const wem::NodeTree& tree, const edit::EditSessio
             if (row.index < tints.size())
                 tints[row.index] = edit::KeyErrorRgba(row.maxError / reduce.result.report.tolerance);
         }
-    } else if (TPoseCorrecting(session)) {
-        const wem::Document& document = session.Document();
+    } else if (Reposing(session)) {
+        // From the sources, not from the turns: a node that was only moved is
+        // yours as much as one that was turned (§0 row 9).
+        const wem::Model& model = session.Document().models[session.ModelIndex()];
         tints.assign(tree.size(), 0);
-        for (const wem::TPoseJoint& joint : edit::StoredTPose(document.models[session.ModelIndex()]).joints) {
-            if (joint.node >= tints.size())
+        for (u32 n = 0; n < tints.size(); ++n) {
+            const wem::TPoseSource source = edit::ReposeSourceOf(model, n);
+            if (source == wem::TPoseSource::None)
                 continue;
-            tints[joint.node] = joint.source == wem::TPoseSource::Donor ? edit::kTPoseTwinRgba
-                                : joint.source == wem::TPoseSource::You ? edit::kTPoseYoursRgba
-                                                                         : edit::kTPoseSolvedRgba;
+            tints[n] = source == wem::TPoseSource::Donor   ? edit::kTPoseTwinRgba
+                       : source == wem::TPoseSource::You   ? edit::kTPoseYoursRgba
+                       : source == wem::TPoseSource::Clips ? edit::kTPoseClipRgba
+                                                           : edit::kTPoseSolvedRgba;
         }
     }
     shapeFrames_.clear();
@@ -794,21 +799,18 @@ bool NodeOverlay::RunGizmo(ImDrawList* dl, wem::NodeTree& tree, edit::EditSessio
     return result.hovered || result.dragging;
 }
 
-bool NodeOverlay::RunTPoseGizmo(ImDrawList* dl, wem::NodeTree& tree, edit::EditSession& session,
-                                bool blocked) {
+bool NodeOverlay::RunReposeGizmo(ImDrawList* dl, wem::NodeTree& tree, edit::EditSession& session,
+                                 bool blocked) {
     const u32 primary = session.Selection().Primary();
     if (primary >= tree.size() || !points_[byNode_[primary]].onScreen)
         return false;
     const edit::TransformOptions& opts = session.Gizmo();
     const NodePoint& anchor = points_[byNode_[primary]];
-    // What a press does is Auto IK's table over the stored pose (R§4.3): Move
-    // reaches with a hand or a foot, swivels a knee or an elbow, or turns the
-    // chain above anything else; Rotate turns the Body about planted feet, and
-    // any other joint alone. Move with nothing to reach with is refused before
-    // the press, and says so — it would have to move the figure.
+    // What a press does is §4's table over the pending repose: with Auto IK
+    // on, a role reaches, swivels, moves the Body with the feet planted, or
+    // turns the chain above; everything else, and everything with it off,
+    // moves or turns itself. Nothing is refused.
     const bool rotating = opts.tool == edit::TransformTool::Rotate;
-    const bool refused = !tposeDragging_ && !rotating &&
-                         !PlanTPose(session, session.Selection().Nodes(), primary, false).active();
 
     tools::GizmoFrame frame;
     frame.origin = anchor.world;
@@ -834,31 +836,39 @@ bool NodeOverlay::RunTPoseGizmo(ImDrawList* dl, wem::NodeTree& tree, edit::EditS
         options.translateSnap = std::max(opts.translateStep, 0.001f);
     if (opts.snapRotate != invert)
         options.rotateSnapRad = std::max(opts.rotateStepDeg, 0.1f) * kPi / 180.0f;
-    options.dimmed = refused;
-    options.inputEnabled = !blocked && !refused && (drag_ == Drag::None || drag_ == Drag::Gizmo);
+    options.inputEnabled = !blocked && (drag_ == Drag::None || drag_ == Drag::Gizmo);
 
+    // Before the press, the plate names what it will do, where the refusal
+    // used to stand, in the hint's colours; nothing over a press that does
+    // nothing (a camera, or a tool Reposing has no gesture for), and the gizmo
+    // is dimmed there, as a refused key drag's is.
+    const bool idle = !reposeDragging_ && drag_ == Drag::None;
+    const edit::ReposeDrag plan =
+        idle ? PlanRepose(session, session.Selection().Nodes(), primary, false) : edit::ReposeDrag{};
+    options.dimmed = idle && !plan.active();
     const tools::GizmoResult result = tools::DrawGizmo(dl, camera_, frame, options);
-    if (refused) {
-        const char* why = i18n::tr("edit.tpose.move_refused");
+    if (plan.active()) {
+        static constexpr const char* kPlates[] = {"edit.repose.plate.reach", "edit.repose.plate.swivel",
+                                                  "edit.repose.plate.body",  "edit.repose.plate.chain",
+                                                  "edit.repose.plate.free",  "edit.repose.plate.turn"};
+        const char* what = i18n::tr(kPlates[static_cast<u32>(plan.action())]);
         const ImVec2 at(anchor.screen.x + 14.0f, anchor.screen.y + 14.0f);
-        const ImVec2 size = ImGui::CalcTextSize(why);
+        const ImVec2 size = ImGui::CalcTextSize(what);
         dl->AddRectFilled(ImVec2(at.x - 4.0f, at.y - 2.0f), ImVec2(at.x + size.x + 4.0f, at.y + size.y + 2.0f),
                           kHintPlate, 3.0f);
-        dl->AddText(at, kRefused, why);
-        return result.hovered;
+        dl->AddText(at, kHovered, what);
     }
-    if (result.began) {
+    if (result.began && BeginReposeDrag(session, session.Selection().Nodes(), primary)) {
         drag_ = Drag::Gizmo;
         moved_ = false;
-        BeginTPoseDrag(session, session.Selection().Nodes(), primary);
     }
-    if (drag_ == Drag::Gizmo && tposeDragging_) {
+    if (drag_ == Drag::Gizmo && reposeDragging_) {
         if (result.changed) {
             moved_ = true;
-            ApplyTPoseDrag(session, result.delta);
+            ApplyReposeDrag(session, result.delta);
         }
         if (result.ended) {
-            EndTPoseDrag(session);
+            EndReposeDrag(session);
             drag_ = Drag::None;
         }
     }
@@ -1180,125 +1190,114 @@ void NodeOverlay::EndKeyDrag(edit::EditSession& session) {
     moved_ = false;
 }
 
-bool NodeOverlay::TPoseCorrecting(const edit::EditSession& session) const {
-    const TPoseState& tpose = ctx_.app.Edit().TPose();
-    if (animating_ || skinning_ || !tpose.open || !tpose.preview || tpose.comparing)
-        return false;
+bool NodeOverlay::Reposing(const edit::EditSession& session) const {
+    // Armed means armed (§3): no slot is asked for. The first gesture makes it.
+    const ReposeState& repose = ctx_.app.Edit().Repose();
     const wem::Document& document = session.Document();
-    const u32 model = session.ModelIndex();
-    return model < document.models.size() &&
-           document.models[model].tPose < document.models[model].testPoses.size();
+    return !animating_ && !skinning_ && repose.open && !repose.comparing &&
+           session.ModelIndex() < document.models.size();
 }
 
-bool NodeOverlay::TPoseComparing() const {
-    const TPoseState& tpose = ctx_.app.Edit().TPose();
-    return !animating_ && !skinning_ && tpose.open && tpose.preview && tpose.comparing;
+bool NodeOverlay::ReposeComparing() const {
+    const ReposeState& repose = ctx_.app.Edit().Repose();
+    return !animating_ && !skinning_ && repose.open && repose.comparing;
 }
 
-edit::TPoseIkDrag NodeOverlay::PlanTPose(const edit::EditSession& session, std::span<const u32> nodes,
+edit::ReposeDrag NodeOverlay::PlanRepose(const edit::EditSession& session, std::span<const u32> nodes,
                                          u32 primary, bool atPress) const {
     const edit::TransformOptions& opts = session.Gizmo();
-    return edit::PlanTPoseIk(session.Document(), session.ModelIndex(), nodes, primary, opts.tool,
-                             opts.chainLength, ctx_.app.Edit().TPose().mirrorDrag, atPress);
+    return edit::PlanReposeIk(session.Document(), session.ModelIndex(), nodes, primary, opts.tool,
+                              opts.chainLength, opts.reposeAutoIk, ctx_.app.Edit().Repose().mirrorDrag, atPress);
 }
 
-bool NodeOverlay::BeginTPoseDrag(edit::EditSession& session, std::span<const u32> nodes, u32 primary) {
+bool NodeOverlay::BeginReposeDrag(edit::EditSession& session, std::span<const u32> nodes, u32 primary) {
     wem::Document& document = session.Document();
     const u32 model = session.ModelIndex();
-    const wem::NodeTree* tree = session.Nodes();
-    if (model >= document.models.size() || !tree)
+    if (model >= document.models.size() || !session.Nodes())
         return false;
-    tposeIk_ = PlanTPose(session, nodes, primary, true);
-    std::vector<u32> written;
-    if (tposeIk_.active()) {
-        written = tposeIk_.nodes;
-    } else if (session.Gizmo().tool == edit::TransformTool::Rotate) {
-        // FK: the one joint, turned from where the press stands it.
-        tposeNode_ = primary;
-        tposeBase_ = edit::TPoseTurnOf(document.models[model], primary);
-        tposePress_ = edit::PoseTPose(document, model);
-        written = {primary};
-    } else {
+    const edit::TransformOptions& opts = session.Gizmo();
+    reposeGesture_ = edit::BeginReposeGesture(document, model, nodes, primary, opts.tool, opts.chainLength,
+                                              opts.reposeAutoIk, ctx_.app.Edit().Repose().mirrorDrag);
+    if (!reposeGesture_.drag.active())
         return false;
-    }
     const model::Actor* actor = ctx_.app.Playback().FocusActor();
     docToRender_ = actor ? edit::DocumentToRender(actor->worldTransform, actor->worldScale, document.space)
                          : Matrix44f::identity();
     renderToDoc_ = Matrix44f::inverse(docToRender_);
-    tposeCapture_ = {};
-    edit::CaptureSkinNodes(tposeCapture_, document.models[model], written);
-    tposeDragging_ = true;
+    reposeDragging_ = true;
+    reposeSerial_ = session.Serial();
+    ctx_.app.Edit().Repose().gesturing = true;
     return true;
 }
 
-void NodeOverlay::ApplyTPoseDrag(edit::EditSession& session, const Matrix44f& delta) {
-    if (!tposeDragging_)
+void NodeOverlay::ApplyReposeDrag(edit::EditSession& session, const Matrix44f& delta) {
+    if (!reposeDragging_)
         return;
     wem::Document& document = session.Document();
     const u32 model = session.ModelIndex();
     if (model >= document.models.size())
         return;
     // The drag is a world delta in RENDER space; the pose is the document's.
-    const Matrix44f inDocument = docToRender_ * delta * renderToDoc_;
-    if (tposeIk_.active()) {
-        edit::ApplyTPoseIk(document, model, tposeIk_, inDocument);
-    } else {
-        // Every frame from the press: the turn goes on where the press stood
-        // the joint, never onto the last frame's.
-        wem::Model& owner = document.models[model];
-        edit::WriteTPoseCorrection(owner, tposeNode_, tposeBase_);
-        edit::TurnTPoseJoint(owner, tposeNode_, tposePress_, wem::FromMatrix(inDocument).rotation.normalized());
-    }
+    edit::ApplyReposeIk(document, model, reposeGesture_.drag, docToRender_ * delta * renderToDoc_);
     session.MarkWritten();
 }
 
-void NodeOverlay::EndTPoseDrag(edit::EditSession& session) {
-    if (!tposeDragging_)
+void NodeOverlay::EndReposeDrag(edit::EditSession& session) {
+    if (!reposeDragging_)
         return;
     const u32 model = session.ModelIndex();
-    if (moved_ && model < session.Document().models.size()) {
-        edit::SkinSetupEdit step =
-            edit::MakeSkinSetupEdit(session.Document().models[model], std::move(tposeCapture_));
-        if (!step.empty())
-            session.Commit(edit::EditStep{std::move(step)});
-        // The report described a re-bind of the pose as it was before this.
-        ctx_.app.Edit().TPose().report.reset();
-        ctx_.app.Edit().ScoreTPose();
-    } else {
-        CancelTPoseDrag(session);
+    if (!moved_ || session.Serial() != reposeSerial_ || model >= session.Document().models.size()) {
+        CancelReposeDrag();
         return;
     }
+    edit::SkinSetupEdit step = edit::EndReposeGesture(session.Document(), model, reposeGesture_);
+    if (!step.empty())
+        session.Commit(edit::EditStep{std::move(step)});
+    ctx_.app.Edit().ScoreTPose();
     session.MarkWritten();
-    ForgetTPoseDrag();
+    ForgetReposeDrag();
 }
 
-void NodeOverlay::CancelTPoseDrag(edit::EditSession& session) {
-    if (!tposeDragging_)
+void NodeOverlay::CancelReposeDrag() {
+    if (!reposeDragging_)
         return;
-    const u32 model = session.ModelIndex();
-    if (model < session.Document().models.size()) {
-        // Back to the press by the entry the gesture would have made, undone:
-        // the capture is what was there, which is the only reading of it.
-        const edit::SkinSetupEdit step =
-            edit::MakeSkinSetupEdit(session.Document().models[model], std::move(tposeCapture_));
-        if (!step.empty())
-            edit::Undo(session.Document(), step, model);
-        session.MarkWritten();
+    if (Document* doc = ReposeDocument()) {
+        edit::EditSession& session = *doc->state.edit;
+        const u32 model = session.ModelIndex();
+        if (model < session.Document().models.size()) {
+            // Back to the press by the entry the gesture would have made,
+            // undone: the capture is what was there, the slot a first
+            // gesture made included.
+            const edit::SkinSetupEdit step = edit::EndReposeGesture(session.Document(), model, reposeGesture_);
+            if (!step.empty())
+                edit::Undo(session.Document(), step, model);
+            session.MarkWritten();
+        }
     }
-    ForgetTPoseDrag();
+    ForgetReposeDrag();
 }
 
-void NodeOverlay::ForgetTPoseDrag() {
-    tposeDragging_ = false;
-    tposeIk_ = {};
-    tposeNode_ = edit::wem::kInvalidNode;
-    tposePress_ = {};
-    tposeCapture_ = {};
+void NodeOverlay::ForgetReposeDrag() {
+    if (reposeDragging_)
+        if (Document* doc = ReposeDocument())
+            doc->state.repose.gesturing = false;
+    reposeDragging_ = false;
+    reposeGesture_ = {};
     moved_ = false;
 }
 
+Document* NodeOverlay::ReposeDocument() {
+    DocumentManager& documents = ctx_.app.Documents();
+    for (i32 i = 0; i < documents.Count(); ++i) {
+        Document* doc = documents.At(i);
+        if (doc->state.edit && doc->state.edit->Serial() == reposeSerial_)
+            return doc;
+    }
+    return nullptr;
+}
+
 void NodeOverlay::CancelKeyDrag(edit::EditSession& session) {
-    CancelTPoseDrag(session);
+    CancelReposeDrag();
     if (keyDragging_) {
         edit::CancelKeyDrag(session.Document(), session.ModelIndex(), keyDrag_);
         session.MarkWritten();
@@ -1500,10 +1499,10 @@ void NodeOverlay::Interact(ImDrawList* dl, wem::NodeTree& tree, edit::EditSessio
     // parent. Under Rotate a marker press only selects: the gizmo turns.
     const bool live = AutoIkLive(session);
     const bool reaching = live && session.Gizmo().tool == edit::TransformTool::Move;
-    // T-Pose armed, or held back for a look at the rest: the rest is not what
+    // Reposing armed, or held back for a look at the rest: the rest is not what
     // is being edited, so its own marker drag never starts (R§4.3).
-    const bool tposeArmed = TPoseCorrecting(session);
-    const bool tposeHeld = tposeArmed || TPoseComparing();
+    const bool reposeArmed = Reposing(session);
+    const bool reposeHeld = reposeArmed || ReposeComparing();
 
     // §10.3: a trail's key dots, before the markers — the dot is the smaller
     // target, and whatever marker it sits on can be reached elsewhere.
@@ -1657,12 +1656,12 @@ void NodeOverlay::Interact(ImDrawList* dl, wem::NodeTree& tree, edit::EditSessio
             } else {
                 selection.Add(hovered_); // already in: make it the primary
             }
-            // Armed, a press on a marker under Move is Auto IK's over the stored
-            // pose; under Rotate, or with nothing to reach with, it only selects.
-            if (tposeHeld) {
-                if (tposeArmed && session.Gizmo().tool == edit::TransformTool::Move && !pressRemove_ &&
-                    selection.Contains(hovered_) && BeginTPoseDrag(session, selection.Nodes(), hovered_)) {
-                    drag_ = Drag::TPose;
+            // Armed, a press on a selected marker under Move is a gesture on
+            // the pending pose; under Rotate it only selects.
+            if (reposeHeld) {
+                if (reposeArmed && session.Gizmo().tool == edit::TransformTool::Move && !pressRemove_ &&
+                    selection.Contains(hovered_) && BeginReposeDrag(session, selection.Nodes(), hovered_)) {
+                    drag_ = Drag::Repose;
                     lastScreenDelta_ = Vector3f{0, 0, 0};
                     grabOrigin_ = points_[byNode_[hovered_]].world;
                     Vector3f rayO, rayD;
@@ -1782,7 +1781,7 @@ void NodeOverlay::Interact(ImDrawList* dl, wem::NodeTree& tree, edit::EditSessio
         return;
     }
 
-    if (drag_ == Drag::TPose) {
+    if (drag_ == Drag::Repose) {
         Vector3f rayO, rayD;
         tools::ScreenToRay(camera_, mouse, &rayO, &rayD);
         Vector3f hit;
@@ -1797,11 +1796,11 @@ void NodeOverlay::Interact(ImDrawList* dl, wem::NodeTree& tree, edit::EditSessio
             }
             if (d != lastScreenDelta_) {
                 lastScreenDelta_ = d;
-                ApplyTPoseDrag(session, Matrix44f::translation(d));
+                ApplyReposeDrag(session, Matrix44f::translation(d));
             }
         }
         if (!ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
-            EndTPoseDrag(session);
+            EndReposeDrag(session);
             drag_ = Drag::None;
         }
         return;
@@ -2025,39 +2024,32 @@ void NodeOverlay::FrameNodes(const std::vector<u32>& nodes) {
 
 // ---- The frame --------------------------------------------------------------
 
-void NodeOverlay::PoseTPosePreview(edit::EditSession* session) {
+void NodeOverlay::PoseReposePreview(edit::EditSession* session) {
     ViewerApp& app = ctx_.app;
-    tposePose_.reset();
+    reposePose_.reset();
     const DocumentState& state = app.Documents().ActiveState();
-    const TPoseState& tpose = app.Edit().TPose();
+    const ReposeState& repose = app.Edit().Repose();
     if (!session || state.workspace != Workspace::Nodes || state.mode != ViewerMode::Edit)
         return;
     const wem::Document& document = session->Document();
     const u32 model = session->ModelIndex();
     if (model >= document.models.size())
         return;
-    // Out of the T-pose preview, the rest with its constraints on, as the pose
-    // feed shows the mesh (`EditService::FeedPose`).
-    if (!(tpose.open && tpose.preview)) {
-        if (edit::Constrained(document, model))
-            tposePose_ = edit::PoseNodes(document, model, edit::PoseTime{});
-        return;
-    }
-    if (tpose.comparing)
-        return;
-    const u32 slot = document.models[model].tPose;
-    if (slot >= document.models[model].testPoses.size())
-        return;
     // What the pose feed shows on the actor (`EditService::FeedPose`), posed
-    // again for the markers: the stored pose IS a test pose, so the sampler
-    // that shows the Skin workspace's shows this one.
+    // again for the markers so the gizmo stands where the mesh does: armed,
+    // the pending repose; otherwise, and held for a look at the rest, the
+    // rest with its constraints on.
     const std::vector<edit::NodeDelta> deltas =
-        edit::TestPoseDeltas(document.models[model], slot);
-    if (deltas.empty())
+        repose.open && !repose.comparing
+            ? edit::TestPoseDeltas(document.models[model], edit::ReposeSlotOf(document.models[model]))
+            : std::vector<edit::NodeDelta>{};
+    if (deltas.empty() && !edit::Constrained(document, model))
         return;
-    const edit::NodePose posed = edit::PoseNodes(document, model, edit::PoseTime{}, deltas);
+    edit::PoseTime rest;
+    rest.globals = false;
+    edit::NodePose posed = edit::PoseNodes(document, model, rest, deltas);
     if (!posed.skin.empty())
-        tposePose_ = posed;
+        reposePose_ = std::move(posed);
 }
 
 void NodeOverlay::Build() {
@@ -2071,7 +2063,17 @@ void NodeOverlay::Build() {
     // so a workspace left behind would leave its rig standing in the viewport.
     app.Service().Scene().Overlay().Clear();
 
-    PoseTPosePreview(session);
+    // A gesture outlives nothing it was pressed in: another tab come up under
+    // the held button, the section disarmed, the workspace or the mode left.
+    // Back to the press, in its own document, before anything else reads it.
+    if (reposeDragging_ && (!session || session->Serial() != reposeSerial_ || state.mode != ViewerMode::Edit ||
+                            state.workspace != Workspace::Nodes || !Reposing(*session))) {
+        CancelReposeDrag();
+        drag_ = Drag::None;
+        tools::ResetGizmo(tools::GizmoOwner::Nodes);
+    }
+
+    PoseReposePreview(session);
 
     // Another document's buffer, or none: a pick waiting for a parent belongs
     // to the selection it was begun on.
@@ -2140,6 +2142,12 @@ void NodeOverlay::Build() {
             drag_ = Drag::None;
             tools::ResetGizmo(tools::GizmoOwner::Nodes);
         }
+    }
+    // And a repose drag, the same way.
+    if (reposeDragging_ && !ImGui::GetIO().WantTextInput && hotkeys::Pressed(hotkeys::Hotkey::Cancel)) {
+        CancelReposeDrag();
+        drag_ = Drag::None;
+        tools::ResetGizmo(tools::GizmoOwner::Nodes);
     }
 
     const ImGuiViewport* vp = ImGui::GetMainViewport();
@@ -2220,8 +2228,8 @@ void NodeOverlay::Build() {
     // Armed, the pose is what the gizmo edits; held for a look at the rest,
     // nothing is.
     const bool gizmoOwns = animating_                  ? RunKeyGizmo(dl, *tree, *session, blocked)
-                           : TPoseCorrecting(*session) ? RunTPoseGizmo(dl, *tree, *session, blocked)
-                           : TPoseComparing()          ? false
+                           : Reposing(*session)         ? RunReposeGizmo(dl, *tree, *session, blocked)
+                           : ReposeComparing()         ? false
                                                        : RunGizmo(dl, *tree, *session, blocked);
     if (!gizmoOwns || drag_ == Drag::Screen || drag_ == Drag::Marquee || drag_ == Drag::Trail ||
         drag_ == Drag::AutoIk)

@@ -302,8 +302,10 @@ ConversionOptimize LoadConversionOptimize() {
     read("Edit.OptimizeMeshes", optimize.meshes);
     read("Edit.OptimizeBlended", optimize.blended);
     read("Edit.OptimizeNodes", optimize.nodes);
+    read("Edit.OptimizeKeepTPose", optimize.keepTPose);
     read("Edit.OptimizeMaterials", optimize.materials);
     read("Edit.OptimizeKeys", optimize.keys);
+    read("Edit.OptimizeAsk", optimize.ask);
     return optimize;
 }
 
@@ -314,8 +316,10 @@ void SaveConversionOptimize(const ConversionOptimize& optimize) {
     ini.Set("Edit.OptimizeMeshes", optimize.meshes ? "1" : "0");
     ini.Set("Edit.OptimizeBlended", optimize.blended ? "1" : "0");
     ini.Set("Edit.OptimizeNodes", optimize.nodes ? "1" : "0");
+    ini.Set("Edit.OptimizeKeepTPose", optimize.keepTPose ? "1" : "0");
     ini.Set("Edit.OptimizeMaterials", optimize.materials ? "1" : "0");
     ini.Set("Edit.OptimizeKeys", optimize.keys ? "1" : "0");
+    ini.Set("Edit.OptimizeAsk", optimize.ask ? "1" : "0");
     ini.Save(file);
 }
 

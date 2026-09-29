@@ -1,7 +1,7 @@
 #include "edit/auto_ik.h"
 
 #include "edit/skin_motion.h"
-#include "edit/tpose_edits.h"
+#include "edit/repose_edits.h"
 
 #include <whiteout/models/wem/rigging/limbs.h>
 #include <whiteout/models/wem/rigging/record.h>
@@ -128,32 +128,37 @@ LimbSetup SetupOf(const wem::NodeTree& tree, const NodePose& pose, const Limb& l
 }
 
 /// Where a drag's turns land: keys on @ref clip at @ref when, or — with
-/// @ref tpose — the model's stored T-pose, as corrections. One solve, two
+/// @ref repose — the model's pending repose, as its deltas. One solve, two
 /// places to write it.
 struct IkTarget {
     wem::Document& document;
     u32 model;
     u32 clip;
     PoseTime when;
-    bool tpose;
+    bool repose;
 };
 
 NodePose PoseAt(const IkTarget& at) {
-    return at.tpose ? PoseTPose(at.document, at.model) : PoseNodes(at.document, at.model, at.when);
+    return at.repose ? PoseRepose(at.document, at.model) : PoseNodes(at.document, at.model, at.when);
 }
 
 void TurnAt(const IkTarget& at, u32 node, const NodePose& pose, const Matrix44f& delta) {
-    if (at.tpose)
-        TurnTPoseJoint(at.document.models[at.model], node, pose, WorldRotation(delta));
+    if (at.repose)
+        TurnReposeJoint(at.document.models[at.model], node, pose, WorldRotation(delta));
     else
         KeyTurn(at.document, at.model, at.clip, node, at.when, pose, delta);
 }
 
-/// A T-pose turns only: the re-bind it becomes takes no translation, and no
-/// plan for it steps.
+/// The one translation a solve writes: a Body's step. Into the pending
+/// repose it is the translation half of the Body's own delta, since the
+/// re-bind now takes one (§5.1).
 void StepAt(const IkTarget& at, u32 node, const NodePose& pose, const Vector3f& step) {
-    if (!at.tpose)
+    if (at.repose) {
+        wem::Model& owner = at.document.models[at.model];
+        StepReposeJoint(owner, node, pose, ReposeDeltaOf(owner, node), step);
+    } else {
         KeyStep(at.document, at.model, at.clip, node, at.when, pose, step);
+    }
 }
 
 /// @p limb solved from the pose @p at stands it in to @p goal, and written:
@@ -309,7 +314,7 @@ f32 RigHeight(const wem::NodeTree& tree) {
     return std::max(high - low, 1e-3f);
 }
 
-/// Whether @p rider really rides its host at @p when (§4): its offset to the
+/// Whether @p rider really rides its host at @p now (§4): its offset to the
 /// host is within 45° and a quarter of the rig's height of the offset it has
 /// at rest, in the saddle.
 ///
@@ -320,11 +325,8 @@ f32 RigHeight(const wem::NodeTree& tree) {
 /// not. Against the saddle the clips part cleanly — never past 30° in Walk,
 /// Attack or Victory, 62° to 67° in Death and both Decays — so a knight thrown
 /// off is not dragged back, and one leaning in the saddle is not left behind.
-bool RidesAt(const wem::Document& document, u32 model, u32 rider, const PoseTime& when, f32 height,
-             const NodePose& rest) {
-    const wem::NodeTree& tree = document.models[model].nodes;
+bool RidesAt(const wem::NodeTree& tree, u32 rider, const NodePose& now, f32 height, const NodePose& rest) {
     const u32 host = tree.nodes[rider].rig.ridesWith;
-    const NodePose now = PoseNodes(document, model, when);
     const Matrix44f was = rest.frame[rider] * Matrix44f::inverse(rest.frame[host]);
     const Matrix44f is = now.frame[rider] * Matrix44f::inverse(now.frame[host]);
     if ((OriginOf(is) - OriginOf(was)).length() >= kCarryMove * height)
@@ -335,16 +337,16 @@ bool RidesAt(const wem::Document& document, u32 model, u32 rider, const PoseTime
     return 2.0f * std::acos(dot) * 180.0f / kPi < kCarryTurnDeg;
 }
 
-/// Every rider root that rides at @p when, hosts first.
-std::vector<u32> RidersOf(const wem::Document& document, u32 model, const PoseTime& when) {
+/// Every rider root that rides in @p now — a clip's pose, or the pending
+/// repose — hosts first.
+std::vector<u32> RidersOf(const wem::Document& document, u32 model, const NodePose& now) {
     const wem::NodeTree& tree = document.models[model].nodes;
     const f32 height = RigHeight(tree);
     const NodePose rest = PoseNodes(document, model, PoseTime{});
     std::vector<u32> riders;
     for (u32 n = 0; n < tree.size(); ++n) {
         const u32 host = tree.nodes[n].rig.ridesWith;
-        if (MayStep(tree, n) && host < tree.size() && host != n &&
-            RidesAt(document, model, n, when, height, rest))
+        if (MayStep(tree, n) && host < tree.size() && host != n && RidesAt(tree, n, now, height, rest))
             riders.push_back(n);
     }
     // Hosts first: a rider whose host hangs under another rider waits for it.
@@ -372,9 +374,9 @@ std::vector<u32> RidersOf(const wem::Document& document, u32 model, const PoseTi
 bool ApplyAt(const IkTarget& at, const AutoIkDrag& drag, const Matrix44f& delta) {
     const NodePose press = PoseAt(at);
     const Vector3f step = OriginOf(delta);
-    // The T-pose's Mirror: the partner limbs take the step seen across the
+    // Reposing's Mirror: the partner limbs take the step seen across the
     // figure's plane.
-    const Vector3f across{step.x, -step.y, step.z};
+    const Vector3f across = step - drag.across * (2.0f * step.dot(drag.across));
     switch (drag.action) {
     case AutoIkAction::Reach:
         for (const std::vector<Limb>* limbs : {&drag.limbs, &drag.mirrored}) {
@@ -606,8 +608,9 @@ AutoIkDrag PlanAutoIk(const wem::Document& document, u32 model, std::span<const 
     if (drag.action == AutoIkAction::Fk || !atPress)
         return drag;
 
-    AddPlants(tree, drag, PoseNodes(document, model, when));
-    drag.riders = RidersOf(document, model, when);
+    const NodePose press = PoseNodes(document, model, when);
+    AddPlants(tree, drag, press);
+    drag.riders = RidersOf(document, model, press);
     return drag;
 }
 
@@ -700,23 +703,123 @@ bool ApplyAutoIk(wem::Document& document, u32 model, const KeyDrag& keys, const 
     return ok;
 }
 
-// ---- The T-pose's drags ----------------------------------------------------------
+// ---- Reposing's drags (EDIT_MODE_REPOSING_DESIGN.md §4) ----------------------------
 
-TPoseIkDrag PlanTPoseIk(const wem::Document& document, u32 model, std::span<const u32> nodes, u32 primary,
-                        TransformTool tool, u32 chainLength, bool mirrored, bool atPress) {
-    TPoseIkDrag drag;
-    if (model >= document.models.size() || document.models[model].tPose >= document.models[model].testPoses.size())
-        return drag;
-    drag.plan = PlanAutoIk(document, model, nodes, primary, tool, chainLength, PoseTime{}, false);
-    // A Body moved would be a translation, which a re-bind does not take; a
-    // chain with nothing above it to turn is refused, as Auto IK refuses it.
-    if ((drag.plan.action == AutoIkAction::Body && !drag.plan.turn) ||
-        (drag.plan.action == AutoIkAction::ChainReach && drag.plan.chain.empty()))
-        drag.plan = AutoIkDrag{};
-    if (drag.plan.action == AutoIkAction::Fk)
+bool InChain(const wem::NodeTree& tree, u32 node) {
+    if (node >= tree.size() || !IsJoint(tree, node))
+        return false;
+    switch (RoleOf(tree, node)) {
+    case RigRole::Body:
+    case RigRole::Spine:
+    case RigRole::Neck:
+    case RigRole::Head:
+    case RigRole::Clavicle:
+    case RigRole::Upper:
+    case RigRole::Lower:
+    case RigRole::Hock:
+    case RigRole::End:
+    case RigRole::Toe:
+        return true;
+    case RigRole::None:
+    case RigRole::Twist:
+    case RigRole::Pad:
+    case RigRole::Prop:
+        break;
+    }
+    return false;
+}
+
+ReposeAction ReposeDrag::action() const {
+    if (free)
+        return ReposeAction::Free;
+    if (turn)
+        return ReposeAction::Turn;
+    switch (plan.action) {
+    case AutoIkAction::Reach:
+        return ReposeAction::Reach;
+    case AutoIkAction::Swivel:
+        return ReposeAction::Swivel;
+    case AutoIkAction::Body:
+        return ReposeAction::Body;
+    case AutoIkAction::ChainReach:
+        return ReposeAction::Chain;
+    case AutoIkAction::Fk:
+        break;
+    }
+    return ReposeAction::Free;
+}
+
+ReposeDrag PlanReposeIk(const wem::Document& document, u32 model, std::span<const u32> nodes, u32 primary,
+                        TransformTool tool, u32 chainLength, bool autoIk, bool mirrored, bool atPress) {
+    ReposeDrag drag;
+    if (model >= document.models.size() || (tool != TransformTool::Move && tool != TransformTool::Rotate))
         return drag;
     const wem::NodeTree& tree = document.models[model].nodes;
-    if (mirrored && (drag.plan.action == AutoIkAction::Reach || drag.plan.action == AutoIkAction::Swivel)) {
+    // The topmost selected nodes: one under another would move twice, once by
+    // its own step and once by its parent's (the rest drag's `dragRoots_`).
+    // One the pose never holds is no press at all. Asked every frame, so one
+    // walk up a node, not one per other node picked.
+    std::vector<u32> tops;
+    const std::span<const u32> picked = nodes.empty() ? std::span<const u32>(&primary, 1) : nodes;
+    std::vector<u8> chosen(tree.size(), 0);
+    for (const u32 node : picked)
+        if (node < tree.size())
+            chosen[node] = 1;
+    for (const u32 node : picked) {
+        if (node >= tree.size() || chosen[node] != 1 || !ReposeHolds(document.models[model], node))
+            continue;
+        bool under = false;
+        u32 steps = 0;
+        for (u32 at = ParentOf(tree, node); at != kNone && !under && steps++ < tree.size(); at = ParentOf(tree, at))
+            under = chosen[at] != 0;
+        chosen[node] = 2; // once
+        if (!under)
+            tops.push_back(node);
+    }
+    if (tops.empty())
+        return drag;
+
+    const bool solves = autoIk && std::all_of(tops.begin(), tops.end(), [&](u32 n) { return InChain(tree, n); });
+    if (solves) {
+        // What the plan reads: the topmost nodes and every End or Body picked
+        // under them (P9's holds), never what only rides one — the fingers a
+        // subtree pick takes along with a hand would make it no reach at all.
+        std::vector<u32> planned = tops;
+        for (const u32 node : picked) {
+            const RigRole role = RoleOf(tree, node);
+            if ((role == RigRole::End || role == RigRole::Body) && !Contains(planned, node))
+                planned.push_back(node);
+        }
+        drag.plan = PlanAutoIk(document, model, planned, primary, tool, chainLength, PoseTime{}, false);
+        // A chain with nothing above it has nothing to turn: it moves itself.
+        if (drag.plan.action == AutoIkAction::ChainReach && drag.plan.chain.empty())
+            drag.plan = AutoIkDrag{};
+    }
+    if (drag.plan.action == AutoIkAction::Fk) {
+        drag.free = tool == TransformTool::Move;
+        drag.turn = tool == TransformTool::Rotate;
+        drag.movers = tops;
+        drag.partners.assign(tops.size(), kNone);
+        // Partners at the press alone: the plate asks every frame.
+        if (mirrored && atPress) {
+            const std::vector<wem::skinning::BoneMirror> mirror =
+                wem::skinning::BuildBoneMirror(tree, wem::skinning::MirrorAxis::Y);
+            for (usize i = 0; i < tops.size(); ++i) {
+                const u32 partner = tops[i] < mirror.size() ? mirror[tops[i]].node : kNone;
+                // A partner the drag already moves, itself or under a mover,
+                // takes the drag as it is; one above a mover would carry that
+                // mover a second time.
+                bool moved = false;
+                for (const u32 mover : tops)
+                    moved = moved || (partner < tree.size() &&
+                                      (Under(tree, partner, mover) || Under(tree, mover, partner)));
+                if (partner < tree.size() && partner != tops[i] && !moved &&
+                    ReposeHolds(document.models[model], partner))
+                    drag.partners[i] = partner;
+            }
+        }
+    } else if (mirrored && atPress &&
+               (drag.plan.action == AutoIkAction::Reach || drag.plan.action == AutoIkAction::Swivel)) {
         const std::vector<wem::skinning::BoneMirror> mirror =
             wem::skinning::BuildBoneMirror(tree, wem::skinning::MirrorAxis::Y);
         for (const Limb& limb : drag.plan.limbs) {
@@ -733,30 +836,115 @@ TPoseIkDrag PlanTPoseIk(const wem::Document& document, u32 model, std::span<cons
     }
     if (!atPress)
         return drag;
-    AddPlants(tree, drag.plan, PoseTPose(document, model));
+
+    drag.press = PoseRepose(document, model);
+    std::vector<u32> written;
+    if (drag.free || drag.turn) {
+        written = drag.movers;
+        for (const u32 partner : drag.partners)
+            if (partner != kNone && !Contains(written, partner))
+                written.push_back(partner);
+        if (std::any_of(drag.partners.begin(), drag.partners.end(), [](u32 p) { return p != kNone; }))
+            drag.across = MirrorNormalOf(document, model);
+    } else {
+        // A Body that moves takes its riders with it, as a keyed drag does.
+        AddPlants(tree, drag.plan, drag.press);
+        drag.plan.riders = RidersOf(document, model, drag.press);
+        written = AutoIkNodes(tree, drag.plan);
+        if (!drag.plan.mirrored.empty())
+            drag.plan.across = MirrorNormalOf(document, model);
+    }
     const wem::Model& owner = document.models[model];
-    for (const u32 node : AutoIkNodes(tree, drag.plan)) {
+    for (const u32 node : written) {
         drag.nodes.push_back(node);
-        drag.turns.push_back(TPoseTurnOf(owner, node));
-        const u32 slot = owner.tPose;
-        const std::vector<wem::TPoseSource>& sources = owner.nodes.nodes[node].skin.poseSources;
-        drag.sources.push_back(slot < sources.size() ? sources[slot] : wem::TPoseSource::None);
+        drag.deltas.push_back(ReposeDeltaOf(owner, node));
+        drag.sources.push_back(ReposeSourceOf(owner, node));
     }
     return drag;
 }
 
-bool ApplyTPoseIk(wem::Document& document, u32 model, const TPoseIkDrag& drag, const Matrix44f& delta) {
+bool ApplyReposeIk(wem::Document& document, u32 model, const ReposeDrag& drag, const Matrix44f& delta) {
     if (model >= document.models.size() || !drag.active())
         return false;
-    // Every frame from the press, as a key drag replays from its base.
     wem::Model& owner = document.models[model];
-    for (usize i = 0; i < drag.nodes.size(); ++i)
-        WriteTPoseCorrection(owner, drag.nodes[i], drag.turns[i], drag.sources[i]);
+    // Every frame from the press, as a key drag replays from its base.
+    const auto restore = [&] {
+        for (usize i = 0; i < drag.nodes.size(); ++i)
+            WriteReposeDelta(owner, drag.nodes[i], drag.deltas[i], drag.sources[i]);
+    };
+    restore();
+    if (drag.free || drag.turn) {
+        const Vector3f step = OriginOf(delta);
+        const Vector3f reflected = step - drag.across * (2.0f * step.dot(drag.across));
+        const Quaternion turn = WorldRotation(delta);
+        // A turn's axis is a pseudovector: reflected, it comes back negated.
+        const Vector3f axis{turn.x, turn.y, turn.z};
+        const Vector3f mirrored = drag.across * (2.0f * axis.dot(drag.across)) - axis;
+        const Quaternion reflectedTurn{mirrored.x, mirrored.y, mirrored.z, turn.w};
+        for (usize i = 0; i < drag.movers.size(); ++i) {
+            const u32 node = drag.movers[i];
+            if (drag.turn) {
+                TurnReposeJoint(owner, node, drag.press, turn);
+                if (drag.partners[i] != kNone)
+                    TurnReposeJoint(owner, drag.partners[i], drag.press, reflectedTurn);
+                continue;
+            }
+            StepReposeJoint(owner, node, drag.press, ReposeDeltaOf(owner, node), step);
+            if (drag.partners[i] != kNone)
+                StepReposeJoint(owner, drag.partners[i], drag.press, ReposeDeltaOf(owner, drag.partners[i]),
+                                reflected);
+        }
+        return true;
+    }
     if (ApplyAt(IkTarget{document, model, kNone, PoseTime{}, true}, drag.plan, delta))
         return true;
-    for (usize i = 0; i < drag.nodes.size(); ++i)
-        WriteTPoseCorrection(owner, drag.nodes[i], drag.turns[i], drag.sources[i]);
+    restore();
     return false;
+}
+
+ReposeGesture BeginReposeGesture(wem::Document& document, u32 model, std::span<const u32> nodes, u32 primary,
+                                 TransformTool tool, u32 chainLength, bool autoIk, bool mirrored) {
+    ReposeGesture gesture;
+    if (model >= document.models.size())
+        return gesture;
+    gesture.drag = PlanReposeIk(document, model, nodes, primary, tool, chainLength, autoIk, mirrored, true);
+    if (!gesture.drag.active())
+        return gesture;
+    wem::Model& owner = document.models[model];
+    if (ReposeSlotOf(owner) == wem::kInvalidIndex) {
+        // Making the slot sizes every node's lists, so every node goes in the
+        // capture with the pose list — `StoreTPose`'s rule, for its reason.
+        CaptureSkinPoses(gesture.capture, owner);
+        CaptureSkinAllNodes(gesture.capture, owner);
+        AddReposeSlot(owner);
+    } else {
+        CaptureSkinNodes(gesture.capture, owner, gesture.drag.nodes);
+    }
+    return gesture;
+}
+
+SkinSetupEdit EndReposeGesture(wem::Document& document, u32 model, ReposeGesture& gesture) {
+    if (model >= document.models.size())
+        return {};
+    wem::Model& owner = document.models[model];
+    SkinSetupEdit entry = MakeSkinSetupEdit(owner, std::move(gesture.capture));
+    // Every delta where the press found it is no gesture, whatever a frame of
+    // it wrote on the way — a source, or the slot a first press made. Where to
+    // the rounding: an identity turn read through a parent's frame and back is
+    // not the same bits.
+    const auto same = [](const wem::PoseDelta& a, const wem::PoseDelta& b) {
+        const Quaternion d = a.rotation.conjugate() * b.rotation;
+        return Vector3f{d.x, d.y, d.z}.length() < 2e-6f &&
+               (a.translation - b.translation).length() <= 1e-6f * (1.0f + b.translation.length());
+    };
+    bool moved = false;
+    for (usize i = 0; i < gesture.drag.nodes.size() && !moved; ++i)
+        moved = !same(ReposeDeltaOf(owner, gesture.drag.nodes[i]), gesture.drag.deltas[i]);
+    if (!moved && !entry.empty()) {
+        Undo(document, entry, model);
+        return {};
+    }
+    return entry;
 }
 
 } // namespace whiteout::flakes::edit

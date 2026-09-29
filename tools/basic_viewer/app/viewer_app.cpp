@@ -39,7 +39,7 @@ ViewerApp::ViewerApp(RenderService& service)
       documents_(service),
       playback_(service, documents_),
       loader_(service, documents_, playback_, session_),
-      edit_(service, documents_, playback_, loader_),
+      edit_(service, documents_, playback_, loader_, tasks_),
       features_(service, tasks_, documents_, playback_, loader_),
       exports_(service, documents_, playback_, edit_),
       capture_(service, window_, documents_, playback_),

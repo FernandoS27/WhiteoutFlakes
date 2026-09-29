@@ -479,6 +479,10 @@ void EditSession::FollowGeometry(const EditStep& step, bool forward) {
         // removal's sections, a merge -- and a list of the kinds that do
         // cannot be kept true (§7.1): no snapshot is shared past it.
         shared_.clear();
+        // A re-bind moved every mesh and the rest the pose feed reads from: the
+        // actor built before it would draw the old rest, or the pose twice.
+        if (std::holds_alternative<RebindEdit>(step))
+            RequestRebuild();
         return;
     }
     const bool renumbers = geometry && geometry->renumbers;

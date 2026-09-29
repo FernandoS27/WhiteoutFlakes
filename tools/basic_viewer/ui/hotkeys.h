@@ -54,7 +54,7 @@ enum class Hotkey : u16 {
     FrameWindow,
     IsolateHold,
     CycleDepth,
-    TPoseCompare,
+    ReposeCompare,
     // Selection
     SelectAll,
     SelectNone,

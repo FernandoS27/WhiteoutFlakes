@@ -107,15 +107,21 @@ void SaveMdxTexturePrefix(const std::string& prefix);
 Vector3f LoadNoMaterialColor();
 void SaveNoMaterialColor(const Vector3f& color);
 
-// `[Edit] OptimizeMeshes= OptimizeBlended= OptimizeNodes= OptimizeMaterials=`:
-// what a conversion to WEM -- entering Edit Mode, File ▸ Export ▸ WEM -- does
-// to the document it makes (EDIT_MODE_OPTIMIZE_DESIGN.md).
+// `[Edit] OptimizeMeshes= OptimizeBlended= OptimizeNodes= OptimizeKeepTPose=
+// OptimizeMaterials= OptimizeKeys= OptimizeAsk=`: what a conversion to WEM --
+// entering Edit Mode, File ▸ Export ▸ WEM -- does to the document it makes
+// (EDIT_MODE_OPTIMIZE_DESIGN.md).
 struct ConversionOptimize {
     bool meshes = true;
     bool blended = false;
     bool nodes = true;
+    /// With `nodes`, entering Edit Mode keeps what the T-pose solve reads a
+    /// limb by (`wem::TPoseNodes`, EDIT_MODE_REPOSING_PLAN.md Q8).
+    bool keepTPose = true;
     bool materials = true;
     bool keys = true;
+    /// Entering Edit Mode asks for these first, when it converts.
+    bool ask = true;
 
     bool any() const {
         return meshes || nodes || materials || keys;

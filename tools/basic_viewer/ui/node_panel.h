@@ -69,6 +69,14 @@ public:
     void SelectTabForShot(i32 tab) {
         shotTab_ = tab;
     }
+    /// `--ui-shot` only: open ▸ From a clip, whose header is ImGui state too.
+    void OpenReposeClipForShot() {
+        shotClipOpen_ = true;
+    }
+    /// `--ui-shot` only: open ▸ T-Pose, for its rows and its Still off list.
+    void OpenReposeTPoseForShot() {
+        shotTPoseOpen_ = true;
+    }
 
     /// A node as a list entry: its name (or its kind, for one with none) and
     /// its index, because plenty of nodes have no name and several share one.
@@ -88,9 +96,9 @@ private:
     void BuildBody(edit::EditSession& session);
     void BuildCreateTab(edit::EditSession& session, edit::wem::NodeTree& tree);
     void BuildEditTab(edit::EditSession& session, edit::wem::NodeTree& tree, u32 node);
-    /// The whole rig's rest, not one node's: solve it, look at it, and make
-    /// it the rest pose (EDIT_MODE_TPOSE_DESIGN.md §6).
-    void BuildTPoseTab(edit::EditSession& session, edit::wem::NodeTree& tree);
+    /// The whole rig's pending repose, not one node's: pose it, solve a
+    /// T-pose into it, and make it the rest (EDIT_MODE_REPOSING_DESIGN.md §6).
+    void BuildReposeTab(edit::EditSession& session, edit::wem::NodeTree& tree);
 
     void BuildIdentity(edit::EditSession& session, edit::wem::NodeTree& tree, u32 node);
     void BuildTransform(edit::EditSession& session, edit::wem::NodeTree& tree, u32 node);
@@ -131,8 +139,10 @@ private:
     UiContext& ctx_;
     NodeOverlay& overlay_;
     i32 shotTab_ = -1;
-    /// Whether the T-Pose tab has actually come up since it was asked for.
-    bool sawTPose_ = false;
+    bool shotClipOpen_ = false;
+    bool shotTPoseOpen_ = false;
+    /// Whether the Reposing tab has actually come up since it was asked for.
+    bool sawRepose_ = false;
     /// The section's open state the last frame, so the tab follows the button.
     bool wasOpen_ = false;
 

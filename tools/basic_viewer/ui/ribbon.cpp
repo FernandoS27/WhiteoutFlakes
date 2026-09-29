@@ -33,6 +33,7 @@
 #include "ui/open_dialog.h"
 #include "ui/profile_panel.h"
 #include "ui/workshop_panel.h"
+#include "ui/setting_rows.h"
 #include "ui/settings_window.h"
 #include "ui/ui_context.h"
 #include "ui/ui_metrics.h"
@@ -424,10 +425,38 @@ void Ribbon::BuildEditGroup() {
             // Greyed out with no reason is the support question this avoids: the
             // tooltip says WHICH of §1.1's three conditions failed.
             const ModelCapabilities caps = app.Exports().Capabilities();
-            if (ui::RibbonButton("##editmodel", ui::Icon::Edit, i18n::tr("ribbon.edit"),
-                                 caps.editable))
-                app.Edit().Enter();
+            const bool pressed = ui::RibbonButton("##editmodel", ui::Icon::Edit, i18n::tr("ribbon.edit"),
+                                                  caps.editable);
+            const ui::PopupAnchor anchor = ui::ItemPopupAnchor();
+            // A conversion optimizes the document it makes, and what it does
+            // is the user's to choose as it happens: asked first, unless told
+            // not to. A `.wem` is already a document, and enters.
+            if (pressed) {
+                if (app.Edit().EnterConverts() && app.Edit().Optimize().ask)
+                    ImGui::OpenPopup("##editentry");
+                else
+                    app.Edit().Enter();
+            }
+            if (ShotHolds("##editmodel"))
+                ImGui::OpenPopup("##editentry", ImGuiPopupFlags_NoReopen);
             Tip(caps.editable ? "ribbon.edit.tip" : caps.editRefusalKey);
+            ui::SetNextPopupUnder(anchor);
+            if (ImGui::BeginPopup("##editentry")) {
+                ImGui::TextUnformatted(i18n::tr("ribbon.edit.optimize"));
+                ImGui::Separator();
+                ConversionOptimize optimize = app.Edit().Optimize();
+                if (ui::ConversionOptimizeRows(optimize))
+                    app.Edit().SetOptimize(optimize, /*save=*/true);
+                ImGui::Separator();
+                if (ImGui::Button(i18n::tr("ribbon.edit.enter"))) {
+                    ImGui::CloseCurrentPopup();
+                    app.Edit().Enter();
+                }
+                ImGui::SameLine();
+                if (ImGui::Button(i18n::tr("app.cancel")))
+                    ImGui::CloseCurrentPopup();
+                ImGui::EndPopup();
+            }
             return;
         }
 
@@ -2100,18 +2129,17 @@ void Ribbon::BuildHierarchyGroup() {
 
 void Ribbon::BuildTransformGroup() {
     edit::EditSession* session = ctx_.app.Edit().Session();
-    static constexpr std::array<const char*, 3> kSpaceRowKeys = {"edit.space", "edit.snap",
-                                                                 "edit.blend"};
+    // Scale belongs to Animations and Physics: Nodes has no rest scale to
+    // write (EDIT_MODE_ANIMATIONS_DESIGN.md §2.3), and a shape has a size. Out
+    // here, because a folded group runs its body only while its drop-down is open.
+    const bool animating = ActiveWorkspace() == Workspace::Animations;
+    const bool scales = animating || ActiveWorkspace() == Workspace::Physics;
+    if (session && !scales && session->Gizmo().tool == edit::TransformTool::Scale)
+        session->Gizmo().tool = edit::TransformTool::Move;
     ui::RibbonGroup(i18n::tr("ribbon.group.transform"), ui::Icon::Move, [&] {
         ImGui::BeginDisabled(session == nullptr);
         edit::TransformOptions fallback;
         edit::TransformOptions& opts = session ? session->Gizmo() : fallback;
-        // Scale belongs to Animations and Physics: Nodes has no rest scale to
-        // write (EDIT_MODE_ANIMATIONS_DESIGN.md §2.3), and a shape has a size.
-        const bool animating = ActiveWorkspace() == Workspace::Animations;
-        const bool scales = animating || ActiveWorkspace() == Workspace::Physics;
-        if (!scales && opts.tool == edit::TransformTool::Scale)
-            opts.tool = edit::TransformTool::Move;
 
         if (ui::RibbonButton("##move", ui::Icon::Move, i18n::tr("edit.move"), true,
                              opts.tool == edit::TransformTool::Move))
@@ -2127,27 +2155,22 @@ void Ribbon::BuildTransformGroup() {
                 opts.tool = edit::TransformTool::Scale;
             Tip("edit.scale", Hotkey::Scale);
         }
-        // T-Pose arms a mode (EDIT_MODE_TPOSE_REDESIGN.md §4.1): the panel's
-        // section opens, the pose is shown, and Move and Rotate correct it —
-        // Rotate one joint, Move a hand or a foot with its limb. Space held
-        // shows the rest. Nodes only: it moves the REST, which Nodes edits.
+        // Reposing arms a mode (EDIT_MODE_REPOSING_DESIGN.md §2): the panel's
+        // tab opens, the mesh wears the pending pose, and Move and Rotate write
+        // it; Space held shows the rest. Nodes only: the pose becomes the REST,
+        // which Nodes edits.
         const bool inNodes = ActiveWorkspace() == Workspace::Nodes;
         if (inNodes) {
-            if (ui::RibbonButton("##tpose", ui::Icon::TPose, i18n::tr("edit.tpose"), true,
-                                 ctx_.app.Edit().TPoseOpen()))
-                ctx_.app.Edit().SetTPoseOpen(!ctx_.app.Edit().TPoseOpen());
-            Tip("edit.tpose.tip");
+            if (ui::RibbonButton("##repose", ui::Icon::TPose, i18n::tr("edit.repose"), true,
+                                 ctx_.app.Edit().ReposeOpen()))
+                ctx_.app.Edit().SetReposeOpen(!ctx_.app.Edit().ReposeOpen());
+            Tip("edit.repose.tip");
         }
-        // Auto IK (EDIT_MODE_AUTO_IK_DESIGN.md §4): a switch on Move and
-        // Rotate rather than a fourth tool, so their gizmos, Space and
-        // snapping all apply to its drags. Animations only, as Scale is: it
-        // writes keys (that plan's P10).
-        //
-        // EDIT_MODE_TPOSE_PLAN.md P4 settles that a T-pose correction writes a
-        // `PoseDelta` rather than a key, so P10's reason does not reach it and
-        // the switch belongs in Nodes while the section is open. The drag that
-        // writes the delta is not built yet, and a switch that does nothing is
-        // worse than no switch, so it stays out until it is.
+        // Auto IK (EDIT_MODE_AUTO_IK_DESIGN.md §4): a switch on Move and Rotate,
+        // in Animations and while Reposing is armed, each its own — on in
+        // Reposing, off in Animations. In Nodes it is a small button under the
+        // rows: any wider folds this group at 1280.
+        const bool reposing = inNodes && ctx_.app.Edit().ReposeOpen();
         if (animating) {
             if (ui::RibbonButton("##autoik", ui::Icon::Link, i18n::tr("edit.auto_ik"), true,
                                  opts.autoIk))
@@ -2155,8 +2178,11 @@ void Ribbon::BuildTransformGroup() {
             Tip("edit.auto_ik.tip", Hotkey::AutoIk);
         }
 
-        // Blend is a third row in Animations, where every drag writes keys.
-        ui::BeginRibbonRows(animating ? 3 : 2,
+        // A third row where one is needed: Blend in Animations, where every
+        // drag writes keys; Auto IK while Reposing.
+        static constexpr std::array<const char*, 3> kSpaceRowKeys = {"edit.space", "edit.snap",
+                                                                     "edit.blend"};
+        ui::BeginRibbonRows(animating || reposing ? 3 : 2,
                             RowLabelWidth(kSpaceRowKeys.data(), animating ? 3 : 2));
         static constexpr std::array<const char*, 4> kSpaceKeys = {
             "edit.space.local", "edit.space.parent", "edit.space.world", "edit.space.view"};
@@ -2198,6 +2224,12 @@ void Ribbon::BuildTransformGroup() {
                 ctx_.app.Edit().SetBlendMs(static_cast<u32>(std::clamp(blend, 0, 1000) / 10 * 10));
             if (ImGui::IsItemHovered())
                 ImGui::SetTooltip("%s", i18n::tr("edit.blend.tip"));
+        }
+        if (reposing) {
+            if (ui::RibbonSmallButton("##autoik", ui::Icon::Link, i18n::tr("edit.auto_ik"), true,
+                                      opts.reposeAutoIk))
+                opts.reposeAutoIk = !opts.reposeAutoIk;
+            Tip("edit.auto_ik.repose.tip", Hotkey::AutoIk);
         }
         ui::EndRibbonRows();
         ImGui::EndDisabled();

@@ -496,7 +496,10 @@ GizmoResult DrawGizmo(ImDrawList* dl, const CameraProjection& camera, const Gizm
         ScreenToRay(camera, mouse, &rayO, &rayD);
         const i32 h = s_gizmo.active;
 
-        if (s_gizmo.mode == GizmoMode::Scale) {
+        if (!ImGui::IsMousePosValid()) {
+            // A pointer that is nowhere — focus lost, and ImGui has put it at
+            // -FLT_MAX — holds the last solution: an angle to it is garbage.
+        } else if (s_gizmo.mode == GizmoMode::Scale) {
             if (h >= kAxis0 && h < kAxis0 + 3) {
                 // The pointer's distance along the axis over the grab's.
                 f32 t = 0.0f;

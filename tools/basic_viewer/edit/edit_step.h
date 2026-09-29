@@ -23,7 +23,7 @@
 #include "edit/rig_edits.h"
 #include "edit/skin_edits.h"
 #include "edit/pose_stage_edits.h"
-#include "edit/tpose_edits.h"
+#include "edit/repose_edits.h"
 #include "edit/track_set_edits.h"
 #include "edit/uv_edit.h"
 #include "edit/uv_sets.h"

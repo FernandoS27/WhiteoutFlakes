@@ -593,6 +593,21 @@ Vector3f YawedAboutZ(const Vector3f& p, f32 deg) {
     return {p.x * std::cos(a) - p.y * std::sin(a), p.x * std::sin(a) + p.y * std::cos(a), p.z};
 }
 
+/// What a figure carries beyond its two arms and two legs.
+struct Extras {
+    /// A toe under each foot, sloped down and toed out 30 degrees, and three
+    /// fingers under each hand spread across the palm, rolled `palmRollDeg`
+    /// about the hand's bone.
+    bool ends = false;
+    f32 palmRollDeg = 0.0f;
+    /// With `ends`, a sword in each hand, numbered before its palm.
+    bool sword = false;
+    /// The spine hangs beside the pelvis from a root of its own, not from it.
+    bool branched = false;
+    /// A neck and a head on the chest, leaning forward.
+    bool head = false;
+};
+
 /// A two-armed, two-legged figure on one root, bound turned about +Z by @p yaw.
 /// The names are the ones the record knows, so the roles come from the same
 /// tier ladder a real file goes through rather than being set by hand.
@@ -601,12 +616,15 @@ struct Figure {
     u32 hipLeft{}, hipRight{}, shoulderLeft{}, shoulderRight{};
     u32 footLeft{}, toeLeft = wem::kInvalidNode;
     u32 handLeft{};
+    u32 neck = wem::kInvalidNode, head = wem::kInvalidNode;
     std::vector<u32> fingersLeft;
 
-    /// @p ends adds a toe under each foot, sloped down and toed out 30
-    /// degrees, and three fingers under each hand spread across the palm,
-    /// rolled @p palmRollDeg about the hand's bone.
-    explicit Figure(f32 yaw, bool ends = false, f32 palmRollDeg = 0.0f) {
+    explicit Figure(f32 yaw, bool ends = false, f32 palmRollDeg = 0.0f)
+        : Figure(yaw, Extras{ends, palmRollDeg}) {}
+
+    Figure(f32 yaw, const Extras& extras) {
+        const bool ends = extras.ends;
+        const f32 palmRollDeg = extras.palmRollDeg;
         wem::Model model;
         model.name = "square";
         const auto add = [&](const std::string& name, u32 parent, const Vector3f& at) {
@@ -623,9 +641,14 @@ struct Figure {
                                             : node.pivot - model.nodes.nodes[parent].pivot;
             return model.nodes.add(std::move(node));
         };
-        const u32 root = add("pelvis_bind_jnt", wem::kInvalidNode, {0, 0, 60});
-        const u32 spine = add("spine_01_bind_jnt", root, {0, 0, 72});
+        const u32 top = extras.branched ? add("root_bind_jnt", wem::kInvalidNode, {0, 0, 58}) : wem::kInvalidNode;
+        const u32 root = add("pelvis_bind_jnt", top, {0, 0, 60});
+        const u32 spine = add("spine_01_bind_jnt", extras.branched ? top : root, {0, 0, 72});
         const u32 chest = add("bone_chest", spine, {0, 0, 86});
+        if (extras.head) {
+            neck = add("neck_bind_jnt", chest, {2, 0, 98});
+            head = add("bone_head", neck, {6, 0, 106});
+        }
         for (const int side : {0, 1}) {
             const f32 s = side == 0 ? 1.0f : -1.0f;
             const std::string tag = side == 0 ? "L" : "R";
@@ -655,6 +678,8 @@ struct Figure {
                 // along +X rolled about the bone.
                 const f32 roll = palmRollDeg * 3.14159265358979323846f / 180.0f;
                 const Vector3f across{std::cos(roll), s * std::sin(roll), 0};
+                if (extras.sword)
+                    add(tag + "_sword_bind_jnt", hand, wrist + Vector3f{12, 0, 0});
                 const u32 palm = add(tag + "_palm_bind_jnt", hand, wrist + Vector3f{0, 0, -4});
                 for (const f32 k : {-1.0f, 0.0f, 1.0f}) {
                     const u32 finger =
@@ -939,4 +964,251 @@ TEST_CASE("a limb that lands off says how far", "[tpose][solve]") {
     const wem::TPoseLimb* other = RowOf(result, wem::RigLimb::Leg, wem::RigSide::Right);
     REQUIRE(other != nullptr);
     CHECK(other->landing == wem::TPoseLanding::OnTarget);
+}
+
+// ---- The third review: the band, the aim, the frame, the stance, the trunk --------
+
+namespace {
+
+/// @p node's rest moved to @p at, in the figure's own frame; what hangs from it
+/// stays where it was.
+void MovePivot(wem::Model& model, u32 node, const Vector3f& at) {
+    wem::NodeTree& tree = model.nodes;
+    tree.nodes[node].pivot = at;
+    const u32 parent = tree.nodes[node].parent;
+    tree.nodes[node].local.translation = parent < tree.size() ? at - tree.nodes[parent].pivot : at;
+    for (u32 c = 0; c < tree.size(); ++c)
+        if (tree.nodes[c].parent == node)
+            tree.nodes[c].local.translation = tree.nodes[c].pivot - at;
+}
+
+/// How far @p node stands turned about @p axis against its parent at @p rest,
+/// in degrees: the bend a `Bend` record's limits bound.
+f32 BendAbout(const wem::Model& model, const std::vector<wem::Transform>& rest, u32 node, const Vector3f& axis) {
+    const u32 parent = model.nodes.nodes[node].parent;
+    const Quaternion above = rest[parent].rotation.normalized();
+    const Quaternion own = (above.conjugate() * rest[node].rotation.normalized()).normalized();
+    const Vector3f unit = axis.normalized();
+    f32 along = own.x * unit.x + own.y * unit.y + own.z * unit.z;
+    f32 w = own.w;
+    if (w < 0.0f) {
+        along = -along;
+        w = -w;
+    }
+    return 2.0f * std::atan2(along, w) * 180.0f / 3.14159265358979323846f;
+}
+
+} // namespace
+
+TEST_CASE("the band reads the forearm as well as the upper arm", "[tpose][solve][canon]") {
+    // R§2: a limb within the canon's spread is left as it stands. An upper arm
+    // 6 degrees off with its forearm folded back across the chest is not such a
+    // limb, and is solved; with the forearm in the band too, it is left.
+    Figure figure(0.0f);
+    wem::Model& model = figure.document.models.front();
+    const std::vector<wem::Limb> arms = LimbsOf(model, wem::RigLimb::Arm, wem::RigSide::Left);
+    REQUIRE_FALSE(arms.empty());
+    const wem::Limb arm = arms.front();
+    const wem::TPoseRules rules;
+    const Vector3f upperWant = rules.canon.Direction(wem::RigLimb::Arm, wem::RigSide::Left, wem::RigRole::Upper);
+    const Vector3f lowerWant = rules.canon.Direction(wem::RigLimb::Arm, wem::RigSide::Left, wem::RigRole::Lower);
+    const Vector3f elbow = model.nodes.nodes[arm.upper].pivot + (upperWant + Vector3f{0.1f, 0, 0}).normalized() * 17.0f;
+    MovePivot(model, arm.lower, elbow);
+    MovePivot(model, arm.end, elbow + Vector3f{6, -12, 2});
+
+    const wem::TPoseResult folded = wem::SolveTPose(figure.document, 0, rules);
+    const wem::TPoseLimb* row = RowOf(folded, wem::RigLimb::Arm, wem::RigSide::Left);
+    REQUIRE(row != nullptr);
+    CHECK_FALSE(row->inCanon);
+    CHECK(row->landing == wem::TPoseLanding::OnTarget);
+    const std::vector<wem::Transform> rest = wem::TPoseRest(model, folded);
+    CHECK(DegreesBetween(AimOf(rest, arm.lower, arm.end), lowerWant) < 1.0f);
+
+    MovePivot(model, arm.end, elbow + (lowerWant + Vector3f{0, 0, 0.1f}).normalized() * 14.0f);
+    const wem::TPoseResult kept = wem::SolveTPose(figure.document, 0, rules);
+    row = RowOf(kept, wem::RigLimb::Arm, wem::RigSide::Left);
+    REQUIRE(row != nullptr);
+    CHECK(row->inCanon);
+}
+
+TEST_CASE("a hand aims along its palm, not the sword numbered before it", "[tpose][solve][ends]") {
+    // R§3.4: the hand's bone runs to its first joint child with a length, and a
+    // prop is not one — nor is it among the fingers the roll reads.
+    Figure twin(0.0f, true, 0.0f);
+    const wem::RigDirections donor = wem::DirectionsAtBind(twin.document.models.front());
+    const wem::LimbDirections* want = donor.Find(wem::RigLimb::Arm, wem::RigSide::Left);
+    REQUIRE(want != nullptr);
+
+    Extras extras;
+    extras.ends = true;
+    extras.palmRollDeg = 50.0f;
+    extras.sword = true;
+    Figure figure(0.0f, extras);
+    wem::Model& model = figure.document.models.front();
+    const wem::LimbDirections* bound = wem::DirectionsAtBind(model).Find(wem::RigLimb::Arm, wem::RigSide::Left);
+    REQUIRE(bound != nullptr);
+    CHECK(wem::AngleDeg(bound->bone, Vector3f{0, 0, -1}) < 0.01f);
+
+    wem::TPoseInputs inputs;
+    inputs.donor = &donor;
+    const wem::TPoseResult result = wem::SolveTPose(figure.document, 0, {}, inputs);
+    const wem::RigDirections after = wem::DirectionsOf(model, wem::TPoseRest(model, result));
+    const wem::LimbDirections* got = after.Find(wem::RigLimb::Arm, wem::RigSide::Left);
+    REQUIRE(got != nullptr);
+    CHECK(wem::AngleDeg(got->bone, want->bone) < 1.0f);
+    CHECK(wem::LineAngleDeg(got->spread, want->spread) < 1.0f);
+}
+
+TEST_CASE("the shoulders are squared on a spine beside the pelvis", "[tpose][solve]") {
+    // A root the pelvis and the spine both hang from, the whole figure bound
+    // yawed: squaring the hips turns the pelvis alone, so the chest has to be
+    // squared on its own branch.
+    Extras extras;
+    extras.branched = true;
+    for (const f32 yaw : {25.7f, -55.9f}) {
+        Figure figure(yaw, extras);
+        const wem::TPoseResult result = wem::SolveTPose(figure.document, 0);
+        const std::vector<wem::Transform> rest = wem::TPoseRest(figure.document.models.front(), result);
+        INFO("bound yawed by " << yaw << " degrees");
+        CHECK(std::fabs(OffPlusY(rest, figure.hipLeft, figure.hipRight)) < 0.5f);
+        CHECK(std::fabs(OffPlusY(rest, figure.shoulderLeft, figure.shoulderRight)) < 0.5f);
+    }
+}
+
+TEST_CASE("a leg raised to stand level says where it stands", "[tpose][solve][level]") {
+    // R§3.5: the left leg three units short, so the right one bends to stand
+    // level. Its row gives the raise, the aim it traded for it and the turns
+    // that are in the pose, not the figures its own solve left.
+    Figure figure(0.0f);
+    wem::Model& model = figure.document.models.front();
+    const std::vector<wem::Limb> left = LimbsOf(model, wem::RigLimb::Leg, wem::RigSide::Left);
+    const std::vector<wem::Limb> right = LimbsOf(model, wem::RigLimb::Leg, wem::RigSide::Right);
+    REQUIRE_FALSE(left.empty());
+    REQUIRE_FALSE(right.empty());
+    MovePivot(model, left.front().end, model.nodes.nodes[left.front().end].pivot + Vector3f{0, 0, 3});
+    wem::TPoseRules rules;
+    rules.canon.spreadDeg = 0;
+    const wem::TPoseResult result = wem::SolveTPose(figure.document, 0, rules);
+    const wem::TPoseLimb* row = RowOf(result, wem::RigLimb::Leg, wem::RigSide::Right);
+    REQUIRE(row != nullptr);
+    REQUIRE(row->raised > 1.0f);
+    CHECK(row->landedDeg > wem::kAimTolerance);
+    const std::vector<wem::Transform> rest = wem::TPoseRest(model, result);
+    const wem::Limb& leg = right.front();
+    const Vector3f upperWant = rules.canon.Direction(wem::RigLimb::Leg, wem::RigSide::Right, wem::RigRole::Upper);
+    CHECK(std::fabs(DegreesBetween(AimOf(rest, leg.upper, leg.lower), upperWant) - row->aimDeg) < 0.01f);
+    f32 turned = 0;
+    for (const wem::TPoseJoint& joint : result.joints)
+        if (joint.node == leg.upper || joint.node == leg.lower || joint.node == leg.end)
+            turned = std::max(turned, joint.turnDeg);
+    CHECK(row->turnDeg == turned);
+}
+
+TEST_CASE("a leg raised to stand level stays inside its knee's limits", "[tpose][solve][level]") {
+    // The same stance, the raised knee under a `Bend` record that holds it to a
+    // degree past where the leg's own solve leaves it, either way round: the
+    // raise stops at the limit or does not happen, and never passes it.
+    for (const f32 sign : {1.0f, -1.0f}) {
+        Figure figure(0.0f);
+        wem::Model& model = figure.document.models.front();
+        const std::vector<wem::Limb> left = LimbsOf(model, wem::RigLimb::Leg, wem::RigSide::Left);
+        const std::vector<wem::Limb> right = LimbsOf(model, wem::RigLimb::Leg, wem::RigSide::Right);
+        REQUIRE_FALSE(left.empty());
+        REQUIRE_FALSE(right.empty());
+        MovePivot(model, left.front().end, model.nodes.nodes[left.front().end].pivot + Vector3f{0, 0, 3});
+        wem::TPoseRules rules;
+        rules.canon.spreadDeg = 0;
+        rules.symmetry = false;
+        // Where the right knee stands with no record, and with no raise: the
+        // left leg as long as the right.
+        const u32 knee = right.front().lower;
+        f32 solved = 0;
+        {
+            Figure even(0.0f);
+            wem::Model& same = even.document.models.front();
+            const wem::TPoseResult result = wem::SolveTPose(even.document, 0, rules);
+            solved = BendAbout(same, wem::TPoseRest(same, result), knee, Vector3f{0, 1, 0});
+        }
+        wem::Joint joint;
+        joint.motion = wem::JointMotion::Bend;
+        joint.axis = wem::JointAxis::Y;
+        joint.low = sign > 0 ? -60.0f : solved - 1.0f;
+        joint.high = sign > 0 ? solved + 1.0f : 60.0f;
+        model.nodes.nodes[knee].skin.joint = joint;
+        const wem::TPoseResult result = wem::SolveTPose(figure.document, 0, rules);
+        const f32 bend = BendAbout(model, wem::TPoseRest(model, result), knee, Vector3f{0, 1, 0});
+        INFO("limits " << joint.low << ".." << joint.high << ", the knee at " << bend << " (solved at " << solved << ")");
+        CHECK(bend >= joint.low - 0.1f);
+        CHECK(bend <= joint.high + 0.1f);
+    }
+}
+
+TEST_CASE("the trunk stands where the twin's does, its neck leaning as the twin's", "[tpose][solve][trunk]") {
+    // R§3.6, Q1's rule on. A rig that is its own twin turns nothing; one whose
+    // neck and head lean further forward than its twin's comes back to the
+    // twin's trunk, and its neck to the twin's.
+    Extras extras;
+    extras.head = true;
+    wem::TPoseRules rules;
+    rules.spineAndHead = true;
+    {
+        Figure figure(0.0f, extras);
+        wem::Model& model = figure.document.models.front();
+        const wem::RigDirections own = wem::DirectionsAtBind(model);
+        REQUIRE(own.trunk.length() > 0.5f);
+        REQUIRE(wem::AngleDeg(own.trunk, own.headBone) > 10.0f);
+        wem::TPoseInputs inputs;
+        inputs.donor = &own;
+        const wem::TPoseResult result = wem::SolveTPose(figure.document, 0, rules, inputs);
+        for (const wem::TPoseJoint& joint : result.joints) {
+            INFO(model.nodes.nodes[joint.node].name);
+            CHECK(joint.turnDeg < 0.5f);
+        }
+    }
+    Figure twin(0.0f, extras);
+    const wem::RigDirections donor = wem::DirectionsAtBind(twin.document.models.front());
+    Figure figure(0.0f, extras);
+    wem::Model& model = figure.document.models.front();
+    MovePivot(model, figure.neck, model.nodes.nodes[figure.neck].pivot + Vector3f{5, 0, -1});
+    MovePivot(model, figure.head, model.nodes.nodes[figure.head].pivot + Vector3f{9, 0, -3});
+    REQUIRE(wem::AngleDeg(wem::DirectionsAtBind(model).trunk, donor.trunk) > 3.0f);
+    wem::TPoseInputs inputs;
+    inputs.donor = &donor;
+    const wem::TPoseResult result = wem::SolveTPose(figure.document, 0, rules, inputs);
+    const wem::RigDirections after = wem::DirectionsOf(model, wem::TPoseRest(model, result));
+    CHECK(wem::AngleDeg(after.trunk, donor.trunk) < 1.0f);
+    CHECK(wem::AngleDeg(after.headBone, donor.headBone) < 1.0f);
+}
+
+TEST_CASE("a solved joint's source is where its target came from", "[tpose][solve]") {
+    // Which rung the hinge came off is the row's; the joint is the canon's
+    // (`Record`) or the twin's, never `Clips` — that is a frame taken from a
+    // clip — nor `BindFrame`, which nothing solves from.
+    Figure figure(0.0f, true);
+    wem::Model& model = figure.document.models.front();
+    const std::vector<wem::Limb> arms = LimbsOf(model, wem::RigLimb::Arm, wem::RigSide::Left);
+    REQUIRE_FALSE(arms.empty());
+    AddBendClip(figure.document, arms.front().lower, Vector3f{0.3f, 1.0f, 0.2f});
+    model.nodes.poseSchema.push_back(wem::PoseSchema{});
+    model.nodes.poseSchema.back().space = wem::PoseSpace::Model;
+    wem::TPoseRules rules;
+    rules.canon.spreadDeg = 0;
+    const wem::TPoseResult result = wem::SolveTPose(figure.document, 0, rules);
+    const wem::TPoseLimb* row = RowOf(result, wem::RigLimb::Arm, wem::RigSide::Left);
+    REQUIRE(row != nullptr);
+    CHECK(row->hinge.source == wem::HingeSource::Clips);
+    REQUIRE_FALSE(result.joints.empty());
+    for (const wem::TPoseJoint& joint : result.joints) {
+        INFO(model.nodes.nodes[joint.node].name);
+        CHECK(joint.source == wem::TPoseSource::Record);
+    }
+}
+
+TEST_CASE("an explicit bind is not solved", "[tpose][solve]") {
+    // Every turn is about a pivot in a rest whose locals are the identity.
+    Figure figure(25.7f);
+    figure.document.models.front().nodes.rig = wem::RigConvention::ExplicitBind;
+    const wem::TPoseResult result = wem::SolveTPose(figure.document, 0);
+    CHECK(result.joints.empty());
+    CHECK(result.limbs.empty());
 }

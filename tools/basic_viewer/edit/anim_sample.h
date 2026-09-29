@@ -56,6 +56,9 @@ struct PoseTime {
     /// The plays to pose instead of @ref clip alone (the Animations
     /// workspace's mix, §7.4); the global loops still read @ref globalMs.
     const wem::Mix* mix = nullptr;
+    /// Whether the global loops play at all: off for a rest, which is where
+    /// the model stands with nothing playing.
+    bool globals = true;
 };
 
 /// @p when as the `Animator` plays it: @ref PoseTime::mix, or its clip at its
@@ -87,6 +90,13 @@ std::vector<u8> SampleChannel(const wem::Document& document, u32 model, const we
 bool SectionDrawn(const wem::Document& document, u32 model, const wem::MeshSection& section,
                   const wem::AnimChannel* alpha, const PoseTime& when);
 
+/// The geosets, numbered as @p geosetsOfMesh numbers them, whose keyed alpha
+/// reads 0 at the start of @p model's first clip named Stand (case ignored,
+/// `Document::clips` order): what a model shows only in its Decay, drawn at
+/// rest by its static alpha. Empty when the model has no Stand.
+std::vector<i32> GeosetsUnseenAtStand(const wem::Document& document, u32 model,
+                                      std::span<const std::vector<u32>> geosetsOfMesh);
+
 /// Every node's pose at @p when, by the `Animator`: each clip read by its own
 /// rule, the layers and plays blended, and composed parents first as the
 /// model's rig composes (`MdxHierarchy`'s way on a pivot rig, don't-inherit
@@ -115,9 +125,11 @@ bool Constrained(const wem::Document& document, u32 model);
 /// @p deltas is the Skin workspace's hand-moved bones (§11.2, `skin_pose.h`),
 /// applied to each node's own transform BEFORE its children compose from it, so
 /// a rotated shoulder takes the whole arm with it. Empty for every other
-/// caller, which is the animation alone.
+/// caller, which is the animation alone. @p constrain off skips the constraint
+/// stages, for a caller that reads only `t`, `r` and `s` (a clip frame taken as
+/// a pose), which no constraint moves.
 NodePose PoseNodes(const wem::Document& document, u32 model, const PoseTime& when,
-                   std::span<const NodeDelta> deltas = {});
+                   std::span<const NodeDelta> deltas = {}, bool constrain = true);
 
 /// @p track turned further by @p delta, both about the node's pivot in the
 /// parent's space: how a hand-moved bone is posed (EDIT_MODE_SKIN_DESIGN.md

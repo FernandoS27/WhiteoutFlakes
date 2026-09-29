@@ -487,7 +487,19 @@ void PlaybackController::OnModelLoaded(DocumentState& state, model::Actor* hero,
 
 void PlaybackController::PublishHiddenGeosets() {
     const DocumentState& state = State();
-    service_.SetGeosetsViewHidden(state.focusActor, state.hiddenGeosets);
+    // Armed, the pose is judged on the figure, not on the gore a decay lays
+    // round its feet (EDIT_MODE_REPOSING_DESIGN.md Q7). The user's own list is
+    // never written: the union is what is drawn.
+    const bool armed = state.mode == ViewerMode::Edit && state.workspace == Workspace::Nodes && state.repose.open;
+    if (!armed || state.unseenAtStand.empty()) {
+        service_.SetGeosetsViewHidden(state.focusActor, state.hiddenGeosets);
+        return;
+    }
+    std::vector<i32> hidden = state.hiddenGeosets;
+    hidden.insert(hidden.end(), state.unseenAtStand.begin(), state.unseenAtStand.end());
+    std::sort(hidden.begin(), hidden.end());
+    hidden.erase(std::unique(hidden.begin(), hidden.end()), hidden.end());
+    service_.SetGeosetsViewHidden(state.focusActor, hidden);
 }
 
 void PlaybackController::OnEffectLoaded(DocumentState& state, model::Actor* hero) {

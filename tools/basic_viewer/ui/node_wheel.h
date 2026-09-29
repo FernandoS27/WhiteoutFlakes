@@ -92,7 +92,7 @@ public:
     /// never both.
     /// Pose and Animate are the Animations workspace's, in the two slots Copy
     /// and Create leave empty there (EDIT_MODE_READABILITY_DESIGN.md §11.2).
-    enum class Submenu : u8 { None, Copy, SelectByKind, Create, Show, Pose, Animate, Rig, TPose };
+    enum class Submenu : u8 { None, Copy, SelectByKind, Create, Show, Pose, Animate, Rig, Repose };
 
     /// What one sector or row does when it fires. Public because the drawing
     /// takes the items alone and the ids stay here beside them.

@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <bit>
+#include <cctype>
 #include <cmath>
 #include <cstring>
 #include <optional>
@@ -101,6 +102,44 @@ bool SectionDrawn(const wem::Document& document, u32 model, const wem::MeshSecti
     return value->size() == sizeof(f32) && Load<f32>(value->data()) > 0.0f;
 }
 
+std::vector<i32> GeosetsUnseenAtStand(const wem::Document& document, u32 model,
+                                      std::span<const std::vector<u32>> geosetsOfMesh) {
+    std::vector<i32> out;
+    if (model >= document.models.size())
+        return out;
+    u32 stand = wem::kInvalidIndex;
+    for (u32 c = 0; c < document.clips.size() && stand == wem::kInvalidIndex; ++c) {
+        const wem::Clip& clip = document.clips[c];
+        if (clip.model != model || IsGlobalLoop(clip) || clip.name.size() < 5)
+            continue;
+        bool named = true;
+        for (usize i = 0; i < 5; ++i)
+            named = named && std::tolower(static_cast<unsigned char>(clip.name[i])) == "stand"[i];
+        if (named)
+            stand = c;
+    }
+    if (stand == wem::kInvalidIndex)
+        return out;
+    const wem::Model& owner = document.models[model];
+    const PoseTime start{stand, 0, 0};
+    for (u32 m = 0; m < owner.meshes.size() && m < geosetsOfMesh.size(); ++m) {
+        const wem::Mesh& mesh = owner.meshes[m];
+        for (u32 s = 0; s < mesh.sections.size() && s < geosetsOfMesh[m].size(); ++s) {
+            const wem::AnimChannel* alpha = nullptr;
+            for (const wem::AnimChannel& channel : owner.animChannels.channels)
+                if (channel.target.kind == wem::TrackTarget::Kind::Section && channel.target.mesh == m &&
+                    channel.target.sub == s && channel.target.channel == wem::Channel::Alpha)
+                    alpha = &channel;
+            // Keyed only: a geoset nothing keys shows its static alpha in every
+            // clip, so rest already draws it as it plays.
+            if (alpha && !SectionDrawn(document, model, mesh.sections[s], alpha, start))
+                out.push_back(static_cast<i32>(geosetsOfMesh[m][s]));
+        }
+    }
+    std::sort(out.begin(), out.end());
+    return out;
+}
+
 bool Billboarded(const wem::NodeTree& tree, u32 node) {
     constexpr u32 kTurns = static_cast<u32>(NF::Billboarded) | static_cast<u32>(NF::BillboardedLockX) |
                            static_cast<u32>(NF::BillboardedLockY) |
@@ -175,6 +214,7 @@ wem::Mix MixOf(const PoseTime& when) {
         mix.plays.push_back(wem::Play{when.clip, static_cast<f32>(when.ms) / 1000.0f, 1.0f, true});
     // A negative global clock reads every global loop at the animation's time.
     mix.worldSeconds = static_cast<f32>(when.globalMs >= 0 ? when.globalMs : static_cast<i32>(when.ms)) / 1000.0f;
+    mix.globals = when.globals;
     return mix;
 }
 
@@ -187,7 +227,7 @@ bool Constrained(const wem::Document& document, u32 model) {
 }
 
 NodePose PoseNodes(const wem::Document& document, u32 model, const PoseTime& when,
-                   std::span<const NodeDelta> deltas) {
+                   std::span<const NodeDelta> deltas, bool constrain) {
     NodePose pose;
     if (model >= document.models.size())
         return pose;
@@ -223,7 +263,7 @@ NodePose PoseNodes(const wem::Document& document, u32 model, const PoseTime& whe
     // The constraint and IK stages, which keep no state (§5.2); physics is the
     // pose feed's, which does. They rewrite the locals they place, which a key
     // must not take back in: a linked node would key its carrier twice.
-    if (!document.models[model].poseStages.empty()) {
+    if (constrain && !document.models[model].poseStages.empty()) {
         wem::StageRunner(document, model).constrain(animator, MixOf(when), sampled);
         pose.linked.assign(count, 0);
         for (const wem::PoseStage& stage : document.models[model].poseStages)

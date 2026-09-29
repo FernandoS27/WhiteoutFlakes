@@ -161,7 +161,7 @@ TEST_CASE("a solved T-pose round-trips through a .wem", "[tpose][record]") {
     const edit::SkinSetupEdit step = edit::StoreTPose(model, result);
     REQUIRE_FALSE(step.empty());
     REQUIRE(model.tPose != wem::kInvalidIndex);
-    REQUIRE(model.testPoses[model.tPose].name == std::string(edit::kTPoseName));
+    REQUIRE(model.testPoses[model.tPose].name == std::string(edit::kReposeName));
     // Rest is the base: a T-pose is what the rig SHOULD rest in.
     CHECK(model.testPoses[model.tPose].clip == wem::kInvalidIndex);
 
@@ -203,9 +203,10 @@ TEST_CASE("a solved T-pose round-trips through a .wem", "[tpose][record]") {
 }
 
 TEST_CASE("a MODL written before v5 has no T-pose", "[tpose][record]") {
-    // `tPose` is the model record's last field, so a build without it wrote
-    // four bytes fewer. Cut them and stamp the chunk v4: this is the file such
-    // a build would have produced.
+    // `tPose` is the model record's v5 field, and every field after it came
+    // later still, so a build without it wrote the record up to it and no
+    // further. Cut from it to the chunk's end and stamp the chunk v4: this is
+    // the file such a build would have produced.
     wem::Document document = Import();
     wem::Model& model = document.models.front();
     model.testPoses.push_back(wem::TestPose{});
@@ -221,30 +222,30 @@ TEST_CASE("a MODL written before v5 has no T-pose", "[tpose][record]") {
                 entries.size() * sizeof(wem::IndexEntry));
 
     bool cut = false;
+    u32 gone = 0;
     for (u32 i = 0; i < header.indexCount && !cut; ++i) {
         wem::IndexEntry& entry = entries[i];
         if (entry.tag != wem::ChunkTagTraits<wem::Model>::value)
             continue;
+        REQUIRE(entry.count == 1u);
         const u32 end = ChunkEnd(header, entries, entry, bytes.size());
         for (u32 at = entry.offset; at + 4 <= end; ++at) {
             u32 word = 0;
             std::memcpy(&word, bytes.data() + at, 4);
             if (word != 0x7B05E123u)
                 continue;
-            // It is the last field, so what follows it is the next chunk.
-            CHECK(at + 4 == end);
-            std::memmove(bytes.data() + at, bytes.data() + at + 4, bytes.size() - at - 4);
-            bytes.resize(bytes.size() - 4);
+            gone = end - at;
+            bytes.erase(bytes.begin() + at, bytes.begin() + end);
             entry.version = 4;
             cut = true;
             break;
         }
-        // The index and the header both move with the four bytes that went.
+        // The index and the header both move with the bytes that went.
         if (cut) {
             for (wem::IndexEntry& other : entries)
                 if (other.offset > entry.offset)
-                    other.offset -= 4;
-            header.indexOffset -= 4;
+                    other.offset -= gone;
+            header.indexOffset -= gone;
             std::memcpy(bytes.data(), &header, sizeof(header));
             std::memcpy(bytes.data() + header.indexOffset, entries.data(),
                         entries.size() * sizeof(wem::IndexEntry));
@@ -304,7 +305,7 @@ TEST_CASE("a re-solve keeps what you set by hand", "[tpose][record]") {
     const u32 elbow = NodeNamed(document, "L_lwr_arm_bind_jnt");
     REQUIRE(elbow != wem::kInvalidNode);
     const Quaternion mine = Quaternion::from_axis_angle(Vector3f{1, 0, 0}, 0.4f);
-    REQUIRE_FALSE(edit::CorrectTPose(model, elbow, mine).empty());
+    REQUIRE(edit::WriteReposeDelta(model, elbow, wem::PoseDelta{mine, Vector3f{0, 0, 0}}));
     CHECK(model.nodes.nodes[elbow].skin.poseSources[slot] == wem::TPoseSource::You);
 
     wem::TPoseInputs inputs;

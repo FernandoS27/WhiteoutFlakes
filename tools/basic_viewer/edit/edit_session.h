@@ -374,10 +374,14 @@ struct TransformOptions {
     bool snapScale = false;
     f32 scaleStepPct = 10.0f;
     /// Auto IK (EDIT_MODE_AUTO_IK_DESIGN.md §4): a switch on Move and Rotate,
-    /// in Animations only, where it writes keys. `T` toggles it.
+    /// in Animations, where it writes keys; `T` toggles it there.
     bool autoIk = false;
+    /// Reposing's own (EDIT_MODE_REPOSING_DESIGN.md Q5), on: a pose is set
+    /// by its chains, and the keys Animations writes are not. `T` toggles it
+    /// while Reposing is armed.
+    bool reposeAutoIk = true;
     /// How many joints a node that is not a limb reaches with (§4): 1 to 8,
-    /// PageUp and PageDown, during a drag or between.
+    /// PageUp and PageDown wherever Auto IK is.
     u32 chainLength = 2;
 };
 

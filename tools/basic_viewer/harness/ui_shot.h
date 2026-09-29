@@ -7,7 +7,8 @@
 // gates never build an ImGui frame.
 //
 // Panels: main, menu-file, edit-menu-file (the same, in Edit Mode, where Save
-// and Save As write the buffer), new-model (File ▸ New's prompt: the name and
+// and Save As write the buffer), edit-entry (Edit Model's question: what the
+// conversion optimizes, the T-pose's nodes kept), new-model (File ▸ New's prompt: the name and
 // the three profiles a model can be authored in), edit-new (what answering it
 // leaves — a model made from nothing, on its own tab, already in Edit Mode),
 // edit-new-generic (the same answered Generic, which is the one spawned through
@@ -37,14 +38,16 @@
 //   onto the farthest node: the Edit tab's Constraints section, and the mesh
 //   following it at rest), edit-anim-constraint (the same, Stand playing),
 //   edit-preview-constraint (the same, played in the Preview workspace),
-// edit-nodes-tpose (the T-Pose section on a solved rig),
-// edit-nodes-tpose-preview (the mesh standing in the pose, markers on it),
-// edit-nodes-tpose-report (what a re-bind would do, before it runs),
-// edit-nodes-tpose-fit (the same report with Favour the animations on, which
-//   is the only way the rest-mesh drift row appears),
-// edit-nodes-tpose-mode (the mode armed: the pose shown, the bones in their
-//   provenance colours, the Still off list; WDX_TPOSE_TWIN names a twin file
-//   for a model opened from disk),
+// edit-nodes-repose (Reposing armed, nothing posed yet), edit-nodes-repose-solved
+//   (the T-Pose tool solved: the mesh in the pose, the bones in their provenance
+//   colours, the Still off list), edit-nodes-repose-report (what a re-bind would
+//   do, before it runs), edit-nodes-repose-fit (the same report with Favour the
+//   animations on, the only way the rest-mesh drift row appears),
+//   edit-nodes-repose-free-move (a pad moved freely, the mesh it holds following),
+//   edit-nodes-repose-apply (after Make this the rest pose: the pose empty, the
+//   mesh the new rest), edit-nodes-repose-clip (Attack's middle taken as the pose,
+//   ▸ From a clip open); WDX_TPOSE_TWIN names a twin file for a model opened from
+//   disk, and the rest to compare with is plain edit-nodes,
 // edit-nodes-frozen (a rig with some nodes hidden and some
 // frozen grey, both marked in Select from List), edit-nodes-gizmo-drag (the
 // Move gizmo with a 5-unit snap, for --ui-shot-drag on one of its handles),

@@ -73,7 +73,8 @@ inline constexpr u32 kSelectedHoveredRgba = 0xFF60C2FFu;
 
 /// The T-pose's provenance inks, shared by the bodies and the panel's legend.
 inline constexpr u32 kTPoseTwinRgba = 0xFFD2C850u;   ///< From the twin: teal.
-inline constexpr u32 kTPoseSolvedRgba = 0xFFFF966Eu; ///< Solved from the record or the clips: blue.
+inline constexpr u32 kTPoseSolvedRgba = 0xFFFF966Eu; ///< Solved from the record: blue.
+inline constexpr u32 kTPoseClipRgba = 0xFFE678C8u;   ///< Taken from a clip's frame: violet.
 inline constexpr u32 kTPoseYoursRgba = 0xFF3CAAFFu;  ///< Set by hand: orange.
 
 /// How wide a selected or hovered node's lines are drawn, in pixels: its state

@@ -159,6 +159,9 @@ private:
     bool OpenMeshForShot(std::string_view panel);
     /// The Skin workspace's shots (EDIT_MODE_SKIN_DESIGN.md §17, S8).
     bool OpenSkinForShot(std::string_view panel);
+    /// `edit-nodes-repose-free-move`, `-apply` and `-clip`: the gesture, the
+    /// press and the take, once the actor is on the GPU.
+    bool ReposeAfterSettleForShot(std::string_view panel);
     /// `EditAfterSettleForShot` for the Skin workspace.
     bool EditSkinAfterSettleForShot(std::string_view panel);
     /// The Profiles workspace's shots.

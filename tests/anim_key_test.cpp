@@ -1493,6 +1493,48 @@ TEST_CASE("a face riding a rider comes along with the mount, listed first or not
     }
 }
 
+TEST_CASE("Reposing's Body move carries its riders, and its one entry takes them back", "[anim][auto-ik][repose]") {
+    // The mount a keyed drag carries (§4), moved in the pending pose instead:
+    // the rider and the face riding it keep their seats, and the gesture's
+    // entry holds them with the horse.
+    edit::EditSession session = SessionOf(Mounted());
+    wem::Document& document = session.Document();
+    const wem::NodeTree& tree = document.models[0].nodes;
+    const u32 face = NodeNamed(document, "hd_anim_bind_jnt");
+    const u32 head = NodeNamed(document, "bone_head");
+    const u32 horse = NodeNamed(document, "mount_pelvis_bind_jnt");
+    const u32 rider = NodeNamed(document, "pelvis_bind_jnt");
+    const u32 saddle = tree.nodes[rider].rig.ridesWith;
+    REQUIRE(saddle < tree.size());
+    const edit::NodePose press = edit::PoseRepose(document, 0);
+    edit::ReposeGesture gesture = edit::BeginReposeGesture(document, 0, std::span<const u32>(&horse, 1), horse,
+                                                          edit::TransformTool::Move, 2, true, false);
+    REQUIRE(gesture.drag.plan.action == edit::AutoIkAction::Body);
+    for (const u32 carried : {face, rider}) {
+        CAPTURE(tree.nodes[carried].name);
+        CHECK(std::find(gesture.drag.plan.riders.begin(), gesture.drag.plan.riders.end(), carried) !=
+              gesture.drag.plan.riders.end());
+    }
+    REQUIRE(edit::ApplyReposeIk(document, 0, gesture.drag, Matrix44f::translation(Vector3f{0, 0, -8})));
+    const edit::NodePose after = edit::PoseRepose(document, 0);
+    CHECK(Origin(after.frame[horse]).z == Approx(Origin(press.frame[horse]).z - 8.0f).margin(1e-3));
+    for (const auto& [carried, host] : {std::pair{rider, saddle}, std::pair{face, head}}) {
+        CAPTURE(tree.nodes[carried].name);
+        const Matrix44f was = press.frame[carried] * Matrix44f::inverse(press.frame[host]);
+        const Matrix44f is = after.frame[carried] * Matrix44f::inverse(after.frame[host]);
+        CHECK((Origin(is) - Origin(was)).length() < 0.01f);
+    }
+    CHECK((Origin(after.frame[rider]) - Origin(press.frame[rider])).length() > 1.0f);
+    edit::SkinSetupEdit entry = edit::EndReposeGesture(document, 0, gesture);
+    REQUIRE_FALSE(entry.empty());
+    edit::Undo(document, entry, 0);
+    const edit::NodePose undone = edit::PoseRepose(document, 0);
+    for (const u32 n : {horse, rider, face}) {
+        CAPTURE(tree.nodes[n].name);
+        CHECK((Origin(undone.frame[n]) - Origin(press.frame[n])).length() < 1e-4f);
+    }
+}
+
 TEST_CASE("the HD Footman's pelvis down 10 bends the legs and keeps the ankles",
           "[anim][auto-ik][corpus]") {
     std::optional<wem::Document> footman = ShippedMdx("war3.w3mod/_hd.w3mod/units/human/footman/footman.mdx");

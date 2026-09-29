@@ -8,43 +8,33 @@
 
 namespace whiteout::flakes::edit {
 
-namespace {
-
-/// Where the T-pose is kept, or `kInvalidIndex`. The model's own answer when it
-/// has one; otherwise the slot the name already claims, so a pose saved under
-/// that name by hand is adopted rather than duplicated.
-u32 SlotOf(const wem::Model& model) {
-    if (model.tPose < model.testPoses.size())
-        return model.tPose;
-    const auto at = std::find_if(model.testPoses.begin(), model.testPoses.end(),
-                                 [](const wem::TestPose& one) { return one.name == kTPoseName; });
-    return at == model.testPoses.end() ? wem::kInvalidIndex
-                                       : static_cast<u32>(at - model.testPoses.begin());
+std::optional<wem::OptimizeOptions> OptimizeOptionsOf(const ConversionOptimize& choice, bool import) {
+    if (!choice.any())
+        return std::nullopt;
+    wem::OptimizeOptions options;
+    options.mergeMeshes = choice.meshes;
+    options.mergeBlended = choice.blended;
+    options.reduceNodes = choice.nodes;
+    options.mergeMaterials = choice.materials;
+    options.reduceKeys = choice.keys;
+    // Optimized away, a hand is read along a finger and turns ~126°
+    // (EDIT_MODE_REPOSING_PLAN.md §0 row 12).
+    if (import && choice.nodes && choice.keepTPose)
+        options.keepNodes = wem::TPoseNodes;
+    return options;
 }
 
-} // namespace
-
 SkinSetupEdit StoreTPose(wem::Model& model, const wem::TPoseResult& result) {
-    if (result.joints.empty())
+    // Limbs with no turn are a pose that is the bind: stored, not skipped.
+    if (result.joints.empty() && result.limbs.empty())
         return {};
 
     SkinSetupCapture capture;
-    // Storing one resizes every node's lists, so every node is captured along
-    // with the list itself — `SaveTestPose`'s rule, for the same reason.
+    // Storing one may add the slot, which resizes every node's lists, so every
+    // node is captured along with the list itself — `SaveTestPose`'s rule.
     CaptureSkinPoses(capture, model);
     CaptureSkinAllNodes(capture, model);
-
-    u32 slot = SlotOf(model);
-    if (slot == wem::kInvalidIndex) {
-        slot = static_cast<u32>(model.testPoses.size());
-        wem::TestPose pose;
-        pose.name = kTPoseName;
-        // Rest is the base: a T-pose is what the rig SHOULD rest in, so a clip
-        // frame underneath it would be a pose of a pose.
-        pose.clip = wem::kInvalidIndex;
-        model.testPoses.push_back(pose);
-    }
-    model.tPose = slot;
+    AddReposeSlot(model);
 
     std::vector<const wem::TPoseJoint*> turn(model.nodes.size(), nullptr);
     for (const wem::TPoseJoint& joint : result.joints)
@@ -54,87 +44,40 @@ SkinSetupEdit StoreTPose(wem::Model& model, const wem::TPoseResult& result) {
     const std::vector<Quaternion> delta = wem::TPoseDeltaTurns(model.nodes, result);
 
     for (u32 n = 0; n < model.nodes.size(); ++n) {
-        wem::NodeSkinSetup& skin = model.nodes.nodes[n].skin;
-        skin.poseDeltas.resize(model.testPoses.size());
-        skin.poseSources.resize(model.testPoses.size(), wem::TPoseSource::None);
-        // A joint the solve did not reach is the identity here, not a gap: a
-        // node whose list is short reads as a node added since (§11.5).
-        skin.poseDeltas[slot] = wem::PoseDelta{};
-        skin.poseSources[slot] = wem::TPoseSource::None;
-        if (turn[n] == nullptr)
+        // Yours is kept whole (§3): the solve read it in its parent's space
+        // and left it, and the translation it may carry is a move no solve
+        // turns. So is a clip frame's joint no rule reached (D§3: onto the
+        // stored deltas); one a rule did turn keeps the frame's move.
+        const wem::TPoseSource was = ReposeSourceOf(model, n);
+        const bool clip = was == wem::TPoseSource::Clips;
+        if (was == wem::TPoseSource::You || (clip && (turn[n] == nullptr || turn[n]->source == was)))
             continue;
-        skin.poseDeltas[slot].rotation = delta[n];
-        skin.poseSources[slot] = turn[n]->source;
+        // A joint the solve did not reach is the identity here, not a gap.
+        const Vector3f moved = clip ? ReposeDeltaOf(model, n).translation : Vector3f{0, 0, 0};
+        if (turn[n] == nullptr)
+            WriteReposeDelta(model, n, wem::PoseDelta{}, wem::TPoseSource::None);
+        else
+            WriteReposeDelta(model, n, wem::PoseDelta{delta[n], moved}, turn[n]->source);
     }
     return MakeSkinSetupEdit(model, std::move(capture));
 }
 
-bool WriteTPoseCorrection(wem::Model& model, u32 node, const Quaternion& turn, wem::TPoseSource source) {
-    const u32 slot = SlotOf(model);
-    if (slot == wem::kInvalidIndex || node >= model.nodes.size())
-        return false;
-    wem::NodeSkinSetup& skin = model.nodes.nodes[node].skin;
-    skin.poseDeltas.resize(model.testPoses.size());
-    skin.poseSources.resize(model.testPoses.size(), wem::TPoseSource::None);
-    skin.poseDeltas[slot].rotation = turn;
-    skin.poseSources[slot] = source;
-    return true;
-}
-
-Quaternion TPoseTurnOf(const wem::Model& model, u32 node) {
-    const u32 slot = SlotOf(model);
-    if (slot == wem::kInvalidIndex || node >= model.nodes.size())
-        return Quaternion::identity();
-    const wem::NodeSkinSetup& skin = model.nodes.nodes[node].skin;
-    return slot < skin.poseDeltas.size() ? skin.poseDeltas[slot].rotation
-                                         : Quaternion::identity();
-}
-
-NodePose PoseTPose(const wem::Document& document, u32 model) {
+SkinSetupEdit SolveAndStoreTPose(wem::Document& document, u32 model, const wem::TPoseRules& rules,
+                                 const wem::RigDirections* twin, wem::TPoseResult& solved) {
+    solved = {};
     if (model >= document.models.size())
         return {};
-    const wem::Model& owner = document.models[model];
-    return PoseNodes(document, model, PoseTime{}, TestPoseDeltas(owner, SlotOf(owner)));
-}
-
-bool TurnTPoseJoint(wem::Model& model, u32 node, const NodePose& posed, const Quaternion& turn) {
-    if (SlotOf(model) == wem::kInvalidIndex || node >= model.nodes.size() || node >= posed.frame.size())
-        return false;
-    // The node stands at `P * delta`, P its parent's posed frame: turned by
-    // `turn` in the world it is `turn * P * delta = P * delta'`.
-    const u32 parent = model.nodes.nodes[node].parent;
-    const Quaternion above = parent < posed.frame.size() && parent != node
-                                 ? wem::FromMatrix(posed.frame[parent]).rotation.normalized()
-                                 : Quaternion::identity();
-    return WriteTPoseCorrection(model, node,
-                                (above.conjugate() * turn * above * TPoseTurnOf(model, node)).normalized());
-}
-
-SkinSetupEdit ResetTPoseJoint(wem::Model& model, u32 node) {
-    const u32 slot = SlotOf(model);
-    if (slot == wem::kInvalidIndex || node >= model.nodes.size())
+    wem::TPoseInputs inputs;
+    // A re-solve keeps every joint a person set by hand (§3.1), in the slot
+    // however it was found: a pose adopted by name leaves `Model::tPose` unset.
+    inputs.keep = ReposeSlotOf(document.models[model]);
+    inputs.donor = twin;
+    solved = wem::SolveTPose(document, model, rules, inputs);
+    // No limb and no turn is a rig with nothing to offer; limbs with no turn
+    // are a pose that is the bind, and are stored as one.
+    if (solved.joints.empty() && solved.limbs.empty())
         return {};
-    SkinSetupCapture capture;
-    CaptureSkinNodes(capture, model, std::span<const u32>(&node, 1));
-    wem::NodeSkinSetup& skin = model.nodes.nodes[node].skin;
-    skin.poseDeltas.resize(model.testPoses.size());
-    skin.poseSources.resize(model.testPoses.size(), wem::TPoseSource::None);
-    skin.poseDeltas[slot] = wem::PoseDelta{};
-    skin.poseSources[slot] = wem::TPoseSource::None;
-    return MakeSkinSetupEdit(model, std::move(capture));
-}
-
-SkinSetupEdit LockTPoseJoint(wem::Model& model, u32 node) {
-    const u32 slot = SlotOf(model);
-    if (slot == wem::kInvalidIndex || node >= model.nodes.size())
-        return {};
-    SkinSetupCapture capture;
-    CaptureSkinNodes(capture, model, std::span<const u32>(&node, 1));
-    wem::NodeSkinSetup& skin = model.nodes.nodes[node].skin;
-    skin.poseDeltas.resize(model.testPoses.size());
-    skin.poseSources.resize(model.testPoses.size(), wem::TPoseSource::None);
-    skin.poseSources[slot] = wem::TPoseSource::You;
-    return MakeSkinSetupEdit(model, std::move(capture));
+    return StoreTPose(document.models[model], solved);
 }
 
 namespace {
@@ -163,25 +106,33 @@ Vector3f OriginOf(const Matrix44f& m) {
 /// equal bones it stops a degree short. A foot keeps the rotation it stood in.
 void StraightenLimb(wem::Document& document, u32 model, const wem::Limb& limb) {
     wem::Model& owner = document.models[model];
-    const NodePose press = PoseTPose(document, model);
+    const NodePose press = PoseRepose(document, model);
     const Vector3f upper = OriginOf(press.frame[limb.upper]);
     const Vector3f line = OriginOf(press.frame[limb.end]) - upper;
     const Vector3f u = OriginOf(press.frame[limb.lower]) - upper;
     if (u.length() < 1e-6f || line.length() < 1e-6f)
         return;
-    TurnTPoseJoint(owner, limb.upper, press, Arc(u, line));
+    TurnReposeJoint(owner, limb.upper, press, Arc(u, line));
     // The Lower's bone, wherever the Upper's turn left it, onto the same line.
-    const NodePose turned = PoseTPose(document, model);
+    const NodePose turned = PoseRepose(document, model);
     const Vector3f v = OriginOf(turned.frame[limb.end]) - OriginOf(turned.frame[limb.lower]);
     if (v.length() < 1e-6f)
         return;
-    TurnTPoseJoint(owner, limb.lower, turned, Arc(v, line));
+    TurnReposeJoint(owner, limb.lower, turned, Arc(v, line));
     if (owner.nodes.nodes[limb.end].rig.limb != wem::RigLimb::Leg)
         return;
-    const NodePose bent = PoseTPose(document, model);
+    const NodePose bent = PoseRepose(document, model);
     const Quaternion was = wem::FromMatrix(press.frame[limb.end]).rotation.normalized();
     const Quaternion is = wem::FromMatrix(bent.frame[limb.end]).rotation.normalized();
-    TurnTPoseJoint(owner, limb.end, bent, (was * is.conjugate()).normalized());
+    TurnReposeJoint(owner, limb.end, bent, (was * is.conjugate()).normalized());
+}
+
+/// @p v in the world through @p basis's linear part: how far a node's origin
+/// goes for a translation of @p v.
+Vector3f ThroughBasis(const Matrix44f& basis, const Vector3f& v) {
+    return Vector3f{v.x * basis.data[0][0] + v.y * basis.data[1][0] + v.z * basis.data[2][0],
+                    v.x * basis.data[0][1] + v.y * basis.data[1][1] + v.z * basis.data[2][1],
+                    v.x * basis.data[0][2] + v.y * basis.data[1][2] + v.z * basis.data[2][2]};
 }
 
 } // namespace
@@ -192,71 +143,91 @@ std::vector<u32> TPoseLimbJoints(const wem::Model& model, std::span<const u32> n
         if (node >= model.nodes.size())
             continue;
         if (const std::optional<wem::Limb> limb = wem::LimbOf(model.nodes, node)) {
-            for (const u32 joint : {limb->upper, limb->lower, limb->end})
-                if (std::find(joints.begin(), joints.end(), joint) == joints.end())
+            for (const u32 joint : {limb->upper, limb->lower, limb->hock, limb->end})
+                if (joint < model.nodes.size() && std::find(joints.begin(), joints.end(), joint) == joints.end())
                     joints.push_back(joint);
         }
     }
     return joints;
 }
 
-SkinSetupEdit ZeroTPoseJoints(wem::Model& model, std::span<const u32> nodes) {
-    const u32 slot = SlotOf(model);
+SkinSetupEdit MirrorTPoseLimbs(wem::Document& document, u32 model, std::span<const u32> nodes) {
+    if (model >= document.models.size())
+        return {};
+    wem::Model& owner = document.models[model];
+    const u32 slot = ReposeSlotOf(owner);
     if (slot == wem::kInvalidIndex)
         return {};
-    SkinSetupCapture capture;
-    CaptureSkinNodes(capture, model, nodes);
-    for (const u32 node : nodes) {
-        if (node >= model.nodes.size())
-            continue;
-        wem::NodeSkinSetup& skin = model.nodes.nodes[node].skin;
-        skin.poseDeltas.resize(model.testPoses.size());
-        skin.poseSources.resize(model.testPoses.size(), wem::TPoseSource::None);
-        skin.poseDeltas[slot] = wem::PoseDelta{};
-        skin.poseSources[slot] = wem::TPoseSource::None;
-    }
-    return MakeSkinSetupEdit(model, std::move(capture));
-}
-
-SkinSetupEdit MirrorTPoseLimbs(wem::Model& model, std::span<const u32> nodes) {
-    if (SlotOf(model) == wem::kInvalidIndex)
-        return {};
+    const wem::NodeTree& tree = owner.nodes;
     const std::vector<wem::skinning::BoneMirror> mirror =
-        wem::skinning::BuildBoneMirror(model.nodes, wem::skinning::MirrorAxis::Y);
-    // Reflected as the rows they are, in the model's space: a delta lives in
-    // its parent's space, and the two sides' parents need not mirror.
-    wem::TPoseResult rows = StoredTPose(model);
+        wem::skinning::BuildBoneMirror(tree, wem::skinning::MirrorAxis::Y);
+    // Turns are reflected as the rows they are, in the model's space: a delta
+    // lives in its parent's space, and the two sides' parents need not mirror.
+    // Across the plane the figure stands in (§0 row 11), as the moves are: on a
+    // DE rig bound yawed the model's own plane is 26-60 degrees off it.
+    wem::TPoseResult rows = StoredTPose(owner);
     const auto rowOf = [&](u32 node) {
         for (const wem::TPoseJoint& joint : rows.joints)
             if (joint.node == node)
                 return joint.turn;
         return Quaternion::identity();
     };
+    const NodePose before = PoseRepose(document, model);
+    const Vector3f across = MirrorNormalOf(document, model).normalized();
+    struct Write {
+        u32 joint;
+        Quaternion turn;
+        Vector3f step; ///< The partner's move, reflected, in the world.
+    };
     // Every partner read before any is written, so two limbs picked together
     // each take the other's as it was.
-    std::vector<std::pair<u32, Quaternion>> writes;
-    for (const u32 joint : TPoseLimbJoints(model, nodes)) {
+    std::vector<Write> writes;
+    for (const u32 joint : TPoseLimbJoints(owner, nodes)) {
         const u32 partner = joint < mirror.size() ? mirror[joint].node : wem::kInvalidNode;
-        if (partner >= model.nodes.size() || partner == joint)
+        if (partner >= tree.size() || partner == joint)
             continue;
+        // A turn's axis is a pseudovector: reflected, it comes back negated.
         const Quaternion q = rowOf(partner);
-        writes.emplace_back(joint, Quaternion{-q.x, q.y, -q.z, q.w});
+        const Vector3f axis{q.x, q.y, q.z};
+        const Vector3f turned = across * (2.0f * axis.dot(across)) - axis;
+        const Vector3f moved =
+            ThroughBasis(SolveFrameOf(tree, before, partner).translateBasis, ReposeDeltaOf(owner, partner).translation);
+        writes.push_back({joint, Quaternion{turned.x, turned.y, turned.z, q.w},
+                          moved - across * (2.0f * moved.dot(across))});
     }
     if (writes.empty())
         return {};
-    for (const auto& [joint, turn] : writes) {
-        std::erase_if(rows.joints, [&](const wem::TPoseJoint& row) { return row.node == joint; });
+
+    SkinSetupCapture capture;
+    CaptureSkinAllNodes(capture, owner);
+    for (const Write& write : writes) {
+        std::erase_if(rows.joints, [&](const wem::TPoseJoint& row) { return row.node == write.joint; });
         wem::TPoseJoint row;
-        row.node = joint;
-        row.turn = turn;
+        row.node = write.joint;
+        row.turn = write.turn;
         row.source = wem::TPoseSource::You;
         rows.joints.push_back(row);
     }
-    return StoreTPose(model, rows);
+    // Every node's turn from the rows, as a store writes them; each keeps the
+    // translation it holds.
+    const std::vector<Quaternion> turns = wem::TPoseDeltaTurns(tree, rows);
+    for (u32 n = 0; n < tree.size(); ++n) {
+        wem::PoseDelta delta = ReposeDeltaOf(owner, n);
+        delta.rotation = turns[n];
+        WriteReposeDelta(owner, n, delta, ReposeSourceOf(owner, n));
+    }
+    // Then the moves, into each joint's parent's frame as the turns now stand.
+    const NodePose turned = PoseRepose(document, model);
+    for (const Write& write : writes) {
+        wem::PoseDelta delta = ReposeDeltaOf(owner, write.joint);
+        delta.translation = StepInBasis(SolveFrameOf(tree, turned, write.joint), Matrix44f::translation(write.step));
+        WriteReposeDelta(owner, write.joint, delta, wem::TPoseSource::You);
+    }
+    return MakeSkinSetupEdit(owner, std::move(capture));
 }
 
 SkinSetupEdit StraightenTPoseLimbs(wem::Document& document, u32 model, std::span<const u32> nodes) {
-    if (model >= document.models.size() || SlotOf(document.models[model]) == wem::kInvalidIndex)
+    if (model >= document.models.size() || ReposeSlotOf(document.models[model]) == wem::kInvalidIndex)
         return {};
     wem::Model& owner = document.models[model];
     std::vector<wem::Limb> limbs;
@@ -279,78 +250,8 @@ SkinSetupEdit StraightenTPoseLimbs(wem::Document& document, u32 model, std::span
     return MakeSkinSetupEdit(owner, std::move(capture));
 }
 
-SkinSetupEdit CorrectTPose(wem::Model& model, u32 node, const Quaternion& turn) {
-    if (SlotOf(model) == wem::kInvalidIndex || node >= model.nodes.size())
-        return {};
-    SkinSetupCapture capture;
-    CaptureSkinNodes(capture, model, std::span<const u32>(&node, 1));
-    WriteTPoseCorrection(model, node, turn);
-    return MakeSkinSetupEdit(model, std::move(capture));
-}
-
 wem::TPoseResult StoredTPose(const wem::Model& model) {
-    return wem::TPoseFromDeltas(model, SlotOf(model));
+    return wem::TPoseFromDeltas(model, ReposeSlotOf(model));
 }
 
-
-// ---- Make this the rest pose (§5) ------------------------------------------------
-
-namespace {
-
-void Step(wem::Document& document, const RebindEdit& edit, u32 model, bool after) {
-    if (model >= document.models.size())
-        return;
-    document.models[model] = after ? edit.after : edit.before;
-    for (const auto& [index, clip] : after ? edit.clipsAfter : edit.clipsBefore)
-        if (index < document.clips.size())
-            document.clips[index] = clip;
-}
-
-} // namespace
-
-void Undo(wem::Document& document, const RebindEdit& edit, u32 model) {
-    // The extents last: they are read off the model, so putting them back
-    // before it would measure the model that is on its way out.
-    Step(document, edit, model, false);
-    Undo(document, edit.extents, model);
-}
-
-void Redo(wem::Document& document, const RebindEdit& edit, u32 model) {
-    Step(document, edit, model, true);
-    Redo(document, edit.extents, model);
-}
-
-RebindOutcome MakeRestPose(wem::Document& document, u32 model,
-                           std::span<const wem::Transform> rest,
-                           const wem::RebindOptions& options) {
-    RebindOutcome out;
-    if (model >= document.models.size())
-        return out;
-
-    RebindEdit edit;
-    // Read before anything moves: `Rebind` recomputes each mesh's bounds as it
-    // goes, so an extent read afterwards would restore the half-way state.
-    edit.extents.before = ReadExtents(document, model);
-    edit.before = document.models[model];
-    for (u32 c = 0; c < document.clips.size(); ++c)
-        if (document.clips[c].model == model)
-            edit.clipsBefore.emplace_back(c, document.clips[c]);
-
-    out.result = wem::Rebind(document, model, rest, options);
-    if (!out.result.ok || out.result.nodesMoved == 0) {
-        // Nothing moved, or the re-bind refused: no entry, and the document is
-        // as it was because `Rebind` checks before it writes.
-        return out;
-    }
-
-    edit.after = document.models[model];
-    for (const auto& [index, _] : edit.clipsBefore)
-        edit.clipsAfter.emplace_back(index, document.clips[index]);
-    // The last act, inside the same entry: every bound is a union over the
-    // clips, and a re-bind moved all of them.
-    RecomputeExtents(document, model);
-    edit.extents.after = ReadExtents(document, model);
-    out.edit = std::move(edit);
-    return out;
-}
 } // namespace whiteout::flakes::edit

@@ -343,12 +343,14 @@ void ViewerUI::HandleShortcuts() {
     // holding it (§6).
     HoldIsolateFocus(*session, state, io);
     // Held shows the rest beside the pose it is being corrected into
-    // (R§4.1's hold-to-compare): held, not toggled, for the reason above.
+    // (R§4.1's hold-to-compare): held, not toggled, for the reason above. Never
+    // mid-gesture: the drag would stall with its button down and land wherever
+    // the pointer was when the key came up.
     {
-        TPoseState& tpose = ctx_.app.Edit().TPose();
-        tpose.comparing = tpose.open && state.mode == ViewerMode::Edit &&
-                          state.workspace == Workspace::Nodes && !io.WantTextInput &&
-                          hotkeys::Down(Hotkey::TPoseCompare);
+        ReposeState& repose = ctx_.app.Edit().Repose();
+        repose.comparing = repose.open && state.mode == ViewerMode::Edit &&
+                          state.workspace == Workspace::Nodes && !io.WantTextInput && !repose.gesturing &&
+                          hotkeys::Down(Hotkey::ReposeCompare);
     }
     // A text field owns every key while it has focus, and a drag in flight is
     // writing the very tree an undo would rewrite under it. Alt is the orbit
@@ -414,19 +416,22 @@ void ViewerUI::HandleShortcuts() {
     const bool animations = editing && state.workspace == Workspace::Animations;
     if (nodes || animations) {
         edit::TransformOptions& tools = session->Gizmo();
+        // Auto IK, a switch on Move and Rotate (EDIT_MODE_AUTO_IK_DESIGN.md §4):
+        // Animations', and Reposing's own while it is armed in Nodes.
+        const bool reposing = nodes && ctx_.app.Edit().ReposeOpen();
+        bool& autoIk = reposing ? tools.reposeAutoIk : tools.autoIk;
         if (Pressed(Hotkey::Move))
             tools.tool = edit::TransformTool::Move;
         else if (Pressed(Hotkey::Rotate))
             tools.tool = edit::TransformTool::Rotate;
         else if (animations && Pressed(Hotkey::Scale))
             tools.tool = edit::TransformTool::Scale;
-        // Auto IK, a switch on Move and Rotate (EDIT_MODE_AUTO_IK_DESIGN.md §4),
-        // Animations only.
-        else if (animations && Pressed(Hotkey::AutoIk))
-            tools.autoIk = !tools.autoIk;
+        else if ((animations || reposing) && Pressed(Hotkey::AutoIk))
+            autoIk = !autoIk;
         // The chain a node that is not a limb reaches with, during a drag or
-        // between. The mouse wheel is the camera's zoom and stays so.
-        if (animations && tools.autoIk) {
+        // between, wherever Auto IK is. The mouse wheel is the camera's zoom
+        // and stays so.
+        if ((animations || reposing) && autoIk) {
             if (Pressed(Hotkey::ChainLonger, true))
                 tools.chainLength = std::min(tools.chainLength + 1, edit::kChainLengthMax);
             else if (Pressed(Hotkey::ChainShorter, true))
@@ -1243,6 +1248,11 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
         ribbon_.HoldPopupOpen("##file");
         return true;
     }
+    // Edit Model's question: how the conversion optimizes, asked as it runs.
+    if (panel == "edit-entry") {
+        ribbon_.HoldPopupOpen("##editmodel");
+        return true;
+    }
     // File ▸ New: the prompt, and what answering it leaves — a model that came
     // from nothing, already in Edit Mode, on its own tab (§1.3). The second one
     // is the whole claim: no file was opened and the editor is up.
@@ -1391,9 +1401,10 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
         panel == "edit-nodes-wheel" || panel == "edit-nodes-wheel-empty" ||
         panel == "edit-nodes-wheel-copy" || panel == "edit-nodes-wheel-show" ||
         panel == "edit-nodes-wheel-onnode" || panel == "edit-nodes-frozen" ||
-        panel == "edit-nodes-gizmo-drag" || panel == "edit-nodes-tpose" ||
-        panel == "edit-nodes-tpose-preview" || panel == "edit-nodes-tpose-report" ||
-        panel == "edit-nodes-tpose-fit" || panel == "edit-nodes-tpose-mode" ||
+        panel == "edit-nodes-gizmo-drag" || panel == "edit-nodes-repose" ||
+        panel == "edit-nodes-repose-solved" || panel == "edit-nodes-repose-report" ||
+        panel == "edit-nodes-repose-fit" || panel == "edit-nodes-repose-free-move" ||
+        panel == "edit-nodes-repose-apply" || panel == "edit-nodes-repose-clip" ||
         panel == "edit-nodes-constraint") {
         if (!app.Edit().Enter())
             return false;
@@ -1415,40 +1426,30 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
                                     : edit::SkeletonDepth::Ghost;
         const bool editTab = panel == "edit-nodes-inspect" || panel == "edit-nodes-emitter" ||
                              panel == "edit-nodes-collision" || panel == "edit-nodes-constraint";
-        const bool posing = panel.rfind("edit-nodes-tpose", 0) == 0;
+        const bool posing = panel.rfind("edit-nodes-repose", 0) == 0;
         nodeInspector_.SelectTabForShot(posing ? 2 : editTab ? 1 : 0);
         if (posing) {
-            // The section as the button opens it, and then the solve, so the
-            // rows have something to say. The report shot runs the re-bind's
-            // report without running the re-bind.
-            app.Edit().SetTPoseOpen(true);
-            app.Edit().TPose().preview =
-                panel == "edit-nodes-tpose-preview" || panel == "edit-nodes-tpose-mode";
-            // The mode shot (R§4.1): armed, the bones in their provenance
-            // colours, the Still off list. A model on disk has no twin by key,
-            // so the shot can be handed one, as the picker would.
-            if (panel == "edit-nodes-tpose-mode") {
-                if (const char* twin = std::getenv("WDX_TPOSE_TWIN"); twin && *twin)
-                    app.Edit().PickTPoseTwin(std::filesystem::path(twin));
-            }
+            // Armed as the button arms it. The bare shot is the mode with no
+            // pose yet; the rest solve first, so the rows have something to
+            // say, handed a twin as the picker would (a model on disk has none
+            // by key). The free move and the press come after the settle.
+            app.Edit().SetReposeOpen(true);
+            if (panel == "edit-nodes-repose")
+                return true;
+            if (const char* twin = std::getenv("WDX_TPOSE_TWIN"); twin && *twin)
+                if (!app.Edit().PickTPoseTwin(FsPathFromUtf8(twin)))
+                    std::fprintf(stderr, "[uishot] WDX_TPOSE_TWIN=%s holds no rig: the shot has no twin\n", twin);
+            if (panel == "edit-nodes-repose-solved")
+                nodeInspector_.OpenReposeTPoseForShot();
             // The fit shot is the report shot with D5.5's option on, so the
             // drift row that only it can produce has a baseline of its own.
-            app.Edit().TPose().favourAnimations = panel == "edit-nodes-tpose-fit";
-            if (!app.Edit().SolveTPose())
-                return false;
-            if (panel == "edit-nodes-tpose-report" || panel == "edit-nodes-tpose-fit") {
-                const wem::Document& document = session->Document();
-                const u32 model = session->ModelIndex();
-                const wem::TPoseResult stored =
-                    edit::StoredTPose(document.models[model]);
-                wem::Document trial = document;
-                wem::RebindOptions options;
-                options.favourAnimations = app.Edit().TPose().favourAnimations;
-                app.Edit().TPose().report =
-                    wem::Rebind(trial, model,
-                                wem::TPoseRest(document.models[model], stored), options);
-            }
-            return true;
+            app.Edit().Repose().favourAnimations = panel == "edit-nodes-repose-fit";
+            if (panel == "edit-nodes-repose-clip")
+                nodeInspector_.OpenReposeClipForShot();
+            if (panel == "edit-nodes-repose-free-move" || panel == "edit-nodes-repose-clip")
+                return true;
+            // The report is the dry run's, which the armed mode keeps.
+            return app.Edit().SolveTPose();
         }
         if (panel == "edit-nodes-constraint")
             return ConstrainForShot(*session);
@@ -2895,6 +2896,59 @@ bool ViewerUI::OpenMeshForShot(std::string_view panel) {
     return true;
 }
 
+bool ViewerUI::ReposeAfterSettleForShot(std::string_view panel) {
+    ViewerApp& app = ctx_.app;
+    edit::EditSession* session = app.Edit().Session();
+    if (!session || !session->Nodes())
+        return false;
+    app.Service().SetActiveScene(app.Documents().ActiveScene());
+    if (panel == "edit-nodes-repose-apply") {
+        // The solve stood through the settle; the press empties the pose and
+        // the rebuild draws the new rest, which the shot ticks cannot wait for.
+        return app.Edit().MakeReposeRest() && app.Edit().Apply();
+    }
+    if (panel == "edit-nodes-repose-clip") {
+        // Attack's middle taken as the pose, the frame the clip gate takes.
+        const wem::Document& document = session->Document();
+        ReposeState& repose = app.Edit().Repose();
+        for (u32 c = 0; c < document.clips.size() && repose.clip == wem::kInvalidIndex; ++c) {
+            std::string name = document.clips[c].name;
+            for (char& ch : name)
+                ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+            if (document.clips[c].model == session->ModelIndex() && name.rfind("attack", 0) == 0)
+                repose.clip = c;
+        }
+        if (repose.clip == wem::kInvalidIndex)
+            return false;
+        repose.clipMs = edit::ClipMs(document.clips[repose.clip]) / 2;
+        return app.Edit().TakeReposeClipFrame();
+    }
+    // A pad moved off what it hangs from — the first node the record calls a
+    // Pad, else a Prop — as a free move with Auto IK on: it and the mesh it
+    // holds follow the step, and nothing above it swings (§4).
+    wem::Document& document = session->Document();
+    const u32 model = session->ModelIndex();
+    const wem::NodeTree& tree = *session->Nodes();
+    u32 pad = wem::kInvalidNode;
+    for (const wem::RigRole role : {wem::RigRole::Pad, wem::RigRole::Prop})
+        for (u32 n = 0; n < tree.size() && pad == wem::kInvalidNode; ++n)
+            if (tree.nodes[n].rig.role == role)
+                pad = n;
+    if (pad == wem::kInvalidNode)
+        return false;
+    session->Selection().Set(pad);
+    edit::ReposeGesture gesture =
+        edit::BeginReposeGesture(document, model, std::span<const u32>(&pad, 1), pad, edit::TransformTool::Move,
+                                 session->Gizmo().chainLength, true, app.Edit().Repose().mirrorDrag);
+    if (!edit::ApplyReposeIk(document, model, gesture.drag, Matrix44f::translation(Vector3f{0, 0, 15})))
+        return false;
+    edit::SkinSetupEdit step = edit::EndReposeGesture(document, model, gesture);
+    if (!step.empty())
+        session->Commit(edit::EditStep{std::move(step)});
+    session->MarkWritten();
+    return true;
+}
+
 // The Skin workspace (EDIT_MODE_SKIN_DESIGN.md §17, S8). The harness has no
 // pointer, so the primary bone, the selection and the hover are set here.
 //
@@ -2965,6 +3019,9 @@ bool ViewerUI::OpenMeshForShot(std::string_view panel) {
 //                          `edit-skin-influences`, the shipped weights in the
 //                          same view, they are S7's numbers as a picture.
 bool ViewerUI::EditAfterSettleForShot(std::string_view panel) {
+    if (panel == "edit-nodes-repose-free-move" || panel == "edit-nodes-repose-apply" ||
+        panel == "edit-nodes-repose-clip")
+        return ReposeAfterSettleForShot(panel);
     if (panel.rfind("edit-skin", 0) == 0)
         return EditSkinAfterSettleForShot(panel);
     if (panel.rfind("edit-uv", 0) == 0)

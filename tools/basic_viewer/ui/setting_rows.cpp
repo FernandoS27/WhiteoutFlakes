@@ -27,4 +27,28 @@ bool SettingSlider(renderer::RenderSettings& settings, const settings::FloatSett
     return true;
 }
 
+bool ConversionOptimizeRows(ConversionOptimize& optimize) {
+    bool changed = false;
+    const auto row = [&changed](const char* label, const char* tip, bool& value) {
+        changed |= ImGui::Checkbox(i18n::tr(label), &value);
+        ImGui::SetItemTooltip("%s", i18n::tr(tip));
+    };
+    row("settings.general.optimize_meshes", "settings.general.optimize_meshes_tip", optimize.meshes);
+    ImGui::Indent();
+    ImGui::BeginDisabled(!optimize.meshes);
+    row("settings.general.optimize_blended", "settings.general.optimize_blended_tip", optimize.blended);
+    ImGui::EndDisabled();
+    ImGui::Unindent();
+    row("settings.general.optimize_nodes", "settings.general.optimize_nodes_tip", optimize.nodes);
+    ImGui::Indent();
+    ImGui::BeginDisabled(!optimize.nodes);
+    row("settings.general.optimize_keep_tpose", "settings.general.optimize_keep_tpose_tip", optimize.keepTPose);
+    ImGui::EndDisabled();
+    ImGui::Unindent();
+    row("settings.general.optimize_materials", "settings.general.optimize_materials_tip", optimize.materials);
+    row("settings.general.optimize_keys", "settings.general.optimize_keys_tip", optimize.keys);
+    row("settings.general.optimize_ask", "settings.general.optimize_ask_tip", optimize.ask);
+    return changed;
+}
+
 } // namespace whiteout::flakes::ui

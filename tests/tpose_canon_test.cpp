@@ -21,6 +21,7 @@
 #include <whiteout/models/wem/converters.h>
 #include <whiteout/models/wem/document.h>
 #include <whiteout/models/wem/rigging/detect.h>
+#include <whiteout/models/wem/optimize.h>
 #include <whiteout/models/wem/rigging/limbs.h>
 #include <whiteout/models/wem/rigging/tpose.h>
 
@@ -428,6 +429,7 @@ TEST_CASE("HD is the canon", "[canon][corpus]") {
     // The HD rigs shaped like a person: two arms, two legs, hips on +Y.
     std::vector<f32> droop, back, elbow, legOut, legForward, legOutward, knee, kneeHumanoid, footOut, footPitch;
     std::map<std::string, std::vector<f32>> offTable; // per role: the direction off the table's
+    std::map<std::string, std::vector<f32>> bendOff;  // per limb: the Lower off the table's, carried by the Upper
     std::vector<f32> anklesLevel, feetMirrored, armsMirrored, hipsOffY, headOffZ;
     u32 people = 0;
     for (const Unit& u : s.units) {
@@ -461,6 +463,22 @@ TEST_CASE("HD is the canon", "[canon][corpus]") {
             }
         }
         anklesLevel.push_back(100.0f * (lL->endHeight - lR->endHeight) / std::max(b.height, 1e-3f));
+        // The band's second bone: each Lower against the table's, carried by
+        // the turn that stands the table's Upper where this one stands — for
+        // the limbs whose Upper the band already admits.
+        for (const wem::LimbDirections* d : {aL, aR, lL, lR}) {
+            const wem::TPoseCanon table;
+            const Vector3f upper = table.Direction(d->limb, d->side, wem::RigRole::Upper);
+            const Vector3f lower = table.Direction(d->limb, d->side, wem::RigRole::Lower);
+            if (wem::AngleDeg(d->upperDir, upper) > table.spreadDeg)
+                continue;
+            const Vector3f axis = ::whiteout::cross(upper, d->upperDir);
+            const f32 angle = wem::AngleDeg(upper, d->upperDir) * 3.14159265f / 180.0f;
+            const Vector3f carried = axis.length() > 1e-9f
+                                         ? Quaternion::from_axis_angle(axis.normalized(), angle).rotate_vector(lower)
+                                         : lower;
+            bendOff[d->limb == wem::RigLimb::Arm ? "arm" : "leg"].push_back(wem::AngleDeg(d->lowerDir, carried));
+        }
         for (const wem::TPoseScoreRow& r : u.tableAtBind.rows)
             if (r.kind == wem::TPoseScoreKind::Aim)
                 offTable[RowLabel(r)].push_back(r.value);
@@ -478,6 +496,18 @@ TEST_CASE("HD is the canon", "[canon][corpus]") {
     std::string spread;
     for (const auto& [what, xs] : offTable)
         spread += Line((what + ", off the table at the bind").c_str(), StatOf(xs, 20), 20);
+    std::map<std::string, f32> bendP95;
+    for (const auto& [what, xs] : bendOff) {
+        std::vector<f32> sorted = xs;
+        std::sort(sorted.begin(), sorted.end());
+        const auto at = [&](f32 q) { return sorted[std::min(sorted.size() - 1, static_cast<usize>(q * sorted.size()))]; };
+        bendP95[what] = at(0.95f);
+        spread += Line((what + " lower off the table's, carried by its upper").c_str(), StatOf(xs, 20), 20);
+        char tail[96];
+        std::snprintf(tail, sizeof tail, "  (p75 %.1f, p95 %.1f, p99 %.1f)", static_cast<double>(at(0.75f)),
+                      static_cast<double>(at(0.95f)), static_cast<double>(at(0.99f)));
+        spread += tail;
+    }
     WARN("HD, two arms two legs hips on +Y: "
          << people << " rigs (the canon)" << Line("upper arm below level", sDroop, 5)
          << Line("upper arm behind the Y axis", sBack, 5) << Line("elbow bend", sElbow, 5)
@@ -503,6 +533,9 @@ TEST_CASE("HD is the canon", "[canon][corpus]") {
     CHECK(std::fabs(StatOf(legForward, 5).median - canon.legForwardDeg) <= 2.0f);
     CHECK(std::fabs(sKneeHumanoid.median - canon.kneeDeg) <= 2.0f);
     CHECK(std::fabs(sFootOut.median - canon.footOutDeg) <= 2.0f);
+    // And the band's second bone is HD's own 95th percentile.
+    CHECK(std::fabs(bendP95["arm"] - canon.elbowSpreadDeg) <= 2.0f);
+    CHECK(std::fabs(bendP95["leg"] - canon.kneeSpreadDeg) <= 2.0f);
 }
 
 TEST_CASE("a correct rig is left alone", "[canon][corpus]") {
@@ -746,4 +779,118 @@ TEST_CASE("the broken rigs reach the twin", "[canon][corpus]") {
     // R5 (G-twin): the ankles stand as the twin's do, on every rig that
     // stands on two legs.
     CHECK(StatOf(anklesBiped, 0.5f).within >= 95.0f);
+}
+
+// ---- G-optimize (EDIT_MODE_REPOSING_PLAN.md P0, the DESIGN's §1.8 and Q8) ----
+
+namespace {
+
+/// The DE footman and its HD twin's bytes, or nothing without an install. One
+/// with a CASC storage but no footman fails rather than passing unmeasured.
+std::optional<std::pair<std::vector<u8>, std::vector<u8>>> FootmanPair() {
+    io::FileContentProvider p;
+    if (p.GamePath(ProductId::Wc3).empty())
+        return std::nullopt;
+    p.SetGame(ProductId::Wc3);
+    if (!p.HasCasc())
+        return std::nullopt;
+    io::CascOpenKey key;
+    key.root = p.InstallPath();
+    std::string err;
+    const auto casc = io::AcquireSharedCasc(key, err);
+    INFO(err);
+    REQUIRE(casc != nullptr);
+    std::string de;
+    for (const std::string& path : LayerPaths(*casc, "_de.w3mod:units"))
+        if (de.empty() && EndsWith(Lower(path), "\\footman.mdx"))
+            de = path;
+    REQUIRE_FALSE(de.empty());
+    std::string hd = de;
+    hd.replace(Lower(hd).find("_de.w3mod:"), 10, "_hd.w3mod:");
+    const auto a = p.ReadFile(de);
+    const auto b = p.ReadFile(hd);
+    REQUIRE((a && !a->empty() && b && !b->empty()));
+    return std::pair{std::vector<u8>(a->begin(), a->end()), std::vector<u8>(b->begin(), b->end())};
+}
+
+wem::Document Opened(const std::vector<u8>& bytes, const std::optional<wem::OptimizeOptions>& optimize) {
+    const wem::MdxConverter converter;
+    wem::Result<wem::Document> imported = converter.importFromBytes(std::span<const u8>(bytes));
+    REQUIRE(imported.ok());
+    wem::Document doc = std::move(*imported.value);
+    if (optimize)
+        wem::OptimizeDocument(doc, *optimize);
+    wem::EnsureRig(doc.models[0]);
+    return doc;
+}
+
+/// @p de solved against @p twin, and each End's turn in the model's space.
+std::map<std::string, Quaternion> EndTurns(wem::Document& de, const wem::RigDirections& twin) {
+    wem::TPoseInputs inputs;
+    inputs.donor = &twin;
+    const wem::TPoseResult result = wem::SolveTPose(de, 0, wem::TPoseRules{}, inputs);
+    const std::vector<wem::Transform> rest = wem::TPoseRest(de.models[0], result);
+    std::map<std::string, Quaternion> out;
+    const wem::NodeTree& tree = de.models[0].nodes;
+    for (u32 n = 0; n < tree.size(); ++n)
+        if (tree.nodes[n].rig.role == wem::RigRole::End)
+            out[tree.nodes[n].name] = rest[n].rotation.normalized();
+    return out;
+}
+
+/// An arctangent of the turn between them: an arccosine of their dot reads a
+/// rounding in one unit quaternion's length as 0.04 degrees.
+f32 TurnApartDeg(const Quaternion& a, const Quaternion& b) {
+    const Quaternion d = a.conjugate() * b;
+    const f32 sine = std::sqrt(d.x * d.x + d.y * d.y + d.z * d.z);
+    return 2.0f * std::atan2(sine, std::fabs(d.w)) * 180.0f / 3.14159265358979323846f;
+}
+
+} // namespace
+
+TEST_CASE("the optimize on import leaves the solved hands alone", "[canon][optimize][corpus]") {
+    const auto pair = FootmanPair();
+    if (!pair)
+        SKIP("no Warcraft III install with a CASC storage: G-optimize not measured");
+    // The viewer's defaults, and those plus what Edit Mode's import keeps.
+    const wem::OptimizeOptions plain;
+    wem::OptimizeOptions import;
+    import.keepNodes = wem::TPoseNodes;
+    wem::Document raw = Opened(pair->first, std::nullopt);
+    wem::Document optimized = Opened(pair->first, plain);
+    wem::Document imported = Opened(pair->first, import);
+    const wem::RigDirections twin = wem::DirectionsAtBind(Opened(pair->second, std::nullopt).models[0]);
+
+    const std::map<std::string, Quaternion> reference = EndTurns(raw, twin);
+    const std::map<std::string, Quaternion> withoutKeep = EndTurns(optimized, twin);
+    const std::map<std::string, Quaternion> onImport = EndTurns(imported, twin);
+    REQUIRE_FALSE(reference.empty());
+    f32 worstPlain = 0, worstImport = 0;
+    for (const auto& [name, turn] : reference) {
+        const auto a = withoutKeep.find(name);
+        const auto b = onImport.find(name);
+        REQUIRE(b != onImport.end());
+        // The plain optimize is the comparison, not the gate.
+        const f32 degPlain = a != withoutKeep.end() ? TurnApartDeg(turn, a->second) : -1.0f;
+        const f32 degImport = TurnApartDeg(turn, b->second);
+        std::printf("[g-optimize] %-18s optimized: %6.1f deg; on import: %6.3f deg\n", name.c_str(),
+                    static_cast<double>(degPlain), static_cast<double>(degImport));
+        worstPlain = std::max(worstPlain, degPlain);
+        worstImport = std::max(worstImport, degImport);
+        // Every node the solve reads is kept, the fingers the hand rolls by
+        // among them: exact.
+        CHECK(degImport < 0.001f);
+    }
+    const u32 rawNodes = raw.models[0].nodes.size();
+    const u32 importNodes = imported.models[0].nodes.size();
+    const u32 plainNodes = optimized.models[0].nodes.size();
+    std::printf("[g-optimize] worst End: %.1f deg optimized, %.3f deg on import; nodes %u raw, %u on import, "
+                "%u optimized\n",
+                static_cast<double>(worstPlain), static_cast<double>(worstImport), rawNodes, importNodes,
+                plainNodes);
+    // The import still optimizes, and keeps only a few more than the plain one:
+    // 110 of 134 on the DE footman, against 100.
+    CHECK(importNodes < rawNodes);
+    CHECK(importNodes > plainNodes);
+    CHECK(importNodes - plainNodes <= 12u);
 }

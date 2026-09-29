@@ -59,7 +59,7 @@ constexpr Command kCommands[] = {
     {H::FrameWindow, "frame_window", G::View, kAnimations | kUv, {K(ImGuiKey_F)}},
     {H::IsolateHold, "isolate_hold", G::View, kRig, {K(ImGuiKey_Q)}, 0, true},
     {H::CycleDepth, "cycle_depth", G::View, kRig, {K(ImGuiKey_X)}},
-    {H::TPoseCompare, "tpose_compare", G::View, kNodes, {K(ImGuiKey_Space)}, kMods, true},
+    {H::ReposeCompare, "repose_compare", G::View, kNodes, {K(ImGuiKey_Space)}, kMods, true},
 
     {H::SelectAll, "select_all", G::Selection, kAnimations | kMesh | kUv | kSkin, {K(kCtrl | ImGuiKey_A)}},
     {H::SelectNone, "select_none", G::Selection, kMesh | kUv | kSkin, {K(kCtrl | ImGuiKey_D)}},
@@ -82,7 +82,8 @@ constexpr Command kCommands[] = {
     {H::LevelNone, "level_none", G::Levels, kMesh | kUv, {K(ImGuiKey_5)}},
     {H::LevelMesh, "level_mesh", G::Levels, kUv, {K(ImGuiKey_6)}},
 
-    {H::AutoIk, "auto_ik", G::Animation, kAnimations, {K(ImGuiKey_T)}},
+    // In Nodes too, where Reposing arms it (EDIT_MODE_REPOSING_PLAN.md §0 row 10).
+    {H::AutoIk, "auto_ik", G::Animation, kRig, {K(ImGuiKey_T)}},
     {H::ChainLonger, "chain_longer", G::Animation, kAnimations, {K(ImGuiKey_PageUp)}},
     {H::ChainShorter, "chain_shorter", G::Animation, kAnimations, {K(ImGuiKey_PageDown)}},
     {H::SetKey, "set_key", G::Animation, kAnimations, {K(ImGuiKey_K)}},
@@ -501,9 +502,17 @@ std::vector<Hotkey> Conflicts(Hotkey hotkey, const Binding& binding) {
 void Load(const std::filesystem::path& file) {
     ini::IniMap ini;
     ini.Load(file);
-    for (const Command& c : kCommands)
-        if (const std::string* value = ini.Get(std::string("Hotkeys.") + c.name))
+    // An id renamed since a binding was saved under it is read under its old
+    // name while the new one is absent; the next Save writes the new name.
+    static constexpr std::pair<Hotkey, const char*> kRenamed[] = {{Hotkey::ReposeCompare, "tpose_compare"}};
+    for (const Command& c : kCommands) {
+        const std::string* value = ini.Get(std::string("Hotkeys.") + c.name);
+        for (const auto& [id, old] : kRenamed)
+            if (value == nullptr && id == c.id)
+                value = ini.Get(std::string("Hotkeys.") + old);
+        if (value != nullptr)
             SetBindings(c.id, ParseList(*value));
+    }
 }
 
 void Save(const std::filesystem::path& file) {

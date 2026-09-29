@@ -355,8 +355,11 @@ i32 RunViewer(renderer::RenderService& renderer, renderer::SceneManager& scene,
     ViewerApp app(renderer);
     if (!interactive)
         app.Edit().UseBuiltInDefaults();
-    if (options.optimize)
-        app.Edit().SetOptimize(ConversionOptimize{}, /*save=*/false);
+    if (options.optimize) {
+        ConversionOptimize every;
+        every.ask = false;
+        app.Edit().SetOptimize(every, /*save=*/false);
+    }
     const bool uiShot = mode == RunMode::UiShot;
     if (uiShot)
         app.SetDpiScaleOverride(1.0f);

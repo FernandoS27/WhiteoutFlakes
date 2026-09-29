@@ -4,7 +4,7 @@
 // The pose feed (WEM_ANIMATION_RUNTIME_DESIGN.md §7.2): once a frame in edit
 // mode, the pose WEM evaluates is written onto the native actor as host
 // overrides, so the viewport shows each clip by its own rule, the Skin
-// workspace's hand moves and the T-pose preview the moment the document
+// workspace's hand moves and Reposing's pose the moment the document
 // changes, and the 0.25 s rebuild only refreshes the geometry.
 //
 // The one writer of `Actor::hostOverrides` in edit mode. One sink per actor

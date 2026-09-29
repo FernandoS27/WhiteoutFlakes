@@ -19,6 +19,7 @@
 #include "edit/anim_sample.h"
 #include "edit/edit_defaults.h"
 #include "edit/edit_scope.h"
+#include "edit/wheel_commands.h"
 #include "edit/workshop_donor.h"
 #include "export/pose_stage_physics.h"
 #include "settings_ini.h"
@@ -43,6 +44,10 @@ struct Actor;
 }
 } // namespace whiteout::flakes::renderer
 
+namespace whiteout::flakes::io {
+class LoadTaskRunner;
+}
+
 namespace whiteout::flakes {
 
 class DocumentLoader;
@@ -52,7 +57,7 @@ class PlaybackController;
 class EditService {
 public:
     EditService(renderer::RenderService& service, DocumentManager& documents,
-                PlaybackController& playback, DocumentLoader& loader);
+                PlaybackController& playback, DocumentLoader& loader, io::LoadTaskRunner& tasks);
 
     // ---- The gate (§1.1) ----
     /// Why the active document cannot be edited, or @ref EditRefusal::None.
@@ -161,52 +166,73 @@ public:
     }
     static constexpr u32 kBlendMsMax = 1000;
 
-    // ---- T-pose recovery (EDIT_MODE_TPOSE_DESIGN.md §6) ----
+    // ---- Reposing (EDIT_MODE_REPOSING_DESIGN.md §3-§6) ----
     //
-    // Viewer state, never saved: the rules a solve is asked for, the last
-    // solve's report, and whether the section is up. The pose ITSELF is the
-    // document's (`Model::tPose`), so it survives a save; this is what the
-    // panel is showing about it.
+    // Viewer state, never saved: whether the mode is armed, its options and
+    // report, and the T-Pose tool's rules, twin and last solve. The pose ITSELF
+    // is the document's (`Model::tPose`), so it survives a save; this is what
+    // the panel is showing about it.
     //
-    // It lives on the DOCUMENT (`DocumentState::tpose`) and is only reached
+    // It lives on the DOCUMENT (`DocumentState::repose`) and is only reached
     // from here: every one of these fields describes one model, so a service
     // that held one copy would show a footman's report over a paladin and
-    // would skip the per-document work `SetTPoseOpen` does on the way in.
+    // would skip the per-document work `SetReposeOpen` does on the way in.
 
-    /// Whether the T-pose section is open. While it is, Auto IK appears in
-    /// Nodes and its drags write a `PoseDelta` rather than a key (the plan's
-    /// P4), which is why P10 still stands for every drag that writes one.
-    bool TPoseOpen() const {
-        return TPose().open;
+    /// Whether Reposing is armed: every Nodes gesture writes the pending
+    /// repose, the mesh wears it, and Auto IK shows in the ribbon.
+    bool ReposeOpen() const {
+        return Repose().open;
     }
-    void SetTPoseOpen(bool open);
+    void SetReposeOpen(bool open);
 
-    /// The active document's T-pose state, or a scratch one when no document
+    /// The active document's Reposing state, or a scratch one when no document
     /// is open — `DocumentManager::ActiveState`'s shape, for its reason.
-    TPoseState& TPose();
-    const TPoseState& TPose() const;
+    ReposeState& Repose();
+    const ReposeState& Repose() const;
 
-    /// Solve @p model's T-pose under the current rules and store it, as one
-    /// entry. False when the rig has no limb the record can name.
+    /// Solve the edited model's T-pose under the current rules and store it,
+    /// as one entry. False when it changed nothing: a rig with no limb the
+    /// record can name, or one already standing where the solve puts it.
     bool SolveTPose();
     /// The stored pose measured again, for the panel's Still off list. Cheap;
     /// called after a solve and at the end of a gesture.
     void ScoreTPose();
-    /// Make the stored T-pose the rest pose: the whole re-bind, one entry.
-    bool MakeTPoseRest();
-    /// The active document's twin (R§3.0): a DE unit opened out of the install
-    /// has its HD rig under the same key, and that rig's bind is where the
-    /// solve aims. Looked up once per document; true when there is one.
+    /// Per frame while armed: drops what the tool shows of a pose that is gone
+    /// (the rows after a journal step or a renumbering, the clip pick after a
+    /// clip renumbering) and measures a taken score again when what it read
+    /// moved (`TPoseTool::scoredAt`).
+    void RefreshTPoseTool();
+    /// Make the pending repose the rest pose: the whole re-bind and the pose
+    /// emptied, one entry (EDIT_MODE_REPOSING_DESIGN.md §5.4).
+    bool MakeReposeRest();
+    /// Every node's delta back to the identity, in one entry (Discard the pose).
+    bool DiscardRepose();
+    /// The panel's clip at its millisecond as the whole pose, one entry (§6.2).
+    bool TakeReposeClipFrame();
+    /// One of the selection's verbs (§6.3) — Match the twin, Mirror from the
+    /// other side, Straighten, Zero — as the wheel's Repose ▸ and the panel's
+    /// Selection row both fire it. False when it changed nothing.
+    bool ReposeVerb(edit::wheel::ReposeCommand verb);
+    /// What that press would do, run on a scratch copy when the document or
+    /// an option on the Apply row changed since the last run — never per
+    /// frame, and never while a gesture is live (`ReposeState::gesturing`).
+    void RefreshReposeReport();
+    /// The active document's twin (R§3.0): one picked from disk stands; an HD
+    /// unit (`io::Wc3TierForModel`, so one from disk too) is its own; a DE one
+    /// out of the install has its HD rig under the same key, and that rig's
+    /// bind is where the solve aims. Looked up once per document — a DE one's
+    /// once a storage can be read; true when there is one.
     bool FindTPoseTwin();
     /// A twin from disk (Q6), for a model the install cannot pair.
     bool PickTPoseTwin(const std::filesystem::path& file);
-    /// Back to the install's twin, or to none; @p forGood keeps it away until
-    /// the document changes (a strict T is asked for, and no twin answers it).
+    /// Back to the install's twin or the rig's own, or to none; @p forGood
+    /// keeps them away until the document changes (a strict T is asked for,
+    /// and no twin answers it; or the twin is let go of).
     void ClearTPoseTwin(bool forGood = false);
 
     // ---- The Workshop workspace (anim_transfer.h, workshop_donor.h) ----
     /// The active document's Workshop state, or a scratch one when no
-    /// document is open, as `TPose` gives.
+    /// document is open, as `Repose` gives.
     WorkshopState& Workshop();
     const WorkshopState& Workshop() const;
     /// Read @p file as the donor and match its nodes to ours. False with the
@@ -282,7 +308,9 @@ public:
     void UseBuiltInDefaults() {
         defaults_ = {};
         keepDefaults_ = false;
-        optimize_ = {false, false, false, false, false};
+        optimize_ = {};
+        optimize_.meshes = optimize_.nodes = optimize_.materials = optimize_.keys = false;
+        optimize_.ask = false;
     }
     /// What a conversion to WEM does to the document it makes: entering Edit
     /// Mode, and File ▸ Export ▸ WEM (EDIT_MODE_OPTIMIZE_DESIGN.md §1).
@@ -291,8 +319,13 @@ public:
         return optimize_;
     }
     void SetOptimize(const ConversionOptimize& optimize, bool save);
-    /// The same, as the conversion takes it: none when every step is off.
+    /// The same, as File ▸ Export ▸ WEM takes it: none when every step is off.
+    /// Entering keeps what the T-pose reads as well (`edit::OptimizeOptionsOf`).
     std::optional<::whiteout::models::wem::OptimizeOptions> ConversionOptions() const;
+    /// Whether entering Edit Mode on the active document converts it — and so
+    /// optimizes, and asks how first when `ConversionOptimize::ask` says to. A
+    /// `.wem` is already a document.
+    bool EnterConverts() const;
 
     // ---- The Profiles workspace (profile_edits.h) ----
     /// Add @p profile's material set, derived from @p from's; Delete one; and
@@ -343,7 +376,7 @@ private:
     void TickWorkshopLayers(DocumentState& state, renderer::model::Actor& actor, f32 dt);
     /// The pose feed (WEM_ANIMATION_RUNTIME_DESIGN.md §7.2): the pose the
     /// workspace shows, from WEM, written as @p actor's host overrides — the
-    /// timeline's in Animations, the pose strip's in Skin, the T-pose preview
+    /// timeline's in Animations, the pose strip's in Skin, the pending repose
     /// in Nodes, Anim Layers' output in the Workshop — and none anywhere else,
     /// which rests the model.
     void FeedPose(DocumentState& state, renderer::model::Actor& actor);
@@ -374,16 +407,23 @@ private:
     bool IsHd() const;
     /// Lays `noMaterialColor_` on @p actor's geosets that wear no material.
     void PaintNoMaterial(const DocumentState& state, renderer::model::Actor& actor) const;
+    /// `SolveTPose` without the commit: the solve stored in the document, and
+    /// its entry. Empty when the rig has no limb the record can name.
+    edit::SkinSetupEdit StoreSolvedTPose();
 
     renderer::RenderService& service_;
     DocumentManager& documents_;
     PlaybackController& playback_;
     DocumentLoader& loader_;
+    /// The app's task thread: a repose dry run past a frame's budget runs
+    /// there (EDIT_MODE_REPOSING_PLAN.md §0 row 14), one at a time.
+    io::LoadTaskRunner& tasks_;
+    bool reportRunning_ = false;
     std::string status_;
     u32 blendMs_ = 0;
-    /// What `TPose()` hands back with no document open, so the panel and the
+    /// What `Repose()` hands back with no document open, so the panel and the
     /// overlay still have somewhere to read. Never shown.
-    TPoseState noDocument_;
+    ReposeState noDocument_;
     WorkshopState noWorkshop_;
     /// The session that was active last frame (`EditSession::Serial`).
     u64 activeSession_ = 0;

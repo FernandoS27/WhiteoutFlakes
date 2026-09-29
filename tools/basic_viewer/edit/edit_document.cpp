@@ -12,7 +12,9 @@
 #include "edit/skin_pose.h"
 #include "edit/tpose_edits.h"
 #include "edit/profile_edits.h"
+#include "edit/workshop_donor.h"
 #include "export/lod_simplify.h"
+#include "io/load_task.h"
 #include "io/storage/storage_paths.h"
 #include "io/wem/wem_export.h"
 #include "io/wem/wem_import.h"
@@ -35,9 +37,8 @@
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
+#include <cctype>
 #include <filesystem>
-#include <fstream>
-#include <iterator>
 #include <optional>
 #include <string>
 #include <system_error>
@@ -151,8 +152,8 @@ void StampNodeMap(DocumentState& state) {
 } // namespace
 
 EditService::EditService(renderer::RenderService& service, DocumentManager& documents,
-                         PlaybackController& playback, DocumentLoader& loader)
-    : service_(service), documents_(documents), playback_(playback), loader_(loader),
+                         PlaybackController& playback, DocumentLoader& loader, io::LoadTaskRunner& tasks)
+    : service_(service), documents_(documents), playback_(playback), loader_(loader), tasks_(tasks),
       noMaterialColor_(LoadNoMaterialColor()), optimize_(LoadConversionOptimize()),
       defaults_(edit::LoadEditDefaults()) {}
 
@@ -163,15 +164,12 @@ void EditService::SetOptimize(const ConversionOptimize& optimize, bool save) {
 }
 
 std::optional<wem::OptimizeOptions> EditService::ConversionOptions() const {
-    if (!optimize_.any())
-        return std::nullopt;
-    wem::OptimizeOptions options;
-    options.mergeMeshes = optimize_.meshes;
-    options.mergeBlended = optimize_.blended;
-    options.reduceNodes = optimize_.nodes;
-    options.mergeMaterials = optimize_.materials;
-    options.reduceKeys = optimize_.keys;
-    return options;
+    return edit::OptimizeOptionsOf(optimize_, false);
+}
+
+bool EditService::EnterConverts() const {
+    const Document* doc = documents_.Active();
+    return doc && !doc->state.edit && !doc->state.interchangeDocument;
 }
 
 void EditService::KeepDefaults(bool settled) {
@@ -271,7 +269,7 @@ bool EditService::Enter() {
         // reading the very adapter the render thread is drawing.
         io::WemExportOptions options;
         options.documentName = io::PathToUtf8(state.modelPath.stem());
-        options.optimize = ConversionOptions();
+        options.optimize = edit::OptimizeOptionsOf(optimize_, true);
         io::WemExportResult exported =
             io::ExportModelToWem(*source, service_.Scene().ActiveContentProvider(), options);
         if (!exported.ok()) {
@@ -284,9 +282,9 @@ bool EditService::Enter() {
                         io::DescribeOptimizeReport(*exported.optimized).c_str());
             const wem::OptimizeReport& report = *exported.optimized;
             char line[256];
-            std::snprintf(line, sizeof(line), i18n::tr("edit.optimized"),
-                          report.meshesMerged + report.meshesRemoved, report.nodesRemoved,
-                          report.slotsMerged + report.slotsRemoved, report.keysRemoved);
+            std::snprintf(line, sizeof(line), i18n::tr("edit.optimized"), report.meshesMerged,
+                          report.meshesRemoved, report.nodesRemoved, report.slotsMerged + report.slotsRemoved,
+                          report.keysRemoved);
             optimized = line;
         }
         // A lossy conversion that succeeded and one that failed are different
@@ -364,6 +362,17 @@ void EditService::CloseEditor() {
     // what restarts the transport, and clearing the field by hand would make
     // that a no-op and leave the model paused.
     SetWorkspace(Workspace::Preview);
+    // What Reposing shows is of this buffer; its rules and its twin are the
+    // document's and stay.
+    SetReposeOpen(false);
+    ReposeState& repose = doc->state.repose;
+    repose.measuring = false;
+    repose.gesturing = false;
+    repose.clip = wem::kInvalidIndex;
+    repose.clipMs = 0;
+    repose.clipScaled.clear();
+    repose.tpose.solved = {};
+    repose.tpose.score.reset();
     doc->state.edit.reset();
     doc->state.mode = ViewerMode::Preview;
     status_.clear();
@@ -933,20 +942,20 @@ void EditService::FeedPose(DocumentState& state, model::Actor& actor) {
                 pose = edit::PoseLayers(document, model, state.workshop.layering, state.workshop.layersMs);
         } else if (state.workspace == Workspace::Physics && !preview_.pose.frame.empty()) {
             pose = preview_.pose;
-        } else if (state.workspace == Workspace::Nodes && edit::Constrained(document, model) &&
-                   !(state.tpose.open && state.tpose.preview)) {
-            // The rest, with its constraints on: a constrained node stands where
-            // they put it, as the markers draw it (`NodeOverlay`).
-            pose = edit::PoseNodes(document, model, edit::PoseTime{});
-        } else if (state.workspace == Workspace::Nodes && state.tpose.open && state.tpose.preview &&
-                   !state.tpose.comparing) {
-            // The stored pose IS a test pose, so the sampler that shows the
-            // Skin workspace's shows this one.
-            const u32 slot = document.models[model].tPose;
-            if (slot < document.models[model].testPoses.size()) {
-                const std::vector<edit::NodeDelta> deltas = edit::TestPoseDeltas(document.models[model], slot);
-                if (!deltas.empty())
-                    pose = edit::PoseNodes(document, model, edit::PoseTime{}, deltas);
+        } else if (state.workspace == Workspace::Nodes) {
+            // Armed, the pending repose: a test pose, so the sampler that shows
+            // the Skin workspace's shows this one. Otherwise, and held for a
+            // look at the rest, the rest with its constraints on: a constrained
+            // node stands where they put it, as the markers draw it.
+            const std::vector<edit::NodeDelta> deltas =
+                state.repose.open && !state.repose.comparing
+                    ? edit::TestPoseDeltas(document.models[model], edit::ReposeSlotOf(document.models[model]))
+                    : std::vector<edit::NodeDelta>{};
+            if (!deltas.empty() || edit::Constrained(document, model)) {
+                // At rest, as `PoseRepose` reads it: no global loop plays.
+                edit::PoseTime rest;
+                rest.globals = false;
+                pose = edit::PoseNodes(document, model, rest, deltas);
             }
         }
     }
@@ -1122,31 +1131,30 @@ void EditService::TickTimeline(DocumentState& state, model::Actor& actor) {
         PoseAtPlayhead(state, actor);
 }
 
-// ---- T-pose recovery (EDIT_MODE_TPOSE_DESIGN.md §6) -------------------------------
+// ---- Reposing, and its T-Pose tool (EDIT_MODE_REPOSING_DESIGN.md) ------------------
 
-TPoseState& EditService::TPose() {
+ReposeState& EditService::Repose() {
     if (Document* doc = documents_.Active())
-        return doc->state.tpose;
+        return doc->state.repose;
     return noDocument_;
 }
 
-const TPoseState& EditService::TPose() const {
+const ReposeState& EditService::Repose() const {
     if (const Document* doc = documents_.Active())
-        return doc->state.tpose;
+        return doc->state.repose;
     return noDocument_;
 }
 
-void EditService::SetTPoseOpen(bool open) {
+void EditService::SetReposeOpen(bool open) {
     Document* doc = documents_.Active();
-    TPoseState& tpose = doc ? doc->state.tpose : noDocument_;
-    if (tpose.open == open)
+    ReposeState& repose = doc ? doc->state.repose : noDocument_;
+    if (repose.open == open)
         return;
-    tpose.open = open;
+    repose.open = open;
     if (open) {
-        // Opening arms the mode (R§4.1): the pose is shown and a gesture
-        // corrects it. "Make this the rest pose" is the one thing that turns
-        // the preview off, and a closed section forgets that.
-        tpose.preview = true;
+        // Opening arms the mode (§3): the pending repose is worn and every
+        // gesture writes into it. Arming writes nothing: the first gesture
+        // makes the slot, inside its own entry.
         // The preview writes `Actor::hostOverrides`, which name RENDERER nodes:
         // the map across is the export map's node half, and it is built at a
         // rebuild rather than per frame (EDIT_MODE_SKIN_DESIGN.md §12.4). The
@@ -1158,12 +1166,16 @@ void EditService::SetTPoseOpen(bool open) {
                                                           session.DrawnProfile())
                                           .nodeObjectId;
             doc->state.nodeObjectIdNumbering = session.Numbering();
+            if (doc->state.lodPreview == 0)
+                doc->state.unseenAtStand = edit::GeosetsUnseenAtStand(session.Document(), session.ModelIndex(),
+                                                                      doc->state.geosetsOfMesh);
         }
     }
     if (!open) {
         // Closing takes the report with it: it describes a re-bind that was
         // never run, against a pose that may be edited before it opens again.
-        tpose.report.reset();
+        repose.report.reset();
+        repose.reportKey = {};
     }
 }
 
@@ -1171,31 +1183,32 @@ bool EditService::SolveTPose() {
     Document* doc = documents_.Active();
     if (!doc || !doc->state.edit)
         return false;
+    edit::SkinSetupEdit step = StoreSolvedTPose();
+    const bool changed = !step.empty();
+    if (changed)
+        doc->state.edit->Commit(edit::EditStep{std::move(step)});
+    // The rows are this solve's either way.
+    ScoreTPose();
+    return changed;
+}
+
+edit::SkinSetupEdit EditService::StoreSolvedTPose() {
+    Document* doc = documents_.Active();
+    if (!doc || !doc->state.edit)
+        return {};
     edit::EditSession& session = *doc->state.edit;
     const u32 model = session.ModelIndex();
     if (model >= session.Document().models.size())
-        return false;
-    TPoseState& tpose = doc->state.tpose;
-    wem::TPoseInputs inputs;
-    // A re-solve keeps every joint a person set by hand (§3.1).
-    inputs.keep = session.Document().models[model].tPose;
-    // R§3.0: the twin's directions outrank the canon, role by role. This is
-    // the one place the solver meets it.
+        return {};
+    TPoseTool& tpose = doc->state.repose.tpose;
+    // R§3.0: the twin's directions outrank the canon, role by role.
     FindTPoseTwin();
-    inputs.donor = tpose.twin.has_value() ? &*tpose.twin : nullptr;
-    tpose.solved = wem::SolveTPose(session.Document(), model, tpose.rules, inputs);
-    tpose.report.reset();
-    if (tpose.solved.empty()) {
+    edit::SkinSetupEdit step = edit::SolveAndStoreTPose(session.Document(), model, tpose.rules,
+                                                        tpose.twin ? &*tpose.twin : nullptr, tpose.solved);
+    tpose.solvedAt = {session.Serial(), session.StepSerial(), session.Numbering()};
+    if (tpose.solved.joints.empty() && tpose.solved.limbs.empty())
         ScoreTPose();
-        return false;
-    }
-    edit::SkinSetupEdit step = edit::StoreTPose(session.Document().models[model], tpose.solved);
-    if (step.empty())
-        return false;
-    session.Commit(edit::EditStep{std::move(step)});
-    tpose.preview = true;
-    ScoreTPose();
-    return true;
+    return step;
 }
 
 void EditService::ScoreTPose() {
@@ -1204,28 +1217,50 @@ void EditService::ScoreTPose() {
         return;
     edit::EditSession& session = *doc->state.edit;
     const u32 model = session.ModelIndex();
-    TPoseState& tpose = doc->state.tpose;
+    TPoseTool& tpose = doc->state.repose.tpose;
     if (model >= session.Document().models.size()) {
         tpose.score.reset();
         return;
     }
+    // The rest the press would make, so the panel, the preview and the re-bind
+    // read one pose (§5.2).
     const wem::Model& owner = session.Document().models[model];
-    tpose.score = wem::MeasureTPose(owner, wem::TPoseRest(owner, edit::StoredTPose(owner)),
-                                    tpose.rules.canon, tpose.twin ? &*tpose.twin : nullptr);
+    tpose.score = wem::MeasureTPose(owner, edit::RestOfPose(session.Document(), model), tpose.rules.canon,
+                                    tpose.twin ? &*tpose.twin : nullptr);
+    tpose.scoredAt = {session.Serial(), session.Revision(), session.StepSerial(), tpose.rules, tpose.twinSerial};
+}
+
+void EditService::RefreshTPoseTool() {
+    Document* doc = documents_.Active();
+    if (!doc || !doc->state.edit)
+        return;
+    edit::EditSession& session = *doc->state.edit;
+    ReposeState& repose = doc->state.repose;
+    TPoseTool& tpose = repose.tpose;
+    if (repose.clipNumbering != session.ClipNumbering()) {
+        repose.clip = wem::kInvalidIndex;
+        repose.clipMs = 0;
+        repose.clipNumbering = session.ClipNumbering();
+    }
+    const TPoseTool::SolvedAt now{session.Serial(), session.StepSerial(), session.Numbering()};
+    if (tpose.solvedAt != now)
+        tpose.solved = {};
+    // Never mid-gesture: the pose is half-way, and its end measures it.
+    const TPoseTool::ScoredAt scored{session.Serial(), session.Revision(), session.StepSerial(), tpose.rules,
+                                     tpose.twinSerial};
+    if (tpose.score && !repose.gesturing && tpose.scoredAt != scored)
+        ScoreTPose();
 }
 
 // ---- The twin (EDIT_MODE_TPOSE_REDESIGN.md §3.0; the PLAN's R2) -------------------
 
 namespace {
 
-/// A rig read for its directions alone: imported, detected, measured at the
-/// bind, and dropped. Null when the bytes hold no model or no limb.
-std::optional<wem::RigDirections> TwinDirections(std::span<const u8> bytes) {
-    const wem::MdxConverter converter;
-    wem::Result<wem::Document> imported = converter.importFromBytes(bytes);
-    if (!imported.ok() || imported.value->models.empty())
-        return std::nullopt;
-    wem::Model& model = imported.value->models[0];
+/// A rig read for its directions alone: detected on a copy of @p nodes and
+/// measured at the bind. Null when it names no limb.
+std::optional<wem::RigDirections> TwinDirections(const wem::NodeTree& nodes) {
+    wem::Model model;
+    model.nodes = nodes;
     wem::EnsureRig(model);
     wem::RigDirections directions = wem::DirectionsAtBind(model);
     if (directions.limbs.empty())
@@ -1239,20 +1274,31 @@ bool EditService::FindTPoseTwin() {
     Document* doc = documents_.Active();
     if (!doc)
         return false;
-    TPoseState& tpose = doc->state.tpose;
-    if (tpose.twinFrom == TPoseState::TwinFrom::Picked)
+    TPoseTool& tpose = doc->state.repose.tpose;
+    if (tpose.twinFrom == TPoseTool::TwinFrom::Picked)
         return true;
     const std::string key = io::PathToUtf8(doc->state.modelPath);
     if (tpose.twinLookedUpFor == key)
         return tpose.twin.has_value();
+    // An HD unit is correct as it stands (the user's rule): its own bind is the
+    // pose, so it is its own twin and the solve turns nothing. HD by the tier
+    // rule the loader reads a model's art by — where it lives and whether it
+    // wears an HD material, which the session's profile says — so one opened
+    // from disk is HD too.
+    if (!doc->state.edit)
+        return false;
+    const Wc3ArtTier tier = io::Wc3TierForModel(key, io::WemProfileIsHd(doc->state.edit->DrawnProfile()));
+    // A DE unit's twin is read from the install: no storage to read from yet
+    // is not "no twin", and it is looked up again.
+    io::IContentProvider* provider = service_.Scene().ActiveContentProvider();
+    if (tier == Wc3ArtTier::Definitive && provider == nullptr)
+        return false;
     tpose.twinLookedUpFor = key;
     tpose.twin.reset();
     tpose.twinName.clear();
-    tpose.twinFrom = TPoseState::TwinFrom::None;
-    // An HD unit is correct as it stands (the user's rule): its own bind is the
-    // pose, so it is its own twin and the solve turns nothing.
-    const std::optional<Wc3ArtTier> tier = io::Wc3TierOfPath(key);
-    if (tier == Wc3ArtTier::Reforged && doc->state.edit) {
+    tpose.twinFrom = TPoseTool::TwinFrom::None;
+    ++tpose.twinSerial;
+    if (tier == Wc3ArtTier::Reforged) {
         edit::EditSession& session = *doc->state.edit;
         const u32 model = session.ModelIndex();
         if (model < session.Document().models.size()) {
@@ -1260,31 +1306,32 @@ bool EditService::FindTPoseTwin() {
             if (!own.limbs.empty()) {
                 tpose.twin = std::move(own);
                 tpose.twinName = io::PathToUtf8(doc->state.modelPath.stem());
-                tpose.twinFrom = TPoseState::TwinFrom::Itself;
+                tpose.twinFrom = TPoseTool::TwinFrom::Itself;
                 return true;
             }
         }
     }
     // Only a DE unit out of the install has a twin by key: the same path one
-    // layer down, under `_hd.w3mod:`.
+    // layer down, under `_hd.w3mod:`, spelled however the key spells it — the
+    // tier is read without regard to case, so the layer is too.
     if (tier != Wc3ArtTier::Definitive)
         return false;
-    const std::string::size_type layer = key.find("_de.w3mod:");
+    std::string folded = key;
+    for (char& c : folded)
+        c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    const std::string::size_type layer = folded.find("_de.w3mod:");
     if (layer == std::string::npos)
         return false;
     std::string twinKey = key;
     twinKey.replace(layer, 10, "_hd.w3mod:");
-    io::IContentProvider* provider = service_.Scene().ActiveContentProvider();
-    if (provider == nullptr)
+    const edit::DonorModel donor = edit::LoadStorageDonor(twinKey, *provider);
+    if (!donor.ok())
         return false;
-    const auto bytes = provider->ReadFile(twinKey);
-    if (!bytes || bytes->empty())
-        return false;
-    tpose.twin = TwinDirections(std::span<const u8>(bytes->data(), bytes->size()));
+    tpose.twin = TwinDirections(donor.document->models[donor.model].nodes);
     if (!tpose.twin.has_value())
         return false;
-    tpose.twinName = "hd " + io::PathToUtf8(doc->state.modelPath.stem());
-    tpose.twinFrom = TPoseState::TwinFrom::Install;
+    tpose.twinName = io::PathToUtf8(doc->state.modelPath.stem());
+    tpose.twinFrom = TPoseTool::TwinFrom::Install;
     return true;
 }
 
@@ -1292,19 +1339,19 @@ bool EditService::PickTPoseTwin(const std::filesystem::path& file) {
     Document* doc = documents_.Active();
     if (!doc)
         return false;
-    std::ifstream in(file, std::ios::binary);
-    if (!in)
-        return false;
-    const std::vector<u8> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    std::optional<wem::RigDirections> directions = TwinDirections(std::span<const u8>(bytes));
+    // Any model the viewer opens, the way the Workshop reads a donor.
+    const edit::DonorModel donor = edit::LoadDonorModel(file, service_.Scene().ActiveContentProvider());
+    std::optional<wem::RigDirections> directions =
+        donor.ok() ? TwinDirections(donor.document->models[donor.model].nodes) : std::nullopt;
     if (!directions.has_value()) {
         status_ = i18n::tr("edit.tpose.twin.refused");
         return false;
     }
-    TPoseState& tpose = doc->state.tpose;
+    TPoseTool& tpose = doc->state.repose.tpose;
     tpose.twin = std::move(directions);
     tpose.twinName = io::PathToUtf8(file.stem());
-    tpose.twinFrom = TPoseState::TwinFrom::Picked;
+    tpose.twinFrom = TPoseTool::TwinFrom::Picked;
+    ++tpose.twinSerial;
     return true;
 }
 
@@ -1312,10 +1359,11 @@ void EditService::ClearTPoseTwin(bool forGood) {
     Document* doc = documents_.Active();
     if (!doc)
         return;
-    TPoseState& tpose = doc->state.tpose;
+    TPoseTool& tpose = doc->state.repose.tpose;
     tpose.twin.reset();
     tpose.twinName.clear();
-    tpose.twinFrom = TPoseState::TwinFrom::None;
+    tpose.twinFrom = TPoseTool::TwinFrom::None;
+    ++tpose.twinSerial;
     // The install's twin, if there is one, is found again on the next look —
     // unless a T was asked for, which no twin answers.
     if (forGood)
@@ -1324,7 +1372,31 @@ void EditService::ClearTPoseTwin(bool forGood) {
         tpose.twinLookedUpFor.clear();
 }
 
-bool EditService::MakeTPoseRest() {
+namespace {
+
+/// The rest the press makes, and the dry run reports: one reading of the pose
+/// (§5.2), with the grid lift on top when asked for.
+std::vector<wem::Transform> ReposeRestFor(const wem::Document& document, u32 model, bool grid) {
+    std::vector<wem::Transform> rest = edit::RestOfPose(document, model);
+    if (grid && !rest.empty()) {
+        // Q3, and it is one translation on every rest transform the pose
+        // holds (a camera is not one): the figure where the re-bind is about to
+        // leave it, dropped so its lowest point stands on z = 0. The clips are
+        // not touched by it — a rest pose is where the model is WORKED on, not
+        // where it plays.
+        const wem::Extent stands = wem::RestExtent(document.models[model], rest);
+        if (stands.valid()) {
+            for (u32 n = 0; n < rest.size(); ++n)
+                if (edit::ReposeHolds(document.models[model], n))
+                    rest[n].translation.z -= stands.minimum.z;
+        }
+    }
+    return rest;
+}
+
+} // namespace
+
+bool EditService::MakeReposeRest() {
     Document* doc = documents_.Active();
     if (!doc || !doc->state.edit)
         return false;
@@ -1332,36 +1404,204 @@ bool EditService::MakeTPoseRest() {
     const u32 model = session.ModelIndex();
     if (model >= session.Document().models.size())
         return false;
-    TPoseState& tpose = doc->state.tpose;
-    const wem::TPoseResult pose = edit::StoredTPose(session.Document().models[model]);
-    if (pose.empty())
-        return false;
-    std::vector<wem::Transform> rest = wem::TPoseRest(session.Document().models[model], pose);
-    if (tpose.snapToGrid) {
-        // Q3, and it is one translation on every rest transform: the figure
-        // where the re-bind is about to leave it, dropped so its lowest point
-        // stands on z = 0. The clips are not touched by it — a rest pose is
-        // where the model is WORKED on, not where it plays.
-        const wem::Extent stands = wem::RestExtent(session.Document().models[model], rest);
-        if (stands.valid()) {
-            for (wem::Transform& one : rest)
-                one.translation.z -= stands.minimum.z;
-        }
-    }
+    ReposeState& repose = doc->state.repose;
+    const std::vector<wem::Transform> rest = ReposeRestFor(session.Document(), model, repose.snapToGrid);
+    // Take the change carries the pose's own deltas; the grid lift is on the
+    // rest alone, so it plays as before either way.
+    const std::vector<wem::PoseDelta> carry = repose.takeTheChange
+                                                  ? edit::ReposeDeltas(session.Document().models[model])
+                                                  : std::vector<wem::PoseDelta>{};
     wem::RebindOptions options;
-    options.favourAnimations = tpose.favourAnimations;
-    edit::RebindOutcome bound =
-        edit::MakeRestPose(session.Document(), model, rest, options);
-    tpose.report = bound.result;
+    options.favourAnimations = repose.favourAnimations;
+    options.carry = carry;
+    edit::RebindOutcome bound = edit::MakeRestPose(session.Document(), model, rest, options,
+                                                   edit::ReposeSlotOf(session.Document().models[model]));
+    repose.report = bound.result;
     if (!bound.result.ok || bound.edit.empty())
         return false;
     session.Commit(edit::EditStep{std::move(bound.edit)});
-    // The rest pose IS the pose now, so there is nothing left to preview and
-    // nothing left to store.
-    tpose.solved = {};
-    tpose.score.reset();
-    tpose.preview = false;
+    // The pose is the rest now and the slot is empty: the mode stays armed
+    // over it, ready for the next one.
+    repose.tpose.solved = {};
+    repose.tpose.score.reset();
     return true;
+}
+
+bool EditService::DiscardRepose() {
+    Document* doc = documents_.Active();
+    if (!doc || !doc->state.edit)
+        return false;
+    edit::EditSession& session = *doc->state.edit;
+    const u32 model = session.ModelIndex();
+    if (model >= session.Document().models.size())
+        return false;
+    wem::Model& owner = session.Document().models[model];
+    std::vector<u32> every(owner.nodes.size());
+    for (u32 n = 0; n < every.size(); ++n)
+        every[n] = n;
+    edit::SkinSetupEdit step = edit::ZeroReposeJoints(owner, every);
+    if (step.empty())
+        return false;
+    session.Commit(edit::EditStep{std::move(step)});
+    doc->state.repose.tpose.solved = {};
+    ScoreTPose();
+    return true;
+}
+
+bool EditService::TakeReposeClipFrame() {
+    Document* doc = documents_.Active();
+    if (!doc || !doc->state.edit)
+        return false;
+    edit::EditSession& session = *doc->state.edit;
+    const u32 model = session.ModelIndex();
+    ReposeState& repose = doc->state.repose;
+    if (!edit::IsModelClip(session.Document(), model, repose.clip))
+        return false;
+    // The frame the slider shows: a clip shortened since keeps its old pick.
+    const u32 ms = std::min(repose.clipMs, edit::ClipMs(session.Document().clips[repose.clip]));
+    edit::ClipFrameTaken taken = edit::TakeClipFrame(session.Document(), model, repose.clip, ms);
+    repose.clipScaled = std::move(taken.scaled);
+    if (taken.edit.empty())
+        return false;
+    session.Commit(edit::EditStep{std::move(taken.edit)});
+    repose.tpose.solved = {};
+    ScoreTPose();
+    return true;
+}
+
+bool EditService::ReposeVerb(edit::wheel::ReposeCommand verb) {
+    Document* doc = documents_.Active();
+    if (!doc || !doc->state.edit)
+        return false;
+    edit::EditSession& session = *doc->state.edit;
+    const u32 model = session.ModelIndex();
+    if (model >= session.Document().models.size())
+        return false;
+    wem::Model& owner = session.Document().models[model];
+    const std::vector<u32> nodes = session.Selection().Nodes();
+    edit::SkinSetupEdit step;
+    switch (verb) {
+    case edit::wheel::kReposeMatch: {
+        // Give the limb back to the solve, then solve: the twin's, or the
+        // canon's, directions again; every other joint set by hand stays.
+        // One entry for both, and none when the solve finds nothing — which
+        // is not a store that changed nothing after the zero: a limb the rule
+        // leaves where it stands comes back to its bind that way.
+        const std::vector<u32> joints = edit::TPoseLimbJoints(owner, nodes);
+        if (joints.empty())
+            return false;
+        TPoseTool& tpose = doc->state.repose.tpose;
+        const wem::TPoseResult was = tpose.solved;
+        const TPoseTool::SolvedAt wasAt = tpose.solvedAt;
+        edit::SkinSetupCapture capture;
+        edit::CaptureSkinPoses(capture, owner);
+        edit::CaptureSkinAllNodes(capture, owner);
+        const edit::SkinSetupEdit zero = edit::ZeroReposeJoints(owner, joints);
+        StoreSolvedTPose();
+        if (tpose.solved.joints.empty() && tpose.solved.limbs.empty()) {
+            if (!zero.empty())
+                edit::Undo(session.Document(), zero, model);
+            tpose.solved = was;
+            tpose.solvedAt = wasAt;
+            ScoreTPose();
+            return false;
+        }
+        step = edit::MakeSkinSetupEdit(owner, std::move(capture));
+        break;
+    }
+    case edit::wheel::kReposeMirror:
+        step = edit::MirrorTPoseLimbs(session.Document(), model, nodes);
+        break;
+    case edit::wheel::kReposeStraighten:
+        step = edit::StraightenTPoseLimbs(session.Document(), model, nodes);
+        break;
+    case edit::wheel::kReposeZero:
+        step = edit::ZeroReposeJoints(owner, nodes);
+        break;
+    case edit::wheel::kReposeCommandCount:
+        return false;
+    }
+    if (step.empty())
+        return false;
+    session.Commit(edit::EditStep{std::move(step)});
+    ScoreTPose();
+    return true;
+}
+
+void EditService::RefreshReposeReport() {
+    Document* doc = documents_.Active();
+    // One at a time: a change while one runs is picked up when it lands.
+    if (!doc || !doc->state.edit || reportRunning_)
+        return;
+    edit::EditSession& session = *doc->state.edit;
+    const u32 model = session.ModelIndex();
+    ReposeState& repose = doc->state.repose;
+    // Nothing is running, so a run this document still waits on landed while
+    // another tab was up, and was dropped: it is measured again.
+    if (repose.measuring) {
+        repose.measuring = false;
+        repose.reportKey = {};
+    }
+    if (repose.gesturing)
+        return;
+    const ReposeState::ReportKey key{session.Serial(), session.Revision(), session.StepSerial(),
+                                    repose.snapToGrid, repose.favourAnimations, repose.takeTheChange};
+    if (key == repose.reportKey || model >= session.Document().models.size())
+        return;
+    repose.reportKey = key;
+
+    // The copy here, where the document is owned; the re-bind on the task
+    // thread: 7.5 ms on the HD footman but 17.5 ms on the corpus model with
+    // the most clips (340), past a frame's 16 ms (§0 row 14).
+    struct Job {
+        wem::Document scratch;
+        std::vector<wem::Transform> rest;
+        wem::RebindOptions options;
+        std::vector<wem::PoseDelta> carry;
+        wem::RebindResult result;
+        ReposeState::ReportKey key;
+    };
+    auto job = std::make_shared<Job>();
+    job->scratch = edit::ReposeScratch(session.Document(), model);
+    job->rest = ReposeRestFor(session.Document(), model, repose.snapToGrid);
+    job->options.favourAnimations = repose.favourAnimations;
+    if (repose.takeTheChange) {
+        job->carry = edit::ReposeDeltas(session.Document().models[model]);
+        job->options.carry = job->carry;
+    }
+    job->key = key;
+    reportRunning_ = true;
+    repose.measuring = true;
+    tasks_.Run(
+        i18n::tr("edit.repose.report.measuring"),
+        [job](io::ProgressMonitor&) {
+            job->result = wem::Rebind(job->scratch, 0, job->rest, job->options);
+            return io::TaskResult::Ok();
+        },
+        [this, job](const io::TaskOutcome& outcome) {
+            reportRunning_ = false;
+            // Another tab up: this document keeps `measuring`, and its next
+            // refresh runs again.
+            Document* doc = documents_.Active();
+            if (!doc || !doc->state.edit || doc->state.edit->Serial() != job->key.session)
+                return;
+            ReposeState& repose = doc->state.repose;
+            repose.measuring = false;
+            // Moved on while it ran: the next frame asks again.
+            if (!outcome.ok || repose.reportKey != job->key)
+                return;
+            const edit::EditSession& session = *doc->state.edit;
+            if (session.Revision() != job->key.revision || session.StepSerial() != job->key.steps) {
+                repose.reportKey = {};
+                return;
+            }
+            // A pose that moves nothing has nothing to report; a refusal does.
+            if (!job->result.ok || job->result.nodesMoved > 0)
+                repose.report = std::move(job->result);
+            else
+                repose.report.reset();
+        },
+        /*cancellable=*/false, /*modal=*/false);
 }
 
 bool EditService::Apply() {
@@ -1575,6 +1815,10 @@ void EditService::Tick(f32 dt) {
         TickPhysicsPreview(state, dt);
         FeedPose(state, *actor);
     }
+    if (state.mode == ViewerMode::Edit && state.workspace == Workspace::Nodes && state.repose.open) {
+        RefreshTPoseTool();
+        RefreshReposeReport();
+    }
 
     // The Workshop's preview is a view too: built when it changes, dropped
     // when the workspace goes.
@@ -1769,6 +2013,10 @@ bool EditService::RebuildActor(Document& doc, bool forced) {
             ? edit::GeosetsWithoutMaterial(session->Document().models[session->ModelIndex()],
                                            built.geosetsOfMesh)
             : std::vector<u32>{};
+    state.unseenAtStand = state.lodPreview == 0
+                              ? edit::GeosetsUnseenAtStand(session->Document(), session->ModelIndex(),
+                                                           built.geosetsOfMesh)
+                              : std::vector<i32>{};
     PaintNoMaterial(state, *hero);
     // The Skin workspace's half of the map, which builds every mesh's render
     // view: asked for at a rebuild, never per frame, and only where it is read
@@ -1781,12 +2029,12 @@ bool EditService::RebuildActor(Document& doc, bool forced) {
     state.geosetVertices = skinning ? wem::MdxGeosetVertices(session->Document(),
                                                              session->ModelIndex(), drawn)
                                     : std::vector<std::vector<u32>>{};
-    // The T-pose preview reads the same map, in Nodes (EDIT_MODE_TPOSE_DESIGN.md
-    // §6), so a rebuild while its section is open keeps it; so does Anim
-    // Layers' preview, in the Workshop.
+    // Reposing's preview reads the same map, in Nodes
+    // (EDIT_MODE_REPOSING_DESIGN.md §3), so a rebuild while it is armed keeps
+    // it; so does Anim Layers' preview, in the Workshop.
     const bool layering =
         state.workspace == Workspace::Workshop && state.workshop.tool == WorkshopState::Tool::AnimLayers;
-    state.nodeObjectId = skinning || state.tpose.open || state.workspace == Workspace::Animations ||
+    state.nodeObjectId = skinning || state.repose.open || state.workspace == Workspace::Animations ||
                                  state.workspace == Workspace::Nodes || state.workspace == Workspace::Physics ||
                                  layering
                              ? built.nodeObjectId

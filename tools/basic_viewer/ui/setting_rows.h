@@ -7,6 +7,7 @@
 // ============================================================================
 
 #include "settings/setting_descriptors.h"
+#include "settings_ini.h"
 
 namespace whiteout::flakes::ui {
 
@@ -14,5 +15,10 @@ namespace whiteout::flakes::ui {
 bool SettingCheckbox(renderer::RenderSettings& settings, const settings::BoolSetting& setting);
 /// A slider over the descriptor's range and format. True when moved.
 bool SettingSlider(renderer::RenderSettings& settings, const settings::FloatSetting& setting);
+
+/// What a conversion to WEM optimizes, a checkbox a step, and whether entering
+/// Edit Mode asks: the Settings page's rows, and the ones Edit asks with. True
+/// when one changed.
+bool ConversionOptimizeRows(ConversionOptimize& optimize);
 
 } // namespace whiteout::flakes::ui

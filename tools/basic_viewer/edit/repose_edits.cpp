@@ -1,0 +1,301 @@
+#include "edit/repose_edits.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+
+namespace whiteout::flakes::edit {
+
+u32 ReposeSlotOf(const wem::Model& model) {
+    if (model.tPose < model.testPoses.size())
+        return model.tPose;
+    for (const char* name : {kReposeName, "T-Pose"}) {
+        const auto at = std::find_if(model.testPoses.begin(), model.testPoses.end(),
+                                     [name](const wem::TestPose& one) { return one.name == name; });
+        if (at != model.testPoses.end())
+            return static_cast<u32>(at - model.testPoses.begin());
+    }
+    return wem::kInvalidIndex;
+}
+
+u32 AddReposeSlot(wem::Model& model) {
+    u32 slot = ReposeSlotOf(model);
+    if (slot == wem::kInvalidIndex) {
+        slot = static_cast<u32>(model.testPoses.size());
+        wem::TestPose pose;
+        pose.name = kReposeName;
+        pose.clip = wem::kInvalidIndex;
+        model.testPoses.push_back(pose);
+    }
+    model.tPose = slot;
+    // A node whose list is short reads as one added since (§11.5), so every
+    // node is sized, and the new slot is the identity on each.
+    for (wem::Node& node : model.nodes.nodes) {
+        node.skin.poseDeltas.resize(model.testPoses.size());
+        node.skin.poseSources.resize(model.testPoses.size(), wem::TPoseSource::None);
+    }
+    return slot;
+}
+
+bool ReposeHolds(const wem::Model& model, u32 node) {
+    return node < model.nodes.size() && !(model.nodes.rig == wem::RigConvention::PivotRelative &&
+                                          model.nodes.nodes[node].kind == wem::NodeKind::Camera);
+}
+
+bool WriteReposeDelta(wem::Model& model, u32 node, const wem::PoseDelta& delta, wem::TPoseSource source) {
+    const u32 slot = ReposeSlotOf(model);
+    // A delta saved before the pose refused its node is read until it is gone.
+    if (slot == wem::kInvalidIndex || node >= model.nodes.size() ||
+        (!ReposeHolds(model, node) && !(delta == wem::PoseDelta{})))
+        return false;
+    wem::NodeSkinSetup& skin = model.nodes.nodes[node].skin;
+    skin.poseDeltas.resize(model.testPoses.size());
+    skin.poseSources.resize(model.testPoses.size(), wem::TPoseSource::None);
+    skin.poseDeltas[slot] = delta;
+    skin.poseSources[slot] = source;
+    return true;
+}
+
+wem::PoseDelta ReposeDeltaOf(const wem::Model& model, u32 node) {
+    const u32 slot = ReposeSlotOf(model);
+    if (slot == wem::kInvalidIndex || node >= model.nodes.size())
+        return {};
+    const wem::NodeSkinSetup& skin = model.nodes.nodes[node].skin;
+    return slot < skin.poseDeltas.size() ? skin.poseDeltas[slot] : wem::PoseDelta{};
+}
+
+wem::TPoseSource ReposeSourceOf(const wem::Model& model, u32 node) {
+    const u32 slot = ReposeSlotOf(model);
+    if (slot == wem::kInvalidIndex || node >= model.nodes.size())
+        return wem::TPoseSource::None;
+    const wem::NodeSkinSetup& skin = model.nodes.nodes[node].skin;
+    return slot < skin.poseSources.size() ? skin.poseSources[slot] : wem::TPoseSource::None;
+}
+
+std::vector<wem::PoseDelta> ReposeDeltas(const wem::Model& model) {
+    std::vector<wem::PoseDelta> out(model.nodes.size());
+    for (u32 n = 0; n < out.size(); ++n)
+        out[n] = ReposeDeltaOf(model, n);
+    return out;
+}
+
+NodePose PoseRepose(const wem::Document& document, u32 model) {
+    if (model >= document.models.size())
+        return {};
+    const wem::Model& owner = document.models[model];
+    // At rest: a global loop read at its first frame would be made the rest
+    // of every node it keys, a press that no gesture asked for.
+    PoseTime rest;
+    rest.globals = false;
+    return PoseNodes(document, model, rest, TestPoseDeltas(owner, ReposeSlotOf(owner)));
+}
+
+bool TurnReposeJoint(wem::Model& model, u32 node, const NodePose& posed, const Quaternion& turn) {
+    if (ReposeSlotOf(model) == wem::kInvalidIndex || node >= model.nodes.size() || node >= posed.frame.size())
+        return false;
+    // The node stands at `P * delta`, P its parent's posed frame: turned by
+    // `turn` in the world it is `turn * P * delta = P * delta'`.
+    const u32 parent = model.nodes.nodes[node].parent;
+    const Quaternion above = parent < posed.frame.size() && parent != node
+                                 ? wem::FromMatrix(posed.frame[parent]).rotation.normalized()
+                                 : Quaternion::identity();
+    wem::PoseDelta delta = ReposeDeltaOf(model, node);
+    delta.rotation = (above.conjugate() * turn * above * delta.rotation).normalized();
+    return WriteReposeDelta(model, node, delta);
+}
+
+bool StepReposeJoint(wem::Model& model, u32 node, const NodePose& press, const wem::PoseDelta& base,
+                     const Vector3f& step) {
+    if (ReposeSlotOf(model) == wem::kInvalidIndex || node >= model.nodes.size() || node >= press.frame.size())
+        return false;
+    // A delta's translation is added to the node's own, so it reaches the
+    // world through the same basis a translation key does.
+    wem::PoseDelta delta = base;
+    delta.translation =
+        base.translation + StepInBasis(SolveFrameOf(model.nodes, press, node), Matrix44f::translation(step));
+    return WriteReposeDelta(model, node, delta);
+}
+
+SkinSetupEdit ResetReposeJoint(wem::Model& model, u32 node) {
+    if (ReposeSlotOf(model) == wem::kInvalidIndex || node >= model.nodes.size())
+        return {};
+    SkinSetupCapture capture;
+    CaptureSkinNodes(capture, model, std::span<const u32>(&node, 1));
+    WriteReposeDelta(model, node, wem::PoseDelta{}, wem::TPoseSource::None);
+    return MakeSkinSetupEdit(model, std::move(capture));
+}
+
+SkinSetupEdit LockReposeJoint(wem::Model& model, u32 node) {
+    if (ReposeSlotOf(model) == wem::kInvalidIndex || node >= model.nodes.size())
+        return {};
+    SkinSetupCapture capture;
+    CaptureSkinNodes(capture, model, std::span<const u32>(&node, 1));
+    WriteReposeDelta(model, node, ReposeDeltaOf(model, node), wem::TPoseSource::You);
+    return MakeSkinSetupEdit(model, std::move(capture));
+}
+
+SkinSetupEdit ZeroReposeJoints(wem::Model& model, std::span<const u32> nodes) {
+    if (ReposeSlotOf(model) == wem::kInvalidIndex)
+        return {};
+    SkinSetupCapture capture;
+    CaptureSkinNodes(capture, model, nodes);
+    for (const u32 node : nodes)
+        WriteReposeDelta(model, node, wem::PoseDelta{}, wem::TPoseSource::None);
+    return MakeSkinSetupEdit(model, std::move(capture));
+}
+
+std::vector<wem::Transform> RestOfPose(const wem::Document& document, u32 model) {
+    if (model >= document.models.size())
+        return {};
+    const wem::Model& owner = document.models[model];
+    const NodePose posed = PoseRepose(document, model);
+    std::vector<wem::Transform> rest(owner.nodes.size());
+    for (u32 n = 0; n < rest.size() && n < posed.frame.size(); ++n) {
+        const Matrix44f& frame = posed.frame[n];
+        rest[n].translation = Vector3f{frame.data[3][0], frame.data[3][1], frame.data[3][2]};
+        rest[n].rotation = wem::FromMatrix(frame).rotation.normalized();
+    }
+    return rest;
+}
+
+Vector3f MirrorNormalOf(const wem::Document& document, u32 model) {
+    if (model >= document.models.size())
+        return Vector3f{0, 1, 0};
+    const wem::RigDirections posed = wem::DirectionsOf(document.models[model], RestOfPose(document, model));
+    if (posed.hips.length_squared() > 0.0f)
+        return posed.hips.normalized();
+    if (posed.shoulders.length_squared() > 0.0f)
+        return posed.shoulders.normalized();
+    return Vector3f{0, 1, 0};
+}
+
+ClipFrameTaken TakeClipFrame(wem::Document& document, u32 model, u32 clip, u32 ms) {
+    ClipFrameTaken out;
+    if (model >= document.models.size() || clip >= document.clips.size() || document.clips[clip].model != model ||
+        document.models[model].nodes.rig != wem::RigConvention::PivotRelative)
+        return out;
+    const NodePose frame =
+        PoseNodes(document, model, PoseTime{clip, ms, static_cast<i32>(ms)}, {}, /*constrain=*/false);
+    wem::Model& owner = document.models[model];
+    if (frame.r.size() != owner.nodes.size())
+        return out;
+    SkinSetupCapture capture;
+    // The whole pose is replaced, so every node goes in; the pose list too,
+    // since making the slot, or adopting one by name, writes `Model::tPose`.
+    CaptureSkinPoses(capture, owner);
+    CaptureSkinAllNodes(capture, owner);
+    AddReposeSlot(owner);
+    for (u32 n = 0; n < owner.nodes.size(); ++n) {
+        const Vector3f& s = frame.s[n];
+        if (std::fabs(s.x - 1.0f) > 1e-4f || std::fabs(s.y - 1.0f) > 1e-4f || std::fabs(s.z - 1.0f) > 1e-4f)
+            out.scaled.push_back(n);
+        const wem::PoseDelta delta{frame.r[n].normalized(), frame.t[n]};
+        const bool still = std::fabs(std::fabs(delta.rotation.w) - 1.0f) < 1e-7f && delta.translation.length() == 0.0f;
+        WriteReposeDelta(owner, n, still ? wem::PoseDelta{} : delta,
+                         still ? wem::TPoseSource::None : wem::TPoseSource::Clips);
+    }
+    out.edit = MakeSkinSetupEdit(owner, std::move(capture));
+    return out;
+}
+
+// ---- Make this the rest pose (§5) ------------------------------------------------
+
+namespace {
+
+void Step(wem::Document& document, const RebindEdit& edit, u32 model, bool after) {
+    if (model >= document.models.size())
+        return;
+    document.models[model] = after ? edit.after : edit.before;
+    for (const auto& [index, clip] : after ? edit.clipsAfter : edit.clipsBefore)
+        if (index < document.clips.size())
+            document.clips[index] = clip;
+}
+
+} // namespace
+
+void Undo(wem::Document& document, const RebindEdit& edit, u32 model) {
+    // The extents last: they are read off the model, so putting them back
+    // before it would measure the model that is on its way out.
+    Step(document, edit, model, false);
+    Undo(document, edit.extents, model);
+}
+
+void Redo(wem::Document& document, const RebindEdit& edit, u32 model) {
+    Step(document, edit, model, true);
+    Redo(document, edit.extents, model);
+}
+
+RebindOutcome MakeRestPose(wem::Document& document, u32 model, std::span<const wem::Transform> rest,
+                           const wem::RebindOptions& options, u32 slot) {
+    RebindOutcome out;
+    if (model >= document.models.size())
+        return out;
+
+    RebindEdit edit;
+    // Read before anything moves: `Rebind` recomputes each mesh's bounds as it
+    // goes, so an extent read afterwards would restore the half-way state.
+    edit.extents.before = ReadExtents(document, model);
+    edit.before = document.models[model];
+    for (u32 c = 0; c < document.clips.size(); ++c)
+        if (document.clips[c].model == model)
+            edit.clipsBefore.emplace_back(c, document.clips[c]);
+
+    out.result = wem::Rebind(document, model, rest, options);
+    if (!out.result.ok || out.result.nodesMoved == 0) {
+        // Nothing moved, or the re-bind refused: no entry, and the document is
+        // as it was because `Rebind` checks before it writes.
+        return out;
+    }
+
+    // The rest IS the pose now: left standing, it would be applied a second
+    // time over the rest it became (§5.4).
+    wem::Model& owner = document.models[model];
+    if (slot < owner.testPoses.size()) {
+        for (wem::Node& node : owner.nodes.nodes) {
+            node.skin.poseDeltas.resize(owner.testPoses.size());
+            node.skin.poseSources.resize(owner.testPoses.size(), wem::TPoseSource::None);
+            node.skin.poseDeltas[slot] = wem::PoseDelta{};
+            node.skin.poseSources[slot] = wem::TPoseSource::None;
+        }
+    }
+
+    edit.after = owner;
+    for (const auto& [index, _] : edit.clipsBefore)
+        edit.clipsAfter.emplace_back(index, document.clips[index]);
+    // The last act, inside the same entry: every bound is a union over the
+    // clips, and a re-bind moved all of them.
+    RecomputeExtents(document, model);
+    edit.extents.after = ReadExtents(document, model);
+    out.edit = std::move(edit);
+    return out;
+}
+
+wem::Document ReposeScratch(const wem::Document& document, u32 model) {
+    wem::Document scratch;
+    if (model >= document.models.size())
+        return scratch;
+    scratch.profiles = document.profiles;
+    scratch.defaultProfile = document.defaultProfile;
+    scratch.space = document.space;
+    scratch.models.push_back(document.models[model]);
+    for (const wem::Clip& clip : document.clips) {
+        if (clip.model != model)
+            continue;
+        scratch.clips.push_back(clip);
+        scratch.clips.back().model = 0;
+    }
+    return scratch;
+}
+
+wem::RebindResult DryRunRebind(const wem::Document& document, u32 model, std::span<const wem::Transform> rest,
+                               const wem::RebindOptions& options) {
+    wem::Document scratch = ReposeScratch(document, model);
+    if (scratch.models.empty()) {
+        wem::RebindResult refused;
+        refused.diagnostics.error(wem::DiagCode::Unspecified, "no such model");
+        return refused;
+    }
+    return wem::Rebind(scratch, 0, rest, options);
+}
+
+} // namespace whiteout::flakes::edit
