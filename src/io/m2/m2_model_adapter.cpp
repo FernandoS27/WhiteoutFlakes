@@ -4,7 +4,12 @@
 #include "renderer/profiles/wow/m2_material.h"
 #include "renderer/animation/anim_math.h"
 #if WDX_HAS_PHYSICS
+#include "renderer/profiles/wow/m2_lod.h"
+#include "renderer/profiles/wow/m2_surface_table.h"
+#include "renderer/profiles/wow/wow_light_buffer.h"
 #include "renderer/profiles/wow/wow_physics.h"
+#include "renderer/profiles/wow/wow_vegetation.h"
+#include "renderer/profiles/wow/wow_wind.h"
 #endif
 
 #include <whiteout/models/m2/parser.h>
@@ -15,6 +20,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <limits>
 #include <string>
 #include <type_traits>
 #include <unordered_map>
@@ -316,14 +322,10 @@ Matrix44f M2BillboardBone(const Matrix44f& world, const Matrix44f& local, M2Bill
 }
 
 // The parent matrix bone `i` composes against, after its three "ignore parent"
-// flags have had their say.
-//
-// The client builds this in camera space against the model's own world
-// transform (`AnimateMT`'s `v379` block). Here every bone matrix is model-space
-// and the model transform is applied by the vertex shader, so that world
-// transform degenerates to identity: its basis rows are unit length, which
-// collapses the client's rescale-to-parent-magnitude step to a plain
-// normalisation, and its translation row is the origin.
+// flags have had their say (12.1 `CM2Model_AnimateBoneMT` 0x1418CA879): `0x2`
+// alone normalises the parent's basis rows; `0x4`, with or without `0x2`, puts
+// the identity basis every caller passes in their place, dropping the parent's
+// rotation and scale alike; `0x1` drops its translation.
 Matrix44f M2ParentFor(const Matrix44f& parent, u32 flags, const Vector3f& pivot) {
     using ::whiteout::m2::BoneFlag;
     constexpr u32 kIgnoreMask = static_cast<u32>(BoneFlag::IgnoreParentTranslate) |
@@ -345,18 +347,7 @@ Matrix44f M2ParentFor(const Matrix44f& parent, u32 flags, const Vector3f& pivot)
             m.data[row][1] = v.y;
             m.data[row][2] = v.z;
         }
-    } else if (basis == static_cast<u32>(BoneFlag::IgnoreParentRotation)) {
-        // Rotation only: the model's basis direction, at the magnitude the
-        // parent had. The client writes `MV.row_k * (|parent.row_k| /
-        // |MV.row_k|)`, so dropping the rotation must not also drop the scale.
-        for (i32 row = 0; row < 3; ++row) {
-            const Vector3f v{m.data[row][0], m.data[row][1], m.data[row][2]};
-            const f32 len = std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z);
-            for (i32 col = 0; col < 3; ++col)
-                m.data[row][col] = (row == col) ? len : 0.0f;
-        }
     } else if (basis != 0) {
-        // Both ignored: the model's own basis verbatim, i.e. identity.
         for (i32 row = 0; row < 3; ++row)
             for (i32 col = 0; col < 3; ++col)
                 m.data[row][col] = (row == col) ? 1.0f : 0.0f;
@@ -490,10 +481,94 @@ std::shared_ptr<M2ModelAdapter> M2ModelAdapter::Load(const ContentRef& ref,
                      model.modelName.c_str());
         return nullptr;
     }
+    if (model.parentSkeleton && !model.parentSkeleton->loaded && provider) {
+        // A path parse cannot reach the SKPD parent, which is named by id. A lazy
+        // parent reads its `.anim`s through this file system for the adapter's life.
+        auto parentFs = std::make_shared<ContentProviderCascFs>(provider);
+        if (::whiteout::m2::loadParentSkeleton(model, *parentFs, lazyAnimations) && lazyAnimations) {
+            fsKeepAlive = std::make_shared<std::pair<std::shared_ptr<void>, std::shared_ptr<void>>>(
+                std::move(fsKeepAlive), std::move(parentFs));
+        }
+    }
     if (!lazyAnimations)
         fsKeepAlive.reset();
     return std::make_shared<M2ModelAdapter>(std::move(model), std::move(fsKeepAlive));
 }
+
+namespace {
+
+// `CM2Model_InitializeLoaded`'s one-bone fast path (0x1418BA1E4): bone 0 stays
+// identity and is never animated. It tests the 16-bit runtime copy of the root's
+// flags, so its 0x4000000 part never matches and a lone aim-at-camera root takes
+// the path; the `.skel` twin tests the whole word.
+bool M2TakesRootFastPath(const ::whiteout::m2::Model& m) {
+    if (m.bones.size() != 1 || m.sequences.size() != 1 || !m.lights.empty() ||
+        !m.cameras.empty() || !m.ribbonEmitters.empty() || !m.particleEmitters.empty() ||
+        !m.colors.empty())
+        return false;
+    const bool skeleton =
+        hasFlag(m.globalFlags.value, ::whiteout::m2::GlobalFlag::ExternalSkeleton);
+    const u32 word = skeleton ? m.bones[0].flags : (m.bones[0].flags & 0xFFFFu);
+    return (word & 0x40002F8u) == 0;
+}
+
+// The non-root bones 12.1 evaluates in a frame, in its order. The per-frame
+// pre-pass (`sub_1418CD240`) walks the LOD bone order over the bones a loaded
+// skin references (and their ancestors, `0x100000`) and those with `0x80000` or
+// `0x2000000`; a bone an emitter, ribbon or light rides is then animated on
+// request. Every LOD skin is loaded, so every profile counts.
+std::vector<u32> M2WindEvaluationOrder(const ::whiteout::m2::Model& m) {
+    const usize n = m.bones.size();
+    std::vector<u8> prepass(n, 0), onDemand(n, 0);
+    const auto chain = [&](std::vector<u8>& set, i64 bone) {
+        while (bone >= 0 && static_cast<usize>(bone) < n && !set[static_cast<usize>(bone)]) {
+            set[static_cast<usize>(bone)] = 1;
+            bone = m.bones[static_cast<usize>(bone)].parentBoneId;
+        }
+    };
+    for (const auto* profiles : {&m.skinProfiles, &m.lodProfiles}) {
+        for (const auto& skin : *profiles) {
+            for (const auto& section : skin.submeshes) {
+                for (u32 k = 0; k < section.boneCount; ++k) {
+                    const usize combo = static_cast<usize>(section.boneComboIndex) + k;
+                    if (combo < m.boneCombos.size())
+                        chain(prepass, m.boneCombos[combo]);
+                }
+            }
+        }
+    }
+    for (usize i = 0; i < n; ++i) {
+        if (m.bones[i].flags & (0x80000u | 0x2000000u))
+            chain(prepass, static_cast<i64>(i));
+    }
+    for (const auto& e : m.particleEmitters)
+        chain(onDemand, e.boneId);
+    for (const auto& r : m.ribbonEmitters)
+        chain(onDemand, r.boneId);
+    for (const auto& l : m.lights)
+        chain(onDemand, l.boneId);
+
+    // `CM2Shared_Initialize`'s bone order: untiered, then 0x40000, 0x20000 and
+    // 0x10000 last (the tiers nest).
+    const auto tier = [&](usize i) {
+        const u32 f = m.bones[i].flags;
+        return (f & 0x10000u) ? 3 : (f & 0x20000u) ? 2 : (f & 0x40000u) ? 1 : 0;
+    };
+    std::vector<u32> out;
+    for (int t = 0; t < 4; ++t) {
+        for (usize i = 1; i < n; ++i) {
+            if (prepass[i] && tier(i) == t)
+                out.push_back(static_cast<u32>(i));
+        }
+    }
+    for (usize i = 1; i < n; ++i) {
+        if (onDemand[i] && !prepass[i])
+            out.push_back(static_cast<u32>(i));
+    }
+    return out;
+}
+
+} // namespace
 
 M2ModelAdapter::M2ModelAdapter(::whiteout::m2::Model model, std::shared_ptr<void> fsKeepAlive)
     : model_(std::move(model)), fsKeepAlive_(std::move(fsKeepAlive)) {
@@ -506,15 +581,88 @@ M2ModelAdapter::M2ModelAdapter(::whiteout::m2::Model model, std::shared_ptr<void
     globalLoops_.reserve(model_.globalLoops.size());
     for (const auto& g : model_.globalLoops)
         globalLoops_.push_back(g.timestamp);
+    BuildSequenceTable();
+    rootFastPath_ = M2TakesRootFastPath(model_);
+    boneWind_ = hasFlag(model_.globalFlags.value, ::whiteout::m2::GlobalFlag::BoneWind);
+    groundSnap_ =
+        !hasFlag(model_.globalFlags.value, ::whiteout::m2::GlobalFlag::ExternalSkeleton) &&
+        std::any_of(model_.bones.begin(), model_.bones.end(), [](const ::whiteout::m2::Bone& b) {
+            return (b.flags & static_cast<u32>(::whiteout::m2::BoneFlag::GroundSnap)) != 0;
+        });
+    if (boneWind_)
+        windBones_ = M2WindEvaluationOrder(model_);
+    BuildBoneSpawnSources();
+
+    lodInfo_.levels = static_cast<u32>(
+        (std::max)(renderer::profiles::wow::M2LodSkins(model_, profileIndex_).size(), usize{1}));
+    if (model_.lodProfile) {
+        lodInfo_.lodDistance = model_.lodProfile->lodDistance;
+        lodInfo_.lambda = model_.lodProfile->lodScale();
+        // `M2InitChunkedData` sets 4 when `D` is a real distance.
+        lodInfo_.flags = model_.lodProfile->flags |
+                         (lodInfo_.lodDistance >= std::numeric_limits<f32>::min() ? 4 : 0);
+    }
+    // `sub_1418DE2A0`: the Stand sequence's bounds, else the first sequence's.
+    const ::whiteout::m2::Sequence* stand = nullptr;
+    for (const auto& seq : model_.sequences)
+        if (seq.id == 0 && (!stand || seq.variationIndex < stand->variationIndex))
+            stand = &seq;
+    if (!stand && !model_.sequences.empty())
+        stand = &model_.sequences.front();
+    if (stand) {
+        lodInfo_.radius = stand->bounding.sphereRadius;
+        lodInfo_.center = {(stand->bounding.minimum.x + stand->bounding.maximum.x) * 0.5f,
+                           (stand->bounding.minimum.y + stand->bounding.maximum.y) * 0.5f,
+                           (stand->bounding.minimum.z + stand->bounding.maximum.z) * 0.5f};
+    }
+}
+
+void M2ModelAdapter::BuildSequenceTable() {
+    sequenceTable_.clear();
+    for (u32 i = 0; i < static_cast<u32>(model_.sequences.size()); ++i)
+        sequenceTable_.push_back({false, i});
+    if (!model_.parentSkeleton || !model_.parentSkeleton->loaded)
+        return;
+    // 12.1 looks an animation up in the child first and plays it from the parent
+    // only when the child lacks the id and the model's PABC list does not block it
+    // (`sub_1419148C0`), so an id the child has never reaches the parent's table.
+    const auto& own = model_.sequences;
+    const auto& blocked = model_.parentSequenceReplacements;
+    const auto& parent = model_.parentSkeleton->sequences;
+    for (u32 i = 0; i < static_cast<u32>(parent.size()); ++i) {
+        const u16 id = parent[i].id;
+        const auto sameId = [id](const ::whiteout::m2::Sequence& s) { return s.id == id; };
+        if (std::any_of(own.begin(), own.end(), sameId) ||
+            std::find(blocked.begin(), blocked.end(), id) != blocked.end())
+            continue;
+        sequenceTable_.push_back({true, i});
+    }
+}
+
+const ::whiteout::m2::Sequence* M2ModelAdapter::SequenceOf(const SequenceRef& ref) const {
+    if (!ref.parent)
+        return ref.index < model_.sequences.size() ? &model_.sequences[ref.index] : nullptr;
+    if (!model_.parentSkeleton)
+        return nullptr;
+    const auto& parent = model_.parentSkeleton->sequences;
+    return ref.index < parent.size() ? &parent[ref.index] : nullptr;
 }
 
 std::vector<MeshData> M2ModelAdapter::GetMeshes() {
     std::vector<MeshData> out;
-    if (profileIndex_ >= model_.skinProfiles.size())
-        return out;
-    const auto& skin = model_.skinProfiles[profileIndex_];
+    // Every LOD skin, each geoset tagged with its level: the draw picks one.
+    emittedSections_.clear();
+    const auto skins = renderer::profiles::wow::M2LodSkins(model_, profileIndex_);
+    for (usize lod = 0; lod < skins.size(); ++lod)
+        AppendSkinMeshes(*skins[lod], static_cast<u32>(lod), out);
+    RebuildGeosetVisibility();
+    return out;
+}
+
+void M2ModelAdapter::AppendSkinMeshes(const ::whiteout::m2::SkinProfile& skin, u32 lod,
+                                      std::vector<MeshData>& out) {
     const std::size_t vertexBase = M2VertexBase(model_, skin);
-    out.reserve(skin.submeshes.size());
+    out.reserve(out.size() + skin.submeshes.size());
 
     // Two levels of indirection, which is the whole trick of the format:
     //   skin.indices[i]            → an index into skin.vertices
@@ -522,8 +670,7 @@ std::vector<MeshData> M2ModelAdapter::GetMeshes() {
     // A submesh names a contiguous run of both. We flatten each submesh into
     // its own mesh with indices rebased to zero, because MeshData is one
     // vertex array per mesh and the renderer's geoset upload assumes that.
-    emittedSections_.clear();
-    emittedSections_.reserve(skin.submeshes.size());
+    emittedSections_.reserve(emittedSections_.size() + skin.submeshes.size());
     for (std::size_t s = 0; s < skin.submeshes.size(); ++s) {
         const auto& sec = skin.submeshes[s];
         if (sec.vertexCount == 0 || sec.indexCount == 0)
@@ -537,9 +684,10 @@ std::vector<MeshData> M2ModelAdapter::GetMeshes() {
             continue; // truncated skin; skip rather than read out of bounds
 
         MeshData mesh;
-        mesh.geosetId = static_cast<i32>(s);
+        mesh.geosetId = static_cast<i32>(lod) * renderer::profiles::wow::kM2LodGeosetStride +
+                        static_cast<i32>(s);
         mesh.materialId = -1; // no materials in this phase; UnlitShading draws it
-        mesh.lod = 0;
+        mesh.lod = lod;
         // A gather, not a slice: the skin indirection means a submesh's
         // vertices are scattered through the global array. Still verbatim —
         // what moves is whole 48-byte records, never a decoded attribute.
@@ -571,8 +719,6 @@ std::vector<MeshData> M2ModelAdapter::GetMeshes() {
         emittedSections_.push_back(sec.skinSectionId);
         out.push_back(std::move(mesh));
     }
-    RebuildGeosetVisibility();
-    return out;
 }
 
 void M2ModelAdapter::SetVisibleGeosets(std::vector<u16> skinSectionIds) {
@@ -596,10 +742,7 @@ void M2ModelAdapter::RebuildGeosetVisibility() {
         const bool on = std::binary_search(visibleSections_.begin(), visibleSections_.end(),
                                            section);
         // A flag rather than a skip: the geoset stays uploaded, so a host can
-        // switch hairstyle without re-spawning the actor. And a flag rather than
-        // alpha zero, because `M2ClassifySurface` exempts additive batches from
-        // the alpha cull on purpose — an eye glow hidden that way kept drawing
-        // over the face.
+        // switch hairstyle without re-spawning the actor.
         geosetHidden_.push_back(on ? u8{0} : u8{1});
     }
 }
@@ -715,12 +858,17 @@ SkeletonData M2ModelAdapter::GetSkeleton() {
 
 std::vector<SkinWeightData> M2ModelAdapter::GetSkinWeights() {
     std::vector<SkinWeightData> out;
-    if (profileIndex_ >= model_.skinProfiles.size())
-        return out;
-    const auto& skin = model_.skinProfiles[profileIndex_];
+    const auto skins = renderer::profiles::wow::M2LodSkins(model_, profileIndex_);
+    for (usize lod = 0; lod < skins.size(); ++lod)
+        AppendSkinWeights(*skins[lod], static_cast<u32>(lod), out);
+    return out;
+}
+
+void M2ModelAdapter::AppendSkinWeights(const ::whiteout::m2::SkinProfile& skin, u32 lod,
+                                       std::vector<SkinWeightData>& out) const {
     const std::size_t vertexBase = M2VertexBase(model_, skin);
     const i32 boneCount = static_cast<i32>(model_.bones.size());
-    out.reserve(skin.submeshes.size());
+    out.reserve(out.size() + skin.submeshes.size());
 
     for (usize s = 0; s < skin.submeshes.size(); ++s) {
         const auto& sec = skin.submeshes[s];
@@ -733,7 +881,8 @@ std::vector<SkinWeightData> M2ModelAdapter::GetSkinWeights() {
             continue;
 
         SkinWeightData sw;
-        sw.geosetId = static_cast<i32>(s);
+        sw.geosetId = static_cast<i32>(lod) * renderer::profiles::wow::kM2LodGeosetStride +
+                      static_cast<i32>(s);
         sw.influences.resize(sec.vertexCount);
 
         // Bone 0 always occupies slot 0, so a submesh whose vertices are all
@@ -772,7 +921,6 @@ std::vector<SkinWeightData> M2ModelAdapter::GetSkinWeights() {
         }
         out.push_back(std::move(sw));
     }
-    return out;
 }
 
 std::vector<u32> M2ModelAdapter::GetGlobalSequences() {
@@ -785,8 +933,12 @@ std::vector<u32> M2ModelAdapter::GetGlobalSequences() {
 
 std::vector<SequenceInfo> M2ModelAdapter::GetSequences() const {
     std::vector<SequenceInfo> out;
-    out.reserve(model_.sequences.size());
-    for (const auto& seq : model_.sequences) {
+    out.reserve(sequenceTable_.size());
+    for (const SequenceRef& ref : sequenceTable_) {
+        const ::whiteout::m2::Sequence* entry = SequenceOf(ref);
+        if (!entry)
+            continue;
+        const auto& seq = *entry;
         SequenceInfo s;
         const std::string_view name = M2AnimationName(seq.id);
         s.name = name.empty() ? ("Anim" + std::to_string(seq.id)) : std::string(name);
@@ -826,53 +978,155 @@ TransitionPolicy M2ModelAdapter::DefaultTransition() const {
     TransitionPolicy p;
     p.crossFade = true;
     p.style = TransitionStyle::TwoSlot;
-    p.sequenceBlendInMs.reserve(model_.sequences.size());
-    for (const auto& seq : model_.sequences)
-        p.sequenceBlendInMs.push_back(static_cast<i32>(seq.blendTimeIn));
+    p.sequenceBlendInMs.reserve(sequenceTable_.size());
+    for (const SequenceRef& ref : sequenceTable_) {
+        const ::whiteout::m2::Sequence* seq = SequenceOf(ref);
+        p.sequenceBlendInMs.push_back(seq ? static_cast<i32>(seq->blendTimeIn) : -1);
+    }
     return p;
+}
+
+M2Clocks M2ModelAdapter::BuildClocks(const PoseRequest& req) const {
+    // A host's sequence index names an entry of sequenceTable_; the tracks are
+    // indexed by the entry's own table.
+    const auto resolve = [&](i32 listed, bool& fromParent) -> i32 {
+        fromParent = false;
+        if (listed < 0 || static_cast<usize>(listed) >= sequenceTable_.size())
+            return listed;
+        fromParent = sequenceTable_[static_cast<usize>(listed)].parent;
+        return static_cast<i32>(sequenceTable_[static_cast<usize>(listed)].index);
+    };
+    // A lazily parsed model has not read this sequence's `.anim` yet. Asking
+    // first keeps a model whose siblings are missing from re-reading them every
+    // frame — sequenceKeysPending is false once a load has been tried.
+    const auto ensureKeys = [&](i32 sequence, bool fromParent) {
+        if (sequence < 0)
+            return;
+        const u32 s = static_cast<u32>(sequence);
+        if (fromParent) {
+            if (::whiteout::m2::parentSequenceKeysPending(model_, s))
+                ::whiteout::m2::loadParentSequence(model_, s);
+        } else if (::whiteout::m2::sequenceKeysPending(model_, s)) {
+            ::whiteout::m2::loadSequence(model_, s);
+        }
+    };
+    const auto durationOf = [&](i32 sequence, bool fromParent) -> u32 {
+        if (sequence < 0)
+            return 0;
+        const auto& table = fromParent ? model_.parentSkeleton->sequences : model_.sequences;
+        return static_cast<usize>(sequence) < table.size() ? table[static_cast<usize>(sequence)].duration
+                                                            : 0u;
+    };
+
+    // Each key bone a clip roots owns a clock (`-1` is the model's, bone 0):
+    // its first clip is the primary, its second the secondary.
+    const usize boneCount = model_.bones.size();
+    std::vector<i32> roots{0};
+    std::vector<i32> primaryOf{-1};
+    std::vector<i32> secondaryOf{-1};
+    for (usize c = 0; c < req.clips.size(); ++c) {
+        const i32 root = req.clips[c].rootNode < 0 ? 0 : req.clips[c].rootNode;
+        if (root != 0 && static_cast<usize>(root) >= boneCount)
+            continue;
+        const auto it = std::find(roots.begin(), roots.end(), root);
+        const usize k = static_cast<usize>(it - roots.begin());
+        if (it == roots.end()) {
+            roots.push_back(root);
+            primaryOf.push_back(static_cast<i32>(c));
+            secondaryOf.push_back(-1);
+        } else if (primaryOf[k] < 0) {
+            primaryOf[k] = static_cast<i32>(c);
+        } else if (secondaryOf[k] < 0) {
+            secondaryOf[k] = static_cast<i32>(c);
+        }
+    }
+
+    M2Clocks clocks;
+    const usize owners = roots.size();
+    clocks.at.resize(owners);
+    clocks.modelAt.resize(owners);
+    clocks.bindPose.assign(owners, 1);
+    for (usize k = 0; k < owners; ++k) {
+        M2AnimTime& at = clocks.at[k];
+        at.globalLoops = std::span<const u32>(globalLoops_);
+        const ClipRef clip = primaryOf[k] >= 0 ? req.clips[static_cast<usize>(primaryOf[k])] : ClipRef{};
+        at.sequence = resolve(clip.sequence, at.primaryFromParent);
+        ensureKeys(at.sequence, at.primaryFromParent);
+        at.timeMs = clip.timeMs;
+        at.globalTimeMs = (req.globalTimeMs >= 0) ? req.globalTimeMs : clip.timeMs;
+        // `sequence < 0` is the bind pose: no clip, so every track answers with
+        // its animref default and every local transform is identity. That
+        // reproduces the stored vertex positions exactly, because an `.m2`
+        // stores them posed.
+        const bool bindPose = clip.sequence < 0;
+        clocks.bindPose[k] = bindPose ? 1 : 0;
+
+        // The secondary: the sequence a switch left, weighed by
+        // `smoothstep(remaining / blendTime)` off the primary's ramp, or a
+        // one-shot overlay at 0.75 fading over its own duration.
+        if (!bindPose && secondaryOf[k] >= 0) {
+            const ClipRef& sec = req.clips[static_cast<usize>(secondaryOf[k])];
+            if (sec.sequence >= 0) {
+                at.secondarySequence = resolve(sec.sequence, at.secondaryFromParent);
+                at.secondaryTimeMs = sec.timeMs;
+                ensureKeys(at.secondarySequence, at.secondaryFromParent);
+                f32 x = 1.0f - std::clamp(clip.weight, 0.0f, 1.0f);
+                f32 w2Start = 1.0f;
+                if (sec.overlay) {
+                    const u32 duration = durationOf(at.secondarySequence, at.secondaryFromParent);
+                    const f32 elapsed = sec.speed != 0.0f ? static_cast<f32>(sec.elapsedMs) / sec.speed
+                                                          : static_cast<f32>(sec.elapsedMs);
+                    x = duration > 0 ? std::clamp(1.0f - elapsed / static_cast<f32>(duration), 0.0f, 1.0f)
+                                     : 0.0f;
+                    w2Start = 0.75f;
+                }
+                // The same sequence at the same time is no blend at all.
+                const bool same = at.secondarySequence == at.sequence &&
+                                  at.secondaryFromParent == at.primaryFromParent &&
+                                  at.secondaryTimeMs == at.timeMs;
+                at.secondaryWeight = same ? 0.0f : (x * -2.0f + 3.0f) * (x * x) * w2Start;
+            }
+        }
+
+        // The model's own tracks are indexed by its own sequences: under a clip
+        // from the parent table 12.1 samples them at their defaults, and a
+        // secondary clip from there is not blended in.
+        M2AnimTime& modelAt = clocks.modelAt[k];
+        modelAt = at;
+        modelAt.defaultsOnly = at.primaryFromParent;
+        if (at.secondaryFromParent)
+            modelAt.secondaryWeight = 0.0f;
+    }
+
+    // `PropagateBoneSequences`: one forward pass; a bone owning no clip takes
+    // its parent's, a parentless one bone 0's.
+    clocks.ownerOf.assign(boneCount, 0);
+    clocks.owns.assign(boneCount, 0);
+    if (boneCount > 0)
+        clocks.owns[0] = 1;
+    for (usize k = 1; k < owners; ++k)
+        clocks.owns[static_cast<usize>(roots[k])] = 1;
+    for (usize i = 0; i < boneCount; ++i) {
+        if (clocks.owns[i]) {
+            clocks.ownerOf[i] = static_cast<u16>(
+                std::find(roots.begin(), roots.end(), static_cast<i32>(i)) - roots.begin());
+            continue;
+        }
+        const i16 parent = model_.bones[i].parentBoneId;
+        clocks.ownerOf[i] =
+            (parent >= 0 && static_cast<usize>(parent) < i) ? clocks.ownerOf[static_cast<usize>(parent)] : 0;
+    }
+    return clocks;
 }
 
 renderer::model::FrameState M2ModelAdapter::Evaluate(const PoseRequest& req) const {
     renderer::model::FrameState fs;
-    const ClipRef clip = req.PrimaryClip();
+    const M2Clocks clocks = BuildClocks(req);
 
-    // A lazily parsed model has not read this sequence's `.anim` yet. Asking
-    // first keeps a model whose siblings are missing from re-reading them every
-    // frame — sequenceKeysPending is false once a load has been tried.
-    const auto ensureKeys = [&](i32 sequence) {
-        if (sequence >= 0 &&
-            ::whiteout::m2::sequenceKeysPending(model_, static_cast<u32>(sequence))) {
-            ::whiteout::m2::loadSequence(model_, static_cast<u32>(sequence));
-        }
-    };
-    ensureKeys(clip.sequence);
-
-    M2AnimTime at;
-    at.sequence = clip.sequence;
-    at.timeMs = clip.timeMs;
-    at.globalTimeMs = (req.globalTimeMs >= 0) ? req.globalTimeMs : clip.timeMs;
-    at.globalLoops = std::span<const u32>(globalLoops_);
-    // `sequence < 0` is the bind pose: no clip, so every track answers with its
-    // animref default and every local transform is identity. That reproduces the
-    // stored vertex positions exactly, because an `.m2` stores them posed.
-    const bool bindPose = clip.sequence < 0;
-
-    // A switch still blending: the second clip is the sequence it left, and the
-    // first clip's weight is how far the ramp has run. The client weighs the old
-    // sequence by `smoothstep(remaining / blendTime)`; one model-wide sequence
-    // gives every bone that same factor, which is also the one colours and
-    // texture weights read off bone 0.
-    if (!bindPose && req.clips.size() >= 2 && req.clips[1].sequence >= 0) {
-        const f32 x = 1.0f - std::clamp(clip.weight, 0.0f, 1.0f);
-        at.secondarySequence = req.clips[1].sequence;
-        at.secondaryTimeMs = req.clips[1].timeMs;
-        at.secondaryWeight = (x * -2.0f + 3.0f) * (x * x);
-        ensureKeys(at.secondarySequence);
-    }
-
-    EvaluateBones(at, bindPose, req, fs);
-    EvaluateTextureTransforms(at, bindPose, fs);
-    EvaluateSurfaces(at, bindPose, fs);
+    EvaluateBones(clocks, req, fs);
+    EvaluateTextureTransforms(clocks, fs);
+    // Colours and texture weights run on bone 0's clock.
+    EvaluateSurfaces(clocks.modelAt[0], clocks.at[0], clocks.bindPose[0] != 0, fs);
     // Positional, and it has to be: RenderModel::ApplyGeosetStates pairs
     // `geosetHidden[i]` with `gpuGeosets[i]`, and that vector is drained from a
     // map keyed by the ids GetMeshes handed out — which ascend in emission
@@ -882,17 +1136,20 @@ renderer::model::FrameState M2ModelAdapter::Evaluate(const PoseRequest& req) con
         fs.geosetHidden = geosetHidden_;
     // Lights are evaluated at the bind pose too, unlike surfaces: nothing about
     // an `.m2` stores them pre-posed, so there is no constant to fall back to.
-    EvaluateLights(at, req.world, fs);
-    EvaluateRibbons(at, req.world, fs);
-    EvaluateParticles(at, req.world, fs);
+    EvaluateLights(clocks, req.world, fs);
+    EvaluateAttachments(clocks, req.world, fs);
+    EvaluateRibbons(clocks, req.world, fs);
+    EvaluateParticles(clocks, req.world, static_cast<u32>((std::max)(req.requestedLod, 0)), fs);
     return fs;
 }
 
-void M2ModelAdapter::EvaluateBones(const M2AnimTime& at, bool bindPose, const PoseRequest& req,
+void M2ModelAdapter::EvaluateBones(const M2Clocks& clocks, const PoseRequest& req,
                                    renderer::model::FrameState& fs) const {
     using ::whiteout::m2::BoneFlag;
     const usize boneCount = std::max<usize>(model_.bones.size(), 1);
     fs.boneWorldMatrices.assign(boneCount, Matrix44f::identity());
+    if (rootFastPath_)
+        return;
 
     // `externallyDriven` + a `replace` override is the host saying "this bone's
     // model-space matrix is mine, do not sample it and do not compose the parent
@@ -904,21 +1161,22 @@ void M2ModelAdapter::EvaluateBones(const M2AnimTime& at, bool bindPose, const Po
     // undriven one in the middle of the chain (there is one) composes onto a
     // driven ancestor exactly as it would onto a sampled one.
     std::vector<const ::whiteout::flakes::NodeOverride*> driven;
+    // A composing override is 12.1's procedural bone matrix: bone bit 0x80, and
+    // 0x1000000 with it for the model-space kind (`SetBoneProceduralTransform`).
+    std::vector<const ::whiteout::flakes::NodeOverride*> procedural;
     if (!req.overrides.empty()) {
         driven.assign(boneCount, nullptr);
+        procedural.assign(boneCount, nullptr);
         for (const auto& o : req.overrides) {
-            if (o.replace && o.node >= 0 && static_cast<usize>(o.node) < boneCount)
-                driven[static_cast<usize>(o.node)] = &o;
+            if (o.node < 0 || static_cast<usize>(o.node) >= boneCount)
+                continue;
+            (o.replace ? driven : procedural)[static_cast<usize>(o.node)] = &o;
         }
     }
+    // The blend modificator's inheritance (`0x1418CA842`): a bone owning its
+    // sequence (bone 0, the model's) or carrying the absolute bit keeps its own.
+    std::vector<f32> weight(boneCount, 1.0f);
 
-    // Flag coverage, for the ones nothing below acts on (`WOW_M2_FLAGS.md` §7,
-    // 12.1). `ProceduralTransform` and its world-space variant multiply in a host
-    // matrix, and no host sets one here; `HelmetAnimScaled` takes a per-race scale
-    // from `HelmetAnimScaling` for a helmet worn on a head, which the viewer does
-    // not dress; `SkipSequenceBlendWeight` applies to per-bone sequences, which it
-    // does not play. The runtime bits (sequence latches, the two physics bits)
-    // are never meant to come from a file.
 
     // Built once per pose; false means the caller's world transform is
     // degenerate, and a bone with no camera basis to align to keeps the one the
@@ -931,19 +1189,74 @@ void M2ModelAdapter::EvaluateBones(const M2AnimTime& at, bool bindPose, const Po
     const Matrix44f modelView = Matrix44f::inverse(req.world * req.view);
     const Vector3f eye{modelView.data[3][0], modelView.data[3][1], modelView.data[3][2]};
 
+    // A clip from the SKPD parent's table samples the parent's bone of the same
+    // index (`AnimateBoneST`: no name or key-bone remap); pivot and parent stay
+    // the model's own.
+    const ::whiteout::m2::ParentSkeleton* parentSkeleton =
+        (model_.parentSkeleton && model_.parentSkeleton->loaded) ? &*model_.parentSkeleton
+                                                                 : nullptr;
+    const auto trackSource = [&](bool fromParent, usize i) -> const ::whiteout::m2::Bone* {
+        if (!fromParent)
+            return &model_.bones[i];
+        return (parentSkeleton && i < parentSkeleton->bones.size()) ? &parentSkeleton->bones[i]
+                                                                    : nullptr;
+    };
+
+    const GroundSnapInputs& gs = req.groundSnap;
+    const bool snapped = groundSnap_ && gs.latched && *gs.latched && gs.offsets;
+    // The LOD's bone tier (§4.5): the client stops at the first tiered bone in its
+    // order and leaves those after it as they were. The viewer holds them on
+    // their parent.
+    const u32 tierMask =
+        renderer::profiles::wow::M2BoneTierMask(model_, static_cast<u32>((std::max)(req.lod, 0)));
+
     for (usize i = 0; i < model_.bones.size(); ++i) {
         if (!driven.empty() && driven[i]) {
             fs.boneWorldMatrices[i] = driven[i]->m;
             continue;
         }
         const auto& b = model_.bones[i];
+        // Its owner's clock (`PropagateBoneSequences`).
+        const M2AnimTime& at = clocks.At(i);
+        const bool bindPose = clocks.BindPose(i);
+        const ::whiteout::m2::Bone* src = trackSource(at.primaryFromParent, i);
+        // 12.1's `rec.flags | bone.flags`: the playing record's word and the
+        // model's own 16-bit runtime copy.
+        const ::whiteout::flakes::NodeOverride* proc =
+            procedural.empty() ? nullptr : procedural[i];
+        // The vegetation push (bone 0x200000) is no procedural matrix: it adds a
+        // translation to the local transform and drops the parent.
+        const ::whiteout::flakes::NodeOverride* push = nullptr;
+        if (proc && proc->space == ::whiteout::flakes::NodeOverride::Space::Offset) {
+            push = proc;
+            proc = nullptr;
+        }
+        u32 flags =
+            at.primaryFromParent ? ((src ? src->flags : 0u) | (b.flags & 0xFFFFu)) : b.flags;
+        if (proc) {
+            flags |= static_cast<u32>(BoneFlag::ProceduralTransform);
+            if (proc->space == ::whiteout::flakes::NodeOverride::Space::Model)
+                flags |= static_cast<u32>(BoneFlag::ProceduralModelSpace);
+        }
+        if (push)
+            flags |= static_cast<u32>(BoneFlag::VegetationPush);
+        if (i < req.nodeAbsoluteWeights.size() && req.nodeAbsoluteWeights[i])
+            flags |= static_cast<u32>(BoneFlag::AbsoluteBlendWeight);
+        if (clocks.owns[i])
+            flags |= static_cast<u32>(BoneFlag::PrimarySequenceAttached);
         const i32 parent = b.parentBoneId;
+        const f32 own = i < req.nodeWeights.size()          ? req.nodeWeights[i]
+                        : i < blendModificators_.size() ? blendModificators_[i]
+                                                        : 1.0f;
+        const f32 inherited =
+            (parent >= 0 && static_cast<usize>(parent) < i) ? weight[static_cast<usize>(parent)] : 1.0f;
+        weight[i] = (flags & 0x802000u) ? own : inherited * own;
         // `parentIndex < boneIndex` is the client's own assertion, so one
         // forward pass suffices; a violation would read a matrix this pass has
         // not written, which the bounds test below turns into "no parent".
         const Matrix44f parentM =
             (parent >= 0 && static_cast<usize>(parent) < i)
-                ? M2ParentFor(fs.boneWorldMatrices[static_cast<usize>(parent)], b.flags, b.pivot)
+                ? M2ParentFor(fs.boneWorldMatrices[static_cast<usize>(parent)], flags, b.pivot)
                 : Matrix44f::identity();
 
         // Only a bone the file marks `Transformed` is sampled; one without it
@@ -953,16 +1266,65 @@ void M2ModelAdapter::EvaluateBones(const M2AnimTime& at, bool bindPose, const Po
         // dynamic body sets (`0x400400`), and that bone arrives above as the
         // physics stage's claim. The kinematic anchors that carry the bit —
         // ten in `moargbrute_boss` — animate, and drive their bodies.
-        const bool sampled =
-            !bindPose && hasFlag(static_cast<BoneFlag>(b.flags), BoneFlag::Transformed);
+        // 12.1's static path (`0x1418CAAB7`): neither the animation bit nor a
+        // procedural matrix, a claimed physics bone, no weight left, or a wind
+        // model, which reads no keyframes at all.
+        const bool culled = (b.flags & tierMask) != 0;
+        const bool sampled = !bindPose && !boneWind_ && !culled && src && (flags & 0x280u) != 0 &&
+                             (flags & 0x400400u) != 0x400400u && weight[i] > 0.0f;
         Matrix44f local = Matrix44f::identity();
         if (sampled) {
-            const Vector3f t = SampleM2Vec3(b.translation, at, {0.0f, 0.0f, 0.0f});
-            const Quaternion r = SampleM2Quat(b.rotation, at, Quaternion{0.0f, 0.0f, 0.0f, 1.0f});
-            const Vector3f s = SampleM2Vec3(b.scale, at, {1.0f, 1.0f, 1.0f});
-            local = M2BoneLocal(t, r, s, b.pivot);
+            // Each clip reads its own table's record; a secondary from a table
+            // with no such bone is dropped.
+            M2AnimTime boneAt = at;
+            const ::whiteout::m2::Bone* src2 = trackSource(at.secondaryFromParent, i);
+            if (!src2) {
+                boneAt.secondaryWeight = 0.0f;
+                src2 = src;
+            }
+            const Vector3f t =
+                SampleM2Vec3(src->translation, src2->translation, boneAt, {0.0f, 0.0f, 0.0f});
+            const Quaternion r = SampleM2Quat(src->rotation, src2->rotation, boneAt,
+                                              Quaternion{0.0f, 0.0f, 0.0f, 1.0f});
+            Vector3f s = SampleM2Vec3(src->scale, src2->scale, boneAt, {1.0f, 1.0f, 1.0f});
+            Vector3f tw = t;
+            Quaternion rw = r;
+            // The deviation from rest, scaled by the bone's weight.
+            if (weight[i] < 1.0f) {
+                rw = M2Slerp(Quaternion{0.0f, 0.0f, 0.0f, 1.0f}, r, weight[i]);
+                s = {1.0f + (s.x - 1.0f) * weight[i], 1.0f + (s.y - 1.0f) * weight[i],
+                     1.0f + (s.z - 1.0f) * weight[i]};
+                tw = {t.x * weight[i], t.y * weight[i], t.z * weight[i]};
+            }
+            // A local procedural matrix goes after the scale and rotation, its
+            // translation joining the pivot sum: T(-pivot)·S·R·proc·T(pivot+t).
+            local = (proc && proc->space == ::whiteout::flakes::NodeOverride::Space::Local)
+                        ? Matrix44f::translation({-b.pivot.x, -b.pivot.y, -b.pivot.z}) *
+                              Matrix44f::scaling(s) * Matrix44f::rotation(rw).transpose() *
+                              proc->m *
+                              Matrix44f::translation(
+                                  {b.pivot.x + tw.x, b.pivot.y + tw.y, b.pivot.z + tw.z})
+                        : M2BoneLocal(tw, rw, s, b.pivot);
         }
         Matrix44f world = sampled ? (local * parentM) : parentM;
+        // A model-space procedural matrix rotates the posed bone about its
+        // current pivot and loses its translation.
+        if (sampled && proc && proc->space == ::whiteout::flakes::NodeOverride::Space::Model) {
+            const Vector3f wp = whiteout::transform_point(b.pivot, world);
+            world = world * proc->m;
+            const Vector3f rebased = whiteout::transform_normal(b.pivot, world);
+            world.data[3][0] = wp.x - rebased.x;
+            world.data[3][1] = wp.y - rebased.y;
+            world.data[3][2] = wp.z - rebased.z;
+        }
+
+        // `palette = local + offset` (§4.8), after wind and before billboards.
+        if (push) {
+            world = local;
+            world.data[3][0] += push->m.data[3][0];
+            world.data[3][1] += push->m.data[3][1];
+            world.data[3][2] += push->m.data[3][2];
+        }
 
         // Outside the sampled test on purpose, matching the client: four bones
         // in five that billboard are not `Transformed` at all, and they still
@@ -970,11 +1332,74 @@ void M2ModelAdapter::EvaluateBones(const M2AnimTime& at, bool bindPose, const Po
         // downstream so a billboarded bone carries its whole subtree with it,
         // which is what makes one flagged helper reorient a model's every
         // attached sprite.
-        const M2Billboard bb = M2BillboardOf(b.flags);
+        const M2Billboard bb = M2BillboardOf(flags);
         if (bb != M2Billboard::None && canBillboard)
             world = M2BillboardBone(world, local, bb, viewBasis, viewBasisInv, b.pivot, eye);
 
+        // Ground snap, last (`0x1418CC09A`): the latched model-space offset
+        // comes off the final entry, so the bone's children inherit it.
+        if (snapped && (flags & static_cast<u32>(BoneFlag::GroundSnap)) &&
+            i < req.groundSnap.offsets->size()) {
+            const Vector3f& off = (*req.groundSnap.offsets)[i];
+            world.data[3][0] -= off.x;
+            world.data[3][1] -= off.y;
+            world.data[3][2] -= off.z;
+        }
+
         fs.boneWorldMatrices[i] = world;
+    }
+
+    // Ground snap's one trace (`sub_1418D72C0`), after the first frame's pose:
+    // that frame renders unsnapped, as 12.1's does. Every bone is traced, a
+    // flagged one at its animated pivot and the rest at their init palette
+    // (the pivot itself); the offsets apply to flagged bones only, and every
+    // one grows the pad.
+    if (groundSnap_ && !clocks.BindPose(0) && gs.latched && !*gs.latched && gs.offsets && gs.ground &&
+        *gs.ground) {
+        const f32 scale = gs.worldScale > 0.0f ? gs.worldScale : 1.0f;
+        const Matrix44f toModel = Matrix44f::inverse(req.world);
+        gs.offsets->assign(model_.bones.size(), Vector3f{0.0f, 0.0f, 0.0f});
+        for (usize i = 0; i < model_.bones.size(); ++i) {
+            const auto& b = model_.bones[i];
+            const bool flagged = (b.flags & static_cast<u32>(BoneFlag::GroundSnap)) != 0;
+            const Vector3f p =
+                flagged ? whiteout::transform_point(b.pivot, fs.boneWorldMatrices[i]) : b.pivot;
+            const Vector3f wp = whiteout::transform_point(p, req.world) * (1.0f / scale);
+            // From 3.5 yd above to 11.5 below; a miss with the ground above the
+            // start retraces from the ground, so an effect buried deeper snaps up.
+            f32 groundZ = 0.0f;
+            if (!(*gs.ground)(wp, std::numeric_limits<f32>::max(), 11.5f, groundZ))
+                continue;
+            const Vector3f hit =
+                whiteout::transform_point(Vector3f{wp.x, wp.y, groundZ} * scale, toModel);
+            const Vector3f off{p.x - hit.x, p.y - hit.y, p.z - hit.z};
+            (*gs.offsets)[i] = off;
+            if (gs.pad)
+                *gs.pad = std::max(std::abs(2.0f * off.z), *gs.pad);
+        }
+        *gs.latched = true;
+    }
+
+    // Bone wind: the pose above is what the CPU sees (picking, bounds), and the
+    // palette the shader gets carries sway parameters in every non-root slot
+    // the frame evaluates. Without the world's wind hook they stay static.
+    if (boneWind_) {
+        fs.paletteOverride = fs.boneWorldMatrices;
+        const BoneWindInputs& w = req.wind;
+        if (w.active && w.phase) {
+            namespace ww = renderer::profiles::wow;
+            ww::WowWindPhase phase;
+            std::copy(w.phase, w.phase + 3, phase.p);
+            const f32 increment =
+                static_cast<f32>(w.dtMs) * w.speed / windParams_.period;
+            for (const u32 bone : windBones_) {
+                if (w.falloff > 0.0f)
+                    phase.Advance(increment);
+                fs.paletteOverride[bone] =
+                    ww::WowWindPaletteEntry(w.scale, w.falloff, windParams_.multiplier, phase);
+            }
+            std::copy(phase.p, phase.p + 3, w.phase);
+        }
     }
 
     // Place the `.phys` wireframes on their bones for the Collisions view. The palette is a
@@ -1010,6 +1435,34 @@ void M2ModelAdapter::EvaluateBones(const M2AnimTime& at, bool bindPose, const Po
     }
 }
 
+std::vector<renderer::model::AttachmentConfig> M2ModelAdapter::GetAttachmentConfigs() {
+    std::vector<renderer::model::AttachmentConfig> out;
+    out.reserve(model_.attachments.size());
+    for (const auto& att : model_.attachments) {
+        renderer::model::AttachmentConfig cfg;
+        cfg.attachmentId = static_cast<i32>(att.id);
+        out.push_back(cfg);
+    }
+    return out;
+}
+
+void M2ModelAdapter::EvaluateAttachments(const M2Clocks& clocks, const Matrix44f& world,
+                                         renderer::model::FrameState& fs) const {
+    // `sub_1418C9750`: `T(position) · palette[bone] · world`. The `animate`
+    // track shows or hides whatever hangs there.
+    fs.attachmentStates.reserve(model_.attachments.size());
+    for (usize i = 0; i < model_.attachments.size(); ++i) {
+        const auto& att = model_.attachments[i];
+        const M2AnimTime& at = clocks.ModelAt(att.boneId);
+        Matrix44f bone = Matrix44f::identity();
+        if (att.boneId < fs.boneWorldMatrices.size())
+            bone = fs.boneWorldMatrices[att.boneId];
+        const f32 visible = SampleM2U8(att.animate, at, 1) != 0 ? 1.0f : 0.0f;
+        fs.attachmentStates.push_back(
+            {static_cast<i32>(i), Matrix44f::translation(att.position) * bone * world, visible});
+    }
+}
+
 void M2ModelAdapter::CreatePoseStages(renderer::animation::PoseStageList& out) const {
 #if WDX_HAS_PHYSICS
     // Physics is last in the list by contract: solvers correct the animated
@@ -1019,16 +1472,26 @@ void M2ModelAdapter::CreatePoseStages(renderer::animation::PoseStageList& out) c
     if (auto stage = renderer::profiles::wow::CreateWowPhysicsStage(model_)) {
         out.push_back(std::move(stage));
     }
-#else
-    (void)out;
 #endif
+    // A PHYT-2 phantom is no rigid body: it needs no physics world at all.
+    if (auto stage = renderer::profiles::wow::CreateWowVegetationStage(model_))
+        out.push_back(std::move(stage));
 }
 
-void M2ModelAdapter::EvaluateTextureTransforms(const M2AnimTime& at, bool bindPose,
+void M2ModelAdapter::EvaluateTextureTransforms(const M2Clocks& clocks,
                                                renderer::model::FrameState& fs) const {
     fs.texAnimMatrices.reserve(model_.textureTransforms.size());
+    // Global 0x800: transform i runs on the clock of bone `map[i]`; without it
+    // every one runs on bone 0's (`0x1418CF420`).
+    const bool byBone = hasFlag(model_.globalFlags.value,
+                                ::whiteout::m2::GlobalFlag::TextureTransformsUsesBoneSequences);
     for (usize i = 0; i < model_.textureTransforms.size(); ++i) {
         const auto& tt = model_.textureTransforms[i];
+        const usize clockBone = byBone && i < model_.textureTransformBoneMap.size()
+                                    ? model_.textureTransformBoneMap[i]
+                                    : 0;
+        const M2AnimTime& at = clocks.ModelAt(clockBone);
+        const bool bindPose = clocks.BindPose(clockBone);
         Vector3f t{0.0f, 0.0f, 0.0f};
         Quaternion r{0.0f, 0.0f, 0.0f, 1.0f};
         Vector3f s{1.0f, 1.0f, 1.0f};
@@ -1070,16 +1533,25 @@ void M2ModelAdapter::EvaluateTextureTransforms(const M2AnimTime& at, bool bindPo
     }
 }
 
-void M2ModelAdapter::EvaluateSurfaces(const M2AnimTime& at, bool bindPose,
-                                      renderer::model::FrameState& fs) const {
+void M2ModelAdapter::EvaluateSurfaces(const M2AnimTime& at, const M2AnimTime& boneAt,
+                                      bool bindPose, renderer::model::FrameState& fs) const {
     // Nothing at the bind pose: an empty channel is what makes the draw path
     // read M2SurfaceTable's own constants, and those *are* each track's first
     // key. Filling this with animref defaults instead would quietly override
     // them with 1.0.
-    if (bindPose || profileIndex_ >= model_.skinProfiles.size())
+    if (bindPose)
         return;
-    const auto& skin = model_.skinProfiles[profileIndex_];
-    fs.surfaceStates.reserve(skin.batches.size());
+    i32 surfaceBase = 0;
+    for (const auto* skin : renderer::profiles::wow::M2LodSkins(model_, profileIndex_)) {
+        EvaluateSkinSurfaces(*skin, surfaceBase, at, boneAt, fs);
+        surfaceBase += static_cast<i32>(skin->batches.size());
+    }
+}
+
+void M2ModelAdapter::EvaluateSkinSurfaces(const ::whiteout::m2::SkinProfile& skin, i32 surfaceBase,
+                                          const M2AnimTime& at, const M2AnimTime& boneAt,
+                                          renderer::model::FrameState& fs) const {
+    fs.surfaceStates.reserve(fs.surfaceStates.size() + skin.batches.size());
 
     // `surface` is the batch's index in this profile, which is exactly what
     // BuildM2SurfaceTable numbers its entries by. The two walk the same array in
@@ -1087,7 +1559,7 @@ void M2ModelAdapter::EvaluateSurfaces(const M2AnimTime& at, bool bindPose,
     for (usize i = 0; i < skin.batches.size(); ++i) {
         const auto& batch = skin.batches[i];
         renderer::model::FrameState::SurfaceState st;
-        st.surface = static_cast<i32>(i);
+        st.surface = surfaceBase + static_cast<i32>(i);
 
         const u32 units = std::clamp<u32>(batch.textureCount, 1u, 4u);
         for (u32 u = 0; u < units; ++u) {
@@ -1097,6 +1569,14 @@ void M2ModelAdapter::EvaluateSurfaces(const M2AnimTime& at, bool bindPose,
             const u32 w = model_.textureWeightCombos[ci];
             if (w >= model_.textureWeights.size())
                 continue;
+            // Under a clip from the SKPD parent the weights come from the
+            // model's PADC tracks, which are indexed by the parent's sequences.
+            if (boneAt.primaryFromParent) {
+                if (w < model_.parentTextureWeights.size())
+                    st.unitWeights[u] =
+                        SampleM2Fixed16(model_.parentTextureWeights[w].weight, boneAt, 1.0f);
+                continue;
+            }
             st.unitWeights[u] = SampleM2Fixed16(model_.textureWeights[w].weight, at, 1.0f);
         }
 
@@ -1114,14 +1594,20 @@ void M2ModelAdapter::EvaluateSurfaces(const M2AnimTime& at, bool bindPose,
     }
 }
 
-void M2ModelAdapter::EvaluateLights(const M2AnimTime& at, const Matrix44f& world,
+void M2ModelAdapter::EvaluateLights(const M2Clocks& clocks, const Matrix44f& world,
                                     renderer::model::FrameState& fs) const {
     using LightKind = renderer::model::FrameState::LightKind;
     if (model_.lights.empty())
         return;
     fs.lights.reserve(model_.lights.size());
+    // 12.1's flicker phase is the model's address / 2³²: per instance, and as
+    // arbitrary as this one.
+    const f32 phase = static_cast<f32>(static_cast<u32>(reinterpret_cast<uintptr_t>(this))) *
+                      2.3283064e-10f;
 
-    for (const auto& L : model_.lights) {
+    for (usize li = 0; li < model_.lights.size(); ++li) {
+        const auto& L = model_.lights[li];
+        const M2AnimTime& at = clocks.ModelAt(L.boneId >= 0 ? static_cast<usize>(L.boneId) : 0);
         renderer::model::FrameState::LightState st;
         // Type 1 is the positional one, in the file and at runtime alike:
         // CM2Model::AnimateST calls SetPosition on `type == 1` and SetDirection
@@ -1155,13 +1641,22 @@ void M2ModelAdapter::EvaluateLights(const M2AnimTime& at, const Matrix44f& world
         st.ambIntensity = ambI;
         st.diffuse = {diffC.x * diffI, diffC.y * diffI, diffC.z * diffI};
         st.dirIntensity = diffI;
+        // The light's TEXL entry flickers the diffuse, which both the light
+        // buffer and the clusters then take; the frame clock stands in for
+        // `FrameTime_GetCurTimeMs`.
+        if (li < model_.texturedLightEntries.size()) {
+            const auto& t = model_.texturedLightEntries[li];
+            const renderer::profiles::wow::WowLightFlicker flicker{
+                static_cast<u16>(static_cast<u32>(t.unknown2) & 0xFFFFu), t.unknown0, t.unknown1};
+            st.diffuse = renderer::profiles::wow::WowFlickerLight(
+                st.diffuse, flicker, static_cast<u32>(at.globalTimeMs), phase);
+        }
 
         // 12.1 reads this pair only for a point light, and only from a model
         // that sets LightAttenuationTracks; any other point light gets the
-        // client's constants times the model scale (1 in model space). An end
-        // before the start is pushed a unit past it. The WoW shading path does
-        // not read the pair: it still attenuates as 6.0.1's CM2Light did
-        // (kM2Attenuation).
+        // client's constants. An end before the start is pushed a unit past
+        // it. Model units, as every product's LightState carries them: the
+        // consumer scales them (CollectWowPointLights).
         if (st.kind == LightKind::Omni) {
             if (hasFlag(model_.globalFlags.value,
                         ::whiteout::m2::GlobalFlag::LightAttenuationTracks)) {
@@ -1211,16 +1706,14 @@ std::vector<renderer::effects::RibbonEmitterConfig> M2ModelAdapter::GetRibbonCon
         renderer::effects::RibbonLayer layer;
         layer.textureId = r.textureIndices.empty() ? -1 : static_cast<i32>(r.textureIndices[0]);
         layer.filterMode = ::whiteout::flakes::FILTER_BLEND;
+        layer.unshaded = true;
+        layer.unfogged = true;
         if (!r.materialIndices.empty() && r.materialIndices[0] < model_.materials.size()) {
             const auto& mat = model_.materials[r.materialIndices[0]];
             layer.filterMode = M2BlendToFilterMode(mat.blendingMode);
-            // Render derives all three from the material rather than assuming
-            // them: SetLightingEnabled(flags & 1) on a bit the loader stores as
-            // !unlit, SetFogEnabled likewise. 356 of the corpus's ribbon
-            // materials are NOT unlit and 178 not two-sided, so hardcoding them
-            // was wrong for those.
-            layer.unshaded = (mat.flags & renderer::profiles::wow::kM2Unlit) != 0;
-            layer.unfogged = (mat.flags & renderer::profiles::wow::kM2Unfogged) != 0;
+            // 12.1 draws a ribbon through `gpuribbon`, which neither lights nor
+            // fogs whatever the material says (M2_FLAGS_RE.md §5.1f). Two-sided
+            // still comes from it: 178 of the corpus's ribbon materials are not.
             layer.twoSided = (mat.flags & renderer::profiles::wow::kM2TwoSided) != 0;
         }
         cfg.layers.push_back(layer);
@@ -1240,7 +1733,7 @@ std::vector<renderer::effects::RibbonEmitterConfig> M2ModelAdapter::GetRibbonCon
     return out;
 }
 
-void M2ModelAdapter::EvaluateRibbons(const M2AnimTime& at, const Matrix44f& world,
+void M2ModelAdapter::EvaluateRibbons(const M2Clocks& clocks, const Matrix44f& world,
                                      renderer::model::FrameState& fs) const {
     if (model_.ribbonEmitters.empty())
         return;
@@ -1257,6 +1750,7 @@ void M2ModelAdapter::EvaluateRibbons(const M2AnimTime& at, const Matrix44f& worl
 
     for (usize i = 0; i < model_.ribbonEmitters.size(); ++i) {
         const auto& r = model_.ribbonEmitters[i];
+        const M2AnimTime& at = clocks.ModelAt(r.boneId);
         renderer::model::FrameState::RibbonFrameState st;
         st.emitterId = static_cast<i32>(i);
 
@@ -1482,6 +1976,7 @@ std::vector<renderer::M2ParticleEmitterConfig> M2ModelAdapter::GetM2ParticleConf
         cfg.xyQuad = has(ParticleFlag::XYQuad);
         cfg.squirt = has(ParticleFlag::Squirt);
         cfg.hemisphereUp = has(ParticleFlag::HemisphereUpDirection);
+        cfg.boneSegments = has(ParticleFlag::BoneGeneratorBone);
         cfg.followPosition = has(ParticleFlag::FollowPosition);
         cfg.randomEmissionSpacing = has(ParticleFlag::InheritPosition);
         cfg.inheritVelocity = has(ParticleFlag::InheritVelocity);
@@ -1507,6 +2002,10 @@ std::vector<renderer::M2ParticleEmitterConfig> M2ModelAdapter::GetM2ParticleConf
         cfg.unscaledSizeVariation = has(ParticleFlag::UnscaledSizeVariation);
         cfg.randFlipbookStart = has(ParticleFlag::RandFlipbookStart);
         cfg.offsetHeadBySpin = has(ParticleFlag::OffsetHeadBySpin);
+        // Render bit 3 (`CM2Model_InitializeLoaded` 0x1418B9473); the soft
+        // permutation also skips an emitter with both runtime 0x4000|0x40000.
+        cfg.softEdge = hasFlag(model_.globalFlags.value, ::whiteout::m2::GlobalFlag::SoftParticles);
+        cfg.softExempt = has(ParticleFlag::XYQuad) && has(ParticleFlag::ProjectParticle);
 
         cfg.baseSpin = p.baseSpin;
         cfg.baseSpinVariation = p.baseSpinVariation;
@@ -1610,70 +2109,101 @@ std::vector<renderer::M2ParticleEmitterConfig> M2ModelAdapter::GetM2ParticleConf
 // flagged 0x800". The client walks the skin's submeshes and maps their bone
 // ranges through the bone-combo table rather than taking every bone in the
 // model, which is what keeps attachment and helper bones out of the spray.
-void M2ModelAdapter::BuildBoneSpawnTable(renderer::model::FrameState& fs) const {
-    fs.boneSpawnTable.clear();
-    const bool anyBoneGenerator =
-        std::any_of(model_.particleEmitters.begin(), model_.particleEmitters.end(),
-                    [](const auto& p) {
-                        return p.emitterType == ::whiteout::m2::ParticleEmitterType::Bone;
-                    });
-    if (!anyBoneGenerator || model_.skinProfiles.empty())
+void M2ModelAdapter::BuildBoneSpawnSources() {
+    // `sub_141970E40`: every bone the sections of the skin's BATCHES reference,
+    // less the 0x800 ones, in bone order, into a 512-bit set.
+    boneSpawnSources_.clear();
+    if (profileIndex_ >= model_.skinProfiles.size())
         return;
-
-    // Bit 0x800 of the bone flags. Skipped by the client, and the reason a
-    // billboarded bone never sprays.
-    constexpr u32 kBoneExcluded = 0x800u;
-
-    std::vector<u8> used(model_.bones.size(), 0);
-    const auto& skin = model_.skinProfiles.front();
-    for (const auto& sec : skin.submeshes) {
+    const auto& skin = model_.skinProfiles[profileIndex_];
+    constexpr u32 kExcluded = static_cast<u32>(::whiteout::m2::BoneFlag::NoBodySpawn);
+    const usize count = (std::min)(model_.bones.size(), usize{512});
+    std::vector<u8> used(count, 0);
+    for (const auto& batch : skin.batches) {
+        if (batch.skinSectionIndex >= skin.submeshes.size())
+            continue;
+        const auto& sec = skin.submeshes[batch.skinSectionIndex];
         for (u32 k = 0; k < sec.boneCount; ++k) {
             const usize combo = static_cast<usize>(sec.boneComboIndex) + k;
             if (combo >= model_.boneCombos.size())
                 continue;
             const u16 bone = model_.boneCombos[combo];
-            if (bone < used.size() && (model_.bones[bone].flags & kBoneExcluded) == 0)
+            if (bone < count && (model_.bones[bone].flags & kExcluded) == 0)
                 used[bone] = 1;
         }
     }
-
-    for (usize b = 0; b < used.size(); ++b) {
-        // The pose is what carries the positions, so a bone the evaluator did
-        // not produce a matrix for has nothing to spawn from.
-        if (!used[b] || b >= fs.boneWorldMatrices.size())
+    // Both axes across the bone, from the REST pivots, each falling back when
+    // its length² is at most 2^-22.
+    auto safeNormalize = [](const Vector3f& v, const Vector3f& fallback) {
+        const f32 l2 = v.x * v.x + v.y * v.y + v.z * v.z;
+        if (l2 <= 2.3841858e-7f)
+            return fallback;
+        const f32 inv = 1.0f / std::sqrt(l2);
+        return Vector3f{v.x * inv, v.y * inv, v.z * inv};
+    };
+    for (usize b = 0; b < count; ++b) {
+        if (!used[b])
             continue;
-        renderer::model::FrameState::BoneSpawn e{};
-        const Matrix44f& m = fs.boneWorldMatrices[b];
-        e.pos = {m.data[3][0], m.data[3][1], m.data[3][2]};
-        e.parentPos = e.pos;
-
+        BoneSpawnSource e;
+        e.bone = static_cast<u16>(b);
         const i16 parent = model_.bones[b].parentBoneId;
-        if (parent >= 0 && static_cast<usize>(parent) < fs.boneWorldMatrices.size()) {
-            const Matrix44f& pm = fs.boneWorldMatrices[static_cast<usize>(parent)];
-            e.parentPos = {pm.data[3][0], pm.data[3][1], pm.data[3][2]};
-            e.hasParent = true;
-            // The bone's own direction, and any perpendicular to it: together
-            // the plane ApplyParams scatters the spawn in. Both fall back the
-            // way the client's SafeNormalize does when the bone is degenerate.
-            Vector3f dir{e.pos.x - e.parentPos.x, e.pos.y - e.parentPos.y,
-                         e.pos.z - e.parentPos.z};
-            const f32 len = std::sqrt(dir.x * dir.x + dir.y * dir.y + dir.z * dir.z);
-            e.axisA = (len > 1e-6f) ? Vector3f{dir.x / len, dir.y / len, dir.z / len}
-                                    : Vector3f{1.0f, 0.0f, 0.0f};
-            const Vector3f up = (std::abs(e.axisA.z) > 0.99f) ? Vector3f{1.0f, 0.0f, 0.0f}
-                                                              : Vector3f{0.0f, 0.0f, 1.0f};
-            Vector3f perp{e.axisA.y * up.z - e.axisA.z * up.y, e.axisA.z * up.x - e.axisA.x * up.z,
-                          e.axisA.x * up.y - e.axisA.y * up.x};
-            const f32 pl = std::sqrt(perp.x * perp.x + perp.y * perp.y + perp.z * perp.z);
-            e.axisB = (pl > 1e-6f) ? Vector3f{perp.x / pl, perp.y / pl, perp.z / pl}
-                                   : Vector3f{0.0f, 0.0f, 1.0f};
+        if (parent >= 0 && static_cast<usize>(parent) < model_.bones.size()) {
+            e.parent = parent;
+            const Vector3f& pb = model_.bones[b].pivot;
+            const Vector3f& pp = model_.bones[static_cast<usize>(parent)].pivot;
+            const Vector3f d{pb.x - pp.x, pb.y - pp.y, pb.z - pp.z};
+            e.axisA = safeNormalize({d.z, 0.0f, -d.x}, {1.0f, 0.0f, 0.0f});
+            const Vector3f& a = e.axisA;
+            e.axisB = safeNormalize({d.y * a.z - d.z * a.y, d.z * a.x - d.x * a.z,
+                                     d.x * a.y - d.y * a.x},
+                                    {0.0f, 0.0f, 1.0f});
         }
-        fs.boneSpawnTable.push_back(e);
+        boneSpawnSources_.push_back(e);
     }
 }
 
-void M2ModelAdapter::EvaluateParticles(const M2AnimTime& at, const Matrix44f& world,
-                                       renderer::model::FrameState& fs) const {
+bool M2ModelAdapter::GroundAlignment(const ClipRef& clip,
+                                     renderer::model::GroundAlignInfo& out) const {
+    out = {};
+    out.globalBits = static_cast<u32>(model_.globalFlags.value) & 3u;
+    if (clip.sequence < 0 || static_cast<usize>(clip.sequence) >= sequenceTable_.size())
+        return true;
+    const SequenceRef& ref = sequenceTable_[static_cast<usize>(clip.sequence)];
+    const auto& table = ref.parent ? model_.parentSkeleton->sequences : model_.sequences;
+    if (ref.index >= table.size())
+        return true;
+    const auto& seq = table[ref.index];
+    out.sequenceBits = static_cast<u32>(seq.flags) & 0xEu;
+    out.durationMs = seq.duration;
+    out.animationId = seq.id;
+    return true;
+}
+
+bool M2ModelAdapter::BoneSpawnTable(std::span<const Matrix44f> bones, const Matrix44f& world,
+                                    std::vector<renderer::model::FrameState::BoneSpawn>& out) const {
+    out.clear();
+    out.reserve(boneSpawnSources_.size());
+    // `0x1418C60F0`: the pivot through the bone's matrix and the model's world.
+    auto place = [&](u16 bone) {
+        Matrix44f m = world;
+        if (bone < bones.size())
+            m = bones[bone] * world;
+        return whiteout::transform_point(model_.bones[bone].pivot, m);
+    };
+    for (const BoneSpawnSource& src : boneSpawnSources_) {
+        renderer::model::FrameState::BoneSpawn e;
+        e.pos = place(src.bone);
+        e.hasParent = src.parent >= 0;
+        e.parentPos = e.hasParent ? place(static_cast<u16>(src.parent)) : e.pos;
+        e.axisA = src.axisA;
+        e.axisB = src.axisB;
+        out.push_back(e);
+    }
+    return true;
+}
+
+void M2ModelAdapter::EvaluateParticles(const M2Clocks& clocks, const Matrix44f& world,
+                                       u32 requestedLod, renderer::model::FrameState& fs) const {
     if (model_.particleEmitters.empty())
         return;
     fs.particleStates.reserve(model_.particleEmitters.size());
@@ -1686,13 +2216,17 @@ void M2ModelAdapter::EvaluateParticles(const M2AnimTime& at, const Matrix44f& wo
                                     world.data[0][1] * world.data[0][1] +
                                     world.data[0][2] * world.data[0][2]);
 
-    BuildBoneSpawnTable(fs);
+    const bool relinks = hasFlag(model_.globalFlags.value,
+                                 ::whiteout::m2::GlobalFlag::ParentLinkedParticles);
+    const u32 particleTier = renderer::profiles::wow::M2BoneTierMask(model_, requestedLod);
 
     for (usize i = 0; i < model_.particleEmitters.size(); ++i) {
         const auto& p = model_.particleEmitters[i];
+        const M2AnimTime& at = clocks.ModelAt(p.boneId);
         renderer::model::FrameState::ParticleFrameState st{};
         st.emitterId = static_cast<i32>(i);
         st.boneGenerator = p.emitterType == ::whiteout::m2::ParticleEmitterType::Bone;
+        st.boneSourceRelinks = relinks;
         st.modelParticle = !GeometryModelKey(model_, i).empty();
 
         Matrix44f bone = Matrix44f::identity();
@@ -1716,6 +2250,18 @@ void M2ModelAdapter::EvaluateParticles(const M2AnimTime& at, const Matrix44f& wo
 
         st.worldPosition = {st.transform.data[3][0], st.transform.data[3][1],
                             st.transform.data[3][2]};
+
+        // 12.1 sorts the emitter at its position plus the bone's translation,
+        // leaving the bone's rotation out (M2_FLAGS_RE.md §3.3).
+        constexpr u8 kGxBlend[8] = {0, 1, 2, 10, 3, 4, 5, 13};
+        st.m2Sort.valid = true;
+        st.m2Sort.point = whiteout::transform_point(
+            {p.position.x + bone.data[3][0], p.position.y + bone.data[3][1],
+             p.position.z + bone.data[3][2]},
+            world);
+        const auto blend = static_cast<u8>(p.blendingType);
+        st.m2Sort.gxBlend = blend < 8 ? kGxBlend[blend] : u8{0};
+        st.m2Sort.additive = blend == 3 || blend == 4;
 
         st.emissionRate = SampleM2Float(p.emissionRate, at, 0.0f);
         st.speed = SampleM2Float(p.emissionSpeed, at, 0.0f);
@@ -1748,6 +2294,10 @@ void M2ModelAdapter::EvaluateParticles(const M2AnimTime& at, const Matrix44f& wo
         // is simulated at all. Model alpha is neither — it scales the drawn
         // particle and never stops emission.
         st.enabled = SampleM2U8(p.enabledIn, at, 1) != 0;
+        // The requested LOD, unclamped: an emitter on a bone its tier masks stops
+        // emitting and runs out what it has.
+        if (p.boneId < model_.bones.size() && (model_.bones[p.boneId].flags & particleTier) != 0)
+            st.enabled = false;
         if (!st.enabled || st.emissionRate < 0.0f)
             st.emissionRate = 0.0f;
         st.visibility = 1.0f;

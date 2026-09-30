@@ -25,6 +25,7 @@
 
 #include "types.h"
 
+#include <functional>
 #include <span>
 #include <vector>
 
@@ -71,6 +72,11 @@ struct ClipRef {
     /// array — a clip drives a subtree, exactly as `UpdateBonesSeq` propagates
     /// a sequence pointer down to bones that do not own one.
     i32 rootNode = -1;
+    /// @brief World of Warcraft's one-shot secondary (`AttachSecondaryBoneSeq`):
+    ///        the second clip on its @ref rootNode, shown at 0.75 and fading out
+    ///        over its own duration. A second clip without it is the sequence a
+    ///        switch is blending from.
+    bool overlay = false;
     /// @brief Which of the sequence's sub-tracks to play; `-1` ⇒ all of them.
     ///
     /// StarCraft II splits one sequence across several sub-track containers —
@@ -148,10 +154,58 @@ struct TransitionPolicy {
 /// aim, look-at and IK are host concerns in both WoW and SC2, so the renderer
 /// provides the hook and not the solver.
 struct NodeOverride {
+    /// @brief Where a composing (non-`replace`) override applies. World of
+    ///        Warcraft's procedural bone matrix has both (bone flags 0x80 and
+    ///        0x80 | 0x1000000).
+    enum class Space : u8 {
+        /// After the local scale and rotation, its translation added to the
+        /// local one.
+        Local,
+        /// After the parent multiply, as a rotation about the node's current
+        /// pivot; the override's translation is discarded.
+        Model,
+        /// WoW's vegetation push (bone 0x200000): the node's local transform
+        /// with the override's translation added, and its parent discarded.
+        Offset,
+    };
+
     i32 node = -1;
     Matrix44f m = Matrix44f::identity();
     /// @brief Replace the sampled local transform rather than compose with it.
     bool replace = false;
+    Space space = Space::Local;
+};
+
+/// @brief World of Warcraft bone wind (global flag 0x40000), filled per actor by
+///        the host. Ignored by every source but `.m2`, and by a model without the
+///        flag.
+struct BoneWindInputs {
+    /// @brief The scene has wind at all. 12.1 installs its wind hook in the world
+    ///        scene only; without it every non-root slot stays a static copy.
+    bool active = false;
+    f32 falloff = 0.0f; ///< `F`, from the camera's distance to the model.
+    f32 scale = 0.0f;   ///< `S`, the model's X-axis scale capped at 1.25.
+    f32 speed = 0.0f;   ///< The zone's wind speed, `|Σ MapWind vectors|`.
+    i32 dtMs = 0;       ///< This frame's step, whole milliseconds.
+    /// @brief The actor's three phases (12.1 keeps them per model instance). The
+    ///        source advances them once per non-root bone it evaluates.
+    f32* phase = nullptr;
+};
+
+/// @brief World of Warcraft ground snap (bone flag 0x80000), filled per actor
+///        by the host. Ignored by every source but `.m2`.
+struct GroundSnapInputs {
+    /// @brief The scene's ground in model units (the grid, unless a host has
+    ///        terrain): the height within `[z - down, z + up]` of @p pos.
+    const std::function<bool(const Vector3f& pos, f32 up, f32 down, f32& outZ)>* ground = nullptr;
+    /// @brief Render units per model unit (the profile's world scale).
+    f32 worldScale = 1.0f;
+    /// @brief The actor's state (12.1 `CM2Model+0x698`, `+0x6A0`, `+0x740`): the
+    ///        per-bone offsets, whether they are latched, and the projection
+    ///        pad the snap grows. The source fills them once.
+    std::vector<Vector3f>* offsets = nullptr;
+    bool* latched = nullptr;
+    f32* pad = nullptr;
 };
 
 /// @brief Everything an animation source needs to produce one `FrameState`.
@@ -197,6 +251,25 @@ struct PoseRequest {
     /// @brief Nodes the host drives entirely; the sampler skips them. Inert
     ///        for Warcraft III.
     std::span<const i32> externallyDriven;
+
+    /// @brief Per-node blend modificator (World of Warcraft's `bone+0x80`); empty
+    ///        means 1 for every node. It scales the node's animated deviation
+    ///        from rest, and a node inherits its parent's multiplicatively.
+    std::span<const f32> nodeWeights;
+    /// @brief Nodes whose weight is their own, not their parent's times theirs
+    ///        (WoW's runtime bone bit 0x800000); indexed like `nodeWeights`.
+    std::span<const u8> nodeAbsoluteWeights;
+
+    /// @brief See BoneWindInputs.
+    BoneWindInputs wind;
+    /// @brief See GroundSnapInputs.
+    GroundSnapInputs groundSnap;
+
+    /// @brief World of Warcraft's skin LOD this frame (M2_FLAGS_RE.md §3.18a):
+    ///        the one the model draws, which culls its bone tiers, and the one
+    ///        requested, which its particles read unclamped.
+    i32 lod = 0;
+    i32 requestedLod = 0;
 
     /// @brief The first clip, or a bind-pose `ClipRef` when there are none.
     ///

@@ -32,6 +32,8 @@ public:
                          const f32 (*clearColors)[4], f32 clearDepth, u8 clearStencil) override;
     void BeginRenderPassLoad(TextureHandle color, TextureHandle depth, f32 clearDepth,
                              u8 clearStencil, bool loadDepth) override;
+    bool BeginColorSubresourcePass(const TextureHandle* colors, u32 colorCount, u32 mip,
+                                   u32 slice, const f32 (*clearColors)[4]) override;
     void EndRenderPass() override;
 
     // Tracy has a Metal backend but wiring it up is a polish task.
@@ -40,6 +42,7 @@ public:
 
     void SetViewport(const Viewport&) override;
     void SetScissor(const Scissor&) override;
+    void SetStencilRef(u32 ref) override;
 
     void BindPipeline(PipelineHandle) override;
 
@@ -47,6 +50,7 @@ public:
     void BindIndexBuffer(BufferHandle, Format) override;
     void BindConstantBuffer(ShaderStage, u32 slot, BufferHandle) override;
     void BindShaderResource(ShaderStage, u32 slot, TextureHandle) override;
+    void BindShaderResourceMip(ShaderStage, u32 slot, TextureHandle, u32 mip) override;
     void BindShaderResource(ShaderStage, u32 slot, BufferHandle) override;
     void BindUnorderedAccess(u32 slot, BufferHandle) override;
     void BindSampler(ShaderStage, u32 slot, SamplerHandle) override;
@@ -60,8 +64,13 @@ public:
 
 private:
     void FlushBindings();
+    // The MTLTexture a pending texture SRV names: the whole texture, or a view
+    // of the one mip BindShaderResourceMip asked for. nil when unavailable.
+    id<MTLTexture> PendingTexture(u32 idx);
 
     MetalDevice& device_;
+    // Encoder state, so every new render encoder is handed it again.
+    u32 stencilRef_ = 0;
 
     // Captured per Bind*; FlushBindings consumes them at every Draw / Dispatch.
     // VS lives in [0, kStageBindingShift); PS in [kStageBindingShift, 2*kStageBindingShift).
@@ -72,11 +81,13 @@ private:
         u64 offset = 0;
         u64 size = 0;
     };
+    static constexpr u32 kAllMips = ~0u;
     struct PendingSrv {
         TextureHandle texture{};
         BufferHandle storage{};
         u64 storageOffset = 0; // captured at Bind for the ring-rotation-safe path
         bool isBuffer = false;
+        u32 mip = kAllMips; // BindShaderResourceMip's mip, else the whole texture
     };
     struct PendingSmp {
         SamplerHandle sampler{};

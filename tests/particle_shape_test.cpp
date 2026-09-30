@@ -276,7 +276,7 @@ TEST_CASE("WowBoneShape spawns along a bone, scattered inside its radius") {
     p.zSource = 0.0f;
     p.boneTable = table;
 
-    WowBoneShape bone;
+    WowBoneShape bone(/*segments=*/true); // CBoneGeneratorBone, record flag 0x1000000
     RndSeed rnd(4711u);
     i32 fromFirst = 0, fromSecond = 0;
 
@@ -481,8 +481,8 @@ TEST_CASE("WowBoneShape draws speed before it picks a bone") {
     // Load-bearing ordering, and the one place this generator differs from every
     // other: the client splits the spawn across two functions, and `CalcVelocity`
     // runs at the end of `BaseCreateParticle` — before the derived
-    // `CreateParticle` has picked a bone at all. Five draws: speed, bone,
-    // along-the-bone, radius, angle.
+    // `CreateParticle` has picked a bone at all. Five draws for the segment
+    // variant: speed, bone, along-the-bone, radius, angle.
     const auto table = MakeBoneTable();
     SpawnParams p = MakeParams();
     p.width = 0.5f;
@@ -493,7 +493,7 @@ TEST_CASE("WowBoneShape draws speed before it picks a bone") {
     RndSeed shaped(1234u);
     RndSeed raw(1234u);
     SpawnSample s;
-    WowBoneShape().Sample(s, p, shaped);
+    WowBoneShape(true).Sample(s, p, shaped);
     for (i32 i = 0; i < 5; ++i)
         CRandom::next_u32(raw);
     REQUIRE(shaped.state == raw.state);
@@ -503,10 +503,10 @@ TEST_CASE("WowBoneShape draws speed before it picks a bone") {
         SpawnParams fast = p;
         fast.speed.base = 9.0f;
         SpawnSample first, second;
-        WowBoneShape().Sample(first, p, a);
+        WowBoneShape(true).Sample(first, p, a);
 
         RndSeed b(1234u);
-        WowBoneShape().Sample(second, fast, b);
+        WowBoneShape(true).Sample(second, fast, b);
         // Same stream, so the same bone, the same point along it and the same
         // scatter — only the speed differs, which is only visible in the
         // velocity. A speed drawn later would have shifted the position too.

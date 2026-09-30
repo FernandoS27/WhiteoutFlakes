@@ -706,6 +706,73 @@ void Scene::SetActive(BodyId body, bool active) {
     }
 }
 
+void Scene::SetFilter(FixtureId fixture, const Filter& filter) {
+    if (locked_ || fixture < 0 || fixture >= FixtureCount()) {
+        return;
+    }
+    Fixture& f = fixtures_[static_cast<usize>(fixture)];
+    if (f.def.filter.categoryBits == filter.categoryBits &&
+        f.def.filter.includeMask == filter.includeMask &&
+        f.def.filter.groupIndex == filter.groupIndex) {
+        return;
+    }
+    f.def.filter = filter;
+    for (i32 e = f.contactHead; e != -1;) {
+        const i32 id = e >> 1;
+        const Contact& c = contacts_[static_cast<usize>(id)].contact;
+        const i32 next = c.next[e & 1];
+        const FixtureId other = (e & 1) == 0 ? c.fixtureB : c.fixtureA;
+        if (!ShouldCollide(f.def.filter, fixtures_[static_cast<usize>(other)].def.filter)) {
+            DestroyContact(id);
+        }
+        e = next;
+    }
+    if (f.proxy != kNullNode) {
+        broadphase_.TouchProxy(f.proxy);
+    }
+    newFixture_ = true;
+}
+
+void Scene::SetScale(BodyId body, f32 ratio) {
+    if (locked_ || !Contains(body) || !(std::fabs(ratio - 1.0f) >= 1.1920929e-7f)) {
+        return;
+    }
+    Body& b = bodies_[static_cast<usize>(body)];
+    // dmFixture::ApplyScale (0x14349CCE0): spheres, capsules and hulls; a height field is left
+    // as it is, box and proxy included.
+    for (FixtureId i = b.fixtureHead; i != -1; i = fixtures_[static_cast<usize>(i)].next) {
+        Fixture& f = fixtures_[static_cast<usize>(i)];
+        Shape& shape = shapes_->Mutable(f.def.shape);
+        if (Sphere* s = std::get_if<Sphere>(&shape)) {
+            s->centre = s->centre * ratio;
+            s->radius = ratio * s->radius;
+        } else if (Capsule* c = std::get_if<Capsule>(&shape)) {
+            c->p1 = c->p1 * ratio;
+            c->p2 = c->p2 * ratio;
+            c->radius = ratio * c->radius;
+        } else if (Polytope* p = std::get_if<Polytope>(&shape)) {
+            ScalePolytope(*p, ratio);
+        } else {
+            continue;
+        }
+        f.aabb = FixtureAabb(f, b.transform);
+        if (f.proxy != kNullNode) {
+            broadphase_.MoveProxy(f.proxy, f.aabb, f.def.aabbMargin);
+        }
+    }
+    if (b.type != BodyType::Static) {
+        RecomputeMass(b);
+    }
+    // dmJoint::ScaleLocalAnchor (0x1434997D0): this body's side of each joint, anchor only.
+    for (i32 e = b.jointHead; e != -1;) {
+        Joint& j = joints_[static_cast<usize>(e >> 1)];
+        const i32 side = e & 1;
+        Vec4& anchor = side == 0 ? j.def.localAnchorA : j.def.localAnchorB;
+        anchor = anchor * ratio;
+        e = j.next[side];
+    }
+}
+
 void Scene::SetBodyType(BodyId body, BodyType type) {
     if (locked_ || !Contains(body)) {
         return;

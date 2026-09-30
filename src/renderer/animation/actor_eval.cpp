@@ -60,6 +60,7 @@ void ApplyBoneMatrices(Actor& mi, const FrameState& state) {
     for (i32 i = 0; i < bc; i++)
         std::memcpy(&worldFlat[i * 16], &state.boneWorldMatrices[i].data[0][0], 64);
     mi.render.skinning.UpdateNodeMatrices(bc, worldFlat.data());
+    mi.render.skinning.SetPaletteOverride(state.paletteOverride);
 }
 
 void ApplyRibbonFrameStates(Actor& mi, const FrameState& state, ribbon::RibbonService& ribbons,
@@ -109,7 +110,7 @@ void ApplyRibbonFrameStates(Actor& mi, const FrameState& state, ribbon::RibbonSe
 
 void ApplyParticleFrameStates(Actor& mi, const FrameState& state,
                               particle::ParticleService& particles, const Vector3f& camPos,
-                              const Matrix44f& view, i32 frameDtMs) {
+                              const Matrix44f& view, i32 frameDtMs, SceneManager* scene) {
     // WoW fades an emitter's rate with distance, measured once per MODEL from
     // its world transform — not per emitter from the bone the emitter rides.
     // Every dialect but WoW's ignores the value entirely.
@@ -125,6 +126,11 @@ void ApplyParticleFrameStates(Actor& mi, const FrameState& state,
     const f32 distSq = dx * dx + dy * dy + dz * dz;
     const f32 scale = (mi.worldScale > 0.0f) ? mi.worldScale : 1.0f;
     const f32 viewDist = (distSq > 0.0f) ? (std::sqrt(distSq) / scale) : 0.0f;
+
+    // One source, and one table, for every bone generator on the model.
+    std::vector<FrameState::BoneSpawn> boneTable;
+    const Actor* boneSource = nullptr;
+    bool boneResolved = false;
 
     for (usize i = 0; i < state.particleStates.size(); ++i) {
         const auto& ps = state.particleStates[i];
@@ -145,11 +151,19 @@ void ApplyParticleFrameStates(Actor& mi, const FrameState& state,
         // no longer has to know which kind of emitter it is driving.
         em->ApplyState(ps);
         em->SetViewDistance(viewDist);
-        // A bone generator spawns off the skeleton, so it needs the model's
-        // table rather than an area of its own. Pushed here because the table
-        // is per model and the emitter has no route to the FrameState.
-        if (ps.boneGenerator)
-            em->SetBoneSpawnTable(state.boneSpawnTable);
+        // A bone generator spawns off its source's skeleton, which only this
+        // layer can find.
+        if (ps.boneGenerator) {
+            if (!boneResolved && scene) {
+                boneSource = ResolveBoneEmitterSource(
+                    mi, ps.boneSourceRelinks,
+                    [scene](u32 h) -> const Actor* { return scene->Actors().Find(h); },
+                    boneTable);
+            }
+            boneResolved = true;
+            em->SetBoneSource(boneTable,
+                              boneSource ? &boneSource->ScaledWorldTransform() : nullptr);
+        }
 
         if (em->IsSc2()) {
             // What a model particle's pose reads from the scene, and the
@@ -318,7 +332,14 @@ void ApplyAttachmentStates(Actor& mi, const FrameState& state, const ActorEvalCo
             continue;
 
         const bool visible = (as.visibility > 0.0f);
-        child->worldTransform = as.transform;
+        // The attachment arrives in the parent's rendered space, which carries
+        // the profile's world scale; the child applies its own on top.
+        child->worldTransform = child->worldScale == 1.0f
+                                    ? as.transform
+                                    : Matrix44f::scaling({1.0f / child->worldScale,
+                                                          1.0f / child->worldScale,
+                                                          1.0f / child->worldScale}) *
+                                          as.transform;
 
         if (visible && !slot.wasVisible) {
             child->animation.SetBirthTimeMs(ancestorClock);
@@ -462,6 +483,32 @@ Matrix44f BoneRidingTransform(const Actor& parent, std::span<const Matrix44f> pa
     return invS * (x * parent.ScaledWorldTransform());
 }
 
+const Actor* ResolveBoneEmitterSource(const Actor& actor, bool relinks,
+                                      const std::function<const Actor*(u32)>& find,
+                                      std::vector<FrameState::BoneSpawn>& table) {
+    table.clear();
+    for (u32 h = actor.parent; h != 0;) {
+        const Actor* a = find(h);
+        if (!a)
+            break;
+        const auto& source = a->animation.Source();
+        if (source && source->BoneSpawnTable(a->render.skinning.NodeMatrices(),
+                                             a->ScaledWorldTransform(), table)) {
+            const f32 inv = (a->worldScale > 0.0f) ? 1.0f / a->worldScale : 1.0f;
+            for (FrameState::BoneSpawn& e : table) {
+                e.pos = {e.pos.x * inv, e.pos.y * inv, e.pos.z * inv};
+                e.parentPos = {e.parentPos.x * inv, e.parentPos.y * inv, e.parentPos.z * inv};
+            }
+            return a;
+        }
+        if (!relinks)
+            break;
+        h = a->parent;
+    }
+    table.clear();
+    return nullptr;
+}
+
 void Actor::ApplyFrameState(const FrameState& state, i32 localTimeMs, const ActorEvalContext& ctx) {
     ApplyBoneMatrices(*this, state);
     render.ApplyGeosetStates(state);
@@ -472,7 +519,7 @@ void Actor::ApplyFrameState(const FrameState& state, i32 localTimeMs, const Acto
     render.ApplyLayerStates(state);
     if (ctx.particles)
         ApplyParticleFrameStates(*this, state, *ctx.particles, ctx.camPos, ctx.view,
-                                 ctx.frameDtMs);
+                                 ctx.frameDtMs, ctx.scene);
     if (ctx.ribbons)
         ApplyRibbonFrameStates(*this, state, *ctx.ribbons, ctx.queryGround);
     if (ctx.particles)

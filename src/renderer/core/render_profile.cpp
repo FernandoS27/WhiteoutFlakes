@@ -23,6 +23,12 @@ const char* SlotName(PassSlot s) {
     case PassSlot::ImGui: return "ImGui";
     case PassSlot::DeferredLights: return "DeferredLights";
     case PassSlot::Refraction: return "Refraction";
+    case PassSlot::DepthCopy: return "DepthCopy";
+    case PassSlot::Decals: return "Decals";
+    case PassSlot::Normals: return "Normals";
+    case PassSlot::LightBuffer: return "LightBuffer";
+    case PassSlot::ShadowMask: return "ShadowMask";
+    case PassSlot::Ssao: return "Ssao";
     default: return "?";
     }
 }
@@ -39,6 +45,8 @@ const char* TargetName(TargetSlot s) {
     case TargetSlot::Bloom: return "Bloom";
     case TargetSlot::Backbuffer: return "Backbuffer";
     case TargetSlot::GBufferDiffuse: return "GBufferDiffuse";
+    case TargetSlot::LightBuffer: return "LightBuffer";
+    case TargetSlot::ShadowMask: return "ShadowMask";
     default: return "?";
     }
 }

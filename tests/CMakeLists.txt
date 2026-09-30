@@ -1654,6 +1654,8 @@ if(WDX_ENABLE_M2)
     wdx_add_test(m2_animation_test m2_animation_test.cpp)
     # Corpus only: lazy `.anim` loading has to match the eager parse exactly.
     wdx_add_test(m2_lazy_animation_test m2_lazy_animation_test.cpp)
+    # Corpus + a WoW install: every SKPD child against its parent model.
+    wdx_add_test(m2_parent_skeleton_test m2_parent_skeleton_test.cpp)
     # Pure tables — no device, no corpus. These are the ones that catch a
     # transcription slip in the shader-selection or material-state rules.
     wdx_add_test(m2_shader_select_test m2_shader_select_test.cpp)
@@ -1664,6 +1666,50 @@ if(WDX_ENABLE_M2)
     wdx_add_test(m2_billboard_test m2_billboard_test.cpp)
     # The 12.1 global and bone flags, each with and without. Pure.
     wdx_add_test(m2_flags_test m2_flags_test.cpp)
+    # 12.1's transparent sort keys, comparator and additive regroup. Pure.
+    wdx_add_test(m2_sort_test m2_sort_test.cpp)
+    # 12.1's bone emitters: the source's table, which model is the source, none. Pure.
+    wdx_add_test(m2_bone_emitter_test m2_bone_emitter_test.cpp)
+    # 12.1's ground alignment: the frame, the ramp, the normal, AnimationData.
+    wdx_add_test(wow_ground_align_test wow_ground_align_test.cpp)
+    # 12.1's vegetation phantom (PHYT 2): push, relax, sway, and local + offset.
+    wdx_add_test(wow_vegetation_test wow_vegetation_test.cpp)
+    # 12.1's model render state (global 0x4): the fold and what reaches draws.
+    wdx_add_test(wow_render_state_test wow_render_state_test.cpp)
+    # 12.1's skin LOD: the formula, the skins, the tiers, the draw.
+    wdx_add_test(m2_lod_test m2_lod_test.cpp)
+    # 12.1's depth copy and its soft fades: the copy's depth, p.w, routing, exemption.
+    wdx_add_test(wow_soft_edge_test wow_soft_edge_test.cpp)
+    # 12.1's M2 box decal: stencil, marks, box, planar map, routing.
+    wdx_add_test(m2_decal_test m2_decal_test.cpp)
+    # 12.1's zone light: the sun, the key walk, byte lerps; the real tables with an install.
+    wdx_add_test(wow_zone_light_test wow_zone_light_test.cpp)
+    # 12.1's shadow map: the presets, the CVars' limits, the cascades. Pure.
+    wdx_add_test(wow_shadow_test wow_shadow_test.cpp)
+    # 12.1's ASSAO: its settings, sizes and cb0 per pass. Pure.
+    wdx_add_test(wow_assao_test wow_assao_test.cpp)
+    # 12.1's shadow casters: the batch rules, and a real model's lists with an install.
+    wdx_add_test(m2_shadow_test m2_shadow_test.cpp)
+    # 12.1's own pixel programs, read from the install, as the oracle for ours: both run
+    # through the Wc3Shaders interpreter (wow_shader_oracle.py). Needs Python and fxc.
+    find_package(Python3 QUIET COMPONENTS Interpreter)
+    get_filename_component(_wdx_sdk_bin "${CMAKE_RC_COMPILER}" DIRECTORY)
+    find_program(WDX_FXC_EXECUTABLE fxc HINTS "${_wdx_sdk_bin}")
+    wdx_add_test(wow_shader_oracle_test wow_shader_oracle_test.cpp)
+    # The chunks 12.1's light reads from real models (AFRA, EDGF). Corpus only.
+    wdx_add_test(m2_light_chunks_test m2_light_chunks_test.cpp)
+    target_compile_definitions(wow_shader_oracle_test PRIVATE
+        WDX_ORACLE_PYTHON="${Python3_EXECUTABLE}"
+        WDX_ORACLE_FXC="${WDX_FXC_EXECUTABLE}"
+        WDX_ORACLE_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}"
+        WDX_ORACLE_SHADER_DIR="${SHADER_OUT_DIR}")
+    # WebGPU's view of a depth-stencil texture's depth, which the depth copy samples.
+    if(WDX_ENABLE_WEBGPU AND TARGET webgpu)
+        wdx_add_test(webgpu_translate_test webgpu_translate_test.cpp)
+        target_include_directories(webgpu_translate_test PRIVATE
+            ${CMAKE_SOURCE_DIR}/src
+            $<TARGET_PROPERTY:webgpu,INTERFACE_INCLUDE_DIRECTORIES>)
+    endif()
     wdx_add_test(m2_lighting_test m2_lighting_test.cpp)
     wdx_add_test(wow_character_test wow_character_test.cpp)
     # `.m2` particle emitters. Half pure translation, half a corpus sweep — the
@@ -1675,6 +1721,8 @@ if(WDX_ENABLE_M2)
     wdx_add_test(wow_item_appearance_test wow_item_appearance_test.cpp)
     # ParticleColor x particleColorIndex: the skin recolours emitters.
     wdx_add_test(wow_particle_color_test wow_particle_color_test.cpp)
+    # Bone wind: modifiers, the zone's wind walk, and the shader's sway.
+    wdx_add_test(wow_bone_wind_test wow_bone_wind_test.cpp)
     # `.phys` -> Snowball, end to end. Only exists when physics is compiled in;
     # without it there is no stage to test and the adapter returns nothing.
     if(WDX_ENABLE_PHYSICS)
@@ -1883,6 +1931,38 @@ wdx_add_test(particle_refraction_test particle_refraction_test.cpp)
 wdx_add_test(particle_multitex_test particle_multitex_test.cpp)
 wdx_add_test(particle_trace_test    particle_trace_test.cpp)
 wdx_add_test(ribbon_sim_test        ribbon_sim_test.cpp)
+
+# Every engine shader translates for Metal. Only a macOS build compiles the
+# metallib, so otherwise a shader Slang cannot emit for Metal breaks macOS alone.
+# One test per source file, so `ctest -j` spreads the slangc runs.
+if(SLANGC)
+    set(_metal_sources "")
+    foreach(entry IN LISTS SHADER_ENTRIES)
+        string(REPLACE "|" ";" parts "${entry}")
+        list(GET parts 0 src)
+        list(APPEND _metal_sources ${src})
+    endforeach()
+    list(REMOVE_DUPLICATES _metal_sources)
+    string(REPLACE ";" "," _metal_flags "${SLANG_COMMON_FLAGS}")
+    foreach(src IN LISTS _metal_sources)
+        set(_metal_entries "")
+        foreach(entry IN LISTS SHADER_ENTRIES)
+            string(FIND "${entry}" "${src}|" at)
+            if(at EQUAL 0)
+                list(APPEND _metal_entries "${entry}")
+            endif()
+        endforeach()
+        string(REPLACE ";" "," _metal_entries "${_metal_entries}")
+        get_filename_component(name ${src} NAME_WE)
+        add_test(NAME shader_metal_test.${name}
+                 COMMAND "${CMAKE_COMMAND}" "-DSLANGC=${SLANGC}"
+                         "-DSHADER_DIR=${SHADER_SRC_DIR}"
+                         "-DWC3_DIR=${WhiteoutFlakes_SOURCE_DIR}/externals/Wc3Shaders/wc3_shaders"
+                         "-DFLAGS=${_metal_flags}" "-DENTRIES=${_metal_entries}"
+                         "-DOUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/shader_metal"
+                         -P "${CMAKE_CURRENT_SOURCE_DIR}/shader_metal_translate.cmake")
+    endforeach()
+endif()
 
 # `cmake --build build --target wdx_tests` builds every test binary;
 # `--target check` builds them and runs the suite through CTest.

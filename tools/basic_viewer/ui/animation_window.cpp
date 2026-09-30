@@ -9,6 +9,7 @@
 #include "whiteout/flakes/util/path_utf8.h"
 
 #include <imgui.h>
+#include <cstdio>
 #include <nfd.hpp>
 
 namespace whiteout::flakes {
@@ -55,11 +56,17 @@ void AnimationWindow::Build() {
     if (ImGui::CollapsingHeader(i18n::tr("anim.tracks"), ImGuiTreeNodeFlags_DefaultOpen)) {
         ImGui::TextWrapped("%s", i18n::tr("anim.tracks.help"));
         const auto& tracks = playback.Tracks();
-        if (!tracks.empty() && ImGui::BeginTable("##tracks", 5, ImGuiTableFlags_SizingStretchProp)) {
+        // Only a model with key bones gets the column: WoW's per-bone plays.
+        const auto keyBones = playback.KeyBones();
+        const int columns = keyBones.empty() ? 5 : 6;
+        if (!tracks.empty() && ImGui::BeginTable("##tracks", columns, ImGuiTableFlags_SizingStretchProp)) {
             ImGui::TableSetupColumn(i18n::tr("anim.track.sequence"), ImGuiTableColumnFlags_WidthStretch,
                                     ui::kTrackSequenceWeight);
             ImGui::TableSetupColumn(i18n::tr("anim.track.subtrack"), ImGuiTableColumnFlags_WidthStretch,
                                     ui::kTrackSubtrackWeight);
+            if (!keyBones.empty())
+                ImGui::TableSetupColumn(i18n::tr("anim.track.bone"), ImGuiTableColumnFlags_WidthStretch,
+                                        ui::kTrackSubtrackWeight);
             ImGui::TableSetupColumn(i18n::tr("anim.track.weight"), ImGuiTableColumnFlags_WidthStretch,
                                     ui::kTrackWeightWeight);
             ImGui::TableSetupColumn(i18n::tr("anim.track.loop"), ImGuiTableColumnFlags_WidthFixed,
@@ -69,7 +76,7 @@ void AnimationWindow::Build() {
             // One removal per frame: a row that removed itself invalidated the
             // list this loop walks.
             for (usize i = 0; i < tracks.size(); ++i) {
-                if (!BuildTrackRow(*sc2, i))
+                if (!BuildTrackRow(*sc2, i, keyBones))
                     break;
             }
             ImGui::EndTable();
@@ -110,7 +117,8 @@ void AnimationWindow::Build() {
     ImGui::End();
 }
 
-bool AnimationWindow::BuildTrackRow(Sc2AnimationFiles& sc2, usize index) {
+bool AnimationWindow::BuildTrackRow(Sc2AnimationFiles& sc2, usize index,
+                                    std::span<const PlaybackController::KeyBone> keyBones) {
     PlaybackController& playback = ctx_.app.Playback();
     const auto& tracks = playback.Tracks();
     if (index >= tracks.size())
@@ -176,6 +184,36 @@ bool AnimationWindow::BuildTrackRow(Sc2AnimationFiles& sc2, usize index) {
             }
             ImGui::EndCombo();
         }
+    }
+
+    // The key bone whose subtree the play drives.
+    if (!keyBones.empty()) {
+        ImGui::TableNextColumn();
+        ImGui::SetNextItemWidth(-FLT_MIN);
+        const auto label = [](const PlaybackController::KeyBone& k) {
+            char buf[96];
+            std::snprintf(buf, sizeof(buf), i18n::tr("anim.track.bone.key"), k.keyId, k.bone);
+            return std::string(buf);
+        };
+        std::string bonePreview = i18n::tr("anim.track.bone.whole");
+        for (const auto& k : keyBones)
+            if (t.rootNode == k.bone)
+                bonePreview = label(k);
+        if (ImGui::BeginCombo("##bone", bonePreview.c_str())) {
+            if (ImGui::Selectable(i18n::tr("anim.track.bone.whole"), !t.rootNode) && t.rootNode) {
+                t.rootNode.reset();
+                changed = true;
+            }
+            for (const auto& k : keyBones) {
+                if (ImGui::Selectable(label(k).c_str(), t.rootNode == k.bone) && t.rootNode != k.bone) {
+                    t.rootNode = k.bone;
+                    changed = true;
+                }
+            }
+            ImGui::EndCombo();
+        }
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("%s", i18n::tr("anim.track.bone.tip"));
     }
 
     ImGui::TableNextColumn();

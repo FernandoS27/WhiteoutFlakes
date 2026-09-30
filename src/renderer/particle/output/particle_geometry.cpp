@@ -370,25 +370,31 @@ i32 BuildWowGeometry(const Emitter2& emitter, const BuildGeometryInput& in,
     // Refraction and multi-texture only: the second and third UV sets, one per
     // vertex alongside `out`: `uvN = particleUV[N] + corner01 * multiTexScale[N]`,
     // the corner being the sprite cell's own 0/1 pair. M2_PARTICLE_DESIGN.md §11.4.
+    // A single-layer emitter in the same stream keeps it level with zeros.
     const bool extraLayers = d.UsesMultiTexLayers() && in.extraUV != nullptr;
     const std::vector<MultiTexState>& mtx = emitter.MultiTex();
     u32 particleIndex = 0;
     f32 cutoff = 0.0f;
+    f32 softScale = 0.0f;
     auto appendExtraUV = [&](usize from, f32 u0, f32 v0) {
-        if (!extraLayers || particleIndex >= mtx.size())
+        if (in.extraUV == nullptr)
             return;
-        const MultiTexState& m = mtx[particleIndex];
+        const MultiTexState* m =
+            extraLayers && particleIndex < mtx.size() ? &mtx[particleIndex] : nullptr;
         for (usize k = from; k < out.size(); ++k) {
             // Exact, not a division: every quad UV this builder writes is
             // literally one of the two cell corners it was handed.
             const f32 su = (out[k].uv.x == u0) ? 0.0f : 1.0f;
             const f32 sv = (out[k].uv.y == v0) ? 0.0f : 1.0f;
-            in.extraUV->push_back({m.uv[0].x + su * d.multiTexScale[0],
-                                   m.uv[0].y + sv * d.multiTexScale[0],
-                                   m.uv[1].x + su * d.multiTexScale[1],
-                                   m.uv[1].y + sv * d.multiTexScale[1]});
+            in.extraUV->push_back(m ? Vector4f{m->uv[0].x + su * d.multiTexScale[0],
+                                               m->uv[0].y + sv * d.multiTexScale[0],
+                                               m->uv[1].x + su * d.multiTexScale[1],
+                                               m->uv[1].y + sv * d.multiTexScale[1]}
+                                    : Vector4f{0.0f, 0.0f, 0.0f, 0.0f});
             if (in.cutoff != nullptr)
                 in.cutoff->push_back(cutoff);
+            if (in.softScale != nullptr)
+                in.softScale->push_back(softScale);
         }
     };
 
@@ -475,6 +481,17 @@ i32 BuildWowGeometry(const Emitter2& emitter, const BuildGeometryInput& in,
         if (d.inheritBoneScale) {
             size.x *= boneScale;
             size.y *= boneScale;
+        }
+        // 12.1's `p.w`, one over the fade length: the half-extents' geometric
+        // mean in yards, clamped to [0.01, 2.5] with a NaN taking the floor
+        // (M2_FLAGS_RE.md §3.9); 1 without the model flag.
+        {
+            f32 len = 1.0f;
+            if (d.softEdge) {
+                len = std::sqrt(std::fabs(size.x * size.y));
+                len = (std::min)(len > 0.01f ? len : 0.01f, 2.5f);
+            }
+            softScale = (unit > 0.0f) ? 1.0f / (len * unit) : 1.0f / len;
         }
         // Model units to renderer units. The client never needs this — its whole
         // world is yards — but here the tracks are in model units and the quad

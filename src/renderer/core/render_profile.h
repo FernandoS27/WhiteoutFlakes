@@ -50,6 +50,10 @@ enum class TargetSlot : u8 {
     // .a mono spec intensity); the normal/depth/exponent halves pack into the
     // existing LinearDepth and Normal slots (M3_SIMPLE_MATERIAL_DESIGN.md §4).
     GBufferDiffuse = 9,
+    // World of Warcraft's light buffer (12.1's t11), RGBA16F.
+    LightBuffer = 10,
+    // World of Warcraft's shadow mask (12.1's t12): (shadow, AO, exterior, 1).
+    ShadowMask = 11,
 
     Count,
 };
@@ -171,6 +175,18 @@ public:
     /// stays unchanged by construction rather than by inspection.
     virtual ParticleBehavior Particles() const {
         return ParticleBehavior::Wc3();
+    }
+
+    /// @brief Which comparators order the draw lists. Warcraft III by default,
+    ///        for the same reason as Ribbons().
+    virtual DrawSortRule DrawSort() const {
+        return DrawSortRule::Wc3;
+    }
+
+    /// @brief Whose shadow map the ShadowMap slot draws. Warcraft III by
+    ///        default, for the same reason as Ribbons().
+    virtual ShadowRule Shadows() const {
+        return ShadowRule::Wc3;
     }
 
     /// @brief The shading models this profile can dispatch to. Binds a profile

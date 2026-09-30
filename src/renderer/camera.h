@@ -229,10 +229,13 @@ public:
         return Matrix44f::perspective_diag_sgcompat(fovDiagonal_, aspect, zNear_, zFar_);
     }
 
-    Matrix44f ProjectionRH(f32 aspect) const {
+    /// The vertical field of view the projection has at @p aspect.
+    f32 VerticalFovAt(f32 aspect) const {
         const f32 invDiag = 1.0f / std::sqrt(aspect * aspect + 1.0f);
-        const f32 fovY = fovVertical_ > 0.0f ? fovVertical_ : 2.0f * std::atan(std::tan(0.5f * fovDiagonal_ * invDiag));
-        return Matrix44f::perspective_fov_rh(fovY, aspect, zNear_, zFar_);
+        return fovVertical_ > 0.0f ? fovVertical_ : 2.0f * std::atan(std::tan(0.5f * fovDiagonal_ * invDiag));
+    }
+    Matrix44f ProjectionRH(f32 aspect) const {
+        return Matrix44f::perspective_fov_rh(VerticalFovAt(aspect), aspect, zNear_, zFar_);
     }
 
     CameraMatrices Compute(f32 aspect) const {

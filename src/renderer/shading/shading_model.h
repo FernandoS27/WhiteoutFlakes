@@ -75,6 +75,21 @@ public:
         return Classify(view, geo);
     }
 
+    /// @brief 12.1's keys for one transparent surface: key1, key2 and the
+    ///        per-kind ties of @p key. The caller owns the model and twin terms.
+    ///        Asked only when the profile sorts the M2 way, so only the M2
+    ///        model implements it.
+    virtual void M2SortKeys(const render_detail::RenderableView& view,
+                            const model::GPUGeoset& geo, u32 surface,
+                            const render_detail::M2SortInputs& in,
+                            render_detail::M2SortKey& key) const {
+        (void)view;
+        (void)geo;
+        (void)surface;
+        (void)in;
+        (void)key;
+    }
+
     /// @brief Vertex streams this surface requires. WC3 asks for none of the
     ///        optional ones — its `Vertex` is interleaved and stays that way.
     virtual core::VertexNeeds Needs(u32 surface) const = 0;

@@ -14,6 +14,7 @@
 
 #include "bls/layer_material.h" // bls::DepthFill
 #include "core/debug_view.h"
+#include "gfx/gfx.h"
 #include "whiteout/flakes/types.h"
 
 namespace whiteout::flakes::renderer::core {
@@ -67,6 +68,10 @@ struct SurfaceClass {
     // shipped distortion shaders have no scene pass at all, so a surface can be
     // invisible here and still distort. See D3Surface::distortion.
     bool needsDistortion = false;
+    // Drawn only in the Decals pass, as a box projected onto the scene —
+    // World of Warcraft's `flags2 & 2` batch, which 12.1 never draws as
+    // geometry. Not a blend class: it is in neither colour list.
+    bool decal = false;
 };
 
 // ---------------------------------------------------------------------------
@@ -109,6 +114,25 @@ enum class PassSlot : u8 {
     /// per-surface concept after all, and SurfaceClass::needsDistortion is
     /// where a surface opts in.
     Distortion = 15,
+    /// World of Warcraft's scene depth copy (12.1's t10): linear view depth of
+    /// the prepass, read by what draws soft and by the decals.
+    DepthCopy = 16,
+    /// World of Warcraft's M2 box decals (12.1 pass 28): projected through the
+    /// depth copy, after it and before the transparent lists.
+    Decals = 17,
+    /// World of Warcraft's prepass, ahead of the opaque pass: the opaque
+    /// surfaces' depth, stencil marks and normal target (12.1's t13).
+    Normals = 18,
+    /// World of Warcraft's light buffer (12.1's t11): the `.m2` point lights
+    /// summed from the depth copy and the prepass normals, which the opaque
+    /// pass reads.
+    LightBuffer = 19,
+    /// World of Warcraft's shadow mask (12.1's t12): the cascades over the
+    /// prepass, with the AO, which the opaque pass reads.
+    ShadowMask = 20,
+    /// World of Warcraft's ASSAO (12.1's `SSAO_Render`): the AO the shadow
+    /// mask carries, from the depth copy and the prepass normals.
+    Ssao = 21,
 
     Count,
 };
@@ -134,6 +158,9 @@ enum class PassMask : u8 {
     // pass. So the bit says "this item is the distortion draw", which is what
     // SurfacePass needs to let it through.
     Distortion = 1 << 5,
+    // A box decal. Not in `Default` either: the collector stamps it on the
+    // decal list's items, the only ones the Decals pass lets through.
+    Decal = 1 << 6,
 
     // What a WC3 surface opts into today: it casts a shadow and draws in
     // whichever scene pass its blend class routes it to. Classification, not
@@ -168,6 +195,11 @@ inline constexpr PassMask PassMaskBit(PassSlot slot) {
         return PassMask::GBuffer;
     case PassSlot::Distortion:
         return PassMask::Distortion;
+    case PassSlot::Decals:
+        return PassMask::Decal;
+    // WoW's prepass draws the opaque surfaces.
+    case PassSlot::Normals:
+        return PassMask::OpaqueColor;
     default:
         return PassMask::None;
     }
@@ -286,6 +318,15 @@ class IRenderProfile;
 // the normal can. Nothing here claims to be WoW's or SC2's real shading.
 enum class UnlitLightingModel : u8 { Flat = 0, Lambert = 1, BlinnPhong = 2 };
 
+// Which client's comparators order the scene's draw lists, chosen by the
+// profile: Warcraft III's distance sort, or WoW 12.1's keyed one
+// (render_detail::M2Before).
+enum class DrawSortRule : u8 { Wc3 = 0, M2 = 1 };
+
+// Which client's shadow map the ShadowMap slot runs: Warcraft III's cascades
+// (shadow::ShadowPass), or WoW 12.1's (profiles/wow/wow_shadow).
+enum class ShadowRule : u8 { Wc3 = 0, Wow = 1 };
+
 // What a shading model needs to know about the pass it is being asked to draw
 // into. Carries the slot because SC2 resolves a distinct compiled VS/PS *and*
 // an output mask from the pass index, so the slot has to reach the PSO key —
@@ -306,6 +347,23 @@ struct PassContext {
     // `debug.debugSurfaces` asks for its debug pixel shader.
     DebugFrame debug;
     DebugTargetInfo debugTarget;
+    // The frame's depth copy (PassSlot::DepthCopy) once it exists, else
+    // Invalid: what a soft surface fades against.
+    gfx::TextureHandle depthCopy = gfx::TextureHandle::Invalid;
+    // The frame's prepass normals (PassSlot::Normals) once they exist, else
+    // Invalid: what a decal lights with.
+    gfx::TextureHandle normals = gfx::TextureHandle::Invalid;
+    // The frame's light buffer (PassSlot::LightBuffer) once it exists, else
+    // Invalid: World of Warcraft's point lights, summed per pixel.
+    gfx::TextureHandle lightBuffer = gfx::TextureHandle::Invalid;
+    // The frame's shadow mask (PassSlot::ShadowMask) once it exists, else
+    // Invalid: World of Warcraft's (shadow, AO, exterior, 1) per pixel.
+    gfx::TextureHandle shadowMask = gfx::TextureHandle::Invalid;
+    // World of Warcraft's cascades and the 47 rows a sorted batch filters them
+    // with, once the frame's shadow map exists; else null rows and a cleared
+    // stand-in array, bound so the declared slot is never empty.
+    gfx::TextureHandle shadowCascades = gfx::TextureHandle::Invalid;
+    const Vector4f* shadowRows = nullptr;
 };
 
 } // namespace whiteout::flakes::renderer::core

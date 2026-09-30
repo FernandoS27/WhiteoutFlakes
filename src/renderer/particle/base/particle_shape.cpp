@@ -122,17 +122,16 @@ void WowBoneShape::Sample(SpawnSample& out, const SpawnParams& p, RndSeed& rnd) 
 
     const auto& e = p.boneTable[CRandom::dice_(static_cast<u32>(p.boneTable.size()), rnd)];
     Vector3f pos = e.pos;
-    if (e.hasParent) {
-        // Anywhere along the bone, not at its pivot — which is what makes a
-        // bone emitter trace a limb rather than dot its joints.
+    if (segments_ && e.hasParent) {
+        // The segment variant: anywhere along the bone, not at its pivot.
         const f32 t = CRandom::real_(rnd);
         pos = {e.pos.x + (e.parentPos.x - e.pos.x) * t, e.pos.y + (e.parentPos.y - e.pos.y) * t,
                e.pos.z + (e.parentPos.z - e.pos.z) * t};
     }
 
-    // ApplyParams @0x10169dcf0: a radial offset in the bone's own plane, radius
-    // drawn before the angle.
-    const f32 radius = p.width + CRandom::real_(rnd) * (p.height - p.width);
+    // `0x141970D10`: a disc across the bone, radius drawn before the angle and
+    // from the area LENGTH toward the width.
+    const f32 radius = p.height + CRandom::real_(rnd) * (p.width - p.height);
     const f32 angle = CRandom::real_(rnd) * kWowTwoPi;
     const f32 c = std::cos(angle);
     const f32 s = std::sin(angle);

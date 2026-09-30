@@ -22,6 +22,7 @@
 
 #include "io/wow/character_appearance.h"
 #include "io/wow/chr_customization_table.h"
+#include "io/wow/helmet_anim_scaling_table.h"
 #include "whiteout/flakes/content_ref.h"
 #include "whiteout/flakes/types.h"
 
@@ -47,15 +48,25 @@ struct CharacterOptionView {
     u32 selected = 0; ///< Index into the option's choice list.
 };
 
-/// Pair @p child's bones to @p parent's by key bone id — the only thing the two
-/// rigs agree on, since a collections model carries thirteen bones where the
-/// character carries hundreds and nothing lines up by index.
-///
-/// Returns one entry per @p child bone: the parent bone driving it, or -1 for
-/// one no key bone pairs (an intermediate link, which then composes onto its
-/// paired ancestor as usual). What `Actor::skinnedParentBone` holds.
-std::vector<i32> PairBonesByKeyBone(const ::whiteout::m2::Model& parent,
-                                    const ::whiteout::m2::Model& child);
+/// How 12.1 puts a collections piece on its character: `CCharacterComponent`
+/// attaches it at id -2, which no attachment table holds, so the piece takes
+/// the character's world matrix; then `CM2Model_ApplyParentSkeletonBinding`
+/// (0x1418D76F0) binds it to the character's skeleton when the piece sets
+/// global 0x4000. M2_FLAGS_RE.md §3.11.
+struct CollectionsBinding {
+    /// Global 0x4000: the piece's bones are the character's, it plays no
+    /// sequence of its own, and `parentBone` names the character bone driving
+    /// each of its bones. Clear, the piece keeps its own skeleton and default
+    /// sequence at the character's origin, and `parentBone` is empty.
+    bool skeletonBound = false;
+    std::vector<i32> parentBone;
+};
+
+/// `BindToParentSkeleton` (0x1418D7800): every piece bone takes the first
+/// character bone with the same `boneNameCRC`, else the character's bone 0,
+/// through an 8-bit map. Key-bone ids are never consulted.
+CollectionsBinding BindCollectionsPiece(const ::whiteout::m2::Model& character,
+                                        const ::whiteout::m2::Model& piece);
 
 class WowCharacterAppearance {
 public:
@@ -117,6 +128,9 @@ public:
     const io::wow::ChrCustomizationTable& Tables() const noexcept {
         return tables_;
     }
+    const io::wow::HelmetAnimScalingTable& HelmetScaling() const noexcept {
+        return helmet_;
+    }
 
 private:
     /// The chosen choice index per option, for one model.
@@ -133,6 +147,7 @@ private:
 
     io::IContentProvider* provider_ = nullptr;
     io::wow::ChrCustomizationTable tables_;
+    io::wow::HelmetAnimScalingTable helmet_;
     // Keyed by ContentRef::Describe, like WowReplaceableTextures::byModel_, so
     // a host with several documents open can ask about any of them.
     std::unordered_map<std::string, Selection> byModel_;

@@ -46,9 +46,9 @@ struct WowRuntime {
     /// of gating the emitter with it.
     f32 modelAlpha = 1.0f;
 
-    /// The model's bone-emitter table, for a bone generator. Copied rather
-    /// than referenced: the FrameState it comes from is rebuilt every
-    /// evaluation and the emitter reads this during its own update, later.
+    /// The source model's bone-emitter table, for a bone generator. Copied
+    /// rather than referenced: the emitter reads it during its own update, later.
+    /// Empty when there is no source, and then a birth is a zeroed particle.
     std::vector<model::FrameState::BoneSpawn> boneSpawns;
 
     /// The emitter's random flipbook offset, drawn once from its seed.

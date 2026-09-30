@@ -120,6 +120,9 @@ struct TextureEntry {
     SwapChainHandle swapChainProxy = SwapChainHandle::Invalid;
     bool isLinearView = false;
 
+    // BindShaderResourceMip views, one per mip, created on first use.
+    std::vector<id<MTLTexture>> mipViews;
+
     u64 byteSize = 0;
 };
 
@@ -182,6 +185,8 @@ struct PipelineEntry {
     MTLPrimitiveType primitive = MTLPrimitiveTypeTriangle;
     MTLCullMode cull = MTLCullModeBack;
     MTLWinding winding = MTLWindingClockwise;
+    // RasterizerDesc::depthClip: encoder state in Metal, set with the pipeline.
+    MTLDepthClipMode depthClip = MTLDepthClipModeClip;
     // Used by FlushBindings to pick the right indexing convention when
     // (eventually) emitting argument-buffer binds. Not consumed yet.
     bool hasFragment = false;

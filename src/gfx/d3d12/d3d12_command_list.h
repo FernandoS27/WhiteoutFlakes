@@ -22,6 +22,8 @@ public:
                              u8 clearStencil, bool loadDepth) override;
     bool BeginDepthSlicePass(TextureHandle depth, u32 arraySlice, f32 clearDepth,
                              u8 clearStencil) override;
+    bool BeginColorSubresourcePass(const TextureHandle* colors, u32 colorCount, u32 mip,
+                                   u32 slice, const f32 (*clearColors)[4]) override;
     void EndRenderPass() override;
 
     // GPU profiler zones are Vulkan-only today. Stubs keep the
@@ -32,6 +34,7 @@ public:
 
     void SetViewport(const Viewport&) override;
     void SetScissor(const Scissor&) override;
+    void SetStencilRef(u32 ref) override;
 
     void BindPipeline(PipelineHandle) override;
 
@@ -39,6 +42,7 @@ public:
     void BindIndexBuffer(BufferHandle, Format) override;
     void BindConstantBuffer(ShaderStage, u32 slot, BufferHandle) override;
     void BindShaderResource(ShaderStage, u32 slot, TextureHandle) override;
+    void BindShaderResourceMip(ShaderStage, u32 slot, TextureHandle, u32 mip) override;
     void BindShaderResource(ShaderStage, u32 slot, BufferHandle) override;
     void BindUnorderedAccess(u32 slot, BufferHandle) override;
     void BindSampler(ShaderStage, u32 slot, SamplerHandle) override;
@@ -73,6 +77,12 @@ private:
 
     TextureHandle currentColorRt_{};
     TextureHandle currentDepthRt_{};
+
+    // The open BeginColorSubresourcePass's targets, and the subresource of
+    // each that EndRenderPass returns to the shader-read state.
+    std::array<TextureHandle, kMaxColorAttachments> subresourceColors_{};
+    std::array<UINT, kMaxColorAttachments> subresourceIndices_{};
+    u32 subresourceCount_ = 0;
 
     struct CbvSlot {
         BufferHandle buffer = BufferHandle::Invalid;

@@ -87,6 +87,31 @@ public:
         return true;
     }
 
+    // Colour-only pass into one subresource of each of @p colors: mip @p mip of
+    // array slice @p slice. Every other subresource of those textures stays
+    // readable, so the pass may sample another mip of one of them bound with
+    // BindShaderResourceMip. The viewport and scissor start at the mip's size.
+    // Clears each attachment to clearColors[i], or keeps its contents when
+    // @p clearColors is null. Its pipelines declare dsvFormat Unknown. Returns
+    // false, with no pass begun, when a texture lacks the subresource or the
+    // backend cannot target it.
+    virtual bool BeginColorSubresourcePass(const TextureHandle* colors, u32 colorCount, u32 mip,
+                                           u32 slice, const f32 (*clearColors)[4]) {
+        (void)colors;
+        (void)colorCount;
+        (void)mip;
+        (void)slice;
+        (void)clearColors;
+        return false;
+    }
+    // @p texture's mip @p mip alone, every array slice: the shader sees it as its
+    // mip 0 (same view type as BindShaderResource: 2D, or 2D array for an array).
+    // The default handles only mip 0, through the whole-texture view.
+    virtual void BindShaderResourceMip(ShaderStage stage, u32 slot, TextureHandle texture,
+                                       u32 mip) {
+        BindShaderResource(stage, slot, mip == 0 ? texture : TextureHandle::Invalid);
+    }
+
     virtual void EndRenderPass() = 0;
 
     // Tracy-backed GPU profiler zone. Bracket GPU work with a named
@@ -101,6 +126,8 @@ public:
 
     virtual void SetViewport(const Viewport&) = 0;
     virtual void SetScissor(const Scissor&) = 0;
+    /// The stencil reference for the draws that follow, kept across passes.
+    virtual void SetStencilRef(u32 ref) = 0;
 
     virtual void BindPipeline(PipelineHandle) = 0;
 

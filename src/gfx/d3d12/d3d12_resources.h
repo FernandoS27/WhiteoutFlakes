@@ -103,6 +103,10 @@ struct TextureEntry {
     // One DSV per array slice, created by the first BeginDepthSlicePass on it;
     // ptr 0 = not created yet.
     std::vector<D3D12_CPU_DESCRIPTOR_HANDLE> sliceDsvs;
+    // BeginColorSubresourcePass RTVs (index = subresource) and
+    // BindShaderResourceMip SRVs (index = mip), on the same terms.
+    std::vector<D3D12_CPU_DESCRIPTOR_HANDLE> subresourceRtvs;
+    std::vector<D3D12_CPU_DESCRIPTOR_HANDLE> mipSrvs;
 
     void Release() {
         if (ownsResource)

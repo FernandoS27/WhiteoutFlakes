@@ -168,12 +168,13 @@ public:
         wow_.viewDistance = d;
     }
 
-    /// See @ref WowRuntime::boneSpawns.
-    void SetBoneSpawnTable(
-        std::span<const model::FrameState::BoneSpawn> table) {
-        wow_.boneSpawns.assign(table.begin(), table.end());
-        spawn_.boneTable = wow_.boneSpawns;
-    }
+    /// @brief A bone generator's source, after ApplyState (M2_FLAGS_RE.md §3.6).
+    ///
+    /// @p table is the source's (@ref WowRuntime::boneSpawns). With a source,
+    /// its world @p sourceWorld replaces the emitter's frame, which 12.1 then
+    /// applies to a spawn already placed by it; null keeps the emitter's own.
+    void SetBoneSource(std::span<const model::FrameState::BoneSpawn> table,
+                       const Matrix44f* sourceWorld);
 
     /// See @ref WowRuntime::modelAlpha.
     f32 ModelAlpha() const {
@@ -277,6 +278,9 @@ private:
     // Spawn one particle: age jitter, then the shape's position/velocity draw,
     // then the emitter-space transform.
     void CreateParticle(Particle2& p, f32 elapsed);
+    // What every birth adds after its position: the path offset and the
+    // inherited emitter velocity.
+    void FinishBirth(Particle2& p);
 
     /// One birth, in the client's order: a free slot, the spawn draws, the
     /// extra texture layers' draws, then the hook.
@@ -362,6 +366,7 @@ private:
     bool emitting_ = true;
 
     WowRuntime wow_;
+    model::M2ParticleSort m2Sort_;
     f32 animatedLifeSpan_ = -1.0f;
     /// The lifespan a WC3-dialect particle dies at: `animatedLifeSpan_` when
     /// set, else the desc's.

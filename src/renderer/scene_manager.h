@@ -5,6 +5,10 @@
 #include "model/actor_manager.h"
 #include "model/model_template_manager.h"
 #include "scene_overlay.h"
+#if WDX_ENABLE_M2
+#include "profiles/wow/wow_wind.h"
+#include "profiles/wow/wow_zone_light.h"
+#endif
 #include "whiteout/flakes/enums.h" // ProductId
 #include "whiteout/flakes/model_source.h"
 #include "whiteout/flakes/model_types.h"
@@ -18,6 +22,11 @@
 #include <vector>
 
 namespace whiteout::flakes::renderer {
+
+namespace profiles::wow {
+class WowPhysicsWorld;
+}
+
 
 // SceneManager is the renderer's container for runtime scene state. It owns
 // the actor map, the model template cache, the content provider, the wall
@@ -308,6 +317,28 @@ public:
         return overlay_;
     }
 
+#if WDX_ENABLE_M2
+    /// The zone's wind for World of Warcraft bone wind: one `MapWind` source on
+    /// the host's `WindSettings` row. Per scene, because a zone is.
+    profiles::wow::WowWindSource& WowWind() {
+        return wowWind_;
+    }
+    /// The zone light every `.m2` in the scene is lit by, this frame.
+    const profiles::wow::WowZoneLight& WowZoneLight() const {
+        return wowZoneLight_;
+    }
+    // What 12.1 carries from frame to frame in the zone light: its chases.
+    profiles::wow::WowZoneState& WowZoneState() {
+        return wowZoneState_;
+    }
+    void SetWowZoneLight(const profiles::wow::WowZoneLight& light) {
+        wowZoneLight_ = light;
+    }
+    /// The scene's `.phys` world: one, as a zone's is, stepped once a frame.
+    /// Null in a build without physics.
+    profiles::wow::WowPhysicsWorld* WowPhysics();
+#endif
+
     i32 PE1InstanceCount() const {
         return pe1InstanceCount_;
     }
@@ -320,8 +351,17 @@ public:
     }
 
 private:
+    // The `.phys` world, opaque: WDX_HAS_PHYSICS is the library's own define, so
+    // a member typed on it would give an includer another layout. Before the
+    // actors, so it outlives the stages that live in it.
+    std::shared_ptr<void> wowPhysics_;
     model::ActorManager actors_;
     SceneOverlay overlay_;
+#if WDX_ENABLE_M2
+    profiles::wow::WowWindSource wowWind_;
+    profiles::wow::WowZoneLight wowZoneLight_ = profiles::wow::WowZoneLightWithoutData();
+    profiles::wow::WowZoneState wowZoneState_;
+#endif
     model::ActorId nextActorId_ = 1;
     ProductId product_ = ProductId::Neutral;
     std::optional<::whiteout::flakes::RenderMode> renderMode_;

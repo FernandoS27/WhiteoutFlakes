@@ -91,6 +91,9 @@ enum class Format : u16 {
     // simple material shader reads both `.m3` UV sets through one TEXCOORD0
     // element (two contiguous i16x2 records), which needs the 4-channel twin.
     R16G16B16A16_SNORM,
+    // Appended for the same recorded-trace reason. 12.1's ASSAO half-res
+    // depths are R16Float.
+    R16_FLOAT,
 };
 
 /// @brief `true` if @p f is one of the BCn block-compressed families.
@@ -149,6 +152,7 @@ inline u32 FormatBytesPerBlock(Format f) {
     case Format::R8G8_UNORM:
     case Format::R16_UNORM:
     case Format::R16_UINT:
+    case Format::R16_FLOAT:
         return 2;
     case Format::R8G8B8A8_UNORM:
     case Format::R8G8B8A8_UNORM_SRGB:

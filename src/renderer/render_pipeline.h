@@ -71,6 +71,7 @@ struct RibbonDrawUnit {
     i32 offset = 0;
     Vector3f origin = {0, 0, 0};
     i32 priorityPlane = 0;
+    i32 emitterId = 0;
     /// SC2: surface index into the actor's M3SurfaceTable; >= 0 routes the draw
     /// through the M3 material (DrawRibbon) instead of the BLS SD path.
     i32 m3Surface = -1;
@@ -317,6 +318,9 @@ public:
     // a full-precision float and an 8-bit packed world-space normal.
     static constexpr gfx::Format kLinearDepthFormat = gfx::Format::R32_FLOAT;
     static constexpr gfx::Format kNormalBufferFormat = gfx::Format::R8G8B8A8_UNORM;
+    static constexpr gfx::Format kLightBufferFormat = gfx::Format::R16G16B16A16_FLOAT;
+    static constexpr gfx::Format kShadowMaskFormat = gfx::Format::R8G8B8A8_UNORM;
+    static constexpr gfx::Format kWowAoFormat = gfx::Format::R16_UNORM;
     // The M3 G-buffer sidecar's fourth attachment (.rgb linear albedo,
     // .a mono specular intensity). Bound only when the frame profile
     // declares TargetSlot::GBufferDiffuse.
@@ -370,6 +374,15 @@ private:
     // selection is the mixed-shading work.
     shading::IShadingModel& ActiveShadingModel();
     void RenderGeosets(GeosetBucket bucket);
+    // World of Warcraft's prepass: the opaque `.m2` surfaces' depth, marks and normals.
+    void RenderPrepass();
+    // World of Warcraft's shadow map: every layer cleared, the casters drawn into
+    // the view cascades.
+    void RenderWowShadowMap();
+    // The frame's cascades and their rows, or the stand-in, into @p ctx.
+    void SetShadowInputs(core::PassContext& ctx) const;
+    // World of Warcraft's M2 box decals, on the depth copy the frame just made.
+    void RenderDecals();
     // Unified back-to-front transparent pass: interleaves transparent geosets,
     // PE2 particles, ribbons and corn by camera distance (WC3's
     // IModelRenderSceneTransparent). Geoset draws go through SurfacePass, which

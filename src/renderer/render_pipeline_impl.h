@@ -5,6 +5,7 @@
 #include "core/vertex_layout.h"
 #include "frame_capture.h"
 #include "render_pipeline.h"
+#include "renderer/depth_copy/depth_copy_service.h"
 #include "renderer/particle/output/multitex_particle_service.h"
 #include "renderer/particle/particle_service.h"
 #include "shading/shading_registry.h"
@@ -13,6 +14,11 @@
 #include "renderer/mesh_overlay/mesh_overlay_renderer.h"
 #if WDX_ENABLE_M2
 #include "renderer/profiles/wow/m2_shading.h"
+#include "renderer/profiles/wow/wow_light_buffer.h"
+#include "renderer/profiles/wow/wow_assao.h"
+#include "renderer/profiles/wow/wow_shadow_mask.h"
+#include "renderer/profiles/wow/wow_shadow_service.h"
+#include "renderer/profiles/wow/wow_sun_query.h"
 #endif
 #if WDX_ENABLE_M3
 #include "renderer/profiles/sc2_heroes/m3_standard_shading.h"
@@ -225,6 +231,34 @@ struct RenderPipeline::Impl {
     // the D3 program's own vertex by D3ParticleShading::BeginFrame.
     particle::D3VertexStream d3UvGeo_;
     std::unique_ptr<particle::MultiTexParticleService> multiTexParticles_;
+    // WoW's depth copy, and this frame's copy: Invalid when the profile took
+    // none, which is what makes everything that reads it hard-edged.
+    std::unique_ptr<DepthCopyService> depthCopy_;
+    gfx::TextureHandle frameDepthCopy_ = gfx::TextureHandle::Invalid;
+    // Whether this frame's prepass laid the depth, and its normals for the decals
+    // and the light buffer; Invalid without them.
+    bool framePrepass_ = false;
+    gfx::TextureHandle frameNormals_ = gfx::TextureHandle::Invalid;
+#if WDX_ENABLE_M2
+    // WoW's light buffer, and this frame's: Invalid until it holds a light.
+    std::unique_ptr<profiles::wow::WowLightBufferService> wowLightBuffer_;
+    // WoW's shadow map: the frame's cascades and their depth array.
+    std::unique_ptr<profiles::wow::WowShadowService> wowShadow_;
+    std::unique_ptr<profiles::wow::WowShadowMaskService> wowShadowMask_;
+    std::unique_ptr<profiles::wow::WowAssaoService> wowAssao_;
+    std::unique_ptr<profiles::wow::WowSunQueryService> wowSunQuery_;
+#endif
+    gfx::TextureHandle frameLightBuffer_ = gfx::TextureHandle::Invalid;
+    // This frame's shadow mask: Invalid until the mask pass writes it.
+    gfx::TextureHandle frameShadowMask_ = gfx::TextureHandle::Invalid;
+    // This frame's WoW AO: Invalid until the ASSAO pass writes it.
+    gfx::TextureHandle frameWowAo_ = gfx::TextureHandle::Invalid;
+    // This frame's cascade rows (12.1's cb9), once its shadow map exists, and a
+    // cleared 1x1 array bound in the cascades' slot while it does not.
+    std::array<Vector4f, 50> frameShadowRows_{};
+    bool frameShadows_ = false;
+    gfx::TextureHandle wowShadowFallback_ = gfx::TextureHandle::Invalid;
+    bool wowShadowFallbackCleared_ = false;
     Matrix44f refractionView_ = Matrix44f::identity();
     Matrix44f refractionProjection_ = Matrix44f::identity();
     // Set for a frame whose scene was redirected into the refraction service's

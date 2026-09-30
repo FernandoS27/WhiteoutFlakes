@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <memory>
 #include <unordered_map>
 #include <span>
@@ -174,6 +175,7 @@ public:
         data_.reset();
         currentMatrices_.clear();
         offsetMatrices_.clear();
+        paletteOverride_.clear();
         matricesDirty_ = false;
         nodesReady_ = false;
     }
@@ -244,6 +246,13 @@ public:
     /// has to place something on a bone *outside* the evaluation pass, where
     /// the FrameState the matrices came from is already gone.
     std::span<const Matrix44f> NodeMatrices() const {
+        return currentMatrices_;
+    }
+
+    /// @brief The same matrices to write in place after the evaluation pass
+    ///        (WoW's `.phys` write-back), marked for the next upload.
+    std::span<Matrix44f> MutableNodeMatrices() {
+        matricesDirty_ = true;
         return currentMatrices_;
     }
 
@@ -346,7 +355,16 @@ public:
 
             offsetMatrices_[i] = inv[i] * currentMatrices_[i];
         }
+        if (static_cast<i32>(paletteOverride_.size()) == n)
+            std::copy(paletteOverride_.begin(), paletteOverride_.end(), offsetMatrices_.begin());
         matricesDirty_ = false;
+    }
+
+    /// @brief FrameState::paletteOverride: the palette itself, when a source
+    ///        builds one; empty for the usual `inverseBind × node`.
+    void SetPaletteOverride(std::span<const Matrix44f> palette) {
+        paletteOverride_.assign(palette.begin(), palette.end());
+        matricesDirty_ = true;
     }
 
     // Build the bone-palette staging buffer for one geoset.
@@ -511,6 +529,7 @@ private:
     std::shared_ptr<SkinningData> data_;
     std::vector<Matrix44f> currentMatrices_;
     std::vector<Matrix44f> offsetMatrices_;
+    std::vector<Matrix44f> paletteOverride_;
     bool matricesDirty_ = false;
     bool nodesReady_ = false;
 

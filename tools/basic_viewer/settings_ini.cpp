@@ -210,6 +210,29 @@ void LoadSettingsIni(RenderService& service, bool& loopNonLoopingPolicy, bool& f
         service.Settings().SetWorldFog(fog);
     }
     settings::Load(service.Settings(), ini, settings::kWowPage);
+    if (auto* s = ini.Get(KeyOf("WowWindSettingsId"))) {
+        const i32 v = std::atoi(s->c_str());
+        if (v >= 0)
+            service.Settings().SetWowWindSettingsId(static_cast<u32>(v));
+    }
+    if (auto* s = ini.Get(KeyOf("WowPhysicsLevel"))) {
+        const i32 v = std::atoi(s->c_str());
+        if (v >= 0)
+            service.Settings().SetWowPhysicsLevel(static_cast<u32>(v));
+    }
+    if (auto* s = ini.Get(KeyOf("WowLightId"))) {
+        const i32 v = std::atoi(s->c_str());
+        if (v >= 0)
+            service.Settings().SetWowLightId(static_cast<u32>(v));
+    }
+    if (auto* s = ini.Get(KeyOf("WowTimeOfDay"))) {
+        const i32 v = std::atoi(s->c_str());
+        if (v >= 0)
+            service.Settings().SetWowTimeOfDayMinutes(static_cast<u32>(v));
+    }
+    settings::LoadWowShadows(service.Settings(), ini);
+    settings::LoadWowZonePlace(service.Settings(), ini);
+    settings::LoadWowPlayerState(service.Settings(), ini);
     settings::Load(service.Settings(), ini, settings::kAoEnabled);
     if (auto* s = ini.Get(KeyOf("AoQuality"))) {
         const i32 v = std::atoi(s->c_str());
@@ -315,6 +338,16 @@ void SaveSettingsIni(const RenderService& service, bool loopNonLoopingPolicy, bo
         ini.Set(KeyOf("FogEverywhere"), fog.everywhere ? "1" : "0");
     }
     settings::Save(service.Settings(), ini, settings::kWowPage);
+    ini.Set(KeyOf("WowWindSettingsId"),
+            ToString(static_cast<i32>(service.Settings().WowWindSettingsId())));
+    ini.Set(KeyOf("WowPhysicsLevel"),
+            ToString(static_cast<i32>(service.Settings().WowPhysicsLevel())));
+    ini.Set(KeyOf("WowLightId"), ToString(static_cast<i32>(service.Settings().WowLightId())));
+    ini.Set(KeyOf("WowTimeOfDay"),
+            ToString(static_cast<i32>(service.Settings().WowTimeOfDayMinutes())));
+    settings::SaveWowShadows(service.Settings(), ini);
+    settings::SaveWowZonePlace(service.Settings(), ini);
+    settings::SaveWowPlayerState(service.Settings(), ini);
     settings::Save(service.Settings(), ini, settings::kAoEnabled);
     ini.Set(KeyOf("AoQuality"), ToString(static_cast<i32>(service.Settings().AoQuality())));
     settings::Save(service.Settings(), ini, settings::kAoBentBoost);

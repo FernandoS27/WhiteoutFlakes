@@ -38,6 +38,9 @@ public:
     /// @brief Re-fit a proxy; a proxy that was re-inserted goes into the move buffer.
     bool MoveProxy(i32 proxy, const Aabb& aabb, f32 margin);
 
+    /// @brief Queue a proxy for pairing next step without moving it.
+    void TouchProxy(i32 proxy) { moveBuffer_.push_back(proxy); }
+
     /// @brief Call `addPair(userDataA, userDataB)` for every new pair, in pair order.
     template <typename AddPair>
     void UpdatePairs(AddPair&& addPair);

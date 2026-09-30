@@ -329,6 +329,39 @@ set(SHADER_ENTRIES
     # shader — see M2_MULTITEX_DESIGN.md.
     "particle_multitex.slang|vsMultiTexParticle|vertex|kMultiTexParticleVS"
     "particle_multitex.slang|psMultiTexParticle|fragment|kMultiTexParticlePS"
+    # WoW's scene depth copy (the WowDepthEffects pass): linear view depth for
+    # soft particles, soft-edged geometry and M2 decals. M2_FLAGS_RE.md §5.2.
+    "depth_copy.slang|vsDepthCopy|vertex|kDepthCopyVS"
+    "depth_copy.slang|psDepthCopy|fragment|kDepthCopyPS"
+    "depth_copy.slang|vsGroundMark|vertex|kGroundMarkVS"
+    "depth_copy.slang|psGroundMark|fragment|kGroundMarkPS"
+    "wow_light_buffer.slang|vsLightBuffer|vertex|kWowLightBufferVS"
+    "wow_light_buffer.slang|psLightBuffer|fragment|kWowLightBufferPS"
+    "wow_shadow_mask.slang|vsShadowMask|vertex|kWowShadowMaskVS"
+    "wow_shadow_mask.slang|psShadowMask|fragment|kWowShadowMaskPS"
+    "wow_sun_count.slang|csWowSunCount|compute|kWowSunCountCS"
+    "wow_assao.slang|vsAssao|vertex|kWowAssaoVS"
+    "wow_assao.slang|psSsaoNormals|fragment|kWowSsaoNormalsPS"
+    "wow_assao.slang|psAssaoPrepareDepths|fragment|kWowAssaoPrepareDepthsPS"
+    "wow_assao.slang|psAssaoPrepareDepthsHalf|fragment|kWowAssaoPrepareDepthsHalfPS"
+    "wow_assao.slang|psAssaoPrepareDepthMip|fragment|kWowAssaoPrepareDepthMipPS"
+    "wow_assao.slang|psAssaoGenerateQ0|fragment|kWowAssaoGenerateQ0PS"
+    "wow_assao.slang|psAssaoGenerateQ1|fragment|kWowAssaoGenerateQ1PS"
+    "wow_assao.slang|psAssaoGenerateQ3Base|fragment|kWowAssaoGenerateQ3BasePS"
+    "wow_assao.slang|psAssaoGenerateQ3|fragment|kWowAssaoGenerateQ3PS"
+    "wow_assao.slang|psAssaoSmartBlur|fragment|kWowAssaoSmartBlurPS"
+    "wow_assao.slang|psAssaoNonSmartBlur|fragment|kWowAssaoNonSmartBlurPS"
+    "wow_assao.slang|psAssaoApply|fragment|kWowAssaoApplyPS"
+    "wow_assao.slang|psAssaoNonSmartApply|fragment|kWowAssaoNonSmartApplyPS"
+    "wow_assao.slang|psAssaoNonSmartHalfApply|fragment|kWowAssaoNonSmartHalfApplyPS"
+    "wow_assao.slang|psAssaoGenerateImportanceMap|fragment|kWowAssaoImportanceMapPS"
+    "wow_assao.slang|psAssaoPostprocessImportanceMapA|fragment|kWowAssaoImportanceMapAPS"
+    "wow_assao.slang|psAssaoPostprocessImportanceMapB|fragment|kWowAssaoImportanceMapBPS"
+    "wow_assao.slang|psAssaoLoadCounter|fragment|kWowAssaoLoadCounterPS"
+    "m2_decal.slang|vsM2Decal|vertex|kM2DecalVS"
+    "m2_decal.slang|psM2Decal|fragment|kM2DecalPS"
+    "m2_projected.slang|vsM2Projected|vertex|kM2ProjectedVS"
+    "m2_projected.slang|psM2Projected|fragment|kM2ProjectedPS"
     # M2CombinerShading — WoW `.m2`. 16 vertex + 36 pixel entry points, indexed
     # directly by M2GetVertexShaderID / M2GetPixelShaderID (m2_shader_select.h).
     # Any VS pairs with any PS, so all 52 share one interstage signature.
@@ -350,6 +383,7 @@ set(SHADER_ENTRIES
     "m2_combiners.slang|vsM2Diffuse_T1_T1_T1_T2|vertex|kM2Vs_Diffuse_T1_T1_T1_T2"
     "m2_combiners.slang|vsM2Diffuse_EdgeFade_Env|vertex|kM2Vs_Diffuse_EdgeFade_Env"
     "m2_combiners.slang|vsM2Diffuse_T1_T2_T1|vertex|kM2Vs_Diffuse_T1_T2_T1"
+    "m2_combiners.slang|vsM2Diffuse_T1_T2_T3|vertex|kM2Vs_Diffuse_T1_T2_T3"
     "m2_combiners.slang|psM2Combiners_Opaque|fragment|kM2Ps_Combiners_Opaque"
     "m2_combiners.slang|psM2Combiners_Mod|fragment|kM2Ps_Combiners_Mod"
     "m2_combiners.slang|psM2Combiners_Opaque_Mod|fragment|kM2Ps_Combiners_Opaque_Mod"
@@ -386,8 +420,13 @@ set(SHADER_ENTRIES
     "m2_combiners.slang|psM2Combiners_Mod_Depth|fragment|kM2Ps_Combiners_Mod_Depth"
     "m2_combiners.slang|psM2Combiners_Mod_Mod_Depth|fragment|kM2Ps_Combiners_Mod_Mod_Depth"
     "m2_combiners.slang|psM2Illum|fragment|kM2Ps_Illum"
+    "m2_combiners.slang|psM2Combiners_Mod_Mod_Mod_Const|fragment|kM2Ps_Combiners_Mod_Mod_Mod_Const"
     # Debug views: every combiner, by pixel-shader id, at fixed light.
     "m2_combiners.slang|psM2Debug|fragment|kM2Ps_Debug"
+    "m2_combiners.slang|psM2Normal|fragment|kM2Ps_Normal"
+    "m2_combiners.slang|psM2PrepassOpaque|fragment|kM2Ps_PrepassOpaque"
+    "m2_combiners.slang|vsM2Shadow|vertex|kM2Vs_Shadow"
+    "m2_combiners.slang|psM2Shadow|fragment|kM2Ps_Shadow"
     # M3 simple material (M3_SIMPLE_MATERIAL_DESIGN.md): forward and MRT pixel
     # entries share one shading function; the split exists because Vulkan
     # rejects a PS declaring outputs the pass never binds.
@@ -473,7 +512,8 @@ foreach(entry IN LISTS SHADER_ENTRIES)
     # Optional fifth column: a named flag set.
     set(entry_flags "")
     set(entry_spv_flags "")
-    set(entry_deps "${SHADER_SRC_DIR}/common.slang" "${SHADER_SRC_DIR}/debug_view.slang")
+    set(entry_deps "${SHADER_SRC_DIR}/common.slang" "${SHADER_SRC_DIR}/debug_view.slang"
+        "${SHADER_SRC_DIR}/wow_light.slang")
     list(LENGTH parts part_count)
     if(part_count GREATER 4)
         list(GET parts 4 flag_set)
@@ -1491,6 +1531,7 @@ add_library(WhiteoutFlakesLib STATIC
     src/renderer/gtao/gtao_service.cpp
     src/renderer/dof/dof_service.cpp
     src/renderer/refraction/refraction_service.cpp
+    src/renderer/depth_copy/depth_copy_service.cpp
     src/renderer/distortion/distortion_service.cpp
     src/renderer/post_process/post_process_service.cpp
     src/renderer/bls/bls_container.cpp
@@ -1545,19 +1586,37 @@ if(WDX_ENABLE_M2)
     target_sources(WhiteoutFlakesLib PRIVATE
         src/io/m2/m2_animation.cpp
         src/io/m2/m2_model_adapter.cpp
+        src/io/wow/animation_data_table.cpp
+        src/io/wow/bone_wind_table.cpp
         src/io/wow/character_appearance.cpp
         src/io/wow/character_geosets.cpp
         src/io/wow/chr_customization_table.cpp
         src/io/wow/creature_skin_table.cpp
+        src/io/wow/helmet_anim_scaling_table.cpp
         src/io/wow/item_appearance_table.cpp
+        src/io/wow/light_tables.cpp
         src/io/wow/particle_color_table.cpp
+        src/io/wow/wind_settings_table.cpp
         src/renderer/profiles/wow/m2_lighting.cpp
+        src/renderer/profiles/wow/m2_lod.cpp
         src/renderer/profiles/wow/m2_material.cpp
         src/renderer/profiles/wow/m2_shader_select.cpp
         src/renderer/profiles/wow/m2_shading.cpp
+        src/renderer/profiles/wow/m2_decal.cpp
+        src/renderer/profiles/wow/m2_sort.cpp
         src/renderer/profiles/wow/m2_surface_table.cpp
         src/renderer/profiles/wow/wow_character_appearance.cpp
         src/renderer/profiles/wow/wow_replaceable_textures.cpp
+        src/renderer/profiles/wow/wow_vegetation.cpp
+        src/renderer/profiles/wow/wow_ground_align.cpp
+        src/renderer/profiles/wow/wow_wind.cpp
+        src/renderer/profiles/wow/wow_light_buffer.cpp
+        src/renderer/profiles/wow/wow_shadow.cpp
+        src/renderer/profiles/wow/wow_shadow_service.cpp
+        src/renderer/profiles/wow/wow_shadow_mask.cpp
+        src/renderer/profiles/wow/wow_assao.cpp
+        src/renderer/profiles/wow/wow_sun_query.cpp
+        src/renderer/profiles/wow/wow_zone_light.cpp
     )
     # Only the `.m2` path reads client databases, so the dependency is scoped
     # to the option that turns that path on.

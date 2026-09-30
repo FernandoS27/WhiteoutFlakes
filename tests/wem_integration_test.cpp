@@ -39,6 +39,7 @@
 #endif
 #if WDX_ENABLE_M2
 #include "io/m2/m2_model_adapter.h"
+#include <whiteout/models/m2/animation_names.h>
 #endif
 #if WDX_ENABLE_M3
 #include "io/m3/m3_model_adapter.h"
@@ -1245,6 +1246,50 @@ TEST_CASE("corpus .m3 physics simulates the same after a written .wem", "[wem][c
 #endif
 
 #if WDX_ENABLE_M2
+TEST_CASE("an SKPD child's .wem carries the parent clips it plays", "[wem][m2]") {
+    // 12.1 plays a parent-table clip the child lacks on the child's bones
+    // (M2_FLAGS_RE.md §3.15). A `.wem` names no parent, so the export writes
+    // it as the child's own.
+    m2::Model m;
+    m2::Sequence stand;
+    stand.id = 0;
+    stand.duration = 1000;
+    m.sequences.push_back(stand);
+    m2::Bone root;
+    root.parentBoneId = -1;
+    root.pivot = {0.0f, 0.0f, 0.0f};
+    m.bones.push_back(root);
+
+    m2::ParentSkeleton parent;
+    parent.loaded = true;
+    m2::Sequence walk;
+    walk.id = 4;
+    walk.duration = 500;
+    parent.sequences = {stand, walk};
+    m2::Bone moving = root;
+    moving.translation.interpolationType = m2::InterpolationType::Linear;
+    moving.translation.timestamps = {{0u}, {0u, 500u}};
+    moving.translation.values = {{Vector3f{0.0f, 0.0f, 0.0f}},
+                                 {Vector3f{0.0f, 0.0f, 0.0f}, Vector3f{1.0f, 0.0f, 0.0f}}};
+    parent.bones.push_back(moving);
+    m.parentSkeleton = parent;
+
+    io::M2ModelAdapter adapter(std::move(m));
+    // Stand is the child's own, so only Walk comes from the parent.
+    REQUIRE(adapter.GetSequences().size() == 2);
+    const io::WemExportResult exported = io::ExportModelToWem(adapter, nullptr);
+    REQUIRE(exported.ok());
+    const std::string walkName = m2::sequenceName(4, 0);
+    const wem::Clip* clip = nullptr;
+    for (const wem::Clip& c : exported.document->clips) {
+        if (c.name == walkName)
+            clip = &c;
+    }
+    REQUIRE(clip != nullptr);
+    REQUIRE_FALSE(clip->containers.empty());
+    CHECK_FALSE(clip->containers[0].subTracks.empty());
+}
+
 TEST_CASE("corpus .m2 models round-trip through a written .wem", "[wem][corpus]") {
     const std::size_t limit = SweepLimit();
     const auto models = FindByExtension(CorpusRoot() / "WoW", ".m2", limit);

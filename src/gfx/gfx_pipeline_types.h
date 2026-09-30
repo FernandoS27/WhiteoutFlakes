@@ -67,7 +67,19 @@ enum class PrimitiveTopology { TriangleList, TriangleStrip, LineList };
 
 enum class CullMode { None, Back, Front };
 enum class FillMode { Solid, Wireframe };
-enum class CompareOp { Never, Less, LessEqual, Equal, Greater, GreaterEqual, Always };
+// NotEqual last, so the others keep their values.
+enum class CompareOp { Never, Less, LessEqual, Equal, Greater, GreaterEqual, Always, NotEqual };
+
+enum class StencilOp {
+    Keep,
+    Zero,
+    Replace,
+    IncrementClamp,
+    DecrementClamp,
+    Invert,
+    IncrementWrap,
+    DecrementWrap
+};
 
 enum class BlendFactor {
     Zero,
@@ -164,6 +176,16 @@ struct DepthStencilDesc {
     bool depthTest = true;
     bool depthWrite = true;
     CompareOp depthCompare = CompareOp::LessEqual;
+
+    /// One stencil state for both faces. The reference is not part of the
+    /// pipeline: IGFXCommandList::SetStencilRef sets it between draws.
+    bool stencilTest = false;
+    u8 stencilReadMask = 0xFF;
+    u8 stencilWriteMask = 0xFF;
+    CompareOp stencilCompare = CompareOp::Always;
+    StencilOp stencilFail = StencilOp::Keep;
+    StencilOp stencilDepthFail = StencilOp::Keep;
+    StencilOp stencilPass = StencilOp::Keep;
 };
 
 struct RasterizerDesc {
@@ -171,6 +193,10 @@ struct RasterizerDesc {
     FillMode fill = FillMode::Solid;
     bool frontCCW = false;
     bool scissorEnable = false;
+    /// Off clamps depth to the viewport's range instead of clipping it, so what
+    /// lies before the near plane still writes: a shadow caster's pancaking.
+    /// A backend without the capability keeps clipping.
+    bool depthClip = true;
 
     i32 depthBias = 0;
     f32 slopeScaledDepthBias = 0.0f;

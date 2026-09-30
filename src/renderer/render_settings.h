@@ -286,33 +286,135 @@ public:
         d3LazyAnimations_.store(on);
     }
 
-    // Sort transparent `.m2` geometry back-to-front by camera distance.
-    //
-    // The client does not: `CM2Scene::BeginDraw` passes 0.0 as the sort
-    // distance for every geo batch and a real one only for particles and
-    // ribbons, so `SortTransparent`'s distance key ties across all geometry and
-    // the order falls through to priorityPlane, then materialLayer, then blend
-    // mode. Off (the default) reproduces that.
-    //
-    // On restores our own distance sort, which is strictly better looking in a
-    // scene holding several transparent models — the client falls through to a
-    // raw `CM2Model*` there — at the cost of no longer matching it.
-    bool M2DistanceSortGeometry() const {
-        return m2DistanceSortGeometry_.load();
+    // The `WindSettings` row World of Warcraft's bone wind (global 0x40000) walks.
+    // 12.1 takes it from the zone, and the viewer has none, so the host picks.
+    // 12 is the Map wind of the Legion-on maps where the wind models live; 0 is
+    // no source, still air.
+    u32 WowWindSettingsId() const {
+        return wowWindSettingsId_.load();
     }
-    void SetM2DistanceSortGeometry(bool on) {
-        m2DistanceSortGeometry_.store(on);
+    void SetWowWindSettingsId(u32 id) {
+        wowWindSettingsId_.store(id);
     }
 
-    // Let a `.m2`'s own light blocks light it, the way CM2Scene::SelectLights
-    // feeds them to every model in range. Off leaves only the environment key
-    // light, which is what a model with no lights sees anyway — so this only
-    // changes torches, braziers and the handful of creatures that glow.
+    // Where World of Warcraft models stand, which decides their zone light: a map
+    // and a position in game yards (12.1 asks at its camera target, the player).
+    // Map 0's origin lies inside ZoneLight 162, which names Light 13.
+    struct WowZonePlace {
+        i32 mapId = 0;
+        f32 x = 0.0f;
+        f32 y = 0.0f;
+        f32 z = 0.0f;
+
+        bool operator==(const WowZonePlace&) const = default;
+    };
+    const WowZonePlace& GetWowZonePlace() const {
+        return wowZonePlace_;
+    }
+    void SetWowZonePlace(const WowZonePlace& p) {
+        wowZonePlace_ = p;
+    }
+    // The player's state 12.1 also lights by: dead, the weather (`Weather` field
+    // 1: 0 the storm, 1 none) and its intensity, the camera under water, in
+    // which `LiquidType` and how many yards deep, and the area it stands in.
+    struct WowPlayerState {
+        bool ghost = false;
+        u8 weather = 1;
+        f32 weatherIntensity = 0.0f;
+        bool underwater = false;
+        u32 liquidType = 0;
+        f32 liquidDepth = 0.0f;
+        u32 areaId = 0; ///< the `AreaTable` row, which sets the units' ambient
+
+        bool operator==(const WowPlayerState&) const = default;
+    };
+    const WowPlayerState& GetWowPlayerState() const {
+        return wowPlayerState_;
+    }
+    void SetWowPlayerState(const WowPlayerState& s) {
+        wowPlayerState_ = s;
+    }
+    // The `Light` row the host last moved the place to, and the time of day in
+    // minutes, which 12.1 takes from the game clock.
+    u32 WowLightId() const {
+        return wowLightId_.load();
+    }
+    void SetWowLightId(u32 id) {
+        wowLightId_.store(id);
+    }
+    u32 WowTimeOfDayMinutes() const {
+        return wowTimeOfDay_.load();
+    }
+    void SetWowTimeOfDayMinutes(u32 minutes) {
+        wowTimeOfDay_.store(minutes % 1440u);
+    }
+
+    // World of Warcraft's `physicsLevel`: 0 no unit touches cloth or plants, 1
+    // (the game's default) only the local player does, and the viewer has no
+    // player, 2 every unit does, the scene's other models standing in for units.
+    u32 WowPhysicsLevel() const {
+        return wowPhysicsLevel_.load();
+    }
+    void SetWowPhysicsLevel(u32 level) {
+        wowPhysicsLevel_.store(level > 2u ? 2u : level);
+    }
+
+    // Let `.m2` point lights light the scene, as 12.1's light buffer and forward
+    // clusters carry them. Off leaves only the zone's light, which is what a
+    // scene with no lights sees anyway — so this only changes torches, braziers,
+    // glowing creatures and spell effects.
     bool M2ModelLights() const {
         return m2ModelLights_.load();
     }
     void SetM2ModelLights(bool on) {
         m2ModelLights_.store(on);
+    }
+
+    // World of Warcraft's `DepthBasedOpacity` ("Soft Edge Effect"), registered
+    // "1": the scene depth copy and prepass, and what exists only with them —
+    // soft particles, material 0x1000's soft edges, M2 decals and the light
+    // buffer (M2_FLAGS_RE.md §5.2, §5.1e). The viewer has no water, the prepass's
+    // other source.
+    bool WowDepthEffects() const {
+        return wowDepthEffects_.load();
+    }
+    void SetWowDepthEffects(bool on) {
+        wowDepthEffects_.store(on);
+    }
+
+    // World of Warcraft 12.1's shadow CVars (M2_FLAGS_RE.md §5.1f). 12.1
+    // registers them off; the viewer starts at its Shadow Quality Ultra
+    // (WOW_LIGHT_PLAN.md decision 1). Plain fields like the display flags.
+    struct WowShadows {
+        u32 mode = 3;             ///< `shadowMode`, 0-4
+        u32 textureSize = 2048;   ///< `shadowTextureSize`: 512, 1024 or 2048
+        bool soft = true;         ///< `shadowSoft`
+        bool blendCascades = true; ///< `shadowBlendCascades`
+        u32 numCascades = 3;      ///< `shadowNumCascades`, 1-4
+        bool useShadowMapping = true;
+
+        bool operator==(const WowShadows&) const = default;
+    };
+    const WowShadows& GetWowShadows() const {
+        return wowShadows_;
+    }
+    // Out-of-range values take 12.1's limits: the mode and the cascades clamp,
+    // and a size other than its three falls back to 1024, the registered one.
+    void SetWowShadows(const WowShadows& s) {
+        wowShadows_ = s;
+        wowShadows_.mode = s.mode > 4u ? 4u : s.mode;
+        wowShadows_.numCascades = s.numCascades < 1u ? 1u : (s.numCascades > 4u ? 4u : s.numCascades);
+        if (s.textureSize != 512u && s.textureSize != 1024u && s.textureSize != 2048u)
+            wowShadows_.textureSize = 1024u;
+    }
+    // 12.1's `SSAO`, 0 (off) to 4 (Ultra): registered 0, the viewer starts at
+    // Ultra (decision 1). `SSAOType` is not held: its CACAO is not built, and
+    // 12.1 runs ASSAO wherever CACAO is refused.
+    u32 WowSsao() const {
+        return wowSsao_.load();
+    }
+    void SetWowSsao(u32 level) {
+        wowSsao_.store(level > 4u ? 4u : level);
     }
 
     // ---- Debug visualization ----
@@ -734,6 +836,10 @@ private:
     bool physicsSubstepping_ = true;
     bool poseSolvers_ = true;
     WorldFog worldFog_;
+    WowShadows wowShadows_;
+    WowZonePlace wowZonePlace_;
+    WowPlayerState wowPlayerState_;
+    std::atomic<u32> wowSsao_{4};
     GroundQuery groundQuery_;
     u32 groundQueryGeneration_ = 0;
 
@@ -748,8 +854,12 @@ private:
     std::atomic<bool> sceneHdrInSd_{false};
     std::atomic<bool> m2LazyAnimations_{false};
     std::atomic<bool> d3LazyAnimations_{false};
-    std::atomic<bool> m2DistanceSortGeometry_{false};
+    std::atomic<u32> wowWindSettingsId_{12};
+    std::atomic<u32> wowPhysicsLevel_{1};
+    std::atomic<u32> wowLightId_{1};
+    std::atomic<u32> wowTimeOfDay_{720};
     std::atomic<bool> m2ModelLights_{true};
+    std::atomic<bool> wowDepthEffects_{true};
 
     // Debug + LOD.
     std::atomic<DebugView> debugView_{DebugView::Off};

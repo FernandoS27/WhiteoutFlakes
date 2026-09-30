@@ -143,6 +143,7 @@ PipelineHandle VulkanDevice::CreateGraphicsPipeline(const GraphicsPipelineDesc& 
     };
 
     vk::PipelineRasterizationStateCreateInfo rs{
+        .depthClampEnable = (!desc.rasterizer.depthClip && state.depthClamp) ? vk::True : vk::False,
         .polygonMode = ToVkPolygonMode(desc.rasterizer.fill),
         .cullMode = ToVkCull(desc.rasterizer.cull),
         // Winding is re-evaluated in clip space, before the negative-
@@ -167,7 +168,17 @@ PipelineHandle VulkanDevice::CreateGraphicsPipeline(const GraphicsPipelineDesc& 
         .depthTestEnable = desc.depthStencil.depthTest ? vk::True : vk::False,
         .depthWriteEnable = desc.depthStencil.depthWrite ? vk::True : vk::False,
         .depthCompareOp = ToVkCompareOp(desc.depthStencil.depthCompare),
+        .stencilTestEnable = desc.depthStencil.stencilTest ? vk::True : vk::False,
     };
+    ds.front = vk::StencilOpState{
+        .failOp = ToVkStencilOp(desc.depthStencil.stencilFail),
+        .passOp = ToVkStencilOp(desc.depthStencil.stencilPass),
+        .depthFailOp = ToVkStencilOp(desc.depthStencil.stencilDepthFail),
+        .compareOp = ToVkCompareOp(desc.depthStencil.stencilCompare),
+        .compareMask = desc.depthStencil.stencilReadMask,
+        .writeMask = desc.depthStencil.stencilWriteMask,
+    };
+    ds.back = ds.front;
 
     // Per-slot blend state is shared across MRT outputs (G-buffer slot
     // 1/2 inherit slot 0's blend; in practice the HD opaque pass writes
@@ -232,9 +243,10 @@ PipelineHandle VulkanDevice::CreateGraphicsPipeline(const GraphicsPipelineDesc& 
         .pAttachments = colorAttachmentCount ? blendAttachments : nullptr,
     };
 
-    const std::array<vk::DynamicState, 2> dynStates{
+    const std::array<vk::DynamicState, 3> dynStates{
         vk::DynamicState::eViewport,
         vk::DynamicState::eScissor,
+        vk::DynamicState::eStencilReference,
     };
     vk::PipelineDynamicStateCreateInfo dynState{
         .dynamicStateCount = static_cast<u32>(dynStates.size()),
@@ -242,10 +254,14 @@ PipelineHandle VulkanDevice::CreateGraphicsPipeline(const GraphicsPipelineDesc& 
     };
 
     const vk::Format dsvFmt = ToVkFormat(desc.dsvFormat);
+    // A stencil-carrying depth format is the pass's stencil attachment too.
+    const bool dsvStencil =
+        dsvFmt == vk::Format::eD24UnormS8Uint || dsvFmt == vk::Format::eD32SfloatS8Uint;
     vk::PipelineRenderingCreateInfo renderingInfo{
         .colorAttachmentCount = colorAttachmentCount,
         .pColorAttachmentFormats = colorAttachmentCount ? colorFormats : nullptr,
         .depthAttachmentFormat = dsvFmt,
+        .stencilAttachmentFormat = dsvStencil ? dsvFmt : vk::Format::eUndefined,
     };
 
     vk::GraphicsPipelineCreateInfo gpci{

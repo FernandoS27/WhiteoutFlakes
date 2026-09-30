@@ -12,15 +12,20 @@
 // Plus the `.skin` fact that broke every character model before it was found:
 // `SkinSection::level` is the high word of `indexStart`.
 
+#include "io/file_content_provider.h"
+#include "io/wow/helmet_anim_scaling_table.h"
 #include "io/wow/character_appearance.h"
 #include "io/wow/character_geosets.h"
 #include "renderer/profiles/wow/wow_character_appearance.h"
 
 #include <whiteout/models/m2/m2.h>
+#include <whiteout/utils/os_file_system.h>
 
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <cstdlib>
+#include <filesystem>
 
 using namespace whiteout::flakes::io::wow;
 namespace m2 = ::whiteout::m2;
@@ -307,17 +312,20 @@ TEST_CASE("A source of a different size is resampled into its section",
 //
 // A Dracthyr's horns are twenty geosets of
 // `item/objectcomponents/collections/collections_dracthyr_dt_m.m2`, a
-// thirteen-bone rig against the character's two hundred and fifty-five. Nothing
-// pairs the two by index; the only thing they agree on is the key bone.
+// thirteen-bone rig against the character's two hundred and fifty-five. 12.1
+// binds a piece that sets global 0x4000 by bone-name CRC (`BindToParentSkeleton`);
+// about 90% of collections bones carry no key bone at all, so a key-bone pairing
+// drove a tenth of the rig.
 // ---------------------------------------------------------------------------
 
 namespace {
 
-m2::Model RigWithKeyBones(std::initializer_list<::whiteout::i32> keyBoneIds) {
+m2::Model RigWithCrcs(std::initializer_list<::whiteout::u32> crcs, ::whiteout::i32 key = -1) {
     m2::Model model;
-    for (const ::whiteout::i32 k : keyBoneIds) {
+    for (const ::whiteout::u32 c : crcs) {
         m2::Bone b;
-        b.keyBoneId = k;
+        b.boneNameCRC = c;
+        b.keyBoneId = key;
         b.parentBoneId = static_cast<::whiteout::i16>(model.bones.size()) - 1;
         model.bones.push_back(b);
     }
@@ -326,43 +334,106 @@ m2::Model RigWithKeyBones(std::initializer_list<::whiteout::i32> keyBoneIds) {
 
 } // namespace
 
-TEST_CASE("A rig that rides another is paired by key bone, not by index",
-          "[m2][character]") {
+TEST_CASE("A skeleton-bound collections piece pairs by bone name CRC", "[m2][character]") {
     namespace wow = ::whiteout::flakes::renderer::profiles::wow;
+    const m2::Model character = RigWithCrcs({0xA1, 0xB2, 0xC3, 0xD4, 0xE5});
+    m2::Model piece = RigWithCrcs({0xC3, 0x99, 0xA1, 0xE5});
+    piece.globalFlags.value = m2::GlobalFlag::ParentSkeletonBound;
 
-    // The shapes the real files have: the character is long and its key bones
-    // land wherever the artist put them; the collections rig is short and
-    // carries the same key bones in a different order at different indices.
-    const m2::Model character = RigWithKeyBones({-1, -1, 4, -1, 2, 3, -1, 0, 1});
-    const m2::Model collections = RigWithKeyBones({4, -1, 2, 3, 0, 1});
-
-    const auto pairing = wow::PairBonesByKeyBone(character, collections);
-    REQUIRE(pairing.size() == collections.bones.size());
-    CHECK(pairing[0] == 2); // key 4
-    CHECK(pairing[1] == -1); // the unpaired link in the middle of the chain
-    CHECK(pairing[2] == 4); // key 2
-    CHECK(pairing[3] == 5); // key 3
-    CHECK(pairing[4] == 7); // key 0
-    CHECK(pairing[5] == 8); // key 1
-
-    // Every paired entry names a parent bone carrying that same key bone —
-    // the property the whole bridge rests on.
-    for (std::size_t i = 0; i < pairing.size(); ++i) {
-        if (pairing[i] < 0)
-            continue;
-        CHECK(character.bones[static_cast<std::size_t>(pairing[i])].keyBoneId ==
-              collections.bones[i].keyBoneId);
-    }
+    const auto binding = wow::BindCollectionsPiece(character, piece);
+    CHECK(binding.skeletonBound);
+    REQUIRE(binding.parentBone.size() == piece.bones.size());
+    CHECK(binding.parentBone[0] == 2); // no key bone on either side, and it still pairs
+    CHECK(binding.parentBone[1] == 0); // unmatched: the character's root
+    CHECK(binding.parentBone[2] == 0);
+    CHECK(binding.parentBone[3] == 4);
 }
 
-TEST_CASE("A key bone the parent does not carry pairs with nothing", "[m2][character]") {
+TEST_CASE("A collections piece ignores key bones and wraps its map at 8 bits", "[m2][character]") {
     namespace wow = ::whiteout::flakes::renderer::profiles::wow;
-    // Not an error and not a fallback to index: a bone the character has no
-    // counterpart for keeps posing itself off its own parent chain.
-    const auto pairing = wow::PairBonesByKeyBone(RigWithKeyBones({0, 1}),
-                                                 RigWithKeyBones({0, 7, 1}));
-    REQUIRE(pairing.size() == 3);
-    CHECK(pairing[0] == 0);
-    CHECK(pairing[1] == -1);
-    CHECK(pairing[2] == 1);
+    // Matching key bones and different CRCs pair nothing.
+    const m2::Model keyed = RigWithCrcs({0x1, 0x2}, 4);
+    m2::Model piece = RigWithCrcs({0x7}, 4);
+    piece.globalFlags.value = m2::GlobalFlag::ParentSkeletonBound;
+    CHECK(wow::BindCollectionsPiece(keyed, piece).parentBone[0] == 0);
+
+    // The client's map is a u8: a character bone past 255 aliases.
+    m2::Model big;
+    for (::whiteout::u32 i = 0; i < 300; ++i) {
+        m2::Bone b;
+        b.boneNameCRC = 1000 + i;
+        big.bones.push_back(b);
+    }
+    m2::Model far = RigWithCrcs({1000 + 260});
+    far.globalFlags.value = m2::GlobalFlag::ParentSkeletonBound;
+    CHECK(wow::BindCollectionsPiece(big, far).parentBone[0] == 260 - 256);
+}
+
+TEST_CASE("A collections piece without 0x4000 keeps its own skeleton", "[m2][character]") {
+    namespace wow = ::whiteout::flakes::renderer::profiles::wow;
+    // Attachment -2: the character's origin, the piece's own bones and default sequence.
+    const auto binding =
+        wow::BindCollectionsPiece(RigWithCrcs({0xA1, 0xB2}), RigWithCrcs({0xA1, 0xB2}));
+    CHECK_FALSE(binding.skeletonBound);
+    CHECK(binding.parentBone.empty());
+}
+
+// ---------------------------------------------------------------------------
+// Helmet scaling (global 0x200 + bone 0x1000), as 12.1 has it: the function is
+// live, and its callers pass keys no HelmetAnimScaling row carries.
+// ---------------------------------------------------------------------------
+
+TEST_CASE("Helmet scaling scales a body's 0x1000 bones, and 12.1's keys scale nothing",
+          "[m2][character][db2]") {
+    namespace wowio = ::whiteout::flakes::io::wow;
+    namespace stdfs = std::filesystem;
+    const char* env = std::getenv("WDX_TEST_WOW_CORPUS");
+    const stdfs::path root = env && *env ? stdfs::path(env) : stdfs::path("C:/Projects/WhiteoutLib/Corpus/WoW");
+    const stdfs::path bodyPath = root / "character/pandaren/male/pandarenmale.m2";
+    if (!stdfs::exists(root / "dbfilesclient/helmetanimscaling.db2") || !stdfs::exists(bodyPath)) {
+        WARN("WoW corpus dbfilesclient/ or pandarenmale.m2 not found - skipping");
+        return;
+    }
+    ::whiteout::flakes::io::FileContentProvider provider;
+    provider.SetBasePath(root);
+    wowio::HelmetAnimScalingTable table;
+    REQUIRE(table.Load(provider));
+
+    ::whiteout::utils::OsFileSystem vfs(bodyPath.parent_path().string());
+    m2::Parser parser;
+    const m2::Model body = parser.parse(vfs, bodyPath.string());
+    REQUIRE(hasFlag(body.globalFlags.value, m2::GlobalFlag::HelmetAnimScaling));
+
+    // A real relation for the Pandaren (race 24, which is its own stand-in).
+    constexpr ::whiteout::u32 kPandaren = 24;
+    const auto& rows = table.Rows();
+    const auto row = std::find_if(rows.begin(), rows.end(), [&](const wowio::HelmetAnimScalingRow& r) {
+        return r.raceId == table.LookupRace(kPandaren) && r.helmetGeosetVisDataId > 1;
+    });
+    REQUIRE(row != rows.end());
+
+    std::vector<::whiteout::f32> weights;
+    REQUIRE(wowio::ApplyHelmetAnimScaling(table, kPandaren, row->helmetGeosetVisDataId, body, weights));
+    REQUIRE(weights.size() == body.bones.size());
+    std::size_t scaled = 0;
+    for (std::size_t i = 0; i < body.bones.size(); ++i) {
+        const bool ear = (body.bones[i].flags & static_cast<::whiteout::u32>(m2::BoneFlag::HelmetAnimScaled)) != 0;
+        CHECK(weights[i] == (ear ? row->amount : 1.0f));
+        scaled += ear ? 1 : 0;
+    }
+    CHECK(scaled > 0);
+
+    // The keys 12.1's two callers pass: the customization call's 0 and the head slot's 1.
+    for (const ::whiteout::u32 key : {0u, 1u}) {
+        std::vector<::whiteout::f32> none;
+        CHECK_FALSE(wowio::ApplyHelmetAnimScaling(table, kPandaren, key, body, none));
+        CHECK(none.empty());
+    }
+
+    // A body without 0x200 is untouched, whatever the key.
+    m2::Model plain = body;
+    plain.globalFlags.value = m2::GlobalFlag::None;
+    std::vector<::whiteout::f32> untouched;
+    CHECK_FALSE(wowio::ApplyHelmetAnimScaling(table, kPandaren, row->helmetGeosetVisDataId, plain, untouched));
+    CHECK(untouched.empty());
 }

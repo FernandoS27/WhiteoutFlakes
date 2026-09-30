@@ -8,6 +8,7 @@
 #include "renderer/render_service.h"
 
 #include <algorithm>
+#include <cfloat>
 #include <cmath>
 
 namespace whiteout::flakes::renderer::render_detail {
@@ -38,7 +39,17 @@ void FillRenderableView(RenderableView& view, model::Actor& mi, const ActorMap& 
     // the same object for WC3, whose scale is 1.
     view.worldTransform = mi.ScaledWorldTransform();
     view.worldScale = mi.worldScale;
+    view.projectionPad = mi.projectionPad;
+    const model::Actor* root = &mi;
+    while (root->parent != 0 && (root->role == ActorRole::Attachment || root->role == ActorRole::Skinned)) {
+        const auto it = actors.find(root->parent);
+        if (it == actors.end() || !it->second)
+            break;
+        root = it->second.get();
+    }
+    view.wowUnit = root->wowUnit;
     view.parentVisibility = mi.parentVisibility;
+    view.renderState = mi.renderState;
     view.mirrored = mi.mirrored;
     view.hasLods = mi.render.hasLods;
     view.teamColor = mi.teamColor;
@@ -51,11 +62,26 @@ void FillRenderableView(RenderableView& view, model::Actor& mi, const ActorMap& 
     view.rootActor = debug::DrawTraceEnabled() ? debug::TraceRootOrdinal(actors, mi.handle) : 0;
 }
 
+f32 M2ModelDistance(const model::Actor& actor, const ActorMap& actors, const M2SortCamera& camera) {
+    const model::Actor* root = &actor;
+    while (root->parent != 0 &&
+           (root->role == ActorRole::Attachment || root->role == ActorRole::Skinned)) {
+        const auto it = actors.find(root->parent);
+        if (it == actors.end() || !it->second)
+            break;
+        root = it->second.get();
+    }
+    const Vector3f o = whiteout::transform_point({0, 0, 0}, root->ScaledWorldTransform());
+    const Vector3f d = {o.x - camera.position.x, o.y - camera.position.y,
+                        o.z - camera.position.z};
+    return d.x * d.x + d.y * d.y + d.z * d.z;
+}
+
 CollectedDrawLists BuildDrawLists(
     const std::unordered_map<u32, std::unique_ptr<model::Actor>>& models, i32 selectedLod,
     const Vector3f& cameraPos, const shading::IShadingModel& shadingModel,
     bool unlitOddGeosets, const shading::ShadingRegistry* registry,
-    bool m2DistanceSortGeometry) {
+    const M2SortCamera* m2Sort) {
     const core::ShadingModelId activeModel = shadingModel.Id();
     CollectedDrawLists out;
     out.views.reserve(models.size());
@@ -119,7 +145,16 @@ CollectedDrawLists BuildDrawLists(
             return (unlitOddGeosets && (geoIdx & 1)) ? core::ShadingModelId::Unlit : actorModel;
         };
 
-        const i32 modelLod = mi->lodPin >= 0 ? mi->lodPin : mi->render.hasLods ? selectedLod : 0;
+        M2SortInputs m2In;
+        if (m2Sort) {
+            m2In.camera = *m2Sort;
+            m2In.modelDist = M2ModelDistance(*mi, models, *m2Sort);
+        }
+
+        const i32 modelLod = mi->lodPin >= 0    ? mi->lodPin
+                             : mi->autoLod >= 0 ? mi->autoLod
+                             : mi->render.hasLods ? selectedLod
+                                                  : 0;
         mi->render.lastSelectedLod = modelLod;
         const i32 geosetCount = static_cast<i32>(mi->render.gpuGeosets.size());
         for (i32 i = 0; i < geosetCount; ++i) {
@@ -132,6 +167,16 @@ CollectedDrawLists BuildDrawLists(
             // single-draw path below is bit-for-bit what it always was.
             auto emit = [&](const core::SurfaceClass& sc, core::SurfaceKey key) {
                 key.model = modelFor(i);
+                if (sc.decal) {
+                    key.passes = core::PassMask::Decal;
+                    DrawItem d;
+                    d.view = &view;
+                    d.geoIdx = i;
+                    d.key = key;
+                    d.priorityPlane = key.priorityPlane ? key.priorityPlane : geo.priorityPlane;
+                    out.lists.decal.push_back(d);
+                    return;
+                }
                 if (sc.blend != core::BlendClass::Transparent) {
                     // Opaque: layers in order; the depth buffer sorts it
                     // against the rest of the opaque set.
@@ -149,30 +194,32 @@ CollectedDrawLists BuildDrawLists(
                     // HD opaque-fading geosets carry the Color depth-fill twin
                     // (WC3 RenderGeoset's DEPTHFILL_COLOR); true blends stay None.
                     t.depthFill = sc.needsDepthFill ? bls::DepthFill::Color : bls::DepthFill::None;
-                    t.hoist = sc.needsDepthTwin;
-                    // BeginDraw passes 0.0 as the sort distance for every `.m2`
-                    // geo batch — only particles and ribbons get a real one — so
-                    // distance ties across all geometry and the order falls
-                    // through to priorityPlane, then materialLayer. Feeding the
-                    // comparator the same input reproduces that without putting
-                    // a product branch inside it.
-                    if (m2DistanceSortGeometry || actorModel != core::ShadingModelId::M2Combiners) {
+                    // A surface's own plane wins when it has one; the geoset's
+                    // is the fallback and the only value WC3 ever sets.
+                    t.priorityPlane = key.priorityPlane ? key.priorityPlane : geo.priorityPlane;
+                    if (m2Sort) {
+                        t.m2.model = mi->handle;
+                        classifier->M2SortKeys(view, geo, key.surface, m2In, t.m2);
+                        // Both halves of a pair: BeginDraw writes FLT_MAX into
+                        // key2 before it copies the element.
+                        if (sc.needsDepthTwin)
+                            t.m2.key2 = FLT_MAX;
+                        t.sqDist = t.m2.key1; // what the draw trace records
+                    } else {
                         const Vector3f wc = GeosetCentroidWS(view, geo);
                         const Vector3f d = {wc.x - cameraPos.x, wc.y - cameraPos.y,
                                             wc.z - cameraPos.z};
                         t.sqDist = d.x * d.x + d.y * d.y + d.z * d.z;
                     }
-                    // The depth half, ordered ahead of `t` by the depthFill
-                    // term. Same surface, same everything — the shading model
-                    // reads `depthFill` and forces the blend opaque.
+                    // The depth half, ordered ahead of `t`. Same surface, same
+                    // everything — the shading model reads `depthFill` and
+                    // forces the blend opaque.
                     if (sc.needsDepthTwin) {
                         DrawItem d2 = t;
                         d2.depthFill = bls::DepthFill::Depth;
+                        d2.m2.twin = true;
                         out.lists.transparent.push_back(d2);
                     }
-                    // A surface's own plane wins when it has one; the geoset's
-                    // is the fallback and the only value WC3 ever sets.
-                    t.priorityPlane = key.priorityPlane ? key.priorityPlane : geo.priorityPlane;
                     out.lists.transparent.push_back(t);
                 }
             };
@@ -256,8 +303,20 @@ CollectedDrawLists BuildDrawLists(
     // otherwise resolve in an unspecified order seeded by the input order.
     // With the handle sort above, the input order is now well-defined, so
     // stability is what carries that guarantee through to submit order.
-    std::stable_sort(out.lists.opaque.begin(), out.lists.opaque.end(), OpaqueOrder);
-    std::stable_sort(out.lists.transparent.begin(), out.lists.transparent.end(), TransparentOrder);
+    if (m2Sort) {
+        std::stable_sort(out.lists.opaque.begin(), out.lists.opaque.end(), M2OpaqueOrder);
+        std::stable_sort(out.lists.transparent.begin(), out.lists.transparent.end(),
+                         M2TransparentOrder);
+    } else {
+        std::stable_sort(out.lists.opaque.begin(), out.lists.opaque.end(), OpaqueOrder);
+        std::stable_sort(out.lists.transparent.begin(), out.lists.transparent.end(),
+                         TransparentOrder);
+    }
+    // 12.1 draws its decals by priority byte, in list order on a tie.
+    std::stable_sort(out.lists.decal.begin(), out.lists.decal.end(),
+                     [](const DrawItem& a, const DrawItem& b) {
+                         return a.priorityPlane < b.priorityPlane;
+                     });
     return out;
 }
 

@@ -57,6 +57,40 @@ struct M2AnimTime {
     i32 secondarySequence = -1;
     i32 secondaryTimeMs = 0;
     f32 secondaryWeight = 0.0f;
+    /// @brief Every track answers its default. 12.1 samples an M2-owned track
+    ///        (colour, UV, light, ribbon, particle) that way while the primary
+    ///        clip plays from a `.skel`'s SKPD parent table, whose indices the
+    ///        M2's own tracks do not share.
+    bool defaultsOnly = false;
+    /// @brief Which table each clip's sequence index is in: the model's own, or
+    ///        its `.skel`'s SKPD parent's. Read by the bone pass, which takes a
+    ///        parent clip's keys from the parent's bone of the same index.
+    bool primaryFromParent = false;
+    bool secondaryFromParent = false;
+};
+
+/// @brief The clocks a frame's bone sequences run on (M2_FLAGS_RE.md §4.3):
+///        one per owner — bone 0 for the model, and every key bone a clip roots —
+///        with every bone reading its nearest owning ancestor's.
+struct M2Clocks {
+    std::vector<M2AnimTime> at;      ///< per owner: bone tracks
+    std::vector<M2AnimTime> modelAt; ///< per owner: M2-owned tracks (defaults under a parent clip)
+    std::vector<u8> bindPose;        ///< per owner
+    std::vector<u16> ownerOf;        ///< per bone
+    std::vector<u8> owns;            ///< per bone: a clip roots here (runtime 0x2000)
+
+    usize Owner(usize bone) const {
+        return bone < ownerOf.size() ? ownerOf[bone] : 0;
+    }
+    const M2AnimTime& At(usize bone) const {
+        return at[Owner(bone)];
+    }
+    const M2AnimTime& ModelAt(usize bone) const {
+        return modelAt[Owner(bone)];
+    }
+    bool BindPose(usize bone) const {
+        return bindPose[Owner(bone)] != 0;
+    }
 };
 
 /// @brief One M2CompQuat word to `[-1, 1]`. See the header note on why this is
@@ -110,6 +144,8 @@ inline usize M2SubArray(usize count, i32 sequence) {
 template <class T>
 M2KeySpan LocateM2Key(const ::whiteout::m2::AnimationTrack<T>& track, const M2AnimTime& at) {
     M2KeySpan out;
+    if (at.defaultsOnly)
+        return out;
 
     const bool global = track.globalSequenceId != 0xFFFF;
     const usize vsub = global ? 0 : detail::M2SubArray(track.values.size(), at.sequence);
@@ -180,12 +216,25 @@ inline bool M2TrackSteps(const ::whiteout::m2::AnimationTrackBase& track) {
 Vector3f SampleM2Vec3(const ::whiteout::m2::AnimationTrack<Vector3f>& track, const M2AnimTime& at,
                       const Vector3f& def);
 
+/// @brief The same, with the secondary clip's keys taken from @p secondary: 12.1
+///        points each of a bone's two playbacks at its own table, the child
+///        `.skel`'s or its SKPD parent's. Whether the blend runs at all is
+///        @p primary's call, as in the one-track form.
+Vector3f SampleM2Vec3(const ::whiteout::m2::AnimationTrack<Vector3f>& primary,
+                      const ::whiteout::m2::AnimationTrack<Vector3f>& secondary,
+                      const M2AnimTime& at, const Vector3f& def);
+
 /// @brief Rotation track. Keys are nlerped, not slerped: the client's
 ///        `M2AnimateTrack<M2CompQuat, C4Quaternion>` calls `C4Quaternion::Nlerp`
 ///        and does not test the dot sign, so neighbouring keys are trusted to
 ///        share a hemisphere. The secondary blend, unlike the keys, is a real
 ///        slerp that does take the short arc (@ref M2Slerp).
 Quaternion SampleM2Quat(const ::whiteout::m2::AnimationTrack<::whiteout::m2::CompatQuaternion>& tr,
+                        const M2AnimTime& at, const Quaternion& def);
+
+/// @brief The two-table form of the rotation sampler; see the Vec3 one.
+Quaternion SampleM2Quat(const ::whiteout::m2::AnimationTrack<::whiteout::m2::CompatQuaternion>& primary,
+                        const ::whiteout::m2::AnimationTrack<::whiteout::m2::CompatQuaternion>& secondary,
                         const M2AnimTime& at, const Quaternion& def);
 
 /// @brief The same track, keyed by uncompressed `C4Quaternion`. Texture

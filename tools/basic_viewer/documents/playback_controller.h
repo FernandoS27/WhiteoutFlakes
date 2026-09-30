@@ -68,6 +68,13 @@ public:
     /// Re-play every track after something rebuilt the playlist, which leaves
     /// each handle naming nothing.
     void ReassertTracks();
+    /// A key bone a track can play on: a `.m2` bone with a key-bone id.
+    struct KeyBone {
+        i32 bone = 0;
+        i32 keyId = 0;
+    };
+    /// The focus model's key bones; empty for every format without them.
+    std::vector<KeyBone> KeyBones() const;
 
     // ---- Global loops ----
     struct GlobalLoop {

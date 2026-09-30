@@ -28,12 +28,22 @@ struct TextureEntry {
     ID3D11DepthStencilView* dsv = nullptr;
     // One DSV per array slice, created by the first BeginDepthSlicePass on it.
     std::vector<ID3D11DepthStencilView*> sliceDsvs;
+    // BeginColorSubresourcePass RTVs (index slice * mips + mip) and
+    // BindShaderResourceMip SRVs (index mip), created on first use.
+    std::vector<ID3D11RenderTargetView*> subresourceRtvs;
+    std::vector<ID3D11ShaderResourceView*> mipSrvs;
     TextureDesc desc{};
 
     void Release() {
         for (auto*& v : sliceDsvs)
             SafeRelease(v);
         sliceDsvs.clear();
+        for (auto*& v : subresourceRtvs)
+            SafeRelease(v);
+        subresourceRtvs.clear();
+        for (auto*& v : mipSrvs)
+            SafeRelease(v);
+        mipSrvs.clear();
         SafeRelease(dsv);
         SafeRelease(rtv);
         SafeRelease(srv);

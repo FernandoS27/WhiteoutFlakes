@@ -51,6 +51,19 @@ struct TextureEntry {
     // BeginDepthSlicePass on it (null = not created yet).
     std::vector<vk::raii::ImageView> sliceViews;
     u32 arrayLayers = 1;
+    u32 mipLevels = 1;
+    bool colorAttachment = false; // created with COLOR_ATTACHMENT usage
+    // Type of `view`, which a one-mip sampled view keeps.
+    vk::ImageViewType viewType = vk::ImageViewType::e2D;
+    // BeginColorSubresourcePass attachment views (index layer * mipLevels +
+    // mip) and BindShaderResourceMip sampled views (index mip), on the same
+    // terms as sliceViews.
+    std::vector<vk::raii::ImageView> subresourceViews;
+    std::vector<vk::raii::ImageView> mipViews;
+    // A sampled depth image: EndRenderPass leaves it shader-readable, and a
+    // depth-stencil one samples through this depth-only view.
+    bool sampledDepth = false;
+    vk::raii::ImageView depthOnlyView = nullptr;
 
     vk::Format format = vk::Format::eUndefined;
     vk::ImageLayout currentLayout = vk::ImageLayout::eUndefined;

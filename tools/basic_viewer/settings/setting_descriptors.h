@@ -88,16 +88,16 @@ inline constexpr BoolSetting kM2LazyAnimations = {"M2LazyAnimations", "settings.
                                                   "settings.general.m2_lazy_anim.tip",
                                                   &RenderSettings::M2LazyAnimations,
                                                   &RenderSettings::SetM2LazyAnimations};
-inline constexpr BoolSetting kM2DistanceSortGeometry = {"M2DistanceSortGeometry", "settings.general.m2_dist_sort",
-                                                        "settings.general.m2_dist_sort.tip",
-                                                        &RenderSettings::M2DistanceSortGeometry,
-                                                        &RenderSettings::SetM2DistanceSortGeometry};
 inline constexpr BoolSetting kM2ModelLights = {"M2ModelLights", "settings.general.m2_model_lights",
                                                "settings.general.m2_model_lights.tip", &RenderSettings::M2ModelLights,
                                                &RenderSettings::SetM2ModelLights};
+inline constexpr BoolSetting kWowDepthEffects = {"WowDepthEffects", "settings.general.wow_depth_effects",
+                                                 "settings.general.wow_depth_effects.tip",
+                                                 &RenderSettings::WowDepthEffects,
+                                                 &RenderSettings::SetWowDepthEffects};
 /// The page's rows, in order.
-inline constexpr std::array<const BoolSetting*, 3> kWowPage = {&kM2LazyAnimations, &kM2DistanceSortGeometry,
-                                                              &kM2ModelLights};
+inline constexpr std::array<const BoolSetting*, 3> kWowPage = {&kM2LazyAnimations, &kM2ModelLights,
+                                                              &kWowDepthEffects};
 
 // ---- Diablo III page ----
 /// Not in the ini: it has only ever lasted the session.
@@ -180,5 +180,20 @@ void Save(const RenderSettings& settings, ini::IniMap& ini, std::span<const Floa
 
 /// Put @p setting back to its reset value.
 void Reset(RenderSettings& settings, const FloatSetting& setting);
+
+/// World of Warcraft's shadow CVars and `SSAO`, one key each, named for 12.1's.
+/// A missing or unreadable key keeps its value.
+void LoadWowShadows(RenderSettings& settings, const ini::IniMap& ini);
+void SaveWowShadows(const RenderSettings& settings, ini::IniMap& ini);
+
+/// Where World of Warcraft models stand: the map and the position in game yards.
+/// A missing or unreadable key keeps its value.
+void LoadWowZonePlace(RenderSettings& settings, const ini::IniMap& ini);
+void SaveWowZonePlace(const RenderSettings& settings, ini::IniMap& ini);
+
+/// The player's state the World of Warcraft zone light is picked by: dead, the
+/// weather, the camera under water. A missing or unreadable key keeps its value.
+void LoadWowPlayerState(RenderSettings& settings, const ini::IniMap& ini);
+void SaveWowPlayerState(const RenderSettings& settings, ini::IniMap& ini);
 
 } // namespace whiteout::flakes::settings

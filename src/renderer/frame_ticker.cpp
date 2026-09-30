@@ -16,10 +16,21 @@
 #include "bls/bls_cb_layout.h"
 #include "bls/bls_draw_helpers.h"
 #include "bls/scoped_cb.h"
+#include "core/render_profile.h"
 #include "model/model_instance.h"
 #include "model/model_template.h"
 #include "render_service.h"
 #include "render_service_impl.h"
+#if WDX_ENABLE_M2
+#include "model/model_loader.h"
+#include "../io/m2/m2_model_adapter.h"
+#include "profiles/wow/m2_lod.h"
+#include "profiles/wow/wow_ground_align.h"
+#include "profiles/wow/wow_wind.h"
+#if WDX_HAS_PHYSICS
+#include "profiles/wow/wow_physics.h"
+#endif
+#endif
 #include "renderer/particle/base/child_model_emitter.h"
 #include "renderer/particle/base/model_particle_emitter.h"
 #include "renderer/particle/base/particle2_emitter.h"
@@ -27,6 +38,8 @@
 #include "renderer/particle/d3/d3_emitter.h"
 
 #include <algorithm>
+#include <cmath>
+#include <optional>
 #include <vector>
 
 namespace whiteout::flakes::renderer {
@@ -37,6 +50,141 @@ using namespace ::whiteout::flakes::renderer::effects;
 using namespace ::whiteout::flakes::renderer::debug;
 using namespace ::whiteout::flakes::renderer::bls;
 using namespace ::whiteout::flakes::renderer::shadow;
+
+#if WDX_ENABLE_M2
+namespace {
+
+// The cloud layers' textures, held as asset slots.
+class CloudTextures final : public profiles::wow::WowCloudTextures {
+public:
+    explicit CloudTextures(assets::AssetManager& assets) : assets_(assets) {}
+    u32 Acquire(u32 fileId) override {
+        return fileId != 0 ? assets_.Acquire(assets::AssetKind::Texture, assets::kSoleSubKind,
+                                             ContentRef::FromFileId(fileId))
+                           : assets::AssetManager::kInvalidSlot;
+    }
+    void Release(u32 texture) override {
+        assets_.Release(texture);
+    }
+    bool Loaded(u32 texture) const override {
+        return assets_.Loaded(texture);
+    }
+
+private:
+    assets::AssetManager& assets_;
+};
+
+} // namespace
+
+void UpdateWowLod(Actor& actor, const Vector3f& eye, f32 cameraFactor,
+                  const std::function<const Actor*(u32)>& find) {
+    actor.autoLod = -1;
+    actor.requestedLod = 0;
+    const auto* m2 = dynamic_cast<const io::M2ModelAdapter*>(actor.animation.Source().get());
+    if (!m2 || m2->Lod().levels <= 1)
+        return;
+    const io::M2ModelAdapter::LodInfo& info = m2->Lod();
+    const u32 maxLod = info.levels - 1;
+    // LDV1 flag 1: an attached model takes the model it rides.
+    const bool attached = actor.role == ActorRole::Attachment || actor.role == ActorRole::Skinned;
+    if ((info.flags & 1) && attached) {
+        if (const Actor* parent = find(actor.parent)) {
+            actor.requestedLod = parent->requestedLod;
+            actor.autoLod = static_cast<i32>(
+                profiles::wow::M2CurrentLod(static_cast<u32>(parent->requestedLod), 0, maxLod));
+            return;
+        }
+    }
+    // In yards: the renderer's unit scale divided back out.
+    const Matrix44f& w = actor.ScaledWorldTransform();
+    const f32 unit = actor.worldScale > 0.0f ? actor.worldScale : 1.0f;
+    const Vector3f c = whiteout::transform_point(info.center, w);
+    const Vector3f d{(c.x - eye.x) / unit, (c.y - eye.y) / unit, (c.z - eye.z) / unit};
+    profiles::wow::M2LodInputs in;
+    in.flags = info.flags;
+    in.lodDistance = info.lodDistance;
+    in.lambda = info.lambda;
+    in.radius = info.radius;
+    in.distance = std::sqrt(d.x * d.x + d.y * d.y + d.z * d.z);
+    in.scale = std::sqrt(w.data[0][0] * w.data[0][0] + w.data[0][1] * w.data[0][1] +
+                         w.data[0][2] * w.data[0][2]) /
+               unit;
+    in.cameraFactor = cameraFactor;
+    const u32 requested = profiles::wow::M2RequestedLod(in);
+    actor.requestedLod = static_cast<i32>(requested);
+    // The unit floor (CreatureDisplayInfo field 23) has no viewer source: 0.
+    actor.autoLod = static_cast<i32>(profiles::wow::M2CurrentLod(requested, 0, maxLod));
+}
+
+void UpdateWowRenderState(Actor& actor, const std::function<const Actor*(u32)>& find) {
+    const bool attached = actor.role == ActorRole::Attachment || actor.role == ActorRole::Skinned;
+    const Actor* parent = attached ? find(actor.parent) : nullptr;
+    const auto& source = actor.animation.Source();
+    actor.renderState = FoldModelRenderState(actor.modelState,
+                                             parent ? &parent->renderState : nullptr,
+                                             source && source->KeepsOwnRenderState());
+}
+
+void ApplyWowRenderStateToEffects(FrameState& fs, const ModelRenderState& state) {
+    const f32 k = state.alpha * state.fade;
+    if (k == 1.0f)
+        return;
+    for (auto& p : fs.particleStates)
+        p.modelAlpha *= k;
+    for (auto& r : fs.ribbonStates)
+        r.alpha *= k;
+    // `0x1418CD865`: both of a light's colours, diffuse and ambient.
+    for (auto& l : fs.lights) {
+        l.diffuse = {l.diffuse.x * k, l.diffuse.y * k, l.diffuse.z * k};
+        l.dirIntensity *= k;
+        l.ambIntensity *= k;
+    }
+}
+
+// The scene's ground stands in for terrain, and a unit standing on it is
+// grounded. In the model's own units, as the ground snap queries it.
+void UpdateWowGroundTilt(Actor& actor, const ClipRef& clip, const ActorEvalContext& ctx,
+                         const io::wow::AnimationDataTable& animationData) {
+    actor.groundTilted = false;
+    const auto& source = actor.animation.Source();
+    GroundAlignInfo info;
+    if (!source || actor.restPose || !source->GroundAlignment(clip, info))
+        return;
+    const Matrix44f& w = actor.worldTransform;
+    const f32 unit = actor.worldScale > 0.0f ? actor.worldScale : 1.0f;
+    const Vector3f pos{w.data[3][0] / unit, w.data[3][1] / unit, w.data[3][2] / unit};
+
+    // The movement ground normal: the query answers heights, so two tangents a
+    // yard apart stand in for the collision facets under the unit.
+    Vector3f target{0.0f, 0.0f, 1.0f};
+    constexpr f32 kReach = 1000.0f;
+    f32 z0 = 0.0f, zx = 0.0f, zy = 0.0f;
+    if (ctx.queryGround && ctx.queryGround(pos, kReach, kReach, z0) &&
+        ctx.queryGround({pos.x + 1.0f, pos.y, pos.z}, kReach, kReach, zx) &&
+        ctx.queryGround({pos.x, pos.y + 1.0f, pos.z}, kReach, kReach, zy)) {
+        const Vector3f n{z0 - zx, z0 - zy, 1.0f};
+        const f32 len = std::sqrt(n.x * n.x + n.y * n.y + n.z * n.z);
+        target = {n.x / len, n.y / len, n.z / len};
+    }
+    actor.groundNormal = profiles::wow::WowBlendGroundNormal(
+        actor.groundNormal, target, static_cast<f32>(ctx.frameDtMs) * 0.001f);
+
+    const u32 v = animationData.Loaded() && animationData.ForcesGroundAlignment(info.animationId)
+                      ? 3u
+                      : info.globalBits;
+    const f32 ramp = profiles::wow::WowGroundRampWeight(
+        info.sequenceBits, static_cast<f32>(clip.timeMs), clip.speed, info.durationMs);
+    // On level ground, or with nothing asking for alignment, the frame is the
+    // identity; skipping it keeps the transform's bits.
+    const Vector3f& n = actor.groundNormal;
+    const bool level = n.x == 0.0f && n.y == 0.0f && n.z == 1.0f;
+    if (level || ((v & 1u) == 0 && !(ramp > 0.0f)))
+        return;
+    const f32 facing = std::atan2(w.data[0][1], w.data[0][0]);
+    actor.groundTilt = profiles::wow::WowGroundTilt(facing, n, v, ramp);
+    actor.groundTilted = true;
+}
+#endif
 
 void FrameTicker::Tick(f32 dt) {
     Tick(rs_.DefaultScene(), dt);
@@ -76,10 +224,58 @@ void FrameTicker::Tick(SceneManager& scene, f32 dt) {
         WDX_CPU_ZONE("UpdateAttachments");
         UpdateAttachments();
     }
+#if WDX_ENABLE_M2
+    {
+        // The zone's wind for bone-wind models: the host's `WindSettings` row,
+        // walked as 12.1's MapWind walks it, on the scene's (pausable) clock.
+        auto& wind = scene.WowWind();
+        const u32 row = rs_.Settings().WowWindSettingsId();
+        if (wind.RowId() != row) {
+            const io::wow::WindSettingsRow* found = rs_.Loader().WowWindSettings().Find(row);
+            wind.SetRow(found ? std::optional<io::wow::WindSettingsRow>(*found) : std::nullopt);
+        }
+        wind.Advance(sdt);
+        windDtMs_ = static_cast<i32>(sdt * 1000.0f);
+
+        // The zone's light where the host places the models, at its time of day.
+        const auto& tables = rs_.Loader().WowLightTables();
+        const f32 tod = static_cast<f32>(rs_.Settings().WowTimeOfDayMinutes()) / 1440.0f;
+        const RenderSettings::WowZonePlace& place = rs_.Settings().GetWowZonePlace();
+        const RenderSettings::WowPlayerState& player = rs_.Settings().GetWowPlayerState();
+        const profiles::wow::WowZoneConditions conditions{
+            player.ghost,      player.weather,     player.weatherIntensity, player.underwater,
+            player.liquidType, player.liquidDepth, player.areaId};
+        // Its chases run on the scene's clock, as the client's run on its own.
+        auto& state = scene.WowZoneState();
+        profiles::wow::WowZoneLight light =
+            tables.Loaded() ? profiles::wow::EvaluateWowZoneLightAt(tables, place.mapId, {place.x, place.y, place.z},
+                                                                    conditions, tod, &state, sdt)
+                            : profiles::wow::WowZoneLightWithoutData(tod);
+        // The sun's in-scatter, by its visibility from the pipeline's query, which
+        // a light without a sun holds at 0. Under water the record has none.
+        state.sunVisibility = profiles::wow::WowStepSunVisibility(
+            state.sunVisibility, light.sunVisible ? state.sunVisibilityRaw : 0.0f, sdt);
+        light.sunInScatter =
+            player.underwater ? 0.0f : profiles::wow::WowSunInScatter(light, state.sunVisibility);
+        scene.SetWowZoneLight(light);
+        // Its cloud layers, made where the camera stands in the game's yards.
+        const f32 k = rs_.Pipeline().ActiveProfile().WorldScale();
+        const Vector3f eye = rs_.Pipeline().FrameCamera().GetSource();
+        CloudTextures clouds(rs_.Assets());
+        profiles::wow::WowStepCloudLayers(scene.WowZoneState(), scene.WowZoneLight().worldShadows,
+                                          {place.x + eye.x / k, place.y + eye.y / k}, sdt, &clouds);
+    }
+#endif
     {
         WDX_CPU_ZONE("EvaluateActorTree");
         EvaluateActorTree(dt);
     }
+#if WDX_ENABLE_M2
+    {
+        WDX_CPU_ZONE("WowPhysics");
+        StepWowPhysics(dt);
+    }
+#endif
 #if WDX_ENABLE_D3
     {
         WDX_CPU_ZONE("DriveD3Attachments");
@@ -235,11 +431,86 @@ void FrameTicker::EvaluateActorTree(f32 dt) {
     // Same reason as UpdateAttachments: this walk reaches SpawnChild through
     // the PE1/SPN paths, so handle assignment must not follow map order.
     std::sort(tops.begin(), tops.end());
+
+    // WoW vegetation's pushers: 12.1's unit character phantoms, which exist for
+    // every unit at `physicsLevel` 2 and for the local player alone at 1. The
+    // viewer has no player, so only at 2, every top-level `.m2` standing in for
+    // a unit, with its velocity from the last frame.
+    pushers_.clear();
+    const bool units = rs_.Settings().WowPhysicsLevel() >= 2;
+    for (u32 h : tops) {
+        Actor* a = rs_.Scene().Actors().Find(h);
+        if (!a || a->shadingModel != core::ShadingModelId::M2Combiners)
+            continue;
+        const Matrix44f& w = a->ScaledWorldTransform();
+        const Vector3f at{w.data[3][0], w.data[3][1], w.data[3][2]};
+        animation::VegetationPusher p{h, at, {0.0f, 0.0f, 0.0f}};
+        if (a->hasLastOrigin && dt > 0.0f)
+            p.velocity = {(at.x - a->lastOrigin.x) / dt, (at.y - a->lastOrigin.y) / dt,
+                          (at.z - a->lastOrigin.z) / dt};
+        a->lastOrigin = at;
+        a->hasLastOrigin = true;
+        if (units)
+            pushers_.push_back(p);
+    }
+    ctx.pushers = pushers_;
+
     for (u32 h : tops) {
         if (auto* a = rs_.Scene().Actors().Find(h))
             EvaluateActorTreeRec(*a, ctx, a->cursor.actorTimeMs);
     }
 }
+
+#if WDX_ENABLE_M2
+void FrameTicker::StepWowPhysics(f32 dt) {
+#if WDX_HAS_PHYSICS
+    auto* found = rs_.Scene().WowPhysics();
+    if (!found)
+        return;
+    auto& world = *found;
+    // The whole milliseconds the stages pre-stepped with.
+    const f32 seconds =
+        static_cast<f32>(dt > 0.0f ? static_cast<i32>(dt * 1000.0f + 0.5f) : 0) * 0.001f;
+
+    // `physicsLevel` 2: a character capsule for every unit, the top-level `.m2`s standing in.
+    std::vector<u32> ids;
+    std::vector<Vector3f> origins;
+    if (rs_.Settings().WowPhysicsLevel() >= 2) {
+        for (auto& [h, a] : rs_.Scene().Actors().All()) {
+            if (!a->IsChild() && a->shadingModel == core::ShadingModelId::M2Combiners)
+                ids.push_back(h);
+        }
+        std::sort(ids.begin(), ids.end());
+        for (u32 h : ids) {
+            const Actor* a = rs_.Scene().Actors().Find(h);
+            const Matrix44f& w = a->worldTransform;
+            const f32 unit = a->worldScale > 0.0f ? a->worldScale : 1.0f;
+            origins.push_back({w.data[3][0] / unit, w.data[3][1] / unit, w.data[3][2] / unit});
+        }
+    }
+    world.SetUnits(ids, origins, seconds);
+    world.Step(seconds);
+
+    // `Physics_PostStepAll`: into the palette UpdateAnimation uploads next, and into the claims
+    // the next evaluation keeps the bones on.
+    for (auto& [h, a] : rs_.Scene().Actors().All()) {
+        for (auto& stage : a->animation.PoseStages()) {
+            auto* rig = dynamic_cast<profiles::wow::IWowRagdollStage*>(stage.get());
+            if (!rig || !rig->WriteBack(a->render.skinning.MutableNodeMatrices()))
+                continue;
+            for (const auto& claim : rig->Claims()) {
+                for (auto& o : a->stageOverrides) {
+                    if (o.node == claim.node)
+                        o.m = claim.transform;
+                }
+            }
+        }
+    }
+#else
+    (void)dt;
+#endif
+}
+#endif
 
 void FrameTicker::HideSubtreeRec(Actor& actor) {
     rs_.CornEffects().SetOwningAgentVisibilityForModel(actor.handle, false);
@@ -356,6 +627,31 @@ void FrameTicker::EvaluateActorTreeRec(Actor& actor, const ActorEvalContext& ctx
             localTimeMs = 0;
             globalTimeMs = 0;
         }
+#if WDX_ENABLE_M2
+        // Before the world is read: the client sets the display transform
+        // before it animates.
+        UpdateWowGroundTilt(actor, clip, ctx, rs_.Loader().WowAnimationData());
+        // The animation a child's `.phys` PHAO list reads off its owner.
+        {
+            GroundAlignInfo played;
+            const auto& source = actor.animation.Source();
+            actor.wowAnimationId.reset();
+            if (source && !actor.restPose && source->GroundAlignment(clip, played))
+                actor.wowAnimationId = played.animationId;
+        }
+        // The render state and the LOD, parent first: the parent was evaluated
+        // before us. The viewer is a world scene, the only kind that picks LODs.
+        const auto findActor = [this](u32 h) -> const Actor* { return rs_.Scene().Actors().Find(h); };
+        UpdateWowRenderState(actor, findActor);
+        {
+            const f32 height = static_cast<f32>(rs_.Pipeline().Height());
+            const f32 aspect = height > 0.0f ? static_cast<f32>(rs_.Pipeline().Width()) / height : 1.0f;
+            UpdateWowLod(actor, ctx.camPos,
+                         profiles::wow::M2LodCameraFactor(
+                             rs_.Pipeline().FrameCamera().VerticalFovAt(aspect), height),
+                         findActor);
+        }
+#endif
         PoseRequest req = PoseRequest::OneClip(clip);
         // More than one play exists while a sequence switch blends, or once a
         // host asks for a layer through `ActorView::Play`; a settled actor
@@ -366,12 +662,40 @@ void FrameTicker::EvaluateActorTreeRec(Actor& actor, const ActorEvalContext& ctx
         req.world = actor.ScaledWorldTransform();
         req.cameraPos = ctx.camPos;
         req.view = ctx.view;
+        req.nodeWeights = actor.nodeWeights;
+        req.nodeAbsoluteWeights = actor.nodeAbsoluteWeights;
+        req.lod = (std::max)(actor.autoLod, 0);
+        req.requestedLod = actor.requestedLod;
+#if WDX_ENABLE_M2
+        // Bone wind. The viewer's scene stands in for 12.1's world, the one scene
+        // with a wind hook; distances and scale are in the model's own units.
+        {
+            const Matrix44f& w = actor.worldTransform;
+            const f32 unit = actor.worldScale > 0.0f ? actor.worldScale : 1.0f;
+            const Vector3f toCamera{ctx.camPos.x - w.data[3][0], ctx.camPos.y - w.data[3][1],
+                                    ctx.camPos.z - w.data[3][2]};
+            const f32 xAxis = std::sqrt(w.data[0][0] * w.data[0][0] + w.data[0][1] * w.data[0][1] +
+                                        w.data[0][2] * w.data[0][2]);
+            req.wind.active = true;
+            req.wind.falloff = profiles::wow::WowWindFalloff(toCamera.length() / unit);
+            req.wind.scale = profiles::wow::WowWindScale(xAxis);
+            req.wind.speed = rs_.Scene().WowWind().Speed();
+            req.wind.dtMs = windDtMs_;
+            req.wind.phase = actor.windPhase;
+        }
+        // Ground snap: 12.1's collision trace, with the scene's ground (the grid)
+        // standing in for terrain.
+        req.groundSnap.ground = ctx.queryGround ? &ctx.queryGround : nullptr;
+        req.groundSnap.worldScale = actor.worldScale > 0.0f ? actor.worldScale : 1.0f;
+        req.groundSnap.offsets = &actor.groundSnap;
+        req.groundSnap.latched = &actor.groundSnapLatched;
+        req.groundSnap.pad = &actor.projectionPad;
+#endif
 
         // A Skinned child does not pose itself: it rides the parent's rig, so
-        // every bone the two share by key bone arrives already in the parent's
-        // model space and the sampler is told to leave it alone. Bones the
-        // pairing missed still sample and compose normally, which is what an
-        // intermediate link in the chain needs.
+        // every bone the pairing names arrives already in the parent's model
+        // space and the sampler is told to leave it alone. Bones the pairing
+        // left at -1 still sample and compose normally.
         // Last frame's stage claims, if any. Merged with the Skinned-child
         // overrides rather than replacing them: a claimed bone and a ridden
         // bone are different sources of the same instruction, and a model can
@@ -392,6 +716,10 @@ void FrameTicker::EvaluateActorTreeRec(Actor& actor, const ActorEvalContext& ctx
             req.overrides = std::span<const NodeOverride>(ridden);
 
         fs = actor.animation.Source()->Evaluate(req);
+#if WDX_ENABLE_M2
+        if (actor.shadingModel == core::ShadingModelId::M2Combiners)
+            ApplyWowRenderStateToEffects(fs, actor.renderState);
+#endif
 
         // Post-sampling corrections, between Evaluate and ApplyFrameState so
         // the single palette build downstream already sees them (design
@@ -415,16 +743,51 @@ void FrameTicker::EvaluateActorTreeRec(Actor& actor, const ActorEvalContext& ctx
             sctx.world = actor.ScaledWorldTransform();
             sctx.queryGround = ctx.queryGround;
             sctx.aimTarget = actor.aimTarget;
+            sctx.cameraPos = ctx.camPos;
+            sctx.worldScale = actor.worldScale;
+            std::vector<animation::VegetationPusher> others;
+            others.reserve(ctx.pushers.size());
+            for (const auto& p : ctx.pushers)
+                if (p.actor != actor.handle)
+                    others.push_back(p);
+            sctx.pushers = others;
             actor.stageOverrides.clear();
             for (auto& stage : actor.animation.PoseStages()) {
                 if (stage->NeedsHostInputs() && !ctx.poseStagesEnabled)
                     continue;
+#if WDX_ENABLE_M2 && WDX_HAS_PHYSICS
+                if (auto* rig = dynamic_cast<profiles::wow::IWowRagdollStage*>(stage.get())) {
+                    // What 12.1 reads off `CM2Model+24`: the model this one hangs off, the
+                    // root of the chain for the cull's distance, and the owner's animation.
+                    profiles::wow::WowRagdollFrame frame;
+                    frame.world = rs_.Scene().WowPhysics();
+                    const auto hangs = [](const Actor& a) {
+                        return a.role == ActorRole::Attachment || a.role == ActorRole::Skinned;
+                    };
+                    frame.attached = hangs(actor);
+                    const Actor* root = &actor;
+                    while (root->parent != 0 && hangs(*root)) {
+                        const Actor* up = rs_.Scene().Actors().Find(root->parent);
+                        if (!up)
+                            break;
+                        root = up;
+                    }
+                    const Matrix44f& rw = root->worldTransform;
+                    frame.cullFrom = {rw.data[3][0], rw.data[3][1], rw.data[3][2]};
+                    if (frame.attached) {
+                        if (const Actor* owner = rs_.Scene().Actors().Find(actor.parent))
+                            frame.ownerAnimation = owner->wowAnimationId;
+                    }
+                    rig->SetFrame(frame);
+                }
+#endif
                 stage->Run(fs, sctx);
                 // Collected after each stage rather than after all of them, so
                 // the order a later stage sees is the order they ran in.
                 for (const auto& claim : stage->Claims())
-                    actor.stageOverrides.push_back({claim.node, claim.transform,
-                                                    /*replace=*/true});
+                    actor.stageOverrides.push_back(
+                        {claim.node, claim.transform, /*replace=*/!claim.offset,
+                         claim.offset ? NodeOverride::Space::Offset : NodeOverride::Space::Local});
             }
         } else if (!actor.stageOverrides.empty()) {
             // Stages turned off mid-run: drop the claims with them, or the

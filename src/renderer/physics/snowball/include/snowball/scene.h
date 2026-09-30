@@ -68,6 +68,10 @@ public:
     void Clear() { shapes_.clear(); }
 
 private:
+    /// Scene::SetScale rescales a shape in place, refitting what it has to afterwards.
+    friend class Scene;
+    Shape& Mutable(ShapeId id) { return shapes_[static_cast<usize>(id)]; }
+
     Vector<Shape> shapes_;
 };
 
@@ -254,6 +258,16 @@ public:
         }
     }
 
+    /// @brief A prismatic joint's reference translation, where its spring motor (mode 1) rests:
+    /// runtime state WoW 12.1 writes into the live joint after creating it (0x14197AB50), as it
+    /// does the motor speed. Refused for other families and non-finite input.
+    void SetPrismaticReference(JointId joint, f32 translation) {
+        if (joint >= 0 && joint < JointCount() && std::isfinite(translation) &&
+            joints_[static_cast<usize>(joint)].def.kind == JointKind::Prismatic) {
+            joints_[static_cast<usize>(joint)].prismatic.referenceTranslation = translation;
+        }
+    }
+
     /// @brief A shoulder velocity motor's target: an angular velocity in A's frame, the
     /// engine's record +656, zeroed at create. Neither WoW 12.1 nor D4 has a setter for it, so
     /// this wakes nothing, as the scalar one. Refused for other families and non-finite input.
@@ -302,6 +316,18 @@ public:
     void SetTransform(BodyId body, const Transform& xf);
 
     void SetActive(BodyId body, bool active);
+
+    /// @brief `dmFixture_TouchProxy` (WoW 0x14349D150): give a fixture a new filter. Its contacts
+    /// the new filter refuses go (the group and mask rule alone), and its proxy is queued so pairs
+    /// it now admits form on the next step. An unchanged filter does nothing.
+    void SetFilter(FixtureId fixture, const Filter& filter);
+
+    /// @brief `dmBody_SetScale` (WoW 0x143495260): scale a body by `ratio` about its origin --
+    /// each fixture's shape (refitting its box and proxy), the body's mass unless it is static,
+    /// and the body's own local anchor on every joint. Its pose, joint limits and lengths stay.
+    /// A ratio within FLT_EPSILON of 1 does nothing. A shape shared with another fixture scales
+    /// for both; the engine gives every fixture its own.
+    void SetScale(BodyId body, f32 ratio);
 
     /// @brief Turn the implicit gyroscopic step on or off, as BodyDef::gyroscopic does.
     void SetGyroscopic(BodyId body, bool gyroscopic);

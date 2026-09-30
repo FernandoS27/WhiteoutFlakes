@@ -312,7 +312,8 @@ std::shared_ptr<const EmitterDesc> DescFromM2Config(const M2ParticleEmitterConfi
         desc->shape = std::make_shared<WowSplineShape>(cfg.splinePoints);
         break;
     case M2ParticleEmitterConfig::Generator::Bone:
-        desc->shape = std::make_shared<WowBoneShape>();
+        desc->shape = std::make_shared<WowBoneShape>(cfg.boneSegments);
+        desc->wowBoneGenerator = true;
         break;
     case M2ParticleEmitterConfig::Generator::Plane:
     default:
@@ -365,9 +366,12 @@ std::shared_ptr<const EmitterDesc> DescFromM2Config(const M2ParticleEmitterConfi
     desc->material.multiTexColorMult = cfg.colorMult;
     desc->material.textureId2 = cfg.textureId2;
     desc->material.textureId3 = cfg.textureId3;
+    desc->material.softEdge = cfg.softEdge && !cfg.softExempt;
+    desc->material.m2Program = true;
 
     desc->refraction = cfg.refraction;
     desc->multiTexture = cfg.multiTexture;
+    desc->softEdge = cfg.softEdge;
     for (usize layer = 0; layer < 2; ++layer) {
         desc->multiTexScale[layer] = cfg.multiTexScale[layer];
         desc->multiTexScrollMid[layer] = cfg.multiTexScrollMid[layer];

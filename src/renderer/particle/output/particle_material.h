@@ -78,6 +78,18 @@ struct ParticleMaterialDesc {
     i32 textureId2 = -1;
     i32 textureId3 = -1;
 
+    /// @brief World of Warcraft's soft fade (model global 0x1000, emitter not
+    ///        exempt): alpha fades where the particle meets the scene depth copy
+    ///        (M2_FLAGS_RE.md §3.9a). Inert in a frame without the copy.
+    bool softEdge = false;
+    /// @brief World of Warcraft 12.1's particle programs shade this emitter:
+    ///        the three-layer combiner, or `particle_mod` for one texture.
+    bool m2Program = false;
+    /// @brief Set on the DRAW of a single-texture @ref m2Program emitter, which
+    ///        goes through the multi-texture program and stream: one layer, no
+    ///        combiner.
+    bool singleLayer = false;
+
     /// @brief The Diablo III stage chain (four textures by stage type, a UV
     ///        transform each), or null — which shades off @ref textureId and
     ///        @ref filterMode alone. An ALIASING pointer into the emitter's own
@@ -95,7 +107,7 @@ struct ParticleMaterialDesc {
     ///        A program the renderer cannot run still falls back to BLS at the
     ///        call site. M2_PARTICLE_DESIGN.md §11.14.
     ParticleShading Shading() const {
-        if (multiTexture)
+        if (multiTexture || singleLayer)
             return ParticleShading::MultiTexture;
         if (m3Surface >= 0)
             return ParticleShading::M3Surface;

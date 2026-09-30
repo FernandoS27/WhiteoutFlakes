@@ -26,6 +26,9 @@ struct BuildGeometryInput {
     ///        vertex (EXPT/EXP2, per particle over its life; the client's
     ///        TEXCOORD1.x). Null leaves it out.
     std::vector<f32>* cutoff = nullptr;
+    /// @brief Beside @ref extraUV, each vertex's soft-fade scale (12.1's `p.w`,
+    ///        in renderer units). Null leaves it out.
+    std::vector<f32>* softScale = nullptr;
 
     /// @brief Where a Diablo III particle's baked texcoords and second colour
     ///        go, index-parallel with @p out — the caller keeps them level (see

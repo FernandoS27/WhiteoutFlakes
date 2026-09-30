@@ -21,11 +21,38 @@
 #include "core/surface_vocabulary.h"
 #include "whiteout/flakes/types.h"
 
+#include <algorithm>
+#include <cstddef>
 #include <vector>
 
 namespace whiteout::flakes::renderer::render_detail {
 
 struct RenderableView;
+
+// One element of 12.1's transparent pass (CM2Scene_BeginDraw), keyed as the
+// client keys it — M2_FLAGS_RE.md §3.3. Read only when the profile sorts the
+// M2 way (IRenderProfile::TransparentSort); every other item leaves it zero.
+struct M2SortKey {
+    enum Kind : u8 { Decal = 0, Batch = 2, Ribbon = 4, Particle = 5 };
+
+    f32 key1 = 0.0f; // back to front: the model's distance, or the element's own
+    f32 key2 = 0.0f; // back to front inside key1; FLT_MAX on a depth-twin pair
+    u8 kind = Batch;
+    bool twin = false;     // the depth-only half of a pair, which sorts first
+    bool additive = false; // own blend Add / NoAlphaAdd: a run the regroup reorders
+    u16 layer = 0;         // the raw M2Batch.materialLayer
+    // 12.1 compares model pointers, which are heap order; the actor handle is
+    // the viewer's equivalent.
+    u32 model = 0;
+    // The per-kind ties (sub_1418FAF80 / FB230 / 141967750). Texture ids stand
+    // in for the texture pointers the client compares.
+    u16 boneCombo = 0;
+    u8 blend = 0;    // raw M2 blend: the batch's material, or the particle's
+    u8 matFlags = 0; // material flags & 0x1F
+    u8 textureCount = 0;
+    i32 texture[4] = {-1, -1, -1, -1};
+    u32 index = 0; // batch, ribbon or emitter index
+};
 
 // One draw: a whole geoset (all its visible layers, drawn in layer order so a
 // base layer precedes any additive detail on top). Drawing whole geosets
@@ -48,11 +75,7 @@ struct DrawItem {
     f32 sqDist = 0.0f; // squared camera distance (back-to-front key)
     i32 priorityPlane = 0;
     bool underWater = false;
-    // Sort ahead of everything else in this priority plane. Set on both halves
-    // of an M2 depth-twin pair, standing in for the FLT_MAX that BeginDraw
-    // writes into the element's distance-tiebreak slot. A real sentinel float in
-    // `sqDist` would collide with the M2 geo zero.
-    bool hoist = false;
+    M2SortKey m2;
     // A geoset the source hides, kept for the mesh overlay to draw as a ghost
     // (EDIT_MODE_MESH_DESIGN.md §4.3): the product binds it, draws no layer and
     // emits the overlay. Only Warcraft III's products ever see one.
@@ -67,6 +90,9 @@ struct DrawLists {
     // transparent scene. Sorted back-to-front like `transparent`, because the
     // shipped passes blend (SRCALPHA, INVSRCALPHA) into the buffer.
     std::vector<DrawItem> distortion;
+    // World of Warcraft's box decals, in priority-plane order: never geometry,
+    // so in neither colour list.
+    std::vector<DrawItem> decal;
 };
 
 // Opaque order: group by shading model, then walk the scene. `view` points into
@@ -101,13 +127,6 @@ inline bool OpaqueOrder(const DrawItem& a, const DrawItem& b) {
 // first, priorityPlane ascending, distance back-to-front, then the Depth
 // prepass twin (2) before its Color draw (1) at the same position.
 //
-// WoW reaches the same shape from the other end. CM2Scene::SortTransparent is
-// distance, then priorityPlane, then materialLayer — but every `.m2` geo batch
-// is given distance 0.0 (only particles and ribbons get a real one), so for
-// geometry the distance key ties and the two chains agree. BuildDrawLists feeds
-// that same 0.0 rather than branching here; see RenderSettings::
-// M2DistanceSortGeometry.
-//
 // The trailing (view, geoIdx) term is not cosmetic. The depth-buffer argument
 // that lets the opaque list be loosely ordered covers only the opaque list —
 // two transparent geosets tying on all four keys (duplicate actors at the same
@@ -121,20 +140,8 @@ inline bool TransparentOrder(const DrawItem& a, const DrawItem& b) {
         return a.priorityPlane < b.priorityPlane;
     if (a.sqDist != b.sqDist)
         return a.sqDist > b.sqDist;
-    // Depth-writing pairs first, so the plane's depth is laid down before
-    // anything blends against it (SortTransparent's FLT_MAX slot).
-    if (a.hoist != b.hoist)
-        return a.hoist;
     if (a.depthFill != b.depthFill)
         return static_cast<u8>(a.depthFill) > static_cast<u8>(b.depthFill);
-    // M2's materialLayer, and it sits ABOVE the actor/geoset terms because
-    // SortTransparent does: the client groups every layer-0 batch of a model
-    // before every layer-1 batch, rather than finishing one submesh at a time.
-    // Zero for every WC3 item, so an equal leading key leaves the WC3
-    // comparator exactly as it was — the same argument OpaqueOrder makes for
-    // `key.model`.
-    if (a.key.sortOrder != b.key.sortOrder)
-        return a.key.sortOrder < b.key.sortOrder;
     if (a.view != b.view)
         return a.view < b.view;
     if (a.geoIdx != b.geoIdx)
@@ -153,6 +160,7 @@ struct TransparentDraw {
     i32 priorityPlane = 0;
     TransparentKind kind = TransparentKind::Geoset;
     u32 unit = 0;
+    M2SortKey m2;
 };
 
 inline bool TransparentDrawOrder(const TransparentDraw& a, const TransparentDraw& b) {
@@ -163,6 +171,109 @@ inline bool TransparentDrawOrder(const TransparentDraw& a, const TransparentDraw
     if (a.kind != b.kind)
         return static_cast<u8>(a.kind) < static_cast<u8>(b.kind);
     return a.unit < b.unit;
+}
+
+// ---------------------------------------------------------------------------
+// World of Warcraft 12.1 (M2_FLAGS_RE.md §3.3)
+// ---------------------------------------------------------------------------
+
+// The opaque comparator (sub_1418FB1F0) reads a state key led by the material
+// layer, so every model's layer-0 batches draw before any layer-1 batch.
+// `key.model` still leads for OpaqueOrder's reason; a WoW scene has one.
+inline bool M2OpaqueOrder(const DrawItem& a, const DrawItem& b) {
+    if (a.key.model != b.key.model)
+        return static_cast<u8>(a.key.model) < static_cast<u8>(b.key.model);
+    if (a.key.sortOrder != b.key.sortOrder)
+        return a.key.sortOrder < b.key.sortOrder;
+    if (a.view != b.view)
+        return a.view < b.view;
+    return a.key.surface < b.key.surface;
+}
+
+// The transparent comparator (sub_1418FB420, then sub_1418FB230 per kind).
+// @p pa and @p pb are the elements' priority planes, which the queue items
+// keep beside their keys. The client's pointer tiebreaks (PSO, model, texture)
+// fall to the actor handle and texture ids; with no custom effects its sixth
+// term is always equal.
+inline bool M2Before(const M2SortKey& a, i32 pa, const M2SortKey& b, i32 pb) {
+    const bool decalA = a.kind == M2SortKey::Decal;
+    if (decalA != (b.kind == M2SortKey::Decal))
+        return decalA;
+    if (a.key1 > b.key1)
+        return true;
+    if (a.key1 < b.key1)
+        return false;
+    if (pa != pb)
+        return pa < pb;
+    if (a.key2 > b.key2)
+        return true;
+    if (a.key2 < b.key2)
+        return false;
+    if (a.twin != b.twin)
+        return a.twin;
+    if (a.model != b.model)
+        return a.model < b.model;
+    if (a.kind != b.kind)
+        return a.kind < b.kind;
+    if (a.kind <= M2SortKey::Batch && a.layer != b.layer)
+        return a.layer < b.layer;
+    if (a.kind == M2SortKey::Batch && a.boneCombo != b.boneCombo)
+        return a.boneCombo < b.boneCombo;
+    if (a.kind != M2SortKey::Ribbon) {
+        if (a.blend != b.blend)
+            return a.blend < b.blend;
+        if (a.matFlags != b.matFlags)
+            return a.matFlags < b.matFlags;
+    }
+    const u8 shared = a.textureCount < b.textureCount ? a.textureCount : b.textureCount;
+    for (u8 t = 0; t < shared && t < 4; ++t) {
+        if (a.texture[t] != b.texture[t])
+            return a.texture[t] < b.texture[t];
+    }
+    if (a.textureCount != b.textureCount)
+        return a.textureCount < b.textureCount;
+    return a.index < b.index;
+}
+
+inline bool M2TransparentOrder(const DrawItem& a, const DrawItem& b) {
+    return M2Before(a.m2, a.priorityPlane, b.m2, b.priorityPlane);
+}
+
+inline bool M2TransparentDrawOrder(const TransparentDraw& a, const TransparentDraw& b) {
+    return M2Before(a.m2, a.priorityPlane, b.m2, b.priorityPlane);
+}
+
+// The second pass over a sorted list (sub_1418F2030): every maximal run of
+// additive elements becomes one group, inside which particles draw first,
+// ordered among themselves by blend and textures (sub_141967750). The rest
+// keep their places. Additive blending commutes, so only rounding moves.
+inline void M2RegroupAdditive(std::vector<TransparentDraw>& list) {
+    auto particleFirst = [](const TransparentDraw& a, const TransparentDraw& b) {
+        const bool pa = a.m2.kind == M2SortKey::Particle;
+        if (pa != (b.m2.kind == M2SortKey::Particle))
+            return pa;
+        if (!pa)
+            return false;
+        if (a.m2.blend != b.m2.blend)
+            return a.m2.blend < b.m2.blend;
+        for (u8 t = 0; t < 3; ++t) {
+            if (a.m2.texture[t] != b.m2.texture[t])
+                return a.m2.texture[t] < b.m2.texture[t];
+        }
+        return false;
+    };
+    for (usize i = 0; i < list.size();) {
+        if (!list[i].m2.additive) {
+            ++i;
+            continue;
+        }
+        usize end = i + 1;
+        while (end < list.size() && list[end].m2.additive)
+            ++end;
+        std::stable_sort(list.begin() + static_cast<std::ptrdiff_t>(i),
+                         list.begin() + static_cast<std::ptrdiff_t>(end), particleFirst);
+        i = end;
+    }
 }
 
 } // namespace whiteout::flakes::renderer::render_detail

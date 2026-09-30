@@ -47,6 +47,8 @@ inline DXGI_FORMAT ToDXGI(Format f) {
         return DXGI_FORMAT_B8G8R8A8_UNORM_SRGB;
     case Format::R16_UNORM:
         return DXGI_FORMAT_R16_UNORM;
+    case Format::R16_FLOAT:
+        return DXGI_FORMAT_R16_FLOAT;
     case Format::R16G16_UNORM:
         return DXGI_FORMAT_R16G16_UNORM;
     case Format::R16G16B16A16_UNORM:
@@ -169,8 +171,32 @@ inline D3D12_COMPARISON_FUNC ToD3D12(CompareOp op) {
         return D3D12_COMPARISON_FUNC_GREATER_EQUAL;
     case CompareOp::Always:
         return D3D12_COMPARISON_FUNC_ALWAYS;
+    case CompareOp::NotEqual:
+        return D3D12_COMPARISON_FUNC_NOT_EQUAL;
     default:
         return D3D12_COMPARISON_FUNC_LESS_EQUAL;
+    }
+}
+
+inline D3D12_STENCIL_OP ToD3D12(StencilOp op) {
+    switch (op) {
+    case StencilOp::Zero:
+        return D3D12_STENCIL_OP_ZERO;
+    case StencilOp::Replace:
+        return D3D12_STENCIL_OP_REPLACE;
+    case StencilOp::IncrementClamp:
+        return D3D12_STENCIL_OP_INCR_SAT;
+    case StencilOp::DecrementClamp:
+        return D3D12_STENCIL_OP_DECR_SAT;
+    case StencilOp::Invert:
+        return D3D12_STENCIL_OP_INVERT;
+    case StencilOp::IncrementWrap:
+        return D3D12_STENCIL_OP_INCR;
+    case StencilOp::DecrementWrap:
+        return D3D12_STENCIL_OP_DECR;
+    case StencilOp::Keep:
+    default:
+        return D3D12_STENCIL_OP_KEEP;
     }
 }
 

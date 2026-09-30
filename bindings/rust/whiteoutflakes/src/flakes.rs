@@ -2873,6 +2873,14 @@ impl ActorView {
         }
     }
 
+    /// A World of Warcraft model's fade, which its attachments always inherit.
+    pub fn set_model_fade(&mut self, fade: f32) {
+        // SAFETY: handle is live for the duration of the call.
+        unsafe {
+            ffi::whiteout_flakes_FlakesActorView_SetModelFade(self.raw.as_ptr(), fade);
+        }
+    }
+
     /// Mark this actor as host-driven so `Renderer::Tick` skips evaluating it. Used by the Max plugin, which receives time scrubs from Max's timeline and evaluates manually via @ref EvaluateAndApply.
     pub fn set_role_external(&mut self) {
         // SAFETY: handle is live for the duration of the call.
@@ -3539,6 +3547,7 @@ impl Default for StorageBrowser {
 }
 
 // Not yet bound (shape unsupported by the emitter):
+//   - ActorView::SetModelColor (parameter shape)
 //   - ActorView::SetTransform (parameter shape)
 //   - ActorView::Transform (return whiteout::Matrix44f)
 //   - AssetsView::ApplyAsset (parameter shape)
@@ -4417,6 +4426,10 @@ pub mod ffi {
             r: u8,
             g: u8,
             b: u8,
+        );
+        pub fn whiteout_flakes_FlakesActorView_SetModelFade(
+            self_: *mut whiteout_FlakesActorView,
+            fade: f32,
         );
         pub fn whiteout_flakes_FlakesActorView_SetRoleExternal(
             self_: *mut whiteout_FlakesActorView,

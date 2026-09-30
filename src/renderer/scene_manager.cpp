@@ -2,6 +2,9 @@
 
 #include "renderer/model/model_instance.h"
 #include "whiteout/flakes/model_source.h"
+#if WDX_ENABLE_M2 && WDX_HAS_PHYSICS
+#include "renderer/profiles/wow/wow_physics.h"
+#endif
 
 namespace whiteout::flakes::renderer {
 
@@ -23,5 +26,17 @@ void SceneManager::Update(f32 dtSec) {
         mi->Advance(dtSec);
     }
 }
+
+#if WDX_ENABLE_M2
+profiles::wow::WowPhysicsWorld* SceneManager::WowPhysics() {
+#if WDX_HAS_PHYSICS
+    if (!wowPhysics_)
+        wowPhysics_ = std::make_shared<profiles::wow::WowPhysicsWorld>();
+    return static_cast<profiles::wow::WowPhysicsWorld*>(wowPhysics_.get());
+#else
+    return nullptr;
+#endif
+}
+#endif
 
 } // namespace whiteout::flakes::renderer

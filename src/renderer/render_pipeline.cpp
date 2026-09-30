@@ -39,6 +39,7 @@
 #endif
 #include "renderer/profiles/wc3/wc3_shading.h"
 #include "renderer/profiles/wc3/wc3_sun.h"
+#include "renderer/profiles/wow/wow_soft_fade.h"
 #include "renderer/shading/surface_pass.h"
 #include "renderer/assets/asset_manager.h"
 #include "renderer/assets/replaceable_texture_manager.h"
@@ -53,6 +54,7 @@
 #include "renderer/model/model_template.h"
 #include "renderer/model/model_template_manager.h"
 #include "renderer/perf_zone.h"
+#include "renderer/physics/ground_plane.h"
 #include "renderer/post_process/post_process_service.h"
 #include "renderer/render_pipeline.h"
 #include "renderer/render_pipeline_impl.h"
@@ -73,6 +75,22 @@ using namespace ::whiteout::flakes::renderer::model;
 using namespace ::whiteout::flakes::renderer::effects;
 
 namespace {
+// The camera 12.1's sort keys read, in @p storage, or null when the profile
+// sorts the Warcraft III way.
+const render_detail::M2SortCamera* M2SortCameraFor(const core::IRenderProfile& profile,
+                                                   const Camera& cam,
+                                                   render_detail::M2SortCamera& storage) {
+    if (profile.DrawSort() != core::DrawSortRule::M2)
+        return nullptr;
+    storage.position = cam.GetSource();
+    Vector3f f = cam.GetTarget() - cam.GetSource();
+    const f32 len = std::sqrt(f.x * f.x + f.y * f.y + f.z * f.z);
+    if (len > 0.0f)
+        f = {f.x / len, f.y / len, f.z / len};
+    storage.forward = f;
+    return &storage;
+}
+
 // Drop the _SRGB qualifier from a colour format. The SD (classic WC3) path is
 // gamma-space: it samples textures raw and writes gamma values, so its RTV must
 // be a plain UNORM view (no linear→sRGB encode on write). Returns the format
@@ -510,10 +528,13 @@ void RenderPipeline::DrawMultiTexParticleEmitter(const particle::EmitterDrawList
         d.streamMask = debug::kStreamBase;
         // The two combiner bits index the client's four shared multi-texture
         // effects, so they ARE the pixel permutation here — the same thing
-        // `SetMaterial` @0x1016a42c0 computes to index s_pShaderEffects.
+        // `SetMaterial` @0x1016a42c0 computes to index s_pShaderEffects. The
+        // single-texture and soft bits stand for 12.1's `particle_mod` and its
+        // soft permutation.
         d.psoKey = debug::TracePsoKey(
             {.psPermute = (dl.material.multiTexUse3Colors ? 1u : 0u) |
-                          (dl.material.multiTexModx4 ? 2u : 0u),
+                          (dl.material.multiTexModx4 ? 2u : 0u) |
+                          (dl.material.singleLayer ? 4u : 0u) | (svc->SoftDraw(dl) ? 8u : 0u),
              .matAlpha = static_cast<u32>(dl.material.filterMode),
              .vertexLayout = static_cast<u32>(bls::VertexLayoutKind::ParticleSD)});
         debug::RecordProducerDraw(d);
@@ -815,6 +836,7 @@ void RenderPipeline::PrepareRibbons(std::vector<RibbonDrawUnit>& out, bls::Frame
             u.offset = dl.vertexOffset;
             u.origin = dl.worldOrigin; // world-space strip head
             u.priorityPlane = dl.priorityPlane;
+            u.emitterId = dl.emitterId;
             u.m3Surface = dl.m3Surface;
             out.push_back(u);
         }
@@ -1263,6 +1285,42 @@ bool RenderPipeline::InitBlsShaders(gfx::GfxApi api) {
         impl_->multiTexParticles_ = std::make_unique<particle::MultiTexParticleService>();
         impl_->multiTexParticles_->Init(*impl_->gfx_, impl_->gfx_->GetApi());
     }
+    if (!impl_->depthCopy_) {
+        impl_->depthCopy_ = std::make_unique<DepthCopyService>();
+        impl_->depthCopy_->Init(*impl_->gfx_, impl_->gfx_->GetApi());
+    }
+#if WDX_ENABLE_M2
+    if (!impl_->wowLightBuffer_) {
+        impl_->wowLightBuffer_ = std::make_unique<profiles::wow::WowLightBufferService>();
+        impl_->wowLightBuffer_->Init(*impl_->gfx_, impl_->gfx_->GetApi());
+    }
+    if (!impl_->wowShadow_) {
+        impl_->wowShadow_ = std::make_unique<profiles::wow::WowShadowService>();
+        impl_->wowShadow_->Init(*impl_->gfx_);
+    }
+    if (!impl_->wowShadowMask_) {
+        impl_->wowShadowMask_ = std::make_unique<profiles::wow::WowShadowMaskService>();
+        impl_->wowShadowMask_->Init(*impl_->gfx_, impl_->gfx_->GetApi());
+    }
+    if (!impl_->wowAssao_) {
+        impl_->wowAssao_ = std::make_unique<profiles::wow::WowAssaoService>();
+        impl_->wowAssao_->Init(*impl_->gfx_, impl_->gfx_->GetApi());
+    }
+    if (!impl_->wowSunQuery_) {
+        impl_->wowSunQuery_ = std::make_unique<profiles::wow::WowSunQueryService>();
+        impl_->wowSunQuery_->Init(*impl_->gfx_, impl_->gfx_->GetApi());
+    }
+    if (impl_->wowShadowFallback_ == gfx::TextureHandle::Invalid) {
+        gfx::TextureDesc td{};
+        td.width = 1;
+        td.height = 1;
+        td.arraySize = 1;
+        td.format = gfx::Format::D32_FLOAT;
+        td.usage = gfx::TextureUsage::DepthStencil | gfx::TextureUsage::ShaderResource;
+        impl_->wowShadowFallback_ = impl_->gfx_->CreateTexture(td, nullptr);
+        impl_->wowShadowFallbackCleared_ = false;
+    }
+#endif
 
     // All BLS frame-uniform CBs get mapped once per draw call. With
     // ~2000+ draws/frame on PE1-heavy scenes (BreeForge Birth) the
@@ -1559,6 +1617,9 @@ RenderTargetId RenderPipeline::CreateSwapChainTarget(void* nativeWindowHandle, i
     // simply doesn't bind them.
     target.linearDepth = impl_->gfx_->CreateColorTarget(w, h, kLinearDepthFormat);
     target.normalBuffer = impl_->gfx_->CreateColorTarget(w, h, kNormalBufferFormat);
+    target.lightBuffer = impl_->gfx_->CreateColorTarget(w, h, kLightBufferFormat);
+    target.shadowMask = impl_->gfx_->CreateColorTarget(w, h, kShadowMaskFormat);
+    target.wowAo = impl_->gfx_->CreateColorTarget(w, h, kWowAoFormat);
     target.gbufDiffuse = impl_->gfx_->CreateColorTarget(w, h, kGBufferDiffuseFormat);
     // GTAO outputs. Four R8 AO slots + one RGBA8 bent normal, full-res.
     //   Raw       — main-pass output.
@@ -1613,6 +1674,9 @@ RenderTargetId RenderPipeline::CreateOffscreenTarget(i32 w, i32 h, gfx::Format c
     target.depth = impl_->gfx_->CreateDepthTarget(w, h, impl_->depthStencilFormat_);
     target.linearDepth = impl_->gfx_->CreateColorTarget(w, h, kLinearDepthFormat);
     target.normalBuffer = impl_->gfx_->CreateColorTarget(w, h, kNormalBufferFormat);
+    target.lightBuffer = impl_->gfx_->CreateColorTarget(w, h, kLightBufferFormat);
+    target.shadowMask = impl_->gfx_->CreateColorTarget(w, h, kShadowMaskFormat);
+    target.wowAo = impl_->gfx_->CreateColorTarget(w, h, kWowAoFormat);
     target.gbufDiffuse = impl_->gfx_->CreateColorTarget(w, h, kGBufferDiffuseFormat);
     target.aoBufferRaw = impl_->gfx_->CreateColorTarget(w, h, kAoBufferFormat);
     target.aoBufferDenoised = impl_->gfx_->CreateColorTarget(w, h, kAoBufferFormat);
@@ -1641,6 +1705,9 @@ void RenderPipeline::DestroyTarget(RenderTargetId id) {
     impl_->gfx_->Destroy(t.hdrColor);
     impl_->gfx_->Destroy(t.linearDepth);
     impl_->gfx_->Destroy(t.normalBuffer);
+    impl_->gfx_->Destroy(t.lightBuffer);
+    impl_->gfx_->Destroy(t.shadowMask);
+    impl_->gfx_->Destroy(t.wowAo);
     impl_->gfx_->Destroy(t.gbufDiffuse);
     impl_->gfx_->Destroy(t.aoBufferRaw);
     impl_->gfx_->Destroy(t.aoBufferDenoised);
@@ -1674,6 +1741,9 @@ void RenderPipeline::ResizePrimaryTarget(i32 w, i32 h) {
     impl_->gfx_->Destroy(t.hdrColor);
     impl_->gfx_->Destroy(t.linearDepth);
     impl_->gfx_->Destroy(t.normalBuffer);
+    impl_->gfx_->Destroy(t.lightBuffer);
+    impl_->gfx_->Destroy(t.shadowMask);
+    impl_->gfx_->Destroy(t.wowAo);
     impl_->gfx_->Destroy(t.gbufDiffuse);
     impl_->gfx_->Destroy(t.aoBufferRaw);
     impl_->gfx_->Destroy(t.aoBufferDenoised);
@@ -1705,6 +1775,9 @@ void RenderPipeline::ResizePrimaryTarget(i32 w, i32 h) {
     t.depth = impl_->gfx_->CreateDepthTarget(w, h, impl_->depthStencilFormat_);
     t.linearDepth = impl_->gfx_->CreateColorTarget(w, h, kLinearDepthFormat);
     t.normalBuffer = impl_->gfx_->CreateColorTarget(w, h, kNormalBufferFormat);
+    t.lightBuffer = impl_->gfx_->CreateColorTarget(w, h, kLightBufferFormat);
+    t.shadowMask = impl_->gfx_->CreateColorTarget(w, h, kShadowMaskFormat);
+    t.wowAo = impl_->gfx_->CreateColorTarget(w, h, kWowAoFormat);
     t.gbufDiffuse = impl_->gfx_->CreateColorTarget(w, h, kGBufferDiffuseFormat);
     t.aoBufferRaw = impl_->gfx_->CreateColorTarget(w, h, kAoBufferFormat);
     t.aoBufferDenoised = impl_->gfx_->CreateColorTarget(w, h, kAoBufferFormat);
@@ -1818,6 +1891,35 @@ void RenderPipeline::CleanupGFX() {
             ds->Shutdown();
         if (impl_->multiTexParticles_)
             impl_->multiTexParticles_->Shutdown();
+        if (impl_->depthCopy_) {
+            impl_->depthCopy_->Shutdown();
+            impl_->depthCopy_.reset();
+        }
+#if WDX_ENABLE_M2
+        if (impl_->wowLightBuffer_) {
+            impl_->wowLightBuffer_->Shutdown();
+            impl_->wowLightBuffer_.reset();
+        }
+        if (impl_->wowShadow_) {
+            impl_->wowShadow_->Shutdown();
+            impl_->wowShadow_.reset();
+        }
+        if (impl_->wowShadowMask_) {
+            impl_->wowShadowMask_->Shutdown();
+            impl_->wowShadowMask_.reset();
+        }
+        if (impl_->wowAssao_) {
+            impl_->wowAssao_->Shutdown();
+            impl_->wowAssao_.reset();
+        }
+        if (impl_->wowSunQuery_) {
+            impl_->wowSunQuery_->Shutdown();
+            impl_->wowSunQuery_.reset();
+        }
+        if (impl_->wowShadowFallback_ != gfx::TextureHandle::Invalid)
+            impl_->gfx_->Destroy(impl_->wowShadowFallback_);
+        impl_->wowShadowFallback_ = gfx::TextureHandle::Invalid;
+#endif
 #if WDX_ENABLE_M3
         if (auto* dl = rs_.GetM3DeferredLightService())
             dl->Shutdown();
@@ -1884,6 +1986,9 @@ void RenderPipeline::CleanupGFX() {
             impl_->gfx_->Destroy(t.depth);
             impl_->gfx_->Destroy(t.linearDepth);
             impl_->gfx_->Destroy(t.normalBuffer);
+            impl_->gfx_->Destroy(t.lightBuffer);
+            impl_->gfx_->Destroy(t.shadowMask);
+            impl_->gfx_->Destroy(t.wowAo);
             impl_->gfx_->Destroy(t.aoBufferRaw);
             impl_->gfx_->Destroy(t.aoBufferDenoised);
             impl_->gfx_->Destroy(t.aoBuffer);
@@ -2487,6 +2592,189 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
         shadow::ShadowPass(rs_).Run(*rs_.GetShadowService());
     };
 
+    auto passOn = [&](core::PassSlot slot) {
+        return std::any_of(profile.Passes().begin(), profile.Passes().end(),
+                           [slot](const core::PassEntry& e) { return e.slot == slot && e.Enabled(); });
+    };
+    const f32 frameAspect =
+        target.height > 0 ? static_cast<f32>(target.width) / static_cast<f32>(target.height) : 1.0f;
+    const f32 groundZ = physics::kGroundZ * profile.WorldScale();
+    const bool groundShown = rs_.Settings().ShowGrid() && FrameCamera().GetSource().z > groundZ;
+
+    // 12.1's prepass, ahead of the opaque lists: the opaque models lay the depth,
+    // their class marks and the normal target (t13), cleared to face the camera,
+    // and the grid's ground joins the normals wherever it is nearer.
+    auto runPrepass = [&] {
+        if (useHdr)
+            return;
+        WDX_GPU_ZONE(cmd, "Prepass");
+        const f32 facing[4] = {0.5f, 0.5f, 1.0f, 1.0f};
+        cmd->BeginRenderPass(target.normalBuffer, target.depth, facing, 1.0f, 0);
+        cmd->SetViewport({0, 0, (f32)target.width, (f32)target.height, 0, 1});
+        RenderPrepass();
+        if (groundShown && impl_->depthCopy_) {
+            // World up, in the view space the models' normals are in.
+            const Matrix44f& v = FrameCamera().GetViewMatrix();
+            Vector3f up{v.data[2][0], v.data[2][1], v.data[2][2]};
+            const f32 len = std::sqrt(up.x * up.x + up.y * up.y + up.z * up.z);
+            if (len > 0.0f)
+                up = {up.x / len, up.y / len, up.z / len};
+            impl_->depthCopy_->GroundNormal(
+                cmd, FrameCamera().GetViewMatrix() * FrameCamera().ProjectionRH(frameAspect), groundZ,
+                {up.x * 0.5f + 0.5f, up.y * 0.5f + 0.5f, up.z * 0.5f + 0.5f, 1.0f},
+                kNormalBufferFormat, impl_->depthStencilFormat_);
+        }
+        cmd->EndRenderPass();
+        impl_->framePrepass_ = true;
+        impl_->frameNormals_ = target.normalBuffer;
+    };
+
+    // The copy of the prepass depth (t10), which the grid's ground joins.
+    auto runDepthCopy = [&] {
+        if (!impl_->framePrepass_ || !impl_->depthCopy_)
+            return;
+        WDX_GPU_ZONE(cmd, "DepthCopy");
+        const DepthCopyConstants c = MakeDepthCopyConstants(
+            FrameCamera().GetViewMatrix(), FrameCamera().ProjectionRH(frameAspect),
+            FrameCamera().GetSource(), rs_.Settings().ShowGrid(), groundZ, target.width,
+            target.height);
+        if (impl_->depthCopy_->Run(cmd, target.depth, target.linearDepth, c))
+            impl_->frameDepthCopy_ = target.linearDepth;
+#if WDX_ENABLE_M2
+        // 12.1's sun query against the copy, whose far plane is what nothing
+        // was drawn over (the copy's depth at device depth 1).
+        if (impl_->wowSunQuery_ && profile.DrawSort() == core::DrawSortRule::M2) {
+            WDX_GPU_ZONE(cmd, "WowSunQuery");
+            const f32 tod = profiles::wow::WowQuantizeTimeOfDay(
+                static_cast<f32>(rs_.Settings().WowTimeOfDayMinutes()) / 1440.0f);
+            const Matrix44f& view = FrameCamera().GetViewMatrix();
+            const profiles::wow::WowSunQuad quad = profiles::wow::WowSunQuadFor(
+                view, view * FrameCamera().ProjectionRH(frameAspect), FrameCamera().GetSource(),
+                profile.WorldScale(), profiles::wow::WowSunBodyDirection(tod, rs_.Scene().WowZoneLight()),
+                profiles::wow::WowSunBodySize(tod), target.width, target.height);
+            const f32 farPlane = std::fabs((c.proj[1] - c.proj[3]) / (c.proj[2] - c.proj[0]));
+            rs_.Scene().WowZoneState().sunVisibilityRaw = impl_->wowSunQuery_->Run(
+                cmd, quad, impl_->frameDepthCopy_, farPlane * 0.9999f, target.width, target.height);
+        }
+#endif
+    };
+
+    // 12.1's light buffer (t11): the `.m2` point lights, summed from the copy and
+    // the prepass normals. With none it stays the black 12.1 binds.
+    auto runLightBuffer = [&] {
+#if WDX_ENABLE_M2
+        if (impl_->frameDepthCopy_ == gfx::TextureHandle::Invalid ||
+            impl_->frameNormals_ == gfx::TextureHandle::Invalid || !impl_->wowLightBuffer_ ||
+            !rs_.Settings().M2ModelLights())
+            return;
+        const auto lights = profiles::wow::CollectWowPointLights(rs_.Scene().Actors().All());
+        if (lights.empty())
+            return;
+        WDX_GPU_ZONE(cmd, "LightBuffer");
+        profiles::wow::WowLightBufferView v;
+        v.view = FrameCamera().GetViewMatrix();
+        v.projection = FrameCamera().ProjectionRH(frameAspect);
+        v.cameraPos = FrameCamera().GetSource();
+        v.width = target.width;
+        v.height = target.height;
+        v.depthCopy = impl_->frameDepthCopy_;
+        v.normals = impl_->frameNormals_;
+        if (impl_->wowLightBuffer_->Run(cmd, lights, v, target.lightBuffer))
+            impl_->frameLightBuffer_ = target.lightBuffer;
+#endif
+    };
+
+    // 12.1's shadow map, first in its frame: the cascades fitted to this view
+    // and the zone's sun.
+    auto runWowShadowPass = [&] {
+#if WDX_ENABLE_M2
+        if (!impl_->wowShadow_)
+            return;
+        WDX_GPU_ZONE(cmd, "WowShadowMap");
+        profiles::wow::WowShadowView v;
+        v.view = FrameCamera().GetViewMatrix();
+        v.tanHalfFovY = 1.0f / FrameCamera().ProjectionRH(frameAspect).data[1][1];
+        v.aspect = frameAspect;
+        v.unitsPerYard = profile.WorldScale();
+        v.nearYd = FrameCamera().GetNearZ() / v.unitsPerYard;
+        v.farYd = profiles::wow::kWowFarClip;
+        impl_->wowShadow_->Update(v, rs_.Scene().WowZoneLight().sunDirection,
+                                  rs_.Settings().GetWowShadows());
+        RenderWowShadowMap();
+        // A sorted batch filters the cascades itself, with the mask's own rows.
+        impl_->frameShadowRows_ = profiles::wow::WowBuildShadowMaskBlock(
+                                      impl_->wowShadow_->Cascades(), rs_.Settings().GetWowShadows(),
+                                      FrameCamera().GetViewMatrix(), profile.WorldScale(), false)
+                                      .row;
+        impl_->frameShadows_ = impl_->wowShadow_->DepthArray() != gfx::TextureHandle::Invalid;
+#endif
+    };
+
+    // 12.1's ASSAO, after the prepass: the AO the mask carries in its .y.
+    auto runWowAo = [&] {
+#if WDX_ENABLE_M2
+        if (!impl_->wowAssao_ || impl_->frameDepthCopy_ == gfx::TextureHandle::Invalid ||
+            impl_->frameNormals_ == gfx::TextureHandle::Invalid)
+            return;
+        WDX_GPU_ZONE(cmd, "WowAssao");
+        const Matrix44f proj = FrameCamera().ProjectionRH(frameAspect);
+        profiles::wow::WowAssaoView v;
+        v.settings = profiles::wow::WowAssaoSettingsFor(rs_.Settings().WowSsao(),
+                                                        rs_.Scene().WowZoneLight());
+        v.width = target.width;
+        v.height = target.height;
+        v.p0 = proj.data[0][0];
+        v.p5 = proj.data[1][1];
+        v.unitsPerYard = profile.WorldScale();
+        v.depthCopy = impl_->frameDepthCopy_;
+        v.normals = impl_->frameNormals_;
+        if (impl_->wowAssao_->Run(cmd, v, target.wowAo))
+            impl_->frameWowAo_ = target.wowAo;
+#endif
+    };
+
+    // 12.1's shadow mask (t12), after the light buffer: the cascades over the
+    // prepass, with its AO when there is one.
+    auto runWowShadowMask = [&] {
+#if WDX_ENABLE_M2
+        if (!impl_->wowShadow_ || !impl_->wowShadowMask_ ||
+            impl_->frameDepthCopy_ == gfx::TextureHandle::Invalid ||
+            impl_->frameNormals_ == gfx::TextureHandle::Invalid)
+            return;
+        WDX_GPU_ZONE(cmd, "WowShadowMask");
+        const f32 k = profile.WorldScale();
+        const Matrix44f& view = FrameCamera().GetViewMatrix();
+        profiles::wow::WowShadowMaskView v;
+        v.block = profiles::wow::WowBuildShadowMaskBlock(
+            impl_->wowShadow_->Cascades(), rs_.Settings().GetWowShadows(), view, k,
+            impl_->frameWowAo_ != gfx::TextureHandle::Invalid);
+        v.ambientOcclusion = impl_->frameWowAo_;
+        v.tanHalfFovY = 1.0f / FrameCamera().ProjectionRH(frameAspect).data[1][1];
+        v.tanHalfFovX = v.tanHalfFovY * frameAspect;
+        v.unitsPerYard = k;
+        v.width = target.width;
+        v.height = target.height;
+        v.normals = impl_->frameNormals_;
+        v.depthCopy = impl_->frameDepthCopy_;
+        v.cascades = impl_->wowShadow_->DepthArray();
+        v.fallback = rs_.Textures().GetDefaults().White;
+        v.compare = rs_.Samplers().ShadowComparison();
+        v.cloudSampler = rs_.Samplers().LinearWrap();
+        const RenderSettings::WowZonePlace& place = rs_.Settings().GetWowZonePlace();
+        const profiles::wow::WowCloudBlock clouds = profiles::wow::WowBuildCloudBlock(
+            rs_.Scene().WowZoneState().clouds, rs_.Settings().GetWowShadows().mode, view, k,
+            {place.x, place.y}, [this](const profiles::wow::WowCloudLayer& c) {
+                return c.texture != assets::AssetManager::kInvalidSlot && rs_.Assets().Loaded(c.texture);
+            });
+        v.clouds = clouds.row;
+        for (u32 i = 0; i < 3; ++i)
+            v.cloudTextures[i] = clouds.layer[i] ? rs_.Assets().TextureOf(clouds.layer[i]->texture)
+                                                 : rs_.Textures().GetDefaults().Black;
+        if (impl_->wowShadowMask_->Run(cmd, v, target.shadowMask))
+            impl_->frameShadowMask_ = target.shadowMask;
+#endif
+    };
+
     // The scene block is ONE render pass, and that is why the walk below maps
     // several slots onto it. OpaqueColor/GBuffer and TransparentScene are two
     // submissions inside a single Begin/EndRenderPass, with the grid, splats,
@@ -2527,6 +2815,11 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
         gfx::Format extra[3];
         const u32 colorCount = 1 + SceneExtraRtvFormats(extra);
         cmd->BeginRenderPass(colors, colorCount, target.depth, clearColors, 1.0f, 0);
+    } else if (impl_->framePrepass_) {
+        // The prepass laid the depth and the marks, and the scene block keeps them.
+        cmd->BeginRenderPass(sceneTarget, gfx::TextureHandle::Invalid, clearColor, 1.0f, 0);
+        cmd->EndRenderPass();
+        cmd->BeginRenderPassLoad(sceneTarget, target.depth, 1.0f, 0, /*loadDepth=*/true);
     } else {
         cmd->BeginRenderPass(sceneTarget, target.depth, clearColor, 1.0f, 0);
     }
@@ -2571,6 +2864,20 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
         WDX_CPU_ZONE("Splats");
         WDX_GPU_ZONE(cmd, "Splats");
         RenderSplatsBls();
+    }
+    // 12.1's pass 28 on the copy: the terrain's stencil mark, which the grid
+    // stands in for, then the M2 decals that read it.
+    if (impl_->frameDepthCopy_ != gfx::TextureHandle::Invalid && passOn(core::PassSlot::Decals)) {
+        WDX_GPU_ZONE(cmd, "Decals");
+        if (groundShown) {
+            DepthCopySceneTarget t;
+            t.rtv = SceneTargetFormat();
+            t.extraCount = SceneExtraRtvFormats(t.extra);
+            t.dsv = impl_->depthStencilFormat_;
+            impl_->depthCopy_->MarkGround(
+                cmd, FrameCamera().GetViewMatrix() * FrameCamera().ProjectionRH(aspect), groundZ, t);
+        }
+        RenderDecals();
     }
     {
         // Unified back-to-front transparent pass: transparent geosets, PE2
@@ -2830,6 +3137,8 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
         fi.outputFormat = redirected ? impl_->refractionMirrorFmt_ : SceneTargetFormat();
         fi.depth = target.depth;
         fi.depthFormat = impl_->depthStencilFormat_;
+        fi.depthCopy = impl_->frameDepthCopy_;
+        fi.depthCopyFallback = rs_.Textures().GetDefaults().White;
         fi.width = Width();
         fi.height = Height();
         fi.wrapSampler = rs_.Samplers().WrapVariant(0x3);
@@ -3059,12 +3368,46 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
 #endif
     };
 
+    // Until this frame's prepass has run, nothing reads what it makes.
+    impl_->framePrepass_ = false;
+    impl_->frameShadows_ = false;
+#if WDX_ENABLE_M2
+    // The stand-in cascades, cleared once so a declared slot never reads garbage.
+    if (!impl_->wowShadowFallbackCleared_ && impl_->wowShadowFallback_ != gfx::TextureHandle::Invalid &&
+        cmd->BeginDepthSlicePass(impl_->wowShadowFallback_, 0, 1.0f, 0)) {
+        cmd->EndRenderPass();
+        impl_->wowShadowFallbackCleared_ = true;
+    }
+#endif
+    impl_->frameDepthCopy_ = gfx::TextureHandle::Invalid;
+    impl_->frameNormals_ = gfx::TextureHandle::Invalid;
+    impl_->frameLightBuffer_ = gfx::TextureHandle::Invalid;
+    impl_->frameShadowMask_ = gfx::TextureHandle::Invalid;
+    impl_->frameWowAo_ = gfx::TextureHandle::Invalid;
     for (const auto& entry : profile.Passes()) {
         if (!entry.Enabled())
             continue;
         switch (entry.slot) {
+        case core::PassSlot::Normals:
+            runPrepass();
+            break;
+        case core::PassSlot::DepthCopy:
+            runDepthCopy();
+            break;
+        case core::PassSlot::LightBuffer:
+            runLightBuffer();
+            break;
+        case core::PassSlot::ShadowMask:
+            runWowShadowMask();
+            break;
+        case core::PassSlot::Ssao:
+            runWowAo();
+            break;
         case core::PassSlot::ShadowMap:
-            runShadowPass();
+            if (profile.Shadows() == core::ShadowRule::Wow)
+                runWowShadowPass();
+            else
+                runShadowPass();
             break;
         case core::PassSlot::OpaqueColor:
         case core::PassSlot::GBuffer:
@@ -3519,10 +3862,11 @@ void RenderPipeline::RenderGeosets(GeosetBucket bucket) {
         return;
 
     const Vector3f camPos = rs_.Pipeline().FrameCamera().GetSource();
+    render_detail::M2SortCamera m2Camera;
     auto collected = render_detail::BuildDrawLists(
         rs_.Scene().Actors().All(), ComputeSelectedLod(), camPos, active,
         rs_.Settings().DebugUnlitOddGeosets(), &impl_->shadingModels_,
-        rs_.Settings().M2DistanceSortGeometry());
+        M2SortCameraFor(ActiveProfile(), FrameCamera(), m2Camera));
     if (collected.lists.opaque.empty() && collected.lists.transparent.empty())
         return;
 
@@ -3540,6 +3884,11 @@ void RenderPipeline::RenderGeosets(GeosetBucket bucket) {
     ctx.profile = &ActiveProfile();
     ctx.debug = impl_->frameDebug_;
     ctx.debugTarget = impl_->frameDebugTarget_;
+    ctx.depthCopy = impl_->frameDepthCopy_;
+    ctx.normals = impl_->frameNormals_;
+    ctx.lightBuffer = impl_->frameLightBuffer_;
+    ctx.shadowMask = impl_->frameShadowMask_;
+    SetShadowInputs(ctx);
 
     auto& traceCtx = debug::DrawTraceRecorder::Instance().Context();
     shading::SurfacePass pass(impl_->shadingModels_);
@@ -3572,6 +3921,133 @@ void RenderPipeline::RenderGeosets(GeosetBucket bucket) {
     traceCtx = {};
 }
 
+void RenderPipeline::RenderPrepass() {
+    shading::IShadingModel& active = ActiveShadingModel();
+    if (!active.IsAvailable() || rs_.Scene().Actors().All().empty())
+        return;
+
+    const Vector3f camPos = FrameCamera().GetSource();
+    render_detail::M2SortCamera m2Camera;
+    auto collected = render_detail::BuildDrawLists(
+        rs_.Scene().Actors().All(), ComputeSelectedLod(), camPos, active,
+        rs_.Settings().DebugUnlitOddGeosets(), &impl_->shadingModels_,
+        M2SortCameraFor(ActiveProfile(), FrameCamera(), m2Camera));
+
+    core::PassContext ctx;
+    ctx.pass = core::PassSlot::Normals;
+    ctx.viewportWidth = Width();
+    ctx.viewportHeight = Height();
+    ctx.cameraPos = camPos;
+    ctx.view = FrameCamera().GetViewMatrix();
+    ctx.projection = FrameCamera().ProjectionRH(
+        Height() > 0 ? static_cast<f32>(Width()) / static_cast<f32>(Height()) : 1.0f);
+    ctx.profile = &ActiveProfile();
+
+    // The `.m2` surfaces alone: 12.1's prepass is its models' and its terrain's,
+    // and the shading model keeps the ones its prepass draws.
+    shading::SurfacePass pass(impl_->shadingModels_);
+    for (const auto& item : collected.lists.opaque) {
+        if (item.key.model == core::ShadingModelId::M2Combiners)
+            pass.Submit(item, ctx, collected);
+    }
+    pass.Finish(ctx);
+}
+
+void RenderPipeline::SetShadowInputs(core::PassContext& ctx) const {
+#if WDX_ENABLE_M2
+    const bool on = impl_->frameShadows_ && impl_->wowShadow_;
+    ctx.shadowRows = on ? impl_->frameShadowRows_.data() : nullptr;
+    ctx.shadowCascades = on ? impl_->wowShadow_->DepthArray() : impl_->wowShadowFallback_;
+#else
+    (void)ctx;
+#endif
+}
+
+void RenderPipeline::RenderWowShadowMap() {
+#if WDX_ENABLE_M2
+    auto* cmd = impl_->gfx_ ? impl_->gfx_->GetImmediateContext() : nullptr;
+    auto* shadow = impl_->wowShadow_.get();
+    if (!cmd || !shadow || shadow->DepthArray() == gfx::TextureHandle::Invalid)
+        return;
+    const auto& cascades = shadow->Cascades();
+    const f32 k = ActiveProfile().WorldScale();
+    const Matrix44f toYards = Matrix44f::scaling({1.0f / k, 1.0f / k, 1.0f / k});
+    const f32 size = static_cast<f32>(shadow->Size());
+    const auto clearLayer = [&](u32 layer) {
+        if (!cmd->BeginDepthSlicePass(shadow->DepthArray(), layer, 1.0f, 0))
+            return false;
+        cmd->SetViewport({0.0f, 0.0f, size, size, 0.0f, 1.0f});
+        return true;
+    };
+
+    shading::IShadingModel& active = ActiveShadingModel();
+    if (!impl_->m2Shading_ || !active.IsAvailable() || rs_.Scene().Actors().All().empty()) {
+        for (u32 layer = 0; layer < shadow->Layers(); ++layer) {
+            if (clearLayer(layer))
+                cmd->EndRenderPass();
+        }
+        return;
+    }
+    const Vector3f camPos = FrameCamera().GetSource();
+    render_detail::M2SortCamera m2Camera;
+    const auto collected = render_detail::BuildDrawLists(
+        rs_.Scene().Actors().All(), ComputeSelectedLod(), camPos, active,
+        rs_.Settings().DebugUnlitOddGeosets(), &impl_->shadingModels_,
+        M2SortCameraFor(ActiveProfile(), FrameCamera(), m2Camera));
+    for (u32 layer = 0; layer < shadow->Layers(); ++layer) {
+        if (!clearLayer(layer))
+            continue;
+        // An exterior scene's interior layer takes no caster (M2_FLAGS_RE.md §5.1h).
+        if (layer < cascades.count)
+            impl_->m2Shading_->DrawShadowCasters(collected, toYards * cascades.layer[layer].lightView,
+                                                 cascades.layer[layer].projection);
+        cmd->EndRenderPass();
+    }
+#endif
+}
+
+void RenderPipeline::RenderDecals() {
+    shading::IShadingModel& active = ActiveShadingModel();
+    if (!active.IsAvailable() || rs_.Scene().Actors().All().empty())
+        return;
+
+    const Vector3f camPos = FrameCamera().GetSource();
+    render_detail::M2SortCamera m2Camera;
+    auto collected = render_detail::BuildDrawLists(
+        rs_.Scene().Actors().All(), ComputeSelectedLod(), camPos, active,
+        rs_.Settings().DebugUnlitOddGeosets(), &impl_->shadingModels_,
+        M2SortCameraFor(ActiveProfile(), FrameCamera(), m2Camera));
+    if (collected.lists.decal.empty())
+        return;
+
+    core::PassContext ctx;
+    ctx.pass = core::PassSlot::Decals;
+    ctx.viewportWidth = Width();
+    ctx.viewportHeight = Height();
+    ctx.cameraPos = camPos;
+    ctx.view = FrameCamera().GetViewMatrix();
+    ctx.projection = FrameCamera().ProjectionRH(
+        Height() > 0 ? static_cast<f32>(Width()) / static_cast<f32>(Height()) : 1.0f);
+    ctx.profile = &ActiveProfile();
+    ctx.debug = impl_->frameDebug_;
+    ctx.debugTarget = impl_->frameDebugTarget_;
+    ctx.depthCopy = impl_->frameDepthCopy_;
+    ctx.normals = impl_->frameNormals_;
+    ctx.lightBuffer = impl_->frameLightBuffer_;
+
+    auto& traceCtx = debug::DrawTraceRecorder::Instance().Context();
+    shading::SurfacePass pass(impl_->shadingModels_);
+    for (u32 i = 0; i < collected.lists.decal.size(); ++i) {
+        const auto& item = collected.lists.decal[i];
+        traceCtx = {.pass = debug::TracePassSlot::Decals,
+                    .sortOrder = (i32)i,
+                    .priorityPlane = item.priorityPlane};
+        pass.Submit(item, ctx, collected);
+    }
+    pass.Finish(ctx);
+    traceCtx = {};
+}
+
 // Unified transparent pass — WC3's IModelRenderSceneTransparent. Prepares each
 // transparent producer (geosets via the mode's GeosetPass, PE2 particles), then
 // interleaves their per-unit draws back-to-front by (priorityPlane, distance).
@@ -3583,6 +4059,9 @@ void RenderPipeline::RenderTransparentScene() {
         const Vector3f d = {p.x - camPos.x, p.y - camPos.y, p.z - camPos.z};
         return d.x * d.x + d.y * d.y + d.z * d.z;
     };
+    render_detail::M2SortCamera m2Camera;
+    const render_detail::M2SortCamera* m2Sort =
+        M2SortCameraFor(ActiveProfile(), FrameCamera(), m2Camera);
 
     // --- Geosets: collect + classify + sort. The pass-global binds now happen
     // inside the model's BeginPass, which SurfacePass triggers on the first
@@ -3607,13 +4086,14 @@ void RenderPipeline::RenderTransparentScene() {
         Height() > 0 ? static_cast<f32>(Width()) / static_cast<f32>(Height()) : 1.0f);
     geoCtx.debug = impl_->frameDebug_;
     geoCtx.debugTarget = impl_->frameDebugTarget_;
+    geoCtx.depthCopy = impl_->frameDepthCopy_;
+    SetShadowInputs(geoCtx);
     const bool haveGeo = active.IsAvailable() && !rs_.Scene().Actors().All().empty();
     if (haveGeo) {
         geo = render_detail::BuildDrawLists(rs_.Scene().Actors().All(), ComputeSelectedLod(),
                                             camPos, active,
                                             rs_.Settings().DebugUnlitOddGeosets(),
-                                            &impl_->shadingModels_,
-                                            rs_.Settings().M2DistanceSortGeometry());
+                                            &impl_->shadingModels_, m2Sort);
     }
 
     // A debug view shows surfaces only: particles, ribbons and corn have no
@@ -3679,6 +4159,45 @@ void RenderPipeline::RenderTransparentScene() {
             mtf.extraRtvCount = SceneExtraRtvFormats(mtf.extraRtvFormats);
             mtf.dsvFormat = impl_->depthStencilFormat_;
             mtf.wrapSampler = rs_.Samplers().WrapVariant(0x3);
+            mtf.depthCopy = impl_->frameDepthCopy_;
+            mtf.depthCopyFallback = rs_.Textures().GetDefaults().White;
+            mtf.viewAxis = DepthCopyViewAxis(viewMat, mtf.projection, camPos);
+            mtf.softWeight = profiles::wow::WowSoftViewWeight(mtf.viewAxis.z);
+            mtf.invFarClip = 1.0f / profiles::wow::kWowParticleFarClip;
+            mtf.yardsPerUnit = 1.0f / ActiveProfile().WorldScale();
+#if WDX_ENABLE_M2
+            // 12.1's lit sprites: the model's light, which in the world is the
+            // zone's, and the camera's forward axis for every sprite's normal.
+            const profiles::wow::M2LocalLighting world = profiles::wow::M2WorldLighting(
+                rs_.Scene().WowZoneLight(), ActiveProfile().WorldScale());
+            const Vector3f rows[7] = {world.sky,      world.horizon,
+                                      world.ground,   world.direction,
+                                      world.position, {},
+                                      world.diffuse};
+            for (u32 r = 0; r < 7; ++r) {
+                mtf.light[r][0] = rows[r].x;
+                mtf.light[r][1] = rows[r].y;
+                mtf.light[r][2] = rows[r].z;
+            }
+            mtf.light[5][0] = world.attenuation.x;
+            mtf.light[5][1] = world.attenuation.y;
+            mtf.light[5][2] = world.attenuation.z;
+            mtf.light[5][3] = world.attenuation.w;
+            mtf.litNormal = {mtf.viewAxis.x, mtf.viewAxis.y, mtf.viewAxis.z};
+            // The zone's fog, the same record the models take.
+            const profiles::wow::WowFogRecord fog = profiles::wow::MakeWowFogRecord(
+                rs_.Scene().WowZoneLight(), profiles::wow::kWowFarClip);
+            for (u32 r = 0; r < 14; ++r) {
+                mtf.fog[r][0] = fog.reg[r].x;
+                mtf.fog[r][1] = fog.reg[r].y;
+                mtf.fog[r][2] = fog.reg[r].z;
+                mtf.fog[r][3] = fog.reg[r].w;
+            }
+            mtf.fog[14][0] = camPos.x;
+            mtf.fog[14][1] = camPos.y;
+            mtf.fog[14][2] = camPos.z;
+            mtf.fog[14][3] = 1.0f / ActiveProfile().WorldScale();
+#endif
             impl_->multiTexParticles_->BeginFrame(*multiTexOut, mtf);
         }
         if (refractOut && !refractOut->draws.empty()) {
@@ -3762,6 +4281,43 @@ void RenderPipeline::RenderTransparentScene() {
     }
 
     // --- Collect + sort entries (priorityPlane asc, distance back-to-front) ---
+    // Under the M2 rule the two effect producers carry 12.1's keys as well:
+    // a particle sorts inside its model at its emitter's point, a ribbon at
+    // its model's distance alone.
+    const auto& actors = rs_.Scene().Actors().All();
+    auto m2ModelDist = [&](u32 handle) {
+        const auto it = actors.find(handle);
+        return it != actors.end() && it->second
+                   ? render_detail::M2ModelDistance(*it->second, actors, *m2Sort)
+                   : 0.0f;
+    };
+    auto m2ParticleKey = [&](const particle::EmitterDrawList& d) {
+        render_detail::M2SortKey k;
+        k.kind = render_detail::M2SortKey::Particle;
+        k.model = d.model;
+        k.key1 = m2ModelDist(d.model);
+        k.key2 = sqDistTo(d.m2Sort.valid ? d.m2Sort.point : d.worldOrigin);
+        k.blend = d.m2Sort.gxBlend;
+        k.additive = d.m2Sort.additive;
+        k.textureCount = 3;
+        k.texture[0] = d.material.textureId;
+        k.texture[1] = d.material.textureId2;
+        k.texture[2] = d.material.textureId3;
+        k.index = static_cast<u32>(d.emitterId);
+        return k;
+    };
+    auto m2RibbonKey = [&](const RibbonDrawUnit& u) {
+        render_detail::M2SortKey k;
+        k.kind = render_detail::M2SortKey::Ribbon;
+        k.model = u.actor ? u.actor->handle : 0;
+        k.key1 = k.key2 = u.actor ? render_detail::M2ModelDistance(*u.actor, actors, *m2Sort) : 0.0f;
+        k.additive = u.filterMode == FILTER_ADDITIVE || u.filterMode == FILTER_ADD_ALPHA;
+        k.textureCount = 1;
+        k.texture[0] = u.textureId;
+        k.index = static_cast<u32>(u.emitterId);
+        return k;
+    };
+
     std::vector<render_detail::TransparentDraw> entries;
     entries.reserve((haveGeo ? geo.lists.transparent.size() : 0) + partDraws.size() +
                     ribbonUnits.size() + cornUnits.size());
@@ -3769,7 +4325,8 @@ void RenderPipeline::RenderTransparentScene() {
         for (u32 i = 0; i < geo.lists.transparent.size(); ++i)
             entries.push_back({geo.lists.transparent[i].sqDist,
                                geo.lists.transparent[i].priorityPlane,
-                               render_detail::TransparentKind::Geoset, i});
+                               render_detail::TransparentKind::Geoset, i,
+                               geo.lists.transparent[i].m2});
     // A Diablo III DISTORTION emitter belongs to the Distortion pass, not to
     // this one — the same split refraction makes, one level lower. Its quads
     // carry a screen-space offset field, and drawing that here would paint the
@@ -3791,10 +4348,15 @@ void RenderPipeline::RenderTransparentScene() {
 #endif
             entries.push_back({sqDistTo(partDraws[i].worldOrigin), partDraws[i].priorityPlane,
                                render_detail::TransparentKind::Particle, i});
+            if (m2Sort)
+                entries.back().m2 = m2ParticleKey(partDraws[i]);
         }
-    for (u32 i = 0; i < ribbonUnits.size(); ++i)
+    for (u32 i = 0; i < ribbonUnits.size(); ++i) {
         entries.push_back({sqDistTo(ribbonUnits[i].origin), ribbonUnits[i].priorityPlane,
                            render_detail::TransparentKind::Ribbon, i});
+        if (m2Sort)
+            entries.back().m2 = m2RibbonKey(ribbonUnits[i]);
+    }
     for (u32 i = 0; i < cornUnits.size(); ++i) {
         Vector3f origin = {0, 0, 0};
         if (Actor* owner = rs_.Scene().Actors().Find(cornUnits[i].model))
@@ -3804,7 +4366,12 @@ void RenderPipeline::RenderTransparentScene() {
     }
     if (entries.empty())
         return;
-    std::sort(entries.begin(), entries.end(), render_detail::TransparentDrawOrder);
+    if (m2Sort) {
+        std::stable_sort(entries.begin(), entries.end(), render_detail::M2TransparentDrawOrder);
+        render_detail::M2RegroupAdditive(entries);
+    } else {
+        std::sort(entries.begin(), entries.end(), render_detail::TransparentDrawOrder);
+    }
 
     // --- Dispatch in sorted order ---
     // The interleave is the most fragile behaviour in the renderer, so the

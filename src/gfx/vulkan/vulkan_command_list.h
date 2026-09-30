@@ -33,6 +33,8 @@ public:
                              u8 clearStencil, bool loadDepth) override;
     bool BeginDepthSlicePass(TextureHandle depth, u32 arraySlice, f32 clearDepth,
                              u8 clearStencil) override;
+    bool BeginColorSubresourcePass(const TextureHandle* colors, u32 colorCount, u32 mip,
+                                   u32 slice, const f32 (*clearColors)[4]) override;
     void EndRenderPass() override;
 
     void BeginGpuZone(const char* name) override;
@@ -40,6 +42,7 @@ public:
 
     void SetViewport(const Viewport&) override;
     void SetScissor(const Scissor&) override;
+    void SetStencilRef(u32 ref) override;
 
     void BindPipeline(PipelineHandle) override;
 
@@ -47,6 +50,7 @@ public:
     void BindIndexBuffer(BufferHandle, Format) override;
     void BindConstantBuffer(ShaderStage, u32 slot, BufferHandle) override;
     void BindShaderResource(ShaderStage, u32 slot, TextureHandle) override;
+    void BindShaderResourceMip(ShaderStage, u32 slot, TextureHandle, u32 mip) override;
     void BindShaderResource(ShaderStage, u32 slot, BufferHandle) override;
     void BindUnorderedAccess(u32 slot, BufferHandle) override;
     void BindSampler(ShaderStage, u32 slot, SamplerHandle) override;
@@ -70,8 +74,11 @@ private:
         BufferHandle buffer{};
         u64 offset = 0;
     };
+    // A texture's whole view, or the one mip BindShaderResourceMip named.
+    static constexpr u32 kAllMips = ~0u;
     struct PendingSrv {
         TextureHandle texture{};
+        u32 mip = kAllMips;
     };
     struct PendingSmp {
         SamplerHandle sampler{};
@@ -84,6 +91,8 @@ private:
     // Indexed like kStorageBindings; offset captured at Bind like the CBs.
     std::array<PendingCb, 7> pendingStorage_{};
     bool cbSetDirty_ = false;
+    // Dynamic in every pipeline, so set whenever a pass begins.
+    u32 stencilRef_ = 0;
     bool srvSetDirty_ = false;
     bool samplerSetDirty_ = false;
 
@@ -103,6 +112,12 @@ private:
     // Array slice the next BeginRenderPass attaches as depth (BeginDepthSlicePass).
     static constexpr u32 kNoDepthSlice = ~0u;
     u32 depthSlice_ = kNoDepthSlice;
+    // The open BeginColorSubresourcePass's targets, whose (mip, layer)
+    // EndRenderPass returns to the shader-read layout the rest of each is in.
+    TextureHandle subresourceColors_[kMaxMrtColorAttachments] = {};
+    u32 subresourceCount_ = 0;
+    u32 subresourceMip_ = 0;
+    u32 subresourceLayer_ = 0;
     // Raw VkFormat held as u32 so this header stays free of vulkan.h.
     u32 activeColorFormat_ = 0;
     PipelineHandle lastBoundPipeline_ = PipelineHandle::Invalid;

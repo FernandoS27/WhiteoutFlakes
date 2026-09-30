@@ -57,6 +57,17 @@ struct BoneClaim {
     /// @brief Model-space transform to force. Echoed into the next frame's
     ///        `PoseRequest::overrides` so the sampler skips this bone.
     Matrix44f transform = Matrix44f::identity();
+    /// @brief Only @ref transform's translation counts, added to the bone's
+    ///        local transform with its parent discarded (NodeOverride::Space::Offset).
+    bool offset = false;
+};
+
+/// @brief Another actor walking through a WoW vegetation phantom, standing in
+///        for 12.1's unit character phantoms. World space, renderer units.
+struct VegetationPusher {
+    u32 actor = 0;
+    Vector3f position{0.0f, 0.0f, 0.0f};
+    Vector3f velocity{0.0f, 0.0f, 0.0f}; ///< per second
 };
 
 /// @brief Everything a stage may read that is not in the model.
@@ -99,6 +110,13 @@ struct PoseStageContext {
     /// @brief Model-space point this actor's turrets should aim at. Empty
     ///        releases them back to their animation.
     std::optional<Vector3f> aimTarget;
+
+    /// @brief The camera, world space: WoW's vegetation stops beyond 133 yd.
+    Vector3f cameraPos{0.0f, 0.0f, 0.0f};
+    /// @brief Renderer units per model unit (`Actor::worldScale`).
+    f32 worldScale = 1.0f;
+    /// @brief The scene's other actors that push vegetation; this one excluded.
+    std::span<const VegetationPusher> pushers;
 };
 
 /// @brief One correction, instantiated per actor because it owns state.

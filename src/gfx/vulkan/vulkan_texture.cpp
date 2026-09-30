@@ -230,9 +230,13 @@ TextureHandle VulkanDevice::CreateTexture(const TextureDesc& desc, const void* i
     texture.width = desc.width;
     texture.height = desc.height;
     texture.arrayLayers = static_cast<u32>(std::max(1, desc.arraySize));
+    texture.mipLevels = static_cast<u32>(std::max(1, desc.mipLevels));
+    texture.colorAttachment = hasFlag(desc.usage, TextureUsage::RenderTarget);
+    texture.viewType = viewType;
     texture.ownsImage = true;
 
     const bool sampled = hasFlag(desc.usage, TextureUsage::ShaderResource);
+    texture.sampledDepth = isDepth && sampled;
     const bool hasInitData = sampled && initialPixels != nullptr;
     const VkImage rawImage = texture.image;
 
@@ -297,6 +301,7 @@ TextureHandle CreateRenderTargetImage(VulkanDeviceState& state, i32 w, i32 h, vk
     texture.width = w;
     texture.height = h;
     texture.ownsImage = true;
+    texture.colorAttachment = (usage & VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT) != 0;
     return static_cast<TextureHandle>(state.textures.Insert(std::move(texture)));
 }
 
@@ -321,9 +326,25 @@ TextureHandle VulkanDevice::CreateDepthTarget(i32 w, i32 h, Format f) {
     const auto aspect = vk::ImageAspectFlagBits::eDepth |
                         (hasStencil ? vk::ImageAspectFlags(vk::ImageAspectFlagBits::eStencil)
                                     : vk::ImageAspectFlags{});
-    return CreateRenderTargetImage(
+    const TextureHandle handle = CreateRenderTargetImage(
         *state_, w, h, fmt,
         VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, aspect);
+    auto* texture = state_->textures.Get(static_cast<u64>(handle));
+    if (!texture)
+        return handle;
+    texture->sampledDepth = true;
+    // A view may name one aspect only when it is sampled.
+    if (hasStencil) {
+        auto viewR = state_->device.createImageView({
+            .image = vk::Image(texture->image),
+            .viewType = vk::ImageViewType::e2D,
+            .format = fmt,
+            .subresourceRange = {vk::ImageAspectFlagBits::eDepth, 0, 1, 0, 1},
+        });
+        if (viewR.result == vk::Result::eSuccess)
+            texture->depthOnlyView = std::move(viewR.value);
+    }
+    return handle;
 }
 
 VkImageView DepthSliceView(VulkanDeviceState& state, TextureEntry& texture, u32 slice) {
@@ -344,6 +365,51 @@ VkImageView DepthSliceView(VulkanDeviceState& state, TextureEntry& texture, u32 
         texture.sliceViews[slice] = std::move(viewR.value);
     }
     return *texture.sliceViews[slice];
+}
+
+VkImageView SubresourceView(VulkanDeviceState& state, TextureEntry& texture, u32 mip, u32 layer) {
+    if (!texture.image || !texture.ownsImage || !texture.colorAttachment ||
+        mip >= texture.mipLevels || layer >= texture.arrayLayers)
+        return VK_NULL_HANDLE;
+    const u32 index = layer * texture.mipLevels + mip;
+    while (texture.subresourceViews.size() <= index)
+        texture.subresourceViews.emplace_back(nullptr);
+    if (!*texture.subresourceViews[index]) {
+        auto viewR = state.device.createImageView({
+            .image = vk::Image(texture.image),
+            .viewType = vk::ImageViewType::e2D,
+            .format = texture.format,
+            .subresourceRange = {vk::ImageAspectFlagBits::eColor, mip, 1, layer, 1},
+        });
+        if (viewR.result != vk::Result::eSuccess)
+            return VK_NULL_HANDLE;
+        texture.subresourceViews[index] = std::move(viewR.value);
+    }
+    return *texture.subresourceViews[index];
+}
+
+VkImageView MipView(VulkanDeviceState& state, TextureEntry& texture, u32 mip) {
+    if (!texture.image || !texture.ownsImage || mip >= texture.mipLevels)
+        return VK_NULL_HANDLE;
+    while (texture.mipViews.size() <= mip)
+        texture.mipViews.emplace_back(nullptr);
+    if (!*texture.mipViews[mip]) {
+        // A depth-stencil image samples its depth alone, as depthOnlyView does.
+        const vk::ImageAspectFlags aspect =
+            (texture.aspect & vk::ImageAspectFlagBits::eDepth)
+                ? vk::ImageAspectFlags(vk::ImageAspectFlagBits::eDepth)
+                : texture.aspect;
+        auto viewR = state.device.createImageView({
+            .image = vk::Image(texture.image),
+            .viewType = texture.viewType,
+            .format = texture.format,
+            .subresourceRange = {aspect, mip, 1, 0, texture.arrayLayers},
+        });
+        if (viewR.result != vk::Result::eSuccess)
+            return VK_NULL_HANDLE;
+        texture.mipViews[mip] = std::move(viewR.value);
+    }
+    return *texture.mipViews[mip];
 }
 
 void VulkanDevice::Destroy(TextureHandle h) {

@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <cassert>
 #include <cstring>
 #include "d3d12_command_list.h"
@@ -177,6 +178,60 @@ bool D3D12CommandList::BeginDepthSlicePass(TextureHandle depth, u32 arraySlice, 
     return true;
 }
 
+bool D3D12CommandList::BeginColorSubresourcePass(const TextureHandle* colors, u32 colorCount,
+                                                 u32 mip, u32 slice,
+                                                 const f32 (*clearColors)[4]) {
+    assert(!inRenderPass_ && "Nested BeginRenderPass");
+    if (colorCount == 0 || colorCount > kMaxColorAttachments)
+        return false;
+    TextureEntry* entries[kMaxColorAttachments] = {};
+    D3D12_CPU_DESCRIPTOR_HANDLE rtvs[kMaxColorAttachments] = {};
+    i32 width = 0;
+    i32 height = 0;
+    for (u32 i = 0; i < colorCount; ++i) {
+        entries[i] = device_.GetTexture(colors[i]);
+        rtvs[i] = entries[i] ? device_.SubresourceRtv(*entries[i], mip, slice)
+                             : D3D12_CPU_DESCRIPTOR_HANDLE{0};
+        if (!rtvs[i].ptr)
+            return false;
+        const i32 w = std::max(1, entries[i]->desc.width >> mip);
+        const i32 h = std::max(1, entries[i]->desc.height >> mip);
+        if (i > 0 && (w != width || h != height))
+            return false;
+        width = w;
+        height = h;
+    }
+    inRenderPass_ = true;
+    currentColorRt_ = colors[0];
+    currentDepthRt_ = TextureHandle{};
+
+    // State stays tracked per texture: the whole texture is made
+    // shader-readable and only the target subresource leaves that state, until
+    // EndRenderPass puts it back.
+    D3D12_RESOURCE_BARRIER barriers[kMaxColorAttachments] = {};
+    for (u32 i = 0; i < colorCount; ++i) {
+        TransitionTexture(*entries[i], D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+        const D3D12_RESOURCE_DESC rd = entries[i]->resource->GetDesc();
+        subresourceColors_[i] = colors[i];
+        subresourceIndices_[i] = mip + slice * rd.MipLevels;
+        barriers[i].Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+        barriers[i].Transition.pResource = entries[i]->resource;
+        barriers[i].Transition.StateBefore = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
+        barriers[i].Transition.StateAfter = D3D12_RESOURCE_STATE_RENDER_TARGET;
+        barriers[i].Transition.Subresource = subresourceIndices_[i];
+    }
+    subresourceCount_ = colorCount;
+    auto* cmd = device_.GetCmdList();
+    cmd->ResourceBarrier(colorCount, barriers);
+
+    cmd->OMSetRenderTargets(colorCount, rtvs, FALSE, nullptr);
+    if (clearColors)
+        for (u32 i = 0; i < colorCount; ++i)
+            cmd->ClearRenderTargetView(rtvs[i], clearColors[i], 0, nullptr);
+    SetViewport({0.0f, 0.0f, static_cast<f32>(width), static_cast<f32>(height), 0.0f, 1.0f});
+    return true;
+}
+
 void D3D12CommandList::BeginRenderPassLoad(TextureHandle color, TextureHandle depth,
                                            f32 clearDepth, u8 clearStencil, bool loadDepth) {
     // Same setup as BeginRenderPass, minus the ClearRenderTargetView.
@@ -220,6 +275,24 @@ void D3D12CommandList::BeginRenderPassLoad(TextureHandle color, TextureHandle de
 void D3D12CommandList::EndRenderPass() {
     assert(inRenderPass_ && "EndRenderPass without Begin");
     inRenderPass_ = false;
+    if (subresourceCount_ == 0)
+        return;
+    D3D12_RESOURCE_BARRIER barriers[kMaxColorAttachments] = {};
+    u32 count = 0;
+    for (u32 i = 0; i < subresourceCount_; ++i) {
+        auto* e = device_.GetTexture(subresourceColors_[i]);
+        if (!e || !e->resource)
+            continue;
+        auto& b = barriers[count++];
+        b.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+        b.Transition.pResource = e->resource;
+        b.Transition.StateBefore = D3D12_RESOURCE_STATE_RENDER_TARGET;
+        b.Transition.StateAfter = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
+        b.Transition.Subresource = subresourceIndices_[i];
+    }
+    if (count > 0)
+        device_.GetCmdList()->ResourceBarrier(count, barriers);
+    subresourceCount_ = 0;
 }
 
 void D3D12CommandList::SetViewport(const Viewport& vp) {
@@ -247,6 +320,10 @@ void D3D12CommandList::SetScissor(const Scissor& sc) {
     r.right = sc.x + sc.width;
     r.bottom = sc.y + sc.height;
     device_.GetCmdList()->RSSetScissorRects(1, &r);
+}
+
+void D3D12CommandList::SetStencilRef(u32 ref) {
+    device_.GetCmdList()->OMSetStencilRef(ref);
 }
 
 void D3D12CommandList::BindPipeline(PipelineHandle h) {
@@ -346,6 +423,30 @@ void D3D12CommandList::BindShaderResource(ShaderStage stage, u32 slot, TextureHa
         PromoteSrv(h, stage);
         cpu = e->srvCpu;
     }
+    switch (stage) {
+    case ShaderStage::Vertex:
+        srvVs_[slot] = cpu;
+        break;
+    case ShaderStage::Pixel:
+        srvPs_[slot] = cpu;
+        break;
+    case ShaderStage::Compute:
+        srvCs_[slot] = cpu;
+        break;
+    }
+}
+
+void D3D12CommandList::BindShaderResourceMip(ShaderStage stage, u32 slot, TextureHandle h,
+                                             u32 mip) {
+    if (slot >= kSrvsPerStage)
+        return;
+    auto* e = device_.GetTexture(h);
+    D3D12_CPU_DESCRIPTOR_HANDLE cpu = e ? device_.MipSrv(*e, mip) : D3D12_CPU_DESCRIPTOR_HANDLE{0};
+    // A target of the open subresource pass is already shader-readable outside
+    // that subresource; a whole-texture transition would sweep it up too.
+    const auto targets = subresourceColors_.begin() + subresourceCount_;
+    if (cpu.ptr && std::find(subresourceColors_.begin(), targets, h) == targets)
+        PromoteSrv(h, stage);
     switch (stage) {
     case ShaderStage::Vertex:
         srvVs_[slot] = cpu;

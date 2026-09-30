@@ -39,9 +39,11 @@ param(
     # byte-identical gate is the arm WITHOUT this.
     [switch]$Unlit,
 
-    # The `.m2` arm: a different corpus, a different root, and its own
-    # baselines. Needs a build configured with -DWDX_ENABLE_M2=ON — without it
-    # the viewer will not load an `.m2` at all and every model reports a miss.
+    # The `.m2` arm: a different corpus and its own baselines. Needs a build
+    # configured with -DWDX_ENABLE_M2=ON — without it the viewer will not load
+    # an `.m2` at all and every model reports a miss. The models are read from
+    # the WoW install's CASC by path, so the listfile and TACT keys are always
+    # passed, and a creature's skin comes from CreatureDisplayInfo as in game.
     [switch]$M2,
 
     # `.m2` streaming arm: parse without the `.anim` siblings and read one the
@@ -53,15 +55,14 @@ param(
     #   .\scripts\render-diff.ps1 -Check  -M2 -Golden -LazyAnim   # must ALL MATCH
     [switch]$LazyAnim,
 
-    # `.m2` client-database arm. A creature model leaves its skin blank for the
-    # game to fill (see WowReplaceableTextures); a bare -M2 run fills it from
-    # the model's `.blp` siblings, and this arm fills it from CreatureDisplayInfo
-    # instead. That needs two things the bare run has not got: a listfile,
-    # because the tables key on fileDataID and a corpus is path-addressed, and a
-    # disk root, because `dbfilesclient/` sits above the models rather than
-    # beside them. The two routes can pick different files, so this records its
-    # own baselines (`m2_skins`) rather than sharing.
-    [string]$Listfile,
+    # The `id;path` listfile and TACT keys the -M2 arm resolves its corpus with.
+    [string]$Listfile = 'C:/Projects/WhiteoutLib/Corpus/community-listfile.csv',
+    [string]$TactKeys = 'C:/Projects/WhiteoutLib/Corpus/tactkeys.txt',
+    # WoW Shadow Quality for the -M2 arm, 0 (Low) to 5; -1 keeps the default
+    # (Ultra). 0 draws no shadow map and no ambient occlusion.
+    [int]$WowShadows = -1,
+    # WoW SSAO for the -M2 arm, 0 (Off) to 4 (Ultra); -1 keeps the default (Ultra).
+    [int]$WowSsao = -1,
 
     # The `.m3` arm. Same shape as -M2, and needs -DWDX_ENABLE_M3=ON. Its
     # golden is *tonemapped* white rather than #FFFFFF: Sc2HeroesProfile reuses
@@ -240,21 +241,19 @@ if ($DebugLight -and -not $Sc2Mat) {
     Write-Error '-DebugLight is a -Sc2Mat arm: only the M3 material frame consumes it.'
     exit 2
 }
-if ($Listfile -and -not $M2) {
-    Write-Error '-Listfile is a -M2 arm: no other product reads a fileDataID listfile.'
-    exit 2
-}
-if ($Listfile -and -not (Test-Path $Listfile)) {
-    Write-Error "Listfile not found: $Listfile"
+if (($PSBoundParameters.ContainsKey('Listfile') -or $PSBoundParameters.ContainsKey('TactKeys') -or
+     $WowShadows -ge 0 -or $WowSsao -ge 0) -and -not $M2) {
+    Write-Error '-Listfile, -TactKeys, -WowShadows and -WowSsao are -M2 arms.'
     exit 2
 }
 if ($M2) {
-    $mode = if ($Listfile) { 'm2_skins' } else { 'm2' }
-    # Only defaulted when the caller did not name their own; an explicit
-    # -CorpusRoot / -CorpusFile still wins.
-    if (-not $PSBoundParameters.ContainsKey('CorpusRoot')) {
-        $CorpusRoot = 'C:/Projects/WhiteoutLib/Corpus/WoW'
+    foreach ($f in @($Listfile, $TactKeys)) {
+        if (-not (Test-Path $f)) {
+            Write-Error "Not found: $f"
+            exit 2
+        }
     }
+    $mode = 'm2'
     if (-not $PSBoundParameters.ContainsKey('CorpusFile')) {
         $CorpusFile = "$PSScriptRoot/../tools/particle_diff/corpus_m2.txt"
     }
@@ -348,22 +347,26 @@ $entries = Get-Content $CorpusFile |
     Where-Object { $_ -ne '' } |
     ForEach-Object {
         $line = $_
-        $e = [ordered]@{ Path = $line; Seq = ''; Switch = ''; Layer = ''; Blend = ''; Weight = ''; Anim = ''; Subtrack = ''; NoGlobals = $false; D3Equip = @(); D3Dyes = @(); D3Sheathed = $false; Tag = '' }
+        $e = [ordered]@{ Path = $line; Seq = ''; Switch = ''; Layer = ''; Blend = ''; Weight = ''; Anim = ''; Subtrack = ''; NoGlobals = $false; D3Equip = @(); D3Dyes = @(); D3Sheathed = $false; Tag = ''; Light = ''; Area = '' }
         # Any corpus line may carry `|seq=<name>` after the path. `|` and not
         # whitespace, because the WC3/WoW corpora have paths with spaces in
         # them — this is what lets the bare arms pin a model in the one
         # sequence whose emitters actually fire (the RIBB carriers draw zero
         # ribbons in the default pose, which made the arm's ribbon coverage
-        # vacuous until 2026-09-08).
+        # vacuous until 2026-09-08). An -M2 line may also carry `|light=<id>`,
+        # the WoW `Light` row the model is lit by, and `|area=<id>`, the
+        # `AreaTable` row whose multiplier a unit's ambient takes.
         if ($line -match '\|') {
             $parts = $line -split '\|'
             $e.Path = $parts[0].Trim()
             for ($t = 1; $t -lt $parts.Count; $t++) {
-                if ($parts[$t].Trim() -notmatch '^seq=(?<v>.+)$') {
+                if ($parts[$t].Trim() -notmatch '^(?<k>seq|light|area)=(?<v>.+)$' -or ($Matches.k -ne 'seq' -and -not $M2)) {
                     Write-Error "Malformed |token '$($parts[$t])' in: $line"
                     exit 2
                 }
-                $e.Seq = $Matches.v.Trim()
+                if ($Matches.k -eq 'light') { $e.Light = $Matches.v.Trim() }
+                elseif ($Matches.k -eq 'area') { $e.Area = $Matches.v.Trim() }
+                else { $e.Seq = $Matches.v.Trim() }
             }
         }
         # The D3 corpus also carries scenario tokens (its paths have no
@@ -422,8 +425,9 @@ $failed = @()
 
 foreach ($entry in $entries) {
     $rel = $entry.Path
-    $model = Join-Path $CorpusRoot $rel
-    if (-not (Test-Path $model)) {
+    # A storage path: a miss shows up as a failed spawn, not here.
+    $model = if ($M2) { $rel } else { Join-Path $CorpusRoot $rel }
+    if (-not $M2 -and -not (Test-Path $model)) {
         Write-Host "SKIP (missing): $rel" -ForegroundColor DarkYellow
         continue
     }
@@ -446,6 +450,8 @@ foreach ($entry in $entries) {
     if ($entry.Subtrack -ne '') { $key += '_st' + (($entry.Subtrack -replace '-', 'neg') -replace '[^A-Za-z0-9]', '') }
     if ($entry.NoGlobals) { $key += '_nogl' }
     if ($entry.Tag) { $key += '_' + ($entry.Tag -replace '[^A-Za-z0-9]', '') }
+    if ($entry.Light) { $key += '_light' + ($entry.Light -replace '[^0-9]', '') }
+    if ($entry.Area) { $key += '_area' + ($entry.Area -replace '[^0-9]', '') }
     $trace = Join-Path $BaselineDir "$key.txt"
     $image = Join-Path $BaselineDir "$key.raw"
 
@@ -503,7 +509,11 @@ foreach ($entry in $entries) {
     if ($EdgeMark -gt 0) { $argv += @('--draw-trace-edge-mark', $EdgeMark) }
     if ($Hover -ne '') { $argv += @('--draw-trace-hover', $Hover) }
     if ($LazyAnim) { $argv += '--draw-trace-lazy-anim' }
-    if ($Listfile) { $argv += @('--listfile', $Listfile, '--content-root', $CorpusRoot) }
+    if ($M2) { $argv += @('--draw-trace-game', 'wow', '--listfile', $Listfile, '--tact-keys', $TactKeys) }
+    if ($WowShadows -ge 0) { $argv += @('--draw-trace-wow-shadows', $WowShadows) }
+    if ($WowSsao -ge 0) { $argv += @('--draw-trace-wow-ssao', $WowSsao) }
+    if ($entry.Light) { $argv += @('--draw-trace-wow-light', $entry.Light) }
+    if ($entry.Area) { $argv += @('--draw-trace-wow-area', $entry.Area) }
     if ($Perturb -gt 0) { $argv += @('--draw-trace-perturb', $Perturb) }
     if ($Golden) { $argv += @('--draw-trace-golden', $image) }
 

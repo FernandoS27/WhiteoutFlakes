@@ -2,6 +2,9 @@
 
 #include "app/viewer_tuning.h"
 #include "documents/document_manager.h"
+#if WDX_ENABLE_M2
+#include "io/m2/m2_model_adapter.h"
+#endif
 #include "renderer/animation/clip_playlist.h"
 #include "renderer/camera.h"
 #include "renderer/effects/splat_service.h"
@@ -168,7 +171,8 @@ void PlaybackController::SetTrack(usize index, const AnimTrackInfo& info) {
     const AnimTrackInfo prev = track.info;
     track.info = info;
 
-    const bool restart = prev.sequence != info.sequence || prev.subtrack != info.subtrack || track.handle == 0;
+    const bool restart = prev.sequence != info.sequence || prev.subtrack != info.subtrack ||
+                         prev.rootNode != info.rootNode || track.handle == 0;
     if (!restart && playlist.Retune(track.handle, info.weight, info.speed, info.loop))
         return;
 
@@ -179,6 +183,7 @@ void PlaybackController::SetTrack(usize index, const AnimTrackInfo& info) {
     renderer::animation::PlayDesc d;
     d.sequence = info.sequence;
     d.subtrack = info.subtrack.value_or(-1);
+    d.rootNode = info.rootNode.value_or(-1);
     d.weight = info.weight;
     d.speed = info.speed;
     d.loop = info.loop;
@@ -197,6 +202,22 @@ void PlaybackController::RemoveTrack(usize index) {
     if (model::Actor* hero = FocusActor(); hero && hero->animation.HasSource())
         hero->animation.Playlist().Stop(state.tracks[index].handle, 0, hero->cursor.actorTimeMs);
     state.tracks.erase(state.tracks.begin() + static_cast<std::ptrdiff_t>(index));
+}
+
+std::vector<PlaybackController::KeyBone> PlaybackController::KeyBones() const {
+    std::vector<KeyBone> out;
+#if WDX_ENABLE_M2
+    const model::Actor* hero = FocusActor();
+    const auto* m2 = hero ? dynamic_cast<const io::M2ModelAdapter*>(hero->animation.Source().get())
+                          : nullptr;
+    if (!m2)
+        return out;
+    const auto& bones = m2->SourceModel().bones;
+    for (usize i = 0; i < bones.size(); ++i)
+        if (bones[i].keyBoneId >= 0)
+            out.push_back({static_cast<i32>(i), bones[i].keyBoneId});
+#endif
+    return out;
 }
 
 void PlaybackController::ReassertTracks() {

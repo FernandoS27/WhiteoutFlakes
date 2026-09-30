@@ -13,7 +13,10 @@
 #include "types.h" // Vector3f
 #include "whiteout/flakes/types.h"
 
+#include "whiteout/flakes/pose_stage.h"
+
 #include <functional>
+#include <span>
 
 namespace whiteout::flakes::renderer {
 class SceneManager;
@@ -60,6 +63,9 @@ struct ActorEvalContext {
     /// @brief Host-supplied ground height. Absent ⇒ no terrain IK runs; the
     ///        renderer has no terrain of its own to guess from.
     std::function<bool(const Vector3f& pos, f32 up, f32 down, f32& outZ)> queryGround;
+    /// @brief This frame's vegetation pushers, every one (the stage's own actor
+    ///        is taken out when its context is built).
+    std::span<const VegetationPusher> pushers;
     SceneManager* scene = nullptr;
     particle::ParticleService* particles = nullptr;
     effects::SplatService* splats = nullptr;

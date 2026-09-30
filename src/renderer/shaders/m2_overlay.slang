@@ -1,7 +1,7 @@
 // ============================================================================
 // WhiteoutFlakes Renderer — `.m2` geometry through the mesh overlay.
 //
-// The position is M2Vertex's — M2SkinBasis then M2ClipPosition — which every one
+// The position is M2Vertex's — M2ModelPosition then M2ClipPosition — which every one
 // of the client's sixteen vertex shaders shares. The overlay constant buffer
 // takes b3, the debug view's slot — see m3_overlay.slang.
 // ============================================================================
@@ -16,7 +16,7 @@ struct M2OverlaySkinned : IMeshOverlaySkin
     static float4 ClipPosition(MeshOverlayVertex v)
     {
         float3 pos, nrm;
-        M2SkinBasis(v.position, float3(0, 0, 1), v.weights, v.indices, pos, nrm);
+        M2ModelPosition(v.position, float3(0, 0, 1), v.weights, v.indices, pos, nrm);
         float4 worldPos, viewPos;
         return M2ClipPosition(pos, worldPos, viewPos);
     }
@@ -25,7 +25,7 @@ struct M2OverlaySkinned : IMeshOverlaySkin
     static float3 PosedPosition(MeshOverlayVertex v)
     {
         float3 pos, nrm;
-        M2SkinBasis(v.position, float3(0, 0, 1), v.weights, v.indices, pos, nrm);
+        M2ModelPosition(v.position, float3(0, 0, 1), v.weights, v.indices, pos, nrm);
         return pos;
     }
 };

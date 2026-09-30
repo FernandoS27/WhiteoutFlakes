@@ -33,6 +33,8 @@
 //     bound at PS slot 1.
 // ============================================================================
 
+import wow_light;
+
 #if defined(WGSL_TARGET) || defined(METAL_TARGET)
 static const int WF_PS_CB_OFFSET = 4;
 static const int WF_PS_BIND_OFFSET = 12;
@@ -45,6 +47,10 @@ struct MultiTexVSCB {
     float4x4 world;
     float4x4 view;
     float4x4 projection;
+    // The depth copy's axis: a point's depth is dot(worldPos, xyz) + w.
+    float4 viewAxis;
+    // The zone's fog, whose visibility 12.1 takes per vertex.
+    WowFog fog;
 }
 
 struct MultiTexPSCB {
@@ -70,6 +76,25 @@ struct MultiTexPSCB {
     // .w — EXPT/EXP2 `colorMult`, the colour's gain (retail cb0 c7.x, written
     //      by `CParticleEmitter2_SetupMaterial`); 1 without the extension.
     float4 params;
+    // World of Warcraft 12.1's soft permutation (M2_FLAGS_RE.md §3.9a):
+    // .x — 1 to fade against the depth copy.
+    // .y — 1 for a single-texture emitter drawn here: `particle_mod`, layer 0
+    //      alone, no combiner and no gain.
+    // .z — the view-angle weight between the fade's two curves.
+    // .w — 1 for blend 7, whose colour takes the opacity factor too.
+    float4 soft;
+    // 12.1's camera fade (`cb0[6]`):
+    // .x — 1 / the far clip in yards, 0 to switch it off.
+    // .y — yards per renderer unit.
+    float4 camera;
+    // 12.1's `Particle_Lit_T1` (M2_FLAGS_RE.md §5.1e): .x 1 to light, .yzw the
+    // normal every lit sprite shares, the camera's forward axis. Particles
+    // never read the light buffer, and hold no cluster lights.
+    float4 lighting;
+    WowLightBlock light;
+    // .x the blend's fog mode (0 unfogged), .y 1 for blend 7.
+    float4 fogMode;
+    WowFog fog;
 }
 
 [[vk::binding(0, 0)]] ConstantBuffer<MultiTexVSCB> gVsCb : register(b0);
@@ -78,6 +103,7 @@ struct MultiTexPSCB {
 [[vk::binding(WF_PS_BIND_OFFSET + 0, 1)]] Texture2D<float4> gTex0 : register(t0);
 [[vk::binding(WF_PS_BIND_OFFSET + 1, 1)]] Texture2D<float4> gTex1 : register(t1);
 [[vk::binding(WF_PS_BIND_OFFSET + 2, 1)]] Texture2D<float4> gTex2 : register(t2);
+[[vk::binding(WF_PS_BIND_OFFSET + 3, 1)]] Texture2D<float> gDepthCopy : register(t3);
 [[vk::binding(WF_PS_BIND_OFFSET + 0, 2)]] SamplerState gSampler : register(s0);
 
 struct MultiTexVSIn {
@@ -86,8 +112,9 @@ struct MultiTexVSIn {
     // .xy = the sprite-cell UV (layer 0), .zw = layer 1.
     float4 uv01     : TEXCOORD;
     // .xy = layer 2, .z = the alpha cutoff (the client's TEXCOORD1.x, per
-    // particle over its life). TANGENT only because it is a digit-free
-    // semantic the input layout can name unambiguously — see the header.
+    // particle over its life), .w = the soft-fade scale (TEXCOORD1.y, `p.w`).
+    // TANGENT only because it is a digit-free semantic the input layout can
+    // name unambiguously — see the header.
     float4 uv2      : TANGENT;
 }
 
@@ -96,6 +123,9 @@ struct MultiTexVSOut {
     float4 color    : COLOR;
     float4 uv01     : TEXCOORD0;
     float4 uv2      : TEXCOORD1;
+    float  depth    : TEXCOORD2; // along the depth copy's axis
+    float3 worldPos : TEXCOORD3;
+    float3 fogTerm  : TEXCOORD4; // the fog's visibility, height weight, distance
 }
 
 [shader("vertex")]
@@ -109,6 +139,10 @@ MultiTexVSOut vsMultiTexParticle(MultiTexVSIn input) {
     o.color = input.color;
     o.uv01 = input.uv01;
     o.uv2 = input.uv2;
+    o.depth = dot(worldPos.xyz, gVsCb.viewAxis.xyz) + gVsCb.viewAxis.w;
+    o.worldPos = worldPos.xyz;
+    let fog = WowFogAt(gVsCb.fog, worldPos.xyz, false);
+    o.fogTerm = float3(fog.f, fog.hp, fog.dist);
     return o;
 }
 
@@ -127,21 +161,65 @@ float4 psMultiTexParticle(MultiTexVSOut input) : SV_Target {
     float3 texColor = lerp(twoLayer.rgb, threeLayer.rgb, gPsCb.params.x) *
                       lerp(2.0, 4.0, gPsCb.params.x) * gPsCb.params.w;
     float texAlpha = threeLayer.a * lerp(2.0, 4.0, gPsCb.params.y);
+    float rawAlpha = threeLayer.a;
+    if (gPsCb.soft.y > 0.5) {
+        texColor = s0.rgb;
+        texAlpha = s0.a;
+        rawAlpha = s0.a;
+    }
 
     if (gPsCb.params.z > 0.0 && texAlpha < 0.501960814)
         discard;
 
     // The alpha cutoff: the layers' alpha product BEFORE its gain against the
-    // particle's cutoff, and a pixel below it zeroed rather than discarded
-    // (retail `mask = texA < cutoff ? 0 : 1` into the output alpha). Colour
-    // goes with it, since an add or a premultiplied blend weighs colour by
-    // nothing an alpha of 0 removes; an unblended (alpha-keyed) quad drops it.
-    float keep = (threeLayer.a < input.uv2.z) ? 0.0 : 1.0;
+    // particle's cutoff (retail `mask = texA < cutoff ? 0 : 1`). An unblended,
+    // alpha-keyed quad drops a masked pixel; any other zeroes its opacity.
+    float keep = (rawAlpha < input.uv2.z) ? 0.0 : 1.0;
     if (gPsCb.params.z > 0.0 && keep == 0.0)
         discard;
+
+    // The camera fade: out over the far clip's last fifth, and in toward the
+    // camera from 16.5 yards as (z / 16.5)^0.6.
+    float camFade = 1.0;
+    if (gPsCb.camera.x > 0.0) {
+        let z = input.depth * gPsCb.camera.y;
+        camFade = saturate(5.0 - 5.0 * z * gPsCb.camera.x) * pow(saturate(z * 0.0606060624), 0.6);
+    }
+
+    // The soft fade: alpha only, and colour too under blend 7.
+    float fade = 1.0;
+    if (gPsCb.soft.x > 0.5) {
+        let scene = gDepthCopy.Load(int3(int2(input.position.xy), 0));
+        let f = saturate((scene - input.depth) * input.uv2.w);
+        let lo = pow(f, 1.2);
+        fade = lo + gPsCb.soft.z * (pow(f, 0.7) - lo);
+    }
+    // Retail's opacity factor `k`: the mask and both fades. Alpha takes it
+    // always, colour only under blend 7.
+    let k = keep * camFade * fade;
+    let rgbK = gPsCb.soft.w > 0.5 ? k : 1.0;
+
+    float3 light = float3(1.0, 1.0, 1.0);
+    if (gPsCb.lighting.x > 0.5)
+        light = WowLightFactor(WowAmbientDirect(gPsCb.light, gPsCb.lighting.yzw, input.worldPos),
+                               float3(0.0, 0.0, 0.0));
 
     // The retail vertex shader folds a 0.5 into vertex colour and the pixel
     // shader multiplies by 2 on the way out, so the pair cancels and the
     // vertex colour arrives here at full strength. Alpha is untouched by both.
-    return float4(input.color.rgb * texColor * keep, input.color.a * texAlpha * keep);
+    float4 result = float4(input.color.rgb * texColor * light * rgbK, input.color.a * texAlpha * k);
+    // The fog, per vertex as 12.1's particle vertex stages compute it.
+    if (gPsCb.fogMode.x > 0.5)
+    {
+        WowFogTerm t;
+        t.f = input.fogTerm.x;
+        t.hp = input.fogTerm.y;
+        t.dist = input.fogTerm.z;
+        if (gPsCb.fogMode.y > 0.5)
+            return result * t.f;
+        let rel = (input.worldPos - gPsCb.fog.frame.xyz) * gPsCb.fog.frame.w;
+        result.rgb =
+            lerp(WowFogColor(gPsCb.fog, gPsCb.fog, gPsCb.fogMode.x, t, rel, false), result.rgb, t.f);
+    }
+    return result;
 }

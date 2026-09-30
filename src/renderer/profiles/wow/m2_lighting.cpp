@@ -7,82 +7,81 @@ namespace whiteout::flakes::renderer::profiles::wow {
 
 namespace {
 
-// SetupSunlight's own guard: a squared magnitude at or below this leaves the
-// direction at (0, 0, -1) instead of normalising.
+// `CM2Lighting_SetupSunlight`'s guard: a squared magnitude at or below this
+// leaves the direction at (0, 0, -1) instead of normalising.
 constexpr f32 kDegenerateDirSq = 1.0e-5f;
+// `SetLocalLighting` writes no falloff for a span at or below this.
+constexpr f32 kNoFalloff = 1.1920929e-7f;
+
+Vector3f Add(const Vector3f& a, const Vector3f& b) {
+    return {a.x + b.x, a.y + b.y, a.z + b.z};
+}
 
 } // namespace
 
-void M2Lighting::AddAmbient(const Vector3f& color) {
-    ambient_.x += color.x;
-    ambient_.y += color.y;
-    ambient_.z += color.z;
+void M2Lighting::AddLight(const M2LightInfo& light) {
+    sky_ = Add(sky_, light.sky);
+    horizon_ = Add(horizon_, light.horizon);
+    ground_ = Add(ground_, light.ground);
+    // `AddDiffuse` assigns.
+    diffuse_ = light.diffuse;
+    direction_ = light.direction;
+    position_ = light.position;
+    attenuationStart_ = light.attenuationStart;
+    attenuationEnd_ = light.attenuationEnd;
 }
 
-void M2Lighting::AddDiffuse(const Vector3f& color, const Vector3f& directionWS) {
-    diffuse_ = color;
-    direction_ = directionWS;
-}
-
-void M2Lighting::AddLight(const M2LightInput& light) {
-    if (!light.visible)
-        return;
-
-    if (!light.positional) {
-        AddAmbient(light.ambient);
-        AddDiffuse(light.diffuse, light.directionWS);
-        return;
-    }
-
-    const f32 dx = light.positionWS.x - centre_.x;
-    const f32 dy = light.positionWS.y - centre_.y;
-    const f32 dz = light.positionWS.z - centre_.z;
-    const f32 distSq = dx * dx + dy * dy + dz * dz;
-
-    // Full, and further than the worst kept light: nothing to do.
-    if (pointCount_ >= kM2MaxPointLights && distSq >= pointDistSq_[kM2MaxPointLights - 1])
-        return;
-
-    // Insertion sort into a nearest-first array of fixed capacity. `<=` rather
-    // than `<` so an equidistant light displaces the incumbent, matching the
-    // client's shift loop.
-    usize i = std::min<usize>(pointCount_, kM2MaxPointLights - 1);
-    while (i > 0 && distSq <= pointDistSq_[i - 1]) {
-        points_[i] = points_[i - 1];
-        pointDistSq_[i] = pointDistSq_[i - 1];
-        --i;
-    }
-
-    points_[i].positionWS = light.positionWS;
-    points_[i].diffuse = light.diffuse;
-    points_[i].attenuation = light.attenuation;
-    pointDistSq_[i] = distSq;
-    if (pointCount_ < kM2MaxPointLights)
-        ++pointCount_;
-}
-
-M2LightingResult M2Lighting::Resolve() const {
-    M2LightingResult r;
-
-    // The diffuse colour is clamped per channel and the ambient is not — the
-    // asymmetry is SetLocalLighting's, which runs fminf over the one and copies
-    // the other. An interior with several ambient lights really does exceed 1.
+M2LocalLighting M2Lighting::Resolve(const Vector3f& ambientAdd) const {
+    M2LocalLighting r;
+    r.sky = Add(sky_, ambientAdd);
+    r.horizon = Add(horizon_, ambientAdd);
+    r.ground = Add(ground_, ambientAdd);
+    // Only the diffuse colour is clamped; the ambients are raw sums.
     r.diffuse = {std::min(1.0f, diffuse_.x), std::min(1.0f, diffuse_.y),
                  std::min(1.0f, diffuse_.z)};
-    r.ambient = ambient_;
-
     const f32 lenSq = direction_.x * direction_.x + direction_.y * direction_.y +
                       direction_.z * direction_.z;
     if (lenSq <= kDegenerateDirSq) {
-        r.directionWS = {0.0f, 0.0f, -1.0f};
+        r.direction = {0.0f, 0.0f, -1.0f};
     } else {
         const f32 inv = 1.0f / std::sqrt(lenSq);
-        r.directionWS = {direction_.x * inv, direction_.y * inv, direction_.z * inv};
+        r.direction = {direction_.x * inv, direction_.y * inv, direction_.z * inv};
     }
+    r.position = position_;
+    const f32 span = attenuationEnd_ - attenuationStart_;
+    if (span > kNoFalloff)
+        r.attenuation = {attenuationStart_, 1.0f / span, 1.0f, 0.0f};
+    return r;
+}
 
-    r.pointCount = pointCount_;
-    for (u32 i = 0; i < pointCount_; ++i)
-        r.points[i] = points_[i];
+M2LightInfo M2ZoneSunLight(const WowZoneLight& zone, f32 unitsPerYard) {
+    M2LightInfo sun;
+    sun.sky = zone.ambient;
+    sun.horizon = zone.horizon;
+    sun.ground = zone.ground;
+    sun.diffuse = zone.direct;
+    sun.direction = zone.sunDirection;
+    // Without the LightParams override the sun's falloff is (0, 0): none.
+    if (zone.sunPositional) {
+        sun.position = {zone.sunPosition.x * unitsPerYard, zone.sunPosition.y * unitsPerYard,
+                        zone.sunPosition.z * unitsPerYard};
+        sun.attenuationStart = zone.sunAttenuationStart * unitsPerYard;
+        sun.attenuationEnd = zone.sunAttenuationEnd * unitsPerYard;
+    }
+    return sun;
+}
+
+M2LocalLighting M2WorldLighting(const WowZoneLight& zone, f32 unitsPerYard) {
+    M2Lighting lighting;
+    lighting.AddLight(M2ZoneSunLight(zone, unitsPerYard));
+    return lighting.Resolve({0.0f, 0.0f, 0.0f});
+}
+
+M2LocalLighting M2UnitLighting(const M2LocalLighting& lighting, f32 multiplier) {
+    M2LocalLighting r = lighting;
+    r.sky = WowCharacterAmbient(lighting.sky, multiplier);
+    r.horizon = WowCharacterAmbient(lighting.horizon, multiplier);
+    r.ground = WowCharacterAmbient(lighting.ground, multiplier);
     return r;
 }
 

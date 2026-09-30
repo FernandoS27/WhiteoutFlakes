@@ -1143,6 +1143,10 @@ void whiteout_flakes_FlakesActorView_SetTeamColor(whiteout_FlakesActorView* self
     reinterpret_cast<whiteout::flakes::ActorView*>(self)->SetTeamColor(r, g, b);
 }
 
+void whiteout_flakes_FlakesActorView_SetModelFade(whiteout_FlakesActorView* self, float fade) {
+    reinterpret_cast<whiteout::flakes::ActorView*>(self)->SetModelFade(fade);
+}
+
 void whiteout_flakes_FlakesActorView_SetRoleExternal(whiteout_FlakesActorView* self) {
     reinterpret_cast<whiteout::flakes::ActorView*>(self)->SetRoleExternal();
 }

@@ -14,25 +14,28 @@ namespace whiteout::flakes::renderer::profiles::wow {
 
 namespace wowio = ::whiteout::flakes::io::wow;
 
-std::vector<i32> PairBonesByKeyBone(const ::whiteout::m2::Model& parent,
-                                    const ::whiteout::m2::Model& child) {
-    std::unordered_map<i32, i32> parentByKey;
-    parentByKey.reserve(parent.bones.size());
-    for (usize i = 0; i < parent.bones.size(); ++i) {
-        // First wins. A key bone id is meant to be unique within a rig, and
-        // taking the earlier bone on a file that repeats one keeps the pairing
-        // a function of the file rather than of iteration order.
-        if (parent.bones[i].keyBoneId >= 0)
-            parentByKey.try_emplace(parent.bones[i].keyBoneId, static_cast<i32>(i));
-    }
+CollectionsBinding BindCollectionsPiece(const ::whiteout::m2::Model& character,
+                                        const ::whiteout::m2::Model& piece) {
+    CollectionsBinding out;
+    out.skeletonBound =
+        hasFlag(piece.globalFlags.value, ::whiteout::m2::GlobalFlag::ParentSkeletonBound);
+    if (!out.skeletonBound)
+        return out;
 
-    std::vector<i32> out(child.bones.size(), -1);
-    for (usize i = 0; i < child.bones.size(); ++i) {
-        const i32 key = child.bones[i].keyBoneId;
-        if (key < 0)
-            continue;
-        if (const auto it = parentByKey.find(key); it != parentByKey.end())
-            out[i] = it->second;
+    // First wins, as the client's linear search does.
+    std::unordered_map<u32, u32> characterByCrc;
+    characterByCrc.reserve(character.bones.size());
+    for (usize j = 0; j < character.bones.size(); ++j)
+        characterByCrc.try_emplace(character.bones[j].boneNameCRC, static_cast<u32>(j));
+
+    // The client maps the first min(n, 2048) bones through a u8, so a character
+    // bone past 255 would alias; no shipped skeleton has one.
+    const usize mapped = std::min<usize>(piece.bones.size(), 2048);
+    out.parentBone.assign(piece.bones.size(), 0);
+    for (usize i = 0; i < mapped; ++i) {
+        const auto it = characterByCrc.find(piece.bones[i].boneNameCRC);
+        out.parentBone[i] = it != characterByCrc.end() ? static_cast<i32>(static_cast<u8>(it->second))
+                                                       : 0;
     }
     return out;
 }
@@ -141,6 +144,16 @@ bool WowCharacterAppearance::Apply(io::M2ModelAdapter& adapter, const ContentRef
 
     const wowio::ResolvedAppearance appearance = ResolveAppearance(tables_, *info, choiceIds);
     adapter.SetVisibleGeosets(wowio::VisibleGeosets(appearance.geosets, declared));
+
+    // 12.1's `ApplyCharacterCustomizationToModel` calls helmet scaling with the
+    // first dword of its geoset state, which only ever holds 0: no row carries
+    // that relation, so nothing is scaled, exactly as in the game.
+    if (hasFlag(model.globalFlags.value, ::whiteout::m2::GlobalFlag::HelmetAnimScaling) &&
+        helmet_.Load(*provider_)) {
+        std::vector<f32> modificators = adapter.BlendModificators();
+        wowio::ApplyHelmetAnimScaling(helmet_, info->raceId, /*key=*/0, model, modificators);
+        adapter.SetBlendModificators(std::move(modificators));
+    }
 
     // Grouped by file: the twenty horn styles are twenty geosets of one
     // collections `.m2`, and the horn jewelry is another geoset of the same

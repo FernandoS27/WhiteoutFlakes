@@ -182,6 +182,182 @@ TEST_CASE("The non-WC3 profiles agree on units and disagree on axes") {
 }
 #endif
 
+#if WDX_ENABLE_M2
+TEST_CASE("WoW runs its prepass, copy and light buffer ahead of the opaque lists while asked to") {
+    // 12.1's order: the prepass, its copy (while DepthBasedOpacity is on,
+    // M2_FLAGS_RE.md §5.2) and the light buffer, then the opaque lists, the
+    // decals and the transparent lists. Everything reading them only samples
+    // them, so the chain is valid either way.
+    RenderSettings settings;
+    whiteout::flakes::renderer::profiles::wow::WowProfile wow(settings);
+    int opaque = -1, copy = -1, normals = -1, lights = -1, decals = -1, transparent = -1, i = 0;
+    const PassEntry* entry = nullptr;
+    const PassEntry* normalsEntry = nullptr;
+    const PassEntry* lightsEntry = nullptr;
+    const PassEntry* decalEntry = nullptr;
+    for (const auto& p : wow.Passes()) {
+        if (p.slot == PassSlot::OpaqueColor)
+            opaque = i;
+        if (p.slot == PassSlot::DepthCopy) {
+            copy = i;
+            entry = &p;
+        }
+        // The prepass, which lays the depth and the normals first.
+        if (p.slot == PassSlot::Normals) {
+            normals = i;
+            normalsEntry = &p;
+        }
+        // The light buffer from the copy and the normals, which the decals read.
+        if (p.slot == PassSlot::LightBuffer) {
+            lights = i;
+            lightsEntry = &p;
+        }
+        // The M2 decals project through the copy, before the transparent lists.
+        if (p.slot == PassSlot::Decals) {
+            decals = i;
+            decalEntry = &p;
+        }
+        if (p.slot == PassSlot::TransparentScene)
+            transparent = i;
+        ++i;
+    }
+    REQUIRE(entry != nullptr);
+    REQUIRE(decalEntry != nullptr);
+    REQUIRE(normalsEntry != nullptr);
+    REQUIRE(lightsEntry != nullptr);
+    CHECK(normals < copy);
+    CHECK(copy < lights);
+    CHECK(lights < opaque);
+    CHECK(opaque < decals);
+    CHECK(decals < transparent);
+
+    CHECK(entry->Enabled());
+    CHECK(normalsEntry->Enabled());
+    CHECK(lightsEntry->Enabled());
+    CHECK(decalEntry->Enabled());
+    auto on = ValidateProfile(wow);
+    INFO(on.error);
+    CHECK(on.ok);
+
+    settings.SetWowDepthEffects(false);
+    CHECK_FALSE(entry->Enabled());
+    CHECK_FALSE(normalsEntry->Enabled());
+    CHECK_FALSE(lightsEntry->Enabled());
+    CHECK_FALSE(decalEntry->Enabled());
+    auto off = ValidateProfile(wow);
+    INFO(off.error);
+    CHECK(off.ok);
+}
+
+TEST_CASE("WoW draws 12.1's shadow map first, while its CVars and the prepass allow") {
+    // CWorld_UpdateLighting: the prepass, shadowMode > 0 and useShadowMapping
+    // (M2_FLAGS_RE.md §5.1h).
+    RenderSettings settings;
+    whiteout::flakes::renderer::profiles::wow::WowProfile wow(settings);
+    CHECK(wow.Shadows() == whiteout::flakes::renderer::core::ShadowRule::Wow);
+    REQUIRE_FALSE(wow.Passes().empty());
+    const PassEntry& shadow = wow.Passes().front();
+    CHECK(shadow.slot == PassSlot::ShadowMap);
+    CHECK(shadow.Enabled());
+
+    RenderSettings::WowShadows s = settings.GetWowShadows();
+    s.mode = 0;
+    settings.SetWowShadows(s);
+    CHECK_FALSE(shadow.Enabled());
+    s.mode = 1;
+    s.useShadowMapping = false;
+    settings.SetWowShadows(s);
+    CHECK_FALSE(shadow.Enabled());
+    s.useShadowMapping = true;
+    settings.SetWowShadows(s);
+    CHECK(shadow.Enabled());
+    settings.SetWowDepthEffects(false);
+    CHECK_FALSE(shadow.Enabled());
+    auto v = ValidateProfile(wow);
+    INFO(v.error);
+    CHECK(v.ok);
+}
+
+TEST_CASE("WoW's shadow mask runs after the light buffer and before the opaque lists") {
+    RenderSettings settings;
+    whiteout::flakes::renderer::profiles::wow::WowProfile wow(settings);
+    int lights = -1, mask = -1, opaque = -1, i = 0;
+    const PassEntry* maskEntry = nullptr;
+    for (const auto& p : wow.Passes()) {
+        if (p.slot == PassSlot::LightBuffer)
+            lights = i;
+        if (p.slot == PassSlot::ShadowMask) {
+            mask = i;
+            maskEntry = &p;
+        }
+        if (p.slot == PassSlot::OpaqueColor)
+            opaque = i;
+        ++i;
+    }
+    REQUIRE(maskEntry != nullptr);
+    CHECK(lights < mask);
+    CHECK(mask < opaque);
+    // It exists with the shadow map.
+    CHECK(maskEntry->Enabled());
+    RenderSettings::WowShadows s = settings.GetWowShadows();
+    s.mode = 0;
+    settings.SetWowShadows(s);
+    CHECK_FALSE(maskEntry->Enabled());
+    auto v = ValidateProfile(wow);
+    INFO(v.error);
+    CHECK(v.ok);
+}
+
+TEST_CASE("WoW runs 12.1's ASSAO after the depth copy, only with its shadows and SSAO") {
+    // `WorldRender_Setup`: the prepass, then SSAO_Render, the light buffer and
+    // the mask that carries the AO.
+    RenderSettings settings;
+    whiteout::flakes::renderer::profiles::wow::WowProfile wow(settings);
+    int copy = -1, ssao = -1, lights = -1, mask = -1, i = 0;
+    const PassEntry* ssaoEntry = nullptr;
+    const PassEntry* maskEntry = nullptr;
+    for (const auto& p : wow.Passes()) {
+        if (p.slot == PassSlot::DepthCopy)
+            copy = i;
+        if (p.slot == PassSlot::Ssao) {
+            ssao = i;
+            ssaoEntry = &p;
+        }
+        if (p.slot == PassSlot::LightBuffer)
+            lights = i;
+        if (p.slot == PassSlot::ShadowMask) {
+            mask = i;
+            maskEntry = &p;
+        }
+        ++i;
+    }
+    REQUIRE(ssaoEntry != nullptr);
+    REQUIRE(maskEntry != nullptr);
+    CHECK(copy < ssao);
+    CHECK(ssao < lights);
+    CHECK(lights < mask);
+    CHECK((maskEntry->optionalReads & TargetBit(TargetSlot::AmbientOcclusion)) != 0);
+
+    CHECK(ssaoEntry->Enabled());
+    settings.SetWowSsao(0);
+    CHECK_FALSE(ssaoEntry->Enabled());
+    settings.SetWowSsao(1);
+    CHECK(ssaoEntry->Enabled());
+    RenderSettings::WowShadows s = settings.GetWowShadows();
+    s.mode = 0;
+    settings.SetWowShadows(s);
+    CHECK_FALSE(ssaoEntry->Enabled());
+    s.mode = 3;
+    settings.SetWowShadows(s);
+    CHECK(ssaoEntry->Enabled());
+    settings.SetWowDepthEffects(false);
+    CHECK_FALSE(ssaoEntry->Enabled());
+    auto v = ValidateProfile(wow);
+    INFO(v.error);
+    CHECK(v.ok);
+}
+#endif
+
 #if WDX_ENABLE_D3
 TEST_CASE("Diablo III keeps WC3's on-screen scale, not the other profiles' 100") {
     // D3 shares WC3's and WoW's axes but NOT the 100 unit scale the other

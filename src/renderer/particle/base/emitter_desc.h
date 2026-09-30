@@ -59,6 +59,9 @@ struct EmitterDesc {
     // Where particles are born and which way they head. Stateless and shared;
     // the animated half travels in SpawnParams.
     std::shared_ptr<const IParticleShape> shape;
+    /// A WoW bone generator (WowBoneShape): it spawns off a source model, and
+    /// without one a birth is a zeroed particle (Emitter2::SetBoneSource).
+    bool wowBoneGenerator = false;
 
     // Which client's simulation this emitter's stages run. The ONE selector:
     // `Emitter2::SetDesc` turns it into a runtime pointer and every other
@@ -234,6 +237,10 @@ struct EmitterDesc {
     ///        transparent pass; changes the shader and vertex stream. See
     ///        M2_MULTITEX_DESIGN.md and M2_PARTICLE_DESIGN.md §11.3.
     bool multiTexture = false;
+
+    /// @brief The model's global 0x1000: every particle carries 12.1's `p.w`,
+    ///        one over its soft-fade length (M2_FLAGS_RE.md §3.9).
+    bool softEdge = false;
 
     /// Whether this emitter's particles carry the two extra scrolling UV sets.
     /// Refraction and multi-texture are the same `CMultiTexParticle` in the

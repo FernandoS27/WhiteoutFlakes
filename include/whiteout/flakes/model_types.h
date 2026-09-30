@@ -156,6 +156,9 @@ struct M2ParticleEmitterConfig {
     bool xyQuad = false;
     bool squirt = false;       ///< Burst on the emission-rate track's rising edge.
     bool hemisphereUp = false; ///< Sphere generator: force +Z velocity.
+    /// Bone generator: spawn along the bone toward its parent (record flag
+    /// 0x1000000, CBoneGeneratorBone) rather than at its joint.
+    bool boneSegments = false;
     bool implosionFilter = false;
     bool followPosition = false;
     bool randomEmissionSpacing = false; ///< InheritPosition.
@@ -173,6 +176,11 @@ struct M2ParticleEmitterConfig {
     bool unscaledSizeVariation = false; ///< Draw X and Y size jitter separately.
     bool chooseRandomTexture = false;  ///< Random cell when the head track is empty.
     bool randFlipbookStart = false;    ///< Random per-emitter cell offset, drawn at load.
+    /// The model's global 0x1000 (M2_FLAGS_RE.md §3.9): each particle fades
+    /// where it meets the scene depth copy, over its own size. `softExempt`
+    /// is an XYQuad that also projects onto the ground, which never fades.
+    bool softEdge = false;
+    bool softExempt = false;
 
     /// 2D billboard rotation, radians. `baseSpin` is the angle at birth and
     /// `spinSpeed` the rate; each has a symmetric per-particle variation drawn
@@ -952,6 +960,17 @@ struct ClothOverlayData {
     i32 activeIndex = -1;
 };
 
+/// @brief What WoW 12.1's transparent sort reads off a particle emitter
+///        (M2_FLAGS_RE.md §3.3). Only the `.m2` adapter sets it.
+struct M2ParticleSort {
+    bool valid = false;
+    /// The emitter's position plus its bone's translation, world space. The
+    /// client leaves the bone's rotation out.
+    Vector3f point{0, 0, 0};
+    u8 gxBlend = 0; ///< the blend as the client stores it, `s_gxBlend[blendingType]`
+    bool additive = false;
+};
+
 /// @brief Per-frame evaluation output for one actor.
 ///
 /// Returned by `IAnimationSource::Evaluate()`; the renderer applies it
@@ -959,6 +978,11 @@ struct ClothOverlayData {
 struct FrameState {
     /// Bone palette uploaded to the skinning shader (one matrix per node).
     std::vector<Matrix44f> boneWorldMatrices;
+    /// When not empty, the palette the skinning shader gets instead, one entry
+    /// per node, while `boneWorldMatrices` keeps the pose everything else reads.
+    /// World of Warcraft's bone wind packs sway parameters into its non-root
+    /// slots this way.
+    std::vector<Matrix44f> paletteOverride;
     /// Optional per-geoset post-multiply (rarely non-identity outside
     /// billboarded geosets).
     std::vector<Matrix44f> geosetTransforms;
@@ -1022,12 +1046,17 @@ struct FrameState {
         /// 100 for WoW). Particle sizes and forces are authored in model units
         /// while the emitter draws in renderer ones. MDX leaves it 1.
         f32 unitScale = 1.0f;
-        /// This emitter spawns off the skeleton, so it needs @ref
-        /// FrameState::boneSpawnTable rather than an area on its own bone.
+        /// This emitter spawns off a SOURCE model's skeleton (@ref BoneSpawn)
+        /// rather than in an area on its own bone.
         bool boneGenerator = false;
+        /// WoW global 0x100: the source follows the model to the nearest M2
+        /// ancestor it is attached under, where without it only the direct
+        /// parent can be one (M2_FLAGS_RE.md §3.6).
+        bool boneSourceRelinks = false;
         /// This emitter's particles are models, not quads, so it lives in the
         /// service's ChildModel id space rather than the Billboard one.
         bool modelParticle = false;
+        M2ParticleSort m2Sort;
 
         /// @brief The StarCraft II block — everything a `PAR_` animates.
         ///
@@ -1073,21 +1102,19 @@ struct FrameState {
     };
     std::vector<ParticleFrameState> particleStates;
 
-    /// @brief One bone of the bone-emitter table: a segment to spawn along and
-    ///        the plane to scatter around it.
+    /// @brief One bone of a WoW bone emitter's spawn table (12.1 `sub_141970E40`,
+    ///        M2_FLAGS_RE.md §3.6).
     ///
-    /// Per *model*, not per emitter — the client builds one table and every
-    /// bone generator on the model picks out of it
-    /// (`CBoneGeneratorBase::CreateBoneEmitterTable` @0x10169d1a0).
+    /// Built from the emitter's SOURCE model — the one it is attached under,
+    /// never its own — by IAnimationSource::BoneSpawnTable, and handed to the
+    /// emitter by the actor layer.
     struct BoneSpawn {
-        Vector3f pos{0, 0, 0};       ///< The bone's own position, model space.
+        Vector3f pos{0, 0, 0};       ///< The bone's pivot through its matrix and the source's world.
         Vector3f parentPos{0, 0, 0}; ///< Its parent's; equal to @ref pos when it has none.
-        Vector3f axisA{1, 0, 0};     ///< Bone direction; the scatter plane's first axis.
-        Vector3f axisB{0, 0, 1};     ///< A perpendicular; the plane's second axis.
+        Vector3f axisA{1, 0, 0};     ///< The rest-pose scatter axes, both across the bone.
+        Vector3f axisB{0, 0, 1};
         bool hasParent = false;
     };
-    /// Filled only when some emitter reports @ref ParticleFrameState::boneGenerator.
-    std::vector<BoneSpawn> boneSpawnTable;
 
     /// @brief One animation player as StarCraft II's squirt reader walks it.
     ///

@@ -666,6 +666,8 @@ void whiteout_flakes_FlakesActorView_SetIgnoreNonLooping(whiteout_FlakesActorVie
 uint32_t whiteout_flakes_FlakesActorView_TeamColor(const whiteout_FlakesActorView* self);
 /* Set the team colour from sRGB byte components. */
 void whiteout_flakes_FlakesActorView_SetTeamColor(whiteout_FlakesActorView* self, uint8_t r, uint8_t g, uint8_t b);
+/* A World of Warcraft model's fade, which its attachments always inherit. */
+void whiteout_flakes_FlakesActorView_SetModelFade(whiteout_FlakesActorView* self, float fade);
 /* Mark this actor as host-driven so `Renderer::Tick` skips evaluating it. Used by the Max plugin, which receives time scrubs from Max's timeline and evaluates manually via @ref EvaluateAndApply. */
 void whiteout_flakes_FlakesActorView_SetRoleExternal(whiteout_FlakesActorView* self);
 /* @name Animation cursor @{ */

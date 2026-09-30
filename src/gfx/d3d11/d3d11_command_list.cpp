@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <cassert>
 #include <cstring>
 #include "d3d11_command_list.h"
@@ -61,6 +62,38 @@ bool D3D11CommandList::BeginDepthSlicePass(TextureHandle depth, u32 arraySlice, 
     ctx->OMSetRenderTargets(0, nullptr, dsv);
     ctx->ClearDepthStencilView(dsv, D3D11_CLEAR_DEPTH | D3D11_CLEAR_STENCIL, clearDepth,
                                clearStencil);
+    return true;
+}
+
+bool D3D11CommandList::BeginColorSubresourcePass(const TextureHandle* colors, u32 colorCount,
+                                                 u32 mip, u32 slice,
+                                                 const f32 (*clearColors)[4]) {
+    assert(!inRenderPass_ && "Nested BeginRenderPass");
+    if (colorCount == 0 || colorCount > kMaxColorAttachments)
+        return false;
+    ID3D11RenderTargetView* rtvs[kMaxColorAttachments] = {};
+    i32 width = 0;
+    i32 height = 0;
+    for (u32 i = 0; i < colorCount; ++i) {
+        auto* entry = device_.GetTexture(colors[i]);
+        rtvs[i] = entry ? device_.SubresourceRtv(*entry, mip, slice) : nullptr;
+        if (!rtvs[i])
+            return false;
+        const i32 w = std::max(1, entry->desc.width >> mip);
+        const i32 h = std::max(1, entry->desc.height >> mip);
+        if (i > 0 && (w != width || h != height))
+            return false;
+        width = w;
+        height = h;
+    }
+    inRenderPass_ = true;
+    auto* ctx = device_.GetD3DContext();
+    ctx->OMSetRenderTargets(colorCount, rtvs, nullptr);
+    if (clearColors)
+        for (u32 i = 0; i < colorCount; ++i)
+            ctx->ClearRenderTargetView(rtvs[i], clearColors[i]);
+    SetViewport({0.0f, 0.0f, static_cast<f32>(width), static_cast<f32>(height), 0.0f, 1.0f});
+    SetScissor({0, 0, width, height});
     return true;
 }
 
@@ -134,8 +167,15 @@ void D3D11CommandList::BindPipeline(PipelineHandle h) {
 
         f32 blendFactor[4] = {0, 0, 0, 0};
         ctx->OMSetBlendState(pso->blendState, blendFactor, 0xFFFFFFFF);
-        ctx->OMSetDepthStencilState(pso->depthState, 0);
+        depthState_ = pso->depthState;
+        ctx->OMSetDepthStencilState(depthState_, stencilRef_);
     }
+}
+
+void D3D11CommandList::SetStencilRef(u32 ref) {
+    stencilRef_ = ref;
+    if (depthState_)
+        device_.GetD3DContext()->OMSetDepthStencilState(depthState_, ref);
 }
 
 void D3D11CommandList::BindVertexBuffer(u32 slot, BufferHandle h, u32 stride, u32 offset) {
@@ -171,6 +211,24 @@ void D3D11CommandList::BindConstantBuffer(ShaderStage stage, u32 slot, BufferHan
 void D3D11CommandList::BindShaderResource(ShaderStage stage, u32 slot, TextureHandle h) {
     auto* entry = device_.GetTexture(h);
     ID3D11ShaderResourceView* srv = entry ? entry->srv : nullptr;
+    auto* ctx = device_.GetD3DContext();
+    switch (stage) {
+    case ShaderStage::Vertex:
+        ctx->VSSetShaderResources(slot, 1, &srv);
+        break;
+    case ShaderStage::Pixel:
+        ctx->PSSetShaderResources(slot, 1, &srv);
+        break;
+    case ShaderStage::Compute:
+        ctx->CSSetShaderResources(slot, 1, &srv);
+        break;
+    }
+}
+
+void D3D11CommandList::BindShaderResourceMip(ShaderStage stage, u32 slot, TextureHandle h,
+                                             u32 mip) {
+    auto* entry = device_.GetTexture(h);
+    ID3D11ShaderResourceView* srv = entry ? device_.MipSrv(*entry, mip) : nullptr;
     auto* ctx = device_.GetD3DContext();
     switch (stage) {
     case ShaderStage::Vertex:

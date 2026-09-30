@@ -2,6 +2,8 @@
 
 #include "gfx/gfx.h"
 
+struct ID3D11DepthStencilState;
+
 namespace whiteout::flakes::gfx::d3d11 {
 
 class D3D11Device;
@@ -19,6 +21,8 @@ public:
                              u8 clearStencil, bool loadDepth) override;
     bool BeginDepthSlicePass(TextureHandle depth, u32 arraySlice, f32 clearDepth,
                              u8 clearStencil) override;
+    bool BeginColorSubresourcePass(const TextureHandle* colors, u32 colorCount, u32 mip,
+                                   u32 slice, const f32 (*clearColors)[4]) override;
     void EndRenderPass() override;
 
     // GPU profiler zones are Vulkan-only today. Stubs keep the
@@ -29,6 +33,7 @@ public:
 
     void SetViewport(const Viewport&) override;
     void SetScissor(const Scissor&) override;
+    void SetStencilRef(u32 ref) override;
 
     void BindPipeline(PipelineHandle) override;
 
@@ -36,6 +41,7 @@ public:
     void BindIndexBuffer(BufferHandle, Format) override;
     void BindConstantBuffer(ShaderStage, u32 slot, BufferHandle) override;
     void BindShaderResource(ShaderStage, u32 slot, TextureHandle) override;
+    void BindShaderResourceMip(ShaderStage, u32 slot, TextureHandle, u32 mip) override;
     void BindShaderResource(ShaderStage, u32 slot, BufferHandle) override;
     void BindUnorderedAccess(u32 slot, BufferHandle) override;
     void BindSampler(ShaderStage, u32 slot, SamplerHandle) override;
@@ -51,6 +57,9 @@ public:
 private:
     D3D11Device& device_;
     bool inRenderPass_ = false;
+    // D3D11 sets the reference with the depth-stencil state, so both are kept.
+    ID3D11DepthStencilState* depthState_ = nullptr;
+    u32 stencilRef_ = 0;
 };
 
 } // namespace whiteout::flakes::gfx::d3d11

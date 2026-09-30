@@ -47,6 +47,11 @@ private:
     void BuildProfilePage(ProductId game);
     void BuildWc3Page();
     void BuildWowPage();
+    void BuildWowWindRow();
+    void BuildWowPhysicsRow();
+    void BuildWowShadowRow();
+    void BuildWowSsaoRow();
+    void BuildWowLightRows();
     void BuildSc2Page();
     void BuildD3Page();
     void BuildBackendChoice();

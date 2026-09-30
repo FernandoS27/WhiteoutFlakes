@@ -48,6 +48,9 @@ enum class TracePassSlot : u8 {
     // reason Refraction was: a baseline recorded before it existed still reads,
     // and only a model carrying a phase-3 pass records anything here.
     Distortion = 6,
+    // World of Warcraft's M2 box decals, between the depth copy and the
+    // transparent lists. Appended like the two above.
+    Decals = 7,
 };
 
 // Which producer issued the draw. `SurfacePass` (P2) only ever sees Geoset;
@@ -71,6 +74,10 @@ enum class TraceShadingModel : u8 {
     // recording rather than as a different program.
     M2MultiTexParticle = 7,
     D3Standard = 8,
+    // A World of Warcraft decal batch drawn as its projected box.
+    M2Decal = 9,
+    // A World of Warcraft projector batch drawn on its receivers.
+    M2Projected = 10,
     None = 255,
 };
 

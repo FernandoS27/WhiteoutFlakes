@@ -95,9 +95,9 @@ TEST_CASE("M2 explicit combos index s_modelShaderEffect", "[m2][shader]") {
     // the corpus ships. The two below are what the legacy fallthrough used to
     // answer for them: it happened to get 0x8022's combiner right and 0x8021's
     // wrong, and it lost the edge fade on both.
-    CHECK(M2ExplicitEffect(30).pixel == PS::Combiners_Unnamed_35);
+    CHECK(M2ExplicitEffect(30).pixel == PS::Combiners_Mod_Mod_Mod_Const);
     CHECK(M2ExplicitEffect(30).vertex == VS::Unnamed_14);
-    CHECK(M2ExplicitEffect(31).pixel == PS::Combiners_Unnamed_35);
+    CHECK(M2ExplicitEffect(31).pixel == PS::Combiners_Mod_Mod_Mod_Const);
     CHECK(M2ExplicitEffect(31).vertex == VS::Unnamed_15);
     CHECK(M2ExplicitEffect(32).pixel == PS::Combiners_Opaque);
     CHECK(M2ExplicitEffect(32).vertex == VS::Diffuse_T1);
@@ -147,4 +147,38 @@ TEST_CASE("M2 combiner sampler counts match their paired vertex shader", "[m2][s
         CHECK(M2PixelShaderTextureCount(e.pixel) ==
               vsUnits[static_cast<whiteout::flakes::u32>(e.vertex)]);
     }
+}
+
+TEST_CASE("M2 env mode is the one M2GetVertexShaderID hands back", "[m2][shader]") {
+    // 12.1's cb0[5].y: 1 sphere-maps the first unit, 2 the second, 3 both.
+    CHECK(M2EnvModeFor(VS::Diffuse_Env) == 1);
+    CHECK(M2EnvModeFor(VS::Diffuse_Env_T1) == 1);
+    CHECK(M2EnvModeFor(VS::Diffuse_EdgeFade_Env) == 1);
+    CHECK(M2EnvModeFor(VS::Diffuse_T1_Env) == 2);
+    CHECK(M2EnvModeFor(VS::Diffuse_T1_Env_T1) == 2);
+    CHECK(M2EnvModeFor(VS::Diffuse_T1_Env_T2) == 2);
+    CHECK(M2EnvModeFor(VS::Diffuse_Env_Env) == 3);
+    for (const VS vs : {VS::Diffuse_T1, VS::Diffuse_T1_T2, VS::Diffuse_T1_T1, VS::Diffuse_T2,
+                        VS::Diffuse_EdgeFade_T1, VS::Diffuse_EdgeFade_T1_T2,
+                        VS::Diffuse_T1_T2_T1})
+        CHECK(M2EnvModeFor(vs) == 0);
+}
+
+TEST_CASE("M2 texture-transform slots are filled per vertex shader", "[m2][shader]") {
+    // `sub_1418FCFC0`: slot 0 is unit 0's; slot 1 unit 1's for the T1_T2 family,
+    // unit 2's for T1_Env_T2 and unit 0's for T2, whose uv1 reads slot 1.
+    const auto slots = [](VS vs) { return M2TextureSlotsFor(vs); };
+    CHECK(slots(VS::Diffuse_T1).slot0 == 0);
+    CHECK(slots(VS::Diffuse_T1).slot1 == -1);
+    CHECK(slots(VS::Diffuse_T1_T1).slot1 == -1);
+    CHECK(slots(VS::Diffuse_Env_T1).slot0 == 0);
+    CHECK(slots(VS::Diffuse_Env_T1).slot1 == -1);
+    CHECK(slots(VS::Diffuse_T1_T2).slot1 == 1);
+    CHECK(slots(VS::Diffuse_T1_T2_T1).slot1 == 1);
+    CHECK(slots(VS::Diffuse_EdgeFade_T1_T2).slot1 == 1);
+    CHECK(slots(VS::Diffuse_T1_Env_T2).slot0 == 0);
+    CHECK(slots(VS::Diffuse_T1_Env_T2).slot1 == 2);
+    CHECK(slots(VS::Diffuse_T2).slot0 == -1);
+    CHECK(slots(VS::Diffuse_T2).slot1 == 0);
+    CHECK(slots(VS::Diffuse_Env_Env).slot0 == -1);
 }

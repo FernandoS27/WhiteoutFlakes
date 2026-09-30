@@ -14,6 +14,7 @@
 #include "whiteout/flakes/types.h"
 #include "whiteout/flakes/util/coordinate_system.h"
 
+#include <functional>
 #include <memory>
 #include <optional>
 #include <unordered_map>
@@ -52,6 +53,37 @@ enum class ActorRole : u8 {
     Skinned,    // rides the parent's skeleton: same transform, bones copied per
                 // `skinnedParentBone`. See there.
 };
+
+/// @brief WoW 12.1's model render state, the block at `model+912`
+///        (M2_FLAGS_RE.md §3.2). A host sets an actor's own; the ticker folds in
+///        its parent's every frame. Only the `.m2` path reads it.
+struct ModelRenderState {
+    f32 alpha = 1.0f;  ///< the model's: particles, ribbons and lights read it
+    f32 alpha2 = 1.0f; ///< the geometry's; on an actor's own state, the factor on alpha
+    f32 fade = 1.0f;
+    Vector3f diffuse{1.0f, 1.0f, 1.0f};
+    Vector3f emissive{0.0f, 0.0f, 0.0f};
+};
+
+/// @brief `0x1418C94F0`: @p own with @p parent's folded in (null for none).
+///        Global 0x4 (@p keepOwn) takes nothing from the parent but its fade.
+inline ModelRenderState FoldModelRenderState(const ModelRenderState& own,
+                                             const ModelRenderState* parent, bool keepOwn) {
+    ModelRenderState s = own;
+    s.alpha2 = own.alpha * own.alpha2;
+    if (!parent)
+        return s;
+    s.fade *= parent->fade;
+    if (keepOwn)
+        return s;
+    s.alpha *= parent->alpha;
+    s.alpha2 *= parent->alpha2;
+    s.diffuse = {s.diffuse.x * parent->diffuse.x, s.diffuse.y * parent->diffuse.y,
+                 s.diffuse.z * parent->diffuse.z};
+    s.emissive = {s.emissive.x + parent->emissive.x, s.emissive.y + parent->emissive.y,
+                  s.emissive.z + parent->emissive.z};
+    return s;
+}
 
 struct Actor {
     u32 handle = 0;
@@ -118,7 +150,7 @@ struct Actor {
     // floating point.
     const Matrix44f& ScaledWorldTransform() const {
         const bool rebase = sourceSpace != kDefaultCoordSpace;
-        if (worldScale == 1.0f && !rebase)
+        if (worldScale == 1.0f && !rebase && !groundTilted)
             return worldTransform;
         // Basis change first, then scale, then the host's matrix: the first
         // two act on model-space geometry, and the host writes the last one in
@@ -127,9 +159,32 @@ struct Actor {
         Matrix44f m = Matrix44f::scaling({worldScale, worldScale, worldScale});
         if (rebase)
             m = CoordinateSystem::BasisChange(sourceSpace, kDefaultCoordSpace) * m;
+        if (groundTilted)
+            m = m * groundTilt;
         scaledWorld_ = m * worldTransform;
         return scaledWorld_;
     }
+
+    // WoW 12.1's ground alignment (M2_FLAGS_RE.md §3.1): the unit's smoothed
+    // ground normal, and the model-space tilt the ticker derives from it each
+    // frame. Untilted, the transform is the bits it always was.
+    Vector3f groundNormal{0.0f, 0.0f, 1.0f};
+    Matrix44f groundTilt = Matrix44f::identity();
+    bool groundTilted = false;
+
+    // WoW's model render state: the host's (ActorView::SetModelColor /
+    // SetModelFade) and this frame's with the parent's folded in (FrameTicker).
+    ModelRenderState modelState;
+    ModelRenderState renderState;
+
+    // Last frame's origin, for the velocity a WoW vegetation phantom reads off
+    // a pusher (FrameTicker).
+    Vector3f lastOrigin{0.0f, 0.0f, 0.0f};
+    bool hasLastOrigin = false;
+
+    // The animation this frame's clip plays (`M2Sequence.id`), for a child's
+    // `.phys` PHAO list (FrameTicker). Empty off the `.m2` path or at rest.
+    std::optional<u32> wowAnimationId;
 
     animation::AnimationDriver animation;
 
@@ -161,6 +216,10 @@ struct Actor {
     // actor it rebuilt with a generated ladder, and never touches the user's
     // saved override (EDIT_MODE_MODELLING_PLAN.md C17).
     i32 lodPin = -1;
+    // WoW's skin LOD, chosen every frame by the ticker (M2_FLAGS_RE.md §3.18a):
+    // the level drawn, -1 for a model without LDV1 LODs, and the one requested.
+    i32 autoLod = -1;
+    i32 requestedLod = 0;
 
     // When set, global-sequence tracks are evaluated at this time instead of
     // the scene clock's. The editor pins them to its playhead, so a moment on
@@ -172,6 +231,27 @@ struct Actor {
     // them back to their animation, which is the resting state and the default.
     // Host-set: nothing in a model file says what a unit is shooting at.
     std::optional<Vector3f> aimTarget;
+
+    // World of Warcraft bone wind's phase pool (12.1 `CM2Model+0x6A8`), per
+    // actor and starting at 0; the source advances it (BoneWindInputs).
+    f32 windPhase[3] = {0.0f, 0.0f, 0.0f};
+
+    // World of Warcraft ground snap (bone 0x80000): offsets latched on the
+    // first frame (12.1 `CM2Model+0x698`/`+0x6A0`), and the projection pad
+    // (`+0x740`, default 4 yards) the snap grows and M2 decals project over.
+    std::vector<Vector3f> groundSnap;
+    bool groundSnapLatched = false;
+    f32 projectionPad = 4.0f;
+    // A World of Warcraft unit: 12.1 creates the map entity of a unit or a
+    // player with flag 0x40, and its three ambients take the character ambient
+    // multiplier. The host decides; an attached model follows its root.
+    bool wowUnit = false;
+
+    // Per-node blend modificator and its absolute bit (PoseRequest::nodeWeights):
+    // World of Warcraft's helmet scaling and cloak dampening write these. Empty
+    // leaves every node at 1.
+    std::vector<f32> nodeWeights;
+    std::vector<u8> nodeAbsoluteWeights;
 
     // Bones a pose stage took over, collected after the stages run and fed into
     // the NEXT frame's PoseRequest so the sampler skips them.
@@ -205,11 +285,11 @@ struct Actor {
     //
     // A rig that rides another is not the same rig: World of Warcraft's
     // collections models — a Dracthyr's horns — carry thirteen bones against
-    // the character's two hundred and fifty-five, and the two are paired by key
-    // bone rather than by index. So the pairing is resolved once at spawn and
-    // the per-frame job is a copy. An entry left at -1 still composes onto its
-    // parent chain normally, which is what the one unpaired link in that chain
-    // needs.
+    // the character's two hundred and fifty-five, and 12.1 pairs them by bone
+    // name CRC (profiles::wow::BindCollectionsPiece). So the pairing is
+    // resolved once at spawn and the per-frame job is a copy. An entry left at
+    // -1 still composes onto its parent chain normally; an empty list rides the
+    // parent's origin on the actor's own animation.
     std::vector<i32> skinnedParentBone;
 
     // A child that rides one of its PARENT's bones with a fixed frame inside
@@ -404,5 +484,19 @@ struct Actor {
 /// @p parentBones may be empty, which places the child at the parent's origin.
 Matrix44f BoneRidingTransform(const Actor& parent, std::span<const Matrix44f> parentBones,
                               const Actor& child);
+
+/// @brief A WoW bone emitter's source (12.1, M2_FLAGS_RE.md §3.6), with its
+///        spawn table in @p table.
+///
+/// Never @p actor itself: with global 0x100 (@p relinks) the nearest ancestor
+/// whose model can be a source, without it only the direct parent. Null, and
+/// @p table empty, when there is none. @p find looks an actor up by handle.
+///
+/// The table is in the source's game units. 12.1 places a spawn with the
+/// source's world and then applies that world again, as the emitter's frame;
+/// dividing the renderer's scale out of the first placement keeps it to one.
+const Actor* ResolveBoneEmitterSource(const Actor& actor, bool relinks,
+                                      const std::function<const Actor*(u32)>& find,
+                                      std::vector<FrameState::BoneSpawn>& table);
 
 } // namespace whiteout::flakes::renderer::model

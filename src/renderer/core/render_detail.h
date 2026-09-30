@@ -45,7 +45,12 @@ struct RenderableView {
     // is here for the shading models that need the factor itself, which so far
     // is anything reading a falloff radius authored in game units.
     f32 worldScale = 1.0f;
+    // World of Warcraft's projection pad in yards (Actor::projectionPad).
+    f32 projectionPad = 4.0f;
+    // Actor::wowUnit, its root's for an attached model.
+    bool wowUnit = false;
     f32 parentVisibility = 1.0f;
+    model::ModelRenderState renderState; // WoW's; see Actor::renderState
     bool mirrored = false; // reversed winding — see Actor::mirrored
     bool hasLods = false;
     u32 teamColor = 0x000000FFu;
@@ -82,6 +87,25 @@ struct CollectedDrawLists {
     std::vector<model::FrameState::LightState> sceneLights;
 };
 
+// The camera as 12.1's sort keys read it. The client's view space looks down
+// +Z, which `forward` stands in for.
+struct M2SortCamera {
+    Vector3f position = {0, 0, 0};
+    Vector3f forward = {0, 0, 1}; // unit
+};
+
+// What IShadingModel::M2SortKeys reads besides the surface.
+struct M2SortInputs {
+    M2SortCamera camera;
+    f32 modelDist = 0.0f;
+};
+
+// 12.1's `modelDist` (sub_1418C9EF0): the model origin's squared distance from
+// the camera. An attachment or a collections piece takes the model it rides.
+f32 M2ModelDistance(const model::Actor& actor,
+                    const std::unordered_map<u32, std::unique_ptr<model::Actor>>& actors,
+                    const M2SortCamera& camera);
+
 // `shadingModel` both stamps every item's SurfaceKey and answers what each
 // geoset currently classifies as. Classification is asked every frame and is
 // never cached: WC3's rule is genuinely animated — it reports "some layer is
@@ -100,15 +124,14 @@ struct CollectedDrawLists {
 // why the multi-model toggle has to be per-geoset. It changes only which model
 // each item *names*; classification and collection stay the WC3 model's, so
 // with the flag false every key is what it was.
-// `m2DistanceSortGeometry` is RenderSettings::M2DistanceSortGeometry. Off, a
-// transparent `.m2` geo item gets sort distance 0 — what the client passes —
-// so distance ties across all geometry and TransparentOrder falls through to
-// priorityPlane and materialLayer. WC3 items always carry their real distance.
+// `m2Sort` is set when the profile's DrawSort() is M2: the transparent items
+// then carry 12.1's keys (M2SortKey) and both lists sort with the M2
+// comparators.
 CollectedDrawLists BuildDrawLists(
     const std::unordered_map<u32, std::unique_ptr<model::Actor>>& models, i32 selectedLod,
     const Vector3f& cameraPos, const shading::IShadingModel& shadingModel,
     bool unlitOddGeosets = false, const shading::ShadingRegistry* registry = nullptr,
-    bool m2DistanceSortGeometry = false);
+    const M2SortCamera* m2Sort = nullptr);
 
 // Bind a RenderableView to an actor's render state. Shared by BuildDrawLists
 // and by the shadow pass, which classifies casters with the same rule the

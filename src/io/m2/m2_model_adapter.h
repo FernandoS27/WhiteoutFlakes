@@ -55,6 +55,7 @@
 // ============================================================================
 
 #include "io/m2/m2_animation.h"
+#include "io/wow/bone_wind_table.h"
 #include "whiteout/flakes/content_provider.h"
 #include "whiteout/flakes/model_source.h"
 
@@ -226,6 +227,31 @@ public:
         hasParticleColors_ = false;
     }
 
+    /// @brief The sway parameters of a bone-wind model (global 0x40000), from
+    ///        `BoneWindModifiers` by the model's FileDataID. The defaults stand
+    ///        until a host sets them, as they do for most wind models.
+    void SetBoneWind(const wow::BoneWindParams& params) {
+        windParams_ = params;
+    }
+    bool HasBoneWind() const noexcept {
+        return boneWind_;
+    }
+    /// @brief The non-root bones a frame evaluates, in 12.1's order; each one
+    ///        advances the wind phase once.
+    const std::vector<u32>& WindEvaluationOrder() const noexcept {
+        return windBones_;
+    }
+
+    /// @brief The model's own per-bone blend modificators (12.1 `bone+0x80`),
+    ///        as the game's per-model calls set them — helmet scaling on a
+    ///        character body. A host's PoseRequest::nodeWeights wins over them.
+    void SetBlendModificators(std::vector<f32> modificators) {
+        blendModificators_ = std::move(modificators);
+    }
+    const std::vector<f32>& BlendModificators() const noexcept {
+        return blendModificators_;
+    }
+
     /// @brief Draw only the submeshes whose `skinSectionId` is in @p ids.
     ///
     /// A character `.m2` ships every hairstyle, every beard and every armour
@@ -304,6 +330,10 @@ public:
     ///        MDX path (see core/ribbon_dialect.h); this only reports the
     ///        static half — rate, lifespan, gravity, sprite grid, material.
     std::vector<renderer::effects::RibbonEmitterConfig> GetRibbonConfigs() override;
+    /// @brief One slot per `M2Attachment`, keyed by its id. An `.m2` names no
+    ///        model for any of them: the game hangs items there, and so can a
+    ///        host (ModelLoader::AttachChild).
+    std::vector<renderer::model::AttachmentConfig> GetAttachmentConfigs() override;
     /// @brief The `.phys` rigid bodies, as wireframes for the Collisions view.
     ///
     /// `.m2` has no CLID chunk, so this slot was empty — and a ragdoll is exactly what it is
@@ -359,6 +389,36 @@ public:
     ///        WDX_ENABLE_PHYSICS, where the stage does not exist at all.
     void CreatePoseStages(renderer::animation::PoseStageList& out) const override;
 
+    /// @brief 12.1's spawn table with this model as a bone emitter's source:
+    ///        every bone a batch's section references, less the 0x800 ones,
+    ///        at `pivot · bone · world`, with rest-pose scatter axes.
+    bool BoneSpawnTable(std::span<const Matrix44f> bones, const Matrix44f& world,
+                        std::vector<renderer::model::FrameState::BoneSpawn>& out) const override;
+
+    /// @brief What 12.1's entity LOD reads off the file (M2_FLAGS_RE.md §3.18a):
+    ///        how many LOD skins loaded (1: none), LDV1's flags, `D` and `λ`, and
+    ///        the Stand sequence's bounds.
+    struct LodInfo {
+        u32 levels = 1;
+        u16 flags = 0;
+        f32 lodDistance = 0.0f;
+        f32 lambda = 1.0f;
+        f32 radius = 0.0f;
+        Vector3f center{0.0f, 0.0f, 0.0f};
+    };
+    const LodInfo& Lod() const noexcept {
+        return lodInfo_;
+    }
+
+    bool KeepsOwnRenderState() const override {
+        return hasFlag(model_.globalFlags.value, ::whiteout::m2::GlobalFlag::NoParentRenderState);
+    }
+
+    /// @brief The model's `globalFlags & 3`, and the clip's sequence record from
+    ///        whichever table plays it.
+    bool GroundAlignment(const ClipRef& clip,
+                         renderer::model::GroundAlignInfo& out) const override;
+
     /// @brief How many submeshes the chosen profile contributed. What the
     ///        geometry test asserts against.
     std::size_t SubmeshCount() const {
@@ -369,6 +429,17 @@ public:
         return model_;
     }
 
+    /// @brief The SKPD parent's sequences this model plays, as indices into its
+    ///        table, in the order GetSequences lists them after the model's own.
+    std::vector<u32> ParentSequencesPlayed() const {
+        std::vector<u32> out;
+        for (const SequenceRef& ref : sequenceTable_) {
+            if (ref.parent)
+                out.push_back(ref.index);
+        }
+        return out;
+    }
+
     /// @brief Which `skinProfiles` entry GetMeshes read. The surface table has
     ///        to be built against the same one — batches are per profile.
     std::size_t ProfileIndex() const {
@@ -376,21 +447,40 @@ public:
     }
 
 private:
-    void EvaluateBones(const M2AnimTime& at, bool bindPose, const PoseRequest& req,
+    /// One entry per sequence GetSequences lists: the model's own, then those of
+    /// its `.skel`'s SKPD parent that 12.1 would play from there.
+    struct SequenceRef {
+        bool parent = false;
+        u32 index = 0;
+    };
+    void BuildSequenceTable();
+    const ::whiteout::m2::Sequence* SequenceOf(const SequenceRef& ref) const;
+
+    void EvaluateBones(const M2Clocks& clocks, const PoseRequest& req,
                        renderer::model::FrameState& fs) const;
-    void EvaluateTextureTransforms(const M2AnimTime& at, bool bindPose,
-                                   renderer::model::FrameState& fs) const;
-    void EvaluateSurfaces(const M2AnimTime& at, bool bindPose,
+    void EvaluateTextureTransforms(const M2Clocks& clocks, renderer::model::FrameState& fs) const;
+    /// @p at is the model-track time (defaults under a parent clip); @p boneAt
+    /// is the clip's own, which PADC's parent texture weights are sampled at.
+    void EvaluateSurfaces(const M2AnimTime& at, const M2AnimTime& boneAt, bool bindPose,
                           renderer::model::FrameState& fs) const;
-    void EvaluateLights(const M2AnimTime& at, const Matrix44f& world,
+    // Each element on the clock of its own bone's owner.
+    void EvaluateLights(const M2Clocks& clocks, const Matrix44f& world,
                         renderer::model::FrameState& fs) const;
-    void EvaluateRibbons(const M2AnimTime& at, const Matrix44f& world,
+    void EvaluateRibbons(const M2Clocks& clocks, const Matrix44f& world,
                          renderer::model::FrameState& fs) const;
-    /// @brief Fill @ref FrameState::boneSpawnTable when any emitter spawns off
-    ///        the skeleton. One table per model, shared by every bone emitter.
-    void BuildBoneSpawnTable(renderer::model::FrameState& fs) const;
-    void EvaluateParticles(const M2AnimTime& at, const Matrix44f& world,
+    void EvaluateAttachments(const M2Clocks& clocks, const Matrix44f& world,
+                             renderer::model::FrameState& fs) const;
+    void EvaluateParticles(const M2Clocks& clocks, const Matrix44f& world, u32 requestedLod,
                            renderer::model::FrameState& fs) const;
+    M2Clocks BuildClocks(const PoseRequest& req) const;
+    // One LOD skin's share of GetMeshes, GetSkinWeights and EvaluateSurfaces.
+    void AppendSkinMeshes(const ::whiteout::m2::SkinProfile& skin, u32 lod,
+                          std::vector<renderer::model::MeshData>& out);
+    void AppendSkinWeights(const ::whiteout::m2::SkinProfile& skin, u32 lod,
+                           std::vector<renderer::model::SkinWeightData>& out) const;
+    void EvaluateSkinSurfaces(const ::whiteout::m2::SkinProfile& skin, i32 surfaceBase,
+                              const M2AnimTime& at, const M2AnimTime& boneAt,
+                              renderer::model::FrameState& fs) const;
     /// Re-derive `geosetHidden_` from the id set and the emission order. Both
     /// arrive independently — the set from the host, the order from GetMeshes —
     /// so whichever lands second rebuilds.
@@ -434,6 +524,26 @@ private:
     // `globalLoops` flattened at construction. Evaluate is const and needs the
     // periods every frame; GetGlobalSequences hands the same list to the loader.
     std::vector<u32> globalLoops_;
+    std::vector<SequenceRef> sequenceTable_;
+    bool boneWind_ = false;
+    // Any bone carries 0x80000 and the model takes AnimateBoneMT, the only path
+    // that snaps (an external skeleton's AnimateBoneST has none).
+    bool groundSnap_ = false;
+    wow::BoneWindParams windParams_;
+    std::vector<u32> windBones_;
+    std::vector<f32> blendModificators_;
+    // 12.1's one-bone fast path: bone 0 is identity and never animates.
+    bool rootFastPath_ = false;
+    // The static half of BoneSpawnTable, which the client builds once per file.
+    struct BoneSpawnSource {
+        u16 bone = 0;
+        i16 parent = -1;
+        Vector3f axisA{1, 0, 0};
+        Vector3f axisB{0, 0, 1};
+    };
+    std::vector<BoneSpawnSource> boneSpawnSources_;
+    LodInfo lodInfo_;
+    void BuildBoneSpawnSources();
 };
 
 } // namespace whiteout::flakes::io

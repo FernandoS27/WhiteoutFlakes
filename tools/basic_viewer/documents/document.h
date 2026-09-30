@@ -70,6 +70,9 @@ struct AnimTrackInfo {
     i32 sequence = 0;
     /// Every sub-track of the sequence when empty, which is what a plain play does.
     std::optional<i32> subtrack;
+    /// The key bone whose subtree the play drives, as World of Warcraft's
+    /// per-bone sequences do; the whole model when empty.
+    std::optional<i32> rootNode;
     f32 weight = 1.0f;
     f32 speed = 1.0f;
     bool loop = true;

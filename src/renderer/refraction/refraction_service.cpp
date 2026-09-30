@@ -23,8 +23,11 @@ struct MaskVertex {
     Vector2f uv0;
     Vector2f uv1;
     Vector2f uv2;
+    // Beside layer 2: 1 where the emitter fades against the depth copy.
+    f32 soft = 0.0f;
+    f32 unused = 0.0f;
 };
-static_assert(sizeof(MaskVertex) == 52, "MaskVertex must stay tightly packed");
+static_assert(sizeof(MaskVertex) == 60, "MaskVertex must stay tightly packed");
 
 struct MaskVsCb {
     Matrix44f world;
@@ -34,6 +37,7 @@ struct MaskVsCb {
 
 struct MaskPsCb {
     f32 params[4];
+    f32 soft[4];
 };
 
 struct ApplyCb {
@@ -304,7 +308,7 @@ void RefractionService::EnsurePsos(gfx::Format sceneFormat, gfx::Format outputFo
         {"POSITION", 0, gfx::Format::R32G32B32_FLOAT, offsetof(MaskVertex, position)},
         {"COLOR", 0, gfx::Format::R32G32B32A32_FLOAT, offsetof(MaskVertex, color)},
         {"TEXCOORD", 0, gfx::Format::R32G32B32A32_FLOAT, offsetof(MaskVertex, uv0)},
-        {"TANGENT", 0, gfx::Format::R32G32_FLOAT, offsetof(MaskVertex, uv2)},
+        {"TANGENT", 0, gfx::Format::R32G32B32A32_FLOAT, offsetof(MaskVertex, uv2)},
     };
 
     for (usize i = 0; i < kBlendModes; ++i) {
@@ -371,8 +375,16 @@ bool RefractionService::UploadVertices(const particle::MultiTexGeometry& geo) {
     if (geo.extraUV.size() != geo.vertices.size())
         return false;
 
-    return vb_.Upload<MaskVertex>(
-        *gfx_, count, 1024, [&geo](MaskVertex* dst) { particle::InterleaveMultiTex(geo, dst); });
+    return vb_.Upload<MaskVertex>(*gfx_, count, 1024, [&geo](MaskVertex* dst) {
+        particle::InterleaveMultiTex(geo, dst);
+        for (const particle::EmitterDrawList& dl : geo.draws) {
+            const f32 soft = dl.material.softEdge ? 1.0f : 0.0f;
+            for (i32 v = dl.vertexOffset; v < dl.vertexOffset + dl.vertexCount; ++v) {
+                dst[v].soft = soft;
+                dst[v].unused = 0.0f;
+            }
+        }
+    });
 }
 
 void RefractionService::Run(gfx::IGFXCommandList* cmd, const RefractionFrameInputs& frame,
@@ -432,6 +444,11 @@ void RefractionService::Run(gfx::IGFXCommandList* cmd, const RefractionFrameInpu
             cb->params[1] = kColorScale;
             cb->params[2] = params_.maskGain;
             cb->params[3] = 0.0f;
+            // 12.1's soft refraction fades over one yard, whatever its size.
+            cb->soft[0] = frame.depthCopy != gfx::TextureHandle::Invalid ? 1.0f : 0.0f;
+            cb->soft[1] = 1.0f / ((frame.worldScale > 0.0f) ? frame.worldScale : 1.0f);
+            cb->soft[2] = 0.0f;
+            cb->soft[3] = 0.0f;
             gfx_->UnmapBuffer(maskPsCb_);
         }
     }
@@ -446,6 +463,11 @@ void RefractionService::Run(gfx::IGFXCommandList* cmd, const RefractionFrameInpu
         cmd->EndRenderPass();
     }
     if (haveGeometry) {
+        // Always something in the copy's slot: Vulkan rejects a statically read
+        // one left unbound.
+        const gfx::TextureHandle depthCopy = frame.depthCopy != gfx::TextureHandle::Invalid
+                                                 ? frame.depthCopy
+                                                 : frame.depthCopyFallback;
         cmd->BeginRenderPassLoad(mask_, frame.depth, 1.0f, 0, /*loadDepth=*/true);
         cmd->SetViewport({0, 0, w, h, 0, 1});
         for (usize i = 0; i < geo.draws.size(); ++i) {
@@ -472,6 +494,8 @@ void RefractionService::Run(gfx::IGFXCommandList* cmd, const RefractionFrameInpu
                 (i < frame.drawTextures.size()) ? frame.drawTextures[i] : gfx::TextureHandle::Invalid;
             if (tex != gfx::TextureHandle::Invalid)
                 cmd->BindShaderResource(gfx::ShaderStage::Pixel, 0, tex);
+            if (depthCopy != gfx::TextureHandle::Invalid)
+                cmd->BindShaderResource(gfx::ShaderStage::Pixel, 1, depthCopy);
             if (frame.wrapSampler != gfx::SamplerHandle::Invalid)
                 cmd->BindSampler(gfx::ShaderStage::Pixel, 0, frame.wrapSampler);
             cmd->Draw(static_cast<u32>(dl.vertexCount), static_cast<u32>(dl.vertexOffset));

@@ -56,6 +56,14 @@ struct RenderTarget {
     // Read by the DeferredLights pass. Created for every target like the two
     // above — the WC3 frames simply never bind it.
     gfx::TextureHandle gbufDiffuse = gfx::TextureHandle::Invalid;
+    // World of Warcraft 12.1's light buffer (t11): the `.m2` point lights'
+    // squared sum per pixel, RGBA16F. Created for every target like the ones
+    // above; only a WoW frame with its prepass writes it.
+    gfx::TextureHandle lightBuffer = gfx::TextureHandle::Invalid;
+    // World of Warcraft 12.1's shadow mask (t12), RGBA8, likewise.
+    gfx::TextureHandle shadowMask = gfx::TextureHandle::Invalid;
+    // World of Warcraft 12.1's ASSAO output, R16Unorm, likewise.
+    gfx::TextureHandle wowAo = gfx::TextureHandle::Invalid;
 
     // Previous frame's linearDepth. Written at the end of GTAO's temporal
     // pass (copy of the current frame's linearDepth) and sampled at the

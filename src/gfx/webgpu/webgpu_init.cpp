@@ -261,6 +261,8 @@ bool RequestDeviceSync(WebGPUDeviceState& state) {
     // this format is gated behind an explicit feature — without it every
     // CreateRenderPipeline with a stencil-bearing dsv fails validation.
     maybeEnable(wgpu::FeatureName::Depth32FloatStencil8, "Depth32FloatStencil8");
+    // RasterizerDesc::depthClip off: unclipped depth.
+    maybeEnable(wgpu::FeatureName::DepthClipControl, "DepthClipControl");
 
     // Publish the active state for DeviceLostCallback. Single-device
     // application — if that ever changes we'll need a userdata-carrying
@@ -516,6 +518,7 @@ bool WebGPUDevice::Init(bool enableValidation) {
     }
 #endif
     state.float32Filterable = state.device.HasFeature(wgpu::FeatureName::Float32Filterable);
+    state.depthClipControl = state.device.HasFeature(wgpu::FeatureName::DepthClipControl);
     std::fprintf(stderr, "[wgpu] Init: building default resources\n");
     if (!CreateDefaultResources(state)) {
         std::fprintf(stderr, "[wgpu] Init: default resources failed\n");

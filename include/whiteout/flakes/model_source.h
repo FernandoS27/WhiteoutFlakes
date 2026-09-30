@@ -114,6 +114,15 @@ private:
     TextureCacheQuery textureCacheQuery_;
 };
 
+/// @brief What WoW 12.1's ground alignment reads off a model for one clip
+///        (M2_FLAGS_RE.md §3.1).
+struct GroundAlignInfo {
+    u32 globalBits = 0;   ///< `globalFlags & 3`
+    u32 sequenceBits = 0; ///< the clip's sequence `flags & 0xE`
+    u32 durationMs = 0;
+    u32 animationId = 0; ///< its `M2Sequence.id`, the AnimationData row
+};
+
 /// @brief Animation side of a model source.
 ///
 /// Called per actor per frame. Implementations sample bone tracks,
@@ -155,6 +164,34 @@ public:
     /// Plural from the start on purpose. See @ref IPoseStage.
     virtual void CreatePoseStages(animation::PoseStageList& out) const {
         (void)out;
+    }
+
+    /// @brief This model as the SOURCE of another model's WoW bone emitters:
+    ///        what 12.1 spawns them on (M2_FLAGS_RE.md §3.6). @p bones are its
+    ///        model-space node matrices and @p world its scaled world.
+    ///
+    /// False, the default, for a model that cannot be a source — every format
+    /// but `.m2`.
+    virtual bool BoneSpawnTable(std::span<const Matrix44f> bones, const Matrix44f& world,
+                                std::vector<FrameState::BoneSpawn>& out) const {
+        (void)bones;
+        (void)world;
+        (void)out;
+        return false;
+    }
+
+    /// @brief WoW global flag 0x4: the model takes none of its parent's render
+    ///        state but the fade (M2_FLAGS_RE.md §3.2).
+    virtual bool KeepsOwnRenderState() const {
+        return false;
+    }
+
+    /// @brief WoW 12.1's ground-alignment inputs for @p clip. False, the
+    ///        default, for every format without it.
+    virtual bool GroundAlignment(const ClipRef& clip, GroundAlignInfo& out) const {
+        (void)clip;
+        (void)out;
+        return false;
     }
 };
 

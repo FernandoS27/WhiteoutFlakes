@@ -206,13 +206,15 @@ void MetalDevice::Destroy(TextureHandle h) {
     const u64 bytes = moved.byteSize;
     id<MTLTexture> mtl = moved.texture;
     id<MTLTexture> mtlLinear = moved.viewLinear;
+    std::vector<id<MTLTexture>> mtlMipViews = std::move(moved.mipViews);
     {
         std::lock_guard<std::mutex> lock(state.pendingDeletesMutex);
         state.pendingDeletes.push_back(PendingDelete{
             retireAfter,
-            [mtl, mtlLinear, &state, bytes]() {
+            [mtl, mtlLinear, mtlMipViews, &state, bytes]() {
                 (void)mtl;
                 (void)mtlLinear;
+                (void)mtlMipViews;
                 state.gpuBytesFreed.fetch_add(bytes, std::memory_order_relaxed);
             },
         });

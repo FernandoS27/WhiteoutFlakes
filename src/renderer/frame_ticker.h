@@ -16,10 +16,22 @@
 
 #include "whiteout/flakes/types.h"
 
+#include "whiteout/flakes/pose_stage.h"
+
+#include <functional>
 #include <span>
+#include <vector>
+
+namespace whiteout::flakes {
+struct ClipRef;
+}
 
 namespace whiteout::flakes::renderer::animation {
 struct ActorEvalContext;
+}
+
+namespace whiteout::flakes::io::wow {
+class AnimationDataTable;
 }
 
 namespace whiteout::flakes::renderer {
@@ -29,7 +41,35 @@ class SceneManager;
 
 namespace model {
 struct Actor;
+struct FrameState;
+struct ModelRenderState;
 }
+
+#if WDX_ENABLE_M2
+/// @brief @p actor's WoW render state this frame: its own, with the model it
+///        is attached to folded in (FoldModelRenderState). @p find looks an
+///        actor up by handle; the parent's must already be current.
+void UpdateWowRenderState(model::Actor& actor,
+                          const std::function<const model::Actor*(u32)>& find);
+
+/// @brief What reaches a WoW model's particles, ribbons and lights of its
+///        render state: alpha times fade (M2_FLAGS_RE.md §3.2).
+void ApplyWowRenderStateToEffects(model::FrameState& fs, const model::ModelRenderState& state);
+
+/// @brief 12.1's entity LOD for one `.m2` actor this frame (M2_FLAGS_RE.md
+///        §3.18a): Actor::autoLod and Actor::requestedLod, from the eye in
+///        world space and `camF` (profiles::wow::M2LodCameraFactor). @p find
+///        looks an actor up by handle; a parent's LOD must already be current.
+void UpdateWowLod(model::Actor& actor, const Vector3f& eye, f32 cameraFactor,
+                  const std::function<const model::Actor*(u32)>& find);
+
+/// @brief 12.1's unit-path ground alignment for one `.m2` actor this frame
+///        (M2_FLAGS_RE.md §3.1): its smoothed ground normal and model-space
+///        tilt, from the scene's ground query. Run before its world is read.
+void UpdateWowGroundTilt(model::Actor& actor, const ClipRef& clip,
+                         const animation::ActorEvalContext& ctx,
+                         const io::wow::AnimationDataTable& animationData);
+#endif
 
 class FrameTicker {
 public:
@@ -48,8 +88,16 @@ public:
     // Actor::EvaluateAndApply directly.
 
 private:
+    // This frame's WoW vegetation pushers (EvaluateActorTree).
+    std::vector<animation::VegetationPusher> pushers_;
+
     void UpdateAttachments();
     void EvaluateActorTree(f32 dt);
+#if WDX_ENABLE_M2
+    // 12.1's `Physics_Update` after every model has run its stages: the scene's
+    // world steps once, and each `.phys` rig is written back into its palette.
+    void StepWowPhysics(f32 dt);
+#endif
     // @p parentBones is the caller's freshly evaluated bone matrices, which a
     // Skinned child poses from. Empty at the root and for a parent that
     // evaluated nothing.
@@ -71,6 +119,9 @@ private:
     void UpdateRibbons(f32 dt);
 
     RenderService& rs_;
+    // This tick's step for the bone-wind phase, whole milliseconds on the
+    // scene's clock (12.1's `(int)(tickSec * 1000)`).
+    i32 windDtMs_ = 0;
 };
 
 } // namespace whiteout::flakes::renderer

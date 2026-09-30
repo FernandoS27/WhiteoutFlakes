@@ -46,6 +46,11 @@ Polytope MakeBox(const Vec4& halfExtents, const Transform& xf = {}, f32 scale = 
 
 f32 Volume(const Polytope& p);
 
+/// @brief `dmPolytope::Scale` (WoW 0x1434BF160): every vertex times `scale` about the origin, each
+/// face's plane rebuilt from its loop -- the Newell normal about the face's mean vertex -- and the
+/// volume and centroid computed again. A face whose loop gives no normal keeps its plane.
+void ScalePolytope(Polytope& p, f32 scale);
+
 /// @brief Mass and inertia about `about` (the shape's origin by default), as
 /// dmPolytope::ComputeMass computes them for dmBody::SetMassFromFixtures.
 MassProperties ComputeMass(const Polytope& p, f32 density, const Vec4& about = Vec4{});

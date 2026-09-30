@@ -132,6 +132,11 @@ struct TextureEntry {
     std::array<wgpu::TextureView, 7> altViews{};
     // Single-layer 2D views for BeginDepthSlicePass, created on first use.
     std::vector<wgpu::TextureView> sliceViews;
+    // BeginColorSubresourcePass attachment views (index layer * mips + mip) and
+    // BindShaderResourceMip binding views (index mip * altViews.size() +
+    // dimension), likewise.
+    std::vector<wgpu::TextureView> subresourceViews;
+    std::vector<wgpu::TextureView> mipViews;
     wgpu::TextureFormat format = wgpu::TextureFormat::Undefined;
     i32 width = 0;
     i32 height = 0;

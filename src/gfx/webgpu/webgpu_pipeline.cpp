@@ -896,6 +896,17 @@ PipelineHandle WebGPUDevice::CreateGraphicsPipeline(const GraphicsPipelineDesc& 
         depth.depthBias = desc.rasterizer.depthBias;
         depth.depthBiasSlopeScale = desc.rasterizer.slopeScaledDepthBias;
         depth.depthBiasClamp = desc.rasterizer.depthBiasClamp;
+        if (desc.depthStencil.stencilTest) {
+            wgpu::StencilFaceState face{};
+            face.compare = ToWgpuCompare(desc.depthStencil.stencilCompare);
+            face.failOp = ToWgpuStencilOp(desc.depthStencil.stencilFail);
+            face.depthFailOp = ToWgpuStencilOp(desc.depthStencil.stencilDepthFail);
+            face.passOp = ToWgpuStencilOp(desc.depthStencil.stencilPass);
+            depth.stencilFront = face;
+            depth.stencilBack = face;
+            depth.stencilReadMask = desc.depthStencil.stencilReadMask;
+            depth.stencilWriteMask = desc.depthStencil.stencilWriteMask;
+        }
     }
 
     PipelineEntry entry{};
@@ -913,6 +924,7 @@ PipelineHandle WebGPUDevice::CreateGraphicsPipeline(const GraphicsPipelineDesc& 
     rpd.primitive.topology = ToWgpuTopology(desc.topology);
     rpd.primitive.cullMode = ToWgpuCull(desc.rasterizer.cull);
     rpd.primitive.frontFace = desc.rasterizer.frontCCW ? wgpu::FrontFace::CCW : wgpu::FrontFace::CW;
+    rpd.primitive.unclippedDepth = !desc.rasterizer.depthClip && state.depthClipControl;
     rpd.depthStencil = hasDepth ? &depth : nullptr;
     rpd.multisample.count = 1;
     rpd.fragment = ps ? &frag : nullptr;

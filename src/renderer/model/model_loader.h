@@ -25,6 +25,10 @@
 #if WDX_ENABLE_M2
 // Included rather than forward-declared: SpawnWowSkinnedModels takes its
 // nested SkinnedModel by reference, which needs the definition.
+#include "io/wow/bone_wind_table.h"
+#include "io/wow/animation_data_table.h"
+#include "io/wow/light_tables.h"
+#include "io/wow/wind_settings_table.h"
 #include "renderer/profiles/wow/wow_character_appearance.h"
 #endif
 #if WDX_ENABLE_D3
@@ -178,6 +182,11 @@ public:
     // and resolve a template; an `.m2` has no template to resolve — the format
     // is parsed straight into an adapter — so it links a SpawnUnitFromSource
     // actor into the tree instead of staging one.
+    /// Hang @p source on @p parent's attachment with id @p attachmentId, the
+    /// way the game hangs an item on an `.m2` attachment. Null when the parent
+    /// has no such attachment or the spawn fails; a model already there is
+    /// replaced.
+    Actor* AttachChild(Actor& parent, i32 attachmentId, std::shared_ptr<IModelSource> source);
     Actor* SpawnChildFromSource(Actor& parent, ActorRole role, std::shared_ptr<IModelSource> source,
                                 u32 forceHandle = 0);
 
@@ -213,6 +222,15 @@ public:
     // rather than skins: geoset selection and the composited body texture.
     // Same lifetime and the same reason for living here.
     profiles::wow::WowCharacterAppearance& WowCharacters();
+    /// `BoneWindModifiers` and `WindSettings`, read through the WoW storage the
+    /// first time a bone-wind model loads (or a host asks).
+    io::wow::BoneWindTable& WowBoneWind();
+    io::wow::WindSettingsTable& WowWindSettings();
+    /// Light, LightParams and LightData: the zone light every `.m2` is lit by.
+    io::wow::LightTables& WowLightTables();
+    /// `AnimationData`, for the unit path's forced ground alignment; read the
+    /// first time an `.m2` loads through a provider.
+    io::wow::AnimationDataTable& WowAnimationData();
 
     // Re-dress an already-spawned `.m2` in place: runs the same two passes the
     // spawn does against the actor's own adapter and re-stages its textures.
@@ -342,7 +360,7 @@ private:
     //
     // These are where a Dracthyr's horns live: a separate `.m2` posed from the
     // character's skeleton, because the character file declares no geoset for
-    // them at all. See profiles::wow::PairBonesByKeyBone.
+    // them at all. See profiles::wow::BindCollectionsPiece.
     void SpawnWowSkinnedModels(
         Actor& character, io::M2ModelAdapter& characterAdapter,
         const std::vector<profiles::wow::WowCharacterAppearance::SkinnedModel>& wanted,
@@ -459,6 +477,10 @@ private:
 #if WDX_ENABLE_M2
     std::unique_ptr<profiles::wow::WowReplaceableTextures> wowReplaceables_;
     std::unique_ptr<profiles::wow::WowCharacterAppearance> wowCharacters_;
+    std::unique_ptr<io::wow::BoneWindTable> wowBoneWind_;
+    std::unique_ptr<io::wow::WindSettingsTable> wowWindSettings_;
+    std::unique_ptr<io::wow::LightTables> wowLightTables_;
+    std::unique_ptr<io::wow::AnimationDataTable> wowAnimationData_;
     // Geometry models for M2 model particles, by `EmitterDesc::ChildModelPath()`.
     // A null entry is a remembered failure: an emitter births every frame, and
     // re-reading a model that is not there would re-read it every frame.

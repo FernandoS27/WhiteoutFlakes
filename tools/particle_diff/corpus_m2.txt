@@ -1,12 +1,11 @@
 # World of Warcraft `.m2` corpus for the P9 white-render gate.
 #
-# Paths are relative to C:/Projects/WhiteoutLib/Corpus/WoW. Loose files with
-# their `.skin` siblings beside them — a shipped install's fileDataIDs cannot
-# be resolved without a listfile, so this is what a gate can actually reach.
+# Paths are the WoW install's own, read from its CASC through the community
+# listfile (render-diff passes it and the TACT keys from Corpus/).
 #
 # Run with (needs a build configured -DWDX_ENABLE_M2=ON):
-#   scripts/render-diff.ps1 -Record -Golden -M2 -Exe <m2-build>/standalone/RelWithDebInfo/WhiteoutFlakes.exe
-#   scripts/render-diff.ps1 -Check  -Golden -M2 -Exe <m2-build>/standalone/RelWithDebInfo/WhiteoutFlakes.exe
+#   scripts/render-diff.ps1 -Record -Golden -M2 -Exe <m2-build>/standalone/WhiteoutFlakes.exe
+#   scripts/render-diff.ps1 -Check  -Golden -M2 -Exe <m2-build>/standalone/WhiteoutFlakes.exe
 
 creature/aggramar/aggramar.m2
 creature/airelemental/airelemental.m2
@@ -93,3 +92,18 @@ spells/10fx_darkaura01.m2
 spells/7fx_priest_lightswrath_impactbase.m2
 spells/monk_hurricanestrike_missile.m2
 spells/ogre_gemdust_impact_base.m2
+
+# --- Point-light carriers in a zone whose SSAOSettings row sets k (WOW_LIGHT_PLAN.md A3) ---
+# 12.1 weights the light buffer by the AO (cb8[8].z = k). That shows only where
+# an M2 point light lands on an opaque surface the AO darkens, in a zone with k:
+# Light 16312's params name SSAOSettings 110, k 1. Picked by probing the LIGH
+# chunk and by breaking the k plumbing: these two move, the lantern does not.
+item/objectcomponents/weapon/club_1h_torch_a_01.m2|light=16312
+world/azeroth/elwynn/passivedoodads/campfire/elwynncampfire_blue.m2|light=16312
+# A unit's ambient takes its area's multiplier; a doodad's does not. Area 13
+# takes its parent's (10, 0.3): 1.6. The creature brightens, the campfire stays.
+creature/aqir/aqir.m2|area=13
+world/azeroth/elwynn/passivedoodads/campfire/elwynncampfire_blue.m2|area=13
+# The zone's cloud layers darken the shadow mask (WorldShadow, from shadow mode 2).
+# Light 13004 (map 2601) carries WorldShadow 263: intensity 2 over 500 yd.
+creature/cow/cow.m2|light=13004

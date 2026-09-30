@@ -81,6 +81,10 @@ struct RefractionFrameInputs {
     gfx::Format outputFormat = gfx::Format::Unknown;
     gfx::TextureHandle depth = gfx::TextureHandle::Invalid;
     gfx::Format depthFormat = gfx::Format::D24_UNORM_S8_UINT;
+    /// World of Warcraft's depth copy, which a soft emitter's mask fades
+    /// against, or Invalid; and what stays bound in its slot without one.
+    gfx::TextureHandle depthCopy = gfx::TextureHandle::Invalid;
+    gfx::TextureHandle depthCopyFallback = gfx::TextureHandle::Invalid;
 
     i32 width = 0;
     i32 height = 0;

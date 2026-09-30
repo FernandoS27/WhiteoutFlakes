@@ -70,6 +70,32 @@ std::string WideToUtf8(const wchar_t* wide) {
     return out;
 }
 
+// The SRV a texture is sampled through, over `mips` mips from `firstMip`
+// ((UINT)-1 = the rest): CreateTexture's whole view and MipSrv's one-mip one.
+D3D12_SHADER_RESOURCE_VIEW_DESC TextureSrvDesc(const TextureDesc& desc, UINT arraySlices,
+                                               UINT firstMip, UINT mips) {
+    const bool isDepth = hasFlag(desc.usage, TextureUsage::DepthStencil);
+    D3D12_SHADER_RESOURCE_VIEW_DESC sd{};
+    sd.Format = isDepth ? DepthFormatToSrvFormat(desc.format) : ToDXGI(desc.format);
+    sd.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+    if (desc.isCube) {
+        sd.ViewDimension = D3D12_SRV_DIMENSION_TEXTURECUBEARRAY;
+        sd.TextureCubeArray.MostDetailedMip = firstMip;
+        sd.TextureCubeArray.MipLevels = mips;
+        sd.TextureCubeArray.NumCubes = std::max<UINT>(1, arraySlices / 6);
+    } else if (arraySlices > 1) {
+        sd.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2DARRAY;
+        sd.Texture2DArray.MostDetailedMip = firstMip;
+        sd.Texture2DArray.MipLevels = mips;
+        sd.Texture2DArray.ArraySize = arraySlices;
+    } else {
+        sd.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
+        sd.Texture2D.MostDetailedMip = firstMip;
+        sd.Texture2D.MipLevels = mips;
+    }
+    return sd;
+}
+
 } // namespace
 
 std::vector<std::string> EnumerateAdapterNames() {
@@ -954,24 +980,9 @@ TextureHandle D3D12Device::CreateTexture(const TextureDesc& desc, const void* in
 
     if (isSrv) {
         entry.srvCpu = cbvSrvUavPool_.Allocate();
-        D3D12_SHADER_RESOURCE_VIEW_DESC sd{};
-        sd.Format = isDepth ? DepthFormatToSrvFormat(desc.format) : ToDXGI(desc.format);
-        sd.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
         const UINT srvMips =
             desc.mipLevels == 0 ? static_cast<UINT>(-1) : static_cast<UINT>(desc.mipLevels);
-        if (desc.isCube) {
-
-            sd.ViewDimension = D3D12_SRV_DIMENSION_TEXTURECUBEARRAY;
-            sd.TextureCubeArray.MipLevels = srvMips;
-            sd.TextureCubeArray.NumCubes = std::max<UINT>(1, arraySlices / 6);
-        } else if (arraySlices > 1) {
-            sd.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2DARRAY;
-            sd.Texture2DArray.MipLevels = srvMips;
-            sd.Texture2DArray.ArraySize = arraySlices;
-        } else {
-            sd.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
-            sd.Texture2D.MipLevels = srvMips;
-        }
+        const D3D12_SHADER_RESOURCE_VIEW_DESC sd = TextureSrvDesc(desc, arraySlices, 0, srvMips);
         device_->CreateShaderResourceView(entry.resource, &sd, entry.srvCpu);
         entry.hasSrv = true;
     }
@@ -1017,6 +1028,53 @@ D3D12_CPU_DESCRIPTOR_HANDLE D3D12Device::DepthSliceDsv(TextureEntry& e, u32 slic
     return e.sliceDsvs[slice];
 }
 
+D3D12_CPU_DESCRIPTOR_HANDLE D3D12Device::SubresourceRtv(TextureEntry& e, u32 mip, u32 slice) {
+    // A swap-chain proxy's resource changes under it every frame.
+    if (!e.resource || !e.hasRtv || !e.ownsResource)
+        return D3D12_CPU_DESCRIPTOR_HANDLE{0};
+    const D3D12_RESOURCE_DESC rd = e.resource->GetDesc();
+    if (mip >= rd.MipLevels || slice >= rd.DepthOrArraySize)
+        return D3D12_CPU_DESCRIPTOR_HANDLE{0};
+    const u32 index = mip + slice * rd.MipLevels; // D3D12CalcSubresource, plane 0
+    if (e.subresourceRtvs.size() <= index)
+        e.subresourceRtvs.resize(index + 1, D3D12_CPU_DESCRIPTOR_HANDLE{0});
+    if (!e.subresourceRtvs[index].ptr) {
+        const D3D12_CPU_DESCRIPTOR_HANDLE h = rtvPool_.Allocate();
+        D3D12_RENDER_TARGET_VIEW_DESC vd{};
+        vd.Format = rd.Format;
+        if (rd.DepthOrArraySize > 1) {
+            vd.ViewDimension = D3D12_RTV_DIMENSION_TEXTURE2DARRAY;
+            vd.Texture2DArray.MipSlice = mip;
+            vd.Texture2DArray.FirstArraySlice = slice;
+            vd.Texture2DArray.ArraySize = 1;
+        } else {
+            vd.ViewDimension = D3D12_RTV_DIMENSION_TEXTURE2D;
+            vd.Texture2D.MipSlice = mip;
+        }
+        device_->CreateRenderTargetView(e.resource, &vd, h);
+        e.subresourceRtvs[index] = h;
+    }
+    return e.subresourceRtvs[index];
+}
+
+D3D12_CPU_DESCRIPTOR_HANDLE D3D12Device::MipSrv(TextureEntry& e, u32 mip) {
+    if (!e.resource || !e.hasSrv)
+        return D3D12_CPU_DESCRIPTOR_HANDLE{0};
+    const D3D12_RESOURCE_DESC rd = e.resource->GetDesc();
+    if (mip >= rd.MipLevels)
+        return D3D12_CPU_DESCRIPTOR_HANDLE{0};
+    if (e.mipSrvs.size() <= mip)
+        e.mipSrvs.resize(mip + 1, D3D12_CPU_DESCRIPTOR_HANDLE{0});
+    if (!e.mipSrvs[mip].ptr) {
+        const D3D12_CPU_DESCRIPTOR_HANDLE h = cbvSrvUavPool_.Allocate();
+        const D3D12_SHADER_RESOURCE_VIEW_DESC sd =
+            TextureSrvDesc(e.desc, rd.DepthOrArraySize, mip, 1);
+        device_->CreateShaderResourceView(e.resource, &sd, h);
+        e.mipSrvs[mip] = h;
+    }
+    return e.mipSrvs[mip];
+}
+
 void D3D12Device::Destroy(TextureHandle h) {
     if (h == TextureHandle::Invalid)
         return;
@@ -1031,6 +1089,12 @@ void D3D12Device::Destroy(TextureHandle h) {
         for (const auto& slice : e->sliceDsvs)
             if (slice.ptr)
                 dsvPool_.Free(slice);
+        for (const auto& rtv : e->subresourceRtvs)
+            if (rtv.ptr)
+                rtvPool_.Free(rtv);
+        for (const auto& srv : e->mipSrvs)
+            if (srv.ptr)
+                cbvSrvUavPool_.Free(srv);
 
         if (e->ownsResource) {
             DeferredRelease(e->resource);
@@ -1063,7 +1127,8 @@ TextureHandle D3D12Device::CreateDepthTarget(i32 w, i32 h, Format f) {
     desc.height = h;
     desc.mipLevels = 1;
     desc.format = f;
-    desc.usage = TextureUsage::DepthStencil;
+    // Sampleable: a frame that copies its depth (WoW's) reads it back.
+    desc.usage = TextureUsage::DepthStencil | TextureUsage::ShaderResource;
     return CreateTexture(desc, nullptr);
 }
 
@@ -1139,7 +1204,7 @@ PipelineHandle D3D12Device::CreateGraphicsPipeline(const GraphicsPipelineDesc& d
     rs.FillMode = ToD3D12(desc.rasterizer.fill);
     rs.CullMode = ToD3D12(desc.rasterizer.cull);
     rs.FrontCounterClockwise = desc.rasterizer.frontCCW ? TRUE : FALSE;
-    rs.DepthClipEnable = TRUE;
+    rs.DepthClipEnable = desc.rasterizer.depthClip ? TRUE : FALSE;
     rs.AntialiasedLineEnable = TRUE;
     rs.MultisampleEnable = FALSE;
     rs.ConservativeRaster = D3D12_CONSERVATIVE_RASTERIZATION_MODE_OFF;
@@ -1153,7 +1218,14 @@ PipelineHandle D3D12Device::CreateGraphicsPipeline(const GraphicsPipelineDesc& d
     dsd.DepthWriteMask =
         desc.depthStencil.depthWrite ? D3D12_DEPTH_WRITE_MASK_ALL : D3D12_DEPTH_WRITE_MASK_ZERO;
     dsd.DepthFunc = ToD3D12(desc.depthStencil.depthCompare);
-    dsd.StencilEnable = FALSE;
+    dsd.StencilEnable = desc.depthStencil.stencilTest ? TRUE : FALSE;
+    dsd.StencilReadMask = desc.depthStencil.stencilReadMask;
+    dsd.StencilWriteMask = desc.depthStencil.stencilWriteMask;
+    dsd.FrontFace = {ToD3D12(desc.depthStencil.stencilFail),
+                     ToD3D12(desc.depthStencil.stencilDepthFail),
+                     ToD3D12(desc.depthStencil.stencilPass),
+                     ToD3D12(desc.depthStencil.stencilCompare)};
+    dsd.BackFace = dsd.FrontFace;
     pd.DepthStencilState = dsd;
 
     pd.InputLayout.pInputElementDescs = elems.data();

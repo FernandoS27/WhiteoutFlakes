@@ -732,6 +732,18 @@ void ActorView::SetTeamColor(u8 r, u8 g, u8 b) {
         a->SetTeamColor(r, g, b);
 }
 
+void ActorView::SetModelColor(f32 alpha, const Vector3f& diffuse, const Vector3f& emissive) {
+    if (auto* a = FindActor(impl_, handle_)) {
+        a->modelState.alpha = alpha;
+        a->modelState.diffuse = diffuse;
+        a->modelState.emissive = emissive;
+    }
+}
+void ActorView::SetModelFade(f32 fade) {
+    if (auto* a = FindActor(impl_, handle_))
+        a->modelState.fade = fade;
+}
+
 void ActorView::SetRoleExternal() {
     if (auto* a = FindActor(impl_, handle_))
         a->role = ::whiteout::flakes::renderer::model::ActorRole::External;

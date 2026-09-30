@@ -12,6 +12,7 @@
 #include "renderer/particle/output/particle_material.h"
 #include "renderer/particle/output/particle_output.h"
 #include "types.h"
+#include "whiteout/flakes/model_types.h"
 #include "whiteout/flakes/types.h"
 
 #include <vector>
@@ -28,6 +29,7 @@ struct EmitterDrawList {
     // Emitter origin in world space — sort key for the back-to-front
     // transparent pass (interleaves with geosets/ribbons/corn).
     Vector3f worldOrigin = {0, 0, 0};
+    model::M2ParticleSort m2Sort; // WoW's keys read this instead
 };
 
 // One frame's geometry for `CMultiTexParticle` emitters (refraction and
@@ -40,12 +42,16 @@ struct MultiTexGeometry {
     std::vector<Vector4f> extraUV;
     /// Multi-texture only: each vertex's alpha cutoff, index-parallel.
     std::vector<f32> cutoff;
+    /// Multi-texture only: each vertex's 12.1 `p.w` in renderer units, one
+    /// over the distance its alpha fades in against the depth copy.
+    std::vector<f32> softScale;
     std::vector<EmitterDrawList> draws;
 
     void Clear() {
         vertices.clear();
         extraUV.clear();
         cutoff.clear();
+        softScale.clear();
         draws.clear();
     }
 };

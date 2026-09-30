@@ -105,6 +105,10 @@ public:
     }
     // DSV of one slice of a depth texture array; ptr 0 when out of range.
     D3D12_CPU_DESCRIPTOR_HANDLE DepthSliceDsv(TextureEntry& e, u32 slice);
+    // RTV of one mip of one array slice of a colour target; ptr 0 when out of range.
+    D3D12_CPU_DESCRIPTOR_HANDLE SubresourceRtv(TextureEntry& e, u32 mip, u32 slice);
+    // The texture's SRV narrowed to one mip, every slice; ptr 0 when out of range.
+    D3D12_CPU_DESCRIPTOR_HANDLE MipSrv(TextureEntry& e, u32 mip);
     PipelineEntry* GetPipeline(PipelineHandle h) {
         return pipelines_.Get(static_cast<u64>(h));
     }

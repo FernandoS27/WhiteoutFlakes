@@ -13,8 +13,10 @@
 // only for a model that can take an animation file.
 // ============================================================================
 
+#include "documents/playback_controller.h"
 #include "whiteout/flakes/types.h"
 
+#include <span>
 #include <string>
 
 namespace whiteout::flakes {
@@ -38,7 +40,8 @@ public:
 private:
     /// One row of the track table. False when the row removed itself, which
     /// the caller must honour before touching the track list again.
-    bool BuildTrackRow(Sc2AnimationFiles& sc2, usize index);
+    bool BuildTrackRow(Sc2AnimationFiles& sc2, usize index,
+                       std::span<const PlaybackController::KeyBone> keyBones);
     /// A multi-select `.m3a` picker: a model's animations are routinely split
     /// across several files (`*_RequiredAnims`, `*OptionalAnims`, ...).
     void AttachFiles(Sc2AnimationFiles& sc2);

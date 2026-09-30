@@ -274,6 +274,10 @@ void VulkanCommandList::BeginRenderPass(const TextureHandle* colors, u32 colorCo
         .colorAttachmentCount = boundColorCount,
         .pColorAttachments = boundColorCount ? colorAttaches : nullptr,
         .pDepthAttachment = depthTex ? &depthAttach : nullptr,
+        .pStencilAttachment =
+            depthTex && static_cast<bool>(depthTex->aspect & vk::ImageAspectFlagBits::eStencil)
+                ? &depthAttach
+                : nullptr,
     };
     frame.commandBuffer.beginRendering(info);
 
@@ -285,6 +289,7 @@ void VulkanCommandList::BeginRenderPass(const TextureHandle* colors, u32 colorCo
     frame.commandBuffer.setViewport(0, vp);
     vk::Rect2D scissor{{0, 0}, {static_cast<u32>(width), static_cast<u32>(height)}};
     frame.commandBuffer.setScissor(0, scissor);
+    frame.commandBuffer.setStencilReference(vk::StencilFaceFlagBits::eFrontAndBack, stencilRef_);
 
     activeDepthAttachment_ = depthTex ? depth : TextureHandle::Invalid;
     currentVpX_ = 0.0f;
@@ -302,6 +307,119 @@ bool VulkanCommandList::BeginDepthSlicePass(TextureHandle depth, u32 arraySlice,
     depthSlice_ = arraySlice;
     BeginRenderPass(nullptr, 0, depth, nullptr, clearDepth, clearStencil);
     depthSlice_ = kNoDepthSlice;
+    return true;
+}
+
+bool VulkanCommandList::BeginColorSubresourcePass(const TextureHandle* colors, u32 colorCount,
+                                                  u32 mip, u32 slice,
+                                                  const f32 (*clearColors)[4]) {
+    if (colorCount == 0 || colorCount > kMaxMrtColorAttachments)
+        return false;
+    auto& state = device_.State();
+    TextureEntry* texs[kMaxMrtColorAttachments] = {};
+    VkImageView views[kMaxMrtColorAttachments] = {};
+    i32 width = 0;
+    i32 height = 0;
+    for (u32 i = 0; i < colorCount; ++i) {
+        texs[i] = state.textures.Get(static_cast<u64>(colors[i]));
+        views[i] = texs[i] ? SubresourceView(state, *texs[i], mip, slice) : VK_NULL_HANDLE;
+        if (views[i] == VK_NULL_HANDLE)
+            return false;
+        const i32 w = std::max(1, texs[i]->width >> mip);
+        const i32 h = std::max(1, texs[i]->height >> mip);
+        if (i > 0 && (w != width || h != height))
+            return false;
+        width = w;
+        height = h;
+    }
+
+    auto& frame = state.frames[state.frameIndex];
+    const bool startingNewFrame = !frame.recording;
+    EnsureRecording(state, frame);
+    if (startingNewFrame) {
+        cbSetDirty_ = true;
+        srvSetDirty_ = true;
+        samplerSetDirty_ = true;
+    }
+
+    // Outside a subresource pass every subresource of these images is in the
+    // shader-read layout, so currentLayout stays true for the whole image; the
+    // pass moves its (mip, layer) alone out of it, and EndRenderPass back.
+    std::array<vk::ImageMemoryBarrier2, kMaxMrtColorAttachments> barriers{};
+    u32 barrierCount = 0;
+    for (u32 i = 0; i < colorCount; ++i) {
+        if (texs[i]->currentLayout == vk::ImageLayout::eShaderReadOnlyOptimal)
+            continue;
+        barriers[barrierCount++] = vk::ImageMemoryBarrier2{
+            .srcStageMask = vk::PipelineStageFlagBits2::eAllCommands,
+            .srcAccessMask = vk::AccessFlagBits2::eMemoryWrite,
+            .dstStageMask = vk::PipelineStageFlagBits2::eAllCommands,
+            .dstAccessMask = vk::AccessFlagBits2::eShaderRead,
+            .oldLayout = texs[i]->currentLayout,
+            .newLayout = vk::ImageLayout::eShaderReadOnlyOptimal,
+            .image = vk::Image(texs[i]->image),
+            .subresourceRange = {vk::ImageAspectFlagBits::eColor, 0, VK_REMAINING_MIP_LEVELS, 0,
+                                 VK_REMAINING_ARRAY_LAYERS},
+        };
+        texs[i]->currentLayout = vk::ImageLayout::eShaderReadOnlyOptimal;
+    }
+    if (barrierCount > 0)
+        frame.commandBuffer.pipelineBarrier2(
+            {.imageMemoryBarrierCount = barrierCount, .pImageMemoryBarriers = barriers.data()});
+
+    vk::RenderingAttachmentInfo colorAttaches[kMaxMrtColorAttachments] = {};
+    for (u32 i = 0; i < colorCount; ++i) {
+        barriers[i] = vk::ImageMemoryBarrier2{
+            .srcStageMask = vk::PipelineStageFlagBits2::eAllCommands,
+            .srcAccessMask = vk::AccessFlagBits2::eMemoryWrite,
+            .dstStageMask = vk::PipelineStageFlagBits2::eColorAttachmentOutput,
+            .dstAccessMask = vk::AccessFlagBits2::eColorAttachmentRead |
+                             vk::AccessFlagBits2::eColorAttachmentWrite,
+            .oldLayout = vk::ImageLayout::eShaderReadOnlyOptimal,
+            .newLayout = vk::ImageLayout::eColorAttachmentOptimal,
+            .image = vk::Image(texs[i]->image),
+            .subresourceRange = {vk::ImageAspectFlagBits::eColor, mip, 1, slice, 1},
+        };
+        vk::ClearColorValue cc{};
+        if (clearColors)
+            std::memcpy(cc.float32.data(), clearColors[i], sizeof(f32) * 4);
+        colorAttaches[i] = vk::RenderingAttachmentInfo{
+            .imageView = vk::ImageView(views[i]),
+            .imageLayout = vk::ImageLayout::eColorAttachmentOptimal,
+            .loadOp = clearColors ? vk::AttachmentLoadOp::eClear : vk::AttachmentLoadOp::eLoad,
+            .storeOp = vk::AttachmentStoreOp::eStore,
+            .clearValue = vk::ClearValue{.color = cc},
+        };
+        subresourceColors_[i] = colors[i];
+    }
+    frame.commandBuffer.pipelineBarrier2(
+        {.imageMemoryBarrierCount = colorCount, .pImageMemoryBarriers = barriers.data()});
+    subresourceCount_ = colorCount;
+    subresourceMip_ = mip;
+    subresourceLayer_ = slice;
+
+    frame.commandBuffer.beginRendering(vk::RenderingInfo{
+        .renderArea = {{0, 0}, {static_cast<u32>(width), static_cast<u32>(height)}},
+        .layerCount = 1,
+        .colorAttachmentCount = colorCount,
+        .pColorAttachments = colorAttaches,
+    });
+    // Y-flipped like BeginRenderPass's, over the mip.
+    frame.commandBuffer.setViewport(
+        0, vk::Viewport{0.0f, static_cast<f32>(height), static_cast<f32>(width),
+                        -static_cast<f32>(height), 0.0f, 1.0f});
+    frame.commandBuffer.setScissor(
+        0, vk::Rect2D{{0, 0}, {static_cast<u32>(width), static_cast<u32>(height)}});
+    frame.commandBuffer.setStencilReference(vk::StencilFaceFlagBits::eFrontAndBack, stencilRef_);
+
+    activeColorAttachment_ = colors[0];
+    activeColorAttachmentCount_ = 0;
+    activeDepthAttachment_ = TextureHandle::Invalid;
+    activeColorFormat_ = static_cast<u32>(texs[0]->format);
+    currentVpX_ = 0.0f;
+    currentVpY_ = 0.0f;
+    currentVpW_ = static_cast<f32>(width);
+    currentVpH_ = static_cast<f32>(height);
     return true;
 }
 
@@ -430,6 +548,10 @@ void VulkanCommandList::BeginRenderPassLoad(TextureHandle color, TextureHandle d
         .colorAttachmentCount = colorTex ? 1u : 0u,
         .pColorAttachments = colorTex ? &colorAttach : nullptr,
         .pDepthAttachment = depthTex ? &depthAttach : nullptr,
+        .pStencilAttachment =
+            depthTex && static_cast<bool>(depthTex->aspect & vk::ImageAspectFlagBits::eStencil)
+                ? &depthAttach
+                : nullptr,
     };
     frame.commandBuffer.beginRendering(info);
 
@@ -439,6 +561,7 @@ void VulkanCommandList::BeginRenderPassLoad(TextureHandle color, TextureHandle d
     frame.commandBuffer.setViewport(0, vp);
     vk::Rect2D scissor{{0, 0}, {static_cast<u32>(width), static_cast<u32>(height)}};
     frame.commandBuffer.setScissor(0, scissor);
+    frame.commandBuffer.setStencilReference(vk::StencilFaceFlagBits::eFrontAndBack, stencilRef_);
 
     activeDepthAttachment_ = depthTex ? depth : TextureHandle::Invalid;
     currentVpX_ = 0.0f;
@@ -453,6 +576,32 @@ void VulkanCommandList::EndRenderPass() {
     if (!frame.recording)
         return;
     frame.commandBuffer.endRendering();
+
+    // A subresource pass's targets: only their (mip, layer) left ShaderReadOnly.
+    if (subresourceCount_ > 0) {
+        std::array<vk::ImageMemoryBarrier2, kMaxMrtColorAttachments> barriers{};
+        u32 count = 0;
+        for (u32 i = 0; i < subresourceCount_; ++i) {
+            auto* texture = state.textures.Get(static_cast<u64>(subresourceColors_[i]));
+            if (!texture || !texture->image)
+                continue;
+            barriers[count++] = vk::ImageMemoryBarrier2{
+                .srcStageMask = vk::PipelineStageFlagBits2::eColorAttachmentOutput,
+                .srcAccessMask = vk::AccessFlagBits2::eColorAttachmentWrite,
+                .dstStageMask = vk::PipelineStageFlagBits2::eFragmentShader,
+                .dstAccessMask = vk::AccessFlagBits2::eShaderRead,
+                .oldLayout = vk::ImageLayout::eColorAttachmentOptimal,
+                .newLayout = vk::ImageLayout::eShaderReadOnlyOptimal,
+                .image = vk::Image(texture->image),
+                .subresourceRange = {vk::ImageAspectFlagBits::eColor, subresourceMip_, 1,
+                                     subresourceLayer_, 1},
+            };
+        }
+        if (count > 0)
+            frame.commandBuffer.pipelineBarrier2(
+                {.imageMemoryBarrierCount = count, .pImageMemoryBarriers = barriers.data()});
+        subresourceCount_ = 0;
+    }
 
     // Eagerly transition every bound color attachment to ShaderReadOnly
     // so a following pass can sample them (HDR → tonemap, linear depth
@@ -475,6 +624,18 @@ void VulkanCommandList::EndRenderPass() {
                               vk::PipelineStageFlagBits2::eFragmentShader,
                               vk::AccessFlagBits2::eShaderRead);
         texture->currentLayout = vk::ImageLayout::eShaderReadOnlyOptimal;
+    }
+    // A sampled depth image likewise, for a depth copy or a shadow lookup.
+    if (auto* depthTex = state.textures.Get(static_cast<u64>(activeDepthAttachment_));
+        depthTex && depthTex->sampledDepth &&
+        depthTex->currentLayout != vk::ImageLayout::eShaderReadOnlyOptimal) {
+        TransitionImageLayout(frame.commandBuffer, depthTex->image, depthTex->aspect,
+                              depthTex->currentLayout, vk::ImageLayout::eShaderReadOnlyOptimal,
+                              vk::PipelineStageFlagBits2::eLateFragmentTests,
+                              vk::AccessFlagBits2::eDepthStencilAttachmentWrite,
+                              vk::PipelineStageFlagBits2::eFragmentShader,
+                              vk::AccessFlagBits2::eShaderRead);
+        depthTex->currentLayout = vk::ImageLayout::eShaderReadOnlyOptimal;
     }
     activeColorAttachment_ = TextureHandle::Invalid;
     activeColorAttachmentCount_ = 0;
@@ -531,6 +692,14 @@ void VulkanCommandList::SetScissor(const Scissor& sc) {
         return;
     vk::Rect2D r{{sc.x, sc.y}, {static_cast<u32>(sc.width), static_cast<u32>(sc.height)}};
     frame.commandBuffer.setScissor(0, r);
+}
+
+void VulkanCommandList::SetStencilRef(u32 ref) {
+    stencilRef_ = ref;
+    auto& state = device_.State();
+    auto& frame = state.frames[state.frameIndex];
+    if (frame.recording)
+        frame.commandBuffer.setStencilReference(vk::StencilFaceFlagBits::eFrontAndBack, ref);
 }
 
 // ---- Pipeline + vertex/index/constant binding -----------------------------
@@ -613,9 +782,21 @@ void VulkanCommandList::BindShaderResource(ShaderStage stage, u32 slot, TextureH
     if (binding >= pendingSRVs_.size())
         return;
     auto& cur = pendingSRVs_[binding];
-    if (cur.texture == texture)
+    if (cur.texture == texture && cur.mip == kAllMips)
         return; // identical → no-op
     cur = {texture};
+    srvSetDirty_ = true;
+}
+
+void VulkanCommandList::BindShaderResourceMip(ShaderStage stage, u32 slot, TextureHandle texture,
+                                              u32 mip) {
+    const u32 binding = BindingForStage(stage, slot);
+    if (binding >= pendingSRVs_.size())
+        return;
+    auto& cur = pendingSRVs_[binding];
+    if (cur.texture == texture && cur.mip == mip)
+        return;
+    cur = {texture, mip};
     srvSetDirty_ = true;
 }
 
@@ -745,8 +926,15 @@ void VulkanCommandList::FlushDescriptors() {
                     auto* texture = state.textures.Get(static_cast<u64>(pendingSRVs_[i].texture));
                     if (!texture)
                         continue;
+                    vk::ImageView view = *texture->depthOnlyView ? *texture->depthOnlyView
+                                                                 : vk::ImageView(texture->view);
+                    if (pendingSRVs_[i].mip != kAllMips) {
+                        view = vk::ImageView(MipView(state, *texture, pendingSRVs_[i].mip));
+                        if (!view)
+                            continue;
+                    }
                     infos[count] = vk::DescriptorImageInfo{
-                        .imageView = vk::ImageView(texture->view),
+                        .imageView = view,
                         .imageLayout = vk::ImageLayout::eShaderReadOnlyOptimal,
                     };
                     writes[count] = vk::WriteDescriptorSet{
@@ -829,12 +1017,11 @@ void VulkanCommandList::ClearDepth(TextureHandle depth, f32 clearDepth, u8 clear
     // viewport-restricted region).
     const bool insideRenderPass = (activeDepthAttachment_ == depth);
     if (insideRenderPass) {
-        // BeginRenderPass binds only pDepthAttachment (no pStencilAttachment),
-        // so the clear aspect must be eDepth alone — passing eStencil when
-        // there's no stencil attachment bound is a validation error and the
-        // driver rejects the whole clear.
+        // The stencil aspect only when the pass bound one: naming an
+        // unbound aspect is a validation error that drops the whole clear.
         vk::ClearAttachment attach{
-            .aspectMask = vk::ImageAspectFlagBits::eDepth,
+            .aspectMask = texture->aspect & (vk::ImageAspectFlagBits::eDepth |
+                                             vk::ImageAspectFlagBits::eStencil),
             .clearValue = vk::ClearValue{.depthStencil = {clearDepth, clearStencil}},
         };
         const i32 rx = static_cast<i32>(currentVpX_);

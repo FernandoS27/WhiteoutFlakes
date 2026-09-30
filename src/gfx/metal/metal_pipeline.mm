@@ -65,8 +65,32 @@ MTLCompareFunction ToMtlCompare(CompareOp op) {
         return MTLCompareFunctionGreaterEqual;
     case CompareOp::Always:
         return MTLCompareFunctionAlways;
+    case CompareOp::NotEqual:
+        return MTLCompareFunctionNotEqual;
     }
     return MTLCompareFunctionAlways;
+}
+
+MTLStencilOperation ToMtlStencilOp(StencilOp op) {
+    switch (op) {
+    case StencilOp::Keep:
+        return MTLStencilOperationKeep;
+    case StencilOp::Zero:
+        return MTLStencilOperationZero;
+    case StencilOp::Replace:
+        return MTLStencilOperationReplace;
+    case StencilOp::IncrementClamp:
+        return MTLStencilOperationIncrementClamp;
+    case StencilOp::DecrementClamp:
+        return MTLStencilOperationDecrementClamp;
+    case StencilOp::Invert:
+        return MTLStencilOperationInvert;
+    case StencilOp::IncrementWrap:
+        return MTLStencilOperationIncrementWrap;
+    case StencilOp::DecrementWrap:
+        return MTLStencilOperationDecrementWrap;
+    }
+    return MTLStencilOperationKeep;
 }
 
 // ---- Enum translators (pipeline) ----
@@ -585,6 +609,17 @@ PipelineHandle MetalDevice::CreateGraphicsPipeline(const GraphicsPipelineDesc& d
                     ? ToMtlCompare(desc.depthStencil.depthCompare)
                     : MTLCompareFunctionAlways;
             dsd.depthWriteEnabled = desc.depthStencil.depthWrite;
+            if (desc.depthStencil.stencilTest) {
+                MTLStencilDescriptor* sd = [[MTLStencilDescriptor alloc] init];
+                sd.stencilCompareFunction = ToMtlCompare(desc.depthStencil.stencilCompare);
+                sd.stencilFailureOperation = ToMtlStencilOp(desc.depthStencil.stencilFail);
+                sd.depthFailureOperation = ToMtlStencilOp(desc.depthStencil.stencilDepthFail);
+                sd.depthStencilPassOperation = ToMtlStencilOp(desc.depthStencil.stencilPass);
+                sd.readMask = desc.depthStencil.stencilReadMask;
+                sd.writeMask = desc.depthStencil.stencilWriteMask;
+                dsd.frontFaceStencil = sd;
+                dsd.backFaceStencil = sd;
+            }
             dss = [state.device newDepthStencilStateWithDescriptor:dsd];
         }
 
@@ -602,6 +637,7 @@ PipelineHandle MetalDevice::CreateGraphicsPipeline(const GraphicsPipelineDesc& d
         // (so default = front-CW). Match the flag verbatim.
         entry.winding =
             desc.rasterizer.frontCCW ? MTLWindingCounterClockwise : MTLWindingClockwise;
+        entry.depthClip = desc.rasterizer.depthClip ? MTLDepthClipModeClip : MTLDepthClipModeClamp;
         entry.hasFragment = ps && ps->function;
         entry.phantomBufferIndices = std::move(phantomBufferIndices);
 

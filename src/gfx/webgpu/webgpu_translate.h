@@ -9,6 +9,20 @@
 
 namespace whiteout::flakes::gfx::webgpu {
 
+/// @brief The format a depth-only view of @p f must name: a view of one
+///        aspect takes that aspect's format, so a depth-stencil texture's
+///        depth reads as its depth format alone.
+inline wgpu::TextureFormat DepthAspectFormat(wgpu::TextureFormat f) {
+    switch (f) {
+    case wgpu::TextureFormat::Depth24PlusStencil8:
+        return wgpu::TextureFormat::Depth24Plus;
+    case wgpu::TextureFormat::Depth32FloatStencil8:
+        return wgpu::TextureFormat::Depth32Float;
+    default:
+        return f;
+    }
+}
+
 inline wgpu::TextureFormat ToWgpuFormat(Format f) {
     switch (f) {
     case Format::Unknown:
@@ -31,6 +45,8 @@ inline wgpu::TextureFormat ToWgpuFormat(Format f) {
         // WebGPU core spec doesn't expose R16Unorm; closest portable is
         // R16Float. Adapters that expose the `unorm16-texture-formats`
         // feature can opt back in via a future enable; flag for follow-up.
+        return wgpu::TextureFormat::R16Float;
+    case Format::R16_FLOAT:
         return wgpu::TextureFormat::R16Float;
     case Format::R16G16_UNORM:
         return wgpu::TextureFormat::RG16Float;
@@ -188,8 +204,32 @@ inline wgpu::CompareFunction ToWgpuCompare(CompareOp c) {
         return wgpu::CompareFunction::GreaterEqual;
     case CompareOp::Always:
         return wgpu::CompareFunction::Always;
+    case CompareOp::NotEqual:
+        return wgpu::CompareFunction::NotEqual;
     }
     return wgpu::CompareFunction::LessEqual;
+}
+
+inline wgpu::StencilOperation ToWgpuStencilOp(StencilOp op) {
+    switch (op) {
+    case StencilOp::Keep:
+        return wgpu::StencilOperation::Keep;
+    case StencilOp::Zero:
+        return wgpu::StencilOperation::Zero;
+    case StencilOp::Replace:
+        return wgpu::StencilOperation::Replace;
+    case StencilOp::IncrementClamp:
+        return wgpu::StencilOperation::IncrementClamp;
+    case StencilOp::DecrementClamp:
+        return wgpu::StencilOperation::DecrementClamp;
+    case StencilOp::Invert:
+        return wgpu::StencilOperation::Invert;
+    case StencilOp::IncrementWrap:
+        return wgpu::StencilOperation::IncrementWrap;
+    case StencilOp::DecrementWrap:
+        return wgpu::StencilOperation::DecrementWrap;
+    }
+    return wgpu::StencilOperation::Keep;
 }
 
 inline wgpu::BlendFactor ToWgpuBlendFactor(BlendFactor b) {

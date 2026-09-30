@@ -402,6 +402,9 @@ bool CreateLogicalDevice(VulkanDeviceState& state) {
         .independentBlend = vk::True, // per-MRT-slot blend (G-buffer extras stay no-blend/no-write
                                       // even when slot 0 has alpha blend on)
     };
+    // RasterizerDesc::depthClip off, where the device has it.
+    coreFeatures.depthClamp = state.physicalDevice.getFeatures().depthClamp;
+    state.depthClamp = coreFeatures.depthClamp == vk::True;
 
     std::vector<const char*> deviceExts = {
         VK_KHR_SWAPCHAIN_EXTENSION_NAME,

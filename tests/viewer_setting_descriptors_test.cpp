@@ -80,8 +80,8 @@ TEST_CASE("Descriptor settings load the recorded [Display] values", "[viewer][se
     CHECK_THAT(s.GetTonemapExposure(), WithinAbs(1.75, 1e-6));
     CHECK(s.GraphicsDebug());
     CHECK(s.M2LazyAnimations());
-    CHECK(s.M2DistanceSortGeometry());
     CHECK_FALSE(s.M2ModelLights());
+    CHECK_FALSE(s.WowDepthEffects());
     CHECK_FALSE(s.AoEnabled());
     CHECK_THAT(s.AoBentBoost(), WithinAbs(0.125, 1e-6));
     CHECK(s.BloomEnabled());
@@ -142,4 +142,91 @@ TEST_CASE("Descriptor settings keep each key's own read rules", "[viewer][settin
     // Reset puts the page's value back.
     Reset(s, kBloomIntensity);
     CHECK_THAT(s.BloomIntensity(), WithinAbs(1.25, 1e-6));
+}
+
+TEST_CASE("World of Warcraft's shadow CVars round-trip one key each", "[viewer][settings]") {
+    RenderSettings s;
+    const RenderSettings::WowShadows odd{1, 512, false, true, 2, false};
+    s.SetWowShadows(odd);
+    ini::IniMap map;
+    SaveWowShadows(s, map);
+    CHECK(*map.Get("Display.WowShadowMode") == "1");
+    CHECK(*map.Get("Display.WowShadowTextureSize") == "512");
+    CHECK(*map.Get("Display.WowShadowSoft") == "0");
+    CHECK(*map.Get("Display.WowShadowBlendCascades") == "1");
+    CHECK(*map.Get("Display.WowShadowNumCascades") == "2");
+    CHECK(*map.Get("Display.WowUseShadowMapping") == "0");
+
+    // SSAO rides with them.
+    s.SetWowSsao(2);
+    SaveWowShadows(s, map);
+    CHECK(*map.Get("Display.WowSsao") == "2");
+
+    RenderSettings back;
+    LoadWowShadows(back, map);
+    CHECK(back.GetWowShadows() == odd);
+    CHECK(back.WowSsao() == 2);
+
+    // An unreadable key keeps its value; one past the CVar's range takes its limit.
+    ini::IniMap partial;
+    partial.Set("Display.WowShadowMode", "x");
+    partial.Set("Display.WowShadowNumCascades", "7");
+    partial.Set("Display.WowSsao", "9");
+    RenderSettings kept;
+    kept.SetWowSsao(1);
+    LoadWowShadows(kept, partial);
+    CHECK(kept.GetWowShadows().mode == 3);
+    CHECK(kept.GetWowShadows().numCascades == 4);
+    CHECK(kept.WowSsao() == 4);
+    ini::IniMap unreadable;
+    unreadable.Set("Display.WowSsao", "x");
+    RenderSettings low;
+    low.SetWowSsao(1);
+    LoadWowShadows(low, unreadable);
+    CHECK(low.WowSsao() == 1);
+}
+
+TEST_CASE("where World of Warcraft models stand round-trips its map and position", "[viewer][settings]") {
+    RenderSettings s;
+    s.SetWowZonePlace({530, 1.5f, -2.25f, 100.125f});
+    ini::IniMap map;
+    SaveWowZonePlace(s, map);
+    CHECK(*map.Get("Display.WowZoneMap") == "530");
+    RenderSettings back;
+    LoadWowZonePlace(back, map);
+    CHECK(back.GetWowZonePlace() == RenderSettings::WowZonePlace{530, 1.5f, -2.25f, 100.125f});
+
+    // An unreadable key keeps its value.
+    ini::IniMap partial;
+    partial.Set("Display.WowZoneMap", "x");
+    partial.Set("Display.WowZoneZ", "7.5");
+    RenderSettings kept;
+    kept.SetWowZonePlace({1, 2.0f, 3.0f, 4.0f});
+    LoadWowZonePlace(kept, partial);
+    CHECK(kept.GetWowZonePlace() == RenderSettings::WowZonePlace{1, 2.0f, 3.0f, 7.5f});
+}
+
+TEST_CASE("the World of Warcraft player's state round-trips", "[viewer][settings]") {
+    RenderSettings s;
+    const RenderSettings::WowPlayerState state{true, 0, 0.375f, true, 2, 12.5f, 12};
+    s.SetWowPlayerState(state);
+    ini::IniMap map;
+    SaveWowPlayerState(s, map);
+    CHECK(*map.Get("Display.WowGhost") == "1");
+    CHECK(*map.Get("Display.WowLiquidType") == "2");
+    RenderSettings back;
+    LoadWowPlayerState(back, map);
+    CHECK(back.GetWowPlayerState() == state);
+
+    // An unreadable or out-of-range key keeps its value.
+    ini::IniMap partial;
+    partial.Set("Display.WowWeather", "9");
+    partial.Set("Display.WowUnderwater", "x");
+    partial.Set("Display.WowLiquidDepth", "3.5");
+    RenderSettings kept;
+    kept.SetWowPlayerState(state);
+    LoadWowPlayerState(kept, partial);
+    RenderSettings::WowPlayerState expected = state;
+    expected.liquidDepth = 3.5f;
+    CHECK(kept.GetWowPlayerState() == expected);
 }

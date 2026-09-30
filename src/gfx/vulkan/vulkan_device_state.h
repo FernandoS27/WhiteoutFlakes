@@ -42,6 +42,9 @@ struct VulkanDeviceState {
     vk::raii::CommandPool transferCommandPool = nullptr;
     std::deque<PendingDelete> pendingTransferDeletes;
 
+    // The device clamps depth for a pipeline with depthClip off.
+    bool depthClamp = false;
+
     u64 minUniformBufferAlign = 256;
 
     // Default slot count for CpuWritable buffers when the caller
@@ -136,6 +139,12 @@ void SavePipelineCache(VulkanDeviceState& state);
 // Single-layer view of one slice of a depth texture array, created on first
 // use and kept on the entry; VK_NULL_HANDLE when out of range.
 VkImageView DepthSliceView(VulkanDeviceState& state, TextureEntry& texture, u32 slice);
+// Single-mip, single-layer 2D view of a colour texture for a subresource pass,
+// cached the same way; VK_NULL_HANDLE when out of range.
+VkImageView SubresourceView(VulkanDeviceState& state, TextureEntry& texture, u32 mip, u32 layer);
+// Sampled view of one mip, every layer, of the texture's own view type, cached
+// the same way; VK_NULL_HANDLE when out of range.
+VkImageView MipView(VulkanDeviceState& state, TextureEntry& texture, u32 mip);
 
 // Acquires the next image (if not already this frame) and re-points
 // the proxy texture entries.

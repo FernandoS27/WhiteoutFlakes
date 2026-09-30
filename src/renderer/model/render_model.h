@@ -14,6 +14,7 @@
 #include "whiteout/flakes/types.h"
 
 #include <algorithm>
+#include <array>
 #include <memory>
 #include <map>
 #include <span>
@@ -557,6 +558,11 @@ struct RenderModel {
         f32 unitWeights[4] = {1.0f, 1.0f, 1.0f, 1.0f};
     };
     std::vector<SurfaceAnim> surfaceAnim;
+
+    /// World of Warcraft's box decals: each decal surface's texture planes
+    /// (u, v), kept across frames because 12.1 keeps the last solve when a
+    /// frame's is degenerate. Indexed by surface; empty until a decal draws.
+    std::vector<std::array<Vector4f, 2>> decalPlanes;
 
     std::vector<FrameState::LightState> activeLights;
 

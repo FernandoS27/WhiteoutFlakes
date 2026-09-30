@@ -111,14 +111,18 @@ private:
     bool hemisphereUp_ = false;
 };
 
-// CBoneGeneratorBone @0x10169e140 + CBoneGeneratorBase @0x10169d7f0. Spawns
-// along a randomly chosen bone of the model rather than in an area of its own,
-// scattered radially in that bone's plane. The table it picks from is per
-// MODEL, so it arrives through SpawnParams every frame instead of living on
-// the desc.
+// 12.1's bone generators (M2_FLAGS_RE.md §3.6): the joint variant spawns at a
+// randomly chosen bone of the SOURCE model, the segment variant (record flag
+// 0x1000000) anywhere along it toward its parent, both scattered on a disc
+// across the bone. The table is the source's, so it arrives through
+// SpawnParams every frame instead of living on the desc.
 class WowBoneShape final : public IParticleShape {
 public:
+    explicit WowBoneShape(bool segments = false) : segments_(segments) {}
     void Sample(SpawnSample& out, const SpawnParams& p, RndSeed& rnd) const override;
+
+private:
+    bool segments_ = false;
 };
 
 // CSplineGenerator @0x1016c7990. Position on a polyline through the record's

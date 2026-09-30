@@ -162,11 +162,23 @@ struct DrawTraceOptions {
     bool noDistortion = false;
     bool distortionBuffer = false;
     bool noMultiTex = false;
+    bool noDepthEffects = false;
     bool debugLight = false;
     bool shadows = false;
     /// A shader fog mode (bls::FogParams::mode); 0 is off.
     i32 fogMode = 0;
     bool lazyAnim = false;
+    /// The `WindSettings` row bone-wind models sway to; -1 keeps the setting's.
+    i32 wowWindRow = -1;
+    /// The `Light` row `.m2`s are lit by, and the time of day in minutes; -1
+    /// keeps the settings'.
+    i32 wowLight = -1;
+    i32 wowTime = -1;
+    /// WoW's Shadow Quality entry (0 Low .. 5 Ultra High); -1 keeps the setting's.
+    i32 wowShadows = -1;
+    /// WoW's SSAO (0 Off .. 4 Ultra); -1 keeps the setting's.
+    i32 wowSsao = -1;
+    i32 wowArea = -1;
     bool allowLateAssets = false;
     f32 distanceTol = 0.0f;
     i32 cameraDistance = 350;

@@ -83,6 +83,10 @@ public:
     }
     // DSV of one slice of a depth texture array; null when out of range.
     ID3D11DepthStencilView* DepthSliceView(TextureEntry& e, u32 slice);
+    // RTV of one mip of one array slice of a colour target; null when out of range.
+    ID3D11RenderTargetView* SubresourceRtv(TextureEntry& e, u32 mip, u32 slice);
+    // The texture's SRV narrowed to one mip, every slice; null when out of range.
+    ID3D11ShaderResourceView* MipSrv(TextureEntry& e, u32 mip);
     PipelineEntry* GetPipeline(PipelineHandle h) {
         return pipelines_.Get(static_cast<u64>(h));
     }

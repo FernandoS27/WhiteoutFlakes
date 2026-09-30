@@ -1,6 +1,5 @@
 #include "renderer/profiles/wow/wow_physics.h"
 
-#include "renderer/physics/ground_plane.h"
 #include "whiteout/models/m2/phys_file.h"
 #include "whiteout/models/m2/structures.h"
 
@@ -49,12 +48,9 @@ constexpr i32 kPrivatePositionIterations = 12;
 /// The follow factor a PHAO list imposes on a host skeleton it does not name.
 constexpr f32 kUnlistedHostFollow = 0.7f;
 
-/// The client numbers each ragdoll's collision group from 0x5000 up; positive,
-/// so a model's fixtures always collide with each other.
+/// The client numbers each ragdoll's collision group from 0x5000 up, below
+/// 0x5800; positive, so a model's fixtures always collide with each other.
 constexpr i16 kGroupIndex = 0x5000;
-
-/// Slower than this, a sleeping anchor is left asleep where it is rather than woken.
-constexpr f32 kWakeSpeed = 1.0e-3f;
 
 sb::Vec4 ToVec4(const Vector3f& v) {
     return sb::Vec4{v.x, v.y, v.z, 0.0f};
@@ -201,14 +197,15 @@ f32 Length3(const sb::Vec4& v) {
 constexpr f32 kDegreesToRadians = ::whiteout::m2::kPhysicsDegreesToRadians;
 
 /// @brief A frame joint's two frames, `(position, quaternion)` per body, as retail's
-///        `PhysicsDef_BuildJointDefs` writes them (`PHYS_FORMAT.md` §4.3).
+///        `PhysicsDef_BuildJointDefs` writes them (`PHYS_FORMAT.md` §4.3), the positions at the
+///        model's scale.
 void SetFrames(sb::JointDef& def, const ::whiteout::m2::PhysicsFrame& a,
-               const ::whiteout::m2::PhysicsFrame& b) {
+               const ::whiteout::m2::PhysicsFrame& b, f32 scale) {
     const sb::Transform fa = FrameToTransform(a);
     const sb::Transform fb = FrameToTransform(b);
-    def.localAnchorA = fa.position;
+    def.localAnchorA = fa.position * scale;
     def.localFrameA = fa.rotation;
-    def.localAnchorB = fb.position;
+    def.localAnchorB = fb.position * scale;
     def.localFrameB = fb.rotation;
 }
 
@@ -219,15 +216,16 @@ sb::MotorMode MotorModeOf(::whiteout::u32 mode) {
 
 // ---------------------------------------------------------------------------
 
-/// `Phys_GetCollisionMaskForCategory`: the include mask a category collides with, from the table
-/// `Physics_InitializeConsole` fills (`PHYS_FORMAT.md` §4.4). Zero for anything unlisted.
+/// `Phys_GetCollisionMaskForCategory`: the include mask a category collides with, from the u16
+/// table `Physics_InitializeConsole` writes (`0x141978465`, `PHYS_FORMAT.md` §4.4). Zero for
+/// anything unlisted.
 u16 MaskForCategory(u16 category) {
     switch (category) {
     case 0x001: return 0x001A;
     case 0x002: return 0x000F;
     case 0x004: return 0x001A;
     case 0x008: return 0x0027;
-    case 0x010: return 0x0097;
+    case 0x010: return 0x0017;
     case 0x020: return 0x00A2;
     case 0x040: return 0x0007;
     case 0x080: return 0x0020;
@@ -253,17 +251,190 @@ sb::Vec4 NearHemisphere(const sb::Vec4& q, const sb::Vec4& target) {
     return dot < 0.0f ? sb::Vec4{-target.x, -target.y, -target.z, -target.w} : target;
 }
 
+sb::Vec4 Conjugate(const sb::Vec4& q) {
+    return sb::Vec4{-q.x, -q.y, -q.z, q.w};
+}
+
+/// The model's world matrix in yards, as `PhysicsRagdoll_PreStep` reads it: the matrix itself,
+/// its orthonormal rotation and origin, and the length of its X row, which is 12.1's scale.
+struct ModelFrame {
+    Matrix44f yards = Matrix44f::identity();
+    sb::Vec4 rotation{0.0f, 0.0f, 0.0f, 1.0f};
+    sb::Vec4 position{};
+    f32 row0 = 1.0f;
+};
+
+ModelFrame FrameOf(const Matrix44f& world, f32 worldScale) {
+    ModelFrame f;
+    const f32 toYards = worldScale > 0.0f ? 1.0f / worldScale : 1.0f;
+    Matrix44f axes = Matrix44f::identity();
+    for (int r = 0; r < 4; ++r) {
+        for (int c = 0; c < 3; ++c) {
+            f.yards.data[r][c] = world.data[r][c] * toYards;
+        }
+    }
+    for (int r = 0; r < 3; ++r) {
+        const f32 len = std::sqrt(f.yards.data[r][0] * f.yards.data[r][0] +
+                                  f.yards.data[r][1] * f.yards.data[r][1] +
+                                  f.yards.data[r][2] * f.yards.data[r][2]);
+        const f32 inv = len > 0.0f ? 1.0f / len : 0.0f;
+        for (int c = 0; c < 3; ++c) {
+            axes.data[r][c] = f.yards.data[r][c] * inv;
+        }
+        if (r == 0) {
+            f.row0 = len;
+        }
+    }
+    f.rotation = RotationOf(axes);
+    f.position = sb::Vec4{f.yards.data[3][0], f.yards.data[3][1], f.yards.data[3][2], 0.0f};
+    return f;
+}
+
+/// Whether the build makes a fixture of @p ps: its record is in range, and a hull has the four
+/// points the builder needs.
+bool ShapeBuilds(const ::whiteout::m2::PhysicsData& phys, const ::whiteout::m2::PhysicsShape& ps) {
+    namespace w2 = ::whiteout::m2;
+    const std::size_t idx = static_cast<std::size_t>(std::max<i16>(0, ps.shapeIndex));
+    switch (ps.shapeType) {
+    case w2::PhysicsShapeType::Box: return idx < phys.boxShapes.size();
+    case w2::PhysicsShapeType::Capsule: return idx < phys.capsuleShapes.size();
+    case w2::PhysicsShapeType::Sphere: return idx < phys.sphereShapes.size();
+    case w2::PhysicsShapeType::Polytope:
+        return idx < phys.polytopeShapes.size() && phys.polytopeShapes[idx].vertices.size() >= 4;
+    }
+    return false;
+}
+
+/// 12.1 switches off a ragdoll whose model is further than this from the camera (`distSq >
+/// 17689`, 133 yards).
+constexpr f32 kCullDistanceSq = 17689.0f;
+
+/// `PhysicsRagdoll_PreStep`'s scale floor.
+constexpr f32 kMinScale = 0.016f;
+
+/// A stand-in unit's character capsule (`PhysicsCharacter_CreateVolumes`): a creature without
+/// the model-collision flag gets this fixed, unscaled size.
+constexpr f32 kUnitRadius = 0.33333334f;
+constexpr f32 kUnitHeight = 2.0277777f;
+
+} // namespace
+
 // ---------------------------------------------------------------------------
 
-class WowPhysicsStage final : public IPoseStage {
-public:
-    explicit WowPhysicsStage(const ::whiteout::m2::Model& model) : scene_(shapes_, kGravity) {
-        Build(model);
+struct WowPhysicsWorld::Impl {
+    sb::ShapeStore shapes;
+    std::unique_ptr<sb::Scene> scene = std::make_unique<sb::Scene>(shapes, kGravity);
+    std::vector<IWowRagdollStage*> rigs;
+    /// The next ragdoll's collision group: positive, from 0x5000, one per ragdoll.
+    i16 nextGroup = kGroupIndex;
+
+    struct Unit {
+        u32 id = 0;
+        sb::BodyId body = -1;
+    };
+    std::vector<Unit> units;
+    i16 nextUnitGroup = 4096;
+
+    i16 TakeGroup() {
+        const i16 group = nextGroup;
+        nextGroup = static_cast<i16>(nextGroup + 1 >= 0x5800 ? kGroupIndex : nextGroup + 1);
+        return group;
     }
 
-    /// Nothing to write back: no dynamic body is grouped behind an anchor.
+    void Add(IWowRagdollStage* rig) {
+        rigs.push_back(rig);
+    }
+
+    /// A rig leaving switches its bodies off. Snowball never frees a body, so a world left with
+    /// nothing live in it starts over.
+    void Remove(IWowRagdollStage* rig) {
+        rigs.erase(std::remove(rigs.begin(), rigs.end(), rig), rigs.end());
+        if (rigs.empty() && units.empty()) {
+            scene.reset();
+            shapes.Clear();
+            scene = std::make_unique<sb::Scene>(shapes, kGravity);
+        }
+    }
+};
+
+WowPhysicsWorld::WowPhysicsWorld() : impl_(std::make_unique<Impl>()) {}
+
+WowPhysicsWorld::~WowPhysicsWorld() {
+    for (IWowRagdollStage* rig : impl_->rigs) {
+        rig->Detach();
+    }
+}
+
+void WowPhysicsWorld::SetUnits(std::span<const u32> ids, std::span<const Vector3f> origins,
+                               f32 frameSeconds) {
+    Impl& w = *impl_;
+    const f32 dt = std::min(frameSeconds, kMaxStep);
+    std::vector<Impl::Unit> kept;
+    kept.reserve(ids.size());
+    for (std::size_t i = 0; i < ids.size() && i < origins.size(); ++i) {
+        const sb::Vec4 at = ToVec4(origins[i]);
+        auto found = std::find_if(w.units.begin(), w.units.end(),
+                                  [&](const Impl::Unit& u) { return u.id == ids[i]; });
+        if (found != w.units.end()) {
+            // Driven by velocity, as `0x141982F50` moves a character body: what pushes cloth is
+            // the unit's motion, not a teleport.
+            if (dt > 0.0f) {
+                w.scene->SetLinearVelocity(found->body,
+                                           (at - w.scene->Get(found->body).transform.position) *
+                                               (1.0f / dt));
+            }
+            kept.push_back(*found);
+            w.units.erase(found);
+            continue;
+        }
+        sb::BodyDef def;
+        def.type = sb::BodyType::Kinematic;
+        def.position = at;
+        const sb::BodyId body = w.scene->AddBody(def);
+        sb::FixtureDef fd;
+        fd.shape = w.shapes.Add(sb::Capsule{sb::Vec4{0.0f, 0.0f, kUnitRadius, 0.0f},
+                                            sb::Vec4{0.0f, 0.0f, kUnitHeight - kUnitRadius, 0.0f},
+                                            kUnitRadius});
+        fd.friction = 0.6f;
+        fd.restitution = 0.0f;
+        fd.rollingResistance = 0.2f;
+        fd.aabbMargin = 0.1f;
+        fd.softContactHertz = 10.0f;
+        fd.softContactDampingRatio = 0.7f;
+        fd.filter = sb::Filter{0x80, MaskForCategory(0x80), w.nextUnitGroup++};
+        w.scene->AddFixture(body, fd);
+        kept.push_back({ids[i], body});
+    }
+    for (const Impl::Unit& gone : w.units) {
+        w.scene->SetActive(gone.body, false);
+    }
+    w.units = std::move(kept);
+}
+
+void WowPhysicsWorld::Step(f32 frameSeconds) {
+    const f32 dt = std::min(frameSeconds, kMaxStep);
+    if (!(dt > 0.0f)) {
+        return;
+    }
+    // `Physics_DebugValidate` steps the PHYT 4 worlds before the shared world's `dmWorld_Step`.
+    for (IWowRagdollStage* rig : impl_->rigs) {
+        rig->StepPrivate(dt);
+    }
+    impl_->scene->Step(dt, kVelocityIterations, kSharedPositionIterations);
+}
+
+// ---------------------------------------------------------------------------
+
+namespace {
+
+class WowPhysicsStage final : public IWowRagdollStage {
+public:
+    explicit WowPhysicsStage(const ::whiteout::m2::Model& model);
+    ~WowPhysicsStage() override;
+
+    /// Nothing to write back: no dynamic body with a bone and a shape.
     bool Empty() const {
-        return dynamicCount_ == 0;
+        return !anyDynamic_;
     }
 
     void Run(FrameState& fs, const PoseStageContext& ctx) override;
@@ -279,17 +450,24 @@ public:
         return false;
     }
 
+    void SetFrame(const WowRagdollFrame& frame) override;
+    bool WriteBack(std::span<Matrix44f> palette) override;
+    void StepPrivate(f32 dt) override;
+    void Detach() override;
+
 private:
     /// One `PhysicsBone`: a body the client drives or writes back, in the order
     /// `Phys_SyncBonesFromBodies` lays them out (`BuildOrder`).
     struct Link {
+        /// The body's index in the file, and its id once built.
+        std::size_t index = 0;
         i32 bone = -1;
         sb::BodyId body = -1;
         bool dynamic = false;
         /// The bone's bind-space origin. `.phys` geometry is expressed relative
         /// to it, and the palette does not carry it (see @ref BoneFrame).
         Vector3f pivot{};
-        /// The share of the way to its bone a kinematic body is snapped each step.
+        /// The file's share of the way to its bone a kinematic body is snapped each step.
         f32 follow = 0.9f;
         /// `PhysicsBody::attachment` after the client's defaulting (`BuildOrder`).
         u16 attachment = 0;
@@ -300,7 +478,7 @@ private:
         sb::Vec4 seedPos{};
     };
 
-    /// A snap: rotation `dq` and translation `dp` about `centre`, the snapped body's old origin.
+    /// A snap: rotation `dq` and translation `dp` about `centre`.
     struct Delta {
         sb::Vec4 dp{};
         sb::Vec4 dq{0.0f, 0.0f, 0.0f, 1.0f};
@@ -321,53 +499,165 @@ private:
         return -1;
     }
 
-    void Build(const ::whiteout::m2::Model& model);
-    void BuildOrder(const ::whiteout::m2::Model& model, const std::vector<sb::BodyId>& bodyOf,
-                    const std::vector<u8>& kinematic);
+    sb::Scene& Scene() {
+        return privateScene_ ? *privateScene_ : *world_->Internal().scene;
+    }
+
+    void Build();
+    void BuildOrder(const std::vector<u8>& kinematic);
+    void Release();
     void Seed(const FrameState& fs);
     sb::Transform Target(const Link& l, const FrameState& fs) const;
-    bool Sync(const Link& l, const FrameState& fs, f32 invDt, const Ramp& ramp, Delta* delta);
+    bool Sync(const Link& l, f32 follow, const FrameState& fs, f32 invDt, const Ramp& ramp,
+              Delta* delta);
     void Carry(sb::BodyId body, const Delta& d);
     std::size_t CarryFollowing(std::size_t i, const Delta& d);
     void PreStep(const FrameState& fs, f32 dt);
-    void WriteBack(FrameState& fs);
     void Debug();
 
-    sb::ShapeStore shapes_;
-    sb::Scene scene_;
+    // The model, as much of it as the rig reads.
+    ::whiteout::m2::PhysicsData phys_;
+    std::vector<Vector3f> pivots_;
+    std::vector<u32> boneFlags_;
+    u32 kind_ = 0;
+    bool anyDynamic_ = false;
+
+    WowPhysicsWorld* world_ = nullptr;
+    WowRagdollFrame frame_;
+    ModelFrame model_;
+    /// A PHYT 4 rig's world of its own; null in the shared one.
+    std::unique_ptr<sb::ShapeStore> privateShapes_;
+    std::unique_ptr<sb::Scene> privateScene_;
+
     std::vector<Link> links_;
+    std::vector<sb::BodyId> bodies_;
+    std::vector<sb::FixtureId> fixtures_;
     std::vector<BoneClaim> claims_;
     /// Index into `links_` of the ragdoll's root, or -1.
     i32 root_ = -1;
-    std::size_t dynamicCount_ = 0;
     /// PHYT 0 and 1: kinematic bodies follow the model, not their bones.
     bool followsModel_ = false;
-    i32 positionIterations_ = kSharedPositionIterations;
+    i16 group_ = kGroupIndex;
+    /// `rd+32`: the scale the bodies were last built or rescaled at.
+    f32 appliedScale_ = 1.0f;
+    bool built_ = false;
+    bool attachedWhenBuilt_ = false;
+    bool restamped_ = false;
+    bool culled_ = false;
     bool seeded_ = false;
     int debugFrame_ = 0;
 };
 
-void WowPhysicsStage::Build(const ::whiteout::m2::Model& model) {
+WowPhysicsStage::WowPhysicsStage(const ::whiteout::m2::Model& model) : phys_(*model.physics) {
     namespace w2 = ::whiteout::m2;
-    const w2::PhysicsData& phys = *model.physics;
-    const std::size_t boneCount = model.bones.size();
+    pivots_.reserve(model.bones.size());
+    boneFlags_.reserve(model.bones.size());
+    for (const w2::Bone& b : model.bones) {
+        pivots_.push_back(b.pivot);
+        boneFlags_.push_back(b.flags);
+    }
+    kind_ = phys_.phyt.value_or(0);
+    followsModel_ = kind_ <= 1;
+    // A body with no shape to weigh it becomes kinematic, whatever the file says (Build).
+    std::vector<u8> kinematic(phys_.bodies.size(), 0);
+    for (std::size_t i = 0; i < phys_.bodies.size(); ++i) {
+        const w2::PhysicsBody& pb = phys_.bodies[i];
+        bool weighed = false;
+        const std::size_t first = static_cast<std::size_t>(std::max(0, pb.shapeIndex));
+        const std::size_t count = static_cast<std::size_t>(std::max(0, pb.shapeCount));
+        for (std::size_t k = first; k < first + count && k < phys_.shapes.size(); ++k)
+            weighed = weighed || ShapeBuilds(phys_, phys_.shapes[k]);
+        kinematic[i] = pb.type == w2::PhysicsBodyType::Kinematic || !weighed ? 1u : 0u;
+    }
+    BuildOrder(kinematic);
+    for (const Link& l : links_)
+        anyDynamic_ = anyDynamic_ || (l.dynamic && l.bone >= 0);
+}
+
+WowPhysicsStage::~WowPhysicsStage() {
+    Release();
+    if (world_ != nullptr) {
+        world_->Internal().Remove(this);
+    }
+}
+
+void WowPhysicsStage::SetFrame(const WowRagdollFrame& frame) {
+    if (frame.world != world_) {
+        Release();
+        if (world_ != nullptr) {
+            world_->Internal().Remove(this);
+        }
+        world_ = frame.world;
+        if (world_ != nullptr) {
+            world_->Internal().Add(this);
+        }
+    }
+    frame_ = frame;
+}
+
+void WowPhysicsStage::Detach() {
+    // The shared world's bodies go with it; a private world is the stage's own.
+    if (!privateScene_) {
+        built_ = false;
+        seeded_ = false;
+        bodies_.clear();
+        fixtures_.clear();
+    }
+    world_ = nullptr;
+}
+
+/// `PhysicsRagdoll_DestroyBodies`: a shared-world rig's bodies are switched off where they are,
+/// a private world is dropped.
+void WowPhysicsStage::Release() {
+    if (built_ && !privateScene_ && world_ != nullptr) {
+        for (const sb::BodyId body : bodies_) {
+            Scene().SetActive(body, false);
+        }
+    }
+    privateScene_.reset();
+    privateShapes_.reset();
+    built_ = false;
+    seeded_ = false;
+    culled_ = false;
+    restamped_ = false;
+    bodies_.clear();
+    fixtures_.clear();
+}
+
+void WowPhysicsStage::StepPrivate(f32 dt) {
+    if (privateScene_ && built_ && !culled_) {
+        privateScene_->Step(dt, kVelocityIterations, kPrivatePositionIterations);
+    }
+}
+
+/// `Phys_SyncBonesFromBodies` into the world the frame names, at the model's current scale:
+/// bodies placed at `R·(p·s) + t`, shapes and joint anchors scaled by `s`.
+void WowPhysicsStage::Build() {
+    namespace w2 = ::whiteout::m2;
+    const w2::PhysicsData& phys = phys_;
     int fixtureCount = 0, jointCount = 0, skippedShapes = 0;
     const bool debug = std::getenv("WDX_PHYSICS_DEBUG") != nullptr;
 
-    // What `CM2Model_CreatePhysicsObject` makes of the model (`PHYS_FORMAT.md` §3.10): PHYT 0 and
-    // 1 are attachments whose anchors follow the model, 4 gets a world of its own solved with
-    // twelve position iterations, and the category comes from the kind. A file with no PHYT is 0.
-    const u32 kind = phys.phyt.value_or(0);
-    followsModel_ = kind <= 1;
-    positionIterations_ = kind == static_cast<u32>(w2::PhysicsObjectKind::PrivateWorldRagdoll)
-                              ? kPrivatePositionIterations
-                              : kSharedPositionIterations;
-    const u16 category = kind <= 1 ? 0x20 : 0x10;
+    // What `CM2Model_CreatePhysicsObject` makes of the model (`PHYS_FORMAT.md` §3.10): PHYT 4 is a
+    // world of its own solved with twelve position iterations; the category comes from the kind,
+    // and a worn item (PHYT 0/1) already attached takes 0x40 rather than 0x20.
+    const bool privateWorld = kind_ == static_cast<u32>(w2::PhysicsObjectKind::PrivateWorldRagdoll);
+    sb::ShapeStore* shapes = &world_->Internal().shapes;
+    if (privateWorld) {
+        privateShapes_ = std::make_unique<sb::ShapeStore>();
+        privateScene_ = std::make_unique<sb::Scene>(*privateShapes_, kGravity);
+        shapes = privateShapes_.get();
+    }
+    sb::Scene& scene = Scene();
+    attachedWhenBuilt_ = frame_.attached;
+    const u16 category = kind_ <= 1 ? (frame_.attached ? 0x40 : 0x20) : 0x10;
+    group_ = world_->Internal().TakeGroup();
     // One positive group per model: a model's own fixtures always collide, whatever the masks.
-    const sb::Filter filter{category, MaskForCategory(category), kGroupIndex};
+    const sb::Filter filter{category, MaskForCategory(category), group_};
+    appliedScale_ = model_.row0 < kMinScale ? 1.0f : model_.row0;
+    const f32 s = appliedScale_;
 
     std::vector<sb::BodyId> bodyOf(phys.bodies.size(), -1);
-    std::vector<u8> kinematic(phys.bodies.size(), 0);
 
     for (std::size_t i = 0; i < phys.bodies.size(); ++i) {
         const w2::PhysicsBody& pb = phys.bodies[i];
@@ -378,25 +668,25 @@ void WowPhysicsStage::Build(const ::whiteout::m2::Model& model) {
         def.type = pb.type == w2::PhysicsBodyType::Kinematic ? sb::BodyType::Kinematic
                    : pb.type == w2::PhysicsBodyType::Dynamic ? sb::BodyType::Dynamic
                                                              : sb::BodyType::Static;
-        def.position = ToVec4(pb.position);
+        def.position = sb::QuatRotate(model_.rotation, ToVec4(pb.position) * s) + model_.position;
+        def.rotation = model_.rotation;
         def.linearDamping = pb.linearDamping;
         def.angularDamping = pb.angularDamping;
         def.gravityScale = pb.gravityScale;
         def.inertiaScale = pb.inertiaScale;
-        // Retail sets the gyroscopic flag on every `.phys` body. It also forces sleeping off
-        // and switches a far-off ragdoll off instead; the viewer lets a still chain sleep, and
-        // the drive wakes it when its anchor moves.
+        // Retail sets the gyroscopic flag on every `.phys` body and forces sleeping off.
         def.gyroscopic = true;
-        def.allowSleep = true;
+        def.allowSleep = false;
 
-        const sb::BodyId body = scene_.AddBody(def);
+        const sb::BodyId body = scene.AddBody(def);
         bodyOf[i] = body;
+        bodies_.push_back(body);
 
         int built = 0;
         const std::size_t first = static_cast<std::size_t>(std::max(0, pb.shapeIndex));
         const std::size_t count = static_cast<std::size_t>(std::max(0, pb.shapeCount));
-        for (std::size_t s = first; s < first + count && s < phys.shapes.size(); ++s) {
-            const w2::PhysicsShape& ps = phys.shapes[s];
+        for (std::size_t k = first; k < first + count && k < phys.shapes.size(); ++k) {
+            const w2::PhysicsShape& ps = phys.shapes[k];
             const std::size_t idx = static_cast<std::size_t>(std::max<i16>(0, ps.shapeIndex));
             sb::ShapeId shape = -1;
             f32 density = ps.density;
@@ -408,23 +698,23 @@ void WowPhysicsStage::Build(const ::whiteout::m2::Model& model) {
                     // A `.phys` box is a **polytope** to Domino, not a shape
                     // kind of its own: the client hands the transform and half
                     // extents over as polytope data.
-                    shape = shapes_.Add(sb::MakeBox(ToVec4(b.halfExtents),
-                                                    FrameToTransform(b.frame)));
+                    shape = shapes->Add(sb::MakeBox(ToVec4(b.halfExtents),
+                                                    FrameToTransform(b.frame), s));
                 }
                 break;
             case w2::PhysicsShapeType::Capsule:
                 if (idx < phys.capsuleShapes.size()) {
                     const w2::CapsuleShape& c = phys.capsuleShapes[idx];
                     // Two endpoints, not centre-and-height.
-                    shape = shapes_.Add(sb::Capsule{ToVec4(c.localPosition1),
-                                                    ToVec4(c.localPosition2), c.radius});
+                    shape = shapes->Add(sb::Capsule{ToVec4(c.localPosition1) * s,
+                                                    ToVec4(c.localPosition2) * s, c.radius * s});
                     density = WowCapsuleDensity(ps.density, c, phys.version);
                 }
                 break;
             case w2::PhysicsShapeType::Sphere:
                 if (idx < phys.sphereShapes.size()) {
                     const w2::SphereShape& sp = phys.sphereShapes[idx];
-                    shape = shapes_.Add(sb::Sphere{ToVec4(sp.localPosition), sp.radius});
+                    shape = shapes->Add(sb::Sphere{ToVec4(sp.localPosition) * s, sp.radius * s});
                 }
                 break;
             case w2::PhysicsShapeType::Polytope:
@@ -439,14 +729,14 @@ void WowPhysicsStage::Build(const ::whiteout::m2::Model& model) {
                         // Rebuilt through our own hull builder rather than
                         // trusting the file's half-edge table: a corrupt table
                         // would otherwise reach the narrowphase intact.
-                        shape = shapes_.Add(sb::MakePolytope(pts));
+                        shape = shapes->Add(sb::MakePolytope(pts, s));
                     }
                 }
                 break;
             }
 
             // Every `.phys` fixture is continuous in retail, which keeps a falling chain from
-            // tunnelling the ground. -1 is a shape Snowball refused (a non-finite hull point, say).
+            // tunnelling. -1 is a shape Snowball refused (a non-finite hull point, say).
             sb::FixtureId fixture = -1;
             if (shape >= 0) {
                 sb::FixtureDef fd;
@@ -456,9 +746,10 @@ void WowPhysicsStage::Build(const ::whiteout::m2::Model& model) {
                 fd.restitution = ps.restitution;
                 fd.filter = filter;
                 fd.useContinuous = true;
-                fixture = scene_.AddFixture(body, fd);
+                fixture = scene.AddFixture(body, fd);
             }
             if (fixture >= 0) {
+                fixtures_.push_back(fixture);
                 ++fixtureCount;
                 ++built;
                 if (debug) {
@@ -472,12 +763,12 @@ void WowPhysicsStage::Build(const ::whiteout::m2::Model& model) {
         }
         // A body with no shapes has no mass to simulate; the client makes it kinematic.
         if (built == 0 && def.type != sb::BodyType::Kinematic) {
-            scene_.SetBodyType(body, sb::BodyType::Kinematic);
+            scene.SetBodyType(body, sb::BodyType::Kinematic);
         }
-        kinematic[i] = scene_.Get(body).type == sb::BodyType::Kinematic ? 1u : 0u;
     }
-
-    BuildOrder(model, bodyOf, kinematic);
+    for (Link& l : links_) {
+        l.body = bodyOf[l.index];
+    }
 
     for (const w2::PhysicsJoint& pj : phys.joints) {
         if (pj.bodyAIndex >= bodyOf.size() || pj.bodyBIndex >= bodyOf.size()) {
@@ -496,32 +787,35 @@ void WowPhysicsStage::Build(const ::whiteout::m2::Model& model) {
         // Every WoW joint def leaves this false, which is what keeps the two
         // halves of a chain from colliding at the hinge.
         def.collideConnected = false;
+        f32 reference = 0.0f;
 
         // Retail's mapping, family by family (`PHYS_FORMAT.md` §4.3): frames as
         // `(position, quaternion)` per body, angles converted, `enableLimit` derived as
         // `upper > lower` because the file stores no enable, and the motor fields straight
-        // through.
+        // through. A private world (`PhysicsWorld2__CreateJoint`) zeroes the motor strength of
+        // the prismatic, revolute and shoulder families and the spherical friction, and skips
+        // the prismatic's speed and reference.
         switch (pj.jointType) {
         case w2::PhysicsJointType::Spherical: {
             if (id >= phys.sphericalJoints.size()) continue;
             const w2::SphericalJoint& sj = phys.sphericalJoints[id];
             def.kind = sb::JointKind::Spherical;
-            def.localAnchorA = ToVec4(sj.anchorA);
-            def.localAnchorB = ToVec4(sj.anchorB);
-            def.frictionTorque = sj.frictionTorque;
+            def.localAnchorA = ToVec4(sj.anchorA) * s;
+            def.localAnchorB = ToVec4(sj.anchorB) * s;
+            def.frictionTorque = privateWorld ? 0.0f : sj.frictionTorque;
             break;
         }
         case w2::PhysicsJointType::Shoulder: {
             if (id >= phys.shoulderJoints.size()) continue;
             const w2::ShoulderJoint& sj = phys.shoulderJoints[id];
             def.kind = sb::JointKind::Shoulder;
-            SetFrames(def, sj.frameA, sj.frameB);
+            SetFrames(def, sj.frameA, sj.frameB, s);
             def.coneAngle = sj.coneAngle * kDegreesToRadians;
             def.lower = sj.lowerTwistAngle * kDegreesToRadians;
             def.upper = sj.upperTwistAngle * kDegreesToRadians;
             def.enableLimit = def.upper > def.lower;
             def.motorMode = MotorModeOf(sj.motorMode);
-            def.maxMotorTorque = sj.maxMotorTorque;
+            def.maxMotorTorque = privateWorld ? 0.0f : sj.maxMotorTorque;
             def.motorHertz = sj.motorFrequencyHz;
             def.motorDampingRatio = sj.motorDampingRatio;
             break;
@@ -530,7 +824,7 @@ void WowPhysicsStage::Build(const ::whiteout::m2::Model& model) {
             if (id >= phys.weldJoints.size()) continue;
             const w2::WeldJoint& wj = phys.weldJoints[id];
             def.kind = sb::JointKind::Weld;
-            SetFrames(def, wj.frameA, wj.frameB);
+            SetFrames(def, wj.frameA, wj.frameB, s);
             // Zero hertz is a rigid axis. `unused70` (WLJ3+112) is read by nothing.
             def.angularHertz = wj.angularFrequencyHz;
             def.angularDampingRatio = wj.angularDampingRatio;
@@ -542,11 +836,11 @@ void WowPhysicsStage::Build(const ::whiteout::m2::Model& model) {
             if (id >= phys.distanceJoints.size()) continue;
             const w2::DistanceJoint& dj = phys.distanceJoints[id];
             def.kind = sb::JointKind::Distance;
-            def.localAnchorA = ToVec4(dj.localAnchorA);
-            def.localAnchorB = ToVec4(dj.localAnchorB);
+            def.localAnchorA = ToVec4(dj.localAnchorA) * s;
+            def.localAnchorB = ToVec4(dj.localAnchorB) * s;
             // A rod: both lengths the authored distance, rigid at damping 0.7.
-            def.minLength = dj.distance;
-            def.maxLength = dj.distance;
+            def.minLength = dj.distance * s;
+            def.maxLength = dj.distance * s;
             def.hertz = 0.0f;
             def.dampingRatio = 0.7f;
             break;
@@ -555,12 +849,12 @@ void WowPhysicsStage::Build(const ::whiteout::m2::Model& model) {
             if (id >= phys.revoluteJoints.size()) continue;
             const w2::RevoluteJoint& rj = phys.revoluteJoints[id];
             def.kind = sb::JointKind::Revolute;
-            SetFrames(def, rj.frameA, rj.frameB);
+            SetFrames(def, rj.frameA, rj.frameB, s);
             def.lower = rj.lowerAngle * kDegreesToRadians;
             def.upper = rj.upperAngle * kDegreesToRadians;
             def.enableLimit = def.upper > def.lower;
             def.motorMode = MotorModeOf(rj.motorMode);
-            def.maxMotorTorque = rj.maxMotorTorque;
+            def.maxMotorTorque = privateWorld ? 0.0f : rj.maxMotorTorque;
             def.motorHertz = rj.motorFrequencyHz;
             def.motorDampingRatio = rj.motorDampingRatio;
             break;
@@ -569,25 +863,30 @@ void WowPhysicsStage::Build(const ::whiteout::m2::Model& model) {
             if (id >= phys.prismaticJoints.size()) continue;
             const w2::PrismaticJoint& pr = phys.prismaticJoints[id];
             def.kind = sb::JointKind::Prismatic;
-            SetFrames(def, pr.frameA, pr.frameB);
+            SetFrames(def, pr.frameA, pr.frameB, s);
             // Distances, not converted.
             def.lower = pr.lowerLimit;
             def.upper = pr.upperLimit;
             def.enableLimit = def.upper > def.lower;
             def.motorMode = MotorModeOf(pr.motorMode);
-            def.maxMotorTorque = pr.maxMotorForce;
+            def.maxMotorTorque = privateWorld ? 0.0f : pr.maxMotorForce;
             def.motorHertz = pr.motorFrequencyHz;
             def.motorDampingRatio = pr.motorDampingRatio;
-            // Retail writes the speed into the live joint after creation. The reference
-            // translation has no Snowball slot; it is zero in all twelve corpus prismatics.
-            def.motorSpeed = pr.motorSpeed;
+            // The shared world writes the speed and the spring's rest translation into the live
+            // joint after creating it (0x14197AB50).
+            def.motorSpeed = privateWorld ? 0.0f : pr.motorSpeed;
+            reference = privateWorld ? 0.0f : pr.referenceTranslation;
             break;
         }
         default:
             continue;
         }
-        if (scene_.AddJoint(def) < 0) {
+        const sb::JointId joint = scene.AddJoint(def);
+        if (joint < 0) {
             continue;
+        }
+        if (def.kind == sb::JointKind::Prismatic) {
+            scene.SetPrismaticReference(joint, reference);
         }
         ++jointCount;
 
@@ -596,48 +895,25 @@ void WowPhysicsStage::Build(const ::whiteout::m2::Model& model) {
                          "[phys] joint filetype=%d kind=%d %d(%s) -> %d(%s) cone=%g limit=[%g %g] "
                          "motor=%d torque=%g hz=%g\n",
                          static_cast<int>(pj.jointType), static_cast<int>(def.kind), BoneOf(a),
-                         scene_.Get(a).IsDynamic() ? "dyn" : "kine", BoneOf(b),
-                         scene_.Get(b).IsDynamic() ? "dyn" : "kine", def.coneAngle, def.lower,
+                         scene.Get(a).IsDynamic() ? "dyn" : "kine", BoneOf(b),
+                         scene.Get(b).IsDynamic() ? "dyn" : "kine", def.coneAngle, def.lower,
                          def.upper, static_cast<int>(def.motorMode), def.maxMotorTorque,
                          def.motorHertz);
         }
     }
-
-    // The ground. The shipped client collides cloth against the world collider; the viewer's
-    // world is the grid (ground_plane.h), so one static slab whose top face is the grid plane
-    // stands in for it. Category 0x2 is the one every `.phys` include mask accepts. The friction
-    // is a viewer choice, not a recovered material. `WDX_PHYSICS_GROUND=0` removes it.
-    {
-        const char* g = std::getenv("WDX_PHYSICS_GROUND");
-        if (!(g != nullptr && g[0] == '0' && g[1] == '\0')) {
-            using namespace renderer::physics;
-            sb::BodyDef groundDef;
-            groundDef.type = sb::BodyType::Static;
-            const sb::BodyId ground = scene_.AddBody(groundDef);
-            sb::Transform xf;
-            xf.position = sb::Vec4{0.0f, 0.0f, kGroundZ - kGroundSlabThickness, 0.0f};
-            sb::FixtureDef fd;
-            fd.shape = shapes_.Add(sb::MakeBox(
-                sb::Vec4{kGroundSlabHalfExtent, kGroundSlabHalfExtent, kGroundSlabThickness, 0.0f},
-                xf));
-            fd.density = 0.0f;
-            fd.friction = 0.8f;
-            fd.filter = sb::Filter{0x2, 0xFFFF, 0};
-            scene_.AddFixture(ground, fd);
-        }
-    }
+    built_ = true;
 
     // **Print the mass.** A massless dynamic body still falls but no joint can hold it, which
     // reads as "the joints are broken" and is invisible in a dump of bodies or positions.
     if (debug) {
         std::fprintf(stderr,
-                     "[phys] PHYT=%u follows-model=%d posIters=%d bodies=%zu listed=%zu dyn=%zu "
-                     "root=%d fixtures=%d joints=%d/%zu skipped=%d\n",
-                     kind, followsModel_ ? 1 : 0, positionIterations_, phys.bodies.size(),
-                     links_.size(), dynamicCount_, root_, fixtureCount, jointCount,
+                     "[phys] PHYT=%u follows-model=%d private=%d category=0x%x scale=%g bodies=%zu "
+                     "listed=%zu root=%d fixtures=%d joints=%d/%zu skipped=%d\n",
+                     kind_, followsModel_ ? 1 : 0, privateWorld ? 1 : 0, category, s,
+                     phys.bodies.size(), links_.size(), root_, fixtureCount, jointCount,
                      phys.joints.size(), skippedShapes);
         for (const Link& l : links_) {
-            const sb::Body& b = scene_.Get(l.body);
+            const sb::Body& b = scene.Get(l.body);
             std::fprintf(stderr,
                          "[phys]   bone %d %s mass=%g fixtures=%d follow=%g attach=0x%04x "
                          "claimed=%d\n",
@@ -654,11 +930,9 @@ void WowPhysicsStage::Build(const ::whiteout::m2::Model& model) {
 /// the root. A file whose kinematic bodies name no children is given one parent: the first
 /// kinematic body, with every body after it hanging off it. Only the bodies listed are driven or
 /// written back — every dynamic body in the corpus is.
-void WowPhysicsStage::BuildOrder(const ::whiteout::m2::Model& model,
-                                 const std::vector<sb::BodyId>& bodyOf,
-                                 const std::vector<u8>& kinematic) {
+void WowPhysicsStage::BuildOrder(const std::vector<u8>& kinematic) {
     namespace w2 = ::whiteout::m2;
-    const w2::PhysicsData& phys = *model.physics;
+    const w2::PhysicsData& phys = phys_;
     const std::size_t n = phys.bodies.size();
 
     std::vector<u16> attach(n, 0);
@@ -682,34 +956,30 @@ void WowPhysicsStage::BuildOrder(const ::whiteout::m2::Model& model,
         }
     }
 
-    // A PHAO list the model's owner is not on replaces every authored follow factor. The viewer
-    // shows a model without an owner, so a list means the flat factor.
-    const bool unlisted = phys.allowList.has_value() && !phys.allowList->keys.empty();
     const auto link = [&](std::size_t i) {
         const w2::PhysicsBody& pb = phys.bodies[i];
         Link l;
-        l.bone = pb.boneIndex < model.bones.size() ? static_cast<i32>(pb.boneIndex) : -1;
-        l.body = bodyOf[i];
+        l.index = i;
+        l.bone = pb.boneIndex < pivots_.size() ? static_cast<i32>(pb.boneIndex) : -1;
         l.dynamic = kinematic[i] == 0u;
-        l.pivot = l.bone >= 0 ? model.bones[static_cast<std::size_t>(l.bone)].pivot : Vector3f{};
-        l.follow = unlisted ? kUnlistedHostFollow : pb.followFactor;
+        l.pivot = l.bone >= 0 ? pivots_[static_cast<std::size_t>(l.bone)] : Vector3f{};
+        l.follow = pb.followFactor;
         l.attachment = attach[i];
         // A dynamic body's matrix replaces its bone's animation only on a bone flagged
         // `Kinematic`: `CM2Model_AnimateBone` tests the file bit with the runtime one physics
         // sets, and without it the bone animates and its children with it. Every dynamic bone
         // in the corpus carries it.
         if (l.dynamic && l.bone >= 0 &&
-            (model.bones[static_cast<std::size_t>(l.bone)].flags &
+            (boneFlags_[static_cast<std::size_t>(l.bone)] &
              static_cast<u32>(w2::BoneFlag::Kinematic)) != 0u) {
             l.claim = static_cast<i32>(claims_.size());
             claims_.push_back(BoneClaim{l.bone, Matrix44f::identity()});
         }
-        dynamicCount_ += l.dynamic && l.bone >= 0 ? 1u : 0u;
         links_.push_back(l);
     };
 
     for (std::size_t v = 0; v < n; ++v) {
-        if (kinematic[v] == 0u || scene_.Get(bodyOf[v]).type != sb::BodyType::Kinematic) {
+        if (kinematic[v] == 0u) {
             continue;
         }
         if ((attach[v] & w2::kPhysicsAttachmentRagdollRoot) != 0u) {
@@ -720,7 +990,7 @@ void WowPhysicsStage::BuildOrder(const ::whiteout::m2::Model& model,
             continue;
         }
         for (std::size_t d = 0; d < n; ++d) {
-            if (kinematic[d] == 0u && scene_.Get(bodyOf[d]).type == sb::BodyType::Dynamic &&
+            if (kinematic[d] == 0u && phys.bodies[d].type == w2::PhysicsBodyType::Dynamic &&
                 attach[d] == v) {
                 link(d);
             }
@@ -728,30 +998,43 @@ void WowPhysicsStage::BuildOrder(const ::whiteout::m2::Model& model,
     }
 }
 
-/// The first frame's teleport: every body onto its bone's animated pivot — the model's origin
-/// when it has no bone — in the model's orientation, at rest.
+/// The first step's teleport: every body onto its bone's animated pivot in the world — the
+/// model's origin when it has no bone — in the model's orientation, at rest.
 void WowPhysicsStage::Seed(const FrameState& fs) {
+    sb::Scene& scene = Scene();
     for (Link& l : links_) {
         sb::Transform xf;
+        xf.rotation = model_.rotation;
+        xf.position = model_.position;
         if (l.bone >= 0 && static_cast<std::size_t>(l.bone) < fs.boneWorldMatrices.size()) {
-            xf.position = TransformPoint(l.pivot, fs.boneWorldMatrices[static_cast<std::size_t>(l.bone)]);
+            const sb::Vec4 m =
+                TransformPoint(l.pivot, fs.boneWorldMatrices[static_cast<std::size_t>(l.bone)]);
+            xf.position = TransformPoint(Vector3f{m.x, m.y, m.z}, model_.yards);
         }
-        scene_.SetTransform(l.body, xf);
-        scene_.SetLinearVelocity(l.body, sb::Vec4{});
-        scene_.SetAngularVelocity(l.body, sb::Vec4{});
+        scene.SetTransform(l.body, xf);
+        scene.SetLinearVelocity(l.body, sb::Vec4{});
+        scene.SetAngularVelocity(l.body, sb::Vec4{});
         l.seedPos = xf.position;
     }
     seeded_ = true;
 }
 
-/// Where a kinematic body is driven: its bone's animated frame, or, for an attachment (PHYT 0
-/// and 1) or a body with no bone, the model's own transform.
+/// Where a kinematic body is driven: its bone's animated frame in the world, or, for an
+/// attachment (PHYT 0 and 1) or a body with no bone, the model's own.
 sb::Transform WowPhysicsStage::Target(const Link& l, const FrameState& fs) const {
+    sb::Transform xf;
+    xf.rotation = model_.rotation;
+    xf.position = model_.position;
     if (followsModel_ || l.bone < 0 ||
         static_cast<std::size_t>(l.bone) >= fs.boneWorldMatrices.size()) {
-        return sb::Transform{};
+        return xf;
     }
-    return BoneFrame(fs.boneWorldMatrices[static_cast<std::size_t>(l.bone)], l.pivot);
+    const sb::Transform bone =
+        BoneFrame(fs.boneWorldMatrices[static_cast<std::size_t>(l.bone)], l.pivot);
+    xf.position = TransformPoint(Vector3f{bone.position.x, bone.position.y, bone.position.z},
+                                 model_.yards);
+    xf.rotation = sb::QuatNormalize(sb::QuatMultiply(model_.rotation, bone.rotation));
+    return xf;
 }
 
 /// @brief `PhysicsRagdoll_SyncKinematicBones`: snap a kinematic body part of the way to its
@@ -760,10 +1043,11 @@ sb::Transform WowPhysicsStage::Target(const Link& l, const FrameState& fs) const
 /// The share is the body's follow factor, ramping to a full teleport as the speed the motion
 /// would take crosses the step's thresholds. Returns whether it moved, and the snap in @p delta
 /// for the bodies it carries.
-bool WowPhysicsStage::Sync(const Link& l, const FrameState& fs, f32 invDt, const Ramp& ramp,
-                           Delta* delta) {
+bool WowPhysicsStage::Sync(const Link& l, f32 follow, const FrameState& fs, f32 invDt,
+                           const Ramp& ramp, Delta* delta) {
+    sb::Scene& scene = Scene();
     const sb::Transform target = Target(l, fs);
-    const sb::Body& b = scene_.Get(l.body);
+    const sb::Body& b = scene.Get(l.body);
     const sb::Vec4 q = b.transform.rotation;
     const sb::Vec4 p = b.transform.position;
     const sb::Vec4 lc = b.localCentre;
@@ -776,25 +1060,16 @@ bool WowPhysicsStage::Sync(const Link& l, const FrameState& fs, f32 invDt, const
     const sb::Vec4 v = (goal - centre) * invDt;
     const sb::Vec4 w = SpinToward(q, goalRot, invDt);
 
-    // A sleeping anchor the pose barely moves is left asleep where it is; one it moves is
-    // woken first, which clears its velocity.
-    if (b.sleeping) {
-        if ((std::max)(Length3(v), Length3(w)) < kWakeSpeed) {
-            return false;
-        }
-        scene_.Wake(l.body);
-    }
-
     const auto share = [&](f32 speed, f32 lo, f32 hi) {
         if (!(speed > lo)) return 0.0f;
         if (speed > hi) return 1.0f;
-        return std::clamp((speed - lo) / (hi - lo), 0.0f, 1.0f) * (1.0f - l.follow) + l.follow;
+        return std::clamp((speed - lo) / (hi - lo), 0.0f, 1.0f) * (1.0f - follow) + follow;
     };
-    const f32 t = (std::max)({l.follow, share(Length3(v), ramp.linearLo, ramp.linearHi),
+    const f32 t = (std::max)({follow, share(Length3(v), ramp.linearLo, ramp.linearHi),
                               share(Length3(w), ramp.angularLo, ramp.angularHi)});
     if (!(t > 0.0f)) {
-        scene_.SetLinearVelocity(l.body, v);
-        scene_.SetAngularVelocity(l.body, w);
+        scene.SetLinearVelocity(l.body, v);
+        scene.SetAngularVelocity(l.body, w);
         return false;
     }
 
@@ -806,16 +1081,16 @@ bool WowPhysicsStage::Sync(const Link& l, const FrameState& fs, f32 invDt, const
     snapped.rotation = len2 > 1e-35f ? sb::QuatNormalize(blended) : q;
     const sb::Vec4 centreSnapped = centre + (goal - centre) * t;
     snapped.position = centreSnapped - sb::QuatRotate(snapped.rotation, lc);
-    scene_.SetTransform(l.body, snapped);
+    scene.SetTransform(l.body, snapped);
 
     // The residual becomes velocity rather than being snapped away: that is what the contact
     // solver reads, and it is why the cloth is dragged instead of merely displaced.
-    scene_.SetLinearVelocity(l.body, (goal - centreSnapped) * invDt);
-    scene_.SetAngularVelocity(l.body, SpinToward(snapped.rotation,
-                                                 NearHemisphere(snapped.rotation, target.rotation),
-                                                 invDt));
+    scene.SetLinearVelocity(l.body, (goal - centreSnapped) * invDt);
+    scene.SetAngularVelocity(l.body, SpinToward(snapped.rotation,
+                                                NearHemisphere(snapped.rotation, target.rotation),
+                                                invDt));
     if (delta != nullptr) {
-        delta->dq = sb::QuatMultiply(snapped.rotation, sb::Vec4{-q.x, -q.y, -q.z, q.w});
+        delta->dq = sb::QuatMultiply(snapped.rotation, Conjugate(q));
         delta->dp = snapped.position - p;
         delta->centre = p;
     }
@@ -828,14 +1103,12 @@ void WowPhysicsStage::Carry(sb::BodyId body, const Delta& d) {
     if (Length3(d.dp) + turn == 0.0f) {
         return;
     }
-    if (scene_.Get(body).sleeping) {
-        scene_.Wake(body);
-    }
-    const sb::Transform& xf = scene_.Get(body).transform;
+    sb::Scene& scene = Scene();
+    const sb::Transform& xf = scene.Get(body).transform;
     sb::Transform carried;
     carried.position = d.centre + d.dp + sb::QuatRotate(d.dq, xf.position - d.centre);
     carried.rotation = sb::QuatNormalize(sb::QuatMultiply(d.dq, xf.rotation));
-    scene_.SetTransform(body, carried);
+    scene.SetTransform(body, carried);
 }
 
 /// Carry the dynamic bodies grouped behind entry @p i; returns the last one carried.
@@ -850,18 +1123,28 @@ std::size_t WowPhysicsStage::CarryFollowing(std::size_t i, const Delta& d) {
 /// @brief `PhysicsRagdoll_PreStep`, for a live model: sync the root, then every other kinematic
 ///        body, carrying the dynamic bodies grouped behind each.
 ///
-/// A parent carries its group by its own snap, or by the root's when the ragdoll has one; a
-/// kinematic body with no children, and the root's own entry, carry what follows by the root's.
-/// Retail turns the root's snap about the parent's old origin in the first of those cases; here
-/// it turns about the root's, which is the snap it is.
+/// A parent carries its group by its own snap, or by the root's when the ragdoll has one, turned
+/// about the parent's own old origin; a kinematic body with no children, and the root's own
+/// entry, carry what follows by the root's snap about the root's.
 void WowPhysicsStage::PreStep(const FrameState& fs, f32 dt) {
     const f32 invDt = 1.0f / dt;
     const f32 rate = (std::min)(invDt, kMaxRate);
     const Ramp ramp{0.25f * rate, 0.5f * rate, 0.125f * kPi * rate, 0.25f * kPi * rate};
 
+    // `PHAO` lists animations: while the owner's key bone 4 plays one of them the file's follow
+    // factors hold, and otherwise, owner or none, a flat 0.7 does.
+    bool unlisted = false;
+    if (phys_.allowList.has_value() && !phys_.allowList->keys.empty()) {
+        const std::vector<u32>& keys = phys_.allowList->keys;
+        unlisted = !(frame_.ownerAnimation.has_value() &&
+                     std::find(keys.begin(), keys.end(), *frame_.ownerAnimation) != keys.end());
+    }
+    const auto follow = [&](const Link& l) { return unlisted ? kUnlistedHostFollow : l.follow; };
+
     Delta rootDelta;
     if (root_ >= 0) {
-        Sync(links_[static_cast<std::size_t>(root_)], fs, invDt, ramp, &rootDelta);
+        const Link& r = links_[static_cast<std::size_t>(root_)];
+        Sync(r, follow(r), fs, invDt, ramp, &rootDelta);
     }
     for (std::size_t i = 0; i < links_.size(); ++i) {
         const Link& l = links_[i];
@@ -873,57 +1156,121 @@ void WowPhysicsStage::PreStep(const FrameState& fs, f32 dt) {
         }
         const bool parent = l.attachment == ::whiteout::m2::kPhysicsAttachmentHasChildren;
         Delta own;
-        if (!Sync(l, fs, invDt, ramp, parent ? &own : nullptr)) {
+        if (!Sync(l, follow(l), fs, invDt, ramp, parent ? &own : nullptr)) {
             continue;
         }
         if (parent) {
-            i = CarryFollowing(i, root_ >= 0 ? rootDelta : own);
+            Delta d = own;
+            if (root_ >= 0) {
+                d.dq = rootDelta.dq;
+                d.dp = rootDelta.dp;
+            }
+            i = CarryFollowing(i, d);
         } else if (root_ >= 0) {
             i = CarryFollowing(i, rootDelta);
         }
     }
 }
 
-/// `Physics_PostStepAll`: every listed dynamic body's pose onto its bone.
-void WowPhysicsStage::WriteBack(FrameState& fs) {
-    for (const Link& l : links_) {
-        if (!l.dynamic || l.bone < 0 ||
-            static_cast<std::size_t>(l.bone) >= fs.boneWorldMatrices.size()) {
-            continue;
-        }
-        const Matrix44f m = ToMatrix(scene_.Get(l.body).transform, l.pivot);
-        fs.boneWorldMatrices[static_cast<std::size_t>(l.bone)] = m;
-        if (l.claim >= 0) {
-            claims_[static_cast<std::size_t>(l.claim)].transform = m;
-        }
-    }
-}
-
 void WowPhysicsStage::Run(FrameState& fs, const PoseStageContext& ctx) {
-    if (links_.empty() || fs.boneWorldMatrices.empty()) {
+    if (world_ == nullptr || fs.boneWorldMatrices.empty()) {
         return;
     }
-    if (!seeded_) {
-        Seed(fs);
-        return;
-    }
-
     // Real time, not animation time: a paused actor's cloth still settles, and
     // that is what `PoseStageContext::frameDtMs` exists to say.
     const f32 dt = std::min(static_cast<f32>(ctx.frameDtMs) * 0.001f, kMaxStep);
     if (dt <= 0.0f) {
         return;
     }
+    model_ = FrameOf(ctx.world, ctx.worldScale);
+    if (!built_) {
+        Build();
+    }
+    sb::Scene& scene = Scene();
+
+    // Far off, every body is switched off where it is, its velocity kept, and nothing else runs
+    // until the model comes back; then it carries on, not re-seeded.
+    const f32 toYards = ctx.worldScale > 0.0f ? 1.0f / ctx.worldScale : 1.0f;
+    const f32 dx = (ctx.cameraPos.x - frame_.cullFrom.x) * toYards;
+    const f32 dy = (ctx.cameraPos.y - frame_.cullFrom.y) * toYards;
+    const f32 dz = (ctx.cameraPos.z - frame_.cullFrom.z) * toYards;
+    if (dx * dx + dy * dy + dz * dz > kCullDistanceSq) {
+        if (!culled_) {
+            for (const sb::BodyId body : bodies_) {
+                scene.SetActive(body, false);
+            }
+            culled_ = true;
+        }
+        return;
+    }
+    if (culled_) {
+        for (const sb::BodyId body : bodies_) {
+            scene.SetActive(body, true);
+            scene.Wake(body);
+        }
+        culled_ = false;
+    }
+
+    // `CM2Model_AttachToParent` re-stamps a rig attached after it was built, whatever its kind,
+    // and nothing stamps it back.
+    if (frame_.attached && !attachedWhenBuilt_ && !restamped_) {
+        for (const sb::FixtureId fixture : fixtures_) {
+            scene.SetFilter(fixture, sb::Filter{0x40, MaskForCategory(0x40), group_});
+        }
+        restamped_ = true;
+    }
+
+    // A scale change past a thousandth rescales every body about its origin.
+    const f32 s = std::max(model_.row0, kMinScale);
+    if (s < appliedScale_ * 0.999f || appliedScale_ * 1.001f < s) {
+        const f32 ratio = std::max(s / appliedScale_, kMinScale);
+        if (std::isfinite(ratio) && ratio >= 0.01f) {
+            for (const sb::BodyId body : bodies_) {
+                scene.SetScale(body, ratio);
+            }
+        }
+        appliedScale_ = s;
+    }
+
+    if (!seeded_) {
+        Seed(fs);
+        return;
+    }
     PreStep(fs, dt);
-    scene_.Step(dt, kVelocityIterations, positionIterations_);
-    WriteBack(fs);
+}
+
+/// `Physics_PostStepAll`: every listed dynamic body's pose into model space, `conj(q_model)` of
+/// its rotation and `conj(q_model)·(p − t) / scale` of its position.
+bool WowPhysicsStage::WriteBack(std::span<Matrix44f> palette) {
+    if (!built_ || !seeded_ || culled_ || world_ == nullptr) {
+        return false;
+    }
+    sb::Scene& scene = Scene();
+    const sb::Vec4 inverse = Conjugate(model_.rotation);
+    const f32 invScale = std::abs(appliedScale_) > 1e-35f ? 1.0f / appliedScale_ : 0.0f;
+    for (const Link& l : links_) {
+        if (!l.dynamic || l.bone < 0 || static_cast<std::size_t>(l.bone) >= palette.size()) {
+            continue;
+        }
+        const sb::Transform& xf = scene.Get(l.body).transform;
+        sb::Transform local;
+        local.rotation = sb::QuatMultiply(inverse, xf.rotation);
+        local.position = sb::QuatRotate(inverse, xf.position - model_.position) * invScale;
+        const Matrix44f m = ToMatrix(local, l.pivot);
+        palette[static_cast<std::size_t>(l.bone)] = m;
+        if (l.claim >= 0) {
+            claims_[static_cast<std::size_t>(l.claim)].transform = m;
+        }
+    }
     if (std::getenv("WDX_PHYSICS_DEBUG") != nullptr) {
         Debug();
     }
+    return true;
 }
 
 void WowPhysicsStage::Debug() {
     ++debugFrame_;
+    sb::Scene& scene = Scene();
     // **Displacement from the seed pose, not from the animated one**: a claimed bone's entry in
     // the palette *is* last frame's physics result, so comparing against it measures physics
     // against itself.
@@ -932,44 +1279,21 @@ void WowPhysicsStage::Debug() {
         i32 worstBone = -1;
         for (const Link& l : links_) {
             if (!l.dynamic) continue;
-            const sb::Vec4& p = scene_.Get(l.body).transform.position;
+            const sb::Vec4& p = scene.Get(l.body).transform.position;
             const f32 d = Length3(p - l.seedPos);
             if (d > worst) { worst = d; worstBone = l.bone; }
             drop = std::min(drop, p.z - l.seedPos.z);
         }
-        // **Are the joints holding?** Every family joins `localAnchorA` on A to `localAnchorB`
-        // on B, so the gap between their world images reads how well the position pass converged.
-        f32 worstSep = 0.0f;
-        i32 sepBone = -1;
-        for (i32 j = 0; j < scene_.JointCount(); ++j) {
-            const sb::Joint& jt = scene_.GetJoint(j);
-            const sb::Transform& ta = scene_.Get(jt.bodyA).transform;
-            const sb::Transform& tb = scene_.Get(jt.bodyB).transform;
-            const sb::Vec4 onA = ta.position + sb::QuatRotate(ta.rotation, jt.def.localAnchorA);
-            const sb::Vec4 onB = tb.position + sb::QuatRotate(tb.rotation, jt.def.localAnchorB);
-            const f32 sep = Length3(onB - onA);
-            if (sep > worstSep) { worstSep = sep; sepBone = BoneOf(jt.bodyB); }
-        }
-        std::fprintf(stderr,
-                     "[phys] f%d moved-from-seed max=%.4f (bone %d) lowest dz=%.4f joint "
-                     "separation max=%.4f (bone %d)\n",
-                     debugFrame_, worst, worstBone, drop, worstSep, sepBone);
-    }
-    // Contact count: cloth that hangs correctly but is never asked to collide looks the same as
-    // cloth that collides, unless you count the pairs the broadphase found.
-    if (debugFrame_ % 100 == 1) {
-        int touching = 0;
-        for (sb::ContactId c = scene_.FirstContact(); c >= 0; c = scene_.NextContact(c)) {
-            const sb::Contact* ct = scene_.GetContact(c);
-            if (ct == nullptr) break;
-            touching += ct->touching ? 1 : 0;
-        }
-        std::fprintf(stderr, "[phys] f%d contacts=%d touching=%d\n", debugFrame_,
-                     scene_.ContactCount(), touching);
+        std::fprintf(stderr, "[phys] f%d moved-from-seed max=%.4f (bone %d) lowest dz=%.4f\n",
+                     debugFrame_, worst, worstBone, drop);
     }
 }
 
 } // namespace
+
+::whiteout::u16 WowCollisionMask(::whiteout::u16 category) {
+    return MaskForCategory(category);
+}
 
 Matrix44f RoundTripBoneFrame(const Matrix44f& palette, const Vector3f& pivot) {
     return ToMatrix(BoneFrame(palette, pivot), pivot);
@@ -1007,9 +1331,13 @@ std::unique_ptr<animation::IPoseStage> CreateWowPhysicsStage(const ::whiteout::m
         return nullptr;
     }
     const w2::PhysicsData& phys = *model.physics;
-    // What 12.1 declines to build: a file past version 6 fails to load, a PFID the model's
-    // SuppressPhysicsFile flag disowns is never read, and a vegetation phantom (PHYT 2) has no
-    // bodies — it is pushed by units walking through it, and the viewer has none.
+    // What 12.1 declines to build: nothing at all without CreatePhysics (0x20), whatever PFDC or
+    // PFID loaded; a file past version 6 fails to load, a PFID the model's SuppressPhysicsFile
+    // flag disowns is never read, and a vegetation phantom (PHYT 2) has no bodies: it is its own
+    // stage (CreateWowVegetationStage).
+    if (!hasFlag(model.globalFlags.value, w2::GlobalFlag::CreatePhysics)) {
+        return nullptr;
+    }
     if (phys.version > 6) {
         return nullptr;
     }
@@ -1022,7 +1350,7 @@ std::unique_ptr<animation::IPoseStage> CreateWowPhysicsStage(const ::whiteout::m
     }
     auto stage = std::make_unique<WowPhysicsStage>(model);
     // No dynamic body means nothing is ever written back, and an inert stage
-    // still costs a virtual call and a claim copy per actor per frame.
+    // still costs a virtual call per actor per frame.
     if (stage->Empty()) {
         return nullptr;
     }

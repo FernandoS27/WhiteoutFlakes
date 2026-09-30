@@ -10,8 +10,12 @@
 #include "renderer/dnc/dnc_catalog.h"
 #include "renderer/dnc/dnc_service.h"
 #include "renderer/render_service.h"
+#include "renderer/model/model_loader.h"
 #include "renderer/scene_manager.h"
 #include "renderer/shadow/shadow_service.h"
+#if WDX_ENABLE_M2
+#include "renderer/profiles/wow/wow_shadow.h"
+#endif
 #include "settings_ini.h"
 #include "ui/ui_context.h"
 #include "ui/ui_metrics.h"
@@ -25,6 +29,8 @@
 #include <imgui.h>
 
 #include <algorithm>
+#include <cstdio>
+#include <string>
 #include <array>
 #include <span>
 
@@ -80,6 +86,224 @@ void SettingsWindow::BuildWowPage() {
         if (ui::SettingCheckbox(render, *row))
             ctx_.MarkSettingsDirty();
     }
+    BuildWowWindRow();
+    BuildWowPhysicsRow();
+    BuildWowShadowRow();
+    BuildWowSsaoRow();
+    BuildWowLightRows();
+}
+
+// 12.1's Shadow Quality: each preset sets the shadow mode, the map's size, soft
+// shadows and the cascades together. Shadow mapping itself is not part of one.
+void SettingsWindow::BuildWowShadowRow() {
+#if WDX_ENABLE_M2
+    namespace wow = renderer::profiles::wow;
+    RenderSettings& render = ctx_.app.Service().Settings();
+    static const char* const kQualities[wow::kWowShadowQualityCount] = {
+        "settings.general.wow_shadows.0", "settings.general.wow_shadows.1",
+        "settings.general.wow_shadows.2", "settings.general.wow_shadows.3",
+        "settings.general.wow_shadows.4", "settings.general.wow_shadows.5"};
+    const i32 current = wow::WowShadowQualityOf(render.GetWowShadows());
+    const char* preview =
+        current < 0 ? "settings.general.wow_shadows.custom" : kQualities[current];
+    if (ImGui::BeginCombo(i18n::tr("settings.general.wow_shadows"), i18n::tr(preview))) {
+        for (u32 q = 0; q < wow::kWowShadowQualityCount; ++q) {
+            if (ImGui::Selectable(i18n::tr(kQualities[q]), static_cast<i32>(q) == current)) {
+                RenderSettings::WowShadows s = wow::WowShadowQuality(q);
+                s.useShadowMapping = render.GetWowShadows().useShadowMapping;
+                render.SetWowShadows(s);
+                ctx_.MarkSettingsDirty();
+            }
+        }
+        ImGui::EndCombo();
+    }
+    ImGui::SetItemTooltip("%s", i18n::tr("settings.general.wow_shadows.tip"));
+#endif
+}
+
+// 12.1's SSAO dropdown, which only means something while the shadows are on.
+void SettingsWindow::BuildWowSsaoRow() {
+#if WDX_ENABLE_M2
+    namespace wow = renderer::profiles::wow;
+    RenderSettings& render = ctx_.app.Service().Settings();
+    static const char* const kLevels[wow::kWowSsaoLevelCount] = {
+        "settings.general.wow_ssao.0", "settings.general.wow_ssao.1", "settings.general.wow_ssao.2",
+        "settings.general.wow_ssao.3", "settings.general.wow_ssao.4"};
+    const u32 current = render.WowSsao();
+    ImGui::BeginDisabled(!wow::WowShadowsEnabled(render.GetWowShadows()));
+    if (ImGui::BeginCombo(i18n::tr("settings.general.wow_ssao"), i18n::tr(kLevels[current]))) {
+        for (u32 level = 0; level < wow::kWowSsaoLevelCount; ++level) {
+            if (ImGui::Selectable(i18n::tr(kLevels[level]), level == current)) {
+                render.SetWowSsao(level);
+                ctx_.MarkSettingsDirty();
+            }
+        }
+        ImGui::EndCombo();
+    }
+    ImGui::EndDisabled();
+    ImGui::SetItemTooltip("%s", i18n::tr("settings.general.wow_ssao.tip"));
+#endif
+}
+
+// The zone light every `.m2` is lit by and its time of day. 12.1 takes the
+// `Light` row from the zone and the time from the game clock; the viewer has
+// neither, so both are picked here.
+void SettingsWindow::BuildWowLightRows() {
+#if WDX_ENABLE_M2
+    renderer::RenderService& svc = ctx_.app.Service();
+    RenderSettings& render = svc.Settings();
+    auto& tables = svc.Loader().WowLightTables();
+    if (!tables.Loaded()) {
+        if (auto* provider = svc.Scene().ActiveContentProvider())
+            tables.Load(*provider);
+    }
+
+    // A `Light` row is a shortcut to where it stands; the map and the position
+    // decide the light, which blends every row that reaches there.
+    i32 id = static_cast<i32>(render.WowLightId());
+    if (ImGui::InputInt(i18n::tr("settings.general.wow_light"), &id) && id >= 0) {
+        render.SetWowLightId(static_cast<u32>(id));
+        if (const io::wow::LightRow* row = tables.FindLight(static_cast<u32>(id)))
+            render.SetWowZonePlace({row->continentId, row->gameCoords.x, row->gameCoords.y, row->gameCoords.z});
+        ctx_.MarkSettingsDirty();
+    }
+    ImGui::SetItemTooltip("%s", i18n::tr("settings.general.wow_light.tip"));
+    if (!tables.Loaded())
+        ImGui::TextDisabled("%s", i18n::tr("settings.general.wow_light.unloaded"));
+    else if (!tables.FindLight(render.WowLightId()))
+        ImGui::TextDisabled("%s", i18n::tr("settings.general.wow_light.missing"));
+
+    RenderSettings::WowZonePlace place = render.GetWowZonePlace();
+    bool moved = ImGui::InputInt(i18n::tr("settings.general.wow_zone_map"), &place.mapId);
+    ImGui::SetItemTooltip("%s", i18n::tr("settings.general.wow_zone_map.tip"));
+    f32 position[3] = {place.x, place.y, place.z};
+    if (ImGui::InputFloat3(i18n::tr("settings.general.wow_zone_position"), position, "%.2f")) {
+        place.x = position[0];
+        place.y = position[1];
+        place.z = position[2];
+        moved = true;
+    }
+    ImGui::SetItemTooltip("%s", i18n::tr("settings.general.wow_zone_position.tip"));
+    if (moved) {
+        render.SetWowZonePlace(place);
+        ctx_.MarkSettingsDirty();
+    }
+
+    i32 minutes = static_cast<i32>(render.WowTimeOfDayMinutes());
+    char clock[16];
+    std::snprintf(clock, sizeof(clock), "%02d:%02d", minutes / 60, minutes % 60);
+    if (ImGui::SliderInt(i18n::tr("settings.general.wow_time"), &minutes, 0, 1439, clock)) {
+        render.SetWowTimeOfDayMinutes(static_cast<u32>(minutes));
+        ctx_.MarkSettingsDirty();
+    }
+    ImGui::SetItemTooltip("%s", i18n::tr("settings.general.wow_time.tip"));
+
+    // The player's state 12.1 also lights by. The storm is the only weather
+    // light 12.1's `Weather` rows name.
+    RenderSettings::WowPlayerState state = render.GetWowPlayerState();
+    bool changed = ImGui::Checkbox(i18n::tr("settings.general.wow_ghost"), &state.ghost);
+    ImGui::SetItemTooltip("%s", i18n::tr("settings.general.wow_ghost.tip"));
+    bool storm = state.weather == 0;
+    if (ImGui::Checkbox(i18n::tr("settings.general.wow_storm"), &storm)) {
+        state.weather = storm ? 0 : 1;
+        changed = true;
+    }
+    ImGui::SetItemTooltip("%s", i18n::tr("settings.general.wow_storm.tip"));
+    ImGui::BeginDisabled(!storm);
+    changed |= ImGui::SliderFloat(i18n::tr("settings.general.wow_storm_intensity"), &state.weatherIntensity, 0.0f,
+                                  1.0f, "%.2f");
+    ImGui::SetItemTooltip("%s", i18n::tr("settings.general.wow_storm_intensity.tip"));
+    ImGui::EndDisabled();
+    changed |= ImGui::Checkbox(i18n::tr("settings.general.wow_underwater"), &state.underwater);
+    ImGui::SetItemTooltip("%s", i18n::tr("settings.general.wow_underwater.tip"));
+    ImGui::BeginDisabled(!state.underwater);
+    i32 liquid = static_cast<i32>(state.liquidType);
+    if (ImGui::InputInt(i18n::tr("settings.general.wow_liquid_type"), &liquid) && liquid >= 0) {
+        state.liquidType = static_cast<u32>(liquid);
+        changed = true;
+    }
+    ImGui::SetItemTooltip("%s", i18n::tr("settings.general.wow_liquid_type.tip"));
+    changed |= ImGui::InputFloat(i18n::tr("settings.general.wow_liquid_depth"), &state.liquidDepth, 1.0f, 10.0f,
+                                 "%.1f");
+    ImGui::SetItemTooltip("%s", i18n::tr("settings.general.wow_liquid_depth.tip"));
+    ImGui::EndDisabled();
+    i32 area = static_cast<i32>(state.areaId);
+    if (ImGui::InputInt(i18n::tr("settings.general.wow_area"), &area) && area >= 0) {
+        state.areaId = static_cast<u32>(area);
+        changed = true;
+    }
+    ImGui::SetItemTooltip("%s", i18n::tr("settings.general.wow_area.tip"));
+    if (changed) {
+        render.SetWowPlayerState(state);
+        ctx_.MarkSettingsDirty();
+    }
+#endif
+}
+
+// 12.1's `physicsLevel`: which units have the character bodies that push cloth
+// and plants. The game's default gives one to the local player alone.
+void SettingsWindow::BuildWowPhysicsRow() {
+    RenderSettings& render = ctx_.app.Service().Settings();
+    static const char* const kLevels[] = {"settings.general.wow_physics_level.0",
+                                          "settings.general.wow_physics_level.1",
+                                          "settings.general.wow_physics_level.2"};
+    const u32 current = render.WowPhysicsLevel();
+    if (ImGui::BeginCombo(i18n::tr("settings.general.wow_physics_level"),
+                          i18n::tr(kLevels[current > 2u ? 2u : current]))) {
+        for (u32 level = 0; level < 3u; ++level) {
+            if (ImGui::Selectable(i18n::tr(kLevels[level]), level == current)) {
+                render.SetWowPhysicsLevel(level);
+                ctx_.MarkSettingsDirty();
+            }
+        }
+        ImGui::EndCombo();
+    }
+    ImGui::SetItemTooltip("%s", i18n::tr("settings.general.wow_physics_level.tip"));
+}
+
+// The `WindSettings` row bone-wind models sway to. 12.1 takes it from the zone;
+// the viewer has none, so it is picked here, from the table the WoW storage
+// holds (read on first sight of the page, 15 rows).
+void SettingsWindow::BuildWowWindRow() {
+#if WDX_ENABLE_M2
+    renderer::RenderService& svc = ctx_.app.Service();
+    RenderSettings& render = svc.Settings();
+    auto& table = svc.Loader().WowWindSettings();
+    if (!table.Loaded()) {
+        if (auto* provider = svc.Scene().ActiveContentProvider())
+            table.Load(*provider);
+    }
+
+    const u32 current = render.WowWindSettingsId();
+    const auto label = [](const io::wow::WindSettingsRow& r) {
+        char band[64];
+        std::snprintf(band, sizeof(band), " %u: %.1f - %.1f", r.id, r.baseMag - r.varianceMagUnder,
+                      r.baseMag + r.varianceMagOver);
+        return std::string(i18n::tr("settings.general.wow_wind.row")) + band;
+    };
+    std::string preview = i18n::tr("settings.general.wow_wind.none");
+    if (current != 0) {
+        const auto* row = table.Find(current);
+        preview = row ? label(*row) : std::string(i18n::tr("settings.general.wow_wind.row")) + " " +
+                                          std::to_string(current);
+    }
+    if (ImGui::BeginCombo(i18n::tr("settings.general.wow_wind"), preview.c_str())) {
+        if (ImGui::Selectable(i18n::tr("settings.general.wow_wind.none"), current == 0)) {
+            render.SetWowWindSettingsId(0);
+            ctx_.MarkSettingsDirty();
+        }
+        for (const auto& row : table.Rows()) {
+            if (ImGui::Selectable(label(row).c_str(), row.id == current)) {
+                render.SetWowWindSettingsId(row.id);
+                ctx_.MarkSettingsDirty();
+            }
+        }
+        ImGui::EndCombo();
+    }
+    ImGui::SetItemTooltip("%s", i18n::tr("settings.general.wow_wind.tip"));
+    if (!table.Loaded())
+        ImGui::TextDisabled("%s", i18n::tr("settings.general.wow_wind.unloaded"));
+#endif
 }
 
 void SettingsWindow::BuildD3Page() {

@@ -35,6 +35,8 @@ inline vk::Format ToVkFormat(Format f) {
         return vk::Format::eB8G8R8A8Srgb;
     case Format::R16_UNORM:
         return vk::Format::eR16Unorm;
+    case Format::R16_FLOAT:
+        return vk::Format::eR16Sfloat;
     case Format::R16G16_UNORM:
         return vk::Format::eR16G16Unorm;
     case Format::R16G16B16A16_UNORM:
@@ -151,8 +153,32 @@ inline vk::CompareOp ToVkCompareOp(CompareOp c) {
         return vk::CompareOp::eGreaterOrEqual;
     case CompareOp::Always:
         return vk::CompareOp::eAlways;
+    case CompareOp::NotEqual:
+        return vk::CompareOp::eNotEqual;
     }
     return vk::CompareOp::eLessOrEqual;
+}
+
+inline vk::StencilOp ToVkStencilOp(StencilOp op) {
+    switch (op) {
+    case StencilOp::Keep:
+        return vk::StencilOp::eKeep;
+    case StencilOp::Zero:
+        return vk::StencilOp::eZero;
+    case StencilOp::Replace:
+        return vk::StencilOp::eReplace;
+    case StencilOp::IncrementClamp:
+        return vk::StencilOp::eIncrementAndClamp;
+    case StencilOp::DecrementClamp:
+        return vk::StencilOp::eDecrementAndClamp;
+    case StencilOp::Invert:
+        return vk::StencilOp::eInvert;
+    case StencilOp::IncrementWrap:
+        return vk::StencilOp::eIncrementAndWrap;
+    case StencilOp::DecrementWrap:
+        return vk::StencilOp::eDecrementAndWrap;
+    }
+    return vk::StencilOp::eKeep;
 }
 
 inline vk::BlendFactor ToVkBlendFactor(BlendFactor b) {

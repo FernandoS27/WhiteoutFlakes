@@ -22,6 +22,8 @@
 #include "whiteout/flakes/pose_stage.h"
 
 #include <memory>
+#include <optional>
+#include <span>
 #include <vector>
 
 namespace whiteout {
@@ -34,20 +36,78 @@ struct CapsuleShape;
 
 namespace whiteout::flakes::renderer::profiles::wow {
 
+class WowPhysicsWorld;
+
+/// @brief What the frame ticker hands a `.phys` stage each frame besides the
+///        pose stage context: the scene's world, and what 12.1 reads off the
+///        model's parent (`CM2Model+24`).
+struct WowRagdollFrame {
+    WowPhysicsWorld* world = nullptr;
+    /// The model hangs off another. A PHYT 0/1 rig built attached takes category
+    /// 0x40 rather than 0x20, and any rig attached after it was built becomes 0x40.
+    bool attached = false;
+    /// Where the 133-yard cull measures from, renderer units: the model's origin,
+    /// or for an attached model the origin of the model at the root of its chain.
+    Vector3f cullFrom{0.0f, 0.0f, 0.0f};
+    /// `PHAO`: the animation the owner's key bone 4 plays, empty without an owner.
+    std::optional<u32> ownerAnimation;
+};
+
+/// @brief A `.phys` rig, as the frame ticker drives it: set its frame, run it
+///        with the other stages (`PhysicsRagdoll_PreStep`), step the scene's
+///        world once every model has, then write it back (`Physics_PostStepAll`).
+class IWowRagdollStage : public animation::IPoseStage {
+public:
+    virtual void SetFrame(const WowRagdollFrame& frame) = 0;
+    /// @brief The dynamic bodies into @p palette, in model space. False while the
+    ///        rig is culled or not yet built, and the palette keeps the animation's.
+    virtual bool WriteBack(std::span<Matrix44f> palette) = 0;
+    /// A PHYT 4 rig's own world; nothing for a rig in the shared one.
+    virtual void StepPrivate(f32 dt) = 0;
+    /// The world is going away before the stage.
+    virtual void Detach() = 0;
+};
+
+/// @brief 12.1's `Physics_Update` for one scene: the shared world every rig but a
+///        PHYT 4 one lives in, in yards and world space, and the stand-in units'
+///        character bodies.
+///
+/// There is no ground in it: 12.1 builds no terrain, WMO or doodad collider for
+/// physics, so cloth passes through the ground as it does in the game.
+class WowPhysicsWorld {
+public:
+    WowPhysicsWorld();
+    ~WowPhysicsWorld();
+    WowPhysicsWorld(const WowPhysicsWorld&) = delete;
+    WowPhysicsWorld& operator=(const WowPhysicsWorld&) = delete;
+
+    /// @brief Place the units' character capsules for the coming step: 12.1's
+    ///        `physicsLevel` 2, where every unit has one. World space, yards, one
+    ///        origin per unit keyed by @p ids; a unit missing from the list loses
+    ///        its capsule.
+    void SetUnits(std::span<const u32> ids, std::span<const Vector3f> origins, f32 frameSeconds);
+
+    /// @brief One step: the PHYT 4 worlds, then the shared one, at the frame's
+    ///        delta clamped to 1/30 s.
+    void Step(f32 frameSeconds);
+
+    struct Impl;
+    Impl& Internal() {
+        return *impl_;
+    }
+
+private:
+    std::unique_ptr<Impl> impl_;
+};
+
 /// @brief Build the `.phys` stage for @p model, or nullptr if it has none.
 ///
 /// Returns nullptr rather than an inert stage when the model carries no
 /// physics, no dynamic bodies, or nothing 12.1 would build: a file past version
 /// 6, a PFID the model's SuppressPhysicsFile flag disowns, or a vegetation
 /// phantom (PHYT 2). An empty stage still costs a virtual call and a claim scan
-/// every frame, per actor.
-///
-/// One `snowball::Scene` per actor, holding the model and the ground. 12.1 puts
-/// every model in one shared world (a PHYT 4 model in a world of its own) and
-/// filters by category: a model's own fixtures always collide through their
-/// positive group, and the categories let them meet the world collider and
-/// other ragdolls. The viewer has no other ragdolls to meet, so per-actor
-/// scenes with a ground slab are what that reduces to.
+/// every frame, per actor. The stage is an IWowRagdollStage, and builds its
+/// bodies into the world its first frame names.
 std::unique_ptr<animation::IPoseStage> CreateWowPhysicsStage(const ::whiteout::m2::Model& model);
 
 /// @brief Palette -> rigid-body frame -> palette, with no simulation in between.
@@ -78,6 +138,12 @@ Matrix44f RoundTripBoneFrame(const Matrix44f& palette, const Vector3f& pivot);
 /// `M2ModelAdapter` in a test, every polytope-bearing corpus model being one
 /// whose `.skin` profiles are not beside it.
 std::vector<::whiteout::u16> WowPolytopeEdges(const ::whiteout::m2::PolytopeShape& hull);
+
+/// @brief `Phys_GetCollisionMaskForCategory`: the include mask a fixture of
+///        @p category collides with (`PHYS_FORMAT.md` §4.4). Exposed for testing:
+///        a contact needs both masks, so a wrong bit that the other side's mask
+///        refuses anyway never shows in a simulation.
+::whiteout::u16 WowCollisionMask(::whiteout::u16 category);
 
 /// @brief A `CAPS` capsule's density as the client simulates it.
 ///

@@ -4,6 +4,7 @@
 #include "renderer/bls/bls_pso_builder.h"
 
 #include <cstdio>
+#include <cstring>
 
 namespace whiteout::flakes::renderer::particle {
 
@@ -20,10 +21,11 @@ struct MultiTexVertex {
     // as index 10), so every element here has to name a digit-free semantic.
     Vector2f uv0;
     Vector2f uv1;
-    // Layer 2 and, beside it on the same attribute, the alpha cutoff.
+    // Layer 2 and, beside it on the same attribute, the alpha cutoff and the
+    // soft-fade scale.
     Vector2f uv2;
     f32 cutoff = 0.0f;
-    f32 unused = 0.0f;
+    f32 softScale = 0.0f;
 };
 static_assert(sizeof(MultiTexVertex) == 60, "MultiTexVertex must stay tightly packed");
 
@@ -31,13 +33,47 @@ struct MultiTexVsCb {
     Matrix44f world;
     Matrix44f view;
     Matrix44f projection;
+    Vector4f viewAxis;
+    f32 fog[15][4];
 };
+
+
 
 struct MultiTexPsCb {
     f32 params[4];
+    f32 soft[4];
+    f32 camera[4];
+    f32 lighting[4];
+    f32 light[7][4];
+    f32 fogMode[4];
+    f32 fog[15][4];
 };
 
 } // namespace
+
+bool WowParticleLit(const ParticleMaterialDesc& material) {
+    return material.m2Program && !material.unshaded && material.filterMode != FilterMode::Modulate &&
+           material.filterMode != FilterMode::Modulate2X;
+}
+
+f32 WowParticleFogMode(const ParticleMaterialDesc& material) {
+    if (!material.m2Program || material.unfogged)
+        return 0.0f;
+    // The blends an additive or modulate colour would brighten fog to what
+    // leaves them unchanged (M2 blends through FilterFromM2Blend).
+    switch (material.filterMode) {
+    case FilterMode::Additive:
+    case FilterMode::AddNoAlpha:
+    case FilterMode::PremulBlend:
+        return 2.0f;
+    case FilterMode::Modulate:
+        return 3.0f;
+    case FilterMode::Modulate2X:
+        return 4.0f;
+    default:
+        return 1.0f;
+    }
+}
 
 void MultiTexParticleService::Init(gfx::IGFXDevice& gfx, gfx::GfxApi api) {
     gfx_ = &gfx;
@@ -129,11 +165,12 @@ bool MultiTexParticleService::BeginFrame(const MultiTexGeometry& geo,
         return false;
 
     const bool cuts = geo.cutoff.size() == geo.vertices.size();
-    if (!vb_.Upload<MultiTexVertex>(*gfx_, count, 4096, [&geo, cuts](MultiTexVertex* dst) {
+    const bool softs = geo.softScale.size() == geo.vertices.size();
+    if (!vb_.Upload<MultiTexVertex>(*gfx_, count, 4096, [&geo, cuts, softs](MultiTexVertex* dst) {
             InterleaveMultiTex(geo, dst);
             for (usize i = 0; i < geo.vertices.size(); ++i) {
                 dst[i].cutoff = cuts ? geo.cutoff[i] : 0.0f;
-                dst[i].unused = 0.0f;
+                dst[i].softScale = softs ? geo.softScale[i] : 0.0f;
             }
         }))
         return false;
@@ -143,6 +180,8 @@ bool MultiTexParticleService::BeginFrame(const MultiTexGeometry& geo,
         cb->world = Matrix44f::identity();
         cb->view = frame.view.transpose();
         cb->projection = frame.projection.transpose();
+        cb->viewAxis = frame.viewAxis;
+        std::memcpy(cb->fog, frame.fog, sizeof(cb->fog));
         gfx_->UnmapBuffer(vsCb_);
     }
 
@@ -198,6 +237,10 @@ gfx::PipelineHandle MultiTexParticleService::GetOrBuildPso(const bls::MatParams&
     return pso;
 }
 
+bool MultiTexParticleService::SoftDraw(const EmitterDrawList& dl) const {
+    return dl.material.softEdge && frame_.depthCopy != gfx::TextureHandle::Invalid;
+}
+
 void MultiTexParticleService::Draw(gfx::IGFXCommandList* cmd, const EmitterDrawList& dl,
                                    gfx::TextureHandle tex0, gfx::TextureHandle tex1,
                                    gfx::TextureHandle tex2) {
@@ -222,6 +265,24 @@ void MultiTexParticleService::Draw(gfx::IGFXCommandList* cmd, const EmitterDrawL
         cb->params[1] = dl.material.multiTexModx4 ? 1.0f : 0.0f;
         cb->params[2] = (dl.material.filterMode == FilterMode::AlphaKey) ? 1.0f : 0.0f;
         cb->params[3] = dl.material.multiTexColorMult;
+        cb->soft[0] = SoftDraw(dl) ? 1.0f : 0.0f;
+        cb->soft[1] = dl.material.singleLayer ? 1.0f : 0.0f;
+        cb->soft[2] = frame_.softWeight;
+        cb->soft[3] = (dl.material.filterMode == FilterMode::PremulBlend) ? 1.0f : 0.0f;
+        cb->camera[0] = frame_.invFarClip;
+        cb->camera[1] = frame_.yardsPerUnit;
+        cb->camera[2] = 0.0f;
+        cb->camera[3] = 0.0f;
+        cb->lighting[0] = WowParticleLit(dl.material) ? 1.0f : 0.0f;
+        cb->lighting[1] = frame_.litNormal.x;
+        cb->lighting[2] = frame_.litNormal.y;
+        cb->lighting[3] = frame_.litNormal.z;
+        std::memcpy(cb->light, frame_.light, sizeof(cb->light));
+        cb->fogMode[0] = WowParticleFogMode(dl.material);
+        cb->fogMode[1] = dl.material.filterMode == FilterMode::PremulBlend ? 1.0f : 0.0f;
+        cb->fogMode[2] = 0.0f;
+        cb->fogMode[3] = 0.0f;
+        std::memcpy(cb->fog, frame_.fog, sizeof(cb->fog));
         gfx_->UnmapBuffer(psCb_);
     }
     // Slot 1, not 0: the shader pins its two constant buffers to b0 (vertex)
@@ -234,6 +295,13 @@ void MultiTexParticleService::Draw(gfx::IGFXCommandList* cmd, const EmitterDrawL
         if (tex[i] != gfx::TextureHandle::Invalid)
             cmd->BindShaderResource(gfx::ShaderStage::Pixel, i, tex[i]);
     }
+    // Always something: a statically read slot left unbound is invalid on
+    // Vulkan even where the soft branch never runs.
+    const gfx::TextureHandle depthCopy = frame_.depthCopy != gfx::TextureHandle::Invalid
+                                             ? frame_.depthCopy
+                                             : frame_.depthCopyFallback;
+    if (depthCopy != gfx::TextureHandle::Invalid)
+        cmd->BindShaderResource(gfx::ShaderStage::Pixel, 3, depthCopy);
     // One sampler for all three layers: the client sets the wrap and filter
     // state once per emitter, not per texture slot.
     if (frame_.wrapSampler != gfx::SamplerHandle::Invalid)

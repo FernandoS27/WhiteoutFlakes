@@ -141,6 +141,13 @@ public:
     const io::wow::CreatureSkinTable& Table() const noexcept {
         return table_;
     }
+
+    /// Whether a `CreatureModelData` row names @p modelRef: a model 12.1 spawns
+    /// as a unit, a character's included. Never reads the tables; false until
+    /// they are loaded.
+    bool IsCreatureModel(const ContentRef& modelRef) const {
+        return table_.Loaded() && !table_.ForModel(ModelFileId(modelRef)).empty();
+    }
     const io::wow::ItemAppearanceTable& ItemTable() const noexcept {
         return items_;
     }

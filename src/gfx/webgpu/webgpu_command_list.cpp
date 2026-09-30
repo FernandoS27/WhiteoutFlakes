@@ -182,8 +182,39 @@ wgpu::TextureView ViewFor(WebGPUDeviceState& state, TextureEntry& tex,
     auto& slot = tex.altViews[static_cast<u32>(dim) % tex.altViews.size()];
     if (!slot) {
         wgpu::TextureViewDescriptor vd{};
-        vd.format = tex.format;
+        vd.format = depthOnly ? DepthAspectFormat(tex.format) : tex.format;
         vd.dimension = dim;
+        vd.arrayLayerCount = LayerCountFor(dim, layers);
+        vd.aspect = depthOnly ? wgpu::TextureAspect::DepthOnly : wgpu::TextureAspect::All;
+        slot = tex.texture.CreateView(&vd);
+    }
+    return slot;
+}
+
+// ViewFor of one mip alone, every layer: disjoint from a pass that renders
+// another mip of the texture, which WebGPU requires of a pass's bindings.
+wgpu::TextureView MipViewFor(WebGPUDeviceState& state, TextureEntry& tex,
+                             const wgpu::TextureBindingLayout& tl, u32 mip) {
+    if (!tex.ownsTexture || !tex.texture || mip >= static_cast<u32>(std::max(1, tex.mipLevels)) ||
+        !SampleTypeAccepts(tl.sampleType, tex.format, state.float32Filterable))
+        return nullptr;
+    const u32 layers = static_cast<u32>(std::max(1, tex.arraySize));
+    const auto dim = tl.viewDimension;
+    if (dim == wgpu::TextureViewDimension::e3D || dim == wgpu::TextureViewDimension::e1D ||
+        (dim == wgpu::TextureViewDimension::Cube && layers < 6) ||
+        (dim == wgpu::TextureViewDimension::CubeArray && layers % 6 != 0))
+        return nullptr;
+    const usize index = mip * tex.altViews.size() + static_cast<u32>(dim) % tex.altViews.size();
+    if (tex.mipViews.size() <= index)
+        tex.mipViews.resize(index + 1);
+    auto& slot = tex.mipViews[index];
+    if (!slot) {
+        const bool depthOnly = HasStencilAspect(tex.format);
+        wgpu::TextureViewDescriptor vd{};
+        vd.format = depthOnly ? DepthAspectFormat(tex.format) : tex.format;
+        vd.dimension = dim;
+        vd.baseMipLevel = mip;
+        vd.mipLevelCount = 1;
         vd.arrayLayerCount = LayerCountFor(dim, layers);
         vd.aspect = depthOnly ? wgpu::TextureAspect::DepthOnly : wgpu::TextureAspect::All;
         slot = tex.texture.CreateView(&vd);
@@ -330,6 +361,8 @@ void WebGPUCommandList::BeginRenderPass(const TextureHandle* colors, u32 colorCo
 }
 
 void WebGPUCommandList::ResetPassState() {
+    if (pass_)
+        pass_.SetStencilReference(stencilRef_);
     dirtyKinds_ = kBindKindConstant | kBindKindResource | kBindKindSampler;
     lastBoundPipeline_ = PipelineHandle::Invalid;
     groupCount_ = 0;
@@ -362,6 +395,70 @@ bool WebGPUCommandList::BeginDepthSlicePass(TextureHandle depth, u32 arraySlice,
     depthSlice_ = arraySlice;
     BeginRenderPass(nullptr, 0, depth, nullptr, clearDepth, clearStencil);
     depthSlice_ = kNoDepthSlice;
+    return true;
+}
+
+bool WebGPUCommandList::BeginColorSubresourcePass(const TextureHandle* colors, u32 colorCount,
+                                                  u32 mip, u32 slice,
+                                                  const f32 (*clearColors)[4]) {
+    if (colorCount == 0 || colorCount > kMaxColorAttachments)
+        return false;
+    auto& state = device_.State();
+    wgpu::RenderPassColorAttachment colorAttaches[kMaxColorAttachments] = {};
+    TextureEntry* slot0Tex = nullptr;
+    i32 width = 0;
+    i32 height = 0;
+    for (u32 i = 0; i < colorCount; ++i) {
+        auto* tex = state.textures.Get(static_cast<u64>(colors[i]));
+        const u32 mips = tex ? static_cast<u32>(std::max(1, tex->mipLevels)) : 0;
+        if (!tex || !tex->ownsTexture || !tex->texture || IsDepthFormat(tex->format) ||
+            !(tex->texture.GetUsage() & wgpu::TextureUsage::RenderAttachment) || mip >= mips ||
+            slice >= static_cast<u32>(std::max(1, tex->arraySize)))
+            return false;
+        const i32 w = std::max(1, tex->width >> mip);
+        const i32 h = std::max(1, tex->height >> mip);
+        if (i > 0 && (w != width || h != height))
+            return false;
+        width = w;
+        height = h;
+        const usize index = static_cast<usize>(slice) * mips + mip;
+        if (tex->subresourceViews.size() <= index)
+            tex->subresourceViews.resize(index + 1);
+        if (!tex->subresourceViews[index]) {
+            wgpu::TextureViewDescriptor vd{};
+            vd.format = tex->format;
+            vd.dimension = wgpu::TextureViewDimension::e2D;
+            vd.baseMipLevel = mip;
+            vd.mipLevelCount = 1;
+            vd.baseArrayLayer = slice;
+            vd.arrayLayerCount = 1;
+            tex->subresourceViews[index] = tex->texture.CreateView(&vd);
+        }
+        auto& a = colorAttaches[i];
+        a.view = tex->subresourceViews[index];
+        a.loadOp = clearColors ? wgpu::LoadOp::Clear : wgpu::LoadOp::Load;
+        a.storeOp = wgpu::StoreOp::Store;
+        if (clearColors)
+            a.clearValue = {clearColors[i][0], clearColors[i][1], clearColors[i][2],
+                            clearColors[i][3]};
+        a.depthSlice = wgpu::kDepthSliceUndefined;
+        if (i == 0)
+            slot0Tex = tex;
+    }
+
+    EnsureEncoderOpen(state);
+    auto& frame = state.frames[state.frameIndex];
+    // No transient depth, unlike BeginRenderPass: the pass is colour-only and
+    // so are its pipelines. The default viewport and scissor cover the mip.
+    wgpu::RenderPassDescriptor rpd{};
+    rpd.label = "wf.subresourcePass";
+    rpd.colorAttachmentCount = colorCount;
+    rpd.colorAttachments = colorAttaches;
+    pass_ = frame.encoder.BeginRenderPass(&rpd);
+    activeColorAttachment_ = colors[0];
+    activeDepthAttachment_ = TextureHandle::Invalid;
+    activeColorFormat_ = slot0Tex->format;
+    ResetPassState();
     return true;
 }
 
@@ -447,6 +544,12 @@ void WebGPUCommandList::EndRenderPass() {
 void WebGPUCommandList::SetViewport(const Viewport& vp) {
     if (pass_)
         pass_.SetViewport(vp.x, vp.y, vp.width, vp.height, vp.minDepth, vp.maxDepth);
+}
+
+void WebGPUCommandList::SetStencilRef(u32 ref) {
+    stencilRef_ = ref;
+    if (pass_)
+        pass_.SetStencilReference(ref);
 }
 
 void WebGPUCommandList::SetScissor(const Scissor& sc) {
@@ -559,8 +662,20 @@ void WebGPUCommandList::BindShaderResource(ShaderStage stage, u32 slot, TextureH
     if (idx >= kMaxBindingIndex)
         return;
     auto& cur = pendingSRVs_[idx];
-    if (!cur.isBuffer && cur.texture == h) return;
+    if (!cur.isBuffer && cur.texture == h && cur.mip == kAllMips) return;
     cur = {h, BufferHandle::Invalid, 0, false};
+    dirtyKinds_ |= kBindKindResource;
+}
+
+void WebGPUCommandList::BindShaderResourceMip(ShaderStage stage, u32 slot, TextureHandle h,
+                                              u32 mip) {
+    const u32 idx = SlotIndex(stage, slot);
+    if (idx >= kMaxBindingIndex)
+        return;
+    auto& cur = pendingSRVs_[idx];
+    if (!cur.isBuffer && cur.texture == h && cur.mip == mip)
+        return;
+    cur = {h, BufferHandle::Invalid, 0, false, mip};
     dirtyKinds_ |= kBindKindResource;
 }
 
@@ -729,9 +844,13 @@ void WebGPUCommandList::FlushBindings() {
                 wgpu::TextureView view;
                 if (!pending.isBuffer) {
                     if (auto* tex = state.textures.Get(static_cast<u64>(pending.texture))) {
-                        view = ViewFor(state, *tex, le.texture);
+                        const bool oneMip = pending.mip != kAllMips;
+                        view = oneMip ? MipViewFor(state, *tex, le.texture, pending.mip)
+                                      : ViewFor(state, *tex, le.texture);
                         if (view)
-                            resKey = static_cast<u64>(pending.texture);
+                            resKey = oneMip
+                                         ? HashMix(static_cast<u64>(pending.texture), pending.mip)
+                                         : static_cast<u64>(pending.texture);
                         else
                             WarnOnce(le.binding, 2, "texture format/dimension doesn't match the shader");
                     }

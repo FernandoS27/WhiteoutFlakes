@@ -186,6 +186,7 @@ void MetalCommandList::BeginRenderPass(const TextureHandle* colors, u32 colorCou
         }
 
         frame.renderEncoder = [frame.commandBuffer renderCommandEncoderWithDescriptor:rpd];
+        [frame.renderEncoder setStencilReferenceValue:stencilRef_];
         // Always label encoders — costs nothing and is the only way to
         // identify them in a CB-error backtrace. The label includes the
         // color attachment's texture address so multi-pass frames can
@@ -257,6 +258,7 @@ void MetalCommandList::BeginRenderPassLoad(TextureHandle color, TextureHandle de
         }
 
         frame.renderEncoder = [frame.commandBuffer renderCommandEncoderWithDescriptor:rpd];
+        [frame.renderEncoder setStencilReferenceValue:stencilRef_];
         if (frame.renderEncoder)
             frame.renderEncoder.label = [NSString stringWithFormat:@"wf.pass.load:%p",
                                                                     colorTex->texture];
@@ -268,6 +270,75 @@ void MetalCommandList::BeginRenderPassLoad(TextureHandle color, TextureHandle de
         for (auto& sm : pendingSamplers_)
             sm = {};
         lastBoundPipeline_ = PipelineHandle::Invalid;
+    }
+}
+
+bool MetalCommandList::BeginColorSubresourcePass(const TextureHandle* colors, u32 colorCount,
+                                                 u32 mip, u32 slice,
+                                                 const f32 (*clearColors)[4]) {
+    if (colorCount == 0 || colorCount > kMaxColorAttachments)
+        return false;
+    @autoreleasepool {
+        auto& state = device_.State();
+        TextureEntry* texs[kMaxColorAttachments] = {};
+        i32 width = 0;
+        i32 height = 0;
+        for (u32 i = 0; i < colorCount; ++i) {
+            texs[i] = state.textures.Get(static_cast<u64>(colors[i]));
+            auto* tex = texs[i];
+            if (!tex || !tex->texture || !tex->ownsTexture || tex->isDepth ||
+                !(tex->texture.usage & MTLTextureUsageRenderTarget) ||
+                mip >= static_cast<u32>(tex->mipLevels) ||
+                slice >= static_cast<u32>(tex->arraySize))
+                return false;
+            const i32 w = std::max(1, tex->width >> mip);
+            const i32 h = std::max(1, tex->height >> mip);
+            if (i > 0 && (w != width || h != height))
+                return false;
+            width = w;
+            height = h;
+        }
+
+        FrameContext& frame = EnsureFrameOpen(state);
+        if (frame.computeEncoder) {
+            [frame.computeEncoder endEncoding];
+            frame.computeEncoder = nil;
+        }
+        if (frame.blitEncoder) {
+            [frame.blitEncoder endEncoding];
+            frame.blitEncoder = nil;
+        }
+
+        // Attachments name the level and slice directly; no view needed.
+        MTLRenderPassDescriptor* rpd = [MTLRenderPassDescriptor renderPassDescriptor];
+        for (u32 i = 0; i < colorCount; ++i) {
+            MTLRenderPassColorAttachmentDescriptor* ca = rpd.colorAttachments[i];
+            ca.texture = texs[i]->texture;
+            ca.level = mip;
+            ca.slice = slice;
+            ca.loadAction = clearColors ? MTLLoadActionClear : MTLLoadActionLoad;
+            ca.storeAction = MTLStoreActionStore;
+            if (clearColors)
+                ca.clearColor = MTLClearColorMake(clearColors[i][0], clearColors[i][1],
+                                                  clearColors[i][2], clearColors[i][3]);
+        }
+        frame.passHasDepth = false;
+
+        // The encoder's default viewport and scissor cover the attachment: the mip.
+        frame.renderEncoder = [frame.commandBuffer renderCommandEncoderWithDescriptor:rpd];
+        [frame.renderEncoder setStencilReferenceValue:stencilRef_];
+        if (frame.renderEncoder)
+            frame.renderEncoder.label = [NSString stringWithFormat:@"wf.pass.sub:%p:%u:%u",
+                                                                    texs[0]->texture, mip, slice];
+
+        for (auto& cb : pendingCBs_)
+            cb = {};
+        for (auto& sr : pendingSRVs_)
+            sr = {};
+        for (auto& sm : pendingSamplers_)
+            sm = {};
+        lastBoundPipeline_ = PipelineHandle::Invalid;
+        return frame.renderEncoder != nil;
     }
 }
 
@@ -299,6 +370,14 @@ void MetalCommandList::SetViewport(const Viewport& vp) {
     mvp.znear = vp.minDepth;
     mvp.zfar = vp.maxDepth;
     [frame.renderEncoder setViewport:mvp];
+}
+
+void MetalCommandList::SetStencilRef(u32 ref) {
+    stencilRef_ = ref;
+    auto& state = device_.State();
+    FrameContext& frame = state.frames[state.currentFrame];
+    if (frame.renderEncoder)
+        [frame.renderEncoder setStencilReferenceValue:ref];
 }
 
 void MetalCommandList::SetScissor(const Scissor& sc) {
@@ -377,6 +456,7 @@ void MetalCommandList::BindPipeline(PipelineHandle h) {
         [frame.renderEncoder setDepthStencilState:pso->depthStencil];
     [frame.renderEncoder setCullMode:pso->cull];
     [frame.renderEncoder setFrontFacingWinding:pso->winding];
+    [frame.renderEncoder setDepthClipMode:pso->depthClip];
 
     // Bind the zero buffer to every phantom-attribute index this PSO
     // declared. The phantom layouts use stepFunction=Constant, so the
@@ -446,6 +526,42 @@ void MetalCommandList::BindShaderResource(ShaderStage stage, u32 slot, TextureHa
     pendingSRVs_[idx].texture = h;
     pendingSRVs_[idx].storage = BufferHandle::Invalid;
     pendingSRVs_[idx].isBuffer = false;
+    pendingSRVs_[idx].mip = kAllMips;
+}
+
+void MetalCommandList::BindShaderResourceMip(ShaderStage stage, u32 slot, TextureHandle h,
+                                             u32 mip) {
+    if (slot >= kSrvBindingCount)
+        return;
+    const u32 idx = EncodeIdx(stage, slot);
+    pendingSRVs_[idx].texture = h;
+    pendingSRVs_[idx].storage = BufferHandle::Invalid;
+    pendingSRVs_[idx].isBuffer = false;
+    pendingSRVs_[idx].mip = mip;
+}
+
+id<MTLTexture> MetalCommandList::PendingTexture(u32 idx) {
+    const auto& ps = pendingSRVs_[idx];
+    auto* tex = device_.State().textures.Get(static_cast<u64>(ps.texture));
+    if (!tex || !tex->texture)
+        return nil;
+    if (ps.mip == kAllMips)
+        return tex->texture;
+    if (!tex->ownsTexture || ps.mip >= static_cast<u32>(tex->mipLevels))
+        return nil;
+    if (tex->mipViews.size() <= ps.mip)
+        tex->mipViews.resize(ps.mip + 1, nil);
+    if (!tex->mipViews[ps.mip]) {
+        // Same format and type, so no MTLTextureUsagePixelFormatView is needed.
+        // arraySize counts a cube array's faces, which is what `slices` wants.
+        const NSUInteger slices = static_cast<NSUInteger>(tex->arraySize);
+        tex->mipViews[ps.mip] =
+            [tex->texture newTextureViewWithPixelFormat:tex->texture.pixelFormat
+                                            textureType:tex->texture.textureType
+                                                 levels:NSMakeRange(ps.mip, 1)
+                                                 slices:NSMakeRange(0, slices)];
+    }
+    return tex->mipViews[ps.mip];
 }
 
 void MetalCommandList::BindShaderResource(ShaderStage stage, u32 slot, BufferHandle h) {
@@ -534,13 +650,13 @@ void MetalCommandList::FlushBindings() {
         const auto& ps = pendingSRVs_[i];
         const u32 stageIdx = StageLocalIdx(i);
         if (!ps.isBuffer && ps.texture != TextureHandle::Invalid) {
-            auto* tex = state.textures.Get(static_cast<u64>(ps.texture));
-            if (!tex || !tex->texture)
+            id<MTLTexture> texture = PendingTexture(i);
+            if (!texture)
                 continue;
             if (IsPixelIdx(i))
-                [frame.renderEncoder setFragmentTexture:tex->texture atIndex:stageIdx];
+                [frame.renderEncoder setFragmentTexture:texture atIndex:stageIdx];
             else
-                [frame.renderEncoder setVertexTexture:tex->texture atIndex:stageIdx];
+                [frame.renderEncoder setVertexTexture:texture atIndex:stageIdx];
         } else if (ps.isBuffer && ps.storage != BufferHandle::Invalid) {
             auto* buf = state.buffers.Get(static_cast<u64>(ps.storage));
             if (!buf || !buf->buffer)
@@ -665,9 +781,8 @@ void MetalCommandList::Dispatch(u32 gx, u32 gy, u32 gz) {
             const auto& ps = pendingSRVs_[i];
             const u32 stageIdx = StageLocalIdx(i);
             if (!ps.isBuffer && ps.texture != TextureHandle::Invalid) {
-                auto* tex = state.textures.Get(static_cast<u64>(ps.texture));
-                if (tex && tex->texture)
-                    [frame.computeEncoder setTexture:tex->texture atIndex:stageIdx];
+                if (id<MTLTexture> texture = PendingTexture(i))
+                    [frame.computeEncoder setTexture:texture atIndex:stageIdx];
             }
         }
         for (u32 i = 0; i < pendingSamplers_.size(); ++i) {

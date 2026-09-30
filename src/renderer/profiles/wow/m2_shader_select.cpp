@@ -50,8 +50,8 @@ constexpr M2ShaderEffect kExplicitEffects[kNumM2Shaders] = {
     // 30-row table sent all three down the legacy path, which gets the edge
     // fade wrong every time — row 34 is `airshipmountgold`'s additive light
     // cones, and legacy answered Diffuse_T1 for its Diffuse_EdgeFade_T1.
-    {PS::Combiners_Unnamed_35, VS::Unnamed_14},
-    {PS::Combiners_Unnamed_35, VS::Unnamed_15},
+    {PS::Combiners_Mod_Mod_Mod_Const, VS::Unnamed_14},
+    {PS::Combiners_Mod_Mod_Mod_Const, VS::Unnamed_15},
     {PS::Combiners_Opaque, VS::Diffuse_T1},
     {PS::Combiners_Mod_Mod2x, VS::Diffuse_EdgeFade_T1_T2},
     {PS::Combiners_Mod, VS::Diffuse_EdgeFade_T1},
@@ -108,7 +108,7 @@ constexpr const char* kPixelShaderNames[static_cast<usize>(PS::Count)] = {
     "Guild_Opaque",
     "Combiners_Mod_Depth",
     "Illum",
-    "Combiners_Unnamed_35",
+    "Combiners_Mod_Mod_Mod_Const",
     "Combiners_Mod_Mod_Depth",
 };
 
@@ -144,7 +144,7 @@ constexpr u8 kPixelShaderTexCount[static_cast<usize>(PS::Count)] = {
     3, // Guild_Opaque
     1, // Mod_Depth
     2, // Illum
-    3, // Unnamed_35 — three-sampler, from the uber-shader it shares
+    3, // Mod_Mod_Mod_Const
     2, // Mod_Mod_Depth
 };
 
@@ -202,6 +202,44 @@ const char* M2VertexShaderName(M2VertexShader id) {
 u32 M2PixelShaderTextureCount(M2PixelShader id) {
     const auto i = static_cast<usize>(id);
     return i < static_cast<usize>(PS::Count) ? kPixelShaderTexCount[i] : 1u;
+}
+
+M2TextureSlots M2TextureSlotsFor(M2VertexShader id) {
+    switch (id) {
+    case VS::Diffuse_Env:
+    case VS::Diffuse_Env_Env:
+        return {};
+    case VS::Diffuse_T2:
+        return {-1, 0};
+    case VS::Diffuse_T1_T2:
+    case VS::Diffuse_EdgeFade_T1_T2:
+    case VS::Diffuse_T1_T1_T1_T2: // 12.1's Diffuse_T1_T2 for row 22
+    case VS::Diffuse_T1_T2_T1:
+    case VS::Unnamed_14:
+    case VS::Unnamed_15: // borrows 14's shader
+        return {0, 1};
+    case VS::Diffuse_T1_Env_T2:
+        return {0, 2};
+    default:
+        return {0, -1};
+    }
+}
+
+u32 M2EnvModeFor(M2VertexShader id) {
+    switch (id) {
+    case VS::Diffuse_Env:
+    case VS::Diffuse_Env_T1:
+    case VS::Diffuse_EdgeFade_Env:
+        return 1;
+    case VS::Diffuse_T1_Env:
+    case VS::Diffuse_T1_Env_T1:
+    case VS::Diffuse_T1_Env_T2:
+        return 2;
+    case VS::Diffuse_Env_Env:
+        return 3;
+    default:
+        return 0;
+    }
 }
 
 } // namespace whiteout::flakes::renderer::profiles::wow

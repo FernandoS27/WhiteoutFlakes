@@ -13,6 +13,7 @@
 #include "renderer/particle/output/particle_material.h"
 #include "renderer/particle/output/particle_output.h"
 #include "types.h"
+#include "whiteout/flakes/model_types.h"
 #include "whiteout/flakes/types.h"
 
 #include <memory>
@@ -39,6 +40,7 @@ struct EmitterDrawHeader {
     bool refraction = false;
     /// M2 `MultiTexture`: the vertices go to the three-layer stream.
     bool multiTexture = false;
+    model::M2ParticleSort m2Sort;
 };
 
 class ParticleEmitter {

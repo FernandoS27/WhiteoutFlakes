@@ -180,7 +180,7 @@ namespace {
 /// The draw for @p count vertices from @p offset of the emitter @p h describes.
 EmitterDrawList MakeDraw(const EmitterDrawHeader& h, ModelId model, i32 id, i32 offset, i32 count,
                          const Vector3f& origin) {
-    return {model, id, offset, count, h.priorityPlane, *h.material, origin};
+    return {model, id, offset, count, h.priorityPlane, *h.material, origin, h.m2Sort};
 }
 
 } // namespace
@@ -207,6 +207,7 @@ void ParticleService::BuildGeometry(const Matrix44f& worldToView, const Particle
     if (out.multiTex) {
         multiTexIn.extraUV = &out.multiTex->extraUV;
         multiTexIn.cutoff = &out.multiTex->cutoff;
+        multiTexIn.softScale = &out.multiTex->softScale;
     }
 
     // One emitter's own particles, then its trails' (own draw list, sorted on the
@@ -224,11 +225,17 @@ void ParticleService::BuildGeometry(const Matrix44f& worldToView, const Particle
                 out.refraction->draws.push_back(MakeDraw(h, model, id, offset, vcount, origin));
             return;
         }
-        if (h.multiTexture && out.multiTex) {
+        // A World of Warcraft single-texture emitter takes the same stream and
+        // program as 12.1's `particle_mod`, soft or not: the fade is a
+        // permutation of it, not a route.
+        const bool single = !h.multiTexture && h.material->m2Program;
+        if ((h.multiTexture || single) && out.multiTex) {
             const i32 offset = (i32)out.multiTex->vertices.size();
             const i32 vcount = e.BuildGeometry(multiTexIn, out.multiTex->vertices);
-            if (vcount > 0)
+            if (vcount > 0) {
                 out.draws.push_back(MakeDraw(h, model, id, offset, vcount, origin));
+                out.draws.back().material.singleLayer = single;
+            }
             return;
         }
         // Levelled BEFORE the build, not after: a D3 emitter appends its

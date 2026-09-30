@@ -58,6 +58,13 @@ public:
     /// @brief Set the team colour from sRGB byte components.
     void SetTeamColor(u8 r, u8 g, u8 b);
 
+    /// @brief A World of Warcraft model's own alpha, diffuse and emissive, which
+    ///        its attachments inherit unless they carry global flag 0x4.
+    void SetModelColor(f32 alpha, const Vector3f& diffuse, const Vector3f& emissive);
+    /// @brief A World of Warcraft model's fade, which its attachments always
+    ///        inherit.
+    void SetModelFade(f32 fade);
+
     /// @brief Mark this actor as host-driven so `Renderer::Tick` skips
     ///        evaluating it. Used by the Max plugin, which receives time
     ///        scrubs from Max's timeline and evaluates manually via

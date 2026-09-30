@@ -86,12 +86,13 @@ Quaternion SampleQuatOnce(const wm2::AnimationTrack<Key>& track, const M2AnimTim
 }
 
 template <class Key>
-Quaternion SampleQuatTrack(const wm2::AnimationTrack<Key>& track, const M2AnimTime& at,
+Quaternion SampleQuatTrack(const wm2::AnimationTrack<Key>& track,
+                           const wm2::AnimationTrack<Key>& secondary, const M2AnimTime& at,
                            const Quaternion& def) {
     const Quaternion q = SampleQuatOnce(track, at, def);
     if (!BlendsSecondary(track, at))
         return q;
-    return M2Slerp(q, SampleQuatOnce(track, SecondaryOf(at), def), at.secondaryWeight);
+    return M2Slerp(q, SampleQuatOnce(secondary, SecondaryOf(at), def), at.secondaryWeight);
 }
 
 f32 SampleFixed16Once(const wm2::AnimationTrack<i16>& track, const M2AnimTime& at, f32 def) {
@@ -133,20 +134,32 @@ Vector3f SampleCompressedGravityOnce(const wm2::AnimationTrack<f32>& track, cons
 
 Vector3f SampleM2Vec3(const wm2::AnimationTrack<Vector3f>& track, const M2AnimTime& at,
                       const Vector3f& def) {
-    const Vector3f v = SampleVec3Once(track, at, def);
-    if (!BlendsSecondary(track, at))
+    return SampleM2Vec3(track, track, at, def);
+}
+
+Vector3f SampleM2Vec3(const wm2::AnimationTrack<Vector3f>& primary,
+                      const wm2::AnimationTrack<Vector3f>& secondary, const M2AnimTime& at,
+                      const Vector3f& def) {
+    const Vector3f v = SampleVec3Once(primary, at, def);
+    if (!BlendsSecondary(primary, at))
         return v;
-    return TowardSecondary(v, SampleVec3Once(track, SecondaryOf(at), def), at.secondaryWeight);
+    return TowardSecondary(v, SampleVec3Once(secondary, SecondaryOf(at), def), at.secondaryWeight);
 }
 
 Quaternion SampleM2Quat(const wm2::AnimationTrack<wm2::CompatQuaternion>& track,
                         const M2AnimTime& at, const Quaternion& def) {
-    return SampleQuatTrack(track, at, def);
+    return SampleQuatTrack(track, track, at, def);
+}
+
+Quaternion SampleM2Quat(const wm2::AnimationTrack<wm2::CompatQuaternion>& primary,
+                        const wm2::AnimationTrack<wm2::CompatQuaternion>& secondary,
+                        const M2AnimTime& at, const Quaternion& def) {
+    return SampleQuatTrack(primary, secondary, at, def);
 }
 
 Quaternion SampleM2Quat(const wm2::AnimationTrack<Quaternion>& track, const M2AnimTime& at,
                         const Quaternion& def) {
-    return SampleQuatTrack(track, at, def);
+    return SampleQuatTrack(track, track, at, def);
 }
 
 Quaternion M2Slerp(const Quaternion& a, const Quaternion& b, f32 t) {

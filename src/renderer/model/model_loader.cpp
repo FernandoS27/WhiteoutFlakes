@@ -529,6 +529,30 @@ profiles::wow::WowCharacterAppearance& ModelLoader::WowCharacters() {
         wowCharacters_ = std::make_unique<profiles::wow::WowCharacterAppearance>();
     return *wowCharacters_;
 }
+
+io::wow::BoneWindTable& ModelLoader::WowBoneWind() {
+    if (!wowBoneWind_)
+        wowBoneWind_ = std::make_unique<io::wow::BoneWindTable>();
+    return *wowBoneWind_;
+}
+
+io::wow::AnimationDataTable& ModelLoader::WowAnimationData() {
+    if (!wowAnimationData_)
+        wowAnimationData_ = std::make_unique<io::wow::AnimationDataTable>();
+    return *wowAnimationData_;
+}
+
+io::wow::WindSettingsTable& ModelLoader::WowWindSettings() {
+    if (!wowWindSettings_)
+        wowWindSettings_ = std::make_unique<io::wow::WindSettingsTable>();
+    return *wowWindSettings_;
+}
+
+io::wow::LightTables& ModelLoader::WowLightTables() {
+    if (!wowLightTables_)
+        wowLightTables_ = std::make_unique<io::wow::LightTables>();
+    return *wowLightTables_;
+}
 #endif
 
 #if WDX_ENABLE_M3
@@ -569,6 +593,7 @@ bool ModelLoader::RestyleWowModel(u32 actorHandle, const ContentRef& ref) {
     // Particles do NOT re-read anything: their colours were baked into an
     // EmitterDesc at spawn, so they need the new skin pushed at them.
     RestyleWowParticleColors(actorHandle, *m2);
+    actor->wowUnit = replaceables.IsCreatureModel(ref);
     // The one part of a restyle that is not in place. A collections model is a
     // different file, and which file is itself a choice.
     SpawnWowSkinnedModels(*actor, *m2, skinned, provider);
@@ -665,6 +690,25 @@ Actor* ModelLoader::SpawnChild(Actor& parent, ActorRole role, std::shared_ptr<Mo
         PreloadChildTemplates(*ptr, *tmpl);
     }
     return ptr;
+}
+
+Actor* ModelLoader::AttachChild(Actor& parent, i32 attachmentId,
+                                std::shared_ptr<IModelSource> source) {
+    const auto slot = std::find_if(parent.attachmentSlots.begin(), parent.attachmentSlots.end(),
+                                   [&](const Actor::AttachmentSlot& s) {
+                                       return s.config.attachmentId == attachmentId;
+                                   });
+    if (slot == parent.attachmentSlots.end())
+        return nullptr;
+    const usize index = static_cast<usize>(slot - parent.attachmentSlots.begin());
+    if (slot->childModelHandle != 0)
+        DestroyActor(slot->childModelHandle);
+    const u32 parentHandle = parent.handle;
+    Actor* child = SpawnChildFromSource(parent, ActorRole::Attachment, std::move(source));
+    // The spawn may have moved the parent; find its slot again.
+    if (Actor* p = rs_.Scene().Actors().Find(parentHandle); p && index < p->attachmentSlots.size())
+        p->attachmentSlots[index].childModelHandle = child ? child->handle : 0;
+    return child;
 }
 
 Actor* ModelLoader::SpawnChildFromSource(Actor& parent, ActorRole role,
@@ -1394,9 +1438,14 @@ void BuildM2Surfaces(Actor& actor) {
     std::vector<u32> order(src.size());
     for (u32 i = 0; i < order.size(); ++i)
         order[i] = i;
+    // A batch's geoset is its LOD skin's section: `lod · stride + section`.
+    const auto geosetOf = [&](u32 i) {
+        return static_cast<i32>(src[i].lod) * profiles::wow::kM2LodGeosetStride +
+               static_cast<i32>(src[i].skinSectionIndex);
+    };
     std::stable_sort(order.begin(), order.end(), [&](u32 a, u32 b) {
-        if (src[a].skinSectionIndex != src[b].skinSectionIndex)
-            return src[a].skinSectionIndex < src[b].skinSectionIndex;
+        if (geosetOf(a) != geosetOf(b))
+            return geosetOf(a) < geosetOf(b);
         return src[a].materialLayer < src[b].materialLayer;
     });
 
@@ -1405,10 +1454,10 @@ void BuildM2Surfaces(Actor& actor) {
     surfaces.reserve(order.size());
 
     for (u32 pos = 0; pos < order.size();) {
-        const u16 section = src[order[pos]].skinSectionIndex;
+        const i32 geoset = geosetOf(order[pos]);
         const u32 begin = static_cast<u32>(surfaces.size());
         u32 count = 0;
-        for (; pos < order.size() && src[order[pos]].skinSectionIndex == section; ++pos, ++count) {
+        for (; pos < order.size() && geosetOf(order[pos]) == geoset; ++pos, ++count) {
             const auto& s = src[order[pos]];
             core::SurfaceKey key;
             key.model = core::ShadingModelId::M2Combiners;
@@ -1421,7 +1470,7 @@ void BuildM2Surfaces(Actor& actor) {
             key.sortOrder = static_cast<i16>(s.materialLayer);
             surfaces.push_back(key);
         }
-        auto it = actor.render.stagedGeosets.find(static_cast<i32>(section));
+        auto it = actor.render.stagedGeosets.find(geoset);
         if (it != actor.render.stagedGeosets.end()) {
             it->second.surfaceBegin = begin;
             it->second.surfaceCount = count;
@@ -1650,6 +1699,21 @@ Actor* ModelLoader::TrySpawnForeign(const ContentRef& ref, const Matrix44f& init
             auto& characters = WowCharacters();
             characters.SetContentProvider(provider);
             characters.Apply(*m2, ref, &skinnedModels);
+
+            // Bone wind: the sway comes from the model's FileDataID's
+            // `BoneWindModifiers` rows, and the scene's source walks a
+            // `WindSettings` row (FrameTicker).
+            if (m2->HasBoneWind() && provider) {
+                const u32 fileId = ref.IsFileId() ? ref.fileId : provider->FileIdForPath(ref.path);
+                if (WowBoneWind().Load(*provider))
+                    m2->SetBoneWind(WowBoneWind().ForModel(fileId));
+                WowWindSettings().Load(*provider);
+            }
+            if (provider) {
+                WowAnimationData().Load(*provider);
+                // Every `.m2` is lit by the zone (FrameTicker).
+                WowLightTables().Load(*provider);
+            }
         }
         source = m2;
     }
@@ -1728,8 +1792,12 @@ Actor* ModelLoader::TrySpawnForeign(const ContentRef& ref, const Matrix44f& init
     // *pass* asked for, and that pass runs off the ContentRef this route has
     // and the WEM route does not. A `.wem` names its own textures, so it has
     // nothing to look up.
-    if (m2)
+    if (m2) {
         SpawnWowSkinnedModels(*actor, *m2, skinnedModels, provider);
+        // A creature's or a character's model is a unit, whose ambient takes
+        // the area's multiplier.
+        actor->wowUnit = WowReplaceables().IsCreatureModel(ref);
+    }
 #endif
     return actor;
 #else
@@ -2049,12 +2117,16 @@ void ModelLoader::SpawnWowSkinnedModels(
         // resolve, which is why there is no replaceable pass here.
         m2->SetComposedTextures(characterAdapter.ComposedTextures());
 
-        const auto pairing =
-            profiles::wow::PairBonesByKeyBone(characterAdapter.SourceModel(), m2->SourceModel());
+        // A skeleton-bound piece is posed bone for bone from the character and
+        // plays nothing of its own; any other rides the character's origin on
+        // its own default sequence (12.1's attachment -2).
+        auto binding =
+            profiles::wow::BindCollectionsPiece(characterAdapter.SourceModel(), m2->SourceModel());
         Actor* child = SpawnChildFromSource(character, ActorRole::Skinned, m2);
         if (!child)
             continue;
-        child->skinnedParentBone = pairing;
+        child->skinnedParentBone = std::move(binding.parentBone);
+        child->restPose = binding.skeletonBound;
         child->shadingModel = core::ShadingModelId::M2Combiners;
         child->render.surfaceTable =
             profiles::wow::BuildM2SurfaceTable(m2->SourceModel(), m2->ProfileIndex());

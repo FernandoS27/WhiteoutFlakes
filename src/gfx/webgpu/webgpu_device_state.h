@@ -103,6 +103,9 @@ struct WebGPUDeviceState {
     // (filterable) texture entries, not only UnfilterableFloat.
     bool float32Filterable = false;
 
+    // DepthClipControl enabled: a pipeline can leave depth unclipped.
+    bool depthClipControl = false;
+
     // Bind-group layouts built from WGSL declarations, deduplicated by
     // content. PipelineEntry::groupLayouts indexes `bindLayouts`; the index
     // also keys the bind-group caches, so a group built for one layout is

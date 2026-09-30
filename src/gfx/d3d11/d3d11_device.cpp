@@ -404,6 +404,67 @@ ID3D11DepthStencilView* D3D11Device::DepthSliceView(TextureEntry& e, u32 slice) 
     return e.sliceDsvs[slice];
 }
 
+ID3D11RenderTargetView* D3D11Device::SubresourceRtv(TextureEntry& e, u32 mip, u32 slice) {
+    if (!e.tex || !hasFlag(e.desc.usage, TextureUsage::RenderTarget))
+        return nullptr;
+    D3D11_TEXTURE2D_DESC td{};
+    e.tex->GetDesc(&td);
+    if (mip >= td.MipLevels || slice >= td.ArraySize)
+        return nullptr;
+    const usize index = static_cast<usize>(slice) * td.MipLevels + mip;
+    if (e.subresourceRtvs.size() <= index)
+        e.subresourceRtvs.resize(index + 1, nullptr);
+    if (!e.subresourceRtvs[index]) {
+        D3D11_RENDER_TARGET_VIEW_DESC rtvDesc{};
+        rtvDesc.Format = td.Format;
+        if (td.ArraySize > 1) {
+            rtvDesc.ViewDimension = D3D11_RTV_DIMENSION_TEXTURE2DARRAY;
+            rtvDesc.Texture2DArray.MipSlice = mip;
+            rtvDesc.Texture2DArray.FirstArraySlice = slice;
+            rtvDesc.Texture2DArray.ArraySize = 1;
+        } else {
+            rtvDesc.ViewDimension = D3D11_RTV_DIMENSION_TEXTURE2D;
+            rtvDesc.Texture2D.MipSlice = mip;
+        }
+        device_->CreateRenderTargetView(e.tex, &rtvDesc, &e.subresourceRtvs[index]);
+    }
+    return e.subresourceRtvs[index];
+}
+
+ID3D11ShaderResourceView* D3D11Device::MipSrv(TextureEntry& e, u32 mip) {
+    if (!e.tex || !e.srv)
+        return nullptr;
+    D3D11_TEXTURE2D_DESC td{};
+    e.tex->GetDesc(&td);
+    if (mip >= td.MipLevels)
+        return nullptr;
+    if (e.mipSrvs.size() <= mip)
+        e.mipSrvs.resize(mip + 1, nullptr);
+    if (!e.mipSrvs[mip]) {
+        // The whole-texture view's format and dimension, one mip deep: a
+        // pass rendering another mip keeps this bound (D3D11 nulls an SRV
+        // that overlaps a bound RTV).
+        D3D11_SHADER_RESOURCE_VIEW_DESC srvDesc{};
+        e.srv->GetDesc(&srvDesc);
+        switch (srvDesc.ViewDimension) {
+        case D3D11_SRV_DIMENSION_TEXTURECUBEARRAY:
+            srvDesc.TextureCubeArray.MostDetailedMip = mip;
+            srvDesc.TextureCubeArray.MipLevels = 1;
+            break;
+        case D3D11_SRV_DIMENSION_TEXTURE2DARRAY:
+            srvDesc.Texture2DArray.MostDetailedMip = mip;
+            srvDesc.Texture2DArray.MipLevels = 1;
+            break;
+        default:
+            srvDesc.Texture2D.MostDetailedMip = mip;
+            srvDesc.Texture2D.MipLevels = 1;
+            break;
+        }
+        device_->CreateShaderResourceView(e.tex, &srvDesc, &e.mipSrvs[mip]);
+    }
+    return e.mipSrvs[mip];
+}
+
 void D3D11Device::Destroy(TextureHandle h) {
     if (h == TextureHandle::Invalid)
         return;
@@ -428,39 +489,11 @@ TextureHandle D3D11Device::CreateDepthTarget(i32 w, i32 h, Format f) {
     desc.width = w;
     desc.height = h;
     desc.mipLevels = 1;
-    desc.format = f;
-    desc.usage = TextureUsage::DepthStencil;
-
-    D3D11_TEXTURE2D_DESC td{};
-    td.Width = static_cast<UINT>(w);
-    td.Height = static_cast<UINT>(h);
-    td.MipLevels = 1;
-    td.ArraySize = 1;
-    td.SampleDesc.Count = 1;
-    td.Usage = D3D11_USAGE_DEFAULT;
-    td.BindFlags = D3D11_BIND_DEPTH_STENCIL;
-
-    if (f == Format::D24_UNORM_S8_UINT)
-        td.Format = DXGI_FORMAT_D24_UNORM_S8_UINT;
-    else if (f == Format::D32_FLOAT_S8_UINT)
-        td.Format = DXGI_FORMAT_D32_FLOAT_S8X24_UINT;
-    else if (f == Format::D32_FLOAT)
-        td.Format = DXGI_FORMAT_D32_FLOAT;
-    else
-        td.Format = DXGI_FORMAT_D24_UNORM_S8_UINT;
-
-    TextureEntry entry{};
-    entry.desc = desc;
-    HRESULT hr = device_->CreateTexture2D(&td, nullptr, &entry.tex);
-    if (FAILED(hr))
-        return TextureHandle::Invalid;
-
-    D3D11_DEPTH_STENCIL_VIEW_DESC dsvDesc{};
-    dsvDesc.Format = td.Format;
-    dsvDesc.ViewDimension = D3D11_DSV_DIMENSION_TEXTURE2D;
-    device_->CreateDepthStencilView(entry.tex, &dsvDesc, &entry.dsv);
-
-    return static_cast<TextureHandle>(textures_.Insert(std::move(entry)));
+    desc.format = (f == Format::D32_FLOAT_S8_UINT || f == Format::D32_FLOAT) ? f
+                                                                             : Format::D24_UNORM_S8_UINT;
+    // Sampleable: a frame that copies its depth (WoW's) reads it back.
+    desc.usage = TextureUsage::DepthStencil | TextureUsage::ShaderResource;
+    return CreateTexture(desc, nullptr);
 }
 
 ShaderHandle D3D11Device::CreateShader(ShaderStage stage, const void* bytecode, usize size) {
@@ -534,6 +567,14 @@ PipelineHandle D3D11Device::CreateGraphicsPipeline(const GraphicsPipelineDesc& d
     dsd.DepthWriteMask =
         desc.depthStencil.depthWrite ? D3D11_DEPTH_WRITE_MASK_ALL : D3D11_DEPTH_WRITE_MASK_ZERO;
     dsd.DepthFunc = ToD3D11(desc.depthStencil.depthCompare);
+    dsd.StencilEnable = desc.depthStencil.stencilTest ? TRUE : FALSE;
+    dsd.StencilReadMask = desc.depthStencil.stencilReadMask;
+    dsd.StencilWriteMask = desc.depthStencil.stencilWriteMask;
+    dsd.FrontFace = {ToD3D11(desc.depthStencil.stencilFail),
+                     ToD3D11(desc.depthStencil.stencilDepthFail),
+                     ToD3D11(desc.depthStencil.stencilPass),
+                     ToD3D11(desc.depthStencil.stencilCompare)};
+    dsd.BackFace = dsd.FrontFace;
     device_->CreateDepthStencilState(&dsd, &entry.depthState);
 
     D3D11_RASTERIZER_DESC rd{};
@@ -541,7 +582,7 @@ PipelineHandle D3D11Device::CreateGraphicsPipeline(const GraphicsPipelineDesc& d
     rd.CullMode = ToD3D11(desc.rasterizer.cull);
     rd.FrontCounterClockwise = desc.rasterizer.frontCCW ? TRUE : FALSE;
     rd.ScissorEnable = desc.rasterizer.scissorEnable ? TRUE : FALSE;
-    rd.DepthClipEnable = TRUE;
+    rd.DepthClipEnable = desc.rasterizer.depthClip ? TRUE : FALSE;
     rd.AntialiasedLineEnable = TRUE;
     rd.DepthBias = desc.rasterizer.depthBias;
     rd.SlopeScaledDepthBias = desc.rasterizer.slopeScaledDepthBias;

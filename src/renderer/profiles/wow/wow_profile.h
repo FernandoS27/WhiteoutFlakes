@@ -21,6 +21,7 @@
 // is a sub-pixel dot that a golden image cannot tell apart from a load failure.
 
 #include "core/render_profile.h"
+#include "renderer/profiles/wow/wow_shadow.h"
 #include "renderer/render_settings.h"
 
 #include <functional>
@@ -54,19 +55,90 @@ public:
         targets_ = {
             TargetDesc{TargetSlot::SceneColor, gfx::Format::R8G8B8A8_UNORM, 1.0f},
             TargetDesc{TargetSlot::Depth, gfx::Format::D24_UNORM_S8_UINT, 1.0f},
+            TargetDesc{TargetSlot::LinearDepth, gfx::Format::R32_FLOAT, 1.0f},
+            // 12.1's prepass normals, BGRA8 under the default RenderFormat.
+            TargetDesc{TargetSlot::Normal, gfx::Format::R8G8B8A8_UNORM, 1.0f},
+            // 12.1's light buffer, RGBA16F at full size.
+            TargetDesc{TargetSlot::LightBuffer, gfx::Format::R16G16B16A16_FLOAT, 1.0f},
             TargetDesc{TargetSlot::Backbuffer, gfx::Format::R8G8B8A8_UNORM, 1.0f},
+            // 12.1's cascades, a Depth32Float array the shadow service sizes.
+            TargetDesc{TargetSlot::ShadowMap, gfx::Format::D32_FLOAT, 1.0f},
+            TargetDesc{TargetSlot::ShadowMask, gfx::Format::R8G8B8A8_UNORM, 1.0f},
+            // 12.1's AO, R16Unorm at full size.
+            TargetDesc{TargetSlot::AmbientOcclusion, gfx::Format::R16_UNORM, 1.0f},
         };
-        // No ShadowMap pass: nothing casts one yet, and declaring a target
-        // nobody writes is what ValidateProfile exists to reject.
+        // 12.1's shadow map, first in its frame. It exists with the prepass, a
+        // mode above 0 and shadow mapping on (`CWorld_UpdateLighting`,
+        // M2_FLAGS_RE.md §5.1h).
+        passes_.push_back({PassSlot::ShadowMap,
+                           [&s = settings_] {
+                               return s.WowDepthEffects() && WowShadowsEnabled(s.GetWowShadows());
+                           },
+                           0,
+                           0,
+                           TargetBit(TargetSlot::ShadowMap)});
+        // 12.1's prepass, ahead of its opaque lists: the opaque surfaces lay the
+        // depth, their class marks and the normal target (t13).
+        passes_.push_back({PassSlot::Normals,
+                           [&s = settings_] { return s.WowDepthEffects(); },
+                           0,
+                           0,
+                           TargetBits({TargetSlot::Depth, TargetSlot::Normal})});
+        // Its depth copy (t10), which exists while `DepthBasedOpacity` is on
+        // (M2_FLAGS_RE.md §5.2). What reads it is soft only when it is there.
+        passes_.push_back({PassSlot::DepthCopy,
+                           [&s = settings_] { return s.WowDepthEffects(); },
+                           TargetBit(TargetSlot::Depth),
+                           0,
+                           TargetBit(TargetSlot::LinearDepth)});
+        // 12.1's ASSAO, after the prepass: only while the shadows are on and
+        // `SSAO` is above 0 (`WorldRender_Setup`).
+        passes_.push_back({PassSlot::Ssao,
+                           [&s = settings_] {
+                               return s.WowDepthEffects() &&
+                                      WowAoEnabled(s.GetWowShadows(), s.WowSsao());
+                           },
+                           TargetBits({TargetSlot::LinearDepth, TargetSlot::Normal}),
+                           0,
+                           TargetBit(TargetSlot::AmbientOcclusion)});
+        // 12.1's light buffer (t11): the `.m2` point lights from the copy and the
+        // normals.
+        passes_.push_back({PassSlot::LightBuffer,
+                           [&s = settings_] { return s.WowDepthEffects(); },
+                           TargetBits({TargetSlot::Depth, TargetSlot::LinearDepth,
+                                       TargetSlot::Normal}),
+                           0,
+                           TargetBit(TargetSlot::LightBuffer)});
+        // 12.1's shadow mask (t12): the cascades over the prepass, while the
+        // shadow map exists.
+        passes_.push_back({PassSlot::ShadowMask,
+                           [&s = settings_] {
+                               return s.WowDepthEffects() && WowShadowsEnabled(s.GetWowShadows());
+                           },
+                           TargetBits({TargetSlot::LinearDepth, TargetSlot::Normal,
+                                       TargetSlot::ShadowMap}),
+                           TargetBit(TargetSlot::AmbientOcclusion),
+                           TargetBit(TargetSlot::ShadowMask)});
+        // The opaque lists read the light buffer, the mask and the copy when the
+        // prepass made them.
         passes_.push_back({PassSlot::OpaqueColor,
                            nullptr,
                            0,
-                           0,
+                           TargetBits({TargetSlot::LinearDepth, TargetSlot::LightBuffer,
+                                       TargetSlot::ShadowMask}),
                            TargetBits({TargetSlot::SceneColor, TargetSlot::Depth})});
+        // 12.1's M2 box decals, projected through the copy onto what the
+        // opaque pass marked in the stencil; without the copy there are none.
+        passes_.push_back({PassSlot::Decals,
+                           [&s = settings_] { return s.WowDepthEffects(); },
+                           TargetBits({TargetSlot::Depth, TargetSlot::LinearDepth,
+                                       TargetSlot::Normal, TargetSlot::LightBuffer}),
+                           0,
+                           TargetBit(TargetSlot::SceneColor)});
         passes_.push_back({PassSlot::TransparentScene,
                            nullptr,
                            TargetBit(TargetSlot::Depth),
-                           0,
+                           TargetBit(TargetSlot::LinearDepth),
                            TargetBit(TargetSlot::SceneColor)});
         // Refraction. Reads the finished scene colour and the scene depth and
         // writes the scene colour back — the same slot the client puts it in,
@@ -77,7 +149,7 @@ public:
         passes_.push_back({PassSlot::Refraction,
                            nullptr,
                            TargetBits({TargetSlot::SceneColor, TargetSlot::Depth}),
-                           0,
+                           TargetBit(TargetSlot::LinearDepth),
                            TargetBit(TargetSlot::SceneColor)});
         passes_.push_back({PassSlot::ImGui, nullptr, 0, 0, TargetBit(TargetSlot::Backbuffer)});
     }
@@ -121,6 +193,12 @@ public:
         // squirt burst and the cell math are shared, and only the divergences
         // in core/particle_dialect.h are selected here.
         return core::ParticleBehavior::Wow();
+    }
+    core::DrawSortRule DrawSort() const override {
+        return core::DrawSortRule::M2;
+    }
+    core::ShadowRule Shadows() const override {
+        return core::ShadowRule::Wow;
     }
     CoordSpace SourceSpace() const override {
         // Genuinely identity: World of Warcraft shares Warcraft III's axes

@@ -41,32 +41,9 @@ constexpr f32 kOneTwentieth = 0.0083333338f; // 0x3C088889
 
 Vec4 Yzx(const Vec4& v) { return {v.y, v.z, v.x, 0.0f}; }
 
-}  // namespace
-
-namespace {
-
-Polytope Finished(Hull hull, f32 scale);
-
-}  // namespace
-
-Polytope MakePolytope(std::span<const Vec4> points, f32 scale) {
-    return Finished(BuildHull(points), scale);
-}
-
-Polytope MakePolytope(std::span<const Vec4> points, i32 maxVertices, bool simplify, f32 scale) {
-    return Finished(BuildHull(points, maxVertices, simplify), scale);
-}
-
-namespace {
-
-Polytope Finished(Hull hull, f32 scale) {
-    Polytope p;
-    p.hull = std::move(hull);
-    ScaleHull(p.hull, scale);
-    p.margin = kPolytopeMargin;
-
-    // dmPolytopeData::ComputeMassProperties: the volume from the fans' x terms, the centroid
-    // from their first moments, both about vertex 0.
+/// dmPolytopeData::ComputeMassProperties: the volume from the fans' x terms, the centroid from
+/// their first moments, both about vertex 0.
+void ComputeMassData(Polytope& p) {
     f32 volume6 = 0.0f;
     Vec4 moment{};
     ForEachFanTriangle(p.hull, [&](const Vec4& p0, const Vec4& p1, const Vec4& p2) {
@@ -84,10 +61,61 @@ Polytope Finished(Hull hull, f32 scale) {
                             (0.25f * moment.z) * kSixth / p.volume, 0.0f} +
                            ref
                      : ref;
+}
+
+Polytope Finished(Hull hull, f32 scale) {
+    Polytope p;
+    p.hull = std::move(hull);
+    ScaleHull(p.hull, scale);
+    p.margin = kPolytopeMargin;
+    ComputeMassData(p);
     return p;
 }
 
 }  // namespace
+
+Polytope MakePolytope(std::span<const Vec4> points, f32 scale) {
+    return Finished(BuildHull(points), scale);
+}
+
+Polytope MakePolytope(std::span<const Vec4> points, i32 maxVertices, bool simplify, f32 scale) {
+    return Finished(BuildHull(points, maxVertices, simplify), scale);
+}
+
+void ScalePolytope(Polytope& p, f32 scale) {
+    Hull& hull = p.hull;
+    for (Vec4& v : hull.vertices) {
+        v = Vec4{v.x * scale, v.y * scale, v.z * scale, 0.0f};
+    }
+    if (hull.vertices.empty()) {
+        return;
+    }
+    const Vec4 ref = hull.vertices[0];
+    const auto origin = [&](i32 e) {
+        return hull.vertices[static_cast<usize>(hull.edges[static_cast<usize>(e)].origin)] - ref;
+    };
+    for (HullFace& face : hull.faces) {
+        Vec4 normal{};
+        Vec4 sum{};
+        i32 count = 0;
+        i32 e = face.firstEdge;
+        usize guard = hull.edges.size();
+        do {
+            const i32 next = hull.edges[static_cast<usize>(e)].next;
+            const Vec4 a = origin(e);
+            sum = sum + a;
+            normal = normal + Cross3(a, origin(next));
+            ++count;
+            e = next;
+        } while (e != face.firstEdge && guard-- > 0);
+        const f32 len2 = LengthSquared3(normal);
+        if (len2 > 1.1754944e-35f && count > 0) {
+            face.normal = normal * (1.0f / std::sqrt(len2));
+            face.offset = Dot3(sum * (1.0f / static_cast<f32>(count)) + ref, face.normal);
+        }
+    }
+    ComputeMassData(p);
+}
 
 Polytope MakeBox(const Vec4& halfExtents, const Transform& xf, f32 scale) {
     // The minimum first, so a NaN extent clamps to it as the builder's maxps does (a NaN

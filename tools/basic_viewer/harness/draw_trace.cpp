@@ -25,6 +25,9 @@
 #include "renderer/render_service.h"
 #include "renderer/scene_manager.h"
 #include "renderer/shadow/shadow_service.h"
+#if WDX_ENABLE_M2
+#include "renderer/profiles/wow/wow_shadow.h"
+#endif
 #include "renderer/viewport.h"
 #include "whiteout/flakes/content_ref.h"
 #include "whiteout/flakes/util/path_utf8.h"
@@ -77,6 +80,44 @@ void ApplyRenderArms(renderer::RenderService& renderer, const cli::DrawTraceOpti
     // the `.anim` reads has to leave the frame byte-identical, so the claim only
     // means something checked against the file the eager run recorded.
     settings.SetM2LazyAnimations(o.lazyAnim);
+    // The zone wind a bone-wind model sways to (RenderSettings::WowWindSettingsId).
+    if (o.wowWindRow >= 0)
+        settings.SetWowWindSettingsId(static_cast<u32>(o.wowWindRow));
+    // The zone light and its time: a `Light` row moves the models to where the
+    // row stands, whose light the zone blends there.
+    if (o.wowLight >= 0) {
+        settings.SetWowLightId(static_cast<u32>(o.wowLight));
+#if WDX_ENABLE_M2
+        auto& tables = renderer.Loader().WowLightTables();
+        if (auto* provider = renderer.Scene().ActiveContentProvider(); provider && !tables.Loaded())
+            tables.Load(*provider);
+        if (const io::wow::LightRow* row = tables.FindLight(static_cast<u32>(o.wowLight)))
+            settings.SetWowZonePlace(
+                {row->continentId, row->gameCoords.x, row->gameCoords.y, row->gameCoords.z});
+#endif
+    }
+    if (o.wowTime >= 0)
+        settings.SetWowTimeOfDayMinutes(static_cast<u32>(o.wowTime));
+#if WDX_ENABLE_M2
+    if (o.wowShadows >= 0)
+        settings.SetWowShadows(
+            renderer::profiles::wow::WowShadowQuality(static_cast<u32>(o.wowShadows)));
+    if (o.wowSsao >= 0)
+        settings.SetWowSsao(static_cast<u32>(o.wowSsao));
+    if (o.wowArea >= 0) {
+        auto state = settings.GetWowPlayerState();
+        state.areaId = static_cast<u32>(o.wowArea);
+        settings.SetWowPlayerState(state);
+        // A trace's clock stands still, so the multiplier would never leave 1:
+        // start it where the client's chase settles.
+        auto& tables = renderer.Loader().WowLightTables();
+        if (auto* provider = renderer.Scene().ActiveContentProvider(); provider && !tables.Loaded())
+            tables.Load(*provider);
+        if (const std::optional<f32> target =
+                renderer::profiles::wow::WowCharacterAmbientTarget(tables, state.areaId))
+            renderer.Scene().WowZoneState().characterAmbient = *target;
+    }
+#endif
 
     // WoW's refraction particles. With the pass off a refraction emitter draws
     // nothing — a golden recorded both ways is the only thing that can say the
@@ -92,6 +133,8 @@ void ApplyRenderArms(renderer::RenderService& renderer, const cli::DrawTraceOpti
     // draws its first layer at half brightness, so both arms produce an image
     // and it is the difference that says the other two layers reached pixels.
     settings.SetMultiTexParticlesEnabled(!o.noMultiTex);
+    // WoW's depth copy: soft particles and material 0x1000 fade against it.
+    settings.SetWowDepthEffects(!o.noDepthEffects);
 
     // The -Sc2Mat -DebugLight sub-arm: one scripted point light for the M3
     // DeferredLights pass, identical for every model. The values live HERE, not
@@ -323,6 +366,12 @@ i32 RunDrawTrace(const GateContext& ctx, const cli::DrawTraceOptions& o,
     std::cout << "[dtrace] " << io::PathToUtf8(ctx.model.filename()) << ": settled in "
               << settle.iterations << " iteration(s), " << (o.hd ? "HD" : "SD") << ", " << ctx.frames
               << " frames" << std::endl;
+#if WDX_ENABLE_M2
+    // The zone's cloud layers fade in over seconds, longer than a capture: each
+    // starts where its chase settles.
+    for (auto& cloud : renderer.Scene().WowZoneState().clouds)
+        cloud.intensity = cloud.target;
+#endif
 
     // The mesh overlay's selection arm, after the settle when the geosets exist.
     if (o.selectStride > 0)

@@ -1,5 +1,7 @@
 #include "m2_material.h"
 
+#include <algorithm>
+
 namespace whiteout::flakes::renderer::profiles::wow {
 namespace {
 
@@ -74,20 +76,46 @@ gfx::BlendDesc M2BlendDesc(M2Blend mode) {
     return kBlendTable[static_cast<usize>(mode)];
 }
 
-f32 M2AlphaRef(M2Blend mode, f32 elementAlpha) {
+u8 M2ShaderBlend(M2Blend mode) {
+    // {1, 2, 0, 0, 0, 0, 0, 4}; 12.1 sends AlphaKey to 3, alpha to coverage,
+    // only under MSAA.
     switch (mode) {
     case M2Blend::Opaque:
-    case M2Blend::BlendAdd:
-        return 0.0f;
+        return 1;
     case M2Blend::AlphaKey:
-        return kM2AlphaKeyRef * elementAlpha;
+        return 2;
+    case M2Blend::BlendAdd:
+        return 4;
     default:
-        return kM2DefaultAlphaRef;
+        return 0;
     }
+}
+
+Vector4f M2UnpackColor(u32 argb) {
+    const auto channel = [argb](u32 shift) {
+        return static_cast<f32>((argb >> shift) & 0xFFu) * 0.0039215689f;
+    };
+    return {channel(16), channel(8), channel(0), channel(24)};
 }
 
 M2FogMode M2FogModeFor(M2Blend mode) {
     return kFogTable[static_cast<usize>(mode)];
+}
+
+bool M2InOpaqueList(M2Blend mode, f32 elementAlpha, f32 fade) {
+    return mode <= M2Blend::AlphaKey && elementAlpha >= 0.99999f && fade >= 1.0f;
+}
+
+M2LightSource M2LightSourceFor(bool opaqueList, u16 materialFlags, bool lightBuffer) {
+    if (opaqueList && lightBuffer)
+        return M2LightSource::LightBuffer;
+    return (materialFlags & kM2ClusterLights) ? M2LightSource::Clusters : M2LightSource::None;
+}
+
+M2ShadowSource M2ShadowSourceFor(bool sceneShadows, u16 materialFlags, M2LightSource light) {
+    if (!sceneShadows || (materialFlags & (kM2Unlit | kM2NoShadows)))
+        return M2ShadowSource::None;
+    return light == M2LightSource::LightBuffer ? M2ShadowSource::Mask : M2ShadowSource::Cascades;
 }
 
 bool M2LightingEnabled(M2Blend mode, u16 materialFlags) {
@@ -105,10 +133,32 @@ Vector3f M2CombinerInput(M2Blend mode, const Vector3f& batchColor, const Vector3
             batchColor.z * geosetColor.z};
 }
 
-M2DrawState M2StateFor(M2Blend mode, u16 materialFlags, f32 elementAlpha, bool mirrored) {
+M2BatchColor M2BatchColorFor(M2Blend mode, bool lit, const Vector3f& trackColor,
+                             const Vector3f& geosetColor, const Vector3f& diffuse,
+                             const Vector3f& emissive, f32 elementAlpha, f32 fade,
+                             bool transparentPass) {
+    M2BatchColor out;
+    const Vector3f c{trackColor.x * diffuse.x, trackColor.y * diffuse.y, trackColor.z * diffuse.z};
+    out.in = M2CombinerInput(mode, c, geosetColor);
+    // The emissive joins the three ambients on a lit batch, and the colour on
+    // an unlit one, which 12.1's vertex shader saturates; Mod and Mod2x write
+    // their constants and take neither.
+    if (mode != M2Blend::Mod && mode != M2Blend::Mod2x) {
+        if (lit)
+            out.ambientAdd = emissive;
+        else
+            out.in = {std::clamp(out.in.x + emissive.x, 0.0f, 1.0f),
+                      std::clamp(out.in.y + emissive.y, 0.0f, 1.0f),
+                      std::clamp(out.in.z + emissive.z, 0.0f, 1.0f)};
+    }
+    out.alpha = transparentPass ? elementAlpha * fade : elementAlpha;
+    return out;
+}
+
+M2DrawState M2StateFor(M2Blend mode, u16 materialFlags, bool mirrored) {
     M2DrawState s;
     s.blend = M2BlendDesc(mode);
-    s.alphaRef = M2AlphaRef(mode, elementAlpha);
+    s.shaderBlend = M2ShaderBlend(mode);
 
     // Always tested. SetupMaterial picks between two GxDSState presets on
     // kM2NoDepthWrite alone — {3,7} and {1,7}, differing in the write bit — and
@@ -125,6 +175,35 @@ M2DrawState M2StateFor(M2Blend mode, u16 materialFlags, f32 elementAlpha, bool m
     s.fog = (materialFlags & kM2Unfogged) ? M2FogMode::Disabled : M2FogModeFor(mode);
     s.lit = M2LightingEnabled(mode, materialFlags);
     return s;
+}
+
+bool M2InPrepass(M2Blend mode, f32 elementAlpha, u16 materialFlags, u32 materialLayer) {
+    return mode <= M2Blend::AlphaKey && elementAlpha >= 0.99999f &&
+           (materialFlags & kM2NoDepthWrite) == 0 && materialLayer == 0;
+}
+
+M2DepthRow M2DepthRowFor(bool prepass, bool overPrepass, u16 materialFlags) {
+    if (prepass)
+        return M2DepthRow::Mark;
+    if (materialFlags & kM2NoDepthWrite)
+        return M2DepthRow::NoWrite;
+    if (materialFlags & kM2ForceDepthTwin)
+        return M2DepthRow::Mark;
+    return overPrepass ? M2DepthRow::Equal : M2DepthRow::Write;
+}
+
+gfx::DepthStencilDesc M2DepthStencilFor(M2DepthRow row) {
+    gfx::DepthStencilDesc d;
+    d.depthTest = true;
+    d.depthWrite = row == M2DepthRow::Write || row == M2DepthRow::Mark;
+    d.depthCompare = row == M2DepthRow::Equal ? gfx::CompareOp::Equal : gfx::CompareOp::LessEqual;
+    // The model's class mark; the reference is set per draw.
+    if (row == M2DepthRow::Mark) {
+        d.stencilTest = true;
+        d.stencilCompare = gfx::CompareOp::Always;
+        d.stencilPass = gfx::StencilOp::Replace;
+    }
+    return d;
 }
 
 } // namespace whiteout::flakes::renderer::profiles::wow

@@ -62,20 +62,18 @@ enum class M2PixelShader : u8 {
     Combiners_Mod_Depth,
     Illum,
     // 35 and 36, added since 6.0.1. Neither name survives into 12.1's `Wow.exe`
-    // — the client resolves shaders through a table loaded from CASC — so both
-    // are identified by what the binary does still say:
+    // — the client resolves shaders through a table loaded from CASC:
     //
-    //  * 35 shares the client's three-texture uber-shader with the whole
-    //    Opaque_Mod2xNA_Alpha_{Add,3s,UnshAlpha,Alpha} family, so it is a
-    //    three-sampler member of it. Reached only by rows 30 and 31, which no
-    //    model in the corpus selects.
+    //  * 35 is combiners_uber_3_3's mode 35, t0·t1·t2·weights in colour and
+    //    alpha, and the install names its `.bls` combiners_mod_mod_mod_const.
+    //    Reached only by rows 30 and 31, which no model in the corpus selects.
     //  * 36 gets a dedicated shader whose slot falls between
     //    Combiners_Mod_Masked_Dual_Crossfade and Combiners_Opaque in an
     //    alphabetically ordered table, and row 35 pairs it with
     //    Diffuse_EdgeFade_T1_T2. `Combiners_Mod_Mod_Depth` is the only name
     //    that satisfies both; it is an inference, and the one thing here to
     //    re-check against a shader dump.
-    Combiners_Unnamed_35,
+    Combiners_Mod_Mod_Mod_Const,
     Combiners_Mod_Mod_Depth,
 
     Count,
@@ -113,7 +111,7 @@ enum class M2VertexShader : u8 {
     // 12.1's vertex shaders 14 and 15, reached only by rows 30 and 31. Unnamed
     // for the same reason the two pixel shaders above are: 14 sits between
     // Diffuse_T1_T2_T1 and Diffuse_T2 in the client's ordering, and 15 is not
-    // in the Diffuse_ block at all. Both pair with Combiners_Unnamed_35, so
+    // in the Diffuse_ block at all. Both pair with Combiners_Mod_Mod_Mod_Const, so
     // both feed three samplers.
     Unnamed_14,
     Unnamed_15,
@@ -158,5 +156,20 @@ const char* M2VertexShaderName(M2VertexShader id);
 ///        then reads, and the two disagree — a 2-texture batch can select a
 ///        3-sampler combiner through the explicit-combo path.
 u32 M2PixelShaderTextureCount(M2PixelShader id);
+
+/// @brief 12.1's env mode, `cb0[5].y`, which `M2GetVertexShaderID` hands back
+///        beside the vertex shader: 1 sphere-maps the first unit, 2 the second,
+///        3 both, 0 none (M2_FLAGS_RE.md §5.1f).
+u32 M2EnvModeFor(M2VertexShader id);
+
+/// @brief Which texture unit's transform fills each of 12.1's two matrix slots
+///        (vertex cb0[3..4] and cb0[5..6]) for a vertex shader (`sub_1418FCFC0`);
+///        -1 where the shader reads none. Slot 1 is unit 1's for the T1_T2
+///        shaders, unit 2's for T1_Env_T2 and unit 0's for T2.
+struct M2TextureSlots {
+    i32 slot0 = -1;
+    i32 slot1 = -1;
+};
+M2TextureSlots M2TextureSlotsFor(M2VertexShader id);
 
 } // namespace whiteout::flakes::renderer::profiles::wow

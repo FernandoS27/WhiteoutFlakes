@@ -8,6 +8,7 @@
 
 #if WDX_ENABLE_M2
 #include "io/m2/m2_model_adapter.h"
+#include <whiteout/models/m2/sequence_loader.h>
 #endif
 #if WDX_ENABLE_M3
 #include "io/m3/m3_model_adapter.h"
@@ -60,6 +61,62 @@ constexpr u32 kM2SourceVersion = 274;
 /// `replaceableId`/`slotType` are left alone: the reference still records that
 /// this slot *is* replaceable, and a host that wants to restyle the model has
 /// everything it needs. Only the key becomes concrete.
+// One track of @p source with @p parent's arrays for @p played appended after
+// its @p own. Levelled first by the client's rule that an index past the end
+// reads array 0, so the new clips land at their own indices.
+template <class T>
+void AppendParentClips(::whiteout::m2::AnimationTrack<T>& track,
+                       const ::whiteout::m2::AnimationTrack<T>* parent, usize own,
+                       std::span<const u32> played) {
+    constexpr u16 kNoGlobalLoop = 0xFFFF;
+    if (track.globalSequenceId != kNoGlobalLoop)
+        return; // a global loop plays over every clip already
+    const bool hadKeys = !track.timestamps.empty();
+    while (track.timestamps.size() < own) {
+        track.timestamps.push_back(hadKeys ? track.timestamps[0] : std::vector<u32>{});
+        track.values.push_back(hadKeys ? track.values[0] : std::vector<T>{});
+    }
+    const bool fromParent = parent && parent->globalSequenceId == kNoGlobalLoop &&
+                            !parent->timestamps.empty();
+    if (!hadKeys && fromParent)
+        track.interpolationType = parent->interpolationType;
+    for (const u32 p : played) {
+        const usize at = fromParent && p < parent->timestamps.size() ? p : 0;
+        track.timestamps.push_back(fromParent ? parent->timestamps[at] : std::vector<u32>{});
+        track.values.push_back(fromParent && at < parent->values.size() ? parent->values[at]
+                                                                          : std::vector<T>{});
+    }
+    // Lazy-load bookkeeping has nothing left to find: the keys are all here.
+    track.timestampRefs.clear();
+    track.valueRefs.clear();
+}
+
+/// An SKPD child plays its parent skeleton's clips (M2_FLAGS_RE.md §3.15), and
+/// a `.wem` names no parent, so they go in as the child's own, posed as 12.1
+/// poses them: the parent's bone of the same index, the child's pivots.
+::whiteout::m2::Model M2WithParentClips(const M2ModelAdapter& adapter) {
+    ::whiteout::m2::Model model = adapter.SourceModel();
+    const std::vector<u32> played = adapter.ParentSequencesPlayed();
+    if (played.empty() || !model.parentSkeleton)
+        return model;
+    for (const u32 p : played) {
+        if (::whiteout::m2::parentSequenceKeysPending(model, p))
+            ::whiteout::m2::loadParentSequence(model, p);
+    }
+    const auto& parent = *model.parentSkeleton;
+    const usize own = model.sequences.size();
+    for (usize i = 0; i < model.bones.size(); ++i) {
+        auto& bone = model.bones[i];
+        const ::whiteout::m2::Bone* from = i < parent.bones.size() ? &parent.bones[i] : nullptr;
+        AppendParentClips(bone.translation, from ? &from->translation : nullptr, own, played);
+        AppendParentClips(bone.rotation, from ? &from->rotation : nullptr, own, played);
+        AppendParentClips(bone.scale, from ? &from->scale : nullptr, own, played);
+    }
+    for (const u32 p : played)
+        model.sequences.push_back(parent.sequences[p]);
+    return model;
+}
+
 void BakeM2Replaceables(wem::Document& document, const M2ModelAdapter& adapter,
                         wem::Diagnostics& diagnostics) {
     const std::span<const std::string> resolved = adapter.ReplaceableTextures();
@@ -289,7 +346,7 @@ WemExportResult ExportModelToWem(renderer::model::IModelSource& source, IContent
         result.formatId = "m2";
         wem::M2Converter converter;
         wem::Result<wem::Document> converted =
-            converter.fromM2(m2->SourceModel(), kM2SourceVersion);
+            converter.fromM2(M2WithParentClips(*m2), kM2SourceVersion);
         result.diagnostics = std::move(converted.diagnostics);
         if (!converted.ok()) {
             result.error = "the World of Warcraft model did not convert";

@@ -93,6 +93,7 @@ EmitterDrawHeader Emitter2::DrawHeader() const {
     h.material = &desc_->material;
     h.refraction = desc_->refraction;
     h.multiTexture = desc_->multiTexture;
+    h.m2Sort = m2Sort_;
     return h;
 }
 
@@ -118,6 +119,7 @@ f32 Emitter2::EffectiveLifeSpan(const Particle2& p) const {
 }
 
 void Emitter2::ApplyState(const model::FrameState::ParticleFrameState& st) {
+    m2Sort_ = st.m2Sort;
     ApplyAnimated(st);
     if (sc2_)
         ApplyFrameSc2(st.sc2);
@@ -191,7 +193,31 @@ void Emitter2::ApplyParameters(const State& st) {
 template void Emitter2::ApplyAnimated(const model::FrameState::ParticleFrameState&);
 template void Emitter2::ApplyAnimated(const TrailState&);
 
+void Emitter2::SetBoneSource(std::span<const model::FrameState::BoneSpawn> table,
+                             const Matrix44f* sourceWorld) {
+    wow_.boneSpawns.assign(table.begin(), table.end());
+    spawn_.boneTable = wow_.boneSpawns;
+    if (sourceWorld)
+        placement_.modelToWorld = CoordinateSystem::ConvertTransform(
+            CoordinateSystem::Default(), desc_->coordSpace, *sourceWorld);
+}
+
 void Emitter2::CreateParticle(Particle2& p, f32 elapsed) {
+    // 12.1's bone generator with no source, or a source with no table
+    // (`0x141970AE0`): the particle is zeroed before a single draw, and the
+    // birth goes ahead anyway — at the frame's origin, still, age 0, with no
+    // lifespan variance and seed 0.
+    if (desc_->wowBoneGenerator && wow_.boneSpawns.empty()) {
+        p.SetVarianceAndSeed(0, 0);
+        p.age = 0.0f;
+        SpawnSample s;
+        p.position = desc_->modelSpace ? s.localPos
+                                       : whiteout::transform_point(s.localPos,
+                                                                   placement_.modelToWorld);
+        p.velocity = s.localVel;
+        FinishBirth(p);
+        return;
+    }
     if (behavior_.birthDrawsVarianceAndSeed) {
         // Three draws where WC3 takes one, in the client's order: a sub-frame
         // age numerator, the quantised lifespan variance, then the particle's
@@ -223,7 +249,10 @@ void Emitter2::CreateParticle(Particle2& p, f32 elapsed) {
         p.position = whiteout::transform_point(s.localPos, placement_.modelToWorld);
         p.velocity = whiteout::transform_normal(s.localVel, placement_.modelToWorld);
     }
+    FinishBirth(p);
+}
 
+void Emitter2::FinishBirth(Particle2& p) {
     // Guarded rather than "add zero": the WC3 trace compares exact bits, and
     // adding 0.0f to -0.0f is not the identity. What the guard tests is spelled
     // out on PathOffsetsSpawn.

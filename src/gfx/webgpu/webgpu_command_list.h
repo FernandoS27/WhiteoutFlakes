@@ -28,6 +28,8 @@ public:
                              u8 clearStencil, bool loadDepth) override;
     bool BeginDepthSlicePass(TextureHandle depth, u32 arraySlice, f32 clearDepth,
                              u8 clearStencil) override;
+    bool BeginColorSubresourcePass(const TextureHandle* colors, u32 colorCount, u32 mip,
+                                   u32 slice, const f32 (*clearColors)[4]) override;
     void EndRenderPass() override;
 
     // Tracy doesn't have a WebGPU backend (yet). No-op for now; matches the
@@ -37,6 +39,7 @@ public:
 
     void SetViewport(const Viewport&) override;
     void SetScissor(const Scissor&) override;
+    void SetStencilRef(u32 ref) override;
 
     void BindPipeline(PipelineHandle) override;
 
@@ -44,6 +47,7 @@ public:
     void BindIndexBuffer(BufferHandle, Format) override;
     void BindConstantBuffer(ShaderStage, u32 slot, BufferHandle) override;
     void BindShaderResource(ShaderStage, u32 slot, TextureHandle) override;
+    void BindShaderResourceMip(ShaderStage, u32 slot, TextureHandle, u32 mip) override;
     void BindShaderResource(ShaderStage, u32 slot, BufferHandle) override;
     void BindUnorderedAccess(u32 slot, BufferHandle) override;
     void BindSampler(ShaderStage, u32 slot, SamplerHandle) override;
@@ -66,6 +70,8 @@ private:
     // Active recording state. wgpu::RenderPassEncoder is move-only and
     // ends with End(); we hold one between BeginRenderPass / EndRenderPass.
     wgpu::RenderPassEncoder pass_;
+    // Pass-encoder state, so every new pass is handed it again.
+    u32 stencilRef_ = 0;
 
     // Captured per Bind*; FlushBindings consumes them at every Draw.
     // Indexed by the WGSL @binding number (see webgpu_handles.h).
@@ -74,11 +80,14 @@ private:
         u64 offset = 0; // captured at Bind time so MapBuffer rotations don't drift
         u64 size = 0;
     };
+    // A texture's whole view, or the one mip BindShaderResourceMip named.
+    static constexpr u32 kAllMips = ~0u;
     struct PendingSrv {
         TextureHandle texture{};
         BufferHandle storage{}; // for BindShaderResource(buffer) overload
         u64 storageOffset = 0;
         bool isBuffer = false;
+        u32 mip = kAllMips;
     };
     struct PendingSmp {
         SamplerHandle sampler{};
