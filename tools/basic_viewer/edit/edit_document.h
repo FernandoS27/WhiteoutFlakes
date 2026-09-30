@@ -19,6 +19,7 @@
 #include "edit/anim_sample.h"
 #include "edit/edit_defaults.h"
 #include "edit/edit_scope.h"
+#include "edit/physics_forces.h"
 #include "edit/wheel_commands.h"
 #include "edit/workshop_donor.h"
 #include "export/pose_stage_physics.h"
@@ -139,6 +140,19 @@ public:
     /// The body on @p node pulled toward @p target (document space) while held.
     void GrabPhysics(u32 node, const Vector3f& target);
     void ReleasePhysics();
+    /// The body on @p node struck at @p point (document space), gaining
+    /// @p velocity there: the test's kick (R§14).
+    void KickPhysics(u32 node, const Vector3f& point, const Vector3f& velocity);
+    /// The tilt the current run started with, radians: what Random drew.
+    std::pair<f32, f32> PhysicsTestTilt() const;
+    /// A blast, from the next tick, on the World channel the Test's options
+    /// name (R§25.4).
+    void BlastPhysics();
+    /// The world's forces the last tick pushed with, model space: what the
+    /// overlay draws while the test plays.
+    std::span<const WorldForce> PhysicsWorldForces() const {
+        return preview_.world;
+    }
     /// Every node's frame where the preview has it, empty at rest: what the
     /// overlay draws the bodies on.
     std::span<const Matrix44f> PhysicsPreviewFrames() const {
@@ -450,6 +464,17 @@ private:
         u64 session = 0;
         u32 generation = ~0u;
         edit::NodePose pose; ///< Empty at rest.
+        /// The run's own clock, its count (Random tilt's draw), whether its
+        /// seed pose has been dropped and tilted, and the floor it was built on.
+        f32 time = 0.0f;
+        u32 runs = 0;
+        bool seeded = false;
+        bool floor = true;
+        /// Where the model stood at the run's start, when a blast was asked
+        /// for, and what the world pushed with last.
+        edit::TestBounds bounds;
+        std::optional<f32> blastAt;
+        std::vector<WorldForce> world;
     };
     PhysicsPreview preview_;
 };

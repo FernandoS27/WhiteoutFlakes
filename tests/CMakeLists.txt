@@ -511,6 +511,145 @@ wdx_add_test(pose_stage_edits_test pose_stage_edits_test.cpp
 # G-E: the Physics workspace's edits (WEM_PHYSICS_DESIGN.md §9).
 wdx_add_test(physics_edits_test physics_edits_test.cpp
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/physics_edits.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/physics_ragdoll.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/physics_tune.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/physics_fit.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/physics_select.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/profile_edits.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/edit_scope.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/edit_session.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/edit_step.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/uv_sets.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/uv_edit.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/tpose_edits.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/repose_edits.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/rig_edits.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/geometry_edits.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/skin_edits.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/skin_view.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/material_edits.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/mesh_edits.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/node_edits.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/anim_edits.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/anim_channels.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/anim_curves.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/anim_sample.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/skin_motion.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/skin_brush.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/extent_edits.cpp")
+# G-S — the Physics workspace's one selection (EDIT_MODE_PHYSICS_REDESIGN.md
+# §5): Resolve's table, the modifier rule on picks, rays against solids, the
+# walk, the chain and the journal.
+wdx_add_test(physics_select_test physics_select_test.cpp
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/physics_select.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/physics_edits.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/physics_fit.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/profile_edits.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/edit_scope.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/edit_session.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/edit_step.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/uv_sets.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/uv_edit.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/tpose_edits.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/repose_edits.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/rig_edits.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/geometry_edits.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/skin_edits.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/skin_view.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/material_edits.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/mesh_edits.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/node_edits.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/anim_edits.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/anim_channels.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/anim_curves.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/anim_sample.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/skin_motion.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/skin_brush.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/extent_edits.cpp")
+# G-F — every shape kind fitted to a cloud, a kind changed, every kind
+# weighed, and the range presets (EDIT_MODE_PHYSICS_REDESIGN.md §8.8, §13).
+wdx_add_test(physics_fit_test physics_fit_test.cpp
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/physics_fit.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/physics_tune.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/physics_edits.cpp")
+# G-SL — Select from List's rows and the one list click over physics picks
+# (EDIT_MODE_PHYSICS_REDESIGN.md §6).
+wdx_add_test(physics_list_test physics_list_test.cpp
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/physics_list.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/physics_select.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/physics_tune.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/physics_fit.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/physics_edits.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/physics_ragdoll.cpp")
+# G-A — a joint's Pivot & axes (EDIT_MODE_PHYSICS_REDESIGN.md §13.6).
+wdx_add_test(physics_tune_test physics_tune_test.cpp
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/physics_tune.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/physics_create.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/physics_select.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/physics_ragdoll.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/physics_fit.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/physics_edits.cpp")
+# G-P — Problems (EDIT_MODE_PHYSICS_REDESIGN.md §15).
+wdx_add_test(physics_problems_test physics_problems_test.cpp
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/physics_problems.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/physics_create.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/physics_ragdoll.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/physics_tune.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/physics_select.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/physics_fit.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/physics_edits.cpp")
+# G-W — the Physics wheel's rings, and the Select and View verbs the keys share
+# with it (EDIT_MODE_PHYSICS_REDESIGN.md §9).
+wdx_add_test(physics_wheel_test physics_wheel_test.cpp
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/physics_wheel_commands.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/physics_list.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/physics_select.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/physics_tune.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/physics_fit.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/physics_edits.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/physics_ragdoll.cpp")
+# G-C and G-E — the Create tab's verbs (EDIT_MODE_PHYSICS_REDESIGN.md §7), each
+# one entry that undoes to the byte.
+wdx_add_test(physics_create_test physics_create_test.cpp
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/physics_create.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/physics_tune.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/physics_select.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/physics_edits.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/physics_ragdoll.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/physics_fit.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/profile_edits.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/edit_scope.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/edit_session.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/edit_step.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/uv_sets.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/uv_edit.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/tpose_edits.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/repose_edits.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/rig_edits.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/geometry_edits.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/skin_edits.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/skin_view.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/material_edits.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/mesh_edits.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/node_edits.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/anim_edits.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/anim_channels.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/anim_curves.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/anim_sample.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/skin_motion.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/skin_brush.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/extent_edits.cpp")
+# G-F — force fields drawn, edited and sized, the channels bodies take them on,
+# and the Test's wind and blast (EDIT_MODE_PHYSICS_REDESIGN.md §25).
+wdx_add_test(physics_forces_test physics_forces_test.cpp
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/physics_forces.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/physics_list.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/physics_create.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/physics_tune.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/physics_select.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/physics_edits.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/physics_ragdoll.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/physics_fit.cpp"
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/profile_edits.cpp"
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/edit_scope.cpp"
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/edit_session.cpp"
@@ -1008,6 +1147,9 @@ wdx_add_test(anim_key_test anim_key_test.cpp
 # What the rig record detects across a game's shipped models, by hand
 # against a real install (`[.rig-census]`).
 wdx_add_test(rig_census_test rig_census_test.cpp)
+# G-M: what StarCraft II's and Heroes' shipped bodies are made of, from the
+# storages (EDIT_MODE_PHYSICS_REDESIGN.md §2.1). Hidden: `[.physics-material-census]`.
+wdx_add_test(physics_material_census_test physics_material_census_test.cpp)
 # The Workshop's Anim Transfer: the equivalence and the bake, judged by the
 # sampler.
 wdx_add_test(anim_transfer_test anim_transfer_test.cpp
@@ -1349,7 +1491,7 @@ foreach(_edit_test edit_session_test node_edit_test node_create_test node_remove
                    gizmo_math_test gizmo_handle_test
                    edit_space_test material_edits_test material_preview_test profile_edits_test
                    anim_sample_test anim_mdx_roundtrip_test anim_clip_test anim_key_test anim_transfer_test track_set_edits_test
-                   timeline_math_test anim_live_mesh_test mix_test anim_layers_test pose_stage_edits_test physics_edits_test extent_edits_test anim_track_test
+                   timeline_math_test anim_live_mesh_test mix_test anim_layers_test pose_stage_edits_test physics_edits_test physics_select_test physics_fit_test physics_list_test physics_create_test physics_forces_test physics_wheel_test physics_tune_test physics_problems_test extent_edits_test anim_track_test
                    mesh_edits_test mesh_pick_test skin_pick_test skin_view_test
                    skin_edits_test skin_pose_test skin_organic_test element_pick_test
                    element_selection_test element_edits_test tool_fields_test tool_caddy_test hotkeys_test
@@ -1411,12 +1553,21 @@ target_link_libraries(multitex_particle_bake_test PRIVATE WhiteoutFlakesConvert)
 # A Ragdoll stage naming a rig, built from the document's own bodies and joints
 # and baked for a game without physics (WEM_PHYSICS_DESIGN.md §7).
 if(TARGET snowball)
-    wdx_add_test(pose_stage_physics_test pose_stage_physics_test.cpp)
+    wdx_add_test(pose_stage_physics_test pose_stage_physics_test.cpp
+                 "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/physics_tune.cpp"
+                 "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/physics_fit.cpp"
+                 "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/physics_edits.cpp")
     target_link_libraries(pose_stage_physics_test PRIVATE WhiteoutFlakesConvert)
     # G-R: a ragdoll from the rig holds together and settles (§9.1).
     wdx_add_test(physics_ragdoll_test physics_ragdoll_test.cpp
-                 "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/physics_edits.cpp")
+                 "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/physics_edits.cpp"
+                 "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/physics_ragdoll.cpp"
+                 "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/physics_tune.cpp"
+                 "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/physics_fit.cpp")
     target_link_libraries(physics_ragdoll_test PRIVATE WhiteoutFlakesConvert)
+    # G-R2's golden: today's Ragdoll from rig on the synthetic humanoid.
+    target_compile_definitions(physics_ragdoll_test PRIVATE
+        WDX_PHYSICS_GOLDENS="${CMAKE_CURRENT_SOURCE_DIR}/data/physics")
     # G-X: WoW and Diablo III physics crossed to StarCraft II and run there.
     wdx_add_test(physics_crossing_test physics_crossing_test.cpp)
     target_link_libraries(physics_crossing_test PRIVATE WhiteoutFlakesConvert)
@@ -1668,6 +1819,9 @@ endif()
 if(WDX_ENABLE_PHYSICS AND (WDX_ENABLE_M2 OR WDX_ENABLE_M3 OR WDX_ENABLE_D3))
     wdx_add_test(rig_settle_test rig_settle_test.cpp)
     target_link_libraries(rig_settle_test PRIVATE snowball)
+    # StarCraft II's force fields on bodies (EDIT_MODE_PHYSICS_REDESIGN.md §25.1).
+    wdx_add_test(force_fields_test force_fields_test.cpp)
+    target_link_libraries(force_fields_test PRIVATE snowball)
 endif()
 
 # The baked-vertex-buffer description check. Compiled unconditionally — it

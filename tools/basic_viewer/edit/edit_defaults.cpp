@@ -15,7 +15,8 @@ namespace {
 
 /// The session's options by reference, in `EditDefaults`' shape, so one list
 /// of fields walks both.
-template <class Gizmo, class Nodes, class Timeline, class SkinView, class Brush, class Uv, class KeyReduce>
+template <class Gizmo, class Nodes, class Timeline, class SkinView, class Brush, class Uv, class KeyReduce,
+          class Physics>
 struct Refs {
     Gizmo& gizmo;
     Nodes& nodes;
@@ -24,6 +25,7 @@ struct Refs {
     Brush& brush;
     Uv& uv;
     KeyReduce& keyReduce;
+    Physics& physics;
 };
 
 template <class S>
@@ -35,9 +37,10 @@ auto RefsOf(S& session) {
                 std::remove_reference_t<decltype(session.SkinView())>,
                 std::remove_reference_t<decltype(brush)>,
                 std::remove_reference_t<decltype(session.UvView())>,
-                std::remove_reference_t<decltype(session.KeyReduce())>>{
-        session.Gizmo(), session.View(),     session.Timeline(), session.SkinView(),
-        brush,           session.UvView(),   session.KeyReduce()};
+                std::remove_reference_t<decltype(session.KeyReduce())>,
+                std::remove_reference_t<decltype(session.PhysicsView())>>{
+        session.Gizmo(), session.View(),   session.Timeline(),  session.SkinView(),
+        brush,           session.UvView(), session.KeyReduce(), session.PhysicsView()};
 }
 
 /// Every saved field, once: its key, and the same field of @p a and @p b. An
@@ -111,6 +114,41 @@ void Visit(A& a, B& b, F&& f) {
     f("KeyReduceMeasure", a.keyReduce.measure, b.keyReduce.measure, 2u);
     f("KeyReduceAlign", a.keyReduce.align, b.keyReduce.align, 0u);
     f("KeyReduceRefit", a.keyReduce.refit, b.keyReduce.refit, 0u);
+
+    f("PhysicsPickFilter", a.physics.filter, b.physics.filter, 8u);
+    f("PhysicsListView", a.physics.listView, b.physics.listView, 3u);
+    f("PhysicsListBodies", a.physics.listBodies, b.physics.listBodies, 0u);
+    f("PhysicsListJoints", a.physics.listJoints, b.physics.listJoints, 0u);
+    f("PhysicsListBones", a.physics.listBones, b.physics.listBones, 0u);
+    f("PhysicsListLive", a.physics.listLive, b.physics.listLive, 0u);
+    f("PhysicsListWidth", a.physics.listWidth, b.physics.listWidth, 0u);
+    f("PhysicsListHeight", a.physics.listHeight, b.physics.listHeight, 0u);
+    f("PhysicsBodyKind", a.physics.bodyKind, b.physics.bodyKind, 6u);
+    f("PhysicsJointKind", a.physics.jointKind, b.physics.jointKind, 7u);
+    f("PhysicsSymmetric", a.physics.symmetric, b.physics.symmetric, 0u);
+    f("PhysicsDrawByHand", a.physics.drawByHand, b.physics.drawByHand, 0u);
+    f("PhysicsTestStart", a.physics.test.start, b.physics.test.start, 2u);
+    f("PhysicsTestDrop", a.physics.test.drop, b.physics.test.drop, 0u);
+    f("PhysicsTestTiltX", a.physics.test.tiltX, b.physics.test.tiltX, 0u);
+    f("PhysicsTestTiltY", a.physics.test.tiltY, b.physics.test.tiltY, 0u);
+    f("PhysicsTestRandomTilt", a.physics.test.randomTilt, b.physics.test.randomTilt, 0u);
+    f("PhysicsTestSpeed", a.physics.test.speed, b.physics.test.speed, 0u);
+    f("PhysicsTestFloor", a.physics.test.floor, b.physics.test.floor, 0u);
+    f("PhysicsTestKick", a.physics.test.kick, b.physics.test.kick, 0u);
+    f("PhysicsForceKind", a.physics.forceKind, b.physics.forceKind, 4u);
+    f("PhysicsForceVolume", a.physics.forceVolume, b.physics.forceVolume, 5u);
+    f("PhysicsWind", a.physics.test.wind, b.physics.test.wind, 0u);
+    f("PhysicsWindHeading", a.physics.test.windHeading, b.physics.test.windHeading, 0u);
+    f("PhysicsWindRise", a.physics.test.windRise, b.physics.test.windRise, 0u);
+    f("PhysicsWindStrength", a.physics.test.windStrength, b.physics.test.windStrength, 0u);
+    f("PhysicsWindGusts", a.physics.test.gusts, b.physics.test.gusts, 0u);
+    f("PhysicsWindGustSpeed", a.physics.test.gustSpeed, b.physics.test.gustSpeed, 0u);
+    f("PhysicsWindChannel", a.physics.test.windChannel, b.physics.test.windChannel, 8u);
+    f("PhysicsBlastAtStart", a.physics.test.blastAtStart, b.physics.test.blastAtStart, 0u);
+    f("PhysicsBlastStrength", a.physics.test.blastStrength, b.physics.test.blastStrength, 0u);
+    f("PhysicsBlastRadius", a.physics.test.blastRadius, b.physics.test.blastRadius, 0u);
+    f("PhysicsBlastHeight", a.physics.test.blastHeight, b.physics.test.blastHeight, 0u);
+    f("PhysicsBlastChannel", a.physics.test.blastChannel, b.physics.test.blastChannel, 8u);
 }
 
 template <class T>
@@ -158,6 +196,11 @@ EditDefaults LoadEditDefaults() {
     defaults.brush.target = std::clamp(defaults.brush.target, 0.0f, 1.0f);
     defaults.timeline.snapStep = std::max(defaults.timeline.snapStep, 0.001f);
     defaults.keyReduce.percent = std::clamp(defaults.keyReduce.percent, 0.001f, 10.0f);
+    // A filter that picks nothing is no filter: everything.
+    if (defaults.physics.filter == 0)
+        defaults.physics.filter = kPickEverything;
+    defaults.physics.listWidth = std::clamp(defaults.physics.listWidth, 0.0f, 4096.0f);
+    defaults.physics.listHeight = std::clamp(defaults.physics.listHeight, 0.0f, 4096.0f);
     return defaults;
 }
 

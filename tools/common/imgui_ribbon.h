@@ -232,6 +232,38 @@ enum class Icon {
     Capsule, ///< One capsule, its axis drawn through it.
     Cloth,   ///< A sheet hanging from a pinned bar, its hem blowing.
     Pin,     ///< A push pin.
+    // The Physics workspace's shapes, joints and tools
+    // (EDIT_MODE_PHYSICS_REDESIGN.md §10), after the rest so no value moves.
+    // The mesh tools already own `Hinge` and `Weld`, hence `Joint`.
+    Sphere,        ///< A ball, its equator faint.
+    PhysBox,       ///< A box seen from a corner.
+    Cylinder,      ///< A can: two rims and its sides.
+    Hull,          ///< An irregular hull, two facets marked.
+    TriMesh,       ///< A triangle cut into three.
+    ConeTwist,     ///< A cone from its apex, a twist arrow round its axis.
+    JointHinge,    ///< Two bars on a pin, the arc they open through.
+    JointBall,     ///< A ball in its socket.
+    JointWeld,     ///< Two bars overlapped and welded.
+    JointSlider,   ///< A block on a rail, both ways.
+    JointDistance, ///< Two points held apart by a spring.
+    Padlock,       ///< A padlock, shut.
+    Ragdoll,       ///< A figure of capsules.
+    PickBones,     ///< A chain of bone dots.
+    PickBodies,    ///< A solid capsule.
+    PickJoints,    ///< A joint's diamond.
+    Drop,          ///< An arrow falling to the floor.
+    Tilt,          ///< A block tipped over the floor, the way it turns.
+    Kick,          ///< An arrow striking a ball.
+    // Forces (EDIT_MODE_PHYSICS_REDESIGN.md §25).
+    ForceField,       ///< A ring round its middle, an arrow out of it.
+    ForceDirectional, ///< Three arrows side by side.
+    ForceRadial,      ///< Arrows out of a dot.
+    ForceDrag,        ///< An arrow stopped short at a wall.
+    ForceVortex,      ///< A swirl with a head.
+    Hemisphere,       ///< A dome on its base.
+    Cone,             ///< A cone from its apex.
+    Wind,             ///< Three streaks, curling at their ends.
+    Blast,            ///< A burst of rays.
 };
 
 /// @p size is the box the glyph is drawn to fit, centred on @p centre.
@@ -333,6 +365,10 @@ void RibbonMenuStatus(const char* text);
 /// Width is measured as the group draws, so a group the ribbon has not seen
 /// before is laid out inline and can overflow for exactly one frame.
 void RibbonGroup(const char* caption, Icon icon, const std::function<void()>& body);
+/// RibbonGroup always drawn as its drop-down: for a group whose commands are
+/// seldom used, so it never takes the room of the ones before it. It is not
+/// what RibbonCollapsedFrom reports, which is about width.
+void RibbonFoldedGroup(const char* caption, Icon icon, const std::function<void()>& body);
 
 /// Hold the collapsed group whose caption is @p caption open, or nothing with
 /// nullptr. For `--ui-shot`, which has no pointer to click a group's caret

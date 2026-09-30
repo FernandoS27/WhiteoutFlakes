@@ -331,6 +331,28 @@ TEST_CASE("The editor's options come back as they were left", "[settings]") {
     saved.brush.radiusPixels = 64.0f;
     saved.uv.packResolution = 1024;
     saved.uv.backdrop = edit::UvBackdrop::Checker;
+    saved.physics.filter = edit::kPickJoints;
+    saved.physics.listView = edit::PhysicsListView::Flat;
+    saved.physics.listBones = true;
+    saved.physics.listLive = true;
+    saved.physics.listWidth = 640.0f;
+    saved.physics.bodyKind = whiteout::models::wem::PhysicsShapeKind::ConvexHull;
+    saved.physics.jointKind = whiteout::models::wem::JointKind::Revolute;
+    saved.physics.symmetric = true;
+    saved.physics.drawByHand = false;
+    saved.physics.test.start = edit::PhysicsTestOptions::Start::DeathClip;
+    saved.physics.test.drop = 25.0f;
+    saved.physics.test.speed = 0.5f;
+    saved.physics.test.floor = false;
+    saved.physics.forceKind = whiteout::models::wem::ForceKind::Directional;
+    saved.physics.forceVolume = whiteout::models::wem::ForceVolume::Cone;
+    saved.physics.test.wind = true;
+    saved.physics.test.windHeading = -45.0f;
+    saved.physics.test.windStrength = 1.5f;
+    saved.physics.test.windChannel = 6;
+    saved.physics.test.blastAtStart = true;
+    saved.physics.test.blastRadius = 2.5f;
+    saved.physics.test.blastChannel = 3;
     edit::SaveEditDefaults(saved);
 
     const edit::EditDefaults loaded = edit::LoadEditDefaults();
@@ -345,6 +367,28 @@ TEST_CASE("The editor's options come back as they were left", "[settings]") {
     CHECK(loaded.brush.radiusPixels == 64.0f);
     CHECK(loaded.uv.packResolution == 1024);
     CHECK(loaded.uv.backdrop == edit::UvBackdrop::Checker);
+    CHECK(loaded.physics.filter == edit::kPickJoints);
+    CHECK(loaded.physics.listView == edit::PhysicsListView::Flat);
+    CHECK(loaded.physics.listBones);
+    CHECK(loaded.physics.listLive);
+    CHECK(loaded.physics.listWidth == 640.0f);
+    CHECK(loaded.physics.bodyKind == whiteout::models::wem::PhysicsShapeKind::ConvexHull);
+    CHECK(loaded.physics.jointKind == whiteout::models::wem::JointKind::Revolute);
+    CHECK(loaded.physics.symmetric);
+    CHECK_FALSE(loaded.physics.drawByHand);
+    CHECK(loaded.physics.test.start == edit::PhysicsTestOptions::Start::DeathClip);
+    CHECK(loaded.physics.test.drop == 25.0f);
+    CHECK(loaded.physics.test.speed == 0.5f);
+    CHECK_FALSE(loaded.physics.test.floor);
+    CHECK(loaded.physics.forceKind == whiteout::models::wem::ForceKind::Directional);
+    CHECK(loaded.physics.forceVolume == whiteout::models::wem::ForceVolume::Cone);
+    CHECK(loaded.physics.test.wind);
+    CHECK(loaded.physics.test.windHeading == -45.0f);
+    CHECK(loaded.physics.test.windStrength == 1.5f);
+    CHECK(loaded.physics.test.windChannel == 6u);
+    CHECK(loaded.physics.test.blastAtStart);
+    CHECK(loaded.physics.test.blastRadius == 2.5f);
+    CHECK(loaded.physics.test.blastChannel == 3u);
 }
 
 TEST_CASE("An editor option past its end keeps the built-in one", "[settings]") {
@@ -352,13 +396,19 @@ TEST_CASE("An editor option past its end keeps the built-in one", "[settings]") 
     ScopedIni ini("test_edit_defaults_bad.ini");
     {
         std::ofstream f(ini.path);
-        f << "[Edit]\nTransformSpace=9\nChainLength=0\nWeightOpacity=4\nGhostPoses=-1\n";
+        f << "[Edit]\nTransformSpace=9\nChainLength=0\nWeightOpacity=4\nGhostPoses=-1\nPhysicsPickFilter=0\n"
+             "PhysicsListView=7\nPhysicsBodyKind=6\nPhysicsJointKind=8\n";
     }
     const edit::EditDefaults loaded = edit::LoadEditDefaults();
     CHECK(loaded.gizmo.space == edit::TransformSpace::World);
     CHECK(loaded.gizmo.chainLength >= 1);
     CHECK(loaded.skinView.opacity == 1.0f);
     CHECK(loaded.nodes.ghostPoses == 0);
+    CHECK(loaded.physics.filter == edit::kPickEverything);
+    CHECK(loaded.physics.listView == edit::PhysicsListView::Ragdoll);
+    // A joint kind's `Count` is By role, so only past it is bad.
+    CHECK(loaded.physics.bodyKind == whiteout::models::wem::PhysicsShapeKind::Capsule);
+    CHECK(loaded.physics.jointKind == whiteout::models::wem::JointKind::Count);
 }
 
 TEST_CASE("The view cube's switch persists beside the editor's options", "[settings]") {

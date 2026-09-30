@@ -26,6 +26,15 @@
 .PARAMETER Filter
     Only run panels whose name contains this. e.g. -Filter step
 
+.PARAMETER Lang
+    The catalog the shots are taken in (de, ja...); empty keeps the settings'.
+
+.PARAMETER Width
+    The window's width in pixels (1280). The Physics shots assert what fits:
+    at any width, Selection, Create and Transform stay open
+    (EDIT_MODE_PHYSICS_REDESIGN.md §10), so the first group the ribbon folds
+    is Tune, Test or Tools, or none.
+
 .EXAMPLE
     scripts/ui-shots.ps1 -Model C:/Corpus/kaelthas.mdx -Out D:/shots
     scripts/ui-shots.ps1 -Model C:/Corpus/kaelthas.mdx -Out D:/shots -Filter mesh
@@ -36,6 +45,8 @@ param(
     [Parameter(Mandatory = $true)][string]$Out,
     [string]$Exe = "build/standalone/RelWithDebInfo/WhiteoutFlakes.exe",
     [string]$Filter = "",
+    [string]$Lang = "",
+    [int]$Width = 1280,
     [int]$TimeoutSeconds = 300
 )
 
@@ -71,6 +82,28 @@ $shots = @(
     @{ panel = "edit-physics-rest";    args = @() },
     @{ panel = "edit-physics-joint";   args = @() },
     @{ panel = "edit-physics-cloth";   args = @() },
+    @{ panel = "edit-physics-list";    args = @() },
+    @{ panel = "edit-physics-create-armed"; args = @("--ui-shot-pointer", "560", "430") },
+    @{ panel = "edit-physics-create-drawing"; args = @("--ui-shot-drag", "560", "430", "620", "330") },
+    @{ panel = "edit-physics-hull-handles"; args = @() },
+    @{ panel = "edit-physics-force-field"; args = @() },
+    @{ panel = "edit-physics-create-force"; args = @("--ui-shot-pointer", "560", "430") },
+    @{ panel = "edit-physics-world-menu"; args = @() },
+    @{ panel = "edit-physics-test-wind";  args = @() },
+    @{ panel = "edit-physics-ragdoll-planned"; args = @() },
+    @{ panel = "edit-physics-body";        args = @() },
+    @{ panel = "edit-physics-joint-arrows"; args = @() },
+    @{ panel = "edit-physics-test-drop";   args = @() },
+    @{ panel = "edit-physics-problems";    args = @() },
+    @{ panel = "edit-physics-cloth-menu";  args = @() },
+    # The knee's lower limit dot, measured on the still of this shot at 1280
+    # on Kael'thas (694, 496), dragged along its arc; held, for the readout.
+    @{ panel = "edit-physics-limit-readout"; args = @("--ui-shot-drag", "694", "496", "665", "488") },
+    @{ panel = "edit-physics-wheel-test";  args = @() },
+    @{ panel = "edit-physics-wheel-empty"; args = @() },
+    @{ panel = "edit-physics-wheel-bone";  args = @() },
+    @{ panel = "edit-physics-wheel-body";  args = @() },
+    @{ panel = "edit-physics-wheel-joint"; args = @() },
     @{ panel = "edit-workshop-tracksets"; args = @() },
     @{ panel = "edit-mesh-hd";         args = @() },
     @{ panel = "edit-mesh-wire";       args = @() },
@@ -176,13 +209,28 @@ $Model = (Resolve-Path $Model).Path
 $Out = (Resolve-Path $Out).Path
 
 $run = $shots | Where-Object { $Filter -eq "" -or $_.panel -like "*$Filter*" }
+
+# The captions the Physics ribbon may fold from, in the shot's language: read
+# from its catalog, since the harness logs the caption as drawn.
+$catalog = @{}
+$code = if ($Lang -ne "") { $Lang } else { "en" }
+$ini = Join-Path $PSScriptRoot ("../resources/lang/" + $code + ".ini")
+if (Test-Path $ini) {
+    foreach ($l in [System.IO.File]::ReadAllLines($ini, [System.Text.Encoding]::UTF8)) {
+        $eq = $l.IndexOf("=")
+        if ($eq -gt 0) { $catalog[$l.Substring(0, $eq)] = $l.Substring($eq + 1) }
+    }
+}
+$physicsMayFold = @("(none)") + (@("ribbon.group.physics_tune", "ribbon.group.physics_test", "ribbon.group.tools") |
+    ForEach-Object { $catalog[$_] })
 Write-Host ("Running {0} shot(s) of {1}" -f $run.Count, (Split-Path -Leaf $Model))
 
 $passed = @()
 $failed = @()
 foreach ($shot in $run) {
     $png = Join-Path $Out ($shot.panel + ".png")
-    $argv = @($Model, "--ui-shot", $png, "--ui-shot-panel", $shot.panel) + $shot.args
+    $argv = @($Model, "--ui-shot", $png, "--ui-shot-panel", $shot.panel, "--ui-shot-width", $Width) + $shot.args
+    if ($Lang -ne "") { $argv += @("--ui-shot-lang", $Lang) }
     $stdout = Join-Path $env:TEMP ("uishot-" + $shot.panel + ".log")
     $p = Start-Process -FilePath $Exe -ArgumentList $argv -NoNewWindow -PassThru `
                        -RedirectStandardOutput $stdout -RedirectStandardError ($stdout + ".err")
@@ -197,7 +245,7 @@ foreach ($shot in $run) {
     # process started this way, whatever the child actually returned. What the
     # harness promises is its own line and its PNG, and those are the stronger
     # signals anyway -- a panel that never opened prints neither.
-    $log = if (Test-Path $stdout) { Get-Content $stdout -Raw } else { "" }
+    $log = if (Test-Path $stdout) { Get-Content $stdout -Raw -Encoding UTF8 } else { "" }
     $line = ($log -split "`n" | Where-Object { $_ -match "^\[uishot\] $([regex]::Escape($shot.panel)):" } | Select-Object -First 1)
     if (-not $line) {
         # Exit 2 is the harness's "no such panel"; a missing line with exit 0
@@ -208,6 +256,12 @@ foreach ($shot in $run) {
     elseif (-not (Test-Path $png)) {
         $failed += [pscustomobject]@{ panel = $shot.panel; why = "no PNG written" }
         Write-Host ("  {0,-26} NO PNG" -f $shot.panel) -ForegroundColor Red
+    }
+    elseif ($shot.panel -like "edit-physics*" -and
+            ($log -match "\[uishot\] ribbon: first collapsed = (.*)") -and
+            ($physicsMayFold -notcontains $Matches[1].Trim())) {
+        $failed += [pscustomobject]@{ panel = $shot.panel; why = ("the ribbon folds from " + $Matches[1].Trim()) }
+        Write-Host ("  {0,-26} FOLDS {1}" -f $shot.panel, $Matches[1].Trim()) -ForegroundColor Red
     }
     else {
         $passed += $shot.panel

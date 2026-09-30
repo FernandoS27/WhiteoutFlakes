@@ -150,7 +150,29 @@
 // edit-physics-joint (Add Body on an arm's upper and lower bones, their hinge
 // picked with its handles, under the Rotate gizmo) and
 // edit-physics-cloth (the first section that can be cloth, made cloth;
-// WEM_PHYSICS_DESIGN.md §9).
+// WEM_PHYSICS_DESIGN.md §9), edit-physics-list (that ragdoll in Select from
+// List; EDIT_MODE_PHYSICS_REDESIGN.md §6), edit-physics-create-armed (the
+// Create tab's capsule armed, its ghost under the pointer; §7.3),
+// edit-physics-ragdoll-planned (the Ragdoll tab planning a new ragdoll over
+// Select figure's points, its ghosts drawn; §8.1), edit-physics-body and
+// edit-physics-joint-arrows (that ragdoll's torso body, or a cone-twist and its
+// three arrows, in the Edit tab; §11.2, §12.2), edit-physics-test-drop (that
+// ragdoll dropped from 50 and tilted 30°, a second and a half in; §14),
+// edit-physics-wheel-test (its Test ring, while it plays), edit-physics-problems
+// (that ragdoll, a hinge let turn freely: the Edit tab's Problems; §15),
+// edit-physics-cloth-menu (Cloth ▾ held open; §10), edit-physics-create-drawing
+// (the capsule armed and a drag held: its ghost), edit-physics-hull-handles (a
+// hull drawn by hand on the spine, picked, its points as handles; §24),
+// edit-physics-force-field (that ragdoll and a radial field on the spine,
+// picked, in the Edit tab; §25.3), edit-physics-create-force (a directional
+// field armed, its hint under the pointer), edit-physics-world-menu (Test ▸
+// World ▾ held open; §25.4), edit-physics-test-wind (that ragdoll falling in a
+// steady wind, a second and a half in),
+// edit-physics-limit-readout
+// (that ragdoll's first hinge picked, the script dragging its
+// Closes handle; §12.3), and
+// edit-physics-wheel-empty, -bone, -body and -joint (that ragdoll, each ring
+// open over its pick; §9).
 //
 // The `edit-*` panels ENTER Edit Mode, so they also exercise §1.1's gate:
 // a model the predicate refuses reports "not available" rather than capturing
@@ -160,7 +182,8 @@
 // settled, so the harness pauses the scene and pumps until both are quiet.
 //
 // `--ui-shot-lang <code>` takes the shot in that catalog, whatever the settings
-// say, so a layout can be judged in its longest words.
+// say, so a layout can be judged in its longest words. `--ui-shot-width <px>`
+// takes it that wide, for what fits at 1920 as well as at 1280.
 //
 // `--ui-shot-pointer <x> <y>` puts a pointer in the picture. A capture has no
 // mouse of its own — the window is never focused, so the backend posts no
@@ -242,6 +265,8 @@ struct UiShotOptions {
     /// A catalog code (`de`, `ja`) the shot is taken in, so a layout can be
     /// judged in its longest words; empty keeps the settings' language.
     std::string language;
+    /// The window's width; the height stays kUiShotHeight.
+    i32 width = kUiShotWidth;
 };
 
 /// Opens the panel, settles, captures one frame and writes it. Returns 0 on

@@ -1,0 +1,257 @@
+#pragma once
+
+// ============================================================================
+// The Physics wheel's rings (EDIT_MODE_PHYSICS_REDESIGN.md §9), device-free:
+// the Mesh wheel's pattern (`mesh_wheel_commands.h`), one ring per kind of
+// primary, chosen when it opens (§9.3).
+//
+// Five directions mean the same in every ring (§9.2), so they are learnt once:
+//
+//   N  the ring's main verb;     S  Pick >, keys 1-4's filter;
+//   SW Select from List;         W  Select >;         NW View >.
+//
+// NE, E and SE are the ring's own. A direction whose verb a later phase
+// builds is left empty, so no direction ever moves. A verb that acts on only
+// some of the selection says how many (§5.5).
+//
+// Select >'s and View >'s verbs are here too, so the keys and the wheel run
+// the same ones.
+// ============================================================================
+
+#include "edit/physics_create.h"
+#include "edit/physics_edits.h"
+#include "edit/physics_forces.h"
+#include "edit/physics_ragdoll.h"
+#include "edit/physics_select.h"
+#include "edit/physics_tune.h"
+#include "imgui_wheel.h"
+#include "whiteout/flakes/types.h"
+
+#include <array>
+#include <optional>
+#include <string>
+#include <vector>
+
+namespace whiteout::flakes::edit {
+
+/// Each kind's glyph, the Create tab's and the wheel's alike.
+ui::Icon ShapeKindIcon(wem::PhysicsShapeKind kind);
+ui::Icon JointKindIcon(wem::JointKind kind);
+ui::Icon SetupKindIcon(SetupKind kind);
+ui::Icon ForceKindIcon(wem::ForceKind kind);
+ui::Icon ForceVolumeIcon(wem::ForceVolume volume);
+
+/// Which ring a right click opens (§9.3).
+enum class PhysicsRing : u8 { Empty, Bone, Body, Joint, Test, Force };
+/// @p selection's ring: Test while the preview plays, else its primary's. A
+/// ragdoll's is a body's, its members being what it acts on; a cloth's or a
+/// collider's is the empty one; a force field's its own (§25.3).
+PhysicsRing PhysicsRingOf(const PhysicsSelection& selection, bool playing);
+
+/// A second ring, in `WheelPopup`'s numbering: 0 is none.
+enum class PhysicsSubmenu : u8 {
+    None = 0,
+    Pick,
+    Select,
+    View,
+    Ragdoll,
+    Body,   ///< The six kinds, each arming the Create tool.
+    Joint,  ///< The six kinds, each arming the Join pick.
+    Test,
+    BodyAs, ///< The six kinds, each a body on the picked bones.
+    Kind,   ///< A picked joint's kind.
+    State,
+    Material,
+    Setups,
+    RagdollPoints, ///< The bone ring's: add, remove, build from these.
+    Shape,         ///< The body ring's: change to, add, remove.
+    Range,         ///< The joint ring's presets.
+    PivotAxes,     ///< The joint ring's Pivot & axes.
+    Fit,           ///< The body ring's: to skin, to mesh selection, to bone length, grow, shrink, clear overlaps.
+    TestStart,     ///< The test ring's Start from: rest, the Death clip, a clip.
+    TestDrop,      ///< The test ring's Drop: heights and Random tilt.
+    Force,         ///< The four field kinds, each arming the Create tool; the volumes.
+    TestWorld,     ///< The world's forces: the wind, a blast (§25.4).
+    ForceKind,     ///< The force ring's: the picked fields' kind.
+    ForceVolume,   ///< The force ring's: the picked fields' volume.
+    Count,
+};
+
+/// Select >'s verbs (§9.4), each a new selection made from the old.
+enum class PhysicsSelectVerb : u8 {
+    All,
+    None,
+    Invert,
+    AllBodies,
+    AllJoints,
+    Chain,
+    Parent,
+    Child,
+    Previous,
+    Next,
+    Holding, ///< A joint's holding body.
+    Held,    ///< A joint's held body.
+    Both,    ///< Both of a joint's bodies.
+    WithProblems, ///< What Problems names (§15): the host's, which finds them.
+    Count,
+};
+/// The selection @p verb makes from @p selection, through @p filter where it
+/// takes every pick; nothing when it has nothing to make.
+std::optional<std::vector<PhysicsPick>> SelectedBy(const wem::Model& model, const PhysicsSelection& selection,
+                                                   u8 filter, PhysicsSelectVerb verb);
+
+/// View >'s verbs, and H's, I's and Show all's (§12.6).
+enum class PhysicsViewVerb : u8 { Hide, Isolate, ShowAll };
+/// @p verb on @p view's hidden records. False when it changed nothing.
+bool ApplyView(const wem::Model& model, const PhysicsSelection& selection, PhysicsViewVerb verb,
+               PhysicsViewOptions& view);
+
+/// What an entry runs, one id space over every ring. The rows that name
+/// something carry which one as the argument (@ref PackPhysicsWheel).
+enum class PhysicsWheelCommand : u8 {
+    None = 0,
+    AddBody,     ///< In the last kind.
+    AddBodyAs,   ///< A `PhysicsShapeKind`, made the last kind.
+    ArmBody,     ///< A `PhysicsShapeKind`: the Create tool.
+    ArmJoin,     ///< A `JointKind`: the Join pick.
+    Join,        ///< Join the selected, in the last joint kind.
+    Ragdoll,     ///< A `RagdollCommand`.
+    Fit,
+    Mirror,
+    Delete,
+    Lock,        ///< 1 locks, 0 unlocks.
+    Retype,      ///< A `JointKind`.
+    SetState,    ///< A `BodyState`.
+    SetMaterial, ///< A StarCraft II preset.
+    Collide,     ///< 1 on, 0 off.
+    Setup,       ///< A `SetupKind`.
+    OpenSetups,  ///< The Create tab, at its Setups.
+    Play,        ///< Play, or pause.
+    Reset,
+    Filter,      ///< A `PhysicsPickFilter`.
+    List,        ///< Select from List.
+    Select,      ///< A `PhysicsSelectVerb`.
+    View,        ///< A `PhysicsViewVerb`.
+    Frame,
+    FrameAll,
+    ShowJoints,
+    ShowCloth,
+    ChangeShape, ///< A `PhysicsShapeKind`, for the active shape.
+    AddShape,    ///< In the last body kind.
+    RemoveShape, ///< The active shape.
+    Range,       ///< A `RangePreset`.
+    Reframe,     ///< A `JointFrameOp`.
+    FitMesh,       ///< Fit to the Mesh workspace's picked vertices.
+    FitBoneLength,
+    Scale,         ///< 1 grows by a tenth, 0 shrinks.
+    ClearOverlaps,
+    Balance,
+    FromAnimation, ///< Range from every clip, the margin 10°.
+    Symmetric,     ///< The switch.
+    TestStart,     ///< A `PhysicsTestOptions::Start`.
+    TestClip,      ///< A clip to start from.
+    TestDrop,      ///< Units.
+    TestRandomTilt,
+    TestSpeed,     ///< 0 full, 1 half, 2 a quarter.
+    TestFloor,
+    ArmForce,       ///< A `wem::ForceKind`: the Create tool, in the last volume.
+    ForceVolume,    ///< A `wem::ForceVolume`: what the Create tool draws next.
+    SetForceKind,   ///< A `wem::ForceKind`, for the picked fields.
+    SetForceVolume, ///< A `wem::ForceVolume`, for the picked fields.
+    Wind,           ///< The switch.
+    Blast,          ///< Now.
+    BlastAtStart,   ///< The switch.
+    Count,
+};
+
+/// A command and its argument in one `WheelEntry::id`.
+constexpr u32 PackPhysicsWheel(PhysicsWheelCommand command, u32 arg = 0) {
+    return (static_cast<u32>(command) << 24) | (arg & 0x00FFFFFFu);
+}
+constexpr PhysicsWheelCommand PhysicsWheelCommandOf(u32 id) {
+    return static_cast<PhysicsWheelCommand>(id >> 24);
+}
+constexpr u32 PhysicsWheelArgOf(u32 id) {
+    return id & 0x00FFFFFFu;
+}
+
+/// How many of the selection's picks a verb acts on (§5.5): `Resolve`'s
+/// `applied` of `of`.
+struct PhysicsReach {
+    u32 applied = 0;
+    u32 of = 0;
+};
+
+/// Everything a ring reads, so the test needs no ImGui and no session.
+struct PhysicsWheelState {
+    /// Looks a catalog key up. The identity by default, which is what the
+    /// test uses: it compares ids and states, never text.
+    const char* (*tr)(const char* key) = [](const char* key) { return key; };
+
+    PhysicsRing ring = PhysicsRing::Empty;
+    PhysicsReach bones, bodies, joints, records;
+    bool playing = false;
+    u8 filter = kPickEverything;
+    /// The Create tab's last kinds; a joint kind of `Count` is By role.
+    wem::PhysicsShapeKind bodyKind = wem::PhysicsShapeKind::Capsule;
+    wem::JointKind jointKind = wem::JointKind::Count;
+    wem::ForceKind forceKind = wem::ForceKind::Radial;
+    wem::ForceVolume forceVolume = wem::ForceVolume::Sphere;
+    /// The primary force field's kind and volume.
+    wem::ForceKind fieldKind = wem::ForceKind::Radial;
+    wem::ForceVolume fieldVolume = wem::ForceVolume::Sphere;
+    bool showJoints = true;
+    bool showCloth = true;
+    bool anyHidden = false;
+    /// Why each verb cannot run, as a catalog key; null when it can.
+    const char* addBody = nullptr;
+    /// Why there is no figure to build from.
+    const char* ragdoll = nullptr;
+    /// The Ragdoll tab's chosen ragdoll exists.
+    bool hasRagdoll = false;
+    /// Select >'s verbs that have something to select.
+    std::array<bool, static_cast<usize>(PhysicsSelectVerb::Count)> selectable{};
+    /// The primary's: a body's state and preset, a joint's kind and collision.
+    BodyState state = BodyState::Custom;
+    u32 material = ~0u;
+    wem::JointKind kind = wem::JointKind::Count;
+    bool collide = false;
+    /// Every picked record is locked.
+    bool locked = false;
+    /// The primary body's active shape's kind, and how many shapes it has.
+    wem::PhysicsShapeKind shapeKind = wem::PhysicsShapeKind::Capsule;
+    u32 shapes = 0;
+    /// The Test's options, and the model's clips by index and name.
+    PhysicsTestOptions test;
+    std::vector<std::pair<u32, std::string>> clips;
+    /// The Mesh workspace has vertices picked; Symmetric is on.
+    bool meshPicks = false;
+    bool symmetric = false;
+    /// Why each Pivot & axes operation cannot run on the primary joint.
+    std::array<const char*, static_cast<usize>(JointFrameOp::Count)> reframe{};
+};
+
+/// One sector or row, finished: labels and notes already looked up.
+struct PhysicsWheelItem {
+    ui::Icon icon = ui::Icon::None;
+    std::string label;
+    bool enabled = true;
+    /// Said beside the pointer while hovered: why it is refused, or "3 of 5".
+    std::string note;
+    tools::WheelCheck check = tools::WheelCheck::None;
+    PhysicsSubmenu opens = PhysicsSubmenu::None;
+    u32 id = 0;
+    bool sticky = false;
+};
+
+/// A ring: its sectors, then the list rows under it.
+struct PhysicsWheelRing {
+    std::vector<PhysicsWheelItem> items;
+    i32 sectors = 0;
+};
+
+/// The ring @p state.ring opens, and the second rings.
+PhysicsWheelRing BuildPhysicsRing(const PhysicsWheelState& state);
+PhysicsWheelRing BuildPhysicsSubmenu(PhysicsSubmenu submenu, const PhysicsWheelState& state);
+
+} // namespace whiteout::flakes::edit

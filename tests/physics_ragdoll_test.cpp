@@ -10,7 +10,12 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "edit/physics_edits.h"
+#include "edit/physics_fit.h"
+#include "edit/physics_ragdoll.h"
+#include "edit/physics_tune.h"
 #include "export/pose_stage_physics.h"
+#include "io/file_content_provider.h"
+#include "physics_humanoid.h"
 
 #include <whiteout/models/mdx/parser.h>
 #include <whiteout/models/wem/anim/animator.h>
@@ -18,13 +23,17 @@
 #include <whiteout/models/wem/converters.h>
 #include <whiteout/models/wem/geometry/builder.h>
 #include <whiteout/models/wem/parser.h>
+#include <whiteout/models/wem/physics/materials.h>
+#include <whiteout/models/wem/reflect_bytes.h>
 #include <whiteout/models/wem/rigging/detect.h>
 
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <filesystem>
 #include <fstream>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -43,121 +52,7 @@ Vector3f Row(const Matrix44f& m, int r) {
     return Vector3f{m.data[r][0], m.data[r][1], m.data[r][2]};
 }
 
-enum : u32 {
-    kPelvis,
-    kSpine,
-    kChest,
-    kNeck,
-    kHead,
-    kClavicleL,
-    kUpperArmL,
-    kForearmL,
-    kHandL,
-    kClavicleR,
-    kUpperArmR,
-    kForearmR,
-    kHandR,
-    kThighL,
-    kTwistL,
-    kShinL,
-    kFootL,
-    kThighR,
-    kTwistR,
-    kShinR,
-    kFootR,
-    kMarker,
-    kSword,
-    kGibs,
-};
-
-/// A Warcraft III-sized figure facing +X (+Y its left), 90 units tall, in a
-/// T-pose with its knees a little bent: a pelvis, a spine short of an eighth
-/// of it, a chest, a short neck, a head; clavicles, arms and hands; thighs,
-/// twist bones, shins and feet. A knee marker with a limb's role and no skin,
-/// a sword on a root of its own in the right hand, and a gib pile on a root at
-/// the origin. Every bone is a tube of skin.
-Document Humanoid() {
-    Document document;
-    document.declare(ProfileId::Wc3Reforged);
-    document.defaultProfile = ProfileId::Wc3Reforged;
-    Model& model = document.models.emplace_back();
-    const auto node = [&](const char* name, u32 parent, Vector3f pivot, RigRole role, RigSide side, RigLimb limb) {
-        Node made;
-        made.name = name;
-        made.parent = parent;
-        made.kind = NodeKind::Bone;
-        made.pivot = pivot;
-        made.rig.role = role;
-        made.rig.side = side;
-        made.rig.limb = limb;
-        return model.nodes.add(made);
-    };
-    const RigSide c = RigSide::Centre, l = RigSide::Left, r = RigSide::Right;
-    const RigLimb arm = RigLimb::Arm, leg = RigLimb::Leg, other = RigLimb::Other;
-    node("pelvis", kInvalidNode, {0, 0, 48}, RigRole::Body, c, other);
-    node("spine", kPelvis, {0, 0, 55}, RigRole::Spine, c, other);
-    node("chest", kSpine, {0, 0, 64}, RigRole::Spine, c, other);
-    node("neck", kChest, {0, 0, 80}, RigRole::Neck, c, other);
-    node("head", kNeck, {0, 0, 86}, RigRole::Head, c, other);
-    for (const f32 side : {1.0f, -1.0f}) {
-        const RigSide s = side > 0.0f ? l : r;
-        const u32 chest = kChest;
-        const std::string at = side > 0.0f ? "_L" : "_R";
-        const u32 clavicle = node(("clavicle" + at).c_str(), chest, {0, 4 * side, 76}, RigRole::Clavicle, s, arm);
-        const u32 upper = node(("upperarm" + at).c_str(), clavicle, {0, 12 * side, 76}, RigRole::Upper, s, arm);
-        const u32 fore = node(("forearm" + at).c_str(), upper, {0, 28 * side, 76}, RigRole::Lower, s, arm);
-        node(("hand" + at).c_str(), fore, {0, 42 * side, 76}, RigRole::End, s, arm);
-    }
-    for (const f32 side : {1.0f, -1.0f}) {
-        const RigSide s = side > 0.0f ? l : r;
-        const std::string at = side > 0.0f ? "_L" : "_R";
-        const u32 thigh = node(("thigh" + at).c_str(), kPelvis, {0, 8 * side, 46}, RigRole::Upper, s, leg);
-        const u32 twist = node(("thigh_twist" + at).c_str(), thigh, {1, 8 * side, 35}, RigRole::Twist, s, leg);
-        const u32 shin = node(("shin" + at).c_str(), twist, {2, 8 * side, 25}, RigRole::Lower, s, leg);
-        node(("foot" + at).c_str(), shin, {0, 8 * side, 6}, RigRole::End, s, leg);
-    }
-    node("Ref_Knee", kChest, {3, 8, 25}, RigRole::Lower, l, leg);
-    node("sword", kInvalidNode, {0, -44, 76}, RigRole::None, c, other);
-    node("gibs", kInvalidNode, {0, 0, 0}, RigRole::None, c, other);
-
-    geom::MeshBuilder builder;
-    builder.addSection(MeshSection{});
-    const auto tube = [&](u32 bone, Vector3f from, Vector3f to, f32 radius) {
-        const Vector3f axis = (to - from).normalized();
-        const Vector3f helper = std::abs(axis.z) < 0.9f ? Vector3f{0, 0, 1} : Vector3f{1, 0, 0};
-        const Vector3f u = cross(helper, axis).normalized(), v = cross(axis, u);
-        for (u32 ring = 0; ring < 4; ++ring)
-            for (u32 k = 0; k < 8; ++k) {
-                const f32 a = 6.2831853f * static_cast<f32>(k) / 8.0f;
-                const Vector3f at = from + (to - from) * (static_cast<f32>(ring) / 3.0f) +
-                                    (u * std::cos(a) + v * std::sin(a)) * radius;
-                builder.addInfluence(builder.addVertex(at), bone, 1.0f);
-            }
-    };
-    tube(kPelvis, {0, 0, 42}, {0, 0, 55}, 11);
-    tube(kSpine, {0, 0, 55}, {0, 0, 64}, 10);
-    tube(kChest, {0, 0, 64}, {0, 0, 80}, 12);
-    tube(kNeck, {0, 0, 80}, {0, 0, 86}, 4);
-    tube(kHead, {0, 0, 86}, {0, 0, 98}, 7);
-    for (const f32 side : {1.0f, -1.0f}) {
-        const u32 base = side > 0.0f ? kClavicleL : kClavicleR;
-        tube(base, {0, 4 * side, 76}, {0, 12 * side, 76}, 4);
-        tube(base + 1, {0, 12 * side, 76}, {0, 28 * side, 76}, 4);
-        tube(base + 2, {0, 28 * side, 76}, {0, 42 * side, 76}, 3.5f);
-        tube(base + 3, {0, 42 * side, 76}, {0, 48 * side, 76}, 3);
-    }
-    for (const f32 side : {1.0f, -1.0f}) {
-        const u32 base = side > 0.0f ? kThighL : kThighR;
-        tube(base, {0, 8 * side, 46}, {1, 8 * side, 35}, 6);
-        tube(base + 1, {1, 8 * side, 35}, {2, 8 * side, 25}, 5.5f);
-        tube(base + 2, {2, 8 * side, 25}, {0, 8 * side, 6}, 4.5f);
-        tube(base + 3, {-2, 8 * side, 3}, {10, 8 * side, 3}, 3);
-    }
-    tube(kSword, {0, -44, 76}, {40, -44, 76}, 1.5f);
-    tube(kGibs, {-30, -20, 2}, {30, 20, 2}, 3);
-    model.meshes.push_back(builder.build().mesh);
-    return document;
-}
+using namespace physics_fixture;
 
 /// The body on @p node, which must have one.
 const PhysicsBody& BodyOn(const Model& model, u32 node) {
@@ -251,7 +146,134 @@ Run Drop(const Document& document, f32 seconds) {
     return run;
 }
 
+/// @p physics as text, every field of every record but the shapes' material
+/// and the game extensions, which the ragdoll's material (D2) changes: what
+/// G-R2 holds today's *Ragdoll from rig* to, to the byte
+/// (EDIT_MODE_PHYSICS_REDESIGN_PLAN.md R5). The fields are listed by hand, so
+/// a field added to a record later does not move the text.
+std::string RagdollText(const PhysicsSet& physics) {
+    std::string out;
+    char text[64];
+    const auto number = [&](f32 value) {
+        std::snprintf(text, sizeof text, " %.9g", static_cast<double>(value));
+        out += text;
+    };
+    const auto whole = [&](u64 value) {
+        std::snprintf(text, sizeof text, " %llu", static_cast<unsigned long long>(value));
+        out += text;
+    };
+    const auto matrix = [&](const Matrix44f& m) {
+        for (int r = 0; r < 4; ++r)
+            for (int c = 0; c < 4; ++c)
+                number(m.data[r][c]);
+    };
+    const auto vector = [&](const Vector3f& v) {
+        number(v.x);
+        number(v.y);
+        number(v.z);
+    };
+    out += "next";
+    whole(physics.nextId);
+    out += "\n";
+    for (const PhysicsBody& body : physics.bodies) {
+        out += "body";
+        for (const u64 v : {u64{body.id}, u64{body.node}, u64(body.motion), u64{body.simulates},
+                            u64{body.inheritDynamic}, u64{body.exemptFromRagdoll}, u64{body.forceChannels}})
+            whole(v);
+        for (const f32 v : {body.linearDamping, body.angularDamping, body.inertiaScale, body.gravityScale})
+            number(v);
+        out += "\n";
+        for (const PhysicsShape& shape : body.shapes) {
+            out += " shape";
+            whole(static_cast<u64>(shape.kind));
+            matrix(shape.transform);
+            vector(shape.halfExtents);
+            number(shape.radius);
+            number(shape.length);
+            out += " points";
+            for (const Vector3f& p : shape.points)
+                vector(p);
+            out += " vertices";
+            for (const Vector3f& p : shape.vertices)
+                vector(p);
+            out += " triangles";
+            for (const u32 t : shape.triangles)
+                whole(t);
+            whole(shape.gameFlags);
+            out += "\n";
+        }
+    }
+    for (const PhysicsJoint& joint : physics.joints) {
+        out += "joint";
+        for (const u64 v : {u64{joint.id}, u64{joint.bodyA}, u64{joint.bodyB}, u64(joint.kind),
+                            u64{joint.collideConnected}, u64{joint.limitEnabled}, u64(joint.friction),
+                            u64(joint.motor)})
+            whole(v);
+        matrix(joint.frameA);
+        matrix(joint.frameB);
+        for (const f32 v : {joint.lower, joint.upper, joint.cone, joint.frictionAmount, joint.angularSpring.hz,
+                            joint.angularSpring.damping, joint.linearSpring.hz, joint.linearSpring.damping,
+                            joint.restLength, joint.breakForce, joint.breakTorque, joint.maxMotorForce,
+                            joint.motorSpeed, joint.referenceTranslation})
+            number(v);
+        out += "\n";
+    }
+    for (const PhysicsRig& rig : physics.rigs) {
+        out += "rig";
+        whole(rig.id);
+        out += " " + rig.name;
+        whole(static_cast<u64>(rig.start));
+        for (const u32 id : rig.bodies)
+            whole(id);
+        out += "\n";
+    }
+    return out;
+}
+
+/// Compares @p text with the golden at @p path, or writes it there when
+/// `WDX_RAGDOLL_GOLDEN=write`. False names the first line that differs.
+bool MatchesGolden(const std::string& text, const std::filesystem::path& path) {
+    const char* mode = std::getenv("WDX_RAGDOLL_GOLDEN");
+    if (mode != nullptr && std::string(mode) == "write") {
+        std::filesystem::create_directories(path.parent_path());
+        std::ofstream(path, std::ios::binary) << text;
+        return true;
+    }
+    std::ifstream in(path, std::ios::binary);
+    if (!in) {
+        UNSCOPED_INFO("no golden at " << path.string());
+        return false;
+    }
+    std::stringstream golden;
+    golden << in.rdbuf();
+    if (golden.str() == text)
+        return true;
+    const auto lines = [](const std::string& all) {
+        std::vector<std::string> out;
+        std::istringstream in(all);
+        for (std::string line; std::getline(in, line);)
+            out.push_back(line);
+        return out;
+    };
+    const std::vector<std::string> was = lines(golden.str()), now = lines(text);
+    for (std::size_t k = 0; k < std::max(was.size(), now.size()); ++k) {
+        const std::string a = k < was.size() ? was[k] : "", b = k < now.size() ? now[k] : "";
+        if (a != b) {
+            UNSCOPED_INFO(path.string() << " line " << k + 1 << "\n  golden: " << a << "\n  now:    " << b);
+            break;
+        }
+    }
+    return false;
+}
+
 } // namespace
+
+TEST_CASE("the ragdoll from the rig is the recorded one", "[physics][ragdoll][parity]") {
+    Document document = Humanoid();
+    REQUIRE_FALSE(flakes::edit::RagdollFromRig(document, 0, "Ragdoll", nullptr).empty());
+    CHECK(MatchesGolden(RagdollText(document.models[0].physics),
+                        std::filesystem::path(WDX_PHYSICS_GOLDENS) / "ragdoll_humanoid.txt"));
+}
 
 TEST_CASE("a ragdoll from the rig is the figure's links", "[physics][ragdoll]") {
     Document document = Humanoid();
@@ -384,13 +406,34 @@ TEST_CASE("ragdoll census over corpus figures", "[.ragdoll-census]") {
     REQUIRE(list != nullptr);
     std::ifstream in(list);
     std::string path;
-    u32 tried = 0, made = 0, held = 0, rested = 0;
+    u32 tried = 0, made = 0, held = 0, rested = 0, parity = 0;
+    std::optional<flakes::io::FileContentProvider> provider;
     while (std::getline(in, path)) {
         if (path.empty())
             continue;
         ++tried;
         std::optional<Document> read;
-        if (path.size() > 4 && path.substr(path.size() - 4) == ".wem") {
+        // The extracted war3.w3mod is gone: a Warcraft III path the disk no
+        // longer has is read from the install, at the tier its folder names.
+        const std::size_t mod = path.find("war3.w3mod/");
+        if (!std::filesystem::exists(path) && mod != std::string::npos) {
+            std::string inside = path.substr(mod + 11);
+            const bool hd = inside.rfind("_hd.w3mod/", 0) == 0;
+            if (hd)
+                inside = inside.substr(10);
+            if (!provider) {
+                provider.emplace();
+                provider->SetGame(flakes::ProductId::Wc3);
+                REQUIRE(provider->HasCasc());
+            }
+            provider->SetArtTier(hd ? flakes::Wc3ArtTier::Reforged : flakes::Wc3ArtTier::Classic);
+            const std::optional<std::vector<u8>> bytes = provider->ReadFile(inside);
+            if (bytes && !bytes->empty()) {
+                Result<Document> converted = MdxConverter().importFromBytes(std::span<const u8>(bytes->data(), bytes->size()));
+                if (converted.ok())
+                    read = std::move(*converted);
+            }
+        } else if (path.size() > 4 && path.substr(path.size() - 4) == ".wem") {
             read = Parser().parse(path);
         } else {
             mdx::Parser parser;
@@ -413,6 +456,17 @@ TEST_CASE("ragdoll census over corpus figures", "[.ragdoll-census]") {
             continue;
         }
         ++made;
+        // G-R2: each figure's ragdoll against the one recorded before the
+        // Ragdoll tab's builder replaced this one.
+        if (const char* goldens = std::getenv("WDX_RAGDOLL_GOLDEN_DIR")) {
+            std::string file = path;
+            for (char& c : file)
+                if (c == '/' || c == '\\' || c == ':')
+                    c = '_';
+            const bool same = MatchesGolden(RagdollText(model.physics), std::filesystem::path(goldens) / (file + ".txt"));
+            CHECK(same);
+            parity += same ? 1 : 0;
+        }
         f32 low = 1e30f, high = -1e30f;
         for (const Node& node : model.nodes.nodes) {
             low = std::min(low, node.pivot.z);
@@ -458,8 +512,245 @@ TEST_CASE("ragdoll census over corpus figures", "[.ragdoll-census]") {
         if (run.lowest < -0.02f * height)
             std::printf("    under the grid: %s\n", name(run.lowestBody).c_str());
     }
-    std::printf("tried %u, ragdolled %u, held %u, rested %u\n", tried, made, held, rested);
+    std::printf("tried %u, ragdolled %u, held %u, rested %u, as recorded %u\n", tried, made, held, rested, parity);
     // Runs are chaotic: one landing can stretch a wing's elbow 3% for a frame.
     CHECK(held * 20 >= made * 19);
     CHECK(rested * 20 >= made * 19);
+}
+
+
+// ---- G-U: Update (EDIT_MODE_PHYSICS_REDESIGN.md §8.4, plan R5) -------------
+
+namespace {
+
+namespace edit = flakes::edit;
+
+/// @p verb's edit, which must change something and undo and redo to the byte.
+template <class Verb>
+void UndoesToTheByte(Document& document, Verb verb) {
+    const Document before = document;
+    const edit::PhysicsEdit made = verb(document);
+    REQUIRE_FALSE(made.empty());
+    const Document after = document;
+    edit::Undo(document, made, 0);
+    CHECK(SameReflected(document, before));
+    edit::Redo(document, made, 0);
+    CHECK(SameReflected(document, after));
+}
+
+/// The humanoid's ragdoll from *Select figure*, less @p without; its rig.
+u32 BuiltWithout(Document& document, std::vector<u32> without) {
+    std::vector<u32> bones = edit::SelectFigure(document.models[0], RagdollRecipe{});
+    std::erase_if(bones, [&](u32 node) { return std::find(without.begin(), without.end(), node) != without.end(); });
+    std::vector<u32> made;
+    REQUIRE_FALSE(
+        edit::BuildRagdoll(document, 0, bones, RagdollRecipe{}, RigStart::OnDeath, "Ragdoll", &made).empty());
+    return made.back();
+}
+
+const PhysicsShape& ShapeOn(const Document& document, u32 node) {
+    return document.models[0].physics.firstBodyOn(node)->shapes.front();
+}
+
+bool Same(const PhysicsShape& a, const PhysicsShape& b) {
+    return ReflectBytes(a) == ReflectBytes(b);
+}
+
+/// The joint holding the body on @p node, and the node of the body holding it.
+u32 HolderNode(const Model& model, u32 node) {
+    const PhysicsBody* body = model.physics.firstBodyOn(node);
+    if (body == nullptr)
+        return kInvalidNode;
+    for (const PhysicsJoint& joint : model.physics.joints)
+        if (joint.bodyB == body->id)
+            return model.physics.body(joint.bodyA)->node;
+    return kInvalidNode;
+}
+
+} // namespace
+
+TEST_CASE("Select figure is the figure's links and its props", "[physics][ragdoll][update]") {
+    const Document document = Humanoid();
+    const std::vector<u32> bones = edit::SelectFigure(document.models[0], RagdollRecipe{});
+    const auto has = [&](u32 node) { return std::find(bones.begin(), bones.end(), node) != bones.end(); };
+    CHECK(has(kPelvis));
+    CHECK(has(kHandL));
+    CHECK(has(kSword));
+    CHECK_FALSE(has(kClavicleL));
+    CHECK_FALSE(has(kSpine)); // short: folded into the link above
+    CHECK_FALSE(has(kGibs));
+    RagdollRecipe loose;
+    loose.foldShortLinks = false;
+    loose.weldProps = false;
+    const std::vector<u32> unfolded = edit::SelectFigure(document.models[0], loose);
+    CHECK(std::find(unfolded.begin(), unfolded.end(), kSpine) != unfolded.end());
+    CHECK(std::find(unfolded.begin(), unfolded.end(), kSword) == unfolded.end());
+}
+
+TEST_CASE("Update with nothing changed is an empty edit", "[physics][ragdoll][update]") {
+    Document document = Humanoid();
+    std::vector<u32> made;
+    REQUIRE_FALSE(edit::RagdollFromRig(document, 0, "Ragdoll", &made).empty());
+    const u32 rig = made.back();
+    const std::vector<u32> bones = edit::RagdollBones(document.models[0], rig);
+    CHECK(edit::UpdateRagdoll(document, 0, rig, bones, RagdollRecipe{}).empty());
+    CHECK(edit::PlanRagdoll(document, 0, rig, bones, RagdollRecipe{}).Empty());
+    // The material D2 gives it: Flesh, with the recipe's drag.
+    const PhysicsBody& body = document.models[0].physics.bodies.front();
+    REQUIRE(body.sc2);
+    CHECK(body.sc2->physicsMaterial == 4);
+    CHECK(body.linearDamping == Approx(0.05f));
+    CHECK(body.shapes.front().material.density == Approx(Sc2PhysicsMaterials()[4].material.density));
+}
+
+TEST_CASE("adding the hands refits the forearms and joins the hands", "[physics][ragdoll][update]") {
+    Document document = Humanoid();
+    const u32 rig = BuiltWithout(document, {kHandL, kHandR});
+    const PhysicsShape forearm = ShapeOn(document, kForearmL);
+    const std::vector<u32> hands{kHandL, kHandR};
+    std::vector<u32> planned = edit::RagdollBones(document.models[0], rig);
+    planned.insert(planned.end(), hands.begin(), hands.end());
+    const edit::RagdollPlan plan = edit::PlanRagdoll(document, 0, rig, planned, RagdollRecipe{});
+    CHECK(plan.added == 2);
+    CHECK(plan.removed == 0);
+    CHECK(plan.refitted >= 2);
+    UndoesToTheByte(document, [&](Document& d) { return edit::AddToRagdoll(d, 0, rig, hands); });
+    const Model& model = document.models[0];
+    CHECK_FALSE(Same(ShapeOn(document, kForearmL), forearm));
+    CHECK(HolderNode(model, kHandL) == kForearmL);
+    CHECK(HolderNode(model, kHandR) == kForearmR);
+    CHECK(model.physics.rig(rig)->bodies.size() == edit::RagdollBones(model, rig).size());
+}
+
+TEST_CASE("removing a member joins its children to the member above", "[physics][ragdoll][update]") {
+    Document document = Humanoid();
+    const u32 rig = BuiltWithout(document, {});
+    const std::vector<u32> shin{kShinL};
+    UndoesToTheByte(document, [&](Document& d) { return edit::RemoveFromRagdoll(d, 0, rig, shin); });
+    const Model& model = document.models[0];
+    CHECK(model.physics.firstBodyOn(kShinL) == nullptr);
+    CHECK(HolderNode(model, kFootL) == kThighL);
+    // The welded sword stays through it: a prop is a point like any other.
+    CHECK(model.physics.firstBodyOn(kSword) != nullptr);
+    CHECK(HolderNode(model, kSword) == kHandR);
+}
+
+TEST_CASE("a refit keeps a member's own kind, a box made by hand a box", "[physics][ragdoll][update]") {
+    Document document = Humanoid();
+    const u32 rig = BuiltWithout(document, {kHandL, kHandR});
+    PhysicsBody& forearm = *document.models[0].physics.body(document.models[0].physics.firstBodyOn(kForearmL)->id);
+    forearm.shapes.front() = edit::fit::ChangeShapeKind(forearm.shapes.front(), PhysicsShapeKind::Box);
+    const PhysicsShape box = forearm.shapes.front();
+    const std::vector<u32> hands{kHandL, kHandR};
+    REQUIRE_FALSE(edit::AddToRagdoll(document, 0, rig, hands).empty());
+    CHECK(ShapeOn(document, kForearmL).kind == PhysicsShapeKind::Box);
+    CHECK_FALSE(Same(ShapeOn(document, kForearmL), box));
+    // A recipe column that changes re-kinds its own members, and no others.
+    RagdollRecipe boxes;
+    boxes.limbs = PhysicsShapeKind::Box;
+    UndoesToTheByte(document, [&](Document& d) {
+        return edit::UpdateRagdoll(d, 0, rig, edit::RagdollBones(d.models[0], rig), boxes);
+    });
+    CHECK(ShapeOn(document, kForearmR).kind == PhysicsShapeKind::Box);
+    CHECK(ShapeOn(document, kChest).kind == PhysicsShapeKind::Capsule);
+}
+
+TEST_CASE("a material set by hand survives the recipe's", "[physics][ragdoll][update]") {
+    Document document = Humanoid();
+    const u32 rig = BuiltWithout(document, {});
+    PhysicsSet& physics = document.models[0].physics;
+    edit::ApplyPreset(*physics.body(physics.firstBodyOn(kChest)->id), 10);
+    RagdollRecipe stone;
+    stone.material = 7;
+    UndoesToTheByte(document, [&](Document& d) {
+        return edit::UpdateRagdoll(d, 0, rig, edit::RagdollBones(d.models[0], rig), stone);
+    });
+    CHECK(physics.firstBodyOn(kChest)->sc2->physicsMaterial == 10);
+    CHECK(physics.firstBodyOn(kHead)->sc2->physicsMaterial == 7);
+}
+
+TEST_CASE("locked records are the ragdoll tools' to leave alone", "[physics][ragdoll][update]") {
+    Document document = Humanoid();
+    const u32 rig = BuiltWithout(document, {kHandL, kHandR});
+    PhysicsSet& physics = document.models[0].physics;
+    physics.body(physics.firstBodyOn(kForearmL)->id)->locked = true;
+    const PhysicsShape kept = ShapeOn(document, kForearmL);
+    const PhysicsShape free = ShapeOn(document, kForearmR);
+    std::vector<u32> bones = edit::RagdollBones(document.models[0], rig);
+    bones.push_back(kHandL);
+    bones.push_back(kHandR);
+    edit::RagdollPlan summary;
+    REQUIRE_FALSE(edit::UpdateRagdoll(document, 0, rig, bones, RagdollRecipe{}, &summary).empty());
+    CHECK(Same(ShapeOn(document, kForearmL), kept));
+    CHECK_FALSE(Same(ShapeOn(document, kForearmR), free));
+    CHECK(summary.lockedKept >= 1);
+    // Refit all leaves it too; a Fit on it, asked for, hands it back.
+    RagdollRecipe thin;
+    thin.thickness = 0.5f;
+    REQUIRE_FALSE(edit::UpdateRagdoll(document, 0, rig, bones, thin).empty());
+    CHECK(Same(ShapeOn(document, kForearmL), kept));
+    const std::vector<u32> forearm{physics.firstBodyOn(kForearmL)->id};
+    REQUIRE_FALSE(edit::FitShapes(document, 0, forearm).empty());
+    CHECK_FALSE(physics.firstBodyOn(kForearmL)->locked);
+    // A locked joint whose holder leaves is made again, and said so.
+    const u32 foot = physics.firstBodyOn(kFootL)->id;
+    for (PhysicsJoint& joint : physics.joints)
+        if (joint.bodyB == foot)
+            joint.locked = true;
+    std::erase(bones, kShinL);
+    REQUIRE_FALSE(edit::UpdateRagdoll(document, 0, rig, bones, thin, &summary).empty());
+    CHECK(summary.lockedRebuilt == 1);
+    CHECK(HolderNode(document.models[0], kFootL) == kThighL);
+}
+
+TEST_CASE("Shift+B only ever adds", "[physics][ragdoll][update]") {
+    Document document = Humanoid();
+    std::vector<u32> made;
+    // With no ragdoll and nothing picked: Select figure, then Build.
+    UndoesToTheByte(document, [&](Document& d) { return edit::GrowRagdoll(d, 0, 0, {}, "Ragdoll", &made); });
+    const u32 rig = made.back();
+    const std::size_t members = document.models[0].physics.rig(rig)->bodies.size();
+    // With one: the hand alone added to it, never the ragdoll cut to a hand.
+    const std::vector<u32> hand{kHandL};
+    CHECK(edit::GrowRagdoll(document, 0, rig, hand, "Ragdoll", nullptr).empty());
+    CHECK(document.models[0].physics.rig(rig)->bodies.size() == members);
+    const std::vector<u32> clavicle{kClavicleL};
+    UndoesToTheByte(document, [&](Document& d) { return edit::GrowRagdoll(d, 0, rig, clavicle, "Ragdoll", nullptr); });
+    CHECK(document.models[0].physics.rig(rig)->bodies.size() == members + 1);
+}
+
+TEST_CASE("Shift+B fills a ragdoll that has no members from the figure", "[physics][ragdoll][update]") {
+    // A rig a file carries with nothing in it: Shift+B with nothing picked is
+    // Build into it, not an Add of nothing.
+    Document built = Humanoid();
+    std::vector<u32> made;
+    REQUIRE_FALSE(edit::GrowRagdoll(built, 0, 0, {}, "Ragdoll", &made).empty());
+    const std::size_t figure = built.models[0].physics.rig(made.back())->bodies.size();
+
+    Document document = Humanoid();
+    PhysicsRig empty;
+    empty.id = document.models[0].physics.allocateId();
+    empty.name = "Ragdoll";
+    empty.start = RigStart::OnDeath;
+    document.models[0].physics.rigs.push_back(empty);
+    UndoesToTheByte(document, [&](Document& d) { return edit::GrowRagdoll(d, 0, empty.id, {}, "Ragdoll", nullptr); });
+    REQUIRE(document.models[0].physics.rigs.size() == 1);
+    CHECK(document.models[0].physics.rig(empty.id)->bodies.size() == figure);
+}
+
+TEST_CASE("Build over no figure is a body a point, chained by the tree", "[physics][ragdoll][update]") {
+    Document document = Humanoid();
+    for (Node& node : document.models[0].nodes.nodes)
+        node.rig.role = RigRole::None;
+    const std::vector<u32> chain{kThighL, kShinL, kFootL};
+    std::vector<u32> made;
+    UndoesToTheByte(document, [&](Document& d) {
+        return edit::BuildRagdoll(d, 0, chain, RagdollRecipe{}, RigStart::Always, "Tail", &made);
+    });
+    const Model& model = document.models[0];
+    CHECK(model.physics.bodies.size() == 3);
+    CHECK(HolderNode(model, kShinL) == kThighL);
+    CHECK(HolderNode(model, kFootL) == kShinL);
+    CHECK(HolderNode(model, kThighL) == kInvalidNode);
+    CHECK(model.physics.rigs.back().start == RigStart::Always);
 }

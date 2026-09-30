@@ -1,13 +1,20 @@
 #pragma once
 
 // ============================================================================
-// The Physics workspace's view half (WEM_PHYSICS_DESIGN.md §9): the model's
-// bodies, joints, cloth colliders and cages drawn as a wireframe the host
-// builds from the document, picked by clicking a line, moved by the gizmo, and
-// a cage's pins painted with a brush. The picked joint's limits are handles to
-// drag: its cone's rim, its twist's or its hinge's two ends. While the preview
-// plays, a drag on a body pulls it instead, and each joint shows where its
-// bone stands against its limits.
+// The Physics workspace's view half (WEM_PHYSICS_DESIGN.md §9,
+// EDIT_MODE_PHYSICS_REDESIGN.md §5.2, §12, §25.3): the model's bodies, joints,
+// cloth colliders, cages and force fields drawn as a wireframe the host builds
+// from the document,
+// moved by the gizmo, and a cage's pins painted with a brush. The picked
+// joint's limits are handles to drag: its cone's rim, its twist's or its
+// hinge's two ends. While the preview plays, a drag on a body pulls it
+// instead, and each joint shows where its bone stands against its limits.
+//
+// What the pointer is over is decided in one order: a handle, a joint's
+// diamond, a force field's ring, the nearest solid the ray meets, a bone's dot. A second click in
+// place takes the next thing under the pointer; a drag on empty space is the
+// editor's marquee; a double-click takes a chain. Every one goes through
+// `CombineOf` into the session's one `PhysicsSelection`.
 //
 // The renderer's own physics overlay draws actor data, and the edit actor is
 // a `toMdx` one that carries none, so this one reads the WEM buffer. Built
@@ -15,7 +22,10 @@
 // ============================================================================
 
 #include "camera_project.h"
+#include "edit/physics_create.h"
 #include "edit/physics_edits.h"
+#include "ui/drag_select.h"
+#include "ui/physics_create_tool.h"
 #include "whiteout/flakes/types.h"
 
 #include <imgui.h>
@@ -42,17 +52,65 @@ public:
     bool WantsMouse() const {
         return wantsMouse_;
     }
+    /// A left drag of the overlay's own is in flight: the gizmo, a limit, a
+    /// marquee, a pull or a pin stroke. The wheel waits for it (R§9.1).
+    bool Dragging() const;
+    /// What the pointer is over this frame, when anything.
+    const std::optional<edit::PhysicsPick>& Hovered() const {
+        return hovered_;
+    }
+    /// This frame's quick right click was the Create tool's step back, so it
+    /// opens no wheel (R§9.1's third rule).
+    bool TookRightClick() const {
+        return tookRightClick_;
+    }
+    /// The overlay keeps its hands off the next click: the one that closed a
+    /// wheel must not also pick.
+    void BlockForFrame() {
+        blocked_ = true;
+    }
+
+    /// The Create tab's tool, which the overlay runs while it is armed.
+    PhysicsCreateTool& Create() {
+        return create_;
+    }
+    const PhysicsCreateTool& Create() const {
+        return create_;
+    }
+    /// What a plan would make or remove, drawn dim until it changes (R§8.1).
+    void SetGhosts(std::vector<GhostShape> ghosts) {
+        ghosts_ = std::move(ghosts);
+    }
+
+    /// This frame the points are bones (R§8.1): every bone and helper has a
+    /// dot, and a click on a body picks its bone. Called before the overlay
+    /// builds, every frame the Ragdoll tab shows.
+    void PickPoints() {
+        pointsAsked_ = true;
+    }
+    /// A list's row under the pointer, painted as a hover in the view this
+    /// frame (R§6.5). Called before the overlay builds; each frame forgets it.
+    void SetListHover(const edit::PhysicsPick& pick) {
+        listHover_ = pick;
+    }
 
     /// Delete: the picked records, as one entry.
     void DeletePicked();
+    /// Z: the camera onto the selection, else onto every record.
+    void FrameSelection();
+    /// The camera onto @p picks' bones and records.
+    void FramePicks(const edit::PhysicsSelection& picks);
 
 private:
-    /// A drawn line on screen, and the record it belongs to.
-    struct Segment {
-        u32 id = 0;
+    /// A joint's diamond on screen (R§12.2).
+    struct Diamond {
+        u32 joint = 0;
+        ImVec2 at;
+    };
+    /// One thing under the pointer, in the order R§5.2 ranks them.
+    struct Candidate {
+        edit::PhysicsPick pick;
         u32 shape = 0;
-        ImVec2 a;
-        ImVec2 b;
     };
 
     void StandDown(edit::EditSession* session);
@@ -61,26 +119,56 @@ private:
     bool RunBrush(edit::EditSession& session, bool blocked);
     bool RunGrab(edit::EditSession& session, bool blocked);
     bool RunLimits(edit::EditSession& session, bool blocked);
+    /// The primary shape's handles (R§12.4): its ends, its radius, a box's
+    /// faces. A drag is one entry, and locks the body.
+    bool RunShapes(edit::EditSession& session, bool blocked);
     void RunPick(edit::EditSession& session, bool blocked);
-    void Line(const Vector3f& a, const Vector3f& b, u32 rgba, u32 id, u32 shape = 0);
-    void Circle(const Vector3f& centre, const Vector3f& u, const Vector3f& v, f32 radius, u32 rgba, u32 id,
-                u32 shape = 0, f32 from = 0.0f, f32 to = 6.2831853f);
+    /// The Create tool's frame, in place of the picks while it is armed.
+    void RunCreate(edit::EditSession& session, bool blocked);
+    /// Everything under @p mouse, best first: diamonds, then the solids the
+    /// ray meets, then dots, each as the filter lets through.
+    std::vector<Candidate> CandidatesAt(const edit::EditSession& session, ImVec2 mouse) const;
+    /// What the marquee @p polygon (pixels) takes: a joint by its pivot, a
+    /// bone by its dot, a body by any of its shapes' middles.
+    std::vector<edit::PhysicsPick> InMarquee(const edit::EditSession& session, std::span<const ImVec2> polygon) const;
+    /// The pointer's ray, model space.
+    edit::PhysicsRay RayAt(ImVec2 mouse) const;
+    void Line(const Vector3f& a, const Vector3f& b, u32 rgba);
+    /// A capsule from @p a to @p b, model space.
+    void DrawCapsule(const Vector3f& a, const Vector3f& b, f32 radius, u32 rgba);
+    /// @p shape on a node at @p node, model space.
+    void DrawShape(const edit::wem::PhysicsShape& shape, const Matrix44f& node, u32 rgba);
+    /// @p field's volume at @p frame (model space), and arrows for its push.
+    void DrawField(const edit::wem::ForceFieldPayload& field, const Matrix44f& frame, u32 rgba);
+    /// A line from @p a to @p b with a head at @p b.
+    void Arrow(const Vector3f& a, const Vector3f& b, u32 rgba);
+    void Circle(const Vector3f& centre, const Vector3f& u, const Vector3f& v, f32 radius, u32 rgba, f32 from = 0.0f,
+                f32 to = 6.2831853f);
     /// The picked record's gizmo frame, model space, when it has one.
     std::optional<Matrix44f> GizmoFrameOf(const edit::EditSession& session) const;
 
     UiContext& ctx_;
+    bool tookRightClick_ = false;
+    bool pointsAsked_ = false;
+    bool points_ = false;
     tools::CameraProjection camera_;
     Matrix44f toRender_ = Matrix44f::identity();
     /// Every node's frame, model space: the preview's, or at rest.
     std::vector<Matrix44f> frames_;
-    std::vector<Segment> segments_;
-    /// Every bone's dot on screen.
+    /// Every drawn bone's dot on screen.
     struct NodeDot {
         u32 node = 0;
         ImVec2 at;
     };
     std::vector<NodeDot> nodeDots_;
-    /// The picked joint's limit handles on screen.
+    std::vector<Diamond> diamonds_;
+    /// Every force field's ring on screen, by its node.
+    struct FieldMark {
+        u32 node = 0;
+        ImVec2 at;
+    };
+    std::vector<FieldMark> fieldMarks_;
+    /// The primary joint's limit handles on screen.
     struct Handle {
         enum class Limit : u8 { Lower, Upper, Cone } limit = Limit::Lower;
         u32 joint = 0;
@@ -88,11 +176,18 @@ private:
     };
     std::vector<Handle> handles_;
     i32 hoveredHandle_ = -1;
-    u32 hoveredNode_ = ~0u;
-    u32 hovered_ = 0;
-    u32 hoveredShape_ = 0;
+    std::optional<edit::PhysicsPick> hovered_;
+    std::optional<edit::PhysicsPick> listHover_;
     bool wantsMouse_ = false;
+    bool blocked_ = false;
     u64 sessionSerial_ = 0;
+
+    /// A click in place of the last one takes the next of what was under it.
+    ImVec2 lastClick_{-1e9f, -1e9f};
+    std::vector<Candidate> cycle_;
+    usize cycleAt_ = 0;
+    /// The marquee, from a press on empty space.
+    ui::DragSelect drag_;
 
     /// The gizmo's drag, from the grab: what the document held, and the frame.
     bool moving_ = false;
@@ -106,8 +201,33 @@ private:
     edit::PhysicsState limitBefore_;
     Matrix44f limitFrame_ = Matrix44f::identity();
 
+    /// A shape's handle: the part of the primary shape it moves, where it
+    /// stands, and the way a drag moves it (model space, unit).
+    struct ShapeHandle {
+        enum class Part : u8 { EndA, EndB, Radius, Face, Point } part = Part::Radius;
+        u32 face = 0; ///< A box's: its axis, twice, and 1 for the + side; a hull's point.
+        Vector3f at{0, 0, 0};
+        Vector3f along{0, 0, 1};
+        ImVec2 screen{0, 0};
+    };
+    std::vector<ShapeHandle> shapeHandles_;
+    i32 hoveredShape_ = -1;
+    bool shaping_ = false;
+    ShapeHandle shapeHandle_;
+    edit::PhysicsState shapeBefore_;
+    edit::wem::PhysicsShape shapeStart_;
+    u32 shapeBody_ = 0;
+    u32 shapeIndex_ = 0;
+
     /// The frames are the preview's: joints show their bones, not handles.
     bool live_ = false;
+
+    PhysicsCreateTool create_;
+    std::vector<GhostShape> ghosts_;
+    /// The skin at rest, for the Create tool's pick, per edit generation.
+    edit::RestSkin skin_;
+    u32 skinGeneration_ = ~0u;
+    u64 skinSession_ = 0;
 
     /// A pin stroke in flight.
     bool stroking_ = false;

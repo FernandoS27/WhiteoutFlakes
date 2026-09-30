@@ -250,9 +250,12 @@ void Ribbon::Build() {
             BuildSkinWeightsGroup();
             BuildSkinGenerateGroup();
         } else if (workspace == Workspace::Physics) {
-            // No Playback: the model rests, and the preview has its own.
-            BuildTransformGroup();
-            physicsRibbon_.Build();
+            // Selection and Create, the gizmo, then Tune, Test and Cloth
+            // (EDIT_MODE_PHYSICS_REDESIGN.md §10). No Playback: the model
+            // rests, and the Test has its own.
+            physicsRibbon_.BuildLeading();
+            BuildCompactTransformGroup();
+            physicsRibbon_.BuildTrailing();
         } else if (workspace == Workspace::Materials) {
             // The model keeps playing in this workspace (§2.2), so the
             // transport stays.
@@ -625,7 +628,7 @@ void Ribbon::BuildSelectionGroup(bool withDelete) {
             else
                 nodeList_.Open();
         }
-        Tip("edit.select_list.tip");
+        Tip("edit.select_list.tip", Hotkey::SelectList);
 
         // Beside the commands that make a selection, because it acts on all of
         // it; the Del key does the same through ViewerUI::HandleShortcuts.
@@ -949,7 +952,7 @@ void Ribbon::BuildMeshLevelExtras() {
 // Mesh workspace's gizmos: the same four spaces and one snap whose step follows
 // the tool. Local is the selection's own frame (§5.3), Parent the bind frame of
 // the bone the selection is bound to (`AlignToBone`).
-void Ribbon::BuildMeshSpaceRows(edit::TransformOptions& gizmo, bool live) {
+void Ribbon::BuildMeshSpaceRows(edit::TransformOptions& gizmo, bool live, const char* spaceTip) {
     static constexpr std::array<const char*, 2> kRowKeys = {"edit.space", "edit.snap"};
     static constexpr std::array<const char*, 4> kSpaceKeys = {"edit.space.local", "edit.space.parent",
                                                               "edit.space.world", "edit.space.view"};
@@ -960,7 +963,8 @@ void Ribbon::BuildMeshSpaceRows(edit::TransformOptions& gizmo, bool live) {
     ImGui::SetNextItemWidth(ui::kEditSpaceComboWidth);
     if (ui::KeyCombo("##meshspace", space, kSpaceKeys))
         gizmo.space = static_cast<edit::TransformSpace>(space);
-    Tip("edit.space.mesh.tip");
+    if (spaceTip)
+        Tip(spaceTip);
     const bool scaling = gizmo.tool == edit::TransformTool::Scale;
     const bool rotating = gizmo.tool == edit::TransformTool::Rotate;
     bool& snapOn = scaling ? gizmo.snapScale : rotating ? gizmo.snapRotate : gizmo.snapTranslate;
@@ -1020,6 +1024,29 @@ void Ribbon::BuildMeshTransformGroup() {
             elementOverlay_.Mirror();
         ui::EndRibbonRows();
         BuildMeshSpaceRows(gizmo, live);
+    });
+}
+
+void Ribbon::BuildCompactTransformGroup() {
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    static constexpr LevelCommand kTools[] = {
+        {"##pxf.move", ui::Icon::Move, "edit.move", nullptr, false, Hotkey::Move},
+        {"##pxf.rotate", ui::Icon::Rotate, "edit.rotate", nullptr, false, Hotkey::Rotate},
+        {"##pxf.scale", ui::Icon::Scale, "edit.scale", nullptr, false, Hotkey::Scale},
+    };
+    constexpr edit::TransformTool kTool[] = {edit::TransformTool::Move, edit::TransformTool::Rotate,
+                                             edit::TransformTool::Scale};
+    ui::RibbonGroup(i18n::tr("ribbon.group.transform"), ui::Icon::Move, [&] {
+        const bool live = session != nullptr;
+        edit::TransformOptions fallback;
+        edit::TransformOptions& gizmo = session ? session->Gizmo() : fallback;
+        ui::BeginRibbonRows(3, 0.0f);
+        for (usize i = 0; i < 3; ++i)
+            if (Live(true, kTools[i], live, gizmo.tool == kTool[i]) == ui::RibbonPress::Main)
+                gizmo.tool = kTool[i];
+        ui::EndRibbonRows();
+        ImGui::SameLine();
+        BuildMeshSpaceRows(gizmo, live, nullptr);
     });
 }
 

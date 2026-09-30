@@ -11,6 +11,8 @@
 #include "edit/skin_edits.h"
 #include "edit/skin_pose.h"
 #include "edit/tpose_edits.h"
+#include "edit/physics_tune.h"
+#include "export/pose_stage_physics.h"
 #include "edit/profile_edits.h"
 #include "edit/workshop_donor.h"
 #include "export/lod_simplify.h"
@@ -318,6 +320,7 @@ bool EditService::Enter() {
 
     state.edit = std::make_unique<edit::EditSession>(std::move(*buffer), profile);
     edit::SeedSession(*state.edit, defaults_);
+    state.edit->SetPhysicsCommit(&edit::SymmetricCommit);
     // A `.wem` on disk is what the buffer is a copy of, so Save writes back to
     // it. Anything else — an `.mdx`, a `.wem` out of a storage — has no file
     // that holds all of the buffer, and the first Save asks for one.
@@ -1010,6 +1013,26 @@ void EditService::ResetPhysicsPreview() {
     if (preview_.solver)
         preview_.solver->Clear();
     preview_.pose = {};
+    preview_.time = 0.0f;
+    preview_.seeded = false;
+    preview_.blastAt.reset();
+    preview_.world.clear();
+    ++preview_.runs;
+}
+
+void EditService::BlastPhysics() {
+    preview_.blastAt = preview_.time;
+}
+
+void EditService::KickPhysics(u32 node, const Vector3f& point, const Vector3f& velocity) {
+    if (preview_.solver)
+        preview_.solver->Kick(node, point, velocity);
+}
+
+std::pair<f32, f32> EditService::PhysicsTestTilt() const {
+    const Document* doc = documents_.Active();
+    const edit::EditSession* session = doc ? doc->state.edit.get() : nullptr;
+    return session ? edit::TestTilt(session->PhysicsView().test, preview_.runs) : std::pair<f32, f32>{0.0f, 0.0f};
 }
 
 void EditService::AdvancePhysicsPreview(f32 seconds) {
@@ -1043,17 +1066,34 @@ void EditService::TickPhysicsPreview(DocumentState& state, f32 dt) {
     const u32 model = session->ModelIndex();
     if (!preview_.playing || model >= document.models.size())
         return;
-    if (!preview_.solver) {
+    const edit::PhysicsTestOptions& test = session->PhysicsView().test;
+    // The floor is the rigs' as they are built: another one starts again.
+    if (preview_.solver && preview_.floor != test.floor)
+        ResetPhysicsPreview();
+    if (!preview_.solver)
         preview_.solver = std::make_unique<StagePhysics>();
-        // The grid is the ground (§9).
-        preview_.solver->SetFloor(0.0f);
-    }
+    // The grid is the ground (§9), unless the test takes it away.
+    preview_.floor = test.floor;
+    preview_.solver->SetFloor(test.floor ? std::optional<f32>(0.0f) : std::nullopt);
     const wem::Model& owner = document.models[model];
     const wem::Animator animator(document, model);
     wem::Pose posed;
-    animator.evaluate(wem::Mix{}, posed);
+    // From a clip, it plays on: what follows the animation keeps animating.
+    animator.evaluate(edit::TestMix(document, model, test, preview_.time), posed);
     const f32 gravity = wem::DefaultGravity(wem::GameOf(document.defaultProfile));
-    const f32 step = std::clamp(dt, 0.0f, 1.0f / 30.0f);
+    const f32 step = edit::TestStep(dt, test);
+    preview_.time += step;
+    // The run's first step builds the rigs where the pose stands: dropped and
+    // tilted, once.
+    if (!preview_.seeded) {
+        const auto [tiltX, tiltY] = edit::TestTilt(test, preview_.runs);
+        DropAndTilt(posed.frame, test.drop, tiltX, tiltY);
+        preview_.bounds = edit::BoundsOf(owner, posed.frame);
+        preview_.seeded = true;
+    }
+    // The world pushes on its channels: the wind, and a blast while it lasts.
+    preview_.world = edit::WorldForcesAt(test, edit::OneG(document), preview_.time, preview_.bounds, preview_.blastAt);
+    preview_.solver->SetWorldForces(preview_.world);
     // Every rig that starts at all, and the bodies no rig holds as one more.
     wem::PhysicsRig loose;
     for (const wem::PhysicsBody& body : owner.physics.bodies) {

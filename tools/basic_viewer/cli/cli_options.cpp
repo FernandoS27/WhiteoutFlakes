@@ -148,6 +148,8 @@ constexpr std::array kOptions = {
     Option{"--ui-shot-lang", "", "s", Group::Viewer, "<code>",
         "--ui-shot: the UI language for this shot (de, fr, ja...), whatever the settings say",
         ROW_STRING(uiShot.language)},
+    Option{"--ui-shot-width", "", "i", Group::Viewer, "<px>", "--ui-shot: the window's width (1280)",
+        ROW_INT(uiShot.width)},
     Option{"--bench", "", "s", Group::Viewer, "<clip>",
         "time a clip's frames in a hidden window and exit", ROW_STRING(bench.clip)},
     Option{"--bench-frames", "", "i", Group::Viewer, "<n>", "frames --bench times (600)",

@@ -170,6 +170,12 @@ enum class Hotkey : u16 {
     PhysicsPinBrush,
     PhysicsFreeBrush,
     PhysicsConnect,
+    // Selection, appended so no saved position moves.
+    SelectList,
+    PhysicsLock,
+    PhysicsGrow,
+    PhysicsShrink,
+    PhysicsSymmetric,
     Count,
 };
 

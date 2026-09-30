@@ -65,6 +65,11 @@ inline constexpr f32 kWorkshopPickerWidth = 280.0f;
 /// Select from List's first size; the user can pull it larger.
 inline constexpr f32 kNodeListWidth = 340.0f;
 inline constexpr f32 kNodeListHeight = 460.0f;
+/// The Physics list's (EDIT_MODE_PHYSICS_REDESIGN.md §6): wider, for its columns.
+inline constexpr f32 kPhysicsListWidth = 640.0f;
+inline constexpr f32 kPhysicsListHeight = 480.0f;
+/// Cloth ▾'s Targets: a section's or a stage's name.
+inline constexpr f32 kPhysicsTargetComboWidth = 200.0f;
 /// The gizmo's screen-constant radius, and the picker's tolerances, at 100 %.
 inline constexpr f32 kGizmoRadius = 110.0f;
 inline constexpr f32 kNodePickRadius = 9.0f;

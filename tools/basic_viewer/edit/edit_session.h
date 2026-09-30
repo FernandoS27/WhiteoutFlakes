@@ -24,9 +24,11 @@
 #include "edit/edit_step.h"
 #include "edit/element_selection.h"
 #include "edit/index_selection.h"
+#include "edit/list_click.h"
 #include "edit/skin_pose.h"
 #include "edit/material_preview.h"
 #include "edit/node_edits.h"
+#include "edit/physics_select.h"
 #include "whiteout/flakes/types.h"
 
 #include <whiteout/models/wem/document.h>
@@ -258,14 +260,7 @@ struct MaterialSelection {
     u32 texture = ::whiteout::models::wem::kInvalidIndex;
 };
 
-/// One click on @p node in a list of them, the way every list takes one: alone
-/// it picks the node, with Ctrl it toggles it, and with Shift it picks the run
-/// of @p rows (the list top to bottom, as shown) from @p anchor to it — added to
-/// the picks with Ctrl held too. The row clicked becomes the primary.
-///
-/// Returns the anchor the next Shift+click runs from: this node, unless this
-/// click was the Shift one. A Shift+click with no anchor in @p rows is a plain
-/// click.
+/// `ListClick` (list_click.h) over the node list's rows.
 u32 ListClick(NodeSelection& picks, u32 anchor, u32 node, bool ctrl, bool shift,
               const std::vector<u32>& rows);
 
@@ -471,6 +466,7 @@ struct SelectionState {
     SkinSelection skin;
     u32 primaryBone = ::whiteout::models::wem::kInvalidNode;
     std::vector<KeyRef> keys;
+    PhysicsSelection physics;
 };
 
 /// A click, a marquee, Select All: the selection before and after, journalled
@@ -713,7 +709,15 @@ public:
     const SkinViewOptions& SkinView() const {
         return skinView_;
     }
-    /// The Physics workspace's picks and brush (WEM_PHYSICS_DESIGN.md §9).
+    /// The Physics workspace's selection (EDIT_MODE_PHYSICS_REDESIGN.md §5):
+    /// bone picks follow `Numbering()` as the node selection does.
+    PhysicsSelection& PhysicsPicks() {
+        return physicsPicks_;
+    }
+    const PhysicsSelection& PhysicsPicks() const {
+        return physicsPicks_;
+    }
+    /// What the Physics workspace shows and how its brush paints (§9).
     PhysicsViewOptions& PhysicsView() {
         return physicsView_;
     }
@@ -893,6 +897,14 @@ public:
     /// dropped from it, a first edit's compared with the file's mesh prepared
     /// (§7.1).
     bool Commit(EditStep edit);
+    /// What every physics entry passes through first: Symmetric's restating
+    /// on the mirror side (EDIT_MODE_PHYSICS_REDESIGN.md §13.9). The host sets
+    /// it; a session without one journals the entry as it came.
+    using PhysicsCommit = void (*)(wem::Document& document, u32 model, const PhysicsViewOptions& view,
+                                   PhysicsEdit& edit);
+    void SetPhysicsCommit(PhysicsCommit hook) {
+        physicsCommit_ = hook;
+    }
 
     // ---- The open gesture (EDIT_MODE_MODELLING_DESIGN.md §5.4) ----
     /// @p mesh as it stands, for a geometry edit's `before`: the snapshot the
@@ -1000,8 +1012,9 @@ public:
 private:
     /// Every set of node indices the session holds, through a node remap (old
     /// -> new, `kInvalidNode` for gone): the selection, the Skin workspace's
-    /// primary bone (EDIT_MODE_SKIN_DESIGN.md §3.1) and the view's hidden and
-    /// frozen sets (EDIT_MODE_WHEEL_PLAN.md §3.6).
+    /// primary bone (EDIT_MODE_SKIN_DESIGN.md §3.1), the view's hidden and
+    /// frozen sets (EDIT_MODE_WHEEL_PLAN.md §3.6) and the Physics workspace's
+    /// bone picks.
     ///
     /// One call rather than one line per set, so a fifth set cannot be added
     /// and forgotten at one of the three sites that renumber.
@@ -1053,6 +1066,8 @@ private:
     MeshViewOptions meshView_;
     UvViewOptions uvView_;
     PhysicsViewOptions physicsView_;
+    PhysicsCommit physicsCommit_ = nullptr;
+    PhysicsSelection physicsPicks_;
     KeyReduceSettings keyReduce_;
     MeshLevel level_ = MeshLevel::Mesh;
     ElementSelections elementPicks_;

@@ -2266,6 +2266,223 @@ void DrawModellingGlyph(ImDrawList* dl, Icon icon, ImVec2 c, f32 s, ImU32 col) {
     }
 }
 
+// ---- The Physics workspace's shapes, joints and tools (EDIT_MODE_PHYSICS_REDESIGN.md §10) ----
+
+void DrawPhysicsGlyph(ImDrawList* dl, Icon icon, ImVec2 c, f32 s, ImU32 col) {
+    const f32 th = Stroke(s);
+    const f32 r = s * kUnit;
+    const f32 dot = th * 1.5f;
+    const auto at = [&](f32 x, f32 y) { return ImVec2(c.x + r * x, c.y + r * y); };
+    const auto capsule = [&](ImVec2 a, ImVec2 b, f32 w, ImU32 ink) {
+        dl->AddLine(a, b, ink, w * 2.0f);
+        dl->AddCircleFilled(a, w, ink);
+        dl->AddCircleFilled(b, w, ink);
+    };
+    switch (icon) {
+    case Icon::Sphere:
+        dl->AddCircle(c, r * 0.9f, col, 24, th);
+        dl->AddEllipse(c, ImVec2(r * 0.9f, r * 0.32f), Fade(col, 0.55f), 0.0f, 24, th * 0.8f);
+        break;
+    case Icon::PhysBox: {
+        const ImVec2 f[4] = {at(-0.85f, -0.4f), at(0.4f, -0.4f), at(0.4f, 0.85f), at(-0.85f, 0.85f)};
+        const ImVec2 b[4] = {at(-0.4f, -0.85f), at(0.85f, -0.85f), at(0.85f, 0.4f), at(-0.4f, 0.4f)};
+        dl->AddQuadFilled(f[0], f[1], f[2], f[3], Fade(col, 0.25f));
+        dl->AddQuad(f[0], f[1], f[2], f[3], col, th);
+        dl->AddLine(f[0], b[0], col, th);
+        dl->AddLine(f[1], b[1], col, th);
+        dl->AddLine(f[2], b[2], col, th);
+        dl->AddLine(b[0], b[1], col, th);
+        dl->AddLine(b[1], b[2], col, th);
+        dl->AddLine(f[3], b[3], Fade(col, 0.45f), th * 0.8f);
+        break;
+    }
+    case Icon::Cylinder:
+        dl->AddEllipse(at(0.0f, -0.65f), ImVec2(r * 0.7f, r * 0.25f), col, 0.0f, 20, th);
+        dl->PathArcTo(at(0.0f, 0.65f), r * 0.7f, 0.0f, 3.14159265f, 12);
+        dl->PathStroke(col, 0, th);
+        dl->AddLine(at(-0.7f, -0.65f), at(-0.7f, 0.65f), col, th);
+        dl->AddLine(at(0.7f, -0.65f), at(0.7f, 0.65f), col, th);
+        break;
+    case Icon::Hull: {
+        const ImVec2 p[6] = {at(-0.3f, -0.9f), at(0.6f, -0.6f), at(0.9f, 0.2f), at(0.3f, 0.85f), at(-0.7f, 0.6f),
+                             at(-0.9f, -0.2f)};
+        dl->AddConvexPolyFilled(p, 6, Fade(col, 0.25f));
+        dl->AddPolyline(p, 6, col, ImDrawFlags_Closed, th);
+        dl->AddLine(p[0], at(0.05f, 0.05f), Fade(col, 0.55f), th * 0.8f);
+        dl->AddLine(p[2], at(0.05f, 0.05f), Fade(col, 0.55f), th * 0.8f);
+        dl->AddLine(p[4], at(0.05f, 0.05f), Fade(col, 0.55f), th * 0.8f);
+        break;
+    }
+    case Icon::TriMesh: {
+        const ImVec2 a = at(0.0f, -0.85f), b = at(0.9f, 0.7f), d = at(-0.9f, 0.7f);
+        dl->AddTriangle(a, b, d, col, th);
+        const ImVec2 m = at(0.0f, 0.2f);
+        for (const ImVec2 corner : {a, b, d})
+            dl->AddLine(corner, m, Fade(col, 0.6f), th * 0.8f);
+        dl->AddCircleFilled(m, dot, col);
+        break;
+    }
+    case Icon::ConeTwist: {
+        const ImVec2 apex = at(-0.85f, 0.0f);
+        dl->AddLine(apex, at(0.6f, -0.75f), col, th);
+        dl->AddLine(apex, at(0.6f, 0.75f), col, th);
+        dl->AddEllipse(at(0.6f, 0.0f), ImVec2(r * 0.25f, r * 0.75f), col, 0.0f, 20, th);
+        dl->AddLine(apex, at(1.0f, 0.0f), Fade(col, 0.5f), th * 0.8f);
+        dl->AddCircleFilled(apex, dot, col);
+        break;
+    }
+    case Icon::JointHinge: {
+        const ImVec2 pin = at(-0.2f, 0.4f);
+        dl->AddLine(pin, at(0.9f, 0.4f), col, th * 1.8f);
+        dl->AddLine(pin, at(0.45f, -0.75f), col, th * 1.8f);
+        dl->PathArcTo(pin, r * 0.65f, -1.05f, 0.0f, 10);
+        dl->PathStroke(Fade(col, 0.6f), 0, th);
+        dl->AddCircleFilled(pin, r * 0.28f, col);
+        break;
+    }
+    case Icon::JointBall:
+        dl->AddCircleFilled(at(0.0f, -0.2f), r * 0.5f, col);
+        dl->PathArcTo(at(0.0f, -0.2f), r * 0.8f, 0.35f, 2.79f, 14);
+        dl->PathStroke(col, 0, th * 1.4f);
+        dl->AddLine(at(0.0f, 0.6f), at(0.0f, 0.95f), col, th * 1.6f);
+        break;
+    case Icon::JointWeld:
+        dl->AddLine(at(-0.95f, 0.35f), at(0.35f, 0.35f), col, th * 2.0f);
+        dl->AddLine(at(-0.35f, -0.35f), at(0.95f, -0.35f), col, th * 2.0f);
+        dl->AddLine(at(-0.25f, -0.7f), at(0.25f, 0.7f), Fade(col, 0.7f), th);
+        dl->AddLine(at(0.25f, -0.7f), at(-0.25f, 0.7f), Fade(col, 0.7f), th);
+        break;
+    case Icon::JointSlider:
+        dl->AddLine(at(-1.0f, 0.55f), at(1.0f, 0.55f), col, th);
+        dl->AddRectFilled(at(-0.35f, -0.1f), at(0.35f, 0.45f), col);
+        Arrow(dl, at(-0.45f, -0.55f), at(-0.95f, -0.55f), th, th * 3.0f, col);
+        Arrow(dl, at(0.45f, -0.55f), at(0.95f, -0.55f), th, th * 3.0f, col);
+        break;
+    case Icon::JointDistance: {
+        dl->AddCircleFilled(at(-0.85f, 0.0f), dot * 1.6f, col);
+        dl->AddCircleFilled(at(0.85f, 0.0f), dot * 1.6f, col);
+        ImVec2 points[8];
+        for (int k = 0; k < 8; ++k)
+            points[k] = at(-0.6f + 1.2f * static_cast<f32>(k) / 7.0f, (k == 0 || k == 7) ? 0.0f : (k % 2 ? -0.35f : 0.35f));
+        dl->AddPolyline(points, 8, col, 0, th);
+        break;
+    }
+    case Icon::Padlock:
+        dl->AddRectFilled(at(-0.7f, -0.05f), at(0.7f, 0.9f), col, r * 0.12f);
+        dl->PathArcTo(at(0.0f, -0.1f), r * 0.45f, 3.14159265f, 6.2831853f, 12);
+        dl->PathStroke(col, 0, th * 1.4f);
+        dl->AddLine(at(-0.45f, -0.1f), at(-0.45f, 0.0f), col, th * 1.4f);
+        dl->AddLine(at(0.45f, -0.1f), at(0.45f, 0.0f), col, th * 1.4f);
+        break;
+    case Icon::Ragdoll: {
+        const f32 w = r * 0.15f;
+        dl->AddCircleFilled(at(0.0f, -0.75f), r * 0.24f, col);
+        capsule(at(0.0f, -0.4f), at(0.0f, 0.2f), w, col);
+        capsule(at(-0.2f, -0.3f), at(-0.8f, 0.05f), w, Fade(col, 0.8f));
+        capsule(at(0.2f, -0.3f), at(0.8f, -0.55f), w, Fade(col, 0.8f));
+        capsule(at(-0.12f, 0.45f), at(-0.45f, 0.95f), w, Fade(col, 0.8f));
+        capsule(at(0.12f, 0.45f), at(0.55f, 0.85f), w, Fade(col, 0.8f));
+        break;
+    }
+    case Icon::PickBones: {
+        const ImVec2 a = at(-0.8f, 0.6f), b = at(-0.1f, -0.1f), d = at(0.8f, -0.6f);
+        dl->AddLine(a, b, Fade(col, 0.6f), th);
+        dl->AddLine(b, d, Fade(col, 0.6f), th);
+        for (const ImVec2 p : {a, b, d})
+            dl->AddCircleFilled(p, dot * 1.7f, col);
+        break;
+    }
+    case Icon::PickBodies:
+        capsule(at(-0.55f, 0.55f), at(0.55f, -0.55f), r * 0.38f, col);
+        break;
+    case Icon::PickJoints: {
+        const ImVec2 d[4] = {at(0.0f, -0.8f), at(0.8f, 0.0f), at(0.0f, 0.8f), at(-0.8f, 0.0f)};
+        dl->AddConvexPolyFilled(d, 4, col);
+        break;
+    }
+    case Icon::Drop:
+        Arrow(dl, at(0.0f, -0.95f), at(0.0f, 0.45f), th * 1.2f, th * 3.4f, col);
+        dl->AddLine(at(-0.9f, 0.85f), at(0.9f, 0.85f), col, th * 1.4f);
+        break;
+    case Icon::Tilt: {
+        const f32 a = 0.5f, ca = std::cos(a), sa = std::sin(a);
+        const auto turn = [&](f32 x, f32 y) { return at(x * ca - y * sa, x * sa + y * ca - 0.15f); };
+        const ImVec2 box[4] = {turn(-0.45f, -0.45f), turn(0.45f, -0.45f), turn(0.45f, 0.45f), turn(-0.45f, 0.45f)};
+        dl->AddQuad(box[0], box[1], box[2], box[3], col, th);
+        dl->AddLine(at(-0.95f, 0.85f), at(0.95f, 0.85f), col, th * 1.4f);
+        dl->PathArcTo(c, r * 0.95f, -2.4f, -1.4f, 8);
+        dl->PathStroke(Fade(col, 0.7f), 0, th);
+        break;
+    }
+    case Icon::Kick:
+        dl->AddCircle(at(0.45f, 0.0f), r * 0.45f, col, 16, th);
+        Arrow(dl, at(-1.0f, 0.55f), at(-0.1f, 0.12f), th * 1.2f, th * 3.2f, col);
+        for (const f32 y : {-0.75f, 0.75f})
+            dl->AddLine(at(0.45f, y * 0.8f), at(0.45f, y * 1.2f), Fade(col, 0.6f), th);
+        dl->AddLine(at(1.05f, 0.0f), at(1.25f, 0.0f), Fade(col, 0.6f), th);
+        break;
+    case Icon::ForceField:
+        dl->AddCircle(c, r * 0.85f, Fade(col, 0.6f), 24, th);
+        dl->AddCircleFilled(c, dot * 1.6f, col);
+        Arrow(dl, at(0.15f, -0.15f), at(0.95f, -0.95f), th * 1.2f, th * 3.2f, col);
+        break;
+    case Icon::ForceDirectional:
+        for (const f32 x : {-0.55f, 0.0f, 0.55f})
+            Arrow(dl, at(x, 0.85f), at(x, -0.85f), th * 1.1f, th * 3.0f, col);
+        break;
+    case Icon::ForceRadial:
+        dl->AddCircleFilled(c, dot * 1.6f, col);
+        for (u32 k = 0; k < 6; ++k) {
+            const f32 a = 6.2831853f * static_cast<f32>(k) / 6.0f;
+            Arrow(dl, at(0.3f * std::cos(a), 0.3f * std::sin(a)), at(0.95f * std::cos(a), 0.95f * std::sin(a)),
+                  th, th * 2.6f, col);
+        }
+        break;
+    case Icon::ForceDrag:
+        Arrow(dl, at(-0.95f, 0.0f), at(0.2f, 0.0f), th * 1.2f, th * 3.2f, col);
+        dl->AddLine(at(0.55f, -0.8f), at(0.55f, 0.8f), col, th * 1.6f);
+        dl->AddLine(at(0.9f, -0.6f), at(0.9f, 0.6f), Fade(col, 0.55f), th);
+        break;
+    case Icon::ForceVortex:
+        dl->PathArcTo(c, r * 0.8f, 0.3f, 5.2f, 20);
+        dl->PathStroke(col, 0, th * 1.2f);
+        dl->PathArcTo(c, r * 0.4f, 2.0f, 6.0f, 12);
+        dl->PathStroke(Fade(col, 0.6f), 0, th);
+        Arrow(dl, at(0.8f * std::cos(4.9f), 0.8f * std::sin(4.9f)), at(0.8f * std::cos(5.4f), 0.8f * std::sin(5.4f)),
+              th, th * 3.0f, col);
+        break;
+    case Icon::Hemisphere:
+        dl->PathArcTo(at(0.0f, 0.45f), r * 0.9f, 3.14159265f, 6.2831853f, 20);
+        dl->PathStroke(col, 0, th);
+        dl->AddEllipse(at(0.0f, 0.45f), ImVec2(r * 0.9f, r * 0.28f), col, 0.0f, 24, th);
+        break;
+    case Icon::Cone:
+        dl->AddLine(at(0.0f, -0.9f), at(-0.8f, 0.6f), col, th);
+        dl->AddLine(at(0.0f, -0.9f), at(0.8f, 0.6f), col, th);
+        dl->AddEllipse(at(0.0f, 0.6f), ImVec2(r * 0.8f, r * 0.28f), col, 0.0f, 24, th);
+        break;
+    case Icon::Wind:
+        for (const f32 y : {-0.55f, 0.0f, 0.55f}) {
+            const f32 x = y == 0.0f ? 0.25f : -0.05f;
+            dl->AddLine(at(-0.95f, y), at(x, y), col, th * 1.2f);
+            dl->PathArcTo(at(x, y - 0.22f), r * 0.22f, 1.5708f, -1.5708f, 10);
+            dl->PathStroke(col, 0, th * 1.2f);
+        }
+        break;
+    case Icon::Blast:
+        for (u32 k = 0; k < 8; ++k) {
+            const f32 a = 6.2831853f * static_cast<f32>(k) / 8.0f + 0.2f;
+            const f32 inner = k % 2 == 0 ? 0.25f : 0.4f, outer = k % 2 == 0 ? 0.98f : 0.7f;
+            dl->AddLine(at(inner * std::cos(a), inner * std::sin(a)), at(outer * std::cos(a), outer * std::sin(a)),
+                        col, th * 1.2f);
+        }
+        dl->AddCircleFilled(c, dot * 1.8f, col);
+        break;
+    default:
+        break;
+    }
+}
+
 } // namespace
 
 void DrawIcon(ImDrawList* dl, Icon icon, ImVec2 centre, f32 size, ImU32 col) {
@@ -2518,6 +2735,36 @@ void DrawIcon(ImDrawList* dl, Icon icon, ImVec2 centre, f32 size, ImU32 col) {
     case Icon::Pin:
         DrawModellingGlyph(dl, icon, centre, size, col);
         break;
+    case Icon::Sphere:
+    case Icon::PhysBox:
+    case Icon::Cylinder:
+    case Icon::Hull:
+    case Icon::TriMesh:
+    case Icon::ConeTwist:
+    case Icon::JointHinge:
+    case Icon::JointBall:
+    case Icon::JointWeld:
+    case Icon::JointSlider:
+    case Icon::JointDistance:
+    case Icon::Padlock:
+    case Icon::Ragdoll:
+    case Icon::PickBones:
+    case Icon::PickBodies:
+    case Icon::PickJoints:
+    case Icon::Drop:
+    case Icon::Tilt:
+    case Icon::Kick:
+    case Icon::ForceField:
+    case Icon::ForceDirectional:
+    case Icon::ForceRadial:
+    case Icon::ForceDrag:
+    case Icon::ForceVortex:
+    case Icon::Hemisphere:
+    case Icon::Cone:
+    case Icon::Wind:
+    case Icon::Blast:
+        DrawPhysicsGlyph(dl, icon, centre, size, col);
+        break;
     default:
         DrawTransport(dl, icon, centre, size, col);
         break;
@@ -2550,8 +2797,12 @@ constexpr const char* kIconNames[] = {
     "Sequences",
     "Lattice", "Mirror",
     "Physics", "Capsule", "Cloth", "Pin",
+    "Sphere", "PhysBox", "Cylinder", "Hull", "TriMesh", "ConeTwist", "JointHinge", "JointBall", "JointWeld",
+    "JointSlider", "JointDistance", "Padlock", "Ragdoll", "PickBones", "PickBodies", "PickJoints", "Drop", "Tilt",
+    "Kick", "ForceField", "ForceDirectional", "ForceRadial", "ForceDrag", "ForceVortex", "Hemisphere", "Cone",
+    "Wind", "Blast",
 };
-static_assert(sizeof(kIconNames) / sizeof(kIconNames[0]) == static_cast<usize>(Icon::Pin) + 1,
+static_assert(sizeof(kIconNames) / sizeof(kIconNames[0]) == static_cast<usize>(Icon::Blast) + 1,
               "every Icon needs its name in kIconNames");
 
 } // namespace
@@ -2800,6 +3051,16 @@ void HoldGroupOpen(const char* caption) {
 
 const char* RibbonCollapsedFrom() {
     return s_collapsedFrom.c_str();
+}
+
+void RibbonFoldedGroup(const char* caption, Icon icon, const std::function<void()>& body) {
+    ImGui::PushID(caption);
+    const f32 dropW = std::max(s_ribbon.layout.contentH,
+                               ImGui::CalcTextSize(caption).x + ImGui::GetStyle().FramePadding.x * 4.0f);
+    // Counted in the row, so the groups before it leave it its room.
+    s_thisRow.push_back(GroupSlot{ImGui::GetID("##group"), dropW + 2.0f * s_ribbon.groupGap});
+    CollapsedGroup(caption, icon, body);
+    ImGui::PopID();
 }
 
 void RibbonGroup(const char* caption, Icon icon, const std::function<void()>& body) {

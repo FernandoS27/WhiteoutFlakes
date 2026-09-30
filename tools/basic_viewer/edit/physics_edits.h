@@ -6,18 +6,22 @@
 // removed, each one journal entry and its exact inverse.
 //
 // An entry holds the whole `PhysicsSet`, the channel table and the stages,
-// which name its records; a pin stroke adds the `cloth.movable` layer of each
-// mesh a cage lives in, and *Make cloth* the meshes whole.
+// which name its records, and every force field's payload (R§25.3); a pin
+// stroke adds the `cloth.movable` layer of each mesh a cage lives in, and
+// *Make cloth* the meshes whole.
 //
 // Device-free and UI-free, as pose_stage_edits.h is.
 // ============================================================================
 
+#include "edit/physics_list.h"
+#include "edit/physics_select.h"
 #include "whiteout/flakes/types.h"
 
 #include <whiteout/models/wem/anim/channel.h>
 #include <whiteout/models/wem/anim/pose_stage.h>
 #include <whiteout/models/wem/document.h>
 #include <whiteout/models/wem/geometry/attributes.h>
+#include <whiteout/models/wem/nodes/fields.h>
 #include <whiteout/models/wem/physics/physics.h>
 #include <whiteout/models/wem/skinning/mirror.h>
 
@@ -35,11 +39,18 @@ struct MovableLayer {
     std::optional<wem::geom::AttrLayer> layer;
 };
 
+/// A force field's payload, by its node.
+struct ForceState {
+    u32 node = wem::kInvalidNode;
+    wem::ForceFieldPayload field;
+};
+
 /// What a physics edit writes, per model.
 struct PhysicsState {
     wem::PhysicsSet physics;
     wem::AnimChannelTable channels;
     std::vector<wem::PoseStage> stages;
+    std::vector<ForceState> forces;
     /// Every cage mesh's pins, when the edit paints them.
     bool keepsPins = false;
     std::vector<MovableLayer> pins;
@@ -75,6 +86,9 @@ inline void WritePhysics(wem::Document& document, const PhysicsState& state, u32
     owner.physics = state.physics;
     owner.animChannels = state.channels;
     owner.poseStages = state.stages;
+    for (const ForceState& force : state.forces)
+        if (force.node < owner.nodes.size() && owner.nodes.nodes[force.node].kind == wem::NodeKind::ForceField)
+            owner.nodes.nodes[force.node].payload = force.field;
     if (state.keepsMeshes)
         owner.meshes = state.meshes;
     for (const MovableLayer& pins : state.pins) {
@@ -96,14 +110,69 @@ inline void Redo(wem::Document& document, const PhysicsEdit& edit, u32 model) {
     WritePhysics(document, edit.after, model);
 }
 
-/// What the workspace has picked and how it paints, per document. Not
-/// journalled: ids are never reused, so a pick of a record an undo took away
-/// simply finds nothing.
+/// What the workspace shows and how it paints, per document. The picks are
+/// the session's `PhysicsSelection` (physics_select.h), journalled beside the
+/// other selections; this is view state, neither saved nor journalled.
+/// The Test's options (R§14): where a run starts, how it is dropped, how fast
+/// it plays, whether the grid is a floor, how hard a kick strikes, and the
+/// world's forces (R§25.4). None changes the document; all but the clip are
+/// saved.
+struct PhysicsTestOptions {
+    enum class Start : u8 { Rest, DeathClip, Clip, Count };
+    Start start = Start::Rest;
+    u32 clip = wem::kInvalidIndex; ///< `Start::Clip`'s.
+    f32 startTime = 0.0f;
+    f32 drop = 0.0f;
+    f32 tiltX = 0.0f; ///< Degrees.
+    f32 tiltY = 0.0f;
+    bool randomTilt = false;
+    u32 seed = 1;
+    f32 speed = 1.0f;
+    bool floor = true;
+    f32 kick = 200.0f; ///< Units a second, at the point struck.
+    /// The wind: a directional field everywhere, on a World channel.
+    bool wind = false;
+    f32 windHeading = 0.0f; ///< Degrees about up, from +X.
+    f32 windRise = 0.0f;    ///< Degrees above level.
+    f32 windStrength = 0.15f; ///< In g: a steady push of a fifth of a g is a gale.
+    f32 gusts = 0.3f;       ///< How strong, a share of the strength.
+    f32 gustSpeed = 1.0f;   ///< How fast, about times a second.
+    u32 windChannel = 0;    ///< A World channel, 0-7.
+    /// The blast: a radial field with falloff at the model's middle, for a
+    /// tenth of a second, at every start or when asked.
+    bool blastAtStart = false;
+    f32 blastStrength = 10.0f; ///< In g: a tenth of a second of it gives a g-second.
+    f32 blastRadius = 1.0f;    ///< In the model's heights.
+    f32 blastHeight = 0.2f;    ///< Above its feet, in its heights.
+    u32 blastChannel = 1;
+};
+
 struct PhysicsViewOptions {
-    std::vector<u32> picked; ///< Record ids, the last one the inspector's.
-    u32 shape = 0;           ///< The picked body's shape the gizmo moves.
-    /// The nodes *Add body* and *Add collider* act on, picked by their dots.
-    std::vector<u32> nodes;
+    /// What the pointer may pick: a `PhysicsPickFilter`, keys 1-4 (§5.4).
+    u8 filter = kPickEverything;
+    /// Records whose drawing H and Isolate took away (§12.6); Isolate's are
+    /// every record it did not keep.
+    std::vector<u32> hidden;
+    bool isolated = false;
+    /// Select from List's view, its kind toggles, *Live* and its size (§6.7):
+    /// a way of working, so they are saved. A size of 0 is the default.
+    PhysicsListView listView = PhysicsListView::Ragdoll;
+    bool listBodies = true;
+    bool listJoints = true;
+    bool listBones = false;
+    bool listLive = false;
+    f32 listWidth = 0.0f;
+    f32 listHeight = 0.0f;
+    /// The Create tab's last kinds (§7.2, §7.4): what B adds and J joins
+    /// with, saved. A joint kind of `Count` is *By role*.
+    wem::PhysicsShapeKind bodyKind = wem::PhysicsShapeKind::Capsule;
+    wem::JointKind jointKind = wem::JointKind::Count;
+    /// The Create tab's last force field (§25.3), saved.
+    wem::ForceKind forceKind = wem::ForceKind::Radial;
+    wem::ForceVolume forceVolume = wem::ForceVolume::Sphere;
+    /// The ragdoll the Ragdoll tab chose (R§8.5): a rig's id, 0 for *New*,
+    /// `kInvalidIndex` when it never chose one.
+    u32 ragdoll = wem::kInvalidIndex;
     /// What *Make cloth* and *Make rig from stage* act on.
     u32 clothMesh = wem::kInvalidIndex;
     u32 clothSection = wem::kInvalidIndex;
@@ -113,6 +182,12 @@ struct PhysicsViewOptions {
     f32 brushPixels = 40.0f;
     bool showCloth = true;
     bool showJoints = true;
+    /// Symmetric (R§13.9): every edit written on the mirror side too. Saved.
+    bool symmetric = false;
+    /// The Create tool draws a body step by step (§24.1); off, a click fits
+    /// one to the skin.
+    bool drawByHand = true;
+    PhysicsTestOptions test;
 };
 
 /// @p node's frame at rest, what a physics record's matrices are in: the
@@ -136,15 +211,10 @@ PhysicsEdit AddBodies(wem::Document& document, u32 model, std::span<const u32> n
 
 /// Each body of @p ids refitted as *Add body* fits one, the first shape's
 /// material kept; each joint of @p ids put back where its child's bone starts,
-/// with the kind, frame and range the rig gives it.
+/// with the kind, frame and range the rig gives it. Each is unlocked: handed
+/// back to the fitter.
 PhysicsEdit FitShapes(wem::Document& document, u32 model, std::span<const u32> ids);
 
-/// *Ragdoll from rig* (§9.1): a body on each link of the figure the rig
-/// describes -- a clavicle, and a spine or neck bone shorter than an eighth of
-/// the figure, folded into the link above -- each covering the skin below it
-/// that no other link takes. A knee or an elbow is a hinge, the rest
-/// cone-twists; a prop is welded to what holds it. One rig, starting on death.
-PhysicsEdit RagdollFromRig(wem::Document& document, u32 model, const char* rigName, std::vector<u32>* made);
 
 /// *Connect*: a joint between the last two bodies of @p picked, the one higher
 /// in the tree holding the other at its node, shaped as the rig says.
@@ -154,6 +224,8 @@ PhysicsEdit ConnectBodies(wem::Document& document, u32 model, std::span<const u3
 /// kind moves about -- a hinge's axis across the bend, anything else's along
 /// the bone -- and the kind's range. Friction and motor stay.
 PhysicsEdit RetypeJoint(wem::Document& document, u32 model, u32 id, wem::JointKind kind);
+/// The same for each of @p ids, as one entry.
+PhysicsEdit RetypeJoints(wem::Document& document, u32 model, std::span<const u32> ids, wem::JointKind kind);
 
 /// @p ids' bodies, joints and colliders stated again on the other side: onto
 /// each node's mirror (`skinning::BuildBoneMirror`), replacing what that node
@@ -181,6 +253,10 @@ PhysicsEdit RemoveRecords(wem::Document& document, u32 model, std::span<const u3
 
 /// The record with @p value's id replaced by @p value.
 PhysicsEdit SetBody(wem::Document& document, u32 model, const wem::PhysicsBody& value);
+/// Every record of @p bodies and @p joints put in place by id, as one entry:
+/// what an edit of many selected at once writes (§11.6).
+PhysicsEdit SetRecords(wem::Document& document, u32 model, std::span<const wem::PhysicsBody> bodies,
+                       std::span<const wem::PhysicsJoint> joints);
 PhysicsEdit SetJoint(wem::Document& document, u32 model, const wem::PhysicsJoint& value);
 PhysicsEdit SetCollider(wem::Document& document, u32 model, const wem::ClothCollider& value);
 PhysicsEdit SetCloth(wem::Document& document, u32 model, const wem::Cloth& value);

@@ -115,3 +115,18 @@ TEST_CASE("a hint's tokens become the keys bound now", "[hotkeys]") {
     CHECK(hotkeys::Expand("{not_a_command} {") == "{not_a_command} {");
     hotkeys::ResetAll();
 }
+
+TEST_CASE("L opens a list in Nodes, Animations and Physics, and keeps its other work elsewhere", "[hotkeys]") {
+    // EDIT_MODE_PHYSICS_REDESIGN.md D4: Select from List where there is a
+    // list; Mesh and UV keep Select Linked, and Skin the lasso.
+    const Binding l{ImGuiKey_L, 0};
+    const hotkeys::Command& list = hotkeys::Info(Hotkey::SelectList);
+    CHECK(list.scope == (hotkeys::kNodes | hotkeys::kAnimations | hotkeys::kPhysics));
+    CHECK(list.defaults[0] == l);
+    CHECK(hotkeys::Conflicts(Hotkey::SelectList, l).empty());
+    CHECK(hotkeys::Info(Hotkey::SelectLinked).defaults[0] == l);
+    CHECK((hotkeys::Info(Hotkey::SelectLinked).scope & (hotkeys::kMesh | hotkeys::kUv)) ==
+          (hotkeys::kMesh | hotkeys::kUv));
+    CHECK(hotkeys::Info(Hotkey::SkinLasso).defaults[0] == l);
+    CHECK((hotkeys::Info(Hotkey::SkinLasso).scope & hotkeys::kSkin) != 0);
+}

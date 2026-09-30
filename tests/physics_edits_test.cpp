@@ -3,6 +3,7 @@
 // to the byte and whose redo gives the edit back, and what each verb makes.
 #include "edit/edit_session.h"
 #include "edit/physics_edits.h"
+#include "edit/physics_ragdoll.h"
 
 #include <whiteout/models/wem/geometry/builder.h>
 #include <whiteout/models/wem/physics/crossing.h>
@@ -397,8 +398,14 @@ TEST_CASE("connect joins two bodies, and a kind turns the frame to what it moves
     const u32 headBody = physics.firstBodyOn(kHead)->id, spineBody = physics.firstBodyOn(kSpine)->id;
     const std::vector<u32> one{headBody};
     CHECK(edit::CanConnect(session.Document(), 0, one) != nullptr);
-    // Picked head first: the spine, higher in the tree, still holds it.
-    const std::vector<u32> both{headBody, spineBody};
+    // Picked head first: Join reads them parents first, and the spine, higher
+    // in the tree, holds the head.
+    edit::PhysicsSelection picks;
+    picks.Add({edit::PhysicsPick::Kind::Body, headBody});
+    picks.Add({edit::PhysicsPick::Kind::Body, spineBody});
+    const std::vector<u32> both =
+        edit::Resolve(session.Document().models[0], picks, edit::PhysicsNeed::BodiesInTreeOrder).ids;
+    CHECK(both == std::vector<u32>{spineBody, headBody});
     REQUIRE(edit::CanConnect(session.Document(), 0, both) == nullptr);
     std::vector<u32> made;
     UndoesToTheByte(session, [&] { return edit::ConnectBodies(session.Document(), 0, both, &made); });

@@ -1622,7 +1622,7 @@ endif()
 # there is nothing to drive and Snowball is not built at all.
 if(WDX_ENABLE_PHYSICS AND (WDX_ENABLE_M2 OR WDX_ENABLE_M3 OR WDX_ENABLE_D3))
     add_subdirectory(src/renderer/physics/snowball EXCLUDE_FROM_ALL)
-    target_sources(WhiteoutFlakesLib PRIVATE src/renderer/physics/rig_settle.cpp)
+    target_sources(WhiteoutFlakesLib PRIVATE src/renderer/physics/rig_settle.cpp src/renderer/physics/force_fields.cpp)
     if(WDX_ENABLE_M2)
         target_sources(WhiteoutFlakesLib PRIVATE
             src/renderer/profiles/wow/wow_physics.cpp
@@ -2105,6 +2105,15 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/basic_viewer/edit/skin_pose.cpp
     tools/basic_viewer/edit/pose_stage_edits.cpp
     tools/basic_viewer/edit/physics_edits.cpp
+    tools/basic_viewer/edit/physics_fit.cpp
+    tools/basic_viewer/edit/physics_select.cpp
+    tools/basic_viewer/edit/physics_tune.cpp
+    tools/basic_viewer/edit/physics_list.cpp
+    tools/basic_viewer/edit/physics_create.cpp
+    tools/basic_viewer/edit/physics_forces.cpp
+    tools/basic_viewer/edit/physics_ragdoll.cpp
+    tools/basic_viewer/edit/physics_problems.cpp
+    tools/basic_viewer/edit/physics_wheel_commands.cpp
     tools/basic_viewer/edit/skin_view.cpp
     # The bone palette as rows, and where the arrow keys walk
     # (EDIT_MODE_SKIN_UX_DESIGN.md §6).
@@ -2219,9 +2228,12 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/basic_viewer/ui/uv_panel.cpp
     tools/basic_viewer/ui/uv_wheel.cpp
     tools/basic_viewer/ui/uv_ribbon.cpp
+    tools/basic_viewer/ui/physics_create_tool.cpp
+    tools/basic_viewer/ui/physics_list_window.cpp
     tools/basic_viewer/ui/physics_overlay.cpp
     tools/basic_viewer/ui/physics_panel.cpp
     tools/basic_viewer/ui/physics_ribbon.cpp
+    tools/basic_viewer/ui/physics_wheel.cpp
     tools/basic_viewer/ui/live_tint.cpp
     # The scalar settings as descriptors: ini key, read rule, page row, reset.
     tools/basic_viewer/settings/setting_descriptors.cpp

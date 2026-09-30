@@ -1,5 +1,7 @@
 #include "edit/edit_session.h"
 
+#include "edit/list_click.h"
+
 #include "edit/anim_sample.h"
 
 #include <whiteout/models/wem/rigging/detect.h>
@@ -88,23 +90,7 @@ void SkinSelection::RemapMeshes(const std::vector<u32>& remap, u32 count) {
 
 u32 ListClick(NodeSelection& picks, u32 anchor, u32 node, bool ctrl, bool shift,
               const std::vector<u32>& rows) {
-    const auto rowOf = [&](u32 n) { return std::find(rows.begin(), rows.end(), n); };
-    const auto from = rowOf(anchor);
-    const auto to = rowOf(node);
-    if (!shift || from == rows.end() || to == rows.end()) {
-        if (ctrl)
-            picks.Toggle(node);
-        else
-            picks.Set(node);
-        return node;
-    }
-    std::vector<u32> run(std::min(from, to), std::max(from, to) + 1);
-    if (ctrl)
-        picks.AddAll(run);
-    else
-        picks.SetAll(run);
-    picks.Add(node); // the row clicked is the primary, whichever end it is
-    return anchor;
+    return ListClick<NodeSelection, u32>(picks, anchor, node, ctrl, shift, rows);
 }
 
 // ---- EditJournal ------------------------------------------------------------
@@ -241,6 +227,8 @@ bool EditSession::Commit(EditStep edit) {
     ++selectionFollowed_;
     if (auto* geometry = std::get_if<MeshGeometryEdit>(&edit))
         DropUnchanged(*geometry);
+    if (auto* physics = std::get_if<PhysicsEdit>(&edit); physics != nullptr && physicsCommit_ != nullptr)
+        physicsCommit_(document_, model_, physicsView_, *physics);
     if (Empty(edit))
         return false;
     numbering_ += RenumbersNodes(edit) ? 1 : 0;
@@ -628,6 +616,7 @@ void EditSession::FollowNodeIndices(const std::vector<u32>& remap) {
         return node < remap.size() ? remap[node] : wem::kInvalidNode;
     });
     selection_.Remap(remap);
+    physicsPicks_.Remap(remap);
     view_.hidden.Remap(remap);
     view_.frozen.Remap(remap);
     if (primaryBone_ != wem::kInvalidNode)
@@ -642,6 +631,7 @@ void EditSession::PruneNodeIndices(u32 count) {
     FollowPoseNodes(poseStrip_,
                     [count](u32 node) { return node < count ? node : wem::kInvalidNode; });
     selection_.Prune(count);
+    physicsPicks_.Prune(count);
     view_.hidden.Prune(count);
     view_.frozen.Prune(count);
     if (primaryBone_ != wem::kInvalidNode && primaryBone_ >= count)
@@ -998,13 +988,14 @@ bool Same(const SkinSelection& a, const SkinSelection& b) {
 } // namespace
 
 SelectionState EditSession::CaptureSelection() const {
-    return {selection_, meshPicks_, elementPicks_, uvPicks_, uvView_.set, skinPicks_, primaryBone_, timeline_.keys};
+    return {selection_,  meshPicks_,   elementPicks_,  uvPicks_,     uvView_.set,
+            skinPicks_, primaryBone_, timeline_.keys, physicsPicks_};
 }
 
 bool EditSession::SelectionIs(const SelectionState& state) const {
     return Same(selection_, state.nodes) && Same(meshPicks_, state.meshes) && Same(elementPicks_, state.elements) &&
            Same(uvPicks_, state.uv) && Same(skinPicks_, state.skin) && primaryBone_ == state.primaryBone &&
-           timeline_.keys == state.keys;
+           timeline_.keys == state.keys && physicsPicks_ == state.physics;
 }
 
 void EditSession::StepSelection(const SelectionStep& step, bool undo) {
@@ -1026,6 +1017,8 @@ void EditSession::StepSelection(const SelectionStep& step, bool undo) {
         primaryBone_ = to.primaryBone;
     if (from.keys != to.keys)
         timeline_.keys = to.keys;
+    if (from.physics != to.physics)
+        physicsPicks_ = to.physics;
     ++selectionSerial_;
 }
 

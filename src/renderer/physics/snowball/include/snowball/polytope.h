@@ -33,6 +33,9 @@ struct Polytope {
 /// (`ScaleHull`). A negative or non-finite scale, or a point that is not finite, gives an empty
 /// hull, which a fixture refuses.
 Polytope MakePolytope(std::span<const Vec4> points, f32 scale = 1.0f);
+/// @brief The same through `BuildHull`'s cap and merge (`hull.h`): for a cloud the plain
+/// build refuses, as the exporters' hulls are simplified to fit.
+Polytope MakePolytope(std::span<const Vec4> points, i32 maxVertices, bool simplify, f32 scale = 1.0f);
 
 /// @brief The eight corners of a box, transformed, run through the hull builder.
 ///

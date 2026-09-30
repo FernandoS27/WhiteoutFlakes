@@ -100,7 +100,13 @@ private:
     void BuildMeshTransformGroup();
     /// The Space and Snap rows Nodes has, for the Mesh workspace's gizmos: the
     /// same four spaces, Parent being the bone the selection is bound to.
-    void BuildMeshSpaceRows(edit::TransformOptions& gizmo, bool live);
+    /// @p spaceTip is Space's tooltip; null has none.
+    void BuildMeshSpaceRows(edit::TransformOptions& gizmo, bool live,
+                            const char* spaceTip = "edit.space.mesh.tip");
+    // ---- The Physics workspace (EDIT_MODE_PHYSICS_REDESIGN.md §10) ----
+    /// Move, Rotate and Scale as glyphs beside Space and Snap, so Selection,
+    /// Create and this stay open at 1280.
+    void BuildCompactTransformGroup();
     // ---- The Mesh workspace's levels (EDIT_MODE_MODELLING_DESIGN.md §5.1) ----
     /// Mesh, Vertex, Edge, Border and Polygon: five toggles, keys 5 and 1-4.
     void BuildMeshLevelGroup();

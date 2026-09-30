@@ -43,9 +43,25 @@ Vec4 Yzx(const Vec4& v) { return {v.y, v.z, v.x, 0.0f}; }
 
 }  // namespace
 
+namespace {
+
+Polytope Finished(Hull hull, f32 scale);
+
+}  // namespace
+
 Polytope MakePolytope(std::span<const Vec4> points, f32 scale) {
+    return Finished(BuildHull(points), scale);
+}
+
+Polytope MakePolytope(std::span<const Vec4> points, i32 maxVertices, bool simplify, f32 scale) {
+    return Finished(BuildHull(points, maxVertices, simplify), scale);
+}
+
+namespace {
+
+Polytope Finished(Hull hull, f32 scale) {
     Polytope p;
-    p.hull = BuildHull(points);
+    p.hull = std::move(hull);
     ScaleHull(p.hull, scale);
     p.margin = kPolytopeMargin;
 
@@ -70,6 +86,8 @@ Polytope MakePolytope(std::span<const Vec4> points, f32 scale) {
                      : ref;
     return p;
 }
+
+}  // namespace
 
 Polytope MakeBox(const Vec4& halfExtents, const Transform& xf, f32 scale) {
     // The minimum first, so a NaN extent clamps to it as the builder's maxps does (a NaN

@@ -363,7 +363,7 @@ i32 RunViewer(renderer::RenderService& renderer, renderer::SceneManager& scene,
     const bool uiShot = mode == RunMode::UiShot;
     if (uiShot)
         app.SetDpiScaleOverride(1.0f);
-    const i32 width = uiShot ? kUiShotWidth : ui::kDefaultWindowWidth;
+    const i32 width = uiShot ? options.uiShot.width : ui::kDefaultWindowWidth;
     const i32 height = uiShot ? kUiShotHeight : ui::kDefaultWindowHeight;
     if (!app.Open(width, height, backend, /*visible=*/NeedsWindow(mode))) {
         std::cerr << "Failed to open viewer\n";

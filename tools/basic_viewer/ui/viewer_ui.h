@@ -29,9 +29,11 @@
 #include "ui/workshop_panel.h"
 #include "ui/skin_panel.h"
 #include "ui/node_list_window.h"
+#include "ui/physics_list_window.h"
 #include "ui/physics_overlay.h"
 #include "ui/physics_panel.h"
 #include "ui/physics_ribbon.h"
+#include "ui/physics_wheel.h"
 #include "ui/node_overlay.h"
 #include "ui/create_key_dialog.h"
 #include "ui/mesh_wheel.h"
@@ -143,6 +145,7 @@ private:
     /// The modelling tools' keys in the Mesh workspace
     /// (EDIT_MODE_MODELLING_DESIGN.md §5.2), true when one of them ran.
     bool HandleMeshToolKeys(edit::EditSession& session);
+    bool HandlePhysicsSelectKeys(edit::EditSession& session, bool asking);
     /// What the unsaved-edits prompt is asking before: File ▸ Close Editor,
     /// which reloads the file from disk (§2.1), a tab's close button, or the
     /// viewer closing.
@@ -216,8 +219,11 @@ private:
     /// The Physics workspace (WEM_PHYSICS_DESIGN.md §9): its view, its
     /// right-edge panel, and its ribbon groups, which run its keys too.
     PhysicsOverlay physicsOverlay_;
-    PhysicsPanel physicsPanel_;
+    /// Its Select from List (EDIT_MODE_PHYSICS_REDESIGN.md §6).
+    PhysicsListWindow physicsList_;
     PhysicsRibbon physicsRibbon_;
+    PhysicsPanel physicsPanel_;
+    PhysicsWheel physicsWheel_;
     /// The Skin workspace's view half (EDIT_MODE_SKIN_DESIGN.md §3, §4): the
     /// posed pick, and the element states and weight view it hands the
     /// renderer. Declared before the menu and the panel, which both read it.

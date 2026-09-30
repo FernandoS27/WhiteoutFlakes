@@ -1,0 +1,180 @@
+#pragma once
+
+// ============================================================================
+// Forces (EDIT_MODE_PHYSICS_REDESIGN.md §25): a model's force fields, which
+// are `ForceField` nodes under its bones, and the channels its bodies take
+// them on.
+//
+// A field is made as a node (one `NodeAddEdit`) and drawn by steps as a body
+// is; its payload -- kind, volume, sizes, strength, channels and its own frame
+// -- is changed through a `PhysicsEdit`, which keeps every field's payload
+// beside the records, so a field's edit and a body's undo alike.
+//
+// Device-free, as physics_create.h is.
+// ============================================================================
+
+#include "edit/physics_create.h"
+#include "edit/physics_edits.h"
+#include "export/pose_stage_physics.h"
+#include "whiteout/flakes/types.h"
+
+#include <whiteout/models/wem/document.h>
+#include <whiteout/models/wem/nodes/fields.h>
+
+#include <array>
+#include <optional>
+#include <span>
+#include <vector>
+
+namespace whiteout::flakes::edit {
+
+struct NodeAddEdit;
+
+/// The first World channel's bit: Local 1-16 are bits 0-15, World 1-8 16-23.
+inline constexpr u32 kFirstWorldChannel = 16;
+inline constexpr u32 kLocalChannels = 16;
+inline constexpr u32 kWorldChannels = 8;
+/// What a new body starts on (§25.2): Local 1, World Wind and World Explosion,
+/// so the model's first field and the Test's wind and blast reach it.
+inline constexpr u32 kNewBodyChannels = 0x1u | (0x3u << kFirstWorldChannel);
+/// The World channels the Test's wind and blast push on by default.
+inline constexpr u32 kWindChannel = 0;
+inline constexpr u32 kExplosionChannel = 1;
+
+/// World channel @p index's name key (0 Wind ... 7 Trees): the plug-in's order,
+/// which the census of shipped art bears out.
+inline const char* WorldChannelKey(u32 index) {
+    static constexpr std::array<const char*, kWorldChannels> kKeys = {
+        "physics.channel.wind",     "physics.channel.explosion", "physics.channel.energy", "physics.channel.blood",
+        "physics.channel.magnetic", "physics.channel.grass",     "physics.channel.brush",  "physics.channel.trees",
+    };
+    return index < kKeys.size() ? kKeys[index] : "physics.channel.wind";
+}
+
+inline const char* ForceKindKey(wem::ForceKind kind) {
+    switch (kind) {
+    case wem::ForceKind::Directional:
+        return "physics.force.directional";
+    case wem::ForceKind::Radial:
+        return "physics.force.radial";
+    case wem::ForceKind::Drag:
+        return "physics.force.drag";
+    default:
+        return "physics.force.vortex";
+    }
+}
+
+inline const char* ForceVolumeKey(wem::ForceVolume volume) {
+    switch (volume) {
+    case wem::ForceVolume::Sphere:
+        return "physics.volume.sphere";
+    case wem::ForceVolume::Cylinder:
+        return "physics.volume.cylinder";
+    case wem::ForceVolume::Box:
+        return "physics.volume.box";
+    case wem::ForceVolume::Hemisphere:
+        return "physics.volume.hemisphere";
+    default:
+        return "physics.volume.cone";
+    }
+}
+
+/// The Create tab's kinds and volumes, in its order.
+inline constexpr std::array<wem::ForceKind, 4> kCreateForceKinds = {
+    wem::ForceKind::Directional, wem::ForceKind::Radial, wem::ForceKind::Drag, wem::ForceKind::Vortex};
+inline constexpr std::array<wem::ForceVolume, 5> kCreateForceVolumes = {
+    wem::ForceVolume::Sphere, wem::ForceVolume::Hemisphere, wem::ForceVolume::Cone, wem::ForceVolume::Cylinder,
+    wem::ForceVolume::Box};
+
+/// Whether @p kind pushes bodies at all: StarCraft II's drag and vortex move
+/// particles alone, but in a box a vortex pushes as a radial field (§25.1).
+inline bool PushesBodies(wem::ForceKind kind, wem::ForceVolume volume) {
+    return kind == wem::ForceKind::Directional || kind == wem::ForceKind::Radial ||
+           (kind == wem::ForceKind::Vortex && volume == wem::ForceVolume::Box);
+}
+
+/// The field on node @p node, or null when it is none.
+inline const wem::ForceFieldPayload* ForceFieldOf(const wem::Model& model, u32 node) {
+    if (node >= model.nodes.size() || model.nodes.nodes[node].removed ||
+        model.nodes.nodes[node].kind != wem::NodeKind::ForceField)
+        return nullptr;
+    return std::get_if<wem::ForceFieldPayload>(&model.nodes.nodes[node].payload);
+}
+
+/// Every force field of @p model, by node, in the tree's order.
+inline std::vector<u32> ForceFieldsOf(const wem::Model& model) {
+    std::vector<u32> out;
+    for (u32 n = 0; n < model.nodes.size(); ++n)
+        if (ForceFieldOf(model, n) != nullptr)
+            out.push_back(n);
+    return out;
+}
+
+/// One g on @p document's game: what a new field pushes with, and what the
+/// inspector reads a strength against.
+f32 OneG(const wem::Document& document);
+
+/// A cone's opening, radians from its axis: its height is the cosine.
+f32 ConeAngle(const wem::ForceFieldPayload& field);
+void SetConeAngle(wem::ForceFieldPayload& field, f32 radians);
+
+/// The field @p kind and @p volume start as, pushing with @p strength on Local 1.
+wem::ForceFieldPayload NewForceField(wem::ForceKind kind, wem::ForceVolume volume, f32 strength);
+
+/// What a field of @p volume is drawn by (§25.3): a sphere, a hemisphere or a
+/// cone by its middle and reach, a cylinder and a box as the bodies' are.
+std::span<const PhysicsStep> StepsOf(wem::ForceVolume volume);
+
+/// @p field drawn by @p steps on @p bone: its frame in the bone's, +Z along the
+/// drag plane's normal, and its sizes. Empty when @p steps is short.
+std::optional<wem::ForceFieldPayload> ForceFromSteps(const wem::NodeTree& tree, u32 bone,
+                                                     wem::ForceFieldPayload field, const PhysicsSteps& steps);
+
+/// @p field, its frame in @p bone's, added as a node under @p bone
+/// (`kInvalidNode`: the model's root), named `Force01` and on. @p made
+/// receives its node.
+NodeAddEdit AddForceField(wem::Document& document, u32 model, u32 bone, const wem::ForceFieldPayload& field,
+                          u32* made);
+
+/// @p fields' payloads put in place by node, as one entry.
+PhysicsEdit SetForceFields(wem::Document& document, u32 model, std::span<const ForceState> fields);
+
+/// Field @p node's frame, model space, its node standing at @p frames (at
+/// rest where @p frames stops short).
+Matrix44f ForceFrame(const wem::Model& model, u32 node, std::span<const Matrix44f> frames);
+
+/// The bodies @p field reaches: those sharing one of its channels, when it
+/// pushes bodies at all.
+std::vector<u32> BodiesPushedBy(const wem::Model& model, const wem::ForceFieldPayload& field);
+/// The fields that reach @p body, by node.
+std::vector<u32> FieldsPushing(const wem::Model& model, const wem::PhysicsBody& body);
+
+// ---- The world's forces, the Test's (§25.4) --------------------------------------
+
+/// How long a blast pushes.
+inline constexpr f32 kBlastSeconds = 0.1f;
+
+/// Where a Test's model stands when its run starts: what the blast is placed
+/// and sized by, and where the wind is drawn.
+struct TestBounds {
+    Vector3f lower{0, 0, 0};
+    Vector3f upper{0, 0, 0};
+};
+/// Round the nodes of @p model that carry bodies, standing at @p frames; round
+/// every node when none does. A camera or an attachment far off is no part
+/// of what the world pushes.
+TestBounds BoundsOf(const wem::Model& model, std::span<const Matrix44f> frames);
+
+/// The Test's world forces @p time seconds into its run: the wind, gusting,
+/// and the blast while it lasts -- from the run's start with *At every start*,
+/// or from @p blastAt. Strengths in g of @p oneG.
+std::vector<WorldForce> WorldForcesAt(const PhysicsTestOptions& test, f32 oneG, f32 time, const TestBounds& model,
+                                      std::optional<f32> blastAt);
+
+/// The gizmo's scale on a field's sizes, never on its frame, as `ScaleShape`
+/// sizes a shape: a round volume's reach by the axis farthest from 1, a
+/// cylinder's reach across and its height along, a box's three. A cone keeps
+/// its angle.
+void ScaleForce(wem::ForceFieldPayload& field, const Vector3f& scale);
+
+} // namespace whiteout::flakes::edit

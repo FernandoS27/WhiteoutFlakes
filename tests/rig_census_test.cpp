@@ -19,6 +19,7 @@
 #include "io/wem/wem_export.h"
 #include "whiteout/flakes/content_ref.h"
 
+#include <whiteout/models/m3/parser.h>
 #include <whiteout/models/wem/converters.h>
 #include <whiteout/models/wem/d3_converter.h>
 #include <whiteout/models/wem/rigging/detect.h>
@@ -372,3 +373,68 @@ TEST_CASE("Rig census over a game's models", "[.rig-census]") {
     std::printf("[census] %s: %.0f s\n", game.c_str(),
                 std::chrono::duration<f64>(std::chrono::steady_clock::now() - started).count());
 }
+
+// Force-channel census (EDIT_MODE_PHYSICS_REDESIGN.md §25): every StarCraft II
+// force field and the channel masks its bodies ship with, so the World
+// channels are named from shipped art. Hidden; WDX_FORCE_CENSUS_OUT names a
+// folder, which gets `forces.csv` (one row per field) and `bodies.csv` (one
+// row per body mask, with how many bodies carry it).
+TEST_CASE("Force-channel census over StarCraft II's models", "[.force-channel-census]") {
+    const char* outDir = std::getenv("WDX_FORCE_CENSUS_OUT");
+    REQUIRE(outDir != nullptr);
+    const std::filesystem::path out = outDir;
+    std::filesystem::create_directories(out);
+    const char* limitText = std::getenv("WDX_FORCE_CENSUS_LIMIT");
+    const u32 limit = limitText ? static_cast<u32>(std::strtoul(limitText, nullptr, 10)) : ~0u;
+
+    io::FileContentProvider provider;
+    provider.SetGame(ProductId::Sc2);
+    REQUIRE(provider.HasCasc());
+    std::vector<std::string> paths;
+    for (const std::string& path : provider.ListFiles("", true))
+        if (EndsWith(Lower(path), ".m3"))
+            paths.push_back(path);
+    std::printf("[forces] %zu .m3 files listed\n", paths.size());
+
+    std::ofstream forces(out / "forces.csv");
+    forces << "path,bone,kind,volume,flags,channels,scope,strength,width,height,length\n";
+    std::map<std::pair<u32, u32>, u32> masks;
+    std::map<std::pair<u32, u32>, std::string> maskExample;
+    u32 read = 0, fields = 0, bodies = 0;
+    for (const std::string& path : paths) {
+        if (read >= limit)
+            break;
+        const std::optional<std::vector<u8>> bytes = provider.ReadFile(path);
+        if (!bytes || bytes->empty())
+            continue;
+        ++read;
+        m3::Parser parser;
+        const m3::Model m = parser.parse(std::span<const u8>(bytes->data(), bytes->size()));
+        const auto boneName = [&](u32 bone) { return bone < m.bones.size() ? m.bones[bone].name : std::string("?"); };
+        for (const m3::Force& f : m.forces) {
+            ++fields;
+            char row[512];
+            std::snprintf(row, sizeof row, ",%u,%u,0x%x,0x%x,%u,%g,%g,%g,%g\n", static_cast<u32>(f.forceType),
+                          static_cast<u32>(f.forceShape), static_cast<u32>(f.flags), f.localChannels, f.unknown,
+                          f.strength.initValue, f.width.initValue, f.height.initValue, f.length.initValue);
+            forces << path << "," << boneName(f.boneIndex) << row;
+        }
+        for (const m3::RigidBody& b : m.rigidBodies) {
+            ++bodies;
+            const std::pair<u32, u32> key{b.localForces, b.worldForces};
+            if (masks[key]++ == 0)
+                maskExample[key] = path;
+        }
+        if (read % 2000 == 0)
+            std::printf("[forces] %u models, %u fields, %u bodies\n", read, fields, bodies);
+    }
+    std::ofstream bodyRows(out / "bodies.csv");
+    bodyRows << "local,world,bodies,example\n";
+    for (const auto& [key, count] : masks) {
+        char row[64];
+        std::snprintf(row, sizeof row, "0x%x,0x%x,%u,", key.first, key.second, count);
+        bodyRows << row << maskExample[key] << "\n";
+    }
+    std::printf("[forces] %u models, %u fields, %u bodies\n", read, fields, bodies);
+}
+

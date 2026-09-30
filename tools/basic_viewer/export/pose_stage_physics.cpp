@@ -6,6 +6,7 @@
 #include "renderer/physics/ground_plane.h"
 
 #if defined(WDX_HAS_SNOWBALL)
+#include "renderer/physics/force_fields.h"
 #include "renderer/physics/rig_settle.h"
 #include "snowball/joint.h"
 #include "snowball/polytope.h"
@@ -18,9 +19,66 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <vector>
 
 namespace whiteout::flakes {
+
+void DropAndTilt(std::vector<Matrix44f>& frames, f32 height, f32 tiltX, f32 tiltY) {
+    if (height == 0.0f && tiltX == 0.0f && tiltY == 0.0f)
+        return;
+    const auto turned = [](const Vector3f& v, f32 x, f32 y) {
+        const Vector3f a{v.x, v.y * std::cos(x) - v.z * std::sin(x), v.y * std::sin(x) + v.z * std::cos(x)};
+        return Vector3f{a.x * std::cos(y) + a.z * std::sin(y), a.y, -a.x * std::sin(y) + a.z * std::cos(y)};
+    };
+    for (Matrix44f& frame : frames) {
+        for (int r = 0; r < 4; ++r) {
+            const Vector3f row = turned(Vector3f{frame.data[r][0], frame.data[r][1], frame.data[r][2]}, tiltX, tiltY);
+            frame.data[r][0] = row.x;
+            frame.data[r][1] = row.y;
+            frame.data[r][2] = row.z;
+        }
+        frame.data[3][2] += height;
+    }
+}
+
+std::vector<u8> BodyMoves(const wem::PhysicsSet& physics, const wem::NodeTree& tree) {
+    const std::size_t count = physics.bodies.size();
+    // 0 unknown, 1 still, 2 moves; an Inherit body asks the one above it.
+    std::vector<u8> state(count, 0);
+    const auto indexOn = [&](u32 node) -> std::size_t {
+        for (std::size_t i = 0; i < count; ++i)
+            if (physics.bodies[i].node == node)
+                return i;
+        return count;
+    };
+    const auto resolve = [&](auto&& self, std::size_t i, u32 depth) -> u8 {
+        if (state[i] != 0)
+            return state[i];
+        const wem::PhysicsBody& body = physics.bodies[i];
+        u8 moves = 1;
+        if (body.exemptFromRagdoll) {
+            moves = 1;
+        } else if (body.inheritDynamic) {
+            for (u32 at = body.node < tree.size() ? tree.nodes[body.node].parent : wem::kInvalidNode;
+                 at < tree.size() && depth <= tree.size(); at = tree.nodes[at].parent) {
+                const std::size_t above = indexOn(at);
+                if (above < count) {
+                    moves = self(self, above, depth + 1);
+                    break;
+                }
+            }
+        } else {
+            moves = body.motion == wem::BodyMotion::Dynamic && body.simulates ? 2 : 1;
+        }
+        state[i] = moves;
+        return moves;
+    };
+    std::vector<u8> out(count, 0);
+    for (std::size_t i = 0; i < count; ++i)
+        out[i] = resolve(resolve, i, 0) == 2 ? 1 : 0;
+    return out;
+}
 
 #if defined(WDX_HAS_SNOWBALL)
 
@@ -99,6 +157,66 @@ sb::Transform Placed(const Matrix44f& frame, f32 metres) {
     return sb::Transform{ToVec4(RotationOf(frame)), ToVec4(Origin(frame) * metres)};
 }
 
+/// @p points (metres) as a polytope the builder takes, so no box, cylinder or
+/// hull goes without a collider: whole when it can be; else, flat, made as
+/// thick as the engine's thinnest box along its flat way; else capped and
+/// simplified, as the exporters simplify a hull to fit; else the box round
+/// it. The builder refuses a cloud under 0.01 m on an axis, which is 0.55
+/// Warcraft III units, and a hull past 128 edges.
+sb::Polytope PolytopeOf(std::vector<sb::Vec4> points) {
+    const auto v3 = [](const sb::Vec4& p) { return Vector3f{p.x, p.y, p.z}; };
+    if (sb::Polytope whole = sb::MakePolytope(points); !whole.hull.vertices.empty())
+        return whole;
+    // The plane through three far-apart points; thickened along it when the
+    // cloud is thinner than the engine's box.
+    if (points.size() >= 3) {
+        const Vector3f o = v3(points[0]);
+        Vector3f far = o, third = o;
+        for (const sb::Vec4& p : points)
+            if ((v3(p) - o).length() > (far - o).length())
+                far = v3(p);
+        const Vector3f line = (far - o).length() > 1e-9f ? (far - o).normalized() : Vector3f{1, 0, 0};
+        f32 off = 0.0f;
+        for (const sb::Vec4& p : points) {
+            const Vector3f d = v3(p) - o;
+            if (const f32 away = (d - line * d.dot(line)).length(); away > off) {
+                off = away;
+                third = v3(p);
+            }
+        }
+        Vector3f n = cross(far - o, third - o);
+        if (n.length() > 1e-12f) {
+            n = n.normalized();
+            f32 low = 1e30f, high = -1e30f;
+            for (const sb::Vec4& p : points) {
+                low = std::min(low, v3(p).dot(n));
+                high = std::max(high, v3(p).dot(n));
+            }
+            const f32 grow = sb::kMinBoxHalfExtent - (high - low) * 0.5f;
+            if (grow > 0.0f) {
+                std::vector<sb::Vec4> slab;
+                for (const sb::Vec4& p : points)
+                    for (const f32 side : {-grow, grow})
+                        slab.push_back(sb::Vec4{p.x + n.x * side, p.y + n.y * side, p.z + n.z * side, 0.0f});
+                if (sb::Polytope thick = sb::MakePolytope(slab); !thick.hull.vertices.empty())
+                    return thick;
+                points = std::move(slab);
+            }
+        }
+    }
+    for (const i32 cap : {40, 24})
+        if (sb::Polytope capped = sb::MakePolytope(points, cap, true); !capped.hull.vertices.empty())
+            return capped;
+    Vector3f low{1e30f, 1e30f, 1e30f}, high{-1e30f, -1e30f, -1e30f};
+    for (const sb::Vec4& p : points) {
+        low = Vector3f{std::min(low.x, p.x), std::min(low.y, p.y), std::min(low.z, p.z)};
+        high = Vector3f{std::max(high.x, p.x), std::max(high.y, p.y), std::max(high.z, p.z)};
+    }
+    const Vector3f mid = (low + high) * 0.5f, half = (high - low) * 0.5f;
+    return sb::MakeBox(sb::Vec4{half.x, half.y, half.z, 0.0f},
+                       sb::Transform{sb::Vec4{0, 0, 0, 1}, sb::Vec4{mid.x, mid.y, mid.z, 0.0f}});
+}
+
 /// @p shape in its body's frame, which is its node's with @p scale taken out:
 /// the points carry the scale, and a sphere or capsule the smallest of it.
 /// A triangle mesh makes none, as in the StarCraft II stage.
@@ -112,12 +230,12 @@ sb::ShapeId AddShape(sb::ShapeStore& shapes, const wem::PhysicsShape& shape, con
     std::vector<sb::Vec4> points;
     switch (shape.kind) {
     case wem::PhysicsShapeKind::Box:
+        // Thin ones thickened in metres, by `PolytopeOf`.
         for (const f32 sx : {-1.0f, 1.0f})
             for (const f32 sy : {-1.0f, 1.0f})
                 for (const f32 sz : {-1.0f, 1.0f})
-                    points.push_back(place(Vector3f{(std::max)(shape.halfExtents.x, sb::kMinBoxHalfExtent) * sx,
-                                                    (std::max)(shape.halfExtents.y, sb::kMinBoxHalfExtent) * sy,
-                                                    (std::max)(shape.halfExtents.z, sb::kMinBoxHalfExtent) * sz}));
+                    points.push_back(place(Vector3f{shape.halfExtents.x * sx, shape.halfExtents.y * sy,
+                                                    shape.halfExtents.z * sz}));
         break;
     case wem::PhysicsShapeKind::Sphere:
         return shapes.Add(sb::Sphere{place(Vector3f{0, 0, 0}), shape.radius * uniform});
@@ -129,13 +247,10 @@ sb::ShapeId AddShape(sb::ShapeStore& shapes, const wem::PhysicsShape& shape, con
         return shapes.Add(sb::Capsule{scaled(b), scaled(a), shape.radius * uniform});
     }
     case wem::PhysicsShapeKind::Cylinder:
-        // A prism: Snowball has no cylinder.
-        for (int k = 0; k < 8; ++k) {
-            const f32 a = 6.2831853f * static_cast<f32>(k) / 8.0f;
-            const f32 x = shape.radius * std::cos(a), y = shape.radius * std::sin(a);
-            points.push_back(place(Vector3f{x, y, shape.length * 0.5f}));
-            points.push_back(place(Vector3f{x, y, -shape.length * 0.5f}));
-        }
+        // Snowball has no cylinder: the prism a game without one carries,
+        // which weighs what the editor says it does.
+        for (const Vector3f& p : wem::CylinderPrism(shape))
+            points.push_back(place(p));
         break;
     case wem::PhysicsShapeKind::ConvexHull:
         for (const Vector3f& p : shape.points)
@@ -144,7 +259,7 @@ sb::ShapeId AddShape(sb::ShapeStore& shapes, const wem::PhysicsShape& shape, con
     default:
         return -1;
     }
-    return points.size() >= 4 ? shapes.Add(sb::MakePolytope(points)) : -1;
+    return points.empty() ? -1 : shapes.Add(PolytopeOf(std::move(points)));
 }
 
 /// @p body's shapes as fixtures on a node scaled by @p scale, in metres, with
@@ -272,6 +387,33 @@ void Drive(sb::Scene& scene, sb::BodyId body, const sb::Transform& target, f32 s
 
 } // namespace
 
+namespace {
+
+/// @p payload at @p frame (model space) in the scene's units: a cone's height
+/// is a cosine, and stays one.
+renderer::physics::ForceField FieldOf(const wem::ForceFieldPayload& payload, const Matrix44f& frame, f32 metres,
+                                      bool world) {
+    renderer::physics::ForceField field;
+    field.kind = static_cast<renderer::physics::FieldKind>(payload.kind);
+    field.volume = static_cast<renderer::physics::FieldVolume>(payload.volume);
+    field.falloff = payload.falloff;
+    field.heightGradient = payload.heightGradient;
+    field.unbounded = payload.unbounded;
+    field.affectsBodies = payload.affectsBodies;
+    field.channels = payload.channels;
+    field.strength = payload.strength * metres;
+    field.width = payload.width * metres;
+    field.height = payload.volume == wem::ForceVolume::Cone ? payload.height : payload.height * metres;
+    field.length = payload.length * metres;
+    field.frame = frame;
+    for (int c = 0; c < 3; ++c)
+        field.frame.data[3][c] *= metres;
+    field.world = world;
+    return field;
+}
+
+} // namespace
+
 /// One stage's bodies.
 struct StagePhysics::Rig {
     /// Downward by the stage's gravity, in document units per second squared.
@@ -298,6 +440,10 @@ struct StagePhysics::Rig {
 
     /// Per body, whether the solver moves it; what the settle ramp reads.
     std::vector<u8> dynamic;
+    /// Per body, the force channels it shares a field's by; and this call's
+    /// fields, in the scene's units.
+    std::vector<u32> channels;
+    std::vector<renderer::physics::ForceField> fields;
     renderer::physics::SettleRamp settle;
     f32 accumulator = 0.0f;
 };
@@ -341,6 +487,8 @@ bool StagePhysics::StepPreview(const wem::Document&, u32, u32, const wem::Physic
 void StagePhysics::LayFloor(Rig&) const {}
 
 void StagePhysics::Pull(Rig&, const std::vector<u32>&) const {}
+void StagePhysics::Strike(Rig&, const std::vector<u32>&) const {}
+void StagePhysics::GatherFields(const wem::Document&, u32, const wem::Pose&, Rig&) const {}
 
 void StagePhysics::Advance(Rig&, const std::vector<u32>&, const wem::Pose&, f32) const {}
 
@@ -467,14 +615,13 @@ bool StagePhysics::StepRig(const wem::Document& document, u32 model, const wem::
         const auto has = [&](u32 id) {
             return std::any_of(members.begin(), members.end(), [id](const wem::PhysicsBody* b) { return b->id == id; });
         };
+        const std::vector<u8> moving = BodyMoves(physics, tree);
         for (const u32 id : rig.bodies) {
             const wem::PhysicsBody* body = physics.body(id);
             if (rides(body) && !has(id)) {
                 members.push_back(body);
-                // Kinematic, switched off or exempt, a body follows its bone.
-                const bool moves = body->motion == wem::BodyMotion::Dynamic && body->simulates &&
-                                   !body->exemptFromRagdoll;
-                follows.push_back(moves ? 0 : 1);
+                // A body its ragdoll does not move follows its bone.
+                follows.push_back(moving[static_cast<std::size_t>(body - physics.bodies.data())] != 0 ? 0 : 1);
             }
         }
         const std::size_t own = members.size();
@@ -514,9 +661,16 @@ bool StagePhysics::StepRig(const wem::Document& document, u32 model, const wem::
             defs.push_back(def);
             const Vector3f scale = RowLengths(frame);
             fixtures.push_back(FixturesOf(built.shapes, body, scale, metres));
+            // Nothing to collide with (a mesh alone): it follows its bone
+            // rather than fall through the floor at the engine's unit mass.
+            if (fixtures.back().empty() && def.type == sb::BodyType::Dynamic) {
+                defs.back().type = sb::BodyType::Kinematic;
+                built.follows[k] = 1;
+            }
             built.nodes.push_back(body.node);
             built.scales.push_back(scale);
-            built.dynamic.push_back(def.type == sb::BodyType::Dynamic ? 1 : 0);
+            built.channels.push_back(body.forceChannels);
+            built.dynamic.push_back(defs.back().type == sb::BodyType::Dynamic ? 1 : 0);
         }
         const auto indexOf = [&](u32 id) {
             for (std::size_t k = 0; k < members.size(); ++k)
@@ -568,6 +722,7 @@ bool StagePhysics::StepRig(const wem::Document& document, u32 model, const wem::
         LayFloor(built);
     }
     Rig& built = *slot;
+    GatherFields(document, model, pose, built);
     Advance(built, built.nodes, pose, dt);
 
     WriteBack(document, model, built, pose, wem::StageWeight(owner, stage, pose));
@@ -641,7 +796,11 @@ void StagePhysics::Advance(Rig& rig, const std::vector<u32>& nodes, const wem::P
         if (rig.follows[k] != 0 && nodes[k] < pose.frame.size())
             Drive(rig.scene, rig.bodies[k], Placed(pose.frame[nodes[k]], rig.metres), span);
     for (i32 step = 0; step < steps; ++step) {
+        // StarCraft II pushes once a frame, before its steps; at 60 Hz that is
+        // once a step.
+        renderer::physics::ApplyFields(rig.scene, rig.shapes, rig.bodies, rig.channels, rig.fields);
         Pull(rig, nodes);
+        Strike(rig, nodes);
         rig.settle.Apply(rig.scene, rig.bodies, rig.dynamic, kStep);
         rig.scene.Step(kStep, kVelocityIterations, kPositionIterations);
     }
@@ -683,6 +842,50 @@ void StagePhysics::LayFloor(Rig& rig) const {
     rig.scene.AddFixture(body, fd);
 }
 
+void StagePhysics::GatherFields(const wem::Document& document, u32 model, const wem::Pose& pose, Rig& rig) const {
+    rig.fields.clear();
+    const wem::Model& owner = document.models[model];
+    const wem::NodeTree& tree = owner.nodes;
+    const std::vector<wem::AnimChannel>& channels = owner.animChannels.channels;
+    for (u32 n = 0; n < tree.size() && n < pose.frame.size(); ++n) {
+        const wem::Node& node = tree.nodes[n];
+        const auto* payload =
+            node.kind == wem::NodeKind::ForceField ? std::get_if<wem::ForceFieldPayload>(&node.payload) : nullptr;
+        // Scope 0: the model's own. The client leaves any other to the world.
+        if (node.removed || payload == nullptr || payload->scope != 0)
+            continue;
+        wem::ForceFieldPayload now = *payload;
+        // Where the animation keys them: the strength and the sizes.
+        for (std::size_t c = 0; c < channels.size() && c < pose.channelValues.size(); ++c) {
+            const wem::TrackTarget& target = channels[c].target;
+            if (target.kind != wem::TrackTarget::Kind::Node || target.node != n ||
+                target.channel != wem::Channel::EmitterProperty || pose.channelValues[c].size() != sizeof(f32))
+                continue;
+            f32 value = 0.0f;
+            std::memcpy(&value, pose.channelValues[c].data(), sizeof value);
+            switch (static_cast<wem::ForceFieldProperty>(target.sub)) {
+            case wem::ForceFieldProperty::Strength:
+                now.strength = value;
+                break;
+            case wem::ForceFieldProperty::Width:
+                now.width = value;
+                break;
+            case wem::ForceFieldProperty::Height:
+                now.height = value;
+                break;
+            case wem::ForceFieldProperty::Length:
+                now.length = value;
+                break;
+            default:
+                break;
+            }
+        }
+        rig.fields.push_back(FieldOf(now, now.transform * pose.frame[n], rig.metres, false));
+    }
+    for (const WorldForce& force : world_)
+        rig.fields.push_back(FieldOf(force.field, force.frame, rig.metres, true));
+}
+
 void StagePhysics::Pull(Rig& rig, const std::vector<u32>& nodes) const {
     if (!grab_)
         return;
@@ -699,6 +902,24 @@ void StagePhysics::Pull(Rig& rig, const std::vector<u32>& nodes) const {
         const Vector3f pull = ((grab_->second * rig.metres - at) * (kOmega * kOmega) - velocity * (2.0f * kOmega)) * body.mass;
         rig.scene.Wake(rig.bodies[k]);
         rig.scene.ApplyForceAtPoint(rig.bodies[k], ToVec4(pull), body.worldCentre);
+        return;
+    }
+}
+
+void StagePhysics::Strike(Rig& rig, const std::vector<u32>& nodes) const {
+    if (!kick_)
+        return;
+    for (std::size_t k = 0; k < nodes.size() && k < rig.bodies.size(); ++k) {
+        if (nodes[k] != kick_->node)
+            continue;
+        const sb::Body& body = rig.scene.Get(rig.bodies[k]);
+        if (body.IsDynamic()) {
+            // At the point struck, not the centre: an off-centre kick turns it.
+            rig.scene.Wake(rig.bodies[k]);
+            rig.scene.ApplyLinearImpulse(rig.bodies[k], ToVec4(kick_->velocity * (rig.metres * body.mass)),
+                                         ToVec4(kick_->point * rig.metres));
+        }
+        kick_.reset();
         return;
     }
 }
