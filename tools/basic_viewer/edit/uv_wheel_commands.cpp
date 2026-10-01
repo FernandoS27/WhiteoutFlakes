@@ -79,7 +79,7 @@ void Sectors(Ring& r, Ne ne, E e, Se se) {
 
 const char* const kCheckRowKeys[kUvCheckRows] = {"uv.check.overlapping", "uv.check.flipped", "uv.check.stretched",
                                                  "uv.check.outside",     "uv.check.no_map",  "uv.check.rings",
-                                                 "uv.check.density"};
+                                                 "uv.check.density",     "uv.check.flat_colour"};
 
 } // namespace
 

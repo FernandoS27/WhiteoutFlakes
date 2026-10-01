@@ -6,6 +6,7 @@
 #include "edit/edit_document.h"
 #include "edit/element_pick.h"
 #include "edit/select_combine.h"
+#include "edit/uv_wheel_commands.h"
 #include "localization.h"
 #include "ui/element_overlay.h"
 #include "ui/mesh_overlay.h"
@@ -78,7 +79,223 @@ std::vector<u32> MeshElementsOf(const wem::Mesh& view, edit::UvLevel level, cons
 } // namespace
 
 UvOverlay::UvOverlay(UiContext& ctx, ElementOverlay& elements, MeshOverlay& meshes)
-    : ctx_(ctx), elements_(elements), meshes_(meshes) {}
+    : ctx_(ctx), elements_(elements), meshes_(meshes),
+      projector_(
+          ctx, [this](edit::EditSession& session) { return Scope(session); },
+          [this](edit::EditSession& session, std::span<const edit::MeshGeometryEdit::Change> changes) {
+              LiveWrite(session, changes);
+          },
+          [this](ImVec2 pointer) -> std::pair<u32, u32> {
+              edit::EditSession* session = ctx_.app.Edit().Session();
+              if (!session)
+                  return {~0u, ~0u};
+              const edit::ElementPick face =
+                  edit::PickPolygon(elements_.UvTargets(*session), elements_.UvPickViewAt(pointer));
+              return face.Hit() ? std::pair<u32, u32>{face.mesh, face.element} : std::pair<u32, u32>{~0u, ~0u};
+          }) {}
+
+UvOverlay::Command UvOverlay::AdjustCommand(Adjust kind, const edit::UvViewOptions& options) const {
+    switch (kind) {
+    case Adjust::Unwrap:
+        return [](const edit::ElementScope& s) { return edit::Unwrap(s); };
+    case Adjust::ReSolve:
+        return [](const edit::ElementScope& s) { return edit::ReSolve(s); };
+    case Adjust::Pack: {
+        const wem::geom::uv::PackOptions pack = edit::PackOptionsOf(options);
+        return [pack](const edit::ElementScope& s) { return edit::PackCmd(s, pack); };
+    }
+    case Adjust::Project: {
+        const edit::UvProjectorRecipe recipe = adjustRecipe_;
+        return [recipe](const edit::ElementScope& s) { return edit::ProjectRecipeCmd(s, recipe); };
+    }
+    case Adjust::Density: {
+        const f32 texels = adjustTexels_;
+        const u32 resolution = adjustResolution_;
+        return [texels, resolution](const edit::ElementScope& s) {
+            return edit::SetDensityCmd(s, texels, resolution);
+        };
+    }
+    case Adjust::None:
+        break;
+    }
+    return {};
+}
+
+void UvOverlay::RunAdjustable(Adjust kind) {
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    if (!session || !Active() || kind == Adjust::None)
+        return;
+    static constexpr const char* kLabels[] = {"",         "uv.tool.unwrap",  "uv.tool.resolve",
+                                              "uv.tool.pack", "uv.tool.project", "uv.tool.set_density"};
+    // An open projector lands first, as its own entry, so the cursor read
+    // here is the command's alone.
+    session->Settle();
+    const usize before = session->JournalCursor();
+    const Command command = AdjustCommand(kind, session->UvView());
+    // A projector's frame is its own faces': never the wheel's repeat over
+    // another selection.
+    if (kind == Adjust::Project)
+        Run(command);
+    else
+        Run(command, i18n::tr(kLabels[static_cast<u32>(kind)]), kind == Adjust::Density);
+    adjust_ = {};
+    if (session->JournalCursor() != before)
+        adjust_ = {kind, session->Generation(), session->JournalCursor()};
+}
+
+void UvOverlay::RunSetDensity(f32 texels, u32 resolution) {
+    adjustTexels_ = texels;
+    adjustResolution_ = resolution;
+    RunAdjustable(Adjust::Density);
+}
+
+void UvOverlay::DrawAdjust(edit::EditSession& session) {
+    if (adjust_.kind == Adjust::None)
+        return;
+    // Anything since -- an undo, another edit, an open projector -- and it is
+    // no longer the last thing done.
+    if (session.Generation() != adjust_.generation || session.JournalCursor() != adjust_.cursor ||
+        session.HostToken() != nullptr) {
+        adjust_ = {};
+        return;
+    }
+    const ui::Rect view = ui::ViewportRect(ctx_.app);
+    const f32 pad = ImGui::GetStyle().FramePadding.x;
+    // Over the status line, its notice row too, which it would hide; in the
+    // middle of what the UV window leaves free, and over the window when that
+    // is too narrow.
+    const f32 status = ImGui::GetFrameHeightWithSpacing() * (notice_.empty() ? 1.0f : 2.0f) + pad * 2.0f;
+    const auto [from, to] = window_.FreeBottom(view.min, view.max, status * 4.0f);
+    const f32 x = to - from >= ImGui::GetFontSize() * 18.0f ? (from + to) * 0.5f : (view.min.x + view.max.x) * 0.5f;
+    ImGui::SetNextWindowPos(ImVec2(x, view.max.y - pad * 1.5f - status), ImGuiCond_Always, ImVec2(0.5f, 1.0f));
+    ImGui::SetNextWindowBgAlpha(0.8f);
+    constexpr ImGuiWindowFlags kFlags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize |
+                                        ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing |
+                                        ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoMove;
+    static constexpr const char* kNames[] = {"",         "uv.tool.unwrap",  "uv.tool.resolve",
+                                             "uv.tool.pack", "uv.tool.project", "uv.tool.set_density"};
+    edit::UvViewOptions& options = session.UvView();
+    bool again = false;
+    if (ImGui::Begin("##uvadjust", nullptr, kFlags)) {
+        window_.DrawUnderCurrent();
+        ImGui::TextDisabled("%s", i18n::tr("uv.adjust.title"));
+        ImGui::SameLine();
+        ImGui::TextUnformatted(i18n::tr(kNames[static_cast<u32>(adjust_.kind)]));
+        if (adjust_.kind == Adjust::Project) {
+            // The landing (Q3), as the caddy has it, and the cylinder's Cap;
+            // the frame stays the one it closed with.
+            edit::UvProjectorRecipe& recipe = adjustRecipe_;
+            const bool world = recipe.size == edit::UvProjectSize::World;
+            ImGui::SameLine();
+            if (ImGui::RadioButton(i18n::tr("uv.projector.density"), !world) && world) {
+                recipe.size = edit::UvProjectSize::ModelDensity;
+                options.projectSize = 0;
+                again = true;
+            }
+            ImGui::SameLine();
+            if (ImGui::RadioButton(i18n::tr("uv.projector.world"), world) && !world) {
+                recipe.size = edit::UvProjectSize::World;
+                options.projectSize = 1;
+                again = true;
+            }
+            if (world) {
+                ImGui::SameLine();
+                ImGui::SetNextItemWidth(ImGui::GetFontSize() * 5.0f);
+                f32 units = recipe.world;
+                if (ImGui::DragFloat("##uvadjustworld", &units, 1.0f, 1.0f, 100000.0f, "%.0f") && units > 0.0f) {
+                    recipe.world = units;
+                    options.projectWorld = units;
+                }
+                again = again || ImGui::IsItemDeactivatedAfterEdit();
+                if (ImGui::IsItemHovered())
+                    ImGui::SetTooltip("%s", i18n::tr("uv.projector.world.tip"));
+            }
+            if (recipe.shape == wem::geom::uv::ProjectShape::Cylinder) {
+                ImGui::SameLine();
+                bool cap = recipe.cap;
+                if (ImGui::Checkbox(i18n::tr("uv.projector.cap"), &cap)) {
+                    recipe.cap = cap;
+                    options.projectCap = cap;
+                    again = true;
+                }
+            }
+        } else if (adjust_.kind == Adjust::Density) {
+            ImGui::SameLine();
+            ImGui::SetNextItemWidth(ImGui::GetFontSize() * 5.0f);
+            f32 texels = adjustTexels_;
+            if (ImGui::DragFloat("##uvadjusttexels", &texels, 1.0f, 1.0f, 100000.0f, "%.0f") && texels > 0.0f)
+                adjustTexels_ = texels;
+            again = again || ImGui::IsItemDeactivatedAfterEdit();
+            ImGui::SameLine();
+            ImGui::TextUnformatted(i18n::tr("uv.adjust.texels"));
+        } else if (adjust_.kind == Adjust::Pack) {
+            ImGui::SameLine();
+            ImGui::SetNextItemWidth(ImGui::GetFontSize() * 4.0f);
+            int padding = static_cast<int>(options.padding);
+            if (ImGui::DragInt(i18n::tr("uv.adjust.margin"), &padding, 0.2f, 0, 64))
+                options.padding = static_cast<u32>(std::clamp(padding, 0, 64));
+            again = again || ImGui::IsItemDeactivatedAfterEdit();
+            ImGui::SameLine();
+            again = ImGui::Checkbox(i18n::tr("uv.adjust.rotate"), &options.rotate) || again;
+        } else {
+            // How it flattened (U6): the two methods, one default.
+            ImGui::SameLine();
+            int method = options.unwrapMethod;
+            again = ImGui::RadioButton(i18n::tr("uv.adjust.conformal"), &method, 0) || again;
+            ImGui::SameLine();
+            again = ImGui::RadioButton(i18n::tr("uv.adjust.min_stretch"), &method, 1) || again;
+            options.unwrapMethod = static_cast<u8>(method);
+        }
+    }
+    ImGui::End();
+    if (again) {
+        const Adjust kind = adjust_.kind;
+        session.Undo();
+        RunAdjustable(kind);
+    }
+}
+
+void UvOverlay::OpenProjector(u32 arg) {
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    if (!session || !Active())
+        return;
+    edit::UvViewOptions& options = session->UvView();
+    options.lastProject = arg;
+    const bool fromView = arg == edit::kProjectView;
+    const auto shape = fromView ? wem::geom::uv::ProjectShape::Planar : static_cast<wem::geom::uv::ProjectShape>(arg);
+    const edit::UvProjectAxis axis =
+        fromView ? edit::UvProjectAxis::View : static_cast<edit::UvProjectAxis>(options.projectAxis);
+    const edit::UvProjectView camera = ProjectView(*session);
+    Run([&](const edit::ElementScope&) { return projector_.Open(*session, shape, axis, camera); });
+}
+
+bool UvOverlay::ProjectorOpen() const {
+    const edit::EditSession* session = ctx_.app.Edit().Session();
+    return session && projector_.IsOpen(*session);
+}
+
+void UvOverlay::ApplyProjector() {
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    const edit::UvProjector* state = session ? projector_.State(*session) : nullptr;
+    if (!state)
+        return;
+    // What Adjust last projects again: the frame and amounts it closed with.
+    adjustRecipe_ = edit::RecipeOf(*state);
+    const usize before = session->JournalCursor();
+    // Through Run, so an overlap it made is said as a command's would be.
+    Run([&](const edit::ElementScope&) {
+        projector_.Apply(*session);
+        return edit::UvRefusal{};
+    });
+    adjust_ = {};
+    if (session->JournalCursor() != before)
+        adjust_ = {Adjust::Project, session->Generation(), session->JournalCursor()};
+}
+
+void UvOverlay::CancelProjector() {
+    if (edit::EditSession* session = ctx_.app.Edit().Session())
+        projector_.Cancel(*session);
+}
 
 bool UvOverlay::Active() const {
     ViewerApp& app = ctx_.app;
@@ -173,6 +390,22 @@ void UvOverlay::SetMeshLevel(bool on) {
         options.tool = edit::UvTool::Select;
 }
 
+bool UvOverlay::FrameSelection() {
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    if (!session || !Active() || session->UvView().meshLevel)
+        return false;
+    const edit::ElementScope scope = Scope(*session);
+    const edit::UvLevel level = session->UvView().level;
+    std::vector<std::vector<u32>> selected(scope.offered.size());
+    for (u32 m = 0; m < selected.size(); ++m) {
+        const edit::UvSelection* picks = edit::ActiveUvPicks(*session).Find(m);
+        const wem::Mesh* at = ViewMesh(*session, scope, m);
+        if (picks && at && scope.offered[m])
+            selected[m] = MeshElementsOf(*at, level, picks->At(level).Items());
+    }
+    return elements_.FrameElements(*session, PublishLevel(level), selected);
+}
+
 void UvOverlay::Select(edit::ElementCommand command) {
     edit::EditSession* session = ctx_.app.Edit().Session();
     if (!session || !Active())
@@ -257,7 +490,8 @@ void UvOverlay::RunNext() {
         Run([](const edit::ElementScope& s) { return edit::LockCmd(s); });
         break;
     case edit::UvNextKind::Unwrap:
-        Run([](const edit::ElementScope& s) { return edit::Unwrap(s); });
+        // What Live left is a slit to open where it lies: a re-solve.
+        Run([](const edit::ElementScope& s) { return edit::ReSolve(s); });
         break;
     case edit::UvNextKind::Pack: {
         const wem::geom::uv::PackOptions pack = edit::PackOptionsOf(options);
@@ -287,6 +521,8 @@ void UvOverlay::DrawNoticeRow() {
 }
 
 void UvOverlay::StandDown() {
+    // Leaving the workspace settles the projector, as it settles any gesture.
+    projector_.StandDown(ctx_.app.Edit().Session());
     if (!active_)
         return;
     active_ = false;
@@ -321,15 +557,28 @@ void UvOverlay::Build() {
         StandDown();
         return;
     }
+    const bool entering = !active_;
     active_ = true;
     // Retired by any change it did not come from: an undo, another edit.
     if (!notice_.empty() && session->Generation() != noticeGeneration_)
         ClearNotice();
     const edit::ElementScope scope = Scope(*session);
-    Interact(*session, scope, blocked);
+    if (entering)
+        edit::SeedUvSelection(scope);
+    // The projector's gizmo and caddy come before the selection's clicks, and
+    // stand back as they do: over a panel or the window, or orbiting with Alt.
+    const ImGuiIO& io = ImGui::GetIO();
+    const bool projecting =
+        projector_.Build(*session, ProjectView(*session), blocked || io.WantCaptureMouse || io.KeyAlt, window_);
+    if (projector_.TakeApply())
+        ApplyProjector();
+    Interact(*session, scope, blocked || projecting);
     SyncChecker(*session);
     Publish(*session, scope);
     DrawStatus(*session);
+    DrawAdjust(*session);
+    // The window says where it is again next frame, if it is still up.
+    window_ = {};
 }
 
 void UvOverlay::SyncChecker(edit::EditSession& session) {
@@ -352,6 +601,10 @@ void UvOverlay::SyncChecker(edit::EditSession& session) {
 }
 
 void UvOverlay::LiveWrite(edit::EditSession& session, const edit::UvTransformGesture& gesture) {
+    LiveWrite(session, gesture.edit.changes);
+}
+
+void UvOverlay::LiveWrite(edit::EditSession& session, std::span<const edit::MeshGeometryEdit::Change> changes) {
     ViewerApp& app = ctx_.app;
     const renderer::model::Actor* actor = app.Playback().FocusActor();
     const edit::ElementViews* views = session.ElementCache().Get<edit::ElementViews>();
@@ -361,11 +614,16 @@ void UvOverlay::LiveWrite(edit::EditSession& session, const edit::UvTransformGes
     const wem::Model& model = session.Document().models[session.ModelIndex()];
     // The second slot carries the active set when it is past 0, else set 1.
     const u32 second = session.UvView().set >= 1 ? session.UvView().set : 1u;
-    for (const edit::MeshGeometryEdit::Change& change : gesture.edit.changes) {
-        if (!change.before || !geom::IsModelled(*change.before))
+    // Through a map of the actor on screen only: a mesh the drag welded has
+    // none until the rebuild its weld asked for lands (S6), a frame later --
+    // and the maps made before the weld read the old numbering until then.
+    for (const edit::MeshGeometryEdit::Change& change : changes) {
+        if (!change.before)
             continue;
         const u32 mesh = change.mesh;
-        if (mesh >= views->drawn.size() || mesh >= model.meshes.size())
+        if (mesh >= views->drawn.size() || mesh >= model.meshes.size() ||
+            mesh >= state.geosetElementsTopology.size() ||
+            state.geosetElementsTopology[mesh] != session.TopologyNumbering(mesh))
             continue;
         for (const edit::DrawnMap& map : views->drawn[mesh]) {
             if (map.geoset >= state.geosetElements.size())
@@ -438,6 +696,12 @@ void UvOverlay::Interact(edit::EditSession& session, const edit::ElementScope& s
         SelectIn(session, scope, drag_.Polygon(), pointer);
 }
 
+bool UvOverlay::EdgeInReach(std::span<const edit::PickTarget> targets, const edit::PickView& view,
+                            std::span<const edit::UvViewMesh> meshes) {
+    const edit::ElementPick edge = edit::PickEdge(targets, view, false);
+    return edge.Hit() && edge.pixels <= edit::ViewAutoEdgeReach(targets, view, meshes, edit::kPickEdgePixels);
+}
+
 std::vector<edit::UvViewMesh> UvOverlay::ViewMeshes(edit::EditSession& session, const edit::ElementScope& scope) {
     const std::vector<u32> meshes = edit::UvMeshes(scope);
     // Every target made first: the cache grows as it is asked, and a pointer
@@ -462,10 +726,10 @@ void UvOverlay::SelectAt(edit::EditSession& session, const edit::ElementScope& s
     // Auto (R§14.4): an edge within reach wins, else the face; a modifier keeps
     // the kind already selected.
     const bool modifier = io.KeyCtrl || io.KeyShift;
-    const bool edgeInReach = options.autoLevel && !modifier && edit::PickEdge(targets, view, false).Hit();
+    const std::vector<edit::UvViewMesh> meshes = ViewMeshes(session, scope);
+    const bool edgeInReach = options.autoLevel && !modifier && EdgeInReach(targets, view, meshes);
     const edit::UvLevel level = edit::ClickLevel(options.level, options.autoLevel, modifier, edgeInReach);
-    const edit::UvPickResult pick =
-        edit::PickUvInView(targets, view, ViewMeshes(session, scope), level, doubleClick);
+    const edit::UvPickResult pick = edit::PickUvInView(targets, view, meshes, level, doubleClick);
     const edit::SelectCombine combine =
         edit::CombineOf(io.KeyCtrl, io.KeyShift, doubleClick ? edit::SelectGesture::DoubleClick : edit::SelectGesture::Click);
     edit::UvSelections& picks = session.UvPicksToChange();
@@ -519,9 +783,10 @@ void UvOverlay::HoverAt(edit::EditSession& session, const edit::ElementScope& sc
     const std::vector<edit::PickTarget> targets = elements_.UvTargets(session);
     const edit::PickView view = elements_.UvPickViewAt(pointer);
     const edit::UvViewOptions& options = session.UvView();
-    const bool edgeInReach = options.autoLevel && !modifier && edit::PickEdge(targets, view, false).Hit();
+    const std::vector<edit::UvViewMesh> meshes = ViewMeshes(session, scope);
+    const bool edgeInReach = options.autoLevel && !modifier && EdgeInReach(targets, view, meshes);
     hoverLevel_ = edit::ClickLevel(options.level, options.autoLevel, modifier, edgeInReach);
-    const edit::UvPickResult pick = edit::PickUvInView(targets, view, ViewMeshes(session, scope), hoverLevel_, false);
+    const edit::UvPickResult pick = edit::PickUvInView(targets, view, meshes, hoverLevel_, false);
     hoverMesh_ = pick.empty() ? ~0u : pick.mesh;
     hoverElements_ = pick.elements;
 }
@@ -656,11 +921,15 @@ void UvOverlay::Publish(edit::EditSession& session, const edit::ElementScope& sc
     for (u32 m = 0; m < meshCount; ++m) {
         const edit::PreparedMesh* prepared = scope.views.Of(m);
         const wem::Mesh* at = ViewMesh(session, scope, m);
+        // The target's serial too: an open projector re-cuts it with no
+        // session change to say so.
+        const edit::UvPickTarget* target = prepared && at && scope.offered[m] ? edit::CachedUvTarget(scope, m) : nullptr;
         u64 key = ~0ull;
-        if (prepared && at && scope.offered[m]) {
+        if (target) {
             key = (static_cast<u64>(prepared->key.topology) << 40) ^ (static_cast<u64>(prepared->key.positions) << 20) ^
                   (static_cast<u64>(session.Generation()) << 4) ^ static_cast<u64>(options.set) ^
-                  (options.stretch ? (static_cast<u64>(options.stretchThreshold * 1000.0f) << 52) : 0ull);
+                  (options.stretch ? (static_cast<u64>(options.stretchThreshold * 1000.0f) << 52) : 0ull) ^
+                  (target->serial * 0x9E3779B97F4A7C15ull);
         }
         if (key == marksKey_[m])
             continue;
@@ -669,22 +938,15 @@ void UvOverlay::Publish(edit::EditSession& session, const edit::ElementScope& sc
         cuts_[m].clear();
         marks_[m].clear();
         flagged_[m].clear();
-        const edit::UvPickTarget* target = key != ~0ull ? edit::CachedUvTarget(scope, m) : nullptr;
         if (!target || !at->hasConnectivity())
             continue;
-        const geom::Topology& topology = at->topology();
-        const std::span<const u8> markBits =
-            at->attributes.get<const u8>(geom::names::uvSeam(options.set), geom::Domain::Edge);
-        for (u32 e = 0; e < topology.edgeCount(); ++e) {
-            const geom::HalfedgeId h0 = geom::Topology::halfedge(geom::EdgeId(e), 0);
-            const geom::HalfedgeId h1 = geom::Topology::halfedge(geom::EdgeId(e), 1);
-            if (topology.isDeleted(geom::EdgeId(e)) || !topology.face(h0).valid() || !topology.face(h1).valid())
-                continue;
-            const bool joined = target->islands.wedgeOf(h0) == target->islands.wedgeOf(topology.next(h1)) &&
-                                target->islands.wedgeOf(topology.next(h0)) == target->islands.wedgeOf(h1);
-            if (!joined)
+        // A mark no solve has opened is sent as a mark alone, which draws
+        // dashed; one that cuts is a seam (U4).
+        for (u32 e = 0; e < target->meshEdges.size(); ++e) {
+            const u8 state = target->meshEdges[e];
+            if ((state & edit::UvPickTarget::kEdgeCut) && !(state & edit::UvPickTarget::kEdgePending))
                 cuts_[m].push_back(e);
-            if (e < markBits.size() && markBits[e] != 0)
+            if ((state & edit::UvPickTarget::kEdgeMarked) && !(state & edit::UvPickTarget::kEdgeBorder))
                 marks_[m].push_back(e);
         }
         if (options.stretch) {
@@ -732,10 +994,13 @@ void UvOverlay::Publish(edit::EditSession& session, const edit::ElementScope& sc
         if (const edit::UvPickTarget* target = edit::CachedUvTarget(scope, shared.mesh)) {
             const u32 island = target->islands.islandOf(shared.face);
             if (island != wem::kInvalidIndex) {
-                const std::span<const u32> faces = target->islands.facesOf(island);
                 hoverMesh = shared.mesh;
                 hoverLevel = edit::UvLevel::Face;
-                hover.assign(faces.begin(), faces.end());
+                const std::vector<u32> ring =
+                    shared.stack ? edit::UvTwinRing(*target, edit::UvLevel::Island, shared.face) : std::vector<u32>{shared.face};
+                for (const u32 face : ring)
+                    for (const u32 f : target->islands.facesOf(target->islands.islandOf(face)))
+                        hover.push_back(f);
             }
         }
     }
@@ -779,21 +1044,26 @@ void UvOverlay::DrawStatus(edit::EditSession& session) {
     // not a line of text, because the notice's button is clicked.
     const ui::Rect view = ui::ViewportRect(ctx_.app);
     const f32 pad = ImGui::GetStyle().FramePadding.x;
-    ImGui::SetNextWindowPos(ImVec2(view.min.x + pad * 2.0f, view.max.y - pad * 1.5f), ImGuiCond_Always,
-                            ImVec2(0.0f, 1.0f));
+    // Beside the UV window, on whichever side has more room, and wrapped short
+    // of it; a stretch too narrow to read is left to the window's own line,
+    // which says the same.
+    const f32 height = ImGui::GetFrameHeightWithSpacing() * 2.0f + pad * 2.0f;
+    const auto [from, to] = window_.FreeBottom(view.min, view.max, height);
+    const f32 room = to - from - pad * 6.0f;
+    if (room < ImGui::GetFontSize() * 14.0f)
+        return;
+    ImGui::SetNextWindowPos(ImVec2(from + pad * 2.0f, view.max.y - pad * 1.5f), ImGuiCond_Always, ImVec2(0.0f, 1.0f));
     ImGui::SetNextWindowBgAlpha(0.55f);
     constexpr ImGuiWindowFlags kFlags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize |
                                         ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing |
                                         ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoMove;
-    // Short of the UV window, which has its own.
-    const f32 wrap = statusLimit_ > view.min.x ? statusLimit_ - view.min.x - pad * 6.0f : 0.0f;
-    statusLimit_ = 0.0f;
+    const bool beside = from > view.min.x || to < view.max.x;
     if (ImGui::Begin("##uvstatus", nullptr, kFlags))
-        StatusRow(session, std::max(wrap, 0.0f));
+        StatusRow(session, beside ? room : 0.0f);
     ImGui::End();
 }
 
-void UvOverlay::StatusRow(edit::EditSession& session, f32 wrap) {
+void UvOverlay::StatusRow(edit::EditSession& session, f32 wrap, const char* gizmoKind, const char* gizmoHint) {
     const edit::UvViewOptions& options = session.UvView();
     const char* kind = nullptr;
     const char* hint = nullptr;
@@ -816,6 +1086,10 @@ void UvOverlay::StatusRow(edit::EditSession& session, f32 wrap) {
                                                  "uv.status.hint.island"};
         kind = i18n::tr(kKinds[static_cast<u32>(options.level)]);
         hint = i18n::tr(kHints[static_cast<u32>(options.level)]);
+    }
+    if (gizmoKind && gizmoHint) {
+        kind = gizmoKind;
+        hint = gizmoHint;
     }
     if (wrap > 0.0f)
         ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + wrap);

@@ -874,6 +874,30 @@ void ViewerUI::HandleShortcuts() {
     if (editing && state.workspace == Workspace::Uv && uvOverlay_.Active()) {
         edit::UvViewOptions& uvView = session->UvView();
         const auto run = [this](auto command) { uvOverlay_.Run(command); };
+        // The projector's own (EDIT_MODE_UV_AUDIT.md §4.1): Enter applies, Esc
+        // cancels, and W, E, R pick its gizmo over the 3D view.
+        if (uvOverlay_.ProjectorOpen()) {
+            if (Pressed(Hotkey::Apply)) {
+                uvOverlay_.ApplyProjector();
+                return;
+            }
+            if (Pressed(Hotkey::Cancel)) {
+                uvOverlay_.CancelProjector();
+                return;
+            }
+            if (!uvWindow_.Hovered()) {
+                static constexpr std::pair<Hotkey, tools::GizmoMode> kModes[] = {
+                    {Hotkey::Move, tools::GizmoMode::Move},
+                    {Hotkey::Rotate, tools::GizmoMode::Rotate},
+                    {Hotkey::Scale, tools::GizmoMode::Scale},
+                };
+                for (const auto& [hotkey, mode] : kModes)
+                    if (Pressed(hotkey)) {
+                        uvOverlay_.SetProjectorMode(mode);
+                        return;
+                    }
+            }
+        }
         constexpr std::pair<Hotkey, edit::UvLevel> kLevels[] = {
             {Hotkey::Level1, edit::UvLevel::Vertex},
             {Hotkey::Level2, edit::UvLevel::Edge},
@@ -885,7 +909,7 @@ void ViewerUI::HandleShortcuts() {
                 const bool again = !uvView.meshLevel && !uvView.autoLevel && uvView.level == level;
                 uvView.autoLevel = again;
                 if (!again)
-                    uvView.level = level;
+                    edit::SetUvLevel(uvOverlay_.Scope(*session), level);
                 uvOverlay_.SetMeshLevel(false);
                 return;
             }
@@ -905,9 +929,10 @@ void ViewerUI::HandleShortcuts() {
                 uvWindow_.SetGizmo(UvWindow::Gizmo::None);
             return;
         }
-        if (Pressed(Hotkey::UvCutTool)) {
-            uvView.tool = edit::UvTool::CutBrush;
-            uvView.meshLevel = false;
+        // `K` again, or Cancel, puts the brush down (a stroke in progress holds
+        // the button, which keeps every key here away).
+        if (Pressed(Hotkey::UvCutTool) || (uvView.tool == edit::UvTool::CutBrush && Pressed(Hotkey::Cancel))) {
+            edit::ToggleCutBrush(uvView);
             return;
         }
         if (uvWindow_.Hovered()) {
@@ -934,7 +959,11 @@ void ViewerUI::HandleShortcuts() {
             return;
         }
         if (Pressed(Hotkey::UvUnwrap)) {
-            run([](const edit::ElementScope& s) { return edit::Unwrap(s); });
+            uvOverlay_.RunAdjustable(UvOverlay::Adjust::Unwrap);
+            return;
+        }
+        if (Pressed(Hotkey::UvResolve)) {
+            uvOverlay_.RunAdjustable(UvOverlay::Adjust::ReSolve);
             return;
         }
         if (Pressed(Hotkey::UvRelax)) {
@@ -947,8 +976,7 @@ void ViewerUI::HandleShortcuts() {
             return;
         }
         if (Pressed(Hotkey::UvPack)) {
-            const wem::geom::uv::PackOptions pack = edit::PackOptionsOf(uvView);
-            run([pack](const edit::ElementScope& s) { return edit::PackCmd(s, pack); });
+            uvOverlay_.RunAdjustable(UvOverlay::Adjust::Pack);
             return;
         }
         if (Pressed(Hotkey::UvStackMirrored)) {
@@ -983,15 +1011,16 @@ void ViewerUI::HandleShortcuts() {
         if (Pressed(Hotkey::UvSetDensity)) {
             // The selection's own density, as the ribbon's button takes it.
             const u32 r = uvView.packResolution;
-            const f32 texels = edit::SelectionDensity(uvOverlay_.Scope(*session), r);
-            run([texels, r](const edit::ElementScope& s) { return edit::SetDensityCmd(s, texels, r); });
+            uvOverlay_.RunSetDensity(edit::SelectionDensity(uvOverlay_.Scope(*session), r), r);
             return;
         }
         if (Pressed(Hotkey::Frame)) {
-            if (uvView.meshLevel)
+            // Over the window, the window's own framing, and the 3D camera
+            // stays; else the UV selection, or with none the meshes (S1).
+            if (uvWindow_.Hovered())
+                uvWindow_.Frame();
+            else if (uvView.meshLevel || !uvOverlay_.FrameSelection())
                 meshOverlay_.FrameSelection();
-            else
-                elementOverlay_.FrameSelection();
             return;
         }
         constexpr std::pair<Hotkey, edit::ElementCommand> kSelect[] = {
@@ -2171,14 +2200,41 @@ bool ViewerUI::OpenUvForShot(std::string_view panel) {
         if (target->islands.islandOf(f) == bestIsland)
             island.push_back(f);
     session->UvPicksToChange().Of(bestMesh).faces.AddAll(island);
-    if (panel == "edit-uv-window" || panel == "edit-uv-layout" || panel == "edit-uv-window-tools")
+    const bool cursor = panel == "edit-uv-gizmo-cursor";
+    const bool gizmo =
+        panel == "edit-uv-gizmo-move" || panel == "edit-uv-gizmo-rotate" || panel == "edit-uv-gizmo-scale" || cursor;
+    const bool adjust = panel == "edit-uv-adjust-project" || panel == "edit-uv-adjust-density";
+    // `-left`: the window dragged over the view's left, a strip of the view
+    // showing past it, where the 3D view's status line once wrapped a letter a
+    // line; the projector's caddy has to stay clear of it and over it.
+    const bool left = panel == "edit-uv-window-left" || panel == "edit-uv-projector-left";
+    if (left)
+        uvWindow_.PlaceForShot(48.0f, 0.42f);
+    if (panel == "edit-uv-window" || panel == "edit-uv-layout" || panel == "edit-uv-window-tools" || gizmo || adjust ||
+        left)
         uvWindow_.Frame();
     if (panel == "edit-uv-layout")
         uvPanel_.ScrollToEndForShot();
-    if (panel == "edit-uv-window-tools")
+    if (panel == "edit-uv-window-tools" || panel == "edit-uv-window-left")
         options.tool = edit::UvTool::CutBrush;
+    if (cursor) {
+        // The 2D cursor as the pivot, at the island's lower left, off its box.
+        Vector2f low{1e30f, 1e30f};
+        for (const u32 f : island)
+            if (f + 1 < target->faceOffsets.size())
+                for (u32 i = target->faceOffsets[f]; i < target->faceOffsets[f + 1]; ++i)
+                    low = {std::min(low.x, target->wedgeUv[target->faceWedges[i]].x),
+                           std::min(low.y, target->wedgeUv[target->faceWedges[i]].y)};
+        options.pivot = edit::UvPivot::Cursor;
+        options.cursor = low;
+    }
+    if (gizmo)
+        uvWindow_.SetGizmo(panel == "edit-uv-gizmo-rotate" || cursor ? UvWindow::Gizmo::Rotate
+                           : panel == "edit-uv-gizmo-scale"          ? UvWindow::Gizmo::Scale
+                                                                     : UvWindow::Gizmo::Move);
     return panel == "edit-uv" || panel == "edit-uv-window" || panel == "edit-uv-layout" || panel == "edit-uv-pack" ||
-           panel == "edit-uv-occlusion" || panel == "edit-uv-window-tools" || panel == "edit-uv-overlaps";
+           panel == "edit-uv-occlusion" || panel == "edit-uv-window-tools" || panel == "edit-uv-overlaps" ||
+           panel == "edit-uv-projector" || panel == "edit-uv-projector-cylinder" || gizmo || adjust || left;
 }
 
 // `-redo` is set 0 made again from nothing, as an artist would: Clear set,
@@ -2283,12 +2339,58 @@ bool ViewerUI::EditUvAfterSettleForShot(std::string_view panel) {
         std::fprintf(stderr, "[uishot] edit-uv-overlaps: %zu texels covered twice\n", texels);
         return app.Edit().Apply();
     }
+    if (panel == "edit-uv-projector" || panel == "edit-uv-projector-cylinder" || panel == "edit-uv-projector-left") {
+        // The biggest island under the projector (EDIT_MODE_UV_AUDIT.md §4.1),
+        // left open with its shape, gizmo and caddy up: a plane fitted to it,
+        // or a cylinder round it.
+        options.projectAxis = 0;
+        const bool round = panel == "edit-uv-projector-cylinder";
+        uvOverlay_.OpenProjector(round ? 1u : 0u);
+        if (!uvOverlay_.ProjectorOpen())
+            return refused();
+        uvWindow_.Frame();
+        // Where it landed: the selection's UV bounds, a degenerate map's tell.
+        Vector2f low{1e30f, 1e30f};
+        Vector2f high{-1e30f, -1e30f};
+        const wem::Model& model = session->Document().models[session->ModelIndex()];
+        for (u32 m = 0; m < session->UvPicks().meshes.size() && m < model.meshes.size(); ++m) {
+            const wem::Mesh& mesh = model.meshes[m];
+            const std::span<const Vector2f> uvs =
+                mesh.attributes.get<const Vector2f>(wem::geom::names::uv(options.set), wem::geom::Domain::Halfedge);
+            if (!mesh.hasConnectivity())
+                continue;
+            for (const u32 f : session->UvPicks().meshes[m].faces.Items())
+                for (const wem::geom::HalfedgeId h : mesh.topology().fh(wem::geom::FaceId(f)))
+                    if (h.index() < uvs.size()) {
+                        low = {std::min(low.x, uvs[h.index()].x), std::min(low.y, uvs[h.index()].y)};
+                        high = {std::max(high.x, uvs[h.index()].x), std::max(high.y, uvs[h.index()].y)};
+                    }
+        }
+        std::fprintf(stderr, "[uishot] %.*s: the projector is open, the faces over [%.4f, %.4f] - [%.4f, %.4f]\n",
+                     static_cast<int>(panel.size()), panel.data(), low.x, low.y, high.x, high.y);
+        return true;
+    }
     if (panel == "edit-uv-occlusion") {
         uvPanel_.Occlusion();
         if (options.set != 1)
             return refused();
         options.backdrop = edit::UvBackdrop::Checker;
         return app.Edit().Apply();
+    }
+    if (panel == "edit-uv-adjust-project") {
+        // A plane over the biggest island, applied: Adjust last's landing row.
+        options.projectAxis = 0;
+        uvOverlay_.OpenProjector(0u);
+        if (!uvOverlay_.ProjectorOpen())
+            return refused();
+        uvOverlay_.ApplyProjector();
+        return true;
+    }
+    if (panel == "edit-uv-adjust-density") {
+        // The biggest island at twice its density: Adjust last's texels field.
+        const u32 r = options.packResolution;
+        uvOverlay_.RunSetDensity(2.0f * edit::SelectionDensity(uvOverlay_.Scope(*session), r), r);
+        return true;
     }
     return false;
 }

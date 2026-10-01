@@ -12,6 +12,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <cmath>
 #include <vector>
 
 using namespace whiteout;
@@ -132,6 +133,80 @@ TEST_CASE("uv pick: the marquee at every level", "[edit][uv][pick]") {
     CHECK(islands[0].elements == std::vector<u32>{0, 1});
 }
 
+TEST_CASE("uv pick: the grid picks what a walk over every face picks", "[edit][uv][pick]") {
+    // EDIT_MODE_UV_AUDIT.md W2: 12 x 12 quads laid out as three islands of
+    // unequal size, one sheared, so cells hold faces of different islands.
+    std::vector<Vector3f> positions;
+    for (u32 y = 0; y <= 12; ++y)
+        for (u32 x = 0; x <= 12; ++x)
+            positions.push_back(Vector3f{static_cast<f32>(x), static_cast<f32>(y), 0.0f});
+    std::vector<std::vector<u32>> faces;
+    std::vector<std::vector<Vector2f>> uvs;
+    for (u32 y = 0; y < 12; ++y)
+        for (u32 x = 0; x < 12; ++x) {
+            faces.push_back({y * 13 + x, y * 13 + x + 1, (y + 1) * 13 + x + 1, (y + 1) * 13 + x});
+            const Vector2f offset = x < 6 ? Vector2f{0.0f, 0.0f} : y < 6 ? Vector2f{0.3f, 0.1f} : Vector2f{0.1f, 0.5f};
+            std::vector<Vector2f> quad;
+            for (const auto& [cx, cy] : {std::pair{x, y}, std::pair{x + 1, y}, std::pair{x + 1, y + 1}, std::pair{x, y + 1}})
+                quad.push_back(Vector2f{cx / 24.0f + offset.x + (x >= 6 && y < 6 ? cy / 40.0f : 0.0f), cy / 24.0f + offset.y});
+            uvs.push_back(quad);
+        }
+    const wem::Mesh mesh = Quads(positions, faces, uvs);
+    const edit::UvPickTarget gridded = edit::MakeUvPickTarget(mesh, 0, 0);
+    REQUIRE(gridded.gridColumns > 1u);
+    REQUIRE(gridded.islands.count >= 3u);
+    edit::UvPickTarget walked = gridded;
+    walked.gridColumns = 0;
+    walked.gridRows = 0;
+    const edit::UvPickTarget a[] = {gridded};
+    const edit::UvPickTarget b[] = {walked};
+    u32 hits = 0;
+    for (const f32 zoom : {60.0f, 400.0f, 3000.0f})
+        for (u32 i = 0; i <= 60; ++i)
+            for (u32 j = 0; j <= 60; ++j) {
+                const Vector2f p{-0.05f + i * 0.021f, -0.05f + j * 0.021f};
+                for (const edit::UvLevel level :
+                     {edit::UvLevel::Vertex, edit::UvLevel::Edge, edit::UvLevel::Face, edit::UvLevel::Island}) {
+                    const edit::UvPickResult x = edit::PickUvAt(a, p, 8.0f, 6.0f, zoom, level);
+                    const edit::UvPickResult y = edit::PickUvAt(b, p, 8.0f, 6.0f, zoom, level);
+                    INFO("at " << p.x << ", " << p.y << " zoom " << zoom << " level " << static_cast<u32>(level));
+                    CHECK(x.elements == y.elements);
+                    CHECK(x.primary == y.primary);
+                    hits += x.empty() ? 0u : 1u;
+                }
+            }
+    CHECK(hits > 1000u);
+}
+
+TEST_CASE("uv pick: a mark that separates is a cut, one that slits waits dashed", "[edit][uv][pick]") {
+    // EDIT_MODE_UV_AUDIT.md U4. The pair's middle mark parts two islands.
+    const wem::Mesh pair = MarkedPair();
+    const edit::UvPickTarget target = edit::MakeUvPickTarget(pair, 0, 0);
+    const geom::HalfedgeId middle = pair.topology().findHalfedge(geom::VertexId(1), geom::VertexId(4));
+    const u8 state = target.EdgeStateOf(geom::Topology::edge(middle).value());
+    CHECK((state & edit::UvPickTarget::kEdgeMarked) != 0);
+    CHECK((state & edit::UvPickTarget::kEdgeCut) != 0);
+    CHECK((state & edit::UvPickTarget::kEdgePending) == 0);
+
+    // Three quads in a row with the lower half of one inner edge marked: a
+    // slit into one island, still agreeing, so it waits for Unwrap.
+    wem::Mesh strip = Quads({{0, 0, 0}, {1, 0, 0}, {2, 0, 0}, {0, 1, 0}, {1, 1, 0}, {2, 1, 0}, {0, 2, 0}, {1, 2, 0}, {2, 2, 0}},
+                            {{0, 1, 4, 3}, {1, 2, 5, 4}, {3, 4, 7, 6}, {4, 5, 8, 7}},
+                            {{{0, 0}, {0.5f, 0}, {0.5f, 0.5f}, {0, 0.5f}},
+                             {{0.5f, 0}, {1, 0}, {1, 0.5f}, {0.5f, 0.5f}},
+                             {{0, 0.5f}, {0.5f, 0.5f}, {0.5f, 1}, {0, 1}},
+                             {{0.5f, 0.5f}, {1, 0.5f}, {1, 1}, {0.5f, 1}}});
+    uv::EnsureUvSet(strip, 0);
+    const geom::HalfedgeId lower = strip.topology().findHalfedge(geom::VertexId(1), geom::VertexId(4));
+    const geom::EdgeId slit[] = {geom::Topology::edge(lower)};
+    uv::ApplyMarks(strip, 0, slit, true);
+    const edit::UvPickTarget slitTarget = edit::MakeUvPickTarget(strip, 0, 0);
+    REQUIRE(slitTarget.islands.count == 1u);
+    const u8 waiting = slitTarget.EdgeStateOf(slit[0].value());
+    CHECK((waiting & edit::UvPickTarget::kEdgePending) != 0);
+    CHECK(edit::UvMarkPending(strip, slitTarget.islands, 0, slit[0].value()));
+}
+
 // ---- The 3D view (EDIT_MODE_UV_REDESIGN.md §6.4, §14.4) --------------------------
 
 namespace {
@@ -205,6 +280,62 @@ TEST_CASE("uv pick: Auto takes an edge within reach and a face beyond it", "[edi
     const edit::UvPickResult face =
         edit::PickUvInView(sheet.targets, ViewAt(1.035f, 1.5f), sheet.meshes, edit::UvLevel::Face, false);
     CHECK(face.elements == std::vector<u32>{4}); // the middle quad
+}
+
+TEST_CASE("uv pick: Auto's reach is a third of the face's inradius when that is less", "[edit][uv][pick]") {
+    // EDIT_MODE_UV_AUDIT.md S3. Close up, a quad 200 pixels across leaves the
+    // full six pixels; far out, at 10 pixels across, a third of its 5-pixel
+    // inradius -- so a click 4 pixels from an edge takes the face.
+    const Sheet3 sheet;
+    CHECK(edit::ViewAutoEdgeReach(sheet.targets, ViewAt(1.5f, 1.5f), sheet.meshes, 6.0f) == 6.0f);
+    edit::PickView distant = ViewAt(1.4f, 1.5f);
+    constexpr f32 kFar = 0.02f;
+    distant.viewProjection.data[0][0] = kFar;
+    distant.viewProjection.data[3][0] = -kCx * kFar;
+    distant.viewProjection.data[1][1] = kFar;
+    distant.viewProjection.data[3][1] = -kCy * kFar;
+    const Vector2f n{(1.4f - kCx) * kFar, (1.5f - kCy) * kFar};
+    distant.pointer = {(n.x * 0.5f + 0.5f) * 1000.0f, (0.5f - n.y * 0.5f) * 1000.0f};
+    const f32 reach = edit::ViewAutoEdgeReach(sheet.targets, distant, sheet.meshes, 6.0f);
+    CHECK(std::abs(reach - 5.0f / 3.0f) < 0.05f);
+    const edit::ElementPick edge = edit::PickEdge(sheet.targets, distant, false);
+    REQUIRE(edge.Hit());
+    CHECK(edge.pixels > reach);
+    // So Auto's click there is the face's: the level, then the face it takes.
+    CHECK(edit::ClickLevel(edit::UvLevel::Edge, true, false, edge.pixels <= reach) == edit::UvLevel::Face);
+    const edit::UvPickResult face =
+        edit::PickUvInView(sheet.targets, distant, sheet.meshes, edit::UvLevel::Face, false);
+    CHECK(face.elements == std::vector<u32>{4});
+
+    // The window's, by the same rule in UV space.
+    const wem::Mesh pair = MarkedPair();
+    const edit::UvPickTarget target = edit::MakeUvPickTarget(pair, 0, 0);
+    const edit::UvPickTarget* targets[] = {&target};
+    CHECK(edit::UvAutoEdgeReach(targets, Vector2f{0.5f, 0.5f}, 100.0f, 6.0f) == 6.0f);
+    CHECK(std::abs(edit::UvAutoEdgeReach(targets, Vector2f{0.5f, 0.5f}, 10.0f, 6.0f) - 5.0f / 3.0f) < 0.01f);
+    CHECK(edit::UvAutoEdgeReach(targets, Vector2f{5.0f, 5.0f}, 10.0f, 6.0f) == 6.0f);
+    // Four pixels from the middle edge at 10 pixels a quad: in the full six
+    // pixels' reach, out of Auto's, so the click takes the face, as the window
+    // asks it.
+    const Vector2f near{0.6f, 0.5f};
+    CHECK_FALSE(edit::PickUvAt(targets, near, 8.0f, 6.0f, 10.0f, edit::UvLevel::Edge).empty());
+    const f32 windowReach = edit::UvAutoEdgeReach(targets, near, 10.0f, 6.0f);
+    const bool inReach = !edit::PickUvAt(targets, near, 8.0f, windowReach, 10.0f, edit::UvLevel::Edge).empty();
+    CHECK_FALSE(inReach);
+    CHECK(edit::ClickLevel(edit::UvLevel::Face, true, false, inReach) == edit::UvLevel::Face);
+    const edit::UvPickResult picked = edit::PickUvAt(targets, near, 8.0f, windowReach, 10.0f, edit::UvLevel::Face);
+    CHECK(picked.elements == std::vector<u32>{0});
+}
+
+TEST_CASE("uv pick: an edge picked on the model takes both its UV sides", "[edit][uv][pick]") {
+    // EDIT_MODE_UV_AUDIT.md S5: the pair's middle edge is marked, so it is two
+    // UV edges, and a 3D click names the edge, not a side.
+    edit::PreparedMesh prepared = edit::PrepareView(MarkedPair(), {});
+    const edit::UvPickTarget target = edit::MakeUvPickTarget(*prepared.copy, 0, 0);
+    const std::vector<edit::PickTarget> targets = {{0, &prepared.points, &prepared.cast}};
+    const std::vector<edit::UvViewMesh> meshes = {{prepared.copy.get(), &prepared.points, &target}};
+    const edit::UvPickResult picked = edit::PickUvInView(targets, ViewAt(1.0f, 0.5f), meshes, edit::UvLevel::Edge, false);
+    CHECK(picked.elements.size() == 2u);
 }
 
 TEST_CASE("uv pick: a modifier click never changes the level, nor does a held one", "[edit][uv][pick]") {

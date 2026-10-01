@@ -25,7 +25,10 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <cmath>
+#include <cstring>
 #include <functional>
+#include <memory>
 #include <source_location>
 #include <string>
 #include <vector>
@@ -41,27 +44,27 @@ namespace {
 constexpr u32 kColumns = 4;
 constexpr u32 kRows = 2;
 
-/// The sheet: `kColumns` x `kRows` quads in the xy plane, set 0 the tile,
+/// The sheet: @p columns x @p rows quads in the xy plane, set 0 the tile,
 /// set 1 the tile at half size.
-wem::Mesh Sheet() {
+wem::Mesh Sheet(u32 columns, u32 rows) {
     geom::MeshBuilder builder;
     wem::MeshSection section;
     section.name = "sheet";
     section.materialSlot = 0;
     builder.addSection(std::move(section));
     std::vector<geom::VertexId> v;
-    for (u32 y = 0; y <= kRows; ++y)
-        for (u32 x = 0; x <= kColumns; ++x)
+    for (u32 y = 0; y <= rows; ++y)
+        for (u32 x = 0; x <= columns; ++x)
             v.push_back(builder.addVertex(Vector3f{static_cast<f32>(x), static_cast<f32>(y), 0.0f}));
-    const auto at = [&](u32 x, u32 y) { return v[y * (kColumns + 1) + x]; };
-    for (u32 y = 0; y < kRows; ++y) {
-        for (u32 x = 0; x < kColumns; ++x) {
+    const auto at = [&](u32 x, u32 y) { return v[y * (columns + 1) + x]; };
+    for (u32 y = 0; y < rows; ++y) {
+        for (u32 x = 0; x < columns; ++x) {
             const geom::VertexId corners[4] = {at(x, y), at(x + 1, y), at(x + 1, y + 1), at(x, y + 1)};
             const u32 cx[4] = {x, x + 1, x + 1, x};
             const u32 cy[4] = {y, y, y + 1, y + 1};
             const geom::FaceId face = builder.addFace(corners, 0);
             for (u32 c = 0; c < 4; ++c) {
-                const Vector2f tile{static_cast<f32>(cx[c]) / kColumns, static_cast<f32>(cy[c]) / kRows};
+                const Vector2f tile{static_cast<f32>(cx[c]) / columns, static_cast<f32>(cy[c]) / rows};
                 builder.setCornerAttr(face, c, geom::names::kNormal, Vector3f{0, 0, 1});
                 builder.setCornerAttr(face, c, geom::names::uv(0), tile);
                 builder.setCornerAttr(face, c, geom::names::uv(1), Vector2f{tile.x * 0.5f, tile.y * 0.5f});
@@ -97,7 +100,7 @@ wem::Material Material() {
     return material;
 }
 
-wem::Document Fixture() {
+wem::Document Fixture(u32 columns, u32 rows) {
     wem::Document document;
     document.declare(wem::ProfileId::Wc3Reforged);
     document.defaultProfile = wem::ProfileId::Wc3Reforged;
@@ -109,7 +112,7 @@ wem::Document Fixture() {
     document.textures = {diffuse, normal};
     wem::Model model;
     model.name = "sheet";
-    model.meshes.push_back(Sheet());
+    model.meshes.push_back(Sheet(columns, rows));
     model.addSlot("sheet");
     wem::ProfileMaterialSet set;
     set.profile = wem::ProfileId::Wc3Reforged;
@@ -128,7 +131,8 @@ struct Bench {
     edit::ElementViews views;
     std::vector<u8> offered;
 
-    Bench() : session(Fixture(), wem::ProfileId::Wc3Reforged) {
+    explicit Bench(u32 columns = kColumns, u32 rows = kRows)
+        : session(Fixture(columns, rows), wem::ProfileId::Wc3Reforged) {
         session.UvView().live = false;
         session.UvView().mirror = false;
         Refresh();
@@ -249,6 +253,133 @@ TEST_CASE("uv edits: the first edit welds, a no-op leaves nothing behind", "[edi
     bench.session.UvPicksToChange().Of(0).corners.SetAll({corner});
     JournalsOnce(bench, [](const edit::ElementScope& s) { return edit::Pin(s); });
     CHECK(geom::IsModelled(bench.Mesh()));
+}
+
+TEST_CASE("uv edits: a first visit alone is no edit, and Unwrap with nothing to do says so", "[edit][uv]") {
+    // EDIT_MODE_UV_AUDIT.md U2: EnsureUvSet writes the file's layout as layers
+    // and changes nothing, so a command that did only that journals nothing.
+    Bench bench;
+    const std::vector<u8> before = wem::ReflectBytes(bench.session.Document());
+    bench.session.UvView().level = edit::UvLevel::Face;
+    bench.session.UvPicksToChange().ClearAt(edit::UvLevel::Face);
+    const edit::UvRefusal said = edit::Unwrap(bench.Scope());
+    REQUIRE(said.key != nullptr);
+    CHECK(std::string(said.key) == "edit.uv.unwrap.nothing");
+    CHECK(bench.session.JournalSize() == 0u);
+    CHECK(wem::ReflectBytes(bench.session.Document()) == before);
+    CHECK_FALSE(geom::IsModelled(bench.Mesh()));
+    CHECK_FALSE(edit::UnwrapHasWork(bench.Scope()));
+    // Mirror marks with nothing marked to mirror.
+    bench.session.UvView().mirror = true;
+    CHECK_FALSE(edit::MirrorMarksCmd(bench.Scope()).Refused());
+    CHECK(bench.session.JournalSize() == 0u);
+    CHECK(wem::ReflectBytes(bench.session.Document()) == before);
+}
+
+TEST_CASE("uv edits: a slit waits dashed until Unwrap opens it", "[edit][uv]") {
+    // EDIT_MODE_UV_AUDIT.md U4, with Live off: the lower half of column 2 is a
+    // slit into the one island, pending; Unwrap opens it; the upper half then
+    // separates the sheet in two, which is a cut with no solve at all.
+    Bench bench;
+    const u32 lower = bench.SideAt(2, 0, 2, 1);
+    const u32 edge = geom::Topology::edge(geom::HalfedgeId(lower)).value();
+    bench.SelectEdges({lower});
+    JournalsOnce(bench, [](const edit::ElementScope& s) { return edit::MarkSelection(s, true); });
+    const auto stateOf = [&](u32 e) { return edit::MakeUvPickTarget(bench.View(), 0, 0).EdgeStateOf(e); };
+    CHECK((stateOf(edge) & edit::UvPickTarget::kEdgePending) != 0);
+    CHECK(edit::UnwrapHasWork(bench.Scope()));
+
+    bench.session.UvPicksToChange().ClearAt(edit::UvLevel::Edge);
+    bench.session.UvView().level = edit::UvLevel::Face;
+    JournalsOnce(bench, [](const edit::ElementScope& s) { return edit::Unwrap(s); });
+    CHECK((stateOf(edge) & edit::UvPickTarget::kEdgePending) == 0);
+    CHECK((stateOf(edge) & edit::UvPickTarget::kEdgeCut) != 0);
+    CHECK_FALSE(edit::UnwrapHasWork(bench.Scope()));
+
+    const u32 upper = bench.SideAt(2, 1, 2, 2);
+    bench.SelectEdges({upper});
+    const std::vector<Vector2f> opened = UvsOf(bench.View(), 0);
+    JournalsOnce(bench, [](const edit::ElementScope& s) { return edit::MarkSelection(s, true); });
+    const u32 upperEdge = geom::Topology::edge(geom::HalfedgeId(upper)).value();
+    CHECK((stateOf(upperEdge) & edit::UvPickTarget::kEdgePending) == 0);
+    CHECK((stateOf(upperEdge) & edit::UvPickTarget::kEdgeCut) != 0);
+    // No solve: not a coordinate moved.
+    const std::vector<Vector2f> cut = UvsOf(bench.View(), 0);
+    REQUIRE(cut.size() == opened.size());
+    CHECK(std::memcmp(cut.data(), opened.data(), cut.size() * sizeof(Vector2f)) == 0);
+}
+
+TEST_CASE("uv edits: new pieces keep a slit open, and a locked island's slit waits", "[edit][uv]") {
+    // U4 on the other paths: a new piece's landing would round a one-ulp
+    // parting shut, so it is parted after the landing; and a locked island's
+    // mark stays dashed for Unlock to open, not parted through its pins.
+    const auto stateOf = [](Bench& bench, u32 e) { return edit::MakeUvPickTarget(bench.View(), 0, 0).EdgeStateOf(e); };
+    {
+        Bench bench;
+        const u32 lower = bench.SideAt(2, 0, 2, 1);
+        const u32 edge = geom::Topology::edge(geom::HalfedgeId(lower)).value();
+        bench.SelectEdges({lower});
+        JournalsOnce(bench, [](const edit::ElementScope& s) { return edit::MarkSelection(s, true); });
+        bench.SelectAllFaces();
+        JournalsOnce(bench, [](const edit::ElementScope& s) { return edit::Unwrap(s); });
+        CHECK((stateOf(bench, edge) & edit::UvPickTarget::kEdgePending) == 0);
+        CHECK((stateOf(bench, edge) & edit::UvPickTarget::kEdgeCut) != 0);
+        CHECK_FALSE(edit::UnwrapHasWork(bench.Scope()));
+    }
+    {
+        Bench bench;
+        bench.SelectAllFaces();
+        JournalsOnce(bench, [](const edit::ElementScope& s) { return edit::LockCmd(s); });
+        const u32 lower = bench.SideAt(2, 0, 2, 1);
+        const u32 edge = geom::Topology::edge(geom::HalfedgeId(lower)).value();
+        bench.SelectEdges({lower});
+        JournalsOnce(bench, [](const edit::ElementScope& s) { return edit::MarkSelection(s, true); });
+        bench.SelectFaces({});
+        edit::Unwrap(bench.Scope());
+        CHECK((stateOf(bench, edge) & edit::UvPickTarget::kEdgePending) != 0);
+    }
+}
+
+TEST_CASE("uv edits: three slits meeting all open, and a slit touching nothing is no work", "[edit][uv]") {
+    // Where three slits meet inside an island, each ulp parting could land a
+    // wedge where one parted before it lies, closing that mark again; each
+    // goes to a place of its own. A slit with both ends inside and no other
+    // mark shares its wedges at both ends: no solve opens it, so U has
+    // nothing to do for it.
+    const auto stateOf = [](Bench& bench, u32 e) { return edit::MakeUvPickTarget(bench.View(), 0, 0).EdgeStateOf(e); };
+    {
+        // Square, so its map is already conformal and LSCM gives it back to
+        // the bit: every slit comes out of the solve closed, for the parting.
+        Bench bench(6, 6);
+        bench.session.UvView().unwrapMethod = 0;
+        std::vector<u32> slits = {bench.SideAt(2, 3, 3, 3), bench.SideAt(3, 3, 4, 3), bench.SideAt(3, 2, 3, 3)};
+        std::sort(slits.begin(), slits.end());
+        bench.SelectEdges(slits);
+        JournalsOnce(bench, [](const edit::ElementScope& s) { return edit::MarkSelection(s, true); });
+        for (const u32 side : slits)
+            CHECK((stateOf(bench, geom::Topology::edge(geom::HalfedgeId(side)).value()) &
+                   edit::UvPickTarget::kEdgePending) != 0);
+        bench.SelectFaces({});
+        JournalsOnce(bench, [](const edit::ElementScope& s) { return edit::Unwrap(s); });
+        for (const u32 side : slits) {
+            const u8 state = stateOf(bench, geom::Topology::edge(geom::HalfedgeId(side)).value());
+            CHECK((state & edit::UvPickTarget::kEdgePending) == 0);
+            CHECK((state & edit::UvPickTarget::kEdgeCut) != 0);
+        }
+        CHECK_FALSE(edit::UnwrapHasWork(bench.Scope()));
+    }
+    {
+        Bench bench(6, 4);
+        const u32 lone = bench.SideAt(1, 1, 1, 2);
+        const u32 edge = geom::Topology::edge(geom::HalfedgeId(lone)).value();
+        bench.SelectEdges({lone});
+        JournalsOnce(bench, [](const edit::ElementScope& s) { return edit::MarkSelection(s, true); });
+        const u8 state = stateOf(bench, edge);
+        CHECK((state & edit::UvPickTarget::kEdgeMarked) != 0);
+        CHECK((state & edit::UvPickTarget::kEdgePending) == 0);
+        CHECK((state & edit::UvPickTarget::kEdgeCut) == 0);
+        CHECK_FALSE(edit::UnwrapHasWork(bench.Scope()));
+    }
 }
 
 TEST_CASE("uv edits: a cut is a stop for the modelling tools' Linked", "[edit][uv]") {
@@ -610,6 +741,226 @@ TEST_CASE("uv edits: selection commands in wedges", "[edit][uv]") {
     bench.SelectFaces({0});
     REQUIRE_FALSE(edit::UvSelect(bench.Scope(), edit::ElementCommand::Grow).Refused());
     CHECK(bench.session.UvPicks().Find(0)->faces.Count() > 1u);
+}
+
+TEST_CASE("uv edits: one selection, converted on every change of level", "[edit][uv]") {
+    // EDIT_MODE_UV_AUDIT.md S4, Blender's rule: down takes what it touches, up
+    // what it encloses, else what it touches -- so a round trip gives back a
+    // selection like this one, not every one (a ring of faces gains its middle).
+    Bench bench;
+    bench.SelectFaces({0, 1});
+    const auto picks = [&]() { return *bench.session.UvPicks().Find(0); };
+    edit::SetUvLevel(bench.Scope(), edit::UvLevel::Vertex);
+    CHECK(picks().faces.Empty());
+    CHECK_FALSE(picks().corners.Empty());
+    edit::SetUvLevel(bench.Scope(), edit::UvLevel::Face);
+    CHECK(picks().faces.Items() == std::vector<u32>{0, 1});
+    CHECK(picks().corners.Empty());
+    edit::SetUvLevel(bench.Scope(), edit::UvLevel::Edge);
+    CHECK(picks().edges.Count() == 7u); // two quads side by side: 4 + 4 - 1
+    edit::SetUvLevel(bench.Scope(), edit::UvLevel::Face);
+    CHECK(picks().faces.Items() == std::vector<u32>{0, 1});
+    // One vertex encloses no face, so up takes the faces it touches.
+    bench.session.UvView().level = edit::UvLevel::Vertex;
+    bench.session.UvPicksToChange().ClearAt(edit::UvLevel::Vertex);
+    const u32 corner = bench.SideAt(1, 1, 2, 1);
+    const uv::UvIslands islands = uv::BuildUvIslands(bench.View(), 0);
+    std::vector<u32> corners;
+    for (const u32 c : islands.cornersOf(islands.wedgeOf(geom::HalfedgeId(corner))))
+        corners.push_back(c);
+    bench.session.UvPicksToChange().Of(0).corners.SetAll(corners);
+    edit::SetUvLevel(bench.Scope(), edit::UvLevel::Face);
+    CHECK(picks().faces.Count() == 4u); // the grid vertex at (1, 1) touches four quads
+    // The Island level takes whole islands; a Replace clears every kind.
+    edit::SetUvLevel(bench.Scope(), edit::UvLevel::Island);
+    CHECK(picks().faces.Count() == kColumns * kRows);
+    bench.session.UvPicksToChange().ClearAt(edit::UvLevel::Island);
+    CHECK(picks().faces.Empty());
+    CHECK(picks().corners.Empty());
+    CHECK(picks().edges.Empty());
+}
+
+TEST_CASE("uv edits: level conversion across a cut, and between vertices and edges", "[edit][uv]") {
+    // Column 2 cut: its edges are two UV edges each, its vertices two wedges.
+    Bench bench;
+    bench.SelectEdges(bench.Column(2));
+    JournalsOnce(bench, [](const edit::ElementScope& s) { return edit::MarkSelection(s, true); });
+    REQUIRE(bench.Islands(0) == 2u);
+    const auto picks = [&]() { return *bench.session.UvPicks().Find(0); };
+    // Two quads either side of the cut: 4 + 4, the edge between them twice.
+    bench.SelectFaces({1, 2});
+    edit::SetUvLevel(bench.Scope(), edit::UvLevel::Edge);
+    CHECK(picks().edges.Count() == 8u);
+    // Up again: all eight held, so it is the two faces.
+    edit::SetUvLevel(bench.Scope(), edit::UvLevel::Face);
+    CHECK(picks().faces.Items() == std::vector<u32>{1, 2});
+    // One UV edge on the cut is its own side's two wedges: face 2's at (2, 0)
+    // and the one face 2 and face 6 share at (2, 1), three corners, where
+    // the uncut edge's six would be.
+    bench.SelectEdges({bench.SideAt(2, 1, 2, 0)});
+    edit::SetUvLevel(bench.Scope(), edit::UvLevel::Vertex);
+    CHECK(picks().corners.Count() == 3u);
+    // Vertex to Edge: the two wedges enclose that one UV edge alone.
+    edit::SetUvLevel(bench.Scope(), edit::UvLevel::Edge);
+    CHECK(picks().edges.Items() == std::vector<u32>{bench.SideAt(2, 1, 2, 0)});
+    // One wedge encloses no edge, so up takes the three it touches: face 2's
+    // and face 6's sides of the cut, and the edge between the two faces.
+    bench.session.UvView().level = edit::UvLevel::Vertex;
+    bench.session.UvPicksToChange().ClearAt(edit::UvLevel::Vertex);
+    const uv::UvIslands islands = uv::BuildUvIslands(bench.View(), 0);
+    const std::span<const u32> wedge = islands.cornersOf(islands.wedgeOf(geom::HalfedgeId(bench.SideAt(2, 1, 2, 0))));
+    bench.session.UvPicksToChange().Of(0).corners.SetAll(std::vector<u32>(wedge.begin(), wedge.end()));
+    edit::SetUvLevel(bench.Scope(), edit::UvLevel::Edge);
+    CHECK(picks().edges.Count() == 3u);
+}
+
+TEST_CASE("uv edits: a vertex selection goes through its faces to another set", "[edit][uv]") {
+    // Set 1 is cut down column 1 where set 0 is not, so face 0's wedges there
+    // are its own: after the switch it holds set 1's corners, fewer of them.
+    Bench bench;
+    bench.session.UvView().set = 1;
+    bench.SelectEdges(bench.Column(1));
+    JournalsOnce(bench, [](const edit::ElementScope& s) { return edit::MarkSelection(s, true); });
+    bench.session.UvView().set = 0;
+    bench.SelectFaces({0});
+    edit::SetUvLevel(bench.Scope(), edit::UvLevel::Vertex);
+    // (0, 0) one corner, (1, 0) two, (1, 1) four, (0, 1) two.
+    CHECK(bench.session.UvPicks().Find(0)->corners.Count() == 9u);
+    edit::SwitchUvSet(bench.Scope(), 1);
+    CHECK(bench.session.UvView().set == 1u);
+    const uv::UvIslands islands = uv::BuildUvIslands(bench.View(), 1);
+    std::vector<u32> expected;
+    for (const geom::HalfedgeId h : bench.View().topology().fh(geom::FaceId(0)))
+        for (const u32 c : islands.cornersOf(islands.wedgeOf(h)))
+            expected.push_back(c);
+    std::sort(expected.begin(), expected.end());
+    std::vector<u32> held = bench.session.UvPicks().Find(0)->corners.Items();
+    std::sort(held.begin(), held.end());
+    CHECK(held == expected);
+    CHECK(held.size() == 6u);
+}
+
+TEST_CASE("uv edits: a transform works about the pivot the workspace chose", "[edit][uv]") {
+    // W3, on the sheet cut in two down column 2: turned half round about the
+    // selection, the halves swap; about each island, each stays on itself;
+    // scaled about the 2D cursor at the origin, the left half shrinks into
+    // the tile's corner.
+    const auto boundsOf = [](Bench& bench, u32 face) {
+        const wem::Mesh& view = bench.View();
+        const uv::UvIslands islands = uv::BuildUvIslands(view, 0);
+        return uv::BoundsOf(view, islands, islands.islandOf(face), 0);
+    };
+    const auto near = [](const uv::UvBounds& b, Vector2f low, Vector2f high) {
+        return std::abs(b.low.x - low.x) < 1e-5f && std::abs(b.low.y - low.y) < 1e-5f &&
+               std::abs(b.high.x - high.x) < 1e-5f && std::abs(b.high.y - high.y) < 1e-5f;
+    };
+    const auto cut = [](Bench& bench) {
+        bench.SelectEdges(bench.Column(2));
+        REQUIRE_FALSE(edit::MarkSelection(bench.Scope(), true).Refused());
+        bench.SelectAllFaces();
+    };
+    constexpr f32 kHalfTurn = 3.14159265358979f;
+    {
+        Bench bench;
+        cut(bench);
+        JournalsOnce(bench, [&](const edit::ElementScope& s) {
+            return edit::TransformCmd(s, Vector2f{0, 0}, kHalfTurn, Vector2f{1, 1});
+        });
+        CHECK(near(boundsOf(bench, 0), Vector2f{0.5f, 0.0f}, Vector2f{1.0f, 1.0f}));
+    }
+    {
+        Bench bench;
+        cut(bench);
+        bench.session.UvView().pivot = edit::UvPivot::Islands;
+        JournalsOnce(bench, [&](const edit::ElementScope& s) {
+            return edit::TransformCmd(s, Vector2f{0, 0}, kHalfTurn, Vector2f{1, 1});
+        });
+        CHECK(near(boundsOf(bench, 0), Vector2f{0.0f, 0.0f}, Vector2f{0.5f, 1.0f}));
+        CHECK(near(boundsOf(bench, 2), Vector2f{0.5f, 0.0f}, Vector2f{1.0f, 1.0f}));
+    }
+    {
+        Bench bench;
+        cut(bench);
+        bench.session.UvView().pivot = edit::UvPivot::Cursor;
+        bench.session.UvView().cursor = Vector2f{0.0f, 0.0f};
+        JournalsOnce(bench, [&](const edit::ElementScope& s) {
+            return edit::TransformCmd(s, Vector2f{0, 0}, 0.0f, Vector2f{0.5f, 0.5f});
+        });
+        CHECK(near(boundsOf(bench, 0), Vector2f{0.0f, 0.0f}, Vector2f{0.25f, 0.5f}));
+    }
+}
+
+TEST_CASE("uv edits: a drag in the session's slot: Undo cancels it, a command settles it", "[edit][uv]") {
+    // W3 and §4.1, as the window holds its drag.
+    Bench bench;
+    bench.SelectFaces({0});
+    const std::vector<u8> before = wem::ReflectBytes(bench.session.Document());
+    std::shared_ptr<edit::UvTransformGesture> gesture;
+    const auto hold = [&]() {
+        gesture = std::make_shared<edit::UvTransformGesture>();
+        REQUIRE_FALSE(edit::BeginTransform(bench.Scope(), *gesture).Refused());
+        edit::EditSession::HostGesture host;
+        std::shared_ptr<edit::UvTransformGesture> held = gesture;
+        host.apply = [held](edit::EditSession& s) { edit::EndTransform(s, *held); };
+        host.cancel = [held](edit::EditSession& s) { edit::CancelTransform(s, *held); };
+        host.token = held.get();
+        bench.session.BeginHostGesture(std::move(host));
+        edit::TrackTransform(bench.Scope(), *gesture, Vector2f{0.1f, 0.0f}, 0.0f, Vector2f{1, 1});
+    };
+    hold();
+    CHECK(bench.session.CanUndo());
+    CHECK(bench.session.Unsaved());
+    REQUIRE(bench.session.Undo());
+    CHECK_FALSE(gesture->open);
+    CHECK(bench.session.HostToken() == nullptr);
+    CHECK(bench.session.JournalSize() == 0u);
+    CHECK(wem::ReflectBytes(bench.session.Document()) == before);
+    // A command lands the drag first, as its own entry, then does its own.
+    hold();
+    REQUIRE_FALSE(edit::Flip(bench.Scope(), edit::UvAxis::U).Refused());
+    CHECK_FALSE(gesture->open);
+    CHECK(bench.session.JournalSize() == 2u);
+    REQUIRE(bench.session.Undo());
+    REQUIRE(bench.session.Undo());
+    CHECK(wem::ReflectBytes(bench.session.Document()) == before);
+}
+
+TEST_CASE("uv edits: entering with nothing selected takes the Mesh workspace's polygons", "[edit][uv]") {
+    Bench bench;
+    bench.session.UvView().level = edit::UvLevel::Edge;
+    bench.session.ElementPicksToChange().Of(0).At(edit::MeshLevel::Polygon).SetAll({2, 3});
+    REQUIRE(edit::SeedUvSelection(bench.Scope()));
+    CHECK(bench.session.UvView().level == edit::UvLevel::Face);
+    CHECK(bench.session.UvPicks().Find(0)->faces.Items() == std::vector<u32>{2, 3});
+    // A selection of its own is kept.
+    bench.session.ElementPicksToChange().Of(0).At(edit::MeshLevel::Polygon).SetAll({5});
+    CHECK_FALSE(edit::SeedUvSelection(bench.Scope()));
+    CHECK(bench.session.UvPicks().Find(0)->faces.Items() == std::vector<u32>{2, 3});
+}
+
+TEST_CASE("uv edits: a first drag rebuilds at once, and a cancel puts it back", "[edit][uv]") {
+    // EDIT_MODE_UV_AUDIT.md S6: the weld renumbers what the actor draws, so the
+    // counters move as a first geometry edit's do.
+    Bench bench;
+    REQUIRE_FALSE(geom::IsModelled(bench.Mesh()));
+    bench.SelectFaces({0});
+    const u32 before = bench.session.TopologyNumbering(0);
+    edit::UvTransformGesture gesture;
+    REQUIRE_FALSE(edit::BeginTransform(bench.Scope(), gesture).Refused());
+    CHECK(gesture.welded == std::vector<u32>{0});
+    const u32 welded = bench.session.TopologyNumbering(0);
+    CHECK(welded != before);
+    edit::CancelTransform(bench.Scope(), gesture);
+    CHECK_FALSE(geom::IsModelled(bench.Mesh()));
+    CHECK(bench.session.TopologyNumbering(0) != welded);
+    CHECK(bench.session.JournalSize() == 0u);
+    // A drag that moved nothing ends as a cancel does.
+    edit::UvTransformGesture still;
+    REQUIRE_FALSE(edit::BeginTransform(bench.Scope(), still).Refused());
+    const u32 open = bench.session.TopologyNumbering(0);
+    CHECK_FALSE(edit::EndTransform(bench.Scope(), still));
+    CHECK_FALSE(geom::IsModelled(bench.Mesh()));
+    CHECK(bench.session.TopologyNumbering(0) != open);
 }
 
 TEST_CASE("uv edits: the Mesh level sets the UV selection aside and gives it back", "[edit][uv]") {

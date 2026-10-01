@@ -117,7 +117,7 @@ constexpr u32 UvWheelArgOf(u32 id) {
 enum class UvRingKind : u8 { Nothing, Vertices, Edges, Faces };
 
 /// The check rows, in §11's order: the Problems ring keeps a sector for each.
-inline constexpr u32 kUvCheckRows = 7;
+inline constexpr u32 kUvCheckRows = 8;
 
 /// Everything a ring reads, so the test needs no ImGui and no session.
 struct UvWheelState {

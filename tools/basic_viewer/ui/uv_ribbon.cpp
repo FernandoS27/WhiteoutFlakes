@@ -157,7 +157,7 @@ void UvRibbon::BuildSelect() {
                     session->UvView().autoLevel = true;
                 } else if (kLevels[i].level >= 0) {
                     session->UvView().autoLevel = false;
-                    session->UvView().level = static_cast<edit::UvLevel>(kLevels[i].level);
+                    edit::SetUvLevel(overlay_.Scope(*session), static_cast<edit::UvLevel>(kLevels[i].level));
                 }
             }
         }
@@ -171,10 +171,8 @@ void UvRibbon::BuildSelect() {
         ImGui::SameLine(0.0f, ui::RibbonIconGap());
         if (ui::RibbonIconButton("##uvtool.cut", ui::Icon::Unlink, Tip("uv.tool.cut_brush.tip", Hotkey::UvCutTool).c_str(),
                                  session != nullptr, !select && session) == ui::RibbonPress::Main &&
-            session) {
-            session->UvView().tool = edit::UvTool::CutBrush;
-            session->UvView().meshLevel = false;
-        }
+            session)
+            edit::ToggleCutBrush(session->UvView());
         ui::EndRibbonRows();
         ImGui::SameLine();
         const auto select_ = [this](edit::ElementCommand command) { return [this, command] { overlay_.Select(command); }; };
@@ -228,10 +226,8 @@ void UvRibbon::BuildCut() {
                  options.mirror},
                 {"##uv.brush", ui::Icon::Unlink, "uv.tool.cut_brush", "uv.tool.cut_brush.tip",
                  [session] {
-                     if (!session)
-                         return;
-                     session->UvView().tool = edit::UvTool::CutBrush;
-                     session->UvView().meshLevel = false;
+                     if (session)
+                         edit::ToggleCutBrush(session->UvView());
                  },
                  options.tool == edit::UvTool::CutBrush, Hotkey::UvCutTool},
             },
@@ -263,7 +259,7 @@ void UvRibbon::BuildUnwrap() {
     edit::EditSession* session = ctx_.app.Edit().Session();
     ui::RibbonGroup(T("ribbon.group.uv_unwrap"), ui::Icon::Islands, [&] {
         if (ui::RibbonButton("##uv.unwrap", ui::Icon::Islands, T("uv.tool.unwrap"), session != nullptr) && session)
-            Run([](const edit::ElementScope& s) { return edit::Unwrap(s); }, "uv.tool.unwrap", false);
+            overlay_.RunAdjustable(UvOverlay::Adjust::Unwrap);
         if (ImGui::IsItemHovered())
             ui::Tooltip(Tip("uv.tool.unwrap.tip", Hotkey::UvUnwrap).c_str());
         ImGui::SameLine();
@@ -282,25 +278,12 @@ void UvRibbon::BuildUnwrap() {
                  session && session->UvView().live},
             },
             session != nullptr);
+        // Each opens the projector (EDIT_MODE_UV_AUDIT.md §4.1), as the panel's
+        // and the wheel's do.
         const auto projectOf = [this, session](u32 arg, const char* key) {
-            return std::pair<const char*, std::function<void()>>{key, [this, session, arg, key] {
-                                                                      if (!session)
-                                                                          return;
-                                                                      session->UvView().lastProject = arg;
-                                                                      const bool fromView = arg == edit::kProjectView;
-                                                                      const auto shape = fromView ? uv::ProjectShape::Planar
-                                                                                                  : static_cast<uv::ProjectShape>(arg);
-                                                                      const edit::UvProjectAxis axis =
-                                                                          fromView ? edit::UvProjectAxis::View
-                                                                                   : edit::UvProjectAxis::Fit;
-                                                                      const edit::UvProjectView camera =
-                                                                          overlay_.ProjectView(*session);
-                                                                      Run(
-                                                                          [shape, axis, camera](const edit::ElementScope& s) {
-                                                                              return edit::ProjectCmd(
-                                                                                  s, shape, edit::ProjectFrameOf(s, shape, axis, camera));
-                                                                          },
-                                                                          key, true);
+            return std::pair<const char*, std::function<void()>>{key, [this, session, arg] {
+                                                                      if (session)
+                                                                          overlay_.OpenProjector(arg);
                                                                   }};
         };
         Variants("##uv.project.menu", project,
@@ -319,10 +302,8 @@ void UvRibbon::BuildPack() {
     edit::EditSession* session = ctx_.app.Edit().Session();
     ui::RibbonGroup(T("ribbon.group.uv_pack"), ui::Icon::Sets, [&] {
         const edit::UvViewOptions options = session ? session->UvView() : edit::UvViewOptions{};
-        if (ui::RibbonButton("##uv.pack", ui::Icon::Sets, T("uv.tool.pack"), session != nullptr) && session) {
-            const uv::PackOptions pack = edit::PackOptionsOf(options);
-            Run([pack](const edit::ElementScope& s) { return edit::PackCmd(s, pack); }, "uv.tool.pack", false);
-        }
+        if (ui::RibbonButton("##uv.pack", ui::Icon::Sets, T("uv.tool.pack"), session != nullptr) && session)
+            overlay_.RunAdjustable(UvOverlay::Adjust::Pack);
         if (ImGui::IsItemHovered())
             ui::Tooltip(Tip("uv.tool.pack.tip", Hotkey::UvPack).c_str());
         ImGui::SameLine();
@@ -342,9 +323,7 @@ void UvRibbon::BuildPack() {
                      // The selection's own density, which the panel's field
                      // then changes: Maya's Get.
                      const u32 r = options.packResolution;
-                     const f32 texels = edit::SelectionDensity(overlay_.Scope(*session), r);
-                     Run([texels, r](const edit::ElementScope& s) { return edit::SetDensityCmd(s, texels, r); },
-                         "uv.tool.set_density", true);
+                     overlay_.RunSetDensity(edit::SelectionDensity(overlay_.Scope(*session), r), r);
                  },
                  false, Hotkey::UvSetDensity},
                 {"##uv.lock", ui::Icon::Frozen, "uv.tool.lock", "uv.tool.lock.tip",
@@ -407,8 +386,7 @@ void UvRibbon::BuildCheck() {
             for (u32 s = 0; s < count; ++s) {
                 const std::string name = std::to_string(s);
                 if (ImGui::MenuItem(name.c_str(), nullptr, session->UvView().set == s) && session->UvView().set != s) {
-                    session->UvView().set = s;
-                    session->UvPicksToChange().KeepFacesOnly();
+                    edit::SwitchUvSet(overlay_.Scope(*session), s);
                     session->RequestRebuild();
                 }
             }

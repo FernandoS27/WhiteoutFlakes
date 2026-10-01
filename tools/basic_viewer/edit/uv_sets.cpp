@@ -335,6 +335,10 @@ void copySet(wem::Mesh& mesh, u32 from, u32 to) {
          geom::AttrType::Bool);
     copy(geom::names::uvFree(from), geom::names::uvFree(to), geom::Domain::Face,
          geom::AttrType::Bool);
+    // Which marks the file brought, where the source knows.
+    if (mesh.attributes.has(geom::names::uvFileSeam(from), geom::Domain::Edge))
+        copy(geom::names::uvFileSeam(from), geom::names::uvFileSeam(to), geom::Domain::Edge,
+             geom::AttrType::Bool);
 }
 
 /// Moves set @p from's four layers onto set @p to, leaving @p from without
@@ -365,6 +369,8 @@ void moveSet(wem::Mesh& mesh, u32 from, u32 to) {
          geom::AttrType::Bool);
     move(geom::names::uvFree(from), geom::names::uvFree(to), geom::Domain::Face,
          geom::AttrType::Bool);
+    move(geom::names::uvFileSeam(from), geom::names::uvFileSeam(to), geom::Domain::Edge,
+         geom::AttrType::Bool);
 }
 
 void removeSet(wem::Mesh& mesh, u32 set) {
@@ -372,6 +378,7 @@ void removeSet(wem::Mesh& mesh, u32 set) {
     mesh.attributes.remove(geom::names::uvSeam(set), geom::Domain::Edge);
     mesh.attributes.remove(geom::names::uvPin(set), geom::Domain::Halfedge);
     mesh.attributes.remove(geom::names::uvFree(set), geom::Domain::Face);
+    mesh.attributes.remove(geom::names::uvFileSeam(set), geom::Domain::Edge);
 }
 
 } // namespace

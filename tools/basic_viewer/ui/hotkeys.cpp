@@ -140,6 +140,7 @@ constexpr Command kCommands[] = {
     {H::UvMarkSeam, "uv_mark_seam", G::Uv, kUv, {K(ImGuiKey_C)}},
     {H::UvClearSeam, "uv_clear_seam", G::Uv, kUv, {K(kShift | ImGuiKey_C)}},
     {H::UvUnwrap, "uv_unwrap", G::Uv, kUv, {K(ImGuiKey_U)}},
+    {H::UvResolve, "uv_resolve", G::Uv, kUv, {K(kCtrl | ImGuiKey_U)}},
     {H::UvRelax, "uv_relax", G::Uv, kUv, {K(kShift | ImGuiKey_U)}},
     {H::UvPin, "uv_pin", G::Uv, kUv, {K(ImGuiKey_P)}},
     {H::UvPack, "uv_pack", G::Uv, kUv, {K(kShift | ImGuiKey_P)}},

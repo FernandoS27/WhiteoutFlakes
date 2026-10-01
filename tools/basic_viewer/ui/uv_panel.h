@@ -78,7 +78,6 @@ private:
     MaterialPanel& materials_;
     Stats stats_;
     std::string report_;
-    i32 projectAxis_ = 0;
     bool open_[6] = {};
     f32 setDensity_ = 0.0f;
     // What the questions ask, answered in the panel's own window.

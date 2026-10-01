@@ -1211,16 +1211,26 @@ void ElementOverlay::Convert(edit::MeshLevel to, bool enclosed) {
 }
 
 bool ElementOverlay::FrameSelection() {
-    ViewerApp& app = ctx_.app;
-    edit::EditSession* session = app.Edit().Session();
-    const model::Actor* actor = app.Playback().FocusActor();
-    if (!session || !actor || session->Level() == edit::MeshLevel::Mesh)
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    if (!session || session->Level() == edit::MeshLevel::Mesh)
         return false;
     const edit::MeshLevel level = session->Level();
-    const edit::ElementViews& views = Views(*session);
-    const wem::Model& model = session->Document().models[session->ModelIndex()];
+    std::vector<std::vector<u32>> selected(Views(*session).views.size());
+    for (u32 m = 0; m < selected.size(); ++m)
+        if (const edit::ElementSelection* picks = session->ElementPicks().Find(m))
+            selected[m] = picks->At(level).Items();
+    return FrameElements(*session, level, selected);
+}
+
+bool ElementOverlay::FrameElements(edit::EditSession& session, edit::MeshLevel level,
+                                   const std::vector<std::vector<u32>>& selected) {
+    ViewerApp& app = ctx_.app;
+    const model::Actor* actor = app.Playback().FocusActor();
+    if (!actor || level == edit::MeshLevel::Mesh)
+        return false;
+    const edit::ElementViews& views = Views(session);
     const Matrix44f toRender =
-        edit::DocumentToRender(actor->worldTransform, actor->worldScale, session->Document().space);
+        edit::DocumentToRender(actor->worldTransform, actor->worldScale, session.Document().space);
     Vector3f lo{std::numeric_limits<f32>::max(), std::numeric_limits<f32>::max(), std::numeric_limits<f32>::max()};
     Vector3f hi = -lo;
     bool any = false;
@@ -1230,21 +1240,30 @@ bool ElementOverlay::FrameSelection() {
         hi = Vector3f{std::max(hi.x, r.x), std::max(hi.y, r.y), std::max(hi.z, r.z)};
         any = true;
     };
-    for (u32 m = 0; m < views.views.size(); ++m) {
+    for (u32 m = 0; m < views.views.size() && m < selected.size(); ++m) {
         const edit::PreparedMesh* view = views.views[m].get();
-        const edit::ElementSelection* picks = session->ElementPicks().Find(m);
-        if (!view || !picks)
+        if (!view)
             continue;
         const edit::ElementCast& c = view->cast;
-        for (const u32 e : picks->At(level).Items()) {
+        if (level == edit::MeshLevel::Polygon) {
+            // One pass over the triangles, not one per face: a whole island
+            // is an ordinary selection here.
+            std::vector<u8> chosen;
+            for (const u32 e : selected[m]) {
+                if (e >= chosen.size())
+                    chosen.resize(static_cast<usize>(e) + 1, 0);
+                chosen[e] = 1;
+            }
+            for (usize t = 0; t < c.triangleFace.size(); ++t)
+                if (c.triangleFace[t] < chosen.size() && chosen[c.triangleFace[t]] != 0)
+                    for (u32 k = 0; k < 3; ++k)
+                        take(c.positions[c.triangleVertex[t * 3 + k]]);
+            continue;
+        }
+        for (const u32 e : selected[m]) {
             if (level == edit::MeshLevel::Vertex) {
                 if (e < c.positions.size())
                     take(c.positions[e]);
-            } else if (level == edit::MeshLevel::Polygon) {
-                for (usize t = 0; t < c.triangleFace.size(); ++t)
-                    if (c.triangleFace[t] == e)
-                        for (u32 k = 0; k < 3; ++k)
-                            take(c.positions[c.triangleVertex[t * 3 + k]]);
             } else if (e * 2 + 1 < c.edgeVertex.size()) {
                 for (u32 k = 0; k < 2; ++k)
                     if (c.edgeVertex[e * 2 + k] < c.positions.size())
@@ -1252,7 +1271,6 @@ bool ElementOverlay::FrameSelection() {
             }
         }
     }
-    (void)model;
     if (!any)
         return false;
     ui::FrameWorldBounds(app, lo, hi);

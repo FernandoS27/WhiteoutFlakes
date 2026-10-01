@@ -13,6 +13,8 @@
 #include "edit/edit_step.h"
 #include "edit/uv_sets.h"
 
+#include "io/file_content_provider.h"
+
 #include <whiteout/models/wem/converters.h>
 #include <whiteout/models/wem/reflect_bytes.h>
 
@@ -832,10 +834,10 @@ TEST_CASE("uv workflow W14: two meshes on one texture pack on one map", "[edit][
     meshes.push_back(quarter(Grid(2, 2, 10, 0, {}, true)));
     Bench bench(std::move(meshes));
     const std::vector<Vector2f> bodyBefore = UvsOfSet(bench.ViewOf(0), 0);
-    // The cape re-unwrapped (W2): touched, and over the body.
+    // The cape re-solved where it lies (W2, Ctrl+U): touched, and over the body.
     bench.session.UvView().level = edit::UvLevel::Face;
     bench.session.UvPicksToChange().Of(1).faces.SetAll({0, 1, 2, 3});
-    Ran(edit::Unwrap(bench.Scope()));
+    Ran(edit::ReSolve(bench.Scope()));
     REQUIRE_FALSE(edit::CachedProblems(bench.Scope()).Row(edit::UvCheckRow::Overlapping).empty());
     Gestures g;
     Ran(edit::PackCmd(bench.Scope(), edit::PackOptionsOf(bench.session.UvView())));
@@ -999,6 +1001,31 @@ fs::path CorpusRoot() {
     return fs::path("C:/Projects/WhiteoutLib/Corpus/MDL");
 }
 
+/// @p path, the corpus's own (`war3.w3mod/_hd.w3mod/units/...`), as a loose
+/// file, else out of the Warcraft III install's CASC storage, which is where
+/// the loose corpus came from and what is left of it. Empty with neither.
+std::vector<u8> ReadCorpusFile(const std::string& path) {
+    if (std::ifstream file(CorpusRoot() / path, std::ios::binary); file)
+        return std::vector<u8>((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+    static io::FileContentProvider provider;
+    static const bool casc = [] {
+        if (provider.GamePath(ProductId::Wc3).empty())
+            return false;
+        provider.SetGame(ProductId::Wc3);
+        return provider.HasCasc();
+    }();
+    if (!casc)
+        return {};
+    // `war3.w3mod/_hd.w3mod/units/x.mdx` is `war3.w3mod:_hd.w3mod:units\x.mdx`.
+    std::string key = path;
+    for (const char* mod : {"war3.w3mod/", "_hd.w3mod/"})
+        if (const usize at = key.find(mod); at != std::string::npos)
+            key[at + std::strlen(mod) - 1] = ':';
+    std::replace(key.begin(), key.end(), '/', '\\');
+    const std::optional<std::vector<u8>> bytes = provider.ReadFile(key);
+    return bytes ? *bytes : std::vector<u8>{};
+}
+
 /// The UV area on the tile, over every offered mesh: what a preset covers.
 f32 Coverage(Bench& bench) {
     f32 area = 0.0f;
@@ -1017,9 +1044,8 @@ f32 Coverage(Bench& bench) {
 } // namespace
 
 TEST_CASE("uv workflow: each preset on a footman, a doodad and a building", "[edit][uv][workflow][corpus]") {
-    const fs::path root = CorpusRoot();
-    if (!fs::exists(root))
-        SKIP("no Warcraft III corpus at " << root.string());
+    if (ReadCorpusFile("war3.w3mod/_hd.w3mod/units/human/footman/footman.mdx").empty())
+        SKIP("no Warcraft III corpus, loose or in an install");
     struct Case {
         const char* path;
         edit::UvPreset preset;
@@ -1029,18 +1055,23 @@ TEST_CASE("uv workflow: each preset on a footman, a doodad and a building", "[ed
         {"war3.w3mod/doodads/lordaeronsummer/structures/windmill/windmill.mdx", edit::UvPreset::Prop},
         {"war3.w3mod/buildings/human/humanbarracks/humanbarracks.mdx", edit::UvPreset::HardSurface},
     };
-    for (const Case& c : cases) {
-        INFO(c.path);
-        std::ifstream file(root / c.path, std::ios::binary);
-        REQUIRE(file);
-        const std::vector<u8> bytes((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+    // Each preset under both methods (EDIT_MODE_UV_AUDIT.md U6): the default
+    // held to the rows, the other measured beside it -- the gate's numbers.
+    const u8 fallback = edit::UvViewOptions{}.unwrapMethod;
+    for (const Case& c : cases)
+    for (const u8 method : {fallback, static_cast<u8>(1 - fallback)}) {
+        INFO(c.path << " method " << static_cast<u32>(method));
+        const std::vector<u8> bytes = ReadCorpusFile(c.path);
+        REQUIRE_FALSE(bytes.empty());
         wem::MdxConverter converter;
         wem::Result<wem::Document> imported = converter.importFromBytes(std::span<const u8>(bytes));
         REQUIRE(imported.ok());
         const wem::ProfileId profile = imported->defaultProfile;
         Bench bench(std::move(*imported.value), profile);
-        std::printf("[uv preset] %s as shipped: %zu flipped\n", c.path,
-                    edit::CachedProblems(bench.Scope()).Row(edit::UvCheckRow::Flipped).size());
+        bench.session.UvView().unwrapMethod = method;
+        std::printf("[uv preset] %s as shipped: %zu flipped; %s\n", c.path,
+                    edit::CachedProblems(bench.Scope()).Row(edit::UvCheckRow::Flipped).size(),
+                    method == 1 ? "minimum stretch" : "conformal");
         edit::UvRefusal said = edit::PresetCmd(bench.Scope(), c.preset);
         // Character on a rig the record gives no limbs offers Prop: the button.
         if (KeyOf(said) == "edit.uv.refused.no_limbs") {
@@ -1087,6 +1118,25 @@ TEST_CASE("uv workflow: each preset on a footman, a doodad and a building", "[ed
                         positive, negative, r.touched ? 1 : 0,
                         r.island < islands.loops.size() ? islands.loops[r.island] : 0u);
         }
+        f64 stretch = 0.0;
+        std::vector<f32> each;
+        for (u32 m = 0; m < bench.session.Document().models[0].meshes.size(); ++m) {
+            const wem::Mesh& view = bench.ViewOf(m);
+            if (!view.hasConnectivity())
+                continue;
+            for (const f32 v : uv::FaceStretch(view, uv::BuildUvIslands(view, 0), 0))
+                if (v > 0.0f) {
+                    stretch += v;
+                    each.push_back(v);
+                }
+        }
+        std::sort(each.begin(), each.end());
+        const usize faces = each.size();
+        std::printf("[uv preset] %s: stretch mean %.4f, median %.4f, 95th %.4f over %zu faces\n", c.path,
+                    faces ? stretch / static_cast<f64>(faces) : 0.0, faces ? each[faces / 2] : 0.0f,
+                    faces ? each[faces * 95 / 100] : 0.0f, faces);
+        if (method != fallback)
+            continue;
         CHECK(problems.Row(edit::UvCheckRow::Overlapping).empty());
         CHECK(problems.Row(edit::UvCheckRow::Flipped).empty());
         CHECK(problems.Row(edit::UvCheckRow::Outside).empty());

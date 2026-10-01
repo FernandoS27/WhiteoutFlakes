@@ -126,6 +126,7 @@ enum class Hotkey : u16 {
     UvMarkSeam,
     UvClearSeam,
     UvUnwrap,
+    UvResolve,
     UvRelax,
     UvPin,
     UvPack,

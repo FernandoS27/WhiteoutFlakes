@@ -32,6 +32,9 @@ namespace wem = ::whiteout::models::wem;
 /// One mesh in UV space, as the window draws it.
 struct UvPickTarget {
     u32 mesh = wem::kInvalidIndex;
+    /// Which build this is, by the session's cache: what is made from a target
+    /// is stale once the serial moves.
+    u64 serial = 0;
     /// Per wedge: where it is, and its corners.
     std::vector<Vector2f> wedgeUv;
     /// Per UV edge: the island's side (a halfedge id) and its two wedges.
@@ -45,7 +48,46 @@ struct UvPickTarget {
     /// own stack).
     wem::geom::uv::UvIslands islands;
     std::vector<u32> stackOf;
+    /// Per mesh edge, how both views draw it (EDIT_MODE_UV_AUDIT.md U4): cut,
+    /// marked, and a mark no solve has opened yet, which draws dashed.
+    enum EdgeState : u8 { kEdgeBorder = 1, kEdgeCut = 2, kEdgeMarked = 4, kEdgePending = 8 };
+    std::vector<u8> meshEdges;
+    /// Per face slot, its UV edges (indices into `edgeHalfedge`) in loop
+    /// order, beside `faceWedges` at the same offsets.
+    std::vector<u32> faceEdges;
+    /// A uniform grid over the faces' UV bounds (EDIT_MODE_UV_AUDIT.md W2):
+    /// per cell, the faces whose bounds meet it, ascending, so a pick reads
+    /// the few faces near the pointer rather than every face. Empty reads as
+    /// one cell holding everything.
+    Vector2f gridLow{0.0f, 0.0f};
+    f32 gridCell = 1.0f;
+    u32 gridColumns = 0;
+    u32 gridRows = 0;
+    std::vector<u32> gridOffsets;
+    std::vector<u32> gridFaces;
+    /// Twins (EDIT_MODE_UV_AUDIT.md S2): per face slot, UV edge and wedge, the
+    /// next of the same element in the other islands of its stack -- the same
+    /// UV corners, the same two ends, the same point, as `FindStacks` matches
+    /// points -- round a ring back to itself; itself when it has none.
+    std::vector<u32> faceTwin;
+    std::vector<u32> edgeTwin;
+    std::vector<u32> wedgeTwin;
+
+    u8 EdgeStateOf(u32 edge) const {
+        return edge < meshEdges.size() ? meshEdges[edge] : u8{0};
+    }
 };
+
+/// Whether the corners either side of interior mesh edge @p edge hold the same
+/// UVs at both ends: a mark there has not yet been cut by a solve.
+bool UvSidesAgree(const wem::Mesh& view, u32 set, u32 edge);
+
+/// A mark waiting for Unwrap (R§4.5, EDIT_MODE_UV_AUDIT.md U4): marked, one
+/// island either side, and both sides still agreeing -- a slit no solve has
+/// opened. A mark between two islands already separates them, and is a cut;
+/// one whose sides share their wedges at both ends (a slit touching no border
+/// and no other mark) cuts nothing a solve could open, and waits for nothing.
+bool UvMarkPending(const wem::Mesh& view, const wem::geom::uv::UvIslands& islands, u32 set, u32 edge);
 
 /// The side that names @p h's UV edge: an edge the UVs cut is two UV edges,
 /// one per side; one they do not is one, named by its lower halfedge. What
@@ -68,13 +110,33 @@ struct UvPickResult {
 };
 
 /// The pick under @p point (UV space). @p dotPx and @p edgePx are the reaches
-/// in pixels and @p pixelsPerUv the window's zoom.
+/// in pixels and @p pixelsPerUv the window's zoom. The targets by pointer, as
+/// the window holds the session's cached ones, or by value. @p shown, per
+/// target, the islands Isolate leaves on screen (EDIT_MODE_UV_AUDIT.md
+/// §4.2); empty, or empty for a target, is every island.
+UvPickResult PickUvAt(std::span<const UvPickTarget* const> targets, const Vector2f& point, f32 dotPx, f32 edgePx,
+                      f32 pixelsPerUv, UvLevel level, std::span<const std::vector<u8>> shown = {});
 UvPickResult PickUvAt(std::span<const UvPickTarget> targets, const Vector2f& point, f32 dotPx, f32 edgePx,
                       f32 pixelsPerUv, UvLevel level);
+
+/// The ring of twins @p element is in at @p level (a face; a UV edge's side; a
+/// corner of a wedge; at the Island level any face of it), one element per
+/// twin in the pick's own spelling -- a face, a side, a wedge's first corner,
+/// an island's first face -- starting with @p element's own.
+std::vector<u32> UvTwinRing(const UvPickTarget& target, UvLevel level, u32 element);
+/// @p pick widened to every twin of what it took: the window's click, which
+/// takes the arm on both sides of a mirrored stack (S2). The primary stays.
+void AddUvTwins(UvPickResult& pick, const UvPickTarget& target, UvLevel level);
+/// What selecting @p element alone takes at @p level: a face, a side, every
+/// corner of a wedge, an island's faces -- one twin, as Alt+click takes it.
+std::vector<u32> UvElementsOf(const UvPickTarget& target, UvLevel level, u32 element);
 
 /// Everything inside @p polygon (UV space), per mesh: a UV vertex inside; a UV
 /// edge whose two ends are; a face all of whose corners are; an island any of
 /// whose faces is, whole, with its stack.
+std::vector<UvPickResult> PickUvInPolygon(std::span<const UvPickTarget* const> targets,
+                                          std::span<const Vector2f> polygon, UvLevel level,
+                                          std::span<const std::vector<u8>> shown = {});
 std::vector<UvPickResult> PickUvInPolygon(std::span<const UvPickTarget> targets,
                                           std::span<const Vector2f> polygon, UvLevel level);
 
@@ -97,6 +159,13 @@ struct UvViewMesh {
     const UvPickTarget* target = nullptr;
 };
 
+/// Auto's edge reach (EDIT_MODE_UV_AUDIT.md S3): @p maxPx, or a third of the
+/// inradius, in pixels, of the face under the pointer when that is less -- so
+/// a click on a dense mesh takes the face, and zooming in brings edges back.
+/// In the window at @p point (UV space, @p pixelsPerUv the zoom)...
+f32 UvAutoEdgeReach(std::span<const UvPickTarget* const> targets, const Vector2f& point, f32 pixelsPerUv,
+                    f32 maxPx, std::span<const std::vector<u8>> shown = {});
+
 /// What the 3D view takes at @p level (never Auto's choice; see `ClickLevel`):
 /// a UV vertex by the seam-vertex rule, the UV edge on the side under the
 /// pointer, a face, an island. A double-click takes the edge's loop at the Edge
@@ -104,6 +173,10 @@ struct UvViewMesh {
 /// @p meshes is by mesh index.
 UvPickResult PickUvInView(std::span<const PickTarget> targets, const PickView& view,
                           std::span<const UvViewMesh> meshes, UvLevel level, bool doubleClick);
+
+/// ...and in the 3D view, over the face the pointer's ray hits.
+f32 ViewAutoEdgeReach(std::span<const PickTarget> targets, const PickView& view, std::span<const UvViewMesh> meshes,
+                      f32 maxPx);
 
 /// Everything a marquee or a lasso (@p polygon, NDC, y up) holds at @p level,
 /// per mesh, through the element levels' own polygon pick: whole islands at

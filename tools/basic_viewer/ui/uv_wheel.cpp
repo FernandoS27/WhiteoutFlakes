@@ -160,7 +160,7 @@ void UvWheel::Run(edit::EditSession& session, u32 id, const std::string& label) 
     const auto select = [&](edit::ElementCommand which) { overlay_.Select(which); };
     switch (command) {
     case C::Unwrap:
-        run([](const edit::ElementScope& s) { return edit::Unwrap(s); });
+        overlay_.RunAdjustable(UvOverlay::Adjust::Unwrap);
         break;
     case C::Cut:
         run([](const edit::ElementScope& s) { return edit::MarkSelection(s, true); });
@@ -174,11 +174,9 @@ void UvWheel::Run(edit::EditSession& session, u32 id, const std::string& label) 
     case C::Pin:
         run([](const edit::ElementScope& s) { return edit::Pin(s); });
         break;
-    case C::Pack: {
-        const uv::PackOptions pack = edit::PackOptionsOf(options);
-        run([pack](const edit::ElementScope& s) { return edit::PackCmd(s, pack); });
+    case C::Pack:
+        overlay_.RunAdjustable(UvOverlay::Adjust::Pack);
         break;
-    }
     case C::Relax: {
         const u32 passes = options.relaxPasses;
         run([passes](const edit::ElementScope& s) { return edit::RelaxCmd(s, passes); });
@@ -205,17 +203,10 @@ void UvWheel::Run(edit::EditSession& session, u32 id, const std::string& label) 
     case C::Rectangle:
         run([](const edit::ElementScope& s) { return edit::RectangleCmd(s); });
         break;
-    case C::Project: {
-        options.lastProject = arg;
-        const bool fromView = arg == edit::kProjectView;
-        const auto shape = fromView ? uv::ProjectShape::Planar : static_cast<uv::ProjectShape>(arg);
-        const edit::UvProjectAxis axis = fromView ? edit::UvProjectAxis::View : edit::UvProjectAxis::Fit;
-        const edit::UvProjectView camera = overlay_.ProjectView(session);
-        run([shape, axis, camera](const edit::ElementScope& s) {
-            return edit::ProjectCmd(s, shape, edit::ProjectFrameOf(s, shape, axis, camera));
-        });
+    case C::Project:
+        // The projector (§4.1), which the ribbon and the panel open too.
+        overlay_.OpenProjector(arg);
         break;
-    }
     case C::StackMirrored:
         run([](const edit::ElementScope& s) { return edit::StackMirroredCmd(s); });
         break;
@@ -253,8 +244,7 @@ void UvWheel::Run(edit::EditSession& session, u32 id, const std::string& label) 
         run([](const edit::ElementScope& s) { return edit::UnpinAll(s); });
         break;
     case C::CutBrush:
-        options.tool = edit::UvTool::CutBrush;
-        options.meshLevel = false;
+        edit::ToggleCutBrush(options);
         break;
     case C::Preset:
         panel_.AskPreset(static_cast<edit::UvPreset>(arg));
@@ -267,8 +257,7 @@ void UvWheel::Run(edit::EditSession& session, u32 id, const std::string& label) 
         break;
     case C::SetActive:
         if (options.set != arg) {
-            options.set = arg;
-            session.UvPicksToChange().KeepFacesOnly();
+            edit::SwitchUvSet(overlay_.Scope(session), arg);
             session.RequestRebuild();
         }
         break;
@@ -325,7 +314,7 @@ void UvWheel::Run(edit::EditSession& session, u32 id, const std::string& label) 
         options.overlaps = !options.overlaps;
         break;
     case C::SetLevel:
-        options.level = static_cast<edit::UvLevel>(arg);
+        edit::SetUvLevel(overlay_.Scope(session), static_cast<edit::UvLevel>(arg));
         options.autoLevel = false;
         options.meshLevel = false;
         break;

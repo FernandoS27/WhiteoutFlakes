@@ -8,10 +8,12 @@
 
 #include "edit/uv_edits.h"
 #include "ui/drag_select.h"
+#include "ui/uv_gizmo.h"
 
 #include <imgui.h>
 
 #include <memory>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -39,7 +41,8 @@ public:
     }
     /// `F`: the selection's bounds, or the tile.
     void Frame();
-    /// `Q`, `W`, `E`, `R`: no gizmo, or which handle it leads with.
+    /// `Q`, `W`, `E`, `R`: no gizmo, or which one: Move's arrows, Rotate's
+    /// ring, Scale's corners and sides.
     enum class Gizmo : u8 { None, Move, Rotate, Scale };
     void SetGizmo(Gizmo gizmo) {
         gizmo_ = gizmo;
@@ -47,6 +50,11 @@ public:
     /// The pointer is over the canvas, so the window's keys are its.
     bool Hovered() const {
         return hovered_;
+    }
+    /// The harness's: the window full height over the 3D view's left, @p inset
+    /// from its edge and @p share of its width wide, as an artist might drag it.
+    void PlaceForShot(f32 inset, f32 share) {
+        shotPlace_ = Vector2f{inset, share};
     }
 
 private:
@@ -61,11 +69,27 @@ private:
     /// Which meshes the window shows and the commands work on: the Mesh
     /// level's selection, which already narrows what every level offers.
     void BuildMeshPicker(edit::EditSession& session);
-    /// Select, Move, Rotate, Scale, the Cut brush, down the left (R§6.3).
+    /// Select, Move, Rotate, Scale, the Cut brush, down the left (R§6.3), and
+    /// under them what Move, Rotate and Scale work about (W3).
     void BuildToolStrip(edit::EditSession& session);
+    /// The status line's field for a typed transform (W3): "r 90", "s 0.5".
+    void BuildTyped();
+    /// The 2D cursor while it is the pivot: drawn, and Shift+right-click
+    /// places it.
+    void CursorAt(ImDrawList* dl, edit::EditSession& session);
     void BuildCanvas(edit::EditSession& session, const edit::ElementScope& scope);
     void DrawBackdrop(ImDrawList* dl, edit::EditSession& session, const Backdrop& backdrop);
     void DrawIslands(ImDrawList* dl, edit::EditSession& session, const edit::ElementScope& scope);
+    /// Each stack's count at its lead island's centre (EDIT_MODE_UV_AUDIT.md S2).
+    void DrawStackCounts(ImDrawList* dl, const edit::UvPickTarget& target, const ::whiteout::models::wem::Mesh& view,
+                         const edit::UvSelection* picks, edit::UvLevel level, const std::vector<u8>& visible);
+    /// Isolate's islands of @p target (§4.2), or empty for all of them.
+    std::vector<u8> ShownIslands(const edit::UvPickTarget& target) const;
+    /// Every target's, in the order `CachedUvTargets` gives them.
+    std::vector<std::vector<u8>> ShownIslands(std::span<const edit::UvPickTarget* const> targets) const;
+    /// On: a snapshot of the islands the selection is in, the only ones drawn
+    /// and picked until it is toggled off or Esc. Off: everything again.
+    void ToggleIsolate(edit::EditSession& session, const edit::ElementScope& scope);
     void Interact(edit::EditSession& session, const edit::ElementScope& scope);
     /// The Cut brush over island edges: a drag cuts, Ctrl+drag sews, a
     /// double-click takes the UV loop.
@@ -78,7 +102,31 @@ private:
     /// The Mesh level's click or marquee: @p meshes, the ones it caught, into
     /// the Mesh level's selection by the editor's one rule.
     void PickMeshes(edit::EditSession& session, const std::vector<u32>& meshes, bool drag);
+    /// The box of what moves, in UV: the selected corners' wedges, or at the
+    /// Face level their whole islands (W1).
+    bool SelectionBox(edit::EditSession& session, const edit::ElementScope& scope, Vector2f& low,
+                      Vector2f& high) const;
+    /// Where the gizmo stands this frame and the handle under the pointer,
+    /// before anything draws: a hovered handle takes the pick's hover away.
+    void PlaceGizmo(edit::EditSession& session, const edit::ElementScope& scope, bool offered);
+    /// The press box, moved, turned or scaled as the drag has it.
+    uv_gizmo::Layout DragLayout() const;
     bool RunGizmo(ImDrawList* dl, edit::EditSession& session, const edit::ElementScope& scope);
+    void DrawGizmo(ImDrawList* dl);
+    /// While a drag is held: where it began, its axis or its arc, and a plate
+    /// of what it has done.
+    void DrawDragFeedback(ImDrawList* dl);
+    /// The pointer is on a handle, which a press grabs rather than picks under.
+    bool OnHandle() const {
+        return gizmoHot_.handle != uv_gizmo::Handle::None && gizmoHot_.handle != uv_gizmo::Handle::Inside;
+    }
+    /// The drag, while the session's host slot still holds it: Undo cancels
+    /// it and a command settles it without the window (§4.1).
+    bool Dragging(const edit::EditSession& session) const {
+        return gesture_ && gesture_->open && session.HostToken() == gesture_.get();
+    }
+    /// The window ends its own drag: journalled with @p keep, else put back.
+    void EndDrag(edit::EditSession& session, bool keep);
     Backdrop BackdropOf(edit::EditSession& session, const edit::ElementScope& scope) const;
 
     ImVec2 ToScreen(const Vector2f& uv) const;
@@ -97,27 +145,56 @@ private:
     bool frameNext_ = true;
     bool hovered_ = false;
     bool wheelRequested_ = false;
+    /// `PlaceForShot`'s inset and share, until the next frame takes them.
+    Vector2f shotPlace_{0, 0};
     /// A left drag: a marquee, unless it began on the gizmo.
     ui::DragSelect drag_;
-    /// Where the gizmo's drag began.
-    ImVec2 pressAt_{0, 0};
     /// The press was a double-click's second: ImGui says so on the press, and
     /// the pick happens on the release.
     bool doubleClick_ = false;
-    /// The move began inside the selection's bounds rather than on a handle:
-    /// released where it started, it was a click, and picks.
-    bool gestureInside_ = false;
     Gizmo gizmo_ = Gizmo::Move;
-    edit::UvTransformGesture gesture_;
+    /// The drag, shared with the session's host gesture; null between drags.
+    std::shared_ptr<edit::UvTransformGesture> gesture_;
+    char typed_[48] = {};
+    /// The gizmo this frame: shown, its handles on screen, the one under the
+    /// pointer or in the drag, and the box it stands round, in UV.
+    bool gizmoShown_ = false;
+    uv_gizmo::Layout gizmoLayout_;
+    uv_gizmo::Hit gizmoHot_;
+    Vector2f boxLow_{0, 0};
+    Vector2f boxHigh_{0, 0};
+    /// A press on the gizmo, waiting to be a drag or a click: the transform
+    /// opens only once the pointer leaves the press, so a click welds nothing,
+    /// and inside Move's box picks what is under it.
+    uv_gizmo::Hit armed_;
+    /// The drag: its handle, the press on screen and in UV, the box then, the
+    /// pointer last frame and the turn so far, and what was last applied.
+    uv_gizmo::Hit dragHit_;
+    ImVec2 pressAt_{0, 0};
+    Vector2f pressUv_{0, 0};
+    Vector2f pressLow_{0, 0};
+    Vector2f pressHigh_{0, 0};
+    Vector2f lastUv_{0, 0};
+    f32 turn_ = 0.0f;
+    Vector2f dragDelta_{0, 0};
+    f32 dragTurn_ = 0.0f;
+    Vector2f dragScale_{1, 1};
     /// The Cut brush's drag: its mesh and the UV edges crossed, marked on
     /// release as one entry.
     bool cutting_ = false;
     u32 cutMesh_ = ~0u;
     std::vector<u32> cutSides_;
-    u8 gestureHandle_ = 0; ///< 1 move, 2 rotate, 3 scale.
-    Vector2f gestureStart_{0, 0};
     /// The backdrop texture's size, for Snap to texels and the texel grid.
     u32 textureSize_ = 1024;
+    /// Isolate's snapshot, per mesh as faces: faces outlive the edits that
+    /// renumber islands.
+    bool isolate_ = false;
+    std::vector<std::vector<u32>> isolateFaces_;
+    /// Alt+click's last twin, so another Alt+click on the same place takes
+    /// the next one round the stack (S2).
+    u32 altMesh_ = ~0u;
+    u32 altElement_ = ~0u;
+    edit::UvLevel altLevel_ = edit::UvLevel::Face;
 };
 
 } // namespace whiteout::flakes

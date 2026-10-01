@@ -13,6 +13,7 @@
 #include "edit/element_edits.h"
 #include "edit/uv_edits.h"
 #include "ui/drag_select.h"
+#include "ui/uv_projector_tool.h"
 
 #include <imgui.h>
 
@@ -62,9 +63,30 @@ public:
     }
     /// The camera, for Project From view.
     edit::UvProjectView ProjectView(edit::EditSession& session) const;
+    /// The commands Adjust last can run again (EDIT_MODE_UV_AUDIT.md §4.3).
+    enum class Adjust : u8 { None, Unwrap, ReSolve, Pack, Project, Density };
+    /// Runs @p kind with the workspace's amounts as they stand, remembered, so
+    /// the box at the view's foot can run it again with others in its place.
+    void RunAdjustable(Adjust kind);
+    /// Set density at @p texels per unit on a @p resolution map, adjustable.
+    void RunSetDensity(f32 texels, u32 resolution);
+    /// Project (EDIT_MODE_UV_AUDIT.md §4.1): @p arg a `ProjectShape`, or
+    /// `kProjectView`, opened as the projector over the selection at the
+    /// workspace's axis, and said as a command is when refused.
+    void OpenProjector(u32 arg);
+    bool ProjectorOpen() const;
+    void ApplyProjector();
+    void CancelProjector();
+    /// `W`, `E`, `R` over the 3D view while the projector is up.
+    void SetProjectorMode(tools::GizmoMode mode) {
+        projector_.SetMode(mode);
+    }
     /// The Mesh level on, or back to the UV level it was over. On puts the
     /// Cut brush down: its edges are not the level's.
     void SetMeshLevel(bool on);
+    /// Z (EDIT_MODE_UV_AUDIT.md S1): the 3D camera to the UV selection, which
+    /// is this workspace's and not the Mesh workspace's. False with none.
+    bool FrameSelection();
     /// All, None and Invert over the meshes at the Mesh level, else the UV
     /// selection command.
     void Select(edit::ElementCommand command);
@@ -99,13 +121,18 @@ public:
     /// The status line's content -- the kind, what the pointer does, the notice
     /// and its button (§6.3, §14.5) -- inline, for the 3D view's and the window's.
     /// @p wrap, when set, is the width it wraps at.
-    void StatusRow(edit::EditSession& session, f32 wrap = 0.0f);
+    /// @p gizmoKind and @p gizmoHint, when given, stand for the level's: the
+    /// window's gizmo says what the handle under the pointer does.
+    void StatusRow(edit::EditSession& session, f32 wrap = 0.0f, const char* gizmoKind = nullptr,
+                   const char* gizmoHint = nullptr);
 
     /// The hover each view repaints for the other (R§6.3): an island, named by
-    /// a face of it.
+    /// a face of it, and with @ref stack every island of its stack -- what a
+    /// window click takes (EDIT_MODE_UV_AUDIT.md S2).
     struct SharedHover {
         u32 mesh = ~0u;
         u32 face = ~0u;
+        bool stack = false;
     };
     /// The window's, this frame: it builds before the 3D view publishes.
     void SetWindowHover(SharedHover hover) {
@@ -113,10 +140,10 @@ public:
     }
     /// The 3D view's, as of its last frame.
     SharedHover ViewHover(edit::EditSession& session);
-    /// Where the UV window's left side is this frame, so the 3D view's status
-    /// line wraps short of it; 0 when the window is not up.
-    void SetStatusLimit(f32 x) {
-        statusLimit_ = x;
+    /// Where the UV window is this frame, which the 3D view's status line,
+    /// Adjust last and the projector's caddy keep clear of. Unset, it is not up.
+    void SetWindowFrame(const UvWindowFrame& frame) {
+        window_ = frame;
     }
 
     /// The wheel is up: this frame's clicks are its.
@@ -129,10 +156,10 @@ public:
     }
 
     /// The window's drag, on screen as it happens (§11.2): each moved mesh's
-    /// streams rewritten in place. A mesh the drag welded is left to the
-    /// rebuild its release asks for, since the actor's maps are of the mesh
-    /// before the weld.
+    /// streams rewritten in place, through the actor's maps -- which a mesh
+    /// the drag welded has once the rebuild its weld asked for lands.
     void LiveWrite(edit::EditSession& session, const edit::UvTransformGesture& gesture);
+    void LiveWrite(edit::EditSession& session, std::span<const edit::MeshGeometryEdit::Change> changes);
 
 private:
     struct Hover {
@@ -144,6 +171,9 @@ private:
     void Interact(edit::EditSession& session, const edit::ElementScope& scope, bool blocked);
     /// The meshes as the 3D pick reads them, by mesh index.
     std::vector<edit::UvViewMesh> ViewMeshes(edit::EditSession& session, const edit::ElementScope& scope);
+    /// Auto's edge: one within the reach the face under the pointer allows (S3).
+    static bool EdgeInReach(std::span<const edit::PickTarget> targets, const edit::PickView& view,
+                            std::span<const edit::UvViewMesh> meshes);
     void SelectAt(edit::EditSession& session, const edit::ElementScope& scope, ImVec2 pointer, bool doubleClick);
     void SelectIn(edit::EditSession& session, const edit::ElementScope& scope, std::span<const ImVec2> polygon,
                   ImVec2 pointer);
@@ -161,6 +191,10 @@ private:
     /// The status line at the view's bottom left -- the kind, what the pointer
     /// does -- with the notice and its button after it (§6.3, §14.5).
     void DrawStatus(edit::EditSession& session);
+    /// Adjust last: the last adjustable command's amounts, while it is still
+    /// the last thing done; a change undoes it and runs it again.
+    void DrawAdjust(edit::EditSession& session);
+    Command AdjustCommand(Adjust kind, const edit::UvViewOptions& options) const;
     /// The 3D view's checker follows the window's Checker backdrop, through
     /// whichever stream carries the active set (§10.3).
     void SyncChecker(edit::EditSession& session);
@@ -201,7 +235,7 @@ private:
     edit::UvLevel hoverLevel_ = edit::UvLevel::Face;
     ImVec2 hoverAt_{-1.0f, -1.0f};
     SharedHover windowHover_;
-    f32 statusLimit_ = 0.0f;
+    UvWindowFrame window_;
     u32 hoverSerial_ = ~0u;
     bool hoverModifier_ = false;
     /// The cuts, marks and stretched faces, and what they were made from.
@@ -212,6 +246,20 @@ private:
     u32 marksSerial_ = 0;
     /// This overlay set the render setting's checker, and takes it back.
     bool checkerSet_ = false;
+    UvProjectorTool projector_;
+    /// What Adjust last runs again, and the step it made: the box is up only
+    /// while that step is still the last one.
+    struct Adjustable {
+        Adjust kind = Adjust::None;
+        u32 generation = ~0u;
+        usize cursor = 0;
+    };
+    Adjustable adjust_;
+    /// Project's and Set density's amounts, which the options do not hold:
+    /// the frame the projector closed with, and the density asked for.
+    edit::UvProjectorRecipe adjustRecipe_;
+    f32 adjustTexels_ = 0.0f;
+    u32 adjustResolution_ = 0;
 };
 
 } // namespace whiteout::flakes

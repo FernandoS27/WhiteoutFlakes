@@ -133,6 +133,16 @@
 // mesh list), edit-uv-mesh-level (the same at the UV Mesh level, its level
 // row held open), edit-uv-mesh-pick (the Mesh level over every mesh, for a
 // --ui-shot-drag/--ui-shot-drop click whose mesh the list then names),
+// edit-uv-projector and edit-uv-projector-cylinder (the biggest island under
+// the projector, left open: EDIT_MODE_UV_AUDIT.md §4.1), edit-uv-window-left
+// and edit-uv-projector-left (the window dragged over the view's left, a strip
+// of view past it: the Cut brush's status line, or the projector's caddy,
+// beside it and over it), edit-uv-gizmo-move,
+// -rotate and -scale (the window framed on the biggest island under that
+// gizmo, for --ui-shot-pointer over a handle or --ui-shot-drag from one),
+// edit-uv-gizmo-cursor (Rotate about the 2D cursor at the island's low
+// corner), edit-uv-adjust-project and -density (Adjust last after a plane
+// applied over the biggest island, or Set density at twice its own),
 // edit-workshop (the Workshop as it opens, no donor), edit-workshop-self (the
 // model's own file as the donor), edit-workshop-donor (the file
 // WDX_WORKSHOP_DONOR names as the donor) and edit-workshop-transfer (that, with

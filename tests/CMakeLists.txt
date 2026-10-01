@@ -1452,6 +1452,7 @@ wdx_add_test(uv_tools_test uv_tools_test.cpp
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/element_edits.cpp"
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/uv_edits.cpp"
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/uv_pick.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/uv_projector.cpp"
              ${WDX_ELEMENT_SOURCES})
 target_link_libraries(uv_tools_test PRIVATE WhiteoutFlakesConvert)
 # R6: EDIT_MODE_UV_REDESIGN.md §13's workflows W1-W17, each driven through the
@@ -1484,6 +1485,9 @@ wdx_add_test(uv_workflow_test uv_workflow_test.cpp
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/uv_pick.cpp"
              ${WDX_ELEMENT_SOURCES})
 target_link_libraries(uv_workflow_test PRIVATE WhiteoutFlakesConvert)
+# The presets' corpus case reads the Warcraft III install when the loose copy
+# is gone (io/file_content_provider.h).
+target_include_directories(uv_workflow_test PRIVATE "${WhiteoutFlakes_SOURCE_DIR}/src")
 # U8: the UV wheel's rings -- the fixed directions, what each level lacks,
 # what refuses with nothing selected (EDIT_MODE_UV_PLAN.md §13.5).
 wdx_add_test(uv_wheel_test uv_wheel_test.cpp
@@ -1497,6 +1501,10 @@ target_include_directories(uv_wheel_test PRIVATE
 wdx_add_test(uv_pick_test uv_pick_test.cpp
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/uv_pick.cpp"
              ${WDX_ELEMENT_SOURCES})
+# The UV window's gizmo without ImGui: which handle a point is on, and what a
+# drag from each one means (EDIT_MODE_UV_DESIGN.md §7.1).
+wdx_add_test(uv_gizmo_test uv_gizmo_test.cpp
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/ui/uv_gizmo.cpp")
 foreach(_edit_test edit_session_test node_edit_test node_create_test node_remove_test
                    node_commands_test node_copy_test
                    node_link_test node_pick_test node_shapes_test node_emphasis_test
@@ -1508,7 +1516,8 @@ foreach(_edit_test edit_session_test node_edit_test node_create_test node_remove
                    skin_edits_test skin_pose_test skin_organic_test element_pick_test
                    element_selection_test element_edits_test tool_fields_test tool_caddy_test hotkeys_test
                    mesh_steps_test mesh_primitive_test model_create_test
-                   uv_sets_test uv_transfer_test uv_edits_test uv_tools_test uv_workflow_test uv_pick_test)
+                   uv_sets_test uv_transfer_test uv_edits_test uv_tools_test uv_workflow_test uv_pick_test
+                   uv_gizmo_test)
     target_include_directories(${_edit_test} PRIVATE
                                "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer"
                                "${WhiteoutFlakes_SOURCE_DIR}/tools/common"

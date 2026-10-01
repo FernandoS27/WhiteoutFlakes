@@ -65,9 +65,13 @@ struct UvSelections {
                 return false;
         return true;
     }
-    void ClearAt(UvLevel level) {
+    /// The selection is in one kind at a time, the level's
+    /// (EDIT_MODE_UV_AUDIT.md S4): a Replace at any level clears every kind,
+    /// so nothing left at another level comes back when the level changes.
+    /// The level stays in the signature to match `ElementSelections`.
+    void ClearAt(UvLevel) {
         for (UvSelection& s : meshes)
-            s.At(level).Clear();
+            s.Clear();
         primaryElement = ::whiteout::models::wem::kInvalidIndex;
     }
     /// A set switch keeps the faces and drops the corners and edges (§9.1):

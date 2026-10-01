@@ -2152,6 +2152,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/basic_viewer/edit/uv_edit.cpp
     tools/basic_viewer/edit/uv_sets.cpp
     tools/basic_viewer/edit/uv_edits.cpp
+    tools/basic_viewer/edit/uv_projector.cpp
     tools/basic_viewer/edit/uv_pick.cpp
     tools/basic_viewer/edit/uv_wheel_commands.cpp
     tools/basic_viewer/edit/uv_transfer.cpp
@@ -2285,7 +2286,9 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/basic_viewer/ui/layer_strip.cpp
     # The UV workspace: its 3D view, its window, its panel and its wheel.
     tools/basic_viewer/ui/uv_overlay.cpp
+    tools/basic_viewer/ui/uv_projector_tool.cpp
     tools/basic_viewer/ui/uv_window.cpp
+    tools/basic_viewer/ui/uv_gizmo.cpp
     tools/basic_viewer/ui/uv_panel.cpp
     tools/basic_viewer/ui/uv_wheel.cpp
     tools/basic_viewer/ui/uv_ribbon.cpp

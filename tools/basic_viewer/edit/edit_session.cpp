@@ -391,6 +391,36 @@ bool EditSession::ApplyLive() {
     return true;
 }
 
+void EditSession::BeginHostGesture(HostGesture gesture) {
+    Settle();
+    host_ = std::move(gesture);
+}
+
+void EditSession::EndHostGesture(const void* token) {
+    if (host_ && host_->token == token)
+        host_.reset();
+}
+
+bool EditSession::ApplyHost() {
+    if (!host_)
+        return false;
+    HostGesture gesture = std::move(*host_);
+    host_.reset();
+    if (gesture.apply)
+        gesture.apply(*this);
+    return true;
+}
+
+bool EditSession::CancelHost() {
+    if (!host_)
+        return false;
+    HostGesture gesture = std::move(*host_);
+    host_.reset();
+    if (gesture.cancel)
+        gesture.cancel(*this);
+    return true;
+}
+
 bool EditSession::CancelLive() {
     if (!live_)
         return false;
@@ -861,7 +891,7 @@ bool EditSession::DeleteSelectedMeshes() {
 
 bool EditSession::Undo() {
     // Under a gesture, Undo cancels it and nothing else (§5.4).
-    if (CancelLive())
+    if (CancelLive() || CancelHost())
         return true;
     heldSelection_.reset();
     wem::NodeTree* tree = Nodes();
@@ -910,7 +940,7 @@ bool EditSession::Undo() {
 }
 
 bool EditSession::Redo() {
-    if (CancelLive())
+    if (CancelLive() || CancelHost())
         return true;
     heldSelection_.reset();
     wem::NodeTree* tree = Nodes();

@@ -136,6 +136,11 @@ public:
     /// Z: the orbit to the selected elements; false with nothing selected, when
     /// the caller frames the meshes instead.
     bool FrameSelection();
+    /// The orbit to @p selected, per mesh the elements at @p level in the
+    /// views' numbering: what the UV workspace's Z frames its own selection
+    /// through (EDIT_MODE_UV_AUDIT.md S1). False when there is none.
+    bool FrameElements(edit::EditSession& session, edit::MeshLevel level,
+                       const std::vector<std::vector<u32>>& selected);
 
     /// The shots have no pointer: select through the same commands.
     void SelectLoopForShot();

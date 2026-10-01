@@ -36,6 +36,7 @@
 #include <whiteout/models/wem/skinning/points.h>
 
 #include <filesystem>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <span>
@@ -175,6 +176,13 @@ enum class UvBackdrop : u8 {
 /// modifiers, as Skin's Paint does.
 enum class UvTool : u8 { Select, CutBrush };
 
+/// What Move, Rotate and Scale work about (EDIT_MODE_UV_AUDIT.md W3).
+enum class UvPivot : u8 {
+    Selection, ///< The centre of what moves.
+    Islands,   ///< Each island about its own centre, by the one amount.
+    Cursor,    ///< The 2D cursor, which Shift+right-click places in the window.
+};
+
 /// What Pack moves (EDIT_MODE_UV_REDESIGN.md §10).
 enum class UvPackScope : u8 {
     /// At the Face or Island level the islands the selection covers; else the
@@ -230,9 +238,25 @@ struct UvViewOptions {
     /// The shape Project last ran, which its button and ring offer first: a
     /// `geom::uv::ProjectShape`, or `kProjectView`.
     u32 lastProject = 0;
+    /// The axis every Project button reads (EDIT_MODE_UV_AUDIT.md P4): an
+    /// `edit::UvProjectAxis`, so the panel, the ribbon and the wheel agree.
+    u8 projectAxis = 0;
+    /// The projector's size (§4.1, Q3): 0 the model's density, 1 World, one
+    /// tile to @ref projectWorld units; and the cylinder's Cap.
+    u8 projectSize = 0;
+    f32 projectWorld = 256.0f;
+    bool projectCap = false;
+    /// How Unwrap, Re-solve, Live and the presets flatten (§4.3 U6): 0
+    /// Conformal (LSCM), 1 Minimum stretch (LSCM refined by SLIM), the
+    /// default the corpus gate chose (§6.4).
+    u8 unwrapMethod = 1;
     /// A cut made on one side of a figure is made on the other.
     bool mirror = true;
     UvTool tool = UvTool::Select;
+    /// What the window's gizmo and a typed transform work about (W3), and the
+    /// 2D cursor, in UV.
+    UvPivot pivot = UvPivot::Selection;
+    Vector2f cursor{0.5f, 0.5f};
     /// The amounts the caddy and the panel edit (§10.4).
     u32 relaxPasses = 10;
     u32 padding = 4;
@@ -249,6 +273,17 @@ struct UvViewOptions {
     f32 detail = 2.0f;
     u32 occlusionPadding = 4;
 };
+
+/// The Cut brush on, or back to Select when it already is: every way in is
+/// the way out too, as a level's key is.
+inline void ToggleCutBrush(UvViewOptions& options) {
+    if (options.tool == UvTool::CutBrush) {
+        options.tool = UvTool::Select;
+        return;
+    }
+    options.tool = UvTool::CutBrush;
+    options.meshLevel = false;
+}
 
 /// The Materials workspace's selection (EDIT_MODE_MATERIALS_DESIGN.md §10.2):
 /// the row of each list the form, the preview and the Library commands act on.
@@ -941,7 +976,33 @@ public:
     void Settle() {
         if (HasLive())
             ApplyLive();
+        ApplyHost();
     }
+
+    // ---- A host's gesture (EDIT_MODE_UV_AUDIT.md §4.1) ----
+    /// A gesture a host holds open across frames with no journal entry yet:
+    /// the UV projector. `Settle` applies it, and `Undo` and `Redo` cancel it
+    /// and do nothing else, as they treat the open geometry gesture. Each
+    /// callback is handed this session; @ref token lets its owner tell whether
+    /// the slot still holds its gesture.
+    struct HostGesture {
+        std::function<void(EditSession&)> apply;
+        std::function<void(EditSession&)> cancel;
+        const void* token = nullptr;
+    };
+    /// Opens @p gesture, settling whatever else was open first.
+    void BeginHostGesture(HostGesture gesture);
+    /// The open host gesture's token, or null.
+    const void* HostToken() const {
+        return host_ ? host_->token : nullptr;
+    }
+    /// Its owner finished @p token's gesture itself: the slot is emptied and
+    /// neither callback runs.
+    void EndHostGesture(const void* token);
+    /// Taken out of the slot, then applied or cancelled: its own commit
+    /// settles, and must find the slot empty. False with none open.
+    bool ApplyHost();
+    bool CancelHost();
     /// Remove the selected nodes as one entry (`RemoveNodes`). The selection is
     /// renumbered past them; undo selects them again, where they were.
     bool RemoveSelected();
@@ -967,7 +1028,7 @@ public:
     bool DeleteSelectedMeshes();
     /// True while a gesture is open too: Undo then cancels it (plan C49).
     bool CanUndo() const {
-        return journal_.CanUndo() || HasLive();
+        return journal_.CanUndo() || HasLive() || host_.has_value();
     }
     bool CanRedo() const {
         return journal_.CanRedo();
@@ -996,7 +1057,8 @@ public:
     /// Whether the document holds edits no file has: what the tab's dot and
     /// the prompt on closing read. Undoing back to the last save clears it.
     bool Unsaved() const {
-        return !journal_.AtSavePoint() || HasLive(); // a preview is an edit the file lacks (C47)
+        // A preview is an edit the file lacks (C47), a host's open projector too.
+        return !journal_.AtSavePoint() || HasLive() || host_.has_value();
     }
     /// The `.wem` Save writes to without asking — the one the tab was opened
     /// from, or the last one saved to — or empty, and Save asks where.
@@ -1077,6 +1139,7 @@ private:
     std::vector<u32> meshPositions_;
     std::vector<std::pair<u32, u32>> selectionStamps_;
     std::optional<LiveGesture> live_;
+    std::optional<HostGesture> host_;
     /// Per mesh, the snapshot equal to the document's mesh while only
     /// geometry steps have run since it was made; empty otherwise (§7.1).
     std::vector<std::shared_ptr<const wem::Mesh>> shared_;
