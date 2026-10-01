@@ -133,7 +133,7 @@ ViewerUI::ViewerUI(ViewerApp& app)
       createKey_(ctx_, nodeOverlay_),
       materialPanel_(ctx_, curveEditor_, elementOverlay_),
       animationPanel_(ctx_, keyProperties_, curveEditor_),
-      animationTimeline_(ctx_, animationManager_, keyProperties_), layerStrip_(ctx_),
+      animationTimeline_(ctx_, animationManager_, keyProperties_), layerStrip_(ctx_), physicsTimeline_(ctx_),
       meshPanel_(ctx_, meshOverlay_, elementOverlay_, curveEditor_), skinPanel_(ctx_, skinOverlay_),
       poseStrip_(ctx_, skinOverlay_), transformBar_(ctx_, elementOverlay_), profilePanel_(ctx_), workshopPanel_(ctx_),
       ribbon_(ctx_, menuBar_, animationWindow_, openDialog_, exportDialogs_, exportWindow_, settings_,
@@ -169,6 +169,7 @@ void ViewerUI::BuildFrame() {
     animationPanel_.Build();
     animationTimeline_.Build();
     layerStrip_.Build();
+    physicsTimeline_.Build();
     viewportMenu_.Build();
     // The cube turns the free camera, so it goes while the view is a model
     // camera's: a click would move a view nobody is looking through.
@@ -475,6 +476,9 @@ void ViewerUI::HandleShortcuts() {
             elementOverlay_.Delete(); // the selected polygons, leaving a hole (§3.7)
         else if (state.workspace == Workspace::Mesh && session->Level() == edit::MeshLevel::Mesh)
             meshPanel_.RequestDelete(); // the selected MESHES, after the question (§7.5)
+        // In Simulate, Delete takes spans, never a record (EDIT_MODE_PHYSICS_BAKE_DESIGN.md §5.3).
+        else if (state.workspace == Workspace::Physics && session->PhysicsView().simulate)
+            physicsTimeline_.DeleteSelected();
         else if (state.workspace == Workspace::Physics)
             physicsRibbon_.Delete();
         else
@@ -534,7 +538,30 @@ void ViewerUI::HandleShortcuts() {
         edit::TransformOptions& tools = session->Gizmo();
         edit::PhysicsViewOptions& view = session->PhysicsView();
         bool ran = true;
-        if (Pressed(Hotkey::Move))
+        // Simulate: the strip's transport; Set up's verbs are inactive
+        // (EDIT_MODE_PHYSICS_BAKE_DESIGN.md §3.1, §5.5).
+        if (view.simulate) {
+            if (Pressed(Hotkey::PlayPause))
+                physicsTimeline_.TogglePlay();
+            else if (Pressed(Hotkey::GoToStart))
+                physicsTimeline_.GoToStart();
+            else if (Pressed(Hotkey::GoToEnd))
+                physicsTimeline_.GoToEnd();
+            else if (Pressed(Hotkey::StepBack, true))
+                physicsTimeline_.Step(-1);
+            else if (Pressed(Hotkey::StepForward, true))
+                physicsTimeline_.Step(1);
+            else if (Pressed(Hotkey::PreviousKey, true))
+                physicsTimeline_.SeekAdjacentSwitch(-1);
+            else if (Pressed(Hotkey::NextKey, true))
+                physicsTimeline_.SeekAdjacentSwitch(1);
+            else if (Pressed(Hotkey::PhysicsSwitch))
+                physicsTimeline_.SwitchSelection();
+            else if (Pressed(Hotkey::Cancel) && !session->PhysicsPicks().Empty())
+                session->PhysicsPicks().Clear();
+            else
+                ran = HandlePhysicsSelectKeys(*session, asking);
+        } else if (Pressed(Hotkey::Move))
             tools.tool = edit::TransformTool::Move;
         else if (Pressed(Hotkey::Rotate))
             tools.tool = edit::TransformTool::Rotate;
@@ -2444,6 +2471,37 @@ bool ViewerUI::OpenPhysicsForShot(std::string_view panel) {
     const wem::PhysicsSet& physics = session->Document().models[session->ModelIndex()].physics;
     if (panel == "edit-physics")
         return true;
+    // Simulate (EDIT_MODE_PHYSICS_BAKE_DESIGN.md §3): the ragdoll, its first
+    // body picked, over the first Death clip, which drops it On death; with
+    // none (Kael'thas has none), over the first clip played once, the ragdoll
+    // made Always so it runs there.
+    if (panel.rfind("edit-physics-simulate", 0) == 0) {
+        physicsRibbon_.Ragdoll();
+        const wem::Document& document = session->Document();
+        u32 death = wem::kInvalidIndex, once = wem::kInvalidIndex;
+        for (u32 c = 0; c < document.clips.size(); ++c) {
+            if (document.clips[c].model != session->ModelIndex())
+                continue;
+            if (death == wem::kInvalidIndex && wem::BaseSequenceName(document.clips[c].name).rfind("Death", 0) == 0)
+                death = c;
+            if (once == wem::kInvalidIndex && !wem::BakeLoops(document.clips[c]))
+                once = c;
+        }
+        if (physics.rigs.empty() || physics.bodies.empty() || (death == wem::kInvalidIndex && once == wem::kInvalidIndex))
+            return false;
+        if (death == wem::kInvalidIndex) {
+            wem::PhysicsRig rig = physics.rigs.front();
+            rig.start = wem::RigStart::Always;
+            session->Commit(edit::SetRig(session->Document(), session->ModelIndex(), rig));
+        }
+        app.Edit().SetPhysicsSimulate(true);
+        app.Edit().SetSimulateClip(death != wem::kInvalidIndex ? death : once);
+        session->PhysicsPicks().Set({edit::PhysicsPick::Kind::Body, physics.bodies.front().id});
+        physicsPanel_.ShowTab(panel == "edit-physics-simulate" || panel == "edit-physics-simulate-keyed"
+                                  ? PhysicsPanel::Tab::Edit
+                                  : PhysicsPanel::Tab::Clip);
+        return true;
+    }
     // The inspector is the Edit tab's.
     if (panel != "edit-physics-list" && panel != "edit-physics-create-armed" && panel != "edit-physics-create-drawing" &&
         panel != "edit-physics-ragdoll-planned" && panel != "edit-physics-test-drop" &&
@@ -2547,7 +2605,7 @@ bool ViewerUI::OpenPhysicsForShot(std::string_view panel) {
         return true;
     }
     if (panel == "edit-physics-force-field") {
-        // The ragdoll, and a radial field drawn on the first spine bone,
+        // The ragdoll, and a radial field drawn at the first spine bone,
         // picked: its sphere and arrows, and its inspector (R§25.3).
         physicsRibbon_.Ragdoll();
         const wem::Model& model = session->Document().models[session->ModelIndex()];
@@ -2626,6 +2684,16 @@ bool ViewerUI::OpenPhysicsForShot(std::string_view panel) {
         // A capsule armed, drawn by hand: the hint under the pointer, or
         // with a drag held, its ghost from the press (R§7.3, §24.1).
         physicsOverlay_.Create().ArmBody(wem::PhysicsShapeKind::Capsule, session->PhysicsView());
+        return true;
+    }
+    if (panel == "edit-physics-constraint" || panel == "edit-physics-constraint-test") {
+        // The constraint the Animations shot plays, at rest and in the Test.
+        if (!ConstrainForShot(*session))
+            return false;
+        if (panel == "edit-physics-constraint-test") {
+            physicsRibbon_.Ragdoll();
+            app.Edit().SetPhysicsPreview(true);
+        }
         return true;
     }
     if (panel == "edit-physics-ragdoll" || panel == "edit-physics-preview" || panel == "edit-physics-rest") {
@@ -3338,9 +3406,44 @@ bool ViewerUI::EditAfterSettleForShot(std::string_view panel) {
         return EditSkinAfterSettleForShot(panel);
     if (panel.rfind("edit-uv", 0) == 0)
         return EditUvAfterSettleForShot(panel);
+    // Simulate's recording, finished, and the playhead 40 % into the clip;
+    // -keyed switches the first body there with K, -menu holds its row menu,
+    // -chooser picks the ragdoll and opens *Choose animations…* on it.
+    if (panel.rfind("edit-physics-simulate", 0) == 0) {
+        EditService& editor = ctx_.app.Edit();
+        editor.WaitSimulateForShot();
+        const edit::EditSession* session = editor.Session();
+        if (!session || !editor.SimulateRecording())
+            return false;
+        const u32 ms = edit::ClipMs(session->Document().clips[session->Timeline().clip]);
+        editor.SeekSimulate(static_cast<i32>(ms * 2 / 5));
+        if (panel == "edit-physics-simulate-keyed") {
+            physicsTimeline_.SwitchSelection();
+            editor.WaitSimulateForShot();
+        }
+        if (panel == "edit-physics-simulate-menu")
+            physicsTimeline_.OpenMenuForShot();
+        if (panel == "edit-physics-simulate-chooser") {
+            // The ragdoll and its last body picked, as the view picks: every
+            // member's row reads picked, and the strip scrolls to the last.
+            edit::EditSession* picking = editor.Session();
+            const wem::PhysicsSet& physics = picking->Document().models[picking->ModelIndex()].physics;
+            if (!physics.rigs.empty() && !physics.rigs.front().bodies.empty())
+                picking->PhysicsPicks().SetAll({{edit::PhysicsPick::Kind::Rig, physics.rigs.front().id},
+                                                {edit::PhysicsPick::Kind::Body, physics.rigs.front().bodies.back()}});
+            physicsTimeline_.OpenChooserForShot();
+        }
+        if (panel == "edit-physics-simulate-baked") {
+            editor.StartBake({session->Timeline().clip});
+            editor.WaitBakeForShot();
+            editor.WaitSimulateForShot();
+        }
+        return true;
+    }
     // A second of the ragdoll falling: the shot's frames take no time.
     if (panel == "edit-physics-preview" || panel == "edit-physics-rest" || panel == "edit-physics-test-drop" ||
-        panel == "edit-physics-wheel-test" || panel == "edit-physics-test-wind") {
+        panel == "edit-physics-wheel-test" || panel == "edit-physics-test-wind" ||
+        panel == "edit-physics-constraint-test") {
         ctx_.app.Edit().AdvancePhysicsPreview(panel == "edit-physics-rest" ? 5.0f
                                               : panel == "edit-physics-test-drop" || panel == "edit-physics-test-wind"
                                                   ? 1.5f

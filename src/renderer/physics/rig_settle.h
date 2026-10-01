@@ -33,6 +33,15 @@ int ExcludeSeedOverlaps(::snowball::Scene& scene, const ::snowball::ShapeStore& 
                         std::span<const ::snowball::BodyId> bodies,
                         std::span<const u8> movable);
 
+/// @brief Stop @p a and @p b colliding, through a no-collide joint, when the current pose
+///        overlaps them and no joint connects them. Returns whether it did.
+///
+/// The one pair of `ExcludeSeedOverlaps`, for a host that decides a pair when both first move
+/// rather than at build: a moving body and a following one keep colliding, so a cape that
+/// starts inside the back is pushed out of it.
+bool ExcludeIfOverlapping(::snowball::Scene& scene, const ::snowball::ShapeStore& shapes,
+                          ::snowball::BodyId a, ::snowball::BodyId b);
+
 /// The most a jointed body may outweigh its partner, in mass and in rotational inertia. Content
 /// ships far past it -- a 0.4 g placeholder root between 100 kg limbs -- and a sequential-impulse
 /// solver cannot hold a pair like that together.

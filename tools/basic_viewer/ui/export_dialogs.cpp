@@ -66,6 +66,19 @@ std::optional<f32> ReduceKeysPercent(bool on, f32 percent) {
     return on ? std::optional<f32>(percent) : std::nullopt;
 }
 
+/// *Bake physics in N set-up clips* (EDIT_MODE_PHYSICS_BAKE_DESIGN.md §8.6):
+/// shown while the model has some.
+void BakePhysicsRow(u32 bakeable, bool& on) {
+    if (bakeable == 0)
+        return;
+    ImGui::Separator();
+    char label[128];
+    std::snprintf(label, sizeof(label), i18n::tr("dialog.export.bake_physics"), static_cast<unsigned>(bakeable));
+    ImGui::Checkbox((std::string(label) + "###bakephysics").c_str(), &on);
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("%s", i18n::tr("dialog.export.bake_physics.tip"));
+}
+
 } // namespace
 
 ExportDialogs::ExportDialogs(UiContext& ctx) : ctx_(ctx) {}
@@ -194,7 +207,24 @@ void ExportDialogs::ExportMdx() {
         return;
     ctx_.app.Edit().PrepareExport();
     PrepareMdxChoices(target);
+    PreparePhysicsChoices();
     mdx_.Open(std::move(target));
+}
+
+void ExportDialogs::PreparePhysicsChoices() {
+    const wem::Document* held = ctx_.app.Exports().HeldDocument();
+    const ExportPhysicsDefaults defaults = LoadExportPhysics();
+    const u32 bakeable = held ? static_cast<u32>(wem::UnbakedSetUpClips(*held).size()) : 0u;
+    u32 baked = 0;
+    if (held)
+        for (const wem::Clip& clip : held->clips)
+            baked += clip.physics && clip.physics->baked ? 1u : 0u;
+    mdx_.Values().bakeable = bakeable;
+    mdx_.Values().bakePhysics = defaults.bakePhysics;
+    gltf_.Values().bakeable = bakeable;
+    gltf_.Values().bakePhysics = defaults.bakePhysics;
+    m3_.Values().baked = baked;
+    m3_.Values().bakedKeys = defaults.m3BakedKeys;
 }
 
 // A WEM model is offered both generations, preselected on the one on screen; a
@@ -234,6 +264,7 @@ void ExportDialogs::ExportM3() {
     if (target.empty())
         return;
     ctx_.app.Edit().PrepareExport();
+    PreparePhysicsChoices();
     m3_.Open(std::move(target));
 }
 
@@ -245,6 +276,7 @@ void ExportDialogs::ExportGltf() {
     if (target.empty())
         return;
     ctx_.app.Edit().PrepareExport();
+    PreparePhysicsChoices();
     gltf_.Open(std::move(target));
 }
 
@@ -255,6 +287,7 @@ bool ExportDialogs::OpenForShot(std::string_view dialog) {
         p += ext;
         return p;
     };
+    PreparePhysicsChoices();
     if (dialog == "dialog-mdx" || dialog == "dialog-mdl") {
         const std::filesystem::path shot = withExtension(dialog == "dialog-mdl" ? ".mdl" : ".mdx");
         PrepareMdxChoices(shot);
@@ -451,6 +484,7 @@ void ExportDialogs::Build() {
             }
             ImGui::EndDisabled();
             ReduceKeysRow(o.reduceKeys, o.reducePercent);
+            BakePhysicsRow(o.bakeable, o.bakePhysics);
 
             // The particle rows are World of Warcraft's emitters too.
             if (!o.wow)
@@ -499,6 +533,12 @@ void ExportDialogs::Build() {
             lods.sourceHadLevels = o.lodSourceHad;
             options.lods = lods;
             options.reduceKeysPercent = ReduceKeysPercent(o.reduceKeys, o.reducePercent);
+            if (o.bakeable > 0) {
+                options.bakePhysics = o.bakePhysics;
+                if (o.bakePhysics)
+                    options.bakeRuns = {ctx_.app.Edit().SharedSimulateRecording()};
+                SaveExportPhysics({o.bakePhysics, LoadExportPhysics().m3BakedKeys});
+            }
             // In Edit Mode the dialog's fields are the model's setting (C12),
             // journalled as one entry like the LODs section's.
             if (o.lodEditing)
@@ -536,6 +576,19 @@ void ExportDialogs::Build() {
             ImGui::TextDisabled("%s", i18n::tr("dialog.m3.war3_mod_hint"));
             ImGui::EndDisabled();
             ReduceKeysRow(o.reduceKeys, o.reducePercent);
+            // D6: a baked clip plays its source's physics, or its keys.
+            if (o.baked > 0) {
+                ImGui::Separator();
+                char label[96];
+                std::snprintf(label, sizeof(label), i18n::tr("dialog.m3.baked_clips"), static_cast<unsigned>(o.baked));
+                ImGui::TextUnformatted(label);
+                i32 keys = o.bakedKeys ? 1 : 0;
+                ImGui::RadioButton(i18n::tr("dialog.m3.baked.live"), &keys, 0);
+                ImGui::SameLine();
+                ImGui::RadioButton(i18n::tr("dialog.m3.baked.keys"), &keys, 1);
+                o.bakedKeys = keys == 1;
+                ImGui::TextDisabled("%s", i18n::tr(o.bakedKeys ? "dialog.m3.baked.keys.tip" : "dialog.m3.baked.live.tip"));
+            }
         },
         [&](const std::filesystem::path& target, const M3Choices& o) {
             M3ExportOptions options;
@@ -545,6 +598,10 @@ void ExportDialogs::Build() {
             options.sharpenTeamKey = o.sharpenTeamKey;
             options.war3ModTextures = o.war3ModTextures && o.profile == 0;
             options.reduceKeysPercent = ReduceKeysPercent(o.reduceKeys, o.reducePercent);
+            if (o.baked > 0) {
+                options.bakedKeys = o.bakedKeys;
+                SaveExportPhysics({LoadExportPhysics().bakePhysics, o.bakedKeys});
+            }
             LogOutcome("Export M3", exports.ExportM3(target, options));
             return true;
         });
@@ -563,11 +620,18 @@ void ExportDialogs::Build() {
             ImGui::TextDisabled("%s: png", i18n::tr("dialog.mdx.convert_to"));
             ImGui::TextDisabled("%s", i18n::tr("dialog.mdx.export_hint"));
             ImGui::EndDisabled();
+            BakePhysicsRow(o.bakeable, o.bakePhysics);
         },
         [&](const std::filesystem::path& target, const GltfChoices& o) {
             GltfExportOptions options;
             options.binary = binary;
             options.textures = o.textures;
+            if (o.bakeable > 0) {
+                options.bakePhysics = o.bakePhysics;
+                if (o.bakePhysics)
+                    options.bakeRuns = {ctx_.app.Edit().SharedSimulateRecording()};
+                SaveExportPhysics({o.bakePhysics, LoadExportPhysics().m3BakedKeys});
+            }
             LogOutcome("Export glTF", exports.ExportGltf(target, options));
             return true;
         });

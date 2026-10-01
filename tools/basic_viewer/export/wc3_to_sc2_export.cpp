@@ -11,6 +11,7 @@
 #include "renderer/ibl/env_probe.h"
 #include "whiteout/flakes/util/team_glow_data.h"
 
+#include <whiteout/models/wem/physics/switches.h>
 #include <whiteout/models/wem/retarget.h>
 #include <whiteout/textures/environment_map.h>
 #include <whiteout/textures/pbr_bake.h>
@@ -91,40 +92,6 @@ constexpr u8 kStockTeamPlateGrey = 128;
 /// `Ref_Overhead`'s height: the default Blizzard's tool leaves; no source
 /// quantity predicts the placed ones.
 constexpr f32 kOverheadRefHeight = 62.0f;
-
-/// The sequence's real name, with the `.mdx` comment and the variant number
-/// taken off it.
-///
-/// `-` opens a comment in a Warcraft III sequence name and everything after it
-/// is the author's note, so `Stand - 1` is the sequence `Stand`; Reforged
-/// writes the same variant as `Stand 1`. Either way the trailing number is a
-/// variant index, not part of the name — `Stand Victory` and `Decay Flesh`
-/// keep theirs, and StarCraft II uses `Decay` itself.
-std::string BaseSequenceName(std::string name) {
-    name = name.substr(0, name.find('-'));
-    const auto space = [&name](std::size_t i) {
-        return std::isspace(static_cast<unsigned char>(name[i])) != 0;
-    };
-    std::size_t end = name.size();
-    while (end > 0 && space(end - 1)) {
-        --end;
-    }
-    std::size_t digits = end;
-    while (digits > 0 && std::isdigit(static_cast<unsigned char>(name[digits - 1]))) {
-        --digits;
-    }
-    if (digits < end && digits > 0 && space(digits - 1)) {
-        end = digits;
-        while (end > 0 && space(end - 1)) {
-            --end;
-        }
-    }
-    std::size_t begin = 0;
-    while (begin < end && space(begin)) {
-        ++begin;
-    }
-    return name.substr(begin, end - begin);
-}
 
 std::string PathOfTexture(const wem::Document& document, u32 index) {
     if (index >= document.textures.size()) {
@@ -1017,7 +984,7 @@ int RenumberSequences(wem::Document& document) {
     std::vector<std::string> order;
     std::map<std::string, std::vector<std::size_t>> variants;
     for (std::size_t i = 0; i < document.clips.size(); ++i) {
-        std::string base = BaseSequenceName(document.clips[i].name);
+        std::string base = wem::BaseSequenceName(document.clips[i].name);
         if (base.empty()) {
             continue;
         }

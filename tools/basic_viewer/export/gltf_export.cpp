@@ -312,6 +312,19 @@ GltfExportReport ExportModelAsGltf(const GltfExportRequest& request) {
     // baked as `.mdx` gets it.
     StagePhysics bakePhysics;
     const wem::StageHooks bakeHooks = bakePhysics.Hooks();
+    // The clips' physics first, as `PrepareWemExport` bakes it for `.mdx`
+    // (EDIT_MODE_PHYSICS_BAKE_DESIGN.md §8.6).
+    if (const std::vector<u32> unbaked = wem::UnbakedSetUpClips(document); !unbaked.empty()) {
+        if (options.bakePhysics) {
+            StagePhysics clipPhysics;
+            const u32 count = wem::BakeForExport(document, clipPhysics.BakeHooks(), options.bakeRuns, report.diagnostics);
+            report.diagnostics.info(wem::DiagCode::AnimStageBaked, "physics baked in " + std::to_string(count) + " clip(s)");
+        } else {
+            report.diagnostics.info(wem::DiagCode::AnimStageNotBaked,
+                                    "physics not baked in " + std::to_string(unbaked.size()) +
+                                        " set-up clip(s): the export's Bake physics is off");
+        }
+    }
     wem::BakeStages(document, wem::ProfileId::Generic, &bakeHooks, report.diagnostics);
     wem::ResampleForTarget(document, wem::ProfileId::Generic, wem::GameOf(document.defaultProfile),
                            report.diagnostics);

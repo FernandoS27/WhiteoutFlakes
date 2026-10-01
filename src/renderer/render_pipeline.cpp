@@ -1620,6 +1620,7 @@ RenderTargetId RenderPipeline::CreateSwapChainTarget(void* nativeWindowHandle, i
     target.lightBuffer = impl_->gfx_->CreateColorTarget(w, h, kLightBufferFormat);
     target.shadowMask = impl_->gfx_->CreateColorTarget(w, h, kShadowMaskFormat);
     target.wowAo = impl_->gfx_->CreateColorTarget(w, h, kWowAoFormat);
+    target.softDepth = impl_->gfx_->CreateColorTarget(w, h, kLinearDepthFormat);
     target.gbufDiffuse = impl_->gfx_->CreateColorTarget(w, h, kGBufferDiffuseFormat);
     // GTAO outputs. Four R8 AO slots + one RGBA8 bent normal, full-res.
     //   Raw       — main-pass output.
@@ -1677,6 +1678,7 @@ RenderTargetId RenderPipeline::CreateOffscreenTarget(i32 w, i32 h, gfx::Format c
     target.lightBuffer = impl_->gfx_->CreateColorTarget(w, h, kLightBufferFormat);
     target.shadowMask = impl_->gfx_->CreateColorTarget(w, h, kShadowMaskFormat);
     target.wowAo = impl_->gfx_->CreateColorTarget(w, h, kWowAoFormat);
+    target.softDepth = impl_->gfx_->CreateColorTarget(w, h, kLinearDepthFormat);
     target.gbufDiffuse = impl_->gfx_->CreateColorTarget(w, h, kGBufferDiffuseFormat);
     target.aoBufferRaw = impl_->gfx_->CreateColorTarget(w, h, kAoBufferFormat);
     target.aoBufferDenoised = impl_->gfx_->CreateColorTarget(w, h, kAoBufferFormat);
@@ -1708,6 +1710,7 @@ void RenderPipeline::DestroyTarget(RenderTargetId id) {
     impl_->gfx_->Destroy(t.lightBuffer);
     impl_->gfx_->Destroy(t.shadowMask);
     impl_->gfx_->Destroy(t.wowAo);
+    impl_->gfx_->Destroy(t.softDepth);
     impl_->gfx_->Destroy(t.gbufDiffuse);
     impl_->gfx_->Destroy(t.aoBufferRaw);
     impl_->gfx_->Destroy(t.aoBufferDenoised);
@@ -1744,6 +1747,7 @@ void RenderPipeline::ResizePrimaryTarget(i32 w, i32 h) {
     impl_->gfx_->Destroy(t.lightBuffer);
     impl_->gfx_->Destroy(t.shadowMask);
     impl_->gfx_->Destroy(t.wowAo);
+    impl_->gfx_->Destroy(t.softDepth);
     impl_->gfx_->Destroy(t.gbufDiffuse);
     impl_->gfx_->Destroy(t.aoBufferRaw);
     impl_->gfx_->Destroy(t.aoBufferDenoised);
@@ -1778,6 +1782,7 @@ void RenderPipeline::ResizePrimaryTarget(i32 w, i32 h) {
     t.lightBuffer = impl_->gfx_->CreateColorTarget(w, h, kLightBufferFormat);
     t.shadowMask = impl_->gfx_->CreateColorTarget(w, h, kShadowMaskFormat);
     t.wowAo = impl_->gfx_->CreateColorTarget(w, h, kWowAoFormat);
+    t.softDepth = impl_->gfx_->CreateColorTarget(w, h, kLinearDepthFormat);
     t.gbufDiffuse = impl_->gfx_->CreateColorTarget(w, h, kGBufferDiffuseFormat);
     t.aoBufferRaw = impl_->gfx_->CreateColorTarget(w, h, kAoBufferFormat);
     t.aoBufferDenoised = impl_->gfx_->CreateColorTarget(w, h, kAoBufferFormat);
@@ -1989,6 +1994,7 @@ void RenderPipeline::CleanupGFX() {
             impl_->gfx_->Destroy(t.lightBuffer);
             impl_->gfx_->Destroy(t.shadowMask);
             impl_->gfx_->Destroy(t.wowAo);
+            impl_->gfx_->Destroy(t.softDepth);
             impl_->gfx_->Destroy(t.aoBufferRaw);
             impl_->gfx_->Destroy(t.aoBufferDenoised);
             impl_->gfx_->Destroy(t.aoBuffer);
@@ -2638,8 +2644,18 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
             FrameCamera().GetViewMatrix(), FrameCamera().ProjectionRH(frameAspect),
             FrameCamera().GetSource(), rs_.Settings().ShowGrid(), groundZ, target.width,
             target.height);
-        if (impl_->depthCopy_->Run(cmd, target.depth, target.linearDepth, c))
+        if (impl_->depthCopy_->Run(cmd, target.depth, target.linearDepth, c)) {
             impl_->frameDepthCopy_ = target.linearDepth;
+            impl_->frameSoftDepth_ = target.linearDepth;
+            // The soft fades leave the ground out: the grid is lines, and a floor
+            // under them would hide and fade whatever reaches below it.
+            if (c.cameraPos[3] > 0.5f) {
+                DepthCopyConstants bare = c;
+                bare.cameraPos[3] = 0.0f;
+                if (impl_->depthCopy_->Run(cmd, target.depth, target.softDepth, bare))
+                    impl_->frameSoftDepth_ = target.softDepth;
+            }
+        }
 #if WDX_ENABLE_M2
         // 12.1's sun query against the copy, whose far plane is what nothing
         // was drawn over (the copy's depth at device depth 1).
@@ -3137,7 +3153,7 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
         fi.outputFormat = redirected ? impl_->refractionMirrorFmt_ : SceneTargetFormat();
         fi.depth = target.depth;
         fi.depthFormat = impl_->depthStencilFormat_;
-        fi.depthCopy = impl_->frameDepthCopy_;
+        fi.depthCopy = impl_->frameSoftDepth_;
         fi.depthCopyFallback = rs_.Textures().GetDefaults().White;
         fi.width = Width();
         fi.height = Height();
@@ -3380,6 +3396,7 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
     }
 #endif
     impl_->frameDepthCopy_ = gfx::TextureHandle::Invalid;
+    impl_->frameSoftDepth_ = gfx::TextureHandle::Invalid;
     impl_->frameNormals_ = gfx::TextureHandle::Invalid;
     impl_->frameLightBuffer_ = gfx::TextureHandle::Invalid;
     impl_->frameShadowMask_ = gfx::TextureHandle::Invalid;
@@ -3885,6 +3902,7 @@ void RenderPipeline::RenderGeosets(GeosetBucket bucket) {
     ctx.debug = impl_->frameDebug_;
     ctx.debugTarget = impl_->frameDebugTarget_;
     ctx.depthCopy = impl_->frameDepthCopy_;
+    ctx.softDepth = impl_->frameSoftDepth_;
     ctx.normals = impl_->frameNormals_;
     ctx.lightBuffer = impl_->frameLightBuffer_;
     ctx.shadowMask = impl_->frameShadowMask_;
@@ -4032,6 +4050,7 @@ void RenderPipeline::RenderDecals() {
     ctx.debug = impl_->frameDebug_;
     ctx.debugTarget = impl_->frameDebugTarget_;
     ctx.depthCopy = impl_->frameDepthCopy_;
+    ctx.softDepth = impl_->frameSoftDepth_;
     ctx.normals = impl_->frameNormals_;
     ctx.lightBuffer = impl_->frameLightBuffer_;
 
@@ -4087,6 +4106,7 @@ void RenderPipeline::RenderTransparentScene() {
     geoCtx.debug = impl_->frameDebug_;
     geoCtx.debugTarget = impl_->frameDebugTarget_;
     geoCtx.depthCopy = impl_->frameDepthCopy_;
+    geoCtx.softDepth = impl_->frameSoftDepth_;
     SetShadowInputs(geoCtx);
     const bool haveGeo = active.IsAvailable() && !rs_.Scene().Actors().All().empty();
     if (haveGeo) {
@@ -4159,7 +4179,7 @@ void RenderPipeline::RenderTransparentScene() {
             mtf.extraRtvCount = SceneExtraRtvFormats(mtf.extraRtvFormats);
             mtf.dsvFormat = impl_->depthStencilFormat_;
             mtf.wrapSampler = rs_.Samplers().WrapVariant(0x3);
-            mtf.depthCopy = impl_->frameDepthCopy_;
+            mtf.depthCopy = impl_->frameSoftDepth_;
             mtf.depthCopyFallback = rs_.Textures().GetDefaults().White;
             mtf.viewAxis = DepthCopyViewAxis(viewMat, mtf.projection, camPos);
             mtf.softWeight = profiles::wow::WowSoftViewWeight(mtf.viewAxis.z);

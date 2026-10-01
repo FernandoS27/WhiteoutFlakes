@@ -15,6 +15,7 @@
 
 #include "edit/physics_list.h"
 #include "edit/physics_select.h"
+#include "edit/physics_simulate.h"
 #include "whiteout/flakes/types.h"
 
 #include <whiteout/models/wem/anim/channel.h>
@@ -188,6 +189,10 @@ struct PhysicsViewOptions {
     /// one to the skin.
     bool drawByHand = true;
     PhysicsTestOptions test;
+    /// Simulate rather than Set up (EDIT_MODE_PHYSICS_BAKE_DESIGN.md §3.1):
+    /// a clip played with its physics, and its timeline. The tab's own.
+    bool simulate = false;
+    SimulateView sim;
 };
 
 /// @p node's frame at rest, what a physics record's matrices are in: the

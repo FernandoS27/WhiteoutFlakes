@@ -228,6 +228,28 @@ void CurveTree::Collect(const edit::EditSession& session) {
             AddTrack(item, row);
     }
 
+    // Physics: each rig, body and cloth's switches, present only when the model
+    // has any (EDIT_MODE_PHYSICS_BAKE_DESIGN.md §5.3).
+    const wem::PhysicsSet& physics = source.physics;
+    if (!physics.bodies.empty() || !physics.rigs.empty() || !physics.cloths.empty()) {
+        const i32 group = static_cast<i32>(Add(-1, "g:physics", T("ribbon.mode.physics")));
+        const auto record = [&](u32 id) {
+            const std::vector<edit::TrackRow> rows = edit::PhysicsTracks(document, model, id);
+            if (rows.empty())
+                return;
+            const i32 item = static_cast<i32>(
+                Add(group, "p:" + std::to_string(id), track_ui::OwnerName(session, rows.front().target)));
+            for (const edit::TrackRow& row : rows)
+                AddTrack(item, row);
+        };
+        for (const wem::PhysicsRig& rig : physics.rigs)
+            record(rig.id);
+        for (const wem::PhysicsBody& body : physics.bodies)
+            record(body.id);
+        for (const wem::Cloth& cloth : physics.cloths)
+            record(cloth.id);
+    }
+
     // Other: what no row claims, present only when there is some (§9.1).
     const std::vector<u32> unlisted = edit::UnlistedChannels(document, model);
     if (!unlisted.empty()) {

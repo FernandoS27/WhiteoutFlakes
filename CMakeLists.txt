@@ -2172,6 +2172,8 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/basic_viewer/edit/physics_forces.cpp
     tools/basic_viewer/edit/physics_ragdoll.cpp
     tools/basic_viewer/edit/physics_problems.cpp
+    # Physics ▸ Simulate: the clip's switches and its recording (EDIT_MODE_PHYSICS_BAKE_DESIGN.md).
+    tools/basic_viewer/edit/physics_simulate.cpp
     tools/basic_viewer/edit/physics_wheel_commands.cpp
     tools/basic_viewer/edit/skin_view.cpp
     # The bone palette as rows, and where the arrow keys walk
@@ -2292,6 +2294,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/basic_viewer/ui/physics_overlay.cpp
     tools/basic_viewer/ui/physics_panel.cpp
     tools/basic_viewer/ui/physics_ribbon.cpp
+    tools/basic_viewer/ui/physics_timeline.cpp
     tools/basic_viewer/ui/physics_wheel.cpp
     tools/basic_viewer/ui/live_tint.cpp
     # The scalar settings as descriptors: ini key, read rule, page row, reset.

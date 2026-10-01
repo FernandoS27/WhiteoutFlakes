@@ -25,6 +25,7 @@
 #include <whiteout/models/wem/anim/crossing.h>
 #include <whiteout/models/wem/converters.h>
 #include <whiteout/models/wem/nodes/remove.h>
+#include <whiteout/models/wem/physics/bake.h>
 #include <whiteout/models/wem/physics/crossing.h>
 #include <whiteout/models/wem/retarget.h>
 #include <whiteout/models/wem/writer.h>
@@ -573,6 +574,7 @@ void DropM2Events(wem::Document& document, wem::Diagnostics& diagnostics) {
                 event.node = remaps.nodes[event.node];
                 return event.node == wem::kInvalidNode;
             });
+            wem::RemapClipWorldNodes(clip, remaps.nodes);
         }
         dropped += removed;
     }
@@ -677,6 +679,16 @@ MdxLodResult GenerateLodLadder(wem::Document& document, const wem::LodExport& se
 WemStagingResult PrepareWemExport(const wem::Document& document, wem::ProfileId profile,
                                   wem::Document& scratch, const WemStagingOptions& options,
                                   const wem::StageHooks* hooks) {
+    // The clips' physics (EDIT_MODE_PHYSICS_BAKE_DESIGN.md §8.6): a game with
+    // none bakes the set-up clips when asked; a game with switches plays a
+    // baked clip from its source unless asked for its keys.
+    const wem::PhysicsCaps& caps = wem::Profile(profile).physics;
+    const std::vector<u32> unbaked = caps.any() ? std::vector<u32>{} : wem::UnbakedSetUpClips(document);
+    const bool bakesPhysics = options.bakePhysics && !unbaked.empty() && options.bakeHooks != nullptr;
+    const bool restores = caps.switches && !options.bakedKeys &&
+                          std::any_of(document.clips.begin(), document.clips.end(), [](const wem::Clip& clip) {
+                              return clip.physics.has_value() && clip.physics->baked.has_value();
+                          });
     // The bake, on a copy only when there is something to bake: a pose stage,
     // a layered clip for a game that plays one, or physics the target restates.
     const bool layers = std::any_of(document.models.begin(), document.models.end(),
@@ -684,13 +696,35 @@ WemStagingResult PrepareWemExport(const wem::Document& document, wem::ProfileId 
                         (wem::GameOf(profile) != wem::Game::StarCraft &&
                          std::any_of(document.clips.begin(), document.clips.end(),
                                      [](const wem::Clip& clip) { return clip.containers.size() > 1; })) ||
-                        wem::NeedsPhysicsFit(document, profile);
+                        wem::NeedsPhysicsFit(document, profile) || bakesPhysics || restores;
     wem::Document baked;
     wem::Diagnostics bakeReport;
     if (layers) {
         baked = document;
+        // Unbaked on the copy: the rule then reads each clip's own switches.
+        if (restores) {
+            wem::RestoreBakeSources(baked);
+            for (wem::Clip& clip : baked.clips)
+                if (clip.physics)
+                    clip.physics->baked.reset();
+        }
+        // First, so it sees what the Bake button sees.
+        if (bakesPhysics) {
+            const u32 count = wem::BakeForExport(baked, *options.bakeHooks, options.bakeRuns, bakeReport);
+            bakeReport.info(wem::DiagCode::AnimStageBaked, "physics baked in " + std::to_string(count) + " clip(s)");
+        }
         wem::BakeStages(baked, profile, hooks, bakeReport);
     }
+    if (!unbaked.empty() && !bakesPhysics)
+        bakeReport.info(wem::DiagCode::AnimStageNotBaked,
+                        "physics not baked in " + std::to_string(unbaked.size()) +
+                            " set-up clip(s): the export's Bake physics is off");
+    if (restores)
+        bakeReport.info(wem::DiagCode::AnimStageBaked,
+                        "baked clips written from their source, with the game's physics");
+    else if (const std::vector<u32> stale = wem::OutOfDateBakes(document); !stale.empty())
+        bakeReport.warn(wem::DiagCode::AnimStageBaked,
+                        std::to_string(stale.size()) + " baked clip(s) are out of date; written as their keys stand");
     WemStagingResult staged = StageWemDocument(layers ? baked : document, profile, scratch, options);
     staged.diagnostics.append(bakeReport);
     if (!staged.ok())
@@ -743,6 +777,9 @@ MdxExportResult ConvertWemToMdx(const wem::Document& document, const MdxExportOp
     WemStagingOptions staging;
     staging.skinProfile = options.skinProfile;
     staging.reduceKeys = options.reduceKeys;
+    staging.bakePhysics = options.bakePhysics;
+    staging.bakeHooks = options.bakeHooks;
+    staging.bakeRuns = options.bakeRuns;
     if (options.rescale) {
         // The profile the GEOMETRY belongs to, which is not the one being
         // written: the derive below restates a material set and never touches a
@@ -868,6 +905,7 @@ M3ExportResult ConvertWemToM3(const wem::Document& document, const M3ExportOptio
     WemStagingOptions staging;
     staging.skinProfile = options.skinProfile;
     staging.reduceKeys = options.reduceKeys;
+    staging.bakedKeys = options.bakedKeys;
     if (options.rescale) {
         staging.rescale = wem::RescaleFactorBetween(document.defaultProfile, options.profile);
     }

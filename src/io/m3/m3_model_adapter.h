@@ -69,6 +69,7 @@
 #include "whiteout/flakes/model_source.h"
 
 #include <whiteout/models/m3/m3.h>
+#include <whiteout/models/wem/anim/transition.h>
 
 #include <cstddef>
 #include <memory>
@@ -369,12 +370,14 @@ public:
     void CreatePoseStages(renderer::animation::PoseStageList& out) const override;
 
     /// @brief StarCraft II cross-fades between sequences rather than cutting,
-    ///        on a 150 ms default its content is authored around.
+    ///        on a 150 ms default its content is authored around: the table
+    ///        the physics bake's lead-ins read too.
     TransitionPolicy DefaultTransition() const override {
         TransitionPolicy p;
         p.crossFade = true;
-        p.blendInMs = 150;
-        p.blendOutMs = 150;
+        p.blendInMs = static_cast<i32>(
+            ::whiteout::models::wem::ClipTransitionOf(::whiteout::models::wem::Game::StarCraft).seconds * 1000.0f + 0.5f);
+        p.blendOutMs = p.blendInMs;
         return p;
     }
 

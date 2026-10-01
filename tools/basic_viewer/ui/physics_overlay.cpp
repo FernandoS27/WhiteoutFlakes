@@ -25,6 +25,7 @@
 #include "ui/wheel_popup.h"
 #include "ui/widgets.h"
 
+#include <whiteout/models/m3/physics_cook.h>
 #include <whiteout/models/wem/physics/physics.h>
 
 #include <algorithm>
@@ -226,7 +227,7 @@ void PhysicsOverlay::Build() {
 
     const wem::Model& model = session->Document().models[session->ModelIndex()];
     const std::span<const Matrix44f> preview = app.Edit().PhysicsPreviewFrames();
-    live_ = !preview.empty();
+    live_ = app.Edit().PhysicsPreviewLive() || app.Edit().PhysicsSimulating();
     frames_.resize(model.nodes.size());
     for (u32 n = 0; n < frames_.size(); ++n)
         frames_[n] = n < preview.size() ? preview[n] : edit::RestFrame(model.nodes, n);
@@ -316,27 +317,37 @@ void PhysicsOverlay::DrawShape(const wem::PhysicsShape& shape, const Matrix44f& 
         break;
     }
     case wem::PhysicsShapeKind::ConvexHull: {
-        // Each point to its two nearest: enough to read the hull by.
         std::vector<Vector3f> points;
         for (const Vector3f& p : shape.points)
             points.push_back(transform_point(p, frame));
-        for (usize i = 0; i < points.size(); ++i) {
-            std::array<usize, 2> near{i, i};
-            std::array<f32, 2> best{1e30f, 1e30f};
-            for (usize j = 0; j < points.size(); ++j) {
-                const f32 d = (points[j] - points[i]).length();
-                if (j == i)
-                    continue;
-                if (d < best[0]) {
-                    best[1] = best[0], near[1] = near[0];
-                    best[0] = d, near[0] = j;
-                } else if (d < best[1]) {
-                    best[1] = d, near[1] = j;
-                }
-            }
-            for (const usize j : near)
-                if (j > i)
+        std::vector<std::array<u32, 3>> triangles;
+        if (!m3::HullTriangles(shape.points, triangles)) {
+            // No faces to draw, a flat hull's or one with a point off the
+            // map: every point to every other, few as such hulls have.
+            for (usize i = 0; i < points.size(); ++i)
+                for (usize j = i + 1; j < points.size(); ++j)
                     Line(points[i], points[j], rgba);
+            break;
+        }
+        // Its faces' edges, less those between two triangles of one flat face.
+        struct Edge {
+            u32 a, b;
+            Vector3f normal;
+        };
+        std::vector<Edge> edges;
+        for (const std::array<u32, 3>& t : triangles) {
+            const Vector3f& o = shape.points[t[0]];
+            const Vector3f normal = cross(shape.points[t[1]] - o, shape.points[t[2]] - o).normalized();
+            for (u32 k = 0; k < 3; ++k)
+                edges.push_back({std::min(t[k], t[(k + 1) % 3]), std::max(t[k], t[(k + 1) % 3]), normal});
+        }
+        std::sort(edges.begin(), edges.end(),
+                  [](const Edge& x, const Edge& y) { return x.a != y.a ? x.a < y.a : x.b < y.b; });
+        for (usize e = 0; e < edges.size();) {
+            const bool paired = e + 1 < edges.size() && edges[e + 1].a == edges[e].a && edges[e + 1].b == edges[e].b;
+            if (!paired || !(edges[e].normal.dot(edges[e + 1].normal) > 0.9999f))
+                Line(points[edges[e].a], points[edges[e].b], rgba);
+            e += paired ? 2 : 1;
         }
         break;
     }
@@ -457,8 +468,8 @@ void PhysicsOverlay::Draw(edit::EditSession& session) {
     const edit::PhysicsViewOptions& view = session.PhysicsView();
     const edit::PhysicsSelection& picks = session.PhysicsPicks();
     // State repaints the thing, whole (EDIT_MODE_READABILITY_DESIGN.md §1).
-    const auto ink = [&](const edit::PhysicsPick& pick, u32 base) {
-        const bool picked = picks.Contains(pick),
+    const auto ink = [&](const edit::PhysicsPick& pick, u32 base, bool alsoPicked = false) {
+        const bool picked = alsoPicked || picks.Contains(pick),
                    hovered = (hovered_ && *hovered_ == pick) || (listHover_ && *listHover_ == pick);
         return picked && hovered ? edit::kSelectedHoveredRgba
                : picked          ? edit::kSelectedRgba
@@ -471,8 +482,16 @@ void PhysicsOverlay::Draw(edit::EditSession& session) {
     };
 
     // Each body in its State's colour (R§12.1); an Inherit one in the
-    // colour of what it inherits, as the driver resolves it.
+    // colour of what it inherits, as the driver resolves it; in Simulate,
+    // its state at the playhead.
     const std::vector<u8> moving = BodyMoves(model.physics, model.nodes);
+    const std::span<const wem::BodySwitch> switched =
+        ctx_.app.Edit().PhysicsSimulating() ? ctx_.app.Edit().SimulateSwitches() : std::span<const wem::BodySwitch>{};
+    // A picked ragdoll repaints its members, which the verbs take for it (R§5.5).
+    std::vector<u32> rigged;
+    for (const edit::PhysicsPick& pick : picks.items)
+        if (const wem::PhysicsRig* rig = pick.kind == Kind::Rig ? model.physics.rig(pick.id) : nullptr)
+            rigged.insert(rigged.end(), rig->bodies.begin(), rig->bodies.end());
     for (const wem::PhysicsBody& body : model.physics.bodies) {
         if (Hidden(view, body.id))
             continue;
@@ -482,7 +501,10 @@ void PhysicsOverlay::Draw(edit::EditSession& session) {
                                                                : kStatic;
         if (edit::BodyStateOf(body) == edit::BodyState::Inherit)
             base = moving[index] != 0 ? kDynamic : kKinematic;
-        const u32 rgba = ink({Kind::Body, body.id}, base);
+        if (index < switched.size() && base != kStatic)
+            base = switched[index].active ? kDynamic : kKinematic;
+        const u32 rgba =
+            ink({Kind::Body, body.id}, base, std::find(rigged.begin(), rigged.end(), body.id) != rigged.end());
         for (const wem::PhysicsShape& shape : body.shapes)
             DrawShape(shape, frameOf(body.node), rgba);
     }
@@ -770,8 +792,7 @@ std::optional<Matrix44f> PhysicsOverlay::GizmoFrameOf(const edit::EditSession& s
 
 bool PhysicsOverlay::RunGizmo(edit::EditSession& session, bool blocked) {
     // The gizmo moves the document, which the preview does not stand at.
-    if (!ctx_.app.Edit().PhysicsPreviewFrames().empty() || session.PhysicsView().brush !=
-                                                               edit::PhysicsViewOptions::Brush::None) {
+    if (live_ || session.PhysicsView().brush != edit::PhysicsViewOptions::Brush::None) {
         if (moving_) {
             edit::WritePhysics(session.Document(), movingBefore_, session.ModelIndex());
             moving_ = false;
@@ -950,7 +971,8 @@ bool PhysicsOverlay::RunLimits(edit::EditSession& session, bool blocked) {
         limiting_ = true;
         limitHandle_ = picked;
         limitBefore_ = edit::CapturePhysics(document, m);
-        limitFrame_ = joint->frameA * edit::RestFrame(model.nodes, a->node);
+        // Where it is drawn: the rest, with its constraints on.
+        limitFrame_ = joint->frameA * (a->node < frames_.size() ? frames_[a->node] : edit::RestFrame(model.nodes, a->node));
     }
     // Escape puts the drag back; letting go is one entry.
     if (ImGui::IsKeyPressed(ImGuiKey_Escape)) {

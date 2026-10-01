@@ -885,6 +885,7 @@ bool M2CombinerShading::BeginPass(const core::PassContext& ctx,
     passProj_ = ctx.projection;
     passCameraPos_ = ctx.cameraPos;
     passDepthCopy_ = ctx.depthCopy;
+    passSoftDepth_ = ctx.softDepth;
     passNormals_ = ctx.normals;
     passLightBuffer_ = ctx.lightBuffer;
     passShadowMask_ = ctx.shadowMask;
@@ -896,8 +897,7 @@ bool M2CombinerShading::BeginPass(const core::PassContext& ctx,
     // In the world a model's lighting callback adds the zone's sun and nothing
     // else (`CWorld_UpdateLighting` skips SelectLights), so every model's
     // CM2Lighting is this one.
-    passLighting_ = M2WorldLighting(rs_.Scene().WowZoneLight(),
-                                    ctx.profile ? ctx.profile->WorldScale() : 1.0f);
+    passLighting_ = M2WorldLighting(rs_.Scene().WowZoneLight(), UnitsPerYard());
 
     auto* gfxDev = rs_.Pipeline().Gfx();
     if (auto* c = static_cast<M2PassCb*>(gfxDev->MapBuffer(passCb_))) {
@@ -952,9 +952,12 @@ M2CombinerShading::FogCb M2CombinerShading::FogFor(const core::PassContext& ctx)
         for (u32 i = 0; i < 14; ++i)
             f.reg[r * 14 + i] = records.rec[r].reg[i];
     f.count = {static_cast<f32>(records.count), 0.0f, 0.0f, 0.0f};
-    const f32 scale = ctx.profile ? ctx.profile->WorldScale() : 1.0f;
-    f.frame = {ctx.cameraPos.x, ctx.cameraPos.y, ctx.cameraPos.z, 1.0f / scale};
+    f.frame = {ctx.cameraPos.x, ctx.cameraPos.y, ctx.cameraPos.z, 1.0f / UnitsPerYard()};
     return f;
+}
+
+f32 M2CombinerShading::UnitsPerYard() const {
+    return rs_.Pipeline().ActiveProfile().WorldScale();
 }
 
 gfx::TextureHandle M2CombinerShading::LightBufferOrBlack() const {
@@ -1101,7 +1104,7 @@ void M2CombinerShading::Draw(const render_detail::DrawItem& item, const core::Pa
         // Material 0x1000 against the depth copy, once there is one; the
         // DBOC scale is per yard.
         const bool soft = surf->softEdge && !depthTwin &&
-                          passDepthCopy_ != gfx::TextureHandle::Invalid;
+                          passSoftDepth_ != gfx::TextureHandle::Invalid;
         c->soft = {soft ? 1.0f : 0.0f, surf->softScale / s, surf->softExponent,
                    WowFogStrength(rs_.Scene().WowZoneLight().fog, table->AfraFogScale())};
         c->edgeFade = {surf->edgeFade.x, surf->edgeFade.y, surf->edgeFade.z, 0.0f};
@@ -1182,9 +1185,9 @@ void M2CombinerShading::Draw(const render_detail::DrawItem& item, const core::Pa
         return;
     }
 
-    // The depth copy, or something in its slot for the same reason.
+    // The soft edges' depth copy, or something in its slot for the same reason.
     cmd->BindShaderResource(gfx::ShaderStage::Pixel, kM2MaxTextureUnits,
-                            passDepthCopy_ != gfx::TextureHandle::Invalid ? passDepthCopy_
+                            passSoftDepth_ != gfx::TextureHandle::Invalid ? passSoftDepth_
                                                                           : defaults.White);
     cmd->BindShaderResource(gfx::ShaderStage::Pixel, kM2MaxTextureUnits + 1,
                             LightBufferOrBlack());

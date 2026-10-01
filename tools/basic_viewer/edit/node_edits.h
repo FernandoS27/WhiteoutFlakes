@@ -366,6 +366,8 @@ struct NodeGraphState {
     /// Per `Document::clips` entry, its events' `node`; empty for a clip that
     /// drives another model.
     std::vector<std::vector<u32>> eventNodes;
+    /// Likewise, its winds' and blasts' `centreNode`.
+    std::vector<std::vector<u32>> blastNodes;
     /// The pose stages, which name nodes and go when one of theirs does; kept
     /// with the rest of the referencers.
     bool stagesKept = false;

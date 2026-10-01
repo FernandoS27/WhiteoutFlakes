@@ -6,6 +6,7 @@
 #include "edit/physics_create.h"
 #include "edit/physics_edits.h"
 #include "edit/physics_ragdoll.h"
+#include "edit/physics_simulate.h"
 #include "imgui_ribbon.h"
 #include "localization.h"
 #include "ui/hotkeys.h"
@@ -88,14 +89,125 @@ PhysicsRibbon::PhysicsRibbon(UiContext& ctx, PhysicsOverlay& overlay, PhysicsLis
     : ctx_(ctx), overlay_(overlay), list_(list) {}
 
 void PhysicsRibbon::BuildLeading() {
+    BuildMode();
     BuildSelection();
-    BuildCreate();
+    if (!ctx_.app.Edit().PhysicsSimulating())
+        BuildCreate();
 }
 
 void PhysicsRibbon::BuildTrailing() {
+    if (ctx_.app.Edit().PhysicsSimulating()) {
+        BuildSwitch();
+        BuildWorld();
+        BuildBake();
+        return;
+    }
     BuildTune();
     BuildTest();
     BuildCloth();
+}
+
+void PhysicsRibbon::BuildMode() {
+    EditService& editor = ctx_.app.Edit();
+    const bool simulating = editor.PhysicsSimulating();
+    ui::RibbonGroup(T("physics.mode"), ui::Icon::Physics, [&] {
+        const char* labels[] = {T("physics.mode.setup"), T("physics.mode.simulate")};
+        const f32 width = ui::RibbonSmallButtonWidth(labels, 2);
+        ui::BeginRibbonRows(2, 0.0f);
+        if (ui::RibbonSmallButton("##physics.setup", ui::Icon::Settings, labels[0], true, !simulating, width))
+            editor.SetPhysicsSimulate(false);
+        if (ImGui::IsItemHovered())
+            ui::Tooltip(T("physics.mode.setup.tip"));
+        if (ui::RibbonSmallButton("##physics.simulate", ui::Icon::Animation, labels[1], true, simulating, width))
+            editor.SetPhysicsSimulate(true);
+        if (ImGui::IsItemHovered())
+            ui::Tooltip(T("physics.mode.simulate.tip"));
+        ui::EndRibbonRows();
+    });
+}
+
+void PhysicsRibbon::BuildSwitch() {
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    if (!session)
+        return;
+    wem::Document& document = session->Document();
+    const u32 model = session->ModelIndex();
+    const u32 clip = session->Timeline().clip;
+    const bool valid = edit::IsModelClip(document, model, clip);
+    const u32 ms = static_cast<u32>(std::max(session->PhysicsView().sim.ms, 0));
+    // What the picks give each verb: a body that keys its own switch, a rig.
+    bool bodies = false, rigs = false;
+    for (const edit::PhysicsPick& pick : session->PhysicsPicks().items) {
+        bodies |= pick.kind == edit::PhysicsPick::Kind::Body &&
+                  edit::Keyable(document.models[model], {edit::SwitchRow::Kind::Body, pick.id});
+        rigs |= pick.kind == edit::PhysicsPick::Kind::Rig;
+    }
+    const char* noBody = !valid ? "timeline.no_animation" : bodies ? nullptr : "physics.sim.refused.no_body";
+    const char* noRig = !valid ? "timeline.no_animation" : rigs ? nullptr : "physics.sim.refused.no_rig";
+    const auto run = [session, &document, model, clip, ms](edit::SwitchVerb verb, u8 which) {
+        session->Commit(edit::SwitchPicks(document, model, clip, session->PhysicsPicks(), ms, verb, which));
+        session->PhysicsPicks().spans.clear();
+    };
+    ui::RibbonGroup(T("physics.sim.group.switch"), ui::Icon::Physics, [&] {
+        Columns({
+            {"##physics.sim.dynamic", ui::Icon::Physics, "physics.sim.switch.dynamic", "physics.sim.switch.dynamic.tip",
+             [&] { run(edit::SwitchVerb::On, edit::kSwitchBodies); }, noBody, false, Hotkey::PhysicsSwitch},
+            {"##physics.sim.follows", ui::Icon::Animation, "physics.sim.switch.follows", "physics.sim.switch.follows.tip",
+             [&] { run(edit::SwitchVerb::Off, edit::kSwitchBodies); }, noBody, false, Hotkey::PhysicsSwitch},
+            {"##physics.sim.ragdoll", ui::Icon::Ragdoll, "physics.sim.span.ragdoll_now", "physics.sim.switch.ragdoll.tip",
+             [&] { run(edit::SwitchVerb::Toggle, edit::kSwitchRigs); }, noRig, false, Hotkey::PhysicsSwitch},
+        });
+    });
+}
+
+void PhysicsRibbon::BuildWorld() {
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    if (!session)
+        return;
+    wem::Document& document = session->Document();
+    const u32 model = session->ModelIndex();
+    const u32 clip = session->Timeline().clip;
+    const char* noClip = edit::IsModelClip(document, model, clip) ? nullptr : "timeline.no_animation";
+    const u32 ms = static_cast<u32>(std::max(session->PhysicsView().sim.ms, 0));
+    const auto add = [session, &document, model, clip, ms](wem::BakeWorldForce::Kind kind) {
+        // A setting, not a key: the clip stays on its window.
+        session->Commit(
+            edit::SpanEdit(document, model, {clip}, [&] { edit::AddWorldForce(document, clip, kind, ms); }, false));
+    };
+    ui::RibbonGroup(T("physics.sim.world"), ui::Icon::Wind, [&] {
+        Columns({
+            {"##physics.sim.add_wind", ui::Icon::Wind, "physics.sim.menu.add_wind", "physics.sim.add_wind.tip",
+             [&] { add(wem::BakeWorldForce::Kind::Wind); }, noClip},
+            {"##physics.sim.add_blast", ui::Icon::Blast, "physics.sim.menu.add_blast", "physics.sim.add_blast.tip",
+             [&] { add(wem::BakeWorldForce::Kind::Blast); }, noClip},
+        });
+    });
+}
+
+void PhysicsRibbon::BuildBake() {
+    EditService& editor = ctx_.app.Edit();
+    edit::EditSession* session = editor.Session();
+    if (!session)
+        return;
+    wem::Document& document = session->Document();
+    const u32 model = session->ModelIndex();
+    const u32 clip = session->Timeline().clip;
+    const bool valid = edit::IsModelClip(document, model, clip);
+    const bool baked = valid && document.clips[clip].physics && document.clips[clip].physics->baked;
+    const std::vector<u32> setUp = edit::SetUpClips(document, model);
+    const char* busy = editor.Baking() ? "physics.bake.refused.busy" : nullptr;
+    ui::RibbonGroup(T("physics.bake.group"), ui::Icon::Frames, [&] {
+        Columns({
+            {"##physics.bake", ui::Icon::Frames, baked ? "physics.bake.rebake" : "physics.bake.bake",
+             baked ? "physics.bake.rebake.tip" : "physics.bake.bake.tip", [&] { editor.StartBake({clip}); },
+             !valid ? "timeline.no_animation" : busy},
+            {"##physics.bake_all", ui::Icon::Tracks, "physics.bake.all_short", "physics.bake.all.tip",
+             [&] { editor.StartBake(setUp); }, setUp.empty() ? "physics.bake.refused.none_set_up" : busy},
+            {"##physics.unbake", ui::Icon::Undo, "physics.bake.unbake", "physics.bake.unbake.tip",
+             [&] { session->Commit(edit::UnbakeEdit(document, model, clip)); },
+             !baked ? "physics.bake.refused.not_baked" : busy},
+        });
+    });
 }
 
 // ---- The verbs --------------------------------------------------------------

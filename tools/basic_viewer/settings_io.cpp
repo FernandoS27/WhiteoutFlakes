@@ -263,6 +263,26 @@ void SaveMdxTexturePrefix(const std::string& prefix) {
     ini.Save(file);
 }
 
+ExportPhysicsDefaults LoadExportPhysics() {
+    IniMap ini;
+    ini.Load(SettingsIniPath());
+    ExportPhysicsDefaults out;
+    const std::string* bake = ini.Get("Export.BakePhysics");
+    const std::string* keys = ini.Get("Export.M3BakedKeys");
+    out.bakePhysics = bake != nullptr && *bake == "1";
+    out.m3BakedKeys = keys != nullptr && *keys == "1";
+    return out;
+}
+
+void SaveExportPhysics(const ExportPhysicsDefaults& defaults) {
+    const fs::path file = SettingsIniPath();
+    IniMap ini;
+    ini.Load(file);
+    ini.Set("Export.BakePhysics", defaults.bakePhysics ? "1" : "0");
+    ini.Set("Export.M3BakedKeys", defaults.m3BakedKeys ? "1" : "0");
+    ini.Save(file);
+}
+
 Vector3f LoadNoMaterialColor() {
     Vector3f color{0.62f, 0.64f, 0.68f};
     IniMap ini;

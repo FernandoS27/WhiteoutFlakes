@@ -3,6 +3,9 @@
 #include "app/viewer_app.h"
 #include "documents/document_manager.h"
 #include "documents/playback_controller.h"
+#include "edit/edit_document.h"
+#include "edit/edit_session.h"
+#include "edit/physics_edits.h"
 #include "imgui_ribbon.h"
 #include "renderer/camera.h"
 #include "renderer/render_service.h"
@@ -52,6 +55,26 @@ LayerStripRows LayerStripHeights(const ViewerApp& app) {
     return rows;
 }
 
+PhysicsStripRows PhysicsStripHeights(const ViewerApp& app) {
+    const f32 frame = ImGui::GetFrameHeight();
+    PhysicsStripRows rows;
+    rows.controls = std::floor(frame * kTimelineControlsRows);
+    rows.ruler = std::floor(frame * kTimelineRulerRows);
+    rows.row = std::floor(frame * kPhysicsStripRowRows);
+    u32 wanted = 3;
+    if (const edit::EditSession* session = app.Edit().Session()) {
+        const edit::PhysicsViewOptions& view = session->PhysicsView();
+        wanted = view.sim.rows != 0 ? view.sim.rows
+                                    : static_cast<u32>(edit::SimulateRows(session->Document(), session->ModelIndex(),
+                                                                          session->Timeline().clip, view)
+                                                           .size());
+    }
+    const f32 room = ImGui::GetMainViewport()->WorkSize.y / 3.0f - rows.controls - rows.ruler;
+    const u32 fit = static_cast<u32>(std::max(room / std::max(rows.row, 1.0f), 3.0f));
+    rows.rows = std::clamp(wanted, 3u, fit);
+    return rows;
+}
+
 f32 ChromeBottom(const ViewerApp& app) {
     const DocumentState& state = app.Documents().ActiveState();
     // The Animations timeline, or the Skin workspace's pose strip in its slot
@@ -68,6 +91,8 @@ f32 ChromeBottom(const ViewerApp& app) {
         return TimelineRowHeights().controls;
     if (s.workspace == Workspace::Workshop && s.workshop.tool == WorkshopState::Tool::AnimLayers)
         return LayerStripHeights(app).total();
+    if (s.workspace == Workspace::Physics && app.Edit().PhysicsSimulating())
+        return PhysicsStripHeights(app).total();
     return 0.0f;
 }
 

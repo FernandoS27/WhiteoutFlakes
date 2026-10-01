@@ -84,8 +84,18 @@ struct ClipBar {
     bool startEdge = true;
     bool endEdge = true;
     bool blends = true;
+    /// With @ref blends, whether its start has a handle too, or its end alone.
+    bool blendsIn = true;
     /// It may be dragged onto another row that may, and change places.
     bool reorderable = false;
+    /// The row it is drawn on; -1 is its own index, one bar a row. Bars that
+    /// share a row do not overlap.
+    i32 row = -1;
+    /// Shown, not held: drawn dashed and never dragged, though a click still
+    /// reports it (a default the host derives, not a thing it stores).
+    bool derived = false;
+    /// A moment rather than a span: a glyph at its start.
+    bool marker = false;
 };
 
 struct ClipBarsInput {
@@ -100,6 +110,11 @@ struct ClipBarsInput {
     bool editable = true;
     /// Centred, dimmed: why nothing is drawn.
     const char* note = nullptr;
+    /// Rows drawn; -1 is one a bar.
+    i32 rowCount = -1;
+    /// The view never runs before 0, framed, zoomed or panned: a clip's own
+    /// timeline, which has no time before its start.
+    bool fromZero = false;
 };
 
 /// The part of a bar under the pointer, and what a drag of it edits.
@@ -132,12 +147,16 @@ struct ClipBarsResult {
     f32 seekMs = 0.0f;
 
     /// Released without a drag on a bar, or double-clicked; right-clicked, on
-    /// a bar or (@ref rightClickedMs) anywhere.
+    /// a bar or (@ref rightClickedMs) anywhere. Bars are by their index in the
+    /// input, rows (@ref rightClickedRow, @ref hoveredLane) by the row drawn.
     i32 clicked = -1;
     i32 doubleClicked = -1;
     i32 rightClicked = -1;
     bool rightClickedEmpty = false;
     f32 rightClickedMs = 0.0f;
+    i32 rightClickedRow = -1;
+    /// A click on an empty stretch of a row, and which row.
+    i32 clickedRow = -1;
 
     /// A drag of @ref part of row @ref row, and the bar as it now stands.
     /// @ref rescale is Shift at the press.
@@ -156,9 +175,10 @@ struct ClipBarsResult {
     /// A move over another row that takes the bar: where it would go.
     i32 targetRow = -1;
 
-    /// Under the pointer, for a tooltip.
+    /// Under the pointer, for a tooltip: the bar, and the row.
     i32 hoveredRow = -1;
     BarPart hoveredPart = BarPart::None;
+    i32 hoveredLane = -1;
 };
 
 /// The ruler and the rows under it, with the playhead through all of them.

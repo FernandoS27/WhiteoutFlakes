@@ -288,6 +288,16 @@ TEST_CASE("every clip command undoes and redoes to the byte", "[anim][a6]") {
         RoundTrip(session, [&](wem::Document& d) { return edit::ReverseClip(d, model, walk); });
         CHECK_FALSE(edit::OnImportedTimeline(document.clips[walk]));
     }
+    // Undoing a field puts every field back, the read rule and the bake's
+    // settings among them (CLIP v4, v5).
+    SECTION("a field edit keeps the read rule and the bake settings") {
+        document.clips[walk].readRule = wem::ReadRule::Sc2;
+        document.clips[walk].physics.emplace().preheat = 5;
+        RoundTrip(session, [&](wem::Document& d) { return edit::SetClipName(d, model, walk, "Walk - 2"); });
+        CHECK(document.clips[walk].readRule == wem::ReadRule::Sc2);
+        REQUIRE(document.clips[walk].physics.has_value());
+        CHECK(document.clips[walk].physics->preheat == 5);
+    }
     SECTION("a field set to what it holds is no entry") {
         CHECK(edit::SetClipName(document, model, walk, "Walk").empty());
         CHECK(edit::SetClipDuration(document, model, walk, document.clips[walk].duration, true).empty());

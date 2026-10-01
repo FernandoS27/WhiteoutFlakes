@@ -102,15 +102,17 @@ NodeAddEdit AddForceField(wem::Document& document, u32 model, u32 bone, const we
     if (model >= document.models.size())
         return {};
     wem::NodeTree& tree = document.models[model].nodes;
-    const u32 parent = fit::Live(tree, bone) ? bone : wem::kInvalidNode;
-    // Drawn in the bone's frame; stated in the new node's own, which a pivot
-    // rig does not stand where its parent does.
-    const Matrix44f world = field.transform * fit::NodeFrame(tree, parent);
+    // Drawn in the bone's frame, made a node of its own at the root standing
+    // where it was drawn: it stays there whatever the bone does, and moves
+    // only as its own node is keyed. Its frame is stated in the node's, which
+    // a pivot rig does not stand where it is placed.
+    const Matrix44f world = field.transform * fit::NodeFrame(tree, fit::Live(tree, bone) ? bone : wem::kInvalidNode);
     wem::Node node;
     // A stem's trailing digits are its counter: "Force" starts at Force01.
     node.name = UniqueNodeName(tree, "Force");
     node.kind = wem::NodeKind::ForceField;
-    node.parent = parent;
+    node.parent = wem::kInvalidNode;
+    node.local = wem::FromMatrix(world);
     node.payload = field;
     NodeAddEdit edit = AddNode(tree, std::move(node));
     if (!edit.empty()) {
@@ -138,6 +140,12 @@ Matrix44f ForceFrame(const wem::Model& model, u32 node, std::span<const Matrix44
     const wem::ForceFieldPayload* field = ForceFieldOf(model, node);
     const Matrix44f at = node < frames.size() ? frames[node] : RestFrame(model.nodes, node);
     return field != nullptr ? field->transform * at : at;
+}
+
+void KeepFieldsAnimated(const wem::Model& model, std::span<const Matrix44f> animated, std::span<Matrix44f> frames) {
+    for (const u32 node : ForceFieldsOf(model))
+        if (node < animated.size() && node < frames.size())
+            frames[node] = animated[node];
 }
 
 std::vector<u32> BodiesPushedBy(const wem::Model& model, const wem::ForceFieldPayload& field) {
@@ -183,46 +191,22 @@ TestBounds BoundsOf(const wem::Model& model, std::span<const Matrix44f> frames) 
 
 std::vector<WorldForce> WorldForcesAt(const PhysicsTestOptions& test, f32 oneG, f32 time, const TestBounds& model,
                                       std::optional<f32> blastAt) {
+    // The law is the bake's too (`WindForce`, `BlastForce`), so the Test
+    // pushes as a baked clip was pushed.
     std::vector<WorldForce> out;
     const Vector3f size = model.upper - model.lower;
     const f32 height = std::max({size.z, size.x * 0.5f, size.y * 0.5f, 1e-3f});
     const Vector3f middle = (model.lower + model.upper) * 0.5f;
     const auto channel = [](u32 world) { return 1u << (kFirstWorldChannel + std::min(world, kWorldChannels - 1)); };
-    if (test.wind) {
-        // Gusts: a few slow waves, never the same twice in a run, and the
-        // heading swaying with them.
-        const f32 f = 2.0f * kPi * std::max(test.gustSpeed, 0.0f) * time;
-        const f32 gust = test.gusts * (0.55f * std::sin(f) + 0.3f * std::sin(f * 2.17f + 1.3f) +
-                                       0.15f * std::sin(f * 4.03f + 2.1f));
-        const f32 heading = (test.windHeading + test.gusts * 15.0f * std::sin(f * 0.71f + 0.4f)) * kPi / 180.0f;
-        const f32 rise = test.windRise * kPi / 180.0f;
-        const Vector3f along{std::cos(rise) * std::cos(heading), std::cos(rise) * std::sin(heading), std::sin(rise)};
-        WorldForce wind;
-        wind.field = NewForceField(wem::ForceKind::Directional, wem::ForceVolume::Sphere,
-                                   oneG * test.windStrength * std::max(1.0f + gust, 0.0f));
-        wind.field.unbounded = true;
-        // Everywhere: past any body's reach.
-        wind.field.width = 1.0e6f;
-        wind.field.channels = channel(test.windChannel);
-        // Drawn upwind of the model, blowing at it: through it, the mesh
-        // would hide it.
-        wind.frame = fit::FrameAlong(middle - along * (size.length() * 0.6f), along);
-        out.push_back(wind);
-    }
+    if (test.wind)
+        out.push_back(WindForce(oneG * test.windStrength, test.windHeading, test.windRise, test.gusts, test.gustSpeed,
+                                time, channel(test.windChannel), model.lower, model.upper));
     const bool atStart = test.blastAtStart && time < kBlastSeconds;
     const bool asked = blastAt && time >= *blastAt && time < *blastAt + kBlastSeconds;
-    if (atStart || asked) {
-        WorldForce blast;
-        blast.field = NewForceField(wem::ForceKind::Radial, wem::ForceVolume::Sphere, oneG * test.blastStrength);
-        blast.field.falloff = true;
-        blast.field.width = std::max(test.blastRadius, 0.01f) * height;
-        blast.field.channels = channel(test.blastChannel);
-        blast.frame = Matrix44f::identity();
-        blast.frame.data[3][0] = middle.x;
-        blast.frame.data[3][1] = middle.y;
-        blast.frame.data[3][2] = model.lower.z + test.blastHeight * height;
-        out.push_back(blast);
-    }
+    if (atStart || asked)
+        out.push_back(BlastForce(oneG * test.blastStrength, std::max(test.blastRadius, 0.01f) * height,
+                                 Vector3f{middle.x, middle.y, model.lower.z + test.blastHeight * height},
+                                 channel(test.blastChannel)));
     return out;
 }
 

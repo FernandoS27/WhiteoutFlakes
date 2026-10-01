@@ -75,6 +75,28 @@ TEST_CASE("physics wheel: every ring and submenu builds", "[edit][physics][wheel
     CHECK(materials.items.size() == 22);
 }
 
+TEST_CASE("physics wheel: Simulate leaves picking and the view live and no Set up verb", "[edit][physics][wheel]") {
+    for (const PhysicsRing ring : kRings) {
+        INFO("ring " << static_cast<int>(ring));
+        edit::PhysicsWheelState state = StateOf(ring);
+        state.simulate = true;
+        for (const edit::PhysicsWheelItem& item : edit::BuildPhysicsRing(state).items) {
+            INFO(item.label);
+            const C command = edit::PhysicsWheelCommandOf(item.id);
+            if (command == C::Delete || command == C::Play || command == C::AddBody || command == C::OpenSetups ||
+                item.opens == PhysicsSubmenu::Body || item.opens == PhysicsSubmenu::Ragdoll)
+                CHECK_FALSE(item.enabled);
+            if (item.opens == PhysicsSubmenu::Select || command == C::FrameAll)
+                CHECK(item.enabled);
+        }
+    }
+    edit::PhysicsWheelState state = StateOf(PhysicsRing::Empty);
+    state.simulate = true;
+    for (const edit::PhysicsWheelItem& item : edit::BuildPhysicsSubmenu(PhysicsSubmenu::View, state).items)
+        if (edit::PhysicsWheelCommandOf(item.id) == C::Simulate)
+            CHECK(item.enabled);
+}
+
 TEST_CASE("physics wheel: five directions are the same in every ring", "[edit][physics][wheel]") {
     for (const PhysicsRing ring : kRings) {
         INFO("ring " << static_cast<int>(ring));

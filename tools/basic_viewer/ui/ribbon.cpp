@@ -254,7 +254,9 @@ void Ribbon::Build() {
             // (EDIT_MODE_PHYSICS_REDESIGN.md §10). No Playback: the model
             // rests, and the Test has its own.
             physicsRibbon_.BuildLeading();
-            BuildCompactTransformGroup();
+            // Simulate has no gizmo (EDIT_MODE_PHYSICS_BAKE_DESIGN.md §3.1).
+            if (!ctx_.app.Edit().PhysicsSimulating())
+                BuildCompactTransformGroup();
             physicsRibbon_.BuildTrailing();
         } else if (workspace == Workspace::Materials) {
             // The model keeps playing in this workspace (§2.2), so the

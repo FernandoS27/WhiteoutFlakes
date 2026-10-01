@@ -107,6 +107,37 @@ void AddPicks(std::vector<PhysicsPick>& to, const PhysicsPick& pick) {
         to.push_back(pick);
 }
 
+/// What Simulate leaves live (bake design §3.1): picking, selecting, the view
+/// and the mode. Set up's verbs edit records, which Simulate only switches.
+bool LiveInSimulate(const PhysicsWheelItem& item) {
+    if (item.opens != PhysicsSubmenu::None)
+        return item.opens == PhysicsSubmenu::Pick || item.opens == PhysicsSubmenu::Select ||
+               item.opens == PhysicsSubmenu::View;
+    switch (PhysicsWheelCommandOf(item.id)) {
+    case C::None:
+    case C::Filter:
+    case C::List:
+    case C::Select:
+    case C::View:
+    case C::Frame:
+    case C::FrameAll:
+    case C::ShowJoints:
+    case C::ShowCloth:
+    case C::Symmetric:
+    case C::Simulate:
+        return true;
+    default:
+        return false;
+    }
+}
+
+PhysicsWheelRing InMode(PhysicsWheelRing ring, const PhysicsWheelState& state) {
+    if (state.simulate)
+        for (PhysicsWheelItem& item : ring.items)
+            item.enabled = item.enabled && LiveInSimulate(item);
+    return ring;
+}
+
 } // namespace
 
 ui::Icon ShapeKindIcon(wem::PhysicsShapeKind kind) {
@@ -384,7 +415,7 @@ PhysicsWheelRing BuildPhysicsRing(const PhysicsWheelState& state) {
         r.PlayRow();
         break;
     }
-    return std::move(r.out);
+    return InMode(std::move(r.out), state);
 }
 
 PhysicsWheelRing BuildPhysicsSubmenu(PhysicsSubmenu submenu, const PhysicsWheelState& state) {
@@ -454,6 +485,8 @@ PhysicsWheelRing BuildPhysicsSubmenu(PhysicsSubmenu submenu, const PhysicsWheelS
         r.Toggle(ui::Icon::Link, "physics.show_joints", PackPhysicsWheel(C::ShowJoints), state.showJoints);
         r.Toggle(ui::Icon::Cloth, "physics.show_cloth", PackPhysicsWheel(C::ShowCloth), state.showCloth);
         r.Toggle(ui::Icon::Mirror, "physics.symmetric", PackPhysicsWheel(C::Symmetric), state.symmetric);
+        r.Toggle(ui::Icon::Settings, "physics.mode.setup", PackPhysicsWheel(C::Simulate, 0), !state.simulate);
+        r.Toggle(ui::Icon::Animation, "physics.mode.simulate", PackPhysicsWheel(C::Simulate, 1), state.simulate);
         break;
     case PhysicsSubmenu::Ragdoll:
     case PhysicsSubmenu::RagdollPoints: {
@@ -670,7 +703,7 @@ PhysicsWheelRing BuildPhysicsSubmenu(PhysicsSubmenu submenu, const PhysicsWheelS
     case PhysicsSubmenu::Count:
         break;
     }
-    return std::move(r.out);
+    return InMode(std::move(r.out), state);
 }
 
 } // namespace whiteout::flakes::edit

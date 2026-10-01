@@ -921,6 +921,25 @@ JointId Scene::AddJoint(const JointDef& def) {
     return id;
 }
 
+void Scene::SetJointFrames(JointId joint, const Vec4& anchorA, const Vec4& anchorB, const Vec4& frameA,
+                           const Vec4& frameB) {
+    if (locked_ || joint < 0 || joint >= JointCount() || !Finite3(anchorA) || !Finite3(anchorB) ||
+        !Finite4(frameA) || !Finite4(frameB)) {
+        return;
+    }
+    Joint& old = joints_[static_cast<usize>(joint)];
+    JointDef def = old.def;
+    def.localAnchorA = anchorA;
+    def.localAnchorB = anchorB;
+    def.localFrameA = frameA;
+    def.localFrameB = frameB;
+    Joint fresh = MakeJoint(def);
+    fresh.next[0] = old.next[0];
+    fresh.next[1] = old.next[1];
+    fresh.islandStamp = old.islandStamp;
+    old = fresh;
+}
+
 // -- contacts ------------------------------------------------------------------------------
 
 ContactId Scene::FirstContact() const {

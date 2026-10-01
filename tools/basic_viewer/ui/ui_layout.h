@@ -37,8 +37,8 @@ f32 InspectorWidth(const ViewerApp& app);
 
 /// The strip under the 3D view: the Animations workspace's timeline, the Skin
 /// workspace's pose strip, the Nodes and Mesh transform bar, the Workshop's
-/// layer strip while Anim Layers is up, and zero in every other workspace
-/// (EDIT_MODE_ANIMATIONS_DESIGN.md §6.1).
+/// layer strip while Anim Layers is up, Physics ▸ Simulate's strip, and zero
+/// in every other workspace (EDIT_MODE_ANIMATIONS_DESIGN.md §6.1).
 f32 ChromeBottom(const ViewerApp& app);
 
 /// The timeline's three rows, each derived from the frame height so they follow
@@ -67,6 +67,21 @@ struct LayerStripRows {
     }
 };
 LayerStripRows LayerStripHeights(const ViewerApp& app);
+
+/// Physics ▸ Simulate's strip (ui/physics_timeline.h): its controls, its
+/// ruler and a lane a row, as many as it has or as its top edge was dragged
+/// to, from three to a third of the window (EDIT_MODE_PHYSICS_BAKE_DESIGN.md
+/// §5.1).
+struct PhysicsStripRows {
+    f32 controls = 0.0f;
+    f32 ruler = 0.0f;
+    f32 row = 0.0f;
+    u32 rows = 0;
+    f32 total() const {
+        return controls + ruler + row * static_cast<f32>(rows);
+    }
+};
+PhysicsStripRows PhysicsStripHeights(const ViewerApp& app);
 
 /// The 3D view's screen rectangle: the main viewport, less the strips above and
 /// below it, the rail beside it and the inspector opposite.

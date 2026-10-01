@@ -98,6 +98,7 @@ edit::PhysicsWheelState PhysicsWheel::State(const edit::EditSession& session, ed
     state.showJoints = view.showJoints;
     state.showCloth = view.showCloth;
     state.anyHidden = !view.hidden.empty() || view.isolated;
+    state.simulate = view.simulate;
     const std::vector<u32> bones = edit::Resolve(model, picks, edit::PhysicsNeed::Bones).ids;
     state.addBody = edit::CanAddBodies(document, m, bones);
     state.ragdoll = edit::CanRagdollFromRig(document, m);
@@ -367,6 +368,9 @@ void PhysicsWheel::Run(edit::EditSession& session, u32 id) {
         break;
     case C::ShowCloth:
         view.showCloth = !view.showCloth;
+        break;
+    case C::Simulate:
+        ctx_.app.Edit().SetPhysicsSimulate(arg != 0);
         break;
     // The active shape of the primary body (R§13.2, §13.3).
     case C::ChangeShape:

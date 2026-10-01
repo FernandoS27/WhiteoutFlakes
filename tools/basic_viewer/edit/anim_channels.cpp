@@ -1,6 +1,7 @@
 #include "edit/anim_channels.h"
 
 #include <whiteout/models/wem/native/mdx_native.h>
+#include <whiteout/models/wem/nodes/fields.h>
 
 #include <algorithm>
 #include <variant>
@@ -38,6 +39,14 @@ wem::TrackTarget SectionTarget(u32 mesh, Channel channel) {
     target.kind = Kind::Section;
     target.mesh = mesh;
     target.sub = 0;
+    target.channel = channel;
+    return target;
+}
+
+wem::TrackTarget PhysicsTarget(u32 record, Channel channel) {
+    wem::TrackTarget target;
+    target.kind = Kind::Physics;
+    target.sub = record;
     target.channel = channel;
     return target;
 }
@@ -84,6 +93,9 @@ bool SameTarget(const wem::TrackTarget& a, const wem::TrackTarget& b) {
     case Kind::MaterialFeature:
         return a.material.profile == b.material.profile && a.material.slot == b.material.slot &&
                a.material.look == b.material.look;
+    // The record is `sub`, compared above.
+    case Kind::Physics:
+        return true;
     default:
         return false;
     }
@@ -194,6 +206,16 @@ std::vector<TrackRow> NodeTracks(const wem::Document& document, u32 model, u32 n
         AddEmitterProperty(rows, node, static_cast<u32>(P::Speed), "edit.field.speed", kParticles);
         break;
     }
+    // What Simulate's strip keys (EDIT_MODE_PHYSICS_BAKE_DESIGN.md §4.6).
+    case wem::NodeKind::ForceField: {
+        constexpr const char* kForces = "physics.list.forces";
+        using P = wem::ForceFieldProperty;
+        AddEmitterProperty(rows, node, static_cast<u32>(P::Strength), "physics.force.strength", kForces);
+        AddEmitterProperty(rows, node, static_cast<u32>(P::Width), "physics.force.width", kForces);
+        AddEmitterProperty(rows, node, static_cast<u32>(P::Height), "physics.force.height", kForces);
+        AddEmitterProperty(rows, node, static_cast<u32>(P::Length), "physics.force.length", kForces);
+        break;
+    }
     default:
         // A bone, a helper, an event and a collision shape have their
         // transform alone: a bone hides what it carries through its geosets,
@@ -287,6 +309,28 @@ std::vector<TrackRow> GeosetTracks(const wem::Document& document, u32 model, u32
     return Joined(document.models[model], std::move(rows));
 }
 
+std::vector<TrackRow> PhysicsTracks(const wem::Document& document, u32 model, u32 record) {
+    if (model >= document.models.size())
+        return {};
+    const wem::PhysicsSet& physics = document.models[model].physics;
+    constexpr const char* kSection = "ribbon.mode.physics";
+    std::vector<TrackRow> rows;
+    const auto owns = [&](const auto& records) {
+        return std::any_of(records.begin(), records.end(), [&](const auto& each) { return each.id == record; });
+    };
+    if (physics.body(record) != nullptr) {
+        rows.push_back(Row(PhysicsTarget(record, Channel::PhysicsDynamic), Type::F32, "physics.state.dynamic", kSection));
+        rows.push_back(Row(PhysicsTarget(record, Channel::PhysicsBlend), Type::F32, "edit.blend", kSection));
+    } else if (owns(physics.rigs)) {
+        rows.push_back(
+            Row(PhysicsTarget(record, Channel::PhysicsRagdoll), Type::F32, "physics.sim.span.ragdoll_now", kSection));
+        rows.push_back(Row(PhysicsTarget(record, Channel::PhysicsBlend), Type::F32, "edit.blend", kSection));
+    } else if (owns(physics.cloths)) {
+        rows.push_back(Row(PhysicsTarget(record, Channel::ClothActive), Type::F32, "physics.cloth.active", kSection));
+    }
+    return Joined(document.models[model], std::move(rows));
+}
+
 std::vector<TrackRow> AllTracks(const wem::Document& document, u32 model) {
     std::vector<TrackRow> rows;
     if (model >= document.models.size())
@@ -302,6 +346,12 @@ std::vector<TrackRow> AllTracks(const wem::Document& document, u32 model) {
             append(MaterialTracks(document, model, set.profile, slot));
     for (u32 mesh = 0; mesh < source.meshes.size(); ++mesh)
         append(GeosetTracks(document, model, mesh));
+    for (const wem::PhysicsBody& body : source.physics.bodies)
+        append(PhysicsTracks(document, model, body.id));
+    for (const wem::PhysicsRig& rig : source.physics.rigs)
+        append(PhysicsTracks(document, model, rig.id));
+    for (const wem::Cloth& cloth : source.physics.cloths)
+        append(PhysicsTracks(document, model, cloth.id));
     return rows;
 }
 
@@ -357,6 +407,9 @@ std::optional<TrackRow> RowOf(const wem::Document& document, u32 model, const we
         break;
     case Kind::Section:
         rows = GeosetTracks(document, model, target.mesh);
+        break;
+    case Kind::Physics:
+        rows = PhysicsTracks(document, model, target.sub);
         break;
     default:
         break;

@@ -172,7 +172,15 @@
 // (that ragdoll's first hinge picked, the script dragging its
 // Closes handle; §12.3), and
 // edit-physics-wheel-empty, -bone, -body and -joint (that ragdoll, each ring
-// open over its pick; §9).
+// open over its pick; §9), edit-physics-simulate and -simulate-clip (that
+// ragdoll in Simulate over the first Death clip, 40 % in, its first body
+// picked, the Edit or the Clip tab up; EDIT_MODE_PHYSICS_BAKE_DESIGN.md §3),
+// -simulate-keyed (that body switched there with K), -simulate-menu (its
+// row menu held open; §5.3), -simulate-chooser (the ragdoll and its last body
+// picked, *Choose animations…* open on its members; §5.3) and -simulate-baked
+// (the clip baked, its Clip tab up; §8), edit-physics-constraint (the
+// Animations shot's constraint at rest) and -constraint-test (it, and the
+// ragdoll's Test a second in).
 //
 // The `edit-*` panels ENTER Edit Mode, so they also exercise §1.1's gate:
 // a model the predicate refuses reports "not available" rather than capturing

@@ -102,6 +102,15 @@ void SaveCornSyrupPath(const std::string& path);
 std::string LoadMdxTexturePrefix();
 void SaveMdxTexturePrefix(const std::string& prefix);
 
+// `[Export] BakePhysics= M3BakedKeys=`: the export dialogs' physics rows
+// (EDIT_MODE_PHYSICS_BAKE_DESIGN.md §8.6), both off unless set.
+struct ExportPhysicsDefaults {
+    bool bakePhysics = false;
+    bool m3BakedKeys = false;
+};
+ExportPhysicsDefaults LoadExportPhysics();
+void SaveExportPhysics(const ExportPhysicsDefaults& defaults);
+
 // `[Edit] NoMaterialColor=r,g,b`: what the editor draws a mesh that wears no
 // material in, in place of the file's white. The viewer's, never the model's.
 Vector3f LoadNoMaterialColor();

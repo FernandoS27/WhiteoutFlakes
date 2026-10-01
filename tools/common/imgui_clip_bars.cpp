@@ -120,17 +120,29 @@ struct Geometry {
     }
 };
 
+i32 RowOf(std::span<const ClipBar> bars, i32 index) {
+    const i32 row = bars[static_cast<usize>(index)].row;
+    return row >= 0 ? row : index;
+}
+
+/// A marker's glyph, half its width either side of its moment.
+constexpr f32 kMarkerPx = 6.0f;
+
 /// The part of row @p row's bar under @p p.
 BarPart HitBar(const Geometry& g, const clipbars::View& view, i32 row, const ClipBar& bar, ImVec2 p) {
     const ImVec2 lo = g.BarMin(view, row, bar);
     const ImVec2 hi = g.BarMax(view, row, bar);
+    if (bar.marker) {
+        const f32 x = MsToX(view, bar.startMs);
+        return p.y >= lo.y && p.y <= hi.y && std::abs(p.x - x) <= kMarkerPx ? BarPart::Body : BarPart::None;
+    }
     if (p.y < lo.y || p.y > hi.y || p.x < lo.x - kEdgePx || p.x > hi.x + kEdgePx)
         return BarPart::None;
     // The blend handles ride the bar's top edge.
     if (bar.blends && p.y < lo.y + (hi.y - lo.y) * 0.45f) {
         const f32 in = MsToX(view, bar.startMs + bar.blendInMs);
         const f32 out = MsToX(view, bar.endMs - bar.blendOutMs);
-        if (std::abs(p.x - in) <= kEdgePx && p.x > lo.x + 1.0f)
+        if (bar.blendsIn && std::abs(p.x - in) <= kEdgePx && p.x > lo.x + 1.0f)
             return BarPart::BlendIn;
         if (std::abs(p.x - out) <= kEdgePx && p.x < hi.x - 1.0f)
             return BarPart::BlendOut;
@@ -173,13 +185,41 @@ void Arrow(ImDrawList* dl, ImVec2 tip, f32 size, f32 dir, ImU32 color) {
                           ImVec2(tip.x - dir * size, tip.y + size * 0.7f), color);
 }
 
+/// A dashed rectangle: what a derived bar is outlined with.
+void DashedRect(ImDrawList* dl, ImVec2 lo, ImVec2 hi, ImU32 color) {
+    constexpr f32 kDash = 4.0f;
+    for (f32 x = lo.x; x < hi.x; x += kDash * 2.0f) {
+        dl->AddLine(ImVec2(x, lo.y), ImVec2(std::min(x + kDash, hi.x), lo.y), color);
+        dl->AddLine(ImVec2(x, hi.y), ImVec2(std::min(x + kDash, hi.x), hi.y), color);
+    }
+    for (f32 y = lo.y; y < hi.y; y += kDash * 2.0f) {
+        dl->AddLine(ImVec2(lo.x, y), ImVec2(lo.x, std::min(y + kDash, hi.y)), color);
+        dl->AddLine(ImVec2(hi.x, y), ImVec2(hi.x, std::min(y + kDash, hi.y)), color);
+    }
+}
+
 void DrawBar(ImDrawList* dl, const Geometry& g, const clipbars::View& view, i32 row, const ClipBar& bar,
              bool hoveredRow, BarPart hoveredPart, bool dragging) {
     const ImVec2 lo = g.BarMin(view, row, bar);
     const ImVec2 hi = g.BarMax(view, row, bar);
     const f32 alpha = bar.dimmed ? 0.35f : 1.0f;
     const f32 rounding = 3.0f;
-    const ImU32 fill = WithAlpha(bar.color, 0.78f * alpha);
+    // A moment: a diamond on it, and its label after.
+    if (bar.marker) {
+        const f32 x = MsToX(view, bar.startMs);
+        const f32 mid = (lo.y + hi.y) * 0.5f;
+        const f32 r = std::min(kMarkerPx, (hi.y - lo.y) * 0.5f);
+        const ImU32 ink = WithAlpha(bar.color, alpha);
+        dl->AddQuadFilled(ImVec2(x, mid - r), ImVec2(x + r, mid), ImVec2(x, mid + r), ImVec2(x - r, mid), ink);
+        if (bar.selected || hoveredRow)
+            dl->AddQuad(ImVec2(x, mid - r), ImVec2(x + r, mid), ImVec2(x, mid + r), ImVec2(x - r, mid),
+                        IM_COL32(255, 255, 255, 255), bar.selected ? 2.0f : 1.0f);
+        if (bar.label)
+            dl->AddText(ImVec2(x + r + 3.0f, mid - ImGui::GetTextLineHeight() * 0.5f), WithAlpha(IM_COL32(255, 255, 255, 255), alpha),
+                        bar.label);
+        return;
+    }
+    const ImU32 fill = WithAlpha(bar.color, (bar.derived ? 0.38f : 0.78f) * alpha);
     dl->AddRectFilled(lo, hi, fill, rounding);
     dl->PushClipRect(lo, hi, true);
 
@@ -240,9 +280,13 @@ void DrawBar(ImDrawList* dl, const Geometry& g, const clipbars::View& view, i32 
         dl->AddText(ImVec2(textX, mid - ImGui::GetTextLineHeight() * 0.5f), ink, bar.label);
     dl->PopClipRect();
 
-    // The outline: the selection white, else a darker edge.
-    dl->AddRect(lo, hi, bar.selected ? WithAlpha(IM_COL32(255, 255, 255, 255), alpha) : Shade(bar.color, 0.55f),
-                rounding, 0, bar.selected ? 2.0f : 1.0f);
+    // The outline: the selection white, else a darker edge; dashed for a
+    // derived bar.
+    if (bar.derived && !bar.selected)
+        DashedRect(dl, lo, hi, WithAlpha(Shade(bar.color, 1.3f), alpha));
+    else
+        dl->AddRect(lo, hi, bar.selected ? WithAlpha(IM_COL32(255, 255, 255, 255), alpha) : Shade(bar.color, 0.55f),
+                    rounding, 0, bar.selected ? 2.0f : 1.0f);
     // The ends a drag takes, lit while the pointer is on them.
     const ImU32 lit = IM_COL32(255, 255, 255, 230);
     if (hoveredRow && (hoveredPart == BarPart::Start || hoveredPart == BarPart::End)) {
@@ -256,6 +300,8 @@ void DrawBar(ImDrawList* dl, const Geometry& g, const clipbars::View& view, i32 
         const f32 in = std::max(MsToX(view, bar.startMs + bar.blendInMs), lo.x + size * 0.5f);
         const f32 out = std::min(MsToX(view, bar.endMs - bar.blendOutMs), hi.x - size * 0.5f);
         for (const auto& [x, part] : {std::pair{in, BarPart::BlendIn}, std::pair{out, BarPart::BlendOut}}) {
+            if (part == BarPart::BlendIn && !bar.blendsIn)
+                continue;
             const bool on = hoveredRow && hoveredPart == part;
             dl->AddTriangleFilled(ImVec2(x - size * 0.5f, lo.y), ImVec2(x + size * 0.5f, lo.y),
                                   ImVec2(x, lo.y + size * 0.8f), on ? lit : WithAlpha(lit, 0.7f * alpha));
@@ -293,28 +339,42 @@ ClipBarsResult ClipBars(const char* id, const ClipBarsInput& in, ClipBarsState& 
     }
     const ImGuiIO& io = ImGui::GetIO();
     const ImVec2 mouse = io.MousePos;
-    const i32 rows = static_cast<i32>(in.rows.size());
+    const i32 bars = static_cast<i32>(in.rows.size());
+    const i32 rows = in.rowCount >= 0 ? in.rowCount : bars;
 
-    // Under the pointer.
-    if (hovered && state.drag == ClipBarsState::Drag::None && mouse.y >= g.rulerBottom) {
-        const i32 row = static_cast<i32>(std::floor((mouse.y - g.rulerBottom) / g.rowHeight));
-        if (row >= 0 && row < rows) {
-            const BarPart part = HitBar(g, view, row, in.rows[static_cast<usize>(row)], mouse);
+    // Under the pointer: the row, and the bar on it.
+    if (hovered && mouse.y >= g.rulerBottom) {
+        const i32 lane = static_cast<i32>(std::floor((mouse.y - g.rulerBottom) / g.rowHeight));
+        if (lane >= 0 && lane < rows)
+            out.hoveredLane = lane;
+    }
+    if (hovered && state.drag == ClipBarsState::Drag::None && out.hoveredLane >= 0) {
+        // The last drawn wins, as it is the one on top.
+        for (i32 b = bars - 1; b >= 0; --b) {
+            if (RowOf(in.rows, b) != out.hoveredLane)
+                continue;
+            const BarPart part = HitBar(g, view, out.hoveredLane, in.rows[static_cast<usize>(b)], mouse);
             if (part != BarPart::None) {
-                out.hoveredRow = row;
+                out.hoveredRow = b;
                 out.hoveredPart = part;
+                break;
             }
         }
     }
-    if (state.drag == ClipBarsState::Drag::Bar) {
+    // The dragged bar, while this frame's list still has it: an owner that
+    // builds its bars from what the drag edits may have one fewer.
+    if (state.drag == ClipBarsState::Drag::Bar && state.row < bars) {
         out.hoveredRow = state.row;
         out.hoveredPart = state.part;
     }
-    // What a drag of each part will do, told by the pointer.
-    if (in.editable && (out.hoveredPart == BarPart::Start || out.hoveredPart == BarPart::End ||
-                        out.hoveredPart == BarPart::BlendIn || out.hoveredPart == BarPart::BlendOut))
+    // What a drag of each part will do, told by the pointer; a derived bar
+    // takes none.
+    const bool derivedHovered = out.hoveredRow >= 0 && in.rows[static_cast<usize>(out.hoveredRow)].derived;
+    if (in.editable && !derivedHovered &&
+        (out.hoveredPart == BarPart::Start || out.hoveredPart == BarPart::End ||
+         out.hoveredPart == BarPart::BlendIn || out.hoveredPart == BarPart::BlendOut))
         ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeEW);
-    else if (in.editable && out.hoveredPart == BarPart::Body && out.hoveredRow >= 0 &&
+    else if (in.editable && !derivedHovered && out.hoveredPart == BarPart::Body && out.hoveredRow >= 0 &&
              in.rows[static_cast<usize>(out.hoveredRow)].movable)
         ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
 
@@ -334,6 +394,10 @@ ClipBarsResult ClipBars(const char* id, const ClipBarsInput& in, ClipBarsState& 
         else
             state.drag = ClipBarsState::Drag::None;
     }
+    if (in.fromZero && view.t0 < 0.0) {
+        view.t1 -= view.t0;
+        view.t0 = 0.0;
+    }
 
     const auto seekAt = [&](f32 x) {
         out.seek = true;
@@ -342,13 +406,19 @@ ClipBarsResult ClipBars(const char* id, const ClipBarsInput& in, ClipBarsState& 
     if (hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
         state.pressAt = mouse;
         state.shift = io.KeyShift;
-        if (in.editable && out.hoveredRow >= 0) {
+        if (out.hoveredRow >= 0 && (in.editable || in.rows[static_cast<usize>(out.hoveredRow)].derived)) {
+            // A derived bar is pressed for its click alone: it never drags.
             state.drag = ClipBarsState::Drag::Press;
             state.row = out.hoveredRow;
             state.part = out.hoveredPart;
             state.pressed = in.rows[static_cast<usize>(out.hoveredRow)];
-        } else if (out.hoveredRow < 0) {
+            if (state.pressed.derived || !in.editable)
+                state.part = BarPart::None;
+        } else if (out.hoveredRow >= 0) {
+            out.clicked = out.hoveredRow;
+        } else {
             state.drag = ClipBarsState::Drag::Scrub;
+            out.clickedRow = out.hoveredLane;
             seekAt(mouse.x);
         }
     }
@@ -356,6 +426,7 @@ ClipBarsResult ClipBars(const char* id, const ClipBarsInput& in, ClipBarsState& 
         out.doubleClicked = out.hoveredRow;
     if (hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Right) && state.drag == ClipBarsState::Drag::None) {
         out.rightClickedMs = static_cast<f32>(XToMs(view, mouse.x));
+        out.rightClickedRow = out.hoveredLane;
         if (out.hoveredRow >= 0)
             out.rightClicked = out.hoveredRow;
         else
@@ -371,7 +442,7 @@ ClipBarsResult ClipBars(const char* id, const ClipBarsInput& in, ClipBarsState& 
     if (state.drag == ClipBarsState::Drag::Press || state.drag == ClipBarsState::Drag::Bar) {
         const bool down = ImGui::IsMouseDown(ImGuiMouseButton_Left);
         const ClipBar& from = state.pressed;
-        bool dragPart = state.part != BarPart::Body || from.movable;
+        bool dragPart = state.part != BarPart::None && (state.part != BarPart::Body || from.movable);
         if (state.drag == ClipBarsState::Drag::Press && down && dragPart) {
             const f32 dx = mouse.x - state.pressAt.x;
             const f32 dy = mouse.y - state.pressAt.y;
@@ -385,7 +456,7 @@ ClipBarsResult ClipBars(const char* id, const ClipBarsInput& in, ClipBarsState& 
             // Every edge a moved end may land on: the other bars', the
             // playhead and the output's ends.
             std::vector<f64> edges{0.0, static_cast<f64>(in.lengthMs), static_cast<f64>(in.playheadMs)};
-            for (i32 r = 0; r < rows; ++r)
+            for (i32 r = 0; r < bars; ++r)
                 if (r != state.row) {
                     edges.push_back(in.rows[static_cast<usize>(r)].startMs);
                     edges.push_back(in.rows[static_cast<usize>(r)].endMs);
@@ -421,7 +492,7 @@ ClipBarsResult ClipBars(const char* id, const ClipBarsInput& in, ClipBarsState& 
                 out.startMs = from.startMs + shift;
                 out.endMs = from.endMs + shift;
                 // Onto another row that takes it.
-                if (from.reorderable && mouse.y >= g.rulerBottom) {
+                if (from.reorderable && mouse.y >= g.rulerBottom && in.rowCount < 0) {
                     const i32 over = std::clamp(static_cast<i32>(std::floor((mouse.y - g.rulerBottom) / g.rowHeight)),
                                                 0, rows - 1);
                     if (over != state.row && in.rows[static_cast<usize>(over)].reorderable)
@@ -496,15 +567,15 @@ ClipBarsResult ClipBars(const char* id, const ClipBarsInput& in, ClipBarsState& 
     if (dragging && out.targetRow >= 0) {
         const f32 top = g.RowTop(out.targetRow);
         dl->AddRectFilled(ImVec2(g.at.x, top), ImVec2(end.x, top + g.rowHeight), IM_COL32(255, 255, 255, 22));
-        ClipBar ghost = in.rows[static_cast<usize>(state.row)];
+        ClipBar ghost = state.pressed;
         ghost.startMs = out.startMs;
         ghost.endMs = out.endMs;
         dl->AddRect(g.BarMin(view, out.targetRow, ghost), g.BarMax(view, out.targetRow, ghost),
                     IM_COL32(255, 255, 255, 160), 3.0f, 0, 1.5f);
     }
-    for (i32 r = 0; r < rows; ++r)
-        DrawBar(dl, g, view, r, in.rows[static_cast<usize>(r)], out.hoveredRow == r, out.hoveredPart,
-                dragging && state.row == r);
+    for (i32 b = 0; b < bars; ++b)
+        DrawBar(dl, g, view, RowOf(in.rows, b), in.rows[static_cast<usize>(b)], out.hoveredRow == b, out.hoveredPart,
+                dragging && state.row == b);
     // The edge the magnet caught, through every row.
     if (dragging && state.snapped) {
         const f32 x = MsToX(view, state.snapMs);

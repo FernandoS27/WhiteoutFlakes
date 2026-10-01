@@ -53,21 +53,27 @@ bool Joined(const sb::Scene& scene, sb::BodyId a, sb::BodyId b) {
 
 } // namespace
 
+bool ExcludeIfOverlapping(sb::Scene& scene, const sb::ShapeStore& shapes, sb::BodyId a, sb::BodyId b) {
+    if (Joined(scene, a, b) || !Overlap(scene, shapes, scene.Get(a), scene.Get(b))) {
+        return false;
+    }
+    sb::JointDef def;
+    def.kind = sb::JointKind::Empty;
+    def.bodyA = a;
+    def.bodyB = b;
+    def.collideConnected = false;
+    return scene.AddJoint(def) >= 0;
+}
+
 int ExcludeSeedOverlaps(sb::Scene& scene, const sb::ShapeStore& shapes,
                         std::span<const sb::BodyId> bodies, std::span<const u8> movable) {
     int added = 0;
     for (std::size_t i = 0; i < bodies.size(); ++i) {
         for (std::size_t j = i + 1; j < bodies.size(); ++j) {
-            if ((movable[i] == 0 && movable[j] == 0) || Joined(scene, bodies[i], bodies[j]) ||
-                !Overlap(scene, shapes, scene.Get(bodies[i]), scene.Get(bodies[j]))) {
+            if (movable[i] == 0 && movable[j] == 0) {
                 continue;
             }
-            sb::JointDef def;
-            def.kind = sb::JointKind::Empty;
-            def.bodyA = bodies[i];
-            def.bodyB = bodies[j];
-            def.collideConnected = false;
-            if (scene.AddJoint(def) >= 0) {
+            if (ExcludeIfOverlapping(scene, shapes, bodies[i], bodies[j])) {
                 ++added;
             }
         }

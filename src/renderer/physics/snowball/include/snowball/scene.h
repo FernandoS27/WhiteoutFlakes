@@ -246,6 +246,14 @@ public:
     JointId AddJoint(const JointDef& def);
 
     const Joint& GetJoint(JointId joint) const { return joints_[static_cast<usize>(joint)]; }
+
+    /// @brief Restate a joint's anchors and frames on its two bodies: what a host does when an
+    /// animation, not the joint, placed both until now, so the joint holds them where they stand
+    /// rather than yanking them back to where they were built. The solver state goes with the
+    /// old frames, so the warm start pushes toward nothing. Refused while locked, and for a
+    /// non-finite input.
+    void SetJointFrames(JointId joint, const Vec4& anchorA, const Vec4& anchorB, const Vec4& frameA,
+                        const Vec4& frameB);
     i32 JointCount() const { return static_cast<i32>(joints_.size()); }
 
     /// @brief A velocity motor's target speed (revolute, prismatic). It is runtime state, not

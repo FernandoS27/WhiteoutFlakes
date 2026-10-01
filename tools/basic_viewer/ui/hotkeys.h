@@ -176,6 +176,7 @@ enum class Hotkey : u16 {
     PhysicsGrow,
     PhysicsShrink,
     PhysicsSymmetric,
+    PhysicsSwitch,
     Count,
 };
 

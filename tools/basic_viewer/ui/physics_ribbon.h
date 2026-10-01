@@ -69,6 +69,13 @@ public:
     }
 
 private:
+    /// Set up | Simulate (EDIT_MODE_PHYSICS_BAKE_DESIGN.md §3.1).
+    void BuildMode();
+    /// Simulate's Switch and World, at the playhead (§5.3, §4.7).
+    void BuildSwitch();
+    void BuildWorld();
+    /// Bake, Bake all set up and Unbake (§8.1).
+    void BuildBake();
     void BuildSelection();
     void BuildCreate();
     void BuildTune();

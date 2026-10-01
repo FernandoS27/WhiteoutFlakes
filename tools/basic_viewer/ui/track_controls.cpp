@@ -79,6 +79,24 @@ std::string OwnerName(const edit::EditSession& session, const wem::TrackTarget& 
             return mesh.sections.front().name;
         return std::to_string(target.mesh);
     }
+    // A rig by its name, a body by its bone, a cloth by its section.
+    case wem::TrackTarget::Kind::Physics: {
+        const wem::PhysicsSet& physics = source.physics;
+        for (const wem::PhysicsRig& rig : physics.rigs)
+            if (rig.id == target.sub)
+                return rig.name;
+        if (const wem::PhysicsBody* body = physics.body(target.sub)) {
+            if (body->node >= source.nodes.size())
+                return {};
+            const wem::Node& node = source.nodes.nodes[body->node];
+            return node.name.empty() ? wem::ToString(node.kind) : node.name;
+        }
+        for (const wem::Cloth& cloth : physics.cloths)
+            if (cloth.id == target.sub && cloth.cage.mesh < source.meshes.size() &&
+                cloth.cage.section < source.meshes[cloth.cage.mesh].sections.size())
+                return source.meshes[cloth.cage.mesh].sections[cloth.cage.section].name;
+        return std::to_string(target.sub);
+    }
     default:
         return {};
     }

@@ -49,7 +49,7 @@ f32 Unit(f32 v) {
 
 } // namespace
 
-TEST_CASE("a force field is drawn on its bone, where the steps put it", "[physics][forces]") {
+TEST_CASE("a force field is drawn where the steps put it and tied to no bone", "[physics][forces]") {
     Document document = Humanoid();
     const NodeTree& tree = document.models[0].nodes;
     const Vector3f at = edit::fit::PivotOf(tree, kChest);
@@ -59,14 +59,16 @@ TEST_CASE("a force field is drawn on its bone, where the steps put it", "[physic
         const std::optional<ForceFieldPayload> field =
             edit::ForceFromSteps(tree, kChest, start, Drawn(document, volume));
         REQUIRE(field);
-        // In the model: under the chest, its frame the drawn one.
+        // In the model: a node at the root standing where it was drawn, its
+        // frame the drawn one.
         edit::EditSession session{document, ProfileId::Wc3Reforged};
         u32 node = kInvalidNode;
         REQUIRE(session.Commit(edit::AddForceField(session.Document(), 0, kChest, *field, &node)));
         const Model& model = session.Document().models[0];
         REQUIRE(edit::ForceFieldOf(model, node) != nullptr);
-        CHECK(model.nodes.nodes[node].parent == kChest);
+        CHECK(model.nodes.nodes[node].parent == kInvalidNode);
         const Matrix44f frame = edit::ForceFrame(model, node, {});
+        CHECK((RowOf(edit::RestFrame(model.nodes, node), 3) - RowOf(frame, 3)).length() == Approx(0.0f).margin(1e-3));
         switch (volume) {
         case ForceVolume::Box:
             // Across X twice its half, along Y and up Z each half.

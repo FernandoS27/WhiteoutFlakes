@@ -36,6 +36,11 @@
 #include <span>
 #include <string>
 
+namespace whiteout::models::wem {
+struct BakeHooks;
+struct BakeRun;
+} // namespace whiteout::models::wem
+
 namespace whiteout::flakes::io {
 
 class IContentProvider;
@@ -130,6 +135,19 @@ struct WemStagingOptions {
     /// (EDIT_MODE_KEY_OPTIMIZE_DESIGN.md §5.2): what the export's own bakes
     /// added included, and the source untouched. Unset, every key is written.
     std::optional<wem::KeyReduceOptions> reduceKeys;
+
+    /// For a target with no physics: the clips set up for the physics bake and
+    /// not baked are baked on the staged copy, first (EDIT_MODE_PHYSICS_BAKE_DESIGN.md
+    /// §8.6), through @ref bakeHooks, writing a run of @ref bakeRuns whose
+    /// inputs still hold rather than running it again. Off, they go out as
+    /// their animation alone.
+    bool bakePhysics = false;
+    const wem::BakeHooks* bakeHooks = nullptr;
+    std::vector<std::shared_ptr<const wem::BakeRun>> bakeRuns;
+    /// For a target with switches (D6): a baked clip goes out as its keys, its
+    /// bodies off there. Off, it goes out from its bake's source, with the
+    /// game's own physics.
+    bool bakedKeys = false;
 };
 
 /// @brief What staging had to do to make @p source convertible as a profile.

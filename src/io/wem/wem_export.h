@@ -202,6 +202,11 @@ struct MdxExportOptions {
     /// Keys reduced within a tolerance in the written copy
     /// (`WemStagingOptions::reduceKeys`). Unset, every key is written.
     std::optional<wem::KeyReduceOptions> reduceKeys;
+
+    /// The set-up clips' physics baked at export (`WemStagingOptions::bakePhysics`).
+    bool bakePhysics = false;
+    const wem::BakeHooks* bakeHooks = nullptr;
+    std::vector<std::shared_ptr<const wem::BakeRun>> bakeRuns;
 };
 
 /// The ladder one export wrote, or why it wrote none.
@@ -321,6 +326,10 @@ struct M3ExportOptions {
     /// Keys reduced within a tolerance in the written copy, as
     /// @ref MdxExportOptions::reduceKeys.
     std::optional<wem::KeyReduceOptions> reduceKeys;
+
+    /// Baked clips as their keys (`WemStagingOptions::bakedKeys`); off, from
+    /// their source with live physics.
+    bool bakedKeys = false;
 };
 
 struct M3ExportResult {

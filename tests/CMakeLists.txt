@@ -597,7 +597,17 @@ wdx_add_test(physics_problems_test physics_problems_test.cpp
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/physics_tune.cpp"
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/physics_select.cpp"
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/physics_fit.cpp"
-             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/physics_edits.cpp")
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/physics_edits.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/physics_simulate.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/node_edits.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/anim_edits.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/anim_channels.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/anim_curves.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/anim_sample.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/skin_motion.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/skin_brush.cpp")
+# The bake's rows' fixes run the span edits, beside the recorder's host.
+target_link_libraries(physics_problems_test PRIVATE WhiteoutFlakesConvert)
 # G-W — the Physics wheel's rings, and the Select and View verbs the keys share
 # with it (EDIT_MODE_PHYSICS_REDESIGN.md §9).
 wdx_add_test(physics_wheel_test physics_wheel_test.cpp
@@ -672,6 +682,8 @@ wdx_add_test(physics_forces_test physics_forces_test.cpp
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/skin_motion.cpp"
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/skin_brush.cpp"
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/extent_edits.cpp")
+# The wind and the blast are the bake's law (export/pose_stage_physics).
+target_link_libraries(physics_forces_test PRIVATE WhiteoutFlakesConvert)
 # G13 — the Materials workspace's preview document: a sample wearing a copy of
 # one material, exported through toMdx and read back (§9.1, §9.2).
 wdx_add_test(material_preview_test material_preview_test.cpp
@@ -1572,6 +1584,24 @@ if(TARGET snowball)
     wdx_add_test(physics_crossing_test physics_crossing_test.cpp)
     target_link_libraries(physics_crossing_test PRIVATE WhiteoutFlakesConvert)
     target_include_directories(physics_crossing_test PRIVATE ${CMAKE_SOURCE_DIR}/externals/WhiteoutLib/tests)
+    # Physics baked into clips (EDIT_MODE_PHYSICS_BAKE_DESIGN.md); G-B0 is hidden.
+    wdx_add_test(physics_bake_test physics_bake_test.cpp
+                 "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/physics_simulate.cpp"
+                 "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/node_edits.cpp"
+                 "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/anim_edits.cpp"
+                 "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/anim_channels.cpp"
+                 "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/anim_curves.cpp"
+                 "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/anim_sample.cpp"
+                 "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/skin_motion.cpp"
+                 "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/skin_brush.cpp"
+                 "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/physics_edits.cpp"
+                 "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/physics_ragdoll.cpp"
+                 "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/physics_tune.cpp"
+                 "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/physics_fit.cpp"
+                 "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/physics_problems.cpp"
+                 "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/physics_create.cpp"
+                 "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/physics_select.cpp")
+    target_link_libraries(physics_bake_test PRIVATE WhiteoutFlakesConvert)
 endif()
 # WoW particle emitters as PopcornFX effects (M2_CORN_EMITTER_PLAN.md). G5, the
 # corpus census, is `[.corpus]`: run by name, skipped without the corpus.

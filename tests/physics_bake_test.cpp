@@ -1,0 +1,1240 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// Copyright (c) 2026 Fernando Sahmkow
+//
+// Physics baked into clips (EDIT_MODE_PHYSICS_BAKE_DESIGN.md). `[.bake-g0]` is
+// G-B0: what the census figures export today, hashed, so the phases that change
+// the driver and the crossings are measured against it.
+
+#include <catch2/catch_test_macros.hpp>
+
+#include "edit/node_edits.h"
+#include "edit/physics_edits.h"
+#include "edit/physics_problems.h"
+#include "edit/physics_ragdoll.h"
+#include "edit/physics_simulate.h"
+#include "export/pose_stage_physics.h"
+#include "io/file_content_provider.h"
+#include "io/wem/wem_export.h"
+#include "io/wem/wem_import.h"
+#include "physics_warrior.h"
+
+#include <whiteout/models/m3/writer.h>
+#include <whiteout/models/mdx/parser.h>
+#include <whiteout/models/mdx/writer.h>
+#include <whiteout/models/wem/anim/animator.h>
+#include <whiteout/models/wem/anim/detach.h>
+#include <whiteout/models/wem/anim/key_reduce.h>
+#include <whiteout/models/wem/anim/stages.h>
+#include <whiteout/models/wem/converters.h>
+#include <whiteout/models/wem/parser.h>
+#include <whiteout/models/wem/physics/bake.h>
+#include <whiteout/models/wem/reflect_bytes.h>
+#include <whiteout/models/wem/rigging/detect.h>
+
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <map>
+#include <optional>
+#include <string>
+#include <thread>
+#include <vector>
+
+using namespace whiteout;
+using namespace whiteout::models::wem;
+namespace fs = std::filesystem;
+
+namespace {
+
+/// A census list's figure: a path on disk, or a war3.w3mod path read from the
+/// install at the tier its folder names.
+std::optional<Document> ReadFigure(const std::string& path, std::optional<flakes::io::FileContentProvider>& provider) {
+    const std::size_t mod = path.find("war3.w3mod/");
+    if (!fs::exists(path) && mod != std::string::npos) {
+        std::string inside = path.substr(mod + 11);
+        const bool hd = inside.rfind("_hd.w3mod/", 0) == 0;
+        if (hd)
+            inside = inside.substr(10);
+        if (!provider) {
+            provider.emplace();
+            provider->SetGame(flakes::ProductId::Wc3);
+            if (!provider->HasCasc())
+                return std::nullopt;
+        }
+        provider->SetArtTier(hd ? flakes::Wc3ArtTier::Reforged : flakes::Wc3ArtTier::Classic);
+        const std::optional<std::vector<u8>> bytes = provider->ReadFile(inside);
+        if (!bytes || bytes->empty())
+            return std::nullopt;
+        Result<Document> converted = MdxConverter().importFromBytes(std::span<const u8>(bytes->data(), bytes->size()));
+        return converted.ok() ? std::optional<Document>(std::move(*converted)) : std::nullopt;
+    }
+    if (path.size() > 4 && path.substr(path.size() - 4) == ".wem")
+        return Parser().parse(path);
+    mdx::Parser parser;
+    Result<Document> converted = MdxConverter().fromMdx(parser.parse(path));
+    return converted.ok() ? std::optional<Document>(std::move(*converted)) : std::nullopt;
+}
+
+u64 HashFile(const fs::path& path) {
+    std::ifstream file(path, std::ios::binary);
+    const std::vector<char> bytes((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+    u64 hash = 1469598103934665603ull;
+    for (const char c : bytes) {
+        hash ^= static_cast<u8>(c);
+        hash *= 1099511628211ull;
+    }
+    return bytes.empty() ? 0 : hash;
+}
+
+/// @p document written as StarCraft II's `.m3`, hashed.
+u64 M3Hash(const Document& document, const fs::path& scratch) {
+    flakes::StagePhysics host;
+    const StageHooks hooks = host.Hooks();
+    flakes::io::M3ExportOptions options;
+    options.stageHooks = &hooks;
+    const flakes::io::M3ExportResult result = flakes::io::ConvertWemToM3(document, options);
+    if (!result.ok())
+        return 0;
+    const fs::path file = scratch / "g0.m3";
+    ::whiteout::m3::Writer().write(file.string(), *result.model);
+    return HashFile(file);
+}
+
+/// @p document written as Warcraft III's `.mdx`, its stages baked by the host.
+u64 MdxHash(const Document& document, const fs::path& scratch) {
+    flakes::StagePhysics host;
+    const StageHooks hooks = host.Hooks();
+    flakes::io::MdxExportOptions options;
+    options.profile = document.defaultProfile == ProfileId::Wc3Classic ? ProfileId::Wc3Classic
+                                                                       : ProfileId::Wc3Reforged;
+    options.stageHooks = &hooks;
+    const flakes::io::MdxExportResult result = flakes::io::ConvertWemToMdx(document, options);
+    if (!result.ok())
+        return 0;
+    const fs::path file = scratch / "g0.mdx";
+    ::whiteout::mdx::Writer().write(file.string(), *result.model);
+    return HashFile(file);
+}
+
+std::string Hex(u64 value) {
+    char text[24];
+    std::snprintf(text, sizeof text, "%016llx", static_cast<unsigned long long>(value));
+    return text;
+}
+
+} // namespace
+
+TEST_CASE("G-B0 what the census figures export", "[.bake-g0]") {
+    // RAGDOLL_LIST: the census's figures. WDX_BAKE_G0_RECORD writes the hashes
+    // to a file; WDX_BAKE_G0_GOLDEN compares against one.
+    const char* list = std::getenv("RAGDOLL_LIST");
+    REQUIRE(list != nullptr);
+    const char* record = std::getenv("WDX_BAKE_G0_RECORD");
+    const char* golden = std::getenv("WDX_BAKE_G0_GOLDEN");
+    std::map<std::string, std::string> recorded;
+    if (golden != nullptr) {
+        std::ifstream in(golden);
+        std::string key, hash;
+        while (in >> key >> hash)
+            recorded[key] = hash;
+        REQUIRE_FALSE(recorded.empty());
+    }
+    const fs::path scratch = fs::temp_directory_path() / "physics_bake_g0";
+    fs::create_directories(scratch);
+    std::ifstream in(list);
+    std::string path;
+    std::optional<flakes::io::FileContentProvider> provider;
+    std::vector<std::pair<std::string, std::string>> rows;
+    u32 differ = 0;
+    while (std::getline(in, path)) {
+        if (path.empty())
+            continue;
+        std::optional<Document> read = ReadFigure(path, provider);
+        if (!read || read->models.empty())
+            continue;
+        Document document = std::move(*read);
+        Model& model = document.models[0];
+        if (std::all_of(model.nodes.nodes.begin(), model.nodes.nodes.end(),
+                        [](const Node& node) { return node.rig.role == RigRole::None; }))
+            DetectRig(model);
+        if (flakes::edit::RagdollFromRig(document, 0, "Ragdoll", nullptr).empty())
+            continue;
+        std::string name = path;
+        for (char& c : name)
+            if (c == '/' || c == '\\' || c == ':' || c == ' ')
+                c = '_';
+        const auto keep = [&](const char* arm, u64 hash) {
+            const std::string key = name + "|" + arm;
+            rows.emplace_back(key, Hex(hash));
+            if (golden != nullptr && recorded[key] != Hex(hash)) {
+                ++differ;
+                std::printf("DIFFERS %s\n", key.c_str());
+            }
+        };
+        // As built: an On death ragdoll.
+        keep("m3.ondeath", M3Hash(document, scratch));
+        // The same ragdoll running from creation, and a partial one.
+        Document always = document;
+        always.models[0].physics.rigs.front().start = RigStart::Always;
+        keep("m3.always", M3Hash(always, scratch));
+        Document partial = always;
+        PhysicsSet& set = partial.models[0].physics;
+        for (std::size_t k = 1; k < set.rigs.front().bodies.size(); k += 2)
+            if (PhysicsBody* body = set.body(set.rigs.front().bodies[k]))
+                body->motion = BodyMotion::Kinematic;
+        keep("m3.partial", M3Hash(partial, scratch));
+        // Baked by the host for a game without physics, through a stage.
+        Document staged = document;
+        Model& owner = staged.models[0];
+        PoseStage stage;
+        stage.id = 1;
+        stage.name = "ragdoll";
+        stage.kind = StageKind::Ragdoll;
+        stage.rig = owner.physics.rigs.front().id;
+        stage.gravity = DefaultGravity(GameOf(staged.defaultProfile));
+        for (const u32 id : owner.physics.rigs.front().bodies)
+            if (const PhysicsBody* body = owner.physics.body(id))
+                stage.driven.push_back(body->node);
+        owner.poseStages.push_back(stage);
+        keep("mdx.stage", MdxHash(staged, scratch));
+        std::printf("%s\n", name.c_str());
+    }
+    if (record != nullptr) {
+        std::ofstream out(record);
+        for (const auto& [key, hash] : rows)
+            out << key << ' ' << hash << '\n';
+    }
+    std::printf("figures %zu, arms differing %u\n", rows.size() / 4, differ);
+    CHECK(differ == 0u);
+}
+
+// ---- The bake on the host's physics (EDIT_MODE_PHYSICS_BAKE_DESIGN.md §14) -------
+
+namespace {
+
+using namespace physics_fixture;
+
+BakeRun RunOn(const Document& document, u32 clip) {
+    flakes::StagePhysics host;
+    const BakeHooks hooks = host.BakeHooks();
+    return SimulateClip(document, clip, hooks);
+}
+
+/// @p clip's keys at @p seconds, composed.
+Pose KeyedPose(const Document& document, u32 clip, f32 seconds) {
+    Mix mix;
+    mix.plays.push_back(Play{clip, seconds, 1.0f, false});
+    Pose pose;
+    Animator(document, 0).evaluate(mix, pose);
+    return pose;
+}
+
+/// @p run's recorded @p step of its own clip, composed.
+Pose RecordedAt(const Document& document, const BakeRun& run, u32 step) {
+    Pose pose = KeyedPose(document, run.clip, std::clamp(run.times[step], 0.0f, document.clips[run.clip].duration));
+    RecordedPose(document, run, step, pose);
+    return pose;
+}
+
+f32 TurnDegrees(const Quaternion& a, const Quaternion& b) {
+    const Quaternion d = a.normalized().conjugate() * b.normalized();
+    return 2.0f * std::atan2(std::sqrt(d.x * d.x + d.y * d.y + d.z * d.z), std::abs(d.w)) * 57.2957795f;
+}
+
+Vector3f OriginOf(const Matrix44f& m) {
+    return Vector3f{m.data[3][0], m.data[3][1], m.data[3][2]};
+}
+
+Vector3f Through(const Matrix44f& m, const Vector3f& p) {
+    return Vector3f{p.x * m.data[0][0] + p.y * m.data[1][0] + p.z * m.data[2][0] + m.data[3][0],
+                    p.x * m.data[0][1] + p.y * m.data[1][1] + p.z * m.data[2][1] + m.data[3][1],
+                    p.x * m.data[0][2] + p.y * m.data[1][2] + p.z * m.data[2][2] + m.data[3][2]};
+}
+
+f32 SegmentDistance(const Vector3f& p, const Vector3f& a, const Vector3f& b) {
+    const Vector3f ab = b - a;
+    const f32 t = std::clamp((p - a).dot(ab) / std::max(ab.dot(ab), 1e-9f), 0.0f, 1.0f);
+    return (p - (a + ab * t)).length();
+}
+
+} // namespace
+
+TEST_CASE("G-B1 the host's run and bake are the same twice", "[physics][bake]") {
+    Warrior warrior = MakeWarrior();
+    const BakeRun a = RunOn(warrior.document, kStand);
+    const BakeRun b = RunOn(warrior.document, kStand);
+    REQUIRE(a.complete);
+    REQUIRE(a.locals.size() == b.locals.size());
+    CHECK(std::memcmp(a.locals.data(), b.locals.data(), a.locals.size() * sizeof(Transform)) == 0);
+    Document one = warrior.document, two = warrior.document;
+    REQUIRE(BakeClip(one, a).ok);
+    REQUIRE(BakeClip(two, b).ok);
+    CHECK(ReflectBytes(one.clips[kStand]) == ReflectBytes(two.clips[kStand]));
+}
+
+TEST_CASE("G-B5 each accuracy stays within its error of a key every step", "[physics][bake]") {
+    Warrior warrior = MakeWarrior();
+    const BakeRun run = RunOn(warrior.document, kStand);
+    REQUIRE(run.complete);
+    Document every = warrior.document;
+    every.clips[kStand].physics->tolerance = 0.0f;
+    const BakeReport full = BakeClip(every, run);
+    REQUIRE(full.ok);
+    const f32 height = ModelHeight(warrior.model());
+    u32 lastKeys = full.keys;
+    for (const f32 share : {0.0002f, 0.001f, 0.005f}) {
+        Document reduced = warrior.document;
+        reduced.clips[kStand].physics->tolerance = share;
+        const BakeReport report = BakeClip(reduced, run);
+        REQUIRE(report.ok);
+        INFO("share " << share);
+        CHECK(report.keys < lastKeys);
+        lastKeys = report.keys;
+        CHECK(MeasureKeyError(every, reduced, 0, {kStand}).maxError <= share * height * 1.05f);
+    }
+}
+
+TEST_CASE("S5 a minute of a body lying still bakes in moments", "[physics][bake]") {
+    // Keyed every step and reduced as they stood, a minute of Decay cost the
+    // reduction the square of its steps: Bake all never finished.
+    Warrior warrior = MakeWarrior();
+    Document& document = warrior.document;
+    document.clips[kDecayFlesh].duration = 60.0f;
+    const BakeRun run = RunOn(document, kDecayFlesh);
+    REQUIRE(run.complete);
+    const auto start = std::chrono::steady_clock::now();
+    const BakeReport report = BakeClip(document, run);
+    const f64 seconds = std::chrono::duration<f64>(std::chrono::steady_clock::now() - start).count();
+    REQUIRE(report.ok);
+    CHECK(seconds < 10.0);
+    CHECK(report.nodes > 0);
+    CHECK(report.keys < 40 * report.nodes);
+    CHECK(report.maxError <= document.clips[kDecayFlesh].physics->tolerance * ModelHeight(warrior.model()));
+}
+
+TEST_CASE("G-B10 the warrior end to end", "[physics][bake][warrior]") {
+    Warrior warrior = MakeWarrior();
+    Document& document = warrior.document;
+    const Document original = document;
+    std::vector<u32> all;
+    for (u32 c = 0; c < kWarriorClips; ++c)
+        all.push_back(c);
+    const std::vector<u32> order = BakeOrder(document, all);
+    const auto before = [&](u32 a, u32 b) {
+        return std::find(order.begin(), order.end(), a) < std::find(order.begin(), order.end(), b);
+    };
+    CHECK(before(kStand, kAttack));
+    CHECK(before(kDeath, kDecayFlesh));
+    CHECK(before(kDecayFlesh, kDecayBone));
+
+    // Bake all.
+    std::map<u32, BakeRun> runs;
+    std::map<u32, BakeReport> reports;
+    for (const u32 c : order) {
+        runs[c] = RunOn(document, c);
+        REQUIRE(runs[c].complete);
+        reports[c] = BakeClip(document, runs[c]);
+        INFO(document.clips[c].name);
+        REQUIRE(reports[c].ok);
+    }
+    const Model& model = document.models[0];
+    const PhysicsBody* chestBody = model.physics.firstBodyOn(kChest);
+    REQUIRE(chestBody != nullptr);
+    REQUIRE(chestBody->shapes.front().kind == PhysicsShapeKind::Capsule);
+
+    // The chains swing in Stand, and the cape never enters the torso.
+    f32 swing = 0.0f;
+    const Quaternion first = KeyedPose(document, kStand, 0.0f).local[warrior.cape[1]].rotation;
+    for (f32 t = 0.0f; t <= 1.0f; t += 0.05f)
+        swing = std::max(swing, TurnDegrees(first, KeyedPose(document, kStand, t).local[warrior.cape[1]].rotation));
+    CHECK(swing > 2.0f);
+    const BakeRun& stand = runs[kStand];
+    f32 deepest = 1e30f;
+    const auto [endA, endB] = CapsuleEnds(chestBody->shapes.front());
+    for (u32 step = stand.first; step < stand.recorded(); ++step) {
+        const Pose pose = RecordedAt(document, stand, step);
+        const Vector3f a = Through(pose.frame[kChest], endA), b = Through(pose.frame[kChest], endB);
+        for (std::size_t k = 1; k < warrior.cape.size(); ++k)
+            deepest = std::min(deepest, SegmentDistance(OriginOf(pose.frame[warrior.cape[k]]), a, b) -
+                                            chestBody->shapes.front().radius);
+    }
+    CHECK(deepest > -0.5f);
+
+    // Seams meet in the loops.
+    CHECK(reports[kStand].seamAfter < 0.5f);
+    CHECK(reports[kWalk].seamAfter < 0.5f);
+
+    // Death animates until frame 18, then the body drops and is thrown.
+    const f32 pelvisAt = TurnDegrees(KeyedPose(document, kDeath, 0.5f).local[kPelvis].rotation,
+                                     KeyedPose(original, kDeath, 0.5f).local[kPelvis].rotation);
+    CHECK(pelvisAt < 0.5f);
+    const Pose dropped = KeyedPose(document, kDeath, 1.4f);
+    const Pose animated = KeyedPose(original, kDeath, 1.4f);
+    CHECK((OriginOf(dropped.frame[kPelvis]) - OriginOf(animated.frame[kPelvis])).length() > 3.0f);
+
+    // The corpse stays down through both Decays: it never stands up again.
+    const f32 lying = OriginOf(KeyedPose(document, kDeath, 1.5f).frame[kPelvis]).z;
+    CHECK(lying < 40.0f);
+    for (const u32 decay : {kDecayFlesh, kDecayBone}) {
+        for (f32 t = 0.0f; t <= 2.0f; t += 0.1f) {
+            INFO(document.clips[decay].name << " at " << t);
+            CHECK(OriginOf(KeyedPose(document, decay, t).frame[kPelvis]).z < lying + 5.0f);
+        }
+    }
+
+    // A baked Stand in Death's lead-in still runs from its source: the lead-in
+    // is Stand's own run, step for step.
+    const BakeRun& death = runs[kDeath];
+    REQUIRE(death.first >= 60u);
+    const std::size_t lead = 60 * stand.nodes.size();
+    REQUIRE(death.nodes == stand.nodes);
+    CHECK(std::memcmp(death.locals.data(), stand.locals.data(), lead * sizeof(Transform)) == 0);
+
+    // Attack ends on Stand's baked frame 0.
+    const Pose attackEnd = KeyedPose(document, kAttack, 0.8f);
+    const Pose standStart = KeyedPose(document, kStand, 0.0f);
+    for (const u32 node : warrior.cape)
+        CHECK(TurnDegrees(attackEnd.local[node].rotation, standStart.local[node].rotation) < 1.0f);
+
+    // Unbaked in turn, every clip is its source again, to the byte.
+    for (auto it = order.rbegin(); it != order.rend(); ++it)
+        UnbakeClip(document, *it);
+    for (u32 c = 0; c < kWarriorClips; ++c) {
+        INFO(document.clips[c].name);
+        CHECK(ReflectBytes(document.clips[c].containers) == ReflectBytes(original.clips[c].containers));
+    }
+    CHECK(ReflectBytes(document.models[0].animChannels) == ReflectBytes(original.models[0].animChannels));
+}
+
+TEST_CASE("S3 the strip reads the rule on the warrior", "[physics][bake][simulate]") {
+    namespace edit = whiteout::flakes::edit;
+    Warrior warrior = MakeWarrior();
+    const Document& document = warrior.document;
+    const PhysicsSet& physics = document.models[0].physics;
+    const auto indexOf = [&](u32 id) {
+        for (u32 b = 0; b < physics.bodies.size(); ++b)
+            if (physics.bodies[b].id == id)
+                return b;
+        return kInvalidIndex;
+    };
+    const u32 figure = indexOf(physics.rigs.front().bodies.front());
+    const u32 tail = physics.firstBodyOn(warrior.ponytail.front()) != nullptr
+                         ? indexOf(physics.firstBodyOn(warrior.ponytail.front())->id)
+                         : kInvalidIndex;
+    REQUIRE(figure != kInvalidIndex);
+    REQUIRE(tail != kInvalidIndex);
+    const u32 end = ClipMs(document.clips[kDeath]);
+
+    // Death: the drop keyed at 0.6 s, to the end, on a 16 ms sample.
+    const edit::ClipSwitches death = edit::SampleSwitches(document, 0, kDeath);
+    const std::vector<edit::SwitchSpan> drop = edit::RigSpans(death, 0);
+    REQUIRE(drop.size() == 1);
+    CHECK_FALSE(drop[0].derived);
+    CHECK(drop[0].startMs >= 592);
+    CHECK(drop[0].startMs <= 608);
+    CHECK(drop[0].endMs >= end);
+    // The figure follows until the drop, then is the rig's.
+    const std::vector<edit::SwitchSpan> body = edit::BodySpans(death, figure);
+    REQUIRE(body.size() == 1);
+    CHECK(body[0].why == SwitchWhy::Dropped);
+    CHECK_FALSE(body[0].derived);
+    CHECK(body[0].startMs == drop[0].startMs);
+    // A chain is Dynamic by its State the whole clip: a default, dashed.
+    const std::vector<edit::SwitchSpan> chain = edit::BodySpans(death, tail);
+    REQUIRE(chain.size() == 1);
+    CHECK(chain[0].startMs == 0);
+    CHECK(chain[0].derived);
+    // Stand keys nothing: the figure never leaves its animation.
+    CHECK(edit::BodySpans(edit::SampleSwitches(document, 0, kStand), figure).empty());
+
+    // *Stays kinematic in a ragdoll* keeps it out of the drop, and says so.
+    Warrior kept = MakeWarrior();
+    kept.document.models[0].physics.bodies[figure].exemptFromRagdoll = true;
+    const edit::ClipSwitches held = edit::SampleSwitches(kept.document, 0, kDeath);
+    CHECK(edit::BodySpans(held, figure).empty());
+    const std::vector<edit::SwitchSpan> exempt = edit::ExemptSpans(held, figure);
+    REQUIRE(exempt.size() == 1);
+    CHECK(exempt[0].startMs == drop[0].startMs);
+    CHECK(std::string(edit::SwitchWhyKey(held.states[static_cast<std::size_t>(held.steps - 1) * held.bodies + figure])) ==
+          "physics.sim.why.exempt");
+}
+
+TEST_CASE("S3 the strip's rows follow the folds and the hiding", "[physics][bake][simulate]") {
+    namespace edit = whiteout::flakes::edit;
+    using Kind = edit::SimulateRow::Kind;
+    Warrior warrior = MakeWarrior();
+    const Document& document = warrior.document;
+    const PhysicsRig& rig = document.models[0].physics.rigs.front();
+    const auto count = [](const std::vector<edit::SimulateRow>& rows, Kind kind) {
+        return std::count_if(rows.begin(), rows.end(), [&](const edit::SimulateRow& r) { return r.kind == kind; });
+    };
+    edit::PhysicsViewOptions view;
+    std::vector<edit::SimulateRow> rows = edit::SimulateRows(document, 0, kDeath, view);
+    REQUIRE(rows.size() >= 2);
+    CHECK(rows[0].kind == Kind::RigHeader);
+    CHECK(rows[1].kind == Kind::Rig);
+    CHECK(rows[1].record == rig.id);
+    CHECK(count(rows, Kind::Member) == static_cast<std::ptrdiff_t>(rig.bodies.size()));
+    CHECK(count(rows, Kind::Loose) == 0);
+    // Death's blast is its one world force; Stand has none.
+    CHECK(count(rows, Kind::World) == 1);
+    CHECK(count(edit::SimulateRows(document, 0, kStand, view), Kind::World) == 0);
+    // A hidden body loses its row; a folded rig, all of its members'.
+    view.hidden = {rig.bodies.back()};
+    CHECK(count(edit::SimulateRows(document, 0, kDeath, view), Kind::Member) ==
+          static_cast<std::ptrdiff_t>(rig.bodies.size()) - 1);
+    view.sim.folded = {rig.id};
+    view.sim.worldFolded = true;
+    rows = edit::SimulateRows(document, 0, kDeath, view);
+    CHECK(count(rows, Kind::Member) == 0);
+    CHECK(count(rows, Kind::World) == 0);
+    CHECK(count(rows, Kind::WorldHeader) == 1);
+}
+
+TEST_CASE("S4 spans read back as written", "[physics][bake][simulate]") {
+    namespace edit = whiteout::flakes::edit;
+    Warrior warrior = MakeWarrior();
+    Document& document = warrior.document;
+    const PhysicsSet& physics = document.models[0].physics;
+    const edit::SwitchRow rig{edit::SwitchRow::Kind::Rig, warrior.rig};
+    const edit::SwitchRow figure{edit::SwitchRow::Kind::Body, physics.rigs.front().bodies.front()};
+    const u32 end = ClipMs(document.clips[kDeath]);
+
+    // Death keys the drop at 0.6 s; the figure is unkeyed and follows.
+    bool keyed = false;
+    std::vector<edit::KeyedSpan> drop = edit::KeyedSpans(document, 0, kDeath, rig, &keyed);
+    CHECK(keyed);
+    REQUIRE(drop.size() == 1);
+    CHECK(drop[0] == edit::KeyedSpan{600, end, end});
+    CHECK(edit::KeyedSpans(document, 0, kDeath, figure, &keyed).empty());
+    CHECK_FALSE(keyed);
+    CHECK(edit::Keyable(document.models[0], figure));
+
+    // Two spans, the second handed back, written and read.
+    const std::vector<edit::KeyedSpan> two{{100, 300, 300}, {500, 900, 650}};
+    edit::WriteSpans(document, 0, kDeath, figure, two);
+    CHECK(edit::KeyedSpans(document, 0, kDeath, figure, &keyed) == two);
+    CHECK(keyed);
+    // Spans that touch merge; one past the end is cut to it.
+    edit::WriteSpans(document, 0, kDeath, figure, {{100, 300, 300}, {300, 400, 400}, {1400, 9000, 9000}});
+    CHECK(edit::KeyedSpans(document, 0, kDeath, figure) ==
+          std::vector<edit::KeyedSpan>{{100, 400, 400}, {1400, end, end}});
+
+    // The rule reads what was written: dynamic from 0.1 s, by its own key.
+    const edit::ClipSwitches switches = edit::SampleSwitches(document, 0, kDeath);
+    u32 index = 0;
+    while (physics.bodies[index].id != figure.record)
+        ++index;
+    const std::vector<edit::SwitchSpan> read = edit::BodySpans(switches, index);
+    REQUIRE_FALSE(read.empty());
+    CHECK(read.front().why == SwitchWhy::Keyed);
+    CHECK(read.front().startMs >= 100);
+    CHECK(read.front().startMs <= 112);
+
+    // The verbs.
+    CHECK(edit::OnFrom({{100, 300, 300}}, 200, end) == std::vector<edit::KeyedSpan>{{100, end, end}});
+    CHECK(edit::OffFrom({{100, end, end}}, 700, 250) == std::vector<edit::KeyedSpan>{{100, 700, 450}});
+    CHECK(edit::OffFrom({{100, end, end}}, 200, 250) == std::vector<edit::KeyedSpan>{{100, 200, 100}});
+    CHECK(edit::OffFrom({{500, end, end}}, 200, 250).empty());
+    // A hand-back that starts within a step of the end before it: the Blend
+    // keys stay in time order.
+    const std::vector<edit::KeyedSpan> close{{1000, 1300, 1050}, {1310, 1400, 1310}};
+    edit::WriteSpans(document, 0, kDeath, figure, close);
+    const SubTrack* blend =
+        FindSubTrack(document.clips[kDeath], FindPhysicsChannel(document.models[0], figure.record, Channel::PhysicsBlend));
+    REQUIRE(blend != nullptr);
+    CHECK(std::is_sorted(blend->times.begin(), blend->times.end()));
+    CHECK(std::adjacent_find(blend->times.begin(), blend->times.end()) == blend->times.end());
+    CHECK(edit::KeyedSpans(document, 0, kDeath, figure) == close);
+    // Clearing puts the default back.
+    edit::ClearSpans(document, 0, kDeath, figure);
+    CHECK(edit::KeyedSpans(document, 0, kDeath, figure, &keyed).empty());
+    CHECK_FALSE(keyed);
+}
+
+TEST_CASE("S4 G-B7 span edits undo and redo to the byte", "[physics][bake][simulate]") {
+    namespace edit = whiteout::flakes::edit;
+    Warrior warrior = MakeWarrior();
+    Document& document = warrior.document;
+    const PhysicsSet& physics = document.models[0].physics;
+    const u32 figure = physics.rigs.front().bodies.front();
+    edit::PhysicsSelection picks;
+    picks.Set({edit::PhysicsPick::Kind::Body, figure});
+    const auto bytes = [&] {
+        std::vector<u8> out = ReflectBytes(document.clips);
+        const std::vector<u8> table = ReflectBytes(document.models[0].animChannels);
+        out.insert(out.end(), table.begin(), table.end());
+        return out;
+    };
+    const auto original = bytes();
+
+    // K on the figure in Stand, then in Walk: the second clip reuses the
+    // channel the first appended.
+    const edit::AnimEdit stand = edit::SwitchPicks(document, 0, kStand, picks, 400, edit::SwitchVerb::Toggle);
+    REQUIRE_FALSE(stand.empty());
+    CHECK(stand.appended.size() == 1);
+    const auto afterStand = bytes();
+    const edit::AnimEdit walk = edit::SwitchPicks(document, 0, kWalk, picks, 250, edit::SwitchVerb::Toggle);
+    REQUIRE_FALSE(walk.empty());
+    CHECK(walk.appended.empty());
+    const auto afterWalk = bytes();
+    const u32 walkEnd = ClipMs(document.clips[kWalk]);
+    CHECK(edit::KeyedSpans(document, 0, kWalk, {edit::SwitchRow::Kind::Body, figure}) ==
+          std::vector<edit::KeyedSpan>{{250, walkEnd, walkEnd}});
+
+    // K again at 0.7 s: Follows from there, handed back over 0.25 s.
+    const edit::AnimEdit off = edit::SwitchPicks(document, 0, kStand, picks, 700, edit::SwitchVerb::Toggle);
+    CHECK(edit::KeyedSpans(document, 0, kStand, {edit::SwitchRow::Kind::Body, figure}) ==
+          std::vector<edit::KeyedSpan>{{400, 700, 450}});
+    const auto afterOff = bytes();
+
+    // Delete the span.
+    const std::vector<edit::SpanPick> spans{{edit::SpanPick::Row::Body, figure, 400}};
+    const edit::AnimEdit gone = edit::DeleteSpans(document, 0, kStand, spans);
+    CHECK(edit::KeyedSpans(document, 0, kStand, {edit::SwitchRow::Kind::Body, figure}).empty());
+
+    // A wind in Death's bake beside its blast, and the blast deleted.
+    const edit::AnimEdit wind = edit::SpanEdit(document, 0, {kDeath}, [&] {
+        edit::AddWorldForce(document, kDeath, BakeWorldForce::Kind::Wind, 200);
+    });
+    REQUIRE(document.clips[kDeath].physics->world.size() == 2);
+    CHECK(document.clips[kDeath].physics->world[1].channels == (1u << 16));
+    const auto afterWind = bytes();
+    const std::vector<edit::SpanPick> blast{{edit::SpanPick::Row::World, 0, 600}};
+    const edit::AnimEdit unblast = edit::DeleteSpans(document, 0, kDeath, blast);
+    REQUIRE(document.clips[kDeath].physics->world.size() == 1);
+    CHECK(document.clips[kDeath].physics->world[0].kind == BakeWorldForce::Kind::Wind);
+
+    // All the way back, and all the way forward again.
+    for (const edit::AnimEdit* step : {&unblast, &wind, &gone, &off, &walk, &stand})
+        edit::Undo(document, *step, 0);
+    CHECK((bytes() == original));
+    edit::Redo(document, stand, 0);
+    CHECK((bytes() == afterStand));
+    edit::Redo(document, walk, 0);
+    CHECK((bytes() == afterWalk));
+    edit::Redo(document, off, 0);
+    CHECK((bytes() == afterOff));
+    edit::Redo(document, gone, 0);
+    edit::Redo(document, wind, 0);
+    CHECK((bytes() == afterWind));
+    edit::Redo(document, unblast, 0);
+    CHECK(document.clips[kDeath].physics->world.size() == 1);
+}
+
+TEST_CASE("S4 a field's spans read back as written", "[physics][bake][simulate]") {
+    namespace edit = whiteout::flakes::edit;
+    Warrior warrior = MakeWarrior();
+    Document& document = warrior.document;
+    Model& model = document.models[0];
+    Node node;
+    node.name = "Push";
+    node.kind = NodeKind::ForceField;
+    ForceFieldPayload field;
+    field.strength = 2.0f;
+    node.payload = field;
+    const u32 at = model.nodes.add(node);
+    const u32 end = ClipMs(document.clips[kDeath]);
+
+    bool keyed = true;
+    CHECK(edit::KeyedFieldSpans(document, 0, kDeath, at, &keyed) == std::vector<edit::FieldSpan>{{0, end, 0, 0}});
+    CHECK_FALSE(keyed);
+    // Off from 0.5 s, a frame down to 0; on again from 1.0 s, a frame up.
+    std::vector<edit::FieldSpan> spans = edit::FieldOffFrom({{0, end, 0, 0}}, 500);
+    spans = edit::FieldOnFrom(spans, 1000, end);
+    edit::WriteFieldSpans(document, 0, kDeath, at, spans);
+    const std::vector<edit::FieldSpan> read = edit::KeyedFieldSpans(document, 0, kDeath, at, &keyed);
+    CHECK(keyed);
+    CHECK(read == spans);
+    // What the strip draws agrees: off between.
+    std::vector<std::pair<f32, f32>> curve;
+    const std::vector<edit::SwitchSpan> drawn = edit::FieldSpans(document, 0, kDeath, at, &curve);
+    REQUIRE(drawn.size() == 2);
+    CHECK(drawn[0].startMs == 0);
+    CHECK(drawn[0].endMs <= 512);
+    CHECK(drawn[1].startMs >= 976);
+    // A pulse is a blast's length.
+    const std::vector<edit::FieldSpan> pulse = edit::FieldPulse({}, 300, end);
+    REQUIRE(pulse.size() == 1);
+    CHECK(pulse[0].endMs - pulse[0].startMs == 100);
+    // A ramp at the clip's own ends is kept too.
+    const std::vector<edit::FieldSpan> edges{{0, end, 10, 40}};
+    edit::WriteFieldSpans(document, 0, kDeath, at, edges);
+    CHECK(edit::KeyedFieldSpans(document, 0, kDeath, at) == edges);
+}
+
+TEST_CASE("S4 G-B7 a switch in every animation or the chosen ones is one step", "[physics][bake][simulate]") {
+    namespace edit = whiteout::flakes::edit;
+    Warrior warrior = MakeWarrior();
+    Document& document = warrior.document;
+    Model& model = document.models[0];
+    const edit::SwitchRow figure{edit::SwitchRow::Kind::Body, model.physics.rigs.front().bodies.front()};
+    const edit::SwitchRow ponytail{edit::SwitchRow::Kind::Body, model.physics.firstBodyOn(warrior.ponytail.front())->id};
+    Node node;
+    node.name = "Push";
+    node.kind = NodeKind::ForceField;
+    ForceFieldPayload field;
+    field.strength = 2.0f;
+    node.payload = field;
+    const u32 push = model.nodes.add(node);
+    const auto bytes = [&] {
+        std::vector<u8> out = ReflectBytes(document.clips);
+        const std::vector<u8> table = ReflectBytes(document.models[0].animChannels);
+        out.insert(out.end(), table.begin(), table.end());
+        return out;
+    };
+    const auto original = bytes();
+
+    // Unkeyed, each plays its default through every clip.
+    for (u32 c = 0; c < kWarriorClips; ++c) {
+        CHECK(edit::WholeClipOf(document, 0, c, figure) == edit::WholeClip::Off);
+        CHECK(edit::WholeClipOf(document, 0, c, ponytail) == edit::WholeClip::On);
+        CHECK(edit::FieldWholeClipOf(document, 0, c, push) == edit::WholeClip::On);
+    }
+
+    // Dynamic in every animation keys the figure alone: the ponytail already is.
+    std::vector<edit::ClipSwitch> every;
+    for (u32 c = 0; c < kWarriorClips; ++c)
+        every.push_back({c, true});
+    const std::vector<edit::SwitchRow> both{figure, ponytail};
+    const edit::AnimEdit dynamic = edit::SwitchWholeClips(document, 0, every, both, {});
+    REQUIRE_FALSE(dynamic.empty());
+    for (u32 c = 0; c < kWarriorClips; ++c) {
+        CHECK(edit::WholeClipOf(document, 0, c, figure) == edit::WholeClip::On);
+        bool keyed = true;
+        edit::KeyedSpans(document, 0, c, ponytail, &keyed);
+        CHECK_FALSE(keyed);
+    }
+    const auto afterDynamic = bytes();
+    CHECK(edit::SwitchWholeClips(document, 0, every, both, {}).empty());
+
+    // The chooser's: the field off in Stand and Walk, the rest left as they play.
+    const std::vector<edit::ClipSwitch> chosen{{kStand, false}, {kWalk, false}};
+    const std::vector<u32> fields{push};
+    const edit::AnimEdit off = edit::SwitchWholeClips(document, 0, chosen, {}, fields);
+    REQUIRE_FALSE(off.empty());
+    CHECK(edit::FieldWholeClipOf(document, 0, kStand, push) == edit::WholeClip::Off);
+    CHECK(edit::FieldWholeClipOf(document, 0, kWalk, push) == edit::WholeClip::Off);
+    bool keyed = true;
+    CHECK(edit::FieldWholeClipOf(document, 0, kAttack, push) == edit::WholeClip::On);
+    edit::KeyedFieldSpans(document, 0, kAttack, push, &keyed);
+    CHECK_FALSE(keyed);
+    const auto afterOff = bytes();
+
+    // Clearing a clip's Strength keys puts the rest strength back.
+    const edit::AnimEdit cleared =
+        edit::SpanEdit(document, 0, {kStand}, [&] { edit::ClearFieldSpans(document, 0, kStand, push); });
+    CHECK(edit::FieldWholeClipOf(document, 0, kStand, push) == edit::WholeClip::On);
+    edit::KeyedFieldSpans(document, 0, kStand, push, &keyed);
+    CHECK_FALSE(keyed);
+
+    // A stretch of a clip reads as part of it.
+    Document part = document;
+    const u32 end = ClipMs(part.clips[kWalk]);
+    edit::WriteSpans(part, 0, kWalk, figure, {{100, 300, 300}});
+    CHECK(edit::WholeClipOf(part, 0, kWalk, figure) == edit::WholeClip::Part);
+    edit::WriteFieldSpans(part, 0, kWalk, push, edit::FieldOnFrom({}, 500, end));
+    CHECK(edit::FieldWholeClipOf(part, 0, kWalk, push) == edit::WholeClip::Part);
+
+    // Each is one step back, to the byte.
+    edit::Undo(document, cleared, 0);
+    CHECK((bytes() == afterOff));
+    edit::Undo(document, off, 0);
+    CHECK((bytes() == afterDynamic));
+    edit::Undo(document, dynamic, 0);
+    CHECK((bytes() == original));
+    edit::Redo(document, dynamic, 0);
+    CHECK((bytes() == afterDynamic));
+    edit::Redo(document, off, 0);
+    CHECK((bytes() == afterOff));
+}
+
+namespace {
+
+/// The worker's outcome once it is done: the host's per-frame poll, in a loop.
+whiteout::flakes::edit::BakeWorker::Outcome Finish(whiteout::flakes::edit::BakeWorker& worker, Document& document) {
+    for (;;) {
+        whiteout::flakes::edit::BakeWorker::Outcome outcome = worker.Poll(document);
+        if (outcome.done || !worker.Running())
+            return outcome;
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+}
+
+std::vector<u8> ClipsAndChannels(const Document& document) {
+    std::vector<u8> out = ReflectBytes(document.clips);
+    const std::vector<u8> table = ReflectBytes(document.models[0].animChannels);
+    out.insert(out.end(), table.begin(), table.end());
+    return out;
+}
+
+} // namespace
+
+TEST_CASE("S5 G-B7 a bake and bake all undo and redo to the byte", "[physics][bake][simulate]") {
+    namespace edit = whiteout::flakes::edit;
+    Warrior warrior = MakeWarrior();
+    Document& document = warrior.document;
+    const auto original = ClipsAndChannels(document);
+
+    // Bake Stand on the worker; applied as one entry.
+    edit::BakeWorker worker;
+    worker.Start(document, 0, {kStand}, 1, nullptr);
+    edit::BakeWorker::Outcome outcome = Finish(worker, document);
+    REQUIRE(outcome.done);
+    INFO(outcome.error);
+    REQUIRE(outcome.refused == nullptr);
+    REQUIRE_FALSE(outcome.edit.empty());
+    REQUIRE(outcome.reports.size() == 1);
+    CHECK(outcome.reports[0].ok);
+    REQUIRE(document.clips[kStand].physics->baked.has_value());
+    const auto baked = ClipsAndChannels(document);
+    edit::Undo(document, outcome.edit, 0);
+    CHECK((ClipsAndChannels(document) == original));
+    edit::Redo(document, outcome.edit, 0);
+    CHECK((ClipsAndChannels(document) == baked));
+
+    // A duplicate keeps the record and unbakes on its own to Stand's source.
+    const edit::ClipAddEdit copy = edit::DuplicateClip(document, 0, kStand, "Stand Copy");
+    REQUIRE_FALSE(copy.empty());
+    const u32 copied = static_cast<u32>(document.clips.size() - 1);
+    REQUIRE(document.clips[copied].physics->baked.has_value());
+    UnbakeClip(document, copied, false);
+    CHECK((ReflectBytes(document.clips[copied].containers) == ReflectBytes(Warrior(MakeWarrior()).document.clips[kStand].containers)));
+    edit::Undo(document, copy, 0);
+    REQUIRE(document.clips.size() == kWarriorClips);
+
+    // Unbake: one entry, back to the source.
+    const edit::AnimEdit unbake = edit::UnbakeEdit(document, 0, kStand);
+    REQUIRE_FALSE(unbake.empty());
+    CHECK_FALSE(document.clips[kStand].physics->baked.has_value());
+    CHECK((ReflectBytes(document.clips[kStand].containers) == ReflectBytes(MakeWarrior().document.clips[kStand].containers)));
+    edit::Undo(document, unbake, 0);
+    CHECK((ClipsAndChannels(document) == baked));
+    edit::Undo(document, outcome.edit, 0);
+    CHECK((ClipsAndChannels(document) == original));
+
+    // Bake all set up: every clip, one entry.
+    const std::vector<u32> setUp = edit::SetUpClips(document, 0);
+    CHECK(setUp.size() == kWarriorClips);
+    worker.Start(document, 0, setUp, 1, nullptr);
+    const edit::BakeWorker::Outcome all = Finish(worker, document);
+    INFO(all.error);
+    REQUIRE(all.refused == nullptr);
+    CHECK(all.reports.size() == kWarriorClips);
+    for (u32 c = 0; c < kWarriorClips; ++c)
+        CHECK(document.clips[c].physics->baked.has_value());
+    const auto bakedAll = ClipsAndChannels(document);
+    edit::Undo(document, all.edit, 0);
+    CHECK((ClipsAndChannels(document) == original));
+    edit::Redo(document, all.edit, 0);
+    CHECK((ClipsAndChannels(document) == bakedAll));
+}
+
+TEST_CASE("S5 a bake is refused when what it read changed meanwhile", "[physics][bake][simulate]") {
+    namespace edit = whiteout::flakes::edit;
+    Warrior warrior = MakeWarrior();
+    Document& document = warrior.document;
+    edit::BakeWorker worker;
+    worker.Start(document, 0, {kWalk}, 1, nullptr);
+    // A setting changed while it runs: the inputs no longer hold.
+    ClipPhysics settings = *document.clips[kWalk].physics;
+    settings.preheat = 4;
+    const edit::AnimEdit changed = edit::SetClipPhysics(document, 0, kWalk, settings);
+    REQUIRE_FALSE(changed.empty());
+    const auto before = ClipsAndChannels(document);
+    const edit::BakeWorker::Outcome outcome = Finish(worker, document);
+    REQUIRE(outcome.done);
+    REQUIRE(outcome.refused != nullptr);
+    CHECK(std::string(outcome.refused) == "physics.bake.refused.changed");
+    CHECK(outcome.edit.empty());
+    CHECK((ClipsAndChannels(document) == before));
+}
+
+TEST_CASE("S4 a blast's node follows a node the Nodes workspace removes", "[physics][bake][simulate]") {
+    namespace edit = whiteout::flakes::edit;
+    Warrior warrior = MakeWarrior();
+    Document& document = warrior.document;
+    const u32 centre = warrior.cape.back();
+    REQUIRE(warrior.ponytail.back() < centre);
+    document.clips[kDeath].physics->world[0].centreNode = centre;
+    const edit::NodeRemoveEdit removed = edit::RemoveNodes(document, 0, {warrior.ponytail.back()});
+    REQUIRE_FALSE(removed.removed.empty());
+    CHECK(document.clips[kDeath].physics->world[0].centreNode == centre - 1);
+    edit::Undo(document, removed, 0);
+    CHECK(document.clips[kDeath].physics->world[0].centreNode == centre);
+    edit::Redo(document, removed, 0);
+    CHECK(document.clips[kDeath].physics->world[0].centreNode == centre - 1);
+}
+
+TEST_CASE("S5 G-B7 a Rebake undoes to the byte with a channel declared since", "[physics][bake][simulate]") {
+    namespace edit = whiteout::flakes::edit;
+    Warrior warrior = MakeWarrior();
+    Document& document = warrior.document;
+    edit::BakeWorker worker;
+    worker.Start(document, 0, {kStand}, 1, nullptr);
+    REQUIRE(Finish(worker, document).refused == nullptr);
+    REQUIRE_FALSE(document.clips[kStand].physics->baked->appended.empty());
+    // A channel declared after the bake's, as a switch keyed elsewhere is.
+    AnimChannel later;
+    later.id = document.models[0].animChannels.nextFreeId();
+    later.target.kind = TrackTarget::Kind::Node;
+    later.target.node = 0;
+    later.target.channel = Channel::Scale;
+    later.valueType = geom::AttrType::F32x3;
+    document.models[0].animChannels.add(later);
+    const auto before = ClipsAndChannels(document);
+    worker.Start(document, 0, {kStand}, 1, nullptr);
+    const edit::BakeWorker::Outcome rebake = Finish(worker, document);
+    INFO(rebake.error);
+    REQUIRE(rebake.refused == nullptr);
+    const auto after = ClipsAndChannels(document);
+    edit::Undo(document, rebake.edit, 0);
+    CHECK((ClipsAndChannels(document) == before));
+    edit::Redo(document, rebake.edit, 0);
+    CHECK((ClipsAndChannels(document) == after));
+}
+
+TEST_CASE("S5 G-B7 settings edits and the rename that follows them", "[physics][bake][simulate]") {
+    namespace edit = whiteout::flakes::edit;
+    Warrior warrior = MakeWarrior();
+    Document& document = warrior.document;
+    const auto original = ClipsAndChannels(document);
+
+    // One setting, one entry; the record and the world kept.
+    ClipPhysics settings = *document.clips[kDeath].physics;
+    settings.tolerance = 0.005f;
+    settings.stepRate = 120;
+    const edit::AnimEdit set = edit::SetClipPhysics(document, 0, kDeath, settings);
+    REQUIRE_FALSE(set.empty());
+    CHECK(document.clips[kDeath].physics->tolerance == 0.005f);
+    CHECK(document.clips[kDeath].physics->world.size() == 1);
+    // Applied to Stand and Walk: their accuracy and rate, not their travel.
+    const std::vector<u32> to{kStand, kWalk};
+    const edit::AnimEdit applied = edit::ApplyClipPhysics(document, 0, kDeath, to);
+    REQUIRE_FALSE(applied.empty());
+    CHECK(document.clips[kStand].physics->tolerance == 0.005f);
+    CHECK(document.clips[kWalk].physics->stepRate == 120);
+    CHECK(document.clips[kWalk].physics->travel);
+    CHECK(document.clips[kStand].physics->world.empty());
+
+    // Attack goes to Stand by name; renaming Stand carries the name.
+    ClipPhysics attack = *document.clips[kAttack].physics;
+    attack.goesTo = BakeTo::Clip;
+    attack.goesToClip = "Stand";
+    const edit::AnimEdit named = edit::SetClipPhysics(document, 0, kAttack, attack);
+    const edit::AnimEdit renamed = edit::SetClipName(document, 0, kStand, "Stand - 2");
+    REQUIRE_FALSE(renamed.empty());
+    CHECK(document.clips[kStand].name == "Stand - 2");
+    CHECK(document.clips[kAttack].physics->goesToClip == "Stand - 2");
+    edit::Undo(document, renamed, 0);
+    CHECK(document.clips[kStand].name == "Stand");
+    CHECK(document.clips[kAttack].physics->goesToClip == "Stand");
+
+    for (const edit::AnimEdit* step : {&named, &applied, &set})
+        edit::Undo(document, *step, 0);
+    CHECK((ClipsAndChannels(document) == original));
+}
+
+TEST_CASE("S5 the first edit in Simulate sets a clip up", "[physics][bake][simulate]") {
+    namespace edit = whiteout::flakes::edit;
+    Warrior warrior = MakeWarrior();
+    Document& document = warrior.document;
+    document.clips[kStand].physics.reset();
+    CHECK(edit::SetUpClips(document, 0).size() == kWarriorClips - 1);
+    edit::PhysicsSelection picks;
+    picks.Set({edit::PhysicsPick::Kind::Rig, warrior.rig});
+    const edit::AnimEdit keyed = edit::SwitchPicks(document, 0, kStand, picks, 300, edit::SwitchVerb::On);
+    REQUIRE_FALSE(keyed.empty());
+    CHECK(document.clips[kStand].physics.has_value());
+    edit::Undo(document, keyed, 0);
+    CHECK_FALSE(document.clips[kStand].physics.has_value());
+}
+
+TEST_CASE("S5 a bake leaves no clip out of date and closes a once-played seam", "[physics][bake][simulate]") {
+    namespace edit = whiteout::flakes::edit;
+    Warrior warrior = MakeWarrior();
+    Document& document = warrior.document;
+    // Stand still on the window it was imported with, which the bake
+    // detaches, and not set up, which the bake does to hold its record.
+    document.clips[kStand].native.set("intervalStart", 0);
+    document.clips[kStand].native.set("intervalEnd", 1000);
+    document.clips[kStand].physics.reset();
+    REQUIRE(OnImportedTimeline(document.clips[kStand]));
+    std::vector<u32> clips = edit::SetUpClips(document, 0);
+    clips.push_back(kStand);
+    edit::BakeWorker worker;
+    worker.Start(document, 0, clips, 1, nullptr);
+    const edit::BakeWorker::Outcome all = Finish(worker, document);
+    INFO(all.error);
+    REQUIRE(all.refused == nullptr);
+    CHECK_FALSE(OnImportedTimeline(document.clips[kStand]));
+    // Every record still holds against the document as the bake left it.
+    for (u32 c = 0; c < kWarriorClips; ++c) {
+        INFO(document.clips[c].name);
+        REQUIRE(document.clips[c].physics->baked.has_value());
+        CHECK(document.clips[c].physics->baked->inputs == BakeInputs(document, c));
+    }
+    // Attack goes to Stand: its end meets Stand's frame there.
+    const PhysicsBake& attack = *document.clips[kAttack].physics->baked;
+    CHECK(attack.seamAfter <= attack.seamBefore + 1e-3f);
+    CHECK(attack.seamAfter < 2.0f);
+    // Death goes nowhere: it has no seam.
+    CHECK(document.clips[kDeath].physics->baked->seamAfter == 0.0f);
+}
+
+// ---- S6: the exports (EDIT_MODE_PHYSICS_BAKE_DESIGN.md §8.6, G-B6) ----------------
+
+namespace {
+
+/// @p document written as `.mdx`, its set-up clips' physics baked when asked.
+u64 MdxHashWith(const Document& document, bool bakePhysics, std::vector<std::shared_ptr<const BakeRun>> runs = {}) {
+    const fs::path scratch = fs::temp_directory_path() / "physics_bake_g6";
+    fs::create_directories(scratch);
+    flakes::StagePhysics host;
+    const StageHooks hooks = host.Hooks();
+    flakes::StagePhysics clips;
+    const BakeHooks bake = clips.BakeHooks();
+    flakes::io::MdxExportOptions options;
+    options.profile = ProfileId::Wc3Reforged;
+    options.stageHooks = &hooks;
+    options.bakePhysics = bakePhysics;
+    options.bakeHooks = &bake;
+    options.bakeRuns = std::move(runs);
+    const flakes::io::MdxExportResult result = flakes::io::ConvertWemToMdx(document, options);
+    if (!result.ok())
+        return 0;
+    const fs::path file = scratch / "g6.mdx";
+    ::whiteout::mdx::Writer().write(file.string(), *result.model);
+    return HashFile(file);
+}
+
+/// @p step (a Step track's keys) at @p seconds: the last key at or before it,
+/// the first before any.
+f32 StepAt(const SubTrack& track, f32 seconds) {
+    f32 value = 0.0f;
+    for (std::size_t k = 0; k < track.times.size() && (k + 1) * sizeof(f32) <= track.values.size(); ++k) {
+        if (k > 0 && track.times[k] > seconds + 1e-6f)
+            break;
+        std::memcpy(&value, track.values.data() + k * sizeof(f32), sizeof value);
+    }
+    return value;
+}
+
+/// Each body's state at @p seconds of @p clip as StarCraft II's switch pass
+/// reads the staged `.m3` document: its `dynamicState` where keyed, else its
+/// constant; an inheriting body its nearest bodied ancestor's current state
+/// (`Sc2PhysicsStage::UpdateDrivenState`).
+std::vector<u8> Sc2Reads(const Document& staged, u32 clip, f32 seconds, const std::vector<u8>& previous) {
+    const Model& model = staged.models[0];
+    const PhysicsSet& physics = model.physics;
+    std::vector<u8> out(physics.bodies.size(), 0);
+    for (std::size_t b = 0; b < physics.bodies.size(); ++b) {
+        const PhysicsBody& body = physics.bodies[b];
+        if (body.motion == BodyMotion::Static)
+            continue;
+        if (body.inheritDynamic) {
+            u32 node = body.node < model.nodes.size() ? model.nodes.nodes[body.node].parent : kInvalidNode;
+            while (node < model.nodes.size() && physics.firstBodyOn(node) == nullptr)
+                node = model.nodes.nodes[node].parent;
+            const PhysicsBody* above = node < model.nodes.size() ? physics.firstBodyOn(node) : nullptr;
+            const std::size_t at = above != nullptr ? static_cast<std::size_t>(above - physics.bodies.data()) : b;
+            out[b] = above == nullptr ? 0 : at < b ? out[at] : (at < previous.size() ? previous[at] : 0);
+            continue;
+        }
+        const u32 channel = FindPhysicsChannel(model, body.id, Channel::PhysicsDynamic);
+        const SubTrack* track = channel != kInvalidIndex ? FindSubTrack(staged.clips[clip], channel) : nullptr;
+        out[b] = track != nullptr && !track->times.empty() ? (StepAt(*track, seconds) >= 0.5f ? 1 : 0)
+                                                            : (body.simulates ? 1 : 0);
+    }
+    return out;
+}
+
+/// @p document staged for StarCraft II as `ConvertWemToM3` stages it.
+Document StagedForSc2(const Document& document, bool bakedKeys) {
+    flakes::StagePhysics host;
+    const StageHooks hooks = host.Hooks();
+    flakes::io::WemStagingOptions staging;
+    staging.bakedKeys = bakedKeys;
+    Document scratch;
+    const flakes::io::WemStagingResult staged =
+        flakes::io::PrepareWemExport(document, ProfileId::Sc2, scratch, staging, &hooks);
+    REQUIRE(staged.ok());
+    return staged.document == &scratch ? std::move(scratch) : *staged.document;
+}
+
+/// Every kept body's state, at every 60 Hz step of every clip, as the game
+/// reads @p staged against the rule on @p source; returns how many differ.
+u32 Sc2Disagreements(const Document& source, const Document& staged) {
+    u32 differ = 0;
+    const PhysicsSet& kept = staged.models[0].physics;
+    for (u32 c = 0; c < source.clips.size(); ++c) {
+        const SwitchReader rule(source, 0, c, SwitchScope::Clip);
+        std::vector<BodySwitch> previous, now;
+        std::vector<u8> read;
+        const u32 steps = static_cast<u32>(std::ceil(source.clips[c].duration * 60.0f));
+        for (u32 k = 0; k <= steps; ++k) {
+            const f32 t = std::min(static_cast<f32>(k) / 60.0f, source.clips[c].duration);
+            rule.read(t, previous, now);
+            read = Sc2Reads(staged, c, t, read);
+            for (std::size_t b = 0; b < kept.bodies.size(); ++b) {
+                const PhysicsBody* was = source.models[0].physics.body(kept.bodies[b].id);
+                if (was == nullptr)
+                    continue;
+                const std::size_t at = static_cast<std::size_t>(was - source.models[0].physics.bodies.data());
+                if ((now[at].active ? 1 : 0) != read[b]) {
+                    ++differ;
+                    UNSCOPED_INFO(source.clips[c].name << " at " << t << ": body " << kept.bodies[b].id << " rule "
+                                                      << now[at].active << " game " << int(read[b]));
+                }
+            }
+            previous = now;
+        }
+    }
+    return differ;
+}
+
+} // namespace
+
+TEST_CASE("S6 G-B6 an MDX export bakes set-up clips only when asked and as the Bake button does",
+          "[physics][bake][export]") {
+    Warrior warrior = MakeWarrior();
+    const Document& document = warrior.document;
+    // Off: the animation alone, as with no settings at all.
+    Document bare = document;
+    for (Clip& clip : bare.clips)
+        clip.physics.reset();
+    const u64 off = MdxHashWith(document, false);
+    REQUIRE(off != 0);
+    CHECK(off == MdxHashWith(bare, false));
+    // On: byte for byte what Bake all writes, run afresh or from the editor's runs.
+    Document baked = document;
+    flakes::StagePhysics host;
+    const BakeHooks hooks = host.BakeHooks();
+    std::vector<std::shared_ptr<const BakeRun>> runs;
+    for (const u32 clip : BakeOrder(baked, UnbakedSetUpClips(baked))) {
+        auto run = std::make_shared<BakeRun>(SimulateClip(baked, clip, hooks));
+        REQUIRE(run->complete);
+        REQUIRE(BakeClip(baked, *run).ok);
+        runs.push_back(run);
+    }
+    const u64 button = MdxHashWith(baked, false);
+    CHECK(button != off);
+    CHECK(MdxHashWith(document, true) == button);
+    // The editor's runs are Bake all's own only for the first clip, whose
+    // inputs a later bake does not touch; the rest run again, to the same keys.
+    CHECK(MdxHashWith(document, true, runs) == button);
+}
+
+TEST_CASE("S6 G-B6 the .m3 switches read as StarCraft II reads them are the rule's", "[physics][bake][export]") {
+    Warrior warrior = MakeWarrior();
+    Document& document = warrior.document;
+    PhysicsSet& physics = document.models[0].physics;
+    const PhysicsRig& rig = physics.rigs.front();
+    // An exempt member, a member keyed Dynamic in Stand with a hand-back, and
+    // a Blend the game has no field for.
+    physics.body(rig.bodies[1])->exemptFromRagdoll = true;
+    whiteout::flakes::edit::WriteSpans(document, 0, kStand, {whiteout::flakes::edit::SwitchRow::Kind::Body, rig.bodies[2]},
+                                       {{300, 700, 500}});
+    const Document staged = StagedForSc2(document, false);
+    CHECK(Sc2Disagreements(document, staged) == 0u);
+    // Folded: no Ragdoll now or Blend channel reaches the file.
+    for (const AnimChannel& channel : staged.models[0].animChannels.channels)
+        CHECK_FALSE((channel.target.kind == TrackTarget::Kind::Physics &&
+                     (channel.target.channel == Channel::PhysicsRagdoll || channel.target.channel == Channel::PhysicsBlend)));
+    // Every body is kept: the chains move in every clip.
+    CHECK(staged.models[0].physics.bodies.size() == physics.bodies.size());
+    // Each body rests as the rule says, so a clip keys only where it leaves
+    // that: Walk switches nothing, the figure resting off and the chains on.
+    for (const PhysicsBody& body : staged.models[0].physics.bodies) {
+        const u32 channel = FindPhysicsChannel(staged.models[0], body.id, Channel::PhysicsDynamic);
+        const SubTrack* track = channel != kInvalidIndex ? FindSubTrack(staged.clips[kWalk], channel) : nullptr;
+        CHECK((track == nullptr || track->times.empty()));
+    }
+}
+
+TEST_CASE("S6 G-B6 a baked clip goes to StarCraft II from its source or as its keys", "[physics][bake][export]") {
+    Warrior warrior = MakeWarrior();
+    Document& document = warrior.document;
+    const Document unbaked = document;
+    flakes::StagePhysics host;
+    const BakeHooks hooks = host.BakeHooks();
+    const BakeRun run = SimulateClip(document, kWalk, hooks);
+    REQUIRE(BakeClip(document, run).ok);
+    // From the source (D6's default): the switches of the clip as if unbaked.
+    const Document live = StagedForSc2(document, false);
+    CHECK(Sc2Disagreements(unbaked, live) == 0u);
+    // As its keys: every body off in the baked clip, the rest as the rule says.
+    const Document keys = StagedForSc2(document, true);
+    std::vector<u8> read;
+    for (u32 k = 0; k <= 60; ++k) {
+        read = Sc2Reads(keys, kWalk, static_cast<f32>(k) / 60.0f, read);
+        CHECK(std::all_of(read.begin(), read.end(), [](u8 on) { return on == 0; }));
+    }
+}
+
+TEST_CASE("S6 the bake's Problems rows", "[physics][bake][simulate]") {
+    namespace edit = whiteout::flakes::edit;
+    Warrior warrior = MakeWarrior();
+    Document& document = warrior.document;
+    const auto rows = [&](edit::ProblemKind kind) {
+        std::vector<edit::PhysicsProblem> out;
+        for (const edit::PhysicsProblem& row : edit::FindProblems(document, 0))
+            if (row.kind == kind)
+                out.push_back(row);
+        return out;
+    };
+    // Every clip set up, none baked; Attack goes to a Stand not baked.
+    CHECK(rows(edit::ProblemKind::NotBaked).size() == kWarriorClips);
+    std::vector<edit::PhysicsProblem> goes = rows(edit::ProblemKind::GoesToUnbaked);
+    REQUIRE(goes.size() == 1);
+    CHECK(goes[0].clip == kStand);
+    CHECK(goes[0].fix == edit::ProblemFix::Bake);
+
+    // Stand baked, then its settings changed: out of date; a key of it
+    // edited: its baked keys edited.
+    flakes::StagePhysics host;
+    const BakeRun run = SimulateClip(document, kStand, host.BakeHooks());
+    REQUIRE(BakeClip(document, run).ok);
+    CHECK(rows(edit::ProblemKind::NotBaked).size() == kWarriorClips - 1);
+    CHECK(rows(edit::ProblemKind::GoesToUnbaked).empty());
+    CHECK(rows(edit::ProblemKind::OutOfDate).empty());
+    document.clips[kStand].physics->preheat = 5;
+    const std::vector<edit::PhysicsProblem> stale = rows(edit::ProblemKind::OutOfDate);
+    REQUIRE(stale.size() == 1);
+    CHECK(stale[0].fix == edit::ProblemFix::Rebake);
+    CHECK(rows(edit::ProblemKind::BakedEdited).empty());
+    const u32 written = document.clips[kStand].physics->baked->channels.front();
+    for (SubTrackContainer& container : document.clips[kStand].containers)
+        for (SubTrack& track : container.subTracks)
+            if (track.channel == written && !track.times.empty())
+                track.times.back() -= 0.001f;
+    CHECK(rows(edit::ProblemKind::BakedEdited).size() == 1);
+
+    // Decay Flesh continues Death's drop; a key turning it off at 0 would
+    // stand the corpse up. Its Fix clears the clip's keys.
+    edit::WriteSpans(document, 0, kDecayFlesh, {edit::SwitchRow::Kind::Rig, warrior.rig}, {});
+    const std::vector<edit::PhysicsProblem> undone = rows(edit::ProblemKind::CarriedUndone);
+    REQUIRE(undone.size() == 1);
+    CHECK(undone[0].clip == kDecayFlesh);
+    const edit::AnimEdit cleared = edit::FixClipProblem(document, 0, undone[0]);
+    CHECK_FALSE(cleared.empty());
+    CHECK(rows(edit::ProblemKind::CarriedUndone).empty());
+
+    // An On death ragdoll mixing Dynamic and Follows members; a Dynamic body
+    // in no ragdoll.
+    CHECK(rows(edit::ProblemKind::MixedDeathRig).empty());
+    document.models[0].physics.rigs.front().start = RigStart::OnDeath;
+    CHECK(rows(edit::ProblemKind::MixedDeathRig).size() == 1);
+    PhysicsRig& rig = document.models[0].physics.rigs.front();
+    const u32 loose = rig.bodies.back();
+    rig.bodies.pop_back();
+    const std::vector<edit::PhysicsProblem> alone = rows(edit::ProblemKind::LooseDynamic);
+    REQUIRE(alone.size() == 1);
+    CHECK(alone[0].picks.front().id == loose);
+}

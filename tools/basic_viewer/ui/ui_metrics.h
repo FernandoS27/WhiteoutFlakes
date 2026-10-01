@@ -61,6 +61,13 @@ inline constexpr f32 kLayerGraphHeight = 160.0f;
 /// Anim Layers' strip: the names column, and a bar's row in frame heights.
 inline constexpr f32 kLayerStripNamesWidth = 230.0f;
 inline constexpr f32 kLayerStripRowRows = 1.2f;
+/// Physics ▸ Simulate's strip (EDIT_MODE_PHYSICS_BAKE_DESIGN.md §5.1): the
+/// names column, a lane in frame heights, the speed combo and the
+/// recording's state.
+inline constexpr f32 kPhysicsStripNamesWidth = 160.0f;
+inline constexpr f32 kPhysicsStripRowRows = 0.95f;
+inline constexpr f32 kPhysicsStripSpeedWidth = 52.0f;
+inline constexpr f32 kPhysicsStripStateWidth = 130.0f;
 inline constexpr f32 kWorkshopPickerWidth = 280.0f;
 /// Select from List's first size; the user can pull it larger.
 inline constexpr f32 kNodeListWidth = 340.0f;

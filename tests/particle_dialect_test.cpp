@@ -1041,6 +1041,66 @@ TEST_CASE("wow quad orientation modes pick different bases",
         REQUIRE(v[0].position.y == Approx(1.0f));
         REQUIRE(v[0].position.z == Approx(-3.0f));
     }
+    {   // A particle that rides its emitter lays the quad in the EMITTER's XY
+        // plane, its scale divided out (`RenderParticlesPrep`): an emitter turned
+        // 90 degrees about X stands the quad up in world XZ.
+        auto d = MakeDrawDesc();
+        d->xyQuads = true;
+        d->modelSpace = true;
+        Emitter2 em;
+        em.SetDesc(d);
+        em.SetBehavior(ParticleBehavior::Wow());
+        Matrix44f m = Matrix44f::identity();
+        m.data[0][0] = 100.0f;
+        m.data[1][1] = 0.0f;
+        m.data[1][2] = 100.0f;
+        m.data[2][1] = -100.0f;
+        m.data[2][2] = 0.0f;
+        m.data[3][0] = 5.0f;
+        em.SetModelToWorld(m);
+        em.SetUnitScale(100.0f);
+        Place(em, {At({0, 0, 0})});
+        const auto v = Build(em, view);
+        // A = (100,0,0), B = (0,0,100) → corner 0 = (5,0,0) - A + B.
+        REQUIRE(v[0].position.x == Approx(-95.0f).margin(1e-3));
+        REQUIRE(v[0].position.y == Approx(0.0f).margin(1e-3));
+        REQUIRE(v[0].position.z == Approx(100.0f).margin(1e-3));
+    }
+    // A camera looking along world X: its plane is not the quad plane, so the
+    // two velocity cases below cannot pass on the camera-facing branch.
+    Matrix44f side{};
+    side.data[0][2] = 1.0f;
+    side.data[1][0] = 1.0f;
+    side.data[2][1] = 1.0f;
+    side.data[3][3] = 1.0f;
+    {   // With velocity orientation too, the plane's X turns to the reversed
+        // velocity's XY and shortens by |v.xy| / |v|; B stays full size.
+        auto d = MakeDrawDesc();
+        d->xyQuads = true;
+        d->velocityOrient = true;
+        Emitter2 em;
+        em.SetDesc(d);
+        em.SetBehavior(ParticleBehavior::Wow());
+        Place(em, {At({0, 0, -3}, {3, 0, 4})});
+        const auto v = Build(em, side);
+        // A = (-0.6,0,0), B = (0,-1,0) → corner 0 = (0.6, -1, -3).
+        REQUIRE(v[0].position.x == Approx(0.6f).margin(1e-5));
+        REQUIRE(v[0].position.y == Approx(-1.0f).margin(1e-5));
+        REQUIRE(v[0].position.z == Approx(-3.0f).margin(1e-5));
+    }
+    {   // ...and a velocity straight up has no XY to face, so the quad collapses.
+        auto d = MakeDrawDesc();
+        d->xyQuads = true;
+        d->velocityOrient = true;
+        Emitter2 em;
+        em.SetDesc(d);
+        em.SetBehavior(ParticleBehavior::Wow());
+        Place(em, {At({0, 0, -3}, {0, 0, 5})});
+        const auto v = Build(em, side);
+        REQUIRE(v[0].position.x == Approx(0.0f).margin(1e-5));
+        REQUIRE(v[0].position.y == Approx(0.0f).margin(1e-5));
+        REQUIRE(v[0].position.z == Approx(-3.0f).margin(1e-5));
+    }
 }
 
 TEST_CASE("a wow tail stretches along the velocity and clamps to age",

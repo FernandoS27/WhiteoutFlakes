@@ -64,6 +64,9 @@ struct RenderTarget {
     gfx::TextureHandle shadowMask = gfx::TextureHandle::Invalid;
     // World of Warcraft 12.1's ASSAO output, R16Unorm, likewise.
     gfx::TextureHandle wowAo = gfx::TextureHandle::Invalid;
+    // The depth copy without the grid's ground, R32F, likewise: what the soft
+    // fades read, so nothing fades into or hides under a floor that is only lines.
+    gfx::TextureHandle softDepth = gfx::TextureHandle::Invalid;
 
     // Previous frame's linearDepth. Written at the end of GTAO's temporal
     // pass (copy of the current frame's linearDepth) and sampled at the

@@ -433,15 +433,14 @@ bool PhysicsCreateTool::RunForce(const Context& context) {
         return true;
     }
 
-    // Hovering: where the first step lands, on which bone; none is the
-    // model's root.
+    // Hovering: where the first step lands, as deep as the bone under the
+    // pointer, which the field is not tied to.
     const u32 bone = BoneAt(context);
-    const std::string where = bone < model.nodes.size() ? NodeName(model.nodes, bone) : T("physics.force.on_model");
     char text[256];
     std::snprintf(text, sizeof text,
                   T(steps.front() == edit::PhysicsStep::Corner ? "physics.create.hint.force_corner"
                                                                : "physics.create.hint.force_centre"),
-                  T(edit::ForceKindKey(forceKind_)), where.c_str());
+                  T(edit::ForceKindKey(forceKind_)));
     ui::DrawPointerHint(dl, text, ui::kPointerWaiting, T("physics.create.hint.back"));
     if (context.blocked || !ImGui::IsMouseClicked(ImGuiMouseButton_Left))
         return !context.blocked;

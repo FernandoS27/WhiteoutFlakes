@@ -100,6 +100,9 @@ private:
         bool lodLockBorders = false;
         bool lodSourceHad = false;
         bool lodEditing = false;
+        /// The set-up clips not baked, and whether the export bakes them.
+        u32 bakeable = 0;
+        bool bakePhysics = false;
         bool reduceKeys = false;
         f32 reducePercent = 0.1f;
     };
@@ -111,12 +114,19 @@ private:
         bool exactPasses = false;
         bool sharpenTeamKey = false;
         bool war3ModTextures = false;
+        /// The baked clips, and whether they go out as their keys (D6).
+        u32 baked = 0;
+        bool bakedKeys = false;
         bool reduceKeys = false;
         f32 reducePercent = 0.1f;
     };
     struct GltfChoices {
         bool textures = true;
+        u32 bakeable = 0;
+        bool bakePhysics = false;
     };
+    /// The physics rows' counts and saved choices, as each dialog opens.
+    void PreparePhysicsChoices();
     // Save M3: every option changes the file's own shape — the merge folds in
     // `.m3a` files the `.m3` never named, the conversion lowers a Heroes model
     // to what StarCraft II loads, the copy adds files beside it. All off, so the

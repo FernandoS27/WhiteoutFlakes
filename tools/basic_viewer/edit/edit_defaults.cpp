@@ -143,6 +143,8 @@ void Visit(A& a, B& b, F&& f) {
     f("PhysicsWindStrength", a.physics.test.windStrength, b.physics.test.windStrength, 0u);
     f("PhysicsWindGusts", a.physics.test.gusts, b.physics.test.gusts, 0u);
     f("PhysicsWindGustSpeed", a.physics.test.gustSpeed, b.physics.test.gustSpeed, 0u);
+    f("PhysicsSimulateSpeed", a.physics.sim.speed, b.physics.sim.speed, 0u);
+    f("PhysicsSimulateRows", a.physics.sim.rows, b.physics.sim.rows, 0u);
     f("PhysicsWindChannel", a.physics.test.windChannel, b.physics.test.windChannel, 8u);
     f("PhysicsBlastAtStart", a.physics.test.blastAtStart, b.physics.test.blastAtStart, 0u);
     f("PhysicsBlastStrength", a.physics.test.blastStrength, b.physics.test.blastStrength, 0u);
@@ -201,6 +203,8 @@ EditDefaults LoadEditDefaults() {
         defaults.physics.filter = kPickEverything;
     defaults.physics.listWidth = std::clamp(defaults.physics.listWidth, 0.0f, 4096.0f);
     defaults.physics.listHeight = std::clamp(defaults.physics.listHeight, 0.0f, 4096.0f);
+    defaults.physics.sim.speed = std::clamp(defaults.physics.sim.speed, 0.25f, 1.0f);
+    defaults.physics.sim.rows = std::min<u32>(defaults.physics.sim.rows, 256);
     return defaults;
 }
 

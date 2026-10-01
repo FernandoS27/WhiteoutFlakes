@@ -44,6 +44,7 @@
 #include <optional>
 #include <string>
 #include <system_error>
+#include <thread>
 #include <utility>
 
 namespace whiteout::flakes {
@@ -945,6 +946,8 @@ void EditService::FeedPose(DocumentState& state, model::Actor& actor) {
                 pose = edit::PoseLayers(document, model, state.workshop.layering, state.workshop.layersMs);
         } else if (state.workspace == Workspace::Physics && !preview_.pose.frame.empty()) {
             pose = preview_.pose;
+        } else if (state.workspace == Workspace::Physics && !preview_.rest.frame.empty()) {
+            pose = preview_.rest;
         } else if (state.workspace == Workspace::Nodes) {
             // Armed, the pending repose: a test pose, so the sampler that shows
             // the Skin workspace's shows this one. Otherwise, and held for a
@@ -1013,10 +1016,12 @@ void EditService::ResetPhysicsPreview() {
     if (preview_.solver)
         preview_.solver->Clear();
     preview_.pose = {};
+    preview_.rest = {};
     preview_.time = 0.0f;
     preview_.seeded = false;
     preview_.blastAt.reset();
     preview_.world.clear();
+    preview_.switches.clear();
     ++preview_.runs;
 }
 
@@ -1054,7 +1059,8 @@ void EditService::ReleasePhysics() {
 
 void EditService::TickPhysicsPreview(DocumentState& state, f32 dt) {
     edit::EditSession* session = state.edit.get();
-    if (state.mode != ViewerMode::Edit || state.workspace != Workspace::Physics || !session)
+    if (state.mode != ViewerMode::Edit || state.workspace != Workspace::Physics || !session ||
+        session->PhysicsView().simulate)
         return;
     // Every edit, undo and tab starts it again from rest.
     if (preview_.session != session->Serial() || preview_.generation != session->Generation()) {
@@ -1064,8 +1070,17 @@ void EditService::TickPhysicsPreview(DocumentState& state, f32 dt) {
     }
     const wem::Document& document = session->Document();
     const u32 model = session->ModelIndex();
-    if (!preview_.playing || model >= document.models.size())
+    if (model >= document.models.size())
         return;
+    if (!preview_.playing) {
+        // Before a run, the rest with its constraints on, as Nodes shows it.
+        if (preview_.rest.frame.empty() && edit::Constrained(document, model)) {
+            edit::PoseTime rest;
+            rest.globals = false;
+            preview_.rest = edit::PoseNodes(document, model, rest);
+        }
+        return;
+    }
     const edit::PhysicsTestOptions& test = session->PhysicsView().test;
     // The floor is the rigs' as they are built: another one starts again.
     if (preview_.solver && preview_.floor != test.floor)
@@ -1079,7 +1094,17 @@ void EditService::TickPhysicsPreview(DocumentState& state, f32 dt) {
     const wem::Animator animator(document, model);
     wem::Pose posed;
     // From a clip, it plays on: what follows the animation keeps animating.
-    animator.evaluate(edit::TestMix(document, model, test, preview_.time), posed);
+    const wem::Mix mix = edit::TestMix(document, model, test, preview_.time);
+    animator.evaluate(mix, posed);
+    // Constrained before the bodies step, as a bake's run is.
+    wem::StageRunner(document, model).constrain(animator, mix, posed);
+    // Which bodies move, by the rule every clip is baked by: a clip's own
+    // switches and Ragdoll now keys, on top of the Test running every rig.
+    const u32 playing = mix.plays.empty() ? wem::kInvalidIndex : mix.plays.front().clip;
+    const f32 at = mix.plays.empty() ? 0.0f : std::min(mix.plays.front().seconds, document.clips[playing].duration);
+    std::vector<wem::BodySwitch> switches;
+    wem::SwitchReader(document, model, playing, wem::SwitchScope::Test).read(at, preview_.switches, switches);
+    preview_.switches = switches;
     const f32 gravity = wem::DefaultGravity(wem::GameOf(document.defaultProfile));
     const f32 step = edit::TestStep(dt, test);
     preview_.time += step;
@@ -1094,6 +1119,7 @@ void EditService::TickPhysicsPreview(DocumentState& state, f32 dt) {
     // The world pushes on its channels: the wind, and a blast while it lasts.
     preview_.world = edit::WorldForcesAt(test, edit::OneG(document), preview_.time, preview_.bounds, preview_.blastAt);
     preview_.solver->SetWorldForces(preview_.world);
+    const std::vector<Matrix44f> animated = posed.frame;
     // Every rig that starts at all, and the bodies no rig holds as one more.
     wem::PhysicsRig loose;
     for (const wem::PhysicsBody& body : owner.physics.bodies) {
@@ -1106,15 +1132,220 @@ void EditService::TickPhysicsPreview(DocumentState& state, f32 dt) {
     bool stepped = false;
     for (const wem::PhysicsRig& rig : owner.physics.rigs)
         if (rig.start != wem::RigStart::Never)
-            stepped |= preview_.solver->StepPreview(document, model, rig.id, rig, gravity, posed, step);
+            stepped |= preview_.solver->StepPreview(document, model, rig.id, rig, gravity, posed, step, switches);
     if (!loose.bodies.empty())
-        stepped |= preview_.solver->StepPreview(document, model, 0, loose, gravity, posed, step);
+        stepped |= preview_.solver->StepPreview(document, model, 0, loose, gravity, posed, step, switches);
     if (!stepped)
         return;
-    // What the bodies do not drive follows what they do.
+    // What the bodies do not drive follows what they do; a force field, its
+    // bone's animation.
     animator.compose(posed);
+    edit::KeepFieldsAnimated(owner, animated, posed.frame);
     preview_.pose.skin = std::move(posed.skinning);
     preview_.pose.frame = std::move(posed.frame);
+}
+
+// ---- Physics ▸ Simulate ----------------------------------------------------------------
+
+bool EditService::PhysicsSimulating() const {
+    const edit::EditSession* session = Session();
+    const Document* doc = documents_.Active();
+    return session && doc && doc->state.mode == ViewerMode::Edit && doc->state.workspace == Workspace::Physics &&
+           session->PhysicsView().simulate;
+}
+
+void EditService::SetPhysicsSimulate(bool on) {
+    Document* doc = documents_.Active();
+    edit::EditSession* session = doc ? doc->state.edit.get() : nullptr;
+    if (!session || session->PhysicsView().simulate == on)
+        return;
+    session->Settle();
+    preview_.playing = false;
+    ResetPhysicsPreview();
+    ReleasePhysics();
+    edit::PhysicsViewOptions& view = session->PhysicsView();
+    view.simulate = on;
+    view.sim.playing = false;
+    view.brush = edit::PhysicsViewOptions::Brush::None;
+    simulateRevision_ = ~0u;
+    if (on) {
+        // The clip is the timeline's, as Animations resolves it (§3.1).
+        ResolveTimelineClip(doc->state);
+        view.sim.ms = static_cast<i32>(session->Timeline().ms);
+    } else {
+        preview_.pose = {};
+        simulateSwitches_.clear();
+    }
+}
+
+void EditService::SetSimulateClip(u32 clip) {
+    edit::EditSession* session = Session();
+    if (!session)
+        return;
+    SetTimelineClip(clip);
+    session->PhysicsView().sim.ms = 0;
+    session->PhysicsView().sim.playing = false;
+}
+
+void EditService::SeekSimulate(i32 ms) {
+    edit::EditSession* session = Session();
+    if (!session)
+        return;
+    edit::SimulateView& view = session->PhysicsView().sim;
+    view.playing = false;
+    const edit::TimelineState& timeline = session->Timeline();
+    const wem::Document& document = session->Document();
+    if (!edit::IsModelClip(document, session->ModelIndex(), timeline.clip))
+        return;
+    view.ms = std::clamp(ms, 0, static_cast<i32>(edit::ClipMs(document.clips[timeline.clip])));
+    session->Timeline().ms = static_cast<u32>(view.ms);
+}
+
+void EditService::PlaySimulate(bool playing) {
+    if (edit::EditSession* session = Session())
+        session->PhysicsView().sim.playing = playing;
+}
+
+const wem::BakeRun* EditService::SimulateRecording() const {
+    const edit::EditSession* session = Session();
+    const wem::BakeRun* run = recorder_.Recording();
+    return session && run && run->clip == session->Timeline().clip ? run : nullptr;
+}
+
+std::shared_ptr<const wem::BakeRun> EditService::SharedSimulateRecording() const {
+    return SimulateRecording() != nullptr ? recorder_.Shared() : nullptr;
+}
+
+void EditService::WaitSimulateForShot() {
+    Document* doc = documents_.Active();
+    if (!doc)
+        return;
+    TickSimulate(doc->state, 0.0f);
+    recorder_.Wait();
+    TickSimulate(doc->state, 0.0f);
+}
+
+void EditService::StartBake(std::vector<u32> clips) {
+    edit::EditSession* session = Session();
+    if (!session || clips.empty())
+        return;
+    session->Settle();
+    lastBake_ = {};
+    baker_.Start(session->Document(), session->ModelIndex(), std::move(clips), session->Serial(),
+                 SharedSimulateRecording());
+}
+
+void EditService::WaitBakeForShot() {
+    while (baker_.Running()) {
+        PollBake();
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+}
+
+void EditService::PollBake() {
+    if (!baker_.Running())
+        return;
+    edit::EditSession* session = nullptr;
+    for (i32 i = 0; i < documents_.Count(); ++i) {
+        Document* doc = documents_.At(i);
+        if (doc && doc->state.edit && doc->state.edit->Serial() == baker_.Session())
+            session = doc->state.edit.get();
+    }
+    if (!session) {
+        baker_.Cancel();
+        lastBake_ = {};
+        return;
+    }
+    if (session->HasLive())
+        return;
+    edit::BakeWorker::Outcome outcome = baker_.Poll(session->Document());
+    if (!outcome.done)
+        return;
+    lastBake_ = {};
+    lastBake_.session = session->Serial();
+    lastBake_.refused = outcome.refused;
+    lastBake_.error = outcome.error;
+    for (const wem::BakeReport& report : outcome.reports) {
+        ++lastBake_.clips;
+        lastBake_.nodes += report.nodes;
+        lastBake_.keys += report.keys;
+        lastBake_.maxError = std::max(lastBake_.maxError, report.maxError);
+        lastBake_.globalLoops += static_cast<u32>(report.globalLoops.size());
+    }
+    if (!outcome.edit.empty())
+        session->Commit(std::move(outcome.edit));
+}
+
+void EditService::TickSimulate(DocumentState& state, f32 dt) {
+    edit::EditSession* session = state.edit.get();
+    if (state.mode != ViewerMode::Edit || state.workspace != Workspace::Physics || !session ||
+        !session->PhysicsView().simulate)
+        return;
+    edit::SimulateView& view = session->PhysicsView().sim;
+    edit::TimelineState& timeline = session->Timeline();
+    const wem::Document& document = session->Document();
+    const u32 model = session->ModelIndex();
+    if (!edit::IsModelClip(document, model, timeline.clip) || model >= document.models.size()) {
+        preview_.pose = {};
+        simulateSwitches_.clear();
+        return;
+    }
+    // Recorded again once an edit is released: a drag writes the document
+    // every frame and commits once (§6).
+    // Spans are named within their clip.
+    if (timeline.clip != simulateClip_)
+        session->PhysicsPicks().spans.clear();
+    if (!session->HasLive() && (session->Serial() != simulateSession_ || session->Revision() != simulateRevision_ ||
+                                timeline.clip != simulateClip_)) {
+        recorder_.Want(document, model, timeline.clip, session->Serial());
+        simulateSession_ = session->Serial();
+        simulateRevision_ = session->Revision();
+        simulateClip_ = timeline.clip;
+    }
+    recorder_.Poll();
+    const wem::BakeRun* run = SimulateRecording();
+    const i32 end = static_cast<i32>(edit::ClipMs(document.clips[timeline.clip]));
+    // Played on over the clip, looping, at the Test's speeds.
+    if (view.playing && end > 0) {
+        view.ms += static_cast<i32>(std::lround(dt * 1000.0f * view.speed));
+        if (view.ms > end)
+            view.ms = view.ms % end;
+    }
+    if (view.ms >= 0 && view.ms <= end)
+        timeline.ms = static_cast<u32>(view.ms);
+
+    // The pose at the playhead: the step's clip played there, with what the
+    // run recorded laid over it; the clip alone before a run, or as its keys.
+    const wem::Animator animator(document, model);
+    wem::Pose pose;
+    const bool recorded = run != nullptr && !view.showBaked && !run->times.empty();
+    if (recorded) {
+        const u32 step = run->stepAt(static_cast<f32>(view.ms) / 1000.0f);
+        wem::Mix mix;
+        const u32 played = run->clipAt(step);
+        const f32 local = step < run->localTimes.size() ? run->localTimes[step] : 0.0f;
+        mix.plays.push_back(wem::Play{played, local, 1.0f, false});
+        mix.globals = false;
+        animator.evaluate(mix, pose);
+        wem::StageRunner(document, model).constrain(animator, mix, pose);
+        const std::vector<Matrix44f> animated = pose.frame;
+        wem::RecordedPose(document, *run, step, pose);
+        edit::KeepFieldsAnimated(document.models[model], animated, pose.frame);
+        const wem::BodySwitch* states = run->switchesAt(step);
+        simulateSwitches_.assign(states, states + run->bodies);
+    } else {
+        wem::Mix mix;
+        const f32 at = static_cast<f32>(std::clamp(view.ms, 0, end)) / 1000.0f;
+        mix.plays.push_back(wem::Play{timeline.clip, at, 1.0f, false});
+        mix.globals = false;
+        animator.evaluate(mix, pose);
+        wem::StageRunner(document, model).constrain(animator, mix, pose);
+        wem::PhysicsSwitches(document, model, timeline.clip, at,
+                             view.showBaked ? wem::SwitchScope::Clip : wem::SwitchScope::Simulate, {},
+                             simulateSwitches_);
+    }
+    preview_.pose.skin = std::move(pose.skinning);
+    preview_.pose.frame = std::move(pose.frame);
 }
 
 void EditService::SetGamePreview(bool on) {
@@ -1819,6 +2050,7 @@ void EditService::PrepareExport() {
 
 void EditService::Tick(f32 dt) {
     SettleSwitchedAway();
+    PollBake();
     Document* doc = documents_.Active();
     if (!doc)
         return;
@@ -1853,6 +2085,7 @@ void EditService::Tick(f32 dt) {
         if (state.mode == ViewerMode::Edit && state.workspace == Workspace::Skin)
             TickSkinPose(state, *actor);
         TickPhysicsPreview(state, dt);
+        TickSimulate(state, dt);
         FeedPose(state, *actor);
     }
     if (state.mode == ViewerMode::Edit && state.workspace == Workspace::Nodes && state.repose.open) {

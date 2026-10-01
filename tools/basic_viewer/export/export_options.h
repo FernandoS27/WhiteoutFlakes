@@ -9,8 +9,13 @@
 #include <whiteout/models/wem/model.h>
 #include <whiteout/models/wem/profile.h>
 
-#include <string>
+#include <memory>
 #include <optional>
+#include <string>
+
+namespace whiteout::models::wem {
+struct BakeRun;
+}
 
 namespace whiteout::flakes {
 
@@ -81,6 +86,11 @@ struct MdxExportOptions {
     /// further than this share of its height, in percent
     /// (EDIT_MODE_KEY_OPTIMIZE_DESIGN.md §5.2). Unset, every key is written.
     std::optional<f32> reduceKeysPercent;
+    /// The set-up clips' physics baked into the written copy
+    /// (EDIT_MODE_PHYSICS_BAKE_DESIGN.md §8.6), from the editor's recordings
+    /// where they still hold.
+    bool bakePhysics = false;
+    std::vector<std::shared_ptr<const ::whiteout::models::wem::BakeRun>> bakeRuns;
 };
 
 /// Through WEM into StarCraft II (`--export-m3`). The last five matter only for
@@ -102,6 +112,9 @@ struct M3ExportOptions {
     /// further than this share of its height, in percent
     /// (EDIT_MODE_KEY_OPTIMIZE_DESIGN.md §5.2). Unset, every key is written.
     std::optional<f32> reduceKeysPercent;
+    /// Baked clips as their keys, their bodies off there (D6); off, from their
+    /// source with the game's physics.
+    bool bakedKeys = false;
 };
 
 /// Out to glTF 2.0 (`--export-gltf`).
@@ -110,6 +123,9 @@ struct GltfExportOptions {
     bool binary = true;
     /// Embed (or write beside it) the textures, re-encoded as PNG.
     bool textures = true;
+    /// As `MdxExportOptions::bakePhysics`.
+    bool bakePhysics = false;
+    std::vector<std::shared_ptr<const ::whiteout::models::wem::BakeRun>> bakeRuns;
 };
 
 /// A `.m3` written back in its own format (`--save-m3`). Everything off, like

@@ -36,7 +36,8 @@ class EditSession;
 
 class PhysicsPanel {
 public:
-    enum class Tab : u8 { Create, Ragdoll, Edit };
+    /// Set up's first three; Simulate's Clip and Edit.
+    enum class Tab : u8 { Create, Ragdoll, Edit, Clip };
 
     PhysicsPanel(UiContext& ctx, PhysicsListWindow& list, PhysicsOverlay& overlay, PhysicsRibbon& ribbon);
 
@@ -57,6 +58,11 @@ public:
     void ApplyRagdoll();
 
 private:
+    /// Simulate's Clip and Edit (EDIT_MODE_PHYSICS_BAKE_DESIGN.md §3.1).
+    void BuildSimulateTabs(edit::EditSession& session);
+    void BuildClipTab(edit::EditSession& session);
+    /// The primary body's or rig's state at the playhead, and why (§5.6).
+    void BuildAtPlayhead(edit::EditSession& session);
     void BuildCreateTab(edit::EditSession& session);
     void BuildBodyForm(edit::EditSession& session);
     void BuildJointForm(edit::EditSession& session);
@@ -133,6 +139,13 @@ private:
     u32 forceNode_ = ~0u;
     bool forceEditing_ = false;
     ::whiteout::models::wem::ForceFieldPayload force_;
+    /// The Clip tab's settings as its fields have them, while one is edited;
+    /// and the clips *Apply these settings to…* has ticked, while its menu is
+    /// open.
+    ::whiteout::models::wem::ClipPhysics clip_;
+    u32 clipDraftFor_ = ~0u;
+    bool clipEditing_ = false;
+    std::vector<u32> applyTo_;
 };
 
 } // namespace whiteout::flakes

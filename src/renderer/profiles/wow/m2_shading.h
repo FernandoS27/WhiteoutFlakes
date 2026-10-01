@@ -109,6 +109,9 @@ private:
     };
     /// The zone's fog records for this pass's camera.
     FogCb FogFor(const core::PassContext& ctx) const;
+    /// Renderer units per yard. The active profile's, not the pass's: the
+    /// transparent scene's context carries no profile.
+    f32 UnitsPerYard() const;
 
     /// @p lighting with @p ambientAdd joining its three ambients.
     static LightBlockCb LightBlockFor(const M2LocalLighting& lighting, const Vector3f& ambientAdd);
@@ -307,6 +310,7 @@ private:
     Matrix44f passProj_ = Matrix44f::identity();
     Vector3f passCameraPos_ = {0.0f, 0.0f, 0.0f};
     gfx::TextureHandle passDepthCopy_ = gfx::TextureHandle::Invalid;
+    gfx::TextureHandle passSoftDepth_ = gfx::TextureHandle::Invalid;
     gfx::TextureHandle passNormals_ = gfx::TextureHandle::Invalid;
     gfx::TextureHandle passLightBuffer_ = gfx::TextureHandle::Invalid;
     gfx::TextureHandle passShadowMask_ = gfx::TextureHandle::Invalid;

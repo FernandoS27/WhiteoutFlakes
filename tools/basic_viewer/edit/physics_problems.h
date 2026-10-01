@@ -9,6 +9,7 @@
 // Device-free: the Edit tab lists them, the list window filters by them.
 // ============================================================================
 
+#include "edit/anim_edits.h"
 #include "edit/physics_edits.h"
 #include "edit/physics_select.h"
 #include "whiteout/flakes/types.h"
@@ -35,6 +36,21 @@ enum class ProblemKind : u8 {
     NotFirstBody,
     TwoHolders,
     NoSc2Material,
+    // The bake's (EDIT_MODE_PHYSICS_BAKE_DESIGN.md §12).
+    MixedDeathRig,
+    LooseDynamic,
+    StartsInside,
+    CarriedUndone,
+    ChainBroken,
+    NotBaked,
+    OutOfDate,
+    BakedEdited,
+    GlobalLoopNode,
+    ConstraintNode,
+    StageNamesRig,
+    TargetSwitches,
+    GoesToUnbaked,
+    NotSettled,
     Target,   ///< A target lacks what a record uses (`CheckPhysicsForProfile`).
     Validate, ///< The library's own structural and warning rows (`CheckPhysics`).
     Count,
@@ -52,6 +68,12 @@ enum class ProblemFix : u8 {
     Fit,
     RangeNormal,
     Material,
+    // A clip's (`PhysicsProblem::clip`): the host bakes and rebakes on its
+    // worker; the rest are `FixClipProblem`'s.
+    Bake,
+    Rebake,
+    ClearClipKeys,
+    PreheatUp,
 };
 
 struct PhysicsProblem {
@@ -64,6 +86,9 @@ struct PhysicsProblem {
     std::vector<PhysicsPick> picks;
     wem::ProfileId profile = wem::ProfileId::Count;
     ProblemFix fix = ProblemFix::None;
+    /// The clip a bake row is about; its rig for Clear this clip's keys.
+    u32 clip = wem::kInvalidIndex;
+    u32 rig = 0;
 };
 
 /// Every row for model @p model, errors first.
@@ -73,6 +98,14 @@ std::vector<PhysicsProblem> FindProblems(const wem::Document& document, u32 mode
 std::vector<PhysicsPick> ProblemPicks(std::span<const PhysicsProblem> problems);
 /// @p problem's Fix, one entry; empty when it has none.
 PhysicsEdit FixProblem(wem::Document& document, u32 model, const PhysicsProblem& problem);
+/// A clip row's Fix, one entry: its rig's keys cleared, or its preheat
+/// raised by two loops.
+AnimEdit FixClipProblem(wem::Document& document, u32 model, const PhysicsProblem& problem);
+/// Whether @p fix is a clip's.
+constexpr bool ClipFix(ProblemFix fix) {
+    return fix == ProblemFix::Bake || fix == ProblemFix::Rebake || fix == ProblemFix::ClearClipKeys ||
+           fix == ProblemFix::PreheatUp;
+}
 
 /// A kind's title, for the Edit tab's header over its rows when there are
 /// several; null for the library's rows, each its own sentence.

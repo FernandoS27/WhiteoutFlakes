@@ -48,11 +48,23 @@ enum PhysicsPickFilter : u8 {
 /// Whether @p filter lets a pick of @p kind through.
 inline bool Passes(u8 filter, PhysicsPick::Kind kind);
 
+/// A span of Simulate's strip (EDIT_MODE_PHYSICS_BAKE_DESIGN.md §5.3): by its
+/// row and where it starts, a world force by its index.
+struct SpanPick {
+    enum class Row : u8 { Body, Rig, Field, World } row = Row::Body;
+    u32 record = 0; ///< A body or rig id, a field's node, a world force's index.
+    u32 startMs = 0;
+    bool operator==(const SpanPick&) const = default;
+};
+
 /// The workspace's selection, in the order it was picked.
 struct PhysicsSelection {
     std::vector<PhysicsPick> items;
     i32 primary = -1; ///< Into `items`: the inspector's and the gizmo's.
     u32 shape = 0;    ///< The primary body's active shape.
+    /// Simulate's spans, beside the records, as the key selection is beside
+    /// the nodes.
+    std::vector<SpanPick> spans;
 
     bool Empty() const {
         return items.empty();
@@ -194,6 +206,7 @@ inline void PhysicsSelection::Clear() {
     items.clear();
     primary = -1;
     shape = 0;
+    spans.clear();
 }
 
 inline void PhysicsSelection::Set(const PhysicsPick& pick) {
@@ -267,6 +280,13 @@ inline void PhysicsSelection::Remap(const std::vector<u32>& remap) {
     }
     items = std::move(moved);
     primary = at ? *at : static_cast<i32>(items.size()) - 1;
+    // A field's spans follow its node.
+    std::erase_if(spans, [&](SpanPick& span) {
+        if (span.row != SpanPick::Row::Field)
+            return false;
+        span.record = span.record < remap.size() ? remap[span.record] : wem::kInvalidNode;
+        return span.record == wem::kInvalidNode;
+    });
 }
 
 inline void PhysicsSelection::Prune(u32 count) {

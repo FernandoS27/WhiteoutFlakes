@@ -235,6 +235,8 @@ struct RenderPipeline::Impl {
     // none, which is what makes everything that reads it hard-edged.
     std::unique_ptr<DepthCopyService> depthCopy_;
     gfx::TextureHandle frameDepthCopy_ = gfx::TextureHandle::Invalid;
+    // The same copy without the grid's ground, which the soft fades read.
+    gfx::TextureHandle frameSoftDepth_ = gfx::TextureHandle::Invalid;
     // Whether this frame's prepass laid the depth, and its normals for the decals
     // and the light buffer; Invalid without them.
     bool framePrepass_ = false;

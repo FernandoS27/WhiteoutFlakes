@@ -161,6 +161,7 @@ enum class PhysicsWheelCommand : u8 {
     Wind,           ///< The switch.
     Blast,          ///< Now.
     BlastAtStart,   ///< The switch.
+    Simulate,       ///< 1 Simulate, 0 Set up.
     Count,
 };
 
@@ -203,6 +204,7 @@ struct PhysicsWheelState {
     bool showJoints = true;
     bool showCloth = true;
     bool anyHidden = false;
+    bool simulate = false;
     /// Why each verb cannot run, as a catalog key; null when it can.
     const char* addBody = nullptr;
     /// Why there is no figure to build from.

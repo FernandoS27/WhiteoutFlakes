@@ -405,6 +405,26 @@ i32 BuildWowGeometry(const Emitter2& emitter, const BuildGeometryInput& in,
     // alone, so an emitter with a base spin and no spin speed draws unrotated.
     const bool spins = (d.spinSpeed != 0.0f) || (d.spinSpeedVariation != 0.0f);
 
+    // XYQuad's plane is the XY of the PARTICLE space (`RenderParticlesPrep`
+    // 0x141963990 keeps the 3x3 of particle-to-view): the emitter's own frame,
+    // divided by its X axis length, for an emitter whose particles ride it, and
+    // the world's otherwise.
+    Vector3f quadX{1.0f, 0.0f, 0.0f};
+    Vector3f quadY{0.0f, 1.0f, 0.0f};
+    if (d.xyQuads && d.modelSpace) {
+        quadX = whiteout::transform_normal(quadX, toWorld);
+        quadY = whiteout::transform_normal(quadY, toWorld);
+        const f32 len = std::sqrt(LengthSq(quadX));
+        if (len > 0.0f) {
+            quadX = {quadX.x / len, quadX.y / len, quadX.z / len};
+            quadY = {quadY.x / len, quadY.y / len, quadY.z / len};
+        }
+    }
+    if (needsConvert) {
+        quadX = CoordinateSystem::ToDefaultDir(emSpace, quadX);
+        quadY = CoordinateSystem::ToDefaultDir(emSpace, quadY);
+    }
+
     const u32 cells = d.sheet.rows * d.sheet.cols;
     const u32 cellCount = (cells > 0) ? cells : 1u;
     const u32 cellMask = cellCount - 1;
@@ -535,7 +555,8 @@ i32 BuildWowGeometry(const Emitter2& emitter, const BuildGeometryInput& in,
         Vector3f axisB = screenB;
 
         const f32 velLenSq = LengthSq(worldVel);
-        if (d.velocityOrient && velLenSq > kVelocityEpsilon) {
+        const bool velocityFacing = d.velocityOrient && velLenSq > kVelocityEpsilon;
+        if (velocityFacing && !d.xyQuads) {
             // Lie the quad along the velocity as the camera sees it, and shorten
             // that axis by how much of the velocity points at the viewer — so a
             // particle flying straight at the camera draws round, not stretched.
@@ -559,17 +580,37 @@ i32 BuildWowGeometry(const Emitter2& emitter, const BuildGeometryInput& in,
                          (cam.up.z * nx - cam.right.z * ny) * size.y};
             }
         } else if (d.xyQuads) {
-            // XYQuad lies the sprite flat in the WORLD XY plane, spinning about
-            // its normal (`s_quadToView` is frame-global; M2_PARTICLE_DESIGN.md §9).
-            axisA = {size.x, 0.0f, 0.0f};
-            axisB = {0.0f, size.y, 0.0f};
+            // Flat in the quad plane, spinning about its normal. With velocity
+            // orientation too, 12.1 turns the plane's X toward the velocity's
+            // particle-space XY and shortens it by how little of the velocity
+            // lies in that plane; a velocity along Z leaves no quad at all
+            // (`IBuildVertices_Unlit_A` 0x14196EB70).
+            Vector3f ex = quadX;
+            Vector3f ey = quadY;
+            f32 sx = size.x;
+            if (velocityFacing) {
+                const f32 a = -p.velocity.x;
+                const f32 b = -p.velocity.y;
+                const f32 xySq = a * a + b * b;
+                const f32 r = (xySq > kVelocityEpsilon) ? 1.0f / std::sqrt(xySq) : 0.0f;
+                ex = {(quadX.x * a + quadY.x * b) * r, (quadX.y * a + quadY.y * b) * r,
+                      (quadX.z * a + quadY.z * b) * r};
+                ey = {(quadY.x * a - quadX.x * b) * r, (quadY.y * a - quadX.y * b) * r,
+                      (quadY.z * a - quadX.z * b) * r};
+                if (r > 0.0f)
+                    sx *= std::sqrt(xySq / LengthSq(p.velocity));
+            }
+            f32 c = 1.0f;
+            f32 s = 0.0f;
             if (spins) {
                 const f32 angle = spinAngle();
-                const f32 c = std::cos(angle);
-                const f32 s = std::sin(angle);
-                axisA = {size.x * c, size.x * s, 0.0f};
-                axisB = {-size.y * s, size.y * c, 0.0f};
+                c = std::cos(angle);
+                s = std::sin(angle);
             }
+            axisA = {(ex.x * c + ey.x * s) * sx, (ex.y * c + ey.y * s) * sx,
+                     (ex.z * c + ey.z * s) * sx};
+            axisB = {(ey.x * c - ex.x * s) * size.y, (ey.y * c - ex.y * s) * size.y,
+                     (ey.z * c - ex.z * s) * size.y};
         } else if (spins) {
             const f32 angle = spinAngle();
             const f32 c = std::cos(angle);

@@ -33,6 +33,7 @@
 #include "ui/physics_overlay.h"
 #include "ui/physics_panel.h"
 #include "ui/physics_ribbon.h"
+#include "ui/physics_timeline.h"
 #include "ui/physics_wheel.h"
 #include "ui/node_overlay.h"
 #include "ui/create_key_dialog.h"
@@ -258,6 +259,7 @@ private:
     AnimationPanel animationPanel_;
     AnimationTimeline animationTimeline_;
     LayerStrip layerStrip_;
+    PhysicsTimeline physicsTimeline_;
     /// The Mesh workspace's right-edge panel.
     MeshPanel meshPanel_;
     /// The Skin workspace's, which prints what the overlay derived.

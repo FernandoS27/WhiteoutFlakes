@@ -219,7 +219,8 @@ private:
     u32 shapeBody_ = 0;
     u32 shapeIndex_ = 0;
 
-    /// The frames are the preview's: joints show their bones, not handles.
+    /// The Test or Simulate posed the frames: joints show their bones, not
+    /// handles, and nothing is edited.
     bool live_ = false;
 
     PhysicsCreateTool create_;

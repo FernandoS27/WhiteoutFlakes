@@ -130,9 +130,9 @@ std::span<const PhysicsStep> StepsOf(wem::ForceVolume volume);
 std::optional<wem::ForceFieldPayload> ForceFromSteps(const wem::NodeTree& tree, u32 bone,
                                                      wem::ForceFieldPayload field, const PhysicsSteps& steps);
 
-/// @p field, its frame in @p bone's, added as a node under @p bone
-/// (`kInvalidNode`: the model's root), named `Force01` and on. @p made
-/// receives its node.
+/// @p field, its frame in @p bone's (`kInvalidNode`: the model's), added as a
+/// node of its own at the model's root, standing where it was drawn and tied
+/// to no bone, named `Force01` and on. @p made receives its node.
 NodeAddEdit AddForceField(wem::Document& document, u32 model, u32 bone, const wem::ForceFieldPayload& field,
                           u32* made);
 
@@ -143,6 +143,11 @@ PhysicsEdit SetForceFields(wem::Document& document, u32 model, std::span<const F
 /// rest where @p frames stops short).
 Matrix44f ForceFrame(const wem::Model& model, u32 node, std::span<const Matrix44f> frames);
 
+/// Each field's node in @p frames put back where @p animated has it: a field
+/// rides its bone's animation, never the bodies it pushes, however the
+/// physics composed the pose after.
+void KeepFieldsAnimated(const wem::Model& model, std::span<const Matrix44f> animated, std::span<Matrix44f> frames);
+
 /// The bodies @p field reaches: those sharing one of its channels, when it
 /// pushes bodies at all.
 std::vector<u32> BodiesPushedBy(const wem::Model& model, const wem::ForceFieldPayload& field);
@@ -151,8 +156,8 @@ std::vector<u32> FieldsPushing(const wem::Model& model, const wem::PhysicsBody& 
 
 // ---- The world's forces, the Test's (§25.4) --------------------------------------
 
-/// How long a blast pushes.
-inline constexpr f32 kBlastSeconds = 0.1f;
+/// How long a blast pushes: the bake's.
+using ::whiteout::flakes::kBlastSeconds;
 
 /// Where a Test's model stands when its run starts: what the blast is placed
 /// and sized by, and where the wind is drawn.

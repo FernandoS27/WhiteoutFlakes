@@ -348,8 +348,10 @@ struct PassContext {
     DebugFrame debug;
     DebugTargetInfo debugTarget;
     // The frame's depth copy (PassSlot::DepthCopy) once it exists, else
-    // Invalid: what a soft surface fades against.
+    // Invalid: what a decal or projector receives on, the grid's ground included.
     gfx::TextureHandle depthCopy = gfx::TextureHandle::Invalid;
+    // The same copy without the ground: what a soft surface fades against.
+    gfx::TextureHandle softDepth = gfx::TextureHandle::Invalid;
     // The frame's prepass normals (PassSlot::Normals) once they exist, else
     // Invalid: what a decal lights with.
     gfx::TextureHandle normals = gfx::TextureHandle::Invalid;

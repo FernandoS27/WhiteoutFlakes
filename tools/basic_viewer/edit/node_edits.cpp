@@ -884,11 +884,15 @@ void CaptureReferencers(const wem::Document& document, u32 model, NodeGraphState
         state.channelSubs.push_back(channel.target.sub);
     }
     state.eventNodes.resize(document.clips.size());
+    state.blastNodes.resize(document.clips.size());
     for (usize c = 0; c < document.clips.size(); ++c) {
         if (document.clips[c].model != model)
             continue;
         for (const wem::ClipEvent& event : document.clips[c].events)
             state.eventNodes[c].push_back(event.node);
+        if (document.clips[c].physics)
+            for (const wem::BakeWorldForce& force : document.clips[c].physics->world)
+                state.blastNodes[c].push_back(force.centreNode);
     }
     state.stagesKept = true;
     state.stages = source.poseStages;
@@ -924,6 +928,11 @@ void RestoreGraph(wem::Document& document, u32 model, const NodeGraphState& stat
         std::vector<wem::ClipEvent>& events = document.clips[c].events;
         for (usize e = 0; e < events.size() && e < state.eventNodes[c].size(); ++e)
             events[e].node = state.eventNodes[c][e];
+        if (document.clips[c].physics && c < state.blastNodes.size()) {
+            std::vector<wem::BakeWorldForce>& world = document.clips[c].physics->world;
+            for (usize f = 0; f < world.size() && f < state.blastNodes[c].size(); ++f)
+                world[f].centreNode = state.blastNodes[c][f];
+        }
     }
     if (state.stagesKept) {
         target.poseStages = state.stages;
@@ -931,8 +940,9 @@ void RestoreGraph(wem::Document& document, u32 model, const NodeGraphState& stat
     }
 }
 
-/// `ClipEvent::node` through @p remap, by hand: WEM takes the clips as one span,
-/// and this model's clips are wherever they are in the document's list.
+/// `ClipEvent::node` and a blast's `centreNode` through @p remap, by hand: WEM
+/// takes the clips as one span, and this model's clips are wherever they are in
+/// the document's list.
 void RemapClipEvents(wem::Document& document, u32 model, const std::vector<u32>& remap) {
     for (wem::Clip& clip : document.clips) {
         if (clip.model != model)
@@ -940,6 +950,7 @@ void RemapClipEvents(wem::Document& document, u32 model, const std::vector<u32>&
         for (wem::ClipEvent& event : clip.events)
             if (event.node != wem::kInvalidNode)
                 event.node = event.node < remap.size() ? remap[event.node] : wem::kInvalidNode;
+        wem::RemapClipWorldNodes(clip, remap);
     }
 }
 

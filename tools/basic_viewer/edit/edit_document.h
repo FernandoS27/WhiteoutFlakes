@@ -153,10 +153,85 @@ public:
     std::span<const WorldForce> PhysicsWorldForces() const {
         return preview_.world;
     }
-    /// Every node's frame where the preview has it, empty at rest: what the
-    /// overlay draws the bodies on.
+    /// Every node's frame where the preview has it: what the overlay draws
+    /// the bodies on. In Simulate, the playhead's; before a run, the rest with
+    /// its constraints on, or empty when nothing constrains it.
     std::span<const Matrix44f> PhysicsPreviewFrames() const {
-        return preview_.pose.frame;
+        return preview_.pose.frame.empty() ? preview_.rest.frame : preview_.pose.frame;
+    }
+    /// Whether the Test or Simulate posed it: the view then shows what runs,
+    /// and the gizmo stands down.
+    bool PhysicsPreviewLive() const {
+        return !preview_.pose.frame.empty();
+    }
+
+    // ---- Physics ▸ Simulate (EDIT_MODE_PHYSICS_BAKE_DESIGN.md §3, §6) ----
+    /// Set up, or Simulate: a clip played with its physics from a recording,
+    /// on the timeline's clip (§3.1). The Test stops either way.
+    void SetPhysicsSimulate(bool on);
+    bool PhysicsSimulating() const;
+    /// The clip Simulate plays, from its start.
+    void SetSimulateClip(u32 clip);
+    /// The playhead to @p ms of the clip, held to 0 and its length; a seek
+    /// stops the play.
+    void SeekSimulate(i32 ms);
+    void PlaySimulate(bool playing);
+    /// The recording shown, when it is of the clip on the timeline; null
+    /// while none is made yet.
+    const ::whiteout::models::wem::BakeRun* SimulateRecording() const;
+    std::shared_ptr<const ::whiteout::models::wem::BakeRun> SharedSimulateRecording() const;
+    bool SimulateRunning() const {
+        return recorder_.Running();
+    }
+    f32 SimulateProgress() const {
+        return recorder_.Progress();
+    }
+    /// The recording asked for, finished and shown: the shots' (they take no
+    /// time).
+    void WaitSimulateForShot();
+    // ---- Baking (EDIT_MODE_PHYSICS_BAKE_DESIGN.md §8) ----
+    /// What the last bake did, or why it did not, and in which session.
+    struct BakeStatus {
+        u64 session = 0;
+        u32 clips = 0;
+        u32 nodes = 0;
+        u32 keys = 0;
+        f32 maxError = 0.0f;
+        /// A catalog key; null when it baked.
+        const char* refused = nullptr;
+        std::string error;
+        /// Nodes a global loop keys, which it left as they were (§8.2).
+        u32 globalLoops = 0;
+    };
+    /// Bake, Rebake and *Bake all*: @p clips run and baked on a worker, in
+    /// order, and applied as one entry once done (§8.5).
+    void StartBake(std::vector<u32> clips);
+    /// A bake runs, in any document: there is one worker.
+    bool Baking() const {
+        return baker_.Running();
+    }
+    bool BakingIn(u64 session) const {
+        return baker_.Running() && baker_.Session() == session;
+    }
+    f32 BakeShareDone() const {
+        return baker_.Progress();
+    }
+    void CancelBake() {
+        baker_.Cancel();
+    }
+    const BakeStatus& LastBake() const {
+        return lastBake_;
+    }
+    /// The bake in flight finished and applied: the shots'.
+    void WaitBakeForShot();
+    /// The recording shown is not of the document as it stands.
+    bool SimulateOutOfDate() const {
+        return recorder_.OutOfDate() || recorder_.Running();
+    }
+    /// Each body's state at the playhead: the recording's, or the rule's
+    /// before one is made.
+    std::span<const ::whiteout::models::wem::BodySwitch> SimulateSwitches() const {
+        return simulateSwitches_;
     }
     /// Which profile's FILE the Skin workspace is showing (§12.6): the session's
     /// own, unless Weights ▸ Written as says Classic in a Reforged session.
@@ -396,6 +471,12 @@ private:
     void FeedPose(DocumentState& state, renderer::model::Actor& actor);
     /// The Physics workspace's share of `Tick`: its preview stepped by @p dt.
     void TickPhysicsPreview(DocumentState& state, f32 dt);
+    /// Simulate's: the recording asked for once an edit is released, the
+    /// playhead played on, and the pose there.
+    void TickSimulate(DocumentState& state, f32 dt);
+    /// A finished bake applied to the session it was for, whichever document
+    /// is active; dropped once that session is gone.
+    void PollBake();
     /// The timeline's pose with its physics stages stepped to the playhead.
     edit::NodePose PoseWithPhysics(const edit::EditSession& session, const ::whiteout::models::wem::Mix& mix,
                                    const edit::PoseTime& at);
@@ -464,6 +545,9 @@ private:
         u64 session = 0;
         u32 generation = ~0u;
         edit::NodePose pose; ///< Empty at rest.
+        /// The rest with its constraints on, as Nodes shows it; empty when
+        /// nothing constrains it.
+        edit::NodePose rest;
         /// The run's own clock, its count (Random tilt's draw), whether its
         /// seed pose has been dropped and tilted, and the floor it was built on.
         f32 time = 0.0f;
@@ -475,8 +559,19 @@ private:
         edit::TestBounds bounds;
         std::optional<f32> blastAt;
         std::vector<WorldForce> world;
+        /// Every body's state last step: what an Inherit body reads of an
+        /// ancestor listed after it (EDIT_MODE_PHYSICS_BAKE_DESIGN.md §4.5).
+        std::vector<wem::BodySwitch> switches;
     };
     PhysicsPreview preview_;
+    /// Simulate's recording, and what it was last asked for at.
+    edit::SimulateRecorder recorder_;
+    u64 simulateSession_ = 0;
+    u32 simulateRevision_ = ~0u;
+    u32 simulateClip_ = ~0u;
+    std::vector<wem::BodySwitch> simulateSwitches_;
+    edit::BakeWorker baker_;
+    BakeStatus lastBake_;
 };
 
 } // namespace whiteout::flakes

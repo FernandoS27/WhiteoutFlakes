@@ -50,7 +50,12 @@ std::vector<TrackRow> MaterialTracks(const wem::Document& document, u32 model, w
 /// @p mesh's rows: the Alpha and Colour of every geoset it becomes (C7).
 std::vector<TrackRow> GeosetTracks(const wem::Document& document, u32 model, u32 mesh);
 
-/// Every row of @p model: its nodes', every material set's, and its meshes'.
+/// @p record's switch rows (EDIT_MODE_PHYSICS_BAKE_DESIGN.md §5.3): a body's
+/// Dynamic and Blend, a rig's Ragdoll now and Blend, a cloth's Active.
+std::vector<TrackRow> PhysicsTracks(const wem::Document& document, u32 model, u32 record);
+
+/// Every row of @p model: its nodes', every material set's, its meshes' and its
+/// physics records'.
 std::vector<TrackRow> AllTracks(const wem::Document& document, u32 model);
 
 /// The channel an events row names, which no channel carries: an event node's

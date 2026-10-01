@@ -90,12 +90,12 @@ constexpr Command kCommands[] = {
     {H::SetKey, "set_key", G::Animation, kAnimations, {K(ImGuiKey_K)}},
     // Physics' preview: back to rest, and play or hold.
     {H::GoToStart, "go_to_start", G::Animation, kAnimations | kWorkshop | kPhysics, {K(ImGuiKey_Home)}},
-    {H::GoToEnd, "go_to_end", G::Animation, kAnimations | kWorkshop, {K(ImGuiKey_End)}},
+    {H::GoToEnd, "go_to_end", G::Animation, kAnimations | kWorkshop | kPhysics, {K(ImGuiKey_End)}},
     {H::PlayPause, "play_pause", G::Animation, kAnimations | kWorkshop | kPhysics, {C('/')}},
-    {H::StepBack, "step_back", G::Animation, kAnimations | kWorkshop, {C(',')}},
-    {H::StepForward, "step_forward", G::Animation, kAnimations | kWorkshop, {C('.')}},
-    {H::PreviousKey, "previous_key", G::Animation, kAnimations, {C('<')}},
-    {H::NextKey, "next_key", G::Animation, kAnimations, {C('>')}},
+    {H::StepBack, "step_back", G::Animation, kAnimations | kWorkshop | kPhysics, {C(',')}},
+    {H::StepForward, "step_forward", G::Animation, kAnimations | kWorkshop | kPhysics, {C('.')}},
+    {H::PreviousKey, "previous_key", G::Animation, kAnimations | kPhysics, {C('<')}},
+    {H::NextKey, "next_key", G::Animation, kAnimations | kPhysics, {C('>')}},
 
     {H::Inset, "mesh_inset", G::Mesh, kMesh, {K(ImGuiKey_I)}},
     {H::Cut, "mesh_cut", G::Mesh, kMesh, {K(ImGuiKey_K)}},
@@ -192,6 +192,8 @@ constexpr Command kCommands[] = {
     {H::PhysicsGrow, "physics_grow", G::Physics, kPhysics, {K(ImGuiKey_RightBracket)}},
     {H::PhysicsShrink, "physics_shrink", G::Physics, kPhysics, {K(ImGuiKey_LeftBracket)}},
     {H::PhysicsSymmetric, "physics_symmetric", G::Physics, kPhysics, {K(kShift | ImGuiKey_M)}},
+    // Simulate's switch at the playhead (EDIT_MODE_PHYSICS_BAKE_DESIGN.md §5.5).
+    {H::PhysicsSwitch, "physics_switch", G::Physics, kPhysics, {K(ImGuiKey_K)}},
 };
 
 constexpr usize kCount = static_cast<usize>(Hotkey::Count);
