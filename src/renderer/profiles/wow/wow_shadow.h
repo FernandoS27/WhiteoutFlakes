@@ -74,6 +74,11 @@ struct WowCascade {
     /// The slice's corners through the look and the ortho: their bounds.
     Vector3f ndcMin = {0.0f, 0.0f, 0.0f};
     Vector3f ndcMax = {0.0f, 0.0f, 0.0f};
+    /// The extended frustum casters are gathered by (`ShadowCasters_Gather`
+    /// 0x141B6FE9C), in the look's yards: x/y the slice's bounds, depth from
+    /// r − 2·r_last to 2r, so casters behind the light's eye pancake.
+    Vector3f casterMin = {0.0f, 0.0f, 0.0f};
+    Vector3f casterMax = {0.0f, 0.0f, 0.0f};
 };
 
 /// @brief The frame's cascades. The interior layer follows the view cascades
@@ -90,6 +95,10 @@ f32 WowCascadeSplit(u32 i, f32 farYd);
 
 /// @brief `CSM_BoundingRadius16th` 0x1419DBFB0's rounding: up to the next 1/16.
 f32 WowRoundRadius16th(f32 radius);
+
+/// @brief Whether a world box in yards touches @p c's caster volume
+///        (`CFrustum_TestAABB`, with its 7/360 yd slack).
+bool WowCascadeTouches(const WowCascade& c, const Vector3f& lo, const Vector3f& hi);
 
 /// @brief The direction the cascades look along (`CSM_Update` 0x1419DD4A6):
 ///        `normalize(L.x, L.y, max(3·L.z, −1.2))` of the sun's.

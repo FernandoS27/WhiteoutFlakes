@@ -106,15 +106,20 @@ i32 RunFrameBench(ViewerApp& app, const FrameBenchOptions& options) {
     // The tick leaves the default scene published; the playback calls below
     // resolve the focus actor through the document's.
     service.SetActiveScene(app.Documents().ActiveScene());
-    const i32 clip = FindClip(app.Playback().SequenceNames(), options.clip);
-    if (clip < 0) {
-        std::fprintf(stderr, "[bench] no clip '%s'\n", options.clip.c_str());
-        return 2;
+    if (app.Playback().SequenceNames().empty()) {
+        // A model without sequences (a WMO) is timed as it stands.
+        std::printf("[bench] no sequences, %d frame(s) at %.4f s\n", options.frames, kStep);
+    } else {
+        const i32 clip = FindClip(app.Playback().SequenceNames(), options.clip);
+        if (clip < 0) {
+            std::fprintf(stderr, "[bench] no clip '%s'\n", options.clip.c_str());
+            return 2;
+        }
+        app.Playback().SetPaused(false);
+        app.Playback().SelectSequence(clip);
+        std::printf("[bench] clip [%d] %s, %d frame(s) at %.4f s\n", clip,
+                    app.Playback().SequenceNames()[clip].c_str(), options.frames, kStep);
     }
-    app.Playback().SetPaused(false);
-    app.Playback().SelectSequence(clip);
-    std::printf("[bench] clip [%d] %s, %d frame(s) at %.4f s\n", clip,
-                app.Playback().SequenceNames()[clip].c_str(), options.frames, kStep);
 
     Window window, total;
     for (i32 f = 0; f < options.frames && !app.ShouldClose(); ++f) {

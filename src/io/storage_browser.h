@@ -113,9 +113,11 @@ enum class BrowseType : u32 {
     M3 = 1u << 3,      // .m3
     Actor = 1u << 4,   // .acr / .app
     // .blp / .dds / .tga — the images the models above sample. Not drawable
-    // themselves, which is why they are last: a host that browses for one
-    // shows a decoded picture, not a rendered scene.
+    // themselves: a host that browses for one shows a decoded picture, not a
+    // rendered scene.
     Textures = 1u << 5,
+    // .wmo roots. Appended, never inserted: hosts persist these bits.
+    Wmo = 1u << 6,
 };
 
 constexpr BrowseType operator|(BrowseType a, BrowseType b) {
@@ -387,10 +389,14 @@ private:
         std::map<std::string, Node> folders;              // key = lowercase name
         std::map<std::string, std::string> folderDisplay; // lowercase → display
         std::map<std::string, File> files;                // lowercase name → file
+        // Every type in this folder and below, so a folder holding only what
+        // is unticked (WoW's texture-only folders) is not listed.
+        BrowseType holds = BrowseType::None;
     };
 
     void Refresh();
     const Node* NodeAt(const std::string& displayPath) const;
+    bool HoldsEnabled(const Node& parent, const std::string& key) const;
     // Build the full-path filter cache (see TreeChildren) if it is stale. One
     // pass over the whole tree, which is why it is cached rather than redone
     // per folder: a host draws the tree every frame and the filter moves only

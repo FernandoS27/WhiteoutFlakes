@@ -17,6 +17,7 @@
 #include "core/surface_table.h"
 #include "core/surface_vocabulary.h"
 #include "m2_decal.h"
+#include "m2_lighting.h"
 #include "m2_material.h"
 #include "m2_shader_select.h"
 #include "whiteout/flakes/types.h"
@@ -215,14 +216,35 @@ public:
         castsShadows_ = on;
     }
 
+    /// An interior WMO doodad's own light, in place of the zone's
+    /// (`CMapDoodadDef_SelectLights` 0x141AFF200). Its direction is in the
+    /// model's space; a draw turns it into the world's.
+    const std::optional<M2LightInfo>& DoodadLight() const noexcept {
+        return doodadLight_;
+    }
+    void SetDoodadLight(const M2LightInfo& light) {
+        doodadLight_ = light;
+    }
+
+    /// A WMO doodad whose first group is interior takes fog id 0, the interior
+    /// record alone (`CMapDoodadDef_UpdateInteriorGroupFlag` 0x141B0FA10).
+    bool InteriorFog() const noexcept {
+        return interiorFog_;
+    }
+    void SetInteriorFog(bool on) noexcept {
+        interiorFog_ = on;
+    }
+
 private:
     std::vector<M2Surface> surfaces_;
     std::vector<M2ShadowCaster> shadowCasters_;
     bool castsShadows_ = false;
+    bool interiorFog_ = false;
     bool sortsAsOneUnit_ = false;
     bool decalsPaintModels_ = false;
     u8 stencilMark_ = M2StencilMark(false);
     std::optional<f32> afraFogScale_;
+    std::optional<M2LightInfo> doodadLight_;
 };
 
 /// @brief Build the table for skin profile @p profileIndex of @p model.

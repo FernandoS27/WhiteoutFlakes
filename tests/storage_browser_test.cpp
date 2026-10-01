@@ -49,13 +49,14 @@ TEST_CASE("Each game declares what it is worth browsing for", "[browser]") {
           (BrowseType::Models | BrowseType::Effects | BrowseType::Textures));
     // World of Warcraft ships a world of formats this cannot draw; `.m2` and
     // its textures are the whole list.
-    CHECK(BrowseTypesFor(ProductId::Wow) == (BrowseType::M2 | BrowseType::Textures));
+    CHECK(BrowseTypesFor(ProductId::Wow) ==
+          (BrowseType::M2 | BrowseType::Wmo | BrowseType::Textures));
     CHECK(BrowseTypesFor(ProductId::Sc2) == (BrowseType::M3 | BrowseType::Textures));
     CHECK(BrowseTypesFor(ProductId::D3) == (BrowseType::Actor | BrowseType::Textures));
     // A loose folder has no product record, so it narrows nothing.
     CHECK(BrowseTypesFor(ProductId::Neutral) ==
-          (BrowseType::Models | BrowseType::Effects | BrowseType::M2 | BrowseType::M3 |
-           BrowseType::Actor | BrowseType::Textures));
+          (BrowseType::Models | BrowseType::Effects | BrowseType::M2 | BrowseType::Wmo |
+           BrowseType::M3 | BrowseType::Actor | BrowseType::Textures));
 
     // Every game is walked for its images and lists none of them: there are
     // far more images than models everywhere, so they are what you go looking
@@ -90,14 +91,18 @@ TEST_CASE("Each game declares what it is worth browsing for", "[browser]") {
     CHECK(BrowseTypeOfFile("x.dds") == BrowseType::Textures);
     CHECK(BrowseTypeOfFile("x.tga") == BrowseType::Textures);
     // Not everything in an archive is a model or a picture.
-    CHECK(BrowseTypeOfFile("x.wmo") == BrowseType::None);
+    // A root; its group files are pieces of it.
+    CHECK(BrowseTypeOfFile("world/wmo/a/goldshireinn.wmo") == BrowseType::Wmo);
+    CHECK(BrowseTypeOfFile("world/wmo/a/goldshireinn_000.wmo") == BrowseType::None);
+    CHECK(BrowseTypeOfFile("world/wmo/a/tower_012_lod2.WMO") == BrowseType::None);
+    CHECK(BrowseTypeOfFile("world/wmo/a/pa_easttemple_lod1.wmo") == BrowseType::Wmo);
     CHECK(BrowseTypeOfFile("noextension") == BrowseType::None);
     // `.m2` must not be caught by a suffix test that only looks for "m2".
     CHECK(BrowseTypeOfFile("x.m2a") == BrowseType::None);
 
     // Every offerable bit has a label; the empty mask and combinations do not.
-    for (BrowseType t : {BrowseType::Models, BrowseType::Effects, BrowseType::M2, BrowseType::M3,
-                         BrowseType::Actor, BrowseType::Textures})
+    for (BrowseType t : {BrowseType::Models, BrowseType::Effects, BrowseType::M2, BrowseType::Wmo,
+                         BrowseType::M3, BrowseType::Actor, BrowseType::Textures})
         CHECK(std::string(BrowseTypeLabel(t)).size() > 0);
     CHECK(std::string(BrowseTypeLabel(BrowseType::None)).empty());
 }
@@ -237,7 +242,7 @@ TEST_CASE("A Warcraft III browse offers models and effects and images - and hono
     CHECK(br.EnabledTypes() == BrowseType::None);
 }
 
-TEST_CASE("A World of Warcraft browse is .m2 and nothing else", "[browser][casc]") {
+TEST_CASE("A World of Warcraft browse is .m2 and .wmo roots", "[browser][casc]") {
     FileContentProvider probe;
     if (probe.GamePath(ProductId::Wow).empty())
         SKIP("no World of Warcraft install found");
@@ -258,11 +263,11 @@ TEST_CASE("A World of Warcraft browse is .m2 and nothing else", "[browser][casc]
     std::string error;
     REQUIRE(br.Open(probe.GamePath(ProductId::Wow), StorageKind::Casc, &error));
     CHECK(br.Product() == ProductId::Wow);
-    CHECK(br.AvailableTypes() == (BrowseType::M2 | BrowseType::Textures));
+    CHECK(br.AvailableTypes() == (BrowseType::M2 | BrowseType::Wmo | BrowseType::Textures));
     // The images beside every model are walked for and listed only once a host
     // ticks the box - which is what makes the per-file check below hold in a
     // directory that is mostly `.blp`.
-    CHECK(br.EnabledTypes() == BrowseType::M2);
+    CHECK(br.EnabledTypes() == (BrowseType::M2 | BrowseType::Wmo));
 
     // `creature/` is a directory of directories, so descend until there are
     // files: an empty listing would pass the loop below without proving a
@@ -307,6 +312,33 @@ TEST_CASE("A World of Warcraft browse is .m2 and nothing else", "[browser][casc]
     // wrong game.
     REQUIRE(bytes->size() > 4);
     CHECK(std::string(reinterpret_cast<const char*>(bytes->data()), 4) == "MD21");
+
+    // The `.wmo` roots under `world/wmo`: the root lists and reads, its `_NNN`
+    // group files do not list.
+    br.NavigateTo("world\\wmo\\azeroth\\buildings\\stormwind");
+    const auto& stormwind = br.Current().modelFiles;
+    CHECK(std::find(stormwind.begin(), stormwind.end(), "8sw_magetower01.wmo") != stormwind.end());
+    CHECK(std::find(stormwind.begin(), stormwind.end(), "8sw_magetower01_000.wmo") == stormwind.end());
+    const auto tower = reader.ReadFile(br.ChildPath("8sw_magetower01.wmo"));
+    REQUIRE(tower);
+    REQUIRE(tower->size() > 4);
+    CHECK(std::string(reinterpret_cast<const char*>(tower->data()), 4) == "REVM");
+
+    // And no folder on the way opens onto nothing: `world/wmo` is as much
+    // `.blp` as `.wmo`, and with images unticked an image-only folder is not offered.
+    std::size_t emptyFolders = 0;
+    const std::function<std::size_t(const std::string&)> filesUnder = [&](const std::string& path) {
+        const auto kids = br.TreeChildren(path);
+        std::size_t n = kids.files.size();
+        for (const auto& folder : kids.folders) {
+            const std::size_t below = filesUnder(path + "\\" + folder);
+            emptyFolders += below == 0 ? 1u : 0u;
+            n += below;
+        }
+        return n;
+    };
+    CHECK(filesUnder("world\\wmo") > 0);
+    CHECK(emptyFolders == 0);
 }
 
 // The same walk for StarCraft II / Heroes, which had none. The two roots differ
@@ -519,9 +551,10 @@ TEST_CASE("A browse walks for images and lists none until asked", "[browser]") {
     // Textures beside the model that samples them, which is the shape content
     // actually has on disk.
     std::error_code ec;
+    // And a folder of nothing but images, which is most of a WoW install.
     for (const char* rel : {"units/human/footman/footman.blp",
                             "units/human/footman/footman_team.blp",
-                            "units/human/footman/footman.dds"}) {
+                            "units/human/footman/footman.dds", "textures/shared/skin.blp"}) {
         const std::filesystem::path file = tmp.root / rel;
         std::filesystem::create_directories(file.parent_path(), ec);
         if (std::FILE* f = std::fopen(file.string().c_str(), "wb"))
@@ -547,9 +580,19 @@ TEST_CASE("A browse walks for images and lists none until asked", "[browser]") {
     CHECK(br.Current().fileTotal == models);
     // One mask, both views: the tree hides them on the same setting.
     CHECK(br.TreeChildren("units\\human\\footman").files.size() == models);
+    // A folder holding only unticked types is not offered at all, in either
+    // view: it would open onto nothing.
+    CHECK(Sorted(br.TreeChildren("").folders) == std::vector<std::string>{"effects", "units"});
+    br.NavigateTo("");
+    CHECK(Sorted(br.Current().folders) == std::vector<std::string>{"effects", "units"});
+    CHECK(br.Current().folderTotal == 2);
 
     // And ticking the box brings them back, without reopening the storage.
     br.SetEnabledTypes(br.AvailableTypes());
+    CHECK(Sorted(br.Current().folders) == std::vector<std::string>{"effects", "textures", "units"});
+    CHECK(Sorted(br.TreeChildren("").folders) ==
+          std::vector<std::string>{"effects", "textures", "units"});
+    br.NavigateTo("units\\human\\footman");
     CHECK(br.Current().modelFiles.size() == models + kImages);
     CHECK(br.TreeChildren("units\\human\\footman").files.size() == models + kImages);
 }

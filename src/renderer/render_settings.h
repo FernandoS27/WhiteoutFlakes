@@ -407,6 +407,24 @@ public:
         if (s.textureSize != 512u && s.textureSize != 1024u && s.textureSize != 2048u)
             wowShadows_.textureSize = 1024u;
     }
+    // 12.1's ground-clutter CVars (RE_DETAIL_DOODAD_DRAW §8): a WMO's detail
+    // doodads draw `density`/256 of what they generate, out to a distance from
+    // `dist` yards and `fade` percent of the model's size. Registered 16, 70, 70.
+    struct WowGroundEffect {
+        u32 density = 16; ///< `groundEffectDensity`, 16-256
+        f32 dist = 70.0f; ///< `groundEffectDist`, 40-500
+        u32 fade = 70;    ///< `groundEffectFade`, percent
+
+        bool operator==(const WowGroundEffect&) const = default;
+    };
+    const WowGroundEffect& GetWowGroundEffect() const {
+        return wowGroundEffect_;
+    }
+    void SetWowGroundEffect(const WowGroundEffect& g) {
+        wowGroundEffect_ = g;
+        wowGroundEffect_.density = g.density < 16u ? 16u : (g.density > 256u ? 256u : g.density);
+        wowGroundEffect_.dist = g.dist < 40.0f ? 40.0f : (g.dist > 500.0f ? 500.0f : g.dist);
+    }
     // 12.1's `SSAO`, 0 (off) to 4 (Ultra): registered 0, the viewer starts at
     // Ultra (decision 1). `SSAOType` is not held: its CACAO is not built, and
     // 12.1 runs ASSAO wherever CACAO is refused.
@@ -415,6 +433,14 @@ public:
     }
     void SetWowSsao(u32 level) {
         wowSsao_.store(level > 4u ? 4u : level);
+    }
+    // 12.1's `waterDetail`, 0 to 3: registered 0. Liquids draw levels 0 and 1
+    // so far, so it holds at most 1.
+    u32 WowWaterDetail() const {
+        return wowWaterDetail_.load();
+    }
+    void SetWowWaterDetail(u32 level) {
+        wowWaterDetail_.store(level > 1u ? 1u : level);
     }
 
     // ---- Debug visualization ----
@@ -837,9 +863,11 @@ private:
     bool poseSolvers_ = true;
     WorldFog worldFog_;
     WowShadows wowShadows_;
+    WowGroundEffect wowGroundEffect_;
     WowZonePlace wowZonePlace_;
     WowPlayerState wowPlayerState_;
     std::atomic<u32> wowSsao_{4};
+    std::atomic<u32> wowWaterDetail_{0};
     GroundQuery groundQuery_;
     u32 groundQueryGeneration_ = 0;
 

@@ -145,6 +145,7 @@ D3D12Device::~D3D12Device() {
     buffers_.Clear();
 
     uploadRing_.Release();
+    constantArena_.Release();
     cbvSrvUavRing_.Release();
     samplerRing_.Release();
     samplerTables_.clear();
@@ -309,7 +310,8 @@ bool D3D12Device::CreateDescriptorPools() {
         return false;
 
     // Two 32-entry SRV tables per draw.
-    if (!cbvSrvUavRing_.Init(device_, D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV, 262144))
+    if (!cbvSrvUavRing_.Init(device_, D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV,
+                             D3D12_MAX_SHADER_VISIBLE_DESCRIPTOR_HEAP_SIZE_TIER_1))
         return false;
     if (!samplerRing_.Init(device_, D3D12_DESCRIPTOR_HEAP_TYPE_SAMPLER, 2048))
         return false;
@@ -594,20 +596,73 @@ void D3D12Device::DeferredRelease(IUnknown* obj) {
 }
 
 void D3D12Device::FlushPendingDeletes(u64 completedFenceValue) {
-    auto it = pendingDeletes_.begin();
-    while (it != pendingDeletes_.end()) {
-        if (it->fenceValue <= completedFenceValue) {
-            if (it->obj)
-                it->obj->Release();
-            it = pendingDeletes_.erase(it);
+    constantArena_.Retire(completedFenceValue);
+    usize keep = 0;
+    for (usize i = 0; i < pendingDeletes_.size(); ++i) {
+        PendingDelete& d = pendingDeletes_[i];
+        if (d.fenceValue <= completedFenceValue) {
+            if (d.obj)
+                d.obj->Release();
         } else {
-            ++it;
+            pendingDeletes_[keep++] = d;
         }
     }
+    pendingDeletes_.resize(keep);
+}
+
+UploadRing::Allocation D3D12Device::Stage(u64 size, u64 alignment) {
+    if (auto alloc = uploadRing_.Allocate(size, alignment); alloc.cpu)
+        return alloc;
+    // More than the ring holds before the GPU catches up (a large model's
+    // first frame, or a headless capture, which never ends a frame): wrapping
+    // would overwrite copies the GPU has not run yet, so carry on in pages.
+    const u64 offset = (overflow_.used + alignment - 1) / alignment * alignment;
+    if (overflow_.resource && overflow_.fence == fenceValue_ + 1 && offset + size <= overflow_.capacity) {
+        overflow_.used = offset + size;
+        return {overflow_.cpu + offset, overflow_.gpu + offset, overflow_.resource, offset};
+    }
+    constexpr u64 kOverflowPage = 64ull * 1024 * 1024;
+    D3D12_HEAP_PROPERTIES hp{};
+    hp.Type = D3D12_HEAP_TYPE_UPLOAD;
+    D3D12_RESOURCE_DESC rd{};
+    rd.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
+    rd.Width = std::max<UINT64>(size, kOverflowPage);
+    rd.Height = 1;
+    rd.DepthOrArraySize = 1;
+    rd.MipLevels = 1;
+    rd.Format = DXGI_FORMAT_UNKNOWN;
+    rd.SampleDesc.Count = 1;
+    rd.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+    ID3D12Resource* resource = nullptr;
+    if (FAILED(device_->CreateCommittedResource(&hp, D3D12_HEAP_FLAG_NONE, &rd,
+                                                D3D12_RESOURCE_STATE_GENERIC_READ, nullptr,
+                                                IID_PPV_ARGS(&resource))))
+        return {};
+    D3D12_RANGE nr{0, 0};
+    void* p = nullptr;
+    if (FAILED(resource->Map(0, &nr, &p))) {
+        SafeRelease(resource);
+        return {};
+    }
+    DeferredRelease(resource);
+    overflow_ = {resource, static_cast<u8*>(p), resource->GetGPUVirtualAddress(), rd.Width, size,
+                 fenceValue_ + 1};
+    return {p, overflow_.gpu, resource, 0};
+}
+
+bool D3D12Device::ReplaceCbvSrvUavHeap() {
+    // The tables already recorded keep reading the old heap until the GPU has
+    // run them.
+    D3D12_DESCRIPTOR_HEAP_DESC hd = cbvSrvUavRing_.Heap()->GetDesc();
+    ID3D12DescriptorHeap* heap = nullptr;
+    if (FAILED(device_->CreateDescriptorHeap(&hd, IID_PPV_ARGS(&heap))))
+        return false;
+    DeferredRelease(cbvSrvUavRing_.Heap());
+    cbvSrvUavRing_.Adopt(heap);
+    return true;
 }
 
 void D3D12Device::FlushGpu() {
-
     if (cmdListOpen_) {
         cmdList_->Close();
         ID3D12CommandList* lists[] = {cmdList_};
@@ -618,9 +673,11 @@ void D3D12Device::FlushGpu() {
     queue_->Signal(fence_, fenceValue_);
     WaitForFence(fenceValue_);
 
+    // The GPU has run everything: both rings are free again, whether or not
+    // a frame ended (a headless run never ends one).
     u64 completed = fence_->GetCompletedValue();
-    uploadRing_.Retire(completed);
-    cbvSrvUavRing_.Retire(completed);
+    uploadRing_.ReclaimAll();
+    cbvSrvUavRing_.ReclaimAll();
     samplerRing_.Retire(completed);
     FlushPendingDeletes(completed);
 }
@@ -631,6 +688,21 @@ BufferHandle D3D12Device::CreateBuffer(const BufferDesc& desc, const void* initi
 
     const bool cpuWritable = hasFlag(desc.usage, BufferUsage::CpuWritable);
     const bool cpuReadable = hasFlag(desc.usage, BufferUsage::CpuReadable);
+
+    // A small per-frame constant reads its arena slice until its first write.
+    if (cpuWritable && hasFlag(desc.usage, BufferUsage::Constant) &&
+        !hasFlag(desc.usage, BufferUsage::ShaderResource) &&
+        !hasFlag(desc.usage, BufferUsage::UnorderedAccess) && desc.size > 0 &&
+        desc.size <= ConstantArena::kMaxSlice && constantArena_.Allocate(device_, desc.size, entry.arena)) {
+        entry.inArena = true;
+        if (initial)
+            std::memcpy(entry.arena.cpu, initial, desc.size);
+        else
+            std::memset(entry.arena.cpu, 0, entry.arena.size);
+        entry.cpuWritableVA = entry.arena.gpu;
+        entry.cpuWritablePtr = entry.arena.cpu;
+        return static_cast<BufferHandle>(buffers_.Insert(std::move(entry)));
+    }
 
     // Every CPU-writable buffer but a per-frame constant keeps a ring of its
     // own (C33); the transient ring keeps the constants.
@@ -689,7 +761,7 @@ BufferHandle D3D12Device::CreateBuffer(const BufferDesc& desc, const void* initi
 
     if (initial && !cpuWritable && !cpuReadable && desc.size > 0) {
 
-        auto alloc = uploadRing_.Allocate(desc.size);
+        auto alloc = Stage(desc.size);
         std::memcpy(alloc.cpu, initial, desc.size);
 
         D3D12_RESOURCE_BARRIER b{};
@@ -770,6 +842,8 @@ void D3D12Device::Destroy(BufferHandle h) {
         if (e->resource && e->slotBase)
             e->resource->Unmap(0, nullptr);
         e->slotBase = nullptr;
+        if (e->inArena)
+            constantArena_.Free(e->arena, fenceValue_ + 1);
         DeferredRelease(e->resource);
         e->resource = nullptr;
         e->cpuWritableVA = 0;
@@ -787,7 +861,7 @@ void D3D12Device::UpdateBuffer(BufferHandle h, const void* data, usize size) {
 
         auto alloc = e->slots > 0 && size <= e->slotStride
                          ? NextSlot(*e)
-                         : uploadRing_.Allocate(size, RingAlignment(e->desc));
+                         : Stage(size, RingAlignment(e->desc));
         std::memcpy(alloc.cpu, data, size);
         e->cpuWritableVA = alloc.gpu;
         e->cpuWritablePtr = alloc.cpu;
@@ -804,7 +878,7 @@ void D3D12Device::UpdateBuffer(BufferHandle h, const void* data, usize size) {
         }
     } else {
 
-        auto alloc = uploadRing_.Allocate(size);
+        auto alloc = Stage(size);
         std::memcpy(alloc.cpu, data, size);
 
         D3D12_RESOURCE_BARRIER b{};
@@ -843,7 +917,7 @@ void* D3D12Device::MapBuffer(BufferHandle h) {
         return nullptr;
 
     auto alloc =
-        e->slots > 0 ? NextSlot(*e) : uploadRing_.Allocate(e->desc.size, RingAlignment(e->desc));
+        e->slots > 0 ? NextSlot(*e) : Stage(e->desc.size, RingAlignment(e->desc));
     e->cpuWritableVA = alloc.gpu;
     e->cpuWritablePtr = alloc.cpu;
 
@@ -935,7 +1009,7 @@ TextureHandle D3D12Device::CreateTexture(const TextureDesc& desc, const void* in
         device_->GetCopyableFootprints(&rd, 0, subresCount, 0, layouts.data(), numRows.data(),
                                        rowSizeBytes.data(), &totalBytes);
 
-        auto alloc = uploadRing_.Allocate(totalBytes, D3D12_TEXTURE_DATA_PLACEMENT_ALIGNMENT);
+        auto alloc = Stage(totalBytes, D3D12_TEXTURE_DATA_PLACEMENT_ALIGNMENT);
 
         const u8* src = static_cast<const u8*>(initialPixels);
         u8* base = static_cast<u8*>(alloc.cpu);
@@ -1164,8 +1238,11 @@ PipelineHandle D3D12Device::CreateGraphicsPipeline(const GraphicsPipelineDesc& d
         d.Format = ToDXGI(ie.format);
         d.InputSlot = ie.inputSlot;
         d.AlignedByteOffset = ie.offset;
-        d.InputSlotClass = D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA;
-        d.InstanceDataStepRate = 0;
+        const bool perInstance =
+            ie.inputSlot < kMaxVertexInputSlots && desc.inputSlotPerInstance[ie.inputSlot];
+        d.InputSlotClass = perInstance ? D3D12_INPUT_CLASSIFICATION_PER_INSTANCE_DATA
+                                       : D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA;
+        d.InstanceDataStepRate = perInstance ? 1 : 0;
         elems.push_back(d);
     }
 

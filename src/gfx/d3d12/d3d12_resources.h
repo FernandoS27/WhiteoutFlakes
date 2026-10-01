@@ -7,6 +7,8 @@
 #include <array>
 #include <cassert>
 #include <cstring>
+#include <map>
+#include <utility>
 #include <vector>
 
 namespace whiteout::flakes::gfx::d3d12 {
@@ -53,6 +55,41 @@ enum class ComputeRP : u32 {
     Count
 };
 
+// Where a small CPU-writable constant keeps what it is read as before its first
+// write (its writes go to the transient ring): a slice of a shared UPLOAD page.
+// A committed resource is at least 64 KB, and a large scene has thousands of
+// these, one bone palette per actor.
+class ConstantArena {
+public:
+    static constexpr u64 kPageBytes = 4ull << 20;
+    static constexpr u64 kMaxSlice = 64ull << 10;
+
+    struct Slice {
+        u32 page = 0;
+        u32 offset = 0;
+        u32 size = 0;
+        u8* cpu = nullptr;
+        D3D12_GPU_VIRTUAL_ADDRESS gpu = 0;
+    };
+    /// False when no page can be made.
+    bool Allocate(ID3D12Device* device, u64 size, Slice& out);
+    /// Reusable once @p fenceValue has completed.
+    void Free(const Slice& slice, u64 fenceValue);
+    void Retire(u64 completedFenceValue);
+    void Release();
+
+private:
+    struct Page {
+        ID3D12Resource* resource = nullptr;
+        u8* cpu = nullptr;
+        D3D12_GPU_VIRTUAL_ADDRESS gpu = 0;
+        u64 used = 0;
+    };
+    std::vector<Page> pages_;
+    std::map<u32, std::vector<Slice>> free_; ///< by size
+    std::vector<std::pair<u64, Slice>> pending_;
+};
+
 struct BufferEntry {
 
     ID3D12Resource* resource = nullptr;
@@ -77,6 +114,10 @@ struct BufferEntry {
     D3D12_CPU_DESCRIPTOR_HANDLE uavCpu{0};
     bool hasSrv = false;
     bool hasUav = false;
+
+    // A small constant's slice of the ConstantArena, in place of `resource`.
+    bool inArena = false;
+    ConstantArena::Slice arena;
 
     void Release() {
         if (resource && slotBase)
@@ -182,6 +223,8 @@ public:
     void BeginFrame(u64 nextFenceValue);
     void EndFrame(u64 signaledFenceValue);
     void Retire(u64 completedFenceValue);
+    /// Frees the whole ring: only once the GPU has run everything recorded.
+    void ReclaimAll();
 
     struct Allocation {
         void* cpu = nullptr;
@@ -189,6 +232,7 @@ public:
         ID3D12Resource* resource = nullptr;
         u64 offset = 0;
     };
+    /// Empty when the frames in flight still hold the room.
     Allocation Allocate(u64 size, u64 alignment = 256);
 
 private:
@@ -216,11 +260,17 @@ public:
     void BeginFrame(u64 nextFenceValue);
     void EndFrame(u64 signaledFenceValue);
     void Retire(u64 completedFenceValue);
+    /// Frees the whole ring: only once the GPU has run everything recorded.
+    void ReclaimAll();
+    /// Continues in @p heap, empty, of the same type and size; the caller
+    /// keeps the old one alive for the work already recorded against it.
+    void Adopt(ID3D12DescriptorHeap* heap);
 
     struct Slice {
         D3D12_CPU_DESCRIPTOR_HANDLE cpu{0};
         D3D12_GPU_DESCRIPTOR_HANDLE gpu{0};
     };
+    /// Empty when the frames in flight still hold the room.
     Slice Allocate(u32 count);
 
     ID3D12DescriptorHeap* Heap() const {
@@ -233,14 +283,15 @@ public:
 private:
     struct Retired {
         u64 fenceValue = 0;
-        u32 head = 0;
+        u64 head = 0;
     };
 
     ID3D12DescriptorHeap* heap_ = nullptr;
     u32 stride_ = 0;
     u32 capacity_ = 0;
-    u32 head_ = 0;
-    u32 tail_ = 0;
+    // Running totals: 64 bits, as the capacity need not divide 2^32.
+    u64 head_ = 0;
+    u64 tail_ = 0;
 
     D3D12_CPU_DESCRIPTOR_HANDLE cpuBase_{0};
     D3D12_GPU_DESCRIPTOR_HANDLE gpuBase_{0};

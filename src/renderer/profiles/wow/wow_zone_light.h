@@ -27,6 +27,7 @@ struct WowZoneColors {
     u32 ground = 0;
     u32 direct = 0;
     u32 sun = 0;
+    std::array<u32, 4> water{}; ///< OceanClose, OceanFar, RiverClose, RiverFar
 };
 
 /// The zone's fog, as `DayNight_CalcColors` leaves it (its CurrentFog and the
@@ -66,6 +67,17 @@ struct WowZoneFog {
     /// LightData field 43, lerped: what a model's AFRA scale multiplies into its
     /// fog strength (WowFogStrength).
     f32 modelFogScale = 1.0f;
+    /// The info's start and end in yards once a WMO fog merge set them
+    /// (MergeWmoFog); otherwise the record takes `scaler·min(far, 3000)` and
+    /// the far clip.
+    bool rangeSet = false;
+    f32 start = 0.0f;
+    f32 end = 0.0f;
+    /// What reg0.z's and reg4.x's densities are scaled by per yard.
+    f32 densityPerYard = 0.0005f;
+    /// reg7.x when the info carries its own in-scatter (the interior record);
+    /// else the light's.
+    std::optional<f32> sunInScatter;
 };
 
 /// One entry of `DayNight_DoAreaLights`' fog list: a layer's own fog, its
@@ -146,6 +158,20 @@ struct WowZoneLight {
     f32 ssaoShadowPower = 0.0f;
     f32 ssaoShadowClamp = 0.0f;
     f32 ssaoK = 0.0f;
+    /// 12.1's cb5 record 0 (6 under water), which interior doodads and a
+    /// WMO's interior-fog batches take: the zone's fog merged with the camera
+    /// WMO's (MergeWmoFog).
+    WowZoneFog interiorFog;
+    /// The liquid surfaces' colours (LightData 15-18: OceanClose, OceanFar,
+    /// RiverClose, RiverFar), byte / 255, and their opacities (LightParams
+    /// 6-9: WaterShallow, WaterDeep, OceanShallow, OceanDeep).
+    std::array<Vector3f, 4> waterColor{};
+    /// LightData's SunColor (field 10), byte / 255: the liquids' specular.
+    Vector3f sunColor = {0.0f, 0.0f, 0.0f};
+    std::array<f32, 4> waterAlpha{0.5f, 1.0f, 0.75f, 1.0f};
+    /// DN+768: how far the WMO fog has taken over, 0 at its portal and 1 from
+    /// 25 yd in; the WMO skybox's weight.
+    f32 wmoFogWeight = 0.0f;
 };
 
 /// What 12.1 picks the light by that the viewer has no world for
@@ -195,6 +221,23 @@ struct WowZoneState {
     /// the host's latest measure of it (WowSunQuad).
     f32 sunVisibility = 0.0f;
     f32 sunVisibilityRaw = 0.0f;
+    /// The WMO fog merge's carried fields, above water [0] and under it [1]
+    /// (MergeWmoFog): what the WMO info never writes, overwritten by a liquid
+    /// veto, and the interior record's end-height colour, frozen while it
+    /// blends. 12.1 builds both pairs each frame; the one not lit here waits.
+    struct WmoFogCarry {
+        f32 sunFogAngle = 0.0f;
+        f32 sunInScatter = 0.0f;
+        Vector4f heightCoefficients = {0.0f, 0.0f, 1.0f, 0.0f};
+        std::optional<Vector3f> endHeightFog;
+    };
+    std::array<WmoFogCarry, 2> wmoFog{};
+    /// The detail doodads' sway phase (`sub_141AB7B90`): advanced at speed 1
+    /// with no weather wind, wrapped at 10π.
+    f32 detailWindPhase = 0.0f;
+    /// The clock the WMO view cull fades doodads on, in seconds: unpaused, so
+    /// a doodad the camera comes near still fades in while playback stands.
+    f64 viewCullClock = 0.0;
 };
 
 /// The host's side of the cloud layers' textures.
@@ -295,6 +338,37 @@ struct WowFogRecords {
     u32 count = 1;
 };
 WowFogRecords MakeWowFogRecords(const WowZoneLight& light, f32 farClip);
+
+/// @p light's interior fog as its record (12.1's record 0, or 6 under water).
+WowFogRecord MakeWowInteriorFogRecord(const WowZoneLight& light, f32 farClip);
+
+/// The camera's WMO fog as the world hands it to the DayNight
+/// (`CWorldScene_UpdateDayNight` 0x141A8FF70).
+struct WowWmoFogView {
+    bool valid = false;        ///< `CMapObj_QueryGroupFog` gave a fog (DN+2648)
+    bool inInterior = false;   ///< a camera group without MOGP 0x48 (DN+2701)
+    f32 portalDistance = 0.0f; ///< dPort, yards (DN+2704)
+    u32 flags = 0;             ///< the fog's MFOG flags; 0x10 and 0x100 are read
+    f32 end = 0.0f;
+    f32 startScalar = 0.0f;
+    u32 color = 0; ///< 0xAARRGGBB
+    f32 underwaterEnd = 0.0f;
+    f32 underwaterStartScalar = 0.0f;
+    u32 underwaterColor = 0;
+};
+
+/// `DayNight_BuildFogInfos`' WMO stage (WMO_RENDER_RE.md part 5 §3) on @p light,
+/// the outdoor light or, @p underwater, the underwater one, after its
+/// in-scatter is set. Sets @p light's interior fog: the zone's blended toward
+/// the WMO's by `min(dPort/25, 1)` while the camera is in an interior, else
+/// the zone's own, at `(1 + t)·0.0005` a yard in an interior and 0.001
+/// outside. In an interior the zone fog takes the blend's range, density,
+/// and above water its height block and mix; its colours stay. @p liquid is
+/// the camera's `LiquidType` row (@p liquidTypeId 0 for none), which can veto
+/// the WMO fog. The fog list is never touched.
+void MergeWmoFog(WowZoneLight& light, const WowWmoFogView& view, f32 farClip, bool underwater,
+                 u32 liquidTypeId, const io::wow::LiquidTypeRow* liquid, bool keepsUnderwaterDensity,
+                 i32 mapId, WowZoneState& state);
 
 /// One params id's fog at @p tod: the same key pair as the colours, with
 /// `DayNight_CalcColors`' per-key fallbacks, at a far clip of @p farClip yards.

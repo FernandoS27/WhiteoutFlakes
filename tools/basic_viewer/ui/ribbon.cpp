@@ -2555,8 +2555,39 @@ void Ribbon::BuildLookGroup() {
                 ImGui::EndPopup();
             }
         }
+        if (wow)
+            BuildWmoDoodadSets(*wow);
         BuildD3Equip();
     });
+}
+
+// A world map object's furniture comes in MODS sets that the placement turns
+// on; set 0 is always there. Absent for every other model.
+void Ribbon::BuildWmoDoodadSets(WowAppearance& wow) {
+    const auto sets = wow.DoodadSets();
+    if (sets.empty())
+        return;
+    const bool open = ui::RibbonButton("##doodadsbtn", ui::Icon::Cube, i18n::tr("toolbar.doodads"));
+    const ui::PopupAnchor anchor = ui::ItemPopupAnchor();
+    if (open)
+        ImGui::OpenPopup("##doodads");
+    if (ShotHolds("##doodads"))
+        ImGui::OpenPopup("##doodads", ImGuiPopupFlags_NoReopen);
+    Tip("toolbar.doodads.tip");
+    ui::SetNextPopupUnder(anchor);
+    if (ImGui::BeginPopup("##doodads")) {
+        for (u32 i = 0; i < static_cast<u32>(sets.size()); ++i) {
+            ImGui::PushID(static_cast<i32>(i));
+            bool on = sets[i].active;
+            ImGui::BeginDisabled(i == 0);
+            const std::string label = sets[i].name.empty() ? std::string("##set") : sets[i].name;
+            if (ImGui::Checkbox(label.c_str(), &on))
+                wow.SetDoodadSetActive(i, on);
+            ImGui::EndDisabled();
+            ImGui::PopID();
+        }
+        ImGui::EndPopup();
+    }
 }
 
 // A creature model leaves its skin blank for the game to fill; this is which

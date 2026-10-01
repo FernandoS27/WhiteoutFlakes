@@ -50,6 +50,16 @@ public:
     virtual std::vector<CharacterOption> CharacterOptions() const = 0;
     virtual void SetCharacterChoice(u32 optionId, u32 choiceIndex) = 0;
 
+    /// One MODS doodad set of the active world map object. Set 0 comes first
+    /// and is always on; the others are the placement's choice.
+    struct DoodadSet {
+        std::string name;
+        bool active = false;
+    };
+    /// Empty when the active model is not a `.wmo` or has no second set.
+    virtual std::vector<DoodadSet> DoodadSets() const = 0;
+    virtual void SetDoodadSetActive(u32 set, bool active) = 0;
+
     /// Re-apply the look passes to the active document's model, when the client
     /// databases land behind a model spawned before them. The ACTIVE document
     /// only: the restyle resolves its actor through the active scene, so

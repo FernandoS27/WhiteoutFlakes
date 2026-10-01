@@ -13,7 +13,10 @@
 
 #include "whiteout/flakes/types.h"
 
+#include <array>
+#include <optional>
 #include <span>
+#include <string>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
@@ -47,6 +50,9 @@ struct LightParamsRow {
     f32 sunAttenuationStart = 0.0f;
     f32 sunAttenuationEnd = 0.0f;
     u32 ssaoSettingsId = 0;
+    /// Fields 6-9: WaterShallowAlpha, WaterDeepAlpha, OceanShallowAlpha,
+    /// OceanDeepAlpha, the liquid surfaces' opacities.
+    std::array<f32, 4> waterAlpha{};
 };
 
 /// One `SSAOSettings` row: fields 3-7. Fields 0-2 have no reader in 12.1.
@@ -85,6 +91,48 @@ struct LiquidTypeRow {
     f32 ambientDarken = 0.0f;
     f32 directDarken = 0.0f;
     u16 lightParamsId = 0;
+    u32 flags = 0; ///< field 2: 0x20, 0x40 and 0x100 steer the WMO fog merge
+    // What a liquid surface draws with (`Liquid_CMaterialSettings_Init`
+    // 0x14352AC50, WMO_RENDER_RE.md part 7 §1).
+    u8 materialId = 0;                   ///< field 14: LiquidMaterial's id
+    std::array<std::string, 6> textures; ///< field 1, for a type without LiquidTypeXTexture rows
+    std::array<u8, 6> frameCounts{};     ///< field 16
+    std::array<u32, 3> colors{};         ///< field 17
+    std::array<f32, 18> floats{};        ///< field 18: the 18 of its 38 the client reads
+    std::array<u32, 4> ints{};           ///< field 19: [0] the depth curve, [1] the frame period (ms)
+    std::array<f32, 4> coefficients{};   ///< field 20
+    /// LiquidTypeXTexture's rows in OrderIndex order, dealt out a slot at a
+    /// time, `max(frameCounts[i], 1)` each: FileDataIDs, 0 for a procedural row.
+    std::array<std::vector<u32>, 6> slotFiles;
+    bool hasTextureRows = false;
+    /// The procedural depth texture a row's Type names: 0 ocean, 1 river,
+    /// 2 WMO water; −1 none.
+    i32 depthTexture = -1;
+    i32 materialFlags = 0; ///< LiquidMaterial field 0: 1 the transparent list
+    i32 lvf = 0;           ///< LiquidMaterial field 1
+};
+
+/// One `GroundEffectDoodad` row: a detail doodad kind as the draw reads it
+/// (RE_DETAIL_DOODAD_DRAW §7.1).
+struct GroundEffectDoodadRow {
+    u32 modelFileId = 0; ///< field 0
+    u32 flags = 0;       ///< field 1: bit 0 aligns an instance to its triangle
+    f32 sway = 0.0f;     ///< field 2: the wind's amplitude
+    f32 bend = 0.0f;     ///< field 3: the push's bend weight
+    f32 minScale = 1.0f; ///< fields 4-5
+    f32 maxScale = 1.0f;
+    f32 yawMin = 0.0f; ///< fields 6-7, degrees
+    f32 yawMax = 0.0f;
+    u32 colorRamp = 0; ///< field 8: a TerrainColorGradingRamp, 0 for none
+};
+
+/// One `TerrainColorGradingRamp` row: the distances a detail doodad's colour
+/// grading runs between, its 32³ LUT and its distance ramp.
+struct ColorGradingRampRow {
+    i32 nearDistance = 0;
+    i32 farDistance = 0;
+    u32 lutFileId = 0;
+    u32 rampFileId = 0;
 };
 
 /// One `AreaTable` row's part in the character light (`CGWorldFrame_UpdateDayNight`
@@ -124,6 +172,8 @@ struct LightDataRow {
     u32 sun = 0;
     u32 horizon = 0;
     u32 ground = 0;
+    /// Fields 15-18: OceanClose, OceanFar, RiverClose, RiverFar.
+    std::array<u32, 4> water{};
     // Fog.
     f32 fogEnd = 0.0f;
     f32 fogScaler = 0.0f;
@@ -170,6 +220,11 @@ public:
     const SsaoSettingsRow* FindSsao(u32 id) const;
     const LiquidTypeRow* FindLiquidType(u32 id) const;
     const AreaRow* FindArea(u32 id) const;
+    const GroundEffectDoodadRow* FindGroundEffectDoodad(u32 id) const;
+    const ColorGradingRampRow* FindColorGradingRamp(u32 id) const;
+    /// `WmoMaxScale`'s row for the root @p wmoFileId: the density its detail
+    /// doodads are capped to.
+    std::optional<f32> WmoMaxScale(u32 wmoFileId) const;
 
     /// @p paramsId's keys, sorted by time as the client's parent index sorts
     /// them: the file does not keep them in order.
@@ -207,6 +262,9 @@ private:
     std::unordered_set<i32> singleUnderwaterFogMaps_;
     std::unordered_map<u32, LiquidTypeRow> liquidTypes_;
     std::unordered_map<u32, AreaRow> areas_;
+    std::unordered_map<u32, GroundEffectDoodadRow> groundEffectDoodads_;
+    std::unordered_map<u32, ColorGradingRampRow> colorRamps_;
+    std::unordered_map<u32, f32> wmoMaxScales_;
     std::unordered_map<u32, WorldShadowRow> worldShadows_;
     // The cloud keys, grouped by params id in file order.
     std::vector<LightWorldShadowKey> worldShadowKeys_;

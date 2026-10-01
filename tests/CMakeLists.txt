@@ -64,6 +64,10 @@ wdx_add_test(texture_usage_test texture_usage_test.cpp)
 # The sphere-map -> cubemap projection StarCraft II's Spherical envio
 # mappings are decoded through. Device-free, so it is unconditional.
 wdx_add_test(env_cube_test     env_cube_test.cpp)
+# The camera's view volume as culling planes. Device-free.
+wdx_add_test(view_frustum_test view_frustum_test.cpp)
+# The orbit camera's fly and look moves (the viewer's right-button fly).
+wdx_add_test(camera_fly_test camera_fly_test.cpp)
 wdx_add_test(content_ref_test   content_ref_test.cpp)
 # WEM save/load: the profile table, the option list, and the identity gate
 # reaching an adapter. Every fixture is built in memory, so it needs no install
@@ -1699,6 +1703,21 @@ if(WDX_ENABLE_M2)
     # transcription slip in the shader-selection or material-state rules.
     wdx_add_test(m2_shader_select_test m2_shader_select_test.cpp)
     wdx_add_test(m2_material_test m2_material_test.cpp)
+    wdx_add_test(wmo_material_test wmo_material_test.cpp)
+    wdx_add_test(wmo_doodad_test wmo_doodad_test.cpp)
+    # A WMO through every export an `.m2` takes; skips without a WoW install.
+    wdx_add_test(wmo_export_test wmo_export_test.cpp)
+    target_link_libraries(wmo_export_test PRIVATE WhiteoutFlakesConvert)
+    target_include_directories(wmo_export_test PRIVATE
+                               "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer"
+                               "${WhiteoutFlakes_SOURCE_DIR}/tools/common")
+    wdx_add_test(wmo_lights_test wmo_lights_test.cpp)
+    wdx_add_test(wmo_liquid_test wmo_liquid_test.cpp)
+    # 12.1's detail doodads (MDDL) against goldens recorded from the client's own
+    # code under Unicorn; the install supplies the roots and groups.
+    wdx_add_test(wmo_detail_doodad_test wmo_detail_doodad_test.cpp)
+    target_compile_definitions(wmo_detail_doodad_test PRIVATE
+        WDX_WMO_DETAIL_GOLDEN="${CMAKE_CURRENT_SOURCE_DIR}/../tools/wmo_detail_oracle/golden/wmo_detail.json")
     # Bone billboards. Pure: a hand-built model through the real adapter,
     # with every assertion written on the view-space basis the client pins
     # down rather than on our model-space palette.

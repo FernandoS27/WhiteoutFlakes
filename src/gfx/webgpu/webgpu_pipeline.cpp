@@ -803,7 +803,8 @@ PipelineHandle WebGPUDevice::CreateGraphicsPipeline(const GraphicsPipelineDesc& 
         vbl.arrayStride = (i < kMaxVertexInputSlots && desc.inputSlotStrides[i] != 0)
                               ? desc.inputSlotStrides[i]
                               : slotStride[i];
-        vbl.stepMode = wgpu::VertexStepMode::Vertex;
+        vbl.stepMode = (i < kMaxVertexInputSlots && desc.inputSlotPerInstance[i]) ? wgpu::VertexStepMode::Instance
+                                                                                  : wgpu::VertexStepMode::Vertex;
         vbl.attributeCount = static_cast<u32>(slotAttrs[i].size());
         vbl.attributes = slotAttrs[i].data();
     }

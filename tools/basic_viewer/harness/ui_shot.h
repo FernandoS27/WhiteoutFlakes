@@ -19,7 +19,8 @@
 // menu-preferences, hotkeys (Preferences ▸ Hotkeys), hotkeys-conflict (the
 // same with Hide moved onto Cycle Depth's key, in memory only), viewport-menu,
 // settings-general, settings-{wc3,sc2,wow,d3}[-io], animation, export,
-// d3-equip, wow-customize, dialog-mdx, dialog-mdl (Export MDX to a text target:
+// d3-equip, wow-customize, wmo-doodads (a `.wmo`'s doodad sets),
+// dialog-mdx, dialog-mdl (Export MDX to a text target:
 // the dialect row; on a `.wem` both generations live), dialog-m3, dialog-gltf, dialog-saveas,
 // dialog-saveas-mdl, dialog-m3save, dialog-wem, edit-view, edit-view-camera,
 // edit-view-nodes, edit-view-anim, edit-view-geosets (geoset 0 hidden),

@@ -1,6 +1,29 @@
 #include "renderer/debug/draw_trace_hooks.h"
 
+#include <algorithm>
+#include <vector>
+
 namespace whiteout::flakes::renderer::debug {
+
+namespace {
+
+// The top-level actors' handles, sorted, for the map and viewport they were
+// read in: a scene of thousands of doodads would otherwise rank each view
+// against every actor in every pass.
+struct RootRanking {
+    const TraceActorMap* actors = nullptr;
+    usize size = 0;
+    u64 epoch = ~0ull;
+    std::vector<u32> roots;
+};
+RootRanking g_ranking;
+u64 g_rankingEpoch = 0;
+
+} // namespace
+
+void InvalidateTraceRootOrdinals() {
+    ++g_rankingEpoch;
+}
 
 u32 TraceRootOrdinal(const TraceActorMap& actors, u32 handle) {
     auto it = actors.find(handle);
@@ -13,12 +36,18 @@ u32 TraceRootOrdinal(const TraceActorMap& actors, u32 handle) {
             break;
         a = p->second.get();
     }
-    u32 rank = 0;
-    for (const auto& [h, other] : actors) {
-        if (other && !other->IsChild() && h < a->handle)
-            ++rank;
+    if (g_ranking.actors != &actors || g_ranking.size != actors.size() || g_ranking.epoch != g_rankingEpoch) {
+        g_ranking.actors = &actors;
+        g_ranking.size = actors.size();
+        g_ranking.epoch = g_rankingEpoch;
+        g_ranking.roots.clear();
+        for (const auto& [h, other] : actors)
+            if (other && !other->IsChild())
+                g_ranking.roots.push_back(h);
+        std::sort(g_ranking.roots.begin(), g_ranking.roots.end());
     }
-    return rank;
+    return static_cast<u32>(std::lower_bound(g_ranking.roots.begin(), g_ranking.roots.end(), a->handle) -
+                            g_ranking.roots.begin());
 }
 
 u64 HashLightPalette(const bls::FrameInputs& f, i32 lightCount) {

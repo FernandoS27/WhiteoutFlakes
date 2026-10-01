@@ -1,0 +1,35 @@
+# World of Warcraft `.wmo` corpus (WMO_PLAN.md W9).
+#
+# Storage paths, read from the install's CASC through the community listfile
+# like the -M2 arm's. Each line places the camera in renderer units (100 per
+# yard): `|dist=`, `|x=`, `|y=`, `|z=`, `|pitch=`, `|far=`, `|clutter=` for the
+# detail doodads' preset, and `|water=` for `waterDetail`.
+#
+#   scripts/render-diff.ps1 -Record -Golden -Wmo -Exe <build>/standalone/WhiteoutFlakes.exe
+#   scripts/render-diff.ps1 -Check  -Golden -Wmo -Exe <build>/standalone/WhiteoutFlakes.exe
+
+# An old root: no MNLD lights, no LOD, interior and exterior groups.
+world/wmo/azeroth/buildings/chapel/duskwoodchapel.wmo|dist=4000|z=500|far=100000
+
+# Local lights (44 MNLD), shader 13 batches, its LOD levels near and far.
+world/wmo/azeroth/buildings/stormwind/8sw_magetower01.wmo|dist=6000|z=5000|far=100000
+world/wmo/azeroth/buildings/stormwind/8sw_magetower01.wmo|dist=60000|z=5000|far=400000
+
+# The one 12.1 root with a far proxy (MOHD 0x20): the castle at LOD 0, and the
+# proxy's four batches alone from 1500 yards.
+world/wmo/expansion08/vampire/9vm_vampire_castle01.wmo|dist=30000|z=6000|far=400000
+world/wmo/expansion08/vampire/9vm_vampire_castle01.wmo|dist=150000|z=5000|far=400000
+
+# Magma liquids (MLIQ) in an interior.
+world/wmo/dungeon/kl_orgrimmarlavadungeon/lavadungeon.wmo|dist=4000|x=18500|y=2300|z=-6400|pitch=1.2|far=100000
+
+# An exterior pool (group 0, type 13) at waterDetail 0 and 1.
+world/wmo/lorderon/buildings/zulaman/fountain/zulaman_fountain.wmo|dist=3000|z=235|pitch=0.8|far=100000|water=0
+world/wmo/lorderon/buildings/zulaman/fountain/zulaman_fountain.wmo|dist=3000|z=235|pitch=0.8|far=100000|water=1
+
+# Detail doodads (MDDL): an exterior floor, and an interior cave lit by the
+# instance colours, every instance drawn. The default listfile only has autogen
+# names for these: 12be_bloodelf_chessboard01 (6369076) and 12tr_amani_cave01
+# (6693139).
+world/wmo/autogen-names/unknown/17575.wmo|dist=3000|far=100000|clutter=10
+world/wmo/autogen-names/phnalorakksdomain/18039.wmo|dist=1200|x=6000|z=100|pitch=0.3|far=100000|clutter=10

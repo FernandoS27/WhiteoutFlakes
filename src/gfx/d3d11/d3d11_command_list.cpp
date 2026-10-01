@@ -306,6 +306,12 @@ void D3D11CommandList::DrawIndexed(u32 indexCount, u32 firstIndex, i32 baseVerte
     device_.GetD3DContext()->DrawIndexed(indexCount, firstIndex, baseVertex);
 }
 
+void D3D11CommandList::DrawIndexedInstanced(u32 indexCount, u32 instanceCount, u32 firstIndex,
+                                            i32 baseVertex, u32 firstInstance) {
+    device_.GetD3DContext()->DrawIndexedInstanced(indexCount, instanceCount, firstIndex, baseVertex,
+                                                  firstInstance);
+}
+
 void D3D11CommandList::Dispatch(u32 gx, u32 gy, u32 gz) {
     device_.GetD3DContext()->Dispatch(gx, gy, gz);
 }

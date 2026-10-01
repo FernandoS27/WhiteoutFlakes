@@ -164,8 +164,38 @@ WowCascades WowComputeCascades(const WowShadowView& view, const Vector3f& sunDir
             c.ndcMax = {std::max(c.ndcMax.x, q.x), std::max(c.ndcMax.y, q.y), std::max(c.ndcMax.z, q.z)};
         }
     }
+    for (u32 i = 0; i < out.count; ++i) {
+        WowCascade& c = out.layer[i];
+        c.casterMin = {c.radius * c.ndcMin.x, c.radius * c.ndcMin.y, c.radius - 2.0f * out.layer[out.count - 1].radius};
+        c.casterMax = {c.radius * c.ndcMax.x, c.radius * c.ndcMax.y, 2.0f * c.radius};
+    }
     out.layer[out.count] = out.layer[0];
     return out;
+}
+
+bool WowCascadeTouches(const WowCascade& c, const Vector3f& lo, const Vector3f& hi) {
+    // The box through the look (Arvo): the volume is a box there, so its six
+    // planes are the look's axes.
+    const Matrix44f& m = c.lightView;
+    f32 outLo[3], outHi[3];
+    for (u32 j = 0; j < 3; ++j) {
+        outLo[j] = outHi[j] = m.data[3][j];
+        const f32 a[3] = {lo.x, lo.y, lo.z};
+        const f32 b[3] = {hi.x, hi.y, hi.z};
+        for (u32 i = 0; i < 3; ++i) {
+            const f32 e = a[i] * m.data[i][j];
+            const f32 f = b[i] * m.data[i][j];
+            outLo[j] += std::min(e, f);
+            outHi[j] += std::max(e, f);
+        }
+    }
+    constexpr f32 kSlack = 0.019444443f;
+    const f32 vMin[3] = {c.casterMin.x, c.casterMin.y, c.casterMin.z};
+    const f32 vMax[3] = {c.casterMax.x, c.casterMax.y, c.casterMax.z};
+    for (u32 j = 0; j < 3; ++j)
+        if (outHi[j] < vMin[j] - kSlack || outLo[j] > vMax[j] + kSlack)
+            return false;
+    return true;
 }
 
 WowShadowMaskBlock WowBuildShadowMaskBlock(const WowCascades& cascades,

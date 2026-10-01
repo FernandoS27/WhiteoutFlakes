@@ -1566,6 +1566,11 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
         const WowAppearance* wow = app.Features().Wow();
         return wow && !wow->CharacterOptions().empty();
     }
+    if (panel == "wmo-doodads") {
+        ribbon_.HoldPopupOpen("##doodads");
+        const WowAppearance* wow = app.Features().Wow();
+        return wow && !wow->DoodadSets().empty();
+    }
     // Edit Mode: enter it, then put the workspace in the state the shot wants.
     // Refused for a model §1.1 does not allow, which is what makes the harness
     // see the gate rather than only the chrome.

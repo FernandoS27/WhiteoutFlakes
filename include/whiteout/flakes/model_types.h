@@ -693,6 +693,11 @@ struct MeshData {
     /// just promised not to decode.
     MeshBuffer baked;
 
+    /// @brief A second stream stepping once per instance: the mesh is drawn
+    ///        instanced, `instances.VertexCount()` times. Invalid for every
+    ///        other mesh.
+    MeshBuffer instances;
+
     /// @brief A solver rebuilds this geoset's positions and normals every
     ///        frame, so the renderer must keep the upload bytes to patch.
     ///

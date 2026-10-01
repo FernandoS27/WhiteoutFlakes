@@ -29,9 +29,14 @@ constexpr TableFile kZoneLight{"dbfilesclient/zonelight.db2", 1310253, 8};
 constexpr TableFile kZoneLightPoint{"dbfilesclient/zonelightpoint.db2", 1310256, 2};
 constexpr TableFile kMap{"dbfilesclient/map.db2", 1349477, 25};
 constexpr TableFile kLiquidType{"dbfilesclient/liquidtype.db2", 1371380, 21};
+constexpr TableFile kLiquidMaterial{"dbfilesclient/liquidmaterial.db2", 1132538, 2};
+constexpr TableFile kLiquidTypeXTexture{"dbfilesclient/liquidtypextexture.db2", 2261065, 3};
 constexpr TableFile kAreaTable{"dbfilesclient/areatable.db2", 1353545, 23};
 constexpr TableFile kWorldShadow{"dbfilesclient/worldshadow.db2", 4680120, 4};
 constexpr TableFile kLightWorldShadow{"dbfilesclient/lightworldshadow.db2", 4680119, 2};
+constexpr TableFile kGroundEffectDoodad{"dbfilesclient/groundeffectdoodad.db2", 1308057, 9};
+constexpr TableFile kColorGradingRamp{"dbfilesclient/terraincolorgradingramp.db2", 3501705, 4};
+constexpr TableFile kWmoMaxScale{"dbfilesclient/wmomaxscale.db2", 7836461, 1};
 
 std::optional<db::Table> Open(IContentProvider& provider, const TableFile& file) {
     auto bytes = provider.ReadFile(file.path);
@@ -108,6 +113,8 @@ bool LightTables::Load(IContentProvider& provider) {
         r.sunAttenuationStart = row.getFloat(14);
         r.sunAttenuationEnd = row.getFloat(15);
         r.ssaoSettingsId = static_cast<u32>(row.getUInt(11));
+        for (u32 k = 0; k < 4; ++k)
+            r.waterAlpha[k] = row.getFloat(6 + k);
         params_.emplace(r.id, r);
     }
 
@@ -192,12 +199,127 @@ bool LightTables::Load(IContentProvider& provider) {
                 continue;
             LiquidTypeRow r;
             r.id = row.id();
+            r.flags = row.getUInt(2);
             r.maxDarkenDepth = row.getFloat(6);
             r.fogDarken = row.getFloat(7);
             r.ambientDarken = row.getFloat(8);
             r.directDarken = row.getFloat(9);
             r.lightParamsId = static_cast<u16>(row.getUInt(10));
+            // Pallet fields narrower than 32 bits carry junk above their width.
+            r.materialId = static_cast<u8>(row.getUInt(14) & 0xFFu);
+            for (u32 k = 0; k < 6; ++k) {
+                r.textures[k] = std::string(row.getString(1, k));
+                r.frameCounts[k] = static_cast<u8>(row.getUInt(16, k) & 0xFFu);
+            }
+            for (u32 k = 0; k < 3; ++k)
+                r.colors[k] = static_cast<u32>(row.getUInt(17, k));
+            for (u32 k = 0; k < 18; ++k)
+                r.floats[k] = row.getFloat(18, k);
+            for (u32 k = 0; k < 4; ++k) {
+                r.ints[k] = static_cast<u32>(row.getUInt(19, k));
+                r.coefficients[k] = row.getFloat(20, k);
+            }
             liquidTypes_.emplace(r.id, r);
+        }
+    }
+    if (std::optional<db::Table> materials = Open(provider, kLiquidMaterial)) {
+        std::unordered_map<u32, std::pair<i32, i32>> byId;
+        for (usize i = 0; i < materials->rowCount(); ++i) {
+            const db::Row row = materials->row(i);
+            if (!row.isEncrypted())
+                byId.emplace(row.id(), std::pair{static_cast<i32>(row.getInt(0)), static_cast<i32>(row.getInt(1))});
+        }
+        for (auto& [id, r] : liquidTypes_) {
+            if (const auto it = byId.find(r.materialId); it != byId.end()) {
+                r.materialFlags = it->second.first;
+                r.lvf = it->second.second;
+            }
+        }
+    }
+    if (std::optional<db::Table> frames = Open(provider, kLiquidTypeXTexture)) {
+        struct Frame {
+            i32 order;
+            u32 fileId;
+            i32 type;
+        };
+        std::unordered_map<u32, std::vector<Frame>> byType;
+        for (usize i = 0; i < frames->rowCount(); ++i) {
+            const db::Row row = frames->row(i);
+            const std::optional<u32> type = row.relationId();
+            if (row.isEncrypted() || !type)
+                continue;
+            byType[*type].push_back({static_cast<i32>(row.getInt(1)), static_cast<u32>(row.getInt(0)),
+                                     static_cast<i8>(row.getUInt(2) & 0xFFu)});
+        }
+        for (auto& [id, list] : byType) {
+            const auto it = liquidTypes_.find(id);
+            if (it == liquidTypes_.end())
+                continue;
+            LiquidTypeRow& r = it->second;
+            std::stable_sort(list.begin(), list.end(), [](const Frame& a, const Frame& b) { return a.order < b.order; });
+            r.hasTextureRows = !list.empty();
+            usize next = 0;
+            for (u32 slot = 0; slot < 6 && next < list.size(); ++slot) {
+                const usize n = std::max<usize>(r.frameCounts[slot], 1);
+                for (usize k = 0; k < n && next < list.size(); ++k, ++next) {
+                    const Frame& f = list[next];
+                    // A water material's procedural row names its depth texture.
+                    if ((r.materialId == 1 || r.materialId == 3) && f.type != -1)
+                        r.depthTexture = f.type;
+                    r.slotFiles[slot].push_back(f.fileId);
+                }
+            }
+        }
+    }
+    // A type without rows names its depth texture in Texture[1].
+    for (auto& [id, r] : liquidTypes_) {
+        if (r.hasTextureRows)
+            continue;
+        const std::string& t = r.textures[1];
+        r.depthTexture = t == "proceduralOceanDepthTex"  ? 0
+                         : t == "proceduralRiverDepthTex" ? 1
+                         : t == "proceduralWmoWaterTex"   ? 2
+                                                          : -1;
+    }
+
+    // The WMO detail doodads' kinds, colour ramps and density caps.
+    groundEffectDoodads_.clear();
+    if (std::optional<db::Table> doodads = Open(provider, kGroundEffectDoodad)) {
+        for (usize i = 0; i < doodads->rowCount(); ++i) {
+            const db::Row row = doodads->row(i);
+            if (row.isEncrypted())
+                continue;
+            GroundEffectDoodadRow r;
+            r.modelFileId = static_cast<u32>(row.getUInt(0));
+            r.flags = static_cast<u32>(row.getUInt(1));
+            r.sway = row.getFloat(2);
+            r.bend = row.getFloat(3);
+            r.minScale = row.getFloat(4);
+            r.maxScale = row.getFloat(5);
+            r.yawMin = row.getFloat(6);
+            r.yawMax = row.getFloat(7);
+            r.colorRamp = static_cast<u32>(row.getUInt(8));
+            groundEffectDoodads_.emplace(row.id(), r);
+        }
+    }
+    colorRamps_.clear();
+    if (std::optional<db::Table> ramps = Open(provider, kColorGradingRamp)) {
+        for (usize i = 0; i < ramps->rowCount(); ++i) {
+            const db::Row row = ramps->row(i);
+            if (row.isEncrypted())
+                continue;
+            colorRamps_.emplace(row.id(), ColorGradingRampRow{static_cast<i32>(row.getInt(0)),
+                                                              static_cast<i32>(row.getInt(1)),
+                                                              static_cast<u32>(row.getUInt(2)),
+                                                              static_cast<u32>(row.getUInt(3))});
+        }
+    }
+    wmoMaxScales_.clear();
+    if (std::optional<db::Table> scales = Open(provider, kWmoMaxScale)) {
+        for (usize i = 0; i < scales->rowCount(); ++i) {
+            const db::Row row = scales->row(i);
+            if (!row.isEncrypted())
+                wmoMaxScales_.emplace(row.id(), row.getFloat(0));
         }
     }
 
@@ -241,6 +363,8 @@ bool LightTables::Load(IContentProvider& provider) {
         r.sunFogAngle = row.getFloat(29);
         r.horizon = Color(row, 33);
         r.ground = Color(row, 34);
+        for (u32 k = 0; k < 4; ++k)
+            r.water[k] = Color(row, 15 + k);
         r.endFogColor = Color(row, 35);
         r.endFogColorDistance = row.getFloat(36);
         r.fogStartOffset = row.getFloat(37);
@@ -363,6 +487,21 @@ const AreaRow* LightTables::FindArea(u32 id) const {
 const LiquidTypeRow* LightTables::FindLiquidType(u32 id) const {
     const auto it = liquidTypes_.find(id);
     return it != liquidTypes_.end() ? &it->second : nullptr;
+}
+
+const GroundEffectDoodadRow* LightTables::FindGroundEffectDoodad(u32 id) const {
+    const auto it = groundEffectDoodads_.find(id);
+    return it != groundEffectDoodads_.end() ? &it->second : nullptr;
+}
+
+const ColorGradingRampRow* LightTables::FindColorGradingRamp(u32 id) const {
+    const auto it = colorRamps_.find(id);
+    return it != colorRamps_.end() ? &it->second : nullptr;
+}
+
+std::optional<f32> LightTables::WmoMaxScale(u32 wmoFileId) const {
+    const auto it = wmoMaxScales_.find(wmoFileId);
+    return it != wmoMaxScales_.end() ? std::optional<f32>(it->second) : std::nullopt;
 }
 
 u32 LightTables::GlobalLightFor(i32 continentId) const {

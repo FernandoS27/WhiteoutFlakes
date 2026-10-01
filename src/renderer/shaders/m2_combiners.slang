@@ -39,12 +39,17 @@ struct M2PassData
     float4x4 projection;
     float4 cameraPosWS;  // .xyz eye in world space
     WowFogSet fog;       // the zone's fog records
+    WowFogSet interiorFog; // 12.1's record 0 alone: the interior fog
     float4 viewAxis;     // the depth copy's axis: depth = dot(worldPos, xyz) + w
     // 12.1's forward clusters: the `.m2` point lights a blended batch with
     // material 0x8000 sums in its own pixel (.x how many).
     float4 clusterCount;
     float4 clusterPos[kWowClusterLights];   // .xyz world, .w attenuation start
     float4 clusterColor[kWowClusterLights]; // .rgb colour, .w 1/(end − start)
+    float4 clusterOuter[kWowClusterLights]; // WowPointLightTerm's other four rows
+    float4 clusterShape[kWowClusterLights];
+    float4 clusterAxis[kWowClusterLights];
+    float4 clusterCone[kWowClusterLights];
     // 12.1's cb9, the cascades a sorted list filters in its own pixel shader
     // (WowBuildShadowMaskBlock's rows 0-46).
     float4 shadowRows[47];
@@ -76,6 +81,8 @@ struct M2DrawData
     float4 soft;
     float4 edgeFade;     // the EdgeFade vertex shaders' (end, start, exponent)
     float4 tabard[3];    // the guild colours: background, emblem, border (12.1's cb0[10..12])
+    // .x 1: fog id 0, the interior record alone (an interior WMO doodad)
+    float4 fogSource;
 }
 
 // Per-backend binding shifts, mirroring gtao.slang / gaussian_blur.slang.
@@ -557,6 +564,15 @@ float M2LightBufferScale(float ao)
     return ao * k - min(k, 1.0) + 1.0;
 }
 
+// The draw's fog: the zone's list, or for fog id 0 (an interior doodad) the
+// interior record alone, which gives its own colours.
+float4 M2ApplyFog(float4 res, float3 worldPos, bool premultiplied)
+{
+    if (draw.fogSource.x > 0.5)
+        return WowApplyFog(pass.interiorFog, res, worldPos, draw.params.y, premultiplied, true, draw.soft.w);
+    return WowApplyFog(pass.fog, res, worldPos, draw.params.y, premultiplied, true, draw.soft.w);
+}
+
 // The model point lights at this pixel: the opaque lists read the light buffer;
 // a blended batch sums the clusters, which hold lights for material 0x8000 alone.
 float3 M2PointLights(PSInput i)
@@ -568,7 +584,9 @@ float3 M2PointLights(PSInput i)
         let count = int(pass.clusterCount.x + 0.5);
         [loop]
         for (int L = 0; L < count; ++L)
-            lsum += WowPointLightTerm(pass.clusterPos[L], pass.clusterColor[L], i.worldPos, n);
+            lsum += WowPointLightTerm(pass.clusterPos[L], pass.clusterColor[L], pass.clusterOuter[L],
+                                      pass.clusterShape[L], pass.clusterAxis[L], pass.clusterCone[L],
+                                      i.worldPos, n);
     }
     else if (draw.vertexMode.y > 0.5)
     {
@@ -621,8 +639,7 @@ float4 M2Shade(M2Mix m, PSInput i)
     // Fog, last. The mode is not on/off: an additive surface fogged toward the
     // zone's colour would brighten, so the client fogs it toward the colour that
     // is a no-op for its blend (m2_material.h's s_fogModeList).
-    return WowApplyFog(pass.fog, res, i.worldPos, draw.params.y, premultiplied, true,
-                       draw.soft.w);
+    return M2ApplyFog(res, i.worldPos, premultiplied);
 }
 
 // combiners_mod_depth's body, for 12.1's light shafts and cones (pixel shaders 33
@@ -659,7 +676,7 @@ float4 M2ShadeDepth(float4 tex, PSInput i)
         rgb *= shadow * 0.3 + 0.7;
     }
     let res = float4(rgb, alpha * M2Transparency(i) * i.color.a);
-    return WowApplyFog(pass.fog, res, i.worldPos, draw.params.y, bm > 3.5, true, draw.soft.w);
+    return M2ApplyFog(res, i.worldPos, bm > 3.5);
 }
 
 // ---------------------------------------------------------------------------
@@ -1115,8 +1132,7 @@ M2Mix M2Mix_Illum(M2Coords c)
     let premultiplied = bm > 3.5;
     if (premultiplied)
         res.rgb *= transp;
-    return WowApplyFog(pass.fog, res, i.worldPos, draw.params.y, premultiplied, true,
-                       draw.soft.w);
+    return M2ApplyFog(res, i.worldPos, premultiplied);
 }
 
 // uber_3_3, 35 (the client's Combiners_Mod_Mod_Mod_Const): all three layers and

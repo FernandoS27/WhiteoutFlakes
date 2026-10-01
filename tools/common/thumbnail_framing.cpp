@@ -190,6 +190,15 @@ void FrameCameraToModel(Camera& cam, renderer::model::Actor* hero) {
     cam.SetTarget(center);
     cam.SetYaw(Camera::kDefaultYaw - 0.785398f); // −45° toward the left
     cam.SetPitch(0.6f);                          // ~34° up
+    // A model past the orbit's default reach (a city-sized WMO) widens it, and
+    // the clip with it: the far plane well past the model, the near plane as
+    // far out as a 24-bit depth buffer needs at that range. Anything smaller
+    // frames as it always has.
+    cam.SetMaxDistance(maxAxis * 4.0f);
+    if (maxAxis > Camera::kMaxDistance)
+        cam.SetClip((std::max)(Camera::kDefaultNearZ, maxAxis * 4.0e-4f), maxAxis * 4.0f);
+    else
+        cam.SetClip(Camera::kDefaultNearZ, Camera::kDefaultFarZ);
     cam.SetDistance(maxAxis * 1.0f);
 }
 

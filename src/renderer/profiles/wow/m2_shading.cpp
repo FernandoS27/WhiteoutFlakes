@@ -417,7 +417,7 @@ gfx::PipelineHandle M2CombinerShading::GetOrBuildShadowPso(const ShadowPsoKey& k
 }
 
 void M2CombinerShading::DrawShadowCasters(const render_detail::CollectedDrawLists& lists,
-                                          const Matrix44f& lightView, const Matrix44f& projection) {
+                                          const Matrix44f& lightView, const WowCascade& cascade) {
     Init();
     auto* gfxDev = rs_.Pipeline().Gfx();
     auto* cmd = gfxDev ? gfxDev->GetImmediateContext() : nullptr;
@@ -426,7 +426,7 @@ void M2CombinerShading::DrawShadowCasters(const render_detail::CollectedDrawList
     if (auto* c = static_cast<M2PassCb*>(gfxDev->MapBuffer(shadowPassCb_))) {
         *c = M2PassCb{};
         c->view = lightView.transpose();
-        c->projection = projection.transpose();
+        c->projection = cascade.projection.transpose();
         gfxDev->UnmapBuffer(shadowPassCb_);
     }
 
@@ -445,6 +445,9 @@ void M2CombinerShading::DrawShadowCasters(const render_detail::CollectedDrawList
         const render_detail::RenderableView& view = *viewPtr;
         const M2SurfaceTable* table = TableOf(view);
         if (!table || !table->CastsShadows() || !view.geosets)
+            continue;
+        if (view.model && view.model->hasCasterBox &&
+            !WowCascadeTouches(cascade, view.model->casterMin, view.model->casterMax))
             continue;
         // model+932 and the fade F = model+936 · model+880; the entity's own
         // shadow fade is 1 near the area of interest, which every viewer actor is.
@@ -905,19 +908,22 @@ bool M2CombinerShading::BeginPass(const core::PassContext& ctx,
         c->projection = passProj_.transpose();
         c->cameraPosWS = {passCameraPos_.x, passCameraPos_.y, passCameraPos_.z, 0.0f};
         c->fog = FogFor(ctx);
+        c->interiorFog = FogFor(ctx, true);
         c->viewAxis = DepthCopyViewAxis(passView_, passProj_, passCameraPos_);
-        // The forward clusters' lights: the scene's `.m2` point lights, as many
-        // as a cluster holds.
+        // The forward clusters' lights: the scene's, as many as a cluster holds.
         std::vector<WowPointLight> lights;
         if (rs_.Settings().M2ModelLights())
             lights = CollectWowPointLights(rs_.Scene().Actors().All());
         const usize n = std::min<usize>(lights.size(), kWowClusterLights);
         c->clusterCount = {static_cast<f32>(n), 0.0f, 0.0f, 0.0f};
         for (usize i = 0; i < n; ++i) {
-            const WowPointLight& L = lights[i];
-            c->clusterPos[i] = {L.position.x, L.position.y, L.position.z, L.attenuationStart};
-            c->clusterColor[i] = {L.color.x, L.color.y, L.color.z,
-                                  1.0f / std::max(L.attenuationEnd - L.attenuationStart, 1.0e-5f)};
+            const WowLightRows r = WowLightRowsOf(lights[i]);
+            c->clusterPos[i] = r.posStart;
+            c->clusterColor[i] = r.colorInv;
+            c->clusterOuter[i] = r.outer;
+            c->clusterShape[i] = r.shape;
+            c->clusterAxis[i] = r.axis;
+            c->clusterCone[i] = r.cone;
         }
         for (usize r = 0; r < 47; ++r)
             c->shadowRows[r] = ctx.shadowRows ? ctx.shadowRows[r] : Vector4f{0.0f, 0.0f, 0.0f, 0.0f};
@@ -945,9 +951,13 @@ M2CombinerShading::LightBlockCb M2CombinerShading::LightBlockFor(const M2LocalLi
     return b;
 }
 
-M2CombinerShading::FogCb M2CombinerShading::FogFor(const core::PassContext& ctx) const {
+M2CombinerShading::FogCb M2CombinerShading::FogFor(const core::PassContext& ctx, bool interior) const {
     FogCb f;
-    const WowFogRecords records = MakeWowFogRecords(rs_.Scene().WowZoneLight(), kWowFarClip);
+    WowFogRecords records = MakeWowFogRecords(rs_.Scene().WowZoneLight(), kWowFarClip);
+    if (interior) {
+        records.count = 1;
+        records.rec[0] = MakeWowInteriorFogRecord(rs_.Scene().WowZoneLight(), kWowFarClip);
+    }
     for (u32 r = 0; r < records.count; ++r)
         for (u32 i = 0; i < 14; ++i)
             f.reg[r * 14 + i] = records.rec[r].reg[i];
@@ -1083,11 +1093,19 @@ void M2CombinerShading::Draw(const render_detail::DrawItem& item, const core::Pa
         c->params = {static_cast<f32>(shaderBlend), static_cast<f32>(state.fog),
                      state.lit ? 1.0f : 0.0f,
                      static_cast<f32>(M2EnvModeFor(surf->vertexShader))};
-        // A unit's ambients take the character ambient multiplier.
-        c->light = LightBlockFor(item.view->wowUnit ? M2UnitLighting(passLighting_,
-                                                                     rs_.Scene().WowZoneLight().characterAmbient)
-                                                    : passLighting_,
-                                 bc.ambientAdd);
+        // An interior WMO doodad lights by its own light instead of the zone's;
+        // a unit's ambients take the character ambient multiplier.
+        M2LocalLighting lighting = passLighting_;
+        if (const auto& own = table->DoodadLight()) {
+            M2LightInfo light = *own;
+            light.direction = whiteout::transform_normal(light.direction, item.view->worldTransform);
+            M2Lighting doodad;
+            doodad.AddLight(light);
+            lighting = doodad.Resolve({0.0f, 0.0f, 0.0f});
+        } else if (item.view->wowUnit) {
+            lighting = M2UnitLighting(passLighting_, rs_.Scene().WowZoneLight().characterAmbient);
+        }
+        c->light = LightBlockFor(lighting, bc.ambientAdd);
         // .x the bone-wind mode (M2Surface::windMode), 0 on every other model.
         // .y where the point lights come from: the light buffer for an opaque
         // list while the prepass makes one, the clusters for material 0x8000.
@@ -1110,6 +1128,7 @@ void M2CombinerShading::Draw(const render_detail::DrawItem& item, const core::Pa
         c->edgeFade = {surf->edgeFade.x, surf->edgeFade.y, surf->edgeFade.z, 0.0f};
         for (u32 t = 0; t < 3; ++t)
             c->tabard[t] = M2UnpackColor(kM2DefaultTabardColors[t]);
+        c->fogSource = {table->InteriorFog() ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f};
         gfxDev->UnmapBuffer(drawCb_);
     }
 

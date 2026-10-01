@@ -70,8 +70,11 @@ public:
     void SetState(ModelId model, i32 emitterId, const RibbonState& st);
 
     /// @brief Tick one model's emitters. FrameTicker calls this per actor so
-    ///        the visibility gate stays where actor state lives.
-    void SimulateModel(ModelId model, f32 dt);
+    ///        the visibility gate stays where actor state lives. A @p frozen
+    ///        model (a profile's cull: not seen) owes the time instead, and
+    ///        takes it whole when next ticked (`CRibbonEmitter_Update`
+    ///        0x1419B5D70: the trail restarts).
+    void SimulateModel(ModelId model, f32 dt, bool frozen = false);
     /// @brief Tick every registered emitter. Used by tests and headless tools.
     void Simulate(f32 dt);
 
@@ -108,6 +111,8 @@ private:
     /// caller keeps, the same contract ParticleService runs under.
     mutable std::mutex mutex_;
     std::map<EmitterKey, RibbonEmitter> emitters_;
+    /// Per frozen model, the time its emitters owe (SimulateModel).
+    std::map<ModelId, f32> owed_;
 };
 
 } // namespace whiteout::flakes::renderer::ribbon

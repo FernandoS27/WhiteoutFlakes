@@ -39,6 +39,7 @@ constexpr Place kPlaces[] = {
     {hotkeys::kSkin, "ribbon.mode.skin"},       {hotkeys::kMaterials, "ribbon.mode.materials"},
     {hotkeys::kAnimations, "ribbon.mode.animations"}, {hotkeys::kProfiles, "ribbon.mode.profiles"},
     {hotkeys::kWorkshop, "ribbon.mode.workshop"}, {hotkeys::kPhysics, "ribbon.mode.physics"},
+    {hotkeys::kFly, "hotkeys.where.fly"},
 };
 
 std::string CommandName(Hotkey hotkey) {

@@ -698,10 +698,11 @@ bool RenderService::EnableLiveSkin(u32 actor) {
             stream.data());
         if (made == gfx::BufferHandle::Invalid)
             continue;
-        // A template's actors share the stream it replaces, and the template
-        // frees it. An actor with no template -- Edit Mode's -- made its own at
-        // upload, and `Release` frees only the copy it owns from here on.
-        if (!a->sourceTemplate)
+        // A template's (or a shared source's) actors share the stream it
+        // replaces, and the owner frees it. An actor with no template -- Edit
+        // Mode's -- made its own at upload, and `Release` frees only the copy it
+        // owns from here on.
+        if (!a->SharesGeometry())
             gfx->Destroy(geo.boneVb);
         geo.boneVb = made;
         geo.ownsBoneVb = true;
@@ -763,9 +764,10 @@ bool RenderService::SetGeosetGeometry(u32 actor, i32 geosetId, std::span<const V
                                       std::span<const Vector4f> tangents, std::span<const Vector2f> uvs,
                                       std::span<const Vector2f> uvs1) {
     model::Actor* a = Scene().Actors().Find(actor);
-    // A template's actors share every geoset buffer (C37): only an actor with
-    // none of its own -- Edit Mode's -- is rewritten.
-    if (!a || a->sourceTemplate)
+    // A template's actors share every geoset buffer (C37), as a shared
+    // source's do: only an actor with none of its own -- Edit Mode's -- is
+    // rewritten.
+    if (!a || a->SharesGeometry())
         return false;
     model::RenderModel& rm = a->render;
     model::GPUGeoset* geo = nullptr;

@@ -15,8 +15,10 @@ using TraceActorMap = std::unordered_map<u32, std::unique_ptr<model::Actor>>;
 
 // Rank of `handle`'s top-level ancestor among the scene's top-level actors, in
 // handle order. See TraceActorRef::rootActor for why a rank and not a handle.
-// Linear in the actor count and only ever reached with tracing on.
+// The ranking is built once per viewport and only ever reached with tracing on.
 u32 TraceRootOrdinal(const TraceActorMap& actors, u32 handle);
+// Drops that ranking: the actors may have changed since the last viewport.
+void InvalidateTraceRootOrdinals();
 
 // FNV-1a over the *resolved* palette — frame.lights[0..n) plus the parallel
 // ambient colours — rather than over a synthesised light ordering. Slot 0 is

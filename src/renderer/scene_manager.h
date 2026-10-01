@@ -6,6 +6,7 @@
 #include "model/model_template_manager.h"
 #include "scene_overlay.h"
 #if WDX_ENABLE_M2
+#include "profiles/wow/wmo_camera.h"
 #include "profiles/wow/wow_wind.h"
 #include "profiles/wow/wow_zone_light.h"
 #endif
@@ -331,6 +332,13 @@ public:
     profiles::wow::WowZoneState& WowZoneState() {
         return wowZoneState_;
     }
+    /// The WMO the camera stands in this frame (FrameTicker, before the zone light).
+    const profiles::wow::WowCameraWmo& WowCameraWmo() const {
+        return wowCameraWmo_;
+    }
+    void SetWowCameraWmo(const profiles::wow::WowCameraWmo& camera) {
+        wowCameraWmo_ = camera;
+    }
     void SetWowZoneLight(const profiles::wow::WowZoneLight& light) {
         wowZoneLight_ = light;
     }
@@ -361,6 +369,7 @@ private:
     profiles::wow::WowWindSource wowWind_;
     profiles::wow::WowZoneLight wowZoneLight_ = profiles::wow::WowZoneLightWithoutData();
     profiles::wow::WowZoneState wowZoneState_;
+    profiles::wow::WowCameraWmo wowCameraWmo_;
 #endif
     model::ActorId nextActorId_ = 1;
     ProductId product_ = ProductId::Neutral;

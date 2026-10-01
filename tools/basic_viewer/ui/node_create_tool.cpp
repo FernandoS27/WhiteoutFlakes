@@ -142,7 +142,7 @@ void NodeCreateTool::Frame(wem::NodeTree& tree, edit::EditSession& session,
     // A right CLICK: a right drag is the orbit, and must not cost the node.
     constexpr f32 kSlop = ui::kMarqueeThreshold;
     if (ImGui::IsMouseReleased(ImGuiMouseButton_Right) &&
-        io.MouseDragMaxDistanceSqr[ImGuiMouseButton_Right] <= kSlop * kSlop) {
+        io.MouseDragMaxDistanceSqr[ImGuiMouseButton_Right] <= kSlop * kSlop && !hotkeys::Flew()) {
         if (draft_.step > 0) {
             Restart(tree, session); // the node in hand
         } else if (chain_ != kNoNode) {

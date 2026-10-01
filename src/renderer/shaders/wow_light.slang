@@ -48,17 +48,39 @@ float3 WowAmbientDirect(WowLightBlock L, float3 nRaw, float3 worldPos, float sha
     return ao * amb + shadow * dir;
 }
 
-// One point light's (att·colour)²·max(N·L, 0) at P (`LightBufferOmni`, and a
-// forward cluster's point light): @p posStart = (position, attenuation start),
-// @p colorInv = (colour, 1/(end − start)).
-float3 WowPointLightTerm(float4 posStart, float4 colorInv, float3 P, float3 N)
+// One local light's (att·colour)²·max(N·L, 0) at P (`LightBufferOmni` and
+// `LightBufferSpotlight`, and a forward cluster's light): @p posStart =
+// (position, attenuation start), @p colorInv = (colour at the light,
+// 1/(end − start)), @p outer = (the colour past the blend, 1 to blend),
+// @p shape = (the blend's near and far distances, 1 for a spot, its cone
+// exponent), @p axis a spot's unit axis, @p cone = (cos(inner/2),
+// cos(outer/2), 1/max(cosI − cosO, 0.01)). A spot attenuates along its axis.
+float3 WowPointLightTerm(float4 posStart, float4 colorInv, float4 outer, float4 shape, float4 axis,
+                         float4 cone, float3 P, float3 N)
 {
     let L = posStart.xyz - P;
     let distSq = dot(L, L);
     let inv = rsqrt(distSq);
-    let att = 1.0 - saturate((distSq * inv - posStart.w) * colorInv.w);
-    let c = colorInv.rgb * att;
-    return c * c * max(dot(L, N) * inv, 0.0);
+    let d = distSq * inv;
+    float3 col = colorInv.rgb;
+    if (outer.w > 0.5)
+    {
+        // smoothstep(far, near, d), written out: SPIR-V's is undefined with
+        // its edges reversed.
+        let t = saturate((d - shape.y) / (shape.x - shape.y));
+        col = lerp(outer.rgb, colorInv.rgb, t * t * (3.0 - 2.0 * t));
+    }
+    let spot = shape.z > 0.5;
+    let reach = spot ? max(dot(axis.xyz, -L), 0.0) : d;
+    let att = 1.0 - saturate((reach - posStart.w) * colorInv.w);
+    let c = col * att;
+    var term = c * c * max(dot(L, N) * inv, 0.0);
+    if (spot)
+    {
+        let cosA = max(dot(axis.xyz, -L * inv), 0.0);
+        term *= cosA < cone.y ? 0.0 : (cone.x >= cosA ? pow(abs((cosA - cone.y) * cone.z), shape.w) : 1.0);
+    }
+    return term;
 }
 
 // The lighting factor an albedo A is multiplied by: sqrt(((amb+dir)A)² + lsum·A²)
@@ -118,8 +140,9 @@ float WowPoly3(float4 c, float x)
 
 // The visibility at @p worldPos. @p band drops the first reg[8].w yards of height
 // off the distance, as the model programs do and the particles' vertex stage
-// does not.
-WowFogTerm WowFogAt(WowFog fog, float3 worldPos, bool band)
+// does not. @p startOffset takes reg[0].w off the distance too, as every list
+// entry does and a WMO's lone second fog record does not.
+WowFogTerm WowFogAt(WowFog fog, float3 worldPos, bool band, bool startOffset = true)
 {
     let rel = (worldPos - fog.frame.xyz) * fog.frame.w;
     let plane = worldPos.z * fog.frame.w + fog.reg[2].w;
@@ -132,7 +155,7 @@ WowFogTerm WowFogAt(WowFog fog, float3 worldPos, bool band)
         p.z -= clamp(rel.z, -H, H);
     }
     let d = length(p);
-    let dd = max(d - fog.reg[0].w - fog.reg[0].x, 0.0);
+    let dd = max(d - (startOffset ? fog.reg[0].w : 0.0) - fog.reg[0].x, 0.0);
     let hf = 1.0 - saturate(plane * fog.reg[3].w);
     t.hp = 1.0 - saturate(WowPoly3(fog.reg[9], hf));
     float F = lerp(exp(-dd * fog.reg[0].z), exp(-dd * fog.reg[4].x), t.hp);

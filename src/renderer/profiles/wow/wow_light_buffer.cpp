@@ -3,6 +3,7 @@
 #include "compiled_shaders.h"
 #include "renderer/core/surface_vocabulary.h"
 #include "renderer/depth_copy/depth_copy_service.h"
+#include "renderer/profiles/wow/wmo_surface_table.h"
 
 #include <algorithm>
 #include <cmath>
@@ -25,6 +26,10 @@ struct LightBufferConstants {
     f32 count[4] = {};
     f32 lightPos[kBatch][4] = {};
     f32 lightColor[kBatch][4] = {};
+    Vector4f lightOuter[kBatch] = {};
+    Vector4f lightShape[kBatch] = {};
+    Vector4f lightAxis[kBatch] = {};
+    Vector4f lightCone[kBatch] = {};
 };
 
 // `LightBuffer_BuildOmniFromCM2Light`: the span never below 1e-5.
@@ -193,18 +198,33 @@ Vector3f WowFlickerLight(const Vector3f& color, const WowLightFlicker& flicker, 
 }
 
 std::vector<WowPointLight> CollectWowPointLights(const model::ActorManager::Map& actors) {
-    std::vector<u32> handles;
-    handles.reserve(actors.size());
-    for (const auto& [h, actor] : actors)
-        handles.push_back(h);
-    // The buffer is a float sum, so its order is fixed.
-    std::sort(handles.begin(), handles.end());
+    // Only the actors that can carry a light, in handle order: the buffer is a
+    // float sum, so its order is fixed.
+    std::vector<std::pair<u32, const model::Actor*>> wmos, m2s;
+    for (const auto& [h, actor] : actors) {
+        const model::Actor* a = actor.get();
+        if (!a)
+            continue;
+        if (a->shadingModel == core::ShadingModelId::WmoUber)
+            wmos.emplace_back(h, a);
+        else if (a->shadingModel == core::ShadingModelId::M2Combiners && !a->render.activeLights.empty())
+            m2s.emplace_back(h, a);
+    }
+    std::sort(wmos.begin(), wmos.end());
+    std::sort(m2s.begin(), m2s.end());
 
     std::vector<WowPointLight> out;
-    for (const u32 h : handles) {
-        const model::Actor* a = actors.at(h).get();
-        if (!a || a->parentVisibility <= 0.02f ||
-            a->shadingModel != core::ShadingModelId::M2Combiners)
+    // The world's lights ahead of the models' (`LightBuffer_Render`): each
+    // WMO placement's for this frame (StepWmoLights).
+    for (const auto& [h, a] : wmos) {
+        const core::ISurfaceTable* t = a->render.surfaceTable.get();
+        if (!t || t->Product() != core::ProductId::Wow || a->parentVisibility <= 0.0f)
+            continue;
+        const auto& frame = static_cast<const WmoSurfaceTable*>(t)->FrameLights();
+        out.insert(out.end(), frame.begin(), frame.end());
+    }
+    for (const auto& [h, a] : m2s) {
+        if (a->parentVisibility <= 0.02f)
             continue;
         // The falloff is the model's scale times its pair, in world units here.
         const Matrix44f& world = a->ScaledWorldTransform();
@@ -233,11 +253,40 @@ Vector3f WowPointLightTerm(const WowPointLight& light, const Vector3f& position,
     if (distSq <= 0.0f)
         return {0.0f, 0.0f, 0.0f};
     const f32 inv = 1.0f / std::sqrt(distSq);
-    const f32 att = 1.0f - std::clamp((distSq * inv - light.attenuationStart) * InvRange(light),
-                                      0.0f, 1.0f);
+    const f32 d = distSq * inv;
+    Vector3f col = light.color;
+    if (light.blend) {
+        const f32 t = std::clamp((d - light.blendFar) / (light.blendNear - light.blendFar), 0.0f, 1.0f);
+        const f32 s = t * t * (3.0f - 2.0f * t);
+        col = {light.outerColor.x + (light.color.x - light.outerColor.x) * s,
+               light.outerColor.y + (light.color.y - light.outerColor.y) * s,
+               light.outerColor.z + (light.color.z - light.outerColor.z) * s};
+    }
+    const Vector3f& a = light.axis;
+    const f32 reach = light.spot ? std::max(-(a.x * L.x + a.y * L.y + a.z * L.z), 0.0f) : d;
+    const f32 att = 1.0f - std::clamp((reach - light.attenuationStart) * InvRange(light), 0.0f, 1.0f);
     const f32 ndl = std::max((L.x * normal.x + L.y * normal.y + L.z * normal.z) * inv, 0.0f);
-    const Vector3f c{light.color.x * att, light.color.y * att, light.color.z * att};
-    return {c.x * c.x * ndl, c.y * c.y * ndl, c.z * c.z * ndl};
+    const Vector3f c{col.x * att, col.y * att, col.z * att};
+    f32 cone = 1.0f;
+    if (light.spot) {
+        const f32 cosA = std::max(-(a.x * L.x + a.y * L.y + a.z * L.z) * inv, 0.0f);
+        const f32 range = 1.0f / std::max(light.cosInner - light.cosOuter, 0.01f);
+        cone = cosA < light.cosOuter ? 0.0f
+               : light.cosInner >= cosA ? std::pow(std::abs((cosA - light.cosOuter) * range), light.falloff)
+                                        : 1.0f;
+    }
+    return {c.x * c.x * ndl * cone, c.y * c.y * ndl * cone, c.z * c.z * ndl * cone};
+}
+
+WowLightRows WowLightRowsOf(const WowPointLight& light) {
+    WowLightRows r;
+    r.posStart = {light.position.x, light.position.y, light.position.z, light.attenuationStart};
+    r.colorInv = {light.color.x, light.color.y, light.color.z, InvRange(light)};
+    r.outer = {light.outerColor.x, light.outerColor.y, light.outerColor.z, light.blend ? 1.0f : 0.0f};
+    r.shape = {light.blendNear, light.blendFar, light.spot ? 1.0f : 0.0f, light.falloff};
+    r.axis = {light.axis.x, light.axis.y, light.axis.z, 0.0f};
+    r.cone = {light.cosInner, light.cosOuter, 1.0f / std::max(light.cosInner - light.cosOuter, 0.01f), 0.0f};
+    return r;
 }
 
 void WowLightBufferService::Init(gfx::IGFXDevice& gfx, gfx::GfxApi api) {
@@ -345,6 +394,11 @@ bool WowLightBufferService::Run(gfx::IGFXCommandList* cmd, std::span<const WowPo
             c.lightColor[i][1] = L.color.y;
             c.lightColor[i][2] = L.color.z;
             c.lightColor[i][3] = InvRange(L);
+            const WowLightRows rows = WowLightRowsOf(L);
+            c.lightOuter[i] = rows.outer;
+            c.lightShape[i] = rows.shape;
+            c.lightAxis[i] = rows.axis;
+            c.lightCone[i] = rows.cone;
         }
         if (void* p = gfx_->MapBuffer(cb_)) {
             std::memcpy(p, &c, sizeof(c));

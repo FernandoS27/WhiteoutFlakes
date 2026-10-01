@@ -427,6 +427,22 @@ set(SHADER_ENTRIES
     "m2_combiners.slang|psM2PrepassOpaque|fragment|kM2Ps_PrepassOpaque"
     "m2_combiners.slang|vsM2Shadow|vertex|kM2Vs_Shadow"
     "m2_combiners.slang|psM2Shadow|fragment|kM2Ps_Shadow"
+    # WMO batches: 12.1's `uber` program and its prepasses.
+    "wmo_uber.slang|vsWmo|vertex|kWmoVs"
+    "wmo_uber.slang|psWmo|fragment|kWmoPs"
+    "wmo_uber.slang|psWmoPrepass|fragment|kWmoPsPrepass"
+    "wmo_uber.slang|psWmoPrepassOpaque|fragment|kWmoPsPrepassOpaque"
+    "wmo_uber.slang|psWmoDebug|fragment|kWmoPsDebug"
+    "wmo_uber.slang|vsWmoShadow|vertex|kWmoShadowVs"
+    "wmo_uber.slang|psWmoShadow|fragment|kWmoShadowPs"
+    "wow_liquid.slang|vsLiquidWater|vertex|kLiquidWaterVs|wmo"
+    "wow_liquid.slang|psLiquidWater|fragment|kLiquidWaterPs|wmo"
+    "wow_liquid.slang|vsLiquidMagma|vertex|kLiquidMagmaVs|wmo"
+    "wow_liquid.slang|psLiquidMagma|fragment|kLiquidMagmaPs|wmo"
+    "wow_liquid.slang|vsLiquidProcWater|vertex|kLiquidProcWaterVs|wmo"
+    "wow_liquid.slang|psLiquidMediumWater|fragment|kLiquidMediumWaterPs|wmo"
+    "wow_detail_doodad.slang|vsDetailDoodad|vertex|kDetailDoodadVs|wmo"
+    "wow_detail_doodad.slang|psDetailDoodad|fragment|kDetailDoodadPs|wmo"
     # M3 simple material (M3_SIMPLE_MATERIAL_DESIGN.md): forward and MRT pixel
     # entries share one shading function; the split exists because Vulkan
     # rejects a PS declaring outputs the pass never binds.
@@ -480,6 +496,7 @@ set(SHADER_ENTRIES
     "d3_overlay.slang|vsD3OverlaySkinned|vertex|kD3OverlaySkinnedVS|overlay"
     "unlit_overlay.slang|vsUnlitOverlay|vertex|kUnlitOverlayVS|overlay"
     "unlit_overlay.slang|vsUnlitOverlaySkinned|vertex|kUnlitOverlaySkinnedVS|overlay"
+    "wmo_overlay.slang|vsWmoOverlay|vertex|kWmoOverlayVS|overlay"
     "wc3_overlay.slang|vsWc3HdOverlay|vertex|kWc3HdOverlayVS|wc3"
     "wc3_overlay.slang|vsWc3HdOverlayPalette|vertex|kWc3HdOverlayPaletteVS|wc3"
     "wc3_overlay.slang|vsWc3HdOverlayBoneBuffer|vertex|kWc3HdOverlayBoneBufferVS|wc3"
@@ -524,11 +541,15 @@ foreach(entry IN LISTS SHADER_ENTRIES)
             list(APPEND entry_deps
                 "${CMAKE_CURRENT_SOURCE_DIR}/externals/Wc3Shaders/wc3_shaders/wc3_shaders.slang"
                 "${SHADER_SRC_DIR}/mesh_overlay.slang")
+        elseif(flag_set STREQUAL "wmo")
+            set(entry_flags -warnings-disable 39001)
+            list(APPEND entry_deps "${SHADER_SRC_DIR}/wmo_uber.slang")
         elseif(flag_set STREQUAL "overlay")
             set(entry_flags -warnings-disable 39001)
             list(APPEND entry_deps "${SHADER_SRC_DIR}/mesh_overlay.slang"
                 "${SHADER_SRC_DIR}/m2_combiners.slang" "${SHADER_SRC_DIR}/m3_standard.slang"
-                "${SHADER_SRC_DIR}/d3_standard.slang" "${SHADER_SRC_DIR}/unlit.slang")
+                "${SHADER_SRC_DIR}/d3_standard.slang" "${SHADER_SRC_DIR}/unlit.slang"
+                "${SHADER_SRC_DIR}/wmo_uber.slang")
         endif()
     endif()
 
@@ -1597,6 +1618,7 @@ if(WDX_ENABLE_M2)
         src/io/wow/light_tables.cpp
         src/io/wow/particle_color_table.cpp
         src/io/wow/wind_settings_table.cpp
+        src/io/wow/wmo_model_adapter.cpp
         src/renderer/profiles/wow/m2_lighting.cpp
         src/renderer/profiles/wow/m2_lod.cpp
         src/renderer/profiles/wow/m2_material.cpp
@@ -1605,6 +1627,15 @@ if(WDX_ENABLE_M2)
         src/renderer/profiles/wow/m2_decal.cpp
         src/renderer/profiles/wow/m2_sort.cpp
         src/renderer/profiles/wow/m2_surface_table.cpp
+        src/renderer/profiles/wow/wmo_camera.cpp
+        src/renderer/profiles/wow/wmo_lights.cpp
+        src/renderer/profiles/wow/wmo_liquid.cpp
+        src/renderer/profiles/wow/wmo_detail_doodads.cpp
+        src/renderer/profiles/wow/wmo_cull.cpp
+        src/renderer/profiles/wow/wmo_doodads.cpp
+        src/renderer/profiles/wow/wmo_material.cpp
+        src/renderer/profiles/wow/wmo_shading.cpp
+        src/renderer/profiles/wow/wmo_surface_table.cpp
         src/renderer/profiles/wow/wow_character_appearance.cpp
         src/renderer/profiles/wow/wow_replaceable_textures.cpp
         src/renderer/profiles/wow/wow_vegetation.cpp

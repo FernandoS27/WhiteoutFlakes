@@ -138,6 +138,7 @@ private:
     void BuildProfilesGroup();
     void BuildWorkshopGroup();
     void BuildWowControls(WowAppearance& wow);
+    void BuildWmoDoodadSets(WowAppearance& wow);
     void BuildD3Equip();
     /// The widest caption of the rows in one group, so its controls line up.
     f32 RowLabelWidth(const char* const* keys, i32 count) const;

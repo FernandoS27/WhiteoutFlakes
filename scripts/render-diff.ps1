@@ -54,6 +54,12 @@ param(
     #   .\scripts\render-diff.ps1 -Record -M2 -Golden
     #   .\scripts\render-diff.ps1 -Check  -M2 -Golden -LazyAnim   # must ALL MATCH
     [switch]$LazyAnim,
+    # The `.wmo` arm: the -M2 arm's install and keys, one placement (three
+    # z-fight), and a camera per corpus line: `|dist=`, `|x=`, `|y=`, `|z=`
+    # (renderer units), `|pitch=`, `|far=`, `|clutter=<1..10>` for the detail
+    # doodads' preset, and `|water=<0..3>` for `waterDetail` (keys `_w<n>`).
+    #   .\scripts\render-diff.ps1 -Record -Wmo -Golden
+    [switch]$Wmo,
 
     # The `id;path` listfile and TACT keys the -M2 arm resolves its corpus with.
     [string]$Listfile = 'C:/Projects/WhiteoutLib/Corpus/community-listfile.csv',
@@ -229,8 +235,8 @@ if (-not (Test-Path $BaselineDir)) {
 
 $mode = if ($Hd) { 'hd' } else { 'sd' }
 if ($Unlit) { $mode += '_unlit' }
-if ((@($M2, $M3, $M3Anim, $M3Ribbon, $M3Particle, $Sc2Mat, $D3, $Gltf) | Where-Object { $_ }).Count -gt 1) {
-    Write-Error '-M2, -M3, -M3Anim, -M3Ribbon, -M3Particle, -Sc2Mat, -D3 and -Gltf are separate arms: pass one of them.'
+if ((@($M2, $Wmo, $M3, $M3Anim, $M3Ribbon, $M3Particle, $Sc2Mat, $D3, $Gltf) | Where-Object { $_ }).Count -gt 1) {
+    Write-Error '-M2, -Wmo, -M3, -M3Anim, -M3Ribbon, -M3Particle, -Sc2Mat, -D3 and -Gltf are separate arms: pass one of them.'
     exit 2
 }
 if ($Solvers -and -not $M3Anim) {
@@ -242,20 +248,23 @@ if ($DebugLight -and -not $Sc2Mat) {
     exit 2
 }
 if (($PSBoundParameters.ContainsKey('Listfile') -or $PSBoundParameters.ContainsKey('TactKeys') -or
-     $WowShadows -ge 0 -or $WowSsao -ge 0) -and -not $M2) {
-    Write-Error '-Listfile, -TactKeys, -WowShadows and -WowSsao are -M2 arms.'
+     $WowShadows -ge 0 -or $WowSsao -ge 0) -and -not ($M2 -or $Wmo)) {
+    Write-Error '-Listfile, -TactKeys, -WowShadows and -WowSsao are -M2 and -Wmo arms.'
     exit 2
 }
-if ($M2) {
+# The WoW arms read their corpus from the install's CASC by storage path.
+$wow = $M2 -or $Wmo
+if ($wow) {
     foreach ($f in @($Listfile, $TactKeys)) {
         if (-not (Test-Path $f)) {
             Write-Error "Not found: $f"
             exit 2
         }
     }
-    $mode = 'm2'
+    $mode = if ($Wmo) { 'wmo' } else { 'm2' }
     if (-not $PSBoundParameters.ContainsKey('CorpusFile')) {
-        $CorpusFile = "$PSScriptRoot/../tools/particle_diff/corpus_m2.txt"
+        $CorpusFile = if ($Wmo) { "$PSScriptRoot/../tools/particle_diff/corpus_wmo.txt" }
+                      else { "$PSScriptRoot/../tools/particle_diff/corpus_m2.txt" }
     }
 }
 if ($M3 -or $M3Anim) {
@@ -347,7 +356,7 @@ $entries = Get-Content $CorpusFile |
     Where-Object { $_ -ne '' } |
     ForEach-Object {
         $line = $_
-        $e = [ordered]@{ Path = $line; Seq = ''; Switch = ''; Layer = ''; Blend = ''; Weight = ''; Anim = ''; Subtrack = ''; NoGlobals = $false; D3Equip = @(); D3Dyes = @(); D3Sheathed = $false; Tag = ''; Light = ''; Area = '' }
+        $e = [ordered]@{ Path = $line; Seq = ''; Switch = ''; Layer = ''; Blend = ''; Weight = ''; Anim = ''; Subtrack = ''; NoGlobals = $false; D3Equip = @(); D3Dyes = @(); D3Sheathed = $false; Tag = ''; Light = ''; Area = ''; Camera = [ordered]@{} }
         # Any corpus line may carry `|seq=<name>` after the path. `|` and not
         # whitespace, because the WC3/WoW corpora have paths with spaces in
         # them — this is what lets the bare arms pin a model in the one
@@ -360,7 +369,12 @@ $entries = Get-Content $CorpusFile |
             $parts = $line -split '\|'
             $e.Path = $parts[0].Trim()
             for ($t = 1; $t -lt $parts.Count; $t++) {
-                if ($parts[$t].Trim() -notmatch '^(?<k>seq|light|area)=(?<v>.+)$' -or ($Matches.k -ne 'seq' -and -not $M2)) {
+                $token = $parts[$t].Trim()
+                if ($Wmo -and $token -match '^(?<k>dist|x|y|z|pitch|far|clutter|water)=(?<v>.+)$') {
+                    $e.Camera[$Matches.k] = $Matches.v.Trim()
+                    continue
+                }
+                if ($token -notmatch '^(?<k>seq|light|area)=(?<v>.+)$' -or ($Matches.k -ne 'seq' -and -not $wow)) {
                     Write-Error "Malformed |token '$($parts[$t])' in: $line"
                     exit 2
                 }
@@ -426,8 +440,8 @@ $failed = @()
 foreach ($entry in $entries) {
     $rel = $entry.Path
     # A storage path: a miss shows up as a failed spawn, not here.
-    $model = if ($M2) { $rel } else { Join-Path $CorpusRoot $rel }
-    if (-not $M2 -and -not (Test-Path $model)) {
+    $model = if ($wow) { $rel } else { Join-Path $CorpusRoot $rel }
+    if (-not $wow -and -not (Test-Path $model)) {
         Write-Host "SKIP (missing): $rel" -ForegroundColor DarkYellow
         continue
     }
@@ -440,7 +454,7 @@ foreach ($entry in $entries) {
     # start sequence joins the key so one model can appear in the corpus more
     # than once — different sequences of the same unit are different baselines,
     # not a collision.
-    $key = (($rel -replace '[\\/ ]', '_') -replace '\.(mdx|m2|m3|app|acr)$', '') + "_$mode"
+    $key = (($rel -replace '[\\/ ]', '_') -replace '\.(mdx|m2|m3|app|acr|wmo)$', '') + "_$mode"
     if ($entry.Seq)  { $key += '_' + ($entry.Seq -replace '[^A-Za-z0-9]', '') }
     if ($entry.Anim) { $key += '_' + ([IO.Path]::GetFileNameWithoutExtension($entry.Anim) -replace '[^A-Za-z0-9]', '') }
     # Sub-track and globals join the key so the shield-on and shield-off runs of
@@ -452,6 +466,8 @@ foreach ($entry in $entries) {
     if ($entry.Tag) { $key += '_' + ($entry.Tag -replace '[^A-Za-z0-9]', '') }
     if ($entry.Light) { $key += '_light' + ($entry.Light -replace '[^0-9]', '') }
     if ($entry.Area) { $key += '_area' + ($entry.Area -replace '[^0-9]', '') }
+    if ($entry.Camera.Contains('dist')) { $key += '_d' + ($entry.Camera['dist'] -replace '[^0-9]', '') }
+    if ($entry.Camera.Contains('water')) { $key += '_w' + ($entry.Camera['water'] -replace '[^0-9]', '') }
     $trace = Join-Path $BaselineDir "$key.txt"
     $image = Join-Path $BaselineDir "$key.raw"
 
@@ -470,8 +486,19 @@ foreach ($entry in $entries) {
         $model = $glb
     }
 
+    $distance = if ($entry.Camera.Contains('dist')) { $entry.Camera['dist'] } else { $CameraDistance }
     $argv = @('--draw-trace', $model, '--trace-frames', $Frames,
-              '--draw-trace-camera-distance', $CameraDistance)
+              '--draw-trace-camera-distance', $distance)
+    if ($Wmo) {
+        $argv += @('--draw-trace-instances', 1)
+        foreach ($k in @('x', 'y', 'z')) {
+            if ($entry.Camera.Contains($k)) { $argv += @("--draw-trace-camera-target-$k", $entry.Camera[$k]) }
+        }
+        if ($entry.Camera.Contains('pitch')) { $argv += @('--draw-trace-camera-pitch', $entry.Camera['pitch']) }
+        if ($entry.Camera.Contains('far')) { $argv += @('--draw-trace-camera-far', $entry.Camera['far']) }
+        if ($entry.Camera.Contains('clutter')) { $argv += @('--draw-trace-wow-ground-clutter', $entry.Camera['clutter']) }
+        if ($entry.Camera.Contains('water')) { $argv += @('--draw-trace-wow-water-detail', $entry.Camera['water']) }
+    }
     # A glTF import derives into Reforged, which draws HD by construction.
     if ($Gltf) { $argv += '--draw-trace-hd' }
     if ($entry.Anim)   { $argv += @('--attach-anim', (Join-Path $CorpusRoot $entry.Anim)) }
@@ -509,7 +536,7 @@ foreach ($entry in $entries) {
     if ($EdgeMark -gt 0) { $argv += @('--draw-trace-edge-mark', $EdgeMark) }
     if ($Hover -ne '') { $argv += @('--draw-trace-hover', $Hover) }
     if ($LazyAnim) { $argv += '--draw-trace-lazy-anim' }
-    if ($M2) { $argv += @('--draw-trace-game', 'wow', '--listfile', $Listfile, '--tact-keys', $TactKeys) }
+    if ($wow) { $argv += @('--draw-trace-game', 'wow', '--listfile', $Listfile, '--tact-keys', $TactKeys) }
     if ($WowShadows -ge 0) { $argv += @('--draw-trace-wow-shadows', $WowShadows) }
     if ($WowSsao -ge 0) { $argv += @('--draw-trace-wow-ssao', $WowSsao) }
     if ($entry.Light) { $argv += @('--draw-trace-wow-light', $entry.Light) }

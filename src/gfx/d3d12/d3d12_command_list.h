@@ -53,6 +53,8 @@ public:
 
     void Draw(u32 vertexCount, u32 firstVertex) override;
     void DrawIndexed(u32 indexCount, u32 firstIndex, i32 baseVertex) override;
+    void DrawIndexedInstanced(u32 indexCount, u32 instanceCount, u32 firstIndex, i32 baseVertex,
+                              u32 firstInstance) override;
     void Dispatch(u32 gx, u32 gy, u32 gz) override;
 
     void OnFrameBegin();
@@ -62,6 +64,9 @@ public:
 
 private:
     void EnsureDescriptorHeapsBound();
+    // A draw's tables, from one slice: a heap change mid-list can then only
+    // come before any of them is set.
+    DescriptorHeapRing::Slice AllocateDescriptors(u32 count);
     void ApplyGraphicsBindings();
     void ApplyComputeBindings();
     void PromoteSrv(BufferHandle, ShaderStage);

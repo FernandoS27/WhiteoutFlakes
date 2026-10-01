@@ -63,6 +63,7 @@ namespace whiteout::flakes::io {
 class IContentProvider;
 class M2ModelAdapter;
 class M3ModelAdapter;
+class WmoModelAdapter;
 class D3ModelAdapter;
 struct WemDocument;
 } // namespace whiteout::flakes::io
@@ -73,10 +74,15 @@ namespace whiteout::flakes::renderer::profiles::sc2_heroes {
 class Sc2ModelCatalog;
 } // namespace whiteout::flakes::renderer::profiles::sc2_heroes
 
+namespace whiteout::flakes::renderer::animation {
+struct SkinningData;
+}
+
 namespace whiteout::flakes::renderer::model {
 
 struct Actor;
 struct ModelTemplate;
+struct SharedGeometry;
 enum class ActorRole : u8;
 
 class ModelLoader {
@@ -190,6 +196,20 @@ public:
     Actor* SpawnChildFromSource(Actor& parent, ActorRole role, std::shared_ptr<IModelSource> source,
                                 u32 forceHandle = 0);
 
+    // What every actor SpawnSharedChild makes from one source shares: the
+    // source's one Build(), its skinning tables, and the geometry the first
+    // upload makes. The spawning loop holds it; the actors keep the geometry.
+    struct SharedSpawn {
+        std::shared_ptr<const ModelData> data;
+        std::shared_ptr<SharedGeometry> geometry;
+        std::shared_ptr<animation::SkinningData> skinning;
+    };
+    // SpawnChildFromSource for many copies of one model (a WMO's doodads):
+    // built once, staged without its vertices, and each geoset uploaded once
+    // for all of them.
+    Actor* SpawnSharedChild(Actor& parent, ActorRole role, const std::shared_ptr<IModelSource>& source,
+                            SharedSpawn& shared);
+
     // One M2 model particle's geometry model, spawned as a PE1-role child of
     // @p owner. @p key is `EmitterDesc::ChildModelPath()` — a path, or `#<id>`
     // when GPID named the model by fileDataID, which every shipped record does.
@@ -245,6 +265,18 @@ public:
     // False when the handle is dead or the actor was not spawned from an `.m2`,
     // which is a caller's cue to fall back to a reload.
     bool RestyleWowModel(u32 actorHandle, const ContentRef& ref);
+
+    /// @brief World map object @p actorHandle's doodad sets besides set 0,
+    ///        which is always on. Empty for a dead handle or another format.
+    std::vector<u16> WmoDoodadSets(u32 actorHandle);
+    /// @brief The names of world map object @p actorHandle's doodad sets, MODS
+    ///        order, set 0 first. Empty for a dead handle or another format.
+    std::vector<std::string> WmoDoodadSetNames(u32 actorHandle);
+    /// @brief Turn @p actorHandle's doodad sets to @p sets, set 0 staying on:
+    ///        the ambient its interior batches read (MAVG picks by set) is
+    ///        rebuilt and the doodads respawned. False when the handle is
+    ///        dead or not a `.wmo`.
+    bool SetWmoDoodadSets(u32 actorHandle, std::vector<u16> sets);
 #endif
 
 #if WDX_ENABLE_M3
@@ -374,8 +406,14 @@ private:
                  const std::vector<SkinWeightData>& skinWeights,
                  const std::vector<ParticleEmitterConfig>& particleConfigs,
                  const std::vector<effects::RibbonEmitterConfig>& ribbonConfigs,
-                 const std::vector<CollisionShapeData>& collisions, u32 forceHandle = 0);
+                 const std::vector<CollisionShapeData>& collisions, u32 forceHandle = 0,
+                 SharedSpawn* shared = nullptr);
     u32 AddModelByPath(const std::string& mdxPath, const Matrix44f& initialTm);
+    // SpawnUnitFromSource's body, on a Build() already made (shared or not).
+    Actor* SpawnUnitFromData(const std::shared_ptr<IModelSource>& source, const ModelData& data,
+                             const Matrix44f& initialTm, u32 forceHandle, SharedSpawn* shared);
+    // The linking half of SpawnChild, applied to a source-spawned @p child.
+    void LinkSourceChild(Actor& parent, Actor& child, ActorRole role);
 
     // Stage a freshly-allocated Actor against a parsed template — populates
     // staged textures/materials, particle/ribbon/PE1 emitters, and event
@@ -423,9 +461,13 @@ private:
     /// "which kind of emitter is this" is decided once.
     void AddM2Emitter(u32 handle, i32 index, std::shared_ptr<const particle::EmitterDesc> desc,
                       const core::ParticleBehavior& behavior);
-    /// The geometry model behind @p key, parsed once and shared. Null (and
-    /// remembered as null) when nothing resolves it.
+    /// The `.m2` behind @p key (a particle's geometry model, a WMO doodad),
+    /// parsed once and shared. Null (and remembered as null) when nothing
+    /// resolves it.
     std::shared_ptr<io::M2ModelAdapter> ResolveParticleModel(const std::string& key);
+    /// Spawn @p wmo's doodads as `.m2` children of @p actor for the sets its
+    /// table holds, replacing any already there.
+    void SpawnWmoDoodads(Actor& actor, io::WmoModelAdapter& wmo);
     /// Parse the geometry model and hold its texture slots on the owning actor,
     /// so the first particle birth is not the first time an asset is asked for.
     void PreloadModelParticleGeometry(u32 handle, const std::string& key);

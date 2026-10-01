@@ -15,6 +15,7 @@
 #include "whiteout/flakes/model_types.h"
 #include "whiteout/flakes/types.h"
 
+#include <functional>
 #include <vector>
 
 namespace whiteout::flakes::renderer::particle {
@@ -116,6 +117,8 @@ struct ParticleStreams {
     MultiTexGeometry* multiTex = nullptr;
     /// Diablo III: index-parallel with @ref vertices.
     D3VertexStream* d3 = nullptr;
+    /// A model whose emitters the viewport does not draw (a profile's cull).
+    std::function<bool(ModelId)> hidden;
 };
 
 } // namespace whiteout::flakes::renderer::particle

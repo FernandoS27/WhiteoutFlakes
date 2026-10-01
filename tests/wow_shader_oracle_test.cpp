@@ -93,6 +93,33 @@ constexpr Family kAssaoFamilies[] = {
     {"vertex", "assao", 2977709},
 };
 
+// The WMO batch programs: `uber` for every MOMT shader and its alpha-keyed
+// prepass, `prepassmapobj` for an opaque batch's.
+constexpr Family kWmoFamilies[] = {
+    {"pixel", "uber", 2977272},
+    {"pixel", "prepassmapobj", 2977204},
+};
+constexpr Family kWmoVertexFamilies[] = {
+    {"vertex", "uber", 2977862},
+};
+constexpr Family kLiquidFamilies[] = {
+    {"pixel", "water", 2977281},
+    {"pixel", "magma", 2977160},
+    {"pixel", "mediumwater", 2977186},
+};
+constexpr Family kLiquidVertexFamilies[] = {
+    {"vertex", "water", 2977864},
+    {"vertex", "magma", 2977793},
+    {"vertex", "procwater", 2977836},
+};
+// The WMO detail doodads' one family, both stages.
+constexpr Family kDetailFamilies[] = {
+    {"pixel", "detaildoodad", 2977101},
+};
+constexpr Family kDetailVertexFamilies[] = {
+    {"vertex", "detaildoodad", 2977745},
+};
+
 // The families into @p dir; false when the install lacks one.
 template <std::size_t N>
 bool FetchFamilies(io::FileContentProvider& provider, const Family (&families)[N],
@@ -180,4 +207,39 @@ TEST_CASE("the WoW ASSAO programs compute what 12.1's do", "[wow][oracle][instal
 
 TEST_CASE("a projected M2 batch shades its receivers as 12.1's does", "[wow][oracle][install]") {
     CheckOracle("projected", kProjectedFamilies);
+}
+
+TEST_CASE("a WMO batch shades as 12.1's uber does", "[wow][wmo][oracle][install]") {
+    CheckOracle("wmo", kWmoFamilies);
+}
+
+TEST_CASE("an alpha-keyed WMO batch's prepass keys and writes 12.1's normal",
+          "[wow][wmo][oracle][install]") {
+    CheckOracle("wmo_prepass", kWmoFamilies);
+}
+
+TEST_CASE("an opaque WMO batch's prepass writes 12.1's normal", "[wow][wmo][oracle][install]") {
+    CheckOracle("wmo_prepass_opaque", kWmoFamilies);
+}
+
+TEST_CASE("a WMO batch's vertex stage generates UVs and colours as 12.1's uber does",
+          "[wow][wmo][oracle][install]") {
+    CheckOracle("wmo_vertex", kWmoVertexFamilies);
+}
+
+TEST_CASE("a WMO liquid shades as 12.1's water and magma programs do", "[wow][wmo][liquid][oracle][install]") {
+    CheckOracle("liquid", kLiquidFamilies);
+}
+
+TEST_CASE("a WMO liquid's vertex stage places and maps as 12.1's does", "[wow][wmo][liquid][oracle][install]") {
+    CheckOracle("liquid_vertex", kLiquidVertexFamilies);
+}
+
+TEST_CASE("WMO detail doodads shade as 12.1's detaildoodad does", "[wow][wmo][mddl][oracle][install]") {
+    CheckOracle("detail", kDetailFamilies);
+}
+
+TEST_CASE("WMO detail doodads place, sway and fade as 12.1's detaildoodad does",
+          "[wow][wmo][mddl][oracle][install]") {
+    CheckOracle("detail_vertex", kDetailVertexFamilies);
 }

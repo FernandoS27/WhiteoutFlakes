@@ -28,7 +28,8 @@ bool WheelPopup::QuickRightClick() {
     // (node_create_tool.cpp's own rule).
     constexpr f32 kSlop = ui::kMarqueeThreshold;
     return ImGui::IsMouseReleased(ImGuiMouseButton_Right) &&
-           ImGui::GetIO().MouseDragMaxDistanceSqr[ImGuiMouseButton_Right] <= kSlop * kSlop;
+           ImGui::GetIO().MouseDragMaxDistanceSqr[ImGuiMouseButton_Right] <= kSlop * kSlop &&
+           !hotkeys::Flew();
 }
 
 void WheelPopup::Open(ImVec2 centre, bool harness) {

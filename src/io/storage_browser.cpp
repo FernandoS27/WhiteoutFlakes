@@ -69,6 +69,24 @@ StorageKind ClassifyStorage(const std::string& path) {
     return StorageKind::Folder;
 }
 
+namespace {
+
+// `…_NNN` or `…_NNN_lodN`: the listfile's names for a root's group files.
+bool IsWmoGroupName(std::string_view stem) {
+    const auto digits = [](std::string_view s) {
+        return !s.empty() && std::all_of(s.begin(), s.end(), [](char c) { return c >= '0' && c <= '9'; });
+    };
+    if (stem.size() > 5 && stem[stem.size() - 5] == '_' && (stem[stem.size() - 4] == 'l' ||
+                                                             stem[stem.size() - 4] == 'L') &&
+        (stem[stem.size() - 3] == 'o' || stem[stem.size() - 3] == 'O') &&
+        (stem[stem.size() - 2] == 'd' || stem[stem.size() - 2] == 'D') &&
+        digits(stem.substr(stem.size() - 1)))
+        stem.remove_suffix(5);
+    return stem.size() > 4 && stem[stem.size() - 4] == '_' && digits(stem.substr(stem.size() - 3));
+}
+
+} // namespace
+
 BrowseType BrowseTypeOfFile(std::string_view fileName) {
     const auto dot = fileName.find_last_of('.');
     if (dot == std::string_view::npos)
@@ -80,6 +98,10 @@ BrowseType BrowseTypeOfFile(std::string_view fileName) {
         return BrowseType::Effects;
     if (ext == "m2")
         return BrowseType::M2;
+    // A root only: its groups, `<root>_NNN.wmo` and `<root>_NNN_lodN.wmo`, are
+    // pieces the root loads, not models of their own.
+    if (ext == "wmo")
+        return IsWmoGroupName(fileName.substr(0, dot)) ? BrowseType::None : BrowseType::Wmo;
     if (ext == "m3")
         return BrowseType::M3;
     // Both halves of a Diablo III drawable: the `.acr` is what a host names,
@@ -103,10 +125,10 @@ BrowseType BrowseTypesFor(ProductId game) {
     case ProductId::Wc3:
         return BrowseType::Models | BrowseType::Effects | BrowseType::Textures;
     case ProductId::Wow:
-        // `.m2` and textures. A WoW install also ships `.wmo`, `.adt` and the
-        // rest of a world, none of which this draws, so offering a filter for
-        // them would be offering an empty grid.
-        return BrowseType::M2 | BrowseType::Textures;
+        // `.m2`, `.wmo` roots and textures. A WoW install also ships `.adt`
+        // and the rest of a world, none of which this draws, so offering a
+        // filter for them would be offering an empty grid.
+        return BrowseType::M2 | BrowseType::Wmo | BrowseType::Textures;
     case ProductId::Sc2:
         return BrowseType::M3 | BrowseType::Textures;
     case ProductId::D3:
@@ -114,8 +136,8 @@ BrowseType BrowseTypesFor(ProductId game) {
     default:
         // Nobody said, which is what a loose folder is: show everything rather
         // than guess which half of a mixed directory was meant.
-        return BrowseType::Models | BrowseType::Effects | BrowseType::M2 | BrowseType::M3 |
-               BrowseType::Actor | BrowseType::Textures;
+        return BrowseType::Models | BrowseType::Effects | BrowseType::M2 | BrowseType::Wmo |
+               BrowseType::M3 | BrowseType::Actor | BrowseType::Textures;
     }
 }
 
@@ -198,6 +220,8 @@ const char* BrowseTypeLabel(BrowseType one) {
         return "Effects (.pkb/.pkfx)";
     case BrowseType::M2:
         return "Models (.m2)";
+    case BrowseType::Wmo:
+        return "World objects (.wmo)";
     case BrowseType::M3:
         return "Models (.m3)";
     case BrowseType::Actor:
@@ -442,11 +466,13 @@ void StorageBrowser::Insert(const std::string& original, const std::string& disp
     SplitSegments(display, segs);
     if (segs.empty())
         return;
+    const BrowseType type = BrowseTypeOfFile(segs.back());
     Node* node = &tree_;
     for (size_t i = 0; i + 1 < segs.size(); ++i) {
         const std::string key = ToLower(segs[i]);
         node->folderDisplay.emplace(key, segs[i]);
         node = &node->folders[key];
+        node->holds = node->holds | type;
     }
     const std::string key = ToLower(segs.back());
     auto [it, fresh] = node->files.emplace(key, Node::File{segs.back(), original, authoritative});
@@ -750,12 +776,19 @@ const StorageBrowser::Node* StorageBrowser::NodeAt(const std::string& displayPat
     return node;
 }
 
+bool StorageBrowser::HoldsEnabled(const Node& parent, const std::string& key) const {
+    auto it = parent.folders.find(key);
+    return it != parent.folders.end() && Any(it->second.holds & enabled_);
+}
+
 void StorageBrowser::Refresh() {
     listing_ = Listing{};
     const Node* node = NodeAt(currentPath_);
     if (node) {
         const bool filtered = !filter_.empty();
         for (const auto& [key, disp] : node->folderDisplay) {
+            if (!HoldsEnabled(*node, key))
+                continue;
             ++listing_.folderTotal;
             if (!filtered || MatchesFilter(disp, filter_))
                 listing_.folders.push_back(disp);
@@ -846,6 +879,8 @@ StorageBrowser::TreeListing StorageBrowser::TreeChildren(const std::string& disp
     if (filtered)
         EnsureTreeCache();
     for (const auto& [key, disp] : node->folderDisplay) {
+        if (!HoldsEnabled(*node, key))
+            continue;
         if (filtered && !treeKeep_.count(ToLower(ChildDisplay(displayPath, disp))))
             continue;
         out.folders.push_back(disp);

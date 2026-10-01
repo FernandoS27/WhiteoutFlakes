@@ -43,6 +43,11 @@ void ApplyD3Outfit(renderer::RenderService& renderer, renderer::SceneManager& sc
                    const cli::AnimScenario& anim, const std::filesystem::path& model,
                    const std::string& contentRoot);
 
+/// Turn a world map object's doodad sets on, before the settle. A no-op
+/// without `--wmo-doodad-sets` or `.m2` support compiled out.
+void ApplyWmoDoodadSets(renderer::RenderService& renderer, Actors spawned,
+                        const cli::AnimScenario& anim);
+
 /// Merge each `.m3a` into every spawned `.m3`, before the scenario resolves a
 /// sequence name. Nullopt on success, else the exit code.
 std::optional<i32> AttachAnimations(Actors spawned, std::span<const std::filesystem::path> files);

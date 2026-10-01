@@ -74,7 +74,10 @@ public:
             fn(it->first, *it->second);
     }
 
-    void Simulate(f32 dt);
+    // Step every emitter by @p dt, but those of a model @p frozen names (a
+    // profile's cull: not seen this frame), which owe the time instead and
+    // take it whole, with this step, when next stepped.
+    void Simulate(f32 dt, const std::function<bool(ModelId)>& frozen = {});
 
     // Moves out everything the child-model emitters produced during the last
     // Simulate. Empty when no such emitter is registered.
@@ -119,6 +122,8 @@ private:
 
     // Accumulated during Simulate, moved out by DrainChildModelEvents.
     std::vector<ChildModelEvent> childEvents_;
+    // Per frozen model, the time its emitters owe (Simulate).
+    std::map<ModelId, f32> owed_;
 
     f32 emissionScaler_ = 1.0f;
     GroundQuery groundQuery_;

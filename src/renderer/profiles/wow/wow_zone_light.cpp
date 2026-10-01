@@ -226,6 +226,8 @@ WowZoneColors EvaluateWowZoneColors(std::span<const io::wow::LightDataRow> keys,
     out.ground = LerpColor(from->ground, to->ground, f);
     out.direct = LerpColor(from->direct, to->direct, f);
     out.sun = LerpColor(from->sun, to->sun, f);
+    for (u32 k = 0; k < 4; ++k)
+        out.water[k] = LerpColor(from->water[k], to->water[k], f);
     // More than half the rows store no horizon or ground at all.
     if (out.horizon == 0)
         out.horizon = out.ambient;
@@ -383,12 +385,13 @@ WowFogRecord MakeWowFogRecord(const WowZoneLight& light, f32 farClip) {
         return r;
     }
     const WowZoneFog& f = light.fog;
-    // The far clip at rest: the smoothed end has caught up with it.
+    // The far clip at rest: the smoothed end, min(max(end, 277.5), far), has
+    // caught up with it.
     const f32 far = std::min(farClip, 1300.0f);
-    const f32 end = std::max(far, 277.5f);
-    const f32 start = f.scaler * std::min(far, 3000.0f);
-    // `DayNight_BuildFogInfos`: an outdoor record's densities per yard.
-    constexpr f32 k = 0.0005f;
+    const f32 end = f.rangeSet ? f.end : far;
+    const f32 start = f.rangeSet ? f.start : f.scaler * std::min(far, 3000.0f);
+    // `DayNight_BuildFogInfos`: the record's densities per yard.
+    const f32 k = f.densityPerYard;
     // `DayNight_BuildFogInfos` floors the density at 0.5, then doubles the
     // underwater record's.
     r.reg[0] = {start, end, std::max(f.density, 0.5f) * light.fogDensityScale * k, 0.0f};
@@ -398,7 +401,7 @@ WowFogRecord MakeWowFogRecord(const WowZoneLight& light, f32 farClip) {
     r.reg[4] = {f.heightDensity * k, f.endFog.x, f.endFog.y, f.endFog.z};
     r.reg[5] = {f.sunFogAngle, f.sunFog.x, f.sunFog.y, f.sunFog.z};
     r.reg[6] = v4(f.heightFog, f.endColorDistance);
-    r.reg[7] = {light.sunInScatter, 0.0f, 1.0f, 1.0f};
+    r.reg[7] = {f.sunInScatter.value_or(light.sunInScatter), 0.0f, 1.0f, 1.0f};
     // Toward the sun: the direction it travels, reversed and made unit.
     const Vector3f s = light.sunDirection;
     const f32 len = std::sqrt(s.x * s.x + s.y * s.y + s.z * s.z);
@@ -430,9 +433,218 @@ WowFogRecords MakeWowFogRecords(const WowZoneLight& light, f32 farClip) {
     return out;
 }
 
+WowFogRecord MakeWowInteriorFogRecord(const WowZoneLight& light, f32 farClip) {
+    WowZoneLight interior = light;
+    interior.fog = light.interiorFog;
+    return MakeWowFogRecord(interior, farClip);
+}
+
+namespace {
+
+u8 ToByte(f32 c) {
+    return static_cast<u8>(std::lround(c * 255.0f));
+}
+
+// `DayNight_BlendWmoFogInfo`'s colour: per byte `z + (u32(w8·(w − z)) >> 8)`,
+// the WMO's outright at 255.
+Vector3f FogByteBlend(const Vector3f& z, const Vector3f& w, i32 w8) {
+    if (w8 == 0)
+        return z;
+    if (w8 == 255)
+        return w;
+    const auto ch = [&](f32 a, f32 b) {
+        const i32 za = ToByte(a), wb = ToByte(b);
+        const u8 o = static_cast<u8>(za + (static_cast<u32>(w8 * (wb - za)) >> 8));
+        return static_cast<f32>(o) * 0.0039215689f;
+    };
+    return {ch(z.x, w.x), ch(z.y, w.y), ch(z.z, w.z)};
+}
+
+// `DayNight_CalcColors` makes an unauthored height curve (0, 0, 1, 0) before
+// anything blends it.
+Vector4f FogHeightCurve(const Vector4f& h) {
+    return h.x * h.x + h.y * h.y + h.z * h.z + h.w * h.w <= 1.1920929e-7f ? Vector4f{0.0f, 0.0f, 1.0f, 0.0f}
+                                                                        : h;
+}
+
+// `DayNight_FogInfoFromWmoFog` 0x1434813C0; the fields it never writes are
+// @p carry's.
+WowZoneFog WmoFogInfo(f32 fogEnd, f32 startScalar, u32 color, f32 far, bool keepsUnderwaterDensity,
+                      const WowZoneState::WmoFogCarry& carry) {
+    WowZoneFog w;
+    const Vector3f c = Unpack(color);
+    w.skyFog = w.endFog = w.sunFog = w.heightFog = w.endHeightFog = c;
+    f32 e = std::min(fogEnd, far);
+    const f32 s = e * startScalar;
+    w.rangeSet = true;
+    w.start = s;
+    w.end = e;
+    w.density = w.heightDensity = 1.0f;
+    if (e < 30.0f) {
+        w.end = 30.0f;
+        e = 30.0f;
+    }
+    if (!keepsUnderwaterDensity) {
+        const f32 band = e - s;
+        const f32 span = std::min(far, 700.0f) - 200.0f;
+        const f32 d = (band > span || span <= 0.0f) ? 1.5f : (1.0f - band / span) * 5.5f + 1.5f;
+        w.density = w.heightDensity = d;
+        w.end = far;
+        if (s < 0.0f)
+            w.start = 0.0f;
+    }
+    w.height = -10000.0f;
+    w.heightScaler = 1.0f;
+    w.zScalar = 0.0f;
+    w.startOffset = 0.0f;
+    w.mix = 1.0f;
+    w.endColorDistance = 10000.0f;
+    w.sunFogAngle = carry.sunFogAngle;
+    w.sunInScatter = carry.sunInScatter;
+    w.heightCoefficients = carry.heightCoefficients;
+    return w;
+}
+
+// `DayNight_BlendWmoFogInfo` 0x14347C4F0: @p z toward @p w by @p t. The
+// end-height colour is not written, so it stays @p endHeightFog.
+WowZoneFog BlendWmoFogInfo(const WowZoneFog& z, const WowZoneFog& w, f32 t, bool underwater,
+                           const Vector3f& endHeightFog) {
+    WowZoneFog o = z;
+    const i32 w8 = static_cast<u8>(std::lrint(t * 255.0f)); // cvtss2si: to nearest
+    o.skyFog = FogByteBlend(z.skyFog, w.skyFog, w8);
+    o.endFog = FogByteBlend(z.endFog, w.endFog, w8);
+    o.sunFog = FogByteBlend(z.sunFog, w.sunFog, w8);
+    o.heightFog = FogByteBlend(z.heightFog, w.heightFog, w8);
+    o.endHeightFog = endHeightFog;
+    const f32 u = 1.0f - t;
+    o.start = u * z.start + t * w.start;
+    o.end = u * z.end + t * w.end;
+    o.density = u * z.density + t * w.density;
+    if (w.height >= -9999.0f || underwater) {
+        const f32 t3 = t * t * t;
+        o.height = (1.0f - t3) * z.height + t3 * w.height;
+        o.heightScaler = u * z.heightScaler + t * w.heightScaler;
+        o.heightDensity = u * z.heightDensity + t * w.heightDensity;
+        o.zScalar = u * z.zScalar + t * w.zScalar;
+        const Vector4f& a = z.heightCoefficients;
+        const Vector4f& b = w.heightCoefficients;
+        o.heightCoefficients = {a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t,
+                                a.w + (b.w - a.w) * t};
+    } else {
+        // The outdoor WMO info's height is −10000: the zone keeps its plane,
+        // and its height density goes toward the WMO's density.
+        o.heightDensity = u * z.heightDensity + t * w.density;
+        o.zScalar = u * z.zScalar;
+    }
+    o.sunFogAngle = u * z.sunFogAngle + t * w.sunFogAngle;
+    o.endColorDistance = u * z.endColorDistance + t * w.endColorDistance;
+    o.sunInScatter = u * z.sunInScatter.value_or(0.0f) + t * w.sunInScatter.value_or(0.0f);
+    o.mix = u * z.mix + t;
+    return o;
+}
+
+} // namespace
+
+void MergeWmoFog(WowZoneLight& light, const WowWmoFogView& view, f32 farClip, bool underwater,
+                 u32 liquidTypeId, const io::wow::LiquidTypeRow* liquid, bool keepsUnderwaterDensity,
+                 i32 mapId, WowZoneState& state) {
+    WowZoneState::WmoFogCarry& carry = state.wmoFog[underwater ? 1 : 0];
+    const f32 far = std::min(farClip, 1300.0f); // DN+68
+
+    // The zone's info: its range made explicit, as `DayNight_FogInfoFromLight` builds it.
+    WowZoneFog zone = light.fog;
+    if (!zone.rangeSet) {
+        zone.rangeSet = true;
+        zone.start = light.fog.scaler * std::min(far, 3000.0f);
+        zone.end = far;
+    }
+    if (!zone.sunInScatter)
+        zone.sunInScatter = light.sunInScatter;
+    zone.heightCoefficients = FogHeightCurve(zone.heightCoefficients);
+    WowZoneFog wmo = zone;
+
+    if (view.valid) {
+        // A liquid the camera is in can veto the WMO fog (its LiquidType
+        // flags against the fog's), and a liquid id without a row always does.
+        bool ok = false;
+        if (liquidTypeId != 0 && liquid) {
+            ok = true;
+            if (liquid->flags & 0x20u)
+                ok = (view.flags & 0x100u) != 0;
+            if ((liquid->flags & 0x100u) && !(view.flags & 0x10u))
+                ok = false;
+        }
+        if (liquidTypeId != 0 && !ok) {
+            wmo = zone;
+            carry.sunFogAngle = zone.sunFogAngle;
+            carry.sunInScatter = *zone.sunInScatter;
+            carry.heightCoefficients = zone.heightCoefficients;
+        } else {
+            const bool uw = underwater && ok;
+            wmo = WmoFogInfo(uw ? view.underwaterEnd : view.end,
+                             uw ? view.underwaterStartScalar : view.startScalar,
+                             uw ? view.underwaterColor : view.color, far, keepsUnderwaterDensity, carry);
+            // Map 1651's own outdoor density.
+            if (!underwater && mapId == 1651 && wmo.density == 1.5f) {
+                const f32 e = std::min(view.end, 5554.0f);
+                if (e > 500.0f)
+                    wmo.density = 1.5f - (e - 500.0f) * 0.0002967359f;
+            }
+            // LiquidType 0x40: the underwater zone record takes the WMO's
+            // range, density and sky colour, interior or not.
+            if (underwater && ok && (liquid->flags & 0x40u)) {
+                zone.start = wmo.start;
+                zone.end = wmo.end;
+                zone.density = wmo.density;
+                zone.skyFog = wmo.skyFog;
+                zone.startOffset = 0.0f;
+                light.fog.rangeSet = true;
+                light.fog.start = zone.start;
+                light.fog.end = zone.end;
+                light.fog.density = zone.density;
+                light.fog.skyFog = zone.skyFog;
+                light.fog.startOffset = 0.0f;
+            }
+        }
+    }
+
+    // t: the WMO's share, 0 at the portal and 1 from 25 yd in.
+    const f32 x = (view.valid ? view.portalDistance : 0.0f) * 0.039999999f;
+    const f32 t = x >= 0.0f ? std::min(x, 1.0f) : 0.0f;
+    light.wmoFogWeight = t;
+
+    if (view.valid && view.inInterior) {
+        const Vector3f kept = carry.endHeightFog.value_or(zone.endHeightFog);
+        const WowZoneFog o = BlendWmoFogInfo(zone, wmo, t, underwater, kept);
+        light.interiorFog = o;
+        // The copy-back: the zone record takes the distances, not the colours.
+        WowZoneFog& f = light.fog;
+        f.rangeSet = true;
+        f.start = o.start;
+        f.end = o.end;
+        f.density = o.density;
+        if (!underwater) {
+            f.height = o.height;
+            f.heightScaler = o.heightScaler;
+            f.heightDensity = o.heightDensity;
+            f.zScalar = o.zScalar;
+            f.heightCoefficients = o.heightCoefficients;
+            f.mix = o.mix;
+        } else {
+            f.startOffset = o.startOffset;
+        }
+    } else {
+        light.interiorFog = zone;
+        carry.endHeightFog = zone.endHeightFog;
+    }
+    light.interiorFog.densityPerYard = view.inInterior ? (t + 1.0f) * 0.0005f : 0.001f;
+}
+
 WowZoneLight WowZoneLightWithoutData(f32 tod) {
     WowZoneLight out;
     out.ambient = out.horizon = out.ground = {1.0f, 1.0f, 1.0f};
+    // `DayNight_SetColors`' defaults.
+    out.waterColor.fill(Unpack(0x404040u));
     const f32 t = WowQuantizeTimeOfDay(tod);
     out.sunDirection = WowSunDirection(WowSunPolar(t), WowSunAzimuth(t));
     return out;
@@ -746,6 +958,7 @@ struct Layer {
     bool hasSsao = false;
     io::wow::SsaoSettingsRow ssao; ///< zero without a row, which the blend lerps toward
     f32 noDarken = 0.0f;           ///< CurrentLight+136: `LightParams` Flags 0x1, which water leaves undarkened
+    std::array<f32, 4> waterAlpha{}; ///< `LightParams` 6-9
     std::array<WowWorldShadow, kWowWorldShadows> worldShadows{}; ///< a light's own in slot 0
     bool sunVisible = true; ///< CurrentLight+228 bit 0
     // The sky bodies' override (`LightParams` Flags 0x20): CurrentLight+228 bit
@@ -784,6 +997,7 @@ Layer EvaluateParams(const io::wow::LightTables& tables, u32 paramsId, f32 t) {
         }
         if (p->flags & 0x1)
             l.noDarken = 1.0f;
+        l.waterAlpha = p->waterAlpha;
         // No sun: nothing measures it, and the in-scatter's angle is past reach.
         if (p->flags & 0x4) {
             l.sunVisible = false;
@@ -883,6 +1097,10 @@ void BlendLayer(Layer& acc, const Layer& l, f32 w) {
     acc.colors.ground = BlendColor(acc.colors.ground, l.colors.ground, w);
     acc.colors.direct = BlendColor(acc.colors.direct, l.colors.direct, w);
     acc.colors.sun = BlendColor(acc.colors.sun, l.colors.sun, w);
+    for (u32 k = 0; k < 4; ++k) {
+        acc.colors.water[k] = BlendColor(acc.colors.water[k], l.colors.water[k], w);
+        acc.waterAlpha[k] = Lerp(acc.waterAlpha[k], l.waterAlpha[k], w);
+    }
     for (u32 i = 0; i < 5; ++i)
         acc.fogColors[i] =
             i == 2 ? WowBlendSunFogColor(acc.fogColors[i], l.fogColors[i], w) : BlendColor(acc.fogColors[i], l.fogColors[i], w);
@@ -939,6 +1157,10 @@ void WeatherBlend(Layer& acc, const Layer& l, f32 w) {
     acc.colors.ground = WeatherColor(acc.colors.ground, l.colors.ground, c);
     acc.colors.direct = WeatherColor(acc.colors.direct, l.colors.direct, c);
     acc.colors.sun = WeatherColor(acc.colors.sun, l.colors.sun, c);
+    for (u32 k = 0; k < 4; ++k) {
+        acc.colors.water[k] = WeatherColor(acc.colors.water[k], l.colors.water[k], c);
+        acc.waterAlpha[k] = Lerp(acc.waterAlpha[k], l.waterAlpha[k], c);
+    }
     for (u32 i = 0; i < 5; ++i)
         acc.fogColors[i] = WeatherColor(acc.fogColors[i], l.fogColors[i], c);
     acc.fog.sunFogAngle = Lerp(acc.fog.sunFogAngle, l.fog.sunFogAngle, c);
@@ -1134,6 +1356,10 @@ WowZoneLight Finish(const Layer& acc, const Vector3f& position, std::span<const 
     out.horizon = Unpack(horizon);
     out.ground = Unpack(ground);
     out.direct = Unpack(acc.colors.direct);
+    for (u32 k = 0; k < 4; ++k)
+        out.waterColor[k] = Unpack(acc.colors.water[k]);
+    out.waterAlpha = acc.waterAlpha;
+    out.sunColor = Unpack(acc.colors.sun);
     out.hasFog = true;
     out.fog = acc.fog;
     Vector3f* fogColors[5] = {&out.fog.skyFog, &out.fog.endFog, &out.fog.sunFog, &out.fog.heightFog,

@@ -52,6 +52,7 @@ public:
         pitch_ = kDefaultPitch;
         yaw_ = kDefaultYaw;
         distance_ = kDefaultDistance;
+        maxDistance_ = kMaxDistance;
         target_ = {0.f, 0.f, 50.f};
         roll_ = 0.0f;
         localYaw_ = localPitch_ = localRoll_ = 0.0f;
@@ -66,7 +67,7 @@ public:
 
     void SetFromModel(f32 boundsRadius) {
         distance_ = (std::max)(boundsRadius * 2.0f, kDefaultDistance);
-        distance_ = std::clamp(distance_, kMinDistance, kMaxDistance);
+        distance_ = std::clamp(distance_, kMinDistance, maxDistance_);
     }
 
     void Rotate(i32 dx, i32 dy) {
@@ -88,11 +89,28 @@ public:
     void Zoom(i32 delta) {
         f32 factor = distance_ / kFactorRelDist;
         distance_ -= delta * factor;
-        distance_ = std::clamp(distance_, kMinDistance, kMaxDistance);
+        distance_ = std::clamp(distance_, kMinDistance, maxDistance_);
     }
     void ZoomSmooth(f32 amount) {
         distance_ -= amount;
-        distance_ = std::clamp(distance_, kMinDistance, kMaxDistance);
+        distance_ = std::clamp(distance_, kMinDistance, maxDistance_);
+    }
+    /// Move the eye and the target together, in world units: along the view's
+    /// right and forward, and straight up.
+    void Fly(f32 right, f32 forward, f32 up) {
+        const f32 cosP = cosf(pitch_), sinP = sinf(pitch_);
+        const f32 cosY = cosf(yaw_), sinY = sinf(yaw_);
+        target_.x += -sinY * right - cosP * cosY * forward;
+        target_.y += cosY * right - cosP * sinY * forward;
+        target_.z += -sinP * forward + up;
+    }
+    /// Rotate's turn, about the eye instead of the target.
+    void Look(i32 dx, i32 dy) {
+        const Vector3f eye = GetSource();
+        Rotate(dx, dy);
+        const f32 cosP = cosf(pitch_);
+        target_ = {eye.x - distance_ * cosP * cosf(yaw_), eye.y - distance_ * cosP * sinf(yaw_),
+                   eye.z - distance_ * sinf(pitch_)};
     }
 
     f32 GetPitch() const {
@@ -123,7 +141,16 @@ public:
         yaw_ = y;
     }
     void SetDistance(f32 d) {
-        distance_ = std::clamp(d, kMinDistance, kMaxDistance);
+        distance_ = std::clamp(d, kMinDistance, maxDistance_);
+    }
+    /// How far the orbit may pull back: kMaxDistance, or more for a model too
+    /// big to see whole from there.
+    f32 GetMaxDistance() const {
+        return maxDistance_;
+    }
+    void SetMaxDistance(f32 d) {
+        maxDistance_ = (std::max)(d, kMaxDistance);
+        distance_ = std::clamp(distance_, kMinDistance, maxDistance_);
     }
     void SetTarget(f32 x, f32 y, f32 z) {
         target_ = {x, y, z};
@@ -253,6 +280,11 @@ public:
     Vector3f GetUp() const {
         return Vector3f(0.f, 0.f, 1.f);
     }
+    /// The up the view matrices are built with: rolled, and never along the
+    /// look direction.
+    Vector3f GetViewUp() const {
+        return ViewUp();
+    }
 
     // Snap to a standard axis view. `viewDir` is the outward direction the
     // camera should look in from, in the renderer's native space (e.g. a
@@ -339,6 +371,7 @@ private:
     f32 pitch_;
     f32 yaw_;
     f32 distance_;
+    f32 maxDistance_ = kMaxDistance;
     Vector3f target_;
 
     Mode mode_ = Mode::Orbital;

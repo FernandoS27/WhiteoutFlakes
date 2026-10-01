@@ -96,13 +96,15 @@ struct AnimScenario {
     /// (EVisualSlot ordinal, dye row), applied after the equips.
     std::vector<std::pair<i32, i32>> d3Dyes;
     bool d3Sheathed = false;
+    /// A world map object's doodad sets to turn on besides set 0.
+    std::vector<u16> wmoDoodadSets;
     /// Print the skinning plumbing and a per-frame pose hash. A frozen palette
     /// renders a healthy bind pose; a hash that never moves is the cheap tell.
     bool probe = false;
 
     bool Any() const {
         return !sequence.empty() || switchFrame >= 0 || layerFrame >= 0 || noGlobals || list ||
-               probe || solvers || ragdoll || !d3Equip.empty();
+               probe || solvers || ragdoll || !d3Equip.empty() || !wmoDoodadSets.empty();
     }
 };
 
@@ -178,13 +180,20 @@ struct DrawTraceOptions {
     i32 wowShadows = -1;
     /// WoW's SSAO (0 Off .. 4 Ultra); -1 keeps the setting's.
     i32 wowSsao = -1;
+    /// WoW's ground-clutter preset (1..10); -1 keeps the setting's.
+    i32 wowGroundClutter = -1;
+    /// WoW's waterDetail (0..3); -1 keeps the setting's.
+    i32 wowWaterDetail = -1;
     i32 wowArea = -1;
     bool allowLateAssets = false;
     f32 distanceTol = 0.0f;
     i32 cameraDistance = 350;
     f32 cameraYaw = 0.7f;
     f32 cameraPitch = 0.35f;
+    f32 cameraTargetX = 0.0f;
+    f32 cameraTargetY = 0.0f;
     f32 cameraTargetZ = 50.0f;
+    f32 cameraFar = 0.0f; ///< 0 keeps the camera's default
     i32 perturbSeed = 0;
     i32 instances = 3;
     /// `wc3 | wow | sc2 | d3`, as typed; validated when the run starts. Empty

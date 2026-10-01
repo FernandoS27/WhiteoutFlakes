@@ -102,6 +102,8 @@ public:
         gfx::TextureHandle FlatNormal = gfx::TextureHandle::Invalid;
         gfx::TextureHandle NeutralOrm = gfx::TextureHandle::Invalid;
         gfx::TextureHandle Missing = gfx::TextureHandle::Invalid;
+        /// @brief 1x1 0xFF3F3F3F: WoW's texture for a liquid slot with no frames.
+        gfx::TextureHandle Grey = gfx::TextureHandle::Invalid;
         /// @brief 1x1 black, six faces. A shader that declares a cube slot
         ///        must have one bound even on the draws whose layer is off —
         ///        Vulkan rejects an unwritten descriptor rather than ignoring

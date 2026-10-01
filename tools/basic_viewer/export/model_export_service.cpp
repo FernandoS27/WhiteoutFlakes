@@ -23,6 +23,7 @@
 #include "whiteout/flakes/util/replaceable_paths.h"
 #if WDX_ENABLE_M2
 #include "io/m2/m2_model_adapter.h"
+#include "io/wow/wmo_model_adapter.h"
 #endif
 #if WDX_ENABLE_M3
 #include "io/m3/m3_model_adapter.h"
@@ -106,6 +107,17 @@ bool IsM2Source(const model::Actor* actor) {
 #if WDX_ENABLE_M2
     return actor && actor->animation.HasSource() &&
            dynamic_cast<const io::M2ModelAdapter*>(actor->animation.Source().get()) != nullptr;
+#else
+    (void)actor;
+    return false;
+#endif
+}
+
+// An `.m2` or a WMO: the World of Warcraft sources, which export alike.
+bool IsWowSource(const model::Actor* actor) {
+#if WDX_ENABLE_M2
+    return IsM2Source(actor) || (actor && actor->animation.HasSource() &&
+                                 dynamic_cast<const io::WmoModelAdapter*>(actor->animation.Source().get()));
 #else
     (void)actor;
     return false;
@@ -215,11 +227,11 @@ ModelCapabilities ModelExportService::Capabilities() const {
     // file's shape.
     const bool held = HeldDocument() != nullptr;
     caps.exportMdx = caps.exportWem && actor && (held || !IsMdxSource(actor));
-    caps.exportMdxClassic = caps.exportMdx && (held || IsM2Source(actor));
+    caps.exportMdxClassic = caps.exportMdx && (held || IsWowSource(actor));
     // A held document's current profile is the one drawn; a preview's is its file's.
     const DocumentState& state = documents_.ActiveState();
     const wem::ProfileId current = state.edit ? state.edit->DrawnProfile() : state.interchangeProfile;
-    caps.exportMdxWow = caps.exportMdx && (held ? current == wem::ProfileId::Wow : IsM2Source(actor));
+    caps.exportMdxWow = caps.exportMdx && (held ? current == wem::ProfileId::Wow : IsWowSource(actor));
 #if WDX_ENABLE_M3
     caps.exportM3 = caps.exportWem && actor && (held || !IsM3Source(actor));
 #else

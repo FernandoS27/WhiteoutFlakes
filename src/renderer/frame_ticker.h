@@ -87,6 +87,11 @@ public:
     // Externally-driven actors (Max plugin) bypass Tick and use
     // Actor::EvaluateAndApply directly.
 
+    // Upload @p actor's bone palette from its current pose, once a tick: the
+    // tick's own pass, and a viewport's catch-up for an actor its cull shows
+    // that the tick's cull had left unanimated.
+    void UploadPalette(model::Actor& actor);
+
 private:
     // This frame's WoW vegetation pushers (EvaluateActorTree).
     std::vector<animation::VegetationPusher> pushers_;

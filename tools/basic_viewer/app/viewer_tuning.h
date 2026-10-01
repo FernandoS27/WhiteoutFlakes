@@ -16,6 +16,9 @@ namespace whiteout::flakes::tuning {
 // ---- Input ----
 /// Camera zoom per scroll-wheel notch.
 inline constexpr f64 kScrollZoomStep = 30.0;
+/// The fly keys' speed, in orbit distances a second, and Shift's factor on it.
+inline constexpr f32 kFlySpeed = 1.0f;
+inline constexpr f32 kFlyFast = 4.0f;
 
 // ---- Frame loop ----
 /// The parent-clock delta handed to the ticker is clamped to this, so a stall

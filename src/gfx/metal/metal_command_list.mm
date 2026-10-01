@@ -738,6 +738,28 @@ void MetalCommandList::DrawIndexed(u32 indexCount, u32 firstIndex, i32 baseVerte
                                   baseInstance:0];
 }
 
+void MetalCommandList::DrawIndexedInstanced(u32 indexCount, u32 instanceCount, u32 firstIndex,
+                                            i32 baseVertex, u32 firstInstance) {
+    auto& state = device_.State();
+    FrameContext& frame = state.frames[state.currentFrame];
+    if (!frame.renderEncoder || indexCount == 0 || instanceCount == 0 || !pendingIndex_.buffer)
+        return;
+    FlushBindings();
+    auto* pso = state.pipelines.Get(static_cast<u64>(lastBoundPipeline_));
+    const MTLPrimitiveType prim = pso ? pso->primitive : MTLPrimitiveTypeTriangle;
+    const NSUInteger indexSize =
+        (pendingIndex_.format == MTLIndexTypeUInt32) ? 4 : 2;
+    [frame.renderEncoder drawIndexedPrimitives:prim
+                                    indexCount:indexCount
+                                     indexType:pendingIndex_.format
+                                   indexBuffer:pendingIndex_.buffer
+                             indexBufferOffset:pendingIndex_.offset
+                                                 + firstIndex * indexSize
+                                 instanceCount:instanceCount
+                                    baseVertex:baseVertex
+                                  baseInstance:firstInstance];
+}
+
 void MetalCommandList::Dispatch(u32 gx, u32 gy, u32 gz) {
     @autoreleasepool {
         auto& state = device_.State();

@@ -896,6 +896,14 @@ void WebGPUCommandList::DrawIndexed(u32 indexCount, u32 firstIndex, i32 baseVert
     pass_.DrawIndexed(indexCount, 1, firstIndex, baseVertex, 0);
 }
 
+void WebGPUCommandList::DrawIndexedInstanced(u32 indexCount, u32 instanceCount, u32 firstIndex,
+                                             i32 baseVertex, u32 firstInstance) {
+    if (!pass_)
+        return;
+    FlushBindings();
+    pass_.DrawIndexed(indexCount, instanceCount, firstIndex, baseVertex, firstInstance);
+}
+
 void WebGPUCommandList::Dispatch(u32 gx, u32 gy, u32 gz) {
     // Compute path: opens its own ComputePassEncoder, dispatches once,
     // ends. Bind-group flush for compute is unimplemented in this pass

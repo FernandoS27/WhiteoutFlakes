@@ -14,6 +14,7 @@
 #include "renderer/mesh_overlay/mesh_overlay_renderer.h"
 #if WDX_ENABLE_M2
 #include "renderer/profiles/wow/m2_shading.h"
+#include "renderer/profiles/wow/wmo_shading.h"
 #include "renderer/profiles/wow/wow_light_buffer.h"
 #include "renderer/profiles/wow/wow_assao.h"
 #include "renderer/profiles/wow/wow_shadow_mask.h"
@@ -116,6 +117,7 @@ struct RenderPipeline::Impl {
     // Concrete for the same reason: CleanupGFX calls its ReleaseGpu, which is
     // not on IShadingModel.
     std::unique_ptr<profiles::wow::M2CombinerShading> m2Shading_;
+    std::unique_ptr<profiles::wow::WmoShading> wmoShading_;
 #endif
 #if WDX_ENABLE_M3
     // Concrete for the same reason again.

@@ -23,13 +23,40 @@ namespace whiteout::flakes::renderer::profiles::wow {
 /// The most lights a forward cluster sums (`t22`'s count is capped at 32).
 inline constexpr u32 kWowClusterLights = 32;
 
-/// One light as the buffer and the clusters take it, in renderer units.
+/// One light as the buffer and the clusters take it, in renderer units: a
+/// model's point light, or a WMO's point or spot (WMO_RENDER_RE.md part 3).
 struct WowPointLight {
     Vector3f position = {0.0f, 0.0f, 0.0f};
-    Vector3f color = {0.0f, 0.0f, 0.0f}; ///< diffuse × intensity × the model's alpha
+    /// diffuse × intensity × the model's alpha; a WMO light's colour at the light
+    Vector3f color = {0.0f, 0.0f, 0.0f};
     f32 attenuationStart = 0.0f;
     f32 attenuationEnd = 0.0f;
+    /// MNLD flag 1: `color` out to `blendNear`, `outerColor` from `blendFar`,
+    /// a smoothstep between.
+    bool blend = false;
+    Vector3f outerColor = {0.0f, 0.0f, 0.0f};
+    f32 blendNear = 0.0f;
+    f32 blendFar = 0.0f;
+    /// A spot: attenuated along its unit `axis`, out past cos(outer/2), full
+    /// inside cos(inner/2), and `pow` of the share by `falloff` between.
+    bool spot = false;
+    Vector3f axis = {0.0f, 0.0f, 1.0f};
+    f32 cosInner = 1.0f;
+    f32 cosOuter = 0.0f;
+    f32 falloff = 1.0f;
 };
+
+/// @p light as the shaders take it: WowPointLightTerm's six rows in
+/// wow_light.slang.
+struct WowLightRows {
+    Vector4f posStart;
+    Vector4f colorInv;
+    Vector4f outer;
+    Vector4f shape;
+    Vector4f axis;
+    Vector4f cone;
+};
+WowLightRows WowLightRowsOf(const WowPointLight& light);
 
 /// A light's TEXL entry as `CM2Model_InitializeLoaded` keeps it: its flicker.
 struct WowLightFlicker {
@@ -54,11 +81,13 @@ Vector3f WowRgbToHsv(const Vector3f& rgb);
 /// `Color_HSVToRGB` (0x143688F60).
 Vector3f WowHsvToRgb(const Vector3f& hsv);
 
-/// Every visible `.m2` actor's enabled point lights this frame, in handle order,
-/// their falloff scaled from model units by the actor's world scale.
+/// This frame's lights in handle order: every WMO placement's (StepWmoLights),
+/// then every visible `.m2` actor's enabled point lights, their falloff scaled
+/// from model units by the actor's world scale.
 std::vector<WowPointLight> CollectWowPointLights(const model::ActorManager::Map& actors);
 
-/// `(att·colour)²·max(N·L, 0)` for one light at @p position with normal @p normal:
+/// `(att·colour)²·max(N·L, 0)`, and a spot's cone, for one light at @p position
+/// with normal @p normal:
 /// what one light adds to the buffer and to a cluster sum (the shaders' twin).
 Vector3f WowPointLightTerm(const WowPointLight& light, const Vector3f& position,
                            const Vector3f& normal);

@@ -195,6 +195,13 @@ constexpr Command kCommands[] = {
     {H::PhysicsSymmetric, "physics_symmetric", G::Physics, kPhysics, {K(kShift | ImGuiKey_M)}},
     // Simulate's switch at the playhead (EDIT_MODE_PHYSICS_BAKE_DESIGN.md §5.5).
     {H::PhysicsSwitch, "physics_switch", G::Physics, kPhysics, {K(ImGuiKey_K)}},
+    // Held with the right button; Shift flies faster.
+    {H::FlyForward, "fly_forward", G::View, kFly, {K(ImGuiKey_W)}, kShift, true},
+    {H::FlyBack, "fly_back", G::View, kFly, {K(ImGuiKey_S)}, kShift, true},
+    {H::FlyLeft, "fly_left", G::View, kFly, {K(ImGuiKey_A)}, kShift, true},
+    {H::FlyRight, "fly_right", G::View, kFly, {K(ImGuiKey_D)}, kShift, true},
+    {H::FlyDown, "fly_down", G::View, kFly, {K(ImGuiKey_Q)}, kShift, true},
+    {H::FlyUp, "fly_up", G::View, kFly, {K(ImGuiKey_E)}, kShift, true},
 };
 
 constexpr usize kCount = static_cast<usize>(Hotkey::Count);
@@ -209,6 +216,8 @@ static_assert([] {
 struct State {
     std::array<std::vector<Binding>, kCount> bindings;
     bool capturing = false;
+    bool flying = false;
+    bool flew = false;
 };
 
 std::vector<Binding> Defaults(const Command& command) {
@@ -373,7 +382,7 @@ void ResetAll() {
 }
 
 bool Pressed(Hotkey hotkey, bool repeat) {
-    if (Live().capturing)
+    if (Live().capturing || (Live().flying && Info(hotkey).scope != kFly))
         return false;
     for (const Binding& b : Bindings(hotkey))
         if (Matches(Info(hotkey), b, repeat, false))
@@ -382,7 +391,7 @@ bool Pressed(Hotkey hotkey, bool repeat) {
 }
 
 bool Down(Hotkey hotkey) {
-    if (Live().capturing)
+    if (Live().capturing || (Live().flying && Info(hotkey).scope != kFly))
         return false;
     for (const Binding& b : Bindings(hotkey))
         if (Matches(Info(hotkey), b, false, true))
@@ -398,6 +407,18 @@ void ClaimKeys(Hotkey hotkey, ImGuiID owner) {
 
 void SetCapturing(bool capturing) {
     Live().capturing = capturing;
+}
+
+void SetFlying(bool flying) {
+    Live().flying = flying;
+}
+
+bool Flew() {
+    return Live().flew;
+}
+
+void SetFlew(bool flew) {
+    Live().flew = flew;
 }
 
 std::string Text(const Binding& binding) {

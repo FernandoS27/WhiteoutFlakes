@@ -81,7 +81,7 @@ CollectedDrawLists BuildDrawLists(
     const std::unordered_map<u32, std::unique_ptr<model::Actor>>& models, i32 selectedLod,
     const Vector3f& cameraPos, const shading::IShadingModel& shadingModel,
     bool unlitOddGeosets, const shading::ShadingRegistry* registry,
-    const M2SortCamera* m2Sort) {
+    const M2SortCamera* m2Sort, DrawCull cull) {
     const core::ShadingModelId activeModel = shadingModel.Id();
     CollectedDrawLists out;
     out.views.reserve(models.size());
@@ -110,6 +110,8 @@ CollectedDrawLists BuildDrawLists(
             continue;
         Actor* mi = it->second.get();
         if (mi->parentVisibility <= 0.02f)
+            continue;
+        if ((cull == DrawCull::View && mi->viewCulled) || (cull == DrawCull::Shadow && mi->shadowCulled))
             continue;
         // Skip skinned actors whose bone palette hasn't been uploaded yet —
         // drawing here would bind a zero bone palette (matches the old pass).
@@ -287,7 +289,10 @@ CollectedDrawLists BuildDrawLists(
             const auto& surfaces = mi->render.surfaces;
             const u32 end =
                 (std::min)(geo.surfaceBegin + geo.surfaceCount, static_cast<u32>(surfaces.size()));
+            const auto& culled = mi->render.viewCulledSurfaces;
             for (u32 s = geo.surfaceBegin; s < end; ++s) {
+                if (cull == DrawCull::View && surfaces[s].surface < culled.size() && culled[surfaces[s].surface])
+                    continue;
                 // The model's own table index, not the position in `surfaces` —
                 // the same value `Draw` reads back off `item.key.surface`.
                 const core::SurfaceClass sc =

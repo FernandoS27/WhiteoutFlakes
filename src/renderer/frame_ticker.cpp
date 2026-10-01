@@ -25,6 +25,8 @@
 #include "model/model_loader.h"
 #include "../io/m2/m2_model_adapter.h"
 #include "profiles/wow/m2_lod.h"
+#include "profiles/wow/wmo_cull.h"
+#include "profiles/wow/wmo_lights.h"
 #include "profiles/wow/wow_ground_align.h"
 #include "profiles/wow/wow_wind.h"
 #if WDX_HAS_PHYSICS
@@ -236,6 +238,32 @@ void FrameTicker::Tick(SceneManager& scene, f32 dt) {
         }
         wind.Advance(sdt);
         windDtMs_ = static_cast<i32>(sdt * 1000.0f);
+        // The detail doodads' sway: speed 1, 12.1's floor without a wind target.
+        auto& phase = scene.WowZoneState().detailWindPhase;
+        phase = std::fmod(static_cast<f32>(windDtMs_) * 1.0f * 0.001f + phase, 31.415928f);
+        scene.WowZoneState().viewCullClock += dt;
+
+        // The WMO the eye stands in: its fog joins the zone's below.
+        scene.SetWowCameraWmo(profiles::wow::LocateWowCamera(
+            scene.Actors().All(), rs_.Pipeline().FrameCamera().GetSource(),
+            rs_.Pipeline().ActiveProfile().WorldScale()));
+        // Each WMO group's level for the eye.
+        profiles::wow::StepWmoLod(scene.Actors().All(), rs_.Pipeline().FrameCamera().GetSource(),
+                                  scene.WowCameraWmo());
+        // The WMOs' lights the eye keeps this frame.
+        profiles::wow::StepWmoLights(scene.Actors().All(), rs_.Pipeline().FrameCamera().GetSource(),
+                                     rs_.Pipeline().ActiveProfile().WorldScale(), sdt,
+                                     static_cast<u32>(std::max(scene.GetAnimationTime(), 0)));
+        // What the eye sees of each WMO, before anything animates: 12.1 animates
+        // only the doodads its cull links (RE_M2_OFFSCREEN_ANIMATE.md). Each
+        // viewport culls again for what it draws.
+        {
+            const f32 height = static_cast<f32>(rs_.Pipeline().Height());
+            const f32 aspect = height > 0.0f ? static_cast<f32>(rs_.Pipeline().Width()) / height : 1.0f;
+            profiles::wow::CullWmoViews(scene.Actors().All(), rs_.Pipeline().FrameCamera(), aspect,
+                                        rs_.Pipeline().ActiveProfile().WorldScale(), scene.WowCameraWmo(),
+                                        static_cast<u32>(scene.WowZoneState().viewCullClock * 1000.0));
+        }
 
         // The zone's light where the host places the models, at its time of day.
         const auto& tables = rs_.Loader().WowLightTables();
@@ -257,6 +285,11 @@ void FrameTicker::Tick(SceneManager& scene, f32 dt) {
             state.sunVisibility, light.sunVisible ? state.sunVisibilityRaw : 0.0f, sdt);
         light.sunInScatter =
             player.underwater ? 0.0f : profiles::wow::WowSunInScatter(light, state.sunVisibility);
+        // The camera WMO's fog, into the interior record and the zone's.
+        profiles::wow::MergeWmoFog(light, profiles::wow::WmoFogViewOf(scene.WowCameraWmo()),
+                                   profiles::wow::kWowFarClip, player.underwater, player.liquidType,
+                                   tables.FindLiquidType(player.liquidType),
+                                   tables.KeepsUnderwaterFogDensity(place.mapId), place.mapId, state);
         scene.SetWowZoneLight(light);
         // Its cloud layers, made where the camera stands in the game's yards.
         const f32 k = rs_.Pipeline().ActiveProfile().WorldScale();
@@ -539,6 +572,16 @@ void FrameTicker::EvaluateActorTreeRec(Actor& actor, const ActorEvalContext& ctx
         // stale state. Other per-frame work (animation eval, particle sim,
         // ribbon sim) is already gated elsewhere on parentVisibility.
         HideSubtreeRec(actor);
+        return;
+    }
+    // Neither seen nor casting (a profile's cull, such as a WMO's doodads):
+    // `CM2Scene_Animate` 0x1418F43C0 runs only the models a cull linked this
+    // frame, and the lights of the rest go out. Its clock is its ancestor's,
+    // so it comes back posed where it would have been. Once posed: until then
+    // no cull can find it drawable.
+    if (actor.viewCulled && actor.shadowCulled &&
+        (!actor.render.skinning.HasSkeleton() || actor.render.skinning.IsReady())) {
+        actor.render.activeLights.clear();
         return;
     }
 
@@ -861,94 +904,16 @@ void FrameTicker::UpdateAnimation() {
 
     for (auto& [h, miPtr] : rs_.Scene().Actors().All()) {
         auto* mi = miPtr.get();
-        if (!mi->render.skinning.HasSkeleton() || !mi->render.skinning.IsReady())
+        mi->paletteFresh = false;
+        if (mi->render.skinning.HasSkeleton() && mi->render.skinning.IsReady())
+            ++skinnedActors;
+        // Not animated this frame (EvaluateActorTreeRec): only a viewport whose
+        // cull draws it uploads its palette.
+        if (mi->viewCulled && mi->shadowCulled)
             continue;
-        if (mi->parentVisibility <= 0.02f)
-            continue;
-        ++skinnedActors;
-
-        {
-            WDX_CPU_ZONE("ComputeOffsetMatrices");
-            mi->render.skinning.ComputeOffsetMatrices();
-        }
-
-        gfx::IGFXDevice* gfx = rs_.Pipeline().Gfx();
-
-        if (mi->render.skinning.UsesPerActorPalette()) {
-            // Path A: one CB write per actor.
-            const gfx::BufferHandle cb = mi->render.skinning.ActorPaletteCb();
-            if (cb == gfx::BufferHandle::Invalid)
-                continue;
-            WDX_CPU_ZONE("Actor.BonePalette");
+        UploadPalette(*mi);
+        if (mi->paletteFresh)
             ++paletteWrites;
-            void* mapped = nullptr;
-            {
-                WDX_CPU_ZONE("MapBuffer");
-                mapped = gfx->MapBuffer(cb);
-            }
-            if (mapped) {
-                auto* bp = static_cast<bls::BonePaletteCb*>(mapped);
-                {
-                    WDX_CPU_ZONE("WriteActorBonePalette");
-                    WriteActorBonePalette(*bp, mi->render.skinning);
-                }
-                {
-                    WDX_CPU_ZONE("UnmapBuffer");
-                    gfx->UnmapBuffer(cb);
-                }
-            }
-            continue;
-        }
-
-        // Path B fallback: one CB per geoset, original code path, plus the
-        // same palettes back to back in the HD programs' bone buffer.
-        const gfx::BufferHandle boneBuffer = mi->render.skinning.BoneBuffer();
-        auto* bufferBones = boneBuffer != gfx::BufferHandle::Invalid
-                                ? static_cast<bls::ShaderBone*>(gfx->MapBuffer(boneBuffer))
-                                : nullptr;
-        for (auto& geo : mi->render.gpuGeosets) {
-            if (geo.bonePaletteCb == gfx::BufferHandle::Invalid)
-                continue;
-            WDX_CPU_ZONE("Geoset.BonePalette");
-            ++paletteWrites;
-            void* mapped = nullptr;
-            {
-                WDX_CPU_ZONE("MapBuffer");
-                mapped = gfx->MapBuffer(geo.bonePaletteCb);
-            }
-            if (mapped) {
-                auto* bp = static_cast<bls::BonePaletteCb*>(mapped);
-                constexpr i32 kSlots = bls::kMaxBones;
-                static thread_local Matrix44f staging[kSlots];
-                i32 realBones = 0;
-                {
-                    WDX_CPU_ZONE("ComputeGeosetPalette");
-                    realBones =
-                        mi->render.skinning.ComputeGeosetPalette(geo.geosetId, staging, kSlots);
-                }
-                {
-                    WDX_CPU_ZONE("BuildBonePalette");
-                    bls::BuildBonePalette(*bp, staging, realBones);
-                }
-                {
-                    WDX_CPU_ZONE("UnmapBuffer");
-                    gfx->UnmapBuffer(geo.bonePaletteCb);
-                }
-                const i32 base = mi->render.skinning.BoneBufferBase(geo.geosetId);
-                // A mapped buffer's previous contents are undefined, so every
-                // geoset's range is rewritten each frame, identity included.
-                if (bufferBones && base >= 0) {
-                    const i32 slots = std::min(
-                        {realBones, mi->render.skinning.GeosetPaletteSize(geo.geosetId), kSlots});
-                    for (i32 i = 0; i < slots; ++i)
-                        bls::PackBone(bufferBones[base + i], staging[i]);
-                    if (slots <= 0)
-                        bls::PackBone(bufferBones[base], Matrix44f::identity());
-                }
-            }
-        }
-        if (bufferBones)
-            gfx->UnmapBuffer(boneBuffer);
     }
 
 #if defined(TRACY_ENABLE)
@@ -957,8 +922,103 @@ void FrameTicker::UpdateAnimation() {
 #endif
 }
 
+void FrameTicker::UploadPalette(Actor& actor) {
+    Actor* mi = &actor;
+    if (mi->paletteFresh || !mi->render.skinning.HasSkeleton() || !mi->render.skinning.IsReady())
+        return;
+    if (mi->parentVisibility <= 0.02f)
+        return;
+    mi->paletteFresh = true;
+
+    {
+        WDX_CPU_ZONE("ComputeOffsetMatrices");
+        mi->render.skinning.ComputeOffsetMatrices();
+    }
+
+    gfx::IGFXDevice* gfx = rs_.Pipeline().Gfx();
+
+    if (mi->render.skinning.UsesPerActorPalette()) {
+        // Path A: one CB write per actor.
+        const gfx::BufferHandle cb = mi->render.skinning.ActorPaletteCb();
+        if (cb == gfx::BufferHandle::Invalid)
+            return;
+        WDX_CPU_ZONE("Actor.BonePalette");
+        void* mapped = nullptr;
+        {
+            WDX_CPU_ZONE("MapBuffer");
+            mapped = gfx->MapBuffer(cb);
+        }
+        if (mapped) {
+            auto* bp = static_cast<bls::BonePaletteCb*>(mapped);
+            {
+                WDX_CPU_ZONE("WriteActorBonePalette");
+                WriteActorBonePalette(*bp, mi->render.skinning);
+            }
+            {
+                WDX_CPU_ZONE("UnmapBuffer");
+                gfx->UnmapBuffer(cb);
+            }
+        }
+        return;
+    }
+
+    // Path B fallback: one CB per geoset, original code path, plus the
+    // same palettes back to back in the HD programs' bone buffer.
+    const gfx::BufferHandle boneBuffer = mi->render.skinning.BoneBuffer();
+    auto* bufferBones = boneBuffer != gfx::BufferHandle::Invalid
+                            ? static_cast<bls::ShaderBone*>(gfx->MapBuffer(boneBuffer))
+                            : nullptr;
+    for (auto& geo : mi->render.gpuGeosets) {
+        if (geo.bonePaletteCb == gfx::BufferHandle::Invalid)
+            continue;
+        WDX_CPU_ZONE("Geoset.BonePalette");
+        void* mapped = nullptr;
+        {
+            WDX_CPU_ZONE("MapBuffer");
+            mapped = gfx->MapBuffer(geo.bonePaletteCb);
+        }
+        if (mapped) {
+            auto* bp = static_cast<bls::BonePaletteCb*>(mapped);
+            constexpr i32 kSlots = bls::kMaxBones;
+            static thread_local Matrix44f staging[kSlots];
+            i32 realBones = 0;
+            {
+                WDX_CPU_ZONE("ComputeGeosetPalette");
+                realBones = mi->render.skinning.ComputeGeosetPalette(geo.geosetId, staging, kSlots);
+            }
+            {
+                WDX_CPU_ZONE("BuildBonePalette");
+                bls::BuildBonePalette(*bp, staging, realBones);
+            }
+            {
+                WDX_CPU_ZONE("UnmapBuffer");
+                gfx->UnmapBuffer(geo.bonePaletteCb);
+            }
+            const i32 base = mi->render.skinning.BoneBufferBase(geo.geosetId);
+            // A mapped buffer's previous contents are undefined, so every
+            // geoset's range is rewritten each frame, identity included.
+            if (bufferBones && base >= 0) {
+                const i32 slots =
+                    std::min({realBones, mi->render.skinning.GeosetPaletteSize(geo.geosetId), kSlots});
+                for (i32 i = 0; i < slots; ++i)
+                    bls::PackBone(bufferBones[base + i], staging[i]);
+                if (slots <= 0)
+                    bls::PackBone(bufferBones[base], Matrix44f::identity());
+            }
+        }
+    }
+    if (bufferBones)
+        gfx->UnmapBuffer(boneBuffer);
+}
+
 void FrameTicker::UpdateParticles(f32 dt) {
-    rs_.Particles().Simulate(dt);
+    // A model the view does not see simulates nothing, shadow caster or not
+    // (`CM2Model_PostAnimate` 0x1418CC730); it takes the time it missed whole
+    // when it is next seen.
+    rs_.Particles().Simulate(dt, [this](particle::ModelId model) {
+        const Actor* a = rs_.Scene().Actors().Find(model);
+        return a && a->viewCulled;
+    });
     rs_.Splats().Tick(dt);
     // CornFx deliberately is NOT ticked here — the corn-fx service ticks
     // every emitter (CPU sim) and emits one consolidated batch of GPU
@@ -1067,7 +1127,7 @@ void FrameTicker::UpdateRibbons(f32 dt) {
     for (auto& [h, mi] : rs_.Scene().Actors().All()) {
         if (mi->parentVisibility <= 0.02f)
             continue;
-        rs_.Ribbons().SimulateModel(h, dt);
+        rs_.Ribbons().SimulateModel(h, dt, mi->viewCulled);
     }
 }
 

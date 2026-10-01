@@ -39,6 +39,7 @@ TEST_CASE("Extensions resolve case-insensitively to their kind and game", "[view
         {"model.gltf", ModelKind::Gltf, ProductId::Neutral},
         {"model.GLB", ModelKind::Gltf, ProductId::Neutral},
         {"creature.m2", ModelKind::ForeignModel, ProductId::Wow},
+        {"world/wmo/house.WMO", ModelKind::ForeignModel, ProductId::Wow},
         {"Marine.M3", ModelKind::ForeignModel, ProductId::Sc2},
         {"Wizard_Female.app", ModelKind::D3Actor, ProductId::D3},
         {"x.acr", ModelKind::D3Actor, ProductId::D3},
@@ -75,7 +76,7 @@ TEST_CASE("Open dialog filters follow the compiled formats", "[viewer][formats]"
 
     std::string foreign;
 #if WDX_ENABLE_M2
-    foreign = "m2";
+    foreign = "m2,wmo";
 #endif
 #if WDX_ENABLE_M3
     foreign += foreign.empty() ? "m3" : ",m3";

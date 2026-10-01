@@ -121,7 +121,9 @@ PipelineHandle VulkanDevice::CreateGraphicsPipeline(const GraphicsPipelineDesc& 
         bindings[bindingCount++] = vk::VertexInputBindingDescription{
             .binding = slot,
             .stride = stride,
-            .inputRate = vk::VertexInputRate::eVertex,
+            .inputRate = (slot < kMaxVertexInputSlots && desc.inputSlotPerInstance[slot])
+                             ? vk::VertexInputRate::eInstance
+                             : vk::VertexInputRate::eVertex,
         };
     }
 

@@ -1814,3 +1814,161 @@ TEST_CASE("the zone's in-scatter blends as DayNight_BlendOutputs does", "[wow][l
     }
     CHECK(shown);
 }
+
+namespace {
+
+wow::WowZoneLight FoggedZone() {
+    wow::WowZoneLight light;
+    light.hasFog = true;
+    light.fog.scaler = 0.25f;
+    light.fog.density = 4.0f;
+    light.fog.height = 2.0f;
+    light.fog.heightScaler = 0.5f;
+    light.fog.heightDensity = 3.0f;
+    light.fog.zScalar = 8.0f;
+    light.fog.mix = 0.5f;
+    light.fog.skyFog = {51.0f / 255.0f, 102.0f / 255.0f, 0.0f};
+    light.fog.endHeightFog = {1.0f, 0.0f, 0.0f};
+    light.sunInScatter = 0.75f;
+    return light;
+}
+
+// Fog end 200 yd, starting halfway, the colour 0xFFFF8000.
+wow::WowWmoFogView ChapelFog(whiteout::f32 portalDistance) {
+    wow::WowWmoFogView v;
+    v.valid = true;
+    v.inInterior = true;
+    v.portalDistance = portalDistance;
+    v.end = 200.0f;
+    v.startScalar = 0.5f;
+    v.color = 0xFFFF8000u;
+    return v;
+}
+
+} // namespace
+
+TEST_CASE("outside an interior the interior record is the zone's, twice as dense", "[wow][light][fog][wmo]") {
+    wow::WowZoneLight light = FoggedZone();
+    wow::WowZoneState state;
+    wow::MergeWmoFog(light, wow::WowWmoFogView{}, wow::kWowFarClip, false, 0, nullptr, false, 0, state);
+    CHECK_FALSE(light.fog.rangeSet);
+    CHECK(light.wmoFogWeight == 0.0f);
+    const wow::WowFogRecord zone = wow::MakeWowFogRecord(light, wow::kWowFarClip);
+    const wow::WowFogRecord inner = wow::MakeWowInteriorFogRecord(light, wow::kWowFarClip);
+    CHECK(inner.reg[0].x == zone.reg[0].x);
+    CHECK(inner.reg[0].y == zone.reg[0].y);
+    CHECK(inner.reg[0].z == Approx(2.0f * zone.reg[0].z));
+    CHECK(inner.reg[4].x == Approx(2.0f * zone.reg[4].x));
+    CHECK(inner.reg[7].x == 0.75f);
+    // In an interior without a WMO fog: the zone's at 0.0005.
+    wow::WowWmoFogView in;
+    in.inInterior = true;
+    wow::WowZoneLight inside = FoggedZone();
+    wow::MergeWmoFog(inside, in, wow::kWowFarClip, false, 0, nullptr, false, 0, state);
+    CHECK(wow::MakeWowInteriorFogRecord(inside, wow::kWowFarClip).reg[0].z == Approx(zone.reg[0].z));
+}
+
+TEST_CASE("in an interior the WMO fog blends in by the portal distance", "[wow][light][fog][wmo]") {
+    wow::WowZoneLight light = FoggedZone();
+    wow::WowZoneState state;
+    wow::MergeWmoFog(light, ChapelFog(10.0f), wow::kWowFarClip, false, 0, nullptr, false, 0, state);
+    const whiteout::f32 t = 10.0f * 0.039999999f;
+    const whiteout::f32 u = 1.0f - t;
+    CHECK(light.wmoFogWeight == t);
+    const wow::WowZoneFog& o = light.interiorFog;
+    // The WMO info: end at the far clip, start at 100, density 1.5 + 5.5·(1 − 100/500).
+    const whiteout::f32 d = (1.0f - 100.0f / 500.0f) * 5.5f + 1.5f;
+    CHECK(o.start == Approx(u * 250.0f + t * 100.0f));
+    CHECK(o.end == Approx(1000.0f));
+    CHECK(o.density == Approx(u * 4.0f + t * d));
+    // Its height is −10000: the zone keeps its plane and the height density
+    // goes toward the WMO's density.
+    CHECK(o.height == 2.0f);
+    CHECK(o.heightScaler == 0.5f);
+    CHECK(o.heightDensity == Approx(u * 3.0f + t * d));
+    CHECK(o.zScalar == Approx(u * 8.0f));
+    CHECK(o.mix == Approx(u * 0.5f + t));
+    // Colours by byte at the rounded weight; the end-height colour not at all.
+    const int w8 = static_cast<int>(std::lrint(t * 255.0f));
+    CHECK(o.skyFog.x == static_cast<float>(51 + ((w8 * (255 - 51)) >> 8)) * 0.0039215689f);
+    CHECK(o.skyFog.y == static_cast<float>(102 + ((w8 * (128 - 102)) >> 8)) * 0.0039215689f);
+    CHECK(o.endHeightFog.x == 1.0f);
+    CHECK(*o.sunInScatter == Approx(u * 0.75f));
+    CHECK(o.densityPerYard == Approx((1.0f + t) * 0.0005f));
+    // The zone record takes the range and the height block, not the colours.
+    CHECK(light.fog.rangeSet);
+    CHECK(light.fog.start == o.start);
+    CHECK(light.fog.density == o.density);
+    CHECK(light.fog.heightDensity == o.heightDensity);
+    CHECK(light.fog.mix == o.mix);
+    CHECK(light.fog.skyFog.x == 51.0f / 255.0f);
+    CHECK(light.fog.densityPerYard == 0.0005f);
+    CHECK(wow::MakeWowFogRecord(light, wow::kWowFarClip).reg[0].x == Approx(o.start));
+    // 25 yd in, the WMO's colour outright.
+    wow::WowZoneLight deep = FoggedZone();
+    wow::MergeWmoFog(deep, ChapelFog(40.0f), wow::kWowFarClip, false, 0, nullptr, false, 0, state);
+    CHECK(deep.wmoFogWeight == 1.0f);
+    CHECK(deep.interiorFog.skyFog.x == 1.0f);
+    CHECK(deep.interiorFog.skyFog.y == Approx(128.0f / 255.0f));
+}
+
+TEST_CASE("the interior record's end-height colour freezes while it blends", "[wow][light][fog][wmo]") {
+    wow::WowZoneState state;
+    wow::WowZoneLight outside = FoggedZone();
+    wow::MergeWmoFog(outside, wow::WowWmoFogView{}, wow::kWowFarClip, false, 0, nullptr, false, 0, state);
+    wow::WowZoneLight inside = FoggedZone();
+    inside.fog.endHeightFog = {0.0f, 1.0f, 0.0f};
+    wow::MergeWmoFog(inside, ChapelFog(5.0f), wow::kWowFarClip, false, 0, nullptr, false, 0, state);
+    CHECK(inside.interiorFog.endHeightFog.x == 1.0f);
+    CHECK(inside.interiorFog.endHeightFog.y == 0.0f);
+}
+
+TEST_CASE("a liquid without a row vetoes the WMO fog", "[wow][light][fog][wmo]") {
+    wow::WowZoneLight light = FoggedZone();
+    wow::WowZoneState state;
+    wow::MergeWmoFog(light, ChapelFog(40.0f), wow::kWowFarClip, false, 17, nullptr, false, 0, state);
+    // The WMO info is the zone's own: the colours stay, the mix still moves.
+    CHECK(light.interiorFog.skyFog.x == 51.0f / 255.0f);
+    CHECK(light.interiorFog.density == Approx(4.0f));
+    CHECK(light.interiorFog.mix == Approx(1.0f));
+    CHECK(state.wmoFog[0].sunInScatter == 0.75f);
+}
+
+TEST_CASE("the real liquid tables: WMO water and magma", "[wow][light][liquid][install]") {
+    io::FileContentProvider provider;
+    provider.SetGame(whiteout::flakes::ProductId::Wow);
+    if (!provider.HasCasc())
+        SKIP("no World of Warcraft install");
+    io::wow::LightTables tables;
+    REQUIRE(tables.Load(provider));
+    // WMO Water - Interior (WMO_RENDER_RE.md part 7, db2/LIQUID_DB2.md).
+    const io::wow::LiquidTypeRow* water = tables.FindLiquidType(17);
+    REQUIRE(water != nullptr);
+    CHECK(water->materialId == 1);
+    CHECK(water->materialFlags == 1);
+    CHECK(water->lvf == 0);
+    CHECK(water->ints[0] == 1);
+    CHECK(water->ints[1] == 1250);
+    CHECK(water->floats[2] == 1.0f);
+    CHECK(water->floats[3] == Approx(0.25f));
+    CHECK(water->floats[4] == Approx(0.5f));
+    CHECK(water->depthTexture == 2);
+    CHECK(water->slotFiles[0].size() == 30);
+    CHECK(water->slotFiles[1] == std::vector<u32>{0});
+    CHECK(water->slotFiles[2] == std::vector<u32>{463849});
+    CHECK(water->slotFiles[3] == std::vector<u32>{317230});
+    // WMO Magma: the opaque list, its own vertex format.
+    const io::wow::LiquidTypeRow* magma = tables.FindLiquidType(19);
+    REQUIRE(magma != nullptr);
+    CHECK(magma->materialId == 2);
+    CHECK(magma->materialFlags == 0);
+    CHECK(magma->lvf == 1);
+    CHECK(magma->floats[0] == Approx(0.025f));
+    CHECK(magma->floats[1] == Approx(0.1f));
+    CHECK((magma->ints[2] & 0xFFFFFFu) == 0xFF6600u);
+    // The ocean keeps its exterior flag.
+    const io::wow::LiquidTypeRow* ocean = tables.FindLiquidType(14);
+    REQUIRE(ocean != nullptr);
+    CHECK((ocean->flags & 0x200u) != 0);
+    CHECK(ocean->depthTexture == 0);
+}

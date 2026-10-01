@@ -302,20 +302,25 @@ class Frame:
 # The fog record (MakeWowFogRecord's shape, random fields)
 # ---------------------------------------------------------------------------
 
+def no_fog_record():
+    """``FogRecord_InitNoFog`` (0x1419C9350): 12.1's records 8-11, and a zone's fogless one."""
+    reg = [[0.0] * 4 for _ in range(14)]
+    reg[0] = [0.0, 1.0e7, 0.0, 0.0]
+    reg[1] = [0.0, 1.0e10, 1.0e-10, 1.0]
+    reg[2] = [0.0, 0.0, 1.0, -10000.0]
+    reg[5] = [1.0, 0.0, 0.0, 0.0]
+    reg[6] = [0.0, 0.0, 0.0, 1.0e7]
+    reg[7] = [0.0, 0.0, 1.0, 1.0]
+    for i in range(8, 12):
+        reg[i] = [0.0, 0.0, 1.0, 0.0]
+    reg[12] = [1.0e7, 0.0, 1.0, 1.0]
+    return reg
+
+
 def random_fog(rng, frame):
     """A zone record as our reg[14] holds it: world axes, yards."""
     if rng.random() < 0.15:
-        reg = [[0.0] * 4 for _ in range(14)]
-        reg[0] = [0.0, 1.0e7, 0.0, 0.0]
-        reg[1] = [0.0, 1.0e10, 1.0e-10, 1.0]
-        reg[2] = [0.0, 0.0, 1.0, -10000.0]
-        reg[5] = [1.0, 0.0, 0.0, 0.0]
-        reg[6] = [0.0, 0.0, 0.0, 1.0e7]
-        reg[7] = [0.0, 0.0, 1.0, 1.0]
-        for i in range(8, 12):
-            reg[i] = [0.0, 0.0, 1.0, 0.0]
-        reg[12] = [1.0e7, 0.0, 1.0, 1.0]
-        return reg
+        return no_fog_record()
     col = lambda: [rng.uniform(0, 1) for _ in range(3)]  # noqa: E731
     k = 0.0005
     far = 1000.0
@@ -358,14 +363,20 @@ COLOUR_RECORD = {1: 1, 2: 9, 3: 10, 4: 11}
 
 
 def put_retail_fog(b, t, fr):
-    """cb0[0] = (1, 1, colour, 0), cb0[2] = (2, 3, 4, N), records 1-N in cb5."""
-    colour = COLOUR_RECORD.get(t.fog_mode, 1)
-    b.put(0, 0, [1.0, 1.0, float(colour), 0.0])
+    """cb0[0] = (1, 1, colour, 0), cb0[2] = (2, 3, 4, N), records 1-N in cb5; for
+    fog id 0 (an interior doodad, ``M2DrawCtx_SetupBatchFog``) cb0[0] = (0, 0,
+    colour, 0), cb0[2] = (8, 8, 8, 1) and record 0 alone, its own colours."""
+    fid = 0 if getattr(t, "interior_fog", False) else 1
+    colour = COLOUR_RECORD.get(t.fog_mode, fid) if t.fog_mode >= 2 else fid
+    b.put(0, 0, [float(fid), float(fid), float(colour), 0.0])
     b.put(0, 1, [0.0, 0.0 if t.fogged else 1.0, 0.0, 0.0])
-    b.put(0, 2, [2.0, 3.0, 4.0, float(len(t.fogs))])
+    b.put(0, 2, [2.0, 3.0, 4.0, float(len(t.fogs))] if fid == 1 else [8.0, 8.0, 8.0, 1.0])
     for k, fog in enumerate(t.fogs):
         for i, r in enumerate(fog_to_view(fog, fr)):
             b.put(5, 14 * (1 + k) + i, r)
+    if fid == 0:
+        for i, r in enumerate(fog_to_view(t.interior, fr)):
+            b.put(5, i, r)
     if t.fog_mode >= 2:
         g = [t.fog_grey] * 3
         rng = random.Random(f"colour-record:{t.px}")
@@ -385,6 +396,14 @@ def put_our_fog(b, name, t, fr):
             b.set(f"{name}.reg", r, 14 * k + i)
     b.set(f"{name}.frame", fr.C + [fr.s])
     b.set(f"{name}.count", [float(len(t.fogs)), 0.0, 0.0, 0.0])
+
+
+def put_our_interior_fog(b, name, reg, fr):
+    """Our interior set: 12.1's record 0 alone."""
+    for i, r in enumerate(reg):
+        b.set(f"{name}.reg", r, i)
+    b.set(f"{name}.frame", fr.C + [fr.s])
+    b.set(f"{name}.count", [1.0, 0.0, 0.0, 0.0])
 
 
 def fog_to_view(reg, frame):
@@ -524,6 +543,9 @@ def draw_situation(rng, pid, soft):
 
     t.fogs = random_fog_list(rng, fr)
     t.fog_strength = rng.choice([1.0, rng.uniform(0.0, 1.0)])  # AFRA × field 43
+    # Fog id 0: an interior WMO doodad's, the interior record alone.
+    t.interior_fog = rng.random() < 0.25
+    t.interior = random_fog(rng, fr)
     t.fog_grey = FOG_GREY.get(t.fog_mode, 0.0)
 
     t.soft = soft
@@ -536,6 +558,12 @@ def draw_situation(rng, pid, soft):
     t.shadow = 0
     t.k = rng.choice([0.0, 1.0, rng.uniform(0.0, 1.0)])
     t.shadow_texel = [rng.uniform(0.0, 1.0), rng.uniform(0.0, 1.0)]
+    t.cascade_rows = random_cascade_rows(rng)
+    return t
+
+
+def random_cascade_rows(rng):
+    """cb9: 2-5 cascades' projection rows, bounds and splits, and the filter taps."""
     rows = [[0.0] * 4 for _ in range(47)]
     layers = rng.choice([2, 3, 4, 5])
     for j in range(layers - 1):
@@ -552,8 +580,7 @@ def draw_situation(rng, pid, soft):
     for r in range(30, 32):
         rows[r] = [rng.uniform(-2e-3, 2e-3) for _ in range(4)]
     rows[46] = [layers, 1, 0, 0]  # ints
-    t.cascade_rows = rows
-    return t
+    return rows
 
 
 def set_shadow(t, rng):
@@ -576,8 +603,10 @@ def bind_ours(t, prog):
     b.matrix("pass.view", fr.our_view())
     b.set("pass.cameraPosWS", fr.C + [0.0])
     put_our_fog(b, "pass.fog", t, fr)
+    put_our_interior_fog(b, "pass.interiorFog", t.interior, fr)
     b.set("pass.viewAxis", fr.f + [-dot(fr.C, fr.f)])
     b.set("pass.clusterCount", [0.0, 0.0, 0.0, 0.0])
+    b.set("draw.fogSource", [1.0 if t.interior_fog else 0.0, 0.0, 0.0, 0.0])
 
     b.set("draw.elementColor", t.color + [t.transp])
     b.set("draw.unitWeights", t.weights)
@@ -724,6 +753,14 @@ CASES = {
     "shadow": None,     # its own situation: run_shadow
     "shadowmask": None, # its own situation: run_shadowmask
     "assao": None,      # its own situation: run_assao
+    "wmo": None,        # its own situation: run_wmo, and the two below
+    "wmo_prepass": None,
+    "wmo_prepass_opaque": None,
+    "wmo_vertex": None,  # its own situation: run_wmo_vertex
+    "liquid": None,  # run_liquid: pixel/water and pixel/magma
+    "liquid_vertex": None,  # run_liquid_vertex
+    "detail": None,  # run_detail: pixel/detaildoodad's WMO permutations
+    "detail_vertex": None,  # run_detail_vertex
 }
 
 
@@ -1668,6 +1705,977 @@ def run_assao(args, retail, ours_dir, fxc, work):
     return cells
 
 
+# ---------------------------------------------------------------------------
+# WMO batches: uber and prepassmapobj (WMO_RE.md B, wmo_uber.slang)
+# ---------------------------------------------------------------------------
+
+# The MOMT shaders uber evaluates. Shader 22's tangent frame takes screen
+# derivatives, which the interpreter fakes from each program's own operands:
+# ours are world-space renderer units, 12.1's view-space yards, so no fake
+# agrees and the case leaves it out.
+WMO_SHADERS = [i for i in range(25) if i != 22]
+UBER_CLUSTERED, UBER_SHADOWS, UBER_PREPASS, UBER_BASE = 1, 2, 4, 32
+WMO_NO_FOG = 8  # the record an unfogged batch names
+WMO_SENTINEL = 0x8717  # cb2[4].y: no edge highlight
+WMO_GREY = [0.5, 0.49999, 0.5]  # the vertex stage's colour without MOCV
+
+# Our entry, the retail family, and whether it is a prepass (our normal against
+# 12.1's SV_Target1).
+WMO_CASES = {
+    "wmo": ("kWmoPs", "uber", False),
+    "wmo_prepass": ("kWmoPsPrepass", "uber", True),
+    "wmo_prepass_opaque": ("kWmoPsPrepassOpaque", "prepassmapobj", True),
+}
+
+
+def draw_wmo(rng, sid):
+    t = Situation()
+    t.sid = sid
+    t.frame = fr = Frame(rng)
+    t.px = [rng.randrange(0, 2048) + 0.5, rng.randrange(0, 2048) + 0.5]
+    z = rng.uniform(0.5, 700.0)
+    t.pv = [rng.uniform(-z, z), rng.uniform(-z, z) * 0.6, z]
+    t.pw = fr.from_view(t.pv)
+    t.nw = mul(unit(rng), rng.uniform(0.6, 1.0))
+    t.uv = [[rng.uniform(-2, 2), rng.uniform(-2, 2)] for _ in range(6)]
+    # The emissive fade, 1 to 0 between 0.85 and 0.99 of the group's distance.
+    far = rng.uniform(20.0, 900.0)
+    t.fade = [-1.0 / (0.14 * far), 0.99 / 0.14]
+
+    t.vcol = rng.choice([WMO_GREY, [rng.uniform(0, 1) for _ in range(3)]])
+    t.c1 = [rng.uniform(0, 2) for _ in range(3)]
+    t.c1a = rng.choice([0.0, 1.0, rng.uniform(0, 1)])
+    t.w = rng.choice([0.0, 1.0, rng.uniform(0, 1)])  # 1 − MOCV.a
+    t.exterior = rng.choice([0.0, 1.0])
+    t.ext_color = [rng.uniform(0, 1) for _ in range(4)]
+
+    # Not 3: alpha to coverage is MSAA's, which WmoAlphaMode never asks for.
+    t.bm = rng.choice([0, 0, 1, 2, 4, 5])
+    t.lm = rng.choice([0, 1, 2, 2, 2, 3])
+    t.env = rng.choice([0, 0, 0, 1, 2, 3])
+    t.dual = rng.random() < 0.4
+    t.fog = rng.choice([0, 1, 1, 1])
+    if t.fog and t.dual and rng.random() < 0.7:
+        t.fog = 2
+    # An unfogged transition batch may still take the dual-fog path: record 8 both sides.
+    t.dual_fog = t.fog == 2 or (t.fog == 0 and t.dual and rng.random() < 0.5)
+    t.fogs = random_fog_list(rng, fr)
+    # Slot 0's interior record (12.1's record 0): a transition's second side,
+    # or an interior batch's fog alone (3).
+    t.interior = random_fog(rng, fr)
+    if t.fog == 1 and not t.dual and rng.random() < 0.3:
+        t.fog = 3
+
+    t.sky = [rng.uniform(0, 1.2) for _ in range(3)]
+    t.horizon = [rng.uniform(0, 1.2) for _ in range(3)]
+    t.ground = [rng.uniform(0, 1.2) for _ in range(3)]
+    t.light2 = [[rng.uniform(0, 1.2) for _ in range(3)] for _ in range(4)]  # sky, ground, horizon, direct
+    t.sun_dir = unit(rng)
+    t.sun_diffuse = [rng.uniform(0, 1) for _ in range(3)]
+    t.sun_pos = add(t.pw, mul(unit(rng), rng.uniform(0, 80) / fr.s))
+    t.atten_on = rng.random() < 0.3
+    t.atten_yd = (rng.uniform(0, 40), 1.0 / rng.uniform(1, 60))
+    t.amb_scale = rng.uniform(0.0, 1.5)
+
+    # 0 no shadow, 1 the mask (an opaque list: the light buffer), 2 the cascades
+    # (a transparent list: the clusters, empty here).
+    t.shadow = rng.choice([0, 0, 1, 2])
+    t.clustered = t.shadow == 2 or (t.shadow == 0 and rng.random() < 0.3)
+    t.light_buffer = not t.clustered and rng.random() < 0.8
+    t.k = rng.choice([0.0, 1.0, rng.uniform(0.0, 1.0)])
+    t.shadow_texel = [rng.uniform(0.0, 1.0), rng.uniform(0.0, 1.0)]
+    t.cascade_rows = random_cascade_rows(rng)
+    return t
+
+
+def bind_ours_wmo(t, prog):
+    b = Ours(prog.layout)
+    fr = t.frame
+    b.matrix("pass.view", fr.our_view())
+    b.set("pass.cameraPosWS", fr.C + [0.0])
+    put_our_fog(b, "pass.fog", t, fr)
+    put_our_interior_fog(b, "pass.interiorFog", t.interior, fr)
+    b.set("pass.clusterCount", [0.0, 0.0, 0.0, 0.0])
+    b.set("pass.aoParams", [t.k, 0.0, 0.0, 0.0])
+    for r, row in enumerate(t.cascade_rows):
+        b.set("pass.shadowRows", row, r)
+
+    b.set("draw.light.sky", t.sky + [0.0])
+    b.set("draw.light.horizon", t.horizon + [0.0])
+    b.set("draw.light.ground", t.ground + [0.0])
+    b.set("draw.light.direction", t.sun_dir + [0.0])
+    b.set("draw.light.position", t.sun_pos + [0.0])
+    b.set("draw.light.attenuation", [t.atten_yd[0] / fr.s, t.atten_yd[1] * fr.s,
+                                     1.0 if t.atten_on else 0.0, 0.0])
+    b.set("draw.light.diffuse", t.sun_diffuse + [0.0])
+    for name, c in zip(("light2Sky", "light2Ground", "light2Horizon", "light2Direct"), t.light2):
+        b.set(f"draw.{name}", c + [0.0])
+    b.set("draw.material", [t.sid, 1, t.bm, t.lm])
+    b.set("draw.uvGen", [0, 0, 0, 1 if t.dual else 0])
+    b.set("draw.params", [float(t.env), t.exterior] + t.fade)
+    b.set("draw.extensionColor", t.ext_color)
+    b.set("draw.source", [2.0 if t.clustered else 1.0, float(t.shadow), float(t.fog), t.amb_scale])
+
+    uv = t.uv
+    sem = {
+        ("SV_POSITION", 0): [f2b(t.px[0]), f2b(t.px[1]), f2b(0.5), f2b(1.0)],
+        ("COLOR", 0): [f2b(x) for x in t.vcol + [1.0]],
+        ("COLOR", 1): [f2b(x) for x in t.c1 + [t.c1a]],
+        ("COLOR", 2): [f2b(x) for x in (1.0, 0.0, 0.0, t.exterior)],
+        ("TEXCOORD", 0): [f2b(x) for x in t.pw + [t.w]],
+        ("TEXCOORD", 1): [f2b(x) for x in t.nw] + [0],
+        ("TEXCOORD", 2): [f2b(x) for x in uv[0] + uv[1]],
+        ("TEXCOORD", 3): [f2b(x) for x in uv[2] + uv[3]],
+        ("TEXCOORD", 4): [f2b(x) for x in uv[4] + uv[5]],
+        ("TEXCOORD", 5): [f2b(x) for x in t.fade] + [0, 0],
+    }
+    slots = {k: (f"tex{k}", "uv") for k in range(5)}
+    slots.update({5 + k: (f"tex{17 + k}", "uv") for k in range(4)})
+    slots.update({9: ("lightbuffer", "px"), 10: ("shadowmask", "px"), 11: ("cascades", "cmp")})
+    return sem, b.slots, slots
+
+
+def bind_retail_wmo(t, prog):
+    """``MapObjRender_ApplyMaterial``'s registers (WMO_RE.md B §5)."""
+    b = Blocks()
+    fr = t.frame
+    nv = fr.dir_to_view(t.nw)
+    up = fr.dir_to_view([0.0, 0.0, 1.0])
+
+    # cb0[0].x/.z the primary id, .y the second side's: the interior record 0
+    # across a fogged transition.
+    fog1 = {0: WMO_NO_FOG, 1: 1, 2: 1, 3: 0}[t.fog]
+    fog2 = 0 if t.fog == 2 else fog1
+    b.put(0, 0, [float(fog1), float(fog2), float(fog1), 0.0])
+    b.put(0, 2, [2.0, 3.0, 4.0, float(len(t.fogs))] if fog1 == 1 else [8.0, 8.0, 8.0, 1.0])
+    b.put(0, 4, [1.0, 1.0, 0.0, 0.0])  # one sample, no fade
+    b.put(0, 5, [1.0, float(t.env), 0.0, 0.0])
+    for r, c in zip((18, 19, 20, 21), t.light2):
+        b.put(0, r, c + [0.0])
+    b.put(0, 23, [0.0, 0.0, 1.0, 0.0])
+    b.put(0, 24, [t.bm, t.lm, 1 if t.dual_fog else 0, 1 if t.dual else 0])
+    b.put(2, 4, [t.sid, WMO_SENTINEL, 0, 0])
+    b.put(2, 5, t.ext_color)
+
+    for k, fog in enumerate(t.fogs):
+        for i, r in enumerate(fog_to_view(fog, fr)):
+            b.put(5, 14 * (1 + k) + i, r)
+    for i, r in enumerate(no_fog_record()):
+        b.put(5, 14 * WMO_NO_FOG + i, r)
+    for i, r in enumerate(fog_to_view(t.interior, fr)):
+        b.put(5, i, r)
+    b.put(5, 168, [1.0, 1.0, 0.0, 0.0])
+    b.put(5, 169, [1.0, 1.0, 0.0, 0.0])
+    b.put(5, 172, up + [0.0])
+    b.put(6, 1, [1.0, 1.0, 0.0, 0.0])
+
+    b.put(8, 0, t.sky + [0.0])
+    b.put(8, 1, t.horizon + [0.0])
+    b.put(8, 2, t.ground + [0.0])
+    b.put(8, 3, fr.dir_to_view(t.sun_dir) + [0.0])
+    b.put(8, 4, fr.to_view(t.sun_pos) + [0.0])
+    b.put(8, 5, [t.atten_yd[0], t.atten_yd[1], 1.0 if t.atten_on else 0.0, 0.0])
+    b.put(8, 6, t.sun_diffuse + [0.0])
+    b.put(8, 7, [min(x, 1.0) for x in t.sun_diffuse] + [0.0])
+    b.put(8, 8, [0.0, 0.0, t.k, t.amb_scale])
+    b.put(8, 10, up + [0.0])
+    for r, row in enumerate(t.cascade_rows):
+        b.put(9, r, row)
+
+    uv = t.uv
+    sem = {
+        ("SV_POSITION", 0): [f2b(t.px[0]), f2b(t.px[1]), f2b(0.5), f2b(1.0)],
+        ("COLOR", 0): [f2b(x) for x in t.vcol + [1.0]],
+        ("COLOR", 1): [f2b(x) for x in t.c1 + [t.c1a]],
+        ("COLOR", 2): [f2b(x) for x in (1.0, 0.0, 0.0, t.exterior)],
+        ("TEXCOORD", 0): [f2b(x) for x in t.pv + [t.w]],
+        ("TEXCOORD", 1): [f2b(x) for x in nv] + [0],
+        ("TEXCOORD", 6): [f2b(x) for x in t.fade] + [0, 0],
+    }
+    for reg, k in zip((2, 3, 4, 7, 8, 9), range(6)):
+        sem[("TEXCOORD", reg)] = [f2b(x) for x in uv[k]] + [0, 0]
+    slots = {k: (f"tex{k}", "uv") for k in range(5)}
+    slots.update({17 + k: (f"tex{17 + k}", "uv") for k in range(4)})
+    slots.update({6: ("cascades", "cmp"), 11: ("lightbuffer", "px"), 12: ("shadowmask", "px")})
+    return sem, b.slots, slots
+
+
+def run_wmo(args, retail, ours_dir, fxc, work):
+    entry, family, prepass = WMO_CASES[args.case]
+    if family not in retail:
+        return {}
+    ours = OurProgram(fxc, ours_dir / f"{entry}.dxbc", work)
+    ids = WMO_SHADERS if not args.ids else [int(x) for x in args.ids.split(",")]
+    if family == "prepassmapobj":
+        ids = ids[:1]  # no material
+    cells = {}
+    for sid in ids:
+        for trial in range(args.trials):
+            rng = random.Random(zlib.crc32(f"{args.case}:{sid}:{trial}".encode()))
+            t = draw_wmo(rng, sid)
+            if family == "prepassmapobj":
+                slot = 0
+            elif prepass:
+                slot = UBER_BASE | UBER_PREPASS
+            else:
+                slot = (UBER_BASE | (UBER_CLUSTERED if t.clustered else 0) |
+                        (UBER_SHADOWS if t.shadow else 0))
+            gold = retail[family].program(slot)
+            s_o, cb_o, sl_o = bind_ours_wmo(t, ours)
+            s_r, cb_r, sl_r = bind_retail_wmo(t, gold)
+            screens = screens_for(t)
+            out_o = run_program(ours.program, s_o, cb_o, sl_o, screens)
+            out_r = run_program(gold, s_r, cb_r, sl_r, screens)
+
+            cell = cells.setdefault((sid, t.bm), {"trials": 0, "fail": 0, "worst": 0.0,
+                                                  "where": None, "seed": None})
+            cell["trials"] += 1
+            bad = False
+            if out_o.discarded != out_r.discarded:
+                bad, worst, where = True, math.inf, ("discard", out_o.discarded, out_r.discarded)
+            elif not out_o.discarded:
+                worst, where = compare_outputs(out_o, out_r, 0, 1 if prepass else 0, prepass)
+                bad = worst > args.tol
+            if bad:
+                cell["fail"] += 1
+                if worst >= cell["worst"]:
+                    cell["worst"], cell["where"], cell["seed"] = worst, where, trial
+    return cells
+
+
+# The vertex side: vsWmo against vertex/uber with CLIP_PLANE and INSTANCED,
+# which the CPU always sets. Its folder's uber.bls is the vertex family's.
+WMO_VS_SLOT = 3
+# cb2[1].xyz by MOMT shader (MapObjRender_ApplyMaterial), else (0, 0, 0).
+WMO_UV_GENERATORS = {
+    3: (0, 3, 0), 5: (0, 3, 0), 24: (0, 3, 0), 6: (0, 1, 0), 9: (0, 1, 0), 13: (0, 1, 0),
+    15: (0, 1, 0), 19: (0, 1, 0), 7: (0, 1, 3), 8: (0, 5, 0), 11: (0, 99, 1), 12: (0, 99, 1),
+    17: (0, 99, 1), 18: (0, 1, 6), 20: (0, 1, 6), 22: (7, 1, 8),
+}
+
+
+def draw_wmo_vertex(rng, sid):
+    t = Situation()
+    t.sid = sid
+    t.frame = fr = Frame(rng)
+    # The placement: a rotation, a uniform scale and an origin in front of the camera.
+    a, v = unit(rng), unit(rng)
+    b = normalize(sub(v, mul(a, dot(v, a))))
+    t.axes = [a, b, cross(a, b)]
+    t.scale = rng.choice([1.0, rng.uniform(0.3, 3.0)])
+    z = rng.uniform(1.0, 500.0)
+    t.origin = fr.from_view([rng.uniform(-z, z), rng.uniform(-z, z) * 0.6, z])
+    t.p = [rng.uniform(-20.0, 20.0) for _ in range(3)]
+    t.n = mul(unit(rng), rng.uniform(0.5, 1.5))
+    t.uv = [[rng.uniform(-2, 2), rng.uniform(-2, 2)] for _ in range(4)]
+    t.moc2 = [rng.uniform(0, 1) for _ in range(4)]
+    t.col0 = [rng.uniform(0, 1) for _ in range(4)]
+    t.col1 = [rng.uniform(0, 1) for _ in range(4)]
+    t.vlm = rng.choice([0, 1, 1, 2, 3, 4])
+    # The shader's own generators, or any mode on any output.
+    modes = [0, 1, 2, 3, 4, 5, 6, 7, 8, 99]
+    t.gens = (WMO_UV_GENERATORS.get(sid, (0, 0, 0)) if rng.random() < 0.6 else
+              tuple(rng.choice(modes) for _ in range(3)))
+    t.tex = [[rng.uniform(-2, 2) for _ in range(4)] for _ in range(4)]
+    if 5 in t.gens and rng.random() < 0.7:
+        # Shader 8's second matrix: 12.1's view to world, in yards.
+        r, u, f = fr.r, fr.u, fr.f
+        t.tex[2] = [r[0], u[0], f[0], fr.C[0] * fr.s]
+        t.tex[3] = [r[1], u[1], f[1], fr.C[1] * fr.s]
+    t.fade = [rng.uniform(-0.05, 0.0), rng.uniform(0.0, 8.0)]
+    t.exterior = rng.choice([0.0, 1.0])
+    return t
+
+
+def wmo_model(t, p):
+    return add(t.origin, mul(add(add(mul(t.axes[0], p[0]), mul(t.axes[1], p[1])),
+                                 mul(t.axes[2], p[2])), t.scale))
+
+
+def bind_ours_wmo_vertex(t, prog):
+    b = Ours(prog.layout)
+    fr = t.frame
+    world = [mul(t.axes[i], t.scale) + [0.0] for i in range(3)] + [t.origin + [1.0]]
+    b.matrix("draw.world", world)
+    b.matrix("pass.view", fr.our_view())
+    b.matrix("pass.projection", [[1.0 if i == j else 0.0 for j in range(4)] for i in range(4)])
+    b.set("pass.fog.frame", fr.C + [fr.s])
+    for r, row in enumerate(t.tex):
+        b.set("draw.texRows", row, r)
+    b.set("draw.material", [t.sid, t.vlm, 0, 0])
+    b.set("draw.uvGen", list(t.gens) + [0])
+    b.set("draw.params", [0.0, t.exterior] + t.fade)
+    sem = {
+        ("POSITION", 0): [f2b(x) for x in t.p] + [0],
+        ("NORMAL", 0): [f2b(x) for x in t.n] + [0],
+        ("TEXCOORD", 0): [f2b(x) for x in t.uv[0] + t.uv[1]],
+        ("TANGENT", 0): [f2b(x) for x in t.uv[2] + t.uv[3]],
+        ("COLOR", 0): [f2b(x) for x in t.col0],
+        ("BLENDWEIGHT", 0): [f2b(x) for x in t.col1],
+        ("BLENDINDICES", 0): [f2b(x) for x in t.moc2],
+    }
+    return sem, b.slots
+
+
+def bind_retail_wmo_vertex(t, prog):
+    b = Blocks()
+    fr = t.frame
+    for r, row in enumerate(t.tex):
+        b.put(1, r, row)
+    # Model-view in yards, one row per view axis.
+    at = lambda p, k: fr.to_view(wmo_model(t, p))[k]  # noqa: E731
+    for k in range(3):
+        o = at([0.0, 0.0, 0.0], k)
+        b.put(1, 5 + k, [at([1.0 if j == i else 0.0 for j in range(3)], k) - o for i in range(3)] + [o])
+    b.put(1, 8, t.fade + [t.exterior, 0.0])
+    b.put(2, 0, [t.sid, 0, 0, 0])
+    b.put(2, 1, list(t.gens) + [t.vlm])
+    sem = {
+        ("POSITION", 0): [f2b(x) for x in t.p] + [0],
+        ("NORMAL", 0): [f2b(x) for x in t.n] + [0],
+        ("COLOR", 0): [f2b(x) for x in t.col0],
+        ("COLOR", 1): [f2b(x) for x in t.col1],
+        ("TEXCOORD", 4): [f2b(x) for x in t.moc2],
+    }
+    for k in range(4):
+        sem[("TEXCOORD", k)] = [f2b(x) for x in t.uv[k]] + [0, 0]
+    return sem, b.slots
+
+
+def run_wmo_vertex(args, retail, ours_dir, fxc, work):
+    if "uber" not in retail:
+        return {}
+    ours = OurProgram(fxc, ours_dir / "kWmoVs.dxbc", work)
+    gold = retail["uber"].program(WMO_VS_SLOT)
+    ids = list(range(25)) if not args.ids else [int(x) for x in args.ids.split(",")]
+    cells = {}
+    for sid in ids:
+        for trial in range(args.trials):
+            t = draw_wmo_vertex(random.Random(zlib.crc32(f"wmo_vertex:{sid}:{trial}".encode())), sid)
+            s_o, cb_o = bind_ours_wmo_vertex(t, ours)
+            s_r, cb_r = bind_retail_wmo_vertex(t, gold)
+            out_o = run_program(ours.program, s_o, cb_o, {}, {})
+            out_r = run_program(gold, s_r, cb_r, {}, {})
+            o = lambda name, i: output_semantic(out_o, ours.program, name, i)  # noqa: E731
+            r = lambda name, i: output_semantic(out_r, gold, name, i)  # noqa: E731
+            fr = t.frame
+            pairs = []
+
+            def cmp(label, xs, ys):
+                pairs.extend((f"{label}[{k}]", x, y) for k, (x, y) in enumerate(zip(xs, ys)))
+
+            cmp("COLOR0", o("COLOR", 0), r("COLOR", 0))
+            cmp("COLOR1", o("COLOR", 1), r("COLOR", 1))
+            c2o, c2r = o("COLOR", 2), r("COLOR", 2)
+            cmp("COLOR2", [c2o[0], c2o[3]], [c2r[0], c2r[3]])
+            po, pr = o("TEXCOORD", 0), r("TEXCOORD", 0)
+            cmp("position", fr.to_view(po[:3]) + po[3:], pr)
+            cmp("normal", fr.dir_to_view(o("TEXCOORD", 1)[:3]), r("TEXCOORD", 1)[:3])
+            uv_o = o("TEXCOORD", 2) + o("TEXCOORD", 3) + o("TEXCOORD", 4)
+            uv_r = sum((r("TEXCOORD", k) for k in (2, 3, 4, 7, 8, 9)), [])
+            cmp("uv", uv_o, uv_r)
+            cmp("fade", o("TEXCOORD", 5), r("TEXCOORD", 6))
+
+            worst, where = 0.0, None
+            for label, x, y in pairs:
+                d = math.inf if (math.isnan(x) != math.isnan(y)) else (
+                    0.0 if math.isnan(x) else abs(x - y) / max(1.0, abs(x), abs(y)))
+                if d > worst:
+                    worst, where = d, (label, x, y)
+            cell = cells.setdefault((sid, 0), {"trials": 0, "fail": 0, "worst": 0.0, "where": None,
+                                               "seed": None, "name": f"vs shader {sid:2d}"})
+            cell["trials"] += 1
+            if worst > args.tol:
+                cell["fail"] += 1
+                if worst >= cell["worst"]:
+                    cell["worst"], cell["where"], cell["seed"] = worst, where, trial
+    return cells
+
+
+# ---------------------------------------------------------------------------
+# WMO liquids (wow_liquid.slang): `water` and `magma` at waterDetail 0, and
+# `procwater` + `mediumwater` at 1, both stages, against the retail families of
+# those names.
+# ---------------------------------------------------------------------------
+
+LIQUID_KINDS = ("water", "magma", "mediumwater")
+LIQUID_VERTEX_KINDS = ("water", "magma", "procwater")
+
+
+def draw_liquid(rng, kind):
+    t = Situation()
+    t.kind = kind
+    t.frame = fr = Frame(rng)
+    t.px = [rng.randrange(0, 2048) + 0.5, rng.randrange(0, 2048) + 0.5]
+    z = rng.uniform(0.5, 700.0)
+    t.pv = [rng.uniform(-z, z), rng.uniform(-z, z) * 0.6, z]
+    t.pw = fr.from_view(t.pv)
+    t.color = [rng.uniform(0, 1) for _ in range(4)]
+    t.weight = [rng.choice([0.0, 1.0]), rng.uniform(0.0, 1.0)]
+    t.uv = [rng.uniform(-3, 3), rng.uniform(-3, 3)]
+    t.depth_uv = [rng.uniform(-1, 1), rng.uniform(0, 1.5)]
+    t.color_a = [rng.uniform(0, 1) for _ in range(3)] + [rng.uniform(0, 1)]
+    t.color_b = [rng.uniform(0, 1) for _ in range(3)] + [rng.uniform(0, 1)]
+    # The sun: toward it, a positional one with a falloff now and then, and
+    # 12.1's interior light (0, 0, 1) with nothing but a white direct term.
+    t.interior = rng.random() < 0.25
+    t.sun = [0.0, 0.0, 1.0] if t.interior else unit(rng)
+    t.sun_pos = add(t.pw, mul(unit(rng), rng.uniform(0, 80) / fr.s))
+    t.falloff_on = not t.interior and rng.random() < 0.3
+    t.atten_yd = (rng.uniform(0, 40), 1.0 / rng.uniform(1, 60))
+    t.ambient = [0.0] * 3 if t.interior else [rng.uniform(0, 1) for _ in range(3)]
+    t.direct = [1.0] * 3 if t.interior else [rng.uniform(0, 1) for _ in range(3)]
+    t.spec = [0.0] * 3 if t.interior else [rng.uniform(0, 1) for _ in range(3)]
+    t.exponent = rng.choice([50.0, rng.uniform(1.0, 80.0)])
+    t.fogged = rng.random() < 0.85
+    t.fogs = random_fog_list(rng, fr)
+    if kind == "mediumwater":
+        # The two bump pairs, then c31, c32 (F13, F14, F15, F6) and c36.
+        t.bump_uv = [rng.uniform(-6, 6) for _ in range(8)]
+        t.foam = [rng.uniform(-6, 6) for _ in range(4)]
+        t.reflection = [rng.uniform(0, 1) for _ in range(3)]
+        t.bump = [rng.uniform(0, 2), rng.choice([0.5, 0.7, 1.0, rng.uniform(0.1, 1.5)]),
+                  rng.uniform(0, 3), rng.choice([0.5, 1.0, rng.uniform(0.1, 1.5)])]
+        t.gains = [rng.uniform(0, 1) for _ in range(4)]
+    return t
+
+
+def bind_ours_liquid(t, prog):
+    b = Ours(prog.layout)
+    fr = t.frame
+    b.matrix("pass.view", fr.our_view())
+    b.set("pass.cameraPosWS", fr.C + [0.0])
+    put_our_fog(b, "pass.fog", t, fr)
+    b.set("liquid.colorA", t.color_a)
+    b.set("liquid.colorB", t.color_b)
+    b.set("liquid.sunToward", t.sun + [-1.0])
+    b.set("liquid.sunPos", t.sun_pos + [1.0])
+    b.set("liquid.sunFalloff", [t.atten_yd[0] / fr.s, t.atten_yd[1] * fr.s, 1.0 if t.falloff_on else 0.0, 0.0])
+    b.set("liquid.ambient", t.ambient + [1.0])
+    b.set("liquid.direct", t.direct + [1.0])
+    b.set("liquid.specular", t.spec + [t.exponent])
+    b.set("liquid.params", [1.0 if t.fogged else 0.0, 0.0, 0.0, 0.0])
+    if t.kind == "mediumwater":
+        b.set("liquid.reflection", t.reflection + [1.0])
+        b.set("liquid.bump", t.bump)
+        b.set("liquid.gains", t.gains)
+        sem = {
+            ("SV_POSITION", 0): [f2b(t.px[0]), f2b(t.px[1]), f2b(0.5), f2b(1.0)],
+            ("COLOR", 0): [f2b(x) for x in t.color[:3] + [1.0]],
+            ("TEXCOORD", 0): [f2b(x) for x in t.pw + [1.0]],
+            ("TEXCOORD", 1): [f2b(x) for x in t.bump_uv[:4]],
+            ("TEXCOORD", 2): [f2b(x) for x in t.bump_uv[4:]],
+            ("TEXCOORD", 3): [f2b(x) for x in t.foam],
+            ("TEXCOORD", 4): [f2b(x) for x in t.depth_uv + t.weight],
+        }
+        return sem, b.slots, {0: ("tex5", "uv")}
+    sem = {
+        ("SV_POSITION", 0): [f2b(t.px[0]), f2b(t.px[1]), f2b(0.5), f2b(1.0)],
+        ("COLOR", 0): [f2b(x) for x in t.color],
+        ("TEXCOORD", 0): [f2b(x) for x in t.pw + [1.0]],
+        ("TEXCOORD", 1): [f2b(x) for x in t.depth_uv + t.uv],
+        ("TEXCOORD", 2): [f2b(x) for x in t.weight + [0.0, 0.0]],
+    }
+    return sem, b.slots, {0: ("tex0", "uv")}
+
+
+def bind_retail_liquid(t, prog):
+    b = Blocks()
+    fr = t.frame
+    b.put(1, 0, t.sun + [-1.0])
+    b.put(1, 1, fr.to_view(t.sun_pos) + [1.0])
+    b.put(1, 2, [t.atten_yd[0], t.atten_yd[1], 1.0, 0.0] if t.falloff_on else [0.0] * 4)
+    b.put(1, 3, t.ambient + [1.0])
+    b.put(1, 4, t.direct + [1.0])
+    b.put(1, 5, t.spec + [t.exponent])
+    # Fog id 1 and the list, or 12.1's no-fog record 8 alone. The froxel
+    # composite (c9.w) is left out, as the WMO and M2 ports leave it.
+    if t.fogged:
+        b.put(1, 8, [1.0, 1.0, 1.0, 1.0])
+        b.put(1, 10, [2.0, 3.0, 4.0, float(len(t.fogs))])
+    else:
+        b.put(1, 8, [float(WMO_NO_FOG)] * 3 + [1.0])
+        b.put(1, 10, [8.0, 8.0, 8.0, 1.0])
+    b.put(1, 20, t.color_a)
+    b.put(1, 21, t.color_b)
+    for k, fog in enumerate(t.fogs):
+        for i, r in enumerate(fog_to_view(fog, fr)):
+            b.put(5, 14 * (1 + k) + i, r)
+    for i, r in enumerate(no_fog_record()):
+        b.put(5, 14 * WMO_NO_FOG + i, r)
+    b.put(5, 172, fr.dir_to_view([0.0, 0.0, 1.0]) + [0.0])
+    pv = fr.to_view(t.pw)
+    rel = mul(sub(t.pw, fr.C), fr.s)
+    if t.kind == "mediumwater":
+        b.put(1, 31, t.reflection + [1.0])
+        b.put(1, 32, t.bump)
+        b.put(1, 36, t.gains)
+        sem = {
+            ("SV_POSITION", 0): [f2b(t.px[0]), f2b(t.px[1]), f2b(0.5), f2b(1.0)],
+            ("TEXCOORD", 0): [f2b(x) for x in pv] + [0],
+            ("TEXCOORD", 1): [f2b(x) for x in t.bump_uv[:4]],
+            ("TEXCOORD", 2): [f2b(x) for x in t.bump_uv[4:]],
+            ("TEXCOORD", 3): [f2b(x) for x in t.foam],
+            ("TEXCOORD", 4): [f2b(x) for x in t.depth_uv + t.weight],
+            ("TEXCOORD", 5): [f2b(x) for x in rel] + [0],
+            ("TEXCOORD", 6): [0, 0, 0, f2b(1.0)],
+            ("COLOR", 0): [f2b(x) for x in t.color[:3]],
+        }
+        return sem, b.slots, {5: ("tex5", "uv")}
+    if t.kind == "water":
+        sem = {
+            ("SV_POSITION", 0): [f2b(t.px[0]), f2b(t.px[1]), f2b(0.5), f2b(1.0)],
+            ("COLOR", 0): [f2b(x) for x in t.color],
+            ("TEXCOORD", 0): [f2b(x) for x in pv] + [0],
+            ("TEXCOORD", 1): [f2b(x) for x in t.depth_uv],
+            ("TEXCOORD", 2): [f2b(x) for x in t.uv],
+            ("TEXCOORD", 3): [f2b(x) for x in t.weight + [0.0, 0.0]],
+            ("TEXCOORD", 4): [f2b(x) for x in rel] + [0],
+        }
+        return sem, b.slots, {1: ("tex0", "uv")}
+    sem = {
+        ("SV_POSITION", 0): [f2b(t.px[0]), f2b(t.px[1]), f2b(0.5), f2b(1.0)],
+        ("TEXCOORD", 0): [f2b(x) for x in pv] + [0],
+        ("TEXCOORD", 1): [f2b(x) for x in t.uv] + [0, 0],
+        ("TEXCOORD", 2): [f2b(x) for x in t.weight],
+    }
+    return sem, b.slots, {0: ("tex0", "uv")}
+
+
+def run_liquid(args, retail, ours_dir, fxc, work):
+    cells = {}
+    for kind in LIQUID_KINDS:
+        if kind not in retail:
+            continue
+        entry = {"water": "kLiquidWaterPs", "magma": "kLiquidMagmaPs",
+                 "mediumwater": "kLiquidMediumWaterPs"}[kind]
+        ours = OurProgram(fxc, ours_dir / f"{entry}.dxbc", work)
+        gold = retail[kind].program(0)
+        for trial in range(args.trials * 2):
+            t = draw_liquid(random.Random(zlib.crc32(f"liquid:{kind}:{trial}".encode())), kind)
+            s_o, cb_o, sl_o = bind_ours_liquid(t, ours)
+            s_r, cb_r, sl_r = bind_retail_liquid(t, gold)
+            out_o = run_program(ours.program, s_o, cb_o, sl_o, {})
+            out_r = run_program(gold, s_r, cb_r, sl_r, {})
+            worst, where = compare_outputs(out_o, out_r)
+            cell = cells.setdefault((LIQUID_KINDS.index(kind), 0), {"trials": 0, "fail": 0, "worst": 0.0,
+                                                                    "where": None, "seed": None,
+                                                                    "name": f"ps {kind}"})
+            cell["trials"] += 1
+            if worst > args.tol:
+                cell["fail"] += 1
+                if worst >= cell["worst"]:
+                    cell["worst"], cell["where"], cell["seed"] = worst, where, trial
+    return cells
+
+
+def draw_liquid_vertex(rng, kind):
+    t = Situation()
+    t.frame = fr = Frame(rng)
+    a, v = unit(rng), unit(rng)
+    b = normalize(sub(v, mul(a, dot(v, a))))
+    t.axes = [a, b, cross(a, b)]
+    t.scale = rng.choice([1.0, rng.uniform(0.3, 3.0)])
+    z = rng.uniform(1.0, 500.0)
+    t.origin = fr.from_view([rng.uniform(-z, z), rng.uniform(-z, z) * 0.6, z])
+    t.p = [rng.uniform(-40.0, 40.0) for _ in range(3)]
+    t.color = [rng.uniform(0, 1) for _ in range(4)]
+    t.uv = [rng.uniform(-8, 8), rng.uniform(-8, 8)]
+    t.weight = [rng.choice([0.0, 1.0]), rng.uniform(0.0, 1.0)]
+    t.uv_rows = [[rng.uniform(-2, 2), rng.uniform(-2, 2), 0.0, 0.0] for _ in range(3)]
+    t.depth_rows = [[rng.uniform(-2, 2), rng.uniform(-2, 2), 0.0, 0.0] for _ in range(3)]
+    t.scroll = rng.choice([0.0, rng.uniform(-1, 1)])
+    if kind == "procwater":
+        # The second bump set's rows, the flow matrix's, and vc29.
+        t.bump_rows = [[rng.uniform(-2, 2), rng.uniform(-2, 2), 0.0, 0.0] for _ in range(3)]
+        t.flow_rows = [[rng.uniform(-2, 2), rng.uniform(-2, 2), 0.0, 0.0] for _ in range(3)]
+        t.anim = [rng.uniform(0.0, math.pi), rng.choice([0.0, rng.uniform(-1, 1)]),
+                  rng.choice([0.0, rng.uniform(-1, 1)]), rng.choice([0.25, 0.5, 1.0, rng.uniform(0, 2)])]
+    return t
+
+
+def run_liquid_vertex(args, retail, ours_dir, fxc, work):
+    cells = {}
+    for kind in LIQUID_VERTEX_KINDS:
+        if kind not in retail:
+            continue
+        entry = {"water": "kLiquidWaterVs", "magma": "kLiquidMagmaVs",
+                 "procwater": "kLiquidProcWaterVs"}[kind]
+        ours = OurProgram(fxc, ours_dir / f"{entry}.dxbc", work)
+        gold = retail[kind].program(0)
+        for trial in range(args.trials * 2):
+            t = draw_liquid_vertex(random.Random(zlib.crc32(f"liquid_vertex:{kind}:{trial}".encode())), kind)
+            fr = t.frame
+            b = Ours(ours.layout)
+            world = [mul(t.axes[i], t.scale) + [0.0] for i in range(3)] + [t.origin + [1.0]]
+            b.matrix("liquid.world", world)
+            b.matrix("pass.view", fr.our_view())
+            b.matrix("pass.projection", [[1.0 if i == j else 0.0 for j in range(4)] for i in range(4)])
+            for r in range(3):
+                b.set("liquid.uvRows", t.uv_rows[r], r)
+                b.set("liquid.depthRows", t.depth_rows[r], r)
+            b.set("liquid.anim", [0.0, t.scroll, 0.0, 0.0])
+            if kind == "procwater":
+                for r in range(3):
+                    b.set("liquid.bumpRows", t.bump_rows[r], r)
+                    b.set("liquid.flowRows", t.flow_rows[r], r)
+                b.set("liquid.anim", t.anim)
+            sem_o = {
+                ("POSITION", 0): [f2b(x) for x in t.p] + [0],
+                ("COLOR", 0): [f2b(x) for x in t.color],
+                ("TEXCOORD", 0): [f2b(x) for x in t.uv] + [0, 0],
+                ("BLENDWEIGHT", 0): [f2b(x) for x in t.weight] + [0, 0],
+            }
+            g = Blocks()
+            at = lambda q, k: fr.to_view(wmo_model(t, q))[k]  # noqa: E731
+            # Row vectors: the model's axes in view space, then its origin.
+            origin = [at([0.0, 0.0, 0.0], k) for k in range(3)]
+            for i in range(3):
+                e = [1.0 if j == i else 0.0 for j in range(3)]
+                g.put(1, 4 + i, [at(e, k) - origin[k] for k in range(3)] + [0.0])
+            g.put(1, 7, origin + [1.0])
+            for r, reg in enumerate((13, 14, 16)):
+                g.put(1, reg, t.uv_rows[r])
+            if kind == "procwater":
+                for r in range(3):
+                    g.put(1, (17, 18, 20)[r], t.bump_rows[r])
+                    g.put(1, (21, 22, 24)[r], t.depth_rows[r])
+                    g.put(1, (25, 26, 28)[r], t.flow_rows[r])
+                g.put(1, 29, t.anim)
+            else:
+                for r, reg in enumerate((17, 18, 20)):
+                    g.put(1, reg, t.depth_rows[r])
+                g.put(1, 29, [0.0, t.scroll, 0.0, 0.0])
+            sem_r = {
+                ("POSITION", 0): [f2b(x) for x in t.p] + [0],
+                ("COLOR", 0): [f2b(x) for x in t.color],
+                ("TEXCOORD", 0): [f2b(x) for x in t.uv] + [0, 0],
+                ("TEXCOORD", 1): [f2b(x) for x in t.weight] + [0, 0],
+            }
+            out_o = run_program(ours.program, sem_o, b.slots, {}, {})
+            out_r = run_program(gold, sem_r, g.slots, {}, {})
+            o = lambda name, i: output_semantic(out_o, ours.program, name, i)  # noqa: E731
+            r = lambda name, i: output_semantic(out_r, gold, name, i)  # noqa: E731
+            pairs = []
+
+            def cmp(label, xs, ys):
+                pairs.extend((f"{label}[{k}]", x, y) for k, (x, y) in enumerate(zip(xs, ys)))
+
+            po = o("TEXCOORD", 0)
+            cmp("position", fr.to_view(po[:3]), r("TEXCOORD", 0)[:3])
+            du = o("TEXCOORD", 1)
+            if kind == "procwater":
+                cmp("COLOR0", o("COLOR", 0)[:3], r("COLOR", 0))
+                cmp("bump0", du, r("TEXCOORD", 1))
+                cmp("bump1", o("TEXCOORD", 2), r("TEXCOORD", 2))
+                cmp("foam", o("TEXCOORD", 3), r("TEXCOORD", 3))
+                cmp("depth", o("TEXCOORD", 4), r("TEXCOORD", 4))
+            elif kind == "water":
+                cmp("COLOR0", o("COLOR", 0), r("COLOR", 0))
+                cmp("depth", du[:2], r("TEXCOORD", 1))
+                cmp("uv", du[2:], r("TEXCOORD", 2))
+                cmp("raw", o("TEXCOORD", 2)[:2], r("TEXCOORD", 3))
+            else:
+                cmp("uv", du[2:], r("TEXCOORD", 1)[:2])
+                cmp("raw", o("TEXCOORD", 2)[:2], r("TEXCOORD", 2))
+            worst, where = 0.0, None
+            for label, x, y in pairs:
+                d = math.inf if (math.isnan(x) != math.isnan(y)) else (
+                    0.0 if math.isnan(x) else abs(x - y) / max(1.0, abs(x), abs(y)))
+                if d > worst:
+                    worst, where = d, (label, x, y)
+            cell = cells.setdefault((LIQUID_VERTEX_KINDS.index(kind), 0), {"trials": 0, "fail": 0,
+                                                                           "worst": 0.0, "where": None,
+                                                                           "seed": None, "name": f"vs {kind}"})
+            cell["trials"] += 1
+            if worst > args.tol:
+                cell["fail"] += 1
+                if worst >= cell["worst"]:
+                    cell["worst"], cell["where"], cell["seed"] = worst, where, trial
+    return cells
+
+
+# ---------------------------------------------------------------------------
+# WMO detail doodads (wow_detail_doodad.slang): psDetailDoodad against
+# pixel/detaildoodad's WMO permutations 2 + 4·shadows + 8·mode + 24·ramp, and
+# vsDetailDoodad against vertex/detaildoodad's permutation 2.
+# ---------------------------------------------------------------------------
+
+def detail_perm(shadows, mode, ramp):
+    return 2 + 4 * shadows + 8 * mode + 24 * ramp
+
+
+def draw_detail(rng, shadows, mode, ramp):
+    t = Situation()
+    t.frame = fr = Frame(rng)
+    t.shadows, t.mode, t.ramp = shadows, mode, ramp
+    t.px = [rng.randrange(0, 2048) + 0.5, rng.randrange(0, 2048) + 0.5]
+    z = rng.uniform(0.5, 400.0)
+    t.pv = [rng.uniform(-z, z), rng.uniform(-z, z) * 0.6, z]
+    t.pw = fr.from_view(t.pv)
+    t.nw = unit(rng)
+    t.uv0 = [rng.uniform(-2, 2), rng.uniform(-2, 2)]
+    t.uv1 = [rng.uniform(-2, 2), rng.uniform(-2, 2)]
+    t.fade = rng.choice([1.0, rng.uniform(0.0, 1.0)])
+    t.color = [rng.uniform(0, 1) for _ in range(4)]
+    t.interior = rng.random() < 0.4
+    t.sky = [rng.uniform(0, 1.2) for _ in range(3)]
+    t.horizon = [rng.uniform(0, 1.2) for _ in range(3)]
+    t.ground = [rng.uniform(0, 1.2) for _ in range(3)]
+    t.sun_dir = unit(rng)
+    t.sun_diffuse = [rng.uniform(0, 1) for _ in range(3)]
+    t.sun_pos = add(t.pw, mul(unit(rng), rng.uniform(0, 80) / fr.s))
+    t.atten_on = not t.interior and rng.random() < 0.3
+    t.atten_yd = (rng.uniform(0, 40), 1.0 / rng.uniform(1, 60))
+    t.ramp_sb = [rng.uniform(0.05, 0.5), rng.uniform(-1.0, 0.5)]
+    t.fogs = random_fog_list(rng, fr)
+    t.interior_fog = random_fog(rng, fr)
+    t.cascade_rows = random_cascade_rows(rng)
+    t.clouds = [[rng.uniform(-1, 1) for _ in range(4)] for _ in range(2)] + \
+               [[rng.uniform(0, 1.5), rng.uniform(0.01, 0.2), rng.uniform(-50, 50), rng.uniform(-50, 50)]
+                for _ in range(3)]
+    return t
+
+
+def bind_ours_detail(t, prog):
+    b = Ours(prog.layout)
+    fr = t.frame
+    b.matrix("pass.view", fr.our_view())
+    b.set("pass.cameraPosWS", fr.C + [0.0])
+    put_our_fog(b, "pass.fog", t, fr)
+    put_our_interior_fog(b, "pass.interiorFog", t.interior_fog, fr)
+    b.set("pass.clusterCount", [0.0, 0.0, 0.0, 0.0])
+    for r, row in enumerate(t.cascade_rows):
+        b.set("pass.shadowRows", row, r)
+    b.set("detail.params", [1.0, float(t.mode), float(t.ramp), float(t.shadows)])
+    b.set("detail.ramp", t.ramp_sb + [0.0, 0.0])
+    b.set("detail.light.sky", t.sky + [0.0])
+    b.set("detail.light.horizon", t.horizon + [0.0])
+    b.set("detail.light.ground", t.ground + [0.0])
+    b.set("detail.light.direction", t.sun_dir + [0.0])
+    b.set("detail.light.position", t.sun_pos + [0.0])
+    b.set("detail.light.attenuation", [t.atten_yd[0] / fr.s, t.atten_yd[1] * fr.s,
+                                       1.0 if t.atten_on else 0.0, 0.0])
+    b.set("detail.light.diffuse", [0.0] * 4 if t.interior else t.sun_diffuse + [1.0])
+    b.set("detail.source", [3.0 if t.interior else 1.0, 0.0, 1.0, 0.0])
+    for r, row in enumerate(t.clouds):
+        b.set("detail.cloud", row, r)
+    sem = {
+        ("SV_POSITION", 0): [f2b(t.px[0]), f2b(t.px[1]), f2b(0.5), f2b(1.0)],
+        ("COLOR", 0): [f2b(x) for x in t.color],
+        ("TEXCOORD", 0): [f2b(x) for x in t.pw + [1.0]],
+        ("TEXCOORD", 1): [f2b(x) for x in t.nw] + [0],
+        ("TEXCOORD", 2): [f2b(x) for x in t.uv0 + t.uv1],
+        ("TEXCOORD", 3): [f2b(t.fade), f2b(1.0), 0, 0],
+    }
+    slots = {0: ("tex0", "uv"), 2: ("tex2", "uv"), 3: ("tex3", "uv"), 4: ("tex4", "uv"),
+             5: ("tex17", "uv"), 6: ("tex18", "uv"), 7: ("tex19", "uv"), 11: ("cascades", "cmp")}
+    return sem, b.slots, slots
+
+
+def bind_retail_detail(t, prog):
+    """``WorldRender_SetPerViewPSResources`` and ``DetailDoodad_DrawBatches``' registers."""
+    b = Blocks()
+    fr = t.frame
+    up = fr.dir_to_view([0.0, 0.0, 1.0])
+    for r, row in enumerate(t.clouds):
+        b.put(0, r, row)
+    b.put(1, 0, t.ramp_sb + [0.0, 0.0])
+    # Fog id 0 alone indoors, the zone's list (id 1) outdoors.
+    fid = 0 if t.interior else 1
+    b.put(3, 0, [float(fid)] * 3 + [0.0])
+    b.put(3, 2, [2.0, 3.0, 4.0, float(len(t.fogs))] if fid == 1 else [8.0, 8.0, 8.0, 1.0])
+    for k, fog in enumerate(t.fogs):
+        for i, r in enumerate(fog_to_view(fog, fr)):
+            b.put(5, 14 * (1 + k) + i, r)
+    for i, r in enumerate(no_fog_record()):
+        b.put(5, 14 * WMO_NO_FOG + i, r)
+    for i, r in enumerate(fog_to_view(t.interior_fog, fr)):
+        b.put(5, i, r)
+    b.put(5, 172, up + [0.0])
+    b.put(6, 1, [1.0, 1.0, 0.0, 0.0])
+    b.put(8, 0, t.sky + [0.0])
+    b.put(8, 1, t.horizon + [0.0])
+    b.put(8, 2, t.ground + [0.0])
+    b.put(8, 3, fr.dir_to_view(t.sun_dir) + [1.0])
+    b.put(8, 4, fr.to_view(t.sun_pos) + [0.0])
+    b.put(8, 5, [t.atten_yd[0], t.atten_yd[1], 1.0, 0.0] if t.atten_on else [0.0] * 4)
+    b.put(8, 6, [0.0] * 4 if t.interior else t.sun_diffuse + [1.0])
+    b.put(8, 10, up + [0.0])
+    for r, row in enumerate(t.cascade_rows):
+        b.put(9, r, row)
+    sem = {
+        ("SV_POSITION", 0): [f2b(t.px[0]), f2b(t.px[1]), f2b(0.5), f2b(1.0)],
+        ("COLOR", 0): [f2b(x) for x in t.color],
+        ("TEXCOORD", 0): [f2b(x) for x in t.pv] + [0],
+        ("TEXCOORD", 1): [f2b(x) for x in fr.dir_to_view(t.nw)] + [0],
+        ("TEXCOORD", 2): [f2b(x) for x in t.uv0] + [0, 0],
+        ("TEXCOORD", 3): [f2b(x) for x in t.uv1] + [0, 0],
+        ("TEXCOORD", 4): [f2b(t.fade), f2b(1.0), 0, 0],
+    }
+    slots = {0: ("tex0", "uv"), 2: ("tex2", "uv"), 3: ("tex3", "uv"), 4: ("tex4", "uv"),
+             5: ("cascades", "cmp"), 6: ("tex17", "uv"), 7: ("tex18", "uv"), 8: ("tex19", "uv")}
+    return sem, b.slots, slots
+
+
+def run_detail(args, retail, ours_dir, fxc, work):
+    if "detaildoodad" not in retail:
+        return {}
+    ours = OurProgram(fxc, ours_dir / "kDetailDoodadPs.dxbc", work)
+    cells = {}
+    for shadows in (0, 1):
+        for mode in (0, 1, 2):
+            for ramp in (0, 1):
+                perm = detail_perm(shadows, mode, ramp)
+                gold = retail["detaildoodad"].program(perm)
+                for trial in range(args.trials):
+                    rng = random.Random(zlib.crc32(f"detail:{perm}:{trial}".encode()))
+                    t = draw_detail(rng, shadows, mode, ramp)
+                    s_o, cb_o, sl_o = bind_ours_detail(t, ours)
+                    s_r, cb_r, sl_r = bind_retail_detail(t, gold)
+                    out_o = run_program(ours.program, s_o, cb_o, sl_o, {})
+                    out_r = run_program(gold, s_r, cb_r, sl_r, {})
+                    cell = cells.setdefault((perm, 0), {"trials": 0, "fail": 0, "worst": 0.0, "where": None,
+                                                        "seed": None, "name": f"ps perm {perm:2d}"})
+                    cell["trials"] += 1
+                    bad = False
+                    if out_o.discarded != out_r.discarded:
+                        bad, worst, where = True, math.inf, ("discard", out_o.discarded, out_r.discarded)
+                    elif not out_o.discarded:
+                        worst, where = compare_outputs(out_o, out_r)
+                        bad = worst > args.tol
+                    if bad:
+                        cell["fail"] += 1
+                        if worst >= cell["worst"]:
+                            cell["worst"], cell["where"], cell["seed"] = worst, where, trial
+    return cells
+
+
+def draw_detail_vertex(rng):
+    t = Situation()
+    t.frame = fr = Frame(rng)
+    a, v = unit(rng), unit(rng)
+    b = normalize(sub(v, mul(a, dot(v, a))))
+    t.axes = [a, b, cross(a, b)]
+    t.scale = rng.choice([1.0, rng.uniform(0.3, 3.0)])
+    z = rng.uniform(1.0, 400.0)
+    t.origin = fr.from_view([rng.uniform(-z, z), rng.uniform(-z, z) * 0.6, z])
+    t.p = [rng.uniform(-1.5, 1.5), rng.uniform(-1.5, 1.5), rng.uniform(0.0, 2.0)]
+    t.uv0 = [rng.uniform(-2, 2), rng.uniform(-2, 2)]
+    t.sw = [rng.uniform(0, 1.5), rng.uniform(0, 1)]
+    t.uv1 = [rng.uniform(-2, 2), rng.uniform(-2, 2)]
+    unorm = lambda: rng.randrange(0, 256) / 255.0  # noqa: E731
+    t.nrm = [unorm() for _ in range(4)]
+    t.col1 = [unorm() for _ in range(4)]
+    t.ipos = [rng.uniform(-40, 40), rng.uniform(-40, 40), rng.uniform(-10, 10)]
+    t.rot = [unorm() for _ in range(4)]
+    t.isc = [unorm(), unorm(), 0.0, 0.0]
+    if rng.random() < 0.5:
+        t.upright = [[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0]]
+    else:
+        x, y = unit(rng), unit(rng)
+        y = normalize(sub(y, mul(x, dot(y, x))))
+        t.upright = [r + [0.0] for r in (x, y, cross(x, y))]
+    t.c4 = 1.0 / (t.scale * fr.s) if rng.random() < 0.5 else rng.uniform(0.2, 3.0)
+    t.wind = [rng.uniform(0, 31.4), rng.uniform(0.5, 2.5), rng.choice([0.0, rng.uniform(0, 2)]),
+              rng.uniform(1, 4)]
+    t.pusher = [rng.uniform(-40, 40), rng.uniform(-40, 40), rng.uniform(-5, 5), 0.0]
+    d = rng.uniform(40, 320)
+    k = 1.0 / (0.2 * d)
+    t.fade = [-k, k * d, 0.0, 0.0]
+    return t
+
+
+def run_detail_vertex(args, retail, ours_dir, fxc, work):
+    if "detaildoodad" not in retail:
+        return {}
+    ours = OurProgram(fxc, ours_dir / "kDetailDoodadVs.dxbc", work)
+    gold = retail["detaildoodad"].program(2)
+    cells = {}
+    for trial in range(args.trials * 4):
+        t = draw_detail_vertex(random.Random(zlib.crc32(f"detail_vertex:{trial}".encode())))
+        fr = t.frame
+        b = Ours(ours.layout)
+        world = [mul(t.axes[i], t.scale) + [0.0] for i in range(3)] + [t.origin + [1.0]]
+        b.matrix("detail.world", world)
+        b.matrix("pass.view", fr.our_view())
+        b.matrix("pass.projection", [[1.0 if i == j else 0.0 for j in range(4)] for i in range(4)])
+        b.set("pass.cameraPosWS", fr.C + [0.0])
+        b.set("pass.fog.frame", fr.C + [fr.s])
+        for r in range(3):
+            b.set("detail.upright", t.upright[r], r)
+        b.set("detail.params", [t.c4, 0.0, 0.0, 0.0])
+        b.set("detail.wind", t.wind)
+        b.set("detail.pusher", t.pusher)
+        b.set("detail.fade", t.fade)
+        sem_o = {
+            ("POSITION", 0): [f2b(x) for x in t.p] + [0],
+            ("TEXCOORD", 0): [f2b(x) for x in t.uv0 + t.sw],
+            ("TANGENT", 0): [f2b(x) for x in t.uv1] + [0, 0],
+            ("NORMAL", 0): [f2b(x) for x in t.nrm],
+            ("COLOR", 0): [f2b(x) for x in t.col1],
+            ("BINORMAL", 0): [f2b(x) for x in t.ipos] + [0],
+            ("BLENDINDICES", 0): [f2b(x) for x in t.rot],
+            ("BLENDWEIGHT", 0): [f2b(x) for x in t.isc],
+        }
+        g = Blocks()
+        at = lambda q, k: fr.to_view(wmo_model(t, q))[k]  # noqa: E731
+        for k in range(3):
+            o = at([0.0, 0.0, 0.0], k)
+            g.put(1, k, [at([1.0 if j == i else 0.0 for j in range(3)], k) - o for i in range(3)] + [o])
+        g.put(1, 3, [0.0, 0.0, 0.0, 1.0])
+        g.put(1, 4, [t.c4, 0.0, 0.0, 0.0])
+        g.put(1, 6, t.wind)
+        g.put(1, 7, t.pusher)
+        g.put(2, 0, t.fade)
+        for r in range(3):
+            g.put(3, r, t.upright[r])
+        for r in range(4):
+            g.put(4, r, [1.0 if j == r else 0.0 for j in range(4)])
+        sem_r = {
+            ("POSITION", 0): [f2b(x) for x in t.p] + [0],
+            ("TEXCOORD", 0): [f2b(x) for x in t.uv0] + [0, 0],
+            ("TEXCOORD", 1): [f2b(x) for x in t.sw] + [0, 0],
+            ("TEXCOORD", 2): [f2b(x) for x in t.uv1] + [0, 0],
+            ("NORMAL", 0): [f2b(x) for x in t.nrm],
+            ("COLOR", 0): [f2b(x) for x in (0.5, 0.5, 0.5, 1.0)],
+            ("COLOR", 1): [f2b(x) for x in t.col1],
+            ("TEXCOORD", 3): [f2b(x) for x in t.ipos] + [0],
+            ("TEXCOORD", 4): [f2b(x) for x in t.rot],
+            ("TEXCOORD", 5): [f2b(x) for x in t.isc],
+        }
+        out_o = run_program(ours.program, sem_o, b.slots, {}, {})
+        out_r = run_program(gold, sem_r, g.slots, {}, {})
+        o = lambda name, i: output_semantic(out_o, ours.program, name, i)  # noqa: E731
+        r = lambda name, i: output_semantic(out_r, gold, name, i)  # noqa: E731
+        pairs = []
+
+        def cmp(label, xs, ys):
+            pairs.extend((f"{label}[{k}]", x, y) for k, (x, y) in enumerate(zip(xs, ys)))
+
+        cmp("COLOR0", o("COLOR", 0), r("COLOR", 0))
+        cmp("position", fr.to_view(o("TEXCOORD", 0)[:3]), r("TEXCOORD", 0)[:3])
+        cmp("normal", fr.dir_to_view(o("TEXCOORD", 1)[:3]), r("TEXCOORD", 1)[:3])
+        uv = o("TEXCOORD", 2)
+        cmp("uv0", uv[:2], r("TEXCOORD", 2)[:2])
+        cmp("uv1", uv[2:], r("TEXCOORD", 3)[:2])
+        cmp("fade", o("TEXCOORD", 3)[:2], r("TEXCOORD", 4)[:2])
+        worst, where = 0.0, None
+        for label, x, y in pairs:
+            dd = math.inf if (math.isnan(x) != math.isnan(y)) else (
+                0.0 if math.isnan(x) else abs(x - y) / max(1.0, abs(x), abs(y)))
+            if dd > worst:
+                worst, where = dd, (label, x, y)
+        cell = cells.setdefault((0, 0), {"trials": 0, "fail": 0, "worst": 0.0, "where": None,
+                                         "seed": None, "name": "vs perm 2"})
+        cell["trials"] += 1
+        if worst > args.tol:
+            cell["fail"] += 1
+            if worst >= cell["worst"]:
+                cell["worst"], cell["where"], cell["seed"] = worst, where, trial
+    return cells
+
+
 def report(cells, known, out):
     unexpected = []
     items = {}  # plan item -> whether any of its cells failed
@@ -1712,7 +2720,11 @@ def main(argv=None):
         for p in sorted(bls.glob("*.bls")):
             retail[p.stem] = RetailFamily(args.fxc, p, work)
         run = {"projected": run_projected, "vertex": run_vertex, "shadow": run_shadow,
-               "shadowmask": run_shadowmask, "assao": run_assao}.get(args.case, run_combiners)
+               "shadowmask": run_shadowmask, "assao": run_assao,
+               **dict.fromkeys(WMO_CASES, run_wmo),
+               "wmo_vertex": run_wmo_vertex, "liquid": run_liquid,
+               "liquid_vertex": run_liquid_vertex, "detail": run_detail,
+               "detail_vertex": run_detail_vertex}.get(args.case, run_combiners)
         cells = run(args, retail, Path(args.ours), args.fxc, work)
     unexpected, stale = report(cells, KNOWN.get(args.case, {}), sys.stdout)
     if args.report_only:

@@ -1,8 +1,8 @@
 // ============================================================================
 // WhiteoutFlakes Renderer — World of Warcraft 12.1's light buffer (t11)
 //
-// Full-screen and additive, 32 lights a draw as 12.1 batches them. Every `.m2`
-// point light adds (att·colour)²·max(N·L, 0) at each pixel of the prepass, the
+// Full-screen and additive, 32 lights a draw. Every `.m2` point light and
+// `.wmo` light adds (att·colour)²·max(N·L, 0) at each pixel of the prepass, the
 // position from the depth copy and the normal from the prepass target, left as
 // decoded (`LightBufferOmni`, M2_FLAGS_RE.md §5.1e). The lit opaque models
 // take its square root back: sqrt(c² + t11·A²).
@@ -30,6 +30,11 @@ struct LightBufferCB
     float4 count;          // .x lights in this draw
     float4 lightPos[kLightBufferBatch];   // .xyz world, .w attenuation start
     float4 lightColor[kLightBufferBatch]; // .rgb colour, .w 1/(end − start)
+    // WowPointLightTerm's other four rows.
+    float4 lightOuter[kLightBufferBatch];
+    float4 lightShape[kLightBufferBatch];
+    float4 lightAxis[kLightBufferBatch];
+    float4 lightCone[kLightBufferBatch];
 }
 
 [[vk::binding(WF_PS_CB_OFFSET + 0, 0)]] ConstantBuffer<LightBufferCB> gLights : register(b0);
@@ -68,6 +73,7 @@ float4 psLightBuffer(LightBufferVSOut input) : SV_Target
     let count = int(gLights.count.x + 0.5);
     [loop]
     for (int i = 0; i < count; ++i)
-        sum += WowPointLightTerm(gLights.lightPos[i], gLights.lightColor[i], P, N);
+        sum += WowPointLightTerm(gLights.lightPos[i], gLights.lightColor[i], gLights.lightOuter[i],
+                                 gLights.lightShape[i], gLights.lightAxis[i], gLights.lightCone[i], P, N);
     return float4(sum, 1.0);
 }

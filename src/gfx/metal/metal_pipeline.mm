@@ -450,7 +450,9 @@ PipelineHandle MetalDevice::CreateGraphicsPipeline(const GraphicsPipelineDesc& d
                 layout.stride = (s < kMaxVertexInputSlots && desc.inputSlotStrides[s] != 0)
                                     ? desc.inputSlotStrides[s]
                                     : slotStride[s];
-                layout.stepFunction = MTLVertexStepFunctionPerVertex;
+                layout.stepFunction = (s < kMaxVertexInputSlots && desc.inputSlotPerInstance[s])
+                                          ? MTLVertexStepFunctionPerInstance
+                                          : MTLVertexStepFunctionPerVertex;
                 layout.stepRate = 1;
             }
 

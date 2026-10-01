@@ -145,6 +145,8 @@ public:
 
     virtual void Draw(u32 vertexCount, u32 firstVertex = 0) = 0;
     virtual void DrawIndexed(u32 indexCount, u32 firstIndex = 0, i32 baseVertex = 0) = 0;
+    virtual void DrawIndexedInstanced(u32 indexCount, u32 instanceCount, u32 firstIndex = 0,
+                                      i32 baseVertex = 0, u32 firstInstance = 0) = 0;
     virtual void Dispatch(u32 gx, u32 gy, u32 gz) = 0;
 };
 

@@ -204,6 +204,41 @@ TEST_CASE("WoW cascades fit a sphere per slice and snap it to texels", "[wow][sh
     CHECK(wow::WowComputeCascades(v, sun, hard).layer[1].nearYd == Approx(20.0f));
 }
 
+TEST_CASE("WoW cascades gather casters from the slice's x/y and far behind the light's eye", "[wow][shadow]") {
+    wow::WowShadowView v;
+    v.unitsPerYard = 100.0f;
+    v.view = Matrix44f::look_at_rh({300.0f, -900.0f, 400.0f}, {20.0f, 40.0f, 90.0f}, {0.0f, 0.0f, 1.0f});
+    v.tanHalfFovY = std::tan(0.5f * 0.8f);
+    v.aspect = 16.0f / 9.0f;
+    v.nearYd = 0.25f;
+    v.farYd = 1000.0f;
+    const wow::WowCascades c =
+        wow::WowComputeCascades(v, {0.4f, 0.2f, -0.5f}, wow::WowShadowQuality(wow::kWowShadowQualityUltra));
+    REQUIRE(c.count == 3);
+    const f32 last = c.layer[c.count - 1].radius;
+    for (u32 i = 0; i < c.count; ++i) {
+        const wow::WowCascade& L = c.layer[i];
+        CHECK(L.casterMin.x == Approx(L.radius * L.ndcMin.x));
+        CHECK(L.casterMax.y == Approx(L.radius * L.ndcMax.y));
+        CHECK(L.casterMin.z == Approx(L.radius - 2.0f * last));
+        CHECK(L.casterMax.z == Approx(2.0f * L.radius));
+        // A small box at a point given in the look's yards.
+        const Matrix44f toWorld = Matrix44f::inverse(L.lightView);
+        const auto touches = [&](const Vector3f& inLight) {
+            const Vector3f p = Apply(inLight, toWorld);
+            const Vector3f h = {0.01f, 0.01f, 0.01f};
+            return wow::WowCascadeTouches(L, p - h, p + h);
+        };
+        CHECK(touches({0.0f, 0.0f, L.radius}));
+        CHECK_FALSE(touches({L.casterMax.x + 1.0f, 0.0f, L.radius}));
+        CHECK_FALSE(touches({0.0f, L.casterMin.y - 1.0f, L.radius}));
+        // Behind the light's eye still casts, out to 2·r_last before the centre.
+        CHECK(touches({0.0f, 0.0f, L.casterMin.z + 1.0f}));
+        CHECK_FALSE(touches({0.0f, 0.0f, L.casterMin.z - 1.0f}));
+        CHECK_FALSE(touches({0.0f, 0.0f, L.casterMax.z + 1.0f}));
+    }
+}
+
 TEST_CASE("WoW's shadow mask block is 12.1's cb1, row for row", "[wow][shadow]") {
     wow::WowShadowView v;
     const f32 k = 100.0f;

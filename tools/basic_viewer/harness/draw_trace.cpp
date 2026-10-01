@@ -26,6 +26,9 @@
 #include "renderer/scene_manager.h"
 #include "renderer/shadow/shadow_service.h"
 #if WDX_ENABLE_M2
+#include "io/wow/wmo_model_adapter.h"
+#include "renderer/profiles/wow/wmo_surface_table.h"
+#include "renderer/profiles/wow/wow_light_buffer.h"
 #include "renderer/profiles/wow/wow_shadow.h"
 #endif
 #include "renderer/viewport.h"
@@ -34,9 +37,12 @@
 
 #include "gfx/gfx.h"
 
+#include <array>
 #include <fstream>
 #include <iostream>
 #include <iterator>
+#include <limits>
+#include <set>
 #include <vector>
 
 namespace whiteout::flakes::harness {
@@ -104,6 +110,20 @@ void ApplyRenderArms(renderer::RenderService& renderer, const cli::DrawTraceOpti
             renderer::profiles::wow::WowShadowQuality(static_cast<u32>(o.wowShadows)));
     if (o.wowSsao >= 0)
         settings.SetWowSsao(static_cast<u32>(o.wowSsao));
+    if (o.wowWaterDetail >= 0)
+        settings.SetWowWaterDetail(static_cast<u32>(o.wowWaterDetail));
+    if (o.wowGroundClutter >= 1) {
+        // 12.1's preset table (`off_1439F3B80`): groundEffectDist, groundEffectDensity.
+        static constexpr std::array<std::pair<f32, u32>, 10> kLevels = {{{40.0f, 16}, {55.0f, 16}, {70.0f, 16},
+                                                                          {110.0f, 40}, {160.0f, 64}, {185.0f, 80},
+                                                                          {200.0f, 80}, {260.0f, 128}, {300.0f, 128},
+                                                                          {320.0f, 256}}};
+        const auto& level = kLevels[static_cast<usize>(std::min(o.wowGroundClutter, 10) - 1)];
+        auto g = settings.GetWowGroundEffect();
+        g.dist = level.first;
+        g.density = level.second;
+        settings.SetWowGroundEffect(g);
+    }
     if (o.wowArea >= 0) {
         auto state = settings.GetWowPlayerState();
         state.areaId = static_cast<u32>(o.wowArea);
@@ -342,6 +362,7 @@ i32 RunDrawTrace(const GateContext& ctx, const cli::DrawTraceOptions& o,
     }
     model::Actor& hero = *spawned.front();
     draw_trace::ApplyD3Outfit(renderer, scene, spawned, anim, ctx.model, ctx.contentRoot);
+    draw_trace::ApplyWmoDoodadSets(renderer, spawned, anim);
     if (const auto failed = draw_trace::AttachAnimations(spawned, attachAnims))
         return *failed;
 
@@ -350,12 +371,21 @@ i32 RunDrawTrace(const GateContext& ctx, const cli::DrawTraceOptions& o,
 
     auto& cam = scene.Camera();
     cam.SetOrbitalMode();
-    cam.SetTarget(0.0f, 0.0f, o.cameraTargetZ);
+    cam.SetTarget(o.cameraTargetX, o.cameraTargetY, o.cameraTargetZ);
     cam.SetPitch(o.cameraPitch);
     // 0.7 unless a caller walks the camera round: a billboard is only a
     // billboard when the view moves, so the war3-diff arm renders several.
     cam.SetYaw(o.cameraYaw);
     cam.SetDistance(static_cast<f32>(o.cameraDistance));
+    // Past the orbit's clamp (a WMO's far LOD levels), the orbit's direction
+    // posed directly at the distance asked for.
+    if (o.cameraDistance > renderer::Camera::kMaxDistance) {
+        const Vector3f target = cam.GetTarget();
+        const Vector3f dir = (cam.GetSource() - target) / cam.GetDistance();
+        cam.SetDirectPose(target + dir * static_cast<f32>(o.cameraDistance), target);
+    }
+    if (o.cameraFar > 0.0f)
+        cam.SetClip(cam.GetNearZ(), o.cameraFar);
 
     const Settle settle = SettleAssets(renderer, scene);
     if (!settle.settled) {
@@ -466,6 +496,10 @@ i32 RunDrawTrace(const GateContext& ctx, const cli::DrawTraceOptions& o,
             std::cerr << "[dtrace] golden: ReadbackTarget unavailable on this backend" << std::endl;
             return exit_code::kDevice;
         }
+        // Each frame retired before the next: a headless target never ends a
+        // frame, so the backend's per-frame uploads would pile up for the whole
+        // capture.
+        pipe.Gfx()->WaitIdle();
         // Deliberately no pump: a need raised mid-capture is bytes the frame
         // wanted and did not have, and which frame they land on is a function of
         // the disk. Re-acquiring a resident path is fine — every PE1 birth does —
@@ -491,6 +525,65 @@ i32 RunDrawTrace(const GateContext& ctx, const cli::DrawTraceOptions& o,
 
     const dbg::DrawTrace& trace = rec.Trace();
     PrintDrawCounts(trace);
+#if WDX_ENABLE_M2
+    // Where the eye stood among the WMOs, which the camera-inside effects follow.
+    if (const auto& cam = scene.WowCameraWmo(); cam.location.inside) {
+        std::cerr << "[dtrace] wmo camera: groups " << cam.location.groups[0] << " "
+                  << cam.location.groups[1] << ", exterior portal " << cam.portalDistance
+                  << ", fog " << (cam.fog ? "yes" : "no") << std::endl;
+    }
+    // Each WMO's liquids: where they lie, in WMO space, and what they draw as.
+    for (const auto& [handle, actor] : scene.Actors().All()) {
+        const auto wmo = actor ? std::dynamic_pointer_cast<io::WmoModelAdapter>(actor->animation.Source()) : nullptr;
+        if (!wmo)
+            continue;
+        // Its LOD: the placement's level, and how many groups draw each level.
+        if (const auto* table = dynamic_cast<const renderer::profiles::wow::WmoSurfaceTable*>(
+                actor->render.surfaceTable.get());
+            table && table->Lod().context.maxLod != 0) {
+            std::array<u32, 5> perLevel{};
+            for (const u32 l : table->Lod().current)
+                ++perLevel[std::min<u32>(l, 4)];
+            std::cerr << "[dtrace] wmo lod: placement " << table->Lod().wmoLod << ", groups per level " << perLevel[0]
+                      << " " << perLevel[1] << " " << perLevel[2] << " " << perLevel[3] << " " << perLevel[4]
+                      << ", fade distance " << table->Lod().sdfd << std::endl;
+        }
+        // Its detail doodads: the runs, the kinds, and the instances generated.
+        if (const auto& details = wmo->DetailDoodads(); !details.empty()) {
+            std::set<u32> kinds;
+            usize instances = 0;
+            for (const auto& geo : actor->render.gpuGeosets)
+                instances += geo.instanceCount;
+            for (const io::WmoDetailRef& d : details)
+                kinds.insert(d.doodad);
+            std::cerr << "[dtrace] wmo detail doodads: " << details.size() << " batches, " << kinds.size()
+                      << " kinds, " << instances << " instances" << std::endl;
+        }
+        for (const io::WmoLiquidRef& l : wmo->Liquids()) {
+            const auto& g = wmo->SourceModel().groups[l.group];
+            if (!g || !g->liquid)
+                continue;
+            const auto& q = *g->liquid;
+            f32 lo = std::numeric_limits<f32>::max(), hi = std::numeric_limits<f32>::lowest();
+            for (const auto& v : q.vertices) {
+                lo = std::min(lo, v.height);
+                hi = std::max(hi, v.height);
+            }
+            std::cerr << "[dtrace] wmo liquid: group " << l.group << ", type " << l.type
+                      << (l.exterior ? " exterior" : " interior") << ", corner " << q.corner.x << " "
+                      << q.corner.y << ", tiles " << q.xTiles << "x" << q.yTiles << ", heights " << lo
+                      << " to " << hi << std::endl;
+        }
+    }
+    // The local lights the buffer summed on the last frame, WMOs' and models'.
+    if (const auto lights = renderer::profiles::wow::CollectWowPointLights(scene.Actors().All());
+        !lights.empty()) {
+        usize spots = 0;
+        for (const auto& l : lights)
+            spots += l.spot ? 1 : 0;
+        std::cerr << "[dtrace] local lights: " << lights.size() << " (" << spots << " spot)" << std::endl;
+    }
+#endif
 
     bool pass = true;
     std::string err;

@@ -145,6 +145,20 @@ void ApplyD3Outfit(renderer::RenderService& renderer, renderer::SceneManager& sc
 #endif
 }
 
+void ApplyWmoDoodadSets(renderer::RenderService& renderer, Actors spawned,
+                        const cli::AnimScenario& anim) {
+#if WDX_ENABLE_M2
+    if (anim.wmoDoodadSets.empty() || spawned.empty())
+        return;
+    if (!renderer.Loader().SetWmoDoodadSets(spawned.front()->handle, anim.wmoDoodadSets))
+        std::cerr << "[dtrace] --wmo-doodad-sets needs a .wmo" << std::endl;
+#else
+    (void)renderer;
+    (void)spawned;
+    (void)anim;
+#endif
+}
+
 std::optional<i32> AttachAnimations(Actors spawned, std::span<const std::filesystem::path> files) {
     for (const std::filesystem::path& ap : files) {
 #if WDX_ENABLE_M3

@@ -398,6 +398,22 @@ struct Actor {
 
     RenderModel render;
 
+    /// Not seen by the viewport being drawn (a profile's view cull, such as a
+    /// WMO's doodads behind closed portals): left out of its main passes.
+    bool viewCulled = false;
+    /// Not a sun-shadow caster this frame (a profile's shadow gather, such as
+    /// a WMO doodad only interior groups name): left out of the shadow pass.
+    /// With `viewCulled` too, it is not animated at all this frame.
+    bool shadowCulled = false;
+    /// Its bone palette holds this tick's pose (FrameTicker::UploadPalette).
+    bool paletteFresh = false;
+
+    /// Its geoset buffers are a template's or a shared source's, never to be
+    /// rewritten or freed through this actor.
+    bool SharesGeometry() const {
+        return sourceTemplate || render.sharedGeometry;
+    }
+
     effects::EventEmitterPool events;
 #if WDX_ENABLE_D3
     // Keyframed attachments — the TriggerEvents an `.ani` fires at a frame.
@@ -444,10 +460,11 @@ struct Actor {
                          const animation::ActorEvalContext& ctx);
 
     void ReleaseGPU(gfx::IGFXDevice& gfx) {
-        const bool freeShared = !sourceTemplate;
+        const bool freeShared = !SharesGeometry();
         for (auto& g : render.gpuGeosets)
             g.Release(gfx, freeShared);
         render.gpuGeosets.clear();
+        render.sharedGeometry.reset();
         render.overlay.Release(gfx);
         if (render.textures)
             render.textures->Clear();

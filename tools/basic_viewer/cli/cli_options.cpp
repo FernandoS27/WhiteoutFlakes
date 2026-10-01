@@ -532,6 +532,12 @@ constexpr std::array kOptions = {
         ROW_INT(drawTraceOptions.wowShadows)},
     Option{"--draw-trace-wow-ssao", "", "i", Group::Gates, "<level>", "WoW SSAO, 0 (Off) to 4 (Ultra)",
         ROW_INT(drawTraceOptions.wowSsao)},
+    Option{"--draw-trace-wow-ground-clutter", "", "i", Group::Gates, "<level>",
+        "WoW ground clutter preset, 1 to 10 (detail doodads' distance and density)",
+        ROW_INT(drawTraceOptions.wowGroundClutter)},
+    Option{"--draw-trace-wow-water-detail", "", "i", Group::Gates, "<level>",
+        "WoW waterDetail, 0 to 3 (liquids draw 0 and 1 so far)",
+        ROW_INT(drawTraceOptions.wowWaterDetail)},
     Option{"--draw-trace-wow-area", "", "i", Group::Gates, "<row>", "AreaTable row: the units' ambient multiplier",
         ROW_INT(drawTraceOptions.wowArea)},
     Option{"--draw-trace-game", "", "s", Group::Gates, "<game>", "wc3 | wow | sc2 | d3: resolve SNO/ids through that install",
@@ -544,8 +550,14 @@ constexpr std::array kOptions = {
         ROW_FLOAT(drawTraceOptions.cameraYaw)},
     Option{"--draw-trace-camera-pitch", "", "f", Group::Gates, "<rad>", "camera pitch (0.35)",
         ROW_FLOAT(drawTraceOptions.cameraPitch)},
+    Option{"--draw-trace-camera-target-x", "", "f", Group::Gates, "<units>", "camera target x (0)",
+        ROW_FLOAT(drawTraceOptions.cameraTargetX)},
+    Option{"--draw-trace-camera-target-y", "", "f", Group::Gates, "<units>", "camera target y (0)",
+        ROW_FLOAT(drawTraceOptions.cameraTargetY)},
     Option{"--draw-trace-camera-target-z", "", "f", Group::Gates, "<units>", "camera target height (50)",
         ROW_FLOAT(drawTraceOptions.cameraTargetZ)},
+    Option{"--draw-trace-camera-far", "", "f", Group::Gates, "<units>", "far clip (the camera's default)",
+        ROW_FLOAT(drawTraceOptions.cameraFar)},
     Option{"--draw-trace-perturb", "", "i", Group::Gates, "<seed>", "reseed actor ids",
         ROW_INT(drawTraceOptions.perturbSeed)},
     Option{"--draw-trace-instances", "", "i", Group::Gates, "<n>", "actors spawned (3)",
@@ -607,6 +619,22 @@ constexpr std::array kOptions = {
                 o.drawTraceOptions.anim.d3Equip.emplace_back(*slot, v[0].substr(eq + 1));
             else
                 warnings.push_back("[dtrace] --d3-equip: bad slot '" + slotName + "'\n");
+            return Status{};
+        }},
+    Option{"--wmo-doodad-sets", "", "s", Group::Gates, "<i,j,...>",
+        "turn a .wmo's doodad sets on besides set 0",
+        [](CliOptions& o, Values v, std::vector<std::string>&) {
+            const std::string& list = v[0];
+            for (usize start = 0; start <= list.size();) {
+                const usize comma = list.find(',', start);
+                const usize end = comma == std::string::npos ? list.size() : comma;
+                const std::string item = list.substr(start, end - start);
+                if (!IsInt(item))
+                    return Usage("--wmo-doodad-sets", "expected set numbers, got '" + list + "'");
+                o.drawTraceOptions.anim.wmoDoodadSets.push_back(
+                    static_cast<u16>(std::atoi(item.c_str())));
+                start = end + 1;
+            }
             return Status{};
         }},
     Option{"--d3-dye", "", "s", Group::Gates, "<slot>=<row>", "dye an equipped slot (repeatable)",

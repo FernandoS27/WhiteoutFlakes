@@ -48,6 +48,8 @@ StorageFileKind KindOf(const std::string& name) {
         return StorageFileKind::Mdl;
     if (ext == "m2")
         return StorageFileKind::M2;
+    if (ext == "wmo")
+        return StorageFileKind::Wmo;
     if (ext == "m3")
         return StorageFileKind::M3;
     if (ext == "blp" || ext == "dds" || ext == "tga")
@@ -613,8 +615,8 @@ void StorageExplorer::BuildFilterBar() {
     const ImGuiStyle& style = ImGui::GetStyle();
     const float rightEdge = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x;
     for (io::BrowseType type :
-         {io::BrowseType::Models, io::BrowseType::Effects, io::BrowseType::M2, io::BrowseType::M3,
-          io::BrowseType::Actor, io::BrowseType::Textures}) {
+         {io::BrowseType::Models, io::BrowseType::Effects, io::BrowseType::M2, io::BrowseType::Wmo,
+          io::BrowseType::M3, io::BrowseType::Actor, io::BrowseType::Textures}) {
         if (!Any(available & type))
             continue;
         const char* label = io::BrowseTypeLabel(type);

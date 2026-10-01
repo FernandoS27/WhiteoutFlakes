@@ -6,6 +6,9 @@
 //     right drag   orbit — a right CLICK is the node wheel's, so the first
 //                  few pixels of a press are held back (EDIT_MODE_WHEEL_PLAN.md
 //                  §1, C3) and applied at once when it turns out to be a drag
+//     right held   the fly keys (hotkeys::kFly, WASD QE, Shift faster) move
+//                  the eye and the target together; once they have, the drag
+//                  turns the view about the eye instead of orbiting
 //     left drag    pan — unless an editor has claimed the button, and then it
 //                  is that editor's (selection, marquee, gizmo)
 //     middle drag  pan
@@ -39,6 +42,9 @@ public:
     void OnMouseButton(i32 button, i32 action, f64 x, f64 y);
     void OnCursorPos(f64 x, f64 y);
     void OnScroll(f64 yoffset);
+    /// Once a frame, after the ImGui frame: the fly keys held with the right
+    /// button, at a speed in step with the orbit's distance, like pan and zoom.
+    void Update(f32 dt);
 
     /// The node editor owns the LEFT button this frame (EDIT_MODE_DESIGN.md
     /// §7.1). Published once per frame by the host; the callbacks that read it
@@ -79,6 +85,8 @@ private:
     f64 rmbDragX_ = 0.0;
     f64 rmbDragY_ = 0.0;
     bool rmbOrbiting_ = false;
+    /// This right press has flown: the drag looks about the eye.
+    bool rmbFlying_ = false;
 };
 
 } // namespace whiteout::flakes

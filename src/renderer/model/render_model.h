@@ -287,6 +287,9 @@ struct StagedGeoset {
     /// @brief `MeshData::deformable` — retain the bytes past upload.
     bool deformable = false;
 
+    /// @brief `MeshData::instances`, uploaded to GPUGeoset::instanceVb.
+    MeshBuffer instances;
+
     /// @brief Moved to GPUGeoset::overlaySource at upload.
     std::shared_ptr<const MeshOverlaySource> overlaySource;
 };
@@ -311,6 +314,11 @@ struct GPUGeoset {
     gfx::BufferHandle uv1Vb = gfx::BufferHandle::Invalid;
 
     gfx::BufferHandle boneVb = gfx::BufferHandle::Invalid;
+    /// The per-instance stream of an instanced geoset (`MeshData::instances`),
+    /// or Invalid: `instanceCount` records of `instanceStride` bytes.
+    gfx::BufferHandle instanceVb = gfx::BufferHandle::Invalid;
+    u32 instanceStride = 0;
+    u32 instanceCount = 0;
     /// This actor's own, CPU-writable copy of `boneVb`, made by
     /// `RenderService::EnableLiveSkin` — freed with the actor even where the
     /// rest of the geoset is a template's (EDIT_MODE_SKIN_DESIGN.md §11.6).
@@ -413,6 +421,7 @@ struct GPUGeoset {
             gfx.Destroy(tangentVb);
             gfx.Destroy(uv1Vb);
             gfx.Destroy(boneVb);
+            gfx.Destroy(instanceVb);
         }
         gfx.Destroy(bonePaletteCb);
         liveGeometry = false;
@@ -428,9 +437,33 @@ struct GPUGeoset {
         tangentVb = gfx::BufferHandle::Invalid;
         uv1Vb = gfx::BufferHandle::Invalid;
         boneVb = gfx::BufferHandle::Invalid;
+        instanceVb = gfx::BufferHandle::Invalid;
+        instanceCount = 0;
         bonePaletteCb = gfx::BufferHandle::Invalid;
         indexCount = 0;
         vertexCount = 0;
+    }
+};
+
+struct ModelData;
+
+/// @brief The geosets several actors of one source draw from (the doodads of
+///        one model in a WMO): uploaded once by the first actor, freed with
+///        the last. Each actor keeps its own GPUGeoset, holding these handles.
+struct SharedGeometry {
+    gfx::IGFXDevice* device = nullptr;
+    std::map<i32, GPUGeoset> geosets; ///< by geoset id: buffers and counts only
+    bool uploaded = false;
+    /// The source's Build(), kept until the first upload has staged from it.
+    std::shared_ptr<const ModelData> data;
+
+    SharedGeometry() = default;
+    SharedGeometry(const SharedGeometry&) = delete;
+    SharedGeometry& operator=(const SharedGeometry&) = delete;
+    ~SharedGeometry() {
+        if (device)
+            for (auto& [id, g] : geosets)
+                g.Release(*device);
     }
 };
 
@@ -497,6 +530,16 @@ struct RenderModel {
     bool stagedClear = false;
 
     std::vector<GPUGeoset> gpuGeosets;
+    /// Where `gpuGeosets`' buffers belong when this actor shares them, or null.
+    std::shared_ptr<SharedGeometry> sharedGeometry;
+    /// Per surface-table index, nonzero for a surface the viewport being drawn
+    /// does not see (Actor::viewCulled's per-surface twin); empty for none.
+    std::vector<u8> viewCulledSurfaces;
+    /// The world box in yards a profile's shadow gather tests each cascade
+    /// with (a WMO doodad's placed model box); none, every cascade.
+    bool hasCasterBox = false;
+    Vector3f casterMin = {0.0f, 0.0f, 0.0f};
+    Vector3f casterMax = {0.0f, 0.0f, 0.0f};
     std::unique_ptr<assets::TextureAssetManager::ModelScope> textures;
     // The product's own material data, behind the core interface. Built by
     // the loader; recovered by a shading model via SurfaceTableCast.

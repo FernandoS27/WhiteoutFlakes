@@ -16,11 +16,13 @@ void RibbonService::RemoveModel(ModelId model) {
         else
             ++it;
     }
+    owed_.erase(model);
 }
 
 void RibbonService::Clear() {
     std::lock_guard<std::mutex> lock(mutex_);
     emitters_.clear();
+    owed_.clear();
 }
 
 void RibbonService::ResetTrails() {
@@ -74,8 +76,19 @@ void RibbonService::SetState(ModelId model, i32 emitterId, const RibbonState& st
         it->second.SetState(st);
 }
 
-void RibbonService::SimulateModel(ModelId model, f32 dt) {
+void RibbonService::SimulateModel(ModelId model, f32 dt, bool frozen) {
     std::lock_guard<std::mutex> lock(mutex_);
+    const auto range = emitters_.lower_bound({model, kBeforeFirstEmitterId});
+    if (range == emitters_.end() || range->first.model != model)
+        return;
+    if (frozen) {
+        owed_[model] += dt;
+        return;
+    }
+    if (const auto it = owed_.find(model); it != owed_.end()) {
+        dt += it->second;
+        owed_.erase(it);
+    }
     ForModel(*this, model, [dt](auto it) { it->second.Update(dt); });
 }
 

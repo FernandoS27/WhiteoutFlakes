@@ -177,12 +177,18 @@ inline bool TransparentDrawOrder(const TransparentDraw& a, const TransparentDraw
 // World of Warcraft 12.1 (M2_FLAGS_RE.md §3.3)
 // ---------------------------------------------------------------------------
 
+// Where a shading model's opaque list sits in 12.1's world pass: its world
+// objects' list ahead of its models' (WMO_RE.md, RE_BLEND_ORDER §3).
+inline u8 M2ListRank(core::ShadingModelId model) {
+    return model == core::ShadingModelId::WmoUber ? 0 : static_cast<u8>(static_cast<u8>(model) + 1);
+}
+
 // The opaque comparator (sub_1418FB1F0) reads a state key led by the material
 // layer, so every model's layer-0 batches draw before any layer-1 batch.
-// `key.model` still leads for OpaqueOrder's reason; a WoW scene has one.
+// `key.model` still leads for OpaqueOrder's reason.
 inline bool M2OpaqueOrder(const DrawItem& a, const DrawItem& b) {
     if (a.key.model != b.key.model)
-        return static_cast<u8>(a.key.model) < static_cast<u8>(b.key.model);
+        return M2ListRank(a.key.model) < M2ListRank(b.key.model);
     if (a.key.sortOrder != b.key.sortOrder)
         return a.key.sortOrder < b.key.sortOrder;
     if (a.view != b.view)

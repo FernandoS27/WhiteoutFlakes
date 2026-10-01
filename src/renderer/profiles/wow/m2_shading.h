@@ -19,6 +19,7 @@
 #include "gfx/gfx.h"
 #include "m2_lighting.h"
 #include "wow_light_buffer.h"
+#include "wow_shadow.h"
 #include "m2_material.h"
 #include "m2_shader_select.h"
 #include "m2_surface_table.h"
@@ -86,9 +87,11 @@ public:
 
     /// @brief 12.1's casters for one cascade (M2_FLAGS_RE.md §5.1h), inside its
     ///        layer's depth pass: each `.m2` actor's shadow batches for the
-    ///        sections it draws this frame. @p lightView takes renderer units.
+    ///        sections it draws this frame, unless its caster box misses
+    ///        @p cascade (RenderModel::casterMin). @p lightView takes renderer
+    ///        units.
     void DrawShadowCasters(const render_detail::CollectedDrawLists& lists,
-                           const Matrix44f& lightView, const Matrix44f& projection);
+                           const Matrix44f& lightView, const WowCascade& cascade);
 
 private:
     // Mirrors `WowLightBlock` in wow_light.slang.
@@ -107,8 +110,8 @@ private:
         Vector4f frame; // .xyz the camera, renderer units; .w yards per unit
         Vector4f count; // .x the records in use
     };
-    /// The zone's fog records for this pass's camera.
-    FogCb FogFor(const core::PassContext& ctx) const;
+    /// The zone's fog records for this pass's camera, or its interior record.
+    FogCb FogFor(const core::PassContext& ctx, bool interior = false) const;
     /// Renderer units per yard. The active profile's, not the pass's: the
     /// transparent scene's context carries no profile.
     f32 UnitsPerYard() const;
@@ -126,10 +129,15 @@ private:
         Matrix44f projection;
         Vector4f cameraPosWS;
         FogCb fog;
+        FogCb interiorFog;
         Vector4f viewAxis; // the depth copy's: depth = dot(p, xyz) + w
         Vector4f clusterCount;
         Vector4f clusterPos[kWowClusterLights];   // .xyz world, .w attenuation start
         Vector4f clusterColor[kWowClusterLights]; // .rgb colour, .w 1/(end − start)
+        Vector4f clusterOuter[kWowClusterLights]; // WowLightRows' other four
+        Vector4f clusterShape[kWowClusterLights];
+        Vector4f clusterAxis[kWowClusterLights];
+        Vector4f clusterCone[kWowClusterLights];
         Vector4f shadowRows[47]; // 12.1's cb9: WowBuildShadowMaskBlock's rows 0-46
         Vector4f aoParams;       // .x 12.1's k
     };
@@ -146,6 +154,7 @@ private:
         Vector4f soft;       // .x on, .y scale per renderer unit, .z exponent, .w fog strength
         Vector4f edgeFade;   // M2Surface::edgeFade
         Vector4f tabard[3];  // kM2DefaultTabardColors
+        Vector4f fogSource;  // .x 1: the interior record (M2SurfaceTable::InteriorFog)
     };
 
     // Everything baked into a pipeline. `blend` and `materialFlags` are here

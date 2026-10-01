@@ -49,6 +49,15 @@ void D3D12CommandList::EnsureDescriptorHeapsBound() {
     descriptorHeapsBound_ = true;
 }
 
+DescriptorHeapRing::Slice D3D12CommandList::AllocateDescriptors(u32 count) {
+    auto slice = device_.CbvSrvUavRing().Allocate(count);
+    if (slice.cpu.ptr || !device_.ReplaceCbvSrvUavHeap())
+        return slice;
+    descriptorHeapsBound_ = false;
+    EnsureDescriptorHeapsBound();
+    return device_.CbvSrvUavRing().Allocate(count);
+}
+
 void D3D12CommandList::TransitionBuffer(BufferEntry& e, D3D12_RESOURCE_STATES newState) {
     if (!e.resource)
         return;
@@ -529,11 +538,12 @@ static D3D12_GPU_VIRTUAL_ADDRESS ResolveCbvVA(D3D12Device& device, BufferHandle 
     if (h == BufferHandle::Invalid)
         return 0;
     auto* e = device.GetBuffer(h);
-    if (!e || !e->resource)
+    if (!e)
         return 0;
+    // An arena constant has no resource of its own, only this address.
     if (hasFlag(e->desc.usage, BufferUsage::CpuWritable) && e->cpuWritableVA)
         return e->cpuWritableVA;
-    return e->resource->GetGPUVirtualAddress();
+    return e->resource ? e->resource->GetGPUVirtualAddress() : 0;
 }
 
 void D3D12CommandList::ApplyGraphicsBindings() {
@@ -550,19 +560,16 @@ void D3D12CommandList::ApplyGraphicsBindings() {
     }
 
     {
-        auto slice = device_.CbvSrvUavRing().Allocate(kSrvsPerStage);
-        CopyDescriptorsOrNull(dev, slice.cpu, device_.CbvSrvUavRing().Stride(), srvVs_.data(),
-                              kSrvsPerStage, device_.GetNullSrv(),
+        const u32 stride = device_.CbvSrvUavRing().Stride();
+        auto vs = AllocateDescriptors(2 * kSrvsPerStage);
+        DescriptorHeapRing::Slice ps{{vs.cpu.ptr + static_cast<SIZE_T>(kSrvsPerStage) * stride},
+                                     {vs.gpu.ptr + static_cast<UINT64>(kSrvsPerStage) * stride}};
+        CopyDescriptorsOrNull(dev, vs.cpu, stride, srvVs_.data(), kSrvsPerStage, device_.GetNullSrv(),
                               D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
-        cmd->SetGraphicsRootDescriptorTable(static_cast<UINT>(GraphicsRP::SRV_TABLE_VS), slice.gpu);
-    }
-
-    {
-        auto slice = device_.CbvSrvUavRing().Allocate(kSrvsPerStage);
-        CopyDescriptorsOrNull(dev, slice.cpu, device_.CbvSrvUavRing().Stride(), srvPs_.data(),
-                              kSrvsPerStage, device_.GetNullSrv(),
+        CopyDescriptorsOrNull(dev, ps.cpu, stride, srvPs_.data(), kSrvsPerStage, device_.GetNullSrv(),
                               D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
-        cmd->SetGraphicsRootDescriptorTable(static_cast<UINT>(GraphicsRP::SRV_TABLE_PS), slice.gpu);
+        cmd->SetGraphicsRootDescriptorTable(static_cast<UINT>(GraphicsRP::SRV_TABLE_VS), vs.gpu);
+        cmd->SetGraphicsRootDescriptorTable(static_cast<UINT>(GraphicsRP::SRV_TABLE_PS), ps.gpu);
     }
 
     {
@@ -585,19 +592,16 @@ void D3D12CommandList::ApplyComputeBindings() {
     }
 
     {
-        auto slice = device_.CbvSrvUavRing().Allocate(kSrvsPerStage);
-        CopyDescriptorsOrNull(dev, slice.cpu, device_.CbvSrvUavRing().Stride(), srvCs_.data(),
-                              kSrvsPerStage, device_.GetNullSrv(),
+        const u32 stride = device_.CbvSrvUavRing().Stride();
+        auto srv = AllocateDescriptors(kSrvsPerStage + kUavsForCompute);
+        DescriptorHeapRing::Slice uav{{srv.cpu.ptr + static_cast<SIZE_T>(kSrvsPerStage) * stride},
+                                      {srv.gpu.ptr + static_cast<UINT64>(kSrvsPerStage) * stride}};
+        CopyDescriptorsOrNull(dev, srv.cpu, stride, srvCs_.data(), kSrvsPerStage, device_.GetNullSrv(),
                               D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
-        cmd->SetComputeRootDescriptorTable(static_cast<UINT>(ComputeRP::SRV_TABLE), slice.gpu);
-    }
-
-    {
-        auto slice = device_.CbvSrvUavRing().Allocate(kUavsForCompute);
-        CopyDescriptorsOrNull(dev, slice.cpu, device_.CbvSrvUavRing().Stride(), uavCs_.data(),
-                              kUavsForCompute, device_.GetNullUav(),
+        CopyDescriptorsOrNull(dev, uav.cpu, stride, uavCs_.data(), kUavsForCompute, device_.GetNullUav(),
                               D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
-        cmd->SetComputeRootDescriptorTable(static_cast<UINT>(ComputeRP::UAV_TABLE), slice.gpu);
+        cmd->SetComputeRootDescriptorTable(static_cast<UINT>(ComputeRP::SRV_TABLE), srv.gpu);
+        cmd->SetComputeRootDescriptorTable(static_cast<UINT>(ComputeRP::UAV_TABLE), uav.gpu);
     }
 
     {
@@ -642,6 +646,15 @@ void D3D12CommandList::DrawIndexed(u32 indexCount, u32 firstIndex, i32 baseVerte
         return;
     ApplyGraphicsBindings();
     device_.GetCmdList()->DrawIndexedInstanced(indexCount, 1, firstIndex, baseVertex, 0);
+}
+
+void D3D12CommandList::DrawIndexedInstanced(u32 indexCount, u32 instanceCount, u32 firstIndex,
+                                            i32 baseVertex, u32 firstInstance) {
+    if (!haveAnyPipeline_ || lastWasCompute_)
+        return;
+    ApplyGraphicsBindings();
+    device_.GetCmdList()->DrawIndexedInstanced(indexCount, instanceCount, firstIndex, baseVertex,
+                                               firstInstance);
 }
 
 void D3D12CommandList::Dispatch(u32 gx, u32 gy, u32 gz) {

@@ -599,8 +599,10 @@ PipelineHandle D3D11Device::CreateGraphicsPipeline(const GraphicsPipelineDesc& d
             d.Format = ToDXGI(ie.format);
             d.InputSlot = ie.inputSlot;
             d.AlignedByteOffset = ie.offset;
-            d.InputSlotClass = D3D11_INPUT_PER_VERTEX_DATA;
-            d.InstanceDataStepRate = 0;
+            const bool perInstance =
+                ie.inputSlot < kMaxVertexInputSlots && desc.inputSlotPerInstance[ie.inputSlot];
+            d.InputSlotClass = perInstance ? D3D11_INPUT_PER_INSTANCE_DATA : D3D11_INPUT_PER_VERTEX_DATA;
+            d.InstanceDataStepRate = perInstance ? 1 : 0;
             elems.push_back(d);
         }
         const HRESULT ilHr = device_->CreateInputLayout(

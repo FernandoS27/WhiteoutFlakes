@@ -1087,6 +1087,16 @@ void VulkanCommandList::DrawIndexed(u32 indexCount, u32 firstIndex, i32 baseVert
                                     /*firstInstance*/ 0);
 }
 
+void VulkanCommandList::DrawIndexedInstanced(u32 indexCount, u32 instanceCount, u32 firstIndex,
+                                             i32 baseVertex, u32 firstInstance) {
+    auto& state = device_.State();
+    auto& frame = state.frames[state.frameIndex];
+    if (!frame.recording)
+        return;
+    FlushDescriptors();
+    frame.commandBuffer.drawIndexed(indexCount, instanceCount, firstIndex, baseVertex, firstInstance);
+}
+
 void VulkanCommandList::Dispatch(u32 gx, u32 gy, u32 gz) {
     auto& state = device_.State();
     auto& frame = state.frames[state.frameIndex];

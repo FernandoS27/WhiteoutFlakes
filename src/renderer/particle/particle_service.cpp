@@ -29,11 +29,13 @@ void ParticleService::RemoveModel(ModelId model) {
     auto it = emitters_.lower_bound(FirstKeyOf(model));
     while (it != emitters_.end() && it->first.model == model)
         it = emitters_.erase(it);
+    owed_.erase(model);
 }
 
 void ParticleService::Clear() {
     std::lock_guard<std::mutex> lock(mutex_);
     emitters_.clear();
+    owed_.clear();
 }
 
 void ParticleService::ResetEmitters() {
@@ -110,11 +112,29 @@ bool ParticleService::RemoveEmitter(ModelId model, ParticleOutput output, i32 em
     return true;
 }
 
-void ParticleService::Simulate(f32 dt) {
+void ParticleService::Simulate(f32 dt, const std::function<bool(ModelId)>& frozen) {
     std::lock_guard<std::mutex> lock(mutex_);
     std::vector<sc2::RoutedSpawnRequest> routed;
+    // A model's emitters are contiguous in key order: it is asked once.
+    ModelId model = 0;
+    bool first = true, skip = false;
+    f32 step = dt;
     for (auto& [k, e] : emitters_) {
-        e->Update(dt, emissionScaler_);
+        if (first || k.model != model) {
+            first = false;
+            model = k.model;
+            skip = frozen && frozen(model);
+            step = dt;
+            if (skip) {
+                owed_[model] += dt;
+            } else if (const auto it = owed_.find(model); it != owed_.end()) {
+                step += it->second;
+                owed_.erase(it);
+            }
+        }
+        if (skip)
+            continue;
+        e->Update(step, emissionScaler_);
         Emitter2* e2 = e->AsEmitter2();
         if (!e2)
             continue;
@@ -256,6 +276,8 @@ void ParticleService::BuildGeometry(const Matrix44f& worldToView, const Particle
     };
 
     for (const auto& [k, e] : emitters_) {
+        if (out.hidden && out.hidden(k.model))
+            continue;
         const Vector3f origin = whiteout::transform_point({0, 0, 0}, e->ModelToWorld());
         const EmitterDrawHeader h = e->DrawHeader();
         if (h.output == ParticleOutput::Billboard)

@@ -78,6 +78,8 @@ enum class TraceShadingModel : u8 {
     M2Decal = 9,
     // A World of Warcraft projector batch drawn on its receivers.
     M2Projected = 10,
+    // A World of Warcraft world map object batch (12.1's `uber` program).
+    WmoUber = 11,
     None = 255,
 };
 

@@ -41,6 +41,7 @@ TextureAssetManager::TextureAssetManager(gfx::IGFXDevice& gfx) : gfx_(gfx) {
 
     defaults_.NeutralOrm = Make1x1(gfx_, 0x0000FFFFu);
     defaults_.Missing = Make1x1(gfx_, 0xFFFF00FFu);
+    defaults_.Grey = Make1x1(gfx_, 0xFF3F3F3Fu);
     defaults_.BlackCube = Make1x1Cube(gfx_, 0x00000000u);
 }
 
@@ -67,6 +68,7 @@ void TextureAssetManager::ReleaseGpu() {
     gfx_.Destroy(defaults_.FlatNormal);
     gfx_.Destroy(defaults_.NeutralOrm);
     gfx_.Destroy(defaults_.Missing);
+    gfx_.Destroy(defaults_.Grey);
     gfx_.Destroy(defaults_.BlackCube);
     defaults_ = {};
 }

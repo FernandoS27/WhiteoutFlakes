@@ -230,6 +230,9 @@ struct GraphicsPipelineDesc {
     // vertex would walk the buffer 12 bytes at a time and read garbage
     // from the second vertex on.
     u32 inputSlotStrides[kMaxVertexInputSlots] = {};
+    // A slot that steps once per instance (DrawIndexedInstanced) rather than
+    // once per vertex.
+    bool inputSlotPerInstance[kMaxVertexInputSlots] = {};
 
     PrimitiveTopology topology = PrimitiveTopology::TriangleList;
     BlendDesc blend;

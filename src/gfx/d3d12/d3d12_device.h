@@ -79,6 +79,9 @@ public:
         return computeRS_;
     }
 
+    /// Moves the CBV/SRV/UAV ring to a fresh heap when the work in flight
+    /// fills it; the command list rebinds. False if the heap cannot be made.
+    bool ReplaceCbvSrvUavHeap();
     DescriptorHeapRing& CbvSrvUavRing() {
         return cbvSrvUavRing_;
     }
@@ -179,6 +182,7 @@ private:
     DescriptorHeapRing samplerRing_;
 
     UploadRing uploadRing_;
+    ConstantArena constantArena_;
     u64 ownRingBytes_ = 0;
 
     D3D12_CPU_DESCRIPTOR_HANDLE nullSrv_{0};
@@ -205,6 +209,20 @@ private:
     std::vector<PendingDelete> pendingDeletes_;
     void DeferredRelease(IUnknown* obj);
     void FlushPendingDeletes(u64 completedFenceValue);
+    /// Upload memory for this frame: the ring, or past its room an overflow
+    /// page released with the frame.
+    UploadRing::Allocation Stage(u64 size, u64 alignment = 256);
+    // The overflow page Stage is filling, valid until the fence it was made
+    // under is signalled.
+    struct OverflowPage {
+        ID3D12Resource* resource = nullptr;
+        u8* cpu = nullptr;
+        D3D12_GPU_VIRTUAL_ADDRESS gpu = 0;
+        u64 capacity = 0;
+        u64 used = 0;
+        u64 fence = 0;
+    };
+    OverflowPage overflow_;
 
     std::unique_ptr<D3D12CommandList> immediateCtx_;
     std::string deviceName_;

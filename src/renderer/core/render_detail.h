@@ -127,11 +127,15 @@ f32 M2ModelDistance(const model::Actor& actor,
 // `m2Sort` is set when the profile's DrawSort() is M2: the transparent items
 // then carry 12.1's keys (M2SortKey) and both lists sort with the M2
 // comparators.
+// `cull` drops what the pass does not gather: View, what the viewport's camera
+// does not see (Actor::viewCulled, RenderModel::viewCulledSurfaces), for the
+// main passes; Shadow, what casts no sun shadow (Actor::shadowCulled).
+enum class DrawCull : u8 { None, View, Shadow };
 CollectedDrawLists BuildDrawLists(
     const std::unordered_map<u32, std::unique_ptr<model::Actor>>& models, i32 selectedLod,
     const Vector3f& cameraPos, const shading::IShadingModel& shadingModel,
     bool unlitOddGeosets = false, const shading::ShadingRegistry* registry = nullptr,
-    const M2SortCamera* m2Sort = nullptr);
+    const M2SortCamera* m2Sort = nullptr, DrawCull cull = DrawCull::None);
 
 // Bind a RenderableView to an actor's render state. Shared by BuildDrawLists
 // and by the shadow pass, which classifies casters with the same rule the

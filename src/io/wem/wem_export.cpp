@@ -8,7 +8,10 @@
 
 #if WDX_ENABLE_M2
 #include "io/m2/m2_model_adapter.h"
+#include "io/wow/wmo_model_adapter.h"
 #include <whiteout/models/m2/sequence_loader.h>
+#include <whiteout/models/wem/materials/ops.h>
+#include <whiteout/models/wem/wmo_converter.h>
 #endif
 #if WDX_ENABLE_M3
 #include "io/m3/m3_model_adapter.h"
@@ -35,6 +38,7 @@
 #include <cstdlib>
 #include <span>
 #include <string>
+#include <unordered_map>
 #include <utility>
 
 namespace whiteout::flakes::io {
@@ -172,6 +176,48 @@ void BakeM2ParticleColors(wem::Document& document, M2ModelAdapter& adapter) {
         payload->colors = configs[index].colorValues;
     }
 }
+
+/// A WMO's doodads, as the loader placed them: each distinct `.m2` converted
+/// the way an exported `.m2` is and appended, and every attachment that places
+/// it pointed at it.
+void AppendWmoDoodads(wem::Document& document, const WmoModelAdapter& wmo, wem::Diagnostics& diagnostics) {
+    if (document.models.empty())
+        return;
+    std::unordered_map<M2ModelAdapter*, u32> modelOf;
+    u32 unresolved = 0;
+    // By index: an append grows `models`, and the WMO's nodes move with it.
+    const u32 nodes = document.models.front().nodes.size();
+    for (u32 n = 0; n < nodes; ++n) {
+        const i64 doodad = document.models.front().nodes.nodes[n].native.value("wmoDoodad", -1);
+        if (doodad < 0)
+            continue;
+        M2ModelAdapter* m2 = wmo.DoodadModel(static_cast<u32>(doodad));
+        auto it = m2 ? modelOf.find(m2) : modelOf.end();
+        if (m2 && it == modelOf.end()) {
+            wem::Result<wem::Document> converted =
+                wem::M2Converter{}.fromM2(M2WithParentClips(*m2), kM2SourceVersion);
+            diagnostics.append(converted.diagnostics);
+            u32 at = wem::kInvalidIndex;
+            if (converted.ok()) {
+                wem::Document child = converted.take();
+                BakeM2Replaceables(child, *m2, diagnostics);
+                BakeM2ParticleColors(child, *m2);
+                at = wem::AppendDocument(document, std::move(child), diagnostics);
+            }
+            it = modelOf.emplace(m2, at).first;
+        }
+        if (!m2 || it->second == wem::kInvalidIndex) {
+            ++unresolved;
+            continue;
+        }
+        std::get<wem::AttachmentPayload>(document.models.front().nodes.nodes[n].payload).model = it->second;
+    }
+    if (unresolved != 0) {
+        diagnostics.warn(wem::DiagCode::AssetUnresolved,
+                         std::to_string(unresolved) +
+                             " doodad(s) name a model that is not on screen; their attachments stay empty");
+    }
+}
 #endif
 
 #if WDX_ENABLE_M3
@@ -294,7 +340,7 @@ bool CanExportModelToWem(const renderer::model::IModelSource& source) {
     if (dynamic_cast<const MdxModelAdapter*>(&source))
         return true;
 #if WDX_ENABLE_M2
-    if (dynamic_cast<const M2ModelAdapter*>(&source))
+    if (dynamic_cast<const M2ModelAdapter*>(&source) || dynamic_cast<const WmoModelAdapter*>(&source))
         return true;
 #endif
 #if WDX_ENABLE_M3
@@ -356,6 +402,22 @@ WemExportResult ExportModelToWem(renderer::model::IModelSource& source, IContent
         result.document = converted.take();
         BakeM2Replaceables(*result.document, *m2, result.diagnostics);
         BakeM2ParticleColors(*result.document, *m2);
+        finish(result);
+        return result;
+    }
+
+    if (auto* wmo = dynamic_cast<WmoModelAdapter*>(&source)) {
+        result.formatId = "wmo";
+        wem::WmoImportOptions wmoOptions;
+        wmoOptions.doodadSets.assign(wmo->DoodadSets().begin(), wmo->DoodadSets().end());
+        wem::Result<wem::Document> converted = wem::WmoConverter{}.fromWmo(wmo->SourceModel(), wmoOptions);
+        result.diagnostics = std::move(converted.diagnostics);
+        if (!converted.ok()) {
+            result.error = "the World of Warcraft map object did not convert";
+            return result;
+        }
+        result.document = converted.take();
+        AppendWmoDoodads(*result.document, *wmo, result.diagnostics);
         finish(result);
         return result;
     }

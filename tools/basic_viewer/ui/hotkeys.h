@@ -178,6 +178,13 @@ enum class Hotkey : u16 {
     PhysicsShrink,
     PhysicsSymmetric,
     PhysicsSwitch,
+    // Camera, appended so no saved position moves.
+    FlyForward,
+    FlyBack,
+    FlyLeft,
+    FlyRight,
+    FlyDown,
+    FlyUp,
     Count,
 };
 
@@ -194,6 +201,9 @@ enum Scope : u16 {
     kProfiles = 1u << 7,
     kWorkshop = 1u << 8,
     kPhysics = 1u << 9,
+    /// The camera's, while the right button is held in the view: the keys are
+    /// its alone then, whatever they do elsewhere.
+    kFly = 1u << 10,
     kEverywhere = 0xFFFFu,
 };
 
@@ -245,6 +255,14 @@ bool Down(Hotkey hotkey);
 /// the arrows unowned, and a claim made only on the press is seen a frame late.
 void ClaimKeys(Hotkey hotkey, ImGuiID owner);
 void SetCapturing(bool capturing);
+
+/// While the right button is held in the view (OrbitCameraInput), only the kFly
+/// commands read as pressed or down.
+void SetFlying(bool flying);
+/// The right button's press, held or just let go, flew the camera: its release
+/// is no click.
+bool Flew();
+void SetFlew(bool flew);
 
 /// The ini's spelling, `Ctrl+Shift+Z` or `'/'`, in English whatever the UI is.
 std::string Text(const Binding& binding);

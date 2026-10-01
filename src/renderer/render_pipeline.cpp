@@ -29,6 +29,7 @@
 #include "core/tonemap_math.h"
 #include "renderer/profiles/wc3/wc3_profile.h"
 #if WDX_ENABLE_M2
+#include "renderer/profiles/wow/wmo_cull.h"
 #include "renderer/profiles/wow/wow_profile.h"
 #endif
 #if WDX_ENABLE_M3
@@ -794,7 +795,7 @@ void RenderPipeline::PrepareRibbons(std::vector<RibbonDrawUnit>& out, bls::Frame
     std::vector<ribbon::RibbonDrawList> drawLists;
     for (u32 h : ribbonActors) {
         auto* mi = rs_.Scene().Actors().Find(h);
-        if (!mi || !rs_.Ribbons().HasEmittersForModel(h) || mi->parentVisibility <= 0.02f)
+        if (!mi || !rs_.Ribbons().HasEmittersForModel(h) || mi->parentVisibility <= 0.02f || mi->viewCulled)
             continue;
         verts.clear();
         drawLists.clear();
@@ -1941,6 +1942,8 @@ void RenderPipeline::CleanupGFX() {
 #if WDX_ENABLE_M2
         if (impl_->m2Shading_)
             impl_->m2Shading_->ReleaseGpu();
+        if (impl_->wmoShading_)
+            impl_->wmoShading_->ReleaseGpu();
 #endif
 #if WDX_ENABLE_M3
         if (impl_->m3Shading_)
@@ -2255,6 +2258,8 @@ void RenderPipeline::RenderFrame(RenderTargetId targetId) {
 
 void RenderPipeline::RenderViewport(const Viewport& vp) {
     WDX_CPU_ZONE("RenderFrame");
+    if (debug::DrawTraceEnabled())
+        debug::InvalidateTraceRootOrdinals();
     // Stutter detector: at the start of each frame, snapshot the
     // PSO builder's runtime cache-miss counter. If it changes during
     // this frame, the driver synchronously compiled at least one PSO
@@ -2316,6 +2321,23 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
         // Emscripten — the JS host owns the drain.
         rs_.PumpAssetsViaProvider();
     }
+
+#if WDX_ENABLE_M2
+    {
+        // What this viewport's camera sees of each WMO: its groups through the
+        // portals, and the doodads they gather (main passes only).
+        WDX_CPU_ZONE("WmoCull");
+        const f32 aspect = (Height() > 0) ? (f32)Width() / (f32)Height() : 1.0f;
+        profiles::wow::CullWmoViews(rs_.Scene().Actors().All(), FrameCamera(), aspect,
+                                    ActiveProfile().WorldScale(), rs_.Scene().WowCameraWmo(),
+                                    static_cast<u32>(rs_.Scene().WowZoneState().viewCullClock * 1000.0));
+        // What this camera draws that the tick's left unanimated still needs a
+        // palette this frame, at the pose it last had.
+        for (auto& [h, a] : rs_.Scene().Actors().All())
+            if (!a->paletteFresh && !(a->viewCulled && a->shadowCulled))
+                rs_.Ticker().UploadPalette(*a);
+    }
+#endif
 
     // Apply any pending settings changes before drawing.
     if (rs_.Settings().ConsumeIblModeDirty())
@@ -3717,6 +3739,8 @@ shading::IShadingModel& RenderPipeline::ActiveShadingModel() {
         // model — classification and collection stay a WC3 question.
         impl_->m2Shading_ = std::make_unique<profiles::wow::M2CombinerShading>(rs_);
         impl_->shadingModels_.Register(impl_->m2Shading_.get());
+        impl_->wmoShading_ = std::make_unique<profiles::wow::WmoShading>(rs_);
+        impl_->shadingModels_.Register(impl_->wmoShading_.get());
 #endif
 #if WDX_ENABLE_M3
         // And the `.m3` twin.
@@ -3803,7 +3827,8 @@ core::IRenderProfile& RenderPipeline::ProfileForMode(RenderMode mode) {
         impl_->wc3HdProfile_ = std::move(hd);
 #if WDX_ENABLE_M2
         auto wow = std::make_unique<profiles::wow::WowProfile>(rs_.Settings());
-        wow->SetShadingModels({impl_->m2Shading_.get(), impl_->unlitShading_.get()});
+        wow->SetShadingModels(
+            {impl_->m2Shading_.get(), impl_->wmoShading_.get(), impl_->unlitShading_.get()});
         // Refraction gates on the service the same way GTAO/DoF/Bloom do. The
         // second half of the gate — "and some loaded model actually carries a
         // refraction emitter" — is inside runRefractionPass, because it depends
@@ -3883,7 +3908,7 @@ void RenderPipeline::RenderGeosets(GeosetBucket bucket) {
     auto collected = render_detail::BuildDrawLists(
         rs_.Scene().Actors().All(), ComputeSelectedLod(), camPos, active,
         rs_.Settings().DebugUnlitOddGeosets(), &impl_->shadingModels_,
-        M2SortCameraFor(ActiveProfile(), FrameCamera(), m2Camera));
+        M2SortCameraFor(ActiveProfile(), FrameCamera(), m2Camera), render_detail::DrawCull::View);
     if (collected.lists.opaque.empty() && collected.lists.transparent.empty())
         return;
 
@@ -3949,7 +3974,7 @@ void RenderPipeline::RenderPrepass() {
     auto collected = render_detail::BuildDrawLists(
         rs_.Scene().Actors().All(), ComputeSelectedLod(), camPos, active,
         rs_.Settings().DebugUnlitOddGeosets(), &impl_->shadingModels_,
-        M2SortCameraFor(ActiveProfile(), FrameCamera(), m2Camera));
+        M2SortCameraFor(ActiveProfile(), FrameCamera(), m2Camera), render_detail::DrawCull::View);
 
     core::PassContext ctx;
     ctx.pass = core::PassSlot::Normals;
@@ -3961,11 +3986,13 @@ void RenderPipeline::RenderPrepass() {
         Height() > 0 ? static_cast<f32>(Width()) / static_cast<f32>(Height()) : 1.0f);
     ctx.profile = &ActiveProfile();
 
-    // The `.m2` surfaces alone: 12.1's prepass is its models' and its terrain's,
-    // and the shading model keeps the ones its prepass draws.
+    // The `.m2` and `.wmo` surfaces: 12.1's prepass is its models', its world
+    // objects' and its terrain's, and each shading model keeps the ones its
+    // prepass draws.
     shading::SurfacePass pass(impl_->shadingModels_);
     for (const auto& item : collected.lists.opaque) {
-        if (item.key.model == core::ShadingModelId::M2Combiners)
+        if (item.key.model == core::ShadingModelId::M2Combiners ||
+            item.key.model == core::ShadingModelId::WmoUber)
             pass.Submit(item, ctx, collected);
     }
     pass.Finish(ctx);
@@ -4011,14 +4038,18 @@ void RenderPipeline::RenderWowShadowMap() {
     const auto collected = render_detail::BuildDrawLists(
         rs_.Scene().Actors().All(), ComputeSelectedLod(), camPos, active,
         rs_.Settings().DebugUnlitOddGeosets(), &impl_->shadingModels_,
-        M2SortCameraFor(ActiveProfile(), FrameCamera(), m2Camera));
+        M2SortCameraFor(ActiveProfile(), FrameCamera(), m2Camera), render_detail::DrawCull::Shadow);
     for (u32 layer = 0; layer < shadow->Layers(); ++layer) {
         if (!clearLayer(layer))
             continue;
-        // An exterior scene's interior layer takes no caster (M2_FLAGS_RE.md §5.1h).
-        if (layer < cascades.count)
-            impl_->m2Shading_->DrawShadowCasters(collected, toYards * cascades.layer[layer].lightView,
-                                                 cascades.layer[layer].projection);
+        // An exterior scene's interior layer takes no caster (M2_FLAGS_RE.md §5.1h);
+        // the WMO groups draw first (WMO_RENDER_RE.md part 2 §1.7).
+        if (layer < cascades.count) {
+            const Matrix44f look = toYards * cascades.layer[layer].lightView;
+            if (impl_->wmoShading_)
+                impl_->wmoShading_->DrawShadowCasters(collected, look, cascades.layer[layer]);
+            impl_->m2Shading_->DrawShadowCasters(collected, look, cascades.layer[layer]);
+        }
         cmd->EndRenderPass();
     }
 #endif
@@ -4034,7 +4065,7 @@ void RenderPipeline::RenderDecals() {
     auto collected = render_detail::BuildDrawLists(
         rs_.Scene().Actors().All(), ComputeSelectedLod(), camPos, active,
         rs_.Settings().DebugUnlitOddGeosets(), &impl_->shadingModels_,
-        M2SortCameraFor(ActiveProfile(), FrameCamera(), m2Camera));
+        M2SortCameraFor(ActiveProfile(), FrameCamera(), m2Camera), render_detail::DrawCull::View);
     if (collected.lists.decal.empty())
         return;
 
@@ -4113,7 +4144,7 @@ void RenderPipeline::RenderTransparentScene() {
         geo = render_detail::BuildDrawLists(rs_.Scene().Actors().All(), ComputeSelectedLod(),
                                             camPos, active,
                                             rs_.Settings().DebugUnlitOddGeosets(),
-                                            &impl_->shadingModels_, m2Sort);
+                                            &impl_->shadingModels_, m2Sort, render_detail::DrawCull::View);
     }
 
     // A debug view shows surfaces only: particles, ribbons and corn have no
@@ -4156,7 +4187,11 @@ void RenderPipeline::RenderTransparentScene() {
             d3UvOut = &impl_->d3UvGeo_;
         }
 #endif
-        rs_.Particles().BuildGeometry(viewMat, {verts, partDraws, refractOut, multiTexOut, d3UvOut});
+        const auto hidden = [this](particle::ModelId model) {
+            const model::Actor* a = rs_.Scene().Actors().Find(model);
+            return a && a->viewCulled;
+        };
+        rs_.Particles().BuildGeometry(viewMat, {verts, partDraws, refractOut, multiTexOut, d3UvOut, hidden});
 #if WDX_ENABLE_D3
         // Only when a draw actually wants it. The parallel arrays cost memory
         // whatever the dialect, but creating and mapping a vertex buffer is a

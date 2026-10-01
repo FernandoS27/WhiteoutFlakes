@@ -10,6 +10,8 @@
 #include "whiteout/flakes/content_ref.h"
 #include "whiteout/flakes/util/path_utf8.h"
 
+#include <algorithm>
+
 namespace whiteout::flakes {
 
 namespace {
@@ -58,6 +60,31 @@ public:
         const ContentRef ref = ModelRef(path);
         service_.Loader().WowCharacters().SetChoice(ref, optionId, choiceIndex);
         loader_.RestyleOrReload([&](u32 actor) { return service_.Loader().RestyleWowModel(actor, ref); });
+    }
+
+    std::vector<DoodadSet> DoodadSets() const override {
+        auto& loader = service_.Loader();
+        const u32 actor = documents_.ActiveState().focusActor;
+        const auto names = loader.WmoDoodadSetNames(actor);
+        if (names.size() < 2)
+            return {};
+        const auto active = loader.WmoDoodadSets(actor);
+        std::vector<DoodadSet> out;
+        for (u32 i = 0; i < names.size(); ++i) {
+            const bool on = i == 0 || std::find(active.begin(), active.end(), i) != active.end();
+            out.push_back({names[i], on});
+        }
+        return out;
+    }
+
+    void SetDoodadSetActive(u32 set, bool active) override {
+        auto& loader = service_.Loader();
+        const u32 actor = documents_.ActiveState().focusActor;
+        auto sets = loader.WmoDoodadSets(actor);
+        std::erase(sets, static_cast<u16>(set));
+        if (active)
+            sets.push_back(static_cast<u16>(set));
+        loader.SetWmoDoodadSets(actor, std::move(sets));
     }
 
     void RestyleActiveModel() override {

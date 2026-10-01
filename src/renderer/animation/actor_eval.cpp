@@ -447,11 +447,13 @@ void ApplyD3ParticleFrames(Actor& mi, const FrameState& state,
     });
 }
 
-// A Diablo III child model rides a HARDPOINT of its parent, and there is no
-// attachment node and no per-frame track behind it — a TriggerEvent named the
-// child and stamped the placement on it at spawn. So this is the whole of the
-// per-frame work; the arithmetic is in BoneRidingTransform.
-void ApplyD3AttachedChildren(Actor& mi, const FrameState& state, const ActorEvalContext& ctx) {
+#endif
+
+// A child that rides its parent at a placement stamped at spawn: a Diablo III
+// hardpoint model a TriggerEvent named, or a WMO doodad. There is no
+// attachment node and no per-frame track behind either, so this is the whole
+// of the per-frame work; the arithmetic is in BoneRidingTransform.
+void ApplyRidingChildren(Actor& mi, const FrameState& state, const ActorEvalContext& ctx) {
     if (!ctx.scene || mi.children.empty())
         return;
     for (u32 h : mi.children) {
@@ -463,7 +465,6 @@ void ApplyD3AttachedChildren(Actor& mi, const FrameState& state, const ActorEval
         child->mirrored = mi.mirrored;
     }
 }
-#endif
 
 } // namespace
 
@@ -536,8 +537,8 @@ void Actor::ApplyFrameState(const FrameState& state, i32 localTimeMs, const Acto
     }
     if (ctx.particles)
         ApplyD3ParticleFrames(*this, state, *ctx.particles, ctx);
-    ApplyD3AttachedChildren(*this, state, ctx);
 #endif
+    ApplyRidingChildren(*this, state, ctx);
 
     for (i32 i = 0;
          i < (i32)state.collisionTransforms.size() && i < (i32)render.collisionShapes.size(); i++)

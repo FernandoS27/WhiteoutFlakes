@@ -50,16 +50,21 @@
 #if WDX_ENABLE_M2
 #include <whiteout/models/m2/types.h>
 #include "io/m2/m2_model_adapter.h"
+#include "io/wow/wmo_model_adapter.h"
 #include "renderer/profiles/wow/m2_surface_table.h"
+#include "renderer/profiles/wow/wmo_doodads.h"
+#include "renderer/profiles/wow/wmo_surface_table.h"
 #include "renderer/profiles/wow/wow_character_appearance.h"
 #include "renderer/profiles/wow/wow_replaceable_textures.h"
 #endif
 #include "renderer/profiles/wc3/wc3_surface_table.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cstdlib>
 #include <cstring>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -716,24 +721,44 @@ Actor* ModelLoader::SpawnChildFromSource(Actor& parent, ActorRole role,
     Actor* child = SpawnUnitFromSource(std::move(source), parent.worldTransform, forceHandle);
     if (!child)
         return nullptr;
+    LinkSourceChild(parent, *child, role);
+    return child;
+}
 
+Actor* ModelLoader::SpawnSharedChild(Actor& parent, ActorRole role,
+                                     const std::shared_ptr<IModelSource>& source, SharedSpawn& shared) {
+    if (!source)
+        return nullptr;
+    if (!shared.data)
+        shared.data = std::make_shared<const ModelData>(source->Build());
+    // A deforming geoset rewrites its own copy every frame: nothing to share.
+    const bool deforms = std::any_of(shared.data->meshes.begin(), shared.data->meshes.end(),
+                                     [](const MeshData& mesh) { return mesh.deformable; });
+    Actor* child = SpawnUnitFromData(source, *shared.data, parent.worldTransform, 0,
+                                     deforms ? nullptr : &shared);
+    if (!child)
+        return nullptr;
+    LinkSourceChild(parent, *child, role);
+    return child;
+}
+
+void ModelLoader::LinkSourceChild(Actor& parent, Actor& child, ActorRole role) {
     // SpawnUnitFromSource built a top-level actor; this is the linking half of
     // SpawnChild applied on top. Kept as two steps rather than a shared helper
     // because the orders differ — a template child is linked before staging,
     // a source child is built before there is anything to link.
-    child->parent = parent.handle;
-    child->role = role;
-    child->treeDepth = parent.treeDepth + 1;
-    child->teamColor = parent.teamColor;
-    child->animation.SetBirthTimeMs(AncestorActorTimeMs(parent, rs_.Scene().Actors()));
-    parent.children.push_back(child->handle);
+    child.parent = parent.handle;
+    child.role = role;
+    child.treeDepth = parent.treeDepth + 1;
+    child.teamColor = parent.teamColor;
+    child.animation.SetBirthTimeMs(AncestorActorTimeMs(parent, rs_.Scene().Actors()));
+    parent.children.push_back(child.handle);
     // Paired with DestroyActor's decrement, which keys off the role and not off
     // how the child was spawned. Missing it once model particles took this route
     // would have driven the instance counter negative rather than merely made
     // the cap generous.
     if (role == ActorRole::PE1)
         rs_.Scene().IncrementPE1Instances();
-    return child;
 }
 
 void ModelLoader::DestroyActor(u32 handle) {
@@ -1177,13 +1202,54 @@ void ModelLoader::StageTextures(Actor& mi, const std::vector<TextureData>& textu
     }
 }
 
+namespace {
+
+// One mesh's geometry into its staged geoset: everything the upload reads,
+// and nothing about its surfaces.
+void StageMesh(StagedGeoset& sg, const MeshData& mesh) {
+    sg.overlaySource = MakeMeshOverlaySource(mesh);
+    i32 vc = (i32)mesh.positions.size();
+    // The sort centroid comes off `positions` either way — it is the CPU
+    // copy, and the baked path deliberately never decodes its own blob.
+    sg.centroid = GeosetBoundsCenter(vc, [&](i32 i) { return mesh.positions[i]; });
+    if (mesh.baked.Valid()) {
+        // Already a GPU vertex buffer. Uploaded verbatim, so there is
+        // nothing to interleave and `vertices` stays empty.
+        //
+        // Copied, not moved: `meshes` is a const ref and the signature is
+        // shared with the MDX path. No worse than what it replaces — the
+        // array path allocated and filled a 48-byte `Vertex` per vertex
+        // right here, and a baked record is never larger than that.
+        sg.baked = mesh.baked;
+        sg.bakedVertexCount = (i32)sg.baked.VertexCount();
+        sg.indices = mesh.indices;
+        sg.instances = mesh.instances;
+        return;
+    }
+    sg.vertices.resize(vc);
+    for (i32 i = 0; i < vc; i++) {
+        sg.vertices[i].position = mesh.positions[i];
+        sg.vertices[i].normal = (i < (i32)mesh.normals.size()) ? mesh.normals[i] : Vector3f{0, 0, 1};
+        sg.vertices[i].uv = (i < (i32)mesh.uvs.size()) ? mesh.uvs[i] : Vector2f{0, 0};
+        sg.vertices[i].color = {1.0f, 1.0f, 1.0f, 1.0f};
+    }
+    if ((i32)mesh.tangents.size() == vc)
+        sg.tangents = mesh.tangents;
+    if ((i32)mesh.uvs1.size() == vc)
+        sg.uv1 = mesh.uvs1;
+    sg.indices = mesh.indices;
+}
+
+} // namespace
+
 u32 ModelLoader::AddModel(const std::vector<MeshData>& meshes,
                           const std::vector<TextureData>& textures,
                           const std::vector<MaterialData>& materials, const SkeletonData& skeleton,
                           const std::vector<SkinWeightData>& skinWeights,
                           const std::vector<ParticleEmitterConfig>& particleConfigs,
                           const std::vector<RibbonEmitterConfig>& ribbonConfigs,
-                          const std::vector<CollisionShapeData>& collisions, u32 forceHandle) {
+                          const std::vector<CollisionShapeData>& collisions, u32 forceHandle,
+                          SharedSpawn* shared) {
     u32 handle = (forceHandle != 0) ? forceHandle : rs_.Scene().AllocActorId();
     auto mi = std::make_unique<Actor>();
     mi->handle = handle;
@@ -1205,56 +1271,42 @@ u32 ModelLoader::AddModel(const std::vector<MeshData>& meshes,
         sm.sortOrder = mat.sortOrder;
     }
 
+    // A shared spawn's geometry is staged by whichever of its actors uploads
+    // first, from the one Build() the share keeps (UploadStagedGeosets).
+    if (shared) {
+        if (!shared->geometry) {
+            shared->geometry = std::make_shared<SharedGeometry>();
+            shared->geometry->device = rs_.Pipeline().Gfx();
+            shared->geometry->data = shared->data;
+        }
+        mi->render.sharedGeometry = shared->geometry;
+    }
     for (auto& mesh : meshes) {
         StagedGeoset& sg = mi->render.stagedGeosets[mesh.geosetId];
         sg.materialId = mesh.materialId;
         sg.lod = mesh.lod;
         sg.deformable = mesh.deformable;
-        sg.overlaySource = MakeMeshOverlaySource(mesh);
-        i32 vc = (i32)mesh.positions.size();
-        // The sort centroid comes off `positions` either way — it is the CPU
-        // copy, and the baked path deliberately never decodes its own blob.
-        sg.centroid = GeosetBoundsCenter(vc, [&](i32 i) { return mesh.positions[i]; });
-        if (mesh.baked.Valid()) {
-            // Already a GPU vertex buffer. Uploaded verbatim, so there is
-            // nothing to interleave and `vertices` stays empty.
-            //
-            // Copied, not moved: `meshes` is a const ref and the signature is
-            // shared with the MDX path. No worse than what it replaces — the
-            // array path allocated and filled a 48-byte `Vertex` per vertex
-            // right here, and a baked record is never larger than that.
-            sg.baked = mesh.baked;
-            sg.bakedVertexCount = (i32)sg.baked.VertexCount();
-            sg.indices = mesh.indices;
-            continue;
-        }
-        sg.vertices.resize(vc);
-        for (i32 i = 0; i < vc; i++) {
-            sg.vertices[i].position = mesh.positions[i];
-            sg.vertices[i].normal =
-                (i < (i32)mesh.normals.size()) ? mesh.normals[i] : Vector3f{0, 0, 1};
-            sg.vertices[i].uv = (i < (i32)mesh.uvs.size()) ? mesh.uvs[i] : Vector2f{0, 0};
-            sg.vertices[i].color = {1.0f, 1.0f, 1.0f, 1.0f};
-        }
-        if ((i32)mesh.tangents.size() == vc)
-            sg.tangents = mesh.tangents;
-        if ((i32)mesh.uvs1.size() == vc)
-            sg.uv1 = mesh.uvs1;
-        sg.indices = mesh.indices;
+        if (!shared)
+            StageMesh(sg, mesh);
     }
 
+    // The tables a shared spawn's first actor builds, the rest take.
+    const bool shareSkinning = shared && shared->skinning;
     if (skeleton.nodeCount > 0) {
-
-        std::vector<f32> invBindFlat(skeleton.nodeCount * 16);
-        for (i32 i = 0; i < skeleton.nodeCount; i++) {
-            memcpy(&invBindFlat[i * 16], &skeleton.inverseBindMatrices[i].data[0][0], 64);
+        if (!shareSkinning) {
+            std::vector<f32> invBindFlat(skeleton.nodeCount * 16);
+            for (i32 i = 0; i < skeleton.nodeCount; i++) {
+                memcpy(&invBindFlat[i * 16], &skeleton.inverseBindMatrices[i].data[0][0], 64);
+            }
+            mi->render.skinning.SetSkeleton(skeleton.nodeCount, invBindFlat.data());
         }
-        mi->render.skinning.SetSkeleton(skeleton.nodeCount, invBindFlat.data());
         mi->render.billboardFlags = skeleton.billboardFlags;
         mi->render.nodePivots = skeleton.nodePivots;
         mi->render.nodeParents = skeleton.nodeParents;
         mi->render.skinDirty = true;
     }
+    if (shareSkinning)
+        mi->render.skinning.SetSharedData(shared->skinning);
 
     // Same Path A/B decision as the template manager — direct-load
     // path (no shared template) needs the same load-time rewrite so
@@ -1263,10 +1315,10 @@ u32 ModelLoader::AddModel(const std::vector<MeshData>& meshes,
     // we copy into a local that DecidePaletteLayoutAndRewrite can
     // mutate in-place; the rewritten copy then feeds the per-geoset
     // weight + vertex-buffer setup below.
-    std::vector<SkinWeightData> rewrittenSkinWeights = skinWeights;
+    std::vector<SkinWeightData> rewrittenSkinWeights = shareSkinning ? std::vector<SkinWeightData>{} : skinWeights;
     auto paletteDecision =
         animation::DecidePaletteLayoutAndRewrite(skeleton.nodeCount, rewrittenSkinWeights);
-    if (auto data = mi->render.skinning.SharedData()) {
+    if (auto data = mi->render.skinning.SharedData(); data && !shareSkinning) {
         // SharedData was set by SetSkeleton above (which calls
         // ensureOwnedData internally) — apply the decision to the
         // owned instance.
@@ -1293,6 +1345,8 @@ u32 ModelLoader::AddModel(const std::vector<MeshData>& meshes,
     }
     if (!skinWeights.empty())
         mi->render.skinDirty = true;
+    if (shared && !shareSkinning)
+        shared->skinning = mi->render.skinning.SharedData();
 
     const particle::ParticleBehavior particleBehavior =
         rs_.Pipeline().LoadTimeProfile().Particles();
@@ -1422,6 +1476,13 @@ bool LooksLikeM2(std::span<const u8> bytes) {
     return tag == ::whiteout::m2::MD20_TAG || tag == ::whiteout::m2::MD21_TAG;
 }
 
+// A `.wmo` root: MVER, then MOHD. A group file opened on its own is not a
+// model — it is one piece of one.
+bool LooksLikeWmo(std::span<const u8> bytes) {
+    return ::whiteout::models::wow::wmo::detectFileKind(bytes) ==
+           ::whiteout::models::wow::wmo::FileKind::Root;
+}
+
 // Group the M2 table's batches by the submesh they draw and publish the result
 // as `surfaces` + a per-geoset range. Ordering inside a group is materialLayer
 // then file order, which is the order the client draws a submesh's layers in.
@@ -1474,6 +1535,31 @@ void BuildM2Surfaces(Actor& actor) {
         if (it != actor.render.stagedGeosets.end()) {
             it->second.surfaceBegin = begin;
             it->second.surfaceCount = count;
+        }
+    }
+}
+// One surface per WMO geoset, in emission order: the adapter makes a geoset
+// per batch, so surface `i` is geoset `i`.
+void BuildWmoSurfaces(Actor& actor) {
+    const auto* table =
+        static_cast<const profiles::wow::WmoSurfaceTable*>(actor.render.surfaceTable.get());
+    if (!table)
+        return;
+    auto& surfaces = actor.render.surfaces;
+    surfaces.clear();
+    surfaces.reserve(table->Count());
+    for (u32 i = 0; i < table->Count(); ++i) {
+        core::SurfaceKey key;
+        key.model = core::ShadingModelId::WmoUber;
+        key.surface = i;
+        const profiles::wow::WmoSurface* s = table->Surface(i);
+        const bool transparent = s->liquid ? s->liquidTransparent : profiles::wow::WmoStateClass(s->state) == 2;
+        key.blend = transparent ? core::BlendClass::Transparent : core::BlendClass::Opaque;
+        surfaces.push_back(key);
+        auto it = actor.render.stagedGeosets.find(static_cast<i32>(i));
+        if (it != actor.render.stagedGeosets.end()) {
+            it->second.surfaceBegin = i;
+            it->second.surfaceCount = 1;
         }
     }
 }
@@ -1634,11 +1720,13 @@ Actor* ModelLoader::TrySpawnForeign(const ContentRef& ref, const Matrix44f& init
     // opened to serve it.
 #if WDX_ENABLE_M2
     const bool isM2 = LooksLikeM2(data);
+    const bool isWmo = !isM2 && LooksLikeWmo(data);
 #else
     constexpr bool isM2 = false;
+    constexpr bool isWmo = false;
 #endif
 #if WDX_ENABLE_M3
-    const bool isM3 = !isM2 && LooksLikeM3(data);
+    const bool isM3 = !isM2 && !isWmo && LooksLikeM3(data);
 #else
     constexpr bool isM3 = false;
 #endif
@@ -1647,12 +1735,12 @@ Actor* ModelLoader::TrySpawnForeign(const ContentRef& ref, const Matrix44f& init
     // and not the format; which group it is comes out of the version word (or
     // the ref's extension) once the product is settled. Last of the three
     // because it is the broadest test.
-    const bool isD3 = !isM2 && !isM3 && io::LooksLikeD3(data);
+    const bool isD3 = !isM2 && !isWmo && !isM3 && io::LooksLikeD3(data);
 #else
     constexpr bool isD3 = false;
 #endif
-    const ProductId product = isM2   ? ProductId::Wow
-                              : isM3 ? ProductId::Sc2
+    const ProductId product = isM2 || isWmo ? ProductId::Wow
+                              : isM3        ? ProductId::Sc2
                               : isD3 ? ProductId::D3
                                      : ProductId::Neutral;
     if (product == ProductId::Neutral)
@@ -1716,6 +1804,14 @@ Actor* ModelLoader::TrySpawnForeign(const ContentRef& ref, const Matrix44f& init
             }
         }
         source = m2;
+    }
+    if (isWmo) {
+        auto wmo = io::WmoModelAdapter::Load(ref, data, provider);
+        // A world map object is lit by the zone like any `.m2`, and its
+        // liquids read their types from the same tables.
+        if (wmo && provider && WowLightTables().Load(*provider))
+            wmo->SetWowTables(&WowLightTables());
+        source = wmo;
     }
 #endif
 #if WDX_ENABLE_M3
@@ -1829,6 +1925,15 @@ void ModelLoader::FinishNativeActor(Actor& actor, const std::shared_ptr<IModelSo
             profiles::wow::BuildM2SurfaceTable(m2->SourceModel(), m2->ProfileIndex());
         BuildM2Surfaces(actor);
         actor.shadingModel = core::ShadingModelId::M2Combiners;
+        return;
+    }
+    if (auto* wmo = dynamic_cast<io::WmoModelAdapter*>(source.get())) {
+        actor.render.surfaceTable = profiles::wow::BuildWmoSurfaceTable(
+            wmo->SourceModel(), wmo->Batches(), wmo->MaterialTextures(), wmo->RootFileId(), {},
+            wmo->Liquids(), wmo->DetailDoodads());
+        BuildWmoSurfaces(actor);
+        actor.shadingModel = core::ShadingModelId::WmoUber;
+        SpawnWmoDoodads(actor, *wmo);
         return;
     }
 #endif
@@ -1947,6 +2052,159 @@ void ModelLoader::FinishNativeActor(Actor& actor, const std::shared_ptr<IModelSo
     }
 #endif
 }
+
+#if WDX_ENABLE_M2
+
+namespace {
+
+// A MODN name as the `.m2` loader opens it: the pre-Wrath `.mdx`/`.mdl`
+// spelling becomes `.m2`.
+std::string DoodadM2Path(std::string_view path) {
+    std::string out(path);
+    const usize dot = out.find_last_of('.');
+    if (dot == std::string::npos)
+        return out;
+    std::string ext = out.substr(dot + 1);
+    for (char& c : ext)
+        c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    if (ext == "mdx" || ext == "mdl")
+        out.replace(dot + 1, std::string::npos, "m2");
+    return out;
+}
+
+} // namespace
+
+void ModelLoader::SpawnWmoDoodads(Actor& actor, io::WmoModelAdapter& wmo) {
+    namespace wmof = ::whiteout::models::wow::wmo;
+    // Every child that rides the WMO is a doodad, so a set change replaces them all.
+    std::vector<u32> old;
+    for (u32 h : actor.children) {
+        if (const Actor* c = rs_.Scene().Actors().Find(h); c && c->ridesParentBone)
+            old.push_back(h);
+    }
+    for (u32 h : old)
+        DestroyActor(h);
+
+    auto* table = static_cast<profiles::wow::WmoSurfaceTable*>(actor.render.surfaceTable.get());
+    const std::vector<u16> sets = table ? table->DoodadSets() : std::vector<u16>{};
+    const wmof::Model& model = wmo.SourceModel();
+    const wmof::Root& root = model.root;
+    const auto ambient = wmof::ambientColors(root, sets);
+    // The roots whose set-0 doodads take the placement's fade
+    // (`CMapObj_CreateFromRootData` 0x141A7E9A2, table 0x1439F3C20).
+    static constexpr std::array<u32, 10> kFadeWithPlacement = {1724958, 1724965, 1724957, 1724952, 1695687,
+                                                               1685905, 3012252, 3035021, 3038195, 3606232};
+    const bool listedRoot = std::find(kFadeWithPlacement.begin(), kFadeWithPlacement.end(), wmo.RootFileId()) !=
+                            kFadeWithPlacement.end();
+    std::vector<profiles::wow::WmoSurfaceTable::DoodadCull> cull;
+    std::unordered_map<u32, u32> cullByIndex;
+    // Hundreds of doodads are a few dozen models: each model is built and
+    // uploaded once.
+    std::unordered_map<const io::M2ModelAdapter*, SharedSpawn> shares;
+    std::vector<std::shared_ptr<io::M2ModelAdapter>> placed(root.doodadDefs.size());
+    for (const wmof::PlacedDoodad& d : wmof::placedDoodads(model, sets)) {
+        const wmof::DoodadDef& def = root.doodadDefs[d.index];
+        const wmof::DoodadModel name = wmof::doodadModel(root, def);
+        const std::string key =
+            name.fileId != 0 ? "#" + std::to_string(name.fileId) : DoodadM2Path(name.path);
+        // An `.m3` doodad goes through 12.1's other model loader; not drawn here.
+        auto m2 = key.empty() ? nullptr : ResolveParticleModel(key);
+        if (!m2)
+            continue;
+        Actor* child = SpawnSharedChild(actor, ActorRole::Attachment, m2, shares[m2.get()]);
+        if (!child)
+            continue;
+        placed[d.index] = m2;
+        cullByIndex[d.index] = static_cast<u32>(cull.size());
+        cull.push_back({child->handle, d.index,
+                        ((def.nameAndFlags >> 24) & 0x20u) != 0 || (listedRoot && d.set == 0)});
+        // Placed in the WMO's space; the ride puts that under the WMO's world.
+        child->ridesParentBone = true;
+        child->attachParentBone = -1;
+        child->attachParentOffset = profiles::wow::WmoDoodadTransform(def);
+        FinishNativeActor(*child, m2);
+
+        auto* m2Table = static_cast<profiles::wow::M2SurfaceTable*>(child->render.surfaceTable.get());
+        if (m2Table && d.group < root.groups.size())
+            m2Table->SetInteriorFog(!(root.groups[d.group].flags & 0x48u));
+        if (d.interior && d.group < model.groups.size() && model.groups[d.group]) {
+            // Its model's box, placed, is where the light aims.
+            const ModelBounds b = m2->GetBounds();
+            Vector3f lo{0.0f, 0.0f, 0.0f}, hi{0.0f, 0.0f, 0.0f};
+            for (u32 corner = 0; corner < 8; ++corner) {
+                const Vector3f p = whiteout::transform_point(
+                    {(corner & 1) ? b.max.x : b.min.x, (corner & 2) ? b.max.y : b.min.y,
+                     (corner & 4) ? b.max.z : b.min.z},
+                    child->attachParentOffset);
+                lo = corner == 0 ? p : Vector3f{std::min(lo.x, p.x), std::min(lo.y, p.y),
+                                                std::min(lo.z, p.z)};
+                hi = corner == 0 ? p : Vector3f{std::max(hi.x, p.x), std::max(hi.y, p.y),
+                                                std::max(hi.z, p.z)};
+            }
+            const wmof::DoodadLighting lit =
+                wmof::doodadLighting(root, d.index, *model.groups[d.group], lo, hi, ambient);
+            if (m2Table)
+                m2Table->SetDoodadLight(profiles::wow::WmoDoodadLight(lit, def));
+        }
+        child->worldTransform = BoneRidingTransform(actor, {}, *child);
+    }
+    wmo.SetPlacedDoodads(sets, std::move(placed));
+    if (table) {
+        // Each group's doodads, for the view cull to gather through it.
+        std::vector<std::vector<u32>> byGroup(model.groups.size());
+        for (u32 g = 0; g < model.groups.size(); ++g) {
+            if (!model.groups[g])
+                continue;
+            for (const u32 d : wmof::activeDoodads(root, *model.groups[g], sets))
+                if (const auto it = cullByIndex.find(d); it != cullByIndex.end())
+                    byGroup[g].push_back(it->second);
+        }
+        table->CullDoodads() = std::move(cull);
+        table->GroupDoodads() = std::move(byGroup);
+    }
+}
+
+std::vector<u16> ModelLoader::WmoDoodadSets(u32 actorHandle) {
+    const Actor* actor = rs_.Scene().Actors().Find(actorHandle);
+    if (!actor || !std::dynamic_pointer_cast<io::WmoModelAdapter>(actor->animation.Source()))
+        return {};
+    const auto* table =
+        static_cast<const profiles::wow::WmoSurfaceTable*>(actor->render.surfaceTable.get());
+    return table ? table->DoodadSets() : std::vector<u16>{};
+}
+
+std::vector<std::string> ModelLoader::WmoDoodadSetNames(u32 actorHandle) {
+    const Actor* actor = rs_.Scene().Actors().Find(actorHandle);
+    if (!actor)
+        return {};
+    const auto wmo = std::dynamic_pointer_cast<io::WmoModelAdapter>(actor->animation.Source());
+    if (!wmo)
+        return {};
+    std::vector<std::string> names;
+    for (const auto& set : wmo->SourceModel().root.doodadSets)
+        names.emplace_back(set.nameView());
+    return names;
+}
+
+bool ModelLoader::SetWmoDoodadSets(u32 actorHandle, std::vector<u16> sets) {
+    Actor* actor = rs_.Scene().Actors().Find(actorHandle);
+    if (!actor)
+        return false;
+    auto wmo = std::dynamic_pointer_cast<io::WmoModelAdapter>(actor->animation.Source());
+    if (!wmo)
+        return false;
+    std::erase(sets, u16{0});
+    std::sort(sets.begin(), sets.end());
+    sets.erase(std::unique(sets.begin(), sets.end()), sets.end());
+    actor->render.surfaceTable = profiles::wow::BuildWmoSurfaceTable(
+        wmo->SourceModel(), wmo->Batches(), wmo->MaterialTextures(), wmo->RootFileId(), sets,
+        wmo->Liquids(), wmo->DetailDoodads());
+    BuildWmoSurfaces(*actor);
+    SpawnWmoDoodads(*actor, *wmo);
+    return true;
+}
+
+#endif
 
 // ---------------------------------------------------------------------------
 // WEM
@@ -2157,7 +2415,7 @@ std::shared_ptr<io::M2ModelAdapter> ModelLoader::ResolveParticleModel(const std:
                 rs_.Settings().M2LazyAnimations());
         }
         if (!built)
-            std::fprintf(stderr, "[wow] particle model %s not readable\n", key.c_str());
+            std::fprintf(stderr, "[wow] model %s not readable\n", key.c_str());
     }
     // Cached even when null: an emitter births every frame, and re-reading a
     // model that is not there would re-read it every frame.
@@ -2298,11 +2556,16 @@ Actor* ModelLoader::SpawnUnitFromSource(std::shared_ptr<IModelSource> source,
                                         const Matrix44f& initialTm, u32 forceHandle) {
     if (!source)
         return nullptr;
+    const ModelData data = source->Build();
+    return SpawnUnitFromData(source, data, initialTm, forceHandle, nullptr);
+}
 
-    ModelData data = source->Build();
+Actor* ModelLoader::SpawnUnitFromData(const std::shared_ptr<IModelSource>& source,
+                                      const ModelData& data, const Matrix44f& initialTm,
+                                      u32 forceHandle, SharedSpawn* shared) {
     const u32 h =
         AddModel(data.meshes, data.textures, data.materials, data.skeleton, data.skinWeights,
-                 data.pe2Configs, data.ribbonConfigs, data.collisionConfigs, forceHandle);
+                 data.pe2Configs, data.ribbonConfigs, data.collisionConfigs, forceHandle, shared);
     Actor* actor = rs_.Scene().Actors().Find(h);
     if (!actor)
         return nullptr;
@@ -2314,9 +2577,9 @@ Actor* ModelLoader::SpawnUnitFromSource(std::shared_ptr<IModelSource> source,
     actor->bounds = data.bounds;
     // Only `.m3` and `.app` carry cloth, and both spawn here — the template
     // path never sees a source with a soft-body solver behind it.
-    for (auto& c : data.clothOverlays) {
+    for (const auto& c : data.clothOverlays) {
         ClothOverlay overlay;
-        overlay.def = std::move(c);
+        overlay.def = c;
         actor->render.cloths.push_back(std::move(overlay));
     }
 
@@ -2582,7 +2845,33 @@ void ModelLoader::UploadStagedGeosets(Actor& mi) {
             }
         }
         mi.render.stagedGeosets.clear();
+    } else if (mi.render.sharedGeometry && mi.render.sharedGeometry->uploaded) {
+        // Another actor of the source uploaded them: this one draws the same
+        // buffers through its own surfaces.
+        for (auto& [id, sg] : mi.render.stagedGeosets) {
+            const auto it = mi.render.sharedGeometry->geosets.find(id);
+            if (it == mi.render.sharedGeometry->geosets.end())
+                continue;
+            GPUGeoset gg = it->second;
+            gg.materialId = sg.materialId;
+            gg.lod = sg.lod;
+            gg.surfaceBegin = sg.surfaceBegin;
+            gg.surfaceCount = sg.surfaceCount;
+            gg.priorityPlane = 0;
+            if (auto* t = Wc3TableFor(mi.render))
+                if (const auto* m = t->Material(sg.materialId))
+                    gg.priorityPlane = m->cpu.priorityPlane;
+            mi.render.gpuGeosets.push_back(gg);
+        }
+        mi.render.stagedGeosets.clear();
     } else {
+        // The first of a shared spawn to upload stages its geometry now, from
+        // the one Build() the share kept for it.
+        if (mi.render.sharedGeometry && mi.render.sharedGeometry->data) {
+            for (const MeshData& mesh : mi.render.sharedGeometry->data->meshes)
+                if (auto it = mi.render.stagedGeosets.find(mesh.geosetId); it != mi.render.stagedGeosets.end())
+                    StageMesh(it->second, mesh);
+        }
 
         for (auto& [id, sg] : mi.render.stagedGeosets) {
             GPUGeoset gg;
@@ -2637,6 +2926,17 @@ void ModelLoader::UploadStagedGeosets(Actor& mi) {
                     .usage = gfx::BufferUsage::Index,
                 },
                 sg.indices.data());
+
+            if (sg.instances.Valid()) {
+                gg.instanceStride = sg.instances.stride;
+                gg.instanceCount = sg.instances.VertexCount();
+                gg.instanceVb = rs_.Pipeline().Gfx()->CreateBuffer(
+                    {
+                        .size = (u32)sg.instances.data.size(),
+                        .usage = gfx::BufferUsage::Vertex,
+                    },
+                    sg.instances.data.data());
+            }
 
             if ((i32)sg.tangents.size() == gg.vertexCount) {
                 gg.tangentVb = rs_.Pipeline().Gfx()->CreateBuffer(
@@ -2694,6 +2994,12 @@ void ModelLoader::UploadStagedGeosets(Actor& mi) {
             mi.render.gpuGeosets.push_back(gg);
         }
         mi.render.stagedGeosets.clear();
+        if (auto& shared = mi.render.sharedGeometry) {
+            for (const GPUGeoset& g : mi.render.gpuGeosets)
+                shared->geosets[g.geosetId] = g;
+            shared->uploaded = true;
+            shared->data.reset();
+        }
     }
 
     // A `.wem` spawn's geosets carry the document's own levels, which are only

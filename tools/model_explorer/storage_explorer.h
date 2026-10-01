@@ -45,7 +45,7 @@ namespace whiteout::flakes::tools {
 // Concrete type of an activated file (a model dialect, an effect dialect, or
 // an image). Texture is the one kind that is not drawn as a scene: it has no
 // actor, no camera and no animation — the file is already the picture.
-enum class StorageFileKind { Mdx, Mdl, Pkb, Pkfx, M2, M3, Texture };
+enum class StorageFileKind { Mdx, Mdl, Pkb, Pkfx, M2, M3, Texture, Wmo };
 
 // Handed to the activate callback when a file is double-clicked. `path` (the
 // CASC-native archive path) and `provider` (the storage it lives in, the
