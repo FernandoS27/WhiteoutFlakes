@@ -8,6 +8,7 @@
 // options in a modal.
 // ============================================================================
 
+#include "export/export_options.h"
 #include "ui/options_modal.h"
 #include "whiteout/flakes/types.h"
 
@@ -37,6 +38,8 @@ public:
     void ExportMdx();
     void ExportM3();
     void ExportGltf();
+    void ExportObj();
+    void ExportFbx();
 
     /// The modals; each draws nothing until its dialog opened it.
     void Build();
@@ -125,6 +128,32 @@ private:
         u32 bakeable = 0;
         bool bakePhysics = false;
     };
+    // Export to OBJ (FBX_OBJ_DESIGN): no skeleton to write, so the pose rows
+    // decide which shape the mesh is frozen in.
+    struct ObjChoices {
+        bool textures = true;
+        i32 axes = 0; // 0 = Y up, 1 = Z up (3ds Max), 2 = native
+        i32 units = 2; // into wem::kLengthUnits: metres
+        bool triangulate = false;
+        bool pbrExtension = true;
+        i32 pose = 0; // 0 = bind, 1 = the frame on screen
+        std::optional<ExportPose> current;
+        u32 bakeable = 0;
+        bool bakePhysics = false;
+    };
+    // Export to FBX (FBX_OBJ_DESIGN): the skeleton, skin and clips cross with
+    // the mesh, so the rows say where the takes and the images land.
+    struct FbxChoices {
+        bool textures = true;
+        bool embedMedia = false;
+        i32 axes = 0;      // as ObjChoices
+        i32 units = 1;     // into wem::kLengthUnits: centimetres
+        i32 clips = 0;     // 0 = every clip a take of one file, 1 = a file per clip
+        i32 frameRate = 1; // 0 = 24, 1 = 30, 2 = 60 frames per second
+        bool triangulate = false;
+        u32 bakeable = 0;
+        bool bakePhysics = false;
+    };
     /// The physics rows' counts and saved choices, as each dialog opens.
     void PreparePhysicsChoices();
     // Save M3: every option changes the file's own shape — the merge folds in
@@ -142,6 +171,8 @@ private:
     ui::OptionsModal<MdxChoices> mdx_;
     ui::OptionsModal<M3Choices> m3_;
     ui::OptionsModal<GltfChoices> gltf_;
+    ui::OptionsModal<ObjChoices> obj_;
+    ui::OptionsModal<FbxChoices> fbx_;
     ui::OptionsModal<M3SaveChoices> m3Save_;
     /// Why the last Save M3 wrote nothing, so the modal can stay open and say
     /// so: a Heroes material the standard form cannot represent blocks the

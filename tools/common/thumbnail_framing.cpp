@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <string>
 
 namespace whiteout::flakes::tools {
@@ -18,24 +19,88 @@ namespace whiteout::flakes::tools {
 using renderer::Camera;
 
 namespace {
+
+// Every fresh frame's view: 45° left of the default yaw, ~34° up.
+constexpr f32 kFrameYawOffset = 0.785398f;
+constexpr f32 kFramePitch = 0.6f;
+// The share of the view's height (or width) the framed box may fill.
+constexpr f32 kFrameFill = 0.9f;
+// The orbit's reach, in framing distances, and its closest approach, in framed
+// radii: close enough that a zoom reaches a face, short of the target itself.
+constexpr f32 kReachShare = 10.0f;
+constexpr f32 kClosestShare = 1e-3f;
+// The far plane, in (distance + framed radius), and the near plane's share of
+// it. Warcraft III models frame well inside the defaults, which they keep.
+constexpr f32 kFarShare = 4.0f;
+constexpr f32 kNearShare = Camera::kDefaultNearZ / Camera::kDefaultFarZ;
+// The yaws a turntable fit is checked at.
+constexpr int kTurntableYaws = 16;
+
 std::string Lower(std::string_view s) {
     return ToLowerAscii(s);
 }
 
-// Pose the camera given a finished extent accumulation (or its absence).
-void ApplyFraming(Camera& cam, bool have, const Vector3f& lo, const Vector3f& hi) {
-    Vector3f center{0.0f, 0.0f, 50.0f};
-    f32 maxAxis = 260.0f;
-    if (have) {
-        center = {(lo.x + hi.x) * 0.5f, (lo.y + hi.y) * 0.5f, (lo.z + hi.z) * 0.5f};
-        maxAxis = (std::max)({hi.x - lo.x, hi.y - lo.y, hi.z - lo.z});
-    }
-    maxAxis = (std::max)(maxAxis, 1.0f);
-    cam.SetTarget(center);
-    cam.SetYaw(Camera::kDefaultYaw - 0.785398f);
-    cam.SetPitch(0.6f);
-    cam.SetDistance(maxAxis * 1.0f);
+Vector3f TransformPoint(const Vector3f& p, const Matrix44f& m) {
+    return {p.x * m.data[0][0] + p.y * m.data[1][0] + p.z * m.data[2][0] + m.data[3][0],
+            p.x * m.data[0][1] + p.y * m.data[1][1] + p.z * m.data[2][1] + m.data[3][1],
+            p.x * m.data[0][2] + p.y * m.data[1][2] + p.z * m.data[2][2] + m.data[3][2]};
 }
+
+Vector3f Corner(const Vector3f& lo, const Vector3f& hi, int i) {
+    return {(i & 1) ? hi.x : lo.x, (i & 2) ? hi.y : lo.y, (i & 4) ? hi.z : lo.z};
+}
+
+// The box to frame, in world units: the source's for @p sequence, else the
+// bounds stamped at spawn. Through the transform the actor is drawn with, all
+// eight corners re-min/maxed, since a basis change can swap which corner is
+// the minimum.
+ModelBounds WorldFramingBox(renderer::model::Actor* hero, i32 sequence) {
+    ModelBounds b;
+    if (!hero)
+        return b;
+    if (auto* source = dynamic_cast<renderer::model::IModelSource*>(hero->animation.Source().get()))
+        b = source->GetFramingBounds(sequence);
+    if (!b.valid)
+        b = hero->bounds;
+    if (!b.valid && hero->sourceTemplate)
+        b = hero->sourceTemplate->bounds;
+    if (!b.valid)
+        return b;
+    const Matrix44f& world = hero->ScaledWorldTransform();
+    ModelBounds out;
+    for (int i = 0; i < 8; ++i) {
+        const Vector3f p = TransformPoint(Corner(b.min, b.max, i), world);
+        out.min = out.valid ? Vector3f{(std::min)(out.min.x, p.x), (std::min)(out.min.y, p.y),
+                                       (std::min)(out.min.z, p.z)}
+                            : p;
+        out.max = out.valid ? Vector3f{(std::max)(out.max.x, p.x), (std::max)(out.max.y, p.y),
+                                       (std::max)(out.max.z, p.z)}
+                            : p;
+        out.valid = true;
+    }
+    return out;
+}
+
+// How far from the box's centre an orbit at @p yaw / @p pitch must stand for
+// every corner to fall inside half-angle tangents @p tanH and @p tanV.
+f32 FitDistance(const Vector3f& lo, const Vector3f& hi, f32 yaw, f32 pitch, f32 tanH, f32 tanV) {
+    const f32 cosP = std::cos(pitch), sinP = std::sin(pitch);
+    const f32 cosY = std::cos(yaw), sinY = std::sin(yaw);
+    // Camera's own basis: the eye sits at target + (cosP·cosY, cosP·sinY, sinP)·d.
+    const Vector3f forward{-cosP * cosY, -cosP * sinY, -sinP};
+    const Vector3f right{-sinY, cosY, 0.0f};
+    const Vector3f up{-sinP * cosY, -sinP * sinY, cosP};
+    const Vector3f centre = (lo + hi) * 0.5f;
+    f32 d = 0.0f;
+    for (int i = 0; i < 8; ++i) {
+        const Vector3f rel = Corner(lo, hi, i) - centre;
+        // A corner past the centre is further from the eye and needs less.
+        const f32 depth = rel.dot(forward);
+        d = (std::max)({d, std::abs(rel.dot(right)) / tanH - depth, std::abs(rel.dot(up)) / tanV - depth});
+    }
+    return d;
+}
+
 } // namespace
 
 int PickStandSequenceIndex(renderer::model::Actor* hero) {
@@ -68,10 +133,46 @@ bool IsHdModel(renderer::model::Actor* hero) {
     return false;
 }
 
+std::vector<CameraPreset> ModelCameraPresets(const renderer::model::Actor* hero) {
+    if (!hero)
+        return {};
+    std::vector<CameraPreset> presets;
+    if (hero->sourceTemplate)
+        presets = hero->sourceTemplate->cameraPresets;
+    else if (auto* source = dynamic_cast<renderer::model::IModelSource*>(hero->animation.Source().get()))
+        presets = source->GetCameraPresets();
+    const f32 s = hero->worldScale > 0.0f ? hero->worldScale : 1.0f;
+    const CoordSpace space = hero->sourceSpace;
+    if (s == 1.0f && space == kDefaultCoordSpace)
+        return presets;
+    const auto place = [s, space](const Vector3f& p) { return CoordinateSystem::ToDefault(space, p) * s; };
+    for (CameraPreset& p : presets) {
+        p.position = place(p.position);
+        p.target = place(p.target);
+        p.zNear *= s;
+        p.zFar *= s;
+        const Vector3f back = p.position - p.target;
+        p.distance = back.length();
+        if (p.distance > 1e-4f) {
+            p.pitch = std::asin(std::clamp(back.z / p.distance, -1.0f, 1.0f));
+            p.yaw = std::atan2(back.y, back.x);
+        }
+        if (p.animator)
+            p.animator = [inner = std::move(p.animator), place](Vector3f& pos, Vector3f& tgt, f32& roll,
+                                                                const CameraPresetClock& clock) {
+                inner(pos, tgt, roll, clock);
+                pos = place(pos);
+                tgt = place(tgt);
+            };
+    }
+    return presets;
+}
+
 bool ApplyModelCamera(Camera& cam, renderer::model::Actor* hero) {
-    if (!hero || !hero->sourceTemplate || hero->sourceTemplate->cameraPresets.empty())
+    const std::vector<CameraPreset> presets = ModelCameraPresets(hero);
+    if (presets.empty())
         return false;
-    const auto& preset = hero->sourceTemplate->cameraPresets.front();
+    const CameraPreset& preset = presets.front();
     cam.SetDirectPose(preset.position, preset.target, preset.staticRoll);
     const f32 fov = (preset.fovDiagonal > 1e-3f) ? preset.fovDiagonal : Camera::kDefaultFovDiagonal;
     cam.SetFovDiagonal(fov);
@@ -81,125 +182,47 @@ bool ApplyModelCamera(Camera& cam, renderer::model::Actor* hero) {
     return true;
 }
 
-void FrameCameraToModelSequence(Camera& cam, renderer::model::Actor* hero,
-                                const std::string& sequenceName) {
+void FrameCameraToModel(Camera& cam, renderer::model::Actor* hero, f32 aspect, const FrameOptions& options) {
     cam.SetOrbitalMode();
-    Vector3f lo{1e30f, 1e30f, 1e30f}, hi{-1e30f, -1e30f, -1e30f};
-    bool have = false;
-    auto consume = [&](const whiteout::mdx::Extent& e) {
-        if (e.maximum.x <= e.minimum.x && e.maximum.y <= e.minimum.y &&
-            e.maximum.z <= e.minimum.z)
-            return;
-        lo.x = (std::min)(lo.x, e.minimum.x);
-        lo.y = (std::min)(lo.y, e.minimum.y);
-        lo.z = (std::min)(lo.z, e.minimum.z);
-        hi.x = (std::max)(hi.x, e.maximum.x);
-        hi.y = (std::max)(hi.y, e.maximum.y);
-        hi.z = (std::max)(hi.z, e.maximum.z);
-        have = true;
-    };
-    // Per-*sequence* extents, which only MDX exposes: SequenceInfo carries no
-    // bounds, and inventing them for every format to serve a thumbnail helper
-    // would be a public-API change for one caller. A non-MDX model falls
-    // through to ApplyFraming's no-extent path, and FrameCameraToModel below
-    // is the format-neutral one.
-    const io::MdxModelAdapter* mdxAdapter =
-        (hero && hero->sourceTemplate)
-            ? dynamic_cast<const io::MdxModelAdapter*>(hero->sourceTemplate->adapter.get())
-            : nullptr;
-    if (mdxAdapter) {
-        const whiteout::mdx::Model& m = mdxAdapter->SourceModel();
-        // The chosen sequence's own extent.
-        const std::string want = Lower(sequenceName);
-        for (const auto& s : m.sequences)
-            if (Lower(s.name) == want)
-                consume(s.extent);
-        // Fall back to geoset bind-pose / model extents if that was degenerate.
-        if (!have)
-            for (const auto& gs : m.geosets)
-                consume(gs.extent);
-        if (!have)
-            consume(m.modelExtent);
+    if (!options.keepView) {
+        cam.SetYaw(Camera::kDefaultYaw - kFrameYawOffset);
+        cam.SetPitch(kFramePitch);
     }
-    ApplyFraming(cam, have, lo, hi);
+
+    // A model with no box at all (an effect-only one) gets a Warcraft III
+    // unit's: 260 across, centred 50 up.
+    Vector3f lo{-130.0f, -130.0f, -80.0f};
+    Vector3f hi{130.0f, 130.0f, 180.0f};
+    const i32 sequence = options.sequence ? *options.sequence : hero ? hero->animation.ActiveSequenceIndex() : -1;
+    if (const ModelBounds box = WorldFramingBox(hero, sequence); box.valid) {
+        lo = box.min;
+        hi = box.max;
+    }
+    const Vector3f centre = (lo + hi) * 0.5f;
+    const f32 radius = (std::max)(0.5f * (hi - lo).length(), 1e-3f);
+
+    const f32 viewAspect = aspect > 1e-3f ? aspect : 1.0f;
+    const f32 tanV = std::tan(0.5f * cam.VerticalFovAt(viewAspect)) * kFrameFill;
+    const f32 tanH = tanV * viewAspect;
+    f32 distance = FitDistance(lo, hi, cam.GetYaw(), cam.GetPitch(), tanH, tanV);
+    if (options.fit == FrameFit::Turntable)
+        for (int i = 1; i < kTurntableYaws; ++i)
+            distance = (std::max)(distance, FitDistance(lo, hi, cam.GetYaw() + 6.2831853f * i / kTurntableYaws,
+                                                        cam.GetPitch(), tanH, tanV));
+    // Never inside the box's sphere, whatever a flat box seen edge-on asks.
+    distance = (std::max)(distance, radius);
+
+    cam.SetTarget(centre);
+    cam.SetSubjectRadius(radius);
+    cam.SetMaxDistance(distance * kReachShare);
+    cam.SetMinDistance(radius * kClosestShare);
+    cam.SetDistance(distance);
+    FitOrbitClip(cam);
 }
 
-void FrameCameraToModel(Camera& cam, renderer::model::Actor* hero) {
-    cam.SetOrbitalMode();
-
-    // The actor's own bounds. Format-neutral on purpose: this used to reach
-    // through the template into whiteout::mdx::Model, which meant a non-MDX
-    // model got no extents at all and fell back to a distance of 260 against
-    // camera constants sized in the hundreds — a World of Warcraft creature is
-    // 2–5 yards, so it rendered as a sub-pixel dot that a golden image cannot
-    // distinguish from a load failure.
-    //
-    // Read off the *actor*, not the template: an actor spawned from a live
-    // IModelSource has no template at all — every `.m2` and `.m3`, and the Max
-    // plugin's live scene — so a template-only read put exactly those back on
-    // the fallback distance.
-    //
-    // The value is unchanged for MDX: StageActor copies the template's bounds
-    // onto the actor verbatim, and MdxModelAdapter::GetBounds applies exactly
-    // the rule that used to live here (union of non-death / non-dissipate /
-    // non-birth sequence extents, falling back to geoset extents then the
-    // model extent), so no WC3 camera moves.
-    Vector3f lo{0, 0, 0}, hi{0, 0, 0};
-    bool have = false;
-    if (hero && hero->bounds.valid) {
-        lo = hero->bounds.min;
-        hi = hero->bounds.max;
-        have = true;
-    } else if (hero && hero->sourceTemplate && hero->sourceTemplate->bounds.valid) {
-        // Belt and braces for the template path: StageActor copies these onto
-        // the actor, so reaching here means an actor was built some other way.
-        // Falling back keeps a WC3 camera where it was rather than dropping to
-        // the 260 fallback, which no gate would catch — the goldens use a fixed
-        // camera and never exercise framing at all.
-        lo = hero->sourceTemplate->bounds.min;
-        hi = hero->sourceTemplate->bounds.max;
-        have = true;
-    }
-
-    Vector3f center{0.0f, 0.0f, 50.0f};
-    f32 maxAxis = 260.0f; // fallback when the model carries no usable extents
-    if (have) {
-        // Bounds are model-space; the renderer draws through
-        // ScaledWorldTransform, so the camera has to frame the scaled extent
-        // or a WoW creature sits 100× closer than the box it is framed against.
-        // Exactly 1.0 for Warcraft III, so no WC3 camera moves.
-        const f32 s = (hero->worldScale > 0.0f) ? hero->worldScale : 1.0f;
-        // …and through the same basis change, for a product that does not
-        // author in renderer axes. Both corners are converted and re-min/maxed
-        // rather than the centre alone: the conversion is a signed axis
-        // permutation, so it can swap which corner is the minimum. The longest
-        // axis survives it either way, but the centre does not — an SC2 model
-        // framed on an unconverted centre sits off to one side.
-        const CoordSpace src = hero->sourceSpace;
-        if (src != kDefaultCoordSpace) {
-            const Vector3f a = CoordinateSystem::ToDefault(src, lo);
-            const Vector3f b = CoordinateSystem::ToDefault(src, hi);
-            lo = {(std::min)(a.x, b.x), (std::min)(a.y, b.y), (std::min)(a.z, b.z)};
-            hi = {(std::max)(a.x, b.x), (std::max)(a.y, b.y), (std::max)(a.z, b.z)};
-        }
-        center = {(lo.x + hi.x) * 0.5f * s, (lo.y + hi.y) * 0.5f * s, (lo.z + hi.z) * 0.5f * s};
-        maxAxis = (std::max)({hi.x - lo.x, hi.y - lo.y, hi.z - lo.z}) * s;
-    }
-    maxAxis = (std::max)(maxAxis, 1.0f);
-
-    cam.SetTarget(center);
-    cam.SetYaw(Camera::kDefaultYaw - 0.785398f); // −45° toward the left
-    cam.SetPitch(0.6f);                          // ~34° up
-    // A model past the orbit's default reach (a city-sized WMO) widens it, and
-    // the clip with it: the far plane well past the model, the near plane as
-    // far out as a 24-bit depth buffer needs at that range. Anything smaller
-    // frames as it always has.
-    cam.SetMaxDistance(maxAxis * 4.0f);
-    if (maxAxis > Camera::kMaxDistance)
-        cam.SetClip((std::max)(Camera::kDefaultNearZ, maxAxis * 4.0e-4f), maxAxis * 4.0f);
-    else
-        cam.SetClip(Camera::kDefaultNearZ, Camera::kDefaultFarZ);
-    cam.SetDistance(maxAxis * 1.0f);
+void FitOrbitClip(Camera& cam) {
+    const f32 farZ = (std::max)(Camera::kDefaultFarZ, kFarShare * (cam.GetDistance() + cam.GetSubjectRadius()));
+    cam.SetClip(farZ * kNearShare, farZ);
 }
 
 bool FrameCameraToEffect(renderer::RenderService& svc, Camera& cam, u32 actorId) {
@@ -215,6 +238,8 @@ bool FrameCameraToEffect(renderer::RenderService& svc, Camera& cam, u32 actorId)
     maxAxis = (std::max)(maxAxis, 30.0f); // floor for tiny / point effects
 
     cam.SetTarget(center);
+    cam.SetSubjectRadius(0.5f * (hi - lo).length());
+    cam.SetMinDistance(cam.GetSubjectRadius() * kClosestShare);
     cam.SetDistance(maxAxis * 1.3f); // a little margin around the cloud
     return true;
 }

@@ -5,8 +5,10 @@
 // standalone PopcornFX effect. Factored here so both tools frame identically.
 
 #include "renderer/types.h" // u32
+#include "whiteout/flakes/display.h" // CameraPreset
 
-#include <string>
+#include <optional>
+#include <vector>
 
 namespace whiteout::flakes::renderer {
 class Camera;
@@ -28,22 +30,39 @@ int PickStandSequenceIndex(renderer::model::Actor* hero);
 // HD pipeline and vice-versa, so each thumbnail picks its mode from this.
 bool IsHdModel(renderer::model::Actor* hero);
 
-// Applies the model's first embedded camera preset (its portrait / cinematic
-// camera) to `cam` as a fixed pose. Returns false when the model has no camera
-// presets, so the caller can fall back to auto-framing.
+// The model's own cameras (its template's, else its source's), placed as the
+// actor is drawn: through its world scale and basis, which leaves a Warcraft
+// III camera exactly as authored.
+std::vector<CameraPreset> ModelCameraPresets(const renderer::model::Actor* hero);
+
+// Applies the model's first camera (its portrait / cinematic camera) to `cam`
+// as a fixed pose. Returns false when the model has none, so the caller can
+// fall back to auto-framing.
 bool ApplyModelCamera(renderer::Camera& cam, renderer::model::Actor* hero);
 
-// Frames `cam` (set to orbital) on the model's animation-AABB: the union of its
-// per-sequence extents (death/dissipate/birth excluded), falling back to geoset
-// bind-pose / model extents, then a fixed distance. Three-quarter view.
-void FrameCameraToModel(renderer::Camera& cam, renderer::model::Actor* hero);
+// How tightly a frame holds the model: from the camera's own direction, or
+// loose enough to keep it whole from every yaw, for a turntable.
+enum class FrameFit { View, Turntable };
 
-// Frames `cam` on a SINGLE named sequence's extent (e.g. the stand pose) rather
-// than the union — used so each explorer thumbnail is framed to the animation
-// it actually plays. Falls back to geoset bind-pose / model extents when that
-// sequence's extent is degenerate or the name isn't found.
-void FrameCameraToModelSequence(renderer::Camera& cam, renderer::model::Actor* hero,
-                                const std::string& sequenceName);
+struct FrameOptions {
+    FrameFit fit = FrameFit::View;
+    // Keep the camera's yaw and pitch instead of the three-quarter view.
+    bool keepView = false;
+    // The sequence whose box is framed; the playing one when unset.
+    std::optional<i32> sequence;
+};
+
+// Frames `cam` (set to orbital) on the box the model covers while a sequence
+// plays (IModelSource::GetFramingBounds), placed as the actor is drawn, fitted
+// to a view of `aspect`, and with the orbit's reach, closest approach and clip
+// planes sized to the model.
+void FrameCameraToModel(renderer::Camera& cam, renderer::model::Actor* hero, f32 aspect,
+                        const FrameOptions& options = {});
+
+// The clip planes for the orbit where it is now: the far plane well past the
+// framed model, the near plane at the share of it the defaults (1, 10000)
+// have, which is what a 24-bit depth buffer resolves.
+void FitOrbitClip(renderer::Camera& cam);
 
 // Frames `cam` on a standalone effect's LIVE particle cloud, queried from the
 // renderer. Returns false until the effect has spawned particles (caller

@@ -8,8 +8,10 @@
 #include "renderer/animation/clip_playlist.h"
 #include "renderer/camera.h"
 #include "renderer/effects/splat_service.h"
+#include "renderer/model/corn_effect_source.h"
 #include "renderer/model/model_instance.h"
 #include "renderer/model/model_template.h"
+#include "renderer/render_pipeline.h"
 #include "renderer/render_service.h"
 #include "renderer/scene_manager.h"
 #include "string_util.h"
@@ -23,6 +25,16 @@ namespace whiteout::flakes {
 
 namespace model = renderer::model;
 using renderer::Camera;
+
+namespace {
+
+// The main view's: the scene fills the window, under the panels.
+f32 ViewAspect(const renderer::RenderService& service) {
+    const f32 height = static_cast<f32>(service.Pipeline().Height());
+    return height > 0.0f ? static_cast<f32>(service.Pipeline().Width()) / height : 1.0f;
+}
+
+} // namespace
 
 PlaybackController::PlaybackController(renderer::RenderService& service, DocumentManager& documents)
     : service_(service), documents_(documents) {}
@@ -350,11 +362,19 @@ void PlaybackController::ActivateCameraPreset(std::optional<i32> index) {
     auto& cam = service_.Scene().Camera();
 
     if (!index || *index < 0 || *index >= static_cast<i32>(camera.presets.size())) {
+        // The free camera takes over where the model camera was looking, as a
+        // perspective view does in Max: a scene opened through its own camera
+        // is explored from there, not from the orbit it had before.
+        const bool fromPreset = cam.GetMode() == Camera::Mode::Direct;
+        const Vector3f eye = cam.GetSource();
+        const Vector3f target = cam.GetTarget();
         camera.active.reset();
         camera.locked = false;
         cam.SetOrbitalMode();
+        if (fromPreset)
+            cam.SetOrbitFromPose(eye, target);
         cam.SetFovDiagonal(Camera::kDefaultFovDiagonal);
-        cam.SetClip(Camera::kDefaultNearZ, Camera::kDefaultFarZ);
+        tools::FitOrbitClip(cam);
         return;
     }
 
@@ -437,8 +457,7 @@ void PlaybackController::RefreshCameraPresets(model::Actor* hero) {
                                          *camera.active < static_cast<i32>(camera.presets.size())
                                      ? camera.presets[static_cast<usize>(*camera.active)].name
                                      : std::string();
-    camera.presets = hero->sourceTemplate ? hero->sourceTemplate->cameraPresets
-                                          : source->GetCameraPresets();
+    camera.presets = tools::ModelCameraPresets(hero);
     // A camera waiting for this rebuild wins; one it did not bring (an undo took
     // it back first) is not coming.
     std::optional<i32> next = PresetNamed(camera.presets, camera.pending);
@@ -496,11 +515,12 @@ void PlaybackController::OnModelLoaded(DocumentState& state, model::Actor* hero,
     hero->ignoreNonLooping = loopNonLooping_;
 
     RefreshSequences(state, hero, /*resetSelection*/ true);
-    tools::FrameCameraToModel(service_.Scene().Camera(), hero);
+    // On the stand, whatever plays first: the pose the model is known by.
+    tools::FrameCameraToModel(service_.Scene().Camera(), hero, ViewAspect(service_),
+                              {.sequence = tools::PickStandSequenceIndex(hero)});
 
     state.camera = {};
-    if (hero->sourceTemplate)
-        state.camera.presets = hero->sourceTemplate->cameraPresets;
+    state.camera.presets = tools::ModelCameraPresets(hero);
     state.walkDrift = {};
     state.hiddenGeosets.clear();
     state.modelPath = path;
@@ -546,6 +566,10 @@ void PlaybackController::OnEffectLoaded(DocumentState& state, model::Actor* hero
     cam.SetTarget(Vector3f{0.0f, 0.0f, 0.0f});
     cam.SetYaw(Camera::kDefaultYaw - tuning::kEffectPreviewYawOffset);
     cam.SetPitch(tuning::kEffectPreviewPitch);
+    // The last model's limits leave with it.
+    cam.SetSubjectRadius(0.0f);
+    cam.SetMaxDistance(Camera::kMaxDistance);
+    cam.SetMinDistance(Camera::kMinDistance);
     cam.SetDistance(tuning::kEffectPreviewDistance);
     cam.SetFovDiagonal(Camera::kDefaultFovDiagonal);
     cam.SetClip(Camera::kDefaultNearZ, Camera::kDefaultFarZ);
@@ -554,6 +578,20 @@ void PlaybackController::OnEffectLoaded(DocumentState& state, model::Actor* hero
     // Effects carry no camera presets.
     state.camera = {};
     state.walkDrift = {};
+}
+
+void PlaybackController::FrameFocusActor() {
+    model::Actor* hero = FocusActor();
+    if (!hero)
+        return;
+    ActivateCameraPreset(std::nullopt);
+    Camera& cam = service_.Scene().Camera();
+    // An effect has no box until its cloud exists, and then it is the cloud's.
+    if (dynamic_cast<const model::CornEffectSource*>(hero->animation.Source().get())) {
+        tools::FrameCameraToEffect(service_, cam, hero->handle);
+        return;
+    }
+    tools::FrameCameraToModel(cam, hero, ViewAspect(service_), {.keepView = true});
 }
 
 // ---- Frame stages ---------------------------------------------------------------

@@ -245,8 +245,9 @@ public:
     virtual std::vector<u32> GetGlobalSequences() {
         return {};
     }
-    /// @brief Camera poses authored into the model. MDX has them; nothing
-    ///        else does yet.
+    /// @brief Camera poses authored into the model, in its own space and units
+    ///        (a host places them as it places the model). MDX, M2 and M3 have
+    ///        them.
     virtual std::vector<CameraPreset> GetCameraPresets() {
         return {};
     }
@@ -276,6 +277,17 @@ public:
             }
         }
         return b;
+    }
+
+    /// @brief The box a camera frames the model by while @p sequence plays (an
+    ///        index into `GetSequences()`; -1 for none).
+    ///
+    /// Not `GetBounds()`, which may cover everything the model ever reaches
+    /// (and is what a renderer culls by): a camera wants what it covers now.
+    /// The default is `GetBounds()`.
+    virtual ModelBounds GetFramingBounds(i32 sequence) {
+        (void)sequence;
+        return GetBounds();
     }
 
     /// @brief Default `Build()` — calls each `GetXxx` once and aggregates

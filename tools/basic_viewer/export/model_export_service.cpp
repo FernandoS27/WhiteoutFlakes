@@ -8,6 +8,8 @@
 #include "edit/profile_edits.h"
 #include "export/mdx_save.h"
 #include "export/gltf_export.h"
+#include "export/fbx_export.h"
+#include "export/obj_export.h"
 #include "io/file_content_provider.h"
 #include "io/mdx_model_adapter.h"
 #include "io/wem/wem_export.h"
@@ -30,6 +32,7 @@
 #include "export/m3_save.h"
 #endif
 
+#include <algorithm>
 #include <array>
 #include <cstdarg>
 #include <cstdio>
@@ -238,6 +241,8 @@ ModelCapabilities ModelExportService::Capabilities() const {
     caps.exportM3 = caps.exportWem;
 #endif
     caps.exportGltf = caps.exportWem;
+    caps.exportObj = caps.exportWem;
+    caps.exportFbx = caps.exportWem;
     caps.saveWem = held;
     caps.saveM3 = !held && IsM3Source(actor);
 
@@ -438,12 +443,97 @@ ExportOutcome ModelExportService::ExportGltf(const std::filesystem::path& outPat
         return outcome;
     }
     outcome.ok = true;
-    outcome.summary.push_back(Format("Saved glTF (%s, %s profile): %s", report.formatId.c_str(),
+    outcome.summary.push_back(Format("Saved glTF (%s, %s profile, in m): %s", report.formatId.c_str(),
                                      wem::Profile(report.profile).displayName, io::PathToUtf8(outPath).c_str()));
     if (options.textures)
         outcome.summary.push_back(Format("Textures: %d %s, %d failed", report.textures.exported,
                                          options.binary ? "embedded" : "exported", report.textures.failed));
     return outcome;
+}
+
+ExportOutcome ModelExportService::ExportObj(const std::filesystem::path& outPath, const ObjExportOptions& options) {
+    model::Actor* actor = playback_.FocusActor();
+    auto* source = actor ? dynamic_cast<renderer::model::IModelSource*>(actor->animation.Source().get()) : nullptr;
+    if (!source)
+        return Refused("no model on screen");
+
+    ObjExportRequest request;
+    request.subject = SubjectFor(*source, outPath);
+    request.subject.document = HeldDocument();
+    request.options = options;
+    request.teamColor = actor->teamColor;
+    // Under the tier the scene draws, as Export glTF reads it.
+    if (request.subject.provider != nullptr)
+        request.subject.provider->SetArtTier(service_.EffectiveArtTier());
+
+    const ObjExportReport report = ExportModelAsObj(request);
+    ExportOutcome outcome;
+    Describe(outcome, report.diagnostics, kConversionDiagnosticLines);
+    if (!report.ok) {
+        outcome.error = report.error;
+        return outcome;
+    }
+    outcome.ok = true;
+    outcome.summary.push_back(Format("Saved OBJ (%s, %s profile, in %s): %s", report.formatId.c_str(),
+                                     wem::Profile(report.profile).displayName, wem::LengthUnitSymbol(options.units),
+                                     io::PathToUtf8(outPath).c_str()));
+    if (options.textures)
+        outcome.summary.push_back(Format("Textures: %d exported, %d failed", report.textures.exported,
+                                         report.textures.failed));
+    return outcome;
+}
+
+ExportOutcome ModelExportService::ExportFbx(const std::filesystem::path& outPath, const FbxExportOptions& options) {
+    model::Actor* actor = playback_.FocusActor();
+    auto* source = actor ? dynamic_cast<renderer::model::IModelSource*>(actor->animation.Source().get()) : nullptr;
+    if (!source)
+        return Refused("no model on screen");
+
+    FbxExportRequest request;
+    request.subject = SubjectFor(*source, outPath);
+    request.subject.document = HeldDocument();
+    request.options = options;
+    request.teamColor = actor->teamColor;
+    if (request.subject.provider != nullptr)
+        request.subject.provider->SetArtTier(service_.EffectiveArtTier());
+
+    const FbxExportReport report = ExportModelAsFbx(request);
+    ExportOutcome outcome;
+    Describe(outcome, report.diagnostics, kConversionDiagnosticLines);
+    if (!report.ok) {
+        outcome.error = report.error;
+        return outcome;
+    }
+    outcome.ok = true;
+    for (const std::filesystem::path& file : report.files)
+        outcome.summary.push_back(Format("Saved FBX (%s, %s profile, in %s): %s", report.formatId.c_str(),
+                                         wem::Profile(report.profile).displayName, wem::LengthUnitSymbol(options.units),
+                                         io::PathToUtf8(file).c_str()));
+    if (options.textures)
+        outcome.summary.push_back(Format("Textures: %d %s, %d failed", report.textures.exported,
+                                         options.embedMedia ? "embedded" : "exported", report.textures.failed));
+    return outcome;
+}
+
+std::optional<ExportPose> ModelExportService::CurrentPose() const {
+    const DocumentState& state = documents_.ActiveState();
+    if (state.edit) {
+        const edit::PoseTime when = edit_.PlayheadTime();
+        const wem::Document& document = state.edit->Document();
+        if (when.clip >= document.clips.size())
+            return std::nullopt;
+        return ExportPose{document.clips[when.clip].name, static_cast<f32>(when.ms) / 1000.0f};
+    }
+    const model::Actor* actor = playback_.FocusActor();
+    if (!actor)
+        return std::nullopt;
+    const i32 sequence = actor->animation.ActiveSequenceIndex();
+    const std::vector<SequenceInfo> sequences = actor->animation.Sequences();
+    if (sequence < 0 || sequence >= static_cast<i32>(sequences.size()))
+        return std::nullopt;
+    const SequenceInfo& info = sequences[static_cast<usize>(sequence)];
+    const i32 ms = std::max(actor->animation.TimeMs() - info.startMs, 0);
+    return ExportPose{info.name, static_cast<f32>(ms) / 1000.0f};
 }
 
 bool ModelExportService::SaveAsMdx(const std::string& outPath, bool hiveDialect, bool exportTextures,

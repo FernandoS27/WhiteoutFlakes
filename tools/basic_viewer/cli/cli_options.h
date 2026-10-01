@@ -227,6 +227,14 @@ struct ConvertOptions {
     std::filesystem::path gltfPath;
     GltfExportOptions gltf;
 
+    /// The `.obj`; its `.mtl` and textures land beside it.
+    std::filesystem::path objPath;
+    ObjExportOptions obj;
+
+    /// The `.fbx` (one per clip with `fbx.splitClips`); textures beside it.
+    std::filesystem::path fbxPath;
+    FbxExportOptions fbx;
+
     /// Save As for a model that IS `.m3`.
     std::filesystem::path saveM3Path;
     M3SaveOptions saveM3;
@@ -307,6 +315,8 @@ struct CliOptions {
 
     /// Which profile a `.wem` opens as. `Count` leaves it to the document.
     wem::ProfileId wemProfile = wem::ProfileId::Count;
+    /// What an FBX, OBJ or glTF's numbers are read as; unset, what the file says.
+    std::optional<wem::LengthUnit> importUnits;
     /// `.m3a` files merged into the loaded `.m3` before anything else runs.
     std::vector<std::filesystem::path> attachAnims;
     /// `--optimize`: a scripted run's conversions to WEM (`--export-wem`, an
@@ -361,6 +371,8 @@ enum class RunMode : u8 {
     ExportMdx,
     ExportM3,
     ExportGltf,
+    ExportObj,
+    ExportFbx,
     SaveM3,
     SaveMdx,
     CaptureAnimation,

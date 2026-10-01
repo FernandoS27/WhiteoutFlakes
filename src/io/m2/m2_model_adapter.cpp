@@ -820,6 +820,82 @@ std::vector<TextureData> M2ModelAdapter::GetTextures() {
     return IModelSource::GetBounds();
 }
 
+namespace {
+
+// Finite, the right way round and not empty: not the inverted ±FLT_MAX box a
+// particle-only model's sequences carry, nor the ±1e7 one in its header.
+bool Frameable(const ::whiteout::m2::Extent& e) {
+    const f32 corners[6] = {e.minimum.x, e.minimum.y, e.minimum.z, e.maximum.x, e.maximum.y, e.maximum.z};
+    for (const f32 c : corners)
+        if (!std::isfinite(c) || std::abs(c) > 1e6f)
+            return false;
+    if (e.maximum.x < e.minimum.x || e.maximum.y < e.minimum.y || e.maximum.z < e.minimum.z)
+        return false;
+    return e.maximum.x > e.minimum.x || e.maximum.y > e.minimum.y || e.maximum.z > e.minimum.z;
+}
+
+::whiteout::flakes::ModelBounds BoundsOf(const ::whiteout::m2::Extent& e) {
+    ::whiteout::flakes::ModelBounds b;
+    b.min = {e.minimum.x, e.minimum.y, e.minimum.z};
+    b.max = {e.maximum.x, e.maximum.y, e.maximum.z};
+    b.valid = true;
+    return b;
+}
+
+} // namespace
+
+::whiteout::flakes::ModelBounds M2ModelAdapter::GetFramingBounds(i32 sequence) {
+    if (sequence >= 0 && static_cast<usize>(sequence) < sequenceTable_.size()) {
+        const ::whiteout::m2::Sequence* seq = SequenceOf(sequenceTable_[static_cast<usize>(sequence)]);
+        if (seq && Frameable(seq->bounding))
+            return BoundsOf(seq->bounding);
+    }
+    // The header's holds a particle-only model's spray, which no sequence does.
+    if (Frameable(model_.bounding))
+        return BoundsOf(model_.bounding);
+    return IModelSource::GetBounds();
+}
+
+std::vector<renderer::model::CameraPreset> M2ModelAdapter::GetCameraPresets() {
+    std::vector<renderer::model::CameraPreset> out;
+    // The first key of the first table, on top of its base. 4.0 moved the field
+    // of view into a track; both are diagonal, as an MDX camera's is.
+    const auto firstKey = [](const auto& track, auto fallback) {
+        return !track.values.empty() && !track.values[0].empty() ? track.values[0][0] : fallback;
+    };
+    for (usize i = 0; i < model_.cameras.size(); ++i) {
+        const ::whiteout::m2::Camera& cam = model_.cameras[i];
+        renderer::model::CameraPreset cp;
+        const char* kind = cam.type == 0 ? "Portrait" : cam.type == 1 ? "CharacterInfo" : "Camera";
+        cp.name = kind;
+        for (usize j = 0; j < i; ++j)
+            if (model_.cameras[j].type == cam.type) {
+                cp.name += " " + std::to_string(i);
+                break;
+            }
+        const ::whiteout::m2::CameraSpline rest{};
+        cp.position = cam.positionBase + firstKey(cam.positions, rest).value;
+        cp.target = cam.targetPositionBase + firstKey(cam.targetPositions, rest).value;
+        const f32 fov = cam.fieldOfView > 0.0f ? cam.fieldOfView : firstKey(cam.fieldOfViewTrack, 0.0f);
+        if (fov > 0.0f)
+            cp.fovDiagonal = fov;
+        cp.staticRoll = firstKey(cam.roll, 0.0f);
+        // In yards, as the pose is; a camera without planes gets a centimetre to
+        // a kilometre.
+        const bool planes = cam.farClip > cam.nearClip && cam.nearClip > 0.0f;
+        cp.zNear = planes ? cam.nearClip : 0.01f;
+        cp.zFar = planes ? cam.farClip : 1000.0f;
+        const Vector3f back = cp.position - cp.target;
+        cp.distance = back.length();
+        if (cp.distance > 1e-4f) {
+            cp.pitch = std::asin(std::clamp(back.z / cp.distance, -1.0f, 1.0f));
+            cp.yaw = std::atan2(back.y, back.x);
+        }
+        out.push_back(std::move(cp));
+    }
+    return out;
+}
+
 SkeletonData M2ModelAdapter::GetSkeleton() {
     SkeletonData sk;
     // Every `.m2` has at least one bone — the client asserts `data->bones.count

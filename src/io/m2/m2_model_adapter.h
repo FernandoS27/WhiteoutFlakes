@@ -355,6 +355,18 @@ public:
     ///        to not render a 2-yard creature as a sub-pixel dot.
     ::whiteout::flakes::ModelBounds GetBounds() override;
 
+    /// @brief The sequence's own box, which fits the body where the header's
+    ///        does not: a character's header box is 3.6 times its size,
+    ///        centred in front of it. The header's, then the vertices', when
+    ///        the sequence carries none (a particle-only model's is inverted).
+    ///
+    /// `GetBounds` stays the header's: the WMO doodad cull and the doodad light
+    /// read it as 12.1 does.
+    ::whiteout::flakes::ModelBounds GetFramingBounds(i32 sequence) override;
+
+    /// @brief The portrait and character-info cameras, at their first key.
+    std::vector<renderer::model::CameraPreset> GetCameraPresets() override;
+
     /// @brief `globalLoops`, the periods every global-sequence track runs on.
     std::vector<u32> GetGlobalSequences() override;
 

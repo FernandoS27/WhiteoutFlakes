@@ -101,6 +101,9 @@ public:
     void RefreshCameraPresets(renderer::model::Actor* hero);
     /// Keep an animated preset tracking the sequence.
     void UpdateCameraPresetAnimator();
+    /// Frame the free camera on the focus model, from where it looks now:
+    /// Preview's Frame, which has no selection to frame.
+    void FrameFocusActor();
 
     // ---- Host policy ----
     bool LoopNonLooping() const {

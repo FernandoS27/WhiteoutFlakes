@@ -76,6 +76,10 @@ wdx_add_test(wem_integration_test wem_integration_test.cpp)
 # glTF import/export: the crossing out of the Blizzard family, reaching the
 # same adapter through the same seams. Device-free. See GLTF_DESIGN.md §11.
 wdx_add_test(gltf_integration_test gltf_integration_test.cpp)
+# FBX and OBJ, the same crossing, plus the host half of their images: the
+# embedded-image cache, the SDK texture search, the packed map a Reforged
+# derive needs. Device-free. See FBX_OBJ_DESIGN.md §11.
+wdx_add_test(interchange_integration_test interchange_integration_test.cpp)
 # Event-data SLK tables, keyed per render mode so a flip back to a mode the
 # session already parsed re-reads nothing.
 wdx_add_test(event_data_mode_test event_data_mode_test.cpp)
@@ -1664,7 +1668,7 @@ target_include_directories(viewer_convert_test PRIVATE
                            "${WhiteoutFlakes_SOURCE_DIR}/tools/common")
 set(WDX_CONVERT_HEADERS
     baked_texture.h cfx_text.h color_math.h corn_effect_build.h export_common.h export_options.h
-    export_text.h export_texture_set.h gltf_export.h lod_simplify.h m2_corn_emitters.h
+    export_text.h export_texture_set.h gltf_export.h interchange_export.h fbx_export.h obj_export.h lod_simplify.h m2_corn_emitters.h
     m2_corn_lanes.h m2_corn_writer.h m3_export.h mdx_export.h process_run.h sc2_pbr_export.h
     texture_codec.h texture_io.h wc3_attachment_names.h wc3_to_sc2_export.h)
 if(WDX_ENABLE_M3)

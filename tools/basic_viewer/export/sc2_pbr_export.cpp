@@ -863,6 +863,9 @@ bool MaterialBake::BakeOrmMap(const tx::pbr::OrmRecipe& recipe) {
     input.texture = index;
     input.colorSpace = wem::ColorSpace::Linear;
     body_->set(wem::PbrSlot::Orm, input);
+    // The map is the whole answer; the derive's constant factors would scale it.
+    body_->metallicFactor = 1.0f;
+    body_->roughnessFactor = 1.0f;
     result_.baked.insert_or_assign(index, BakedTexture::Declared(std::move(*orm), tx::PixelFormat::BC3));
     return true;
 }

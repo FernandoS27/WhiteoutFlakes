@@ -400,6 +400,10 @@ void Ribbon::BuildDocumentGroup() {
             // And out of the family altogether, for Blender and everything else.
             if (ImGui::MenuItem(i18n::tr("menu.file.export_gltf"), nullptr, false, caps.exportGltf))
                 exportDialogs_.ExportGltf();
+            if (ImGui::MenuItem(i18n::tr("menu.file.export_obj"), nullptr, false, caps.exportObj))
+                exportDialogs_.ExportObj();
+            if (ImGui::MenuItem(i18n::tr("menu.file.export_fbx"), nullptr, false, caps.exportFbx))
+                exportDialogs_.ExportFbx();
             ImGui::EndPopup();
         }
 

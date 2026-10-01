@@ -13,6 +13,7 @@
 #include "export/mdx_export.h"
 #include "settings_ini.h"
 #include "string_util.h"
+#include "ui/length_units.h"
 #include "ui/ui_context.h"
 #include "ui/ui_metrics.h"
 #include "ui/widgets.h"
@@ -77,6 +78,23 @@ void BakePhysicsRow(u32 bakeable, bool& on) {
     ImGui::Checkbox((std::string(label) + "###bakephysics").c_str(), &on);
     if (ImGui::IsItemHovered())
         ImGui::SetTooltip("%s", i18n::tr("dialog.export.bake_physics.tip"));
+}
+
+/// The unit the numbers are written in (FBX_OBJ_DESIGN §16), @p units indexing
+/// `wem::kLengthUnits`; @p tip says what a reader makes of it.
+void UnitsRow(i32& units, const char* tip) {
+    const char* names[wem::kLengthUnits.size()];
+    for (usize i = 0; i < wem::kLengthUnits.size(); ++i)
+        names[i] = i18n::tr(ui::LengthUnitKey(wem::kLengthUnits[i]));
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 9.0f);
+    ImGui::Combo(i18n::tr("dialog.units"), &units, names, static_cast<int>(wem::kLengthUnits.size()));
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("%s", i18n::tr(tip));
+}
+
+wem::LengthUnit UnitAt(i32 units) {
+    return units >= 0 && units < static_cast<i32>(wem::kLengthUnits.size()) ? wem::kLengthUnits[static_cast<usize>(units)]
+                                                                             : wem::LengthUnit::Centimetre;
 }
 
 } // namespace
@@ -223,6 +241,10 @@ void ExportDialogs::PreparePhysicsChoices() {
     mdx_.Values().bakePhysics = defaults.bakePhysics;
     gltf_.Values().bakeable = bakeable;
     gltf_.Values().bakePhysics = defaults.bakePhysics;
+    obj_.Values().bakeable = bakeable;
+    obj_.Values().bakePhysics = defaults.bakePhysics;
+    fbx_.Values().bakeable = bakeable;
+    fbx_.Values().bakePhysics = defaults.bakePhysics;
     m3_.Values().baked = baked;
     m3_.Values().bakedKeys = defaults.m3BakedKeys;
 }
@@ -280,6 +302,32 @@ void ExportDialogs::ExportGltf() {
     gltf_.Open(std::move(target));
 }
 
+// A static mesh for any 3D tool. See obj_export.h and FBX_OBJ_DESIGN.md.
+void ExportDialogs::ExportObj() {
+    const nfdu8filteritem_t filter[] = {{"Wavefront OBJ", "obj"}};
+    std::filesystem::path target = PickSaveTarget(filter);
+    if (target.empty())
+        return;
+    ctx_.app.Edit().PrepareExport();
+    PreparePhysicsChoices();
+    obj_.Values().current = ctx_.app.Exports().CurrentPose();
+    if (!obj_.Values().current)
+        obj_.Values().pose = 0;
+    obj_.Open(std::move(target));
+}
+
+// The model with its skeleton, skin and clips, for 3ds Max, Maya, Blender and
+// the engines. See fbx_export.h and FBX_OBJ_DESIGN.md.
+void ExportDialogs::ExportFbx() {
+    const nfdu8filteritem_t filter[] = {{"Autodesk FBX", "fbx"}};
+    std::filesystem::path target = PickSaveTarget(filter);
+    if (target.empty())
+        return;
+    ctx_.app.Edit().PrepareExport();
+    PreparePhysicsChoices();
+    fbx_.Open(std::move(target));
+}
+
 bool ExportDialogs::OpenForShot(std::string_view dialog) {
     const std::filesystem::path target = io::FsPathFromUtf8(kShotTarget);
     const auto withExtension = [&](const char* ext) {
@@ -297,6 +345,12 @@ bool ExportDialogs::OpenForShot(std::string_view dialog) {
         m3_.Open(withExtension(".m3"));
     else if (dialog == "dialog-gltf")
         gltf_.Open(withExtension(".glb"));
+    else if (dialog == "dialog-obj") {
+        obj_.Values().current = ctx_.app.Exports().CurrentPose();
+        obj_.Open(withExtension(".obj"));
+    }
+    else if (dialog == "dialog-fbx")
+        fbx_.Open(withExtension(".fbx"));
     else if (dialog == "dialog-saveas" || dialog == "dialog-saveas-mdl") {
         saveAs_.Values().mdl = dialog == "dialog-saveas-mdl";
         saveAs_.Open(withExtension(saveAs_.Values().mdl ? ".mdl" : ".mdx"));
@@ -614,6 +668,7 @@ void ExportDialogs::Build() {
         [&](GltfChoices& o) {
             ImGui::TextUnformatted(i18n::tr("dialog.gltf.prompt"));
             ImGui::TextDisabled("%s", i18n::tr(binary ? "dialog.gltf.glb" : "dialog.gltf.gltf"));
+            ImGui::TextDisabled("%s", i18n::tr("dialog.gltf.units"));
             ImGui::Separator();
             ImGui::Checkbox(i18n::tr("dialog.mdx.export_textures"), &o.textures);
             ImGui::BeginDisabled(!o.textures);
@@ -633,6 +688,111 @@ void ExportDialogs::Build() {
                 SaveExportPhysics({o.bakePhysics, LoadExportPhysics().m3BakedKeys});
             }
             LogOutcome("Export glTF", exports.ExportGltf(target, options));
+            return true;
+        });
+
+    obj_.Draw(
+        "dialog.obj.title", "dialog.mdx.export",
+        [&](ObjChoices& o) {
+            ImGui::TextUnformatted(i18n::tr("dialog.obj.prompt"));
+            ImGui::TextDisabled("%s", i18n::tr("dialog.obj.files"));
+            ImGui::Separator();
+            ImGui::TextUnformatted(i18n::tr("dialog.obj.axes"));
+            ImGui::RadioButton(i18n::tr("dialog.obj.axes_yup"), &o.axes, 0);
+            ImGui::RadioButton(i18n::tr("dialog.obj.axes_zup"), &o.axes, 1);
+            ImGui::RadioButton(i18n::tr("dialog.obj.axes_native"), &o.axes, 2);
+            UnitsRow(o.units, "dialog.obj.units.tip");
+            ImGui::Separator();
+            ImGui::TextUnformatted(i18n::tr("dialog.obj.pose"));
+            ImGui::RadioButton(i18n::tr("dialog.obj.pose_bind"), &o.pose, 0);
+            ImGui::BeginDisabled(!o.current);
+            ImGui::RadioButton(i18n::tr("dialog.obj.pose_current"), &o.pose, 1);
+            ImGui::EndDisabled();
+            if (o.current)
+                ImGui::TextDisabled("%s @ %.2f s", o.current->clip.c_str(), o.current->seconds);
+            ImGui::Separator();
+            ImGui::Checkbox(i18n::tr("dialog.obj.triangulate"), &o.triangulate);
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("%s", i18n::tr("dialog.obj.triangulate.tip"));
+            ImGui::Checkbox(i18n::tr("dialog.obj.pbr"), &o.pbrExtension);
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("%s", i18n::tr("dialog.obj.pbr.tip"));
+            ImGui::Checkbox(i18n::tr("dialog.mdx.export_textures"), &o.textures);
+            ImGui::BeginDisabled(!o.textures);
+            ImGui::TextDisabled("%s: png", i18n::tr("dialog.mdx.convert_to"));
+            ImGui::EndDisabled();
+            BakePhysicsRow(o.bakeable, o.bakePhysics);
+        },
+        [&](const std::filesystem::path& target, const ObjChoices& o) {
+            ObjExportOptions options;
+            options.textures = o.textures;
+            options.axes = o.axes == 1   ? wem::AxisPreset::ZUpMax
+                           : o.axes == 2 ? wem::AxisPreset::Native
+                                         : wem::AxisPreset::YUp;
+            options.units = UnitAt(o.units);
+            options.triangulate = o.triangulate;
+            options.pbrExtension = o.pbrExtension;
+            if (o.pose == 1 && o.current)
+                options.pose = *o.current;
+            if (o.bakeable > 0) {
+                options.bakePhysics = o.bakePhysics;
+                if (o.bakePhysics)
+                    options.bakeRuns = {ctx_.app.Edit().SharedSimulateRecording()};
+                SaveExportPhysics({o.bakePhysics, LoadExportPhysics().m3BakedKeys});
+            }
+            LogOutcome("Export OBJ", exports.ExportObj(target, options));
+            return true;
+        });
+
+    fbx_.Draw(
+        "dialog.fbx.title", "dialog.mdx.export",
+        [&](FbxChoices& o) {
+            ImGui::TextUnformatted(i18n::tr("dialog.fbx.prompt"));
+            ImGui::TextDisabled("%s", i18n::tr("dialog.fbx.files"));
+            ImGui::Separator();
+            ImGui::TextUnformatted(i18n::tr("dialog.obj.axes"));
+            ImGui::RadioButton(i18n::tr("dialog.obj.axes_yup"), &o.axes, 0);
+            ImGui::RadioButton(i18n::tr("dialog.obj.axes_zup"), &o.axes, 1);
+            ImGui::RadioButton(i18n::tr("dialog.obj.axes_native"), &o.axes, 2);
+            UnitsRow(o.units, "dialog.fbx.units.tip");
+            ImGui::Separator();
+            ImGui::TextUnformatted(i18n::tr("dialog.fbx.clips"));
+            ImGui::RadioButton(i18n::tr("dialog.fbx.clips_takes"), &o.clips, 0);
+            ImGui::RadioButton(i18n::tr("dialog.fbx.clips_split"), &o.clips, 1);
+            const char* rates[] = {"24", "30", "60"};
+            ImGui::SetNextItemWidth(ImGui::GetFontSize() * 5.0f);
+            ImGui::Combo(i18n::tr("dialog.fbx.frame_rate"), &o.frameRate, rates, 3);
+            ImGui::Separator();
+            ImGui::Checkbox(i18n::tr("dialog.obj.triangulate"), &o.triangulate);
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("%s", i18n::tr("dialog.obj.triangulate.tip"));
+            ImGui::Checkbox(i18n::tr("dialog.mdx.export_textures"), &o.textures);
+            ImGui::BeginDisabled(!o.textures);
+            ImGui::TextDisabled("%s: png", i18n::tr("dialog.mdx.convert_to"));
+            ImGui::Checkbox(i18n::tr("dialog.fbx.embed"), &o.embedMedia);
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("%s", i18n::tr("dialog.fbx.embed.tip"));
+            ImGui::EndDisabled();
+            BakePhysicsRow(o.bakeable, o.bakePhysics);
+        },
+        [&](const std::filesystem::path& target, const FbxChoices& o) {
+            FbxExportOptions options;
+            options.textures = o.textures;
+            options.embedMedia = o.embedMedia;
+            options.axes = o.axes == 1   ? wem::AxisPreset::ZUpMax
+                           : o.axes == 2 ? wem::AxisPreset::Native
+                                         : wem::AxisPreset::YUp;
+            options.units = UnitAt(o.units);
+            options.splitClips = o.clips == 1;
+            options.frameRate = o.frameRate == 0 ? 24.0f : o.frameRate == 2 ? 60.0f : 30.0f;
+            options.triangulate = o.triangulate;
+            if (o.bakeable > 0) {
+                options.bakePhysics = o.bakePhysics;
+                if (o.bakePhysics)
+                    options.bakeRuns = {ctx_.app.Edit().SharedSimulateRecording()};
+                SaveExportPhysics({o.bakePhysics, LoadExportPhysics().m3BakedKeys});
+            }
+            LogOutcome("Export FBX", exports.ExportFbx(target, options));
             return true;
         });
 

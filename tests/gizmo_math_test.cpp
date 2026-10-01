@@ -237,3 +237,38 @@ TEST_CASE("distance to a segment clamps at both ends", "[gizmo]") {
     // A degenerate segment is a point.
     CHECK(tools::DistanceToSegment(ImVec2(3.0f, 4.0f), a, a) == Catch::Approx(5.0f));
 }
+
+TEST_CASE("a zoom along the pointer's ray holds what is under the pointer", "[gizmo][camera]") {
+    for (const f32 step : {20.0f, -30.0f}) {
+        INFO("step " << step);
+        renderer::Camera camera = MakeCamera();
+        const tools::CameraProjection before = Projection(camera);
+        const ImVec2 pointer(900.0f, 250.0f);
+        Vector3f origin, dir;
+        tools::ScreenToRay(before, pointer, &origin, &dir);
+        Vector3f focus;
+        REQUIRE(tools::RayPlane(origin, dir, camera.GetTarget(), before.forward, &focus));
+
+        tools::ZoomAlongRay(camera, origin, dir, before.forward, step);
+        CHECK(camera.GetDistance() == Catch::Approx(200.0f - step));
+        ImVec2 after;
+        REQUIRE(tools::WorldToScreen(Projection(camera), focus, &after));
+        CHECK(after.x == Catch::Approx(pointer.x).margin(0.5f));
+        CHECK(after.y == Catch::Approx(pointer.y).margin(0.5f));
+    }
+}
+
+TEST_CASE("a zoom past the closest approach carries on through the target", "[gizmo][camera]") {
+    renderer::Camera camera = MakeCamera();
+    camera.SetMinDistance(10.0f);
+    camera.SetDistance(12.0f);
+    const tools::CameraProjection cp = Projection(camera);
+    Vector3f origin, dir;
+    tools::ScreenToRay(cp, ImVec2(kWidth * 0.5f, kHeight * 0.5f), &origin, &dir);
+    // Ten units in from twelve out: two take the orbit to its closest, and the
+    // other eight move the eye and the target on together, down -X.
+    tools::ZoomAlongRay(camera, origin, dir, cp.forward, 10.0f);
+    CHECK(camera.GetDistance() == Catch::Approx(10.0f));
+    CHECK(camera.GetTarget().x == Catch::Approx(-8.0f).margin(1e-3f));
+    CHECK(camera.GetSource().x == Catch::Approx(2.0f).margin(1e-3f));
+}

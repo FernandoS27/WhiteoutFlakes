@@ -64,6 +64,9 @@ struct ModelCapabilities {
     bool exportM3 = false;
     /// Any carried profile (GLTF_DESIGN §2): exactly exportWem.
     bool exportGltf = false;
+    /// The DCC formats, on the same terms (FBX_OBJ_DESIGN §2).
+    bool exportObj = false;
+    bool exportFbx = false;
     /// EDIT_MODE_DESIGN.md §1.1: the document can be opened as an editable
     /// `wem::Document`. Answered here rather than in the UI so the Edit button
     /// and the action cannot disagree, the same arrangement `exportWem` already
@@ -129,6 +132,12 @@ public:
     ExportOutcome ExportMdx(const std::filesystem::path& outPath, const MdxExportOptions& options);
     ExportOutcome ExportM3(const std::filesystem::path& outPath, const M3ExportOptions& options);
     ExportOutcome ExportGltf(const std::filesystem::path& outPath, const GltfExportOptions& options);
+    ExportOutcome ExportObj(const std::filesystem::path& outPath, const ObjExportOptions& options);
+    ExportOutcome ExportFbx(const std::filesystem::path& outPath, const FbxExportOptions& options);
+
+    /// The clip and time on screen, for an export that bakes a pose: Edit
+    /// Mode's playhead, or the playing sequence. Nothing when nothing plays.
+    std::optional<ExportPose> CurrentPose() const;
     ExportOutcome SaveM3(const std::filesystem::path& outPath, const M3SaveOptions& options);
     /// Save As MDX/MDL (see mdx_save.h); @p hiveDialect picks Hiveworkshop MDL.
     /// @p outPath is UTF-8. Logs its own outcome.

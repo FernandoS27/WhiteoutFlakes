@@ -28,6 +28,8 @@ struct Rgba {
 };
 /// A failed save or attach, said in the dialog that caused it.
 inline constexpr Rgba kErrorText = {1.0f, 0.45f, 0.35f, 1.0f};
+/// A choice that looks wrong but is the user's to keep, said beside it.
+inline constexpr Rgba kCautionText = {1.0f, 0.75f, 0.35f, 1.0f};
 
 // ---- The ribbon's controls ----
 inline constexpr f32 kSequenceComboWidth = 220.0f;

@@ -361,13 +361,12 @@ OrbitBase ResolveOrbitBase(const ExportRecipe& recipe, renderer::RenderService& 
     OrbitBase base;
 
     if (recipe.camera.fitToBounds) {
-        // The existing helper, not a new fit: it is already format-neutral,
-        // reads the actor's bounds rather than the template's, and applies
-        // worldScale and the source coordinate space. It fits `maxAxis`, a
-        // single scalar for the whole model, so the framing is yaw-invariant
-        // — which is why it runs ONCE here and never per frame. A per-frame
-        // re-fit would breathe once per revolution.
-        tools::FrameCameraToModel(cam, hero);
+        // The viewer's own framing, fitted for every yaw of the turn so it runs
+        // ONCE here and never per frame. A per-frame re-fit would breathe once
+        // per revolution.
+        const f32 height = static_cast<f32>(svc.Pipeline().Height());
+        const f32 aspect = height > 0.0f ? static_cast<f32>(svc.Pipeline().Width()) / height : 1.0f;
+        tools::FrameCameraToModel(cam, hero, aspect, {.fit = tools::FrameFit::Turntable});
         const f32 margin = (recipe.camera.fitMargin > 0.01f) ? recipe.camera.fitMargin : 1.0f;
         cam.SetDistance(cam.GetDistance() * margin);
     }
@@ -390,6 +389,8 @@ OrbitBase ResolveOrbitBase(const ExportRecipe& recipe, renderer::RenderService& 
     }
     if (!recipe.camera.yawRelative)
         base.yawDeg = 0.0f;
+    // The turn keeps this distance, so the planes set for it hold every frame.
+    tools::FitOrbitClip(cam);
     return base;
 }
 

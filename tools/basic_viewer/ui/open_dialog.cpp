@@ -1,16 +1,40 @@
 #include "ui/open_dialog.h"
 
 #include "app/viewer_app.h"
+#include "io/wem/interchange_import.h"
 #include "io/wem/wem_import.h"
 #include "localization.h"
 #include "ui/file_dialogs.h"
+#include "ui/length_units.h"
 #include "ui/ui_context.h"
 #include "ui/ui_metrics.h"
 #include "whiteout/flakes/util/path_utf8.h"
 
 #include <imgui.h>
 
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <optional>
+
 namespace whiteout::flakes {
+
+namespace {
+
+namespace wem = ::whiteout::models::wem;
+
+/// Outside these, in centimetres, the largest side is no model's: a game's
+/// character read at a hundredth or a hundred times its size.
+constexpr f64 kSmallestSide = 5.0;
+constexpr f64 kLargestSide = 20000.0;
+/// The side a suggested unit brings the largest one nearest: a person's height.
+constexpr f64 kTypicalSide = 200.0;
+
+bool SameUnit(f64 a, f64 b) {
+    return std::abs(a - b) <= b * 1e-4;
+}
+
+} // namespace
 
 OpenDialog::OpenDialog(UiContext& ctx) : ctx_(ctx) {}
 
@@ -49,6 +73,7 @@ void OpenDialog::Ask(const std::filesystem::path& path, std::shared_ptr<io::WemD
     path_ = path;
     options_ = io::WemProfileOptions(document_->document);
     selection_ = 0;
+    unitCentimetres_ = document_->units.readAs;
     openRequested_ = true;
 }
 
@@ -98,6 +123,8 @@ void OpenDialog::Build() {
             ImGui::TextDisabled("— %s", i18n::tr("dialog.wem.derived"));
     }
 
+    BuildUnits();
+
     ImGui::Spacing();
     const bool canOpen = selection_ >= 0 && selection_ < static_cast<i32>(options_.size()) &&
                          options_[static_cast<usize>(selection_)].supported;
@@ -106,6 +133,7 @@ void OpenDialog::Build() {
         // Synchronous, unlike File ▸ Open's model path: the file is parsed, and
         // its textures resolve against whichever install the profile names,
         // which OpenWemAs opens on the way through.
+        io::ReadUnitsAs(*document_, unitCentimetres_);
         ctx_.app.Loader().OpenWemAs(path_, document_, options_[static_cast<usize>(selection_)].profile);
         Clear();
         ImGui::CloseCurrentPopup();
@@ -117,6 +145,82 @@ void OpenDialog::Build() {
         ImGui::CloseCurrentPopup();
     }
     ImGui::EndPopup();
+}
+
+void OpenDialog::BuildUnits() {
+    const io::FileUnits& units = document_->units;
+    if (units.source == io::UnitSource::None)
+        return;
+    ImGui::Separator();
+
+    // The five units, and the file's own first when it is none of them.
+    const std::optional<wem::LengthUnit> stated = wem::LengthUnitOf(units.stated);
+    const std::optional<wem::LengthUnit> chosen = wem::LengthUnitOf(unitCentimetres_);
+    char custom[64];
+    std::snprintf(custom, sizeof(custom), i18n::tr("dialog.wem.units_custom"), units.stated);
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextUnformatted(i18n::tr("dialog.wem.units"));
+    ImGui::SameLine();
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 9.0f);
+    if (ImGui::BeginCombo("##units", chosen ? i18n::tr(ui::LengthUnitKey(*chosen)) : custom)) {
+        if (!stated && ImGui::Selectable(custom, !chosen))
+            unitCentimetres_ = units.stated;
+        for (const wem::LengthUnit unit : wem::kLengthUnits) {
+            if (ImGui::Selectable(i18n::tr(ui::LengthUnitKey(unit)), chosen == unit))
+                unitCentimetres_ = wem::CentimetresPer(unit);
+        }
+        ImGui::EndCombo();
+    }
+    ImGui::SameLine();
+    const bool declared = units.source == io::UnitSource::Declared;
+    if (units.source == io::UnitSource::Assumed) {
+        ImGui::TextDisabled("%s", i18n::tr("dialog.wem.units_assumed"));
+    } else if (SameUnit(unitCentimetres_, units.stated)) {
+        ImGui::TextDisabled("%s", i18n::tr(declared ? "dialog.wem.units_declared" : "dialog.wem.units_format"));
+    } else {
+        char says[128];
+        std::snprintf(says, sizeof(says),
+                      i18n::tr(declared ? "dialog.wem.units_instead_file" : "dialog.wem.units_instead_format"),
+                      stated ? wem::LengthUnitSymbol(*stated) : custom);
+        ImGui::TextDisabled("%s", says);
+    }
+
+    // The size the model opens at. The document holds centimetres read at
+    // `readAs`, so the choice scales them; WEM's +X is the model's depth, +Y
+    // its width and +Z its height.
+    const wem::Extent& bounds = document_->document.bounds;
+    if (!bounds.valid())
+        return;
+    const f64 scale = unitCentimetres_ / units.readAs;
+    const f64 width = (bounds.maximum.y - bounds.minimum.y) * scale;
+    const f64 depth = (bounds.maximum.x - bounds.minimum.x) * scale;
+    const f64 height = (bounds.maximum.z - bounds.minimum.z) * scale;
+    const wem::LengthUnit shown = chosen.value_or(wem::LengthUnit::Centimetre);
+    const f64 per = wem::CentimetresPer(shown);
+    ImGui::TextDisabled("%s: %.3g × %.3g × %.3g %s", i18n::tr("dialog.wem.size"), width / per,
+                        depth / per, height / per, wem::LengthUnitSymbol(shown));
+
+    // A size no model has is said, with the unit that would make it a
+    // person's: a ripped model in metres that declares centimetres is 3 cm.
+    const f64 largest = std::max({width, depth, height});
+    if (!(largest > 0.0) || (largest >= kSmallestSide && largest <= kLargestSide))
+        return;
+    const f64 fileUnits = largest / unitCentimetres_;
+    const wem::LengthUnit suggested = *std::min_element(
+        wem::kLengthUnits.begin(), wem::kLengthUnits.end(), [&](wem::LengthUnit a, wem::LengthUnit b) {
+            return std::abs(std::log(fileUnits * wem::CentimetresPer(a) / kTypicalSide)) <
+                   std::abs(std::log(fileUnits * wem::CentimetresPer(b) / kTypicalSide));
+        });
+    ImGui::TextColored(ImVec4(ui::kCautionText.r, ui::kCautionText.g, ui::kCautionText.b, ui::kCautionText.a),
+                       "%s", i18n::tr(largest < kSmallestSide ? "dialog.wem.units_small" : "dialog.wem.units_large"));
+    if (chosen != suggested) {
+        char label[96];
+        std::snprintf(label, sizeof(label), i18n::tr("dialog.wem.units_try"),
+                      i18n::tr(ui::LengthUnitKey(suggested)));
+        ImGui::SameLine();
+        if (ImGui::SmallButton(label))
+            unitCentimetres_ = wem::CentimetresPer(suggested);
+    }
 }
 
 } // namespace whiteout::flakes

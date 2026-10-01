@@ -1597,6 +1597,7 @@ add_library(WhiteoutFlakesLib STATIC
     src/io/wem/wem_profiles.cpp
     src/io/wem/wem_import.cpp
     src/io/wem/wem_export.cpp
+    src/io/wem/interchange_import.cpp
     src/public_api/renderer_api.cpp
 )
 
@@ -1978,6 +1979,10 @@ add_library(WhiteoutFlakesConvert STATIC
     tools/basic_viewer/export/export_texture_set.cpp
     # "Export to glTF": the crossing pointed out of the Blizzard family.
     tools/basic_viewer/export/gltf_export.cpp
+    # The shared staging and texture half of glTF, FBX and OBJ (FBX_OBJ_DESIGN §6).
+    tools/basic_viewer/export/interchange_export.cpp
+    tools/basic_viewer/export/fbx_export.cpp
+    tools/basic_viewer/export/obj_export.cpp
     # The Warcraft III -> StarCraft II game conventions that ride that export.
     tools/basic_viewer/export/wc3_to_sc2_export.cpp
     tools/basic_viewer/export/wc3_attachment_names.cpp

@@ -423,6 +423,14 @@ void ViewerUI::HandleShortcuts() {
                 exportDialogs_.SaveAs();
             return;
         }
+        // Preview has no selection: Frame takes in the whole model. Not under
+        // a held button or Alt, which are the camera's.
+        const DocumentState& viewed = ctx_.app.Documents().ActiveState();
+        const bool preview = viewed.mode != ViewerMode::Edit || viewed.workspace == Workspace::Preview;
+        if (preview && !io.KeyAlt && !ImGui::IsAnyMouseDown() && Pressed(Hotkey::Frame)) {
+            ctx_.app.Playback().FrameFocusActor();
+            return;
+        }
     }
     edit::EditSession* session = ctx_.app.Edit().Session();
     if (!session)

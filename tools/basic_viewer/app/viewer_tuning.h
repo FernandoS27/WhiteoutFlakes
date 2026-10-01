@@ -14,8 +14,12 @@
 namespace whiteout::flakes::tuning {
 
 // ---- Input ----
-/// Camera zoom per scroll-wheel notch.
-inline constexpr f64 kScrollZoomStep = 30.0;
+/// The share of the orbit's distance one scroll-wheel notch zooms by.
+inline constexpr f32 kScrollZoomShare = 0.06f;
+/// Nearer the target than this many framed radii, a notch and the fly keys keep
+/// the speed they have there, so a zoom carries on into a model instead of
+/// crawling to a stop at its centre.
+inline constexpr f32 kZoomSlowestAt = 0.5f;
 /// The fly keys' speed, in orbit distances a second, and Shift's factor on it.
 inline constexpr f32 kFlySpeed = 1.0f;
 inline constexpr f32 kFlyFast = 4.0f;

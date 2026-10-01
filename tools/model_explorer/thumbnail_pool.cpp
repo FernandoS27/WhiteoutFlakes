@@ -200,16 +200,11 @@ void ThumbnailPool::LoadCell(Cell& cell) {
             if (idx >= 0)
                 hero->animation.SetActiveSequenceIndex(idx);
             // A "portrait" model with an embedded camera frames the face the way
-            // the artist intended — use it. Everything else auto-frames to the
-            // active animation's extents.
+            // the artist intended — use it. Everything else auto-frames to what
+            // the active animation covers, in a square cell.
             const bool isPortrait = tools::ContainsIgnoreCase(cell.path, "portrait");
-            if (!isPortrait || !tools::ApplyModelCamera(sm.Camera(), hero)) {
-                const auto seqs = hero->animation.Sequences();
-                const std::string seqName = (idx >= 0 && idx < static_cast<int>(seqs.size()))
-                                                ? seqs[idx].name
-                                                : std::string();
-                tools::FrameCameraToModelSequence(sm.Camera(), hero, seqName);
-            }
+            if (!isPortrait || !tools::ApplyModelCamera(sm.Camera(), hero))
+                tools::FrameCameraToModel(sm.Camera(), hero, 1.0f);
         }
     }
     cell.actor = hero ? hero->handle : 0;

@@ -157,6 +157,13 @@ param(
     # trip draws.
     [switch]$Gltf,
 
+    # The FBX and OBJ arms (FBX_OBJ_DESIGN §11 gate 9): -Gltf's shape, through
+    # `--export-fbx` / `--export-obj` and the DCC import path. PROGRESSIVE
+    # baselines (`fbx`, `obj`) for the same reason. OBJ carries no skeleton, so
+    # its trace is the bind pose whatever the clip.
+    [switch]$Fbx,
+    [switch]$Obj,
+
     # SD is the default mode; -Hd records the HD profile's baselines instead.
     # A full gate run does both — they are different draw paths.
     [switch]$Hd,
@@ -235,8 +242,8 @@ if (-not (Test-Path $BaselineDir)) {
 
 $mode = if ($Hd) { 'hd' } else { 'sd' }
 if ($Unlit) { $mode += '_unlit' }
-if ((@($M2, $Wmo, $M3, $M3Anim, $M3Ribbon, $M3Particle, $Sc2Mat, $D3, $Gltf) | Where-Object { $_ }).Count -gt 1) {
-    Write-Error '-M2, -Wmo, -M3, -M3Anim, -M3Ribbon, -M3Particle, -Sc2Mat, -D3 and -Gltf are separate arms: pass one of them.'
+if ((@($M2, $Wmo, $M3, $M3Anim, $M3Ribbon, $M3Particle, $Sc2Mat, $D3, $Gltf, $Fbx, $Obj) | Where-Object { $_ }).Count -gt 1) {
+    Write-Error '-M2, -Wmo, -M3, -M3Anim, -M3Ribbon, -M3Particle, -Sc2Mat, -D3, -Gltf, -Fbx and -Obj are separate arms: pass one of them.'
     exit 2
 }
 if ($Solvers -and -not $M3Anim) {
@@ -328,6 +335,13 @@ if ($Gltf) {
     # plain arms draw, just round-tripped through glTF first.
     $mode = 'gltf'
 }
+if ($Fbx) { $mode = 'fbx' }
+if ($Obj) { $mode = 'obj' }
+# The round-trip arms: which export flag writes the file the trace opens.
+$crossing = if ($Gltf) { @('gltf', '.glb', '--export-gltf') }
+            elseif ($Fbx) { @('fbx', '.fbx', '--export-fbx') }
+            elseif ($Obj) { @('obj', '.obj', '--export-obj') }
+            else { $null }
 if ($Sc2Mat) {
     $mode = if ($DebugLight) { 'sc2mat_lit' } else { 'sc2mat' }
     if (-not $PSBoundParameters.ContainsKey('CorpusRoot')) {
@@ -471,19 +485,19 @@ foreach ($entry in $entries) {
     $trace = Join-Path $BaselineDir "$key.txt"
     $image = Join-Path $BaselineDir "$key.raw"
 
-    # The glTF arm exports first and traces the export: the `.glb` is
+    # The round-trip arms export first and trace the export: the file is
     # regenerated every run on purpose, so the baseline covers the current
     # exporter and importer, not a stale file.
-    if ($Gltf) {
-        $gltfDir = Join-Path $BaselineDir 'gltf_models'
-        if (-not (Test-Path $gltfDir)) { New-Item -ItemType Directory -Force $gltfDir | Out-Null }
-        $glb = Join-Path $gltfDir "$key.glb"
-        & $Exe $model --export-gltf $glb 2>&1 | Out-Null
-        if (-not (Test-Path $glb)) {
-            Write-Host "SKIP (glTF export failed): $rel" -ForegroundColor DarkYellow
+    if ($crossing) {
+        $crossDir = Join-Path $BaselineDir "$($crossing[0])_models"
+        if (-not (Test-Path $crossDir)) { New-Item -ItemType Directory -Force $crossDir | Out-Null }
+        $written = Join-Path $crossDir "$key$($crossing[1])"
+        & $Exe $model $crossing[2] $written 2>&1 | Out-Null
+        if (-not (Test-Path $written)) {
+            Write-Host "SKIP ($($crossing[0]) export failed): $rel" -ForegroundColor DarkYellow
             continue
         }
-        $model = $glb
+        $model = $written
     }
 
     $distance = if ($entry.Camera.Contains('dist')) { $entry.Camera['dist'] } else { $CameraDistance }
@@ -499,8 +513,8 @@ foreach ($entry in $entries) {
         if ($entry.Camera.Contains('clutter')) { $argv += @('--draw-trace-wow-ground-clutter', $entry.Camera['clutter']) }
         if ($entry.Camera.Contains('water')) { $argv += @('--draw-trace-wow-water-detail', $entry.Camera['water']) }
     }
-    # A glTF import derives into Reforged, which draws HD by construction.
-    if ($Gltf) { $argv += '--draw-trace-hd' }
+    # An interchange import derives into Reforged, which draws HD by construction.
+    if ($crossing) { $argv += '--draw-trace-hd' }
     if ($entry.Anim)   { $argv += @('--attach-anim', (Join-Path $CorpusRoot $entry.Anim)) }
     if ($entry.Seq)    { $argv += @('--draw-trace-anim', $entry.Seq) }
     if ($entry.Switch) {

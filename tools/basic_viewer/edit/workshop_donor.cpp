@@ -2,6 +2,7 @@
 
 #include "io/mdx_model_adapter.h"
 #include "io/wem/wem_export.h"
+#include "io/wem/interchange_import.h"
 #include "io/wem/wem_import.h"
 #include "whiteout/flakes/content_provider.h"
 #include "whiteout/flakes/content_ref.h"
@@ -153,6 +154,13 @@ DonorModel LoadDonorModel(const std::filesystem::path& file, io::IContentProvide
     // glTF reads its buffers beside itself, so it takes the path.
     if (io::LooksLikeGltfPath(file)) {
         std::shared_ptr<io::WemDocument> parsed = io::ParseGltfFile(file);
+        if (!parsed)
+            return Refused("workshop.donor.failed");
+        return Finish(std::move(parsed->document), io::PathToUtf8(file.stem()));
+    }
+    // So do the DCC formats: an OBJ's materials are a second file.
+    if (io::LooksLikeInterchangePath(file)) {
+        std::shared_ptr<io::WemDocument> parsed = io::ParseInterchangeFile(file);
         if (!parsed)
             return Refused("workshop.donor.failed");
         return Finish(std::move(parsed->document), io::PathToUtf8(file.stem()));

@@ -60,6 +60,11 @@ public:
     // stop being MDX-typed without changing a single WC3 camera.
     ::whiteout::flakes::ModelBounds GetBounds() override;
 
+    // That sequence's own extent, falling back to the geosets' and then the
+    // model's. The union above is centred about 30 units in front of Arthas's
+    // face, where his Attack 2 swing reaches.
+    ::whiteout::flakes::ModelBounds GetFramingBounds(i32 sequence) override;
+
     // The parsed source model, kept intact for animation Evaluate(). Exposed
     // so hosts can re-serialise it (Save As) without re-reading the file.
     const whiteout::mdx::Model& SourceModel() const {

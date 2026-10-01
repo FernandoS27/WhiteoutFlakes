@@ -62,3 +62,24 @@ TEST_CASE("Look turns the view about the eye, as Rotate turns it about the targe
     CHECK(look.GetPitch() == Approx(orbit.GetPitch()));
     CHECK(look.GetDistance() == Approx(100.0f));
 }
+
+TEST_CASE("SetOrbitFromPose orbits the target from the eye it was given", "[camera]") {
+    Camera cam;
+    const Vector3f eye{30.0f, -40.0f, 25.0f};
+    const Vector3f target{-10.0f, 5.0f, 60.0f};
+    cam.SetOrbitFromPose(eye, target);
+    CheckNear(cam.GetTarget(), target);
+    CheckNear(cam.GetSource(), eye);
+}
+
+TEST_CASE("A host-set closest distance replaces kMinDistance", "[camera]") {
+    Camera cam = LookingDownX();
+    cam.SetDistance(1.0f);
+    CHECK(cam.GetDistance() == Approx(Camera::kMinDistance));
+    cam.SetMinDistance(0.5f);
+    cam.SetDistance(1.0f);
+    CHECK(cam.GetDistance() == Approx(1.0f));
+    // PanBy moves along the view's right (−y here) and up, in world units.
+    cam.PanBy(3.0f, 2.0f);
+    CheckNear(cam.GetTarget(), {0.0f, -3.0f, 2.0f});
+}

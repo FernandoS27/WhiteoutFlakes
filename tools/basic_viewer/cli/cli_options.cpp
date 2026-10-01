@@ -49,6 +49,18 @@ f32 Float(const std::string& v) {
 std::filesystem::path Path(const std::string& v) {
     return io::FsPathFromUtf8(v);
 }
+/// The symbols `wem::LengthUnitSymbol` spells, as every units flag lists them.
+constexpr const char* kUnitChoices = "mm | cm | m | in | ft";
+
+std::optional<wem::AxisPreset> AxisPresetFromName(const std::string& name) {
+    if (name == "y-up")
+        return wem::AxisPreset::YUp;
+    if (name == "z-up")
+        return wem::AxisPreset::ZUpMax;
+    if (name == "native")
+        return wem::AxisPreset::Native;
+    return std::nullopt;
+}
 
 // The whole string, with one optional sign: `-12` is a value, `12px` is not.
 // from_chars reads a minus but not a plus, so the sign is skipped by hand.
@@ -111,6 +123,14 @@ constexpr std::array kOptions = {
             if (o.wemProfile == wem::ProfileId::Count)
                 return Fail(1, "Unknown WEM profile: " + v[0] +
                                    " (wc3_classic | wc3_reforged | wow | sc2 | heroes | diablo3)\n");
+            return Status{};
+        }},
+    Option{"--import-units", "", "s", Group::Viewer, "<unit>",
+        "read an FBX, OBJ or glTF's numbers as mm|cm|m|in|ft instead of what the file says",
+        [](CliOptions& o, Values v, std::vector<std::string>&) {
+            o.importUnits = wem::LengthUnitFromSymbol(v[0]);
+            if (!o.importUnits)
+                return Fail(1, "Unknown unit: " + v[0] + " (" + kUnitChoices + ")\n");
             return Status{};
         }},
     Option{"--attach-anim", "", "s", Group::Viewer, "<file.m3a>",
@@ -296,6 +316,82 @@ constexpr std::array kOptions = {
         "write it as glTF 2.0 and exit (.gltf writes JSON + .bin + images)", ROW_PATH(convert.gltfPath)},
     Option{"--export-gltf-no-textures", "", "", Group::Conversion, "",
         "leave the texture URIs unresolved", ROW_CLEAR(convert.gltf.textures)},
+    Option{"--export-obj", "", "s", Group::Conversion, "<out.obj>",
+        "write it as Wavefront OBJ + MTL and exit (textures beside it as PNG)",
+        ROW_PATH(convert.objPath)},
+    Option{"--export-obj-axes", "", "s", Group::Conversion, "<name>",
+        "y-up (default) | z-up (3ds Max) | native",
+        [](CliOptions& o, Values v, std::vector<std::string>&) {
+            const std::optional<wem::AxisPreset> axes = AxisPresetFromName(v[0]);
+            if (!axes)
+                return Fail(1, "Unknown axes: " + v[0] + " (y-up | z-up | native)\n");
+            o.convert.obj.axes = *axes;
+            return Status{};
+        }},
+    Option{"--export-obj-units", "", "s", Group::Conversion, "<unit>",
+        "the unit the numbers are written in: m (default) | mm | cm | in | ft",
+        [](CliOptions& o, Values v, std::vector<std::string>&) {
+            const std::optional<wem::LengthUnit> units = wem::LengthUnitFromSymbol(v[0]);
+            if (!units)
+                return Fail(1, "Unknown unit: " + v[0] + " (" + kUnitChoices + ")\n");
+            o.convert.obj.units = *units;
+            return Status{};
+        }},
+    Option{"--export-obj-pose", "", "s", Group::Conversion, "<clip>@<seconds>",
+        "bake the geometry at a clip time instead of the bind pose",
+        [](CliOptions& o, Values v, std::vector<std::string>&) {
+            const std::size_t at = v[0].rfind('@');
+            if (at == std::string::npos || at == 0)
+                return Fail(1, "Expected <clip>@<seconds>, got " + v[0] + "\n");
+            o.convert.obj.pose = ExportPose{v[0].substr(0, at), Float(v[0].substr(at + 1))};
+            return Status{};
+        }},
+    Option{"--export-obj-triangulate", "", "", Group::Conversion, "",
+        "cut polygons into the triangles the model draws", ROW_FLAG(convert.obj.triangulate)},
+    Option{"--export-obj-no-pbr", "", "", Group::Conversion, "",
+        "write no Pr / Pm PBR extension statements", ROW_CLEAR(convert.obj.pbrExtension)},
+    Option{"--export-obj-no-textures", "", "", Group::Conversion, "",
+        "write the material references only", ROW_CLEAR(convert.obj.textures)},
+    Option{"--export-fbx", "", "s", Group::Conversion, "<out.fbx>",
+        "write it as Autodesk FBX, skeleton, skin and every clip a take, and exit "
+        "(textures beside it as PNG)",
+        ROW_PATH(convert.fbxPath)},
+    Option{"--export-fbx-axes", "", "s", Group::Conversion, "<name>",
+        "y-up (default) | z-up (3ds Max) | native",
+        [](CliOptions& o, Values v, std::vector<std::string>&) {
+            const std::optional<wem::AxisPreset> axes = AxisPresetFromName(v[0]);
+            if (!axes)
+                return Fail(1, "Unknown axes: " + v[0] + " (y-up | z-up | native)\n");
+            o.convert.fbx.axes = *axes;
+            return Status{};
+        }},
+    Option{"--export-fbx-units", "", "s", Group::Conversion, "<unit>",
+        "the unit the file declares and its numbers are in: cm (default) | mm | m | in | ft",
+        [](CliOptions& o, Values v, std::vector<std::string>&) {
+            const std::optional<wem::LengthUnit> units = wem::LengthUnitFromSymbol(v[0]);
+            if (!units)
+                return Fail(1, "Unknown unit: " + v[0] + " (" + kUnitChoices + ")\n");
+            o.convert.fbx.units = *units;
+            return Status{};
+        }},
+    Option{"--export-fbx-split-clips", "", "", Group::Conversion, "",
+        "one <stem>_<clip>.fbx per clip instead of one file of takes", ROW_FLAG(convert.fbx.splitClips)},
+    Option{"--export-fbx-frame-rate", "", "f", Group::Conversion, "<fps>",
+        "the animation bake's samples per second (default 30)", ROW_FLOAT(convert.fbx.frameRate)},
+    Option{"--export-fbx-embed-media", "", "", Group::Conversion, "",
+        "put the PNG textures inside the file", ROW_FLAG(convert.fbx.embedMedia)},
+    Option{"--export-fbx-version", "", "s", Group::Conversion, "<7400|7500>",
+        "the FBX version written (7500 has 64-bit offsets)",
+        [](CliOptions& o, Values v, std::vector<std::string>&) {
+            if (v[0] != "7400" && v[0] != "7500")
+                return Fail(1, "Unsupported FBX version: " + v[0] + " (7400 | 7500)\n");
+            o.convert.fbx.version = static_cast<u32>(Int(v[0]));
+            return Status{};
+        }},
+    Option{"--export-fbx-triangulate", "", "", Group::Conversion, "",
+        "cut polygons into the triangles the model draws", ROW_FLAG(convert.fbx.triangulate)},
+    Option{"--export-fbx-no-textures", "", "", Group::Conversion, "",
+        "write the material references only", ROW_CLEAR(convert.fbx.textures)},
     Option{"--save-m3", "", "s", Group::Conversion, "<out.m3>", "re-save an open .m3 and exit",
         ROW_PATH(convert.saveM3Path)},
     Option{"--save-m3-merge-anims", "", "", Group::Conversion, "", "fold the attached .m3a files in",
@@ -811,6 +907,10 @@ RunMode SelectRunMode(const CliOptions& o) {
         return RunMode::ExportM3;
     if (!o.convert.gltfPath.empty())
         return RunMode::ExportGltf;
+    if (!o.convert.objPath.empty())
+        return RunMode::ExportObj;
+    if (!o.convert.fbxPath.empty())
+        return RunMode::ExportFbx;
     if (!o.convert.saveM3Path.empty())
         return RunMode::SaveM3;
     if (!o.convert.saveMdxPath.empty())

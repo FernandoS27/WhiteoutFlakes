@@ -52,6 +52,24 @@ class D3SnoCache;
 /// to sit in the loader's format cascade beside LooksLikeM2 / LooksLikeM3.
 bool LooksLikeWem(std::span<const ::whiteout::u8> data);
 
+/// Where an interchange file's unit of length came from (FBX_OBJ_DESIGN §16).
+enum class UnitSource : u8 {
+    None,     ///< A `.wem`: its numbers are its game's own units.
+    Declared, ///< The file says (FBX's `UnitScaleFactor`).
+    Format,   ///< The format fixes it (glTF: metres).
+    Assumed,  ///< Nothing says; the reader's default (OBJ).
+};
+
+/// The length one unit of a file was read as, in centimetres: an interchange
+/// file opens in centimetres, one `Generic` unit (FBX_OBJ_DESIGN §3).
+struct FileUnits {
+    UnitSource source = UnitSource::None;
+    /// What the file declares, its format fixes, or the reader assumed.
+    f64 stated = 1.0;
+    /// What the numbers were read as: `stated` unless someone chose otherwise.
+    f64 readAs = 1.0;
+};
+
 /// @brief A parsed `.wem`, kept so a host can ask what it offers before
 ///        committing to a profile.
 ///
@@ -66,6 +84,7 @@ struct WemDocument {
     wem::Diagnostics diagnostics;
     /// How the file was named, for messages. Never parsed for meaning.
     std::string name;
+    FileUnits units;
 };
 
 /// @brief Parse @p data. Null when it is not a WEM file or the parse failed;

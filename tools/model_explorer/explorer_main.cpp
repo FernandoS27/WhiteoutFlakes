@@ -454,8 +454,7 @@ int main(int argc, char* argv[]) {
             const auto sq = hero->animation.Sequences();
             const std::string sname =
                 (sidx >= 0 && sidx < (int)sq.size()) ? sq[sidx].name : std::string("<none>");
-            whiteout::flakes::tools::FrameCameraToModelSequence(renderer.SceneAt(sid).Camera(), hero,
-                                                                sname);
+            whiteout::flakes::tools::FrameCameraToModel(renderer.SceneAt(sid).Camera(), hero, 1.0f);
             std::printf("[casc-render] sequences=%zu activeSeq=#%d '%s'\n", sq.size(), sidx,
                         sname.c_str());
         }

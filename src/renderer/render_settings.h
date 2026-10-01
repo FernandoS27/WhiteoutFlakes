@@ -370,6 +370,16 @@ public:
         m2ModelLights_.store(on);
     }
 
+    // The zone's fog, as 12.1 lays it. Off is a viewer's choice the game never
+    // makes, and it takes the fog-less light's null record: a model bigger than
+    // the fog's end (at most 1000 yards from the eye) is then seen whole.
+    bool WowZoneFog() const {
+        return wowZoneFog_.load();
+    }
+    void SetWowZoneFog(bool on) {
+        wowZoneFog_.store(on);
+    }
+
     // World of Warcraft's `DepthBasedOpacity` ("Soft Edge Effect"), registered
     // "1": the scene depth copy and prepass, and what exists only with them —
     // soft particles, material 0x1000's soft edges, M2 decals and the light
@@ -887,6 +897,7 @@ private:
     std::atomic<u32> wowLightId_{1};
     std::atomic<u32> wowTimeOfDay_{720};
     std::atomic<bool> m2ModelLights_{true};
+    std::atomic<bool> wowZoneFog_{true};
     std::atomic<bool> wowDepthEffects_{true};
 
     // Debug + LOD.

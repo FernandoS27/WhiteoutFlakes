@@ -1,10 +1,12 @@
 #include "app/orbit_camera_input.h"
 
 #include "app/viewer_tuning.h"
+#include "camera_project.h"
 #include "documents/playback_controller.h"
 #include "renderer/camera.h"
 #include "renderer/render_service.h"
 #include "renderer/scene_manager.h"
+#include "thumbnail_framing.h"
 #include "ui/hotkeys.h"
 #include "ui/ui_metrics.h"
 
@@ -19,6 +21,26 @@ namespace {
 
 bool ImGuiWantsMouse() {
     return ImGui::GetCurrentContext() && ImGui::GetIO().WantCaptureMouse;
+}
+
+// The orbit distance a step is sized by: the distance itself, but never less
+// than its value a share of the framed radius out (tuning::kZoomSlowestAt).
+f32 StepDistance(const renderer::Camera& cam) {
+    return (std::max)(cam.GetDistance(), cam.GetSubjectRadius() * tuning::kZoomSlowestAt);
+}
+
+// A pan that keeps what is under the pointer under it: the view's height in
+// world units at the target's depth, per pixel of the window's.
+void PanWithPointer(renderer::Camera& cam, f64 dx, f64 dy) {
+    if (!ImGui::GetCurrentContext()) {
+        cam.Pan(static_cast<i32>(-dx), static_cast<i32>(dy));
+        return;
+    }
+    const ImVec2 size = ImGui::GetMainViewport()->Size;
+    const f32 height = size.y > 1.0f ? size.y : 1.0f;
+    const f32 halfHeight = cam.GetDistance() * std::tan(0.5f * cam.VerticalFovAt(size.x / height));
+    const f32 perPixel = 2.0f * halfHeight / height;
+    cam.PanBy(static_cast<f32>(-dx) * perPixel, static_cast<f32>(dy) * perPixel);
 }
 
 } // namespace
@@ -66,7 +88,7 @@ void OrbitCameraInput::OnCursorPos(f64 x, f64 y) {
     // mid-drag (the pointer crossing a marker), and a pan that kept running
     // under a gizmo would fight it.
     if (lmbDown_ && !editorCapture_)
-        cam.Pan(static_cast<i32>(-dx), static_cast<i32>(dy));
+        PanWithPointer(cam, dx, dy);
     if (rmbDown_) {
         // A press that has not yet wandered further than a click is allowed to
         // is still a click, and a click is the node wheel's: the wheel opens
@@ -90,10 +112,15 @@ void OrbitCameraInput::OnCursorPos(f64 x, f64 y) {
     // The button the editor never takes, doing what the left one does when it
     // is free — so a pan is always reachable without letting go of anything.
     if (mmbDown_)
-        cam.Pan(static_cast<i32>(-dx), static_cast<i32>(dy));
+        PanWithPointer(cam, dx, dy);
 }
 
 void OrbitCameraInput::Update(f32 dt) {
+    auto& cam = service_.Scene().Camera();
+    // The clip planes follow the zoom: a model zoomed out of is never cut by
+    // the far plane, nor one zoomed into by a near plane sized for the whole.
+    if (!playback_.CameraLocked() && cam.GetMode() == renderer::Camera::Mode::Orbital)
+        tools::FitOrbitClip(cam);
     if (!rmbDown_ || playback_.CameraLocked() || ImGui::GetIO().WantTextInput)
         return;
     using hotkeys::Hotkey;
@@ -107,15 +134,25 @@ void OrbitCameraInput::Update(f32 dt) {
         return;
     rmbFlying_ = true;
     hotkeys::SetFlew(true);
-    auto& cam = service_.Scene().Camera();
-    const f32 speed = cam.GetDistance() * tuning::kFlySpeed * (ImGui::GetIO().KeyShift ? tuning::kFlyFast : 1.0f);
+    const f32 speed = StepDistance(cam) * tuning::kFlySpeed * (ImGui::GetIO().KeyShift ? tuning::kFlyFast : 1.0f);
     cam.Fly(right * speed * dt, forward * speed * dt, up * speed * dt);
 }
 
 void OrbitCameraInput::OnScroll(f64 yoffset) {
-    if (playback_.CameraLocked() || ImGuiWantsMouse() || editorScroll_)
+    if (playback_.CameraLocked() || ImGuiWantsMouse() || editorScroll_ || !ImGui::GetCurrentContext())
         return;
-    service_.Scene().Camera().Zoom(static_cast<i32>(yoffset * tuning::kScrollZoomStep));
+    auto& cam = service_.Scene().Camera();
+    if (cam.GetMode() != renderer::Camera::Mode::Orbital)
+        return;
+    // Toward what is under the pointer, fractional notches and all.
+    const ImGuiViewport* vp = ImGui::GetMainViewport();
+    const tools::CameraProjection projection = tools::MakeCameraProjection(cam, vp->Pos, vp->Size);
+    const ImVec2 pointer(vp->Pos.x + static_cast<f32>(lastMouseX_), vp->Pos.y + static_cast<f32>(lastMouseY_));
+    Vector3f rayOrigin;
+    Vector3f rayDir;
+    tools::ScreenToRay(projection, pointer, &rayOrigin, &rayDir);
+    const f32 step = tuning::kScrollZoomShare * static_cast<f32>(yoffset) * StepDistance(cam);
+    tools::ZoomAlongRay(cam, rayOrigin, rayDir, projection.forward, step);
 }
 
 } // namespace whiteout::flakes

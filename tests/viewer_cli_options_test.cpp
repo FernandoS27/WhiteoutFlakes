@@ -443,3 +443,23 @@ TEST_CASE("The MDX export takes a texture path prefix", "[viewer][cli]") {
                                          "--export-mdx-texture-prefix", "war3mapImported\\"})
               .options.convert.mdx.texturePrefix == "war3mapImported\\");
 }
+
+TEST_CASE("The interchange flags take a unit", "[viewer][cli]") {
+    namespace wem = ::whiteout::models::wem;
+    const CliOptions plain = Parse(std::vector<std::string>{"m.fbx"}).options;
+    CHECK_FALSE(plain.importUnits.has_value());
+    CHECK(plain.convert.fbx.units == wem::LengthUnit::Centimetre);
+    CHECK(plain.convert.obj.units == wem::LengthUnit::Metre);
+    const CliOptions set =
+        Parse(std::vector<std::string>{"m.fbx", "--import-units", "m", "--export-fbx", "o.fbx",
+                                       "--export-fbx-units", "in", "--export-obj-units", "mm"})
+            .options;
+    CHECK(set.importUnits == wem::LengthUnit::Metre);
+    CHECK(set.convert.fbx.units == wem::LengthUnit::Inch);
+    CHECK(set.convert.obj.units == wem::LengthUnit::Millimetre);
+    for (const char* flag : {"--import-units", "--export-fbx-units", "--export-obj-units"}) {
+        const ParseResult bad = Parse(std::vector<std::string>{"m.fbx", flag, "yd"});
+        REQUIRE(bad.exitCode.has_value());
+        CHECK(*bad.exitCode != 0);
+    }
+}

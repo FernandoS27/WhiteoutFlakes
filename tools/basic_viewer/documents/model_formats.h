@@ -33,6 +33,8 @@ enum class ModelKind : u8 {
     Wem,
     /// `.gltf` / `.glb`: opened through the WEM machinery, as a Generic document.
     Gltf,
+    /// `.obj` and `.fbx`: the DCC formats, opened the same way (FBX_OBJ_DESIGN §2).
+    Dcc,
 };
 
 struct ModelFormat {
@@ -63,7 +65,7 @@ inline bool IsModelKind(const std::filesystem::path& path, ModelKind kind) {
 }
 
 inline bool IsInterchangeKind(ModelKind kind) {
-    return kind == ModelKind::Wem || kind == ModelKind::Gltf;
+    return kind == ModelKind::Wem || kind == ModelKind::Gltf || kind == ModelKind::Dcc;
 }
 
 /// One native file-dialog filter row: a name and NFD's comma-separated

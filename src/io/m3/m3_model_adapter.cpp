@@ -1080,6 +1080,79 @@ void M3ModelAdapter::RewriteClothSkin([[maybe_unused]] std::size_t geoset,
     return IModelSource::GetBounds();
 }
 
+::whiteout::flakes::ModelBounds M3ModelAdapter::GetFramingBounds(i32 sequence) {
+    (void)sequence;
+    ::whiteout::flakes::ModelBounds b;
+    if (divisionIndex_ < model_.divisions.size()) {
+        const auto& div = model_.divisions[divisionIndex_];
+        const std::vector<::whiteout::Vector3f> positions = model_.vertices.getPositions();
+        for (const std::size_t r : emittedRegions_) {
+            const auto& region = div.regions[r];
+            const std::size_t end = (std::min)(positions.size(), static_cast<std::size_t>(region.firstVertex) +
+                                                                     region.vertexCount);
+            for (std::size_t v = region.firstVertex; v < end; ++v) {
+                const ::whiteout::Vector3f& p = positions[v];
+                if (!b.valid) {
+                    b.min = b.max = {p.x, p.y, p.z};
+                    b.valid = true;
+                    continue;
+                }
+                b.min = {(std::min)(b.min.x, p.x), (std::min)(b.min.y, p.y), (std::min)(b.min.z, p.z)};
+                b.max = {(std::max)(b.max.x, p.x), (std::max)(b.max.y, p.y), (std::max)(b.max.z, p.z)};
+            }
+        }
+    }
+    return b.valid ? b : GetBounds();
+}
+
+std::vector<renderer::model::CameraPreset> M3ModelAdapter::GetCameraPresets() {
+    std::vector<renderer::model::CameraPreset> out;
+    // Build() asks on every spawn, and the framed box decodes every vertex.
+    if (model_.cameras.empty())
+        return out;
+    const ::whiteout::flakes::ModelBounds framed = GetFramingBounds(-1);
+    const Vector3f centre = framed.valid ? (framed.min + framed.max) * 0.5f : Vector3f{0.0f, 0.0f, 0.0f};
+    for (const auto& cam : model_.cameras) {
+        if (cam.boneIndex >= model_.initialReference.size())
+            continue;
+        // IREF is the inverse bind, row-vector: its inverse's rows are the
+        // bone's axes and its position.
+        const Matrix44f bind = Matrix44f::inverse(model_.initialReference[cam.boneIndex].matrix);
+        const Vector3f position{bind.data[3][0], bind.data[3][1], bind.data[3][2]};
+        const Vector3f forward = Vector3f{-bind.data[2][0], -bind.data[2][1], -bind.data[2][2]}.normalized();
+        const Vector3f up = Vector3f{bind.data[1][0], bind.data[1][1], bind.data[1][2]}.normalized();
+        const f32 along = (centre - position).dot(forward);
+        renderer::model::CameraPreset cp;
+        cp.name = cam.name;
+        cp.position = position;
+        cp.target = position + forward * (along > 1e-3f ? along : 1.0f);
+        // The roll Camera::ComputeUpFromLookDirection turns its up by, away
+        // from the up held level with +Z: zero on a camera built level.
+        Vector3f right = cross(forward, Vector3f{0.0f, 0.0f, 1.0f});
+        if (right.length_squared() < 1e-6f)
+            right = cross(forward, Vector3f{1.0f, 0.0f, 0.0f});
+        right = right.normalized();
+        const Vector3f level = cross(right, forward).normalized();
+        cp.staticRoll = std::atan2(-up.dot(right), up.dot(level));
+        // A field of view not marked vertical is a horizontal one over 4:3, the
+        // reading Blizzard's conversions of Warcraft III cameras undo.
+        const f32 fov = cam.fieldOfView.initValue;
+        if (fov > 0.0f)
+            cp.fovVertical = cam.useVerticalFOV ? fov : 2.0f * std::atan(0.75f * std::tan(0.5f * fov));
+        const f32 nearZ = cam.nearClip.initValue;
+        const f32 farZ = cam.farClip.initValue;
+        const bool planes = farZ > nearZ && nearZ > 0.0f;
+        cp.zNear = planes ? nearZ : 0.01f;
+        cp.zFar = planes ? farZ : 1000.0f;
+        const Vector3f back = cp.position - cp.target;
+        cp.distance = back.length();
+        cp.pitch = std::asin(std::clamp(back.z / cp.distance, -1.0f, 1.0f));
+        cp.yaw = std::atan2(back.y, back.x);
+        out.push_back(std::move(cp));
+    }
+    return out;
+}
+
 namespace {
 
 /// @brief What an `SDEV` key's name means.

@@ -13,6 +13,7 @@
 #include "whiteout/flakes/enums.h"
 #include "whiteout/flakes/types.h"
 
+#include <whiteout/models/wem/interchange.h>
 #include <whiteout/models/wem/profile.h>
 
 #include <filesystem>
@@ -65,6 +66,11 @@ public:
     /// `--wem-profile`: the profile a `.wem` opens as when nobody picks one.
     void SetPreferredWemProfile(::whiteout::models::wem::ProfileId profile) {
         preferredWemProfile_ = profile;
+    }
+    /// `--import-units`: what an FBX, OBJ or glTF's numbers are read as in
+    /// place of what the file says (FBX_OBJ_DESIGN §16). Unset, the file's own.
+    void SetImportUnits(std::optional<::whiteout::models::wem::LengthUnit> units) {
+        importUnits_ = units;
     }
     /// Open @p document as @p profile; `Count` means the preferred profile, and
     /// failing that the document's own default.
@@ -138,6 +144,7 @@ private:
     std::shared_ptr<io::WemDocument> pendingWemDocument_;
     ::whiteout::models::wem::ProfileId pendingWemProfile_ = ::whiteout::models::wem::ProfileId::Count;
     ::whiteout::models::wem::ProfileId preferredWemProfile_ = ::whiteout::models::wem::ProfileId::Count;
+    std::optional<::whiteout::models::wem::LengthUnit> importUnits_;
     std::function<void()> onInterchangeOpened_;
 };
 

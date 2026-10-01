@@ -1393,27 +1393,32 @@ std::vector<SequenceInfo> MdxModelAdapter::GetSequences() const {
     return result;
 }
 
+namespace {
+
+void GrowByExtent(::whiteout::flakes::ModelBounds& b, const whiteout::mdx::Extent& e) {
+    // Degenerate / unset extents are common in the corpus and must not drag
+    // the box to the origin.
+    if (e.maximum.x <= e.minimum.x && e.maximum.y <= e.minimum.y && e.maximum.z <= e.minimum.z)
+        return;
+    if (!b.valid) {
+        b.min = {e.minimum.x, e.minimum.y, e.minimum.z};
+        b.max = {e.maximum.x, e.maximum.y, e.maximum.z};
+        b.valid = true;
+        return;
+    }
+    b.min.x = (std::min)(b.min.x, e.minimum.x);
+    b.min.y = (std::min)(b.min.y, e.minimum.y);
+    b.min.z = (std::min)(b.min.z, e.minimum.z);
+    b.max.x = (std::max)(b.max.x, e.maximum.x);
+    b.max.y = (std::max)(b.max.y, e.maximum.y);
+    b.max.z = (std::max)(b.max.z, e.maximum.z);
+}
+
+} // namespace
+
 ::whiteout::flakes::ModelBounds MdxModelAdapter::GetBounds() {
     ::whiteout::flakes::ModelBounds b;
-    auto consume = [&](const whiteout::mdx::Extent& e) {
-        // Degenerate / unset extents are common in the corpus and must not
-        // drag the box to the origin.
-        if (e.maximum.x <= e.minimum.x && e.maximum.y <= e.minimum.y &&
-            e.maximum.z <= e.minimum.z)
-            return;
-        if (!b.valid) {
-            b.min = {e.minimum.x, e.minimum.y, e.minimum.z};
-            b.max = {e.maximum.x, e.maximum.y, e.maximum.z};
-            b.valid = true;
-            return;
-        }
-        b.min.x = (std::min)(b.min.x, e.minimum.x);
-        b.min.y = (std::min)(b.min.y, e.minimum.y);
-        b.min.z = (std::min)(b.min.z, e.minimum.z);
-        b.max.x = (std::max)(b.max.x, e.maximum.x);
-        b.max.y = (std::max)(b.max.y, e.maximum.y);
-        b.max.z = (std::max)(b.max.z, e.maximum.z);
-    };
+    auto consume = [&](const whiteout::mdx::Extent& e) { GrowByExtent(b, e); };
     auto excluded = [](std::string name) {
         for (char& c : name)
             c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
@@ -1429,6 +1434,18 @@ std::vector<SequenceInfo> MdxModelAdapter::GetSequences() const {
             consume(gs.extent);
     if (!b.valid)
         consume(model_.modelExtent);
+    return b;
+}
+
+::whiteout::flakes::ModelBounds MdxModelAdapter::GetFramingBounds(i32 sequence) {
+    ::whiteout::flakes::ModelBounds b;
+    if (sequence >= 0 && static_cast<std::size_t>(sequence) < model_.sequences.size())
+        GrowByExtent(b, model_.sequences[static_cast<std::size_t>(sequence)].extent);
+    if (!b.valid)
+        for (const auto& gs : model_.geosets)
+            GrowByExtent(b, gs.extent);
+    if (!b.valid)
+        GrowByExtent(b, model_.modelExtent);
     return b;
 }
 

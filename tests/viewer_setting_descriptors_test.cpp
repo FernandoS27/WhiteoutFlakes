@@ -82,6 +82,7 @@ TEST_CASE("Descriptor settings load the recorded [Display] values", "[viewer][se
     CHECK(s.M2LazyAnimations());
     CHECK_FALSE(s.M2ModelLights());
     CHECK_FALSE(s.WowDepthEffects());
+    CHECK_FALSE(s.WowZoneFog());
     CHECK_FALSE(s.AoEnabled());
     CHECK_THAT(s.AoBentBoost(), WithinAbs(0.125, 1e-6));
     CHECK(s.BloomEnabled());

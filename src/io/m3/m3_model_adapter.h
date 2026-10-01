@@ -353,6 +353,17 @@ public:
     ///        animated extent, and it is what camera framing measures against.
     ::whiteout::flakes::ModelBounds GetBounds() override;
 
+    /// @brief The vertices the model draws, at the bind. `MODL.bounds` is the
+    ///        union of every sequence's box, 1.9 times the body at the 90th
+    ///        percentile and centred above a marine's head; it is the fallback,
+    ///        for a model with no geometry.
+    ::whiteout::flakes::ModelBounds GetFramingBounds(i32 sequence) override;
+
+    /// @brief Each `CAM_` at its bone's bind, looking down the bone's −Z with
+    ///        its +Y up. A camera has no target, so the preset's is the point of
+    ///        its view line nearest the framed box's centre.
+    std::vector<renderer::model::CameraPreset> GetCameraPresets() override;
+
     // ---- IAnimationSource ----
     /// @brief The `SEQS` table. Falls back to one synthetic sequence only when
     ///        the model has none at all, so the actor still has a clock.

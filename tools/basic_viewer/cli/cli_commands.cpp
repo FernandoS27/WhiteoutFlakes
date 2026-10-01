@@ -47,6 +47,10 @@ const char* ModelFlagOf(RunMode mode) {
         return "--export-m3";
     case RunMode::ExportGltf:
         return "--export-gltf";
+    case RunMode::ExportObj:
+        return "--export-obj";
+    case RunMode::ExportFbx:
+        return "--export-fbx";
     case RunMode::SaveM3:
         return "--save-m3";
     case RunMode::SaveMdx:
@@ -95,6 +99,7 @@ void OpenDocuments(ViewerApp& app, const CliOptions& options, bool loadNow) {
     // Before any open: the profile decides which game's storage the textures
     // resolve against, which FollowModelGame settles on the way in.
     app.Loader().SetPreferredWemProfile(options.wemProfile);
+    app.Loader().SetImportUnits(options.importUnits);
 
     if (!options.model.empty()) {
         // No exists() pre-check for a synchronous load: LoadModel accepts a
@@ -179,6 +184,10 @@ bool Convert(ViewerApp& app, const ConvertOptions& c, RunMode mode) {
         gltf.binary = tools::ToLowerAscii(io::PathToUtf8(c.gltfPath.extension())) != ".gltf";
         return logged("Export glTF", exports.ExportGltf(c.gltfPath, gltf));
     }
+    case RunMode::ExportObj:
+        return logged("Export OBJ", exports.ExportObj(c.objPath, c.obj));
+    case RunMode::ExportFbx:
+        return logged("Export FBX", exports.ExportFbx(c.fbxPath, c.fbx));
     case RunMode::SaveM3:
         // After the attaches on purpose: --save-m3-merge-anims folds them in.
         return logged("Save M3", exports.SaveM3(c.saveM3Path, c.saveM3));
@@ -405,6 +414,8 @@ i32 RunViewer(renderer::RenderService& renderer, renderer::SceneManager& scene,
     case RunMode::ExportMdx:
     case RunMode::ExportM3:
     case RunMode::ExportGltf:
+    case RunMode::ExportObj:
+    case RunMode::ExportFbx:
     case RunMode::SaveM3:
     case RunMode::SaveMdx: {
         const bool ok = Convert(app, options.convert, mode);

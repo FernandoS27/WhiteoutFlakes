@@ -290,6 +290,10 @@ void FrameTicker::Tick(SceneManager& scene, f32 dt) {
                                    profiles::wow::kWowFarClip, player.underwater, player.liquidType,
                                    tables.FindLiquidType(player.liquidType),
                                    tables.KeepsUnderwaterFogDensity(place.mapId), place.mapId, state);
+        if (!rs_.Settings().WowZoneFog()) {
+            light.hasFog = false;
+            light.fogLayerCount = 0;
+        }
         scene.SetWowZoneLight(light);
         // Its cloud layers, made where the camera stands in the game's yards.
         const f32 k = rs_.Pipeline().ActiveProfile().WorldScale();

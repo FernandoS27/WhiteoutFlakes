@@ -7,6 +7,7 @@
 
 #include "io/file_content_provider.h"
 #include "io/storage/storage_paths.h"
+#include "io/wem/interchange_import.h"
 #include "io/wem/wem_import.h"
 #include "io/wem/wem_profiles.h"
 #include "renderer/effects/splat_service.h"
@@ -106,13 +107,37 @@ void DocumentLoader::OpenNextQueued(bool tasksBusy) {
 
 // ---- WEM interchange ----------------------------------------------------------------
 
+namespace {
+
+/// The document an interchange file opens as, by its format, its numbers read
+/// as @p units when there are any to read.
+std::shared_ptr<io::WemDocument> ParseInterchange(const fs::path& path, ModelKind kind,
+                                                  std::optional<::whiteout::models::wem::LengthUnit> units) {
+    std::shared_ptr<io::WemDocument> document;
+    switch (kind) {
+    case ModelKind::Wem:
+        return io::ParseWemFile(path);
+    case ModelKind::Gltf:
+        document = io::ParseGltfFile(path);
+        break;
+    case ModelKind::Dcc:
+        document = io::ParseInterchangeFile(path);
+        break;
+    default:
+        return nullptr;
+    }
+    if (document && units)
+        io::ReadUnitsAs(*document, ::whiteout::models::wem::CentimetresPer(*units));
+    return document;
+}
+
+} // namespace
+
 std::shared_ptr<io::WemDocument> DocumentLoader::PeekWemDocument(const fs::path& path) {
     const ModelFormat* format = FindModelFormat(path);
-    if (format && format->kind == ModelKind::Gltf)
-        return io::ParseGltfFile(path);
-    if (!format || format->kind != ModelKind::Wem)
+    if (!format || !IsInterchangeKind(format->kind))
         return nullptr;
-    return io::ParseWemFile(path);
+    return ParseInterchange(path, format->kind, importUnits_);
 }
 
 bool DocumentLoader::OpenWemAs(const fs::path& path, std::shared_ptr<io::WemDocument> document,
@@ -301,7 +326,7 @@ bool DocumentLoader::LoadModelInto(Document& doc, const fs::path& path) {
 
         std::shared_ptr<io::WemDocument> document = pendingWemDocument_;
         if (!document && format)
-            document = format->kind == ModelKind::Gltf ? io::ParseGltfFile(path) : io::ParseWemFile(path);
+            document = ParseInterchange(path, format->kind, importUnits_);
         if (!document) {
             std::fprintf(stderr, "[viewer] '%s' is not a file this build can read\n",
                          io::PathToUtf8(path).c_str());

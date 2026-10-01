@@ -9,23 +9,29 @@
 
 #include "export/baked_texture.h"
 #include "export/export_common.h"
+#include "export/fbx_export.h"
 #include "export/gltf_export.h"
 #include "export/m3_export.h"
 #include "export/mdx_export.h"
 #include "export/mdx_save.h"
+#include "export/obj_export.h"
 #include "export/texture_codec.h"
 #include "export/texture_io.h"
 
 #include "io/mdx_model_adapter.h"
+#include "io/wem/interchange_import.h"
+#include "renderer/model/model_source_utils.h"
 #include "io/wem/wem_export.h"
 #include "whiteout/flakes/util/path_utf8.h"
 
 #include <whiteout/models/mdx/parser.h>
 #include <whiteout/models/wem/converters.h>
+#include <whiteout/textures/bmp/writer.h>
 #include <whiteout/textures/texture.h>
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -164,6 +170,24 @@ TEST_CASE("texture counters sum every field", "[convert]") {
     CHECK(total.failed == 33);
     CHECK(total.unused == 44);
     CHECK(total.inWar3Mod == 55);
+}
+
+// What an FBX ripped from a game names its maps as.
+TEST_CASE("a BMP decodes by its name and by its magic", "[convert]") {
+    const tx::Texture source = KeyedChecker(8);
+    tx::bmp::Writer writer;
+    const std::vector<u8> bmp = writer.write(source);
+    REQUIRE_FALSE(bmp.empty());
+    CHECK(renderer::model::SniffTextureExtension(bmp) == ".bmp");
+    const TextureDecode decoded = DecodeTexture(bmp, ".BMP");
+    INFO(decoded.problem);
+    REQUIRE(decoded.texture.has_value());
+    const tx::Texture rgba = decoded.texture->copyAsFormat(tx::PixelFormat::RGBA8);
+    REQUIRE(rgba.width() == 8);
+    REQUIRE(rgba.height() == 8);
+    const std::span<const u8> a = source.mipData(0);
+    const std::span<const u8> b = rgba.mipData(0);
+    CHECK(std::equal(a.begin(), a.end(), b.begin(), b.end()));
 }
 
 TEST_CASE("a decode reports why it failed instead of throwing", "[convert]") {
@@ -310,6 +334,70 @@ TEST_CASE("a model is written by each exporter", "[convert][export]") {
         INFO(report.error);
         REQUIRE(report.ok);
         CHECK(fs::exists(temp.path / "a" / "b" / "quad.gltf"));
+    }
+}
+
+// The quad is two Warcraft III units wide, which is two centimetres (FBX_OBJ_DESIGN
+// §3): each file holds it in its unit and opens it at two again (§16).
+TEST_CASE("an interchange export writes the unit it is given", "[convert][export][units]") {
+    TempDir temp;
+    io::MdxModelAdapter adapter(QuadModel());
+    const auto width = [](const io::WemDocument& document) {
+        const wem::Extent& bounds = document.document.bounds;
+        return bounds.maximum.x - bounds.minimum.x;
+    };
+
+    SECTION("glTF in metres") {
+        GltfExportRequest request;
+        request.subject = {&adapter, nullptr, temp.path / "quad.glb", "quad"};
+        request.options.textures = false;
+        const GltfExportReport report = ExportModelAsGltf(request);
+        INFO(report.error);
+        REQUIRE(report.ok);
+        std::shared_ptr<io::WemDocument> back = io::ParseGltfFile(temp.path / "quad.glb");
+        REQUIRE(back != nullptr);
+        CHECK(back->units.source == io::UnitSource::Format);
+        CHECK(std::fabs(width(*back) - 2.0f) < 1e-4f);
+        // The file's own numbers.
+        REQUIRE(io::ReadUnitsAs(*back, 1.0));
+        CHECK(std::fabs(width(*back) - 0.02f) < 1e-6f);
+    }
+    SECTION("FBX declares the unit it writes") {
+        for (const wem::LengthUnit unit : {wem::LengthUnit::Centimetre, wem::LengthUnit::Metre, wem::LengthUnit::Inch}) {
+            FbxExportRequest request;
+            request.subject = {&adapter, nullptr, temp.path / "quad.fbx", "quad"};
+            request.options.textures = false;
+            request.options.units = unit;
+            const FbxExportReport report = ExportModelAsFbx(request);
+            INFO(report.error);
+            REQUIRE(report.ok);
+            std::shared_ptr<io::WemDocument> back = io::ParseFbxFile(temp.path / "quad.fbx");
+            REQUIRE(back != nullptr);
+            INFO(wem::LengthUnitSymbol(unit));
+            CHECK(back->units.source == io::UnitSource::Declared);
+            CHECK(std::fabs(back->units.stated - wem::CentimetresPer(unit)) < 1e-9);
+            CHECK(std::fabs(width(*back) - 2.0f) < 1e-4f);
+        }
+    }
+    SECTION("OBJ in metres unless asked, and read as metres") {
+        ObjExportRequest request;
+        request.subject = {&adapter, nullptr, temp.path / "quad.obj", "quad"};
+        request.options.textures = false;
+        REQUIRE(ExportModelAsObj(request).ok);
+        std::shared_ptr<io::WemDocument> back = io::ParseObjFile(temp.path / "quad.obj");
+        REQUIRE(back != nullptr);
+        CHECK(back->units.source == io::UnitSource::Assumed);
+        CHECK(std::fabs(width(*back) - 2.0f) < 1e-4f);
+
+        request.options.units = wem::LengthUnit::Centimetre;
+        REQUIRE(ExportModelAsObj(request).ok);
+        back = io::ParseObjFile(temp.path / "quad.obj");
+        REQUIRE(back != nullptr);
+        // Centimetres read as the metres an OBJ is assumed to be in: a hundred
+        // times too large, until the reader says otherwise.
+        CHECK(std::fabs(width(*back) - 200.0f) < 1e-2f);
+        REQUIRE(io::ReadUnitsAs(*back, 1.0));
+        CHECK(std::fabs(width(*back) - 2.0f) < 1e-4f);
     }
 }
 

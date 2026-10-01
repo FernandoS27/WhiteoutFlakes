@@ -42,6 +42,8 @@ constexpr std::array kFormats = {
     ModelFormat{".wem", ModelKind::Wem, ProductId::Neutral, kWemGroup, {}, true},
     ModelFormat{".gltf", ModelKind::Gltf, ProductId::Neutral, {}, {}, true},
     ModelFormat{".glb", ModelKind::Gltf, ProductId::Neutral, {}, {}, true},
+    ModelFormat{".obj", ModelKind::Dcc, ProductId::Neutral, {}, {}, true},
+    ModelFormat{".fbx", ModelKind::Dcc, ProductId::Neutral, {}, {}, true},
     ModelFormat{".m2", ModelKind::ForeignModel, ProductId::Wow, kForeignGroup, "WDX_ENABLE_M2", kM2},
     ModelFormat{".wmo", ModelKind::ForeignModel, ProductId::Wow, kForeignGroup, "WDX_ENABLE_M2", kM2},
     ModelFormat{".m3", ModelKind::ForeignModel, ProductId::Sc2, kForeignGroup, "WDX_ENABLE_M3", kM3},

@@ -4,6 +4,7 @@
 #include "whiteout/flakes/types.h"
 
 #include <whiteout/textures/blp/blp.h>
+#include <whiteout/textures/bmp/parser.h>
 #include <whiteout/textures/dds/parser.h>
 #include <whiteout/textures/jpeg/parser.h>
 #include <whiteout/textures/png/parser.h>
@@ -113,6 +114,8 @@ inline std::string SniffTextureExtension(std::span<const u8> b) {
         return ".jpg";
     if (tag("II*\0") || tag("MM\0*"))
         return ".tif";
+    if (b.size() >= 2 && b[0] == 'B' && b[1] == 'M')
+        return ".bmp";
     // Diablo III's SNO magic, little-endian 0xDEADBEEF. It identifies the asset
     // *family* rather than the texture format, which is enough here: this only
     // runs on a slot already acquired as AssetKind::Texture, so the family
@@ -151,6 +154,11 @@ inline std::optional<whiteout::textures::Texture> DispatchTextureParser(const st
     }
     if (ext == ".jpg" || ext == ".jpeg") {
         whiteout::textures::jpeg::Parser p;
+        return parse(p);
+    }
+    // What an FBX ripped from a game tends to name its maps as.
+    if (ext == ".bmp") {
+        whiteout::textures::bmp::Parser p;
         return parse(p);
     }
     if (ext == ".tex") {

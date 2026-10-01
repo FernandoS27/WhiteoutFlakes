@@ -1,4 +1,5 @@
 #include "io/wem/wem_import.h"
+#include "io/wem/interchange_import.h"
 
 #include "io/mdx_model_adapter.h"
 #include "whiteout/flakes/util/path_utf8.h"
@@ -135,20 +136,11 @@ bool LooksLikeGltfPath(const std::filesystem::path& path) {
     return ext == ".gltf" || ext == ".glb";
 }
 
+// No siblings to read; embedded images still reach the cache
+// (interchange_import.h).
 std::shared_ptr<WemDocument> ParseGltfDocument(std::span<const ::whiteout::u8> data,
                                                std::string name) {
-    const wem::GltfConverter converter;
-    wem::Result<wem::Document> imported = converter.importFromBytes(data);
-    if (!imported.ok()) {
-        std::fprintf(stderr, "[gltf] '%s' did not import:\n%s", name.c_str(),
-                     DescribeWemDiagnostics(imported.diagnostics).c_str());
-        return nullptr;
-    }
-    auto out = std::make_shared<WemDocument>();
-    out->document = imported.take();
-    out->diagnostics = std::move(imported.diagnostics);
-    out->name = std::move(name);
-    return out;
+    return ParseGltfDocument(data, std::move(name), SiblingReader{});
 }
 
 std::shared_ptr<WemDocument> ParseGltfFile(const std::filesystem::path& path) {
@@ -159,7 +151,7 @@ std::shared_ptr<WemDocument> ParseGltfFile(const std::filesystem::path& path) {
                                       std::istreambuf_iterator<char>());
     if (bytes.empty())
         return nullptr;
-    return ParseGltfDocument(bytes, PathToUtf8(path.filename()));
+    return ParseGltfDocument(bytes, PathToUtf8(path.filename()), FolderReader(path.parent_path()));
 }
 
 std::string DescribeWemDiagnostics(const wem::Diagnostics& diagnostics, usize maxLines) {
@@ -406,6 +398,14 @@ WemSourceResult BuildWemSource(const WemDocument& parsed, wem::ProfileId profile
         return result;
     }
     result.derived = staged.derived;
+    // Reforged reads roughness and metalness from one packed map, which an
+    // interchange file states as factors and unpacked maps (FBX_OBJ_DESIGN §6).
+    // A derive always staged a copy of its own, so there is one to change.
+    if (staged.derived && result.hd && parsed.document.defaultProfile == wem::ProfileId::Generic &&
+        staged.document == &stagedDocument) {
+        DropHeightNormals(stagedDocument, profile, provider, result.diagnostics);
+        SynthesizeOrm(stagedDocument, profile, provider, result.diagnostics);
+    }
     const wem::Document* source = staged.document;
 
     // One converter per format, chosen by the profile's `formatId` — the same

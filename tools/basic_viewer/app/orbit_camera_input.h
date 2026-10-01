@@ -12,7 +12,8 @@
 //     left drag    pan — unless an editor has claimed the button, and then it
 //                  is that editor's (selection, marquee, gizmo)
 //     middle drag  pan
-//     wheel        zoom
+//     wheel        zoom toward the pointer; at the orbit's closest it carries
+//                  on through the target instead of stopping
 //
 // Orbit is on the RIGHT button because the left one is the only button a
 // selection can be made with, and an editor that has to fight the camera for it
@@ -42,8 +43,9 @@ public:
     void OnMouseButton(i32 button, i32 action, f64 x, f64 y);
     void OnCursorPos(f64 x, f64 y);
     void OnScroll(f64 yoffset);
-    /// Once a frame, after the ImGui frame: the fly keys held with the right
-    /// button, at a speed in step with the orbit's distance, like pan and zoom.
+    /// Once a frame, after the ImGui frame: the clip planes for the orbit's
+    /// distance, and the fly keys held with the right button, at a speed in
+    /// step with that distance, like pan and zoom.
     void Update(f32 dt);
 
     /// The node editor owns the LEFT button this frame (EDIT_MODE_DESIGN.md

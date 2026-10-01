@@ -95,9 +95,12 @@ inline constexpr BoolSetting kWowDepthEffects = {"WowDepthEffects", "settings.ge
                                                  "settings.general.wow_depth_effects.tip",
                                                  &RenderSettings::WowDepthEffects,
                                                  &RenderSettings::SetWowDepthEffects};
+inline constexpr BoolSetting kWowZoneFog = {"WowZoneFog", "settings.general.wow_zone_fog",
+                                            "settings.general.wow_zone_fog.tip", &RenderSettings::WowZoneFog,
+                                            &RenderSettings::SetWowZoneFog};
 /// The page's rows, in order.
-inline constexpr std::array<const BoolSetting*, 3> kWowPage = {&kM2LazyAnimations, &kM2ModelLights,
-                                                              &kWowDepthEffects};
+inline constexpr std::array<const BoolSetting*, 4> kWowPage = {&kM2LazyAnimations, &kM2ModelLights,
+                                                              &kWowDepthEffects, &kWowZoneFog};
 
 // ---- Diablo III page ----
 /// Not in the ini: it has only ever lasted the session.

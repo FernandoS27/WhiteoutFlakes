@@ -9,6 +9,10 @@
 // question a default can answer — a document carrying two material sets over
 // one geometry has two right answers, and the file does not say which the user
 // meant.
+//
+// An FBX, OBJ or glTF also says what length its numbers are in, and the picker
+// shows the size that makes of the model: a file whose declaration is wrong is
+// one choice away from opening at its real size (FBX_OBJ_DESIGN §16).
 // ============================================================================
 
 #include "io/wem/wem_profiles.h"
@@ -43,6 +47,8 @@ public:
 private:
     void Ask(const std::filesystem::path& path, std::shared_ptr<io::WemDocument> document);
     void Clear();
+    /// What the file's numbers are read as, and the size that makes.
+    void BuildUnits();
 
     UiContext& ctx_;
     // The document waiting on a profile, where it came from, the rows it offers
@@ -51,6 +57,8 @@ private:
     std::filesystem::path path_;
     std::vector<io::WemProfileOption> options_;
     i32 selection_ = 0;
+    /// Centimetres per file unit the numbers are read as on Open.
+    f64 unitCentimetres_ = 1.0;
     bool openRequested_ = false;
 };
 

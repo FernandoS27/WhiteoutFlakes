@@ -52,7 +52,9 @@ public:
         pitch_ = kDefaultPitch;
         yaw_ = kDefaultYaw;
         distance_ = kDefaultDistance;
+        minDistance_ = kMinDistance;
         maxDistance_ = kMaxDistance;
+        subjectRadius_ = 0.0f;
         target_ = {0.f, 0.f, 50.f};
         roll_ = 0.0f;
         localYaw_ = localPitch_ = localRoll_ = 0.0f;
@@ -67,7 +69,7 @@ public:
 
     void SetFromModel(f32 boundsRadius) {
         distance_ = (std::max)(boundsRadius * 2.0f, kDefaultDistance);
-        distance_ = std::clamp(distance_, kMinDistance, maxDistance_);
+        distance_ = std::clamp(distance_, minDistance_, maxDistance_);
     }
 
     void Rotate(i32 dx, i32 dy) {
@@ -76,24 +78,27 @@ public:
         pitch_ = std::clamp(pitch_, kMinPitch, kMaxPitch);
     }
     void Pan(i32 dx, i32 dy) {
-        f32 speed = distance_ * 0.003f;
+        const f32 speed = distance_ * 0.003f;
+        PanBy(dx * speed, dy * speed);
+    }
+    /// Move the target along the view's right and up, in world units.
+    void PanBy(f32 right, f32 up) {
         f32 cosP = cosf(pitch_), sinP = sinf(pitch_);
         f32 cosY = cosf(yaw_), sinY = sinf(yaw_);
         f32 rx = -sinY, ry = cosY;
         f32 ux = -sinP * cosY, uy = -sinP * sinY, uz = cosP;
-        f32 mx = dx * speed, my = dy * speed;
-        target_.x += rx * mx + ux * my;
-        target_.y += ry * mx + uy * my;
-        target_.z += uz * my;
+        target_.x += rx * right + ux * up;
+        target_.y += ry * right + uy * up;
+        target_.z += uz * up;
     }
     void Zoom(i32 delta) {
         f32 factor = distance_ / kFactorRelDist;
         distance_ -= delta * factor;
-        distance_ = std::clamp(distance_, kMinDistance, maxDistance_);
+        distance_ = std::clamp(distance_, minDistance_, maxDistance_);
     }
     void ZoomSmooth(f32 amount) {
         distance_ -= amount;
-        distance_ = std::clamp(distance_, kMinDistance, maxDistance_);
+        distance_ = std::clamp(distance_, minDistance_, maxDistance_);
     }
     /// Move the eye and the target together, in world units: along the view's
     /// right and forward, and straight up.
@@ -141,7 +146,16 @@ public:
         yaw_ = y;
     }
     void SetDistance(f32 d) {
-        distance_ = std::clamp(d, kMinDistance, maxDistance_);
+        distance_ = std::clamp(d, minDistance_, maxDistance_);
+    }
+    /// How close the orbit may come to its target: kMinDistance, unless a host
+    /// sized it to what it framed.
+    f32 GetMinDistance() const {
+        return minDistance_;
+    }
+    void SetMinDistance(f32 d) {
+        minDistance_ = std::clamp(d, 1e-4f, maxDistance_);
+        distance_ = std::clamp(distance_, minDistance_, maxDistance_);
     }
     /// How far the orbit may pull back: kMaxDistance, or more for a model too
     /// big to see whole from there.
@@ -150,7 +164,28 @@ public:
     }
     void SetMaxDistance(f32 d) {
         maxDistance_ = (std::max)(d, kMaxDistance);
-        distance_ = std::clamp(distance_, kMinDistance, maxDistance_);
+        minDistance_ = (std::min)(minDistance_, maxDistance_);
+        distance_ = std::clamp(distance_, minDistance_, maxDistance_);
+    }
+    /// The radius of what a host last framed the orbit on, in world units; 0
+    /// when nothing has. The camera never reads it: it is what a host sizes its
+    /// zoom steps and clip planes by.
+    f32 GetSubjectRadius() const {
+        return subjectRadius_;
+    }
+    void SetSubjectRadius(f32 r) {
+        subjectRadius_ = (std::max)(r, 0.0f);
+    }
+    /// Orbit @p target from @p eye: the same view, as yaw, pitch and distance.
+    void SetOrbitFromPose(const Vector3f& eye, const Vector3f& target) {
+        const Vector3f back = eye - target;
+        const f32 d = back.length();
+        target_ = target;
+        if (d < 1e-4f)
+            return;
+        yaw_ = std::atan2(back.y, back.x);
+        pitch_ = std::clamp(std::asin(std::clamp(back.z / d, -1.0f, 1.0f)), kMinPitch, kMaxPitch);
+        distance_ = std::clamp(d, minDistance_, maxDistance_);
     }
     void SetTarget(f32 x, f32 y, f32 z) {
         target_ = {x, y, z};
@@ -371,7 +406,9 @@ private:
     f32 pitch_;
     f32 yaw_;
     f32 distance_;
+    f32 minDistance_ = kMinDistance;
     f32 maxDistance_ = kMaxDistance;
+    f32 subjectRadius_ = 0.0f;
     Vector3f target_;
 
     Mode mode_ = Mode::Orbital;

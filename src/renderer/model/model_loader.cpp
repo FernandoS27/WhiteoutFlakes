@@ -18,7 +18,9 @@
 #include "effects/spn_spawner.h"
 #include "io/file_content_provider.h" // FileContentProvider::SetGame
 #include "io/storage/storage_paths.h"
+#include "io/wem/interchange_import.h"
 #include "io/wem/wem_import.h"
+#include "whiteout/flakes/util/path_utf8.h"
 #include "io/wem/wem_profiles.h"
 #include "model/model_instance.h"
 #include "model/model_template.h"
@@ -1692,9 +1694,25 @@ Actor* ModelLoader::TrySpawnForeign(const ContentRef& ref, const Matrix44f& init
         gltfByName = lower.ends_with(".gltf") || lower.ends_with(".glb");
     }
     if (io::LooksLikeGlb(data) || gltfByName) {
-        if (auto document = io::ParseGltfDocument(data, ref.Describe()))
+        if (auto document = io::ParseGltfDocument(data, ref.Describe(), io::ProviderReader(*provider, ref)))
             return SpawnWemDocument(*document, wem::ProfileId::Count, initialTm);
         return nullptr; // It said glTF and did not parse; the log already says why.
+    }
+
+    // The DCC formats (FBX_OBJ_DESIGN §2): an `.obj` has no magic either, so
+    // its name is the test, and its material library is read beside it.
+    if (ref.IsPath() && io::LooksLikeObjPath(io::FsPathFromUtf8(ref.path))) {
+        if (auto document =
+                io::ParseObjDocument(data, ref.Describe(), io::ProviderReader(*provider, ref)))
+            return SpawnWemDocument(*document, wem::ProfileId::Count, initialTm);
+        return nullptr;
+    }
+    // A binary FBX announces itself; an ASCII one only by name. Its textures
+    // are left for the provider's own search, which has no cheap probe.
+    if (io::LooksLikeFbx(data) || (ref.IsPath() && io::LooksLikeFbxPath(io::FsPathFromUtf8(ref.path)))) {
+        if (auto document = io::ParseFbxDocument(data, ref.Describe(), {}))
+            return SpawnWemDocument(*document, wem::ProfileId::Count, initialTm);
+        return nullptr;
     }
 
 #if WDX_ENABLE_M2 || WDX_ENABLE_M3 || WDX_ENABLE_D3

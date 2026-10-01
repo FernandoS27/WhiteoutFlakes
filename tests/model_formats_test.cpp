@@ -38,6 +38,8 @@ TEST_CASE("Extensions resolve case-insensitively to their kind and game", "[view
         {"model.wem", ModelKind::Wem, ProductId::Neutral},
         {"model.gltf", ModelKind::Gltf, ProductId::Neutral},
         {"model.GLB", ModelKind::Gltf, ProductId::Neutral},
+        {"model.OBJ", ModelKind::Dcc, ProductId::Neutral},
+        {"rig.Fbx", ModelKind::Dcc, ProductId::Neutral},
         {"creature.m2", ModelKind::ForeignModel, ProductId::Wow},
         {"world/wmo/house.WMO", ModelKind::ForeignModel, ProductId::Wow},
         {"Marine.M3", ModelKind::ForeignModel, ProductId::Sc2},
@@ -97,7 +99,7 @@ TEST_CASE("Open dialog filters follow the compiled formats", "[viewer][formats]"
     CHECK(d3 == nullptr);
 #endif
 
-    std::string all = "mdx,mdl,pkb,pkfx,wem,gltf,glb";
+    std::string all = "mdx,mdl,pkb,pkfx,wem,gltf,glb,obj,fbx";
     if (!foreign.empty())
         all += "," + foreign;
 #if WDX_ENABLE_D3

@@ -6,6 +6,7 @@
 // test can hold them.
 // ============================================================================
 
+#include <whiteout/models/wem/interchange.h>
 #include <whiteout/models/wem/model.h>
 #include <whiteout/models/wem/profile.h>
 
@@ -123,6 +124,56 @@ struct GltfExportOptions {
     bool binary = true;
     /// Embed (or write beside it) the textures, re-encoded as PNG.
     bool textures = true;
+    /// As `MdxExportOptions::bakePhysics`.
+    bool bakePhysics = false;
+    std::vector<std::shared_ptr<const ::whiteout::models::wem::BakeRun>> bakeRuns;
+};
+
+/// A clip time to pose a skeleton-less export at, by the clip's name: what the
+/// viewer plays and what the staged document holds agree on names, not indices.
+struct ExportPose {
+    std::string clip;
+    f32 seconds = 0.0f;
+};
+
+/// Out to Wavefront OBJ + MTL (`--export-obj`, FBX_OBJ_DESIGN).
+struct ObjExportOptions {
+    /// Write the textures beside the files, re-encoded as PNG.
+    bool textures = true;
+    ::whiteout::models::wem::AxisPreset axes = ::whiteout::models::wem::AxisPreset::YUp;
+    /// OBJ declares no unit, so a reader takes the numbers in its own: metres
+    /// for Blender, which is also what an OBJ is read as here.
+    ::whiteout::models::wem::LengthUnit units = ::whiteout::models::wem::LengthUnit::Metre;
+    /// Cut polygons into the triangles the model draws.
+    bool triangulate = false;
+    /// `Pr`/`Pm` and their maps for a metal/rough surface.
+    bool pbrExtension = true;
+    /// The geometry posed at a clip time instead of at bind.
+    std::optional<ExportPose> pose;
+    /// As `MdxExportOptions::bakePhysics` — matters only for a posed export.
+    bool bakePhysics = false;
+    std::vector<std::shared_ptr<const ::whiteout::models::wem::BakeRun>> bakeRuns;
+};
+
+/// Out to Autodesk FBX (`--export-fbx`, FBX_OBJ_DESIGN). Every clip is a take
+/// of one file unless `splitClips` asks for a file each.
+struct FbxExportOptions {
+    /// Write the textures, re-encoded as PNG: beside the file, or inside it.
+    bool textures = true;
+    /// The PNGs go into the file (`Video.Content`) instead of beside it.
+    bool embedMedia = false;
+    ::whiteout::models::wem::AxisPreset axes = ::whiteout::models::wem::AxisPreset::YUp;
+    /// The unit the file declares and its numbers are in. Readers that honour
+    /// the declaration land at one size whichever it is.
+    ::whiteout::models::wem::LengthUnit units = ::whiteout::models::wem::LengthUnit::Centimetre;
+    /// One `<stem>_<clip>.fbx` per clip.
+    bool splitClips = false;
+    /// The animation bake's samples per second.
+    f32 frameRate = 30.0f;
+    /// Cut polygons into the triangles the model draws.
+    bool triangulate = false;
+    /// 7400 reads everywhere; 7500 has 64-bit offsets.
+    u32 version = 7400;
     /// As `MdxExportOptions::bakePhysics`.
     bool bakePhysics = false;
     std::vector<std::shared_ptr<const ::whiteout::models::wem::BakeRun>> bakeRuns;

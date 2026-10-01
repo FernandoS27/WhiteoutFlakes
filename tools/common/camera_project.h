@@ -201,4 +201,25 @@ inline bool RayAxisClosest(const Vector3f& rayOrigin, const Vector3f& rayDir,
     return true;
 }
 
+/// Zoom the orbit @p step world units in (negative: out) toward where the
+/// pointer's ray crosses the target's plane, scaling the view about that point
+/// so it holds still under the pointer. A step past the orbit's closest
+/// approach carries the eye and the target on together along the ray, through
+/// whatever is there, rather than stopping at the target.
+inline void ZoomAlongRay(renderer::Camera& cam, const Vector3f& rayOrigin, const Vector3f& rayDir,
+                         const Vector3f& forward, f32 step) {
+    const Vector3f target = cam.GetTarget();
+    Vector3f focus = target;
+    if (!RayPlane(rayOrigin, rayDir, target, forward, &focus))
+        focus = target;
+    const f32 distance = cam.GetDistance();
+    const f32 wanted = (std::min)(distance - step, cam.GetMaxDistance());
+    const f32 kept = (std::max)(wanted, cam.GetMinDistance());
+    Vector3f moved = focus + (target - focus) * (kept / distance);
+    if (wanted < kept)
+        moved = moved + rayDir * ((kept - wanted) / (std::max)(rayDir.dot(forward), 0.1f));
+    cam.SetTarget(moved);
+    cam.SetDistance(kept);
+}
+
 } // namespace whiteout::flakes::tools
