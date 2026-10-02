@@ -19,6 +19,7 @@
 #include "settings/setting_descriptors.h"
 #include "settings_ini.h"
 #include "ui/mesh_overlay.h"
+#include "ui/portrait_overlay.h"
 #include "ui/skin_overlay.h"
 #include "ui/ui_context.h"
 #include "ui/ui_layout.h"
@@ -167,6 +168,16 @@ const char* ViewportMenu::LabelText() {
     label_ = camera && *camera < static_cast<i32>(presets.size())
                  ? CameraName(presets, *camera)
                  : std::string(i18n::tr("viewport.view.perspective"));
+    // The Portrait Maker looks through its camera without a preset.
+    const DocumentState& state = app.Documents().ActiveState();
+    const edit::EditSession* session = app.Edit().Session();
+    if (session && state.mode == ViewerMode::Edit && state.workspace == Workspace::Workshop &&
+        state.workshop.tool == WorkshopState::Tool::Portrait) {
+        const auto& tree = session->Document().models[session->ModelIndex()].nodes;
+        const u32 portrait = PortraitOverlay::CameraOf(tree, state.workshop);
+        if (portrait < tree.size())
+            label_ = tree.nodes[portrait].name;
+    }
     label_ += " \xC2\xB7 ";
 
     const DebugView cur = app.Service().Settings().GetDebugView();

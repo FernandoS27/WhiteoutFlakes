@@ -86,6 +86,10 @@ bool RenumbersNodes(const EditStep& edit) {
                           [](const TrackSetEdit&) { return false; },
                           [](const StageEdit&) { return false; },
                           [](const PhysicsEdit&) { return false; },
+                          // Make Portrait Camera trades two cameras' numbers.
+                          [](const SceneImageEdit& scene) { return scene.renumbersNodes; },
+                          [](const ScenePlaceEdit&) { return false; },
+                          [](const PortraitCameraEdit&) { return false; },
                       },
                       edit);
 }
@@ -133,6 +137,10 @@ bool RenumbersMaterials(const EditStep& edit) {
                           [](const TrackSetEdit&) { return false; },
                           [](const StageEdit&) { return false; },
                           [](const PhysicsEdit&) { return false; },
+                          // A merge appends slots and textures, and its undo pops them.
+                          [](const SceneImageEdit& scene) { return scene.addsMaterials; },
+                          [](const ScenePlaceEdit&) { return false; },
+                          [](const PortraitCameraEdit&) { return false; },
                       },
                       edit);
 }
@@ -176,6 +184,10 @@ bool RenumbersClips(const EditStep& edit) {
                           [](const TrackSetEdit&) { return false; },
                           [](const StageEdit&) { return false; },
                           [](const PhysicsEdit&) { return false; },
+                          // A merge's loops, a frame loop a rescale or a placement made.
+                          [](const SceneImageEdit& scene) { return scene.addsClips; },
+                          [](const ScenePlaceEdit& place) { return !place.appended.empty(); },
+                          [](const PortraitCameraEdit&) { return false; },
                       },
                       edit);
 }
@@ -218,6 +230,10 @@ bool RenumbersMeshes(const EditStep& edit) {
                           [](const TrackSetEdit&) { return false; },
                           [](const StageEdit&) { return false; },
                           [](const PhysicsEdit&) { return false; },
+                          // A merge appends meshes; its undo takes them away.
+                          [](const SceneImageEdit& scene) { return scene.addsMeshes; },
+                          [](const ScenePlaceEdit&) { return false; },
+                          [](const PortraitCameraEdit&) { return false; },
                       },
                       edit);
 }
@@ -282,6 +298,10 @@ std::vector<u32> SkinMeshesOf(const EditStep& edit) {
                           [](const TrackSetEdit&) { return std::vector<u32>{}; },
                           [](const StageEdit&) { return std::vector<u32>{}; },
                           [](const PhysicsEdit&) { return std::vector<u32>{}; },
+                          // The rebuild carries them: every vertex they reach moved.
+                          [](const SceneImageEdit&) { return std::vector<u32>{}; },
+                          [](const ScenePlaceEdit&) { return std::vector<u32>{}; },
+                          [](const PortraitCameraEdit&) { return std::vector<u32>{}; },
                       },
                       edit);
 }
@@ -338,6 +358,9 @@ std::vector<u32> ReshapesMeshes(const EditStep& edit) {
                                   meshes.push_back(m);
                               return meshes;
                           },
+                          [](const SceneImageEdit& scene) { return MeshesOf(scene); },
+                          [](const ScenePlaceEdit& place) { return MeshesOf(place); },
+                          [](const PortraitCameraEdit&) { return std::vector<u32>{}; },
                       },
                       edit);
 }

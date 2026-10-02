@@ -233,7 +233,8 @@ ModelCapabilities ModelExportService::Capabilities() const {
     caps.exportMdxClassic = caps.exportMdx && (held || IsWowSource(actor));
     // A held document's current profile is the one drawn; a preview's is its file's.
     const DocumentState& state = documents_.ActiveState();
-    const wem::ProfileId current = state.edit ? state.edit->DrawnProfile() : state.interchangeProfile;
+    const wem::ProfileId current =
+        state.edit ? state.edit->DrawnProfile() : edit::DrawnProfile(state.interchangeProfile);
     caps.exportMdxWow = caps.exportMdx && (held ? current == wem::ProfileId::Wow : IsWowSource(actor));
 #if WDX_ENABLE_M3
     caps.exportM3 = caps.exportWem && actor && (held || !IsM3Source(actor));
@@ -568,10 +569,11 @@ bool ModelExportService::SaveAsMdx(const std::string& outPath, bool hiveDialect,
     // 2. The interchange document a `.wem` / `.gltf` tab was opened from, as
     //    the profile it was opened AS — the same pair the picker settled and
     //    the spawn drew, so the file says what the screen says.
-    if (state.interchangeDocument && io::MdxVersionForWemProfile(state.interchangeProfile) != 0)
-        return SaveDocumentAsMdx(&service_, state.interchangeDocument->document,
-                                 state.interchangeProfile, outPath, dialect, exportTextures,
-                                 textureFormat, skinProfile, generateLods, reduceKeysPercent);
+    const wem::ProfileId opened = edit::DrawnProfile(state.interchangeProfile);
+    if (state.interchangeDocument && io::MdxVersionForWemProfile(opened) != 0)
+        return SaveDocumentAsMdx(&service_, state.interchangeDocument->document, opened, outPath,
+                                 dialect, exportTextures, textureFormat, skinProfile, generateLods,
+                                 reduceKeysPercent);
     // 3. A parsed `.mdx` / `.mdl`, re-serialised as it stands.
     return SaveModelAsMdx(service_, playback_.FocusActor(), state.modelPath, outPath, dialect,
                           exportTextures, textureFormat);

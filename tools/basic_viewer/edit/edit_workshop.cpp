@@ -7,8 +7,10 @@
 #include "documents/playback_controller.h"
 #include "edit/anim_edits.h"
 #include "edit/anim_layers.h"
+#include "edit/scene_edits.h"
 #include "edit/skin_pose.h"
 #include "edit/workshop_donor.h"
+#include "io/file_resolver.h"
 #include "localization.h"
 #include "renderer/model/model_instance.h"
 #include "renderer/render_service.h"
@@ -57,6 +59,34 @@ const edit::NodeEquivalence& EnsureMap(WorkshopState& ws, const edit::EditSessio
     ws.mapSession = session.Serial();
     ws.mapNumbering = session.Numbering();
     return ws.map;
+}
+
+/// @p donor's textures that resolve beside @p donorFile and not beside the
+/// model being edited (@p hostFile), named again so they resolve from there:
+/// relative to it where a relative path reaches, else absolute. A path neither
+/// folder holds (a storage's) is left alone.
+void RebaseDonorTextures(wem::Document& donor, const std::filesystem::path& donorFile,
+                         const std::filesystem::path& hostFile) {
+    const io::FileResolver theirs(donorFile.parent_path());
+    const io::FileResolver ours(hostFile.empty() ? std::filesystem::path{} : hostFile.parent_path());
+    for (wem::TextureRef& texture : donor.textures) {
+        auto* key = std::get_if<wem::TexturePath>(&texture.key);
+        const std::string named = key && !key->value.empty() ? key->value : texture.path;
+        if (named.empty() || !ours.ResolveTexture(named).empty())
+            continue;
+        const std::filesystem::path found = theirs.ResolveTexture(named);
+        if (found.empty())
+            continue;
+        std::error_code error;
+        std::filesystem::path rebased;
+        if (!hostFile.empty())
+            rebased = std::filesystem::relative(found, hostFile.parent_path(), error);
+        if (error || rebased.empty())
+            rebased = std::filesystem::absolute(found, error);
+        texture.path = io::PathToUtf8(rebased);
+        if (key)
+            key->value = texture.path;
+    }
 }
 
 /// The donor animation a fresh donor previews: its Stand when it has one, its
@@ -369,6 +399,8 @@ u32 EditService::WantedWorkshopPreview(const DocumentState& state) const {
     const WorkshopState& ws = state.workshop;
     if (state.mode != ViewerMode::Edit || state.workspace != Workspace::Workshop || !state.edit)
         return 0;
+    if (ws.tool == WorkshopState::Tool::SceneRescale)
+        return ws.rescalePreview && ws.rescaleFactor > 0.0f && ws.rescaleFactor != 1.0f ? ws.serial : 0;
     if (ws.tool == WorkshopState::Tool::ReduceKeys) {
         const edit::KeyReduceState& reduce = ws.reduce;
         const edit::EditSession& session = *state.edit;
@@ -389,6 +421,10 @@ void EditService::StageWorkshopPreview(DocumentState& state, wem::Document& stag
     ws.builtPreview = WantedWorkshopPreview(state);
     if (ws.builtPreview == 0)
         return;
+    if (ws.tool == WorkshopState::Tool::SceneRescale) {
+        wem::RescaleScene(staged, ws.rescaleFactor);
+        return;
+    }
     if (ws.tool == WorkshopState::Tool::ReduceKeys) {
         // The run's clips over the copy: the same revision, so the same clips.
         const edit::KeyReduceRun& run = ws.reduce.result;
@@ -414,6 +450,164 @@ void EditService::StageWorkshopPreview(DocumentState& state, wem::Document& stag
     const u32 landed = report.landed.front();
     if (landed < exported.clipSequence.size() && exported.clipSequence[landed] != wem::kInvalidIndex)
         ws.previewSequence = static_cast<i32>(exported.clipSequence[landed]);
+}
+
+// ---- The scene tools (scene_edits.h) ------------------------------------------------
+
+bool EditService::RescaleScene(f32 factor) {
+    Document* doc = documents_.Active();
+    if (!doc || !doc->state.edit)
+        return false;
+    edit::EditSession& session = *doc->state.edit;
+    WorkshopState& ws = doc->state.workshop;
+    if (!std::isfinite(factor) || factor <= 0.0f || factor == 1.0f) {
+        ws.rescaleStatus = i18n::tr("rescale.refused.factor");
+        return false;
+    }
+    session.Settle();
+    wem::SceneRescaleResult result;
+    edit::SceneImageEdit step = edit::RescaleSceneEdit(session.Document(), session.ModelIndex(), factor, &result);
+    if (step.empty()) {
+        ws.rescaleStatus = i18n::tr("rescale.refused.factor");
+        return false;
+    }
+    session.Commit(edit::EditStep{std::move(step)});
+    char line[256];
+    std::snprintf(line, sizeof(line), i18n::tr("rescale.done"), static_cast<double>(factor),
+                  result.rescale.verticesScaled, result.rescale.nodesScaled, result.framesScaled);
+    ws.rescaleStatus = line;
+    // The next press starts from the model as it now is.
+    ws.rescaleFactor = 1.0f;
+    std::printf("[viewer] Workshop: %s\n", ws.rescaleStatus.c_str());
+    TouchWorkshop();
+    return true;
+}
+
+bool EditService::MergeSceneModel(const std::filesystem::path& file) {
+    edit::DonorModel donor =
+        edit::LoadDonorModel(file, service_.Scene().ActiveContentProvider(), /*needNodes=*/false);
+    // Its loose textures, where the edited model's folder finds them.
+    if (const Document* doc = documents_.Active(); doc && donor.ok()) {
+        auto rebased = std::make_shared<wem::Document>(*donor.document);
+        RebaseDonorTextures(*rebased, file, doc->state.modelPath);
+        donor.document = std::move(rebased);
+    }
+    return MergeSceneDonor(std::move(donor), io::PathToUtf8(file));
+}
+
+bool EditService::MergeSceneModelFromStorage(const std::string& archivePath,
+                                             const std::shared_ptr<io::IContentProvider>& provider) {
+    if (!provider)
+        return false;
+    return MergeSceneDonor(edit::LoadStorageDonor(archivePath, *provider, /*needNodes=*/false), archivePath);
+}
+
+bool EditService::MergeSceneDonor(edit::DonorModel donor, const std::string& from) {
+    Document* doc = documents_.Active();
+    if (!doc || !doc->state.edit)
+        return false;
+    edit::EditSession& session = *doc->state.edit;
+    WorkshopState& ws = doc->state.workshop;
+    if (!donor.ok()) {
+        ws.mergeStatus = i18n::tr(donor.refusal);
+        if (!donor.detail.empty())
+            ws.mergeStatus += ": " + donor.detail;
+        std::fprintf(stderr, "[viewer] Workshop: merging %s refused: %s\n", from.c_str(), ws.mergeStatus.c_str());
+        return false;
+    }
+    session.Settle();
+    wem::MergeOptions options;
+    options.name = donor.name.empty() ? std::string("Merged") : donor.name;
+    options.matchUnits = ws.mergeMatchUnits;
+    options.profile = session.DrawnProfile();
+    wem::MergeResult result;
+    edit::SceneImageEdit step = edit::MergeSceneEdit(session.Document(), session.ModelIndex(), *donor.document,
+                                                     donor.model, options, &result);
+    if (step.empty()) {
+        ws.mergeStatus = i18n::tr("merge.refused.failed");
+        std::fprintf(stderr, "[viewer] Workshop: merging %s failed\n", from.c_str());
+        return false;
+    }
+    session.Commit(edit::EditStep{std::move(step)});
+    const wem::Model& model = session.Document().models[session.ModelIndex()];
+    const std::string group = model.nodes.nodes[result.group].name;
+    std::erase(ws.groups, group);
+    ws.groups.push_back(group);
+    ws.group = group;
+    char line[320];
+    std::snprintf(line, sizeof(line), i18n::tr("merge.done"), group.c_str(), result.nodes, result.meshes,
+                  result.loops, result.clipsLeft);
+    ws.mergeStatus = line;
+    if (result.unitScale != 1.0f) {
+        std::snprintf(line, sizeof(line), i18n::tr("merge.units"), static_cast<double>(result.unitScale));
+        ws.mergeStatus += ' ';
+        ws.mergeStatus += line;
+    }
+    if (result.nodesDemoted != 0) {
+        std::snprintf(line, sizeof(line), i18n::tr("merge.demoted"), result.nodesDemoted);
+        ws.mergeStatus += ' ';
+        ws.mergeStatus += line;
+    }
+    std::printf("[viewer] Workshop: merged %s: %s\n", from.c_str(), ws.mergeStatus.c_str());
+    TouchWorkshop();
+    return true;
+}
+
+bool EditService::PlaceSceneGroup(const wem::Placement& placement) {
+    Document* doc = documents_.Active();
+    if (!doc || !doc->state.edit)
+        return false;
+    edit::EditSession& session = *doc->state.edit;
+    WorkshopState& ws = doc->state.workshop;
+    const edit::SceneGroup group = edit::FindGroup(session.Document().models[session.ModelIndex()], ws.group);
+    if (group.root == wem::kInvalidNode)
+        return false;
+    session.Settle();
+    wem::PlaceResult result;
+    edit::ScenePlaceEdit step =
+        edit::PlaceGroupEdit(session.Document(), session.ModelIndex(), group.root, placement, &result);
+    if (step.empty())
+        return false;
+    session.Commit(edit::EditStep{std::move(step)});
+    if (result.approximated != 0) {
+        char line[160];
+        std::snprintf(line, sizeof(line), i18n::tr("merge.approximated"), result.approximated);
+        ws.mergeStatus = line;
+    }
+    return true;
+}
+
+bool EditService::FeedSceneDrag(DocumentState& state, renderer::model::Actor& actor) {
+    WorkshopState& ws = state.workshop;
+    if (!ws.mergeDrag)
+        return false;
+    const edit::EditSession& session = *state.edit;
+    // Held past the release until the actor is built from the committed group.
+    const bool wanted = state.mode == ViewerMode::Edit && state.workspace == Workspace::Workshop &&
+                        ws.tool == WorkshopState::Tool::SceneMerge && (ws.mergeDragging || session.Stale());
+    const edit::SceneGroup group =
+        wanted ? edit::FindGroup(session.Document().models[session.ModelIndex()], ws.group) : edit::SceneGroup{};
+    if (group.root == wem::kInvalidNode) {
+        ws.mergeDrag.reset();
+        ws.mergeDragging = false;
+        return false;
+    }
+    if (state.nodeObjectId.empty() || state.nodeObjectIdNumbering != session.Numbering()) {
+        state.nodeObjectId =
+            wem::MdxExportMapOf(session.Document(), session.ModelIndex(), session.DrawnProfile()).nodeObjectId;
+        state.nodeObjectIdNumbering = session.Numbering();
+    }
+    const i32 target = edit::RendererNodeOf(actor, state.nodeObjectId, group.root);
+    if (target < 0)
+        return false;
+    // The helper's own matrix replaced: its whole subtree, and every vertex on
+    // it, follows.
+    NodeOverride held;
+    held.node = target;
+    held.m = *ws.mergeDrag;
+    held.replace = true;
+    actor.hostOverrides.assign(1, held);
+    return true;
 }
 
 } // namespace whiteout::flakes

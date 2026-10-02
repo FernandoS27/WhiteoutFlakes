@@ -2357,6 +2357,8 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/basic_viewer/edit/workshop_donor.cpp
     tools/basic_viewer/edit/edit_workshop.cpp
     tools/basic_viewer/edit/key_reduce_tool.cpp
+    tools/basic_viewer/edit/portrait.cpp
+    tools/basic_viewer/edit/scene_edits.cpp
     tools/basic_viewer/edit/anim_curves.cpp
     tools/basic_viewer/edit/anim_sample.cpp
     tools/basic_viewer/edit/anim_channels.cpp
@@ -2441,6 +2443,11 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/basic_viewer/ui/track_set_editor.cpp
     tools/basic_viewer/ui/anim_layers_editor.cpp
     tools/basic_viewer/ui/key_reduce_editor.cpp
+    tools/basic_viewer/ui/scene_rescale_editor.cpp
+    tools/basic_viewer/ui/portrait_editor.cpp
+    tools/basic_viewer/ui/portrait_overlay.cpp
+    tools/basic_viewer/ui/scene_merge_editor.cpp
+    tools/basic_viewer/ui/scene_merge_overlay.cpp
     tools/basic_viewer/ui/layer_strip.cpp
     # The UV workspace: its 3D view, its window, its panel and its wheel.
     tools/basic_viewer/ui/uv_overlay.cpp

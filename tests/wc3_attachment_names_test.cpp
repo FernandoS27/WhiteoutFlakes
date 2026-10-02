@@ -15,6 +15,7 @@
 #include <variant>
 #include <vector>
 
+using whiteout::flakes::M2AttachmentNameToSc2;
 using whiteout::flakes::Wc3AttachmentNameToSc2;
 using whiteout::flakes::Wc3TargetVolumeOf;
 namespace wem = whiteout::models::wem;
@@ -68,6 +69,25 @@ TEST_CASE("an attachment name no table row lists still takes the rule, and says 
     // A word that merely ends in "ref" is not the suffix.
     const auto shelf = Wc3AttachmentNameToSc2("Shelfref");
     CHECK(shelf.name == "Ref_Shelfref");
+}
+
+TEST_CASE("World of Warcraft attachment points take StarCraft II's names",
+          "[wc3_sc2][attachments]") {
+    // Through Warcraft III's point where it has one.
+    CHECK(M2AttachmentNameToSc2(19).name == "Ref_Origin");
+    CHECK(M2AttachmentNameToSc2(18).name == "Ref_Overhead");
+    CHECK(M2AttachmentNameToSc2(1).name == "Ref_Hand Right");
+    CHECK(M2AttachmentNameToSc2(48).name == "Ref_Foot Right");
+    CHECK(M2AttachmentNameToSc2(19).known);
+    // From World of Warcraft's words where it has none, which lands these four
+    // on StarCraft II's own keywords.
+    CHECK(M2AttachmentNameToSc2(5).name == "Ref_Shoulder Right");
+    CHECK(M2AttachmentNameToSc2(8).name == "Ref_Knee Left");
+    CHECK(M2AttachmentNameToSc2(12).name == "Ref_Back");
+    CHECK(M2AttachmentNameToSc2(55).name == "Ref_Head Top");
+    CHECK_FALSE(M2AttachmentNameToSc2(55).known);
+    CHECK(M2AttachmentNameToSc2(39).name == "Ref_Vehicle Seat 1");
+    CHECK(M2AttachmentNameToSc2(99).name == "Ref_Attachment 99");
 }
 
 TEST_CASE("the targeting volume wraps every collision shape, box corners from their pivot",

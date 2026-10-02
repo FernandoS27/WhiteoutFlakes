@@ -469,7 +469,7 @@ void EffectRuntime::initializeOnFirstTick(const EffectFrameInputs& inputs, Issue
         for (std::size_t p = 0; p < pools_[i].size(); ++p) {
             pools_[i].particle(p).setSpatialHashes(spatialReadHashes(i), spatialWriteHashes(i));
             pools_[i].particle(p).setInitSceneTime(sceneTime_);
-            pools_[i].particle(p).setInitInputs(&attributeOverrides_, inputs.dt);
+            pools_[i].particle(p).setInitAttributes(&attributeOverrides_);
         }
         pools_[i].initBatch(layer, seed, frameArena_, issues);
         for (std::size_t p = 0; p < pools_[i].size(); ++p) {
@@ -579,7 +579,7 @@ void EffectRuntime::drainPendingSpawns(std::size_t i, const EffectFrameInputs& i
         particle.setSpawnQueue(&spawnQueues_[i]);
 
         particle.setInitSceneTime(sceneTime_);
-        particle.setInitInputs(&attributeOverrides_, inputs.dt);
+        particle.setInitAttributes(&attributeOverrides_);
 
         const u32 seed = ev.parentRngState + layerRSM + kRandStateSpawnAddend;
         pools_[i].initRange(layer, seed, slot, 1U, frameArena_, issues);

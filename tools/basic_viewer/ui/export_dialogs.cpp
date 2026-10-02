@@ -259,7 +259,8 @@ void ExportDialogs::PrepareMdxChoices(const std::filesystem::path& target) {
     o.classic = caps.exportMdxClassic;
     o.wow = caps.exportMdxWow;
     const DocumentState& state = ctx_.app.Documents().ActiveState();
-    const wem::ProfileId shown = state.edit ? state.edit->DrawnProfile() : state.interchangeProfile;
+    const wem::ProfileId shown =
+        state.edit ? state.edit->DrawnProfile() : edit::DrawnProfile(state.interchangeProfile);
     o.profile = o.held && shown == wem::ProfileId::Wc3Classic ? 0 : 1;
     // Looked for once per opening, not per frame: looking runs the program.
     o.cornSyrup = LoadCornSyrupPath();

@@ -123,6 +123,8 @@ ViewerUI::ViewerUI(ViewerApp& app)
       physicsPanel_(ctx_, physicsList_, physicsOverlay_, physicsRibbon_),
       physicsWheel_(ctx_, physicsOverlay_, physicsList_, physicsPanel_, physicsRibbon_),
       skinOverlay_(ctx_),
+      sceneMergeOverlay_(ctx_),
+      portraitOverlay_(ctx_),
       viewportMenu_(ctx_, meshOverlay_, skinOverlay_),
       nodeOverlay_(ctx_),
       nodeInspector_(ctx_, nodeOverlay_),
@@ -173,7 +175,7 @@ void ViewerUI::BuildFrame() {
     viewportMenu_.Build();
     // The cube turns the free camera, so it goes while the view is a model
     // camera's: a click would move a view nobody is looking through.
-    if (viewportMenu_.ShowViewCube() && !app.Playback().ActiveCameraPreset())
+    if (viewportMenu_.ShowViewCube() && !app.Playback().ActiveCameraPreset() && !portraitOverlay_.Driving())
         BuildViewCube();
     settings_.Build();
     hotkeys_.Build();
@@ -248,6 +250,10 @@ void ViewerUI::BuildFrame() {
         physicsOverlay_.BlockForFrame();
     physicsOverlay_.Build();
     physicsWheel_.Build();
+    // The Workshop's Scene Merger, alone in its workspace.
+    sceneMergeOverlay_.Build();
+    // And its Portrait Maker, which takes the camera the frame renders with.
+    portraitOverlay_.Build();
     // Last in the Skin workspace's right-button queue, as the node wheel is in
     // Nodes: it reads the overlay's stroke, radial and New Part this frame.
     skinWheel_.Build();
@@ -261,7 +267,7 @@ void ViewerUI::BuildFrame() {
     KeepEditState();
     if (ctx_.settingsDirty) {
         SaveSettingsIni(app.Service(), app.Playback().LoopNonLooping(), app.Loader().ForceHd(),
-                        i18n::languageCode(i18n::Localizer::instance().current()));
+                        i18n::languageCode(i18n::Localizer::instance().current()), portraitOverlay_.Held());
         ctx_.settingsDirty = false;
     }
 }
@@ -654,6 +660,24 @@ void ViewerUI::HandleShortcuts() {
         if (Pressed(Hotkey::NextKey, true))
             animationTimeline_.SeekAdjacentKey(1);
     }
+    // The Scene Merger's gizmo, its group's framing, and letting the group go.
+    if (editing && state.workspace == Workspace::Workshop && state.workshop.tool == WorkshopState::Tool::SceneMerge) {
+        WorkshopState& ws = ctx_.app.Edit().Workshop();
+        if (Pressed(Hotkey::Move))
+            ws.mergeTool = edit::TransformTool::Move;
+        else if (Pressed(Hotkey::Rotate))
+            ws.mergeTool = edit::TransformTool::Rotate;
+        else if (Pressed(Hotkey::Scale))
+            ws.mergeTool = edit::TransformTool::Scale;
+        else if (Pressed(Hotkey::Frame))
+            SceneMergeOverlay::FrameGroup(ctx_.app);
+        else if (Pressed(Hotkey::Cancel) && !ws.mergeDragging)
+            ws.group.clear();
+    }
+    // The Portrait Maker's camera, aimed at the subject again.
+    if (editing && state.workspace == Workspace::Workshop && state.workshop.tool == WorkshopState::Tool::Portrait &&
+        Pressed(Hotkey::Frame))
+        PortraitOverlay::FrameSubject(ctx_.app);
     // The same transport keys drive Anim Layers' strip, while it is up.
     if (editing && state.workspace == Workspace::Workshop && state.workshop.tool == WorkshopState::Tool::AnimLayers) {
         if (Pressed(Hotkey::GoToStart))
@@ -2429,6 +2453,13 @@ bool ViewerUI::EditUvAfterSettleForShot(std::string_view panel) {
 // and out, and a third animation mirrored, reversed, at double speed and
 // played twice, paused at 40 %; `-layers-menu` holds that third bar's menu
 // open, and `-layers-baked` bakes it all.
+// `-rescale` is the Scene Rescaler at twice the size with its preview up, and
+// `-rescaled` that applied. `-merge` is the Scene Merger with the model's own
+// file (or `WDX_WORKSHOP_DONOR`'s) merged in and selected; `-merge-placed`
+// stands that group beside the model, turned to face it, at half size.
+// `-portrait` is the Portrait Maker as it opens, `-portrait-new` a new
+// portrait camera on the subject, looked through, and `-portrait-unlit` that
+// in the scene's own lighting.
 bool ViewerUI::OpenWorkshopForShot(std::string_view panel) {
     ViewerApp& app = ctx_.app;
     if (!app.Edit().Enter())
@@ -2436,6 +2467,40 @@ bool ViewerUI::OpenWorkshopForShot(std::string_view panel) {
     app.Edit().SetWorkspace(Workspace::Workshop);
     if (panel == "edit-workshop")
         return true;
+    if (panel == "edit-workshop-rescale" || panel == "edit-workshop-rescaled") {
+        WorkshopState& ws = app.Edit().Workshop();
+        ws.tool = WorkshopState::Tool::SceneRescale;
+        ws.rescaleFactor = 2.0f;
+        ws.rescalePreview = panel == "edit-workshop-rescale";
+        app.Edit().TouchWorkshop();
+        return panel != "edit-workshop-rescaled" || app.Edit().RescaleScene(2.0f);
+    }
+    if (panel.rfind("edit-workshop-portrait", 0) == 0) {
+        WorkshopState& ws = app.Edit().Workshop();
+        ws.tool = WorkshopState::Tool::Portrait;
+        ws.portraitLighting = panel != "edit-workshop-portrait-unlit";
+        if (panel != "edit-workshop-portrait")
+            PortraitOverlay::NewCamera(app);
+        return true;
+    }
+    if (panel == "edit-workshop-merge" || panel == "edit-workshop-merge-placed") {
+        WorkshopState& ws = app.Edit().Workshop();
+        ws.tool = WorkshopState::Tool::SceneMerge;
+        const char* named = std::getenv("WDX_WORKSHOP_DONOR");
+        const std::filesystem::path donor =
+            named && *named ? FsPathFromUtf8(named) : app.Documents().ActiveState().modelPath;
+        if (!app.Edit().MergeSceneModel(donor))
+            return false;
+        if (panel == "edit-workshop-merge")
+            return true;
+        const edit::EditSession* session = app.Edit().Session();
+        const edit::SceneGroup group = edit::FindGroup(session->Document().models[session->ModelIndex()], ws.group);
+        if (group.root == ::whiteout::models::wem::kInvalidNode)
+            return false;
+        const Vector3f pivot = session->Document().models[session->ModelIndex()].nodes.nodes[group.root].pivot;
+        return app.Edit().PlaceSceneGroup(edit::PlacementAbout(
+            pivot, Vector3f{120, 0, 0}, Quaternion::from_axis_angle(Vector3f{0, 0, 1}, 3.14159265f), 0.5f));
+    }
     if (panel == "edit-workshop-tracksets") {
         edit::EditSession* session = app.Edit().Session();
         if (!session)

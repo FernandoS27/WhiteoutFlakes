@@ -215,7 +215,16 @@ struct ReposeState {
 /// pick, the Anim Layers' layering and Reduce Keys' last run. The document's,
 /// so switching tabs switches them with everything else.
 struct WorkshopState {
-    enum class Tool : u8 { AnimTransfer, TrackSets, PoseStages, AnimLayers, ReduceKeys };
+    enum class Tool : u8 {
+        AnimTransfer,
+        TrackSets,
+        PoseStages,
+        AnimLayers,
+        ReduceKeys,
+        SceneRescale,
+        SceneMerge,
+        Portrait
+    };
     Tool tool = Tool::AnimTransfer;
     /// The Track Sets tool's set being edited: an index into the model's.
     u32 trackSet = 0;
@@ -270,6 +279,38 @@ struct WorkshopState {
 
     /// Reduce Keys (EDIT_MODE_KEY_OPTIMIZE_DESIGN.md §5.1).
     edit::KeyReduceState reduce;
+
+    /// Scene Rescaler (edit/scene_edits.h): the factor the next press applies,
+    /// and whether the viewport shows it first, on a copy.
+    f32 rescaleFactor = 1.0f;
+    bool rescalePreview = false;
+    std::string rescaleStatus;
+
+    /// Scene Merger: the groups merged in this tab, by their helper's name so
+    /// a renumbering never loses one, and the one the gizmo is on.
+    std::vector<std::string> groups;
+    std::string group;
+    bool mergeMatchUnits = true;
+    edit::TransformTool mergeTool = edit::TransformTool::Move;
+    std::string mergeStatus;
+    /// A gizmo drag on the group, in document space (row vectors): its helper
+    /// is drawn by it while the drag runs and until the rebuild after the
+    /// commit lands, so the group never jumps back between the two.
+    std::optional<Matrix44f> mergeDrag;
+    bool mergeDragging = false;
+
+    /// Portrait Maker (edit/portrait.h): the camera the viewfinder looks
+    /// through, a node index checked every frame (none: the first camera); how
+    /// dark the view is outside the portrait; the thirds; and whether the
+    /// portrait's own lighting is up while the tool is.
+    u32 portraitCamera = ~0u;
+    f32 portraitMask = 0.7f;
+    bool portraitThirds = false;
+    bool portraitLighting = true;
+    std::string portraitStatus;
+    /// The camera as a panel field being dragged has it, shown by the
+    /// viewfinder until the field lets go and journals it.
+    std::optional<::whiteout::models::wem::Node> portraitLive;
 };
 
 struct DocumentState {
@@ -387,7 +428,8 @@ struct DocumentState {
     /// The interchange document this tab was opened from and the profile it was
     /// picked at, kept because §1.1's predicate asks the document rather than
     /// the adapter — a `.wem` of an `.m3` opened as Warcraft III is drawn
-    /// through an `MdxModelAdapter` too. Null for a native model.
+    /// through an `MdxModelAdapter` too. Null for a native model. The profile
+    /// may be `Generic`, which is drawn as `edit::DrawnProfile` says.
     std::shared_ptr<io::WemDocument> interchangeDocument;
     ::whiteout::models::wem::ProfileId interchangeProfile =
         ::whiteout::models::wem::ProfileId::Count;

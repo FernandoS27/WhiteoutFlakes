@@ -4,8 +4,11 @@
 #include <cctype>
 #include <iterator>
 #include <limits>
+#include <optional>
 #include <string_view>
 #include <variant>
+
+#include <whiteout/models/cross/m2_wc3_attachments.h>
 
 namespace whiteout::flakes {
 
@@ -115,6 +118,14 @@ Wc3AttachmentName Wc3AttachmentNameToSc2(const std::string& name) {
         known = known || anatomy == k;
     }
     return {"Ref_" + TitleCase(base), known};
+}
+
+Wc3AttachmentName M2AttachmentNameToSc2(u32 id) {
+    namespace cross = models::cross;
+    if (const std::optional<std::string_view> wc3 = cross::M2Wc3AttachmentEquivalent(id)) {
+        return Wc3AttachmentNameToSc2(std::string(*wc3));
+    }
+    return {Wc3AttachmentNameToSc2(cross::M2AttachmentWords(id)).name, false};
 }
 
 Wc3TargetVolume Wc3TargetVolumeOf(const models::wem::Model& model) {

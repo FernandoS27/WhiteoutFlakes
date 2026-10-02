@@ -4,6 +4,7 @@
 #include "whiteout/flakes/types.h" // Vector3f
 
 #include <filesystem>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -41,8 +42,16 @@ std::filesystem::path AssetDir();
 void LoadSettingsIni(renderer::RenderService& service, bool& loopNonLoopingPolicy, bool& forceHd,
                      std::string& languageCode);
 
+// Settings a tool holds in place of the user's while it is up (the Portrait
+// Maker's lighting): saved as the user had them, never as the tool set them.
+struct HeldSettings {
+    std::optional<LightingMode> lighting;
+    std::optional<IblMode> ibl;
+    std::optional<std::string> dncModel;
+};
+
 void SaveSettingsIni(const renderer::RenderService& service, bool loopNonLoopingPolicy, bool forceHd,
-                     const std::string& languageCode);
+                     const std::string& languageCode, const HeldSettings& held = {});
 
 // Reads only the keys that must land on RenderSettings *before* the
 // render thread spins up — currently `GraphicsDebug` (the validation

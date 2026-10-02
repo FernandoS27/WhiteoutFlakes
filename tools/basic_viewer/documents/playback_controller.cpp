@@ -468,6 +468,20 @@ void PlaybackController::RefreshCameraPresets(model::Actor* hero) {
         ActivateCameraPreset(next);
 }
 
+std::optional<PlaybackController::CameraSample> PlaybackController::SampleCamera(std::string_view name) const {
+    const DocumentState& state = State();
+    const std::optional<i32> found = PresetNamed(state.camera.presets, name);
+    if (!found)
+        return std::nullopt;
+    const CameraPreset& preset = state.camera.presets[static_cast<usize>(*found)];
+    CameraSample sample;
+    sample.restEye = preset.position;
+    sample.restTarget = preset.target;
+    SamplePresetPose(preset, PresetClockOf(FocusActor(), state.sequences, service_.Scene().GetAnimationTime()),
+                     sample.eye, sample.target, sample.roll);
+    return sample;
+}
+
 void PlaybackController::UpdateCameraPresetAnimator() {
     const DocumentState& state = State();
     const auto& active = state.camera.active;

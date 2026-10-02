@@ -117,12 +117,12 @@ constexpr std::array kOptions = {
     Option{"--wgpu-backend", "", "s", Group::Viewer, "<name>",
         "Dawn's adapter under --backend webgpu (d3d11|d3d12|vulkan|gl|metal)", ROW_STRING(wgpuBackend)},
     Option{"--wem-profile", "", "s", Group::Viewer, "<name>",
-        "open a .wem as wc3_classic|wc3_reforged|wow|sc2|heroes|diablo3",
+        "open a .wem as generic|wc3_classic|wc3_reforged|wow|sc2|heroes|diablo3",
         [](CliOptions& o, Values v, std::vector<std::string>&) {
             o.wemProfile = io::WemProfileFromName(v[0]);
             if (o.wemProfile == wem::ProfileId::Count)
                 return Fail(1, "Unknown WEM profile: " + v[0] +
-                                   " (wc3_classic | wc3_reforged | wow | sc2 | heroes | diablo3)\n");
+                                   " (generic | wc3_classic | wc3_reforged | wow | sc2 | heroes | diablo3)\n");
             return Status{};
         }},
     Option{"--import-units", "", "s", Group::Viewer, "<unit>",

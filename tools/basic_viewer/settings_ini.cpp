@@ -264,7 +264,7 @@ void LoadSettingsIni(RenderService& service, bool& loopNonLoopingPolicy, bool& f
 }
 
 void SaveSettingsIni(const RenderService& service, bool loopNonLoopingPolicy, bool forceHd,
-                     const std::string& languageCode) {
+                     const std::string& languageCode, const HeldSettings& held) {
     const fs::path path = SettingsIniPath();
     // Round-trip: load existing values first so unrelated keys (older
     // settings, future additions) don't get nuked when a single setting
@@ -312,11 +312,11 @@ void SaveSettingsIni(const RenderService& service, bool loopNonLoopingPolicy, bo
     settings::Save(service.Settings(), ini, settings::kClothDeform);
     settings::Save(service.Settings(), ini, settings::kPhysicsSubstepping);
     ini.Set(KeyOf("LightingMode"),
-            ToString(static_cast<u32>(service.Settings().GetLightingMode())));
+            ToString(static_cast<u32>(held.lighting.value_or(service.Settings().GetLightingMode()))));
     ini.Set(KeyOf("HdDebugMode"), ToString(service.Settings().HdDebugMode()));
     ini.Set(KeyOf("LodOverride"), ToString(service.Settings().LodOverride()));
     ini.Set(KeyOf("Tileset"), ToString(static_cast<u32>(io::GetCurrentTileset())));
-    ini.Set(KeyOf("IblMode"), ToString(static_cast<u32>(service.Settings().GetIblMode())));
+    ini.Set(KeyOf("IblMode"), ToString(static_cast<u32>(held.ibl.value_or(service.Settings().GetIblMode()))));
     if (const auto* shadow = service.GetShadowService()) {
         const i32 cascades =
             shadow->IsEnabled() ? std::clamp(shadow->Params().cascadeCount, 1, 3) : 0;
@@ -360,7 +360,7 @@ void SaveSettingsIni(const RenderService& service, bool loopNonLoopingPolicy, bo
     if (const auto* dnc = service.GetDncService()) {
         ini.Set(KeyOf("TimeOfDay"), FloatToString(dnc->GetTimeOfDay()));
         ini.Set(KeyOf("AnimateTod"), dnc->GetTodScale() > 0.0f ? "1" : "0");
-        ini.Set(KeyOf("DncModel"), dnc->UnitMdlPath());
+        ini.Set(KeyOf("DncModel"), held.dncModel.value_or(dnc->UnitMdlPath()));
     }
 
     ini.Save(path);

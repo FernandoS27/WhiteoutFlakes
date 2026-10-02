@@ -123,6 +123,16 @@ $shots = @(
     @{ panel = "edit-physics-wheel-body";  args = @() },
     @{ panel = "edit-physics-wheel-joint"; args = @() },
     @{ panel = "edit-workshop-tracksets"; args = @() },
+    # The scene tools: the rescale previewed and applied, a merged group
+    # selected under its gizmo, and that group placed beside the model.
+    @{ panel = "edit-workshop-rescale";  args = @() },
+    @{ panel = "edit-workshop-rescaled"; args = @() },
+    @{ panel = "edit-workshop-merge";    args = @() },
+    @{ panel = "edit-workshop-merge-placed"; args = @() },
+    # The Portrait Maker's viewfinder, through the model's camera and a new one.
+    @{ panel = "edit-workshop-portrait";     args = @() },
+    @{ panel = "edit-workshop-portrait-new"; args = @() },
+    @{ panel = "edit-workshop-portrait-unlit"; args = @() },
     @{ panel = "edit-mesh-hd";         args = @() },
     @{ panel = "edit-mesh-wire";       args = @() },
     @{ panel = "edit-mesh-multi";      args = @() },

@@ -50,8 +50,8 @@ DonorModel Refused(const char* key, std::string detail = {}) {
 }
 
 /// The document's rigs detected, as every model entering the editor has them,
-/// and the first model with nodes named.
-DonorModel Finish(wem::Document document, std::string name) {
+/// and the first model with nodes named; with @p needNodes, none is a refusal.
+DonorModel Finish(wem::Document document, std::string name, bool needNodes) {
     DonorModel out;
     // The transfer poses the donor with the editor's sampler, which composes a
     // pivot rig: an explicit bind (`.m3`, `.m2`, Diablo III, glTF) is restated
@@ -72,8 +72,8 @@ DonorModel Finish(wem::Document document, std::string name) {
             out.model = m;
             break;
         }
-    if (document.models.empty() || document.models[out.model].nodes.size() == 0) {
-        out.refusal = "workshop.donor.no_nodes";
+    if (document.models.empty() || (needNodes && document.models[out.model].nodes.size() == 0)) {
+        out.refusal = document.models.empty() ? "workshop.donor.failed" : "workshop.donor.no_nodes";
         return out;
     }
     out.name = std::move(name);
@@ -84,7 +84,8 @@ DonorModel Finish(wem::Document document, std::string name) {
 /// The core both reads share: @p data, named @p path (a disk path or an
 /// archive path), through the adapter its extension names. @p provider reads
 /// what the model names beside itself.
-DonorModel LoadDonorBytes(const std::string& path, std::span<const u8> data, io::IContentProvider* provider) {
+DonorModel LoadDonorBytes(const std::string& path, std::span<const u8> data, io::IContentProvider* provider,
+                          bool needNodes) {
     const std::filesystem::path named = io::FsPathFromUtf8(path);
     const std::string name = io::PathToUtf8(named.stem());
     const std::string ext = LowerExtension(named);
@@ -95,7 +96,7 @@ DonorModel LoadDonorBytes(const std::string& path, std::span<const u8> data, io:
         std::shared_ptr<io::WemDocument> parsed = io::ParseWemDocument(data, name);
         if (!parsed)
             return Refused("workshop.donor.failed");
-        return Finish(std::move(parsed->document), name);
+        return Finish(std::move(parsed->document), name, needNodes);
     }
 
     const ContentRef ref = ContentRef::FromPath(path);
@@ -145,38 +146,39 @@ DonorModel LoadDonorBytes(const std::string& path, std::span<const u8> data, io:
     if (!exported.diagnostics.empty())
         std::fprintf(stderr, "[viewer] Workshop: %zu conversion diagnostic(s) reading %s\n",
                      exported.diagnostics.size(), name.c_str());
-    return Finish(std::move(*exported.document), name);
+    return Finish(std::move(*exported.document), name, needNodes);
 }
 
 } // namespace
 
-DonorModel LoadDonorModel(const std::filesystem::path& file, io::IContentProvider* provider) {
+DonorModel LoadDonorModel(const std::filesystem::path& file, io::IContentProvider* provider, bool needNodes) {
     // glTF reads its buffers beside itself, so it takes the path.
     if (io::LooksLikeGltfPath(file)) {
         std::shared_ptr<io::WemDocument> parsed = io::ParseGltfFile(file);
         if (!parsed)
             return Refused("workshop.donor.failed");
-        return Finish(std::move(parsed->document), io::PathToUtf8(file.stem()));
+        return Finish(std::move(parsed->document), io::PathToUtf8(file.stem()), needNodes);
     }
     // So do the DCC formats: an OBJ's materials are a second file.
     if (io::LooksLikeInterchangePath(file)) {
         std::shared_ptr<io::WemDocument> parsed = io::ParseInterchangeFile(file);
         if (!parsed)
             return Refused("workshop.donor.failed");
-        return Finish(std::move(parsed->document), io::PathToUtf8(file.stem()));
+        return Finish(std::move(parsed->document), io::PathToUtf8(file.stem()), needNodes);
     }
     std::ifstream in(file, std::ios::binary);
     if (!in)
         return Refused("workshop.donor.unreadable");
     const std::vector<u8> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    return LoadDonorBytes(io::PathToUtf8(file), std::span<const u8>(bytes.data(), bytes.size()), provider);
+    return LoadDonorBytes(io::PathToUtf8(file), std::span<const u8>(bytes.data(), bytes.size()), provider,
+                          needNodes);
 }
 
-DonorModel LoadStorageDonor(const std::string& archivePath, io::IContentProvider& provider) {
+DonorModel LoadStorageDonor(const std::string& archivePath, io::IContentProvider& provider, bool needNodes) {
     const std::optional<std::vector<u8>> bytes = provider.ReadFile(archivePath);
     if (!bytes)
         return Refused("workshop.donor.unreadable");
-    return LoadDonorBytes(archivePath, std::span<const u8>(bytes->data(), bytes->size()), &provider);
+    return LoadDonorBytes(archivePath, std::span<const u8>(bytes->data(), bytes->size()), &provider, needNodes);
 }
 
 } // namespace whiteout::flakes::edit

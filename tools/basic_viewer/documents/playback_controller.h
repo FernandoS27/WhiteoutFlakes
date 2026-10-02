@@ -17,6 +17,7 @@
 #include <filesystem>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace whiteout::flakes::renderer {
@@ -101,6 +102,17 @@ public:
     void RefreshCameraPresets(renderer::model::Actor* hero);
     /// Keep an animated preset tracking the sequence.
     void UpdateCameraPresetAnimator();
+    /// The model camera named @p name, in render space: where it rests, and
+    /// where its animation has it now. Empty when the drawn model lists none
+    /// by that name (a camera made since the last rebuild).
+    struct CameraSample {
+        Vector3f restEye{0, 0, 0};
+        Vector3f restTarget{0, 0, 0};
+        Vector3f eye{0, 0, 0};
+        Vector3f target{0, 0, 0};
+        f32 roll = 0.0f;
+    };
+    std::optional<CameraSample> SampleCamera(std::string_view name) const;
     /// Frame the free camera on the focus model, from where it looks now:
     /// Preview's Frame, which has no selection to frame.
     void FrameFocusActor();

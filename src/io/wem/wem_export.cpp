@@ -12,6 +12,7 @@
 #include <whiteout/models/m2/sequence_loader.h>
 #include <whiteout/models/wem/materials/ops.h>
 #include <whiteout/models/wem/wmo_converter.h>
+#include <whiteout/textures/blp/blp.h>
 #endif
 #if WDX_ENABLE_M3
 #include "io/m3/m3_model_adapter.h"
@@ -23,10 +24,13 @@
 #include "io/d3/d3_model_adapter.h"
 #endif
 
+#include <whiteout/models/cross/m2_wc3_attachments.h>
 #include <whiteout/models/cross/m2_wc3_emitters.h>
+#include <whiteout/models/cross/m2_wc3_lights.h>
 #include <whiteout/models/cross/m2_wc3_sequences.h>
 #include <whiteout/models/wem/anim/crossing.h>
 #include <whiteout/models/wem/converters.h>
+#include <whiteout/models/wem/inline_models.h>
 #include <whiteout/models/wem/nodes/remove.h>
 #include <whiteout/models/wem/physics/bake.h>
 #include <whiteout/models/wem/physics/crossing.h>
@@ -36,10 +40,13 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include <functional>
+#include <optional>
 #include <span>
 #include <string>
 #include <unordered_map>
 #include <utility>
+#include <variant>
 
 namespace whiteout::flakes::io {
 
@@ -217,6 +224,34 @@ void AppendWmoDoodads(wem::Document& document, const WmoModelAdapter& wmo, wem::
                          std::to_string(unresolved) +
                              " doodad(s) name a model that is not on screen; their attachments stay empty");
     }
+}
+
+/// A texture's mean alpha, shader 23's layer heights, read through what the WMO
+/// itself was read through.
+std::function<std::optional<f32>(const wem::TextureRef&)> WmoMeanAlpha(IContentProvider* provider) {
+    if (provider == nullptr)
+        return {};
+    return [provider](const wem::TextureRef& ref) -> std::optional<f32> {
+        const auto* fileId = std::get_if<wem::TextureFileDataId>(&ref.key);
+        const std::optional<std::vector<u8>> bytes =
+            provider->ReadFile(fileId ? ContentRef::FromFileId(fileId->value) : ContentRef::FromPath(ref.path));
+        if (!bytes)
+            return std::nullopt;
+        ::whiteout::textures::blp::Parser parser;
+        auto texture = parser.parse(*bytes);
+        if (!texture || texture->width() == 0 || texture->height() == 0)
+            return std::nullopt;
+        texture->format(::whiteout::textures::PixelFormat::RGBA8);
+        const ::whiteout::textures::MipLevel& top = texture->mipLevel(0);
+        const std::span<const u8> rgba = texture->data().subspan(top.offset);
+        const std::size_t texels = static_cast<std::size_t>(top.width) * top.height;
+        if (rgba.size() < texels * 4)
+            return std::nullopt;
+        u64 sum = 0;
+        for (std::size_t i = 0; i < texels; ++i)
+            sum += rgba[i * 4 + 3];
+        return static_cast<f32>(static_cast<f64>(sum) / (255.0 * static_cast<f64>(texels)));
+    };
 }
 #endif
 
@@ -410,6 +445,7 @@ WemExportResult ExportModelToWem(renderer::model::IModelSource& source, IContent
         result.formatId = "wmo";
         wem::WmoImportOptions wmoOptions;
         wmoOptions.doodadSets.assign(wmo->DoodadSets().begin(), wmo->DoodadSets().end());
+        wmoOptions.meanAlpha = WmoMeanAlpha(wmo->Provider());
         wem::Result<wem::Document> converted = wem::WmoConverter{}.fromWmo(wmo->SourceModel(), wmoOptions);
         result.diagnostics = std::move(converted.diagnostics);
         if (!converted.ok()) {
@@ -862,9 +898,9 @@ MdxExportResult ConvertWemToMdx(const wem::Document& document, const MdxExportOp
     result.scale = staged.rescaled;
     result.keys = staged.keys;
 
-    // World of Warcraft's particle emitters and animation names become Warcraft
-    // III's, and its events leave, in the staged document, where every length
-    // is already Warcraft III's.
+    // World of Warcraft's particle emitters, animation, attachment names and
+    // lights become Warcraft III's, and its events leave, in the staged
+    // document, where every length is already Warcraft III's.
     const wem::Document* toWrite = staged.document;
     const auto writable = [&]() -> wem::Document& {
         if (toWrite != &scratch) {
@@ -902,6 +938,18 @@ MdxExportResult ConvertWemToMdx(const wem::Document& document, const MdxExportOp
         result.diagnostics.append(
             ::whiteout::models::cross::CrossM2Sequences(writable()).diagnostics);
     }
+    const auto carriesM2Attachments = [](const wem::Document& doc) {
+        for (const wem::Model& model : doc.models)
+            for (const wem::Node& node : model.nodes.nodes)
+                if (node.kind == wem::NodeKind::Attachment &&
+                    node.native.find("m2AttachmentId") != nullptr)
+                    return true;
+        return false;
+    };
+    if (carriesM2Attachments(*toWrite)) {
+        result.diagnostics.append(
+            ::whiteout::models::cross::CrossM2Attachments(writable()).diagnostics);
+    }
     const auto carriesM2Events = [](const wem::Document& doc) {
         for (const wem::Model& model : doc.models)
             if (std::any_of(model.nodes.nodes.begin(), model.nodes.nodes.end(), IsM2Event))
@@ -910,6 +958,31 @@ MdxExportResult ConvertWemToMdx(const wem::Document& document, const MdxExportOp
     };
     if (carriesM2Events(*toWrite))
         DropM2Events(writable(), result.diagnostics);
+    const auto carriesWowLights = [](const wem::Document& doc) {
+        for (const wem::Model& model : doc.models)
+            for (const wem::Node& node : model.nodes.nodes)
+                if (node.kind == wem::NodeKind::Light && (node.native.find("wmoLightSource") != nullptr ||
+                                                          node.native.find("m2LightType") != nullptr))
+                    return true;
+        return false;
+    };
+    if (carriesWowLights(*toWrite)) {
+        result.diagnostics.append(::whiteout::models::cross::CrossM2Lights(writable()).diagnostics);
+    }
+    // MDX holds one model, so a WMO's doodads go into it, every crossing above
+    // already made.
+    const auto carriesDoodads = [](const wem::Document& doc) {
+        if (doc.models.size() < 2)
+            return false;
+        for (const wem::Node& node : doc.models.front().nodes.nodes)
+            if (const auto* attachment = std::get_if<wem::AttachmentPayload>(&node.payload))
+                if (attachment->model != wem::kInvalidIndex && node.native.find("wmoDoodad") != nullptr)
+                    return true;
+        return false;
+    };
+    if (carriesDoodads(*toWrite)) {
+        result.diagnostics.append(wem::InlineAttachedModels(writable(), 0).diagnostics);
+    }
     // A file for the classic game has no CORN chunk; its PopcornFX emitters go
     // out as helpers. Only here: the in-memory view of an SD look keeps them.
     const auto carriesCorn = [](const wem::Document& doc) {

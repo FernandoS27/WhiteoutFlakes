@@ -155,7 +155,15 @@
 // legs, played by Walk), edit-workshop-layers (Anim Layers: Attack blended in
 // over Stand and a third animation mirrored, reversed and at double speed, at
 // 40 %, with the layer strip under the view), edit-workshop-layers-menu (the
-// third bar's menu held open) and edit-workshop-layers-baked (it all, baked).
+// third bar's menu held open) and edit-workshop-layers-baked (it all, baked),
+// edit-workshop-rescale (the Scene Rescaler at x2, previewed) and
+// edit-workshop-rescaled (that applied), edit-workshop-merge (the Scene Merger
+// with the model's own file, or WDX_WORKSHOP_DONOR's, merged and selected) and
+// edit-workshop-merge-placed (that group beside the model, turned, halved),
+// edit-workshop-portrait (the Portrait Maker as it opens: the viewfinder
+// through the model's first camera, in the portrait's lighting) and
+// edit-workshop-portrait-new (a new portrait camera on the subject) and
+// edit-workshop-portrait-unlit (that in the scene's own lighting).
 // edit-physics (the Physics workspace as it opens), edit-physics-ragdoll (a
 // ragdoll made from the rig and picked), edit-physics-preview (that, falling in
 // the preview), edit-physics-rest (that, five seconds on, at rest on the grid),

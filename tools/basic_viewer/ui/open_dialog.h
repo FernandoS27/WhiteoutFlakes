@@ -41,7 +41,7 @@ public:
     void Build();
 
     /// The `--ui-shot` harness: the picker for the active document, which must
-    /// be one. The first row selected, as the recording had it.
+    /// be one.
     bool OpenForShot();
 
 private:

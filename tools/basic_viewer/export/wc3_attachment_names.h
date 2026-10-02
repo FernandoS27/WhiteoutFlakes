@@ -25,6 +25,12 @@ struct Wc3AttachmentName {
 ///        (WC3_TO_SC2_COMPLETION_PLAN.md §4.1).
 Wc3AttachmentName Wc3AttachmentNameToSc2(const std::string& name);
 
+/// @brief A World of Warcraft attachment id under the same rule: through
+///        Warcraft III's point where it has one (`Base` -> `Ref_Origin`), else
+///        from World of Warcraft's words (`Ref_Shoulder Right`, one of StarCraft
+///        II's own keywords). `known` is whether Warcraft III has the point.
+Wc3AttachmentName M2AttachmentNameToSc2(u32 id);
+
 /// Where StarCraft II's targeting volume sits on a Warcraft III model
 /// (WC3_TO_SC2_COMPLETION_PLAN.md C3.2): the box around every collision shape,
 /// and a bone scale that makes the volume's 0.5 sphere 0.72 of that box's

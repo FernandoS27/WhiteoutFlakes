@@ -35,6 +35,8 @@
 #include "ui/physics_ribbon.h"
 #include "ui/physics_timeline.h"
 #include "ui/physics_wheel.h"
+#include "ui/portrait_overlay.h"
+#include "ui/scene_merge_overlay.h"
 #include "ui/node_overlay.h"
 #include "ui/create_key_dialog.h"
 #include "ui/mesh_wheel.h"
@@ -118,7 +120,7 @@ public:
     bool EditorWantsMouse() const {
         return nodeOverlay_.WantsMouse() || meshOverlay_.WantsMouse() ||
                elementOverlay_.WantsMouse() || skinOverlay_.WantsMouse() || uvOverlay_.WantsMouse() ||
-               physicsOverlay_.WantsMouse();
+               physicsOverlay_.WantsMouse() || sceneMergeOverlay_.WantsMouse() || portraitOverlay_.WantsMouse();
     }
     /// The wheel, which only the element levels ever take, and only while a
     /// Connect or Loop Cut preview is reading it as a segment count
@@ -229,6 +231,11 @@ private:
     /// posed pick, and the element states and weight view it hands the
     /// renderer. Declared before the menu and the panel, which both read it.
     SkinOverlay skinOverlay_;
+    /// The Workshop's Scene Merger view: its groups picked and placed.
+    SceneMergeOverlay sceneMergeOverlay_;
+    /// The Workshop's Portrait Maker view: the viewfinder through the portrait
+    /// camera, and the portrait's lighting while it is up.
+    PortraitOverlay portraitOverlay_;
     /// The label in the 3D view's corner and every display option behind it.
     ViewportMenu viewportMenu_;
     /// The Nodes workspace: the viewport overlay, which the frame builds last

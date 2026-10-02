@@ -217,6 +217,10 @@ public:
     M2ModelAdapter* DoodadModel(u32 index) const noexcept {
         return index < doodadModels_.size() ? doodadModels_[index].get() : nullptr;
     }
+    /// @brief What the root, its groups and its detail doodads were read through.
+    IContentProvider* Provider() const noexcept {
+        return provider_;
+    }
 
 private:
     // The texture key a slot value names: `#<fileDataID>`, or the MOTX name.

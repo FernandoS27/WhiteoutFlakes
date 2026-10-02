@@ -77,8 +77,8 @@ bool EditableProfile(wem::ProfileId profile);
 /// session's own profile.
 wem::ProfileId DrawnProfile(wem::ProfileId profile);
 
-/// The profile Edit Mode enters @p document as. @p shown is what the tab
-/// draws it as, and wins when it is editable and carried; otherwise the carried
+/// The profile Edit Mode enters @p document as. @p shown is what the tab was
+/// opened as, and wins when it is editable and carried; otherwise the carried
 /// Warcraft III profile the render mode names (@p hd), then the other, then
 /// `Generic`. `ProfileId::Count` when the document carries none of the three.
 wem::ProfileId EntryProfile(const wem::Document& document, wem::ProfileId shown, bool hd);

@@ -31,7 +31,9 @@
 #include "ui/node_list_window.h"
 #include "ui/node_overlay.h"
 #include "ui/open_dialog.h"
+#include "ui/portrait_overlay.h"
 #include "ui/profile_panel.h"
+#include "ui/scene_merge_editor.h"
 #include "ui/workshop_panel.h"
 #include "ui/setting_rows.h"
 #include "ui/settings_window.h"
@@ -513,7 +515,36 @@ void Ribbon::BuildEditGroup() {
 // tooltip, as Merge's is.
 void Ribbon::BuildWorkshopGroup() {
     ViewerApp& app = ctx_.app;
+    const bool merging = app.Edit().Workshop().tool == WorkshopState::Tool::SceneMerge;
+    const bool portrait = app.Edit().Workshop().tool == WorkshopState::Tool::Portrait;
     ui::RibbonGroup(i18n::tr("ribbon.group.workshop"), ui::Icon::Merge, [&] {
+        // The Portrait Maker takes nothing in: its camera is the model's own.
+        if (portrait) {
+            if (ui::RibbonButton("##workshop.portrait.new", ui::Icon::Nodes, i18n::tr("portrait.camera.new"), true,
+                                 false))
+                PortraitOverlay::NewCamera(app);
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("%s", i18n::tr("portrait.camera.new.tip"));
+            if (ui::RibbonButton("##workshop.portrait.frame", ui::Icon::FrameKeys, i18n::tr("portrait.frame"), true,
+                                 false))
+                PortraitOverlay::FrameSubject(app);
+            if (ImGui::IsItemHovered())
+                ui::Tooltip(hotkeys::WithKeys(i18n::tr("portrait.frame.tip"), hotkeys::Hotkey::Frame).c_str());
+            return;
+        }
+        // The Scene Merger takes a model in; every other tool, a donor.
+        if (merging) {
+            if (ui::RibbonButton("##workshop.merge", ui::Icon::Open, i18n::tr("merge.pick"), true, false))
+                SceneMergeEditor::PickModel(app);
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("%s", i18n::tr("merge.pick.tip"));
+            if (ui::RibbonButton("##workshop.merge.storage", ui::Icon::Storage, i18n::tr("merge.storage"), true,
+                                 app.Explorer().PickingModel()))
+                SceneMergeEditor::PickModelFromStorage(app);
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("%s", i18n::tr("merge.storage.tip"));
+            return;
+        }
         if (ui::RibbonButton("##workshop.pick", ui::Icon::Open, i18n::tr("workshop.donor.pick"), true, false))
             WorkshopPanel::PickDonor(app);
         if (ImGui::IsItemHovered())

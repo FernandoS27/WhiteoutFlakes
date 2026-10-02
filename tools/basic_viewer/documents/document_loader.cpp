@@ -3,6 +3,7 @@
 #include "documents/document_manager.h"
 #include "documents/model_formats.h"
 #include "documents/playback_controller.h"
+#include "edit/edit_scope.h"
 #include "session/storage_session.h"
 
 #include "io/file_content_provider.h"
@@ -20,6 +21,7 @@
 #include "whiteout/flakes/util/path_utf8.h"
 
 #include <whiteout/models/mdx/mdx.h>
+#include <whiteout/models/wem/retarget.h>
 
 #include <cstdio>
 #include <exception>
@@ -66,6 +68,12 @@ bool DocumentLoader::OpenModelAsync(const fs::path& path) {
         std::fprintf(stderr, "[viewer] file not found: %s\n", io::PathToUtf8(path).c_str());
         return false;
     }
+    // An interchange file opens as a profile, and nobody here picked one: the
+    // document's own answers, as in LoadModel. Opened without one, the scene
+    // took no profile's render mode — SD — under the Reforged set it drew.
+    const ModelFormat* format = FindModelFormat(path);
+    if (format && IsInterchangeKind(format->kind))
+        return OpenWemAs(path, nullptr, ProfileId::Count);
     const bool effect = IsModelKind(path, ModelKind::Effect);
 
     // The game FIRST: which storage this load needs is decided by the file, so
@@ -109,10 +117,22 @@ void DocumentLoader::OpenNextQueued(bool tasksBusy) {
 
 namespace {
 
+namespace wem = ::whiteout::models::wem;
+
+/// An FBX, OBJ or glTF states its rig with explicit binds, which the editor
+/// does not edit (edit_scope.h). Restated once here, as the profile its
+/// `Generic` set is drawn as, the tab holds the skeleton every spawn draws; a
+/// model with no nodes has nothing to restate but still names a rig.
+void RestateAsDrawn(wem::Document& document) {
+    wem::RetargetSkeleton(document, edit::DrawnProfile(ProfileId::Generic));
+    for (wem::Model& model : document.models)
+        model.nodes.rig = wem::RigConvention::PivotRelative;
+}
+
 /// The document an interchange file opens as, by its format, its numbers read
 /// as @p units when there are any to read.
 std::shared_ptr<io::WemDocument> ParseInterchange(const fs::path& path, ModelKind kind,
-                                                  std::optional<::whiteout::models::wem::LengthUnit> units) {
+                                                  std::optional<wem::LengthUnit> units) {
     std::shared_ptr<io::WemDocument> document;
     switch (kind) {
     case ModelKind::Wem:
@@ -126,8 +146,11 @@ std::shared_ptr<io::WemDocument> ParseInterchange(const fs::path& path, ModelKin
     default:
         return nullptr;
     }
-    if (document && units)
-        io::ReadUnitsAs(*document, ::whiteout::models::wem::CentimetresPer(*units));
+    if (!document)
+        return nullptr;
+    if (units)
+        io::ReadUnitsAs(*document, wem::CentimetresPer(*units));
+    RestateAsDrawn(document->document);
     return document;
 }
 
@@ -320,8 +343,9 @@ bool DocumentLoader::LoadModelInto(Document& doc, const fs::path& path) {
         // The mode comes from the PROFILE, not a probe: "is this Reforged" is
         // which Warcraft III profile was picked. Every other profile is SD for
         // the reason `.m2` and `.m3` are — its frame is the scene product's.
-        ApplyRenderMode((forceHd_ || io::WemProfileIsHd(pendingWemProfile_)) ? RenderMode::HD
-                                                                            : RenderMode::SD);
+        // `Generic` names no game and is drawn as its Reforged derive.
+        const ProfileId drawn = edit::DrawnProfile(pendingWemProfile_);
+        ApplyRenderMode((forceHd_ || io::WemProfileIsHd(drawn)) ? RenderMode::HD : RenderMode::SD);
         service_.Loader().RequestClearAll();
 
         std::shared_ptr<io::WemDocument> document = pendingWemDocument_;
@@ -332,7 +356,7 @@ bool DocumentLoader::LoadModelInto(Document& doc, const fs::path& path) {
                          io::PathToUtf8(path).c_str());
             return false;
         }
-        model::Actor* hero = service_.Loader().SpawnWemDocument(*document, pendingWemProfile_);
+        model::Actor* hero = service_.Loader().SpawnWemDocument(*document, drawn);
         if (!hero) {
             // A new model has no path to name, so it is named by what it calls
             // itself, which is the only name it has.

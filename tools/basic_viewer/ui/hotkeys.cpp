@@ -48,14 +48,15 @@ constexpr Command kCommands[] = {
      {K(kCtrl | ImGuiKey_Enter), K(kCtrl | ImGuiKey_KeypadEnter)}},
     {H::Cancel, "cancel", G::General, kEverywhere, {K(ImGuiKey_Escape)}},
 
-    {H::Move, "move", G::Transform, kEditing, {K(ImGuiKey_W)}},
-    {H::Rotate, "rotate", G::Transform, kEditing, {K(ImGuiKey_E)}},
-    {H::Scale, "scale", G::Transform, kAnimations | kMesh | kUv | kPhysics, {K(ImGuiKey_R)}},
+    // The Workshop's Scene Merger places a group with them.
+    {H::Move, "move", G::Transform, kEditing | kWorkshop, {K(ImGuiKey_W)}},
+    {H::Rotate, "rotate", G::Transform, kEditing | kWorkshop, {K(ImGuiKey_E)}},
+    {H::Scale, "scale", G::Transform, kAnimations | kMesh | kUv | kPhysics | kWorkshop, {K(ImGuiKey_R)}},
 
     {H::Hide, "hide", G::View, kRig | kMesh | kSkin | kPhysics, {K(ImGuiKey_H)}},
     {H::Isolate, "isolate", G::View, kRig | kMesh | kSkin | kPhysics, {K(kShift | ImGuiKey_H)}},
     {H::ShowAll, "show_all", G::View, kRig | kMesh | kSkin | kPhysics, {K(kCtrl | ImGuiKey_H)}},
-    {H::Frame, "frame", G::View, kPreview | kEditing, {K(ImGuiKey_Z)}},
+    {H::Frame, "frame", G::View, kPreview | kEditing | kWorkshop, {K(ImGuiKey_Z)}},
     {H::FrameWindow, "frame_window", G::View, kAnimations | kUv, {K(ImGuiKey_F)}},
     {H::IsolateHold, "isolate_hold", G::View, kRig, {K(ImGuiKey_Q)}, 0, true},
     {H::CycleDepth, "cycle_depth", G::View, kRig, {K(ImGuiKey_X)}},

@@ -501,6 +501,12 @@ void EditSession::FollowGeometry(const EditStep& step, bool forward) {
         // actor built before it would draw the old rest, or the pose twice.
         if (std::holds_alternative<RebindEdit>(step))
             RequestRebuild();
+        // So did a rescale, a merge and a placement, to the meshes they name.
+        if (std::holds_alternative<SceneImageEdit>(step) || std::holds_alternative<ScenePlaceEdit>(step)) {
+            for (const u32 mesh : ReshapesMeshes(step))
+                MoveCounters(mesh, true);
+            RequestRebuild();
+        }
         return;
     }
     const bool renumbers = geometry && geometry->renumbers;
@@ -692,6 +698,9 @@ void EditSession::FollowClips(const EditStep& step, bool forward) {
         if (strip.clip != wem::kInvalidIndex && strip.clip >= document_.clips.size())
             strip.clip = wem::kInvalidIndex;
     }
+    if ((std::holds_alternative<SceneImageEdit>(step) || std::holds_alternative<ScenePlaceEdit>(step)) &&
+        strip.clip != wem::kInvalidIndex && strip.clip >= document_.clips.size())
+        strip.clip = wem::kInvalidIndex;
     if (const auto* remove = std::get_if<ClipRemoveEdit>(&step);
         remove && strip.clip != wem::kInvalidIndex) {
         if (forward && strip.clip == remove->index)
@@ -716,6 +725,10 @@ void EditSession::FollowClips(const EditStep& step, bool forward) {
         if (timeline.clip >= document_.clips.size())
             timeline.clip = wem::kInvalidIndex;
     }
+    // A merge's undo takes its loops away, a placement's its frame loop.
+    if ((std::holds_alternative<SceneImageEdit>(step) || std::holds_alternative<ScenePlaceEdit>(step)) &&
+        timeline.clip != wem::kInvalidIndex && timeline.clip >= document_.clips.size())
+        timeline.clip = wem::kInvalidIndex;
     if (const auto* remove = std::get_if<ClipRemoveEdit>(&step)) {
         const u32 at = remove->index;
         if (forward && timeline.clip != wem::kInvalidIndex) {

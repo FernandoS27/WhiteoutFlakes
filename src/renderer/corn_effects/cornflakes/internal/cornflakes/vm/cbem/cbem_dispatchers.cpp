@@ -388,6 +388,30 @@ inline u32 eventCountBetweenTimestamps(const SamplerEventStream& stream, f32 t0,
     return count;
 }
 
+f32 pkLerp(f32 a, f32 b, f32 f) noexcept {
+    return a + f * (b - a);
+}
+
+f32 maskFinite(f32 v) noexcept {
+    return std::isfinite(v) ? v : 0.0F;
+}
+
+BytecodeExecContext::EventCacheEntry* allocGeneratorCache(BytecodeExecContext& ctx, u32 key,
+                                                          u32 count) noexcept {
+    auto* entry = allocEventCacheEntry(ctx, key);
+    if (entry == nullptr) {
+        return nullptr;
+    }
+    entry->count = count;
+    entry->countDup = count;
+    entry->currentElementIdx = 0;
+    entry->forwardFlag = 0;
+    entry->childBase = static_cast<u32>(ctx.generatorCursors.size());
+    ctx.generatorCursors.resize(entry->childBase + count);
+    ctx.generatorTimes.resize(entry->childBase + count);
+    return entry;
+}
+
 bool dispatchEventStreamGenerate(const CBEMInstruction& ins, BytecodeExecContext& ctx,
                                  RegisterValue& out, IssueBag& issues,
                                  const SamplerEventStream& stream) noexcept {
@@ -417,23 +441,10 @@ bool dispatchEventStreamGenerate(const CBEMInstruction& ins, BytecodeExecContext
     ctx.lastGenerateCount = count;
     ctx.lastGenerateValid = true;
 
-    const u32 cappedCount =
-        std::min<u32>(count, static_cast<u32>(BytecodeExecContext::kMaxPendingPositions));
-    for (u32 i = 0; i < cappedCount; ++i) {
-        ctx.lastGenerateTs[i] = 1.0F;
-
-        ctx.lastGenerateLerpedTimes[i] = ctx.timeWindowEnd;
-    }
-
-    if (auto* entry = allocEventCacheEntry(ctx, key)) {
-        entry->count = count;
-        entry->countDup = count;
-        entry->currentElementIdx = 0;
-        entry->forwardFlag = 0;
-        for (u32 i = 0; i < cappedCount; ++i) {
-            entry->particleIndices[i] = i;
-            entry->tFractions[i] = ctx.lastGenerateTs[i];
-            entry->lerpedTimes[i] = ctx.lastGenerateLerpedTimes[i];
+    if (const auto* entry = allocGeneratorCache(ctx, key, count)) {
+        for (u32 i = 0; i < count; ++i) {
+            ctx.generatorCursors[entry->childBase + i] = 1.0F;
+            ctx.generatorTimes[entry->childBase + i] = ctx.timeWindowEnd;
         }
     }
     return true;
@@ -458,15 +469,29 @@ bool dispatchGenerate(const CBEMInstruction& ins, BytecodeExecContext& ctx, Regi
         return false;
     }
 
-    const f32 offsets = offsetsReg.lanes[0];
-    const f32 intervals = intervalsReg.lanes[0];
-    const f32 carry = accum.lanes[0];
+    RegisterValue startTimesReg;
+    RegisterValue endTimesReg;
+    if (!readFnArg(ins, 3, ctx, startTimesReg, issues) ||
+        !readFnArg(ins, 4, ctx, endTimesReg, issues)) {
+        return false;
+    }
+    const f32 carry = maskFinite(accum.lanes[0]);
+    const f32 offset = maskFinite(offsetsReg.lanes[0]);
+    const f32 interval = maskFinite(intervalsReg.lanes[0]);
     const i32 priorTotal = laneAsI32(accum, 1);
-    const f32 advance = (intervals > 1e-12F) ? (offsets / intervals) : 0.0F;
-    const f32 totalF = carry + advance;
-    const i32 count = (totalF > 0.0F) ? static_cast<i32>(totalF) : 0;
-    const f32 newCarry = totalF - static_cast<f32>(count);
-    const i32 newTotal = priorTotal + count;
+
+    f32 newCount = 0.0F;
+    f32 newCarry = carry;
+    u32 count = 0;
+    if (interval > 1e-12F) {
+        newCount = offset * (1.0F / interval);
+        const f32 total = std::max(0.0F, carry + newCount);
+        if (total > 1e-10F) {
+            count = static_cast<u32>(total);
+        }
+        newCarry = total - std::floor(total);
+    }
+    const i32 newTotal = priorTotal + static_cast<i32>(count);
 
     const u32 key = ctx.simUnitScratchCounter;
     ctx.simUnitScratchCounter = key + 1U;
@@ -477,36 +502,20 @@ bool dispatchGenerate(const CBEMInstruction& ins, BytecodeExecContext& ctx, Regi
     setLaneI32(out, 1, newTotal);
     setLaneI32(out, 2, static_cast<i32>(key));
 
-    ctx.lastGenerateCount = static_cast<u32>(count);
+    ctx.lastGenerateCount = count;
     ctx.lastGenerateValid = true;
 
-    const u32 cappedCount = std::min<u32>(
-        static_cast<u32>(count), static_cast<u32>(BytecodeExecContext::kMaxPendingPositions));
-    if (advance > 0.0F) {
-        const f32 step = 1.0F / advance;
-        for (u32 i = 0; i < cappedCount; ++i) {
-            const f32 raw = step * (static_cast<f32>(i + 1U) - carry);
-            const f32 clamped = (raw > 1.0F) ? 1.0F : (raw < 0.0F ? 0.0F : raw);
-            ctx.lastGenerateTs[i] = clamped;
-            ctx.lastGenerateLerpedTimes[i] =
-                ctx.timeWindowStart + (ctx.timeWindowEnd - ctx.timeWindowStart) * clamped;
-        }
-    } else {
-        for (u32 i = 0; i < cappedCount; ++i) {
-            ctx.lastGenerateTs[i] = 1.0F;
-            ctx.lastGenerateLerpedTimes[i] = ctx.timeWindowEnd;
-        }
-    }
-
-    if (auto* entry = allocEventCacheEntry(ctx, key)) {
-        entry->count = static_cast<u32>(count);
-        entry->countDup = static_cast<u32>(count);
-        entry->currentElementIdx = 0;
-        entry->forwardFlag = 0;
-        for (u32 i = 0; i < cappedCount; ++i) {
-            entry->particleIndices[i] = i;
-            entry->tFractions[i] = ctx.lastGenerateTs[i];
-            entry->lerpedTimes[i] = ctx.lastGenerateLerpedTimes[i];
+    if (const auto* entry = allocGeneratorCache(ctx, key, count); entry != nullptr && count > 0U) {
+        const f32 timeStart =
+            pkLerp(ctx.timeWindowStart, ctx.timeWindowEnd, maskFinite(startTimesReg.lanes[0]));
+        const f32 timeEnd =
+            pkLerp(ctx.timeWindowStart, ctx.timeWindowEnd, maskFinite(endTimesReg.lanes[0]));
+        const f32 tStep = (newCount <= 1e-8F) ? 0.0F : 1.0F / newCount;
+        f32 tCur = -carry * tStep;
+        for (u32 k = 0; k < count; ++k) {
+            tCur = std::min(tCur + tStep, 1.0F);
+            ctx.generatorCursors[entry->childBase + k] = tCur;
+            ctx.generatorTimes[entry->childBase + k] = pkLerp(timeStart, timeEnd, tCur);
         }
     }
     return true;
@@ -540,25 +549,13 @@ bool dispatchTrigger(const CBEMInstruction& ins, BytecodeExecContext& ctx, Regis
 
     ctx.lastGenerateCount = isTriggered;
     ctx.lastGenerateValid = true;
-    if (isTriggered != 0U) {
+    if (const auto* entry = allocGeneratorCache(ctx, key, isTriggered);
+        entry != nullptr && isTriggered != 0U) {
         const f32 frac = fractionReg.lanes[0];
         const f32 clamped = (frac > 1.0F) ? 1.0F : (frac < 0.0F ? 0.0F : frac);
-        ctx.lastGenerateTs[0] = clamped;
-
-        ctx.lastGenerateLerpedTimes[0] =
+        ctx.generatorCursors[entry->childBase] = clamped;
+        ctx.generatorTimes[entry->childBase] =
             ctx.timeWindowStart + (ctx.timeWindowEnd - ctx.timeWindowStart) * clamped;
-    }
-
-    if (auto* entry = allocEventCacheEntry(ctx, key)) {
-        entry->count = isTriggered;
-        entry->countDup = isTriggered;
-        entry->currentElementIdx = 0;
-        entry->forwardFlag = 0;
-        if (isTriggered != 0U) {
-            entry->particleIndices[0] = 0;
-            entry->tFractions[0] = ctx.lastGenerateTs[0];
-            entry->lerpedTimes[0] = ctx.lastGenerateLerpedTimes[0];
-        }
     }
     return true;
 }
@@ -628,18 +625,16 @@ bool dispatchInitPayload(const CBEMInstruction& ins, BytecodeExecContext& ctx, R
     }
 
     u32 count = 0;
+    u32 genKey = 0;
     const u32 nargs = valueArgCount(ins);
     RegisterValue eventKeyReg;
     if (nargs >= 1U && readValueArg(ins, nargs - 1U, ctx, eventKeyReg, issues)) {
-        const u32 genKey = laneAsU32(eventKeyReg, 2);
-        for (const auto& e : ctx.eventCaches) {
-            if (e.valid && e.key == genKey) {
-                count = e.count;
-                break;
-            }
+        genKey = laneAsU32(eventKeyReg, 2);
+        if (const auto* gen = findEventCacheEntry(ctx, genKey)) {
+            count = gen->count;
         }
     }
-    setPendingKickCount(ctx, eventId, count);
+    setPendingKickCount(ctx, eventId, count, genKey);
     out = RegisterValue::scalarI(0);
     return true;
 }
@@ -661,7 +656,9 @@ bool dispatchKick(const CBEMInstruction& ins, BytecodeExecContext& ctx, Register
         }
         eventId = laneAsU32(eventIdReg, 0);
     }
-    const u32 count = takePendingKickCount(ctx, eventId);
+    const auto pendingKick = takePendingKick(ctx, eventId);
+    const u32 count = pendingKick.count;
+    const auto* gen = findEventCacheEntry(ctx, pendingKick.genKey);
 
     BytecodeExecContext::PendingPayloadElement pendingPayload{};
     for (auto& slot : ctx.pendingPayloadElements) {
@@ -690,9 +687,13 @@ bool dispatchKick(const CBEMInstruction& ins, BytecodeExecContext& ctx, Register
             ev.sequenceIndex = i;
             ev.parentSelfId = parentSelfId;
             ev.parentRngState = parentRng;
-            if (i < pendingPayload.positionCount) {
+            if (pendingPayload.positionCount == BytecodeExecContext::kEveryChild) {
                 ev.hasSpawnPosition = true;
-                ev.spawnPosition = pendingPayload.positions[i];
+                ev.spawnPosition = ctx.pendingPositions[pendingPayload.positionBase];
+                ev.spawnPositionPayloadId = pendingPayload.positionPayloadId;
+            } else if (i < pendingPayload.positionCount) {
+                ev.hasSpawnPosition = true;
+                ev.spawnPosition = ctx.pendingPositions[pendingPayload.positionBase + i];
                 ev.spawnPositionPayloadId = pendingPayload.positionPayloadId;
             }
             if (pendingPayload.hasOrientation) {
@@ -720,9 +721,9 @@ bool dispatchKick(const CBEMInstruction& ins, BytecodeExecContext& ctx, Register
             }
             ev.floatSlots = pendingPayload.floatSlots;
 
-            if (i < BytecodeExecContext::kMaxPendingPositions) {
-                ev.subFrameFraction = ctx.lastGenerateTs[i];
-                ev.lerpedTime = ctx.lastGenerateLerpedTimes[i];
+            if (gen != nullptr && i < gen->count) {
+                ev.subFrameFraction = ctx.generatorCursors[gen->childBase + i];
+                ev.lerpedTime = ctx.generatorTimes[gen->childBase + i];
             }
             ctx.spawnQueue->events.push_back(ev);
         }
@@ -847,34 +848,33 @@ bool dispatchBuildPayloadElement(const CBEMInstruction& ins, BytecodeExecContext
         return true;
     }
     if (fWidth == 3U) {
-        const u32 count =
-            ctx.lastGenerateValid
-                ? std::min<u32>(ctx.lastGenerateCount,
-                                static_cast<u32>(BytecodeExecContext::kMaxPendingPositions))
-                : 0U;
-        slot->positionCount = count;
+        RegisterValue keys;
+        const u32 genKey = readFnArg(ins, 0, ctx, keys, issues) ? laneAsU32(keys, 2) : 0U;
+        const auto* gen = findEventCacheEntry(ctx, genKey);
+        const u32 count = (gen != nullptr) ? gen->count : 0U;
         slot->positionPayloadId = payloadElementId;
-        for (u32 i = 0; i < count; ++i) {
-            const f32 t = ctx.lastGenerateTs[i];
+        slot->positionBase = static_cast<u32>(ctx.pendingPositions.size());
+        slot->positionCount = count;
+        for (u32 k = 0; k < count; ++k) {
+            const f32 t = ctx.generatorCursors[gen->childBase + k];
+            std::array<f32, 3> v{};
             for (u8 lane = 0; lane < 3; ++lane) {
                 const f32 a = payloadA.lanes[lane];
                 const f32 b = payloadB.lanes[lane];
-                f32 v;
                 if (semByte == 0U) {
-                    v = a;
+                    v[lane] = a;
                 } else if (semByte == 2U && hasDerivatives) {
                     const f32 t2 = t * t;
                     const f32 t3 = t2 * t;
                     const f32 h10 = t3 - 2.0F * t2 + t;
                     const f32 h11 = t3 - t2;
-                    const f32 ad = payloadAd.lanes[lane];
-                    const f32 bd = payloadBd.lanes[lane];
-                    v = a + (b - a) * t + h10 * ad + h11 * bd;
+                    v[lane] = a + (b - a) * t + h10 * payloadAd.lanes[lane] +
+                              h11 * payloadBd.lanes[lane];
                 } else {
-                    v = a + (b - a) * t;
+                    v[lane] = pkLerp(a, b, t);
                 }
-                slot->positions[i][lane] = v;
             }
+            ctx.pendingPositions.push_back(v);
         }
     }
     return true;
@@ -993,32 +993,20 @@ bool dispatchAppendPayload(const CBEMInstruction& ins, BytecodeExecContext& ctx,
             }
         }
         if (nameId == payloadNameId("Position") && b.width == 3U) {
-            const BytecodeExecContext::EventCacheEntry* gen = nullptr;
-            for (const auto& e : ctx.eventCaches) {
-                if (e.valid && e.key == b.genKey) {
-                    gen = &e;
-                    break;
-                }
-            }
-            const u32 count =
-                (gen != nullptr)
-                    ? std::min<u32>(gen->count,
-                                    static_cast<u32>(BytecodeExecContext::kMaxPendingPositions))
-                    : 0U;
+            const auto* gen = findEventCacheEntry(ctx, b.genKey);
+            const u32 count = (gen != nullptr) ? gen->count : 0U;
             slot->positionPayloadId = nameId;
+            slot->positionBase = static_cast<u32>(ctx.pendingPositions.size());
             if (count == 0U || b.semByte == 0U) {
-                slot->positionCount = static_cast<u32>(BytecodeExecContext::kMaxPendingPositions);
-                for (std::size_t i = 0; i < BytecodeExecContext::kMaxPendingPositions; ++i) {
-                    slot->positions[i] = {b.value[0], b.value[1], b.value[2]};
-                }
+                ctx.pendingPositions.push_back({b.value[0], b.value[1], b.value[2]});
+                slot->positionCount = BytecodeExecContext::kEveryChild;
             } else {
                 slot->positionCount = count;
-                for (u32 i = 0; i < count; ++i) {
-                    const f32 t = gen->tFractions[i];
-                    for (u8 lane = 0; lane < 3; ++lane) {
-                        slot->positions[i][lane] =
-                            b.valueA[lane] + (b.valueB[lane] - b.valueA[lane]) * t;
-                    }
+                for (u32 k = 0; k < count; ++k) {
+                    const f32 t = ctx.generatorCursors[gen->childBase + k];
+                    ctx.pendingPositions.push_back({pkLerp(b.valueA[0], b.valueB[0], t),
+                                                    pkLerp(b.valueA[1], b.valueB[1], t),
+                                                    pkLerp(b.valueA[2], b.valueB[2], t)});
                 }
             }
         }

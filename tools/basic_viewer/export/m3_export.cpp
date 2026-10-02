@@ -10,6 +10,7 @@
 #include "texture_bakes.h"
 #include "texture_codec.h"
 #include "texture_io.h"
+#include "wc3_attachment_names.h"
 #include "wc3_to_sc2_export.h"
 
 #include "io/d3/d3_types.h"
@@ -420,6 +421,42 @@ void RestateM2SequenceNames(wem::Document& document, wem::Diagnostics& diagnosti
     }
     diagnostics.append(::whiteout::models::cross::CrossM2Sequences(document).diagnostics);
     RenameSequencesForSc2(document, diagnostics);
+}
+
+/// Name World of Warcraft attachment points as StarCraft II's, on the WEM node
+/// so the ATT_ and its bone agree.
+void RestateM2AttachmentNames(wem::Document& document, wem::Diagnostics& diagnostics) {
+    if (document.defaultProfile != wem::ProfileId::Wow) {
+        return;
+    }
+    u32 matched = 0;
+    u32 kept = 0;
+    for (wem::Model& model : document.models) {
+        for (wem::Node& node : model.nodes.nodes) {
+            const wem::NativeBag::Entry* id = node.native.find("m2AttachmentId");
+            if (node.kind != wem::NodeKind::Attachment || id == nullptr || id->value < 0 ||
+                id->value > 0xFFFFFFFF) {
+                continue;
+            }
+            const Wc3AttachmentName renamed = M2AttachmentNameToSc2(static_cast<u32>(id->value));
+            node.name = renamed.name;
+            ++(renamed.known ? matched : kept);
+        }
+    }
+    if (matched != 0) {
+        diagnostics.info(wem::DiagCode::LossyKindConversion,
+                         std::to_string(matched) +
+                             " attachment point(s) renamed through Warcraft III's "
+                             "('HandRight' -> 'Ref_Hand Right')",
+                         wem::ElementRef(wem::ElementKind::Document, 0), wem::ProfileId::Sc2);
+    }
+    if (kept != 0) {
+        diagnostics.info(wem::DiagCode::LossyKindConversion,
+                         std::to_string(kept) +
+                             " attachment point(s) Warcraft III has no name for are named from "
+                             "World of Warcraft's words ('ShoulderRight' -> 'Ref_Shoulder Right')",
+                         wem::ElementRef(wem::ElementKind::Document, 0), wem::ProfileId::Sc2);
+    }
 }
 
 /// Slower than a tile (or a turn) in ten minutes is a still image.
@@ -1005,9 +1042,10 @@ M3ExportReport ExportInChain(const M3ExportRequest& request, M3ExportChain& chai
     // A constant-rate UV scroll becomes a keyed global-loop clip; the derive
     // twins its channels into the target set with everything else. Diablo III
     // and World of Warcraft clip names take the StarCraft II vocabulary on the
-    // way.
+    // way, as do World of Warcraft attachment points.
     RestateD3SequenceNames(document, report.diagnostics);
     RestateM2SequenceNames(document, report.diagnostics);
+    RestateM2AttachmentNames(document, report.diagnostics);
     SynthesizeUvRateClips(document);
 
     // The repoint precedes the conversion (see PlanTextures); the writes can

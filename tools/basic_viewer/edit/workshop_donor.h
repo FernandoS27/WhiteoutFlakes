@@ -43,12 +43,15 @@ struct DonorModel {
 };
 
 /// @p file read as a donor. @p provider reads what a model names beside
-/// itself (a `.skin`, a Diablo III appearance).
-DonorModel LoadDonorModel(const std::filesystem::path& file, io::IContentProvider* provider);
+/// itself (a `.skin`, a Diablo III appearance). Without @p needNodes a model
+/// with no node is read too: the Scene Merger takes a plain mesh.
+DonorModel LoadDonorModel(const std::filesystem::path& file, io::IContentProvider* provider,
+                          bool needNodes = true);
 
 /// @p archivePath read out of the storage @p provider browses (the Storage
 /// Explorer's), and its siblings through the same storage. Pump thread only,
 /// as every provider read.
-DonorModel LoadStorageDonor(const std::string& archivePath, io::IContentProvider& provider);
+DonorModel LoadStorageDonor(const std::string& archivePath, io::IContentProvider& provider,
+                            bool needNodes = true);
 
 } // namespace whiteout::flakes::edit

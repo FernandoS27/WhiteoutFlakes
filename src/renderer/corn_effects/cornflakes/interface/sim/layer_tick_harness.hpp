@@ -94,14 +94,12 @@ public:
         initSceneTime_ = t;
     }
 
-    /// Local fix (WhiteoutFlakes, not upstream): what the host set on the
-    /// effect's attributes, and the frame's dt, for a newborn's init to read as
-    /// its evolve does. Without it init reads every attribute's default and a dt
-    /// of 0.
-    void setInitInputs(const std::vector<std::pair<std::string, std::array<f32, 4>>>* attributes,
-                       f32 dt) noexcept {
+    /// What the host set on the effect's attributes, for a newborn's init to
+    /// read as its evolve does. Without it init reads every attribute's default.
+    /// No dt: init reads `scene.dt` as 0, as it does in the engine.
+    void setInitAttributes(
+        const std::vector<std::pair<std::string, std::array<f32, 4>>>* attributes) noexcept {
         initAttributes_ = attributes;
-        initSceneDt_ = dt;
     }
 
     void setEffectIsRunning(bool running) noexcept {
@@ -330,7 +328,6 @@ private:
     f32 effectAge_ = 0.0F;
     f32 initSceneTime_ = 0.0F;
     const std::vector<std::pair<std::string, std::array<f32, 4>>>* initAttributes_ = nullptr;
-    f32 initSceneDt_ = 0.0F;
     bool effectIsRunning_ = true;
     f32 timeWindowEnd_ = 0.0F;
     f32 timeWindowStart_ = 0.0F;

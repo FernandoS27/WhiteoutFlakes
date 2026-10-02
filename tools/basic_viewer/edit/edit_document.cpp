@@ -314,11 +314,15 @@ bool EditService::Enter() {
     // A `.wem` shown as a profile the editor does not edit — opened as
     // StarCraft II beside a Warcraft III set — is drawn as another file from
     // here on, so the mode follows it as it would a `.wem` opened as that one.
-    if (state.interchangeDocument && edit::DrawnProfile(profile) != state.interchangeProfile)
+    if (state.interchangeDocument &&
+        edit::DrawnProfile(profile) != edit::DrawnProfile(state.interchangeProfile))
         loader_.ApplyRenderMode(loader_.ForceHd() || io::WemProfileIsHd(edit::DrawnProfile(profile))
                                     ? RenderMode::HD
                                     : RenderMode::SD);
 
+    // Named the document's default, as Make Active names it, so a saved `.wem`
+    // opens as what was being edited. Always within one game: nothing converts.
+    buffer->defaultProfile = profile;
     state.edit = std::make_unique<edit::EditSession>(std::move(*buffer), profile);
     edit::SeedSession(*state.edit, defaults_);
     state.edit->SetPhysicsCommit(&edit::SymmetricCommit);
@@ -353,7 +357,7 @@ bool EditService::EnterOpened() {
         return false;
     wem::ProfileId profile = wem::ProfileId::Count;
     if (Refusal(&profile) != edit::EditRefusal::None ||
-        edit::DrawnProfile(profile) != state.interchangeProfile)
+        edit::DrawnProfile(profile) != edit::DrawnProfile(state.interchangeProfile))
         return false;
     return Enter();
 }
@@ -966,7 +970,8 @@ void EditService::FeedPose(DocumentState& state, model::Actor& actor) {
         }
     }
     if (!pose) {
-        actor.hostOverrides.clear();
+        if (!FeedSceneDrag(state, actor))
+            actor.hostOverrides.clear();
         return;
     }
     std::vector<i32> targets(document.models[model].nodes.size(), -1);

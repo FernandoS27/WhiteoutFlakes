@@ -269,12 +269,6 @@ bool LayerTickHarness::initParticle(const LayerProgram& layer, IArena& arena, Is
             externals().set(slot, RegisterValue::scalar(initSceneTime_));
         }
     }
-    if (const auto* sd = findBindingByName(layer.initProgram.externals, "scene.dt")) {
-        const u16 slot = resolveExternalSlot(*sd);
-        if (slot < externalCount_) {
-            externals().set(slot, RegisterValue::scalar(initSceneDt_));
-        }
-    }
 
     lastExecuted_ = 0;
     lastInstructions_ = 0;

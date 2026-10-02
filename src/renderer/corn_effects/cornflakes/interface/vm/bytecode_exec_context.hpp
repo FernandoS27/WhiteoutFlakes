@@ -15,6 +15,7 @@
 #include <array>
 #include <cstddef>
 #include <span>
+#include <vector>
 
 namespace whiteout::cornflakes {
 
@@ -149,14 +150,18 @@ struct BytecodeExecContext {
 
     bool inInitScope = false;
 
+    /// What `initPayload` staged for a kick: its child count and the generator key that
+    /// produced them (the engine reads that generator's cache, not the last one run).
     struct PendingKickPayload {
         u32 eventId = 0;
         u32 count = 0;
+        u32 genKey = 0;
         bool valid = false;
     };
     std::array<PendingKickPayload, 8> pendingKickPayloads{};
 
-    static constexpr std::size_t kMaxPendingPositions = 64U;
+    static constexpr u32 kEveryChild = 0xFFFFFFFFU;
+
     struct PendingPayloadElement {
         u32 eventId = 0;
 
@@ -164,8 +169,8 @@ struct BytecodeExecContext {
         u32 orientationPayloadId = 0;
         u32 intPayloadId = 0;
         u32 boolPayloadId = 0;
+        u32 positionBase = 0;
         u32 positionCount = 0;
-        std::array<std::array<f32, 3>, kMaxPendingPositions> positions{};
         bool hasOrientation = false;
         std::array<f32, 4> orientation{0.0F, 0.0F, 0.0F, 1.0F};
 
@@ -189,9 +194,6 @@ struct BytecodeExecContext {
 
     u32 lastGenerateCount = 0;
     bool lastGenerateValid = false;
-    std::array<f32, kMaxPendingPositions> lastGenerateTs{};
-
-    std::array<f32, kMaxPendingPositions> lastGenerateLerpedTimes{};
 
     bool selfKillRequested = false;
 
@@ -204,13 +206,16 @@ struct BytecodeExecContext {
         u32 countDup = 0;
 
         u32 forwardFlag = 0;
-        std::array<u32, kMaxPendingPositions> particleIndices{};
-        std::array<f32, kMaxPendingPositions> tFractions{};
-        std::array<f32, kMaxPendingPositions> lerpedTimes{};
+        u32 childBase = 0;
         bool valid = false;
     };
     static constexpr std::size_t kMaxEventCacheEntries = 16U;
     std::array<EventCacheEntry, kMaxEventCacheEntries> eventCaches{};
+
+    std::vector<f32> generatorCursors;
+    std::vector<f32> generatorTimes;
+
+    std::vector<std::array<f32, 3>> pendingPositions;
 
     u32 simUnitScratchCounter = 0;
 
@@ -223,6 +228,10 @@ struct BytecodeExecContext {
 
         lastGenerateValid = false;
         lastGenerateCount = 0U;
+
+        generatorCursors.clear();
+        generatorTimes.clear();
+        pendingPositions.clear();
 
         builtPayloadIndex.valid = false;
 
@@ -244,7 +253,9 @@ struct BytecodeExecContext {
     }
 };
 
-static_assert(sizeof(BytecodeExecContext) == 25368,
+inline constexpr std::size_t kBytecodeExecContextPoolBytes =
+    2U * sizeof(std::vector<f32>) + sizeof(std::vector<std::array<f32, 3>>);
+static_assert(sizeof(BytecodeExecContext) - kBytecodeExecContextPoolBytes == 6552,
               "BytecodeExecContext size changed -- update the M-3 field census above, "
               "resetPerScopeRun(), and the arithmetic in SIMT_MIGRATION_PLAN.md §0 and §5/B4");
 
@@ -267,10 +278,12 @@ inline BytecodeExecContext::EventCacheEntry* allocEventCacheEntry(BytecodeExecCo
     return nullptr;
 }
 
-inline void setPendingKickCount(BytecodeExecContext& ctx, u32 eventId, u32 count) noexcept {
+inline void setPendingKickCount(BytecodeExecContext& ctx, u32 eventId, u32 count,
+                                u32 genKey = 0U) noexcept {
     for (auto& p : ctx.pendingKickPayloads) {
         if (p.valid && p.eventId == eventId) {
             p.count = count;
+            p.genKey = genKey;
             return;
         }
     }
@@ -278,21 +291,38 @@ inline void setPendingKickCount(BytecodeExecContext& ctx, u32 eventId, u32 count
         if (!p.valid) {
             p.eventId = eventId;
             p.count = count;
+            p.genKey = genKey;
             p.valid = true;
             return;
         }
     }
 }
 
-inline u32 takePendingKickCount(BytecodeExecContext& ctx, u32 eventId) noexcept {
+/// @brief Consume the pending kick for `eventId`. A default (count 0) if none is pending.
+inline BytecodeExecContext::PendingKickPayload takePendingKick(BytecodeExecContext& ctx,
+                                                               u32 eventId) noexcept {
     for (auto& p : ctx.pendingKickPayloads) {
         if (p.valid && p.eventId == eventId) {
-            const u32 c = p.count;
+            const BytecodeExecContext::PendingKickPayload taken = p;
             p.valid = false;
-            return c;
+            return taken;
         }
     }
-    return 0U;
+    return {};
+}
+
+inline u32 takePendingKickCount(BytecodeExecContext& ctx, u32 eventId) noexcept {
+    return takePendingKick(ctx, eventId).count;
+}
+
+inline const BytecodeExecContext::EventCacheEntry* findEventCacheEntry(
+    const BytecodeExecContext& ctx, u32 key) noexcept {
+    for (const auto& e : ctx.eventCaches) {
+        if (e.valid && e.key == key) {
+            return &e;
+        }
+    }
+    return nullptr;
 }
 
 }

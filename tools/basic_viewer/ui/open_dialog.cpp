@@ -1,6 +1,7 @@
 #include "ui/open_dialog.h"
 
 #include "app/viewer_app.h"
+#include "edit/edit_scope.h"
 #include "io/wem/interchange_import.h"
 #include "io/wem/wem_import.h"
 #include "localization.h"
@@ -44,14 +45,6 @@ void OpenDialog::PickAndOpen() {
         return;
     if (auto document = ctx_.app.Loader().PeekWemDocument(*picked)) {
         Ask(*picked, std::move(document));
-        // The document's own default preselected: the row a plain open would use.
-        const auto preferred = io::DefaultWemProfile(document_->document);
-        for (usize i = 0; i < options_.size(); ++i) {
-            if (options_[i].profile == preferred) {
-                selection_ = static_cast<i32>(i);
-                break;
-            }
-        }
         return;
     }
     // Async: an `.m2` or `.m3` picked here may need a game install that is not
@@ -71,8 +64,25 @@ bool OpenDialog::OpenForShot() {
 void OpenDialog::Ask(const std::filesystem::path& path, std::shared_ptr<io::WemDocument> document) {
     document_ = std::move(document);
     path_ = path;
+    // Only what the file carries: a derive is always an approximation, and the
+    // Profiles workspace is where one is made on purpose. `Generic` names no
+    // game, but the viewer draws it as Reforged and edits it as itself
+    // (edit::DrawnProfile), so its row is a choice too.
     options_ = io::WemProfileOptions(document_->document);
+    std::erase_if(options_, [](const io::WemProfileOption& option) { return !option.carried; });
+    for (io::WemProfileOption& option : options_)
+        option.supported = io::WemProfileOpenable(edit::DrawnProfile(option.profile));
+    std::stable_partition(options_.begin(), options_.end(),
+                          [](const io::WemProfileOption& option) { return option.supported; });
+    // The profile it was saved as preselected: the document's default, which
+    // Edit Mode keeps on the profile being edited.
     selection_ = 0;
+    for (usize i = 0; i < options_.size(); ++i) {
+        if (options_[i].supported && options_[i].profile == document_->document.defaultProfile) {
+            selection_ = static_cast<i32>(i);
+            break;
+        }
+    }
     unitCentimetres_ = document_->units.readAs;
     openRequested_ = true;
 }
@@ -82,9 +92,8 @@ void OpenDialog::Clear() {
     options_.clear();
 }
 
-// Every row the file could be opened as, in the order io::WemProfileOptions ranks
-// them: carried first, derives after, and the ones this build cannot open last
-// and disabled — with the reason, because a file that says "Diablo III" and a
+// Every profile the file carries, the ones this build cannot open last and
+// disabled — with the reason, because a file that says "Diablo III" and a
 // dialog with no Diablo III row reads as a bug.
 void OpenDialog::Build() {
     if (openRequested_) {
@@ -111,16 +120,11 @@ void OpenDialog::Build() {
             selection_ = static_cast<i32>(i);
         ImGui::EndDisabled();
 
-        // What the row costs, said on the row. "Derived" is the load-bearing one:
-        // it is always lossy (§6.6), and the alternative to saying so is a model
-        // that quietly renders as an approximation of itself.
         ImGui::SameLine();
         if (!option.supported)
             ImGui::TextDisabled("— %s", io::WemProfileUnsupportedReason(option.profile));
-        else if (option.carried)
-            ImGui::TextDisabled("— %s", i18n::tr(option.drawn ? "dialog.wem.carried" : "dialog.wem.carried_undrawn"));
         else
-            ImGui::TextDisabled("— %s", i18n::tr("dialog.wem.derived"));
+            ImGui::TextDisabled("— %s", i18n::tr(option.drawn ? "dialog.wem.carried" : "dialog.wem.carried_undrawn"));
     }
 
     BuildUnits();

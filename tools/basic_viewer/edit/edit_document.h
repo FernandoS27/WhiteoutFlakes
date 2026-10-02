@@ -355,6 +355,21 @@ public:
     /// Anim Layers' playhead to @p ms, the actor pinned there again.
     void SeekWorkshopLayers(u32 ms);
 
+    // ---- The Workshop's scene tools (scene_edits.h) ----
+    /// Scene Rescaler: every length of the document at @p factor, its
+    /// emitters' included, as one journal entry; the outcome in the state's
+    /// `rescaleStatus`.
+    bool RescaleScene(f32 factor);
+    /// Scene Merger: @p file merged into the model under a group of its own,
+    /// which is then the selected one, as one journal entry; the outcome in
+    /// the state's `mergeStatus`.
+    bool MergeSceneModel(const std::filesystem::path& file);
+    /// The same for a model out of a storage, read through @p provider.
+    bool MergeSceneModelFromStorage(const std::string& archivePath,
+                                    const std::shared_ptr<io::IContentProvider>& provider);
+    /// The selected group moved by @p placement (document space), one entry.
+    bool PlaceSceneGroup(const ::whiteout::models::wem::Placement& placement);
+
     // ---- Keeping the picture honest (§10) ----
     /// Rebuild the actor from the buffer now. What the Apply button calls.
     bool Apply();
@@ -494,6 +509,12 @@ private:
     /// Both picks' second half: the donor read, or its refusal said; @p from is
     /// what the panel's tooltip names it by.
     bool AdoptWorkshopDonor(edit::DonorModel donor, const std::string& from);
+    /// The Scene Merger's picks' second half: the model merged, or why not.
+    bool MergeSceneDonor(edit::DonorModel donor, const std::string& from);
+    /// The Scene Merger's drag as @p actor's override on the group's helper,
+    /// while it runs and until the rebuild after its commit lands; false
+    /// when there is none.
+    bool FeedSceneDrag(DocumentState& state, renderer::model::Actor& actor);
     /// A tab switch is seen a frame late (plan C46): an open gesture in the
     /// session left is applied into it, and its rebuild waits for the tab.
     void SettleSwitchedAway();

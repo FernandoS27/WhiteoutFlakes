@@ -1,0 +1,495 @@
+#include "ui/portrait_overlay.h"
+
+#include "app/viewer_app.h"
+#include "camera_project.h"
+#include "documents/document_manager.h"
+#include "documents/playback_controller.h"
+#include "edit/edit_document.h"
+#include "edit/edit_session.h"
+#include "edit/edit_space.h"
+#include "edit/node_create.h"
+#include "edit/node_edits.h"
+#include "edit/portrait.h"
+#include "imgui_theme.h"
+#include "localization.h"
+#include "renderer/dnc/dnc_catalog.h"
+#include "renderer/dnc/dnc_service.h"
+#include "renderer/model/model_instance.h"
+#include "renderer/render_service.h"
+#include "renderer/scene_manager.h"
+#include "ui/ui_context.h"
+#include "ui/ui_layout.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <variant>
+
+namespace whiteout::flakes {
+
+namespace {
+
+namespace model = renderer::model;
+namespace wem = ::whiteout::models::wem;
+
+constexpr f32 kPi = 3.14159265f;
+/// Radians a pixel of a right drag turns the camera: half the free orbit's,
+/// since a portrait is framed to the pixel.
+constexpr f32 kOrbitPerPixel = 0.01f;
+/// A wheel notch walks the camera a tenth of the way in, or zooms the lens 5%.
+constexpr f32 kDollyPerNotch = 0.9f;
+constexpr f32 kZoomPerNotch = 0.95f;
+/// How long the wheel rests before its moves are journalled as one.
+constexpr f32 kWheelSettle = 0.35f;
+constexpr f32 kMinFov = 1.0f * kPi / 180.0f;
+constexpr f32 kMaxFov = 170.0f * kPi / 180.0f;
+
+bool InPortrait(const DocumentState& state) {
+    return state.mode == ViewerMode::Edit && state.workspace == Workspace::Workshop &&
+           state.workshop.tool == WorkshopState::Tool::Portrait;
+}
+
+bool Warcraft(wem::ProfileId profile) {
+    return profile == wem::ProfileId::Wc3Classic || profile == wem::ProfileId::Wc3Reforged;
+}
+
+DocumentState* StateOfScene(ViewerApp& app, u32 scene) {
+    for (i32 i = 0; i < app.Documents().Count(); ++i)
+        if (Document* document = app.Documents().At(i); document && document->scene == scene)
+            return &document->state;
+    return nullptr;
+}
+
+/// The length a document unit is on screen: the actor's scale.
+f32 RenderScale(const Matrix44f& toRender) {
+    return ::whiteout::transform_normal(Vector3f{1, 0, 0}, toRender).length();
+}
+
+/// Where @p ray meets the plane through @p point facing @p normal.
+std::optional<Vector3f> OnPlane(const Vector3f& origin, const Vector3f& direction, const Vector3f& point,
+                                const Vector3f& normal) {
+    const f32 along = direction.dot(normal);
+    if (std::abs(along) < 1e-6f)
+        return std::nullopt;
+    return origin + direction * ((point - origin).dot(normal) / along);
+}
+
+} // namespace
+
+PortraitOverlay::PortraitOverlay(UiContext& ctx) : ctx_(ctx) {}
+
+u32 PortraitOverlay::CameraOf(const wem::NodeTree& tree, const WorkshopState& ws) {
+    if (ws.portraitCamera < tree.size() && !tree.nodes[ws.portraitCamera].removed &&
+        tree.nodes[ws.portraitCamera].kind == wem::NodeKind::Camera)
+        return ws.portraitCamera;
+    const std::vector<u32> cameras = edit::CameraNodes(tree);
+    return cameras.empty() ? wem::kInvalidNode : cameras.front();
+}
+
+bool PortraitOverlay::CommitCamera(ViewerApp& app, u32 node, wem::Node value) {
+    edit::EditSession* session = app.Edit().Session();
+    wem::NodeTree* tree = session ? session->Nodes() : nullptr;
+    if (!tree)
+        return false;
+    return session->Commit(edit::SetCamera(*tree, node, std::move(value)));
+}
+
+void PortraitOverlay::NewCamera(ViewerApp& app) {
+    edit::EditSession* session = app.Edit().Session();
+    wem::NodeTree* tree = session ? session->Nodes() : nullptr;
+    if (!tree)
+        return;
+    const wem::Document& document = session->Document();
+    wem::Node node = edit::BeginDraft(edit::CreateTool::Camera, *tree, wem::kInvalidNode, {}).node;
+    auto* payload = std::get_if<wem::CameraPayload>(&node.payload);
+    if (!payload)
+        return;
+    const edit::PortraitShot shot =
+        edit::DefaultPortraitShot(document.models[session->ModelIndex()], document.space, payload->fov);
+    node = edit::Aimed(std::move(node), shot.aim);
+    payload = std::get_if<wem::CameraPayload>(&node.payload);
+    payload->nearClip = shot.nearClip;
+    payload->farClip = shot.farClip;
+    edit::NodeAddEdit add = edit::AddNode(*tree, std::move(node));
+    if (add.empty())
+        return;
+    const u32 made = add.node;
+    session->Commit(std::move(add));
+    WorkshopState& ws = app.Edit().Workshop();
+    ws.portraitCamera = made;
+    ws.portraitStatus.clear();
+    // The drawn model lists the camera, and so animates it, once rebuilt.
+    app.Edit().SyncIfStale();
+}
+
+void PortraitOverlay::FrameSubject(ViewerApp& app) {
+    edit::EditSession* session = app.Edit().Session();
+    wem::NodeTree* tree = session ? session->Nodes() : nullptr;
+    if (!tree)
+        return;
+    const u32 camera = CameraOf(*tree, app.Edit().Workshop());
+    if (camera == wem::kInvalidNode) {
+        NewCamera(app);
+        return;
+    }
+    if (!edit::PlaceableCamera(*tree, camera))
+        return;
+    const wem::Document& document = session->Document();
+    const wem::Node& node = tree->nodes[camera];
+    const auto* payload = std::get_if<wem::CameraPayload>(&node.payload);
+    if (!payload)
+        return;
+    // The default shot's distance, along the line the camera looks now.
+    const edit::PortraitShot shot =
+        edit::DefaultPortraitShot(document.models[session->ModelIndex()], document.space, payload->fov);
+    const edit::CameraAim aim = edit::AimOf(node);
+    Vector3f back = aim.eye - aim.target;
+    const f32 length = back.length();
+    back = length > 1e-6f ? back * (1.0f / length) : edit::FrontOf(document.space);
+    edit::CameraAim framed;
+    framed.target = shot.aim.target;
+    framed.eye = shot.aim.target + back * (shot.aim.eye - shot.aim.target).length();
+    CommitCamera(app, camera, edit::Aimed(node, framed));
+}
+
+PortraitOverlay::Frame PortraitOverlay::FrameRect() const {
+    // Centred on the view, where the projection's axis is, and as large as
+    // fits the part of it no panel covers.
+    const ImGuiViewport* vp = ImGui::GetMainViewport();
+    const ImVec2 centre(vp->Pos.x + vp->Size.x * 0.5f, vp->Pos.y + vp->Size.y * 0.5f);
+    const ui::Rect open = ui::ViewportRect(ctx_.app);
+    const f32 margin = 28.0f * ImGuiDpiScale();
+    f32 halfW = std::min(centre.x - open.min.x, open.max.x - centre.x) - margin;
+    f32 halfH = std::min(centre.y - open.min.y, open.max.y - centre.y) - margin;
+    if (halfW < 40.0f || halfH < 40.0f) {
+        halfH = vp->Size.y * 0.3f;
+        halfW = halfH * edit::kPortraitAspect;
+    }
+    if (halfW > halfH * edit::kPortraitAspect)
+        halfW = halfH * edit::kPortraitAspect;
+    else
+        halfH = halfW / edit::kPortraitAspect;
+    Frame frame;
+    frame.min = ImVec2(centre.x - halfW, centre.y - halfH);
+    frame.max = ImVec2(centre.x + halfW, centre.y + halfH);
+    frame.share = vp->Size.y > 1.0f ? 2.0f * halfH / vp->Size.y : 1.0f;
+    return frame;
+}
+
+void PortraitOverlay::Build() {
+    ViewerApp& app = ctx_.app;
+    DocumentState& state = app.Documents().ActiveState();
+    edit::EditSession* session = app.Edit().Session();
+    model::Actor* actor = app.Playback().FocusActor();
+    const u32 scene = app.Documents().ActiveScene();
+    const bool shown = InPortrait(state) && session && actor;
+    if (held_ && (!shown || held_->scene != scene))
+        End();
+    wantsMouse_ = false;
+    driving_ = false;
+    if (!shown)
+        return;
+    if (!held_)
+        Begin(scene);
+
+    WorkshopState& ws = state.workshop;
+    HoldLighting(ws.portraitLighting && Warcraft(session->DrawnProfile()));
+
+    const wem::Document& document = session->Document();
+    const wem::NodeTree& tree = document.models[session->ModelIndex()].nodes;
+    const u32 camera = CameraOf(tree, ws);
+    if (pending_ && pendingNode_ != camera) {
+        pending_.reset();
+        drag_ = Drag::None;
+    }
+    const Frame frame = FrameRect();
+    renderer::Camera& view = app.Service().Scene().Camera();
+    if (camera == wem::kInvalidNode) {
+        // Nothing to look through (the last camera undone): the free camera,
+        // framed as a portrait would be.
+        if (state.camera.locked && held_->drove) {
+            state.camera.locked = false;
+            view.SetOrbitFromPose(view.GetSource(), view.GetTarget());
+            view.SetOrbitalMode();
+            view.SetFovDiagonal(renderer::Camera::kDefaultFovDiagonal);
+        }
+        Draw(frame, false);
+        return;
+    }
+
+    // The view is the camera's, and nothing else may move it: no preset, no
+    // orbit, the animator stood down.
+    state.camera.active.reset();
+    state.camera.locked = true;
+    held_->drove = true;
+    driving_ = true;
+
+    const Matrix44f toRender = edit::DocumentToRender(actor->worldTransform, actor->worldScale, document.space);
+    const wem::Node& node = pending_                ? *pending_
+                            : ws.portraitLive ? *ws.portraitLive
+                                              : tree.nodes[camera];
+    const auto* lens = std::get_if<wem::CameraPayload>(&node.payload);
+    const edit::CameraAim rest = edit::AimOf(node);
+    Vector3f eye = ::whiteout::transform_point(rest.eye, toRender);
+    Vector3f target = ::whiteout::transform_point(rest.target, toRender);
+    f32 roll = 0.0f;
+    // The animation as the drawn model plays it, moved with the rest pose, so
+    // an edit shows before the rebuild lands.
+    if (const auto sample = app.Playback().SampleCamera(tree.nodes[camera].name)) {
+        eye = eye + (sample->eye - sample->restEye);
+        target = target + (sample->target - sample->restTarget);
+        roll = sample->roll;
+    }
+    const f32 scale = RenderScale(toRender);
+    view.SetDirectPose(eye, target, roll);
+    view.SetFovVertical(edit::ViewVerticalFov(edit::PortraitVerticalFov(lens ? lens->fov : 0.7854f), frame.share));
+    if (lens && lens->nearClip > 0.0f && lens->farClip > lens->nearClip)
+        view.SetClip(lens->nearClip * scale, lens->farClip * scale);
+    // The console portrait has no depth of field.
+    view.ClearDepthOfField();
+
+    if (edit::PlaceableCamera(tree, camera))
+        Navigate(*session, camera);
+    Draw(frame, true);
+}
+
+void PortraitOverlay::Navigate(edit::EditSession& session, u32 camera) {
+    ViewerApp& app = ctx_.app;
+    ImGuiIO& io = ImGui::GetIO();
+    const bool blocked = io.WantCaptureMouse;
+    const model::Actor* actor = app.Playback().FocusActor();
+    const wem::Document& document = session.Document();
+    const wem::NodeTree& tree = document.models[session.ModelIndex()].nodes;
+    const Matrix44f toRender = edit::DocumentToRender(actor->worldTransform, actor->worldScale, document.space);
+    const Matrix44f toDocument = Matrix44f::inverse(toRender);
+
+    if (drag_ == Drag::None && !blocked) {
+        for (const ImGuiMouseButton button :
+             {ImGuiMouseButton_Right, ImGuiMouseButton_Left, ImGuiMouseButton_Middle}) {
+            if (!ImGui::IsMouseClicked(button))
+                continue;
+            drag_ = button == ImGuiMouseButton_Right ? Drag::Orbit : Drag::Pan;
+            dragButton_ = button;
+            break;
+        }
+    }
+    const bool dragging = drag_ != Drag::None && ImGui::IsMouseDown(dragButton_);
+    const bool wheel = !blocked && drag_ == Drag::None && io.MouseWheel != 0.0f;
+    wantsMouse_ = !blocked || drag_ != Drag::None;
+
+    if (dragging || wheel) {
+        if (!pending_) {
+            pending_ = tree.nodes[camera];
+            pendingNode_ = camera;
+        }
+        // The view's pose, which is what the pointer moves; the rest pose
+        // follows by the same amount, animation and all.
+        const renderer::Camera& view = app.Service().Scene().Camera();
+        edit::CameraAim seen{view.GetSource(), view.GetTarget()};
+        edit::CameraAim moved = seen;
+        auto* lens = std::get_if<wem::CameraPayload>(&pending_->payload);
+        if (dragging && (io.MouseDelta.x != 0.0f || io.MouseDelta.y != 0.0f)) {
+            if (drag_ == Drag::Orbit) {
+                moved = edit::OrbitAim(seen, -io.MouseDelta.x * kOrbitPerPixel, io.MouseDelta.y * kOrbitPerPixel);
+            } else {
+                // What was under the pointer at the target's depth stays under it.
+                const ImGuiViewport* vp = ImGui::GetMainViewport();
+                const tools::CameraProjection projection = tools::MakeCameraProjection(view, vp->Pos, vp->Size);
+                const ImVec2 was(io.MousePos.x - io.MouseDelta.x, io.MousePos.y - io.MouseDelta.y);
+                Vector3f o0, d0, o1, d1;
+                tools::ScreenToRay(projection, was, &o0, &d0);
+                tools::ScreenToRay(projection, io.MousePos, &o1, &d1);
+                const auto a = OnPlane(o0, d0, seen.target, projection.forward);
+                const auto b = OnPlane(o1, d1, seen.target, projection.forward);
+                if (a && b) {
+                    moved.eye = seen.eye + (*a - *b);
+                    moved.target = seen.target + (*a - *b);
+                }
+            }
+        } else if (wheel && lens) {
+            if (io.KeyShift)
+                lens->fov = std::clamp(lens->fov * std::pow(kZoomPerNotch, io.MouseWheel), kMinFov, kMaxFov);
+            else
+                moved = edit::DollyAim(seen, std::pow(kDollyPerNotch, io.MouseWheel),
+                                       std::max(lens->nearClip * RenderScale(toRender) * 2.0f, 1e-3f));
+            wheelIdle_ = 0.0f;
+        }
+        edit::CameraAim aim = edit::AimOf(*pending_);
+        aim.eye = aim.eye + ::whiteout::transform_normal(moved.eye - seen.eye, toDocument);
+        aim.target = aim.target + ::whiteout::transform_normal(moved.target - seen.target, toDocument);
+        *pending_ = edit::Aimed(std::move(*pending_), aim);
+    }
+
+    if (drag_ != Drag::None && !ImGui::IsMouseDown(dragButton_)) {
+        drag_ = Drag::None;
+        Commit();
+    } else if (drag_ == Drag::None && pending_) {
+        wheelIdle_ += io.DeltaTime;
+        if (wheelIdle_ >= kWheelSettle)
+            Commit();
+    }
+}
+
+void PortraitOverlay::Commit() {
+    if (!pending_)
+        return;
+    wem::Node value = std::move(*pending_);
+    pending_.reset();
+    wheelIdle_ = 0.0f;
+    CommitCamera(ctx_.app, pendingNode_, std::move(value));
+}
+
+void PortraitOverlay::Draw(const Frame& frame, bool hasCamera) const {
+    const WorkshopState& ws = ctx_.app.Edit().Workshop();
+    ImDrawList* dl = ImGui::GetBackgroundDrawList();
+    const ImGuiViewport* vp = ImGui::GetMainViewport();
+    const ImVec2 lo = vp->Pos;
+    const ImVec2 hi(vp->Pos.x + vp->Size.x, vp->Pos.y + vp->Size.y);
+    // The target is sRGB, so the blend is linear: the slider is how dark the
+    // mask LOOKS, which takes more coverage than that.
+    const f32 dark = 1.0f - std::pow(1.0f - std::clamp(ws.portraitMask, 0.0f, 1.0f), 2.2f);
+    const ImU32 mask = IM_COL32(0, 0, 0, static_cast<int>(dark * 255.0f));
+    dl->AddRectFilled(lo, ImVec2(hi.x, frame.min.y), mask);
+    dl->AddRectFilled(ImVec2(lo.x, frame.max.y), hi, mask);
+    dl->AddRectFilled(ImVec2(lo.x, frame.min.y), ImVec2(frame.min.x, frame.max.y), mask);
+    dl->AddRectFilled(ImVec2(frame.max.x, frame.min.y), ImVec2(hi.x, frame.max.y), mask);
+    const f32 dpi = ImGuiDpiScale();
+    dl->AddRect(frame.min, frame.max, IM_COL32(255, 255, 255, 200), 0.0f, 0, 1.5f * dpi);
+    if (ws.portraitThirds) {
+        const ImU32 line = IM_COL32(255, 255, 255, 70);
+        for (const f32 t : {1.0f / 3.0f, 2.0f / 3.0f}) {
+            const f32 x = frame.min.x + (frame.max.x - frame.min.x) * t;
+            const f32 y = frame.min.y + (frame.max.y - frame.min.y) * t;
+            dl->AddLine(ImVec2(x, frame.min.y), ImVec2(x, frame.max.y), line, dpi);
+            dl->AddLine(ImVec2(frame.min.x, y), ImVec2(frame.max.x, y), line, dpi);
+        }
+    }
+
+    // What the frame is, in the game's measures: its UI units, and its pixels
+    // on a 1080-line screen (the UI is 0.6 units tall).
+    char caption[160];
+    std::snprintf(caption, sizeof(caption), i18n::tr("portrait.frame.caption"), edit::kPortraitWidth,
+                  edit::kPortraitHeight, static_cast<int>(std::lround(edit::kPortraitWidth / 0.6f * 1080.0f)),
+                  static_cast<int>(std::lround(edit::kPortraitHeight / 0.6f * 1080.0f)));
+    const ImVec2 size = ImGui::CalcTextSize(caption);
+    const ImVec2 at((frame.min.x + frame.max.x - size.x) * 0.5f, frame.max.y + 6.0f * dpi);
+    dl->AddText(at, IM_COL32(255, 255, 255, 190), caption);
+    if (!hasCamera) {
+        const char* hint = i18n::tr("portrait.frame.no_camera");
+        const ImVec2 hs = ImGui::CalcTextSize(hint);
+        dl->AddText(ImVec2((frame.min.x + frame.max.x - hs.x) * 0.5f, frame.min.y + 8.0f * dpi),
+                    IM_COL32(255, 255, 255, 220), hint);
+    }
+}
+
+void PortraitOverlay::Begin(u32 scene) {
+    ViewerApp& app = ctx_.app;
+    DocumentState& state = app.Documents().ActiveState();
+    Hold held;
+    held.scene = scene;
+    held.camera = app.Service().Scene().Camera();
+    held.preset = state.camera.active;
+    held.locked = state.camera.locked;
+    // The game plays its portrait on "Portrait", or "Stand" without one.
+    PlaybackController& playback = app.Playback();
+    const i32 pick = edit::PortraitSequenceOf(playback.SequenceNames());
+    held.sequence = playback.ActiveSequence();
+    if (pick >= 0 && pick != held.sequence) {
+        playback.SelectSequence(pick);
+        held.picked = pick;
+    }
+    held_ = std::move(held);
+}
+
+void PortraitOverlay::End() {
+    if (!held_)
+        return;
+    ViewerApp& app = ctx_.app;
+    // A move still open is journalled, unless the tab it was made in is gone
+    // from under the session.
+    if (held_->scene == app.Documents().ActiveScene())
+        Commit();
+    pending_.reset();
+    drag_ = Drag::None;
+    HoldLighting(false);
+    // A closed tab took its scene, and everything held in it, with it.
+    DocumentState* state = StateOfScene(app, held_->scene);
+    if (state) {
+        // The view as it was before the viewfinder took it, preset and all.
+        if (held_->drove) {
+            app.Service().SceneAt(held_->scene).Camera() = held_->camera;
+            const bool listed = held_->preset && *held_->preset < static_cast<i32>(state->camera.presets.size());
+            state->camera.active = listed ? held_->preset : std::nullopt;
+            state->camera.locked = listed && held_->locked;
+        }
+        if (held_->scene == app.Documents().ActiveScene() && held_->picked >= 0 &&
+            app.Playback().ActiveSequence() == held_->picked)
+            app.Playback().SelectSequence(held_->sequence);
+    }
+    held_.reset();
+    driving_ = false;
+    wantsMouse_ = false;
+}
+
+void PortraitOverlay::Release() {
+    End();
+}
+
+void PortraitOverlay::HoldLighting(bool wanted) {
+    if (!held_ || held_->lit == wanted)
+        return;
+    ViewerApp& app = ctx_.app;
+    renderer::RenderService& service = app.Service();
+    renderer::RenderSettings& settings = service.Settings();
+    const u32 active = app.Documents().ActiveScene();
+    const bool here = StateOfScene(app, held_->scene) != nullptr;
+    if (here)
+        service.SetActiveScene(held_->scene);
+    namespace dnc = renderer::dnc;
+    dnc::DncService* rig = here ? service.GetDncService() : nullptr;
+    if (wanted) {
+        held_->lighting = settings.GetLightingMode();
+        held_->ibl = settings.GetIblMode();
+        if (rig) {
+            // The portrait's rig from the layer the user's rig is pinned to.
+            held_->dnc = rig->UnitMdlPath();
+            held_->dncHeld = dnc::DncPathForVariant(dnc::DncService::kDefaultPortraitMdl,
+                                                    dnc::DncVariantOf(held_->dnc));
+            rig->SetUnitMdl(held_->dncHeld);
+        }
+        settings.SetLightingMode(LightingMode::InGame);
+        if (held_->ibl != IblMode::Portrait)
+            settings.SetIblMode(IblMode::Portrait);
+    } else {
+        // Only what is still the tool's: a setting the user changed meanwhile
+        // is theirs.
+        if (rig && !held_->dncHeld.empty() && rig->UnitMdlPath() == held_->dncHeld)
+            rig->SetUnitMdl(held_->dnc);
+        if (settings.GetLightingMode() == LightingMode::InGame)
+            settings.SetLightingMode(held_->lighting);
+        if (held_->ibl != IblMode::Portrait && settings.GetIblMode() == IblMode::Portrait)
+            settings.SetIblMode(held_->ibl);
+        held_->dncHeld.clear();
+    }
+    held_->lit = wanted;
+    if (here)
+        service.SetActiveScene(active);
+}
+
+HeldSettings PortraitOverlay::Held() const {
+    // What closing the tool would give back: only what is still the tool's.
+    HeldSettings out;
+    if (!held_ || !held_->lit)
+        return out;
+    renderer::RenderService& service = ctx_.app.Service();
+    if (service.Settings().GetLightingMode() == LightingMode::InGame)
+        out.lighting = held_->lighting;
+    if (held_->ibl != IblMode::Portrait && service.Settings().GetIblMode() == IblMode::Portrait)
+        out.ibl = held_->ibl;
+    const renderer::dnc::DncService* rig = service.GetDncService();
+    if (rig && !held_->dncHeld.empty() && rig->UnitMdlPath() == held_->dncHeld)
+        out.dncModel = held_->dnc;
+    return out;
+}
+
+} // namespace whiteout::flakes

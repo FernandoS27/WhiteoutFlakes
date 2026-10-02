@@ -6,12 +6,17 @@
 // and below them the equivalence tree — our node hierarchy with the donor node
 // that drives each one, which the user changes row by row; the viewport
 // previews the highlighted animation. Track Sets: `TrackSetEditor`. Anim
-// Layers: `AnimLayersEditor`. Reduce Keys: `KeyReduceEditor`.
+// Layers: `AnimLayersEditor`. Reduce Keys: `KeyReduceEditor`. Scene Rescaler:
+// `SceneRescaleEditor`. Scene Merger: `SceneMergeEditor`. Portrait Maker:
+// `PortraitEditor`.
 // ============================================================================
 
 #include "ui/anim_layers_editor.h"
 #include "ui/key_reduce_editor.h"
+#include "ui/portrait_editor.h"
 #include "ui/pose_stage_editor.h"
+#include "ui/scene_merge_editor.h"
+#include "ui/scene_rescale_editor.h"
 #include "ui/track_set_editor.h"
 #include "whiteout/flakes/types.h"
 
@@ -63,6 +68,9 @@ private:
     PoseStageEditor stages_;
     AnimLayersEditor layers_;
     KeyReduceEditor reduce_;
+    SceneRescaleEditor rescale_;
+    SceneMergeEditor merge_;
+    PortraitEditor portrait_;
 };
 
 } // namespace whiteout::flakes

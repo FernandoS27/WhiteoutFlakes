@@ -20,7 +20,9 @@
 #include <whiteout/models/wem/validate.h>
 #include <whiteout/models/wow/wmo/wmo.h>
 
+#include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -176,8 +178,24 @@ TEST_CASE("a WMO writes as MDX, Classic MDX, M3 and glTF", "[wow][wmo][export][i
         whiteout::mdx::Parser parser(whiteout::mdx::Parser::UpgradeMode::PreserveOriginal);
         const whiteout::mdx::Model back = parser.parse((temp.path / "tower.mdx").string());
         CHECK_FALSE(back.geosets.empty());
-        // The doodads stay where they stand, as attachment points.
+        // The doodads stay where they stand, as attachment points, and their
+        // models go in beside the tower's own geosets.
         CHECK(back.attachments.size() >= tower.placements);
+        const io::WemExportResult document = io::ExportModelToWem(*tower.wmo, &provider, {});
+        REQUIRE(document.ok());
+        usize own = 0;
+        for (const wem::Mesh& mesh : document.document->models[0].meshes)
+            own += std::max<usize>(1, mesh.sections.size());
+        CHECK(back.geosets.size() > own);
+        // Every light is down to under half at the end of its reach.
+        REQUIRE_FALSE(back.lights.empty());
+        for (const whiteout::mdx::Light& light : back.lights) {
+            const f32 d = light.attenuationEnd;
+            if (d > 0.0f)
+                CHECK(std::exp(-light.damping * d * d) /
+                          (1.0f + light.linearFalloff * d + light.quadraticFalloff * d * d) <
+                      0.5f);
+        }
     }
     SECTION("mdx, classic") {
         MdxExportRequest request;
