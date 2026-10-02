@@ -190,6 +190,16 @@ struct ElementTools {
     /// To Polygons' (§3.3).
     f32 dissolveAngle = 5.0f;
     bool dissolveFlagged = true;
+    /// Retopologize's (EDIT_MODE_RETOPOLOGY_DESIGN.md §3): the quads wanted for
+    /// all the meshes it takes, 0 for half their triangles, and what the quads
+    /// keep to.
+    u32 retopoQuads = 0;
+    /// The patch layout instead of the field method's even quads (§6).
+    bool retopoLayout = false;
+    f32 retopoAdaptivity = 0.0f;
+    bool retopoSharp = true;
+    bool retopoSeams = true;
+    bool retopoCollapse = true;
     /// Remove's Clean vertices (§3.7): the valence-2 vertices a dissolve left.
     bool cleanVertices = false;
     /// The Shading section (§5.5): the angle an edge a tool makes shades hard

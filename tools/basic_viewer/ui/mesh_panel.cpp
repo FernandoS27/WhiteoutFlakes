@@ -9,6 +9,7 @@
 #include "edit/material_edits.h"
 #include "edit/mesh_steps.h"
 #include "export/lod_simplify.h"
+#include "export/retopo_quantize.h"
 #include "io/wem/wem_profiles.h"
 #include "localization.h"
 #include "ui/curve_editor.h"
@@ -993,10 +994,102 @@ void MeshPanel::BuildTopologySection(edit::EditSession& session) {
     }
     ImGui::EndDisabled();
     ImGui::PopID();
+    ImGui::Separator();
+    BuildRetopology(tools, joining);
     if (const char* refusal = elements_.Refusal(); refusal && session.Level() == edit::MeshLevel::Mesh)
         ImGui::TextWrapped("%s", T(refusal));
     ImGui::PopID();
     ImGui::EndDisabled();
+}
+
+void MeshPanel::BuildRetopology(edit::ElementTools& tools, bool joining) {
+    // Retopologize (EDIT_MODE_RETOPOLOGY_DESIGN.md §3): a run on a task, so the
+    // fields are read when it starts and the line says how the last one went.
+    ImGui::PushID("retopo");
+    ImGui::TextUnformatted(T("edit.mesh.tool.retopologize"));
+    const char* methods[] = {T("edit.mesh.retopo.method.field"), T("edit.mesh.retopo.method.layout")};
+    int method = tools.retopoLayout ? 1 : 0;
+    if (ImGui::Combo(T("edit.mesh.retopo.method"), &method, methods, 2))
+        tools.retopoLayout = method == 1;
+    Tip("edit.mesh.retopo.method.tip");
+    const u32 triangles = elements_.RetopoTriangles();
+    int target = static_cast<int>(edit::RetopoTarget(tools, triangles));
+    if (ImGui::DragInt(T("edit.mesh.retopo.target"), &target, 4.0f, 1, 1000000, "%d", ImGuiSliderFlags_AlwaysClamp))
+        tools.retopoQuads = static_cast<u32>(std::max(1, target));
+    Tip("edit.mesh.retopo.target.tip");
+    char line[192];
+    std::snprintf(line, sizeof(line), T("edit.mesh.retopo.source"), static_cast<int>(triangles));
+    ImGui::TextDisabled("%s", line);
+    const struct {
+        const char* key;
+        u32 quads;
+    } presets[] = {{"edit.mesh.retopo.half", triangles / 2}, {"edit.mesh.retopo.same", triangles},
+                   {"edit.mesh.retopo.double", triangles * 2}};
+    for (const auto& preset : presets) {
+        if (&preset != presets)
+            ImGui::SameLine();
+        if (ImGui::SmallButton(T(preset.key)))
+            tools.retopoQuads = std::max<u32>(1, preset.quads);
+    }
+    // The adaptive size and the collapse are the layout's alone.
+    ImGui::BeginDisabled(!tools.retopoLayout);
+    ImGui::SliderFloat(T("edit.mesh.retopo.adaptive"), &tools.retopoAdaptivity, 0.0f, 1.0f, "%.2f");
+    Tip(tools.retopoLayout ? "edit.mesh.retopo.adaptive.tip" : "edit.mesh.retopo.layout_only");
+    ImGui::EndDisabled();
+    ImGui::Checkbox(T("edit.mesh.retopo.sharp"), &tools.retopoSharp);
+    Tip("edit.mesh.retopo.sharp.tip");
+    ImGui::Checkbox(T("edit.mesh.retopo.seams"), &tools.retopoSeams);
+    Tip("edit.mesh.retopo.seams.tip");
+    ImGui::BeginDisabled(!tools.retopoLayout);
+    ImGui::Checkbox(T("edit.mesh.retopo.collapse"), &tools.retopoCollapse);
+    Tip(tools.retopoLayout ? "edit.mesh.retopo.collapse.tip" : "edit.mesh.retopo.layout_only");
+    ImGui::EndDisabled();
+    ImGui::BeginDisabled(joining || elements_.Retopologizing() || triangles == 0);
+    if (ImGui::Button(T("edit.mesh.tool.retopologize")))
+        elements_.Retopologize();
+    Tip("edit.mesh.tool.retopologize.tip", hotkeys::Hotkey::Retopologize);
+    ImGui::EndDisabled();
+    if (!RetopoQuantizerAvailable())
+        ImGui::TextDisabled("%s", T("edit.mesh.retopo.coarse"));
+
+    using Outcome = ElementOverlay::RetopoStatus::Outcome;
+    const ElementOverlay::RetopoStatus& status = elements_.LastRetopo();
+    const edit::RetopoSummary& summary = status.summary;
+    switch (status.outcome) {
+    case Outcome::Written:
+        std::snprintf(line, sizeof(line), T("edit.mesh.retopo.done"), static_cast<int>(summary.quads),
+                      static_cast<int>(summary.otherFaces), static_cast<int>(summary.irregular), status.seconds);
+        ImGui::TextWrapped("%s", line);
+        if (summary.piecesKept > 0) {
+            std::snprintf(line, sizeof(line), T("edit.mesh.retopo.kept"), static_cast<int>(summary.piecesKept));
+            ImGui::TextWrapped("%s", line);
+        }
+        // Well over what was asked: the layout's own floor is why.
+        if (summary.quads + summary.otherFaces > edit::RetopoTarget(tools, triangles) * 5 / 4 &&
+            summary.floor > edit::RetopoTarget(tools, triangles)) {
+            std::snprintf(line, sizeof(line), T("edit.mesh.retopo.floor"), static_cast<int>(summary.floor));
+            ImGui::TextWrapped("%s", line);
+        }
+        if (summary.failed > 0) {
+            std::snprintf(line, sizeof(line), T("edit.mesh.retopo.some_failed"), static_cast<int>(summary.failed));
+            ImGui::TextWrapped("%s", line);
+        }
+        break;
+    case Outcome::Cancelled:
+        ImGui::TextWrapped("%s", T("edit.mesh.retopo.cancelled"));
+        break;
+    case Outcome::Stale:
+        ImGui::TextWrapped("%s", T("edit.mesh.retopo.stale"));
+        break;
+    case Outcome::Failed:
+        ImGui::TextWrapped("%s", T(summary.failure == edit::retopo::RetopoReport::Failure::NotManifold
+                                       ? "edit.mesh.retopo.failed.manifold"
+                                       : "edit.mesh.retopo.failed"));
+        break;
+    case Outcome::None:
+        break;
+    }
+    ImGui::PopID();
 }
 
 // ---- Levels of detail (EDIT_MODE_MODELLING_DESIGN.md §5.5, §8.2) --------------------

@@ -23,6 +23,7 @@
 #include "edit/element_view.h"
 #include "edit/mesh_primitive.h"
 #include "edit/mesh_steps.h"
+#include "edit/retopo_edits.h"
 #include "ui/drag_select.h"
 #include "ui/hotkeys.h"
 #include "ui/tool_caddy.h"
@@ -386,6 +387,25 @@ public:
     /// To Quads (§5.4): the join written as the session's gesture, or
     /// re-planned from its captured meshes when one is open.
     void ToQuads();
+    /// Retopologize (EDIT_MODE_RETOPOLOGY_DESIGN.md §3): the meshes the
+    /// presses above take, rebuilt as quads on a task with progress and Cancel;
+    /// one entry, written only if the session has not moved since it began.
+    void Retopologize();
+    bool Retopologizing() const {
+        return retopoRunning_;
+    }
+    struct RetopoStatus {
+        enum class Outcome : u8 { None, Written, Cancelled, Stale, Failed };
+        Outcome outcome = Outcome::None;
+        edit::RetopoSummary summary;
+        f64 seconds = 0.0;
+    };
+    /// The last run's result, for the panel's line.
+    const RetopoStatus& LastRetopo() const {
+        return retopoStatus_;
+    }
+    /// The triangles of the meshes Retopologize would take, for its target.
+    u32 RetopoTriangles();
     /// The counts line, re-planned on a copy while the parameters move.
     edit::JoinCount JoinCounts();
     /// Run the open gesture's tool again with what its fields now say (§5.4
@@ -765,6 +785,12 @@ private:
     Matrix44f renderToDoc_ = Matrix44f::identity();
     const char* refusal_ = nullptr;
     std::vector<u8> offeredBefore_;
+    void FinishRetopo(const edit::RetopoJob& job, u64 owner, u32 generation, bool ok, bool cancelled);
+    bool retopoRunning_ = false;
+    RetopoStatus retopoStatus_;
+    // `RetopoTriangles`, kept until the document, the level or the picks move.
+    u32 retopoTriangles_ = 0;
+    u64 retopoTrianglesKey_ = ~0ull;
     bool previewPress_ = false;
     // The counts lines, kept until the selection, the document, the level or
     // the parameters move.

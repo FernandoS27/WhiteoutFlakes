@@ -204,6 +204,7 @@ enum class Icon {
     ToQuads,       ///< Two triangles, an arrow, a quad.
     ToPolygons,    ///< A fan of triangles, an arrow, one polygon.
     Triangulate,   ///< A polygon cut into its triangles.
+    Retopology,    ///< A round outline, a quad grid bending to follow it.
     Hard,          ///< Two planes meeting at a sharp crease.
     Soft,          ///< The same meeting in a curve.
     SnapVertex,    ///< A crosshair round a point, an arrow into it.

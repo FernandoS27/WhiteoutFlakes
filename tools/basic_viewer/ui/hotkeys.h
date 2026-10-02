@@ -118,6 +118,7 @@ enum class Hotkey : u16 {
     EditTriangulation,
     Triangulate,
     Retriangulate,
+    Retopologize,
     ControlGizmo,
     Mirror,
     // UV

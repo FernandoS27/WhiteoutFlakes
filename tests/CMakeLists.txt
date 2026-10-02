@@ -2026,6 +2026,11 @@ if(SLANGC)
     endforeach()
 endif()
 
+# EDIT_MODE_RETOPOLOGY_DESIGN.md R4/R7: the retopology with libSatsuma, and the
+# corpus sweep (`[.retopocorpus]`) the design's numbers come from.
+wdx_add_test(retopo_test retopo_test.cpp)
+target_link_libraries(retopo_test PRIVATE WhiteoutFlakesConvert)
+
 # `cmake --build build --target wdx_tests` builds every test binary;
 # `--target check` builds them and runs the suite through CTest.
 get_property(_wdx_test_targets GLOBAL PROPERTY WDX_TEST_TARGETS)

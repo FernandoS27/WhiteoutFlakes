@@ -10,6 +10,7 @@
 #include "edit/mesh_pick.h"
 #include "edit/select_combine.h"
 #include "edit/skin_print.h"
+#include "export/retopo_quantize.h"
 #include "imgui_gizmo.h"
 #include "imgui_theme.h"
 #include "localization.h"
@@ -4205,6 +4206,107 @@ void ElementOverlay::ToQuads() {
     const edit::MeshLevel level = session->Level();
     const edit::ElementScope scope = level == edit::MeshLevel::Mesh ? MeshLevelScope(*session) : Scope(*session);
     Show(edit::BeginToQuads(scope, level, edit::JoinParamsOf(session->ElementToolState())));
+}
+
+void ElementOverlay::Retopologize() {
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    if (!session || retopoRunning_)
+        return;
+    refusal_ = nullptr;
+    const edit::MeshLevel level = session->Level();
+    const edit::ElementScope scope = level == edit::MeshLevel::Mesh ? MeshLevelScope(*session) : Scope(*session);
+    session->Settle();
+    const std::vector<u32> meshes = edit::TopologyMeshes(scope, level);
+    const wem::Model& model = session->Document().models[session->ModelIndex()];
+    auto job = std::make_shared<edit::RetopoJob>(
+        edit::PrepareRetopo(model, meshes, session->ElementToolState(), MakeRetopoQuantizer()));
+    if (job->empty()) {
+        refusal_ = "edit.mesh.retopo.nothing";
+        return;
+    }
+    retopoRunning_ = true;
+    retopoStatus_ = {};
+    // By serial, not by pointer, as Heat does: a document closed while the
+    // run is out can leave its address to the next one opened.
+    const u64 owner = session->Serial();
+    const u32 generation = session->Generation();
+    const std::string title = i18n::tr("edit.mesh.retopo.task");
+    ctx_.app.Tasks().Run(
+        title,
+        [job, title](io::ProgressMonitor& monitor) {
+            monitor.Begin(title, 0);
+            edit::retopo::RetopoControl control;
+            control.cancelled = [&monitor] { return monitor.Cancelled(); };
+            control.progress = [&monitor](u32 done, u32 total) {
+                monitor.SetProgress(static_cast<f64>(done), static_cast<f64>(total));
+            };
+            edit::SolveRetopo(*job, control);
+            return io::TaskResult::Ok();
+        },
+        [this, job, owner, generation](const io::TaskOutcome& outcome) {
+            FinishRetopo(*job, owner, generation, outcome.ok, outcome.cancelled || job->cancelled);
+        },
+        /*cancellable=*/true, /*modal=*/true);
+}
+
+void ElementOverlay::FinishRetopo(const edit::RetopoJob& job, u64 owner, u32 generation, bool ok, bool cancelled) {
+    using Outcome = RetopoStatus::Outcome;
+    retopoRunning_ = false;
+    retopoStatus_.seconds = job.seconds;
+    retopoStatus_.summary = edit::SummarizeRetopo(job);
+    const edit::RetopoSummary& summary = retopoStatus_.summary;
+    std::printf("[viewer] Retopologize: %u mesh(es), %u quads, %u other faces, %u irregular, %u kept, floor %u, "
+                "%u failed, %.1f s%s\n",
+                summary.meshes, summary.quads, summary.otherFaces, summary.irregular, summary.piecesKept,
+                summary.floor, summary.failed, job.seconds, cancelled ? " (cancelled)" : "");
+    if (cancelled) {
+        retopoStatus_.outcome = Outcome::Cancelled;
+        return;
+    }
+    if (!ok || retopoStatus_.summary.meshes == 0) {
+        retopoStatus_.outcome = Outcome::Failed;
+        return;
+    }
+    // The document it was taken from, as it was taken, or nothing: an undo,
+    // a tab switch or a live write meanwhile moves the generation.
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    if (session == nullptr || session->Serial() != owner || session->Generation() != generation) {
+        retopoStatus_.outcome = Outcome::Stale;
+        return;
+    }
+    edit::MeshGeometryEdit edit = edit::FinishRetopo(*session, job);
+    retopoStatus_.outcome = edit.empty() ? Outcome::Failed : Outcome::Written;
+    if (!edit.empty())
+        session->Commit(edit::EditStep(std::move(edit)));
+}
+
+u32 ElementOverlay::RetopoTriangles() {
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    if (!session)
+        return 0;
+    // The meshes the presses take, read without preparing a view: every one
+    // offered at the Mesh level, those with picked polygons below it.
+    // The Mesh level's own picks move no element serial, and the generation
+    // is per session, so both key it too.
+    u64 key = session->Serial();
+    for (const u64 part : {static_cast<u64>(session->Generation()), static_cast<u64>(session->SelectionSerial()),
+                           static_cast<u64>(session->Level())})
+        key = (key ^ part) * 0x100000001B3ull;
+    for (const u32 mesh : session->MeshPicks().Items())
+        key = (key ^ mesh) * 0x100000001B3ull;
+    if (key == retopoTrianglesKey_)
+        return retopoTriangles_;
+    retopoTrianglesKey_ = key;
+    const std::vector<u8> offered = OfferedAt(*session);
+    const bool meshLevel = session->Level() == edit::MeshLevel::Mesh;
+    std::vector<u32> meshes;
+    for (u32 m = 0; m < offered.size(); ++m) {
+        const edit::ElementSelection* picks = session->ElementPicks().Find(m);
+        if (offered[m] && (meshLevel || (picks && !picks->At(edit::MeshLevel::Polygon).Empty())))
+            meshes.push_back(m);
+    }
+    retopoTriangles_ = edit::RetopoTriangles(session->Document().models[session->ModelIndex()], meshes);
+    return retopoTriangles_;
 }
 
 edit::JoinCount ElementOverlay::JoinCounts() {

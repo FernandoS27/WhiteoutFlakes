@@ -20,6 +20,7 @@ if(EMSCRIPTEN)
     set(WDX_ENABLE_WEBP   OFF CACHE BOOL "" FORCE)  # viewer-only export
     set(WDX_ENABLE_MESHOPT OFF CACHE BOOL "" FORCE) # viewer-only export
     set(WDX_ENABLE_XATLAS OFF CACHE BOOL "" FORCE)  # viewer-only export
+    set(WDX_ENABLE_SATSUMA OFF CACHE BOOL "" FORCE) # viewer-only edit
     # Exceptions: -fno-exceptions everywhere. The renderer doesn't throw
     # and WhiteoutLib has been adjusted to compile without `throw` under
     # Emscripten — so there's no reason to ship EH machinery. This is
@@ -2003,6 +2004,9 @@ add_library(WhiteoutFlakesConvert STATIC
     # Charting a mesh into pieces that flatten: the one step of the UV
     # workspace the geometry kernel has no answer for.
     tools/basic_viewer/export/uv_charts.cpp
+    # The retopology's exact quantizer: the one step of `Retopologize` that
+    # calls libSatsuma.
+    tools/basic_viewer/export/retopo_quantize.cpp
 )
 # "Save As" for a model that IS `.m3`: written back through m3::Writer with no
 # WEM hop. Needs the `.m3` adapter, so it ships only where that adapter does.
@@ -2111,6 +2115,122 @@ if(WDX_ENABLE_XATLAS)
     message(STATUS "WhiteoutFlakesConvert: UV charting by shape (xatlas f700c779)")
 endif()
 
+# libSatsuma quantizes a retopology's layout exactly
+# (EDIT_MODE_RETOPOLOGY_DESIGN.md §1.7): a min-deviation flow on a bidirected
+# graph, over LEMON's graphs and matchings, timed by libTimekeeper's headers.
+# Only `export/retopo_quantize.cpp` calls it, so -- like xatlas above -- it
+# links to WhiteoutFlakesConvert alone; WhiteoutLib states the problem and takes
+# the solver as a callback. All three are compiled here from their sources, so
+# none of their CMake runs and none of their install() rules reach ours, and
+# with exceptions on: LEMON's headers throw, and that is theirs (the user's
+# U2). Off, the library's own double-cover solve answers instead, coarser.
+option(WDX_ENABLE_SATSUMA
+    "Quantize retopology layouts exactly (fetches libSatsuma, LEMON, libTimekeeper)" ON)
+if(WDX_ENABLE_SATSUMA)
+    include(FetchContent)
+    include(GenerateExportHeader)
+    # SOURCE_SUBDIR names nothing: populate the sources, add none of their CMake.
+    FetchContent_Declare(satsuma
+        GIT_REPOSITORY https://github.com/cgg-bern/libsatsuma.git
+        GIT_TAG        4e96979ecb11bbfe8d9c05e8f8be1ecb992ca5fd
+        SOURCE_SUBDIR  wdx-sources-only
+    )
+    FetchContent_Declare(satsuma_lemon
+        GIT_REPOSITORY https://github.com/cgg-bern/lemon.git
+        GIT_TAG        3c6aa54c62a9b524bb9502872fa172776c1f8244
+        SOURCE_SUBDIR  wdx-sources-only
+    )
+    FetchContent_Declare(satsuma_timekeeper
+        GIT_REPOSITORY https://github.com/cgg-bern/libTimekeeper.git
+        GIT_TAG        f4f486648faac7c740535678b45b387078e26918
+        SOURCE_SUBDIR  wdx-sources-only
+    )
+    FetchContent_MakeAvailable(satsuma satsuma_lemon satsuma_timekeeper)
+    set(_wdx_solver_gen "${CMAKE_CURRENT_BINARY_DIR}/retopo_solver")
+
+    # LEMON: its compiled half, and the two headers its CMake would generate.
+    set(PROJECT_VERSION 1.3.1)
+    set(LEMON_HAVE_LONG_LONG 1)
+    set(LEMON_CXX11 1)
+    if(WIN32)
+        set(LEMON_WIN32 1)
+    endif()
+    configure_file("${satsuma_lemon_SOURCE_DIR}/lemon/config.h.in" "${_wdx_solver_gen}/lemon/config.h")
+    unset(PROJECT_VERSION)
+    add_library(wdx_lemon STATIC
+        "${satsuma_lemon_SOURCE_DIR}/lemon/arg_parser.cc"
+        "${satsuma_lemon_SOURCE_DIR}/lemon/base.cc"
+        "${satsuma_lemon_SOURCE_DIR}/lemon/color.cc"
+        "${satsuma_lemon_SOURCE_DIR}/lemon/lp_base.cc"
+        "${satsuma_lemon_SOURCE_DIR}/lemon/lp_skeleton.cc"
+        "${satsuma_lemon_SOURCE_DIR}/lemon/random.cc"
+        "${satsuma_lemon_SOURCE_DIR}/lemon/bits/windows.cc")
+    generate_export_header(wdx_lemon BASE_NAME LEMON EXPORT_FILE_NAME "${_wdx_solver_gen}/lemon/export.h")
+    target_include_directories(wdx_lemon SYSTEM PUBLIC "${satsuma_lemon_SOURCE_DIR}" "${_wdx_solver_gen}")
+    target_compile_definitions(wdx_lemon PUBLIC LEMON_STATIC_DEFINE)
+
+    # libSatsuma, with no Gurobi and no Blossom V.
+    set(SATSUMA_VERSION 0.0.2)
+    set(SATSUMA_VERSION_MAJOR 0)
+    set(SATSUMA_VERSION_MINOR 0)
+    set(SATSUMA_VERSION_PATCH 2)
+    set(HAVE_GUROBI 0)
+    set(HAVE_BLOSSOM5 0)
+    set(_wdx_satsuma "${satsuma_SOURCE_DIR}/src/libsatsuma")
+    configure_file("${_wdx_satsuma}/Config/Version.hh.in" "${_wdx_solver_gen}/libsatsuma/Config/Version.hh")
+    configure_file("${_wdx_satsuma}/Config/Gurobi.hh.in" "${_wdx_solver_gen}/libsatsuma/Config/Gurobi.hh")
+    configure_file("${_wdx_satsuma}/Config/Blossom5.hh.in" "${_wdx_solver_gen}/libsatsuma/Config/Blossom5.hh")
+    set(TIMEKEEPER_VERSION 0.0.1)
+    set(TIMEKEEPER_VERSION_MAJOR 0)
+    set(TIMEKEEPER_VERSION_MINOR 0)
+    set(TIMEKEEPER_VERSION_PATCH 1)
+    configure_file("${satsuma_timekeeper_SOURCE_DIR}/src/libTimekeeper/Config/Version.hh.in"
+                   "${_wdx_solver_gen}/libTimekeeper/Config/Version.hh")
+    add_library(wdx_satsuma STATIC
+        "${_wdx_satsuma}/Extra/Highlevel.cc"
+        "${_wdx_satsuma}/Problems/BMatching.cc"
+        "${_wdx_satsuma}/Problems/MCF.cc"
+        "${_wdx_satsuma}/Problems/CostFunction.cc"
+        "${_wdx_satsuma}/Problems/BiFlowGraph.cc"
+        "${_wdx_satsuma}/Problems/Matching.cc"
+        "${_wdx_satsuma}/Problems/BiMCF.cc"
+        "${_wdx_satsuma}/Problems/BiMDF.cc"
+        "${_wdx_satsuma}/Reductions/BiMCF_to_MCF.cc"
+        "${_wdx_satsuma}/Reductions/BiMCF_to_BMatching.cc"
+        "${_wdx_satsuma}/Reductions/BMatching_to_Matching.cc"
+        "${_wdx_satsuma}/Reductions/BiMDF_to_BiMCF.cc"
+        "${_wdx_satsuma}/Reductions/BiMDF_Simplification.cc"
+        "${_wdx_satsuma}/Reductions/OrientableBiMCF_to_MCF.cc"
+        "${_wdx_satsuma}/Solvers/BiMDFDoubleCover.cc"
+        "${_wdx_satsuma}/Solvers/BiMDFGuess.cc"
+        "${_wdx_satsuma}/Solvers/BiMDFRefinement.cc"
+        "${_wdx_satsuma}/Solvers/EvenBiMDF.cc"
+        "${_wdx_satsuma}/Solvers/Matching.cc"
+        "${_wdx_satsuma}/Solvers/MCF.cc"
+        "${_wdx_satsuma}/Solvers/TJoinMST.cc"
+        "${_wdx_satsuma}/Solvers/OrientBinet.cc"
+        "${_wdx_satsuma}/IO/read_bimdf.cc"
+        "${_wdx_satsuma}/IO/write_bimdf.cc")
+    generate_export_header(wdx_satsuma BASE_NAME SATSUMA
+        EXPORT_FILE_NAME "${_wdx_solver_gen}/libsatsuma/Config/Export.hh")
+    target_include_directories(wdx_satsuma SYSTEM PUBLIC
+        "${satsuma_SOURCE_DIR}/src" "${satsuma_timekeeper_SOURCE_DIR}/src" "${_wdx_solver_gen}")
+    target_compile_definitions(wdx_satsuma PUBLIC SATSUMA_STATIC_DEFINE)
+    target_link_libraries(wdx_satsuma PUBLIC wdx_lemon)
+    set_target_properties(wdx_lemon wdx_satsuma PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
+    if(MSVC)
+        # Third-party: their warnings are not ours to fix. Exceptions on.
+        target_compile_options(wdx_lemon PRIVATE /W0 /EHsc)
+        target_compile_options(wdx_satsuma PRIVATE /W0 /EHsc /bigobj)
+    else()
+        target_compile_options(wdx_lemon PRIVATE -w -fexceptions)
+        target_compile_options(wdx_satsuma PRIVATE -w -fexceptions)
+    endif()
+    target_link_libraries(WhiteoutFlakesConvert PRIVATE wdx_satsuma)
+    target_compile_definitions(WhiteoutFlakesConvert PRIVATE WDX_HAVE_SATSUMA=1)
+    message(STATUS "WhiteoutFlakesConvert: exact retopology quantization (libSatsuma 4e96979)")
+endif()
+
 set(WHITEOUTFLAKES_VIEWER_SOURCES
     # The entry point: parse, settle the platform, dispatch on the run mode.
     tools/basic_viewer/main.cpp
@@ -2181,6 +2301,8 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/basic_viewer/edit/element_selection.cpp
     tools/basic_viewer/edit/element_view.cpp
     tools/basic_viewer/edit/material_preview.cpp
+    # Retopologize (EDIT_MODE_RETOPOLOGY_DESIGN.md §3): the job a task runs.
+    tools/basic_viewer/edit/retopo_edits.cpp
     # The Skin workspace (EDIT_MODE_SKIN_DESIGN.md): the posed cast over the
     # point table, what the panel and the Problems view show, and the journal
     # entries the commands make.

@@ -918,6 +918,8 @@ void Ribbon::BuildMeshLevelExtras() {
          false, Hotkey::ToPolygons},
         {"##mesh.retriangulate", ui::Icon::Triangulate, "edit.mesh.tool.retriangulate",
          "edit.mesh.tool.retriangulate.tip", false, Hotkey::Retriangulate},
+        {"##mesh.retopologize", ui::Icon::Retopology, "edit.mesh.tool.retopologize",
+         "edit.mesh.tool.retopologize.tip", false, Hotkey::Retopologize},
     };
     ui::RibbonGroup(i18n::tr("ribbon.group.topology"), ui::Icon::ToQuads, [&] {
         const bool live = session != nullptr && !ctx_.app.Edit().LodPreviewing();
@@ -929,6 +931,10 @@ void Ribbon::BuildMeshLevelExtras() {
             elementOverlay_.ToPolygons();
         if (Live(false, kTopology[2], live) == ui::RibbonPress::Main)
             elementOverlay_.Retriangulate();
+        // A run on a task: its target and toggles are the panel's.
+        if (Live(false, kTopology[3], live && !elementOverlay_.Retopologizing(),
+                 elementOverlay_.Retopologizing()) == ui::RibbonPress::Main)
+            elementOverlay_.Retopologize();
         ui::EndRibbonRows();
     });
 

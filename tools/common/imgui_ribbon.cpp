@@ -2014,6 +2014,19 @@ void DrawModellingGlyph(ImDrawList* dl, Icon icon, ImVec2 c, f32 s, ImU32 col) {
         dl->AddLine(poly[0], poly[3], Fade(col, 0.7f), th);
         break;
     }
+    case Icon::Retopology: {
+        // A round outline, and a grid of quads inside it bowed to its curve.
+        dl->AddCircle(c, r, col, 24, th * 1.3f);
+        for (const f32 side : {-1.0f, 1.0f}) {
+            dl->PathArcTo(ImVec2(c.x - side * r * 1.6f, c.y), r * 1.25f, side > 0 ? -0.66f : 2.48f,
+                          side > 0 ? 0.66f : 3.80f, 10);
+            dl->PathStroke(Fade(col, 0.75f), ImDrawFlags_None, th);
+            dl->PathArcTo(ImVec2(c.x, c.y - side * r * 1.6f), r * 1.25f, side > 0 ? 0.91f : 4.05f,
+                          side > 0 ? 2.23f : 5.37f, 10);
+            dl->PathStroke(Fade(col, 0.75f), ImDrawFlags_None, th);
+        }
+        break;
+    }
     // ---- The edge tools ----
     case Icon::Hard: {
         // Two planes meeting at a crease, the crease solid and sharp.
@@ -2711,6 +2724,7 @@ void DrawIcon(ImDrawList* dl, Icon icon, ImVec2 centre, f32 size, ImU32 col) {
     case Icon::ToQuads:
     case Icon::ToPolygons:
     case Icon::Triangulate:
+    case Icon::Retopology:
     case Icon::Hard:
     case Icon::Soft:
     case Icon::SnapVertex:
@@ -2793,7 +2807,7 @@ constexpr const char* kIconNames[] = {
     "FalloffConstant", "ViewBone", "ViewInfluences", "ViewCount", "ViewProblems", "ViewStretch", "Stress",
     "BonesHere", "SetWeight", "Cross",
     // The Mesh workspace's levels and tools.
-    "MeshLevel", "Vertex", "Edge", "Border", "Polygon", "Extrude", "Inset", "Hinge", "Chamfer", "Collapse", "TargetWeld", "Weld", "Remove", "Cap", "Flip", "Turn", "ToQuads", "ToPolygons", "Triangulate", "Hard", "Soft", "SnapVertex", "Connect", "LoopCut", "InsertVertex", "Cut", "Slice", "Bridge", "CreatePolygon", "Detach", "Symmetrize", "Primitive", "PreserveUvs", "EdgeSlide", "MakePlanar", "TPose",
+    "MeshLevel", "Vertex", "Edge", "Border", "Polygon", "Extrude", "Inset", "Hinge", "Chamfer", "Collapse", "TargetWeld", "Weld", "Remove", "Cap", "Flip", "Turn", "ToQuads", "ToPolygons", "Triangulate", "Retopology", "Hard", "Soft", "SnapVertex", "Connect", "LoopCut", "InsertVertex", "Cut", "Slice", "Bridge", "CreatePolygon", "Detach", "Symmetrize", "Primitive", "PreserveUvs", "EdgeSlide", "MakePlanar", "TPose",
     "Sequences",
     "Lattice", "Mirror",
     "Physics", "Capsule", "Cloth", "Pin",

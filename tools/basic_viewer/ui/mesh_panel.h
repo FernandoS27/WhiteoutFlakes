@@ -29,6 +29,7 @@ struct UiContext;
 
 namespace edit {
 class EditSession;
+struct ElementTools;
 }
 
 class MeshPanel {
@@ -84,6 +85,9 @@ private:
     /// The Topology section (§5.5, MV3): To Quads and To Polygons with their
     /// counts lines, Retriangulate and, at the Polygon level, Triangulate.
     void BuildTopologySection(edit::EditSession& session);
+    /// Retopologize's fields, Run and the last run's line; @p joining greys
+    /// the button while a To Quads preview is open.
+    void BuildRetopology(edit::ElementTools& tools, bool joining);
     void BuildLodSection(edit::EditSession& session);
     /// At an element level the form gives way to the level's sections
     /// (EDIT_MODE_MODELLING_DESIGN.md §5.5): Tool, Topology at the Polygon

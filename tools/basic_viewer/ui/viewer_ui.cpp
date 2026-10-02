@@ -321,6 +321,12 @@ bool ViewerUI::HandleMeshToolKeys(edit::EditSession& session) {
             return true;
         }
     }
+    // Retopologize is a run, not a tool: where the Topology presses are.
+    const bool topology = session.Level() == edit::MeshLevel::Mesh || session.Level() == edit::MeshLevel::Polygon;
+    if (topology && Pressed(hotkeys::Hotkey::Retopologize)) {
+        elementOverlay_.Retopologize();
+        return true;
+    }
     return false;
 }
 
@@ -1865,7 +1871,7 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
         panel == "edit-mesh-lods" || panel == "edit-mesh-vertex" || panel == "edit-mesh-edge" ||
         panel == "edit-mesh-border" || panel == "edit-mesh-polygon" || panel == "edit-mesh-move" ||
         panel == "edit-mesh-moved" || panel == "edit-mesh-weld" || panel == "edit-mesh-toquads" ||
-        panel == "edit-mesh-quads" || panel == "edit-mesh-lods-preview" ||
+        panel == "edit-mesh-quads" || panel == "edit-mesh-retopo" || panel == "edit-mesh-lods-preview" ||
         panel == "edit-mesh-extrude" || panel == "edit-mesh-extrude-edge" ||
         panel == "edit-mesh-edge-border" ||
         panel == "edit-mesh-extrude-fast" || panel == "edit-mesh-extrude-fast-drop" ||
@@ -3324,6 +3330,16 @@ bool ViewerUI::OpenMeshForShot(std::string_view panel) {
         elementOverlay_.ExtrudeEdgeForShot(6.0f);
         return true;
     }
+    if (panel == "edit-mesh-retopo") {
+        // Retopologize over the first drawn mesh (EDIT_MODE_RETOPOLOGY_DESIGN.md
+        // §3): the task lands during the settle, and the rebuild that shows it
+        // is `EditAfterSettleForShot`'s.
+        session->SetLevel(edit::MeshLevel::Mesh);
+        picks.Clear();
+        meshPanel_.SelectForShot({drawn.front()});
+        elementOverlay_.Retopologize();
+        return true;
+    }
     if (panel == "edit-mesh-toquads" || panel == "edit-mesh-quads") {
         // The preview, and the same join applied: the cage of quads (MV3).
         session->SetLevel(edit::MeshLevel::Polygon);
@@ -3570,6 +3586,14 @@ bool ViewerUI::EditAfterSettleForShot(std::string_view panel) {
     // shot ticks dt = 0 and the auto-rebuild's timer never reaches its delay.
     // `edit-new-mesh` is the same half, over a model that came from New rather
     // than from a file: the mesh has to be there and the rebuild has to draw it.
+    if (panel == "edit-mesh-retopo") {
+        // Unselected, so the shot shows the textures across the new quads.
+        ViewerApp& app = ctx_.app;
+        if (edit::EditSession* session = app.Edit().Session())
+            session->MeshPicks().Clear();
+        app.Service().SetActiveScene(app.Documents().ActiveScene());
+        return app.Edit().Apply();
+    }
     if (panel == "edit-mesh-created" || panel == "edit-new-mesh") {
         ViewerApp& app = ctx_.app;
         edit::EditSession* session = app.Edit().Session();

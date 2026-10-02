@@ -141,6 +141,7 @@ $shots = @(
     @{ panel = "edit-mesh-weld-ring";  args = @() },
     @{ panel = "edit-mesh-toquads";    args = @() },
     @{ panel = "edit-mesh-quads";      args = @() },
+    @{ panel = "edit-mesh-retopo";     args = @() },
     @{ panel = "edit-mesh-dissolve";   args = @() },
     @{ panel = "edit-mesh-extrude";    args = @() },
     # The same verb at the Edge level: one quad per selected border edge, which

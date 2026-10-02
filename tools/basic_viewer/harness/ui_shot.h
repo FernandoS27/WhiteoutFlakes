@@ -92,8 +92,9 @@
 // mesh offered and a loop selected), edit-mesh-move and -moved (a loop moved,
 // left open and journalled), edit-mesh-weld (a point snapped onto its neighbour
 // with Weld on Snap), edit-mesh-toquads and -quads (To Quads' preview, and the
-// same applied), edit-mesh-extrude (a band lifted, the preview open at half its
-// height), edit-mesh-extrude-edge (the Edge level's own: a strip grown from a
+// same applied), edit-mesh-retopo (Retopologize run over the first mesh, the
+// result line under it), edit-mesh-extrude (a band lifted, the preview open at
+// half its height), edit-mesh-extrude-edge (the Edge level's own: a strip grown from a
 // run of border edges, one quad each), edit-mesh-hinge (the band swung 45
 // degrees about one of its boundary edges, the caddy's Angle beside it),
 // edit-mesh-hinge-fast and -fast-drop, edit-mesh-inset-fast and -fast-drop
