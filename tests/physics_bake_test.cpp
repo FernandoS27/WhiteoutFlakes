@@ -1238,3 +1238,125 @@ TEST_CASE("S6 the bake's Problems rows", "[physics][bake][simulate]") {
     REQUIRE(alone.size() == 1);
     CHECK(alone[0].picks.front().id == loose);
 }
+
+// ---- A bake over a constrained node --------------------------------------------
+
+namespace {
+
+/// @p clip's keys and @p model's stages at @p seconds, as the editor plays them.
+Pose PlayedPose(const Document& document, u32 clip, f32 seconds) {
+    Mix mix;
+    mix.plays.push_back(Play{clip, seconds, 1.0f, false});
+    const Animator animator(document, 0);
+    Pose pose;
+    animator.evaluate(mix, pose);
+    StageRunner(document, 0).constrain(animator, mix, pose);
+    return pose;
+}
+
+/// @p node's @p channel with @p sub, declared when @p model has none.
+u32 StageChannel(Model& model, u32 node, Channel channel, u32 sub) {
+    for (const AnimChannel& entry : model.animChannels.channels)
+        if (entry.target.kind == TrackTarget::Kind::Node && entry.target.node == node &&
+            entry.target.channel == channel && entry.target.sub == sub)
+            return entry.id;
+    AnimChannel made;
+    made.id = model.animChannels.nextFreeId();
+    made.target.kind = TrackTarget::Kind::Node;
+    made.target.node = node;
+    made.target.channel = channel;
+    made.target.sub = sub;
+    made.valueType = geom::AttrType::F32;
+    return model.animChannels.add(made);
+}
+
+/// One stepped key per pair of @p keys, (seconds, value), on @p clip.
+void KeyStepped(Clip& clip, u32 channel, const std::vector<std::pair<f32, f32>>& keys) {
+    SubTrack track;
+    track.channel = channel;
+    track.interp = Interpolation::Step;
+    for (const auto& [at, value] : keys) {
+        track.times.push_back(at);
+        const u8* bytes = reinterpret_cast<const u8*>(&value);
+        track.values.insert(track.values.end(), bytes, bytes + sizeof(f32));
+    }
+    clip.containers.front().subTracks.push_back(std::move(track));
+}
+
+} // namespace
+
+TEST_CASE("a bake over a constrained node plays as recorded, the constraint on, off or part on",
+          "[physics][bake]") {
+    // The cape's second link swings on its body in Stand, and a constraint
+    // drives it too. At play the constraint runs again over the baked keys: a
+    // Link carried them a second time through its offset, and an Orientation
+    // replaced them. Where the bake writes the node the constraint is off now,
+    // so the clip plays the recording whatever the constraint says.
+    struct Variant {
+        const char* name;
+        StageKind kind;
+        std::vector<std::pair<f32, f32>> keys; ///< A Link's Enabled, else the weight.
+    };
+    const Variant variants[] = {
+        {"a Link riding the head", StageKind::Link, {{0.0f, 1.0f}}},
+        {"a Link switched off half-way", StageKind::Link, {{0.0f, 1.0f}, {0.5f, 0.0f}}},
+        {"a Link half on", StageKind::Link, {{0.0f, 0.5f}}},
+        {"an Orientation on", StageKind::Orientation, {{0.0f, 1.0f}}},
+        {"an Orientation half on", StageKind::Orientation, {{0.0f, 0.5f}}},
+    };
+    for (const Variant& variant : variants) {
+        INFO(variant.name);
+        Warrior warrior = MakeWarrior();
+        Document& document = warrior.document;
+        Model& model = warrior.model();
+        Clip& stand = document.clips[kStand];
+        // Every step a key, and no seam blended over the recording.
+        stand.physics->tolerance = 0.0f;
+        stand.physics->match = LoopMatch::Off;
+        const u32 node = warrior.cape[1];
+        PoseStage stage;
+        stage.id = 1;
+        stage.name = variant.name;
+        stage.kind = variant.kind;
+        stage.driven = {node};
+        // A Link's source rides where its Enabled is keyed on; an Orientation's
+        // pulls by its weight.
+        const bool link = variant.kind == StageKind::Link;
+        stage.sources = {StageSource{1, kHead, link ? 0.0f : 1.0f}};
+        stage.keepOffset = !link;
+        CaptureStageOffset(document, 0, stage);
+        model.poseStages.push_back(stage);
+        KeyStepped(stand,
+                   StageChannel(model, node, link ? Channel::StageSourceEnabled : Channel::StageWeight,
+                                link ? StageSub(1, 1) : StageSub(1)),
+                   variant.keys);
+        const Document original = document;
+
+        const BakeRun run = RunOn(document, kStand);
+        REQUIRE(run.complete);
+        const BakeReport report = BakeClip(document, run);
+        REQUIRE(report.ok);
+        f32 moved = 0.0f, turned = 0.0f, swing = 0.0f;
+        const Quaternion first = FromMatrix(RecordedAt(original, run, run.first).frame[node]).rotation;
+        for (u32 i = 0; i <= run.steps; ++i) {
+            const Pose recorded = RecordedAt(original, run, run.first + i);
+            const Pose played = PlayedPose(document, kStand, static_cast<f32>(i) * run.dt);
+            for (const u32 n : {node, warrior.cape[2]}) {
+                moved = std::max(moved, (OriginOf(played.frame[n]) - OriginOf(recorded.frame[n])).length());
+                turned = std::max(turned, TurnDegrees(FromMatrix(played.frame[n]).rotation,
+                                                      FromMatrix(recorded.frame[n]).rotation));
+            }
+            swing = std::max(swing, TurnDegrees(first, FromMatrix(recorded.frame[node]).rotation));
+        }
+        std::printf("[bake] %-30s: the recording swings %.2f deg; played off it by %.2e units, %.3f deg\n",
+                    variant.name, static_cast<double>(swing), static_cast<double>(moved), static_cast<double>(turned));
+        CHECK(swing > 1.0f);
+        CHECK(moved < 1e-3f);
+        CHECK(turned < 0.05f);
+
+        // And the Unbake gives the clip and the channels back as they were.
+        UnbakeClip(document, kStand);
+        CHECK(ReflectBytes(document.clips[kStand].containers) == ReflectBytes(original.clips[kStand].containers));
+        CHECK(ReflectBytes(document.models[0].animChannels) == ReflectBytes(original.models[0].animChannels));
+    }
+}

@@ -18,6 +18,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <string>
+#include <tuple>
 #include <vector>
 
 using namespace whiteout;
@@ -597,4 +598,103 @@ TEST_CASE("a root that holds its offset in the clips rides, and one that drifts 
     // With no clips there is nothing to find it by.
     rig.Detect({});
     CHECK(rig[held].ridesWith == wem::kInvalidNode);
+}
+
+namespace {
+
+/// The two-handed footman's rig (`TwoHandFooty`, a Maya `human_footman_rig`):
+/// no node named a pelvis on top. The hips are the root, `spine_C0_0_jnt`,
+/// and the legs hang from a helper under it; each arm and leg runs through
+/// two twist bones to a joint the hand or the foot terminator sits a stub
+/// below, not on.
+struct TwoHanded {
+    Rig rig;
+    u32 hips, spine, chest, helper, shoulderL, armL[5], handL, armR[5], handR, legL[5], footL, legR[5], footR;
+
+    TwoHanded() {
+        hips = rig.Root("spine_C0_0_jnt", {1.2f, 9.2f, 52.2f});
+        spine = rig.Add("spine_C0_1_jnt", hips, {1.3f, 9.4f, 59.4f});
+        chest = rig.Add("bone_chest", spine, {1.8f, 9.2f, 66.6f});
+        const u32 neck = rig.Add("neck_C0_0_jnt", chest, {3.1f, 9.1f, 83.5f});
+        const u32 neck1 = rig.Add("neck_C0_1_jnt", neck, {5.0f, 9.0f, 86.1f});
+        rig.Add("bone_head", neck1, {6.5f, 8.9f, 91.1f});
+        shoulderL = rig.Add("shoulder_L0_shoulder_jnt", chest, {9.0f, 11.4f, 75.9f});
+        const u32 shoulderR = rig.Add("shoulder_R0_shoulder_jnt", chest, {8.5f, 5.9f, 75.9f});
+        const Vector3f armsL[] = {{2.9f, 23.8f, 79.7f}, {1.0f, 29.5f, 73.9f}, {-0.8f, 35.3f, 68.1f},
+                                  {0.3f, 39.5f, 64.0f}, {1.4f, 43.5f, 60.0f}};
+        const Vector3f armsR[] = {{2.9f, -6.8f, 79.7f}, {1.0f, -12.5f, 73.9f}, {-0.8f, -18.3f, 68.1f},
+                                  {0.3f, -22.4f, 64.0f}, {1.4f, -26.4f, 60.0f}};
+        const Vector3f legsL[] = {{0.3f, 17.9f, 47.8f}, {1.2f, 19.5f, 37.9f}, {2.1f, 21.1f, 27.8f},
+                                  {0.8f, 22.6f, 16.7f}, {-0.4f, 24.0f, 6.1f}};
+        const Vector3f legsR[] = {{0.3f, 0.5f, 47.8f}, {1.2f, -1.1f, 37.9f}, {2.1f, -2.7f, 27.8f},
+                                  {0.8f, -4.2f, 16.7f}, {-0.4f, -5.6f, 6.1f}};
+        helper = rig.Add("Helper_Pelvis", hips, {0.3f, 8.8f, 48.7f}, wem::NodeKind::Helper);
+        const auto chain = [&](const char* stem, u32 from, const Vector3f* at, u32* out) {
+            for (u32 k = 0; k < 5; ++k) {
+                from = rig.Add(std::string(stem) + std::to_string(k) + "_jnt", from, at[k]);
+                out[k] = from;
+            }
+            return from;
+        };
+        handL = rig.Add("arm_L0_end_jnt", chain("arm_L0_", shoulderL, armsL, armL), {1.3f, 43.6f, 59.9f});
+        handR = rig.Add("arm_R0_end_jnt", chain("arm_R0_", shoulderR, armsR, armR), {1.3f, -26.6f, 59.9f});
+        footL = rig.Add("leg_L0_end_jnt", chain("leg_L0_", helper, legsL, legL), {-0.5f, 24.1f, 5.6f});
+        footR = rig.Add("leg_R0_end_jnt", chain("leg_R0_", helper, legsR, legR), {-0.5f, -5.7f, 5.6f});
+        rig.Add("foot_L0_1_jnt", footL, {8.7f, 24.2f, 1.5f});
+        rig.Add("foot_R0_1_jnt", footR, {8.6f, -5.8f, 1.2f});
+        rig.Add("finger_L0_0_jnt", handL, {1.0f, 47.0f, 57.0f});
+        rig.Add("finger_R0_0_jnt", handR, {1.0f, -30.0f, 57.0f});
+    }
+};
+
+} // namespace
+
+TEST_CASE("a figure hung from a root named a spine moves with it", "[rig][detect]") {
+    TwoHanded f;
+    f.rig.Detect();
+    // No top is named a pelvis: the hips root holding every limb is the Body,
+    // and the pelvis helper under it is spine.
+    Is(f.rig[f.hips], Role::Body, Side::Centre, Limb::Other, Source::Shape);
+    CHECK(f.rig[f.helper].role == Role::Spine);
+    CHECK(f.rig[f.spine].role == Role::Spine);
+}
+
+TEST_CASE("a hand terminator a stub off its twist bone ends the arm there", "[rig][detect]") {
+    // The hand sits 0.24 below the last twist bone at 51 degrees, the foot
+    // 0.45 below its own in line: both limbs bend at their second and fourth
+    // joints from the end, never at the wrist.
+    TwoHanded f;
+    f.rig.Detect();
+    for (const auto& [joints, end, limb] : {std::tuple{f.armL, f.handL, Limb::Arm}, std::tuple{f.armR, f.handR, Limb::Arm},
+                                            std::tuple{f.legL, f.footL, Limb::Leg}, std::tuple{f.legR, f.footR, Limb::Leg}}) {
+        CAPTURE(f.rig.model.nodes.nodes[end].name);
+        CHECK(f.rig[end].role == Role::End);
+        CHECK(f.rig[joints[0]].role == Role::Upper);
+        CHECK(f.rig[joints[2]].role == Role::Lower);
+        for (const u32 k : {1u, 3u, 4u})
+            CHECK(f.rig[joints[k]].role == Role::Twist);
+        CHECK(f.rig[joints[0]].limb == limb);
+    }
+}
+
+TEST_CASE("EnsureRig gives a stored record with no Body the one it lacks, and nothing else", "[rig][detect]") {
+    // As a record detected before the last resort took a trunk-named top
+    // reads: the hips a Spine, by name, and no Body anywhere.
+    TwoHanded f;
+    f.rig.Detect();
+    wem::NodeRig& hips = f.rig.Node(f.hips).rig;
+    hips.role = Role::Spine;
+    hips.source = Source::Name;
+    const wem::NodeTree stored = f.rig.model.nodes;
+    CHECK(wem::EnsureRig(f.rig.model));
+    Is(f.rig[f.hips], Role::Body, Side::Centre, Limb::Other, Source::Shape);
+    for (u32 n = 0; n < stored.size(); ++n)
+        if (n != f.hips)
+            CHECK(f.rig[n] == stored.nodes[n].rig);
+    CHECK_FALSE(wem::EnsureRig(f.rig.model));
+    // A top the user named a Spine stays one.
+    hips.role = Role::Spine;
+    hips.source = Source::You;
+    CHECK_FALSE(wem::EnsureRig(f.rig.model));
+    CHECK(f.rig[f.hips].role == Role::Spine);
 }

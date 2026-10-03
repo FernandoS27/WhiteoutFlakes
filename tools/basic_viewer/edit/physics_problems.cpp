@@ -315,8 +315,8 @@ std::vector<PhysicsProblem> FindProblems(const wem::Document& document, u32 mode
                     {{Kind::Body, moving.id}, {Kind::Body, follows.id}}, ProblemFix::None);
         }
     }
-    // What a body can move: its node, keyed by a global loop or driven by a
-    // constraint, would fight it.
+    // What a body can move: its node keyed by a global loop would fight it; one
+    // a constraint drives the bake lets go of where the body moves.
     std::vector<u32> movedNodes;
     for (u32 b = 0; b < physics.bodies.size(); ++b)
         if (rest.movable(b))
@@ -350,7 +350,7 @@ std::vector<PhysicsProblem> FindProblems(const wem::Document& document, u32 mode
         for (const u32 node : stage.driven)
             if (std::find(movedNodes.begin(), movedNodes.end(), node) != movedNodes.end())
                 if (const wem::PhysicsBody* body = physics.firstBodyOn(node))
-                    add(wem::Severity::Warning, ProblemKind::ConstraintNode, "physics.problem.constraint_node",
+                    add(wem::Severity::Info, ProblemKind::ConstraintNode, "physics.problem.constraint_node",
                         NameOf(owner, body->id), {{Kind::Body, body->id}}, ProblemFix::None);
     }
     // Each set-up or baked clip.
