@@ -1145,6 +1145,8 @@ void ModelLoader::StageActor(Actor* mi, std::shared_ptr<ModelTemplate> tmpl) {
         // Seed Game.TeamColor from the actor's own swatch so the first
         // frame's color matches even before ApplyCornFrameStates runs.
         em->SetReplaceableColor(teamRGBA);
+        // A Mesh renderer's particles are models, minted in this scene.
+        rs_.CornEffects().SetChildHandleAllocator([&scene = rs_.Scene()] { return scene.AllocActorId(); });
         rs_.CornEffects().AddCornEmitter(mi->handle, cinit.emitterId, std::move(em));
     }
 
@@ -2629,6 +2631,8 @@ Actor* ModelLoader::SpawnUnitFromData(const std::shared_ptr<IModelSource>& sourc
             em->SetSpeedMultiplier(cinit.defaultSpeed);
             em->SetColor(cinit.defaultColor);
             em->SetReplaceableColor(teamRGBA);
+            // A Mesh renderer's particles are models, minted in this scene.
+            rs_.CornEffects().SetChildHandleAllocator([&scene = rs_.Scene()] { return scene.AllocActorId(); });
             rs_.CornEffects().AddCornEmitter(actor->handle, cinit.emitterId, std::move(em));
         }
     }
@@ -2651,6 +2655,8 @@ Actor* ModelLoader::SpawnUnitFromData(const std::shared_ptr<IModelSource>& sourc
             em->SetSpeedMultiplier(cinit.defaultSpeed);
             em->SetColor(cinit.defaultColor);
             em->SetReplaceableColor(teamRGBA);
+            // A Mesh renderer's particles are models, minted in this scene.
+            rs_.CornEffects().SetChildHandleAllocator([&scene = rs_.Scene()] { return scene.AllocActorId(); });
             rs_.CornEffects().AddCornEmitter(actor->handle, cinit.emitterId, std::move(em));
         }
     }

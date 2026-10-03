@@ -40,6 +40,34 @@ void DrawCameraIcon(ImDrawList* dl, ImVec2 c, f32 s, ImU32 col) {
         dl->AddCircle(ImVec2(eye - k * along, mid - k * 0.83f), k * 0.33f, col, 0, 1.4f);
 }
 
+/// A PopcornFX emitter as the viewport's burst, flat: a jagged star round a
+/// core, the shock ring the body draws in the node's plane.
+void DrawBlastIcon(ImDrawList* dl, ImVec2 c, f32 s, ImU32 col) {
+    constexpr i32 kPoints = 8;
+    ImVec2 star[kPoints * 2];
+    for (i32 i = 0; i < kPoints * 2; ++i) {
+        const f32 a = -kPi * 0.5f + static_cast<f32>(i) * kPi / static_cast<f32>(kPoints);
+        const f32 r = s * ((i % 2 == 0) ? 0.44f : 0.22f);
+        star[i] = ImVec2(c.x + std::cos(a) * r, c.y + std::sin(a) * r);
+    }
+    dl->AddPolyline(star, kPoints * 2, col, ImDrawFlags_Closed, 1.3f);
+    dl->AddCircleFilled(c, s * 0.1f, col, 0);
+}
+
+/// A particle emitter 1 as the viewport's spray, from the side: the nozzle at
+/// the bottom, the cone opening up from it and droplets in it.
+void DrawSprayIcon(ImDrawList* dl, ImVec2 c, f32 s, ImU32 col) {
+    const ImVec2 mouth(c.x, c.y + s * 0.18f);
+    dl->AddRect(ImVec2(c.x - s * 0.08f, mouth.y), ImVec2(c.x + s * 0.08f, c.y + s * 0.42f), col, 0.0f, 0,
+                1.3f);
+    dl->AddLine(mouth, ImVec2(c.x - s * 0.38f, c.y - s * 0.38f), col, 1.3f);
+    dl->AddLine(mouth, ImVec2(c.x + s * 0.38f, c.y - s * 0.38f), col, 1.3f);
+    const ImVec2 drops[4] = {ImVec2(c.x, c.y - s * 0.3f), ImVec2(c.x - s * 0.15f, c.y - s * 0.1f),
+                             ImVec2(c.x + s * 0.16f, c.y - s * 0.2f), ImVec2(c.x + s * 0.04f, c.y + s * 0.02f)};
+    for (const ImVec2& drop : drops)
+        dl->AddCircleFilled(drop, s * 0.055f, col, 0);
+}
+
 } // namespace
 
 void DrawNodeSymbol(ImDrawList* dl, wem::NodeKind kind, ImVec2 at, f32 size, ImU32 col) {
@@ -104,6 +132,12 @@ void DrawNodeIcon(ImDrawList* dl, wem::NodeKind kind, ImVec2 centre, f32 side, I
     }
     case wem::NodeKind::Camera:
         DrawCameraIcon(dl, c, s, col);
+        return;
+    case wem::NodeKind::Wc3CornEmitter:
+        DrawBlastIcon(dl, c, s, col);
+        return;
+    case wem::NodeKind::Wc3ParticleEmitter1:
+        DrawSprayIcon(dl, c, s, col);
         return;
     case wem::NodeKind::CollisionShape:
         // A wire sphere: its outline and its equator.

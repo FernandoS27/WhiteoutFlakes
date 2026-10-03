@@ -3,6 +3,7 @@
 #include "renderer/corn_effects/corn_effects_emitter.h"
 #include "renderer/corn_effects/corn_effects_gfx_backend.h"
 #include "renderer/corn_effects/corn_effects_resource_providers.h"
+#include "renderer/particle/output/particle_output.h"
 #include "renderer/types.h"
 #include "whiteout/flakes/types.h"
 
@@ -14,6 +15,7 @@
 #include <mutex>
 #include <optional>
 #include <string>
+#include <tuple>
 #include <unordered_map>
 #include <vector>
 
@@ -151,6 +153,24 @@ public:
     static std::vector<std::string> ExtractDiffuseTexturePaths(
         const ::whiteout::cornflakes::EffectAssetModel& model);
 
+    /// Every file an effect's renderers name: the textures (diffuse, the lit
+    /// maps, the AlphaRemap map) and the models of its Mesh renderers.
+    struct EffectAssetPaths {
+        std::vector<std::string> textures;
+        std::vector<std::string> models;
+    };
+    static EffectAssetPaths ExtractAssetPaths(const ::whiteout::cornflakes::EffectAssetModel& model);
+
+    /// Whether a live effect fades against the scene's depth (`SoftParticles`),
+    /// which a frame that keeps no copy of it then makes one for.
+    bool WantsSceneDepth() const;
+
+    /// A Mesh renderer's particles become child models (`pkMeshPolicy` makes
+    /// one per particle): their births, moves and deaths since the last
+    /// drain, which the frame ticker spawns as it does PE1's.
+    void SetChildHandleAllocator(particle::ChildOutputChannel::HandleAllocator alloc);
+    void DrainChildModelEvents(std::vector<particle::ChildModelEvent>& out);
+
 private:
     bool EnsureSharedBuffers(u32 totalVerts, u32 totalIndices);
     void SimulateInternal(f32 dt); // Phase 0+1, caller holds mutex_
@@ -172,6 +192,17 @@ private:
     // Draw one prepared slice (binds the shared resources first). Caller holds
     // mutex_.
     void DrawPreparedSlice(const PreparedSlice& s);
+    // After a tick: the Mesh particles each backend reported, against the
+    // children they had. Caller holds mutex_.
+    void UpdateMeshChildren();
+    // Every child's death, for an emitter going away. Caller holds mutex_.
+    void RetireMeshChildren(const EmitterKey& key);
+
+    // (backend, layer, renderer, particle SelfID) -> its child's handle.
+    using MeshChildKey = std::tuple<const CornEffectsGfxBackend*, u32, u32, u64>;
+    std::map<EmitterKey, std::map<MeshChildKey, u32>> meshChildren_;
+    std::vector<particle::ChildModelEvent> childEvents_;
+    particle::ChildOutputChannel::HandleAllocator childAlloc_;
 
     mutable std::mutex mutex_;
     ::whiteout::cornflakes::ExpandingArena frameArena_{1U << 20};
@@ -194,6 +225,8 @@ private:
     u32 sharedIbCap_ = 0;
     gfx::BufferHandle sharedVsCb_ = gfx::BufferHandle::Invalid;
     gfx::BufferHandle sharedPsCb_ = gfx::BufferHandle::Invalid;
+    // A lit or soft draw's own PS bank: its lighting and its fade scale.
+    gfx::BufferHandle drawPsCb_ = gfx::BufferHandle::Invalid;
 };
 
 } // namespace whiteout::flakes::renderer::corn_effects

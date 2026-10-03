@@ -57,8 +57,9 @@ f32 FocalLengthOf(f32 fov);
 f32 FovOfFocalLength(f32 millimetres);
 
 /// The cameras in the order the `.mdx` export writes them; the portrait looks
-/// through the first.
-std::vector<u32> CameraNodes(const wem::NodeTree& tree);
+/// through the first. Given a @p profile, only the ones its mask holds: the
+/// ones its file has.
+std::vector<u32> CameraNodes(const wem::NodeTree& tree, wem::ProfileId profile = wem::ProfileId::Count);
 
 /// Where a camera stands and what it looks at, in document space.
 struct CameraAim {

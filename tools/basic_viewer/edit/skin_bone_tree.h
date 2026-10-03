@@ -48,6 +48,10 @@ struct BoneTreeOptions {
     std::span<const u32> only;
     /// Per node, folded in the tree view: its descendants are not listed.
     std::span<const u8> folded;
+    /// Per node, nonzero for one the drawn profile does not hold
+    /// (`wem::NodePresence::Absent`): never a row. Nothing under it is held
+    /// either, so it is never a path.
+    std::span<const u8> absent;
 };
 
 /// Whether @p node takes weight: a Bone, or any node some vertex already names

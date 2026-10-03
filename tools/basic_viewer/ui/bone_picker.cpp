@@ -75,6 +75,8 @@ u32 BonePicker::Build(const edit::EditSession& session, u32 exclude) {
 
     edit::BoneTreeOptions options;
     options.filter = filter_;
+    const std::vector<u8> absent = session.AbsentNodes();
+    options.absent = absent;
     const std::vector<edit::BoneRow> rows = edit::BuildBoneRows(tree, overlay_.Frame().pointsPerBone, options);
     if (entered) {
         const auto first = std::find_if(rows.begin(), rows.end(),

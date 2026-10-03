@@ -224,7 +224,7 @@ void ExportDialogs::ExportMdx() {
     if (target.empty())
         return;
     ctx_.app.Edit().PrepareExport();
-    PrepareMdxChoices(target);
+    PrepareMdxChoices(mdx_.Values(), LowerExtension(target) == ".mdl");
     PreparePhysicsChoices();
     mdx_.Open(std::move(target));
 }
@@ -251,9 +251,8 @@ void ExportDialogs::PreparePhysicsChoices() {
 
 // A WEM model is offered both generations, preselected on the one on screen; a
 // model converted from another game still goes to Reforged alone (MdxChoices).
-void ExportDialogs::PrepareMdxChoices(const std::filesystem::path& target) {
-    MdxChoices& o = mdx_.Values();
-    o.mdl = LowerExtension(target) == ".mdl";
+void ExportDialogs::PrepareMdxChoices(MdxChoices& o, bool mdl) {
+    o.mdl = mdl;
     o.held = ctx_.app.Exports().HeldDocument() != nullptr;
     const ModelCapabilities caps = ctx_.app.Exports().Capabilities();
     o.classic = caps.exportMdxClassic;
@@ -339,7 +338,7 @@ bool ExportDialogs::OpenForShot(std::string_view dialog) {
     PreparePhysicsChoices();
     if (dialog == "dialog-mdx" || dialog == "dialog-mdl") {
         const std::filesystem::path shot = withExtension(dialog == "dialog-mdl" ? ".mdl" : ".mdx");
-        PrepareMdxChoices(shot);
+        PrepareMdxChoices(mdx_.Values(), dialog == "dialog-mdl");
         mdx_.Open(shot);
     }
     else if (dialog == "dialog-m3")
@@ -357,9 +356,444 @@ bool ExportDialogs::OpenForShot(std::string_view dialog) {
         saveAs_.Open(withExtension(saveAs_.Values().mdl ? ".mdl" : ".mdx"));
     } else if (dialog == "dialog-m3save")
         m3Save_.Open(withExtension(".m3"));
+    else if (dialog == "dialog-commit-mdx")
+        OpenCommit(withExtension(".w3x"), CommitGame::Warcraft3);
+    else if (dialog == "dialog-commit-m3")
+        OpenCommit(withExtension(".SC2Map"), CommitGame::StarCraft2);
     else
         return false;
     return true;
+}
+
+// ---- The shared rows ------------------------------------------------------------
+
+void ExportDialogs::MdxRows(MdxChoices& o, bool folderHints) {
+    const wem::Document* held = ctx_.app.Exports().HeldDocument();
+    ImGui::TextUnformatted(i18n::tr("dialog.mdx.prompt"));
+    // Drawn, and where it is not offered drawn disabled: see MdxChoices.
+    ImGui::BeginDisabled(!o.classic);
+    ImGui::RadioButton(i18n::tr("dialog.mdx.classic"), &o.profile, 0);
+    ImGui::EndDisabled();
+    ImGui::SameLine();
+    ImGui::RadioButton(i18n::tr("dialog.mdx.reforged"), &o.profile, 1);
+    if (o.held && held) {
+        // What the row costs, said on the row: a set the model carries
+        // is written as it is, and one it does not is derived.
+        const wem::ProfileId chosen =
+            o.profile == 0 ? wem::ProfileId::Wc3Classic : wem::ProfileId::Wc3Reforged;
+        ImGui::TextDisabled("%s", i18n::tr(held->carries(chosen) ? "dialog.mdx.carried"
+                                                                 : "dialog.mdx.derived"));
+    } else if (!o.classic) {
+        ImGui::TextDisabled("%s", i18n::tr("dialog.mdx.classic_soon"));
+    } else if (o.profile == 0) {
+        ImGui::TextDisabled("%s", i18n::tr("dialog.mdx.classic_hint"));
+    }
+    if (o.mdl) {
+        ImGui::Separator();
+        ImGui::TextUnformatted(i18n::tr("dialog.saveas.prompt"));
+        ImGui::RadioButton(i18n::tr("dialog.saveas.wc3"), &o.dialect, 0);
+        ImGui::SameLine();
+        ImGui::RadioButton(i18n::tr("dialog.saveas.hive"), &o.dialect, 1);
+        ImGui::TextDisabled("%s", i18n::tr("dialog.saveas.wc3_desc"));
+        ImGui::TextDisabled("%s", i18n::tr("dialog.saveas.hive_desc"));
+    }
+    if (o.wow && o.profileTriangles.size() >= 2) {
+        ImGui::Separator();
+        const i32 count = static_cast<i32>(o.profileTriangles.size());
+        o.skinProfile = std::clamp(o.skinProfile, 0, count - 1);
+        const auto itemLabel = [&](i32 p) {
+            char label[128];
+            std::snprintf(label, sizeof(label), i18n::tr("dialog.mdx.skin_profile.item"), p,
+                          static_cast<i32>(o.profileTriangles[static_cast<std::size_t>(p)]));
+            return std::string(label);
+        };
+        ImGui::SetNextItemWidth(ui::kTextureFormatComboWidth);
+        if (ImGui::BeginCombo(i18n::tr("dialog.mdx.skin_profile"),
+                              itemLabel(o.skinProfile).c_str())) {
+            for (i32 p = 0; p < count; ++p) {
+                const bool selected = p == o.skinProfile;
+                if (ImGui::Selectable(itemLabel(p).c_str(), selected))
+                    o.skinProfile = p;
+                if (selected)
+                    ImGui::SetItemDefaultFocus();
+            }
+            ImGui::EndCombo();
+        }
+        ImGui::TextDisabled("%s", i18n::tr("dialog.mdx.skin_profile.tip"));
+    }
+
+    // The generated levels of detail (EDIT_MODE_MODELLING_DESIGN.md
+    // §8.2): the same fields as the Mesh level's LODs section.
+    ImGui::Separator();
+    const bool classicTarget = o.profile == 0 && o.classic;
+    const bool simplifier = LodSimplifierAvailable();
+    ImGui::BeginDisabled(classicTarget || !simplifier);
+    ImGui::Checkbox(i18n::tr("edit.mesh.lods.generate"), &o.lodGenerate);
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+        ImGui::SetTooltip("%s", i18n::tr("edit.mesh.lods.generate.tip"));
+    ImGui::BeginDisabled(!o.lodGenerate);
+    for (i32 level = 1; level <= 3; ++level) {
+        char label[96];
+        std::snprintf(label, sizeof(label), i18n::tr("edit.mesh.lods.ratio"), level);
+        f32 percent = o.lodRatios[level - 1] * 100.0f;
+        ImGui::PushID(level);
+        ImGui::SetNextItemWidth(ui::kTextureFormatComboWidth);
+        if (ImGui::SliderFloat(label, &percent, 1.0f, 100.0f, "%.0f%%",
+                               ImGuiSliderFlags_AlwaysClamp))
+            o.lodRatios[level - 1] = percent / 100.0f;
+        ImGui::PopID();
+    }
+    ImGui::Checkbox(i18n::tr("edit.mesh.lods.lock_border"), &o.lodLockBorders);
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+        ImGui::SetTooltip("%s", i18n::tr("edit.mesh.lods.lock_border.tip"));
+    ImGui::EndDisabled();
+    ImGui::EndDisabled();
+    if (!simplifier)
+        ImGui::TextDisabled("%s", i18n::tr("edit.mesh.lods.nomeshopt"));
+    else if (classicTarget)
+        ImGui::TextDisabled("%s", i18n::tr("edit.mesh.lods.classic"));
+    else if (o.lodSourceHad && !o.lodGenerate)
+        ImGui::TextDisabled("%s", i18n::tr("edit.mesh.lods.source_had"));
+    if (!o.lodEditing)
+        ImGui::TextDisabled("%s", i18n::tr("edit.mesh.lods.export_only"));
+
+    ImGui::Separator();
+    ImGui::Checkbox(i18n::tr("dialog.mdx.export_textures"), &o.textures);
+    ImGui::BeginDisabled(!o.textures);
+    // Not a choice: Reforged reads `.dds` and classic reads BLP1, so
+    // saying which one gets written is all there is to say.
+    ImGui::TextDisabled("%s: %s", i18n::tr("dialog.mdx.convert_to"),
+                        Wc3TextureExtension(o.profile == 0 ? wem::ProfileId::Wc3Classic
+                                                           : wem::ProfileId::Wc3Reforged));
+    if (folderHints)
+        ImGui::TextDisabled("%s", i18n::tr("dialog.mdx.export_hint"));
+    ImGui::SetNextItemWidth(ui::kTextureFormatComboWidth);
+    ImGui::InputTextWithHint(i18n::tr("dialog.mdx.texture_prefix"), "war3mapImported\\",
+                             &o.texturePrefix);
+    ImGui::TextDisabled("%s", i18n::tr("dialog.mdx.texture_prefix_hint"));
+    if (o.wow) {
+        // A bake is textures; with none written there is nothing to bake into.
+        const char* cards[] = {i18n::tr("dialog.mdx.effect_cards_off"),
+                               i18n::tr("dialog.mdx.effect_cards_still"),
+                               i18n::tr("dialog.mdx.effect_cards_flipbook")};
+        ImGui::Combo(i18n::tr("dialog.mdx.effect_cards"), &o.effectCards, cards,
+                     IM_ARRAYSIZE(cards));
+        ImGui::TextDisabled("%s", i18n::tr("dialog.mdx.effect_cards_hint"));
+        // The frame rate is a flipbook's alone; the resolution is any bake's.
+        ImGui::BeginDisabled(o.effectCards != 2);
+        const char* rates[] = {i18n::tr("dialog.mdx.flipbook_fps_low"),
+                               i18n::tr("dialog.mdx.flipbook_fps_medium"),
+                               i18n::tr("dialog.mdx.flipbook_fps_high")};
+        ImGui::Combo(i18n::tr("dialog.mdx.flipbook_fps"), &o.flipbookRate, rates,
+                     IM_ARRAYSIZE(rates));
+        ImGui::EndDisabled();
+        ImGui::BeginDisabled(o.effectCards == 0);
+        const char* qualities[] = {i18n::tr("dialog.mdx.bake_quality_low"),
+                                   i18n::tr("dialog.mdx.bake_quality_high")};
+        ImGui::Combo(i18n::tr("dialog.mdx.bake_quality"), &o.bakeQuality, qualities,
+                     IM_ARRAYSIZE(qualities));
+        ImGui::EndDisabled();
+    }
+    ImGui::EndDisabled();
+    ReduceKeysRow(o.reduceKeys, o.reducePercent);
+    BakePhysicsRow(o.bakeable, o.bakePhysics);
+
+    // The particle rows are World of Warcraft's emitters too.
+    if (!o.wow)
+        return;
+    // PopcornFX is Reforged's (a CORN node) and built by cornsyrup.exe;
+    // without either the row shows PRE2 and says why.
+    ImGui::Separator();
+    const bool popcornOffered = o.profile == 1 && !o.cornSyrupFound.empty();
+    i32 particles = popcornOffered ? o.particles : 0;
+    ImGui::BeginDisabled(!popcornOffered);
+    const char* kinds[] = {i18n::tr("dialog.mdx.particles_pre2"),
+                           i18n::tr("dialog.mdx.particles_popcorn")};
+    if (ImGui::Combo(i18n::tr("dialog.mdx.particles"), &particles, kinds, IM_ARRAYSIZE(kinds)))
+        o.particles = particles;
+    ImGui::BeginDisabled(particles == 0);
+    ImGui::Checkbox(i18n::tr("dialog.mdx.keep_fx_sources"), &o.keepEffectSources);
+    ImGui::EndDisabled();
+    ImGui::EndDisabled();
+    ImGui::TextDisabled("%s", i18n::tr(o.profile == 0                ? "dialog.mdx.particles_classic"
+                                       : o.cornSyrupFound.empty() ? "dialog.mdx.particles_no_cornsyrup"
+                                                                  : "dialog.mdx.particles_hint"));
+}
+
+MdxExportOptions ExportDialogs::MdxOptionsOf(const MdxChoices& o, bool rememberPrefix) {
+    MdxExportOptions options;
+    options.profile = o.profile == 0 && o.classic ? wem::ProfileId::Wc3Classic
+                                                  : wem::ProfileId::Wc3Reforged;
+    options.textures = o.textures;
+    options.texturePrefix = o.textures ? o.texturePrefix : std::string{};
+    if (rememberPrefix)
+        SaveMdxTexturePrefix(o.texturePrefix);
+    // The World of Warcraft rows not drawn are not applied either.
+    options.effectCards = o.wow ? static_cast<EffectCardBake>(o.effectCards) : EffectCardBake::Off;
+    options.flipbookRate = static_cast<FlipbookRate>(o.flipbookRate);
+    options.bakeQuality = static_cast<BakeQuality>(o.bakeQuality);
+    options.hiveMdl = o.mdl && o.dialect == 1;
+    const bool popcorn = o.wow && options.profile == wem::ProfileId::Wc3Reforged &&
+                         !o.cornSyrupFound.empty() && o.particles == 1;
+    options.particles = popcorn ? MdxParticles::PopcornFx : MdxParticles::Pre2;
+    options.keepEffectSources = popcorn && o.keepEffectSources;
+    options.cornSyrup = o.cornSyrup;
+    options.skinProfile = o.wow ? static_cast<u32>(std::max(o.skinProfile, 0)) : 0u;
+    wem::LodExport lods;
+    lods.generate = o.lodGenerate;
+    for (i32 level = 0; level < 3; ++level)
+        lods.ratios[static_cast<usize>(level)] = o.lodRatios[level];
+    lods.lockBorders = o.lodLockBorders;
+    lods.sourceHadLevels = o.lodSourceHad;
+    options.lods = lods;
+    options.reduceKeysPercent = ReduceKeysPercent(o.reduceKeys, o.reducePercent);
+    if (o.bakeable > 0) {
+        options.bakePhysics = o.bakePhysics;
+        if (o.bakePhysics)
+            options.bakeRuns = {ctx_.app.Edit().SharedSimulateRecording()};
+        SaveExportPhysics({o.bakePhysics, LoadExportPhysics().m3BakedKeys});
+    }
+    // In Edit Mode the dialog's fields are the model's setting (C12),
+    // journalled as one entry like the LODs section's.
+    if (o.lodEditing)
+        if (edit::EditSession* session = ctx_.app.Edit().Session())
+            session->Commit(edit::SetLodExport(session->Document(), session->ModelIndex(), lods));
+    return options;
+}
+
+void ExportDialogs::M3Rows(M3Choices& o, bool folderHints) {
+    ImGui::TextUnformatted(i18n::tr("dialog.m3.prompt"));
+    ImGui::RadioButton(i18n::tr("dialog.m3.sc2"), &o.profile, 0);
+    ImGui::SameLine();
+    ImGui::RadioButton(i18n::tr("dialog.m3.heroes"), &o.profile, 1);
+
+    // The MDX popup's checkbox string; its own hint, because a `.m3`
+    // names textures by mod path and they go in a folder of their own.
+    // No format row: both profiles read `.dds`.
+    ImGui::Separator();
+    ImGui::Checkbox(i18n::tr("dialog.mdx.export_textures"), &o.textures);
+    ImGui::BeginDisabled(!o.textures);
+    ImGui::TextDisabled("%s: dds", i18n::tr("dialog.mdx.convert_to"));
+    if (folderHints)
+        ImGui::TextDisabled("%s", i18n::tr("dialog.m3.export_hint"));
+    ImGui::EndDisabled();
+
+    // The Warcraft III knobs; inert for every other source. War3 (Mod) is
+    // StarCraft II's, and it only saves writing textures.
+    ImGui::Separator();
+    ImGui::Checkbox(i18n::tr("dialog.m3.exact_passes"), &o.exactPasses);
+    ImGui::Checkbox(i18n::tr("dialog.m3.sharpen_team_key"), &o.sharpenTeamKey);
+    ImGui::BeginDisabled(!o.textures || o.profile != 0);
+    ImGui::Checkbox(i18n::tr("dialog.m3.war3_mod_textures"), &o.war3ModTextures);
+    ImGui::TextDisabled("%s", i18n::tr("dialog.m3.war3_mod_hint"));
+    ImGui::EndDisabled();
+    ReduceKeysRow(o.reduceKeys, o.reducePercent);
+    // D6: a baked clip plays its source's physics, or its keys.
+    if (o.baked > 0) {
+        ImGui::Separator();
+        char label[96];
+        std::snprintf(label, sizeof(label), i18n::tr("dialog.m3.baked_clips"), static_cast<unsigned>(o.baked));
+        ImGui::TextUnformatted(label);
+        i32 keys = o.bakedKeys ? 1 : 0;
+        ImGui::RadioButton(i18n::tr("dialog.m3.baked.live"), &keys, 0);
+        ImGui::SameLine();
+        ImGui::RadioButton(i18n::tr("dialog.m3.baked.keys"), &keys, 1);
+        o.bakedKeys = keys == 1;
+        ImGui::TextDisabled("%s", i18n::tr(o.bakedKeys ? "dialog.m3.baked.keys.tip" : "dialog.m3.baked.live.tip"));
+    }
+}
+
+M3ExportOptions ExportDialogs::M3OptionsOf(const M3Choices& o) {
+    M3ExportOptions options;
+    options.profile = o.profile == 0 ? wem::ProfileId::Sc2 : wem::ProfileId::Heroes;
+    options.textures = o.textures;
+    options.exactPasses = o.exactPasses;
+    options.sharpenTeamKey = o.sharpenTeamKey;
+    options.war3ModTextures = o.war3ModTextures && o.profile == 0;
+    options.reduceKeysPercent = ReduceKeysPercent(o.reduceKeys, o.reducePercent);
+    if (o.baked > 0) {
+        options.bakedKeys = o.bakedKeys;
+        SaveExportPhysics({LoadExportPhysics().bakePhysics, o.bakedKeys});
+    }
+    return options;
+}
+
+// The merge has nothing to fold in until a file is attached, and the
+// Animation window is where that happens — so the row says how many wait.
+usize ExportDialogs::AttachedAnimationFiles() const {
+    const Sc2AnimationFiles* sc2 = ctx_.app.Features().Sc2();
+    return sc2 ? sc2->AttachedFiles().size() : usize{0};
+}
+
+void ExportDialogs::M3SaveRows(M3SaveChoices& o, const std::string& error, bool folderHints) {
+    const usize attached = AttachedAnimationFiles();
+    ImGui::TextUnformatted(i18n::tr("dialog.m3save.prompt"));
+    ImGui::Separator();
+    ImGui::BeginDisabled(attached == 0);
+    ImGui::Checkbox(i18n::tr("dialog.m3save.merge_anims"), &o.mergeAnimations);
+    ImGui::EndDisabled();
+    if (attached == 0)
+        ImGui::TextDisabled("%s", i18n::tr("dialog.m3save.merge_none"));
+    else
+        ImGui::TextDisabled(i18n::tr("dialog.m3save.merge_count"), static_cast<int>(attached));
+
+    ImGui::Checkbox(i18n::tr("dialog.m3save.convert_sc2"), &o.convertToSc2);
+    ImGui::TextDisabled("%s", i18n::tr("dialog.m3save.convert_hint"));
+
+    // The Save As strings: they say nothing MDX-specific. No format row —
+    // the bytes are copied as the storage serves them, `.dds` already.
+    ImGui::Checkbox(i18n::tr("dialog.saveas.export_textures"), &o.textures);
+    ImGui::BeginDisabled(!o.textures);
+    if (folderHints)
+        ImGui::TextDisabled("%s", i18n::tr("dialog.saveas.export_hint"));
+    ImGui::EndDisabled();
+
+    if (!error.empty()) {
+        ImGui::Separator();
+        ui::ErrorText(i18n::tr("dialog.m3save.failed"), error.c_str());
+    }
+}
+
+M3SaveOptions ExportDialogs::M3SaveOptionsOf(const M3SaveChoices& o) {
+    M3SaveOptions options;
+    options.mergeAnimations = o.mergeAnimations && AttachedAnimationFiles() > 0;
+    options.convertToSc2 = o.convertToSc2;
+    options.textures = o.textures;
+    return options;
+}
+
+// ---- Commit ---------------------------------------------------------------------
+//
+// An export aimed at an archive the user already has: a Warcraft III map,
+// campaign or MPQ takes an `.mdx`, a StarCraft II map, mod or MPQ an `.m3`.
+// Picked with the open dialog, because it has to exist — a map is made in its
+// editor — and rewritten in place (archive_commit.h). The write is the one the
+// model already offers: Export ▸ MDX / M3 for a model that converts, Save As
+// for a parsed `.mdx` or `.m3`, with the same options.
+
+namespace {
+
+std::filesystem::path PickArchive(const nfdu8filteritem_t& filter) {
+    NFD::UniquePathU8 path;
+    if (NFD::OpenDialog(path, &filter, 1) != NFD_OKAY)
+        return {};
+    return io::FsPathFromUtf8(path.get());
+}
+
+const char* ArchiveKindKey(ArchiveKind kind) {
+    switch (kind) {
+    case ArchiveKind::Wc3Map:
+        return "dialog.commit.kind.wc3_map";
+    case ArchiveKind::Wc3Campaign:
+        return "dialog.commit.kind.wc3_campaign";
+    case ArchiveKind::Sc2Map:
+        return "dialog.commit.kind.sc2_map";
+    case ArchiveKind::Sc2Mod:
+        return "dialog.commit.kind.sc2_mod";
+    default:
+        return "dialog.commit.kind.mpq";
+    }
+}
+
+} // namespace
+
+void ExportDialogs::CommitMdx() {
+    const nfdu8filteritem_t filter = {"Warcraft III map, campaign or MPQ", "w3x,w3m,w3n,mpq"};
+    std::filesystem::path archive = PickArchive(filter);
+    if (!archive.empty())
+        OpenCommit(std::move(archive), CommitGame::Warcraft3);
+}
+
+void ExportDialogs::CommitM3() {
+    const nfdu8filteritem_t filter = {"StarCraft II map, mod or MPQ", "SC2Map,SC2Mod,mpq"};
+    std::filesystem::path archive = PickArchive(filter);
+    if (!archive.empty())
+        OpenCommit(std::move(archive), CommitGame::StarCraft2);
+}
+
+void ExportDialogs::OpenCommit(std::filesystem::path archive, CommitGame game) {
+    ViewerApp& app = ctx_.app;
+    app.Edit().PrepareExport();
+    const ModelCapabilities caps = app.Exports().Capabilities();
+    CommitChoices& o = commit_.Values();
+    o.game = game;
+    o.kind = ArchiveKindOf(archive, game).value_or(ArchiveKind::Mpq);
+    o.error.clear();
+    const std::string stem = io::PathToUtf8(app.Documents().ActiveState().modelPath.stem());
+    if (game == CommitGame::Warcraft3) {
+        o.convert = caps.exportMdx;
+        PrepareMdxChoices(o.mdx, false);
+        // An MPQ's model goes where Settings sends an export's textures, and
+        // the textures follow the model into whichever folder it takes.
+        o.modelPath = CommitModelPath(archive, o.kind, game, stem, o.mdx.texturePrefix);
+        o.mdx.texturePrefix = ArchiveFolder(o.modelPath);
+    } else {
+        o.convert = caps.exportM3;
+        o.modelPath = CommitModelPath(archive, o.kind, game, stem, {});
+    }
+    PreparePhysicsChoices();
+    o.mdx.bakeable = mdx_.Values().bakeable;
+    o.mdx.bakePhysics = mdx_.Values().bakePhysics;
+    o.m3.baked = m3_.Values().baked;
+    o.m3.bakedKeys = m3_.Values().bakedKeys;
+    commit_.Open(std::move(archive));
+}
+
+void ExportDialogs::BuildCommit() {
+    ModelExportService& exports = ctx_.app.Exports();
+    commit_.Draw(
+        "dialog.commit.title", "dialog.commit.confirm",
+        [&](CommitChoices& o) {
+            ImGui::TextUnformatted(i18n::tr("dialog.commit.archive"));
+            ImGui::SameLine();
+            ImGui::TextUnformatted(io::PathToUtf8(commit_.Target().filename()).c_str());
+            ImGui::TextDisabled("%s", i18n::tr(ArchiveKindKey(o.kind)));
+            ImGui::SetNextItemWidth(ImGui::GetFontSize() * 22.0f);
+            ImGui::InputText(i18n::tr("dialog.commit.model_path"), &o.modelPath);
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("%s", i18n::tr("dialog.commit.model_path.tip"));
+            ImGui::TextDisabled("%s", i18n::tr("dialog.commit.replace"));
+            if (const char* list = ImportListName(o.kind)) {
+                char line[256];
+                std::snprintf(line, sizeof(line), i18n::tr("dialog.commit.import_list"), list);
+                ImGui::TextDisabled("%s", line);
+            }
+            ImGui::Separator();
+            if (o.game == CommitGame::Warcraft3 && o.convert)
+                MdxRows(o.mdx, false);
+            else if (o.game == CommitGame::Warcraft3)
+                ImGui::Checkbox(i18n::tr("dialog.commit.files"), &o.files);
+            else if (o.convert)
+                M3Rows(o.m3, false);
+            else
+                M3SaveRows(o.m3Save, {}, false);
+            if (!o.error.empty()) {
+                ImGui::Separator();
+                ui::ErrorText(i18n::tr("dialog.commit.failed"), o.error.c_str());
+            }
+        },
+        [&](const std::filesystem::path& archive, const CommitChoices& o) {
+            // Stays open on failure, saying why: a path to fix, an archive
+            // another program holds open.
+            CommitChoices& state = commit_.Values();
+            const bool wc3 = o.game == CommitGame::Warcraft3;
+            const char* extension = wc3 ? ".mdx" : ".m3";
+            const std::string path = ArchivePath(o.modelPath);
+            if (path.empty() || LowerExtension(io::FsPathFromUtf8(path)) != extension) {
+                char line[256];
+                std::snprintf(line, sizeof(line), i18n::tr("dialog.commit.bad_path"), extension);
+                state.error = line;
+                return false;
+            }
+            const ExportOutcome outcome =
+                wc3 ? exports.CommitMdx(archive, path,
+                                        o.convert ? std::optional(MdxOptionsOf(o.mdx, false)) : std::nullopt, o.files)
+                    : exports.CommitM3(archive, path, o.convert ? std::optional(M3OptionsOf(o.m3)) : std::nullopt,
+                                       M3SaveOptionsOf(o.m3Save));
+            LogOutcome(wc3 ? "Commit MDX" : "Commit M3", outcome);
+            state.error = outcome.ok ? std::string{} : outcome.error;
+            return outcome.ok;
+        });
 }
 
 // ---- The modals ---------------------------------------------------------------
@@ -409,257 +843,17 @@ void ExportDialogs::Build() {
             return true;
         });
 
-    const wem::Document* held = exports.HeldDocument();
-    mdx_.Draw(
-        "dialog.mdx.title", "dialog.mdx.export",
-        [&](MdxChoices& o) {
-            ImGui::TextUnformatted(i18n::tr("dialog.mdx.prompt"));
-            // Drawn, and where it is not offered drawn disabled: see MdxChoices.
-            ImGui::BeginDisabled(!o.classic);
-            ImGui::RadioButton(i18n::tr("dialog.mdx.classic"), &o.profile, 0);
-            ImGui::EndDisabled();
-            ImGui::SameLine();
-            ImGui::RadioButton(i18n::tr("dialog.mdx.reforged"), &o.profile, 1);
-            if (o.held && held) {
-                // What the row costs, said on the row: a set the model carries
-                // is written as it is, and one it does not is derived.
-                const wem::ProfileId chosen =
-                    o.profile == 0 ? wem::ProfileId::Wc3Classic : wem::ProfileId::Wc3Reforged;
-                ImGui::TextDisabled("%s", i18n::tr(held->carries(chosen) ? "dialog.mdx.carried"
-                                                                         : "dialog.mdx.derived"));
-            } else if (!o.classic) {
-                ImGui::TextDisabled("%s", i18n::tr("dialog.mdx.classic_soon"));
-            } else if (o.profile == 0) {
-                ImGui::TextDisabled("%s", i18n::tr("dialog.mdx.classic_hint"));
-            }
-            if (o.mdl) {
-                ImGui::Separator();
-                ImGui::TextUnformatted(i18n::tr("dialog.saveas.prompt"));
-                ImGui::RadioButton(i18n::tr("dialog.saveas.wc3"), &o.dialect, 0);
-                ImGui::SameLine();
-                ImGui::RadioButton(i18n::tr("dialog.saveas.hive"), &o.dialect, 1);
-                ImGui::TextDisabled("%s", i18n::tr("dialog.saveas.wc3_desc"));
-                ImGui::TextDisabled("%s", i18n::tr("dialog.saveas.hive_desc"));
-            }
-            if (o.wow && o.profileTriangles.size() >= 2) {
-                ImGui::Separator();
-                const i32 count = static_cast<i32>(o.profileTriangles.size());
-                o.skinProfile = std::clamp(o.skinProfile, 0, count - 1);
-                const auto itemLabel = [&](i32 p) {
-                    char label[128];
-                    std::snprintf(label, sizeof(label), i18n::tr("dialog.mdx.skin_profile.item"), p,
-                                  static_cast<i32>(o.profileTriangles[static_cast<std::size_t>(p)]));
-                    return std::string(label);
-                };
-                ImGui::SetNextItemWidth(ui::kTextureFormatComboWidth);
-                if (ImGui::BeginCombo(i18n::tr("dialog.mdx.skin_profile"),
-                                      itemLabel(o.skinProfile).c_str())) {
-                    for (i32 p = 0; p < count; ++p) {
-                        const bool selected = p == o.skinProfile;
-                        if (ImGui::Selectable(itemLabel(p).c_str(), selected))
-                            o.skinProfile = p;
-                        if (selected)
-                            ImGui::SetItemDefaultFocus();
-                    }
-                    ImGui::EndCombo();
-                }
-                ImGui::TextDisabled("%s", i18n::tr("dialog.mdx.skin_profile.tip"));
-            }
+    mdx_.Draw("dialog.mdx.title", "dialog.mdx.export", [&](MdxChoices& o) { MdxRows(o); },
+              [&](const std::filesystem::path& target, const MdxChoices& o) {
+                  LogOutcome("Export MDX", exports.ExportMdx(target, MdxOptionsOf(o, true)));
+                  return true;
+              });
 
-            // The generated levels of detail (EDIT_MODE_MODELLING_DESIGN.md
-            // §8.2): the same fields as the Mesh level's LODs section.
-            ImGui::Separator();
-            const bool classicTarget = o.profile == 0 && o.classic;
-            const bool simplifier = LodSimplifierAvailable();
-            ImGui::BeginDisabled(classicTarget || !simplifier);
-            ImGui::Checkbox(i18n::tr("edit.mesh.lods.generate"), &o.lodGenerate);
-            if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-                ImGui::SetTooltip("%s", i18n::tr("edit.mesh.lods.generate.tip"));
-            ImGui::BeginDisabled(!o.lodGenerate);
-            for (i32 level = 1; level <= 3; ++level) {
-                char label[96];
-                std::snprintf(label, sizeof(label), i18n::tr("edit.mesh.lods.ratio"), level);
-                f32 percent = o.lodRatios[level - 1] * 100.0f;
-                ImGui::PushID(level);
-                ImGui::SetNextItemWidth(ui::kTextureFormatComboWidth);
-                if (ImGui::SliderFloat(label, &percent, 1.0f, 100.0f, "%.0f%%",
-                                       ImGuiSliderFlags_AlwaysClamp))
-                    o.lodRatios[level - 1] = percent / 100.0f;
-                ImGui::PopID();
-            }
-            ImGui::Checkbox(i18n::tr("edit.mesh.lods.lock_border"), &o.lodLockBorders);
-            if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-                ImGui::SetTooltip("%s", i18n::tr("edit.mesh.lods.lock_border.tip"));
-            ImGui::EndDisabled();
-            ImGui::EndDisabled();
-            if (!simplifier)
-                ImGui::TextDisabled("%s", i18n::tr("edit.mesh.lods.nomeshopt"));
-            else if (classicTarget)
-                ImGui::TextDisabled("%s", i18n::tr("edit.mesh.lods.classic"));
-            else if (o.lodSourceHad && !o.lodGenerate)
-                ImGui::TextDisabled("%s", i18n::tr("edit.mesh.lods.source_had"));
-            if (!o.lodEditing)
-                ImGui::TextDisabled("%s", i18n::tr("edit.mesh.lods.export_only"));
-
-            ImGui::Separator();
-            ImGui::Checkbox(i18n::tr("dialog.mdx.export_textures"), &o.textures);
-            ImGui::BeginDisabled(!o.textures);
-            // Not a choice: Reforged reads `.dds` and classic reads BLP1, so
-            // saying which one gets written is all there is to say.
-            ImGui::TextDisabled("%s: %s", i18n::tr("dialog.mdx.convert_to"),
-                                Wc3TextureExtension(o.profile == 0 ? wem::ProfileId::Wc3Classic
-                                                                   : wem::ProfileId::Wc3Reforged));
-            ImGui::TextDisabled("%s", i18n::tr("dialog.mdx.export_hint"));
-            ImGui::SetNextItemWidth(ui::kTextureFormatComboWidth);
-            ImGui::InputTextWithHint(i18n::tr("dialog.mdx.texture_prefix"), "war3mapImported\\",
-                                     &o.texturePrefix);
-            ImGui::TextDisabled("%s", i18n::tr("dialog.mdx.texture_prefix_hint"));
-            if (o.wow) {
-                // A bake is textures; with none written there is nothing to bake into.
-                const char* cards[] = {i18n::tr("dialog.mdx.effect_cards_off"),
-                                       i18n::tr("dialog.mdx.effect_cards_still"),
-                                       i18n::tr("dialog.mdx.effect_cards_flipbook")};
-                ImGui::Combo(i18n::tr("dialog.mdx.effect_cards"), &o.effectCards, cards,
-                             IM_ARRAYSIZE(cards));
-                ImGui::TextDisabled("%s", i18n::tr("dialog.mdx.effect_cards_hint"));
-                // The frame rate is a flipbook's alone; the resolution is any bake's.
-                ImGui::BeginDisabled(o.effectCards != 2);
-                const char* rates[] = {i18n::tr("dialog.mdx.flipbook_fps_low"),
-                                       i18n::tr("dialog.mdx.flipbook_fps_medium"),
-                                       i18n::tr("dialog.mdx.flipbook_fps_high")};
-                ImGui::Combo(i18n::tr("dialog.mdx.flipbook_fps"), &o.flipbookRate, rates,
-                             IM_ARRAYSIZE(rates));
-                ImGui::EndDisabled();
-                ImGui::BeginDisabled(o.effectCards == 0);
-                const char* qualities[] = {i18n::tr("dialog.mdx.bake_quality_low"),
-                                           i18n::tr("dialog.mdx.bake_quality_high")};
-                ImGui::Combo(i18n::tr("dialog.mdx.bake_quality"), &o.bakeQuality, qualities,
-                             IM_ARRAYSIZE(qualities));
-                ImGui::EndDisabled();
-            }
-            ImGui::EndDisabled();
-            ReduceKeysRow(o.reduceKeys, o.reducePercent);
-            BakePhysicsRow(o.bakeable, o.bakePhysics);
-
-            // The particle rows are World of Warcraft's emitters too.
-            if (!o.wow)
-                return;
-            // PopcornFX is Reforged's (a CORN node) and built by cornsyrup.exe;
-            // without either the row shows PRE2 and says why.
-            ImGui::Separator();
-            const bool popcornOffered = o.profile == 1 && !o.cornSyrupFound.empty();
-            i32 particles = popcornOffered ? o.particles : 0;
-            ImGui::BeginDisabled(!popcornOffered);
-            const char* kinds[] = {i18n::tr("dialog.mdx.particles_pre2"),
-                                   i18n::tr("dialog.mdx.particles_popcorn")};
-            if (ImGui::Combo(i18n::tr("dialog.mdx.particles"), &particles, kinds, IM_ARRAYSIZE(kinds)))
-                o.particles = particles;
-            ImGui::BeginDisabled(particles == 0);
-            ImGui::Checkbox(i18n::tr("dialog.mdx.keep_fx_sources"), &o.keepEffectSources);
-            ImGui::EndDisabled();
-            ImGui::EndDisabled();
-            ImGui::TextDisabled("%s", i18n::tr(o.profile == 0                ? "dialog.mdx.particles_classic"
-                                               : o.cornSyrupFound.empty() ? "dialog.mdx.particles_no_cornsyrup"
-                                                                          : "dialog.mdx.particles_hint"));
-        },
-        [&](const std::filesystem::path& target, const MdxChoices& o) {
-            MdxExportOptions options;
-            options.profile = o.profile == 0 && o.classic ? wem::ProfileId::Wc3Classic
-                                                          : wem::ProfileId::Wc3Reforged;
-            options.textures = o.textures;
-            options.texturePrefix = o.textures ? o.texturePrefix : std::string{};
-            SaveMdxTexturePrefix(o.texturePrefix);
-            // The World of Warcraft rows not drawn are not applied either.
-            options.effectCards = o.wow ? static_cast<EffectCardBake>(o.effectCards) : EffectCardBake::Off;
-            options.flipbookRate = static_cast<FlipbookRate>(o.flipbookRate);
-            options.bakeQuality = static_cast<BakeQuality>(o.bakeQuality);
-            options.hiveMdl = o.mdl && o.dialect == 1;
-            const bool popcorn = o.wow && options.profile == wem::ProfileId::Wc3Reforged &&
-                                 !o.cornSyrupFound.empty() && o.particles == 1;
-            options.particles = popcorn ? MdxParticles::PopcornFx : MdxParticles::Pre2;
-            options.keepEffectSources = popcorn && o.keepEffectSources;
-            options.cornSyrup = o.cornSyrup;
-            options.skinProfile = o.wow ? static_cast<u32>(std::max(o.skinProfile, 0)) : 0u;
-            wem::LodExport lods;
-            lods.generate = o.lodGenerate;
-            for (i32 level = 0; level < 3; ++level)
-                lods.ratios[static_cast<usize>(level)] = o.lodRatios[level];
-            lods.lockBorders = o.lodLockBorders;
-            lods.sourceHadLevels = o.lodSourceHad;
-            options.lods = lods;
-            options.reduceKeysPercent = ReduceKeysPercent(o.reduceKeys, o.reducePercent);
-            if (o.bakeable > 0) {
-                options.bakePhysics = o.bakePhysics;
-                if (o.bakePhysics)
-                    options.bakeRuns = {ctx_.app.Edit().SharedSimulateRecording()};
-                SaveExportPhysics({o.bakePhysics, LoadExportPhysics().m3BakedKeys});
-            }
-            // In Edit Mode the dialog's fields are the model's setting (C12),
-            // journalled as one entry like the LODs section's.
-            if (o.lodEditing)
-                if (edit::EditSession* session = ctx_.app.Edit().Session())
-                    session->Commit(edit::SetLodExport(session->Document(), session->ModelIndex(), lods));
-            LogOutcome("Export MDX", exports.ExportMdx(target, options));
-            return true;
-        });
-
-    m3_.Draw(
-        "dialog.m3.title", "dialog.mdx.export",
-        [](M3Choices& o) {
-            ImGui::TextUnformatted(i18n::tr("dialog.m3.prompt"));
-            ImGui::RadioButton(i18n::tr("dialog.m3.sc2"), &o.profile, 0);
-            ImGui::SameLine();
-            ImGui::RadioButton(i18n::tr("dialog.m3.heroes"), &o.profile, 1);
-
-            // The MDX popup's checkbox string; its own hint, because a `.m3`
-            // names textures by mod path and they go in a folder of their own.
-            // No format row: both profiles read `.dds`.
-            ImGui::Separator();
-            ImGui::Checkbox(i18n::tr("dialog.mdx.export_textures"), &o.textures);
-            ImGui::BeginDisabled(!o.textures);
-            ImGui::TextDisabled("%s: dds", i18n::tr("dialog.mdx.convert_to"));
-            ImGui::TextDisabled("%s", i18n::tr("dialog.m3.export_hint"));
-            ImGui::EndDisabled();
-
-            // The Warcraft III knobs; inert for every other source. War3 (Mod) is
-            // StarCraft II's, and it only saves writing textures.
-            ImGui::Separator();
-            ImGui::Checkbox(i18n::tr("dialog.m3.exact_passes"), &o.exactPasses);
-            ImGui::Checkbox(i18n::tr("dialog.m3.sharpen_team_key"), &o.sharpenTeamKey);
-            ImGui::BeginDisabled(!o.textures || o.profile != 0);
-            ImGui::Checkbox(i18n::tr("dialog.m3.war3_mod_textures"), &o.war3ModTextures);
-            ImGui::TextDisabled("%s", i18n::tr("dialog.m3.war3_mod_hint"));
-            ImGui::EndDisabled();
-            ReduceKeysRow(o.reduceKeys, o.reducePercent);
-            // D6: a baked clip plays its source's physics, or its keys.
-            if (o.baked > 0) {
-                ImGui::Separator();
-                char label[96];
-                std::snprintf(label, sizeof(label), i18n::tr("dialog.m3.baked_clips"), static_cast<unsigned>(o.baked));
-                ImGui::TextUnformatted(label);
-                i32 keys = o.bakedKeys ? 1 : 0;
-                ImGui::RadioButton(i18n::tr("dialog.m3.baked.live"), &keys, 0);
-                ImGui::SameLine();
-                ImGui::RadioButton(i18n::tr("dialog.m3.baked.keys"), &keys, 1);
-                o.bakedKeys = keys == 1;
-                ImGui::TextDisabled("%s", i18n::tr(o.bakedKeys ? "dialog.m3.baked.keys.tip" : "dialog.m3.baked.live.tip"));
-            }
-        },
-        [&](const std::filesystem::path& target, const M3Choices& o) {
-            M3ExportOptions options;
-            options.profile = o.profile == 0 ? wem::ProfileId::Sc2 : wem::ProfileId::Heroes;
-            options.textures = o.textures;
-            options.exactPasses = o.exactPasses;
-            options.sharpenTeamKey = o.sharpenTeamKey;
-            options.war3ModTextures = o.war3ModTextures && o.profile == 0;
-            options.reduceKeysPercent = ReduceKeysPercent(o.reduceKeys, o.reducePercent);
-            if (o.baked > 0) {
-                options.bakedKeys = o.bakedKeys;
-                SaveExportPhysics({LoadExportPhysics().bakePhysics, o.bakedKeys});
-            }
-            LogOutcome("Export M3", exports.ExportM3(target, options));
-            return true;
-        });
+    m3_.Draw("dialog.m3.title", "dialog.mdx.export", [&](M3Choices& o) { M3Rows(o); },
+             [&](const std::filesystem::path& target, const M3Choices& o) {
+                 LogOutcome("Export M3", exports.ExportM3(target, M3OptionsOf(o)));
+                 return true;
+             });
 
     // The container is the filename's own choice — `.glb` embeds everything,
     // `.gltf` writes JSON + `.bin` + images — so the dialog states it.
@@ -797,53 +991,18 @@ void ExportDialogs::Build() {
             return true;
         });
 
-    // The merge has nothing to fold in until a file is attached, and the
-    // Animation window is where that happens — so the row says how many wait.
-    const auto attachedFiles = [this] {
-        const Sc2AnimationFiles* sc2 = ctx_.app.Features().Sc2();
-        return sc2 ? sc2->AttachedFiles().size() : usize{0};
-    };
-    m3Save_.Draw(
-        "dialog.m3save.title", "app.save",
-        [&](M3SaveChoices& o) {
-            const usize attached = attachedFiles();
-            ImGui::TextUnformatted(i18n::tr("dialog.m3save.prompt"));
-            ImGui::Separator();
-            ImGui::BeginDisabled(attached == 0);
-            ImGui::Checkbox(i18n::tr("dialog.m3save.merge_anims"), &o.mergeAnimations);
-            ImGui::EndDisabled();
-            if (attached == 0)
-                ImGui::TextDisabled("%s", i18n::tr("dialog.m3save.merge_none"));
-            else
-                ImGui::TextDisabled(i18n::tr("dialog.m3save.merge_count"), static_cast<int>(attached));
+    m3Save_.Draw("dialog.m3save.title", "app.save", [&](M3SaveChoices& o) { M3SaveRows(o, m3SaveError_); },
+                 [&](const std::filesystem::path& target, const M3SaveChoices& o) {
+                     // Stays open on failure: the one failure this has is the
+                     // conversion refusing a material, and the fix for it is a
+                     // box in this modal.
+                     const ExportOutcome outcome = exports.SaveM3(target, M3SaveOptionsOf(o));
+                     LogOutcome("Save M3", outcome);
+                     m3SaveError_ = outcome.error;
+                     return outcome.ok;
+                 });
 
-            ImGui::Checkbox(i18n::tr("dialog.m3save.convert_sc2"), &o.convertToSc2);
-            ImGui::TextDisabled("%s", i18n::tr("dialog.m3save.convert_hint"));
-
-            // The Save As strings: they say nothing MDX-specific. No format row —
-            // the bytes are copied as the storage serves them, `.dds` already.
-            ImGui::Checkbox(i18n::tr("dialog.saveas.export_textures"), &o.textures);
-            ImGui::BeginDisabled(!o.textures);
-            ImGui::TextDisabled("%s", i18n::tr("dialog.saveas.export_hint"));
-            ImGui::EndDisabled();
-
-            if (!m3SaveError_.empty()) {
-                ImGui::Separator();
-                ui::ErrorText(i18n::tr("dialog.m3save.failed"), m3SaveError_.c_str());
-            }
-        },
-        [&](const std::filesystem::path& target, const M3SaveChoices& o) {
-            // Stays open on failure: the one failure this has is the conversion
-            // refusing a material, and the fix for it is a box in this modal.
-            M3SaveOptions options;
-            options.mergeAnimations = o.mergeAnimations && attachedFiles() > 0;
-            options.convertToSc2 = o.convertToSc2;
-            options.textures = o.textures;
-            const ExportOutcome outcome = exports.SaveM3(target, options);
-            LogOutcome("Save M3", outcome);
-            m3SaveError_ = outcome.error;
-            return outcome.ok;
-        });
+    BuildCommit();
 }
 
 } // namespace whiteout::flakes

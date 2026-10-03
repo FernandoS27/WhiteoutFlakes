@@ -1,5 +1,8 @@
 #include "edit/mesh_pick.h"
 
+#include "edit/edit_scope.h"
+#include "edit/profile_mask.h"
+
 #include <whiteout/models/wem/converters.h>
 #include <whiteout/models/wem/geometry/attributes.h>
 #include <whiteout/models/wem/geometry/triangulation.h>
@@ -186,6 +189,8 @@ MeshAbsence WhyMeshAbsent(const wem::Model& model, u32 mesh, wem::ProfileId prof
                           bool viewHidden, bool ghosts) {
     if (mesh >= model.meshes.size())
         return MeshAbsence::ModelHidden;
+    if (!MeshDrawnIn(model.meshes[mesh], DrawnProfile(profile)))
+        return MeshAbsence::OutOfProfile;
     if (viewHidden)
         return MeshAbsence::ViewHidden;
     if (!ghosts && !MeshDrawnAtRest(model, mesh, profile))

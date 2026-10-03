@@ -596,6 +596,19 @@ public:
     wem::NodeTree* Nodes();
     const wem::NodeTree* Nodes() const;
 
+    /// What each node of the edited model is in the drawn profile, which is
+    /// what its file holds (`wem::NodePresenceIn`): itself, a helper standing
+    /// in for nodes under it, or not there -- then neither drawn, picked nor
+    /// listed. Cached per revision; a node past the end (Create's draft) is
+    /// present.
+    wem::NodePresence PresenceOf(u32 node) const;
+    std::span<const wem::NodePresence> Presence() const;
+    /// Whether the drawn profile draws @p mesh (`MeshDrawnIn`).
+    bool MeshInProfile(u32 mesh) const;
+    /// Per node, 1 for one the drawn profile does not hold: what a list of
+    /// nodes leaves out.
+    std::vector<u8> AbsentNodes() const;
+
     NodeSelection& Selection() {
         return selection_;
     }
@@ -1103,6 +1116,11 @@ private:
     /// of a mesh whose elements it renumbered, and the rebuild request. Any
     /// other step drops the shared snapshots, which it may have written.
     void FollowGeometry(const EditStep& step, bool forward);
+    /// After a step that moves what the drawn profile holds -- a mask, or the
+    /// profile itself (`MovesPresence`): what it no longer holds leaves the
+    /// selections, and the actor is rebuilt at once, since the file's
+    /// numbering moved with it.
+    void FollowPresence();
     /// @p mesh's counters: the positions one always, the topology one when
     /// @p renumbered; and the selection stamped at them.
     void MoveCounters(u32 mesh, bool renumbered);
@@ -1161,6 +1179,10 @@ private:
     mutable u32 pointsNumbering_ = ~0u;
     /// Per mesh, the (topology, positions) counters its table was built at.
     mutable std::vector<std::pair<u32, u32>> pointsKeys_;
+    /// `Presence()`, and the revision and profile it was read at.
+    mutable std::vector<wem::NodePresence> presence_;
+    mutable u32 presenceRevision_ = ~0u;
+    mutable wem::ProfileId presenceProfile_ = wem::ProfileId::Count;
     std::vector<u32> meshRemapSinceBuild_;
     std::vector<u32> steppedSkinMeshes_;
     TransformOptions transform_;

@@ -255,6 +255,8 @@ void SkinPanel::BuildBones() {
     options.order = order_;
     options.only = unpaired;
     options.folded = folded_;
+    const std::vector<u8> absent = session->AbsentNodes();
+    options.absent = absent;
     // A primary bone chosen anywhere but here — the wheel, I, the arrows, X —
     // is unfolded to and scrolled into view.
     const u32 primary = session->PrimaryBone();

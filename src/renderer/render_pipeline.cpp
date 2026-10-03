@@ -2917,6 +2917,25 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
         }
         RenderDecals();
     }
+    // A corn effect's soft fade reads the scene's depth, of which a frame
+    // without the WoW copy keeps none: with the opaque scene drawn, the pass
+    // stops for one and resumes with every attachment kept.
+    if (impl_->frameSoftDepth_ == gfx::TextureHandle::Invalid && impl_->depthCopy_ &&
+        impl_->depthCopy_->IsReady() && cmd->SupportsMrtLoad() && dbg.effects &&
+        rs_.Settings().ShowParticles() && rs_.CornEffects().WantsSceneDepth()) {
+        cmd->EndRenderPass();
+        const DepthCopyConstants c = MakeDepthCopyConstants(
+            FrameCamera().GetViewMatrix(), FrameCamera().ProjectionRH(aspect),
+            FrameCamera().GetSource(), false, groundZ, target.width, target.height);
+        if (impl_->depthCopy_->Run(cmd, target.depth, target.softDepth, c))
+            impl_->frameCornDepth_ = target.softDepth;
+        const gfx::TextureHandle colors[4] = {sceneTarget, target.linearDepth,
+                                              target.normalBuffer, target.gbufDiffuse};
+        gfx::Format extra[3];
+        const u32 colorCount = useHdr ? 1 + SceneExtraRtvFormats(extra) : 1;
+        cmd->BeginRenderPassLoadMrt(colors, colorCount, target.depth, /*loadDepth=*/true);
+        cmd->SetViewport({0, 0, (f32)target.width, (f32)target.height, 0, 1});
+    }
     {
         // Unified back-to-front transparent pass: transparent geosets, PE2
         // particles, ribbons and corn interleaved by depth (WC3's
@@ -3419,6 +3438,8 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
 #endif
     impl_->frameDepthCopy_ = gfx::TextureHandle::Invalid;
     impl_->frameSoftDepth_ = gfx::TextureHandle::Invalid;
+    impl_->frameCornDepth_ = gfx::TextureHandle::Invalid;
+    impl_->cornLighting_ = {};
     impl_->frameNormals_ = gfx::TextureHandle::Invalid;
     impl_->frameLightBuffer_ = gfx::TextureHandle::Invalid;
     impl_->frameShadowMask_ = gfx::TextureHandle::Invalid;
@@ -4321,6 +4342,9 @@ void RenderPipeline::RenderTransparentScene() {
         fi.rtvFormat = SceneTargetFormat();
         fi.dsvFormat = impl_->depthStencilFormat_;
         fi.extraRtvCount = SceneExtraRtvFormats(fi.extraRtvFormats);
+        fi.sceneDepth = impl_->frameSoftDepth_ != gfx::TextureHandle::Invalid ? impl_->frameSoftDepth_
+                                                                               : impl_->frameCornDepth_;
+        fi.lighting = impl_->cornLighting_;
         // Corn-fx sampler resources (.pkmm meshes, .pkvf vector fields, texture
         // texels) are resolved synchronously at bind time, so they read through
         // the content provider rather than the push-based AssetManager. Pushed

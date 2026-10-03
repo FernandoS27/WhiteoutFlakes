@@ -119,4 +119,11 @@ inline NodeSegment SegmentOf(const ::whiteout::models::wem::NodeTree& tree, u32 
     return {node, bone && BodyChildOf(tree, node) == ::whiteout::models::wem::kInvalidNode};
 }
 
+/// Who owns @p node's segment when an end of it stands in as a helper for the
+/// drawn profile (@p helperEnd, `wem::NodePresence::Placement`): a helper is no
+/// bone, so the segment is a plain link, and a link is its child's.
+inline u32 SegmentOwner(const NodeSegment& segment, u32 node, bool helperEnd) {
+    return helperEnd && segment.owner != ::whiteout::models::wem::kInvalidNode ? node : segment.owner;
+}
+
 } // namespace whiteout::flakes::edit

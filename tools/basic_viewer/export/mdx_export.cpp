@@ -19,11 +19,17 @@
 #include "io/wem/wem_profiles.h"
 #include "whiteout/flakes/content_provider.h"
 #include "whiteout/flakes/util/path_utf8.h"
+#if WDX_ENABLE_M2
+#include "io/m2/m2_model_adapter.h"
+#endif
 
 #include <whiteout/models/mdx/writer.h>
+#include <whiteout/models/wem/retarget.h>
 #include <whiteout/textures/texture.h>
 
 #include <algorithm>
+#include <cctype>
+#include <cstdlib>
 #include <map>
 #include <optional>
 #include <vector>
@@ -201,6 +207,26 @@ public:
         }
     }
 
+    /// Writes a texture of another model (a trail emitter's) beside this one,
+    /// each file once; its path as an effect names it, or empty.
+    std::string WriteForeign(const wem::TextureRef& ref) {
+        const std::string key = ref.path.empty() ? TextureIdKey(ref) : ref.path;
+        if (key.empty())
+            return {};
+        // An id names no file, so it takes one of its own, which a model texture
+        // (`<stem>_<index>`) never does.
+        const std::size_t id = key[0] == '#' ? std::strtoul(key.c_str() + 1, nullptr, 10) : 0;
+        const fs::path relative = key[0] == '#'
+                                      ? OutputRelPath({}, stem_ + "_fdid", id, extension_, prefix_, folder_)
+                                      : OutputRelPath(key, stem_, 0, extension_, prefix_, folder_);
+        if (!Write(kForeignTexture, key, relative))
+            return {};
+        return export_text::ForwardSlashes(io::PathToUtf8(relative));
+    }
+
+    /// The index a foreign texture is written under: no bake has it.
+    static constexpr u32 kForeignTexture = 0xFFFFFFFFu;
+
 private:
     bool WriteOnce(u32 index, const std::string& key, const fs::path& relative) {
         const ExportSubject& subject = request_.subject;
@@ -290,6 +316,95 @@ private:
     /// Relative path (UTF-8) → whether it was written.
     std::map<std::string, bool> written_;
 };
+
+/// A World of Warcraft model an emitter names (GPID / RPID), parsed through
+/// @p provider; null when it cannot be read.
+std::shared_ptr<renderer::model::IModelSource> LoadWowModel(io::IContentProvider& provider,
+                                                            const wem::AssetKey& key) {
+#if WDX_ENABLE_M2
+    const ContentRef ref =
+        key.id != wem::AssetKey::kNoId ? ContentRef::FromFileId(key.id) : ContentRef::FromPath(key.path);
+    const std::optional<std::vector<u8>> bytes = provider.ReadFile(ref);
+    if (!bytes || bytes->empty())
+        return nullptr;
+    return io::M2ModelAdapter::Load(ref, std::span<const u8>(bytes->data(), bytes->size()), &provider);
+#else
+    (void)provider;
+    (void)key;
+    return nullptr;
+#endif
+}
+
+/// `#<id>` or the path, for a diagnostic and a file name.
+std::string KeyName(const wem::AssetKey& key) {
+    return key.id != wem::AssetKey::kNoId ? "#" + std::to_string(key.id) : key.path;
+}
+
+/// What a World of Warcraft emitter's other models become in its PopcornFX
+/// effect (`CornBuildContext::resolveForeign`): its particle model written as an
+/// MDX beside this one, whose own particles go to PRE2, and its trail
+/// emitters staged as this document is, their textures written beside it.
+M2CornForeign ResolveCornForeign(const wem::M2ParticleEmitterPayload& emitter, const MdxExportRequest& request,
+                                 TextureExporter& textures) {
+    M2CornForeign out;
+    io::IContentProvider* provider = request.subject.provider;
+    if (provider == nullptr)
+        return out;
+    const std::string stem = io::PathToUtf8(request.subject.outPath.stem());
+
+    if (!emitter.particleModel.empty()) {
+        const std::string key = KeyName(emitter.particleModel);
+        const std::shared_ptr<renderer::model::IModelSource> model = LoadWowModel(*provider, emitter.particleModel);
+        if (!model) {
+            out.notes.push_back("its particle model " + key + " could not be read, so it draws quads");
+        } else {
+            // Beside the model, as its textures are: Warcraft III resolves an
+            // MDX's texture paths from the archive root.
+            std::string name;
+            for (const char c : key)
+                name += std::isalnum(static_cast<unsigned char>(c)) ? c : '_';
+            MdxExportRequest child;
+            child.subject.source = model.get();
+            child.subject.provider = provider;
+            child.subject.modelName = stem + "_particle" + name;
+            child.subject.outPath = request.subject.outPath.parent_path() / io::FsPathFromUtf8(child.subject.modelName + ".mdx");
+            child.options = request.options;
+            child.options.particles = MdxParticles::Pre2;
+            const MdxExportReport made = ExportModelAsMdx(child);
+            if (made.ok)
+                out.particleModelPath = child.subject.modelName + ".mdx";
+            else
+                out.notes.push_back("its particle model " + key + " did not export (" + made.error +
+                                    "), so it draws quads");
+        }
+    }
+
+    if (!emitter.trailModel.empty()) {
+        const std::string key = KeyName(emitter.trailModel);
+        const std::shared_ptr<renderer::model::IModelSource> model = LoadWowModel(*provider, emitter.trailModel);
+        io::WemExportResult converted;
+        if (model)
+            converted = io::ExportModelToWem(*model, provider);
+        if (!converted.ok()) {
+            out.notes.push_back("its trail model " + key + " could not be read, so it has no trails");
+            return out;
+        }
+        wem::Document& trails = *converted.document;
+        wem::RescaleDocument(trails, wem::RescaleFactorBetween(trails.defaultProfile, request.options.profile));
+        for (const wem::Model& model : trails.models) {
+            for (const wem::Node& node : model.nodes.nodes) {
+                if (node.kind != wem::NodeKind::M2ParticleEmitter || node.removed)
+                    continue;
+                M2CornForeign::Trail trail;
+                trail.emitter = std::get<wem::M2ParticleEmitterPayload>(node.payload);
+                if (trail.emitter.texture < trails.textures.size())
+                    trail.texturePath = textures.WriteForeign(trails.textures[trail.emitter.texture]);
+                out.trails.push_back(std::move(trail));
+            }
+        }
+    }
+    return out;
+}
 
 } // namespace
 
@@ -453,6 +568,9 @@ MdxExportReport ExportModelAsMdx(const MdxExportRequest& request) {
                 context.writeTexture = [&](u32 texture) {
                     const std::string key = textures.KeyOf(texture);
                     return !key.empty() && textures.Write(texture, key, textures.RelativePath(texture, key));
+                };
+                context.resolveForeign = [&](const wem::M2ParticleEmitterPayload& emitter) {
+                    return ResolveCornForeign(emitter, request, textures);
                 };
             }
             CrossM2EmittersToCorn(staged, context, diagnostics);

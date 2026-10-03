@@ -186,6 +186,18 @@ struct BytecodeExecContext {
 
         std::array<PayloadFloatSlot, kMaxPayloadFloatSlots> floatSlots{};
 
+        // Local fix: a lerped float element's two ends, slot for slot, so
+        // `kick` hands each newborn its own point between them, as the game
+        // does for every lerped element (not only one named `Position`).
+        struct FloatSlotLerp {
+            bool active = false;
+            u8 semByte = 0;
+            u32 genKey = 0;
+            std::array<f32, 4> a{};
+            std::array<f32, 4> b{};
+        };
+        std::array<FloatSlotLerp, kMaxPayloadFloatSlots> floatLerps{};
+
         bool valid = false;
     };
     std::array<PendingPayloadElement, 8> pendingPayloadElements{};
@@ -255,7 +267,8 @@ struct BytecodeExecContext {
 
 inline constexpr std::size_t kBytecodeExecContextPoolBytes =
     2U * sizeof(std::vector<f32>) + sizeof(std::vector<std::array<f32, 3>>);
-static_assert(sizeof(BytecodeExecContext) - kBytecodeExecContextPoolBytes == 6552,
+// Local fix: + 8 x 16 x 40 for PendingPayloadElement::floatLerps (6552 upstream).
+static_assert(sizeof(BytecodeExecContext) - kBytecodeExecContextPoolBytes == 11672,
               "BytecodeExecContext size changed -- update the M-3 field census above, "
               "resetPerScopeRun(), and the arithmetic in SIMT_MIGRATION_PLAN.md §0 and §5/B4");
 

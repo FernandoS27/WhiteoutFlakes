@@ -18,6 +18,11 @@ namespace whiteout::flakes::edit {
 
 namespace {
 const IndexSelection kNoVertices;
+
+/// A step that moves what the drawn profile holds: a mask, or the profile.
+bool MovesPresence(const EditStep& step) {
+    return std::holds_alternative<ProfileMaskEdit>(step) || std::holds_alternative<ProfileEdit>(step);
+}
 } // namespace
 
 bool SkinSelection::Empty() const {
@@ -172,6 +177,37 @@ const wem::NodeTree* EditSession::Nodes() const {
     return &document_.models[model_].nodes;
 }
 
+std::span<const wem::NodePresence> EditSession::Presence() const {
+    const wem::NodeTree* tree = Nodes();
+    if (!tree)
+        return {};
+    if (presenceRevision_ != revision_ || presenceProfile_ != DrawnProfile()) {
+        presence_ = wem::NodePresenceIn(*tree, DrawnProfile());
+        presenceRevision_ = revision_;
+        presenceProfile_ = DrawnProfile();
+    }
+    return presence_;
+}
+
+wem::NodePresence EditSession::PresenceOf(u32 node) const {
+    const std::span<const wem::NodePresence> presence = Presence();
+    return node < presence.size() ? presence[node] : wem::NodePresence::Present;
+}
+
+std::vector<u8> EditSession::AbsentNodes() const {
+    const std::span<const wem::NodePresence> presence = Presence();
+    std::vector<u8> out(presence.size(), 0);
+    for (usize n = 0; n < presence.size(); ++n)
+        out[n] = presence[n] == wem::NodePresence::Absent ? 1 : 0;
+    return out;
+}
+
+bool EditSession::MeshInProfile(u32 mesh) const {
+    if (model_ >= document_.models.size() || mesh >= document_.models[model_].meshes.size())
+        return true;
+    return MeshDrawnIn(document_.models[model_].meshes[mesh], DrawnProfile());
+}
+
 std::span<const wem::skinning::PointTable> EditSession::AllPoints() const {
     if (model_ >= document_.models.size())
         return {};
@@ -240,9 +276,12 @@ bool EditSession::Commit(EditStep edit) {
     FollowMeshes(edit, true);
     FollowProfile(edit, true);
     FollowGeometry(edit, true);
+    const bool presence = MovesPresence(edit);
     journal_.Push(std::move(edit));
     ++revision_;
     ++generation_;
+    if (presence)
+        FollowPresence();
     return true;
 }
 
@@ -830,6 +869,25 @@ void EditSession::FollowProfile(const EditStep& step, bool forward) {
         profile_ = forward ? profile->activeAfter : profile->activeBefore;
 }
 
+void EditSession::FollowPresence() {
+    const std::span<const wem::NodePresence> presence = Presence();
+    std::vector<u32> gone;
+    for (u32 n = 0; n < presence.size(); ++n)
+        if (presence[n] == wem::NodePresence::Absent)
+            gone.push_back(n);
+    for (const u32 node : gone) {
+        selection_.Remove(node);
+        if (primaryBone_ == node)
+            primaryBone_ = wem::kInvalidNode;
+    }
+    std::erase_if(recentBones_, [&](u32 bone) { return PresenceOf(bone) == wem::NodePresence::Absent; });
+    if (model_ < document_.models.size())
+        for (u32 m = 0; m < document_.models[model_].meshes.size(); ++m)
+            if (!MeshInProfile(m))
+                meshPicks_.Remove(m);
+    RequestRebuild();
+}
+
 bool EditSession::RemoveSelected() {
     NodeRemoveEdit remove = RemoveNodes(document_, model_, selection_.Nodes());
     if (remove.empty())
@@ -949,6 +1007,8 @@ bool EditSession::Undo() {
     ++selectionSerial_;
     ++revision_;
     ++generation_;
+    if (MovesPresence(*entry))
+        FollowPresence();
     return true;
 }
 
@@ -986,6 +1046,8 @@ bool EditSession::Redo() {
     ++selectionSerial_;
     ++revision_;
     ++generation_;
+    if (MovesPresence(*entry))
+        FollowPresence();
     return true;
 }
 

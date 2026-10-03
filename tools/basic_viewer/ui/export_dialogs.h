@@ -2,12 +2,14 @@
 
 // ============================================================================
 // The dialogs that write the active document: Edit Mode's Save, Save As (`.wem`,
-// MDX/MDL, `.m3`, an effect's bytes) and the conversions under File ▸ Export
-// (WEM, MDX, M3, glTF).
+// MDX/MDL, `.m3`, an effect's bytes), the conversions under File ▸ Export
+// (WEM, MDX, M3, glTF) and File ▸ Commit, which publishes an `.mdx` or `.m3`
+// into a map, a mod or an MPQ (archive_commit.h).
 // Each picks a target in the native dialog, then — all but WEM — confirms its
 // options in a modal.
 // ============================================================================
 
+#include "export/archive_commit.h"
 #include "export/export_options.h"
 #include "ui/options_modal.h"
 #include "whiteout/flakes/types.h"
@@ -40,6 +42,10 @@ public:
     void ExportGltf();
     void ExportObj();
     void ExportFbx();
+    /// File ▸ Commit: an existing archive picked in the native dialog, then
+    /// the model's path inside it and the export's own options.
+    void CommitMdx();
+    void CommitM3();
 
     /// The modals; each draws nothing until its dialog opened it.
     void Build();
@@ -55,7 +61,8 @@ private:
     bool WriteWem(const std::filesystem::path& target);
     /// The Export MDX modal's per-opening state: the target's text or binary
     /// form, and which generations the active model can be written as.
-    void PrepareMdxChoices(const std::filesystem::path& target);
+    struct MdxChoices;
+    void PrepareMdxChoices(MdxChoices& o, bool mdl);
 
     // Save As MDX/MDL: the MDL dialect (text only) and the texture export.
     struct SaveAsChoices {
@@ -165,6 +172,36 @@ private:
         bool convertToSc2 = false;
         bool textures = false;
     };
+    // Commit: the archive, the model's place in it, and the options of the
+    // write it runs — Export MDX / M3 for a model that converts, Save As for a
+    // parsed `.mdx` or `.m3` that is written back as it stands.
+    struct CommitChoices {
+        CommitGame game = CommitGame::Warcraft3;
+        ArchiveKind kind = ArchiveKind::Mpq;
+        bool convert = true;
+        std::string modelPath; // inside the archive, e.g. war3mapImported\Footman.mdx
+        MdxChoices mdx;
+        bool files = true;     // Save As: the textures and effects it names
+        M3Choices m3;
+        M3SaveChoices m3Save{false, false, true}; // the textures go in too
+        std::string error;     // why the last commit wrote nothing; the modal stays open
+    };
+
+    // The rows each modal draws, and the options they amount to: shared by the
+    // export modals and the commit modal that runs the same writes. Turning
+    // choices into options also saves what Settings remembers of them.
+    // @p folderHints: the lines about files already in the target folder,
+    // which a commit's staging folder never holds — the archive replaces them.
+    void MdxRows(MdxChoices& o, bool folderHints = true);
+    MdxExportOptions MdxOptionsOf(const MdxChoices& o, bool rememberPrefix);
+    void M3Rows(M3Choices& o, bool folderHints = true);
+    M3ExportOptions M3OptionsOf(const M3Choices& o);
+    usize AttachedAnimationFiles() const;
+    void M3SaveRows(M3SaveChoices& o, const std::string& error, bool folderHints = true);
+    M3SaveOptions M3SaveOptionsOf(const M3SaveChoices& o);
+    /// The commit modal for @p archive, prepared for @p game.
+    void OpenCommit(std::filesystem::path archive, CommitGame game);
+    void BuildCommit();
 
     UiContext& ctx_;
     ui::OptionsModal<SaveAsChoices> saveAs_;
@@ -174,6 +211,7 @@ private:
     ui::OptionsModal<ObjChoices> obj_;
     ui::OptionsModal<FbxChoices> fbx_;
     ui::OptionsModal<M3SaveChoices> m3Save_;
+    ui::OptionsModal<CommitChoices> commit_;
     /// Why the last Save M3 wrote nothing, so the modal can stay open and say
     /// so: a Heroes material the standard form cannot represent blocks the
     /// conversion, and that is the cue to leave the box unticked.

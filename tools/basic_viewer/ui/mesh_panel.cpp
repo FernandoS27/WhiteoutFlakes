@@ -300,10 +300,14 @@ void MeshPanel::BuildList(edit::EditSession& session) {
         char index[16];
         std::snprintf(index, sizeof(index), "%u", m);
         const bool selected = picks.Contains(m);
+        // Outside the drawn profile: listed, out of reach, and a right-click
+        // away from being in it again.
+        const bool outside = absent == MeshOverlay::Absent::OutOfProfile;
         if (ImGui::Selectable(index, selected,
                               ImGuiSelectableFlags_SpanAllColumns |
                                   ImGuiSelectableFlags_AllowOverlap |
-                                  ImGuiSelectableFlags_AllowDoubleClick)) {
+                                  ImGuiSelectableFlags_AllowDoubleClick) &&
+            !outside) {
             const ImGuiIO& io = ImGui::GetIO();
             anchor_ = edit::ListClick(picks, anchor_, m, io.KeyCtrl, io.KeyShift, rows);
             if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
@@ -318,12 +322,27 @@ void MeshPanel::BuildList(edit::EditSession& session) {
                 case MeshOverlay::Absent::ViewHidden:
                     std::snprintf(tip, sizeof(tip), "%s", T("edit.mesh.row.view_hidden"));
                     break;
+                case MeshOverlay::Absent::OutOfProfile:
+                    std::snprintf(tip, sizeof(tip), T("edit.mesh.row.outside"),
+                                  T(edit::ProfileNameKey(session.Profile())));
+                    break;
                 default:
                     std::snprintf(tip, sizeof(tip), "%s", T("edit.mesh.row.model_hidden"));
                     break;
                 }
                 ImGui::SetTooltip("%s", tip);
             }
+        }
+        if (outside && ImGui::BeginPopupContextItem("##outside")) {
+            char label[160];
+            std::snprintf(label, sizeof(label), T("edit.list.hold"), T(edit::ProfileNameKey(session.Profile())));
+            if (ImGui::MenuItem(label)) {
+                const wem::ProfileMask bits = edit::ProfileMaskBits(session.Document(), session.Profile()) |
+                                              wem::ProfileBit(session.DrawnProfile());
+                const u32 mesh[1] = {m};
+                session.Commit(edit::SetMeshProfiles(session.Document(), session.ModelIndex(), mesh, bits, true));
+            }
+            ImGui::EndPopup();
         }
         if (scroll && selected && m == picks.Primary())
             ImGui::SetScrollHereY(0.5f);
@@ -476,6 +495,38 @@ void MeshPanel::BuildMeshSection(edit::EditSession& session) {
     ImGui::PopItemFlag();
     ImGui::EndDisabled();
     Tip(classic ? "edit.mesh.lod.classic" : "edit.mesh.every_level.tip");
+
+    // Which of the document's profiles draw the picked meshes: a box each,
+    // mixed where they differ (edit/profile_mask.h). Left out of the drawn
+    // one, a mesh leaves the view and the pick with it.
+    std::vector<wem::ProfileMask> masks;
+    for (const u32 m : picks.Items())
+        for (const wem::MeshSection& section : model.meshes[m].sections)
+            masks.push_back(section.profiles);
+    if (masks.empty())
+        return;
+    ImGui::TextUnformatted(T("edit.mask.section"));
+    const std::vector<u32> meshes = picks.Items();
+    const wem::Document& document = session.Document();
+    for (const wem::ProfileId profile : edit::kWorkspaceProfiles) {
+        if (!document.carries(profile))
+            continue;
+        const wem::ProfileMask bits = edit::ProfileMaskBits(document, profile);
+        const edit::MaskShare share = edit::ShareOf(masks, bits);
+        bool on = share == edit::MaskShare::All;
+        ImGui::PushID(static_cast<int>(profile));
+        ImGui::PushItemFlag(ImGuiItemFlags_MixedValue, share == edit::MaskShare::Some);
+        const bool clicked = ImGui::Checkbox(T(edit::ProfileNameKey(profile)), &on);
+        ImGui::PopItemFlag();
+        Tip("edit.mask.mesh.tip");
+        ImGui::PopID();
+        if (clicked) {
+            if (gestureOpen_)
+                EndGesture(session);
+            session.Commit(edit::SetMeshProfiles(session.Document(), session.ModelIndex(), meshes, bits,
+                                                 share != edit::MaskShare::All));
+        }
+    }
 }
 
 void MeshPanel::BuildMaterialSection(edit::EditSession& session) {

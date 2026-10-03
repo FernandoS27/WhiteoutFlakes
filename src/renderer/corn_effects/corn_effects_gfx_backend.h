@@ -2,6 +2,7 @@
 
 #include "../gfx/gfx.h"
 #include "renderer/bls/bls_cb_layout.h"
+#include "renderer/bls/bls_frame.h"
 #include "renderer/bls/bls_mat_params.h"
 #include "renderer/corn_effects/corn_effects_vertex.h"
 #include "renderer/types.h"
@@ -12,6 +13,7 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <string>
 #include <string_view>
 #include <unordered_map>
 #include <vector>
@@ -29,6 +31,24 @@ class BlsPsoBuilder;
 
 namespace whiteout::flakes::renderer::corn_effects {
 
+// What a `Lit` renderer reads: Warcraft III's HD lighting as this frame's HD
+// pass bound it (the ambient / probe term, and the clustered point lights).
+// Invalid draws lit renderers unlit.
+struct CornLighting {
+    bool valid = false;
+    bls::MainLight mainLight;
+    f32 envFromMipCount = 0.0f;
+    f32 envToMipCount = 0.0f;
+    f32 envTransitionT = 0.0f;
+    gfx::TextureHandle iblFrom = gfx::TextureHandle::Invalid;
+    gfx::TextureHandle iblTo = gfx::TextureHandle::Invalid;
+    gfx::TextureHandle iblLut = gfx::TextureHandle::Invalid;
+    gfx::BufferHandle lights = gfx::BufferHandle::Invalid;
+    gfx::BufferHandle lightIndices = gfx::BufferHandle::Invalid;
+    gfx::BufferHandle clusters = gfx::BufferHandle::Invalid;
+    gfx::BufferHandle clusteredCb = gfx::BufferHandle::Invalid;
+};
+
 struct CornEffectsFrameInputs {
     gfx::IGFXCommandList* cmd = nullptr;
     Matrix44f view = Matrix44f::identity();
@@ -45,6 +65,10 @@ struct CornEffectsFrameInputs {
     // writes on the extras since extraColorWrite stays false here.
     gfx::Format extraRtvFormats[gfx::GraphicsPipelineDesc::kMaxExtraColorAttachments] = {};
     u32 extraRtvCount = 0;
+    // The scene's linear view depth in world units, which a `SoftParticles`
+    // renderer fades against; Invalid draws them unfaded.
+    gfx::TextureHandle sceneDepth = gfx::TextureHandle::Invalid;
+    CornLighting lighting;
 };
 
 // Slot acquirer hook — corn_fx invokes it once per layer during
@@ -109,9 +133,18 @@ public:
             u32 vsPerm = 0;
             u32 psPerm = 0;
         };
+        // One particle of a Mesh renderer, which the game draws as a model of
+        // its own (`pkMeshPolicy`): the service turns these into child actors.
+        struct MeshInstance {
+            u32 layerIdx = 0;
+            u32 rendererIdx = 0;
+            u64 selfId = 0;
+            Matrix44f transform = Matrix44f::identity();
+        };
         std::vector<CornEffectsVertex> verts;
         std::vector<u32> indices; // local 0..verts.size(); service offsets via baseVertex
         std::vector<Draw> draws;
+        std::vector<MeshInstance> meshes;
         bool Empty() const {
             return draws.empty();
         }
@@ -119,6 +152,7 @@ public:
             verts.clear();
             indices.clear();
             draws.clear();
+            meshes.clear();
         }
     };
     PendingBatch& Pending() {
@@ -138,6 +172,24 @@ public:
     // curve. Bound at pixel SRV 1 (t1), which is where the popcorn PS
     // declares t_popcornAlphaLut.
     std::uint32_t LayerAlphaLutSlot(u32 layerIdx, u32 rendererIdx) const;
+
+    // What a draw of (layer, renderer) needs beyond its perm: its lit maps,
+    // its soft fade, and the perms to fall back to where the frame offers no
+    // lighting or no depth. `vsPerm[lit]`, `psPerm[lit][soft]`.
+    struct DrawExtras {
+        bool lit = false;
+        bool soft = false;
+        f32 softnessDistance = 0.0f;
+        std::uint32_t normalSlot = 0;
+        std::uint32_t ormSlot = 0;
+        u32 vsPerm[2] = {};
+        u32 psPerm[2][2] = {};
+    };
+    const DrawExtras* Extras(u32 layerIdx, u32 rendererIdx) const;
+    // Whether any renderer fades against the scene's depth.
+    bool WantsSceneDepth() const;
+    // A Mesh renderer's model, archive-relative; empty for any other.
+    std::string_view MeshPath(u32 layerIdx, u32 rendererIdx) const;
 
     // Map a packet's blend-mode byte to the matching BLS alpha mode.
     // Called by the service when building MatParams for each draw.
@@ -175,6 +227,11 @@ private:
         bool isAtlas = false;
         u32 vsPerm = 0;
         u32 psPerm = 0;
+        // The game remaps alpha only with a `Cursor` input bound
+        // (`pkBillboardBatchKey::Configure`), which is also the LUT's row.
+        bool cursor = false;
+        DrawExtras extras;
+        std::string meshPath;
     };
 
     // Ribbon geometry comes from cornflakes' shared buildRibbonGeometry, which
@@ -183,6 +240,8 @@ private:
     // (ribbons are not depth-interleaved with billboards).
     void SubmitRibbons(std::span<const ::whiteout::cornflakes::RenderPacket> packets,
                        const ::whiteout::cornflakes::ViewParams& view);
+    // A Mesh renderer's particles into `pending_.meshes`.
+    void SubmitMeshes(std::span<const ::whiteout::cornflakes::RenderPacket> packets);
 
     gfx::IGFXDevice* device_ = nullptr;
     const bls::BlsProgram* program_ = nullptr;

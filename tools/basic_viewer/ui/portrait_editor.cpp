@@ -88,7 +88,7 @@ void PortraitEditor::Build(edit::EditSession& session) {
     WorkshopState& ws = app.Edit().Workshop();
     Note("portrait.intro");
     const wem::NodeTree& tree = session.Document().models[session.ModelIndex()].nodes;
-    const u32 camera = PortraitOverlay::CameraOf(tree, ws);
+    const u32 camera = PortraitOverlay::CameraOf(tree, ws, session.DrawnProfile());
     // A field let go of on another camera, or one undone away.
     if (ws.portraitLive && (camera == wem::kInvalidNode || !ImGui::IsAnyItemActive()))
         ws.portraitLive.reset();
@@ -106,7 +106,7 @@ void PortraitEditor::BuildCamera(edit::EditSession& session, u32 camera) {
     WorkshopState& ws = app.Edit().Workshop();
     const wem::Model& model = session.Document().models[session.ModelIndex()];
     const wem::NodeTree& tree = model.nodes;
-    const std::vector<u32> cameras = edit::CameraNodes(tree);
+    const std::vector<u32> cameras = edit::CameraNodes(tree, session.DrawnProfile());
 
     ImGui::SeparatorText(T("portrait.camera"));
     if (cameras.empty()) {

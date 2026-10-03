@@ -83,16 +83,99 @@ void CornEffectsService::SetFrameInputs(const CornEffectsFrameInputs& fi) {
 void CornEffectsService::RemoveModel(ActorId model) {
     std::lock_guard<std::mutex> lock(mutex_);
     for (auto it = emitters_.begin(); it != emitters_.end();) {
-        if (it->first.model == model)
+        if (it->first.model == model) {
+            RetireMeshChildren(it->first);
             it = emitters_.erase(it);
-        else
+        } else {
             ++it;
+        }
     }
 }
 
 void CornEffectsService::Clear() {
     std::lock_guard<std::mutex> lock(mutex_);
+    for (const auto& [k, e] : emitters_)
+        RetireMeshChildren(k);
     emitters_.clear();
+}
+
+void CornEffectsService::SetChildHandleAllocator(particle::ChildOutputChannel::HandleAllocator alloc) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    childAlloc_ = std::move(alloc);
+}
+
+void CornEffectsService::DrainChildModelEvents(std::vector<particle::ChildModelEvent>& out) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    for (auto& ev : childEvents_)
+        out.push_back(std::move(ev));
+    childEvents_.clear();
+}
+
+bool CornEffectsService::WantsSceneDepth() const {
+    std::lock_guard<std::mutex> lock(mutex_);
+    bool wants = false;
+    for (const auto& [k, e] : emitters_)
+        e->ForEachBackend([&](CornEffectsGfxBackend& b) { wants = wants || b.WantsSceneDepth(); });
+    return wants;
+}
+
+void CornEffectsService::RetireMeshChildren(const EmitterKey& key) {
+    const auto found = meshChildren_.find(key);
+    if (found == meshChildren_.end())
+        return;
+    for (const auto& [childKey, handle] : found->second) {
+        particle::ChildModelEvent ev;
+        ev.kind = particle::ChildModelEvent::Kind::Death;
+        ev.owner = key.model;
+        ev.emitterId = key.id;
+        ev.childHandle = handle;
+        childEvents_.push_back(ev);
+    }
+    meshChildren_.erase(found);
+}
+
+void CornEffectsService::UpdateMeshChildren() {
+    for (auto& [key, emitter] : emitters_) {
+        std::map<MeshChildKey, u32>& had = meshChildren_[key];
+        std::map<MeshChildKey, u32> now;
+        emitter->ForEachBackend([&](CornEffectsGfxBackend& b) {
+            for (const auto& m : b.Pending().meshes) {
+                const MeshChildKey childKey{&b, m.layerIdx, m.rendererIdx, m.selfId};
+                particle::ChildModelEvent ev;
+                ev.owner = key.model;
+                ev.emitterId = key.id;
+                ev.transform = m.transform;
+                const auto old = had.find(childKey);
+                if (old != had.end()) {
+                    ev.kind = particle::ChildModelEvent::Kind::Transform;
+                    ev.childHandle = old->second;
+                    now.emplace(childKey, old->second);
+                    had.erase(old);
+                } else {
+                    // A Warcraft III model, by its archive-relative path: the
+                    // PE1 route, whose template the effect's load preloaded.
+                    const u32 handle = childAlloc_ ? childAlloc_() : 0;
+                    if (handle == 0)
+                        continue;
+                    ev.kind = particle::ChildModelEvent::Kind::Birth;
+                    ev.childHandle = handle;
+                    ev.route = particle::ChildModelEvent::Route::Pe1Template;
+                    ev.path = std::string(b.MeshPath(m.layerIdx, m.rendererIdx));
+                    now.emplace(childKey, handle);
+                }
+                childEvents_.push_back(std::move(ev));
+            }
+        });
+        for (const auto& [childKey, handle] : had) {
+            particle::ChildModelEvent ev;
+            ev.kind = particle::ChildModelEvent::Kind::Death;
+            ev.owner = key.model;
+            ev.emitterId = key.id;
+            ev.childHandle = handle;
+            childEvents_.push_back(ev);
+        }
+        had = std::move(now);
+    }
 }
 
 CornEffectsEmitter* CornEffectsService::GetEmitter(ActorId model, i32 emitterId) {
@@ -217,11 +300,13 @@ void CornEffectsService::ResetRuntimes() {
 void CornEffectsService::Simulate(f32 dt) {
     std::lock_guard<std::mutex> lock(mutex_);
     SimulateInternal(dt);
+    UpdateMeshChildren();
 }
 
 void CornEffectsService::SimulateAndRender(f32 dt) {
     std::lock_guard<std::mutex> lock(mutex_);
     SimulateInternal(dt);
+    UpdateMeshChildren();
     if (ConsolidatePending())
         for (const auto& s : preparedSlices_)
             DrawPreparedSlice(s);
@@ -270,6 +355,12 @@ bool CornEffectsService::EnsureSharedBuffers(u32 totalVerts, u32 totalIndices) {
         bd.size = sizeof(bls::HdPsCb);
         bd.usage = gfx::BufferUsage::Constant | gfx::BufferUsage::CpuWritable;
         sharedPsCb_ = device->CreateBuffer(bd);
+    }
+    if (drawPsCb_ == gfx::BufferHandle::Invalid) {
+        gfx::BufferDesc bd;
+        bd.size = sizeof(bls::HdPsCb);
+        bd.usage = gfx::BufferUsage::Constant | gfx::BufferUsage::CpuWritable;
+        drawPsCb_ = device->CreateBuffer(bd);
     }
     // Cap the doubling growth — a one-frame spike (transient burst of
     // particles) shouldn't permanently pin VRAM. The cap sets the
@@ -414,18 +505,27 @@ void CornEffectsService::DrawPreparedSlice(const PreparedSlice& s) {
 
     auto* assets = backendInit_->assets;
     auto* tex_mgr = backendInit_->textures;
+    const CornLighting& light = frameInputs_.lighting;
     const auto& p = s.backend->Pending();
     for (const auto& d : p.draws) {
+        // A lit or soft renderer draws so only where the frame has what it
+        // reads: Warcraft III's lighting, the scene's depth.
+        const CornEffectsGfxBackend::DrawExtras* x = s.backend->Extras(d.layerIdx, d.rendererIdx);
+        const bool lit = x != nullptr && x->lit && light.valid;
+        const bool soft = x != nullptr && x->soft && frameInputs_.sceneDepth != gfx::TextureHandle::Invalid;
+
         bls::MatParams mp;
         mp.shaderId    = bls::GxShaderID::CornFx;
         mp.alpha       = CornEffectsGfxBackend::BlendModeToGxAlpha(d.blendMode);
-        mp.disables    = bls::kDisableLighting | bls::kDisableDepthWrite | bls::kDisableCull;
+        mp.disables    = (lit ? 0u : bls::kDisableLighting) | bls::kDisableDepthWrite | bls::kDisableCull;
         mp.diffuseColor = {1, 1, 1, 1};
 
         // Classified per (layer, renderer) in the backend's prepare(). Falls
         // back to the BasicUV+VC pair for a draw that predates classification.
         bls::PermuteIndices perm{d.vsPerm ? d.vsPerm : kVsPermBasicUVWithVC,
                                  d.psPerm ? d.psPerm : kPsPermBasicUVWithVC};
+        if (x != nullptr)
+            perm = {x->vsPerm[lit ? 1 : 0], x->psPerm[lit ? 1 : 0][soft ? 1 : 0]};
 
         auto req =
             bls::MakePsoRequest(backendInit_->program, bls::VertexLayoutKind::CornFx, mp, perm);
@@ -467,7 +567,74 @@ void CornEffectsService::DrawPreparedSlice(const PreparedSlice& s) {
             }
         }
 
+        if (lit || soft) {
+            // The draw's own PS bank: the HD bank's lighting rows (the main
+            // light, the probe mips), and row 22.x as the soft fade's scale,
+            // one over the softness in world units (`pkMaterialCacheEntry::Initialize`).
+            bls::FrameInputs fi;
+            fi.view = frameInputs_.view;
+            fi.projection = frameInputs_.projection;
+            fi.effectTime = frameInputs_.effectTime;
+            if (lit) {
+                fi.mainLight = light.mainLight;
+                fi.envFromMipCount = light.envFromMipCount;
+                fi.envToMipCount = light.envToMipCount;
+                fi.envTransitionT = light.envTransitionT;
+            }
+            if (auto ps = bls::ScopedCb<bls::HdPsCb>(backendInit_->device, drawPsCb_)) {
+                bls::BuildHdPsCb(*ps, fi, mp);
+                ps->outputAlphaScale =
+                    soft ? 1.0f / (x->softnessDistance * frameInputs_.cornEffectsScale) : 1.0f;
+            }
+            cmd->BindConstantBuffer(gfx::ShaderStage::Pixel, 2, drawPsCb_);
+        }
+        if (soft) {
+            cmd->BindShaderResource(gfx::ShaderStage::Pixel, 4, frameInputs_.sceneDepth);
+            if (backendInit_->samplers)
+                cmd->BindSampler(gfx::ShaderStage::Pixel, 4,
+                                 backendInit_->samplers->WrapVariant(assets::WrapMode::ClampClamp));
+        }
+        if (lit && tex_mgr) {
+            // The game's flat normal and our ORM, by default the same neutral
+            // maps an HD material reads when it names none.
+            const auto& defs = tex_mgr->GetDefaults();
+            const auto bound = [&](std::uint32_t slot, gfx::TextureHandle fallback) {
+                const gfx::TextureHandle h = (slot != 0 && assets) ? assets->TextureOf(slot)
+                                                                   : gfx::TextureHandle::Invalid;
+                return h != gfx::TextureHandle::Invalid ? h : fallback;
+            };
+            cmd->BindShaderResource(gfx::ShaderStage::Pixel, 2, bound(x->normalSlot, defs.FlatNormal));
+            cmd->BindShaderResource(gfx::ShaderStage::Pixel, 3, bound(x->ormSlot, defs.NeutralOrm));
+            cmd->BindShaderResource(gfx::ShaderStage::Pixel, 11,
+                                    light.iblFrom != gfx::TextureHandle::Invalid ? light.iblFrom
+                                                                                 : defs.BlackCube);
+            cmd->BindShaderResource(gfx::ShaderStage::Pixel, 12,
+                                    light.iblTo != gfx::TextureHandle::Invalid ? light.iblTo
+                                                                               : defs.BlackCube);
+            if (light.iblLut != gfx::TextureHandle::Invalid)
+                cmd->BindShaderResource(gfx::ShaderStage::Pixel, 13, light.iblLut);
+            if (light.lights != gfx::BufferHandle::Invalid)
+                cmd->BindShaderResource(gfx::ShaderStage::Pixel, 16, light.lights);
+            if (light.lightIndices != gfx::BufferHandle::Invalid)
+                cmd->BindShaderResource(gfx::ShaderStage::Pixel, 17, light.lightIndices);
+            if (light.clusters != gfx::BufferHandle::Invalid)
+                cmd->BindShaderResource(gfx::ShaderStage::Pixel, 18, light.clusters);
+            if (light.clusteredCb != gfx::BufferHandle::Invalid)
+                cmd->BindConstantBuffer(gfx::ShaderStage::Pixel, 1, light.clusteredCb);
+            if (backendInit_->samplers) {
+                const gfx::SamplerHandle wrap = backendInit_->samplers->LinearWrap();
+                const gfx::SamplerHandle clamp =
+                    backendInit_->samplers->WrapVariant(assets::WrapMode::ClampClamp);
+                cmd->BindSampler(gfx::ShaderStage::Pixel, 2, wrap);
+                cmd->BindSampler(gfx::ShaderStage::Pixel, 3, wrap);
+                for (u32 slot : {11u, 12u, 13u})
+                    cmd->BindSampler(gfx::ShaderStage::Pixel, slot, clamp);
+            }
+        }
+
         cmd->DrawIndexed(d.indexCount, s.baseIndex + d.indexFirst, static_cast<i32>(s.baseVertex));
+        if (lit || soft)
+            cmd->BindConstantBuffer(gfx::ShaderStage::Pixel, 2, sharedPsCb_);
     }
 }
 
@@ -493,6 +660,36 @@ void CornEffectsService::ReleaseGpuResources() {
         device->Destroy(sharedPsCb_);
         sharedPsCb_ = gfx::BufferHandle::Invalid;
     }
+    if (drawPsCb_ != gfx::BufferHandle::Invalid) {
+        device->Destroy(drawPsCb_);
+        drawPsCb_ = gfx::BufferHandle::Invalid;
+    }
+}
+
+CornEffectsService::EffectAssetPaths CornEffectsService::ExtractAssetPaths(
+    const ::whiteout::cornflakes::EffectAssetModel& model) {
+    EffectAssetPaths out;
+    ::whiteout::cornflakes::ExpandingArena bindArena(std::size_t{1U} << 16);
+    ::whiteout::cornflakes::IssueBag issues;
+    ::whiteout::cornflakes::EffectBinder binder;
+    auto plan = binder.bind(model, ::whiteout::cornflakes::EffectId{0}, bindArena, issues);
+    if (!plan.has_value() || issues.hasFatal())
+        return out;
+    std::unordered_set<std::string> seen;
+    const auto add = [&](std::vector<std::string>& to, std::string_view path) {
+        if (!path.empty() && seen.insert(std::string(path)).second)
+            to.emplace_back(path);
+    };
+    for (const auto& lp : plan->layers) {
+        for (const auto& rr : lp.renderers) {
+            add(out.textures, rr.diffuseTexturePath);
+            add(out.textures, rr.alphaRemapMapPath);
+            add(out.textures, rr.litNormalMapPath);
+            add(out.textures, rr.litSpecularMapPath);
+            add(out.models, rr.meshPath);
+        }
+    }
+    return out;
 }
 
 std::vector<std::string> CornEffectsService::ExtractDiffuseTexturePaths(

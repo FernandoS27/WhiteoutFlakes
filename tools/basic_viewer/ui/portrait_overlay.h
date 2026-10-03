@@ -57,8 +57,9 @@ public:
     void Release();
 
     /// The camera the tool looks through: the one picked, else the first, or
-    /// none.
-    static u32 CameraOf(const ::whiteout::models::wem::NodeTree& tree, const WorkshopState& ws);
+    /// none — of the cameras @p profile's file holds (`CameraNodes`).
+    static u32 CameraOf(const ::whiteout::models::wem::NodeTree& tree, const WorkshopState& ws,
+                        ::whiteout::models::wem::ProfileId profile);
     /// Replace the tool's camera with @p value, journalled. False when it
     /// changed nothing.
     static bool CommitCamera(ViewerApp& app, u32 node, ::whiteout::models::wem::Node value);

@@ -5,6 +5,7 @@
 #include "cubeb_sound_emitter.h"
 #include "capture/export_ini.h"
 #include "capture/export_recipe.h"
+#include "export/archive_commit.h"
 #include "harness/material_preview_check.h"
 #include "harness/ui_shot.h"
 #include "localization.h"
@@ -55,6 +56,10 @@ const char* ModelFlagOf(RunMode mode) {
         return "--save-m3";
     case RunMode::SaveMdx:
         return "--save-mdx";
+    case RunMode::CommitMdx:
+        return "--commit-mdx";
+    case RunMode::CommitM3:
+        return "--commit-m3";
     case RunMode::CaptureAnimation:
         return "--export-anim";
     default:
@@ -196,6 +201,32 @@ bool Convert(ViewerApp& app, const ConvertOptions& c, RunMode mode) {
         // empty texture format keeps each texture in the format it is in.
         return exports.SaveAsMdx(io::PathToUtf8(c.saveMdxPath), c.saveMdxHive, c.saveMdxTextures,
                                  "", c.saveMdxSkinProfile, c.saveMdxLods);
+    case RunMode::CommitMdx:
+    case RunMode::CommitM3: {
+        // The dialog's write: through WEM when the model converts, back in its
+        // own format with its files when it already is that format.
+        const ModelCapabilities caps = exports.Capabilities();
+        const bool wc3 = mode == RunMode::CommitMdx;
+        const fs::path& archive = wc3 ? c.commitMdxArchive : c.commitM3Archive;
+        const CommitGame game = wc3 ? CommitGame::Warcraft3 : CommitGame::StarCraft2;
+        const ArchiveKind kind = ArchiveKindOf(archive, game).value_or(ArchiveKind::Mpq);
+        const std::string stem = io::PathToUtf8(app.Documents().ActiveState().modelPath.stem());
+        const std::string path =
+            c.commitPath.empty() ? CommitModelPath(archive, kind, game, stem, c.mdx.texturePrefix) : c.commitPath;
+        if (wc3) {
+            MdxExportOptions mdx = c.mdx;
+            if (mdx.cornSyrup.empty())
+                mdx.cornSyrup = LoadCornSyrupPath();
+            if (mdx.texturePrefix.empty())
+                mdx.texturePrefix = ArchiveFolder(ArchivePath(path));
+            return logged("Commit MDX", exports.CommitMdx(archive, path, caps.exportMdx ? std::optional(mdx) : std::nullopt,
+                                                          true));
+        }
+        M3SaveOptions save = c.saveM3;
+        save.textures = true;
+        return logged("Commit M3", exports.CommitM3(archive, path, caps.exportM3 ? std::optional(c.m3) : std::nullopt,
+                                                    save));
+    }
     default:
         return false;
     }
@@ -417,7 +448,9 @@ i32 RunViewer(renderer::RenderService& renderer, renderer::SceneManager& scene,
     case RunMode::ExportObj:
     case RunMode::ExportFbx:
     case RunMode::SaveM3:
-    case RunMode::SaveMdx: {
+    case RunMode::SaveMdx:
+    case RunMode::CommitMdx:
+    case RunMode::CommitM3: {
         const bool ok = Convert(app, options.convert, mode);
         app.Close();
         return ok ? 0 : 1;

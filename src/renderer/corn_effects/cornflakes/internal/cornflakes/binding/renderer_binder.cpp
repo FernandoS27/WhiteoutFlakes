@@ -130,6 +130,21 @@ const std::unordered_map<std::string_view, SubPropHandler>& subPropHandlers() {
                  s.out.alphaRemapMapPath = stableCopy(path, a);
              }
          }},
+        {"Lit.NormalMap", [](RendererBuildState& s, const AssetObject& p, IArena& a) {
+             if (auto path = fieldString(p, "PropertyValueStr"); !path.empty()) {
+                 s.out.litNormalMapPath = stableCopy(path, a);
+             }
+         }},
+        {"Lit.SpecularMap", [](RendererBuildState& s, const AssetObject& p, IArena& a) {
+             if (auto path = fieldString(p, "PropertyValueStr"); !path.empty()) {
+                 s.out.litSpecularMapPath = stableCopy(path, a);
+             }
+         }},
+        {"Mesh", [](RendererBuildState& s, const AssetObject& p, IArena& a) {
+             if (auto path = fieldString(p, "PropertyValueStr"); !path.empty()) {
+                 s.out.meshPath = stableCopy(path, a);
+             }
+         }},
         {"SoftParticles.SoftnessDistance", [](RendererBuildState& s, const AssetObject& p, IArena&) { s.out.softParticlesDistance = readPropF32(p); }},
         {"NormalBend.NormalBendingFactor", [](RendererBuildState& s, const AssetObject& p, IArena&) { s.out.normalBendingFactor = readPropF32(p); }},
         {"TextureUVs.FlipU",               [](RendererBuildState& s, const AssetObject& p, IArena&) { s.out.textureFlipU = readPropToggle(p); }},

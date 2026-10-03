@@ -9,6 +9,8 @@
 #include "edit/edit_session.h"
 #include "edit/node_create.h"
 #include "edit/node_shapes.h"
+#include "edit/profile_edits.h"
+#include "edit/profile_mask.h"
 #include "edit/tpose_edits.h"
 #include "localization.h"
 #include "ui/file_dialogs.h"
@@ -20,6 +22,8 @@
 #include "ui/widgets.h"
 
 #include <imgui.h>
+// The mixed state of a checkbox: ImGuiItemFlags_MixedValue lives here.
+#include <imgui_internal.h>
 #include <imgui_stdlib.h>
 
 #include <algorithm>
@@ -208,6 +212,8 @@ void NodeInspector::BuildBody(edit::EditSession& session) {
             ImGui::TextWrapped("%s", selection.Empty() ? T("edit.panel.pick_one")
                                                        : T("edit.panel.pick_one_of_many"));
             formNode_ = wem::kInvalidNode;
+            // The one property a whole selection is set at once.
+            BuildProfiles(session, *tree);
         }
         ImGui::EndTabItem();
     }
@@ -857,10 +863,21 @@ void NodeInspector::BuildEditTab(edit::EditSession& session, wem::NodeTree& tree
     ImGui::Spacing();
     ImGui::PushItemWidth(-kLabelWidth);
     BuildIdentity(session, tree, node);
+    BuildProfiles(session, tree);
     BuildTransform(session, tree, node);
     BuildFlags(session, tree, node);
     ImGui::SeparatorText(T(kKindKeys[static_cast<usize>(tree.nodes[node].kind)]));
-    BuildPayload(session, tree, node);
+    // A node the drawn profile writes as a helper is one there: what its kind
+    // holds is the other profiles', and not this one's to edit.
+    if (session.PresenceOf(node) == wem::NodePresence::Placement) {
+        char note[256];
+        std::snprintf(note, sizeof(note), T("edit.mask.placement"), T(edit::ProfileNameKey(session.Profile())));
+        ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+        ImGui::TextWrapped("%s", note);
+        ImGui::PopStyleColor();
+    } else {
+        BuildPayload(session, tree, node);
+    }
     BuildConstraints(session, tree, node);
     ImGui::PopItemWidth();
 }
@@ -948,6 +965,36 @@ void NodeInspector::BuildIdentity(edit::EditSession& session, wem::NodeTree& tre
     }
     if (ImGui::IsItemHovered())
         ImGui::SetTooltip("%s", T("edit.node.freeze.tip"));
+}
+
+void NodeInspector::BuildProfiles(edit::EditSession& session, const wem::NodeTree& tree) {
+    const std::vector<u32> nodes = session.Selection().Nodes();
+    if (nodes.empty())
+        return;
+    ImGui::SeparatorText(T("edit.mask.section"));
+    std::vector<wem::ProfileMask> masks;
+    for (const u32 node : nodes)
+        if (node < tree.size())
+            masks.push_back(tree.nodes[node].profiles);
+    const wem::Document& document = session.Document();
+    for (const wem::ProfileId profile : edit::kWorkspaceProfiles) {
+        if (!document.carries(profile))
+            continue;
+        const wem::ProfileMask bits = edit::ProfileMaskBits(document, profile);
+        const edit::MaskShare share = edit::ShareOf(masks, bits);
+        bool on = share == edit::MaskShare::All;
+        ImGui::PushID(static_cast<int>(profile));
+        ImGui::PushItemFlag(ImGuiItemFlags_MixedValue, share == edit::MaskShare::Some);
+        const bool clicked = ImGui::Checkbox(T(edit::ProfileNameKey(profile)), &on);
+        ImGui::PopItemFlag();
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("%s", T("edit.mask.node.tip"));
+        ImGui::PopID();
+        // A mixed box takes every node in on its click.
+        if (clicked)
+            session.Commit(edit::SetNodeProfiles(session.Document(), session.ModelIndex(), nodes, bits,
+                                                 share != edit::MaskShare::All));
+    }
 }
 
 void NodeInspector::BuildTransform(edit::EditSession& session, wem::NodeTree& tree, u32 node) {

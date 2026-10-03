@@ -22,12 +22,21 @@
 // d3-equip, wow-customize, wmo-doodads (a `.wmo`'s doodad sets),
 // dialog-mdx, dialog-mdl (Export MDX to a text target:
 // the dialect row; on a `.wem` both generations live), dialog-m3, dialog-gltf, dialog-saveas,
-// dialog-saveas-mdl, dialog-m3save, dialog-wem, edit-view, edit-view-camera,
+// dialog-saveas-mdl, dialog-m3save, dialog-wem, dialog-commit-mdx, dialog-commit-m3
+// (File > Commit on a map / an SC2Map that is never read: the model path, the
+// import list line and the export's own rows), edit-view, edit-view-camera,
 // edit-view-nodes, edit-view-anim, edit-view-geosets (geoset 0 hidden),
 // edit-view-weights (the Skin workspace's Weights submenu),
 // edit-extents (after Recompute Extents), edit-nodes,
 // edit-nodes-selected, edit-nodes-xray, edit-nodes-inspect, edit-nodes-emitter,
 // edit-nodes-collision, edit-nodes-camera, edit-nodes-list, edit-nodes-create,
+// edit-nodes-list-filter (Select from List with "ref" typed in its filter),
+// edit-nodes-gizmos (a PopcornFX burst and a particle emitter 1 spray made either
+// side of the model), edit-nodes-mask (a node with children left out of the
+// drawn profile: the helper it stands in as, and its Edit tab's Profiles
+// boxes), edit-nodes-mask-list (that and a leaf left out, listed greyed),
+// edit-mesh-mask (a mesh left out of the drawn profile, and the picked one's
+// Profiles boxes),
 // edit-nodes-wheel (the node wheel over a selection), edit-nodes-wheel-empty
 // (its empty ring), edit-nodes-wheel-copy (the Copy submenu over its dimmed
 // parent ring), edit-nodes-wheel-show (the Show submenu, three of its eight

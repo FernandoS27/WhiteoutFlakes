@@ -63,6 +63,10 @@ struct NodeShapeFrame {
     /// never a state's: a selected, hovered or frozen node keeps its state's.
     /// Zero for none.
     u32 tint = 0;
+    /// The drawn profile does not hold this node but holds one under it
+    /// (`wem::NodePresence::Placement`): it is drawn as the helper its file
+    /// writes, and no bone body runs to or from it.
+    bool placement = false;
 };
 
 /// What a picked or hovered shape is repainted with, in every overlay:
@@ -79,7 +83,9 @@ inline constexpr u32 kTPoseYoursRgba = 0xFF3CAAFFu;  ///< Set by hand: orange.
 
 /// How wide a selected or hovered node's lines are drawn, in pixels: its state
 /// colour at a weight the eye finds before it finds the hue. Everything else
-/// stays one hardware pixel (§7). The weight is the whole change — the
+/// stays one hardware pixel (§7) but a PopcornFX burst and a particle emitter
+/// 1's spray, drawn at two so their many short lines read as a shape. The
+/// weight is the whole change — the
 /// colour is still the state's own, never an outline in another one.
 inline constexpr f32 kMarkedStrokePixels = 3.0f;
 
@@ -158,8 +164,16 @@ void BuildGhostLinks(const wem::NodeTree& tree, std::span<const Matrix44f> frame
                      std::span<const u32> nodes, u32 rgba, const NodeViewOptions& view,
                      renderer::SceneOverlay& out);
 
+/// @p placement draws the node in a helper's ink: what a profile that holds
+/// only the nodes under it writes it as.
 u32 NodeStateColorRgba(const wem::Node& node, NodeEmphasis emphasis, bool selected = false,
-                       bool hovered = false, bool frozen = false);
+                       bool hovered = false, bool frozen = false, bool placement = false);
+
+/// The kind a node is drawn as: a helper where it stands in for nodes under
+/// it, its own otherwise.
+inline wem::NodeKind ShownKind(const wem::Node& node, bool placement) {
+    return placement ? wem::NodeKind::Helper : node.kind;
+}
 
 /// Every visible node's body, appended to @p out. Reads `view.depth` to decide
 /// which of the overlay's three lists each line lands in — and, under `Ghost`,

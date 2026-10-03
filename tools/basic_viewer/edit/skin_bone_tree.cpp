@@ -93,6 +93,8 @@ std::vector<BoneRow> BuildBoneRows(const wem::NodeTree& tree, std::span<const u3
     for (u32 n = 0; n < count; ++n) {
         if (!TakesWeight(tree, n, pointsPerBone))
             continue;
+        if (n < options.absent.size() && options.absent[n] != 0)
+            continue;
         if (options.usedOnly && points(n) == 0)
             continue;
         if (!options.only.empty() && !Contains(options.only, n))

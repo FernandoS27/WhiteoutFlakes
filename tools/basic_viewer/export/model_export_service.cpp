@@ -16,6 +16,7 @@
 #include "io/wem/wem_import.h"
 #include "export/m3_export.h"
 #include "export/mdx_export.h"
+#include "export/texture_io.h"
 #include "renderer/model/model_instance.h"
 #include "renderer/model/model_template.h"
 #include "renderer/render_service.h"
@@ -34,6 +35,8 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
+#include <chrono>
 #include <cstdarg>
 #include <cstdio>
 
@@ -114,6 +117,45 @@ bool IsM2Source(const model::Actor* actor) {
     (void)actor;
     return false;
 #endif
+}
+
+/// A folder of its own under the system's temporary one, removed with this.
+class StagingFolder {
+public:
+    StagingFolder() {
+        static std::atomic<u32> counter{0};
+        std::error_code ec;
+        const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
+        path_ = std::filesystem::temp_directory_path(ec) /
+                ("whiteout-commit-" + std::to_string(stamp) + "-" + std::to_string(counter++));
+        ok_ = !ec && std::filesystem::create_directories(path_, ec) && !ec;
+    }
+    ~StagingFolder() {
+        std::error_code ec;
+        std::filesystem::remove_all(path_, ec);
+    }
+    StagingFolder(const StagingFolder&) = delete;
+    StagingFolder& operator=(const StagingFolder&) = delete;
+
+    bool Ok() const {
+        return ok_;
+    }
+    const std::filesystem::path& Path() const {
+        return path_;
+    }
+
+private:
+    std::filesystem::path path_;
+    bool ok_ = false;
+};
+
+/// Every occurrence of @p from in @p text replaced with @p to.
+std::string ReplaceAll(std::string text, const std::string& from, const std::string& to) {
+    if (from.empty())
+        return text;
+    for (usize at = text.find(from); at != std::string::npos; at = text.find(from, at + to.size()))
+        text.replace(at, from.size(), to);
+    return text;
 }
 
 // An `.m2` or a WMO: the World of Warcraft sources, which export alike.
@@ -255,6 +297,12 @@ ModelCapabilities ModelExportService::Capabilities() const {
             dynamic_cast<const io::MdxModelAdapter*>(actor->sourceTemplate->adapter.get()) != nullptr;
         caps.saveAsMdx = IsModelKind(path, ModelKind::Effect) || templateIsMdx || IsMdxSource(actor);
     }
+#if WHITEOUT_HAS_MPQ
+    // A commit is one of those writes, aimed at an archive: an effect has no
+    // model to commit.
+    caps.commitMdx = caps.exportMdx || (caps.saveAsMdx && !IsModelKind(path, ModelKind::Effect));
+    caps.commitM3 = caps.exportM3 || caps.saveM3;
+#endif
 
     // §1.1's predicate, answered by the same function the entry and the tooltip
     // read. The render mode is its tie-break between the two Warcraft III
@@ -581,6 +629,134 @@ bool ModelExportService::SaveAsMdx(const std::string& outPath, bool hiveDialect,
 
 bool ModelExportService::SaveEffect(const std::string& outPath) {
     return SaveEffectCopy(service_, documents_.ActiveState().modelPath, outPath);
+}
+
+// ---- Commit ------------------------------------------------------------------
+//
+// The export as it always runs, aimed at a staging folder rather than the
+// user's: that folder's root stands for the archive's, and the model goes into
+// it at its leaf name, because everything it names — textures, effects,
+// spawned models — is named from the root. The model's own place in the
+// archive is free, so it is moved to `modelPath` only as the files go in.
+
+ExportOutcome ModelExportService::CommitStaged(
+    const std::filesystem::path& archive, CommitGame game, const std::string& modelPath, u8 importFlag,
+    const std::function<ExportOutcome(const std::filesystem::path& modelFile)>& write) {
+    ExportOutcome outcome;
+    const std::optional<ArchiveKind> kind = ArchiveKindOf(archive, game);
+    if (!kind) {
+        outcome.error = "'" + io::PathToUtf8(archive.filename()) + "' is not an archive that game reads";
+        return outcome;
+    }
+    const std::string inArchive = ArchivePath(modelPath);
+    const std::filesystem::path leaf = io::FsPathFromUtf8(inArchive).filename();
+    if (inArchive.empty() || leaf.empty()) {
+        outcome.error = "'" + modelPath + "' is not a path inside an archive";
+        return outcome;
+    }
+    StagingFolder staging;
+    if (!staging.Ok()) {
+        outcome.error = "could not make a staging folder under " + io::PathToUtf8(staging.Path().parent_path());
+        return outcome;
+    }
+
+    const std::filesystem::path modelFile = staging.Path() / leaf;
+    outcome = write(modelFile);
+    if (!outcome.ok)
+        return outcome;
+
+    CommitRequest request;
+    request.archive = archive;
+    request.kind = *kind;
+    request.files = CollectStagedFiles(staging.Path(), modelFile, inArchive);
+    request.importFlag = importFlag;
+    const CommitReport report = CommitToArchive(request);
+
+    // The export's own lines name the staging folder, which is gone by now.
+    const std::string archiveName = io::PathToUtf8(archive);
+    for (std::string& line : outcome.summary)
+        line = ReplaceAll(std::move(line), io::PathToUtf8(modelFile), archiveName + " > " + inArchive);
+    if (!report.ok) {
+        outcome.ok = false;
+        outcome.error = report.error + " (" + archiveName + " is unchanged)";
+        return outcome;
+    }
+    outcome.summary.push_back(Format("Committed %zu file(s) to %s: %zu added, %zu replaced",
+                                     request.files.size(), archiveName.c_str(), report.added.size(),
+                                     report.replaced.size()));
+    for (const std::string& path : report.added)
+        outcome.summary.push_back("  added    " + path);
+    for (const std::string& path : report.replaced)
+        outcome.summary.push_back("  replaced " + path);
+    if (report.imported != 0)
+        outcome.summary.push_back(Format("%s: %zu import(s) listed%s", ImportListName(*kind), report.imported,
+                                         report.importListCreated ? " (the list was created)" : ""));
+    return outcome;
+}
+
+ExportOutcome ModelExportService::CommitMdx(const std::filesystem::path& archive, const std::string& modelPath,
+                                            const std::optional<MdxExportOptions>& convert, bool files) {
+    if (convert) {
+        // The archive is the import folder: what is written beside the model
+        // lands in it, and the sources a build keeps are no import.
+        MdxExportOptions options = *convert;
+        options.keepEffectSources = false;
+        options.hiveMdl = false;
+        const u8 flag = options.profile == wem::ProfileId::Wc3Classic ? kImportFullPathClassic : kImportFullPathReforged;
+        return CommitStaged(archive, CommitGame::Warcraft3, modelPath, flag,
+                            [&](const std::filesystem::path& modelFile) { return ExportMdx(modelFile, options); });
+    }
+
+    const model::Actor* actor = playback_.FocusActor();
+    const auto* mdx = actor ? dynamic_cast<const io::MdxModelAdapter*>(actor->animation.Source().get()) : nullptr;
+    if (!mdx)
+        return Refused("no Warcraft III model on screen");
+    const whiteout::mdx::Model& parsed = mdx->SourceModel();
+    const u8 flag = parsed.version >= 1000 ? kImportFullPathReforged : kImportFullPathClassic;
+    return CommitStaged(archive, CommitGame::Warcraft3, modelPath, flag, [&](const std::filesystem::path& modelFile) {
+        ExportOutcome written;
+        written.ok = SaveAsMdx(io::PathToUtf8(modelFile), false, files, std::string{});
+        if (!written.ok) {
+            written.error = "the model could not be written (the log says why)";
+            return written;
+        }
+        if (!files)
+            return written;
+        // Save As writes the textures beside the model; a PopcornFX effect the
+        // model names is a file of its own the archive has to hold as well.
+        io::IContentProvider* provider = service_.Scene().ActiveContentProvider();
+        int copied = 0;
+        int missing = 0;
+        for (const whiteout::mdx::CornEmitter& emitter : parsed.cornEmitters) {
+            const std::string inArchive = ArchivePath(emitter.path);
+            if (inArchive.empty())
+                continue;
+            std::string relative = inArchive;
+            std::replace(relative.begin(), relative.end(), '\\', '/');
+            const std::filesystem::path target = modelFile.parent_path() / io::FsPathFromUtf8(relative);
+            std::error_code ec;
+            if (std::filesystem::exists(target, ec))
+                continue;
+            const std::optional<std::vector<u8>> bytes = provider ? provider->ReadFile(emitter.path) : std::nullopt;
+            if (bytes && !bytes->empty() && WriteFileCreatingDirs(target, *bytes)) {
+                ++copied;
+            } else {
+                ++missing;
+                written.notes.push_back("PopcornFX effect '" + emitter.path + "' could not be read, so it is not committed");
+            }
+        }
+        if (copied + missing != 0)
+            written.summary.push_back(Format("PopcornFX effects: %d copied, %d missing", copied, missing));
+        return written;
+    });
+}
+
+ExportOutcome ModelExportService::CommitM3(const std::filesystem::path& archive, const std::string& modelPath,
+                                           const std::optional<M3ExportOptions>& convert, const M3SaveOptions& save) {
+    return CommitStaged(archive, CommitGame::StarCraft2, modelPath, kImportFullPathReforged,
+                        [&](const std::filesystem::path& modelFile) {
+                            return convert ? ExportM3(modelFile, *convert) : SaveM3(modelFile, save);
+                        });
 }
 
 // ExportM3's mirror: that one derives a StarCraft II material set for a model

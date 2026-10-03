@@ -11,6 +11,7 @@
 // `PortraitEditor`.
 // ============================================================================
 
+#include "edit/node_filter.h"
 #include "ui/anim_layers_editor.h"
 #include "ui/key_reduce_editor.h"
 #include "ui/portrait_editor.h"
@@ -52,13 +53,17 @@ private:
     void BuildOptions(edit::EditSession& session);
     void BuildEquivalence(edit::EditSession& session);
     void BuildRow(edit::EditSession& session, u32 node);
-    void BuildFlatRow(edit::EditSession& session, u32 node);
     void BuildDonorCell(edit::EditSession& session, u32 node);
     void BuildDonorPicker(edit::EditSession& session);
 
     UiContext& ctx_;
-    /// Our rows narrowed by name, ours or the donor's; empty shows the tree.
-    char filter_[64] = {};
+    /// Our rows narrowed by name, ours or the donor's, and by kind: the node
+    /// trees' filter (edit/node_filter.h), as Select from List narrows.
+    edit::NodeFilter filter_;
+    /// This frame's rows under it, and whether the filter just moved, which
+    /// opens every branch a match hangs under once.
+    std::vector<edit::FilterRow> filtered_;
+    bool openMatches_ = false;
     char pickFilter_[64] = {};
     /// Every node, not only the bones and helpers a transfer drives.
     bool allNodes_ = false;

@@ -113,11 +113,21 @@ void StampGeosetElements(DocumentState& state, const edit::EditSession& session)
 /// The view's hidden geosets, carried from the old actor's numbering to the
 /// new one's through the meshes they were: old geoset -> its mesh then ->
 /// @p meshRemap -> that mesh's geoset now. An absorbed mesh leaves the set; an
-/// id no mesh owned stays as it was.
+/// id no mesh owned stays as it was. With no remap the meshes kept their
+/// numbers, and a profile mask may still have moved their geosets.
 void FollowMeshNumbering(DocumentState& state, const std::vector<u32>& meshRemap,
                          const std::vector<std::vector<u32>>& now) {
-    if (meshRemap.empty() || state.geosetsOfMesh.empty() || state.hiddenGeosets.empty())
+    if (state.geosetsOfMesh.empty() || state.hiddenGeosets.empty())
         return;
+    if (meshRemap.empty() && state.geosetsOfMesh == now)
+        return;
+    std::vector<u32> identity;
+    if (meshRemap.empty()) {
+        identity.resize(state.geosetsOfMesh.size());
+        for (u32 m = 0; m < identity.size(); ++m)
+            identity[m] = m;
+    }
+    const std::vector<u32>& remap = meshRemap.empty() ? identity : meshRemap;
     std::vector<i32> hidden;
     for (const i32 id : state.hiddenGeosets) {
         bool owned = false;
@@ -127,7 +137,7 @@ void FollowMeshNumbering(DocumentState& state, const std::vector<u32>& meshRemap
             if (at == was.end())
                 continue;
             owned = true;
-            const u32 to = mesh < meshRemap.size() ? meshRemap[mesh] : wem::kInvalidIndex;
+            const u32 to = mesh < remap.size() ? remap[mesh] : wem::kInvalidIndex;
             if (to >= now.size() || now[to].empty())
                 continue;
             const usize k = std::min<usize>(static_cast<usize>(at - was.begin()), now[to].size() - 1);

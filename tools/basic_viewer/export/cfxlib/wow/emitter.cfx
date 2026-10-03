@@ -3,9 +3,9 @@
 // The client (retail `EmitNewParticles` 0x141965760, `AnimateParticleST`
 // 0x1418D1220): the rate key clamped at 0, one variation draw added every step
 // and never clamped after, and the draw accumulated only while the emitter is
-// enabled — into a SIGNED accumulator, so a draw below zero drains it. PopcornFX's
-// `generate` keeps a signed accumulator of its own (M2_CORN_EMITTER_DESIGN.md
-// §15, P0.3), so the amount goes to it as it is.
+// enabled — into a SIGNED accumulator, so a draw below zero drains it. The
+// game's `generate` clamps its own at zero (`_BuildOutputGeneratorKeys`), so the
+// writer keeps the part below zero in a field of its own (`PayDebt`).
 //
 // Every `rand` is bound through a typed `let`, and every parameter carries a
 // `p_` prefix (§1.1).

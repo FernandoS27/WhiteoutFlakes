@@ -211,7 +211,13 @@ CF_CBEM_OP inline bool execVecCtor(const CBEMInstruction& ins, typename B::State
             if (!B::readSrc(s, lane, ins.extraOperands[i], src, issues)) {
                 return false;
             }
-            const u8 srcComps = (src.componentCount > 0U) ? src.componentCount : 1U;
+            u8 srcComps = (src.componentCount > 0U) ? src.componentCount : 1U;
+            // Local fix: an operand declared scalar is one lane, though the
+            // register behind it (an attribute: four) holds more.
+            const u8 declared = decodeRegId(ins.extraOperands[i]).bank;
+            if (declared == bank::kFloat || declared == bank::kInt) {
+                srcComps = 1U;
+            }
             for (u8 j = 0; j < srcComps && flatCount < 4U; ++j) {
                 flat[flatCount++] = src.lanes[j];
             }

@@ -1130,15 +1130,49 @@ void RenderService::CreateDeviceAssetManagers(gfx::IGFXDevice& gfx) {
     // emitter stops referencing the .pkb. Result: corn-fx textures load
     // eagerly the moment the .pkb commits, instead of waiting until the
     // emitter's first spawn.
-    impl_->assets_->SetOnApplied([this](AssetManager::SlotId slot, AssetKind kind) {
+    // A Mesh renderer's model, its textures warmed as an SC2 model particle's
+    // are (`PreloadSc2ModelParticle`), so its first particle is not their first
+    // ask.
+    const auto warmMeshModel = [this](AssetManager::SlotId model) {
+        const auto tmpl = impl_->assets_->ChildModelOf(model);
+        if (!tmpl)
+            return false;
+        for (const auto& tex : tmpl->textures) {
+            if (tex.sharedKey.empty())
+                continue;
+            const ContentRef ref = (tex.sharedKey[0] == '#')
+                                       ? ContentRef::FromFileId(static_cast<u32>(
+                                             std::strtoul(tex.sharedKey.c_str() + 1, nullptr, 10)))
+                                       : ContentRef::FromPath(tex.sharedKey);
+            const assets::AssetSubKind subKind = tex.cubeMap      ? assets::kTextureCubeSubKind
+                                                 : tex.linearData ? assets::kTextureLinearSubKind
+                                                                  : assets::kSoleSubKind;
+            impl_->assets_->AddDependency(model, impl_->assets_->Acquire(AssetKind::Texture, subKind, ref));
+        }
+        return true;
+    };
+    impl_->assets_->SetOnApplied([this, warmMeshModel](AssetManager::SlotId slot, AssetKind kind) {
+        if (kind == AssetKind::Model) {
+            if (impl_->cornMeshModels_.erase(slot) != 0)
+                warmMeshModel(slot);
+            return;
+        }
         if (kind != AssetKind::Effect)
             return;
         const auto* model = impl_->assets_->ParticleAssetOf(slot);
         if (!model) return;
-        auto paths = corn_effects::CornEffectsService::ExtractDiffuseTexturePaths(*model);
-        for (const auto& p : paths) {
+        // Every texture its renderers name, and the models its Mesh renderers
+        // make of their particles (spawned as PE1 children are).
+        const auto paths = corn_effects::CornEffectsService::ExtractAssetPaths(*model);
+        for (const auto& p : paths.textures) {
             const auto dep = impl_->assets_->Acquire(AssetKind::Texture, assets::kSoleSubKind, p);
             impl_->assets_->AddDependency(slot, dep);
+        }
+        for (const auto& p : paths.models) {
+            const auto dep = impl_->assets_->Acquire(AssetKind::Model, assets::kSoleSubKind, p);
+            impl_->assets_->AddDependency(slot, dep);
+            if (!warmMeshModel(dep))
+                impl_->cornMeshModels_.insert(dep);
         }
     });
 }

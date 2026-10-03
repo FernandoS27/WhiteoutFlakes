@@ -310,6 +310,151 @@ void EmissionPlane(const Pen& pen, const Matrix44f& frame, f32 width, f32 length
     ArrowHead(pen, tip, z, x, y, unit * 0.4f);
 }
 
+/// Points spread evenly over the unit sphere, a Fibonacci lattice: the same on
+/// every emitter, so a blast is a symbol and not noise.
+Vector3f SphereDirection(i32 i, i32 count) {
+    const f32 golden = kPi * (3.0f - std::sqrt(5.0f));
+    const f32 z = 1.0f - (static_cast<f32>(i) + 0.5f) * 2.0f / static_cast<f32>(count);
+    const f32 r = std::sqrt(std::max(0.0f, 1.0f - z * z));
+    const f32 a = golden * static_cast<f32>(i);
+    return Vector3f{std::cos(a) * r, std::sin(a) * r, z};
+}
+
+/// A PopcornFX emitter (`CORN`), as a burst. Its effect is a graph the node
+/// only places, so nothing in the record says what shape it fires in; the
+/// marker says what it is instead: a core, spikes flying out of it at two
+/// lengths, and a jagged shock ring in the node's own plane, so the burst
+/// turns with the node. @p full false keeps the core and a smaller ring (§3).
+void Blast(const Pen& pen, const Matrix44f& frame, f32 unit, bool full) {
+    const Vector3f o = OriginOf(frame);
+    const Vector3f x = AxisOf(frame, 0);
+    const Vector3f y = AxisOf(frame, 1);
+    const Vector3f z = AxisOf(frame, 2);
+    const f32 core = unit * 0.3f;
+    Ring(pen, o, x, y, core, 12);
+    Ring(pen, o, y, z, core, 12);
+    Ring(pen, o, z, x, core, 12);
+
+    constexpr i32 kPoints = 9;
+    const f32 outer = unit * (full ? 1.75f : 0.85f);
+    const f32 inner = outer * 0.58f;
+    Vector3f previous = o + x * outer;
+    for (i32 i = 1; i <= kPoints * 2; ++i) {
+        const f32 t = static_cast<f32>(i) * kPi / static_cast<f32>(kPoints);
+        const f32 r = (i % 2 == 0) ? outer : inner;
+        const Vector3f p = o + x * (std::cos(t) * r) + y * (std::sin(t) * r);
+        pen.Line(previous, p);
+        previous = p;
+    }
+    if (!full)
+        return;
+    // Narrow spikes rather than lines, so they read as debris thrown out and
+    // not as a light's beams.
+    constexpr i32 kSpikes = 14;
+    for (i32 i = 0; i < kSpikes; ++i) {
+        const Vector3f d0 = SphereDirection(i, kSpikes);
+        const Vector3f d = x * d0.x + y * d0.y + z * d0.z;
+        Vector3f u, v;
+        PerpendicularBasis(d, &u, &v);
+        const f32 length = unit * ((i % 2 == 0) ? 2.5f : 1.55f);
+        const Vector3f root = o + d * (core * 1.4f);
+        const Vector3f tip = o + d * length;
+        const f32 w = unit * 0.09f;
+        pen.Line(root + u * w, tip);
+        pen.Line(root - u * w, tip);
+    }
+}
+
+/// A Warcraft III `PREM` (particle emitter 1), as a spray. Each particle is a
+/// model fired from the node into a cone around its +Z: `latitude` off the
+/// axis either way, turned by up to `longitude` about it (`ConeShape`), so a
+/// longitude of zero fans in the node's XZ plane and one of a quarter turn
+/// fills the cone. A nozzle behind the node, the cone's edge rays and the rim
+/// they open onto, and droplets inside it: the spread drawn is the one the
+/// game fires. In marker units, as a PRE2's arrow is — how far a particle
+/// flies is speed times lifespan, which the cone does not know.
+/// @p full false keeps the nozzle and the edge rays, shorter (§3).
+void Spray(const Pen& pen, const Matrix44f& frame, f32 latitude, f32 longitude, f32 unit, bool full) {
+    const Vector3f o = OriginOf(frame);
+    const Vector3f x = AxisOf(frame, 0);
+    const Vector3f y = AxisOf(frame, 1);
+    const Vector3f z = AxisOf(frame, 2);
+    const f32 nozzle = unit * 0.2f;
+    const f32 back = unit * 0.7f;
+    for (const f32 s : {-1.0f, 1.0f}) {
+        pen.Line(o + x * (nozzle * s) - z * back, o + x * (nozzle * s));
+        pen.Line(o + y * (nozzle * s) - z * back, o + y * (nozzle * s));
+    }
+    Ring(pen, o, x, y, nozzle, 10);
+    Ring(pen, o - z * back, x, y, nozzle, 10);
+
+    const f32 spread = std::min(std::abs(latitude), kPi * 0.95f);
+    const f32 turn = std::min(std::abs(longitude), kPi * 0.5f);
+    const f32 length = unit * (full ? 3.3f : 1.8f);
+    const auto direction = [&](f32 off, f32 about) {
+        const f32 s = std::sin(off);
+        return x * (s * std::cos(about)) + y * (s * std::sin(about)) + z * std::cos(off);
+    };
+    // The rim: the cone's edge, `spread` off the axis, over the two arcs the
+    // turn sweeps (a signed latitude reaches the opposite side), which close
+    // into one ring once the turn is a quarter.
+    constexpr i32 kPerArc = 6;
+    const bool ring = turn >= kPi * 0.5f - 1e-3f;
+    for (i32 arc = 0; arc < (ring ? 1 : 2); ++arc) {
+        const f32 centre = arc == 0 ? 0.0f : kPi;
+        const f32 from = ring ? 0.0f : centre - turn;
+        const f32 span = ring ? 2.0f * kPi : 2.0f * turn;
+        const i32 steps = ring ? kPerArc * 2 : kPerArc;
+        Vector3f previous = o + direction(spread, from) * length;
+        for (i32 i = 0; i <= steps; ++i) {
+            const f32 about = from + span * static_cast<f32>(i) / static_cast<f32>(steps);
+            const Vector3f tip = o + direction(spread, about) * length;
+            // Every other step a ray, so the cone has ribs and not a curtain;
+            // reduced, its edges alone.
+            const i32 every = full ? 2 : ring ? steps / 4 : steps;
+            if (i % every == 0)
+                pen.Line(o + direction(spread, about) * (nozzle * 1.2f), tip);
+            if (full && i > 0)
+                pen.Line(previous, tip);
+            previous = tip;
+        }
+    }
+    if (!full)
+        return;
+    // The droplets: small diamonds at fixed places through the cone, nearer
+    // the rim the further out, as a spray thins.
+    constexpr i32 kDrops = 14;
+    const f32 drop = unit * 0.12f;
+    for (i32 i = 0; i < kDrops; ++i) {
+        // Inside the cone and short of the rim, so they never read as part of it.
+        const f32 along = 0.3f + 0.6f * std::fmod(static_cast<f32>(i) * 0.618034f, 1.0f);
+        const f32 off = spread * (0.2f + 0.65f * std::fmod(static_cast<f32>(i) * 0.414214f, 1.0f));
+        const f32 about = ring ? static_cast<f32>(i) * 2.399963f
+                               : ((i % 2 == 0) ? 0.0f : kPi) +
+                                     turn * (2.0f * std::fmod(static_cast<f32>(i) * 0.7548777f, 1.0f) - 1.0f);
+        const Vector3f c = o + direction(off, about) * (length * along);
+        pen.Line(c - x * drop, c + x * drop);
+        pen.Line(c - y * drop, c + y * drop);
+        pen.Line(c - z * drop, c + z * drop);
+    }
+}
+
+/// The pen a burst or a spray is drawn with: a stroke kEmitterStrokePixels
+/// wide where the node is not already at its state's weight. Their lines are
+/// many and short, and at one hardware pixel the two shapes read as a smudge
+/// rather than as what they are.
+constexpr f32 kEmitterStrokePixels = 2.0f;
+
+Pen Weighted(const Pen& pen, const NodeShapeFrame& here, const CameraShapeContext& cameras) {
+    Pen out = pen;
+    if (out.halfWidth > 0.0f || !cameras.eye || here.pixel <= 0.0f)
+        return out;
+    out.halfWidthPx = kEmitterStrokePixels * 0.5f;
+    out.halfWidth = out.halfWidthPx * here.pixel;
+    out.eye = *cameras.eye;
+    return out;
+}
+
 /// The node axis a Warcraft III ribbon's span is drawn along: `heightAbove`
 /// toward +Y, `heightBelow` toward -Y, the edge the renderer sweeps
 /// (`RibbonEmitter::SetState`).
@@ -526,15 +671,17 @@ f32 BoneFinWidth(f32 length, f32 unit) {
     return std::min(std::max(length * 0.12f, unit * 0.22f), length * 0.4f);
 }
 
+/// Warm slate, not cool. A helper used to share the bone's 229° hue and differ
+/// only in value, so the two families read as one at any distance; 30° puts it
+/// on the other side of neutral (§1).
+constexpr u32 kHelperInk = Rgba(158, 148, 138, 205);
+
 u32 NodeKindColorRgba(const wem::Node& node) {
     switch (node.kind) {
     case wem::NodeKind::Bone:
         return Rgba(205, 207, 216, 235);
     case wem::NodeKind::Helper:
-        // Warm slate, not cool. A helper used to share the bone's 229° hue and
-        // differ only in value, so the two families read as one at any
-        // distance; 30° puts it on the other side of neutral (§1).
-        return Rgba(158, 148, 138, 205);
+        return kHelperInk;
     case wem::NodeKind::Attachment:
         return Rgba(92, 210, 226, 235);
     case wem::NodeKind::Light: {
@@ -563,10 +710,13 @@ u32 NodeKindColorRgba(const wem::Node& node) {
     case wem::NodeKind::ParticleEmitter:
     case wem::NodeKind::Wc3ParticleEmitter1:
     case wem::NodeKind::Wc3ParticleEmitter2:
-    case wem::NodeKind::Wc3CornEmitter:
     case wem::NodeKind::Sc2ParticleEmitter:
     case wem::NodeKind::M2ParticleEmitter:
         return Rgba(240, 150, 70, 235);
+    case wem::NodeKind::Wc3CornEmitter:
+        // A redder fire than the classic emitters' orange: another system,
+        // and the further from the selection's amber the better.
+        return Rgba(255, 72, 48, 235);
     case wem::NodeKind::RibbonEmitter:
     case wem::NodeKind::Wc3RibbonEmitter:
     case wem::NodeKind::Sc2RibbonEmitter:
@@ -586,10 +736,10 @@ u32 NodeKindColorRgba(const wem::Node& node) {
 }
 
 u32 NodeStateColorRgba(const wem::Node& node, NodeEmphasis emphasis, bool selected, bool hovered,
-                       bool frozen) {
+                       bool frozen, bool placement) {
     if (frozen)
         return kFrozen;
-    u32 color = NodeKindColorRgba(node);
+    u32 color = placement ? kHelperInk : NodeKindColorRgba(node);
     if (selected && hovered)
         color = kSelectedHovered;
     else if (selected)
@@ -658,7 +808,8 @@ void BuildNodeShapes(const wem::NodeTree& tree, std::span<const NodeShapeFrame> 
         // One ink for the whole node: its kind's, or its state's where it is in
         // one. A frozen node is in neither — it is not pickable.
         const bool marked = !here.frozen && (selected || hovered == i);
-        u32 ink = NodeStateColorRgba(node, here.emphasis, selected, hovered == i, here.frozen);
+        u32 ink = NodeStateColorRgba(node, here.emphasis, selected, hovered == i, here.frozen,
+                                     here.placement);
         if (here.tint != 0 && !marked && !here.frozen)
             ink = here.emphasis == NodeEmphasis::Rest ? Dim(here.tint, 0.55f) : here.tint;
         // Which nodes earn a ghost (§2): under `Ghost` the ones the user is
@@ -713,15 +864,20 @@ void BuildNodeShapes(const wem::NodeTree& tree, std::span<const NodeShapeFrame> 
             // cheapest mark that says "here, exactly".
             EndCross(pen, from, to, unit);
         };
-        if (const u32 child = BodyChildOf(tree, i); child < count && frames[child].visible)
+        // A node standing in as a helper is no bone: no body runs to or from
+        // it, and the segment is a link, its child's (`SegmentOwner`).
+        if (const u32 child = BodyChildOf(tree, i);
+            child < count && frames[child].visible && !here.placement && !frames[child].placement)
             bone(OriginOf(here.frame), OriginOf(frames[child].frame));
         const NodeSegment segment = SegmentOf(tree, i);
         const u32 parent = node.parent;
-        const bool linked = parent < count && frames[parent].visible && segment.owner == i;
+        const bool helperEnd = here.placement || (parent < count && frames[parent].placement);
+        const bool linked = parent < count && frames[parent].visible &&
+                            SegmentOwner(segment, i, helperEnd) == i;
         if (linked) {
             const Vector3f from = OriginOf(frames[parent].frame);
             const Vector3f to = OriginOf(here.frame);
-            if (segment.body) {
+            if (segment.body && !helperEnd) {
                 bone(from, to);
             } else {
                 // The link takes the CHILD's tier (§8.2): a hanging line drawn
@@ -738,7 +894,7 @@ void BuildNodeShapes(const wem::NodeTree& tree, std::span<const NodeShapeFrame> 
             }
         }
 
-        switch (node.kind) {
+        switch (ShownKind(node, here.placement)) {
         case wem::NodeKind::Bone:
             Diamond(pen, here.frame, unit * 0.32f);
             break;
@@ -821,9 +977,18 @@ void BuildNodeShapes(const wem::NodeTree& tree, std::span<const NodeShapeFrame> 
         case wem::NodeKind::Event:
             Diamond(body, here.frame, unit * 0.25f);
             break;
+        case wem::NodeKind::Wc3CornEmitter:
+            Blast(Weighted(body, here, cameras), here.frame, unit, !reduced);
+            break;
+        case wem::NodeKind::Wc3ParticleEmitter1:
+            if (const auto* pe1 = std::get_if<wem::Wc3ParticleEmitter1Payload>(&node.payload))
+                Spray(Weighted(body, here, cameras), here.frame, pe1->latitude, pe1->longitude, unit,
+                      !reduced);
+            else
+                Diamond(body, here.frame, unit * 0.4f);
+            break;
         case wem::NodeKind::ParticleEmitter:
         case wem::NodeKind::RibbonEmitter:
-        case wem::NodeKind::Wc3ParticleEmitter1:
         case wem::NodeKind::Sc2ParticleEmitter:
         case wem::NodeKind::Sc2RibbonEmitter: {
             // A three-line fan up the node's +Z, the way the systems that have

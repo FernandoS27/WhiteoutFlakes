@@ -78,11 +78,12 @@ std::optional<Vector3f> OnPlane(const Vector3f& origin, const Vector3f& directio
 
 PortraitOverlay::PortraitOverlay(UiContext& ctx) : ctx_(ctx) {}
 
-u32 PortraitOverlay::CameraOf(const wem::NodeTree& tree, const WorkshopState& ws) {
+u32 PortraitOverlay::CameraOf(const wem::NodeTree& tree, const WorkshopState& ws, wem::ProfileId profile) {
     if (ws.portraitCamera < tree.size() && !tree.nodes[ws.portraitCamera].removed &&
-        tree.nodes[ws.portraitCamera].kind == wem::NodeKind::Camera)
+        tree.nodes[ws.portraitCamera].kind == wem::NodeKind::Camera &&
+        wem::HasProfile(tree.nodes[ws.portraitCamera].profiles, profile))
         return ws.portraitCamera;
-    const std::vector<u32> cameras = edit::CameraNodes(tree);
+    const std::vector<u32> cameras = edit::CameraNodes(tree, profile);
     return cameras.empty() ? wem::kInvalidNode : cameras.front();
 }
 
@@ -127,7 +128,7 @@ void PortraitOverlay::FrameSubject(ViewerApp& app) {
     wem::NodeTree* tree = session ? session->Nodes() : nullptr;
     if (!tree)
         return;
-    const u32 camera = CameraOf(*tree, app.Edit().Workshop());
+    const u32 camera = CameraOf(*tree, app.Edit().Workshop(), session->DrawnProfile());
     if (camera == wem::kInvalidNode) {
         NewCamera(app);
         return;
@@ -197,7 +198,7 @@ void PortraitOverlay::Build() {
 
     const wem::Document& document = session->Document();
     const wem::NodeTree& tree = document.models[session->ModelIndex()].nodes;
-    const u32 camera = CameraOf(tree, ws);
+    const u32 camera = CameraOf(tree, ws, session->DrawnProfile());
     if (pending_ && pendingNode_ != camera) {
         pending_.reset();
         drag_ = Drag::None;

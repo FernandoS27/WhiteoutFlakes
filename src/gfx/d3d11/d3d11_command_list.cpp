@@ -118,6 +118,27 @@ void D3D11CommandList::BeginRenderPassLoad(TextureHandle color, TextureHandle de
                                    clearStencil);
 }
 
+void D3D11CommandList::BeginRenderPassLoadMrt(const TextureHandle* colors, u32 colorCount,
+                                              TextureHandle depth, bool loadDepth) {
+    assert(!inRenderPass_ && "Nested BeginRenderPass");
+    assert(colorCount <= kMaxColorAttachments && "D3D11 BeginRenderPassLoadMrt: too many color attachments");
+    inRenderPass_ = true;
+
+    auto* ctx = device_.GetD3DContext();
+    ID3D11RenderTargetView* rtvs[kMaxColorAttachments] = {};
+    UINT boundRtvCount = 0;
+    for (u32 i = 0; i < colorCount; ++i) {
+        auto* entry = device_.GetTexture(colors[i]);
+        if (entry && entry->rtv)
+            rtvs[boundRtvCount++] = entry->rtv;
+    }
+    auto* depthEntry = device_.GetTexture(depth);
+    ID3D11DepthStencilView* dsv = depthEntry ? depthEntry->dsv : nullptr;
+    ctx->OMSetRenderTargets(boundRtvCount, boundRtvCount ? rtvs : nullptr, dsv);
+    if (dsv && !loadDepth)
+        ctx->ClearDepthStencilView(dsv, D3D11_CLEAR_DEPTH | D3D11_CLEAR_STENCIL, 1.0f, 0);
+}
+
 void D3D11CommandList::EndRenderPass() {
     assert(inRenderPass_ && "EndRenderPass without Begin");
     inRenderPass_ = false;

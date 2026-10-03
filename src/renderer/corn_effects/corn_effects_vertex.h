@@ -23,9 +23,12 @@ struct CornEffectsVertex {
     Vector4f pivot;     // ATTR8
     Vector4f modeSlot4; // ATTR4 — atlas frame B UV in .xy
     Vector4f modeSlot5; // ATTR5 — atlas blend cursor in .x
+    Vector3f normal;    // ATTR1 — the quad's normal, for the lit perms
+    f32 _pad2;
+    Vector4f tangent;   // ATTR7 — its U axis, .w the handedness
 };
 
-static_assert(sizeof(CornEffectsVertex) == 96);
+static_assert(sizeof(CornEffectsVertex) == 128);
 static_assert(offsetof(CornEffectsVertex, position) == 0x00);
 static_assert(offsetof(CornEffectsVertex, color) == 0x10);
 static_assert(offsetof(CornEffectsVertex, uv0) == 0x20);
@@ -33,5 +36,7 @@ static_assert(offsetof(CornEffectsVertex, random) == 0x28);
 static_assert(offsetof(CornEffectsVertex, pivot) == 0x30);
 static_assert(offsetof(CornEffectsVertex, modeSlot4) == 0x40);
 static_assert(offsetof(CornEffectsVertex, modeSlot5) == 0x50);
+static_assert(offsetof(CornEffectsVertex, normal) == 0x60);
+static_assert(offsetof(CornEffectsVertex, tangent) == 0x70);
 
 } // namespace whiteout::flakes::renderer::corn_effects

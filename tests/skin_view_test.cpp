@@ -86,10 +86,16 @@ mdx::Model MakeMdx(std::vector<mdx::Geoset> geosets, u32 bones, u32 helpers = 0)
     return model;
 }
 
+/// A plain layer imports as a classic material, so every section would be
+/// drawn by Classic alone; the cases read the Reforged encoding of the same
+/// geometry too, so the fixture's sections are drawn by both.
 wem::Document Import(const mdx::Model& file) {
     const wem::MdxConverter converter;
     wem::Result<wem::Document> result = converter.fromMdx(file);
     REQUIRE(result.ok());
+    for (wem::Mesh& mesh : result.value->models.front().meshes)
+        for (wem::MeshSection& section : mesh.sections)
+            section.profiles |= wem::ProfileBit(wem::ProfileId::Wc3Reforged);
     return std::move(*result.value);
 }
 
@@ -253,9 +259,8 @@ TEST_CASE("the element map is toMdx's own vertex order, geoset by geoset", "[ski
     const wem::MdxExportMap map = wem::MdxExportMapOf(document, 0, profile);
     const std::vector<std::vector<u32>> geosetVertices = wem::MdxGeosetVertices(document, 0, profile);
     REQUIRE(map.geosetsOfMesh.size() == model.meshes.size());
-    // Every section is written whatever the profile draws, so the slices are
-    // the same for both Warcraft III profiles (§12.4). A map built for one and
-    // used in a session showing the other still lines up.
+    // A section both profiles draw is sliced alike for both (§12.4): only a
+    // profile mask, never the profile itself, takes a geoset out.
     CHECK(wem::MdxGeosetVertices(document, 0, wem::ProfileId::Wc3Reforged) == geosetVertices);
 
     std::vector<u32> counts;

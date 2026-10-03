@@ -720,6 +720,32 @@ bool dispatchKick(const CBEMInstruction& ins, BytecodeExecContext& ctx, Register
                 ev.boolPayloadId = pendingPayload.boolPayloadId;
             }
             ev.floatSlots = pendingPayload.floatSlots;
+            // Local fix: a lerped element at this newborn's own fraction of the
+            // frame (its generate's), not the frame's end value for all.
+            for (std::size_t s = 0; s < kMaxPayloadFloatSlots; ++s) {
+                const auto& lerp = pendingPayload.floatLerps[s];
+                if (!ev.floatSlots[s].valid || !lerp.active) {
+                    continue;
+                }
+                f32 t = 1.0F;
+                if (const auto* own = findEventCacheEntry(ctx, lerp.genKey);
+                    own != nullptr && i < own->count) {
+                    t = ctx.generatorCursors[own->childBase + i];
+                }
+                auto& v = ev.floatSlots[s].value;
+                f32 len2 = 0.0F;
+                for (u8 lane = 0; lane < 4; ++lane) {
+                    v[lane] = pkLerp(lerp.a[lane], lerp.b[lane], t);
+                    len2 += v[lane] * v[lane];
+                }
+                if ((lerp.semByte == 3U || lerp.semByte == 4U) && ev.floatSlots[s].width == 4U &&
+                    len2 > 0.0F) {
+                    const f32 inv = 1.0F / std::sqrt(len2);
+                    for (u8 lane = 0; lane < 4; ++lane) {
+                        v[lane] *= inv;
+                    }
+                }
+            }
 
             if (gen != nullptr && i < gen->count) {
                 ev.subFrameFraction = ctx.generatorCursors[gen->childBase + i];
@@ -990,6 +1016,12 @@ bool dispatchAppendPayload(const CBEMInstruction& ins, BytecodeExecContext& ctx,
             }
             if (dst != nullptr) {
                 *dst = PayloadFloatSlot{nameId, true, b.width, b.value};
+                auto& lerp = slot->floatLerps[static_cast<std::size_t>(dst - slot->floatSlots.data())];
+                lerp.active = b.semByte != 0U;
+                lerp.semByte = b.semByte;
+                lerp.genKey = b.genKey;
+                lerp.a = b.valueA;
+                lerp.b = b.valueB;
             }
         }
         if (nameId == payloadNameId("Position") && b.width == 3U) {

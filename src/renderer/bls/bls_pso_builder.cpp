@@ -91,6 +91,8 @@ constexpr gfx::InputElement kCornFx[] = {
     {"ATTR", 8, gfx::Format::R32G32B32A32_FLOAT, 48, 0}, // pivot (particle origin)
     {"ATTR", 4, gfx::Format::R32G32B32A32_FLOAT, 64, 0}, // atlas frame B UV in .xy
     {"ATTR", 5, gfx::Format::R32G32B32A32_FLOAT, 80, 0}, // atlas blend cursor in .x
+    {"ATTR", 1, gfx::Format::R32G32B32_FLOAT, 96, 0},    // normal (lit perms)
+    {"ATTR", 7, gfx::Format::R32G32B32A32_FLOAT, 112, 0}, // tangent (lit perms)
 };
 
 // ---- D3D12 (DXIL) full-signature layouts ----

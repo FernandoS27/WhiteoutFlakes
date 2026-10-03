@@ -99,6 +99,10 @@ struct M2CornLanePlan {
 /// The lane plan of `staged.models[model].nodes[node]`, an `M2ParticleEmitter`.
 M2CornLanePlan PlanM2CornLanes(const ::whiteout::models::wem::Document& staged, u32 model, u32 node);
 
+/// The plan of an emitter nothing animates — a trail's (M2_TRAIL_EMITTER_DESIGN.md
+/// §1): every track its record's rest, no lane.
+M2CornLanePlan M2CornStaticLanes(const ::whiteout::models::wem::M2ParticleEmitterPayload& payload);
+
 /// Moves the node's animated channels onto its KPP lanes and drops the rest.
 /// Run once the node is a `Wc3CornEmitter`.
 void ApplyM2CornLanes(::whiteout::models::wem::Document& staged, u32 model, u32 node,

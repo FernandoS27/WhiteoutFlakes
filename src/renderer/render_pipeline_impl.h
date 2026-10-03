@@ -5,6 +5,7 @@
 #include "core/vertex_layout.h"
 #include "frame_capture.h"
 #include "render_pipeline.h"
+#include "renderer/corn_effects/corn_effects_gfx_backend.h"
 #include "renderer/depth_copy/depth_copy_service.h"
 #include "renderer/particle/output/multitex_particle_service.h"
 #include "renderer/particle/particle_service.h"
@@ -239,6 +240,11 @@ struct RenderPipeline::Impl {
     gfx::TextureHandle frameDepthCopy_ = gfx::TextureHandle::Invalid;
     // The same copy without the grid's ground, which the soft fades read.
     gfx::TextureHandle frameSoftDepth_ = gfx::TextureHandle::Invalid;
+    // A frame without that copy makes one for the corn soft fade, mid-scene.
+    gfx::TextureHandle frameCornDepth_ = gfx::TextureHandle::Invalid;
+    // Warcraft III's lighting as this frame's HD pass bound it, for corn's
+    // `Lit` renderers; invalid until that pass ran.
+    corn_effects::CornLighting cornLighting_;
     // Whether this frame's prepass laid the depth, and its normals for the decals
     // and the light buffer; Invalid without them.
     bool framePrepass_ = false;

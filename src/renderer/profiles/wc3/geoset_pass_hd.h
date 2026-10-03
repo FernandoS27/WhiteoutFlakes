@@ -65,6 +65,9 @@ public:
         const auto& defs = rs_.Textures().GetDefaults();
 
         BindIbl(cmd, frame);
+        impl->cornLighting_.envFromMipCount = frame.envFromMipCount;
+        impl->cornLighting_.envToMipCount = frame.envToMipCount;
+        impl->cornLighting_.envTransitionT = frame.envTransitionT;
 
         const gfx::SamplerHandle linWrap = rs_.Samplers().LinearWrap();
         const gfx::SamplerHandle linClamp = rs_.Samplers().WrapVariant(WrapMode::ClampClamp);
@@ -82,6 +85,7 @@ public:
         cmd->BindSampler(gfx::ShaderStage::Pixel, 8, linClamp);
 
         frame.mainLight = SelectMainLight(lighting, frame.view);
+        impl->cornLighting_.mainLight = frame.mainLight;
 
         // Point-light shadows: only slots the shadow pass drew this frame count,
         // and lights record their slot through the cluster set below.
@@ -168,6 +172,12 @@ public:
             }
             cmd->BindConstantBuffer(gfx::ShaderStage::Pixel, 1, impl->blsHdClusteredCb_);
         }
+        // What a corn `Lit` renderer reads of this pass, the same set.
+        impl->cornLighting_.lights = impl->blsHdLightsSb_;
+        impl->cornLighting_.lightIndices = impl->blsHdLightIndicesSb_;
+        impl->cornLighting_.clusters = impl->blsHdClustersSb_;
+        impl->cornLighting_.clusteredCb = impl->blsHdClusteredCb_;
+        impl->cornLighting_.valid = true;
     }
 
     bls::BaselineLights Baseline(const Matrix44f& view) const {
@@ -681,6 +691,9 @@ private:
         const gfx::TextureHandle lut = rs_.Textures().GetOwned(RenderPipeline::kIblSplitSumLutName);
         if (lut != gfx::TextureHandle::Invalid)
             cmd->BindShaderResource(gfx::ShaderStage::Pixel, 13, lut);
+        impl->cornLighting_.iblFrom = from;
+        impl->cornLighting_.iblTo = to;
+        impl->cornLighting_.iblLut = lut;
         for (u32 s : {11u, 12u, 13u})
             cmd->BindSampler(gfx::ShaderStage::Pixel, s, linClamp);
     }

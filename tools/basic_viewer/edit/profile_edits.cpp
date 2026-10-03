@@ -34,6 +34,9 @@ ProfileAxisState Capture(const wem::Document& document) {
             for (const wem::MeshSection& section : mesh.sections)
                 masks.push_back(section.profiles);
         }
+        out.nodeMasks.reserve(model.nodes.size());
+        for (const wem::Node& node : model.nodes.nodes)
+            out.nodeMasks.push_back(node.profiles);
     }
     for (u32 c = 0; c < document.clips.size(); ++c) {
         const wem::Clip& clip = document.clips[c];
@@ -87,6 +90,8 @@ void Restore(wem::Document& document, const ProfileAxisState& state) {
             for (usize s = 0; s < sections.size() && s < saved.masks[mesh].size(); ++s)
                 sections[s].profiles = saved.masks[mesh][s];
         }
+        for (usize n = 0; n < model.nodes.size() && n < saved.nodeMasks.size(); ++n)
+            model.nodes.nodes[n].profiles = saved.nodeMasks[n];
     }
 }
 
@@ -120,9 +125,9 @@ bool DeriveSet(wem::Document& document, wem::ProfileId profile, wem::ProfileId f
         report->append(derived.diagnostics);
     if (!derived.ok)
         return false;
-    // The derive leaves every section's mask alone, so the new set would be
-    // drawn by nothing: `drawnProfiles`, glTF's section filter and Validate's
-    // coverage all read the mask. It draws what its source draws.
+    // The derive copies the source's bits (`wem::CopyProfileMasks`); a section
+    // drawn by the source is drawn by the new set whatever else its bit said,
+    // as before the derive did.
     const wem::ProfileMask source = wem::ProfileBit(from);
     for (wem::Model& model : document.models)
         for (wem::Mesh& mesh : model.meshes)
@@ -355,9 +360,28 @@ bool StageDrawnSet(wem::Document& document, wem::ProfileId active, wem::Diagnost
         return true;
     if (!document.carries(active))
         return false;
-    if (document.carries(drawn))
+    // The view reads the drawn profile's masks (`EditSession::Presence`), and
+    // the derive would overwrite them with the active one's: a document that
+    // carries both keeps its own.
+    const bool carried = document.carries(drawn);
+    ProfileAxisState kept;
+    if (carried) {
+        kept = Capture(document);
         RemoveSet(document, drawn, nullptr);
-    return DeriveSet(document, drawn, active, report);
+    }
+    if (!DeriveSet(document, drawn, active, report))
+        return false;
+    if (carried) {
+        for (usize m = 0; m < document.models.size() && m < kept.models.size(); ++m) {
+            wem::Model& model = document.models[m];
+            for (usize n = 0; n < model.nodes.size() && n < kept.models[m].nodeMasks.size(); ++n)
+                model.nodes.nodes[n].profiles = kept.models[m].nodeMasks[n];
+            for (usize mesh = 0; mesh < model.meshes.size() && mesh < kept.models[m].masks.size(); ++mesh)
+                for (usize s = 0; s < model.meshes[mesh].sections.size() && s < kept.models[m].masks[mesh].size(); ++s)
+                    model.meshes[mesh].sections[s].profiles = kept.models[m].masks[mesh][s];
+        }
+    }
+    return true;
 }
 
 void Undo(wem::Document& document, const ProfileEdit& edit, u32) {

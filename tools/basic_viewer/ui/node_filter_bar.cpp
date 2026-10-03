@@ -1,0 +1,114 @@
+#include "ui/node_filter_bar.h"
+
+#include "edit/node_shapes.h"
+#include "localization.h"
+#include "ui/node_glyphs.h"
+
+#include <imgui_stdlib.h>
+
+#include <cfloat>
+#include <cstdio>
+#include <string>
+
+namespace whiteout::flakes::ui {
+
+namespace {
+
+ImU32 Faded(ImU32 c, f32 scale) {
+    const ImU32 a = static_cast<ImU32>(((c >> IM_COL32_A_SHIFT) & 0xFF) * scale);
+    return (c & ~(0xFFu << IM_COL32_A_SHIFT)) | (a << IM_COL32_A_SHIFT);
+}
+
+} // namespace
+
+ImU32 FamilyInk(edit::NodeFamily family) {
+    wem::Node node;
+    node.kind = edit::FamilyIconKind(family);
+    return edit::NodeKindColorRgba(node);
+}
+
+bool NodeFilterBar(const char* id, edit::NodeFilter& filter, std::span<const u32> counts, bool focus) {
+    ImGui::PushID(id);
+    bool changed = false;
+    if (focus)
+        ImGui::SetKeyboardFocusHere();
+    ImGui::SetNextItemWidth(-FLT_MIN);
+    changed |= ImGui::InputTextWithHint("##text", i18n::tr("edit.nodefilter.search"), &filter.text);
+
+    // The chips: one per family the tree holds, the family's own icon in its
+    // own ink, faded when it is left out.
+    const f32 side = ImGui::GetFrameHeight();
+    const ImGuiStyle& style = ImGui::GetStyle();
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    bool first = true;
+    for (u32 f = 0; f < static_cast<u32>(edit::NodeFamily::Count) && f < counts.size(); ++f) {
+        if (counts[f] == 0)
+            continue;
+        const auto family = static_cast<edit::NodeFamily>(f);
+        if (!first)
+            ImGui::SameLine(0.0f, style.ItemSpacing.x * 0.5f);
+        first = false;
+        ImGui::PushID(static_cast<int>(f));
+        const ImVec2 at = ImGui::GetCursorScreenPos();
+        const bool clicked = ImGui::InvisibleButton("##chip", ImVec2(side, side));
+        const bool hovered = ImGui::IsItemHovered();
+        const bool on = filter.Takes(family);
+        const ImU32 back = ImGui::GetColorU32(hovered ? ImGuiCol_ButtonHovered
+                                              : on    ? ImGuiCol_ButtonActive
+                                                      : ImGuiCol_FrameBg,
+                                              on ? 0.55f : 1.0f);
+        dl->AddRectFilled(at, ImVec2(at.x + side, at.y + side), back, style.FrameRounding);
+        DrawNodeIcon(dl, edit::FamilyIconKind(family), ImVec2(at.x + side * 0.5f, at.y + side * 0.5f), side,
+                     on ? FamilyInk(family) : Faded(FamilyInk(family), 0.35f));
+        if (clicked) {
+            filter.families ^= edit::NodeFamilyBit(family);
+            changed = true;
+        }
+        if (hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Right)) {
+            filter.families = edit::NodeFamilyBit(family);
+            changed = true;
+        }
+        if (hovered) {
+            char tip[256];
+            std::snprintf(tip, sizeof(tip), i18n::tr("edit.nodefilter.chip.tip"), i18n::tr(edit::NodeFamilyKey(family)),
+                          static_cast<unsigned>(counts[f]));
+            ImGui::SetTooltip("%s", tip);
+        }
+        ImGui::PopID();
+    }
+    if (filter.families != edit::kAllNodeFamilies) {
+        ImGui::SameLine(0.0f, style.ItemSpacing.x);
+        if (ImGui::Button(i18n::tr("edit.nodefilter.all"), ImVec2(0.0f, side))) {
+            filter.families = edit::kAllNodeFamilies;
+            changed = true;
+        }
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("%s", i18n::tr("edit.nodefilter.all.tip"));
+    }
+    ImGui::PopID();
+    return changed;
+}
+
+void NodeRowLabel(wem::NodeKind kind, ImU32 ink, std::string_view name, std::string_view found, bool dim) {
+    const f32 side = ImGui::GetTextLineHeight();
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const ImVec2 at = ImGui::GetCursorScreenPos();
+    ImGui::Dummy(ImVec2(side, side));
+    DrawNodeIcon(dl, kind, ImVec2(at.x + side * 0.5f, at.y + side * 0.5f), side, dim ? Faded(ink, 0.45f) : ink);
+    ImGui::SameLine();
+    const ImVec2 text = ImGui::GetCursorScreenPos();
+    // What the search found, under the letters that found it.
+    if (const usize hit = edit::FindName(name, found); !found.empty() && hit != std::string_view::npos) {
+        const f32 x0 = ImGui::CalcTextSize(name.data(), name.data() + hit).x;
+        const f32 x1 = ImGui::CalcTextSize(name.data(), name.data() + hit + found.size()).x;
+        dl->AddRectFilled(ImVec2(text.x + x0 - 1.0f, text.y), ImVec2(text.x + x1 + 1.0f, text.y + side),
+                          ImGui::GetColorU32(ImGuiCol_TextSelectedBg), 2.0f);
+    }
+    if (dim)
+        ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+    ImGui::TextUnformatted(name.data(), name.data() + name.size());
+    if (dim)
+        ImGui::PopStyleColor();
+}
+
+} // namespace whiteout::flakes::ui

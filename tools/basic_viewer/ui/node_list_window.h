@@ -9,9 +9,15 @@
 // The picks are the window's own until then: browsing the list moves nothing in
 // the viewport, and Cancel leaves the selection as it was. They start as the
 // scene's selection, so the window opens on what is already selected.
+//
+// The tree narrows by the node trees' filter (edit/node_filter.h): part of a
+// name and the families to list, a match shown with the nodes it hangs from.
+// It lists what the drawn profile holds; a node outside its mask is listed only
+// on request, greyed and out of reach, with a way to bring it back in.
 // ============================================================================
 
 #include "edit/edit_session.h"
+#include "edit/node_filter.h"
 #include "whiteout/flakes/types.h"
 
 #include <vector>
@@ -36,6 +42,16 @@ public:
     /// buffer it was opened on is no longer the active one.
     void Build();
 
+    /// The shot harness's: a filter already typed, and the nodes outside the
+    /// drawn profile listed.
+    void FilterForShot(edit::NodeFilter filter) {
+        filter_ = std::move(filter);
+        openMatches_ = true;
+    }
+    void ShowOutsideForShot() {
+        showOutside_ = true;
+    }
+
 private:
     void BuildRow(const edit::wem::NodeTree& tree, u32 node);
     /// The eye and the padlock at the end of a row, for a node the view hides
@@ -43,6 +59,9 @@ private:
     /// for that node, which is the only per-node way back — the wheel's Unhide
     /// All and Unfreeze All take the lot.
     void BuildStateMarks(u32 node);
+    /// A node outside the drawn profile, listed on request: its mark, and the
+    /// menu that brings it, or it and what hangs under it, back in.
+    void BuildOutside(const edit::wem::NodeTree& tree, u32 node);
 
     UiContext& ctx_;
     bool open_ = false;
@@ -52,13 +71,26 @@ private:
     edit::NodeSelection picks_;
     /// Where the next Shift+click runs from.
     u32 anchor_ = edit::wem::kInvalidNode;
-    /// This frame's rows, top to bottom — what a Shift run spans. A click is
-    /// held until the list is whole, since the run can end below the row.
+    /// This frame's pickable rows, top to bottom — what a Shift run spans and
+    /// what Pick Shown takes. A click is held until the list is whole, since
+    /// the run can end below the row.
     std::vector<u32> rows_;
     u32 clicked_ = edit::wem::kInvalidNode;
     /// Scroll the primary into view on the first frame, so a long list opens
     /// on the selection rather than on its root.
     bool revealPrimary_ = false;
+    /// Kept across openings: a user who filtered to the emitters once is
+    /// likely after them again.
+    edit::NodeFilter filter_;
+    /// The rows this frame's filter leaves (`FilterNodeTree`).
+    std::vector<edit::FilterRow> filtered_;
+    std::vector<u8> listed_;
+    std::vector<edit::wem::NodeKind> kinds_;
+    /// Open every branch a match hangs under, once, after the filter moved.
+    bool openMatches_ = false;
+    bool focusFilter_ = false;
+    /// List the nodes the drawn profile does not hold.
+    bool showOutside_ = false;
 };
 
 } // namespace whiteout::flakes

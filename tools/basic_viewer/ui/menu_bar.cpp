@@ -127,6 +127,15 @@ void MenuBar::BuildFileItems() {
             exportDialogs_.ExportFbx();
         ImGui::EndMenu();
     }
+    // An export aimed at a map, a mod or an MPQ the user already has: the
+    // model and every file it names go inside it (archive_commit.h).
+    if (ImGui::BeginMenu(i18n::tr("menu.file.commit"), caps.commitMdx || caps.commitM3)) {
+        if (ImGui::MenuItem(i18n::tr("menu.file.commit_mdx"), nullptr, false, caps.commitMdx))
+            exportDialogs_.CommitMdx();
+        if (ImGui::MenuItem(i18n::tr("menu.file.commit_m3"), nullptr, false, caps.commitM3))
+            exportDialogs_.CommitM3();
+        ImGui::EndMenu();
+    }
     const bool hasModel = !app.Documents().ActiveState().modelPath.empty();
     const bool hasAnims = hasModel && !app.Playback().SequenceNames().empty();
     if (ImGui::MenuItem(i18n::tr("menu.file.export_frames"), nullptr, exportWindow_.IsOpen(), hasAnims)) {

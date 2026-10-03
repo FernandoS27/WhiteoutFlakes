@@ -392,6 +392,14 @@ constexpr std::array kOptions = {
         "cut polygons into the triangles the model draws", ROW_FLAG(convert.fbx.triangulate)},
     Option{"--export-fbx-no-textures", "", "", Group::Conversion, "",
         "write the material references only", ROW_CLEAR(convert.fbx.textures)},
+    Option{"--commit-mdx", "", "s", Group::Conversion, "<map.w3x|.w3m|.w3n|.mpq>",
+        "write it as Warcraft III into an existing map, campaign or MPQ, list it in war3map.imp, and exit",
+        ROW_PATH(convert.commitMdxArchive)},
+    Option{"--commit-m3", "", "s", Group::Conversion, "<map.SC2Map|.SC2Mod|.mpq>",
+        "write it as StarCraft II into an existing map, mod or MPQ and exit", ROW_PATH(convert.commitM3Archive)},
+    Option{"--commit-path", "", "s", Group::Conversion, "<path>",
+        "the model's path inside the archive (default war3mapImported\\<name>.mdx, Assets\\Models\\<name>.m3)",
+        ROW_STRING(convert.commitPath)},
     Option{"--save-m3", "", "s", Group::Conversion, "<out.m3>", "re-save an open .m3 and exit",
         ROW_PATH(convert.saveM3Path)},
     Option{"--save-m3-merge-anims", "", "", Group::Conversion, "", "fold the attached .m3a files in",
@@ -915,6 +923,10 @@ RunMode SelectRunMode(const CliOptions& o) {
         return RunMode::SaveM3;
     if (!o.convert.saveMdxPath.empty())
         return RunMode::SaveMdx;
+    if (!o.convert.commitMdxArchive.empty())
+        return RunMode::CommitMdx;
+    if (!o.convert.commitM3Archive.empty())
+        return RunMode::CommitM3;
     if (o.capture.enabled)
         return RunMode::CaptureAnimation;
     return RunMode::Interactive;

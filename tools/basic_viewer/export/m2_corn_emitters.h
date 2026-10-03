@@ -57,6 +57,8 @@ struct CfxBundle {
     /// Relative to the bundle's folder: `effect.cfx`, `code.cfx`, ...
     std::vector<std::pair<std::string, std::string>> files;
     std::vector<CornTextureNeed> textures;
+    /// The generated textures it names, written once for the whole export.
+    std::vector<CornGeneratedTexture> generated;
     /// Of the files, not the name: identical emitters share one `.pkb`.
     u64 contentHash = 0;
 };

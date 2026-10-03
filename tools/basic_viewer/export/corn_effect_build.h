@@ -57,6 +57,11 @@ struct CornBuildContext {
     /// Writes document texture @p texture beside the model (as the MDX's own
     /// are written, and once when both use it); false when it could not.
     std::function<bool(u32 texture)> writeTexture;
+    /// What an emitter's other models become (`M2CornForeign`): its particle
+    /// model exported as an MDX beside it, its trail emitters loaded and their
+    /// textures written. Unset: both stay unwritten.
+    std::function<M2CornForeign(const ::whiteout::models::wem::M2ParticleEmitterPayload& emitter)>
+        resolveForeign;
 };
 
 /// Builds every bundle of @p plan with cornsyrup.exe, `min(8, cores / 2)` at a

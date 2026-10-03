@@ -1,0 +1,321 @@
+#include "archive_commit.h"
+
+#include "whiteout/flakes/util/path_utf8.h"
+
+#if WHITEOUT_HAS_MPQ
+#include <whiteout/storages/mpq/storage.h>
+#endif
+
+#include <algorithm>
+#include <cctype>
+#include <cstring>
+#include <fstream>
+#include <iterator>
+
+namespace whiteout::flakes {
+
+namespace fs = std::filesystem;
+
+namespace {
+
+std::string Lower(std::string_view s) {
+    std::string out(s);
+    for (char& c : out)
+        c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    return out;
+}
+
+/// The spelling two archive paths compare by: an MPQ hashes names upper-cased
+/// with either slash, so `Textures/a.blp` and `TEXTURES\A.BLP` are one file.
+std::string PathKey(std::string_view path) {
+    std::string out = Lower(path);
+    std::replace(out.begin(), out.end(), '/', '\\');
+    return out;
+}
+
+/// Whether an import list entry with @p flag names its file inside the
+/// standard import folder rather than by its full path.
+bool InImportFolder(u8 flag) {
+    return flag == 5 || flag == 8;
+}
+
+std::optional<std::vector<u8>> ReadFileBytes(const fs::path& path) {
+    std::ifstream in(path, std::ios::binary);
+    if (!in)
+        return std::nullopt;
+    std::vector<u8> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    if (in.bad())
+        return std::nullopt;
+    return bytes;
+}
+
+} // namespace
+
+std::optional<ArchiveKind> ArchiveKindOf(const fs::path& archive, CommitGame game) {
+    const std::string ext = Lower(io::PathToUtf8(archive.extension()));
+    if (ext == ".mpq")
+        return ArchiveKind::Mpq;
+    if (game == CommitGame::Warcraft3) {
+        if (ext == ".w3m" || ext == ".w3x")
+            return ArchiveKind::Wc3Map;
+        if (ext == ".w3n")
+            return ArchiveKind::Wc3Campaign;
+        return std::nullopt;
+    }
+    if (ext == ".sc2map")
+        return ArchiveKind::Sc2Map;
+    if (ext == ".sc2mod")
+        return ArchiveKind::Sc2Mod;
+    return std::nullopt;
+}
+
+const char* ImportListName(ArchiveKind kind) {
+    switch (kind) {
+    case ArchiveKind::Wc3Map:
+        return "war3map.imp";
+    case ArchiveKind::Wc3Campaign:
+        return "war3campaign.imp";
+    default:
+        return nullptr;
+    }
+}
+
+const char* ImportFolder(ArchiveKind kind) {
+    switch (kind) {
+    case ArchiveKind::Wc3Map:
+        return "war3mapImported\\";
+    case ArchiveKind::Wc3Campaign:
+        return "war3campaignImported\\";
+    default:
+        return "";
+    }
+}
+
+std::optional<ImportList> ParseImportList(std::span<const u8> bytes) {
+    if (bytes.size() < 8)
+        return std::nullopt;
+    ImportList list;
+    u32 count = 0;
+    std::memcpy(&list.version, bytes.data(), 4);
+    std::memcpy(&count, bytes.data() + 4, 4);
+    usize at = 8;
+    for (u32 i = 0; i < count; ++i) {
+        if (at >= bytes.size())
+            return std::nullopt;
+        ImportList::Entry entry;
+        entry.flag = bytes[at++];
+        const auto end = std::find(bytes.begin() + static_cast<std::ptrdiff_t>(at), bytes.end(), u8{0});
+        if (end == bytes.end())
+            return std::nullopt;
+        entry.path.assign(bytes.begin() + static_cast<std::ptrdiff_t>(at), end);
+        at = static_cast<usize>(end - bytes.begin()) + 1;
+        list.entries.push_back(std::move(entry));
+    }
+    return list;
+}
+
+std::vector<u8> WriteImportList(const ImportList& list) {
+    std::vector<u8> out(8);
+    const u32 count = static_cast<u32>(list.entries.size());
+    std::memcpy(out.data(), &list.version, 4);
+    std::memcpy(out.data() + 4, &count, 4);
+    for (const ImportList::Entry& entry : list.entries) {
+        out.push_back(entry.flag);
+        out.insert(out.end(), entry.path.begin(), entry.path.end());
+        out.push_back(0);
+    }
+    return out;
+}
+
+usize AddImports(ImportList& list, std::span<const std::string> paths, std::string_view folder, u8 defaultFlag) {
+    std::vector<std::string> listed;
+    u8 flag = defaultFlag;
+    bool flagFound = false;
+    for (const ImportList::Entry& entry : list.entries) {
+        const bool inFolder = InImportFolder(entry.flag);
+        listed.push_back(PathKey(inFolder ? std::string(folder) + entry.path : entry.path));
+        if (!inFolder && !flagFound) {
+            flag = entry.flag;
+            flagFound = true;
+        }
+    }
+    usize added = 0;
+    for (const std::string& path : paths) {
+        std::string key = PathKey(path);
+        if (std::find(listed.begin(), listed.end(), key) != listed.end())
+            continue;
+        listed.push_back(std::move(key));
+        list.entries.push_back({flag, path});
+        ++added;
+    }
+    return added;
+}
+
+std::string ArchivePath(std::string_view path) {
+    std::string out;
+    std::string segment;
+    const auto flush = [&]() {
+        // Trailing spaces and dots are not part of a Windows name either.
+        while (!segment.empty() && (segment.back() == ' ' || segment.back() == '.'))
+            segment.pop_back();
+        while (!segment.empty() && segment.front() == ' ')
+            segment.erase(segment.begin());
+        if (segment.empty())
+            return true;
+        if (segment.find(':') != std::string::npos)
+            return false;
+        if (!out.empty())
+            out += '\\';
+        out += segment;
+        segment.clear();
+        return true;
+    };
+    for (const char c : path) {
+        if (c == '/' || c == '\\') {
+            if (segment == ".." || !flush())
+                return {};
+            continue;
+        }
+        segment += c;
+    }
+    if (segment == ".." || !flush())
+        return {};
+    return out;
+}
+
+std::string ArchiveFolder(std::string_view path) {
+    const usize slash = path.find_last_of("\\/");
+    if (slash == std::string_view::npos)
+        return {};
+    const std::string folder = ArchivePath(path.substr(0, slash));
+    return folder.empty() ? folder : folder + "\\";
+}
+
+std::string DefaultModelPath(ArchiveKind kind, CommitGame game, std::string_view stem, std::string_view mpqFolder) {
+    std::string name(stem.empty() ? std::string_view("model") : stem);
+    if (game == CommitGame::StarCraft2)
+        return ArchivePath("Assets\\Models\\" + name + ".m3");
+    const std::string folder = *ImportFolder(kind) != '\0' ? std::string(ImportFolder(kind)) : std::string(mpqFolder);
+    return ArchivePath(folder + "\\" + name + ".mdx");
+}
+
+std::optional<std::string> ExistingModelPath(std::span<const std::string> archivePaths, std::string_view leaf) {
+    const std::string want = PathKey(leaf);
+    std::optional<std::string> found;
+    for (const std::string& path : archivePaths) {
+        const usize slash = path.find_last_of("\\/");
+        if (PathKey(slash == std::string::npos ? path : path.substr(slash + 1)) != want)
+            continue;
+        if (found)
+            return std::nullopt;
+        found = ArchivePath(path);
+    }
+    return found;
+}
+
+std::string CommitModelPath(const fs::path& archive, ArchiveKind kind, CommitGame game, std::string_view stem,
+                            std::string_view mpqFolder) {
+    const std::string fallback = DefaultModelPath(kind, game, stem, mpqFolder);
+#if WHITEOUT_HAS_MPQ
+    // Found by the (listfile), the only names an MPQ keeps.
+    const std::optional<::whiteout::storages::mpq::Storage> storage =
+        ::whiteout::storages::mpq::Storage::open(io::PathToUtf8(archive));
+    if (storage) {
+        const std::string leaf = io::PathToUtf8(io::FsPathFromUtf8(fallback).filename());
+        if (std::optional<std::string> existing = ExistingModelPath(storage->listFiles(), leaf))
+            return *existing;
+    }
+#else
+    (void)archive;
+#endif
+    return fallback;
+}
+
+std::vector<StagedFile> CollectStagedFiles(const fs::path& stagingRoot, const fs::path& modelFile,
+                                           const std::string& modelArchivePath) {
+    std::vector<StagedFile> out;
+    std::error_code ec;
+    for (fs::recursive_directory_iterator it(stagingRoot, ec), end; !ec && it != end; it.increment(ec)) {
+        std::error_code fileEc;
+        if (!it->is_regular_file(fileEc))
+            continue;
+        const fs::path& file = it->path();
+        if (fs::equivalent(file, modelFile, fileEc)) {
+            out.insert(out.begin(), {file, modelArchivePath});
+            continue;
+        }
+        const std::string archivePath = ArchivePath(io::PathToUtf8(file.lexically_relative(stagingRoot)));
+        if (!archivePath.empty())
+            out.push_back({file, archivePath});
+    }
+    const bool modelFirst = !out.empty() && out.front().archivePath == modelArchivePath;
+    std::sort(out.begin() + (modelFirst ? 1 : 0), out.end(),
+              [](const StagedFile& a, const StagedFile& b) { return PathKey(a.archivePath) < PathKey(b.archivePath); });
+    return out;
+}
+
+CommitReport CommitToArchive(const CommitRequest& request) {
+    CommitReport report;
+#if WHITEOUT_HAS_MPQ
+    namespace mpq = ::whiteout::storages::mpq;
+    std::string error;
+    std::optional<mpq::Storage> storage = mpq::Storage::open(io::PathToUtf8(request.archive), &error);
+    if (!storage) {
+        report.error = "could not open the archive: " + error;
+        return report;
+    }
+
+    std::vector<std::string> paths;
+    for (const StagedFile& file : request.files) {
+        const std::optional<std::vector<u8>> bytes = ReadFileBytes(file.source);
+        if (!bytes) {
+            report.error = "could not read '" + io::PathToUtf8(file.source) + "'";
+            return report;
+        }
+        const bool held = storage->fileExists(file.archivePath);
+        if (!storage->writeFile(file.archivePath, *bytes)) {
+            report.error = "could not add '" + file.archivePath + "'";
+            return report;
+        }
+        (held ? report.replaced : report.added).push_back(file.archivePath);
+        paths.push_back(file.archivePath);
+    }
+
+    // A list it cannot read is left alone and the commit refused: rewriting
+    // it would drop every import the World Editor listed there.
+    if (const char* listName = ImportListName(request.kind)) {
+        ImportList list;
+        if (storage->fileExists(listName)) {
+            const std::optional<std::vector<u8>> bytes = storage->readFile(listName);
+            std::optional<ImportList> parsed = bytes ? ParseImportList(*bytes) : std::nullopt;
+            if (!parsed) {
+                report.error = std::string("its ") + listName + " could not be read";
+                return report;
+            }
+            list = std::move(*parsed);
+        } else {
+            report.importListCreated = true;
+        }
+        report.imported = AddImports(list, paths, ImportFolder(request.kind), request.importFlag);
+        if (report.imported != 0 && !storage->writeFile(listName, WriteImportList(list))) {
+            report.error = std::string("could not write ") + listName;
+            return report;
+        }
+        report.importListCreated = report.importListCreated && report.imported != 0;
+    }
+
+    if (!storage->save()) {
+        report.error = storage->lastError();
+        if (report.error.empty())
+            report.error = "the archive could not be saved";
+        return report;
+    }
+    report.ok = true;
+#else
+    (void)request;
+    report.error = "this build reads no MPQ archives";
+#endif
+    return report;
+}
+
+} // namespace whiteout::flakes

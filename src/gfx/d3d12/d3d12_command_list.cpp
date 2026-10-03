@@ -281,6 +281,42 @@ void D3D12CommandList::BeginRenderPassLoad(TextureHandle color, TextureHandle de
     }
 }
 
+void D3D12CommandList::BeginRenderPassLoadMrt(const TextureHandle* colors, u32 colorCount,
+                                              TextureHandle depth, bool loadDepth) {
+    // The MRT BeginRenderPass without its clears.
+    assert(!inRenderPass_ && "Nested BeginRenderPass");
+    assert(colorCount <= kMaxColorAttachments && "BeginRenderPassLoadMrt: too many color attachments");
+    inRenderPass_ = true;
+    currentColorRt_ = (colorCount > 0) ? colors[0] : TextureHandle{};
+    currentDepthRt_ = depth;
+
+    auto* cmd = device_.GetCmdList();
+    auto* depthEntry = device_.GetTexture(depth);
+    D3D12_CPU_DESCRIPTOR_HANDLE rtvs[kMaxColorAttachments] = {};
+    u32 boundRtvCount = 0;
+    for (u32 i = 0; i < colorCount; ++i) {
+        auto* entry = device_.GetTexture(colors[i]);
+        if (!entry || !entry->hasRtv)
+            continue;
+        TransitionTexture(*entry, D3D12_RESOURCE_STATE_RENDER_TARGET);
+        rtvs[boundRtvCount++] = entry->rtvCpu;
+    }
+    if (depthEntry)
+        TransitionTexture(*depthEntry, D3D12_RESOURCE_STATE_DEPTH_WRITE);
+    D3D12_CPU_DESCRIPTOR_HANDLE dsv =
+        depthEntry && depthEntry->hasDsv ? depthEntry->dsvCpu : D3D12_CPU_DESCRIPTOR_HANDLE{0};
+    cmd->OMSetRenderTargets(boundRtvCount, boundRtvCount ? rtvs : nullptr, FALSE,
+                            dsv.ptr ? &dsv : nullptr);
+    if (dsv.ptr && !loadDepth) {
+        D3D12_CLEAR_FLAGS clearFlags = D3D12_CLEAR_FLAG_DEPTH;
+        if (depthEntry->desc.format == Format::D24_UNORM_S8_UINT ||
+            depthEntry->desc.format == Format::D32_FLOAT_S8_UINT) {
+            clearFlags |= D3D12_CLEAR_FLAG_STENCIL;
+        }
+        cmd->ClearDepthStencilView(dsv, clearFlags, 1.0f, 0, 0, nullptr);
+    }
+}
+
 void D3D12CommandList::EndRenderPass() {
     assert(inRenderPass_ && "EndRenderPass without Begin");
     inRenderPass_ = false;

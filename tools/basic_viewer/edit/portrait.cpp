@@ -72,11 +72,14 @@ f32 FovOfFocalLength(f32 millimetres) {
     return 2.0f * std::atan(kHalfFrameDiagonal / (millimetres * Stretch())) * Stretch();
 }
 
-std::vector<u32> CameraNodes(const wem::NodeTree& tree) {
+std::vector<u32> CameraNodes(const wem::NodeTree& tree, wem::ProfileId profile) {
     std::vector<u32> cameras;
-    for (u32 i = 0; i < tree.size(); ++i)
-        if (!tree.nodes[i].removed && tree.nodes[i].kind == wem::NodeKind::Camera)
+    for (u32 i = 0; i < tree.size(); ++i) {
+        const wem::Node& node = tree.nodes[i];
+        if (!node.removed && node.kind == wem::NodeKind::Camera &&
+            (profile == wem::ProfileId::Count || wem::HasProfile(node.profiles, profile)))
             cameras.push_back(i);
+    }
     return cameras;
 }
 

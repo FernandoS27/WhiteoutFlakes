@@ -87,7 +87,7 @@ std::vector<ProfileRow> ProfileRows(const wem::Document& document, u32 model, we
 // ---- The journal's entry ----------------------------------------------------------
 
 /// Everything the three commands write, per model, captured whole: the sets,
-/// every section's profile mask and the channel table. A clip is mostly node
+/// every section's and node's profile mask and the channel table. A clip is mostly node
 /// keys none of them touch, so of the sub-tracks only the material ones are
 /// kept, each at its place in its container.
 struct ProfileAxisState {
@@ -99,6 +99,7 @@ struct ProfileAxisState {
     struct ModelState {
         std::vector<wem::ProfileMaterialSet> sets;
         std::vector<std::vector<wem::ProfileMask>> masks; ///< Per mesh, per section.
+        std::vector<wem::ProfileMask> nodeMasks;           ///< Per node.
         wem::AnimChannelTable channels;
     };
     std::vector<wem::ProfileId> profiles;

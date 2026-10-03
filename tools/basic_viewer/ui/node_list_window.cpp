@@ -5,8 +5,11 @@
 #include "edit/edit_document.h"
 #include "edit/node_commands.h"
 #include "edit/node_shapes.h"
+#include "edit/profile_edits.h"
+#include "edit/profile_mask.h"
 #include "imgui_ribbon.h"
 #include "localization.h"
+#include "ui/node_filter_bar.h"
 #include "ui/node_glyphs.h"
 #include "ui/ui_context.h"
 #include "ui/ui_metrics.h"
@@ -14,11 +17,22 @@
 #include <imgui.h>
 
 #include <algorithm>
+#include <cstdio>
 #include <string>
 
 namespace whiteout::flakes {
 
 namespace wem = ::whiteout::models::wem;
+
+namespace {
+
+/// The bits that bring a node into what the view draws: the edited profile's,
+/// and the drawn one's, which is the bit the view reads.
+wem::ProfileMask ViewBits(const edit::EditSession& session) {
+    return edit::ProfileMaskBits(session.Document(), session.Profile()) | wem::ProfileBit(session.DrawnProfile());
+}
+
+} // namespace
 
 NodeListWindow::NodeListWindow(UiContext& ctx) : ctx_(ctx) {}
 
@@ -32,6 +46,8 @@ void NodeListWindow::Open() {
     picks_ = session->Selection();
     anchor_ = picks_.Primary();
     revealPrimary_ = true;
+    focusFilter_ = true;
+    openMatches_ = filter_.Active();
 }
 
 void NodeListWindow::Build() {
@@ -59,15 +75,73 @@ void NodeListWindow::Build() {
     // Undoing a Create drops the last node without renumbering the rest.
     picks_.Prune(tree->size());
 
+    // What the drawn profile holds: a node outside it is no pick, and listed
+    // only on request; one standing in for nodes under it is its helper.
+    const u32 count = tree->size();
+    listed_.assign(count, 1);
+    kinds_.resize(count);
+    u32 outside = 0;
+    for (u32 n = 0; n < count; ++n) {
+        const wem::NodePresence presence = session->PresenceOf(n);
+        kinds_[n] = edit::ShownKind(tree->nodes[n], presence == wem::NodePresence::Placement);
+        if (presence != wem::NodePresence::Absent)
+            continue;
+        ++outside;
+        listed_[n] = showOutside_ ? 1 : 0;
+        picks_.Remove(n);
+    }
+    const edit::NodeFilterInput input{listed_, kinds_, {}};
+
     const ImGuiViewport* vp = ImGui::GetMainViewport();
     ImGui::SetNextWindowPos(vp->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
     ImGui::SetNextWindowSize(ImVec2(ui::kNodeListWidth, ui::kNodeListHeight), ImGuiCond_Appearing);
     // "###" keeps the window's identity when the language changes its title.
     const std::string title = std::string(i18n::tr("edit.list.title")) + "###nodelist";
-    if (!ImGui::Begin(title.c_str(), &open_,
-                      ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings)) {
+    if (!ImGui::Begin(title.c_str(), &open_, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings)) {
         ImGui::End();
         return;
+    }
+
+    if (ui::NodeFilterBar("##filter", filter_, edit::FamilyCounts(*tree, input), focusFilter_))
+        openMatches_ = true;
+    focusFilter_ = false;
+    filtered_ = edit::FilterNodeTree(*tree, filter_, input);
+
+    // What the filter found, picked at once: every match the view holds.
+    std::vector<u32> matches;
+    for (u32 n = 0; n < count; ++n)
+        if (filtered_[n] == edit::FilterRow::Match && session->PresenceOf(n) != wem::NodePresence::Absent)
+            matches.push_back(n);
+    ImGui::BeginDisabled(matches.empty());
+    if (ImGui::SmallButton(i18n::tr("edit.list.pick_shown"))) {
+        picks_.AddAll(matches);
+        anchor_ = picks_.Primary();
+    }
+    ImGui::EndDisabled();
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+        ImGui::SetTooltip("%s", i18n::tr("edit.list.pick_shown.tip"));
+    ImGui::SameLine();
+    ImGui::BeginDisabled(picks_.Empty());
+    if (ImGui::SmallButton(i18n::tr("edit.list.pick_none"))) {
+        picks_.Clear();
+        anchor_ = wem::kInvalidNode;
+    }
+    ImGui::EndDisabled();
+    ImGui::SameLine();
+    char line[96];
+    std::snprintf(line, sizeof(line), i18n::tr("edit.list.counts"), static_cast<unsigned>(picks_.Nodes().size()),
+                  static_cast<unsigned>(matches.size()));
+    ImGui::TextDisabled("%s", line);
+    if (outside != 0) {
+        char label[128];
+        std::snprintf(label, sizeof(label), i18n::tr("edit.list.outside"), static_cast<unsigned>(outside));
+        ImGui::Checkbox(label, &showOutside_);
+        if (ImGui::IsItemHovered()) {
+            char tip[256];
+            std::snprintf(tip, sizeof(tip), i18n::tr("edit.list.outside.tip"),
+                          i18n::tr(edit::ProfileNameKey(session->Profile())));
+            ImGui::SetTooltip("%s", tip);
+        }
     }
 
     // The tree takes what the button row below it leaves.
@@ -88,11 +162,15 @@ void NodeListWindow::Build() {
                           ImGuiWindowFlags_HorizontalScrollbar)) {
         for (const u32 root : tree->roots())
             BuildRow(*tree, root);
+        if (std::none_of(filtered_.begin(), filtered_.end(),
+                         [](edit::FilterRow row) { return row != edit::FilterRow::Hidden; }))
+            ImGui::TextDisabled("%s", i18n::tr("edit.list.none_found"));
     }
     ImGui::EndChild();
     ImGui::PopStyleVar();
     ImGui::PopStyleColor();
     revealPrimary_ = false;
+    openMatches_ = false;
     if (clicked_ != wem::kInvalidNode) {
         const ImGuiIO& io = ImGui::GetIO();
         anchor_ = edit::ListClick(picks_, anchor_, clicked_, io.KeyCtrl, io.KeyShift, rows_);
@@ -117,19 +195,30 @@ void NodeListWindow::Build() {
 }
 
 void NodeListWindow::BuildRow(const wem::NodeTree& tree, u32 node) {
+    if (node >= filtered_.size() || filtered_[node] == edit::FilterRow::Hidden)
+        return;
     const wem::Node& self = tree.nodes[node];
     const wem::NodeRange children = tree.children(node);
+    const bool branch = std::any_of(children.begin(), children.end(), [&](u32 child) {
+        return child < filtered_.size() && filtered_[child] != edit::FilterRow::Hidden;
+    });
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    const wem::NodePresence presence = session->PresenceOf(node);
+    const bool outside = presence == wem::NodePresence::Absent;
     ImGuiTreeNodeFlags flags = ImGuiTreeNodeFlags_OpenOnArrow | ImGuiTreeNodeFlags_SpanAvailWidth |
                                ImGuiTreeNodeFlags_DefaultOpen;
-    if (children.empty())
+    if (!branch)
         flags |= ImGuiTreeNodeFlags_Leaf | ImGuiTreeNodeFlags_NoTreePushOnOpen;
     if (picks_.Contains(node))
         flags |= ImGuiTreeNodeFlags_Selected;
 
     ImGui::PushID(static_cast<int>(node));
     // A row collapsed on an earlier visit stays collapsed (ImGui keeps it), so
-    // the reveal opens the ones the primary is under.
-    if (revealPrimary_ && !children.empty() && node != picks_.Primary()) {
+    // the reveal opens the ones the primary is under, and a new filter the
+    // ones its matches are under.
+    if (branch && openMatches_ && filter_.Active())
+        ImGui::SetNextItemOpen(true);
+    if (revealPrimary_ && branch && node != picks_.Primary()) {
         const wem::NodeRange under = tree.subtree(node);
         if (std::find(under.begin(), under.end(), picks_.Primary()) != under.end())
             ImGui::SetNextItemOpen(true);
@@ -137,29 +226,65 @@ void NodeListWindow::BuildRow(const wem::NodeTree& tree, u32 node) {
     // No label of its own: the row is the icon and the name drawn after it, and
     // the node's whole width is what takes the click.
     const bool open = ImGui::TreeNodeEx("##node", flags);
-    if (ImGui::IsItemClicked(ImGuiMouseButton_Left) && !ImGui::IsItemToggledOpen())
+    if (!outside && ImGui::IsItemClicked(ImGuiMouseButton_Left) && !ImGui::IsItemToggledOpen())
         clicked_ = node;
+    if (outside)
+        BuildOutside(tree, node);
+    else if (presence == wem::NodePresence::Placement && ImGui::IsItemHovered()) {
+        char tip[256];
+        std::snprintf(tip, sizeof(tip), i18n::tr("edit.list.placement.tip"),
+                      i18n::tr(edit::ProfileNameKey(session->Profile())));
+        ImGui::SetTooltip("%s", tip);
+    }
     if (revealPrimary_ && node == picks_.Primary())
         ImGui::SetScrollHereY(0.3f);
-    rows_.push_back(node);
+    if (!outside)
+        rows_.push_back(node);
 
     ImGui::SameLine();
-    const f32 side = ImGui::GetTextLineHeight();
-    const ImVec2 at = ImGui::GetCursorScreenPos();
-    ImGui::Dummy(ImVec2(side, side));
-    ui::DrawNodeIcon(ImGui::GetWindowDrawList(), self.kind,
-                     ImVec2(at.x + side * 0.5f, at.y + side * 0.5f), side,
-                     edit::NodeKindColorRgba(self));
-    ImGui::SameLine();
-    ImGui::TextUnformatted(self.name.empty() ? wem::ToString(self.kind) : self.name.c_str());
-    BuildStateMarks(node);
+    const bool context = filtered_[node] == edit::FilterRow::Context;
+    ui::NodeRowLabel(kinds_[node],
+                     edit::NodeStateColorRgba(self, edit::NodeEmphasis::Near, false, false, false,
+                                              presence == wem::NodePresence::Placement),
+                     edit::RowName(self), context ? std::string_view() : std::string_view(filter_.text),
+                     context || outside);
+    if (!outside)
+        BuildStateMarks(node);
     ImGui::PopID();
 
-    if (open && !children.empty()) {
+    if (open && branch) {
         for (const u32 child : children)
             BuildRow(tree, child);
         ImGui::TreePop();
     }
+}
+
+// A node outside the drawn profile: no pick, a tooltip that says why, and a
+// right-click menu that brings it back in — alone, or with what hangs under it.
+void NodeListWindow::BuildOutside(const wem::NodeTree& tree, u32 node) {
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    const char* profile = i18n::tr(edit::ProfileNameKey(session->Profile()));
+    if (ImGui::IsItemHovered()) {
+        char tip[256];
+        std::snprintf(tip, sizeof(tip), i18n::tr("edit.list.outside.row.tip"), profile);
+        ImGui::SetTooltip("%s", tip);
+    }
+    if (!ImGui::BeginPopupContextItem("##outside"))
+        return;
+    char label[160];
+    std::vector<u32> nodes;
+    std::snprintf(label, sizeof(label), i18n::tr("edit.list.hold"), profile);
+    if (ImGui::MenuItem(label))
+        nodes = {node};
+    std::snprintf(label, sizeof(label), i18n::tr("edit.list.hold_subtree"), profile);
+    if (ImGui::MenuItem(label)) {
+        const wem::NodeRange under = tree.subtree(node);
+        nodes.assign(under.begin(), under.end());
+    }
+    ImGui::EndPopup();
+    if (nodes.empty())
+        return;
+    session->Commit(edit::SetNodeProfiles(session->Document(), session->ModelIndex(), nodes, ViewBits(*session), true));
 }
 
 // The eye and the padlock, right-aligned on the row: a node the wheel hid or

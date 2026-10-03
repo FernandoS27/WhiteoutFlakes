@@ -140,6 +140,7 @@ M2CornPlan PlanM2CornEmitters(const wem::Document& staged, const M2CornOptions& 
                 for (const u32 texture : text.textures) {
                     out.textures.push_back({texture});
                 }
+                out.generated = text.generated;
                 out.contentHash = hash;
                 plan.bundles.push_back(std::move(out));
             }

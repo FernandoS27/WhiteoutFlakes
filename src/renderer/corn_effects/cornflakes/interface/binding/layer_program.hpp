@@ -89,6 +89,12 @@ struct LayerRenderer {
 
     std::string_view alphaRemapMapPath{};
 
+    // Local fix: what Warcraft III's draw layer reads besides (`pkBillboardBatchKey::Configure`
+    // binds both lit maps; `pkMeshBatchKey::Configure` hands the mesh path to `ModelCreate`).
+    std::string_view litNormalMapPath{};
+    std::string_view litSpecularMapPath{};
+    std::string_view meshPath{};
+
     bool textureFlipU = false;
     bool textureFlipV = false;
     bool textureRotateTexture = false;

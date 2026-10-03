@@ -18,11 +18,13 @@
 // mdx_save.h.
 // ============================================================================
 
+#include "export/archive_commit.h"
 #include "export/export_common.h"
 #include "export/export_options.h"
 #include "whiteout/flakes/types.h"
 
 #include <filesystem>
+#include <functional>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -62,6 +64,12 @@ struct ModelCapabilities {
     /// rows (skin profile, effect-card bake, PopcornFX particles).
     bool exportMdxWow = false;
     bool exportM3 = false;
+    /// Commit (archive_commit.h): the `.mdx` Export ▸ MDX or Save As would
+    /// write, published into a Warcraft III map, campaign or MPQ instead.
+    bool commitMdx = false;
+    /// The `.m3` Export ▸ M3 or Save As would write, into a StarCraft II map,
+    /// mod or MPQ.
+    bool commitM3 = false;
     /// Any carried profile (GLTF_DESIGN §2): exactly exportWem.
     bool exportGltf = false;
     /// The DCC formats, on the same terms (FBX_OBJ_DESIGN §2).
@@ -150,11 +158,29 @@ public:
     /// Save As for an effect: its bytes, verbatim. Logs its own outcome.
     bool SaveEffect(const std::string& outPath);
 
+    /// Commit (archive_commit.h): the model written into a staging folder,
+    /// then into @p archive with the model at @p modelPath (an archive path).
+    /// With @p convert it is written as Export ▸ MDX writes it; without, a
+    /// parsed `.mdx` is written back as Save As writes it, with the textures
+    /// and PopcornFX effects it names when @p files.
+    ExportOutcome CommitMdx(const std::filesystem::path& archive, const std::string& modelPath,
+                            const std::optional<MdxExportOptions>& convert, bool files);
+    /// The same for an `.m3`: Export ▸ M3 with @p convert, else Save M3 with @p save.
+    ExportOutcome CommitM3(const std::filesystem::path& archive, const std::string& modelPath,
+                           const std::optional<M3ExportOptions>& convert, const M3SaveOptions& save);
+
 private:
     /// @p source written to @p outPath, resolving through the active scene and
     /// named for the active document.
     ExportSubject SubjectFor(renderer::model::IModelSource& source,
                              const std::filesystem::path& outPath) const;
+
+    /// What both commits share: @p write puts the model at the path it is
+    /// handed, inside a staging folder, and everything the folder then holds
+    /// is committed. @p importFlag is what a new import list entry is flagged.
+    ExportOutcome CommitStaged(const std::filesystem::path& archive, CommitGame game,
+                               const std::string& modelPath, u8 importFlag,
+                               const std::function<ExportOutcome(const std::filesystem::path& modelFile)>& write);
 
     renderer::RenderService& service_;
     DocumentManager& documents_;

@@ -11,6 +11,7 @@
 #include "localization.h"
 #include "storage_explorer.h"
 #include "ui/file_dialogs.h"
+#include "ui/node_filter_bar.h"
 #include "ui/node_glyphs.h"
 #include "ui/ui_context.h"
 #include "ui/ui_layout.h"
@@ -81,26 +82,11 @@ const char* MatchKey(edit::NodeMatch how) {
 }
 
 bool Contains(std::string_view text, std::string_view needle) {
-    if (needle.empty())
-        return true;
-    const auto lower = [](char c) { return static_cast<char>(std::tolower(static_cast<unsigned char>(c))); };
-    return std::search(text.begin(), text.end(), needle.begin(), needle.end(),
-                       [&](char a, char b) { return lower(a) == lower(b); }) != text.end();
+    return edit::FindName(text, needle) != std::string_view::npos;
 }
 
 const char* NameOf(const wem::Node& node) {
     return node.name.empty() ? wem::ToString(node.kind) : node.name.c_str();
-}
-
-/// The node's icon then its name, as the node list draws a row.
-void NodeLabel(const wem::Node& node) {
-    const f32 side = ImGui::GetTextLineHeight();
-    const ImVec2 at = ImGui::GetCursorScreenPos();
-    ImGui::Dummy(ImVec2(side, side));
-    ui::DrawNodeIcon(ImGui::GetWindowDrawList(), node.kind, ImVec2(at.x + side * 0.5f, at.y + side * 0.5f), side,
-                     edit::NodeKindColorRgba(node));
-    ImGui::SameLine();
-    ImGui::TextUnformatted(NameOf(node));
 }
 
 bool Listed(const wem::Node& node, bool all) {
@@ -374,9 +360,22 @@ void WorkshopPanel::BuildEquivalence(edit::EditSession& session) {
     char line[96];
     std::snprintf(line, sizeof(line), T("workshop.equivalence.matched"), map.matched(), driven);
     ImGui::TextDisabled("%s", line);
-    ImGui::SameLine();
-    ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
-    ImGui::InputTextWithHint("##filter", T("workshop.equivalence.filter"), filter_, sizeof(filter_));
+
+    // The node trees' filter: a row is found by our name or the donor's.
+    const WorkshopState& ws = app.Edit().Workshop();
+    std::vector<u8> listed(tree.size(), 0);
+    std::vector<u8> donorNamed(tree.size(), 0);
+    const wem::NodeTree* theirs = ws.donor ? &ws.donor->models[ws.donorModel].nodes : nullptr;
+    for (u32 n = 0; n < tree.size(); ++n) {
+        listed[n] = Listed(tree.nodes[n], allNodes_) ? 1 : 0;
+        const u32 source = n < ws.map.source.size() ? ws.map.source[n] : wem::kInvalidNode;
+        if (!filter_.text.empty() && theirs && source < theirs->size())
+            donorNamed[n] = Contains(theirs->nodes[source].name, filter_.text) ? 1 : 0;
+    }
+    const edit::NodeFilterInput input{listed, {}, donorNamed};
+    if (ui::NodeFilterBar("##filter", filter_, edit::FamilyCounts(tree, input)))
+        openMatches_ = true;
+    filtered_ = edit::FilterNodeTree(tree, filter_, input);
 
     constexpr ImGuiTableFlags kTable = ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerV |
                                        ImGuiTableFlags_ScrollY | ImGuiTableFlags_Resizable;
@@ -385,19 +384,14 @@ void WorkshopPanel::BuildEquivalence(edit::EditSession& session) {
         ImGui::TableSetupColumn(T("workshop.col.ours"), ImGuiTableColumnFlags_WidthStretch, 1.1f);
         ImGui::TableSetupColumn(T("workshop.col.donor"), ImGuiTableColumnFlags_WidthStretch, 1.0f);
         ImGui::TableHeadersRow();
-        if (filter_[0] != '\0') {
-            // A filter lists the hits flat: a tree of mostly hidden rows says less.
-            for (u32 n = 0; n < tree.size(); ++n)
-                BuildFlatRow(session, n);
-        } else {
-            for (u32 n = 0; n < tree.size(); ++n) {
-                const u32 parent = tree.nodes[n].parent;
-                if (parent >= tree.size() || parent == n)
-                    BuildRow(session, n);
-            }
+        for (u32 n = 0; n < tree.size(); ++n) {
+            const u32 parent = tree.nodes[n].parent;
+            if (parent >= tree.size() || parent == n)
+                BuildRow(session, n);
         }
         ImGui::EndTable();
     }
+    openMatches_ = false;
 }
 
 void WorkshopPanel::BuildRow(edit::EditSession& session, u32 node) {
@@ -410,9 +404,14 @@ void WorkshopPanel::BuildRow(edit::EditSession& session, u32 node) {
             BuildRow(session, child);
         return;
     }
+    const auto shown = [&](u32 n) { return n < filtered_.size() && filtered_[n] != edit::FilterRow::Hidden; };
+    if (!shown(node))
+        return;
+    // Whether any row will hang under this one: a child shown, or one under
+    // an unlisted child.
     bool branch = false;
-    for (const u32 child : children)
-        branch = branch || Listed(tree.nodes[child], allNodes_) || !tree.children(child).empty();
+    for (const u32 under : tree.subtree(node))
+        branch = branch || (under != node && shown(under));
 
     ImGui::TableNextRow();
     ImGui::TableNextColumn();
@@ -421,9 +420,13 @@ void WorkshopPanel::BuildRow(edit::EditSession& session, u32 node) {
         ImGuiTreeNodeFlags_OpenOnArrow | ImGuiTreeNodeFlags_SpanAvailWidth | ImGuiTreeNodeFlags_DefaultOpen;
     if (!branch)
         flags |= ImGuiTreeNodeFlags_Leaf | ImGuiTreeNodeFlags_NoTreePushOnOpen;
+    if (branch && openMatches_ && filter_.Active())
+        ImGui::SetNextItemOpen(true);
     const bool open = ImGui::TreeNodeEx("##node", flags);
     ImGui::SameLine();
-    NodeLabel(self);
+    const bool context = filtered_[node] == edit::FilterRow::Context;
+    ui::NodeRowLabel(self.kind, edit::NodeKindColorRgba(self), edit::RowName(self),
+                     context ? std::string_view() : std::string_view(filter_.text), context);
     ImGui::TableNextColumn();
     BuildDonorCell(session, node);
     ImGui::PopID();
@@ -432,27 +435,6 @@ void WorkshopPanel::BuildRow(edit::EditSession& session, u32 node) {
             BuildRow(session, child);
         ImGui::TreePop();
     }
-}
-
-void WorkshopPanel::BuildFlatRow(edit::EditSession& session, u32 node) {
-    const wem::NodeTree& tree = session.Document().models[session.ModelIndex()].nodes;
-    const wem::Node& self = tree.nodes[node];
-    if (!Listed(self, allNodes_))
-        return;
-    const WorkshopState& ws = ctx_.app.Edit().Workshop();
-    const u32 source = node < ws.map.source.size() ? ws.map.source[node] : wem::kInvalidNode;
-    const bool hit = Contains(self.name, filter_) ||
-                     (ws.donor && source < ws.donor->models[ws.donorModel].nodes.size() &&
-                      Contains(ws.donor->models[ws.donorModel].nodes.nodes[source].name, filter_));
-    if (!hit)
-        return;
-    ImGui::TableNextRow();
-    ImGui::TableNextColumn();
-    ImGui::PushID(static_cast<int>(node));
-    NodeLabel(self);
-    ImGui::TableNextColumn();
-    BuildDonorCell(session, node);
-    ImGui::PopID();
 }
 
 void WorkshopPanel::BuildDonorCell(edit::EditSession& session, u32 node) {

@@ -143,6 +143,8 @@ private:
         f32 depth = 0.0f;
         bool onScreen = false;
         bool visible = false; ///< Passes the Display group's kind filter.
+        /// The drawn profile holds only nodes under it: drawn as a helper.
+        bool placement = false;
         /// From `emphasisDraw_` — the one with hover folded in.
         edit::NodeEmphasis emphasis = edit::NodeEmphasis::Near;
     };

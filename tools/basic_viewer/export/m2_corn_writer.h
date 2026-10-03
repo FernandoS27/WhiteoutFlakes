@@ -18,6 +18,7 @@
 #include <whiteout/models/wem/document.h>
 
 #include <functional>
+#include <map>
 #include <string>
 #include <utility>
 #include <vector>
@@ -30,11 +31,47 @@ enum class CornColourSpace : unsigned char {
     Linear,     ///< De-gammed.
 };
 
+/// The textures an effect names that no source holds: made by the export,
+/// once, in the effects' folder.
+enum class CornGeneratedTexture : unsigned char {
+    /// AlphaRemap's map for 12.1's alpha cutoff: `u >= v ? u : 0` over
+    /// (alpha, cursor), the cursor being the cutoff times the vertex alpha.
+    CutoffLut,
+    /// `Lit.SpecularMap` for 12.1's lit particles: an ORM of full roughness
+    /// and no metal, the diffuse-only surface the client lights.
+    LitOrm,
+};
+
+/// The file name a generated texture is written under, in the effects' folder.
+const char* CornGeneratedName(CornGeneratedTexture texture);
+
+/// What the host made of the other models an emitter names, before planning
+/// (the writer reads no file).
+struct M2CornForeign {
+    /// The particle model as an MDX, archive-relative; empty when it did not
+    /// export, and the emitter then draws its quads.
+    std::string particleModelPath;
+    /// Its trail emitters (RPID), in the client's adoption order and at most
+    /// four, staged as the document is, each with its texture's path.
+    struct Trail {
+        ::whiteout::models::wem::M2ParticleEmitterPayload emitter;
+        std::string texturePath;
+    };
+    std::vector<Trail> trails;
+    /// What could not be carried, one line each.
+    std::vector<std::string> notes;
+};
+
 struct M2CornOptions {
     CornColourSpace colourSpace = CornColourSpace::AsAuthored;
     /// A document texture's archive-relative path as the `.pkb` names it
     /// (forward slashes, §15 P0.10). Unset: `textures/<n>.dds`.
     std::function<std::string(u32 texture)> texturePath;
+    /// The archive-relative folder the effects and their generated textures go
+    /// to (`<stem>_fx`). Empty: `textures`.
+    std::string fxFolder;
+    /// Keyed by (model, node): what `M2CornForeign` the host resolved.
+    std::map<std::pair<u32, u32>, M2CornForeign> foreign;
 };
 
 /// A bundle's files, relative to its folder, and the document textures its
@@ -42,6 +79,8 @@ struct M2CornOptions {
 struct M2CornBundleText {
     std::vector<std::pair<std::string, std::string>> files;
     std::vector<u32> textures;
+    /// The generated textures its renderers name.
+    std::vector<CornGeneratedTexture> generated;
     /// What the effect only approximates, one line each.
     std::vector<std::string> notes;
 };

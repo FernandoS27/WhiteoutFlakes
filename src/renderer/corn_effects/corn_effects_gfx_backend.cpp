@@ -39,16 +39,18 @@ constexpr u32 kVsPermBasicUVWithVC = 10;
 
 constexpr u32 kPsPermBasicUVWithVC = (0 * 3 + 1) * 32 + 0x08;
 
-// Per-particle decorrelation value for the AlphaRemap LUT's V axis. Billboards
-// have no Cursor stream to read (the sim only fills it for ribbons), so the
-// engine-verified reference synthesises one by hashing the particle index —
-// same hash, so the same particle picks the same row of the LUT.
-f32 ParticleRandom(u32 particleIndex, u32 layerValue) noexcept {
-    u32 h = (particleIndex ^ (layerValue * 2654435761u)) + 0x9E3779B9u;
-    h = (h ^ (h >> 16)) * 0x85EBCA6Bu;
-    h = (h ^ (h >> 13)) * 0xC2B2AE35u;
-    h = h ^ (h >> 16);
-    return static_cast<f32>(h & 0x00FFFFFFu) / static_cast<f32>(0x01000000u);
+// A lit quad's normal and tangent: the plane of its two half-axes, which the
+// PS turns toward the viewer itself (`orientNormal`), and its U axis.
+void QuadFrame(const Vector3f& r, const Vector3f& u, Vector3f& normal, Vector4f& tangent) {
+    Vector3f n = ::whiteout::cross(r, u);
+    const f32 nl2 = n.x * n.x + n.y * n.y + n.z * n.z;
+    n = nl2 > 1e-20f ? Vector3f{n.x / std::sqrt(nl2), n.y / std::sqrt(nl2), n.z / std::sqrt(nl2)}
+                     : Vector3f{0.0f, 0.0f, 1.0f};
+    const f32 rl2 = r.x * r.x + r.y * r.y + r.z * r.z;
+    const Vector3f t = rl2 > 1e-20f ? Vector3f{r.x / std::sqrt(rl2), r.y / std::sqrt(rl2), r.z / std::sqrt(rl2)}
+                                    : Vector3f{1.0f, 0.0f, 0.0f};
+    normal = n;
+    tangent = {t.x, t.y, t.z, 1.0f};
 }
 
 } // namespace
@@ -93,6 +95,10 @@ CornEffectsGfxBackend::~CornEffectsGfxBackend() {
                     assets_->Release(ls.diffuseSlot);
                 if (ls.alphaLutSlot != 0)
                     assets_->Release(ls.alphaLutSlot);
+                if (ls.extras.normalSlot != 0)
+                    assets_->Release(ls.extras.normalSlot);
+                if (ls.extras.ormSlot != 0)
+                    assets_->Release(ls.extras.ormSlot);
             }
         }
     }
@@ -112,6 +118,10 @@ bool CornEffectsGfxBackend::prepare(std::span<const ::whiteout::cornflakes::Laye
                     assets_->Release(old.diffuseSlot);
                 if (old.alphaLutSlot != 0)
                     assets_->Release(old.alphaLutSlot);
+                if (old.extras.normalSlot != 0)
+                    assets_->Release(old.extras.normalSlot);
+                if (old.extras.ormSlot != 0)
+                    assets_->Release(old.extras.ormSlot);
             }
         }
     }
@@ -134,6 +144,10 @@ bool CornEffectsGfxBackend::prepare(std::span<const ::whiteout::cornflakes::Laye
             if (st.isDistortion) {
                 st.renderable = false;
             }
+            if (rr.cls == ::whiteout::cornflakes::RendererClass::Mesh)
+                st.meshPath.assign(rr.meshPath);
+            for (const auto& in : rr.particleInputs)
+                st.cursor = st.cursor || in.additionalFieldName == "Cursor";
 
             // Acquire a slot for this renderer's diffuse. The slot starts
             // bound to the shared white placeholder; once the host fetches
@@ -142,9 +156,21 @@ bool CornEffectsGfxBackend::prepare(std::span<const ::whiteout::cornflakes::Laye
             if (slotAcquire_ && !rr.diffuseTexturePath.empty()) {
                 st.diffuseSlot = slotAcquire_(rr.diffuseTexturePath);
             }
-            if (slotAcquire_ && rr.hasAlphaLut && !rr.alphaRemapMapPath.empty()) {
+            if (slotAcquire_ && rr.hasAlphaLut && st.cursor && !rr.alphaRemapMapPath.empty()) {
                 st.alphaLutSlot = slotAcquire_(rr.alphaRemapMapPath);
             }
+            // The game lights a renderer whose `Lit` names a normal map, and
+            // binds its specular map beside it (`pkMaterialCacheEntry::Initialize`
+            // slots 2 and 3); ribbons here carry no normals.
+            DrawExtras& x = st.extras;
+            x.lit = rr.isLit && !rr.litNormalMapPath.empty() && !st.isRibbon;
+            if (x.lit && slotAcquire_) {
+                x.normalSlot = slotAcquire_(rr.litNormalMapPath);
+                if (!rr.litSpecularMapPath.empty())
+                    x.ormSlot = slotAcquire_(rr.litSpecularMapPath);
+            }
+            x.soft = rr.hasSoftParticles && rr.softParticlesDistance > 0.0f;
+            x.softnessDistance = rr.softParticlesDistance;
             st.atlasX = rr.atlasSubDivX;
             st.atlasY = rr.atlasSubDivY;
             st.flipU = rr.hasFlipUVs || rr.textureFlipU;
@@ -171,19 +197,27 @@ bool CornEffectsGfxBackend::prepare(std::span<const ::whiteout::cornflakes::Laye
             flags.hasVC = true;
             flags.isBillboard = false;
             flags.isAtlas = st.isAtlas;
-            flags.hasNT = false;
-            flags.isLit = false;
-            flags.hasSoftParticles = false;
             flags.writeGBuffer = false;
             // The LUT's V axis is the `random` attribute, and the PS only
             // compiles the remap under HAS_RANDOM_UV — so the two flags move
             // together, and only once we actually have a LUT to bind.
             flags.hasAlphaLut = (st.alphaLutSlot != 0);
             flags.hasRandom = flags.hasAlphaLut;
-            const auto key = ::whiteout::cornflakes::classifyCornFxPerm(
-                flags, ::whiteout::cornflakes::RenderPass::Color);
-            st.vsPerm = key.vsPerm;
-            st.psPerm = key.psPerm;
+            // Every lit / soft combination, since the frame may offer neither
+            // the lighting nor the depth they read.
+            for (u32 lit = 0; lit < 2; ++lit) {
+                for (u32 soft = 0; soft < 2; ++soft) {
+                    flags.hasNT = lit != 0;
+                    flags.isLit = lit != 0;
+                    flags.hasSoftParticles = soft != 0;
+                    const auto key = ::whiteout::cornflakes::classifyCornFxPerm(
+                        flags, ::whiteout::cornflakes::RenderPass::Color);
+                    x.vsPerm[lit] = key.vsPerm;
+                    x.psPerm[lit][soft] = key.psPerm;
+                }
+            }
+            st.vsPerm = x.vsPerm[x.lit ? 1 : 0];
+            st.psPerm = x.psPerm[x.lit ? 1 : 0][x.soft ? 1 : 0];
         }
     }
     return true;
@@ -196,6 +230,27 @@ std::uint32_t CornEffectsGfxBackend::LayerDiffuseSlot(u32 layerIdx, u32 renderer
     if (rendererIdx >= states.size())
         return 0;
     return states[rendererIdx].diffuseSlot;
+}
+
+const CornEffectsGfxBackend::DrawExtras* CornEffectsGfxBackend::Extras(u32 layerIdx,
+                                                                      u32 rendererIdx) const {
+    if (layerIdx >= layerStates_.size() || rendererIdx >= layerStates_[layerIdx].size())
+        return nullptr;
+    return &layerStates_[layerIdx][rendererIdx].extras;
+}
+
+bool CornEffectsGfxBackend::WantsSceneDepth() const {
+    for (const auto& states : layerStates_)
+        for (const auto& st : states)
+            if (st.renderable && st.extras.soft)
+                return true;
+    return false;
+}
+
+std::string_view CornEffectsGfxBackend::MeshPath(u32 layerIdx, u32 rendererIdx) const {
+    if (layerIdx >= layerStates_.size() || rendererIdx >= layerStates_[layerIdx].size())
+        return {};
+    return layerStates_[layerIdx][rendererIdx].meshPath;
 }
 
 std::uint32_t CornEffectsGfxBackend::LayerAlphaLutSlot(u32 layerIdx, u32 rendererIdx) const {
@@ -258,6 +313,9 @@ void CornEffectsGfxBackend::submit(std::span<const ::whiteout::cornflakes::Rende
         size_t colorCount = 0;
         const f32* texIds = nullptr;
         size_t texIdCount = 0;
+        // The AlphaRemap LUT's row, where the renderer binds one.
+        const f32* cursors = nullptr;
+        size_t cursorCount = 0;
         u32 particleCount = 0;
         u32 layerValue = 0;
         u32 rendererIndex = 0;
@@ -314,6 +372,10 @@ void CornEffectsGfxBackend::submit(std::span<const ::whiteout::cornflakes::Rende
             pkt.slots[static_cast<size_t>(::whiteout::cornflakes::RenderSlot::TextureID)];
         pc.texIds = reinterpret_cast<const f32*>(texIdBytes.data());
         pc.texIdCount = texIdBytes.size() / sizeof(f32);
+        auto cursorBytes =
+            pkt.slots[static_cast<size_t>(::whiteout::cornflakes::RenderSlot::Cursor)];
+        pc.cursors = reinterpret_cast<const f32*>(cursorBytes.data());
+        pc.cursorCount = cursorBytes.size() / sizeof(f32);
         pc.particleCount = pkt.particleCount;
         pc.layerValue = pkt.layer.value;
         pc.rendererIndex = pkt.rendererIndex;
@@ -347,6 +409,7 @@ void CornEffectsGfxBackend::submit(std::span<const ::whiteout::cornflakes::Rende
             depthOf.push_back(depth);
         }
     }
+    SubmitMeshes(packets);
     if (packetOf.empty()) {
         SubmitRibbons(packets, view);
         return;
@@ -514,7 +577,11 @@ void CornEffectsGfxBackend::submit(std::span<const ::whiteout::cornflakes::Rende
 
             const u32 cb = static_cast<u32>(verts.size());
             const Vector4f cpivot = instancePivot_;
-            const f32 caprnd = ls.alphaLutSlot != 0 ? ParticleRandom(p, pc.layerValue) : 0.0f;
+            const f32 caprnd = (ls.alphaLutSlot != 0 && p < pc.cursorCount) ? pc.cursors[p] : 0.0f;
+            Vector3f capNormal{0.0f, 0.0f, 1.0f};
+            Vector4f capTangent{1.0f, 0.0f, 0.0f, 1.0f};
+            if (ls.extras.lit)
+                QuadFrame(side, up, capNormal, capTangent);
             for (i32 c = 0; c < 6; ++c) {
                 f32 cu = kCapsuleUV[c][0];
                 f32 cvv = kCapsuleUV[c][1];
@@ -535,6 +602,8 @@ void CornEffectsGfxBackend::submit(std::span<const ::whiteout::cornflakes::Rende
                 vtx.pivot = cpivot;
                 vtx.modeSlot4 = {cellU0b + cu * cellU, cellV0b + cvv * cellV, 0.0f, 0.0f};
                 vtx.modeSlot5 = {atlasCursor, 0.0f, 0.0f, 0.0f};
+                vtx.normal = capNormal;
+                vtx.tangent = capTangent;
                 verts.push_back(vtx);
             }
             for (u32 t = 0; t < 12; ++t)
@@ -724,7 +793,11 @@ void CornEffectsGfxBackend::submit(std::span<const ::whiteout::cornflakes::Rende
         const Vector4f pivot = instancePivot_;
         const Vector4f slot5 = {atlasCursor, 0.0f, 0.0f, 0.0f};
         const Vector3f cvp[4] = {c0v, c1v, c2v, c3v};
-        const f32 rnd = ls.alphaLutSlot != 0 ? ParticleRandom(p, pc.layerValue) : 0.0f;
+        const f32 rnd = (ls.alphaLutSlot != 0 && p < pc.cursorCount) ? pc.cursors[p] : 0.0f;
+        Vector3f quadNormal{0.0f, 0.0f, 1.0f};
+        Vector4f quadTangent{1.0f, 0.0f, 0.0f, 1.0f};
+        if (ls.extras.lit)
+            QuadFrame(r, u, quadNormal, quadTangent);
         for (i32 corner = 0; corner < 4; ++corner) {
             CornEffectsVertex vtx{};
             vtx.position = cvp[corner];
@@ -734,6 +807,8 @@ void CornEffectsGfxBackend::submit(std::span<const ::whiteout::cornflakes::Rende
             vtx.pivot = pivot;
             vtx.modeSlot4 = {uvB[corner].x, uvB[corner].y, 0.0f, 0.0f};
             vtx.modeSlot5 = slot5;
+            vtx.normal = quadNormal;
+            vtx.tangent = quadTangent;
             verts.push_back(vtx);
         }
         indices.push_back((b + 0));
@@ -845,6 +920,57 @@ void CornEffectsGfxBackend::SubmitRibbons(
         draws.push_back({firstIndex, static_cast<u32>(indices.size()) - firstIndex,
                          pkt.layer.value, pkt.rendererIndex, pkt.blendMode, ls.vsPerm,
                          ls.psPerm});
+    }
+}
+
+void CornEffectsGfxBackend::SubmitMeshes(
+    std::span<const ::whiteout::cornflakes::RenderPacket> packets) {
+    // A Mesh renderer's particles, as the game places its models
+    // (`pkMeshPolicy`): scaled per axis, turned by their orientation, at their
+    // position, in world units and scaled about the emitter as a quad is.
+    const f32 toWorld = frame_.cornEffectsScale;
+    const Vector4f pivot = instancePivot_;
+    for (const auto& pkt : packets) {
+        if (pkt.cls != ::whiteout::cornflakes::RendererClass::Mesh || pkt.particleCount == 0)
+            continue;
+        if (MeshPath(pkt.layer.value, pkt.rendererIndex).empty())
+            continue;
+        const auto slot = [&](::whiteout::cornflakes::RenderSlot s) {
+            return pkt.slots[static_cast<size_t>(s)];
+        };
+        const auto pos = slot(::whiteout::cornflakes::RenderSlot::Position);
+        const auto size = slot(::whiteout::cornflakes::RenderSlot::Size);
+        const auto orient = slot(::whiteout::cornflakes::RenderSlot::Orientation);
+        const auto enabled = slot(::whiteout::cornflakes::RenderSlot::Enabled);
+        const auto self = slot(::whiteout::cornflakes::RenderSlot::SelfID);
+        const auto* posF = reinterpret_cast<const f32*>(pos.data());
+        const auto* sizeF = reinterpret_cast<const f32*>(size.data());
+        const auto* orientF = reinterpret_cast<const f32*>(orient.data());
+        const auto* enabledF = reinterpret_cast<const f32*>(enabled.data());
+        const auto* selfIds = reinterpret_cast<const u64*>(self.data());
+        for (u32 p = 0; p < pkt.particleCount; ++p) {
+            if (static_cast<size_t>(p) >= self.size() / sizeof(u64) || selfIds[p] == 0)
+                continue;
+            if (static_cast<size_t>(p) < enabled.size() / sizeof(f32) && enabledF[p] == 0.0f)
+                continue;
+            if (static_cast<size_t>(p) >= pos.size() / (3 * sizeof(f32)))
+                continue;
+            Vector3f at{posF[p * 3 + 0], posF[p * 3 + 1], posF[p * 3 + 2]};
+            at = {pivot.x + (at.x - pivot.x) * pivot.w, pivot.y + (at.y - pivot.y) * pivot.w,
+                  pivot.z + (at.z - pivot.z) * pivot.w};
+            Vector3f scale{1.0f, 1.0f, 1.0f};
+            if (static_cast<size_t>(p) < size.size() / (3 * sizeof(f32)))
+                scale = {sizeF[p * 3 + 0], sizeF[p * 3 + 1], sizeF[p * 3 + 2]};
+            Quaternion q{0.0f, 0.0f, 0.0f, 1.0f};
+            if (static_cast<size_t>(p) < orient.size() / (4 * sizeof(f32)))
+                q = {orientF[p * 4 + 0], orientF[p * 4 + 1], orientF[p * 4 + 2], orientF[p * 4 + 3]};
+            // Row vectors: scale, then the orientation (whose matrix is the
+            // column form, hence the transpose), then the position.
+            Matrix44f m = Matrix44f::scaling({scale.x * pivot.w, scale.y * pivot.w, scale.z * pivot.w});
+            m = m * Matrix44f::rotation(q).transpose();
+            m = m * Matrix44f::translation({at.x * toWorld, at.y * toWorld, at.z * toWorld});
+            pending_.meshes.push_back({pkt.layer.value, pkt.rendererIndex, selfIds[p], m});
+        }
     }
 }
 

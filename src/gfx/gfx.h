@@ -74,6 +74,19 @@ public:
         BeginRenderPass(color, depth, kZero, clearDepth, clearStencil);
     }
 
+    // The load-op variant over several colour attachments, every one keeping
+    // its contents, and depth too under `loadDepth`: a pass resumed after a
+    // copy of its own depth (the corn soft fade's). Only where
+    // SupportsMrtLoad says so; the default keeps slot 0 alone.
+    virtual void BeginRenderPassLoadMrt(const TextureHandle* colors, u32 colorCount,
+                                        TextureHandle depth, bool loadDepth) {
+        BeginRenderPassLoad(colorCount > 0 ? colors[0] : TextureHandle::Invalid, depth, 1.0f, 0,
+                            loadDepth);
+    }
+    virtual bool SupportsMrtLoad() const {
+        return false;
+    }
+
     // Depth-only pass into one slice of a depth texture array (created with
     // arraySize > 1 and TextureUsage::DepthStencil), clearing that slice.
     // Cascade shadow maps render this way, one slice per cascade, and the

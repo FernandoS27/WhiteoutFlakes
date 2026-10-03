@@ -519,8 +519,12 @@ i32 RunDrawTrace(const GateContext& ctx, const cli::DrawTraceOptions& o,
                   << (o.allowLateAssets ? "continuing anyway (--draw-trace-allow-late-assets)"
                                         : "aborting rather than recording it")
                   << std::endl;
-        if (!o.allowLateAssets)
-            return exit_code::kLateAsset;
+        // Past the teardown the normal end skips too: an asset still held (a
+        // corn Mesh renderer's model) would free itself after the device.
+        if (!o.allowLateAssets) {
+            pipe.Shutdown();
+            Exit(exit_code::kLateAsset);
+        }
     }
 
     const dbg::DrawTrace& trace = rec.Trace();
@@ -590,7 +594,8 @@ i32 RunDrawTrace(const GateContext& ctx, const cli::DrawTraceOptions& o,
     if (!o.recordPath.empty()) {
         if (!dbg::WriteTrace(trace, o.recordPath, err)) {
             std::cerr << "[dtrace] " << err << std::endl;
-            return exit_code::kTraceIo;
+            pipe.Shutdown();
+            Exit(exit_code::kTraceIo);
         }
         std::cout << "[dtrace] recorded -> " << o.recordPath << std::endl;
     }
@@ -598,7 +603,8 @@ i32 RunDrawTrace(const GateContext& ctx, const cli::DrawTraceOptions& o,
         dbg::DrawTrace baseline;
         if (!dbg::ReadTrace(baseline, o.checkPath, err)) {
             std::cerr << "[dtrace] " << err << std::endl;
-            return exit_code::kTraceIo;
+            pipe.Shutdown();
+            Exit(exit_code::kTraceIo);
         }
         dbg::CompareTolerance tol;
         if (o.distanceTol > 0.0f) {

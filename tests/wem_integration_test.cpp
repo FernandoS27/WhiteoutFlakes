@@ -618,6 +618,36 @@ TEST_CASE("a source from no known format is refused rather than written empty", 
     CHECK_FALSE(exported.error.empty());
 }
 
+TEST_CASE("a WoW emitter's particle and trail models survive a written .wem", "[wem]") {
+    // NODE 16: the GPID model (by fileDataID) and the RPID one (inline, by name).
+    wem::Document doc;
+    doc.declare(wem::ProfileId::Wow);
+    doc.models.emplace_back();
+    wem::Node node;
+    node.name = "particle_0";
+    node.kind = wem::NodeKind::M2ParticleEmitter;
+    node.resetPayloadForKind();
+    auto& emitter = std::get<wem::M2ParticleEmitterPayload>(node.payload);
+    emitter.particleModel.id = 165865;
+    emitter.trailModel.path = "spells/fire_smoketrail.m2";
+    doc.models[0].nodes.add(std::move(node));
+
+    wem::Writer writer;
+    const std::vector<u8> bytes = writer.write(doc);
+    REQUIRE(wem::IsWemFile(bytes));
+    auto parsed = io::ParseWemDocument(bytes, "emitter.wem");
+    REQUIRE(parsed != nullptr);
+    REQUIRE(parsed->document.models.size() == 1);
+    REQUIRE(parsed->document.models[0].nodes.size() == 1);
+    const auto* back =
+        std::get_if<wem::M2ParticleEmitterPayload>(&parsed->document.models[0].nodes.nodes[0].payload);
+    REQUIRE(back != nullptr);
+    CHECK(back->particleModel.id == 165865u);
+    CHECK(back->particleModel.path.empty());
+    CHECK(back->trailModel.id == wem::AssetKey::kNoId);
+    CHECK(back->trailModel.path == "spells/fire_smoketrail.m2");
+}
+
 // ---------------------------------------------------------------------------
 // The animation gap, pinned
 // ---------------------------------------------------------------------------

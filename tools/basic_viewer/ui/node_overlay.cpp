@@ -284,7 +284,12 @@ void NodeOverlay::Project(const wem::NodeTree& tree, const model::Actor& actor) 
             emphasisDraw_[i] = emphasisPick_[i] = edit::NodeEmphasis::Rest;
         // Isolate reads the PICK tier, so what the mode hides is what the
         // selection says and not what the pointer happens to be over.
-        point.visible = edit::KindVisible(view, node.kind) &&
+        // A node the drawn profile does not hold is not in its file, and not
+        // here; one standing in for nodes under it is the helper it is written as.
+        const wem::NodePresence presence = session->PresenceOf(i);
+        point.placement = presence == wem::NodePresence::Placement;
+        point.visible = presence != wem::NodePresence::Absent &&
+                        edit::KindVisible(view, edit::ShownKind(node, point.placement)) &&
                         (leaving || !view.hidden.Contains(i)) &&
                         !edit::IsolatedAway(view, emphasisPick_[i]);
         point.emphasis = emphasisDraw_[i];
@@ -312,9 +317,12 @@ void NodeOverlay::Project(const wem::NodeTree& tree, const model::Actor& actor) 
         // fin drawn for it: the same owner, the same width, asked for rather
         // than repeated.
         const edit::NodeSegment segment = edit::SegmentOf(tree, point.node);
-        if (segment.owner != point.node && segment.owner < tree.size())
-            pick.linkOwner = segment.owner;
-        if (pick.parentSlot != edit::kNoPick && segment.body) {
+        const bool helperEnd = point.placement || (pick.parentSlot != edit::kNoPick &&
+                                                   points_[pick.parentSlot].placement);
+        const u32 owner = edit::SegmentOwner(segment, point.node, helperEnd);
+        if (owner != point.node && owner < tree.size())
+            pick.linkOwner = owner;
+        if (pick.parentSlot != edit::kNoPick && segment.body && !helperEnd) {
             const Vector3f from = points_[pick.parentSlot].world;
             const f32 length = (point.world - from).length();
             const Vector3f mid = (from + point.world) * 0.5f;
@@ -538,25 +546,28 @@ void NodeOverlay::DrawMarkers(ImDrawList* dl, const wem::NodeTree& tree,
         // The symbol takes its state's colour where it is in one, exactly as
         // the 3D bodies do, and its kind's where it is not.
         const ImU32 col = edit::NodeStateColorRgba(node, point.emphasis, isSelected,
-                                                   hovered_ == point.node, isFrozen);
+                                                   hovered_ == point.node, isFrozen, point.placement);
+        const wem::NodeKind kind = edit::ShownKind(node, point.placement);
 
         const ImVec2 c = point.screen;
-        // Bones, helpers, attachments, collision shapes, cameras and the two
-        // Warcraft III emitters with an area of their own are 3D bodies in the
-        // scene (node_shapes.h) and are deliberately absent here. What is left
-        // is the kinds whose marker is a SYMBOL rather than a shape: a symbol
-        // drawn in perspective is a worse symbol, and a light is not a volume
-        // in the model the way a collider is. Every other emitter system wears
-        // its family's glyph.
-        const bool hasBody = node.kind == wem::NodeKind::Wc3ParticleEmitter2 ||
-                             node.kind == wem::NodeKind::Wc3RibbonEmitter ||
-                             node.kind == wem::NodeKind::Camera;
+        // Bones, helpers, attachments, collision shapes, cameras and the
+        // Warcraft III emitters — PRE2's plane, PREM's spray, CORN's burst and
+        // the ribbon's span — are 3D bodies in the scene (node_shapes.h) and
+        // are deliberately absent here. What is left is the kinds whose marker
+        // is a SYMBOL rather than a shape: a symbol drawn in perspective is a
+        // worse symbol, and a light is not a volume in the model the way a
+        // collider is. Every other emitter system wears its family's glyph.
+        const bool hasBody = kind == wem::NodeKind::Wc3ParticleEmitter2 ||
+                             kind == wem::NodeKind::Wc3ParticleEmitter1 ||
+                             kind == wem::NodeKind::Wc3CornEmitter ||
+                             kind == wem::NodeKind::Wc3RibbonEmitter ||
+                             kind == wem::NodeKind::Camera;
         // The symbol thins with the rig (§8.1): a node far from the selection
         // keeps its occludable beacon in the scene, which says where it is,
         // and gives up the glyph that would say it over the model anyway.
         if (!hasBody && (point.emphasis != edit::NodeEmphasis::Rest ||
                          view.detail == edit::NodeDetail::All))
-            ui::DrawNodeSymbol(dl, node.kind, c, size, col);
+            ui::DrawNodeSymbol(dl, kind, c, size, col);
         // The attenuation ring is drawn at the light's REAL world radius, so
         // eight lights are eight circles across the whole viewport,
         // permanently. Under `Focused` it belongs to the lights the user is
@@ -564,7 +575,7 @@ void NodeOverlay::DrawMarkers(ImDrawList* dl, const wem::NodeTree& tree,
         const bool ringShown = view.detail == edit::NodeDetail::All ||
                                (!isFrozen && point.emphasis != edit::NodeEmphasis::Rest);
         if (const auto* light = std::get_if<wem::LightPayload>(&node.payload);
-            ringShown && light && light->attenuationEnd > 0.0f)
+            ringShown && light && !point.placement && light->attenuationEnd > 0.0f)
             StrokeCircle(dl, camera_, point.world, camera_.right, camera_.up, light->attenuationEnd,
                          WithAlpha(col, 0.45f), 1.1f);
 
@@ -631,6 +642,7 @@ void NodeOverlay::SubmitShapes(const wem::NodeTree& tree, const edit::EditSessio
         frame.visible = point.visible;
         frame.frozen = view.frozen.Contains(point.node);
         frame.emphasis = point.emphasis;
+        frame.placement = point.placement;
         // The two tiers disagree exactly where the POINTER is the only reason
         // this node is lit, which is what the builder must not turn into a hit
         // area (§5).

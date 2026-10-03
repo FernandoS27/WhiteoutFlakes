@@ -7,9 +7,9 @@
 //
 // One file for both, so a row in Select from List and the marker it names
 // cannot drift apart: a light's icon IS its marker, drawn smaller. A bone, a
-// helper, an attachment, a collider and a camera are 3D bodies in the viewport,
-// and their icons are those bodies seen flat; every emitter is its family's
-// symbol, the two with an area of their own included.
+// helper, an attachment, a collider, a camera, a PopcornFX emitter's burst and
+// a particle emitter 1's spray are 3D bodies in the viewport, and their icons
+// are those bodies seen flat; every other emitter is its family's symbol.
 // ============================================================================
 
 #include "whiteout/flakes/types.h"

@@ -103,6 +103,9 @@ private:
     void BuildIdentity(edit::EditSession& session, edit::wem::NodeTree& tree, u32 node);
     void BuildTransform(edit::EditSession& session, edit::wem::NodeTree& tree, u32 node);
     void BuildFlags(edit::EditSession& session, edit::wem::NodeTree& tree, u32 node);
+    /// Which of the document's profiles hold the selected nodes
+    /// (edit/profile_mask.h), one box per profile, mixed where they differ.
+    void BuildProfiles(edit::EditSession& session, const edit::wem::NodeTree& tree);
     /// The kind's own values. In node_payload_forms.cpp, with the forms.
     void BuildPayload(edit::EditSession& session, edit::wem::NodeTree& tree, u32 node);
     /// The constraints driving @p node, and a new one. In node_constraints.cpp.

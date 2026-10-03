@@ -726,7 +726,8 @@ wdx_add_test(mesh_edits_test mesh_edits_test.cpp
 # G16 — the pick: a CPU cast against the document's rest positions through
 # DocumentToRender, on a document in StarCraft II space at half scale.
 wdx_add_test(mesh_pick_test mesh_pick_test.cpp
-             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/mesh_pick.cpp")
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/mesh_pick.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/edit_scope.cpp")
 # ---- Edit Mode: the Skin workspace (EDIT_MODE_SKIN_DESIGN.md) ----
 # S4 — the posed cast: the identity trap on a StarCraft II document at a
 # non-unit scale, `deform` against the export's own hierarchy skinning, the
@@ -1255,6 +1256,35 @@ wdx_add_test(portrait_test portrait_test.cpp
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/extent_edits.cpp"
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/scene_edits.cpp"
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/portrait.cpp")
+# Profile masks on nodes and meshes: what each profile writes, the export
+# map, the derive, the journal entry and the selections; the node trees'
+# filter; the PopcornFX and particle emitter 1 gizmos.
+wdx_add_test(profile_mask_test profile_mask_test.cpp
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/node_shapes.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/edit_session.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/edit_step.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/uv_sets.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/uv_edit.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/tpose_edits.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/repose_edits.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/rig_edits.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/geometry_edits.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/profile_edits.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/edit_scope.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/skin_edits.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/skin_view.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/material_edits.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/mesh_edits.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/node_edits.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/anim_edits.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/anim_channels.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/anim_curves.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/anim_sample.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/skin_motion.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/skin_brush.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/extent_edits.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/profile_mask.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/node_filter.cpp")
 # The Workshop's Track Sets: the sets, their tracks, the clips that play them.
 wdx_add_test(track_set_edits_test track_set_edits_test.cpp
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/track_set_edits.cpp"
@@ -1574,7 +1604,7 @@ foreach(_edit_test edit_session_test node_edit_test node_create_test node_remove
                    node_link_test node_pick_test node_shapes_test node_emphasis_test
                    gizmo_math_test gizmo_handle_test
                    edit_space_test material_edits_test material_preview_test profile_edits_test
-                   anim_sample_test anim_mdx_roundtrip_test anim_clip_test anim_key_test anim_transfer_test track_set_edits_test scene_tools_test portrait_test
+                   anim_sample_test anim_mdx_roundtrip_test anim_clip_test anim_key_test anim_transfer_test track_set_edits_test scene_tools_test portrait_test profile_mask_test
                    timeline_math_test anim_live_mesh_test mix_test anim_layers_test pose_stage_edits_test physics_edits_test physics_select_test physics_fit_test physics_list_test physics_create_test physics_forces_test physics_wheel_test physics_tune_test physics_problems_test extent_edits_test anim_track_test
                    mesh_edits_test mesh_pick_test skin_pick_test skin_view_test
                    skin_edits_test skin_pose_test skin_organic_test element_pick_test
@@ -1625,6 +1655,9 @@ target_include_directories(model_formats_test PRIVATE
 # export name War3 (Mod)'s copy. Hand-built models and pixels, so a G0 test.
 wdx_add_test(export_texture_set_test export_texture_set_test.cpp)
 target_link_libraries(export_texture_set_test PRIVATE WhiteoutFlakesConvert)
+# Commit: an export published into a map, a campaign, a mod or an MPQ.
+wdx_add_test(archive_commit_test archive_commit_test.cpp)
+target_link_libraries(archive_commit_test PRIVATE WhiteoutFlakesConvert)
 # The effect-card unwrap the MDX export bakes WoW's two-texture cards into:
 # each texel reads its chart's UVs, cells turned or not, the atlas narrowed or
 # not. Hand-built cards, so a G0 test.
@@ -1723,7 +1756,7 @@ target_include_directories(viewer_convert_test PRIVATE
                            "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer"
                            "${WhiteoutFlakes_SOURCE_DIR}/tools/common")
 set(WDX_CONVERT_HEADERS
-    baked_texture.h cfx_text.h color_math.h corn_effect_build.h export_common.h export_options.h
+    archive_commit.h baked_texture.h cfx_text.h color_math.h corn_effect_build.h export_common.h export_options.h
     export_text.h export_texture_set.h gltf_export.h interchange_export.h fbx_export.h obj_export.h lod_simplify.h m2_corn_emitters.h
     m2_corn_lanes.h m2_corn_writer.h m3_export.h mdx_export.h process_run.h sc2_pbr_export.h
     texture_codec.h texture_io.h wc3_attachment_names.h wc3_to_sc2_export.h)

@@ -13,7 +13,9 @@
 #include <cmath>
 #include <cstring>
 #include <map>
+#include <memory>
 #include <set>
+#include <tuple>
 
 namespace whiteout::flakes {
 
@@ -39,6 +41,85 @@ bool Has(u32 flags, PF bit) {
 
 f32 Degamma(f32 c) {
     return c <= 0.04045f ? c / 12.92f : std::pow((c + 0.055f) / 1.055f, 2.4f);
+}
+
+/// The model's 12.1 header flags (`m2::GlobalFlag`), kept on its WoW set.
+u32 WowGlobalFlags(const wem::Document& doc, u32 model) {
+    const wem::ProfileMaterialSet* set = doc.models[model].setFor(wem::ProfileId::Wow);
+    return set != nullptr ? static_cast<u32>(set->native.value("globalFlags", 0)) : 0u;
+}
+
+/// `m2::GlobalFlag::SoftParticles`: the model's particles fade into the scene.
+constexpr u32 kM2SoftParticles = 0x1000;
+
+/// 12.1's soft-fade length, one per renderer here where the client draws one per
+/// particle: the half-extents' geometric mean in yards, clamped to [0.01, 2.5]
+/// (M2_FLAGS_RE.md §3.9), at the scale curve's mean over the life.
+f32 SoftnessDistance(const wem::M2ParticleEmitterPayload& e, f32 simUnit) {
+    std::vector<std::vector<f32>> values;
+    for (const Vector2f& s : e.scales) {
+        values.push_back({std::sqrt(std::fabs(s.x * s.y)) / simUnit});
+    }
+    const std::vector<CfxCurveKey> keys = CfxLifetimeKeys(e.scaleTimes, values);
+    f64 sum = 0.0;
+    constexpr u32 kSteps = 32;
+    for (u32 k = 0; k <= kSteps; ++k) {
+        const f32 t = static_cast<f32>(k) / static_cast<f32>(kSteps);
+        f32 v = keys.empty() ? 0.0f : keys.front().values[0];
+        for (std::size_t i = 1; i < keys.size(); ++i) {
+            if (t <= keys[i].time) {
+                const f32 span = keys[i].time - keys[i - 1].time;
+                const f32 u = span > 0.0f ? (t - keys[i - 1].time) / span : 1.0f;
+                v = keys[i - 1].values[0] + (keys[i].values[0] - keys[i - 1].values[0]) * std::clamp(u, 0.0f, 1.0f);
+                break;
+            }
+            v = keys[i].values[0];
+        }
+        sum += v;
+    }
+    const f32 mean = static_cast<f32>(sum / (kSteps + 1)) * 0.5f * (e.twinkleScale.x + e.twinkleScale.y);
+    return std::min(mean > 0.01f ? mean : 0.01f, 2.5f);
+}
+
+/// Whether 12.1 lights it (`CParticleEmitter2_SetupMaterial`, M2_FLAGS_RE.md
+/// §5.1d): not under flag 0x1 (which the multi-texture bake sets), as a
+/// refraction particle, or with blend 5 or 6.
+bool LitByWow(const wem::M2ParticleEmitterPayload& e) {
+    return !Has(e.flags, PF::Unlit) && !Has(e.flags, PF::Refraction) && e.blend != 5 && e.blend != 6;
+}
+
+/// The `DrawOrder` of emitter @p node's renderers. The game sorts draw calls,
+/// not particles: billboards with one texture, blend and inputs share a call,
+/// placed by the depth of its box's centre, so a model's calls swap as their
+/// centres pass. DrawOrder leads that key, the higher drawing later
+/// (`SortViewDrawCalls` 0x140305b20), so each group of emitters that would
+/// share a call takes a place in 12.1's order: priority plane, then its first
+/// emitter (for the emitter's own depth, which no call follows). Inside a group
+/// the game still sorts the particles together.
+u32 DrawOrderOf(const wem::Document& doc, u32 model, u32 node) {
+    const auto& nodes = doc.models[model].nodes.nodes;
+    using Key = std::tuple<i32, u32, u32, i64, bool>;
+    const auto keyOf = [&](std::size_t j) {
+        const auto& e = std::get<wem::M2ParticleEmitterPayload>(nodes[j].payload);
+        return Key{e.priorityPlane, e.texture, e.blend, nodes[j].native.value(kM2CornBakedAddNative, 0),
+                   LitByWow(e)};
+    };
+    // Each group's place: its plane and its first emitter.
+    std::map<Key, std::pair<i32, std::size_t>> groups;
+    for (std::size_t j = 0; j < nodes.size(); ++j) {
+        if (nodes[j].kind == wem::NodeKind::M2ParticleEmitter && !nodes[j].removed) {
+            groups.try_emplace(keyOf(j), std::get<0>(keyOf(j)), j);
+        }
+    }
+    const auto mine = groups.find(keyOf(node));
+    if (mine == groups.end()) {
+        return 0;
+    }
+    u32 order = 0;
+    for (const auto& [key, place] : groups) {
+        order += place < mine->second ? 1u : 0u;
+    }
+    return order;
 }
 
 // ---------------------------------------------------------------------------
@@ -104,6 +185,16 @@ std::vector<CfxCurveKey> M2CornCellCurve(const cross::M2CellReader& reader) {
         keys.push_back({1.0f, {static_cast<f32>(held)}});
     }
     return keys;
+}
+
+const char* CornGeneratedName(CornGeneratedTexture texture) {
+    switch (texture) {
+    case CornGeneratedTexture::CutoffLut:
+        return "wow_alpha_cutoff.dds";
+    case CornGeneratedTexture::LitOrm:
+        return "wow_lit_orm.dds";
+    }
+    return "";
 }
 
 std::string M2CornRefusal(const wem::M2ParticleEmitterPayload& e) {
@@ -217,7 +308,23 @@ public:
     Writer(const wem::Document& doc, u32 model, u32 node, const M2CornLanePlan& lanes,
            const M2CornOptions& options)
         : doc_(doc), model_(model), node_(node), lanes_(lanes), options_(options),
-          e_(std::get<wem::M2ParticleEmitterPayload>(doc.models[model].nodes.nodes[node].payload)) {}
+          e_(std::get<wem::M2ParticleEmitterPayload>(doc.models[model].nodes.nodes[node].payload)),
+          native_(&doc.models[model].nodes.nodes[node].native), samplers_(&ownSamplers_),
+          drawOrder_(DrawOrderOf(doc, model, node)) {
+        const auto found = options.foreign.find({model, node});
+        if (found != options.foreign.end()) {
+            foreign_ = &found->second;
+            particleModel_ = found->second.particleModelPath;
+        }
+    }
+
+    /// A trail emitter of @p parent's (M2_TRAIL_EMITTER_DESIGN.md): its own
+    /// Particles layer `w_trail<index>`, its samplers and renderers named apart
+    /// and written into the parent's files.
+    Writer(Writer& parent, const M2CornForeign::Trail& trail, const M2CornLanePlan& lanes, u32 index)
+        : doc_(parent.doc_), model_(parent.model_), node_(parent.node_), lanes_(lanes),
+          options_(parent.options_), e_(trail.emitter), native_(nullptr), samplers_(parent.samplers_),
+          drawOrder_(parent.drawOrder_), prefix_("w_t" + std::to_string(index) + "_"), trail_(true), trailTexture_(trail.texturePath) {}
 
     M2CornBundleText Write() {
         const u32 cells = std::max<u32>(e_.rows, 1) * std::max<u32>(e_.columns, 1);
@@ -225,24 +332,94 @@ public:
 
         WriteEmitter(cells, randomBase);
         WriteParticles(cells);
-        std::string list;
-        for (const Renderer& r : renderers_) {
-            list += (list.empty() ? "&" : ", &") + r.name;
+        // The trails the record names, each driven by every live particle: the
+        // client adopts at most four, and none that is itself a model particle,
+        // a trail of trails or a bone emitter (`AttachTrailEmitters`).
+        if (foreign_ != nullptr) {
+            for (const std::string& note : foreign_->notes) {
+                notes_.push_back(note);
+            }
+            for (const M2CornForeign::Trail& trail : foreign_->trails) {
+                const u32 k = static_cast<u32>(trails_.size());
+                if (k >= 4) {
+                    break;
+                }
+                if (!M2CornRefusal(trail.emitter).empty() || !trail.emitter.particleModel.empty() ||
+                    !trail.emitter.trailModel.empty()) {
+                    notes_.push_back("its trail emitter " + std::to_string(k) + " is not written: " +
+                                     (M2CornRefusal(trail.emitter).empty() ? std::string("its shape")
+                                                                           : M2CornRefusal(trail.emitter)));
+                    continue;
+                }
+                trailPlans_.push_back(std::make_unique<M2CornLanePlan>(M2CornStaticLanes(trail.emitter)));
+                auto writer = std::make_unique<Writer>(*this, trail, *trailPlans_.back(), k);
+                writer->WriteTrail();
+                WriteTrailDrive(*writer, k);
+                for (const std::string& note : writer->notes_) {
+                    notes_.push_back("its trail " + std::to_string(k) + ": " + note);
+                }
+                trails_.push_back(std::move(writer));
+            }
         }
-        particles_.properties.insert(particles_.properties.begin(), "Renderers = [" + list + "];");
+        particles_.properties.insert(particles_.properties.begin(), RendererList());
+        // Without the list cornsyrup drops the layer's `event` blocks, and a
+        // trail reads its payload as zeros: born on the world's origin.
+        if (!trails_.empty()) {
+            particles_.properties.insert(particles_.properties.begin(), "Events = [];");
+        }
 
         M2CornBundleText out;
         out.files.emplace_back("effect.cfx", EffectText());
         out.files.emplace_back("functions.cfx", FunctionsText());
-        out.files.emplace_back("samplers.cfx", samplers_.Text());
+        out.files.emplace_back("samplers.cfx", samplers_->Text());
         out.files.emplace_back("renderers.cfx", RenderersText());
         out.files.emplace_back("code.cfx", CodeText());
         out.textures = textures_;
+        out.generated = generated_;
+        for (const auto& trail : trails_) {
+            for (const CornGeneratedTexture g : trail->generated_) {
+                if (std::find(out.generated.begin(), out.generated.end(), g) == out.generated.end()) {
+                    out.generated.push_back(g);
+                }
+            }
+        }
         out.notes = notes_;
         return out;
     }
 
 private:
+    /// A trail's Particles layer, as a parent drives it: born where the
+    /// parent's particle is, in the world.
+    void WriteTrail() {
+        const u32 cells = std::max<u32>(e_.rows, 1) * std::max<u32>(e_.columns, 1);
+        payload_ = {{"w_origin", "f32x3"}, {"w_basecell", "f32"}};
+        if (Has(e_.flags, PF::WorldSpace)) {
+            notes_.push_back("it rides its emitter's frame in the client, and is written in the world's");
+        }
+        if (Has(e_.flags, PF::InheritVelocity)) {
+            notes_.push_back("its inherited velocity (its parent particle's) is not written");
+        }
+        WriteParticles(cells);
+        particles_.properties.insert(particles_.properties.begin(), RendererList());
+    }
+
+    std::string RendererList() const {
+        std::string list;
+        for (const Renderer& r : renderers_) {
+            list += (list.empty() ? "&" : ", &") + prefix_ + r.name;
+        }
+        return "Renderers = [" + list + "];";
+    }
+
+    /// The node native @p key, or @p fallback for a trail (no node of its own).
+    i64 Native(const char* key, i64 fallback) const {
+        return native_ != nullptr ? native_->value(key, fallback) : fallback;
+    }
+
+    /// A global sampler handle, named apart per trail.
+    std::string Handle(const std::string& name) const {
+        return prefix_ + name;
+    }
     const M2CornTrackRead& Track(M2CornTrack t) const {
         return lanes_.tracks[static_cast<std::size_t>(t)];
     }
@@ -268,14 +445,14 @@ private:
             if (keys.empty()) {
                 keys.push_back({0.0f, std::vector<f32>(comps, M2CornFillValue(track))});
             }
-            samplers_.Blank();
-            for (const std::string& line : Split(CfxCurve(name + "_curve", comps, keys))) {
-                samplers_.Line(line);
+            samplers_->Blank();
+            for (const std::string& line : Split(CfxCurve(Handle(name + "_curve"), comps, keys))) {
+                samplers_->Line(line);
             }
         }
         if (std::find_if(layer.samplers.begin(), layer.samplers.end(),
                          [&](const auto& s) { return s.first == name; }) == layer.samplers.end()) {
-            layer.samplers.emplace_back(name, name + "_curve");
+            layer.samplers.emplace_back(name, Handle(name + "_curve"));
         }
         program.Need(name, ctype);
         const std::string clock = "w_clock";
@@ -309,7 +486,7 @@ private:
 
     void WriteEmitter(u32 cells, bool randomBase) {
         Layer& L = emitter_;
-        L.properties = {"Events = [];", "NeedsEvolveOnDeath;", "metaData;"};
+        L.properties = {"Events = [];"};
         const bool squirt = Has(e_.flags, PF::Squirt);
         const bool inheritVelocity = Has(e_.flags, PF::InheritVelocity);
         const bool lod = !Has(e_.flags, PF::LodIgnoreDistance);
@@ -394,7 +571,9 @@ private:
         ev.Let("w_base", "f32", "w_basecell");
         const std::string rateKey = Read(L, ev, M2CornTrack::EmissionRate);
         const std::string enabled = Read(L, ev, M2CornTrack::Enabled);
-        std::string rate = "wow.rate(" + rateKey + ", " + CfxFloat(e_.emissionRateVariation) + ")";
+        const bool varies = e_.emissionRateVariation != 0.0f;
+        std::string rate = varies ? "wow.rate(" + rateKey + ", " + CfxFloat(e_.emissionRateVariation) + ")"
+                                  : "max(" + rateKey + ", 0.0)";
         if (lod) {
             // The client's distance fade, after the variation draw.
             ev.Let("w_lod", "f32", "wow.lod(w_now)");
@@ -415,6 +594,9 @@ private:
                                CfxFloat(static_cast<f32>(std::min<u32>(cap, 1u << 20))) + ")");
             ev.Store("w_sqlast", "w_keye");
             ev.Store("w_sqseen", "1.0");
+        } else if (varies) {
+            ev.Let("w_amt", "f32", "wow.emit_amount(w_rate, " + enabled + ")");
+            ev.Let("w_amount", "f32", PayDebt(L, ev, "w_debt", "w_amt", "w_db"));
         } else {
             ev.Let("w_amount", "f32", "wow.emit_amount(w_rate, " + enabled + ")");
         }
@@ -464,7 +646,9 @@ private:
             evElement_ = append("w_pev", "f32x3", "w_ev1", "w_ev1", 0);
         }
         if (ring_) {
-            varqElement_ = append("w_pq", "f32", "w_pq", "w_pq", 0);
+            if (LifeVaries()) {
+                varqElement_ = append("w_pq", "f32", "w_pq", "w_pq", 0);
+            }
             ageElement_ = append("w_pa", "f32", "w_pa", "w_pa", 0);
         }
         ev.lines.push_back("__e_Child.kick(" + chain + ");");
@@ -473,6 +657,21 @@ private:
         ev.Store("w_acc", "w_gen0.xy");
         ev.Store("w_prev", "w_now");
         notes_.push_back("its rate is written at full particle density");
+    }
+
+    /// What `generate` may take of @p amount. The client's accumulator is
+    /// signed, so a variation draw below zero drains it, but the game's
+    /// `generate` clamps its own at zero (`_BuildOutputGeneratorKeys`): the
+    /// part below zero waits in the field @p debt until later amounts pay it.
+    static std::string PayDebt(Layer& L, Program& ev, const std::string& debt, const std::string& amount,
+                               const std::string& tag) {
+        L.init.Need(debt, "f32");
+        L.init.Store(debt, "0.0");
+        ev.Need(debt, "f32");
+        ev.Let(tag + "r", "f32", debt);
+        ev.Let(tag + "s", "f32", tag + "r + " + amount);
+        ev.Store(debt, "min(" + tag + "s, 0.0)");
+        return "max(" + tag + "s, 0.0)";
     }
 
     /// The client's pool of @p cap slots as a ring of death times: the frame's
@@ -505,11 +704,14 @@ private:
         // What the second call spawned, which its rounding decides.
         ev.Let("w_got", "f32", "(w_gen.y - w_accum.y) as f32");
         ev.Let("w_pr", "f32", "rand(-1.0, 1.0)");
-        ev.Let("w_pq", "f32", "rand(-1.0, 1.0)");
+        if (LifeVaries()) {
+            ev.Let("w_pq", "f32", "rand(-1.0, 1.0)");
+        }
         ev.Let("w_pa", "f32", "w_pr * w_dt");
         const std::string life = Read(L, ev, M2CornTrack::Lifespan);
         ev.Let("w_death", "f32",
-               "w_ck + wow.life(w_pq, " + CfxFloat(e_.lifespanVariation) + ", " + life + ") - w_pa");
+               "w_ck + wow.life(" + std::string(LifeVaries() ? "w_pq" : "0.0") + ", " +
+                   CfxFloat(e_.lifespanVariation) + ", " + life + ") - w_pa");
         std::string rem = "w_got";
         std::array<std::string, kM2CornRingSlots> next;
         for (u32 k = 0; k < kM2CornRingSlots; ++k) {
@@ -535,7 +737,9 @@ private:
         Layer& L = particles_;
         L.attributes.insert("Game.Scale");
 
-        const bool modelSpace = Has(e_.flags, PF::WorldSpace); // 0x10 set: the emitter's frame
+        // 0x10 set: the emitter's frame. A trail is born in the world wherever
+        // its parent's particle is, and stays there.
+        const bool modelSpace = !trail_ && Has(e_.flags, PF::WorldSpace);
         const bool sphere = e_.emitterType == 2;
         const bool inheritBoneScale = Has(e_.flags, PF::InheritBoneScale);
         const bool unscaledVary = Has(e_.flags, PF::UnscaledSizeVariation);
@@ -560,9 +764,8 @@ private:
         // A multi-texture particle's baked sheet may hold variants of its
         // layers, one after another (§7): each particle draws one at birth, into
         // its base cell.
-        const wem::NodeNative& native = doc_.models[model_].nodes.nodes[node_].native;
-        const i64 variants = atlas ? native.value(kM2CornVariantsNative, 1) : 1;
-        const i64 stride = native.value(kM2CornVariantStrideNative, 0);
+        const i64 variants = atlas ? Native(kM2CornVariantsNative, 1) : 1;
+        const i64 stride = Native(kM2CornVariantStrideNative, 0);
         const bool varies = variants > 1 && stride > 0 && keyedCell;
         // The base cell rides with the particle for whichever track is keyed.
         const bool needBase = keyedCell || (tails && atlas && !tailCells.empty());
@@ -578,15 +781,21 @@ private:
         atlas_ = atlas;
 
         // The per-particle draws: [cell] then size jitter, and the spin's own
-        // stream from the same start, as the client reads its seed.
+        // stream from the same start, as the client reads its seed. None past
+        // the last a variation reads.
         const u32 drawsForSize = randomCell ? 1u : 0u;
-        const u32 draws = std::max<u32>(drawsForSize + (unscaledVary ? 2u : 1u), spins ? 2u : 0u);
+        const bool jitterX = e_.scaleVariation.x != 0.0f;
+        const bool jitterY = unscaledVary && e_.scaleVariation.y != 0.0f;
+        const u32 spinDraws = (e_.baseSpinVariation != 0.0f ? 1u : 0u) + (e_.spinVariation != 0.0f ? 1u : 0u);
+        const u32 draws = std::max<u32>(drawsForSize + (jitterY ? 2u : jitterX ? 1u : 0u), spinDraws);
 
         Program& in = L.init;
         in.Need("w_pos", "f32x3");
         in.Need("w_vel", "f32x3");
         in.Need("w_age", "f32");
-        in.Need("w_varq", "f32");
+        if (LifeVaries()) {
+            in.Need("w_varq", "f32");
+        }
         for (u32 d = 0; d < draws; ++d) {
             in.Need("w_r" + std::to_string(d), "f32");
         }
@@ -669,14 +878,21 @@ private:
             // The Emitter drew them, to know when this particle frees its slot.
             in.Let("w_a", "f32", "extractPayloadElementF1(" + std::to_string(ageElement_) + ")");
             in.Store("w_age", "w_a");
-            in.Let("w_q", "f32", "extractPayloadElementF1(" + std::to_string(varqElement_) + ")");
+            if (LifeVaries()) {
+                in.Let("w_q", "f32", "extractPayloadElementF1(" + std::to_string(varqElement_) + ")");
+            }
         } else {
-            in.Let("w_a", "f32", "rand(-1.0, 1.0)");
-            in.Let("w_dt", "f32", "scene.dt");
-            in.Store("w_age", "w_a * w_dt");
-            in.Let("w_q", "f32", "rand(-1.0, 1.0)");
+            // 12.1 draws a newborn's age within a frame either side of zero; the
+            // game reads `scene.dt` as 0 in init, and steps each newborn by what
+            // is left of its frame instead.
+            in.Store("w_age", "0.0");
+            if (LifeVaries()) {
+                in.Let("w_q", "f32", "rand(-1.0, 1.0)");
+            }
         }
-        in.Store("w_varq", "w_q");
+        if (LifeVaries()) {
+            in.Store("w_varq", "w_q");
+        }
         if (follow) {
             in.Let("w_lo0", "f32x3", "wow.origin()");
             in.Store("w_lo", "w_lo0");
@@ -707,8 +923,8 @@ private:
             in.Store("w_neg", "select(w_n < 0.5, 1.0, 0.0)");
         }
         const std::string lifeAtBirth = Read(L, in, M2CornTrack::Lifespan);
-        in.lines.push_back("self.invLife = rcp(wow.life(w_q, " + CfxFloat(e_.lifespanVariation) + ", " +
-                           lifeAtBirth + "));");
+        in.lines.push_back("self.invLife = rcp(wow.life(" + std::string(LifeVaries() ? "w_q" : "0.0") + ", " +
+                           CfxFloat(e_.lifespanVariation) + ", " + lifeAtBirth + "));");
         in.Store("Enabled", "true");
 
         // --- evolve: one WoW step, then what the particle looks like.
@@ -716,7 +932,9 @@ private:
         ev.Need("w_pos", "f32x3");
         ev.Need("w_vel", "f32x3");
         ev.Need("w_age", "f32");
-        ev.Need("w_varq", "f32");
+        if (LifeVaries()) {
+            ev.Need("w_varq", "f32");
+        }
         for (u32 d = 0; d < draws; ++d) {
             ev.Need("w_r" + std::to_string(d), "f32");
         }
@@ -734,11 +952,9 @@ private:
         }
         if (twinkles_) {
             ev.Need("w_tseed", "f32");
-            ev.Need("Enabled", "bool");
         }
         ev.Need("Position", "f32x3");
         ev.Need("Color", "f32x4");
-        ev.Need(size2d ? "w_size2" : "Size", size2d ? "f32x2" : "f32");
         if (atlas) {
             ev.Need("w_cell", "f32");
         }
@@ -750,7 +966,9 @@ private:
         ev.Let("w_p", "f32x3", "w_pos");
         ev.Let("w_v", "f32x3", "w_vel");
         ev.Let("w_ag", "f32", "w_age");
-        ev.Let("w_vq", "f32", "w_varq");
+        if (LifeVaries()) {
+            ev.Let("w_vq", "f32", "w_varq");
+        }
         for (u32 d = 0; d < draws; ++d) {
             ev.Let("w_x" + std::to_string(d), "f32", "w_r" + std::to_string(d));
         }
@@ -799,7 +1017,8 @@ private:
             ev.lines.push_back("self.kill(dot(w_disp, w_rel) > 0.0);");
         }
         const std::string life = Read(L, ev, M2CornTrack::Lifespan);
-        ev.Let("w_life", "f32", "wow.life(w_vq, " + CfxFloat(e_.lifespanVariation) + ", " + life + ")");
+        ev.Let("w_life", "f32", "wow.life(" + std::string(LifeVaries() ? "w_vq" : "0.0") + ", " +
+                                    CfxFloat(e_.lifespanVariation) + ", " + life + ")");
         ev.Let("w_t", "f32", "w_age1 / w_life");
         ev.lines.push_back("self.lifeRatio = w_t;");
         ev.Store("w_pos", "w_p1");
@@ -814,21 +1033,27 @@ private:
             alphas.push_back({a});
         }
         ev.Let("w_rgb", "f32x3", rgb);
-        if (e_.blend == 1 && AlphaKeyed()) {
-            // Unblended in the client: its alpha curve draws nothing.
-            ev.Store("Color", "#f32x4(w_rgb.x, w_rgb.y, w_rgb.z, 1.0)");
-        } else {
+        // The colour is stored where the draw point is known, under the
+        // camera fade (`WriteColour`).
+        // An alpha-keyed quad is unblended in the client: its alpha curve
+        // draws nothing.
+        keyedOpaque_ = e_.blend == 1 && AlphaKeyed();
+        if (!keyedOpaque_) {
             const std::string alpha = LifetimeCurve(L, ev, "w_alpha", 1, e_.alphaTimes, alphas);
             ev.Let("w_al", "f32", alpha);
-            ev.Store("Color", "#f32x4(w_rgb.x, w_rgb.y, w_rgb.z, w_al)");
         }
-        // The EXP2 cutoff (`a >= c ? a : 0` at every vertex) reaches a
-        // multi-texture effect through its sheet, which the bake cuts frame by
-        // frame and then clears; one left here is a single-texture emitter's,
-        // and the AlphaRemap LUT that would carry it is P3 (§6.8).
+        // The EXP2 cutoff: 12.1 masks where the texture's alpha is under it
+        // (`particle_mod`). A multi-texture effect's reaches it through its
+        // sheet, which the bake cuts frame by frame and then clears; one left
+        // here is a single-texture emitter's, drawn by AlphaRemap (`WriteColour`).
         if (std::any_of(e_.alphaCutoffs.begin(), e_.alphaCutoffs.end(),
                         [](const f32 c) { return c > 0.0f; })) {
-            notes_.push_back("its alpha cutoff is not drawn: that needs the AlphaRemap LUT (P3)");
+            std::vector<std::vector<f32>> cutoffs;
+            for (const f32 c : e_.alphaCutoffs) {
+                cutoffs.push_back({c});
+            }
+            ev.Let("w_cut", "f32", LifetimeCurve(L, ev, "w_cutoff", 1, e_.alphaCutoffTimes, cutoffs));
+            cutoff_ = true;
         }
 
         // Size: the scale curve, the jitter, the twinkle's constant, the bone.
@@ -848,11 +1073,11 @@ private:
             for (u32 k = 0; k < 128; ++k) {
                 table.push_back({static_cast<f32>(k) / 127.0f, {entries[k]}});
             }
-            samplers_.Blank();
-            for (const std::string& line : Split(CfxCurve("w_twinkleCurve", 1, table))) {
-                samplers_.Line(line);
+            samplers_->Blank();
+            for (const std::string& line : Split(CfxCurve(Handle("w_twinkleCurve"), 1, table))) {
+                samplers_->Line(line);
             }
-            L.samplers.emplace_back("w_twinkle", "w_twinkleCurve");
+            L.samplers.emplace_back("w_twinkle", Handle("w_twinkleCurve"));
             ev.Need("w_twinkle", "samplerCurve1C");
             ev.Let("w_tsd", "f32", "w_tseed");
             ev.Let("w_tt", "f32", "wow.twinkle_time(w_tsd, w_age1, " + CfxFloat(e_.twinkleSpeed) + ")");
@@ -866,24 +1091,27 @@ private:
             L.attributes.insert("Game.Scale");
             factor += " * sqrt(w_bone)";
         }
-        const std::string sx = "w_x" + std::to_string(drawsForSize);
+        // The half-extents; each quad takes them into its own size field
+        // (`WriteDraw`).
+        const std::string jx = jitterX ? "wow.size_jitter(w_x" + std::to_string(drawsForSize) + ", " +
+                                             CfxFloat(e_.scaleVariation.x) + ")"
+                                       : std::string("1.0");
         if (size2d) {
             ev.Let("w_sz", "f32x3", LifetimeCurve(L, ev, "w_scale", 3, e_.scaleTimes, scales));
-            ev.Let("w_jx", "f32", "wow.size_jitter(" + sx + ", " + CfxFloat(e_.scaleVariation.x) + ")");
+            ev.Let("w_jx", "f32", jx);
             ev.Let("w_jy", "f32",
-                   unscaledVary ? "wow.size_jitter(w_x" + std::to_string(drawsForSize + 1) + ", " +
-                                      CfxFloat(e_.scaleVariation.y) + ")"
-                                : std::string("w_jx"));
+                   !unscaledVary ? std::string("w_jx")
+                   : jitterY     ? "wow.size_jitter(w_x" + std::to_string(drawsForSize + 1) + ", " +
+                                       CfxFloat(e_.scaleVariation.y) + ")"
+                                 : std::string("1.0"));
             ev.Let("w_f", "f32", factor);
             ev.Let("w_hx", "f32", "w_sz.x * w_jx * w_f");
             ev.Let("w_hy", "f32", "w_sz.y * w_jy * w_f");
-            ev.Store("w_size2", "#f32x2(w_hx, w_hy)");
         } else {
             ev.Let("w_sz", "f32", LifetimeCurve(L, ev, "w_scale", 1, e_.scaleTimes, scales));
-            ev.Let("w_j", "f32", "wow.size_jitter(" + sx + ", " + CfxFloat(e_.scaleVariation.x) + ")");
+            ev.Let("w_j", "f32", jx);
             ev.Let("w_f", "f32", factor);
             ev.Let("w_hx", "f32", "w_sz * w_j * w_f");
-            ev.Store("Size", "w_hx");
         }
 
         // Spin: the base and rate draws come off the seed's own stream, from
@@ -963,11 +1191,11 @@ private:
         }
         for (const auto& [name, keys] : {std::pair{std::string("w_spline"), points},
                                          std::pair{std::string("w_tangent"), tangents}}) {
-            samplers_.Blank();
-            for (const std::string& line : Split(CfxCurve(name + "Curve", 3, keys))) {
-                samplers_.Line(line);
+            samplers_->Blank();
+            for (const std::string& line : Split(CfxCurve(Handle(name + "Curve"), 3, keys))) {
+                samplers_->Line(line);
             }
-            L.samplers.emplace_back(name, name + "Curve");
+            L.samplers.emplace_back(name, Handle(name + "Curve"));
             in.Need(name, "samplerCurve3C");
         }
         in.Let("w_local", "f32x3", "w_spline.sample(w_st)");
@@ -978,11 +1206,11 @@ private:
     /// masked into the sheet.
     void WriteCells(Layer& L, Program& ev, const cross::M2CellReader& reader, const std::string& field,
                     const std::string& tag, u32 cells) {
-        const std::string curve = "w_" + tag + "cellCurve";
+        const std::string curve = Handle("w_" + tag + "cellCurve");
         const std::string sampler = "w_" + tag + "cells";
-        samplers_.Blank();
+        samplers_->Blank();
         for (const std::string& line : Split(CfxCurve(curve, 1, M2CornCellCurve(reader)))) {
-            samplers_.Line(line);
+            samplers_->Line(line);
         }
         L.samplers.emplace_back(sampler, curve);
         ev.Need(sampler, "samplerCurve1C");
@@ -1008,15 +1236,21 @@ private:
         const bool velocity = Has(e_.flags, PF::VelocityOrient);
         const bool xy = Has(e_.flags, PF::XYQuad);
         const bool offset = spins && !xy && Has(e_.flags, PF::OffsetHeadBySpin);
-        const std::string shown = twinkles_ ? std::string("w_shown") : std::string("true");
 
         ev.Let("w_cp", "f32x3", modelSpace ? "wow.now_to_world(w_p1)" : "w_p1");
+        if (!particleModel_.empty()) {
+            // A model particle draws its model and no quad.
+            ev.Store("Position", "w_cp");
+            WriteColour(ev, "w_cp");
+            WriteModel(ev, modelSpace);
+            return;
+        }
         if (velocity || tails) {
             ev.Let("w_vw", "f32x3", modelSpace ? "wow.now_dir_to_world(w_v1)" : "w_v1");
         }
         if (velocity) {
             // Each side its own comparison: `lnot` of one is `~1` in our
-            // runtime, which a renderer's Enabled reads as on.
+            // runtime.
             ev.Let("w_vl2", "f32", "dot(w_vw, w_vw)");
             ev.Let("w_still", "bool", "w_vl2 <= 0.00000023841858");
             ev.Let("w_moving", "bool", "w_vl2 > 0.00000023841858");
@@ -1029,20 +1263,31 @@ private:
             centre = "w_c";
         }
         ev.Store("Position", centre);
+        WriteColour(ev, centre);
+        if (xy) {
+            WriteXyPlane(ev, modelSpace, velocity, spins);
+        }
+
+        // The plain quad's half-extents.
+        const std::string headSize = size2d_ ? "w_size2" : "Size";
+        std::vector<std::string> head{HalfX()};
+        if (size2d_) {
+            head.push_back(HalfY());
+        }
 
         // The head: one renderer, or two for a velocity-oriented one.
-        const auto flat = [&](const std::string& name, bool rotates, const std::string& enabled) {
+        const auto flat = [&](const std::string& name, bool rotates) {
             Renderer r{name, "ScreenAligned", size2d_, {}};
             r.binds.emplace_back("Position", "Position");
-            r.binds.emplace_back(size2d_ ? "w_size2" : "Size", size2d_ ? "SizeScale2" : "SizeScale");
+            if (xy && velocity) {
+                r.size2d = true;
+                r.binds.emplace_back("w_xysize", "SizeScale2");
+            } else {
+                r.binds.emplace_back(headSize, size2d_ ? "SizeScale2" : "SizeScale");
+            }
             r.binds.emplace_back("Color", "Color");
             if (xy) {
-                // In the world's XY plane about +Z, spun there.
                 r.mode = "PlaneAligned";
-                ev.Need("w_xyaxis", "f32x3");
-                ev.Need("w_xynormal", "f32x3");
-                ev.Store("w_xyaxis", "wow.xy_axis(" + std::string(spins ? "w_ang" : "0.0") + ")");
-                ev.Store("w_xynormal", "#f32x3(0.0, 0.0, 1.0)");
                 r.binds.emplace_back("w_xyaxis", "Axis0");
                 r.binds.emplace_back("w_xynormal", "Axis1");
             } else if (rotates) {
@@ -1053,23 +1298,20 @@ private:
             if (atlas_) {
                 r.binds.emplace_back("w_cell", "TextureID");
             }
-            r.binds.emplace_back(enabled, "Enabled");
+            r.binds.emplace_back("Enabled", "Enabled");
             renderers_.push_back(std::move(r));
         };
-        if (heads && velocity) {
+        if (heads && velocity && !xy) {
             // On the camera's plane, along where the velocity points there,
             // its x extent foreshortened by how much of it points at the
             // viewer — the client's own construction.
             Renderer r{"w_head", "PlaneAligned", true, {}};
             ev.Need("w_vup", "f32x3");
             ev.Need("w_vnormal", "f32x3");
-            ev.Need("w_vsize", "f32x2");
             ev.Store("w_vup", "wow.velocity_up(w_vw)");
             ev.Store("w_vnormal", "wow.view_normal()");
             ev.Let("w_valong", "f32", "wow.velocity_along(w_vw, " + HalfX() + ")");
-            ev.Store("w_vsize", "#f32x2(w_valong, " + HalfY() + ")");
-            ev.Need("Enabled", "bool");
-            ev.Store("Enabled", shown == "true" ? std::string("w_moving") : shown + " & w_moving");
+            StoreSize(ev, "w_vsize", Shown(ev, "w_vshow", "w_moving"), {"w_valong", HalfY()});
             r.binds.emplace_back("Position", "Position");
             r.binds.emplace_back("w_vsize", "SizeScale2");
             r.binds.emplace_back("w_vup", "Axis0");
@@ -1080,14 +1322,13 @@ private:
             }
             r.binds.emplace_back("Enabled", "Enabled");
             renderers_.push_back(std::move(r));
-            ev.Need("w_senabled", "bool");
-            ev.Store("w_senabled", shown == "true" ? std::string("w_still") : shown + " & w_still");
-            flat("w_still", spins, "w_senabled");
+            StoreSize(ev, headSize, Shown(ev, "w_sshow", "w_still"), head);
+            flat("w_still", spins);
         } else if (heads) {
-            if (twinkles_) {
-                ev.Store("Enabled", shown);
+            if (!(xy && velocity)) {
+                StoreSize(ev, headSize, Shown(ev, "", "true"), head);
             }
-            flat("w_head", spins, "Enabled");
+            flat("w_head", spins);
         }
 
         if (tails) {
@@ -1099,9 +1340,6 @@ private:
             ev.Need("w_tpos", "f32x3");
             ev.Need("w_tup", "f32x3");
             ev.Need("w_tnormal", "f32x3");
-            ev.Need("w_tsize", "f32x2");
-            ev.Need("w_tenabled", "bool");
-            ev.Need("w_stenabled", "bool");
             ev.Let("w_tneg", "f32", "0.0 - w_tlen");
             ev.Let("w_tail", "f32x3", "w_vw * w_tneg.xxx");
             ev.Let("w_thalf", "f32", "0.5");
@@ -1119,14 +1357,12 @@ private:
             ev.Let("w_tng", "f32", "max(sqrt(dot(w_tn, w_tn)), 0.000001)");
             ev.Store("w_tup", "w_tu");
             ev.Store("w_tnormal", "w_tn / w_tng.xxx");
-            ev.Store("w_tsize", "#f32x2(w_tl * w_thalf, w_twl)");
             // (1/36)²: under a thirty-sixth of a yard on the camera's plane.
             const std::string least = CfxFloat(kTailMinPlane * kTailMinPlane);
             ev.Let("w_tpl2", "f32", "wow.plane_len2(w_tail)");
             ev.Let("w_tlong", "bool", "w_tpl2 >= " + least);
             ev.Let("w_tshort", "bool", "w_tpl2 < " + least);
-            ev.Store("w_tenabled", shown == "true" ? std::string("w_tlong") : shown + " & w_tlong");
-            ev.Store("w_stenabled", shown == "true" ? std::string("w_tshort") : shown + " & w_tshort");
+            StoreSize(ev, "w_tsize", Shown(ev, "w_tshow", "w_tlong"), {"w_tl * w_thalf", "w_twl"});
             Renderer tail{"w_tail", "PlaneAligned", true, {}};
             tail.binds.emplace_back("w_tpos", "Position");
             tail.binds.emplace_back("w_tsize", "SizeScale2");
@@ -1136,25 +1372,269 @@ private:
             if (atlas_) {
                 tail.binds.emplace_back("w_tcell", "TextureID");
             }
-            tail.binds.emplace_back("w_tenabled", "Enabled");
+            tail.binds.emplace_back("Enabled", "Enabled");
             renderers_.push_back(std::move(tail));
             // The stub: the head's plain screen quad, unspun, in the tail's cell.
+            StoreSize(ev, "w_stsize", Shown(ev, "w_stshow", "w_tshort"), head);
             Renderer stub{"w_stub", "ScreenAligned", size2d_, {}};
             stub.binds.emplace_back("Position", "Position");
-            stub.binds.emplace_back(size2d_ ? "w_size2" : "Size", size2d_ ? "SizeScale2" : "SizeScale");
+            stub.binds.emplace_back("w_stsize", size2d_ ? "SizeScale2" : "SizeScale");
             stub.binds.emplace_back("Color", "Color");
             if (atlas_) {
                 stub.binds.emplace_back("w_tcell", "TextureID");
             }
-            stub.binds.emplace_back("w_stenabled", "Enabled");
+            stub.binds.emplace_back("Enabled", "Enabled");
             renderers_.push_back(std::move(stub));
         }
+    }
+
+    /// The gate of a quad shown where @p when holds, and the twinkle shows it:
+    /// @p when itself without a twinkle, else a local @p name.
+    std::string Shown(Program& ev, const std::string& name, const std::string& when) {
+        if (!twinkles_) {
+            return when;
+        }
+        if (when == "true") {
+            return "w_shown";
+        }
+        ev.Let(name, "bool", "w_shown & " + when);
+        return name;
+    }
+
+    /// Stores @p comps into the size field @p field, zero where @p gate does
+    /// not hold. A quad is hidden by its size: Enabled stays the constant
+    /// `true`, as on every shipped renderer, because the game sizes a page's
+    /// vertices by its enabled particles while Blizzard's hide task
+    /// (`pkParticleHideTask` 0x1403B8720) writes them for every particle, past
+    /// the page's range.
+    static void StoreSize(Program& ev, const std::string& field, const std::string& gate,
+                          const std::vector<std::string>& comps) {
+        std::string value;
+        for (const std::string& c : comps) {
+            value += (value.empty() ? "" : ", ") + (gate == "true" ? c : "select(" + gate + ", " + c + ", 0.0)");
+        }
+        if (comps.size() == 1) {
+            ev.Need(field, "f32");
+            ev.Store(field, value);
+            return;
+        }
+        const std::string type = "f32x" + std::to_string(comps.size());
+        ev.Need(field, type);
+        ev.Store(field, "#" + type + "(" + value + ")");
+    }
+
+    /// Whether the quad is premultiplied (blend 7, unless its sheet was baked
+    /// for an add): 12.1 then takes the opacity factor on the colour too.
+    bool Premultiplied() const {
+        return e_.blend == 7 && Native(kM2CornBakedAddNative, 0) == 0;
+    }
+
+    /// The colour at @p centre, under 12.1's camera fade (`particle_mod`,
+    /// M2_FLAGS_RE.md §5.1d) on the opacity, and on the colour too where the
+    /// quad is premultiplied; an alpha-keyed quad is unblended and takes none.
+    /// Under a cutoff, AlphaRemap's cursor is the cutoff times that alpha, so
+    /// its map compares the texture's alpha alone.
+    void WriteColour(Program& ev, const std::string& centre) {
+        std::string alpha = "1.0";
+        std::string rgb = "w_rgb";
+        if (!keyedOpaque_) {
+            ev.Let("w_cf", "f32", "wow.camera_fade(" + centre + ")");
+            ev.Let("w_alf", "f32", "w_al * w_cf");
+            alpha = "w_alf";
+            if (Premultiplied()) {
+                ev.Let("w_rgbf", "f32x3", "w_rgb * w_cf.xxx");
+                rgb = "w_rgbf";
+            }
+        }
+        ev.Store("Color", "#f32x4(" + rgb + ".x, " + rgb + ".y, " + rgb + ".z, " + alpha + ")");
+        if (cutoff_) {
+            ev.Need("w_cursor", "f32");
+            ev.Store("w_cursor", keyedOpaque_ ? std::string("w_cut") : "w_cut * " + alpha);
+            if (Premultiplied()) {
+                notes_.push_back("its alpha cutoff clears only the alpha of its premultiplied quads, whose "
+                                 "colour still adds where the client cuts it");
+            }
+        }
+    }
+
+    /// XYQuad's plane (`RenderParticlesPrep` 0x141963990, `IBuildVertices_Unlit_A`):
+    /// particle space's X and Y (the emitter's frame, divided by its X axis'
+    /// length, for a model-space emitter; the world's otherwise), spun about
+    /// their normal. Under VelocityOrient the plane's X turns toward the
+    /// velocity's XY there and shortens by how little of the velocity lies in
+    /// the plane, and a velocity along the normal leaves no quad.
+    void WriteXyPlane(Program& ev, bool modelSpace, bool velocity, bool spins) {
+        if (modelSpace) {
+            ev.Let("w_qx0", "f32x3", "wow.now_dir_to_world(#f32x3(1.0, 0.0, 0.0))");
+            ev.Let("w_qy0", "f32x3", "wow.now_dir_to_world(#f32x3(0.0, 1.0, 0.0))");
+            ev.Let("w_ql", "f32", "max(sqrt(dot(w_qx0, w_qx0)), 0.000001)");
+            ev.Let("w_qx", "f32x3", "w_qx0 / w_ql.xxx");
+            ev.Let("w_qy", "f32x3", "w_qy0 / w_ql.xxx");
+        } else {
+            ev.Let("w_qx", "f32x3", "#f32x3(1.0, 0.0, 0.0)");
+            ev.Let("w_qy", "f32x3", "#f32x3(0.0, 1.0, 0.0)");
+        }
+        ev.Let("w_qn", "f32x3", "wow.unit(cross(w_qx, w_qy))");
+        std::string ex = "w_qx";
+        std::string ey = "w_qy";
+        if (velocity) {
+            ev.Let("w_qa", "f32", "0.0 - w_v1.x");
+            ev.Let("w_qb", "f32", "0.0 - w_v1.y");
+            ev.Let("w_qab2", "f32", "w_qa * w_qa + w_qb * w_qb");
+            ev.Let("w_qv2", "f32", "dot(w_v1, w_v1)");
+            ev.Let("w_qturn", "bool", "w_qv2 > 0.00000023841858");
+            ev.Let("w_qin", "bool", "w_qab2 > 0.00000023841858");
+            ev.Let("w_qr", "f32", "select(w_qin, 1.0 / sqrt(max(w_qab2, 0.000000000001)), 0.0)");
+            ev.Let("w_qra", "f32", "w_qa * w_qr");
+            ev.Let("w_qrb", "f32", "w_qb * w_qr");
+            ev.Let("w_ex", "f32x3", "select(w_qturn, w_qx * w_qra.xxx + w_qy * w_qrb.xxx, w_qx)");
+            ev.Let("w_ey", "f32x3", "select(w_qturn, w_qy * w_qra.xxx - w_qx * w_qrb.xxx, w_qy)");
+            ev.Let("w_qin1", "f32", "select(w_qin, 1.0, 0.0)");
+            ev.Let("w_qkeep", "f32", "select(w_qturn, w_qin1, 1.0)");
+            ev.Let("w_qk", "f32", "select(w_qturn, w_qin1 * sqrt(w_qab2 / max(w_qv2, 0.000000000001)), 1.0)");
+            StoreSize(ev, "w_xysize", Shown(ev, "", "true"), {HalfX() + " * w_qk", HalfY() + " * w_qkeep"});
+            ex = "w_ex";
+            ey = "w_ey";
+        }
+        ev.Need("w_xyaxis", "f32x3");
+        ev.Need("w_xynormal", "f32x3");
+        ev.Store("w_xyaxis", "wow.xy_up(" + ex + ", " + ey + ", " + std::string(spins ? "w_ang" : "0.0") + ")");
+        ev.Store("w_xynormal", "w_qn");
+    }
+
+    /// A model particle (`RenderParticle(CModelParticle&)` 0x1016a35d0; our
+    /// `ModelParticleEmitter::TransformFor`): the model at the particle,
+    /// scaled by the scale curve with Z the mean of the two, tumbling about
+    /// the axis drawn at birth, then turned by its emitter, as it was at birth
+    /// in the world and live in the emitter's frame. Warcraft III's Mesh
+    /// renderer makes a model of each particle and binds it no colour.
+    void WriteModel(Program& ev, bool modelSpace) {
+        Layer& L = particles_;
+        ev.Let("w_msx", "f32", size2d_ ? "w_sz.x * w_f" : "w_sz * w_f");
+        ev.Let("w_msy", "f32", size2d_ ? "w_sz.y * w_f" : "w_msx");
+        ev.Let("w_ms", "f32", "Wc3.Attributes.Scale");
+        ev.Let("w_msz", "f32", "(w_msx + w_msy) * 0.5");
+        StoreSize(ev, "w_msize", Shown(ev, "", "true"), {"w_msx * w_ms", "w_msy * w_ms", "w_msz * w_ms"});
+
+        // The tumble's three draws (`CreateParticle(CModelParticle&)`
+        // 0x1016a08e0): min + u*range on X but range*(1 + u) on Y and Z, as the
+        // client reads it; NegateSpinRandom flips each on a draw of its own.
+        Program& in = L.init;
+        in.Need("w_tumble", "f32x3");
+        const Vector3f lo = e_.tumbleMin;
+        const Vector3f span{e_.tumbleMax.x - lo.x, e_.tumbleMax.y - lo.y, e_.tumbleMax.z - lo.z};
+        in.Let("w_tu0", "f32", "rand(0.0, 1.0)");
+        in.Let("w_tu1", "f32", "rand(0.0, 1.0)");
+        in.Let("w_tu2", "f32", "rand(0.0, 1.0)");
+        std::string omega = "#f32x3(" + CfxFloat(lo.x) + " + w_tu0 * " + CfxFloat(span.x) + ", " +
+                            CfxFloat(span.y) + " * (1.0 + w_tu1), " + CfxFloat(span.z) + " * (1.0 + w_tu2))";
+        if (Has(e_.flags, PF::NegateSpinRandom)) {
+            in.Let("w_om0", "f32x3", omega);
+            in.Let("w_ts0", "f32", "rand(0.0, 1.0)");
+            in.Let("w_ts1", "f32", "rand(0.0, 1.0)");
+            in.Let("w_ts2", "f32", "rand(0.0, 1.0)");
+            in.Let("w_tsx", "f32", "select(w_ts0 < 0.5, 1.0, -1.0)");
+            in.Let("w_tsy", "f32", "select(w_ts1 < 0.5, 1.0, -1.0)");
+            in.Let("w_tsz", "f32", "select(w_ts2 < 0.5, 1.0, -1.0)");
+            omega = "w_om0 * #f32x3(w_tsx, w_tsy, w_tsz)";
+        }
+        in.Store("w_tumble", omega);
+        if (modelSpace) {
+            ev.Let("w_mbx", "f32x3", "wow.unit(wow.now_dir_to_world(#f32x3(1.0, 0.0, 0.0)))");
+            ev.Let("w_mby", "f32x3", "wow.unit(wow.now_dir_to_world(#f32x3(0.0, 1.0, 0.0)))");
+            ev.Let("w_mbz", "f32x3", "wow.unit(wow.now_dir_to_world(#f32x3(0.0, 0.0, 1.0)))");
+            ev.Let("w_mb", "f32x4", "wow.quat_from_axes(w_mbx, w_mby, w_mbz)");
+        } else {
+            in.Need("w_mbasis", "f32x4");
+            in.Let("w_mbx", "f32x3", "wow.unit(wow.birth_dir_to_world(#f32x3(1.0, 0.0, 0.0)))");
+            in.Let("w_mby", "f32x3", "wow.unit(wow.birth_dir_to_world(#f32x3(0.0, 1.0, 0.0)))");
+            in.Let("w_mbz", "f32x3", "wow.unit(wow.birth_dir_to_world(#f32x3(0.0, 0.0, 1.0)))");
+            in.Store("w_mbasis", "wow.quat_from_axes(w_mbx, w_mby, w_mbz)");
+            ev.Need("w_mbasis", "f32x4");
+            ev.Let("w_mb", "f32x4", "w_mbasis");
+        }
+        ev.Need("w_tumble", "f32x3");
+        ev.Let("w_om", "f32x3", "w_tumble");
+        ev.Let("w_mt", "f32x4", "wow.tumble(w_om, w_age1)");
+        ev.Need("w_morient", "orientation");
+        ev.Store("w_morient", "orientation_mult(transmute::<orientation>(w_mb), transmute::<orientation>(w_mt))");
+
+        Renderer r{"w_model", "", false, {}};
+        r.geometry = "Mesh";
+        r.path = particleModel_;
+        r.binds.emplace_back("Position", "Position");
+        r.binds.emplace_back("w_msize", "SizeScale");
+        r.binds.emplace_back("w_morient", "Orientation");
+        renderers_.push_back(std::move(r));
+        notes_.push_back("its particles are models, which Warcraft III draws without the particle's "
+                         "colour and alpha");
+    }
+
+    /// Trail @p k, driven by every live particle (`UpdateLiveParticle`
+    /// 0x1016aa080): each emits the trail's rate a second, born on the
+    /// particle (M2_TRAIL_EMITTER_DESIGN.md D1). The client's trail keeps one
+    /// accumulator for all its parents; each particle keeps its own here.
+    void WriteTrailDrive(const Writer& trail, u32 k) {
+        Layer& L = particles_;
+        const std::string n = std::to_string(k);
+        const std::string acc = "w_ta" + n;
+        const std::string event = "__e_Trail" + n;
+        const wem::M2ParticleEmitterPayload& t = trail.e_;
+        L.init.Need(acc, "i32x2");
+        L.init.Store(acc, "#i32x2(0, 0)");
+        Program& ev = L.evolve;
+        ev.Need(acc, "i32x2");
+        ev.Let("w_tac" + n, "i32x2", acc);
+        const bool varies = t.emissionRateVariation != 0.0f;
+        std::string rate = varies ? "wow.rate(" + CfxFloat(t.emissionRate) + ", " +
+                                        CfxFloat(t.emissionRateVariation) + ")"
+                                  : CfxFloat(std::max(t.emissionRate, 0.0f));
+        if (!Has(t.flags, PF::LodIgnoreDistance)) {
+            rate += " * wow.lod(w_cp)";
+        }
+        ev.Let("w_trt" + n, "f32", rate);
+        ev.Let("w_tam" + n, "f32", "wow.emit_amount(w_trt" + n + ", 1.0)");
+        const std::string amount =
+            varies ? PayDebt(L, ev, "w_tdb" + n, "w_tam" + n, "w_tdb" + n) : "w_tam" + n;
+        ev.Let("w_tg" + n, "i32x3", "generate(w_tac" + n + ", " + amount + ", 1.0, 0.0, 1.0)");
+        ev.Let("w_tk" + n, "i32", event + ".initPayload(0, w_tg" + n + ")");
+        ev.Let("w_tz" + n, "f32", "0.0");
+        ev.Let("w_te" + n + "a", "i32", "buildPayloadElement(w_tg" + n + ", w_cp, w_cp, 0)");
+        ev.Let("w_tq" + n + "a", "i32", event + ".appendPayload(w_tk" + n + ", 0, w_te" + n + "a)");
+        ev.Let("w_te" + n + "b", "i32", "buildPayloadElement(w_tg" + n + ", w_tz" + n + ", w_tz" + n + ", 0)");
+        ev.Let("w_tq" + n + "b", "i32", event + ".appendPayload(w_tq" + n + "a, 1, w_te" + n + "b)");
+        ev.lines.push_back(event + ".kick(w_tq" + n + "b);");
+        ev.Store(acc, "w_tg" + n + ".xy");
+        if (Has(t.flags, PF::RandFlipbookStart)) {
+            notes_.push_back("its trail " + n + " starts its flipbook at its first cell");
+        }
+    }
+
+    /// Whether its life varies, which takes a draw per particle.
+    bool LifeVaries() const {
+        return e_.lifespanVariation != 0.0f;
+    }
+
+    /// Whether 12.1 fades it into the scene: the model's 0x1000, unless it is
+    /// a projected XY quad (`M2ModelAdapter`'s `softExempt`).
+    bool Soft() const {
+        return (WowGlobalFlags(doc_, model_) & kM2SoftParticles) != 0 &&
+               !(Has(e_.flags, PF::XYQuad) && Has(e_.flags, PF::ProjectParticle));
+    }
+
+    /// A generated texture's archive-relative path, which the bundle then names.
+    std::string Generated(CornGeneratedTexture texture) {
+        if (std::find(generated_.begin(), generated_.end(), texture) == generated_.end()) {
+            generated_.push_back(texture);
+        }
+        const std::string folder = options_.fxFolder.empty() ? std::string("textures") : options_.fxFolder;
+        return folder + "/" + CornGeneratedName(texture);
     }
 
     /// Whether the export keyed this particle's texture (`BakeAlphaKeyParticles`,
     /// or a multi-texture sheet baked keyed).
     bool AlphaKeyed() const {
-        return doc_.models[model_].nodes.nodes[node_].native.value(kM2CornAlphaKeyedNative, 0) != 0;
+        return Native(kM2CornAlphaKeyedNative, 0) != 0;
     }
 
     /// The head's half-extents, as locals of the evolve.
@@ -1197,11 +1677,11 @@ private:
         if (keys.size() == 1 || flat) {
             return constant(keys[0].values);
         }
-        samplers_.Blank();
-        for (const std::string& line : Split(CfxCurve(name + "Curve", channels, keys))) {
-            samplers_.Line(line);
+        samplers_->Blank();
+        for (const std::string& line : Split(CfxCurve(Handle(name + "Curve"), channels, keys))) {
+            samplers_->Line(line);
         }
-        L.samplers.emplace_back(name, name + "Curve");
+        L.samplers.emplace_back(name, Handle(name + "Curve"));
         p.Need(name, channels == 3 ? "samplerCurve3C" : "samplerCurve1C");
         return name + ".sample(w_tc)";
     }
@@ -1222,6 +1702,9 @@ private:
         w.Open("attributes");
         std::set<std::string> attributes = emitter_.attributes;
         attributes.insert(particles_.attributes.begin(), particles_.attributes.end());
+        for (const auto& trail : trails_) {
+            attributes.insert(trail->particles_.attributes.begin(), trail->particles_.attributes.end());
+        }
         const auto rest = [&](CornLane lane) { return lanes_.rest[static_cast<std::size_t>(lane)]; };
         for (const std::string& a : attributes) {
             std::string type = "f32";
@@ -1249,6 +1732,10 @@ private:
         w.Line("spawn &w_root;");
         w.Line("&w_root emits \"Signal\" -> &w_emitter;");
         w.Line("&w_emitter emits \"__e_Child\" -> &w_particles;");
+        for (std::size_t k = 0; k < trails_.size(); ++k) {
+            const std::string n = std::to_string(k);
+            w.Line("&w_particles emits \"__e_Trail" + n + "\" -> &w_trail" + n + ";");
+        }
         w.Line("entry;");
         w.Line("entry \"Root\" fires &w_root.\"Signal\";");
         w.Close();
@@ -1267,7 +1754,7 @@ private:
     std::string BlendType() {
         // A multi-texture sheet baked for an add holds colour and strength
         // apart, which only an add that weighs colour by alpha draws right.
-        if (doc_.models[model_].nodes.nodes[node_].native.value(kM2CornBakedAddNative, 0) != 0) {
+        if (Native(kM2CornBakedAddNative, 0) != 0) {
             return {};
         }
         switch (e_.blend) {
@@ -1293,19 +1780,48 @@ private:
     }
 
     std::string RenderersText() {
+        CfxWriter w;
+        bool first = true;
+        WriteRenderers(w, first);
+        for (const auto& trail : trails_) {
+            trail->WriteRenderers(w, first);
+        }
+        return w.Text();
+    }
+
+    /// This writer's renderers into @p w: the bundle's own, or a trail's into
+    /// its parent's file.
+    void WriteRenderers(CfxWriter& w, bool& first) {
         const std::string blend = BlendType();
         std::string path;
-        if (e_.texture < doc_.textures.size()) {
+        if (trail_) {
+            path = trailTexture_;
+        } else if (e_.texture < doc_.textures.size()) {
             path = options_.texturePath ? options_.texturePath(e_.texture)
                                         : "textures/" + std::to_string(e_.texture) + ".dds";
             textures_.push_back(e_.texture);
         }
-        CfxWriter w;
+        // 12.1 lights it with the zone's hemisphere and sun; here it takes
+        // Warcraft III's own lighting, which reads a normal map (the game's
+        // flat one) and our ORM of a diffuse surface.
+        const bool lit = LitByWow(e_);
+        const std::string orm = lit ? Generated(CornGeneratedTexture::LitOrm) : std::string();
+        const bool soft = Soft();
+        const f32 softness = soft ? SoftnessDistance(e_, kSimUnit) : 0.0f;
+        const std::string lut = cutoff_ ? Generated(CornGeneratedTexture::CutoffLut) : std::string();
         for (const Renderer& r : renderers_) {
-            if (&r != &renderers_.front()) {
+            if (!first) {
                 w.Blank();
             }
-            w.Open("renderer " + r.name + " : Billboard");
+            first = false;
+            if (r.geometry == "Mesh") {
+                w.Open("renderer " + prefix_ + r.name + " : Mesh");
+                w.Line("EnableRendering = true;");
+                w.Line("path = \"" + r.path + "\";");
+                w.Close();
+                continue;
+            }
+            w.Open("renderer " + prefix_ + r.name + " : Billboard");
             w.Line("Transparent = true;");
             w.Line("Diffuse = true;");
             w.Line("EnableRendering = true;");
@@ -1314,6 +1830,15 @@ private:
             }
             if (r.size2d) {
                 w.Line("EnableSize2D = true;");
+            }
+            if (lit) {
+                w.Line("Lit = true;");
+            }
+            if (soft) {
+                w.Line("SoftParticles = true;");
+            }
+            if (cutoff_) {
+                w.Line("AlphaRemap = true;");
             }
             w.Line("BillboardingMode = " + r.mode + ";");
             if (!blend.empty()) {
@@ -1327,16 +1852,48 @@ private:
                 w.Line("Atlas.SubDiv = (" + std::to_string(std::max<u32>(e_.columns, 1)) + ", " +
                        std::to_string(std::max<u32>(e_.rows, 1)) + ");");
             }
+            if (lit) {
+                w.Line("Lit.NormalMap = \"Textures/normal.blp\";");
+                w.Line("Lit.SpecularMap = \"" + orm + "\";");
+            }
+            if (soft) {
+                w.Line("SoftParticles.SoftnessDistance = " + CfxFloat(softness) + ";");
+            }
+            if (cutoff_) {
+                w.Line("AlphaRemap.AlphaMap = \"" + lut + "\";");
+            }
+            if (drawOrder_ != 0) {
+                w.Line("DrawOrder = " + std::to_string(drawOrder_) + ";");
+            }
             w.Close();
         }
-        return w.Text();
+    }
+
+    /// @p L's properties, and what a layer that calls `self.kill` needs: the
+    /// kill sets a bit in `self.metaData`, and with no such field the game's
+    /// kill does nothing (`_FnParticleSelf_Kill`). The baker gives every such
+    /// layer both lines; cornsyrup writes only what the text says.
+    static std::vector<std::string> Properties(const Layer& L) {
+        std::vector<std::string> out = L.properties;
+        const auto kills = [](const Program& p) {
+            return std::any_of(p.lines.begin(), p.lines.end(),
+                               [](const std::string& l) { return l.find("self.kill(") != std::string::npos; });
+        };
+        if (kills(L.init) || kills(L.evolve)) {
+            for (const char* p : {"NeedsEvolveOnDeath;", "metaData;"}) {
+                if (std::find(out.begin(), out.end(), p) == out.end()) {
+                    out.push_back(p);
+                }
+            }
+        }
+        return out;
     }
 
     static void WriteLayer(CfxWriter& w, const std::string& name, const Layer& L, const std::string& events,
                            const std::string& bind) {
         w.Open("layer " + name);
         w.Open("properties");
-        for (const std::string& p : L.properties) {
+        for (const std::string& p : Properties(L)) {
             w.Line(p);
         }
         for (const auto& [sname, handle] : L.samplers) {
@@ -1361,6 +1918,32 @@ private:
         w.Close();
     }
 
+    /// The `root { … }` a Particles layer reads its payload through. Listed,
+    /// not `root auto`: cornsyrup derives only the canonical payload names, and
+    /// ours would silently read nothing (§15, P0.11).
+    std::string RootBlock() const {
+        std::string root = "root {\n";
+        for (const auto& [name, type] : payload_) {
+            root += "    " + name + " : " + type + " = 1;\n";
+        }
+        return root + "}";
+    }
+
+    std::string Binds() const {
+        std::string bind;
+        for (const Renderer& r : renderers_) {
+            bind += "bind " + prefix_ + r.name + " {\n";
+            for (const auto& [field, pin] : r.binds) {
+                bind += "    \"" + field + "\" -> " + pin + ";\n";
+            }
+            if (cutoff_ && r.geometry != "Mesh") {
+                bind += "    \"w_cursor\" -> Cursor;\n";
+            }
+            bind += "}\n";
+        }
+        return bind;
+    }
+
     std::string CodeText() const {
         CfxWriter w;
         w.Open("layer w_root extends wow.Root");
@@ -1368,26 +1951,27 @@ private:
         w.Close();
         w.Blank();
         std::string event = "root;\nevent __e_Child {\n";
-        std::string root = "root {\n";
         for (const auto& [name, type] : payload_) {
             event += "    " + name + " : " + type + " = 0;\n";
-            root += "    " + name + " : " + type + " = 1;\n";
         }
         event += "}";
-        root += "}";
         WriteLayer(w, "w_emitter", emitter_, event, "");
         w.Blank();
-        std::string bind;
-        for (const Renderer& r : renderers_) {
-            bind += "bind " + r.name + " {\n";
-            for (const auto& [field, pin] : r.binds) {
-                bind += "    \"" + field + "\" -> " + pin + ";\n";
+        // The Particles layer reads its payload, and kicks its trails.
+        std::string events = RootBlock();
+        for (std::size_t k = 0; k < trails_.size(); ++k) {
+            events += "\nevent __e_Trail" + std::to_string(k) + " {\n";
+            for (const auto& [name, type] : trails_[k]->payload_) {
+                events += "    " + name + " : " + type + " = 0;\n";
             }
-            bind += "}\n";
+            events += "}";
         }
-        // Listed, not `root auto`: cornsyrup derives only the canonical payload
-        // names, and ours would silently read nothing (§15, P0.11).
-        WriteLayer(w, "w_particles", particles_, root, bind);
+        WriteLayer(w, "w_particles", particles_, events, Binds());
+        for (std::size_t k = 0; k < trails_.size(); ++k) {
+            w.Blank();
+            WriteLayer(w, "w_trail" + std::to_string(k), trails_[k]->particles_, trails_[k]->RootBlock(),
+                       trails_[k]->Binds());
+        }
         return w.Text();
     }
 
@@ -1397,32 +1981,45 @@ private:
     const M2CornLanePlan& lanes_;
     const M2CornOptions& options_;
     const wem::M2ParticleEmitterPayload& e_;
+    /// The node's natives; none for a trail.
+    const wem::NodeNative* native_ = nullptr;
 
     Layer emitter_;
     Layer particles_;
-    CfxWriter samplers_ = [] {
+    /// The bundle's `samplers.cfx`: this writer's own, which its trails write into.
+    CfxWriter ownSamplers_ = [] {
         CfxWriter w;
         w.Open("sampler w_sd0 : EventStream");
         w.Line("Times = [0];");
         w.Close();
         return w;
     }();
+    CfxWriter* samplers_ = nullptr;
+    /// Its renderers' `DrawOrder` (`DrawOrderOf`); a trail's is its parent's.
+    u32 drawOrder_ = 0;
     std::vector<u32> textures_;
+    std::vector<CornGeneratedTexture> generated_;
     std::vector<std::string> notes_;
     std::set<M2CornTrack> clockCurves_;
     std::vector<const Program*> programClocks_;
     std::set<std::pair<const Program*, std::string>> programValues_;
-    /// One Billboard renderer of the Particles layer and what it binds.
+    /// One renderer of the Particles layer and what it binds.
     struct Renderer {
         std::string name;
         std::string mode; ///< BillboardingMode
         bool size2d = false;
         std::vector<std::pair<std::string, std::string>> binds; ///< field, pin
+        std::string geometry = "Billboard";
+        std::string path; ///< A Mesh renderer's model.
     };
     std::vector<Renderer> renderers_;
     bool size2d_ = false;
     bool atlas_ = false;
     bool twinkles_ = false;
+    /// Blend 1 over a keyed map: unblended, at full alpha.
+    bool keyedOpaque_ = false;
+    /// It has an EXP2 cutoff, drawn by AlphaRemap.
+    bool cutoff_ = false;
     /// What the Emitter hands each newborn, in element order.
     std::vector<std::pair<std::string, std::string>> payload_;
     bool ring_ = false;
@@ -1430,6 +2027,17 @@ private:
     u32 evElement_ = 0;
     u32 varqElement_ = 0;
     u32 ageElement_ = 0;
+
+    /// What the host resolved for this node's other models, if anything.
+    const M2CornForeign* foreign_ = nullptr;
+    /// Its particle model's MDX; empty for quads.
+    std::string particleModel_;
+    /// A trail's renderer and sampler names are behind this.
+    std::string prefix_;
+    bool trail_ = false;
+    std::string trailTexture_;
+    std::vector<std::unique_ptr<M2CornLanePlan>> trailPlans_;
+    std::vector<std::unique_ptr<Writer>> trails_;
 };
 
 } // namespace

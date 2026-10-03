@@ -68,11 +68,14 @@ inline constexpr f32 kMeshAlphaDrawn = 0.004f;
 /// Why the view does not show a mesh (§3.4), and so why it is not picked. A
 /// document holds no level of detail but LOD 0 and every-level meshes
 /// (EDIT_MODE_MODELLING_DESIGN.md §8.1), so none is ever another level's.
-enum class MeshAbsence : u8 { None, ViewHidden, ModelHidden };
+/// `OutOfProfile`: the drawn profile's mask leaves it out, so its file has no
+/// geoset for it and Show ▸ Hidden Meshes cannot bring it back.
+enum class MeshAbsence : u8 { None, ViewHidden, ModelHidden, OutOfProfile };
 
-/// Asked in this order: its geosets in the view's hidden set (@p viewHidden);
-/// the model hiding it at rest while Show ▸ Hidden Meshes (@p ghosts) is off.
-/// An index past the end is ModelHidden: nothing draws it.
+/// Asked in this order: outside the mask of the profile @p profile is drawn as
+/// (`DrawnProfile`); its geosets in the view's hidden set (@p viewHidden); the
+/// model hiding it at rest while Show ▸ Hidden Meshes (@p ghosts) is off. An
+/// index past the end is ModelHidden: nothing draws it.
 MeshAbsence WhyMeshAbsent(const wem::Model& model, u32 mesh, wem::ProfileId profile,
                           bool viewHidden, bool ghosts);
 

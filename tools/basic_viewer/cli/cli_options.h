@@ -254,6 +254,14 @@ struct ConvertOptions {
     /// `--save-mdx-lods on|off`: a held document's generated levels of detail,
     /// over its own setting. Unset, the model's own.
     std::optional<bool> saveMdxLods;
+
+    /// Commit (archive_commit.h): the model written as `--export-mdx` /
+    /// `--export-m3` writes it — or, already in that format, as `--save-mdx` /
+    /// `--save-m3` with its textures — into this existing map, mod or MPQ.
+    std::filesystem::path commitMdxArchive;
+    std::filesystem::path commitM3Archive;
+    /// The model's path inside it; empty takes the dialog's default.
+    std::string commitPath;
 };
 
 // ---- Animation capture ----------------------------------------------------------
@@ -375,6 +383,8 @@ enum class RunMode : u8 {
     ExportFbx,
     SaveM3,
     SaveMdx,
+    CommitMdx,
+    CommitM3,
     CaptureAnimation,
 };
 

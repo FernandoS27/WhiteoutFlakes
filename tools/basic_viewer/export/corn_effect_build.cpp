@@ -1,12 +1,14 @@
 #include "corn_effect_build.h"
 
 #include "process_run.h"
+#include "texture_codec.h"
 
 #include "whiteout/flakes/util/path_utf8.h"
 
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cmath>
 #include <cstdlib>
 #include <format>
 #include <fstream>
@@ -158,6 +160,47 @@ fs::path TempTree() {
     return dir;
 }
 
+/// A generated texture's pixels: one level, uncompressed, so nothing
+/// filters or quantises what the shader reads.
+::whiteout::textures::Texture GeneratedTexture(CornGeneratedTexture which) {
+    namespace tx = ::whiteout::textures;
+    if (which == CornGeneratedTexture::CutoffLut) {
+        // AlphaRemap reads (alpha, cursor) and takes R (`popcorn_ps_body`).
+        // The cursor is the cutoff times the vertex alpha, the alpha the
+        // texture's times the same, so `u >= v` is 12.1's `texA >= cutoff`.
+        // At texel centres, which the bilinear lookup lands between.
+        constexpr u32 kSize = 256;
+        tx::Texture t = tx::Texture::create2D(tx::PixelFormat::RGBA8, kSize, kSize, 1);
+        const std::span<u8> px = t.data();
+        for (u32 y = 0; y < kSize; ++y) {
+            for (u32 x = 0; x < kSize; ++x) {
+                const f32 u = (static_cast<f32>(x) + 0.5f) / static_cast<f32>(kSize);
+                const f32 v = (static_cast<f32>(y) + 0.5f) / static_cast<f32>(kSize);
+                const u8 value = u >= v ? static_cast<u8>(std::lround(u * 255.0f)) : 0;
+                u8* p = px.data() + (static_cast<std::size_t>(y) * kSize + x) * 4;
+                p[0] = value;
+                p[1] = value;
+                p[2] = value;
+                p[3] = 255;
+            }
+        }
+        t.setSrgb(false);
+        return t;
+    }
+    // An ORM of no occlusion, full roughness and no metal: Warcraft III's lit
+    // particle reads roughness and metal from G and B.
+    tx::Texture t = tx::Texture::create2D(tx::PixelFormat::RGBA8, 4, 4, 1);
+    const std::span<u8> px = t.data();
+    for (std::size_t i = 0; i + 3 < px.size(); i += 4) {
+        px[i + 0] = 255;
+        px[i + 1] = 255;
+        px[i + 2] = 0;
+        px[i + 3] = 0;
+    }
+    t.setSrgb(false);
+    return t;
+}
+
 } // namespace
 
 std::vector<std::optional<std::string>> BuildM2CornBundles(const M2CornPlan& plan,
@@ -208,6 +251,7 @@ std::vector<std::optional<std::string>> BuildM2CornBundles(const M2CornPlan& pla
 
     // Built effects beside the model, archive-relative, with their textures.
     const std::string fxFolder = context.modelStem + "_fx";
+    std::vector<CornGeneratedTexture> generated;
     for (std::size_t b = 0; b < plan.bundles.size(); ++b) {
         const CfxBundle& bundle = plan.bundles[b];
         const fs::path pkb = tree / (bundle.name + ".pkb");
@@ -235,6 +279,29 @@ std::vector<std::optional<std::string>> BuildM2CornBundles(const M2CornPlan& pla
             }
         }
         effectPaths[b] = fxFolder + "\\" + bundle.name + ".pkb";
+        for (const CornGeneratedTexture g : bundle.generated) {
+            if (std::find(generated.begin(), generated.end(), g) == generated.end()) {
+                generated.push_back(g);
+            }
+        }
+    }
+    // The textures no source holds, once, where the effects name them.
+    if (context.writeTexture) {
+        for (const CornGeneratedTexture g : generated) {
+            const fs::path file = context.outputDir / fxFolder / CornGeneratedName(g);
+            const EncodedTexture made = EncodeTextureAs(GeneratedTexture(g), ".dds");
+            std::error_code wec;
+            fs::create_directories(file.parent_path(), wec);
+            std::ofstream out(file, std::ios::binary);
+            if (made) {
+                out.write(reinterpret_cast<const char*>(made.bytes.data()),
+                          static_cast<std::streamsize>(made.bytes.size()));
+            }
+            if (!made || !out) {
+                diagnostics.warn(wem::DiagCode::TextureUnresolved,
+                                 "the PopcornFX texture '" + PathToUtf8(file) + "' was not written");
+            }
+        }
     }
 
     if (context.keepSources) {
@@ -254,7 +321,26 @@ std::vector<std::optional<std::string>> BuildM2CornBundles(const M2CornPlan& pla
 
 void CrossM2EmittersToCorn(wem::Document& staged, const CornBuildContext& context,
                            wem::Diagnostics& diagnostics) {
-    const M2CornPlan plan = PlanM2CornEmitters(staged, context.writer);
+    // The other models an emitter names, made before the plan, which reads no file.
+    M2CornOptions options = context.writer;
+    options.fxFolder = context.modelStem + "_fx";
+    if (context.resolveForeign) {
+        for (u32 m = 0; m < staged.models.size(); ++m) {
+            const wem::Model& model = staged.models[m];
+            for (u32 n = 0; n < model.nodes.size(); ++n) {
+                const wem::Node& node = model.nodes.nodes[n];
+                if (node.kind != wem::NodeKind::M2ParticleEmitter || node.removed) {
+                    continue;
+                }
+                const auto& emitter = std::get<wem::M2ParticleEmitterPayload>(node.payload);
+                if (emitter.particleModel.empty() && emitter.trailModel.empty()) {
+                    continue;
+                }
+                options.foreign[{m, n}] = context.resolveForeign(emitter);
+            }
+        }
+    }
+    const M2CornPlan plan = PlanM2CornEmitters(staged, options);
     diagnostics.append(plan.diagnostics);
     if (plan.bundles.empty()) {
         return;

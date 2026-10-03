@@ -122,4 +122,74 @@ namespace wow {
     fn xy_axis(p_angle: f32) -> f32x3 {
         #f32x3(0.0 - radians.sin(p_angle), radians.cos(p_angle), 0.0)
     }
+
+    /// XYQuad's up in the plane of @p p_x and @p p_y, turned by @p p_angle
+    /// about their normal: `y cos - x sin` (`IBuildVertices_Unlit_A`).
+    fn xy_up(p_x: f32x3, p_y: f32x3, p_angle: f32) -> f32x3 {
+        let w_c : f32 = radians.cos(p_angle);
+        let w_s : f32 = radians.sin(p_angle);
+        p_y * w_c.xxx - p_x * w_s.xxx
+    }
+
+    /// @p p_v at unit length; +Z where it has none.
+    fn unit(p_v: f32x3) -> f32x3 {
+        let w_l : f32 = sqrt(dot(p_v, p_v));
+        let w_lg : f32 = max(w_l, 0.000000000001);
+        select(w_l > 0.0, p_v / w_lg.xxx, #f32x3(0.0, 0.0, 1.0))
+    }
+
+    /// 12.1's camera fade (`particle_mod`, M2_FLAGS_RE.md §5.1d), at a point:
+    /// out over the far clip's last fifth (its 1000 yards) and in toward the
+    /// camera from 16.5 yards as `(z / 16.5)^0.6`, `z` the view depth.
+    fn camera_fade(p_pos: f32x3) -> f32 {
+        let w_e : f32x3 = view.position(0);
+        let w_f : f32x3 = view.direction(0);
+        let w_z : f32 = dot(p_pos - w_e, w_f);
+        let w_near : f32 = clamp(w_z * 0.060606062, 0.0, 1.0);
+        let w_far : f32 = clamp(5.0 - w_z * 0.005, 0.0, 1.0);
+        let w_lg : f32 = log2(max(w_near, 0.000000000001));
+        select(w_near > 0.0, w_far * exp2(0.6 * w_lg), 0.0)
+    }
+
+    /// A model particle's tumble after @p p_age seconds at the body-frame
+    /// angular velocity @p p_omega, as a quaternion (x, y, z, w): the client's
+    /// `q *= dq` each step, in closed form.
+    fn tumble(p_omega: f32x3, p_age: f32) -> f32x4 {
+        let w_s : f32 = sqrt(dot(p_omega, p_omega));
+        let w_on : bool = w_s > 0.0001;
+        let w_h : f32 = w_s * p_age * 0.5;
+        let w_k : f32 = select(w_on, radians.sin(w_h) / max(w_s, 0.0001), 0.0);
+        let w_c : f32 = select(w_on, radians.cos(w_h), 1.0);
+        #f32x4(p_omega.x * w_k, p_omega.y * w_k, p_omega.z * w_k, w_c)
+    }
+
+    /// The rotation taking the unit axes to @p p_x, @p p_y, @p p_z, as a
+    /// quaternion (x, y, z, w), by its largest component (Shepperd).
+    fn quat_from_axes(p_x: f32x3, p_y: f32x3, p_z: f32x3) -> f32x4 {
+        let w_xx : f32 = p_x.x;
+        let w_xy : f32 = p_x.y;
+        let w_xz : f32 = p_x.z;
+        let w_yx : f32 = p_y.x;
+        let w_yy : f32 = p_y.y;
+        let w_yz : f32 = p_y.z;
+        let w_zx : f32 = p_z.x;
+        let w_zy : f32 = p_z.y;
+        let w_zz : f32 = p_z.z;
+        let w_tw : f32 = 1.0 + w_xx + w_yy + w_zz;
+        let w_tx : f32 = 1.0 + w_xx - w_yy - w_zz;
+        let w_ty : f32 = 1.0 - w_xx + w_yy - w_zz;
+        let w_tz : f32 = 1.0 - w_xx - w_yy + w_zz;
+        let w_sw : f32 = sqrt(max(w_tw, 0.000000000001)) * 2.0;
+        let w_sx : f32 = sqrt(max(w_tx, 0.000000000001)) * 2.0;
+        let w_sy : f32 = sqrt(max(w_ty, 0.000000000001)) * 2.0;
+        let w_sz : f32 = sqrt(max(w_tz, 0.000000000001)) * 2.0;
+        let w_qw : f32x4 = #f32x4((w_yz - w_zy) / w_sw, (w_zx - w_xz) / w_sw, (w_xy - w_yx) / w_sw, 0.25 * w_sw);
+        let w_qx : f32x4 = #f32x4(0.25 * w_sx, (w_yx + w_xy) / w_sx, (w_zx + w_xz) / w_sx, (w_yz - w_zy) / w_sx);
+        let w_qy : f32x4 = #f32x4((w_yx + w_xy) / w_sy, 0.25 * w_sy, (w_zy + w_yz) / w_sy, (w_zx - w_xz) / w_sy);
+        let w_qz : f32x4 = #f32x4((w_zx + w_xz) / w_sz, (w_zy + w_yz) / w_sz, 0.25 * w_sz, (w_xy - w_yx) / w_sz);
+        let w_bw : bool = (w_tw >= w_tx) & (w_tw >= w_ty) & (w_tw >= w_tz);
+        let w_bx : bool = (w_tx >= w_ty) & (w_tx >= w_tz);
+        let w_by : bool = w_ty >= w_tz;
+        select(w_bw, w_qw, select(w_bx, w_qx, select(w_by, w_qy, w_qz)))
+    }
 }

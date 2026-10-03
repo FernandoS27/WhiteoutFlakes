@@ -174,7 +174,7 @@ const char* ViewportMenu::LabelText() {
     if (session && state.mode == ViewerMode::Edit && state.workspace == Workspace::Workshop &&
         state.workshop.tool == WorkshopState::Tool::Portrait) {
         const auto& tree = session->Document().models[session->ModelIndex()].nodes;
-        const u32 portrait = PortraitOverlay::CameraOf(tree, state.workshop);
+        const u32 portrait = PortraitOverlay::CameraOf(tree, state.workshop, session->DrawnProfile());
         if (portrait < tree.size())
             label_ = tree.nodes[portrait].name;
     }

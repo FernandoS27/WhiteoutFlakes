@@ -541,6 +541,41 @@ TEST_CASE("P0.12: which view queries cornsyrup compiles, and what they read", "[
     CHECK(true);
 }
 
+TEST_CASE("P0.14: a vector built of scaled lanes", "[.p0][corn]") {
+    SKIP_WITHOUT_CORNSYRUP();
+    // A model particle's scale, (2s, s, 1.5s), read back (0 on its third lane
+    // in our runtime, 2026-10-02): which spellings of it survive.
+    const std::pair<const char*, const char*> forms[] = {
+        {"literals before", "        let w_z : f32x3 = #f32x3(2.0 * w_s, w_s, 1.5 * w_s);\n"},
+        {"literals after", "        let w_z : f32x3 = #f32x3(w_s * 2.0, w_s, w_s * 1.5);\n"},
+        {"one scaled lane last", "        let w_z : f32x3 = #f32x3(w_s, w_s, 1.5 * w_s);\n"},
+        {"one scaled lane first", "        let w_z : f32x3 = #f32x3(1.5 * w_s, w_s, w_s);\n"},
+        {"lanes through lets", "        let w_a : f32 = 2.0 * w_s;\n        let w_c : f32 = 1.5 * w_s;\n"
+                               "        let w_z : f32x3 = #f32x3(w_a, w_s, w_c);\n"},
+        {"a literal vector times a broadcast", "        let w_z : f32x3 = #f32x3(2.0, 1.0, 1.5) * w_s.xxx;\n"},
+    };
+    for (const auto& [label, body] : forms) {
+        const std::string needs = "\"w_out\" : f32x3; ";
+        const std::string evolve =
+            std::string("        let w_s : f32 = Wc3.Attributes.EmissionRateMultiplier;\n") + body +
+            "        w_out = w_z;\n";
+        auto effect = BuildAndLoad(Bundle("lanes", kRateAttribute,
+                                          EmitterLayer("0.0", "#i32x2(0, 0)") +
+                                              ParticleLayer("1.0", needs, "        w_out = #f32x3(9.0, 9.0, 9.0);\n",
+                                                            evolve)),
+                                   "lanes");
+        effect->SetAttribute("Game.EmissionRateMultiplier", {30.0f, 0, 0, 0});
+        effect->Run(3, 1.0f / 30.0f);
+        const auto out = effect->Field(2, "w_out");
+        std::printf("P0.14 %-36s: %s\n", label,
+                    out.empty() ? "no particle"
+                                : (std::to_string(out[0][0]) + ", " + std::to_string(out[0][1]) + ", " +
+                                   std::to_string(out[0][2]))
+                                      .c_str());
+    }
+    CHECK(true);
+}
+
 TEST_CASE("P0.13: what a child layer's init and evolve read of an attribute", "[.p0][corn]") {
     SKIP_WITHOUT_CORNSYRUP();
     const std::string needs = "\"w_born\" : f32; \"w_now\" : f32; ";
@@ -967,8 +1002,10 @@ TEST_CASE("G1: cells are the reader's, exactly, on both paths", "[corn][g1]") {
             const auto age = effect->Field(*ParticlesOf(*effect), "w_age");
             const auto varq = effect->Field(*ParticlesOf(*effect), "w_varq");
             const auto cell = effect->Field(*ParticlesOf(*effect), "w_cell");
+            // No variation, no draw: the field is not written.
+            REQUIRE(varq.size() == (simple ? 0u : age.size()));
             for (std::size_t k = 0; k < age.size(); ++k) {
-                const f32 life = std::max(varq[k][0] * e.lifespanVariation + 1.0f, 0.001f);
+                const f32 life = simple ? 1.0f : std::max(varq[k][0] * e.lifespanVariation + 1.0f, 0.001f);
                 const f32 t = std::clamp(age[k][0] / life, 0.0f, 1.0f);
                 const f32 q = simple ? std::floor(t * 65536.0f) * 0.0000152587890625f : t;
                 const i32 want = reader.at(q) & 15;
@@ -1213,10 +1250,13 @@ TEST_CASE("G1: a twinkling particle reads the renderer's table at its seed and a
             REQUIRE(seed[k][0] >= 0.0f);
             REQUIRE(seed[k][0] <= 255.0f);
             const u32 idx = renderer::particle::TwinkleIndex(static_cast<u16>(seed[k][0]), age[k][0], 10.0f);
-            const bool drawn = Bits(enabled[k][0]) != 0;
+            // Hidden by its size: Enabled never changes in the game's eyes.
+            const bool drawn = size[k][0] != 0.0f;
             INFO("seed " << seed[k][0] << " age " << age[k][0] << " index " << idx);
+            CHECK(Bits(enabled[k][0]) != 0);
             CHECK(drawn == (0.5f >= table[idx]));
-            CHECK(std::fabs(size[k][0] - 0.1f * (0.5f + table[idx])) <= 1e-6f);
+            if (drawn)
+                CHECK(std::fabs(size[k][0] - 0.1f * (0.5f + table[idx])) <= 1e-6f);
             (drawn ? shown : hidden) += 1;
         }
     }
@@ -1518,10 +1558,6 @@ std::shared_ptr<rp::EmitterDesc> DrawDesc(const wem::M2ParticleEmitterPayload& e
     return d;
 }
 
-bool On(const Lanes& l) {
-    return Bits(l[0]) != 0;
-}
-
 } // namespace
 
 TEST_CASE("G1: a tail runs back along the velocity as the renderer's strip does", "[corn][g1]") {
@@ -1542,12 +1578,10 @@ TEST_CASE("G1: a tail runs back along the velocity as the renderer's strip does"
         const auto tup = effect->Field(layer, "w_tup");
         const auto tnormal = effect->Field(layer, "w_tnormal");
         const auto tsize = effect->Field(layer, "w_tsize");
-        const auto size = effect->Field(layer, "Size");
-        const auto tail = effect->Field(layer, "w_tenabled");
-        const auto stub = effect->Field(layer, "w_stenabled");
+        const auto size = effect->Field(layer, "w_stsize");
         REQUIRE(pos.size() > 10u);
         REQUIRE(tpos.size() == pos.size());
-        REQUIRE(stub.size() == pos.size());
+        REQUIRE(size.size() == pos.size());
 
         // The tail, then the stub, as the .pkb built them.
         const auto rs = effect->Renderers(layer);
@@ -1565,8 +1599,11 @@ TEST_CASE("G1: a tail runs back along the velocity as the renderer's strip does"
         u32 tails = 0;
         for (std::size_t k = 0; k < pos.size(); ++k) {
             INFO("speed " << speed << ", particle " << k);
-            REQUIRE(On(tail[k]) != On(stub[k]));
-            if (On(tail[k])) {
+            // The one not drawn has no size.
+            const bool tailShown = tsize[k][0] != 0.0f;
+            REQUIRE(tailShown != (size[k][0] != 0.0f));
+            CHECK((tsize[k][1] != 0.0f) == tailShown);
+            if (tailShown) {
                 ++tails;
                 CheckQuad(want[k],
                           CornQuad(static_cast<int>(rs[0].billboardingMode), tpos[k], tup[k], tnormal[k],
@@ -1579,7 +1616,9 @@ TEST_CASE("G1: a tail runs back along the velocity as the renderer's strip does"
                           2e-5f, true);
             }
         }
-        CHECK((speed > 1.0f ? tails == pos.size() : tails == 0u));
+        // Fast, a tail unless it flies almost straight at the eye above.
+        INFO(tails << " tails of " << pos.size());
+        CHECK((speed > 1.0f ? tails * 2u > pos.size() : tails == 0u));
     }
 }
 
@@ -1603,10 +1642,9 @@ TEST_CASE("G1: a velocity-oriented head lies along its velocity as the renderer'
         const auto normal = effect->Field(layer, "w_vnormal");
         const auto vsize = effect->Field(layer, "w_vsize");
         const auto size2 = effect->Field(layer, "w_size2");
-        const auto moving = effect->Field(layer, "Enabled");
-        const auto still = effect->Field(layer, "w_senabled");
         REQUIRE(pos.size() > 10u);
         REQUIRE(up.size() == pos.size());
+        REQUIRE(size2.size() == pos.size());
 
         // The head along the velocity, then the one for a particle too slow
         // to orient.
@@ -1623,9 +1661,11 @@ TEST_CASE("G1: a velocity-oriented head lies along its velocity as the renderer'
         REQUIRE(want.size() == pos.size());
         for (std::size_t k = 0; k < pos.size(); ++k) {
             INFO("speed " << speed << ", particle " << k);
-            REQUIRE(On(moving[k]) != On(still[k]));
-            CHECK(On(moving[k]) == (speed > 0.0f));
-            if (On(moving[k]))
+            // The one not drawn has no size.
+            const bool moving = vsize[k][1] != 0.0f;
+            REQUIRE(moving != (size2[k][1] != 0.0f));
+            CHECK(moving == (speed > 0.0f));
+            if (moving)
                 CheckQuad(want[k],
                           CornQuad(static_cast<int>(rs[0].billboardingMode), pos[k], up[k], normal[k], vsize[k][0],
                                    vsize[k][1], 0.0f, rs[0].rotateTexture),
@@ -1712,5 +1752,235 @@ TEST_CASE("G1: OffsetHeadBySpin moves the head along its spun up axis", "[corn][
                   CornQuad(static_cast<int>(rs[0].billboardingMode), centre[k], {}, {}, size2[k][0], size2[k][1],
                            rot[k][0], rs[0].rotateTexture),
                   2e-5f, true);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// The audit's fixes (2026-10-02): 12.1's camera fade, its XY plane, the alpha
+// cutoff's cursor, our runtime's lerped payload, trails and model particles
+// ---------------------------------------------------------------------------
+
+namespace {
+
+/// The plan of @p doc under @p options, its one bundle built and loaded.
+std::unique_ptr<Effect> BuildDocWith(const wem::Document& doc, const M2CornOptions& options) {
+    const M2CornPlan plan = PlanM2CornEmitters(doc, options);
+    REQUIRE(plan.bundles.size() == 1);
+    std::vector<BundleFile> files;
+    const CfxBundle& bundle = plan.bundles[0];
+    for (const auto& [file, text] : bundle.files)
+        files.emplace_back(bundle.name + ".cfxb/" + file, text);
+    for (const CfxLibraryFile& lib : WowCfxLibrary())
+        files.emplace_back("cfxlib/" + std::string(lib.path), std::string(lib.text));
+    auto effect = BuildAndLoad(files, bundle.name);
+    effect->SetAttribute("Game.Scale", {1.0f, 0, 0, 0});
+    return effect;
+}
+
+/// 12.1's camera fade at view depth @p z yards (M2_FLAGS_RE.md §5.1d).
+f32 CameraFade(f32 z) {
+    return std::clamp(5.0f - 5.0f * z / 1000.0f, 0.0f, 1.0f) * std::pow(std::clamp(z / 16.5f, 0.0f, 1.0f), 0.6f);
+}
+
+} // namespace
+
+TEST_CASE("G1: a particle fades in toward the camera as 12.1's camera fade does", "[corn][g1]") {
+    SKIP_WITHOUT_CORNSYRUP();
+    wem::M2ParticleEmitterPayload e = G1Emitter();
+    e.flags = static_cast<u32>(PF::LodIgnoreDistance);
+    e.emissionRate = 30.0f;
+    for (const f32 eye : {3.0f, 10.0f, 16.5f, 40.0f}) {
+        auto effect = BuildEmitter(e);
+        effect->SetEye(0.0f, 0.0f, eye);
+        effect->Run(4, 1.0f / 30.0f);
+        const std::size_t layer = *ParticlesOf(*effect);
+        const auto pos = effect->Field(layer, "Position");
+        const auto colour = effect->Field(layer, "Color");
+        REQUIRE_FALSE(pos.empty());
+        REQUIRE(colour.size() == pos.size());
+        for (std::size_t k = 0; k < pos.size(); ++k) {
+            // The fixed view looks down -Z (P0.12), so the depth is the eye's
+            // height over the particle.
+            INFO("eye " << eye << " particle " << k);
+            CHECK(std::fabs(colour[k][3] - CameraFade(eye - pos[k][2])) <= 1e-4f);
+            CHECK(colour[k][0] == 1.0f);
+        }
+    }
+}
+
+TEST_CASE("G1: a moving emitter's newborns of one frame spread along its path", "[corn][g1]") {
+    SKIP_WITHOUT_CORNSYRUP();
+    // Two a frame from an emitter walking a yard a frame: the game lerps the
+    // origin payload per newborn, so no two share a birth point — but those of
+    // the emitter's first frame, which has not moved since it was made.
+    wem::M2ParticleEmitterPayload e = G1Emitter();
+    e.flags = static_cast<u32>(PF::LodIgnoreDistance);
+    e.emissionRate = 60.0f;
+    auto effect = BuildEmitter(e);
+    for (u32 f = 0; f < 8; ++f) {
+        effect->SetEmitterPosition(10.0f + static_cast<f32>(f), 0.0f, 0.0f);
+        effect->Tick(1.0f / 30.0f);
+    }
+    const auto pos = effect->Field(*ParticlesOf(*effect), "w_pos");
+    REQUIRE(pos.size() >= 12u);
+    std::vector<f32> xs;
+    for (const Lanes& p : pos)
+        xs.push_back(p[0]);
+    std::sort(xs.begin(), xs.end());
+    std::string all;
+    for (const f32 x : xs)
+        all += std::to_string(x) + " ";
+    INFO("births " << all);
+    for (std::size_t k = 1; k < xs.size(); ++k) {
+        if (xs[k - 1] == xs.front())
+            continue;
+        INFO("x " << xs[k - 1] << " then " << xs[k]);
+        CHECK(xs[k] - xs[k - 1] > 0.25f);
+    }
+}
+
+TEST_CASE("G1: an XY quad of a model-space emitter lies in the emitter's XY plane", "[corn][g1]") {
+    SKIP_WITHOUT_CORNSYRUP();
+    // 12.1's plane is particle space's XY (`RenderParticlesPrep`): turned a
+    // quarter about X, the emitter's Z is the world's -Y.
+    wem::M2ParticleEmitterPayload e =
+        DrawEmitter(static_cast<u32>(PF::XYQuad) | static_cast<u32>(PF::WorldSpace));
+    auto effect = BuildEmitter(e);
+    effect->SetEmitter({{{1.0f, 0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, -1.0f, 0.0f}, {0.0f, 1.0f, 0.0f, 0.0f}}});
+    effect->SetEye(0.0f, 0.0f, kEyeZ);
+    effect->Run(20, 1.0f / 30.0f);
+    const std::size_t layer = *ParticlesOf(*effect);
+    const auto axis0 = effect->Field(layer, "w_xyaxis");
+    const auto axis1 = effect->Field(layer, "w_xynormal");
+    REQUIRE(axis0.size() > 5u);
+    for (std::size_t k = 0; k < axis0.size(); ++k) {
+        INFO("particle " << k);
+        CHECK(std::fabs(axis1[k][0]) < 1e-5f);
+        CHECK(std::fabs(std::fabs(axis1[k][1]) - 1.0f) < 1e-5f);
+        CHECK(std::fabs(axis1[k][2]) < 1e-5f);
+        CHECK(std::fabs(axis0[k][1]) < 1e-5f);
+    }
+}
+
+TEST_CASE("G1: an XY quad with VelocityOrient turns its X toward the velocity's XY", "[corn][g1]") {
+    SKIP_WITHOUT_CORNSYRUP();
+    // `IBuildVertices_Unlit_A` with runtime 0x200000: X along -v.xy, shortened
+    // by |v.xy| / |v|, so up is (-b, a) / |v.xy| in the world's plane, unspun.
+    wem::M2ParticleEmitterPayload e =
+        DrawEmitter(static_cast<u32>(PF::XYQuad) | static_cast<u32>(PF::VelocityOrient));
+    auto effect = RunDraw(e);
+    const std::size_t layer = *ParticlesOf(*effect);
+    const auto vel = effect->Field(layer, "w_vel");
+    const auto axis0 = effect->Field(layer, "w_xyaxis");
+    const auto size2 = effect->Field(layer, "w_xysize");
+    REQUIRE(vel.size() > 5u);
+    REQUIRE(size2.size() == vel.size());
+    for (std::size_t k = 0; k < vel.size(); ++k) {
+        const f32 a = -vel[k][0];
+        const f32 b = -vel[k][1];
+        const f32 ab = std::sqrt(a * a + b * b);
+        const f32 v = std::sqrt(a * a + b * b + vel[k][2] * vel[k][2]);
+        INFO("particle " << k);
+        REQUIRE(ab > 1e-3f);
+        // up = ey = (Y a - X b) / |ab|
+        CHECK(std::fabs(axis0[k][0] - (-b / ab)) < 1e-5f);
+        CHECK(std::fabs(axis0[k][1] - (a / ab)) < 1e-5f);
+        CHECK(std::fabs(size2[k][0] - 0.2f * ab / v) < 1e-5f);
+        CHECK(std::fabs(size2[k][1] - 0.2f) < 1e-6f);
+    }
+}
+
+TEST_CASE("G1: an alpha cutoff's cursor is the cutoff times the drawn alpha", "[corn][g1]") {
+    SKIP_WITHOUT_CORNSYRUP();
+    wem::M2ParticleEmitterPayload e = G1Emitter();
+    e.flags = static_cast<u32>(PF::LodIgnoreDistance);
+    e.emissionRate = 30.0f;
+    e.alphaCutoffTimes = {0.0f};
+    e.alphaCutoffs = {0.4f};
+    auto effect = BuildEmitter(e);
+    effect->Run(4, 1.0f / 30.0f);
+    const std::size_t layer = *ParticlesOf(*effect);
+    const auto colour = effect->Field(layer, "Color");
+    const auto cursor = effect->Field(layer, "w_cursor");
+    REQUIRE_FALSE(colour.empty());
+    REQUIRE(cursor.size() == colour.size());
+    for (std::size_t k = 0; k < colour.size(); ++k)
+        CHECK(std::fabs(cursor[k][0] - 0.4f * colour[k][3]) <= 1e-6f);
+}
+
+TEST_CASE("G1: every particle drives its trail emitter from where it is", "[corn][g1]") {
+    SKIP_WITHOUT_CORNSYRUP();
+    // Parents fly straight up; a trail emits 60 a second from each, born on it
+    // (M2_TRAIL_EMITTER_DESIGN.md D1) and standing still.
+    wem::M2ParticleEmitterPayload parent = G1Emitter();
+    parent.flags = static_cast<u32>(PF::LodIgnoreDistance);
+    parent.emissionRate = 10.0f;
+    parent.speed = 300.0f;
+    parent.lifespan = 2.0f;
+    wem::M2ParticleEmitterPayload trail = G1Emitter();
+    trail.flags = static_cast<u32>(PF::LodIgnoreDistance);
+    trail.emissionRate = 60.0f;
+    trail.lifespan = 0.5f;
+    M2CornOptions options;
+    options.foreign[{0u, 0u}].trails.push_back({trail, "trail.dds"});
+    auto effect = BuildDocWith(EmitterDoc(parent), options);
+    effect->Run(20, 1.0f / 30.0f);
+    REQUIRE(effect->LayerCount() == 4u);
+    CHECK(effect->Issues().empty());
+    const auto parents = effect->Field(2, "w_pos");
+    const auto trails = effect->Field(3, "w_pos");
+    REQUIRE_FALSE(parents.empty());
+    REQUIRE(trails.size() > parents.size());
+    f32 top = 0.0f;
+    for (const Lanes& p : parents)
+        top = std::max(top, p[2]);
+    f32 trailTop = 0.0f;
+    for (const Lanes& t : trails) {
+        CHECK(std::fabs(t[0]) < 1e-5f);
+        CHECK(std::fabs(t[1]) < 1e-5f);
+        CHECK(t[2] >= -1e-5f);
+        CHECK(t[2] <= top + 1e-5f);
+        trailTop = std::max(trailTop, t[2]);
+    }
+    // Born up the parents' climb, not all on the emitter.
+    CHECK(trailTop > 0.5f * top);
+}
+
+TEST_CASE("G1: a model particle tumbles at its drawn rate and takes the scale curve", "[corn][g1]") {
+    SKIP_WITHOUT_CORNSYRUP();
+    // A tumble box of exactly (0, 0, pi) about Z, read as `range * (1 + u)` on
+    // Y and Z (`CreateParticle(CModelParticle&)`): min on Z is the whole draw.
+    wem::M2ParticleEmitterPayload e = G1Emitter();
+    e.flags = static_cast<u32>(PF::LodIgnoreDistance);
+    e.emissionRate = 30.0f;
+    e.scales = {{200.0f, 100.0f}};
+    e.tumbleMin = {0.0f, 0.0f, 0.0f};
+    e.tumbleMax = {0.0f, 0.0f, 3.14159265f};
+    M2CornOptions options;
+    options.foreign[{0u, 0u}].particleModelPath = "model_particle.mdx";
+    auto effect = BuildDocWith(EmitterDoc(e), options);
+    effect->Run(6, 1.0f / 30.0f);
+    const std::size_t layer = *ParticlesOf(*effect);
+    const auto age = effect->Field(layer, "w_age");
+    const auto tumble = effect->Field(layer, "w_tumble");
+    const auto orient = effect->Field(layer, "w_morient");
+    const auto size = effect->Field(layer, "w_msize");
+    REQUIRE_FALSE(age.empty());
+    REQUIRE(orient.size() == age.size());
+    for (std::size_t k = 0; k < age.size(); ++k) {
+        INFO("particle " << k << " size " << size[k][0] << " " << size[k][1] << " " << size[k][2]);
+        // Z between pi and 2 pi, X and Y none.
+        CHECK(tumble[k][0] == 0.0f);
+        CHECK(tumble[k][1] == 0.0f);
+        CHECK(tumble[k][2] >= 3.14159f);
+        CHECK(tumble[k][2] <= 6.2832f);
+        const f32 h = tumble[k][2] * age[k][0] * 0.5f;
+        CHECK(std::fabs(orient[k][0]) < 1e-5f);
+        CHECK(std::fabs(orient[k][1]) < 1e-5f);
+        CHECK(std::fabs(orient[k][2] - std::sin(h)) < 1e-4f);
+        CHECK(std::fabs(orient[k][3] - std::cos(h)) < 1e-4f);
+        CHECK(std::fabs(size[k][0] - 2.0f) < 1e-6f);
+        CHECK(std::fabs(size[k][1] - 1.0f) < 1e-6f);
+        CHECK(std::fabs(size[k][2] - 1.5f) < 1e-6f);
     }
 }

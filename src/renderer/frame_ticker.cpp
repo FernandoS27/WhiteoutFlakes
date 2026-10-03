@@ -1041,6 +1041,8 @@ void FrameTicker::DriveChildModels() {
     // would re-enter its own mutex through RemoveModel.
     std::vector<particle::ChildModelEvent> events;
     rs_.Particles().DrainChildModelEvents(events);
+    // A corn effect's Mesh renderer makes a model of each particle.
+    rs_.CornEffects().DrainChildModelEvents(events);
 
     std::vector<u32> toRemove;
     for (const auto& ev : events) {

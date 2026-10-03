@@ -1978,6 +1978,8 @@ add_library(WhiteoutFlakesConvert STATIC
     tools/basic_viewer/export/pose_stage_physics.cpp
     # Which textures those write: what the written model reads, less War3 (Mod)'s.
     tools/basic_viewer/export/export_texture_set.cpp
+    # Commit: what an export wrote, published into a map, a mod or an MPQ.
+    tools/basic_viewer/export/archive_commit.cpp
     # "Export to glTF": the crossing pointed out of the Blizzard family.
     tools/basic_viewer/export/gltf_export.cpp
     # The shared staging and texture half of glTF, FBX and OBJ (FBX_OBJ_DESIGN §6).
@@ -2285,6 +2287,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/basic_viewer/edit/node_emphasis.cpp
     tools/basic_viewer/edit/node_pick.cpp
     tools/basic_viewer/edit/node_shapes.cpp
+    tools/basic_viewer/edit/node_filter.cpp
     tools/basic_viewer/edit/edit_session.cpp
     tools/basic_viewer/edit/edit_step.cpp
     tools/basic_viewer/edit/rig_edits.cpp
@@ -2366,6 +2369,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/basic_viewer/edit/extent_edits.cpp
     # The Profiles workspace: add, delete and activate a profile's material set.
     tools/basic_viewer/edit/profile_edits.cpp
+    tools/basic_viewer/edit/profile_mask.cpp
     tools/basic_viewer/edit/edit_document.cpp
     # The options a new tab opens with, kept in the ini's [Edit] section.
     tools/basic_viewer/edit/edit_defaults.cpp
@@ -2402,6 +2406,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/basic_viewer/ui/material_preview_pool.cpp
     tools/basic_viewer/ui/node_glyphs.cpp
     tools/basic_viewer/ui/node_list_window.cpp
+    tools/basic_viewer/ui/node_filter_bar.cpp
     # The node wheel (EDIT_MODE_WHEEL_PLAN.md): the quick right click, its two
     # rings, and the commands they run.
     tools/basic_viewer/ui/node_wheel.cpp

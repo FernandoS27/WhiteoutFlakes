@@ -32,6 +32,7 @@
 #include <functional>
 #include <memory>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 namespace whiteout::flakes::renderer::assets {
@@ -125,6 +126,9 @@ struct RenderService::Impl {
     // exact symptom described at the top of this struct — it applied to the
     // asset managers among themselves, not just to their consumers.
     std::unique_ptr<assets::AssetManager> assets_;
+    // Models a corn effect's Mesh renderer names, whose textures are warmed
+    // when they arrive (`SetOnApplied`).
+    std::unordered_set<u32> cornMeshModels_;
     std::unique_ptr<assets::SamplerAssetManager> samplers_;
     std::unique_ptr<assets::TextureAssetManager> textures_;
     std::unique_ptr<assets::ReplaceableTextureManager> replaceables_;

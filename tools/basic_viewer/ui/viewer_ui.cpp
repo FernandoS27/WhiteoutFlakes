@@ -11,6 +11,9 @@
 #include "edit/mesh_pick.h"
 #include "edit/auto_ik.h"
 #include "edit/node_commands.h"
+#include "edit/node_create.h"
+#include "edit/node_edits.h"
+#include "edit/node_filter.h"
 #include "edit/physics_tune.h"
 #include "edit/pose_stage_edits.h"
 #include "edit/profile_edits.h"
@@ -60,6 +63,19 @@ using hotkeys::Hotkey;
 using hotkeys::Pressed;
 
 namespace {
+
+/// The profile-mask shots' second profile: the other Warcraft III one, derived
+/// from the edited one, so a mask has two profiles to say yes or no to.
+bool AddSiblingProfileForShot(edit::EditSession& session) {
+    const wem::ProfileId active = session.Profile();
+    if (active == wem::ProfileId::Generic)
+        return true;
+    const wem::ProfileId other =
+        active == wem::ProfileId::Wc3Classic ? wem::ProfileId::Wc3Reforged : wem::ProfileId::Wc3Classic;
+    if (session.Document().carries(other))
+        return true;
+    return session.Commit(edit::AddProfile(session.Document(), other, active, active));
+}
 
 /// The constraint shots' constraint: a Position on the weapon's node, or the
 /// first bone with a child, pulling it onto the node farthest from it, so the
@@ -1623,7 +1639,8 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
         panel == "edit-nodes-repose-solved" || panel == "edit-nodes-repose-report" ||
         panel == "edit-nodes-repose-fit" || panel == "edit-nodes-repose-free-move" ||
         panel == "edit-nodes-repose-apply" || panel == "edit-nodes-repose-clip" ||
-        panel == "edit-nodes-constraint") {
+        panel == "edit-nodes-constraint" || panel == "edit-nodes-gizmos" ||
+        panel == "edit-nodes-list-filter" || panel == "edit-nodes-mask" || panel == "edit-nodes-mask-list") {
         if (!app.Edit().Enter())
             return false;
         app.Edit().SetWorkspace(Workspace::Nodes);
@@ -1643,7 +1660,8 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
                                     ? edit::SkeletonDepth::Always
                                     : edit::SkeletonDepth::Ghost;
         const bool editTab = panel == "edit-nodes-inspect" || panel == "edit-nodes-emitter" ||
-                             panel == "edit-nodes-collision" || panel == "edit-nodes-constraint";
+                             panel == "edit-nodes-collision" || panel == "edit-nodes-constraint" ||
+                             panel == "edit-nodes-mask";
         const bool posing = panel.rfind("edit-nodes-repose", 0) == 0;
         nodeInspector_.SelectTabForShot(posing ? 2 : editTab ? 1 : 0);
         if (posing) {
@@ -1772,6 +1790,70 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
             nodeList_.Open();
             return true;
         }
+        // The two emitter gizmos: a PopcornFX emitter's burst and a particle
+        // emitter 1's spray, made as Create makes them, either side of the
+        // model at chest height. The spray fills its cone, so its rim is a
+        // ring rather than Create's flat fan.
+        if (panel == "edit-nodes-gizmos") {
+            wem::NodeTree& tree = *session->Nodes();
+            f32 height = 0.0f;
+            for (u32 i = 0; i < tree.size(); ++i)
+                height = std::max(height, tree.worldBind(i).translation.z);
+            height = std::max(height, 40.0f);
+            const auto place = [&](edit::CreateTool tool, f32 side) {
+                edit::NodeDraft draft = edit::BeginDraft(tool, tree, wem::kInvalidNode, {});
+                draft.node.local.translation = Vector3f{0.0f, side * height * 0.45f, height * 0.6f};
+                if (auto* pe1 = std::get_if<wem::Wc3ParticleEmitter1Payload>(&draft.node.payload)) {
+                    pe1->latitude = 0.35f;
+                    pe1->longitude = 3.14159265f;
+                }
+                return session->Commit(edit::AddNode(tree, std::move(draft.node)));
+            };
+            session->View().detail = edit::NodeDetail::All;
+            return place(edit::CreateTool::Corn, 1.0f) && place(edit::CreateTool::Particle, -1.0f) &&
+                   app.Edit().Apply();
+        }
+        // Profile masks (edit/profile_mask.h): the other Warcraft III profile
+        // added beside the drawn one, so the boxes have two to show, then a
+        // node with children left out of the drawn profile -- the helper it
+        // stands in as, in its Edit tab -- and, for the list, a leaf left out
+        // too, listed greyed with the nodes outside.
+        if (panel == "edit-nodes-mask" || panel == "edit-nodes-mask-list") {
+            if (!AddSiblingProfileForShot(*session))
+                return false;
+            const wem::NodeTree& tree = *session->Nodes();
+            u32 parent = wem::kInvalidNode;
+            for (u32 i = 0; i < tree.size() && parent == wem::kInvalidNode; ++i)
+                if (tree.nodes[i].parent < tree.size() && !tree.children(i).empty())
+                    parent = i;
+            u32 leaf = wem::kInvalidNode;
+            for (u32 i = tree.size(); i-- > 0 && leaf == wem::kInvalidNode;)
+                if (tree.children(i).empty() && tree.nodes[i].kind != wem::NodeKind::Camera && i != parent)
+                    leaf = i;
+            if (parent == wem::kInvalidNode || leaf == wem::kInvalidNode)
+                return false;
+            const wem::ProfileMask bits = edit::ProfileMaskBits(session->Document(), session->Profile()) |
+                                          wem::ProfileBit(session->DrawnProfile());
+            std::vector<u32> out = {parent};
+            if (panel == "edit-nodes-mask-list")
+                out.push_back(leaf);
+            if (!session->Commit(edit::SetNodeProfiles(session->Document(), session->ModelIndex(), out, bits, false)))
+                return false;
+            if (panel == "edit-nodes-mask") {
+                session->Selection().Set(parent);
+                return app.Edit().Apply();
+            }
+            nodeList_.ShowOutsideForShot();
+            nodeList_.Open();
+            return app.Edit().Apply();
+        }
+        if (panel == "edit-nodes-list-filter") {
+            edit::NodeFilter filter;
+            filter.text = "ref";
+            nodeList_.FilterForShot(std::move(filter));
+            nodeList_.Open();
+            return true;
+        }
         if (panel == "edit-nodes-selected" || panel == "edit-nodes-inspect" ||
             panel == "edit-nodes-list" || panel == "edit-nodes-gizmo-drag") {
             const wem::NodeTree& tree = *session->Nodes();
@@ -1892,6 +1974,7 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
     }
     if (panel == "edit-mesh" || panel == "edit-mesh-hd" || panel == "edit-mesh-wire" ||
         panel == "edit-mesh-multi" || panel == "edit-mesh-hidden" || panel == "edit-mesh-merge" ||
+        panel == "edit-mesh-mask" ||
         panel == "edit-mesh-lods" || panel == "edit-mesh-vertex" || panel == "edit-mesh-edge" ||
         panel == "edit-mesh-border" || panel == "edit-mesh-polygon" || panel == "edit-mesh-move" ||
         panel == "edit-mesh-moved" || panel == "edit-mesh-weld" || panel == "edit-mesh-toquads" ||
@@ -3019,6 +3102,20 @@ bool ViewerUI::OpenMeshForShot(std::string_view panel) {
         return false;
     edit::MeshSelection& picks = session->MeshPicks();
 
+    // A mesh left out of the drawn profile: its row greyed and out of reach,
+    // and the picked one's Profiles boxes, the other Warcraft III profile
+    // added so there are two.
+    if (panel == "edit-mesh-mask") {
+        if (drawn.size() < 2 || !AddSiblingProfileForShot(*session))
+            return false;
+        const wem::ProfileMask bits = edit::ProfileMaskBits(session->Document(), session->Profile()) |
+                                      wem::ProfileBit(session->DrawnProfile());
+        const std::vector<u32> out = {drawn[1]};
+        if (!session->Commit(edit::SetMeshProfiles(session->Document(), model, out, bits, false)))
+            return false;
+        meshPanel_.SelectForShot({drawn.front()});
+        return app.Edit().Apply();
+    }
     if (panel == "edit-mesh-hidden") {
         session->MeshView().hiddenMeshes = true;
         if (drawn.size() == shown.size()) {

@@ -90,6 +90,7 @@ bool RenumbersNodes(const EditStep& edit) {
                           [](const SceneImageEdit& scene) { return scene.renumbersNodes; },
                           [](const ScenePlaceEdit&) { return false; },
                           [](const PortraitCameraEdit&) { return false; },
+                          [](const ProfileMaskEdit&) { return false; },
                       },
                       edit);
 }
@@ -141,6 +142,7 @@ bool RenumbersMaterials(const EditStep& edit) {
                           [](const SceneImageEdit& scene) { return scene.addsMaterials; },
                           [](const ScenePlaceEdit&) { return false; },
                           [](const PortraitCameraEdit&) { return false; },
+                          [](const ProfileMaskEdit&) { return false; },
                       },
                       edit);
 }
@@ -188,6 +190,7 @@ bool RenumbersClips(const EditStep& edit) {
                           [](const SceneImageEdit& scene) { return scene.addsClips; },
                           [](const ScenePlaceEdit& place) { return !place.appended.empty(); },
                           [](const PortraitCameraEdit&) { return false; },
+                          [](const ProfileMaskEdit&) { return false; },
                       },
                       edit);
 }
@@ -234,6 +237,7 @@ bool RenumbersMeshes(const EditStep& edit) {
                           [](const SceneImageEdit& scene) { return scene.addsMeshes; },
                           [](const ScenePlaceEdit&) { return false; },
                           [](const PortraitCameraEdit&) { return false; },
+                          [](const ProfileMaskEdit&) { return false; },
                       },
                       edit);
 }
@@ -302,6 +306,7 @@ std::vector<u32> SkinMeshesOf(const EditStep& edit) {
                           [](const SceneImageEdit&) { return std::vector<u32>{}; },
                           [](const ScenePlaceEdit&) { return std::vector<u32>{}; },
                           [](const PortraitCameraEdit&) { return std::vector<u32>{}; },
+                          [](const ProfileMaskEdit&) { return std::vector<u32>{}; },
                       },
                       edit);
 }
@@ -361,6 +366,7 @@ std::vector<u32> ReshapesMeshes(const EditStep& edit) {
                           [](const SceneImageEdit& scene) { return MeshesOf(scene); },
                           [](const ScenePlaceEdit& place) { return MeshesOf(place); },
                           [](const PortraitCameraEdit&) { return std::vector<u32>{}; },
+                          [](const ProfileMaskEdit&) { return std::vector<u32>{}; },
                       },
                       edit);
 }

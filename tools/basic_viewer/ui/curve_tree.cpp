@@ -157,6 +157,9 @@ void CurveTree::Collect(const edit::EditSession& session) {
     // selection, the selected ones, flat (§9.2).
     const i32 nodes = static_cast<i32>(Add(-1, "g:nodes", T("curves.group.nodes")));
     const auto addNode = [&](auto& self, i32 parent, u32 node, bool nested) -> void {
+        // Not in the drawn profile's file, and nothing under it is either.
+        if (session.PresenceOf(node) == wem::NodePresence::Absent)
+            return;
         const wem::Node& n = source.nodes.nodes[node];
         const i32 item = static_cast<i32>(
             Add(parent, "n:" + std::to_string(node), n.name.empty() ? wem::ToString(n.kind) : n.name));

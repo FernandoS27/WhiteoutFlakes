@@ -444,6 +444,23 @@ TEST_CASE("The MDX export takes a texture path prefix", "[viewer][cli]") {
               .options.convert.mdx.texturePrefix == "war3mapImported\\");
 }
 
+TEST_CASE("Commit takes an archive per game and a path inside it", "[viewer][cli]") {
+    const ParseResult mdx = Parse(std::vector<std::string>{"m.mdx", "--commit-mdx", "Map.w3x", "--commit-path",
+                                                           "war3mapImported\\Units\\Footman.mdx"});
+    CHECK(mdx.options.convert.commitMdxArchive == "Map.w3x");
+    CHECK(mdx.options.convert.commitPath == "war3mapImported\\Units\\Footman.mdx");
+    CHECK(SelectRunMode(mdx.options) == RunMode::CommitMdx);
+    const ParseResult m3 = Parse(std::vector<std::string>{"m.m3", "--commit-m3", "Map.SC2Map"});
+    CHECK(m3.options.convert.commitM3Archive == "Map.SC2Map");
+    CHECK(m3.options.convert.commitPath.empty());
+    CHECK(SelectRunMode(m3.options) == RunMode::CommitM3);
+    // A file write named beside it goes first, as every conversion does.
+    CHECK(SelectRunMode(Parse(std::vector<std::string>{"m.mdx", "--save-mdx", "o.mdx", "--commit-mdx", "a.mpq"})
+                            .options) == RunMode::SaveMdx);
+    CHECK_FALSE(NeedsWindow(RunMode::CommitMdx));
+    CHECK(HelpText().find("--commit-m3") != std::string::npos);
+}
+
 TEST_CASE("The interchange flags take a unit", "[viewer][cli]") {
     namespace wem = ::whiteout::models::wem;
     const CliOptions plain = Parse(std::vector<std::string>{"m.fbx"}).options;

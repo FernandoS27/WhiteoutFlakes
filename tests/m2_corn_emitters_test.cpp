@@ -20,6 +20,7 @@
 #include <whiteout/models/wem/converters.h>
 #include <whiteout/models/wem/document.h>
 
+#include <algorithm>
 #include <bit>
 #include <cmath>
 #include <cstdlib>
@@ -501,7 +502,147 @@ TEST_CASE("a spinning XY quad writes its golden", "[corn][writer]") {
     const CfxBundle& bundle = OnlyBundle(plan);
     CheckGolden("plane_xy_spin", bundle.files);
     CHECK(FileOf(bundle, "renderers.cfx").find("BillboardingMode = PlaneAligned;") != std::string::npos);
-    CHECK(FileOf(bundle, "code.cfx").find("wow.xy_axis(w_ang)") != std::string::npos);
+    CHECK(FileOf(bundle, "code.cfx").find("wow.xy_up(w_qx, w_qy, w_ang)") != std::string::npos);
+}
+
+TEST_CASE("a lit particle takes Warcraft III's lighting through the game's flat normal and our ORM",
+          "[corn][writer]") {
+    // 12.1 lights a particle unless flag 0x1 (which the multi-texture bake
+    // sets) or blend 5 or 6 says not (M2_FLAGS_RE.md §5.1d).
+    const auto plan = [](const wem::M2ParticleEmitterPayload& e) {
+        Doc doc;
+        doc.AddEmitter("lit", e);
+        return PlanM2CornEmitters(doc.document, Options());
+    };
+    const M2CornPlan lit = plan(PlaneEmitter());
+    const std::string renderers = FileOf(OnlyBundle(lit), "renderers.cfx");
+    CHECK(renderers.find("Lit = true;") != std::string::npos);
+    CHECK(renderers.find("Lit.NormalMap = \"Textures/normal.blp\";") != std::string::npos);
+    CHECK(renderers.find("Lit.SpecularMap = \"textures/wow_lit_orm.dds\";") != std::string::npos);
+    REQUIRE(OnlyBundle(lit).generated.size() == 1u);
+    CHECK(OnlyBundle(lit).generated[0] == CornGeneratedTexture::LitOrm);
+
+    wem::M2ParticleEmitterPayload unlit = PlaneEmitter();
+    unlit.flags = Flag(PF::Unlit);
+    CHECK(FileOf(OnlyBundle(plan(unlit)), "renderers.cfx").find("Lit") == std::string::npos);
+    CHECK(OnlyBundle(plan(unlit)).generated.empty());
+    wem::M2ParticleEmitterPayload mod = PlaneEmitter();
+    mod.blend = 5;
+    CHECK(FileOf(OnlyBundle(plan(mod)), "renderers.cfx").find("Lit") == std::string::npos);
+}
+
+TEST_CASE("a model whose particles are soft fades them at their mean half size", "[corn][writer]") {
+    // Model flag 0x1000; 12.1's length is the half-extents' geometric mean,
+    // clamped to [0.01, 2.5] yards: here 0.3.
+    Doc soft;
+    soft.AddEmitter("soft", PlaneEmitter());
+    wem::ProfileMaterialSet set;
+    set.profile = wem::ProfileId::Wow;
+    set.native.set("globalFlags", 0x1000);
+    soft.document.models[0].profileSets.push_back(set);
+    const std::string renderers =
+        FileOf(OnlyBundle(PlanM2CornEmitters(soft.document, Options())), "renderers.cfx");
+    CHECK(renderers.find("SoftParticles = true;") != std::string::npos);
+    CHECK(renderers.find("SoftParticles.SoftnessDistance = 0.3;") != std::string::npos);
+
+    Doc hard;
+    hard.AddEmitter("hard", PlaneEmitter());
+    CHECK(FileOf(OnlyBundle(PlanM2CornEmitters(hard.document, Options())), "renderers.cfx")
+              .find("SoftParticles") == std::string::npos);
+}
+
+TEST_CASE("the camera fade takes the opacity, and a premultiplied quad's colour too", "[corn][writer]") {
+    Doc doc;
+    doc.AddEmitter("add", PlaneEmitter());
+    const std::string code = FileOf(OnlyBundle(PlanM2CornEmitters(doc.document, Options())), "code.cfx");
+    CHECK(code.find("let w_cf : f32 = wow.camera_fade(w_cp);") != std::string::npos);
+    CHECK(code.find("Color = #f32x4(w_rgb.x, w_rgb.y, w_rgb.z, w_alf);") != std::string::npos);
+
+    wem::M2ParticleEmitterPayload premul = PlaneEmitter();
+    premul.blend = 7;
+    Doc pdoc;
+    pdoc.AddEmitter("premul", premul);
+    const std::string pcode = FileOf(OnlyBundle(PlanM2CornEmitters(pdoc.document, Options())), "code.cfx");
+    CHECK(pcode.find("let w_rgbf : f32x3 = w_rgb * w_cf.xxx;") != std::string::npos);
+    CHECK(pcode.find("Color = #f32x4(w_rgbf.x, w_rgbf.y, w_rgbf.z, w_alf);") != std::string::npos);
+}
+
+TEST_CASE("an alpha cutoff is drawn by AlphaRemap over a cursor bound per particle", "[corn][writer]") {
+    wem::M2ParticleEmitterPayload cut = PlaneEmitter();
+    cut.alphaCutoffTimes = {0.0f, 1.0f};
+    cut.alphaCutoffs = {0.0f, 0.5f};
+    Doc doc;
+    doc.AddEmitter("cut", cut);
+    const M2CornPlan plan = PlanM2CornEmitters(doc.document, Options());
+    const CfxBundle& bundle = OnlyBundle(plan);
+    const std::string renderers = FileOf(bundle, "renderers.cfx");
+    CHECK(renderers.find("AlphaRemap = true;") != std::string::npos);
+    CHECK(renderers.find("AlphaRemap.AlphaMap = \"textures/wow_alpha_cutoff.dds\";") != std::string::npos);
+    const std::string code = FileOf(bundle, "code.cfx");
+    CHECK(code.find("w_cursor = w_cut * w_alf;") != std::string::npos);
+    CHECK(code.find("\"w_cursor\" -> Cursor;") != std::string::npos);
+    CHECK(std::find(bundle.generated.begin(), bundle.generated.end(), CornGeneratedTexture::CutoffLut) !=
+          bundle.generated.end());
+}
+
+TEST_CASE("a model-space XY quad takes its plane from the emitter's frame", "[corn][writer]") {
+    wem::M2ParticleEmitterPayload e = PlaneEmitter();
+    e.flags = Flag(PF::XYQuad) | Flag(PF::WorldSpace) | Flag(PF::VelocityOrient);
+    Doc doc;
+    doc.AddEmitter("xy", e);
+    const std::string code = FileOf(OnlyBundle(PlanM2CornEmitters(doc.document, Options())), "code.cfx");
+    CHECK(code.find("let w_qx0 : f32x3 = wow.now_dir_to_world(#f32x3(1.0, 0.0, 0.0));") != std::string::npos);
+    // Turned toward the velocity in the plane, and not on the camera's plane.
+    CHECK(code.find("w_xysize = #f32x2(w_hx * w_qk, w_hx * w_qkeep);") != std::string::npos);
+    CHECK(code.find("wow.velocity_up") == std::string::npos);
+}
+
+TEST_CASE("trail emitters become layers every particle drives", "[corn][writer]") {
+    Doc doc;
+    doc.AddEmitter("parent", PlaneEmitter());
+    M2CornOptions options = Options();
+    wem::M2ParticleEmitterPayload trail = PlaneEmitter();
+    trail.rows = 1;
+    trail.columns = 1;
+    trail.headCellTimes.clear();
+    trail.headCells.clear();
+    options.foreign[{0u, 0u}].trails.push_back({trail, "trail.dds"});
+    const M2CornPlan plan = PlanM2CornEmitters(doc.document, options);
+    const CfxBundle& bundle = OnlyBundle(plan);
+    const std::string effect = FileOf(bundle, "effect.cfx");
+    const std::string code = FileOf(bundle, "code.cfx");
+    const std::string renderers = FileOf(bundle, "renderers.cfx");
+    CHECK(effect.find("&w_particles emits \"__e_Trail0\" -> &w_trail0;") != std::string::npos);
+    CHECK(code.find("layer w_trail0") != std::string::npos);
+    // cornsyrup keeps a layer's events only beside its `Events` list.
+    CHECK(code.find("layer w_particles {\n    properties {\n        Events = [];\n        Renderers = [&w_head];") !=
+          std::string::npos);
+    CHECK(code.find("event __e_Trail0 {") != std::string::npos);
+    CHECK(code.find("__e_Trail0.kick(w_tq0b);") != std::string::npos);
+    CHECK(code.find("buildPayloadElement(w_tg0, w_cp, w_cp, 0)") != std::string::npos);
+    CHECK(renderers.find("renderer w_t0_w_head : Billboard") != std::string::npos);
+    CHECK(renderers.find("Diffuse.DiffuseMap = \"trail.dds\";") != std::string::npos);
+    // A fifth is never adopted (`MAX_CHILD_EMITTERS`).
+    for (int k = 0; k < 4; ++k)
+        options.foreign[{0u, 0u}].trails.push_back({trail, "trail.dds"});
+    CHECK(FileOf(OnlyBundle(PlanM2CornEmitters(doc.document, options)), "code.cfx").find("w_trail4") ==
+          std::string::npos);
+}
+
+TEST_CASE("a model particle draws its MDX through a Mesh renderer", "[corn][writer]") {
+    Doc doc;
+    doc.AddEmitter("rocks", PlaneEmitter());
+    M2CornOptions options = Options();
+    options.foreign[{0u, 0u}].particleModelPath = "unit_particle_123.mdx";
+    const M2CornPlan plan = PlanM2CornEmitters(doc.document, options);
+    const CfxBundle& bundle = OnlyBundle(plan);
+    const std::string renderers = FileOf(bundle, "renderers.cfx");
+    const std::string code = FileOf(bundle, "code.cfx");
+    CHECK(renderers.find("renderer w_model : Mesh") != std::string::npos);
+    CHECK(renderers.find("path = \"unit_particle_123.mdx\";") != std::string::npos);
+    CHECK(renderers.find("Billboard") == std::string::npos);
+    CHECK(code.find("\"w_morient\" -> Orientation;") != std::string::npos);
+    CHECK(code.find("\"w_msize\" -> SizeScale;") != std::string::npos);
 }
 
 TEST_CASE("a squirting emitter bursts on its rising edge and ignores the view with the flag", "[corn][writer]") {
@@ -554,6 +695,89 @@ TEST_CASE("two identical emitters share one bundle", "[corn][writer]") {
     CHECK(three.bundles[1].name == "hand_left_2");
 }
 
+TEST_CASE("emitters that cannot share a draw call take 12.1's order as their DrawOrder", "[corn][writer]") {
+    // The game sorts draw calls by the centres of their boxes, so two calls
+    // swap as those pass; DrawOrder pins them, by priority plane and then the
+    // first emitter. One sharing a call (texture, blend, lit) keeps its group's.
+    Doc doc;
+    wem::M2ParticleEmitterPayload top = PlaneEmitter();
+    top.priorityPlane = 1;
+    doc.AddEmitter("top", top);
+    wem::M2ParticleEmitterPayload a = PlaneEmitter();
+    a.texture = 1;
+    doc.AddEmitter("a", a);
+    doc.AddEmitter("base", PlaneEmitter());
+    wem::M2ParticleEmitterPayload a2 = a;
+    a2.emissionRate = 20.0f;
+    doc.AddEmitter("a2", a2);
+    const M2CornPlan plan = PlanM2CornEmitters(doc.document, Options());
+    REQUIRE(plan.nodes.size() == 4u);
+    const auto drawOrder = [&](std::size_t node) {
+        const std::string renderers = FileOf(plan.bundles[plan.nodes[node].bundle], "renderers.cfx");
+        const std::size_t at = renderers.find("DrawOrder = ");
+        return at == std::string::npos ? 0 : std::stoi(renderers.substr(at + 12));
+    };
+    CHECK(drawOrder(0) == 2);
+    CHECK(drawOrder(1) == 0);
+    CHECK(drawOrder(2) == 1);
+    CHECK(drawOrder(3) == 0);
+}
+
+TEST_CASE("a layer that kills keeps the kill bit, and no renderer turns Enabled", "[corn][writer]") {
+    // Without `self.metaData` the game's kill does nothing; a computed Enabled
+    // has Blizzard's hide task write past a page's vertices.
+    wem::M2ParticleEmitterPayload e = PlaneEmitter();
+    e.emitterType = 2;
+    e.flags = Flag(PF::ImplosionFilter) | Flag(PF::TailStyle) | Flag(PF::HeadStyle) | Flag(PF::VelocityOrient);
+    e.twinklePercent = 0.5f;
+    Doc doc;
+    doc.AddEmitter("implode", e);
+    const std::string code = FileOf(OnlyBundle(PlanM2CornEmitters(doc.document, Options())), "code.cfx");
+    const std::size_t particles = code.find("layer w_particles {");
+    REQUIRE(particles != std::string::npos);
+    const std::string properties = code.substr(particles, code.find("    }", particles) - particles);
+    CHECK(properties.find("NeedsEvolveOnDeath;") != std::string::npos);
+    CHECK(properties.find("metaData;") != std::string::npos);
+    CHECK(code.find("self.kill(dot(w_disp, w_rel) > 0.0);") != std::string::npos);
+    // Enabled is written once, in init, and every renderer binds it as it is.
+    CHECK(code.find("Enabled = true;") != std::string::npos);
+    CHECK(code.find("Enabled = ", code.find("evolve {", particles)) == std::string::npos);
+    const auto count = [&](const std::string& what) {
+        std::size_t n = 0;
+        for (std::size_t at = code.find(what); at != std::string::npos; at = code.find(what, at + 1))
+            ++n;
+        return n;
+    };
+    CHECK(count("-> Enabled;") == 4u);
+    CHECK(count("\"Enabled\" -> Enabled;") == 4u);
+    CHECK(code.find("w_tsize = #f32x2(select(w_tshow, w_tl * w_thalf, 0.0), select(w_tshow, w_twl, 0.0));") !=
+          std::string::npos);
+    CHECK(code.find("w_stsize = select(w_stshow, w_hx, 0.0);") != std::string::npos);
+}
+
+TEST_CASE("a variation below zero waits in the emitter's debt, as the client's signed accumulator", "[corn][writer]") {
+    // The game's `generate` clamps at zero, so it never sees the negative part.
+    wem::M2ParticleEmitterPayload e = PlaneEmitter();
+    e.emissionRateVariation = 30.0f;
+    Doc doc;
+    doc.AddEmitter("walk", e);
+    const std::string code = FileOf(OnlyBundle(PlanM2CornEmitters(doc.document, Options())), "code.cfx");
+    CHECK(code.find("let w_dbs : f32 = w_dbr + w_amt;") != std::string::npos);
+    CHECK(code.find("w_debt = min(w_dbs, 0.0);") != std::string::npos);
+    CHECK(code.find("let w_amount : f32 = max(w_dbs, 0.0);") != std::string::npos);
+    CHECK(code.find("wow.rate(") != std::string::npos);
+
+    // Without a variation, no draw and no debt.
+    Doc plain;
+    plain.AddEmitter("steady", PlaneEmitter());
+    const std::string steady = FileOf(OnlyBundle(PlanM2CornEmitters(plain.document, Options())), "code.cfx");
+    CHECK(steady.find("w_debt") == std::string::npos);
+    CHECK(steady.find("wow.rate(") == std::string::npos);
+    CHECK(steady.find("w_varq") == std::string::npos);
+    // Nor an age drawn from init's dt, which the game reads as 0.
+    CHECK(steady.find("w_age = 0.0;") != std::string::npos);
+}
+
 TEST_CASE("an emitter the writer cannot spell yet stays an M2 emitter", "[corn][writer]") {
     wem::M2ParticleEmitterPayload bone = PlaneEmitter();
     bone.emitterType = 4;
@@ -586,9 +810,6 @@ TEST_CASE("an emitter the writer cannot spell yet stays an M2 emitter", "[corn][
 
 TEST_CASE("what the effect cannot carry is said, once, and only where it matters",
           "[corn][writer]") {
-    // The EXP2 cutoff: a multi-texture emitter's is baked into its sheet and
-    // cleared, so one still on the payload is a single-texture emitter's and
-    // nothing draws it (497 corpus emitters, `m2_corn_census_test`).
     const auto said = [](const M2CornPlan& plan, std::string_view what) {
         std::size_t n = 0;
         for (const wem::Diagnostic& d : plan.diagnostics.all()) {
@@ -596,21 +817,22 @@ TEST_CASE("what the effect cannot carry is said, once, and only where it matters
         }
         return n;
     };
+    // The EXP2 cutoff is drawn (AlphaRemap), so says nothing; a cutoff of
+    // zero the whole way is no cutoff, and names no map.
     wem::M2ParticleEmitterPayload cut = PlaneEmitter();
     cut.alphaCutoffTimes = {0.0f, 1.0f};
     cut.alphaCutoffs = {0.0f, 0.5f};
     Doc cutDoc;
     cutDoc.AddEmitter("cut", cut);
-    cutDoc.AddEmitter("plain", PlaneEmitter());
-    const M2CornPlan cutPlan = PlanM2CornEmitters(cutDoc.document, Options());
-    CHECK(said(cutPlan, "alpha cutoff is not drawn") == 1u);
-    // A cutoff of zero the whole way is no cutoff.
+    CHECK(said(PlanM2CornEmitters(cutDoc.document, Options()), "alpha cutoff") == 0u);
     wem::M2ParticleEmitterPayload flat = PlaneEmitter();
     flat.alphaCutoffTimes = {0.0f, 1.0f};
     flat.alphaCutoffs = {0.0f, 0.0f};
     Doc flatDoc;
     flatDoc.AddEmitter("flat", flat);
-    CHECK(said(PlanM2CornEmitters(flatDoc.document, Options()), "alpha cutoff") == 0u);
+    const M2CornPlan flatPlan = PlanM2CornEmitters(flatDoc.document, Options());
+    CHECK(said(flatPlan, "alpha cutoff") == 0u);
+    CHECK(FileOf(OnlyBundle(flatPlan), "renderers.cfx").find("AlphaRemap") == std::string::npos);
 
     // The priority plane: `mdx::CornEmitter` has none, so emitters that
     // disagree about it lose their order. One shared value orders nothing, so

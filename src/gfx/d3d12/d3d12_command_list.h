@@ -20,6 +20,11 @@ public:
                          const f32 (*clearColors)[4], f32 clearDepth, u8 clearStencil) override;
     void BeginRenderPassLoad(TextureHandle color, TextureHandle depth, f32 clearDepth,
                              u8 clearStencil, bool loadDepth) override;
+    void BeginRenderPassLoadMrt(const TextureHandle* colors, u32 colorCount, TextureHandle depth,
+                                bool loadDepth) override;
+    bool SupportsMrtLoad() const override {
+        return true;
+    }
     bool BeginDepthSlicePass(TextureHandle depth, u32 arraySlice, f32 clearDepth,
                              u8 clearStencil) override;
     bool BeginColorSubresourcePass(const TextureHandle* colors, u32 colorCount, u32 mip,

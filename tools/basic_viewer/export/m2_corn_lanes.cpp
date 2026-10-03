@@ -367,6 +367,19 @@ std::string CornLaneRead(CornLane lane) {
     return "0.0";
 }
 
+M2CornLanePlan M2CornStaticLanes(const wem::M2ParticleEmitterPayload& payload) {
+    M2CornLanePlan plan;
+    for (std::size_t t = 0; t < kM2CornTrackCount; ++t) {
+        const std::vector<f32> v = Static(static_cast<M2CornTrack>(t), payload);
+        M2CornTrackRead& read = plan.tracks[t];
+        read.components = static_cast<u32>(v.size());
+        for (std::size_t c = 0; c < v.size() && c < 3; ++c) {
+            read.value[c] = v[c];
+        }
+    }
+    return plan;
+}
+
 M2CornLanePlan PlanM2CornLanes(const wem::Document& doc, u32 modelIndex, u32 nodeIndex) {
     M2CornLanePlan plan;
     const wem::Model& model = doc.models[modelIndex];
