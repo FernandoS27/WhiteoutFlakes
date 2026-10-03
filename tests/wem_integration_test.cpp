@@ -1252,7 +1252,12 @@ TEST_CASE("corpus .m3 physics simulates the same after a written .wem", "[wem][c
             continue;
         }
         INFO("worst bone-matrix delta " << worst << " over " << kFrames << " frames");
-        if (AnchorTiesReordered(adapter->SourceModel(), rebuilt->SourceModel())) {
+        // A cloth collider's frame crosses through its bone's bind (the `.wem`
+        // states it on the node), which rounds: as near as reordered ties.
+        const auto& clothRecords = adapter->SourceModel().clothPhysics;
+        const bool colliders = std::any_of(clothRecords.begin(), clothRecords.end(),
+                                           [](const auto& cloth) { return !cloth.colliders.empty(); });
+        if (AnchorTiesReordered(adapter->SourceModel(), rebuilt->SourceModel()) || colliders) {
             CHECK(worst < 0.01f);
             ++tieOrder;
         } else {
@@ -1265,7 +1270,7 @@ TEST_CASE("corpus .m3 physics simulates the same after a written .wem", "[wem][c
         ++swept;
     }
     WARN("m3 physics: " << exact << "/" << swept << " bit-identical over " << kFrames << " frames, "
-                        << tieOrder << " with cloth anchor ties reordered, " << posesDiffer
+                        << tieOrder << " with cloth anchor ties reordered or colliders, " << posesDiffer
                         << " posed apart before any stage ran ("
                         << ragdolls << " went dynamic, " << cloths << " with an active cloth, worst "
                         << worstOverall << ", cap " << limit << ")");

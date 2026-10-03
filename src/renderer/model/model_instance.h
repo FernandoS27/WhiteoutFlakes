@@ -270,6 +270,10 @@ struct Actor {
     // flight, so the mesh follows the drag before the rebuild. State, not
     // policy — the renderer is never told a drag is happening.
     std::vector<NodeOverride> hostOverrides;
+    // A host's own deforms, uploaded beside the source's (`FrameState::
+    // geosetDeforms`): the editor's cloth hands the geosets its faces draw
+    // here. The spans point at storage the host keeps until the next frame.
+    std::vector<FrameState::GeosetDeform> hostDeforms;
 
     // A host's colour and alpha for whole geosets, applied after the source's
     // (ApplyFrameState): the editor writes them while a colour drag is held, so

@@ -104,6 +104,12 @@ void PhysicsCreateTool::ArmForce(wem::ForceKind kind, wem::ForceVolume volume, e
     view.forceVolume = volume;
 }
 
+void PhysicsCreateTool::ArmCollider(edit::ColliderShape shape) {
+    Disarm();
+    mode_ = Mode::Collider;
+    collider_ = shape;
+}
+
 void PhysicsCreateTool::Disarm() {
     mode_ = Mode::None;
     pressing_ = dragging_ = false;
@@ -115,7 +121,8 @@ void PhysicsCreateTool::Disarm() {
 
 void PhysicsCreateTool::StepBack() {
     // A drawn body or field loses its last point; a press in hand, all of them.
-    if ((mode_ == Mode::Body || mode_ == Mode::Force) && (pressing_ || !steps_.points.empty())) {
+    if ((mode_ == Mode::Body || mode_ == Mode::Force || mode_ == Mode::Collider) &&
+        (pressing_ || !steps_.points.empty())) {
         if (pressing_)
             steps_.points.clear();
         else
@@ -207,9 +214,10 @@ bool PhysicsCreateTool::Run(const Context& context) {
         finish_ = false;
         return false;
     }
-    const bool took = mode_ == Mode::Body    ? RunBody(context)
-                      : mode_ == Mode::Force ? RunForce(context)
-                                             : RunJoin(context);
+    const bool took = mode_ == Mode::Body       ? RunBody(context)
+                      : mode_ == Mode::Force    ? RunForce(context)
+                      : mode_ == Mode::Collider ? RunCollider(context)
+                                                : RunJoin(context);
     finish_ = false;
     return took;
 }
@@ -450,6 +458,121 @@ bool PhysicsCreateTool::RunForce(const Context& context) {
     bone_ = bone;
     steps_.points.clear();
     // The drag plane faces the view through the bone's pivot, or the origin.
+    planeOrigin_ = bone < context.frames.size() ? fit::Origin(context.frames[bone]) : Vector3f{0, 0, 0};
+    steps_.normal = AxisVector(edit::FacingPlane(planeOrigin_, context.forward).axis);
+    if (const std::optional<Vector3f> first = OnPlane(context))
+        steps_.points.push_back(*first);
+    return true;
+}
+
+bool PhysicsCreateTool::RunCollider(const Context& context) {
+    edit::EditSession& session = context.session;
+    wem::Document& document = session.Document();
+    const u32 m = session.ModelIndex();
+    const wem::Model& model = document.models[m];
+    const ImGuiIO& io = ImGui::GetIO();
+    ImDrawList* dl = ImGui::GetForegroundDrawList();
+    const std::span<const edit::PhysicsStep> steps = edit::StepsOf(collider_);
+    const bool plane = collider_ == edit::ColliderShape::Plane;
+    const wem::PhysicsShapeKind kind =
+        collider_ == edit::ColliderShape::Sphere ? wem::PhysicsShapeKind::Sphere : wem::PhysicsShapeKind::Capsule;
+    // The ghost is the shape it is drawn as; a plane's, a thin square as wide
+    // as the drag, facing where it faces.
+    const auto ghost = [&](const edit::PhysicsSteps& drawn) {
+        if (!plane) {
+            if (const std::optional<wem::PhysicsShape> shape = edit::ShapeFromSteps(model.nodes, bone_, kind, drawn))
+                ghosts_.push_back({*shape, bone_, false});
+            return;
+        }
+        const std::optional<wem::ClothCollider> made = edit::ColliderFromSteps(model.nodes, bone_, collider_, drawn);
+        if (!made)
+            return;
+        wem::PhysicsShape square;
+        square.kind = wem::PhysicsShapeKind::Box;
+        square.transform = made->transform;
+        const f32 size = (drawn.points[1] - drawn.points[0]).length();
+        square.halfExtents = Vector3f{size, size, size * 0.01f};
+        ghosts_.push_back({square, bone_, false});
+    };
+    const auto finish = [&] {
+        const std::optional<wem::ClothCollider> made = edit::ColliderFromSteps(model.nodes, bone_, collider_, steps_);
+        pressing_ = dragging_ = false;
+        steps_.points.clear();
+        if (made) {
+            std::vector<u32> ids;
+            Commit(session, edit::AddCollider(document, m, *made, &ids), ids, Kind::Collider);
+        }
+    };
+    // How thick a capsule is, guessed small while it is still to come.
+    const auto guessed = [&](const Vector3f& pointer) {
+        edit::PhysicsSteps drawn = steps_;
+        drawn.points.push_back(pointer);
+        if (drawn.points.size() == 2 && drawn.points.size() < steps.size()) {
+            const Vector3f span = drawn.points[1] - drawn.points[0];
+            const Vector3f side = std::abs(steps_.normal.z) < 0.9f ? Vector3f{0, 0, 1} : Vector3f{1, 0, 0};
+            drawn.points.push_back(drawn.points[1] + cross(span, side).normalized() * (span.length() * 0.15f));
+        }
+        return drawn;
+    };
+    const auto hintOf = [&](edit::PhysicsStep step) {
+        return plane ? "physics.create.hint.facing" : StepHintKey(kind, step, false);
+    };
+
+    if (!pressing_ && !steps_.points.empty() && steps_.points.size() < steps.size()) {
+        const edit::PhysicsStep step = steps[steps_.points.size()];
+        const std::optional<Vector3f> point = OnPlane(context);
+        if (point)
+            ghost(guessed(*point));
+        ui::DrawPointerHint(dl, T(hintOf(step)), ui::kPointerWaiting, T("physics.create.hint.back"));
+        if (!context.blocked && point && (finish_ || ImGui::IsMouseClicked(ImGuiMouseButton_Left))) {
+            steps_.points.push_back(*point);
+            if (steps_.points.size() >= steps.size())
+                finish();
+        }
+        return !context.blocked;
+    }
+
+    if (pressing_) {
+        const f32 dx = io.MousePos.x - pressAt_.x, dy = io.MousePos.y - pressAt_.y;
+        if (!steps_.points.empty() && std::sqrt(dx * dx + dy * dy) > ui::kMarqueeThreshold)
+            dragging_ = true;
+        const std::optional<Vector3f> point = OnPlane(context);
+        if (dragging_ && point) {
+            ghost(guessed(*point));
+            ui::DrawPointerHint(dl, T("physics.create.hint.drag"), ui::kPointerWaiting, T("physics.create.hint.back"));
+        }
+        if (!ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
+            if (!dragging_ && !steps_.points.empty()) {
+                // A click: the first point, the rest clicked in turn.
+                pressing_ = false;
+            } else if (dragging_ && point) {
+                steps_.points.push_back(*point);
+                pressing_ = dragging_ = false;
+                if (steps_.points.size() >= steps.size())
+                    finish();
+            } else {
+                pressing_ = dragging_ = false;
+                steps_.points.clear();
+            }
+        }
+        return true;
+    }
+
+    // Hovering: the first step, on the bone under the pointer, or on the model
+    // when there is none.
+    const u32 bone = BoneAt(context);
+    const std::string kindWord = T(edit::ColliderShapeKey(collider_));
+    const std::string boneWord = bone < model.nodes.size() ? NodeName(model.nodes, bone) : T("physics.collider.root");
+    char text[256];
+    std::snprintf(text, sizeof text, T(StepHintKey(kind, steps.front(), true)), kindWord.c_str(), boneWord.c_str());
+    ui::DrawPointerHint(dl, text, ui::kPointerWaiting, T("physics.create.hint.back"));
+    if (context.blocked || !ImGui::IsMouseClicked(ImGuiMouseButton_Left))
+        return !context.blocked;
+    pressing_ = true;
+    dragging_ = false;
+    pressAt_ = io.MousePos;
+    bone_ = bone;
+    steps_.points.clear();
     planeOrigin_ = bone < context.frames.size() ? fit::Origin(context.frames[bone]) : Vector3f{0, 0, 0};
     steps_.normal = AxisVector(edit::FacingPlane(planeOrigin_, context.forward).axis);
     if (const std::optional<Vector3f> first = OnPlane(context))

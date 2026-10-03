@@ -13,6 +13,8 @@
 #include "whiteout/flakes/util/path_utf8.h"
 
 #include <whiteout/models/wem/anim/crossing.h>
+#include <whiteout/models/wem/physics/cloth_bake.h>
+#include <whiteout/models/wem/physics/crossing.h>
 #include <whiteout/models/wem/retarget.h>
 #include <whiteout/textures/pbr_bake.h>
 #include <whiteout/textures/png/writer.h>
@@ -182,6 +184,13 @@ StagedInterchange StageInterchangeExport(const ExportSubject& subject,
         }
     }
     wem::BakeStages(document, wem::ProfileId::Generic, &bakeHooks, report.diagnostics);
+    // No reader runs cloth: a cloth baked in full detail goes as bones made from
+    // its drivers, and the cage is not drawn (EDIT_MODE_PHYSICS_CLOTH_DESIGN.md
+    // §10.6).
+    if (wem::CarriesCloth(document)) {
+        wem::ExpandClothToBones(document, wem::ProfileId::Generic, report.diagnostics);
+        wem::DropClothForProfile(document, wem::ProfileId::Generic, report.diagnostics);
+    }
     wem::ResampleForTarget(document, wem::ProfileId::Generic, wem::GameOf(document.defaultProfile),
                            report.diagnostics);
 

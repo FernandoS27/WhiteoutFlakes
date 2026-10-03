@@ -95,10 +95,22 @@ const char* RigWhyKey(bool keyed);
 
 /// One row of the strip (§5.2).
 struct SimulateRow {
-    enum class Kind : u8 { RigHeader, Rig, Member, LooseHeader, Loose, ForcesHeader, Field, WorldHeader, World };
+    enum class Kind : u8 {
+        RigHeader,
+        Rig,
+        Member,
+        LooseHeader,
+        Loose,
+        ForcesHeader,
+        Field,
+        WorldHeader,
+        World,
+        ClothHeader,
+        Cloth,
+    };
     Kind kind = Kind::Rig;
-    u32 record = 0;               ///< Rig or body id.
-    u32 index = wem::kInvalidIndex; ///< Rig or body index; field node; world force.
+    u32 record = 0;               ///< Rig, body or cloth id.
+    u32 index = wem::kInvalidIndex; ///< Rig, body or cloth index; field node; world force.
 };
 /// The strip's rows for @p clip, as the view's folds and hiding leave them.
 std::vector<SimulateRow> SimulateRows(const wem::Document& document, u32 model, u32 clip,
@@ -106,10 +118,12 @@ std::vector<SimulateRow> SimulateRows(const wem::Document& document, u32 model, 
 
 // ---- Span edits (§5.3) ----------------------------------------------------------
 
-/// A row whose spans are its own keys: a body's switch, or a rig's drop.
+/// A row whose spans are its own keys: a body's switch, a rig's drop, or a
+/// cloth's *Active* (EDIT_MODE_PHYSICS_CLOTH_DESIGN.md §9.4), which hands
+/// nothing back.
 struct SwitchRow {
-    enum class Kind : u8 { Body, Rig } kind = Kind::Body;
-    u32 record = 0; ///< Body or rig id.
+    enum class Kind : u8 { Body, Rig, Cloth } kind = Kind::Body;
+    u32 record = 0; ///< Body, rig or cloth id.
     bool operator==(const SwitchRow&) const = default;
 };
 
@@ -293,8 +307,8 @@ private:
 };
 
 /// The recording of a clip (§6), made on a worker of its own, one at a time: a
-/// new one asked for cancels the one running. The worker runs on a copy with
-/// no meshes, which no run reads.
+/// new one asked for cancels the one running. The worker runs on a copy whose
+/// meshes are emptied but a cloth's, the only ones a run reads.
 class SimulateRecorder {
 public:
     SimulateRecorder() = default;

@@ -545,6 +545,40 @@ wdx_add_test(physics_edits_test physics_edits_test.cpp
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/skin_motion.cpp"
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/skin_brush.cpp"
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/extent_edits.cpp")
+# Physics ▸ Cloth (EDIT_MODE_PHYSICS_CLOTH_DESIGN.md): its gates G-C0..G-C7.
+wdx_add_test(physics_cloth_test physics_cloth_test.cpp
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/physics_cloth.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/physics_simulate.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/physics_problems.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/physics_create.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/physics_edits.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/physics_ragdoll.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/physics_tune.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/physics_fit.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/physics_select.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/profile_edits.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/edit_scope.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/edit_session.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/edit_step.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/uv_sets.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/uv_edit.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/tpose_edits.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/repose_edits.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/rig_edits.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/geometry_edits.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/skin_edits.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/skin_view.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/material_edits.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/mesh_edits.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/node_edits.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/anim_edits.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/anim_channels.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/anim_curves.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/anim_sample.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/skin_motion.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/skin_brush.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/extent_edits.cpp")
+target_link_libraries(physics_cloth_test PRIVATE WhiteoutFlakesConvert)
 # G-S — the Physics workspace's one selection (EDIT_MODE_PHYSICS_REDESIGN.md
 # §5): Resolve's table, the modifier rule on picks, rays against solids, the
 # walk, the chain and the journal.
@@ -1171,6 +1205,7 @@ wdx_add_test(rig_census_test rig_census_test.cpp)
 # G-M: what StarCraft II's and Heroes' shipped bodies are made of, from the
 # storages (EDIT_MODE_PHYSICS_REDESIGN.md §2.1). Hidden: `[.physics-material-census]`.
 wdx_add_test(physics_material_census_test physics_material_census_test.cpp)
+wdx_add_test(physics_cloth_census_test physics_cloth_census_test.cpp)
 # The Workshop's Anim Transfer: the equivalence and the bake, judged by the
 # sampler.
 wdx_add_test(anim_transfer_test anim_transfer_test.cpp
@@ -1605,7 +1640,7 @@ foreach(_edit_test edit_session_test node_edit_test node_create_test node_remove
                    gizmo_math_test gizmo_handle_test
                    edit_space_test material_edits_test material_preview_test profile_edits_test
                    anim_sample_test anim_mdx_roundtrip_test anim_clip_test anim_key_test anim_transfer_test track_set_edits_test scene_tools_test portrait_test profile_mask_test
-                   timeline_math_test anim_live_mesh_test mix_test anim_layers_test pose_stage_edits_test physics_edits_test physics_select_test physics_fit_test physics_list_test physics_create_test physics_forces_test physics_wheel_test physics_tune_test physics_problems_test extent_edits_test anim_track_test
+                   timeline_math_test anim_live_mesh_test mix_test anim_layers_test pose_stage_edits_test physics_edits_test physics_select_test physics_fit_test physics_list_test physics_create_test physics_forces_test physics_wheel_test physics_tune_test physics_problems_test physics_cloth_test extent_edits_test anim_track_test
                    mesh_edits_test mesh_pick_test skin_pick_test skin_view_test
                    skin_edits_test skin_pose_test skin_organic_test element_pick_test
                    element_selection_test element_edits_test tool_fields_test tool_caddy_test hotkeys_test
@@ -1917,6 +1952,9 @@ if(WDX_ENABLE_M3)
         # result.
         wdx_add_test(sc2_cloth_test sc2_cloth_test.cpp)
         target_link_libraries(sc2_cloth_test PRIVATE snowball)
+        # G-C3: the editor's cloth host against that stage (EDIT_MODE_PHYSICS_CLOTH_DESIGN.md §15).
+        wdx_add_test(physics_cloth_sc2_test physics_cloth_sc2_test.cpp)
+        target_link_libraries(physics_cloth_sc2_test PRIVATE snowball WhiteoutFlakesConvert)
     endif()
     # The simple material system's table: batch→MATM→material resolution,
     # the canonical texture set, layer fallbacks, classification. Synthetic

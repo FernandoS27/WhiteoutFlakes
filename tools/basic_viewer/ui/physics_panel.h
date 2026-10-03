@@ -69,6 +69,12 @@ private:
     void BuildSetups(edit::EditSession& session);
     /// The force fields' kinds and volumes (R§25.3).
     void BuildForceForm(edit::EditSession& session);
+    /// Create ▸ Cloth (EDIT_MODE_PHYSICS_CLOTH_DESIGN.md §4.2): *Choose faces*,
+    /// the ways to choose, the readout and *Make cloth*'s options.
+    void BuildClothForm(edit::EditSession& session);
+    /// The Clip tab's cloths: each one's *Bake into* and how well its bones
+    /// would fit (EDIT_MODE_PHYSICS_CLOTH_DESIGN.md §10.2).
+    void BuildClipCloths(edit::EditSession& session);
     void BuildRagdollTab(edit::EditSession& session);
     /// §15's list, at the Edit tab's foot.
     void BuildProblems(edit::EditSession& session);
@@ -93,8 +99,10 @@ private:
     PhysicsRibbon& ribbon_;
     /// A tab asked for comes up the frame after, so it is asked for until it does.
     std::optional<Tab> wanted_;
-    /// The Create tab's category: bodies, joints or setups.
+    /// The Create tab's category: bodies, joints, setups, forces or cloth.
     u8 category_ = 0;
+    /// *Choose faces* was armed last frame: arming it brings Create ▸ Cloth up.
+    bool choosingSeen_ = false;
     // The Ragdoll tab: its form, read from the ragdoll it was chosen on, and
     // its plan, made again when the points, the form or the document move.
     bool ragdollShowing_ = false;

@@ -1976,6 +1976,8 @@ add_library(WhiteoutFlakesConvert STATIC
     # The host physics a pose stage's bake steps (WEM_ANIMATION_RUNTIME_DESIGN.md
     # §5.2), which the editor's preview borrows.
     tools/basic_viewer/export/pose_stage_physics.cpp
+    # The cloths beside them (EDIT_MODE_PHYSICS_CLOTH_DESIGN.md §9).
+    tools/basic_viewer/export/cloth_host.cpp
     # Which textures those write: what the written model reads, less War3 (Mod)'s.
     tools/basic_viewer/export/export_texture_set.cpp
     # Commit: what an export wrote, published into a map, a mod or an MPQ.
@@ -2326,6 +2328,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/basic_viewer/edit/skin_pose.cpp
     tools/basic_viewer/edit/pose_stage_edits.cpp
     tools/basic_viewer/edit/physics_edits.cpp
+    tools/basic_viewer/edit/physics_cloth.cpp
     tools/basic_viewer/edit/physics_fit.cpp
     tools/basic_viewer/edit/physics_select.cpp
     tools/basic_viewer/edit/physics_tune.cpp
@@ -2462,6 +2465,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/basic_viewer/ui/uv_panel.cpp
     tools/basic_viewer/ui/uv_wheel.cpp
     tools/basic_viewer/ui/uv_ribbon.cpp
+    tools/basic_viewer/ui/physics_cloth_tool.cpp
     tools/basic_viewer/ui/physics_create_tool.cpp
     tools/basic_viewer/ui/physics_list_window.cpp
     tools/basic_viewer/ui/physics_overlay.cpp

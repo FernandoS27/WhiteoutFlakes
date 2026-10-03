@@ -599,6 +599,7 @@ void Actor::ApplyFrameState(const FrameState& state, i32 localTimeMs, const Acto
     // Handed straight through: the spans point at solver storage the source
     // owns, and the upload that reads them runs later in this same frame.
     render.pendingDeforms = state.geosetDeforms;
+    render.pendingDeforms.insert(render.pendingDeforms.end(), hostDeforms.begin(), hostDeforms.end());
 
     ApplyAttachmentStates(*this, state, ctx);
     ApplyCornFrameStates(*this, state, ctx);

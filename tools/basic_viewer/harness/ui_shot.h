@@ -179,7 +179,16 @@
 // edit-physics-joint (Add Body on an arm's upper and lower bones, their hinge
 // picked with its handles, under the Rotate gizmo) and
 // edit-physics-cloth (the first section that can be cloth, made cloth;
-// WEM_PHYSICS_DESIGN.md §9), edit-physics-list (that ragdoll in Select from
+// WEM_PHYSICS_DESIGN.md §9), edit-physics-cloth-choose (Choose faces armed
+// over the faces of the bones WDX_CLOTH_BONE names, "loin" by default: the
+// Footman's loincloth, its pins and hang line; EDIT_MODE_PHYSICS_CLOTH_DESIGN.md
+// §4.2), edit-physics-cloth-made (that, made a cloth and picked; §6.1),
+// edit-physics-cloth-test (that, in the Test's wind a second and a half in;
+// §9.1), edit-physics-cloth-sim (that, in Simulate over a walk, recorded,
+// its Active row picked; §9.4, §9.5), edit-physics-cloth-sim-clip (that, in
+// the Clip tab: its Bake into and the fit predicted; §10.2) and
+// edit-physics-cloth-baked (that, baked in full detail and shown as its keys:
+// its drivers drawn; §10.3, §12), edit-physics-list (that ragdoll in Select from
 // List; EDIT_MODE_PHYSICS_REDESIGN.md §6), edit-physics-create-armed (the
 // Create tab's capsule armed, its ghost under the pointer; §7.3),
 // edit-physics-ragdoll-planned (the Ragdoll tab planning a new ragdoll over

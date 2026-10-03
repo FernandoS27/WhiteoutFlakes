@@ -210,6 +210,25 @@ std::vector<WorldForce> WorldForcesAt(const PhysicsTestOptions& test, f32 oneG, 
     return out;
 }
 
+ClothWorld ClothWorldAt(const PhysicsTestOptions& test, f32 oneG, f32 time, f32 dt, const TestBounds& model,
+                        std::optional<f32> blastAt) {
+    ClothWorld world;
+    if (test.floor)
+        world.floor = 0.0f;
+    if (test.wind)
+        world.wind = ClothWindAt(test.windStrength, test.windHeading, test.windRise, test.gusts, test.gustSpeed, time,
+                                 oneG);
+    const Vector3f size = model.upper - model.lower;
+    const f32 height = std::max({size.z, size.x * 0.5f, size.y * 0.5f, 1e-3f});
+    const Vector3f middle = (model.lower + model.upper) * 0.5f;
+    const auto startsNow = [&](f32 start) { return time - dt <= start && start < time; };
+    if ((test.blastAtStart && startsNow(0.0f)) || (blastAt && startsNow(*blastAt)))
+        world.blasts.push_back({Vector3f{middle.x, middle.y, model.lower.z + test.blastHeight * height},
+                                std::max(test.blastRadius, 0.01f) * height,
+                                oneG * test.blastStrength * kBlastSeconds});
+    return world;
+}
+
 void ScaleForce(wem::ForceFieldPayload& field, const Vector3f& scale) {
     const auto positive = [](f32 s) { return std::max(std::abs(s), 1e-3f); };
     switch (field.volume) {

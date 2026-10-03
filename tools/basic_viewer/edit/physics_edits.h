@@ -58,6 +58,10 @@ struct PhysicsState {
     /// The meshes whole, when the edit adds a cage to one.
     bool keepsMeshes = false;
     std::vector<wem::Mesh> meshes;
+    /// The model's clips, by index, when the edit clones or erases a
+    /// section's channels with their sub-tracks (*Make cloth*'s split).
+    bool keepsClips = false;
+    std::vector<std::pair<u32, wem::Clip>> clips;
 };
 
 /// The journal's entry.
@@ -73,11 +77,13 @@ struct PhysicsEdit {
 };
 
 /// @p model's physics as it stands; with @p pins every cage mesh's pins, with
-/// @p meshes the meshes.
-PhysicsState CapturePhysics(const wem::Document& document, u32 model, bool pins = false, bool meshes = false);
+/// @p meshes the meshes, with @p clips its clips.
+PhysicsState CapturePhysics(const wem::Document& document, u32 model, bool pins = false, bool meshes = false,
+                            bool clips = false);
 
-/// The edit from @p before to what the document holds now.
-PhysicsEdit FinishPhysics(const wem::Document& document, u32 model, PhysicsState before);
+/// The edit from @p before to what the document holds now, once the
+/// colliders following shapes have followed them.
+PhysicsEdit FinishPhysics(wem::Document& document, u32 model, PhysicsState before);
 
 // Inline, so every target that links the journal need not link the edits.
 inline void WritePhysics(wem::Document& document, const PhysicsState& state, u32 model) {
@@ -92,6 +98,9 @@ inline void WritePhysics(wem::Document& document, const PhysicsState& state, u32
             owner.nodes.nodes[force.node].payload = force.field;
     if (state.keepsMeshes)
         owner.meshes = state.meshes;
+    for (const auto& [index, clip] : state.clips)
+        if (index < document.clips.size())
+            document.clips[index] = clip;
     for (const MovableLayer& pins : state.pins) {
         if (pins.mesh >= owner.meshes.size())
             continue;
@@ -174,15 +183,29 @@ struct PhysicsViewOptions {
     /// The ragdoll the Ragdoll tab chose (R§8.5): a rig's id, 0 for *New*,
     /// `kInvalidIndex` when it never chose one.
     u32 ragdoll = wem::kInvalidIndex;
-    /// What *Make cloth* and *Make rig from stage* act on.
-    u32 clothMesh = wem::kInvalidIndex;
-    u32 clothSection = wem::kInvalidIndex;
+    /// What *Make rig from stage* acts on.
     u32 stage = wem::kInvalidIndex;
+    /// *Choose faces* is armed (EDIT_MODE_PHYSICS_CLOTH_DESIGN.md §4.2): the
+    /// left button picks the Mesh workspace's faces, a brush paints them with
+    /// @ref faceBrush, and Enter makes them a cloth -- or, with
+    /// @ref clothFaces, gives that cloth these faces (*Faces…*).
+    bool chooseFaces = false;
+    bool faceBrush = false;
+    u32 clothFaces = 0;
+    /// *Make cloth*'s options (§5.2, §5.7): no bones takes the proposal's.
+    wem::ClothRecipe clothForm;
+    /// *From other faces*: the faces kept as the cage, of @ref clothCageMesh,
+    /// before the faces that draw are chosen.
+    std::vector<u32> clothCageFaces;
+    u32 clothCageMesh = wem::kInvalidIndex;
     /// The left button paints pins, or frees them, instead of picking.
     enum class Brush : u8 { None, Pin, Free } brush = Brush::None;
     f32 brushPixels = 40.0f;
     bool showCloth = true;
     bool showJoints = true;
+    /// A clip baked in full detail: its drivers at their frames
+    /// (EDIT_MODE_PHYSICS_CLOTH_DESIGN.md §12).
+    bool showDrivers = true;
     /// Symmetric (R§13.9): every edit written on the mirror side too. Saved.
     bool symmetric = false;
     /// The Create tool draws a body step by step (§24.1); off, a click fits
@@ -247,9 +270,9 @@ PhysicsEdit RigFromStage(wem::Document& document, u32 model, u32 stage, std::vec
 /// to every cloth of the model.
 PhysicsEdit AddColliders(wem::Document& document, u32 model, std::span<const u32> nodes, std::vector<u32>* made);
 
-/// *Make cloth*: section @p section's faces copied into a hidden cage, which
-/// drives the section vertex for vertex. The top tenth of the cage is pinned;
-/// the parameters are the medians of StarCraft II's shipped cloths.
+/// *Make cloth* over every face of section @p section (`edit/physics_cloth.h`
+/// makes one from any faces): the section flagged, a cage built and bound,
+/// the *Medium* preset's parameters (`wem::Sc2ClothPresets`).
 PhysicsEdit MakeCloth(wem::Document& document, u32 model, u32 mesh, u32 section, std::vector<u32>* made);
 
 /// @p ids gone: a body with its joints, a collider out of every cloth's list,

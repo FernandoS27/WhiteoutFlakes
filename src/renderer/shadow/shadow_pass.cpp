@@ -227,7 +227,7 @@ bool ShadowPass::Run(ShadowService& service) {
                     if (mi->render.skinning.UsesPerActorPalette()) {
                         paletteCb = mi->render.skinning.ActorPaletteCb();
                     }
-                    const bool hasBones = geo.boneVb != gfx::BufferHandle::Invalid &&
+                    const bool hasBones = !geo.deformActive && geo.boneVb != gfx::BufferHandle::Invalid &&
                                           paletteCb != gfx::BufferHandle::Invalid;
 
                     // An alpha-tested caster falls back to the plain depth PSO

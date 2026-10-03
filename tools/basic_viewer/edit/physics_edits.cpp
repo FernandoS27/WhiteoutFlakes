@@ -4,6 +4,8 @@
 
 #include <whiteout/models/wem/geometry/modelling.h>
 #include <whiteout/models/wem/geometry/select.h>
+#include <whiteout/models/wem/physics/cloth_cage.h>
+#include <whiteout/models/wem/physics/materials.h>
 #include <whiteout/models/wem/physics/references.h>
 #include <whiteout/models/wem/reflect_bytes.h>
 #include <whiteout/models/wem/rigging/record.h>
@@ -87,7 +89,7 @@ Matrix44f RestFrame(const wem::NodeTree& tree, u32 node) {
     return frame;
 }
 
-PhysicsState CapturePhysics(const wem::Document& document, u32 model, bool pins, bool meshes) {
+PhysicsState CapturePhysics(const wem::Document& document, u32 model, bool pins, bool meshes, bool clips) {
     PhysicsState state;
     if (model >= document.models.size())
         return state;
@@ -118,12 +120,19 @@ PhysicsState CapturePhysics(const wem::Document& document, u32 model, bool pins,
     state.keepsMeshes = meshes;
     if (meshes)
         state.meshes = owner.meshes;
+    state.keepsClips = clips;
+    for (u32 c = 0; clips && c < document.clips.size(); ++c)
+        if (document.clips[c].model == model)
+            state.clips.emplace_back(c, document.clips[c]);
     return state;
 }
 
-PhysicsEdit FinishPhysics(const wem::Document& document, u32 model, PhysicsState before) {
+PhysicsEdit FinishPhysics(wem::Document& document, u32 model, PhysicsState before) {
+    // Whatever moved a shape moved the cloth collider following it (§7).
+    if (model < document.models.size())
+        wem::FollowShapes(document.models[model].physics);
     PhysicsEdit edit;
-    edit.after = CapturePhysics(document, model, before.keepsPins, before.keepsMeshes);
+    edit.after = CapturePhysics(document, model, before.keepsPins, before.keepsMeshes, before.keepsClips);
     edit.changed = before.keepsMeshes || wem::ReflectBytes(edit.after.physics) != wem::ReflectBytes(before.physics) ||
                    wem::ReflectBytes(edit.after.channels) != wem::ReflectBytes(before.channels) ||
                    edit.after.stages.size() != before.stages.size() ||
@@ -551,129 +560,18 @@ PhysicsEdit AddColliders(wem::Document& document, u32 model, std::span<const u32
 PhysicsEdit MakeCloth(wem::Document& document, u32 model, u32 mesh, u32 section, std::vector<u32>* made) {
     if (CanMakeCloth(document, model, mesh, section) != nullptr)
         return {};
+    // A whole section: Make cloth from faces with every face of it chosen.
+    const std::vector<u32> faces = wem::SectionFaces(document.models[model].meshes[mesh], section);
     PhysicsState before = CapturePhysics(document, model, false, true);
-    wem::Model& owner = document.models[model];
-    wem::Mesh& target = owner.meshes[mesh];
-    if (!target.ensureConnectivity().ok())
+    wem::Diagnostics ignored;
+    const u32 id = wem::MakeClothFromFaces(document, model, mesh, faces,
+                                           wem::DefaultClothRecipe(document.models[model], mesh, faces), ignored);
+    if (id == 0) {
+        WritePhysics(document, before, model);
         return {};
-
-    // The section's faces, by the positions of their corners in order: how a
-    // copy finds the face it was copied from once the finish has renumbered.
-    const auto faceKey = [&](const geom::FaceSet& faces, std::span<const Vector3f> positions, std::size_t corner,
-                             u32 valence) {
-        std::vector<f32> key;
-        for (u32 k = 0; k < valence; ++k) {
-            const Vector3f& p = positions[faces.cornerVertex[corner + k]];
-            key.insert(key.end(), {p.x, p.y, p.z});
-        }
-        return key;
-    };
-    geom::ElementSet set;
-    {
-        const std::span<const u32> sections = target.faceSections();
-        for (u32 f = 0; f < sections.size(); ++f)
-            if (sections[f] == section)
-                set.faces.push_back(f);
     }
-    geom::ModelPlan plan = geom::PlanDuplicate(target, set);
-    if (plan.refused())
-        return {};
-    geom::FinishTool(target, plan);
-
-    const u32 cageSection = static_cast<u32>(target.sections.size());
-    // The section's material and profiles, none of its format's own data.
-    wem::MeshSection cage = target.sections[section];
-    cage.name += " cage";
-    cage.native = {};
-    cage.flags = wem::SectionFlags::Hidden | wem::SectionFlags::ClothSimulated;
-    target.sections.push_back(cage);
-    target.sections[section].flags |= wem::SectionFlags::ClothInfluenced;
-    const std::set<u32> copies(plan.selection.faces.begin(), plan.selection.faces.end());
-    {
-        const std::span<u32> sections = target.faceSections();
-        for (const u32 f : copies)
-            sections[f] = cageSection;
-    }
-
-    const geom::FaceSet& faces = target.faceSet();
-    const std::span<const Vector3f> positions =
-        target.attributes.get<Vector3f>(geom::names::kPosition, geom::Domain::Vertex);
-    const std::span<const u32> sections = target.faceSections();
-    std::map<std::vector<f32>, std::vector<std::size_t>> originals;
-    std::vector<std::size_t> firstCorner(faces.faceValence.size());
-    for (std::size_t f = 0, corner = 0; f < faces.faceValence.size(); corner += faces.faceValence[f], ++f) {
-        firstCorner[f] = corner;
-        if (sections[f] == section)
-            originals[faceKey(faces, positions, corner, faces.faceValence[f])].push_back(f);
-    }
-    std::vector<u32> copyOf(faces.vertexCount, geom::kInvalidId);
-    for (const u32 f : copies) {
-        auto found = originals.find(faceKey(faces, positions, firstCorner[f], faces.faceValence[f]));
-        if (found == originals.end() || found->second.empty())
-            continue;
-        const std::size_t source = found->second.back();
-        found->second.pop_back();
-        for (u32 k = 0; k < faces.faceValence[f]; ++k)
-            copyOf[faces.cornerVertex[firstCorner[source] + k]] = faces.cornerVertex[firstCorner[f] + k];
-    }
-
-    // Each drawn vertex follows its copy, whole.
-    const bool fresh = !target.attributes.has(geom::names::kClothBindVertex, geom::Domain::Vertex);
-    const std::span<std::array<u32, 4>> lanes = target.attributes.getOrCreate<std::array<u32, 4>>(
-        geom::names::kClothBindVertex, geom::Domain::Vertex, geom::AttrType::U32x4);
-    const std::span<std::array<f32, 4>> weights = target.attributes.getOrCreate<std::array<f32, 4>>(
-        geom::names::kClothBindWeight, geom::Domain::Vertex, geom::AttrType::F32x4);
-    constexpr std::array<u32, 4> kUnbound{geom::kInvalidId, geom::kInvalidId, geom::kInvalidId, geom::kInvalidId};
-    if (fresh)
-        std::fill(lanes.begin(), lanes.end(), kUnbound);
-    for (u32 v = 0; v < copyOf.size() && v < lanes.size(); ++v) {
-        if (copyOf[v] == geom::kInvalidId)
-            continue;
-        lanes[v] = kUnbound;
-        lanes[v][0] = copyOf[v];
-        weights[v] = {1.0f, 0.0f, 0.0f, 0.0f};
-    }
-
-    // The top tenth of the cage holds on; the rest hangs.
-    const std::vector<u8> used = SectionVertices(target, cageSection);
-    f32 low = 0.0f, high = 0.0f;
-    bool first = true;
-    for (u32 v = 0; v < used.size(); ++v) {
-        if (used[v] == 0)
-            continue;
-        low = first ? positions[v].z : std::min(low, positions[v].z);
-        high = first ? positions[v].z : std::max(high, positions[v].z);
-        first = false;
-    }
-    const std::span<u8> movable =
-        target.attributes.getOrCreate<u8>(geom::names::kClothMovable, geom::Domain::Vertex, geom::AttrType::Bool);
-    for (u32 v = 0; v < used.size() && v < movable.size(); ++v)
-        if (used[v] != 0)
-            movable[v] = positions[v].z >= high - (high - low) * 0.1f ? 0 : 1;
-
-    wem::Cloth cloth;
-    cloth.id = owner.physics.allocateId();
-    cloth.cage = wem::SectionRef{mesh, cageSection};
-    cloth.bindings.push_back(wem::ClothBinding{wem::SectionRef{mesh, section}});
-    for (const wem::ClothCollider& collider : owner.physics.colliders)
-        cloth.colliders.push_back(collider.id);
-    // The medians of the 378 shipped StarCraft II cloths.
-    cloth.density = 2.0f;
-    cloth.damping = 0.1f;
-    cloth.stretchStiffness = 0.3f;
-    cloth.bendStiffness = 0.2f;
-    wem::Sc2ClothParams sc2;
-    sc2.tracking = 0.2f;
-    sc2.horizontalStiffness = 0.2f;
-    sc2.shearStiffness = 0.05f;
-    sc2.explosionScale = 1.0f;
-    sc2.windScale = 1.0f;
-    sc2.dragFactor = 0.5f;
-    sc2.liftFactor = 0.4f;
-    cloth.sc2 = sc2;
     if (made)
-        made->push_back(cloth.id);
-    owner.physics.cloths.push_back(std::move(cloth));
+        made->push_back(id);
     return FinishPhysics(document, model, std::move(before));
 }
 

@@ -78,6 +78,25 @@ struct PhysicsSteps {
 std::optional<wem::PhysicsShape> ShapeFromSteps(const wem::NodeTree& tree, u32 bone, wem::PhysicsShapeKind kind,
                                                 const PhysicsSteps& steps);
 
+/// What Create ▸ Collider draws (EDIT_MODE_PHYSICS_CLOTH_DESIGN.md §7).
+enum class ColliderShape : u8 { Capsule, Sphere, Plane };
+
+/// @p shape's steps: a capsule's and a sphere's are a body's; a plane is its
+/// middle, then the point it faces.
+std::span<const PhysicsStep> StepsOf(ColliderShape shape);
+/// @p shape's catalog key: the word the panel and the pointer's hint use.
+const char* ColliderShapeKey(ColliderShape shape);
+
+/// The cloth collider @p steps draw on @p bone (the model root when none), in
+/// its frame. Empty when @p steps is short.
+std::optional<wem::ClothCollider> ColliderFromSteps(const wem::NodeTree& tree, u32 bone, ColliderShape shape,
+                                                    const PhysicsSteps& steps);
+
+/// Create ▸ Collider: @p collider added, and offered to every cloth as a new
+/// collider is. @p made receives its id.
+PhysicsEdit AddCollider(wem::Document& document, u32 model, const wem::ClothCollider& collider,
+                        std::vector<u32>* made);
+
 /// The shape *Add body* fits on @p bone: its share of the skin, as the bone
 /// would have it with a body of its own. What the Create tool's ghost shows.
 wem::PhysicsShape FittedShape(const wem::Model& model, u32 bone, wem::PhysicsShapeKind kind, u32 hullPoints);

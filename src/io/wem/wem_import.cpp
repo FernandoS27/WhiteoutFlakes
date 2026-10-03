@@ -433,7 +433,20 @@ WemSourceResult BuildWemSource(const WemDocument& parsed, wem::ProfileId profile
         }
         ::whiteout::mdx::Model model = converted.take();
         NameIdTextures(*source, model);
-        result.source = std::make_shared<MdxModelAdapter>(std::move(model), basePath, provider);
+        auto adapter = std::make_shared<MdxModelAdapter>(std::move(model), basePath, provider);
+        // A cloth's drawn faces are moved by the editor's host, which rewrites
+        // their geosets (EDIT_MODE_PHYSICS_CLOTH_DESIGN.md §9.2).
+        if (!source->models.empty() && !source->models.front().physics.cloths.empty()) {
+            const wem::MdxExportMap map = wem::MdxExportMapOf(*source, 0, profile);
+            const wem::Model& front = source->models.front();
+            std::vector<i32> deformable;
+            for (u32 m = 0; m < front.meshes.size() && m < map.geosetsOfMesh.size(); ++m)
+                for (u32 s = 0; s < front.meshes[m].sections.size() && s < map.geosetsOfMesh[m].size(); ++s)
+                    if (wem::hasFlag(front.meshes[m].sections[s].flags, wem::SectionFlags::ClothInfluenced))
+                        deformable.push_back(static_cast<i32>(map.geosetsOfMesh[m][s]));
+            adapter->SetDeformableGeosets(std::move(deformable));
+        }
+        result.source = std::move(adapter);
         return result;
     }
 

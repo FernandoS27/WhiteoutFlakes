@@ -7,7 +7,8 @@
 // ghost showing what a click would make; armed with a joint's kind, a click
 // on what holds and then on what it holds joins them, the held one holding
 // the next; armed with a force field's kind and volume, the field is drawn a
-// step at a time on the bone under the press (§25.3).
+// step at a time on the bone under the press (§25.3); armed with a cloth
+// collider's shape, so is the collider (EDIT_MODE_PHYSICS_CLOTH_DESIGN.md §7).
 //
 // The overlay owns it and runs it while it is armed, before its own picks;
 // the verbs are `edit/physics_create`'s.
@@ -50,7 +51,7 @@ struct GhostShape {
 
 class PhysicsCreateTool {
 public:
-    enum class Mode : u8 { None, Body, Join, Force };
+    enum class Mode : u8 { None, Body, Join, Force, Collider };
 
     /// What the overlay hands the tool each frame.
     struct Context {
@@ -91,6 +92,11 @@ public:
     edit::wem::ForceVolume ForceVolume() const {
         return forceVolume_;
     }
+    /// Armed to draw a cloth collider of @p shape.
+    void ArmCollider(edit::ColliderShape shape);
+    edit::ColliderShape ColliderKind() const {
+        return collider_;
+    }
     /// Esc, a tab left, a workspace left: whatever is in hand goes too.
     void Disarm();
     /// A quick right click (R§7.3): one step back, a chain ended; with nothing
@@ -98,7 +104,8 @@ public:
     void StepBack();
     /// A drawn body waiting for its last step: what Enter finishes.
     bool Pending() const {
-        return (mode_ == Mode::Body || mode_ == Mode::Force) && !pressing_ && !steps_.points.empty();
+        return (mode_ == Mode::Body || mode_ == Mode::Force || mode_ == Mode::Collider) && !pressing_ &&
+               !steps_.points.empty();
     }
     /// Enter (R§8.1): the step in hand taken where the pointer is, as a click.
     void Finish() {
@@ -139,6 +146,7 @@ private:
     bool RunBody(const Context& context);
     bool RunJoin(const Context& context);
     bool RunForce(const Context& context);
+    bool RunCollider(const Context& context);
     /// The fitted shape a click on @p bone would make, cached per bone, kind
     /// and generation: a fit reads the whole skin.
     const std::optional<edit::wem::PhysicsShape>& FittedGhost(const Context& context, u32 bone);
@@ -148,6 +156,7 @@ private:
     edit::wem::PhysicsShapeKind kind_ = edit::wem::PhysicsShapeKind::Capsule;
     edit::wem::ForceKind forceKind_ = edit::wem::ForceKind::Radial;
     edit::wem::ForceVolume forceVolume_ = edit::wem::ForceVolume::Sphere;
+    edit::ColliderShape collider_ = edit::ColliderShape::Capsule;
     edit::PhysicsCreateForm form_;
     u32 formPrimary_ = edit::wem::kInvalidNode;
 

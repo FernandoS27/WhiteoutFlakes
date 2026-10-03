@@ -2942,6 +2942,11 @@ void ModelLoader::UploadStagedGeosets(Actor& mi) {
                         .usage = gfx::BufferUsage::Vertex,
                     },
                     sg.vertices.data());
+                // The editor's cloth deforms WC3 geosets too.
+                if (sg.deformable) {
+                    const auto* bytes = reinterpret_cast<const u8*>(sg.vertices.data());
+                    mi.render.deformStaging[id].assign(bytes, bytes + sizeof(Vertex) * sg.vertices.size());
+                }
             }
 
             gg.ib = rs_.Pipeline().Gfx()->CreateBuffer(

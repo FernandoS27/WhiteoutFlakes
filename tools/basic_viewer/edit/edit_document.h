@@ -22,6 +22,7 @@
 #include "edit/physics_forces.h"
 #include "edit/wheel_commands.h"
 #include "edit/workshop_donor.h"
+#include "export/cloth_host.h"
 #include "export/pose_stage_physics.h"
 #include "settings_ini.h"
 #include "whiteout/flakes/types.h"
@@ -164,6 +165,13 @@ public:
     bool PhysicsPreviewLive() const {
         return !preview_.pose.frame.empty();
     }
+    /// The cloths where the Test has them (EDIT_MODE_PHYSICS_CLOTH_DESIGN.md
+    /// §9.2): their particles' frames, which the overlay draws the cages on.
+    /// Empty before a run, and for a model with none.
+    std::span<const ClothState> PhysicsClothStates() const {
+        return preview_.cloth && !preview_.pose.frame.empty() ? preview_.cloth->States()
+                                                               : std::span<const ClothState>{};
+    }
 
     // ---- Physics ▸ Simulate (EDIT_MODE_PHYSICS_BAKE_DESIGN.md §3, §6) ----
     /// Set up, or Simulate: a clip played with its physics from a recording,
@@ -202,6 +210,9 @@ public:
         std::string error;
         /// Nodes a global loop keys, which it left as they were (§8.2).
         u32 globalLoops = 0;
+        /// Each cloth baked into its bones, its fit's error the worst of its
+        /// clips' (EDIT_MODE_PHYSICS_CLOTH_DESIGN.md §10.2).
+        std::vector<wem::BakeReport::ClothLine> cloths;
     };
     /// Bake, Rebake and *Bake all*: @p clips run and baked on a worker, in
     /// order, and applied as one entry once done (§8.5).
@@ -583,7 +594,42 @@ private:
         /// Every body's state last step: what an Inherit body reads of an
         /// ancestor listed after it (EDIT_MODE_PHYSICS_BAKE_DESIGN.md §4.5).
         std::vector<wem::BodySwitch> switches;
+        /// The cloths (EDIT_MODE_PHYSICS_CLOTH_DESIGN.md §9), built at a run's
+        /// first step, and the geosets their faces draw, posed: what the
+        /// actor's host deforms point into until the next frame.
+        std::unique_ptr<ClothHost> cloth;
+        bool clothBuilt = false;
+        /// The session and generation it was built for, by Simulate.
+        u64 clothFor = ~0ull;
+        /// Per cloth state, whether its *Active* draws it now (§9.4): the
+        /// playing clip's key, else the cloth's own.
+        std::vector<u8> clothActive;
+        struct ClothGeoset {
+            i32 geoset = -1;
+            std::vector<Vector3f> positions;
+            std::vector<Vector3f> normals;
+        };
+        std::vector<ClothGeoset> clothDraw;
+        /// Per geoset of a cloth's faces, its vertices' WEM vertices and the
+        /// corners their normals come from, as the edit actor was built.
+        struct ClothMap {
+            u32 mesh = 0;
+            i32 geoset = -1;
+            std::vector<u32> vertices;
+            std::vector<wem::geom::HalfedgeId> corners;
+        };
+        std::vector<ClothMap> clothMaps;
+        u64 clothMapsFor = ~0ull;
     };
+    /// The actor's host deforms: the Test's or Simulate's cloths in Physics;
+    /// elsewhere, a clip baked in full detail through its drivers at the
+    /// playhead (EDIT_MODE_PHYSICS_CLOTH_DESIGN.md §10.3), @p pose the nodes'.
+    void FeedClothDeforms(DocumentState& state, renderer::model::Actor& actor, const edit::NodePose& pose);
+    /// Per state of @p states, whether its cloth draws at @p seconds of
+    /// @p clip, as @p scope reads its *Active* (§9.4).
+    static std::vector<u8> ClothActiveAt(const wem::Document& document, u32 model, u32 clip, f32 seconds,
+                                         wem::SwitchScope scope, std::span<const ClothState> states,
+                                         bool chained = false);
     PhysicsPreview preview_;
     /// Simulate's recording, and what it was last asked for at.
     edit::SimulateRecorder recorder_;

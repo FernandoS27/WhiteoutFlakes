@@ -33,10 +33,12 @@
 #include "whiteout/flakes/util/path_utf8.h"
 
 #include <whiteout/models/wem/converters.h>
+#include <whiteout/models/wem/physics/cloth_bake.h>
 #include <whiteout/models/wem/rigging/detect.h>
 #include <whiteout/models/wem/rigging/tpose.h>
 
 #include <algorithm>
+#include <unordered_map>
 #include <chrono>
 #include <cstdio>
 #include <cctype>
@@ -982,12 +984,138 @@ void EditService::FeedPose(DocumentState& state, model::Actor& actor) {
     if (!pose) {
         if (!FeedSceneDrag(state, actor))
             actor.hostOverrides.clear();
+        actor.hostDeforms.clear();
         return;
     }
     std::vector<i32> targets(document.models[model].nodes.size(), -1);
     for (u32 n = 0; n < targets.size(); ++n)
         targets[n] = edit::RendererNodeOf(actor, state.nodeObjectId, n);
     actor.hostOverrides = edit::MdxPoseOverrides(document, model, *pose, targets);
+    FeedClothDeforms(state, actor, *pose);
+}
+
+std::vector<u8> EditService::ClothActiveAt(const wem::Document& document, u32 model, u32 clip, f32 seconds,
+                                           wem::SwitchScope scope, std::span<const ClothState> states, bool chained) {
+    const wem::SwitchReader reader(document, model, clip, scope, chained);
+    const std::vector<wem::Cloth>& cloths = document.models[model].physics.cloths;
+    std::vector<u8> active;
+    for (const ClothState& state : states) {
+        u32 index = 0;
+        while (index < cloths.size() && cloths[index].id != state.cloth)
+            ++index;
+        active.push_back(reader.clothActive(index, seconds) ? 1 : 0);
+    }
+    return active;
+}
+
+void EditService::FeedClothDeforms(DocumentState& state, model::Actor& actor, const edit::NodePose& pose) {
+    actor.hostDeforms.clear();
+    edit::EditSession& session = *state.edit;
+    const wem::Document& document = session.Document();
+    const u32 model = session.ModelIndex();
+    if (model >= document.models.size() || document.models[model].physics.cloths.empty() || pose.frame.empty())
+        return;
+    const wem::Model& owner = document.models[model];
+    // The cloths moving: the Test's or Simulate's host in Physics; in
+    // Animations, a clip baked in full detail, through its drivers.
+    std::vector<ClothHost::Skinned> skinned;
+    // Simulate shows a baked clip as its keys as Animations plays it.
+    const edit::PhysicsViewOptions& view = session.PhysicsView();
+    const bool keys = state.workspace == Workspace::Animations ||
+                      (state.workspace == Workspace::Physics && view.simulate && view.sim.showBaked);
+    if (state.workspace == Workspace::Physics && !keys) {
+        if (!preview_.cloth || preview_.cloth->Empty() || preview_.pose.frame.empty())
+            return;
+        // Where *Active* is off the cloth keeps stepping and stops drawing (§9.4).
+        skinned = preview_.cloth->Skin(document, model, preview_.clothActive);
+    } else if (keys && edit::IsModelClip(document, model, session.Timeline().clip)) {
+        wem::Pose posed;
+        posed.frame = pose.frame;
+        posed.skinning = pose.skin;
+        const f32 seconds = state.workspace == Workspace::Physics ? static_cast<f32>(view.sim.ms) / 1000.0f
+                                                                   : static_cast<f32>(PlayheadTime().ms) / 1000.0f;
+        for (const wem::Cloth& cloth : owner.physics.cloths) {
+            std::vector<u32> particles;
+            std::vector<Matrix44f> frames;
+            if (!cloth.recipe || cloth.recipe->bakeInto != wem::ClothBakeInto::FullDetail ||
+                !wem::DriverParticlesAt(document, model, cloth, session.Timeline().clip, seconds, posed, particles,
+                                        frames))
+                continue;
+            wem::ClothDrawn drawn = wem::SkinClothDrawn(owner, cloth, particles, frames);
+            skinned.push_back({drawn.mesh, std::move(drawn.vertices), std::move(drawn.positions),
+                               std::move(drawn.rotations)});
+        }
+    }
+    if (skinned.empty())
+        return;
+    // The geosets the cloths' faces draw as, mapped once per build of the
+    // actor: what the export slices them as.
+    const u64 key = (session.Serial() << 32) ^ session.Generation() ^ (static_cast<u64>(state.geosetsOfMesh.size()) << 48);
+    if (preview_.clothMapsFor != key) {
+        preview_.clothMapsFor = key;
+        preview_.clothMaps.clear();
+        const std::vector<wem::DrawnElements> drawn =
+            wem::MdxGeosetElements(document, model, session.DrawnProfile());
+        for (u32 m = 0; m < owner.meshes.size() && m < state.geosetsOfMesh.size(); ++m)
+            for (u32 s = 0; s < owner.meshes[m].sections.size() && s < state.geosetsOfMesh[m].size(); ++s) {
+                const u32 geoset = state.geosetsOfMesh[m][s];
+                if (!wem::hasFlag(owner.meshes[m].sections[s].flags, wem::SectionFlags::ClothInfluenced) ||
+                    geoset >= drawn.size())
+                    continue;
+                preview_.clothMaps.push_back(
+                    {m, static_cast<i32>(geoset), drawn[geoset].vertices, drawn[geoset].halfedges});
+            }
+    }
+    preview_.clothDraw.resize(preview_.clothMaps.size());
+    for (usize i = 0; i < preview_.clothMaps.size(); ++i) {
+        const PhysicsPreview::ClothMap& map = preview_.clothMaps[i];
+        PhysicsPreview::ClothGeoset& out = preview_.clothDraw[i];
+        out.geoset = map.geoset;
+        out.positions.clear();
+        out.normals.clear();
+        const wem::Mesh& mesh = owner.meshes[map.mesh];
+        const auto positions = mesh.attributes.get<Vector3f>(wem::geom::names::kPosition, wem::geom::Domain::Vertex);
+        const auto normals = mesh.attributes.get<Vector3f>(wem::geom::names::kNormal, wem::geom::Domain::Halfedge);
+        // Each vertex the cloth moves, by its WEM vertex; the rest by its skin.
+        std::unordered_map<u32, usize> moved;
+        const ClothHost::Skinned* own = nullptr;
+        for (const ClothHost::Skinned& s : skinned)
+            if (s.mesh == map.mesh)
+                own = &s;
+        if (own == nullptr)
+            continue;
+        for (usize k = 0; k < own->vertices.size(); ++k)
+            moved[own->vertices[k]] = k;
+        for (usize v = 0; v < map.vertices.size(); ++v) {
+            const u32 wv = map.vertices[v];
+            const auto found = moved.find(wv);
+            Vector3f normal{0, 0, 1};
+            if (v < map.corners.size() && map.corners[v].valid() && map.corners[v].value() < normals.size())
+                normal = normals[map.corners[v].value()];
+            if (found != moved.end()) {
+                const Matrix44f& turn = own->rotations[found->second];
+                out.positions.push_back(own->positions[found->second]);
+                out.normals.push_back(transform_normal(normal, turn).normalized());
+                continue;
+            }
+            // A point the cloth does not reach: its own skin, as the actor
+            // would have skinned it.
+            const Vector3f at = wv < positions.size() ? positions[wv] : Vector3f{0, 0, 0};
+            Vector3f sum{0, 0, 0}, turned{0, 0, 0};
+            f32 weight = 0.0f;
+            if (wv < mesh.skin.vertexCount())
+                for (const wem::geom::Influence& influence : mesh.skin.forVertex(wv)) {
+                    if (influence.bone >= pose.skin.size())
+                        continue;
+                    sum = sum + transform_point(at, pose.skin[influence.bone]) * influence.weight;
+                    turned = turned + transform_normal(normal, pose.skin[influence.bone]) * influence.weight;
+                    weight += influence.weight;
+                }
+            out.positions.push_back(weight > 0.0f ? sum / weight : at);
+            out.normals.push_back(weight > 0.0f ? turned.normalized() : normal);
+        }
+        actor.hostDeforms.push_back({out.geoset, out.positions, out.normals});
+    }
 }
 
 edit::NodePose EditService::PoseWithPhysics(const edit::EditSession& session, const wem::Mix& mix,
@@ -1037,6 +1165,9 @@ void EditService::ResetPhysicsPreview() {
     preview_.blastAt.reset();
     preview_.world.clear();
     preview_.switches.clear();
+    preview_.cloth.reset();
+    preview_.clothBuilt = false;
+    preview_.clothDraw.clear();
     ++preview_.runs;
 }
 
@@ -1150,12 +1281,29 @@ void EditService::TickPhysicsPreview(DocumentState& state, f32 dt) {
             stepped |= preview_.solver->StepPreview(document, model, rig.id, rig, gravity, posed, step, switches);
     if (!loose.bodies.empty())
         stepped |= preview_.solver->StepPreview(document, model, 0, loose, gravity, posed, step, switches);
-    if (!stepped)
+    const bool cloth = !owner.physics.cloths.empty();
+    if (!stepped && !cloth)
         return;
     // What the bodies do not drive follows what they do; a force field, its
     // bone's animation.
-    animator.compose(posed);
-    edit::KeepFieldsAnimated(owner, animated, posed.frame);
+    if (stepped) {
+        animator.compose(posed);
+        edit::KeepFieldsAnimated(owner, animated, posed.frame);
+    }
+    // The cloths after the bodies, on the pose they wrote back, so a cape
+    // follows its ragdoll down (EDIT_MODE_PHYSICS_CLOTH_DESIGN.md §9.1).
+    if (cloth) {
+        if (!preview_.clothBuilt) {
+            preview_.cloth = std::make_unique<ClothHost>();
+            preview_.cloth->Build(document, model);
+            preview_.clothBuilt = true;
+        }
+        preview_.cloth->Step(posed.frame, step,
+                             edit::ClothWorldAt(test, edit::OneG(document), preview_.time, step, preview_.bounds,
+                                                preview_.blastAt));
+        preview_.clothActive = ClothActiveAt(document, model, playing, at, wem::SwitchScope::Test,
+                                             preview_.cloth->States());
+    }
     preview_.pose.skin = std::move(posed.skinning);
     preview_.pose.frame = std::move(posed.frame);
 }
@@ -1286,6 +1434,14 @@ void EditService::PollBake() {
         lastBake_.keys += report.keys;
         lastBake_.maxError = std::max(lastBake_.maxError, report.maxError);
         lastBake_.globalLoops += static_cast<u32>(report.globalLoops.size());
+        for (const wem::BakeReport::ClothLine& line : report.cloths) {
+            const auto same = std::find_if(lastBake_.cloths.begin(), lastBake_.cloths.end(),
+                                           [&](const wem::BakeReport::ClothLine& had) { return had.cloth == line.cloth; });
+            if (same == lastBake_.cloths.end())
+                lastBake_.cloths.push_back(line);
+            else
+                same->fit = std::max(same->fit, line.fit);
+        }
     }
     if (!outcome.edit.empty())
         session->Commit(std::move(outcome.edit));
@@ -1348,7 +1504,22 @@ void EditService::TickSimulate(DocumentState& state, f32 dt) {
         edit::KeepFieldsAnimated(document.models[model], animated, pose.frame);
         const wem::BodySwitch* states = run->switchesAt(step);
         simulateSwitches_.assign(states, states + run->bodies);
+        // The cloths where the run left them (§9.5), drawn where *Active* is on.
+        const u64 key = (session->Serial() << 32) ^ session->Generation();
+        if (!run->cloths.empty() && (!preview_.clothBuilt || preview_.clothFor != key)) {
+            preview_.cloth = std::make_unique<ClothHost>();
+            preview_.cloth->Build(document, model);
+            preview_.clothBuilt = true;
+            preview_.clothFor = key;
+        }
+        if (preview_.cloth && preview_.cloth->Load(*run, step))
+            preview_.clothActive = ClothActiveAt(document, model, played, local, wem::SwitchScope::Simulate,
+                                                 preview_.cloth->States(), played != run->clip);
+        else
+            preview_.clothActive.assign(preview_.cloth ? preview_.cloth->States().size() : 0, 0);
     } else {
+        // Before a run, or as its keys: the faces their own skin.
+        preview_.clothActive.assign(preview_.cloth ? preview_.cloth->States().size() : 0, 0);
         wem::Mix mix;
         const f32 at = static_cast<f32>(std::clamp(view.ms, 0, end)) / 1000.0f;
         mix.plays.push_back(wem::Play{timeline.clip, at, 1.0f, false});
@@ -2082,8 +2253,9 @@ void EditService::Tick(f32 dt) {
         // pose is the whole point of the other radio (§11.1).
         const bool posed = state.workspace == Workspace::Skin && !state.edit->PoseStrip().rest;
         actor->restPose = RestsTheModel(state.workspace) && !posed;
+        // A host's own deforms -- the Test's cloths -- are what the view is for.
         actor->holdClothDeform =
-            RestsTheModel(state.workspace) || state.workspace == Workspace::Animations;
+            (RestsTheModel(state.workspace) || state.workspace == Workspace::Animations) && actor->hostDeforms.empty();
         // Anim Layers owns the actor's sequence and global clock while it is
         // up; left, the scene's clock has them back. First, so a workspace
         // that pins them itself below has the last word.

@@ -224,6 +224,10 @@ void ElementOverlay::Build() {
     // the actor every frame.
     if (state.mode == ViewerMode::Edit && state.workspace == Workspace::Uv && session && actor)
         return;
+    // So does Physics while *Choose faces* is armed (EDIT_MODE_PHYSICS_CLOTH_DESIGN.md §4.2).
+    if (state.mode == ViewerMode::Edit && state.workspace == Workspace::Physics && session && actor &&
+        session->PhysicsView().chooseFaces)
+        return;
     if (!AtLevel(state, session) || !actor) {
         // Two of this overlay's things do run at the Mesh level: Create, which
         // MAKES a mesh rather than changing one, and the transform gizmo, which

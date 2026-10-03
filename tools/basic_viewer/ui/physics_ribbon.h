@@ -42,7 +42,17 @@ public:
     void AddColliders();
     /// *Join the N selected*, in the last joint kind (R§7.4).
     void Connect();
+    /// Create ▸ Cloth's *Choose faces* on, or off (EDIT_MODE_PHYSICS_CLOTH_DESIGN.md §4.2).
+    void ChooseFaces();
+    /// The chosen faces made a cloth, or given to the cloth *Faces…* is for.
     void MakeCloth();
+    /// Why `MakeCloth` cannot run now, as a catalog key; null when it can.
+    const char* CanMakeCloth();
+    /// The picked cloth made again with its recipe (§6.2), and deleted.
+    void RemakeCloth();
+    void DeleteCloth();
+    /// *Faces…*: the picked cloth's faces chosen, to be changed and applied.
+    void ClothFaces();
     /// @p kind over the picked bones, as the Create tab's form says (R§7.6).
     void Setup(edit::SetupKind kind);
     void RigFromStage();

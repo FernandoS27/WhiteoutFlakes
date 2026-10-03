@@ -327,8 +327,9 @@ CollectedDrawLists BuildDrawLists(
 
 gfx::BufferHandle PickSlot0Vb(const GPUGeoset& geo, i32 coordId) {
     // Slot 0 is always a complete interleaved vertex; coordId only chooses
-    // which of the two copies (see core::StreamId).
-    if (coordId == 1 && geo.Stream(core::StreamId::BaseUv1) != gfx::BufferHandle::Invalid)
+    // which of the two copies (see core::StreamId). A deformed geoset has one,
+    // posed.
+    if (coordId == 1 && !geo.deformActive && geo.Stream(core::StreamId::BaseUv1) != gfx::BufferHandle::Invalid)
         return geo.Stream(core::StreamId::BaseUv1);
     return geo.Stream(core::StreamId::Base);
 }
@@ -339,8 +340,9 @@ bool BindSdMeshGeometry(gfx::IGFXCommandList* cmd, const GPUGeoset& geo,
     cmd->BindVertexBuffer(0, PickSlot0Vb(geo, coordId), sizeof(Vertex));
     cmd->BindIndexBuffer(geo.ib, gfx::Format::R32_UINT);
 
-    const bool hasBones =
-        (geo.boneVb != gfx::BufferHandle::Invalid) && (paletteCb != gfx::BufferHandle::Invalid);
+    // A deformed geoset arrives posed: skinning it would pose it twice.
+    const bool hasBones = !geo.deformActive && (geo.boneVb != gfx::BufferHandle::Invalid) &&
+                          (paletteCb != gfx::BufferHandle::Invalid);
     if (hasBones) {
         cmd->BindVertexBuffer(1, geo.boneVb, sizeof(BoneVertex));
         cmd->BindConstantBuffer(gfx::ShaderStage::Vertex, 3, paletteCb);

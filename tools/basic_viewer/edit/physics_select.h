@@ -51,8 +51,8 @@ inline bool Passes(u8 filter, PhysicsPick::Kind kind);
 /// A span of Simulate's strip (EDIT_MODE_PHYSICS_BAKE_DESIGN.md §5.3): by its
 /// row and where it starts, a world force by its index.
 struct SpanPick {
-    enum class Row : u8 { Body, Rig, Field, World } row = Row::Body;
-    u32 record = 0; ///< A body or rig id, a field's node, a world force's index.
+    enum class Row : u8 { Body, Rig, Field, World, Cloth } row = Row::Body;
+    u32 record = 0; ///< A body, rig or cloth id, a field's node, a world force's index.
     u32 startMs = 0;
     bool operator==(const SpanPick&) const = default;
 };

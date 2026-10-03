@@ -47,6 +47,8 @@ constexpr ImU32 kDropped = IM_COL32(150, 200, 255, 255);
 constexpr ImU32 kStatic = IM_COL32(140, 140, 146, 255);
 constexpr ImU32 kField = IM_COL32(90, 200, 220, 255);
 constexpr ImU32 kWorld = IM_COL32(240, 190, 80, 255);
+/// The cloth's ink in the view.
+constexpr ImU32 kCloth = IM_COL32(200, 140, 230, 255);
 
 constexpr edit::TimeScale kScales[] = {edit::TimeScale::Milliseconds, edit::TimeScale::Fps30,
                                        edit::TimeScale::Fps50, edit::TimeScale::Fps60};
@@ -87,9 +89,23 @@ bool RowPicked(const edit::SimulateRow& row, const edit::PhysicsSelection& picks
         return std::find(bodies.begin(), bodies.end(), row.record) != bodies.end();
     case Kind::Field:
         return picks.Contains(Pick{Pick::Kind::Force, row.index});
+    case Kind::Cloth:
+        return picks.Contains(Pick{Pick::Kind::Cloth, row.record});
     default:
         return false;
     }
+}
+
+/// A cloth's row name: its recipe's, else the section its faces draw in.
+std::string ClothName(const wem::Model& model, u32 index) {
+    const wem::Cloth& cloth = model.physics.cloths[index];
+    if (cloth.recipe && !cloth.recipe->name.empty())
+        return cloth.recipe->name;
+    const wem::SectionRef at = cloth.bindings.empty() ? cloth.cage : cloth.bindings.front().section;
+    if (at.mesh < model.meshes.size() && at.section < model.meshes[at.mesh].sections.size() &&
+        !model.meshes[at.mesh].sections[at.section].name.empty())
+        return model.meshes[at.mesh].sections[at.section].name;
+    return "#" + std::to_string(index + 1);
 }
 
 /// What @p session's picks resolve to as bodies.
@@ -294,6 +310,13 @@ void PhysicsTimeline::BuildNames(edit::EditSession& session, ImVec2 at, f32 widt
         case Kind::WorldHeader:
             header(T("physics.sim.world"), &view.sim.worldFolded);
             break;
+        case Kind::ClothHeader:
+            header(T("physics.list.cloths"), nullptr);
+            break;
+        case Kind::Cloth:
+            row(r, firstRow_ + i, ClothName(model, r.index), Pick{Pick::Kind::Cloth, r.record},
+                at.x + pad * 0.5f + indent * 1.5f);
+            break;
         case Kind::Rig: {
             const wem::PhysicsRig& rig = model.physics.rigs[r.index];
             const auto it = std::find(view.sim.folded.begin(), view.sim.folded.end(), rig.id);
@@ -484,6 +507,27 @@ void PhysicsTimeline::BuildLanes(edit::EditSession& session, ImVec2 size) {
             }
             break;
         }
+        case Kind::Cloth: {
+            // Where it draws: its keys, else its own *Active* over the clip.
+            bool held = false;
+            const std::vector<edit::KeyedSpan> spans =
+                edit::KeyedSpans(document, model, timeline.clip, {edit::SwitchRow::Kind::Cloth, r.record}, &held);
+            for (u32 i = 0; i < spans.size(); ++i) {
+                if (!held) {
+                    edit::SwitchSpan whole;
+                    whole.startMs = spans[i].startMs;
+                    whole.endMs = spans[i].endMs;
+                    add(lane, derived(whole, picked ? edit::kSelectedRgba : kCloth), T("physics.sim.span.active"),
+                        BarInfo{});
+                    continue;
+                }
+                tools::ClipBar bar =
+                    keyed(spans[i], paint(kCloth, picked, spanPicked(edit::SpanPick::Row::Cloth, r.record, spans[i].startMs)));
+                bar.blends = false;
+                add(lane, bar, T("physics.sim.span.active"), BarInfo{BarInfo::What::Switch, -1, i});
+            }
+            break;
+        }
         case Kind::World: {
             const wem::BakeWorldForce& force = document.clips[timeline.clip].physics->world[r.index];
             tools::ClipBar bar;
@@ -551,6 +595,8 @@ void PhysicsTimeline::BuildLanes(edit::EditSession& session, ImVec2 size) {
                 tip = T("physics.state.static.tip");
         } else if (r.kind == Kind::Field) {
             tip = T("physics.sim.field.tip");
+        } else if (r.kind == Kind::Cloth) {
+            tip = T("physics.sim.cloth.tip");
         } else if (r.kind == Kind::World) {
             tip = T(bar.marker ? "physics.sim.blast.tip" : "physics.sim.wind.tip");
         }
@@ -575,6 +621,8 @@ std::optional<Pick> PickOf(const edit::SimulateRow& row) {
         return Pick{Pick::Kind::Body, row.record};
     case Kind::Field:
         return Pick{Pick::Kind::Force, row.index};
+    case Kind::Cloth:
+        return Pick{Pick::Kind::Cloth, row.record};
     default:
         return std::nullopt;
     }
@@ -589,6 +637,8 @@ edit::SpanPick SpanOf(const edit::SimulateRow& row, u32 startMs) {
         return {edit::SpanPick::Row::Field, row.index, startMs};
     case Kind::World:
         return {edit::SpanPick::Row::World, row.index, 0};
+    case Kind::Cloth:
+        return {edit::SpanPick::Row::Cloth, row.record, startMs};
     default:
         return {edit::SpanPick::Row::Body, row.record, startMs};
     }
@@ -684,7 +734,10 @@ void PhysicsTimeline::BeginDrag(edit::EditSession& session, i32 bar) {
     // Detached as every key edit is; a world force is a setting, not a key.
     drag_.key = edit::BeginKeyDrag(document, model, clip, drag_.info.what != BarInfo::What::World);
     if (drag_.info.what == BarInfo::What::Switch) {
-        drag_.row = {row.kind == Kind::Rig ? edit::SwitchRow::Kind::Rig : edit::SwitchRow::Kind::Body, row.record};
+        drag_.row = {row.kind == Kind::Rig     ? edit::SwitchRow::Kind::Rig
+                     : row.kind == Kind::Cloth ? edit::SwitchRow::Kind::Cloth
+                                               : edit::SwitchRow::Kind::Body,
+                     row.record};
         drag_.spans = edit::KeyedSpans(document, model, clip, drag_.row);
     } else if (drag_.info.what == BarInfo::What::Field) {
         drag_.fields = edit::KeyedFieldSpans(document, model, clip, row.index);
@@ -958,6 +1011,29 @@ void PhysicsTimeline::BuildMenuItems(edit::EditSession& session, u32 durationMs)
         }
         break;
     }
+    case Kind::Cloth: {
+        // Off, it keeps moving and its faces take their own skin: nothing to
+        // hand back over.
+        if (item("physics.sim.menu.on_from"))
+            eachRow([&](std::vector<edit::KeyedSpan> spans) { return edit::OnFrom(std::move(spans), ms, durationMs); });
+        if (item("physics.sim.menu.off_from"))
+            eachRow([&](std::vector<edit::KeyedSpan> spans) { return edit::OffFrom(std::move(spans), ms, 0); });
+        if (item("physics.sim.menu.on_whole"))
+            eachRow([&](std::vector<edit::KeyedSpan>) {
+                return std::vector<edit::KeyedSpan>{edit::KeyedSpan{0, durationMs, durationMs}};
+            });
+        if (item("physics.sim.menu.clear"))
+            commit({clip}, [&] {
+                for (const edit::SwitchRow& target : targets.rows)
+                    edit::ClearSpans(document, model, clip, target);
+            });
+        ImGui::Separator();
+        everyClip("physics.sim.menu.on_every", "physics.sim.menu.off_every", !targets.rows.empty());
+        ImGui::Separator();
+        if (item("physics.sim.menu.select_cloth"))
+            session.PhysicsPicks().Set({Pick::Kind::Cloth, row.record});
+        break;
+    }
     case Kind::Field: {
         if (item("physics.sim.menu.on_from"))
             eachField([&](std::vector<edit::FieldSpan> spans) {
@@ -1022,6 +1098,15 @@ PhysicsTimeline::Targets PhysicsTimeline::TargetsOf(const edit::EditSession& ses
                 out.rows.push_back({edit::SwitchRow::Kind::Body, body});
         break;
     }
+    case Kind::Cloth:
+        if (!picks.Contains(Pick{Pick::Kind::Cloth, row.record})) {
+            out.rows.push_back({edit::SwitchRow::Kind::Cloth, row.record});
+            break;
+        }
+        for (const Pick& pick : picks.items)
+            if (pick.kind == Pick::Kind::Cloth && model.physics.cloth(pick.id) != nullptr)
+                out.rows.push_back({edit::SwitchRow::Kind::Cloth, pick.id});
+        break;
     case Kind::Field:
         if (!picks.Contains(Pick{Pick::Kind::Force, row.index})) {
             out.fields.push_back(row.index);
@@ -1049,6 +1134,10 @@ void PhysicsTimeline::OpenChooser(const edit::EditSession& session, Targets targ
             chooser_.name = NodeName(model.nodes, targets.fields.front());
         else if (const wem::PhysicsBody* body = model.physics.body(targets.rows.front().record))
             chooser_.name = NodeName(model.nodes, body->node);
+        for (u32 c = 0; c < model.physics.cloths.size(); ++c)
+            if (targets.rows.front().kind == edit::SwitchRow::Kind::Cloth &&
+                model.physics.cloths[c].id == targets.rows.front().record)
+                chooser_.name = ClothName(model, c);
     }
     chooser_.targets = std::move(targets);
 }
@@ -1068,6 +1157,7 @@ void PhysicsTimeline::BuildChooser(edit::EditSession& session) {
     const wem::Model& owner = document.models[model];
     const Targets& targets = chooser.targets;
     const bool fields = !targets.fields.empty();
+    const bool cloths = !targets.rows.empty() && targets.rows.front().kind == edit::SwitchRow::Kind::Cloth;
     const std::vector<u32> clips = edit::ListTimelineClips(document, model).animations;
     // Across the targets: on in all of it, off in all of it, or neither.
     const auto now = [&](u32 clip) {
@@ -1117,10 +1207,16 @@ void PhysicsTimeline::BuildChooser(edit::EditSession& session) {
     }
     char what[256];
     if (!chooser.name.empty())
-        std::snprintf(what, sizeof(what), T(fields ? "physics.sim.clips.field_one" : "physics.sim.clips.body_one"),
+        std::snprintf(what, sizeof(what),
+                      T(fields   ? "physics.sim.clips.field_one"
+                        : cloths ? "physics.sim.clips.cloth_one"
+                                 : "physics.sim.clips.body_one"),
                       chooser.name.c_str());
     else
-        std::snprintf(what, sizeof(what), T(fields ? "physics.sim.clips.field_many" : "physics.sim.clips.body_many"),
+        std::snprintf(what, sizeof(what),
+                      T(fields   ? "physics.sim.clips.field_many"
+                        : cloths ? "physics.sim.clips.cloth_many"
+                                 : "physics.sim.clips.body_many"),
                       static_cast<unsigned>(targets.rows.size() + targets.fields.size()));
     ImGui::TextUnformatted(what);
     if (ImGui::SmallButton(T("physics.sim.clips.all")))

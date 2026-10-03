@@ -7,7 +7,10 @@
 
 #include <whiteout/models/wem/anim/animator.h>
 #include <whiteout/models/wem/anim/track_read.h>
+#include <whiteout/models/wem/geometry/attributes.h>
 #include <whiteout/models/wem/physics/bake.h>
+#include <whiteout/models/wem/physics/cloth_bake.h>
+#include <whiteout/models/wem/physics/cloth_cage.h>
 #include <whiteout/models/wem/physics/references.h>
 #include <whiteout/models/wem/physics/switches.h>
 
@@ -16,7 +19,9 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <array>
 #include <cstring>
+#include <map>
 #include <set>
 
 namespace whiteout::flakes::edit {
@@ -81,6 +86,50 @@ u32 DeathClip(const wem::Document& document, u32 model) {
             return c;
     }
     return wem::kInvalidIndex;
+}
+
+/// A cloth's name: its recipe's, else its id.
+std::string ClothNameOf(const wem::Cloth& cloth) {
+    return cloth.recipe && !cloth.recipe->name.empty() ? cloth.recipe->name : "#" + std::to_string(cloth.id);
+}
+
+/// Each island of @p cloth's cage: its vertices, joined through the cage's
+/// faces.
+std::vector<std::vector<u32>> CageIslands(const wem::Mesh& mesh, const wem::Cloth& cloth) {
+    const wem::geom::FaceSet& set = mesh.faceSet();
+    const std::span<const u32> sections = mesh.faceSections();
+    std::map<u32, u32> up;
+    const auto find = [&](u32 v) {
+        while (up[v] != v)
+            v = up[v] = up[up[v]];
+        return v;
+    };
+    for (usize f = 0, corner = 0; f < set.faceValence.size(); corner += set.faceValence[f], ++f) {
+        if (f >= sections.size() || sections[f] != cloth.cage.section)
+            continue;
+        for (u32 k = 0; k < set.faceValence[f]; ++k)
+            up.emplace(set.cornerVertex[corner + k], set.cornerVertex[corner + k]);
+        for (u32 k = 1; k < set.faceValence[f]; ++k)
+            up[find(set.cornerVertex[corner + k])] = find(set.cornerVertex[corner]);
+    }
+    std::map<u32, std::vector<u32>> islands;
+    for (const auto& [v, ignored] : up)
+        islands[find(v)].push_back(v);
+    std::vector<std::vector<u32>> out;
+    for (auto& [root, vertices] : islands)
+        out.push_back(std::move(vertices));
+    return out;
+}
+
+/// @p cloth made again from its own faces with @p recipe: one entry, its mesh
+/// and the clips its sections key journalled.
+PhysicsEdit RemadeCloth(wem::Document& document, u32 model, const wem::Cloth& cloth, const wem::ClothRecipe& recipe) {
+    const std::vector<u32> faces = wem::ClothFaces(document.models[model], cloth);
+    PhysicsState before = CapturePhysics(document, model, false, true, true);
+    wem::Diagnostics ignored;
+    if (!wem::RemakeCloth(document, model, cloth.id, faces, recipe, ignored))
+        return {};
+    return FinishPhysics(document, model, std::move(before));
 }
 
 bool TargetsSc2(const wem::Document& document) {
@@ -376,6 +425,148 @@ std::vector<PhysicsProblem> FindProblems(const wem::Document& document, u32 mode
                     c, ProblemFix::None);
     }
 
+    // The cloths' (EDIT_MODE_PHYSICS_CLOTH_DESIGN.md §13).
+    const bool wow = std::find(document.profiles.begin(), document.profiles.end(), wem::ProfileId::Wow) !=
+                         document.profiles.end() ||
+                     document.defaultProfile == wem::ProfileId::Wow;
+    for (const wem::Cloth& cloth : physics.cloths) {
+        if (cloth.cage.mesh >= owner.meshes.size())
+            continue;
+        const wem::Mesh& mesh = owner.meshes[cloth.cage.mesh];
+        const std::string name = ClothNameOf(cloth);
+        const std::vector<PhysicsPick> self{{Kind::Cloth, cloth.id}};
+        const auto clothRow = [&](wem::Severity severity, ProblemKind kind, const char* key, ProblemFix fix,
+                                  std::string subject = {}) {
+            add(severity, kind, key, subject.empty() ? name : std::move(subject), self, fix);
+            out.back().cloth = cloth.id;
+        };
+        const auto movable = mesh.attributes.get<u8>(wem::geom::names::kClothMovable, wem::geom::Domain::Vertex);
+        const auto lanes =
+            mesh.attributes.get<std::array<u32, 4>>(wem::geom::names::kClothBindVertex, wem::geom::Domain::Vertex);
+        const auto positions = mesh.attributes.get<Vector3f>(wem::geom::names::kPosition, wem::geom::Domain::Vertex);
+        // An island no pin holds falls off.
+        const std::vector<std::vector<u32>> islands = CageIslands(mesh, cloth);
+        if (std::any_of(islands.begin(), islands.end(), [&](const std::vector<u32>& island) {
+                return std::all_of(island.begin(), island.end(),
+                                   [&](u32 v) { return v < movable.size() && movable[v] != 0; });
+            }))
+            clothRow(wem::Severity::Error, ProblemKind::ClothUnpinned, "physics.problem.cloth_unpinned",
+                     ProblemFix::PinTopRow);
+        // A drawn point no lane reaches draws rigid.
+        const std::vector<u32> drawn = wem::ClothDrawnVertices(owner, cloth);
+        if (std::any_of(drawn.begin(), drawn.end(),
+                        [&](u32 v) { return v < lanes.size() && lanes[v][0] == wem::geom::kInvalidId; }))
+            clothRow(wem::Severity::Warning, ProblemKind::ClothOutOfReach, "physics.problem.cloth_out_of_reach",
+                     cloth.recipe ? ProblemFix::RaiseReach : ProblemFix::None);
+        // A collider the cage starts inside.
+        std::set<u32> cage;
+        for (const std::vector<u32>& island : islands)
+            cage.insert(island.begin(), island.end());
+        for (const u32 id : cloth.colliders) {
+            const wem::ClothCollider* collider = physics.collider(id);
+            if (collider == nullptr || collider->kind != wem::ClothColliderKind::Capsule)
+                continue;
+            const Matrix44f frame = collider->transform * RestFrame(owner.nodes, collider->node);
+            const Vector3f axis{frame.data[2][0], frame.data[2][1], frame.data[2][2]};
+            const Vector3f middle = Origin(frame);
+            const f32 half = collider->length * 0.5f * axis.length();
+            const Vector3f along = axis.length() > 1e-6f ? axis.normalized() : Vector3f{0, 0, 1};
+            const auto across = [&](int r) {
+                return Vector3f{frame.data[r][0], frame.data[r][1], frame.data[r][2]}.length();
+            };
+            const f32 radius = collider->radius * std::max(across(0), across(1));
+            const bool inside = std::any_of(cage.begin(), cage.end(), [&](u32 v) {
+                if (v >= positions.size())
+                    return false;
+                const f32 t = std::clamp((positions[v] - middle).dot(along), -half, half);
+                return (positions[v] - (middle + along * t)).length() < radius * 0.99f;
+            });
+            if (inside) {
+                add(wem::Severity::Warning, ProblemKind::ColliderInCage, "physics.problem.collider_in_cage", name,
+                    {{Kind::Collider, id}}, ProblemFix::None);
+                out.back().cloth = cloth.id;
+            }
+        }
+        // StarCraft II's 256 particles.
+        if (sc2 && cage.size() > 256)
+            clothRow(wem::Severity::Warning, ProblemKind::ClothOverParticles, "physics.problem.cloth_over_particles",
+                     cloth.recipe ? ProblemFix::RemakeAt256 : ProblemFix::None);
+        // The palette its faces draw with: their bones, and its drivers.
+        const bool full = cloth.recipe && cloth.recipe->bakeInto == wem::ClothBakeInto::FullDetail;
+        const usize drivers = full ? wem::ClothDriversOf(owner, cloth).vertices.size() : 0;
+        std::set<u32> bones;
+        for (const u32 v : drawn)
+            if (v < mesh.skin.vertexCount())
+                for (const wem::geom::Influence& influence : mesh.skin.forVertex(v))
+                    if (influence.weight > 0.0f)
+                        bones.insert(influence.bone);
+        if (bones.size() + drivers > 256 || (wow && owner.nodes.size() + drivers > 256))
+            clothRow(wem::Severity::Warning, ProblemKind::ClothPalette, "physics.problem.cloth_palette",
+                     cloth.recipe ? ProblemFix::RemakeFewer : ProblemFix::None);
+        // A baked clip its bones fit worse than 2% of it.
+        for (u32 c = 0; full == false && cloth.recipe && c < document.clips.size(); ++c) {
+            const wem::Clip& clip = document.clips[c];
+            if (clip.model != model || !clip.physics || !clip.physics->baked)
+                continue;
+            const wem::PhysicsBake& record = *clip.physics->baked;
+            for (usize i = 0; i < record.clothIds.size() && i < record.clothFits.size() && i < record.clothSizes.size();
+                 ++i) {
+                if (record.clothIds[i] == cloth.id && record.clothSizes[i] > 0.0f &&
+                    record.clothFits[i] > 0.02f * record.clothSizes[i]) {
+                    char subject[192];
+                    std::snprintf(subject, sizeof subject, "%s, %s (%.0f%%)", name.c_str(), clip.name.c_str(),
+                                  static_cast<double>(record.clothFits[i] / record.clothSizes[i] * 100.0f));
+                    clothRow(wem::Severity::Warning, ProblemKind::ClothFitsWorse, "physics.problem.cloth_fits_worse",
+                             ProblemFix::FullDetail, subject);
+                }
+            }
+        }
+        // A cloth bone that also drives faces outside the cloth.
+        std::set<u32> own(drawn.begin(), drawn.end());
+        own.insert(cage.begin(), cage.end());
+        for (const u32 bone : cloth.recipe ? cloth.recipe->bones : std::vector<u32>{}) {
+            bool outside = false;
+            for (u32 m = 0; m < owner.meshes.size() && !outside; ++m)
+                for (u32 v = 0; v < owner.meshes[m].skin.vertexCount() && !outside; ++v) {
+                    if (m == cloth.cage.mesh && own.count(v) != 0)
+                        continue;
+                    for (const wem::geom::Influence& influence : owner.meshes[m].skin.forVertex(v))
+                        outside = outside || (influence.bone == bone && influence.weight > 0.0f);
+                }
+            if (outside) {
+                clothRow(wem::Severity::Info, ProblemKind::ClothBoneOutside, "physics.problem.cloth_bone_outside",
+                         ProblemFix::RemoveClothBone,
+                         name + ", " + (bone < owner.nodes.size() ? owner.nodes.nodes[bone].name : std::string("?")));
+                out.back().node = bone;
+            }
+        }
+        // StarCraft II's cloth is unaware of the ground (§9.3).
+        if (sc2 && cloth.recipe)
+            clothRow(wem::Severity::Info, ProblemKind::ClothFloorSc2, "physics.problem.cloth_floor_sc2",
+                     ProblemFix::None);
+    }
+    // A collider whose bone shrinks under a tenth in some clip.
+    for (const wem::ClothCollider& collider : physics.colliders) {
+        bool shrinks = false;
+        for (const wem::AnimChannel& channel : owner.animChannels.channels) {
+            if (channel.target.kind != wem::TrackTarget::Kind::Node || channel.target.node != collider.node ||
+                channel.target.channel != wem::Channel::Scale)
+                continue;
+            for (const wem::Clip& clip : document.clips) {
+                const wem::SubTrack* track = clip.model == model ? wem::FindSubTrack(clip, channel.id) : nullptr;
+                for (usize k = 0; track != nullptr && (k + 1) * sizeof(Vector3f) <= track->values.size(); ++k) {
+                    Vector3f s;
+                    std::memcpy(&s, track->values.data() + k * sizeof(Vector3f), sizeof s);
+                    shrinks = shrinks || std::min({std::abs(s.x), std::abs(s.y), std::abs(s.z)}) < 0.1f;
+                }
+            }
+        }
+        if (shrinks)
+            add(wem::Severity::Warning, ProblemKind::ColliderShrinks, "physics.problem.collider_shrinks",
+                collider.node < owner.nodes.size() ? owner.nodes.nodes[collider.node].name : std::string("?"),
+                {{Kind::Collider, collider.id}}, ProblemFix::None);
+    }
+
     // The library's rows, and each target's.
     const auto library = [&](const wem::Diagnostics& found, ProblemKind kind, wem::ProfileId profile) {
         for (const wem::Diagnostic& d : found.all()) {
@@ -474,13 +665,35 @@ const char* ProblemKindKey(ProblemKind kind) {
         return "physics.problems.kind.goes_to_unbaked";
     case ProblemKind::NotSettled:
         return "physics.problems.kind.not_settled";
+    case ProblemKind::ClothUnpinned:
+        return "physics.problems.kind.cloth_unpinned";
+    case ProblemKind::ClothOutOfReach:
+        return "physics.problems.kind.cloth_out_of_reach";
+    case ProblemKind::ColliderInCage:
+        return "physics.problems.kind.collider_in_cage";
+    case ProblemKind::ColliderShrinks:
+        return "physics.problems.kind.collider_shrinks";
+    case ProblemKind::ClothOverParticles:
+        return "physics.problems.kind.cloth_over_particles";
+    case ProblemKind::ClothPalette:
+        return "physics.problems.kind.cloth_palette";
+    case ProblemKind::ClothFitsWorse:
+        return "physics.problems.kind.cloth_fits_worse";
+    case ProblemKind::ClothBoneOutside:
+        return "physics.problems.kind.cloth_bone_outside";
+    case ProblemKind::ClothFloorSc2:
+        return "physics.problems.kind.cloth_floor_sc2";
     default:
         return nullptr;
     }
 }
 
 bool FixesTogether(ProblemFix fix) {
-    return fix != ProblemFix::None && fix != ProblemFix::Join && !ClipFix(fix);
+    // A cloth's fix acts on its own cloth, one row at a time.
+    const bool cloth = fix == ProblemFix::PinTopRow || fix == ProblemFix::RaiseReach || fix == ProblemFix::RemakeAt256 ||
+                       fix == ProblemFix::RemakeFewer || fix == ProblemFix::FullDetail ||
+                       fix == ProblemFix::RemoveClothBone;
+    return fix != ProblemFix::None && fix != ProblemFix::Join && !ClipFix(fix) && !cloth;
 }
 
 PhysicsProblem MergedProblem(std::span<const PhysicsProblem> rows) {
@@ -531,6 +744,70 @@ PhysicsEdit FixProblem(wem::Document& document, u32 model, const PhysicsProblem&
         return ApplyRangeTo(document, model, ids, RangePreset::Normal);
     case ProblemFix::Material:
         return SetBodiesMaterial(document, model, ids, 4);
+    case ProblemFix::PinTopRow:
+    case ProblemFix::RaiseReach:
+    case ProblemFix::RemakeAt256:
+    case ProblemFix::RemakeFewer:
+    case ProblemFix::FullDetail:
+    case ProblemFix::RemoveClothBone: {
+        const wem::Cloth* found = document.models[model].physics.cloth(problem.cloth);
+        if (found == nullptr)
+            return {};
+        const wem::Cloth cloth = *found;
+        wem::ClothRecipe recipe = cloth.recipe.value_or(wem::ClothRecipe{});
+        switch (problem.fix) {
+        case ProblemFix::PinTopRow: {
+            // Each island no pin holds, pinned along its top.
+            wem::Model& owner = document.models[model];
+            const wem::Mesh& mesh = owner.meshes[cloth.cage.mesh];
+            const auto movable = mesh.attributes.get<u8>(wem::geom::names::kClothMovable, wem::geom::Domain::Vertex);
+            const auto positions = mesh.attributes.get<Vector3f>(wem::geom::names::kPosition, wem::geom::Domain::Vertex);
+            std::vector<u32> top;
+            for (const std::vector<u32>& island : CageIslands(mesh, cloth)) {
+                if (!std::all_of(island.begin(), island.end(),
+                                 [&](u32 v) { return v < movable.size() && movable[v] != 0; }))
+                    continue;
+                f32 high = -1e30f, low = 1e30f;
+                for (const u32 v : island) {
+                    high = std::max(high, positions[v].z);
+                    low = std::min(low, positions[v].z);
+                }
+                for (const u32 v : island)
+                    if (positions[v].z >= high - std::max((high - low) * 0.05f, 1e-4f))
+                        top.push_back(v);
+            }
+            PhysicsState before = CapturePhysics(document, model, true);
+            WritePins(owner, cloth.cage.mesh, top, false);
+            return FinishPhysics(document, model, std::move(before));
+        }
+        case ProblemFix::RaiseReach:
+            recipe.reach = std::min(recipe.reach * 2.0f, 0.5f);
+            return RemadeCloth(document, model, cloth, recipe);
+        case ProblemFix::RemakeAt256:
+            recipe.particles = 256;
+            if (recipe.cage == wem::ClothCageKind::AsModelled || recipe.cage == wem::ClothCageKind::Auto)
+                recipe.cage = wem::ClothCageKind::Reduced;
+            return RemadeCloth(document, model, cloth, recipe);
+        case ProblemFix::RemakeFewer:
+            recipe.particles = std::max<u32>(12, recipe.particles / 2);
+            if (recipe.cage == wem::ClothCageKind::AsModelled)
+                recipe.cage = wem::ClothCageKind::Reduced;
+            return RemadeCloth(document, model, cloth, recipe);
+        case ProblemFix::FullDetail:
+        case ProblemFix::RemoveClothBone: {
+            wem::Cloth changed = cloth;
+            if (!changed.recipe)
+                return {};
+            if (problem.fix == ProblemFix::FullDetail)
+                changed.recipe->bakeInto = wem::ClothBakeInto::FullDetail;
+            else
+                std::erase(changed.recipe->bones, problem.node);
+            return SetCloth(document, model, changed);
+        }
+        default:
+            return {};
+        }
+    }
     case ProblemFix::None:
     case ProblemFix::Bake:
     case ProblemFix::Rebake:

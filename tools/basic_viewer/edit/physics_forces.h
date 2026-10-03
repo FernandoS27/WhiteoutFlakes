@@ -15,6 +15,7 @@
 
 #include "edit/physics_create.h"
 #include "edit/physics_edits.h"
+#include "export/cloth_host.h"
 #include "export/pose_stage_physics.h"
 #include "whiteout/flakes/types.h"
 
@@ -169,6 +170,13 @@ struct TestBounds {
 /// every node when none does. A camera or an attachment far off is no part
 /// of what the world pushes.
 TestBounds BoundsOf(const wem::Model& model, std::span<const Matrix44f> frames);
+
+/// The Test's world as the cloths feel it over the step of @p dt ending at
+/// @p time (EDIT_MODE_PHYSICS_CLOTH_DESIGN.md §9.1): the floor, the wind as
+/// the air's velocity -- a push of a g is about five seconds of it -- and a
+/// blast once, at the step it starts, as the kick its tenth of a second gives.
+ClothWorld ClothWorldAt(const PhysicsTestOptions& test, f32 oneG, f32 time, f32 dt, const TestBounds& model,
+                        std::optional<f32> blastAt);
 
 /// The Test's world forces @p time seconds into its run: the wind, gusting,
 /// and the blast while it lasts -- from the run's start with *At every start*,

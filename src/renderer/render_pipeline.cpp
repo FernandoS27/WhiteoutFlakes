@@ -721,6 +721,12 @@ void RenderPipeline::UploadGeosetDeforms() {
             // never as one whose UVs have been overwritten with positions.
             i32 posOff = -1;
             i32 nrmOff = -1;
+            // WC3's interleaved `Vertex` is no interned layout: its offsets are
+            // the struct's.
+            if (geo->layoutId == core::VertexLayoutCache::kWc3Interleaved) {
+                posOff = static_cast<i32>(offsetof(Vertex, position));
+                nrmOff = static_cast<i32>(offsetof(Vertex, normal));
+            }
             for (const auto& a : VertexLayouts().Attributes(geo->layoutId)) {
                 if (a.format != gfx::Format::R32G32B32_FLOAT || a.semanticIndex != 0)
                     continue;

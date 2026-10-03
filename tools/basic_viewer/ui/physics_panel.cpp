@@ -8,6 +8,7 @@
 #include "edit/element_view.h"
 #include "edit/physics_create.h"
 #include "edit/node_edits.h"
+#include "edit/physics_cloth.h"
 #include "edit/physics_edits.h"
 #include "edit/physics_forces.h"
 #include "edit/anim_edits.h"
@@ -24,6 +25,7 @@
 #include "ui/ui_context.h"
 #include "ui/ui_layout.h"
 #include "ui/ui_metrics.h"
+#include "ui/widgets.h"
 
 #include <imgui.h>
 #include <imgui_stdlib.h>
@@ -187,9 +189,94 @@ constexpr f32 kLabelWidth = 96.0f;
 // ---- The Create tab's buttons (§7.2, §7.4, §7.6) ----------------------------
 
 constexpr const char* kCategoryKeys[] = {"physics.create.bodies", "physics.create.joints", "physics.create.setups",
-                                         "physics.create.forces"};
-constexpr ui::Icon kCategoryIcons[] = {ui::Icon::Capsule, ui::Icon::ConeTwist, ui::Icon::Ragdoll, ui::Icon::ForceField};
+                                         "physics.create.forces", "physics.create.cloth"};
+constexpr ui::Icon kCategoryIcons[] = {ui::Icon::Capsule, ui::Icon::ConeTwist, ui::Icon::Ragdoll, ui::Icon::ForceField,
+                                       ui::Icon::Cloth};
 constexpr u8 kForcesCategory = 3;
+constexpr u8 kClothCategory = 4;
+
+const char* CageKindKey(wem::ClothCageKind kind) {
+    switch (kind) {
+    case wem::ClothCageKind::Auto:
+        return "physics.cloth.cage.auto";
+    case wem::ClothCageKind::AsModelled:
+        return "physics.cloth.cage.as_modelled";
+    case wem::ClothCageKind::Grid:
+        return "physics.cloth.cage.grid";
+    case wem::ClothCageKind::Strip:
+        return "physics.cloth.cage.strip";
+    case wem::ClothCageKind::Reduced:
+        return "physics.cloth.cage.reduced";
+    case wem::ClothCageKind::FromFaces:
+        return "physics.cloth.cage.from_faces";
+    case wem::ClothCageKind::Count:
+        break;
+    }
+    return "physics.cloth.cage.auto";
+}
+
+const char* BakeIntoKey(wem::ClothBakeInto into) {
+    return into == wem::ClothBakeInto::FullDetail ? "physics.cloth.bake_into.full" : "physics.cloth.bake_into.bones";
+}
+
+/// @p bones' names, comma-separated, or @p none's text.
+std::string BoneNames(const wem::NodeTree& tree, const std::vector<u32>& bones, const char* none) {
+    std::string names;
+    for (const u32 bone : bones) {
+        if (bone >= tree.size())
+            continue;
+        names += names.empty() ? "" : ", ";
+        names += tree.nodes[bone].name;
+    }
+    return names.empty() ? std::string(T(none)) : names;
+}
+
+/// The cloth bones as a line of names and a ▾ that ticks bones in and out,
+/// filtered as typed (Blizzard's *Add Skin Bones*, *Remove Skin Bones*).
+/// True when @p bones changed.
+bool BoneChecklist(const char* key, const wem::NodeTree& tree, std::vector<u32>& bones, const char* none) {
+    bool changed = false;
+    ImGui::PushID(key);
+    ImGui::TextWrapped("%s", BoneNames(tree, bones, none).c_str());
+    if (ImGui::Button(Id(key).c_str()))
+        ImGui::OpenPopup("##bones");
+    if (ImGui::IsItemHovered())
+        ui::Tooltip(T((std::string(key) + ".tip").c_str()));
+    if (ImGui::BeginPopup("##bones")) {
+        static char filter[64] = "";
+        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 14.0f);
+        ImGui::InputTextWithHint("##filter", T("physics.cloth.bones.filter"), filter, sizeof filter);
+        ImGui::BeginChild("##list", ImVec2(ImGui::GetFontSize() * 16.0f, ImGui::GetFontSize() * 18.0f));
+        for (u32 n = 0; n < tree.size(); ++n) {
+            const wem::Node& node = tree.nodes[n];
+            if (node.removed || node.kind != wem::NodeKind::Bone)
+                continue;
+            if (filter[0] != 0) {
+                std::string a = node.name, b = filter;
+                for (char& c : a)
+                    c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+                for (char& c : b)
+                    c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+                if (a.find(b) == std::string::npos)
+                    continue;
+            }
+            bool in = Contains(bones, n);
+            ImGui::PushID(static_cast<int>(n));
+            if (ImGui::Checkbox(node.name.c_str(), &in)) {
+                if (in)
+                    bones.insert(std::upper_bound(bones.begin(), bones.end(), n), n);
+                else
+                    std::erase(bones, n);
+                changed = true;
+            }
+            ImGui::PopID();
+        }
+        ImGui::EndChild();
+        ImGui::EndPopup();
+    }
+    ImGui::PopID();
+    return changed;
+}
 
 /// What each target makes of a body kind (§7.2).
 const char* BodyTip(Shape kind) {
@@ -343,6 +430,18 @@ const char* FixKey(edit::ProblemFix fix) {
         return "physics.sim.menu.clear";
     case edit::ProblemFix::PreheatUp:
         return "physics.problems.fix_preheat";
+    case edit::ProblemFix::PinTopRow:
+        return "physics.problems.fix_pin_top";
+    case edit::ProblemFix::RaiseReach:
+        return "physics.problems.fix_reach";
+    case edit::ProblemFix::RemakeAt256:
+        return "physics.problems.fix_256";
+    case edit::ProblemFix::RemakeFewer:
+        return "physics.problems.fix_fewer";
+    case edit::ProblemFix::FullDetail:
+        return "physics.problems.fix_full_detail";
+    case edit::ProblemFix::RemoveClothBone:
+        return "physics.problems.fix_remove_bone";
     default:
         return "physics.problems.fix_material";
     }
@@ -411,6 +510,13 @@ void PhysicsPanel::Build() {
                                         ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings |
                                         ImGuiWindowFlags_NoBringToFrontOnFocus;
     bool creating = false;
+    // Arming *Choose faces*, however it was armed, brings Create ▸ Cloth up.
+    edit::PhysicsViewOptions& view = session->PhysicsView();
+    if (view.chooseFaces && !choosingSeen_) {
+        wanted_ = Tab::Create;
+        category_ = kClothCategory;
+    }
+    choosingSeen_ = view.chooseFaces;
     if (ImGui::Begin(T("ribbon.mode.physics"), nullptr, kFlags)) {
         if (app.Edit().PhysicsSimulating()) {
             BuildSimulateTabs(*session);
@@ -448,8 +554,13 @@ void PhysicsPanel::Build() {
     ImGui::End();
     // A click in the view makes a body only while the form that says so is up,
     // or on its way up: a tab asked for comes up the frame after.
-    if (!creating && wanted_ != Tab::Create)
+    if (!creating && wanted_ != Tab::Create) {
         overlay_.Create().Disarm();
+        if (view.chooseFaces) {
+            view.chooseFaces = false;
+            overlay_.Faces().Cancel();
+        }
+    }
 }
 
 // ---- Simulate ----------------------------------------------------------------
@@ -477,6 +588,77 @@ void PhysicsPanel::BuildSimulateTabs(edit::EditSession& session) {
     ImGui::EndTabBar();
     if (showing == wanted_)
         wanted_.reset();
+}
+
+void PhysicsPanel::BuildClipCloths(edit::EditSession& session) {
+    EditService& editor = ctx_.app.Edit();
+    wem::Document& document = session.Document();
+    const u32 model = session.ModelIndex();
+    const std::vector<wem::Cloth>& cloths = document.models[model].physics.cloths;
+    if (cloths.empty())
+        return;
+    ImGui::SeparatorText(T("physics.list.cloths"));
+    // The recording, when it is of the document as it stands.
+    const wem::BakeRun* run = editor.SimulateRecording();
+    if (run != nullptr && run->inputs != wem::BakeInputs(document, session.Timeline().clip))
+        run = nullptr;
+    for (u32 i = 0; i < cloths.size(); ++i) {
+        const wem::Cloth& cloth = cloths[i];
+        ImGui::PushID(static_cast<i32>(cloth.id));
+        if (!cloth.recipe) {
+            // One read from a file plays live where it came from.
+            Note("physics.clip.cloth.live");
+            ImGui::PopID();
+            continue;
+        }
+        wem::ClothBakeInto into = cloth.recipe->bakeInto;
+        ImGui::SetNextItemWidth(-kLabelWidth);
+        if (EnumCombo((cloth.recipe->name + "###bakeinto").c_str(), into, static_cast<u32>(wem::ClothBakeInto::Count),
+                      &BakeIntoKey)) {
+            wem::Cloth changed = cloth;
+            changed.recipe->bakeInto = into;
+            session.Commit(edit::SetCloth(document, model, changed));
+        }
+        if (ImGui::IsItemHovered())
+            ui::Tooltip(T("physics.cloth.bake_into.tip"));
+        if (into != wem::ClothBakeInto::Bones) {
+            ImGui::PopID();
+            continue;
+        }
+        // The prediction (§10.2): the bones fitted to the recording, nothing
+        // written; over 2% of the cloth it turns amber and offers Full detail.
+        u32 at = run != nullptr ? 0 : wem::kInvalidIndex;
+        while (run != nullptr && at < run->cloths.size() && run->cloths[at] != cloth.id)
+            ++at;
+        if (run == nullptr || at >= run->cloths.size() || at >= run->clothBones.size()) {
+            Note("physics.clip.cloth.no_run");
+        } else if (run->clothBones[at].empty()) {
+            ui::Warn(ui::kWarnAmber, T("physics.clip.cloth.no_bones"));
+        } else {
+            const f32 share = run->clothSize[at] > 0.0f ? run->clothFit[at] / run->clothSize[at] : 0.0f;
+            char text[160];
+            std::snprintf(text, sizeof(text), T("physics.clip.cloth.predict"), static_cast<double>(run->clothFit[at]),
+                          static_cast<double>(share * 100.0f));
+            if (share <= 0.02f) {
+                ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+                ImGui::TextWrapped("%s", text);
+                ImGui::PopStyleColor();
+                ImGui::PopID();
+                continue;
+            }
+            ui::Warn(ui::kWarnAmber, text);
+        }
+        if (run != nullptr && at < run->cloths.size()) {
+            if (ImGui::SmallButton(Id("physics.clip.cloth.use_full").c_str())) {
+                wem::Cloth changed = cloth;
+                changed.recipe->bakeInto = wem::ClothBakeInto::FullDetail;
+                session.Commit(edit::SetCloth(document, model, changed));
+            }
+            if (ImGui::IsItemHovered())
+                ui::Tooltip(T("physics.clip.cloth.use_full.tip"));
+        }
+        ImGui::PopID();
+    }
 }
 
 void PhysicsPanel::BuildClipTab(edit::EditSession& session) {
@@ -585,8 +767,19 @@ void PhysicsPanel::BuildClipTab(edit::EditSession& session) {
             std::snprintf(text, sizeof(text), T("physics.bake.global_loops"), last.globalLoops);
             ImGui::TextWrapped("%s", text);
         }
+        // Each cloth baked into its bones, and how near its bones came (§10.2).
+        const wem::PhysicsSet& physics = document.models[model].physics;
+        for (const wem::BakeReport::ClothLine& line : last.cloths) {
+            const wem::Cloth* cloth = physics.cloth(line.cloth);
+            std::snprintf(text, sizeof(text), T("physics.bake.cloth_line"),
+                          cloth && cloth->recipe ? cloth->recipe->name.c_str() : "?", line.bones,
+                          static_cast<double>(line.fit),
+                          static_cast<double>(line.size > 0.0f ? line.fit / line.size * 100.0f : 0.0f));
+            ImGui::TextWrapped("%s", text);
+        }
         ImGui::PopStyleColor();
     }
+    BuildClipCloths(session);
 
     ImGui::PushItemWidth(-kLabelWidth);
     // ---- Plays (§7.1, §7.2, §7.4) ----
@@ -972,7 +1165,9 @@ void PhysicsPanel::BuildCreateTab(edit::EditSession& session) {
     PhysicsCreateTool& create = overlay_.Create();
     create.SyncForm(session);
     // The armed kind's category is the one showing, however it was armed.
-    if (create.Armed())
+    if (session.PhysicsView().chooseFaces)
+        category_ = kClothCategory;
+    else if (create.Armed())
         category_ = create.ArmedMode() == PhysicsCreateTool::Mode::Body    ? 0
                     : create.ArmedMode() == PhysicsCreateTool::Mode::Force ? kForcesCategory
                                                                            : 1;
@@ -991,6 +1186,8 @@ void PhysicsPanel::BuildCreateTab(edit::EditSession& session) {
         if (LitButton("##category", category_ == c, cell) && category_ != c) {
             category_ = static_cast<u8>(c);
             create.Disarm();
+            session.PhysicsView().chooseFaces = false;
+            overlay_.Faces().Cancel();
         }
         const ImVec2 lo = ImGui::GetItemRectMin();
         const ImVec2 hi = ImGui::GetItemRectMax();
@@ -1007,8 +1204,160 @@ void PhysicsPanel::BuildCreateTab(edit::EditSession& session) {
         BuildJointForm(session);
     else if (category_ == kForcesCategory)
         BuildForceForm(session);
+    else if (category_ == kClothCategory)
+        BuildClothForm(session);
     else
         BuildSetups(session);
+}
+
+void PhysicsPanel::BuildClothForm(edit::EditSession& session) {
+    edit::PhysicsViewOptions& view = session.PhysicsView();
+    ClothFaceTool& faces = overlay_.Faces();
+    const wem::Model& model = session.Document().models[session.ModelIndex()];
+    const ImGuiStyle& style = ImGui::GetStyle();
+    const f32 full = ImGui::GetContentRegionAvail().x;
+    const f32 half = (full - style.ItemSpacing.x) * 0.5f;
+    const auto tip = [](const char* key) {
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+            ui::Tooltip(hotkeys::Expand(T(key)).c_str());
+    };
+    const auto arm = [&] {
+        if (!view.chooseFaces)
+            ribbon_.ChooseFaces();
+    };
+
+    if (GlyphButton(Id(view.clothFaces != 0 ? "physics.cloth.choose_for" : "physics.cloth.choose").c_str(),
+                    ui::Icon::PickFace, view.chooseFaces, ImVec2(full, 0.0f)))
+        ribbon_.ChooseFaces();
+    tip("physics.cloth.choose.tip");
+    // The ways to choose (§4.2): the Mesh workspace's, and the bones'.
+    const std::vector<u32> bones = edit::Resolve(model, session.PhysicsPicks(), edit::PhysicsNeed::Bones).ids;
+    ImGui::BeginDisabled(bones.empty());
+    if (GlyphButton(Id("physics.cloth.by_bone").c_str(), ui::Icon::ByBone, false, ImVec2(half, 0.0f))) {
+        arm();
+        faces.ByBone(session, bones, ImGui::GetIO().KeyShift);
+    }
+    ImGui::EndDisabled();
+    tip(bones.empty() ? "physics.cloth.why.no_bones" : "physics.cloth.by_bone.tip");
+    ImGui::SameLine();
+    if (GlyphButton(Id("physics.cloth.brush").c_str(), ui::Icon::RegionBrush, view.faceBrush, ImVec2(half, 0.0f))) {
+        arm();
+        view.faceBrush = !view.faceBrush;
+    }
+    tip("physics.cloth.brush.tip");
+    const f32 third = (full - style.ItemSpacing.x * 2.0f) / 3.0f;
+    if (GlyphButton(Id("physics.cloth.grow").c_str(), ui::Icon::Grow, false, ImVec2(third, 0.0f)))
+        faces.Command(session, edit::ElementCommand::Grow);
+    ImGui::SameLine();
+    if (GlyphButton(Id("physics.cloth.shrink").c_str(), ui::Icon::Shrink, false, ImVec2(third, 0.0f)))
+        faces.Command(session, edit::ElementCommand::Shrink);
+    ImGui::SameLine();
+    if (GlyphButton(Id("physics.cloth.clear").c_str(), ui::Icon::SelectNone, false, ImVec2(third, 0.0f)))
+        faces.Command(session, edit::ElementCommand::None);
+    Note("physics.cloth.choose.note");
+
+    // The readout: what the faces would make (§4.2).
+    const edit::ChosenFaces& chosen = faces.Chosen(session);
+    if (chosen.split) {
+        ImGui::TextColored(ImVec4(0.95f, 0.6f, 0.35f, 1.0f), "%s", T("physics.cloth.why.meshes"));
+    } else if (!chosen.empty()) {
+        const wem::ClothPreview& preview = faces.Preview(session);
+        char line[256];
+        std::snprintf(line, sizeof line, T("physics.cloth.readout"), static_cast<int>(preview.faces),
+                      static_cast<int>(preview.points), static_cast<int>(preview.pinned),
+                      static_cast<int>(preview.particles));
+        ImGui::TextWrapped("%s", line);
+        ImGui::TextWrapped("%s %s", T("physics.cloth.made_as"), T(CageKindKey(preview.kind)));
+    } else {
+        Note("physics.cloth.none_chosen");
+    }
+
+    ImGui::SeparatorText(T("physics.cloth.options"));
+    wem::ClothRecipe& form = view.clothForm;
+    ImGui::SetNextItemWidth(full * 0.6f);
+    EnumCombo(Id("physics.cloth.cage").c_str(), form.cage, static_cast<u32>(wem::ClothCageKind::Count), &CageKindKey);
+    tip("physics.cloth.cage.tip");
+    if (form.cage == wem::ClothCageKind::FromFaces) {
+        // The cage modelled by hand: chosen first, kept, then the faces that draw.
+        char kept[96];
+        std::snprintf(kept, sizeof kept, T("physics.cloth.own_cage"), static_cast<int>(view.clothCageFaces.size()));
+        ImGui::TextUnformatted(kept);
+        ImGui::SameLine();
+        ImGui::BeginDisabled(chosen.empty() || chosen.split);
+        if (ImGui::SmallButton(Id("physics.cloth.own_cage.use").c_str())) {
+            view.clothCageFaces = chosen.faces;
+            view.clothCageMesh = chosen.mesh;
+            faces.Command(session, edit::ElementCommand::None);
+        }
+        ImGui::EndDisabled();
+        tip("physics.cloth.own_cage.use.tip");
+        if (view.clothCageFaces.empty())
+            Note("physics.cloth.own_cage.none");
+    }
+    int particles = static_cast<int>(form.particles);
+    ImGui::SetNextItemWidth(full * 0.6f);
+    if (ImGui::SliderInt(Id("physics.cloth.particles").c_str(), &particles, 12, 256))
+        form.particles = static_cast<u32>(particles);
+    tip("physics.cloth.particles.tip");
+    ImGui::SetNextItemWidth(full * 0.6f);
+    ImGui::SliderFloat(Id("physics.cloth.threshold").c_str(), &form.threshold, 0.01f, 1.0f, "%.2f");
+    tip("physics.cloth.threshold.tip");
+    f32 reach = form.reach * 100.0f;
+    ImGui::SetNextItemWidth(full * 0.6f);
+    if (ImGui::SliderFloat(Id("physics.cloth.reach").c_str(), &reach, 0.5f, 50.0f, "%.1f%%"))
+        form.reach = reach / 100.0f;
+    tip("physics.cloth.reach.tip");
+    // The cloth bones: the proposal until ticked by hand.
+    ImGui::SeparatorText(T("physics.cloth.bones"));
+    std::vector<u32> shown = form.bones;
+    if (shown.empty() && !chosen.empty() && !chosen.split)
+        shown = faces.Preview(session).bones;
+    if (BoneChecklist("physics.cloth.bones.edit", model.nodes, shown, "physics.cloth.bones.none"))
+        form.bones = shown;
+    if (!form.bones.empty()) {
+        ImGui::SameLine();
+        if (ImGui::Button(Id("physics.cloth.bones.propose").c_str()))
+            form.bones.clear();
+        tip("physics.cloth.bones.propose.tip");
+    } else {
+        Note("physics.cloth.bones.proposed");
+    }
+
+    ImGui::Spacing();
+    const char* why = ribbon_.CanMakeCloth();
+    ImGui::BeginDisabled(why != nullptr);
+    if (GlyphButton(Id(view.clothFaces != 0 ? "physics.cloth.update" : "physics.make_cloth").c_str(), ui::Icon::Cloth,
+                    false, ImVec2(full, 0.0f)))
+        ribbon_.MakeCloth();
+    ImGui::EndDisabled();
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+        ui::Tooltip(why ? T(why)
+                        : hotkeys::WithKeys(T("physics.make_cloth.tip"), hotkeys::Hotkey::Apply).c_str());
+
+    // Colliders drawn by hand (§7), on the bone under the first click.
+    ImGui::SeparatorText(T("physics.create.colliders"));
+    PhysicsCreateTool& create = overlay_.Create();
+    static constexpr edit::ColliderShape kShapes[] = {edit::ColliderShape::Capsule, edit::ColliderShape::Sphere,
+                                                      edit::ColliderShape::Plane};
+    static constexpr ui::Icon kIcons[] = {ui::Icon::Capsule, ui::Icon::Sphere, ui::Icon::MakePlanar};
+    const bool drawing = create.ArmedMode() == PhysicsCreateTool::Mode::Collider;
+    for (u32 i = 0; i < 3; ++i) {
+        if (i != 0)
+            ImGui::SameLine();
+        ImGui::PushID(200 + static_cast<i32>(i));
+        const bool lit = drawing && create.ColliderKind() == kShapes[i];
+        if (GlyphButton(Id(edit::ColliderShapeKey(kShapes[i])).c_str(), kIcons[i], lit, ImVec2(third, 0.0f))) {
+            if (lit) {
+                create.Disarm();
+            } else {
+                view.chooseFaces = false;
+                create.ArmCollider(kShapes[i]);
+            }
+        }
+        tip(i == 2 ? "physics.cloth.collider_plane.tip" : "physics.cloth.collider_draw.tip");
+        ImGui::PopID();
+    }
+    Note(drawing ? "physics.create.note.collider" : "physics.cloth.colliders.note");
 }
 
 void PhysicsPanel::BuildForceForm(edit::EditSession& session) {
@@ -2185,6 +2534,14 @@ void PhysicsPanel::BuildShape(edit::EditSession& session, bool& editing) {
         if (settled())
             commit();
     }
+    // Blizzard's colliders are bodies' capsules marked so (§7).
+    if (wem::CollidesCloth(shape)) {
+        bool drapes = wem::ShapeCollider(document.models[m].physics, body.id, active) != nullptr;
+        if (ImGui::Checkbox(Id("physics.shape.cloth_collider").c_str(), &drapes))
+            session.Commit(edit::SetShapeCollider(document, m, body.id, active, drapes));
+        if (ImGui::IsItemHovered())
+            ui::Tooltip(T("physics.shape.cloth_collider.tip"));
+    }
     if (ImGui::Button(Id("physics.fit").c_str()))
         session.Commit(edit::RefitShape(document, m, body.id, active, hullPoints_));
     if (ImGui::IsItemHovered())
@@ -2585,6 +2942,11 @@ void PhysicsPanel::BuildCollider(edit::EditSession& session, bool& editing) {
         return ImGui::IsItemDeactivatedAfterEdit();
     };
     ImGui::TextUnformatted(NodeName(document.models[model].nodes, collider.node).c_str());
+    // A shape's own follows the shape: it is edited there.
+    const bool follows = collider.body != 0;
+    if (follows)
+        Note("physics.collider.follows_note");
+    ImGui::BeginDisabled(follows);
     if (EnumCombo(Id("physics.collider.kind").c_str(), collider.kind, static_cast<u32>(wem::ClothColliderKind::Count),
                   &ColliderKey))
         commit();
@@ -2597,6 +2959,7 @@ void PhysicsPanel::BuildCollider(edit::EditSession& session, bool& editing) {
         if (settled())
             commit();
     }
+    ImGui::EndDisabled();
     if (collider.kind == wem::ClothColliderKind::Plane)
         Note("physics.collider.plane_note");
 }
@@ -2611,12 +2974,19 @@ void PhysicsPanel::BuildCloth(edit::EditSession& session, bool& editing) {
         editing |= ImGui::IsItemActive();
         return ImGui::IsItemDeactivatedAfterEdit();
     };
+    // Each field's tooltip is Blizzard's sentence for it (D§8).
+    const auto tip = [](const char* key) {
+        if (ImGui::IsItemHovered())
+            ui::Tooltip(T((std::string(key) + ".tip").c_str()));
+    };
     const auto amount = [&](const char* key, f32& value, f32 high) {
         ImGui::DragFloat(Id(key).c_str(), &value, 0.01f, 0.0f, high, "%.3f");
+        tip(key);
         if (settled())
             commit();
     };
-    ImGui::TextUnformatted(SectionName(cloth.cage.mesh, cloth.cage.section).c_str());
+    ImGui::TextUnformatted(cloth.recipe ? cloth.recipe->name.c_str()
+                                        : SectionName(cloth.cage.mesh, cloth.cage.section).c_str());
     // How many particles hold on, of how many.
     const std::vector<u8> cage = edit::CageVertices(owner, cloth);
     const auto movable = cloth.cage.mesh < owner.meshes.size()
@@ -2631,17 +3001,85 @@ void PhysicsPanel::BuildCloth(edit::EditSession& session, bool& editing) {
     char counts[128];
     std::snprintf(counts, sizeof counts, T("physics.cloth.pins"), pinned, particles);
     ImGui::TextUnformatted(counts);
+
+    // How it was made, and the commands that make it again (D§6.2).
+    if (cloth.recipe) {
+        wem::ClothRecipe& recipe = *cloth.recipe;
+        ImGui::SeparatorText(T("physics.cloth.recipe"));
+        if (BoneChecklist("physics.cloth.bones.edit", owner.nodes, recipe.bones, "physics.cloth.bones.none"))
+            commit();
+        ImGui::SliderFloat(Id("physics.cloth.threshold").c_str(), &recipe.threshold, 0.01f, 1.0f, "%.2f");
+        tip("physics.cloth.threshold");
+        if (settled())
+            commit();
+        if (EnumCombo(Id("physics.cloth.cage").c_str(), recipe.cage, static_cast<u32>(wem::ClothCageKind::Count),
+                      &CageKindKey))
+            commit();
+        tip("physics.cloth.cage");
+        int budget = static_cast<int>(recipe.particles);
+        if (ImGui::SliderInt(Id("physics.cloth.particles").c_str(), &budget, 12, 256))
+            recipe.particles = static_cast<u32>(budget);
+        tip("physics.cloth.particles");
+        if (settled())
+            commit();
+        f32 reach = recipe.reach * 100.0f;
+        if (ImGui::SliderFloat(Id("physics.cloth.reach").c_str(), &reach, 0.5f, 50.0f, "%.1f%%"))
+            recipe.reach = reach / 100.0f;
+        tip("physics.cloth.reach");
+        if (settled())
+            commit();
+        if (EnumCombo(Id("physics.cloth.bake_into").c_str(), recipe.bakeInto,
+                      static_cast<u32>(wem::ClothBakeInto::Count), &BakeIntoKey))
+            commit();
+        tip("physics.cloth.bake_into");
+        const f32 third = (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x * 2.0f) / 3.0f;
+        if (ImGui::Button(Id("physics.cloth.remake").c_str(), ImVec2(third, 0.0f)))
+            ribbon_.RemakeCloth();
+        tip("physics.cloth.remake");
+        ImGui::SameLine();
+        if (ImGui::Button(Id("physics.cloth.faces").c_str(), ImVec2(third, 0.0f)))
+            ribbon_.ClothFaces();
+        tip("physics.cloth.faces");
+        ImGui::SameLine();
+        if (ImGui::Button(Id("physics.cloth.delete").c_str(), ImVec2(third, 0.0f)))
+            ribbon_.DeleteCloth();
+        tip("physics.cloth.delete");
+    } else {
+        Note("physics.cloth.imported_note");
+    }
+
+    ImGui::SeparatorText(T("physics.cloth.tuning"));
+    // The preset its values are, or Custom: worked out, never stored (R§11.2).
+    const std::span<const wem::ClothPreset> presets = wem::Sc2ClothPresets();
+    const std::optional<u32> preset = wem::MatchClothPreset(cloth);
+    const std::string presetName =
+        preset ? T(("physics.cloth.preset." + std::string(presets[*preset].name)).c_str()) : T("physics.cloth.preset.custom");
+    if (ImGui::BeginCombo(Id("physics.cloth.preset").c_str(), presetName.c_str())) {
+        for (u32 i = 0; i < presets.size(); ++i) {
+            const std::string key = "physics.cloth.preset." + std::string(presets[i].name);
+            if (ImGui::Selectable(T(key.c_str()), preset == i)) {
+                wem::ApplyClothPreset(cloth, presets[i]);
+                commit();
+            }
+            if (ImGui::IsItemHovered())
+                ui::Tooltip(T((key + ".tip").c_str()));
+        }
+        ImGui::EndCombo();
+    }
     if (ImGui::Checkbox(Id("physics.cloth.active").c_str(), &cloth.active))
         commit();
+    tip("physics.cloth.active");
     amount("physics.cloth.density", cloth.density, 1000.0f);
     amount("physics.cloth.damping", cloth.damping, 100.0f);
     amount("physics.cloth.friction", cloth.friction, 10.0f);
     amount("physics.cloth.stretch", cloth.stretchStiffness, 1.0f);
     amount("physics.cloth.bend", cloth.bendStiffness, 1.0f);
     ImGui::DragFloat(Id("physics.body.gravity_scale").c_str(), &cloth.gravityScale, 0.01f, -10.0f, 10.0f, "%.2f");
+    tip("physics.cloth.gravity");
     if (settled())
         commit();
     ImGui::DragFloat3(Id("physics.cloth.wind").c_str(), &cloth.wind.x, 0.1f);
+    tip("physics.cloth.wind");
     if (settled())
         commit();
     if (cloth.sc2 && ImGui::CollapsingHeader(Id("physics.cloth.sc2").c_str())) {

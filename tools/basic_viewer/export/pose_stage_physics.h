@@ -35,6 +35,7 @@
 // both move and overlap there.
 // ============================================================================
 
+#include "cloth_host.h"
 #include "whiteout/flakes/types.h"
 
 #include <whiteout/models/wem/anim/stages.h>
@@ -85,6 +86,13 @@ WorldForce WindForce(f32 strength, f32 headingDegrees, f32 riseDegrees, f32 gust
 /// A blast at @p centre, pushing outward with @p strength that fades to its
 /// @p radius.
 WorldForce BlastForce(f32 strength, f32 radius, const Vector3f& centre, u32 channels);
+
+/// A clip bake's world for its cloths at @p step (EDIT_MODE_PHYSICS_CLOTH_DESIGN.md
+/// §9.1): the floor the bodies stand on (@p grid the Grid's top), the winds as
+/// one air and the blasts going off this step as kicks, carried with the
+/// step's travel.
+ClothWorld BakeClothWorld(const wem::BakeStep& step, f32 oneG, std::span<const Matrix44f> frames,
+                          std::optional<f32> grid);
 
 /// A clip bake's winds and blasts at @p step's time (EDIT_MODE_PHYSICS_BAKE_DESIGN.md
 /// §4.7): strengths in g of @p oneG, a blast sized by the model standing in
@@ -168,6 +176,9 @@ private:
     void Reset(u32 model, const wem::PoseStage& stage);
     void BakeReset(u32 model, std::span<const u8> movable);
     void BakeStep(const wem::Document& document, u32 model, const wem::BakeStep& step, wem::Pose& pose);
+    /// The model's cloths one step on @p pose, after the bodies, into @p out.
+    void BakeCloth(const wem::Document& document, u32 model, const wem::BakeStep& step, const wem::Pose& pose,
+                   wem::BakeClothStep& out);
     /// @p rig's bodies switched to @p run's: a body going dynamic placed at
     /// its bone, one handed back carried from where it left; the pairs that
     /// first move together kept apart where they overlap, and the joints they
@@ -193,6 +204,8 @@ private:
     /// The bake's, by model and rig id; and per model, what can move.
     std::map<std::pair<u32, u32>, std::unique_ptr<Rig>> bake_;
     std::map<u32, std::vector<u8>> movable_;
+    /// The bake's cloths, by model.
+    std::map<u32, std::unique_ptr<ClothHost>> bakeCloths_;
     std::optional<f32> floor_;
     std::optional<std::pair<u32, Vector3f>> grab_;
     struct Struck {

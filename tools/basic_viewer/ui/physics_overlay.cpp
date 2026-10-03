@@ -26,6 +26,7 @@
 #include "ui/widgets.h"
 
 #include <whiteout/models/m3/physics_cook.h>
+#include <whiteout/models/wem/physics/cloth_bake.h>
 #include <whiteout/models/wem/physics/physics.h>
 
 #include <algorithm>
@@ -154,6 +155,22 @@ bool Hidden(const edit::PhysicsViewOptions& view, u32 id) {
     return std::find(view.hidden.begin(), view.hidden.end(), id) != view.hidden.end();
 }
 
+/// The cage of @p cloth where the Test has it, by vertex of @p mesh, or empty
+/// when the Test has none.
+std::vector<Vector3f> PosedCage(const wem::Mesh& mesh, const wem::Cloth& cloth, std::span<const ClothState> states) {
+    for (const ClothState& state : states) {
+        if (state.cloth != cloth.id || state.frames.size() != state.vertex.size())
+            continue;
+        const auto rest = mesh.attributes.get<Vector3f>(geom::names::kPosition, geom::Domain::Vertex);
+        std::vector<Vector3f> out(rest.begin(), rest.end());
+        for (usize k = 0; k < state.vertex.size(); ++k)
+            if (state.vertex[k] < out.size())
+                out[state.vertex[k]] = Origin(state.frames[k]);
+        return out;
+    }
+    return {};
+}
+
 /// Whether @p p lies inside the polygon @p poly, by crossings.
 bool InsidePolygon(std::span<const ImVec2> poly, ImVec2 p) {
     bool inside = false;
@@ -167,7 +184,7 @@ bool InsidePolygon(std::span<const ImVec2> poly, ImVec2 p) {
 
 } // namespace
 
-PhysicsOverlay::PhysicsOverlay(UiContext& ctx) : ctx_(ctx) {}
+PhysicsOverlay::PhysicsOverlay(UiContext& ctx, ElementOverlay& elements) : ctx_(ctx), faces_(ctx, elements) {}
 
 bool PhysicsOverlay::Dragging() const {
     return moving_ || limiting_ || stroking_ || grabbing_ || drag_.Pressing();
@@ -188,6 +205,9 @@ void PhysicsOverlay::StandDown(edit::EditSession* session) {
         tools::ResetGizmo(tools::GizmoOwner::Physics);
     moving_ = stroking_ = grabbing_ = limiting_ = false;
     create_.Disarm();
+    faces_.Cancel();
+    if (session)
+        session->PhysicsView().chooseFaces = false;
     ghosts_.clear();
     drag_.Cancel();
     handles_.clear();
@@ -240,6 +260,10 @@ void PhysicsOverlay::Build() {
     // a limit handle, the gizmo, a pick.
     bool taken = RunBrush(*session, blocked);
     taken = taken || RunGrab(*session, blocked);
+    if (!taken && session->PhysicsView().chooseFaces) {
+        RunChooseFaces(*session, blocked);
+        return;
+    }
     if (!taken && create_.Armed()) {
         RunCreate(*session, blocked);
         return;
@@ -469,6 +493,9 @@ void PhysicsOverlay::Draw(edit::EditSession& session) {
     const edit::PhysicsSelection& picks = session.PhysicsPicks();
     // State repaints the thing, whole (EDIT_MODE_READABILITY_DESIGN.md §1).
     const auto ink = [&](const edit::PhysicsPick& pick, u32 base, bool alsoPicked = false) {
+        // *Choose faces* dims the wire: the faces are what is picked then.
+        if (view.chooseFaces)
+            return Dim(base);
         const bool picked = alsoPicked || picks.Contains(pick),
                    hovered = (hovered_ && *hovered_ == pick) || (listHover_ && *listHover_ == pick);
         return picked && hovered ? edit::kSelectedHoveredRgba
@@ -702,11 +729,17 @@ void PhysicsOverlay::Draw(edit::EditSession& session) {
         dl->AddCircleFilled(at, picked || hovered ? dot * 1.6f : dot, colour, 10);
     }
     if (view.showCloth) {
+        const std::span<const ClothState> states = ctx_.app.Edit().PhysicsClothStates();
         for (const wem::Cloth& cloth : model.physics.cloths) {
             if (cloth.cage.mesh >= model.meshes.size() || Hidden(view, cloth.id))
                 continue;
             const wem::Mesh& mesh = model.meshes[cloth.cage.mesh];
-            const auto positions = mesh.attributes.get<Vector3f>(geom::names::kPosition, geom::Domain::Vertex);
+            // Posed while the Test runs (EDIT_MODE_PHYSICS_CLOTH_DESIGN.md §9.2):
+            // each particle at its frame's origin.
+            std::vector<Vector3f> posed = PosedCage(mesh, cloth, states);
+            const std::span<const Vector3f> positions =
+                posed.empty() ? mesh.attributes.get<Vector3f>(geom::names::kPosition, geom::Domain::Vertex)
+                              : std::span<const Vector3f>(posed);
             const auto movable = mesh.attributes.get<u8>(geom::names::kClothMovable, geom::Domain::Vertex);
             const geom::FaceSet& faces = mesh.faceSet();
             const std::span<const u32> sections = mesh.faceSections();
@@ -733,6 +766,29 @@ void PhysicsOverlay::Draw(edit::EditSession& session) {
                     dl->AddCircle(at, dot, kFree, 8, 1.0f);
                 else
                     dl->AddCircleFilled(at, dot * 1.3f, kPinned, 8);
+            }
+        }
+    }
+    // A clip baked in full detail, as its keys play: each driver where it
+    // stands, a square in the cloth's ink (§12).
+    const edit::TimelineState& timeline = session.Timeline();
+    if (view.showDrivers && view.simulate && view.sim.showBaked &&
+        edit::IsModelClip(session.Document(), session.ModelIndex(), timeline.clip)) {
+        wem::Pose posed;
+        posed.frame.assign(frames_.begin(), frames_.end());
+        for (const wem::Cloth& cloth : model.physics.cloths) {
+            if (!cloth.recipe || cloth.recipe->bakeInto != wem::ClothBakeInto::FullDetail || Hidden(view, cloth.id))
+                continue;
+            const wem::ClothDrivers drivers = wem::ClothDriversOf(model, cloth);
+            std::vector<Matrix44f> placed;
+            if (!wem::DriverFramesAt(session.Document(), session.ModelIndex(), cloth, drivers, timeline.clip,
+                                     static_cast<f32>(view.sim.ms) / 1000.0f, posed, placed))
+                continue;
+            const u32 rgba = ink({Kind::Cloth, cloth.id}, kCage);
+            for (const Matrix44f& frame : placed) {
+                ImVec2 at;
+                if (tools::WorldToScreen(camera_, transform_point(Origin(frame), toRender_), &at))
+                    dl->AddRectFilled(ImVec2(at.x - dot, at.y - dot), ImVec2(at.x + dot, at.y + dot), rgba);
             }
         }
     }
@@ -858,6 +914,9 @@ bool PhysicsOverlay::RunGizmo(edit::EditSession& session, bool blocked) {
         wem::PhysicsJoint* joint = primary.kind == Kind::Joint ? FindRecord(physics.joints, primary.id) : nullptr;
         wem::ClothCollider* collider =
             primary.kind == Kind::Collider ? FindRecord(physics.colliders, primary.id) : nullptr;
+        // One following a shape moves with its shape, not by itself.
+        if (collider != nullptr && collider->body != 0)
+            collider = nullptr;
         wem::NodeTree& tree = document.models[m].nodes;
         wem::ForceFieldPayload* field =
             primary.kind == Kind::Force && edit::ForceFieldOf(document.models[m], primary.id) != nullptr
@@ -915,6 +974,7 @@ bool PhysicsOverlay::RunGizmo(edit::EditSession& session, bool blocked) {
                 field->transform = field->transform * node * delta * Matrix44f::inverse(node);
             }
         }
+        wem::FollowShapes(physics);
         session.MarkWritten();
     }
     const bool lost = moving_ && !result.ended && !result.dragging && !ImGui::IsMouseDown(ImGuiMouseButton_Left);
@@ -1264,6 +1324,7 @@ bool PhysicsOverlay::RunShapes(edit::EditSession& session, bool blocked) {
     }
     body->shapes[shapeIndex_] = shape;
     body->locked = true;
+    wem::FollowShapes(document.models[m].physics);
     session.MarkWritten();
     return true;
 }
@@ -1296,8 +1357,13 @@ bool PhysicsOverlay::RunBrush(edit::EditSession& session, bool blocked) {
     for (const wem::Cloth& cloth : model.physics.cloths) {
         if (cloth.cage.mesh >= model.meshes.size())
             continue;
-        const auto positions =
-            model.meshes[cloth.cage.mesh].attributes.get<Vector3f>(geom::names::kPosition, geom::Domain::Vertex);
+        // On the posed cage while the Test runs (§6.2).
+        const std::vector<Vector3f> posed =
+            PosedCage(model.meshes[cloth.cage.mesh], cloth, ctx_.app.Edit().PhysicsClothStates());
+        const std::span<const Vector3f> positions =
+            posed.empty()
+                ? model.meshes[cloth.cage.mesh].attributes.get<Vector3f>(geom::names::kPosition, geom::Domain::Vertex)
+                : std::span<const Vector3f>(posed);
         const std::vector<u8> cage = edit::CageVertices(model, cloth);
         std::vector<u32> under;
         for (u32 v = 0; v < cage.size() && v < positions.size(); ++v) {
@@ -1306,7 +1372,13 @@ bool PhysicsOverlay::RunBrush(edit::EditSession& session, bool blocked) {
                 std::hypot(at.x - mouse.x, at.y - mouse.y) <= radius)
                 under.push_back(v);
         }
-        changed += edit::WritePins(model, cloth.cage.mesh, under, view.brush == edit::PhysicsViewOptions::Brush::Free);
+        const u32 painted =
+            edit::WritePins(model, cloth.cage.mesh, under, view.brush == edit::PhysicsViewOptions::Brush::Free);
+        changed += painted;
+        // Painted pins win over the rule when the cloth is remade (§4.3).
+        if (painted != 0)
+            if (wem::Cloth* own = model.physics.cloth(cloth.id); own && own->recipe)
+                own->recipe->pinsByHand = true;
     }
     if (changed != 0)
         session.MarkWritten();
@@ -1525,6 +1597,32 @@ void PhysicsOverlay::RunCreate(edit::EditSession& session, bool blocked) {
     const PhysicsCreateTool::Context context{session,  frames_, camera_, toRender_, ray, forward, under,
                                              skin_.BoneAt(ray), blocked || !ImGui::IsMousePosValid()};
     create_.Run(context);
+}
+
+void PhysicsOverlay::RunChooseFaces(edit::EditSession& session, bool blocked) {
+    hovered_.reset();
+    wantsMouse_ = !blocked && ImGui::IsMousePosValid();
+    // A quick right click puts the tool down, as every Create tool's (R§9.1).
+    if (!blocked && WheelPopup::QuickRightClick()) {
+        tookRightClick_ = true;
+        session.PhysicsView().chooseFaces = false;
+        faces_.Cancel();
+        return;
+    }
+    faces_.Run(session, blocked);
+    // The pins the rule would make, and the line the cloth hangs from (§4.2).
+    const wem::ClothPreview& preview = faces_.Preview(session);
+    for (const auto& [a, b] : preview.hangLine) {
+        Line(a, b, Rgba(235, 70, 60));
+        Line(a, b, Rgba(255, 150, 140));
+    }
+    ImDrawList* dl = ImGui::GetBackgroundDrawList();
+    const f32 dot = 3.0f * ImGuiDpiScale();
+    for (const Vector3f& pin : preview.pins) {
+        ImVec2 at;
+        if (tools::WorldToScreen(camera_, transform_point(pin, toRender_), &at))
+            dl->AddCircleFilled(at, dot * 1.3f, kPinned, 8);
+    }
 }
 
 void PhysicsOverlay::DeletePicked() {

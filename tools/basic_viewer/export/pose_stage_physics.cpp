@@ -593,6 +593,44 @@ std::vector<WorldForce> BakeWorldForces(const wem::BakeStep& step, f32 oneG, std
     return out;
 }
 
+ClothWorld BakeClothWorld(const wem::BakeStep& step, f32 oneG, std::span<const Matrix44f> frames,
+                          std::optional<f32> grid) {
+    ClothWorld world;
+    if (step.floor == wem::BakeFloor::FollowsRoot)
+        world.floor = step.floorHeight + step.travel.z;
+    else if (step.floor == wem::BakeFloor::Grid)
+        world.floor = grid;
+    const Vector3f size = step.upper - step.lower;
+    const f32 height = std::max({size.z, size.x * 0.5f, size.y * 0.5f, 1e-3f});
+    const Vector3f middle = (step.lower + step.upper) * 0.5f;
+    const f32 t = step.time;
+    for (const wem::BakeWorldForce& force : step.world) {
+        if (force.kind == wem::BakeWorldForce::Kind::Wind) {
+            if (t < force.start || t > force.end || force.end <= force.start)
+                continue;
+            f32 ramp = 1.0f;
+            if (force.rampIn > 0.0f)
+                ramp = std::min(ramp, (t - force.start) / force.rampIn);
+            if (force.rampOut > 0.0f)
+                ramp = std::min(ramp, (force.end - t) / force.rampOut);
+            if (ramp > 0.0f)
+                world.wind = world.wind + ClothWindAt(force.strength * std::min(ramp, 1.0f), force.heading, force.rise,
+                                                      force.gusts, force.gustSpeed, t - force.start, oneG);
+            continue;
+        }
+        // A blast kicks once, on the step it goes off in.
+        if (t < force.start || t >= force.start + step.dt)
+            continue;
+        Vector3f centre{middle.x, middle.y, step.lower.z + force.height * height};
+        if (force.centreNode < frames.size())
+            centre = Vector3f{frames[force.centreNode].data[3][0], frames[force.centreNode].data[3][1],
+                              frames[force.centreNode].data[3][2]};
+        world.blasts.push_back({centre + step.travel, std::max(force.radius, 0.01f) * height,
+                                oneG * force.strength * kBlastSeconds});
+    }
+    return world;
+}
+
 StagePhysics::StagePhysics() : floor_(renderer::physics::kGroundZ) {}
 StagePhysics::~StagePhysics() = default;
 
@@ -601,6 +639,13 @@ wem::StageHooks StagePhysics::Hooks() {
     hooks.step = [this](const wem::Document& document, u32 model, const wem::PoseStage& stage, wem::Pose& pose,
                         f32 dt) { return Step(document, model, stage, pose, dt); };
     hooks.reset = [this](u32 model, const wem::PoseStage& stage) { Reset(model, stage); };
+    // A Cloth stage is not built here, so a bake reports it instead of keying
+    // its nodes where the animation left them.
+#if defined(WDX_HAS_SNOWBALL)
+    hooks.steps = [](wem::StageKind kind) { return kind == wem::StageKind::Ragdoll; };
+#else
+    hooks.steps = [](wem::StageKind) { return false; };
+#endif
     return hooks;
 }
 
@@ -610,7 +655,43 @@ wem::BakeHooks StagePhysics::BakeHooks() {
     hooks.step = [this](const wem::Document& document, u32 model, const wem::BakeStep& step, wem::Pose& pose) {
         BakeStep(document, model, step, pose);
     };
+    hooks.cloth = [this](const wem::Document& document, u32 model, const wem::BakeStep& step, const wem::Pose& pose,
+                         wem::BakeClothStep& out) { BakeCloth(document, model, step, pose, out); };
     return hooks;
+}
+
+void StagePhysics::BakeCloth(const wem::Document& document, u32 model, const wem::BakeStep& step,
+                             const wem::Pose& pose, wem::BakeClothStep& out) {
+    if (model >= document.models.size() || document.models[model].physics.cloths.empty())
+        return;
+    std::unique_ptr<ClothHost>& host = bakeCloths_[model];
+    if (!host) {
+        host = std::make_unique<ClothHost>();
+        host->Build(document, model);
+    }
+    if (host->Empty())
+        return;
+    // Carried with the travel, as the bodies are: the air it runs through
+    // reaches it, and the floor stays where the run laid it.
+    std::vector<Matrix44f> frames = pose.frame;
+    for (Matrix44f& frame : frames) {
+        frame.data[3][0] += step.travel.x;
+        frame.data[3][1] += step.travel.y;
+        frame.data[3][2] += step.travel.z;
+    }
+    const f32 oneG = wem::DefaultGravity(wem::GameOf(document.defaultProfile));
+    host->Step(frames, step.dt, BakeClothWorld(step, oneG, pose.frame, floor_));
+    for (const ClothState& state : host->States()) {
+        out.cloths.push_back(state.cloth);
+        out.particles.push_back(static_cast<u32>(state.frames.size()));
+        out.vertices.insert(out.vertices.end(), state.vertex.begin(), state.vertex.end());
+        for (const Matrix44f& frame : state.frames) {
+            wem::ClothParticleFrame particle;
+            particle.position = Vector3f{frame.data[3][0], frame.data[3][1], frame.data[3][2]} - step.travel;
+            particle.rotation = wem::FromMatrix(frame).rotation;
+            out.frames.push_back(particle);
+        }
+    }
 }
 
 void StagePhysics::Reset(u32 model, const wem::PoseStage& stage) {
@@ -619,12 +700,14 @@ void StagePhysics::Reset(u32 model, const wem::PoseStage& stage) {
 
 void StagePhysics::BakeReset(u32 model, std::span<const u8> movable) {
     std::erase_if(bake_, [model](const auto& entry) { return entry.first.first == model; });
+    bakeCloths_.erase(model);
     movable_[model].assign(movable.begin(), movable.end());
 }
 
 void StagePhysics::Clear() {
     rigs_.clear();
     bake_.clear();
+    bakeCloths_.clear();
 }
 
 #if !defined(WDX_HAS_SNOWBALL)

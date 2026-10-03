@@ -237,6 +237,7 @@ std::vector<MeshData> MdxModelAdapter::GetMeshes() {
         mesh.geosetId = i;
         mesh.materialId = (i32)gs.materialId;
         mesh.lod = gs.lod;
+        mesh.deformable = std::find(deformable_.begin(), deformable_.end(), i) != deformable_.end();
 
         i32 vc = (i32)gs.vertexPositions.size();
         mesh.positions.resize(vc);

@@ -33,6 +33,7 @@
 #include <whiteout/models/wem/inline_models.h>
 #include <whiteout/models/wem/nodes/remove.h>
 #include <whiteout/models/wem/physics/bake.h>
+#include <whiteout/models/wem/physics/cloth_bake.h>
 #include <whiteout/models/wem/physics/crossing.h>
 #include <whiteout/models/wem/retarget.h>
 #include <whiteout/models/wem/writer.h>
@@ -994,6 +995,13 @@ MdxExportResult ConvertWemToMdx(const wem::Document& document, const MdxExportOp
     };
     if (version <= 800 && carriesCorn(*toWrite))
         wem::RetireNodesUnwritableAt(writable(), version, result.diagnostics);
+    // Warcraft III runs no cloth: the file goes without its cage, a cloth baked
+    // in full detail as bones made from its drivers. The viewport keeps the
+    // cage, a hidden geoset the edit actor numbers one per section.
+    if (wem::CarriesCloth(*toWrite)) {
+        wem::ExpandClothToBones(writable(), options.profile, result.diagnostics);
+        wem::DropClothForProfile(writable(), options.profile, result.diagnostics);
+    }
 
     // The ladder, on the staged copy and never on the document
     // (EDIT_MODE_MODELLING_DESIGN.md §8.3).

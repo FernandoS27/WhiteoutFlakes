@@ -281,8 +281,9 @@ public:
         if (view_.skinning && view_.skinning->UsesPerActorPalette()) {
             paletteCb = view_.skinning->ActorPaletteCb();
         }
-        const bool hasBones =
-            (geo.boneVb != gfx::BufferHandle::Invalid) && (paletteCb != gfx::BufferHandle::Invalid);
+        // A deformed geoset arrives posed: skinning it would pose it twice.
+        const bool hasBones = !geo.deformActive && (geo.boneVb != gfx::BufferHandle::Invalid) &&
+                              (paletteCb != gfx::BufferHandle::Invalid);
         // Path B actors (more bones than one palette holds) read the whole
         // skeleton's palettes from VS t16 at this geoset's base, as 3.0.0 does
         // for > 256 bones; the CB stays bound for the SD programs' sake.

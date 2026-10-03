@@ -51,6 +51,16 @@ enum class ProblemKind : u8 {
     TargetSwitches,
     GoesToUnbaked,
     NotSettled,
+    // The cloths' (EDIT_MODE_PHYSICS_CLOTH_DESIGN.md §13).
+    ClothUnpinned,
+    ClothOutOfReach,
+    ColliderInCage,
+    ColliderShrinks,
+    ClothOverParticles,
+    ClothPalette,
+    ClothFitsWorse,
+    ClothBoneOutside,
+    ClothFloorSc2,
     Target,   ///< A target lacks what a record uses (`CheckPhysicsForProfile`).
     Validate, ///< The library's own structural and warning rows (`CheckPhysics`).
     Count,
@@ -74,6 +84,13 @@ enum class ProblemFix : u8 {
     Rebake,
     ClearClipKeys,
     PreheatUp,
+    // A cloth's (§13).
+    PinTopRow,
+    RaiseReach,
+    RemakeAt256,
+    RemakeFewer,
+    FullDetail,
+    RemoveClothBone,
 };
 
 struct PhysicsProblem {
@@ -89,6 +106,10 @@ struct PhysicsProblem {
     /// The clip a bake row is about; its rig for Clear this clip's keys.
     u32 clip = wem::kInvalidIndex;
     u32 rig = 0;
+    /// A cloth row's cloth, and the cloth bone *Remove it from the cloth bones*
+    /// takes out.
+    u32 cloth = 0;
+    u32 node = wem::kInvalidNode;
 };
 
 /// Every row for model @p model, errors first.

@@ -252,6 +252,11 @@ std::vector<SimulateRow> SimulateRows(const wem::Document& document, u32 model, 
         looseHeader = true;
         out.push_back(SimulateRow{SimulateRow::Kind::Loose, id, b});
     }
+    // The cloths' *Active* (cloth design §9.4).
+    if (!physics.cloths.empty())
+        out.push_back(SimulateRow{SimulateRow::Kind::ClothHeader, 0, wem::kInvalidIndex});
+    for (u32 c = 0; c < physics.cloths.size(); ++c)
+        out.push_back(SimulateRow{SimulateRow::Kind::Cloth, physics.cloths[c].id, c});
     std::vector<u32> fields;
     for (u32 n = 0; n < owner.nodes.size(); ++n)
         if (!owner.nodes.nodes[n].removed && owner.nodes.nodes[n].kind == wem::NodeKind::ForceField)
@@ -274,7 +279,9 @@ std::vector<SimulateRow> SimulateRows(const wem::Document& document, u32 model, 
 namespace {
 
 wem::Channel SwitchChannel(const SwitchRow& row) {
-    return row.kind == SwitchRow::Kind::Rig ? wem::Channel::PhysicsRagdoll : wem::Channel::PhysicsDynamic;
+    return row.kind == SwitchRow::Kind::Rig     ? wem::Channel::PhysicsRagdoll
+           : row.kind == SwitchRow::Kind::Cloth ? wem::Channel::ClothActive
+                                                : wem::Channel::PhysicsDynamic;
 }
 
 /// An F32 track's keys, in whole milliseconds.
@@ -353,6 +360,8 @@ std::vector<KeyedSpan> Tidy(std::vector<KeyedSpan> spans, u32 endMs) {
 } // namespace
 
 bool Keyable(const wem::Model& model, const SwitchRow& row) {
+    if (row.kind == SwitchRow::Kind::Cloth)
+        return model.physics.cloth(row.record) != nullptr;
     if (row.kind == SwitchRow::Kind::Rig)
         return std::any_of(model.physics.rigs.begin(), model.physics.rigs.end(),
                            [&](const wem::PhysicsRig& rig) { return rig.id == row.record; });
@@ -383,7 +392,7 @@ std::vector<KeyedSpan> KeyedSpans(const wem::Document& document, u32 model, u32 
             wem::TrackTarget target;
             target.kind = wem::TrackTarget::Kind::Physics;
             target.sub = row.record;
-            target.channel = wem::Channel::PhysicsDynamic;
+            target.channel = SwitchChannel(row);
             on = wem::PhysicsSwitchRest(owner, target) >= 0.5f;
         }
         return on ? std::vector<KeyedSpan>{KeyedSpan{0, end, end}} : std::vector<KeyedSpan>{};
@@ -417,6 +426,10 @@ void WriteSpans(wem::Document& document, u32 model, u32 clip, const SwitchRow& r
     wem::Clip& played = document.clips[clip];
     const u32 end = wem::ClipMs(played);
     spans = Tidy(std::move(spans), end);
+    // A cloth's faces go back to their skin at once: there is nothing to blend.
+    if (row.kind == SwitchRow::Kind::Cloth)
+        for (KeyedSpan& span : spans)
+            span.blendFromMs = span.endMs;
     std::vector<std::pair<u32, f32>> keys;
     if (spans.empty() || spans.front().startMs > 0)
         keys.emplace_back(0, 0.0f);
@@ -855,10 +868,15 @@ AnimEdit SwitchPicks(wem::Document& document, u32 model, u32 clip, const Physics
     const wem::Model& owner = document.models[model];
     std::vector<SwitchRow> rows;
     for (const PhysicsPick& pick : picks.items) {
-        const SwitchRow row{pick.kind == PhysicsPick::Kind::Rig ? SwitchRow::Kind::Rig : SwitchRow::Kind::Body, pick.id};
-        const bool wanted = pick.kind == PhysicsPick::Kind::Rig    ? (which & kSwitchRigs) != 0
-                            : pick.kind == PhysicsPick::Kind::Body ? (which & kSwitchBodies) != 0
-                                                                   : false;
+        const SwitchRow row{pick.kind == PhysicsPick::Kind::Rig     ? SwitchRow::Kind::Rig
+                            : pick.kind == PhysicsPick::Kind::Cloth ? SwitchRow::Kind::Cloth
+                                                                    : SwitchRow::Kind::Body,
+                            pick.id};
+        // A cloth's *Active* switches as a body's state does.
+        const bool wanted = pick.kind == PhysicsPick::Kind::Rig ? (which & kSwitchRigs) != 0
+                            : pick.kind == PhysicsPick::Kind::Body || pick.kind == PhysicsPick::Kind::Cloth
+                                ? (which & kSwitchBodies) != 0
+                                : false;
         if (wanted && Keyable(owner, row))
             rows.push_back(row);
     }
@@ -902,7 +920,9 @@ AnimEdit DeleteSpans(wem::Document& document, u32 model, u32 clip, std::span<con
                 std::erase_if(kept, [&](const FieldSpan& span) { return picked(span.startMs); });
                 WriteFieldSpans(document, model, clip, pick.record, kept);
             } else {
-                const SwitchRow row{pick.row == SpanPick::Row::Rig ? SwitchRow::Kind::Rig : SwitchRow::Kind::Body,
+                const SwitchRow row{pick.row == SpanPick::Row::Rig     ? SwitchRow::Kind::Rig
+                                    : pick.row == SpanPick::Row::Cloth ? SwitchRow::Kind::Cloth
+                                                                       : SwitchRow::Kind::Body,
                                     pick.record};
                 std::vector<KeyedSpan> kept = KeyedSpans(document, model, clip, row);
                 std::erase_if(kept, [&](const KeyedSpan& span) { return picked(span.startMs); });
@@ -1013,9 +1033,13 @@ void SimulateRecorder::Want(const wem::Document& document, u32 model, u32 clip, 
     Stop();
     auto job = std::make_shared<Job>();
     job->document = document;
-    // Nothing a run reads is a mesh, and meshes are most of a document.
+    // Meshes are most of a document, and a run reads none but a cloth's: the
+    // rest are emptied in place, so the cloths' indices hold.
     for (wem::Model& each : job->document.models)
-        each.meshes.clear();
+        for (u32 m = 0; m < each.meshes.size(); ++m)
+            if (std::none_of(each.physics.cloths.begin(), each.physics.cloths.end(),
+                             [m](const wem::Cloth& cloth) { return cloth.cage.mesh == m; }))
+                each.meshes[m] = wem::Mesh{};
     job->clip = clip;
     job->inputs = inputs;
     job_ = job;

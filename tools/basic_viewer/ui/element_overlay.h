@@ -445,6 +445,11 @@ public:
     const edit::MeshDraft& Draft() const {
         return draft_;
     }
+    /// The views prepared on the spot, never on a task: a command's, which runs
+    /// once and cannot wait (Physics' *By bone*, EDIT_MODE_PHYSICS_CLOTH_DESIGN.md §4.2).
+    edit::ElementScope CommandScope(edit::EditSession& session) {
+        return MeshLevelScope(session);
+    }
 
 private:
     enum class ClickMode : u8 { None, TargetWeld, Turn, EditTriangulation, InsertVertex, LoopCut, Cut };

@@ -483,3 +483,58 @@ TEST_CASE("drawing by hand, a join is between drawn bodies, never a fitted one",
     CHECK_FALSE(flakes::edit::JoinBodies(fitting, 0, thigh, shin, {}, nullptr).empty());
     CHECK(fitting.models[0].physics.bodies.size() == 2u);
 }
+
+TEST_CASE("a drawn cloth collider is what its steps measured", "[physics][create]") {
+    const Document document = Humanoid();
+    const NodeTree& tree = document.models[0].nodes;
+    const Vector3f at = flakes::edit::fit::PivotOf(tree, kChest);
+    const Matrix44f chest = flakes::edit::RestFrame(tree, kChest);
+    flakes::edit::PhysicsSteps steps;
+    steps.normal = Vector3f{1, 0, 0};
+    using flakes::edit::ColliderShape;
+    // A capsule end to end along Z, 3 thick: centred, as `PHCC` states one.
+    steps.points = {at, at + Vector3f{0, 0, 10}, at + Vector3f{0, 3, 5}};
+    const std::optional<ClothCollider> capsule = flakes::edit::ColliderFromSteps(tree, kChest, ColliderShape::Capsule, steps);
+    REQUIRE(capsule);
+    CHECK(capsule->node == kChest);
+    CHECK(capsule->kind == ClothColliderKind::Capsule);
+    CHECK(capsule->radius == Approx(3.0f));
+    CHECK(capsule->length == Approx(10.0f));
+    CHECK(capsule->body == 0u);
+    const Vector3f middle = flakes::edit::fit::Origin(capsule->transform * chest);
+    CHECK((middle - (at + Vector3f{0, 0, 5})).length() == Approx(0.0f).margin(1e-4));
+    // A sphere: a capsule of length 0.
+    steps.points = {at, at + Vector3f{0, 6, 0}};
+    const std::optional<ClothCollider> sphere = flakes::edit::ColliderFromSteps(tree, kChest, ColliderShape::Sphere, steps);
+    REQUIRE(sphere);
+    CHECK(sphere->radius == Approx(6.0f));
+    CHECK(sphere->length == 0.0f);
+    // A plane: its middle, facing the second point along its +Z.
+    steps.points = {at, at + Vector3f{0, 0, 4}};
+    const std::optional<ClothCollider> plane = flakes::edit::ColliderFromSteps(tree, kChest, ColliderShape::Plane, steps);
+    REQUIRE(plane);
+    CHECK(plane->kind == ClothColliderKind::Plane);
+    const Matrix44f placed = plane->transform * chest;
+    CHECK((flakes::edit::fit::Origin(placed) - at).length() == Approx(0.0f).margin(1e-4));
+    CHECK(placed.data[2][2] == Approx(1.0f));
+    // Too few steps draw nothing; one on no bone is on the model.
+    steps.points = {at};
+    CHECK_FALSE(flakes::edit::ColliderFromSteps(tree, kChest, ColliderShape::Plane, steps));
+    steps.points = {at, at + Vector3f{0, 6, 0}};
+    const std::optional<ClothCollider> loose = flakes::edit::ColliderFromSteps(tree, kInvalidNode, ColliderShape::Sphere, steps);
+    REQUIRE(loose);
+    CHECK(loose->node == kInvalidNode);
+    CHECK((flakes::edit::fit::Origin(loose->transform) - at).length() == Approx(0.0f).margin(1e-4));
+
+    // Added, one entry, picked up by every cloth there is.
+    flakes::edit::EditSession session{Humanoid(), ProfileId::Wc3Reforged};
+    Cloth cape;
+    cape.id = session.Document().models[0].physics.allocateId();
+    session.Document().models[0].physics.cloths.push_back(cape);
+    std::vector<u32> made;
+    UndoesToTheByte(session, [&] { return flakes::edit::AddCollider(session.Document(), 0, *plane, &made); });
+    const PhysicsSet& physics = session.Document().models[0].physics;
+    REQUIRE(made.size() == 1u);
+    REQUIRE(physics.collider(made[0]) != nullptr);
+    CHECK(physics.cloths[0].colliders == std::vector<u32>{made[0]});
+}

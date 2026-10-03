@@ -25,6 +25,7 @@
 #include "edit/physics_create.h"
 #include "edit/physics_edits.h"
 #include "ui/drag_select.h"
+#include "ui/physics_cloth_tool.h"
 #include "ui/physics_create_tool.h"
 #include "whiteout/flakes/types.h"
 
@@ -37,6 +38,7 @@
 namespace whiteout::flakes {
 
 struct UiContext;
+class ElementOverlay;
 
 namespace edit {
 class EditSession;
@@ -44,7 +46,7 @@ class EditSession;
 
 class PhysicsOverlay {
 public:
-    explicit PhysicsOverlay(UiContext& ctx);
+    PhysicsOverlay(UiContext& ctx, ElementOverlay& elements);
 
     void Build();
 
@@ -76,6 +78,11 @@ public:
     }
     const PhysicsCreateTool& Create() const {
         return create_;
+    }
+    /// Create ▸ Cloth's *Choose faces*, which the overlay runs while it is
+    /// armed (EDIT_MODE_PHYSICS_CLOTH_DESIGN.md §4.2).
+    ClothFaceTool& Faces() {
+        return faces_;
     }
     /// What a plan would make or remove, drawn dim until it changes (R§8.1).
     void SetGhosts(std::vector<GhostShape> ghosts) {
@@ -125,6 +132,9 @@ private:
     void RunPick(edit::EditSession& session, bool blocked);
     /// The Create tool's frame, in place of the picks while it is armed.
     void RunCreate(edit::EditSession& session, bool blocked);
+    /// *Choose faces*'s frame: its picks, and the pins and hang line the
+    /// chosen faces would make.
+    void RunChooseFaces(edit::EditSession& session, bool blocked);
     /// Everything under @p mouse, best first: diamonds, then the solids the
     /// ray meets, then dots, each as the filter lets through.
     std::vector<Candidate> CandidatesAt(const edit::EditSession& session, ImVec2 mouse) const;
@@ -224,6 +234,7 @@ private:
     bool live_ = false;
 
     PhysicsCreateTool create_;
+    ClothFaceTool faces_;
     std::vector<GhostShape> ghosts_;
     /// The skin at rest, for the Create tool's pick, per edit generation.
     edit::RestSkin skin_;

@@ -19,6 +19,11 @@ public:
                              IContentProvider* contentProvider = nullptr);
 
     std::vector<::whiteout::flakes::renderer::model::MeshData> GetMeshes() override;
+    /// @brief Geosets a host rewrites every frame (`MeshData::deformable`):
+    ///        the editor's cloth, which hands the renderer the faces it moves.
+    void SetDeformableGeosets(std::vector<i32> geosets) {
+        deformable_ = std::move(geosets);
+    }
     std::vector<::whiteout::flakes::renderer::model::TextureData> GetTextures() override;
     std::vector<::whiteout::flakes::renderer::model::MaterialData> GetMaterials() override;
     ::whiteout::flakes::renderer::model::SkeletonData GetSkeleton() override;
@@ -85,6 +90,7 @@ private:
     MdxHierarchy hierarchy_;
 
     std::vector<i32> boneGateGeoset_;
+    std::vector<i32> deformable_;
 
     i32 MapPE2FilterMode(whiteout::u32 mdxMode) const;
     i32 MapShadingFlags(whiteout::mdx::Layer::ShadingFlag sf) const;

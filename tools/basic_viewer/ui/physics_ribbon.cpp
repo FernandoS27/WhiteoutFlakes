@@ -336,12 +336,118 @@ void PhysicsRibbon::Connect() {
         edit::PhysicsPick::Kind::Joint);
 }
 
+namespace {
+
+/// The cloth the selection's primary is, or 0.
+u32 PickedCloth(const edit::EditSession& session) {
+    const edit::PhysicsPick* primary = session.PhysicsPicks().Primary();
+    const wem::Model& model = session.Document().models[session.ModelIndex()];
+    return primary && primary->kind == edit::PhysicsPick::Kind::Cloth && model.physics.cloth(primary->id)
+               ? primary->id
+               : 0;
+}
+
+} // namespace
+
+void PhysicsRibbon::ChooseFaces() {
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    if (!session)
+        return;
+    edit::PhysicsViewOptions& view = session->PhysicsView();
+    view.chooseFaces = !view.chooseFaces;
+    view.clothFaces = 0;
+    overlay_.Faces().Cancel();
+    if (view.chooseFaces) {
+        overlay_.Create().Disarm();
+        view.brush = edit::PhysicsViewOptions::Brush::None;
+    }
+}
+
+const char* PhysicsRibbon::CanMakeCloth() {
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    if (!session)
+        return "physics.cloth.why.no_faces";
+    const edit::PhysicsViewOptions& view = session->PhysicsView();
+    const edit::ChosenFaces& chosen = overlay_.Faces().Chosen(*session);
+    // *Faces…*: the cloth's own faces are allowed back.
+    if (view.clothFaces != 0)
+        return chosen.split ? "physics.cloth.why.meshes" : chosen.empty() ? "physics.cloth.why.no_faces" : nullptr;
+    if (const char* why = edit::CanMakeClothFrom(session->Document(), session->ModelIndex(), chosen))
+        return why;
+    // *From other faces* needs its cage, of the same mesh.
+    if (view.clothForm.cage == wem::ClothCageKind::FromFaces)
+        return view.clothCageMesh != chosen.mesh
+                   ? "physics.cloth.why.no_cage_faces"
+                   : wem::CanUseCageFaces(session->Document(), session->ModelIndex(), chosen.mesh, chosen.faces,
+                                          view.clothCageFaces);
+    return nullptr;
+}
+
 void PhysicsRibbon::MakeCloth() {
     edit::EditSession* session = ctx_.app.Edit().Session();
-    Make(session, [&](wem::Document& document, u32 model, std::vector<u32>* made) {
-        const edit::PhysicsViewOptions& view = session->PhysicsView();
-        return edit::MakeCloth(document, model, view.clothMesh, view.clothSection, made);
-    });
+    if (!session || CanMakeCloth() != nullptr)
+        return;
+    edit::PhysicsViewOptions& view = session->PhysicsView();
+    ClothFaceTool& faces = overlay_.Faces();
+    const edit::ChosenFaces chosen = faces.Chosen(*session);
+    const wem::ClothRecipe recipe = faces.Recipe(*session);
+    const u32 model = session->ModelIndex();
+    std::vector<u32> made;
+    bool done = false;
+    if (view.clothFaces != 0) {
+        done = session->Commit(edit::RemakeCloth(session->Document(), model, view.clothFaces, recipe, &chosen));
+        if (done)
+            made.push_back(view.clothFaces);
+    } else {
+        const std::span<const u32> cage = recipe.cage == wem::ClothCageKind::FromFaces
+                                              ? std::span<const u32>(view.clothCageFaces)
+                                              : std::span<const u32>();
+        done = session->Commit(edit::MakeClothFrom(session->Document(), model, chosen, recipe, &made, cage));
+    }
+    if (!done || made.empty())
+        return;
+    // Made: the tool goes down and the cloth is picked, for its inspector.
+    view.chooseFaces = false;
+    view.clothFaces = 0;
+    view.clothCageFaces.clear();
+    view.clothCageMesh = wem::kInvalidIndex;
+    faces.Cancel();
+    session->PhysicsPicks().Set({edit::PhysicsPick::Kind::Cloth, made.front()});
+}
+
+void PhysicsRibbon::RemakeCloth() {
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    const u32 cloth = session ? PickedCloth(*session) : 0;
+    if (cloth == 0)
+        return;
+    const wem::Cloth* record = session->Document().models[session->ModelIndex()].physics.cloth(cloth);
+    if (!record->recipe)
+        return;
+    const wem::ClothRecipe recipe = *record->recipe;
+    session->Commit(edit::RemakeCloth(session->Document(), session->ModelIndex(), cloth, recipe));
+}
+
+void PhysicsRibbon::DeleteCloth() {
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    const u32 cloth = session ? PickedCloth(*session) : 0;
+    if (cloth != 0 && session->Commit(edit::DeleteCloth(session->Document(), session->ModelIndex(), cloth)))
+        session->PhysicsPicks().Clear();
+}
+
+void PhysicsRibbon::ClothFaces() {
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    const u32 cloth = session ? PickedCloth(*session) : 0;
+    if (cloth == 0)
+        return;
+    edit::PhysicsViewOptions& view = session->PhysicsView();
+    overlay_.Create().Disarm();
+    view.brush = edit::PhysicsViewOptions::Brush::None;
+    view.chooseFaces = true;
+    view.clothFaces = cloth;
+    if (const wem::Cloth* record = session->Document().models[session->ModelIndex()].physics.cloth(cloth);
+        record && record->recipe)
+        view.clothForm = *record->recipe;
+    overlay_.Faces().ChooseCloth(*session, cloth);
 }
 
 void PhysicsRibbon::Setup(edit::SetupKind kind) {
@@ -796,6 +902,10 @@ void PhysicsRibbon::BuildCloth() {
     edit::PhysicsViewOptions& view = session->PhysicsView();
     const std::vector<u32> bones = Resolved(*session, edit::PhysicsNeed::Bones);
     const char* noCloth = owner.physics.cloths.empty() ? "physics.refused.no_cloth" : nullptr;
+    const u32 picked = PickedCloth(*session);
+    const wem::Cloth* pickedCloth = picked != 0 ? owner.physics.cloth(picked) : nullptr;
+    const char* noPicked = pickedCloth == nullptr ? "physics.cloth.why.no_cloth_picked" : nullptr;
+    const char* noRecipe = noPicked ? noPicked : !pickedCloth->recipe ? "physics.cloth.why.imported" : nullptr;
     using Brush = edit::PhysicsViewOptions::Brush;
     // Folded: cloth, colliders and a pose stage's rig are seldom made, and
     // never beside a ragdoll (R§10).
@@ -804,8 +914,14 @@ void PhysicsRibbon::BuildCloth() {
             {"##physics.add_collider", ui::Icon::Envelope, "physics.add_collider", "physics.add_collider.tip",
              [this] { AddColliders(); }, bones.empty() ? "physics.refused.no_nodes" : nullptr, false,
              Hotkey::PhysicsAddCollider},
+            {"##physics.choose_faces", ui::Icon::PickFace, "physics.cloth.choose", "physics.cloth.choose.tip",
+             [this] { ChooseFaces(); }, nullptr, view.chooseFaces},
             {"##physics.make_cloth", ui::Icon::Cloth, "physics.make_cloth", "physics.make_cloth.tip",
-             [this] { MakeCloth(); }, edit::CanMakeCloth(document, model, view.clothMesh, view.clothSection)},
+             [this] { MakeCloth(); }, CanMakeCloth(), false, Hotkey::Apply},
+            {"##physics.remake_cloth", ui::Icon::Restart, "physics.cloth.remake", "physics.cloth.remake.tip",
+             [this] { RemakeCloth(); }, noRecipe},
+            {"##physics.delete_cloth", ui::Icon::Delete, "physics.cloth.delete", "physics.cloth.delete.tip",
+             [this] { DeleteCloth(); }, noPicked},
             {"##physics.rig_from_stage", ui::Icon::Sequences, "physics.rig_from_stage", "physics.rig_from_stage.tip",
              [this] { RigFromStage(); }, edit::CanRigFromStage(document, model, view.stage)},
             {"##physics.pin_brush", ui::Icon::Pin, "physics.pin_brush", "physics.pin_brush.tip",
@@ -816,28 +932,12 @@ void PhysicsRibbon::BuildCloth() {
              [&view] { view.showCloth = !view.showCloth; }, nullptr, view.showCloth},
             {"##physics.show_joints", ui::Icon::Link, "physics.show_joints", "physics.show_joints.tip",
              [&view] { view.showJoints = !view.showJoints; }, nullptr, view.showJoints},
+            {"##physics.show_drivers", ui::Icon::PickPoint, "physics.show_drivers", "physics.show_drivers.tip",
+             [&view] { view.showDrivers = !view.showDrivers; }, nullptr, view.showDrivers},
         });
-        // What Make cloth and Rig from stage act on.
+        // What Rig from stage acts on.
         ImGui::NewLine();
         ImGui::SeparatorText(T("physics.targets"));
-        const bool aimed = view.clothMesh < owner.meshes.size() &&
-                           view.clothSection < owner.meshes[view.clothMesh].sections.size();
-        const std::string current = aimed ? SectionName(view.clothMesh, view.clothSection) : T("physics.target.none");
-        ImGui::SetNextItemWidth(ui::kPhysicsTargetComboWidth);
-        if (ImGui::BeginCombo(Id("physics.target.cloth").c_str(), current.c_str())) {
-            for (u32 m = 0; m < owner.meshes.size(); ++m)
-                for (u32 s = 0; s < owner.meshes[m].sections.size(); ++s) {
-                    if (edit::CanMakeCloth(document, model, m, s) != nullptr)
-                        continue;
-                    if (ImGui::Selectable(SectionName(m, s).c_str(), view.clothMesh == m && view.clothSection == s)) {
-                        view.clothMesh = m;
-                        view.clothSection = s;
-                    }
-                }
-            ImGui::EndCombo();
-        }
-        if (ImGui::IsItemHovered())
-            ui::Tooltip(T("physics.target.cloth.tip"));
         const bool staged = view.stage < owner.poseStages.size();
         ImGui::SetNextItemWidth(ui::kPhysicsTargetComboWidth);
         if (ImGui::BeginCombo(Id("physics.target.stage").c_str(),

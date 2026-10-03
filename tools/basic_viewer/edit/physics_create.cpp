@@ -292,6 +292,72 @@ std::optional<wem::PhysicsShape> ShapeFromSteps(const wem::NodeTree& tree, u32 b
     }
 }
 
+std::span<const PhysicsStep> StepsOf(ColliderShape shape) {
+    static constexpr PhysicsStep kPlane[] = {PhysicsStep::Centre, PhysicsStep::End};
+    switch (shape) {
+    case ColliderShape::Capsule:
+        return StepsOf(wem::PhysicsShapeKind::Capsule);
+    case ColliderShape::Sphere:
+        return StepsOf(wem::PhysicsShapeKind::Sphere);
+    case ColliderShape::Plane:
+        return kPlane;
+    }
+    return {};
+}
+
+const char* ColliderShapeKey(ColliderShape shape) {
+    switch (shape) {
+    case ColliderShape::Sphere:
+        return "physics.shape.sphere";
+    case ColliderShape::Plane:
+        return "physics.collider.plane";
+    default:
+        return "physics.collider.capsule";
+    }
+}
+
+std::optional<wem::ClothCollider> ColliderFromSteps(const wem::NodeTree& tree, u32 bone, ColliderShape shape,
+                                                    const PhysicsSteps& steps) {
+    const std::vector<Vector3f>& p = steps.points;
+    if (p.size() < StepsOf(shape).size())
+        return std::nullopt;
+    if (shape == ColliderShape::Plane) {
+        if ((p[1] - p[0]).length() < 1e-6f)
+            return std::nullopt;
+        wem::ClothCollider collider;
+        collider.node = bone;
+        collider.kind = wem::ClothColliderKind::Plane;
+        collider.transform = FrameAlong(p[0], p[1] - p[0]) * wem::AffineInverse(NodeFrame(tree, bone));
+        return collider;
+    }
+    // Drawn as the body's shape is, and stated as `PHCC` states one.
+    const std::optional<wem::PhysicsShape> drawn = ShapeFromSteps(
+        tree, bone, shape == ColliderShape::Capsule ? wem::PhysicsShapeKind::Capsule : wem::PhysicsShapeKind::Sphere,
+        steps);
+    if (!drawn)
+        return std::nullopt;
+    wem::PhysicsBody body;
+    body.node = bone;
+    body.shapes = {*drawn};
+    return wem::ColliderOfShape(body, 0);
+}
+
+PhysicsEdit AddCollider(wem::Document& document, u32 model, const wem::ClothCollider& collider,
+                        std::vector<u32>* made) {
+    if (model >= document.models.size())
+        return {};
+    PhysicsState before = CapturePhysics(document, model);
+    wem::PhysicsSet& physics = document.models[model].physics;
+    wem::ClothCollider added = collider;
+    added.id = physics.allocateId();
+    for (wem::Cloth& cloth : physics.cloths)
+        cloth.colliders.push_back(added.id);
+    physics.colliders.push_back(added);
+    if (made != nullptr)
+        made->push_back(added.id);
+    return FinishPhysics(document, model, std::move(before));
+}
+
 wem::PhysicsShape FittedShape(const wem::Model& model, u32 bone, wem::PhysicsShapeKind kind, u32 hullPoints) {
     const Figure figure(model);
     const Cloud cloud = CloudOf(model, figure, bone);
@@ -457,6 +523,7 @@ PhysicsEdit RemoveShape(wem::Document& document, u32 model, u32 body, u32 shape)
     PhysicsState before = CapturePhysics(document, model);
     wem::PhysicsBody& target = *document.models[model].physics.body(body);
     target.shapes.erase(target.shapes.begin() + shape);
+    wem::ShapeErased(document.models[model].physics, body, shape);
     target.locked = true;
     return FinishPhysics(document, model, std::move(before));
 }
