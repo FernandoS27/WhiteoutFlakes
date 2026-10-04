@@ -10,6 +10,7 @@
 #include "edit/physics_list.h"
 #include "edit/physics_tune.h"
 #include "imgui_ribbon.h"
+#include "imgui_window_chrome.h"
 #include "localization.h"
 #include "ui/hotkeys.h"
 #include "ui/track_controls.h"
@@ -1199,9 +1200,8 @@ void PhysicsTimeline::BuildChooser(edit::EditSession& session) {
     ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
     // "###" keeps the window's identity when the language changes its title.
     const std::string title = std::string(T("physics.sim.clips.title")) + "###simclips";
-    if (!ImGui::Begin(title.c_str(), &chooser.open,
-                      ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings |
-                          ImGuiWindowFlags_AlwaysAutoResize)) {
+    if (!ui::BeginToolWindow(title.c_str(), &chooser.open,
+                             ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_AlwaysAutoResize)) {
         ImGui::End();
         return;
     }

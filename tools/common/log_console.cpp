@@ -1,4 +1,5 @@
 #include "log_console.h"
+#include "imgui_window_chrome.h"
 #include "string_util.h"
 
 #include <algorithm>
@@ -159,7 +160,7 @@ void LogConsole::DrawUi(bool* open) {
     if (!open || !*open) return;
 
     ImGui::SetNextWindowSize(ImVec2(760, 340), ImGuiCond_FirstUseEver);
-    if (!ImGui::Begin("Log Console", open)) {
+    if (!ui::BeginToolWindow("Log Console", open)) {
         ImGui::End();
         return;
     }

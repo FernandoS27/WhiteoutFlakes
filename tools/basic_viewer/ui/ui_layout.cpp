@@ -7,10 +7,12 @@
 #include "edit/edit_session.h"
 #include "edit/physics_edits.h"
 #include "imgui_ribbon.h"
+#include "imgui_window_chrome.h"
 #include "renderer/camera.h"
 #include "renderer/render_service.h"
 #include "renderer/scene_manager.h"
 #include "ui/ui_metrics.h"
+#include "ui/workspace_layout.h"
 
 #include <algorithm>
 #include <cmath>
@@ -25,11 +27,17 @@ f32 ChromeTop(const ViewerApp& app) {
 
 f32 InspectorWidth(const ViewerApp& app) {
     const DocumentState& state = app.Documents().ActiveState();
-    // Every editing workspace's panel takes the same frame.
+    // Every editing workspace has a panel, as wide as the user left it.
     const bool up = state.mode == ViewerMode::Edit && state.workspace != Workspace::Preview;
-    if (up && state.workspace == Workspace::Workshop)
-        return kWorkshopPanelWidth;
-    return up ? kNodePanelWidth : 0.0f;
+    return up ? DockedPanelWidth(state.workspace) : 0.0f;
+}
+
+f32 LeftPanelWidth(const ViewerApp& app) {
+    // Up when the UV workspace's overlay is (UvOverlay::Active).
+    const DocumentState& state = app.Documents().ActiveState();
+    const bool up = state.mode == ViewerMode::Edit && state.workspace == Workspace::Uv && app.Edit().Session() &&
+                    app.Playback().FocusActor();
+    return up ? DockedLeftPanelWidth(app) : 0.0f;
 }
 
 TimelineRows TimelineRowHeights() {
@@ -103,13 +111,19 @@ Rect ViewportRect(const ViewerApp& app) {
     const ImGuiViewport* vp = ImGui::GetMainViewport();
     const f32 top = ChromeTop(app);
     Rect rect;
-    rect.min = ImVec2(vp->WorkPos.x + RibbonMetrics().railW, vp->WorkPos.y + top);
+    rect.min = ImVec2(vp->WorkPos.x + RibbonMetrics().railW + LeftPanelWidth(app), vp->WorkPos.y + top);
     rect.max = ImVec2(vp->WorkPos.x + vp->WorkSize.x - InspectorWidth(app),
                       vp->WorkPos.y + vp->WorkSize.y - ChromeBottom(app));
     // A window narrow enough that the chrome meets itself still has to hand back
     // a rectangle the corner arithmetic can use.
     rect.max.x = std::max(rect.max.x, rect.min.x);
     rect.max.y = std::max(rect.max.y, rect.min.y);
+    return rect;
+}
+
+Rect ViewportRectAboveTray(const ViewerApp& app) {
+    Rect rect = ViewportRect(app);
+    rect.max.y = std::max(rect.min.y, rect.max.y - WindowTrayHeight());
     return rect;
 }
 

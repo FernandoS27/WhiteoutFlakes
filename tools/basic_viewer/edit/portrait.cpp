@@ -1,5 +1,7 @@
 #include "edit/portrait.h"
 
+#include "whiteout/flakes/util/path_utf8.h"
+
 #include <whiteout/models/wem/geometry/attributes.h>
 #include <whiteout/models/wem/geometry/skin.h>
 #include <whiteout/models/wem/nodes/node.h>
@@ -139,12 +141,12 @@ PortraitCameraEdit SetCamera(wem::NodeTree& tree, u32 node, wem::Node value) {
     return edit;
 }
 
-bool MakePortraitCamera(wem::Document& document, u32 model, u32 node) {
+bool MakePortraitCamera(wem::Document& document, u32 model, u32 node, wem::ProfileId profile) {
     if (model >= document.models.size())
         return false;
     wem::Model& target = document.models[model];
     wem::NodeTree& tree = target.nodes;
-    const std::vector<u32> cameras = CameraNodes(tree);
+    const std::vector<u32> cameras = CameraNodes(tree, profile);
     if (cameras.empty() || cameras.front() == node || !PlaceableCamera(tree, node) ||
         !PlaceableCamera(tree, cameras.front()))
         return false;
@@ -171,6 +173,23 @@ bool MakePortraitCamera(wem::Document& document, u32 model, u32 node) {
         wem::RemapClipWorldNodes(clip, remap);
     }
     return true;
+}
+
+std::filesystem::path PortraitSiblingOf(const std::filesystem::path& model) {
+    const std::string stem = Lower(io::PathToUtf8(model.stem()));
+    constexpr std::string_view kSuffix = "_portrait";
+    if (model.empty() || (stem.size() >= kSuffix.size() && stem.ends_with(kSuffix)))
+        return {};
+    std::error_code error;
+    for (const char* suffix : {"_Portrait", "_portrait"})
+        for (const char* ext : {".mdx", ".mdl"}) {
+            std::filesystem::path sibling = model.parent_path() / model.stem();
+            sibling += suffix;
+            sibling += ext;
+            if (std::filesystem::exists(sibling, error))
+                return sibling;
+        }
+    return {};
 }
 
 namespace {

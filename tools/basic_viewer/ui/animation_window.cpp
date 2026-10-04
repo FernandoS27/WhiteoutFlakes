@@ -2,6 +2,7 @@
 
 #include "app/viewer_app.h"
 #include "features/sc2_animation_files.h"
+#include "imgui_window_chrome.h"
 #include "localization.h"
 #include "ui/ui_context.h"
 #include "ui/ui_metrics.h"
@@ -23,7 +24,7 @@ void AnimationWindow::Build() {
     PlaybackController& playback = ctx_.app.Playback();
 
     ImGui::SetNextWindowSize(ImVec2(ui::kAnimationWindowWidth, ui::kAnimationWindowHeight), ImGuiCond_FirstUseEver);
-    if (!ImGui::Begin(i18n::tr("anim.title"), &open_)) {
+    if (!ui::BeginToolWindow(i18n::tr("anim.title"), &open_)) {
         ImGui::End();
         return;
     }

@@ -1,4 +1,5 @@
 #include "ui/curve_window.h"
+#include "imgui_window_chrome.h"
 #include "ui/hotkeys.h"
 
 #include "app/viewer_app.h"
@@ -491,9 +492,9 @@ bool CurveWindow::Build(edit::EditSession& session) {
         raise_ = false;
     }
     bool open = true;
-    const bool visible = ImGui::Begin(title.c_str(), &open,
-                                      ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings |
-                                          ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+    const bool visible = ui::BeginToolWindow(title.c_str(), &open,
+                                             ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoScrollbar |
+                                                 ImGuiWindowFlags_NoScrollWithMouse);
     focused_ = ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows);
     if (visible) {
         BuildToolbar(session);

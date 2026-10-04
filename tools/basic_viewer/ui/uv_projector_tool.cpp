@@ -326,7 +326,7 @@ bool UvProjectorTool::BuildCaddy(edit::EditSession& session, edit::UvProjector& 
     edit::UvViewOptions& options = session.UvView();
     if (placeCaddy_) {
         // At the foot of the 3D view, in the part the UV window leaves free.
-        const ui::Rect rect = ui::ViewportRect(ctx_.app);
+        const ui::Rect rect = ui::ViewportRectAboveTray(ctx_.app);
         const f32 foot = ImGui::GetFontSize() * 4.0f;
         const auto [from, to] = window.FreeBottom(rect.min, rect.max, foot);
         const f32 x = to - from >= ImGui::GetFontSize() * 16.0f ? (from + to) * 0.5f : (rect.min.x + rect.max.x) * 0.5f;

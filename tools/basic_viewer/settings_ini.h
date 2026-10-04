@@ -165,6 +165,27 @@ struct McpSettings {
 McpSettings LoadMcpSettings();
 void SaveMcpSettings(const McpSettings& settings);
 
+// `[Layout] Rail= Panel.<workspace>=`: how the user arranged the editor -- the
+// mode rail's order and each workspace panel's width against the right edge,
+// or the rectangle it floats in. By workspace name, `|`-separated for the rail,
+// so a workspace added later shifts nothing that was saved.
+struct UiLayoutSettings {
+    struct Panel {
+        /// The workspace's key, or `uvwindow` for the UV window.
+        std::string workspace;
+        f32 width = 0.0f; ///< Docked; 0 is the panel's own default.
+        bool floating = false;
+        f32 x = 0.0f;
+        f32 y = 0.0f;
+        f32 w = 0.0f;
+        f32 h = 0.0f;
+    };
+    std::vector<std::string> rail;
+    std::vector<Panel> panels;
+};
+UiLayoutSettings LoadUiLayout();
+void SaveUiLayout(const UiLayoutSettings& layout);
+
 // Point @p provider at @p game and apply that game's saved overrides. Startup
 // and the Settings profile panel both go through here so a provider is
 // configured identically whether the user picked the game now or last week.

@@ -1,5 +1,6 @@
 #include "ui/hotkeys_window.h"
 
+#include "imgui_window_chrome.h"
 #include "localization.h"
 #include "settings_ini.h"
 #include "ui/ui_metrics.h"
@@ -138,8 +139,8 @@ void HotkeysWindow::Build() {
     ImGui::SetNextWindowSize(ImVec2(ui::kHotkeysWindowWidth, ui::kHotkeysWindowHeight), ImGuiCond_FirstUseEver);
     // No keyboard navigation while a key is awaited: Enter or Space would also
     // press the focused button, which is the one that started listening.
-    const bool shown = ImGui::Begin(i18n::tr("hotkeys.title"), &open_,
-                                    listening ? ImGuiWindowFlags_NoNav : ImGuiWindowFlags_None);
+    const bool shown = ui::BeginToolWindow(i18n::tr("hotkeys.title"), &open_,
+                                           listening ? ImGuiWindowFlags_NoNav : ImGuiWindowFlags_None);
     if (listening && Listen())
         StopListening();
     if (!shown) {

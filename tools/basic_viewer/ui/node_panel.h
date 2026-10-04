@@ -76,6 +76,10 @@ public:
     void SelectTabForShot(i32 tab) {
         shotTab_ = tab;
     }
+    /// Opens the Edit tab on the next frame: a go-to button's jump to a node.
+    void ShowEditTab() {
+        showEdit_ = true;
+    }
     /// `--ui-shot` only: open ▸ From a clip, whose header is ImGui state too.
     void OpenReposeClipForShot() {
         shotClipOpen_ = true;
@@ -167,6 +171,7 @@ private:
     UiContext& ctx_;
     NodeOverlay& overlay_;
     i32 shotTab_ = -1;
+    bool showEdit_ = false;
     bool shotClipOpen_ = false;
     bool shotTPoseOpen_ = false;
     /// Whether the Reposing tab has actually come up since it was asked for.

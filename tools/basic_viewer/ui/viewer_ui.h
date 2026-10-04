@@ -22,6 +22,7 @@
 #include "ui/animation_window.h"
 #include "ui/export_dialogs.h"
 #include "ui/hotkeys_window.h"
+#include "ui/interface_window.h"
 #include "ui/material_panel.h"
 #include "ui/menu_bar.h"
 #include "ui/mesh_overlay.h"
@@ -156,6 +157,9 @@ private:
     /// Every command key, through the hotkeys registry (ui/hotkeys.h): the
     /// file commands, undo and redo, and each workspace's own.
     void HandleShortcuts();
+    /// Carry out last frame's go-to button (`UiContext::GoTo`): the object
+    /// selected, its workspace up, on the tab that shows it.
+    void FollowGoTo();
     /// Last in the frame, once its clicks and keys have done their work: the
     /// selection's journal (`EditSession::RecordSelection`) and the options a
     /// new tab opens with (`EditService::KeepDefaults`).
@@ -178,6 +182,8 @@ private:
     void BuildUnsavedModal();
     /// Put the prompt up about tab @p tab, which becomes the active one.
     void AskUnsaved(Closing kind, i32 tab);
+    /// Tab @p tab to the close queue, once.
+    void QueueTabClose(i32 tab);
     /// The `edit-curves*` shots (OpenPanelForShot): @p stand is the clip on
     /// the timeline and @p best the node with the most transform keys in it.
     bool OpenCurvesForShot(std::string_view panel, u32 stand, u32 best);
@@ -194,6 +200,9 @@ private:
     bool OpenProfilesForShot(std::string_view panel);
     bool OpenPhysicsForShot(std::string_view panel);
     bool OpenWorkshopForShot(std::string_view panel);
+    /// The workspace layout's shots: the panel dragged, floating, minimized,
+    /// a window maximized, the rail reordered.
+    bool OpenLayoutForShot(std::string_view panel);
     /// The UV workspace's shots (EDIT_MODE_UV_PLAN.md U10), and the edits
     /// three of them make once the model is on the GPU.
     bool OpenUvForShot(std::string_view panel);
@@ -215,6 +224,7 @@ private:
     SettingsWindow settings_;
     /// Preferences ▸ Hotkeys.
     HotkeysWindow hotkeys_;
+    InterfaceWindow interfaceWindow_{ctx_};
     AnimationWindow animationWindow_;
     /// Sequences (EDIT_MODE_ANIMATIONS_DESIGN.md §7), which the menu
     /// strip and the ribbon's Tools group both open.
@@ -325,6 +335,12 @@ private:
     /// skips, and whether it moves to the next one this frame.
     std::vector<i32> declined_;
     bool quitNext_ = false;
+    /// Tabs a close button or the tab menu asked to close, by scene, since a
+    /// close renumbers the tabs after it. Closed in turn; one with unsaved
+    /// edits asks first, and Cancel drops the rest.
+    std::vector<renderer::SceneId> closeQueue_;
+    /// The `tab-menu` shot: the active tab's menu held open.
+    bool tabMenuShot_ = false;
     /// The workspace and tab `KeepEditState` last saw: a frame that changes
     /// either selects nothing of the user's, whatever entering it chose.
     Workspace keptWorkspace_ = Workspace::Preview;

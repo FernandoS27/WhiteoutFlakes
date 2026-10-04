@@ -3,6 +3,7 @@
 #include "capture/capture_sinks.h"
 #include "capture/export_ini.h"
 #include "capture/export_runner.h"
+#include "imgui_window_chrome.h"
 #include "io/load_task.h"
 #include "localization.h"
 #include "renderer/model/model_instance.h"
@@ -1150,7 +1151,7 @@ void ExportWindow::Build() {
 
     ImGui::SetNextWindowSize(ImVec2(ui::kCaptureWindowWidth, ui::kCaptureWindowHeight), ImGuiCond_FirstUseEver);
     bool stayOpen = true;
-    if (!ImGui::Begin(T("dialog.export.title"), &stayOpen)) {
+    if (!ui::BeginToolWindow(T("dialog.export.title"), &stayOpen)) {
         ImGui::End();
         if (!stayOpen)
             Close();

@@ -6,6 +6,7 @@
 #include "edit/edit_session.h"
 #include "imgui_ribbon.h"
 #include "imgui_theme.h"
+#include "imgui_window_chrome.h"
 #include "localization.h"
 #include "renderer/render_service.h"
 #include "ui/hotkeys.h"
@@ -207,7 +208,7 @@ void SceneMergeWindow::Build() {
     std::string label = title;
     label += "###mergeoptions";
     bool open = true;
-    if (ImGui::Begin(label.c_str(), &open, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings)) {
+    if (ui::BeginToolWindow(label.c_str(), &open, ImGuiWindowFlags_NoSavedSettings)) {
         BuildHeader(*session, ws);
         if (ImGui::BeginTabBar("##mergetabs")) {
             const auto tab = [&](Tab which, const char* key, u32 count) {

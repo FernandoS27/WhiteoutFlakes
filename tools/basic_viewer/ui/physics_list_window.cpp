@@ -8,6 +8,7 @@
 #include "edit/physics_edits.h"
 #include "edit/physics_tune.h"
 #include "imgui_ribbon.h"
+#include "imgui_window_chrome.h"
 #include "localization.h"
 #include "ui/physics_create_tool.h"
 #include "ui/physics_overlay.h"
@@ -99,7 +100,7 @@ void PhysicsListWindow::Build() {
                              ImGuiCond_Appearing);
     // "###" keeps the window's identity when the language changes its title.
     const std::string title = std::string(T("edit.list.title")) + "###physicslist";
-    if (!ImGui::Begin(title.c_str(), &open_, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings)) {
+    if (!ui::BeginToolWindow(title.c_str(), &open_, ImGuiWindowFlags_NoSavedSettings)) {
         ImGui::End();
         return;
     }

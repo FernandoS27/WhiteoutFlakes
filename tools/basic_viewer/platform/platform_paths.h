@@ -3,11 +3,12 @@
 // ============================================================================
 // What the process has to settle with its platform before any device exists:
 // a UTF-8 argv, the MoltenVK environment, the pipeline cache and the backend a
-// platform can actually start.
+// platform can actually start; and the file browser a file is shown in.
 // ============================================================================
 
 #include "whiteout/flakes/gfx_types.h"
 
+#include <filesystem>
 #include <string>
 #include <vector>
 
@@ -36,5 +37,9 @@ gfx::GfxApi CoerceBackendToPlatform(gfx::GfxApi requested, renderer::RenderSetti
 /// are read-only — seeding `pso_trace.bin` from the shipped copy the first
 /// time. Hands the path to the gfx layer.
 void ConfigurePipelineCache();
+
+/// The platform's file browser opened on @p file's folder, @p file selected
+/// where it can be (Explorer, Finder).
+void RevealInFileBrowser(const std::filesystem::path& file);
 
 } // namespace whiteout::flakes::platform

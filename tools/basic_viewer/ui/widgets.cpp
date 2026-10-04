@@ -83,6 +83,35 @@ void ErrorText(const char* caption, const char* detail) {
     ImGui::TextColored(ImVec4(kErrorText.r, kErrorText.g, kErrorText.b, kErrorText.a), "%s: %s", caption, detail);
 }
 
+bool GoToButton(UiContext& ctx, const char* id, UiContext::GoToRequest::Kind kind, u32 index, bool enabled) {
+    using Kind = UiContext::GoToRequest::Kind;
+    ImGui::BeginDisabled(!enabled);
+    const bool pressed = ImGui::ArrowButton(id, ImGuiDir_Right);
+    ImGui::EndDisabled();
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+        const char* tip = kind == Kind::Mesh       ? "goto.mesh"
+                          : kind == Kind::Material ? "goto.material"
+                          : kind == Kind::Texture  ? "goto.texture"
+                                                   : "goto.node";
+        ImGui::SetTooltip("%s", i18n::tr(tip));
+    }
+    if (pressed)
+        ctx.GoTo(kind, index);
+    return pressed;
+}
+
+f32 GoToFieldWidth() {
+    return std::max(ImGui::CalcItemWidth() - ImGui::GetFrameHeight() - ImGui::GetStyle().ItemInnerSpacing.x, 1.0f);
+}
+
+void GoToThenLabel(UiContext& ctx, const char* label, UiContext::GoToRequest::Kind kind, u32 index, bool enabled) {
+    const f32 inner = ImGui::GetStyle().ItemInnerSpacing.x;
+    ImGui::SameLine(0.0f, inner);
+    GoToButton(ctx, "##goto", kind, index, enabled);
+    ImGui::SameLine(0.0f, inner);
+    ImGui::TextUnformatted(label);
+}
+
 void DrawPointerHint(ImDrawList* dl, const char* rawText, ImU32 colour, const char* rawSecond) {
     if (!dl || !rawText || !ImGui::IsMousePosValid())
         return;

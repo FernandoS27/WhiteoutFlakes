@@ -17,6 +17,7 @@
 #include "ui/ui_context.h"
 #include "ui/ui_layout.h"
 #include "ui/ui_metrics.h"
+#include "ui/workspace_layout.h"
 
 #include <imgui.h>
 
@@ -94,7 +95,55 @@ bool Listed(const wem::Node& node, bool all) {
     return !node.removed && (all || edit::TransfersNode(node));
 }
 
+constexpr WorkshopToolInfo kTools[] = {
+    {WorkshopState::Tool::AnimTransfer, "workshop.category.animation", "workshop.tool.anim_transfer", ui::Icon::Transfer},
+    {WorkshopState::Tool::TrackSets, "workshop.category.animation", "workshop.tool.track_sets", ui::Icon::Tracks},
+    {WorkshopState::Tool::PoseStages, "workshop.category.animation", "workshop.tool.pose_stages", ui::Icon::Pose},
+    {WorkshopState::Tool::AnimLayers, "workshop.category.animation", "workshop.tool.anim_layers", ui::Icon::Profiles},
+    {WorkshopState::Tool::ReduceKeys, "workshop.category.animation", "workshop.tool.reduce_keys", ui::Icon::Prune},
+    {WorkshopState::Tool::SceneRescale, "workshop.category.scene", "workshop.tool.scene_rescale", ui::Icon::Scale},
+    {WorkshopState::Tool::SceneMerge, "workshop.category.scene", "workshop.tool.scene_merge", ui::Icon::Merge},
+    {WorkshopState::Tool::Portrait, "workshop.category.camera", "workshop.tool.portrait", ui::Icon::Person},
+};
+
 } // namespace
+
+std::span<const WorkshopToolInfo> WorkshopTools() {
+    return kTools;
+}
+
+const WorkshopToolInfo& WorkshopToolOf(WorkshopState::Tool tool) {
+    for (const WorkshopToolInfo& info : kTools)
+        if (info.tool == tool)
+            return info;
+    return kTools[0];
+}
+
+void WorkshopPanel::PickTool(ViewerApp& app, WorkshopState::Tool tool) {
+    WorkshopState& ws = app.Edit().Workshop();
+    if (ws.tool == tool)
+        return;
+    ws.tool = tool;
+    // The donor preview is the transfer's alone.
+    app.Edit().TouchWorkshop();
+}
+
+void WorkshopPanel::BuildToolList(ViewerApp& app, bool menu) {
+    const WorkshopState::Tool current = app.Edit().Workshop().tool;
+    const char* category = nullptr;
+    for (const WorkshopToolInfo& info : kTools) {
+        if (category == nullptr || std::string_view(category) != info.category) {
+            category = info.category;
+            ImGui::SeparatorText(T(category));
+        }
+        ImGui::PushID(static_cast<int>(info.tool));
+        const bool picked = menu ? ImGui::MenuItem(T(info.key), nullptr, info.tool == current)
+                                 : ImGui::Selectable(T(info.key), info.tool == current);
+        ImGui::PopID();
+        if (picked)
+            PickTool(app, info.tool);
+    }
+}
 
 WorkshopPanel::WorkshopPanel(UiContext& ctx)
     : ctx_(ctx), trackSets_(ctx), stages_(ctx), layers_(ctx), reduce_(ctx), rescale_(ctx), merge_(ctx),
@@ -122,42 +171,16 @@ void WorkshopPanel::Build() {
     if (state.mode != ViewerMode::Edit || state.workspace != Workspace::Workshop || !session)
         return;
 
-    // The other panels' frame, wider: the equivalence is two names a row.
-    const ImGuiViewport* vp = ImGui::GetMainViewport();
-    const f32 top = ui::ChromeTop(app);
-    ImGui::SetNextWindowPos(
-        ImVec2(vp->WorkPos.x + vp->WorkSize.x - ui::kWorkshopPanelWidth, vp->WorkPos.y + top));
-    ImGui::SetNextWindowSize(ImVec2(ui::kWorkshopPanelWidth, vp->WorkSize.y - top));
-    constexpr ImGuiWindowFlags kFlags = ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize |
-                                        ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings |
-                                        ImGuiWindowFlags_NoBringToFrontOnFocus;
-    if (ImGui::Begin(T("ribbon.mode.workshop"), nullptr, kFlags)) {
+    // The other panels' frame, wider by default: the equivalence is two names a row.
+    if (ui::BeginSidePanel(app, Workspace::Workshop, T("ribbon.mode.workshop"))) {
         WorkshopState& ws = app.Edit().Workshop();
-        const auto pick = [&](WorkshopState::Tool tool, const char* key) {
-            if (ImGui::Selectable(T(key), ws.tool == tool) && ws.tool != tool) {
-                ws.tool = tool;
-                // The donor preview is the transfer's alone.
-                app.Edit().TouchWorkshop();
-            }
-        };
-        const char* shown = ws.tool == WorkshopState::Tool::AnimTransfer   ? "workshop.tool.anim_transfer"
-                            : ws.tool == WorkshopState::Tool::TrackSets    ? "workshop.tool.track_sets"
-                            : ws.tool == WorkshopState::Tool::AnimLayers   ? "workshop.tool.anim_layers"
-                            : ws.tool == WorkshopState::Tool::ReduceKeys   ? "workshop.tool.reduce_keys"
-                            : ws.tool == WorkshopState::Tool::SceneRescale ? "workshop.tool.scene_rescale"
-                            : ws.tool == WorkshopState::Tool::SceneMerge   ? "workshop.tool.scene_merge"
-                            : ws.tool == WorkshopState::Tool::Portrait     ? "workshop.tool.portrait"
-                                                                           : "workshop.tool.pose_stages";
+        // "Animation: Anim Transfer": the tool, under its category.
+        const WorkshopToolInfo& shown = WorkshopToolOf(ws.tool);
+        char preview[160];
+        std::snprintf(preview, sizeof(preview), "%s: %s", T(shown.category), T(shown.key));
         ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * 0.6f);
-        if (ImGui::BeginCombo(T("workshop.tool"), T(shown))) {
-            pick(WorkshopState::Tool::AnimTransfer, "workshop.tool.anim_transfer");
-            pick(WorkshopState::Tool::TrackSets, "workshop.tool.track_sets");
-            pick(WorkshopState::Tool::PoseStages, "workshop.tool.pose_stages");
-            pick(WorkshopState::Tool::AnimLayers, "workshop.tool.anim_layers");
-            pick(WorkshopState::Tool::ReduceKeys, "workshop.tool.reduce_keys");
-            pick(WorkshopState::Tool::SceneRescale, "workshop.tool.scene_rescale");
-            pick(WorkshopState::Tool::SceneMerge, "workshop.tool.scene_merge");
-            pick(WorkshopState::Tool::Portrait, "workshop.tool.portrait");
+        if (ImGui::BeginCombo(T("workshop.tool"), preview, ImGuiComboFlags_HeightLarge)) {
+            BuildToolList(app, false);
             ImGui::EndCombo();
         }
         if (ws.tool == WorkshopState::Tool::TrackSets) {

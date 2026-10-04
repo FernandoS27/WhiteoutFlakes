@@ -10,6 +10,7 @@
 #include "edit/node_create.h"
 #include "edit/node_edits.h"
 #include "edit/portrait.h"
+#include "edit/scene_edits.h"
 #include "imgui_theme.h"
 #include "localization.h"
 #include "renderer/dnc/dnc_catalog.h"
@@ -23,7 +24,10 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <memory>
+#include <string>
 #include <variant>
+#include <vector>
 
 namespace whiteout::flakes {
 
@@ -79,20 +83,49 @@ std::optional<Vector3f> OnPlane(const Vector3f& origin, const Vector3f& directio
 PortraitOverlay::PortraitOverlay(UiContext& ctx) : ctx_(ctx) {}
 
 u32 PortraitOverlay::CameraOf(const wem::NodeTree& tree, const WorkshopState& ws, wem::ProfileId profile) {
-    if (ws.portraitCamera < tree.size() && !tree.nodes[ws.portraitCamera].removed &&
-        tree.nodes[ws.portraitCamera].kind == wem::NodeKind::Camera &&
-        wem::HasProfile(tree.nodes[ws.portraitCamera].profiles, profile))
-        return ws.portraitCamera;
     const std::vector<u32> cameras = edit::CameraNodes(tree, profile);
+    if (!ws.portraitCameraName.empty())
+        for (const u32 node : cameras)
+            if (tree.nodes[node].name == ws.portraitCameraName)
+                return node;
     return cameras.empty() ? wem::kInvalidNode : cameras.front();
+}
+
+const wem::Node& PortraitOverlay::ShownCamera(const wem::NodeTree& tree, const WorkshopState& ws, u32 camera) {
+    if (ws.portraitLive)
+        return *ws.portraitLive;
+    if (ws.portraitPending && ws.portraitPendingNode == camera)
+        return *ws.portraitPending;
+    return tree.nodes[camera];
 }
 
 bool PortraitOverlay::CommitCamera(ViewerApp& app, u32 node, wem::Node value) {
     edit::EditSession* session = app.Edit().Session();
     wem::NodeTree* tree = session ? session->Nodes() : nullptr;
-    if (!tree)
+    if (!tree || node >= tree->size())
         return false;
-    return session->Commit(edit::SetCamera(*tree, node, std::move(value)));
+    WorkshopState& ws = app.Edit().Workshop();
+    // The open move is in @p value already, which was made on it.
+    if (ws.portraitPendingNode == node)
+        ws.portraitPending.reset();
+    const std::string was = tree->nodes[node].name;
+    const bool done = session->Commit(edit::SetCamera(*tree, node, std::move(value)));
+    // The camera picked by name stays picked under its new one.
+    if (done && ws.portraitCameraName == was)
+        ws.portraitCameraName = tree->nodes[node].name;
+    return done;
+}
+
+void PortraitOverlay::CommitPending(ViewerApp& app) {
+    edit::EditSession* session = app.Edit().Session();
+    WorkshopState& ws = app.Edit().Workshop();
+    if (!ws.portraitPending)
+        return;
+    wem::Node value = std::move(*ws.portraitPending);
+    ws.portraitPending.reset();
+    // Made on a document an undo has since changed: not a move of this one.
+    if (session && session->Revision() == ws.portraitPendingRevision)
+        CommitCamera(app, ws.portraitPendingNode, std::move(value));
 }
 
 void PortraitOverlay::NewCamera(ViewerApp& app) {
@@ -100,24 +133,42 @@ void PortraitOverlay::NewCamera(ViewerApp& app) {
     wem::NodeTree* tree = session ? session->Nodes() : nullptr;
     if (!tree)
         return;
-    const wem::Document& document = session->Document();
+    CommitPending(app);
+    wem::Document& document = session->Document();
+    const u32 model = session->ModelIndex();
     wem::Node node = edit::BeginDraft(edit::CreateTool::Camera, *tree, wem::kInvalidNode, {}).node;
     auto* payload = std::get_if<wem::CameraPayload>(&node.payload);
     if (!payload)
         return;
-    const edit::PortraitShot shot =
-        edit::DefaultPortraitShot(document.models[session->ModelIndex()], document.space, payload->fov);
+    const edit::PortraitShot shot = edit::DefaultPortraitShot(document.models[model], document.space, payload->fov);
     node = edit::Aimed(std::move(node), shot.aim);
     payload = std::get_if<wem::CameraPayload>(&node.payload);
     payload->nearClip = shot.nearClip;
     payload->farClip = shot.farClip;
-    edit::NodeAddEdit add = edit::AddNode(*tree, std::move(node));
-    if (add.empty())
-        return;
-    const u32 made = add.node;
-    session->Commit(std::move(add));
+    const std::string name = node.name;
+    if (edit::CameraNodes(*tree, session->DrawnProfile()).empty()) {
+        edit::NodeAddEdit add = edit::AddNode(*tree, std::move(node));
+        if (add.empty())
+            return;
+        session->Commit(std::move(add));
+    } else {
+        // The game looks through the first camera, so a new portrait camera
+        // goes first: added and swapped into that place as one step.
+        edit::SceneImageEdit step;
+        step.before = std::make_shared<const wem::Document>(document);
+        wem::Document after = document;
+        const edit::NodeAddEdit add = edit::AddNode(after.models[model].nodes, std::move(node));
+        if (add.empty())
+            return;
+        edit::MakePortraitCamera(after, model, add.node, session->DrawnProfile());
+        step.after = std::make_shared<const wem::Document>(std::move(after));
+        step.model = model;
+        step.renumbersNodes = true;
+        document = *step.after;
+        session->Commit(std::move(step));
+    }
     WorkshopState& ws = app.Edit().Workshop();
-    ws.portraitCamera = made;
+    ws.portraitCameraName = name;
     ws.portraitStatus.clear();
     // The drawn model lists the camera, and so animates it, once rebuilt.
     app.Edit().SyncIfStale();
@@ -136,7 +187,7 @@ void PortraitOverlay::FrameSubject(ViewerApp& app) {
     if (!edit::PlaceableCamera(*tree, camera))
         return;
     const wem::Document& document = session->Document();
-    const wem::Node& node = tree->nodes[camera];
+    const wem::Node& node = ShownCamera(*tree, app.Edit().Workshop(), camera);
     const auto* payload = std::get_if<wem::CameraPayload>(&node.payload);
     if (!payload)
         return;
@@ -198,9 +249,12 @@ void PortraitOverlay::Build() {
 
     const wem::Document& document = session->Document();
     const wem::NodeTree& tree = document.models[session->ModelIndex()].nodes;
+    const std::vector<u32> cameras = edit::CameraNodes(tree, session->DrawnProfile());
     const u32 camera = CameraOf(tree, ws, session->DrawnProfile());
-    if (pending_ && pendingNode_ != camera) {
-        pending_.reset();
+    // A move made on another camera, or on a document changed under it since
+    // (an undo, a redo): not this camera's to journal.
+    if (ws.portraitPending && (ws.portraitPendingNode != camera || session->Revision() != ws.portraitPendingRevision)) {
+        ws.portraitPending.reset();
         drag_ = Drag::None;
     }
     const Frame frame = FrameRect();
@@ -214,7 +268,7 @@ void PortraitOverlay::Build() {
             view.SetOrbitalMode();
             view.SetFovDiagonal(renderer::Camera::kDefaultFovDiagonal);
         }
-        Draw(frame, false);
+        Draw(frame, false, nullptr);
         return;
     }
 
@@ -226,9 +280,7 @@ void PortraitOverlay::Build() {
     driving_ = true;
 
     const Matrix44f toRender = edit::DocumentToRender(actor->worldTransform, actor->worldScale, document.space);
-    const wem::Node& node = pending_                ? *pending_
-                            : ws.portraitLive ? *ws.portraitLive
-                                              : tree.nodes[camera];
+    const wem::Node& node = ShownCamera(tree, ws, camera);
     const auto* lens = std::get_if<wem::CameraPayload>(&node.payload);
     const edit::CameraAim rest = edit::AimOf(node);
     Vector3f eye = ::whiteout::transform_point(rest.eye, toRender);
@@ -250,11 +302,17 @@ void PortraitOverlay::Build() {
     view.ClearDepthOfField();
 
     if (edit::PlaceableCamera(tree, camera))
-        Navigate(*session, camera);
-    Draw(frame, true);
+        Navigate(*session, ws, camera);
+    // Said in the view, where the eye is while framing: the game will not
+    // show what this camera sees.
+    char warning[192] = {};
+    if (!cameras.empty() && camera != cameras.front())
+        std::snprintf(warning, sizeof(warning), i18n::tr("portrait.frame.not_first"),
+                      tree.nodes[cameras.front()].name.c_str());
+    Draw(frame, true, warning[0] != '\0' ? warning : nullptr);
 }
 
-void PortraitOverlay::Navigate(edit::EditSession& session, u32 camera) {
+void PortraitOverlay::Navigate(edit::EditSession& session, WorkshopState& ws, u32 camera) {
     ViewerApp& app = ctx_.app;
     ImGuiIO& io = ImGui::GetIO();
     const bool blocked = io.WantCaptureMouse;
@@ -279,16 +337,18 @@ void PortraitOverlay::Navigate(edit::EditSession& session, u32 camera) {
     wantsMouse_ = !blocked || drag_ != Drag::None;
 
     if (dragging || wheel) {
-        if (!pending_) {
-            pending_ = tree.nodes[camera];
-            pendingNode_ = camera;
+        if (!ws.portraitPending) {
+            ws.portraitPending = tree.nodes[camera];
+            ws.portraitPendingNode = camera;
+            ws.portraitPendingRevision = session.Revision();
         }
+        wem::Node& pending = *ws.portraitPending;
         // The view's pose, which is what the pointer moves; the rest pose
         // follows by the same amount, animation and all.
         const renderer::Camera& view = app.Service().Scene().Camera();
         edit::CameraAim seen{view.GetSource(), view.GetTarget()};
         edit::CameraAim moved = seen;
-        auto* lens = std::get_if<wem::CameraPayload>(&pending_->payload);
+        auto* lens = std::get_if<wem::CameraPayload>(&pending.payload);
         if (dragging && (io.MouseDelta.x != 0.0f || io.MouseDelta.y != 0.0f)) {
             if (drag_ == Drag::Orbit) {
                 moved = edit::OrbitAim(seen, -io.MouseDelta.x * kOrbitPerPixel, io.MouseDelta.y * kOrbitPerPixel);
@@ -315,32 +375,26 @@ void PortraitOverlay::Navigate(edit::EditSession& session, u32 camera) {
                                        std::max(lens->nearClip * RenderScale(toRender) * 2.0f, 1e-3f));
             wheelIdle_ = 0.0f;
         }
-        edit::CameraAim aim = edit::AimOf(*pending_);
+        edit::CameraAim aim = edit::AimOf(pending);
         aim.eye = aim.eye + ::whiteout::transform_normal(moved.eye - seen.eye, toDocument);
         aim.target = aim.target + ::whiteout::transform_normal(moved.target - seen.target, toDocument);
-        *pending_ = edit::Aimed(std::move(*pending_), aim);
+        pending = edit::Aimed(std::move(pending), aim);
     }
 
     if (drag_ != Drag::None && !ImGui::IsMouseDown(dragButton_)) {
         drag_ = Drag::None;
-        Commit();
-    } else if (drag_ == Drag::None && pending_) {
+        wheelIdle_ = 0.0f;
+        CommitPending(app);
+    } else if (drag_ == Drag::None && ws.portraitPending) {
         wheelIdle_ += io.DeltaTime;
-        if (wheelIdle_ >= kWheelSettle)
-            Commit();
+        if (wheelIdle_ >= kWheelSettle) {
+            wheelIdle_ = 0.0f;
+            CommitPending(app);
+        }
     }
 }
 
-void PortraitOverlay::Commit() {
-    if (!pending_)
-        return;
-    wem::Node value = std::move(*pending_);
-    pending_.reset();
-    wheelIdle_ = 0.0f;
-    CommitCamera(ctx_.app, pendingNode_, std::move(value));
-}
-
-void PortraitOverlay::Draw(const Frame& frame, bool hasCamera) const {
+void PortraitOverlay::Draw(const Frame& frame, bool hasCamera, const char* warning) const {
     const WorkshopState& ws = ctx_.app.Edit().Workshop();
     ImDrawList* dl = ImGui::GetBackgroundDrawList();
     const ImGuiViewport* vp = ImGui::GetMainViewport();
@@ -375,11 +429,16 @@ void PortraitOverlay::Draw(const Frame& frame, bool hasCamera) const {
     const ImVec2 size = ImGui::CalcTextSize(caption);
     const ImVec2 at((frame.min.x + frame.max.x - size.x) * 0.5f, frame.max.y + 6.0f * dpi);
     dl->AddText(at, IM_COL32(255, 255, 255, 190), caption);
-    if (!hasCamera) {
-        const char* hint = i18n::tr("portrait.frame.no_camera");
-        const ImVec2 hs = ImGui::CalcTextSize(hint);
-        dl->AddText(ImVec2((frame.min.x + frame.max.x - hs.x) * 0.5f, frame.min.y + 8.0f * dpi),
-                    IM_COL32(255, 255, 255, 220), hint);
+    if (!hasCamera || warning) {
+        // Wrapped to the frame: a sentence is wider than a small portrait.
+        const char* hint = warning ? warning : i18n::tr("portrait.frame.no_camera");
+        const f32 wrap = std::max(frame.max.x - frame.min.x - 16.0f * dpi, 40.0f);
+        const ImVec2 hs = ImGui::CalcTextSize(hint, nullptr, false, wrap);
+        const ImVec2 hintAt((frame.min.x + frame.max.x - hs.x) * 0.5f, frame.min.y + 8.0f * dpi);
+        dl->AddRectFilled(ImVec2(hintAt.x - 4.0f * dpi, hintAt.y - 2.0f * dpi),
+                          ImVec2(hintAt.x + hs.x + 4.0f * dpi, hintAt.y + hs.y + 2.0f * dpi), IM_COL32(0, 0, 0, 150));
+        dl->AddText(ImGui::GetFont(), ImGui::GetFontSize(), hintAt,
+                    warning ? IM_COL32(255, 190, 90, 255) : IM_COL32(255, 255, 255, 220), hint, nullptr, wrap);
     }
 }
 
@@ -406,15 +465,20 @@ void PortraitOverlay::End() {
     if (!held_)
         return;
     ViewerApp& app = ctx_.app;
-    // A move still open is journalled, unless the tab it was made in is gone
-    // from under the session.
-    if (held_->scene == app.Documents().ActiveScene())
-        Commit();
-    pending_.reset();
     drag_ = Drag::None;
+    wheelIdle_ = 0.0f;
     HoldLighting(false);
     // A closed tab took its scene, and everything held in it, with it.
     DocumentState* state = StateOfScene(app, held_->scene);
+    // A move still open is journalled in the tab it was made in, which may no
+    // longer be the active one.
+    if (state && state->workshop.portraitPending) {
+        WorkshopState& ws = state->workshop;
+        wem::NodeTree* tree = state->edit ? state->edit->Nodes() : nullptr;
+        if (tree && state->edit->Revision() == ws.portraitPendingRevision)
+            state->edit->Commit(edit::SetCamera(*tree, ws.portraitPendingNode, std::move(*ws.portraitPending)));
+        ws.portraitPending.reset();
+    }
     if (state) {
         // The view as it was before the viewfinder took it, preset and all.
         if (held_->drove) {

@@ -414,6 +414,61 @@ void SaveMcpSettings(const McpSettings& settings) {
     ini.Save(file);
 }
 
+namespace {
+
+constexpr std::string_view kPanelPrefix = "Layout.Panel.";
+
+} // namespace
+
+UiLayoutSettings LoadUiLayout() {
+    IniMap ini;
+    ini.Load(SettingsIniPath());
+    UiLayoutSettings layout;
+    if (const std::string* s = ini.Get("Layout.Rail"))
+        layout.rail = SplitBars(*s);
+    for (const auto& [key, value] : ini.values) {
+        if (key.size() <= kPanelPrefix.size() || std::string_view(key).substr(0, kPanelPrefix.size()) != kPanelPrefix)
+            continue;
+        // width,floating,x,y,w,h
+        std::vector<std::string> fields;
+        usize start = 0;
+        while (start <= value.size()) {
+            usize comma = value.find(',', start);
+            if (comma == std::string::npos)
+                comma = value.size();
+            fields.push_back(value.substr(start, comma - start));
+            start = comma + 1;
+        }
+        if (fields.size() != 6)
+            continue;
+        UiLayoutSettings::Panel panel;
+        panel.workspace = key.substr(kPanelPrefix.size());
+        ini::ParseFloat(fields[0], panel.width);
+        ParseBool(fields[1], panel.floating);
+        ini::ParseFloat(fields[2], panel.x);
+        ini::ParseFloat(fields[3], panel.y);
+        ini::ParseFloat(fields[4], panel.w);
+        ini::ParseFloat(fields[5], panel.h);
+        layout.panels.push_back(std::move(panel));
+    }
+    return layout;
+}
+
+void SaveUiLayout(const UiLayoutSettings& layout) {
+    const fs::path file = SettingsIniPath();
+    IniMap ini;
+    ini.Load(file);
+    ini.Set("Layout.Rail", JoinBars(layout.rail));
+    ini.RemovePrefix(kPanelPrefix);
+    for (const UiLayoutSettings::Panel& panel : layout.panels) {
+        const auto f = [](f32 v) { return ini::FloatToString(v, 0); };
+        ini.Set(std::string(kPanelPrefix) + panel.workspace, f(panel.width) + "," + (panel.floating ? "1" : "0") +
+                                                                "," + f(panel.x) + "," + f(panel.y) + "," + f(panel.w) +
+                                                                "," + f(panel.h));
+    }
+    ini.Save(file);
+}
+
 void ApplyIoPathOverrides(io::FileContentProvider& provider, ProductId game) {
     const IoPathOverrides o = LoadIoPathOverrides(game);
     // Game first: every setting below belongs to one product's slot, so

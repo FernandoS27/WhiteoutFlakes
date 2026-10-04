@@ -159,7 +159,7 @@ void UvOverlay::DrawAdjust(edit::EditSession& session) {
         adjust_ = {};
         return;
     }
-    const ui::Rect view = ui::ViewportRect(ctx_.app);
+    const ui::Rect view = ui::ViewportRectAboveTray(ctx_.app);
     const f32 pad = ImGui::GetStyle().FramePadding.x;
     // Over the status line, its notice row too, which it would hide; in the
     // middle of what the UV window leaves free, and over the window when that
@@ -1041,12 +1041,13 @@ UvOverlay::SharedHover UvOverlay::ViewHover(edit::EditSession& session) {
 
 void UvOverlay::DrawStatus(edit::EditSession& session) {
     // At the view's bottom left, where Skin's hint sits (R§6.3): a window,
-    // not a line of text, because the notice's button is clicked.
-    const ui::Rect view = ui::ViewportRect(ctx_.app);
+    // not a line of text, because the notice's button is clicked. Over the
+    // tray, which it would otherwise cover.
+    const ui::Rect view = ui::ViewportRectAboveTray(ctx_.app);
     const f32 pad = ImGui::GetStyle().FramePadding.x;
     // Beside the UV window, on whichever side has more room, and wrapped short
-    // of it; a stretch too narrow to read is left to the window's own line,
-    // which says the same.
+    // of it or of the view's edge; a stretch too narrow to read is left to the
+    // window's own line, which says the same.
     const f32 height = ImGui::GetFrameHeightWithSpacing() * 2.0f + pad * 2.0f;
     const auto [from, to] = window_.FreeBottom(view.min, view.max, height);
     const f32 room = to - from - pad * 6.0f;
@@ -1057,9 +1058,8 @@ void UvOverlay::DrawStatus(edit::EditSession& session) {
     constexpr ImGuiWindowFlags kFlags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize |
                                         ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing |
                                         ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoMove;
-    const bool beside = from > view.min.x || to < view.max.x;
     if (ImGui::Begin("##uvstatus", nullptr, kFlags))
-        StatusRow(session, beside ? room : 0.0f);
+        StatusRow(session, room);
     ImGui::End();
 }
 

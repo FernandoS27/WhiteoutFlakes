@@ -1,6 +1,7 @@
 #include "ui/portrait_editor.h"
 
 #include "app/viewer_app.h"
+#include "documents/document_manager.h"
 #include "documents/playback_controller.h"
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
@@ -12,6 +13,8 @@
 #include "ui/hotkeys.h"
 #include "ui/portrait_overlay.h"
 #include "ui/ui_context.h"
+#include "ui/widgets.h"
+#include "whiteout/flakes/util/path_utf8.h"
 
 #include <imgui.h>
 #include <imgui_stdlib.h>
@@ -51,9 +54,11 @@ void Note(const char* key) {
     ImGui::PopStyleColor();
 }
 
-/// The camera as the panel shows it: a field mid-drag's value, else the model's.
-const wem::Node& Shown(const WorkshopState& ws, const wem::NodeTree& tree, u32 camera) {
-    return ws.portraitLive ? *ws.portraitLive : tree.nodes[camera];
+/// The camera as the panel shows it, which every edit here is made on: a field
+/// mid-drag's value, the viewfinder's open move, else the model's. A copy,
+/// since journalling an edit clears the first two.
+wem::Node Shown(const WorkshopState& ws, const wem::NodeTree& tree, u32 camera) {
+    return PortraitOverlay::ShownCamera(tree, ws, camera);
 }
 
 wem::CameraPayload LensOf(const wem::Node& node) {
@@ -127,8 +132,9 @@ void PortraitEditor::BuildCamera(edit::EditSession& session, u32 camera) {
     if (ImGui::BeginCombo("##camera", label(camera).c_str())) {
         for (const u32 node : cameras) {
             ImGui::PushID(static_cast<int>(node));
-            if (ImGui::Selectable(label(node).c_str(), node == camera)) {
-                ws.portraitCamera = node;
+            if (ImGui::Selectable(label(node).c_str(), node == camera) && node != camera) {
+                PortraitOverlay::CommitPending(app);
+                ws.portraitCameraName = tree.nodes[node].name;
                 ws.portraitLive.reset();
             }
             ImGui::PopID();
@@ -144,17 +150,20 @@ void PortraitEditor::BuildCamera(edit::EditSession& session, u32 camera) {
     if (camera != cameras.front()) {
         Note("portrait.camera.not_first");
         if (ImGui::Button(T("portrait.camera.make_first"))) {
+            PortraitOverlay::CommitPending(app);
             wem::Document& document = session.Document();
             edit::SceneImageEdit step;
             step.before = std::make_shared<const wem::Document>(document);
             wem::Document after = document;
-            if (edit::MakePortraitCamera(after, session.ModelIndex(), camera)) {
+            const std::string name = tree.nodes[camera].name;
+            if (edit::MakePortraitCamera(after, session.ModelIndex(), camera, session.DrawnProfile())) {
                 step.after = std::make_shared<const wem::Document>(std::move(after));
                 step.model = session.ModelIndex();
                 step.renumbersNodes = true;
                 document = *step.after;
                 session.Commit(std::move(step));
-                ws.portraitCamera = cameras.front();
+                // Followed by name, which the swap keeps and its undo too.
+                ws.portraitCameraName = name;
                 app.Edit().SyncIfStale();
                 // The model was replaced whole: nothing read from it above holds.
                 return;
@@ -181,20 +190,33 @@ void PortraitEditor::BuildCamera(edit::EditSession& session, u32 camera) {
         nameRefused_ = !same && (name_.empty() || name_.size() > edit::kMaxNodeNameBytes ||
                                  edit::NodeNameTaken(tree, name_));
         if (!same && !nameRefused_) {
-            wem::Node value = tree.nodes[camera];
+            wem::Node value = Shown(ws, tree, camera);
             value.name = name_;
             PortraitOverlay::CommitCamera(app, camera, std::move(value));
         }
     }
     if (!edit::PlaceableCamera(tree, camera))
         Note("portrait.camera.fixed");
+
+    // Beside a `_Portrait` model, the game shows that file in the portrait:
+    // a camera set here is not the one it looks through.
+    const std::filesystem::path& file = app.Documents().ActiveState().modelPath;
+    if (file != siblingFor_) {
+        siblingFor_ = file;
+        sibling_ = edit::PortraitSiblingOf(file);
+    }
+    if (!sibling_.empty()) {
+        char text[512];
+        std::snprintf(text, sizeof(text), T("portrait.camera.sibling"), io::PathToUtf8(sibling_.filename()).c_str());
+        ui::Warn(ui::kWarnAmber, text);
+    }
 }
 
 void PortraitEditor::BuildLens(edit::EditSession& session, u32 camera) {
     ViewerApp& app = ctx_.app;
     const WorkshopState& ws = app.Edit().Workshop();
     const wem::NodeTree& tree = session.Document().models[session.ModelIndex()].nodes;
-    const wem::Node& node = Shown(ws, tree, camera);
+    const wem::Node node = Shown(ws, tree, camera);
     wem::CameraPayload lens = LensOf(node);
     const bool placeable = edit::PlaceableCamera(tree, camera);
 
@@ -218,7 +240,7 @@ void PortraitEditor::BuildLens(edit::EditSession& session, u32 camera) {
         if (ImGui::SmallButton(text)) {
             wem::CameraPayload zoomed = lens;
             zoomed.fov = edit::FovOfFocalLength(static_cast<f32>(mm));
-            PortraitOverlay::CommitCamera(app, camera, WithLens(tree.nodes[camera], zoomed));
+            PortraitOverlay::CommitCamera(app, camera, WithLens(node, zoomed));
         }
         Tip("portrait.lens.preset.tip");
     }
@@ -228,7 +250,7 @@ void PortraitEditor::BuildLens(edit::EditSession& session, u32 camera) {
     ImGui::InputFloat(T("portrait.near"), &nearClip, 0.0f, 0.0f, "%.6g");
     if (ImGui::IsItemDeactivatedAfterEdit() && nearClip > 0.0f && nearClip < lens.farClip) {
         lens.nearClip = nearClip;
-        PortraitOverlay::CommitCamera(app, camera, WithLens(tree.nodes[camera], lens));
+        PortraitOverlay::CommitCamera(app, camera, WithLens(node, lens));
     }
     Tip("portrait.near.tip");
     f32 farClip = lens.farClip;
@@ -236,7 +258,7 @@ void PortraitEditor::BuildLens(edit::EditSession& session, u32 camera) {
     ImGui::InputFloat(T("portrait.far"), &farClip, 0.0f, 0.0f, "%.6g");
     if (ImGui::IsItemDeactivatedAfterEdit() && farClip > lens.nearClip) {
         lens.farClip = farClip;
-        PortraitOverlay::CommitCamera(app, camera, WithLens(tree.nodes[camera], lens));
+        PortraitOverlay::CommitCamera(app, camera, WithLens(node, lens));
     }
     Tip("portrait.far.tip");
     ImGui::EndDisabled();
@@ -248,7 +270,7 @@ void PortraitEditor::BuildPlace(edit::EditSession& session, u32 camera) {
     const wem::Document& document = session.Document();
     const wem::Model& model = document.models[session.ModelIndex()];
     const wem::NodeTree& tree = model.nodes;
-    const wem::Node& node = Shown(ws, tree, camera);
+    const wem::Node node = Shown(ws, tree, camera);
     const edit::CameraAim aim = edit::AimOf(node);
     const bool placeable = edit::PlaceableCamera(tree, camera);
 
@@ -263,9 +285,9 @@ void PortraitEditor::BuildPlace(edit::EditSession& session, u32 camera) {
     ImGui::InputFloat3(T("portrait.eye"), eye_, "%.2f");
     eyeActive_ = ImGui::IsItemActive();
     if (ImGui::IsItemDeactivatedAfterEdit()) {
-        edit::CameraAim moved = edit::AimOf(tree.nodes[camera]);
+        edit::CameraAim moved = aim;
         moved.eye = Vector3f{eye_[0], eye_[1], eye_[2]};
-        PortraitOverlay::CommitCamera(app, camera, edit::Aimed(tree.nodes[camera], moved));
+        PortraitOverlay::CommitCamera(app, camera, edit::Aimed(node, moved));
     }
     Tip("portrait.eye.tip");
     if (!targetActive_) {
@@ -277,9 +299,9 @@ void PortraitEditor::BuildPlace(edit::EditSession& session, u32 camera) {
     ImGui::InputFloat3(T("portrait.target"), target_, "%.2f");
     targetActive_ = ImGui::IsItemActive();
     if (ImGui::IsItemDeactivatedAfterEdit()) {
-        edit::CameraAim moved = edit::AimOf(tree.nodes[camera]);
+        edit::CameraAim moved = aim;
         moved.target = Vector3f{target_[0], target_[1], target_[2]};
-        PortraitOverlay::CommitCamera(app, camera, edit::Aimed(tree.nodes[camera], moved));
+        PortraitOverlay::CommitCamera(app, camera, edit::Aimed(node, moved));
     }
     Tip("portrait.target.tip");
 
@@ -290,21 +312,21 @@ void PortraitEditor::BuildPlace(edit::EditSession& session, u32 camera) {
 
     // Straight ahead of the target, level with it, as far as it was.
     if (ImGui::Button(T("portrait.face_front"))) {
-        edit::CameraAim front = edit::AimOf(tree.nodes[camera]);
+        edit::CameraAim front = aim;
         front.eye = front.target + edit::FrontOf(document.space) * (front.eye - front.target).length();
-        PortraitOverlay::CommitCamera(app, camera, edit::Aimed(tree.nodes[camera], front));
+        PortraitOverlay::CommitCamera(app, camera, edit::Aimed(node, front));
     }
     Tip("portrait.face_front.tip");
     ImGui::SameLine();
     if (ImGui::Button(T("portrait.level"))) {
-        edit::CameraAim level = edit::AimOf(tree.nodes[camera]);
+        edit::CameraAim level = aim;
         Vector3f flat = level.eye - level.target;
         const f32 d = flat.length();
         flat.z = 0.0f;
         const f32 across = flat.length();
         flat = across > 1e-6f ? flat * (1.0f / across) : edit::FrontOf(document.space);
         level.eye = level.target + flat * d;
-        PortraitOverlay::CommitCamera(app, camera, edit::Aimed(tree.nodes[camera], level));
+        PortraitOverlay::CommitCamera(app, camera, edit::Aimed(node, level));
     }
     Tip("portrait.level.tip");
     ImGui::SameLine();

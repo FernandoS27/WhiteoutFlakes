@@ -56,15 +56,24 @@ public:
     /// Give back everything the tool holds, as closing it would.
     void Release();
 
-    /// The camera the tool looks through: the one picked, else the first, or
-    /// none — of the cameras @p profile's file holds (`CameraNodes`).
+    /// The camera the tool looks through: the one picked, by name, else the
+    /// first, or none — of the cameras @p profile's file holds (`CameraNodes`).
     static u32 CameraOf(const ::whiteout::models::wem::NodeTree& tree, const WorkshopState& ws,
                         ::whiteout::models::wem::ProfileId profile);
-    /// Replace the tool's camera with @p value, journalled. False when it
-    /// changed nothing.
+    /// The tool's camera as it is shown: a field being dragged, else the
+    /// viewfinder's move not yet journalled, else the document's. Every edit
+    /// is made on this, so none takes back another.
+    static const ::whiteout::models::wem::Node& ShownCamera(const ::whiteout::models::wem::NodeTree& tree,
+                                                          const WorkshopState& ws, u32 camera);
+    /// Replace the tool's camera with @p value, journalled. @p value is made
+    /// on `ShownCamera`, so the viewfinder's open move goes with it. False when
+    /// it changed nothing.
     static bool CommitCamera(ViewerApp& app, u32 node, ::whiteout::models::wem::Node value);
-    /// A new camera on the subject as the game's own portraits sit; it becomes
-    /// the tool's.
+    /// Journal the viewfinder's open move now: before the tool looks through
+    /// another camera, or the nodes renumber.
+    static void CommitPending(ViewerApp& app);
+    /// A new camera on the subject as the game's own portraits sit. It becomes
+    /// the tool's and the portrait's: the first camera, the one the game uses.
     static void NewCamera(ViewerApp& app);
     /// The tool's camera aimed again at the subject's head from where it looks
     /// now, the subject filling the frame; a new camera when there is none.
@@ -81,9 +90,8 @@ private:
     void Begin(u32 scene);
     void End();
     void HoldLighting(bool wanted);
-    void Navigate(edit::EditSession& session, u32 camera);
-    void Commit();
-    void Draw(const Frame& frame, bool hasCamera) const;
+    void Navigate(edit::EditSession& session, WorkshopState& ws, u32 camera);
+    void Draw(const Frame& frame, bool hasCamera, const char* warning) const;
 
     UiContext& ctx_;
     bool wantsMouse_ = false;
@@ -107,12 +115,11 @@ private:
     };
     std::optional<Hold> held_;
 
-    /// A move not yet journalled: the camera as it will be committed.
+    /// The drag making the move not yet journalled (`WorkshopState::
+    /// portraitPending`), and how long the wheel has been still.
     enum class Drag : u8 { None, Orbit, Pan };
     Drag drag_ = Drag::None;
     ImGuiMouseButton dragButton_ = ImGuiMouseButton_Left;
-    std::optional<::whiteout::models::wem::Node> pending_;
-    u32 pendingNode_ = ~0u;
     f32 wheelIdle_ = 0.0f;
 };
 

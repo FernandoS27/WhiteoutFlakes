@@ -76,39 +76,70 @@ void SceneRescaleEditor::Build(edit::EditSession& session) {
 
     ImGui::SeparatorText(T("rescale.factor"));
     bool touched = false;
-    f32 factor = ws.rescaleFactor;
+    // The factor as the fields show it: the one being typed, else the model's.
+    const auto shown = [&] {
+        if (typingFactor_)
+            return typedFactor_;
+        if (typingHeight_ && size.z > 0.0f)
+            return typedHeight_ / size.z;
+        return ws.rescaleFactor;
+    };
+    const auto valid = [](f32 v) { return std::isfinite(v) && v > 0.0f; };
+    f32 factor = shown();
     ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * 0.45f);
-    if (ImGui::InputFloat(T("rescale.factor.value"), &factor, 0.0f, 0.0f, "%.4g") && std::isfinite(factor) &&
-        factor > 0.0f)
-        ws.rescaleFactor = factor;
-    touched |= ImGui::IsItemDeactivatedAfterEdit();
+    const bool typedFactor = ImGui::InputFloat(T("rescale.factor.value"), &factor, 0.0f, 0.0f, "%.4g");
+    if (ImGui::IsItemActivated())
+        typedFactor_ = ws.rescaleFactor;
+    if (typedFactor && valid(factor))
+        typedFactor_ = factor;
+    typingFactor_ = ImGui::IsItemActive();
+    if (ImGui::IsItemDeactivatedAfterEdit() && valid(typedFactor_)) {
+        ws.rescaleFactor = typedFactor_;
+        touched = true;
+    }
     Tip("rescale.factor.tip");
-    // Steps of the factor, as one presses them again and again.
+    if (size.z > 0.0f) {
+        f32 height = size.z * shown();
+        ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * 0.45f);
+        const bool typedHeight = ImGui::InputFloat(T("rescale.height"), &height, 0.0f, 0.0f, "%.2f");
+        if (ImGui::IsItemActivated())
+            typedHeight_ = size.z * ws.rescaleFactor;
+        if (typedHeight && valid(height))
+            typedHeight_ = height;
+        typingHeight_ = ImGui::IsItemActive();
+        if (ImGui::IsItemDeactivatedAfterEdit() && valid(typedHeight_)) {
+            ws.rescaleFactor = typedHeight_ / size.z;
+            touched = true;
+        }
+        Tip("rescale.height.tip");
+    }
+    // Steps of the factor, as one presses them again and again, on as many
+    // rows as the panel's width needs.
+    const f32 right = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x;
+    const auto stepButton = [&](const char* label, bool first) {
+        const ImGuiStyle& style = ImGui::GetStyle();
+        const f32 width = ImGui::CalcTextSize(label).x + style.FramePadding.x * 2.0f;
+        if (!first && ImGui::GetItemRectMax().x + style.ItemSpacing.x + width <= right)
+            ImGui::SameLine();
+        return ImGui::SmallButton(label);
+    };
+    bool first = true;
     for (const f32 step : {0.1f, 0.5f, 2.0f, 10.0f}) {
-        ImGui::SameLine();
         char label[16];
         std::snprintf(label, sizeof(label), "x%g", static_cast<double>(step));
-        if (ImGui::SmallButton(label)) {
+        if (stepButton(label, first)) {
             ws.rescaleFactor *= step;
             touched = true;
         }
+        first = false;
     }
-    ImGui::SameLine();
-    if (ImGui::SmallButton(T("rescale.factor.reset"))) {
+    if (stepButton(T("rescale.factor.reset"), false)) {
         ws.rescaleFactor = 1.0f;
         touched = true;
     }
-    if (size.z > 0.0f) {
-        f32 height = size.z * ws.rescaleFactor;
-        ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * 0.45f);
-        if (ImGui::InputFloat(T("rescale.height"), &height, 0.0f, 0.0f, "%.2f") && std::isfinite(height) &&
-            height > 0.0f)
-            ws.rescaleFactor = height / size.z;
-        touched |= ImGui::IsItemDeactivatedAfterEdit();
-        Tip("rescale.height.tip");
-    }
-    std::snprintf(line, sizeof(line), T("rescale.size.after"), static_cast<double>(size.x * ws.rescaleFactor),
-                  static_cast<double>(size.y * ws.rescaleFactor), static_cast<double>(size.z * ws.rescaleFactor));
+    const f32 after = shown();
+    std::snprintf(line, sizeof(line), T("rescale.size.after"), static_cast<double>(size.x * after),
+                  static_cast<double>(size.y * after), static_cast<double>(size.z * after));
     ImGui::TextDisabled("%s", line);
 
     touched |= ImGui::Checkbox(T("rescale.preview"), &ws.rescalePreview);

@@ -12,6 +12,7 @@
 #include "ui/ui_context.h"
 #include "ui/ui_layout.h"
 #include "ui/ui_metrics.h"
+#include "ui/workspace_layout.h"
 #include "ui/widgets.h"
 
 #include <imgui.h>
@@ -99,18 +100,8 @@ void AnimationPanel::Build() {
     if (gesture_ && !ImGui::IsAnyItemActive())
         EndValue(*session);
 
-    // The inspector's frame, placed as it places itself (node_panel.cpp): a
-    // saved layout does not get to move it (EDIT_MODE_DESIGN.md §11).
-    const ImGuiViewport* vp = ImGui::GetMainViewport();
-    const f32 top = ui::ChromeTop(ctx_.app);
-    ImGui::SetNextWindowPos(ImVec2(vp->WorkPos.x + vp->WorkSize.x - ui::kNodePanelWidth, vp->WorkPos.y + top));
-    ImGui::SetNextWindowSize(ImVec2(ui::kNodePanelWidth, vp->WorkSize.y - top));
-    constexpr ImGuiWindowFlags kFlags = ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize |
-                                        ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings |
-                                        ImGuiWindowFlags_NoBringToFrontOnFocus;
-    char title[128];
-    std::snprintf(title, sizeof(title), "%s###animationpanel", T("animations.panel.title"));
-    if (ImGui::Begin(title, nullptr, kFlags)) {
+    // The inspector's frame, placed as it places itself (ui/workspace_layout.h).
+    if (ui::BeginSidePanel(ctx_.app, Workspace::Animations, T("animations.panel.title"))) {
         const edit::NodeSelection& selection = session->Selection();
         if (selection.Empty() || selection.Count() > 1) {
             // No node, or several: the Curve Editor still opens, on every

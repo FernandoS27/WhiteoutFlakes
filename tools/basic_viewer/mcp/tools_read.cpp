@@ -61,31 +61,7 @@ json::Value Vec(const Vector3f& v) {
 }
 
 const char* WorkspaceName(Workspace w) {
-    switch (w) {
-    case Workspace::Preview:
-        return "preview";
-    case Workspace::Nodes:
-        return "nodes";
-    case Workspace::Materials:
-        return "materials";
-    case Workspace::Animations:
-        return "animations";
-    case Workspace::Mesh:
-        return "mesh";
-    case Workspace::Skin:
-        return "skin";
-    case Workspace::Profiles:
-        return "profiles";
-    case Workspace::Uv:
-        return "uv";
-    case Workspace::Workshop:
-        return "workshop";
-    case Workspace::Physics:
-        return "physics";
-    case Workspace::Effects:
-        return "effects";
-    }
-    return "?";
+    return WorkspaceKey(w);
 }
 
 const char* RefusalText(edit::EditRefusal refusal) {

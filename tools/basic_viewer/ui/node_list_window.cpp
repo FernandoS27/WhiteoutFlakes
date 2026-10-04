@@ -8,6 +8,7 @@
 #include "edit/profile_edits.h"
 #include "edit/profile_mask.h"
 #include "imgui_ribbon.h"
+#include "imgui_window_chrome.h"
 #include "localization.h"
 #include "ui/node_filter_bar.h"
 #include "ui/node_glyphs.h"
@@ -97,7 +98,7 @@ void NodeListWindow::Build() {
     ImGui::SetNextWindowSize(ImVec2(ui::kNodeListWidth, ui::kNodeListHeight), ImGuiCond_Appearing);
     // "###" keeps the window's identity when the language changes its title.
     const std::string title = std::string(i18n::tr("edit.list.title")) + "###nodelist";
-    if (!ImGui::Begin(title.c_str(), &open_, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings)) {
+    if (!ui::BeginToolWindow(title.c_str(), &open_, ImGuiWindowFlags_NoSavedSettings)) {
         ImGui::End();
         return;
     }

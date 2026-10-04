@@ -28,6 +28,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace whiteout::flakes::renderer {
@@ -51,6 +52,22 @@ enum class ViewerMode : u8 { Preview, Edit };
 /// `kWorkspaces`' (ribbon.cpp), not this one: Mesh sits between Nodes and
 /// Materials there.
 enum class Workspace : u8 { Preview, Nodes, Materials, Animations, Mesh, Skin, Profiles, Uv, Workshop, Physics, Effects };
+inline constexpr u32 kWorkspaceCount = static_cast<u32>(Workspace::Effects) + 1;
+
+/// A workspace's name where one is written down -- the settings file, the MCP
+/// server -- and back; nullopt for a name no workspace has.
+inline const char* WorkspaceKey(Workspace w) {
+    constexpr const char* kKeys[kWorkspaceCount] = {"preview", "nodes",    "materials", "animations",
+                                                    "mesh",    "skin",     "profiles",  "uv",
+                                                    "workshop", "physics", "effects"};
+    return static_cast<u32>(w) < kWorkspaceCount ? kKeys[static_cast<u32>(w)] : "?";
+}
+inline std::optional<Workspace> WorkspaceFromKey(std::string_view key) {
+    for (u32 i = 0; i < kWorkspaceCount; ++i)
+        if (key == WorkspaceKey(static_cast<Workspace>(i)))
+            return static_cast<Workspace>(i);
+    return std::nullopt;
+}
 
 /// The Skin workspace's first entry has set the node view to bones in x-ray
 /// (EDIT_MODE_SKIN_DESIGN.md §2.2). Per tab, like every other view option, and
@@ -323,10 +340,11 @@ struct WorkshopState {
     } mergeOptions;
 
     /// Portrait Maker (edit/portrait.h): the camera the viewfinder looks
-    /// through, a node index checked every frame (none: the first camera); how
-    /// dark the view is outside the portrait; the thirds; and whether the
-    /// portrait's own lighting is up while the tool is.
-    u32 portraitCamera = ~0u;
+    /// through, by name (empty: the first camera, the game's) -- an index goes
+    /// stale when the nodes renumber, as Make Portrait Camera and its undo
+    /// renumber them; how dark the view is outside the portrait; the thirds;
+    /// and whether the portrait's own lighting is up while the tool is.
+    std::string portraitCameraName;
     f32 portraitMask = 0.7f;
     bool portraitThirds = false;
     bool portraitLighting = true;
@@ -334,6 +352,14 @@ struct WorkshopState {
     /// The camera as a panel field being dragged has it, shown by the
     /// viewfinder until the field lets go and journals it.
     std::optional<::whiteout::models::wem::Node> portraitLive;
+    /// The viewfinder's move not yet journalled -- a drag held, the wheel not
+    /// yet still -- on node `portraitPendingNode`, made on the session's
+    /// `portraitPendingRevision`. The panel shows it and makes its own edits
+    /// on top of it, so a field changed meanwhile is not undone by the move
+    /// landing later; a document changed under it (an undo) drops it.
+    std::optional<::whiteout::models::wem::Node> portraitPending;
+    u32 portraitPendingNode = ~0u;
+    u32 portraitPendingRevision = 0;
 };
 
 struct DocumentState {

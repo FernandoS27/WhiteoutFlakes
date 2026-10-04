@@ -1,5 +1,6 @@
 #include "ui/mesh_panel.h"
 #include "ui/hotkeys.h"
+#include "ui/widgets.h"
 
 #include "app/viewer_app.h"
 #include "documents/document_manager.h"
@@ -20,6 +21,7 @@
 #include "ui/ui_context.h"
 #include "ui/ui_layout.h"
 #include "ui/ui_metrics.h"
+#include "ui/workspace_layout.h"
 
 #include <imgui.h>
 // The mixed state of a checkbox (§5.3): ImGuiItemFlags_MixedValue lives here,
@@ -135,17 +137,8 @@ void MeshPanel::Build() {
         return;
     }
 
-    // The Nodes inspector's frame, exactly: the panels are never up together.
-    const ImGuiViewport* vp = ImGui::GetMainViewport();
-    const f32 top = ui::ChromeTop(app);
-    ImGui::SetNextWindowPos(
-        ImVec2(vp->WorkPos.x + vp->WorkSize.x - ui::kNodePanelWidth, vp->WorkPos.y + top));
-    ImGui::SetNextWindowSize(ImVec2(ui::kNodePanelWidth, vp->WorkSize.y - top));
-    constexpr ImGuiWindowFlags kFlags = ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize |
-                                        ImGuiWindowFlags_NoCollapse |
-                                        ImGuiWindowFlags_NoSavedSettings |
-                                        ImGuiWindowFlags_NoBringToFrontOnFocus;
-    if (ImGui::Begin(T("ribbon.mode.mesh"), nullptr, kFlags) && ImGui::BeginTabBar("##meshpanel")) {
+    // The Nodes inspector's frame: the panels are never up together.
+    if (ui::BeginSidePanel(app, Workspace::Mesh, T("ribbon.mode.mesh")) && ImGui::BeginTabBar("##meshpanel")) {
         const ImGuiTabItemFlags overviewFlags =
             shotTab_ == 0 ? ImGuiTabItemFlags_SetSelected : ImGuiTabItemFlags_None;
         const ImGuiTabItemFlags createFlags =
@@ -573,13 +566,8 @@ void MeshPanel::BuildMaterialSection(edit::EditSession& session) {
     ImGui::SameLine();
     // Nothing to go to when the selection wears no material.
     const bool goable = slots.size() == 1 && *slots.begin() != wem::kInvalidIndex;
-    ImGui::BeginDisabled(!goable);
-    if (ImGui::ArrowButton("##gotomaterial", ImGuiDir_Right) && goable) {
-        session.MaterialPicks().slot = *slots.begin();
-        app.Edit().SetWorkspace(Workspace::Materials);
-    }
-    ImGui::EndDisabled();
-    Tip("edit.mesh.material.goto");
+    ui::GoToButton(ctx_, "##gotomaterial", UiContext::GoToRequest::Kind::Material,
+                   goable ? *slots.begin() : wem::kInvalidIndex, goable);
     // The viewer's colour, not the mesh's: shown where it is being drawn.
     if (slots.count(wem::kInvalidIndex) != 0) {
         const Vector3f& was = app.Edit().NoMaterialColor();

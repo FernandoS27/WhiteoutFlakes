@@ -1,5 +1,6 @@
 #include "ui/material_panel.h"
 #include "ui/hotkeys.h"
+#include "ui/widgets.h"
 
 #include "app/viewer_app.h"
 #include "documents/document_manager.h"
@@ -14,6 +15,7 @@
 #include "ui/ui_context.h"
 #include "ui/ui_layout.h"
 #include "ui/ui_metrics.h"
+#include "ui/workspace_layout.h"
 
 #include <whiteout/models/wem/materials/ops.h>
 
@@ -151,18 +153,9 @@ void MaterialPanel::Build() {
         notice_.clear();
     }
 
-    // The Nodes inspector's frame, exactly: the two are never up together, and
+    // The Nodes inspector's frame: the two are never up together, and
     // `ui::InspectorWidth` is what keeps the view cube out of it.
-    const ImGuiViewport* vp = ImGui::GetMainViewport();
-    const f32 top = ui::ChromeTop(app);
-    ImGui::SetNextWindowPos(
-        ImVec2(vp->WorkPos.x + vp->WorkSize.x - ui::kNodePanelWidth, vp->WorkPos.y + top));
-    ImGui::SetNextWindowSize(ImVec2(ui::kNodePanelWidth, vp->WorkSize.y - top));
-    constexpr ImGuiWindowFlags kFlags = ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize |
-                                        ImGuiWindowFlags_NoCollapse |
-                                        ImGuiWindowFlags_NoSavedSettings |
-                                        ImGuiWindowFlags_NoBringToFrontOnFocus;
-    if (ImGui::Begin(T("ribbon.mode.materials"), nullptr, kFlags))
+    if (ui::BeginSidePanel(app, Workspace::Materials, T("ribbon.mode.materials")))
         BuildBody(*session);
     ImGui::End();
 }
@@ -174,12 +167,11 @@ void MaterialPanel::BuildBody(edit::EditSession& session) {
     }
     RefreshCounts(session);
     if (ImGui::BeginTabBar("##materialpanel")) {
-        const bool showTextures = showTextures_;
-        showTextures_ = false;
+        const i32 show = showTab_;
+        showTab_ = -1;
         const auto flagsFor = [&](Tab tab) {
-            return shotTab_ == static_cast<i32>(tab) || (showTextures && tab == Tab::Textures)
-                       ? ImGuiTabItemFlags_SetSelected
-                       : ImGuiTabItemFlags_None;
+            return shotTab_ == static_cast<i32>(tab) || show == static_cast<i32>(tab) ? ImGuiTabItemFlags_SetSelected
+                                                                                       : ImGuiTabItemFlags_None;
         };
         if (ImGui::BeginTabItem(T("mat.panel.tab.materials"), nullptr, flagsFor(Tab::Materials))) {
             if (tab_ != Tab::Materials)
@@ -382,15 +374,25 @@ void MaterialPanel::BuildUsedBy(edit::EditSession& session, u32 slot) {
         ImGui::TextDisabled("%s", T("mat.used_by.none"));
         return;
     }
+    // Each user with the arrow that opens it where it is edited.
+    using Kind = UiContext::GoToRequest::Kind;
+    const auto user = [&](const std::string& name, Kind kind, u32 index, i32 id) {
+        ImGui::PushID(id);
+        ui::GoToButton(ctx_, "##goto", kind, index);
+        ImGui::SameLine(0.0f, ImGui::GetStyle().ItemInnerSpacing.x);
+        ImGui::TextUnformatted(name.c_str());
+        ImGui::PopID();
+    };
     if (!users.sections.empty()) {
         ImGui::TextDisabled("%s", T("mat.used_by.geosets"));
+        i32 id = 0;
         for (const edit::SectionRef& ref : users.sections)
-            ImGui::BulletText("%s", model.meshes[ref.mesh].sections[ref.section].name.c_str());
+            user(model.meshes[ref.mesh].sections[ref.section].name, Kind::Mesh, ref.mesh, id++);
     }
     if (!users.nodes.empty()) {
         ImGui::TextDisabled("%s", T("mat.used_by.ribbons"));
         for (const u32 node : users.nodes)
-            ImGui::BulletText("%s", model.nodes.nodes[node].name.c_str());
+            user(model.nodes.nodes[node].name, Kind::Node, node, 1 << 20 | static_cast<i32>(node));
     }
 }
 

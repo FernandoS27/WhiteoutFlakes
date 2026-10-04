@@ -26,6 +26,7 @@
 #include <whiteout/models/wem/document.h>
 #include <whiteout/models/wem/nodes/tree.h>
 
+#include <filesystem>
 #include <span>
 #include <string>
 #include <string_view>
@@ -117,9 +118,16 @@ inline void Redo(wem::Document& document, const PortraitCameraEdit& edit, u32 mo
 }
 
 /// Swap @p node into the first camera's place, so the portrait looks through
-/// it: the two nodes trade indices and every referencer follows. False when
+/// it: the two nodes trade indices and every referencer follows. The first of
+/// the cameras @p profile's file holds, given one (`CameraNodes`). False when
 /// @p node is not a placeable camera, or already first.
-bool MakePortraitCamera(wem::Document& document, u32 model, u32 node);
+bool MakePortraitCamera(wem::Document& document, u32 model, u32 node,
+                        wem::ProfileId profile = wem::ProfileId::Count);
+
+/// The `<name>_Portrait.mdx` (or `.mdl`) beside @p model, which the game shows
+/// in the unit's portrait in place of @p model itself; empty when there is
+/// none, or when @p model is a portrait model already.
+std::filesystem::path PortraitSiblingOf(const std::filesystem::path& model);
 
 /// The sequence `PrimaryAnimProp` plays: "Portrait" if the model has one,
 /// else "Stand", matched by the name's words as the game's tokens are; -1

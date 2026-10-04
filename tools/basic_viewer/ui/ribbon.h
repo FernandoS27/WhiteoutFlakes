@@ -192,6 +192,9 @@ private:
     BonePicker bonePicker_;
     D3EquipPopup d3Equip_;
     const char* shotPopupId_ = nullptr;
+    /// A rail tab was dragged to another place by this press: its release
+    /// moves the tab, it does not open the workspace.
+    bool railDragged_ = false;
 };
 
 } // namespace whiteout::flakes

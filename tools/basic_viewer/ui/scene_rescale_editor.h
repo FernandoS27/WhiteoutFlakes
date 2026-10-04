@@ -26,6 +26,12 @@ public:
 
 private:
     UiContext& ctx_;
+    /// A factor or a height being typed: the factor takes it when the field is
+    /// left, so the preview is rebuilt once per value rather than per key.
+    f32 typedFactor_ = 1.0f;
+    f32 typedHeight_ = 0.0f;
+    bool typingFactor_ = false;
+    bool typingHeight_ = false;
 };
 
 } // namespace whiteout::flakes

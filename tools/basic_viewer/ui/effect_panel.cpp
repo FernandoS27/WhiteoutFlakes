@@ -13,6 +13,7 @@
 #include "ui/ui_context.h"
 #include "ui/ui_layout.h"
 #include "ui/ui_metrics.h"
+#include "ui/workspace_layout.h"
 
 #include <imgui.h>
 #include <imgui_stdlib.h>
@@ -189,16 +190,7 @@ void EffectPanel::Build() {
     if (!session)
         return;
 
-    const ImGuiViewport* vp = ImGui::GetMainViewport();
-    const f32 top = ui::ChromeTop(app);
-    const ImVec2 pos(vp->WorkPos.x + vp->WorkSize.x - ui::kNodePanelWidth, vp->WorkPos.y + top);
-    const ImVec2 size(ui::kNodePanelWidth, vp->WorkSize.y - top);
-    ImGui::SetNextWindowPos(pos);
-    ImGui::SetNextWindowSize(size);
-    constexpr ImGuiWindowFlags kFlags = ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize |
-                                        ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings |
-                                        ImGuiWindowFlags_NoBringToFrontOnFocus;
-    if (ImGui::Begin(T("effects.panel.title"), nullptr, kFlags)) {
+    if (ui::BeginSidePanel(app, Workspace::Effects, T("effects.panel.title"))) {
         if (!session->Nodes()) {
             ImGui::TextUnformatted(T("edit.refused.no_model"));
         } else {

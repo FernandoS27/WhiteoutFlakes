@@ -20,6 +20,7 @@
 #include "ui/ui_context.h"
 #include "ui/ui_layout.h"
 #include "ui/ui_metrics.h"
+#include "ui/workspace_layout.h"
 #include "ui/widgets.h"
 
 #include <imgui.h>
@@ -179,18 +180,7 @@ void NodeInspector::Build() {
     if (!session)
         return;
 
-    const ImGuiViewport* vp = ImGui::GetMainViewport();
-    const f32 top = ui::ChromeTop(app);
-    const ImVec2 pos(vp->WorkPos.x + vp->WorkSize.x - ui::kNodePanelWidth, vp->WorkPos.y + top);
-    const ImVec2 size(ui::kNodePanelWidth, vp->WorkSize.y - top);
-
-    ImGui::SetNextWindowPos(pos);
-    ImGui::SetNextWindowSize(size);
-    constexpr ImGuiWindowFlags kFlags = ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize |
-                                        ImGuiWindowFlags_NoCollapse |
-                                        ImGuiWindowFlags_NoSavedSettings |
-                                        ImGuiWindowFlags_NoBringToFrontOnFocus;
-    if (ImGui::Begin(T("edit.panel.title"), nullptr, kFlags))
+    if (ui::BeginSidePanel(app, Workspace::Nodes, T("edit.panel.title")))
         BuildBody(*session);
     ImGui::End();
 }
@@ -214,8 +204,9 @@ void NodeInspector::BuildBody(edit::EditSession& session) {
 
     const ImGuiTabItemFlags createFlags =
         shotTab_ == 0 ? ImGuiTabItemFlags_SetSelected : ImGuiTabItemFlags_None;
+    const bool showEdit = std::exchange(showEdit_, false);
     const ImGuiTabItemFlags editFlags =
-        shotTab_ == 1 || (leaving && sawRepose_) ? ImGuiTabItemFlags_SetSelected : ImGuiTabItemFlags_None;
+        shotTab_ == 1 || (leaving && sawRepose_) || showEdit ? ImGuiTabItemFlags_SetSelected : ImGuiTabItemFlags_None;
 
     bool creating = false;
     if (ImGui::BeginTabItem(T("edit.panel.tab.create"), nullptr, createFlags)) {
@@ -977,7 +968,10 @@ void NodeInspector::BuildIdentity(edit::EditSession& session, wem::NodeTree& tre
     // and a new parent is the Hierarchy group's Link — picked in the view, with
     // the node kept where it is and a loop refused before it can be made.
     ImGui::LabelText(T("edit.panel.kind"), "%s", T(kKindKeys[static_cast<usize>(self.kind)]));
-    ImGui::LabelText(T("edit.panel.parent"), "%s", NodeLabel(tree, self.parent).c_str());
+    ImGui::SetNextItemWidth(ui::GoToFieldWidth());
+    ImGui::LabelText("##parent", "%s", NodeLabel(tree, self.parent).c_str());
+    ui::GoToThenLabel(ctx_, T("edit.panel.parent"), UiContext::GoToRequest::Kind::Node, self.parent,
+                      self.parent < tree.size());
 
     bool uniform = self.uniformScaleOnly;
     if (ImGui::Checkbox(T("edit.panel.uniform_scale"), &uniform)) {

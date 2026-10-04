@@ -12,6 +12,7 @@
 
 #include "whiteout/flakes/types.h"
 
+#include <filesystem>
 #include <string>
 
 namespace whiteout::flakes {
@@ -44,6 +45,10 @@ private:
     f32 target_[3] = {};
     bool eyeActive_ = false;
     bool targetActive_ = false;
+    /// The `_Portrait` model beside the file being edited (edit::PortraitSiblingOf),
+    /// looked for once a file.
+    std::filesystem::path siblingFor_;
+    std::filesystem::path sibling_;
 };
 
 } // namespace whiteout::flakes

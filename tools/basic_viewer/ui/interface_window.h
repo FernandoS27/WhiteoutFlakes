@@ -1,0 +1,38 @@
+#pragma once
+
+// ============================================================================
+// Preferences ▸ Interface: where each panel is -- docked and how wide,
+// floating, or in the tray -- the mode rail's order and the windows' places,
+// each put back as it started on its own or all at once
+// (ui/workspace_layout.h, imgui_window_chrome.h).
+// ============================================================================
+
+namespace whiteout::flakes {
+
+struct UiContext;
+
+class InterfaceWindow {
+public:
+    explicit InterfaceWindow(UiContext& ctx) : ctx_(ctx) {}
+
+    void Open() {
+        open_ = true;
+    }
+    void Build();
+
+    /// The `--ui-shot` harness: open, with Reset Interface's question up.
+    void AskResetForShot() {
+        open_ = true;
+        askReset_ = true;
+    }
+
+private:
+    void BuildPanels();
+    void BuildResetQuestion();
+
+    UiContext& ctx_;
+    bool open_ = false;
+    bool askReset_ = false;
+};
+
+} // namespace whiteout::flakes

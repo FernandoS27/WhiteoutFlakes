@@ -10,6 +10,7 @@
 
 #include "ui/material_panel.h"
 #include "ui/hotkeys.h"
+#include "ui/widgets.h"
 
 #include "app/storage_explorer_host.h"
 #include "app/viewer_app.h"
@@ -214,7 +215,10 @@ void MaterialPanel::CommitTexture(edit::EditSession& session, u32 texture,
 
 bool MaterialPanel::TexturePicker(const char* id, const wem::Document& document, u32& texture) {
     bool picked = false;
-    if (ImGui::BeginCombo(id, TextureName(document, texture).c_str())) {
+    ImGui::PushID(id);
+    // The arrow opens the texture on the Textures tab.
+    ImGui::SetNextItemWidth(ui::GoToFieldWidth());
+    if (ImGui::BeginCombo("##texture", TextureName(document, texture).c_str())) {
         for (u32 t = 0; t < document.textures.size(); ++t) {
             if (ImGui::Selectable(TextureName(document, t).c_str(), t == texture)) {
                 picked = t != texture;
@@ -225,6 +229,8 @@ bool MaterialPanel::TexturePicker(const char* id, const wem::Document& document,
         }
         ImGui::EndCombo();
     }
+    ui::GoToThenLabel(ctx_, id, UiContext::GoToRequest::Kind::Texture, texture, texture < document.textures.size());
+    ImGui::PopID();
     return picked;
 }
 

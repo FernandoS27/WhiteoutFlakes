@@ -11,7 +11,9 @@
 // `PortraitEditor`.
 // ============================================================================
 
+#include "documents/document.h"
 #include "edit/node_filter.h"
+#include "imgui_ribbon.h"
 #include "ui/anim_layers_editor.h"
 #include "ui/key_reduce_editor.h"
 #include "ui/portrait_editor.h"
@@ -21,6 +23,8 @@
 #include "ui/track_set_editor.h"
 #include "whiteout/flakes/types.h"
 
+#include <span>
+
 namespace whiteout::flakes {
 
 struct UiContext;
@@ -29,6 +33,17 @@ class ViewerApp;
 namespace edit {
 class EditSession;
 }
+
+/// One Workshop tool, under the category it is listed in. The panel's picker
+/// and the ribbon's Tool menu read the one table, in its order.
+struct WorkshopToolInfo {
+    WorkshopState::Tool tool;
+    const char* category; ///< Its category's name key.
+    const char* key;      ///< Its own.
+    ui::Icon icon;
+};
+std::span<const WorkshopToolInfo> WorkshopTools();
+const WorkshopToolInfo& WorkshopToolOf(WorkshopState::Tool tool);
 
 class WorkshopPanel {
 public:
@@ -46,6 +61,12 @@ public:
     /// Delete in the Workshop: Anim Layers' selected weight keys, while that
     /// tool is up. False when there was nothing to delete.
     bool EraseSelected();
+
+    /// Switch the Workshop to @p tool: the panel's picker and the ribbon's menu.
+    static void PickTool(ViewerApp& app, WorkshopState::Tool tool);
+    /// The tools under their categories' headings, as Selectables (a combo) or
+    /// as menu items (a popup).
+    static void BuildToolList(ViewerApp& app, bool menu);
 
 private:
     void BuildDonor(edit::EditSession& session);

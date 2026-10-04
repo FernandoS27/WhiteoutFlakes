@@ -1,4 +1,5 @@
 #include "storage_explorer.h"
+#include "imgui_window_chrome.h"
 #include "string_util.h"
 
 #include "io/load_task.h"
@@ -781,7 +782,11 @@ void StorageExplorer::BuildWindow(bool* pOpen) {
         return;
 
     ImGui::SetNextWindowSize(ImVec2(960, 640), ImGuiCond_FirstUseEver);
-    if (!ImGui::Begin(windowTitle_.c_str(), pOpen, ImGuiWindowFlags_MenuBar)) {
+    // A host that lets the panel close hosts it as one of its windows, with
+    // their Minimize and Maximize.
+    const bool shown = pOpen ? ui::BeginToolWindow(windowTitle_.c_str(), pOpen, ImGuiWindowFlags_MenuBar)
+                             : ImGui::Begin(windowTitle_.c_str(), pOpen, ImGuiWindowFlags_MenuBar);
+    if (!shown) {
         ImGui::End();
         return;
     }

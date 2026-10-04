@@ -1934,6 +1934,9 @@ add_library(WhiteoutFlakesExplorerLib STATIC
     # hosts that draw it link this lib already, and the Storage Explorer panel
     # itself needs it for its own async open.
     tools/common/progress_dialog.cpp
+    # Minimize, Maximize and Close for the hosts' floating windows, and the
+    # tray: here for the same reason, the panel being one of those windows.
+    tools/common/imgui_window_chrome.cpp
 )
 set_target_properties(WhiteoutFlakesExplorerLib PROPERTIES
     CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
@@ -2415,6 +2418,8 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     # The command keys, and Preferences ▸ Hotkeys that rebinds them.
     tools/basic_viewer/ui/hotkeys.cpp
     tools/basic_viewer/ui/hotkeys_window.cpp
+    # Preferences ▸ Interface: the layout, put back as it started.
+    tools/basic_viewer/ui/interface_window.cpp
     tools/basic_viewer/ui/viewport_menu.cpp
     tools/basic_viewer/ui/ribbon.cpp
     tools/basic_viewer/ui/d3_equip_popup.cpp
@@ -2430,6 +2435,8 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/basic_viewer/ui/setting_rows.cpp
     # Where the chrome is, and therefore where the 3D view is.
     tools/basic_viewer/ui/ui_layout.cpp
+    # How the user arranged it: the panels' widths, which float, the rail's order.
+    tools/basic_viewer/ui/workspace_layout.cpp
     # The Nodes workspace: the markers and picking over the viewport, Create's
     # clicks in it, the right-edge inspector, and Select from List.
     tools/basic_viewer/ui/node_overlay.cpp

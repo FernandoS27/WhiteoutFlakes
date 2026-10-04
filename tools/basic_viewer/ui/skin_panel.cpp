@@ -1,5 +1,6 @@
 #include "ui/skin_panel.h"
 #include "ui/hotkeys.h"
+#include "ui/widgets.h"
 
 #include "app/viewer_app.h"
 #include "documents/document_manager.h"
@@ -12,6 +13,7 @@
 #include "ui/ui_context.h"
 #include "ui/ui_layout.h"
 #include "ui/ui_metrics.h"
+#include "ui/workspace_layout.h"
 
 #include "imgui_ribbon.h"
 
@@ -95,17 +97,8 @@ void SkinPanel::Build() {
     if (state.mode != ViewerMode::Edit || state.workspace != Workspace::Skin || !session)
         return;
 
-    // The Nodes inspector's frame, exactly: no two panels are ever up together.
-    const ImGuiViewport* vp = ImGui::GetMainViewport();
-    const f32 top = ui::ChromeTop(app);
-    ImGui::SetNextWindowPos(
-        ImVec2(vp->WorkPos.x + vp->WorkSize.x - ui::kNodePanelWidth, vp->WorkPos.y + top));
-    ImGui::SetNextWindowSize(ImVec2(ui::kNodePanelWidth, vp->WorkSize.y - top));
-    constexpr ImGuiWindowFlags kFlags = ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize |
-                                        ImGuiWindowFlags_NoCollapse |
-                                        ImGuiWindowFlags_NoSavedSettings |
-                                        ImGuiWindowFlags_NoBringToFrontOnFocus;
-    if (ImGui::Begin(T("ribbon.mode.skin"), nullptr, kFlags)) {
+    // The Nodes inspector's frame: no two panels are ever up together.
+    if (ui::BeginSidePanel(app, Workspace::Skin, T("ribbon.mode.skin"))) {
         // UX §7's order: what the view shows, the bones, the tool's own
         // section under the bone it works with, the selection's weights, and
         // then what is wrong. Mirror and Transfer are ribbon menus now.
@@ -612,6 +605,8 @@ void SkinPanel::BuildWeights() {
     set.bone = primary;
     const bool settable = overlay_.CanRun(set).ok();
     if (primary < model.nodes.size()) {
+        ui::GoToButton(ctx_, "##gotobone", UiContext::GoToRequest::Kind::Node, primary);
+        ImGui::SameLine(0.0f, ImGui::GetStyle().ItemInnerSpacing.x);
         ImGui::AlignTextToFramePadding();
         ImGui::TextDisabled(T("skin.panel.setprimary"), model.nodes.nodes[primary].name.c_str());
     }

@@ -420,3 +420,40 @@ TEST_CASE("The view cube's switch persists beside the editor's options", "[setti
     whiteout::flakes::edit::SaveEditDefaults({});
     CHECK_FALSE(whiteout::flakes::LoadShowViewCube());
 }
+
+TEST_CASE("The editor's layout comes back as it was arranged", "[settings]") {
+    using whiteout::flakes::UiLayoutSettings;
+    ScopedIni ini("test_ui_layout.ini");
+    CHECK(whiteout::flakes::LoadUiLayout().panels.empty());
+
+    UiLayoutSettings layout;
+    layout.rail = {"workshop", "nodes", "mesh"};
+    layout.panels.push_back({"nodes", 480.0f, false, 0.0f, 0.0f, 0.0f, 0.0f});
+    // A window dragged past the screen's left edge keeps its sign.
+    layout.panels.push_back({"workshop", 440.0f, true, -120.0f, 64.0f, 420.0f, 600.0f});
+    whiteout::flakes::SaveUiLayout(layout);
+    whiteout::flakes::SaveShowViewCube(false);
+
+    const UiLayoutSettings loaded = whiteout::flakes::LoadUiLayout();
+    CHECK(loaded.rail == layout.rail);
+    REQUIRE(loaded.panels.size() == 2);
+    for (const UiLayoutSettings::Panel& panel : loaded.panels) {
+        if (panel.workspace == "nodes") {
+            CHECK(panel.width == 480.0f);
+            CHECK_FALSE(panel.floating);
+        } else {
+            CHECK(panel.workspace == "workshop");
+            CHECK(panel.floating);
+            CHECK(panel.x == -120.0f);
+            CHECK(panel.y == 64.0f);
+            CHECK(panel.w == 420.0f);
+            CHECK(panel.h == 600.0f);
+        }
+    }
+
+    // A panel back at its default leaves no line behind.
+    layout.panels.pop_back();
+    whiteout::flakes::SaveUiLayout(layout);
+    CHECK(whiteout::flakes::LoadUiLayout().panels.size() == 1);
+    CHECK_FALSE(whiteout::flakes::LoadShowViewCube());
+}

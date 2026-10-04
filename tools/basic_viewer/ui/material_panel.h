@@ -55,10 +55,13 @@ public:
     MaterialPanel(UiContext& ctx, CurveEditor& curveEditor, ElementOverlay& elements);
     ~MaterialPanel();
 
-    /// Opens the Textures tab on the next frame: the UV sets card's link to
-    /// Re-bake (EDIT_MODE_UV_REDESIGN.md §12).
+    /// Opens @p tab on the next frame: the UV sets card's link to Re-bake
+    /// (EDIT_MODE_UV_REDESIGN.md §12), and a go-to button's jump.
+    void ShowTab(Tab tab) {
+        showTab_ = static_cast<i32>(tab);
+    }
     void ShowTexturesTab() {
-        showTextures_ = true;
+        ShowTab(Tab::Textures);
     }
 
     /// One frame. Draws nothing outside the Materials workspace.
@@ -194,7 +197,7 @@ private:
     ElementOverlay& elements_;
     Tab tab_ = Tab::Materials;
     i32 shotTab_ = -1;
-    bool showTextures_ = false;
+    i32 showTab_ = -1;
 
     // ---- Re-bake ----
     u32 rebakeFrom_ = 0;

@@ -17,7 +17,9 @@
 // edit-unsaved (a tab closed over an unsaved
 // edit: the Save / Don't Save / Cancel prompt), menu-tools, menu-language,
 // menu-preferences, hotkeys (Preferences ▸ Hotkeys), hotkeys-conflict (the
-// same with Hide moved onto Cycle Depth's key, in memory only), viewport-menu,
+// same with Hide moved onto Cycle Depth's key, in memory only), interface
+// (Preferences ▸ Interface), interface-reset (its Reset Interface question),
+// tab-menu (the active tab's right-click menu), viewport-menu,
 // settings-general, settings-{wc3,sc2,wow,d3}[-io], animation, export,
 // d3-equip, wow-customize, wmo-doodads (a `.wmo`'s doodad sets),
 // dialog-mdx, dialog-mdl (Export MDX to a text target:
@@ -182,7 +184,15 @@
 // edit-workshop-portrait (the Portrait Maker as it opens: the viewfinder
 // through the model's first camera, in the portrait's lighting) and
 // edit-workshop-portrait-new (a new portrait camera on the subject) and
-// edit-workshop-portrait-unlit (that in the scene's own lighting).
+// edit-workshop-portrait-unlit (that in the scene's own lighting),
+// edit-workshop-portrait-second (a second New Camera, which goes first: the
+// game's) and edit-workshop-portrait-other (looking back through the one it
+// displaced, the viewfinder saying so), edit-workshop-tools (the ribbon's
+// Tool menu, by category, held open),
+// edit-layout-wide, -floating, -minimized, -maximized and -rail (the Nodes
+// panel dragged wider, torn off, minimized with Select from List into the
+// tray, Select from List maximized, the rail reordered), edit-uv-window-minimized
+// (the docked UV window in the tray, the status line clear above it).
 // edit-physics (the Physics workspace as it opens), edit-physics-ragdoll (a
 // ragdoll made from the rig and picked), edit-physics-preview (that, falling in
 // the preview), edit-physics-rest (that, five seconds on, at rest on the grid),

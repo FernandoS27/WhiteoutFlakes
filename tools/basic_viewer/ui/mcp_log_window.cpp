@@ -1,6 +1,7 @@
 #include "ui/mcp_log_window.h"
 
 #include "app/viewer_app.h"
+#include "imgui_window_chrome.h"
 #include "localization.h"
 #include "mcp/mcp_host.h"
 
@@ -14,7 +15,7 @@ void DrawMcpLog(ViewerApp& app, bool* open) {
     if (!open || !*open)
         return;
     ImGui::SetNextWindowSize(ImVec2(820, 320), ImGuiCond_FirstUseEver);
-    if (!ImGui::Begin(i18n::tr("mcp.log.title"), open)) {
+    if (!BeginToolWindow(i18n::tr("mcp.log.title"), open)) {
         ImGui::End();
         return;
     }

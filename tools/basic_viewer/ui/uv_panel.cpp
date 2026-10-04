@@ -1,5 +1,6 @@
 #include "ui/uv_panel.h"
 #include "ui/hotkeys.h"
+#include "ui/widgets.h"
 
 #include "app/viewer_app.h"
 #include "documents/document_manager.h"
@@ -14,6 +15,7 @@
 #include "ui/ui_context.h"
 #include "ui/ui_layout.h"
 #include "ui/ui_metrics.h"
+#include "ui/workspace_layout.h"
 #include "ui/uv_overlay.h"
 
 #include <whiteout/models/wem/geometry/attributes.h>
@@ -98,14 +100,7 @@ void UvPanel::Build() {
     if (!overlay_.Active() || !session)
         return;
     // The Nodes inspector's frame, as every workspace's panel.
-    const ImGuiViewport* vp = ImGui::GetMainViewport();
-    const f32 top = ui::ChromeTop(app);
-    ImGui::SetNextWindowPos(ImVec2(vp->WorkPos.x + vp->WorkSize.x - ui::kNodePanelWidth, vp->WorkPos.y + top));
-    ImGui::SetNextWindowSize(ImVec2(ui::kNodePanelWidth, vp->WorkSize.y - top));
-    constexpr ImGuiWindowFlags kFlags = ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize |
-                                        ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings |
-                                        ImGuiWindowFlags_NoBringToFrontOnFocus;
-    if (ImGui::Begin(T("ribbon.mode.uv"), nullptr, kFlags)) {
+    if (ui::BeginSidePanel(app, Workspace::Uv, T("ribbon.mode.uv"))) {
         if (scrollEnd_)
             std::fill(std::begin(open_), std::end(open_), true);
         BuildHeader(*session);
@@ -171,8 +166,10 @@ const UvPanel::Stats& UvPanel::StatsOf(edit::EditSession& session) {
         }
         if (out.image.empty()) {
             const u32 image = edit::UvImageOf(document, session.ModelIndex(), session.Profile(), m, options.set);
-            if (image < document.textures.size())
+            if (image < document.textures.size()) {
                 out.image = std::filesystem::path(document.textures[image].path).filename().string();
+                out.imageIndex = image;
+            }
         }
     }
     out.stretchMean = stretchCount != 0 ? static_cast<f32>(stretchSum / stretchCount) : 0.0f;
@@ -204,6 +201,11 @@ void UvPanel::BuildHeader(edit::EditSession& session) {
     }
     const Stats& stats = StatsOf(session);
     const u32 resolution = options.packResolution != 0 ? options.packResolution : 1024;
+    if (stats.imageIndex != ~0u) {
+        ui::GoToButton(ctx_, "##gototexture", UiContext::GoToRequest::Kind::Texture, stats.imageIndex);
+        ImGui::SameLine(0.0f, ImGui::GetStyle().ItemInnerSpacing.x);
+        ImGui::AlignTextToFramePadding();
+    }
     ImGui::TextDisabled("%s", Say("uv.panel.header.counts", stats.image.empty() ? "-" : stats.image.c_str(),
                                   static_cast<int>(resolution), static_cast<int>(stats.islands),
                                   static_cast<int>(stats.touched))

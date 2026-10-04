@@ -7,6 +7,7 @@
 // ============================================================================
 
 #include "color_pack.h"
+#include "ui/ui_context.h"
 #include "whiteout/flakes/types.h"
 
 #include <imgui.h>
@@ -54,6 +55,17 @@ inline constexpr ImU32 kWarnRed = IM_COL32(230, 90, 80, 255);
 /// "<caption>: <detail>" in the error colour: a failed save or attach, said in
 /// the dialog that caused it.
 void ErrorText(const char* caption, const char* detail);
+
+/// The small arrow beside a field that names another object -- a material, a
+/// texture, a mesh, a node -- which opens object @p index in its
+/// own workspace (`UiContext::GoTo`), saying where in its tooltip. Disabled
+/// while the field names nothing.
+bool GoToButton(UiContext& ctx, const char* id, UiContext::GoToRequest::Kind kind, u32 index, bool enabled = true);
+/// The same between a field's frame and its label, the frame having been
+/// drawn `GoToFieldWidth()` wide with a hidden label: `[frame] > Label`, the
+/// label where it would have been without the arrow.
+void GoToThenLabel(UiContext& ctx, const char* label, UiContext::GoToRequest::Kind kind, u32 index, bool enabled);
+f32 GoToFieldWidth();
 
 // ---- The pointer's own words ----
 

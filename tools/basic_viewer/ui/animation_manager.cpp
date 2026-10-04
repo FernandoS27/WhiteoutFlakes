@@ -6,6 +6,7 @@
 #include "edit/anim_pose.h"
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
+#include "imgui_window_chrome.h"
 #include "localization.h"
 #include "ui/ui_context.h"
 #include "ui/ui_metrics.h"
@@ -88,7 +89,7 @@ void AnimationManager::Build() {
                              ImGuiCond_Appearing);
     char title[128];
     std::snprintf(title, sizeof(title), "%s###animationmanager", i18n::tr("animations.title"));
-    if (ImGui::Begin(title, &open_, ImGuiWindowFlags_NoCollapse))
+    if (ui::BeginToolWindow(title, &open_))
         BuildTable(*session);
     ImGui::End();
 }

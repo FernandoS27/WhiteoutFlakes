@@ -69,6 +69,7 @@ private:
         f32 stretchWorst = 0.0f;
         f32 density = 0.0f;
         std::string image;
+        u32 imageIndex = ~0u;
         u64 key = ~0ull;
     };
     const Stats& StatsOf(edit::EditSession& session);

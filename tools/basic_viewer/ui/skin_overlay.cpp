@@ -1490,7 +1490,7 @@ void SkinOverlay::DrawToolHint(edit::SkinTool tool) const {
     case edit::SkinTool::Select:
         break;
     }
-    const ui::Rect view = ui::ViewportRect(ctx_.app);
+    const ui::Rect view = ui::ViewportRectAboveTray(ctx_.app);
     const std::string hint = hotkeys::Expand(i18n::tr(key));
     const char* text = hint.c_str();
     const f32 pad = ImGui::GetStyle().FramePadding.x;

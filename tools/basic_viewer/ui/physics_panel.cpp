@@ -25,6 +25,7 @@
 #include "ui/ui_context.h"
 #include "ui/ui_layout.h"
 #include "ui/ui_metrics.h"
+#include "ui/workspace_layout.h"
 #include "ui/widgets.h"
 
 #include <imgui.h>
@@ -501,14 +502,6 @@ void PhysicsPanel::Build() {
     if (state.mode != ViewerMode::Edit || state.workspace != Workspace::Physics || !session ||
         session->ModelIndex() >= session->Document().models.size())
         return;
-    // The Nodes inspector's frame, exactly: the panels are never up together.
-    const ImGuiViewport* vp = ImGui::GetMainViewport();
-    const f32 top = ui::ChromeTop(app);
-    ImGui::SetNextWindowPos(ImVec2(vp->WorkPos.x + vp->WorkSize.x - ui::kNodePanelWidth, vp->WorkPos.y + top));
-    ImGui::SetNextWindowSize(ImVec2(ui::kNodePanelWidth, vp->WorkSize.y - top));
-    constexpr ImGuiWindowFlags kFlags = ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize |
-                                        ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings |
-                                        ImGuiWindowFlags_NoBringToFrontOnFocus;
     bool creating = false;
     // Arming *Choose faces*, however it was armed, brings Create ▸ Cloth up.
     edit::PhysicsViewOptions& view = session->PhysicsView();
@@ -517,7 +510,8 @@ void PhysicsPanel::Build() {
         category_ = kClothCategory;
     }
     choosingSeen_ = view.chooseFaces;
-    if (ImGui::Begin(T("ribbon.mode.physics"), nullptr, kFlags)) {
+    // The Nodes inspector's frame: the panels are never up together.
+    if (ui::BeginSidePanel(app, Workspace::Physics, T("ribbon.mode.physics"))) {
         if (app.Edit().PhysicsSimulating()) {
             BuildSimulateTabs(*session);
         } else if (ImGui::BeginTabBar("##physicstabs")) {
@@ -1976,6 +1970,10 @@ void PhysicsPanel::BuildHeader(edit::EditSession& session, u32 id) {
     const char* kind = "physics.inspector.body";
     if (const wem::PhysicsBody* body = physics.body(id)) {
         link(NodeName(model.nodes, body->node), {Kind::Bone, body->node}, 0);
+        // And the bone itself, where the rig is edited.
+        ui::GoToButton(ctx_, "##gotobone", UiContext::GoToRequest::Kind::Node, body->node,
+                       body->node < model.nodes.size());
+        ImGui::SameLine();
     } else if (const wem::PhysicsJoint* joint = physics.joint(id)) {
         // The held body first, then what holds it, as Blizzard names a joint.
         link(bodyName(joint->bodyB), {Kind::Body, joint->bodyB}, 1);

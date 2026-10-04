@@ -7,6 +7,7 @@
 // export bakes them.
 
 #include "ui/node_panel.h"
+#include "ui/widgets.h"
 
 #include "edit/edit_session.h"
 #include "edit/pose_stage_edits.h"
@@ -190,6 +191,8 @@ bool NodeInspector::BuildConstraint(edit::EditSession& session, wem::NodeTree& t
             return true;
         }
         Tip("edit.constraints.remove_source.tip");
+        ImGui::SameLine();
+        ui::GoToButton(ctx_, "##goto", UiContext::GoToRequest::Kind::Node, source.node, source.node < tree.size());
         ImGui::SameLine();
         if (link) {
             bool on = source.weight > 0.0f;

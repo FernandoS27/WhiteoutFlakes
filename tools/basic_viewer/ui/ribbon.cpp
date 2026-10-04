@@ -46,6 +46,7 @@
 #include "ui/physics_ribbon.h"
 #include "ui/uv_ribbon.h"
 #include "ui/widgets.h"
+#include "ui/workspace_layout.h"
 #include "whiteout/flakes/util/path_utf8.h"
 
 #include <imgui.h>
@@ -55,7 +56,9 @@
 #include <cstdio>
 #include <cstring>
 #include <initializer_list>
+#include <optional>
 #include <span>
+#include <utility>
 #include <vector>
 
 namespace whiteout::flakes {
@@ -358,13 +361,60 @@ void Ribbon::BuildRail() {
         if (mode == ViewerMode::Edit) {
             const Workspace active = ActiveWorkspace();
             const edit::EditSession* session = ctx_.app.Edit().Session();
-            for (const WorkspaceTab& tab : kWorkspaces) {
-                if (tab.needs == ViewerMode::Edit && mode != ViewerMode::Edit)
+            if (!ImGui::IsMouseDown(ImGuiMouseButton_Left) && !ImGui::IsMouseReleased(ImGuiMouseButton_Left))
+                railDragged_ = false;
+            const auto tabOf = [](Workspace w) -> const WorkspaceTab& {
+                return *std::find_if(kWorkspaces.begin(), kWorkspaces.end(),
+                                     [w](const WorkspaceTab& tab) { return tab.workspace == w; });
+            };
+            const auto shown = [&](Workspace w) {
+                const WorkspaceTab& tab = tabOf(w);
+                return !tab.offered || (session && tab.offered(*session));
+            };
+            // Preview heads the rail; the editing tabs follow in the order the
+            // user dragged them into (ui/workspace_layout.h).
+            std::vector<Workspace> defaults;
+            for (const WorkspaceTab& tab : kWorkspaces)
+                if (tab.workspace != Workspace::Preview)
+                    defaults.push_back(tab.workspace);
+            std::vector<Workspace> order = ui::ArrangedRail(defaults);
+            const WorkspaceTab& preview = tabOf(Workspace::Preview);
+            if (ui::RailTab(preview.id, preview.icon, i18n::tr(preview.key), active == Workspace::Preview))
+                ctx_.app.Edit().SetWorkspace(Workspace::Preview);
+            // Held and pulled past a neighbour: the two trade places, once the
+            // whole rail is drawn.
+            std::optional<std::pair<usize, usize>> trade;
+            for (usize i = 0; i < order.size(); ++i) {
+                const Workspace w = order[i];
+                if (!shown(w))
                     continue;
-                if (tab.offered && (!session || !tab.offered(*session)))
-                    continue;
-                if (ui::RailTab(tab.id, tab.icon, i18n::tr(tab.key), active == tab.workspace))
-                    ctx_.app.Edit().SetWorkspace(tab.workspace);
+                const WorkspaceTab& tab = tabOf(w);
+                const bool clicked = ui::RailTab(tab.id, tab.icon, i18n::tr(tab.key), active == w);
+                if (ImGui::IsItemClicked(ImGuiMouseButton_Right))
+                    ImGui::OpenPopup("##railorder");
+                if (ImGui::IsItemActive() && !ImGui::IsItemHovered()) {
+                    const f32 y = ImGui::GetIO().MousePos.y;
+                    const i32 step = y < ImGui::GetItemRectMin().y ? -1 : y > ImGui::GetItemRectMax().y ? 1 : 0;
+                    for (i32 j = static_cast<i32>(i) + step; step != 0 && j >= 0 && j < static_cast<i32>(order.size());
+                         j += step) {
+                        if (shown(order[static_cast<usize>(j)])) {
+                            trade = std::make_pair(i, static_cast<usize>(j));
+                            break;
+                        }
+                    }
+                }
+                if (clicked && !railDragged_)
+                    ctx_.app.Edit().SetWorkspace(w);
+            }
+            if (trade) {
+                std::swap(order[trade->first], order[trade->second]);
+                railDragged_ = true;
+                ui::SetRailOrder(order);
+            }
+            if (ImGui::BeginPopup("##railorder")) {
+                if (ImGui::MenuItem(i18n::tr("rail.reset_order")))
+                    ui::SetRailOrder({});
+                ImGui::EndPopup();
             }
         }
     }
@@ -563,9 +613,25 @@ void Ribbon::BuildEditGroup() {
 // tooltip, as Merge's is.
 void Ribbon::BuildWorkshopGroup() {
     ViewerApp& app = ctx_.app;
-    const bool merging = app.Edit().Workshop().tool == WorkshopState::Tool::SceneMerge;
-    const bool portrait = app.Edit().Workshop().tool == WorkshopState::Tool::Portrait;
+    const WorkshopState::Tool tool = app.Edit().Workshop().tool;
+    const bool merging = tool == WorkshopState::Tool::SceneMerge;
+    const bool portrait = tool == WorkshopState::Tool::Portrait;
     ui::RibbonGroup(i18n::tr("ribbon.group.workshop"), ui::Icon::Merge, [&] {
+        // Which tool, by category, as the panel's picker lists them.
+        const WorkshopToolInfo& current = WorkshopToolOf(tool);
+        const bool openTools = ui::RibbonButton("##workshop.tool", current.icon, i18n::tr(current.key), true, false);
+        const ui::PopupAnchor toolsAnchor = ui::ItemPopupAnchor();
+        if (openTools)
+            ImGui::OpenPopup("##workshoptools");
+        if (ShotHolds("##workshoptools"))
+            ImGui::OpenPopup("##workshoptools", ImGuiPopupFlags_NoReopen);
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("%s", i18n::tr("workshop.tool.tip"));
+        ui::SetNextPopupUnder(toolsAnchor);
+        if (ImGui::BeginPopup("##workshoptools")) {
+            WorkshopPanel::BuildToolList(app, true);
+            ImGui::EndPopup();
+        }
         // The Portrait Maker takes nothing in: its camera is the model's own.
         if (portrait) {
             if (ui::RibbonButton("##workshop.portrait.new", ui::Icon::Nodes, i18n::tr("portrait.camera.new"), true,
@@ -593,6 +659,9 @@ void Ribbon::BuildWorkshopGroup() {
                 ImGui::SetTooltip("%s", i18n::tr("merge.storage.tip"));
             return;
         }
+        // The rest take nothing in but Anim Transfer, whose donor this is.
+        if (tool != WorkshopState::Tool::AnimTransfer)
+            return;
         if (ui::RibbonButton("##workshop.pick", ui::Icon::Open, i18n::tr("workshop.donor.pick"), true, false))
             WorkshopPanel::PickDonor(app);
         if (ImGui::IsItemHovered())

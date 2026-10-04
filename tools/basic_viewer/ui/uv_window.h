@@ -1,10 +1,10 @@
 #pragma once
 
 // The UV window (EDIT_MODE_UV_DESIGN.md §10.1): the active set's layout over
-// its texture, in a window that floats over the 3D view as the Curve Editor's
-// does. Islands, cuts, marks, free islands dashed, pins, stretch; the pick,
-// the marquee and the gizmo; navigation; the toolbar, the tool strip and the
-// status line (EDIT_MODE_UV_REDESIGN.md §6.3).
+// its texture, docked against the 3D view's left or floating over it
+// (ui/workspace_layout.h). Islands, cuts, marks, free islands dashed, pins,
+// stretch; the pick, the marquee and the gizmo; navigation; the toolbar, the
+// tool strip and the status line (EDIT_MODE_UV_REDESIGN.md §6.3).
 
 #include "edit/uv_edits.h"
 #include "ui/drag_select.h"
@@ -51,8 +51,9 @@ public:
     bool Hovered() const {
         return hovered_;
     }
-    /// The harness's: the window full height over the 3D view's left, @p inset
-    /// from its edge and @p share of its width wide, as an artist might drag it.
+    /// The harness's: the window floated full height over the 3D view's left,
+    /// @p inset from its edge and @p share of its width wide, as an artist
+    /// might drag it.
     void PlaceForShot(f32 inset, f32 share) {
         shotPlace_ = Vector2f{inset, share};
     }

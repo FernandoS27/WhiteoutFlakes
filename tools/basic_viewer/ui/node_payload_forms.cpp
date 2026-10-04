@@ -44,6 +44,7 @@
 namespace whiteout::flakes {
 
 namespace wem = ::whiteout::models::wem;
+using GoTo = UiContext::GoToRequest::Kind;
 
 namespace {
 
@@ -441,7 +442,7 @@ public:
                           slots && i < slots->size() ? (*slots)[i].c_str() : "");
             return std::string(buffer);
         };
-        Index(key, slot, slots ? static_cast<u32>(slots->size()) : 0u, label);
+        Index(key, slot, slots ? static_cast<u32>(slots->size()) : 0u, label, GoTo::Material);
     }
     /// A `Document::textures` index.
     void Texture(const char* key, u32& texture) {
@@ -462,7 +463,9 @@ public:
             bool changed = false;
             const f32 thumb = ImGui::GetFrameHeight();
             const std::string preview = v < textures.size() ? label(v) : std::string(T("edit.panel.none"));
-            if (ImGui::BeginCombo(T(key), preview.c_str())) {
+            ImGui::SetNextItemWidth(ui::GoToFieldWidth());
+            const bool open = ImGui::BeginCombo("##value", preview.c_str());
+            if (open) {
                 if (ImGui::Selectable(T("edit.panel.none"), v == wem::kInvalidIndex)) {
                     v = wem::kInvalidIndex;
                     changed = true;
@@ -482,6 +485,7 @@ public:
                 }
                 ImGui::EndCombo();
             }
+            ui::GoToThenLabel(panel_.ctx_, T(key), GoTo::Texture, v, v < textures.size());
             return changed;
         });
     }
@@ -492,7 +496,8 @@ public:
             bool changed = false;
             const std::string preview = v < tree_.size() ? NodeInspector::NodeLabel(tree_, v)
                                                          : std::string(T("edit.panel.none"));
-            if (ImGui::BeginCombo(T(key), preview.c_str())) {
+            ImGui::SetNextItemWidth(ui::GoToFieldWidth());
+            if (ImGui::BeginCombo("##value", preview.c_str())) {
                 if (ImGui::Selectable(T("edit.panel.none"), v == wem::kInvalidNode)) {
                     v = wem::kInvalidNode;
                     changed = true;
@@ -509,6 +514,7 @@ public:
                 }
                 ImGui::EndCombo();
             }
+            ui::GoToThenLabel(panel_.ctx_, T(key), GoTo::Node, v, v < tree_.size());
             return changed;
         });
     }
@@ -759,12 +765,16 @@ private:
         ImGui::PopID();
     }
 
+    /// An index into a list of @p count; with @p go, an arrow beside it opens
+    /// what it names in that object's workspace.
     template <class Label>
-    void Index(const char* key, u32& index, u32 count, Label&& label) {
+    void Index(const char* key, u32& index, u32 count, Label&& label, GoTo go = GoTo::None) {
         Discrete(key, index, [&](u32& v) {
             bool changed = false;
             const std::string preview = v < count ? label(v) : std::string(T("edit.panel.none"));
-            if (ImGui::BeginCombo(T(key), preview.c_str())) {
+            if (go != GoTo::None)
+                ImGui::SetNextItemWidth(ui::GoToFieldWidth());
+            if (ImGui::BeginCombo(go != GoTo::None ? "##value" : T(key), preview.c_str())) {
                 if (ImGui::Selectable(T("edit.panel.none"), v == wem::kInvalidIndex)) {
                     v = wem::kInvalidIndex;
                     changed = true;
@@ -779,6 +789,8 @@ private:
                 }
                 ImGui::EndCombo();
             }
+            if (go != GoTo::None)
+                ui::GoToThenLabel(panel_.ctx_, T(key), go, v, v < count);
             return changed;
         });
     }

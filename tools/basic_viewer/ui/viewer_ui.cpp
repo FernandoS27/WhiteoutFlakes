@@ -1,4 +1,5 @@
 #include "ui/viewer_ui.h"
+#include "edit/effect_edits.h"
 #include "edit/effect_stage_doc.h"
 #include "edit/uv_edits.h"
 
@@ -27,6 +28,7 @@
 #include "edit/track_set_edits.h"
 #include "imgui_ribbon.h"
 #include "imgui_viewcube.h"
+#include "imgui_window_chrome.h"
 #include "io/file_content_provider.h"
 #include "io/wem/wem_profiles.h"
 #include "localization.h"
@@ -44,6 +46,7 @@
 #include "ui/tab_bar.h"
 #include "ui/ui_layout.h"
 #include "ui/ui_metrics.h"
+#include "ui/workspace_layout.h"
 #include "whiteout/flakes/util/path_utf8.h"
 
 #include <imgui.h>
@@ -135,7 +138,7 @@ ViewerUI::ViewerUI(ViewerApp& app)
       keyProperties_(ctx_),
       curveEditor_(ctx_, keyProperties_),
       menuBar_(ctx_, openDialog_, exportDialogs_, exportWindow_, settings_, animationManager_, curveEditor_,
-               hotkeys_),
+               hotkeys_, interfaceWindow_),
       meshOverlay_(ctx_),
       elementOverlay_(ctx_),
       uvOverlay_(ctx_, elementOverlay_, meshOverlay_), uvWindow_(ctx_, uvOverlay_), uvPanel_(ctx_, uvOverlay_, materialPanel_),
@@ -174,12 +177,24 @@ ViewerUI::ViewerUI(ViewerApp& app)
 
 void ViewerUI::BuildFrame() {
     ViewerApp& app = ctx_.app;
+    // Before any window: the words on the windows' title-bar buttons, and the
+    // view a maximized one fills.
+    ui::WindowChromeText chrome;
+    chrome.minimize = i18n::tr("window.minimize");
+    chrome.maximize = i18n::tr("window.maximize");
+    chrome.restore = i18n::tr("window.restore");
+    chrome.close = i18n::tr("app.close");
+    chrome.trayRestore = i18n::tr("window.tray.restore");
+    chrome.trayClose = i18n::tr("app.close");
+    FollowGoTo();
+    const ui::Rect view = ui::ViewportRect(app);
+    ui::SetWindowChrome(chrome, view.min, view.max);
     // Before the ribbon, so a key and the button beside it cannot disagree
     // about the journal within one frame.
     HandleShortcuts();
     ribbon_.Build();
-    if (const i32 tab = BuildTabBar(app); tab >= 0)
-        ctx_.closeTabRequested = tab;
+    for (const i32 tab : BuildTabBar(app, tabMenuShot_).close)
+        QueueTabClose(tab);
     // Right after the ribbon, per §11: the inspector's claim on the mouse has to
     // be established before the node overlay hit-tests.
     nodeInspector_.Build();
@@ -205,6 +220,7 @@ void ViewerUI::BuildFrame() {
         BuildViewCube();
     settings_.Build();
     hotkeys_.Build();
+    interfaceWindow_.Build();
     animationWindow_.Build();
     animationManager_.Build();
     // The Scene Merger's options float over the view, which stays usable.
@@ -239,6 +255,11 @@ void ViewerUI::BuildFrame() {
     }
     ui::DrawMcpLog(app, &menuBar_.ShowMcpLog());
 #endif
+    // After every window that can be minimized into it.
+    {
+        const ui::Rect tray = ui::ViewportRect(app);
+        ui::DrawWindowTray(tray.min, tray.max);
+    }
     // The viewport overlay comes after every panel: it draws into the background
     // draw list (under all of them) and hit-tests against what they claimed.
     // The wheel is built after the overlay but claims the mouse ahead of it:
@@ -308,6 +329,90 @@ void ViewerUI::BuildFrame() {
                         i18n::languageCode(i18n::Localizer::instance().current()), portraitOverlay_.Held());
         ctx_.settingsDirty = false;
     }
+}
+
+// The workspace layout (ui/workspace_layout.h, imgui_window_chrome.h), in
+// Nodes: `-wide` its panel dragged to 520 pixels, `-floating` torn off,
+// `-minimized` it and Select from List waiting in the tray, `-maximized` Select
+// from List filling the view, `-rail` the rail's tabs dragged into another
+// order (Workshop first, Mesh last).
+bool ViewerUI::OpenLayoutForShot(std::string_view panel) {
+    ViewerApp& app = ctx_.app;
+    if (!app.Edit().Enter())
+        return false;
+    app.Edit().SetWorkspace(Workspace::Nodes);
+    if (panel == "edit-layout-wide") {
+        ui::ArrangePanelForShot(Workspace::Nodes, 520.0f, false, false);
+    } else if (panel == "edit-layout-floating") {
+        ui::ArrangePanelForShot(Workspace::Nodes, 0.0f, true, false, ImVec2(520.0f, 210.0f), ImVec2(330.0f, 470.0f));
+    } else if (panel == "edit-layout-minimized") {
+        nodeList_.Open();
+        ui::ArrangePanelForShot(Workspace::Nodes, 0.0f, false, true);
+        ui::SetWindowMinimized(ImHashStr("###nodelist"), true);
+    } else if (panel == "edit-layout-maximized") {
+        nodeList_.Open();
+        ui::SetWindowMaximized(ImHashStr("###nodelist"), true);
+    } else if (panel == "edit-layout-rail") {
+        ui::SetRailOrder({Workspace::Workshop, Workspace::Nodes, Workspace::Uv, Workspace::Skin, Workspace::Physics,
+                          Workspace::Materials, Workspace::Effects, Workspace::Animations, Workspace::Profiles,
+                          Workspace::Mesh});
+    } else {
+        return false;
+    }
+    return true;
+}
+
+void ViewerUI::FollowGoTo() {
+    using Kind = UiContext::GoToRequest::Kind;
+    const UiContext::GoToRequest go = std::exchange(ctx_.goTo, UiContext::GoToRequest{});
+    ViewerApp& app = ctx_.app;
+    edit::EditSession* session = app.Edit().Session();
+    if (go.kind == Kind::None || !session || !session->Nodes())
+        return;
+    const wem::Document& document = session->Document();
+    const u32 model = session->ModelIndex();
+    Workspace to = Workspace::Nodes;
+    switch (go.kind) {
+    case Kind::Node: {
+        if (go.index >= session->Nodes()->size())
+            return;
+        session->Selection().Set(go.index);
+        // An emitter's own workspace is Effects, where the profile has one.
+        const wem::ProfileId profile = session->DrawnProfile();
+        const bool effect = edit::ResolveEffect(document, model, profile, go.index) == go.index &&
+                            edit::CreatableNodeKind(profile, session->Nodes()->nodes[go.index].kind);
+        to = effect ? Workspace::Effects : Workspace::Nodes;
+        if (to == Workspace::Nodes)
+            nodeInspector_.ShowEditTab();
+        break;
+    }
+    case Kind::Mesh:
+        if (go.index >= document.models[model].meshes.size())
+            return;
+        session->SetLevel(edit::MeshLevel::Mesh);
+        session->MeshPicks().Set(go.index);
+        to = Workspace::Mesh;
+        break;
+    case Kind::Material:
+        if (go.index >= document.models[model].materialSlots.size())
+            return;
+        session->MaterialPicks().slot = go.index;
+        materialPanel_.ShowTab(MaterialPanel::Tab::Materials);
+        to = Workspace::Materials;
+        break;
+    case Kind::Texture:
+        if (go.index >= document.textures.size())
+            return;
+        session->MaterialPicks().texture = go.index;
+        materialPanel_.ShowTab(MaterialPanel::Tab::Textures);
+        to = Workspace::Materials;
+        break;
+    case Kind::None:
+        return;
+    }
+    app.Edit().SetWorkspace(to);
+    // A panel the user minimized comes back to show what it was sent to.
+    ui::RevealSidePanel(to);
 }
 
 void ViewerUI::KeepEditState() {
@@ -1412,22 +1517,44 @@ void ViewerUI::AskUnsaved(Closing kind, i32 tab) {
     ImGui::OpenPopup("##unsaved");
 }
 
+void ViewerUI::QueueTabClose(i32 tab) {
+    const Document* document = ctx_.app.Documents().At(tab);
+    if (document && std::find(closeQueue_.begin(), closeQueue_.end(), document->scene) == closeQueue_.end())
+        closeQueue_.push_back(document->scene);
+}
+
 void ViewerUI::BuildUnsavedModal() {
     ViewerApp& app = ctx_.app;
+    if (ctx_.closeTabRequested >= 0)
+        QueueTabClose(ctx_.closeTabRequested);
     // A mode that silently throws away edits is a bug report; one that asks
     // about a buffer that matches its file is noise. A request raised while
-    // the prompt is up is dropped: the modal is answered first.
+    // the prompt is up is dropped, a tab's close waits: the modal is answered
+    // first.
     if (closing_ == Closing::None) {
         if (ctx_.closeEditorRequested) {
             if (app.Edit().Unsaved(app.Documents().ActiveIndex()))
                 AskUnsaved(Closing::Editor, app.Documents().ActiveIndex());
             else
                 app.Edit().CloseEditor();
-        } else if (ctx_.closeTabRequested >= 0) {
-            if (app.Edit().Unsaved(ctx_.closeTabRequested))
-                AskUnsaved(Closing::Tab, ctx_.closeTabRequested);
-            else
-                app.CloseDocument(ctx_.closeTabRequested);
+        } else if (!closeQueue_.empty()) {
+            // The tabs without edits go at once; the first with edits asks,
+            // and the rest wait for its answer.
+            while (!closeQueue_.empty()) {
+                const renderer::SceneId scene = closeQueue_.front();
+                closeQueue_.erase(closeQueue_.begin());
+                i32 tab = -1;
+                for (i32 i = 0; i < app.Documents().Count() && tab < 0; ++i)
+                    if (app.Documents().At(i)->scene == scene)
+                        tab = i;
+                if (tab < 0)
+                    continue;
+                if (app.Edit().Unsaved(tab)) {
+                    AskUnsaved(Closing::Tab, tab);
+                    break;
+                }
+                app.CloseDocument(tab);
+            }
         } else if (ctx_.quitRequested) {
             closing_ = Closing::Viewer;
             declined_.clear();
@@ -1493,9 +1620,11 @@ void ViewerUI::BuildUnsavedModal() {
     const Closing kind = closing_;
     closing_ = Closing::None;
     // A cancelled picker or a failed write closes nothing: the edits are still
-    // only in the buffer.
-    if (answer == Answer::Cancel || (answer == Answer::Save && !exportDialogs_.Save()))
+    // only in the buffer, and the tabs queued after it stay too.
+    if (answer == Answer::Cancel || (answer == Answer::Save && !exportDialogs_.Save())) {
+        closeQueue_.clear();
         return;
+    }
     switch (kind) {
     case Closing::Editor:
         app.Edit().CloseEditor();
@@ -1515,6 +1644,8 @@ void ViewerUI::BuildUnsavedModal() {
 }
 
 bool ViewerUI::OpenPanelForShot(std::string_view panel) {
+    // Whatever the user arranged, a shot is of the default layout.
+    ui::UseDefaultLayoutForShot();
     struct MenuShot {
         std::string_view name;
         const char* key;
@@ -1684,6 +1815,20 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
             menuBar_.HoldMenuOpen(m.key);
             return true;
         }
+    }
+    // Preferences > Interface, `-reset` with its question up; the active
+    // tab's menu.
+    if (panel == "interface") {
+        interfaceWindow_.Open();
+        return true;
+    }
+    if (panel == "interface-reset") {
+        interfaceWindow_.AskResetForShot();
+        return true;
+    }
+    if (panel == "tab-menu") {
+        tabMenuShot_ = true;
+        return true;
     }
     if (panel == "viewport-menu") {
         viewportMenu_.HoldOpenForShot();
@@ -2162,6 +2307,8 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
         return OpenUvForShot(panel);
     if (panel.rfind("edit-workshop", 0) == 0)
         return OpenWorkshopForShot(panel);
+    if (panel.rfind("edit-layout", 0) == 0)
+        return OpenLayoutForShot(panel);
     // The Animations workspace (EDIT_MODE_ANIMATIONS_DESIGN.md §14, A7): the
     // model in its Stand at 40 % and at 0 — two POSES, not two labels, because a
     // correct picture of a frozen model passes every other check — Manage
@@ -2409,6 +2556,11 @@ bool ViewerUI::OpenUvForShot(std::string_view panel) {
     }
     if (panel == "edit-uv-hover") {
         uvWindow_.Frame();
+        return true;
+    }
+    // The window in the tray, and the status line clear above it.
+    if (panel == "edit-uv-window-minimized") {
+        ui::ArrangeLeftPanelForShot(0.0f, false, true);
         return true;
     }
     if (panel == "edit-uv-mesh-pick") {
@@ -2703,12 +2855,25 @@ bool ViewerUI::OpenWorkshopForShot(std::string_view panel) {
         app.Edit().TouchWorkshop();
         return panel != "edit-workshop-rescaled" || app.Edit().RescaleScene(2.0f);
     }
+    if (panel == "edit-workshop-tools") {
+        app.Edit().Workshop().tool = WorkshopState::Tool::SceneRescale;
+        ribbon_.HoldPopupOpen("##workshoptools");
+        return true;
+    }
     if (panel.rfind("edit-workshop-portrait", 0) == 0) {
         WorkshopState& ws = app.Edit().Workshop();
         ws.tool = WorkshopState::Tool::Portrait;
         ws.portraitLighting = panel != "edit-workshop-portrait-unlit";
         if (panel != "edit-workshop-portrait")
             PortraitOverlay::NewCamera(app);
+        // A second New Camera goes first, as the game's camera; `-other`
+        // looks back through the one it displaced.
+        if (panel == "edit-workshop-portrait-second" || panel == "edit-workshop-portrait-other") {
+            const std::string first = ws.portraitCameraName;
+            PortraitOverlay::NewCamera(app);
+            if (panel == "edit-workshop-portrait-other")
+                ws.portraitCameraName = first;
+        }
         return true;
     }
     // The Merge Options window on the donor, at a tab: Objects with the first

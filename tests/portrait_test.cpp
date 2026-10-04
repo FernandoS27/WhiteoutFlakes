@@ -24,6 +24,8 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <cmath>
+#include <filesystem>
+#include <fstream>
 #include <memory>
 #include <string>
 #include <variant>
@@ -318,4 +320,43 @@ TEST_CASE("the viewfinder's moves keep what they promise", "[portrait]") {
     CHECK(closer.eye.x == Approx(50.0f));
     CHECK(closer.target.x == Approx(0.0f));
     CHECK(edit::DollyAim(aim, 0.001f, 8.0f).eye.x == Approx(8.0f));
+}
+
+TEST_CASE("a profile's portrait camera is the first of its own file", "[portrait]") {
+    // Front in no file of the drawn profile: its file's first camera is Side,
+    // and Make Portrait Camera swaps with Side, never with Front.
+    wem::Document document = Import(Subject());
+    wem::NodeTree& tree = document.models[0].nodes;
+    const wem::ProfileId profile = document.defaultProfile;
+    std::vector<u32> cameras = edit::CameraNodes(tree);
+    REQUIRE(cameras.size() == 2);
+    tree.nodes[cameras[0]].profiles &= ~wem::ProfileBit(profile);
+    wem::Node third = tree.nodes[cameras[1]];
+    third.name = "Third";
+    const u32 added = tree.add(std::move(third));
+
+    REQUIRE(edit::CameraNodes(tree, profile) == std::vector<u32>{cameras[1], added});
+    CHECK_FALSE(edit::MakePortraitCamera(document, 0, cameras[1], profile));
+    REQUIRE(edit::MakePortraitCamera(document, 0, added, profile));
+    const std::vector<u32> after = edit::CameraNodes(tree, profile);
+    CHECK(tree.nodes[after.front()].name == "Third");
+    CHECK(tree.nodes[cameras[0]].name == "Front");
+}
+
+TEST_CASE("a _Portrait model beside the file is the one the game shows", "[portrait]") {
+    const std::filesystem::path dir = std::filesystem::temp_directory_path() / "wdx_portrait_sibling";
+    std::error_code error;
+    std::filesystem::remove_all(dir, error);
+    std::filesystem::create_directories(dir, error);
+    const auto touch = [&](const char* name) { std::ofstream(dir / name) << "x"; };
+    touch("Footman.mdx");
+    touch("Knight.mdx");
+    touch("Knight_Portrait.mdx");
+
+    CHECK(edit::PortraitSiblingOf(dir / "Footman.mdx").empty());
+    CHECK(edit::PortraitSiblingOf(dir / "Knight.mdx").filename() == "Knight_Portrait.mdx");
+    // A portrait model has no portrait of its own.
+    CHECK(edit::PortraitSiblingOf(dir / "Knight_Portrait.mdx").empty());
+    CHECK(edit::PortraitSiblingOf({}).empty());
+    std::filesystem::remove_all(dir, error);
 }

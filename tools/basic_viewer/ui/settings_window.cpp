@@ -1,6 +1,7 @@
 #include "ui/settings_window.h"
 
 #include "app/viewer_app.h"
+#include "imgui_window_chrome.h"
 #include "io/file_content_provider.h"
 #include "localization.h"
 #include "renderer/render_service.h"
@@ -31,7 +32,7 @@ void SettingsWindow::Build() {
     if (!open_)
         return;
     ImGui::SetNextWindowSize(ImVec2(ui::kSettingsWindowWidth, ui::kSettingsWindowHeight), ImGuiCond_FirstUseEver);
-    if (!ImGui::Begin(i18n::tr("settings.title"), &open_)) {
+    if (!ui::BeginToolWindow(i18n::tr("settings.title"), &open_)) {
         ImGui::End();
         return;
     }

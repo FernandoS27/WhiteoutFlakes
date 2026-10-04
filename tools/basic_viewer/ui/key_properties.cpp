@@ -1,5 +1,6 @@
 #include "ui/key_properties.h"
 
+#include "imgui_window_chrome.h"
 #include "ui/track_controls.h"
 
 #include "app/viewer_app.h"
@@ -130,7 +131,7 @@ void KeyProperties::Build() {
     bool open = true;
     char title[128];
     std::snprintf(title, sizeof(title), "%s###keyproperties", T("key.title"));
-    if (ImGui::Begin(title, &open, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings))
+    if (ui::BeginToolWindow(title, &open, ImGuiWindowFlags_NoSavedSettings))
         BuildBody(*session, *view);
     ImGui::End();
     if (!open)

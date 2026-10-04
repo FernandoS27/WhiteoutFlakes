@@ -53,9 +53,21 @@ struct UiContext {
     /// While Create Key is up, the pose it would paste. The node overlay draws
     /// it as a ghost of the selection's subtree, a frame later.
     const edit::NodePose* createKeySource = nullptr;
+    /// A go-to button (ui::GoToButton) was pressed: the object to open in its
+    /// own workspace. Raised by any panel and carried out by ViewerUI as the
+    /// next frame starts, so a panel is never torn down under its own click.
+    struct GoToRequest {
+        enum class Kind : u8 { None, Node, Mesh, Material, Texture };
+        Kind kind = Kind::None;
+        u32 index = ~0u;
+    };
+    GoToRequest goTo;
 
     void MarkSettingsDirty() {
         settingsDirty = true;
+    }
+    void GoTo(GoToRequest::Kind kind, u32 index) {
+        goTo = {kind, index};
     }
 };
 

@@ -12,7 +12,7 @@
 #define WIN32_LEAN_AND_MEAN
 // clang-format off
 #include <windows.h>      // must precede shellapi.h — it defines the types it uses
-#include <shellapi.h>     // CommandLineToArgvW
+#include <shellapi.h>     // CommandLineToArgvW, ShellExecuteW
 // clang-format on
 #endif
 
@@ -142,6 +142,22 @@ void ConfigurePipelineCache() {
 
     const std::string u8 = io::PathToUtf8(cachePath);
     gfx::SetPipelineCachePath(u8.c_str());
+}
+
+void RevealInFileBrowser(const fs::path& file) {
+    std::error_code error;
+    const fs::path absolute = fs::absolute(file, error);
+    const fs::path& shown = error ? file : absolute;
+#if defined(_WIN32)
+    // Wide all the way, so a path outside the ANSI code page survives, and no
+    // console flashes up as std::system's would.
+    const std::wstring args = L"/select,\"" + shown.wstring() + L"\"";
+    ::ShellExecuteW(nullptr, L"open", L"explorer.exe", args.c_str(), nullptr, SW_SHOWNORMAL);
+#elif defined(__APPLE__)
+    std::system(("open -R \"" + shown.string() + "\"").c_str());
+#else
+    std::system(("xdg-open \"" + shown.parent_path().string() + "\"").c_str());
+#endif
 }
 
 } // namespace whiteout::flakes::platform

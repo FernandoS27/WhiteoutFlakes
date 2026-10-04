@@ -10,6 +10,7 @@
 #include "ui/ui_context.h"
 #include "ui/ui_layout.h"
 #include "ui/ui_metrics.h"
+#include "ui/workspace_layout.h"
 
 #include <imgui.h>
 
@@ -69,17 +70,8 @@ void ProfilePanel::Build() {
     if (state.mode != ViewerMode::Edit || state.workspace != Workspace::Profiles || !session)
         return;
 
-    // The Nodes inspector's frame, exactly: the panels are never up together.
-    const ImGuiViewport* vp = ImGui::GetMainViewport();
-    const f32 top = ui::ChromeTop(app);
-    ImGui::SetNextWindowPos(
-        ImVec2(vp->WorkPos.x + vp->WorkSize.x - ui::kNodePanelWidth, vp->WorkPos.y + top));
-    ImGui::SetNextWindowSize(ImVec2(ui::kNodePanelWidth, vp->WorkSize.y - top));
-    constexpr ImGuiWindowFlags kFlags = ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize |
-                                        ImGuiWindowFlags_NoCollapse |
-                                        ImGuiWindowFlags_NoSavedSettings |
-                                        ImGuiWindowFlags_NoBringToFrontOnFocus;
-    if (ImGui::Begin(T("ribbon.mode.profiles"), nullptr, kFlags)) {
+    // The Nodes inspector's frame: the panels are never up together.
+    if (ui::BeginSidePanel(app, Workspace::Profiles, T("ribbon.mode.profiles"))) {
         Note("profiles.panel.intro");
         ImGui::Spacing();
         BuildList(*session);

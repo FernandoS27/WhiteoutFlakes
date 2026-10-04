@@ -58,6 +58,12 @@ inline constexpr f32 kNodePanelWidth = 320.0f;
 /// The Workshop's panel, in the same place and wider: its equivalence tree is
 /// two node names a row. Its donor picker's list.
 inline constexpr f32 kWorkshopPanelWidth = 440.0f;
+/// How narrow and how wide (a share of the window) a docked panel's left edge
+/// drags it, and how near the right edge a floating one has to be let go to
+/// dock (ui/workspace_layout.h).
+inline constexpr f32 kSidePanelMinWidth = 240.0f;
+inline constexpr f32 kSidePanelMaxShare = 0.6f;
+inline constexpr f32 kSidePanelDockReach = 32.0f;
 /// Anim Layers' weight graph, across the Workshop panel.
 inline constexpr f32 kLayerGraphHeight = 160.0f;
 /// Anim Layers' strip: the names column, and a bar's row in frame heights.

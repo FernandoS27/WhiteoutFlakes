@@ -6,6 +6,7 @@
 #include "edit/anim_pose.h"
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
+#include "imgui_window_chrome.h"
 #include "localization.h"
 #include "ui/node_overlay.h"
 #include "ui/ui_context.h"
@@ -75,7 +76,7 @@ void CreateKeyDialog::Build() {
     ImGui::SetNextWindowPos(vp->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
     char title[128];
     std::snprintf(title, sizeof(title), "%s###createkey", i18n::tr("createkey.title"));
-    if (!ImGui::Begin(title, &open_, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_AlwaysAutoResize)) {
+    if (!ui::BeginToolWindow(title, &open_, ImGuiWindowFlags_AlwaysAutoResize)) {
         ImGui::End();
         return;
     }

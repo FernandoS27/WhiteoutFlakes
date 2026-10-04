@@ -6,7 +6,7 @@
 // The ribbon, the mode rail, the document tab strip and the Nodes inspector all
 // OVERLAY the render target rather than reflowing it — the scene fills the
 // target and `Viewport` has no sub-rect — so "the viewport" is a rectangle
-// nobody stores. It is these four subtractions, and they live here because two
+// nobody stores. It is these subtractions, and they live here because two
 // callers have to agree on them: the inspector places itself against the right
 // edge, and the view cube sits in the corner the inspector leaves.
 // ============================================================================
@@ -35,9 +35,14 @@ struct Rect {
 f32 ChromeTop(const ViewerApp& app);
 
 /// What the right-edge panel takes off the view — the Nodes inspector, the
-/// Materials panel or the Animations panel, which share one frame — and zero
-/// while none is up.
+/// Materials panel or the Animations panel, which share one frame — at the
+/// width the user dragged it to, and zero while none is up, or while it floats
+/// or is minimized (ui/workspace_layout.h).
 f32 InspectorWidth(const ViewerApp& app);
+
+/// What the UV window takes off the left of the view while the UV workspace
+/// has it up and docked (ui/workspace_layout.h); zero otherwise.
+f32 LeftPanelWidth(const ViewerApp& app);
 
 /// The strip under the 3D view: the Animations workspace's timeline, the Skin
 /// workspace's pose strip, the Nodes and Mesh transform bar, the Workshop's
@@ -88,8 +93,12 @@ struct PhysicsStripRows {
 PhysicsStripRows PhysicsStripHeights(const ViewerApp& app);
 
 /// The 3D view's screen rectangle: the main viewport, less the strips above and
-/// below it, the rail beside it and the inspector opposite.
+/// below it, the rail and the UV window beside it and the inspector opposite.
 Rect ViewportRect(const ViewerApp& app);
+/// The same less the window tray along its bottom (imgui_window_chrome.h):
+/// where a box pinned to the view's foot goes, so it never covers a minimized
+/// window's button. Read after the tray is drawn.
+Rect ViewportRectAboveTray(const ViewerApp& app);
 
 /// Point the free camera at a RENDER-space box and pull it back far enough that
 /// the box's sphere fills the narrower of the view's two angles: 3ds Max's Zoom

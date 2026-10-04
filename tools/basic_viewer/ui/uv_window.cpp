@@ -14,6 +14,7 @@
 #include "ui/ui_layout.h"
 #include "ui/uv_overlay.h"
 #include "ui/wheel_popup.h"
+#include "ui/workspace_layout.h"
 
 #include <whiteout/models/wem/geometry/attributes.h>
 #include <whiteout/models/wem/geometry/uv/flatten.h>
@@ -247,22 +248,17 @@ void UvWindow::Build() {
     }
     const edit::ElementScope scope = overlay_.Scope(*session);
 
-    // Over the right half of the view, full height, the first time; ImGui
-    // keeps it where it is put after that (§10.1).
-    const ui::Rect view = ui::ViewportRect(ctx_.app);
-    const f32 width = view.max.x - view.min.x;
-    const f32 height = view.max.y - view.min.y;
-    ImGui::SetNextWindowPos(ImVec2(view.min.x + width * 0.5f, view.min.y), ImGuiCond_Once);
-    ImGui::SetNextWindowSize(ImVec2(width * 0.5f, height), ImGuiCond_Once);
     if (shotPlace_.y > 0.0f) {
-        ImGui::SetNextWindowPos(ImVec2(view.min.x + shotPlace_.x, view.min.y), ImGuiCond_Always);
-        ImGui::SetNextWindowSize(ImVec2(width * shotPlace_.y, height), ImGuiCond_Always);
+        // Floated, and measured against the view it then leaves whole.
+        ui::Rect view = ui::ViewportRect(ctx_.app);
+        view.min.x -= ui::LeftPanelWidth(ctx_.app);
+        ui::ArrangeLeftPanelForShot(0.0f, true, false, ImVec2(view.min.x + shotPlace_.x, view.min.y),
+                                    ImVec2((view.max.x - view.min.x) * shotPlace_.y, view.max.y - view.min.y));
         shotPlace_ = Vector2f{0, 0};
     }
-    const std::string title = std::string(T("uv.window.title")) + "###uvwindow";
-    const bool visible = ImGui::Begin(title.c_str(), nullptr,
-                                      ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings |
-                                          ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+    // Docked against the view's left, unless the user floated it.
+    const bool visible = ui::BeginLeftPanel(ctx_.app, T("uv.window.title"),
+                                            ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
     if (visible) {
         const ImVec2 at = ImGui::GetWindowPos();
         const ImVec2 size = ImGui::GetWindowSize();
